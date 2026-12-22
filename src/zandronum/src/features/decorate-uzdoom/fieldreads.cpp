@@ -14,6 +14,7 @@
 #include "features/net-session/netrole.h"
 #include "thingdef/thingdef.h"
 #include "thingdef/thingdef_exp.h"
+#include "features/decorate-methods/classmeta.h"
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/fieldreads_compute.h"
 
@@ -87,7 +88,7 @@ template<fixed_t (*Prop)(const AActor *)> ExpVal ConstPropFixed(AActor *a) { ret
 
 ExpVal ExplosionRadius(AActor *a) { return Number(a->GetClass()->Meta.GetMetaInt(ACMETA_ExplosionRadius, -1)); }
 ExpVal MissileHeight(AActor *a) { return Number(FIXED2DBL(a->GetClass()->Meta.GetMetaFixed(ACMETA_MissileHeight, 32 * FRACUNIT))); }
-ExpVal CameraHeight(AActor *a) { return Number(FIXED2DBL(a->GetClass()->Meta.GetMetaFixed(AMETA_CameraHeight, FLOAT2FIXED(double(INT_MIN))))); }
+ExpVal CameraHeight(AActor *a) { return Number(zx::decoratemethods::CameraHeightOf(a->GetClass())); }
 ExpVal CameraFOVField(AActor *a) { return Number(CameraFOV(a->GetClass())); }
 ExpVal MinRespawnTicsField(AActor *a) { return Typed(VAL_Int, MinRespawnTics(a)); }
 ExpVal RespawnDiceField(AActor *a) { return Typed(VAL_Int, RespawnDice(a)); }
@@ -242,6 +243,9 @@ public:
 
 	FxExpression *Resolve(FCompileContext &)
 	{
+		// [Kaori-Chani] A pointer reads what a snapshot mirror lacks, for StateParams' method mark.
+		if (Spec->type == VAL_Object)
+			FxNoteMethodCallResolve();
 		isresolved = true;
 		return this;
 	}
@@ -288,6 +292,9 @@ public:
 
 	FxExpression *Resolve(FCompileContext &)
 	{
+		// [Kaori-Chani] A client counts its own game tic and player, for StateParams' method mark.
+		if ((Spec->read == ReadGametic) || (Spec->read == ReadConsoleplayer))
+			FxNoteMethodCallResolve();
 		isresolved = true;
 		return this;
 	}

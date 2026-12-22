@@ -11,11 +11,39 @@ namespace {
 
 PieceTexInputs None()
 {
-	PieceTexInputs in = { false, false, false, false, false, false, false, 0, false, 0, false, false, false };
+	PieceTexInputs in = { false, false, false, false, false, false, false, 0, false, 0, false, false, false, 0 };
 	return in;
 }
 
 } // namespace
+
+// [Doruk-Aksoy] The view fog's style in the bits each kind of piece has free, read back as the shaders read it; a level surface is never white.
+TEST(TexFlags, FogStyleBitsRoundTrip)
+{
+	PieceTexInputs in = None();
+	EXPECT_EQ(0, ComputeTexFlagsFogStyle(ComputePieceTexFlags(in)));
+	in.fogStyle = 1;
+	EXPECT_EQ(16384u, ComputePieceTexFlags(in));
+	EXPECT_EQ(1, ComputeTexFlagsFogStyle(ComputePieceTexFlags(in)));
+	in.fogStyle = 2;
+	EXPECT_EQ(65536u, ComputePieceTexFlags(in));
+	EXPECT_EQ(2, ComputeTexFlagsFogStyle(ComputePieceTexFlags(in)));
+	in.fogStyle = 3;
+	EXPECT_EQ(16384u | 65536u, ComputePieceTexFlags(in));
+	EXPECT_EQ(3, ComputeTexFlagsFogStyle(ComputePieceTexFlags(in)));
+	// [Doruk-Aksoy] A level surface is never multiplied or fuzzy, so those leave it plain.
+	in.level = true;
+	EXPECT_EQ(8u, ComputePieceTexFlags(in));
+	EXPECT_EQ(0, ComputeTexFlagsFogStyle(ComputePieceTexFlags(in)));
+	in.fogStyle = 2;
+	EXPECT_EQ(8u, ComputePieceTexFlags(in));
+	in.fogStyle = 1;
+	EXPECT_EQ(8u | 65536u, ComputePieceTexFlags(in));
+	EXPECT_EQ(1, ComputeTexFlagsFogStyle(ComputePieceTexFlags(in)));
+	// [Doruk-Aksoy] A level surface's bit 14 refuses marks, and is no fog style.
+	in.fogStyle = 0; in.noMarks = true;
+	EXPECT_EQ(0, ComputeTexFlagsFogStyle(ComputePieceTexFlags(in)));
+}
 
 // [rc4l] The values the scene shaders test, pinned, since a flag moved on one side alone draws wrong with no error.
 TEST(TexFlags, EachFlagIsTheBitTheShadersTest)

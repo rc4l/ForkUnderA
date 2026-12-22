@@ -7,6 +7,7 @@
 #include "features/hwrender/diligent/dgdevice.h"   // [rc4l] CanWaitForGPU
 #include "features/hwrender/computation/readback_compute.h"
 #include "features/hwrender/computation/scenedraw_compute.h"   // [Doruk-Aksoy] ComputeSceneDrawRefusal
+#include "features/hwrender/computation/levelsetup_compute.h"   // [Doruk-Aksoy] ComputeLevelShown
 #include <functional>
 #include <vector>
 #include "features/hwrender/backendonly.h"   // [rc4l] BackendOnly
@@ -16,7 +17,7 @@ namespace zx { namespace hwrender {
 // [Doruk-Aksoy] Whether a command may draw the scene itself now, report saying why not when it may not.
 static bool SceneDrawAllowed(FString &report)
 {
-	const char *refusal = ComputeSceneDrawRefusal(gamestate == GS_LEVEL, SceneDrawable());
+	const char *refusal = ComputeSceneDrawRefusal(ComputeLevelShown(gamestate == GS_LEVEL, gamestate == GS_TITLELEVEL), LevelSceneCurrent());
 	if (refusal != nullptr) report = refusal;
 	return refusal == nullptr;
 }
@@ -136,8 +137,8 @@ void DynStats(FString &report)
 		const int placed = AtlasEntries(pages);
 		cull.AppendFormat(", sprite atlas %s: %d draws from it, %d images on %d pages", AtlasActive() ? "on" : "off", g_stats.dynAtlas, placed, pages);
 		const int *m = g_stats.atlasMisses;
-		cull.AppendFormat(" (missed: %d refused, %d model, %d shape, %d solid, %d hud, %d mirror, %d fuzz)", m[kAtlasTakes], m[kAtlasMissModel], m[kAtlasMissShape],
-			m[kAtlasMissSolid], m[kAtlasMissHud], m[kAtlasMissMirror], m[kAtlasMissFuzz]);
+		cull.AppendFormat(" (missed: %d refused, %d model, %d shape, %d solid, %d hud, %d mirror, %d fuzz, %d material)", m[kAtlasTakes], m[kAtlasMissModel], m[kAtlasMissShape],
+			m[kAtlasMissSolid], m[kAtlasMissHud], m[kAtlasMissMirror], m[kAtlasMissFuzz], m[kAtlasMissActorMaterial]);
 	}
 	cull.AppendFormat(", solid dynamic: %d draws, %d commits, sorted runs ended by stream %d, pipeline %d, binding %d", g_stats.solidDynDraws, g_stats.solidDynCommits,
 		g_stats.blendBreaks[0], g_stats.blendBreaks[1], g_stats.blendBreaks[2]);

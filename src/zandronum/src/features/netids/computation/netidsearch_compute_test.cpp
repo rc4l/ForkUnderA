@@ -141,3 +141,19 @@ TEST(NetIdSearch, TheWrapSkipsTheReservedRange)
 	// And the reference walk agrees with the bitmap, bound for bound.
 	EXPECT_EQ(WalkedNextFreeId(ids.free, 65535, firstDynamic), ids.Next(65535, firstDynamic));
 }
+
+// [Kaori-Chani] The id freed last comes back where it is still free, above the player range, and
+// not the one the search gives anyway.
+TEST(NetIdSearch, TheIdFreedLastComesBackFirst)
+{
+	const unsigned firstDynamic = 65;   // MAXPLAYERS + 1
+	Ids ids;
+	ids.Mark(70, true);
+	ids.Mark(900, true);
+	ids.Mark(3, true);
+	EXPECT_EQ(900u, ComputeReusedId(&ids.bits[0], 900, 70, firstDynamic));
+	EXPECT_EQ(0u, ComputeReusedId(&ids.bits[0], 70, 70, firstDynamic)) << "the search's own";
+	EXPECT_EQ(0u, ComputeReusedId(&ids.bits[0], 901, 70, firstDynamic)) << "taken since";
+	EXPECT_EQ(0u, ComputeReusedId(&ids.bits[0], 3, 70, firstDynamic)) << "a player's";
+	EXPECT_EQ(0u, ComputeReusedId(&ids.bits[0], 0, 70, firstDynamic)) << "none freed";
+}

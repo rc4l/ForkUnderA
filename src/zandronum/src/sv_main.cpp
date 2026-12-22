@@ -150,6 +150,7 @@
 #include "unlagged.h"
 #include "scoreboard.h"
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] SendShaderStateTo, DropPlayerShaders
+#include "features/view-fog/viewfog.h"   // [Doruk-Aksoy] SendViewFogTo, DropPlayerViewFog
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] SendActorMaterialTo
 #include "features/cheat-amount/computation/cheatamount_compute.h" // [Doruk-Aksoy] ComputeCheatAmountFromWire
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] SendChanged, for a joining client
@@ -157,6 +158,8 @@
 #include "features/sticky/sticky.h"   // [MGOOOOOO] SendToJoiner, for every stuck actor
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] SendTo, the lights DECORATE attached by id
 #include "features/change-model/changemodel.h"   // [Doruk-Aksoy] SendTo, the models A_ChangeModel changed
+#include "features/net-webrtc/zx_webrtc.h"   // [rc4l] HandleOffer and IsPeer, for browser players
+#include "features/net-webrtc/computation/webrtcpolicy_compute.h"   // [rc4l] ComputeClientPacketSize
 
 //*****************************************************************************
 //	MISC CRAP THAT SHOULDN'T BE HERE BUT HAS TO BE BECAUSE OF SLOPPY CODING
@@ -1066,7 +1069,7 @@ void SERVER_CheckClientBuffer( ULONG ulClient, ULONG ulSize, bool bReliable )
 	// Make sure we have enough room for the upcoming message. If not, send
 	// out the current buffer and clear the packet.
 	pBuffer->ulCurrentSize = pBuffer->ByteStream.pbStream - pBuffer->pbData;
-	if (( pBuffer->ulCurrentSize + ( ulSize + 5 )) >= SERVER_GetMaxPacketSize( ))
+	if (( pBuffer->ulCurrentSize + ( ulSize + 5 )) >= SERVER_GetClientMaxPacketSize( ulClient ))
 	{
 		if ( debugfile )
 			fprintf( debugfile, "Launching premature packet: %d\n", bReliable );
@@ -1941,6 +1944,21 @@ static zx::nettransport::SocketAddress server_SocketAddressOf( const NETADDRESS_
 
 //*****************************************************************************
 //
+// [rc4l] features/net-webrtc's answer to a browser's offer leaves here, where the offer arrived, back to the registry that relayed it.
+void SERVER_SendWebRtcAnswer( unsigned int requestId, const char *sdp, const NETADDRESS_s &Registry )
+{
+	static NETBUFFER_s buffer;
+	if ( buffer.pbData == NULL )
+		buffer.Init( MAX_UDP_PACKET, BUFFERTYPE_WRITE );
+	buffer.Clear( );
+	buffer.ByteStream.WriteLong( SERVER_SERVERREGISTRY_WEBRTCANSWER );
+	buffer.ByteStream.WriteLong( static_cast<LONG>( requestId ));
+	buffer.ByteStream.WriteString( sdp );
+	NETWORK_LaunchPacket( &buffer, Registry );
+}
+
+//*****************************************************************************
+//
 void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 {
 	LONG	lCommand;
@@ -2012,6 +2030,17 @@ void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 			if ( SERVER_SERVERREGISTRY_IsAddress( NETWORK_GetFromAddress() ))
 				SERVER_SERVERREGISTRY_HandlePunchRequest( pByteStream );
 
+			return;
+
+		// [rc4l] features/net-webrtc: a browser's offer to join, which only our registry may relay.
+		case SERVERREGISTRY_WEBRTCOFFER:
+
+			if ( SERVER_SERVERREGISTRY_IsAddress( NETWORK_GetFromAddress() ))
+			{
+				const uint32_t requestId = static_cast<uint32_t>( pByteStream->ReadLong( ));
+				const FString sdp = pByteStream->ReadString( );
+				zx::webrtc::HandleOffer( requestId, sdp.GetChars( ), NETWORK_GetFromAddress( ));
+			}
 			return;
 
 		// [RC] Server registry is sending us the holy banlist.
@@ -2179,6 +2208,8 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// Setup the client.
 	g_aClients[lClient].State = CLS_CHALLENGE;
 	g_aClients[lClient].Address = AddressFrom;
+	// [rc4l] features/net-webrtc: a browser's packets are capped, so its data channel carries each in one chunk.
+	g_aClients[lClient].ulMaxPacketSize = zx::webrtc::ComputeClientPacketSize( g_ulMaxPacketSize, zx::webrtc::IsPeer( AddressFrom ));
 
 	{
 		// Make sure the version matches.
@@ -3245,6 +3276,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 
 	// [Doruk-Aksoy] features/acs-shaders: the level's post-process shaders as scripts left them, everyone's and the joiner's own.
 	zx::acsshaders::SendShaderStateTo( ulClient );
+	// [Doruk-Aksoy] features/view-fog: everyone's view fog and the joiner's own, never another player's.
+	zx::viewfog::SendViewFogTo( ulClient );
 
 	// [Kaori-Chani] features/net-snapshot: here and at each level authentication, so a spawned
 	// client has all three before the first record reaches it.
@@ -3424,6 +3457,7 @@ void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, L
 
 	// [Doruk-Aksoy] A leaving player's own post-process shaders go, so whoever takes the slot starts from everyone's.
 	zx::acsshaders::DropPlayerShaders( ulClient );
+	zx::viewfog::DropPlayerViewFog( ulClient );
 
 	// [AK] Clear all the saved chat messages this player said.
 	CHAT_ClearChatMessages( ulClient );
@@ -4423,6 +4457,16 @@ LONG SERVER_AdjustElevatorDirection( LONG lDirection )
 ULONG SERVER_GetMaxPacketSize( void )
 {
 	return ( g_ulMaxPacketSize );
+}
+
+//*****************************************************************************
+//
+// [rc4l] features/net-webrtc: the size this client's packets are built to, sv_maxpacketsize or a browser's cap under it.
+ULONG SERVER_GetClientMaxPacketSize( ULONG ulClient )
+{
+	if ( ulClient >= MAXPLAYERS || g_aClients[ulClient].ulMaxPacketSize == 0 )
+		return ( g_ulMaxPacketSize );
+	return ( MIN<ULONG>( g_aClients[ulClient].ulMaxPacketSize, g_ulMaxPacketSize ));
 }
 
 //*****************************************************************************

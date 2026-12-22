@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <cstddef>
 #include <initializer_list>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -295,6 +296,14 @@ const char *ComputeCustomTextureRefusal(const std::vector<std::string> &names, c
 	return nullptr;
 }
 
+std::string ComputeTakeTextureLine(std::vector<std::string> &names, const std::string &name, const std::string &image, bool found, int limit, const std::string &owner)
+{
+	if (!found) return "Custom hardware shader texture '" + image + "' not found in " + owner + "\n";
+	if (const char *why = ComputeCustomTextureRefusal(names, name, limit)) return "Custom hardware shader texture '" + name + "' " + why + " in " + owner + "\n";
+	names.push_back(name);
+	return "";
+}
+
 MaterialType ComputeMaterialTypeFromLayers(bool normal, bool specular, bool metallic, bool roughness, bool ao)
 {
 	if (normal && specular) return kMaterialSpecular;
@@ -346,7 +355,8 @@ bool ComputeSameUserShader(const UserShaderKey &a, const UserShaderKey &b)
 		const ShaderUniform &x = a.uniforms[i], &y = b.uniforms[i];
 		if (x.name != y.name || x.components != y.components || x.isInt != y.isInt || x.slot != y.slot || x.perActor != y.perActor) return false;
 	}
-	return a.actorMaterial == b.actorMaterial && SameIgnoringCase(a.lump, b.lump) && SameIgnoringCase(a.uniformSet, b.uniformSet);
+	return a.actorMaterial == b.actorMaterial && a.overTexture == b.overTexture && a.baseShader == b.baseShader && SameIgnoringCase(a.lump, b.lump) &&
+		SameIgnoringCase(a.uniformSet, b.uniformSet);
 }
 
 int ComputeUserShaderSlot(std::vector<UserShaderKey> &shaders, const UserShaderKey &key)
@@ -493,39 +503,40 @@ const ProgramNames &NamesOf(ProgramKind kind)
 	return kind == k2DProgram ? k2D : kScene;
 }
 
-// [Doruk-Aksoy] One sampler function, fuaSample_<name>, reading what UZDoom's sampler of that name holds.
-std::string SamplerFunction(const std::string &name, int layer)
+// [Doruk-Aksoy] One sampler function, <at>Sample_<name> (at "fua" unless a section names its own), reading what UZDoom's sampler of that name holds.
+std::string SamplerFunction(const std::string &at, const std::string &name, int layer)
 {
 	const std::string l = std::to_string(layer);
 	const std::string read = layer == kSamplerBrightmap ? "fuaBrightTexel(uv)" : "fuaLayerTexel(" + l + ", uv)";
-	return "vec4 fuaSample_" + name + "(vec2 uv) { return " + read + "; }\n"
-		"ivec2 fuaSize_" + name + "(int lod) { return fuaLayerSize(" + l + ", lod); }\n"
-		"vec4 fuaFetch_" + name + "(ivec2 p, int lod) { return fuaLayerFetch(" + l + ", p, lod); }\n";
+	return "vec4 " + at + "Sample_" + name + "(vec2 uv) { return " + read + "; }\n"
+		"ivec2 " + at + "Size_" + name + "(int lod) { return fuaLayerSize(" + l + ", lod); }\n"
+		"vec4 " + at + "Fetch_" + name + "(ivec2 p, int lod) { return fuaLayerFetch(" + l + ", p, lod); }\n";
 }
 
 // [Doruk-Aksoy] UZDoom's samplers by every name a shader may use (tex, textureN, the named maps, the key's Texture lines), each a set of functions texture(), texture2D(), textureSize() and texelFetch() reach by the name pasted on.
-std::string Samplers(const ProgramNames &p, const UserShaderKey &key)
+// [Doruk-Aksoy] Its Texture lines from custom layer firstCustom on, every function named from `at` so two shaders' sets in one program stay apart.
+std::string Samplers(const ProgramNames &p, const UserShaderKey &key, const std::string &at, int firstCustom)
 {
-	std::string b = std::string("vec4 fuaSample_tex(vec2 uv) { return ") + p.raw + "(uv); }\n"
-		"ivec2 fuaSize_tex(int lod) { return fuaLayerSize(" + std::to_string(kSamplerBase) + ", lod); }\n"
-		"vec4 fuaFetch_tex(ivec2 p, int lod) { return fuaLayerFetch(" + std::to_string(kSamplerBase) + ", p, lod); }\n";
+	std::string b = "vec4 " + at + "Sample_tex(vec2 uv) { return " + p.raw + "(uv); }\n"
+		"ivec2 " + at + "Size_tex(int lod) { return fuaLayerSize(" + std::to_string(kSamplerBase) + ", lod); }\n"
+		"vec4 " + at + "Fetch_tex(ivec2 p, int lod) { return fuaLayerFetch(" + std::to_string(kSamplerBase) + ", p, lod); }\n";
 	for (int n = 2; n < kNumberedEnd; n++)
 	{
 		const int layer = ComputeNumberedSampler(key.type, n);
 		if (layer == kSamplerNone) continue;
 		const int custom = layer - kLayerCustom;
 		if (custom >= (int)key.textures.size()) continue;
-		b += SamplerFunction("texture" + std::to_string(n), layer);
+		b += SamplerFunction(at, "texture" + std::to_string(n), custom >= 0 ? layer + firstCustom : layer);
 	}
 	static const struct { const char *name; int layer; } kNamed[] = {
 		{ "brighttexture", kSamplerBrightmap }, { "normaltexture", kLayerNormal }, { "speculartexture", kLayerSpecular },
 		{ "metallictexture", kLayerMetallic }, { "roughnesstexture", kLayerRoughness }, { "aotexture", kLayerAO },
 		{ "detailtexture", kLayerDetail }, { "glowtexture", kLayerGlow },
 	};
-	for (const auto &named : kNamed) b += SamplerFunction(named.name, named.layer);
-	for (size_t i = 0; i < key.textures.size(); i++) b += SamplerFunction(key.textures[i], kLayerCustom + (int)i);
-	return b + "#define texture2D(s, uv) fuaSample_##s(uv)\n#define texture(s, uv) fuaSample_##s(uv)\n"
-		"#define textureSize(s, lod) fuaSize_##s(lod)\n#define texelFetch(s, p, lod) fuaFetch_##s(p, lod)\n";
+	for (const auto &named : kNamed) b += SamplerFunction(at, named.name, named.layer);
+	for (size_t i = 0; i < key.textures.size(); i++) b += SamplerFunction(at, key.textures[i], kLayerCustom + firstCustom + (int)i);
+	return b + "#define texture2D(s, uv) " + at + "Sample_##s(uv)\n#define texture(s, uv) " + at + "Sample_##s(uv)\n"
+		"#define textureSize(s, lod) " + at + "Size_##s(lod)\n#define texelFetch(s, p, lod) " + at + "Fetch_##s(p, lod)\n";
 }
 
 // [Doruk-Aksoy] UZDoom main.fp's helpers a material shader calls: getTexel, desaturate, ApplyNormalMap (the normal map where the type has one) and SetMaterialProps, which reads no specular or PBR map, as UZDoom's does not.
@@ -578,22 +589,243 @@ const char *ComputeProgramMarker(ProgramKind kind)
 	return NamesOf(kind).marker;
 }
 
-std::string ComputeUserProgramBlock(ProgramKind kind, const std::string &adapted, const ProgramSpec &spec, int index)
+namespace {
+
+// [Doruk-Aksoy] The material UZDoom's entries start from, every field zero.
+const char *const kZeroMaterial = "Material(vec4(0.0), vec4(0.0), vec4(0.0), vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0, 0.0, 0.0)";
+
+// [Doruk-Aksoy] One shader's part of a program: its samplers named from `at` with its Texture lines from custom layer firstCustom, GL's names, its key's defines and uniforms, and its code, each taken back after; with a prefix, every top-level name its code declares and the defines naming them take it.
+std::string Section(const ProgramNames &p, const UserShaderKey &key, const std::string &adapted, const std::string &at, int firstCustom, const std::string &prefix)
+{
+	std::string b = Samplers(p, key, at, firstCustom);
+	for (const auto &name : p.names) b += std::string("#define ") + name.first + " " + name.second + "\n";
+	std::vector<ShaderDefine> defines = ComputeMaterialTypeDefines(key.type);
+	defines.insert(defines.end(), key.defines.begin(), key.defines.end());
+	const std::string code = ComputeDefineLines(defines) + ComputeUniformLines(key.uniforms) + ComputeDropUniformDeclarations(adapted, key.uniforms) +
+		ComputeUnuniformLines(key.uniforms) + ComputeUndefineLines(defines);
+	b += prefix.empty() ? code : ComputePrefixNames(code, ComputeTopLevelNames(adapted), prefix);
+	b += "#undef texture2D\n#undef texture\n#undef textureSize\n#undef texelFetch\n";
+	for (const auto &name : p.names) b += std::string("#undef ") + name.first + "\n";
+	return b;
+}
+
+} // namespace
+
+const char *const kBaseNamePrefix = "fuaB_";
+
+namespace {
+
+// [Doruk-Aksoy] GLSL's own words, which a top-level declaration never names: types, qualifiers and statements.
+bool IsGlslWord(const std::string &w)
+{
+	static const std::set<std::string> kWords = {
+		"void", "bool", "int", "uint", "float", "double", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "uvec2", "uvec3", "uvec4",
+		"bvec2", "bvec3", "bvec4", "dvec2", "dvec3", "dvec4", "mat2", "mat3", "mat4", "mat2x2", "mat2x3", "mat2x4", "mat3x2", "mat3x3",
+		"mat3x4", "mat4x2", "mat4x3", "mat4x4", "sampler2D", "const", "in", "out", "inout", "uniform", "varying", "attribute", "layout",
+		"buffer", "precision", "highp", "mediump", "lowp", "flat", "smooth", "noperspective", "centroid", "invariant", "struct", "return",
+		"if", "else", "for", "while", "do", "switch", "case", "default", "break", "continue", "discard", "true", "false",
+	};
+	return kWords.count(w) != 0;
+}
+
+// [Doruk-Aksoy] Whether a top-level statement's first word makes it an interface declaration, whose names the program provides or drops.
+bool IsInterfaceWord(const std::string &w)
+{
+	return w == "uniform" || w == "in" || w == "out" || w == "varying" || w == "attribute" || w == "layout" || w == "buffer" || w == "precision";
+}
+
+// [Doruk-Aksoy] One token of a top-level statement: its text and whether it is a word.
+struct TopToken
+{
+	std::string text;
+	bool word;
+};
+
+// [Doruk-Aksoy] The names one top-level statement declares: each word between a word, a comma or a closing brace and anything but a word.
+void StatementNames(const std::vector<TopToken> &stmt, std::vector<std::string> &names)
+{
+	if (stmt.empty() || IsInterfaceWord(stmt[0].text)) return;
+	for (size_t k = 1; k < stmt.size(); k++)
+	{
+		const TopToken &t = stmt[k], &prev = stmt[k - 1];
+		if (!t.word || IsGlslWord(t.text)) continue;
+		if (!(prev.word || prev.text == "," || prev.text == "}")) continue;
+		if (k + 1 < stmt.size() && stmt[k + 1].word) continue;
+		if (std::find(names.begin(), names.end(), t.text) == names.end()) names.push_back(t.text);
+	}
+}
+
+// [Doruk-Aksoy] Where the line holding s[i] ends, past any backslash-continued lines.
+size_t DirectiveEnd(const std::string &s, size_t i)
+{
+	while (i < s.size() && s[i] != '\n') i += (s[i] == '\\' && i + 1 < s.size()) ? 2 : 1;
+	return i;
+}
+
+// [Doruk-Aksoy] Where the word starting at s[i] ends.
+size_t WordEnd(const std::string &s, size_t i)
+{
+	while (i < s.size() && IdentChar(s[i])) i++;
+	return i;
+}
+
+// [Doruk-Aksoy] Where the number starting at s[i] ends, its exponent's sign included.
+size_t NumberEnd(const std::string &s, size_t i)
+{
+	while (i < s.size() && (IdentChar(s[i]) || s[i] == '.' || ((s[i] == '+' || s[i] == '-') && (s[i - 1] == 'e' || s[i - 1] == 'E')))) i++;
+	return i;
+}
+
+// [Doruk-Aksoy] The name a `#define` directive s[from, to) gives, or empty for another directive.
+std::string DefinedName(const std::string &s, size_t from, size_t to)
+{
+	size_t i = s.find_first_not_of(" \t", from + 1);
+	if (i == std::string::npos || i >= to || s.compare(i, 6, "define") != 0 || WordEnd(s, i) != i + 6) return "";
+	i = s.find_first_not_of(" \t", i + 6);
+	if (i == std::string::npos || i >= to) return "";
+	return s.substr(i, WordEnd(s, i) - i);
+}
+
+// [Doruk-Aksoy] Where the comment starting at s[i] ends, or i when none starts there.
+size_t CommentEnd(const std::string &s, size_t i)
+{
+	if (s.compare(i, 2, "//") == 0) return DirectiveEnd(s, i);
+	if (s.compare(i, 2, "/*") != 0) return i;
+	const size_t close = s.find("*/", i + 2);
+	return close == std::string::npos ? s.size() : close + 2;
+}
+
+} // namespace
+
+std::vector<std::string> ComputeTopLevelNames(const std::string &s)
+{
+	std::vector<std::string> names;
+	std::vector<TopToken> stmt;
+	int depth = 0, parens = 0;
+	bool body = false, lineStart = true;
+	const auto top = [&] { return depth == 0 && parens == 0; };
+	const auto finish = [&] { StatementNames(stmt, names); stmt.clear(); };
+	size_t i = 0;
+	while (i < s.size())
+	{
+		const char c = s[i];
+		const size_t comment = CommentEnd(s, i);
+		if (comment != i) { i = comment; continue; }
+		if (c == '\n') { lineStart = true; i++; continue; }
+		if (isspace((unsigned char)c)) { i++; continue; }
+		if (c == '#' && lineStart)
+		{
+			const size_t end = DirectiveEnd(s, i);
+			const std::string name = DefinedName(s, i, end);
+			if (!name.empty() && !IsGlslWord(name) && std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
+			i = end;
+			continue;
+		}
+		lineStart = false;
+		if (isdigit((unsigned char)c) || (c == '.' && i + 1 < s.size() && isdigit((unsigned char)s[i + 1])))
+		{
+			const size_t end = NumberEnd(s, i + 1);
+			if (top()) stmt.push_back({ s.substr(i, end - i), false });
+			i = end;
+			continue;
+		}
+		if (IdentChar(c))
+		{
+			const size_t end = WordEnd(s, i);
+			if (top()) stmt.push_back({ s.substr(i, end - i), true });
+			i = end;
+			continue;
+		}
+		i++;
+		if (c == '{')
+		{
+			// [Doruk-Aksoy] A brace after a parameter list opens a function's body, which ends its statement when it closes.
+			if (top()) { body = !stmt.empty() && stmt.back().text == ")"; stmt.push_back({ "{", false }); }
+			depth++;
+		}
+		else if (c == '}')
+		{
+			if (depth > 0) depth--;
+			if (top() && body) { finish(); body = false; }
+			else if (top()) stmt.push_back({ "}", false });
+		}
+		else if (depth > 0) continue;
+		else if (c == '(') { if (parens++ == 0) stmt.push_back({ "(", false }); }
+		else if (c == ')') { if (parens > 0 && --parens == 0) stmt.push_back({ ")", false }); }
+		else if (parens > 0) continue;
+		else if (c == ';') finish();
+		else stmt.push_back({ std::string(1, c), false });
+	}
+	finish();
+	return names;
+}
+
+std::string ComputePrefixNames(const std::string &s, const std::vector<std::string> &names, const std::string &prefix)
+{
+	const std::set<std::string> wanted(names.begin(), names.end());
+	std::string out;
+	size_t i = 0;
+	while (i < s.size())
+	{
+		const char c = s[i];
+		size_t end = i + 1;
+		if (isdigit((unsigned char)c)) end = NumberEnd(s, i + 1);
+		else if (IdentChar(c))
+		{
+			end = WordEnd(s, i);
+			// [Doruk-Aksoy] A member after a dot is the struct's or a swizzle, never a top-level name.
+			const size_t before = BackOverSpaces(s, i);
+			if (wanted.count(s.substr(i, end - i)) != 0 && (before == 0 || s[before - 1] != '.')) out += prefix;
+		}
+		out.append(s, i, end - i);
+		i = end;
+	}
+	return out;
+}
+
+std::string ComputeBaseProcessFunction(ProgramEntry entry, int index, const std::string &prefix)
+{
+	const std::string head = "vec4 fuaBaseProcess(vec4 color) { ";
+	if (index < 0) return head + "return getTexel(vTexCoord.st) * color; }\n";
+	const std::string n = std::to_string(index);
+	switch (entry)
+	{
+	case kEntryProcessFinal: return head + "return " + prefix + "fuaProcess_" + n + "(color); }\n";
+	case kEntryProcessLit: return head + "return " + prefix + "fuaProcess_" + n + "(vec4(1.0)) * color; }\n";
+	case kEntryTexCoord: return head + "return getTexel(" + prefix + "fuaGetTexCoord_" + n + "()) * color; }\n";
+	case kEntrySetupMaterial: return head + "Material m = " + kZeroMaterial + "; " + prefix + "fuaSetupMaterial_" + n + "(m); return m.Base * color; }\n";
+	case kEntryProcessMaterial: return head + "return " + prefix + "fuaProcessMaterial_" + n + "().Base * color; }\n";
+	default: return head + "return " + prefix + "fuaProcessTexel_" + n + "() * color; }\n";
+	}
+}
+
+const char *ComputeCompoundRefusal(const UserShaderKey &material, const UserShaderKey &base)
+{
+	if (material.textures.size() + base.textures.size() > (size_t)(kLayerCount - kLayerCustom))
+		return "the two shaders' Texture lines take more than the 8 custom layers";
+	return nullptr;
+}
+
+std::string ComputeUserProgramBlock(ProgramKind kind, const std::string &adapted, const ProgramSpec &spec, int index, const ProgramBase *base)
 {
 	static const UserShaderKey kNoKey;
 	const ProgramNames &p = NamesOf(kind);
 	const UserShaderKey &key = spec.key != nullptr ? *spec.key : kNoKey;
+	const UserShaderKey &baseKey = base != nullptr && base->key != nullptr ? *base->key : kNoKey;
+	// [Doruk-Aksoy] Over a texture shader, the texture's light model shades the result, as its maps are the ones bound.
+	const MaterialType type = base != nullptr ? baseKey.type : key.type;
 	const std::string n = std::to_string(index);
 	std::string b = std::string(p.inputs) +
 		"vec4 vTexCoord;\n"
 		"float timer;\n"
-		"Material fuaMat;\n" + MaterialHelpers(p, key.type) + Samplers(p, key);
-	for (const auto &name : p.names) b += std::string("#define ") + name.first + " " + name.second + "\n";
-	std::vector<ShaderDefine> defines = ComputeMaterialTypeDefines(key.type);
-	defines.insert(defines.end(), key.defines.begin(), key.defines.end());
-	b += ComputeDefineLines(defines) + ComputeUniformLines(key.uniforms) + ComputeDropUniformDeclarations(adapted, key.uniforms) +
-		ComputeUnuniformLines(key.uniforms) + ComputeUndefineLines(defines) + "#undef texture2D\n#undef texture\n#undef textureSize\n#undef texelFetch\n";
-	for (const auto &name : p.names) b += std::string("#undef ") + name.first + "\n";
+		"Material fuaMat;\n" + MaterialHelpers(p, type);
+	if (base != nullptr)
+		b += Section(p, baseKey, base->adapted, kBaseNamePrefix, 0, kBaseNamePrefix) + ComputeBaseProcessFunction(base->entry, base->index, kBaseNamePrefix) +
+			"#define FUA_OVER_TEXTURE_SHADER 1\n";
+	else if (key.overTexture)
+		b += ComputeBaseProcessFunction(kEntryTexel, -1, "");
+	b += Section(p, key, adapted, "fua", (int)baseKey.textures.size(), "");
+	if (base != nullptr) b += "#undef FUA_OVER_TEXTURE_SHADER\n";
 	// [Doruk-Aksoy] UZDoom's getLightColor hands ProcessLight the light with the draw's alpha, and Zandronum 3.3's main.fp its ProcessLight the same.
 	b += "vec4 fuaLight4(vec4 color) { return " + LightCall(spec.light, n) + "; }\n"
 		"vec3 fuaUserLight(vec3 color) { return fuaLight4(vec4(color, " + p.lightAlpha + ")).rgb; }\n";
@@ -606,7 +838,7 @@ std::string ComputeUserProgramBlock(ProgramKind kind, const std::string &adapted
 		return b;
 	}
 	b += "Material fuaMaterialOf(vec2 fuaUV) {\n" + start +
-		"    Material material = Material(vec4(0.0), vec4(0.0), vec4(0.0), vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0, 0.0, 0.0);\n" +
+		"    Material material = " + kZeroMaterial + ";\n" +
 		FillMaterial(spec.entry, n) + "    return material;\n}\n";
 	if (kind == k2DProgram)
 		return b + p.entry + "    fuaMat = fuaMaterialOf(fuaUV);\n    return fuaMat.Base * fuaLight4(vColor);\n}\n";
@@ -615,7 +847,7 @@ std::string ComputeUserProgramBlock(ProgramKind kind, const std::string &adapted
 	return b + p.entry + p.guard + "    fuaMat = fuaMaterialOf(fuaUV);\n    return fuaMat.Base;\n}\n"
 		"float fuaSurfaceAlpha() { return vLightParm.z; }\n"
 		"vec3 fuaSurfaceShade(vec4 t) { if (vWarp.x < 2.5 || fuaPlainShade) return fuaShade(t.rgb); fuaMat.Base = t; return fuaShadeMaterial(fuaMat, " +
-		std::to_string((int)key.type) + ", " + layered + "); }\n";
+		std::to_string((int)type) + ", " + layered + "); }\n";
 }
 
 std::string ComputePlainProgramBlock(ProgramKind kind)
@@ -661,6 +893,11 @@ std::string ComputeIndentedLines(const std::string &text)
 std::string ComputeUserShaderSkipNote(const std::string &renderer, const std::string &lump, const std::string &why)
 {
 	return renderer + ": hardware shader " + lump + " does not compile here; its textures draw without it\n" + ComputeIndentedLines(why);
+}
+
+std::string ComputeCompoundSkipNote(const std::string &who, const std::string &material, const std::string &base, const std::string &why)
+{
+	return who + ": fua_Material shader " + material + " cannot run over " + base + " here; it draws alone\n" + ComputeIndentedLines(why);
 }
 
 }} // namespace zx::hwshaders

@@ -67,7 +67,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_Tracer)
 	//
 	// [RH] level.time is always 0-based, so nothing special to do here.
 
-	if (level.time & 3)
+	// [Kaori-Chani] net-snapshot's tracer clock, the server's tic on both ends, else level.time.
+	if (zx::netsnapshot::TracerTic(self, level.time) & 3)
 		return;
 	
 	// spawn a puff of smoke behind the rocket

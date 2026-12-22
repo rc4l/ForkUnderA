@@ -24,11 +24,16 @@ never reads what that tic is changing.
   and also moves the live game and bumps `validcount`); the copied light lists and height transfers set the blend;
   `R_ClearPastViewer` works by id; `FRenderer::RenderCameraRecord` draws a camera texture from a record.
 - `d_main.cpp` `D_PrepareDisplay` and `features/gameloop/loop.cpp` `AfterTic`: `FillMap` between tics.
-  On a client it fills again when a server packet was applied since (`features/net-client` `ParsedPackets`,
-  `ComputeFillDue`), where it filled every frame, comparing the whole map each time.
+  On a client it fills again when a server packet was applied since (`features/net-client` `CopyPackets`,
+  `ComputeFillDue`), where it filled every frame, comparing the whole map each time. A packet of sounds alone is
+  not counted (`ComputeCommandChangesCopy`): a snapshot server's small reliable packet ahead of each tic's chunks,
+  parsed in a frame of its own, had made 2.5 fills a tic of 2 for a whole session.
 - A sector change the fill takes bumps `rcShape`, `rcPlacement` or `rcLook`, which the level mesh's caches key on; a
   plane a joining client is sent after its level baked reaches the mesh only that way. Scenarios `netonetime` and
   `singlereload` judge the pictures after a reconnect, a late join and a reload of the same map.
+- `BlendMap` bumps a polyobject's sides' `rcShape` when a frame's blend moves its vertices, as a wall scroll's
+  blend does, since the mesh bakes polyobject walls from them; without it every frame of a tic drew the tic's
+  first, while the walk clipped against each frame's blend (scenario `polyobjseam`).
 - `features/gameloop/loop.cpp` `Playsim`: `ScanAtTicEnd`, the sectors, sides and lines the tic changed found on the
   thread that ran it against the states the copy last took (`g_sectorTaken`, `g_sideTaken`, `g_lineTaken`), so the
   fill compares only those, what the frames blended and what they marked seen (`computation/prescan_compute`). A
@@ -55,14 +60,16 @@ never reads what that tic is changing.
   the game thread (`fua_client_gamethread`) scans and trusts the map half (`ComputeMapScanUntrusted`), not the
   actors' while ghost mirrors are relinked at each fill (`ComputeActorScanUntrusted`); a server write it parses
   after the scan (`features/net-client` `NoteMapWrite`, the stamp's `mapWrites`) voids that fill's trust, and any server
-  packet it parses after the scan (`ParsedPackets`, the stamp's `packets`) voids the actors' half and its pre-taken
+  packet it parses after the scan (`CopyPackets`, the stamp's `packets`) voids the actors' half and its pre-taken
   records, since a legacy command sets an actor's state or moves it. Its fill lists the changed
   sides and the sides holding decals from their logs itself, as a tic's end does (`ComputeFillListsSides`), and
   compares its sectors and lines whole. It fills on almost every frame a server packet reaches (`ComputeFillDue`).
   The same scan then takes the actor and light records into second sets on the scanning pool (`PreTakeActors`,
   `lights.cpp` `PreTakeLights`), which a fill whose actor list the scan made swaps in, telling each actor its record
   and each light its target's record there, and taking the medal icons the main thread moved again
-  (`RetakeIcons`). A change to the console player's camera or cheats since, which a record reads, turns it back to
+  (`RetakeIcons`). It takes each sector's sky boxes and the floor and ceiling marks (`decals.cpp`
+  `PreTakeFlatDecals`) too, which that fill looks up (`ComputeIndexRuns`, once for each run of sectors sharing one)
+  and swaps in, and `fua_copy_prescan_check` holds both to the live ones (`CheckPreTakenViews`). A change to the console player's camera or cheats since, which a record reads, turns it back to
   taking them (`ComputePreTakeUsable`); `fua_dev_copy_pretake 0` always does. On Complex Doom this took a Vulkan
   tic frame's handoff from 1.3 ms to 0.4 ms.
 - `fua_copy_prescan_check` holds each fill to the whole-map scan that the tic's end scan or a client's logs spared
@@ -138,8 +145,12 @@ never reads what that tic is changing.
   fill (`computation/seenmerge_compute`), since the rest still hold the bits that fill took. A fill with no scan,
   as every client's is, reads every subsector's bit too, and a sector's or line's only when its own whole compare
   found it changed (`TakeChangedSeen`, `ComputeSeenSource`).
-- `polyobjs.cpp`: every polyobject linked and the BSP of each subsector one is in built between tics, then copied,
-  its vertices riding their polyobject lines (`computation/polyblend_compute`) as the blend moves them.
+- `polyobjs.cpp`: every polyobject linked and the BSP of each subsector one is in built between tics, then copied.
+  A frame that draws a polyobject away from where the tic left it splits its sides along the level's BSP there
+  (`PO_SortSegsByPartition`, shared with linking, and `computation/polysplit_compute`) and builds the BSPs of the
+  subsectors it leaves or enters again with a node builder of its own, as UZDoom relinks an interpolated
+  polyobject; moving the tic's BSP vertices instead left the halves of a door that met that tic as one wall,
+  and the walk culled what showed between them (scenario `polyobjseam`).
 - Sky viewpoints (`SkyBoxOf`, `DefaultSkyBox`) and camera textures (`CameraTextures`) are records too.
 
 <!-- boundary:begin (python3 tools/boundary_tripwire.py --doc writes this section) -->
@@ -183,6 +194,7 @@ Seams:
 - `net/receive` (Main), `network.cpp`
 - `net/send` (Main), `network.cpp`
 - `net/server_tick` (Main), `sv_main.cpp`
+- `render/pairasks` (Main), `features/hwrender/diligent/dgpipelines.cpp`
 - `sky/map` (Main), `r_sky.cpp`
 - `sound/channels` (GameData), `s_sound.cpp`
 - `sound/deferred` (Handoff), `s_sound.cpp`
@@ -197,10 +209,10 @@ Seams:
 
 Handed to the handoff, by helper:
 
-- `AskMainFor`: `botcommands.cpp`, `features/change-model/changemodel.cpp`, `p_acs.cpp`, `v_font.cpp`, `v_video.cpp`
+- `AskMainFor`: `botcommands.cpp`, `features/acs-keyinput/keyinput.cpp`, `features/change-model/changemodel.cpp`, `p_acs.cpp`, `v_font.cpp`, `v_video.cpp`
 - `QueuePrint`: `c_console.cpp`
 - `QueueUI`: `g_game.cpp`, `s_sound.cpp`
-- `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `s_sound.cpp`
+- `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `features/view-fog/viewfog.cpp`, `s_sound.cpp`
 - `QueuedForHandoff`: `am_map.cpp`, `c_console.cpp`, `features/music-cache/musiccache.cpp`, `menu/menu.cpp`, `r_data/r_translate.cpp`, `r_sky.cpp`, `r_utility.cpp`, `s_sound.cpp`
-- `RunOrQueue`: `features/wad-folders/zx_wadfolders.cpp`, `p_conversation.cpp`, `p_user.cpp`
+- `RunOrQueue`: `features/actormaterials/actormaterials.cpp`, `features/wad-folders/zx_wadfolders.cpp`, `p_conversation.cpp`, `p_user.cpp`
 <!-- boundary:end -->

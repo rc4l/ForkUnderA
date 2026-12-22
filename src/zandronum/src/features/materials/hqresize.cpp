@@ -186,8 +186,39 @@ static unsigned char *scaleNxHelper( void (*scaleNxFunction) ( uint32* , uint32*
 	return newBuffer;
 }
 
+// [Doruk-Aksoy] Whether the HQnX assembler scalers (ComputeHqResizeScaler's 7-9) are built, which only MSVC does.
+#ifdef _MSC_VER
+static const bool kMsvcBuild = true;
+#else
+static const bool kMsvcBuild = false;
+#endif
+
+// [Doruk-Aksoy] The hqNx tables, made once on first use, or beforehand by gl_PrepareUpsampling so upsampling may run on many threads.
+static void EnsureHqxTables()
+{
+	static int initdone = false;
+
+	if (!initdone)
+	{
+		hqxInit();
+		initdone = true;
+	}
+}
+
 // [BB] hqnx scaling is only supported with the MS compiler.
 #ifdef _MSC_VER
+// [Doruk-Aksoy] The HQnX assembler's tables, as EnsureHqxTables.
+static void EnsureHqAsmTables()
+{
+	static int initdone = false;
+
+	if (!initdone)
+	{
+		HQnX_asm::InitLUTs();
+		initdone = true;
+	}
+}
+
 static unsigned char *hqNxAsmHelper( void (*hqNxFunction) ( int*, unsigned char*, int, int, int ),
 							  const int N,
 							  unsigned char *inputBuffer,
@@ -199,13 +230,7 @@ static unsigned char *hqNxAsmHelper( void (*hqNxFunction) ( int*, unsigned char*
 	outWidth = N * inWidth;
 	outHeight = N *inHeight;
 
-	static int initdone = false;
-
-	if (!initdone)
-	{
-		HQnX_asm::InitLUTs();
-		initdone = true;
-	}
+	EnsureHqAsmTables();
 
 	HQnX_asm::CImage cImageIn;
 	cImageIn.SetImage(inputBuffer, inWidth, inHeight, 32);
@@ -226,13 +251,7 @@ static unsigned char *hqNxHelper( void (*hqNxFunction) ( unsigned*, unsigned*, i
 							  int &outWidth,
 							  int &outHeight )
 {
-	static int initdone = false;
-
-	if (!initdone)
-	{
-		hqxInit();
-		initdone = true;
-	}
+	EnsureHqxTables();
 	outWidth = N * inWidth;
 	outHeight = N *inHeight;
 
@@ -288,12 +307,7 @@ unsigned char *gl_CreateUpsampledTextureBuffer ( const FTexture *inputTexture, u
 	{
 		outWidth = inWidth;
 		outHeight = inHeight;
-#ifdef _MSC_VER
-		const bool msvcBuild = true;
-#else
-		const bool msvcBuild = false;
-#endif
-		const int type = zx::materials::ComputeHqResizeScaler(r_texture_hqresize, hasAlpha, msvcBuild);
+		const int type = zx::materials::ComputeHqResizeScaler(r_texture_hqresize, hasAlpha, kMsvcBuild);
 
 		switch (type)
 		{
@@ -320,4 +334,16 @@ unsigned char *gl_CreateUpsampledTextureBuffer ( const FTexture *inputTexture, u
 		}
 	}
 	return inputBuffer;
+}
+
+void gl_PrepareUpsampling()
+{
+	for (int alpha = 0; alpha < 2; alpha++)
+	{
+		const int type = zx::materials::ComputeHqResizeScaler(r_texture_hqresize, alpha != 0, kMsvcBuild);
+		if (type >= 4 && type <= 6) EnsureHqxTables();
+#ifdef _MSC_VER
+		if (type >= 7 && type <= 9) EnsureHqAsmTables();
+#endif
+	}
 }

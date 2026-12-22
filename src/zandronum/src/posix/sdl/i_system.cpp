@@ -57,6 +57,9 @@
 #include "doomstat.h"
 #include "features/crashreport/zx_crashreport.h" // [rc4l] report graceful fatals to GlitchTip
 #include "features/fatallog/fatallog.h"
+#include "features/acs-keyinput/uicursor.h"   // [Doruk-Aksoy] a script UI mode's pointer
+#include <cstddef>
+#include <cstdint>
 #include "version.h"
 #include "doomdef.h"
 #include "cmdlib.h"
@@ -900,6 +903,33 @@ bool I_SetCursor(FTexture *cursorpic)
 		}
 	}
 	return true;
+}
+
+// [Doruk-Aksoy] features/acs-keyinput: a script UI mode's pointer, an SDL colour cursor of any size up to the cap.
+void *I_CreateUiCursor(const uint8_t *bgra, int width, int height, int hotX, int hotY)
+{
+	SDL_Surface *surf = SDL_CreateRGBSurfaceFrom(const_cast<uint8_t *>(bgra), width, height, 32, width*4,
+		MAKEARGB(0,255,0,0), MAKEARGB(0,0,255,0), MAKEARGB(0,0,0,255), MAKEARGB(255,0,0,0));
+	if (surf == NULL)
+	{
+		return NULL;
+	}
+	SDL_Cursor *cursor = SDL_CreateColorCursor(surf, hotX, hotY);
+	SDL_FreeSurface(surf);
+	return cursor;
+}
+
+void I_DestroyUiCursor(void *cursor)
+{
+	if (cursor != NULL)
+	{
+		SDL_FreeCursor(static_cast<SDL_Cursor *>(cursor));
+	}
+}
+
+void I_ShowUiCursor(void *cursor)
+{
+	SDL_SetCursor(cursor != NULL ? static_cast<SDL_Cursor *>(cursor) : NativeCursor != NULL ? NativeCursor : SDL_GetDefaultCursor());
 }
 
 // [rc4l] Open a URL in the user's browser. The scheme allowlist is re-checked here (defense in depth

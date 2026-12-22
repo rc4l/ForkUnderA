@@ -60,18 +60,17 @@ test("the motion judge fails short logs, a short walk, a glider off its velocity
   assert.ok(motionFaults(readRows(walk().replace("amstill 0 0 0", "amstill 5 0 0"))).some((f) => /held walker's motion is \(5, 0, 0\)/.test(f)));
 });
 
-test("the motion configs judge legacy clients and only the server on snapshots", async () => {
-  const by = Object.fromEntries(CONFIGS.map((c) => [c.name, c]));
-  assert.equal(by.legacy.clients, true);
-  assert.equal(by.snap.clients, false);
-  assert.equal(by.snap.serverCvars.fua_snap_nolegacy, 2);
+test("the motion config judges only the server on snapshots", async () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap"]);
+  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 2);
   const server = { role: "server", c: {} }, player = { role: "player", c: {} };
-  let asked;
-  const run = async (set, steps, opts) => { asked = { steps, opts }; return new Map([[server, { am: walk() }], [player, { am: "" }]]); };
-  const out = await judgeNetplay({ server, clients: [player] }, "legacy", { config: by.legacy }, { run, waitTics: async () => {} });
-  assert.equal(asked.steps[0].clients, true);
+  let asked, am = walk();
+  const run = async (set, steps, opts) => { asked = { steps, opts }; return new Map([[server, { am }], [player, { am: "" }]]); };
+  const passed = await judgeNetplay({ server, clients: [player] }, "snap", {}, { run, waitTics: async () => {} });
+  assert.equal(asked.steps[0].clients, false);
   assert.equal(asked.opts.by, server);
-  assert.equal(out.line, "FAIL legacy: the player's client: logged 0 rows, not 105");
-  const passed = await judgeNetplay({ server, clients: [player] }, "snap", { config: by.snap }, { run, waitTics: async () => {} });
   assert.match(passed.line, /^PASS snap: .* on the server$/);
+  am = "";
+  const failed = await judgeNetplay({ server, clients: [player] }, "snap", {}, { run, waitTics: async () => {} });
+  assert.equal(failed.line, "FAIL snap: the server: logged 0 rows, not 105");
 });

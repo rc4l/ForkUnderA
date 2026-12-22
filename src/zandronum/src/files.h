@@ -85,6 +85,8 @@ public:
 
 	FILE *GetFile () const { return File; }
 	virtual const char *GetBuffer() const { return NULL; }
+	// [Doruk-Aksoy] features/lump-ahead: where its bytes start in its file, 0 for a whole file.
+	long StartOffset () const { return StartPos; }
 
 	FileReader &operator>> (BYTE &v)
 	{

@@ -82,7 +82,7 @@ takes new commits as Zandronum publishes them.
 | A4 | `progress.sh` | Goal by row (D2). |
 | A5 | `gentags.py`, `gazetteer.py`, `lumps.py`, `topics.py`, `triage.py` | Take `--ledger` and use `vcs.py`. `triage.py` applies the ignored paths and reports per hunk. |
 | A6 | `tools/commit-tracker-check.sh`, `commit-tracker-overlap.py` | Loop over ledgers. The check validates the `twin` column and twin agreement. It runs Python as `${PYTHON:-python3}`, so the local Windows run stops failing on the Store stub. |
-| A7 | `commit-tracker-convergence.py` | Reads file content through `vcs.py`, so it works for both ledgers. `convergence.yml` (on demand only) installs Mercurial with pip for the Zandronum ledger. |
+| A7 | `commit-tracker-convergence.py` | Reads file content through `vcs.py`, so it works for both ledgers. It runs locally; its on-demand workflow, `convergence.yml`, was removed in December 2026, never having run. |
 | A8 | Golden check | `regen --ledger uzdoom`, pinned to the current tail `7bfbf612`, must reproduce today's `coverage.tsv`, `index.tsv`, `files.tsv` and tag files byte for byte. That proves the refactor changed nothing. |
 
 ## 3. Phase B — the Zandronum ledger

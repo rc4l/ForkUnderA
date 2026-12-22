@@ -9,7 +9,7 @@ import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const VIEWPOINT = "SkyViewpoint", LIGHT = "PointLight";
 // [Kaori-Chani] A box room east of the starts, which face it, well inside fua_snap_cull_dist, and
@@ -130,9 +130,8 @@ export async function judgeNetplay(set, label, { map }) {
     "every machine holds the server's default skybox and sky sector, and one row each");
 }
 
-// [Kaori-Chani] Legacy as the control, where each client's own copies stand, then level 3.
+// [Doruk-Aksoy] Level 3.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

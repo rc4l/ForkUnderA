@@ -121,8 +121,8 @@ struct ExpVal
 
 	bool GetBool() const
 	{
-		// [Doruk-Aksoy] A pointer is true when it points at something, as UZDoom's if (invoker) reads.
-		return (Type == VAL_Int || Type == VAL_Sound) ? !!Int : Type == VAL_Float? Float!=0. : Type == VAL_Object? pointer != NULL : false;
+		// [Doruk-Aksoy] A pointer, class or state is true when it points at something, as UZDoom's if (invoker) reads.
+		return (Type == VAL_Int || Type == VAL_Sound) ? !!Int : Type == VAL_Float? Float!=0. : (Type == VAL_Object || Type == VAL_Class || Type == VAL_State)? pointer != NULL : false;
 	}
 	
 	template<class T> T *GetPointer() const
@@ -187,6 +187,8 @@ public:
 	virtual class FxClassMember *AsClassMember() { return NULL; }
 	virtual class FxArrayElement *AsArrayElement() { return NULL; }
 	virtual zx::decorateuzdoom::FxImplicitPointer *AsImplicitPointer() { return NULL; }
+	// [Doruk-Aksoy] The node as a state label looked up on the actor's class as it runs, for the snapshot's entry walk.
+	virtual class FxMultiNameState *AsMultiNameState() { return NULL; }
 
 	FScriptPosition ScriptPosition;
 	FExpressionType ValueType;
@@ -871,6 +873,9 @@ public:
 	FxMultiNameState(const char *statestring, const FScriptPosition &pos);
 	FxExpression *Resolve(FCompileContext&);
 	ExpVal EvalExpression (AActor *self);
+	FxMultiNameState *AsMultiNameState() { return this; }
+	// [Doruk-Aksoy] The state the label names on cls, NULL without the "not found" print EvalExpression makes.
+	FState *FindIn(const PClass *cls) const;
 };
 
 

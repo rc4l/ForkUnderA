@@ -21,6 +21,7 @@
 #include "chat.h"
 #include "features/mouse-capture/computation/mousecapture_compute.h"
 #include "sdlhost.h"   // [rc4l] MouseHeld
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
 
 static void I_CheckGUICapture ();
 static void I_CheckNativeMouse ();
@@ -97,6 +98,9 @@ static void FlushDIKState (int low=0, int high=NUM_KEYS-1)
 {
 }
 
+static_assert(SDL_SCANCODE_LCTRL == 224 && SDL_SCANCODE_LSHIFT == 225 && SDL_SCANCODE_LALT == 226 && SDL_SCANCODE_RCTRL == 228
+	&& SDL_SCANCODE_RSHIFT == 229 && SDL_SCANCODE_RALT == 230, "ComputeSdlModifierKey reads SDL's modifier scancodes");
+
 static void InitKeySymMap ()
 {
 	ComputeInvertKeyTable(DIKToScancode, 256, ScancodeToDIK, SDL_NUM_SCANCODES);
@@ -115,6 +119,8 @@ static void I_CheckGUICapture ()
 	if (menuactive == MENU_Off)
 	{
 		wantCapt = ConsoleState == c_down || ConsoleState == c_falling || CHAT_GetChatMode();
+		// [Doruk-Aksoy] A CLIENTSIDE script's UI mode takes the keys as typing, see features/acs-keyinput.
+		wantCapt = wantCapt || zx::keyinput::WantsGui();
 	}
 	else
 	{
@@ -255,7 +261,8 @@ static void I_CheckNativeMouse ()
 	bool focus = (flags & (SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_SHOWN))
 			== (SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_SHOWN);
 
-	bool wantNative = !focus || (!use_mouse || GUICapture || paused || demoplayback || !inGame());
+	// [Doruk-Aksoy] A script's UI mode holds the mouse unless it asked for the cursor.
+	bool wantNative = !focus || (!use_mouse || zx::keyinput::NativeMouseGui(GUICapture) || paused || demoplayback || !inGame());
 
 	if (wantNative != NativeMouse)
 	{
@@ -442,6 +449,13 @@ void MessagePump (const SDL_Event &sev)
 			else
 			{
 				DownState[scan] = 0;
+			}
+
+			// [Doruk-Aksoy] A script's UI mode takes each key by its own code, Shift, Ctrl and Alt (left and right apart) only when it asked for them.
+			const int uiModifier = zx::keyinput::ComputeSdlModifierKey(scan);
+			if (zx::keyinput::PostUiKey(uiModifier != 0 ? uiModifier : ScancodeToDIK[scan], event.subtype, event.data3))
+			{
+				break;
 			}
 
 			switch (sev.key.keysym.sym)

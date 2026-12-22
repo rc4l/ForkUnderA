@@ -30,6 +30,15 @@ const zx::postprocess::ShaderTable &LevelShaders();
 // [Doruk-Aksoy] The actors' own fua_Material uniform values as the last fill took them, copied only when they changed.
 const zx::actormaterials::InstanceTable &LevelActorMaterials();
 
+// [Doruk-Aksoy] Everyone's view fog and each player's own as the last fill took them, copied only when they changed.
+const zx::viewfog::FogTable &LevelViewFog();
+
+// [Doruk-Aksoy] The record of the actor the console player's fog is centred on, as the last fill found it by tid, -1 for none.
+int ViewFogCentreRecord();
+
+// [Doruk-Aksoy] Installed by features/view-fog: the actor a player's fog is centred on, NULL for none, looked up at each fill.
+void SetViewFogCentreSource(AActor *(*find)(int player));
+
 }} // namespace zx::gamecopy
 
 #endif // ZX_GAMECOPY_LEVEL_H

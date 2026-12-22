@@ -138,12 +138,19 @@ TEST( HeaderReach, TheTooltipsAreAllDifferent )
 
 // ------------------------------------------------------------ selectable
 
-TEST( HeaderReach, OnlyAGenuineAbsenceLocksTheTab )
+TEST( HeaderReach, OnlyAnOfflineLaunchLocksTheTab )
 {
-	EXPECT_FALSE( PlayOnlineSelectable( HeaderReach::Offline ));
+	EXPECT_FALSE( PlayOnlineSelectable( HeaderReach::OfflineLaunch ));
 
+	EXPECT_TRUE( PlayOnlineSelectable( HeaderReach::Offline ));
 	EXPECT_TRUE( PlayOnlineSelectable( HeaderReach::Internet ));
 	EXPECT_TRUE( PlayOnlineSelectable( HeaderReach::LanOnly ));
+}
+
+// [rc4l] A browser sees no local address, so one unanswered ask left the tab locked with nothing else to ask again.
+TEST( HeaderReach, ARegistryThatNeverAnsweredLeavesTheListOpenable )
+{
+	EXPECT_TRUE( PlayOnlineSelectable( ComputeHeaderReach( Signals( false, false, false ))));
 }
 
 TEST( HeaderReach, WaitingDoesNotLockThePlayerOut )

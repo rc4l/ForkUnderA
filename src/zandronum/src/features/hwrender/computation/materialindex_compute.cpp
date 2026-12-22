@@ -93,4 +93,9 @@ std::vector<int> ComputeMaterialIndexEraseMaterial(MaterialIndex &index, const v
 	return values;
 }
 
+int ComputeTwinSlot(int translation, bool smoothed, bool cropped)
+{
+	return translation * 4 + (smoothed ? 2 : 0) + (cropped ? 1 : 0);
+}
+
 }} // namespace zx::hwrender

@@ -7,7 +7,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const SPINNER = "ZxSpinner", SPINNER_ED = 20451;
 export const PLAIN = "ZxPlainSpinner", PLAIN_ED = 20452;
@@ -169,14 +169,9 @@ export function readOrder(clients, n) {
   return (n % 2 === 0) ? clients : [...clients].reverse();
 }
 
-// [Kaori-Chani] At legacy the scale, alpha and roll a packet sets land mid-tic, so only the angle
-// and pitch, which a client runs itself, are held to the bar there.
-export const JUDGED = { legacy: ["angle", "pitch"], snap3: VALUES };
-
-export async function judgeNetplay(set, label, { config }) {
+export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   const faults = [];
-  const judged = JUDGED[config?.name] ?? VALUES;
   const reads = new Map(set.clients.map((m) => [m, { flagged: [], plain: [] }]));
   await cap.waitTics(sc, SETTLE_TICS);
   for (let n = 0; n < READS; n++) {
@@ -189,18 +184,24 @@ export async function judgeNetplay(set, label, { config }) {
   }
   for (const m of set.clients) {
     const { flagged, plain } = reads.get(m);
-    faults.push(...looksFaults(flagged, plain, judged).map((f) => `${who(m)}: ${f}`));
+    faults.push(...looksFaults(flagged, plain, VALUES).map((f) => `${who(m)}: ${f}`));
   }
   return result(label, faults, "every client blends each judged value from the tic before: "
     + set.clients.map((m) => `${who(m)} ${countsText(reads.get(m).flagged)}`).join("; "));
 }
 
-// [Kaori-Chani] Legacy, where each client's own copy ticks, then level 3, where a mirror never
-// does.
+// [Kaori-Chani] Each client's packets held up to this many ms, more than a tic, so records arrive
+// none in one tic and two in the next.
+export const JITTER_MS = 40;
+
+// [Doruk-Aksoy] Level 3, where a mirror never ticks, and level 3 with each client's packets
+// jittered, its clients logging the tic their looks show.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+  { name: "snap3jitter", players: 1, observers: 1, jitter: String(JITTER_MS),
+    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 },
+    clientCvars: { fua_snap_debug_jumplog: 1 } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netinterplooks", wad: buildLooksPk3(),

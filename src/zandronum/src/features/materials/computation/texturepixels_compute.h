@@ -9,19 +9,34 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <unordered_set>
+#include <vector>
 
 #include "computation/bestcolor_compute.h"
 
 namespace zx { namespace materials {
 
-// [Doruk-Aksoy] How many of the next count pictures, at least one, are decoded ahead together with their bytes summing to no more than budget.
-size_t ComputeDecodeWindow(const size_t *bytes, size_t count, size_t budget);
+// [Doruk-Aksoy] The textures one decode-ahead window takes and the pictures it decodes for them, each picture once however many composites share it.
+struct DecodeWindow
+{
+	std::unordered_set<const void *> held;
+	size_t bytes = 0;    // [Doruk-Aksoy] the held pictures' bytes
+	size_t count = 0;    // [Doruk-Aksoy] the textures taken
+};
+
+// [Doruk-Aksoy] Takes the next texture, whose copy reads the n pictures keys of sizes bytes, when the ones the window does not hold yet fit what budget leaves or the window is empty, appending those to added; false, taking nothing, otherwise.
+bool ComputeDecodeWindowAdd(DecodeWindow &window, const void *const *keys, const size_t *sizes, size_t n, size_t budget, std::vector<const void *> &added);
 
 // [Doruk-Aksoy] Whether FTexturePixels::CreateTexBuffer copies the texture's own true colours, which a translation not by luminance replaces with its paletted pixels.
 bool ComputeReadsTrueColor(bool complex, int translation, bool luminance);
 
 // [Doruk-Aksoy] Whether a translated picture keeps its own true colours where the translation changes nothing: GAMEINFO's fua_partialtranslations on, a picture not of the base palette.
 bool ComputeUsesPartialTranslation(bool enabled, bool complex, bool basePalette, int translation);
+
+// [Doruk-Aksoy] Whether a material's pixel copy may run beside others: an untranslated picture whose every part is decoded already, with no hires replacement.
+bool ComputeCopiesBeside(int translation, bool decoded, bool hires);
+// [Doruk-Aksoy] Which of count copies run on the pool: each that may (beside) and shares neither of its two textures (keys[2i], keys[2i+1]) with any copy before it, the rest after them in order.
+std::vector<bool> ComputePooledCopies(const bool *beside, const void *const *keys, size_t count);
 
 // [Doruk-Aksoy] Over `count` RGBA texels in place: where `translated` equals `flat` (the picture on the base palette) the texel becomes `own`, else `translated` scaled by own's brightness over flat's, with own's alpha.
 void ComputePartialTranslation(const unsigned char *own, const unsigned char *flat, unsigned char *translated, int count);

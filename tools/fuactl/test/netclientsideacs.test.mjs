@@ -38,12 +38,11 @@ test("the clientside-ACS judge reads the glow classes' rows from fua_snap_cosmet
   assert.match(glowFaults("")[1], /made ZxCsGlowServer "nothing"/);
 });
 
-test("the clientside-ACS configs want every monster's runs on legacy and on mirrors, and none from a mirror that does not animate", () => {
+test("the clientside-ACS configs want every monster's runs on mirrors, and none from a mirror that does not animate", () => {
   const by = Object.fromEntries(CONFIGS.map((c) => [c.name, c]));
   const all = { ZxCsPainer: PAINS, ZxCsCaller: PAINS, ZxCsPicker: PAINS };
   assert.deepEqual(want(PAINS), all);
-  for (const name of ["legacy", "snap2", "snap3"]) assert.deepEqual(by[name].want, all);
-  assert.equal(by.legacy.serverCvars.fua_snap, 0);
+  for (const name of ["snap2", "snap3"]) assert.deepEqual(by[name].want, all);
   assert.equal(by.snap2.serverCvars.fua_snap_nolegacy, 2);
   assert.equal(by.snap3.serverCvars.fua_snap_nolegacy, 3);
   assert.equal(by.snap3still.clientCvars.fua_csnap_localanim, 0);
@@ -54,8 +53,10 @@ test("the probes call ZxCsProbe from a first-tic chain, a NoDelay frame, a missi
   assert.match(DECORATE, /actor ZxCsZero\n\{[\s\S]*Spawn:\n {4}BAL1 A 0\n {4}BAL1 A 0 A_ClientsideACSExecute\("ZxCsProbe", 4\)/);
   assert.match(DECORATE, /BAL1 A 0 NoDelay A_ClientsideACSExecute\("ZxCsProbe", 5\)/);
   assert.match(DECORATE, /actor ZxCsBoomFast\n\{[\s\S]*Speed 30[\s\S]*Death:\n {4}TNT1 A 0 A_ClientsideACSExecute\("ZxCsProbe", 9\)/);
+  assert.match(DECORATE, /actor ZxCsPuff : BulletPuff\n\{[\s\S]*\+ALWAYSPUFF[\s\S]*TNT1 A 0 A_ClientsideACSExecute\("ZxCsProbe", 14\)/);
+  assert.match(DECORATE, /actor ZxCsJump\n\{[\s\S]*TNT1 A 35 A_Jump\(256, "Go"\)\n {4}Wait\n {2}Go:\n {4}TNT1 A 0 A_ClientsideACSExecute\("ZxCsProbe", 12\)/);
   assert.match(DECORATE, /actor ZxCsWeapon : Weapon[\s\S]*Select:\n {4}TNT1 A 0 A_ClientsideACSExecute\("ZxCsProbe", 1\)/);
-  const args = [...PROBES.map((p) => p.arg), WEAPON.arg];
+  const args = [...PROBES.map((p) => p.arg), ...PROBES.filter((p) => p.skips).map((p) => p.skips), WEAPON.arg];
   assert.equal(new Set(args).size, args.length);
   const behavior = readWad(Object.fromEntries(readPk3(buildClientsideAcsPk3()).map((f) => [f.name, f.data]))["maps/MAP01.wad"]).find((l) => l.name === "BEHAVIOR").data;
   for (const name of ["ZxCsProbe", ...PROBES.map((p) => p.cls), WEAPON.cls]) assert.ok(behavior.includes(Buffer.from(`${name}\0`, "latin1")), name);
@@ -68,11 +69,14 @@ test("the probe judge counts runs by argument, and an undefined Select is left u
   assert.deepEqual(probeFaults("c", PROBES.map((p) => p.arg), probeWant(1)), []);
   assert.match(probeFaults("c", PROBES.map((p) => p.arg), probeWant(1, 1))[0], /^c ran ZxCsWeapon's Select's script 0 times, not 1$/);
   assert.match(probeFaults("s", [4], probeWant(0, 0))[0], /^s ran ZxCsZero's script 1 times, not 0$/);
+  assert.deepEqual(probeFaults("c", [...PROBES.map((p) => p.arg), 99], probeWant(1)), ["c ran ZxCsJumpIf's skipped frame's script 1 times, not 0"]);
+  assert.equal(probeWant(0, 1, 1)[14], 1, "a cosmetic copy ticks where mirrors stand still");
+  assert.equal(probeWant(0, 0)[14], 0, "the server runs none");
 });
 
-test("every client wants each probe once, the still mirrors none, and every client the weapon's Select once", () => {
+test("every client wants each probe once, the still mirrors none but the cosmetic copy, which ticks, once, and every client the weapon's Select once", () => {
   for (const c of CONFIGS) {
     const still = c.name === "snap3still";
-    for (const role of ["player", "observer"]) assert.deepEqual(c.probes(role), probeWant(still ? 0 : 1, 1), `${c.name} ${role}`);
+    for (const role of ["player", "observer"]) assert.deepEqual(c.probes(role), probeWant(still ? 0 : 1, 1, 1), `${c.name} ${role}`);
   }
 });

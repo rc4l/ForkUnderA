@@ -54,6 +54,7 @@
 #include "features/blockmap-filter/cellarrays.h"
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/decorate-methods/computation/methods_compute.h"   // [Doruk-Aksoy] RoughMonsterSearch frontonly and fov
+#include "features/acs-traces/computation/tracesize_compute.h"   // [Doruk-Aksoy] thick traces
 #include <cstddef>
 
 // [Doruk-Aksoy] uzdoom@a8e7a7c9c9: what P_RoughMonsterSearch skips, UZDoom's BlockCheckInfo.
@@ -1185,6 +1186,22 @@ void FPathTraverse::AddThingIntercepts (int bx, int by, FBlockThingsIterator &it
 
 		// [MGOOOOOO] features/hitshape: an attack trace meets a polygon hit shape at its faces, or with compatible where it passes level with its centre.
 		const int hitsides = usePassWidth ? thing->GetAttackSides() : zx::hitshape::kHitSidesBox;
+		// [Doruk-Aksoy] features/acs-traces: a thick trace meets the shape grown by its pad, where it is first entered across the ground.
+		if (padRadius > 0)
+		{
+			const zx::acstraces::PadSpan span = zx::acstraces::ComputePaddedSpan(double((trace.x - thing->x).Raw()), double((trace.y - thing->y).Raw()),
+				double(trace.dx.Raw()), double(trace.dy.Raw()), double(thingradius.Raw()), hitsides, double(padRadius.Raw()));
+			if (span.hit && span.exit >= 0.0 && span.enter <= 1.0)
+			{
+				intercept_t newintercept;
+				newintercept.frac = FLOAT2FIXED(span.enter > 0.0 ? span.enter : 0.0);
+				newintercept.isaline = false;
+				newintercept.done = false;
+				newintercept.d.thing = thing;
+				intercepts.Push (newintercept);
+			}
+			continue;
+		}
 		if (hitsides > zx::hitshape::kHitSidesBox)
 		{
 			const zx::hitshape::HitMeet meet = zx::hitshape::ComputeHitTraceMeet(double((trace.x - thing->x).Raw()), double((trace.y - thing->y).Raw()),
@@ -1340,6 +1357,18 @@ void FPathTraverse::AddThingIntercepts (int bx, int by, FBlockThingsIterator &it
 // 
 //===========================================================================
 
+// [Doruk-Aksoy] features/acs-traces: a thick trace's things from every block its pad reaches, one hash so each is met once.
+void FPathTraverse::AddPaddedThingIntercepts(FBlockThingsIterator &it)
+{
+	// [Doruk-Aksoy] A unit more than the pad, for a start nudged off a block line and the blocks' edges.
+	const double pad = double((padRadius + FRACUNIT).Raw());
+	const std::vector<zx::acstraces::BlockRun> runs = zx::acstraces::ComputePaddedBlockRuns(double(trace.x.Raw()), double(trace.y.Raw()),
+		double(trace.dx.Raw()), double(trace.dy.Raw()), pad, double(bmaporgx.Raw()), double(bmaporgy.Raw()), double(MAPBLOCKSIZE.Raw()), bmapwidth, bmapheight);
+	for (const zx::acstraces::BlockRun &run : runs)
+		for (int by = run.by0; by <= run.by1; ++by)
+			AddThingIntercepts(run.bx, by, it, false);
+}
+
 intercept_t *FPathTraverse::Next()
 {
 	intercept_t *in = NULL;
@@ -1367,9 +1396,12 @@ intercept_t *FPathTraverse::Next()
 //
 //===========================================================================
 
-FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth)
+FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth, fixed_t padRadius)
 {
 	this->usePassWidth = usePassWidth;
+	this->padRadius = padRadius;
+	// [Doruk-Aksoy] features/acs-traces: a thick trace takes its things from the blocks its pad reaches once the line's are walked.
+	const bool padded = padRadius > 0;
 
 	fixed_t 	xt1, xt2;
 	fixed_t 	yt1, yt2;
@@ -1518,7 +1550,7 @@ FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, in
 			AddLineIntercepts(mapx, mapy);
 		}
 		
-		if (flags & PT_ADDTHINGS)
+		if ((flags & PT_ADDTHINGS) && !padded)
 		{
 			AddThingIntercepts(mapx, mapy, btit, compatible);
 		}
@@ -1558,7 +1590,7 @@ FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, in
 					AddLineIntercepts(mapx, mapy + mapystep);
 				}
 				
-				if (flags & PT_ADDTHINGS)
+				if ((flags & PT_ADDTHINGS) && !padded)
 				{
 					AddThingIntercepts(mapx + mapxstep, mapy, btit, false);
 					AddThingIntercepts(mapx, mapy + mapystep, btit, false);
@@ -1574,6 +1606,10 @@ FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, in
 			}
 			break;
 		}
+	}
+	if ((flags & PT_ADDTHINGS) && padded)
+	{
+		AddPaddedThingIntercepts(btit);
 	}
 	maxfrac = FRACUNIT;
 }

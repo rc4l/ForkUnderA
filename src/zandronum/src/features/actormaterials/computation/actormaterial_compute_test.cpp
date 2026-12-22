@@ -123,3 +123,39 @@ TEST(ActorMaterial, RowsTakeOwnValuesOverDefaults)
 	EXPECT_FLOAT_EQ(0.f, out[3 * row]);
 	EXPECT_FLOAT_EQ(0.f, out[4 * row]);
 }
+
+// [Doruk-Aksoy] A pawn still on its class's material leaves the mirror on the server's, values and all.
+TEST(ActorMaterial, AMirrorKeepsTheServersMaterialWhileItsPawnIsOnItsClasss)
+{
+	const MaterialPick got = ComputeMirrorMaterial({ 3, 7 }, { 2, 0 }, 2);
+	EXPECT_EQ(3, got.material);
+	EXPECT_EQ(7, got.slot);
+}
+
+// [Doruk-Aksoy] A CLIENTSIDE script's material on the hidden pawn, and the values it set, are what the mirror draws.
+TEST(ActorMaterial, AMirrorDrawsWhatAScriptGaveItsPawn)
+{
+	const MaterialPick got = ComputeMirrorMaterial({ 0, 0 }, { 5, 9 }, 0);
+	EXPECT_EQ(5, got.material);
+	EXPECT_EQ(9, got.slot);
+}
+
+// [Doruk-Aksoy] "none" on a pawn whose class has a material is drawn as none.
+TEST(ActorMaterial, AMirrorDrawsNoneWhereAScriptClearedItsPawnsClassMaterial)
+{
+	const MaterialPick got = ComputeMirrorMaterial({ 4, 0 }, { 0, 0 }, 4);
+	EXPECT_EQ(0, got.material);
+	EXPECT_EQ(0, got.slot);
+}
+
+// [Doruk-Aksoy] Each class and material is told once, another class or material again, and none never.
+TEST(ActorMaterial, EachClassTakingAMaterialIsToldOnce)
+{
+	std::set<std::pair<uintptr_t, int>> taken;
+	EXPECT_TRUE(ComputeFirstTaken(taken, 10, 2));
+	EXPECT_FALSE(ComputeFirstTaken(taken, 10, 2));
+	EXPECT_TRUE(ComputeFirstTaken(taken, 11, 2));
+	EXPECT_TRUE(ComputeFirstTaken(taken, 10, 3));
+	EXPECT_FALSE(ComputeFirstTaken(taken, 10, -1));
+	EXPECT_EQ(3u, taken.size());
+}

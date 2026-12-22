@@ -51,10 +51,13 @@
 #include "features/hwshaders/computation/hwshader_compute.h"   // [rc4l] kFirstUserShader
 #include "features/truecolorfont/computation/truecolorfont_compute.h"
 #include "features/materials/computation/texturepixels_compute.h"   // [Doruk-Aksoy] fua_partialtranslations
+#include "features/sprite-offsets/computation/sprofs_compute.h"   // [Doruk-Aksoy] SPROFS offsets under r_spriteadjust
 #include "gi.h"
 #include "v_palette.h"   // [Doruk-Aksoy] GPalette, the loaded palette a translation is built on
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] ZX_ZONE
 
 EXTERN_CVAR(Bool, r_texture_usehires)
+EXTERN_CVAR(Int, r_spriteadjust)
 
 using zx::hwshaders::kFirstUserShader;
 
@@ -94,22 +97,32 @@ FTexturePixels::~FTexturePixels()
 // Checks for the presence of a hires texture replacement and loads it
 //
 //==========================================================================
+bool FTexturePixels::FindHires(FTexture *tex)
+{
+	if (bExpandFlag) return false;	// doesn't work for expanded textures
+
+	if (HiresLump==-1) TakeHires(LookUpHires(tex));
+	return hirestexture != NULL;
+}
+
+FTexturePixels::HiresFind FTexturePixels::LookUpHires(FTexture *tex, const HiresFolders *folders)
+{
+	HiresFind found;
+	found.lump = CheckDDPK3(tex);
+	if (found.lump < 0) found.external = FindExternalFile(tex, found.colorkey, folders);
+	return found;
+}
+
+void FTexturePixels::TakeHires(const HiresFind &found)
+{
+	bHasColorkey = found.colorkey;
+	HiresLump = found.lump >= 0 ? found.lump : found.external.IsEmpty() ? -3 : Wads.AddExternalFile(found.external);
+	if (HiresLump >= 0) hirestexture = FTexture::CreateTexture(HiresLump, FTexture::TEX_Any);
+}
+
 unsigned char *FTexturePixels::LoadHiresTexture(FTexture *tex, int *width, int *height)
 {
-	if (bExpandFlag) return NULL;	// doesn't work for expanded textures
-
-	if (HiresLump==-1)
-	{
-		bHasColorkey = false;
-		HiresLump = CheckDDPK3(tex);
-		if (HiresLump < 0) HiresLump = CheckExternalFile(tex, bHasColorkey);
-
-		if (HiresLump >=0)
-		{
-			hirestexture = FTexture::CreateTexture(HiresLump, FTexture::TEX_Any);
-		}
-	}
-	if (hirestexture != NULL)
+	if (FindHires(tex))
 	{
 		int w=hirestexture->GetWidth();
 		int h=hirestexture->GetHeight();
@@ -329,17 +342,37 @@ FMaterial::FMaterial(FTexture * tx, bool expanded)
 	if (basetex != tx) mBaseLayer = ValidateSysTexture(basetex, expanded);
 
 	// [rc4l] A sprite's frame and trim are worked out from its unframed picture.
-	int trim[4] = { 0, 0, 0, 0 };
-	const bool trimmed = expanded && TrimBorders(trim);
-	const zx::materials::MaterialSource src = { tx->GetWidth(), tx->GetHeight(), tx->LeftOffset, tx->TopOffset,
-		tx->GetScaledWidth(), tx->GetScaledHeight(), FIXED2FLOAT(tx->xScale), FIXED2FLOAT(tx->yScale) };
-	mLayout = zx::materials::ComputeMaterialLayout(src, expanded, trimmed, trim);
+	mTrim[0] = mTrim[1] = mTrim[2] = mTrim[3] = 0;
+	mTrimmed = expanded && TrimBorders(mTrim);
+	mExpanded = expanded;
+	Relayout();
 
 	mTextureLayers.ShrinkToFit();
 	mMaterials.Push(this);
 	tx->gl_info.Material[expanded] = this;
 	if (tx->bHasCanvas) tx->gl_info.mIsTransparent = 0;
-	mExpanded = expanded;
+}
+
+void FMaterial::Relayout()
+{
+	using zx::spriteoffsets::ComputeSpriteOffset;
+	const zx::materials::MaterialSource src = { tex->GetWidth(), tex->GetHeight(), tex->LeftOffset, tex->TopOffset,
+		tex->GetScaledWidth(), tex->GetScaledHeight(), FIXED2FLOAT(tex->xScale), FIXED2FLOAT(tex->yScale),
+		ComputeSpriteOffset(tex->LeftOffset, tex->SpriteLeftOffset, tex->bSpriteOffsets, r_spriteadjust),
+		ComputeSpriteOffset(tex->TopOffset, tex->SpriteTopOffset, tex->bSpriteOffsets, r_spriteadjust) };
+	mLayout = zx::materials::ComputeMaterialLayout(src, mExpanded, mTrimmed, mTrim);
+	// [Doruk-Aksoy] A cropped sprite is placed as its framed one is, only its texture coordinates spanning all of its cut texture.
+	if (mCropped) mLayout = zx::materials::ComputeCroppedLayout(mLayout);
+}
+
+void FMaterial::RelayoutAll()
+{
+	for (unsigned i = 0; i < mMaterials.Size(); i++)
+	{
+		mMaterials[i]->Relayout();
+	}
+	// [Doruk-Aksoy] The flush drops the sprite frames published from the old layouts.
+	FlushAll();
 }
 
 //===========================================================================
@@ -370,6 +403,7 @@ void FTexture::UncacheGL()
 	{
 		if (gl_info.Material[0]) gl_info.Material[0]->Clean(true);
 		if (gl_info.Material[1]) gl_info.Material[1]->Clean(true);
+		if (gl_info.Material[2]) gl_info.Material[2]->Clean(true);
 		gl_info.precacheTime = 0;
 	}
 }
@@ -383,19 +417,31 @@ void FTexture::UncacheGL()
 
 bool FMaterial::TrimBorders(int *rect)
 {
-	int w;
-	int h;
-
-	unsigned char *buffer = CreateTexBuffer(0, w, h, false, false);
-
-	if (buffer == NULL)
+	// [Doruk-Aksoy] Found ahead on the pool (TrimSpritesAhead) or for another material of this picture, else here.
+	if (!mBaseLayer->TrimMeasured())
 	{
-		return false;
+		ZX_ZONE("load/material_trim");   // [Doruk-Aksoy] a sprite's picture made to find its opaque bounds
+		mBaseLayer->MeasureTrim();
 	}
+	return mBaseLayer->TrimOf(tex->GetWidth(), tex->GetHeight(), rect);
+}
+
+void FTexturePixels::MeasureTrim()
+{
+	int w = 0, h = 0;
+	unsigned char *buffer = CreateTexBuffer(0, w, h, NULL, false);
+	mTrimFound = buffer != NULL && zx::materials::ComputeTrimBorders(buffer, w, h, mTrimRect);
+	mTrimW = buffer != NULL ? w : 0;
+	mTrimH = buffer != NULL ? h : 0;
+	delete[] buffer;
+}
+
+bool FTexturePixels::TrimOf(int width, int height, int rect[4]) const
+{
 	// [rc4l] External hires replacements cannot be trimmed.
-	const bool trimmed = w == tex->GetWidth() && h == tex->GetHeight() && zx::materials::ComputeTrimBorders(buffer, w, h, rect);
-	delete [] buffer;
-	return trimmed;
+	if (!mTrimFound || mTrimW != width || mTrimH != height) return false;
+	for (int i = 0; i < 4; i++) rect[i] = mTrimRect[i];
+	return true;
 }
 
 // [rc4l] The pixels of an extra layer, an animated one through its animation.
@@ -475,25 +521,81 @@ FMaterial *FMaterial::Existing(FTexture *tex, bool expand)
 	return tex->gl_info.Material[expand && !tex->gl_info.bNoExpand];
 }
 
+FMaterial::FMaterial(const FMaterial *framed, const int crop[4])
+{
+	tex = framed->tex;
+	mBaseLayer = framed->mBaseLayer;
+	mShaderIndex = framed->mShaderIndex;
+	mExpanded = true;
+	mTrimmed = framed->mTrimmed;
+	mCropped = true;
+	for (int i = 0; i < 4; i++)
+	{
+		mTrim[i] = framed->mTrim[i];
+		mCrop[i] = crop[i];
+	}
+	Relayout();
+	mMaterials.Push(this);
+	tex->gl_info.Material[2] = this;
+}
+
+bool FMaterial::CropsTo(int crop[4])
+{
+	if (mCropRefused || !mExpanded || mCropped || !mTrimmed || mShaderIndex != 0 || mTextureLayers.Size() != 0 || tex->gl_info.Brightmap != NULL || tex->bHasCanvas || tex->bWarped ||
+		(r_texture_usehires && mBaseLayer->FindHires(tex)) || !zx::materials::ComputeSpriteCrop(mTrim, mLayout.width, mLayout.height, crop))
+	{
+		mCropRefused = true;
+		return false;
+	}
+	return true;
+}
+
+FMaterial *FMaterial::ExistingSprite(FTexture *tex, bool cropAllowed)
+{
+	if (cropAllowed && tex->gl_info.Material[2] != NULL) return tex->gl_info.Material[2];
+	return Existing(tex, true);
+}
+
+FMaterial *FMaterial::ValidateSprite(FTexture *tex, bool cropAllowed)
+{
+	FMaterial *framed = ValidateTexture(tex, true);
+	if (!cropAllowed || framed == NULL) return framed;
+	if (tex->gl_info.Material[2] != NULL) return tex->gl_info.Material[2];
+	int crop[4];
+	if (!framed->CropsTo(crop)) return framed;
+	return new FMaterial(framed, crop);
+}
+
 FMaterial * FMaterial::ValidateTexture(FTexture * tex, bool expand)
 {
 	if (tex == NULL || tex->UseType == FTexture::TEX_Null) return NULL;
 	FMaterial *mat = Existing(tex, expand);
 	if (mat != NULL) return mat;
 	// [rc4l] A texture the one-texel frame cannot apply to gives it up for good, as the first ask for it finds.
-	if (expand && !tex->gl_info.bNoExpand)
+	if (expand && !tex->gl_info.bNoExpand && !ExpandsAsSprite(tex))
 	{
-		FTexture *bright = tex->gl_info.Brightmap;
-		const bool sizeDiffers = bright != NULL && (tex->GetWidth() != bright->GetWidth() || tex->GetHeight() != bright->GetHeight());
-		const zx::materials::MaterialDraw draw = zx::materials::ComputeMaterialDraw(tex->bWarped, !!tex->bHasCanvas, tex->gl_info.shaderindex, kFirstUserShader);
-		if (!zx::materials::ComputeMaterialExpands(draw, sizeDiffers))
-		{
-			tex->gl_info.bNoExpand = true;
-			mat = Existing(tex, expand);
-			if (mat != NULL) return mat;
-		}
+		mat = Existing(tex, expand);
+		if (mat != NULL) return mat;
 	}
 	return new FMaterial(tex, expand && !tex->gl_info.bNoExpand);
+}
+
+bool FMaterial::ExpandsAsSprite(FTexture *tex)
+{
+	if (tex->gl_info.bNoExpand) return false;
+	FTexture *bright = tex->gl_info.Brightmap;
+	const bool sizeDiffers = bright != NULL && (tex->GetWidth() != bright->GetWidth() || tex->GetHeight() != bright->GetHeight());
+	const zx::materials::MaterialDraw draw = zx::materials::ComputeMaterialDraw(tex->bWarped, !!tex->bHasCanvas, tex->gl_info.shaderindex, kFirstUserShader);
+	if (zx::materials::ComputeMaterialExpands(draw, sizeDiffers)) return true;
+	tex->gl_info.bNoExpand = true;
+	return false;
+}
+
+FTexturePixels *FMaterial::SpriteTrimLayer(FTexture *tex)
+{
+	if (tex == NULL || tex->UseType == FTexture::TEX_Null || Existing(tex, true) != NULL || !ExpandsAsSprite(tex)) return NULL;
+	FTexturePixels *base = ValidateSysTexture(PixelSource(tex, true), true);
+	return base != NULL && !base->TrimMeasured() ? base : NULL;
 }
 
 unsigned char *FMaterial::TextureBuffer(FTexture *tex, int &w, int &h)

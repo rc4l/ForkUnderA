@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include "features/hwshaders/computation/hwshader_compute.h"
+#include <cstddef>   // [Doruk-Aksoy] size_t
 
 using namespace zx::hwshaders;
 
@@ -638,6 +639,49 @@ TEST(HwShader, ATextureLineIsRefusedForABadNameARepeatOrNoRoom)
 	EXPECT_STREQ("is past the last texture unit this shader type has", ComputeCustomTextureRefusal(names, "more", 2));
 }
 
+// [Doruk-Aksoy] A fua_Material's Texture lines keep their names in order, a missing image and a repeated name refused with a message naming the block, the rest kept.
+TEST(HwShader, AMaterialsTextureLinesKeepTheirNamesInOrder)
+{
+	std::vector<std::string> names;
+	const std::string owner = "fua_Material 'DnD_StatusLook'";
+	EXPECT_EQ("", ComputeTakeTextureLine(names, "IceArt", "FRZNA0", true, 8, owner));
+	EXPECT_EQ("Custom hardware shader texture 'NOSUCH' not found in fua_Material 'DnD_StatusLook'\n", ComputeTakeTextureLine(names, "Gone", "NOSUCH", false, 8, owner));
+	EXPECT_EQ("Custom hardware shader texture 'IceArt' is defined twice in fua_Material 'DnD_StatusLook'\n", ComputeTakeTextureLine(names, "IceArt", "DB58SHT", true, 8, owner));
+	EXPECT_EQ("", ComputeTakeTextureLine(names, "PoisonArt", "DB58SHT", true, 8, owner));
+	EXPECT_EQ((std::vector<std::string>{ "IceArt", "PoisonArt" }), names);
+}
+
+// [Doruk-Aksoy] Past the type's texture units a line is refused with the message, and the names before it stay.
+TEST(HwShader, ATextureLinePastTheLimitIsRefused)
+{
+	std::vector<std::string> names;
+	const int limit = ComputeCustomTextureLimit(kMaterialDefault);
+	for (int i = 0; i < limit; i++) EXPECT_EQ("", ComputeTakeTextureLine(names, "t" + std::to_string(i), "IMG", true, limit, "texture 'X'"));
+	EXPECT_EQ("Custom hardware shader texture 'last' is past the last texture unit this shader type has in texture 'X'\n",
+		ComputeTakeTextureLine(names, "last", "IMG", true, limit, "texture 'X'"));
+	EXPECT_EQ((size_t)limit, names.size());
+	EXPECT_EQ("t0", names.front());
+}
+
+// [Doruk-Aksoy] A fua_Material's program gets a sampler for each of its Texture lines, read from the Texture layers its row or binding gives it, beside its per-actor uniforms.
+TEST(HwShader, AMaterialsTexturesReachItsProgram)
+{
+	UserShaderKey k = KeyOf("statuslook.fp");
+	k.actorMaterial = 0;
+	k.textures = { "IceArt", "PoisonArt" };
+	ShaderUniform u;
+	u.name = "st_frozen";
+	u.perActor = true;
+	k.uniforms = { u };
+	const std::string b = ComputeUserProgramBlock(kSceneProgram, "S\n", SpecOf(kEntryTexel, kLightNone, &k), 0);
+	EXPECT_TRUE(Has(b, "vec4 fuaSample_IceArt(vec2 uv) { return fuaLayerTexel(8, uv); }\n"));
+	EXPECT_TRUE(Has(b, "ivec2 fuaSize_IceArt(int lod) { return fuaLayerSize(8, lod); }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaFetch_IceArt(ivec2 p, int lod) { return fuaLayerFetch(8, p, lod); }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaSample_PoisonArt(vec2 uv) { return fuaLayerTexel(9, uv); }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaSample_tex(vec2 uv) { return fuaTexel(uv); }\n"));
+	EXPECT_TRUE(Has(b, "#define st_frozen (fuaActorUniform(0).x)\n"));
+}
+
 // [Doruk-Aksoy] Defines become #define lines in order, a bare one without a value, and #undef lines take them back.
 TEST(HwShader, DefinesAreWrittenAndTakenBack)
 {
@@ -656,4 +700,185 @@ TEST(HwShader, ASpecularWordPacksGlossinessAndLevel)
 	EXPECT_EQ(1u | (1u << 8), ComputeSpecularWord(true, -3.f, true, -1.f));
 	EXPECT_EQ(255u | (255u << 8), ComputeSpecularWord(true, 999.f, true, 9.f));
 	EXPECT_EQ(33u | (51u << 8), ComputeSpecularWord(true, 31.6f, true, 0.496f));
+}
+
+// [Doruk-Aksoy] A shader's top-level names: its functions, prototypes, globals, struct and its instance, and macros, each once, in the order met.
+TEST(HwShader, TopLevelNamesAreFunctionsGlobalsStructsAndMacros)
+{
+	const std::string src =
+		"#define FLOW 0.55\n"
+		"  #  define BAND(x) (x * 2.0) \\\n   + 1.0\n"
+		"#ifdef PET_EDGE\n#undef FLOW\n#define FLOW 0.6\n#endif\n"
+		"const float GAIN = 1.5, SPIN = 2.0e-3;\n"
+		"float table[3] = float[](1.0, .5, 2.0);\n"
+		"struct Ember { float heat; } ember;\n"
+		"Ember makeEmber(float h);\n"
+		"float hash12(vec2 p) { float local = fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); { float deeper; } return local; }\n"
+		"// float commented(vec2 p) {}\n"
+		"/* vec4 alsoCommented; */\n"
+		"vec4 Process(vec4 color) { return vec4(hash12(vec2(GAIN)), 0.0, 0.0, 1.0) * color; }\n"
+		"Ember makeEmber(float h) { return Ember(h); }\n"
+		"vec3 tint = vec3(max(1.0, 2.0)).xyz;\n";
+	EXPECT_EQ((std::vector<std::string>{ "FLOW", "BAND", "GAIN", "SPIN", "table", "Ember", "ember", "makeEmber", "hash12", "Process", "tint" }),
+		ComputeTopLevelNames(src));
+}
+
+// [Doruk-Aksoy] Interface declarations and GLSL's own words are never names of the shader's: the program provides or drops them.
+TEST(HwShader, TopLevelNamesLeaveInterfacesAndGlslWords)
+{
+	EXPECT_TRUE(ComputeTopLevelNames("uniform float timer;\nin vec4 pixelpos;\nout vec4 FragColor;\nvarying vec2 uv;\nattribute vec3 at;\n"
+		"layout(location = 0) out vec4 o;\nprecision mediump float;\nbuffer B { float b; };\n").empty());
+	EXPECT_TRUE(ComputeTopLevelNames("#define float double\n#define\n#define \n#defined X\n#version 330\n;;\n").empty());
+	// [Doruk-Aksoy] A directive away from a line's start, a stray closing brace or bracket, and an unclosed comment end nothing they should not.
+	EXPECT_EQ((std::vector<std::string>{ "a", "b" }), ComputeTopLevelNames("float a; } ) # float b; /* float c;"));
+}
+
+// [Doruk-Aksoy] Prefixing touches only whole wanted words, never a member after a dot or a number's letters.
+TEST(HwShader, PrefixingRenamesOnlyTheNamesGiven)
+{
+	const std::vector<std::string> names = { "x", "hash12", "e5" };
+	EXPECT_EQ("float fuaB_x = fuaB_hash12(v.x) + v . x + 1e5 + 2.0e-5 + fuaB_e5 + hash123 + my_x;",
+		ComputePrefixNames("float x = hash12(v.x) + v . x + 1e5 + 2.0e-5 + e5 + hash123 + my_x;", names, "fuaB_"));
+	EXPECT_EQ("fuaB_x", ComputePrefixNames("x", names, "fuaB_"));
+	EXPECT_EQ("", ComputePrefixNames("", names, "fuaB_"));
+}
+
+// [Doruk-Aksoy] fuaBaseProcess draws what the base would have, by its entry, its names prefixed; with no base, the plain texel times the light.
+TEST(HwShader, TheBaseProcessFollowsTheBasesEntry)
+{
+	const std::string head = "vec4 fuaBaseProcess(vec4 color) { ";
+	EXPECT_EQ(head + "return getTexel(vTexCoord.st) * color; }\n", ComputeBaseProcessFunction(kEntryProcessFinal, -1, "fuaB_"));
+	EXPECT_EQ(head + "return fuaB_fuaProcess_4(color); }\n", ComputeBaseProcessFunction(kEntryProcessFinal, 4, "fuaB_"));
+	EXPECT_EQ(head + "return fuaB_fuaProcess_4(vec4(1.0)) * color; }\n", ComputeBaseProcessFunction(kEntryProcessLit, 4, "fuaB_"));
+	EXPECT_EQ(head + "return fuaB_fuaProcessTexel_4() * color; }\n", ComputeBaseProcessFunction(kEntryTexel, 4, "fuaB_"));
+	EXPECT_EQ(head + "return getTexel(fuaB_fuaGetTexCoord_4()) * color; }\n", ComputeBaseProcessFunction(kEntryTexCoord, 4, "fuaB_"));
+	EXPECT_EQ(head + "Material m = Material(vec4(0.0), vec4(0.0), vec4(0.0), vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0, 0.0, 0.0); fuaB_fuaSetupMaterial_4(m); return m.Base * color; }\n",
+		ComputeBaseProcessFunction(kEntrySetupMaterial, 4, "fuaB_"));
+	EXPECT_EQ(head + "return fuaB_fuaProcessMaterial_4().Base * color; }\n", ComputeBaseProcessFunction(kEntryProcessMaterial, 4, "fuaB_"));
+}
+
+// [Doruk-Aksoy] A material and the texture shader it runs over share the 8 custom layers.
+TEST(HwShader, APairsTextureLinesShareTheCustomLayers)
+{
+	UserShaderKey material = KeyOf("edge.fp"), base = KeyOf("golem.fp");
+	EXPECT_EQ(nullptr, ComputeCompoundRefusal(material, base));
+	material.textures = { "a", "b", "c", "d", "e" };
+	base.textures = { "f", "g", "h" };
+	EXPECT_EQ(nullptr, ComputeCompoundRefusal(material, base));
+	base.textures.push_back("i");
+	EXPECT_STREQ("the two shaders' Texture lines take more than the 8 custom layers", ComputeCompoundRefusal(material, base));
+}
+
+// [Doruk-Aksoy] A pair left out names both shaders and says the material draws alone, its reasons indented under it.
+TEST(HwShader, ARefusedPairIsNotedByBothShaders)
+{
+	EXPECT_EQ("vulkan: fua_Material shader edge.fp cannot run over golem.fp here; it draws alone\n  line 1\n",
+		ComputeCompoundSkipNote("vulkan", "edge.fp", "golem.fp", "line 1\n\n"));
+	EXPECT_EQ("gldefs: fua_Material shader edge.fp cannot run over golem.fp here; it draws alone\n", ComputeCompoundSkipNote("gldefs", "edge.fp", "golem.fp", ""));
+}
+
+// [Doruk-Aksoy] A pair is a shader of its own: a material over one base differs from it over another, or alone, or without the flag.
+TEST(HwShader, APairIsAKeyOfItsOwn)
+{
+	UserShaderKey alone = KeyOf("edge.fp");
+	alone.actorMaterial = 2;
+	UserShaderKey flagged = alone;
+	flagged.overTexture = true;
+	UserShaderKey over3 = flagged, over4 = flagged;
+	over3.baseShader = 3;
+	over4.baseShader = 4;
+	std::vector<UserShaderKey> shaders;
+	EXPECT_EQ(0, ComputeUserShaderSlot(shaders, alone));
+	EXPECT_EQ(1, ComputeUserShaderSlot(shaders, flagged));
+	EXPECT_EQ(2, ComputeUserShaderSlot(shaders, over3));
+	EXPECT_EQ(3, ComputeUserShaderSlot(shaders, over4));
+	EXPECT_EQ(2, ComputeUserShaderSlot(shaders, over3));
+}
+
+// [Doruk-Aksoy] A material over a texture shader: the base's section first with its own samplers, defines and names prefixed, then fuaBaseProcess, then the material's, whose Texture lines follow the base's.
+TEST(HwShader, AMaterialOverATextureShaderKeepsBothApart)
+{
+	UserShaderKey baseKey = KeyOf("golem.fp");
+	baseKey.type = kMaterialSpecular;
+	baseKey.textures = { "Noise" };
+	baseKey.defines = { { "GAIN", "2.0" }, { "MODE", "1" } };
+	UserShaderKey material = KeyOf("edge.fp");
+	material.actorMaterial = 0;
+	material.overTexture = true;
+	material.textures = { "Noise", "Mask" };
+	ProgramBase base;
+	base.adapted = "#ifndef GAIN\n#define GAIN 1.0\n#endif\nfloat hash12(vec2 p) { return fract(p.x * GAIN * float(MODE)); }\nvec4 fuaProcess_3(vec4 color) { return texture(Noise, vTexCoord.st) * hash12(vTexCoord.st) * color; }\n";
+	base.entry = kEntryProcessFinal;
+	base.key = &baseKey;
+	base.index = 3;
+	const std::string b = ComputeUserProgramBlock(kSceneProgram, "float hash12(vec2 p) { return 0.5; }\nvec4 fuaProcess_9(vec4 color) { return fuaBaseProcess(color) * hash12(vTexCoord.st); }\n",
+		SpecOf(kEntryProcessFinal, kLightNone, &material), 9, &base);
+	// [Doruk-Aksoy] The base's own define is prefixed with its GLDEFS one, so its #ifndef still sees the GLDEFS value; a define it only reads keeps its name.
+	EXPECT_TRUE(Has(b, "#define fuaB_GAIN 2.0\n#define MODE 1\n#ifndef fuaB_GAIN\n#define fuaB_GAIN 1.0\n#endif\n"));
+	EXPECT_TRUE(Has(b, "float fuaB_hash12(vec2 p) { return fract(p.x * fuaB_GAIN * float(MODE)); }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaB_fuaProcess_3(vec4 color) { return texture(Noise, vTexCoord.st) * fuaB_hash12(vTexCoord.st) * color; }\n"));
+	EXPECT_TRUE(Has(b, "#undef fuaB_GAIN\n#undef MODE\n"));
+	// [Doruk-Aksoy] Each side's samplers are its own, the base's Texture line on layer 8 and the material's after it.
+	EXPECT_TRUE(Has(b, "vec4 fuaB_Sample_Noise(vec2 uv) { return fuaLayerTexel(8, uv); }\n"));
+	EXPECT_TRUE(Has(b, "#define texture(s, uv) fuaB_Sample_##s(uv)\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaSample_Noise(vec2 uv) { return fuaLayerTexel(9, uv); }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaSample_Mask(vec2 uv) { return fuaLayerTexel(10, uv); }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaSample_texture5(vec2 uv) { return fuaLayerTexel(9, uv); }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaSample_texture6(vec2 uv) { return fuaLayerTexel(10, uv); }\n"));
+	EXPECT_FALSE(Has(b, "fuaSample_texture7("));
+	// [Doruk-Aksoy] Then fuaBaseProcess and the define a shared file tests, taken back after the material.
+	EXPECT_TRUE(Has(b, "vec4 fuaBaseProcess(vec4 color) { return fuaB_fuaProcess_3(color); }\n#define FUA_OVER_TEXTURE_SHADER 1\n"));
+	EXPECT_TRUE(Has(b, "float hash12(vec2 p) { return 0.5; }\nvec4 fuaProcess_9(vec4 color) { return fuaBaseProcess(color) * hash12(vTexCoord.st); }\n"));
+	EXPECT_TRUE(Has(b, "#undef FUA_OVER_TEXTURE_SHADER\n"));
+	EXPECT_LT(b.find("fuaB_fuaProcess_3"), b.find("fuaProcess_9"));
+	// [Doruk-Aksoy] The material's entry draws, shaded by the base's light model, whose maps are the ones bound.
+	EXPECT_TRUE(Has(b, "    return fuaProcess_9(vec4(fuaProcessLight(), vLightParm.z));\n"));
+	EXPECT_TRUE(Has(b, "vec3 ApplyNormalMap(vec2 texcoord) { return fuaHasLayer(0)"));
+	EXPECT_TRUE(Has(b, "#define SPECULAR\n#define NORMALMAP\n#define fuaB_GAIN"));
+}
+
+// [Doruk-Aksoy] Adapted with the same number, the base's entry is still its own, as its prefix keeps it from the material's.
+TEST(HwShader, ABaseAndItsMaterialMayShareTheNameNumber)
+{
+	UserShaderKey baseKey = KeyOf("golem.fp"), material = KeyOf("edge.fp");
+	material.actorMaterial = 0;
+	material.overTexture = true;
+	std::string baseAdapted, adapted;
+	ComputeAdaptUserShader("vec4 Process(vec4 color) { return color; }\n", kProgramNameIndex, baseAdapted);
+	ComputeAdaptUserShader("vec4 Process(vec4 color) { return fuaBaseProcess(color); }\n", kProgramNameIndex, adapted);
+	ProgramBase base;
+	base.adapted = baseAdapted;
+	base.entry = kEntryProcessFinal;
+	base.key = &baseKey;
+	base.index = kProgramNameIndex;
+	const std::string b = ComputeUserProgramBlock(kSceneProgram, adapted, SpecOf(kEntryProcessFinal, kLightNone, &material), kProgramNameIndex, &base);
+	EXPECT_TRUE(Has(b, "vec4 fuaB_fuaProcess_0(vec4 color) { return color; }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaBaseProcess(vec4 color) { return fuaB_fuaProcess_0(color); }\n"));
+	EXPECT_TRUE(Has(b, "vec4 fuaProcess_0(vec4 color) { return fuaBaseProcess(color); }\n"));
+	EXPECT_EQ(b.find("vec4 fuaProcess_0("), b.rfind("vec4 fuaProcess_0("));
+}
+
+// [Doruk-Aksoy] A flagged material drawn alone gets the plain fuaBaseProcess without the define, so one file serves both; an unflagged one gets neither.
+TEST(HwShader, AFlaggedMaterialAloneRunsOverThePlainTexel)
+{
+	UserShaderKey material = KeyOf("edge.fp");
+	material.actorMaterial = 0;
+	material.overTexture = true;
+	const std::string flagged = ComputeUserProgramBlock(kSceneProgram, "M\n", SpecOf(kEntryProcessFinal, kLightNone, &material), 2);
+	EXPECT_TRUE(Has(flagged, "vec4 fuaBaseProcess(vec4 color) { return getTexel(vTexCoord.st) * color; }\n"));
+	EXPECT_FALSE(Has(flagged, "FUA_OVER_TEXTURE_SHADER"));
+	EXPECT_FALSE(Has(flagged, "fuaB_"));
+	material.overTexture = false;
+	EXPECT_FALSE(Has(ComputeUserProgramBlock(kSceneProgram, "M\n", SpecOf(kEntryProcessFinal, kLightNone, &material), 2), "fuaBaseProcess"));
+}
+
+// [Doruk-Aksoy] A base with no key reads as an untyped one with nothing of its own, and its texel entry is what fuaBaseProcess calls.
+TEST(HwShader, ABaseWithoutAKeyIsPlainlyTyped)
+{
+	ProgramBase base;
+	base.adapted = "vec4 fuaProcessTexel_1() { return getTexel(vTexCoord.st); }\n";
+	base.index = 1;
+	const std::string b = ComputeUserProgramBlock(kSceneProgram, "M\n", SpecOf(kEntryTexel), 5, &base);
+	EXPECT_TRUE(Has(b, "vec4 fuaBaseProcess(vec4 color) { return fuaB_fuaProcessTexel_1() * color; }\n"));
+	EXPECT_TRUE(Has(b, "return fuaShadeMaterial(fuaMat, 0, true); }\n"));
 }

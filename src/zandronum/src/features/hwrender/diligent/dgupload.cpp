@@ -4,6 +4,7 @@
 // [rc4l] The scene buffer: built from the level mesh sorted by material, and patched in place as pieces move, repaint or appear.
 
 #include "features/hwshaders/computation/hwshader_compute.h"   // [rc4l] ComputePieceShader
+#include "features/hwshaders/hwshaders.h"   // [Doruk-Aksoy] ActorLayerMaterial
 #include "features/hwrender/computation/growbuffer_compute.h"   // [rc4l] ComputePieceCapacity
 #include "features/telemetry/telemetry.h"
 #include <string.h>   // [rc4l] memcmp
@@ -18,6 +19,7 @@
 #include "r_state.h"   // [rc4l] sides, numsides, numsubsectors
 #include "features/hwrender/computation/texflags_compute.h"   // [rc4l] kTexFlagSectorLit
 #include "features/hwrender/computation/slotrecycle_compute.h"   // [Doruk-Aksoy] ComputeReserveSlots
+#include "features/view-fog/computation/viewfog_compute.h"   // [Doruk-Aksoy] ComputeFogBlendStyle
 #include <cstddef>   // [Doruk-Aksoy] size_t
 #include <vector>
 
@@ -42,8 +44,27 @@ PieceSlotSet PieceSlots(const zx::levelmesh::MeshPiece &p, int translation, bool
 	{
 		NoteDynamicSlotUse((int)out.mat, slotMat, translation);
 		if (bright) NoteDynamicSlotUse((int)out.bright, slotMat, kBrightmapTranslation);
+		FillActorLayerRow(PieceActorLayers(p));
 	}
+	out.actorShader = PieceActorShader(p);
 	return out;
+}
+
+int PieceActorShader(const zx::levelmesh::MeshPiece &p)
+{
+	if (p.actorShader < 0) return -1;
+	int warp = 0, textureShader = -1;
+	float speed = 1.f;
+	zx::materials::MaterialShading(p.material, warp, textureShader, speed);
+	const int wanted = DrawnUserShader(zx::hwshaders::CompoundShader(textureShader, p.actorShader));
+	// [Doruk-Aksoy] A pair still being built behind the frames leaves the actor on its last look rather than holding the frame.
+	return HeldUserShader(p.actorId, textureShader, wanted);
+}
+
+int PieceActorLayers(const zx::levelmesh::MeshPiece &p)
+{
+	// [Doruk-Aksoy] The drawn shader's, which a kept look may give another fua_Material or none.
+	return p.actorShader < 0 ? -1 : zx::hwshaders::ActorLayerMaterial(PieceActorShader(p));
 }
 
 // [Doruk-Aksoy] The slots ReserveDynamicSlots found for each piece of sprite list g_keptGen in table g_keptTable, which BuildDynamic reads rather than look up again.
@@ -53,6 +74,8 @@ static unsigned int g_keptGen = 0, g_keptTable = 0;
 // [Doruk-Aksoy] The tic stream's distinct slot keys, found when it is made and only held on the frames after, and the stream and table they were found for.
 struct TicSlotKey { int slot; const void *material; int translation; bool colour; };
 static std::vector<TicSlotKey> g_ticKeys;
+// [Doruk-Aksoy] ...and the fua_Materials whose Texture lines its pieces sample, once each.
+static std::vector<int> g_ticActorLayers;
 static unsigned int g_ticKeysGen = ~0u, g_ticKeysTable = ~0u;
 
 // [rc4l] This frame's sprites, models and decals given their slots before RefreshBindless fills the array, since BuildDynamic runs after it and a slot first made there sampled the white placeholder for a frame.
@@ -79,12 +102,22 @@ void ReserveDynamicSlots()
 	const unsigned int ticGen = zx::levelmesh::DynTicGeneration();
 	bool ticHeld = ComputeTicSlotsHeld(nTic, g_ticKeysGen, ticGen, g_ticKeysTable, MaterialSlotTableId(), (int)g_keptSlots.size());
 	for (size_t j = 0; ticHeld && j < g_ticKeys.size(); j++) ticHeld = KeepReservedSlot(g_ticKeys[j].slot, g_ticKeys[j].material, g_ticKeys[j].translation);
+	// [Doruk-Aksoy] The reservation each fua_Material's row was filled in, so its pieces fill it once.
+	static std::vector<unsigned int> actorFilled;
+	const auto fillActor = [](int actorMaterial) {
+		const bool first = actorMaterial >= 0 && ComputeFirstInReservation(actorFilled, actorMaterial, reservation);
+		if (first) FillActorLayerRow(actorMaterial);
+		return first;
+	};
 	if (ticHeld)
+	{
 		for (const TicSlotKey &key : g_ticKeys)
 		{
 			NoteDynamicSlotUse(key.slot, key.material, key.translation);
 			if (key.colour) FillLayerRow(key.slot, key.material, false);
 		}
+		for (int actorMaterial : g_ticActorLayers) fillActor(actorMaterial);
+	}
 	const int first = ticHeld ? nTic : 0;
 	const int count = npieces - first;
 	static ComputePassMemo<char> brightOf;
@@ -111,9 +144,12 @@ void ReserveDynamicSlots()
 	g_keptSlots.resize(npieces);
 	// [Doruk-Aksoy] The reservation each colour and brightmap slot was noted in, so the pieces sharing a slot, and so its material, note it and fill its layer row once.
 	static std::vector<unsigned int> rowFilled, brightNoted;
-	if (!ticHeld) g_ticKeys.clear();
+	if (!ticHeld) { g_ticKeys.clear(); g_ticActorLayers.clear(); }
 	for (int i = first; i < npieces; i++)
 	{
+		// [Doruk-Aksoy] A fua_Material's Texture lines take their slots in the same reservation as its pieces' own.
+		const int actorLayers = PieceActorLayers(pieceAt(i));
+		if (fillActor(actorLayers) && i < nTic) g_ticActorLayers.push_back(actorLayers);
 		const int colourSlot = slots[2 * (i - first)], brightSlot = slots[2 * (i - first) + 1];
 		g_keptSlots[i] = PieceSlotSet{ (float)colourSlot, (float)brightSlot, false };
 		const bool firstColour = ComputeFirstInReservation(rowFilled, colourSlot, reservation);
@@ -134,10 +170,15 @@ void ReserveDynamicSlots()
 PieceSlotSet DynamicPieceSlots(int index, const zx::levelmesh::MeshPiece &p)
 {
 	// [Doruk-Aksoy] Without the material array (OpenGL, or bindless off) only it reads a dynamic piece's slots, so none is looked up: a binding per material draws it.
-	if (!BindlessWanted()) return PieceSlotSet{ 0.f, 0.f, false };
-	if (g_keptGen == zx::levelmesh::DynGeneration() && g_keptTable == MaterialSlotTableId() && index >= 0 && index < (int)g_keptSlots.size())
-		return g_keptSlots[index];
-	return PieceSlots(p, p.translation, false);
+	PieceSlotSet out = PieceSlotSet{ 0.f, 0.f, false };
+	if (!BindlessWanted()) out.actorShader = PieceActorShader(p);
+	else if (g_keptGen == zx::levelmesh::DynGeneration() && g_keptTable == MaterialSlotTableId() && index >= 0 && index < (int)g_keptSlots.size())
+	{
+		out = g_keptSlots[index];
+		out.actorShader = PieceActorShader(p);
+	}
+	else out = PieceSlots(p, p.translation, false);
+	return out;
 }
 
 // [rc4l] Level surfaces their sector's light reproduces are lit from the sector light table (fuaSectorLit); 0 bakes every surface's shading into its record, to compare against.
@@ -167,8 +208,8 @@ void FillPieceDataWith(const zx::levelmesh::MeshPiece &p, const PieceSlotSet &sl
 	int warp = 0, userShader = -1;
 	float shaderSpeed = 1.f;
 	zx::materials::MaterialShading(p.material, warp, userShader, shaderSpeed);
-	// [Doruk-Aksoy] An actor's fua_Material draws over its texture's own shader, reading the actor's uniform row.
-	if (p.actorShader >= 0) userShader = p.actorShader;
+	// [Doruk-Aksoy] An actor's fua_Material draws over its texture's own shader, reading the actor's uniform row; an over-texture one with that shader as well (PieceActorShader, found before the lanes).
+	if (p.actorShader >= 0) userShader = slots.actorShader != kActorShaderUnpicked ? slots.actorShader : p.actorShader;
 	pd.actorRow = (float)p.actorRow;
 	// [rc4l] A warp, or a GLDEFS hardware shader from 3 up, in the slot the shaders read the piece's effect from.
 	pd.warpStyle = (float)zx::hwshaders::ComputePieceShader(zx::hwrender::ComputeWarpStyle(warp), userShader);
@@ -202,7 +243,7 @@ void FillPieceDataWith(const zx::levelmesh::MeshPiece &p, const PieceSlotSet &sl
 	const bool noMarks = inMesh && base != NULL &&
 		zx::decals::SurfaceRefusesMarks(base->id, wallPiece, wallPiece ? sides[p.linkId - numsubsectors].rc.Flags : 0);
 	const zx::hwrender::PieceTexInputs tex = { p.stencil, p.alphaTest, p.hud, inMesh, p.inverse, p.colorBlend, p.fogLayer, p.fuzz, p.fogBoundary, p.cullFace, p.fogPass, noMarks,
-		fua_dg_premulblend && p.blendMode == 2 };
+		fua_dg_premulblend && p.blendMode == 2, zx::viewfog::ComputeFogBlendStyle(p.blendMode) };
 	pd.texFlags = (float)zx::hwrender::ComputePieceTexFlags(tex);
 	// [rc4l] A flicker then rewrites its sector's entry in the table rather than this record.
 	if (inMesh && fua_dg_sectorlit && p.sectorLight.sector >= 0) zx::hwrender::ComputeSectorLitRecord(pd, p.sectorLight, p.sectorLitNoFog);

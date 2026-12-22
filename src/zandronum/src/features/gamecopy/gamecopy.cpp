@@ -26,6 +26,7 @@
 #include "features/gamecopy/computation/elementindex_compute.h"   // [Doruk-Aksoy] ComputeIndexIn, a sector pointer's index by address
 #include "features/gamecopy/computation/filldue_compute.h"
 #include "features/gamecopy/computation/serial_compute.h"
+#include "features/gamecopy/computation/indexruns_compute.h"   // [Doruk-Aksoy] the sky boxes the tic's end took, looked up once a run
 #include "features/gamecopy/computation/prescan_compute.h"
 #include "features/gamecopy/computation/changelog_compute.h"
 #include "features/gamecopy/computation/thinkerorder_compute.h"   // [Doruk-Aksoy] the thinker lists' arrays
@@ -34,6 +35,7 @@
 #include "features/gamecopy/tintsubject.h"
 #include "features/frame/computation/oracle_compute.h"
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] GhostFrame, MirrorPlayerNum
+#include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
 #include "features/handoff/seam.h"
 #include "features/telemetry/telemetry.h"
 
@@ -522,7 +524,9 @@ struct RecordSet
 	std::vector<ActorRecord> actors;
 	std::vector<ActorCullPoint> cullPoints;
 	std::vector<int> wide;   // [Doruk-Aksoy] the records whose model reaches past their radius, in record order
-	std::vector<zx::jobs::Padded<std::vector<int>>> wideChunks;   // [Doruk-Aksoy] and each chunk's share of them as the take found them
+	std::vector<int> reaching;   // [Doruk-Aksoy] the records whose model reaches at all, in record order
+	std::vector<zx::jobs::Part<int>> wideParts, reachingParts;   // [Doruk-Aksoy] and each chunk's share of them as the take found them
+	std::vector<int> partStarts;   // [Doruk-Aksoy] where each chunk's share begins once joined
 };
 
 RecordSet g_records;   // [Doruk-Aksoy] the records frames read
@@ -532,6 +536,8 @@ std::vector<int> &g_wide = g_records.wide;
 std::vector<int> g_firstIn;          // [rc4l] each sector's first record
 std::vector<int> g_skyBoxes;         // [rc4l] each sector's floor and ceiling sky viewpoint records
 int g_defaultSkyBox = -1;
+std::vector<const AActor *> g_preSkyBoxes;   // [Doruk-Aksoy] each sector's floor and ceiling sky viewpoints as the tic's end found them
+const AActor *g_preDefaultSkyBox = NULL;
 unsigned int g_lastSerial = kNoId;   // [rc4l] the last id given
 std::unordered_map<unsigned int, int> g_byId;   // [rc4l] each id's record, built by the first lookup after a fill
 bool g_byIdBuilt = false;
@@ -768,18 +774,31 @@ bool RecordIsWide(const ActorRecord &r)
 	return r.Sector != NULL && zx::modelreach::ComputeReachIsWide(r.modelFootprint, FIXED2FLOAT(r.radius));
 }
 
+// [Doruk-Aksoy] The wide and reaching records listed again from scratch, for a retake that changed either.
+void RelistRecords(RecordSet &set)
+{
+	set.wide.clear();
+	set.reaching.clear();
+	for (int i = 0; i < (int)set.actors.size(); i++)
+	{
+		if (RecordIsWide(set.actors[i])) set.wide.push_back(i);
+		if (zx::modelreach::ComputeReachIsSome(set.actors[i].modelReach)) set.reaching.push_back(i);
+	}
+}
+
 // [rc4l] Taken across the pool, each lane writing only its own actors and records, since Sunder MAP11's 6,029 took 0.9 ms of a browser's handoff.
 // [Doruk-Aksoy] Each live actor told its record only when noteRecord, since frames read that beside a take on the game thread.
 void TakeRecords(const std::vector<AActor *> &list, const std::vector<int> &next, RecordSet &out, zx::jobs::JobPool &pool, bool noteRecord)
 {
 	out.actors.resize(list.size());
 	out.cullPoints.resize(list.size());
-	// [Doruk-Aksoy] Each chunk notes its wide actors while their records are at hand, where a pass over the records afterwards took 0.09 ms of Sunder MAP11's fill.
+	// [Doruk-Aksoy] Each chunk notes its wide and reaching actors while their records are at hand, where a pass over the records afterwards took 0.09 ms of Sunder MAP11's fill.
 	const int chunks = zx::jobs::ComputeChunkCount((int)list.size(), kActorChunk);
-	if ((int)out.wideChunks.size() < chunks) out.wideChunks.resize(chunks);
+	zx::jobs::ComputeEmptyParts(out.wideParts, chunks);
+	zx::jobs::ComputeEmptyParts(out.reachingParts, chunks);
 	auto take = [&list, &next, &out, noteRecord](int lo, int hi, int) {
-		std::vector<int> &wide = out.wideChunks[lo / kActorChunk].value;
-		wide.clear();
+		std::vector<int> &wide = out.wideParts[lo / kActorChunk].items;
+		std::vector<int> &reaching = out.reachingParts[lo / kActorChunk].items;
 		const size_t fetch = zx::actorlayout::CopyBytes();
 		for (int i = lo; i < hi; i++)
 		{
@@ -788,11 +807,12 @@ void TakeRecords(const std::vector<AActor *> &list, const std::vector<int> &next
 			if (noteRecord) list[i]->rcRecord = i;
 			TakeRecord(*list[i], next[i], out.actors[i], out.cullPoints[i]);
 			if (RecordIsWide(out.actors[i])) wide.push_back(i);
+			if (zx::modelreach::ComputeReachIsSome(out.actors[i].modelReach)) reaching.push_back(i);
 		}
 	};
 	pool.ParallelChunks((int)list.size(), kActorChunk, take);
-	out.wide.clear();
-	for (int c = 0; c < chunks; c++) out.wide.insert(out.wide.end(), out.wideChunks[c].value.begin(), out.wideChunks[c].value.end());
+	zx::jobs::ComputeJoinParts(out.wideParts, out.wide, out.partStarts);
+	zx::jobs::ComputeJoinParts(out.reachingParts, out.reaching, out.partStarts);
 }
 
 RecordSet g_preTaken;  // [Doruk-Aksoy] the records the game thread took at its tic's end, which the handoff swaps in
@@ -809,6 +829,12 @@ void PreTakeActors()
 	TakeRecords(g_listed, g_listedNext, g_preTaken, ScanPool(), false);
 	// [Doruk-Aksoy] The lights too, which the same fills swap in, since their ids come from the actor list just made.
 	PreTakeLights();
+	// [Doruk-Aksoy] And the sectors' sky boxes and the floor and ceiling marks, which the same fills take from here.
+	g_preSkyBoxes.resize((size_t)numsectors * 2);
+	for (int i = 0; i < numsectors; i++)
+		for (int pos = 0; pos < 2; pos++) g_preSkyBoxes[i * 2 + pos] = sectors[i].GetSkyBox(pos);
+	g_preDefaultSkyBox = level.DefaultSkybox;
+	PreTakeFlatDecals();
 	g_preCamera = players[consoleplayer].camera;
 	g_preCheats = players[consoleplayer].cheats;
 	g_preTakenFresh = true;
@@ -817,20 +843,18 @@ void PreTakeActors()
 // [Doruk-Aksoy] Each player's medal icon taken again, the one actor the main thread's half of a tic changes between the tic's end and the handoff.
 void RetakeIcons()
 {
-	bool wideChanged = false;
+	bool listsChanged = false;
 	for (int p = 0; p < MAXPLAYERS; p++)
 	{
 		if (!playeringame[p] || players[p].pIcon == NULL) continue;
 		AActor *const icon = players[p].pIcon;
 		const int r = icon->rcRecord;
 		if (!ComputeHoldsRecord(r, (int)g_records.actors.size()) || g_records.actors[r].who != icon) continue;
-		const bool wasWide = RecordIsWide(g_records.actors[r]);
+		const bool wasWide = RecordIsWide(g_records.actors[r]), wasReaching = zx::modelreach::ComputeReachIsSome(g_records.actors[r].modelReach);
 		TakeRecord(*icon, g_records.actors[r].nextInSector, g_records.actors[r], g_records.cullPoints[r]);
-		wideChanged |= wasWide != RecordIsWide(g_records.actors[r]);
+		listsChanged |= wasWide != RecordIsWide(g_records.actors[r]) || wasReaching != zx::modelreach::ComputeReachIsSome(g_records.actors[r].modelReach);
 	}
-	if (!wideChanged) return;
-	g_records.wide.clear();
-	for (int i = 0; i < (int)g_records.actors.size(); i++) if (RecordIsWide(g_records.actors[i])) g_records.wide.push_back(i);
+	if (listsChanged) RelistRecords(g_records);
 }
 
 int g_extraRecords = 0;   // [Doruk-Aksoy] how many records at the end of the last fill came from the extra source, which no live actor holds
@@ -852,6 +876,7 @@ void AppendExtraActors()
 		record.nextInSector = g_firstIn[sector];
 		g_firstIn[sector] = index;
 		g_records.actors.push_back(record);
+		if (zx::modelreach::ComputeReachIsSome(record.modelReach)) g_records.reaching.push_back(index);
 		g_records.cullPoints.push_back(ComputeActorCullPoint(true, FIXED2FLOAT(record.x), FIXED2FLOAT(record.y), FIXED2FLOAT(record.z), FIXED2FLOAT(record.height),
 			FIXED2FLOAT(record.radius), record.modelReach));
 		g_extraRecords++;
@@ -906,9 +931,16 @@ void FillActors(bool listed, bool kept)
 int RecordIndexOf(const AActor *a);
 
 // [rc4l] Each sector's sky viewpoints and the level's default one, as records.
-void FillSkyBoxes()
+void FillSkyBoxes(bool preTaken)
 {
 	g_skyBoxes.resize(numsectors * 2);
+	// [Doruk-Aksoy] The viewpoints the tic's end found, each run of one looked up once, where reading every sector here took 0.09 ms of Complex Doom's handoff.
+	if (preTaken && g_preSkyBoxes.size() == g_skyBoxes.size())
+	{
+		if (!g_skyBoxes.empty()) ComputeIndexRuns(&g_preSkyBoxes[0], (int)g_preSkyBoxes.size(), RecordIndexOf, &g_skyBoxes[0]);
+		g_defaultSkyBox = RecordIndexOf(g_preDefaultSkyBox);
+		return;
+	}
 	for (int i = 0; i < numsectors; i++)
 		for (int pos = 0; pos < 2; pos++) g_skyBoxes[i * 2 + pos] = RecordIndexOf(sectors[i].GetSkyBox(pos));
 	g_defaultSkyBox = RecordIndexOf(level.DefaultSkybox);
@@ -938,6 +970,9 @@ const char *PlayerDiffers(const PlayerRecord &a, const PlayerRecord &b)
 LevelRecord g_level_;   // [rc4l] the level as the last fill took it
 zx::postprocess::ShaderTable g_levelShaders;   // [Doruk-Aksoy] the level's post-process shader state the last fill took
 zx::actormaterials::InstanceTable g_levelActorMaterials;   // [Doruk-Aksoy] the actors' own fua_Material values the last fill took
+zx::viewfog::FogTable g_levelViewFog;   // [Doruk-Aksoy] the view fogs the last fill took
+int g_viewFogCentre = -1;   // [Doruk-Aksoy] the record the console player's fog is centred on
+AActor *(*g_viewFogCentreSource)(int player) = NULL;   // [Doruk-Aksoy] features/view-fog's centre lookup, which it installs
 
 void TakeLevel(LevelRecord &out)
 {
@@ -950,6 +985,7 @@ void TakeLevel(LevelRecord &out)
 	out.freeSpectate = CLIENTDEMO_IsInFreeSpectateMode ();
 	if (g_levelShaders.generation != level.fua_postShaders.generation) g_levelShaders = level.fua_postShaders;
 	if (g_levelActorMaterials.generation != level.fua_actorMaterials.generation) g_levelActorMaterials = level.fua_actorMaterials;
+	if (g_levelViewFog.generation != level.fua_viewFog.generation) g_levelViewFog = level.fua_viewFog;
 }
 
 const char *LevelDiffers(const LevelRecord &a, const LevelRecord &b)
@@ -1095,6 +1131,11 @@ unsigned int NextSerial()
 	return g_lastSerial = ComputeNextSerial(g_lastSerial);
 }
 
+void SetViewFogCentreSource(AActor *(*find)(int player))
+{
+	g_viewFogCentreSource = find;
+}
+
 void SetExtraActorSource(int (*count)(), bool (*take)(int n, ActorRecord &out))
 {
 	g_extraCount = count;
@@ -1122,7 +1163,18 @@ void TakeActor(AActor &live, ActorRecord &out)
 	{
 		const int mirrorPlayer = zx::netsnapshot::MirrorPlayerNum(&live);
 		if ((mirrorPlayer >= 0) && (mirrorPlayer < MAXPLAYERS))
+		{
 			P_CheckPlayerSpriteFor(&live, &players[mirrorPlayer], sprite, scaleX, scaleY);
+			// [Doruk-Aksoy] Its material from the hidden pawn a tid reaches, where a CLIENTSIDE script set one there.
+			const AActor *pawn = players[mirrorPlayer].mo;
+			if ((pawn != NULL) && (pawn != &live))
+			{
+				const zx::actormaterials::MaterialPick pick = zx::actormaterials::ComputeMirrorMaterial({ out.fua_material, out.fua_materialSlot },
+					{ pawn->fua_material, pawn->fua_materialSlot }, zx::actormaterials::StartMaterial(pawn));
+				out.fua_material = pick.material;
+				out.fua_materialSlot = pick.slot;
+			}
+		}
 	}
 	out.shownSprite = sprite;
 	out.shownScaleX = scaleX;
@@ -1235,7 +1287,7 @@ FillStamp StampOfNow()
 {
 	FillStamp s;
 	s.tic = gametic;
-	s.packets = zx::netclient::ParsedPackets();
+	s.packets = zx::netclient::CopyPackets();
 	return s;
 }
 
@@ -1251,6 +1303,8 @@ const LevelRecord &Level()
 
 const zx::postprocess::ShaderTable &LevelShaders() { return g_levelShaders; }
 const zx::actormaterials::InstanceTable &LevelActorMaterials() { return g_levelActorMaterials; }
+const zx::viewfog::FogTable &LevelViewFog() { return g_levelViewFog; }
+int ViewFogCentreRecord() { return g_viewFogCentre; }
 
 namespace {
 
@@ -1335,6 +1389,12 @@ const int *WideActors(int &count)
 	return g_wide.empty() ? NULL : &g_wide[0];
 }
 
+const int *ReachingActors(int &count)
+{
+	count = (int)g_records.reaching.size();
+	return g_records.reaching.empty() ? NULL : &g_records.reaching[0];
+}
+
 int FirstActorIn(const sector_t *sector)
 {
 	const ptrdiff_t i = ComputeIndexIn(sector, sectors, numsectors);
@@ -1367,6 +1427,8 @@ void InitLevel()
 	g_preTakenFresh = false;
 	g_actors.clear();
 	g_cullPoints.clear();
+	g_records.wide.clear();
+	g_records.reaching.clear();
 	g_byIdBuilt = false;
 	g_level++;
 	g_firstIn.clear();
@@ -1490,11 +1552,27 @@ void CheckPreTakenLights()
 		zx::frame::ComputeOracleNote(g_prescanCheck, "  %d pre-taken light records are not their lights' at the handoff, the first by its %s\n", missed, why);
 }
 
+// [Doruk-Aksoy] The sky boxes and floor and ceiling marks the tic's end took and the handoff took from there, against the live ones.
+void CheckPreTakenViews()
+{
+	int skies = 0;
+	for (int i = 0; i < numsectors; i++)
+		for (int pos = 0; pos < 2; pos++)
+			if ((size_t)(i * 2 + pos) >= g_skyBoxes.size() || g_skyBoxes[i * 2 + pos] != RecordIndexOf(sectors[i].GetSkyBox(pos))) skies++;
+	if (g_defaultSkyBox != RecordIndexOf(level.DefaultSkybox)) skies++;
+	if (skies > 0 && zx::frame::ComputeOracleDiffer(g_prescanCheck, 6))
+		zx::frame::ComputeOracleNote(g_prescanCheck, "  %d pre-taken sky boxes are not their sectors' at the handoff\n", skies);
+	const char *why = NULL;
+	const int marks = PreTakenFlatDecalsMissed(why);
+	if (marks > 0 && zx::frame::ComputeOracleDiffer(g_prescanCheck, 6))
+		zx::frame::ComputeOracleNote(g_prescanCheck, "  %d pre-taken floor and ceiling marks are not the live ones at the handoff, the first by its %s\n", marks, why);
+}
+
 // [rc4l] When a scan is found or a fill is taken: this fill of this level after this many effects, over the map as it is.
 PrescanStamp StampNow(bool found)
 {
 	const PrescanStamp s = { found, g_fills, g_level, zx::handoff::EffectsRun(), g_actorLists, numsectors, numsides, numlines, zx::netclient::MapWrites(),
-		zx::netclient::ParsedPackets() };
+		zx::netclient::CopyPackets() };
 	return s;
 }
 
@@ -1633,8 +1711,11 @@ void FillNow()
 	FillLights(listed, g_lastFillPreTaken);
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenLights();
 	FillParticles();
-	FillDecals(sidesListed);
-	{ ZX_ZONE("copy/view_fill"); FillSkyBoxes(); FillPlayers(); FillViewSources(); }
+	FillDecals(sidesListed, g_lastFillPreTaken);
+	{ ZX_ZONE("copy/view_fill"); FillSkyBoxes(g_lastFillPreTaken); FillPlayers(); FillViewSources(); }
+	// [Doruk-Aksoy] After the actors, whose records the fog's centre is found among.
+	g_viewFogCentre = g_viewFogCentreSource != NULL ? RecordIndexOf(g_viewFogCentreSource(consoleplayer)) : -1;
+	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenViews();
 	g_gathering.Clear();
 	{ ZX_ZONE("copy/interp_fill"); interpolator.CopyForRender(); }
 	g_blends.planes.swap(g_gathering.planes);
@@ -1673,15 +1754,24 @@ void BlendMap(fixed_t smoothratio)
 		moved |= Put(d.rc.textures[b.part].yoffset, ComputeBlendFixed(b.oldY, b.curY, smoothratio));
 		if (moved) d.rcShape++;
 	}
+	static std::vector<PolyAway> away;
+	away.clear();
 	for (const PolyBlend &b : g_blends.polys)
+	{
+		bool moved = false, off = false;
 		for (size_t i = 0; i < b.vertex.size(); i++)
 		{
 			vertex_t &v = vertexes[b.vertex[i]];
-			Put(v.rc.x, ComputeBlendFixed(b.oldXY[i * 2], b.curXY[i * 2], smoothratio));
-			Put(v.rc.y, ComputeBlendFixed(b.oldXY[i * 2 + 1], b.curXY[i * 2 + 1], smoothratio));
+			moved |= Put(v.rc.x, ComputeBlendFixed(b.oldXY[i * 2], b.curXY[i * 2], smoothratio));
+			moved |= Put(v.rc.y, ComputeBlendFixed(b.oldXY[i * 2 + 1], b.curXY[i * 2 + 1], smoothratio));
+			off |= v.rc.x != b.curXY[i * 2] || v.rc.y != b.curXY[i * 2 + 1];
 		}
+		// [Doruk-Aksoy] The mesh bakes a polyobject's walls from these vertices only when its sides change, so a blend that moved them changes them, or every frame of a tic draws its first.
+		if (moved) for (int sd : b.sides) sides[sd].rcShape++;
+		if (off) away.push_back({ b.poly, ComputeBlendFixed(b.oldCX, b.curCX, smoothratio), ComputeBlendFixed(b.oldCY, b.curCY, smoothratio) });
+	}
 	BlendXFloors();
-	BlendPolyBSPs();
+	BlendPolyBSPs(away);
 }
 
 // [rc4l] The seen bits the renderer sets on the live map between tics (ML_MAPPED, SECF_DRAWN), which no tic changes, taken as the copy's while a check compares.

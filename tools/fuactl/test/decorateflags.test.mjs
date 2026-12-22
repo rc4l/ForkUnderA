@@ -91,23 +91,21 @@ test("judgeMirrorFlags names a check actor whose mirror draws other render words
     [`${ACTORS[0].cls}'s mirror draws rf 0 rf2 0, the server's actor 1 0`, `${ACTORS[1].cls} has no mirror`]);
 });
 
-test("judgeNetplay adds the mirrors only under the snapshot netcode, on every client", async () => {
+test("judgeNetplay adds the mirrors on every client", async () => {
   const flags = async (set, label) => ({ line: `PASS ${label}: flags`, failed: 0 });
   const server = [{ netid: 5, c: ACTORS[0].cls, rf: 1, rf2: 0 }];
   const good = [{ netid: 5, rf: 1, rf2: 0, mirror: 1 }], bad = [{ netid: 5, rf: 0, rf2: 0, mirror: 1 }];
   const set = (rowsByClient) => ({ server: { c: "s" }, clients: rowsByClient.map((r, i) => ({ c: r, role: i ? "observer" : "player", player: i })) });
   const rows = async (c) => (c === "s" ? server : c);
   const bright = async () => [];
-  assert.deepEqual(await judgeNetplay(set([bad]), "legacy", { config: { serverCvars: { fua_snap: 0 } } }, { flags, rows, bright }), { line: "PASS legacy: flags", failed: 0 });
-  // [Kaori-Chani] A config with no cvars runs the engine's default, the snapshot, so its mirrors are judged too.
-  assert.match((await judgeNetplay(set([bad]), "lan", { config: {} }, { flags, rows, bright })).line, /^FAIL lan: mirrors: player player 0: /);
-  assert.equal((await judgeNetplay(set([good, good]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags, rows, bright })).failed, 0);
-  const r = await judgeNetplay(set([good, bad]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags, rows, bright });
+  assert.match((await judgeNetplay(set([bad]), "lan", {}, { flags, rows, bright })).line, /^FAIL lan: mirrors: player player 0: /);
+  assert.equal((await judgeNetplay(set([good, good]), "snap", {}, { flags, rows, bright })).failed, 0);
+  const r = await judgeNetplay(set([good, bad]), "snap", {}, { flags, rows, bright });
   assert.equal(r.failed, 1);
   assert.match(r.line, /^FAIL snap: mirrors: observer player 1: /);
-  const both = await judgeNetplay(set([bad]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags: async () => ({ line: "FAIL snap: flags", failed: 1 }), rows, bright });
+  const both = await judgeNetplay(set([bad]), "snap", {}, { flags: async () => ({ line: "FAIL snap: flags", failed: 1 }), rows, bright });
   assert.match(both.line, /^FAIL snap: flags; mirrors: player player 0: /);
-  const dark = await judgeNetplay(set([good]), "snap", { config: { serverCvars: { fua_snap: 1 } } }, { flags, rows, bright: async () => ["player player 0: ZxBrightCycle draws frame B dark"] });
+  const dark = await judgeNetplay(set([good]), "snap", {}, { flags, rows, bright: async () => ["player player 0: ZxBrightCycle draws frame B dark"] });
   assert.deepEqual(dark, { line: "FAIL snap: mirrors: player player 0: ZxBrightCycle draws frame B dark", failed: 1 });
 });
 

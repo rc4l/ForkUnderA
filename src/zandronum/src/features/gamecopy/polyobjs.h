@@ -19,8 +19,10 @@ const std::vector<int> &PolySubsectors();
 
 // [rc4l] Links every polyobject, builds the BSP of each subsector one is in where it is stale, and copies them; part of the fill, after the polyobjects' vertices.
 void FillPolyBSPs();
-// [rc4l] Moves the copied BSPs' vertices along their polyobjects' lines to the lines' blended vertices.
-void BlendPolyBSPs();
+// [Doruk-Aksoy] A polyobject a frame draws away from where the tic left it, and its center there.
+struct PolyAway { int poly; fixed_t cx, cy; };
+// [Doruk-Aksoy] Builds again, from the blended vertices, the BSPs of the subsectors the polyobjects away are in, there or where the tic left them, as UZDoom links an interpolated polyobject anew.
+void BlendPolyBSPs(const std::vector<PolyAway> &away);
 // [rc4l] Forgets the last level's copies.
 void InitPolyBSPs();
 

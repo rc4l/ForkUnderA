@@ -99,7 +99,7 @@ struct SnapTierIn
 {
 	SDWORD			qx, qy;			// the record's position, whole units
 	BYTE			pri;			// SNAPPRI_*
-	WORD			mask;			// the FULL record mask, SNAPGRP_ENTER included
+	DWORD			mask;			// the FULL record mask, SNAPGRP_ENTER included
 	bool			bView;			// the client has a viewpoint
 	fixed_t			viewX, viewY;
 	double			viewCos, viewSin;
@@ -138,7 +138,7 @@ namespace zx { namespace netsnapshot {
 
 // The held band for a record on the refresh clock: REFRESH when it owes
 // position, ANIMREFRESH when only appearance.
-unsigned int ComputeRefreshBand(WORD mask);
+unsigned int ComputeRefreshBand(DWORD mask);
 
 // The band a dirty record goes in.
 unsigned int ComputeTier(const SnapTierIn& in, SnapTierOut& out);
@@ -148,6 +148,11 @@ unsigned int ComputeTier(const SnapTierIn& in, SnapTierOut& out);
 // SNAPCL_EVENT_COPIES one frame apart.
 void ComputeEventDelivery(bool bTerminal, unsigned int& copies, unsigned int& spacing,
 	unsigned int& deadline);
+
+// [Kaori-Chani] Whether a queued event holds its id's leave: a death with copies still to go inside
+// its deadline, which a leave now would cut (B.23).
+bool ComputeLeaveHeld(bool bTerminal, unsigned int sends, unsigned int copies,
+	unsigned int framesQueued, unsigned int deadline);
 
 // The own-missile census's bucket for a wait in tics: 0, 1, 2, 3-4, 5-8, 9+.
 unsigned int ComputeOwnEnterBucket(int wait);

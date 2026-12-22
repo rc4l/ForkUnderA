@@ -70,7 +70,8 @@ int main(int argc, char **argv)
 	// crash-report footer and the update check -- where it parses as version 0.0.0 and makes every
 	// release look newer. The tag namespaces are independent on purpose, so the query must say which
 	// one it means.
-	stream = popen("git describe --tags --long --always --match \"v*\" && git log -1 \"--format=%ci*%H?%ct\" && git diff --quiet HEAD && echo clean || echo +", "r");
+	// [rc4l] An experimental tag (v0.3.2.crossplay.0) names only its own commit, so a build past it, on main after a merge above all, describes itself from the stable tag it is really newer than.
+	stream = popen("(git describe --tags --long --exact-match --match \"v*\" || git describe --tags --long --always --match \"v*\" --exclude \"v*.*.*.*\") && git log -1 \"--format=%ci*%H?%ct\" && git diff --quiet HEAD && echo clean || echo +", "r");
 
 	if (NULL != stream)
 	{

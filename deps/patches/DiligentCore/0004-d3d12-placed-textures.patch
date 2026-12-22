@@ -1,0 +1,352 @@
+diff --git a/Graphics/GraphicsEngine/interface/GraphicsTypes.h b/Graphics/GraphicsEngine/interface/GraphicsTypes.h
+index c222c1ffc..c8407cebe 100644
+--- a/Graphics/GraphicsEngine/interface/GraphicsTypes.h
++++ b/Graphics/GraphicsEngine/interface/GraphicsTypes.h
+@@ -3911,6 +3911,13 @@ struct EngineD3D12CreateInfo DILIGENT_DERIVE(EngineCreateInfo)
+     /// By default, the engine will search for "dxcompiler.dll".
+     const Char* pDxCompilerPath DEFAULT_INITIALIZER(nullptr);
+ 
++    /// Size of the heaps textures without render target or depth-stencil binding are placed in,
++    /// rather than each being a committed resource; 0 makes every texture a committed resource.
++
++    /// A committed resource makes a heap of its own, which drivers make one at a time however
++    /// many threads ask, and holds at least 64 KB however small the texture.
++    Uint32 TextureHeapSize DEFAULT_INITIALIZER(0);
++
+ #if DILIGENT_CPP_INTERFACE
+     EngineD3D12CreateInfo() noexcept :
+         EngineD3D12CreateInfo{EngineCreateInfo{}}
+diff --git a/Graphics/GraphicsEngineD3D12/include/RenderDeviceD3D12Impl.hpp b/Graphics/GraphicsEngineD3D12/include/RenderDeviceD3D12Impl.hpp
+index f9eda1620..f0fdcc43d 100644
+--- a/Graphics/GraphicsEngineD3D12/include/RenderDeviceD3D12Impl.hpp
++++ b/Graphics/GraphicsEngineD3D12/include/RenderDeviceD3D12Impl.hpp
+@@ -46,6 +46,7 @@
+ #include "GenerateMips.hpp"
+ #include "DXCompiler.hpp"
+ #include "RootSignature.hpp"
++#include "TextureHeapPoolD3D12.hpp"
+ 
+ 
+ // The macros below are only defined in Win SDK 19041+ and are missing in 17763
+@@ -295,6 +296,9 @@ public:
+ 
+     const Properties& GetProperties() const { return m_Properties; }
+ 
++    /// The heaps textures are placed in, null when every texture is a committed resource.
++    const std::shared_ptr<TextureHeapPoolD3D12>& GetTextureHeapPool() const { return m_pTextureHeapPool; }
++
+ private:
+     virtual void TestTextureFormat(TEXTURE_FORMAT TexFormat) override final;
+     void         FreeCommandContext(PooledCommandContext&& Ctx);
+@@ -335,6 +339,9 @@ private:
+     // Dummy heap required by NvAPI_D3D12_CreateReservedResource.
+     CComPtr<ID3D12Heap> m_pNVApiHeap;
+ 
++    // Shared with each placed texture's release, which may run after the device's own members are gone.
++    std::shared_ptr<TextureHeapPoolD3D12> m_pTextureHeapPool;
++
+     bool m_IsPSOCacheSupported = false;
+ 
+ #ifdef DILIGENT_DEVELOPMENT
+diff --git a/Graphics/GraphicsEngineD3D12/include/TextureD3D12Impl.hpp b/Graphics/GraphicsEngineD3D12/include/TextureD3D12Impl.hpp
+index 6ffed3448..fb302e6fa 100644
+--- a/Graphics/GraphicsEngineD3D12/include/TextureD3D12Impl.hpp
++++ b/Graphics/GraphicsEngineD3D12/include/TextureD3D12Impl.hpp
+@@ -105,7 +105,13 @@ protected:
+ 
+     void InitSparseProperties();
+ 
++    // Places the resource in the device's texture heaps where it may go; false leaves it to be a committed resource.
++    bool PlaceInTextureHeap(RenderDeviceD3D12Impl* pRenderDeviceD3D12, const D3D12_RESOURCE_DESC& d3d12TexDesc, D3D12_RESOURCE_STATES d3d12State);
++
+     D3D12_PLACED_SUBRESOURCE_FOOTPRINT* m_StagingFootprints = nullptr;
++
++    // Where the resource is placed, invalid for a committed resource.
++    TextureHeapPoolD3D12::Allocation m_HeapPlacement;
+ };
+ 
+ } // namespace Diligent
+diff --git a/Graphics/GraphicsEngineD3D12/include/TextureHeapPoolD3D12.hpp b/Graphics/GraphicsEngineD3D12/include/TextureHeapPoolD3D12.hpp
+new file mode 100644
+index 000000000..9c64193f2
+--- /dev/null
++++ b/Graphics/GraphicsEngineD3D12/include/TextureHeapPoolD3D12.hpp
+@@ -0,0 +1,191 @@
++/*
++ *  Copyright 2026 Doruk-Aksoy
++ *
++ *  Licensed under the Apache License, Version 2.0 (the "License");
++ *  you may not use this file except in compliance with the License.
++ *  You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ *  Unless required by applicable law or agreed to in writing, software
++ *  distributed under the License is distributed on an "AS IS" BASIS,
++ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ *  See the License for the specific language governing permissions and
++ *  limitations under the License.
++ */
++
++#pragma once
++
++/// \file
++/// Heaps textures are placed in, so each texture is not a committed resource with an implicit heap of its own,
++/// which the driver makes one at a time however many threads ask.
++
++#include <memory>
++#include <mutex>
++#include <utility>
++#include <vector>
++
++#include "VariableSizeAllocationsManager.hpp"
++
++namespace Diligent
++{
++
++class TextureHeapPoolD3D12
++{
++public:
++    /// Where a texture is placed: its heap, the heap's slot and the range held there.
++    struct Allocation
++    {
++        ID3D12Heap*                                pHeap     = nullptr;
++        size_t                                     HeapIndex = 0;
++        Uint64                                     Offset    = 0;
++        VariableSizeAllocationsManager::Allocation Range;
++
++        bool IsValid() const { return pHeap != nullptr; }
++    };
++
++    /// A placed texture's resource and its range, let go of together once the GPU no longer uses the texture.
++    class PlacedRelease
++    {
++    public:
++        PlacedRelease(CComPtr<ID3D12Resource>&& pResource, std::shared_ptr<TextureHeapPoolD3D12> pPool, Allocation&& Placed) :
++            m_pPool{std::move(pPool)},
++            m_Placed{std::move(Placed)}
++        {
++            m_pResource.Attach(pResource.Detach());
++        }
++
++        PlacedRelease(PlacedRelease&& Other) noexcept :
++            m_pPool{std::move(Other.m_pPool)},
++            m_Placed{std::move(Other.m_Placed)}
++        {
++            m_pResource.Attach(Other.m_pResource.Detach());
++            Other.m_Placed = Allocation{};
++        }
++
++        PlacedRelease(const PlacedRelease&)            = delete;
++        PlacedRelease& operator=(const PlacedRelease&) = delete;
++        PlacedRelease& operator=(PlacedRelease&&)      = delete;
++
++        ~PlacedRelease()
++        {
++            // The resource goes before its range can be placed again.
++            m_pResource.Release();
++            if (m_pPool && m_Placed.IsValid())
++                m_pPool->Free(std::move(m_Placed));
++        }
++
++    private:
++        CComPtr<ID3D12Resource>               m_pResource;
++        std::shared_ptr<TextureHeapPoolD3D12> m_pPool;
++        Allocation                            m_Placed;
++    };
++
++    TextureHeapPoolD3D12(IMemoryAllocator& Allocator, ID3D12Device* pDevice, Uint64 HeapSize) :
++        m_Allocator{Allocator},
++        m_pDevice{pDevice},
++        m_HeapSize{HeapSize}
++    {}
++
++    TextureHeapPoolD3D12(const TextureHeapPoolD3D12&)            = delete;
++    TextureHeapPoolD3D12& operator=(const TextureHeapPoolD3D12&) = delete;
++
++    /// A range of Size bytes at Alignment in a heap, a new heap made when none has room; invalid when the size is past a heap's or no heap can be made.
++    Allocation Allocate(Uint64 Size, Uint64 Alignment)
++    {
++        Allocation Placed;
++        if (Size == 0 || Size > m_HeapSize)
++            return Placed;
++
++        std::lock_guard<std::mutex> Lock{m_Mtx};
++        for (size_t i = 0; i < m_Heaps.size(); ++i)
++        {
++            if (m_Heaps[i] && Take(i, Size, Alignment, Placed))
++                return Placed;
++        }
++
++        D3D12_HEAP_DESC HeapDesc{};
++        HeapDesc.SizeInBytes                     = m_HeapSize;
++        HeapDesc.Properties.Type                 = D3D12_HEAP_TYPE_DEFAULT;
++        HeapDesc.Properties.CPUPageProperty      = D3D12_CPU_PAGE_PROPERTY_UNKNOWN;
++        HeapDesc.Properties.MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN;
++        HeapDesc.Properties.CreationNodeMask     = 1;
++        HeapDesc.Properties.VisibleNodeMask      = 1;
++        HeapDesc.Alignment                       = D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT;
++        // Tier 1 heaps hold one kind of resource; render targets and depth buffers stay committed.
++        HeapDesc.Flags = D3D12_HEAP_FLAG_ALLOW_ONLY_NON_RT_DS_TEXTURES;
++
++        auto NewHeap = std::make_unique<Heap>(m_HeapSize, m_Allocator);
++        if (FAILED(m_pDevice->CreateHeap(&HeapDesc, __uuidof(ID3D12Heap), reinterpret_cast<void**>(static_cast<ID3D12Heap**>(&NewHeap->pHeap)))))
++            return Placed;
++        NewHeap->pHeap->SetName(L"Texture heap");
++
++        size_t Slot = m_Heaps.size();
++        for (size_t i = 0; i < m_Heaps.size(); ++i)
++        {
++            if (!m_Heaps[i])
++            {
++                Slot = i;
++                break;
++            }
++        }
++        if (Slot == m_Heaps.size())
++            m_Heaps.emplace_back();
++        m_Heaps[Slot] = std::move(NewHeap);
++        Take(Slot, Size, Alignment, Placed);
++        return Placed;
++    }
++
++    /// Returns a range to its heap; a heap left empty is let go of while another empty one is kept for the next textures.
++    void Free(Allocation&& Placed)
++    {
++        std::lock_guard<std::mutex> Lock{m_Mtx};
++        if (Placed.HeapIndex >= m_Heaps.size() || !m_Heaps[Placed.HeapIndex])
++            return;
++        Heap& Owner = *m_Heaps[Placed.HeapIndex];
++        Owner.Ranges.Free(std::move(Placed.Range));
++        Placed = Allocation{};
++        if (!Owner.Ranges.IsEmpty())
++            return;
++        for (size_t i = 0; i < m_Heaps.size(); ++i)
++        {
++            if (m_Heaps[i] && m_Heaps[i].get() != &Owner && m_Heaps[i]->Ranges.IsEmpty())
++            {
++                m_Heaps[i].reset();
++                return;
++            }
++        }
++    }
++
++private:
++    struct Heap
++    {
++        Heap(Uint64 Size, IMemoryAllocator& Allocator) :
++            Ranges{static_cast<size_t>(Size), Allocator}
++        {}
++
++        CComPtr<ID3D12Heap>            pHeap;
++        VariableSizeAllocationsManager Ranges;
++    };
++
++    bool Take(size_t Index, Uint64 Size, Uint64 Alignment, Allocation& Placed)
++    {
++        Heap& Owner = *m_Heaps[Index];
++        auto  Range = Owner.Ranges.Allocate(static_cast<size_t>(Size), static_cast<size_t>(Alignment));
++        if (!Range.IsValid())
++            return false;
++        Placed.pHeap     = Owner.pHeap;
++        Placed.HeapIndex = Index;
++        Placed.Offset    = AlignUp(Uint64{Range.UnalignedOffset}, Alignment);
++        Placed.Range     = Range;
++        return true;
++    }
++
++    IMemoryAllocator&                  m_Allocator;
++    ID3D12Device*                      m_pDevice;
++    const Uint64                       m_HeapSize;
++    std::mutex                         m_Mtx;
++    std::vector<std::unique_ptr<Heap>> m_Heaps;
++};
++
++} // namespace Diligent
+diff --git a/Graphics/GraphicsEngineD3D12/src/RenderDeviceD3D12Impl.cpp b/Graphics/GraphicsEngineD3D12/src/RenderDeviceD3D12Impl.cpp
+index 575f08d91..2c3159349 100644
+--- a/Graphics/GraphicsEngineD3D12/src/RenderDeviceD3D12Impl.cpp
++++ b/Graphics/GraphicsEngineD3D12/src/RenderDeviceD3D12Impl.cpp
+@@ -176,7 +176,8 @@ RenderDeviceD3D12Impl::RenderDeviceD3D12Impl(IReferenceCounters*          pRefCo
+     m_MipsGenerator         {pd3d12Device},
+     m_pDxCompiler           {CreateDXCompiler(DXCompilerTarget::Direct3D12, 0, EngineCI.pDxCompilerPath)},
+     m_RootSignatureAllocator{GetRawAllocator(), sizeof(RootSignatureD3D12), 128},
+-    m_RootSignatureCache    {*this}
++    m_RootSignatureCache    {*this},
++    m_pTextureHeapPool      {EngineCI.TextureHeapSize != 0 ? std::make_shared<TextureHeapPoolD3D12>(GetRawAllocator(), pd3d12Device, Uint64{EngineCI.TextureHeapSize}) : nullptr}
+ // clang-format on
+ {
+     m_DeviceInfo.Type = RENDER_DEVICE_TYPE_D3D12;
+diff --git a/Graphics/GraphicsEngineD3D12/src/TextureD3D12Impl.cpp b/Graphics/GraphicsEngineD3D12/src/TextureD3D12Impl.cpp
+index b43c2bef9..f93e7d332 100644
+--- a/Graphics/GraphicsEngineD3D12/src/TextureD3D12Impl.cpp
++++ b/Graphics/GraphicsEngineD3D12/src/TextureD3D12Impl.cpp
+@@ -242,9 +242,13 @@ TextureD3D12Impl::TextureD3D12Impl(IReferenceCounters*        pRefCounters,
+             D3D12_HEAP_FLAG_CREATE_NOT_ZEROED :
+             D3D12_HEAP_FLAG_NONE;
+ 
+-        HRESULT hr = pd3d12Device->CreateCommittedResource(
+-            &HeapProps, d3d12HeapFlags, &d3d12TexDesc, d3d12State, pClearValue, __uuidof(m_pd3d12Resource),
+-            reinterpret_cast<void**>(static_cast<ID3D12Resource**>(&m_pd3d12Resource)));
++        HRESULT hr = S_OK;
++        if (pClearValue != nullptr || !PlaceInTextureHeap(pRenderDeviceD3D12, d3d12TexDesc, d3d12State))
++        {
++            hr = pd3d12Device->CreateCommittedResource(
++                &HeapProps, d3d12HeapFlags, &d3d12TexDesc, d3d12State, pClearValue, __uuidof(m_pd3d12Resource),
++                reinterpret_cast<void**>(static_cast<ID3D12Resource**>(&m_pd3d12Resource)));
++        }
+         if (FAILED(hr))
+             LOG_ERROR_AND_THROW("Failed to create D3D12 texture");
+ 
+@@ -633,10 +637,50 @@ void TextureD3D12Impl::CreateViewInternal(const TextureViewDesc& ViewDesc, IText
+     }
+ }
+ 
++bool TextureD3D12Impl::PlaceInTextureHeap(RenderDeviceD3D12Impl* pRenderDeviceD3D12, const D3D12_RESOURCE_DESC& d3d12TexDesc, D3D12_RESOURCE_STATES d3d12State)
++{
++    TextureHeapPoolD3D12* pPool = pRenderDeviceD3D12->GetTextureHeapPool().get();
++    if (pPool == nullptr || m_Desc.Usage == USAGE_DYNAMIC || d3d12TexDesc.SampleDesc.Count != 1 ||
++        (d3d12TexDesc.Flags & (D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL)) != 0)
++        return false;
++
++    ID3D12Device* pd3d12Device = pRenderDeviceD3D12->GetD3D12Device();
++    // A small texture takes 4 KB alignment where the driver allows it, rather than 64 KB.
++    D3D12_RESOURCE_DESC PlacedDesc = d3d12TexDesc;
++    PlacedDesc.Alignment           = D3D12_SMALL_RESOURCE_PLACEMENT_ALIGNMENT;
++    D3D12_RESOURCE_ALLOCATION_INFO AllocInfo = pd3d12Device->GetResourceAllocationInfo(0, 1, &PlacedDesc);
++    if (AllocInfo.Alignment != D3D12_SMALL_RESOURCE_PLACEMENT_ALIGNMENT)
++    {
++        PlacedDesc.Alignment = 0;
++        AllocInfo            = pd3d12Device->GetResourceAllocationInfo(0, 1, &PlacedDesc);
++    }
++    if (AllocInfo.SizeInBytes == UINT64_MAX)
++        return false;
++
++    TextureHeapPoolD3D12::Allocation Placed = pPool->Allocate(AllocInfo.SizeInBytes, AllocInfo.Alignment);
++    if (!Placed.IsValid())
++        return false;
++    if (FAILED(pd3d12Device->CreatePlacedResource(Placed.pHeap, Placed.Offset, &PlacedDesc, d3d12State, nullptr, __uuidof(m_pd3d12Resource),
++                                                  reinterpret_cast<void**>(static_cast<ID3D12Resource**>(&m_pd3d12Resource)))))
++    {
++        pPool->Free(std::move(Placed));
++        return false;
++    }
++    m_HeapPlacement = std::move(Placed);
++    return true;
++}
++
+ TextureD3D12Impl::~TextureD3D12Impl()
+ {
+     // D3D12 object can only be destroyed when it is no longer used by the GPU
+-    GetDevice()->SafeReleaseDeviceObject(std::move(m_pd3d12Resource), m_Desc.ImmediateContextMask);
++    if (m_HeapPlacement.IsValid())
++    {
++        // A placed texture's range is freed with its resource, so nothing is placed over it while the GPU may still read it.
++        GetDevice()->SafeReleaseDeviceObject(TextureHeapPoolD3D12::PlacedRelease{std::move(m_pd3d12Resource), GetDevice()->GetTextureHeapPool(), std::move(m_HeapPlacement)},
++                                             m_Desc.ImmediateContextMask);
++    }
++    else
++        GetDevice()->SafeReleaseDeviceObject(std::move(m_pd3d12Resource), m_Desc.ImmediateContextMask);
+     if (m_StagingFootprints != nullptr)
+     {
+         FREE(GetRawAllocator(), m_StagingFootprints);

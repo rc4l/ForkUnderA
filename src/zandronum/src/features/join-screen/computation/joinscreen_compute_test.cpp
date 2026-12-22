@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] Tests for joinscreen_compute: the join's stage, its status line, the bar's fill and the screen layout.
+// [Doruk-Aksoy] Tests for joinscreen_compute: the join's stage, its status line, and the bar's fill.
 #include <gtest/gtest.h>
 
 #include "features/join-screen/computation/joinscreen_compute.h"
@@ -78,55 +78,6 @@ TEST(JoinScreen, ProgressGlidesTowardItsTargetAndNeverBack)
 	EXPECT_FLOAT_EQ(1.f, ComputeJoinProgressStep(0.5f, 1.f, 1000));
 	EXPECT_FLOAT_EQ(0.7f, ComputeJoinProgressStep(0.7f, 0.25f, 16));
 	EXPECT_FLOAT_EQ(0.2f, ComputeJoinProgressStep(0.2f, 0.9f, -5));
-}
-
-TEST(JoinScreen, LayoutStacksInsideABandAtTheBottom)
-{
-	const JoinScreenLayout l = ComputeJoinScreenLayout(1280, 720, 16);
-	EXPECT_EQ(720, l.bandY + l.bandH);
-	EXPECT_LT(l.bandY, l.titleY);
-	EXPECT_LT(l.titleY, l.statusY);
-	EXPECT_LT(l.statusY + 16, l.barY + 1);
-	EXPECT_LT(l.barY + l.barH, l.hintY + 1);
-	EXPECT_LE(l.hintY + 16, 720);
-	EXPECT_EQ(960, l.barW);
-	EXPECT_EQ(160, l.barX);
-}
-
-TEST(JoinScreen, LayoutSurvivesDegenerateSizes)
-{
-	const JoinScreenLayout l = ComputeJoinScreenLayout(0, 0, 0);
-	EXPECT_GE(l.barW, 1);
-	EXPECT_GE(l.barH, 4);
-	EXPECT_EQ(0, l.bandY + l.bandH);
-}
-
-TEST(JoinScreen, TextGoesDarkOnALightBand)
-{
-	EXPECT_TRUE(ComputeJoinTextIsDark(200, 210, 220));
-	EXPECT_FALSE(ComputeJoinTextIsDark(0, 0, 0));
-	EXPECT_FALSE(ComputeJoinTextIsDark(128, 128, 128));
-	EXPECT_TRUE(ComputeJoinTextIsDark(129, 129, 129));
-}
-
-TEST(JoinScreen, TheTitleTakesTheNearestFontColour)
-{
-	// [Doruk-Aksoy] Doom 2's red and Eviternity II's white each land on a shaded range, not a flat overlay.
-	const std::vector<JoinTextColor> ranges = { { 6, 255, 0, 0 }, { 9, 255, 255, 255 }, { 5, 230, 190, 60 } };
-	EXPECT_EQ(6, ComputeJoinTitleColor(ranges, 200, 20, 20, -1));
-	EXPECT_EQ(9, ComputeJoinTitleColor(ranges, 240, 240, 250, -1));
-	EXPECT_EQ(5, ComputeJoinTitleColor(ranges, 220, 180, 70, -1));
-}
-
-TEST(JoinScreen, TheFirstOfTwoEquallyNearColoursWins)
-{
-	const std::vector<JoinTextColor> ranges = { { 1, 0, 0, 0 }, { 2, 0, 0, 0 } };
-	EXPECT_EQ(1, ComputeJoinTitleColor(ranges, 0, 0, 0, -1));
-}
-
-TEST(JoinScreen, NoFontColoursKeepsTheFallback)
-{
-	EXPECT_EQ(9, ComputeJoinTitleColor(std::vector<JoinTextColor>(), 255, 0, 0, 9));
 }
 
 } // namespace

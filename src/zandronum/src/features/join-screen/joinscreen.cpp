@@ -9,7 +9,6 @@
 
 #include "c_cvars.h"
 #include "cl_main.h"
-#include "d_main.h"
 #include "gi.h"
 #include "i_system.h"
 #include "network.h"
@@ -19,7 +18,6 @@
 #include "v_video.h"
 
 #include <string>
-#include <vector>
 
 CVAR( Bool, fua_joinscreen, true, CVAR_ARCHIVE | CVAR_GLOBALCONFIG )
 
@@ -65,26 +63,6 @@ std::string ServerName( )
 	return net::IsClient( ) ? std::string( CLIENT_GetServerAddress( ).ToString( )) : std::string( );
 }
 
-void DrawCentered( const char *text, int y, EColorRange color, uint32 overlay = 0 )
-{
-	const int x = ( screen->GetWidth( ) - SmallFont->StringWidth( text ) * CleanXfac_1 ) / 2;
-	screen->DrawText( SmallFont, color, x, y, text, DTA_CleanNoMove_1, true, DTA_ColorOverlay, overlay, TAG_DONE );
-}
-
-// [Doruk-Aksoy] The font colour nearest the STARTUPCOLORS text colour, which keeps the font's own shading.
-EColorRange TitleColor( PalEntry fg )
-{
-	std::vector<JoinTextColor> choices;
-	for ( int i = 0; i < NUM_TEXT_COLORS; ++i )
-	{
-		if ( i == CR_UNTRANSLATED )
-			continue;
-		const PalEntry c = V_LogColorFromColorRange( static_cast<EColorRange>( i ));
-		choices.push_back( JoinTextColor{ i, c.r, c.g, c.b } );
-	}
-	return static_cast<EColorRange>( ComputeJoinTitleColor( choices, fg.r, fg.g, fg.b, CR_WHITE ));
-}
-
 // [Doruk-Aksoy] The mod's title page filling the window, the same way the title loop shows it, or black when it has none.
 void DrawBackground( )
 {
@@ -118,27 +96,10 @@ bool JoinScreen_Draw( )
 	g_LastMs = now;
 	g_Shown = ComputeJoinProgressStep( g_Shown, ComputeJoinStageProgress( stage ), elapsed );
 
-	const int w = screen->GetWidth( );
-	const JoinScreenLayout l = ComputeJoinScreenLayout( w, screen->GetHeight( ), SmallFont->GetHeight( ) * CleanYfac_1 );
-
-	// [Doruk-Aksoy] GAMEINFO's STARTUPCOLORS paint the band and the bar, as they paint the Win32 startup window's title.
-	const PalEntry fg( DoomStartupInfo.FgColor );
-	const PalEntry bk( DoomStartupInfo.BkColor );
-
+	// [rc4l] The download strip carries the stage, so a join and the download before it read as one thing.
 	DrawBackground( );
-	screen->Dim( bk, 0.85f, 0, l.bandY, w, l.bandH );
-
-	DrawCentered( DoomStartupInfo.Name.GetChars( ), l.titleY, TitleColor( fg ));
-	const bool bDarkText = ComputeJoinTextIsDark( bk.r, bk.g, bk.b );
-	DrawCentered( ComputeJoinStatus( stage, ServerName( )).c_str( ), l.statusY, bDarkText ? CR_BLACK : CR_WHITE );
-
-	// [Doruk-Aksoy] The trough is the fill's own colour faded, so the bar reads on any band.
-	screen->Dim( fg, 0.3f, l.barX, l.barY, l.barW, l.barH );
-	const int fill = static_cast<int>( l.barW * g_Shown );
-	if ( fill > 0 )
-		screen->Clear( l.barX, l.barY, l.barX + fill, l.barY + l.barH, -1, MAKEARGB( 255, fg.r, fg.g, fg.b ));
-
-	DrawCentered( "Esc opens the menu, the console key shows the console", l.hintY, bDarkText ? CR_DARKGRAY : CR_GRAY );
+	DrawStatusStrip( ComputeJoinStatus( stage, ServerName( )).c_str( ), g_Shown, false );
+	DrawStatusStrip( "Esc opens the menu, the console key shows the console", 0.f, true );
 	return true;
 }
 

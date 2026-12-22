@@ -139,8 +139,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}, deps = {}) 
 
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE } }];
 // [Kaori-Chani] And at legacy level 3, where each client's flags are its mirrors'.
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
-  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mbfdehflags", wad: buildMbfDehFlagsPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

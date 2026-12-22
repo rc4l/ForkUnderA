@@ -4,10 +4,12 @@
 // [rc4l] The Vulkan backend's world pass: the scene's records, frame prep, the world draw and the frame it composes; dgscene_internal.h lists the files the rest is split into.
 
 #include "features/hwshaders/computation/hwshader_compute.h"   // [rc4l] ComputeSpliceShaderBlock
+#include "features/hwshaders/hwshaders.h"   // [Doruk-Aksoy] ActorLayerMaterial
 #include "features/hwrender/computation/framepacing_compute.h"
 #include "features/hwrender/computation/shaderdump_compute.h"
 #include "features/hwrender/computation/layoutvars_compute.h"
 #include "features/hwrender/computation/shadercache_compute.h"   // [Doruk-Aksoy] ComputeCachedShader
+#include "features/hwrender/computation/pairhold_compute.h"   // [Doruk-Aksoy] ComputePairWorkers
 #include "features/hwrender/computation/shaderbatch_compute.h"   // [Doruk-Aksoy] ComputeShadersToMake, ComputeSettleAll, ComputeReadyPrefix
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] Direct3D's batches on the pool
 #include "features/jobs/threadpriority.h"   // [Doruk-Aksoy] LowerThisThread, Direct3D's workers behind the frames
@@ -16,7 +18,8 @@
 #include "features/hwrender/computation/spirvoptimize_compute.h"   // [Doruk-Aksoy] ComputeOptimizeSpirv
 #include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeGLSLVersion
 #include "features/hwrender/computation/d3dapi_compute.h"   // [Doruk-Aksoy] ComputeHlslShaderModel
-#include "features/hwrender/computation/shaderbytecode_compute.h"   // [Doruk-Aksoy] Direct3D's bytecode kept on disk
+#include "features/hwrender/computation/shaderbytecode_compute.h"   // [Doruk-Aksoy] Direct3D's bytecode and Vulkan's SPIR-V kept on disk
+#include "APIInfo.h"   // [Doruk-Aksoy] DILIGENT_API_VERSION, in the SPIR-V cache's key
 #include "features/fileio/computation/readfile_compute.h"   // [Doruk-Aksoy] ComputeReadWholeFile
 #include "m_misc.h"   // [Doruk-Aksoy] M_GetCachePath
 #include "features/hwrender/diligent/dgglsl.h"   // [Doruk-Aksoy] TranslateShaderForGL
@@ -38,8 +41,11 @@
 #include "features/hwrender/computation/uploadtally_compute.h"
 #include <algorithm>
 #include <atomic>
+#include <climits>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdio>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -76,7 +82,7 @@ static const bool s_vsyncCounted = (zx::telemetry::Register(zx::telemetry::Count
 // [rc4l] 0 flat multiply (pre-lighting-port behaviour), 1 the ported equation, 2 depth as grey,
 // 3 depth contours, 4 vertex colour only. Live per frame -- no rebake needed to switch.
 CVAR(Int, fua_dg_lightmode, 1, CVAR_ARCHIVE | CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
-namespace zx { namespace hwrender { PassContext g_pass; }}
+namespace zx { namespace hwrender { PassContext g_pass; zx::viewfog::FrameFog g_viewFog; }}
 using zx::hwrender::g_pass;
 
 // [rc4l] Backface culling mode for the world: 0 none, 1 back, 2 front. DEFAULT 0, measured.
@@ -189,6 +195,9 @@ CVAR(Int, fua_dg_spirv_optimize, -1, CVAR_ARCHIVE)
 // [Doruk-Aksoy] Whether Direct3D's FXC or DXC optimizes: 1 always, 0 never, -1 the default (ComputeHlslOptimized), for measuring the two against each other.
 CVAR(Int, fua_dg_hlsl_optimize, -1, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
+// [Doruk-Aksoy] Off leaves every Vulkan shader to glslang each launch, for timing a launch against the SPIR-V kept on disk.
+CVAR(Bool, fua_dg_spirv_cache, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+
 namespace zx { namespace hwrender {
 
 Diligent::RefCntAutoPtr<Diligent::IBuffer>        g_cb;
@@ -256,7 +265,9 @@ static const bool s_shaderHitsCounted = (zx::telemetry::Register(
 // [Doruk-Aksoy] GL translations made ahead for programs a launch's helpers link (GLDriverTexts), by stage and final text, each taken by the compile that makes its shader; the main thread's alone.
 static std::map<std::pair<int, std::string>, ShaderTranslation> s_translatedAhead;
 
-void ReleaseShaderCache() { ReleaseHlslJobs(); s_shaderCache.kept.clear(); s_translatedAhead.clear(); }
+static void ReleaseSpirvToKeep();
+static void ReleaseLateShaders();
+void ReleaseShaderCache() { ReleaseHlslJobs(); ReleaseLateShaders(); ReleaseSpirvToKeep(); s_shaderCache.kept.clear(); s_translatedAhead.clear(); }
 
 std::string ShaderText(const char *source, int userShader)
 {
@@ -264,7 +275,9 @@ std::string ShaderText(const char *source, int userShader)
 	// [Doruk-Aksoy] A GLDEFS shader's program is told so, which its vertex stage hands the model matrix on for.
 	// [Doruk-Aksoy] And which API it is for, so the few lines only one API needs are kept in the one source.
 	std::string text = zx::hwrender::ComputeShaderWithDefines(source, zx::hwrender::ComputeMaterialShaderDefines(MaterialSlotCapacity(), BindlessWanted()) +
-		zx::hwrender::ComputeApiShaderDefines(DeviceTraits()) + (userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : ""));
+		zx::hwrender::ComputeApiShaderDefines(DeviceTraits()) + (userShader >= 0 ? "#define FUA_USER_SHADER 1\n" : "") +
+		// [Doruk-Aksoy] A fua_Material's own textures reach it through the array by a row of its own; bound with it otherwise (GetMaterialSRB).
+		zx::hwrender::ComputeActorLayerRowDefine(BindlessWanted() ? zx::hwshaders::ActorLayerMaterial(userShader) : -1, zx::hwshaders::ActorLayerOffset(userShader)));
 	// [Doruk-Aksoy] Where GL has no array, the scene stages bind each material's layers with it (LayersBoundWithMaterial).
 	text = zx::hwshaders::ComputeSpliceShaderBlock(text, FUA_LAYER_BINDINGS_MARKER, LayersBoundWithMaterial() ? zx::hwrender::ComputeLayerBindingsGlsl(zx::hwrender::kLayerBindingsFirst) : "");
 	// [rc4l] A scene shader takes GLDEFS' hardware shaders at its marker; nothing else has one.
@@ -309,20 +322,20 @@ static void Translate(Diligent::IRenderDevice *dev, ShaderTranslation &t, Dilige
 	t.done = true;
 }
 
-// [Doruk-Aksoy] Shaders made from bytecode kept on disk, which skip both the translation and FXC or DXC.
+// [Doruk-Aksoy] Shaders made from bytecode kept on disk, which skip Direct3D's translation and FXC or DXC, or Vulkan's glslang.
 static std::atomic<int> s_bytecodeHits{ 0 };
 static double BytecodeHits() { return (double)s_bytecodeHits.load(); }
 static const bool s_bytecodeHitsCounted = (zx::telemetry::Register(
 	zx::telemetry::CounterSpec{ "gpu/made/shader_bytecode_hits", "shaders", zx::telemetry::CounterKind::Gauge, 500 }, BytecodeHits), true);
 
-// [Doruk-Aksoy] This build's folder name for Direct3D's bytecode.
+// [Doruk-Aksoy] This build's folder name for the API's bytecode.
 static const std::string &BytecodeBuild()
 {
 	static const std::string build = zx::hwrender::ComputeBytecodeBuildFolder(ShaderBuildTag());
 	return build;
 }
 
-// [Doruk-Aksoy] The cache folder Direct3D's bytecode is kept under, this build's folder made and other builds' long unused ones removed, first asked on the main thread before any worker asks.
+// [Doruk-Aksoy] The cache folder Direct3D's bytecode or Vulkan's SPIR-V is kept under, this build's folder made and other builds' long unused ones removed, first asked on the main thread before any worker asks.
 static const std::string &BytecodeRoot()
 {
 	static std::string root;
@@ -395,6 +408,96 @@ static void MakeHlslShader(Diligent::IRenderDevice *dev, ShaderTranslation &t, D
 	Diligent::Uint64 size = 0;
 	t.made->GetBytecode(&bytes, size);
 	if (bytes != nullptr && size > 0) KeepShaderRecord(path, key, bytes, (size_t)size);
+}
+
+// [Doruk-Aksoy] A Vulkan shader compiling in the background, its SPIR-V to keep once it is ready.
+struct SpirvToKeep
+{
+	Diligent::RefCntAutoPtr<Diligent::IShader> shader;
+	std::string path, key;
+};
+static std::mutex s_spirvToKeepLock;
+static std::vector<SpirvToKeep> s_spirvToKeep;
+
+// [Doruk-Aksoy] Whether Vulkan's SPIR-V is kept on disk this launch.
+static bool SpirvKept()
+{
+	return fua_dg_spirv_cache && ChosenBackendApi() == kBackendApiVulkan;
+}
+
+// [Doruk-Aksoy] Where the SPIR-V of `text` is kept and its key, false where none is (another API, or the cache off).
+static bool SpirvRecord(Diligent::IRenderDevice *dev, Diligent::SHADER_TYPE type, const std::string &text, bool optimized, std::string &path, std::string &key)
+{
+	if (!SpirvKept()) return false;
+	const Diligent::Version api = dev->GetDeviceInfo().APIVersion;
+	key = zx::hwrender::ComputeBytecodeCacheKey(zx::hwrender::ComputeSpirvAsk((int)type, text, (int)api.Major, (int)api.Minor, optimized, ShaderBuildTag(), DILIGENT_API_VERSION));
+	path = zx::hwrender::ComputeBytecodeCachePath(BytecodeRoot(), zx::hwrender::ComputeBackendApiArgName(kBackendApiVulkan), BytecodeBuild(), key);
+	return true;
+}
+
+// [Doruk-Aksoy] The shader made from the SPIR-V kept at `path` for `key`, null where none is kept or Diligent refuses it.
+static Diligent::RefCntAutoPtr<Diligent::IShader> SpirvFromDisk(Diligent::IRenderDevice *dev, Diligent::ShaderCreateInfo ci, const std::string &path, const std::string &key)
+{
+	Diligent::RefCntAutoPtr<Diligent::IShader> shader;
+	std::string file;
+	std::vector<unsigned char> code;
+	if (!zx::ComputeReadWholeFile(path.c_str(), file) || !zx::hwrender::ComputeParseBytecodeRecord(file, key, code) || !zx::hwrender::ComputeSpirvSizeFits(code.size())) return shader;
+	ci.Source = nullptr;
+	ci.SourceLanguage = Diligent::SHADER_SOURCE_LANGUAGE_DEFAULT;
+	ci.CompileFlags = Diligent::SHADER_COMPILE_FLAG_NONE;
+	ci.ByteCode = code.data();
+	ci.ByteCodeSize = code.size();
+	dev->CreateShader(ci, &shader);
+	return shader;
+}
+
+// [Doruk-Aksoy] What every GLSL shader is made with, whether from its text or its kept SPIR-V.
+static Diligent::ShaderCreateInfo GlslCreateInfo(Diligent::SHADER_TYPE type, const char *name)
+{
+	Diligent::ShaderCreateInfo ci;
+	// [rc4l] Each texture's sampler is declared apart as <texture>_sampler, since WGSL has no combined sampler, and this pairs the two for the bindings and immutable samplers named by texture.
+	ci.Desc.UseCombinedTextureSamplers = true;
+	ci.Desc.ShaderType = type;
+	ci.Desc.Name = name;
+	return ci;
+}
+
+// [Doruk-Aksoy] `t` given the shader made from `text`'s kept SPIR-V, if any, on any thread once BytecodeRoot was asked on the main one; marked looked for either way.
+static void SpirvFromDiskInto(Diligent::IRenderDevice *dev, ShaderTranslation &t, Diligent::SHADER_TYPE type, const char *name, const std::string &text, bool optimized)
+{
+	std::string path, key;
+	if (SpirvRecord(dev, type, text, optimized, path, key)) t.made = SpirvFromDisk(dev, GlslCreateInfo(type, name), path, key);
+	t.fromDisk = t.made != nullptr;
+	t.done = true;
+}
+
+static zx::hwrender::ShaderSettle SpirvSettle(const SpirvToKeep &k)
+{
+	const Diligent::SHADER_STATUS status = k.shader->GetStatus(false);
+	if (status == Diligent::SHADER_STATUS_COMPILING) return zx::hwrender::ShaderSettle::Compiling;
+	return status == Diligent::SHADER_STATUS_READY ? zx::hwrender::ShaderSettle::Ready : zx::hwrender::ShaderSettle::Failed;
+}
+
+static void KeepSpirv(const SpirvToKeep &k)
+{
+	const void *bytes = nullptr;
+	Diligent::Uint64 size = 0;
+	k.shader->GetBytecode(&bytes, size);
+	if (bytes != nullptr && size > 0) KeepShaderRecord(k.path, k.key, bytes, (size_t)size);
+}
+
+void KeepSettledSpirv(int most)
+{
+	std::lock_guard<std::mutex> hold(s_spirvToKeepLock);
+	if (!s_spirvToKeep.empty()) zx::hwrender::ComputeKeepSettled(s_spirvToKeep, most, SpirvSettle, KeepSpirv);
+}
+
+// [Doruk-Aksoy] The ready ones kept before the device goes, the rest let go.
+static void ReleaseSpirvToKeep()
+{
+	KeepSettledSpirv(INT_MAX);
+	std::lock_guard<std::mutex> hold(s_spirvToKeepLock);
+	s_spirvToKeep.clear();
 }
 
 // [Doruk-Aksoy] The shader MakeHlslShader made for `t`, made here when it was not tried, said on the console when it failed or took a second try.
@@ -541,18 +644,26 @@ Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TY
 		ShaderTranslation own;
 		return TakeHlslShader(dev, translated != NULL ? *translated : own, type, name, text);
 	}
-	Diligent::ShaderCreateInfo ci;
+	Diligent::ShaderCreateInfo ci = GlslCreateInfo(type, name);
 	ci.SourceLanguage = Diligent::SHADER_SOURCE_LANGUAGE_GLSL_VERBATIM;
-	// [rc4l] Each texture's sampler is declared apart as <texture>_sampler, since WGSL has no combined sampler, and this pairs the two for the bindings and immutable samplers named by texture.
-	ci.Desc.UseCombinedTextureSamplers = true;
-	ci.Desc.ShaderType = type;
-	ci.Desc.Name = name;
 	ci.Source = text.c_str();
 	// [Doruk-Aksoy] Asked for, compiled on the device's pool and waited for later; ignored by a device without the pool.
 	if (async) ci.CompileFlags |= Diligent::SHADER_COMPILE_FLAG_ASYNCHRONOUS;
 	const zx::hwrender::ApiTraits traits = DeviceTraits();
-	ci.ShaderOptimizationLevel = Optimization(zx::hwrender::ComputeDeviceCompileOptimized(traits, SpirvOptimizeOn(dev)));
+	const bool optimized = zx::hwrender::ComputeDeviceCompileOptimized(traits, SpirvOptimizeOn(dev));
+	ci.ShaderOptimizationLevel = Optimization(optimized);
 	ZX_ZONE("gpu/make_shader");   // [rc4l] a shader compiled
+	// [Doruk-Aksoy] Vulkan takes the SPIR-V an earlier launch kept, skipping glslang, unless a batch looked for it already.
+	std::string spirvPath, spirvKey;
+	const bool keepsSpirv = traits.shaders == zx::hwrender::ShaderText::Native && SpirvRecord(dev, type, text, optimized, spirvPath, spirvKey);
+	if (keepsSpirv) shader = translated != NULL ? translated->made : SpirvFromDisk(dev, ci, spirvPath, spirvKey);
+	if (shader)
+	{
+		s_bytecodeHits++;
+		s_shadersMade += 1.0;
+		NoteMadeInPlay("shader", name);
+		return shader;
+	}
 	// [Doruk-Aksoy] GL takes GL's GLSL, translated here unless the caller or a launch's helpers' batch translated it ahead.
 	ShaderTranslation own;
 	if (translated == NULL)
@@ -573,6 +684,11 @@ Diligent::RefCntAutoPtr<Diligent::IShader> CompileShaderText(Diligent::SHADER_TY
 		DumpShader(type, (std::string(name) + " gl").c_str(), t.text);
 	}
 	dev->CreateShader(ci, &shader);
+	if (shader && keepsSpirv)
+	{
+		std::lock_guard<std::mutex> hold(s_spirvToKeepLock);
+		s_spirvToKeep.push_back({ shader, spirvPath, spirvKey });
+	}
 	s_shadersMade += 1.0;
 	NoteMadeInPlay("shader", name);
 	return shader;
@@ -625,6 +741,15 @@ std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersAsync(cons
 		for (const int i : zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts))
 			if (s_hlsl.of.find(std::make_pair(stages[i], texts[i])) == s_hlsl.of.end()) todo.push_back(i);
 		ForEachOnAllCores((int)todo.size(), [&](int k) { const int i = todo[k]; MakeHlslShader(dev, translated[i], asks[i].type, asks[i].name.c_str(), texts[i]); });
+	}
+	else if (DeviceTraits().shaders == zx::hwrender::ShaderText::Native && SpirvKept())
+	{
+		// [Doruk-Aksoy] Vulkan's kept SPIR-V made into shaders on every core, as Diligent reflects one made from SPIR-V on the calling thread.
+		ZX_ZONE("gpu/make_shader_spirv_batch");   // [Doruk-Aksoy] a batch of Vulkan shaders made from kept SPIR-V across the cores
+		BytecodeRoot();
+		const bool optimized = zx::hwrender::ComputeDeviceCompileOptimized(DeviceTraits(), SpirvOptimizeOn(dev));
+		const std::vector<int> todo = zx::hwrender::ComputeShadersToMake(s_shaderCache, stages, texts);
+		ForEachOnAllCores((int)todo.size(), [&](int k) { const int i = todo[k]; SpirvFromDiskInto(dev, translated[i], asks[i].type, asks[i].name.c_str(), texts[i], optimized); });
 	}
 	const int count = (int)asks.size();
 	std::unique_ptr<std::atomic<bool>[]> ready(new std::atomic<bool>[asks.size()]);
@@ -709,6 +834,116 @@ std::vector<Diligent::RefCntAutoPtr<Diligent::IShader>> CompileShadersNow(const 
 	for (Diligent::RefCntAutoPtr<Diligent::IShader> &s : made)
 		if (s && s->GetStatus(false) != Diligent::SHADER_STATUS_READY) s.Release();
 	return made;
+}
+
+// [Doruk-Aksoy] A shader asked for in play, its CPU half (Direct3D's compile, GL's translation, Vulkan's kept SPIR-V read and reflected) made by a worker and the rest by the main thread once it is done.
+struct LateShader
+{
+	Diligent::SHADER_TYPE type;
+	std::string name, text;
+	bool optimized = false;
+	ShaderTranslation t;
+	std::atomic<bool> cpuDone{ false };
+	bool taken = false;
+	Diligent::RefCntAutoPtr<Diligent::IShader> made;
+};
+
+// [Doruk-Aksoy] The late shaders, those queued for the workers and how many a worker holds, and the workers below the frames' priority, made on first use and kept to the process's end.
+struct LateShaders
+{
+	std::vector<std::unique_ptr<LateShader>> jobs;
+	std::deque<LateShader *> queue;
+	int busy = 0;
+	std::mutex lock;
+	std::condition_variable wake, idle;
+	int workers = 0;
+};
+static LateShaders &s_late = *new LateShaders;
+
+// [Doruk-Aksoy] A worker making each queued late shader's CPU half in turn.
+static void LateShaderWorker()
+{
+	zx::jobs::LowerThisThread();
+	for (;;)
+	{
+		LateShader *job;
+		{
+			std::unique_lock<std::mutex> hold(s_late.lock);
+			s_late.wake.wait(hold, []() { return !s_late.queue.empty(); });
+			job = s_late.queue.front();
+			s_late.queue.pop_front();
+			s_late.busy++;
+		}
+		Diligent::IRenderDevice *dev = GetDevice();
+		const auto kind = DeviceTraits().shaders;
+		if (dev != NULL && kind == zx::hwrender::ShaderText::TranslatedHLSL) MakeHlslShader(dev, job->t, job->type, job->name.c_str(), job->text);
+		else if (dev != NULL && kind == zx::hwrender::ShaderText::Native) SpirvFromDiskInto(dev, job->t, job->type, job->name.c_str(), job->text, job->optimized);
+		else if (dev != NULL) Translate(dev, job->t, job->type, job->name.c_str(), job->text);
+		job->cpuDone.store(true, std::memory_order_release);
+		std::lock_guard<std::mutex> hold(s_late.lock);
+		if (--s_late.busy == 0) s_late.idle.notify_all();
+	}
+}
+
+// [Doruk-Aksoy] Every late shader let go of with the device's shaders: those queued dropped, those a worker holds waited for, since each holds what its device made.
+static void ReleaseLateShaders()
+{
+	std::unique_lock<std::mutex> hold(s_late.lock);
+	s_late.queue.clear();
+	s_late.idle.wait(hold, []() { return s_late.busy == 0; });
+	s_late.jobs.clear();
+}
+
+int StartLateShader(Diligent::SHADER_TYPE type, const char *name, const char *source, int userShader)
+{
+	std::unique_ptr<LateShader> job(new LateShader);
+	job->type = type;
+	job->name = name;
+	job->text = ShaderText(source, userShader);
+	const std::string key = zx::hwrender::ComputeShaderCacheKey((int)type, job->text);
+	const auto found = s_shaderCache.kept.find(key);
+	// [Doruk-Aksoy] One made already, or Vulkan's with no SPIR-V kept, whose glslang runs on the device's own pool, is made here at once.
+	const bool native = DeviceTraits().shaders == zx::hwrender::ShaderText::Native;
+	if (found != s_shaderCache.kept.end() || (native && !SpirvKept()))
+	{
+		job->made = CompileShaderWith(type, name, source, userShader, true);
+		job->taken = true;
+		std::string().swap(job->text);
+	}
+	else
+	{
+		// [Doruk-Aksoy] The cache folder is first asked here, on the main thread, before a worker reads under it.
+		BytecodeRoot();
+		Diligent::IRenderDevice *dev = GetDevice();
+		job->optimized = dev != NULL && zx::hwrender::ComputeDeviceCompileOptimized(DeviceTraits(), SpirvOptimizeOn(dev));
+		std::lock_guard<std::mutex> hold(s_late.lock);
+		s_late.queue.push_back(job.get());
+		for (; s_late.workers < zx::hwrender::ComputePairWorkers((int)std::thread::hardware_concurrency()); s_late.workers++) std::thread(LateShaderWorker).detach();
+	}
+	s_late.wake.notify_one();
+	s_late.jobs.push_back(std::move(job));
+	return (int)s_late.jobs.size() - 1;
+}
+
+bool LateShaderIn(int index, bool mayTake)
+{
+	LateShader &job = *s_late.jobs[(size_t)index];
+	if (!job.taken)
+	{
+		if (!mayTake || !job.cpuDone.load(std::memory_order_acquire)) return false;
+		Diligent::IRenderDevice *dev = GetDevice();
+		const bool hlsl = DeviceTraits().shaders == zx::hwrender::ShaderText::TranslatedHLSL;
+		job.made = zx::hwrender::ComputeCachedShader(s_shaderCache, (int)job.type, job.text, [&]() {
+			DumpShader(job.type, job.name.c_str(), job.text);
+			return hlsl ? TakeHlslShader(dev, job.t, job.type, job.name.c_str(), job.text) : CompileShaderText(job.type, job.name.c_str(), job.text, true, &job.t);
+		});
+		job.taken = true;
+		// [Doruk-Aksoy] Its text freed, not only emptied, since a job is kept for the process's life and a pair's texts run to tens of KB.
+		std::string().swap(job.text);
+		job.t = ShaderTranslation();
+	}
+	// [Doruk-Aksoy] Asked without a wait, which moves GL's from its compile on to its link.
+	return !job.made || job.made->GetStatus(false) != Diligent::SHADER_STATUS_COMPILING;
 }
 
 void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Diligent::IPipelineState **pso)
@@ -1181,6 +1416,7 @@ void DrawSceneOnce(bool present, bool pump)
 			madeWithMips = MaterialsWithMips();
 			FlushTextureCache();
 		}
+		UpdateSpriteCropping();
 	}
 
 	CollectGpuPasses();
@@ -1194,6 +1430,9 @@ void DrawSceneOnce(bool present, bool pump)
 	PrepareFrame(ctx);
 	// [rc4l] GL's stereo 3D (vr_mode): each eye draws the world from its own place, an anaglyph keeping its first eye's picture to blend under the 2D.
 	const zx::hwrender::StereoMode stereo = CurrentStereoMode();
+	// [Doruk-Aksoy] features/view-fog: the console player's fog, which every pass of the frame measures from its own eye or this centre moved as it moves the eye.
+	g_viewFog = zx::viewfog::DrawnFrameFog();
+	for (int i = 0; i < 3; i++) g_pass.fogCentre[i] = g_viewFog.centre[i];
 	// [rc4l] features/dynres: the scale every screen-sized pass of this frame draws at, full while two eyes share the frame.
 	BeginSceneFrame(stereo.eyes <= 1, BeginPostProcessFrame(stereo.eyes > 1));
 	for (int eye = 0; eye < stereo.eyes; eye++)

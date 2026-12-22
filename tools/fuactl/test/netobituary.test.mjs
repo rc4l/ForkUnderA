@@ -25,9 +25,9 @@ test("a dormant killer behind the player, woken by Thing_Activate, with its own 
   assert.ok(buildObituaryPk3().toString("latin1").includes(`Actor ${KILLER} ${KILLER_ED}`));
 });
 
-test("the configs are legacy, then levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 2, 3]);
+test("the configs are levels 2 and 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap", "snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 3]);
   for (const c of CONFIGS) assert.deepEqual([c.players, c.observers], [1, 1]);
 });
 

@@ -4832,7 +4832,8 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	int pitch, int damage, FName damageType, const PClass *pufftype, int flags, AActor **victim, int *actualdamage)
 {
 	// [rc4l] features/net-session: fua_unlagged_report's record of a client's own shot, where it finds the other players.
-	zx::netsession::NoteClientShot( t1 );
+	// [Kaori-Chani] And the angle and pitch it fires at.
+	zx::netsession::NoteClientShot( t1, angle, pitch );
 
 	// [BB] The only reason the client should try to execute P_LineAttack, is the online hitscan decal fix.
 	// [CK] And also predicted puffs and blood decals.
@@ -4932,10 +4933,14 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	// [Doruk-Aksoy] A no-interact shot only aims a missile, so the report never counts it.
 	if (!nointeract)
 	{
-		zx::netsession::NoteServerShot( t1, ( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL );
-		// [Kaori-Chani] features/net-snapshot: a mirror's hit is logged by its snapshot id, the NetID.
+		zx::netsession::NoteServerShot( t1,
+			( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL,
+			srcangle, srcpitch, distance );
+		// [Kaori-Chani] features/net-snapshot: a mirror, hit or near the shot's line, is logged by
+		// its snapshot id, the NetID.
 		zx::netsession::NoteClientTrace( t1, zx::netsnapshot::ClientShotHit( t1,
-			( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL ));
+			( hitSomething && trace.HitType == TRACE_HitActor ) ? trace.Actor : NULL ),
+			srcangle, distance, zx::netsnapshot::NetIDOf );
 	}
 
 	// [Spleen]
@@ -6439,12 +6444,13 @@ static fixed_t BlastSpread(const AActor *thing, fixed_t dx, fixed_t dy)
 	return dx > dy ? dx : dy;
 }
 
-void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bombdistance, FName bombmod,
-	int flags, int fulldamagedistance, FName species)
+void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double bombdistance, FName bombmod,
+	int flags, double fulldamagedistance, FName species)
 {
+	// [Doruk-Aksoy] uzdoom: the reach and full-damage distance are fractional.
 	if (bombdistance <= 0)
 		return;
-	fulldamagedistance = clamp<int>(fulldamagedistance, 0, bombdistance - 1);
+	fulldamagedistance = zx::decorateuzdoom::ComputeRadiusFullDistance(fulldamagedistance, bombdistance);
 
 	// [MGOOOOOO] Debug hitbox overlay: record the region this blast is about to test. Placed after
 	// the clamp above so the drawn region can never disagree with the simulation that produced it.
@@ -6455,20 +6461,20 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 	{
 		if ( zx::hitboxviz::ServerDebugActive( ) )
-			SERVERCOMMANDS_DebugExplosion( bombspot->x, bombspot->y, bombspot->z, bombdistance, fulldamagedistance );
+			SERVERCOMMANDS_DebugExplosion( bombspot->x, bombspot->y, bombspot->z, int(bombdistance), int(fulldamagedistance) );
 	}
 	else if ( NETWORK_InClientMode( ) == false )
 	{
-		zx::hitboxviz::PushBlast( bombspot->x, bombspot->y, bombspot->z, bombdistance, fulldamagedistance );
+		zx::hitboxviz::PushBlast( bombspot->x, bombspot->y, bombspot->z, int(bombdistance), int(fulldamagedistance) );
 	}
 
 	// [Doruk-Aksoy] features/destructible: the geometry around the blast first, as UZDoom's; one test on a level with none.
-	zx::destructible::GeometryRadiusAttack(bombspot, (flags & RADF_SOURCEISSPOT) ? bombspot : bombsource, bombdamage, bombdistance, fulldamagedistance);
+	zx::destructible::GeometryRadiusAttack(bombspot, (flags & RADF_SOURCEISSPOT) ? bombspot : bombsource, bombdamage, int(bombdistance), int(fulldamagedistance));
 
-	double bombdistancefloat = 1.f / (double)(bombdistance - fulldamagedistance);
+	double bombdistancefloat = 1.f / (bombdistance - fulldamagedistance);
 	double bombdamagefloat = (double)bombdamage;
 
-	FBlockThingsIterator it(FBoundingBox(bombspot->x, bombspot->y, bombdistance << FRACBITS));
+	FBlockThingsIterator it(FBoundingBox(bombspot->x, bombspot->y, FLOAT2FIXED(bombdistance)));
 	AActor *thing;
 
 	if (flags & RADF_SOURCEISSPOT)
@@ -6583,7 +6589,7 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 					len = 0.f;
 			}
 			len /= (double)(FRACUNIT);
-			len = clamp<double>(len - (double)fulldamagedistance, 0, len);
+			len = clamp<double>(len - fulldamagedistance, 0, len);
 			points = bombdamagefloat * (1.f - len * bombdistancefloat);
 			if (thing == bombsource)
 			{
@@ -6723,13 +6729,13 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, int bo
 			if (dist < 0)
 				dist = 0;
 
-			if (dist >= bombdistance)
+			const int damageInReach = zx::decorateuzdoom::ComputeOldRadiusDamage(bombdamage, double(int(dist)), bombdistance, fulldamagedistance);
+			if (damageInReach < 0)
 				continue;  // out of range
 
 			if (P_CheckSight(thing, bombspot, SF_IGNOREVISIBILITY | SF_IGNOREWATERBOUNDARY))
 			{ // OK to damage; target is in direct path
-				dist = clamp<int>((const int)(dist - fulldamagedistance), 0,(const int)( dist));
-				int damage = (int)(Scale(bombdamage, bombdistance - dist, bombdistance));
+				int damage = damageInReach;
 				damage = (int)((double)damage * splashfactor);
 
 				damage = (int)(Scale(damage, thing->GetClass()->Meta.GetMetaFixed(AMETA_RDFactor, FRACUNIT), FRACUNIT));
@@ -7927,7 +7933,12 @@ bool P_ActivateThingSpecial(AActor * thing, AActor * trigger, bool death)
 			false, thing->args[0], thing->args[1], thing->args[2], thing->args[3], thing->args[4]);
 
 		// Clears the special if it was run on thing's death or if flag is set.
-		if (death || (thing->activationtype & THINGSPEC_ClearSpecial && res)) thing->special = 0;
+		if (death || (thing->activationtype & THINGSPEC_ClearSpecial && res))
+		{
+			thing->special = 0;
+			// [Kaori-Chani] features/net-snapshot: a clear no legacy command sends, for the props.
+			zx::netsnapshot::NoteMemberCleared(thing, SNAP_PROPSM_SPECIAL);
+		}
 	}
 
 	// Returns the result

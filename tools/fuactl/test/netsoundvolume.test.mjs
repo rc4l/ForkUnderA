@@ -21,11 +21,10 @@ test("each machine is judged on one copy at each step's volume", () => {
   assert.match(judgeReads("x", [{ who: "the late joiner", step: STEPS[1], got: [] }]).line, /plays 0 copies of the hum, not 1/);
 });
 
-test("the pk3 holds the emitter and both netgames run, the snapshot one too", () => {
+test("the pk3 holds the emitter and both netgames run, at level 2 and level 3", () => {
   assert.ok(buildPk3().length > 500);
   assert.match(DECORATE, /Actor ZxHum \d+/);
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "snap", "snap3"]);
-  assert.ok(CONFIGS[1].serverCvars.fua_snap);
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "snap3"]);
 });
 
 test("snap3 runs the server at level 3", () => {

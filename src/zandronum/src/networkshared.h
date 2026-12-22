@@ -192,6 +192,9 @@ enum
 	// for-byte a SERVER_LAUNCHER_CHALLENGE reply, so BROWSER_ParseServerQuery reads it unchanged.
 	// Only our own client (bound to DEFAULT_BROADCAST_PORT) ever sees this; external launchers do not.
 	SERVER_LAUNCHER_LAN_CHALLENGE = 5660035,
+
+	// [rc4l] A server's WebRTC answer to a browser's offer the registry relayed: the offer's request id, then the answer's SDP.
+	SERVER_SERVERREGISTRY_WEBRTCANSWER = 5660036,
 };
 
 // [BB] Protocol version of the server registry, currently only used in conjunction with LAUNCHER_SERVERREGISTRY_CHALLENGE.
@@ -228,6 +231,9 @@ enum
 	// A server built before this ignores the unknown byte, which is exactly the desired behaviour:
 	// the punch is an optimisation attempted alongside the ordinary connection, never instead of it.
 	SERVERREGISTRY_PUNCH,
+
+	// [rc4l] A browser's WebRTC offer the registry relays to a server: a request id for the answer to carry back, then the offer's SDP.
+	SERVERREGISTRY_WEBRTCOFFER,
 };
 
 // [BB] Various enums used in SERVERREGISTRY_BANLISTPART packets.

@@ -54,3 +54,21 @@ TEST(SectorGlow, SpecialColoursTurnOffOnANegativeHeight)
 	EXPECT_EQ(kGlowOff, ComputeSpecialGlowColor(-1, 0, 255, 0));
 	EXPECT_EQ(kGlowFromFlat, ComputeSpecialGlowColor(16, 0, 0, 0));
 }
+
+TEST(SectorGlow, FlatGlowsAreSameOnlyWhenEveryPartIs)
+{
+	const FlatGlow a = { true, { 1.f, 0.5f, 0.25f }, 64.f };
+	FlatGlow b = a;
+	EXPECT_TRUE(ComputeSameFlatGlow(a, b));
+	b.glows = false;
+	EXPECT_FALSE(ComputeSameFlatGlow(a, b));
+	for (int i = 0; i < 3; i++)
+	{
+		b = a;
+		b.color[i] = 0.f;
+		EXPECT_FALSE(ComputeSameFlatGlow(a, b));
+	}
+	b = a;
+	b.height = 32.f;
+	EXPECT_FALSE(ComputeSameFlatGlow(a, b));
+}

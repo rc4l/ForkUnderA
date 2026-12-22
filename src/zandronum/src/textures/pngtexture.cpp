@@ -65,9 +65,11 @@ public:
 	FTextureFormat GetFormat ();
 	int CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCopyInfo *inf = NULL);
 	bool UseBasePalette();
-	bool ReadAhead();
+	int ReadAheadLump() const;
+	bool ReadAhead(std::vector<unsigned char> *source = NULL);
 	void DecodeAhead();
 	void DropAhead();
+	bool DecodedAhead() const;
 
 protected:
 	// [Doruk-Aksoy] A picture decoded for CopyTrueColorPixels: its palette, its rows as the file stores them, and whether the palette has partial alpha.
@@ -103,9 +105,15 @@ protected:
 	DWORD StartOfIDAT;
 	// [Doruk-Aksoy] A paletted picture whose PaletteMap waits for its first 8-bit pixels (MakePaletteMap).
 	bool PaletteMapPending = false;
+	// [Doruk-Aksoy] A 16-bit grey or RGB picture's tRNS key, which ReadRows clears at full depth.
+	uint16_t TransKey[3] = {};
+	bool HaveTransKey = false;
 
 	void MakeTexture ();
 	void MakePaletteMap (FileReader &lump);
+	// [Doruk-Aksoy] The colour type ReadRows hands the rows on as: 8-bit RGBA for a 16-bit picture, else the file's own.
+	BYTE RowType () const { return BitDepth == 16 ? 6 : ColorType; }
+	void ReadRows (FileReader *lump, unsigned int len, BYTE *out, int pitch) const;
 
 	friend class FTexture;
 };
@@ -153,11 +161,7 @@ FTexture *PNGTexture_TryCreate(FileReader & data, int lumpnum)
 	{
 		return NULL;
 	}
-	if (!((1 << colortype) & 0x5D))
-	{
-		return NULL;
-	}
-	if (!((1 << bitdepth) & 0x116))
+	if (!zx::png::ComputePngFormatSupported(bitdepth, colortype))
 	{
 		return NULL;
 	}
@@ -203,11 +207,7 @@ FTexture *PNGTexture_CreateFromFile(PNGHandle *png, const FString &filename)
 	{
 		return NULL;
 	}
-	if (!((1 << colortype) & 0x5D))
-	{
-		return NULL;
-	}
-	if (!((1 << bitdepth) & 0x116))
+	if (!zx::png::ComputePngFormatSupported(bitdepth, colortype))
 	{
 		return NULL;
 	}
@@ -304,6 +304,7 @@ FPNGTexture::FPNGTexture (FileReader &lump, int lumpnum, const FString &filename
 		case MAKE_ID('t','R','N','S'):
 			lump.Read (trans, len);
 			havetRNS = true;
+			if (BitDepth == 16) HaveTransKey = zx::png::ComputePngTransparentKey16(trans, len, colortype, TransKey);
 			break;
 
 		case MAKE_ID('a','l','P','h'):
@@ -317,6 +318,13 @@ FPNGTexture::FPNGTexture (FileReader &lump, int lumpnum, const FString &filename
 		lump.Read(&id, 4);
 	}
 	StartOfIDAT = lump.Tell() - 8;
+
+	// [Doruk-Aksoy] A 16-bit picture is read as RGBA, masked where it has alpha or a tRNS key.
+	if (BitDepth == 16)
+	{
+		bMasked = colortype == 4 || colortype == 6 || HaveTransKey;
+		return;
+	}
 
 	switch (colortype)
 	{
@@ -522,9 +530,9 @@ void FPNGTexture::MakeTexture ()
 		lump->Read(&len, 4);
 		lump->Read(&id, 4);
 
-		if (ColorType == 0 || ColorType == 3)	/* Grayscale and paletted */
+		if (RowType() == 0 || RowType() == 3)	/* Grayscale and paletted */
 		{
-			M_ReadIDAT (lump, Pixels, Width, Height, Width, BitDepth, ColorType, Interlace, BigLong((unsigned int)len));
+			ReadRows (lump, BigLong((unsigned int)len), Pixels, Width);
 
 			if (Width == Height)
 			{
@@ -555,18 +563,18 @@ void FPNGTexture::MakeTexture ()
 		}
 		else		/* RGB and/or Alpha present */
 		{
-			int bytesPerPixel = ColorType == 2 ? 3 : ColorType == 4 ? 2 : 4;
+			int bytesPerPixel = zx::png::ComputePngBytesPerPixel(8, RowType());
 			BYTE *tempix = new BYTE[Width * Height * bytesPerPixel];
 			BYTE *in, *out;
 			int x, y, pitch, backstep;
 
-			M_ReadIDAT (lump, tempix, Width, Height, Width*bytesPerPixel, BitDepth, ColorType, Interlace, BigLong((unsigned int)len));
+			ReadRows (lump, BigLong((unsigned int)len), tempix, Width*bytesPerPixel);
 			in = tempix;
 			out = Pixels;
 
 			// Convert from source format to paletted, column-major.
 			// Formats with alpha maps are reduced to only 1 bit of alpha.
-			switch (ColorType)
+			switch (RowType())
 			{
 			case 2:		// RGB
 				pitch = Width * 3;
@@ -654,8 +662,7 @@ bool FPNGTexture::ReadSource(std::vector<BYTE> &out) const
 // [Doruk-Aksoy] The palette from the chunks before the pixels (their CRCs skipped, as before) and the rows inflated, touching nothing shared so any thread may run it.
 void FPNGTexture::DecodeTrueColor(const std::vector<BYTE> &source, TrueColorDecode &out) const
 {
-	static const char bpp[] = {1, 0, 3, 1, 2, 0, 4};
-	const int pixwidth = Width * bpp[ColorType];
+	const int pixwidth = Width * zx::png::ComputePngBytesPerPixel(8, RowType());
 	zx::png::PngColor colors[256];
 	out.transpal = zx::png::ComputePngTrueColorPalette(source.data(), source.size(), colors);
 	for (int i = 0; i < 256; i++) out.palette[i] = PalEntry(colors[i].a, colors[i].r, colors[i].g, colors[i].b);
@@ -666,14 +673,34 @@ void FPNGTexture::DecodeTrueColor(const std::vector<BYTE> &source, TrueColorDeco
 	lump.Seek (StartOfIDAT, SEEK_SET);
 	lump.Read(&len, 4);
 	lump.Read(&id, 4);
-	M_ReadIDAT (&lump, out.pixels.data(), Width, Height, pixwidth, BitDepth, ColorType, Interlace, BigLong((unsigned int)len));
+	ReadRows (&lump, BigLong((unsigned int)len), out.pixels.data(), pixwidth);
 }
 
-bool FPNGTexture::ReadAhead()
+// [Doruk-Aksoy] The IDAT rows, a 16-bit picture's read at full depth and handed on as 8-bit RGBA.
+void FPNGTexture::ReadRows(FileReader *lump, unsigned int len, BYTE *out, int pitch) const
+{
+	if (BitDepth != 16)
+	{
+		M_ReadIDAT (lump, out, Width, Height, pitch, BitDepth, ColorType, Interlace, len);
+		return;
+	}
+	const int widepitch = Width * zx::png::ComputePngBytesPerPixel(16, ColorType);
+	std::vector<BYTE> wide((size_t)widepitch * Height, 0);
+	M_ReadIDAT (lump, wide.data(), Width, Height, widepitch, BitDepth, ColorType, Interlace, len);
+	zx::png::ComputePng16ToRgba8(wide.data(), Width, Height, ColorType, HaveTransKey ? TransKey : nullptr, out);
+}
+
+int FPNGTexture::ReadAheadLump() const
+{
+	return Pending == nullptr ? SourceLump : -1;
+}
+
+bool FPNGTexture::ReadAhead(std::vector<unsigned char> *source)
 {
 	if (Pending != nullptr) return false;
 	Pending.reset(new Ahead);
-	if (!ReadSource(Pending->source))
+	if (source != NULL) Pending->source.swap(*source);
+	else if (!ReadSource(Pending->source))
 	{
 		Pending.reset();
 		return false;
@@ -694,14 +721,17 @@ void FPNGTexture::DropAhead()
 	Pending.reset();
 }
 
+bool FPNGTexture::DecodedAhead() const
+{
+	return Pending != nullptr && Pending->ready;
+}
+
 int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCopyInfo *inf)
 {
-	static const char bpp[] = {1, 0, 3, 1, 2, 0, 4};
-	const int pixwidth = Width * bpp[ColorType];
+	const int pixwidth = Width * zx::png::ComputePngBytesPerPixel(8, RowType());
 
-	// [Doruk-Aksoy] The picture DecodeAhead made, taken once, else read and decoded here.
-	std::unique_ptr<Ahead> ahead(Pending.release());
-	const bool took = ahead != nullptr && ahead->ready;
+	// [Doruk-Aksoy] The picture DecodeAhead made, kept for every copy until DropAhead, else read and decoded here.
+	const bool took = DecodedAhead();
 	TrueColorDecode own;
 	if (!took)
 	{
@@ -709,12 +739,12 @@ int FPNGTexture::CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate, FCo
 		ReadSource(source);
 		DecodeTrueColor(source, own);
 	}
-	TrueColorDecode &decoded = took ? ahead->decoded : own;
+	TrueColorDecode &decoded = took ? Pending->decoded : own;
 	PalEntry *pe = decoded.palette;
 	BYTE *Pixels = decoded.pixels.data();
 	int transpal = decoded.transpal;
 
-	switch (ColorType)
+	switch (RowType())
 	{
 	case 0:
 	case 3:

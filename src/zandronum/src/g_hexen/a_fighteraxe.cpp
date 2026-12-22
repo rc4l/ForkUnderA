@@ -128,7 +128,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FAxeCheckUp)
 	}
 	else
 	{
-		CALL_ACTION(A_Raise, self);
+		P_RaiseWeaponStep(self);
 	}
 }
 
@@ -152,7 +152,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FAxeCheckUpG)
 	}
 	else
 	{
-		CALL_ACTION(A_Raise, self);
+		P_RaiseWeaponStep(self);
 	}
 }
 

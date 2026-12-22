@@ -9,7 +9,10 @@
 #include "features/acs-shaders/computation/acsshaders_compute.h"
 
 #include <array>
+#include <cstdint>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace zx { namespace actormaterials {
@@ -80,6 +83,18 @@ void ComputeActorUniformRows(const std::vector<MaterialDefaults> &defaults, cons
 
 // [Doruk-Aksoy] One actor's line in fua_actormaterials: `tid=<tid> <material>`, then each uniform as name=x,y,z,w, its own value where set (own may be null) else its default.
 std::string ComputeActorUniformLine(int tid, const std::string &material, const std::vector<std::string> &uniforms, const MaterialDefaults &defaults, const ActorInstance *own);
+
+// [Doruk-Aksoy] A material and the slot of an actor's own values, each one up as AActor keeps them.
+struct MaterialPick
+{
+	int material, slot;
+};
+
+// [Doruk-Aksoy] What a snapshot client's mirror of a remote player draws: its hidden pawn's material and values where a script moved the pawn off its class's (classMaterial, one up), as the server's sets reach the pawn too, else the mirror's own from the server.
+MaterialPick ComputeMirrorMaterial(MaterialPick mirror, MaterialPick pawn, int classMaterial);
+
+// [Doruk-Aksoy] Whether an actor of class `cls` taking `material` (-1 none) is the first such take, noting it, so the renderer hears of each class and material once.
+bool ComputeFirstTaken(std::set<std::pair<uintptr_t, int>> &taken, uintptr_t cls, int material);
 
 }} // namespace zx::actormaterials
 

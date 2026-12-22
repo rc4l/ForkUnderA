@@ -136,3 +136,14 @@ TEST(ComputeMaterialIndex, ErasingAnAbsentMaterialGivesNothing)
 	EXPECT_TRUE(ComputeMaterialIndexEraseMaterial(index, Mat(1)).empty());
 	EXPECT_EQ(5, ComputeMaterialIndexFind(index, Mat(0), 0));
 }
+
+// [Doruk-Aksoy] Guncaster's renamed sprites share one texture per picture; a smoothed and an unsmoothed copy under one translation are different pictures.
+TEST(ComputeMaterialIndex, ATwinSlotTellsTranslationSmoothingAndCropApart)
+{
+	EXPECT_NE(ComputeTwinSlot(3, true, false), ComputeTwinSlot(3, false, false));
+	EXPECT_NE(ComputeTwinSlot(3, false, false), ComputeTwinSlot(4, false, false));
+	EXPECT_NE(ComputeTwinSlot(0, true, true), ComputeTwinSlot(1, false, false));
+	EXPECT_NE(ComputeTwinSlot(5, true, true), ComputeTwinSlot(5, true, false));
+	EXPECT_NE(ComputeTwinSlot(5, false, true), ComputeTwinSlot(5, true, false));
+	EXPECT_EQ(ComputeTwinSlot(7, true, true), ComputeTwinSlot(7, true, true));
+}

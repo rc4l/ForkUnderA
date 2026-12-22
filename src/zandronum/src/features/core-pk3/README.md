@@ -21,10 +21,12 @@ the right one still loads, because the engine asks for an exact filename rather 
 for both the file `zipdir` writes and the `-DFUA_CORE_PK3_NAME=` the engine compiles against. They
 cannot drift apart within a build tree, which is what a glob would have allowed.
 
-`FUA_VERSION` comes from CI when CI passes it, and from `git describe --tags --abbrev=0` otherwise.
-CI has to pass it because during a release build the tag does not exist yet: `release.yml` mints the
-version from its `bump` input and only creates the tag after the artifacts are built, so asking git
-at that moment answers with the PREVIOUS release.
+`FUA_VERSION` is the `v*` tag on the commit being built, or else the newest stable `v*` tag before it
+(`git describe --tags --abbrev=0 --match "v[0-9]*" --exclude "v*.*.*.*"`), or `-DFUA_VERSION=` for a
+build with no git. During a release build the tag does not exist yet, so `_build.yml` tags HEAD
+with the version `release.yml` minted before compiling. An experimental release is tagged the same
+way, so `v0.3.2.CROSSPLAY.0` builds `fua_core_v0.3.2.CROSSPLAY.0.pk3`. A later commit skips that
+tag, so it builds `fua_core_v0.3.2.pk3` until the next stable release.
 
 ## In-place engine edits
 

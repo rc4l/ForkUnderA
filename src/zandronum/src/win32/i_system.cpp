@@ -107,6 +107,9 @@
 #include "serverconsole/serverconsole.h"
 #include "features/fatallog/fatallog.h"
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/acs-keyinput/uicursor.h"   // [Doruk-Aksoy] a script UI mode's pointer
+#include <cstddef>
+#include <cstdint>
 
 // MACROS ------------------------------------------------------------------
 
@@ -1718,6 +1721,79 @@ static HCURSOR CreateBitmapCursor(int xhot, int yhot, HBITMAP and_mask, HBITMAP 
 	DeleteObject(color_mask);
 	
 	return cursor;
+}
+
+// [Doruk-Aksoy] features/acs-keyinput: a script UI mode's pointer, shown over the client area in place of the class cursor while set.
+static HCURSOR ShownUiCursor;
+extern bool CursorState;
+
+void *I_CreateUiCursor(const uint8_t *bgra, int width, int height, int hotX, int hotY)
+{
+	BITMAPV5HEADER bi;
+	memset(&bi, 0, sizeof(bi));
+	bi.bV5Size = sizeof(bi);
+	bi.bV5Width = width;
+	bi.bV5Height = height;
+	bi.bV5Planes = 1;
+	bi.bV5BitCount = 32;
+	bi.bV5Compression = BI_BITFIELDS;
+	bi.bV5RedMask   = 0x00FF0000;
+	bi.bV5GreenMask = 0x0000FF00;
+	bi.bV5BlueMask  = 0x000000FF;
+	bi.bV5AlphaMask = 0xFF000000;
+
+	HDC dc = GetDC(NULL);
+	if (dc == NULL)
+	{
+		return NULL;
+	}
+	void *bits = NULL;
+	HBITMAP color = CreateDIBSection(dc, (BITMAPINFO *)&bi, DIB_RGB_COLORS, &bits, NULL, 0);
+	ReleaseDC(NULL, dc);
+	if (color == NULL)
+	{
+		return NULL;
+	}
+	HBITMAP mono = CreateBitmap(width, height, 1, 1, NULL);
+	if (mono == NULL)
+	{
+		DeleteObject(color);
+		return NULL;
+	}
+	// [Doruk-Aksoy] GDI's bitmaps run bottom up.
+	for (int y = 0; y < height; y++)
+	{
+		memcpy((BYTE *)bits + (size_t)(height - 1 - y) * width * 4, bgra + (size_t)y * width * 4, (size_t)width * 4);
+	}
+	return CreateBitmapCursor(hotX, hotY, mono, color);
+}
+
+void I_DestroyUiCursor(void *cursor)
+{
+	if (cursor != NULL)
+	{
+		DestroyCursor((HCURSOR)cursor);
+	}
+}
+
+void I_ShowUiCursor(void *cursor)
+{
+	ShownUiCursor = (HCURSOR)cursor;
+	POINT pt;
+	RECT client;
+	// [Doruk-Aksoy] At once when the pointer shows over the client area, where WM_SETCURSOR keeps it from then on; a grabbed mouse's hidden
+	// cursor stays hidden, or the arrow set as the mode ends would stay on screen.
+	if (CursorState && Window != NULL && GetForegroundWindow() == Window && GetCursorPos(&pt) && GetClientRect(Window, &client)
+		&& ClientToScreen(Window, (LPPOINT)&client.left) && ClientToScreen(Window, (LPPOINT)&client.right)
+		&& pt.x >= client.left && pt.x < client.right && pt.y >= client.top && pt.y < client.bottom)
+	{
+		SetCursor((HCURSOR)I_WindowCursor());
+	}
+}
+
+void *I_WindowCursor()
+{
+	return ShownUiCursor != NULL ? ShownUiCursor : (HCURSOR)(intptr_t)GetClassLongPtr(Window, GCLP_HCURSOR);
 }
 
 //==========================================================================

@@ -8,7 +8,7 @@
 //
 //   GREEN   a registry answered us, so the wider internet is demonstrably reachable.
 //   ORANGE  no registry answered, but we have a real local address, so LAN play still works.
-//   GREY    neither. Pressing this leads to an empty list and a form that cannot publish.
+//   GREY    neither, though pressing it still opens the list, which asks the registries again.
 //
 // CHECKING IS NOT GREY, and that distinction is the whole reason this is a unit rather than two
 // nested ifs at the draw site. A registry query takes a few seconds, and for those seconds "we have
@@ -42,7 +42,7 @@ enum class HeaderReach
 
 	// No network worth the name.
 	Offline,
-	// [rc4l] A launch that keeps off the network (-offline, as the browser's build always is): nothing to reach, by choice.
+	// [rc4l] A launch that keeps off the network (-offline): nothing to reach, by choice.
 	OfflineLaunch,
 };
 
@@ -82,9 +82,7 @@ ReachTint HeaderReachTint(HeaderReach reach);
 // a tooltip that only restates the colour is a tooltip nobody reads twice.
 const char *HeaderReachTooltip(HeaderReach reach);
 
-// Can the tab be pressed? Only Offline says no, and it says no because the far side is an empty
-// list and a host form that cannot publish. Checking stays pressable: making the player wait on a
-// timer they cannot see is worse than letting them open a list that fills in a moment.
+// [rc4l] Only an offline launch locks the tab, since opening the list is how a registry that never answered gets asked again.
 bool PlayOnlineSelectable(HeaderReach reach);
 
 } // namespace zx

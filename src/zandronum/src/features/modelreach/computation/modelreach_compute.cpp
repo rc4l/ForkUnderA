@@ -94,6 +94,26 @@ bool ComputeReachIsWide(float footprint, float radius)
 	return footprint > radius;
 }
 
+bool ComputeReachIsSome(float full)
+{
+	return full > 0.f;
+}
+
+void ComputeSortFootprintIds(const unsigned *ids, int count, std::vector<FootprintId> &out)
+{
+	out.resize(count > 0 ? (size_t)count : 0);
+	for (int k = 0; k < count; k++) out[k] = FootprintId{ ids[k], k };
+	std::sort(out.begin(), out.end(), [](const FootprintId &a, const FootprintId &b) { return a.id < b.id || (a.id == b.id && a.index < b.index); });
+}
+
+int ComputeLastFootprintOf(const FootprintId *sorted, int count, int cursor, unsigned cursorId, unsigned id)
+{
+	if (cursor >= 0 && cursor < count && cursorId == id) return cursor;
+	const FootprintId *const end = sorted + count;
+	const FootprintId *const at = std::lower_bound(sorted, end, id, [](const FootprintId &f, unsigned v) { return f.id < v; });
+	return at != end && at->id == id ? at->index : -1;
+}
+
 Box ComputeFootprintBox(double prevX, double prevY, double x, double y, double reach)
 {
 	const Box b = { std::min(prevX, x) - reach, std::min(prevY, y) - reach, std::max(prevX, x) + reach, std::max(prevY, y) + reach };

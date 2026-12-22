@@ -792,3 +792,37 @@ const int MDL_SCALEWEAPONFOV = 2048;
 const int MDL_MODELSAREATTACHMENTS = 4096;
 const int MDL_CORRECTPIXELSTRETCH = 8192;
 const int MDL_FORCECULLBACKFACES = 16384;
+
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9 constants.zs: what G_SkillPropertyInt and G_SkillPropertyFloat take, UZDoom's numbers (features/decorate-methods).
+const int SKILLP_FastMonsters = 0;
+const int SKILLP_Respawn = 1;
+const int SKILLP_RespawnLimit = 2;
+const int SKILLP_DisableCheats = 3;
+const int SKILLP_AutoUseHealth = 4;
+const int SKILLP_SpawnFilter = 5;
+const int SKILLP_EasyBossBrain = 6;
+const int SKILLP_ACSReturn = 7;
+const int SKILLP_NoPain = 8;
+const int SKILLP_EasyKey = 9;
+const int SKILLP_SlowMonsters = 10;
+const int SKILLP_Infight = 11;
+const int SKILLP_PlayerRespawn = 12;
+const int SKILLP_SpawnMulti = 13;
+const int SKILLP_InstantReaction = 14;
+const int SKILLP_SpawnMultiCoopOnly = 15;
+const int SKILLP_AmmoFactor = 0;
+const int SKILLP_DropAmmoFactor = 1;
+const int SKILLP_ArmorFactor = 2;
+const int SKILLP_HealthFactor = 3;
+const int SKILLP_DamageFactor = 4;
+const int SKILLP_Aggressiveness = 5;
+const int SKILLP_MonsterHealth = 6;
+const int SKILLP_FriendlyHealth = 7;
+const int SKILLP_KickbackFactor = 8;
+
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9 constants.zs: Spawn's replace argument.
+enum
+{
+	NO_REPLACE = 0,
+	ALLOW_REPLACE = 1
+};

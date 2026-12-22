@@ -63,6 +63,9 @@ int ComputeNumberedSampler(MaterialType type, int n);
 // [Doruk-Aksoy] Why a `Texture <name>` line cannot be added to names, or null when it can: a name GLSL cannot take, one given twice, or more than limit.
 const char *ComputeCustomTextureRefusal(const std::vector<std::string> &names, const std::string &name, int limit);
 
+// [Doruk-Aksoy] One `Texture <name> <image>` line of a block `owner` names (texture 'X', fua_Material 'X'), its image found or not: name added to names, or the line's message refusing it.
+std::string ComputeTakeTextureLine(std::vector<std::string> &names, const std::string &name, const std::string &image, bool found, int limit, const std::string &owner);
+
 // [Doruk-Aksoy] UZDoom's glossiness and specular level in a row's spare entry, a byte each (glossiness to a whole number, level to hundredths) plus one, zero for one left at UZDoom's default.
 unsigned ComputeSpecularWord(bool hasGlossiness, float glossiness, bool hasLevel, float level);
 
@@ -93,6 +96,8 @@ struct UserShaderKey
 	std::string uniformSet;
 	int actorMaterial = -1;   // [Doruk-Aksoy] the fua_Material this shader is, else -1
 	std::vector<ShaderUniform> uniforms;
+	bool overTexture = false;   // [Doruk-Aksoy] a fua_Material with fua_OverTextureShader, which runs over the drawn texture's shader
+	int baseShader = -1;   // [Doruk-Aksoy] for such a material, the texture shader it runs over in this program, else -1 for the plain texel
 };
 
 // [Doruk-Aksoy] uzdoom@62afe5f0a914610bd70ea9302da992ede38a36ad gldefs.cpp ParseMaterial: a texture's light model from the maps it has, specular for normal and specular maps, PBR for normal, metallic, roughness and ambient occlusion ones, else the default.
@@ -150,8 +155,36 @@ struct ProgramSpec
 	const UserShaderKey *key = nullptr;
 };
 
+// [Doruk-Aksoy] The texture shader an over-texture fua_Material runs over in one program: its source adapted with `index`, its entry, and its key.
+struct ProgramBase
+{
+	std::string adapted;
+	ProgramEntry entry = kEntryTexel;
+	const UserShaderKey *key = nullptr;
+	int index = -1;
+};
+
+// [Doruk-Aksoy] The prefix a base shader's own top-level names take in a program it shares with a fua_Material.
+extern const char *const kBaseNamePrefix;
+
+// [Doruk-Aksoy] The number every program's shader and base are adapted with, the same each launch, so a program's text and the disk cache's key never hang on the order shaders were first seen in.
+const int kProgramNameIndex = 0;
+
+// [Doruk-Aksoy] The names a shader declares at its top level: functions, globals, structs and #define macros, never a uniform, a GLSL keyword or a type.
+std::vector<std::string> ComputeTopLevelNames(const std::string &source);
+
+// [Doruk-Aksoy] source with every identifier among names given prefix, but a member after a dot, a number's letters and nothing else.
+std::string ComputePrefixNames(const std::string &source, const std::vector<std::string> &names, const std::string &prefix);
+
+// [Doruk-Aksoy] The fuaBaseProcess(color) an over-texture fua_Material calls: what a base shader of `entry` (adapted with `index`, its names prefixed) draws with the light `color`, or the plain texel times color for none (index -1).
+std::string ComputeBaseProcessFunction(ProgramEntry entry, int index, const std::string &prefix);
+
+// [Doruk-Aksoy] Why fua_Material `material` cannot run over texture shader `base` in one program (both keys), or null when it can: their Texture lines share the 8 custom layers.
+const char *ComputeCompoundRefusal(const UserShaderKey &material, const UserShaderKey &base);
+
 // [Doruk-Aksoy] The program block of one GLDEFS shader, `adapted` by ComputeAdaptUserShader with `index`: GL main.fp's names for what the kind's shader holds under its own (pixelpos, uCameraPos, vColor, ModelMatrix and the rest), UZDoom's Material and samplers, the key's defines, the shader, and the kind's entry filling its material as spec says.
-std::string ComputeUserProgramBlock(ProgramKind kind, const std::string &adapted, const ProgramSpec &spec, int index);
+// [Doruk-Aksoy] An over-texture fua_Material's takes `base`, its texture shader's own section first with its names prefixed, its Texture lines on the custom layers before the material's.
+std::string ComputeUserProgramBlock(ProgramKind kind, const std::string &adapted, const ProgramSpec &spec, int index, const ProgramBase *base = nullptr);
 
 // [Doruk-Aksoy] The program block of a kind's shader without one: its entry samples the texture.
 std::string ComputePlainProgramBlock(ProgramKind kind);
@@ -167,6 +200,9 @@ std::string ComputeIndentedLines(const std::string &text);
 
 // [Doruk-Aksoy] The console note a renderer prints for a GLDEFS shader it leaves out, with `why`'s non-blank lines indented under it.
 std::string ComputeUserShaderSkipNote(const std::string &renderer, const std::string &lump, const std::string &why);
+
+// [Doruk-Aksoy] The console note `who` (a renderer, or gldefs) prints for an over-texture fua_Material's shader that cannot run over texture shader `base`, with `why`'s non-blank lines indented under it.
+std::string ComputeCompoundSkipNote(const std::string &who, const std::string &material, const std::string &base, const std::string &why);
 
 }} // namespace zx::hwshaders
 

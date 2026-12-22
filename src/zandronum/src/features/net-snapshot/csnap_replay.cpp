@@ -1039,10 +1039,14 @@ DEV_MODE_CCMD(fua_csnap_analyze)
 	// Its own hooks for the run, no sinks and no law until a matching map, the
 	// session's restored at the end.
 	const ClentLawGravityFn savedLaw = SetLawGravity(NULL);
+	const ClentRiddenFn savedRidden = SetRiddenLookup(NULL);
 	const ClentAnimatesFn savedAnimates = SetAnimatesLookup(replay_Animates);
 	const ClentMoverFn savedMover = SetMoverSink(NULL);
 	const ClentLocalFn savedLocal = SetLocalSink(NULL);
 	const ClentPSpriteFn savedPSprite = SetPSpriteSink(NULL);
+	// [Doruk-Aksoy] Nor a replayed record's props or detour, which would reach a live mirror.
+	const ClentPropsFn savedProps = SetPropsSink(NULL);
+	const ClentDetourFn savedDetour = SetDetourSink(NULL);
 	replay_SetAnimates(r, overrides);
 
 	BYTE levelChecksum[16];
@@ -1628,8 +1632,11 @@ DEV_MODE_CCMD(fua_csnap_analyze)
 
 	UseMapFrame(savedFrame);
 	SetLawGravity(savedLaw);
+	SetRiddenLookup(savedRidden);
 	SetAnimatesLookup(savedAnimates);
 	SetMoverSink(savedMover);
 	SetLocalSink(savedLocal);
 	SetPSpriteSink(savedPSprite);
+	SetPropsSink(savedProps);
+	SetDetourSink(savedDetour);
 }

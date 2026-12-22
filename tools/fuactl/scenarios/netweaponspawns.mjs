@@ -6,7 +6,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { who, result, actorRows } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const WEAPON = "ZxCaser", MARK = "ZxShotMark";
 // [Kaori-Chani] Fire's zero-tic head, its first timed state, a later one, and the Flash layer's.
@@ -127,9 +127,8 @@ export async function judgeNetplay(set, label) {
     + countsText(lanes.map(([lane, k]) => [lane, members.map((m, i) => [who(m), k[i]])])) };
 }
 
-// [Kaori-Chani] Legacy as the control, MovePlayer carrying the shooter's buttons, then level 3.
+// [Doruk-Aksoy] Level 3.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

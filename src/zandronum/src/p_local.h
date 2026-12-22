@@ -426,14 +426,17 @@ class FPathTraverse
 	// [MGOOOOOO] When true, thing intercepts are generated against each actor's attack radius
 	// (ProjectilePassRadius) instead of its movement radius. Only attack traces set this.
 	bool usePassWidth;
+	// [Doruk-Aksoy] features/acs-traces: how far beside the line a thick trace meets things, 0 for a line.
+	fixed_t padRadius;
 
 	void AddLineIntercepts(int bx, int by);
 	void AddThingIntercepts(int bx, int by, FBlockThingsIterator &it, bool compatible);
+	void AddPaddedThingIntercepts(FBlockThingsIterator &it);
 public:
 
 	intercept_t *Next();
 
-	FPathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth = false);
+	FPathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth = false, fixed_t padRadius = 0);
 	~FPathTraverse();
 	const divline_t &Trace() const { return trace; }
 };
@@ -671,8 +674,8 @@ enum
 	RADF_CIRCULAR = 256,
 	RADF_CIRCULARTHRUST = 512,
 };
-void	P_RadiusAttack (AActor *spot, AActor *source, int damage, int distance,
-						FName damageType, int flags, int fulldamagedistance=0, FName species=NAME_None);
+void	P_RadiusAttack (AActor *spot, AActor *source, int damage, double distance,
+						FName damageType, int flags, double fulldamagedistance=0, FName species=NAME_None);
 
 void	P_DelSector_List();
 void	P_DelSeclist(msecnode_t *);							// phares 3/16/98
@@ -722,10 +725,12 @@ extern FBlockNode**		blocklinks; 	// for thing chains
 //
 void P_TouchSpecialThing (AActor *special, AActor *toucher);
 int  P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags=0);
+bool P_TriggerPainChance (AActor *target, FName mod, bool forcedPain, bool sends);	// [Doruk-Aksoy] features/decorate-methods
 void P_PoisonMobj (AActor *target, AActor *inflictor, AActor *source, int damage, int duration, int period, FName type);
 bool P_GiveBody (AActor *actor, int num, int max=0);
 void P_StealLife (AActor *self, int amount, int max, bool stealArmor, const PClass *armorbonustype);	// [Doruk-Aksoy] A_Saw and A_CustomPunch
 bool P_TakeItemBy (AActor *owner, class AInventory *item, int amount, bool tellClients = true);	// [Doruk-Aksoy] ACS TakeInventory and A_SetInventory
+bool P_SetInventory (AActor *owner, const PClass *itemtype, int amount, bool beyondMax, bool tellClients);	// [Doruk-Aksoy] A_SetInventory and DECORATE's SetInventory
 bool P_PoisonPlayer (player_t *player, AActor *poisoner, AActor *source, int poison);
 void P_PoisonDamage (player_t *player, AActor *source, int damage, bool playPainSound);
 

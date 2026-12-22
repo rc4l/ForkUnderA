@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
-import { stagedFiles, missingIsolation, fileProblems, redirectProblems, startProblems, browserProblems, verifySite } from '../demo/verify.mjs';
+import { stagedFiles, missingIsolation, fileProblems, redirectProblems, slashProblems, startProblems, browserProblems, verifySite } from '../demo/verify.mjs';
 import { STARTED } from '../page.mjs';
 import { ISOLATION_HEADERS } from '../headers.mjs';
 import { scratch, scratchFiles } from './scratch.mjs';
@@ -69,6 +69,15 @@ test('the bare address must redirect to the page keeping the query', async () =>
   assert.deepEqual(await redirectProblems('https://x', at(200)), ['/: 200 to null, not 302 to /demo/?map=MAP01']);
 });
 
+test('an instance\'s address without its slash must redirect to its page', async () => {
+  const at = (status, Location) => fakeSite({ '/instance-2': { status, headers: Location ? { Location } : {} } }).fetch;
+  assert.deepEqual(await slashProblems('https://x', '/instance-2/', at(307, '/instance-2/')), []);
+  assert.deepEqual(await slashProblems('https://x', '/instance-2/', at(301, 'https://x/instance-2/')), []);
+  assert.deepEqual(await slashProblems('https://x', '/instance-2/', at(307, '/demo/')), ['/instance-2: 307 to /demo/, not a redirect to /instance-2/']);
+  assert.deepEqual(await slashProblems('https://x', '/instance-2/', at(200)), ['/instance-2: 200 to null, not a redirect to /instance-2/']);
+  assert.deepEqual(await slashProblems('https://x', '/instance-2/', fakeSite({}).fetch), ['/instance-2: 404 to null, not a redirect to /instance-2/']);
+});
+
 test('a browser visit is judged by what STARTED printed', () => {
   assert.deepEqual(startProblems('revisit', '[eval] {"isolated":true,"error":null}'), []);
   assert.deepEqual(startProblems('revisit', '[eval] {"isolated":true,"error":"Could not fetch freedoom2.wad (404)"}'), ['revisit: the page showed "Could not fetch freedoom2.wad (404)"']);
@@ -86,7 +95,7 @@ function fakeRun(lines) {
 test('the browser visits twice on one profile, the second as a returning player, and the profile goes after', async () => {
   const ok = '[eval] {"isolated":true,"error":null}';
   const fake = fakeRun([ok, '[eval] {"isolated":true,"error":"Could not fetch freedoom2.wad (404)"}']);
-  assert.deepEqual(await browserProblems('https://x', fake.run), ['revisit: the page showed "Could not fetch freedoom2.wad (404)"']);
+  assert.deepEqual(await browserProblems('https://x/', fake.run), ['revisit: the page showed "Could not fetch freedoom2.wad (404)"']);
   assert.equal(fake.runs.length, 2);
   assert.equal(fake.runs[0].profile, fake.runs[1].profile);
   assert.ok(fake.runs.every((r) => r.profileExisted && r.url === 'https://x/?map=MAP01' && r.evaluate === STARTED));
@@ -103,4 +112,17 @@ test('a site check sums up its problems, or what it found as staged', async () =
     { problems: [], summary: 'https://x: the redirect, every staged file (1) and its revisit are as staged' });
   const broken = await verifySite({ base: 'https://x', dir, browser: false, fetch: fakeSite({}).fetch });
   assert.deepEqual(broken, { problems: ['/: 404 to null, not 302 to /demo/?map=MAP01', '/demo/a.js: 404'], summary: 'https://x: 2 problems' });
+});
+
+test('an instance\'s check is entered at its page, without the demo\'s redirect', async () => {
+  const dir = scratchFiles({ 'instance-2/a.js': 'js' });
+  const site = fakeSite({ '/instance-2': { status: 307, headers: { Location: '/instance-2/' } }, '/instance-2/a.js': { body: 'js', headers: { ...ISOLATION_HEADERS, ETag: '"1"' } } });
+  const ok = '[eval] {"isolated":true,"error":null}';
+  const fake = fakeRun([ok, ok]);
+  assert.deepEqual(await verifySite({ base: 'https://x', dir, entry: '/instance-2/', fetch: site.fetch, run: fake.run }),
+    { problems: [], summary: 'https://x/instance-2/: the address without its slash, every staged file (1) and its revisit, and two browser visits, are as staged' });
+  assert.ok(fake.runs.every((r) => r.url === 'https://x/instance-2/?map=MAP01'));
+  assert.ok(!site.asked.some((p) => p.startsWith('/?')));
+  const broken = await verifySite({ base: 'https://x', dir, entry: '/instance-2/', browser: false, fetch: fakeSite({}).fetch });
+  assert.deepEqual(broken, { problems: ['/instance-2: 404 to null, not a redirect to /instance-2/', '/instance-2/a.js: 404'], summary: 'https://x/instance-2/: 2 problems' });
 });

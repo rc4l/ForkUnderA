@@ -56,6 +56,7 @@
 #include "v_video.h"	// [Doruk-Aksoy] a colour compared with the text naming it
 #include "features/decorate-uzdoom/computation/stateusage_compute.h"
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a pitch read signed
+#include "features/net-snapshot/capture.h"	// [Kaori-Chani] JumpDrawRoll, a synced A_Jump's rolls
 #include "m_fixed.h"
 // [BB] New #includes
 #include "network.h"
@@ -1342,6 +1343,7 @@ static zx::decorateuzdoom::EqOperand EqOperandOf(int type)
 	case VAL_Color:		return zx::decorateuzdoom::kEqColor;
 	case VAL_Object:	return zx::decorateuzdoom::kEqObject;
 	case VAL_State:		return zx::decorateuzdoom::kEqState;
+	case VAL_Class:		return zx::decorateuzdoom::kEqClass;
 	default:			return zx::decorateuzdoom::kEqOther;
 	}
 }
@@ -1372,8 +1374,8 @@ FxExpression *FxCompareEq::Resolve(FCompileContext& ctx)
 		delete this;
 		return NULL;
 	}
-	// [Doruk-Aksoy] Constant text beside a sound or colour becomes that sound or colour once, warning where it names none.
-	if (Kind == zx::decorateuzdoom::kEqCompareSoundText || Kind == zx::decorateuzdoom::kEqCompareColorText)
+	// [Doruk-Aksoy] Constant text beside a sound, colour or class becomes that sound, colour or class once, warning where it names none.
+	if (Kind == zx::decorateuzdoom::kEqCompareSoundText || Kind == zx::decorateuzdoom::kEqCompareColorText || Kind == zx::decorateuzdoom::kEqCompareClassText)
 	{
 		const bool leftIsText = left->ValueType.Type == VAL_String || left->ValueType.Type == VAL_Name;
 		FxExpression *&text = leftIsText ? left : right;
@@ -1387,6 +1389,13 @@ FxExpression *FxCompareEq::Resolve(FCompileContext& ctx)
 				made.Int = S_FindSound(str.GetChars());
 				if (made.Int == 0 && str.IsNotEmpty())
 					ScriptPosition.Message(MSG_WARNING, "Unknown sound '%s'", str.GetChars());
+			}
+			else if (Kind == zx::decorateuzdoom::kEqCompareClassText)
+			{
+				made.Type = VAL_Class;
+				made.pointer = (void *)(str.IsEmpty() ? NULL : PClass::FindClass(str.GetChars()));
+				if (made.pointer == NULL && str.IsNotEmpty())
+					ScriptPosition.Message(MSG_WARNING, "Unknown class name '%s'", str.GetChars());
 			}
 			else
 			{
@@ -1421,6 +1430,12 @@ static int SoundOf(const ExpVal &v)
 	return v.Type == VAL_Sound ? v.Int : int(S_FindSound(v.GetString().GetChars()));
 }
 
+static const PClass *ClassOf(const ExpVal &v)
+{
+	const FString name = v.GetString();
+	return v.Type == VAL_Class ? v.GetClass() : name.IsEmpty() ? NULL : PClass::FindClass(name.GetChars());
+}
+
 static uint32 ColorOf(const ExpVal &v)
 {
 	return v.Type == VAL_Color ? uint32(v.Int) : uint32(V_GetColor(NULL, v.GetString().GetChars()));
@@ -1446,6 +1461,7 @@ ExpVal FxCompareEq::EvalExpression (AActor *self)
 	case zx::decorateuzdoom::kEqComparePointer:	equal = l.pointer == r.pointer; break;
 	case zx::decorateuzdoom::kEqCompareSoundText:	equal = SoundOf(l) == SoundOf(r); break;
 	case zx::decorateuzdoom::kEqCompareColorText:	equal = zx::decorateuzdoom::ComputeColorTextEquals(ColorOf(l), ColorOf(r)); break;
+	case zx::decorateuzdoom::kEqCompareClassText:	equal = ClassOf(l) == ClassOf(r); break;
 	default:
 		// Implement pointer comparison
 		ret.Int = 0;
@@ -1925,11 +1941,12 @@ ExpVal FxRandom::EvalExpression (AActor *self)
 			swapvalues (maxval, minval);
 		}
 
-		val.Int = (*rng)(maxval - minval + 1) + minval;
+		// [Kaori-Chani] Rolled by a synced A_Jump's hash among its parameters (JumpDrawRoll).
+		val.Int = zx::netsnapshot::JumpDrawRoll(*rng, maxval - minval + 1) + minval;
 	}
 	else
 	{
-		val.Int = (*rng)();
+		val.Int = zx::netsnapshot::JumpDrawByte(*rng);
 	}
 	return val;
 }
@@ -1960,7 +1977,8 @@ ExpVal FxFRandom::EvalExpression (AActor *self)
 {
 	ExpVal val;
 	val.Type = VAL_Float;
-	int random = (*rng)(0x40000000);
+	// [Kaori-Chani] Rolled by a synced A_Jump's hash among its parameters (JumpDrawRoll).
+	int random = zx::netsnapshot::JumpDrawRoll(*rng, 0x40000000);
 	double frandom = random / double(0x40000000);
 
 	if (min != NULL && max != NULL)
@@ -2039,7 +2057,8 @@ ExpVal FxRandomPick::EvalExpression(AActor *self)
 	int max = min.Size();
 	if (max > 0)
 	{
-		int select = (*rng)(max);
+		// [Kaori-Chani] Rolled by a synced A_Jump's hash among its parameters (JumpDrawRoll).
+		int select = zx::netsnapshot::JumpDrawRoll(*rng, max);
 		val = min[select]->EvalExpression(self);
 	}
 	/* Is a default even important when the parser requires at least one
@@ -2105,7 +2124,8 @@ ExpVal FxRandom2::EvalExpression (AActor *self)
 	int imaskval = maskval.GetInt();
 
 	maskval.Type = VAL_Int;
-	maskval.Int = rng->Random2(imaskval);
+	// [Kaori-Chani] Rolled by a synced A_Jump's hash among its parameters (JumpDrawRandom2).
+	maskval.Int = zx::netsnapshot::JumpDrawRandom2(*rng, imaskval);
 	return maskval;
 }
 
@@ -2388,6 +2408,12 @@ void FxClassMember::RequestAddress()
 	AddressRequested = true;
 }
 
+// [Kaori-Chani] features/net-snapshot: user-variable reads resolved so far, counted at DECORATE
+// resolve time as g_ActionSpecialResolves is.
+static unsigned int g_UserVarReadResolves = 0;
+// [Kaori-Chani] features/net-snapshot: method calls and callsMethod's other reads resolved so far.
+static unsigned int g_MethodCallResolves = 0;
+
 //==========================================================================
 //
 //
@@ -2429,6 +2455,8 @@ FxExpression *FxClassMember::Resolve(FCompileContext &ctx)
 		delete this;
 		return NULL;
 	}
+	if (membervar->bUserVar)
+		++g_UserVarReadResolves;	// [Kaori-Chani]
 	return this;
 }
 
@@ -3126,6 +3154,12 @@ FxExpression *FxMultiNameState::Resolve(FCompileContext &ctx)
 //
 //==========================================================================
 
+FState *FxMultiNameState::FindIn(const PClass *cls) const
+{
+	return ((cls != NULL) && (cls->ActorInfo != NULL) && (names.Size() > 0))
+		? cls->ActorInfo->FindState(names.Size(), const_cast<FName *>(&names[0])) : NULL;
+}
+
 ExpVal FxMultiNameState::EvalExpression (AActor *self)
 {
 	ExpVal ret;
@@ -3179,11 +3213,31 @@ unsigned int FxActionSpecialResolveCount()
 	return g_ActionSpecialResolves;
 }
 
+unsigned int FxUserVarReadResolveCount()
+{
+	return g_UserVarReadResolves;
+}
+
+unsigned int FxMethodCallResolveCount()
+{
+	return g_MethodCallResolves;
+}
+
+void FxNoteMethodCallResolve()
+{
+	++g_MethodCallResolves;
+}
+
 // [Doruk-Aksoy] A parameter resolves as it is parsed, so ResolveAll finds it resolved and never sees its special call.
-void FStateExpressions::SetParsed(int num, FxExpression *x, unsigned int specialsBefore)
+void FStateExpressions::SetParsed(int num, FxExpression *x, unsigned int specialsBefore,
+	unsigned int userVarsBefore, unsigned int methodsBefore)
 {
 	Set(num, x);
 	if (num >= 0 && num < int(Size())) expressions[num].callsSpecial = g_ActionSpecialResolves != specialsBefore;
+	if (num >= 0 && num < int(Size()))
+		expressions[num].readsUserVar = g_UserVarReadResolves != userVarsBefore;	// [Kaori-Chani]
+	if (num >= 0 && num < int(Size()))
+		expressions[num].callsMethod = g_MethodCallResolves != methodsBefore;	// [Kaori-Chani]
 }
 
 //==========================================================================
@@ -3277,6 +3331,8 @@ int FStateExpressions::ResolveAll()
 			unsigned ii = unsigned((intptr_t)expressions[i].expr);
 			expressions[i].expr = expressions[ii].expr;
 			expressions[i].callsSpecial = expressions[ii].callsSpecial;	// [Kaori-Chani]
+			expressions[i].readsUserVar = expressions[ii].readsUserVar;	// [Kaori-Chani]
+			expressions[i].callsMethod = expressions[ii].callsMethod;	// [Kaori-Chani]
 		}
 		else if (expressions[i].expr != NULL)
 		{
@@ -3284,9 +3340,15 @@ int FStateExpressions::ResolveAll()
 			ctx.isconst = expressions[i].constant;
 			ctx.selfAmbiguous = expressions[i].selfAmbiguous;
 			const unsigned int specialsBefore = g_ActionSpecialResolves;	// [Kaori-Chani]
+			const unsigned int userVarsBefore = g_UserVarReadResolves;	// [Kaori-Chani]
+			const unsigned int methodsBefore = g_MethodCallResolves;	// [Kaori-Chani]
 			expressions[i].expr = expressions[i].expr->Resolve(ctx);
 			// [Doruk-Aksoy] Kept when SetParsed found the call, as an expression resolved while parsed resolves to itself here.
 			expressions[i].callsSpecial = expressions[i].callsSpecial || ( g_ActionSpecialResolves != specialsBefore );	// [Kaori-Chani]
+			expressions[i].readsUserVar = expressions[i].readsUserVar
+				|| ( g_UserVarReadResolves != userVarsBefore );	// [Kaori-Chani]
+			expressions[i].callsMethod = expressions[i].callsMethod
+				|| ( g_MethodCallResolves != methodsBefore );	// [Kaori-Chani]
 			if (expressions[i].expr == NULL)
 			{
 				errorcount++;

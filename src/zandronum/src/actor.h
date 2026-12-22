@@ -719,6 +719,7 @@ enum
 	FUAF_STICKFACESURFACE = 0x00080000,	// turns to face out of what it stuck to
 	FUAF_STICKPROOF		= 0x00100000,	// on the victim: nothing sticks to it
 	FUAF_EFFECT			= 0x00200000,	// [Doruk-Aksoy] FUA_EFFECT: cosmetic, kept as a record in features/effects' pool instead of a thinker
+	FUAF_RECORDSTATEBITS	= 0x00400000,	// [Doruk-Aksoy] FUA_RECORDSTATEBITS: its melee and missile moves are recorded, so ACS can interrupt one and put back what it changed
 };
 
 // [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: the movement-model flag
@@ -1829,6 +1830,11 @@ private:
 	// [rc4l] One entry and one bit for every value a net id can take.
 	static_assert ( zx::netids::kIdCount == static_cast<unsigned>(( std::numeric_limits<unsigned short>::max )( )) + 1, "a net id is an unsigned short" );
 	unsigned short _firstFreeID;
+	// [Kaori-Chani] The id freed last, which fua_dev_reusenetids hands out again at once (B.11).
+	unsigned short _lastFreed;
+	// [Kaori-Chani] Each id's generation, which freeing a dynamic id moves on, so a reference to it
+	// names the occupant it meant (B.11).
+	unsigned char _generation[zx::netids::kIdCount];
 	// [rc4l] Which ids are free, a bit each, the one record of it, so getNewID finds the next a word at a time (features/netids).
 	uint64_t _freeBits[zx::netids::kIdWords];
 
@@ -1844,6 +1850,7 @@ public:
 
 	IDList ( )
 	{
+		memset ( _generation, 0, sizeof ( _generation ));
 		clear ( );
 	}
 
@@ -1855,7 +1862,17 @@ public:
 		{
 			_entries[netID].pActor = NULL;
 			zx::netids::ComputeMarkId ( _freeBits, netID, true );
+			_lastFreed = netID;
+			// [Kaori-Chani] A player's id is its own for the session, its bodies one occupant.
+			if ( netID >= firstDynamicID( ))
+				++_generation[netID];
 		}
+	}
+
+	// [Kaori-Chani] The generation of the occupant an id holds, or the next one it gives out.
+	unsigned char generation ( const unsigned short netID ) const
+	{
+		return ( _generation[netID] );
 	}
 
 	unsigned short getNewID ( );

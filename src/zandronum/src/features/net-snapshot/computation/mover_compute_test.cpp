@@ -205,3 +205,20 @@ TEST(HeldWrite, ANewerWriteReplacesTheHeldOneAndAGoneTakesItOnce)
 	EXPECT_FALSE(ComputeTakeHeldWrite(held, d));
 	EXPECT_EQ(7, (long long)d);
 }
+
+// [Kaori-Chani] A write folds into a GONE pending on its sector's plane at another height, and not
+// into a live slot, another sector's, another plane's, or one already at the written height.
+TEST(GoneFold, ABroadcastWriteFoldsIntoAPendingGoneOnItsPlaneOnly)
+{
+	const fixed_t closed = (fixed_t)0, open = (fixed_t)(128 << 16);
+	const BYTE ceil = SNAPMV_PLANE_CEILING, floor = SNAPMV_PLANE_FLOOR;
+	EXPECT_TRUE(ComputeWriteFoldsGone(true, 2, ceil, 2, ceil, closed, open));
+	EXPECT_TRUE(ComputeWriteFoldsGone(true, 2, SNAPMV_PLANE_BOTH, 2, floor, closed, open))
+		<< "a pillar's floor";
+	EXPECT_FALSE(ComputeWriteFoldsGone(false, 2, ceil, 2, ceil, closed, open)) << "live";
+	EXPECT_FALSE(ComputeWriteFoldsGone(true, 3, ceil, 2, ceil, closed, open)) << "another sector";
+	EXPECT_FALSE(ComputeWriteFoldsGone(true, 2, floor, 2, ceil, closed, open)) << "another plane";
+	EXPECT_FALSE(ComputeWriteFoldsGone(true, 2, 0, 2, ceil, closed, open))
+		<< "a polyobject's, or narrowed off";
+	EXPECT_FALSE(ComputeWriteFoldsGone(true, 2, ceil, 2, ceil, open, open)) << "already at it";
+}

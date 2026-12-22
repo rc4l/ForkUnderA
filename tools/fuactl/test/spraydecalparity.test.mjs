@@ -41,7 +41,7 @@ test("the scenario's script spawns every sprayer at its spot, judged on the lega
   assert.equal(MARKS, 2);
   assert.equal(SPAWN_SCRIPT, 1);
   assert.ok(buildSprayScenarioPk3().toString("latin1").includes("decorate.txt"));
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap]), [["legacy", 0], ["snap", 1]]);
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap]), [["snap", 1]]);
 });
 
 test("a game or client must hold every mark made, a server none", () => {

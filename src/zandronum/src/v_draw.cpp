@@ -67,6 +67,7 @@
 // [BB] New #includes.
 #include "chat.h"
 #include "v_font.h"
+#include "c_console.h"	// [Doruk-Aksoy] C_VirtualWidth, C_VirtualHeight
 
 // [RH] Stretch values to make a 320x200 image best fit the screen
 // without using fractional steppings
@@ -712,8 +713,8 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 		case DTA_UseVirtualScreen:
 			if ( !!va_arg( tags, INTBOOL ) )
 			{
-				parms->virtWidth = con_virtualwidth;
-				parms->virtHeight = con_virtualheight;
+				parms->virtWidth = C_VirtualWidth( );
+				parms->virtHeight = C_VirtualHeight( );
 				// [BB]
 				parms->keepratio = con_scaletext_usescreenratio;
 			}

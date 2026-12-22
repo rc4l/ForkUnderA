@@ -71,9 +71,18 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   the server's positions as the host's mirror does; one stuck to this client's own body is drawn on the body it
   predicts (`MirrorPose`), not a ping behind it. Its view alpha is read from that copy's stick
   (`ViewerAlpha` through `ActorBehindMirror`).
+  A host's mirror is held at its newest record as its rider's is, never carried on at its rate
+  (net-snapshot's `SetRiddenLookup` reads the host's `StuckCount`, and the server's ridden
+  bit, `SNAPMISC_RIDDEN`, covers a stick this client never got), or the rider would trail it.
 - **At `fua_snap_nolegacy 3`** there is no legacy copy, so the stick and `StickHostAlpha` reach the
   mirror itself, which keeps the stick's fields alone: the snapshot places it and sets its states,
   and `GhostFrame` asks `MirrorPose` about the mirror.
+- **A client's own stuck actor on a mirrored host** (one drawn as itself, neither a mirror nor hidden behind one)
+  rides its host as drawn (`ComputeDrawnHost`): each tic `HostPose` takes the mirror a hidden host is drawn as,
+  and once a fill's mirrors are posed `FollowDrawnHosts` (through `SetMirrorsPosed`) puts it on its host's pose
+  as that fill draws it, its last place too, a riding host first, so the two are drawn together and not a tic
+  apart. Its kept offset is still measured from the hidden copy, where a script's given offset put it, so the
+  tic or so between that copy and its mirror never joins the offset. Nothing goes on the wire for it.
 
 ## Files
 
@@ -110,7 +119,8 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - `features/net-replication/actorstate.{h,cpp}`: `SendThingStick` and `SendUnstuck`.
 - `sv_main.cpp`: a joiner's full update sends every stick after every actor, and a changed `StickHostAlpha`.
 - `features/net-snapshot/ghostactor.{h,cpp}`: `GhostFrame` asks the pose hook `sticky.cpp` installs (`SetMirrorPose`)
-  where it places a mirror, so net-snapshot does not include sticky.
+  where it places a mirror, and calls the one it installs with `SetMirrorsPosed` once every mirror is posed, so
+  net-snapshot does not include sticky.
 - `version.h`: SAVEVER 4570; `tools/data/flag-bits-snapshot.txt`: the new bits.
 
 ## Known limits
@@ -157,7 +167,9 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   own ripper passing the mine stuck on them, and a shootable sticky drill crossing a ripper drill in a wall,
   offline (through a save too) and hosted.
 - `fuactl scenarios netsticky`: on a walker, on the player's own body as they walk (read mid-walk as their client
-  draws it), joined while stuck, a host the server kills, let go, and on a lift the server raises, each with a
+  draws it), joined while stuck, a host the server kills, let go, on a lift the server raises, and each client's
+  own client-side rider stuck by script over a fast walker (MAP07, judged against the walker as that client draws
+  it), each with a
   player and an observer on the legacy and snapshot netcodes and at 100 ms: every copy at the server's offset from
   its own host, where the server's rests, in its frame. It fails with `fua_debug_netdrop=232/113`, and its
   mid-walk read fails on the snapshot netcode without `MirrorPose`. Under the snapshot each

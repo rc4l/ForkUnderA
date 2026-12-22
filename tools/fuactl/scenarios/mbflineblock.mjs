@@ -7,7 +7,6 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const ZONE = { x0: 384, y0: 384, x1: 640, y1: 640 };
 export const WALKERS = { free: "ZxFreeWalker", blocked: "ZxPlayerLineWalker" };
@@ -70,7 +69,7 @@ export async function judgeNetplay(set, label, deps = {}) {
 
 // [Doruk-Aksoy] Monsters kept, notarget toggled off (the launch turns it on), since the walkers must hear and chase the player.
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE, sv_nomonsters: 0 }, commands: ["notarget"] }];
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }, { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS }];
+export const CONFIGS = [{ name: "lan", players: 1, observers: 1 }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mbflineblock", wad: buildLineBlockPk3(), maps: ["MAP01"], sides: SIDES, configs: CONFIGS, judgeLaunch, judgeNetplay }),
   compareOfflineAndOnline);

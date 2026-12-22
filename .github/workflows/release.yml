@@ -7,14 +7,22 @@ on:
   workflow_dispatch: # Trigger manually from the Actions tab
     inputs:
       release:
-        description: 'Publish a release from these builds. From main it is a real release; from any other branch it is automatically an experimental PRE-RELEASE. Leave off to just build artifacts.'
+        description: 'Publish a real release from these builds (main only). Leave this and experimental off to just build artifacts.'
         type: boolean
         default: false
       bump:
-        description: 'Which part of the version to raise (main only; ignored on other branches)'
+        description: 'Which part of the version to raise (real releases only)'
         type: choice
         options: [patch, minor, major]
         default: patch
+      experimental:
+        description: 'Publish an experimental PRE-RELEASE instead, from any branch, main included. Needs a label.'
+        type: boolean
+        default: false
+      label:
+        description: 'Experimental only: the name in v0.3.2.<LABEL>.0. Capital letters, digits and dashes, starting with a letter, at most 16.'
+        type: string
+        default: ''
   push:
     # [rc4l] Tags only. Building main is CI's job — this workflow exists to publish.
     tags: ['v*'] # [rc4l] Pushing a v* tag builds and publishes a release on its own.
@@ -24,7 +32,7 @@ permissions:
   contents: write
 
 # [rc4l] One release run per ref at a time. Two people triggering an experimental build on
-# the same branch would otherwise race to delete-and-recreate its rolling tag; queueing
+# the same branch would otherwise both count the same next number; queueing
 # serialises them. Different branches (and different tags) are independent groups.
 concurrency:
   group: release-${{ github.ref }}
@@ -51,8 +59,10 @@ jobs:
         shell: bash
         env:
           BUMP: ${{ inputs.bump }}
-          # [rc4l] The repo's default branch — the only branch a "release" tick means a real
-          # release from. Anything else is automatically an experimental pre-release.
+          EXPERIMENTAL: ${{ inputs.experimental }}
+          # [rc4l] Typed text reaches the script only through the environment, never pasted into it.
+          LABEL: ${{ inputs.label }}
+          # [rc4l] The repo's default branch, the only one a real release comes from.
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
@@ -63,24 +73,33 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             version="${GITHUB_REF_NAME}"
             publish=true
-          elif [ "${{ inputs.release }}" = "true" ] && [ "${GITHUB_REF_NAME}" != "${DEFAULT_BRANCH}" ]; then
-            # [rc4l] A release dispatched from any branch other than the default one is
-            # automatically experimental — no separate checkbox. Tagged by branch + commit (never a
-            # version) so it can never touch the stable v* line. The short SHA means every commit
-            # keeps its own pre-release instead of overwriting the branch's last one — re-building
-            # the same commit refreshes just that tag (see the delete below). Sanitise the branch to
-            # a valid, tidy tag; the SHA also disambiguates two branches whose names collapse to one slug.
+            # [rc4l] A pushed experimental tag publishes as a pre-release, as a dispatched one does.
+            if [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[A-Za-z] ]]; then
+              channel=experimental
+            fi
+          elif [ "$EXPERIMENTAL" = "true" ]; then
+            # [rc4l] An experimental pre-release, from any branch and winning over a release tick, is
+            # named v<newest stable it holds>.<LABEL>.<number>, as in v0.3.2.CROSSPLAY.0: a name the
+            # engine reports, so its servers sink unjoinable in the stable release's browser, and a
+            # number counted from the tags already made, so every build keeps its own pre-release.
             branch="${GITHUB_REF_NAME}"
-            slug="$(echo "$branch" | sed 's#[^A-Za-z0-9._-]#-#g')"
-            version="exp-${slug}-${shortsha}"
+            version="$(bash tools/experimental-version.sh v "$LABEL")"
             publish=true
             channel=experimental
             echo "experimental pre-release from $branch ($shortsha) -> $version"
+          elif [ -n "$LABEL" ]; then
+            # [rc4l] A label without the tick would otherwise publish a real release someone meant as a test.
+            echo "::error::A label names an experimental pre-release only: tick experimental, or clear the label"
+            exit 1
+          elif [ "${{ inputs.release }}" = "true" ] && [ "${GITHUB_REF_NAME}" != "${DEFAULT_BRANCH}" ]; then
+            echo "::error::Only ${DEFAULT_BRANCH} makes real releases: tick experimental and give a label to publish from ${GITHUB_REF_NAME}"
+            exit 1
           elif [ "${{ inputs.release }}" = "true" ]; then
             # [rc4l] Reaches here only on the default branch: a real, stable release.
             # The version is derived, never typed: a hand-entered tag is how you get
             # v0.2.0 published twice, or a v0.10.0 that sorts below v0.9.0.
-            latest="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1 || true)"
+            # [rc4l] Stable tags only: an experimental tag such as v0.3.2.CROSSPLAY.0 starts the same way, and the bump cannot read one.
+            latest="$(git tag -l --sort=-v:refname 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
             latest="${latest:-v0.0.0}"
             IFS=. read -r major minor patch <<< "${latest#v}"
             case "$BUMP" in
@@ -114,7 +133,7 @@ jobs:
   # coverage, which a work-in-progress branch will not meet, and the whole point is to get a
   # Windows binary into a tester's hands even while the branch is unfinished.
   test:
-    if: github.ref_type == 'tag' || (inputs.release && github.ref_name == github.event.repository.default_branch)
+    if: github.ref_type == 'tag' || (inputs.release && !inputs.experimental && github.ref_name == github.event.repository.default_branch)
     uses: ./.github/workflows/_test.yml
 
   # [rc4l] A clang-tidy job here used to gate publish, holding it ~13 minutes after every other job
@@ -124,7 +143,7 @@ jobs:
   # gated until the lab is proven deterministic -- it has failed and passed on identical code, and a
   # gate that is wrong half the time only teaches people to click through it.
   natlab:
-    if: github.ref_type == 'tag' || (inputs.release && github.ref_name == github.event.repository.default_branch)
+    if: github.ref_type == 'tag' || (inputs.release && !inputs.experimental && github.ref_name == github.event.repository.default_branch)
     uses: ./.github/workflows/_natlab.yml
 
   # [rc4l] The three platform builds live in _build.yml so test-and-build.yml runs the same ones on PRs.
@@ -136,17 +155,26 @@ jobs:
       upload_symbols: true
     secrets: inherit
 
-  # [rc4l] Collects the three platform archives into one GitHub Release. Runs for a v* tag, a
+  # [rc4l] The browser build at the release's version, attached to it so the launch workflow (web-launch.yml) can put the release on the web.
+  web:
+    needs: setup
+    if: needs.setup.outputs.publish == 'true'
+    uses: ./.github/workflows/_web.yml
+    with:
+      version: ${{ needs.setup.outputs.version }}
+
+  # [rc4l] Collects the three platform archives and the browser build into one GitHub Release. Runs for a v* tag, a
   # stable "release" dispatch, or an experimental pre-release; ordinary build-only dispatches
   # stop after the build jobs. always() is needed because the test job is skipped for
   # experimental builds — without it, a skipped dependency would skip publish too. The build
   # must always have succeeded; the suite must have passed only on the stable path.
   publish:
-    needs: [setup, test, build]
+    needs: [setup, test, build, web]
     if: >-
       always()
       && needs.setup.outputs.publish == 'true'
       && needs.build.result == 'success'
+      && needs.web.result == 'success'
       && (needs.setup.outputs.channel == 'experimental' || needs.test.result == 'success')
     runs-on: ubuntu-latest
     steps:
@@ -182,26 +210,28 @@ jobs:
           macos='**macOS:** the app is unsigned, so Gatekeeper blocks the first launch. After unzipping, run `xattr -dr com.apple.quarantine ForkUnderA.app`.'
 
           if [ "$CHANNEL" = "experimental" ]; then
-            # [rc4l] Each commit keeps its own pre-release, so this only clears a release for the
-            # SAME commit: rebuilding the exact same SHA refreshes that one tag instead of erroring.
-            # A new commit gets a new tag and leaves earlier ones in place; first build has nothing
-            # to delete, hence the || true.
+            # [rc4l] A rerun replaces its own pre-release on its own commit, but a number another commit took since stops it rather than being moved.
+            taken="$(git ls-remote --tags origin | awk -v r="refs/tags/${VERSION}" '$2 == r || $2 == r "^{}" { sha = $1 } END { print sha }')"
+            if [ -n "$taken" ] && [ "$taken" != "$GITHUB_SHA" ]; then
+              echo "::error::${VERSION} already names commit ${taken}; run the release again for the next number"
+              exit 1
+            fi
             gh release delete "$VERSION" --yes --cleanup-tag || true
 
             # [rc4l] Banner marks it as unofficial; the backslash-backticks stay literal while
             # $BRANCH/$SHORTSHA expand.
             {
               printf '%s\n' "> ## 🧪 EXPERIMENTAL BUILD, NOT AN OFFICIAL RELEASE"
-              printf '%s\n' "> Built from branch \`${BRANCH}\` at commit \`${SHORTSHA}\` on $(date -u +%Y-%m-%d). For testing only."
+              printf '%s\n' "> Built from commit \`${SHORTSHA}\`${BRANCH:+ on branch \`${BRANCH}\`} on $(date -u +%Y-%m-%d). For testing only."
               printf '%s\n\n' ">"
               printf '%s\n' "$macos"
             } > notes.md
 
-            # [rc4l] --prerelease keeps it off "Latest release"; --target ties the tag to the branch.
+            # [rc4l] --prerelease keeps it off "Latest release"; --target ties the tag to the commit the binaries were built from.
             gh release create "$VERSION" \
               --prerelease \
-              --target "$BRANCH" \
-              --title "🧪 EXPERIMENTAL: ${BRANCH} (${SHORTSHA})" \
+              --target "$GITHUB_SHA" \
+              --title "🧪 EXPERIMENTAL: ${VERSION}" \
               --notes-file notes.md \
               assets/*
           else

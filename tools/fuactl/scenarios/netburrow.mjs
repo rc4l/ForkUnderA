@@ -1,4 +1,4 @@
-// [MGOOOOOO] A server's burrowing missiles (features/burrow) through a wall, into a monster at the far face, still inside the wall when a client joins, a bouncer whose BurrowDistance ACS cuts short, one dead and buried under the floor, and a +BOUNCEBEFOREBURROW bouncer, hosted with a player and an observer on the legacy and snapshot netcodes: exit 0 when every client's copy is where the server's is (the joined drill read as it flies out, the bouncers as they fly back, the buried one in its frame too) and the struck monster's health agrees.
+// [MGOOOOOO] A server's burrowing missiles (features/burrow) through a wall, into a monster at the far face, still inside the wall when a client joins, a bouncer whose BurrowDistance ACS cuts short, one dead and buried under the floor, and a +BOUNCEBEFOREBURROW bouncer, hosted with a player and an observer on the snapshot netcode: exit 0 when every client's copy is where the server's is (the joined drill read as it flies out, the bouncers as they fly back, the buried one in its frame too) and the struck monster's health agrees.
 //
 // usage:  node scenarios/netburrow.mjs
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD } from "../src/acs.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 import { parseCapture, commandNames, countByName, ENUMS } from "../src/netcap.mjs";
 
@@ -331,15 +331,13 @@ async function waitServerDrillPast(sc, x) {
   }
 }
 
-// [Kaori-Chani] A config's snapshot level, the engine's default of 2 when it sets none, and 0 when it turns the snapshot off.
+// [Kaori-Chani] A config's snapshot level, the engine's default of 2 when it sets none.
 export function snapLevel(config) {
-  const cvars = config.serverCvars || {};
-  return cvars.fua_snap === 0 ? 0 : (cvars.fua_snap_nolegacy ?? 2);
+  return config.serverCvars?.fua_snap_nolegacy ?? 2;
 }
 
 // [Kaori-Chani] A client's actors as it draws them: under the snapshot a mirror in place of the hidden legacy copy listed beside it with its net id below level 3, with that copy's health, which a mirror below level 3 doesn't take.
-export function drawnRows(actors, mirrors) {
-  if (!mirrors) return actors;
+export function drawnRows(actors) {
   const legacy = new Map(actors.filter((a) => !a.mirror && a.health !== undefined).map((a) => [a.netid, a]));
   const mirrored = new Set(actors.filter((a) => a.mirror).map((a) => a.netid));
   return actors.filter((a) => a.mirror || !mirrored.has(a.netid))
@@ -366,8 +364,7 @@ export function judgeSends(label, level, sent) {
 export async function judgeNetplay(set, label, { map, config = {} }) {
   const sc = set.server.c;
   const level = snapLevel(config);
-  const mirrors = level > 0;
-  const drawnOf = async (c) => drawnRows(await actorsOf(c, mirrors ? { mirrors: 1 } : {}), mirrors);
+  const drawnOf = async (c) => drawnRows(await actorsOf(c, { mirrors: 1 }));
   // [Kaori-Chani] The server's netcap runs from before the drill is fired, so a joiner's copy of the run is counted too.
   const capFile = path.join(os.tmpdir(), `fua-netburrow-${label.replace(/\W+/g, "-")}.netcap`).replace(/\\/g, "/");
   fs.rmSync(capFile, { force: true });
@@ -433,13 +430,11 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
   return { lines, failed };
 }
 
-// [Kaori-Chani] Legacy, the snapshot at levels 2 and 3, where a client draws mirrors, and legacy at 100 ms of ping.
+// [Doruk-Aksoy] The snapshot at levels 2 and 3, where a client draws mirrors.
 // [MGOOOOOO] And the traced maps on the snapshot at 100 ms, where a mirror extrapolates a ping past what the server's drill did.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
-  { name: "ping100", players: 1, observers: 1, lag: "100,100", serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap100", players: 1, observers: 1, lag: "100,100", serverCvars: SNAP_SERVER_CVARS, maps: TRACED },
 ];
 

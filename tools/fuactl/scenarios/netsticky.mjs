@@ -1,11 +1,11 @@
-// [MGOOOOOO] A server's sticky missiles (features/sticky) on a walker, on the player's own body as they walk, on a walker before a client joins, on a host the server kills, let go by A_fua_Unstick, and on a lift's riser the server raises, hosted with a player and an observer on the legacy and snapshot netcodes and at 100 ms: exit 0 when every client's copy keeps the server's offset from its own copy of the host, rests where the server's does, and shows its state.
+// [MGOOOOOO] A server's sticky missiles (features/sticky) on a walker, on the player's own body as they walk, on a walker before a client joins, on a host the server kills, let go by A_fua_Unstick, on a lift's riser the server raises, and each client's own rider on a fast walker, hosted with a player and an observer on the snapshot netcode at levels 2 and 3 and at 100 ms: exit 0 when every client's copy keeps the server's offset from its own copy of the host, rests where the server's does, and shows its state.
 //
 // usage:  node scenarios/netsticky.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, callFunc, callSpecial, ACSF, PCD } from "../src/acs.mjs";
+import { acsScripts, callFunc, callSpecial, ACSF, PCD, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { addClient, SNAP_SERVER_CVARS, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 import { drawnRows } from "./netburrow.mjs";
 
@@ -15,6 +15,12 @@ const SPOT_TID = 10;
 const ACTOR_TID = 100;
 const LIFT_TAG = 7;
 const isDrill = (a) => /^ZXNetStick/.test(a.c);
+// [Doruk-Aksoy] MAP07's clientside script, the tid it gives each client's rider, and the height it rides over the walker.
+const RIDER_SCRIPT = 2;
+const RIDER_TID = 200;
+export const RIDER_HEIGHT = 40;
+const FUA_STICK_OFFSET = 1;
+const FUA_STICK = 24100;
 const APROP_STICKHOSTALPHA = 61;
 // [Kaori-Chani] The StickHostAlpha MAP02's script gives the drill in the player's body.
 export const VIEW_ALPHA = 0.25;
@@ -35,6 +41,9 @@ export const MAPS = {
   // [MGOOOOOO] On a lift's riser 40 tics in, the lift raised 32: every copy rides its own lift to z 56.
   MAP06: { title: "On a lift", spawn: [["ZXNetStick", 500, 256, 24]], lift: true,
     after: [PCD.DELAYDIRECT, 40, ...callSpecial(SPECIAL.Floor_RaiseByValue, [LIFT_TAG, 64, 32])] },
+  // [Doruk-Aksoy] Each client sticks its own client-side rider 40 over a fast walker by script 2, which the server starts on them all: it is drawn on the walker as drawn.
+  MAP07: { title: "A client's own on a walker", spawn: [["ZXNetRunner", 300, 256, 0]], clientRider: true,
+    after: callSpecial(SPECIAL.ACS_ExecuteAlways, [RIDER_SCRIPT, 0, 0, 0, 0]) },
 };
 
 // [MGOOOOOO] One room, a lift standing 64 high at x 600-700 on MAP06, and player starts in the west.
@@ -111,13 +120,46 @@ Actor ZXNetStill : ZXNetWalker
     Stop
   }
 }
+
+Actor ZXNetRunner : ZXNetWalker
+{
+  States
+  {
+  Spawn:
+    TROO A 1 A_ChangeVelocity(4, 0, 0, CVF_REPLACE)
+    Loop
+  }
+}
+
+Actor ZXNetRider
+{
+  Radius 4
+  Height 8
+  +NOINTERACTION
+  +CLIENTSIDEONLY
+  States
+  {
+  Spawn:
+    BAL1 A -1
+    Stop
+  }
+}
 `;
 
 // [MGOOOOOO] Script 1, puked on the server, spawns the map's actors facing east, then runs its after code.
 export function behavior(map) {
-  const { spawn, after = [] } = MAPS[map];
+  const { spawn, after = [], clientRider } = MAPS[map];
   const code = spawn.flatMap((_, i) => [...callFunc(ACSF.SpawnSpotForced, [i, SPOT_TID + i, ACTOR_TID + i, 0]), PCD.DROP]);
-  return acsScripts([{ code: [...code, ...after, PCD.TERMINATE], open: false, number: 1 }], spawn.map(([cls]) => cls), { enhanced: true });
+  const scripts = [{ code: [...code, ...after, PCD.TERMINATE], open: false, number: 1 }];
+  if (clientRider) scripts.push({ code: riderScript(spawn.length), open: false, number: RIDER_SCRIPT, flags: SCRIPTF.CLIENTSIDE });
+  return acsScripts(scripts, [...spawn.map(([cls]) => cls), ...(clientRider ? ["ZXNetRider"] : [])], { enhanced: true });
+}
+
+// [Doruk-Aksoy] MAP07's script 2 on each client: once the walker has reached it, a rider at the walker stuck RIDER_HEIGHT over it by fua_Stick.
+function riderScript(riderString) {
+  const handle = (tid) => callFunc(ACSF.fua_GetActorHandle, [tid]);
+  return [PCD.DELAYDIRECT, 10, ...callFunc(ACSF.SpawnSpotForced, [riderString, ACTOR_TID, RIDER_TID, 0]), PCD.DROP,
+    ...callFunc(FUA_STICK, [handle(RIDER_TID), handle(ACTOR_TID), FUA_STICK_OFFSET, 0, 0, RIDER_HEIGHT * 65536]), PCD.DROP, PCD.TERMINATE];
 }
 
 export function buildNetStickyPk3() {
@@ -160,6 +202,11 @@ export function judgeCopy(map, server, client) {
 
 // [MGOOOOOO] The server's own outcome: stuck (B), lost (BAL2), let go (C), or on the lift at z 56.
 export function judgeServer(map, actors) {
+  // [Doruk-Aksoy] MAP07's riders are each client's own, so the server holds its walker and none.
+  if (MAPS[map].clientRider) {
+    if (actors.some((a) => a.c === "ZXNetRider")) return ["the server holds a client-side rider"];
+    return actors.some((a) => a.c === "ZXNetRunner") ? [] : ["the server holds no walker"];
+  }
   const drill = actors.find(isDrill);
   if (!drill) return ["the server holds no drill"];
   const want = map === "MAP04" ? "BAL2A" : map === "MAP05" ? "BAL1C" : "BAL1B";
@@ -169,6 +216,16 @@ export function judgeServer(map, actors) {
 }
 
 const actorsOf = async (c) => (await c.rpc("world.actors", { limit: 100000 }))?.actors || [];
+// [Doruk-Aksoy] A client's actors with its client-side ones, as drawn.
+const ownDrawnOf = async (c) => drawnRows((await c.rpc("world.actors", { limit: 100000, all: 1, mirrors: 1 }))?.actors || [], true);
+
+// [Doruk-Aksoy] What is wrong with one client's own rider: missing, or not RIDER_HEIGHT over the walker as that client draws it.
+export function judgeRider(drawn) {
+  const rider = drawn.find((a) => a.c === "ZXNetRider"), walker = drawn.find((a) => a.c === "ZXNetRunner");
+  if (!rider || !walker) return [`holds no ${rider ? "walker" : "rider"}`];
+  const apart = Math.hypot(rider.x - walker.x, rider.y - walker.y, rider.z - walker.z - RIDER_HEIGHT);
+  return apart > OFFSET_UNITS ? [`its rider is drawn (${(rider.x - walker.x).toFixed(1)}, ${(rider.y - walker.y).toFixed(1)}, ${(rider.z - walker.z).toFixed(1)}) from the walker it draws, ${apart.toFixed(1)} off (0, 0, ${RIDER_HEIGHT})`] : [];
+}
 // [MGOOOOOO] A client's actors as it draws them: a snapshot mirror listed beside the hidden copy it stands for.
 const drawnOf = async (c) => (await c.rpc("world.actors", { limit: 100000, mirrors: 1 }))?.actors || [];
 
@@ -183,9 +240,6 @@ export function judgeWalking(map, server, drawn) {
   return apart > OFFSET_UNITS ? [`mid-walk the player's client drew its drill ${apart.toFixed(1)} off the server's offset from the body it predicts`] : [];
 }
 
-// [Kaori-Chani] Whether a config's clients draw mirrors: the snapshot is on unless a config turns it off, as the engine's own default is.
-export const readsMirrors = (config) => (config.serverCvars || {}).fua_snap !== 0;
-
 // [Kaori-Chani] What is wrong with each client's own view of the drill in the player's body: the player's client draws it at VIEW_ALPHA, any other at its alpha of 1.
 export function judgeViewAlpha(clients, reads) {
   const faults = [];
@@ -199,9 +253,8 @@ export function judgeViewAlpha(clients, reads) {
   return faults;
 }
 
-export async function judgeNetplay(set, label, { map, config = {} }) {
+export async function judgeNetplay(set, label, { map }) {
   const sc = set.server.c;
-  const mirrors = readsMirrors(config);
   await cap.exec(sc, "puke 1");
   let joinedLate = "";
   if (MAPS[map].lateJoin) {
@@ -222,7 +275,7 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
     await cap.exec(walker, "-forward", { quietMs: 60 });
   }
   await cap.waitTics(sc, 90);
-  const reads = [await actorsOf(sc), ...(await Promise.all(set.clients.map(async (c) => drawnRows(mirrors ? await drawnOf(c.c) : await actorsOf(c.c), mirrors))))];
+  const reads = [await actorsOf(sc), ...(await Promise.all(set.clients.map(async (c) => drawnRows(await drawnOf(c.c), true))))];
   const lines = [];
   let failed = 0;
   const own = [...(joinedLate ? [joinedLate] : []), ...judgeServer(map, reads[0])];
@@ -233,14 +286,23 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
     lines.push(drawn.length ? `FAIL ${label} walking: ${drawn.join("; ")}` : `PASS ${label} walking: drawn on the body the player's client predicts`);
     if (drawn.length) failed++;
   }
+  if (MAPS[map].clientRider) {
+    for (const c of set.clients) {
+      const faults = judgeRider(await ownDrawnOf(c.c));
+      const name = `${label} ${c.role} player ${c.player}`;
+      lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}` : `PASS ${name}: its own rider drawn on the walker it draws`);
+      if (faults.length) failed++;
+    }
+    return { lines, failed };
+  }
   for (const [i, c] of set.clients.entries()) {
     const faults = judgeCopy(map, reads[0], reads[i + 1]);
     const name = `${label} ${c.role} player ${c.player}`;
     lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}` : `PASS ${name}: on its own host at the server's offset`);
     if (faults.length) failed++;
   }
-  // [Kaori-Chani] Under the snapshot the drawn mirror's view alpha reads the stick, which the hidden legacy copy holds at level 2 and the mirror itself at level 3.
-  if (MAPS[map].viewAlpha && readsMirrors(config)) {
+  // [Kaori-Chani] The drawn mirror's view alpha reads the stick, which the hidden legacy copy holds at level 2 and the mirror itself at level 3.
+  if (MAPS[map].viewAlpha) {
     const faults = judgeViewAlpha(set.clients, reads.slice(1));
     lines.push(faults.length ? `FAIL ${label} view alpha: ${faults.join("; ")}` : `PASS ${label} view alpha: the player's own view draws its drill at ${VIEW_ALPHA}, the observer's at 1`);
     if (faults.length) failed++;
@@ -248,12 +310,11 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
   return { lines, failed };
 }
 
-// [Kaori-Chani] Legacy, the snapshot at levels 2 and 3, where a client draws mirrors, and legacy at 100 ms of ping.
+// [Doruk-Aksoy] The snapshot at levels 2 and 3, where a client draws mirrors, and level 2 at 100 ms of ping each way.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
-  { name: "ping100", players: 1, observers: 1, lag: "100,100", serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap100", players: 1, observers: 1, lag: "100,100", serverCvars: SNAP_SERVER_CVARS },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netsticky", wad: buildNetStickyPk3(), maps: Object.keys(MAPS), configs: CONFIGS, judgeNetplay }), compareNetplay);

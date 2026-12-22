@@ -45,6 +45,12 @@ With `fua_wipe_trace 1`, `PresentFrame` also reads each frame back for `features
 `fua_wipe_report` turns into each wipe's frames and how far each sits from the pictures before and after
 (scenario `wipe`).
 
+On Vulkan each shader's SPIR-V is kept on disk under the cache path's `vulkan` folder, a folder per build
+(`ComputeSpirvAsk`, `shaderbytecode_compute`), so a later launch skips glslang: a batch's kept shaders are made
+on every core, as Diligent reflects one made from SPIR-V on the calling thread, and a shader compiled in the
+background has its SPIR-V written a few files a frame once it is ready (`KeepSettledSpirv`, `ComputeKeepSettled`).
+The dev-mode `fua_dg_spirv_cache 0` compiles every one again, for timing a launch against.
+
 ## The backend on OpenGL
 
 On Windows the same backend also runs on OpenGL. The player picks it as the menu's "OpenGL" or the welcome
@@ -113,6 +119,10 @@ devices; each asks for every feature as optional, so a device starts with what t
   A launch's GLDEFS shaders are made by workers below the frames' priority (`StartHlslJobs`,
   `shaderjob_compute`), the level's own first. A compile that needs one now makes it on the spot, or
   waits for the worker making it.
+- **Textures.** Direct3D 12 places each texture without render-target or depth binding in shared 64 MB heaps
+  rather than making it a committed resource (`ComputeD3D12TextureHeapSize`, DiligentCore patch 0004), as a
+  committed resource each took a level's textures seconds to make; the dev-mode `fua_dg_d3d12_placed 0`,
+  read when the device is made, commits each again.
 - **Rows.** Diligent's Direct3D devices take rects and NDC as its Vulkan device does, so nothing is flipped.
 - **Storage buffers** are ByteAddressBuffers, made raw (`rawStorageBuffers`).
 - **Vertex and instance ids.** `SV_VertexID` and `SV_InstanceID` count from 0 in every draw, not from its
@@ -300,6 +310,21 @@ every texture the engine marked for precache (`FBackendRenderer::PrecacheTexture
 level's walls, flats and skies, its actors' sprites, animation and switch frames and the decal graphics, as
 `computation/precache_compute` orders and budgets them. `fua_dg_made` lists what was made while the level was
 played instead, and `fuactl scenarios madeinplay` fails on any shader or pipeline among them.
+
+A face or weapon sprite without mips uploads only the texels its trimmed quad shows, not its whole framed canvas
+(`FMaterial::ValidateSprite`, `computation/materiallayout_compute`'s `ComputeSpriteCrop`): a mod's TEXTURES sprites
+often leave most of a large canvas empty. The cut is taken from the finished framed picture, so every texel drawn is
+the one the framed texture holds. `fua_dg_sprite_crop 0` is the A/B, `fua_dg_sprite_crops` reports what cropping
+saves, and `fuactl scenarios spritecrop` fails on any pixel the crop changes.
+
+The precache runs on the main thread, so it keeps the window answering Windows. About every 100 ms it peeks at the
+thread's input and leaves it queued (`Fua_KeepWindowResponsive`, `dgplatform.h`), so a slow first load is never
+marked Not Responding. Peeking only posted messages did not count. On Linux it pumps SDL's events, which answers the
+window manager's pings. macOS still needs one; `dgcocoa.mm` notes what to try. `fua_dg_verbose 1` prints the longest stretch
+between peeks. `fua_dg_precache_responsive 0` is the A/B. `fua_debug_precache_stall_ms` slows each material to make
+a slow machine's load, and `fuactl scenarios precacheresponsive` fails if Windows' hung flag goes up with the peeks
+on (or stays down with them off). The sprites of each decoded window have their trims found on the pool first
+(`TrimSpritesAhead`, `features/materials`), so making their materials builds no picture on the main thread.
 
 The device takes a reference at creation that is never let go (`dgprobe.cpp`), so exit does not destroy it: its destruction finalizes glslang, whose global mutex is gone by then on macOS, and the many static objects holding the device rule out releasing it sooner.
 

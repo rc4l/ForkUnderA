@@ -9,7 +9,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
-import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { silentWav } from "./netmusic.mjs";
 
 export const EMITTER_TID = 31, SOUND_SECONDS = 2, REPEAT_TICS = 35;
@@ -121,11 +121,8 @@ export async function judgeNetplay(set, label) {
     + `sent (${EMITTERS.map((e) => `${e.sound} ${wirePitch(e.rate)}`).join(", ")})`);
 }
 
-// [Kaori-Chani] Legacy, whose SoundActor carries the pitch, and level 3, where a matched client
-// gets each sound by index.
+// [Kaori-Chani] Level 3, where a matched client gets each sound by index.
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, clientCvars: MUTED,
-    serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, clientCvars: MUTED,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

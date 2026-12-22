@@ -42,10 +42,11 @@ struct AtlasPieceFacts
 	int fuzz;                   // [Doruk-Aksoy] its fuzz shader, 0 for none, whose noise and splat read the sprite's own texture coordinates
 	bool gpuModel;              // [Doruk-Aksoy] a model surface the vertex shader places from resident geometry
 	bool uvInside;              // [Doruk-Aksoy] a model surface's or other non-quad's texture coordinates all inside 0..1 (ComputeModelSpanUVInside, ComputeAtlasUVInside), so moving them onto a page wraps nothing
+	bool actorMaterial;         // [Doruk-Aksoy] drawn under a fua_Material, whose shader reads the sprite's own coordinates and its Texture lines, neither of which a page gives
 };
 
 // [Doruk-Aksoy] Why the atlas would not take a piece, the first that holds, or kAtlasTakes for a flat sprite, or a model surface or other non-quad (a decal) whose UVs stay inside 0..1.
-enum AtlasMiss { kAtlasTakes, kAtlasMissModel, kAtlasMissShape, kAtlasMissSolid, kAtlasMissHud, kAtlasMissMirror, kAtlasMissFuzz, kAtlasMissKinds };
+enum AtlasMiss { kAtlasTakes, kAtlasMissModel, kAtlasMissShape, kAtlasMissSolid, kAtlasMissHud, kAtlasMissMirror, kAtlasMissFuzz, kAtlasMissActorMaterial, kAtlasMissKinds };
 AtlasMiss ComputeAtlasMissReason(const AtlasPieceFacts &f);
 
 // [Doruk-Aksoy] Whether every one of count texture coordinates, u then v each stride floats apart from the last, is inside 0..1; false for none.
@@ -72,8 +73,8 @@ struct AtlasLayout { int pageSize, maxPages; };
 // [Doruk-Aksoy] One large page where each material is bound with its draw (OpenGL, Direct3D 11), whose sorted sprites merge into one draw only while neighbours share a page, else two smaller ones.
 AtlasLayout ComputeAtlasLayout(bool bindsEachMaterial);
 
-// [Doruk-Aksoy] An image's key: its texture with its translation as the slot table files it (ComputeSlotTranslation), so a translation's changed colours make a new image.
-unsigned long long ComputeAtlasKey(int textureIndex, int slotTranslation);
+// [Doruk-Aksoy] An image's key: its texture, whether it is a sprite's crop, and its translation as the slot table files it (ComputeSlotTranslation), so a translation's changed colours make a new image.
+unsigned long long ComputeAtlasKey(int textureIndex, int slotTranslation, bool cropped);
 
 }} // namespace zx::hwrender
 

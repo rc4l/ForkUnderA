@@ -14,7 +14,7 @@
 #include "doomtype.h"
 #include "d_event.h"
 
-void MCP_PostInputEvent( int type, int subtype, int data1, int data2 )
+void MCP_PostInputEvent( int type, int subtype, int data1, int data2, int data3 )
 {
 	event_t ev;
 	memset( &ev, 0, sizeof( ev ) );
@@ -22,5 +22,6 @@ void MCP_PostInputEvent( int type, int subtype, int data1, int data2 )
 	ev.subtype = (BYTE)subtype;
 	ev.data1 = (SWORD)data1;
 	ev.data2 = (SWORD)data2;
+	ev.data3 = (SWORD)data3;
 	D_PostEvent( &ev );
 }

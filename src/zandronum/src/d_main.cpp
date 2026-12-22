@@ -203,6 +203,8 @@
 #include "computation/cvarinfo_compute.h" // [Doruk-Aksoy] CVARINFO's attribute words
 #include "features/id24-sbardef/sbardef.h" // [Doruk-Aksoy] SBARDEF read beside SBARINFO
 #include "features/effects/effects.h" // [Doruk-Aksoy] zx::effects::Forget
+#include "features/acs-keyinput/keyinput.h" // [Doruk-Aksoy] zx::keyinput::NoteGameHasKeys
+#include "features/defcvars/defcvars.h" // [Doruk-Aksoy] D_GrabCVarDefaults
 EXTERN_CVAR(Bool, hud_althud)
 void DrawHUD();
 
@@ -363,6 +365,9 @@ void D_ProcessEvents (void)
 		}
 		return;
 	}
+
+	// [Doruk-Aksoy] features/acs-keyinput: the console, a menu or chat taking the keyboard lets go of the keys scripts saw held.
+	zx::keyinput::NoteGameHasKeys();
 
 	for (; eventtail != eventhead ; eventtail = (eventtail+1)&(MAXEVENTS-1))
 	{
@@ -3448,6 +3453,8 @@ void D_DoomMain (void)
 		allwads.Clear();
 		allwads.ShrinkToFit();
 		SetMapxxFlag();
+		// [Doruk-Aksoy] features/defcvars: the engine and IWAD files' cvar defaults, as UZDoom reads them here.
+		D_GrabCVarDefaults();
 
 		// [rc4l] uzdoom@c36222d2e -- key setup happens here now, after the wads are loaded,
 		// because the default bindings come from DEFBINDS lumps.

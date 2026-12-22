@@ -230,6 +230,7 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24059, 2, "fua_TraceResultStr" },
 	{ 24060, 2, "fua_LineInfo" },
 	{ 24061, 2, "fua_SectorInfo" },
+	{ 24062, 2, "fua_TracerSize" },
 	{ 24070, 3, "fua_Random" },
 	{ 24071, 3, "fua_FRandom" },
 	{ 24072, 2, "fua_SetRandomSeed" },
@@ -245,6 +246,20 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24112, 1, "UnlaggedReconcile" },
 	{ 24114, 1, "TagActive" },
 	{ 24116, 3, "VelIntercept" },
+	{ 24131, 2, "fua_KeyEvent" },
+	{ 24132, 1, "fua_KeyHeld" },
+	{ 24133, 1, "fua_CaptureKeys" },
+	{ 24134, 2, "fua_CaptureKey" },
+	{ 24135, 1, "fua_KeyName" },
+	{ 24136, 1, "fua_KeyFromName" },
+	{ 24137, 1, "fua_KeyForCommand" },
+	{ 24138, 1, "fua_SetUiMode" },
+	{ 24139, 1, "fua_UiCursor" },
+	{ 24140, 3, "fua_SetUiCursorFrame" },
+	{ 24141, 4, "fua_SetUiCursor" },
+	{ 24142, 1, "fua_GetActorMove" },
+	{ 24143, 1, "fua_GetActorMoveTic" },
+	{ 24144, 1, "fua_InterruptActorMove" },
 };
 const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[0]));
 

@@ -16,6 +16,9 @@ JobPool &Pool();
 // [Doruk-Aksoy] The game thread's own pool, its workers set by fua_jobs_tic_threads (-1 picks by the machine, at most 3), for reads a tic splits beside the frames; call it only from the thread running tics, between jobs.
 JobPool &TicPool();
 
+// [Doruk-Aksoy] A second pool for the main thread, as large as Pool, for a job it Begins and goes on beside, its own jobs on Pool meanwhile; call it only from the main thread.
+JobPool &BesidePool();
+
 // [Doruk-Aksoy] The calling thread's pool, Pool on the main thread and TicPool on the game thread, or NULL on any other thread.
 JobPool *PoolHere();
 

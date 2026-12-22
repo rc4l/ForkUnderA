@@ -6,19 +6,28 @@
 #ifndef ZX_UNLAGGEDREPORT_H
 #define ZX_UNLAGGEDREPORT_H
 
+#include "basictypes.h"
+#include "tables.h"
+
 class AActor;
 
 namespace zx { namespace netsession {
 
 // [rc4l] A server's hitscan by a player, its trace just run with the others rewound: where it met each, where each really was, and whom it hit.
-void NoteServerShot(AActor *shooter, AActor *hit);
+// [Kaori-Chani] Also the angle and pitch it fired at, and the actors within reach of its line out
+// to `range`, as the server traced them.
+void NoteServerShot(AActor *shooter, AActor *hit, angle_t angle, int pitch, fixed_t range);
 
 // [rc4l] A client's own hitscan, with where it found the other players.
-void NoteClientShot(AActor *shooter);
+// [Kaori-Chani] Also the angle and pitch it fired at.
+void NoteClientShot(AActor *shooter, angle_t angle, int pitch);
 
 // [rc4l] A client's own trace of the shot NoteClientShot logged, which it runs only to predict puffs (cl_clientsidepuffs), and the actor it hit.
 // [Kaori-Chani] The hit by the id the caller resolved, a mirror's snapshot id, -1 for no actor.
-void NoteClientTrace(AActor *shooter, int hitNetId);
+// [Kaori-Chani] And the actors within reach of its line out to `range` where this client drew
+// them, each by the id `idOf` gives, as net-session reads no mirror's id itself.
+void NoteClientTrace(AActor *shooter, int hitNetId, angle_t angle, fixed_t range,
+	unsigned int (*idOf)(const AActor *));
 
 }} // namespace zx::netsession
 

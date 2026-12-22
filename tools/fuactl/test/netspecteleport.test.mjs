@@ -28,9 +28,9 @@ test("a corridor split by a west-facing teleport line, and a tagged room for the
   assert.ok(buildSpecTeleportPk3().toString("latin1").includes("maps/MAP01.wad"));
 });
 
-test("the configs are legacy, level 2 and level 3, each with an observer to turn spectator", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 2, 3]);
+test("the configs are level 2 and level 3, each with an observer to turn spectator", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap", "snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 3]);
   for (const c of CONFIGS) assert.equal(c.observers, 1);
 });
 

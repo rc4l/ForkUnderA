@@ -162,7 +162,10 @@
 #include "features/net-client/netclient.h"   // [rc4l] the packets applied, for the render copy
 #include "features/net-client/computation/parseclock_compute.h"   // [Doruk-Aksoy] ComputePongTime
 #include "features/net-client/rejoin.h"   // [rc4l] a player the map command sent back comes back playing
+#include "features/net-webrtc/zx_webrtc.h"   // [rc4l] a browser's connection to the server it left is closed
 #include "features/net-client/computation/packetheader_compute.h"   // [rc4l] a stray packet dropped, not stored
+#include "features/net-client/computation/copypacket_compute.h"   // [Doruk-Aksoy] a packet of sounds alone takes no fill
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] ZX_COUNT of the packets that took no fill
 #include "features/net-client/computation/movedrain_compute.h"   // [rc4l] the move buffers' drain
 #include "features/handoff/seam.h"   // [rc4l] ZX_SEAM, where the netcode runs
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] a sound command's volume byte
@@ -174,6 +177,7 @@
 #include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FuaThingModelData's and FuaPlayerItemModelData's models
 #include "features/attach-light/computation/attachlight_compute.h"
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] FuaSetShaderEnabled and FuaSetShaderUniform
+#include "features/view-fog/viewfog.h"   // [Doruk-Aksoy] FuaSetViewFog
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] FuaSetActorMaterial and FuaSetActorUniform
 #include "features/net-client/computation/serverfloor_compute.h"   // [Doruk-Aksoy] ComputeServerHeldFloorZ
 #include "features/net-replication/computation/actorstate_compute.h"   // [Doruk-Aksoy] ComputeClientAppliedFlags
@@ -1747,8 +1751,8 @@ void CLIENT_ParsePacket( BYTESTREAM_s *pByteStream, bool bSequencedPacket )
 
 	// [rc4l] features/latency: a server packet applied, which the next frame to end draws.
 	zx::latency::NotePacketApplied();
-	// [rc4l] And the render copy takes it, which no longer refills every frame.
-	zx::netclient::NoteParsedPacket();
+	// [Doruk-Aksoy] Whether this packet is counted for the render copy yet, which a packet of sounds alone never is.
+	bool bCopyNoted = false;
 
 	// We're currently parsing a packet.
 	g_bIsParsingPacket = true;
@@ -1785,6 +1789,14 @@ void CLIENT_ParsePacket( BYTESTREAM_s *pByteStream, bool bSequencedPacket )
 		if ( cl_showcommands )
 			CLIENT_PrintCommand( lCommand );
 
+		// [rc4l] And the render copy takes it, which no longer refills every frame.
+		// [Doruk-Aksoy] Noted before its first command that may change the copy, so a snapshot client's lone sound packet ahead of a tic's chunks takes no fill.
+		if (( bCopyNoted == false ) && zx::netclient::ComputeCommandChangesCopy( lCommand, pByteStream->pbStream, pByteStream->pbStreamEnd ))
+		{
+			zx::netclient::NoteCopyPacket( );
+			bCopyNoted = true;
+		}
+
 		// Process this command.
 		CLIENT_ProcessCommand( lCommand, pByteStream );
 
@@ -1807,6 +1819,8 @@ void CLIENT_ParsePacket( BYTESTREAM_s *pByteStream, bool bSequencedPacket )
 
 	// All done!
 	g_bIsParsingPacket = false;
+	// [Doruk-Aksoy] The packets that took no fill of their own, sounds alone, which should be most a crowded snapshot map's tics split.
+	ZX_COUNT( "copy/packets_unfilled", "packets", bCopyNoted ? 0 : 1 );
 
 	if ( debugfile )
 	{
@@ -3068,6 +3082,9 @@ void CLIENT_QuitNetworkGame( const char *pszString )
 		// Send the server our packet.
 		CLIENT_SendServerPacket( );
 	}
+
+	// [rc4l] features/net-webrtc: a browser closes its connection to the server it left, after the goodbye above has gone.
+	zx::webrtc::Leave( g_AddressServer );
 
 	// Clear out our copy of the server address.
 	g_AddressServer.Clear( );
@@ -8729,6 +8746,29 @@ void ServerCommands::FuaSetShaderEnabled::Execute()
 {
 	// [Doruk-Aksoy] features/acs-shaders: what a server's script did to a post-process shader, only the level's state changing here.
 	zx::acsshaders::ApplyShaderEnabled( shader.GetChars(), own, enabled, duration, elapsed );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaSetViewFog::Execute()
+{
+	// [Doruk-Aksoy] features/view-fog: a whole fog a server's script set, everyone's or this client's own, faded here over the tics the server's fade has left.
+	zx::viewfog::FogWire wire;
+	wire.state = state;
+	wire.rgb = (unsigned)rgb;
+	wire.start = start;
+	wire.end = end;
+	wire.toVscale = toVscale;
+	wire.fadeLeft = fadeLeft;
+	wire.fade = fade;
+	wire.shape.vscale = vscale;
+	wire.shape.centre = centre;
+	wire.shape.tid = tid;
+	wire.shape.curve = curve;
+	wire.shape.amplitude = amplitude;
+	wire.shape.scale = scale;
+	wire.shape.speed = speed;
+	zx::viewfog::ApplyViewFogWire( own, wire );
 }
 
 //*****************************************************************************

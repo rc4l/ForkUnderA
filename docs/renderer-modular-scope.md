@@ -242,7 +242,7 @@ passed; the exception was `stacksprite`. All 42 pass now.
 Found on the way: standalone's sky surfaces, skybox, stacked views, skybox walk and mirrors were
 whatever GL's walk captured before standalone took over, stale ever after (on a map where nothing
 moves, the spawn view's), and it drew no actors in mirrors and no particles at all. Each now comes
-from the walks every frame; scenarios `skymove`, `stackturn`, `skyboxturn`, `mirrorsprite` and
+from the walks every frame; scenarios `skymove`, `stackportal`, `skyboxturn`, `mirrorsprite` and
 `particles` fail on the old binary and pass now.
 
 Then the capture went. `features/frame`'s frame driver is the engine's renderer: it sets each frame

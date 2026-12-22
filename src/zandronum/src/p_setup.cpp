@@ -111,6 +111,7 @@
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] the cells' arrays beside the blockmap's lists
 #include "features/net-session/netrole.h"
 #include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] zx::hudhidden::Reset
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] zx::keyinput::Reset
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"   // [Doruk-Aksoy] ComputeDmflagsRemovesItem
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] ComputeGameTypeMask
 #include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] zx::skydefs::ApplyFlatMaps
@@ -3736,6 +3737,8 @@ void P_FreeLevelData ()
 
 	// [Doruk-Aksoy] Before the nodes go, so no walk starts from a grid of them.
 	zx::bspgrid::ForgetLevel();
+	// [Doruk-Aksoy] Adapted from uzdoom@d347415aee: interpolations no thinker holds outlive their thinkers until a tic retires them, so they go before the sides and sectors they write to.
+	interpolator.ClearInterpolations();	// [RH] Nothing to interpolate on a fresh level.
 	Renderer->CleanLevelData();
 	FPolyObj::ClearAllSubsectorLinks(); // can't be done as part of the polyobj deletion process.
 	SN_StopAllSequences ();
@@ -3951,6 +3954,8 @@ void P_SetupLevel (const char *lumpname, int position)
 
 	// [Doruk-Aksoy] features/hud-hidden: a menu left open by the last level's script hides nothing here.
 	zx::hudhidden::Reset();
+	// [Doruk-Aksoy] features/acs-keyinput: the last level's capture keeps no keys here.
+	zx::keyinput::Reset();
 
 	level.maptype = MAPTYPE_UNKNOWN;
 	wminfo.partime = 180;
@@ -4015,7 +4020,6 @@ void P_SetupLevel (const char *lumpname, int position)
 
 	// Free all level data from the previous map
 	P_FreeLevelData ();
-	interpolator.ClearInterpolations();	// [RH] Nothing to interpolate on a fresh level.
 
 	MapData *map = P_OpenMapData(lumpname, true);
 	if (map == NULL)

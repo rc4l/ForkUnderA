@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] A_ClientsideACSExecute on snapshot mirrors: exit 0 when each networked monster's Pain frame runs its CLIENTSIDE script once a pain on every client and never on the server,
-// [Doruk-Aksoy] offline, on the legacy netcode and at snapshot levels 2 and 3, the activator being the monster, whether its argument calls a script or its name is worked out as it runs; a mirror that
+// [Doruk-Aksoy] offline and at snapshot levels 2 and 3, the activator being the monster, whether its argument calls a script or its name is worked out as it runs; a mirror that
 // [Doruk-Aksoy] does not animate runs nothing; and the server's classifier keeps a +CLIENTSIDEONLY class calling a CLIENTSIDE script cosmetic and makes one calling a server script networked.
 //
 // usage:  node scenarios/netclientsideacs.mjs
@@ -8,7 +8,7 @@ import { acsScripts, callFunc, callSpecial, ACSF, PCD, SCRIPT, SCRIPTF } from ".
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareOfflineAndOnline, MUTE } from "../src/template.mjs";
 import { addPlayerStarts, onSnapshots, result } from "../src/netacs.mjs";
-import { readEngineLog, LEGACY_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 
 // [Doruk-Aksoy] PCD_ACTIVATORTID, which acs.mjs does not name.
@@ -40,6 +40,16 @@ export const PROBES = [
   { cls: "ZxCsBoomAimed", arg: 10, summoned: true, props: ["Projectile", "Speed 30", "Radius 4", "Height 4"],
     states: ["Spawn:", "BAL1 A 0", "BAL1 A 0 A_ChangeVelocity(30, 0, 0, CVF_RELATIVE | CVF_REPLACE)", "Fly:", "BAL1 A 1", "Loop", "Death:", `TNT1 A 0 ${CALL(10)}`, "BAL1 A 10", "Stop"] },
   { cls: "ZxCsLate", arg: 7, x: 640, y: 320, props: ["+NOINTERACTION"], states: ["Spawn:", "BAL1 A 8", `BAL1 A 0 ${CALL(7)}`, "BAL1 A 35", "Stop"] },
+  // [Doruk-Aksoy] First-tic chains that jump, as a base class shares its Spawn: from a timed frame's action, and a zero-tic A_JumpIf past a frame it skips.
+  { cls: "ZxCsJump", arg: 12, x: 768, y: 320, props: ["Projectile", "Speed 2", "Radius 4", "Height 4"],
+    states: ["Spawn:", "TNT1 A 0", 'TNT1 A 35 A_Jump(256, "Go")', "Wait", "Go:", `TNT1 A 0 ${CALL(12)}`, "BAL1 A 35", "Stop"] },
+  { cls: "ZxCsJumpIf", arg: 13, skips: 99, x: 832, y: 320, props: ["+NOINTERACTION"],
+    states: ["Spawn:", "TNT1 A 0", 'TNT1 A 0 A_JumpIf(health > 0, "Go")', `TNT1 A 0 ${CALL(99)}`, "BAL1 A 35", "Stop", "Go:", `TNT1 A 0 ${CALL(13)}`, "BAL1 B 35", "Stop"] },
+  // [Doruk-Aksoy] A BulletPuff subclass as DnD's Moontrap ring spawns it, and a missile whose chain calls, summoned by the player's client.
+  { cls: "ZxCsPuff", arg: 14, copy: true, x: 896, y: 320, base: "BulletPuff", props: ["RenderStyle None", "+ALWAYSPUFF", "+PUFFGETSOWNER", "+MISSILE"],
+    states: ["Spawn:", "TNT1 A 0", `TNT1 A 0 ${CALL(14)}`, "TNT1 A 105", "Stop"] },
+  { cls: "ZxCsSummonedChain", arg: 15, summoned: true, props: ["Projectile", "Speed 2", "Radius 4", "Height 4"],
+    states: ["Spawn:", "TNT1 A 0", `TNT1 A 0 ${CALL(15)}`, "Fly:", "BAL1 A 35", "Stop", "Death:", "TNT1 A 0", "Stop"] },
 ];
 // [Doruk-Aksoy] A weapon whose Select calls it with 1, given by script 3, which the player's client pukes, then selected with `use` as a player selects it, never on pickup (ARMED).
 export const ARMED = { neverswitchonpickup: 1 };
@@ -85,7 +95,7 @@ const glow = (cls, script) => `actor ${cls}
 `;
 export const GLOWS = { cosmetic: "ZxCsGlow", networked: "ZxCsGlowServer" };
 
-const probe = (p) => [`actor ${p.cls}`, "{", ...p.props.map((l) => `  ${l}`), "  States", "  {", ...p.states.map((l) => (l.endsWith(":") ? `  ${l}` : `    ${l}`)), "  }", "}", ""].join("\n");
+const probe = (p) => [`actor ${p.cls}${p.base ? ` : ${p.base}` : ""}`, "{", ...p.props.map((l) => `  ${l}`), "  States", "  {", ...p.states.map((l) => (l.endsWith(":") ? `  ${l}` : `    ${l}`)), "  }", "}", ""].join("\n");
 const weapon = `actor ${WEAPON.cls} : Weapon
 {
   Weapon.AmmoUse 0
@@ -173,10 +183,11 @@ export function painFaults(who, lines, want) {
 // [Doruk-Aksoy] Each ZxCsProbe line's argument a log holds.
 export const probeLines = (text) => [...String(text).matchAll(/zxcs probe (-?\d+)/g)].map((m) => Number(m[1]));
 
-// [Doruk-Aksoy] The runs a machine should make of each probe and of the weapon's Select, by argument: `n` of each probe, `select` of the weapon's, which none judges when undefined.
-export const probeWant = (n, select) => ({ ...Object.fromEntries(PROBES.map((p) => [p.arg, n])), ...(select === undefined ? {} : { [WEAPON.arg]: select }) });
+// [Doruk-Aksoy] The runs a machine should make of each probe and of the weapon's Select, by argument: `n` of each mirrored probe, `copies` of each a client gets as a cosmetic copy (a +NONETID one), none of a frame a probe's jump skips, `select` of the weapon's, which none judges when undefined.
+export const probeWant = (n, select, copies = n) => ({ ...Object.fromEntries(PROBES.map((p) => [p.arg, p.copy ? copies : n])), ...Object.fromEntries(PROBES.filter((p) => p.skips).map((p) => [p.skips, 0])),
+  ...(select === undefined ? {} : { [WEAPON.arg]: select }) });
 
-const PROBE_NAMES = Object.fromEntries([...PROBES.map((p) => [p.arg, p.cls]), [WEAPON.arg, `${WEAPON.cls}'s Select`]]);
+const PROBE_NAMES = Object.fromEntries([...PROBES.map((p) => [p.arg, p.cls]), ...PROBES.filter((p) => p.skips).map((p) => [p.skips, `${p.cls}'s skipped frame`]), [WEAPON.arg, `${WEAPON.cls}'s Select`]]);
 
 // [Doruk-Aksoy] What is wrong with the probe runs one machine logged against those it should have made.
 export function probeFaults(who, args, want) {
@@ -251,14 +262,13 @@ export async function judgeNetplay(set, label, { config }) {
 // [Doruk-Aksoy] Each client runs every monster's script, a mirror working out a computed name or an argument that calls a script as a legacy client's copy did.
 const RAN = `each client ran every monster's script ${PAINS} times, the server none`;
 // [Doruk-Aksoy] Each client runs every probe once, and every client runs a player's weapon Select, as legacy clients do.
-const probes = (n) => () => probeWant(n, 1);
+const probes = (n, copies = n) => () => probeWant(n, 1, copies);
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS, clientCvars: ARMED, want: want(PAINS), probes: probes(1), passed: RAN },
   ...onSnapshots([
     { name: "snap2", players: 1, observers: 1, snapshot: true, clientCvars: ARMED, want: want(PAINS), probes: probes(1), passed: `${RAN}; the glow classes classified` },
     { name: "snap3", players: 1, observers: 1, snapshot: true, serverCvars: { fua_snap_nolegacy: 3 }, clientCvars: ARMED, want: want(PAINS), probes: probes(1), passed: `${RAN}; the glow classes classified` },
     // [Doruk-Aksoy] Every mirror in a tier that does not animate, as a far one is.
-    { name: "snap3still", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 }, clientCvars: { ...ARMED, fua_csnap_localanim: 0 }, want: want(0), probes: probes(0), passed: "a mirror that does not animate ran no script" },
+    { name: "snap3still", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 }, clientCvars: { ...ARMED, fua_csnap_localanim: 0 }, want: want(0), probes: probes(0, 1), passed: "a mirror that does not animate ran no script; a cosmetic copy, which ticks, ran its own" },
   ]),
 ];
 export const SIDES = [{ name: "vk", launchCvars: { ...MUTE, ...ARMED, sv_nomonsters: 0 } }];

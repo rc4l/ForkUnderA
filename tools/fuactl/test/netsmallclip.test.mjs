@@ -4,7 +4,7 @@ import { judgeSplash, judgeNetplay, CONFIGS, SMALL_CLIP } from "../scenarios/net
 
 const splash = (netid, clip, mirror) => ({ c: "ZXSmallSplash", netid, clip, ...(mirror ? { mirror: 1 } : {}) });
 
-// [Kaori-Chani] A legacy client is held to the clip alone; a snapshot client must hold the splash's mirror as well, at the clip.
+// [Doruk-Aksoy] The server is held to the clip alone; a client must hold the splash's mirror as well, at the clip.
 test("a snapshot client's splash mirror is held to the clip and must be there", () => {
   assert.deepEqual(judgeSplash([splash(85, SMALL_CLIP)]), []);
   assert.deepEqual(judgeSplash([splash(85, SMALL_CLIP)], { mirror: true }), ["holds no mirror of the small splash"]);
@@ -19,7 +19,7 @@ function bridge() {
   return { onEvent: () => () => {}, rpc: async (cmd) => (cmd === "sim.tic" ? { gametic: (tic += 1000) } : {}) };
 }
 
-test("a snap config reads each client's mirrors and labels its lines", async () => {
+test("the judge reads each client's mirrors and labels its lines", async () => {
   const asked = [];
   const rows = async (c, extra = {}) => { asked.push(extra); return [splash(85, c.clip, extra.mirrors === 1)]; };
   const set = { server: { c: { ...bridge(), clip: SMALL_CLIP } },
@@ -32,12 +32,12 @@ test("a snap config reads each client's mirrors and labels its lines", async () 
   assert.deepEqual(asked, [{}, { mirrors: 1 }, { mirrors: 1 }]);
 });
 
-test("the configs are legacy and the snapshot netcode at levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["legacy", 0, 0], ["snap", 1, 2], ["snap3", 1, 3]]);
+test("the configs are the snapshot netcode at levels 2 and 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["snap", 1, 2], ["snap3", 1, 3]]);
 });
 
-// [Kaori-Chani] A config with no cvars runs the engine's default, the snapshot at level 2, so its clients are read through their mirrors.
-test("a config with no cvars reads its clients through mirrors", async () => {
+// [Doruk-Aksoy] A client that holds the splash but not its mirror fails.
+test("a client without the splash's mirror fails", async () => {
   const asked = [];
   const rows = async (c, extra = {}) => { asked.push(extra); return [splash(85, SMALL_CLIP, false)]; };
   const set = { server: { c: { ...bridge(), clip: SMALL_CLIP } }, clients: [{ role: "player", player: 0, c: {} }] };

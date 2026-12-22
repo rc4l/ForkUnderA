@@ -29,12 +29,14 @@ TEST(MapOptions, TheLightModeSettingKeepsToTheDrawnModes)
 	EXPECT_EQ(4, ComputeLightmodeSetting(4));
 }
 
-TEST(MapOptions, AForcedLightModeIsTheMapsValidChoiceElseThree)
+// [Doruk-Aksoy] The fallback is r_lightmode's default, which became 8 (UZDoom's software lighting), not a 3 kept apart from it.
+TEST(MapOptions, AForcedLightModeIsTheMapsValidChoiceElseTheDefault)
 {
-	EXPECT_EQ(2, ComputeLiveLightmode(2, false, 8));
-	EXPECT_EQ(8, ComputeLiveLightmode(2, true, 8));
-	EXPECT_EQ(3, ComputeLiveLightmode(2, true, -1));
-	EXPECT_EQ(3, ComputeLiveLightmode(2, true, 6));
+	EXPECT_EQ(2, ComputeLiveLightmode(2, false, 8, 8));
+	EXPECT_EQ(4, ComputeLiveLightmode(2, true, 4, 8));
+	EXPECT_EQ(8, ComputeLiveLightmode(2, true, -1, 8));
+	EXPECT_EQ(8, ComputeLiveLightmode(2, true, 6, 8));
+	EXPECT_EQ(3, ComputeLiveLightmode(2, true, -1, 3));
 }
 
 TEST(MapOptions, AMapThatSetsNothingTakesThePlayersSettings)

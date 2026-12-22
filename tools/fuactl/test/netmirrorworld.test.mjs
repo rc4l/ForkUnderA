@@ -8,7 +8,7 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   CONFIGS, BARRELS, SHOTS, VICTIM_HEALTH, OVERKILL, A_HEALTH, BARREL_HEALTH, B_SPOT, TRACER_SPOT,
   LANE_BARREL, VICTIM, SPARKER, ZOMBIES, SHOOTER_X, SHOOTER_Y, TID, AREA, serverLevel,
   serverEvents, clientStats, eventsReceived, judgeIEvents, SMOKE_LIFE, judgeK, castersOf,
-  gameThreadOn, K_A, K_B, K_C, K_D,
+  gameThreadOn, K_A, K_B, K_C, K_D, kBallIds,
   K_BLOCK_X, K_STACK, K_STACK_MAX, K_SPEED, judgeL, L_SPOT, judgeM, M_SPOT, judgeN, judgeNRemove,
   judgeNServer, N_SPOT, N_TRACE, N_SHIFT }
   from "../scenarios/netmirrorworld.mjs";
@@ -422,4 +422,11 @@ test("netmirrorworld's lane with events on wants no sound double and blood only 
   assert.deepEqual(judgeRouted(routed.sound, { bloodMirror: 0, bloodLegacy: 0, events: 0 }),
     ["D: no cosmetic event reached the shooter at the zombiemen"]);
   assert.match(judgePuffs(routed, 3, 0).join(), /doubled 0 of 1 times/);
+});
+
+test("part K's ball ids are each lane's ball's, a trail's never, 0 for a lane with none", () => {
+  const row = (c, y, netid) => ({ c, x: 1400, y, netid });
+  assert.deepEqual(kBallIds([row("MwBall", K_A[1], 108), row("MwBallTrail", K_B[1], 120),
+    row("MwBallLoop", K_B[1] + 10, 111), row("MwBall", K_D[1], 117)]), [108, 111, 0, 117]);
+  assert.deepEqual(kBallIds([]), [0, 0, 0, 0]);
 });

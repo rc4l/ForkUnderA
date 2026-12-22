@@ -120,6 +120,13 @@ void Fua_PumpBackendWindow(void *hwnd)
 	}
 }
 
+void Fua_KeepWindowResponsive()
+{
+	// [Doruk-Aksoy] Windows counts a thread responsive by when it last looked at its input, so input is peeked and left queued, running no window procedure.
+	MSG msg;
+	PeekMessage(&msg, NULL, 0, 0, PM_NOREMOVE | PM_QS_INPUT);
+}
+
 bool Fua_BackendWindowHandles(void *window, BackendWindowHandles &out)
 {
 	memset(&out, 0, sizeof(out));

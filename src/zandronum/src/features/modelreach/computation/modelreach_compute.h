@@ -51,6 +51,22 @@ void ComputeActorReach(const ModelReach &r, float scaleX, float scaleY, float &f
 // [Doruk-Aksoy] Whether an actor reaches past its radius, so the sectors its centre is in no longer say where it is seen from.
 bool ComputeReachIsWide(float footprint, float radius);
 
+// [Doruk-Aksoy] Whether an actor's full reach is anything at all (a model or a RenderRadius), which a wide model's light list asks first.
+bool ComputeReachIsSome(float full);
+
+// [Doruk-Aksoy] A footprint's actor id and its place among a fill's footprints.
+struct FootprintId
+{
+	unsigned id;
+	int index;
+};
+
+// [Doruk-Aksoy] A fill's footprint ids, ids[k] at place k, sorted by id for ComputeLastFootprintOf.
+void ComputeSortFootprintIds(const unsigned *ids, int count, std::vector<FootprintId> &out);
+
+// [Doruk-Aksoy] Where id's footprint stood among the last fill's, -1 for nowhere: the cursor's place when its id is the one (records keep their order between fills), else found among the sorted ids.
+int ComputeLastFootprintOf(const FootprintId *sorted, int count, int cursor, unsigned cursorId, unsigned id);
+
 // [Doruk-Aksoy] An axis-aligned box on the map, in map units.
 struct Box
 {

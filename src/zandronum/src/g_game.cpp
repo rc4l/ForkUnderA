@@ -37,6 +37,7 @@
 #include "features/handoff/effects.h"   // [Doruk-Aksoy] QueueUI, the timed demo's quit
 #include "features/timedemo/computation/timedemo_compute.h"   // [Doruk-Aksoy] ComputeTimedemoLine
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] ResetLevelShaders
+#include "features/view-fog/viewfog.h"   // [Doruk-Aksoy] ResetLevelViewFog
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] ResetRound
 #include "features/acs-handles/acshandles.h"   // [Doruk-Aksoy] the handle table in savegames
 #include "features/acs-queries/acsqueries.h"   // [Doruk-Aksoy] the next query id in savegames
@@ -157,6 +158,7 @@
 #include "features/mcp-bridge/computation/mcprpc_compute.h"   // [Doruk-Aksoy] zx::mcp::ComputeTiccmdSource
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] LookScale
 #include "features/gameinfo-movespeed/computation/movespeed_compute.h"   // [Doruk-Aksoy] ComputeTierMove, ComputeTurboThreshold
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] zx::keyinput::OfferEvent
 
 static FRandom pr_dmspawn ("DMSpawn");
 static FRandom pr_pspawn ("PlayerSpawn");
@@ -1494,6 +1496,10 @@ bool G_Responder (event_t *ev)
 			return true;
 		}
 	}
+
+	// [Doruk-Aksoy] features/acs-keyinput: CLIENTSIDE scripts see every key, and keys they capture never reach the bindings.
+	if (zx::keyinput::OfferEvent(ev))
+		return true;
 
 	if (gamestate == GS_LEVEL)
 	{
@@ -3571,6 +3577,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 	if ( zx::net::IsServer( ))
 		SERVER_SetMapMusicVolume( 1.f );
 	zx::acsshaders::ResetLevelShaders( );
+	zx::viewfog::ResetLevelViewFog( );
 	zx::actormaterials::ResetRound( );
 
 	// [BB] We are going to reset the map now, so any request for a reset is fulfilled.

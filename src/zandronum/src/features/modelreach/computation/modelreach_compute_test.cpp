@@ -203,6 +203,13 @@ TEST(ModelReachWide, OnlyPastTheRadius)
 	EXPECT_FALSE(ComputeReachIsWide(0.f, 16.f));
 }
 
+TEST(ModelReachSome, OnlyAboveNothing)
+{
+	EXPECT_TRUE(ComputeReachIsSome(0.5f));
+	EXPECT_FALSE(ComputeReachIsSome(0.f));
+	EXPECT_FALSE(ComputeReachIsSome(-1.f));
+}
+
 TEST(ModelReachBox, HoldsBothSpotsAndTheReach)
 {
 	const Box b = ComputeFootprintBox(100, 50, 80, 70, 10);
@@ -304,4 +311,37 @@ TEST(ModelReachReached, AnyStampedSectorWithinTheStamps)
 	EXPECT_TRUE(ComputeAnyReached(some, 2, stamps, 3, 7));
 	EXPECT_FALSE(ComputeAnyReached(none, 3, stamps, 3, 7));
 	EXPECT_FALSE(ComputeAnyReached(some, 0, stamps, 3, 7));
+}
+
+TEST(ModelReachLastFootprint, CursorFirstThenSortedIds)
+{
+	const unsigned ids[] = { 40, 10, 30 };
+	std::vector<FootprintId> sorted;
+	ComputeSortFootprintIds(ids, 3, sorted);
+	ASSERT_EQ(3u, sorted.size());
+	EXPECT_EQ(10u, sorted[0].id);
+	EXPECT_EQ(1, sorted[0].index);
+	EXPECT_EQ(40u, sorted[2].id);
+	// [Doruk-Aksoy] The cursor's id is the one asked for, so its place is taken without a search.
+	EXPECT_EQ(2, ComputeLastFootprintOf(&sorted[0], 3, 2, 30, 30));
+	// [Doruk-Aksoy] The cursor names another id, past the end, or before the start, so the sorted ids answer.
+	EXPECT_EQ(0, ComputeLastFootprintOf(&sorted[0], 3, 2, 30, 40));
+	EXPECT_EQ(1, ComputeLastFootprintOf(&sorted[0], 3, 3, 0, 10));
+	EXPECT_EQ(2, ComputeLastFootprintOf(&sorted[0], 3, -1, 30, 30));
+	EXPECT_EQ(-1, ComputeLastFootprintOf(&sorted[0], 3, 0, 40, 20));
+	EXPECT_EQ(-1, ComputeLastFootprintOf(&sorted[0], 3, 0, 40, 99));
+	ComputeSortFootprintIds(ids, 0, sorted);
+	EXPECT_TRUE(sorted.empty());
+	EXPECT_EQ(-1, ComputeLastFootprintOf(NULL, 0, 0, 0, 5));
+}
+
+TEST(ModelReachLastFootprint, EqualIdsKeepTheirOrder)
+{
+	const unsigned ids[] = { 7, 7, 3 };
+	std::vector<FootprintId> sorted;
+	ComputeSortFootprintIds(ids, 3, sorted);
+	EXPECT_EQ(2, sorted[0].index);
+	EXPECT_EQ(0, sorted[1].index);
+	EXPECT_EQ(1, sorted[2].index);
+	EXPECT_EQ(0, ComputeLastFootprintOf(&sorted[0], 3, 5, 0, 7));
 }

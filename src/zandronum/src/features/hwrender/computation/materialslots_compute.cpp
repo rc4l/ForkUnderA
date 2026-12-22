@@ -15,7 +15,29 @@ unsigned ComputeLayerRowWord(int slot)
 
 unsigned ComputeSlotRemapWords()
 {
-	return ComputeLayerRowWord(kMaxMaterialSlots);
+	return ComputeLayerRowWord(kMaxMaterialSlots + kActorLayerRows);
+}
+
+int ComputeActorLayerRow(int actorMaterial)
+{
+	return kMaxMaterialSlots + actorMaterial;
+}
+
+std::string ComputeActorLayerRowDefine(int actorMaterial, int shift)
+{
+	if (actorMaterial < 0 || actorMaterial >= kActorLayerRows) return "";
+	const std::string row = "#define FUA_ACTOR_LAYER_ROW " + std::to_string(ComputeLayerRowWord(ComputeActorLayerRow(actorMaterial)) + kLayerRowCustom / 2) + "u\n";
+	return shift > 0 ? row + "#define FUA_ACTOR_LAYER_SHIFT " + std::to_string(shift) + "\n" : row;
+}
+
+void ComputeOverlayActorLayers(const void *(&layers)[kLayerRowEntries], const void *const *actor, int count, int offset)
+{
+	for (int k = kLayerRowCustom; k < kLayerRowEntries; k++)
+	{
+		const int i = k - kLayerRowCustom;
+		if (i < offset) continue;
+		layers[k] = i - offset < count ? actor[i - offset] : nullptr;
+	}
 }
 
 void ComputeLayerRow(const int (&slots)[kLayerRowEntries], unsigned spare, unsigned (&row)[kLayerRowWords])

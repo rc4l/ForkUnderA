@@ -49,6 +49,7 @@
 #include "doomdef.h"
 #include "doomstat.h"
 #include "v_video.h"
+#include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
 
 #undef Class
 
@@ -95,7 +96,8 @@ size_t s_skipMouseMoves;
 void CheckGUICapture()
 {
 	const bool wantCapture = (MENU_Off == menuactive)
-		? (c_down == ConsoleState || c_falling == ConsoleState || CHAT_GetChatMode() != CHATMODE_NONE)
+		? (c_down == ConsoleState || c_falling == ConsoleState || CHAT_GetChatMode() != CHATMODE_NONE
+			|| zx::keyinput::WantsGui())  // [Doruk-Aksoy] A CLIENTSIDE script's UI mode takes the keys as typing.
 		: (MENU_On == menuactive || MENU_OnNoPause == menuactive);
 
 	if (wantCapture != GUICapture)
@@ -175,14 +177,14 @@ void CheckNativeMouse()
 		else
 		{
 			wantNative = (!m_use_mouse || MENU_WaitKey != menuactive)
-				&& (!IsInGame() || GUICapture || paused || demoplayback);
+				&& (!IsInGame() || zx::keyinput::NativeMouseGui(GUICapture) || paused || demoplayback);
 		}
 	}
 	else
 	{
 		// ungrab mouse when in the menu with mouse control on.
-		wantNative = m_use_mouse
-			&& (MENU_On == menuactive || MENU_OnNoPause == menuactive);
+		wantNative = (m_use_mouse
+			&& (MENU_On == menuactive || MENU_OnNoPause == menuactive)) || zx::keyinput::WantsCursor();
 	}
 
 	I_SetNativeMouse(wantNative);
@@ -430,7 +432,8 @@ void ProcessKeyboardEventInMenu(NSEvent* theEvent)
 			break;
 	}
 
-	if (event.data1 < 128)
+	// [Doruk-Aksoy] A script's UI mode takes the key by its own code, as Windows and SDL send it; the typed character still follows.
+	if (!zx::keyinput::PostUiKey(KEYCODE_TO_DIK[keyCode], event.subtype, event.data3) && event.data1 < 128)
 	{
 		event.data1 = toupper(event.data1);
 
@@ -614,6 +617,17 @@ void ProcessKeyboardFlagsEvent(NSEvent* theEvent)
 	event.data1 = ModifierToDIK(deltaModifiers);
 
 	oldModifiers = modifiers;
+
+	// [Doruk-Aksoy] A script's UI mode takes modifiers as GUI keys, as Windows and SDL send them, never raw to the bindings; Cocoa tells no side apart, so they come as the left keys.
+	if (GUICapture && zx::keyinput::WantsGui())
+	{
+		zx::keyinput::PostUiKey(event.data1, EV_KeyDown == event.type ? EV_GUI_KeyDown : EV_GUI_KeyUp, ModifierFlagsToGUIKeyModifiers(theEvent));
+		// [Doruk-Aksoy] Ups still go raw, as Windows lets them through, so a binding held from before the mode lets go.
+		if (EV_KeyDown == event.type)
+		{
+			return;
+		}
+	}
 
 	// Caps Lock is a modifier key which generates one event per state change
 	// but not per actual key press or release. So treat any event as key down

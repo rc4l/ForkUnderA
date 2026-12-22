@@ -340,7 +340,8 @@ OptionMenu ZA_TextScaling
 	Class "TextScalingMenu"
 
 	Option		"Enable text scaling",	"con_scaletext",				"ScaleValues"
-	Slider		"Text size scalar",		"menu_textsizescalar",			0, 24, 1
+	// [Doruk-Aksoy] 0 is the automatic size, UZDoom's uiscale.
+	Slider		"Text size (0 = automatic)",	"menu_textsizescalar",			0, 24, 1
 	TextField	"Virtual width",		"con_virtualwidth", "con_scaletext"
 	TextField	"Virtual height",		"con_virtualheight", "con_scaletext"
 	Option		"Use screen ratio",		"con_scaletext_usescreenratio",	"YesNo", "con_scaletext"

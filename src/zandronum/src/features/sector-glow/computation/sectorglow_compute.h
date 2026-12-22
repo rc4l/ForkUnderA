@@ -19,6 +19,17 @@ struct Glow
 	bool on;
 };
 
+// [Doruk-Aksoy] A flat's own GLDEFS glow: whether it glows, its colour (0 to 1) and height.
+struct FlatGlow
+{
+	bool glows;
+	float color[3];
+	float height;
+};
+
+// [Doruk-Aksoy] Whether two flat glows light alike.
+bool ComputeSameFlatGlow(const FlatGlow &a, const FlatGlow &b);
+
 // [Doruk-Aksoy] One plane's glow, UZDoom's GetWallGlow for it: the flat's GLDEFS glow unless overridden, an override glowing while its height is above 0;
 // each plane on its own, where UZDoom lets a floor override with no height drop the ceiling's glow too.
 Glow ComputePlaneGlow(unsigned color, float height, bool flatGlows, const float flatColor[3], float flatHeight);

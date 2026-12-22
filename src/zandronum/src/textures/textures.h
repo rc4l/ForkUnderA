@@ -1,6 +1,7 @@
 #ifndef __TEXTURES_H
 #define __TEXTURES_H
 
+#include <vector>
 #include "doomtype.h"
 
 struct FloatRect
@@ -168,10 +169,17 @@ class FTexture
 {
 public:
 	static FTexture *CreateTexture(const char *name, int lumpnum, int usetype);
+	// [Doruk-Aksoy] The bytes of a graphic's start its probe unpacks: a PNG's chunks before its pixels, a palette and its alphas among them.
+	static const long ProbePrefixBytes = 2048;
 	static FTexture *CreateTexture(int lumpnum, int usetype);
+	// [Doruk-Aksoy] features/lump-ahead: as above, probed from `start`, the lump's first bytes already read.
+	static FTexture *CreateTexture(int lumpnum, int usetype, std::vector<unsigned char> &&start);
 	virtual ~FTexture ();
 
 	SWORD LeftOffset, TopOffset;
+	// [Doruk-Aksoy] Where SPROFS places this picture as a world or weapon sprite, once bSpriteOffsets is set (features/sprite-offsets).
+	SWORD SpriteLeftOffset, SpriteTopOffset;
+	bool bSpriteOffsets;
 
 	BYTE WidthBits, HeightBits;
 
@@ -232,17 +240,25 @@ public:
 	virtual const BYTE *GetPixels () = 0;
 	
 	virtual int CopyTrueColorPixels(FBitmap *bmp, int x, int y, int rotate=0, FCopyInfo *inf = NULL);
-	// [Doruk-Aksoy] Reads the picture's file on the calling thread for DecodeAhead, true when something was read; only a PNG reads ahead.
-	virtual bool ReadAhead() { return false; }
-	// [Doruk-Aksoy] Decodes what ReadAhead read, on any thread, for the next CopyTrueColorPixels to take.
+	// [Doruk-Aksoy] The lump DecodeAhead's file is, for features/lump-ahead to read on the pool; -1 for none.
+	virtual int ReadAheadLump() const { return -1; }
+	// [Doruk-Aksoy] Takes `source` (the whole of ReadAheadLump, NULL where it was not read) or reads the picture's file on the calling thread for DecodeAhead, true when it has one; only a PNG reads ahead.
+	virtual bool ReadAhead(std::vector<unsigned char> *source = NULL) { return false; }
+	// [Doruk-Aksoy] Decodes what ReadAhead read, on any thread, for every CopyTrueColorPixels until DropAhead.
 	virtual void DecodeAhead() {}
-	// [Doruk-Aksoy] Frees a decode CopyTrueColorPixels did not take.
+	// [Doruk-Aksoy] Frees what ReadAhead and DecodeAhead hold.
 	virtual void DropAhead() {}
+	// [Doruk-Aksoy] True when DecodeAhead's picture waits, so the next CopyTrueColorPixels reads no file and may run on any thread.
+	virtual bool DecodedAhead() const { return false; }
+	// [Doruk-Aksoy] Appends the pictures CopyTrueColorPixels reads, to decode ahead: itself, or a composite's untranslated parts.
+	virtual void AheadPictures(std::vector<FTexture *> &out) { out.push_back(this); }
 	int CopyTrueColorTranslated(FBitmap *bmp, int x, int y, int rotate, FRemapTable *remap, FCopyInfo *inf = NULL);
 	virtual bool UseBasePalette();
 	virtual int GetSourceLump() { return SourceLump; }
 	virtual FTexture *GetRedirect(bool wantwarped);
 	virtual FTexture *GetRawTexture();		// for FMultiPatchTexture to override
+	// [Doruk-Aksoy] The texture whose pixels a material of this one shows: its redirect, or a composite identical to it (FindCompositeTwins).
+	virtual FTexture *GetPixelSource() { return GetRedirect(false); }
 
 	virtual void Unload () = 0;
 
@@ -295,6 +311,9 @@ public:
 		Height = BaseTexture->GetHeight();
 		TopOffset = BaseTexture->TopOffset;
 		LeftOffset = BaseTexture->LeftOffset;
+		SpriteTopOffset = BaseTexture->SpriteTopOffset;
+		SpriteLeftOffset = BaseTexture->SpriteLeftOffset;
+		bSpriteOffsets = BaseTexture->bSpriteOffsets;
 		WidthBits = BaseTexture->WidthBits;
 		HeightBits = BaseTexture->HeightBits;
 		xScale = BaseTexture->xScale;
@@ -338,7 +357,7 @@ public:
 
 	struct MiscGLInfo
 	{
-		FMaterial *Material[2];
+		FMaterial *Material[3];   // [Doruk-Aksoy] plain, framed, and the framed sprite cut to what its quad shows
 		FTexturePixels *SystemTexture[2];
 		FTexture *Brightmap;
 		PalEntry GlowColor;
@@ -471,6 +490,7 @@ public:
 	bool AreTexturesCompatible (FTextureID picnum1, FTextureID picnum2);
 
 	FTextureID CreateTexture (int lumpnum, int usetype=FTexture::TEX_Any);	// Also calls AddTexture
+	FTextureID CreateTexture (int lumpnum, int usetype, std::vector<unsigned char> *start);   // [Doruk-Aksoy] features/lump-ahead: probed from its start where read ahead (non-NULL)
 	FTextureID AddTexture (FTexture *texture);
 	void ReserveHeadroom (unsigned int amount);   // [rc4l] room for amount more textures before the arrays move, made between tics
 	FTextureID GetDefaultTexture() const { return DefaultTexture; }
@@ -649,6 +669,9 @@ public:
 };
 
 extern FTextureManager TexMan;
+
+// [Doruk-Aksoy] Points each composite identical to an earlier one at that one's pixels, once every texture is in (fua_share_composites).
+void FindCompositeTwins();
 
 #endif
 

@@ -18,9 +18,9 @@ test("the map holds one of each stack point, both well inside the cull, and the 
   assert.ok(buildStackPk3().toString("latin1").includes("maps/MAP01.wad"));
 });
 
-test("the configs are legacy, then level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3]);
+test("the config is level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
 });
 
 test("stackFaults wants one row for each point, its own copy or a mirror", () => {

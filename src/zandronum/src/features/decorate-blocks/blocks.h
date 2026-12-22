@@ -66,6 +66,10 @@ bool IsBlockState(const FState *state);
 // [Doruk-Aksoy] How many action calls a block frame makes, wherever they are in it.
 int BlockCallCount(const FState *state);
 
+// [Kaori-Chani] Whether a block frame does what a mirror refuses besides its calls: gates a line
+// special, or returns a state no call of it jumped to.
+bool BlockMirrorRefuses(const FState *state);
+
 // [Doruk-Aksoy] A block frame's call i as a frame of its own, with the call's function and parameters.
 FState BlockCallState(const FState *state, int i);
 

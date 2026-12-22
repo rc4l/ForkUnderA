@@ -131,13 +131,21 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     two packets, leaving a far mirror's turn to the traffic rather than to the clock. The
     phase count is two, not the reference's eight, because the reference advanced per drawn
     frame at around 140 fps and so refreshed a far mirror about 18 times a second; eight
-    phases off a 35 Hz tic clock would give 4.4, where two give 17.5.
+    phases off a 35 Hz tic clock would give 4.4, where two give 17.5. A FAR mirror 2 tics and
+    2 frames past its last refresh is refreshed whatever its phase (`ComputeFarSkips`), as
+    frames of two tics each would hold the tic's parity and leave one phase's mirrors
+    unrefreshed, while at high rates its whole off tic is still skipped.
   - A mirror resting in a final state that the wire's state leads to stays there only while the
     wire runs forward toward it (`ghost_HoldsTerminal`, `ComputeTerminalHold`). A server that went
     back up that chain entered the sequence again in code, as a walking player's `PlayRunning`
     enters See from Spawn, so the mirror takes the record, even on the rest's own frame. ZDoom
     Wars' players, whose See runs once into `PLAY A -1`, otherwise slid on frame A on every other
     client at levels 2 and 3 (`netrunanim`).
+  - A mirror never agrees with a record while it rests at zero tics (`ComputeMirrorAgrees`).
+    `Spawn()` leaves an actor on a zero-tic first frame until its first Tick, which a mirror
+    never runs, so a decoration whose `XXXX A 0` first frame shows its loop's frame was judged
+    to be tracking and never animated, and the client-side spawners in its loop never ran
+    (DnD's torches). The record now puts it on the wire's state (`netzerotic`).
 - `localpred.{h,cpp}`: the local player's block read against the prediction it replaces —
   the shadow of each block, the comparison at the slot the replay is about to read, the
   reconciliation error and correction arrival censuses, and their report. `cl_pred.cpp` and
@@ -630,6 +638,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     any events setting (`ComputeCosClientMakes`), as either would double them. Before the mirror
     ran it, a Revenant's tracer smoked on no client at either level (`netmirrorworld` part I), and
     on a client `A_Tracer` returns before it steers, so running it on a mirror moves nothing.
+    Its one tic in four reads the server's game tic on both ends (`TracerTic`), so a mirror
+    smokes the tracers the server steers, on its tics (`nettracersmoke`).
   - **A mirror runs `A_ClientsideACSExecute`,** through the same owed ring, so a frame passed
     between records runs its `CLIENTSIDE` script once; the action itself does nothing for a name
     that is not `CLIENTSIDE`. A computed name, and an argument that calls a special or `CallACS`,
@@ -642,7 +652,22 @@ Each hook is one call from a stock file into the module, listed here as it lands
     A new mirror in an animating tier runs the calls of the zero-tic chain its first record's state
     ends, the spawn's (a NoDelay frame's included) or a missile's death entry's, when the server
     entered it within `SNAP_ENTRY_WINDOW` (8) tics (`ms_RunEntryScripts`, `ComputeMirrorEntryRun`);
-    `g_msEntryRan` keeps each id's last run, so a mirror made again never runs that entry twice.
+    `g_msEntryRan` keeps each id's last run, so a mirror made again never runs that entry twice,
+    and each run enters the mirror's ring as run, so a resync of that run never repeats it.
+  - **A mirror runs `A_CheckSightOrRange` and `A_CheckRange`,** the range checks a 3.3 client ran
+    on its own copy with no server send (`IsMirrorCheckState`), so a looping effect they gate stops
+    on a client no player is near (`netrangegate`), a remote player measured from its mirror
+    (`DrawnPlayerActor`). A check frame is an action frame: the mirror holds at it until a snapshot
+    confirms its tic and runs it once a server tic (`ms_RunsAhead`, `ms_RunsOnce`), and its jump runs
+    only the spawners on the way, a jump to a chain that ends refused, which `SetState` would destroy
+    the mirror at, the mirror holding the check's frame until the leave as the advance holds a chain's
+    end (`MirrorTakesJump`, `ComputeMirrorTakesJump`; netrangegate's ending decoration).
+    The walk (`ms_EntryScripts`, `ComputeEntryPath`) also takes the jumps a frame's action names in its
+    state-label arguments (`StateJumpTargets`, `ComputeStateArgSlots`), as a base class's Spawn jumps to
+    a label its subclass defines, keeping the path that reaches the record's state; a mirror follows
+    them only at level 3, since below it the server's legacy frame for the jump runs the frame on the
+    legacy copy (`ComputeEntryFollowsJumps`). A cosmetic copy made in a later state than its spawn
+    (`cos_RunEntryScripts`, a held +NONETID puff's) runs the same walk's calls before `SetState`.
     Before this a zero-tic Spawn chain or NoDelay frame never ran on a mirror. The classifier takes
     it as cosmetic for a `CLIENTSIDE` script, as it takes `ACS_NamedExecute` on map 0
     (`ComputeCosScriptCall`). Before this, no client ran it at level 2 or 3 and a cosmetic class
@@ -978,8 +1003,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     copy behind a mirror (`STFL_SNAPGHOSTHIDDEN`) is not made visible or touchable and does
     not run its state -- the record drives what is drawn. Only its sound and fog are made, at
     the ghost's position through `GhostPosition`, since the hidden copy has not moved with it.
-  - Known limit: an id-less spawn carries no material or uniform, so a modded effect class
-    with either set arrives plain under the gate. The property unit decides that.
+  - A routed copy off its class's material or holding uniforms when its event would go takes
+    a NetID and enters by snapshot instead, as the TID rule's do, and the props carry its look
+    (`snap_CosDressRoutes`, netdressedcopy).
   - Upstream, not this unit: `cl_main.cpp`'s `TeleportThing` handler spawns a hard-coded
     `ATeleportFog`, ignoring the per-actor `TeleFogSourceType`/`TeleFogDestType` the server
     honours, so gate-off a mod's own fog class already shows wrong on every client. Under the
@@ -1024,8 +1050,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     keep a whole degree exact; the BAM's top 16 bits would draw 30 as 30.001. A child that sets
     them through `AAPTR_MASTER` reaches the mirror this way, a pointer no client holds
     (`decorateuzdoom`'s `ZxLiveViewMaster` and `ZxLiveSpriteMaster`).
-  - With these the body is at 252 of the 255 its length byte counts: a further field needs the
-    length widened first.
+  - With these the body came to 252 of the 255 a length byte counts; v39's wide length
+    (`SNAP_EVLEN_WIDE`) has since lifted that limit, so a further field needs no widening.
   - Only what the entity holds away from its class travels: a flag left out means the class
     default, which a mirror spawned from that class already has. A class's material is the one
     its DECORATE `fua_Material` names, resolved as `InitActor` resolves it, on both ends: the
@@ -1062,6 +1088,14 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `Effect` call, which notes the projectile around it, so the cosmetic route knows a spawn there
   is its trail. `EmulateQuietFastStep` (features/swept-missiles) calls it the same way for the
   quiet steps the sweep skips, which in open space are most of them.
+- `p_mobj.cpp`, `AActor::SetState`: `NoteDetour` while `g_bSnapDetourWatch` is up, a level-3
+  server's zero-tic detour from outside the actor's tick, such as `Thing_Activate` through a
+  switchable's Active back to its loop, which no record shows and no legacy command tells. The
+  per-client pass sends it as `SNAPEV_DETOUR`, beside a branch too, and the mirror goes through the
+  same `SetState` on the tic its server copy ran it, its spawners alone and each once for that tic
+  (`ghost_RunDetour`, `netdetour`).
+- `thingdef/thingdef_codeptr.cpp`, `DoJump`: `MirrorTakesJump`, so a mirror's range check never jumps
+  to a chain that ends, and holds its frame instead.
 - `p_mobj.cpp`, `AActor::Tick`: `MakesSmokeTrails` before the rocket and grenade smoke, which a
   server skips.
 - `p_spec.cpp`, `P_SpawnSpecials`: `sector->SavedTimedDoor` beside each of the two timed-door
@@ -1220,3 +1254,30 @@ runs by hand.
 `snap_fuzz_wide_reference_matches` holds those bytes to the committed `ref-wide.csnap`, so the
 generator and the shipped file cannot drift apart. Reshipping it is a deliberate act: the two
 digests in `refdump_test.cpp` move with it.
+
+## Dev tools
+
+`fua_snap_debug_jumplog` (dev mode, off by default) prints a `[jumpdraw]` line, with the game tic
+it ran on, for each draw a mirror must make as the server did. A scenario sets it with the server's
+cheats on, and nettracersmoke, netmirroronce, netmirrorworld (part K) and netmirroruservar save its
+lines under `FUA_JUMPLOG=1`, a file a machine, each named on the result line.
+
+- **Synced draws**, on both ends: each `A_Jump` draw (`JumpDrawScope`) with its net id, tic, call
+  number and pick. netjumpdraw turns the log on at level 3 and judges each mirror's picks by them,
+  in four lanes: a plain `A_Jump`, a `random()` chance, a block's returned jump and a class that
+  spawns nothing, each mirror drawing for all.
+- **Tracer gates**, `tracer`, on both ends: each `A_Tracer` gate (`TracerTic`: the server's, a
+  mirror's or the level clock) with the id, tic and whether it smokes; nettracersmoke sums them by
+  tracer.
+- **A mirror's steps**, on a client: each record's verdict on its ring (`verdict`: state, age and
+  newest server tic), each run-once decision (`once state`: state, draw tic and whether it runs)
+  and each spawn replay's tics (`spawn replay`); nettracersmoke orders them with the gates.
+- **Looks**, on a client: a looks tic that doesn't step on by the client tics since (`looks tic`:
+  the tic it came from, those tics, and the clock model's tic and spread), and the model's trust as
+  it changes (`looks model trusted`); netinterplooks' snap3jitter config turns the log on for them.
+- **User variables**, on a mirror whose user words props carry: a `user write` line for each write
+  (state, tic and where the tic came from, the told tic, clock and newest, and whether it ran), a
+  `user set` line as a set is kept, held and applied (its tic, the clock and the words), and a
+  `user record` line for each record's set (the setter frames it passes, which only a behind
+  verdict runs); the server prints `user set read` as a pump reads a set's words.
+  netmirroruservar saves them beside its `[snap] mirror user writes` line.
