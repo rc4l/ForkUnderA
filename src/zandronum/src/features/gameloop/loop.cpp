@@ -235,6 +235,7 @@ bool GameThreadFrame()
 	// before reaching, so the report covers the loop a default client actually runs.
 	zx::ticpacing::Tick ((unsigned int)gametic);
 
+	bool tookBack = false;
 	if (TicInFlight ())
 	{
 		ServeAsks ();
@@ -249,11 +250,15 @@ bool GameThreadFrame()
 		}
 		// [Doruk-Aksoy] Its fill waits for the frame's own, after Net_TicsDue reads the clock and any catch-up tic runs: a DnD client paid two 13 ms fills in such a frame, which ran past the next tic's slot and owed a tic again, every other tic inline.
 		FinishTic (false);
-		D_RunHandoffWork ();
+		tookBack = true;
 	}
 	const int owed = g_owed;
 	g_owed = 0;
-	if (!ThreadedNow ()) return false;
+	if (!ThreadedNow ())
+	{
+		if (tookBack) { zx::gamecopy::FillMap (); D_RunHandoffWork (); }
+		return false;
+	}
 
 	// [rc4l] The handoff: input and the clock, the catch-up tics that fit kInlineCatchUpMs inline, then the frame's view of the game and the next tic started; the rest wait for the game thread, a handoff each, with frames drawn beside them.
 	// [Doruk-Aksoy] Fua_debug_holdtics runs no tic while frames go on, the last tic's motion kept, unlike a pause.
@@ -262,6 +267,8 @@ bool GameThreadFrame()
 	const int inlineTics = ComputeInlineCatchUp (due - 1, g_lastPlaysimNs.load (std::memory_order_relaxed) / 1e6, kInlineCatchUpMs);
 	ZX_COUNT ("handoff/inline_catchup", "tics", inlineTics);
 	CatchUp (inlineTics);
+	// [Doruk-Aksoy] The handoff's work after the frame's one fill, as it ran after the take-back's: its RPCs read the client's mirrors, which GhostFrame places only in a fill.
+	if (tookBack) { zx::gamecopy::FillMap (); D_RunHandoffWork (); }
 	if (due >= 1 && ThreadedNow ())
 	{
 		D_PrepareDisplay (false);
