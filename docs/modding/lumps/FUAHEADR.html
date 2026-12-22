@@ -37,7 +37,8 @@ game to go back to, <em>Continue</em> (<em>Disconnect</em> while online). A <cod
 it matches the mod's own menus. Every <code>FUAHEADR</code> lump is read in load order, each one over the last, so a later
 mod changes only the keys it names. Keywords ignore case. <code>//</code> and <code>/* */</code> are comments, and
 semicolons and commas between values are optional.</p>
-<pre><code>zoom 125
+<pre><code>visible true
+zoom 125
 font &quot;SmallFont&quot;
 
 bar
@@ -74,6 +75,8 @@ from <code>FONTDEFS</code>. An unknown font is printed in the console and the ba
 </ul>
 <h3 id="keys">Keys</h3>
 <ul>
+<li><code>visible</code>: <code>false</code> takes the bar off every menu, and the menus are no longer moved down to clear it.
+Its tabs join the main menu instead (<a href="#own-menu">below</a>). The default is <code>true</code>.</li>
 <li><code>zoom</code>: the bar's size as a whole percentage, from <code>50</code> to <code>400</code>. The pills, the labels and
 the menus below all move with it. The default is <code>125</code>.</li>
 <li><code>font</code>: the labels' font. The pills grow to fit a tall font, and the menus below move down to clear the
@@ -93,6 +96,82 @@ and the tab is drawn like the others.</li>
 <li><code>tab mainmenu</code>, <code>tab online</code>, <code>tab continue</code>: the tab's <code>label</code>. The Continue tab
 also takes <code>disconnect</code>, its label while connected to a server.</li>
 </ul>
+<h3 id="pictures">Pictures</h3>
+<p>Any of the bar can be drawn from the mod's own graphics instead. A picture is named as MENUDEF names one: a
+lump such as <code>M_HOME</code>, or a graphic in a pk3's <code>graphics/</code> folder. A picture that does not exist is
+printed in the console and left out, so the bar draws as it would without it.</p>
+<pre><code>bar { picture &quot;M_HDRBAR&quot; tile }
+
+pill normal { left &quot;M_PILLL&quot;  middle &quot;M_PILLM&quot;  right &quot;M_PILLR&quot; }
+pill hot    { left &quot;M_PILLHL&quot; middle &quot;M_PILLHM&quot; right &quot;M_PILLHR&quot; }
+
+tab mainmenu { picture &quot;M_HOME&quot;  picturehot &quot;M_HOMEH&quot; }
+tab continue { picture &quot;M_CONT&quot;  disconnectpicture &quot;M_LEAVE&quot; }
+</code></pre>
+<ul>
+<li><code>bar</code> <code>picture</code>: replaces the bar's gradient. <code>tile</code> (the default) repeats it across the bar,
+each copy scaled to the bar's height; <code>stretch</code> draws one copy across the whole width. The <code>edge</code> line
+is still drawn over it; give it an opacity of <code>0</code> to hide it.</li>
+<li><code>pill</code> <code>left</code>, <code>middle</code>, <code>right</code>: replace a pill's gradient. The end pictures keep their
+shape at the pill's height and the middle one is stretched between them, so one set fits a label of any length.
+<code>middle</code> alone stretches over the whole pill, and end pictures need a <code>middle</code>. A state without
+pictures uses the <code>normal</code> ones. <code>reach</code> colours only gradient pills.</li>
+<li><code>tab</code> <code>picture</code>: drawn in place of the tab's label, at its own size, and the pill and the bar grow to
+fit it. <code>picturehot</code> and <code>picturelit</code> replace it under the cursor and on the current section, in the
+same space. A tab that cannot be used draws its picture half faded. The Continue tab also takes
+<code>disconnectpicture</code>, its picture while connected to a server; without one it shows its label then.</li>
+</ul>
+<h3 id="own-menu">Tabs in the main menu</h3>
+<p>With <code>visible false</code>, the bar's tabs become items of the main menu, the stock one or the mod's own
+<code>MainMenu</code>: <em>Continue</em> (<em>Disconnect</em> while online) above its first item, and <em>Play Online!</em>
+after it. They are written in the menu's font and colours, carry the labels set under <code>tab</code>, and each takes
+the first letter of its label that no other item uses as its key.</p>
+<p>A mod that wants them elsewhere places them itself. A MENUDEF item that opens one of these names does what the tab
+does, and a main menu with any of them gets none added:</p>
+<pre><code>// FUAHEADR
+visible false
+
+// MENUDEF
+ListMenu &quot;MainMenu&quot;
+{
+    TextItem &quot;Resume Game&quot;,  &quot;r&quot;, &quot;fua_Continue&quot;
+    TextItem &quot;Leave Server&quot;, &quot;l&quot;, &quot;fua_Disconnect&quot;
+    TextItem &quot;New Game&quot;,     &quot;n&quot;, &quot;PlayerclassMenu&quot;
+    TextItem &quot;Play Online&quot;,  &quot;p&quot;, &quot;fua_PlayOnline&quot;
+    TextItem &quot;Options&quot;,      &quot;o&quot;, &quot;OptionsMenu&quot;
+}
+</code></pre>
+<ul>
+<li><code>fua_PlayOnline</code>: opens the server browser. In a game started offline it is refused, as the tab is.</li>
+<li><code>fua_Continue</code>: goes back to the game. A list menu shows the item only while there is a game to go back to
+and no server is joined.</li>
+<li><code>fua_Disconnect</code>: leaves the server. A list menu shows the item only while connected.</li>
+</ul>
+<p>A hidden item cannot be selected or reached with its key, and the items below it move up into its row. An option
+menu always shows these items; there one that cannot be used plays the menu's refusal sound. Other ports have no
+menus by these names, so a mod that runs elsewhere too should keep the bar there or leave these items out.</p>
+<h3 id="sample">Sample</h3>
+<p>The two lumps below are the ones the engine's own test loads (<code>tools/fuactl/scenarios/headeractions.mjs</code>).
+Save them as <code>fuaheadr.txt</code> and <code>menudef.txt</code> in the root of a pk3, or as lumps of a wad, and
+load it with any IWAD. In a game, the main menu then has no bar above it and shows <em>Net Play</em> after
+<em>New Game</em>, while <em>Continue</em> stays out of it. <code>openmenu SampleMenu</code> in the console opens the
+mod's own menu, where the hidden <em>Resume Game</em> and <em>Leave Server</em> rows close up, so <em>Options</em> sits
+right under <em>Play Online</em>.</p>
+<p><code>FUAHEADR</code>:</p>
+<pre><code>visible false
+tab online { label &quot;Net Play&quot; }
+</code></pre>
+<p><code>MENUDEF</code>:</p>
+<pre><code>ListMenu &quot;SampleMenu&quot;
+{
+  Position 100, 50
+  LineSpacing 16
+  TextItem &quot;Play Online&quot;, &quot;p&quot;, &quot;fua_PlayOnline&quot;
+  TextItem &quot;Resume Game&quot;, &quot;r&quot;, &quot;fua_Continue&quot;
+  TextItem &quot;Leave Server&quot;, &quot;l&quot;, &quot;fua_Disconnect&quot;
+  TextItem &quot;Options&quot;, &quot;o&quot;, &quot;OptionsMenu&quot;
+}
+</code></pre>
 <h3 id="errors">Errors</h3>
 <p>A lump with an error is printed in the console with its line number, and the whole lump is ignored. The game still
 loads, and the lumps before it still apply.</p>
@@ -100,7 +179,7 @@ loads, and the lumps before it still apply.</p>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../gldefs/Post-process_shaders.html"><span>Previous</span>Post-process shaders in GLDEFS</a><a class="pn next" href="../lumps/MAPINFO.html"><span>Next</span>MAPINFO</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/FUAHEADR.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#pictures">Pictures</a></li><li class="l3"><a href="#own-menu">Tabs in the main menu</a></li><li class="l3"><a href="#sample">Sample</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

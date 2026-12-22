@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildHeaderStyleWad, redRowsFrom, judgeHeaderStyleFrom, STYLE, BROKEN } from "../scenarios/headerstyle.mjs";
+import { buildHeaderStyleWad, rowsMatching, isRed, judgeHeaderStyleFrom, STYLE, BROKEN } from "../scenarios/headerstyle.mjs";
 
 const LOG = "headerstyle.wad:FUAHEADR, line 3: unknown keyword 'bogus'; this FUAHEADR is ignored.\n";
 const text = (t, y) => ({ x: 100, y, w: 40, text: t });
@@ -21,9 +21,9 @@ test("the wad carries the style lump before the broken one", () => {
 });
 
 test("red rows are counted down the left edge until the first other colour", () => {
-  assert.equal(redRowsFrom(frame(8, 20, 7)), 7);
-  assert.equal(redRowsFrom(frame(8, 20, 0)), 0);
-  assert.equal(redRowsFrom(frame(8, 20, 20)), 20);
+  assert.equal(rowsMatching(frame(8, 20, 7), isRed), 7);
+  assert.equal(rowsMatching(frame(8, 20, 0), isRed), 0);
+  assert.equal(rowsMatching(frame(8, 20, 20), isRed), 20);
 });
 
 test("a styled bar with its labels, a menu below it and the broken lump reported passes", () => {

@@ -329,6 +329,8 @@ protected:
 
 public:
 	bool mEnabled;
+	// [Doruk-Aksoy] How far the item is moved up to close the gap of a hidden fua_ item above it.
+	int mFuaShift = 0;
 
 	FListMenuItem(int xpos = 0, int ypos = 0, FName action = NAME_None)
 	{
@@ -337,6 +339,9 @@ public:
 		mAction = action;
 		mEnabled = true;
 	}
+
+	int GetX() const { return mXpos; }
+	int GetY() const { return mYpos; }
 
 	virtual ~FListMenuItem();
 

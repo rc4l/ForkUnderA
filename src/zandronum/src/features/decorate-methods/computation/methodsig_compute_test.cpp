@@ -156,6 +156,10 @@ TEST(MethodArgs, StopAtTheFirstUnreadableParameter)
 	EXPECT_EQ(0u, ComputeMethodMinArgs(t));
 	EXPECT_EQ(1u, ComputeMethodMaxArgs(t));
 	EXPECT_EQ(0u, ComputeMethodMaxArgs(ComputeMethodSignature("void G()")));
+	// [Doruk-Aksoy] A call stops passing arguments at Spawn's vector, as UZDoom's parser does.
+	const MethodSignature spawn = ComputeMethodSignature("Actor Spawn(class<Actor> type, vector3 pos = (0,0,0), int replace = NO_REPLACE)");
+	EXPECT_EQ(kKindObject, spawn.result);
+	EXPECT_EQ(1u, ComputeMethodMaxArgs(spawn));
 }
 
 TEST(MethodArgs, WordsAreNamesStringsSoundsColoursAndClasses)

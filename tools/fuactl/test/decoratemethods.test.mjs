@@ -3,7 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { CHECKS, KIT_HOLDS, MF, NOOP_CALLS, buildDecorate, buildMap, checkSpot, checksFor, judgeHeld, judgeRows, onlineChecks, runInUzdoom, ROOM_SIZE, FIRST_NUM } from "../scenarios/decoratemethods.mjs";
+import { CHECKS, KIT_HOLDS, MF, NOOP_CALLS, SECRETS_SCRIPT, buildDecorate, buildMap, checkSpot, checksFor, judgeHeld, judgeLevel, judgeRows, judgeSpawned, onlineChecks, runInUzdoom,
+  ROOM_SIZE, FIRST_NUM } from "../scenarios/decoratemethods.mjs";
+import { PCD } from "../src/acs.mjs";
 import { actorDef, checkActor, checksDecorate, judgeMarkers, judgeLogVerdicts, verdictLine, endsSequence } from "../src/decoratechecks.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 
@@ -84,7 +86,7 @@ test("the noops check calls every method the engine lists as doing nothing, each
   const src = fs.readFileSync(new URL("../../../src/zandronum/src/features/decorate-methods/computation/methodnoops_compute.cpp", import.meta.url), "utf8");
   const declared = [...src.matchAll(/^\t"[^"(]*?(\w+)\(/gm)].map((m) => m[1]);
   const called = NOOP_CALLS.map((c) => c.match(/^\w+/)[0]);
-  assert.equal(declared.length, 80);
+  assert.equal(declared.length, 67);
   assert.deepEqual([...called].sort(), [...declared].sort());
   const states = CHECKS.find((c) => c.id === "noops").states;
   for (const call of NOOP_CALLS) assert.ok(states.includes(`TNT1 A 0 ${call}`), call);
@@ -109,4 +111,38 @@ test("PR 4's checks each judge their own row or marker, and the noops check no l
   for (const id of ids) assert.ok(CHECKS.some((c) => c.id === id && !c.fua), id);
   const noops = CHECKS.find((c) => c.id === "noops").states.join("\n");
   for (const name of ["AddZ", "SetStateLabel", "CheckBossDeath", "Destroy", "Thrust"]) assert.doesNotMatch(noops, new RegExp(`\\b${name}\\(`), name);
+});
+
+test("the spawn judge counts each held class by side, wants its rows as it says, and a client's named fields as the server's", () => {
+  const checks = [{ id: "s", what: "at origin", held: [{ cls: "ZxMSpawnee", n: 1, row: (r) => r.x === 0 }] },
+    { id: "l", what: "local", held: [{ cls: "ZxMLocal", n: { offline: 1, server: 0, client: 1 } }] },
+    { id: "b", what: "bolt", held: [{ cls: /^ZxMBolt[AB]$/, n: 1, same: ["vx"] }] }];
+  const server = [{ c: "ZxMSpawnee", x: 0 }, { c: "ZxMBoltA", vx: 2 }];
+  assert.deepEqual(judgeSpawned(server, checks, "server"), []);
+  assert.deepEqual(judgeSpawned([...server, { c: "ZxMLocal" }], checks, "client", server), []);
+  assert.deepEqual(judgeSpawned([{ c: "ZxMSpawnee", x: 5 }, { c: "ZxMLocal" }, { c: "ZxMBoltB", vx: 1 }], checks, "client", server),
+    ["s: ZxMSpawnee unlike at origin", "b: ZxMBoltB unlike the server's (vx 1, server 2)"]);
+  assert.deepEqual(judgeSpawned([{ c: "ZxMLocal" }], checks, "server"), ["s: 0 ZxMSpawnee, not 1", "l: 1 ZxMLocal, not 0", "b: 0 /^ZxMBolt[AB]$/, not 1"]);
+  assert.deepEqual(judgeSpawned([...server, { c: "ZxMLocal" }], checks, "client", []), [], "a server holding none leaves the fields unjudged");
+});
+
+test("the level judge reads sim.tic and wants sparks near a sparks check on the sides that draw them", () => {
+  const sparks = CHECKS.find((c) => c.sparks), secret = CHECKS.find((c) => c.level);
+  const at = checkSpot(CHECKS.indexOf(sparks));
+  const near = [{ x: at.x + 10, y: at.y - 20 }], far = [{ x: at.x + 300, y: at.y }];
+  assert.deepEqual(judgeLevel({ foundsecrets: 1 }, near, CHECKS, "client"), []);
+  assert.deepEqual(judgeLevel({ foundsecrets: 1 }, far, CHECKS, "server"), []);
+  assert.deepEqual(judgeLevel({ foundsecrets: 0 }, far, CHECKS, "offline"), [`${sparks.id}: 0 sparks near it, some wanted`, `${secret.id}: sim.tic unlike ${secret.what}`]);
+  assert.deepEqual(judgeLevel(null, near, CHECKS, "server"), [`${sparks.id}: 1 sparks near it, none wanted`, `${secret.id}: sim.tic unlike ${secret.what}`]);
+});
+
+test("PR 5's checks are UZDoom's too, the map placing their pool and client-side things, the noops check no longer calling them", () => {
+  const ids = ["spawn", "clientside", "missiles", "missilespawn", "dirt", "splash", "effects", "secret"];
+  for (const id of ids) assert.ok(CHECKS.some((c) => c.id === id && !c.fua), id);
+  const map = buildMap(false);
+  for (const c of CHECKS.filter((k) => k.place)) for (const p of c.place) assert.ok(map.things.some((t) => t.type === p.num), `${c.id} places ${p.cls}`);
+  assert.ok(map.sectors.some((s) => s.texturefloor === "FWATER1"), "the splash check's pool");
+  assert.equal(SECRETS_SCRIPT.code.at(-1), PCD.TERMINATE);
+  const noops = CHECKS.find((c) => c.id === "noops").states.join("\n");
+  for (const name of ["Spawn", "SpawnMissileAngle", "SpawnDirt", "HitFloor", "GiveSecret", "ACS_ScriptCall"]) assert.doesNotMatch(noops, new RegExp(`\\b${name}\\b`), name);
 });

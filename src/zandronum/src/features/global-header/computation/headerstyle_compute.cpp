@@ -178,6 +178,15 @@ private:
 		return false;
 	}
 
+	// [Doruk-Aksoy] Consumes the next token when it is the word `w`, so a value can take an optional trailing word.
+	bool TakeWord(const char *w)
+	{
+		if (m_Pos >= m_Tokens.size() || m_Tokens[m_Pos].symbol || !Same(m_Tokens[m_Pos].text, w))
+			return false;
+		++m_Pos;
+		return true;
+	}
+
 	bool PeekSymbol(char c) const
 	{
 		return m_Pos < m_Tokens.size() && m_Tokens[m_Pos].symbol && m_Tokens[m_Pos].text[0] == c;
@@ -308,6 +317,8 @@ private:
 		}
 		if (Same(key, "font"))
 			return Text(m_Style.font, "font name");
+		if (Same(key, "visible"))
+			return Bool(m_Style.visible);
 		if (Same(key, "bar"))
 			return BarBlock();
 		if (Same(key, "pill"))
@@ -330,8 +341,22 @@ private:
 				return Color(m_Style.barBottom, true);
 			if (Same(key, "edge"))
 				return Color(m_Style.edge, true);
+			if (Same(key, "picture"))
+				return BarPicture();
 			return Unknown(key, "bar");
 		});
+	}
+
+	// [Doruk-Aksoy] `picture NAME [tile|stretch]`, tiled unless it says stretch.
+	bool BarPicture()
+	{
+		if (!Text(m_Style.barPicture, "picture name"))
+			return false;
+		if (TakeWord("stretch"))
+			m_Style.barTile = false;
+		else if (TakeWord("tile"))
+			m_Style.barTile = true;
+		return true;
 	}
 
 	bool PillBlock()
@@ -356,15 +381,24 @@ private:
 		if (look == NULL)
 			return Fail("unknown pill state '" + state + "', expected normal, hot, lit or disabled");
 
-		return Block("pill", [this, look](const std::string &key) {
+		const bool ok = Block("pill", [this, look](const std::string &key) {
 			if (Same(key, "top"))
 				return Color(look->top, true);
 			if (Same(key, "bottom"))
 				return Color(look->bottom, true);
 			if (Same(key, "text"))
 				return Text(look->text, "colour name");
+			if (Same(key, "left"))
+				return Text(look->left, "picture name");
+			if (Same(key, "middle"))
+				return Text(look->middle, "picture name");
+			if (Same(key, "right"))
+				return Text(look->right, "picture name");
 			return Unknown(key, "pill");
 		});
+		if (ok && look->middle.empty() && !(look->left.empty() && look->right.empty()))
+			return Fail("pill " + state + " has end pictures but no middle");
+		return ok;
 	}
 
 	bool TooltipBlock()
@@ -417,8 +451,17 @@ private:
 		return Block("tab", [this, tab](const std::string &key) {
 			if (Same(key, "label"))
 				return Text(m_Style.labels[tab], "label");
-			if (Same(key, "disconnect") && tab == static_cast<int>(HeaderTab::Continue))
+			const bool bContinue = (tab == static_cast<int>(HeaderTab::Continue));
+			if (Same(key, "disconnect") && bContinue)
 				return Text(m_Style.disconnectLabel, "label");
+			if (Same(key, "picture"))
+				return Text(m_Style.pictures[tab].base, "picture name");
+			if (Same(key, "picturehot"))
+				return Text(m_Style.pictures[tab].hot, "picture name");
+			if (Same(key, "picturelit"))
+				return Text(m_Style.pictures[tab].lit, "picture name");
+			if (Same(key, "disconnectpicture") && bContinue)
+				return Text(m_Style.disconnectPicture, "picture name");
 			return Unknown(key, "tab");
 		});
 	}
@@ -434,11 +477,13 @@ private:
 HeaderStyle ComputeDefaultHeaderStyle()
 {
 	HeaderStyle s;
+	s.visible = true;
 	s.zoomPercent = 0;
 
 	s.barTop = Rgba(26, 27, 38, 226);
 	s.barBottom = Rgba(12, 12, 19, 240);
 	s.edge = Rgba(120, 140, 200, 191);
+	s.barTile = true;
 
 	s.normal = Pill(Rgba(38, 38, 62, 190), Rgba(19, 19, 43, 205), "Gray");
 	s.hot = Pill(Rgba(62, 62, 86, 190), Rgba(31, 31, 55, 205), "White");
@@ -472,19 +517,24 @@ bool ComputeApplyHeaderStyle(const std::string &text, HeaderStyle &style, Header
 	return true;
 }
 
-HeaderMetrics ComputeStyledHeaderMetrics(const HeaderStyle &style, int fontHeight)
+HeaderMetrics ComputeStyledHeaderMetrics(const HeaderStyle &style, int contentHeight)
 {
 	HeaderMetrics m = DefaultHeaderMetrics();
 	if (style.zoomPercent > 0)
 		m.zoomPercent = style.zoomPercent;
 
-	const int need = fontHeight + kLabelAir;
+	const int need = contentHeight + kLabelAir;
 	if (need > m.tabH)
 	{
 		m.barH += need - m.tabH;
 		m.tabH = need;
 	}
 	return m;
+}
+
+int ComputeStyledMenuClearance(const HeaderStyle &style, const HeaderMetrics &m)
+{
+	return style.visible ? MenuClearanceY(m) : 0;
 }
 
 void ComputeHeaderPillColors(const HeaderStyle &style, bool lit, bool raised, ReachTint tint,
@@ -529,6 +579,76 @@ std::string ComputeHeaderTabLabel(const HeaderStyle &style, int tab, bool discon
 	const std::string &own = (disconnect && tab == static_cast<int>(HeaderTab::Continue))
 		? style.disconnectLabel : style.labels[tab];
 	return own.empty() ? engineLabel : own;
+}
+
+const HeaderPillLook *ComputeHeaderPillPictures(const HeaderStyle &style, bool lit, bool raised)
+{
+	const HeaderPillLook &look = lit ? style.lit : (raised ? style.hot : style.normal);
+	if (!look.middle.empty())
+		return &look;
+	return style.normal.middle.empty() ? NULL : &style.normal;
+}
+
+std::string ComputeHeaderTabSizingPicture(const HeaderStyle &style, int tab, bool disconnect)
+{
+	if (tab < 0 || tab >= kHeaderTabCount)
+		return std::string();
+	if (disconnect && tab == static_cast<int>(HeaderTab::Continue))
+		return style.disconnectPicture;
+	return style.pictures[tab].base;
+}
+
+std::string ComputeHeaderTabPicture(const HeaderStyle &style, int tab, bool disconnect, bool lit, bool raised)
+{
+	const std::string base = ComputeHeaderTabSizingPicture(style, tab, disconnect);
+
+	// [Doruk-Aksoy] The hot and lit pictures belong to the base one, so Disconnect never borrows Continue's.
+	if (base.empty() || (disconnect && tab == static_cast<int>(HeaderTab::Continue)))
+		return base;
+
+	const HeaderTabPictures &p = style.pictures[tab];
+	if (lit && !p.lit.empty())
+		return p.lit;
+	if (raised && !p.hot.empty())
+		return p.hot;
+	return base;
+}
+
+namespace
+{
+
+int CapWidth(int w, int h, int pillH)
+{
+	return (w > 0 && h > 0) ? w * pillH / h : 0;
+}
+
+} // namespace
+
+HeaderSlices ComputeHeaderPillSlices(const HeaderRect &r, int leftW, int leftH, int rightW, int rightH)
+{
+	int capL = CapWidth(leftW, leftH, r.h);
+	int capR = CapWidth(rightW, rightH, r.h);
+
+	if (capL + capR > r.w)
+	{
+		const int total = capL + capR;
+		capL = capL * r.w / total;
+		capR = r.w - capL;
+	}
+
+	HeaderSlices s;
+	s.left = HeaderRect(r.x, r.y, capL, r.h);
+	s.middle = HeaderRect(r.x + capL, r.y, r.w - capL - capR, r.h);
+	s.right = HeaderRect(r.x + r.w - capR, r.y, capR, r.h);
+	return s;
+}
+
+int ComputeHeaderTileWidth(int texW, int texH, int barH)
+{
+	if (texW <= 0 || texH <= 0 || barH <= 0)
+		return 1;
+	const int w = texW * barH / texH;
+	return (w > 0) ? w : 1;
 }
 
 } // namespace zx
