@@ -39,15 +39,18 @@ export const REPORTED = ["walker", ...KINDS, "other"];
 // once, then the time the leaves after it get to end, and how near a leave must end to its record.
 export const CYCLE_TICS = STEPS * EVERY + LEAVE_AFTER + LEAVE_GAP;
 export const BURST_PING = 20000, BURST_MS = 2200, SETTLE_MS = 3500, LEAVE_TOL = 0.07;
-// [Kaori-Chani] The shot: the target's spot on the player's line of fire, its TID and script,
-// the tics it stands and waits gone, each step north, and how long the player fires.
-export const TARGET_AT = [256, 160], TARGET_TID = 31, SHOT_SCRIPT = 2;
-export const TARGET_STAND = 17, TARGET_GAP = 17, TARGET_STEP = 8, FIRE_MS = 20000;
+// [Kaori-Chani] The shot: the target's spot on the player's line of fire, its TID and script, the
+// tics it stands and waits gone (a cycle of 37, odd), each step north, and the gun and its script.
+export const TARGET_AT = [256, 160], TARGET_TID = 31, SHOT_SCRIPT = 2, GUN = "ZxPoseGun";
+export const TARGET_STAND = 17, TARGET_GAP = 18, TARGET_STEP = 8, GUN_SCRIPT = 3;
+// [Kaori-Chani] The fire: windows of FIRE_MS at a shot a tic, each under the shot log's 128
+// (kShotsKept) and read after it, and the target holds at least that must have a shot inside.
+export const FIRE_MS = 3000, FIRE_WINDOWS = 6, SHOTS_KEPT = 128, MIN_HOLDS = 10;
 // [Kaori-Chani] fua_snap_stats's window, the windows read after one let pass, and the tic rate.
 export const STATS_S = 2, WINDOWS = 3, TICRATE = 35;
-// [Kaori-Chani] ACS's Spawn, which stock acs.mjs doesn't name, and its strings.
-export const PCD_SPAWN = 149;
-export const STRINGS = [LEAVER, TARGET];
+// [Kaori-Chani] ACS's Spawn and SetWeapon, which stock acs.mjs doesn't name, and its strings.
+export const PCD_SPAWN = 149, PCD_SETWEAPON = 224;
+export const STRINGS = [LEAVER, TARGET, GUN];
 
 export const DECORATE = `
 Actor ${WALKER} ${WALKER_ED}
@@ -90,6 +93,31 @@ Actor ${TARGET}
   Spawn:
     POSS A 10
     Loop
+  }
+}
+
+Actor ${GUN} : Weapon
+{
+  Weapon.SelectionOrder 1
+  +WEAPON.NOALERT
+  States
+  {
+  Ready:
+    PISG A 1 A_WeaponReady
+    Loop
+  Deselect:
+    PISG A 1 A_Lower
+    Loop
+  Select:
+    PISG A 1 A_Raise
+    Loop
+  Fire:
+    PISG B 1 A_FireBullets(0, 0, 1, 5, "BulletPuff")
+    PISG A 0 A_ReFire
+    Goto Ready
+  Spawn:
+    PIST A -1
+    Stop
   }
 }
 
@@ -182,7 +210,11 @@ export const SCRIPTS = [{ number: 1, type: SCRIPT.OPEN, code: [
   { number: SHOT_SCRIPT, type: SCRIPT.CLOSED, code: (start) => [...spawnTarget(),
     PCD.DELAYDIRECT, TARGET_STAND, ...stepTarget(), PCD.DELAYDIRECT, 1, ...stepTarget(),
     PCD.DELAYDIRECT, 1, ...stepTarget(), ...callSpecial(SPECIAL.Thing_Remove, [TARGET_TID]),
-    PCD.DELAYDIRECT, TARGET_GAP, PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] }];
+    PCD.DELAYDIRECT, TARGET_GAP, PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] },
+  // [Kaori-Chani] Each player given the gun and switched to it as it enters, no cheat between.
+  { number: GUN_SCRIPT, type: SCRIPT.ENTER, code: [PCD.PUSHNUMBER, STRINGS.indexOf(GUN),
+    PCD.PUSHNUMBER, 1, PCD.GIVEINVENTORY, PCD.PUSHNUMBER, STRINGS.indexOf(GUN), PCD_SETWEAPON,
+    PCD.DROP, PCD.TERMINATE] }];
 
 export function buildPoseFrameMap() {
   const m = new UdmfMap();
@@ -355,29 +387,54 @@ export async function judgeBurst(set, label) {
   return { ...res, line: `${res.line} | ${figures.join(" || ")}` };
 }
 
-// [Kaori-Chani] The shooter's faults: a traced shot inside a target's hold, after the tic it left
-// and up to the one its hold ended, that hit the held target, whose actor the server had removed.
-export function judgeShotHolds(leaves, client, server) {
+// [Kaori-Chani] A window's traced shots in order from the first a tic before another, as the gun's
+// fire settles.
+export function steadyShots(client) {
+  const shots = (client ?? []).filter((s) => s.traced).sort((a, b) => a.n - b.n);
+  const start = shots.findIndex((s, i) => (i + 1 < shots.length)
+    && (shots[i + 1].tic - s.tic === 1));
+  return (start < 0) ? [] : shots.slice(start);
+}
+
+// [Kaori-Chani] The shooter's faults over its fire windows: invalid unless the gun fired a tic
+// apart and MIN_HOLDS target holds had a shot inside, from the tic it left to the one before its
+// hold ended, as each tic's fill comes before its shots; and any shot inside that hit the target.
+export function judgeShotHolds(leaves, windows) {
   const holds = leaves.filter((l) => l.held && l.end && (l.newest === TARGET_AT[0]));
-  const byN = new Map((server ?? []).map((s) => [s.n, s]));
-  const inHold = [], hit = [];
-  for (const s of client ?? []) {
-    const h = s.traced ? holds.find((l) => (s.tic > l.tic) && (s.tic <= l.end.tic)) : undefined;
-    if (!h) continue;
-    inHold.push({ s, h });
-    if (s.hitNetId === h.id) hit.push({ s, h });
+  const gaps = [], inHold = [], hit = [], covered = new Set();
+  let served = 0;
+  for (const { client, server } of windows) {
+    const shots = steadyShots(client);
+    const byN = new Map((server ?? []).map((s) => [s.n, s]));
+    for (let i = 1; i < shots.length; i++) gaps.push(shots[i].tic - shots[i - 1].tic);
+    for (const s of shots) {
+      const h = holds.find((l) => (s.tic >= l.tic) && (s.tic < l.end.tic));
+      if (!h) continue;
+      covered.add(h);
+      inHold.push(s);
+      if (s.hitNetId === h.id) hit.push({ s, h });
+      if (byN.get(s.n)?.hitNetId === h.id) served++;
+    }
   }
+  gaps.sort((a, b) => a - b);
+  const cadence = gaps.length ? gaps[Math.floor(gaps.length / 2)] : null;
   const faults = [];
+  if (cadence === null)
+    faults.push("the gun fired no two shots a tic apart, so the shot tested nothing");
+  else if (cadence !== 1)
+    faults.push(`the gun fired every ${cadence} tics, not every tic, so the shot tested nothing`);
   if (!holds.length) faults.push("no target's leave was held, so the shot tested nothing");
-  else if (!inHold.length) faults.push("no shot fell inside a target's hold, so it tested nothing");
+  else if (covered.size < MIN_HOLDS)
+    faults.push(`${covered.size} of ${holds.length} target holds had a shot inside, under `
+      + `${MIN_HOLDS}, so the shot tested too little`);
   if (hit.length) {
     const { s, h } = hit[0];
     faults.push(`${hit.length} of ${inHold.length} shots inside a hold hit the held target, the `
       + `first shot ${s.n} at tic ${s.tic} on id ${h.id}, held from tic ${h.tic}`);
   }
-  const served = inHold.filter(({ s, h }) => byN.get(s.n)?.hitNetId === h.id).length;
-  return { faults, figures: `${holds.length} target holds, ${inHold.length} shots inside them, `
-    + `${hit.length} hit the held target and ${served} the server's` };
+  return { faults, figures: `${holds.length} target holds, ${covered.size} with a shot inside, `
+    + `${inHold.length} shots inside them, ${hit.length} hit the held target and ${served} the `
+    + `server's, over ${windows.length} fire windows with shots ${cadence ?? "never"} tic apart` };
 }
 
 const report = async (c) => {
@@ -385,24 +442,27 @@ const report = async (c) => {
   return j && Array.isArray(j.shots) ? j : { shots: [] };
 };
 
-// [Kaori-Chani] The shot config: the player holds a chaingun's fire through the target's spot while
-// the script cycles it, and each shot's trace is judged against the target's holds.
+// [Kaori-Chani] The shot config: the player holds the gun's fire through the target's spot in
+// windows while the script cycles it, each window's shots read before the log drops them.
 export async function judgeShot(set, label) {
   const sc = set.server.c, shooter = set.clients[0];
-  for (const text of ["give chaingun", "give ammo", "use Chaingun"])
-    await cap.exec(shooter.c, text, { quietMs: 120 });
-  await cap.waitTics(sc, 70);
-  for (const c of [sc, shooter.c]) await cap.exec(c, "fua_unlagged_report reset", { quietMs: 120 });
   const from = readEngineLog(shooter.inst).length;
   await cap.send(shooter.c, "fua_csnap_leavelog 1");
   await cap.exec(sc, `puke ${SHOT_SCRIPT}`, { quietMs: 120 });
-  await cap.send(shooter.c, "+attack");
-  await cap.sleep(FIRE_MS);
-  await cap.send(shooter.c, "-attack");
-  await cap.waitTics(sc, 70);
+  const windows = [];
+  for (let w = 0; w < FIRE_WINDOWS; w++) {
+    for (const c of [sc, shooter.c])
+      await cap.exec(c, "fua_unlagged_report reset", { quietMs: 120 });
+    await cap.send(shooter.c, "+attack");
+    await cap.sleep(FIRE_MS);
+    await cap.send(shooter.c, "-attack");
+    await cap.waitTics(sc, 10);
+    windows.push({ client: (await report(shooter.c)).shots, server: (await report(sc)).shots });
+  }
+  await cap.waitTics(sc, 35);
   await cap.send(shooter.c, "fua_csnap_leavelog 0");
   const leaves = readLeaves(readEngineLog(shooter.inst).slice(from));
-  const judged = judgeShotHolds(leaves, (await report(shooter.c)).shots, (await report(sc)).shots);
+  const judged = judgeShotHolds(leaves, windows);
   const res = result(label, judged.faults.map((f) => `${who(shooter)}: ${f}`),
     "no shot inside a target's hold hit it");
   return { ...res, line: `${res.line} | ${who(shooter)}: ${judged.figures}` };

@@ -7,7 +7,8 @@ import { WALKER_ED, GUNNER_ED, CHARGER_ED, ROOMS, GUNNER_X, GUNNER_YS, LEAVE_SPO
   STEPS, STEP, EVERY, LEAVE_AFTER, LEAVE_GAP, KINDS, REPORTED, STATS_S, TICRATE, CONFIGS, DECORATE,
   SCRIPTS, buildPoseFrameMap, buildPoseFramePk3, readPose, judgePose, readLeaves, judgeLeaves,
   CYCLE_TICS, BURST_PING, BURST_MS, TARGET_AT, TARGET_TID, SHOT_SCRIPT, TARGET_STAND, TARGET_GAP,
-  TARGET_STEP, judgeShotHolds } from "../scenarios/netposeframe.mjs";
+  TARGET_STEP, judgeShotHolds, steadyShots, GUN, GUN_SCRIPT, FIRE_MS, FIRE_WINDOWS, SHOTS_KEPT,
+  MIN_HOLDS, PCD_SETWEAPON, STRINGS } from "../scenarios/netposeframe.mjs";
 import { SCRIPT } from "../src/acs.mjs";
 
 // [Kaori-Chani] The lines as this commit's engine prints them (ComputePoseCellText).
@@ -198,26 +199,63 @@ test("the shot script stands the target, steps it a tic apart, removes it on a s
     PCD.LSPEC1], "removed on its last step's tic");
   assert.deepEqual(code.slice(last - 8, last - 5), [PCD.PUSHNUMBER, TARGET_STEP * 65536, PCD.ADD]);
   assert.deepEqual(code.slice(-3), [PCD.GOTO, 8 + 4 * start, PCD.TERMINATE]);
+  assert.equal(TARGET_STAND + 1 + 1 + TARGET_GAP, 37, "an odd cycle");
+});
+
+test("the gun fires a shot a tic, given and selected as the player enters", () => {
+  assert.match(DECORATE, /Actor ZxPoseGun : Weapon\n[^]*Fire:\n\s*PISG B 1 A_FireBullets/);
+  assert.match(DECORATE, /A_FireBullets\(0, 0, 1, 5, "BulletPuff"\)\n\s*PISG A 0 A_ReFire\n/);
+  const s = SCRIPTS[2], g = STRINGS.indexOf(GUN);
+  assert.deepEqual([s.number, s.type, GUN], [GUN_SCRIPT, SCRIPT.ENTER, "ZxPoseGun"]);
+  assert.deepEqual(s.code, [PCD.PUSHNUMBER, g, PCD.PUSHNUMBER, 1, PCD.GIVEINVENTORY,
+    PCD.PUSHNUMBER, g, PCD_SETWEAPON, PCD.DROP, PCD.TERMINATE]);
+  assert.equal(PCD.GIVEINVENTORY, 143);
+  const tics = FIRE_MS * TICRATE / 1000;
+  assert.ok(tics < SHOTS_KEPT - 10, "a window's shots all kept");
+  assert.ok(tics > 2 * 37 + 10 && FIRE_WINDOWS * 2 >= MIN_HOLDS, "two holds a window at least");
 });
 
 const held = (id, tic, end) => ({ id, tic, newest: TARGET_AT[0], drawn: TARGET_AT[0], held: true,
   end: { way: "landed", tic: end, x: TARGET_AT[0] } });
-const shot = (n, tic, hitNetId) => ({ n, tic, traced: true, hitNetId });
+const shot = (n, tic, hitNetId = -1) => ({ n, tic, traced: true, hitNetId });
+// [Kaori-Chani] Shots every `every` tics from `from` to `to`, `hit` naming what each one hit.
+const fire = (from, to, every = 1, hit = () => -1) => Array.from(
+  { length: Math.floor((to - from) / every) + 1 }, (_, k) => shot(k + 1, from + k * every,
+    hit(from + k * every)));
+// [Kaori-Chani] MIN_HOLDS one-tic holds a 37-tic cycle apart, and a leaver's far off.
+const holds = Array.from({ length: MIN_HOLDS },
+  (_, k) => held(300 + k, 100 + 37 * k, 101 + 37 * k));
+const leaver = { ...held(9, 100, 104), newest: 1432 };
 
-test("a shot inside a target's hold may not hit it, and some shot must fall inside one", () => {
-  const leaves = [held(300, 100, 102), held(301, 136, 137),
-    { ...held(9, 100, 104), newest: 1432 }];
-  const passes = judgeShotHolds(leaves, [shot(1, 98, 300), shot(2, 101, -1), shot(3, 137, -1)],
-    [{ n: 2, hitNetId: -1 }]);
+test("a window's count starts once its shots arrive a tic apart", () => {
+  assert.deepEqual(steadyShots([shot(3, 20), shot(1, 10), { ...shot(2, 19), traced: false },
+    shot(4, 21)]).map((s) => s.n), [3, 4]);
+  assert.deepEqual(steadyShots(fire(10, 30, 2)), []);
+});
+
+test("a shot inside a target's hold, its leave's tic on, may not hit it", () => {
+  const passes = judgeShotHolds([...holds, leaver], [{ client: fire(95, 440), server: [] }]);
   assert.deepEqual(passes.faults, []);
-  assert.equal(passes.figures, "2 target holds, 2 shots inside them, 0 hit the held target and 0 "
-    + "the server's");
-  const fails = judgeShotHolds(leaves, [shot(1, 100, 300), shot(2, 102, 300), shot(3, 137, -1)],
-    []);
-  assert.deepEqual(fails.faults, ["1 of 2 shots inside a hold hit the held target, the first shot "
-    + "2 at tic 102 on id 300, held from tic 100"]);
-  assert.deepEqual(judgeShotHolds(leaves, [shot(1, 120, -1)], []).faults,
-    ["no shot fell inside a target's hold, so it tested nothing"]);
-  assert.deepEqual(judgeShotHolds([], [], []).faults,
+  assert.equal(passes.figures, "10 target holds, 10 with a shot inside, 10 shots inside them, 0 "
+    + "hit the held target and 0 the server's, over 1 fire windows with shots 1 tic apart");
+  const onLeave = judgeShotHolds(holds, [{ client: fire(95, 440, 1, (t) => (t === 211 ? 303 : -1)),
+    server: [] }]);
+  assert.deepEqual(onLeave.faults, ["1 of 10 shots inside a hold hit the held target, the first "
+    + "shot 117 at tic 211 on id 303, held from tic 211"]);
+  const atEnd = judgeShotHolds(holds, [{ client: fire(95, 440, 1, (t) => (t === 101 ? 300 : -1)),
+    server: [] }]);
+  assert.deepEqual(atEnd.faults, [], "the end tic's fill destroys it before that tic's shots");
+});
+
+test("the fixture is invalid off a one-tic cadence or with too few holds covered", () => {
+  assert.deepEqual(judgeShotHolds(holds, [{ client: fire(95, 440, 2), server: [] }]).faults,
+    ["the gun fired no two shots a tic apart, so the shot tested nothing",
+      "0 of 10 target holds had a shot inside, under 10, so the shot tested too little"]);
+  const uneven = [shot(1, 95), shot(2, 96), ...fire(98, 440, 2).map((s) => ({ ...s, n: s.n + 2 }))];
+  assert.equal(judgeShotHolds(holds, [{ client: uneven, server: [] }]).faults[0],
+    "the gun fired every 2 tics, not every tic, so the shot tested nothing");
+  assert.deepEqual(judgeShotHolds(holds.slice(0, 3), [{ client: fire(95, 440), server: [] }])
+    .faults, ["3 of 3 target holds had a shot inside, under 10, so the shot tested too little"]);
+  assert.deepEqual(judgeShotHolds([], [{ client: fire(95, 100), server: [] }]).faults,
     ["no target's leave was held, so the shot tested nothing"]);
 });

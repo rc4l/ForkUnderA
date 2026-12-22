@@ -1357,8 +1357,9 @@ units every 4 tics, removes mid-glide and spawns again, straight missiles and a 
 before threaded clients that smooth every entity's steps, at LAN and 40 ms: no missile's, charge's
 or leave's mirror may be drawn still on a frame its pose moved. Its burst config holds a client's
 packets past a leaver's cycle and releases them at once, and every leave after it must go at its
-record; its shot config has the player fire a chaingun through a target a script steps a tic at a
-time and removes on a step's tic, and no shot inside the target's hold may hit it.
+record; its shot config has the player fire a lane gun a shot a tic, in windows the shot log holds,
+through a target a script steps a tic at a time and removes on a step's tic, and no shot inside the
+target's hold may hit it.
 The ten units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
