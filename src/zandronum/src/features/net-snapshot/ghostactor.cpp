@@ -700,6 +700,10 @@ struct GhostCheckFirst
 	// holds, and the mirror clock's tics past the confirmed tic, the newest told's less one.
 	unsigned int	heldTics, paidTics, heldAfter;
 	int				clockPast;
+	// [Kaori-Chani] Where its walk's own clock stood as the full round began, past the confirmed
+	// tic and past the mirror's tic, where it has a ring.
+	bool			bWalk;
+	int				walkPast, walkAhead;
 };
 static GhostCheckFirst g_checkFirst;
 // [Kaori-Chani] The window's visits whose animation waited for the tic, for the same line.
@@ -6644,6 +6648,9 @@ struct GhostCheckPose
 	WORD		sprite, animTic, synced, held;
 	BYTE		frame, tier;
 	bool		bTaken;
+	// [Kaori-Chani] Its walk's own clock, its ring's, where it has one.
+	bool		bRing;
+	int			walkClock;
 };
 static GhostCheckPose * g_checkSnap = NULL;
 static TArray<unsigned int> g_checkIds;
@@ -6675,6 +6682,9 @@ static void ghost_CheckTake()
 		c.synced = (g_mirrorSyncedState != NULL) ? g_mirrorSyncedState[id] : 0;
 		c.tier = g_hot[id].tier;
 		c.held = (g_held[id] != 0) ? g_heldTics[id] : 0;
+		const MsRing * const pRing = ms_RingOf(id);
+		c.bRing = (pRing != NULL);
+		c.walkClock = (pRing != NULL) ? pRing->clockTic : 0;
 		c.bTaken = true;
 		g_checkIds.Push(id);
 	}
@@ -6687,9 +6697,11 @@ static int ghost_ClockPast()
 }
 
 // [Kaori-Chani] One mirror drawn otherwise counted by its parts (SNAP_CHECK_*), the first noted
-// with its class, its visit, its tier, whether the full round set it a record, and its held tics.
+// with its class, its visit, its tier, whether the full round set it a record, its held tics, and
+// its walk's clock as the packet pass left it.
 static void ghost_CheckDiffer(unsigned int id, unsigned int parts, const PClass * pType, int tier,
-	bool bRecord, unsigned int heldTics = 0, unsigned int paidTics = 0, unsigned int heldAfter = 0)
+	bool bRecord, unsigned int heldTics = 0, unsigned int paidTics = 0, unsigned int heldAfter = 0,
+	const GhostCheckPose * pTaken = NULL)
 {
 	++g_checkDiffs;
 	g_checkPose += ((parts & SNAP_CHECK_POSE) != 0) ? 1u : 0u;
@@ -6707,6 +6719,13 @@ static void ghost_CheckDiffer(unsigned int id, unsigned int parts, const PClass 
 	g_checkFirst.paidTics = paidTics;
 	g_checkFirst.heldAfter = heldAfter;
 	g_checkFirst.clockPast = ghost_ClockPast();
+	g_checkFirst.bWalk = (pTaken != NULL) && pTaken->bRing;
+	if (g_checkFirst.bWalk == false)
+		return;
+	g_checkFirst.walkPast = pTaken->walkClock - (NewestGameTic() - 1);
+	// [Kaori-Chani] The mirror's tic as a whole tic, from the clock and its WORD.
+	g_checkFirst.walkAhead = pTaken->walkClock
+		- (g_mirrorClock - (int)(WORD)((WORD)g_mirrorClock - pTaken->animTic));
 }
 
 // [Kaori-Chani] The full round against the pass: one only either has, or drawn otherwise, differs,
@@ -6759,7 +6778,7 @@ static void ghost_CheckCompare()
 			&& (g_hot[id].animTic != c.animTic))
 			++g_checkWaits;
 		else
-			ghost_CheckDiffer(id, parts, c.type, c.tier, bRecord, c.held, paid, heldAfter);
+			ghost_CheckDiffer(id, parts, c.type, c.tier, bRecord, c.held, paid, heldAfter, &c);
 	}
 }
 
@@ -8795,11 +8814,15 @@ static void ghost_Report()
 				char text[192];
 				ComputePassCheckText(g_checkFirst.parts, g_checkFirst.why, g_checkFirst.tier,
 					g_checkFirst.bRecord, text, sizeof(text));
+				FString walk = ", no ring";
+				if (g_checkFirst.bWalk)
+					walk.Format(", the walk's clock %+d past it and %+d past the mirror's tic",
+						g_checkFirst.walkPast, g_checkFirst.walkAhead);
 				first.Format(" (%s: %s; %u held, %u paid by the full round, %u held after it, the"
-					" clock %+d past the confirmed tic)", (g_checkFirst.type != NULL)
+					" clock %+d past the confirmed tic%s)", (g_checkFirst.type != NULL)
 					? g_checkFirst.type->TypeName.GetChars() : "no class", text,
 					g_checkFirst.heldTics, g_checkFirst.paidTics, g_checkFirst.heldAfter,
-					g_checkFirst.clockPast);
+					g_checkFirst.clockPast, walk.GetChars());
 			}
 			// [Kaori-Chani] And the first mirror whose held tics went unpaid, told after the count.
 			FString unpaid;

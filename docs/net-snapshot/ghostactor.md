@@ -773,7 +773,8 @@ alone had it, whether the packet pass visited it and why (touched, drifting, rem
 as the pass left it, whether the full round set it a record, and its held tics: those the packet
 pass left it holding, those the full round paid and still holds, and the mirror clock's tics past
 the confirmed tic (the newest told's less one), which a second advance in the same frame can't pay
-past.
+past, and where the walk's own clock (its ring's) stood as the full round began, past the confirmed
+tic and past the mirror's tic.
 
 ## The missile probe
 
