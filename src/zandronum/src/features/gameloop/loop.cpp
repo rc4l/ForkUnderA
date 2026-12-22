@@ -175,7 +175,8 @@ bool ThreadedNow()
 }
 
 // [rc4l] The tic in flight taken back: its second half and the handoff's work after it, the frame's blend counted from this tic boundary, where its copy starts showing.
-void FinishTic()
+// [Doruk-Aksoy] Filled here only when told, since a frame taking it back fills once after any catch-up tics, not once for each.
+void FinishTic(bool fill)
 {
 	// [rc4l] From a tic's start on the game thread to its picture and sounds coming out, a tic later than inline.
 	static const zx::telemetry::Counter showDelay = zx::telemetry::Register(zx::telemetry::CounterSpec{ "handoff/show_delay", "ms", zx::telemetry::CounterKind::Time, 0 });
@@ -187,7 +188,7 @@ void FinishTic()
 	CLIENT_HoldTicSend (true);
 	TickerEnd ();
 	CLIENT_HoldTicSend (false);
-	AfterTic (true, true);
+	AfterTic (fill, true);
 	I_GetTime (true);
 	// [rc4l] The tic's sounds start now, on the boundary its picture starts showing on.
 	S_RunDeferredSounds ();
@@ -224,7 +225,7 @@ void RunTic(bool drawn)
 
 void FinishInFlight()
 {
-	if (TicInFlight ()) FinishTic ();
+	if (TicInFlight ()) FinishTic (true);
 }
 
 bool GameThreadFrame()
@@ -245,7 +246,8 @@ bool GameThreadFrame()
 			D_DisplayBesideTic ();
 			return true;
 		}
-		FinishTic ();
+		// [Doruk-Aksoy] Its fill waits for the frame's own, after Net_TicsDue reads the clock and any catch-up tic runs: a DnD client paid two 13 ms fills in such a frame, which ran past the next tic's slot and owed a tic again, every other tic inline.
+		FinishTic (false);
 		D_RunHandoffWork ();
 	}
 	if (!ThreadedNow ()) return false;

@@ -35,6 +35,7 @@
 #include "features/gamecopy/actorlists.h"
 #include "features/gamecopy/tintsubject.h"
 #include "features/frame/computation/oracle_compute.h"
+#include "features/frame/framestall.h"   // [Doruk-Aksoy] DebugFillStall
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] GhostFrame, MirrorPlayerNum
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
 #include "features/handoff/seam.h"
@@ -1661,6 +1662,7 @@ void FillNow()
 	// [Kaori-Chani] features/net-snapshot: the ghost table is mirrored here, ahead of the walk
 	// below, so this copy carries the mirrors it makes rather than the previous frame's.
 	{ ZX_ZONE("copy/ghost_frame"); zx::netsnapshot::GhostFrame(); }   // [Doruk-Aksoy] timed apart from the fill's own steps
+	zx::frame::DebugFillStall();   // [Doruk-Aksoy] fua_debug_fill_us
 	g_filled = StampOfNow();
 	ZX_SEAM("copy/fill", Handoff);
 	// [rc4l] Whether the tic's end found the map's changes, which spares the handoff comparing the whole map (Sunder MAP16's 62,000 sides) while the frames wait.
