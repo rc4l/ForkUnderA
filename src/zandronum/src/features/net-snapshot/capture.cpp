@@ -601,6 +601,8 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	// [Kaori-Chani] The occupant's generation and its target's, which name each occupant (B.11).
 	out.generation = g_ActorNetIDList.generation((unsigned short)out.id);
 	out.targetGen = (out.target != 0) ? g_ActorNetIDList.generation(out.target) : (BYTE)0;
+	// [Doruk-Aksoy] The actor index at every level, which a client's fua_ActorByIndex reads.
+	SetFuaIndex(out, pActor->fua_index);
 
 	// [Kaori-Chani] The flag words off the class's where SetThingFlags is suppressed, under the
 	// carried mask at an enter as later, kept beside the state, which holds their summary.
@@ -2458,7 +2460,7 @@ void zx::netsnapshot::NoteFirstTick(DThinker* pThinker)
 		// double), nor a +NONETID copy (row 4): stock never gave it a NetID.
 		const bool bExempt = bAcsClientSide || (pMark->flags & SNAPCOSM_BYCOPY) || (row == SNAPCOS_ROW_PLAIN);
 		pMark->tidRule = (BYTE)ComputeCosTidRule(bExempt, pActor->tid != 0, pActor->special != 0,
-			!bExempt && (pActor->tid == 0) && (pActor->special == 0) && snap_CosHasArgs(pActor), pMark->bRef, false);
+			!bExempt && (pActor->tid == 0) && (pActor->special == 0) && snap_CosHasArgs(pActor), pMark->bRef, pActor->fua_index != 0);
 		if (pMark->tidRule != 0)
 		{
 			++g_ceTidRule[pMark->tidRule];

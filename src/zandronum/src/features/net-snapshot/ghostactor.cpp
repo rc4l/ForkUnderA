@@ -102,6 +102,8 @@
 #include "features/net-snapshot/record.h"
 #include "features/net-snapshot/selftest.h"
 #include "features/actor-refs/computation/actorrefs_compute.h"	// [Doruk-Aksoy] ComputeGivenTid
+#include "features/actor-refs/computation/actorindex_compute.h"	// [Doruk-Aksoy] ComputeIndexOnMirror
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] TakeServerIndex
 #include "networkshared.h"	// BYTESTREAM_s, for SVC2_SNAPCOSMETIC
 #include "r_data/r_translate.h"	// TRANSLATION, for SVC2_SNAPCOSMETIC
 
@@ -4714,10 +4716,25 @@ static void ghost_TakeDeathEntry(unsigned int id, const SnapGhostPose& pose)
 		>> SNAPMISC_DEATHENTRY_SHIFT);
 }
 
+// [Doruk-Aksoy] The server's actor index, on the mirror at level 3 and else on the client's own actor for the id, a player's pawn among them.
+static void ghost_TakeIndex(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id == 0) || (id >= SNAP_MAXID))
+		return;
+	AActor* const pMirror = (g_mirror != NULL) ? (AActor*)g_mirror[id] : NULL;
+	AActor* pLegacy = g_ActorNetIDList.findPointerByID((unsigned short)id);
+	if ((pLegacy != NULL) && (pLegacy->NetworkFlags & NETFL_MIRROR))
+		pLegacy = NULL;
+	const bool bOnMirror = zx::actorrefs::ComputeIndexOnMirror(LegacyLevel() >= SNAPLEGACY_EXISTENCE, pMirror != NULL, pLegacy != NULL);
+	zx::actorrefs::TakeServerIndex(bOnMirror ? pMirror : pLegacy, pose.fuaIndex);
+}
+
 // [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY, the
 // burrow bit, the death entry, the flag words, its size and its floorclip.
+// [Doruk-Aksoy] And the actor index, for the mirror or the actor behind it.
 static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 {
+	ghost_TakeIndex(id, pose);
 	ghost_TakeHealth(id, pose);
 	ghost_TakeTID(id, pose);
 	ghost_TakeFriendly(id, pose);

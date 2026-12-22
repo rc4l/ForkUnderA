@@ -546,6 +546,9 @@ static void dump_Walk(const SnapFrame& fIn, const BYTE* pData, unsigned int size
 		if (mask & SNAPGRP_FADE)
 			fprintf(g_out, " fade=%u,%d,%d,%d", (unsigned int)st.fadeKind, (int)st.fadeDir,
 				(int)st.fadeTic, (int)st.fadeAlpha);
+		// [Doruk-Aksoy] The actor's script index, 0 for none.
+		if (mask & SNAPGRP_FUAINDEX)
+			fprintf(g_out, " index=%d", FuaIndexOf(st));
 		fprintf(g_out, "\n");
 		off += need;
 	}

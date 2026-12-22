@@ -525,6 +525,8 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 				bel.fadeTic = rec.state.fadeTic;
 				bel.fadeAlpha = rec.state.fadeAlpha;
 			}
+			if ((rec.sentMask & SNAPGRP_FUAINDEX) != 0)
+				SetFuaIndex(bel, FuaIndexOf(rec.state));
 			bel.id = rec.state.id;
 			bel.classId = rec.state.classId;
 		}

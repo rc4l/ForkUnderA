@@ -554,6 +554,12 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
   it on) and holding uniforms of its own, which the event does not carry. A copy so dressed at its
   flush or a held copy's release takes a NetID and enters by snapshot instead, where the TID rule
   could take it (`snap_CosDressRoutes`), so the props carry its look (netdressedcopy).
+- `ComputeCosTidRule` (`computation/cosmetic_compute.h`): the reason a routed copy takes a NetID
+  at its flush, the first that holds of a TID, a special, args, a script's reference
+  (`SNAPCOSR_REFERENCED`) and an actor index (`SNAPCOSR_INDEXED`), or none for an exempt copy.
+- `NoteSpawnRef`: a script took a spawn's reference, by ACS's FUA_NEWREF or fua_LastSpawned
+  (`features/actor-refs/actorrefs.cpp`), so a routed copy takes a NetID at its flush and a client
+  can name it ([Actor handles](../modding/acs/Actor_handles.html)) (netcosref).
 - `FastProjectileEffect`, `ComputeTrailLeftToClients` (`computation/trail_compute.h`): a fast
   projectile's `Effect` runs through the module, and on a server with the snapshot on, a spawn
   inside a networked projectile's `Effect`, its trail, takes neither a NetID nor an event at any
