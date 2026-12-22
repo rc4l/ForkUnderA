@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] Sprites drawn from cropped textures against their whole framed canvases in one paused frame: exit 0 when sprites really took cropped textures and no pixel differs, with and without the sprite atlas.
-// [Doruk-Aksoy] The room holds a TEXTURES sprite whose picture is a small part of a large canvas, the same canvas translated and scaled, an imp seen from a mirrored rotation, and the player's weapon.
+// [Doruk-Aksoy] The room holds a TEXTURES sprite whose picture is a small part of a large canvas, the same canvas translated and scaled, an imp seen from a mirrored rotation, brightsprite's brightmapped canvas, and the player's weapon.
 //
 // usage:  node scenarios/spritecrop.mjs [port]
 import os from "node:os";
@@ -10,6 +10,7 @@ import { decodePNG, boxDiffMax } from "../src/pngcore.mjs";
 import { frozenAB } from "../src/shot.mjs";
 import { THING } from "../src/doomnums.mjs";
 import * as cap from "../src/capture.mjs";
+import { brightSpriteLumps, THING_TYPE as BRIGHT_THING } from "./brightsprite.mjs";
 
 // [Doruk-Aksoy] A 256-square canvas holding one lamp off its centre, as a mod's TEXTURES sprites leave most of theirs empty.
 const TEXTURES = `Sprite "ZXCRA0", 256, 256
@@ -38,26 +39,28 @@ export function buildSpriteCropWad() {
   m.thing({ x: 160, y: 260, angle: 315, type: CROP_THINGS.imp });
   m.thing({ x: 380, y: 240, angle: 225, type: CROP_THINGS.imp });
   m.thing({ x: 260, y: 300, angle: 270, type: THING.Column });
-  return wad([{ name: "TEXTURES", data: TEXTURES }, { name: "DECORATE", data: DECORATE }, ...mapLumps("MAP01", m)]);
+  m.thing({ x: 130, y: 190, angle: 270, type: BRIGHT_THING });
+  return wad([{ name: "TEXTURES", data: TEXTURES }, { name: "DECORATE", data: DECORATE }, ...brightSpriteLumps(), ...mapLumps("MAP01", m)]);
 }
 
 const AT = { x: 256, y: 48, z: 0, angle: 90, pitch: 0 };
 export const SIDES = [{ name: "per-material", launchCvars: { fua_dg_bindless: "0" } }];
-const CROPS = /sprite crops: (\d+) materials/;
+const CROPS = /sprite crops: (\d+) materials(?: \((\d+) brightmaps\))?/;
 // [Doruk-Aksoy] The frame below the console's notify lines, which the cvar changes print, the weapon and status bar included.
 const JUDGED = [0, 0.07, 1, 1];
 
-// [Doruk-Aksoy] The count of cropped sprite materials fua_dg_sprite_crops reports, NaN when it printed none.
+// [Doruk-Aksoy] The counts of cropped sprite materials and of brightmaps cut with them that fua_dg_sprite_crops reports, NaN for each it printed none of.
 export function parseSpriteCrops(text) {
   const m = CROPS.exec(text || "");
-  return m ? Number(m[1]) : NaN;
+  return { crops: m ? Number(m[1]) : NaN, brightmaps: m && m[2] !== undefined ? Number(m[2]) : NaN };
 }
 
-// [Doruk-Aksoy] The pair's verdict: some sprites must have taken cropped textures, and no pixel may differ by more than repeating the frame does.
-export function judgeSpriteCrop(label, { crops, changed, noise }) {
+// [Doruk-Aksoy] The pair's verdict: some sprites, the brightmapped one among them, must have taken cropped textures, and no pixel may differ by more than repeating the frame does.
+export function judgeSpriteCrop(label, { crops, brightmaps, changed, noise }) {
   if (!(crops > 0)) return { line: `FAIL ${label}: no sprite took a cropped texture`, failed: 1 };
+  if (!(brightmaps > 0)) return { line: `FAIL ${label}: no brightmap was cut with its sprite`, failed: 1 };
   if (!(changed <= noise)) return { line: `FAIL ${label}: cropping changed a pixel by ${changed} against ${noise} between repeated frames`, failed: 1 };
-  return { line: `PASS ${label}: ${crops} cropped sprites, the largest pixel difference ${changed} against ${noise} between repeated frames`, failed: 0 };
+  return { line: `PASS ${label}: ${crops} cropped materials (${brightmaps} brightmaps), the largest pixel difference ${changed} against ${noise} between repeated frames`, failed: 0 };
 }
 
 // [Doruk-Aksoy] One pair: the frame with whole canvases, cropped, then whole again, judged per pixel.
@@ -67,8 +70,8 @@ async function pairOn(c, label) {
   const files = await frozenAB(c, { cvar: "fua_dg_sprite_crop", values: ["0", "1"], at: AT, outDir: path.join(os.tmpdir(), "fuactl-spritecrop"), tag: `spritecrop_${label.replace(/\W+/g, "_")}` });
   if (files.some((f) => !f)) return { line: `FAIL ${label}: a capture came back empty`, failed: 1 };
   const [A, B, A2] = files.map((f) => decodePNG(f));
-  const crops = parseSpriteCrops(await cap.exec(c, "fua_dg_sprite_crops", { quietMs: 400 }));
-  return judgeSpriteCrop(label, { crops, changed: boxDiffMax(A, B, JUDGED, 1), noise: boxDiffMax(A, A2, JUDGED, 1) });
+  const counts = parseSpriteCrops(await cap.exec(c, "fua_dg_sprite_crops", { quietMs: 400 }));
+  return judgeSpriteCrop(label, { ...counts, changed: boxDiffMax(A, B, JUDGED, 1), noise: boxDiffMax(A, A2, JUDGED, 1) });
 }
 
 export async function judgeLaunch(c, inst, label) {

@@ -124,15 +124,18 @@ class FMaterial
 	bool mCropped = false;
 	int mCrop[4] = { 0, 0, 0, 0 };
 	bool mCropRefused = false;   // [Doruk-Aksoy] CropsTo found no crop, kept until the next Clean so a sprite asked for every frame asks once
+	bool mCropOwn = true;        // [Doruk-Aksoy] false for a brightmap cut to its sprite's crop rather than its own, whose texture no twin shares
 
 	void Relayout();
 
 	static FTexturePixels * ValidateSysTexture(FTexture * tex, bool expand);
 	bool TrimBorders(int *rect);
-	// [Doruk-Aksoy] The cropped sprite of framed, whose texture holds crop of the framed picture.
-	FMaterial(const FMaterial *framed, const int crop[4]);
-	// [Doruk-Aksoy] Whether a framed material's texture may be cut to its crop: a plain trimmed sprite of the picture itself, with no other layer and no hires picture in its place.
+	// [Doruk-Aksoy] The cropped sprite of framed, whose texture holds crop of the framed picture, ownCrop false when crop is another material's (a sprite's, for its brightmap).
+	FMaterial(const FMaterial *framed, const int crop[4], bool ownCrop = true);
+	// [Doruk-Aksoy] Whether a framed material's texture may be cut to its crop: a trimmed sprite of the picture itself, with no layer but a brightmap that takes the same crop, and no hires picture in its place.
 	bool CropsTo(int crop[4]);
+	// [Doruk-Aksoy] The framed brightmap material of this framed sprite when it can be cut to crop: drawn plain at the sprite's size, with no hires picture, and not cut to another crop already.
+	FMaterial *BrightmapCutTo(const int crop[4]);
 
 public:
 	FTexture *tex;
@@ -147,6 +150,9 @@ public:
 	// [Doruk-Aksoy] The cropped sprite of tex when made and still allowed, else what Existing gives for a framed one.
 	static FMaterial *ExistingSprite(FTexture *tex, bool cropAllowed);
 	bool IsCropped() const { return mCropped; }
+	bool CropIsOwn() const { return mCropOwn; }
+	// [Doruk-Aksoy] base's brightmap laid out as base is, framed with a framed base and cut to a cropped one's crop, so one coordinate reads the same texel of both as GZDoom's framed layers do; NULL without one.
+	static FMaterial *BrightmapOf(const FMaterial *base);
 	const int *GetCrop() const { return mCrop; }
 	~FMaterial();
 	bool isMasked() const

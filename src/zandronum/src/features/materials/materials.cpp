@@ -362,7 +362,7 @@ bool MaterialShading(MaterialRef m, int &warp, int &userShader, float &shaderSpe
 MaterialRef MaterialBrightmap(MaterialRef m)
 {
 	if (m == NULL || Mat(m)->tex == NULL || Mat(m)->tex->gl_info.Brightmap == NULL) return NULL;
-	return FMaterial::ValidateTexture(Mat(m)->tex->gl_info.Brightmap, false);
+	return FMaterial::BrightmapOf(Mat(m));
 }
 
 MaterialRef MaterialLayer(MaterialRef m, int layer)
@@ -422,6 +422,8 @@ bool MaterialPixelOrigin(MaterialRef m, const void *&base, bool &smooths, bool &
 	base = NULL;
 	smooths = cropped = false;
 	if (m == NULL || Mat(m)->GetBaseLayer() == NULL || Mat(m)->tex == NULL) return false;
+	// [Doruk-Aksoy] A brightmap cut to its sprite's crop holds what no twin of its picture holds.
+	if (Mat(m)->IsCropped() && !Mat(m)->CropIsOwn()) return false;
 	base = Mat(m)->GetBaseLayer();
 	smooths = Mat(m)->tex->bMasked && !Mat(m)->tex->bHasCanvas;
 	cropped = Mat(m)->IsCropped();
@@ -442,15 +444,17 @@ void MaterialTextureSize(MaterialRef m, int &width, int &height)
 	height = Mat(m)->GetHeight();
 }
 
-int CroppedSpriteBytes(size_t &framedBytes, size_t &croppedBytes)
+int CroppedSpriteBytes(size_t &framedBytes, size_t &croppedBytes, int &brightmaps)
 {
 	int count = 0;
+	brightmaps = 0;
 	framedBytes = croppedBytes = 0;
 	for (int i = 0; i < TexMan.NumTextures(); i++)
 	{
 		const FMaterial *cropped = TexMan.ByIndex(i)->gl_info.Material[2];
 		if (cropped == NULL) continue;
 		count++;
+		if (!cropped->CropIsOwn()) brightmaps++;
 		framedBytes += (size_t)cropped->GetWidth() * cropped->GetHeight() * 4;
 		croppedBytes += (size_t)cropped->GetCrop()[2] * cropped->GetCrop()[3] * 4;
 	}
