@@ -32,11 +32,15 @@
 #include "features/fua-caching/computation/animmarks_compute.h"
 #include "features/fua-caching/computation/spritetier_compute.h"
 #include "p_terrain.h"   // [rc4l] Splashes
+#include "p_acs.h"   // [Doruk-Aksoy] the level's ACS modules, whose strings name classes and sounds
+#include "features/fua-caching/computation/acsnames_compute.h"
 #include <vector>
 
 CVAR (Int, cl_fua_caching, 2, CVAR_ARCHIVE)
 // [Doruk-Aksoy] How many megabytes of textures a level load makes ahead: 0 picks from the graphics card's memory, -1 makes every marked one.
 CVAR (Int, cl_fua_caching_budget, 0, CVAR_ARCHIVE)
+// [Doruk-Aksoy] Dev A/B switch for what the level's ACS strings name: 0 nothing, 1 their sounds, 2 their sounds and their classes joining the closure.
+CVAR (Int, fua_caching_acs_names, 1, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 // [Doruk-Aksoy] The tier marks sit beside FTextureManager's own hit bits, which GetHitlist stamps them with.
 static_assert (zx::caching::kHitSprite == FTextureManager::HIT_Sprite
@@ -130,6 +134,25 @@ static void AddClass (const PClass *cls, TArray<const PClass *> &open, TMap<cons
 }
 
 // [Doruk-Aksoy] tiers, when given, gets each class's spritetier_compute tier beside it.
+// [Doruk-Aksoy] Each string of the level's ACS modules that could be a name, for the classes scripts give or spawn and the sounds they play by name.
+template <class F> static void ForEachAcsName (F &&f)
+{
+	for (int m = 0; m < FBehavior::StaticModuleCount (); ++m)
+	{
+		const FBehavior *module = FBehavior::StaticGetModule (m);
+		if (module == NULL)
+			continue;
+		for (DWORD i = 0;; ++i)
+		{
+			const char *s = module->LookupString (i);
+			if (s == NULL)
+				break;
+			if (zx::caching::ComputeAcsNameCandidate (s))
+				f (s);
+		}
+	}
+}
+
 static void CollectCachedClasses (TArray<const PClass *> &out, TArray<BYTE> *tiers = NULL)
 {
 	out.Clear ();
@@ -178,7 +201,7 @@ static void CollectCachedClasses (TArray<const PClass *> &out, TArray<BYTE> *tie
 
 	// [Doruk-Aksoy] Walked first in first out, so the level's own classes, then the nearest reached ones, then what only the players hold, come before the cap.
 	unsigned int head = 0;
-	bool heldAdded = false;
+	bool heldAdded = false, scriptedAdded = false;
 	for (; out.Size () < FUA_CACHING_MAX_CLASSES; ++head)
 	{
 		if (head == open.Size () && !heldAdded)
@@ -186,6 +209,13 @@ static void CollectCachedClasses (TArray<const PClass *> &out, TArray<BYTE> *tie
 			heldAdded = true;
 			for (unsigned int h = 0; h < held.Size (); ++h)
 				AddClass (held[h], open, seen, zx::caching::kTierHeld);
+		}
+		// [Doruk-Aksoy] Then the classes the level's scripts name, which they may give or spawn at any time, weighed as what the players hold.
+		if (head == open.Size () && !scriptedAdded)
+		{
+			scriptedAdded = true;
+			if (mode >= 2 && fua_caching_acs_names >= 2)
+				ForEachAcsName ([&] (const char *s) { AddClass (PClass::FindClass (s), open, seen, zx::caching::kTierHeld); });
 		}
 		if (head >= open.Size ())
 			break;
@@ -313,6 +343,16 @@ void FUA_MarkCachedSounds ()
 				}
 			}
 		}
+	}
+	// [Doruk-Aksoy] The sounds the level's scripts play by name, which no class names.
+	if (mode >= 2 && fua_caching_acs_names >= 1)
+	{
+		ForEachAcsName ([] (const char *s)
+		{
+			const int id = S_FindSound (s);
+			if (id > 0)
+				FSoundID (id).MarkUsed ();
+		});
 	}
 }
 
