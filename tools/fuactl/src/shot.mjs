@@ -1,5 +1,6 @@
 // [Doruk-Aksoy] Backend captures at a camera held still, and the build that produces them.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -237,9 +238,10 @@ export function releaseOf(hold) { return String(hold).replace(/^\+/, "-"); }
 export function stepTag(tag, i) { return `${tag}_${String(i).padStart(2, "0")}`; }
 
 // [rc4l] An action held from a settled start and stepped one tic at a time, a capture and the eye height each tic, for a fault that shows for a tic or two of a transition.
-export async function captureSteps(c, { tag, hold, count = 8, engineBin, outDir = null, settleTics = 35 }) {
+// [MGOOOOOO] Each tic is read once its step has run, the action let go before tic `release` when given, and `capture: false` keeps only the heights.
+export async function captureSteps(c, { tag, hold, count = 8, release = null, capture = true, engineBin, outDir = null, settleTics = 35 }) {
   outDir = outDir || sweepDirFor(engineBin);
-  fs.mkdirSync(outDir, { recursive: true });
+  if (capture) fs.mkdirSync(outDir, { recursive: true });
   await exec(c, releaseOf(hold));
   await c.rpc("sim.resume", {}).catch(() => {});
   await waitTics(c, settleTics);
@@ -248,10 +250,11 @@ export async function captureSteps(c, { tag, hold, count = 8, engineBin, outDir 
   const steps = [];
   try {
     for (let i = 0; i < count; i++) {
-      await c.rpc("sim.step", { tics: 1 });
+      if (i === release) await exec(c, releaseOf(hold));
+      await stepPausedTics(c, 1);
       const cam = await c.rpc("player.camera", {});
       const name = stepTag(tag, i);
-      steps.push({ name, viewz: cam.viewz, vk: await captureVulkan(c, path.posix.join(outDir, `${name}_vk.png`)) });
+      steps.push({ name, z: cam.z, viewz: cam.viewz, vk: capture ? await captureVulkan(c, path.posix.join(outDir, `${name}_vk.png`)) : null });
     }
   } finally {
     await exec(c, releaseOf(hold));
@@ -429,9 +432,21 @@ function refreshGlobs(cm, root, dir, suffixes, log) {
 // [Doruk-Aksoy] How much a build, configure or test run may print before Node stops it: a build from an empty tree prints far past spawnSync's 1 MB default, and the cut-off build left its compilers running.
 export const TOOL_OUTPUT_LIMIT = 1 << 28;
 
+// [Doruk-Aksoy] How many compilers a build may run at once: FUACTL_BUILD_THREADS, else half the machine's CPUs, so a build beside other work leaves the desktop room.
+export function buildThreads(env = process.env, cpus = os.availableParallelism()) {
+  const set = Number(env.FUACTL_BUILD_THREADS);
+  return Number.isInteger(set) && set > 0 ? set : Math.max(1, Math.floor(cpus / 2));
+}
+
+// [Doruk-Aksoy] MSBuild's switches for at most `threads` compilers: two projects at a time, each one's /MP held to its half, where a bare -m ran a project per CPU, each /MP as wide as the machine.
+export function msbuildWidth(threads) {
+  const projects = Math.min(2, threads);
+  return [`-m:${projects}`, `-p:CL_MPCount=${Math.floor(threads / projects)}`];
+}
+
 // [rc4l] One cmake build of the tree in dir (one target, or all of it) in config, its log beside it, throwing with the first errors when it fails.
-export function compile(cm, root, dir, target, log, config = "Release", run = spawnSync) {
-  const r = run(cm, ["--build", path.join(root, dir), "--config", config, ...(target ? ["--target", ...[].concat(target)] : []), "--", "-m"], {
+export function compile(cm, root, dir, target, log, config = "Release", run = spawnSync, threads = buildThreads()) {
+  const r = run(cm, ["--build", path.join(root, dir), "--config", config, ...(target ? ["--target", ...[].concat(target)] : []), "--", ...msbuildWidth(threads)], {
     encoding: "utf8", maxBuffer: TOOL_OUTPUT_LIMIT, env: { ...process.env, DXSDK_DIR: path.join(root, "dxsdk") },
   });
   const out = (r.stdout || "") + (r.stderr || "");

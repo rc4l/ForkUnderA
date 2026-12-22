@@ -2052,7 +2052,7 @@ static void ParseAddOptionMenu(FScanner &sc)
 //
 //=============================================================================
 
-namespace zx { void GlobalHeader_ShiftMenusDown(); void GlobalHeader_LoadStyle(); }
+namespace zx { void GlobalHeader_ShiftMenusDown(); void GlobalHeader_LoadStyle(); void GlobalHeader_AddMenuItems(); }
 
 void M_ParseMenuDefs()
 {
@@ -2146,6 +2146,7 @@ void M_ParseMenuDefs()
 	// was parsed after it.
 	// [Doruk-Aksoy] The style first, since its font and zoom decide how far the menus move.
 	zx::GlobalHeader_LoadStyle();
+	zx::GlobalHeader_AddMenuItems();
 	zx::GlobalHeader_ShiftMenusDown();
 }
 

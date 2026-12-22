@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildMap, buildUdmfKeysPk3, pushScript, MAPS, CHECKS, READ, COUNTER, TID, TAG, PROBE, FLOATER, DECORATE, uzdoomChain, COUNTER_CVAR } from "../scenarios/udmfkeys.mjs";
+import { buildMap, buildUdmfKeysPk3, pushScript, MAPS, CHECKS, READ, COUNTER, TID, TAG, PROBE, FLOATER, DECORATE, uzdoomChain, COUNTER_CVAR,
+  REVERSED_CHECKS, REVERSED_MAP, REVERSED_SETTLE_TICS, DELAY_TICS, STRINGS, buildReversedMap, reversedPrelude, checksFor } from "../scenarios/udmfkeys.mjs";
 import { parseUdmf, readPk3 } from "../src/udmf.mjs";
 import { judgeCounter } from "../src/template.mjs";
 import { ACSF, PCD } from "../src/acs.mjs";
@@ -49,4 +50,25 @@ test("the open script pushes the sliders and the crossers east, and the checks r
   assert.match(judgeCounter("MAP01", `"zx_udmfkeys_wrong" is "3"`, COUNTER).line, /: health 0\.5 halves a zombie's 20$/);
   assert.equal(CHECKS.length, 16);
   assert.match(uzdoomChain(), new RegExp(`^wait 35;puke 1;wait \\d+;${COUNTER_CVAR};quit$`));
+});
+
+test("ours alone gets MAP04, whose puke reverses the player and pushes it over a walking line once it hangs from the ceiling", () => {
+  assert.deepEqual(readPk3(buildUdmfKeysPk3({ reversed: true })).map((f) => f.name),
+    ["maps/MAP01.wad", "maps/MAP02.wad", "maps/MAP03.wad", "maps/MAP04.wad", "mapinfo.txt", "cvarinfo.txt", "decorate.txt"]);
+  const mapinfo = readPk3(buildUdmfKeysPk3({ reversed: true })).find((f) => f.name === "mapinfo.txt");
+  assert.match(Buffer.from(mapinfo.data).toString("latin1"), /map MAP04 "UDMF keys reverse gravity"/);
+  const u = parseUdmf(buildReversedMap().textmap());
+  const walking = u.linedef.filter((l) => l.walking);
+  assert.equal(walking.length, 1);
+  assert.ok(walking[0].playercross && walking[0].arg0 === TAG.walkCeiling);
+  const start = u.thing.find((t) => t.type === 1);
+  assert.ok(u.vertex[walking[0].v1].x - start.x === 36);
+  const words = reversedPrelude();
+  assert.deepEqual(words.slice(0, 8), [PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, STRINGS.indexOf("REVERSEGRAVITY"), PCD.PUSHNUMBER, 1, PCD.CALLFUNC, 3]);
+  assert.deepEqual(words.slice(8, 12), [ACSF.SetActorFlag, PCD.DROP, PCD.DELAYDIRECT, REVERSED_SETTLE_TICS]);
+  assert.ok(words.includes(ACSF.SetActorVelocity));
+  assert.ok(REVERSED_SETTLE_TICS < DELAY_TICS);
+  assert.equal(checksFor(REVERSED_MAP), REVERSED_CHECKS);
+  assert.equal(checksFor("MAP01"), CHECKS);
+  assert.match(judgeCounter(REVERSED_MAP, `"zx_udmfkeys_wrong" is "5"`, COUNTER).line, /: a walking line takes a reversed player's cross on the ceiling$/);
 });

@@ -7,8 +7,8 @@ UDMF keys UZDoom reads that the loader dropped or misread, each brought to what 
 - thing `user_*` keys set float user variables too, with the value as written; only int ones were set before.
 - thing `nocount` takes the thing out of the kill and item counts.
 - thing `friendlyseeblocks` sets how far a friendly monster looks, as `APROP_FriendlySeeBlocks` does.
-- linedef `walking` counts a cross only by something on the ground or standing on another thing.
-- sector `heightfloor` / `heightceiling` keep their fraction.
+- linedef `walking` counts a cross only by something on its ground (the ceiling for a `+REVERSEGRAVITY` actor) or standing on another thing.
+- sector `heightfloor` / `heightceiling` keep their fraction, and refuse a height 16.16 cannot hold, as `CheckCoordinate` does vertices.
 - sector `floor_reflect` / `ceiling_reflect` set the plane reflection `Sector_SetPlaneReflection` sets.
 - sector `frictionfactor` turns the sector's friction on, as `Sector_SetFriction` does, and `movefactor` overrides its pace.
 - the `dsda` and `eternity` namespaces read as `zdoom`.

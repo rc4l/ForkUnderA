@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include "features/json/computation/json_compute.h"
 
 namespace zx { namespace mcp {
@@ -60,19 +61,25 @@ bool GetFloat(const std::string &obj, const char *key, double &out)
 {
 	size_t i = ValueStart(obj, key);
 	if (i == std::string::npos) return false;
-	size_t start = i;
 	bool neg = false;
 	if (i < obj.size() && (obj[i] == '-' || obj[i] == '+')) { neg = (obj[i] == '-'); ++i; }
-	double v = 0.0;
-	bool anyDigit = false;
-	while (i < obj.size() && obj[i] >= '0' && obj[i] <= '9') { v = v * 10.0 + (obj[i] - '0'); ++i; anyDigit = true; }
-	if (i < obj.size() && obj[i] == '.')
+	// [MGOOOOOO] Digits gather into an integer scaled once by a power of ten, so 10.546875 lands on its exact double.
+	uint64_t digits = 0;
+	int exponent = 0, kept = 0;
+	bool anyDigit = false, fraction = false;
+	for (; i < obj.size(); ++i)
 	{
-		++i;
-		double scale = 0.1;
-		while (i < obj.size() && obj[i] >= '0' && obj[i] <= '9') { v += (obj[i] - '0') * scale; scale *= 0.1; ++i; anyDigit = true; }
+		const char ch = obj[i];
+		if (ch == '.' && !fraction) { fraction = true; continue; }
+		if (ch < '0' || ch > '9') break;
+		anyDigit = true;
+		if (kept < 18) { digits = digits * 10 + (uint64_t)(ch - '0'); kept += (digits != 0); exponent -= fraction; }
+		else exponent += !fraction;
 	}
-	if (!anyDigit) { (void)start; return false; }
+	if (!anyDigit) return false;
+	double scale = 1.0;
+	for (int k = 0; k < std::abs(exponent); ++k) scale *= 10.0;
+	const double v = exponent < 0 ? (double)digits / scale : (double)digits * scale;
 	out = neg ? -v : v;
 	return true;
 }

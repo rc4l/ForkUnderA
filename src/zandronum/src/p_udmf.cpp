@@ -56,6 +56,7 @@
 #include "features/fog-density/computation/fogdensity_compute.h"	// [Doruk-Aksoy] ComputeUdmfFogDensity
 #include "features/udmf-keys/computation/udmfkeys_compute.h"	// [Doruk-Aksoy] UZDoom's friction keys
 #include "p_spec.h"	// [Doruk-Aksoy] FrictionToMoveFactor
+#include "features/bigmaps/computation/udmfcoordinate_compute.h"	// [Doruk-Aksoy] ComputeUdmfCoordinateFits
 
 //===========================================================================
 //
@@ -263,6 +264,13 @@ double UDMFParserBase::CheckFloat(const char *key)
 fixed_t UDMFParserBase::CheckFixed(const char *key)
 {
 	return FLOAT2FIXED(CheckFloat(key));
+}
+
+fixed_t UDMFParserBase::CheckCoordinate(const char *block, const char *key, double units)
+{
+	if (!zx::bigmaps::ComputeUdmfCoordinateFits(units))
+		sc.ScriptError("%s %s = %g is outside the -32768 to 32767.99998 units a map coordinate can hold", block, key, units);
+	return FLOAT2FIXED(units);
 }
 
 angle_t UDMFParserBase::CheckAngle(const char *key)
@@ -482,15 +490,15 @@ public:
 				break;
 
 			case NAME_X:
-				th->x = CheckFixed(key);
+				th->x = CheckCoordinate("thing", key, CheckFloat(key));
 				break;
 
 			case NAME_Y:
-				th->y = CheckFixed(key);
+				th->y = CheckCoordinate("thing", key, CheckFloat(key));
 				break;
 
 			case NAME_Height:
-				th->z = CheckFixed(key);
+				th->z = CheckCoordinate("thing", key, CheckFloat(key));
 				break;
 
 			case NAME_Angle:
@@ -1401,11 +1409,11 @@ public:
 			{
 			// [Doruk-Aksoy] features/udmf-keys: a fraction kept, as UZDoom reads these as coordinates.
 			case NAME_Heightfloor:
-				sec->SetPlaneTexZ(sector_t::floor, CheckFixed(key));
+				sec->SetPlaneTexZ(sector_t::floor, CheckCoordinate("sector", key, CheckFloat(key)));
 				continue;
 
 			case NAME_Heightceiling:
-				sec->SetPlaneTexZ(sector_t::ceiling, CheckFixed(key));
+				sec->SetPlaneTexZ(sector_t::ceiling, CheckCoordinate("sector", key, CheckFloat(key)));
 				continue;
 
 			case NAME_Texturefloor:
@@ -1858,20 +1866,20 @@ public:
 			switch(key)
 			{
 			case NAME_X:
-				vt->x = FLOAT2FIXED(strtod(value, NULL));
+				vt->x = CheckCoordinate("vertex", key, strtod(value, NULL));
 				break;
 
 			case NAME_Y:
-				vt->y = FLOAT2FIXED(strtod(value, NULL));
+				vt->y = CheckCoordinate("vertex", key, strtod(value, NULL));
 				break;
 
 			case NAME_ZCeiling:
-				vd->zCeiling = FLOAT2FIXED(strtod(value, NULL));
+				vd->zCeiling = CheckCoordinate("vertex", key, strtod(value, NULL));
 				vd->flags |= VERTEXFLAG_ZCeilingEnabled;
 				break;
 
 			case NAME_ZFloor:
-				vd->zFloor = FLOAT2FIXED(strtod(value, NULL));
+				vd->zFloor = CheckCoordinate("vertex", key, strtod(value, NULL));
 				vd->flags |= VERTEXFLAG_ZFloorEnabled;
 				break;
 

@@ -15,7 +15,7 @@ import { runScenarioIfMain, FREEDOOM2, MUTE, sideApiArgs } from "../src/template
 import { tempDir } from "../src/tempdir.mjs";
 
 const FIXTURE = fileURLToPath(new URL("../fixtures/dbedge/dbedge.o", import.meta.url));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { sleep } = cap;
 
 export function buildDbEdgePk3() {
   return pk3([{ name: "acs/dbedge.o", data: fs.readFileSync(FIXTURE) }, { name: "LOADACS.txt", data: "dbedge\n" }]);

@@ -236,6 +236,7 @@ struct MidTextureBlend
 	bool  additive;     // [rc4l] ML_ADDTRANS on a line with an alpha
 	bool  translucent;  // [rc4l] drawn in GL's translucent pass
 	int   blendMode;    // [rc4l] MeshPiece::blendMode
+	bool  drawn;        // [Doruk-Aksoy] false at alpha 0, since GL and UZDoom draw the middle only inside DoMidTexture's linedef-alpha block
 };
 MidTextureBlend ComputeMidTextureBlend(float lineAlpha, bool addTrans, bool textureTransparent);
 

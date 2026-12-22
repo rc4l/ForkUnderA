@@ -144,6 +144,14 @@ void SendSpawnedThing(AActor *actor)
 		SERVERCOMMANDS_SpawnThing(actor);
 }
 
+void SendSpawnedMovingThing(AActor *actor)
+{
+	if (actor == NULL || !zx::net::IsServer())
+		return;
+	SERVERCOMMANDS_SpawnThing(actor);
+	SERVER_SetThingNonZeroAngleAndVelocity(actor);
+}
+
 void SendSpawnedMissile(AActor *missile)
 {
 	if (missile != NULL && zx::net::IsServer())

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REVERSEGRAVITY · FUA modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../acs/View_fog.html">View fog in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Intercept.html">Leading a moving target in ACS</a></li><li><a href="../acs/Actor_motion.html">Actor motion in ACS</a></li><li><a href="../acs/Monster_moves.html">Monster moves in ACS</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Key_input.html">Key input in ACS</a></li><li><a href="../acs/User_cvars.html">User cvars read by actors</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — reverse gravity</h2><ul><li><a href="../decorate/REVERSEGRAVITY.html" class="active" aria-current="page">REVERSEGRAVITY</a></li><li><a href="../decorate/REVERSEGRAVITYKEEPSPRITE.html">REVERSEGRAVITYKEEPSPRITE</a></li></ul></div><div class="nav-group"><h2>DECORATE — effects</h2><ul><li><a href="../decorate/FUA_EFFECT.html">FUA_EFFECT</a></li><li><a href="../decorate/A_ClientsideACSExecute.html">A_ClientsideACSExecute</a></li></ul></div><div class="nav-group"><h2>DECORATE — monster moves</h2><ul><li><a href="../decorate/FUA_RECORDSTATEBITS.html">FUA_RECORDSTATEBITS</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li><li><a href="../decorate/Property_constants.html">Constants in integer properties</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/FUAHEADR.html">FUAHEADR</a></li><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<p><strong><a href="https://zdoom.org/wiki/Classes:Actor">Actor</a></strong> flag</p>
+<p><code>+REVERSEGRAVITY</code></p>
+<h1 id="reversegravity">REVERSEGRAVITY</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>FUA only.</strong> Does not exist in Zandronum 3.2.</p>
+</blockquote>
+<h2 id="usage">Usage</h2>
+<p>Turns an actor's gravity upside down. It falls up, lands on the ceiling and walks on it exactly as it would on a
+floor: the same speed, steps, slopes, jumps, crouching, landing squat and falling damage, all mirrored. It is
+drawn turned over, hanging from the ceiling (<a href="REVERSEGRAVITYKEEPSPRITE.html">+REVERSEGRAVITYKEEPSPRITE</a>
+keeps your own art instead).</p>
+<p>Turn it on and off from a frame with <code>A_ChangeFlag("REVERSEGRAVITY", true)</code>, or from ACS with
+<code>SetActorFlag</code>. An actor whose gravity turns lets go of what it stood on and falls the other way by itself.
+The strength of its gravity is unchanged: its <code>Gravity</code>, the sector's and the level's all still apply.</p>
+<h2 id="shots-and-spawns">Shots and spawns</h2>
+<p>A flipped player's attacks and the actors it spawns are mirrored for you, so a weapon written for upright players
+works unchanged on the ceiling:</p>
+<ul>
+<li><strong>Heights</strong> measured up from the player's feet are measured down from its top instead: a projectile's
+spawn height, <code>A_SpawnItemEx</code>'s and <code>A_SpawnItem</code>'s heights, and where bullets and rails leave
+from. A spawned actor hangs with its top at that height.</li>
+<li><strong>Up and down swap.</strong> Pitches and vertical speeds turn over, so a shot or a spawn that would rise
+falls toward the floor, and the other way round. This includes <code>A_SpawnItemEx</code>'s vertical speed with
+<code>SXF_ABSOLUTEVELOCITY</code>, which only chooses how its other two speeds are measured.</li>
+<li><strong>Left and right swap.</strong> Turned over, the player's right hand is on the world's left, as its turned
+sprite shows, so sideways offsets, sideways speeds and angles turned from its facing swap sides. Angles and
+positions you give as absolute (<code>SXF_ABSOLUTEANGLE</code>, <code>SXF_ABSOLUTEPOSITION</code>,
+<code>CMF_ABSOLUTEANGLE</code>) stay as given.</li>
+<li><strong>Its own pitch.</strong> A flipped player's <code>pitch</code>, read in DECORATE, is how far it looks
+toward its own feet, as for an upright player, and <code>A_SetPitch</code> and a block's <code>pitch =</code> take it
+the same way. Smoke placed with <code>sin(-pitch)</code> and a recoil of <code>A_SetPitch(pitch - 4)</code> work
+unchanged.</li>
+<li><strong>Pushes from its own view.</strong> <code>A_ChangeVelocity</code> with <code>CVF_RELATIVE</code> is
+measured from the player too: an upward speed pushes it away from its ceiling and a speed to its left goes to the
+world's right, so a jump or a dash along the view (<code>sin(-pitch)</code>) works unchanged. <code>Vel3DFromAngle</code>
+takes the pitch the same way, and <code>PitchFromVel</code> gives it back so.</li>
+<li><strong>Sight checks</strong> (<code>A_CheckSight</code>, <code>A_CheckLOF</code>, ACS <code>CheckSight</code> and
+the rest) look from where its eyes now are, near the bottom of its body.</li>
+<li>What already works in the world's own terms is left alone: <code>A_ChangeVelocity</code> without
+<code>CVF_RELATIVE</code>, <code>A_Warp</code>, <code>AddZ</code> and <code>SetZ</code>, ACS's position functions and
+explosions' push.</li>
+<li><strong>ACS sees the world's terms.</strong> <code>GetActorPitch</code>, <code>GetActorZ</code> and
+<code>GetActorViewHeight</code> are not turned over, so a script that aims or spawns from a player's eye must mirror
+it itself: when <code>CheckFlag(tid, "REVERSEGRAVITY")</code> is true, the eye is at
+<code>GetActorZ(tid) + GetActorProperty(tid, APROP_Height) - GetActorViewHeight(tid)</code>, and a pitch up the screen
+is a pitch down in the world. <code>LineAttack</code> from the player itself already leaves from its eye.</li>
+<li>The built-in Heretic, Hexen and Strife weapons mirror their heights only.</li>
+</ul>
+<h2 id="the-players-view">The player's view</h2>
+<p>A flipped player sees the world upside down, the way it hangs, unless they turn off <strong>Upside-down view on
+ceilings</strong> in FUA Options (<code>cl_fua_reversegravityview</code>). The view turns over smoothly when the
+gravity flips. While it is upside down, turning, looking and strafing follow the screen, so moving the mouse right
+still turns the view right. Sounds swap sides with the view, and the chase camera hangs below the player.</p>
+<p>The setting belongs to each player and changes nothing for anyone else: the server, demos and other players see the
+same movement either way.</p>
+<h2 id="notes">Notes</h2>
+<ul>
+<li><strong>Players only, for now.</strong> The flag can be set on any actor but changes only player pawns that use
+Doom movement. Monsters, items, projectiles and Quake movement ignore it.</li>
+<li><strong>The ceiling's grip.</strong> On a ceiling, friction comes from the ceiling flat's
+<a href="https://zdoom.org/wiki/TERRAIN">TERRAIN</a> <code>friction</code> only. A sector's own ice or mud
+(Sector_SetFriction) stays on its floor. The underside of a solid 3D floor is a ceiling too, gripping by its own
+flat.</li>
+<li><strong>Spring pads.</strong> A <code>SpringPadZone</code>'s sector bounces a flipped player off its ceiling as it
+bounces everyone else off its floor.</li>
+<li><strong>Floor hazards need the floor.</strong> A flipped player walks safely over damaging floors and death pits,
+but still counts as in the sector for secrets.</li>
+<li><strong>Morphing</strong> carries the flip over to the new body and back, keeping its top where it was.</li>
+<li><strong>Savegames</strong> keep it.</li>
+<li><strong>Looking limits</strong> turn over with the player, so a flipped player can look as far toward its feet as
+an upright one.</li>
+<li><strong>Moving ceilings.</strong> A rising ceiling carries a flipped player along, as a lowering lift carries
+everyone else, and a lowering one pushes it down.</li>
+<li><strong>Netgames.</strong> A flipped player's own client predicts it on its ceiling, and everyone else sees it ride
+a moving ceiling as smoothly as a lift.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>A pickup that turns the player's gravity over, and back on the next one:</p>
+<pre><code>ACTOR GravityFlipper : CustomInventory
+{
+    Inventory.PickupMessage "Gravity turns over!"
+    States
+    {
+    Spawn:
+        SOUL ABCD 6 Bright
+        Loop
+    Pickup:
+        TNT1 A 0 A_CheckFlag("REVERSEGRAVITY", "Unflip")
+        TNT1 A 0 A_ChangeFlag("REVERSEGRAVITY", true)
+        Stop
+    Unflip:
+        TNT1 A 0 A_ChangeFlag("REVERSEGRAVITY", false)
+        Stop
+    }
+}
+</code></pre>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="REVERSEGRAVITYKEEPSPRITE.html">+REVERSEGRAVITYKEEPSPRITE</a></li>
+<li><a href="https://zdoom.org/wiki/A_ChangeFlag">A_ChangeFlag</a></li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_fua_Unstick.html"><span>Previous</span>A_fua_Unstick</a><a class="pn next" href="../decorate/REVERSEGRAVITYKEEPSPRITE.html"><span>Next</span>REVERSEGRAVITYKEEPSPRITE</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/REVERSEGRAVITY.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#shots-and-spawns">Shots and spawns</a></li><li class="l2"><a href="#the-players-view">The player's view</a></li><li class="l2"><a href="#notes">Notes</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

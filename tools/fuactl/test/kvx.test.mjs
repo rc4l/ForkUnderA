@@ -25,6 +25,15 @@ test("palette index 1 carries the colour", () => {
   assert.deepEqual([...palette.subarray(0, 3)], [0, 0, 0]);
 });
 
+// [MGOOOOOO] A slab runs top down, so its lower half's voxels take index 2, which carries bottomColor.
+test("a two-colour box colours its lower half with palette index 2", () => {
+  const v = kvxBox(1, 1, 4, { color: [10, 20, 30], bottomColor: [40, 50, 60] });
+  const firstSlab = 4 + 24 + 2 * 4 + 1 * 2 * 2;
+  assert.deepEqual([...v.subarray(firstSlab, firstSlab + 7)], [0, 4, 63, 1, 1, 2, 2]);
+  const palette = v.subarray(v.length - 768);
+  assert.deepEqual([...palette.subarray(3, 9)], [10, 20, 30, 40, 50, 60]);
+});
+
 // [Doruk-Aksoy] Every column's face mask, so a slab with only KVX_TOP set meshes into one flat face.
 test("a box voxel draws only the faces it is given", () => {
   const v = kvxBox(2, 1, 1, { faces: KVX_TOP });

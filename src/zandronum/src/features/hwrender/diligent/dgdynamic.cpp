@@ -996,6 +996,7 @@ void DrawSolidDyn(Diligent::IDeviceContext *ctx)
 		const DynRun &r = g_scene.dynRuns[i];
 		if (r.count == 0 || r.hidden || !r.solid || r.blend != 0 || !zx::levelmesh::ComputeDrawsDynamicPiece(r.mirrorView, r.stackSlot, r.onMirror, g_pass.mirrorView, g_pass.stackSlot, -1)) continue;
 		if (!zx::hwrender::ComputePassDrawsRun(i, g_scene.dynTicRuns, g_pass.inCameraPass)) continue;
+		if (SkyPortalLeavesOut(r.minX, r.maxX, r.minZ, r.maxZ)) continue;
 		if (g_pass.inCameraPass && i < g_scene.dynTicRuns) g_cameraTicDraws++;
 		auto *srb = WorldSRB(g_pso.world[kWpMaskedNoCull].RawPtr());
 		if (srb) g_stats.dynBindless++;
@@ -1091,6 +1092,8 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 	{
 		SceneBatch &b = g_scene.batches[g_scene.blendBatches[i]];
 		if (!zx::levelmesh::ComputePassDraws(visBits, visWords, b.walkId, passSlot, walkSlots)) continue;
+		// [Doruk-Aksoy] Past the sky portal's reach as the opaque world is, or an unwalked portal pass sorted every translucent batch of the level.
+		if (SkyPortalLeavesOut(b.minX, b.maxX, b.minZ, b.maxZ)) continue;
 		// [rc4l] A blended batch with no binding is skipped whether or not bindless is on.
 		//
 		// Relaxing this looked harmless -- with the array carrying materials a batch needs no binding
@@ -1119,6 +1122,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 			const DynRun &r = g_scene.dynRuns[i];
 			if (r.count == 0 || r.hidden || !zx::levelmesh::ComputeDrawsDynamicPiece(r.mirrorView, r.stackSlot, r.onMirror, g_pass.mirrorView, g_pass.stackSlot, -1)) continue;
 			if (!zx::hwrender::ComputePassDrawsRun(i, g_scene.dynTicRuns, g_pass.inCameraPass)) continue;
+			if (SkyPortalLeavesOut(r.minX, r.maxX, r.minZ, r.maxZ)) continue;
 			if (g_pass.inCameraPass && i < g_scene.dynTicRuns) g_cameraTicDraws++;
 			// [rc4l] An opaque solid is drawn with the world, not in this list. See DrawSolidDyn.
 			if (r.solid && r.blend == 0) continue;

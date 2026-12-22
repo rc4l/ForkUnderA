@@ -79,6 +79,7 @@
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [Doruk-Aksoy] the view angles
 #include "features/viewsetup/viewsetup.h"   // [Doruk-Aksoy] the main view a +CAMFOLLOWSPLAYER camera takes
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/reverse-gravity/reversegravity.h"   // [MGOOOOOO] FlipRoll, a reversed camera's upside-down view
 EXTERN_CVAR(Int, fua_debug_ticfrac)
 EXTERN_CVAR(Int, fua_debug_viewyaw)
 EXTERN_CVAR(Int, fua_debug_viewdx)
@@ -649,6 +650,9 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 		viewangle = iview->nviewangle + (LocalViewAngle & 0xFFFF0000) + pendingYaw;
 
 		fixed_t delta = player->centering ? 0 : -(signed)(LocalViewPitch & 0xFFFF0000) - pendingPitch;
+		// [MGOOOOOO] features/reverse-gravity: a reversed body's limits turn over, its own down keeping the down limit.
+		const zx::gamecopy::ActorRecord *const body = zx::gamecopy::Record(player->mo);
+		const zx::reversegravity::PitchRange limits = zx::reversegravity::ComputePitchRange(body != NULL && body->reversed, player->MinPitch, player->MaxPitch);
 
 		viewpitch = iview->nviewpitch;
 		if (delta > 0)
@@ -656,11 +660,11 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 			// Avoid overflowing viewpitch (can happen when a netgame is stalled)
 			if (viewpitch > INT_MAX - delta)
 			{
-				viewpitch = player->MaxPitch;
+				viewpitch = (int)limits.most;
 			}
 			else
 			{
-				viewpitch = (int)(MIN(viewpitch + delta, player->MaxPitch));
+				viewpitch = (int)(MIN(viewpitch + delta, (int)limits.most));
 			}
 		}
 		else if (delta < 0)
@@ -668,11 +672,11 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 			// Avoid overflowing viewpitch (can happen when a netgame is stalled)
 			if (viewpitch < INT_MIN - delta)
 			{
-				viewpitch = player->MinPitch;
+				viewpitch = (int)limits.least;
 			}
 			else
 			{
-				viewpitch = (int)(MAX(viewpitch + delta, player->MinPitch));
+				viewpitch = (int)(MAX(viewpitch + delta, (int)limits.least));
 			}
 		}
 	}
@@ -926,7 +930,9 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 		float fY = FIXED2FLOAT(cam->y - iview->nviewy);
 		float fDist = sqrt(fX * fX + fY * fY);
 
-		fixed_t deltaZ = cam->z - cam->floorclip + cam->height + static_cast<fixed_t>(chase_height * FRACUNIT);
+		// [MGOOOOOO] features/reverse-gravity: over a camera's top, or under it when reversed.
+		fixed_t deltaZ = fixed_t::FromRaw(zx::reversegravity::ComputeSpawnZ(cam->reversed, cam->z.Raw(), cam->height.Raw(), cam->floorclip.Raw(),
+			(cam->height + static_cast<fixed_t>(chase_height * FRACUNIT)).Raw(), 0));
 		deltaZ -= iview->nviewz;
 
 		// [AK] Calculate the angle. Keep in mind that the pitch's sign is reversed (i.e. up is negative)!
@@ -979,6 +985,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 		viewsector = R_PointInSubsector(iview->nviewx, iview->nviewy)->sector;
 	}
 
+	const bool freshView = iview->otic == -1;
 	if (iview->otic == -1 || r_NoInterpolate)
 	{
 		R_ResetViewInterpolation ();
@@ -995,6 +1002,8 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	if (fua_debug_ticfrac >= 0) r_ActorFrac = r_TicFrac = fixed_t::FromRaw (zx::frame::ComputePinnedTicFrac (fua_debug_ticfrac, r_TicFrac.Raw ()));
 
 	R_InterpolateView (player, cam, camIndex, r_TicFrac, iview);
+	// [MGOOOOOO] features/reverse-gravity: a reversed camera's view turns upside down, eased, while its player keeps that view on.
+	viewroll += zx::reversegravity::FlipRoll (cam->id, freshView, cam->reversed);
 	// [Doruk-Aksoy] A dev camera nudge on the interpolated view.
 	viewangle += (angle_t)((long long)fua_debug_viewyaw * (long long)ANGLE_1);
 	viewx += fixed_t::FromRaw((int64_t)fua_debug_viewdx << FRACBITS);

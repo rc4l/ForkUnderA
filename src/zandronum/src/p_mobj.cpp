@@ -122,6 +122,8 @@
 #include <climits>
 
 #include "features/fov-interp/fovcvar.h"
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
+#include "features/reverse-gravity/computation/reversegravity_compute.h"	// [MGOOOOOO] the mirrored ground rules
 #include "features/quake-movement/quakemove.h"
 #include "mcp_simtrace.h" // [ForkUnderA] sim tracer anchor (no-op unless FUA_MCP_BRIDGE)
 #include "features/playerclass-fallback/zx_playerclassfallback.h" // [rc4l]
@@ -147,7 +149,6 @@
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] a DoomEdNums entry's noskillflags
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
-#include "features/decorate-uzdoom/checks.h"   // [Doruk-Aksoy] GetDefaultSpeed, which DECORATE now reads
 #include "features/effects/effects.h"   // [Doruk-Aksoy] FUA_EFFECT records, their stand-ins and their draws
 #include <cstring>
 
@@ -3057,7 +3058,8 @@ explode:
 		return oldfloorz;
 	}
 
-	if (mo->z > mo->floorz && !(mo->flags2 & MF2_ONMOBJ) &&
+	// [MGOOOOOO] features/reverse-gravity: airborne is clear of its ground, the ceiling for a reversed actor.
+	if (zx::reversegravity::GroundGap (zx::reversegravity::Reversed (mo), mo) > 0 && !(mo->flags2 & MF2_ONMOBJ) &&
 		!mo->IsNoClip2() &&
 		(!(mo->flags2 & MF2_FLY) || !(mo->flags & MF_NOGRAVITY)) &&
 		!mo->waterlevel)
@@ -3321,7 +3323,8 @@ fixed_t P_OldXYMovement( AActor *mo )
 	// slow down
 
 	/* no friction for missiles or skulls ever, no friction when airborne */
-	if (mo->flags & (MF_MISSILE | MF_SKULLFLY) || mo->flags8 & MF8_NOFRICTION || mo->z > mo->floorz)	// [Doruk-Aksoy] +NOFRICTION here too, as in P_XYMovement
+	// [MGOOOOOO] features/reverse-gravity: airborne is clear of its ground, the ceiling for a reversed actor.
+	if (mo->flags & (MF_MISSILE | MF_SKULLFLY) || mo->flags8 & MF8_NOFRICTION || zx::reversegravity::GroundGap (zx::reversegravity::Reversed (mo), mo) > 0)	// [Doruk-Aksoy] +NOFRICTION here too, as in P_XYMovement
 		return oldfloorz;
 
 	if (mo->flags & MF_CORPSE)
@@ -3434,12 +3437,106 @@ void P_MonsterFallingDamage (AActor *mo)
 // P_ZMovement
 //
 
-void P_ZMovement (AActor *mo, fixed_t oldfloorz)
+// [MGOOOOOO] features/reverse-gravity: the end of a landing on what the actor stands on, its floor or, reversed, its ceiling; true when P_ZMovement stops there.
+static bool P_LandOnGround (AActor *mo, bool rev, int rejumpDelay)
+{
+	const fixed_t groundz = zx::reversegravity::RestZ (rev, mo, mo->floorz, mo->ceilingz);
+
+	// [BC] Apply spring pads.
+	if ( zx::reversegravity::OnSpringPad (rev, mo) )
+	{
+		mo->velz = -mo->velz;
+		mo->z = groundz;
+		return true;
+	}
+
+	// [MGOOOOOO] Its speed as its ground sees it, below 0 coming down onto it.
+	const fixed_t fall = zx::reversegravity::GroundVelZ (rev, mo->velz);
+	if (mo->flags3 & MF3_ISMONSTER)		// Blasted mobj falling
+	{
+		if (fall < -(23*FRACUNIT))
+		{
+			P_MonsterFallingDamage (mo);
+		}
+	}
+	mo->z = groundz;
+	if (fall < 0)
+	{
+		// [Doruk-Aksoy] The class's LandingSpeed, -8 by default: a jump's landing under normal gravity (uzdoom@0d9855cf).
+		const fixed_t minvel = zx::decorateuzdoom::LandingSpeed(mo);
+
+		// Spawn splashes, etc.
+		// [MGOOOOOO] A ceiling splashes nothing.
+		if (!rev)
+			P_HitFloor (mo);
+		if (mo->DamageType == NAME_Ice && fall < minvel)
+		{
+			mo->tics = 1;
+			mo->velx = 0;
+			mo->vely = 0;
+			mo->velz = 0;
+			return true;
+		}
+		// Let the actor do something special for hitting the floor
+		mo->HitFloor ();
+		// [Doruk-Aksoy] uzdoom: a +SMASHABLE actor dies landing, by the server (features/decorate-uzdoom).
+		if ((mo->flags7 & MF7_SMASHABLE) && !zx::net::InClientMode())
+		{
+			static const FName smash("Smash");
+			P_DamageMobj(mo, NULL, NULL, mo->health, smash);
+		}
+		if (mo->player)
+		{
+			// [BB] ZDoom changed the jumping here revision 2238.
+			// The old behavior is necessary for existing jumpmaze wads.
+			// [rc4l] Quake pawns skip this entirely, matching
+			// qzandronum@397272811e4f71b168f1949d21369d3e91a7146c, which deletes the block.
+			// It hardcodes a 7-tic landing cooldown, and because it runs before
+			// CheckJumpQuake sees the grounded tic it overwrote the negative sentinel that
+			// the re-arm keys off -- so Player.JumpDelay was dead for the main jump and
+			// every Quake pawn silently got 7 tics no matter what it authored.
+			// [rc4l] Ported from zandronum@f6f2e6ee1991123e36a712985f37df73bf1e1ace: a RejumpDelay sets the wait on every landing.
+			if ( zx::quakemove::UsesQuakeMovement( mo ) == false &&
+				zx::ComputeLandingDelaysJump( rejumpDelay, ( zacompatflags & ZACOMPATF_SKULLTAG_JUMPING ) != 0, mo->player->jumpTics, fall < minvel ))
+			{ // delay any jumping for a short while
+				mo->player->jumpTics = zx::ComputeLandingJumpTics( rejumpDelay );
+
+				// [Leo] Inform the client of the jumpTics change.
+				if ( NETWORK_GetState() == NETSTATE_SERVER )
+					SERVERCOMMANDS_SetLocalPlayerJumpTics( mo->player - players );
+			}
+			if (fall < minvel && !(mo->flags & MF_NOGRAVITY))
+			{
+				// Squat down.
+				// Decrease viewheight for a moment after hitting the ground (hard),
+				// and utter appropriate sound.
+				PlayerLandedOnThing (mo, NULL);
+			}
+		}
+		mo->velz = 0;
+	}
+	// [rc4l] Adapted from zandronum@f6f2e6ee1991123e36a712985f37df73bf1e1ace: rising on the floor, as up a step, waits too, for a pawn with a player.
+	else if ( zx::ComputeRisingDelaysJump( mo->player != nullptr, rejumpDelay, fall > 0 ))
+	{
+		mo->player->jumpTics = zx::ComputeRisingJumpTics( rejumpDelay );
+	}
+	if (mo->flags & MF_SKULLFLY)
+	{ // The skull slammed into something
+		mo->velz = -mo->velz;
+	}
+	mo->Crash();
+	return false;
+}
+
+// [MGOOOOOO] features/reverse-gravity: oldceilingz is its ceiling before this tic's XY move, for a reversed actor running off a ceiling's ledge.
+void P_ZMovement (AActor *mo, fixed_t oldfloorz, fixed_t oldceilingz)
 {
 	fixed_t dist;
 	fixed_t delta;
 	fixed_t oldz = mo->z;
 	fixed_t grav = mo->GetGravity();
+	// [MGOOOOOO] features/reverse-gravity: a reversed actor's ground is its ceiling, and its head plane its floor.
+	const bool rev = zx::reversegravity::Reversed (mo);
 
 //
 // check for smooth step up
@@ -3448,9 +3545,11 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 	// [AK] Don't do this while using the unrestricted spectator mode either.
 	if (CLIENT_PREDICT_IsPredicting() == false && P_IsSpectatorUnrestricted(mo) == false)
 	{
-		if (mo->player && mo->player->mo == mo && mo->z < mo->floorz)
+		// [MGOOOOOO] features/reverse-gravity: how far it is pressed past its ground.
+		const fixed_t sunk = zx::reversegravity::StepRise (rev, mo, mo->z, mo->floorz, mo->ceilingz);
+		if (mo->player && mo->player->mo == mo && sunk > 0)
 		{
-			mo->player->viewheight -= mo->floorz - mo->z;
+			mo->player->viewheight -= sunk;
 			mo->player->deltaviewheight = mo->player->GetDeltaViewHeight();
 		}
 	}
@@ -3469,7 +3568,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 //
 // apply gravity
 //
-	if (mo->z > mo->floorz && !(mo->flags & MF_NOGRAVITY))
+	// [MGOOOOOO] features/reverse-gravity: clear of its ground, the ceiling for a reversed actor.
+	if (zx::reversegravity::GroundGap (rev, mo) > 0 && !(mo->flags & MF_NOGRAVITY))
 	{
 		fixed_t startvelz = mo->velz;
 
@@ -3479,15 +3579,10 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 			// [RH] Double gravity only if running off a ledge. Coming down from
 			// an upward thrust (e.g. a jump) should not double it.
 			// [AM] Old versions of ZDoom didn't have double gravity.
-			if (mo->velz == 0 && oldfloorz > mo->floorz && mo->z == oldfloorz &&
-				!(zacompatflags & ZACOMPATF_OLD_ZDOOM_ZMOVEMENT))
-			{
-				mo->velz -= grav + grav;
-			}
-			else
-			{
-				mo->velz -= grav;
-			}
+			// [MGOOOOOO] features/reverse-gravity: the pull toward its ground, a reversed actor's ledge being its ceiling's.
+			const zx::reversegravity::GravityIn gin = { rev, (zacompatflags & ZACOMPATF_OLD_ZDOOM_ZMOVEMENT) != 0, mo->velz.Raw(), grav.Raw(),
+				mo->z.Raw(), mo->height.Raw(), mo->floorz.Raw(), mo->ceilingz.Raw(), oldfloorz.Raw(), oldceilingz.Raw() };
+			mo->velz = fixed_t::FromRaw (zx::reversegravity::ComputeGravityVelZ (gin));
 		}
 		if (mo->player == NULL)
 		{
@@ -3533,15 +3628,18 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 			if (mo->waterlevel > 1)
 			{
 				fixed_t sinkspeed = -WATER_SINK_SPEED;
+				// [MGOOOOOO] features/reverse-gravity: worked out as its ground sees it, so a reversed player sinks up.
+				const fixed_t velz = zx::reversegravity::GroundVelZ (rev, mo->velz);
+				const fixed_t startv = zx::reversegravity::GroundVelZ (rev, startvelz);
 
-				if (mo->velz < sinkspeed)
+				if (velz < sinkspeed)
 				{
-					mo->velz = (startvelz < sinkspeed) ? startvelz : sinkspeed;
+					mo->velz = zx::reversegravity::GroundVelZ (rev, (startv < sinkspeed) ? startv : sinkspeed);
 				}
 				else
 				{
-					mo->velz = startvelz + ((mo->velz - startvelz) >>
-						(mo->waterlevel == 1 ? WATER_SINK_SMALL_FACTOR : WATER_SINK_FACTOR));
+					mo->velz = zx::reversegravity::GroundVelZ (rev, startv + ((velz - startv) >>
+						(mo->waterlevel == 1 ? WATER_SINK_SMALL_FACTOR : WATER_SINK_FACTOR)));
 				}
 			}
 		}
@@ -3593,28 +3691,44 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 		}
 	}
 	// [AK] Friction must always be applied while using the unrestricted spectator mode.
-	if (mo->player && (mo->flags & MF_NOGRAVITY) && (mo->z > mo->floorz || P_IsSpectatorUnrestricted(mo)))
+	// [MGOOOOOO] features/reverse-gravity: a reversed flyer bobs and slows as its ground sees it, so it mirrors an upright one exactly.
+	if (mo->player && (mo->flags & MF_NOGRAVITY) && (zx::reversegravity::GroundGap (rev, mo) > 0 || P_IsSpectatorUnrestricted(mo)))
 	{
 		// [Doruk-Aksoy] features/acs-parity: UZDoom's fviewbob turns the fly bob off.
 		if (!mo->IsNoClip2() && mo->player->userinfo.GetFViewBob())
 		{
 			// [Doruk-Aksoy] uzdoom@0d23816179: Player.FlyBob scales the body's bob.
-			mo->z += FixedMul (fixed_t (finesine[(FINEANGLES/80*level.maptime)&FINEMASK]/8), zx::decorateuzdoom::FlyBob (mo));
+			mo->z += zx::reversegravity::GroundVelZ (rev, FixedMul (fixed_t (finesine[(FINEANGLES/80*level.maptime)&FINEMASK]/8), zx::decorateuzdoom::FlyBob (mo)));
 		}
 		// [Doruk-Aksoy] uzdoom@071347d7: +NOFRICTION keeps a flyer's and a swimmer's vertical speed.
 		if (!(mo->flags8 & MF8_NOFRICTION))
-			mo->velz = FixedMul (mo->velz, FRICTION_FLY);
+			mo->velz = zx::reversegravity::GroundVelZ (rev, FixedMul (zx::reversegravity::GroundVelZ (rev, mo->velz), FRICTION_FLY));
 	}
 	if (mo->waterlevel && !(mo->flags & MF_NOGRAVITY) && !(mo->flags8 & MF8_NOFRICTION))
 	{
-		mo->velz = FixedMul (mo->velz, mo->Sector->friction);
+		mo->velz = zx::reversegravity::GroundVelZ (rev, FixedMul (zx::reversegravity::GroundVelZ (rev, mo->velz), mo->Sector->friction));
 	}
 
 //
 // clip movement
 //
+	// [MGOOOOOO] features/reverse-gravity: a reversed actor's head hits the floor, as an upright one's hits the ceiling.
+	if (rev && mo->z < mo->floorz && CLIENT_CanClipMovement(mo))
+	{
+		if (mo->Sector->SecActTarget != NULL && mo->Sector->floorplane.ZatPoint (mo->x, mo->y) == mo->floorz)
+		{ // [RH] Let the sector do something to the actor
+			mo->Sector->SecActTarget->TriggerAction (mo, SECSPAC_HitFloor);
+		}
+		P_CheckFor3DFloorHit(mo);
+		if (mo->z < mo->floorz && P_IsSpectatorUnrestricted(mo) == false)
+		{
+			mo->z = mo->floorz;
+			mo->velz = zx::reversegravity::GroundVelZ (rev, fixed_t::FromRaw(zx::compatrules::ComputeSkullCeilingVelZ(zx::reversegravity::GroundVelZ (rev, mo->velz).Raw(),
+				(mo->flags & MF_SKULLFLY) != 0, (i_compatflags2 & COMPATF2_NOSOULCEILBOUNCE) != 0)));
+		}
+	}
 	// [WS] For clients, check to see if we are allowed to clip our actor's movement.
-	if (mo->z <= mo->floorz && CLIENT_CanClipMovement(mo))
+	else if (!rev && mo->z <= mo->floorz && CLIENT_CanClipMovement(mo))
 	{	// Hit the floor
 		// [BC] Why "!mo->player"? This makes jump pads and stuff not work. They only work
 		// if you walk onto the pad while on the ground (ex. you can't jump onto it), but
@@ -3715,85 +3829,9 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 				mo->FloorBounceMissile(mo->floorsector->floorplane);
 			}
 
-			// [BC] Apply spring pads.
-			if ( mo->floorsector->GetFlags(sector_t::floor) & PLANEF_SPRINGPAD )
-			{
-				mo->velz = -mo->velz;
-				mo->z = mo->floorz;
+			// [MGOOOOOO] features/reverse-gravity: the landing's end, shared with a reversed actor's landing on its ceiling.
+			if (P_LandOnGround (mo, false, rejumpDelay))
 				return;
-			}
-
-			if (mo->flags3 & MF3_ISMONSTER)		// Blasted mobj falling
-			{
-				if (mo->velz < -(23*FRACUNIT))
-				{
-					P_MonsterFallingDamage (mo);
-				}
-			}
-			mo->z = mo->floorz;
-			if (mo->velz < 0)
-			{
-				// [Doruk-Aksoy] The class's LandingSpeed, -8 by default: a jump's landing under normal gravity (uzdoom@0d9855cf).
-				const fixed_t minvel = zx::decorateuzdoom::LandingSpeed(mo);
-
-				// Spawn splashes, etc.
-				P_HitFloor (mo);
-				if (mo->DamageType == NAME_Ice && mo->velz < minvel)
-				{
-					mo->tics = 1;
-					mo->velx = 0;
-					mo->vely = 0;
-					mo->velz = 0;
-					return;
-				}
-				// Let the actor do something special for hitting the floor
-				mo->HitFloor ();
-				// [Doruk-Aksoy] uzdoom: a +SMASHABLE actor dies landing, by the server (features/decorate-uzdoom).
-				if ((mo->flags7 & MF7_SMASHABLE) && !zx::net::InClientMode())
-				{
-					static const FName smash("Smash");
-					P_DamageMobj(mo, NULL, NULL, mo->health, smash);
-				}
-				if (mo->player)
-				{
-					// [BB] ZDoom changed the jumping here revision 2238.
-					// The old behavior is necessary for existing jumpmaze wads.
-					// [rc4l] Quake pawns skip this entirely, matching
-					// qzandronum@397272811e4f71b168f1949d21369d3e91a7146c, which deletes the block.
-					// It hardcodes a 7-tic landing cooldown, and because it runs before
-					// CheckJumpQuake sees the grounded tic it overwrote the negative sentinel that
-					// the re-arm keys off -- so Player.JumpDelay was dead for the main jump and
-					// every Quake pawn silently got 7 tics no matter what it authored.
-					// [rc4l] Ported from zandronum@f6f2e6ee1991123e36a712985f37df73bf1e1ace: a RejumpDelay sets the wait on every landing.
-					if ( zx::quakemove::UsesQuakeMovement( mo ) == false &&
-						zx::ComputeLandingDelaysJump( rejumpDelay, ( zacompatflags & ZACOMPATF_SKULLTAG_JUMPING ) != 0, mo->player->jumpTics, mo->velz < minvel ))
-					{ // delay any jumping for a short while
-						mo->player->jumpTics = zx::ComputeLandingJumpTics( rejumpDelay );
-
-						// [Leo] Inform the client of the jumpTics change.
-						if ( NETWORK_GetState() == NETSTATE_SERVER )
-							SERVERCOMMANDS_SetLocalPlayerJumpTics( mo->player - players );
-					}
-					if (mo->velz < minvel && !(mo->flags & MF_NOGRAVITY))
-					{
-						// Squat down.
-						// Decrease viewheight for a moment after hitting the ground (hard),
-						// and utter appropriate sound.
-						PlayerLandedOnThing (mo, NULL);
-					}
-				}
-				mo->velz = 0;
-			}
-			// [rc4l] Adapted from zandronum@f6f2e6ee1991123e36a712985f37df73bf1e1ace: rising on the floor, as up a step, waits too, for a pawn with a player.
-			else if ( zx::ComputeRisingDelaysJump( mo->player != nullptr, rejumpDelay, mo->velz > 0 ))
-			{
-				mo->player->jumpTics = zx::ComputeRisingJumpTics( rejumpDelay );
-			}
-			if (mo->flags & MF_SKULLFLY)
-			{ // The skull slammed into something
-				mo->velz = -mo->velz;
-			}
-			mo->Crash();
 		}
 	}
 
@@ -3801,8 +3839,30 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz)
 	{
 		mo->AdjustFloorClip ();
 	}
+	// [MGOOOOOO] features/reverse-gravity: a reversed actor lands on its ceiling, touching it as an upright one touches its floor.
+	if (rev && zx::reversegravity::GroundGap (rev, mo) <= 0 && CLIENT_CanClipMovement(mo))
+	{
+		if (mo->Sector->SecActTarget != NULL && mo->Sector->ceilingplane.ZatPoint (mo->x, mo->y) == mo->ceilingz)
+		{ // [RH] Let the sector do something to the actor
+			mo->Sector->SecActTarget->TriggerAction (mo, SECSPAC_HitCeiling);
+		}
+		P_CheckFor3DCeilingHit(mo);
+		// [RH] Need to recheck this because the sector action might have
+		// teleported the actor so it is no longer above the ceiling.
+		if (zx::reversegravity::GroundGap (rev, mo) <= 0 && P_IsSpectatorUnrestricted(mo) == false)
+		{
+			// [MGOOOOOO] Only a player's body is reversed, so it has a RejumpDelay.
+			const int rejumpDelay = static_cast<APlayerPawn *>(mo)->RejumpDelay;
+			if (mo->BounceFlags & BOUNCE_MBF && mo->velz)
+			{
+				mo->FloorBounceMissile(mo->ceilingsector->ceilingplane);
+			}
+			if (P_LandOnGround (mo, true, rejumpDelay))
+				return;
+		}
+	}
 	// [WS] For clients, check to see if we are allowed to clip our actor's movement.
-	if (mo->z + mo->height > mo->ceilingz && CLIENT_CanClipMovement(mo))
+	else if (!rev && mo->z + mo->height > mo->ceilingz && CLIENT_CanClipMovement(mo))
 	{ // hit the ceiling
 		if (/*(!mo->player || !(mo->player->cheats & CF_PREDICTING)) &&*/
 			mo->Sector->SecActTarget != NULL &&
@@ -3927,10 +3987,12 @@ void P_CheckFakeFloorTriggers (AActor *mo, fixed_t oldz, bool oldz_has_viewheigh
 			sec->SecActTarget->TriggerAction (mo, SECSPAC_HitFakeFloor);
 		}
 
-		newz = mo->z + viewheight;
+		// [MGOOOOOO] features/reverse-gravity: a reversed actor's eye is down from its top.
+		const bool rev = zx::reversegravity::Reversed (mo);
+		newz = zx::reversegravity::HeightFromFeet (rev, mo, mo->z, viewheight);
 		if (!oldz_has_viewheight)
 		{
-			oldz += viewheight;
+			oldz = zx::reversegravity::HeightFromFeet (rev, mo, oldz, viewheight);
 		}
 
 		if (oldz <= waterz && newz > waterz)
@@ -3974,9 +4036,12 @@ static void PlayerLandedOnThing (AActor *mo, AActor *onmobj)
 	if ( CLIENT_PREDICT_IsPredicting( ))
 		return;
 
+	// [MGOOOOOO] features/reverse-gravity: the landing speed as the player's ground sees it, below 0 for a reversed player too.
+	const bool rev = zx::reversegravity::Reversed (mo);
+	const fixed_t fall = zx::reversegravity::GroundVelZ (rev, mo->velz);
 	if (mo->player->mo == mo)
 	{
-		mo->player->deltaviewheight = mo->velz >> 3;
+		mo->player->deltaviewheight = fall >> 3;
 	}
 
 /* [BB] I don't know why ZDoom needs to adjust deltaviewheight while predicting.
@@ -3996,7 +4061,7 @@ static void PlayerLandedOnThing (AActor *mo, AActor *onmobj)
 		grunted = false;
 		// Why should this number vary by gravity?
 		// [BB] For unassigned voodoo dolls, mo->player->mo is NULL.
-		if (mo->player->mo && mo->health > 0 && mo->velz < -mo->player->mo->GruntSpeed)
+		if (mo->player->mo && mo->health > 0 && fall < -mo->player->mo->GruntSpeed)
 		{
 			S_Sound (mo, CHAN_VOICE, "*grunt", 1, ATTN_NORM);
 			grunted = true;
@@ -4005,7 +4070,8 @@ static void PlayerLandedOnThing (AActor *mo, AActor *onmobj)
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SoundActor( mo, CHAN_VOICE, "*grunt", 1, ATTN_NORM, ULONG( mo->player - players ), SVCF_SKIPTHISCLIENT );
 		}
-		if (onmobj != NULL || !Terrains[P_GetThingFloorType (mo)].IsLiquid)
+		// [MGOOOOOO] features/reverse-gravity: the terrain it landed on, its ceiling's when reversed.
+		if (onmobj != NULL || !Terrains[zx::reversegravity::GroundTerrain (mo)].IsLiquid)
 		{
 			if (!grunted || !S_AreSoundsEquivalent (mo, "*grunt", "*land"))
 			{
@@ -5123,6 +5189,8 @@ void AActor::Tick ()
 		// Handle X and Y velocities
 		BlockingMobj = NULL;
 		fixed_t oldfloorz = 0;
+		// [MGOOOOOO] features/reverse-gravity: its ceiling before the XY move, a reversed actor's ledge.
+		const fixed_t oldceilingz = ceilingz;
 		if ( player && ( player->bSpectating == false ) && ( zacompatflags & ZACOMPATF_PLASMA_BUMP_BUG ))
 			oldfloorz = P_OldXYMovement( this );
 		else if (!fuaBurrowing && !fuaStuck)
@@ -5145,41 +5213,46 @@ void AActor::Tick ()
 		}
 		// [MGOOOOOO] features/burrow: nor the Z movers, for one that burrowed this tic, began to in its XY move, or died inside.
 		// [MGOOOOOO] features/sticky: nor for one stuck before this tic or in its XY move.
-		if ((velz || BlockingMobj || z != floorz) && !fuaBurrowing && !zx::burrow::Running (this) && !zx::burrow::Buried (this) && !zx::sticky::Stuck (this))
+		// [MGOOOOOO] features/reverse-gravity: a reversed actor rests against its ceiling, not its floor.
+		const bool fuaRev = zx::reversegravity::Reversed (this);
+		if ((velz || BlockingMobj || zx::reversegravity::GroundGap (fuaRev, this) != 0) && !fuaBurrowing && !zx::burrow::Running (this) && !zx::burrow::Buried (this) && !zx::sticky::Stuck (this))
 		{	// Handle Z velocity and gravity
 			if (((flags2 & MF2_PASSMOBJ) || (flags & MF_SPECIAL)) && !(i_compatflags & COMPATF_NO_PASSMOBJ))
 			{
 				if (!(onmo = P_CheckOnmobj (this)))
 				{
-					P_ZMovement (this, oldfloorz);
+					P_ZMovement (this, oldfloorz, oldceilingz);
 					flags2 &= ~MF2_ONMOBJ;
 				}
 				else
 				{
 					if (player)
 					{
-						if (velz < (fixed_t)(level.gravity * Sector->gravity * -655.36f)
+						// [MGOOOOOO] features/reverse-gravity: its speed as its ground sees it, so a reversed player lands under a thing.
+						if (zx::reversegravity::GroundVelZ (fuaRev, velz) < (fixed_t)(level.gravity * Sector->gravity * -655.36f)
 							&& !(flags&MF_NOGRAVITY))
 						{
 							PlayerLandedOnThing (this, onmo);
 						}
 					}
-					if (onmo->z + onmo->height - z <= MaxStepHeight)
+					// [MGOOOOOO] features/reverse-gravity: on top of the thing, or under it when reversed.
+					const zx::reversegravity::ThingRest fuaRest = zx::reversegravity::ComputeThingRest (fuaRev, z.Raw(), height.Raw(), onmo->z.Raw(), onmo->height.Raw());
+					if (fixed_t::FromRaw (fuaRest.rise) <= MaxStepHeight)
 					{
 						if (player && player->mo == this)
 						{
 							// [BC] Don't alter viewheight if we're just predicting.
 							if ( CLIENT_PREDICT_IsPredicting( ) == false )
 							{
-								player->viewheight -= onmo->z + onmo->height - z;
+								player->viewheight -= fixed_t::FromRaw (fuaRest.rise);
 								fixed_t deltaview = player->GetDeltaViewHeight();
 								if (deltaview > player->deltaviewheight)
 								{
 									player->deltaviewheight = deltaview;
 								}
-							} 
+							}
 						}
-						z = onmo->z + onmo->height;
+						z = fixed_t::FromRaw (fuaRest.z);
 					}
 					// Check for MF6_BUMPSPECIAL
 					// By default, only players can activate things by bumping into them
@@ -5222,13 +5295,13 @@ void AActor::Tick ()
 			}
 			else
 			{
-				P_ZMovement (this, oldfloorz);
+				P_ZMovement (this, oldfloorz, oldceilingz);
 			}
 
 			if (ObjectFlags & OF_EuthanizeMe)
 				return;		// actor was destroyed
 		}
-		else if (z <= floorz)
+		else if (zx::reversegravity::GroundGap (fuaRev, this) <= 0)
 		{
 			Crash();
 			if (ObjectFlags & OF_EuthanizeMe)
@@ -6245,10 +6318,12 @@ void AActor::AdjustFloorClip ()
 	// [RH] clip based on shallowest floor player is standing on
 	// If the sector has a deep water effect, then let that effect
 	// do the floorclipping instead of the terrain type.
+	// [MGOOOOOO] features/reverse-gravity: a reversed actor stands on no floor, so nothing clips its feet.
+	const bool rev = zx::reversegravity::Reversed (this);
 	for (m = touching_sectorlist; m; m = m->m_tnext)
 	{
 		sector_t *hsec = m->m_sector->GetHeightSec();
-		if (hsec == NULL && m->m_sector->floorplane.ZatPoint (x, y) == z)
+		if (!rev && hsec == NULL && m->m_sector->floorplane.ZatPoint (x, y) == z)
 		{
 			fixed_t clip = Terrains[m->m_sector->GetTerrain(sector_t::floor)].FootClip;
 			if (clip < shallowestclip)
@@ -7772,24 +7847,35 @@ void P_RipperBlood (AActor *mo, AActor *bleeder)
 
 int P_GetThingFloorType (AActor *thing)
 {
-	if (!thing->floorpic.isValid())
-		return thing->Sector->GetTerrain(sector_t::floor);
+	return P_GetThingPlaneType (thing, false);
+}
+
+// [MGOOOOOO] features/reverse-gravity: the ceiling's terrain as the floor's is found, for the ceiling a reversed actor stands on.
+int P_GetThingPlaneType (AActor *thing, bool ceiling)
+{
+	const int pos = ceiling ? sector_t::ceiling : sector_t::floor;
+	const FTextureID pic = ceiling ? thing->ceilingpic : thing->floorpic;
+	if (!pic.isValid())
+		return thing->Sector->GetTerrain(pos);
 	// [Doruk-Aksoy] A floor picked from a 3D floor keeps the base sector, so only a floor showing that sector's own flat takes its terrain.
-	const sector_t *sec = thing->floorsector;
-	const bool sectorFloor = sec != NULL && thing->floorpic == sec->GetTexture(sector_t::floor);
+	const sector_t *sec = ceiling ? thing->ceilingsector : thing->floorsector;
+	const bool sectorPlane = sec != NULL && pic == sec->GetTexture(pos);
 	// [Doruk-Aksoy] UZDoom's floorterrain: the 3D floor stood on gives its model sector's terrain for that plane.
 	int modelTerrain = -1;
-	if (!sectorFloor && thing->Sector != NULL && thing->Sector->e != NULL)
+	if (!sectorPlane && thing->Sector != NULL && thing->Sector->e != NULL)
 	{
 		const TArray<F3DFloor *> &ffloors = thing->Sector->e->XFloor.ffloors;
+		const fixed_t planez = ceiling ? thing->ceilingz : thing->floorz;
 		for (unsigned i = 0; i < ffloors.Size() && modelTerrain < 0; i++)
 		{
 			const F3DFloor *rover = ffloors[i];
-			if ((rover->flags & FF_EXISTS) && *rover->top.texture == thing->floorpic && rover->top.plane->ZatPoint(thing->x, thing->y) == thing->floorz)
-				modelTerrain = rover->model->GetTerrain(rover->top.isceiling);
+			// [MGOOOOOO] A ceiling is a 3D floor's underside.
+			const F3DFloor::planeref &side = ceiling ? rover->bottom : rover->top;
+			if ((rover->flags & FF_EXISTS) && *side.texture == pic && side.plane->ZatPoint(thing->x, thing->y) == planez)
+				modelTerrain = rover->model->GetTerrain(side.isceiling);
 		}
 	}
-	return zx::acsparity::ComputeThingFloorTerrain(sectorFloor, sectorFloor ? sec->GetTerrain(sector_t::floor) : -1, modelTerrain, TerrainTypes[thing->floorpic]);
+	return zx::acsparity::ComputeThingFloorTerrain(sectorPlane, sectorPlane ? sec->GetTerrain(pos) : -1, modelTerrain, TerrainTypes[pic]);
 }
 
 //---------------------------------------------------------------------------
@@ -8583,7 +8669,7 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 	if (z != ONFLOORZ && z != ONCEILINGZ)
 	{
 		// Doom spawns missiles 4 units lower than hitscan attacks for players.
-		z += source->z + (source->height>>1) - source->floorclip;
+		z += (source->height>>1);
 		if (source->player != NULL)	// Considering this is for player missiles, it better not be NULL.
 		{
 			z += FixedMul (source->player->mo->AttackZOffset - 4*FRACUNIT, source->player->crouchfactor);
@@ -8592,11 +8678,11 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		{
 			z += 4*FRACUNIT;
 		}
+		// [MGOOOOOO] features/reverse-gravity: that height over a reversed shooter's feet hangs the missile from under its top.
+		z = zx::reversegravity::SpawnZ (source, z, type);
 		// Do not fire beneath the floor.
-		if (z < source->floorz)
-		{
-			z = source->floorz;
-		}
+		// [MGOOOOOO] Nor over the ceiling when reversed.
+		z = zx::reversegravity::SpawnClampZ (source, z, type);
 	}
 	AActor *MissileActor = Spawn (type, source->x + x, source->y + y, z, ALLOW_REPLACE);
 	if (pMissileActor) *pMissileActor = MissileActor;

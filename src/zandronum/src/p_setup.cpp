@@ -116,6 +116,7 @@
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] ComputeGameTypeMask
 #include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] zx::skydefs::ApplyFlatMaps
 #include "features/map-lookup/computation/maplookup_compute.h"   // [Doruk-Aksoy] ComputeMapPresence
+#include "features/bigmaps/computation/floodfill_compute.h"   // [Doruk-Aksoy] ComputeFloodFill for P_FloodZone
 
 static_assert( zx::mapthings::kMtfSingle == MTF_SINGLE && zx::mapthings::kMtfCooperative == MTF_COOPERATIVE && zx::mapthings::kMtfDeathmatch == MTF_DEATHMATCH, "[Doruk-Aksoy] mapthings_compute's game-type bits are doomdata.h's" );
 
@@ -899,35 +900,21 @@ static void SetTextureNoErr (side_t *side, int position, DWORD *color, const cha
 
 void P_FloodZone (sector_t *sec, int zonenum)
 {
-	int i;
-
-	if (sec->ZoneNumber == zonenum)
-		return;
-
-	sec->ZoneNumber = zonenum;
-
-	for (i = 0; i < sec->linecount; ++i)
-	{
-		line_t *check = sec->lines[i];
-		sector_t *other;
-
-		if (check->sidedef[1] == NULL || (check->flags & ML_ZONEBOUNDARY))
-			continue;
-
-		if (check->frontsector == sec)
+	// [Doruk-Aksoy] Walked with a stack of its own, as recursion overflowed on a region of 32,896 sectors.
+	zx::bigmaps::ComputeFloodFill(sec,
+		[zonenum](sector_t *s) { if (s->ZoneNumber == zonenum) return false; s->ZoneNumber = zonenum; return true; },
+		[](sector_t *s, std::vector<sector_t *> &out)
 		{
-			assert(check->backsector != NULL);
-			other = check->backsector;
-		}
-		else
-		{
-			assert(check->frontsector != NULL);
-			other = check->frontsector;
-		}
-
-		if (other->ZoneNumber != zonenum)
-			P_FloodZone (other, zonenum);
-	}
+			for (int i = 0; i < s->linecount; ++i)
+			{
+				line_t *check = s->lines[i];
+				if (check->sidedef[1] == NULL || (check->flags & ML_ZONEBOUNDARY))
+					continue;
+				sector_t *other = check->frontsector == s ? check->backsector : check->frontsector;
+				assert(other != NULL);
+				out.push_back(other);
+			}
+		});
 }
 
 void P_FloodZones ()

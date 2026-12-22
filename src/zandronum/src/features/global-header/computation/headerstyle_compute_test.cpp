@@ -12,10 +12,14 @@ using zx::ComputeApplyHeaderStyle;
 using zx::ComputeDefaultHeaderStyle;
 using zx::ComputeHeaderPillColors;
 using zx::ComputeHeaderPillTextColor;
+using zx::ComputeHeaderPillPictures;
 using zx::ComputeHeaderTabLabel;
+using zx::ComputeHeaderTabPicture;
+using zx::ComputeHeaderTabSizingPicture;
 using zx::ComputeStyledHeaderMetrics;
 using zx::DefaultHeaderMetrics;
 using zx::HeaderMetrics;
+using zx::HeaderRect;
 using zx::HeaderStyle;
 using zx::HeaderStyleError;
 using zx::HeaderTab;
@@ -118,6 +122,7 @@ TEST(HeaderStyle, TheDocumentedExampleIsTheDefaultLook)
 {
 	// [Doruk-Aksoy] The example in docs/modding/lumps/FUAHEADR.html, which says copying it changes nothing.
 	const HeaderStyle s = Apply(
+		"visible true\n"
 		"zoom 125\n"
 		"bar { top \"1A1B26\" 0.886 bottom \"0C0C13\" 0.94 edge \"788CC8\" 0.75 }\n"
 		"pill normal { top \"26263E\" 0.745 bottom \"13132B\" 0.804 text \"Gray\" }\n"
@@ -404,4 +409,149 @@ TEST(HeaderStyle, AnErrorAtTheEndOfTheLumpPointsAtItsLastLine)
 	const HeaderStyleError err = Reject("bar\n{\n  top 112233\n");
 	EXPECT_EQ(err.line, 3);
 	EXPECT_EQ(err.message, "expected a key or '}'");
+}
+
+// ---------------------------------------------------------------- pictures
+
+TEST(HeaderStyle, TheBarPictureTilesUnlessItSaysStretch)
+{
+	EXPECT_TRUE(ComputeDefaultHeaderStyle().barTile);
+	EXPECT_TRUE(ComputeDefaultHeaderStyle().barPicture.empty());
+
+	HeaderStyle s = Apply("bar { picture \"M_BAR\" top 112233 }");
+	EXPECT_EQ(s.barPicture, "M_BAR");
+	EXPECT_TRUE(s.barTile);
+	ExpectColor(s.barTop, 0x11, 0x22, 0x33, 226);
+
+	s = Apply("bar { picture M_BAR STRETCH }");
+	EXPECT_FALSE(s.barTile);
+
+	HeaderStyleError err;
+	EXPECT_TRUE(ComputeApplyHeaderStyle("bar { picture M_BAR tile }", s, err));
+	EXPECT_TRUE(s.barTile);
+}
+
+TEST(HeaderStyle, PillPicturesFallBackToNormalsAndAGradientWithoutAny)
+{
+	const HeaderStyle none = ComputeDefaultHeaderStyle();
+	EXPECT_EQ(ComputeHeaderPillPictures(none, false, false), nullptr);
+	EXPECT_EQ(ComputeHeaderPillPictures(none, true, true), nullptr);
+
+	const HeaderStyle s = Apply(
+		"pill normal { left PL middle PM right PR }\n"
+		"pill hot { middle PHM }\n");
+	EXPECT_EQ(ComputeHeaderPillPictures(s, false, false), &s.normal);
+	EXPECT_EQ(ComputeHeaderPillPictures(s, false, true), &s.hot);
+	EXPECT_EQ(ComputeHeaderPillPictures(s, true, true), &s.normal);
+	EXPECT_EQ(s.normal.left, "PL");
+	EXPECT_EQ(s.normal.right, "PR");
+	EXPECT_EQ(s.hot.middle, "PHM");
+}
+
+TEST(HeaderStyle, TabPicturesFollowTheStateAndDisconnectNeverBorrowsContinues)
+{
+	const HeaderStyle s = Apply(
+		"tab mainmenu { picture HOME picturehot HOMEH picturelit HOMEL }\n"
+		"tab online { picturehot NETH }\n"
+		"tab continue { picture CONT }\n");
+
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 0, false, false, false), "HOME");
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 0, false, false, true), "HOMEH");
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 0, false, true, true), "HOMEL");
+	EXPECT_EQ(ComputeHeaderTabSizingPicture(s, 0, false), "HOME");
+
+	// [Doruk-Aksoy] A hot picture without a base one is ignored, so the tab keeps its text.
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 1, false, false, true), "");
+
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 2, false, false, false), "CONT");
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 2, true, false, false), "");
+	EXPECT_EQ(ComputeHeaderTabSizingPicture(s, 2, true), "");
+
+	const HeaderStyle d = Apply("tab continue { picture CONT disconnectpicture LEAVE picturehot CONTH }");
+	EXPECT_EQ(ComputeHeaderTabPicture(d, 2, true, false, true), "LEAVE");
+	EXPECT_EQ(ComputeHeaderTabSizingPicture(d, 2, true), "LEAVE");
+
+	EXPECT_EQ(ComputeHeaderTabPicture(s, -1, false, false, false), "");
+	EXPECT_EQ(ComputeHeaderTabSizingPicture(s, zx::kHeaderTabCount, false), "");
+}
+
+TEST(HeaderStyle, MalformedPictureKeysSayWhatWasWrong)
+{
+	struct Case
+	{
+		const char *text;
+		const char *message;
+	};
+
+	const Case cases[] = {
+		{ "bar { picture }", "expected picture name" },
+		{ "bar { picture \"\" }", "empty picture name" },
+		{ "pill hot { left A right B }", "pill hot has end pictures but no middle" },
+		{ "pill normal { right B }", "pill normal has end pictures but no middle" },
+		{ "pill disabled { middle A }", "unknown key 'middle' in pill disabled" },
+		{ "tab online { disconnectpicture A }", "unknown key 'disconnectpicture' in tab" },
+	};
+
+	for (const Case &c : cases)
+		EXPECT_EQ(Reject(c.text).message, c.message) << c.text;
+}
+
+// ---------------------------------------------------------------- slices and tiles
+
+TEST(HeaderStyle, PillCapsKeepTheirAspectAndTheMiddleFillsBetween)
+{
+	using zx::ComputeHeaderPillSlices;
+	using zx::HeaderSlices;
+
+	// [Doruk-Aksoy] Caps 8x16 and 4x16 on a pill 20 tall come out 10 and 5 wide.
+	const HeaderSlices s = ComputeHeaderPillSlices(HeaderRect(100, 7, 60, 20), 8, 16, 4, 16);
+	EXPECT_EQ(s.left.x, 100);
+	EXPECT_EQ(s.left.w, 10);
+	EXPECT_EQ(s.middle.x, 110);
+	EXPECT_EQ(s.middle.w, 45);
+	EXPECT_EQ(s.right.x, 155);
+	EXPECT_EQ(s.right.w, 5);
+	EXPECT_EQ(s.middle.y, 7);
+	EXPECT_EQ(s.right.h, 20);
+
+	const HeaderSlices bare = ComputeHeaderPillSlices(HeaderRect(0, 0, 30, 10), 0, 0, 5, 0);
+	EXPECT_EQ(bare.left.w, 0);
+	EXPECT_EQ(bare.right.w, 0);
+	EXPECT_EQ(bare.middle.w, 30);
+}
+
+TEST(HeaderStyle, CapsWiderThanThePillShareIt)
+{
+	const zx::HeaderSlices s = zx::ComputeHeaderPillSlices(HeaderRect(0, 0, 12, 16), 16, 16, 8, 16);
+	EXPECT_EQ(s.left.w, 8);
+	EXPECT_EQ(s.right.w, 4);
+	EXPECT_EQ(s.middle.w, 0);
+	EXPECT_EQ(s.right.x, 8);
+}
+
+TEST(HeaderStyle, TilesAreScaledToTheBarsHeightAndNeverVanish)
+{
+	using zx::ComputeHeaderTileWidth;
+
+	EXPECT_EQ(ComputeHeaderTileWidth(64, 32, 48), 96);
+	EXPECT_EQ(ComputeHeaderTileWidth(1, 64, 10), 1);
+	EXPECT_EQ(ComputeHeaderTileWidth(64, 0, 48), 1);
+	EXPECT_EQ(ComputeHeaderTileWidth(0, 32, 48), 1);
+	EXPECT_EQ(ComputeHeaderTileWidth(64, 32, 0), 1);
+}
+
+// ---------------------------------------------------------------- visibility
+
+TEST(HeaderStyle, AHiddenBarMovesNoMenuDown)
+{
+	const HeaderMetrics m = DefaultHeaderMetrics();
+	const HeaderStyle shown = ComputeDefaultHeaderStyle();
+	EXPECT_TRUE(shown.visible);
+	EXPECT_EQ(zx::ComputeStyledMenuClearance(shown, m), MenuClearanceY(m));
+
+	const HeaderStyle hidden = Apply("visible false");
+	EXPECT_FALSE(hidden.visible);
+	EXPECT_EQ(zx::ComputeStyledMenuClearance(hidden, m), 0);
+
+	EXPECT_EQ(Reject("visible maybe").message, "'maybe' is not true or false");
 }

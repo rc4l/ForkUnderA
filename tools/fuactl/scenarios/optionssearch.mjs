@@ -16,7 +16,7 @@ export function buildOptionsSearchWad() {
   return wad(mapLumps("MAP01", m));
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { sleep } = cap;
 // [Doruk-Aksoy] Whether a line starts with `start`, spaces aside, since a row's label and value are read as one line however far apart they are drawn.
 const squeezed = (s) => s.toLowerCase().replace(/\s+/g, "");
 const has = (lines, start) => lines.some((l) => squeezed(l).startsWith(squeezed(start)));

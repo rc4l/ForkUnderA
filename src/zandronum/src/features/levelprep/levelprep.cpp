@@ -63,6 +63,7 @@
 #include "features/levelmesh/flatmesh.h"   // [rc4l] SetStackViewCapacity
 #include "features/dynlights/dynlight.h"   // [rc4l] ADynamicLight
 #include "features/materials/material.h"   // [rc4l] FMaterial::FlushAll
+#include "features/bigmaps/computation/floodfill_compute.h"   // [Doruk-Aksoy] ComputeFloodFill for DoSetMapSection
 
 void InitGLRMapinfoData();
 
@@ -145,23 +146,17 @@ static void InitData()
 
 static void DoSetMapSection(subsector_t *sub, int num)
 {
-	sub->mapsection = num;
-
-	for(DWORD i=0;i<sub->numlines;i++)
-	{
-		seg_t * seg = sub->firstline + i;
-
-		if (seg->PartnerSeg)
+	// [Doruk-Aksoy] Walked with a stack of its own, as recursion overflowed on a region of tens of thousands of subsectors.
+	zx::bigmaps::ComputeFloodFill(sub,
+		[num](subsector_t *s) { if (s->mapsection == num) return false; assert(s->mapsection == 0); s->mapsection = num; return true; },
+		[](subsector_t *s, std::vector<subsector_t *> &out)
 		{
-			subsector_t * sub2 = seg->PartnerSeg->Subsector;
-
-			if (sub2->mapsection != num)
+			for (DWORD i = 0; i < s->numlines; i++)
 			{
-				assert(sub2->mapsection == 0);
-				DoSetMapSection(sub2, num);
+				const seg_t *seg = s->firstline + i;
+				if (seg->PartnerSeg) out.push_back(seg->PartnerSeg->Subsector);
 			}
-		}
-	}
+		});
 }
 
 //==========================================================================

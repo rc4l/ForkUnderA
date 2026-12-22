@@ -13,6 +13,12 @@ bool ComputeBeyondSkyPortalReach(float minX, float maxX, float minY, float maxY,
 	return minX > camX + reach || maxX < camX - reach || minY > camY + reach || maxY < camY - reach;
 }
 
+bool ComputeSkyPortalLeavesOut(bool skyPortalPass, bool skyboxWalked, float reach, float minX, float maxX, float minY, float maxY,
+                               float camX, float camY)
+{
+	return skyPortalPass && !skyboxWalked && reach > 0.f && ComputeBeyondSkyPortalReach(minX, maxX, minY, maxY, camX, camY, reach);
+}
+
 void ComputePassEye(bool skyPortalPass, const float *player, const float *portal, const float *viewEye, float *out)
 {
 	const float *eye = skyPortalPass ? portal : viewEye != NULL ? viewEye : player;

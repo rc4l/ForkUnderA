@@ -20,6 +20,8 @@ struct ModelPose
 	float offset[3];                  // [rc4l] MODELDEF's offsets, already divided by its scales
 	float yawOffset, pitchOffset, rollOffset;
 	float stretch;                    // [rc4l] the aspect factor over the pixel stretch, applied to up
+	bool  halfTurn;                   // [MGOOOOOO] features/reverse-gravity: rolled half a turn about its facing, hanging from its top
+	float halfTurnPivot;              // [MGOOOOOO] the height over its position the half-turn pivots at, its middle
 };
 
 // [rc4l] The model-to-world matrix, column-major, multiplied as VSMatrix multiplies.

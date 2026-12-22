@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, directRunPick, compareCounter, compareEachLaunch, compareNetplay, compareOfflineAndOnline, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
+import { directRunArgs, directRunPick, compareCounter, compareEachLaunch, compareNetplay, compareOfflineAndOnline, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, pickAdjust, pickMissing, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_SETTLE_TICS } from "../src/uzdoomvantage.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
@@ -195,6 +195,30 @@ test("a quick run cuts each netgame to the first config each map runs, and leave
   assert.equal(quickAdjust(() => null)(opts, netgame), null);
   assert.deepEqual(quickAdjust(() => ({ skip: "why" }))(opts, netgame), { skip: "why" });
   assert.deepEqual(quickAdjust((o) => ({ ...o, configs: [ping, lan] }))(opts, netgame).configs, [ping], "over what the run adjusted");
+});
+
+// [Doruk-Aksoy] `fuactl scenarios netmirrorworld --config level3-lan` ran all four of its configs, the flag never read.
+test("a suite run's --map and --config cut each scenario to the ones it has and skip one with none of them", () => {
+  const lan = { name: "level3-lan" }, ping = { name: "level3-ping100" }, two = { name: "level2-lan" };
+  const net = { name: "n", maps: ["MAP01", "MAP02"], configs: [lan, ping, two] };
+  assert.deepEqual(pickAdjust({ configs: ["level3-lan"] })(net).configs, [lan]);
+  assert.deepEqual(pickAdjust({ configs: ["level2-lan", "level3-lan"] })(net).configs, [lan, two], "in the scenario's own order");
+  assert.deepEqual(pickAdjust({ maps: ["MAP02"] })(net), { ...net, maps: ["MAP02"] });
+  assert.deepEqual(pickAdjust({ configs: ["level3-lan", "other-only"] })(net).configs, [lan], "a name another scenario has is no error here");
+  assert.deepEqual(pickAdjust({})(net), net);
+  assert.deepEqual(pickAdjust({ configs: ["level3-lan"] })({ name: "o", maps: ["MAP01"], sides: [] }), { skip: "it has no config level3-lan" });
+  assert.deepEqual(pickAdjust({ maps: ["MAP09"] })(net), { skip: "it has no map MAP09" });
+  assert.equal(pickAdjust({ configs: ["level3-lan"] }, () => null)(net), null);
+  assert.deepEqual(pickAdjust({ configs: ["level3-lan"] }, () => ({ skip: "why" }))(net), { skip: "why" });
+  assert.deepEqual(pickAdjust({ configs: ["level3-lan"] }, (o, c) => ({ ...o, configs: [ping, lan].map((x) => ({ ...x, api: c })) }))(net, "opengl").configs, [{ ...lan, api: "opengl" }], "over what the run adjusted");
+  assert.deepEqual(quickAdjust(pickAdjust({ configs: ["level3-ping100"] }))(net, Object.assign(async () => {}, { netgame: true })).configs, [ping], "--quick keeps what --config left");
+});
+
+test("a suite run refuses the --map and --config names none of its scenarios has", () => {
+  const scenarios = [{ name: "a", maps: ["MAP01"], configs: [{ name: "lan" }] }, { name: "b", maps: ["MAP02"], sides: [] }];
+  assert.deepEqual(pickMissing(scenarios, { maps: ["MAP02", "MAP07"], configs: ["lan", "ping"] }), { maps: ["MAP07"], configs: ["ping"] });
+  assert.deepEqual(pickMissing(scenarios, { maps: null, configs: null }), { maps: [], configs: [] });
+  assert.deepEqual(pickMissing([], { configs: ["lan"] }), { maps: [], configs: ["lan"] });
 });
 
 test("each worker's ports are a block of their own above the base", () => {

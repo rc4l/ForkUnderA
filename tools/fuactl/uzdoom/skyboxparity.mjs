@@ -129,6 +129,7 @@ async function uzdoomViews(file, map, dir, backend) {
 async function ourViews(file, map, dir, { port, api }) {
   const { FREEDOOM2 } = await import("../src/template.mjs");
   const { attach } = await import("../src/session.mjs");
+  const { sleep } = await import("../src/capture.mjs");
   const { PARITY_SIZE, MATCHED_FRAMING, MATCHED_LIGHTING } = await import("../src/uzdoom.mjs");
   const { oursCvarList } = await import("./shots.mjs");
   fs.mkdirSync(dir, { recursive: true });
@@ -141,7 +142,6 @@ async function ourViews(file, map, dir, { port, api }) {
     launcher.stdout.on("data", (d) => { said += d; const m = /token=([0-9a-f]+)/.exec(said); if (m) { clearTimeout(timer); resolve(m[1]); } });
     launcher.on("exit", () => { clearTimeout(timer); reject(new Error(`our launch ended:\n${said}`)); });
   });
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let c = null;
   try {
     // [rc4l] The launch says its token before the engine's bridge listens, so this retries until it does.

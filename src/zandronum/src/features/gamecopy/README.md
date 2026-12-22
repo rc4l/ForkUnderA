@@ -15,6 +15,9 @@ never reads what that tic is changing.
   chain's head is not in the list. Records no live actor holds come after them from the source a higher feature
   installs with `SetExtraActorSource` (`features/effects`), each first in its sector's chain with an id from
   `NextSerial`.
+- A line whose alpha, special or drawing flags change marks its sides changed as it is taken
+  (`computation/linereshape_compute`), since the level mesh rebakes a wall only for its side's or sector's
+  change; ZDCMP2's forcefield faded out by `TranslucentLine` kept the alpha it was first baked with.
 - `select.h`: code that reads either the live structures or the copy takes a `Sel`, `LiveSel` for the live
   structures (the bake's vertex heights, the fake flats' live entry points) or `CopySel` for the backend's copy.
 
@@ -102,7 +105,15 @@ never reads what that tic is changing.
 - `features/gamecopy/gamecopy.cpp` `InitLevel`: room for the level's new textures and translations
   (`FTextureManager::ReserveHeadroom`), so the arrays a frame reads do not move during a tic.
 
-- `d_main.cpp` `D_Display`: `FillMap` and `CheckBeforeViews`, after the server's early return.
+- `d_main.cpp` `D_Display`: `FillMap` and `CheckBeforeViews`, after the server's early return, then `PoseFrame`.
+- A frame's pose (`SetFramePoseSource`, `PoseRecord`, `computation/framepose_compute`): once per drawn frame, inline or
+  beside a tic, on the main thread after any fill and before the views, the source features/net-snapshot installs may
+  place records it names by the index and id it took at the fill. A pose sets a record's place and angle with its
+  tic-start ones equal, so the frame's blend leaves it there, and redoes its cull point. Its animation, sector and
+  sector links stay the fill's, and the next fill takes every record from the live actors again. The source reads
+  only what the game thread does not write during a tic, never a live actor. With `fua_copy_check` on there is no
+  pose, since that check holds every record to its live actor. `copy/frame_pose` times it and `copy/posed` counts
+  the records posed.
 - `r_utility.cpp` `R_SetupFrame`: `BlendMap` and `CheckAfterInterpolation` after `DoInterpolations`.
 - `r_utility.cpp` `R_InterpolateView`: a frozen level and a game mode's end-of-level pause from the copied level
   (`flags2`, `endLevelDelay`).
@@ -161,7 +172,7 @@ Generated from the field tables and the `ZX_SEAM` declarations; do not edit by h
 Copied by `features/gamecopy/fields.h`:
 
 - actor: `x`, `y`, `z`, `PrevX`, `PrevY`, `PrevZ`, `velx`, `vely`, `velz`, `angle`, `PrevAngle`, `pitch`, `roll`, `PrevRoll`, `sprite`, `frame`, `scaleX`, `scaleY`, `RenderStyle`, `renderflags`, `renderflags2`, `alpha`, `Translation`, `flags`, `flags2`, `flags3`, `flags5`, `state`, `tics`, `radius`, `renderradius`, `height`, `floorclip`, `floorz`, `ceilingz`, `Speed`, `Sector`, `fua_material`, `fua_materialSlot`, `subsector`, `reactiontime`, `health`
-- actor, worked out by the fill: `who`, `viewHider`, `id`, `type`, `target`, `nextInSector`, `shownSprite`, `shownScaleX`, `shownScaleY`, `visible`, `isPlayer`, `playerIndex`, `inventory`, `cameraIcon`, `bobPosition`, `bobStrength`, `fillcolor`, `attackRadius`, `attackHeight`, `attackSides`, `playerBody`, `tintActive`, `tintTexture`, `modelFootprint`, `modelReach`, `spriteOffsetX`, `spriteOffsetY`, `viewYaw`, `viewPitch`, `viewRoll`, `absViewAngles`, `spriteAngleLock`, `spriteAngle`, `spriteRotation`, `prevPitch`, `prevScaleX`, `prevScaleY`, `prevAlpha`, `lightLevel`, `addLightLevel`, `visibleStartAngle`, `visibleEndAngle`, `visibleStartPitch`, `visibleEndPitch`, `angledRollOffset`, `changedModels`
+- actor, worked out by the fill: `who`, `viewHider`, `id`, `type`, `target`, `nextInSector`, `shownSprite`, `shownScaleX`, `shownScaleY`, `visible`, `isPlayer`, `playerIndex`, `inventory`, `cameraIcon`, `bobPosition`, `bobStrength`, `fillcolor`, `attackRadius`, `attackHeight`, `attackSides`, `playerBody`, `tintActive`, `tintTexture`, `modelFootprint`, `modelReach`, `spriteOffsetX`, `spriteOffsetY`, `viewYaw`, `viewPitch`, `viewRoll`, `absViewAngles`, `spriteAngleLock`, `spriteAngle`, `spriteRotation`, `halfTurned`, `reversed`, `prevPitch`, `prevScaleX`, `prevScaleY`, `prevAlpha`, `lightLevel`, `addLightLevel`, `visibleStartAngle`, `visibleEndAngle`, `visibleStartPitch`, `visibleEndPitch`, `angledRollOffset`, `changedModels`
 - decal: `LeftDistance`, `Z`, `ScaleX`, `ScaleY`, `Alpha`, `AlphaColor`, `Translation`, `PicNum`, `RenderFlags`, `RenderStyle`, `Sector`
 - flatdecal: `ContactX`, `ContactY`, `ContactZ`, `Normal`, `Travel`, `AnchorSector`, `AnchorPlane`, `AnchorOffset`
 - level: `time`, `maptime`, `flags`, `flags2`, `skyspeed1`, `skyspeed2`, `fadeto`, `outsidefog`

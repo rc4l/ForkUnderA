@@ -60,7 +60,7 @@ died and left no token, as `reap --kill` stops every such orphan; never stop eng
   (`--store DIR`, else `FUACTL_PWADS`, else the engine's own `pwads/` folder). A missing file is named;
   fetch it with `fua_download <file>` in the engine console.
 - `.play-session` is written by whichever launch went last. Keep each instance's token yourself.
-- It stays up until stopped. Quit by port: `quit --port P [--token T]`, which waits for the port to close. Never `reap --kill` or
+- It stays up until stopped, and `launch`, `play` and `netplay` leave once their engines have. Quit by port: `quit --port P [--token T]`, which waits for the port to close. Never `reap --kill` or
   `reap --all` — the registry is shared with other sessions — and never kill by process name
   (`Stop-Process -Name`, `pkill`), which takes the user's instance and other harnesses with it.
 - `dumprenderer` says what a launch draws with: `renderer=vulkan` and `backend_api=Vulkan|OpenGL|WebGPU`.
@@ -104,8 +104,8 @@ Every command takes `--port P --token T`; `--port P` alone takes the token from 
 | any timing, count or memory reading the engine keeps, on any platform | `stats [PREFIX]`, `hitches`, `record`, `flight`, `memsnap`/`memdiff`, `soak`, `perfgate` (`features/telemetry`; the `perf-telemetry` skill says which to reach for) |
 | GPU ms per pass | `stats gpu/` on the backend (duration queries) |
 | where the main thread's time goes | `sample --port P [--seconds N] [--stacks] [--table]`: on Windows the engine samples itself; `--stacks` adds each function's inclusive share, which is how a frame waiting in `AcquireNextImage` or the walk's share shows; `--table` prints it as text; `--thread game` samples the thread running tics instead |
-| pause / step the sim | `rpc sim.pause` · `rpc sim.step '{"tics":1}'` |
-| a fault that shows only mid-transition (a crouch, a lift) | `steps <tag> --hold +crouch [--count N] [--spot NAME]`: a capture and the eye height each tic |
+| pause / step the sim | `rpc sim.pause` · `rpc sim.step '{"tics":1}'` (replies before the tics run: wait for its `stepped` event, as `stepPausedTics` does; console lines that go out as net events, such as `use`, apply only on a step) |
+| a fault that shows only mid-transition (a crouch, a lift) | `steps <tag> --hold +crouch [--count N] [--release N] [--no-capture] [--spot NAME]`: a capture and the body's and eye's heights each tic |
 
 Console diagnostics worth knowing (run them with `ui exec`): `fua_mesh_blank` (empties the level mesh, so whatever still draws the world is not reading it), `fua_2d_list` (the 2D draws covering a quarter of the screen or more), `fua_dg_blendorder [z]` (the translucent
 pass in draw order with plane layers, or every draw spanning height z), `fua_models` (model draws and

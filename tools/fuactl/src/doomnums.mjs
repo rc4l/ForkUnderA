@@ -14,6 +14,8 @@ export const SPECIAL = Object.freeze({
   Floor_RaiseByValue: 23,
   Ceiling_LowerByValue: 40,
   Ceiling_RaiseByValue: 41,
+  Ceiling_Waggle: 38,
+  Floor_Waggle: 138,
   Scroll_Wall: 52,
   Sector_CopyScroller: 58,
   Line_SetTextureOffset: 53,
@@ -24,6 +26,7 @@ export const SPECIAL = Object.freeze({
   ACS_Execute: 80,
   ACS_ExecuteAlways: 226,
   Teleport_NoFog: 71,
+  TeleportOther: 76,
   DamageThing: 73,
   FloorAndCeiling_RaiseByValue: 96,
   Scroll_Texture_Left: 100,
@@ -67,6 +70,7 @@ export const SPECIAL = Object.freeze({
 // [rc4l] PointLight comes from GL's light actors rather than the DECORATE tree, so it is the one number the test cannot check.
 export const THING = Object.freeze({
   ShotgunGuy: 9,
+  TeleportDest: 14,
   DeadStick: 25,
   HeadOnAStick: 27,
   HeadsOnAStick: 28,
@@ -99,6 +103,7 @@ export const THING = Object.freeze({
   DoomImp: 3001,
   Demon: 3002,
   Zombieman: 3004,
+  SpringPadZone: 5068,
   MapSpot: 9001,
   PatrolPoint: 9024,
   UpperStackLookOnly: 9077,

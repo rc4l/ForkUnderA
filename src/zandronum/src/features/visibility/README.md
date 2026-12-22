@@ -95,7 +95,8 @@ included, and GL's walk on all of them.
 - `features/frame/levelrenderer.cpp` `FLevelRenderer::CleanLevelData`: `ForgetWalk`.
 - `skyfog.cpp` `SetSkyFog`: the sky's fog the walk finds, which the backend's sky pass (`GetSkyFog`) lays over
   its dome.
-- `features/levelmesh/wallcache.cpp` `InvalidateMovedSectors`: with the walks' lists, only what they reached.
+- `features/levelmesh/wallcache.cpp` `InvalidateMovedSectors`: with the walks' lists, only what they reached, a camera
+  texture's walk included, whose reach joins the lists (`camerareach`); a level-wide scan there cost ZDCMP2 30 ms a frame.
 - `features/levelmesh/flatmesh.cpp`: `BeginSlotVisibility`/`NoteSlotVisible`, the walk slots;
   `BeginViewSky`/`AddViewSkyQuad`/`AddViewSkyHole`, a view's sky surfaces; `BeginPortalViews`,
   `AddStackWall`, `AddWalkedMirror` and `AddMirrorSheen`, the portal views; `fua_particles`.

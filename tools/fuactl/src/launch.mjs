@@ -425,8 +425,19 @@ export function started(proc, what) {
 export function exited(proc, timeoutMs) {
   if (proc.exitCode != null || proc.signalCode) return Promise.resolve({ code: proc.exitCode, signal: proc.signalCode });
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), timeoutMs);
-    proc.once("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal }); });
+    const onExit = (code, signal) => { clearTimeout(timer); resolve({ code, signal }); };
+    // [MGOOOOOO] A timed-out wait lets go of its listener, so a loop polling the end adds none.
+    const timer = setTimeout(() => { proc.off("exit", onExit); resolve(null); }, timeoutMs);
+    proc.once("exit", onExit);
+  });
+}
+
+// [MGOOOOOO] Waits with no timeout for proc to end, runs `ended`, and gives the code a command staying up beside it leaves with: the engine's own, or 1 for a signal.
+export function exitCodeOnEnd(proc, ended = () => {}) {
+  return new Promise((resolve) => {
+    const done = (code, signal) => { ended(); resolve(code ?? (signal ? 1 : 0)); };
+    if (proc.exitCode != null || proc.signalCode) done(proc.exitCode, proc.signalCode);
+    else proc.once("exit", done);
   });
 }
 
