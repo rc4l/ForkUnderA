@@ -64,6 +64,9 @@ bool GlobalHeader_HidesMenuItem(const char *actionName);
 // [Doruk-Aksoy] Reads every FUAHEADR lump into the bar's style; runs before the shift, which depends on the style's font and zoom.
 void GlobalHeader_LoadStyle();
 
+// [Doruk-Aksoy] With the bar hidden, adds its tabs to the main menu unless the menu places any of them itself.
+void GlobalHeader_AddMenuItems();
+
 // Does the bar currently own the arrow keys? While it does, the menu underneath sees none of them.
 bool GlobalHeader_HasFocus();
 

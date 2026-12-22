@@ -4,6 +4,8 @@
 #include "gtest/gtest.h"
 #include "features/global-header/computation/menuaction_compute.h"
 
+#include <vector>
+
 using zx::ComputeMenuActionFromName;
 using zx::ComputeMenuActionShown;
 using zx::MenuAction;
@@ -63,4 +65,84 @@ TEST(MenuAction, NoSelectionOrNoRowsLeavesTheCursorAlone)
 	EXPECT_EQ(ComputeSelectableFrom(rows, 2, -1), -1);
 	EXPECT_EQ(ComputeSelectableFrom(rows, 2, 2), 2);
 	EXPECT_EQ(ComputeSelectableFrom(nullptr, 0, 0), 0);
+}
+
+namespace
+{
+
+using zx::MenuRowInfo;
+using zx::MenuSlot;
+
+// [Doruk-Aksoy] Doom's main menu: the M_DOOM logo, then five rows 16 apart from y 72.
+std::vector<MenuRowInfo> DoomMenu()
+{
+	std::vector<MenuRowInfo> m = { { 2, false, MenuAction::None } };
+	for (int i = 0; i < 5; ++i)
+		m.push_back({ 72 + 16 * i, true, MenuAction::None });
+	return m;
+}
+
+} // namespace
+
+TEST(MenuAction, TheHiddenBarsTabsJoinTheMainMenuAroundItsFirstRow)
+{
+	const std::vector<MenuSlot> s = zx::ComputeHeaderMenuSlots(false, DoomMenu(), 16);
+	ASSERT_EQ(s.size(), 9u);
+	EXPECT_EQ(s[0].source, 0);
+	EXPECT_EQ(s[0].y, 2);
+	EXPECT_EQ(s[1].added, MenuAction::Continue);
+	EXPECT_EQ(s[1].y, 72);
+	EXPECT_EQ(s[2].added, MenuAction::Disconnect);
+	EXPECT_EQ(s[2].y, 88);
+	EXPECT_EQ(s[3].source, 1);
+	EXPECT_EQ(s[3].y, 104);
+	EXPECT_EQ(s[4].source, -1);
+	EXPECT_EQ(s[4].added, MenuAction::PlayOnline);
+	EXPECT_EQ(s[4].y, 120);
+	EXPECT_EQ(s[5].source, 2);
+	EXPECT_EQ(s[5].y, 136);
+	EXPECT_EQ(s[8].source, 5);
+	EXPECT_EQ(s[8].y, 184);
+}
+
+TEST(MenuAction, StaticsBelowTheRowsStayAndOneRowUsesTheLineSpacing)
+{
+	const std::vector<MenuRowInfo> m = { { 50, true, MenuAction::None }, { 190, false, MenuAction::None } };
+	const std::vector<MenuSlot> s = zx::ComputeHeaderMenuSlots(false, m, 20);
+	ASSERT_EQ(s.size(), 5u);
+	EXPECT_EQ(s[0].y, 50);
+	EXPECT_EQ(s[1].y, 70);
+	EXPECT_EQ(s[2].y, 90);
+	EXPECT_EQ(s[3].y, 110);
+	EXPECT_EQ(s[4].source, 1);
+	EXPECT_EQ(s[4].y, 190);
+}
+
+TEST(MenuAction, NothingIsAddedWithTheBarShownTheTabsPlacedNoRowsOrNoSpacing)
+{
+	EXPECT_TRUE(zx::ComputeHeaderMenuSlots(true, DoomMenu(), 16).empty());
+	std::vector<MenuRowInfo> placed = DoomMenu();
+	placed.push_back({ 152, true, MenuAction::Continue });
+	EXPECT_TRUE(zx::ComputeHeaderMenuSlots(false, placed, 16).empty());
+	EXPECT_TRUE(zx::ComputeHeaderMenuSlots(false, { { 2, false, MenuAction::None } }, 16).empty());
+	EXPECT_TRUE(zx::ComputeHeaderMenuSlots(false, { { 50, true, MenuAction::None }, { 50, true, MenuAction::None } }, 0).empty());
+}
+
+TEST(MenuAction, RowsBelowAHiddenRowCloseItsGap)
+{
+	const std::vector<MenuRowInfo> m = { { 2, false, MenuAction::None }, { 72, true, MenuAction::Continue }, { 88, true, MenuAction::Disconnect },
+		{ 104, true, MenuAction::None }, { 120, true, MenuAction::None }, { 190, false, MenuAction::None } };
+	EXPECT_EQ(zx::ComputeCollapsedRowShifts(m, { false, true, true, false, false, false }), (std::vector<int>{ 0, 0, 16, 32, 32, 0 }));
+	EXPECT_EQ(zx::ComputeCollapsedRowShifts(m, { false, false, true, false, false, false }), (std::vector<int>{ 0, 0, 0, 16, 16, 0 }));
+	EXPECT_EQ(zx::ComputeCollapsedRowShifts(m, { false, false, false, false, true, false }), (std::vector<int>{ 0, 0, 0, 0, 0, 0 }));
+	EXPECT_EQ(zx::ComputeCollapsedRowShifts(m, {}), (std::vector<int>{ 0, 0, 0, 0, 0, 0 }));
+}
+
+TEST(MenuAction, AHotkeyIsTheLabelsFirstFreeLetter)
+{
+	EXPECT_EQ(zx::ComputeFreeHotkey("Play Online!", "nolsq"), 'p');
+	EXPECT_EQ(zx::ComputeFreeHotkey("Continue", "cnolsq"), 't');
+	EXPECT_EQ(zx::ComputeFreeHotkey("1 Up", NULL), 'u');
+	EXPECT_EQ(zx::ComputeFreeHotkey("Net", "net"), 0);
+	EXPECT_EQ(zx::ComputeFreeHotkey(NULL, ""), 0);
 }
