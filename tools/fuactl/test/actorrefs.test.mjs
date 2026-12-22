@@ -5,7 +5,7 @@ import { PCD } from "../src/acs.mjs";
 
 const warn = (kind) => `${kind}: a negative TID is an actor reference in FUA, so it was not given.\n`;
 const good = {
-  load: warn("map thing"),
+  load: `${warn("map thing")}${warn("ChangeTid")}`,
   r1: "r1 -1 1 20 1 -2 -2 -2 1",
   r2: `${warn("Thing_ChangeTID")}${warn("Spawn")}r2 0 1 1 1 1 1 4`,
   r3: "r3 0 0 0 1",
@@ -21,10 +21,12 @@ test("the run passes with every step's answer and names each wrong one", () => {
   assert.match(judgeRefs({ ...good, r3: "r3 1 20 1 1" }).join(), /after Thing_Remove the reference read 1 20 1/);
   assert.match(judgeRefs({ ...good, r4: "r4 0 -9" }).join(), /target was 0, not the hatee -9/);
   assert.match(judgeRefs({ ...good, load: "" }).join(), /map thing warned 0 times/);
+  assert.match(judgeRefs({ ...good, load: warn("map thing") }).join(), /ChangeTid warned 0 times/);
 });
 
 test("script 1 reads the activator by the new p-code and the pk3 holds its map", () => {
   assert.ok(SCRIPTS[1].includes(PCD.FUA_ACTIVATORREF) && PCD.FUA_ACTIVATORREF === 386);
-  assert.ok(buildActorRefsPk3().toString("latin1").includes("maps/MAP01.wad"));
+  const pk3 = buildActorRefsPk3().toString("latin1");
+  assert.ok(pk3.includes("maps/MAP01.wad") && pk3.includes("DECORATE.txt"));
   assert.equal("x Spawn: a negative TID is an actor reference in FUA, so it was not given y".match(WARNING("Spawn")).length, 1);
 });

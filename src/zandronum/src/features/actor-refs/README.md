@@ -30,6 +30,7 @@ one accepts either sign (`ComputeHandleOfValue`). Modder reference:
 | `p_lnspec.cpp` | `GivenTid` in `Thing_ChangeTID`; `Thing_Hate`'s target check through `TidMatch` |
 | `p_things.cpp` | `GivenTid` in `P_Thing_Spawn` and `P_Thing_Projectile` |
 | `thingdef/thingdef_codeptr.cpp` | `GivenTid` in `A_SpawnItemEx` |
+| `features/decorate-methods/actorchanges.cpp` | `GivenTid` in the `ChangeTid` method, where it runs |
 | `features/acs-intercept/acsintercept.cpp` | `GivenTid` in `fua_SpawnIntercept` |
 | `d_net.cpp`, `cl_main.cpp` | `GivenTid` for `summon` and `SetThingTID` |
 | `p_enemy.cpp` | `LookForTIDInBlock` resolves `TIDtoHate` once a block (`TidMatch`) |

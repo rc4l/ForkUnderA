@@ -7,8 +7,8 @@ import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { onSnapshots, result } from "../src/netacs.mjs";
 import * as cap from "../src/capture.mjs";
 
-// [Doruk-Aksoy] Negative, as a damage less 500 is.
-export const PROBE_TID = -490;
+// [Doruk-Aksoy] Positive, since FUA refuses negative TIDs (they are actor references) and ZDoom Wars needs a patch for it.
+export const PROBE_TID = 490;
 export const PROBE = "ZxTidProbe";
 export const SPAWNS = 4;
 const fixed = (v) => Math.round(v * 65536);

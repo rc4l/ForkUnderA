@@ -15,6 +15,9 @@ export const FN = { GetActorHandle: 24020, ActivatorRef: 24145 };
 // [Doruk-Aksoy] Thing_Hate's type 5 hates the hatee alone, players never.
 const THING_HATE = 177, HATE_IGNORING_PLAYERS = 5, AAPTR_TARGET = 2, APROP_HEALTH = 0;
 export const TID = { barrel: 5, renamed: 6, spawned: 9, hater: 20, hatee: 21, mapNegative: -4 };
+// [Doruk-Aksoy] A map thing whose spawn asks the ChangeTid method for two negative TIDs, which it refuses with one warning.
+export const CHANGER = { name: "RefTidChanger", doomednum: 25145 };
+export const DECORATE = `Actor ${CHANGER.name} ${CHANGER.doomednum}\n{\n  +NOINTERACTION\n  States\n  {\n  Spawn:\n    TNT1 A 0 NoDelay { ChangeTid(-9); ChangeTid(-10); }\n    TNT1 A -1\n    Stop\n  }\n}\n`;
 export const STRINGS = ["r1", "r2", "r3", "r4", " ", "ExplosiveBarrel"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 // [Doruk-Aksoy] The refusals each warn once a map, whatever the number of refusals.
@@ -62,7 +65,11 @@ export function buildActorRefsPk3() {
   // [Doruk-Aksoy] The hater faces the hatee, which faces away from everyone.
   m.thing({ x: 600, y: 256, angle: 0, type: THING.DoomImp, id: TID.hater });
   m.thing({ x: 850, y: 256, angle: 0, type: THING.DoomImp, id: TID.hatee });
-  return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior: acsScripts(scripts, STRINGS) })) }]);
+  m.thing({ x: 128, y: 300, angle: 0, type: CHANGER.doomednum });
+  return pk3([
+    { name: "DECORATE.txt", data: Buffer.from(DECORATE) },
+    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior: acsScripts(scripts, STRINGS) })) },
+  ]);
 }
 
 // [Doruk-Aksoy] What is wrong with each step's log and the console's warnings.
@@ -83,7 +90,7 @@ export function judgeRefs(steps) {
   want(goneCount === 0 && goneHealth === 0 && goneBarrel === 0 && keptTid === 1, `after Thing_Remove the reference read ${goneCount} ${goneHealth} ${goneBarrel} and TID ${TID.spawned} ${keptTid}, not 0 0 0 and 1`);
   const [target, hatee] = stepValues(steps, "r4", faults);
   want(hatee < 0 && target === hatee, `the hater's target was ${target}, not the hatee ${hatee}`);
-  for (const [kind, text] of [["Thing_ChangeTID", steps.r2], ["Spawn", steps.r2], ["map thing", steps.load]]) {
+  for (const [kind, text] of [["Thing_ChangeTID", steps.r2], ["Spawn", steps.r2], ["map thing", steps.load], ["ChangeTid", steps.load]]) {
     const n = (String(text).match(WARNING(kind)) || []).length;
     want(n === 1, `${kind} warned ${n} times, not once`);
   }

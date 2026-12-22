@@ -12,7 +12,7 @@ test("the probe is client-side and reads its TID in its first state", () => {
   assert.match(DECORATE, new RegExp(`actor ${PROBE}`));
   assert.match(DECORATE, /\+CLIENTSIDEONLY/);
   assert.match(DECORATE, new RegExp(`TNT1 A 0 NoDelay A_JumpIf\\(tid == ${PROBE_TID}, "Kept"\\)`));
-  assert.ok(PROBE_TID < 0);
+  assert.ok(PROBE_TID > 0);
   assert.ok(buildSpawnTidPk3().length > 0);
 });
 
