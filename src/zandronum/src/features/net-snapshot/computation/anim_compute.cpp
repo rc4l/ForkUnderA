@@ -260,6 +260,14 @@ void zx::netsnapshot::ComputePassCheckText(unsigned int parts, int why, int tier
 	put(bRecord ? ", a record set in the full round" : ", no record set");
 }
 
+bool zx::netsnapshot::ComputeTicIdle(bool bRecord, bool bDrifting, bool bStill, bool bCreated,
+	bool bLocalAnim, int stateTics, int animTics)
+{
+	const bool bFrameDue = bLocalAnim && (stateTics >= 0) && (animTics >= stateTics);
+	return (bRecord == false) && (bDrifting == false) && bStill && (bCreated == false)
+		&& (bFrameDue == false);
+}
+
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 {
 	const int lo = newestTic - 1, hi = lo + SNAP_MS_SLACK;

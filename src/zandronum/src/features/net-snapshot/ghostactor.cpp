@@ -682,6 +682,9 @@ struct GhostCheckFirst
 static GhostCheckFirst g_checkFirst;
 // [Kaori-Chani] The window's visits whose animation waited for the tic, for the same line.
 static unsigned int g_animHeldWin = 0;
+// [Kaori-Chani] The window's tic fill visits, those of them that found the mirror resting, and the
+// touched ids a far skip passed over.
+static unsigned int g_ticVisitsWin = 0, g_ticIdleWin = 0, g_touchedFarWin = 0;
 // [Kaori-Chani] The window's traced mirrors, full sweeps and the records that reused stops instead.
 static unsigned int g_wallTraced = 0, g_wallSweeps = 0, g_wallReuses = 0;
 // [Kaori-Chani] The tics a clean sweep's stops may be reused for, the sweep looking one further.
@@ -6642,6 +6645,9 @@ void zx::netsnapshot::GhostFrame()
 	unsigned int nFarSkip = 0, nEarlyFar = 0, nRing = 0;
 	// [Kaori-Chani] The visits whose animation waited for the tic (ComputeAnimDue).
 	unsigned int nAnimHeld = 0;
+	// [Kaori-Chani] A tic fill's visits, those to a resting mirror (ComputeTicIdle), and the
+	// touched ids a far skip passed over.
+	unsigned int nTicVisits = 0, nTicIdle = 0, nTouchedFar = 0;
 	// [Kaori-Chani] Mirrors traced for the wall clamp, their full sweeps and the records that
 	// reused their stops, and the reuse's tolerance this run.
 	unsigned int nWallTraced = 0, nWallSweep = 0, nWallReuse = 0;
@@ -6873,6 +6879,7 @@ void zx::netsnapshot::GhostFrame()
 			++nFar;
 			++nFarSkip;
 			++nEarlyFar;
+			nTouchedFar += PassTouchedAny(id) ? 1u : 0u;
 			segs.Mark(kSegFarCheck);
 			continue;
 		}
@@ -7086,6 +7093,7 @@ void zx::netsnapshot::GhostFrame()
 			if ((tier == GTIER_FAR) && ComputeFarSkips((id & 1) != g_cullRotor, farTics, farSince))
 			{
 				++nFarSkip;
+				nTouchedFar += PassTouchedAny(id) ? 1u : 0u;
 				continue;
 			}
 		}
@@ -7329,6 +7337,9 @@ void zx::netsnapshot::GhostFrame()
 			g_mirrorPose((pHeld != NULL) ? pHeld : pActor, pos, prev);
 		}
 		segs.Mark(kSegSlide);
+		// [Kaori-Chani] Whether it stands where it stood, its start there too, for ghost/tic_idle.
+		const bool bStill = (pActor->x == pos[0]) && (pActor->y == pos[1]) && (pActor->z == pos[2])
+			&& (prev[0] == pos[0]) && (prev[1] == pos[1]) && (prev[2] == pos[2]);
 		// Relinked directly and only on a move, SetOrigin's floor scan unread.
 		if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 		{
@@ -7412,7 +7423,8 @@ void zx::netsnapshot::GhostFrame()
 		int animTics = 0;
 		// [Kaori-Chani] Within a tic, one with nothing new keeps its clock, which the tic's run
 		// catches up (ghostactor.md, The packet pass).
-		const bool bAnimDue = ComputeAnimDue(bSameTic, PassTouchedRecord(id), bCreated,
+		const bool bTouchedNew = PassTouchedRecord(id);
+		const bool bAnimDue = ComputeAnimDue(bSameTic, bTouchedNew, bCreated,
 			fua_csnap_packetanim);
 		nAnimHeld += bAnimDue ? 0u : 1u;
 		if ((g_hot != NULL) && bAnimDue)
@@ -7422,6 +7434,13 @@ void zx::netsnapshot::GhostFrame()
 			animTics = ComputeAnimCatchUp(since, frames, g_mirrorFrameTics);
 			g_hot[id].animTic = (WORD)g_mirrorClock;
 			g_hot[id].animFrame = g_ghostFrames;
+		}
+		// [Kaori-Chani] A tic fill's visit to a resting mirror, which only ghost/tic_idle counts.
+		if (bSameTic == false)
+		{
+			++nTicVisits;
+			nTicIdle += ComputeTicIdle(bTouchedNew, g_drift[id] != 0, bStill, bCreated,
+				(int)tier < fua_csnap_localanim, pActor->tics, animTics) ? 1u : 0u;
 		}
 
 		if ((int)tier < fua_csnap_localanim)
@@ -7850,7 +7869,12 @@ void zx::netsnapshot::GhostFrame()
 	ZX_COUNT("ghost/touched_commands", "ids", touched.commands);
 	ZX_COUNT("ghost/partial_visits", "mirrors", nPartial);
 	ZX_COUNT("ghost/anim_held", "mirrors", nAnimHeld);
+	ZX_COUNT("ghost/tic_idle", "mirrors", nTicIdle);
+	ZX_COUNT("ghost/touched_far_skips", "ids", nTouchedFar);
 	g_animHeldWin += nAnimHeld;
+	g_ticVisitsWin += nTicVisits;
+	g_ticIdleWin += nTicIdle;
+	g_touchedFarWin += nTouchedFar;
 	g_wallTraced += nWallTraced;
 	g_wallSweeps += nWallSweep;
 	g_wallReuses += nWallReuse;
@@ -8545,15 +8569,18 @@ static void ghost_Report()
 					? g_checkFirst.type->TypeName.GetChars() : "no class", text);
 			}
 			ghost_Print("[snap] packet passes: %u of %u runs, %.1f visited of %.1f mirrors a pass,"
-				" %u animations waiting for the tic"
+				" %u animations waiting for the tic, %u of %u tic fill visits resting,"
+				" %u touched ids far-skipped"
 				" | passcheck %u passes: %u mirrors drawn otherwise (%u pose, %u anchor, %u looks),"
 				" %u looks waiting for their next visit, the first id %u%s\n", g_passPartial,
 				g_passRuns, (g_passPartial > 0) ? (double)g_passVisited / (double)g_passPartial
 				: 0.0, (g_passPartial > 0) ? (double)g_passMirrors / (double)g_passPartial : 0.0,
-				g_animHeldWin, g_checkRuns, g_checkDiffs, g_checkPose, g_checkAnchor, g_checkLooks,
-				g_checkWaits, g_checkFirstId, first.GetChars());
+				g_animHeldWin, g_ticIdleWin, g_ticVisitsWin, g_touchedFarWin, g_checkRuns,
+				g_checkDiffs, g_checkPose, g_checkAnchor, g_checkLooks, g_checkWaits,
+				g_checkFirstId, first.GetChars());
 		}
 		g_passRuns = g_passPartial = g_animHeldWin = 0;
+		g_ticVisitsWin = g_ticIdleWin = g_touchedFarWin = 0;
 		g_passVisited = g_passMirrors = 0;
 		g_checkRuns = g_checkDiffs = g_checkPose = g_checkAnchor = g_checkLooks = 0;
 		g_checkWaits = g_checkFirstId = 0;

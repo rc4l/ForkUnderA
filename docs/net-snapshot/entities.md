@@ -234,7 +234,8 @@ The table and the stream:
   ghost, an event of any kind, an enter, a leave (a remake is both a leave and an enter) and a
   legacy command that reached a mirror. `GhostFrame` takes it each run, and a packet pass visits it
   ([ghostactor.md](ghostactor.md), The packet pass).
-- `PassTouchedRecord`: whether a record, an enter or an event touched an id since the last take,
+- `PassTouchedRecord`, `PassTouchedAny`: whether a record, an enter or an event, or anything,
+  touched an id since the last take,
   which a mirror's animation needs to advance within a tic ([ghostactor.md](ghostactor.md),
   Appearance and local animation).
 - `GhostFlagWords`: an id's flag words as the newest FLAGS taken left them, one entry an id beside

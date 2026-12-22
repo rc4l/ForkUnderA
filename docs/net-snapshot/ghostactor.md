@@ -662,6 +662,11 @@ their boxes, and those of them its path meets, which alone have their flags read
 `ghost/touched_records`, `ghost/touched_events`, `ghost/touched_enters`, `ghost/touched_leaves`
 and `ghost/touched_commands` (those of them each kind touched), `ghost/partial_visits` (a packet
 pass's visits), `ghost/anim_held` (the visits whose animation waited for the tic),
+`ghost/tic_idle` (a tic fill's visits past the far skips to a resting mirror, `ComputeTicIdle`: no
+record, event or enter since the last run, not drifting, standing where it stood and no frame
+change due; it only counts, sizing what a tic fill skipping them would save, and the `[snap] packet
+passes` line gives it against those visits), `ghost/touched_far_skips` (the ids touched since the
+last run that a far skip passed over, before its sample or after it, which wait for a later pass),
 and, since the last run, `ghost/shown_lookups` (`g_shown`'s) and `ghost/walk_steps` (the states
 animation advances entered). `fua_capture` writes each counter a frame.
 

@@ -541,6 +541,11 @@ enum { SNAP_VISIT_TOUCHED = 1, SNAP_VISIT_DRIFTING = 2, SNAP_VISIT_REMADE = 4 };
 void ComputePassCheckText(unsigned int parts, int why, int tier, bool bRecord, char * out,
 	unsigned int size);
 
+// [Kaori-Chani] Whether a tic fill's visit finds a mirror resting: nothing new, not drifting,
+// standing where it stood, and no frame change due in the tics it advances, for ghost/tic_idle.
+bool ComputeTicIdle(bool bRecord, bool bDrifting, bool bStill, bool bCreated, bool bLocalAnim,
+	int stateTics, int animTics);
+
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
 // past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);

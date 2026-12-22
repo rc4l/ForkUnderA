@@ -885,6 +885,19 @@ TEST(SnapshotAnim, APassChecksFirstMirrorNamesItsPartsVisitTierAndRecord)
 	EXPECT_STREQ("in one ", text) << "a text cut at its size";
 }
 
+// [Kaori-Chani] A resting mirror is one with nothing new, still, and no frame change due.
+TEST(SnapshotAnim, ATicFillsVisitIsIdleOnlyForAStillMirrorWithNothingNewOrDue)
+{
+	EXPECT_TRUE(ComputeTicIdle(false, false, true, false, true, 5, 1));
+	EXPECT_TRUE(ComputeTicIdle(false, false, true, false, true, -1, 1)) << "a state that lasts";
+	EXPECT_TRUE(ComputeTicIdle(false, false, true, false, false, 0, 1)) << "no local animation";
+	EXPECT_FALSE(ComputeTicIdle(true, false, true, false, true, 5, 1)) << "a record";
+	EXPECT_FALSE(ComputeTicIdle(false, true, true, false, true, 5, 1)) << "drifting";
+	EXPECT_FALSE(ComputeTicIdle(false, false, false, false, true, 5, 1)) << "moved";
+	EXPECT_FALSE(ComputeTicIdle(false, false, true, true, true, 5, 1)) << "a new mirror";
+	EXPECT_FALSE(ComputeTicIdle(false, false, true, false, true, 1, 1)) << "a frame change due";
+}
+
 // [Kaori-Chani] At four frames a tic an odd FAR mirror is advanced on its own tics' frames alone,
 // half of them, as before c26b, and owes every tic.
 TEST(SnapshotAnim, AtHighRatesAFarMirrorSkipsItsWholeOffTic)

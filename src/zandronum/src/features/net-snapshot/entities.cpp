@@ -1719,6 +1719,11 @@ bool zx::netsnapshot::PassTouchedRecord(unsigned int id)
 		&& ((g_passKinds[id] & (SNAPPASS_RECORD | SNAPPASS_ENTER | SNAPPASS_EVENT)) != 0);
 }
 
+bool zx::netsnapshot::PassTouchedAny(unsigned int id)
+{
+	return (g_passKinds != NULL) && (id < SNAP_MAXID) && (g_passKinds[id] != 0);
+}
+
 // Applies one event to the ghost's newest sample, overwriting rather than
 // pushing, `pPayload` being past any length byte.
 static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
