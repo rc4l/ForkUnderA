@@ -47,6 +47,9 @@ export function acsScripts(given, strings = [], { enhanced = false, arrays = [] 
   let start = 0;
   const scripts = given.map((s) => {
     const code = typeof s.code === "function" ? s.code(start) : s.code;
+    // [Doruk-Aksoy] A word that is no number (a p-code name missing from PCD) would be written as 0, a NOP that unbalances the stack, so it is refused here.
+    const bad = code.findIndex((w) => typeof w !== "number" || !Number.isFinite(w));
+    if (bad >= 0) throw new Error(`script ${s.name ?? s.number ?? 1}: word ${bad} is ${code[bad]}, not a number`);
     start += code.length;
     return { ...s, code };
   });

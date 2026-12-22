@@ -243,3 +243,9 @@ test("a compiled object's scripts read back with their flags, in ACSE and BCC's 
   assert.deepEqual(bcc.map((s) => s.number), [901, 902, 903, 1901, 1902, 1903, 30000]);
   assert.deepEqual(bcc.filter((s) => s.flags & SCRIPTF.CLIENTSIDE).map((s) => s.number), [1901, 1902, 1903]);
 });
+
+test("a script with a word that is no number, as a p-code missing from PCD, is refused in ACS0 and ACSE", () => {
+  assert.throws(() => acsScripts([{ code: [PCD.PUSHNUMBER, 1, PCD.NOSUCHCODE, PCD.TERMINATE], number: 3 }]), /script 3: word 2 is undefined, not a number/);
+  assert.throws(() => acsScripts([{ code: [null, PCD.TERMINATE], name: "named" }]), /script named: word 0 is null, not a number/);
+  assert.ok(acsScripts([{ code: [PCD.PUSHNUMBER, -0.5 * 65536, PCD.DROP, PCD.TERMINATE] }]).length > 0);
+});
