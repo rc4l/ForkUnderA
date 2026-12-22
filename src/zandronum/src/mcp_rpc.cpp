@@ -1054,6 +1054,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				{
 					r.partOffsets[part * 2] = FIXED2DBL( d.GetTextureXOffset( part ));
 					r.partOffsets[part * 2 + 1] = FIXED2DBL( d.GetTextureYOffset( part ));
+					r.partScales[part * 2] = FIXED2DBL( d.GetTextureXScale( part ));
+					r.partScales[part * 2 + 1] = FIXED2DBL( d.GetTextureYScale( part ));
 				}
 				body += zx::mcp::ComputeSideStateJson( r );
 			}
