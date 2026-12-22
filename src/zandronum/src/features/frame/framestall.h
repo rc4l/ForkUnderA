@@ -13,8 +13,6 @@ void DebugFrameStall();
 
 // [rc4l] Burn fua_debug_playsim_us inside a tic's playsim, on whichever thread runs it, as a heavy fight's tic costs.
 void DebugPlaysimStall();
-// [Doruk-Aksoy] Burn fua_debug_fill_us in each render copy fill, on the main thread, as a client's mirror pass costs.
-void DebugFillStall();
 
 }} // namespace zx::frame
 

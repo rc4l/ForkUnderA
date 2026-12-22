@@ -3,6 +3,7 @@
 
 #include "features/frame/framestall.h"
 #include "features/frame/computation/framestall_compute.h"
+#include "features/gamecopy/gamecopy.h"
 
 #include "c_cvars.h"
 
@@ -34,6 +35,13 @@ void DebugFrameStall() { Burn(fua_debug_framestall_us); }
 
 void DebugPlaysimStall() { Burn(fua_debug_playsim_us); }
 
+namespace {
+
 void DebugFillStall() { Burn(fua_debug_fill_us); }
 
+} // namespace
+
 }} // namespace zx::frame
+
+// [Doruk-Aksoy] Each render copy fill burns fua_debug_fill_us.
+static const bool g_bFillStallInstalled = (zx::gamecopy::SetFillStall(&zx::frame::DebugFillStall), true);
