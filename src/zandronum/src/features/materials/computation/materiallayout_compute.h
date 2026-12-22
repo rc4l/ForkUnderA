@@ -32,6 +32,18 @@ struct MaterialSource
 // [rc4l] The layout of `src`, framed by one transparent texel when `expanded`, its sprite cut to `trim` (left, top, width, height in unframed texels) when `trimmed`.
 MaterialLayout ComputeMaterialLayout(const MaterialSource &src, bool expanded, bool trimmed, const int trim[4]);
 
+// [Doruk-Aksoy] The part of a framed sprite its trimmed quad shows (left, top, width, height in framed texels): the trim with its one transparent texel each side; false when that is the whole picture.
+bool ComputeSpriteCrop(const int trim[4], int framedWidth, int framedHeight, int crop[4]);
+
+// [Doruk-Aksoy] A framed sprite's layout once its texture holds only its crop: the quad's texture coordinates span the whole texture.
+MaterialLayout ComputeCroppedLayout(const MaterialLayout &framed);
+
+// [Doruk-Aksoy] crop, of a framed picture framedWidth x framedHeight, in a copy of it bufWidth x bufHeight (an upscale): exact for a whole-number scale, else widened to whole texels; false when it leaves nothing.
+bool ComputeCropInBuffer(const int crop[4], int framedWidth, int framedHeight, int bufWidth, int bufHeight, int out[4]);
+
+// [Doruk-Aksoy] The RGBA texels of rect (left, top, width, height) of a picture srcWidth wide, row by row into dst.
+void ComputeCropPixels(const unsigned char *src, int srcWidth, const int rect[4], unsigned char *dst);
+
 // [rc4l] The bounds of an RGBA picture's opaque texels (left, top, width, height): a fully transparent one trims to its corner texel, and a single texel is not trimmed at all.
 bool ComputeTrimBorders(const unsigned char *rgba, int w, int h, int rect[4]);
 

@@ -6,9 +6,12 @@ By default it sits beside the node cache (`%LOCALAPPDATA%/ForkUnderA` on Windows
 
 ## Files
 
-- `computation/userdir_compute.{h,cpp}`: `ComputeFuaUserPath`, the folder from the switch or the cache path.
+- `computation/userdir_compute.{h,cpp}`: `ComputeFuaUserPath`, the folder from the switch or the cache path; `ComputeGivenFolder`, the form both switches' folders take.
+
+The launch switch `-fua_cachedir <path>` moves the node and shader caches the same way. The per-user folder stays where it was. fuactl's cold-run benches use it so each run starts with no cache, without emptying the shared one.
 
 ## In-engine hooks
 
-- `m_specialpaths.cpp` `M_GetFuaUserPath`: reads `-fua_userdir` and calls `ComputeFuaUserPath`.
+- `m_specialpaths.cpp` `M_GetFuaUserPath`: reads `-fua_userdir` and calls `ComputeFuaUserPath` on the platform's cache path.
+- `m_specialpaths.cpp` `M_GetCachePath`: reads `-fua_cachedir`, else the platform's path (`PlatformCachePath`).
 - `features/replay/zx_replay.cpp` `ClipsDir`: with `-fua_userdir`, instant-replay clips go to its `clips` folder instead of the player's videos (`ComputeClipsFolder`).
