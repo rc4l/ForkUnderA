@@ -138,7 +138,10 @@ never reads what that tic is changing.
   `RecordById` finds one, counting a miss in `copy/stale_ids`. `CopyTic` and `CopyLevel` say what the copy is of.
 - `xfloors.cpp`: each sector's 3D floors and light list copied into `extsector_t::rcXFloor`, their planes, textures
   and light levels pointed at the copy's (`computation/memberindex_compute`), the colormaps their `GetColormap` gave
-  kept beside them, and blended with their models' planes; `GetPlaneLight` and `HeightSecOf` read them.
+  kept beside them, and blended with their models' planes. After a level's first fill and blend, only the sectors
+  reading a sector the fill took or the frames blended are copied again, and only those following a plane the blend
+  moved are blended (`computation/groupindex_compute`; `fua_copy_prescan_check` copies the rest and reports any that
+  changed). `GetPlaneLight` and `HeightSecOf` read them.
 - `lights.cpp`: every dynamic light and each subsector's light list, its links kept until a relink changes them
   (each record holds its carrier's record index, `targetRecord`, for the backend's per-pixel model lights),
   (`rcLinkGeneration`); the records are taken across `features/jobs`' pool, each lane writing only its own, as the
