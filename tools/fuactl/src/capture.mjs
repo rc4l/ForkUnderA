@@ -57,6 +57,12 @@ export async function exec(c, text, { quietMs = 220, maxMs = 4000, until = null 
   return out;
 }
 
+// [Kaori-Chani] Sends a console command and returns once the bridge takes it, output unread, for a
+// trigger that starts a timed window, which exec's quiet wait outlasts on a busy console.
+export async function send(c, text) {
+  await c.rpc("console.exec", { text });
+}
+
 // [rc4l] An instance's console output from now until `off()`, for what another instance's action makes it print.
 export function listen(c) {
   let out = "";
