@@ -1,7 +1,7 @@
-// [Kaori-Chani] A walker wandering a pen, walkers a script removes and spawns again in another,
-// gunners firing straight missiles down a hall and a Lost Soul charging to and fro down another,
-// before threaded clients: exit 0 when no kind's mirror is drawn still on a frame its pose moved,
-// the [snap] frame pose lines giving each kind's figures.
+// [Kaori-Chani] A walker wandering a pen, actors a script steps, removes mid-glide and spawns
+// again in another, gunners firing straight missiles down a hall and a Lost Soul charging to and
+// fro down another, before threaded clients: exit 0 when no missile's, charge's or leave's mirror
+// is drawn still on a frame its pose moved, the [snap] frame pose lines giving each kind's figures.
 //
 // usage:  node scenarios/netposeframe.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -25,11 +25,15 @@ export const ROOMS = { start: [0, 0, 512, 512], walker: [640, 0, 1152, 512],
   leavers: [1280, 0, 1792, 512], missiles: [0, 640, 2048, 896], charge: [0, 1024, 2048, 1280] };
 // [Kaori-Chani] The gunners' y down the missiles' hall, and the x they stand at.
 export const GUNNER_X = 64, GUNNER_YS = [704, 832];
-// [Kaori-Chani] The leavers' spots, their first TID, and the tics each lives and waits after.
-export const LEAVE_SPOTS = [[1408, 128], [1664, 128], [1408, 384], [1664, 384]];
-export const LEAVE_TID = 21, LEAVE_LIFE = 70, LEAVE_GAP = 35;
-// [Kaori-Chani] The kinds judged, each of which must move on a measured frame.
-export const KINDS = ["walker", "missile", "charge", "leave"];
+// [Kaori-Chani] The leavers' spots and first TID; their steps, each STEP units every EVERY tics,
+// a series the smoothing glides as netleavehold's; and the tics after a step to the removal and
+// after it to the next spawn.
+export const LEAVE_SPOTS = [[1312, 128], [1536, 128], [1312, 384], [1536, 384]];
+export const LEAVE_TID = 21, STEPS = 6, STEP = 20, EVERY = 4, LEAVE_AFTER = 1, LEAVE_GAP = 35;
+// [Kaori-Chani] The kinds judged, each of which must move on a measured frame; the walker slides on
+// the copy's own blend, never drifting, and is only reported.
+export const KINDS = ["missile", "charge", "leave"];
+export const REPORTED = ["walker", ...KINDS, "other"];
 // [Kaori-Chani] fua_snap_stats's window, the windows read after one let pass, and the tic rate.
 export const STATS_S = 2, WINDOWS = 3, TICRATE = 35;
 // [Kaori-Chani] ACS's Spawn, which stock acs.mjs doesn't name, and its strings.
@@ -51,8 +55,16 @@ Actor ${WALKER} ${WALKER_ED}
   }
 }
 
-Actor ${LEAVER} : ${WALKER}
+Actor ${LEAVER}
 {
+  Radius 20
+  Height 56
+  States
+  {
+  Spawn:
+    POSS A 10
+    Loop
+  }
 }
 
 Actor ${GUNNER} ${GUNNER_ED}
@@ -112,11 +124,19 @@ const spawnLeaver = (k) => [PCD.PUSHNUMBER, STRINGS.indexOf(LEAVER), PCD.PUSHNUM
   LEAVE_SPOTS[k][0] * 65536, PCD.PUSHNUMBER, LEAVE_SPOTS[k][1] * 65536, PCD.PUSHNUMBER, 0,
   PCD.PUSHNUMBER, LEAVE_TID + k, PCD.PUSHNUMBER, 0, PCD_SPAWN, PCD.DROP];
 
-// [Kaori-Chani] Run on the server from the map's start: the leavers spawned, left to wander,
-// removed, and spawned again after a wait, for good.
+// [Kaori-Chani] A leaver stepped STEP units east: SetActorPosition(tid, x + STEP, y, z, 0).
+const stepLeaver = (k) => [PCD.PUSHNUMBER, LEAVE_TID + k, PCD.PUSHNUMBER, LEAVE_TID + k,
+  PCD.GETACTORX, PCD.PUSHNUMBER, STEP * 65536, PCD.ADD, PCD.PUSHNUMBER, LEAVE_TID + k,
+  PCD.GETACTORY, PCD.PUSHNUMBER, LEAVE_TID + k, PCD.GETACTORZ, PCD.PUSHNUMBER, 0,
+  PCD.SETACTORPOSITION, PCD.DROP];
+
+// [Kaori-Chani] Run on the server from the map's start: the leavers spawned, stepped, removed a tic
+// after their last step, while the smoothing still glides them, and spawned again after a wait.
 export const SCRIPTS = [{ number: 1, type: SCRIPT.OPEN, code: [
   ...LEAVE_SPOTS.flatMap((_, k) => spawnLeaver(k)),
-  PCD.DELAYDIRECT, LEAVE_LIFE,
+  ...Array.from({ length: STEPS }, () => [PCD.DELAYDIRECT, EVERY,
+    ...LEAVE_SPOTS.flatMap((_, k) => stepLeaver(k))]).flat(),
+  PCD.DELAYDIRECT, LEAVE_AFTER,
   ...LEAVE_SPOTS.flatMap((_, k) => callSpecial(SPECIAL.Thing_Remove, [LEAVE_TID + k])),
   PCD.DELAYDIRECT, LEAVE_GAP,
   // [Kaori-Chani] Back to the script's first word, which acsScripts places at byte 8.
@@ -149,7 +169,8 @@ const HEAD = new RegExp(String.raw`\[snap\] frame pose: (\d+) frames, ([\d.]+) m
 const CELL = new RegExp(String.raw`\[snap\] frame pose (\w+): (\d+) frames, (\d+) moving, (\d+) `
   + String.raw`drawn still while moving, (\d+) unsampled, the drawn place ([\d.]+) u off its pose `
   + String.raw`on average and ([\d.]+) at most \| at the fills (\d+) visits, (\d+) unsampled, `
-  + String.raw`(\d+) anchored, (\d+) gave up`, "g");
+  + String.raw`(\d+) anchored, (\d+) gave up(?: \| held (\d+) frames at the trace's reach, `
+  + String.raw`(\d+) at the newest record)?`, "g");
 
 // [Kaori-Chani] The frame pose lines summed over a log's windows: the windows, frames, mirrors and
 // time, and each kind's counts, null with no frames line.
@@ -163,10 +184,12 @@ export function readPose(text) {
     pose.ms += Number(ms) * Number(frames);
   }
   for (const [, kind, ...n] of String(text).matchAll(CELL)) {
+    // [Kaori-Chani] The two held counts are missing from pose 3's lines, where they read 0.
     const [frames, moving, still, unsampledFrames, offMean, offMax, visits, unsampled, anchored,
-      gaveUp] = n.map(Number);
+      gaveUp, heldReach, heldRecord] = n.map((v) => Number(v ?? 0));
     const k = pose.kinds[kind] ??= { frames: 0, moving: 0, still: 0, unsampledFrames: 0,
-      offSum: 0, offMax: 0, visits: 0, unsampled: 0, anchored: 0, gaveUp: 0 };
+      offSum: 0, offMax: 0, visits: 0, unsampled: 0, anchored: 0, gaveUp: 0, heldReach: 0,
+      heldRecord: 0 };
     k.frames += frames;
     k.moving += moving;
     k.still += still;
@@ -177,17 +200,20 @@ export function readPose(text) {
     k.unsampled += unsampled;
     k.anchored += anchored;
     k.gaveUp += gaveUp;
+    k.heldReach += heldReach;
+    k.heldRecord += heldRecord;
   }
   return pose;
 }
 
-// [Kaori-Chani] A kind's figures: drawn still of moving, the gap, and the fill's anchors given up
-// and quiet samples failed.
+// [Kaori-Chani] A kind's figures: drawn still of moving, the gap, the frames held at a reach or a
+// record, and the fill's anchors given up and quiet samples failed.
 export function poseCell(kind, k) {
   if (!k) return `${kind} none`;
   const mean = k.frames ? k.offSum / k.frames : 0;
   return `${kind} ${k.still}/${k.moving} moving frames still, off ${mean.toFixed(2)} u (most `
-    + `${k.offMax.toFixed(2)}), ${k.unsampledFrames} unsampled frames, at the fills ${k.gaveUp}/`
+    + `${k.offMax.toFixed(2)}), ${k.unsampledFrames} unsampled frames, ${k.heldReach} held at the `
+    + `reach and ${k.heldRecord} at the record, at the fills ${k.gaveUp}/`
     + `${k.anchored} anchors gave up and ${k.unsampled}/${k.visits} samples failed`;
 }
 
@@ -207,7 +233,7 @@ export function judgePose(pose, statsS = STATS_S) {
   const ms = pose.frames ? pose.ms / pose.frames : 0;
   const mirrors = pose.frames ? pose.mirrors / pose.frames : 0;
   const figures = `${perTic.toFixed(1)} frames a tic, ${mirrors.toFixed(1)} mirrors and `
-    + `${ms.toFixed(3)} ms a frame; ${[...KINDS, "other"].map((kind) => poseCell(kind,
+    + `${ms.toFixed(3)} ms a frame; ${REPORTED.map((kind) => poseCell(kind,
       pose.kinds[kind])).join("; ")}`;
   return { faults, figures };
 }
@@ -227,8 +253,9 @@ export async function judgeNetplay(set, label) {
     const judged = judgePose(readPose(readEngineLog(m.inst).slice(from.get(m))));
     faults.push(...judged.faults.map((f) => `${who(m)}: ${f}`));
     figures.push(`${who(m)}: ${judged.figures}`);
-    await cap.exec(m.c, "fua_snap_stats 0", { quietMs: 100 });
-    await cap.exec(m.c, "fua_client_gamethread 0", { quietMs: 100 });
+    // [Kaori-Chani] Sent, as the stats keep the engine talking past exec's quiet wait.
+    await cap.send(m.c, "fua_snap_stats 0");
+    await cap.send(m.c, "fua_client_gamethread 0");
   }
   const res = result(label, faults, "no mirror drawn still on a frame its pose moved");
   return { ...res, line: `${res.line} | ${figures.join(" || ")}` };

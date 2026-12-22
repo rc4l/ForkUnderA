@@ -1198,10 +1198,19 @@ static bool GhostRecordDrawn(int index, unsigned int id, fixed_t frac, fixed_t o
 	return true;
 }
 
-// [Kaori-Chani] features/net-snapshot's mirrors at each frame's time, measured and not yet posed.
+// [Kaori-Chani] features/net-snapshot: a record posed where the frame draws it, the fill's angle.
+static bool GhostRecordPose(int index, unsigned int id, fixed_t x, fixed_t y, fixed_t z)
+{
+	if ((index < 0) || (index >= (int)g_actors.size()))
+		return false;
+	return PoseRecord(index, id, x, y, z, g_actors[index].angle);
+}
+
+// [Kaori-Chani] features/net-snapshot's mirrors at each frame's time: held leaves posed, and the
+// rest measured with the stats on.
 static void GhostPoseSource()
 {
-	zx::netsnapshot::GhostPoseFrame(&GhostRecordDrawn);
+	zx::netsnapshot::GhostPoseFrame(&GhostRecordDrawn, &GhostRecordPose);
 }
 static const bool g_ghostPoseInstalled = (SetFramePoseSource(&GhostPoseSource), true);
 

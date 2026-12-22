@@ -56,16 +56,20 @@ private:
 void GhostFrame();
 
 // [Kaori-Chani] After the fill's actor walk, while no tic runs, lists the mirrors a frame's pose
-// places, each with its record's index and id (features/gamecopy's FillNow).
+// places or measures, each with its record's index and id (features/gamecopy's FillNow).
 void GhostFillTaken();
 
 // [Kaori-Chani] Where a frame's blend draws a record of the last fill, false for one that fill
 // doesn't hold with that id.
 typedef bool (*GhostPoseDrawnFn)(int index, unsigned int id, fixed_t frac, fixed_t out[3]);
 
-// [Kaori-Chani] A frame's pose of those mirrors at its own time, beside a tic if one runs, measured
-// against where drawn says the frame draws each, for the [snap] frame pose lines.
-void GhostPoseFrame(GhostPoseDrawnFn drawn);
+// [Kaori-Chani] Poses a record of the last fill where the frame draws it, false for one that fill
+// doesn't hold with that id.
+typedef bool (*GhostPoseWriteFn)(int index, unsigned int id, fixed_t x, fixed_t y, fixed_t z);
+
+// [Kaori-Chani] A frame's pose of those mirrors at its own time, beside a tic if one runs: written
+// for held leaves, and with the stats on measured against where drawn says the frame draws each.
+void GhostPoseFrame(GhostPoseDrawnFn drawn, GhostPoseWriteFn write);
 
 // [Kaori-Chani] Every mirror carrying effects, into this tic's effects registry: a mirror never
 // ticks, so AActor::Tick's own registration never reaches one.

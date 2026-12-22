@@ -191,6 +191,11 @@ void ComputeSlideFrame(bool bSlides, bool bNewTic, const fixed_t pose[3],
 bool ComputeAnchorStart(const fixed_t end[3], const double here[3], fixed_t frac,
 	fixed_t start[3]);
 
+// [Kaori-Chani] The fraction and tic end a take-back's frames draw at: a tic on from the saved
+// end, savedEndMS, the fraction from it at nowMS; false, both left, without a usable tic rate.
+bool ComputeTakeBackTic(unsigned int savedEndMS, unsigned int nowMS, int ticRate, fixed_t & frac,
+	unsigned int & endMS);
+
 // [Kaori-Chani] The kinds a frame's pose counts its mirrors by, SNAP_POSE_KINDS of them.
 enum
 {
@@ -206,11 +211,12 @@ enum
 #define SNAP_POSE_MOVE_UNITS	(1.0 / 16.0)
 
 // [Kaori-Chani] A window's counts of one kind: at the fills its visits, those whose quiet sample
-// failed, those anchored and those of them the blend gave up; at the frames those measured.
+// failed, those anchored and those of them the blend gave up; at the frames those measured, held.
 struct SnapPoseCounts
 {
 	unsigned int	visits, unsampled, anchored, gaveUp;
 	unsigned int	frames, moving, still, poseUnsampled;
+	unsigned int	heldReach, heldRecord;	// frames held at the trace's reach, or at the record
 	double			offSum, offMax;		// the drawn place's distance from the pose, in units
 };
 

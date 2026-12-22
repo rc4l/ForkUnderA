@@ -436,6 +436,22 @@ void zx::netsnapshot::ComputeSlideFrame(bool bSlides, bool bNewTic, const fixed_
 	}
 }
 
+bool zx::netsnapshot::ComputeTakeBackTic(unsigned int savedEndMS, unsigned int nowMS, int ticRate,
+	fixed_t & frac, unsigned int & endMS)
+{
+	if ((ticRate <= 0) || (ticRate >= 1000))
+		return false;
+	// [Kaori-Chani] The boundary the saved end truncates, and the middle of nowMS's millisecond.
+	const unsigned long long tic = ((unsigned long long)savedEndMS * (unsigned long long)ticRate
+		+ 999ull) / 1000ull;
+	const double start = (double)tic * 1000.0 / (double)ticRate;
+	double f = ((double)nowMS + 0.5 - start) * (double)ticRate / 1000.0;
+	f = (f < 0.0) ? 0.0 : ((f > 1.0) ? 1.0 : f);
+	frac = (fixed_t)(int64_t)(f * 65536.0);
+	endMS = (unsigned int)((tic + 1) * 1000ull / (unsigned long long)ticRate);
+	return true;
+}
+
 int zx::netsnapshot::ComputePoseKind(bool bLeft, bool bMisBits, bool bClassMissile, bool bMonster)
 {
 	if (bLeft)
@@ -484,12 +500,13 @@ bool zx::netsnapshot::ComputePoseCellText(const SnapPoseCounts & c, unsigned int
 		text[0] = 0;
 	if ((kind >= SNAP_POSE_KINDS) || (size == 0))
 		return false;
-	if ((c.visits | c.frames | c.poseUnsampled) == 0)
+	if ((c.visits | c.frames | c.poseUnsampled | c.heldReach | c.heldRecord) == 0)
 		return false;
 	snprintf(text, size, "%s: %u frames, %u moving, %u drawn still while moving, %u unsampled, the"
 		" drawn place %.2f u off its pose on average and %.2f at most | at the fills %u visits, %u"
-		" unsampled, %u anchored, %u gave up", kinds[kind], c.frames, c.moving, c.still,
-		c.poseUnsampled, (c.frames > 0) ? c.offSum / c.frames : 0.0, c.offMax, c.visits,
-		c.unsampled, c.anchored, c.gaveUp);
+		" unsampled, %u anchored, %u gave up | held %u frames at the trace's reach, %u at the"
+		" newest record", kinds[kind], c.frames, c.moving, c.still, c.poseUnsampled,
+		(c.frames > 0) ? c.offSum / c.frames : 0.0, c.offMax, c.visits, c.unsampled, c.anchored,
+		c.gaveUp, c.heldReach, c.heldRecord);
 	return true;
 }

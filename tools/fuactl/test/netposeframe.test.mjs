@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { PCD } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { WALKER_ED, GUNNER_ED, CHARGER_ED, ROOMS, GUNNER_X, GUNNER_YS, LEAVE_SPOTS, LEAVE_TID,
-  LEAVE_LIFE, LEAVE_GAP, KINDS, STATS_S, TICRATE, CONFIGS, DECORATE, SCRIPTS, buildPoseFrameMap,
-  buildPoseFramePk3, readPose, judgePose } from "../scenarios/netposeframe.mjs";
+  STEPS, STEP, EVERY, LEAVE_AFTER, LEAVE_GAP, KINDS, REPORTED, STATS_S, TICRATE, CONFIGS, DECORATE,
+  SCRIPTS, buildPoseFrameMap, buildPoseFramePk3, readPose, judgePose }
+  from "../scenarios/netposeframe.mjs";
 
 // [Kaori-Chani] The lines as this commit's engine prints them (ComputePoseCellText).
 const head = (frames, mirrors, ms) =>
@@ -16,7 +17,8 @@ const cell = (kind, [frames, moving, still, unsampledFrames, mean, most, visits,
   + ` on average and ${most} at most | at the fills ${visits} visits, ${unsampled} unsampled, `
   + `${anchored} anchored, ${gaveUp} gave up`;
 const windowOf = (still) => [head(560, "12.5", "0.040"),
-  ...KINDS.map((k) => cell(k, [560, 500, still, 0, "0.50", "2.00", 70, 1, 60, 2]))].join("\n");
+  ...["walker", ...KINDS].map((k) => cell(k, [560, 500, still, 0, "0.50", "2.00", 70, 1, 60, 2]))]
+  .join("\n");
 
 const inside = ([x0, y0, x1, y1], x, y) => x > x0 && x < x1 && y > y0 && y < y1;
 
@@ -30,7 +32,8 @@ test("each actor stands in its own room, none of the rooms overlapping", () => {
   assert.ok(at(GUNNER_ED).every((t) => inside(ROOMS.missiles, t.x, t.y)));
   assert.ok(at(CHARGER_ED).length === 1 && inside(ROOMS.charge, at(CHARGER_ED)[0].x,
     at(CHARGER_ED)[0].y));
-  assert.ok(LEAVE_SPOTS.every(([x, y]) => inside(ROOMS.leavers, x, y)));
+  assert.ok(LEAVE_SPOTS.every(([x, y]) => inside(ROOMS.leavers, x - 20, y)
+    && inside(ROOMS.leavers, x + STEPS * STEP + 20, y)), "every step stays inside the pen");
   const rooms = Object.values(ROOMS);
   for (const [i, a] of rooms.entries()) for (const b of rooms.slice(i + 1))
     assert.ok(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], `${a} and ${b}`);
@@ -39,21 +42,28 @@ test("each actor stands in its own room, none of the rooms overlapping", () => {
 
 test("the walkers wander, the gunners fire straight, and the charger turns to charge again", () => {
   assert.match(DECORATE, /POSS AABBCCDD 3 A_Wander\n\s*Loop/);
-  assert.match(DECORATE, /Actor ZxPoseLeaver : ZxPoseWalker/);
+  assert.match(DECORATE, /Actor ZxPoseLeaver\n\{\n  Radius 20\n  Height 56[^]*POSS A 10\n\s*Loop/);
   assert.match(DECORATE, /A_SpawnProjectile\("ZxPoseBall", 32, 0, 0, CMF_AIMDIRECTION\)\n\s*Loop/);
   assert.match(DECORATE, /Actor ZxPoseCharger : LostSoul 20683/);
   assert.match(DECORATE, /See:\n\s*SKUL A 0 A_SetAngle\(angle \+ 180\)\n/);
   assert.match(DECORATE, /A_ChangeFlag\("SKULLFLY", 1\)\n\s*SKUL A 1 A_ChangeVelocity\(10,/);
 });
 
-test("the script spawns each leaver, removes them all after their life, and starts over", () => {
+test("the script spawns each leaver, steps them, removes them a tic on, and starts over", () => {
   const code = SCRIPTS[0].code;
   assert.equal(code.filter((w) => w === 149).length, LEAVE_SPOTS.length);
+  assert.equal(code.filter((w) => w === PCD.SETACTORPOSITION).length, STEPS * LEAVE_SPOTS.length);
+  const delays = code.flatMap((w, i) => (w === PCD.DELAYDIRECT ? [code[i + 1]] : []));
+  assert.deepEqual(delays, [...Array(STEPS).fill(EVERY), LEAVE_AFTER, LEAVE_GAP]);
   assert.equal(SPECIAL.Thing_Remove, 132);
   const removes = LEAVE_SPOTS.map((_, k) => code.findIndex((w, i) => w === LEAVE_TID + k
     && code[i + 1] === PCD.LSPEC1 && code[i + 2] === SPECIAL.Thing_Remove));
-  assert.ok(removes.every((i) => i > 0));
-  assert.ok(code.indexOf(LEAVE_LIFE) < Math.min(...removes));
+  assert.ok(removes.every((i) => i > code.lastIndexOf(PCD.SETACTORPOSITION)));
+  assert.deepEqual(REPORTED, ["walker", ...KINDS, "other"]);
+  const step = code.indexOf(PCD.SETACTORPOSITION);
+  assert.deepEqual(code.slice(step - 16, step), [PCD.PUSHNUMBER, LEAVE_TID, PCD.PUSHNUMBER,
+    LEAVE_TID, PCD.GETACTORX, PCD.PUSHNUMBER, STEP * 65536, PCD.ADD, PCD.PUSHNUMBER, LEAVE_TID,
+    PCD.GETACTORY, PCD.PUSHNUMBER, LEAVE_TID, PCD.GETACTORZ, PCD.PUSHNUMBER, 0]);
   assert.deepEqual(code.slice(-5), [PCD.DELAYDIRECT, LEAVE_GAP, PCD.GOTO, 8, PCD.TERMINATE]);
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.lag, c.serverCvars.fua_snap_nolegacy]),
     [["level3-lan", undefined, 3], ["level3-ping40", "40", 3]]);
@@ -67,7 +77,8 @@ test("the frame pose lines are summed over the windows, each kind apart", () => 
   assert.ok(Math.abs(pose.mirrors / pose.frames - (560 * 12.5 + 280 * 10) / 840) < 1e-9);
   assert.ok(Math.abs(pose.ms / pose.frames - (560 * 0.04 + 280 * 0.1) / 840) < 1e-9);
   assert.deepEqual(pose.kinds.leave, { frames: 660, moving: 580, still: 7, unsampledFrames: 3,
-    offSum: 560 * 0.5 + 100, offMax: 4.5, visits: 90, unsampled: 3, anchored: 75, gaveUp: 3 });
+    offSum: 560 * 0.5 + 100, offMax: 4.5, visits: 90, unsampled: 3, anchored: 75, gaveUp: 3,
+    heldReach: 0, heldRecord: 0 }, "pose 3's lines, with no held counts");
   assert.equal(pose.kinds.walker.frames, 560);
   assert.equal(readPose("nothing here"), null);
   assert.equal(readPose(undefined), null);
@@ -79,6 +90,9 @@ test("a client passes with every kind moving and none drawn still, and fails oth
   assert.deepEqual(pass.faults, []);
   assert.match(pass.figures, /^4\.0 frames a tic, 12\.5 mirrors and 0\.040 ms a frame; /);
   assert.match(pass.figures, /; walker 0\/500 moving frames still, off 0\.50 u \(most 2\.00\)/);
+  assert.deepEqual(judgePose(readPose(windowOf(0).replace("560 frames,", `${frames} frames,`)
+    .replace(/walker: 560 frames, 500 moving, 0/, "walker: 560 frames, 500 moving, 9"))).faults, [],
+    "the walker is only reported");
   assert.match(pass.figures, /at the fills 2\/60 anchors gave up and 1\/70 samples failed; /);
   assert.match(pass.figures, /; other none$/);
 
@@ -92,4 +106,17 @@ test("a client passes with every kind moving and none drawn still, and fails oth
 
   assert.deepEqual(judgePose(null).faults,
     ["no [snap] frame pose line, so its pose source never ran"]);
+});
+
+test("pose 4's cells add the frames held at a trace's reach and at an untraced record", () => {
+  const line = `${head(70, "3.0", "0.020")}\n`
+    + `${cell("missile", [70, 60, 0, 0, "0.10", "0.50", 35, 0, 30, 0])} | held 4 frames at the `
+    + "trace's reach, 5 at the newest record";
+  const pose = readPose(line);
+  assert.equal(pose.kinds.missile.heldReach, 4);
+  assert.equal(pose.kinds.missile.heldRecord, 5);
+  assert.equal(pose.kinds.missile.visits, 35);
+  const { figures } = judgePose(pose);
+  assert.match(figures, /missile 0\/60 moving frames still, off 0\.10 u \(most 0\.50\), 0 /);
+  assert.match(figures, /0 unsampled frames, 4 held at the reach and 5 at the record, /);
 });

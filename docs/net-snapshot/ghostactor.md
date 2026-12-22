@@ -208,6 +208,13 @@ rather than the previous frame's:
     (the default) the report still runs every 5 s to clear them, printing nothing, so one turned on
     later covers its own window.
 
+A threaded client's take-back fills before `FinishTic` saves the tic its frames draw at
+(`features/gameloop`'s order, which stays as it is), so the saved start is still the finished tic's:
+the fill's fraction read a tic or more and clamped to 1, every anchor gave up, and the tic's end it
+sampled and folded to was already past. While the handoff marks a take-back's fill (`TakeBackFill`)
+the fill reads the fraction from the saved end and folds to a tic past it (`ComputeTakeBackTic`), as
+its frames draw; any other read of `I_GetTimeFrac` inside that fill still sees the stale start.
+
 `GhostFoldApplied` is the fold on the packet clock, called once for each payload applied: the state
 it leaves is what the frame's own folds are taken from. A held exit's pose is the same at any moment
 once its ghost has entered (`ComputeHeldSampleKeeps`), so its fold at the frame's moment reuses the
@@ -781,24 +788,29 @@ tic and past the mirror's tic.
 ## The frame's pose
 
 `GhostFillTaken`, from gamecopy's `FillNow` after its actor walk while no tic runs, lists the
-mirrors a frame's pose would place: the drifting list as the fill leaves it, less one that slides,
-one a higher feature placed (`SetMirrorPose`), one a script hid, and a host something rides, whose
-riders sticky holds to the fill's place; and every held leave. Each takes its record's index and id
-(`rcRecord`, `rcSerial`), its kind (`ComputePoseKind`: walker, missile, charge, leave or other), the
-gravity law at its newest record (`GhostPosedIn`) and, for an extrapolated one, the floor and
-ceiling the fill held it to.
+mirrors a frame's pose places or measures: with `fua_snap_stats` on, the drifting list as the fill
+leaves it, less one that slides, one a higher feature placed (`SetMirrorPose`), one a script hid,
+and a host something rides, whose riders sticky holds to the fill's place; and every held leave.
+Each takes its record's index and id (`rcRecord`, `rcSerial`), its kind (`ComputePoseKind`: walker,
+missile, charge, leave or other), the gravity law at its newest record (`GhostPosedIn`) and the
+floor and ceiling the fill took for it, which it takes for every extrapolated pose either way it
+moves, its own clamp unchanged; a leave keeps those of its last visit.
 
 `GhostPoseFrame`, which gamecopy installs as its frame pose source (`SetFramePoseSource`), samples
 each at the frame's time beside a tic (`SampleGhostPosed`, which reads no live actor or sector and
-counts nothing), holds it at the fill's wall stop (`ComputeStopClamp`), folds it on a copy of its
-smoothing, and holds an extrapolated one to the fill's floor or ceiling. For now it writes nothing:
-it measures where the frame's blend draws the record (`ComputePoseMeasure`), counting by kind the
-frames a mirror's pose moved and those it was drawn where the last frame drew it, and the drawn
-place's distance from its pose, beside the fill's own counts by kind: its visits, those whose quiet
-sample failed, and those anchored, of which the blend gave up in a tic's last sixteenth
-(`ComputeAnchorStart`). The `[snap] frame pose` lines give them (`ComputePoseCellText`), after the
-frames, the mirrors a frame and the time a frame; `ghost/frame_pose` times it and
-`ghost/frame_posed` counts the mirrors.
+counts nothing), holds an extrapolated one at its trace's wall stop or, nearer, the trace's reach,
+its cap, which the trace's actors' scan went as far as (`ComputeStopClamp`), or at its newest record
+where no fill traced that record, folds it on a copy of its smoothing, and holds an extrapolated one
+to the fill's floor or ceiling. It writes a held leave's record there (`PoseRecord`, its angle the
+fill's), which the fill's hold otherwise draws a tic at a time; the drifting mirrors are only
+measured, the fill's anchor drawing them. With `fua_snap_stats` on it measures where the frame's
+blend draws the record (`ComputePoseMeasure`), counting by kind the frames a mirror's pose moved and
+those it was drawn where the last frame drew it, and the drawn place's distance from its pose,
+beside the fill's own counts by kind: its visits, those whose quiet sample failed, and those
+anchored, of which the blend gave up in a tic's last sixteenth (`ComputeAnchorStart`), and the
+frames it held at a trace's reach or at an untraced record. The `[snap] frame pose` lines give them
+(`ComputePoseCellText`), after the frames, the mirrors a frame and the time a frame;
+`ghost/frame_pose` times it and `ghost/frame_posed` counts the leaves it posed.
 
 ## The missile probe
 
@@ -869,7 +881,8 @@ activator's mirror (`g_earlyCalls`, at most `kSnapEarlyCallMax`).
 
 The frame and the lifecycle:
 - `GhostFrame`: a fill, above. `GhostFoldApplied`: the fold on the packet clock.
-- `GhostFillTaken`, `GhostPoseFrame` (`GhostPoseDrawnFn`): the frame's pose, above.
+- `GhostFillTaken`, `GhostPoseFrame` (`GhostPoseDrawnFn`, `GhostPoseWriteFn`): the frame's pose,
+  above.
 - `RegisterMirrorEffects`: every mirror carrying effects into the tic's effects registry, since
   a mirror never ticks and so never registers itself.
 - `GhostsFromNetwork`: turns `fua_csnap_ghosts` on when snapshot traffic arrives, and off with every
@@ -1061,6 +1074,8 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
 - `ComputeSmoothStepPop`: whether a stepped ghost is smoothed, by `fua_csnap_smooth_entities`.
 - `ComputeAnchorStart`: the start a mid-tic refill sets so the frame draws the fold's own output,
   called by the mirrors here and by the replay's `anchor` mode ([csnap_replay.md](csnap_replay.md)).
+- `ComputeTakeBackTic`: the fraction and tic end a take-back's frames draw at, a tic on from the
+  saved end.
 - `ComputePoseKind`, `ComputePoseMeasure` (`SnapPoseMeasure`, `SNAP_POSE_MOVE_UNITS`),
   `ComputePoseCount` and `ComputePoseCellText` (`SnapPoseCounts`): the frame pose's kinds, a frame's
   measure against the last, its counts and its report cell.
@@ -1330,9 +1345,10 @@ reading the passes with nothing new run with it on and skipped with it off, `gho
 The lane `tools/fuactl/scenarios/netplanewalk.mjs` fires slow missiles down six lanes, one over a
 lift, with a lift and a crusher moving in a room apart, and alternates `fua_csnap_planelocal`: the
 walks for a moved plane a tic with it on must stay under a quarter of those with it off.
-The lane `tools/fuactl/scenarios/netposeframe.mjs` runs a wandering walker, walkers a script removes
-and spawns again, straight missiles and a charging Lost Soul before threaded clients, at LAN and 40
-ms: no kind's mirror may be drawn still on a frame its pose moved.
+The lane `tools/fuactl/scenarios/netposeframe.mjs` runs a wandering walker, actors a script steps 20
+units every 4 tics, removes mid-glide and spawns again, straight missiles and a charging Lost Soul
+before threaded clients, at LAN and 40 ms: no missile's, charge's or leave's mirror may be drawn
+still on a frame its pose moved.
 The ten units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
