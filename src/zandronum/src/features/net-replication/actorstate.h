@@ -67,6 +67,9 @@ void SendThingStringProperty(AActor *actor, int property);
 // [Doruk-Aksoy] An actor a codepointer spawned on a server, such as a flash: sent to every client.
 void SendSpawnedThing(AActor *actor);
 
+// [Doruk-Aksoy] An actor a DECORATE method spawned on a server, sent with its angle and velocity as A_SpawnItemEx sends them.
+void SendSpawnedMovingThing(AActor *actor);
+
 // [Doruk-Aksoy] A missile a codepointer spawned unsent and then aimed, on a server: sent to every client where it is and as it moves.
 void SendSpawnedMissile(AActor *missile);
 

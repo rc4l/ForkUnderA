@@ -27,11 +27,6 @@ namespace zx { namespace decoratemethods {
 
 namespace {
 
-fixed_t ToFixed(double units)
-{
-	return fixed_t::FromRaw(ComputeFixedRaw(units));
-}
-
 // [Doruk-Aksoy] The flag words a method may change, each sent once it changed.
 const FlagSet kFlagWords[] = { FLAGSET_FLAGS, FLAGSET_FLAGS2, FLAGSET_FLAGS3, FLAGSET_FLAGS4, FLAGSET_FLAGS5, FLAGSET_FLAGS6, FLAGSET_FLAGS7,
 	FLAGSET_FLAGSST, FLAGSET_BOUNCEFLAGS };
