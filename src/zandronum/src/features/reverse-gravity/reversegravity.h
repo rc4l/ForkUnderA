@@ -8,6 +8,8 @@
 #include "actor.h"
 #include "features/reverse-gravity/computation/reversegravity_compute.h"
 
+class APlayerPawn;
+
 namespace zx { namespace reversegravity {
 
 // [MGOOOOOO] Whether a flagged actor is one the flag acts on, the part of Reversed past the flag's bit.
@@ -54,6 +56,24 @@ inline fixed_t HeightFromFeet(bool reversed, const AActor *mo, fixed_t z, fixed_
 {
 	return fixed_t::FromRaw(ComputeHeightFromFeet(reversed, z.Raw(), mo->height.Raw(), offset.Raw()));
 }
+
+// [MGOOOOOO] ComputeFeetKeptZ for an actor: the z of a box toHeight tall sharing the feet of one fromHeight tall at z.
+inline fixed_t FeetKeptZ(const AActor *mo, fixed_t z, fixed_t fromHeight, fixed_t toHeight)
+{
+	return fixed_t::FromRaw(ComputeFeetKeptZ(Reversed(mo), z.Raw(), fromHeight.Raw(), toHeight.Raw()));
+}
+
+// [MGOOOOOO] The bottom of what a hit height covers of an actor, counted from its feet: its own z, or hung from its top when reversed.
+inline fixed_t HitZ(const AActor *mo, fixed_t hitHeight)
+{
+	return FeetKeptZ(mo, mo->z, mo->height, hitHeight);
+}
+
+// [MGOOOOOO] Called once an actor's height changed from oldHeight: its feet stay where they were, and where this tic began for the renderer moves with it.
+void KeepFeet(AActor *mo, fixed_t oldHeight);
+
+// [MGOOOOOO] A server's z for a player it holds at a crouch factor, as this machine's body takes it while still at its own height, which its next tic crouches with its feet kept.
+fixed_t ServerZ(const APlayerPawn *mo, fixed_t z, fixed_t crouchfactor);
 
 // [MGOOOOOO] ComputeRestZ for an actor between a floor and a ceiling at these heights.
 inline fixed_t RestZ(bool reversed, const AActor *mo, fixed_t floorz, fixed_t ceilingz)

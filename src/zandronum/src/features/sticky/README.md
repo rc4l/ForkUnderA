@@ -31,6 +31,10 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   reads it on its host whatever order the two thought in, and after `RunThinkers` for anything a script moved. A
   host that is itself stuck is placed first; a stick that would close a loop is refused. An actor host's move a
   tic ago becomes its own (`ComputeStickPrev`), so the two are drawn together between tics.
+- **A host hung by reversed gravity** (`features/reverse-gravity`) has its z move under fixed feet as it crouches,
+  morphs or dies, so its sticks keep their place over its feet, its top (`HostZ`): each remembers the host's height its
+  offset goes with (`StickHostHeight`), `KeepOffset` moves the offset, which scripts read from the host's z, with that
+  height, and it is unsaved, `AllLoaded` taking the height each host was saved at once all have loaded.
 - **Its host lost** (`ComputeHostLost`: gone, a spectator, or dead without `+STICKPASTDEATH`): into `Stick.Lost`
   when it has one, else a missile explodes and anything else stays where it is.
 - **Its host's new body.** A morph or an unmorph moves every pointer to the old body onto the new one
@@ -60,6 +64,9 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   tics), and each client places its copy from its own copy of the host every tic: no traffic while it rides. A
   release goes the same way with no anchor, then the place it was let go at exactly (`SendUnstuck`); a lost host's
   release carries `STICK_Lost`, and its copy enters `Stick.Lost` too. An explosion goes as any missile's.
+- **On a host that hangs** the offset goes from its top, marked `STICK_Ceiling`, which otherwise marks a ceiling's
+  plane, since a client may hold the host at another height; the client makes it one from the host's z as it takes the
+  host (`TakeHost`).
 - **A stick made at a spawn** waits for the tic's end (`STICK_SendPending`), since the spawn's caller sends the
   spawn after it.
 - **A client's copy** of a server's missile that strikes something it would stick to stays there (`STICK_Held`) for
@@ -121,6 +128,7 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - `features/net-snapshot/ghostactor.{h,cpp}`: `GhostFrame` asks the pose hook `sticky.cpp` installs (`SetMirrorPose`)
   where it places a mirror, and calls the one it installs with `SetMirrorsPosed` once every mirror is posed, so
   net-snapshot does not include sticky.
+- `p_saveg.cpp`: `P_SerializeThinkers` calls `AllLoaded`.
 - `version.h`: SAVEVER 4570; `tools/data/flag-bits-snapshot.txt`: the new bits.
 
 ## Known limits

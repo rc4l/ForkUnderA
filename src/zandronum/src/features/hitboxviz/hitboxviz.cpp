@@ -114,12 +114,12 @@ namespace
 	}
 
 	// [MGOOOOOO] An actor's collision box, and its attack prism in its hit shape only where that differs, or every actor would be outlined twice.
-	void AppendBoxes(float cx, float cy, float cz, float radius, float height, float attackRadius, float attackHeight, int attackSides,
+	void AppendBoxes(float cx, float cy, float cz, float radius, float height, float attackRadius, float attackRise, float attackHeight, int attackSides,
 		TArray<Vertex3> &physical, TArray<Vertex3> &attack)
 	{
 		AppendBox(physical, cx, cy, cz, radius, height);
 		if (cl_fua_hitbox_attackbox && ComputeAttackPrismShown(radius, height, attackRadius, attackHeight, attackSides))
-			AppendPrism(attack, cx, cy, cz, attackRadius, attackHeight, attackSides);
+			AppendPrism(attack, cx, cy, cz + attackRise, attackRadius, attackHeight, attackSides);
 	}
 
 	// Turns the surviving blast records into wireframe: the outer region actually tested by
@@ -170,7 +170,7 @@ void AppendActor(const zx::gamecopy::ActorRecord &record, const void *viewActor,
 
 	AppendBoxes(FIXED2FLOAT(thingx), FIXED2FLOAT(thingy), FIXED2FLOAT(thingz),
 		FIXED2FLOAT(thing->radius), FIXED2FLOAT(thing->height),
-		FIXED2FLOAT(thing->attackRadius), FIXED2FLOAT(thing->attackHeight), thing->attackSides, physical, attack);
+		FIXED2FLOAT(thing->attackRadius), FIXED2FLOAT(thing->attackRise), FIXED2FLOAT(thing->attackHeight), thing->attackSides, physical, attack);
 }
 
 void CollectTicBoxes(TArray<Vertex3> &physical, TArray<Vertex3> &attack)
@@ -188,7 +188,7 @@ void CollectTicBoxes(TArray<Vertex3> &physical, TArray<Vertex3> &attack)
 			continue;
 		// [MGOOOOOO] Interpolated from where its tic began to where it went, as a live actor's box is.
 		AppendBoxes(box.prevX + frac * (box.x - box.prevX), box.prevY + frac * (box.y - box.prevY),
-			box.prevZ + frac * (box.z - box.prevZ), box.radius, box.height, box.attackRadius, box.attackHeight, box.attackSides,
+			box.prevZ + frac * (box.z - box.prevZ), box.radius, box.height, box.attackRadius, 0.f, box.attackHeight, box.attackSides,
 			physical, attack);
 	}
 }

@@ -89,6 +89,7 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.tid != 0 ? ",\"tid\":" + std::to_string(row.tid) : "") +
 		(row.stuck != 0 ? ",\"stuck\":" + std::to_string(row.stuck) : "") +
 		(row.rides ? ",\"rides\":1" : "") +
+		(row.turned ? ",\"turned\":1" : "") +
 		(row.thruBits != 0 ? ",\"thru\":" + std::to_string(row.thruBits) : "") +
 		(row.hasTag ? ",\"tag\":" + Quoted(row.tag) : "") +
 		(row.spriteOffsetX != 0 || row.spriteOffsetY != 0 ? ",\"sox\":" + Num(row.spriteOffsetX) + ",\"soy\":" + Num(row.spriteOffsetY) : "") +

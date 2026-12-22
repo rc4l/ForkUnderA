@@ -1386,12 +1386,15 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 		const fixed_t clipheight = fixed_t::FromRaw(zx::testmobjz::ComputeProjectileClipHeight(thing->projectilepassheight.Raw(),
 			thing->projectilepassheight > 0 ? thing->GetAttackHeight().Raw() : 0, thing->height.Raw(), zx::autocompat::MissileShouldClip()));
 
+		// [MGOOOOOO] features/reverse-gravity: counted from its feet, a reversed player's top.
+		const fixed_t clipz = zx::reversegravity::HitZ(thing, clipheight);
+
 		// Check if it went over / under
-		if (tm.thing->z > thing->z + clipheight)
+		if (tm.thing->z > clipz + clipheight)
 		{ // Over thing
 			return true;
 		}
-		if (tm.thing->z + tm.thing->height < thing->z)
+		if (tm.thing->z + tm.thing->height < clipz)
 		{ // Under thing
 			return true;
 		}
@@ -2305,9 +2308,10 @@ bool P_TestMobjZ(AActor *actor, bool quick, AActor **pOnmobj)
 			m.thruReflect = (thing->flags7 & MF7_THRUREFLECT) && (thing->flags2 & MF2_REFLECTIVE) && (actor->flags & MF_MISSILE);
 			m.ripsThrough = P_RipsThrough(actor, thing);
 			m.missileZ = actor->z.Raw();
-			m.thingZ = thing->z.Raw();
+			m.missileTop = (actor->z + actor->height).Raw();
 			m.clipHeight = zx::testmobjz::ComputeProjectileClipHeight(thing->projectilepassheight.Raw(),
 				thing->projectilepassheight > 0 ? thing->GetAttackHeight().Raw() : 0, thing->height.Raw(), zx::autocompat::MissileShouldClip());
+			m.thingZ = zx::reversegravity::HitZ(thing, fixed_t::FromRaw(m.clipHeight)).Raw();
 			if (zx::testmobjz::ComputeMissilePassesThing(m))
 				continue;
 		}
@@ -4589,12 +4593,15 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 		// check angles to see if the thing can be aimed at
 
 		// [MGOOOOOO] Aim against the actor's attack height so ProjectilePassHeight governs autoaim too.
-		thingtoppitch = -(int)R_PointToAngle2(0, shootz, dist, th->z + th->GetAttackHeight());
+		// [MGOOOOOO] features/reverse-gravity: counted from its feet, a reversed player's top.
+		const fixed_t hitheight = th->GetAttackHeight();
+		const fixed_t hitz = zx::reversegravity::HitZ(th, hitheight);
+		thingtoppitch = -(int)R_PointToAngle2(0, shootz, dist, hitz + hitheight);
 
 		if (thingtoppitch > bottompitch)
 			continue;					// shot over the thing
 
-		thingbottompitch = -(int)R_PointToAngle2(0, shootz, dist, th->z);
+		thingbottompitch = -(int)R_PointToAngle2(0, shootz, dist, hitz);
 
 		if (thingbottompitch < toppitch)
 			continue;					// shot under the thing
@@ -6613,6 +6620,8 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double
 			// so a widened/narrowed attack box also governs its exposure to explosions.
 			boxradius = double(thing->GetAttackRadius());
 			fixed_t attackheight = thing->GetAttackHeight();
+			// [MGOOOOOO] features/reverse-gravity: counted from its feet, a reversed player's top.
+			const fixed_t attackz = zx::reversegravity::HitZ(thing, attackheight);
 
 			// The damage pattern is square, not circular.
 			len = double(BlastSpread(thing, dx, dy));
@@ -6623,17 +6632,17 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double
 				const double cz = double(thing->z - bombspot->z);
 				len = sqrt(double(dx) * double(dx) + double(dy) * double(dy) + cz * cz);
 			}
-			else if (bombspot->z < thing->z || bombspot->z >= thing->z + attackheight)
+			else if (bombspot->z < attackz || bombspot->z >= attackz + attackheight)
 			{
 				double dz;
 
-				if (bombspot->z > thing->z)
+				if (bombspot->z > attackz)
 				{
-					dz = double(bombspot->z - thing->z - attackheight);
+					dz = double(bombspot->z - attackz - attackheight);
 				}
 				else
 				{
-					dz = double(thing->z - bombspot->z);
+					dz = double(attackz - bombspot->z);
 				}
 				if (len <= boxradius)
 				{

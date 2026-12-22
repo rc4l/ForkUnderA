@@ -97,6 +97,7 @@
 #include "computation/playerskin_compute.h"
 #include "computation/inventoryselect_compute.h"	// [rc4l] ComputeSelectsInventory, ComputeInventoryBarTics
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Forget
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] KeepFeet
 
 // [BC] Ugh.
 void SERVERCONSOLE_UpdatePlayerInfo( LONG lPlayer, ULONG ulUpdateFlags );
@@ -543,6 +544,7 @@ void AActor::Die (AActor *source, AActor *inflictor, int dmgflags)
 	flags6 |= MF6_KILLED;
 
 	// [RH] Allow the death height to be overridden using metadata.
+	const fixed_t oldheight = height;
 	fixed_t metaheight = 0;
 	if (DamageType == NAME_Fire)
 	{
@@ -560,6 +562,8 @@ void AActor::Die (AActor *source, AActor *inflictor, int dmgflags)
 	{
 		height >>= 2;
 	}
+	// [MGOOOOOO] features/reverse-gravity: a reversed player's corpse stays on its ceiling.
+	zx::reversegravity::KeepFeet(this, oldheight);
 
 	// [RH] If the thing has a special, execute and remove it
 	//		Note that the thing that killed it is considered

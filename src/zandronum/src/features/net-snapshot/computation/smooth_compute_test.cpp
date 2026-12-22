@@ -85,6 +85,42 @@ TEST(SnapshotSmooth, WhoIsSteppedFollowsThePopulation)
 	}
 }
 
+// [MGOOOOOO] A hanging body crouching has its z step up as its height drops: its top holds still, where one eased by its z would sink off its ceiling, and it starts over as it turns.
+TEST(SnapshotSmooth, AHangingBodyIsEasedByItsTop)
+{
+	const SnapSmoothCfg cfg = smoothtest_Cfg(32, 1, 1, true);
+	SnapSmoothStats st;
+	memset(&st, 0, sizeof(st));
+	SnapSmooth sm;
+	memset(&sm, 0, sizeof(sm));
+	SnapGhostPose pose;
+	memset(&pose, 0, sizeof(pose));
+	pose.posGapTics = 1;
+	fixed_t x, y, z;
+	const int heights[] = { 56, 52, 48, 28 };
+	for (int i = 0; i < 4; ++i)
+	{
+		pose.serverTic = i + 1;
+		pose.z = (256 - heights[i]) * FRACUNIT;
+		for (unsigned int ms = 0; ms < 28; ms += 14)
+		{
+			ComputeSmooth(sm, ComputeSmoothIn(pose, heights[i] * FRACUNIT), cfg, 1000 + i * 28 + ms, st, x, y, z);
+			EXPECT_NEAR(256.0, (double)z / U + heights[i], 0.01) << "height " << heights[i] << ", " << ms << " ms in";
+		}
+	}
+	// [MGOOOOOO] It turns upright where it is and falls: the target is drawn at once, then eased by its z.
+	pose.serverTic = 5;
+	pose.z = 220 * FRACUNIT;
+	ComputeSmooth(sm, ComputeSmoothIn(pose), cfg, 1112, st, x, y, z);
+	EXPECT_NEAR(220.0, (double)z / U, 0.01);
+	pose.serverTic = 6;
+	pose.z = 210 * FRACUNIT;
+	ComputeSmooth(sm, ComputeSmoothIn(pose), cfg, 1126, st, x, y, z);
+	EXPECT_NEAR(220.0, (double)z / U, 0.01);
+	ComputeSmooth(sm, ComputeSmoothIn(pose), cfg, 1156, st, x, y, z);
+	EXPECT_NEAR(210.0, (double)z / U, 0.01);
+}
+
 // [Kaori-Chani] A 12-unit step over its tic, a lost record's 2-tic step and the next at 2x, then
 // a teleport, which snaps.
 TEST(SnapshotSmooth, ASteppedGhostFoldsCatchesUpThenSnaps)

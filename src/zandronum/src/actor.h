@@ -1092,6 +1092,7 @@ struct ZxActorExt
 	mutable TObjPtr<AActor> StickHost = nullptr;
 	int StickAnchor = 0, StickFlags = 0, StickRef = -1, StickLine = -1;
 	angle_t StickAngle = 0;
+	fixed_t StickHostHeight = 0;	// [MGOOOOOO] The host's height StuckOffsetZ goes with, unsaved, so what rides a reversed player keeps to its feet as it changes size.
 	int StickPass = 0;	// [MGOOOOOO] The last end-of-tic pass that placed it, unsaved, so a chain places each host once and first.
 
 	// [Doruk-Aksoy] Read a few times a second at most (features/actor-layout/README.md), so kept here off the actor.

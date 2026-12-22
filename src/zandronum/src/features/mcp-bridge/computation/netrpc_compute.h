@@ -66,6 +66,7 @@ struct WorldActorRow
 	// projectile mirror's stop reads it, each listed when set.
 	int stuck = 0;
 	bool rides = false;
+	bool turned = false;   // [MGOOOOOO] it is drawn turned over, hanging from its top by reversed gravity, listed when set
 	// [Kaori-Chani] Its ThruBits groups, listed off 0, and the name tag it holds, listed where it
 	// holds its own or its class's.
 	int thruBits = 0;

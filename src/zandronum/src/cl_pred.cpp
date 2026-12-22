@@ -306,10 +306,13 @@ void CLIENT_PREDICT_PlayerPredict( void )
 	client_predict_SaveOnGroundStatus ( pPlayer, g_ulGameTick );
 
 	// Set the player's position as told to him by the server.
+	// [MGOOOOOO] features/reverse-gravity: the server's z is for the crouch the player had after that tick, not the one its body has now.
+	g_SavedCrouchfactor[g_ulGameTick % CLIENT_PREDICTION_TICS] = pPlayer->crouchfactor;
 	CLIENT_MoveThing( pPlayer->mo,
 		g_PositionBase[0][BaseTick % CLIENT_PREDICTION_TICS],
 		g_PositionBase[1][BaseTick % CLIENT_PREDICTION_TICS],
-		g_PositionBase[2][BaseTick % CLIENT_PREDICTION_TICS] );
+		zx::reversegravity::ServerZ( pPlayer->mo, g_PositionBase[2][BaseTick % CLIENT_PREDICTION_TICS],
+			g_SavedCrouchfactor[( g_ulGameTick - ulPredictionTicks ) % CLIENT_PREDICTION_TICS] ));
 
 	// Set the player's velocity as told to him by the server.
 	pPlayer->mo->velx = g_VelocityBase[0][BaseTick % CLIENT_PREDICTION_TICS];
@@ -447,7 +450,6 @@ static void client_predict_BeginPrediction( player_t *pPlayer )
 	g_SavedPitch[g_ulGameTick % CLIENT_PREDICTION_TICS] = pPlayer->mo->pitch;
 	g_SavedSpeed[g_ulGameTick % CLIENT_PREDICTION_TICS] = pPlayer->mo->Speed;
 	g_SavedFriction[g_ulGameTick % CLIENT_PREDICTION_TICS] = pPlayer->mo->Friction;
-	g_SavedCrouchfactor[g_ulGameTick % CLIENT_PREDICTION_TICS] = pPlayer->crouchfactor;
 	g_SavedTurnTicks[g_ulGameTick % CLIENT_PREDICTION_TICS] = pPlayer->turnticks;
 	g_lSavedReactionTime[g_ulGameTick % CLIENT_PREDICTION_TICS] = pPlayer->mo->reactiontime;
 	// [rc4l] features/quake-movement second-jump state.

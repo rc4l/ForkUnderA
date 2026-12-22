@@ -199,8 +199,8 @@ rather than the previous frame's:
    velocity (`TakeGhostExactVelocity`), which `ComputeHeldVelocity` then keeps; the appearance
    (below), the translation, alpha and render style where the server's moved ([Told
    looks](#told-looks)), effects, the misc bits, a player mirror's crouch (its legacy pawn's
-   standing height, `FullHeight`, by the wire's factor), the property set the wire last named,
-   and the client's own rocket-trail choice.
+   standing height, `FullHeight`, by the wire's factor; a corpse's is that pawn's) and gravity,
+   the property set the wire last named, and the client's own rocket-trail choice.
 9. Sweeps the mirrors whose ghost has left, keeping the legacy copy hidden, calls the hook
    features/sticky installs (`SetMirrorsPosed`), which puts each client's own stuck actor on its
    host's pose as this fill draws it, and moves pending point sounds onto mirrors that now exist.
@@ -1034,7 +1034,10 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   body still settling that becomes ballistic), is drawn on its target and its offset cleared. The
   clear is counted as a snap in the cell of the kind it now is, sized by the offset dropped, with
   its back and off-course counts, so the jumps that mixing two thresholds makes are in the census (a
-  stepped ghost's clear, outside it, is not counted, nor is one inside a map reset).
+  stepped ghost's clear, outside it, is not counted, nor is one inside a map reset). A player hung by
+  reversed gravity is smoothed by its feet, its top (`SnapSmoothIn::hungHeight`), as a crouch moves
+  its z under them, and starts over when it turns; the replay, which holds no gravity flag, smooths
+  its z.
 - `ComputeSmoothStepPop`: whether a stepped ghost is smoothed, by `fua_csnap_smooth_entities`.
 - `ComputeAnchorStart`: the start a mid-tic refill sets so the frame draws the fold's own output,
   called by the mirrors here and by the replay's `anchor` mode ([csnap_replay.md](csnap_replay.md)).

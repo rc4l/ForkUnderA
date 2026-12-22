@@ -300,12 +300,42 @@ TEST(ComputeSpecialReach, FloorHazardsNeedTheFloor)
 	EXPECT_FALSE(aloft.secret);
 }
 
-// [MGOOOOOO] A crouch keeps the feet upright and the top reversed.
-TEST(ComputeCrouchAnchorZ, FeetOrTopKept)
+// [MGOOOOOO] A box changing height keeps its feet, its z upright and its top reversed, and back again.
+TEST(ComputeFeetKeptZ, FeetOrTopKept)
 {
-	EXPECT_EQ(ComputeCrouchAnchorZ(false, 10 * U, 56 * U, 28 * U), 10 * U);
-	EXPECT_EQ(ComputeCrouchAnchorZ(true, 10 * U, 56 * U, 28 * U), 38 * U);
-	EXPECT_EQ(ComputeCrouchAnchorZ(true, 38 * U, 28 * U, 56 * U), 10 * U);
+	EXPECT_EQ(ComputeFeetKeptZ(false, 10 * U, 56 * U, 28 * U), 10 * U);
+	EXPECT_EQ(ComputeFeetKeptZ(true, 10 * U, 56 * U, 28 * U), 38 * U);
+	EXPECT_EQ(ComputeFeetKeptZ(true, 38 * U, 28 * U, 56 * U), 10 * U);
+}
+
+// [MGOOOOOO] What a hit height covers of a body, lower or taller than it, is upright's mirrored.
+TEST(ComputeFeetKeptZ, AHitHeightIsCountedFromTheFeet)
+{
+	const int64_t z = 40 * U, height = 56 * U;
+	for (int64_t hit : { 28 * U, 56 * U, 96 * U })
+	{
+		EXPECT_EQ(ComputeFeetKeptZ(false, z, height, hit), z);
+		EXPECT_EQ(ComputeFeetKeptZ(true, Mirror(z, height), height, hit), Mirror(z, hit));
+	}
+}
+
+// [MGOOOOOO] A player that can crouch takes the crouched height, or none as a spectator, one that cannot stands, and a dead one keeps what its death left.
+TEST(ComputeCrouchedHeight, CrouchedStandingOrLeftByADeath)
+{
+	EXPECT_EQ(ComputeCrouchedHeight(true, false, true, 40 * U, 56 * U, 28 * U), 28 * U);
+	EXPECT_EQ(ComputeCrouchedHeight(true, true, true, 40 * U, 56 * U, 28 * U), 0);
+	EXPECT_EQ(ComputeCrouchedHeight(false, false, true, 40 * U, 56 * U, 28 * U), 56 * U);
+	EXPECT_EQ(ComputeCrouchedHeight(false, false, false, 14 * U, 56 * U, 28 * U), 14 * U);
+}
+
+// [MGOOOOOO] A crouch steps down to its class's lowest and up to standing, never past either.
+TEST(ComputeCrouchStep, HeldBetweenLowestAndStanding)
+{
+	const int64_t step = U / 12;
+	EXPECT_EQ(ComputeCrouchStep(U, -step, U / 2, U), U - step);
+	EXPECT_EQ(ComputeCrouchStep(U / 2 + 2, -step, U / 2, U), U / 2);
+	EXPECT_EQ(ComputeCrouchStep(U / 2, step, U / 2, U), U / 2 + step);
+	EXPECT_EQ(ComputeCrouchStep(U - 2, step, U / 2, U), U);
 }
 
 // [MGOOOOOO] A surface's friction is taken when touched, its own, and lower than found or the first, as P_GetFriction takes a floor's.

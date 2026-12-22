@@ -614,8 +614,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - **A mirror is as big as the server's actor** at every level: the record's SIZE group carries
     a non-player's radius and height off the class's, which the mirror takes through `SetSize`, so
     its wall clamp and collision read the server's size, not its class's. A player mirror takes
-    its legacy pawn's radius, and its crouch that pawn's standing height (`netacsposition`, which
-    fails at level 2 with `fua_debug_netdrop=232/70` without it).
+    its legacy pawn's radius, its crouch that pawn's standing height (`netacsposition`, which
+    fails at level 2 with `fua_debug_netdrop=232/70` without it), and reversed gravity that pawn's
+    flag (`ghost_TakeGravity`, `netreversegravitybody`).
   - **A mirror sinks as far as the server's actor** at every level: the record's FLOORCLIP group
     carries every actor's floorclip, which the mirror takes on every take, since no mirror runs
     `P_HitWater` or the sinking actions (`netsmallclip`, whose splash mirror sinks 0 units, not

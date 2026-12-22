@@ -58,6 +58,7 @@
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
 #include "features/sticky/sticky.h"	// [Kaori-Chani] ViewerAlpha, for world.actors
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] HalfTurned, for world.actors
 #include "features/decorate-uzdoom/spritelook.h"	// [Kaori-Chani] ShownStartsOf, for world.actors
 #include "features/dynlights/dynlight.h"	// [Doruk-Aksoy] ADynamicLight, a light row's light
 #include "features/net-session/netrole.h"
@@ -847,6 +848,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				// [Kaori-Chani] Sticky's chain, as ghost_InChain reads it.
 				r.stuck = mo->Ext().StuckCount;
 				r.rides = (AActor *)mo->Ext().StickHost != NULL;
+				r.turned = zx::reversegravity::HalfTurned( mo );
 				// [Kaori-Chani] Its groups and tag, which a level-3 mirror takes from its props.
 				r.thruBits = mo->ThruBits;
 				r.hasTag = mo->Ext().Tag != NULL;

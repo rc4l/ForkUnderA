@@ -114,6 +114,15 @@ TEST(ComputeWorldActorJson, ADormantActorIsMarked)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mirror\":1,\"dormant\":1}"));
 }
 
+// [MGOOOOOO] An actor drawn turned over by reversed gravity is marked, and one drawn upright is not.
+TEST(ComputeWorldActorJson, ATurnedActorIsMarked)
+{
+	WorldActorRow r;
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("turned"));
+	r.turned = true;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"turned\":1}"));
+}
+
 // [Doruk-Aksoy] A row lists its thing ID only off 0.
 TEST(ComputeWorldActorJson, ATidIsListedOffZero)
 {

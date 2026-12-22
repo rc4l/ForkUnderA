@@ -24,7 +24,8 @@ struct FMissileThing
 	bool allyPassed = false;		// [rc4l] The shooter's teammate, under ZADF_SHOOT_THROUGH_ALLIES.
 	bool thruReflect = false;		// [rc4l] The thing reflects with +THRUREFLECT and the actor is a missile.
 	bool ripsThrough = false;		// [rc4l] The missile rips this thing (P_RipsThrough).
-	int64_t missileZ = 0, thingZ = 0, clipHeight = 0;
+	int64_t missileZ = 0, missileTop = 0;
+	int64_t thingZ = 0, clipHeight = 0;	// [MGOOOOOO] The bottom of what its clip height covers of the thing, counted from its feet, and that height.
 };
 
 // [rc4l] Whether the missile passes the thing rather than standing on it.

@@ -118,8 +118,14 @@ struct SpecialReach
 // [MGOOOOOO] A sector's special reaches an actor on its floor, in its water, or anywhere when it harms in the air; a reversed actor on its ceiling finds the secret but takes no floor damage.
 SpecialReach ComputeSpecialReach(bool touchesFloor, bool harmInAir, bool inWater, bool reversedOnGround);
 
-// [MGOOOOOO] A crouching or standing box's new z once its height changes, its feet kept, its top when reversed.
-int64_t ComputeCrouchAnchorZ(bool reversed, int64_t z, int64_t oldHeight, int64_t newHeight);
+// [MGOOOOOO] The z of a box newHeight tall sharing the feet of one oldHeight tall at z, its top when reversed: a crouch, a death, a morph, or the part of it a hit height covers.
+int64_t ComputeFeetKeptZ(bool reversed, int64_t z, int64_t oldHeight, int64_t newHeight);
+
+// [MGOOOOOO] The height a player's tic gives its body: crouched where it can crouch (none while spectating), else standing while alive, and the one it has once dead.
+int64_t ComputeCrouchedHeight(bool crouches, bool spectating, bool alive, int64_t height, int64_t standing, int64_t crouched);
+
+// [MGOOOOOO] A crouch factor one step further, held between its class's lowest and standing.
+int64_t ComputeCrouchStep(int64_t factor, int64_t step, int64_t lowest, int64_t standing);
 
 // [MGOOOOOO] Whether a reversed actor's friction comes from a surface: one it touches with friction of its own, lower than what was found or the first found.
 bool ComputeTakesSurfaceFriction(bool touches, int64_t surfaceFriction, int64_t found, int64_t original);

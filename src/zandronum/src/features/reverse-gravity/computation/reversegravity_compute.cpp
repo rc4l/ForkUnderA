@@ -151,9 +151,22 @@ SpecialReach ComputeSpecialReach(bool touchesFloor, bool harmInAir, bool inWater
 	return r;
 }
 
-int64_t ComputeCrouchAnchorZ(bool reversed, int64_t z, int64_t oldHeight, int64_t newHeight)
+int64_t ComputeFeetKeptZ(bool reversed, int64_t z, int64_t oldHeight, int64_t newHeight)
 {
 	return reversed ? z + oldHeight - newHeight : z;
+}
+
+int64_t ComputeCrouchedHeight(bool crouches, bool spectating, bool alive, int64_t height, int64_t standing, int64_t crouched)
+{
+	if (crouches)
+		return spectating ? 0 : crouched;
+	return alive ? standing : height;
+}
+
+int64_t ComputeCrouchStep(int64_t factor, int64_t step, int64_t lowest, int64_t standing)
+{
+	const int64_t stepped = factor + step;
+	return stepped < lowest ? lowest : stepped > standing ? standing : stepped;
 }
 
 bool ComputeTakesSurfaceFriction(bool touches, int64_t surfaceFriction, int64_t found, int64_t original)
