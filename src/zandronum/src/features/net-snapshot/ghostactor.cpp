@@ -1056,6 +1056,7 @@ struct MsRing : SnapMsRing<const FState*>
 	int				seedTic;		// [Kaori-Chani] gametic of its last seed
 	int				clockTic;		// [Kaori-Chani] its animation's server tic, for draws
 	SnapMsReplay<const FState*>	replay;	// [Kaori-Chani] a resync's entries entered again
+	unsigned int	id;				// [Kaori-Chani] the id it is kept for
 };
 // [Kaori-Chani] Each id's ring, for mirror-run classes, made once and kept at its address.
 static MsRing **							g_msRingOf = NULL;
@@ -1086,6 +1087,7 @@ static MsRing * ms_RingMake(unsigned int id)
 		++g_msRingCount;
 	}
 	memset(pRing, 0, sizeof(*pRing));
+	pRing->id = id;
 	return pRing;
 }
 
@@ -1139,9 +1141,17 @@ static unsigned int g_msOnce = 0;
 // The missile's target (design doc 9.3, Known limits): resolutions, and
 // A_CustomMissile run by a mirror with none, by caster.
 static AActor*								g_msSelf = NULL;	// the mirror ms_SetStateSpawning runs
-// [Kaori-Chani] The mirror whose advance step may draw a synced A_Jump, and that step's server tic.
+// [Kaori-Chani] The mirror whose advance step may draw a synced A_Jump, that step's server tic,
+// and the mirror's id, 0 where the step's caller had none to give.
 static AActor*								g_msDrawFor = NULL;
 static int									g_msDrawTic = 0;
+static unsigned int							g_msDrawId = 0;
+
+// [Kaori-Chani] The id of the mirror a step draws for, the step's own, else looked up; NULL: none.
+static const unsigned int * ms_DrawId(const AActor * pActor)
+{
+	return (g_msDrawId != 0) ? &g_msDrawId : g_mirrorIdOf.CheckKey(pActor);
+}
 static unsigned int g_tgtAtEnter = 0, g_tgtLate = 0, g_tgtNever = 0;
 static unsigned int g_tgtNoneMissile = 0, g_tgtNoneOther = 0, g_tgtNoneUnknown = 0;
 // [Kaori-Chani] A missile action aimed at a pointer the snapshot never carries (ComputeAimNeed).
@@ -1238,7 +1248,7 @@ static bool ms_RunsOnce(const FState* pState)
 {
 	if ((g_msSelf == NULL) || (g_msSelf != g_msDrawFor))
 		return true;
-	const unsigned int* const pId = g_mirrorIdOf.CheckKey(g_msSelf);
+	const unsigned int* const pId = ms_DrawId(g_msSelf);
 	MsRing* const pRing = (pId != NULL) ? ms_RingOf(*pId) : NULL;
 	if ((pRing == NULL) || (pRing->type != g_msSelf->GetClass()))
 		return true;
@@ -1323,7 +1333,7 @@ bool zx::netsnapshot::MirrorDrawTic(const AActor* pActor, unsigned int& id, int&
 {
 	if ((g_bSnapMirrorSpawns == false) || (pActor == NULL) || (pActor != g_msDrawFor))
 		return false;
-	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	const unsigned int* const pId = ms_DrawId(pActor);
 	if ((pId == NULL) || (*pId == 0) || (*pId >= SNAP_MAXID))
 		return false;
 	id = *pId;
@@ -3635,7 +3645,7 @@ static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
 }
 
 // [Doruk-Aksoy] pState entered on server tic `tic`, defined with the advance below.
-static bool ms_SpawnAt(AActor* pActor, FState* pState, int tic, unsigned int owed);
+static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic, unsigned int owed);
 
 // [Doruk-Aksoy] A detour its server copy took within a tic: the mirror goes through the same SetState on that tic, running only its spawners and each once, onto the state the server came back to.
 static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
@@ -3659,7 +3669,7 @@ static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
 	MsRing* const pRing = ms_Ring(id, pActor);
 	// [Doruk-Aksoy] Owed the tics the mirror's clock stands past it, as an advance's step entered that long ago is.
 	const unsigned int owed = (pRing != NULL) ? ComputeDetourOwed(pRing->clockTic, tic, MS_MAXOWED) : 0;
-	if (ms_SpawnAt(pActor, pEntry, tic, owed) == false)
+	if (ms_SpawnAt(pActor, id, pEntry, tic, owed) == false)
 		return;
 	if (pRing != NULL)
 		ms_PushChain(*pRing, pEntry, pActor->state, gametic - (int)owed, tic, true);
@@ -4841,17 +4851,19 @@ static void ms_PlaceAt(AActor* pActor, fixed_t x, fixed_t y, fixed_t z)
 // as an entry is dated a tic before its record's, false with no ghost to read (c44d16).
 static bool ms_PathAt(const AActor* pActor, int stepTic, fixed_t* pAt)
 {
-	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	const unsigned int* const pId = ms_DrawId(pActor);
 	return (pId != NULL) && GhostPathAt(*pId, stepTic + 1, pAt[0], pAt[1], pAt[2]);
 }
 
-static bool ms_SpawnAt(AActor* pActor, FState* pState, int tic, unsigned int owed)
+static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic, unsigned int owed)
 {
 	// [Kaori-Chani] The server tic this step ran on, for a synced A_Jump the mirror reaches.
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;
+	const unsigned int wasId = g_msDrawId;
 	g_msDrawFor = pActor;
 	g_msDrawTic = tic;
+	g_msDrawId = id;
 	// [Kaori-Chani] A step runs where the recorded path had the mirror on its tic, whatever
 	// frame runs it, a spawn replay's, a walk's or a catch-up's (c44d16).
 	const fixed_t here[3] = { pActor->x, pActor->y, pActor->z };
@@ -4866,6 +4878,7 @@ static bool ms_SpawnAt(AActor* pActor, FState* pState, int tic, unsigned int owe
 	const bool bAlive = ms_SetStateSpawning(pActor, pState, owed, bOnPath);
 	g_msDrawFor = pWas;
 	g_msDrawTic = wasTic;
+	g_msDrawId = wasId;
 	if (bAlive && bPlaced)
 		ms_PlaceAt(pActor, here[0], here[1], here[2]);
 	return bAlive;
@@ -4945,7 +4958,7 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 		}
 		// [Doruk-Aksoy] A held step's states change and spawn nothing; any other runs on its tic (ms_SpawnAt).
 		const bool bAlive = bHeld ? pActor->SetState(pNext, true)
-			: ms_SpawnAt(pActor, pNext, clock + i + 1, owed);
+			: ms_SpawnAt(pActor, pRing->id, pNext, clock + i + 1, owed);
 		if (bAlive == false)
 			return 0;
 		ms_PushChain(*pRing, pNext, pActor->state, gametic - behind, clock + i + 1, bHeld == false);
@@ -5232,19 +5245,23 @@ static int ms_DepartureCut(const AActor* pActor, const FState* pHead, const FSta
 }
 
 // [Kaori-Chani] A record's set, its state's action run on the server tic it was entered, as an
-// advance step's runs on the step's (MirrorDrawTic); returns the tics it aged the state by.
-static unsigned int ms_SetAtEntry(AActor* pActor, FState* pState, WORD wantSprite,
-	BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int entryTic, MsRing* pAgeRing = NULL,
-	int pushTic = 0)
+// advance step's runs on the step's (MirrorDrawTic), for the mirror at id (0: looked up); returns
+// the tics it aged the state by.
+static unsigned int ms_SetAtEntry(AActor* pActor, unsigned int id, FState* pState,
+	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int entryTic,
+	MsRing* pAgeRing = NULL, int pushTic = 0)
 {
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;
+	const unsigned int wasId = g_msDrawId;
 	g_msDrawFor = pActor;
 	g_msDrawTic = entryTic;
+	g_msDrawId = id;
 	const unsigned int aged = ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics,
 		ageTics, pAgeRing, pushTic);
 	g_msDrawFor = pWas;
 	g_msDrawTic = wasTic;
+	g_msDrawId = wasId;
 	return aged;
 }
 
@@ -5269,6 +5286,7 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 	}
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;
+	const unsigned int wasId = g_msDrawId;
 	for (unsigned int k = 0; k < n; ++k)
 	{
 		// [Kaori-Chani] A zero-tic state's followers ran in its own SetState.
@@ -5277,10 +5295,12 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 		const int behind = (int)ageTics + (entryTic - at[k]);
 		g_msDrawFor = pActor;
 		g_msDrawTic = at[k];
+		g_msDrawId = ring.id;
 		const bool bAlive = ms_SetStateSpawning(pActor, pPath[k],
 			MIN<unsigned int>((unsigned int)behind, MS_MAXOWED));
 		g_msDrawFor = pWas;
 		g_msDrawTic = wasTic;
+		g_msDrawId = wasId;
 		if (bAlive == false)
 			return;
 		ms_PushChain(ring, pPath[k], pActor->state, gametic - behind, at[k], true);
@@ -5519,7 +5539,7 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		// [Kaori-Chani] With no ring there is no verdict, only the route.
 		if (fua_csnap_missileprobe)
 			probe_DeathSet(pActor, pState, route, SNAPPROBE_V_NONE);
-		ms_SetAtEntry(pActor, pState, wantSprite, wantFrame, wireTics, ageTics, entryTic);
+		ms_SetAtEntry(pActor, 0, pState, wantSprite, wantFrame, wireTics, ageTics, entryTic);
 		return;
 	}
 	const int recTic = gametic - (int)ageTics;
@@ -5604,7 +5624,7 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	if (verdict == MS_BEHIND)
 		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
 	pRing->clockTic = setTic;
-	unsigned int aged = ms_SetAtEntry(pActor, pFrom, wantSprite, wantFrame,
+	unsigned int aged = ms_SetAtEntry(pActor, pRing->id, pFrom, wantSprite, wantFrame,
 		(pHead != NULL) ? (BYTE)255 : wireTics, setAge, setTic, bRuns ? pRing : NULL,
 		recTic - chainTics + cut);
 	if ((pHead != NULL) && (pActor->state != NULL))
