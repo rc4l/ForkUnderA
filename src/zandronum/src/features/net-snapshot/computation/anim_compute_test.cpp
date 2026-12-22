@@ -898,6 +898,17 @@ TEST(SnapshotAnim, ATicFillsVisitIsIdleOnlyForAStillMirrorWithNothingNewOrDue)
 	EXPECT_FALSE(ComputeTicIdle(false, false, true, false, true, 1, 1)) << "a frame change due";
 }
 
+// [Kaori-Chani] Held tics paid a frame early are a state alone, every held tic paid, none left.
+TEST(SnapshotAnim, ACheckCountsHeldTicsPaidAFrameEarlyOnlyWhenExactlyThoseWerePaid)
+{
+	EXPECT_TRUE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 0, 2));
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE | SNAP_CHECK_FRAME, 2, 0, 2))
+		<< "the frame differs too";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 0, 0, 0)) << "nothing held";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 1, 1)) << "held again";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 0, 3)) << "a tic more paid";
+}
+
 // [Kaori-Chani] At four frames a tic an odd FAR mirror is advanced on its own tics' frames alone,
 // half of them, as before c26b, and owes every tic.
 TEST(SnapshotAnim, AtHighRatesAFarMirrorSkipsItsWholeOffTic)

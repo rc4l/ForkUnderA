@@ -667,6 +667,9 @@ record, event or enter since the last run, not drifting, standing where it stood
 change due; it only counts, sizing what a tic fill skipping them would save, and the `[snap] packet
 passes` line gives it against those visits), `ghost/touched_far_skips` (the ids touched since the
 last run that a far skip passed over, before its sample or after it, which wait for a later pass),
+`ghost/held_unpaid` (on a run within the tic, the tics a mirror's advance held (A14) on an earlier
+run that this one didn't pay, which are owed to the next frame, leaving out a mirror a far skip or a
+missing sample passed over whole),
 and, since the last run, `ghost/shown_lookups` (`g_shown`'s) and `ghost/walk_steps` (the states
 animation advances entered). `fua_capture` writes each counter a frame.
 
@@ -742,18 +745,21 @@ visit as a far mirror's do, so a packet no longer steps every animating mirror. 
 and after the loop run as before: held leaves, remakes, the destroy pass and what was shown.
 
 A run is full on a new tic or a new tic's end (the clock's tic, which moves on while the game
-waits), after a reset, a join, a map's frame, an unload or a cleared table
-(`BumpGhostFull`, `GhostFullStamp`), when the smoothing starts over, while recording, and when the
-camera is a mirror or another actor than the last run's, as the tiers and the cull read it.
-`fua_csnap_fullpass` (dev mode, off) runs every pass in full. `fua_csnap_passcheck` (dev mode, off)
-runs each packet pass and then the full one over the same mirrors, and counts in the `[snap] packet
-passes` line the mirrors the two drew otherwise, by pose, anchored start and looks (state, sprite,
-frame, alpha), apart from looks that only wait on an unvisited mirror whose clock the full round
-moved, which only `fua_csnap_packetanim` allows; the first counts should read 0. A mirror only one
-of the two rounds has counts in all three. The line tells the window's first such mirror after its
-id (`ComputePassCheckText`): its class, the parts that differed or that one round alone had it,
-whether the packet pass visited it and why (touched, drifting, remade), its tier as the pass left
-it, and whether the full round set it a record.
+waits), after a reset, a join, a map's frame, an unload or a cleared table (`BumpGhostFull`,
+`GhostFullStamp`), when the smoothing starts over, while recording, and when the camera is a mirror
+or another actor than the last run's, as the tiers and the cull read it. The bumps of that stamp,
+and a mirror's leave, also start the drifting and held lists over (`ghost_ClearPassLists`,
+`ms_Forget`). `fua_csnap_fullpass` (dev mode, off) runs every pass in full. `fua_csnap_passcheck`
+(dev mode, off) runs each packet pass and then the full one over the same mirrors, and counts in the
+`[snap] packet passes` line the mirrors the two drew otherwise, by pose, anchored start and looks
+(state, sprite, frame, alpha), apart from looks that only wait on an unvisited mirror whose clock
+the full round moved, which only `fua_csnap_packetanim` allows; nor held tics the packet pass left
+(A14), which the full round's second visit pays a frame early, counted apart when only the state
+differs and exactly those tics were paid (`ComputeCheckHeldPaid`); the first counts should read 0. A
+mirror only one of the two rounds has counts in all three. The line tells the window's first such
+mirror after its id (`ComputePassCheckText`): its class, the parts that differed or that one round
+alone had it, whether the packet pass visited it and why (touched, drifting, remade), its tier as
+the pass left it, and whether the full round set it a record.
 
 ## The missile probe
 

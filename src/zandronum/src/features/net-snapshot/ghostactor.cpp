@@ -650,6 +650,22 @@ static unsigned int g_heldKept = 0, g_heldChecks = 0, g_heldDiffs = 0;
 // an id and a list, which a packet pass visits beside the ids touched since the last run.
 static BYTE g_drift[SNAP_MAXID];
 static TArray<unsigned int> g_driftIds;
+// [Kaori-Chani] The mirrors an advance left holding tics (A14), as a bit an id and a list, with the
+// tics held and the run that last held them or skipped the mirror whole.
+static BYTE g_held[SNAP_MAXID];
+static TArray<unsigned int> g_heldIds;
+static WORD g_heldTics[SNAP_MAXID];
+static WORD g_heldRun[SNAP_MAXID];
+
+// [Kaori-Chani] Both pass lists emptied, as a reset, a map change or a cleared table leaves them.
+static void ghost_ClearPassLists()
+{
+	memset(g_drift, 0, sizeof(g_drift));
+	g_driftIds.Clear();
+	memset(g_held, 0, sizeof(g_held));
+	memset(g_heldTics, 0, sizeof(g_heldTics));
+	g_heldIds.Clear();
+}
 // [Kaori-Chani] A packet pass's visits, and the round each id was last listed for.
 static TArray<unsigned int> g_visitIds;
 // [Kaori-Chani] The ids whose mirror a run's held leaves or remakes took, for its loop to remake.
@@ -685,6 +701,9 @@ static unsigned int g_animHeldWin = 0;
 // [Kaori-Chani] The window's tic fill visits, those of them that found the mirror resting, and the
 // touched ids a far skip passed over.
 static unsigned int g_ticVisitsWin = 0, g_ticIdleWin = 0, g_touchedFarWin = 0;
+// [Kaori-Chani] The window's held tics a pass within the tic left unpaid, and the check's holds
+// that the full round paid a frame early.
+static unsigned int g_heldUnpaidWin = 0, g_checkHeldPaid = 0;
 // [Kaori-Chani] The window's traced mirrors, full sweeps and the records that reused stops instead.
 static unsigned int g_wallTraced = 0, g_wallSweeps = 0, g_wallReuses = 0;
 // [Kaori-Chani] The tics a clean sweep's stops may be reused for, the sweep looking one further.
@@ -1815,6 +1834,10 @@ static void probe_Judge(unsigned int id, GhostProbe& p)
 static void ms_Forget(unsigned int id)
 {
 	ms_RingDrop(id);
+	// [Kaori-Chani] And its place in the pass lists, which a later mirror at the id earns anew.
+	g_drift[id] = 0;
+	g_held[id] = 0;
+	g_heldTics[id] = 0;
 	// [Kaori-Chani] And its kept looks, with any roll or scale held for its next tic.
 	if (g_shown.CountUsed() > 0)
 		g_shown.Remove(id);
@@ -2493,8 +2516,7 @@ void zx::netsnapshot::GhostClearAll()
 	BumpGhostInput();
 	// [Kaori-Chani] In full, with nothing left drifting.
 	BumpGhostFull();
-	memset(g_drift, 0, sizeof(g_drift));
-	g_driftIds.Clear();
+	ghost_ClearPassLists();
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
@@ -6417,33 +6439,55 @@ static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long f
 	return ComputeFarSkipsEarly(f);
 }
 
-// [Kaori-Chani] Notes whether a visited mirror's drawn place moves within the tic, listing it the
-// first time; the list is compacted after each run.
-static void ghost_NoteDrift(unsigned int id, bool bDrifts)
+// [Kaori-Chani] Sets an id's bit in a pass list, listing it the first time it is set; the list is
+// compacted after each run.
+static void ghost_NoteListed(BYTE * pBits, TArray<unsigned int> & ids, unsigned int id, bool bOn)
 {
-	if (bDrifts && (g_drift[id] == 0))
-		g_driftIds.Push(id);
-	g_drift[id] = bDrifts ? 1 : 0;
+	if (bOn && (pBits[id] == 0))
+		ids.Push(id);
+	pBits[id] = bOn ? 1 : 0;
 }
 
-// [Kaori-Chani] The list down to the mirrors still drifting, each once.
-static void ghost_CompactDrift()
+// [Kaori-Chani] Notes whether a visited mirror's drawn place moves within the tic.
+static void ghost_NoteDrift(unsigned int id, bool bDrifts)
+{
+	ghost_NoteListed(g_drift, g_driftIds, id, bDrifts);
+}
+
+// [Kaori-Chani] Notes the tics an advance left a mirror holding, and the run, for the next frame's.
+static void ghost_NoteHeld(unsigned int id, int held)
+{
+	ghost_NoteListed(g_held, g_heldIds, id, held > 0);
+	g_heldTics[id] = (WORD)((held > 0) ? held : 0);
+	g_heldRun[id] = g_ghostFrames;
+}
+
+// [Kaori-Chani] A skip that leaves the whole mirror as it is, a far skip or no sample, answers for
+// its held tics, which ghost/held_unpaid then leaves out.
+static void ghost_HeldSkipped(unsigned int id)
+{
+	if (g_held[id] != 0)
+		g_heldRun[id] = g_ghostFrames;
+}
+
+// [Kaori-Chani] A pass list down to the ids still set with a mirror, each once.
+static void ghost_CompactListed(BYTE * pBits, TArray<unsigned int> & ids)
 {
 	unsigned int kept = 0;
-	for (unsigned int k = 0; k < g_driftIds.Size(); ++k)
+	for (unsigned int k = 0; k < ids.Size(); ++k)
 	{
-		const unsigned int id = g_driftIds[k];
-		if ((g_drift[id] == 1) && (g_mirror != NULL) && (g_mirror[id] != NULL))
+		const unsigned int id = ids[k];
+		if ((pBits[id] == 1) && (g_mirror != NULL) && (g_mirror[id] != NULL))
 		{
-			g_drift[id] = 2;
-			g_driftIds[kept++] = id;
+			pBits[id] = 2;
+			ids[kept++] = id;
 		}
-		else if (g_drift[id] != 2)
-			g_drift[id] = 0;
+		else if (pBits[id] != 2)
+			pBits[id] = 0;
 	}
-	g_driftIds.Resize(kept);
+	ids.Resize(kept);
 	for (unsigned int k = 0; k < kept; ++k)
-		g_drift[g_driftIds[k]] = 1;
+		pBits[ids[k]] = 1;
 }
 
 // [Kaori-Chani] Lists a present id for this packet pass, once, as the full pass visits only those,
@@ -6485,7 +6529,7 @@ struct GhostCheckPose
 	fixed_t		x, y, z, px, py, pz, alpha;
 	FState *	state;
 	const PClass * type;
-	WORD		sprite, animTic, synced;
+	WORD		sprite, animTic, synced, held;
 	BYTE		frame, tier;
 	bool		bTaken;
 };
@@ -6518,6 +6562,7 @@ static void ghost_CheckTake()
 		c.type = p->GetClass();
 		c.synced = (g_mirrorSyncedState != NULL) ? g_mirrorSyncedState[id] : 0;
 		c.tier = g_hot[id].tier;
+		c.held = (g_held[id] != 0) ? g_heldTics[id] : 0;
 		c.bTaken = true;
 		g_checkIds.Push(id);
 	}
@@ -6578,6 +6623,13 @@ static void ghost_CheckCompare()
 			| ((p->alpha != c.alpha) ? SNAP_CHECK_ALPHA : 0u);
 		if (parts == 0)
 			continue;
+		// [Kaori-Chani] Held tics the packet pass left, which the full round paid a frame early.
+		if (ComputeCheckHeldPaid(parts, c.held, (g_held[id] != 0) ? g_heldTics[id] : 0,
+			(WORD)(g_hot[id].animTic - c.animTic)))
+		{
+			++g_checkHeldPaid;
+			continue;
+		}
 		if ((bPose == false) && (bAnchor == false) && (g_visitPass[id] != g_visitRound)
 			&& (g_hot[id].animTic != c.animTic))
 			++g_checkWaits;
@@ -6844,6 +6896,9 @@ void zx::netsnapshot::GhostFrame()
 	const bool bPartial = ComputeGhostPartial(bSameTic,
 		(GhostFullStamp() != g_passFullStamp) || (tickEndMS != g_passTickEnd) || bSmoothReset,
 		fua_csnap_fullpass, RecorderActive(), bCamera);
+	// [Kaori-Chani] A reset, a map change or a cleared table starts both pass lists over.
+	if (GhostFullStamp() != g_passFullStamp)
+		ghost_ClearPassLists();
 	g_passFullStamp = GhostFullStamp();
 	g_passTickEnd = tickEndMS;
 	g_passCam = pCam;
@@ -6880,6 +6935,7 @@ void zx::netsnapshot::GhostFrame()
 			++nFarSkip;
 			++nEarlyFar;
 			nTouchedFar += PassTouchedAny(id) ? 1u : 0u;
+			ghost_HeldSkipped(id);
 			segs.Mark(kSegFarCheck);
 			continue;
 		}
@@ -6888,7 +6944,10 @@ void zx::netsnapshot::GhostFrame()
 		SnapGhostPose pose;
 		int sampleExit = SNAP_SAMPLE_ABSENT;
 		if (SampleGhost(id, tickEndMS, pose, &sampleExit) == false)
+		{
+			ghost_HeldSkipped(id);
 			continue;
+		}
 
 		// An excluded player gets no mirror, which would double it.
 		if (id <= MAXPLAYERS)
@@ -7094,6 +7153,7 @@ void zx::netsnapshot::GhostFrame()
 			{
 				++nFarSkip;
 				nTouchedFar += PassTouchedAny(id) ? 1u : 0u;
+				ghost_HeldSkipped(id);
 				continue;
 			}
 		}
@@ -7518,6 +7578,9 @@ void zx::netsnapshot::GhostFrame()
 			// [Kaori-Chani] The tics it held are owed to the next frame's advance.
 			if ((held > 0) && (g_hot != NULL))
 				g_hot[id].animTic = (WORD)(g_mirrorClock - held);
+			// [Kaori-Chani] Listed while it holds, from an advance that ran its due tics alone.
+			if (bAnimDue)
+				ghost_NoteHeld(id, held);
 
 			// A resync only on a server animation change or an event.
 			const bool bEvent = (g_mirrorEventSeq[id] != pose.eventSeq);
@@ -7675,6 +7738,8 @@ void zx::netsnapshot::GhostFrame()
 			pActor->sprite = wantSprite;
 			pActor->frame = wantFrame;
 			g_mirrorSyncedState[id] = pose.stateIdx;
+			// [Kaori-Chani] A tier that draws the wire's frame holds nothing.
+			ghost_NoteHeld(id, 0);
 		}
 		segs.Mark(kSegAnim);
 
@@ -7755,7 +7820,16 @@ void zx::netsnapshot::GhostFrame()
 			ghost_CheckTake();
 		ghost_CheckCompare();
 	}
-	ghost_CompactDrift();
+	ghost_CompactListed(g_drift, g_driftIds);
+	ghost_CompactListed(g_held, g_heldIds);
+	// [Kaori-Chani] On a run within the tic, the held tics an earlier run left that this one didn't
+	// pay, for ghost/held_unpaid.
+	unsigned int nHeldUnpaid = 0;
+	for (unsigned int k = 0; bSameTic && (k < g_heldIds.Size()); ++k)
+	{
+		const unsigned int id = g_heldIds[k];
+		nHeldUnpaid += (g_heldRun[id] != g_ghostFrames) ? g_heldTics[id] : 0u;
+	}
 
 	// Every remote player's own actor follows its ghost once a gametic, as
 	// players[].mo is what everything else reads.
@@ -7871,6 +7945,8 @@ void zx::netsnapshot::GhostFrame()
 	ZX_COUNT("ghost/anim_held", "mirrors", nAnimHeld);
 	ZX_COUNT("ghost/tic_idle", "mirrors", nTicIdle);
 	ZX_COUNT("ghost/touched_far_skips", "ids", nTouchedFar);
+	ZX_COUNT("ghost/held_unpaid", "tics", nHeldUnpaid);
+	g_heldUnpaidWin += nHeldUnpaid;
 	g_animHeldWin += nAnimHeld;
 	g_ticVisitsWin += nTicVisits;
 	g_ticIdleWin += nTicIdle;
@@ -8570,17 +8646,18 @@ static void ghost_Report()
 			}
 			ghost_Print("[snap] packet passes: %u of %u runs, %.1f visited of %.1f mirrors a pass,"
 				" %u animations waiting for the tic, %u of %u tic fill visits resting,"
-				" %u touched ids far-skipped"
+				" %u touched ids far-skipped, %u held tics unpaid at a later pass"
 				" | passcheck %u passes: %u mirrors drawn otherwise (%u pose, %u anchor, %u looks),"
-				" %u looks waiting for their next visit, the first id %u%s\n", g_passPartial,
+				" %u looks waiting for their next visit, %u holds paid a frame early,"
+				" the first id %u%s\n", g_passPartial,
 				g_passRuns, (g_passPartial > 0) ? (double)g_passVisited / (double)g_passPartial
 				: 0.0, (g_passPartial > 0) ? (double)g_passMirrors / (double)g_passPartial : 0.0,
-				g_animHeldWin, g_ticIdleWin, g_ticVisitsWin, g_touchedFarWin, g_checkRuns,
-				g_checkDiffs, g_checkPose, g_checkAnchor, g_checkLooks, g_checkWaits,
-				g_checkFirstId, first.GetChars());
+				g_animHeldWin, g_ticIdleWin, g_ticVisitsWin, g_touchedFarWin, g_heldUnpaidWin,
+				g_checkRuns, g_checkDiffs, g_checkPose, g_checkAnchor, g_checkLooks, g_checkWaits,
+				g_checkHeldPaid, g_checkFirstId, first.GetChars());
 		}
 		g_passRuns = g_passPartial = g_animHeldWin = 0;
-		g_ticVisitsWin = g_ticIdleWin = g_touchedFarWin = 0;
+		g_ticVisitsWin = g_ticIdleWin = g_touchedFarWin = g_heldUnpaidWin = g_checkHeldPaid = 0;
 		g_passVisited = g_passMirrors = 0;
 		g_checkRuns = g_checkDiffs = g_checkPose = g_checkAnchor = g_checkLooks = 0;
 		g_checkWaits = g_checkFirstId = 0;

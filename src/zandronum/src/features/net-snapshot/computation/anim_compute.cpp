@@ -268,6 +268,13 @@ bool zx::netsnapshot::ComputeTicIdle(bool bRecord, bool bDrifting, bool bStill, 
 		&& (bFrameDue == false);
 }
 
+bool zx::netsnapshot::ComputeCheckHeldPaid(unsigned int parts, unsigned int heldTics,
+	unsigned int heldAfter, unsigned int paidTics)
+{
+	return (parts == SNAP_CHECK_STATE) && (heldTics > 0) && (heldAfter == 0)
+		&& (paidTics == heldTics);
+}
+
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 {
 	const int lo = newestTic - 1, hi = lo + SNAP_MS_SLACK;

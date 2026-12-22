@@ -546,6 +546,11 @@ void ComputePassCheckText(unsigned int parts, int why, int tier, bool bRecord, c
 bool ComputeTicIdle(bool bRecord, bool bDrifting, bool bStill, bool bCreated, bool bLocalAnim,
 	int stateTics, int animTics);
 
+// [Kaori-Chani] Whether a check's difference is held tics the packet pass left and the full round
+// paid a frame early: only the state differs, and exactly those tics were paid with none left.
+bool ComputeCheckHeldPaid(unsigned int parts, unsigned int heldTics, unsigned int heldAfter,
+	unsigned int paidTics);
+
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
 // past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);
