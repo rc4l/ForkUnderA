@@ -6,7 +6,8 @@
 // Filename: boxplane_compute_test.cpp
 //
 // Description: Tests for the box planes' pure helpers: a path's steps, the
-// plane a clamp holds a pose to, and the reads' cost a frame.
+// plane a clamp holds a pose to, the reads' cost a frame, and the moved boxes
+// a trace's box is matched against.
 //
 //-----------------------------------------------------------------------------
 
@@ -19,6 +20,15 @@ using namespace zx::netsnapshot;
 static int64_t Units( int units )
 {
 	return (int64_t)units * 65536;
+}
+
+// [Kaori-Chani] A box from map units: its left, bottom, right and top.
+static void Box( int64_t out[4], int left, int bottom, int right, int top )
+{
+	out[0] = Units( left );
+	out[1] = Units( bottom );
+	out[2] = Units( right );
+	out[3] = Units( top );
 }
 
 // [Kaori-Chani] A step whose floor and ceiling stay level across it.
@@ -115,4 +125,65 @@ TEST( SnapshotBoxPlanes, AKeptValueMovesOnlyWhenItChanges )
 	EXPECT_TRUE( ComputeKeptMoved( kept, Units( 64 ) ) );
 	EXPECT_EQ( Units( 64 ), kept );
 	EXPECT_FALSE( ComputeKeptMoved( kept, Units( 64 ) ) );
+}
+
+// [Kaori-Chani] A moved box is kept until eight are, then merged into the one it grows least; an
+// empty one, or any on a tic the whole map moved, adds nothing.
+TEST( SnapshotBoxPlanes, AMovedBoxIsKeptThenMergedWhereItGrowsLeast )
+{
+	SnapMovedBoxes m = {};
+	int64_t b[4];
+	Box( b, 10, 0, 0, 10 );
+	ComputeMovedBoxAdd( m, b );
+	Box( b, 0, 10, 10, 0 );
+	ComputeMovedBoxAdd( m, b );
+	EXPECT_EQ( 0u, m.count ) << "empty boxes";
+	for ( int k = 0; k < SNAP_MOVED_BOXES; ++k )
+	{
+		Box( b, 1000 * k, 0, 1000 * k + 64, 64 );
+		ComputeMovedBoxAdd( m, b );
+	}
+	EXPECT_EQ( (unsigned int)SNAP_MOVED_BOXES, m.count );
+	Box( b, 3100, 0, 3164, 64 );
+	ComputeMovedBoxAdd( m, b );
+	EXPECT_EQ( (unsigned int)SNAP_MOVED_BOXES, m.count );
+	EXPECT_EQ( Units( 3000 ), m.box[3][0] );
+	EXPECT_EQ( Units( 3164 ), m.box[3][2] );
+	EXPECT_EQ( Units( 64 ), m.box[3][3] );
+	EXPECT_EQ( Units( 2064 ), m.box[2][2] ) << "the others kept";
+	EXPECT_EQ( Units( 4000 ), m.box[4][0] );
+	m.bWhole = true;
+	m.count = 0;
+	ComputeMovedBoxAdd( m, b );
+	EXPECT_EQ( 0u, m.count ) << "the whole map";
+}
+
+// [Kaori-Chani] A plane-move tic since the trace's meets it where a moved box touches its box,
+// edges included, moved the whole map, or is older than the tics kept; none otherwise.
+TEST( SnapshotBoxPlanes, AMoveMeetsATraceOnlyWhereItsBoxTouches )
+{
+	SnapMovedBoxes gens[SNAP_MOVED_GENS] = {};
+	int64_t moved[4], trace[4], empty[4];
+	Box( trace, 0, 0, 100, 100 );
+	EXPECT_FALSE( ComputeMovesMeet( gens, 5, 5, trace ) ) << "no move since";
+	EXPECT_TRUE( ComputeMovesMeet( gens, 5, 5 + SNAP_MOVED_GENS + 1, trace ) ) << "older";
+	EXPECT_FALSE( ComputeMovesMeet( gens, 5, 7, trace ) ) << "no boxes";
+	SnapMovedBoxes & seventh = gens[7 % SNAP_MOVED_GENS];
+	Box( moved, 101, 0, 200, 100 );
+	ComputeMovedBoxAdd( seventh, moved );
+	Box( moved, -200, 0, -1, 100 );
+	ComputeMovedBoxAdd( seventh, moved );
+	Box( moved, 0, 101, 100, 200 );
+	ComputeMovedBoxAdd( seventh, moved );
+	Box( moved, 0, -200, 100, -1 );
+	ComputeMovedBoxAdd( seventh, moved );
+	EXPECT_FALSE( ComputeMovesMeet( gens, 5, 7, trace ) ) << "off it on every side";
+	Box( moved, 100, 100, 150, 150 );
+	ComputeMovedBoxAdd( gens[6 % SNAP_MOVED_GENS], moved );
+	EXPECT_TRUE( ComputeMovesMeet( gens, 5, 7, trace ) ) << "a corner touching";
+	EXPECT_FALSE( ComputeMovesMeet( gens, 6, 7, trace ) ) << "a tic the trace saw";
+	Box( empty, 10, 0, 0, 10 );
+	EXPECT_FALSE( ComputeMovesMeet( gens, 5, 7, empty ) ) << "an empty box";
+	gens[8 % SNAP_MOVED_GENS].bWhole = true;
+	EXPECT_TRUE( ComputeMovesMeet( gens, 7, 8, trace ) ) << "the whole map";
 }

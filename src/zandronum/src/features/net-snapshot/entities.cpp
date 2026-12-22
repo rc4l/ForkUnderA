@@ -199,6 +199,15 @@ static unsigned int  g_touchedCount = 0;
 // [Kaori-Chani] The payload each id was last listed for, so an event and a record list it once.
 static unsigned int* g_touchedPayload = NULL;
 static unsigned int  g_touchPayload = 1;
+// [Kaori-Chani] Every id touched since the last TakePassTouched, once, and each one's kinds.
+static unsigned int* g_passIds = NULL;
+static unsigned int  g_passCount = 0;
+static BYTE* g_passKinds = NULL;
+#define SNAPPASS_RECORD		1
+#define SNAPPASS_EVENT		2
+#define SNAPPASS_ENTER		4
+#define SNAPPASS_LEAVE		8
+#define SNAPPASS_COMMAND	16
 // [Kaori-Chani] Each id's flag words as the newest FLAGS taken left them, beside the state, which
 // holds their summary, one entry since a mirror takes them from the newest record.
 static SnapFlagWords* g_flagWords = NULL;
@@ -640,6 +649,9 @@ static void clent_Init()
 		g_touchedIds = new unsigned int[SNAP_MAXID];
 		g_touchedPayload = new unsigned int[SNAP_MAXID];
 		memset(g_touchedPayload, 0, SNAP_MAXID * sizeof(unsigned int));
+		g_passIds = new unsigned int[SNAP_MAXID];
+		g_passKinds = new BYTE[SNAP_MAXID];
+		memset(g_passKinds, 0, SNAP_MAXID * sizeof(BYTE));
 		g_flagWords = new SnapFlagWords[SNAP_MAXID];
 		memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
 		g_leftAtMS = new unsigned int[SNAP_MAXID];
@@ -650,6 +662,8 @@ static void clent_Init()
 
 void zx::netsnapshot::ClientReset()
 {
+	// [Kaori-Chani] The table starts over, so GhostFrame's next run is a full one.
+	BumpGhostFull();
 	clent_Init();
 	memset(g_ghosts, 0, SNAP_MAXID * sizeof(SnapGhost));
 	memset(g_presentSlot, 0xFF, SNAP_MAXID * sizeof(int));
@@ -735,6 +749,11 @@ static void clent_FrameTakeStream()
 
 void zx::netsnapshot::ResetMapStamp()
 {
+	// [Kaori-Chani] A connect's or a demo's reset is new input, so GhostFrame's next run isn't
+	// skipped.
+	BumpGhostInput();
+	// [Kaori-Chani] And a full one.
+	BumpGhostFull();
 	g_cvarsReported = false;
 	g_mapJoined = false;
 	g_connectionJoined = false;
@@ -754,8 +773,39 @@ unsigned int zx::netsnapshot::JoinCount()
 	return g_joinCount;
 }
 
+// [Kaori-Chani] GhostFrame's skip key beside the gametic, only ever compared for equality, so its
+// wrap is harmless.
+static unsigned int g_ghostInput = 0;
+
+void zx::netsnapshot::BumpGhostInput()
+{
+	++g_ghostInput;
+}
+
+unsigned int zx::netsnapshot::GhostInputStamp()
+{
+	return g_ghostInput;
+}
+
+// [Kaori-Chani] The full-run stamp beside it, compared for equality as it is.
+static unsigned int g_ghostFull = 0;
+
+void zx::netsnapshot::BumpGhostFull()
+{
+	++g_ghostFull;
+}
+
+unsigned int zx::netsnapshot::GhostFullStamp()
+{
+	return g_ghostFull;
+}
+
 void zx::netsnapshot::AnchorMapStamp(BYTE stamp)
 {
+	// [Kaori-Chani] A join is new input, so GhostFrame's next run isn't skipped.
+	BumpGhostInput();
+	// [Kaori-Chani] And a full one.
+	BumpGhostFull();
 	++g_joinCount;
 	g_joinedStamp = stamp;
 	g_mapJoined = true;
@@ -766,6 +816,10 @@ void zx::netsnapshot::AnchorMapStamp(BYTE stamp)
 void zx::netsnapshot::SetMapFrame(int originX, int originY, int originZ, int widthX, int widthY,
 	int widthZ, int widthSector)
 {
+	// [Kaori-Chani] A map's frame is new input, so GhostFrame's next run isn't skipped.
+	BumpGhostInput();
+	// [Kaori-Chani] And a full one.
+	BumpGhostFull();
 	SnapFrame f = FrameNarrow();
 	const int origin[3] = { originX, originY, originZ };
 	const int width[3] = { widthX, widthY, widthZ };
@@ -1619,6 +1673,57 @@ static void clent_Touch(unsigned int id)
 	g_touchedIds[g_touchedCount++] = id;
 }
 
+// [Kaori-Chani] Notes id in the set the next pass takes, listed the first time, with its kind.
+static void clent_PassNote(unsigned int id, BYTE kind)
+{
+	if ((g_passKinds == NULL) || (id >= SNAP_MAXID))
+		return;
+	if (g_passKinds[id] == 0)
+		g_passIds[g_passCount++] = id;
+	g_passKinds[id] |= kind;
+}
+
+void zx::netsnapshot::TakePassTouched(SnapPassTouched& out)
+{
+	memset(&out, 0, sizeof(out));
+	if (g_passKinds == NULL)
+		return;
+	out.ids = g_passCount;
+	for (unsigned int k = 0; k < g_passCount; ++k)
+	{
+		const BYTE kinds = g_passKinds[g_passIds[k]];
+		out.records += ((kinds & SNAPPASS_RECORD) != 0) ? 1u : 0u;
+		out.events += ((kinds & SNAPPASS_EVENT) != 0) ? 1u : 0u;
+		out.enters += ((kinds & SNAPPASS_ENTER) != 0) ? 1u : 0u;
+		out.leaves += ((kinds & SNAPPASS_LEAVE) != 0) ? 1u : 0u;
+		out.commands += ((kinds & SNAPPASS_COMMAND) != 0) ? 1u : 0u;
+		g_passKinds[g_passIds[k]] = 0;
+	}
+	g_passCount = 0;
+}
+
+const unsigned int* zx::netsnapshot::PassTouchedIds(unsigned int& count)
+{
+	count = (g_passIds != NULL) ? g_passCount : 0;
+	return g_passIds;
+}
+
+void zx::netsnapshot::NotePassCommand(unsigned int id)
+{
+	clent_PassNote(id, SNAPPASS_COMMAND);
+}
+
+bool zx::netsnapshot::PassTouchedRecord(unsigned int id)
+{
+	return (g_passKinds != NULL) && (id < SNAP_MAXID)
+		&& ((g_passKinds[id] & (SNAPPASS_RECORD | SNAPPASS_ENTER | SNAPPASS_EVENT)) != 0);
+}
+
+bool zx::netsnapshot::PassTouchedAny(unsigned int id)
+{
+	return (g_passKinds != NULL) && (id < SNAP_MAXID) && (g_passKinds[id] != 0);
+}
+
 // Applies one event to the ghost's newest sample, overwriting rather than
 // pushing, `pPayload` being past any length byte.
 static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
@@ -1687,6 +1792,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		++g_evOrphan;
 		return;
 	}
+	// [Kaori-Chani] An event of any kind is the next pass's, as each changes what its mirror reads.
+	clent_PassNote(id, SNAPPASS_EVENT);
 
 	// [Kaori-Chani] A teleport's tic, on the game clock as a branch's is, a later one standing.
 	if ((type & SNAPEV_TYPEMASK) == SNAPEV_TELEPORT)
@@ -1882,6 +1989,7 @@ static void clent_Leave(SnapGhost& g, unsigned int id, int serverTic, unsigned i
 	clent_MarkAbsent(id);
 	if (g_leftAtMS != NULL)
 		g_leftAtMS[id] = wallMS + 1u;	// biased by 1 so 0 means "never"
+	clent_PassNote(id, SNAPPASS_LEAVE);
 }
 
 const unsigned int* zx::netsnapshot::TouchedIds(unsigned int& count)
@@ -2408,6 +2516,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 
 		// [Kaori-Chani] Past every guard, so this id is one the fold must visit.
 		clent_Touch(id);
+		// [Kaori-Chani] And the next pass, as an update or, on an absent ghost, an enter.
+		clent_PassNote(id, g.present ? SNAPPASS_RECORD : SNAPPASS_ENTER);
 
 		if (g.present == false)
 		{
@@ -3018,11 +3128,17 @@ bool zx::netsnapshot::GhostNewestPos(unsigned int id, fixed_t& x, int& posTic)
 	return true;
 }
 
+unsigned int zx::netsnapshot::GhostEnterMS(unsigned int id)
+{
+	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].enterMS : 0;
+}
+
 // Samples, then measures how far the rendered position moved since last frame.
-bool zx::netsnapshot::SampleGhost(unsigned int id, unsigned int renderMS, SnapGhostPose& out)
+bool zx::netsnapshot::SampleGhost(unsigned int id, unsigned int renderMS, SnapGhostPose& out,
+	int* pExit)
 {
 	g_lastBranch = "?";
-	const bool ok = clent_SampleInner(id, renderMS, out);
+	const bool ok = clent_SampleInner(id, renderMS, out, pExit);
 	if ((ok == false) || (id >= SNAP_MAXID))
 		return ok;
 

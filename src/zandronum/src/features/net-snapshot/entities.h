@@ -121,6 +121,16 @@ const SnapFrame& ClientMapFrame();
 // at what the server announced, so a body still reads in step.
 void ClientFrameWire(BYTE w[3]);
 
+// [Kaori-Chani] The ghost-input stamp, which each writer of what GhostFrame reads off a tic bumps,
+// so a run at the same gametic with nothing new is skipped (ghostactor.md).
+void BumpGhostInput();
+unsigned int GhostInputStamp();
+
+// [Kaori-Chani] The stamp of the writers after which GhostFrame's next run is a full one: the
+// resets, a map's frame and a cleared table (ghostactor.md, The packet pass).
+void BumpGhostFull();
+unsigned int GhostFullStamp();
+
 }} // namespace zx::netsnapshot
 
 struct BYTESTREAM_s;
@@ -290,7 +300,8 @@ unsigned int ApplyDelta(const BYTE* pData, unsigned int size,
 
 // Samples a ghost's pose at renderMS, on ApplyDelta's wallMS clock, false if
 // the id is not present.
-bool SampleGhost(unsigned int id, unsigned int renderMS, SnapGhostPose& out);
+// [Kaori-Chani] With pExit, the exit it took (SNAP_SAMPLE_*).
+bool SampleGhost(unsigned int id, unsigned int renderMS, SnapGhostPose& out, int* pExit = NULL);
 
 // [Kaori-Chani] The same sample, without the measuring SampleGhost does: the rendered
 // jump and the record span belong to the one pose a mirror is set to.
@@ -302,6 +313,9 @@ bool SampleGhostLeft(unsigned int id, unsigned int atMS, SnapGhostPose& out);
 
 // [Kaori-Chani] A ghost's newest record's x and position tic, false for none (fua_csnap_leavelog).
 bool GhostNewestPos(unsigned int id, fixed_t& x, int& posTic);
+
+// [Kaori-Chani] When a ghost's first sample arrived, before which no sample draws it.
+unsigned int GhostEnterMS(unsigned int id);
 
 // The exit the last SampleGhost call took (ahead, extrap, extrapvel,
 // heldnew, heldmove, held), or "?" when it drew nothing, for diagnostics.
@@ -456,6 +470,29 @@ namespace zx { namespace netsnapshot {
 // [Kaori-Chani] The ids the latest ApplyDelta applied a record to, which the fold walks
 // once per packet; NULL before the first one, and the count is this packet's alone.
 const unsigned int* TouchedIds(unsigned int& count);
+
+// [Kaori-Chani] How many distinct ids were touched since the set was last taken, and how many of
+// them by each kind, an id touched two ways counting in both.
+struct SnapPassTouched
+{
+	unsigned int	ids, records, events, enters, leaves, commands;
+};
+
+// [Kaori-Chani] Takes the set of ids touched since the last take, counted into `out`, and starts
+// the next.
+void TakePassTouched(SnapPassTouched& out);
+
+// [Kaori-Chani] The set's ids as they stand, each once, until the next take.
+const unsigned int* PassTouchedIds(unsigned int& count);
+
+// [Kaori-Chani] Notes an id a legacy command reached through its mirror, for the next pass.
+void NotePassCommand(unsigned int id);
+
+// [Kaori-Chani] Whether a record, an enter or an event touched id since the last take.
+bool PassTouchedRecord(unsigned int id);
+
+// [Kaori-Chani] Whether anything touched id since the last take.
+bool PassTouchedAny(unsigned int id);
 
 // [Kaori-Chani] An id's flag words as the newest FLAGS left them, which a mirror applies, NULL
 // before the first delta.

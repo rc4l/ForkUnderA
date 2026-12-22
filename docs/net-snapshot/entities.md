@@ -229,8 +229,22 @@ The table and the stream:
 - `TouchedIds`: the ids the latest `ApplyDelta` applied a record or a branch event to, each once,
   which the mirrors' fold walks once per packet; an event's move left out of it was drawn at the old
   place on every frame until a record came (B.51).
+- `TakePassTouched`, `SnapPassTouched`, `PassTouchedIds`, `NotePassCommand`: the ids touched since
+  the last take, each once however many payloads touched it, counted by kind: a record on a present
+  ghost, an event of any kind, an enter, a leave (a remake is both a leave and an enter) and a
+  legacy command that reached a mirror. `GhostFrame` takes it each run, and a packet pass visits it
+  ([ghostactor.md](ghostactor.md), The packet pass).
+- `PassTouchedRecord`, `PassTouchedAny`: whether a record, an enter or an event, or anything,
+  touched an id since the last take,
+  which a mirror's animation needs to advance within a tic ([ghostactor.md](ghostactor.md),
+  Appearance and local animation).
 - `GhostFlagWords`: an id's flag words as the newest FLAGS taken left them, one entry an id beside
   the state, which a mirror applies at level 3; an enter not carrying FLAGS zeroes it.
+- `BumpGhostInput`, `GhostInputStamp`: the ghost-input stamp, which each writer of what
+  `GhostFrame` reads off a tic bumps, the key of its skip beside the gametic
+  ([ghostactor.md](ghostactor.md), The nothing-new skip).
+- `BumpGhostFull`, `GhostFullStamp`: the stamp of the writers after which its next run is full: the
+  local resets, a join, a map's frame and a table started over (`ClientReset`).
 
 The map stamp, frame and sound table:
 - `AcceptMapStamp`, `MapStampCurrent` (the same test, uncounted), `ResetMapStamp`, `AnchorMapStamp`,
@@ -286,6 +300,9 @@ Sampling and the clock:
 - `SampleGhostLeft`: the quiet sample of a ghost that left, at its newest record where the exit
   would run past it (`ComputeSampleRunsPast`), which a held leave's mirror is posed by.
 - `GhostNewestPos`: a ghost's newest record's x and position tic, which `fua_csnap_leavelog` prints.
+- `GhostEnterMS`: when a ghost's first sample arrived, before which no sample draws it; with the
+  exit `SampleGhost` can return, a mirror's frame decides whether its held pose serves that moment
+  too (`ComputeHeldSampleKeeps`).
 - `SetViewPoint`, `SetLocalPlayerId`: the camera for the missile census, and the local pawn's NetID,
   which splits the populations.
 - `ClockReset`, `ClockSample`, `ClockReady`, `ClockMsPerTic`, `ClockTicAt`, and `ClockFitTicAt`,
@@ -441,10 +458,10 @@ The computation units are GoogleTest files under the 100% line gate:
 - `computation/clock_compute_test.cpp`: the clock date, the model's convergence through noise,
   recovery from a step, the ready and trusted counts, and every reset, rejection and re-seed.
 - `computation/sample_compute_test.cpp`: dated ahead (the fraction, the curve, the jump test and the
-  tic buckets), held (ages, tics, the gap and the dating stamped on every sample, and the held
-  exits), extrapvel (an unproven missile's cap and rounding cell, and a body held), ballistic (the
-  missile cap and the gravity law) and ahead (between two records, a jump, nothing dated before
-  now).
+  tic buckets), held (ages, tics, the gap and the dating stamped on every sample, the held exits,
+  and only a held one serving another moment from its enter), extrapvel (an unproven missile's cap
+  and rounding cell, and a body held), ballistic (the missile cap and the gravity law) and ahead
+  (between two records, a jump, nothing dated before now).
 - `computation/join_compute_test.cpp`: the map stamp (the joined map, behind and ahead, the wrap and
   the halves' edges) and the map extent (whole units, fractions either side of 0, the `fixed_t`
   limits, and only widening).

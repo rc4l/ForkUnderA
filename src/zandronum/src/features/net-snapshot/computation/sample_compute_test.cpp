@@ -240,6 +240,20 @@ TEST(SnapshotSample, OnlyTheMovingExitsRunPastTheNewestRecord)
 	EXPECT_FALSE(ComputeSampleRunsPast(SNAP_SAMPLE_ABSENT));
 }
 
+// [Kaori-Chani] Only a held exit's pose serves another moment, and only from its ghost's enter.
+TEST(SnapshotSample, AHeldPoseServesAnyMomentFromItsEnter)
+{
+	EXPECT_TRUE(ComputeHeldSampleKeeps(SNAP_SAMPLE_HELD, 1000, 900));
+	EXPECT_TRUE(ComputeHeldSampleKeeps(SNAP_SAMPLE_HELDMOVE, 1000, 1000));
+	EXPECT_TRUE(ComputeHeldSampleKeeps(SNAP_SAMPLE_HELDNEW, 1000, 900));
+	EXPECT_FALSE(ComputeHeldSampleKeeps(SNAP_SAMPLE_HELD, 899, 900)) << "before its enter";
+	EXPECT_FALSE(ComputeHeldSampleKeeps(SNAP_SAMPLE_EXTRAP, 1000, 900));
+	EXPECT_FALSE(ComputeHeldSampleKeeps(SNAP_SAMPLE_EXTRAPVEL, 1000, 900));
+	EXPECT_FALSE(ComputeHeldSampleKeeps(SNAP_SAMPLE_CARRIED, 1000, 900));
+	EXPECT_FALSE(ComputeHeldSampleKeeps(SNAP_SAMPLE_AHEAD, 1000, 900));
+	EXPECT_FALSE(ComputeHeldSampleKeeps(SNAP_SAMPLE_ABSENT, 1000, 900));
+}
+
 TEST(SnapshotSample, DrawnFromTheMomentItEntered)
 {
 	SnapGhostSample h[CLENT_GHOST_HISTORY];

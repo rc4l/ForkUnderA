@@ -496,6 +496,68 @@ int ComputeAnimCatchUp(int sinceTics, int framesSince, int frameTics);
 // tics or under 2 frames since its last advance, the whole off tic at high rates.
 bool ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince);
 
+// [Kaori-Chani] What the rotor's earlier test reads of a mirror as last drawn, its distances from
+// there squared in map units, selfDistSq -1 with collision off.
+struct SnapFarEarly
+{
+	bool bStanding, bPlayer, bFar, bProbe, bSolid;
+	long long camDistSq, farIn, selfDistSq, collideOut;
+	bool bOffPhase;
+	int sinceTics, framesSince;
+};
+
+// [Kaori-Chani] Whether the rotor skips a FAR mirror before its sample: one ComputeFarSkips skips,
+// which the passes the sample feeds would leave FAR and unsolid, not a player's nor probed.
+bool ComputeFarSkipsEarly(const SnapFarEarly& f);
+
+// [Kaori-Chani] Whether a GhostFrame pass has nothing new: a full run before it at its gametic, the
+// ghost-input stamp unchanged since.
+bool ComputeGhostNothingNew(bool bRan, int runTic, int tic, unsigned int runStamp,
+	unsigned int stamp);
+
+// [Kaori-Chani] Whether a GhostFrame pass visits only what changed: at its last run's gametic, with
+// no reset or map change since, the pass on, no recording, and a camera that is no mirror and the
+// same as that run's.
+bool ComputeGhostPartial(bool bSameTic, bool bFullDue, bool bFullPass, bool bRecording,
+	bool bCamera);
+
+// [Kaori-Chani] Whether a visited mirror's animation advances this run: on a new tic, for a new
+// record, event or mirror, for tics it held (A14), or on every run under fua_csnap_packetanim.
+bool ComputeAnimDue(bool bSameTic, bool bRecord, bool bHeld, bool bCreated, bool bEveryRun);
+
+// [Kaori-Chani] The parts of a mirror fua_csnap_passcheck found drawn otherwise, one round only
+// for a mirror just one of the two rounds has.
+enum
+{
+	SNAP_CHECK_POSE = 1, SNAP_CHECK_ANCHOR = 2, SNAP_CHECK_STATE = 4, SNAP_CHECK_SPRITE = 8,
+	SNAP_CHECK_FRAME = 16, SNAP_CHECK_ALPHA = 32, SNAP_CHECK_ONEROUND = 64,
+	SNAP_CHECK_LOOKS = SNAP_CHECK_STATE | SNAP_CHECK_SPRITE | SNAP_CHECK_FRAME | SNAP_CHECK_ALPHA
+};
+// [Kaori-Chani] Why a packet pass visited a mirror, any of them at once.
+enum
+{
+	SNAP_VISIT_TOUCHED = 1, SNAP_VISIT_DRIFTING = 2, SNAP_VISIT_REMADE = 4, SNAP_VISIT_HELD = 8
+};
+
+// [Kaori-Chani] The first mirror drawn otherwise as the packet passes line tells it after its
+// class: its parts, its visit (why < 0 for none), its tier and whether the full round set a record.
+void ComputePassCheckText(unsigned int parts, int why, int tier, bool bRecord, char * out,
+	unsigned int size);
+
+// [Kaori-Chani] Whether a tic fill's visit finds a mirror resting: nothing new, not drifting,
+// standing where it stood, and no frame change due in the tics it advances, for ghost/tic_idle.
+bool ComputeTicIdle(bool bRecord, bool bDrifting, bool bStill, bool bCreated, bool bLocalAnim,
+	int stateTics, int animTics);
+
+// [Kaori-Chani] Whether a check's difference is held tics the full round paid a frame early: the
+// state alone, paid and held after making them up, any held after within clockPast and no record.
+bool ComputeCheckHeldPaid(unsigned int parts, unsigned int heldTics, unsigned int heldAfter,
+	unsigned int paidTics, int clockPast, bool bRecord);
+
+// [Kaori-Chani] What a mirror owes after a record set moved its walk's clock: the mirror clock's
+// tics past the walk's, none behind it, and no more than it owed before the set.
+int ComputeSetOwed(int owedBefore, int clock, int walkClock);
+
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
 // past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);

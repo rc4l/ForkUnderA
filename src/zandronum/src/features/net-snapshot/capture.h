@@ -25,6 +25,8 @@
 namespace zx { namespace netsnapshot {
 
 void ServerTick();
+// [Kaori-Chani] The server's wait between tics: sends chunk datagrams a dev delay held, once due.
+void ServerBetweenTics();
 
 }} // namespace zx::netsnapshot
 

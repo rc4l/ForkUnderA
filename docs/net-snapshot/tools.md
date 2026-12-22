@@ -1,6 +1,6 @@
 # tools: the offline readers and the anchor comparison
 
-Covers: tools/snapshot/csnap2.py, tools/snapshot/snap_payload.py, tools/snapshot/zsnap_info.py, tools/snapshot/wide_count.py, tools/snapshot/presence_diff.py, tools/snapshot/snap_anchor_compare.py, tools/snapshot/snap_anchor_compare_test.py, tools/snapshot/doccheck.py, tools/snapshot/modmap.py
+Covers: tools/snapshot/csnap2.py, tools/snapshot/snap_payload.py, tools/snapshot/zsnap_info.py, tools/snapshot/wide_count.py, tools/snapshot/presence_diff.py, tools/snapshot/snap_anchor_compare.py, tools/snapshot/snap_anchor_compare_test.py, tools/snapshot/doccheck.py, tools/snapshot/modmap.py, tools/snapshot/ghostinput_check.py, tools/snapshot/ghostinput_check_test.py
 
 ## Responsibility
 
@@ -10,7 +10,8 @@ server `.zsnap` ([stream.md](stream.md)); `csnap2.py` summarises a client `.csna
 `snap_payload.py`, the one Python copy of the record layout. `presence_diff.py` compares the
 presence logs of a server and a client. `snap_anchor_compare.py` holds a replay report to the
 source tree's. `doccheck.py` holds this guide to the code, and `modmap.py` draws the module map
-from it. The design: [The recorders](design.md#94-the-recorders) and [Appendix
+from it. `ghostinput_check.py` holds `GhostFrame`'s skip to the client's calls into the module.
+The design: [The recorders](design.md#94-the-recorders) and [Appendix
 D](design.md#appendix-d--the-zsnap-fixture-format).
 
 The source tree's standalone runner and its fuzzer are not here. Step 1 replaced all three of their
@@ -173,6 +174,18 @@ or unit names may appear, the port having renamed every one. A page, a module fi
 module's README cite code by function, never by line number, since line numbers move. It runs
 in CI beside the other tool tests.
 
+## ghostinput_check.py
+
+```
+python3 tools/snapshot/ghostinput_check.py
+```
+
+Reads the two lists in ghostactor.md's section on the nothing-new skip, the writers that bump the
+ghost-input stamp and the inputs that wait for the next run, and fails a net-snapshot function
+that `cl_main.cpp`, `cl_demo.cpp` or `cl_pred.cpp` names and neither list holds, a name in both,
+and a bumped writer whose definition never calls `BumpGhostInput`. Constants and comments name
+nothing. `ghostinput_check_test.py` holds its rules on made-up pages and files; CI runs both.
+
 ## modmap.py
 
 ```
@@ -209,7 +222,8 @@ None.
 
 `_test.yml` runs `--verify` against the tree's `format.h` and `wide_count.py` over the committed
 `testdata/ref-wide.csnap`, asserting 0 walk errors, on every push, and runs
-`snap_anchor_compare_test.py` beside them. By hand: `zsnap_info.py --decode` passing on a fresh
+`snap_anchor_compare_test.py`, `ghostinput_check_test.py` and `ghostinput_check.py` beside them.
+By hand: `zsnap_info.py --decode` passing on a fresh
 server recording, with the same entity and presence counts as `fua_snap_verify`; `presence_diff.py`
 over a session's two logs. No stock map is wide, so the wide walk is otherwise checked on the
 standalone fuzzer's container seeds, narrow and wide, which `snap_fuzz` writes as `.csnap` and
