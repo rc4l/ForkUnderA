@@ -2,13 +2,13 @@
 //
 // usage:  node scenarios/umapinfo.mjs [--uzdoom]
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareEachLaunch, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = () => ({ side: { texturemiddle: "STARTAN2" } });
@@ -104,7 +104,7 @@ export async function judgeLaunch(c, inst, label) {
 }
 
 // [rc4l] The same steps in UZDoom, judged by its log since no rpc reaches it.
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "umapinfo-uz-")), run = runUzdoom } = {}) {
+export function runInUzdoom({ dir = tempDir("umapinfo-uz-"), run = runUzdoom } = {}) {
   const file = path.join(dir, "umapinfo.pk3");
   fs.writeFileSync(file, buildUmapinfoPk3());
   // [rc4l] The steps judgeLaunch takes: the secret exit's map, then MAP01 again with its Mancubus killed.

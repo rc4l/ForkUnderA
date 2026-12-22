@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
+import { tempDir } from "../src/tempdir.mjs";
 import { presentMonPath, ensurePresentMon, adminScript, runAdminScript, qpcFrequency, parsePresentMon, analyzePresentMon, alignSeconds, formatPresentMon,
   PRESENTMON_URL, COMPOSITOR } from "../src/present.mjs";
 
@@ -21,7 +21,7 @@ test("PresentMon lives under build/, out of git", () => {
 });
 
 test("PresentMon is downloaded once and kept only with Intel's valid signature", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-pm-"));
+  const dir = tempDir("fuactl-pm-");
   const exe = path.join(dir, "build", "pm.exe");
   const calls = [];
   const ok = (cmd, args) => { calls.push(cmd); if (cmd === "curl") fs.writeFileSync(exe, "x"); return { status: 0, stdout: cmd === "curl" ? "" : INTEL }; };

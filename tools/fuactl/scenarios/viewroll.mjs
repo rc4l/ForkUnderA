@@ -4,7 +4,6 @@
 // usage:  node scenarios/viewroll.mjs
 //         node scenarios/viewroll.mjs --uzdoom     UZDoom (FUACTL_UZDOOM): the same wad's lean, the reference
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -16,6 +15,7 @@ import { decodePNG } from "../src/pngcore.mjs";
 import { patchColour } from "./acsranges.mjs";
 import * as cap from "../src/capture.mjs";
 import * as ui from "../src/ui.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] The roll script 1 gives the player, in degrees, and the lean UZDoom's GL draws it with (its sign the reference's).
 export const ROLL = 20;
@@ -106,7 +106,7 @@ export function pngsOldestFirst(dir) {
 export const UZDOOM_CHAIN = `wait 35;${VIEW.join(";")};wait 5;screenshot;wait 5;puke 1;wait 5;screenshot;wait 35;quit`;
 
 if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "viewroll-uzdoom-"));
+  const dir = tempDir("viewroll-uzdoom-");
   const file = path.join(dir, "viewroll.wad");
   fs.writeFileSync(file, buildViewRollWad());
   runUzdoom({ pk3: file, map: "MAP01", chain: UZDOOM_CHAIN, dir, backend: "gl" });

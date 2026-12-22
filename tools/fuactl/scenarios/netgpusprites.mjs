@@ -2,7 +2,6 @@
 //
 // usage:  node scenarios/netgpusprites.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
@@ -12,6 +11,7 @@ import { captureVulkan } from "../src/shot.mjs";
 import { decodePNG } from "../src/pngcore.mjs";
 import { scaled } from "../src/timeouts.mjs";
 import { CEILING, worstBlocks, parseTicStats } from "./gpusprites.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] Doom's corpse things that draw (a dead lost soul has no sprite), a row on the plain floor and a row on the glowing one, every one in the start's view.
 export const CORPSES = [10, 12, 15, 18, 19, 20, 21, 22, 24];
@@ -64,7 +64,7 @@ async function moment(c, outDir, name) {
 export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   const client = set.clients[0];
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "netgpusprites-"));
+  const outDir = tempDir("netgpusprites-");
   const faults = [];
   // [Doruk-Aksoy] The console's notify lines would differ between the two captures.
   await cap.exec(client.c, "show_messages 0", { quietMs: 150 });

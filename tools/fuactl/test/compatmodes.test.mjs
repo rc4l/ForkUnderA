@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { word, COMPATF, COMPATF2, PRESETS, COMPLVLS, BASE_COMPLVL, buildPk3, judgeFlags, readProbe, readCvars, presetChain, runInUzdoom, VOODOO_CARRY, oursPreset, oursComplvl, GAMECONF, GAMECONF_FLAGS } from "../scenarios/compatmodes.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("a flag word is the signed 32-bit sum of its named bits, and an unknown name is refused", () => {
   assert.equal(word(COMPATF2, ["BADANGLES", "TRANSFERSECRET"]), 1 | (1 << 21));
@@ -47,7 +47,7 @@ test("UZDoom's chain sets every preset from the console and prints its cvars, re
 });
 
 test("UZDoom's presets are judged by their cvars and the COMPLVLs by the level each loads", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "compatmodes-test-"));
+  const dir = tempDir("compatmodes-test-");
   const cvars = (f) => `"compatflags" is "${f.compatflags}"\n"compatflags2" is "${f.compatflags2}"`;
   const level = (f) => `zxcompat ${f.compatflags} ${f.compatflags2}`;
   const named = (pk3) => pk3.match(/complvl-(\w+)\.pk3$/)[1].replace("base", BASE_COMPLVL.level);

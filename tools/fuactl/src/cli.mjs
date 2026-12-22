@@ -29,6 +29,7 @@ import { pixelToFace } from "./camera.mjs";
 import { sectorOf } from "./sectorof.mjs";
 import { scenarioOptions, scenarioRun, scenarioBeside, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, quickAdjust, workerPort, runPool, WORKER_PORT_SPAN, apiOptions, noUzdoomAdjust, scenarioApiPasses, launchRenderer, readScenarioTimes, writeScenarioTimes, suiteJobs } from "./template.mjs";
 import { describeValidation, withValidationReports } from "./validation.mjs";
+import { collectTempDirs, removeTempDirs } from "./tempdir.mjs";
 import { parseExpectFail, classifyOutcome, staleEntries } from "./expectfail.mjs";
 import { abPerf } from "./abperf.mjs";
 import { measureCosts, formatCosts } from "./costs.mjs";
@@ -476,7 +477,8 @@ async function main() {
         // [Doruk-Aksoy] Beside others its level loads are waited on longer (runBeside), alone as usual.
         const besideOthers = jobs > 1 && !again && beside({ url });
         const guarded = async () => { try { return await run(); } catch (e) { return { lines: [`error: ${e.message}`], code: 1 }; } };
-        let { value: out, reports } = await withValidationReports(() => stoppingLeftInstances(besideOthers ? () => runBeside(guarded) : guarded));
+        const { value: { value: result, reports }, dirs } = await collectTempDirs(() => withValidationReports(() => stoppingLeftInstances(besideOthers ? () => runBeside(guarded) : guarded)));
+        let out = result;
         const validation = describeValidation(reports);
         if (validation.length) out = { ...out, lines: [...out.lines, ...validation], code: 1 };
         const secs = (Date.now() - t0) / 1000;
@@ -487,6 +489,8 @@ async function main() {
           verdict.matched.forEach((e) => expectMatched.add(e));
           out = { ...out, expected: verdict.kind === "expected" };
         }
+        // [Doruk-Aksoy] Its temp folders go once it passes or fails as expected (FUACTL_KEEP_TEMP=1 keeps them), and stay after a real failure.
+        removeTempDirs(dirs, out.code === 0 || !!out.expected);
         // [Doruk-Aksoy] Each scenario's time on its last line, which is what --jobs and --quick are judged by.
         const lines = out.skipped ? out.lines : [...out.lines.slice(0, -1), `${out.lines.at(-1)} (${secs.toFixed(1)}s${again ? ", again alone" : ""}${out.expected ? ", expected" : ""})`];
         for (const l of lines.filter((x) => showPasses || !x.startsWith("PASS"))) console.log(`${(r.label ? `${r.label} ` : "") + f.slice(0, -4).padEnd(18)} ${l}`);

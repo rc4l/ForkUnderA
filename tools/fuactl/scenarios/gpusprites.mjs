@@ -6,7 +6,6 @@
 // settings a menu changes while paused are changed after the stream is made, each judged the same way; then tics run, and the stream
 // must be made no more often than tics are filled, and no camera texture's pass may draw it.
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, FREEDOOM2, sideApi, assertLaunchMode } from "../src/template.mjs";
@@ -14,6 +13,7 @@ import { apiArgs, launchMode } from "../src/play.mjs";
 import { acs0, PCD } from "../src/acs.mjs";
 import { kvxBox, voxelLumps } from "../src/kvx.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const FRACTIONS = [0, 250, 500, 750, 1000];
 // [Doruk-Aksoy] Still, turned so actors at the frustum's edge come and go, and moved so each actor is seen from another side.
@@ -321,7 +321,7 @@ export async function runMap({ port, engine, map, def, outDir, cvars = {}, api =
 
 // [Doruk-Aksoy] Every map (or GPUSPRITES_MAPS), the cvars and API of the run's first side on every launch, so --matrix and the OpenGL pass reach it; its frames kept in a temp folder named in its last line.
 export async function compareGpuSprites({ port = 7874, sides } = {}) {
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "gpusprites-"));
+  const outDir = tempDir("gpusprites-");
   const cvars = (sides && sides[0] && sides[0].cvars) || {};
   const api = sideApi({ sides });
   const maps = process.env.GPUSPRITES_MAPS ? process.env.GPUSPRITES_MAPS.split(",") : Object.keys(MAPS);

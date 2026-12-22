@@ -92,6 +92,11 @@ the boxes that did not pass (every box with what it measured when scenarios are 
 new ceiling is set from) and exits 1 if any scenario failed. Every side of ours launches on Vulkan
 (`-vulkan`), as players run it, and the harness fails a side whose `dumprenderer` reports another API.
 
+A scenario's scratch folders come from `tempDir(prefix)` (`src/tempdir.mjs`), never a bare `fs.mkdtempSync`.
+A folder goes when its scenario passes or fails as expected, and stays after a real failure, so the
+pictures named in a FAIL line are still there. Set `FUACTL_KEEP_TEMP=1` to keep a passing run's folders
+too. Unit tests use the same helper: their folders go when the test file's process exits with code 0.
+
 ### The UZDoom side
 
 UZDoom is the reference for every parity test. The default sides are `UZDOOM_VS_OURS`:

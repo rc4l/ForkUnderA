@@ -12,6 +12,7 @@ import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { SNAP_SERVER_CVARS, addClient } from "../src/netplay.mjs";
 import { actorDef, dummy, spawn, jumpIf, all, checkActor, judgeMarkers, judgeLogVerdicts, verdictLine as verdict } from "../src/decoratechecks.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Taller than wide, so new checks add rows and every older one keeps its spot and neighbours.
@@ -1057,7 +1058,7 @@ export const CONFIGS = [
 export const judgeUzdoomLog = (log) => judgeLogVerdicts(log, checksFor(false));
 
 // [Doruk-Aksoy] The shared checks in UZDoom, judged by its log since no world rpc reaches it.
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decorateuzdoom-uz-")), run = runUzdoom } = {}) {
+export function runInUzdoom({ dir = tempDir("decorateuzdoom-uz-"), run = runUzdoom } = {}) {
   const file = path.join(dir, "decorateuzdoom-uz.pk3");
   fs.writeFileSync(file, buildDecorateUzdoomPk3({ withFua: false }));
   const log = run({ pk3: file, map: "MAP01", chain: `wait ${SETTLE_TICS};quit`, dir: path.join(dir, "run"), timeoutMs: 90000 });

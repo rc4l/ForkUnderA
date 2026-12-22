@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { buildMap, buildPk3, endings, judge, readProbe, runInUzdoom, POSTS, DROPPER, POST_HEIGHT, DROP_HEIGHT, PROBE_TIC } from "../scenarios/testmobjz.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("each post has a dropper above it, higher than the post", () => {
   const things = buildMap().things;
@@ -32,7 +32,7 @@ test("a post whose missile ends otherwise than UZDoom's fails", () => {
 });
 
 test("UZDoom is judged by its probe's lines", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "testmobjz-test-"));
+  const dir = tempDir("testmobjz-test-");
   assert.deepEqual(readProbe("zxthing ZxMark 512 64"), [{ c: "ZxMark", x: 512, z: 64 }]);
   const r = runInUzdoom({ dir, run: () => `zxthing ZxDropper ${POSTS[0].x} ${POST_HEIGHT}\nzxthing ZxMark ${POSTS[1].x} 0` });
   assert.equal(r.failed, 0);

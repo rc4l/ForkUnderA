@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { judgeBanners, buildUmapinfoPk3, runInUzdoom, UMAPINFO, BANNERS } from "../scenarios/umapinfo.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("the banners pass in order, colour codes and all, and name the first one missing", () => {
   assert.deepEqual(judgeBanners(BANNERS.map((b) => `\x1c+${b}\n`).join("junk\n")), []);
@@ -21,7 +21,7 @@ test("the pk3 holds four maps and the UMAPINFO naming the three it judges", () =
 });
 
 test("UZDoom runs the same steps and is judged by its log", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "umapinfo-test-"));
+  const dir = tempDir("umapinfo-test-");
   let asked;
   const pass = runInUzdoom({ dir, run: (o) => { asked = o; return BANNERS.join("\n"); } });
   assert.equal(pass.failed, 0);
