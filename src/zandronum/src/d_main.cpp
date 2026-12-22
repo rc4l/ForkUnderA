@@ -1136,6 +1136,9 @@ void D_Display ()
 	if (nodrawers || screen == NULL)
 		return; 				// for comparative timing / profiling
 
+	// [Doruk-Aksoy] features/gamecopy: this frame's pose of the records, after any fill and before the views, inline or beside a tic.
+	zx::gamecopy::PoseFrame ();
+
 	// [rc4l] features/hwrender: last frame's 2D is dead -- the HUD moves, text scrolls, menus open.
 	// Dropped here rather than after the render so that everything drawn this frame, including the
 	// console and menus which are drawn late, is captured. See features/draw2d/record.h.
