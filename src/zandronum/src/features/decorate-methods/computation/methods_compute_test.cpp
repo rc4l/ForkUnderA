@@ -157,3 +157,9 @@ TEST(DecorateMethodsLateClasses, VerdictWarnsUnknownAndRejectsTheWrongKind)
 	EXPECT_EQ(ComputeLateClassVerdict(true, false), kLateIncompatible);
 	EXPECT_EQ(ComputeLateClassVerdict(false, false), kLateUnknown);
 }
+
+TEST(DecorateMethodsActorData, BenchDividesItsTimeByItsCalls)
+{
+	EXPECT_DOUBLE_EQ(ComputeNsPerCall(5000, 1000), 5);
+	EXPECT_DOUBLE_EQ(ComputeNsPerCall(5000, 0), 0);
+}

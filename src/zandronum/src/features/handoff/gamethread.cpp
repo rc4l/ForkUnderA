@@ -92,6 +92,20 @@ bool TicInFlight()
 	return g_inFlight.load(std::memory_order_relaxed);
 }
 
+// [Doruk-Aksoy] The game loop's FinishInFlight, set at startup; null leaves FinishTicInFlight a no-op.
+static void (*g_ticFinisher)() = nullptr;
+
+void SetTicFinisher(void (*finish)())
+{
+	g_ticFinisher = finish;
+}
+
+void FinishTicInFlight()
+{
+	if (g_ticFinisher != nullptr)
+		g_ticFinisher();
+}
+
 void TakeBack()
 {
 	g_inFlight.store(false, std::memory_order_relaxed);

@@ -102,6 +102,7 @@ const MethodTable *const kTables[] = {
 	&kInventoryMethods,
 	&kActorMethods,
 	&kSpawnMethods,
+	&kActorDataMethods,
 };
 
 // [Doruk-Aksoy] A method with no body loads and does nothing, giving its kind's zero.

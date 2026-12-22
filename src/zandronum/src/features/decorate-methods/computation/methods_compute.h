@@ -64,6 +64,9 @@ enum LateClassVerdict
 };
 LateClassVerdict ComputeLateClassVerdict(bool found, bool compatible);
 
+// [Doruk-Aksoy] fua_actordata_bench's nanoseconds per call, 0 for no calls.
+double ComputeNsPerCall(double elapsedNs, int calls);
+
 }} // namespace zx::decoratemethods
 
 #endif // ZX_METHODS_COMPUTE_H

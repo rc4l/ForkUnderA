@@ -50,6 +50,29 @@ TNT1 A 0 FindState("Missile")   // a frame's action; the state it gives is jumpe
 | `inventory.cpp` | `GiveInventory`, `TakeInventory`, `SetInventory`, `GiveAmmo`, `SetAmmoCapacity`, `ClearInventory`, `TossItem`, `GiveBody`, `GiveInventoryType` |
 | `actorchanges.cpp` | `AddZ`, `SetZ`, `Thrust`, `VelFromAngle`, `Vel3DFromAngle`, `ChangeTid`, `SetTag`, `SetShade`, `SetDamage`, `RestoreDamage`, `RestoreRenderStyle`, `ClearBounce`, `ClearCounters`, `SetStateLabel`, `SetIdle`, `Revive`, `RaiseMobj`, `SinkMobj`, `TriggerPainChance`, `SetMorphTics`, `SetMorphExitFlash`, `UndoMonsterMorph`, `CheckUnmorph`, `UpdateWaterLevel`, `AdjustFloorClip`, `FindFloorCeiling`, `CheckFakeFloorTriggers`, `CheckFor3DFloorHit`, `CheckFor3DCeilingHit`, `CheckBossDeath`, `Destroy` |
 | `spawns.cpp` | `Spawn`, `SpawnClientSide`, `SpawnMissileAngle`, `SpawnMissileAngleZ`, `SpawnMissileAngleZSpeed`, `CheckMissileSpawn`, `SpawnDirt`, `DrawSplash`, `HitFloor`, `CheckSplash`, `TraceBleedAngle`, `GiveSecret`, `ACS_ScriptCall` |
+| `actordata.cpp` | `fua_GetActorData`, `fua_HasActorData`, `fua_SetActorData`, `fua_ClearActorData` (FUA's own) |
+
+### FUA's own: actor data
+
+`actordata.cpp` is the one table UZDoom has no `.zs` file for. Its four methods read and write
+`features/acs-handles`' per-actor store, the one ACS's `fua_` functions of the same names use, so
+`fua_SetActorData(DnD_Idle, 1)` in DECORATE is `fua_GetActorData(h, "dnd_idle")` in ACS:
+
+```
+int  fua_GetActorData(name key, int fallback = 0, int ptr = AAPTR_DEFAULT)
+bool fua_HasActorData(name key, int ptr = AAPTR_DEFAULT)
+void fua_SetActorData(name key, int value, int ptr = AAPTR_DEFAULT)
+void fua_ClearActorData(name key = 'None', int ptr = AAPTR_DEFAULT)   // 'None' clears every key
+```
+
+- The key is a name resolved when DECORATE loads, so a call costs no string lookup. `ptr` picks the actor as
+  `COPY_AAPTR` does; with none there a read gives `fallback` or false and a write does nothing.
+- Reads run on every side and read that machine's store. Writes run where the inventory methods run
+  (`ACTION_ChangeSide`) and send nothing: a monster's state online writes on the server alone, so a client
+  reads the fallback, as it never holds an item the server gave.
+- `fua_actordata_bench [calls]` (diagnostics builds, single player) times each body on a monster holding 20
+  items and 8 keys, beside the find `A_JumpIfInventory` makes for the last item held, and the first write
+  on 20,000 fresh actors.
 
 ### Calls that do nothing
 
@@ -125,7 +148,8 @@ The spawns, effects and secrets (`spawns.cpp`) need no command of their own eith
 - `computation/*_test.cpp`: every do-nothing declaration readable and callable from DECORATE, each name once; the declaration reader, the argument counts and words, the search's front and arc, and
   the queries' arithmetic (pitch, binary angles, morph tics, heights, damage factors, skill numbers), where an
   inventory change runs, the give cheat's amount and what a take spares and gives back, and the actor changes' sums
-  (velocity from angles, floorclip steps, a literal damage, the unmorph's timing, what Destroy spares).
+  (velocity from angles, floorclip steps, a literal damage, the unmorph's timing, what Destroy spares), and the
+  bench's arithmetic.
 - `tools/fuactl/scenarios/decoratemethods.mjs`: every check in ours offline and online (snapshot levels 2 and 3)
   and in UZDoom (`--uzdoom`), on one renderer, since no renderer reads what it changes. A check marked `fua` is
   ours alone, and one marked `online: false` is judged offline only. Online, the player's own client must also list what
@@ -133,6 +157,8 @@ The spawns, effects and secrets (`spawns.cpp`) need no command of their own eith
   value it must hold, the same fields on every client as on the server, and a removed actor gone from every world.
   A spawn check counts the classes each side's world holds, a client-side one on clients alone; the effects check wants
   sparks near it where a client-side thing draws them, and the secret check `sim.tic`'s `foundsecrets`.
+- `tools/fuactl/scenarios/acsactordata.mjs` and `netacsactordata.mjs`: the actor data methods against ACS, through a
+  savegame, and online where each side writes (`features/acs-handles`).
 
 ## In-engine hooks
 
@@ -159,3 +185,4 @@ The spawns, effects and secrets (`spawns.cpp`) need no command of their own eith
   passing the floor or ceiling and true.
 - `mcp_rpc.cpp`: `world.actors` lists each actor's TID, and `sim.tic` the secrets found.
 - `g_shared/a_debris.cpp`: `P_SpawnDirt` gives its dirt and sends it when asked.
+- `features/acs-handles/acshandles.cpp`: the store's by-name entries `actordata.cpp` calls.

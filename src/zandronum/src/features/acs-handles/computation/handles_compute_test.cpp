@@ -363,6 +363,23 @@ TEST(AcsHandles, ALiveSlotKeepsNamedValues)
 	table.ClearAllData(40);
 }
 
+// [Doruk-Aksoy] Key 0, DECORATE's 'None', is never stored or read, and clearing it clears every key, as ACS's left-out key does.
+TEST(AcsHandles, KeyZeroNamesNoKeyAndClearsEveryKey)
+{
+	HandleTable table;
+	const uint32_t slot = Take(table, A);
+	int32_t value = -1;
+	EXPECT_EQ(table.SetData(slot, 0, 3), kDataNoKey);
+	EXPECT_FALSE(table.GetData(slot, 0, value));
+	EXPECT_EQ(value, -1);
+	EXPECT_EQ(table.SetData(slot, 7, 3), kDataSet);
+	EXPECT_EQ(table.SetData(slot, 8, 4), kDataSet);
+	table.ClearData(slot, 0);
+	EXPECT_FALSE(table.GetData(slot, 7, value));
+	EXPECT_FALSE(table.GetData(slot, 8, value));
+	EXPECT_EQ(table.SetData(0, 0, 1), kDataNoSlot);
+}
+
 TEST(AcsHandles, AnActorCarriesAtMostSixtyFourKeys)
 {
 	HandleTable table;
