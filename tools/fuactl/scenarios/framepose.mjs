@@ -23,10 +23,10 @@ export function buildFramePoseWad() {
 
 export const VANTAGES = [{ name: "room", at: { x: 256, y: 40, z: 0, angle: 90, pitch: 0 } }];
 
-// [Doruk-Aksoy] The column's place left of the centre and the posed one right of it, mirrored, and the wall between them.
+// [Doruk-Aksoy] The column's place left of the centre and the posed one right of it, mirrored, and the wall between them; the column moving reads 3.6 in each box on every renderer, a build without the pose 0.
 export const BOXES = { MAP01: {
-  left: { box: [0.24, 0.3, 0.38, 0.75], floor: 20, pair: ["still", "posed"] },
-  right: { box: [0.62, 0.3, 0.76, 0.75], floor: 20, pair: ["still", "posed"] },
+  left: { box: [0.24, 0.3, 0.38, 0.75], floor: 1.5, pair: ["still", "posed"] },
+  right: { box: [0.62, 0.3, 0.76, 0.75], floor: 1.5, pair: ["still", "posed"] },
   between: { box: [0.44, 0.3, 0.56, 0.75], ceiling: 2, pair: ["still", "posed"] },
 } };
 

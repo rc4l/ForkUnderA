@@ -3,7 +3,7 @@
 
 #include "features/gamecopy/computation/framepose_compute.h"
 
-#include <cstdio>
+#include <sstream>
 
 namespace zx { namespace gamecopy {
 
@@ -11,14 +11,15 @@ bool ComputeParsePoseSpec(const char *text, std::string &className, double &x, d
 {
 	className.clear();
 	x = y = 0;
-	char name[64];
-	char rest = 0;
-	if (text == nullptr || std::sscanf(text, " %63s %lf %lf %c", name, &x, &y, &rest) != 3)
-	{
-		x = y = 0;
-		return false;
-	}
+	if (text == nullptr) return false;
+	std::istringstream in(text);
+	std::string name, rest;
+	double px = 0, py = 0;
+	// [Doruk-Aksoy] Exactly a name and two numbers, nothing after them.
+	if (!(in >> name >> px >> py) || (in >> rest)) return false;
 	className = name;
+	x = px;
+	y = py;
 	return true;
 }
 
