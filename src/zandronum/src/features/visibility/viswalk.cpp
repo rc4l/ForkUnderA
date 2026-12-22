@@ -1646,6 +1646,8 @@ void WalkCameraView(const WalkHooks *hooks)
 	const WalkSpec spec = { -1, zx::levelmesh::kSkyCaptureCamera, false, zx::viewsetup::CurrentView().viewRecord, NULL, NULL, NULL, NULL,
 		hooks != NULL ? hooks->particles : NULL };
 	Walk(spec);
+	// [Doruk-Aksoy] The seen lists scanned again, so they hold what the camera reached as well.
+	g_seenListsReady = false;
 	zx::modelreach::MarkReached(g_sectorOrder.empty() ? NULL : &g_sectorOrder[0], (int)g_sectorOrder.size());
 	if (hooks != NULL && hooks->walked != NULL) hooks->walked();
 	HandDecals(hooks);

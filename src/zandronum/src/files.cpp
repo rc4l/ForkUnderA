@@ -38,6 +38,7 @@
 #include "templates.h"
 #include "m_misc.h"
 #include "features/telemetry/telemetry.h"
+#include "features/fileio/computation/memseek_compute.h"
 
 //==========================================================================
 //
@@ -501,18 +502,10 @@ long MemoryReader::Tell () const
 
 long MemoryReader::Seek (long offset, int origin)
 {
-	switch (origin)
-	{
-	case SEEK_CUR:
-		offset+=FilePos;
-		break;
-
-	case SEEK_END:
-		offset+=Length;
-		break;
-
-	}
-	FilePos=clamp<long>(offset,0,Length-1);
+	// [Doruk-Aksoy] GZDoom's: the end is reachable and a seek outside the data fails, which libxmp's module loader counts on.
+	long to;
+	if (!zx::fileio::ComputeMemorySeek(offset, origin, FilePos, Length, to)) return -1;
+	FilePos=to;
 	return 0;
 }
 
@@ -557,25 +550,17 @@ long MemoryArrayReader::Tell () const
 
 long MemoryArrayReader::Seek (long offset, int origin)
 {
-    switch (origin)
-    {
-    case SEEK_CUR:
-        offset+=FilePos;
-        break;
-
-    case SEEK_END:
-        offset+=Length;
-        break;
-
-    }
-    FilePos=clamp<long>(offset,0,Length-1);
+    // [Doruk-Aksoy] As MemoryReader::Seek.
+    long to;
+    if (!zx::fileio::ComputeMemorySeek(offset, origin, FilePos, Length, to)) return -1;
+    FilePos=to;
     return 0;
 }
 
 long MemoryArrayReader::Read (void *buffer, long len)
 {
     if (len>Length-FilePos) len=Length-FilePos;
-    if (len<0) len=0;
+    if (len<=0) return 0;   // [Doruk-Aksoy] at the end, which a seek can now reach, there is no buf[FilePos]
     memcpy(buffer,&buf[FilePos],len);
     FilePos+=len;
     return len;
