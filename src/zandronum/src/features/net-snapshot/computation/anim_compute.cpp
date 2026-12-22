@@ -270,10 +270,13 @@ bool zx::netsnapshot::ComputeTicIdle(bool bRecord, bool bDrifting, bool bStill, 
 }
 
 bool zx::netsnapshot::ComputeCheckHeldPaid(unsigned int parts, unsigned int heldTics,
-	unsigned int heldAfter, unsigned int paidTics)
+	unsigned int heldAfter, unsigned int paidTics, int clockPast, bool bRecord)
 {
-	return (parts == SNAP_CHECK_STATE) && (heldTics > 0) && (heldAfter == 0)
-		&& (paidTics == heldTics);
+	if ((parts != SNAP_CHECK_STATE) || (heldTics == 0) || (paidTics + heldAfter != heldTics))
+		return false;
+	// [Kaori-Chani] A walk holds again at the first action state past the confirmed tic, at most
+	// the clock's tics past it, which a record's departure tic would move.
+	return (heldAfter == 0) || ((bRecord == false) && ((int)heldAfter <= clockPast));
 }
 
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)

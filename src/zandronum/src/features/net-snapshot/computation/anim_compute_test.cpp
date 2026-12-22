@@ -900,15 +900,27 @@ TEST(SnapshotAnim, ATicFillsVisitIsIdleOnlyForAStillMirrorWithNothingNewOrDue)
 	EXPECT_FALSE(ComputeTicIdle(false, false, true, false, true, 1, 1)) << "a frame change due";
 }
 
-// [Kaori-Chani] Held tics paid a frame early are a state alone, every held tic paid, none left.
-TEST(SnapshotAnim, ACheckCountsHeldTicsPaidAFrameEarlyOnlyWhenExactlyThoseWerePaid)
+// [Kaori-Chani] Held tics paid a frame early are a state alone, paid and still held making them up,
+// any still held no further than the clock stands past the confirmed tic, with no record set.
+TEST(SnapshotAnim, ACheckCountsHeldTicsPaidAFrameEarlyWhenPaidAndStillHeldMakeThemUp)
 {
-	EXPECT_TRUE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 0, 2));
-	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE | SNAP_CHECK_FRAME, 2, 0, 2))
+	EXPECT_TRUE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 0, 2, 0, false));
+	EXPECT_TRUE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 0, 2, -1, true))
+		<< "every tic paid, with a record and the clock behind";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE | SNAP_CHECK_FRAME, 2, 0, 2, 0, false))
 		<< "the frame differs too";
-	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 0, 0, 0)) << "nothing held";
-	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 1, 1)) << "held again";
-	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 0, 3)) << "a tic more paid";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 0, 0, 0, 4, false)) << "nothing held";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 0, 3, 4, false)) << "a tic more paid";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 3, 1, 1, 4, false)) << "paid short";
+	EXPECT_TRUE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 2, 3, 2, false))
+		<< "held again as far as the clock stands past";
+	EXPECT_TRUE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 1, 4, 3, false))
+		<< "held again at a later action state, short of the clock";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 1, 1, 0, false))
+		<< "held again with the clock at the confirmed tic";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 3, 2, 2, false))
+		<< "held again past the clock";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 2, 3, 2, true)) << "a record set";
 }
 
 // [Kaori-Chani] At four frames a tic an odd FAR mirror is advanced on its own tics' frames alone,

@@ -711,10 +711,10 @@ static unsigned int g_ticVisitsWin = 0, g_ticIdleWin = 0, g_touchedFarWin = 0;
 // that the full round paid a frame early.
 static unsigned int g_heldUnpaidWin = 0, g_checkHeldPaid = 0;
 // [Kaori-Chani] The window's first mirror with held tics unpaid: its id, its tics, its class, and
-// whether its ghost was present and the run visited it.
+// whether the run visited it.
 static unsigned int g_unpaidFirstId = 0, g_unpaidFirstTics = 0;
 static const PClass * g_unpaidFirstType = NULL;
-static bool g_bUnpaidFirstPresent = false, g_bUnpaidFirstVisited = false;
+static bool g_bUnpaidFirstVisited = false;
 // [Kaori-Chani] The window's traced mirrors, full sweeps and the records that reused stops instead.
 static unsigned int g_wallTraced = 0, g_wallSweeps = 0, g_wallReuses = 0;
 // [Kaori-Chani] The tics a clean sweep's stops may be reused for, the sweep looking one further.
@@ -6680,6 +6680,12 @@ static void ghost_CheckTake()
 	}
 }
 
+// [Kaori-Chani] The mirror clock's tics past the confirmed tic, the newest told's less one.
+static int ghost_ClockPast()
+{
+	return g_mirrorClock - (NewestGameTic() - 1);
+}
+
 // [Kaori-Chani] One mirror drawn otherwise counted by its parts (SNAP_CHECK_*), the first noted
 // with its class, its visit, its tier, whether the full round set it a record, and its held tics.
 static void ghost_CheckDiffer(unsigned int id, unsigned int parts, const PClass * pType, int tier,
@@ -6700,7 +6706,7 @@ static void ghost_CheckDiffer(unsigned int id, unsigned int parts, const PClass 
 	g_checkFirst.heldTics = heldTics;
 	g_checkFirst.paidTics = paidTics;
 	g_checkFirst.heldAfter = heldAfter;
-	g_checkFirst.clockPast = g_mirrorClock - (NewestGameTic() - 1);
+	g_checkFirst.clockPast = ghost_ClockPast();
 }
 
 // [Kaori-Chani] The full round against the pass: one only either has, or drawn otherwise, differs,
@@ -6742,7 +6748,9 @@ static void ghost_CheckCompare()
 		// [Kaori-Chani] Held tics the packet pass left, which the full round paid a frame early.
 		const unsigned int heldAfter = (g_held[id] != 0) ? g_heldTics[id] : 0;
 		const unsigned int paid = (WORD)(g_hot[id].animTic - c.animTic);
-		if (ComputeCheckHeldPaid(parts, c.held, heldAfter, paid))
+		const bool bRecord = (g_mirrorSyncedState != NULL)
+			&& (g_mirrorSyncedState[id] != c.synced);
+		if (ComputeCheckHeldPaid(parts, c.held, heldAfter, paid, ghost_ClockPast(), bRecord))
 		{
 			++g_checkHeldPaid;
 			continue;
@@ -6751,9 +6759,7 @@ static void ghost_CheckCompare()
 			&& (g_hot[id].animTic != c.animTic))
 			++g_checkWaits;
 		else
-			ghost_CheckDiffer(id, parts, c.type, c.tier,
-				(g_mirrorSyncedState != NULL) && (g_mirrorSyncedState[id] != c.synced), c.held,
-				paid, heldAfter);
+			ghost_CheckDiffer(id, parts, c.type, c.tier, bRecord, c.held, paid, heldAfter);
 	}
 }
 
@@ -7962,18 +7968,19 @@ void zx::netsnapshot::GhostFrame()
 	for (unsigned int k = 0; bSameTic && (k < g_heldIds.Size()); ++k)
 	{
 		const unsigned int id = g_heldIds[k];
-		const unsigned int unpaid = (g_heldRun[id] != g_ghostFrames) ? g_heldTics[id] : 0u;
+		// [Kaori-Chani] Not a mirror whose ghost left, which runs nothing while its leave holds and
+		// whose tics go with it (B.21).
+		const unsigned int unpaid = ((g_heldRun[id] != g_ghostFrames) && GhostPresent(id))
+			? g_heldTics[id] : 0u;
 		nHeldUnpaid += unpaid;
-		// [Kaori-Chani] The window's first, as present and visited or not, a packet pass visiting
-		// only its list and a full one every present ghost.
+		// [Kaori-Chani] The window's first, as visited or not, a packet pass visiting only its list
+		// and a full one every present ghost.
 		if ((unpaid > 0) && (g_unpaidFirstId == 0))
 		{
 			g_unpaidFirstId = id;
 			g_unpaidFirstTics = unpaid;
 			g_unpaidFirstType = g_mirror[id]->GetClass();
-			g_bUnpaidFirstPresent = GhostPresent(id);
-			g_bUnpaidFirstVisited = bPartial ? (g_visitPass[id] == g_visitRound)
-				: g_bUnpaidFirstPresent;
+			g_bUnpaidFirstVisited = (bPartial == false) || (g_visitPass[id] == g_visitRound);
 		}
 	}
 
@@ -8797,9 +8804,9 @@ static void ghost_Report()
 			// [Kaori-Chani] And the first mirror whose held tics went unpaid, told after the count.
 			FString unpaid;
 			if (g_unpaidFirstId != 0)
-				unpaid.Format(" (the first id %u, %s: %u tics, %s, %s)", g_unpaidFirstId,
+				unpaid.Format(" (the first id %u, %s: %u tics, %s)", g_unpaidFirstId,
 					(g_unpaidFirstType != NULL) ? g_unpaidFirstType->TypeName.GetChars()
-					: "no class", g_unpaidFirstTics, g_bUnpaidFirstPresent ? "present" : "absent",
+					: "no class", g_unpaidFirstTics,
 					g_bUnpaidFirstVisited ? "visited" : "not visited");
 			ghost_Print("[snap] packet passes: %u of %u runs, %.1f visited of %.1f mirrors a pass,"
 				" %u animations waiting for the tic, %u of %u tic fill visits resting,"

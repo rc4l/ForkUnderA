@@ -674,9 +674,10 @@ passes` line gives it against those visits), `ghost/touched_far_skips` (the ids 
 last run that a far skip passed over, before its sample or after it, which wait for a later pass),
 `ghost/held_unpaid` (on a run within the tic, the tics a mirror's advance held (A14) on an earlier
 run that this one didn't pay, which are owed to the next frame, leaving out a mirror a far skip or a
-missing sample passed over whole; counted on each such run, so a tic left unpaid over five reads 5,
+missing sample passed over whole, and one whose ghost left, which runs nothing while its leave holds
+(B.21) and whose tics go with it; counted on each such run, so a tic left unpaid over five reads 5,
 and the `[snap] packet passes` line names the window's first such mirror, its class and tics, and
-whether its ghost was present and the run visited it),
+whether the run visited it),
 and, since the last run, `ghost/shown_lookups` (`g_shown`'s) and `ghost/walk_steps` (the states
 animation advances entered). `fua_capture` writes each counter a frame.
 
@@ -763,7 +764,9 @@ and a mirror's leave, also start the drifting and held lists over (`ghost_ClearP
 (state, sprite, frame, alpha), apart from looks that only wait on an unvisited mirror whose clock
 the full round moved, which only `fua_csnap_packetanim` allows; nor held tics the packet pass left
 (A14), which the full round's second visit pays a frame early, counted apart when only the state
-differs and exactly those tics were paid (`ComputeCheckHeldPaid`); the first counts should read 0. A
+differs and the tics the full round paid and those it still holds make them up, any it still holds
+no more than the clock's tics past the confirmed tic and with no record set, as its walk holds again
+at the first action state past that tic (`ComputeCheckHeldPaid`); the first counts should read 0. A
 mirror only one of the two rounds has counts in all three. The line tells the window's first such
 mirror after its id (`ComputePassCheckText`): its class, the parts that differed or that one round
 alone had it, whether the packet pass visited it and why (touched, drifting, remade, held), its tier
