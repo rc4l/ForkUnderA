@@ -110,11 +110,9 @@ AActor *P_SpawnTeleportFog(AActor *mobj, fixed_t x, fixed_t y, fixed_t z, bool b
 	AActor *mo = NULL;
 	const PClass *fog = beforeTele ? mobj->Ext().TeleFogSourceType : mobj->Ext().TeleFogDestType;
 
+	// [Doruk-Aksoy] No SeeSound, as uzdoom@30acb7200 dropped it: TeleportFog's PostBeginPlay cut it offline, while a level 3 client heard it.
 	if (fog != NULL)
-	{
 		mo = Spawn(fog, x, y, z, ALLOW_REPLACE);
-		if (mo != NULL && mo->Ext().SeeSound != 0) S_Sound(mo, CHAN_BODY, mo->Ext().SeeSound, 1.f, ATTN_NORM);
-	}
 
 	if (mo != NULL && setTarget)
 		mo->target = mobj;
