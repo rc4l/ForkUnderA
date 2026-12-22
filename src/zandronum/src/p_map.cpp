@@ -6959,7 +6959,7 @@ void P_FindAboveIntersectors(AActor *actor)
 			if (!(actor->flags & MF_ICECORPSE))
 				continue;
 		}
-		if (thing == actor)
+		if (thing == actor || zx::sticky::OneBody (thing, actor))	// [MGOOOOOO] nor what rides it or carries it
 		{ // Don't clip against self
 			continue;
 		}
@@ -7016,7 +7016,7 @@ void P_FindBelowIntersectors(AActor *actor)
 			if (!(actor->flags & MF_ICECORPSE))
 				continue;
 		}
-		if (thing == actor)
+		if (thing == actor || zx::sticky::OneBody (thing, actor))	// [MGOOOOOO] nor what rides it or carries it
 		{ // Don't clip against self
 			continue;
 		}

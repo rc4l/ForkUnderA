@@ -52,10 +52,12 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
 - **StickHostAlpha** multiplies the alpha a stuck actor is drawn at for the view from its host's own body
   (`ViewerAlpha`, in the game copy's `TakeActor`), so a bomb on a player does not hide their view.
 - **One body.** An actor and what rides it, through any chain of sticks (`ComputeStickRoot`, `ComputeOneBody`,
-  `OneBody`), pass each other: `PIT_CheckThing` lets them move through each other, `P_TestMobjZ` stands neither
-  on the other, a missile passes its shooter's body as it does its shooter (unless `+HITOWNER`), and a trace and an
-  aim pass the body of the actor they leave out, so a shootable bomb on a player never catches that player's own
-  fire. `OneBody` answers at once for an actor that neither rides nor carries another.
+  `OneBody`), pass each other: `PIT_CheckThing` lets them move through each other, `P_TestMobjZ` stands neither on the
+  other, a floor or ceiling moving one pushes it against no other of them (`P_FindAboveIntersectors`,
+  `P_FindBelowIntersectors`), so a solid rider does not hold its host's lift, a missile passes its shooter's body as
+  it does its shooter (unless `+HITOWNER`), and a trace and an aim pass the body of the actor they leave out, so a
+  shootable bomb on a player never catches that player's own fire. `OneBody` answers at once for an actor that neither
+  rides nor carries another.
 
 ## Netplay
 
@@ -113,8 +115,8 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   tic in both branches, no movers, and the impact scope), `P_CheckMissileSpawn` and `P_SpawnPlayerMissile` (the
   spawn's scope and the line it ran into), `AActor::Destroy`, `AActor::Serialize`, `MarkPooled` and
   `PointerSubstitution` (`Rehost` for the host), and `P_SpawnPlayer`'s respawn substitution (`RespawnScope`).
-- `p_map.cpp`: `PIT_CheckThing`, `P_TestMobjZ` and `P_AimLineAttack`'s walk (one body); `p_trace.cpp`: the actor a
-  trace leaves out and its body.
+- `p_map.cpp`: `PIT_CheckThing`, `P_TestMobjZ`, `P_FindAboveIntersectors`, `P_FindBelowIntersectors` and
+  `P_AimLineAttack`'s walk (one body); `p_trace.cpp`: the actor a trace leaves out and its body.
 - `g_shared/a_fastprojectile.cpp`: the stick's tic in place of the sub-steps, and the impact scope.
 - `dthinker.cpp`: the pass before the scripts' list; `p_tick.cpp`: the pass after `RunThinkers`.
 - `p_acs.cpp`: `fua_Stick`, `fua_Unstick`, `fua_StickHost`, `fua_StickInfo` (24100-24103), with a `static_assert`
