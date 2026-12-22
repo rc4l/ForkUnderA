@@ -36,6 +36,9 @@ bool ComputeMaterialIndexErase(MaterialIndex &index, const void *material, int t
 // [Doruk-Aksoy] Removes the material's key under every translation and returns the values they held, for a material that was destroyed and whose address a new one may take.
 std::vector<int> ComputeMaterialIndexEraseMaterial(MaterialIndex &index, const void *material);
 
+// [Doruk-Aksoy] The index slot beside a base layer for pixels under a translation (0 or more), with edges smoothed or not, and cut to a sprite's crop or not, which together decide them, so materials of one picture share a texture.
+int ComputeTwinSlot(int translation, bool smoothed, bool cropped);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_MATERIALINDEX_COMPUTE_H

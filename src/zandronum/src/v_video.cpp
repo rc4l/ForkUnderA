@@ -68,6 +68,7 @@
 #include "menu/menu.h"
 #include "r_data/voxels.h"
 #include "features/fua-caching/fua_caching.h"
+#include "features/fua-caching/computation/spritetier_compute.h"
 #include "features/draw2d/record.h"
 #include "features/hwrender/computation/rendererrate_compute.h"
 #include "features/hwrender/backendonly.h"                         // [rc4l] BackendApiName, for the backend line's name
@@ -1364,8 +1365,9 @@ void DFrameBuffer::GetHitlist(BYTE *hitlist)
 						// never set HIT_Sprite and the precache's sprite branch never ran
 						// -- sprites were precached as walls (uzdoom@74f4ae86d names these classes).
 						// Kept behind the caching mode, which retains the stock value for mode 0.
+						// [Doruk-Aksoy] A sprite only the spawn closure reaches also carries kHitReach, so the backend makes it after the placed actors' sprites.
 						hitlist[pic.GetIndex()] = FUA_CachingMode() > 0
-							? FTextureManager::HIT_Sprite
+							? zx::caching::ComputeSpriteHit (hitlist[pic.GetIndex()], spritelist[i])
 							: (FTextureManager::HIT_Wall | FTextureManager::HIT_Sky);
 					}
 				}

@@ -30,10 +30,22 @@
 #include "decallib.h"
 #include "textures/textures.h"
 #include "features/fua-caching/computation/animmarks_compute.h"
+#include "features/fua-caching/computation/spritetier_compute.h"
 #include "p_terrain.h"   // [rc4l] Splashes
+#include "p_acs.h"   // [Doruk-Aksoy] the level's ACS modules, whose strings name classes and sounds
+#include "features/fua-caching/computation/acsnames_compute.h"
 #include <vector>
 
 CVAR (Int, cl_fua_caching, 2, CVAR_ARCHIVE)
+// [Doruk-Aksoy] How many megabytes of textures a level load makes ahead: 0 picks from the graphics card's memory, -1 makes every marked one.
+CVAR (Int, cl_fua_caching_budget, 0, CVAR_ARCHIVE)
+// [Doruk-Aksoy] Dev A/B switch for what the level's ACS strings name: 0 nothing, 1 their sounds, 2 their sounds and their classes joining the closure.
+CVAR (Int, fua_caching_acs_names, 1, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+
+// [Doruk-Aksoy] The tier marks sit beside FTextureManager's own hit bits, which GetHitlist stamps them with.
+static_assert (zx::caching::kHitSprite == FTextureManager::HIT_Sprite
+	&& ((zx::caching::kHitReach | zx::caching::kHitHeld) & (FTextureManager::HIT_Columnmode | FTextureManager::HIT_Flat)) == 0
+	&& (zx::caching::kHitReach & zx::caching::kHitHeld) == 0, "spritetier hit bits must match FTextureManager's");
 
 // Backstop against pathological mods whose spawn graph reaches everything;
 // what is cut off just stays lazy-loaded.
@@ -44,6 +56,11 @@ static const unsigned int FUA_CACHING_MAX_CLASSES = 4096;
 int FUA_CachingMode ()
 {
 	return clamp<int> (cl_fua_caching, 0, 2);
+}
+
+int FUA_CachingBudgetMb ()
+{
+	return cl_fua_caching_budget;
 }
 
 //==========================================================================
@@ -106,19 +123,41 @@ static void BuildStateRefs ()
 //
 //==========================================================================
 
-static void AddClass (const PClass *cls, TArray<const PClass *> &open, TMap<const PClass *, BYTE> &seen)
+static void AddClass (const PClass *cls, TArray<const PClass *> &open, TMap<const PClass *, BYTE> &seen, BYTE tier)
 {
 	if (cls == NULL || cls->ActorInfo == NULL)
 		return;
 	if (seen.CheckKey (cls) != NULL)
 		return;
-	seen[cls] = 1;
+	seen[cls] = tier;
 	open.Push (cls);
 }
 
-static void CollectCachedClasses (TArray<const PClass *> &out)
+// [Doruk-Aksoy] tiers, when given, gets each class's spritetier_compute tier beside it.
+// [Doruk-Aksoy] Each string of the level's ACS modules that could be a name, for the classes scripts give or spawn and the sounds they play by name.
+template <class F> static void ForEachAcsName (F &&f)
+{
+	for (int m = 0; m < FBehavior::StaticModuleCount (); ++m)
+	{
+		const FBehavior *module = FBehavior::StaticGetModule (m);
+		if (module == NULL)
+			continue;
+		for (DWORD i = 0;; ++i)
+		{
+			const char *s = module->LookupString (i);
+			if (s == NULL)
+				break;
+			if (zx::caching::ComputeAcsNameCandidate (s))
+				f (s);
+		}
+	}
+}
+
+static void CollectCachedClasses (TArray<const PClass *> &out, TArray<BYTE> *tiers = NULL)
 {
 	out.Clear ();
+	if (tiers != NULL)
+		tiers->Clear ();
 	const int mode = FUA_CachingMode ();
 	if (mode < 1)
 		return;
@@ -128,37 +167,73 @@ static void CollectCachedClasses (TArray<const PClass *> &out)
 	TArray<const PClass *> open;
 	TMap<const PClass *, BYTE> seen;
 
+	// [Doruk-Aksoy] What the players carry, walked once all the level's own classes and their closure are, so a mod's arsenal comes after its monsters.
+	TArray<const PClass *> held;
 	{
 		AActor *actor;
 		TThinkerIterator<AActor> iterator;
 		while ((actor = iterator.Next ()) != NULL)
-			AddClass (actor->GetClass (), open, seen);
+		{
+			if (actor->IsKindOf (RUNTIME_CLASS (AInventory)))
+			{
+				AActor *owner = static_cast<AInventory *> (actor)->Owner;
+				if (owner != NULL && owner->player != NULL)
+				{
+					held.Push (actor->GetClass ());
+					continue;
+				}
+			}
+			AddClass (actor->GetClass (), open, seen, zx::caching::kTierPlaced);
+		}
 	}
 	if (level.info != NULL)
 	{
 		for (unsigned int c = 0; c < level.info->PrecacheClasses.Size (); ++c)
-			AddClass (PClass::FindClass (level.info->PrecacheClasses[c]), open, seen);
+			AddClass (PClass::FindClass (level.info->PrecacheClasses[c]), open, seen, zx::caching::kTierPlaced);
 	}
 	// [rc4l] TERRAIN's splashes, which a shot landing in lava or water spawns by no constant any state names.
 	for (unsigned int t = 0; t < Splashes.Size (); ++t)
 	{
-		AddClass (Splashes[t].SmallSplash, open, seen);
-		AddClass (Splashes[t].SplashBase, open, seen);
-		AddClass (Splashes[t].SplashChunk, open, seen);
+		AddClass (Splashes[t].SmallSplash, open, seen, zx::caching::kTierPlaced);
+		AddClass (Splashes[t].SplashBase, open, seen, zx::caching::kTierPlaced);
+		AddClass (Splashes[t].SplashChunk, open, seen, zx::caching::kTierPlaced);
 	}
 
-	while (open.Size () > 0 && out.Size () < FUA_CACHING_MAX_CLASSES)
+	// [Doruk-Aksoy] Walked first in first out, so the level's own classes, then the nearest reached ones, then what only the players hold, come before the cap.
+	unsigned int head = 0;
+	bool heldAdded = false, scriptedAdded = false;
+	for (; out.Size () < FUA_CACHING_MAX_CLASSES; ++head)
 	{
-		const PClass *cls = open[open.Size () - 1];
-		open.Delete (open.Size () - 1);
+		if (head == open.Size () && !heldAdded)
+		{
+			heldAdded = true;
+			for (unsigned int h = 0; h < held.Size (); ++h)
+				AddClass (held[h], open, seen, zx::caching::kTierHeld);
+		}
+		// [Doruk-Aksoy] Then the classes the level's scripts name, which they may give or spawn at any time, weighed as what the players hold.
+		if (head == open.Size () && !scriptedAdded)
+		{
+			scriptedAdded = true;
+			if (mode >= 2 && fua_caching_acs_names >= 2)
+				ForEachAcsName ([&] (const char *s) { AddClass (PClass::FindClass (s), open, seen, zx::caching::kTierHeld); });
+		}
+		if (head >= open.Size ())
+			break;
+		const PClass *cls = open[head];
+		const BYTE tier = *seen.CheckKey (cls);
 		out.Push (cls);
+		if (tiers != NULL)
+			tiers->Push (tier);
 
 		if (mode < 2)
 			continue;
 
+		// [Doruk-Aksoy] What the closure reaches from here is reached, or held when only the players' inventory leads to it.
+		const BYTE reached = zx::caching::ComputeReachedTier (tier);
+
 		// Spawn calls go through ALLOW_REPLACE, so a reachable class means
 		// its replacement is what actually appears.
-		AddClass (cls->GetReplacement (), open, seen);
+		AddClass (cls->GetReplacement (), open, seen, reached);
 
 		// Constant class/sound refs live with the class that owns the state,
 		// so inherited states mean walking the ancestor chain.
@@ -168,7 +243,7 @@ static void CollectCachedClasses (TArray<const PClass *> &out)
 			if (refs != NULL)
 			{
 				for (unsigned int j = 0; j < refs->classes.Size (); ++j)
-					AddClass (refs->classes[j], open, seen);
+					AddClass (refs->classes[j], open, seen, reached);
 			}
 		}
 
@@ -178,18 +253,19 @@ static void CollectCachedClasses (TArray<const PClass *> &out)
 			for (FDropItem *di = DropItemList[index]; di != NULL; di = di->Next)
 			{
 				const PClass *drop = PClass::FindClass (di->Name);
-				AddClass (drop, open, seen);
+				AddClass (drop, open, seen, reached);
 			}
 		}
 
-		AddClass (PClass::FindClass ((ENamedName)cls->Meta.GetMetaInt (AMETA_BloodType, NAME_Blood)), open, seen);
-		AddClass (PClass::FindClass ((ENamedName)cls->Meta.GetMetaInt (AMETA_BloodType2, NAME_BloodSplatter)), open, seen);
-		AddClass (PClass::FindClass ((ENamedName)cls->Meta.GetMetaInt (AMETA_BloodType3, NAME_AxeBlood)), open, seen);
+		AddClass (PClass::FindClass ((ENamedName)cls->Meta.GetMetaInt (AMETA_BloodType, NAME_Blood)), open, seen, reached);
+		AddClass (PClass::FindClass ((ENamedName)cls->Meta.GetMetaInt (AMETA_BloodType2, NAME_BloodSplatter)), open, seen, reached);
+		AddClass (PClass::FindClass ((ENamedName)cls->Meta.GetMetaInt (AMETA_BloodType3, NAME_AxeBlood)), open, seen, reached);
 	}
 
-	if (open.Size () > 0)
+	const unsigned int left = open.Size () - head + (heldAdded ? 0 : held.Size ());
+	if (left > 0)
 		Printf (TEXTCOLOR_YELLOW "FUA caching: class cap (%u) reached; %u classes stay lazy-loaded\n",
-			FUA_CACHING_MAX_CLASSES, open.Size ());
+			FUA_CACHING_MAX_CLASSES, left);
 }
 
 //==========================================================================
@@ -201,10 +277,11 @@ static void CollectCachedClasses (TArray<const PClass *> &out)
 void FUA_MarkCachedSprites (BYTE *spritelist, unsigned int numsprites)
 {
 	TArray<const PClass *> classes;
-	CollectCachedClasses (classes);
+	TArray<BYTE> tiers;
+	CollectCachedClasses (classes, &tiers);
 
 	// An actor displays states owned by its class and every ancestor; shared
-	// ancestor chains are walked once.
+	// ancestor chains are walked once, the placed classes coming first.
 	TMap<const PClass *, BYTE> done;
 	for (unsigned int i = 0; i < classes.Size (); ++i)
 	{
@@ -219,7 +296,7 @@ void FUA_MarkCachedSprites (BYTE *spritelist, unsigned int numsprites)
 			{
 				WORD spr = ai->OwnedStates[s].sprite;
 				if (spr < numsprites)
-					spritelist[spr] = 1;
+					spritelist[spr] = zx::caching::ComputeMergeTier (spritelist[spr], tiers[i]);
 			}
 		}
 	}
@@ -266,6 +343,16 @@ void FUA_MarkCachedSounds ()
 				}
 			}
 		}
+	}
+	// [Doruk-Aksoy] The sounds the level's scripts play by name, which no class names.
+	if (mode >= 2 && fua_caching_acs_names >= 1)
+	{
+		ForEachAcsName ([] (const char *s)
+		{
+			const int id = S_FindSound (s);
+			if (id > 0)
+				FSoundID (id).MarkUsed ();
+		});
 	}
 }
 

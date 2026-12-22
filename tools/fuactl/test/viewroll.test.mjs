@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { ROLL, UZDOOM_LEAN, LEAN_TOLERANCE, SCRIPT_ROLL, buildViewRollWad, wallFloorThreshold, wallFootRow, footLean, judgeLeans, pngsOldestFirst, UZDOOM_CHAIN, VIEW } from "../scenarios/viewroll.mjs";
 import { ACSF, PCD } from "../src/acs.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const DARK = 40, BRIGHT = 200;
 
@@ -47,7 +47,7 @@ test("an engine's pictures are judged against UZDoom's lean", () => {
 });
 
 test("the UZDoom run's pictures are read oldest first", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "viewroll-test-"));
+  const dir = tempDir("viewroll-test-");
   try {
     fs.mkdirSync(path.join(dir, "try1"));
     for (const [name, ms] of [["b.png", 2000], ["a.png", 1000], ["note.txt", 3000]]) {

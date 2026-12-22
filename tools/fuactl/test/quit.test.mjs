@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { quitInstance, withLockedInstance, portStillAnswers, play, waitInLevel, crashedError } from "../src/play.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("a crash file turns a launch's error into its path, why it stopped and its first frames; no file leaves the error alone", () => {
   const text = "=== MCP ENGINE CRASH ===\nsignal: 11 SIGSEGV\npid: 1\n\nbacktrace:\n0   forkundera   0x1 _Z16Cmd_dumprenderer + 280\n";
@@ -27,7 +27,7 @@ test("a port an engine still answers on is in use, and one that closes within th
 });
 
 test("play refuses a port in use and leaves its session files alone", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-play-"));
+  const dir = tempDir("fuactl-play-");
   const sessionFile = path.join(dir, ".play-session");
   const record = "PORT=7799\nTOKEN=abc\n";
   fs.writeFileSync(`${sessionFile}-7799`, record);
@@ -100,7 +100,7 @@ test("a locked instance that crashed reports its crash log, and one that failed 
   const fs = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-wl-"));
+  const dir = tempDir("fuactl-wl-");
   const log = path.join(dir, "engine-7799.log");
   const deps = { launch: async () => ({ port: 7799, token: "t", log }), connect: async () => ({ close: () => {} }), stop: async () => {} };
   try {

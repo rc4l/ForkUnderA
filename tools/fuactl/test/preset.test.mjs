@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { resolvePreset, defaultPwadStore } from "../src/play.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [rc4l] A catalogue with one entry and a store holding the files named, in fresh temp dirs.
 function setup(entry, stored) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "preset-"));
+  const root = tempDir("preset-");
   const cat = path.join(root, "catalogue"), store = path.join(root, "store");
   fs.mkdirSync(path.join(cat, "e"), { recursive: true });
   fs.mkdirSync(store);

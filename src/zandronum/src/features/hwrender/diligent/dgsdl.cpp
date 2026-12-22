@@ -58,6 +58,9 @@ void Fua_SyncBackendWindowToParent(void *) {}
 // [rc4l] SDL has one event queue for every window, which the engine already pumps.
 void Fua_PumpBackendWindow(void *) {}
 
+// [Doruk-Aksoy] Pumped, not polled, so SDL answers the window manager's pings (GNOME's "not responding" after 5 s) and keeps the events queued for the next frame.
+void Fua_KeepWindowResponsive() { SDL_PumpEvents(); }
+
 // [rc4l] The swapchain follows the surface's size itself.
 bool Fua_BackendSurfaceSize(void *, int &, int &) { return false; }
 

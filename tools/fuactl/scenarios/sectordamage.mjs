@@ -5,7 +5,6 @@
 // usage:  node scenarios/sectordamage.mjs
 //         node scenarios/sectordamage.mjs --uzdoom     UZDoom (FUACTL_UZDOOM): the same map's healths, the reference
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -13,6 +12,7 @@ import { acsScripts, AcsScript, callFunc, callSpecial, PCD, SCRIPT } from "../sr
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 // [Doruk-Aksoy] Each player case: the sector's special and UDMF keys, how its damage is set at run time, and the health the player starts at.
@@ -210,7 +210,7 @@ export const SIDES = [{ name: "vk" }];
 export const UZDOOM_CHAIN = `wait 35;puke 1;wait ${RUN_TICS};quit`;
 
 if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sectordamage-uzdoom-"));
+  const dir = tempDir("sectordamage-uzdoom-");
   const file = path.join(dir, "sectordamage.wad");
   fs.writeFileSync(file, buildDamageWad());
   const healths = parseHealths(runUzdoom({ pk3: file, map: "MAP01", chain: UZDOOM_CHAIN, dir, backend: "gl", timeoutMs: 120000 }));

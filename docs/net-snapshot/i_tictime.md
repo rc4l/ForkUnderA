@@ -45,6 +45,13 @@ nanoseconds) elsewhere.
 - `TIC_WaitPathReport`: a function pointer called once, by the first wait that really waits, with
   the name of the path it took, so the wait file needs no console and a loop that never waits says
   nothing.
+- `TIC_GetClockCounter`: the tic clock, which is the counter run at `i_timescale`'s speed from an
+  anchor (raw count, clock count, scale), so a change of speed carries on from where the clock stands
+  and never steps it back. At real time it equals the counter.
+- `TIC_SetClockScaleMilli`, `TIC_GetClockScaleMilli`: the clock's speed in thousandths of real time
+  (1000 is real time); setting it re-anchors at the current count.
+- `TIC_SleepUntilClock`: `TIC_SleepUntilRaw` for a deadline on the clock, turned back into a raw count
+  at the current speed.
 
 ## Rules that must hold
 
@@ -54,6 +61,8 @@ nanoseconds) elsewhere.
   frequency is at least `TICRATE`. The wait loops depend on it to find the next tic's boundary.
 - **The split division stays.** `TIC_ScaleRawWith` divides quotient and remainder separately so the
   product cannot overflow 64 bits.
+- **The clock never steps back.** `TIC_SetClockScaleMilli` re-anchors at the current count, so tics
+  read before and after a change of speed stay in order.
 - **A wait that cannot block still answers.** The browser build's wait returns at once and says so
   through `TIC_SleepWaits`, rather than pretending to have waited.
 
@@ -61,7 +70,10 @@ nanoseconds) elsewhere.
 
 - `win32/i_system.cpp`, `posix/sdl/i_system.cpp` and `posix/cocoa/i_timer.cpp`: `I_MSTime`,
   `I_FPSTime`, `I_GetTimePolled` and the polled wait, with `TIC_Init` at timer start-up. Each site
-  carries a `[Kaori-Chani]` line.
+  carries a `[Kaori-Chani]` line. All but `I_FPSTime` read `TIC_GetClockCounter` and wait with
+  `TIC_SleepUntilClock`, so `i_timescale` moves tics and game milliseconds; `I_FPSTime` keeps real time.
+- `features/time-scale/timescale.cpp`: `TIC_SetClockScaleMilli` once a frame when `i_timescale`'s
+  effective speed changes (real time in a netgame), from `D_RunFrame` in `d_main.cpp`.
 - `features/tic-pacing/pacing.cpp`: the pacing measurement reads the counter and scales it twice, by
   `TICRATE` and by 1000, so a window's tics and its milliseconds come from one span and the figure
   is about pacing rather than about any other clock.

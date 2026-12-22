@@ -2,7 +2,6 @@
 //
 // usage:  node scenarios/continuedisconnect.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
@@ -10,6 +9,7 @@ import { addClient } from "../src/netplay.mjs";
 import { withAttached } from "../src/session.mjs";
 import * as cap from "../src/capture.mjs";
 import { scaled } from "../src/timeouts.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] The netgame's map: one room, nothing like Freedoom's MAP01, so a save of that map loaded onto it links its actors to sectors it does not have.
 export function buildContinueDisconnectWad() {
@@ -61,7 +61,7 @@ async function waitForReturn(c) {
 }
 
 export async function judgeNetplay(set, label, { iwad }) {
-  const userDir = fs.mkdtempSync(path.join(os.tmpdir(), "continuedisconnect-"));
+  const userDir = tempDir("continuedisconnect-");
   const saved = await leaveSavedGame(set.basePort + 9, iwad, userDir);
   if (!fs.existsSync(path.join(userDir, "continue", "offline.txt"))) return { lines: [`FAIL ${label}: the single-player quit left no Continue record in ${userDir}`], failed: 1 };
   const returner = await addClient(set, { role: "returner", userDir });

@@ -5,12 +5,12 @@
 // A set is [engine][@k=v,k=v]: a binary (the staged one when left out) and launch cvars, as `@fua_decal_cache=0`.
 // The turrets and the route run on the game's own clock, so every build sees the same marks from the same places.
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { PCD, SCRIPT, acsScripts, callSpecial, gotoWord } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { isMain } from "../src/template.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const CENTER = 1024;
 export const TURRET = 30500;      // [Doruk-Aksoy] the turret's editor number
@@ -108,7 +108,7 @@ export async function runStress({ label, port, engine, cvars = {} }) {
   const { launchInstance, stopInstance } = await import("../src/launch.mjs");
   const { attach } = await import("../src/session.mjs");
   const { exec, sleep, waitInLevel } = await import("../src/capture.mjs");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "decalstress-"));
+  const dir = tempDir("decalstress-");
   const wadPath = path.join(dir, "decalstress.wad");
   fs.writeFileSync(wadPath, buildDecalStressWad());
   const inst = await launchInstance({ port, engine, map: "MAP01", focus: false, cvars: { ...CVARS, ...cvars }, extraArgs: ["-file", wadPath] });

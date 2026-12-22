@@ -5,7 +5,6 @@
 // usage:  node scenarios/linespecials.mjs
 //         node scenarios/linespecials.mjs --uzdoom     UZDoom (FUACTL_UZDOOM): the same map's heights, the reference
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -14,6 +13,7 @@ import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const SPEED = 64;
 // [Doruk-Aksoy] Freedoom's SPCDOOR1, an animated door by this wad's ANIMDEFS, opening and closing through SPCDOOR2 to 4.
@@ -249,7 +249,7 @@ export const SIDES = [{ name: "vk" }];
 export const UZDOOM_CHAIN = "wait 35;puke 1;wait 140;quit";
 
 if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "linespecials-uzdoom-"));
+  const dir = tempDir("linespecials-uzdoom-");
   const file = path.join(dir, "linespecials.wad");
   fs.writeFileSync(file, buildSpecialsWad());
   const log = runUzdoom({ pk3: file, map: "MAP01", chain: UZDOOM_CHAIN, dir, backend: "gl" });

@@ -38,6 +38,9 @@ void Fua_SyncBackendWindowToParent(void *) {}
 // [rc4l] The application's run loop services every window, and the engine runs it.
 void Fua_PumpBackendWindow(void *) {}
 
+// [Doruk-Aksoy] Untested on macOS, which beachballs after about 2 s without reading events: a Mac author, please peek the queue here ([NSApp nextEventMatchingMask:... dequeue:NO]) and check a long precache.
+void Fua_KeepWindowResponsive() {}
+
 // [rc4l] The swapchain follows the surface's size itself.
 bool Fua_BackendSurfaceSize(void *, int &, int &) { return false; }
 

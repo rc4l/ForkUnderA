@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FUAHEADR · FUA modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../acs/View_fog.html">View fog in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Intercept.html">Leading a moving target in ACS</a></li><li><a href="../acs/Actor_motion.html">Actor motion in ACS</a></li><li><a href="../acs/Monster_moves.html">Monster moves in ACS</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Key_input.html">Key input in ACS</a></li><li><a href="../acs/User_cvars.html">User cvars read by actors</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — effects</h2><ul><li><a href="../decorate/FUA_EFFECT.html">FUA_EFFECT</a></li><li><a href="../decorate/A_ClientsideACSExecute.html">A_ClientsideACSExecute</a></li></ul></div><div class="nav-group"><h2>DECORATE — monster moves</h2><ul><li><a href="../decorate/FUA_RECORDSTATEBITS.html">FUA_RECORDSTATEBITS</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li><li><a href="../decorate/Property_constants.html">Constants in integer properties</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/FUAHEADR.html" class="active" aria-current="page">FUAHEADR</a></li><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="fuaheadr">FUAHEADR</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>FUA only.</strong> Other ports ignore the lump, so a mod that carries one still loads everywhere.</p>
+<p><strong>Local to each machine.</strong> The bar is part of the menus, and each player's game reads the lump from its own files.</p>
+</blockquote>
+<h2 id="usage">Usage</h2>
+<p>Every menu has a tab bar across the top of the screen: <em>Main Menu</em>, <em>Play Online!</em> and, when there is a
+game to go back to, <em>Continue</em> (<em>Disconnect</em> while online). A <code>FUAHEADR</code> lump restyles that bar so
+it matches the mod's own menus. Every <code>FUAHEADR</code> lump is read in load order, each one over the last, so a later
+mod changes only the keys it names. Keywords ignore case. <code>//</code> and <code>/* */</code> are comments, and
+semicolons and commas between values are optional.</p>
+<pre><code>zoom 125
+font &quot;SmallFont&quot;
+
+bar
+{
+    top    &quot;1A1B26&quot; 0.886
+    bottom &quot;0C0C13&quot; 0.94
+    edge   &quot;788CC8&quot; 0.75
+}
+
+pill normal   { top &quot;26263E&quot; 0.745  bottom &quot;13132B&quot; 0.804  text &quot;Gray&quot; }
+pill hot      { top &quot;3E3E56&quot; 0.745  bottom &quot;1F1F37&quot; 0.804  text &quot;White&quot; }
+pill lit      { top &quot;606078&quot; 0.92  bottom &quot;303048&quot; 0.96  text &quot;White&quot; }
+pill disabled { text &quot;DarkGray&quot; }
+
+tooltip { font &quot;SmallFont&quot;  back &quot;12131A&quot; 0.94  edge &quot;7882A5&quot; 0.55  title &quot;White&quot;  text &quot;Gray&quot; }
+
+reach { tint true  online &quot;2EA048&quot;  lan &quot;BE7420&quot;  offline &quot;4A4A50&quot; }
+
+tab mainmenu { label &quot;Main Menu&quot; }
+tab online   { label &quot;Play Online!&quot; }
+tab continue { label &quot;Continue&quot;  disconnect &quot;Disconnect&quot; }
+</code></pre>
+<p>The values above are the bar's own look, so a lump that copies them changes nothing.</p>
+<h3 id="values">Values</h3>
+<ul>
+<li>A colour is <code>RRGGBB</code> in hexadecimal, with or without a leading <code>#</code>. In <code>bar</code>, <code>pill</code> and
+<code>tooltip</code> it can be followed by an opacity from <code>0</code> (invisible) to <code>1</code> (solid); without one the
+opacity stays as it was.</li>
+<li>A text colour is a name from <code>TEXTCOLO</code> (<code>Red</code>, <code>Gold</code>, <code>Dark Gray</code>, a mod's own
+colour). An unknown name is printed in the console and the bar's own colour is used.</li>
+<li>A font is any font the game has loaded: <code>SmallFont</code>, <code>BigFont</code>, <code>ConFont</code>, or a mod's own
+from <code>FONTDEFS</code>. An unknown font is printed in the console and the bar uses <code>SmallFont</code>.</li>
+<li>A label that starts with <code>$</code> is looked up in <code>LANGUAGE</code>.</li>
+</ul>
+<h3 id="keys">Keys</h3>
+<ul>
+<li><code>zoom</code>: the bar's size as a whole percentage, from <code>50</code> to <code>400</code>. The pills, the labels and
+the menus below all move with it. The default is <code>125</code>.</li>
+<li><code>font</code>: the labels' font. The pills grow to fit a tall font, and the menus below move down to clear the
+taller bar.</li>
+<li><code>bar</code>: the bar's surface, a gradient from <code>top</code> to <code>bottom</code>, and the <code>edge</code> line along
+its bottom.</li>
+<li><code>pill normal</code>, <code>pill hot</code>, <code>pill lit</code>: each tab's gradient (<code>top</code>, <code>bottom</code>)
+and label colour (<code>text</code>). <em>Hot</em> is under the mouse or the keyboard cursor. <em>Lit</em> is the section
+being shown, and it wins over hot.</li>
+<li><code>pill disabled</code>: the label colour (<code>text</code>) of a tab that cannot be used, such as <em>Play Online!</em>
+when the game was started offline.</li>
+<li><code>tooltip</code>: the box shown over a hovered tab: its <code>font</code>, <code>back</code> and <code>edge</code> colours,
+and the colours of its first line (<code>title</code>) and the rest (<code>text</code>).</li>
+<li><code>reach</code>: <em>Play Online!</em> is coloured by whether the server lists answer: <code>online</code> when one does,
+<code>lan</code> for a local network only, <code>offline</code> for none. <code>tint false</code> turns the colouring off,
+and the tab is drawn like the others.</li>
+<li><code>tab mainmenu</code>, <code>tab online</code>, <code>tab continue</code>: the tab's <code>label</code>. The Continue tab
+also takes <code>disconnect</code>, its label while connected to a server.</li>
+</ul>
+<h3 id="pictures">Pictures</h3>
+<p>Any of the bar can be drawn from the mod's own graphics instead. A picture is named as MENUDEF names one: a
+lump such as <code>M_HOME</code>, or a graphic in a pk3's <code>graphics/</code> folder. A picture that does not exist is
+printed in the console and left out, so the bar draws as it would without it.</p>
+<pre><code>bar { picture &quot;M_HDRBAR&quot; tile }
+
+pill normal { left &quot;M_PILLL&quot;  middle &quot;M_PILLM&quot;  right &quot;M_PILLR&quot; }
+pill hot    { left &quot;M_PILLHL&quot; middle &quot;M_PILLHM&quot; right &quot;M_PILLHR&quot; }
+
+tab mainmenu { picture &quot;M_HOME&quot;  picturehot &quot;M_HOMEH&quot; }
+tab continue { picture &quot;M_CONT&quot;  disconnectpicture &quot;M_LEAVE&quot; }
+</code></pre>
+<ul>
+<li><code>bar</code> <code>picture</code>: replaces the bar's gradient. <code>tile</code> (the default) repeats it across the bar,
+each copy scaled to the bar's height; <code>stretch</code> draws one copy across the whole width. The <code>edge</code> line
+is still drawn over it; give it an opacity of <code>0</code> to hide it.</li>
+<li><code>pill</code> <code>left</code>, <code>middle</code>, <code>right</code>: replace a pill's gradient. The end pictures keep their
+shape at the pill's height and the middle one is stretched between them, so one set fits a label of any length.
+<code>middle</code> alone stretches over the whole pill, and end pictures need a <code>middle</code>. A state without
+pictures uses the <code>normal</code> ones. <code>reach</code> colours only gradient pills.</li>
+<li><code>tab</code> <code>picture</code>: drawn in place of the tab's label, at its own size, and the pill and the bar grow to
+fit it. <code>picturehot</code> and <code>picturelit</code> replace it under the cursor and on the current section, in the
+same space. A tab that cannot be used draws its picture half faded. The Continue tab also takes
+<code>disconnectpicture</code>, its picture while connected to a server; without one it shows its label then.</li>
+</ul>
+<h3 id="errors">Errors</h3>
+<p>A lump with an error is printed in the console with its line number, and the whole lump is ignored. The game still
+loads, and the lumps before it still apply.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../gldefs/Post-process_shaders.html"><span>Previous</span>Post-process shaders in GLDEFS</a><a class="pn next" href="../lumps/MAPINFO.html"><span>Next</span>MAPINFO</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/FUAHEADR.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#pictures">Pictures</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

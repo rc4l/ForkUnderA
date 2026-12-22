@@ -2,13 +2,13 @@
 //
 // usage:  node scenarios/cameraactors.mjs [port], or fuactl scenarios cameraactors
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { acs0, PCD } from "../src/acs.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, FREEDOOM2, assertLaunchMode, sideApi } from "../src/template.mjs";
 import { apiArgs, launchMode } from "../src/play.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const ANIMDEFS = "cameratexture FUACAM 256 128 fit 128 64\n";
 const CAMERA_TID = 5;
@@ -82,7 +82,7 @@ export async function runCameraActors({ port, engine, outDir, api = "vulkan" }) 
 // [Doruk-Aksoy] Run by `fuactl scenarios cameraactors` or directly, its picture kept in a temp folder named in its last line.
 export async function compareCameraActors(opts = {}) {
   const port = opts.port ?? 7798;
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "cameraactors-"));
+  const outDir = tempDir("cameraactors-");
   const r = await runCameraActors({ port, engine: process.env.FUACTL_ENGINE, outDir, api: sideApi(opts) });
   return { lines: [...r.lines, `picture in ${outDir}`], failed: r.failed };
 }

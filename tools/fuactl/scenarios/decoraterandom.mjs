@@ -13,6 +13,7 @@ import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const NUM = { range: 20500, cs: 20501, seq: 20502 };
 // [Doruk-Aksoy] ISO is drawn only by crandom, so the playsim's stream of that name must stay as seeded; CTL is the playsim's own, which must move.
@@ -212,7 +213,7 @@ export async function judgeNetplay(set, label) {
 
 // [Doruk-Aksoy] UZDoom: the launch's range actors, then the seed twice.
 export const uzdoomChain = () => [`wait ${SETTLE_TICS}`, ...Array.from({ length: 2 }, () => [`rngseed set ${SEED}`, "map MAP01", "wait 20"]).flat(), "quit"].join(";");
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "decoraterandom-uz-")), run = runUzdoom } = {}) {
+export function runInUzdoom({ dir = tempDir("decoraterandom-uz-"), run = runUzdoom } = {}) {
   const file = path.join(dir, "decoraterandom-uz.pk3");
   fs.writeFileSync(file, buildPk3({ withFua: false }));
   const log = run({ pk3: file, map: "MAP01", chain: uzdoomChain(), dir: path.join(dir, "run"), timeoutMs: 90000 });

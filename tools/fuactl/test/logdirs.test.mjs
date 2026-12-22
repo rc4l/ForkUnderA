@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { OWNER_FILE, READ_AFTER_MS, KEEP_MS, PRUNE_EVERY_MS, writeLogDirOwner, logDirDone, readLogDir, pruneLogDirs, prunePeriodically } from "../src/logdirs.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const NOW = 1_000_000_000_000;
 const alive = (...pids) => (pid) => pids.includes(pid);
@@ -25,7 +26,7 @@ test("a crash file keeps its folder a day, and a folder naming no owner goes a d
 });
 
 function scratch() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "logdirs-test-"));
+  return tempDir("logdirs-test-");
 }
 
 function folder(root, name, { owner, files = ["engine-7890.log"], ageMs = 0 } = {}) {

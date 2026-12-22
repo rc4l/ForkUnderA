@@ -22,8 +22,10 @@
 // The clamped cl_fua_caching value (0..2).
 int FUA_CachingMode ();
 
-// Sets spritelist[sprite] = 1 for every sprite of every class in the cached
-// set. Called from DFrameBuffer::GetHitlist; no-op in mode 0.
+// [Doruk-Aksoy] cl_fua_caching_budget: megabytes a level load makes ahead, 0 for the graphics card's share, -1 for every marked texture.
+int FUA_CachingBudgetMb ();
+
+// [Doruk-Aksoy] Marks every sprite of every class in the cached set with its nearer spritetier_compute tier (1 placed, 2 reached by the closure, 3 reached only from the players' inventory); called from DFrameBuffer::GetHitlist, no-op in mode 0.
 void FUA_MarkCachedSprites (BYTE *spritelist, unsigned int numsprites);
 
 // Marks property sounds and constant state-parameter sounds of the cached

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { tempDir } from "../src/tempdir.mjs";
 import { accPaths, splitTop, specialEntries, parseSpecial, parseBcsCommon, parseAccHeaders, accValue, vecDeclarations, buildAccHeader,
   currentAccHeader, compileAcs, everyCallLibrary, runAccHeader, engineLineSpecials, engineFunctions, functionNameFaults, ACC_HEADER, ENGINE_SPECIALS, ENGINE_ACS,
   VEC_MAX_ARGS } from "../src/accheader.mjs";
@@ -135,7 +135,7 @@ test("the current header needs a zt-bcc checkout and ACC's headers, and says whi
 });
 
 test("ACC compiles against fua.acs's folder, and an error, a warning or a failed run throws with what it said", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acc-test-"));
+  const dir = tempDir("acc-test-");
   let args;
   const ok = (exe, a) => { args = a; fs.writeFileSync(a[3], "OBJ"); return { status: 0, stdout: "Error reporting improvements by Ty Halderman\n" }; };
   assert.equal(compileAcs("code", "accone", dir, { exe: "acc", header: "H:/docs/fua.acs" }, ok).toString(), "OBJ");

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "animmarks_compute.h"
+#include "spritetier_compute.h"
 
 namespace zx { namespace caching {
 
@@ -20,10 +21,10 @@ void ComputeSpreadMarks(unsigned char *hitlist, int count, const std::vector<int
 {
 	unsigned char marks = 0;
 	for (int pic : frames)
-		if (pic >= 0 && pic < count) marks |= hitlist[pic];
+		if (pic >= 0 && pic < count) marks = ComputeMergeHits(marks, hitlist[pic]);
 	if (marks == 0) return;
 	for (int pic : frames)
-		if (pic >= 0 && pic < count) hitlist[pic] |= marks;
+		if (pic >= 0 && pic < count) hitlist[pic] = ComputeMergeHits(hitlist[pic], marks);
 }
 
 }} // namespace zx::caching

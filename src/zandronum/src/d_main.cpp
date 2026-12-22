@@ -111,6 +111,7 @@
 #include "r_sky.h"
 #include "d_main.h"
 #include "features/mainloop/mainloop.h"
+#include "features/time-scale/timescale.h"
 #include "features/mainloop/computation/mainloop_compute.h"
 #include "features/wadreload/zx_wadreload.h" // [rc4l] ResetStartupStateForRestart()
 #include "d_dehacked.h"
@@ -1611,6 +1612,7 @@ void D_RunFrame ()
 			zx::framephase::FrameBoundary();   // [rc4l] the last iteration's phases become the last frame's
 			zx::latency::FrameShown();   // [rc4l] features/latency: the frame just ended showed what was armed
 			MCP_RPC_FrameEnd();   // [rc4l] perf.capture's frame, which the bridge's poll below skips while a tic is in flight
+			zx::timescale::Apply();   // [MGOOOOOO] features/time-scale: i_timescale's clock for the frame's tics, real time in a netgame
 			// [rc4l] features/handoff: what may load wads, maps or a server, or answer an RPC about the game, waits for the handoff.
 			if (!zx::handoff::TicInFlight ())
 			{
