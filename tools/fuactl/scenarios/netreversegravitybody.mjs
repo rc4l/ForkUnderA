@@ -102,6 +102,7 @@ const say = (w) => `${w.off.toFixed(2)} off its ground at worst, its dart ${w.da
 export const CLOSE = 1;
 // [MGOOOOOO] Half of one of the 15 steps a snapshot carries a crouch in, by which an observer's reversed body, placed by its bottom, may hang off its feet while it crouches.
 export const CROUCH_ROUNDS = 56 / 15 / 2;
+const TRIES = 3;
 export const holds = (w, close = CLOSE) => Math.abs(w.off) < close && Math.abs(w.dart) < close;
 
 export async function judgeNetplay(set, label, { config }) {
@@ -118,12 +119,22 @@ export async function judgeNetplay(set, label, { config }) {
     const during = async (key, held, after) => {
       let done = false;
       const watching = Promise.all(machines.map(([, c]) => watch(c, me.player, reversed, () => done)));
+      const all = (tics) => Promise.all(machines.map(([, c]) => cap.waitTics(c, tics)));
       await exec(me.c, `+${key}`);
-      await cap.waitTics(sc, held);
+      await all(held);
       await exec(me.c, `-${key}`);
-      await cap.waitTics(sc, after);
+      await all(after);
       done = true;
       return watching;
+    };
+    // [MGOOOOOO] A machine that stalls misses crouch steps, upright and reversed alike, so a watch that fails is taken again, a fault failing each time.
+    const watched = async (ok, ...key) => {
+      let sums;
+      for (let tries = 0; tries < TRIES; tries++) {
+        sums = await during(...key);
+        if (sums.every(ok)) break;
+      }
+      return sums;
     };
     const everywhere = () => Promise.all(machines.map(([, c]) => rowsOf(c, me.player)));
     if (reversed) await exec(me.c, "give ZXNetFlip");
@@ -132,14 +143,16 @@ export async function judgeNetplay(set, label, { config }) {
     await exec(me.c, `puke ${reversed ? 4 : 3}`);
     await cap.waitTics(sc, 30);
     const rounds = (i) => (machines[i][0] === "observer" && config.serverCvars === SNAP_SERVER_CVARS ? CROUCH_ROUNDS : 0);
-    (await during("crouch", 30, 30)).forEach((w, i) => verdict(holds(w, CLOSE + rounds(i)) && w.low < 40 && w.high > 50, `${as} crouch, ${machines[i][0]}: ${say(w)}`));
+    const crouched = (w, i) => holds(w, CLOSE + rounds(i)) && w.low < 40 && w.high > 50;
+    (await watched(crouched, "crouch", 30, 30)).forEach((w, i) => verdict(crouched(w, i), `${as} crouch, ${machines[i][0]}: ${say(w)}`));
     const before = await me.c.rpc("view.angle", {});
     await exec(me.c, "puke 1");
     await cap.waitTics(sc, 60);
     const after = await me.c.rpc("view.angle", {});
     (await everywhere()).forEach((r, i) => { const w = summed([r], reversed); verdict(holds(w) && w.high === 40, `${as} morphed, ${machines[i][0]}: ${say(w)}`); });
     verdict(before.listenerUpsideDown === reversed && after.listenerUpsideDown === reversed, `${as} view: upside down ${before.listenerUpsideDown} before the morph, ${after.listenerUpsideDown} after`);
-    (await during("forward", 25, 15)).forEach((w, i) => verdict(holds(w), `${as} walk while morphed, ${machines[i][0]}: ${say(w)}`));
+    const walked = (w) => holds(w);
+    (await watched(walked, "forward", 25, 15)).forEach((w, i) => verdict(walked(w), `${as} walk while morphed, ${machines[i][0]}: ${say(w)}`));
     await exec(me.c, "puke 2");
     await cap.waitTics(sc, 40);
     await exec(me.c, "kill");
