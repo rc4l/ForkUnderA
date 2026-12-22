@@ -554,6 +554,10 @@ bool ComputeTicIdle(bool bRecord, bool bDrifting, bool bStill, bool bCreated, bo
 bool ComputeCheckHeldPaid(unsigned int parts, unsigned int heldTics, unsigned int heldAfter,
 	unsigned int paidTics, int clockPast, bool bRecord);
 
+// [Kaori-Chani] What a mirror owes after a record set moved its walk's clock: the mirror clock's
+// tics past the walk's, none behind it, and no more than it owed before the set.
+int ComputeSetOwed(int owedBefore, int clock, int walkClock);
+
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
 // past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);

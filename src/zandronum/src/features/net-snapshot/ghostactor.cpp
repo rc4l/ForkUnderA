@@ -7740,6 +7740,8 @@ void zx::netsnapshot::GhostFrame()
 			// [Kaori-Chani] Listed while it holds, from an advance that ran its due tics alone.
 			if (bAnimDue)
 				ghost_NoteHeld(id, held);
+			// [Kaori-Chani] Where the walk stands, which a record set below moves to its told tic.
+			const int walkWas = (pRing != NULL) ? pRing->clockTic : 0;
 
 			// A resync only on a server animation change or an event.
 			const bool bEvent = (g_mirrorEventSeq[id] != pose.eventSeq);
@@ -7888,6 +7890,16 @@ void zx::netsnapshot::GhostFrame()
 						wantSprite, wantFrame, pose.tics, pose.appearAgeTics,
 						SNAPPROBE_ROUTE_HARD);
 				g_mirrorSyncedState[id] = pose.stateIdx;
+			}
+			// [Kaori-Chani] A set aged the state to its told tic, so it owes only the clock's tics
+			// past the walk, the fade's tic and the held list with it, the ring's clock unmoved.
+			if ((pRing != NULL) && (pRing->clockTic != walkWas) && (g_hot != NULL))
+			{
+				const int owed = ComputeSetOwed((int)(WORD)((WORD)g_mirrorClock
+					- g_hot[id].animTic), g_mirrorClock, pRing->clockTic);
+				g_hot[id].animTic = (WORD)(g_mirrorClock - owed);
+				if (bAnimDue)
+					ghost_NoteHeld(id, owed);
 			}
 		}
 		else

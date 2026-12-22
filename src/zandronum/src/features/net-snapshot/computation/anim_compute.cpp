@@ -279,6 +279,14 @@ bool zx::netsnapshot::ComputeCheckHeldPaid(unsigned int parts, unsigned int held
 	return (heldAfter == 0) || ((bRecord == false) && ((int)heldAfter <= clockPast));
 }
 
+int zx::netsnapshot::ComputeSetOwed(int owedBefore, int clock, int walkClock)
+{
+	const int past = clock - walkClock;
+	if (past <= 0)
+		return 0;
+	return (past < owedBefore) ? past : owedBefore;
+}
+
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 {
 	const int lo = newestTic - 1, hi = lo + SNAP_MS_SLACK;

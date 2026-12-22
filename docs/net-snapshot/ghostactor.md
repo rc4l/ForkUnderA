@@ -224,7 +224,9 @@ advancing by the mirror clock's tics since its last visit, at most 8 for each fr
 low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with action functions
 skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_RunsAhead`, a
 setter of told user variables among them) on a tic past the newest snapshot's, or past a new
-record's entry, and owes the tics it held (A14).
+record's entry, and owes the tics it held (A14). A record set in the same visit ages the state to
+its told tic and moves the walk's clock there, so the mirror then owes only the clock's tics past
+it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it.
 Within a tic a visited mirror advances only for a record, an enter or an event since the last run,
 as a new mirror, or for tics its last advance held (A14), which the next frame pays as it did when
 every frame's pass was full (`ComputeAnimDue`, `PassTouchedRecord`); the rest keep their clock,

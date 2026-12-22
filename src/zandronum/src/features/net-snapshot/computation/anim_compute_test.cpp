@@ -923,6 +923,16 @@ TEST(SnapshotAnim, ACheckCountsHeldTicsPaidAFrameEarlyWhenPaidAndStillHeldMakeTh
 	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 2, 3, 2, true)) << "a record set";
 }
 
+// [Kaori-Chani] A record set leaves a mirror owing the clock's tics past its walk, at most as owed.
+TEST(SnapshotAnim, ARecordSetLeavesAMirrorOwingOnlyTheClocksTicsPastItsWalk)
+{
+	EXPECT_EQ(0, ComputeSetOwed(3, 100, 100)) << "set to the clock: the held tics paid by it";
+	EXPECT_EQ(0, ComputeSetOwed(3, 100, 102)) << "set past the clock";
+	EXPECT_EQ(2, ComputeSetOwed(3, 102, 100)) << "the clock 2 past the set";
+	EXPECT_EQ(3, ComputeSetOwed(3, 106, 100)) << "no more than it owed";
+	EXPECT_EQ(0, ComputeSetOwed(0, 104, 100)) << "owing nothing, a set adds nothing";
+}
+
 // [Kaori-Chani] At four frames a tic an odd FAR mirror is advanced on its own tics' frames alone,
 // half of them, as before c26b, and owes every tic.
 TEST(SnapshotAnim, AtHighRatesAFarMirrorSkipsItsWholeOffTic)
