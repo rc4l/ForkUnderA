@@ -3,7 +3,7 @@
 import { Buffer } from "node:buffer";
 
 // [rc4l] The p-codes templates use, numbered as in p_acs.h; ACS0 writes every code and argument as a 32-bit word.
-export const PCD = { TERMINATE: 1, PUSHNUMBER: 3, LSPEC1: 4, ADD: 14, SUBTRACT: 15, ANDLOGICAL: 70, MODULUS: 18, EQ: 19, LT: 21, LE: 23, GE: 24, ASSIGNSCRIPTVAR: 25, ASSIGNMAPVAR: 26, INCSCRIPTVAR: 46, PUSHMAPVAR: 29, INCMAPVAR: 47, GOTO: 52,
+export const PCD = { TERMINATE: 1, PUSHNUMBER: 3, LSPEC1: 4, ADD: 14, SUBTRACT: 15, ANDLOGICAL: 70, MODULUS: 18, EQ: 19, LT: 21, GT: 22, LE: 23, GE: 24, ASSIGNSCRIPTVAR: 25, ASSIGNMAPVAR: 26, INCSCRIPTVAR: 46, PUSHMAPVAR: 29, INCMAPVAR: 47, GOTO: 52,
   IFGOTO: 53, DROP: 54, DELAY: 55, DELAYDIRECT: 56, IFNOTGOTO: 79, PUSHMAPARRAY: 207, BEGINPRINT: 85, ENDPRINT: 86, PRINTSTRING: 87, CONSOLECOMMAND: 134,
   MOREHUDMESSAGE: 159, OPTHUDMESSAGE: 160, ENDHUDMESSAGE: 161, ENDHUDMESSAGEBOLD: 162, SETHUDSIZE: 254, GETSCREENWIDTH: 250, GETSCREENHEIGHT: 251, GETCVAR: 255,
   GETSECTORFLOORZ: 261, GETSECTORCEILINGZ: 262, GETLEVELINFO: 265, GETPLAYERINFO: 326, SETACTORSTATE: 334, GETSECTORLIGHTLEVEL: 281, THINGCOUNTSECTOR: 342, THINGCOUNTNAMESECTOR: 343, SETCAMERATOTEXTURE: 269, ENDLOG: 270, THINGCOUNTNAME: 288, PRINTNUMBER: 88, SETMUGSHOTSTATE: 341, CHECKPLAYERCAMERA: 344, CALLFUNC: 351, SETFONT: 165, CHANGESKY: 266,
@@ -13,7 +13,7 @@ export const PCD = { TERMINATE: 1, PUSHNUMBER: 3, LSPEC1: 4, ADD: 14, SUBTRACT: 
   ASSIGNWORLDVAR: 27, PUSHWORLDVAR: 30, ASSIGNGLOBALVAR: 181, PUSHGLOBALVAR: 182 };
 
 // [rc4l] The ACS functions templates call through CALLFUNC, numbered as EACSFunctions in p_acs.cpp.
-export const ACSF = { GetLineUDMFInt: 1, GetSectorUDMFInt: 5, GetSideUDMFInt: 7, SpawnSpotForced: 20, CheckActorProperty: 22, SetActorVelocity: 23, CheckActorClass: 27, SpawnForced: 36, SetCVar: 53, GetUserCVar: 54, SetUserCVar: 55, LineAttack: 60, PlaySound: 61, CheckFlag: 75, GetLineActivation: 77, LumpOpen: 159, LumpGetInfo: 166, ConsolePlayerNumber: 102, GetTeamProperty: 103, LumpReadHub: 164, AddBot: 168, RemoveBot: 169, GetWadInfo: 186, SetMapUsedStatus: 187, CheckScript: 188, CheckAutomap: 189, GetSelectedInventory: 190, SetSelectedInventory: 191,
+export const ACSF = { GetLineUDMFInt: 1, GetSectorUDMFInt: 5, GetSideUDMFInt: 7, SpawnSpotForced: 20, CheckActorProperty: 22, SetActorVelocity: 23, GetUserVariable: 25, CheckActorClass: 27, SpawnForced: 36, SetCVar: 53, GetUserCVar: 54, SetUserCVar: 55, LineAttack: 60, PlaySound: 61, CheckFlag: 75, GetLineActivation: 77, LumpOpen: 159, LumpGetInfo: 166, ConsolePlayerNumber: 102, GetTeamProperty: 103, LumpReadHub: 164, AddBot: 168, RemoveBot: 169, GetWadInfo: 186, SetMapUsedStatus: 187, CheckScript: 188, CheckAutomap: 189, GetSelectedInventory: 190, SetSelectedInventory: 191,
   fua_SetShaderEnabled: 24000, fua_SetShaderUniform1f: 24001, fua_SetShaderUniform2f: 24002, fua_SetShaderUniform3f: 24003,
   fua_SetShaderUniform4f: 24004, fua_SetShaderUniform1i: 24005, fua_GetActorHandle: 24020, fua_SetActorOrigin: 24036, fua_SetActorSize: 24037,
   // [Doruk-Aksoy] UZDoom's, at UZDoom's numbers (features/acs-parity).

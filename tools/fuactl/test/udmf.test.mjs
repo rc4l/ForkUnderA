@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, readPk3, teamInfo, hexenMapLumps, doomMapLumps } from "../src/udmf.mjs";
+import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, readPk3, teamInfo, hexenMapLumps, doomMapLumps, float } from "../src/udmf.mjs";
 import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { PCD } from "../src/acs.mjs";
 import { binaryMap } from "../src/mapdata.mjs";
@@ -27,6 +27,17 @@ test("a position is written as a bare float, never quoted", () => {
   assert.match(t, /y = 724\.5;/);
   assert.doesNotMatch(t, /x = "/);
   assert.match(t, /angle = 90;/);
+});
+
+// [Doruk-Aksoy] health = 2 is an int token and 2.0 a float one, which the engine reads apart.
+test("float() writes a whole number as a float token and a fraction as itself", () => {
+  const m = new UdmfMap();
+  m.thing({ x: 0, y: 0, angle: 0, type: 3004, health: float(2), gravity: float(0), scale: float(0.5), score: 3 });
+  const t = m.textmap();
+  assert.match(t, /health = 2\.0;/);
+  assert.match(t, /gravity = 0\.0;/);
+  assert.match(t, /scale = 0\.5;/);
+  assert.match(t, /score = 3;/);
 });
 
 test("a room is wound so it is on every wall's right", () => {

@@ -1836,18 +1836,25 @@ static void SetMapThingUserData(AActor *actor, unsigned udi)
 	while (MapThingsUserData[udi].Property != NAME_None)
 	{
 		FName varname = MapThingsUserData[udi].Property;
-		int value = MapThingsUserData[udi].Value;
+		const int value = MapThingsUserData[udi].Value;
+		const double floatValue = MapThingsUserData[udi].FloatValue;
 		PSymbol *sym = actor->GetClass()->Symbols.FindSymbol(varname, true);
 		PSymbolVariable *var;
 
 		udi++;
 
+		// [Doruk-Aksoy] features/udmf-keys: a float variable takes the value as written, as UZDoom's does.
 		if (sym == NULL || sym->SymbolType != SYM_Variable ||
 			!(var = static_cast<PSymbolVariable *>(sym))->bUserVar ||
-			var->ValueType.Type != VAL_Int)
+			(var->ValueType.Type != VAL_Int && var->ValueType.Type != VAL_Float))
 		{
 			DPrintf("%s is not a user variable in class %s\n", varname.GetChars(),
 				actor->GetClass()->TypeName.GetChars());
+		}
+		else if (var->ValueType.Type == VAL_Float)
+		{
+			*(double *)(reinterpret_cast<BYTE *>(actor) + var->offset) = floatValue;
+			actor->SavedForWrite().savedUserVars.Insert(var, floatValue);
 		}
 		else
 		{ // Set the value of the specified user variable.

@@ -669,15 +669,15 @@ void DObject::ResetUserVars()
 				if (var->bUserVar)
 				{
 					count = zx::decorateuzdoom::UserVarCount(var);
-					const int *savedValue = static_cast<AActor *>(this)->Saved().savedUserVars.CheckKey(var);
+					const double *savedValue = static_cast<AActor *>(this)->Saved().savedUserVars.CheckKey(var);
 					for (DWORD j = 0; j < count; j++)
 					{
 						// [BOF] Restore original value if it exists; set to 0 otherwise.
-						// [Doruk-Aksoy] A float variable's elements are doubles, which only a map's int value restores.
+						// [Doruk-Aksoy] A float variable's elements are doubles, restored to the map's value as written.
 						if (zx::decorateuzdoom::IsFloatUserVar(var))
 							((double *)(reinterpret_cast<BYTE *>(this) + var->offset))[j] = savedValue ? *savedValue : 0;
 						else
-							((int *)(reinterpret_cast<BYTE *>(this) + var->offset))[j] = savedValue ? *savedValue : 0;
+							((int *)(reinterpret_cast<BYTE *>(this) + var->offset))[j] = savedValue ? int(*savedValue) : 0;
 					}
 				}
 			}
