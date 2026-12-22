@@ -8,6 +8,8 @@ class Float {
   constructor(v) { this.text = Number.isInteger(v) ? `${v}.0` : String(v); }
 }
 const num = (v) => new Float(v);
+// [Doruk-Aksoy] A value written as a float token even when whole, for a key whose engine reads a float and an int differently (health = 2.0).
+export const float = num;
 
 function field(key, value) {
   if (value instanceof Float) return `${key} = ${value.text};`;

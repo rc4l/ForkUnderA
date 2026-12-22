@@ -3520,6 +3520,7 @@ static void GAME_ResetActorUDMFValues(AActor *oldActor, AActor *newActor)
 		to.SavedHealth			= from.SavedHealth;
 		to.SavedConversation	= from.SavedConversation;
 		to.SavedFloatBobPhase	= from.SavedFloatBobPhase;
+		to.SavedSeeBlocks		= from.SavedSeeBlocks;
 	}
 
 	newActor->ResetUserVars();
@@ -3537,6 +3538,10 @@ static void GAME_ResetActorUDMFValues(AActor *oldActor, AActor *newActor)
 	newActor->health			= saved.SavedHealth;
 	newActor->SetExt(&ZxActorExt::Conversation, saved.SavedConversation);
 	newActor->FloatBobPhase		= saved.SavedFloatBobPhase;
+	newActor->fua_seeBlocks		= saved.SavedSeeBlocks;
+	// [Doruk-Aksoy] features/udmf-keys: a map's gravity 0 floats the thing again, which its class alone would not.
+	if (saved.SavedGravity == 0 && newActor->GetDefault()->gravity != 0)
+		newActor->flags |= MF_NOGRAVITY;
 }
 
 static void GAME_ResetActorUDMFValues(AActor *actor)
