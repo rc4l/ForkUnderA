@@ -22,7 +22,4 @@ bool CheckBlock(AActor *self, int flags, int ptr, double xofs, double yofs, doub
 
 }} // namespace zx::decorateuzdoom
 
-// [Doruk-Aksoy] A class's speed for the skill, its FastSpeed under fast monsters; defined in p_mobj.cpp, which spawns missiles at it.
-fixed_t GetDefaultSpeed(const PClass *type);
-
 #endif // ZX_DECORATEUZDOOM_CHECKS_H

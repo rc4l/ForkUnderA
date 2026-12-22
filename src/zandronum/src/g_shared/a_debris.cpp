@@ -3,6 +3,7 @@
 #include "m_random.h"
 #include "m_fixed.h"
 #include "network.h" // [RK] Added include
+#include "features/net-replication/actorstate.h"
 
 static FRandom pr_dirt ("SpawnDirt");
 
@@ -30,11 +31,11 @@ IMPLEMENT_CLASS(AGlassShard)
 
 // Dirt stuff
 
-void P_SpawnDirt (AActor *actor, fixed_t radius)
+AActor *P_SpawnDirt (AActor *actor, fixed_t radius, bool sends)
 {
 	fixed_t x,y,z;
 	const PClass *dtype = NULL;
-	AActor *mo;
+	AActor *mo = NULL;
 	angle_t angle;
 
 	angle = pr_dirt()<<5;		// <<24 >>19
@@ -53,13 +54,17 @@ void P_SpawnDirt (AActor *actor, fixed_t radius)
 			// [RK] Clients spawn these on their own. In order to prevent the 
 			// server from printing warnings when the server calls P_ExplodeMissile,
 			// we also mark this as SERVERSIDEONLY.
-			if ( NETWORK_GetState() == NETSTATE_SERVER )
+			if ( NETWORK_GetState() == NETSTATE_SERVER && !sends )
 			{
 				mo->NetworkFlags |= NETFL_SERVERSIDEONLY;
 				mo->FreeNetID();
 			}
 
 			mo->velz = pr_dirt()<<10;
+			// [Doruk-Aksoy] A DECORATE SpawnDirt's dirt, which no client makes on its own.
+			if ( sends )
+				zx::netreplication::SendSpawnedMovingThing( mo );
 		}
 	}
+	return mo;
 }
