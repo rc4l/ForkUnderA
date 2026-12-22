@@ -8,13 +8,15 @@ Continue. Mods restyle it with `FUAHEADR` lumps (`docs/modding/lumps/FUAHEADR.ht
 - `zx_globalheader.cpp` / `.h`: drawing, keyboard and mouse handling, the menu shift, and loading the style.
 - `computation/globalheader_compute`: tab layout, hit tests, key routing.
 - `computation/headerreach_compute`: whether Play Online can reach a server list, and its tint.
-- `computation/headerstyle_compute`: the `FUAHEADR` parser, the default look, pill colours and the metrics a font needs.
+- `computation/headerstyle_compute`: the `FUAHEADR` parser, the default look, pill colours, pill slices, bar tiles and the metrics a label needs.
 - `computation/menuresume_compute`: which section reopening the menus lands on.
 
 ## Tests
 
 - `tools/fuactl/scenarios/headerstyle.mjs`: in-engine, a FUAHEADR draws the bar in its colour with its labels, a zoomed BigFont bar
   pushes the menu below it, and a malformed later lump is reported and changes nothing.
+- `tools/fuactl/scenarios/headerpictures.mjs`: in-engine, a bar picture, three-slice pill pictures and a tab picture replace the gradients and
+  the label, and the bar grows to the picture.
 
 ## In-engine hooks
 

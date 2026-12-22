@@ -38,16 +38,15 @@ export function buildHeaderStyleWad() {
   return wad([...mapLumps("MAP01", m), { name: "FUAHEADR", data: STYLE }, { name: "FUAHEADR", data: BROKEN }]);
 }
 
-const isRed = ([r, g, b]) => r > 220 && g < 40 && b < 40;
+export const isRed = ([r, g, b]) => r > 220 && g < 40 && b < 40;
 
-// [Doruk-Aksoy] How many rows from the top of column x are the bar's red, from a decoded frame.
-export function redRowsFrom(img, x = 2) {
+// [Doruk-Aksoy] The pixel at x, y of a decoded frame as [r, g, b].
+export const pixelOf = (img, x, y) => { const i = (y * img.w + x) * img.channels; return [img.data[i], img.data[i + 1], img.data[i + 2]]; };
+
+// [Doruk-Aksoy] How many rows from the top of column x match, from a decoded frame.
+export function rowsMatching(img, match, x = 2) {
   let rows = 0;
-  while (rows < img.h) {
-    const i = (rows * img.w + x) * img.channels;
-    if (!isRed([img.data[i], img.data[i + 1], img.data[i + 2]])) break;
-    rows++;
-  }
+  while (rows < img.h && match(pixelOf(img, x, rows))) rows++;
   return rows;
 }
 
@@ -89,7 +88,7 @@ export async function judgeHeaderStyle(c, inst, label) {
   fs.rmSync(outDir, { recursive: true, force: true });
 
   await cap.exec(c, "closemenu");
-  return judgeHeaderStyleFrom(label, { texts, barRows: redRowsFrom(img), height: img.h, log: readEngineLog(inst) });
+  return judgeHeaderStyleFrom(label, { texts, barRows: rowsMatching(img, isRed), height: img.h, log: readEngineLog(inst) });
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "headerstyle", wad: buildHeaderStyleWad(), maps: ["MAP01"],
