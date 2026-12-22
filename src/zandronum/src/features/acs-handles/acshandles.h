@@ -70,6 +70,12 @@ bool HasActorData(AActor *actor, const char *key);
 // [Doruk-Aksoy] fua_ClearActorData: one key removed, or every key when `key` is null.
 void ClearActorData(AActor *actor, const char *key);
 
+// [Doruk-Aksoy] The same store by a key's name number, as DECORATE resolves it at load, 0 naming no key and clearing every key.
+bool SetActorDataByName(AActor *actor, int key, int32_t value);
+int32_t GetActorDataByName(AActor *actor, int key, int32_t fallback);
+bool HasActorDataByName(AActor *actor, int key);
+void ClearActorDataByName(AActor *actor, int key);
+
 }} // namespace zx::acshandles
 
 #endif

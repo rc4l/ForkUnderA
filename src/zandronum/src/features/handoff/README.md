@@ -25,7 +25,9 @@ sends out goes through a queue. This folder is the low layer any feature may use
   forgotten owners (`features/levelmesh/projdecals.cpp`, whose marks load their pictures) and the hitbox overlay's
   blasts and one-tic actors' boxes (`features/hitboxviz`); `wad/read` makes any lump read from the game thread a violation.
 - `gamethread.cpp`: the worker that runs a tic's playsim (`StartOnGameThread`, `TakeBack`, `TicInFlight`); what it
-  throws is rethrown on the main thread when the tic is taken back. `AskMain` (`AskMainFor` with a lambda) has the
+  throws is rethrown on the main thread when the tic is taken back. `FinishTicInFlight` runs the finisher
+  `features/gameloop` installs (`SetTicFinisher`), so a feature below the loop, such as a console bench that spawns
+  actors (`features/decorate-methods`), takes the tic back without including it. `AskMain` (`AskMainFor` with a lambda) has the
   main thread run a call whose answer the tic needs at once and waits for it, up to a frame (`ServeAsks` each frame
   beside a tic, and while waiting on one; `handoff/asks` counts them), as `V_GetFont` loads a font not among those
   loaded before the tic (`V_FontsForTic`).

@@ -71,6 +71,7 @@ extern const MethodTable kQueryMethods;
 extern const MethodTable kInventoryMethods;
 extern const MethodTable kActorMethods;
 extern const MethodTable kSpawnMethods;
+extern const MethodTable kActorDataMethods;
 
 }} // namespace zx::decoratemethods
 
