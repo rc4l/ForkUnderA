@@ -290,6 +290,7 @@ MidTextureBlend ComputeMidTextureBlend(float lineAlpha, bool addTrans, bool text
 	b.translucent = ComputeMidTextureTranslucent(lineAlpha, b.additive, textureTransparent);
 	b.alpha = lineAlpha != 0.f ? lineAlpha : 1.f;
 	b.blendMode = ComputeWallBlendMode(b.translucent, b.additive, b.alpha);
+	b.drawn = lineAlpha != 0.f;
 	return b;
 }
 

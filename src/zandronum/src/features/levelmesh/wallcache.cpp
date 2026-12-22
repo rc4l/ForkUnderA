@@ -880,6 +880,13 @@ int BakeSegFromMap(int segIndex)
 			continue;
 		}
 
+		// [Doruk-Aksoy] A two-sided middle at alpha 0 draws nothing, so its slots are squashed like a part that is not there.
+		if (partType == RENDERWALL_M2S && !LineMidBlend(seg->linedef, d.material).drawn)
+		{
+			for (int k = 0; k < kBandsPerPart; k++) MeshSquash(sc.pieces[slot0 + k].range);
+			continue;
+		}
+
 		// [rc4l] A flooded gap is one piece lit like the plane it shows, as DrawFloodedPlane lights it, so it takes no bands.
 		if (d.flood)
 		{
@@ -1480,14 +1487,14 @@ DIAG_ONLY_CCMD( fua_line_mesh )
 			unsigned off = 0, cnt = 0;
 			zx::levelmesh::GetSegPieceRange( i, k, off, cnt );
 			if ( cnt == 0 ) continue;
-			float zlo = 1e9f, zhi = -1e9f;
+			float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f };
 			for ( unsigned v = 0; v < cnt && off + v < (unsigned)nv; v++ )
 			{
-				const float z = verts[off + v].z;
-				if ( z < zlo ) zlo = z;
-				if ( z > zhi ) zhi = z;
+				const float at[3] = { verts[off + v].x, verts[off + v].y, verts[off + v].z };
+				for ( int a = 0; a < 3; a++ ) { if ( at[a] < lo[a] ) lo[a] = at[a]; if ( at[a] > hi[a] ) hi[a] = at[a]; }
 			}
-			Printf( "   piece %d: range %u+%u, z %.1f..%.1f, band light %d\n", k, off, cnt, zlo, zhi,
+			// [Doruk-Aksoy] Where the piece lies as well as its heights, to tell a wall baked at a stale place.
+			Printf( "   piece %d: range %u+%u, x %.1f..%.1f, y %.1f..%.1f, z %.1f..%.1f, band light %d\n", k, off, cnt, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2],
 				zx::levelmesh::GetSegBandLight( i, k ) );
 		}
 	}

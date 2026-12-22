@@ -31,6 +31,7 @@
 #include "features/gamecopy/computation/prescan_compute.h"
 #include "features/gamecopy/computation/framepose_compute.h"   // [Doruk-Aksoy] a frame's pose of a record
 #include "features/gamecopy/computation/changelog_compute.h"
+#include "features/gamecopy/computation/linereshape_compute.h"
 #include "features/gamecopy/computation/thinkerorder_compute.h"   // [Doruk-Aksoy] the thinker lists' arrays
 #include "features/handoff/effects.h"   // [rc4l] EffectsRun, Deferring
 #include "features/gamecopy/actorlists.h"
@@ -482,9 +483,24 @@ bool FillSide(int i, int change)
 	return change != 0;
 }
 
+// [Doruk-Aksoy] The line flags the wall bake reads.
+const unsigned kWallLineFlags = ML_TWOSIDED | ML_3DMIDTEX | ML_ADDTRANS | ML_DONTPEGTOP | ML_DONTPEGBOTTOM | ML_WRAP_MIDTEX | ML_CLIP_MIDTEX;
+
+template <class L> LineWallLook WallLookOf(const L &l)
+{
+	return { l.Alpha.Raw(), l.special, (unsigned)l.flags & kWallLineFlags };
+}
+
 bool FillLine(int i, int change)
 {
-	if (change != 0) TakeLine(lines[i]);
+	if (change != 0)
+	{
+		line_t &l = lines[i];
+		// [Doruk-Aksoy] Its sides marked changed, as only their own changes rebaked the walls drawn from them.
+		if (ComputeLineReshapesWalls(WallLookOf(l.rc), WallLookOf(l)))
+			for (side_t *sd : l.sidedef) if (sd != NULL) sd->rcShape++;
+		TakeLine(l);
+	}
 	g_lineTaken[i] = lines[i].rc;
 	return change != 0;
 }

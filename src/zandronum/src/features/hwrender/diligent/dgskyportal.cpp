@@ -358,6 +358,13 @@ bool SkyPortalReach(float &camX, float &camY, float &reach)
 	return true;
 }
 
+// [Doruk-Aksoy] See dgshared.h: what this pass leaves out of a box in the map plane, the world's batches and its translucent and dynamic draws alike.
+bool SkyPortalLeavesOut(float minX, float maxX, float minY, float maxY)
+{
+	return zx::hwrender::ComputeSkyPortalLeavesOut(g_pass.inSkyPortal, zx::levelmesh::SkyboxWalked(), fua_dg_skyportal_reach,
+		minX, maxX, minY, maxY, g_pass.skyCamX, g_pass.skyCamY);
+}
+
 // [rc4l] What the viewpoint saw, laid down as the background with depth left open, so the world draws over it in the same pass.
 bool BlitSkyPortal(Diligent::IDeviceContext *ctx)
 {

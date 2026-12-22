@@ -1038,16 +1038,21 @@ TEST(FlatMeshCompute, ATwoSidedMiddleBlendsByItsLinedef)
 	EXPECT_FALSE(b.additive);
 	EXPECT_TRUE(b.translucent);
 	EXPECT_EQ(1, b.blendMode);
+	EXPECT_TRUE(b.drawn);
 	b = ComputeMidTextureBlend(0.75f, true, false);
 	EXPECT_TRUE(b.additive);
 	EXPECT_EQ(2, b.blendMode);
-	// [rc4l] No alpha is opaque and never additive, ML_ADDTRANS or not, unless the texture is see-through.
-	b = ComputeMidTextureBlend(0.f, true, false);
-	EXPECT_FLOAT_EQ(1.f, b.alpha);
-	EXPECT_FALSE(b.additive);
-	EXPECT_FALSE(b.translucent);
-	EXPECT_EQ(0, b.blendMode);
 	b = ComputeMidTextureBlend(1.f, false, true);
 	EXPECT_TRUE(b.translucent);
 	EXPECT_EQ(1, b.blendMode);
+	EXPECT_TRUE(b.drawn);
+}
+
+// [Doruk-Aksoy] ZDCMP2's forcefield, faded to 0 by TranslucentLine, was drawn opaque where GL and UZDoom draw nothing.
+TEST(FlatMeshCompute, ATwoSidedMiddleAtAlphaZeroIsNotDrawn)
+{
+	EXPECT_FALSE(ComputeMidTextureBlend(0.f, true, false).drawn);
+	EXPECT_FALSE(ComputeMidTextureBlend(0.f, false, false).drawn);
+	EXPECT_FALSE(ComputeMidTextureBlend(0.f, false, true).drawn);   // [Doruk-Aksoy] see-through texels draw only inside the alpha block too
+	EXPECT_TRUE(ComputeMidTextureBlend(2.f / 255.f, true, false).drawn);
 }
