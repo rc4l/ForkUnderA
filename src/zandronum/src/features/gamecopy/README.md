@@ -213,6 +213,7 @@ Seams:
 - `sound/channels` (GameData), `s_sound.cpp`
 - `sound/deferred` (Handoff), `s_sound.cpp`
 - `sound/music` (GameData), `s_sound.cpp`
+- `texture/glow_color` (Main), `features/materials/textureinfo.cpp`
 - `texture/grow` (Idle), `textures/texturemanager.cpp`
 - `tic/playsim` (GameThread), `features/gameloop/loop.cpp`
 - `translation/palette` (Main), `features/materials/translationpalette.cpp`

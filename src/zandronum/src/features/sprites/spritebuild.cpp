@@ -361,11 +361,11 @@ static void LookBlend(const Subject &s, bool textureTransparent, Look &l)
 	l.colorBlend = ComputeColorBlending(l.so.style, l.so.trans, cb);
 }
 
-// [Doruk-Aksoy] A sector's floor glow: a tic derive's lane takes the flat's glow the main thread published, false when it has not yet, and the main thread publishes it.
+// [Doruk-Aksoy] A sector's floor glow: any lane takes the flat's glow the main thread published, false when it has not yet, since a first read writes the texture; the main thread reads and publishes it.
 static bool FloorGlowOf(sector_t *sec, bool lane, zx::sectorglow::Glow &g)
 {
-	if (lane && g_ticDerive) return zx::sectorglow::PublishedPlaneGlow(sec->rc, sector_t::floor, g);
-	g = lane ? zx::sectorglow::PlaneGlowOf(sec->rc, sector_t::floor) : zx::sectorglow::PublishPlaneGlow(sec->rc, sector_t::floor);
+	if (lane) return zx::sectorglow::PublishedPlaneGlow(sec->rc, sector_t::floor, g);
+	g = zx::sectorglow::PublishPlaneGlow(sec->rc, sector_t::floor);
 	return true;
 }
 
@@ -1287,6 +1287,8 @@ static void DeriveActors(const ActorRecord *const *things, int count, bool shado
 		bool shadowsOnly;
 		void operator()(int chunk, int) const { DeriveChunk(things, count, chunk, shadowsOnly); }
 	} derive = { things, count, shadowsOnly };
+	// [Doruk-Aksoy] Room for the glows the lanes read, as a camera's pass may derive before any tic derive made it; no tic derive's lanes run now.
+	zx::sectorglow::ReservePublishedGlows(TexMan.NumTextures());
 	zx::jobs::Pool().ParallelFor(chunks, derive);
 	const bool capture = zx::levelmesh::DynamicCaptureActive();
 	// [Doruk-Aksoy] The lanes' quads and models gathered in order, each run put on the stream before an actor the main thread derives, so the stream keeps the sweep's order.

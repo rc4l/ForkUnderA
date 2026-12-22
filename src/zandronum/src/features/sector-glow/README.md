@@ -17,9 +17,11 @@ a clientside script's stays on its client. Saved since SAVEVER 4551.
 
 - `computation/sectorglow_compute.*`: `ComputePlaneGlow` (one plane's glow over its flat's), `ComputeAcsGlowColor`, `ComputeSpecialGlowColor`.
 - `sectorglow.h`/`.cpp`: `PlaneGlowOf` (every renderer's reader, on the live sector or its render copy) and `SetSectorGlow`.
-  A tic derive's lanes, beside a walk that may read a flat's glow for the first time and so write the texture, read
-  `PublishedPlaneGlow` instead: each flat's glow by texture index as the main thread's `PublishPlaneGlow` read it
-  (`ComputeSameFlatGlow` skips one already published), let go when the textures are deleted.
+  Every sprite lane reads `PublishedPlaneGlow` instead, since a flat's first glow read loads its picture and writes the
+  texture (two lanes doing it at once crashed ZDCMP2's camera screens): each flat's glow by texture index as the main
+  thread's `PublishPlaneGlow` read it (`ComputeSameFlatGlow` skips one already published), let go when the textures
+  are deleted; an actor on a flat not yet published goes to the main thread. The `texture/glow_color` seam (main only)
+  marks that first read.
 - `sectorglow_wire_nettest.cpp`: `SVC2_SETSECTORGLOW`'s bytes.
 
 ## Hooks
@@ -37,5 +39,7 @@ a clientside script's stays on its client. Saved since SAVEVER 4551.
 
 - `node uzdoom/glowparity.mjs`: seven cases' wall and post colours against UZDoom's on Vulkan and OpenGL; the build before fails all but
   the two flat-glow cases.
+- `fuactl scenarios glowlanes`: a camera's screen shows candles on eight glowing flats from the first frame, and only the
+  main thread reads a flat's glow; the build before has the sprite lanes read all eight.
 - `fuactl scenarios netsectorglow`: clients and a late joiner hold the glows a server script set;
   `--side lan --cvar fua_debug_netdrop=232/99` leaves the family unsent and fails.
