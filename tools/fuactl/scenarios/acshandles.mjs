@@ -17,10 +17,15 @@ export const BARREL = { kept: 5, removed: 6, spawned: 7 };
 // [Doruk-Aksoy] h6 to h8 are netacshandles' own steps.
 export const STRINGS = ["h1", "h2", "h3", "h4", "h5", " ", "ExplosiveBarrel", "h6", "h7", "h8"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
-const SLOT_MASK = (1 << 20) - 1;
+const SLOT_BITS = 19, SLOT_MASK = (1 << SLOT_BITS) - 1, REF_MARKER = 1 << 30;
+// [Doruk-Aksoy] Every actor reference is at or below FUA_REF_MAX; the negative numbers above it are TIDs.
+export const REF_MAX = -REF_MARKER;
+export const isRef = (v) => Number.isInteger(v) && v <= REF_MAX;
+// [Doruk-Aksoy] The reference a script sees for a slot at a generation, the handle negated.
+export const refOf = (slot, generation = 0) => -(REF_MARKER | (generation << SLOT_BITS) | slot);
 // [Doruk-Aksoy] Scripts see handles negated (actor references), so these decode either sign.
 export const slotOf = (h) => Math.abs(h) & SLOT_MASK;
-export const generationOf = (h) => Math.abs(h) >>> 20;
+export const generationOf = (h) => (Math.abs(h) ^ REF_MARKER) >>> SLOT_BITS;
 
 export const fn = (name, ...args) => callFunc(FN[name], args);
 export const global = (n) => [PCD.PUSHGLOBALVAR, n];
@@ -95,11 +100,11 @@ export function judgeFirst(steps) {
   const faults = [];
   const want = (ok, what) => { if (!ok) faults.push(what); };
   const [h, again, valid, missing, zero, negative, pointerSet, viaPointer, viaHandlePointer, player, took, health, barrel, stale, kept] = stepValues(steps, "h1", faults);
-  want(h < 0, `fua_GetActorHandle gave ${h}, not a reference`);
+  want(isRef(h), `fua_GetActorHandle gave ${h}, not a reference`);
   want(again === h, `asking again gave ${again}, not the same handle ${h}`);
   want(valid === 1 && missing === 0 && zero === 0 && negative === 0, `validity of the handle, a missing tid, 0 and INT_MIN read ${valid} ${missing} ${zero} ${negative}, not 1 0 0 0`);
   want(pointerSet === 1 && viaPointer === h && viaHandlePointer === h, `following AAPTR_TARGET gave ${viaPointer} and ${viaHandlePointer}, not ${h}`);
-  want(player < 0 && player !== h, `the player's handle is ${player}`);
+  want(isRef(player) && player !== h, `the player's handle is ${player}`);
   want(took === 1 && health === 20 && barrel === 1, `fua_SetActivatorHandle gave ${took}, and the activator read health ${health}, barrel ${barrel}`);
   want(stale === 0 && kept === 1, `fua_SetActivatorHandle(0) gave ${stale} and the activator was ${kept ? "" : "not "}kept`);
   return { faults, h };
@@ -121,11 +126,11 @@ export function judgeHandles(steps) {
     `after a savegame round trip: valid ${loadedValid}, again ${loadedAgain} (want ${h}), removed ${loadedRemoved}, spawned ${loadedSpawned}, activator ${loadedTook}/${loadedBarrel}`);
   const [carried, carriedSpawned, map02, carriedValue] = step("h4");
   want(carriedValue === h && carried === 0 && carriedSpawned === 0, `on MAP02 the carried handles read ${carried} and ${carriedSpawned}, not 0`);
-  want(map02 < 0 && map02 !== h, `MAP02's barrel got ${map02}`);
+  want(isRef(map02) && map02 !== h, `MAP02's barrel got ${map02}`);
   const parked = counts(steps.counts4);
   want(parked && parked.parked === 0, `MAP02's table held ${JSON.stringify(parked)} with slots parked`);
   const [cleared, first] = step("h5");
-  want(cleared === 0 && first === -1, `after a new game the global read ${cleared} and the first handle was ${first}, not 0 and -1`);
+  want(cleared === 0 && first === refOf(1), `after a new game the global read ${cleared} and the first handle was ${first}, not 0 and ${refOf(1)}`);
   return faults;
 }
 

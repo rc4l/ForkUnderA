@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Doruk-Aksoy
 
 #include "features/view-fog/computation/viewfog_compute.h"
+#include "features/actor-refs/computation/actorrefs_compute.h"
 
 #include <cmath>
 #include <math.h>
@@ -198,7 +199,7 @@ FogCall ComputeFogCall(int function, const int *args, int argCount)
 
 bool ComputeFogRefRefused(const FogCall &call, bool server)
 {
-	return server && call.tid < 0;
+	return server && zx::actorrefs::ComputeIsRef(call.tid);
 }
 
 bool ComputeApplyFogCall(FogSlot &slot, const FogCall &call, int now)

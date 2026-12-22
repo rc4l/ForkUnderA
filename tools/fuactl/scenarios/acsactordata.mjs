@@ -7,7 +7,7 @@ import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareEachLaunch, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { FN as HANDLES, logged } from "./acshandles.mjs";
+import { FN as HANDLES, logged, isRef, slotOf } from "./acshandles.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 export const FN = { ...HANDLES, SetActorData: 24032, GetActorData: 24033, HasActorData: 24034, ClearActorData: 24035 };
@@ -78,7 +78,7 @@ export function judgeFirst(steps) {
   want(set === 1 && got === 3 && gotUpper === 3 && has === 1, `set and read gave ${set} ${got} ${gotUpper} ${has}, not 1 3 3 1`);
   want(fallback === -9 && hasMissing === 0, `an unset key read ${fallback} and has ${hasMissing}, not -9 and 0`);
   want(reset === 1 && regot === 4, `replacing a value gave ${reset} then ${regot}, not 1 and 4`);
-  want(setFriend === 1 && friend === friendHandle && friendHandle < 0, `a handle stored as a value read ${friend}, not ${friendHandle}`);
+  want(setFriend === 1 && friend === friendHandle && isRef(friendHandle), `a handle stored as a value read ${friend}, not ${friendHandle}`);
   want(cleared === 0 && hasFriend === 0, `clearing one key left has = ${hasFriend}`);
   want(filled === 64 && past === 0, `64 keys set ${filled} times and the 65th gave ${past}, not 64 and 0`);
   want(replace === 1 && replaced === 9, `a full actor's existing key took ${replace} and read ${replaced}, not 1 and 9`);
@@ -95,7 +95,7 @@ export function judgeActorData(steps) {
   const want = (ok, what) => { if (!ok) faults.push(what); };
   const [staleGet, removed, spawned, spawnedHas] = step("d2");
   want(staleGet === -1, `a removed actor's handle read ${staleGet}, not the default -1`);
-  want((spawned & 0xFFFFF) === (removed & 0xFFFFF) && spawnedHas === 0, `the actor taking the removed one's slot has its values: ${spawnedHas}`);
+  want(slotOf(spawned) === slotOf(removed) && spawnedHas === 0, `the actor taking the removed one's slot has its values: ${spawnedHas}`);
   const [loaded, loadedFriend, clearAll, afterClear] = step("d3");
   want(loaded === 4 && loadedFriend === 0, `after a savegame the value read ${loaded} and the cleared key ${loadedFriend}, not 4 and 0`);
   want(clearAll === 0 && afterClear === 0, `clearing every key left combo: ${afterClear}`);

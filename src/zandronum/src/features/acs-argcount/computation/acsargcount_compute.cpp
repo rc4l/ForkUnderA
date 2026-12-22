@@ -260,6 +260,7 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24142, 1, "fua_GetActorMove" },
 	{ 24143, 1, "fua_GetActorMoveTic" },
 	{ 24144, 1, "fua_InterruptActorMove" },
+	{ 24146, 1, "fua_IsRef" },
 };
 const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[0]));
 

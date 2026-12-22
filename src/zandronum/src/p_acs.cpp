@@ -4679,8 +4679,8 @@ static AActor *SingleActorFromTID (int tid, AActor *defactor)
 	{
 		return defactor;
 	}
-	// [Doruk-Aksoy] features/actor-refs: a negative TID names one actor by reference.
-	else if (tid < 0)
+	// [Doruk-Aksoy] features/actor-refs: a TID at or below kRefMax names one actor by reference.
+	else if (zx::actorrefs::ComputeIsRef (tid))
 	{
 		return zx::actorrefs::ActorOfRef (tid);
 	}
@@ -6189,6 +6189,8 @@ enum EACSFunctions
 	ACSF_fua_InterruptActorMove,		// (int tid [, str state])
 	// [Doruk-Aksoy] features/actor-refs: ActivatorRef for ACC, which cannot write PCD_FUA_ACTIVATORREF.
 	ACSF_fua_ActivatorRef,				// ()
+	// [Doruk-Aksoy] features/actor-refs: whether a value is a reference, for ACC, which has no macros; BCC's fua_IsRef is a compare.
+	ACSF_fua_IsRef,						// (int value)
 	// [Doruk-Aksoy] features/view-fog: a player's view fog, everyone's or the activator's own.
 	ACSF_fua_SetViewFog = 24150,		// (int rgb, fixed start, fixed end [, int fadeTics [, bool activatorOnly [, int fadeStyle]]])
 	ACSF_fua_SetViewFogChurn,			// (fixed amplitude, fixed scale, fixed speed [, bool activatorOnly])
@@ -6198,6 +6200,7 @@ enum EACSFunctions
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
+static_assert(ACSF_fua_ActivatorRef == 24145 && ACSF_fua_IsRef == 24146, "the actor-refs functions keep their numbers");
 static_assert(ACSF_fua_SetViewFog == zx::viewfog::kSetViewFog && ACSF_fua_ClearViewFog == zx::viewfog::kClearViewFog, "the fua_ view fog functions keep their numbers");
 static_assert(ACSF_fua_InterceptTime == zx::acsintercept::kInterceptTime && ACSF_fua_SpawnIntercept == zx::acsintercept::kSpawnIntercept, "the fua_ intercept functions keep their numbers");
 static_assert(ACSF_fua_GetActorMotion == zx::actormotion::kGetActorMotion, "fua_GetActorMotion keeps its number");
@@ -7692,6 +7695,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_ActivatorRef:
 			return zx::acshandles::RefFor( activator );
+
+		case ACSF_fua_IsRef:
+			return zx::actorrefs::ComputeIsRef( args[0] );
 
 		case ACSF_fua_GetActorMove:
 			return zx::moverecord::KindOf( SingleActorFromTID( args[0], activator ) );

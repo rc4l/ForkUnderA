@@ -12,7 +12,7 @@
 
 namespace zx { namespace actorrefs {
 
-// [Doruk-Aksoy] The actor a negative TID argument names, or null once it is gone.
+// [Doruk-Aksoy] The actor a TID argument in the reference range names, or null once it is gone.
 inline AActor *ActorOfRef(int tid)
 {
 	return zx::acshandles::ActorOf(tid);
@@ -21,7 +21,7 @@ inline AActor *ActorOfRef(int tid)
 // [Doruk-Aksoy] The reference PCD_FUA_ACTIVATORREF pushes, out of line so the interpreter loop holds no inline lookup.
 int32_t ActivatorRefOf(AActor *activator);
 
-// [Doruk-Aksoy] The TID `kind` gives; a negative one is refused, with one console warning a map for that kind.
+// [Doruk-Aksoy] The TID `kind` gives; one in the reference range is refused, with one console warning a map for that kind.
 int GivenTid(int tid, const char *kind);
 
 // [Doruk-Aksoy] Before a level's things spawn, so each kind may warn again.

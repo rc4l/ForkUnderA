@@ -12,11 +12,15 @@
 
 namespace zx { namespace acshandles {
 
-// [Doruk-Aksoy] A handle is bit 31 clear, a generation in bits 30-20 and a slot in bits 19-0.
-constexpr int kSlotBits = 20;
+// [Doruk-Aksoy] A handle is bit 31 clear, bit 30 set, a generation in bits 29-19 and a slot in bits 18-0.
+constexpr int kSlotBits = 19;
 constexpr int kGenerationBits = 11;
 constexpr uint32_t kMaxSlot = (uint32_t(1) << kSlotBits) - 1;
 constexpr uint32_t kMaxGeneration = (uint32_t(1) << kGenerationBits) - 1;
+constexpr uint32_t kRefMarker = uint32_t(1) << 30;
+
+// [Doruk-Aksoy] Every reference is at or below this, so the negative TIDs above it stay ordinary TIDs (FUA_REF_MAX to scripts).
+constexpr int32_t kRefMax = -static_cast<int32_t>(kRefMarker);
 
 // [Doruk-Aksoy] The encoding helpers, HandleOf and Resolve are inline, as every reference lookup and ActivatorRef runs them.
 
@@ -25,7 +29,7 @@ inline int32_t ComputeHandle(uint32_t slot, uint32_t generation)
 {
 	if (slot == 0 || slot > kMaxSlot || generation > kMaxGeneration)
 		return 0;
-	return static_cast<int32_t>((generation << kSlotBits) | slot);
+	return static_cast<int32_t>(kRefMarker | (generation << kSlotBits) | slot);
 }
 
 // [Doruk-Aksoy] The slot and generation a handle names; a negative handle names slot 0.
@@ -36,19 +40,13 @@ inline uint32_t ComputeHandleSlot(int32_t handle)
 
 inline uint32_t ComputeHandleGeneration(int32_t handle)
 {
-	return handle > 0 ? static_cast<uint32_t>(handle) >> kSlotBits : 0;
+	return handle > 0 ? (static_cast<uint32_t>(handle) >> kSlotBits) & kMaxGeneration : 0;
 }
 
 // [Doruk-Aksoy] Scripts see a handle negated (an actor reference, usable wherever a TID goes); 0 stays 0.
 inline int32_t ComputeRefOf(int32_t handle)
 {
 	return handle > 0 ? -handle : 0;
-}
-
-// [Doruk-Aksoy] The handle a script value names, either sign; 0 and INT32_MIN name none.
-inline int32_t ComputeHandleOfValue(int32_t value)
-{
-	return value < 0 && value != INT32_MIN ? -value : value > 0 ? value : 0;
 }
 
 enum SlotState : uint8_t
@@ -201,8 +199,8 @@ inline int32_t HandleTable::HandleOf(uint32_t slot) const
 
 inline const void *HandleTable::Resolve(int32_t handle) const
 {
-	// [Doruk-Aksoy] Either sign by one unsigned negation, INT32_MIN landing on slot 0; the same as ComputeHandleOfValue without its branches.
-	const uint32_t named = handle < 0 ? 0u - static_cast<uint32_t>(handle) : static_cast<uint32_t>(handle);
+	// [Doruk-Aksoy] Either sign by one unsigned negation, the marker flipped off so a value without it (a TID, INT32_MIN) fails the generation compare.
+	const uint32_t named = (handle < 0 ? 0u - static_cast<uint32_t>(handle) : static_cast<uint32_t>(handle)) ^ kRefMarker;
 	const uint32_t slot = named & kMaxSlot;
 	if (slot == 0 || slot >= count_)
 		return nullptr;

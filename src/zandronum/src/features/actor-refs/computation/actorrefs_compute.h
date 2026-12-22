@@ -6,12 +6,17 @@
 
 #include <cstddef>
 
+#include "features/acs-handles/computation/handles_compute.h"
+
 namespace zx { namespace actorrefs {
 
-// [Doruk-Aksoy] A TID argument below 0 names one actor by reference (a negated handle) rather than a TID.
-bool ComputeIsRef(int tid);
+// [Doruk-Aksoy] A TID argument at or below kRefMax names one actor by reference (a negated handle); the negatives above it are TIDs.
+inline bool ComputeIsRef(int tid)
+{
+	return tid <= acshandles::kRefMax;
+}
 
-// [Doruk-Aksoy] The TID an argument that gives one actually gives: a negative value is a reference, so none.
+// [Doruk-Aksoy] The TID an argument that gives one actually gives: a value in the reference range gives none.
 int ComputeGivenTid(int tid);
 
 // [Doruk-Aksoy] Whether an actor answers a TID argument: a reference only its own actor, a TID every actor carrying it.

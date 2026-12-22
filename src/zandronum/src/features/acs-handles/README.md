@@ -8,13 +8,14 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 | Bits | Field |
 |---|---|
 | 31 | always 0, so handles are positive and 0 means no actor; scripts see each one negated, as an actor reference ([`actor-refs`](../actor-refs/README.md)) |
-| 30-20 | generation (11 bits) |
-| 19-0 | slot (20 bits, 1,048,575 slots; slot 0 is never used) |
+| 30 | always 1, so every reference is at or below `kRefMax` (-2^30, `FUA_REF_MAX`) and the negative TIDs above it stay TIDs |
+| 29-19 | generation (11 bits) |
+| 18-0 | slot (19 bits, 524,287 slots; slot 0 is never used) |
 
 - A slot is given the first time a script asks about an actor and kept in `AActor::fua_handleSlot`.
 - Destroying the actor bumps the slot's generation and queues it; freed slots are reused oldest first.
   A slot whose generation reaches 2047 retires instead, so no generation repeats and a stale handle can
-  never name a newer actor. The table grants 2^31 handles in all.
+  never name a newer actor. The table grants 2^30 handles in all.
 - The table belongs to the machine, not the level: a server's scripts and a client's `CLIENTSIDE`
   scripts each use their own, and nothing is sent. Scripts name actors across machines by net ID.
 - Below level 3 no handle names a client's snapshot mirror (`NETFL_MIRROR`): asked for one,

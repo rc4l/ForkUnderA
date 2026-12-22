@@ -10,28 +10,35 @@
 
 using namespace zx::actorrefs;
 
-TEST(ActorRefs, OnlyNegativeTidsAreReferences)
+TEST(ActorRefs, OnlyTidsAtOrBelowTheRefMaxAreReferences)
 {
-	EXPECT_TRUE(ComputeIsRef(-1));
+	EXPECT_TRUE(ComputeIsRef(-1073741824));
 	EXPECT_TRUE(ComputeIsRef(INT_MIN));
+	EXPECT_FALSE(ComputeIsRef(-1073741823));
+	EXPECT_FALSE(ComputeIsRef(-490));
+	EXPECT_FALSE(ComputeIsRef(-1));
 	EXPECT_FALSE(ComputeIsRef(0));
 	EXPECT_FALSE(ComputeIsRef(1));
 	EXPECT_FALSE(ComputeIsRef(INT_MAX));
 }
 
-TEST(ActorRefs, ANegativeTidIsNeverGiven)
+TEST(ActorRefs, ATidInTheReferenceRangeIsNeverGiven)
 {
-	EXPECT_EQ(ComputeGivenTid(-5), 0);
+	EXPECT_EQ(ComputeGivenTid(-1073741829), 0);
 	EXPECT_EQ(ComputeGivenTid(INT_MIN), 0);
+	EXPECT_EQ(ComputeGivenTid(-490), -490);
 	EXPECT_EQ(ComputeGivenTid(0), 0);
 	EXPECT_EQ(ComputeGivenTid(9000), 9000);
 }
 
 TEST(ActorRefs, AReferenceMatchesOnlyItsActorAndATidEveryCarrier)
 {
-	EXPECT_TRUE(ComputeTidMatches(-12, 0, true));
-	EXPECT_TRUE(ComputeTidMatches(-12, 7, true));
-	EXPECT_FALSE(ComputeTidMatches(-12, -12, false));
+	const int ref = -1073741836;
+	EXPECT_TRUE(ComputeTidMatches(ref, 0, true));
+	EXPECT_TRUE(ComputeTidMatches(ref, 7, true));
+	EXPECT_FALSE(ComputeTidMatches(ref, ref, false));
+	EXPECT_TRUE(ComputeTidMatches(-12, -12, false));
+	EXPECT_FALSE(ComputeTidMatches(-12, 0, true));
 	EXPECT_TRUE(ComputeTidMatches(7, 7, false));
 	EXPECT_FALSE(ComputeTidMatches(7, 8, true));
 	EXPECT_TRUE(ComputeTidMatches(0, 0, false));

@@ -7,19 +7,14 @@
 
 namespace zx { namespace actorrefs {
 
-bool ComputeIsRef(int tid)
-{
-	return tid < 0;
-}
-
 int ComputeGivenTid(int tid)
 {
-	return tid < 0 ? 0 : tid;
+	return ComputeIsRef(tid) ? 0 : tid;
 }
 
 bool ComputeTidMatches(int tid, int actorTid, bool isNamedActor)
 {
-	return tid < 0 ? isNamedActor : actorTid == tid;
+	return ComputeIsRef(tid) ? isNamedActor : actorTid == tid;
 }
 
 bool ComputeWarnOnce(const char *kind, const char **warned, size_t &count, size_t capacity)

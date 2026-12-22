@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { judgeActorData, buildAcsActorDataPk3, FN, MAX_KEYS } from "../scenarios/acsactordata.mjs";
+import { refOf } from "../scenarios/acshandles.mjs";
 
 const WARN = 'fua_SetActorData: a ExplosiveBarrel already carries 64 keys, so "k64" was not set.';
 // [Doruk-Aksoy] Scripts see handles negated, as actor references.
-const FRIEND = -2, REMOVED = -2, SPAWNED = -((1 << 20) | 2);
+const FRIEND = refOf(2), REMOVED = refOf(2), SPAWNED = refOf(2, 1);
 const good = {
   d1: `${WARN}\nd1 1 3 3 1 -9 0 1 4 1 ${FRIEND} ${FRIEND} 0 0 ${MAX_KEYS} 0 1 9 5 0`,
   d2: `d2 -1 ${REMOVED} ${SPAWNED} 0`,

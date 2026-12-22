@@ -29,7 +29,7 @@ int GivenTid(int tid, const char *kind)
 {
 	const int given = ComputeGivenTid(tid);
 	if (given != tid && ComputeWarnOnce(kind, g_warned, g_warnedCount, kWarnKinds))
-		Printf("%s: a negative TID is an actor reference in FUA, so it was not given.\n", kind);
+		Printf("%s: a TID at or below %d is an actor reference in FUA, so it was not given.\n", kind, zx::acshandles::kRefMax);
 	return given;
 }
 

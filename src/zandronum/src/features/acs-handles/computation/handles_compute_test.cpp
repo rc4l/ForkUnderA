@@ -29,32 +29,31 @@ uint32_t Take(HandleTable &table, const void *actor)
 
 } // namespace
 
-TEST(AcsHandles, HandlesPackSlotAndGenerationWithBit31Clear)
+TEST(AcsHandles, HandlesPackSlotAndGenerationWithBit31ClearAndBit30Set)
 {
-	EXPECT_EQ(ComputeHandle(1, 0), 1);
-	EXPECT_EQ(ComputeHandle(5, 3), (3 << 20) | 5);
+	EXPECT_EQ(ComputeHandle(1, 0), (1 << 30) | 1);
+	EXPECT_EQ(ComputeHandle(5, 3), (1 << 30) | (3 << 19) | 5);
 	EXPECT_EQ(ComputeHandle(kMaxSlot, kMaxGeneration), INT32_MAX);
 	EXPECT_EQ(ComputeHandle(0, 4), 0);
 	EXPECT_EQ(ComputeHandle(kMaxSlot + 1, 0), 0);
 	EXPECT_EQ(ComputeHandle(1, kMaxGeneration + 1), 0);
-	EXPECT_EQ(ComputeHandleSlot((7 << 20) | 9), 9u);
-	EXPECT_EQ(ComputeHandleGeneration((7 << 20) | 9), 7u);
+	EXPECT_EQ(ComputeHandleSlot(ComputeHandle(9, 7)), 9u);
+	EXPECT_EQ(ComputeHandleGeneration(ComputeHandle(9, 7)), 7u);
+	EXPECT_EQ(ComputeHandleGeneration(INT32_MAX), kMaxGeneration);
 	EXPECT_EQ(ComputeHandleSlot(-5), 0u);
 	EXPECT_EQ(ComputeHandleGeneration(0), 0u);
 }
 
-// [Doruk-Aksoy] Scripts see the negated handle; either sign names the same slot, and INT32_MIN names none.
+// [Doruk-Aksoy] Scripts see the negated handle, always at or below kRefMax, so the negative TIDs above it stay free.
 TEST(AcsHandles, AReferenceIsTheNegatedHandle)
 {
-	EXPECT_EQ(ComputeRefOf(ComputeHandle(5, 3)), -((3 << 20) | 5));
+	EXPECT_EQ(ComputeRefOf(ComputeHandle(5, 3)), -((1 << 30) | (3 << 19) | 5));
 	EXPECT_EQ(ComputeRefOf(INT32_MAX), -INT32_MAX);
 	EXPECT_EQ(ComputeRefOf(0), 0);
 	EXPECT_EQ(ComputeRefOf(-7), 0);
-	EXPECT_EQ(ComputeHandleOfValue(-((3 << 20) | 5)), (3 << 20) | 5);
-	EXPECT_EQ(ComputeHandleOfValue((3 << 20) | 5), (3 << 20) | 5);
-	EXPECT_EQ(ComputeHandleOfValue(-INT32_MAX), INT32_MAX);
-	EXPECT_EQ(ComputeHandleOfValue(INT32_MIN), 0);
-	EXPECT_EQ(ComputeHandleOfValue(0), 0);
+	EXPECT_EQ(kRefMax, -1073741824);
+	EXPECT_LE(ComputeRefOf(ComputeHandle(1, 0)), kRefMax);
+	EXPECT_LE(ComputeRefOf(ComputeHandle(kMaxSlot, kMaxGeneration)), kRefMax);
 }
 
 TEST(AcsHandles, AReferenceResolvesAsItsHandleDoes)
@@ -63,6 +62,9 @@ TEST(AcsHandles, AReferenceResolvesAsItsHandleDoes)
 	const int32_t handle = table.HandleOf(Take(table, A));
 	EXPECT_EQ(table.Resolve(ComputeRefOf(handle)), A);
 	EXPECT_EQ(table.Resolve(INT32_MIN), nullptr);
+	// [Doruk-Aksoy] The same slot and generation without the marker is a TID, never this actor.
+	EXPECT_EQ(table.Resolve(handle ^ static_cast<int32_t>(kRefMarker)), nullptr);
+	EXPECT_EQ(table.Resolve(-(handle ^ static_cast<int32_t>(kRefMarker))), nullptr);
 	table.Release(ComputeHandleSlot(handle));
 	EXPECT_EQ(table.Resolve(ComputeRefOf(handle)), nullptr);
 }
@@ -225,7 +227,7 @@ TEST(AcsHandles, ResetStartsEveryGenerationOver)
 	table.Park(Take(table, C), 10);
 	table.Reset();
 	EXPECT_EQ(table.CountState(kSlotLive) + table.CountState(kSlotParked) + table.CountState(kSlotFree), 0u);
-	EXPECT_EQ(table.HandleOf(Take(table, D)), 1);
+	EXPECT_EQ(table.HandleOf(Take(table, D)), ComputeHandle(1, 0));
 }
 
 TEST(AcsHandles, AResetTableResolvesNoneOfItsOldSlots)

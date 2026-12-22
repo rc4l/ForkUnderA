@@ -33,13 +33,13 @@ them: there every call returns 0.</p>
 </blockquote>
 <blockquote>
 <p><strong>Breaking change: handles are negative.</strong> Every handle is now an
-<a href="#actor-references">actor reference</a>, a negative number. A script that tests <code>h &gt; 0</code> or
-<code>h &gt;= 1</code> to mean a valid handle now reads every handle as none. Test <code>h != 0</code>, or
-<code>fua_HandleValid( h )</code> to know the actor still exists.</p>
+<a href="#actor-references">actor reference</a>, a number at or below <code>FUA_REF_MAX</code> (-1073741824). A script that
+tests <code>h &gt; 0</code> or <code>h &gt;= 1</code> to mean a valid handle now reads every handle as none. Test
+<code>h != 0</code>, or <code>fua_HandleValid( h )</code> to know the actor still exists.</p>
 </blockquote>
 <p>A handle names one actor without a TID. It is an <code>int</code> a script can keep in any variable, pass to
-functions and compare, and it stays tied to that actor for the actor's whole life. Handles are negative,
-and a negative number in any TID argument names its actor: see <a href="#actor-references">Actor references</a>.</p>
+functions and compare, and it stays tied to that actor for the actor's whole life. Handles are at or below
+<code>FUA_REF_MAX</code>, and such a number in any TID argument names its actor: see <a href="#actor-references">Actor references</a>.</p>
 <table>
 <thead>
 <tr>
@@ -116,7 +116,7 @@ command, which also clears global variables) starts the handles over.</li>
 <li><strong>Hub maps.</strong> Leaving a map for another of its hub keeps its actors' handles: they read 0 while you
 are away and resolve again when you come back. Leaving the hub frees them.</li>
 <li><strong>Savegames</strong> keep every handle.</li>
-<li><strong>Limits.</strong> Up to 1,048,575 handles can be held at once. If that is ever reached, the handles of the
+<li><strong>Limits.</strong> Up to 524,287 handles can be held at once. If that is ever reached, the handles of the
 hub map visited longest ago are freed first, with a console warning; with none to free, new requests
 return 0 and print an error.</li>
 </ul>
@@ -132,12 +132,16 @@ return 0 and print an error.</li>
 }
 </code></pre>
 <ul>
-<li><strong>Handles are negative.</strong> Positive TIDs mean what they always did, and 0 is still the activator where it
-was. A stale handle names no actor, as a TID nobody carries does.</li>
-<li><strong>No actor takes a negative TID.</strong> <code>Thing_ChangeTID</code>, <code>Spawn</code>, <code>A_SpawnItemEx</code> and every other
-function that gives a TID gives none for a negative one, with one console warning a map.
+<li><strong>References are at or below <code>FUA_REF_MAX</code></strong> (-1073741824). Every other TID means what it always
+did, negative ones included, and 0 is still the activator where it was. A stale handle names no actor, as a TID
+nobody carries does.</li>
+<li><strong>Tell a reference from a TID with <code>fua_IsRef( value )</code>.</strong> Through zt-bcc's <code>zcommon.h</code> it is a
+macro, the same as <code>value &lt;= FUA_REF_MAX</code>; ACC, and a zt-bcc script that only <code>#import</code>s
+<code>zcommon.bcs</code>, call a function instead. Never test <code>value &lt; 0</code>: a negative number can be a TID.</li>
+<li><strong>No actor takes a TID at or below <code>FUA_REF_MAX</code>.</strong> <code>Thing_ChangeTID</code>, <code>Spawn</code>,
+<code>A_SpawnItemEx</code> and every other function that gives a TID gives none for one, with one console warning a map.
 <strong>FUA behaviour:</strong> Zandronum and UZDoom give it. Hexen-format maps store TIDs as 16-bit signed numbers, so a
-thing there with a TID over 32767 loads with none.</li>
+thing there with a TID outside -32768 to 32767 loads with another.</li>
 <li><strong><code>ActivatorRef()</code> is as cheap as <code>ActivatorTID()</code></strong> under zt-bcc's <code>-target fua</code>, which writes it
 as an instruction of its own. <code>fua_ActivatorRef()</code> pays a function call.</li>
 </ul>

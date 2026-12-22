@@ -1731,9 +1731,14 @@ public:
 	}
 	AActor *Next ()
 	{
-		// [Doruk-Aksoy] features/actor-refs: a negative id is a reference, resolved inline with no call, whose one actor cycles with NULL as a TID's chain does.
+		// [Doruk-Aksoy] features/actor-refs: an id at or below kRefMax is a reference, resolved inline with no call, whose one actor cycles with NULL as a TID's chain does.
 		if (id <= 0)
-			return base = id == 0 || base != NULL ? NULL : static_cast<AActor *> (const_cast<void *> (zx::acshandles::detail::g_table.Resolve (id)));
+		{
+			if (id <= zx::acshandles::kRefMax)
+				return base = base != NULL ? NULL : static_cast<AActor *> (const_cast<void *> (zx::acshandles::detail::g_table.Resolve (id)));
+			if (id == 0)
+				return NULL;
+		}
 		if (!base)
 			base = hash[AActor::TIDHASH (id)];
 		else

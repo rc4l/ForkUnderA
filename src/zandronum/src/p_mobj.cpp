@@ -4247,7 +4247,7 @@ void AActor::RemoveFromHash ()
 bool P_IsTIDUsed(int tid)
 {
 	// [Doruk-Aksoy] features/actor-refs: a reference is in use while its actor lives.
-	if (tid < 0)
+	if (zx::actorrefs::ComputeIsRef(tid))
 		return zx::actorrefs::ActorOfRef(tid) != NULL;
 	AActor *probe = AActor::TIDHash[AActor::TIDHASH (tid)];
 	while (probe != NULL)
