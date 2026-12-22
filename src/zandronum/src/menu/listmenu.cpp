@@ -47,6 +47,7 @@
 #include "features/updater/computation/notice_compute.h"      // [rc4l] tested focus state machine
 #include "features/global-header/computation/globalheader_compute.h" // [rc4l] where the top row is
 #include "features/global-header/zx_globalheader.h"                  // [rc4l] does the bar hold the arrows?
+#include "features/global-header/computation/menuaction_compute.h"   // [Doruk-Aksoy] fua_Continue items that hide
 #include "features/listmenu-size/computation/listmenusize_compute.h"   // [Doruk-Aksoy] MENUDEF Size
 
 // [Doruk-Aksoy] The canvas of the list menu being drawn, which its items draw on.
@@ -341,8 +342,25 @@ void DListMenu::Ticker ()
 //
 //=============================================================================
 
+// [Doruk-Aksoy] Items opening fua_Continue or fua_Disconnect show only while that action is there, and the cursor leaves one that hides.
+static void RefreshFuaActionItems(FListMenuDescriptor *desc)
+{
+	TArray<bool> selectable;
+	for (unsigned i = 0; i < desc->mItems.Size(); i++)
+	{
+		FListMenuItem *item = desc->mItems[i];
+		const char *action = item->GetAction(NULL).GetChars();
+		if (zx::ComputeMenuActionFromName(action) != zx::MenuAction::None)
+			item->mEnabled = !zx::GlobalHeader_HidesMenuItem(action);
+		selectable.Push(item->Selectable());
+	}
+	if (selectable.Size() > 0)
+		desc->mSelectedItem = zx::ComputeSelectableFrom(&selectable[0], int(selectable.Size()), desc->mSelectedItem);
+}
+
 void DListMenu::Drawer ()
 {
+	RefreshFuaActionItems(mDesc);
 	g_listCanvas = zx::listmenusize::ComputeListMenuCanvas(mDesc->mVirtWidth, mDesc->mVirtHeight);
 	for(unsigned i=0;i<mDesc->mItems.Size(); i++)
 	{
@@ -758,7 +776,8 @@ FName FListMenuItemSelectable::GetAction(int *pparam)
 
 bool FListMenuItemSelectable::CheckHotkey(int c) 
 { 
-	return c == tolower(mHotkey); 
+	// [Doruk-Aksoy] A disabled item, a hidden fua_Continue among them, never takes its hotkey.
+	return mEnabled && c == tolower(mHotkey);
 }
 
 bool FListMenuItemSelectable::MouseEvent(int type, int x, int y)

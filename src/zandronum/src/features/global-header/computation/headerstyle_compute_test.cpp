@@ -122,6 +122,7 @@ TEST(HeaderStyle, TheDocumentedExampleIsTheDefaultLook)
 {
 	// [Doruk-Aksoy] The example in docs/modding/lumps/FUAHEADR.html, which says copying it changes nothing.
 	const HeaderStyle s = Apply(
+		"visible true\n"
 		"zoom 125\n"
 		"bar { top \"1A1B26\" 0.886 bottom \"0C0C13\" 0.94 edge \"788CC8\" 0.75 }\n"
 		"pill normal { top \"26263E\" 0.745 bottom \"13132B\" 0.804 text \"Gray\" }\n"
@@ -537,4 +538,20 @@ TEST(HeaderStyle, TilesAreScaledToTheBarsHeightAndNeverVanish)
 	EXPECT_EQ(ComputeHeaderTileWidth(64, 0, 48), 1);
 	EXPECT_EQ(ComputeHeaderTileWidth(0, 32, 48), 1);
 	EXPECT_EQ(ComputeHeaderTileWidth(64, 32, 0), 1);
+}
+
+// ---------------------------------------------------------------- visibility
+
+TEST(HeaderStyle, AHiddenBarMovesNoMenuDown)
+{
+	const HeaderMetrics m = DefaultHeaderMetrics();
+	const HeaderStyle shown = ComputeDefaultHeaderStyle();
+	EXPECT_TRUE(shown.visible);
+	EXPECT_EQ(zx::ComputeStyledMenuClearance(shown, m), MenuClearanceY(m));
+
+	const HeaderStyle hidden = Apply("visible false");
+	EXPECT_FALSE(hidden.visible);
+	EXPECT_EQ(zx::ComputeStyledMenuClearance(hidden, m), 0);
+
+	EXPECT_EQ(Reject("visible maybe").message, "'maybe' is not true or false");
 }

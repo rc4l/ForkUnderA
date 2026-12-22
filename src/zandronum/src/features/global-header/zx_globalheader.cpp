@@ -14,6 +14,7 @@
 #include "features/global-header/computation/globalheader_compute.h"
 #include "features/global-header/computation/headerreach_compute.h"
 #include "features/global-header/computation/headerstyle_compute.h"
+#include "features/global-header/computation/menuaction_compute.h"
 #include "features/net/zx_offline.h"   // [rc4l] OfflineLaunch
 #include "features/global-header/computation/menuresume_compute.h"
 #include "features/server-browser/browser.h"
@@ -597,6 +598,10 @@ bool GlobalHeader_IsShown( )
 	// whatever else is going on. Asked in ONE place so the drawing, the arrows and the pointer cannot
 	// disagree about whether the bar exists: an invisible bar that still swallows Up is worse than a
 	// visible one that misbehaves.
+	// [Doruk-Aksoy] A mod that hid the bar puts its tabs in its own menus instead (GlobalHeader_RunMenuAction).
+	if ( !g_Style.visible )
+		return false;
+
 	const DMenu *menu = DMenu::CurrentMenu;
 	if ( menu == NULL )
 		return true;
@@ -705,19 +710,21 @@ int GlobalHeader_ScreenBottom( )
 {
 	// Real pixels, not virtual: the callers are drawing chrome of their own against the bar's edge,
 	// and they work in the screen's own coordinates rather than ours.
-	return ToScreenY( StyledMetrics( ).barH );
+	return g_Style.visible ? ToScreenY( StyledMetrics( ).barH ) : 0;
 }
 
 //*****************************************************************************
 //
 int GlobalHeader_MenuOffsetY( )
 {
-	return MenuClearanceY( StyledMetrics( ));
+	return ComputeStyledMenuClearance( g_Style, StyledMetrics( ));
 }
 
 void GlobalHeader_ShiftMenusDown( )
 {
 	const int off = GlobalHeader_MenuOffsetY( );
+	if ( off == 0 )
+		return;
 
 	TMap<FName, FMenuDescriptor *>::Iterator it( MenuDescriptors );
 	TMap<FName, FMenuDescriptor *>::Pair *pair;
@@ -837,6 +844,34 @@ void GlobalHeader_LoadStyle( )
 	g_TipFont = LoadStyleFont( style.tipFont );
 	g_Style = style;
 	g_StyledMetrics = ComputeStyledHeaderMetrics( g_Style, TallestLabel( ));
+}
+
+bool GlobalHeader_RunMenuAction( const char *menuName )
+{
+	const MenuAction action = ComputeMenuActionFromName( menuName );
+	if ( action == MenuAction::None )
+		return false;
+
+	// [Doruk-Aksoy] Refused out loud, as the bar refuses Play Online in an offline launch, and Continue when it is not there.
+	const bool bAvailable = ( action == MenuAction::PlayOnline )
+		? PlayOnlineSelectable( Reach( ))
+		: ComputeMenuActionShown( action, Continue_IsShown( ), Continue_IsDisconnect( ));
+	if ( !bAvailable )
+	{
+		S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
+		return true;
+	}
+
+	if ( action == MenuAction::PlayOnline )
+		M_SetMenu( FName( "ZA_Browser" ), -1 );
+	else
+		Continue_Activate( );
+	return true;
+}
+
+bool GlobalHeader_HidesMenuItem( const char *actionName )
+{
+	return !ComputeMenuActionShown( ComputeMenuActionFromName( actionName ), Continue_IsShown( ), Continue_IsDisconnect( ));
 }
 
 bool GlobalHeader_HasFocus( )
