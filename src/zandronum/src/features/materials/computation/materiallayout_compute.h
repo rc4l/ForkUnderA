@@ -57,6 +57,12 @@ MaterialDraw ComputeMaterialDraw(int warp, bool canvas, int shaderIndex, int fir
 // [rc4l] Whether a sprite's material may take the one-texel frame: only a plain one, and not when its brightmap is another size.
 bool ComputeMaterialExpands(MaterialDraw draw, bool brightmapSizeDiffers);
 
+// [Doruk-Aksoy] What a framed sprite's layers allow its crop: none with no layer at all, with its brightmap cut to the same crop when that is its one layer, else no crop.
+enum SpriteCropLayers { kCropRefused = 0, kCropPlain, kCropWithBrightmap };
+SpriteCropLayers ComputeSpriteCropLayers(int shaderIndex, int layerCount, bool hasBrightmap, bool layerIsBrightmap);
+// [Doruk-Aksoy] True when two crops are the same rectangle.
+bool ComputeSameCrop(const int a[4], const int b[4]);
+
 }} // namespace zx::materials
 
 #endif // ZX_MATERIALLAYOUT_COMPUTE_H

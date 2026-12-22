@@ -766,8 +766,9 @@ bool MaterialIsMasked(const void *materialPtr)
 DIAG_ONLY_CCMD(fua_dg_sprite_crops)
 {
 	size_t framed = 0, cropped = 0;
-	const int count = zx::materials::CroppedSpriteBytes(framed, cropped);
-	Printf("sprite crops: %d materials, framed %.1f MB, cropped %.1f MB\n", count, framed / (1024.0 * 1024.0), cropped / (1024.0 * 1024.0));
+	int brightmaps = 0;
+	const int count = zx::materials::CroppedSpriteBytes(framed, cropped, brightmaps);
+	Printf("sprite crops: %d materials (%d brightmaps), framed %.1f MB, cropped %.1f MB\n", count, brightmaps, framed / (1024.0 * 1024.0), cropped / (1024.0 * 1024.0));
 }
 
 DIAG_ONLY_CCMD(fua_dg_texalpha)

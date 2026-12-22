@@ -48,6 +48,7 @@
 #include "g_level.h"
 #include "s_sound.h"
 #include "p_acs.h"
+#include "mcp_acsprofile.h"   // [MGOOOOOO] perf.acsprofile's split by caller
 #include "p_saveg.h"
 #include "p_lnspec.h"
 #include "p_enemy.h"
@@ -2150,6 +2151,7 @@ bool FBehavior::StaticCheckAllGood ()
 
 void FBehavior::StaticUnloadModules ()
 {
+	MCP_AcsCaller_Forget(); // [MGOOOOOO] perf.acsprofile's split names these modules, which go now
 	for (unsigned int i = StaticModules.Size(); i-- > 0; )
 	{
 		delete StaticModules[i];
@@ -10128,6 +10130,7 @@ int DLevelScript::RunScript ()
 	int resultValue = 1;
 	bool bIsFirstTic = false; // [AK]
 	bool isEventScript = false; // [Doruk-Aksoy] looked up once on the first tic, which is the only tic SetResultValue asks
+	const PClass *fuaCaller = MCP_AcsCaller_On() && activator != NULL ? activator->GetClass() : NULL; // [MGOOOOOO] the class perf.acsprofile credits this run to, as the run starts
 
 	if (InModuleScriptNumber >= 0)
 	{
@@ -14062,6 +14065,7 @@ scriptwait:
 		if (scriptptr != nullptr)
 		{
 			scriptptr->ProfileData.AddRun(runaway);
+			MCP_AcsCaller_AddRun(activeBehavior, InModuleScriptNumber, fuaCaller, runaway); // [MGOOOOOO] the same run, split by caller for perf.acsprofile (no-op unless FUA_MCP_BRIDGE)
 		}
 		else
 		{

@@ -201,7 +201,7 @@ const USAGE = `fuactl <command>
   screen --port P [--token T] [--seconds N] [--orbit DEG] [--period S] [--class WINDOWCLASS] [--pid N]   what reaches the screen of a running instance (Windows): new images shown, refreshes repeated and stalls a second, from the compositor's own frames, with the aim orbiting so every refresh should bring a new image; with the engine's own frames lined up against them, how old each image's content was when it was seen and how much that changed (judder)
   fps --map M [--iwad W] [--file a.wad,...] [--modes vulkan,opengl] [--res WxH] [--rounds N] [--frames N] [--warmup N] [--vsync] [--sample SEC] [--no-shot] [--engine PATH] [--port P] [--cvar k=v] [--label L]   frame rate on Vulkan and on OpenGL, each a locked launch of its own, one at a time; notes a median that sits on a display refresh
   ticprof --port P [--tics N]          per-tic sim phase split (P_Ticker / thinkers / effects / specials)
-  simtrace --port P [--token T] --out FILE [--tics N]   each tic's fingerprint and every damage, kill and spawn for the next N tics (sim.trace), into FILE; +fua_simtrace N FILE on a launch traces from its first tic
+  simtrace --port P [--token T] --out FILE [--tics N] [--journal]   each tic's fingerprint and every damage, kill and spawn for the next N tics (sim.trace), into FILE; --journal adds each actor's looks and end and each hit's outcome; +fua_simtrace N FILE [journal] on a launch traces from its first tic
   tracediff A B   where two sim traces part: the first tic whose fingerprint differs and the first event that moved; exit 1 when they differ
   fixture record|trace|check|pictures|copycheck|seencheck|hudcheck|seamcheck|prescancheck|savecompat [NAME ...] [--engine PATH] [--before PATH] [--store DIR] [--cvar k=v,...] [--update] [--out FILE] [--tolerance T]   the game-thread fixture set (fixtures.mjs: a generated map with every tricky ingredient, stock maps, Sunder MAP11): record each one's ticcmd demo (a played one, a person's game kept in tools/fuactl/fixtures, is left as it is), trace its playback tic by tic, hold each trace to its saved baseline, capture its views at a fixed tic and hold each to a saved PNG (largest 16-pixel block within T, default 2), or play it with the render copy held to the live game (fua_copy_check), or the seen bits counted on Vulkan alone (seencheck), or the HUD the handoff recorded held to the live one at three paused tics (hudcheck), or no seam entered by a thread its owner does not allow (seamcheck), or each fill the tic's end scan spared held to the whole-map scan with tics on the game thread (prescancheck), or a save each of --before and --engine writes loaded by both and their traces held together (savecompat); the first check or pictures run saves the baseline, exit 1 on a difference; demos and baselines live in ~/.forkundera/fixtures, a played fixture's demo in tools/fuactl/fixtures; FUACTL_TIMEOUT_SCALE=N stretches every wait for a slower engine, such as one built with ThreadSanitizer
   bench --port P --scenario F.json [--runs N] [--metric total.p99_ms]   repeat a scenario, report median + spread, discard runs whose expectations failed
@@ -912,12 +912,12 @@ async function main() {
       break;
     }
     case "simtrace": {
-      if (!flags.port || !flags.out) { console.error("usage: fuactl simtrace --port P [--token T] --out FILE [--tics N]"); process.exit(2); }
+      if (!flags.port || !flags.out) { console.error("usage: fuactl simtrace --port P [--token T] --out FILE [--tics N] [--journal]"); process.exit(2); }
       const tics = num(flags.tics) ?? 350;
       const out = path.resolve(String(flags.out));
       const report = await withUi(flags, async (c) => {
         const done = c.waitEvent("trace", 60000 + tics * 200);
-        await c.rpc("sim.trace", { tics, path: out });
+        await c.rpc("sim.trace", { tics, path: out, journal: flags.journal === true });
         return done;
       });
       console.log(JSON.stringify(report));
