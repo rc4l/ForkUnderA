@@ -167,14 +167,18 @@ namespace zx { namespace netsnapshot {
 // a threshold of 0), not smoothed as extrapolated, and not a walking step to
 // draw raw: bRawWalk names a monster under nomonsterinterpolation, whose steps
 // stock's P_Move draws raw only when it walks, so only with no wire velocity.
-// [Kaori-Chani] Whether a left mirror stands where it goes: its render time at its last position
-// and its offset under SNAP_LEAVE_LANDED_UNITS.
-bool ComputeLeaveLanded(unsigned int posAheadMS, double owedUnits);
+// [Kaori-Chani] Whether a left mirror stands where it goes: its render time at its last position,
+// and its offset and its drawn place's distance from there under SNAP_LEAVE_LANDED_UNITS.
+bool ComputeLeaveLanded(unsigned int posAheadMS, double owedUnits, double drawnOffUnits);
 
 // [Kaori-Chani] Whether a left mirror waits: one not yet held until landed, one held until it drew
 // a frame landed or its render delay at the leave (capped) and SNAP_LEAVE_HOLD_TICS pass.
-bool ComputeLeaveHolds(bool bHeld, unsigned int posAheadMS, double owedUnits, unsigned int heldMS,
-	unsigned int delayMS, int ticRate, unsigned int landedFrames);
+bool ComputeLeaveHolds(bool bHeld, unsigned int posAheadMS, double owedUnits, double drawnOffUnits,
+	unsigned int heldMS, unsigned int delayMS, int ticRate, unsigned int landedFrames);
+
+// [Kaori-Chani] How far, in units, a mirror the copy draws from prev to pos over its tic stands
+// from at, the farther of the two.
+double ComputeLeaveDrawnOff(const fixed_t prev[3], const fixed_t pos[3], const fixed_t at[3]);
 
 bool ComputeSmoothSlides(const SnapSmooth & s, const SnapSmoothIn & pose,
 	const SnapSmoothCfg & cfg, bool bRawWalk);

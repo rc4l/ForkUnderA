@@ -1295,13 +1295,14 @@ collapsed.
 **Presence at departure waits for the render time and the smoothing.** A leave applied on arrival
 made a ghost drawn behind its newest record vanish before reaching its final drawn position, a
 smoothed one about a tic early. Only the animation clock stands at the newest tic less one when a
-leave arrives; a position is drawn at the render time, behind it. So a left ghost keeps its
-history and its mirror is posed each frame at the render time, as a present one is, never past
-its newest record (`SampleGhostLeft`), folding its carried smoothing in place, since no packet
-folds it again and a step it never folded would otherwise start again in each frame's copy. It
-runs nothing, and goes once the render time has reached its last position and its offset has
-landed, with a frame drawn there, or after its render delay at the leave (at most
-`SNAP_LEAVE_DELAY_TICS`, 35) and `SNAP_LEAVE_HOLD_TICS` (4); one owing nothing at its last
+leave arrives; a position is drawn at the render time, behind it. So a left ghost keeps its history
+and its mirror is posed each frame at the render time, as a present one is, never past its newest
+record (`SampleGhostLeft`), folding its carried smoothing in place, since no packet folds it again
+and a step it never folded would otherwise start again in each frame's copy. It runs nothing, and
+goes once the render time has reached its last position and its offset and its drawn place have
+landed (pose 6: a burst can leave a slider short of records it never visited present, and it slides
+home as its present neighbours do), with a frame drawn there, or after its render delay at the leave
+(at most `SNAP_LEAVE_DELAY_TICS`, 35) and `SNAP_LEAVE_HOLD_TICS` (4); one owing nothing at its last
 position goes on arrival, and an enter for its id ends the hold at once, as the id can be reused
 within it (B.21, 4c).
 **A teleport is an event** (`SNAPEV_TELEPORT`, 4c), not the dormant bit,

@@ -148,18 +148,18 @@ TEST(SnapshotSmooth, ATeleportUnderTheLimitLandsWhicheverCameLast)
 // or whose render time stands short of it, waits until it drew a frame landed, or the hold's cap.
 TEST(SnapshotSmooth, ALeftMirrorWaitsOnlyWhileItsSmoothingOwes)
 {
-	EXPECT_FALSE(ComputeLeaveHolds(false, 0, 0.0, 0, 0, TICRATE, 0)) << "nothing owed";
-	EXPECT_FALSE(ComputeLeaveHolds(false, 0, SNAP_LEAVE_LANDED_UNITS, 0, 0, TICRATE, 0));
-	EXPECT_TRUE(ComputeLeaveHolds(false, 0, 5.0, 0, 0, TICRATE, 0));
-	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 5.0, 50, 0, TICRATE, 0)) << "still gliding";
-	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 0.0, 60, 0, TICRATE, 0)) << "landed, not drawn";
-	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 0.0, 70, 0, TICRATE, 1)) << "drawn landed";
+	EXPECT_FALSE(ComputeLeaveHolds(false, 0, 0.0, 0.0, 0, 0, TICRATE, 0)) << "nothing owed";
+	EXPECT_FALSE(ComputeLeaveHolds(false, 0, SNAP_LEAVE_LANDED_UNITS, 0.0, 0, 0, TICRATE, 0));
+	EXPECT_TRUE(ComputeLeaveHolds(false, 0, 5.0, 0.0, 0, 0, TICRATE, 0));
+	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 5.0, 0.0, 50, 0, TICRATE, 0)) << "still gliding";
+	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 0.0, 0.0, 60, 0, TICRATE, 0)) << "landed, not drawn";
+	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 0.0, 0.0, 70, 0, TICRATE, 1)) << "drawn landed";
 	const unsigned int cap = SNAP_LEAVE_HOLD_TICS * 1000 / TICRATE;
-	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 5.0, cap - 1, 0, TICRATE, 0));
-	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 5.0, cap, 0, TICRATE, 0)) << "at the cap";
-	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 5.0, 0, 0, 0, 0)) << "no tic rate";
-	EXPECT_TRUE(ComputeLeaveLanded(0, SNAP_LEAVE_LANDED_UNITS));
-	EXPECT_FALSE(ComputeLeaveLanded(1, 0.0));
+	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 5.0, 0.0, cap - 1, 0, TICRATE, 0));
+	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 5.0, 0.0, cap, 0, TICRATE, 0)) << "at the cap";
+	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 5.0, 0.0, 0, 0, 0, 0)) << "no tic rate";
+	EXPECT_TRUE(ComputeLeaveLanded(0, SNAP_LEAVE_LANDED_UNITS, 0.0));
+	EXPECT_FALSE(ComputeLeaveLanded(1, 0.0, 0.0));
 }
 
 // [Kaori-Chani] A leave arriving while the render time stands a record behind holds the mirror,
@@ -167,16 +167,17 @@ TEST(SnapshotSmooth, ALeftMirrorWaitsOnlyWhileItsSmoothingOwes)
 TEST(SnapshotSmooth, ALeaveBeforeTheRenderTimeReachesTheLastRecordWaitsForIt)
 {
 	const unsigned int tic = 1000 / TICRATE;
-	EXPECT_TRUE(ComputeLeaveHolds(false, tic, 0.0, 0, 0, TICRATE, 0)) << "a record behind";
-	EXPECT_TRUE(ComputeLeaveHolds(true, tic / 2, 0.0, tic / 2, tic, TICRATE, 0)) << "reaching it";
-	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 0.0, tic, tic, TICRATE, 0)) << "reached, not drawn";
-	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 0.0, tic + 5, tic, TICRATE, 1)) << "drawn there";
+	EXPECT_TRUE(ComputeLeaveHolds(false, tic, 0.0, 0.0, 0, 0, TICRATE, 0)) << "a record behind";
+	EXPECT_TRUE(ComputeLeaveHolds(true, tic / 2, 0.0, 0.0, tic / 2, tic, TICRATE, 0))
+		<< "reaching it";
+	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 0.0, 0.0, tic, tic, TICRATE, 0)) << "reached, not drawn";
+	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 0.0, 0.0, tic + 5, tic, TICRATE, 1)) << "drawn there";
 	const unsigned int cap = tic + SNAP_LEAVE_HOLD_TICS * 1000 / TICRATE;
-	EXPECT_TRUE(ComputeLeaveHolds(true, 3, 0.0, cap - 1, tic, TICRATE, 0)) << "with the delay";
-	EXPECT_FALSE(ComputeLeaveHolds(true, 3, 0.0, cap, tic, TICRATE, 0)) << "at it";
+	EXPECT_TRUE(ComputeLeaveHolds(true, 3, 0.0, 0.0, cap - 1, tic, TICRATE, 0)) << "with the delay";
+	EXPECT_FALSE(ComputeLeaveHolds(true, 3, 0.0, 0.0, cap, tic, TICRATE, 0)) << "at it";
 	const unsigned int most = (SNAP_LEAVE_DELAY_TICS + SNAP_LEAVE_HOLD_TICS) * 1000 / TICRATE;
-	EXPECT_TRUE(ComputeLeaveHolds(true, 9999, 0.0, most - 2, 9999, TICRATE, 0));
-	EXPECT_FALSE(ComputeLeaveHolds(true, 9999, 0.0, most, 9999, TICRATE, 0)) << "delay capped";
+	EXPECT_TRUE(ComputeLeaveHolds(true, 9999, 0.0, 0.0, most - 2, 9999, TICRATE, 0));
+	EXPECT_FALSE(ComputeLeaveHolds(true, 9999, 0.0, 0.0, most, 9999, TICRATE, 0)) << "delay capped";
 }
 
 // [Kaori-Chani] A chain that never folded its newest record restarts that step in every copy,
@@ -1372,4 +1373,26 @@ TEST(SnapshotSmooth, AFramePoseCellEndsWithTheRecordsItMissed)
 	c.posedMissed = 5;
 	EXPECT_TRUE(ComputePoseCellText(c, SNAP_POSE_LEAVE, text, sizeof(text)));
 	EXPECT_NE(nullptr, strstr(text, " | records missed: 0 drawn, 5 posed"));
+}
+
+// [Kaori-Chani] A left mirror drawn away from where its hold puts it, at its blend's start or end,
+// is not landed, so one arriving with its sample at the newest record waits for its drawn place.
+TEST(SnapshotSmooth, ALeftMirrorDrawnShortOfItsRecordWaits)
+{
+	const fixed_t at[3] = { (fixed_t)(1432 * U), (fixed_t)(128 * U), (fixed_t)0 };
+	const fixed_t shortOf[3] = { (fixed_t)(1352 * U), (fixed_t)(128 * U), (fixed_t)0 };
+	const fixed_t above[3] = { (fixed_t)(1432 * U), (fixed_t)(128 * U), (fixed_t)(3 * U) };
+	EXPECT_DOUBLE_EQ(80.0, ComputeLeaveDrawnOff(shortOf, at, at)) << "its blend's start short";
+	EXPECT_DOUBLE_EQ(80.0, ComputeLeaveDrawnOff(at, shortOf, at)) << "its blend's end short";
+	EXPECT_DOUBLE_EQ(3.0, ComputeLeaveDrawnOff(at, above, at));
+	EXPECT_DOUBLE_EQ(0.0, ComputeLeaveDrawnOff(at, at, at));
+
+	EXPECT_FALSE(ComputeLeaveLanded(0, 0.0, 80.0));
+	EXPECT_TRUE(ComputeLeaveLanded(0, 0.0, SNAP_LEAVE_LANDED_UNITS));
+	EXPECT_TRUE(ComputeLeaveHolds(false, 0, 0.0, 80.0, 0, 0, TICRATE, 0)) << "the burst's leave";
+	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 0.0, 20.0, 30, 0, TICRATE, 0)) << "still sliding";
+	EXPECT_TRUE(ComputeLeaveHolds(true, 0, 0.0, 0.0, 60, 0, TICRATE, 0)) << "home, not drawn";
+	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 0.0, 0.0, 70, 0, TICRATE, 1)) << "drawn home";
+	const unsigned int cap = SNAP_LEAVE_HOLD_TICS * 1000 / TICRATE;
+	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 0.0, 80.0, cap, 0, TICRATE, 0)) << "at the cap";
 }

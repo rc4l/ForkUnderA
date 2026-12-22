@@ -802,16 +802,16 @@ counts nothing), holds an extrapolated one at its trace's wall stop or, nearer, 
 its cap, which the trace's actors' scan went as far as (`ComputeStopClamp`), or at its newest record
 where no fill traced that record, folds it on a copy of its smoothing, and holds an extrapolated one
 to the fill's floor or ceiling. It writes a held leave's record there (`PoseRecord`, its angle the
-fill's), which the fill's hold otherwise draws a tic at a time; the drifting mirrors are only
-measured, the fill's anchor drawing them. With `fua_snap_stats` on it measures where the frame's
-blend draws the record (`ComputePoseMeasure`), counting by kind the frames a mirror's pose moved and
-those it was drawn where the last frame drew it, and the drawn place's distance from its pose,
-beside the fill's own counts by kind: its visits, those whose quiet sample failed, and those
-anchored, of which the blend gave up in a tic's last sixteenth (`ComputeAnchorStart`), and the
-frames it held at a trace's reach or at an untraced record, and the records the last fill didn't
-hold for the measure or the write. The `[snap] frame pose` lines give them (`ComputePoseCellText`),
-after the frames, the mirrors a frame and the time a frame; `ghost/frame_pose` times it and
-`ghost/frame_posed` counts the leaves it posed.
+fill's), which the fill's hold otherwise draws a tic at a time, but not one that slides home on the
+copy; the drifting mirrors are only measured, the fill's anchor drawing them. With `fua_snap_stats`
+on it measures where the frame's blend draws the record (`ComputePoseMeasure`), counting by kind the
+frames a mirror's pose moved and those it was drawn where the last frame drew it, and the drawn
+place's distance from its pose, beside the fill's own counts by kind: its visits, those whose quiet
+sample failed, and those anchored, of which the blend gave up in a tic's last sixteenth
+(`ComputeAnchorStart`), and the frames it held at a trace's reach or at an untraced record, and the
+records the last fill didn't hold for the measure or the write. The `[snap] frame pose` lines give
+them (`ComputePoseCellText`), after the frames, the mirrors a frame and the time a frame;
+`ghost/frame_pose` times it and `ghost/frame_posed` counts the leaves it posed.
 
 ## The missile probe
 
@@ -1035,12 +1035,16 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   alike. A teleport the target reached and the ghost hasn't landed (`SnapSmooth`'s `teleportTic`)
   snaps, with its record's fold or on the frame its event came, and the slide refuses the step that
   crossed it (`ComputeSmoothSlides`).
-- `ComputeLeaveHolds`, `ComputeLeaveLanded`: whether a mirror whose ghost left waits, posed at
-  the render time by `SampleGhostLeft` and folding its carried smoothing in place: until its render
-  time reaches its last position (`posAheadMS` 0) and it owes at most `SNAP_LEAVE_LANDED_UNITS`,
-  then for a frame drawn there, at most its render delay at the leave (capped at
-  `SNAP_LEAVE_DELAY_TICS`) and `SNAP_LEAVE_HOLD_TICS` (4); one landed on arrival not at all. An
-  enter for its id ends the hold before the frame's loop.
+- `ComputeLeaveHolds`, `ComputeLeaveLanded`: whether a mirror whose ghost left waits, posed at the
+  render time by `SampleGhostLeft` and folding its carried smoothing in place: until its render time
+  reaches its last position (`posAheadMS` 0) and it owes at most `SNAP_LEAVE_LANDED_UNITS` and is
+  drawn that near where the hold puts it, at both ends of its blend (`ComputeLeaveDrawnOff`), since
+  a burst can leave a mirror drawn short of records it never visited present, then for a frame drawn
+  there, at most its render delay at the leave (capped at `SNAP_LEAVE_DELAY_TICS`) and
+  `SNAP_LEAVE_HOLD_TICS` (4); one landed on arrival not at all. An enter for its id ends the hold
+  before the frame's loop. One that slides goes on sliding home as a present slider does after the
+  same burst (`ComputeSlideFrame`: over a tic, snapping past the slide's reach), which the frame's
+  pose leaves to the copy; any other lands where its fold is.
   A present mirror made for an earlier occupancy of its id (`GhostOccupancy`) is remade there
   too, as a leave destroys it but with the id's legacy copy left to the new occupant.
 - `SnapSmoothCfg`: the thresholds (`fua_csnap_smooth_step`; `fua_csnap_smooth_nonballistic` for an

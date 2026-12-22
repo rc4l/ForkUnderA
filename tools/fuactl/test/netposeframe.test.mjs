@@ -5,8 +5,8 @@ import { PCD } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { WALKER_ED, GUNNER_ED, CHARGER_ED, ROOMS, GUNNER_X, GUNNER_YS, LEAVE_SPOTS, LEAVE_TID,
   STEPS, STEP, EVERY, LEAVE_AFTER, LEAVE_GAP, KINDS, REPORTED, STATS_S, TICRATE, CONFIGS, DECORATE,
-  SCRIPTS, buildPoseFrameMap, buildPoseFramePk3, readPose, judgePose }
-  from "../scenarios/netposeframe.mjs";
+  SCRIPTS, buildPoseFrameMap, buildPoseFramePk3, readPose, judgePose, readLeaves, judgeLeaves,
+  CYCLE_TICS, BURST_PING, BURST_MS } from "../scenarios/netposeframe.mjs";
 
 // [Kaori-Chani] The lines as this commit's engine prints them (ComputePoseCellText).
 const head = (frames, mirrors, ms) =>
@@ -66,8 +66,10 @@ test("the script spawns each leaver, steps them, removes them a tic on, and star
     PCD.GETACTORY, PCD.PUSHNUMBER, LEAVE_TID, PCD.GETACTORZ, PCD.PUSHNUMBER, 0]);
   assert.deepEqual(code.slice(-5), [PCD.DELAYDIRECT, LEAVE_GAP, PCD.GOTO, 8, PCD.TERMINATE]);
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.lag, c.serverCvars.fua_snap_nolegacy,
-    c.clientCvars.fua_csnap_smooth_entities]),
-    [["level3-lan-smoothall", undefined, 3, 2], ["level3-ping40-smoothall", "40", 3, 2]]);
+    c.clientCvars?.fua_csnap_smooth_entities, !!c.burst]),
+    [["level3-lan-smoothall", undefined, 3, 2, false],
+      ["level3-ping40-smoothall", "40", 3, 2, false],
+      ["level3-lan-burst", undefined, 3, undefined, true]]);
 });
 
 test("the frame pose lines are summed over the windows, each kind apart", () => {
@@ -130,4 +132,42 @@ test("pose 5's cells add the records the last fill lacked for the measure or the
   const k = readPose(line).kinds.leave;
   assert.deepEqual([k.heldReach, k.drawnMissed, k.posedMissed, k.frames], [0, 2, 3, 70]);
   assert.match(judgePose(readPose(line)).figures, /0 at the record, 2 draws and 3 poses missed, /);
+});
+
+// [Kaori-Chani] The leave log's lines as this commit's engine prints them.
+const leaveLine = (id, newest, drawn, way) => `leavelog: id ${id} leaves at tic 526: newest x `
+  + `${newest} at tic 525, renderMS 18000, posAheadMS 0, sampled x ${newest}, offset 0.00 (owed `
+  + `0.00), drawn off ${Math.abs(newest - drawn).toFixed(2)}, drawn x ${drawn}: ${way}`;
+const endLine = (id, way, x) => `leavelog: id ${id} hold ends (${way}) at tic 530 after 4 `
+  + `frames, last drawn x ${x}`;
+
+test("the burst holds each client's packets past a whole leaver cycle", () => {
+  assert.ok(BURST_MS > CYCLE_TICS * 1000 / TICRATE);
+  assert.ok(BURST_PING / 2 > BURST_MS, "each way's hold outlasts the burst");
+});
+
+test("the leave log is read in order, each hold's end matched to its leave", () => {
+  const leaves = readLeaves([leaveLine(147, "1432.00", "1352.00", "held"), "noise",
+    `[12:00:01] ${leaveLine(148, "1656.00", "1656.00", "never held")}`,
+    endLine(147, "landed", "1432.00"), endLine(149, "landed", "1.00")].join("\n"));
+  assert.deepEqual(leaves, [
+    { id: 147, newest: 1432, drawn: 1352, held: true, end: { way: "landed", x: 1432 } },
+    { id: 148, newest: 1656, drawn: 1656, held: false, end: null }]);
+});
+
+test("a client passes when every leave goes at its record, the burst's ones held home", () => {
+  const home = judgeLeaves(readLeaves([leaveLine(147, "1432.00", "1352.00", "held"),
+    endLine(147, "landed", "1432.00"), leaveLine(148, "1656.00", "1656.00", "never held")]
+    .join("\n")));
+  assert.deepEqual(home.faults, []);
+  assert.equal(home.figures, "2 leaves, 1 in the burst, 1 held");
+
+  const short = judgeLeaves(readLeaves(leaveLine(147, "1432.00", "1352.00", "never held")));
+  assert.deepEqual(short.faults, ["id 147 went 80.00 u from its record, never held"]);
+  const ended = judgeLeaves(readLeaves([leaveLine(147, "1432.00", "1352.00", "held"),
+    endLine(147, "the cap", "1412.00")].join("\n")));
+  assert.deepEqual(ended.faults, ["id 147's hold ended (the cap) 20.00 u short"]);
+  const none = judgeLeaves(readLeaves(leaveLine(148, "1656.00", "1656.00", "never held")));
+  assert.deepEqual(none.faults,
+    ["no leave was drawn half a step short, so the burst missed every leave"]);
 });

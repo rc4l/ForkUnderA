@@ -34,6 +34,10 @@ export const LEAVE_TID = 21, STEPS = 6, STEP = 20, EVERY = 4, LEAVE_AFTER = 1, L
 // the copy's own blend, never drifting, and is only reported.
 export const KINDS = ["missile", "charge", "leave"];
 export const REPORTED = ["walker", ...KINDS, "other"];
+// [Kaori-Chani] The burst: the clients' packets held each way past a leaver's cycle, released at
+// once, then the time the leaves after it get to end, and how near a leave must end to its record.
+export const CYCLE_TICS = STEPS * EVERY + LEAVE_AFTER + LEAVE_GAP;
+export const BURST_PING = 20000, BURST_MS = 2200, SETTLE_MS = 3500, LEAVE_TOL = 0.07;
 // [Kaori-Chani] fua_snap_stats's window, the windows read after one let pass, and the tic rate.
 export const STATS_S = 2, WINDOWS = 3, TICRATE = 35;
 // [Kaori-Chani] ACS's Spawn, which stock acs.mjs doesn't name, and its strings.
@@ -243,7 +247,77 @@ export function judgePose(pose, statsS = STATS_S) {
   return { faults, figures };
 }
 
-export async function judgeNetplay(set, label) {
+const LEAVE_LINE = new RegExp(String.raw`^(?:\[[\d:]+\] )?leavelog: id (\d+) leaves at tic .*?: `
+  + String.raw`newest x (-?[\d.]+) at tic .*, drawn x (-?[\d.]+): (held|never held)$`);
+const END_LINE = new RegExp(String.raw`^(?:\[[\d:]+\] )?leavelog: id (\d+) hold ends \((.+?)\) `
+  + String.raw`at tic .*, last drawn x (-?[\d.]+)$`);
+
+// [Kaori-Chani] A log's leaves in order from fua_csnap_leavelog: the id, its newest x, where it was
+// drawn as it left, whether it was held, and the way and last drawn x its hold ended at.
+export function readLeaves(text) {
+  const leaves = [], open = new Map();
+  for (const line of String(text ?? "").split(/\r?\n/)) {
+    const m = LEAVE_LINE.exec(line);
+    if (m) {
+      const leave = { id: Number(m[1]), newest: Number(m[2]), drawn: Number(m[3]),
+        held: m[4] === "held", end: null };
+      leaves.push(leave);
+      if (leave.held) open.set(leave.id, leave);
+      continue;
+    }
+    const e = END_LINE.exec(line);
+    if (e && open.has(Number(e[1]))) {
+      open.get(Number(e[1])).end = { way: e[2], x: Number(e[3]) };
+      open.delete(Number(e[1]));
+    }
+  }
+  return leaves;
+}
+
+// [Kaori-Chani] One client's faults over its leaves: one gone short of its record unheld, a hold
+// ended short of it, or no leave drawn half a step short, which only the burst makes.
+export function judgeLeaves(leaves) {
+  const faults = [];
+  const off = (l, x) => Math.abs(l.newest - x);
+  for (const l of leaves) {
+    if (!l.held && off(l, l.drawn) > LEAVE_TOL)
+      faults.push(`id ${l.id} went ${off(l, l.drawn).toFixed(2)} u from its record, never held`);
+    else if (l.end && off(l, l.end.x) > LEAVE_TOL)
+      faults.push(`id ${l.id}'s hold ended (${l.end.way}) ${off(l, l.end.x).toFixed(2)} u short`);
+  }
+  const burst = leaves.filter((l) => off(l, l.drawn) > STEP / 2).length;
+  if (!burst) faults.push("no leave was drawn half a step short, so the burst missed every leave");
+  const held = leaves.filter((l) => l.held).length;
+  return { faults, figures: `${leaves.length} leaves, ${burst} in the burst, ${held} held` };
+}
+
+// [Kaori-Chani] The burst config: every client's packets held past a cycle and released at once,
+// and each client's leaves after it judged; sent, as the leave log keeps the engine talking.
+export async function judgeBurst(set, label) {
+  for (const m of set.clients) {
+    for (const text of ["fua_client_gamethread 1", "cl_capfps 0", "fua_csnap_leavelog 1"])
+      await cap.send(m.c, text);
+  }
+  await cap.sleep(1000);
+  const from = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
+  await Promise.all(set.clients.map((m) => cap.send(m.c, `fua_net_fakeping ${BURST_PING}`)));
+  await cap.sleep(BURST_MS);
+  await Promise.all(set.clients.map((m) => cap.send(m.c, "fua_net_fakeping 0")));
+  await cap.sleep(SETTLE_MS);
+  const faults = [], figures = [];
+  for (const m of set.clients) {
+    const judged = judgeLeaves(readLeaves(readEngineLog(m.inst).slice(from.get(m))));
+    faults.push(...judged.faults.map((f) => `${who(m)}: ${f}`));
+    figures.push(`${who(m)}: ${judged.figures}`);
+    await cap.send(m.c, "fua_csnap_leavelog 0");
+    await cap.send(m.c, "fua_client_gamethread 0");
+  }
+  const res = result(label, faults, "every leave after the burst went at its record");
+  return { ...res, line: `${res.line} | ${figures.join(" || ")}` };
+}
+
+export async function judgeNetplay(set, label, { config } = {}) {
+  if (config?.burst) return judgeBurst(set, label);
   for (const m of set.clients) {
     await cap.exec(m.c, "fua_client_gamethread 1", { quietMs: 100 });
     await cap.exec(m.c, "cl_capfps 0", { quietMs: 100 });
@@ -275,7 +349,9 @@ export const CONFIGS = [
   { name: "level3-lan-smoothall", players: 1, observers: 1, serverCvars: AT3,
     clientCvars: SMOOTHED },
   { name: "level3-ping40-smoothall", players: 1, observers: 1, lag: "40", serverCvars: AT3,
-    clientCvars: SMOOTHED }];
+    clientCvars: SMOOTHED },
+  // [Kaori-Chani] At the default population, where a leaver slides as the runner's log had it.
+  { name: "level3-lan-burst", players: 1, observers: 1, serverCvars: AT3, burst: true }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netposeframe", wad: buildPoseFramePk3(),
   maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

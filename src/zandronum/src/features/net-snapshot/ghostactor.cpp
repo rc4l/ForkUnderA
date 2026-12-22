@@ -687,6 +687,7 @@ struct GhostPoseEntry
 	SnapPosedIn		in;
 	bool			bHaveLast;
 	fixed_t			lastPose[3], lastDrawn[3];
+	bool			bWrite;		// a held leave the frame poses, one not sliding
 };
 // [Kaori-Chani] The fill's pose list and the one before, which last places carry over from, with
 // the fill each id was last listed at and its place in that list.
@@ -805,6 +806,7 @@ struct GhostHeldLeave
 	unsigned int	landedFrames;
 	unsigned int	frames;
 	fixed_t			lastX;
+	bool			bSlides;	// slid home on the copy's blend, which the frame pose leaves alone
 };
 static TMap<unsigned int, GhostHeldLeave> g_heldLeaves;
 
@@ -6344,8 +6346,14 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 		fresh.landedFrames = 0;
 		fresh.frames = 0;
 		fresh.lastX = g_mirror[id]->x;
+		fresh.bSlides = false;
 		pHeld = &fresh;
 	}
+	AActor * const pActor = g_mirror[id];
+	// [Kaori-Chani] Whether it slides as a present one would, read before its fold as the frame's
+	// loop reads it.
+	const bool bSlides = (g_slideTic != NULL) && ghost_Slides(g_smooth[id], id, pose,
+		nomonsterinterpolation && ((pActor->GetDefault()->flags3 & MF3_ISMONSTER) != 0));
 	SnapSmooth chain = g_smooth[id];
 	fixed_t x = pose.x, y = pose.y, z = pose.z;
 	ghost_FoldCopy(chain, id, pose, renderMS, x, y, z);
@@ -6353,7 +6361,13 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 	const double dy = ((double)y - (double)pose.y) / 65536.0;
 	const double dz = ((double)z - (double)pose.z) / 65536.0;
 	const double owed = sqrt(dx * dx + dy * dy + dz * dz);
-	const bool bHolds = ComputeLeaveHolds(bHeld, pose.posAheadMS, owed,
+	// [Kaori-Chani] Where the copy draws it over its tic, against where the hold puts it, so one a
+	// burst left short of its newest record waits for its drawn place too.
+	const fixed_t at[3] = { x, y, z };
+	fixed_t pos[3] = { pActor->x, pActor->y, pActor->z };
+	fixed_t prev[3] = { pActor->PrevX, pActor->PrevY, pActor->PrevZ };
+	const double drawnOff = ComputeLeaveDrawnOff(prev, pos, at);
+	const bool bHolds = ComputeLeaveHolds(bHeld, pose.posAheadMS, owed, drawnOff,
 		renderMS - pHeld->startMS, pHeld->delayMS, TICRATE, pHeld->landedFrames);
 	if ((bHeld == false) && fua_csnap_leavelog)
 	{
@@ -6361,10 +6375,10 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 		int posTic = 0;
 		GhostNewestPos(id, newX, posTic);
 		Printf("leavelog: id %u leaves at tic %d: newest x %.2f at tic %d, renderMS %u, posAheadMS "
-			"%u, sampled x %.2f, offset %.2f (owed %.2f), drawn x %.2f: %s\n", id, gametic,
-			ghost_LogUnits(newX), posTic, renderMS, pose.posAheadMS, ghost_LogUnits(pose.x),
-			ghost_LogUnits(x - pose.x), owed, ghost_LogUnits(g_mirror[id]->x),
-			bHolds ? "held" : "never held");
+			"%u, sampled x %.2f, offset %.2f (owed %.2f), drawn off %.2f, drawn x %.2f: %s\n", id,
+			gametic, ghost_LogUnits(newX), posTic, renderMS, pose.posAheadMS,
+			ghost_LogUnits(pose.x), ghost_LogUnits(x - pose.x), owed, drawnOff,
+			ghost_LogUnits(g_mirror[id]->x), bHolds ? "held" : "never held");
 	}
 	if (bHolds == false)
 	{
@@ -6378,25 +6392,38 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 	// [Kaori-Chani] Kept, as no packet folds a left ghost's chain again, so a record or event it
 	// never folded glides once rather than starting again in every frame's copy.
 	g_smooth[id] = chain;
-	if (ComputeLeaveLanded(pose.posAheadMS, owed))
+	if (ComputeLeaveLanded(pose.posAheadMS, owed, drawnOff))
 		++pHeld->landedFrames;
 	++pHeld->frames;
-	pHeld->lastX = x;
+	// [Kaori-Chani] One that slides goes on sliding home as a present slider does after the same
+	// burst, over a tic and snapping past the slide's reach; any other lands where its fold is.
+	if (bSlides)
+	{
+		const bool bNewTic = (g_slideTic[id] != gametic);
+		g_slideTic[id] = gametic;
+		ComputeSlideFrame(true, bNewTic, at, pose.posGapTics, pos, prev);
+	}
+	else
+	{
+		for (unsigned int a = 0; a < 3; ++a)
+			pos[a] = prev[a] = at[a];
+	}
+	pHeld->lastX = pos[0];
+	pHeld->bSlides = bSlides;
 	if (bHeld == false)
 		g_heldLeaves[id] = fresh;
 
-	AActor * const pActor = g_mirror[id];
-	if ((pActor->x != x) || (pActor->y != y) || (pActor->z != z))
+	if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 	{
 		pActor->UnlinkFromWorld();
-		pActor->x = x;
-		pActor->y = y;
-		pActor->z = z;
+		pActor->x = pos[0];
+		pActor->y = pos[1];
+		pActor->z = pos[2];
 		pActor->LinkToWorld();
 	}
-	pActor->PrevX = x;
-	pActor->PrevY = y;
-	pActor->PrevZ = z;
+	pActor->PrevX = prev[0];
+	pActor->PrevY = prev[1];
+	pActor->PrevZ = prev[2];
 	return true;
 }
 
@@ -9936,7 +9963,7 @@ void zx::netsnapshot::RegisterMirrorEffects()
 // [Kaori-Chani] Lists a mirror for the frame pose once a fill, its last frame's places carried
 // from the fill before where it was listed there too.
 static void ghost_PoseListAdd(unsigned int id, bool bLeft, const TArray<GhostPoseEntry> & was,
-	TArray<GhostPoseEntry> & list)
+	TArray<GhostPoseEntry> & list, bool bWrite = false)
 {
 	if (g_poseStamp[id] == g_poseGen)
 		return;
@@ -9953,6 +9980,7 @@ static void ghost_PoseListAdd(unsigned int id, bool bLeft, const TArray<GhostPos
 	e.ceilZ = v.ceilZ;
 	GhostPosedIn(id, bLeft, e.in);
 	e.bHaveLast = false;
+	e.bWrite = bWrite;
 	const unsigned int at = g_poseAt[id];
 	if ((g_poseStamp[id] == g_poseGen - 1) && (at < was.Size()) && (was[at].id == id))
 	{
@@ -9992,8 +10020,11 @@ void zx::netsnapshot::GhostFillTaken()
 	TMap<unsigned int, GhostHeldLeave>::Pair * pPair;
 	while (it.NextPair(pPair))
 	{
-		if ((pPair->Key < SNAP_MAXID) && (g_mirror[pPair->Key] != NULL))
-			ghost_PoseListAdd(pPair->Key, true, was, list);
+		// [Kaori-Chani] One sliding home slides on the copy, so only the stats list it.
+		const bool bWrite = (pPair->Value.bSlides == false);
+		if ((pPair->Key < SNAP_MAXID) && (g_mirror[pPair->Key] != NULL)
+			&& (bWrite || (fua_snap_stats > 0)))
+			ghost_PoseListAdd(pPair->Key, true, was, list, bWrite);
 	}
 }
 
@@ -10068,8 +10099,9 @@ void zx::netsnapshot::GhostPoseFrame(GhostPoseDrawnFn drawn, GhostPoseWriteFn wr
 			e.bHaveLast = false;
 			continue;
 		}
-		// [Kaori-Chani] A held leave is drawn where its pose is this frame, as the fill holds it.
-		if (e.in.bLeft && (write != NULL))
+		// [Kaori-Chani] A held leave not sliding home is drawn where its pose is this frame, as the
+		// fill holds it.
+		if (e.bWrite && (write != NULL))
 		{
 			if (write(e.record, e.serial, at[0], at[1], at[2]))
 				++posed;
