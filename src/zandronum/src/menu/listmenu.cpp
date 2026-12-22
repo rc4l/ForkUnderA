@@ -47,7 +47,10 @@
 #include "features/updater/computation/notice_compute.h"      // [rc4l] tested focus state machine
 #include "features/global-header/computation/globalheader_compute.h" // [rc4l] where the top row is
 #include "features/global-header/zx_globalheader.h"                  // [rc4l] does the bar hold the arrows?
+#include "features/global-header/computation/menuaction_compute.h"   // [Doruk-Aksoy] fua_Continue items that hide
 #include "features/listmenu-size/computation/listmenusize_compute.h"   // [Doruk-Aksoy] MENUDEF Size
+
+#include <vector>
 
 // [Doruk-Aksoy] The canvas of the list menu being drawn, which its items draw on.
 static zx::listmenusize::Canvas g_listCanvas = { true, 320, 200 };
@@ -341,8 +344,43 @@ void DListMenu::Ticker ()
 //
 //=============================================================================
 
+// [Doruk-Aksoy] Items opening fua_Continue or fua_Disconnect show only while that action is there, the rows below close their gap, and the cursor leaves one that hides.
+static void RefreshFuaActionItems(FListMenuDescriptor *desc)
+{
+	const unsigned count = desc->mItems.Size();
+	std::vector<zx::MenuRowInfo> rows(count);
+	std::vector<bool> hidden(count, false);
+	bool bAny = false;
+	for (unsigned i = 0; i < count; i++)
+	{
+		FListMenuItem *item = desc->mItems[i];
+		const FName action = item->GetAction(NULL);
+		// [Doruk-Aksoy] A row placed up from the bottom (negative y) never moves.
+		rows[i] = { item->GetY() + item->mFuaShift, action != NAME_None && item->GetY() >= 0, zx::ComputeMenuActionFromName(action.GetChars()) };
+		if (rows[i].action == zx::MenuAction::None)
+			continue;
+		bAny = true;
+		hidden[i] = zx::GlobalHeader_HidesMenuItem(action.GetChars());
+		item->mEnabled = !hidden[i];
+	}
+	if (!bAny)
+		return;
+
+	const std::vector<int> shifts = zx::ComputeCollapsedRowShifts(rows, hidden);
+	TArray<bool> selectable;
+	for (unsigned i = 0; i < count; i++)
+	{
+		FListMenuItem *item = desc->mItems[i];
+		item->OffsetPositionY(item->mFuaShift - shifts[i]);
+		item->mFuaShift = shifts[i];
+		selectable.Push(item->Selectable());
+	}
+	desc->mSelectedItem = zx::ComputeSelectableFrom(&selectable[0], int(selectable.Size()), desc->mSelectedItem);
+}
+
 void DListMenu::Drawer ()
 {
+	RefreshFuaActionItems(mDesc);
 	g_listCanvas = zx::listmenusize::ComputeListMenuCanvas(mDesc->mVirtWidth, mDesc->mVirtHeight);
 	for(unsigned i=0;i<mDesc->mItems.Size(); i++)
 	{
@@ -758,7 +796,8 @@ FName FListMenuItemSelectable::GetAction(int *pparam)
 
 bool FListMenuItemSelectable::CheckHotkey(int c) 
 { 
-	return c == tolower(mHotkey); 
+	// [Doruk-Aksoy] A disabled item, a hidden fua_Continue among them, never takes its hotkey.
+	return mEnabled && c == tolower(mHotkey);
 }
 
 bool FListMenuItemSelectable::MouseEvent(int type, int x, int y)
