@@ -13,6 +13,7 @@
 
 #include "features/global-header/computation/globalheader_compute.h"
 #include "features/global-header/computation/headerreach_compute.h"
+#include "features/global-header/computation/headerstyle_compute.h"
 #include "features/net/zx_offline.h"   // [rc4l] OfflineLaunch
 #include "features/global-header/computation/menuresume_compute.h"
 #include "features/server-browser/browser.h"
@@ -30,7 +31,11 @@
 
 #include "i_system.h"   // I_MSTime: the orb is timed in real milliseconds, not tics
 #include "s_sound.h"
+#include "c_console.h"
+#include "gstrings.h"
+#include "w_wad.h"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -59,10 +64,50 @@ int PinnedIndex( )
 	return Continue_IsShown( ) ? static_cast<int>( HeaderTab::Continue ) : -1;
 }
 
+// [Doruk-Aksoy] The bar's look, from the FUAHEADR lumps, and the fonts it names (NULL for SmallFont).
+HeaderStyle g_Style = ComputeDefaultHeaderStyle( );
+FFont *g_BarFont = NULL;
+FFont *g_TipFont = NULL;
+
+FFont *BarFont( )
+{
+	return ( g_BarFont != NULL ) ? g_BarFont : SmallFont;
+}
+
+FFont *TipFont( )
+{
+	return ( g_TipFont != NULL ) ? g_TipFont : SmallFont;
+}
+
+EColorRange FindColor( const std::string &name )
+{
+	return V_FindFontColor( FName( name.c_str( )));
+}
+
+PalEntry ToPal( const PanelColor &c )
+{
+	return PalEntry( static_cast<BYTE>( c.r ), static_cast<BYTE>( c.g ), static_cast<BYTE>( c.b ));
+}
+
+// [Doruk-Aksoy] The shipped metrics grown to the style's font and set to its zoom.
+HeaderMetrics StyledMetrics( )
+{
+	return ComputeStyledHeaderMetrics( g_Style, BarFont( )->GetHeight( ));
+}
+
 // [Doruk-Aksoy] The Continue pill asks the feature for its word, so online it reads Disconnect as it acts.
 const char *TabLabel( int tab )
 {
-	return ( tab == static_cast<int>( HeaderTab::Continue )) ? Continue_Label( ) : kTabLabels[tab];
+	static FString s_Labels[kHeaderTabCount];
+
+	const bool bContinue = ( tab == static_cast<int>( HeaderTab::Continue ));
+	std::string label = ComputeHeaderTabLabel( g_Style, tab, bContinue && Continue_IsDisconnect( ),
+		bContinue ? Continue_Label( ) : kTabLabels[tab] );
+
+	// [Doruk-Aksoy] A label starting with $ is a LANGUAGE string, as everywhere else mods write text.
+	const char *localized = ( label[0] == '$' ) ? GStrings[label.c_str( ) + 1] : NULL;
+	s_Labels[tab] = ( localized != NULL ) ? localized : label.c_str( );
+	return s_Labels[tab].GetChars( );
 }
 
 // Where the keyboard is on the bar, and whether the bar owns it at all. The LIT tab is not stored
@@ -117,7 +162,7 @@ int        g_GlowLastMs = 0;
 // metrics instead would have grown the pills and left everything drawn inside them behind.
 int HeaderZoom( )
 {
-	const int z = DefaultHeaderMetrics( ).zoomPercent;
+	const int z = StyledMetrics( ).zoomPercent;
 	return ( z > 0 ) ? z : 100;
 }
 
@@ -196,7 +241,7 @@ int ToVirtualY( int py )
 void MeasureLabels( int *out )
 {
 	for ( int i = 0; i < TabCount( ); ++i )
-		out[i] = SmallFont->StringWidth( TabLabel( i ));
+		out[i] = BarFont( )->StringWidth( TabLabel( i ));
 }
 
 // [rc4l] Which tab is LIT, asked rather than remembered.
@@ -249,29 +294,6 @@ HeaderReach Reach( )
 	return ComputeHeaderReach( in );
 }
 
-// The pill's base colour for a verdict. Neutral answers false and leaves the ordinary grey-blue
-// alone, because "still asking" is not a state worth colouring.
-bool TintColor( ReachTint tint, int &r, int &g, int &b )
-{
-	switch ( tint )
-	{
-	case ReachTint::Green:
-		r = 46; g = 160; b = 72;
-		return true;
-
-	case ReachTint::Orange:
-		r = 190; g = 116; b = 32;
-		return true;
-
-	case ReachTint::Grey:
-		r = 74; g = 74; b = 80;
-		return true;
-
-	default:
-		return false;
-	}
-}
-
 //*****************************************************************************
 //
 // [rc4l] One pill on the bar. The same oval as the browser's tabs, for the same reason: these
@@ -297,27 +319,8 @@ void DrawPill( const HeaderRect &r, const char *label, bool bLit, bool bHot, boo
 	// and the marker beside it are a few pixels apart.
 	const bool bRaised = bHot || bFocused;
 
-	int baseR = 0, baseG = 0, baseB = 0;
-	if ( !TintColor( tint, baseR, baseG, baseB ))
-	{
-		const int base = bLit ? 96 : ( bRaised ? 62 : 38 );
-		baseR = base;
-		baseG = base;
-		baseB = base + 24;
-	}
-	else if ( !bLit )
-	{
-		// A tinted tab that is not the current one is dimmed rather than recoloured, so the colour
-		// still says what it says while the bar still shows where you are.
-		baseR = ( baseR * ( bRaised ? 78 : 58 )) / 100;
-		baseG = ( baseG * ( bRaised ? 78 : 58 )) / 100;
-		baseB = ( baseB * ( bRaised ? 78 : 58 )) / 100;
-	}
-
-	const PanelColor topCol = { static_cast<BYTE>( baseR ), static_cast<BYTE>( baseG ),
-		static_cast<BYTE>( baseB ), static_cast<BYTE>( bLit ? 235 : 190 ) };
-	const PanelColor botCol = { static_cast<BYTE>( baseR / 2 ), static_cast<BYTE>( baseG / 2 ),
-		static_cast<BYTE>( baseB / 2 + 12 ), static_cast<BYTE>( bLit ? 245 : 205 ) };
+	PanelColor topCol, botCol;
+	ComputeHeaderPillColors( g_Style, bLit, bRaised, tint, topCol, botCol );
 
 	for ( int row = 0; row < h; ++row )
 	{
@@ -332,11 +335,12 @@ void DrawPill( const HeaderRect &r, const char *label, bool bLit, bool bHot, boo
 
 	// Biased to match the pill under it: DTA_Virtual* runs the raw mapping, so the label has to be
 	// handed coordinates already pulled the same way ToScreen pulls the rect.
-	const int textX = r.x + ( r.w / 2 ) - ( SmallFont->StringWidth( label ) / 2 );
-	const int textY = r.y + ( r.h - SmallFont->GetHeight( )) / 2 + 1;
-	const EColorRange textCol = !bEnabled ? CR_DARKGRAY : (( bLit || bRaised ) ? CR_WHITE : CR_GRAY );
+	FFont *font = BarFont( );
+	const int textX = r.x + ( r.w / 2 ) - ( font->StringWidth( label ) / 2 );
+	const int textY = r.y + ( r.h - font->GetHeight( )) / 2 + 1;
+	const EColorRange textCol = FindColor( ComputeHeaderPillTextColor( g_Style, bLit, bRaised, bEnabled ));
 
-	screen->DrawText( SmallFont, textCol, textX, textY, label,
+	screen->DrawText( font, textCol, textX, textY, label,
 		DTA_VirtualWidth, HeaderVirtW( ), DTA_VirtualHeight, HeaderVirtH( ),
 		DTA_KeepRatio, true, TAG_DONE );
 }
@@ -350,14 +354,15 @@ void DrawTooltip( const char *text )
 	if ( lines.empty( ))
 		return;
 
+	FFont *font = TipFont( );
 	const int padX = 5;
 	const int padY = 3;
-	const int lineH = SmallFont->GetHeight( ) + 1;
+	const int lineH = font->GetHeight( ) + 1;
 
 	int widest = 0;
 	for ( size_t i = 0; i < lines.size( ); ++i )
 	{
-		const int lw = SmallFont->StringWidth( lines[i].c_str( ));
+		const int lw = font->StringWidth( lines[i].c_str( ));
 		if ( lw > widest )
 			widest = lw;
 	}
@@ -373,19 +378,24 @@ void DrawTooltip( const char *text )
 	const int right = ToScreenX( box.x + box.w );
 	const int bottom = ToScreenY( box.y + box.h );
 
-	screen->Dim( PalEntry( 18, 19, 26 ), 0.94f, left, top, right - left, bottom - top );
+	screen->Dim( ToPal( g_Style.tipBack ), g_Style.tipBack.a / 255.f, left, top, right - left, bottom - top );
 
-	screen->Dim( PalEntry( 120, 130, 165 ), 0.55f, left, top, right - left, 1 );
-	screen->Dim( PalEntry( 120, 130, 165 ), 0.55f, left, bottom - 1, right - left, 1 );
-	screen->Dim( PalEntry( 120, 130, 165 ), 0.55f, left, top, 1, bottom - top );
-	screen->Dim( PalEntry( 120, 130, 165 ), 0.55f, right - 1, top, 1, bottom - top );
+	const PalEntry edge = ToPal( g_Style.tipEdge );
+	const float edgeA = g_Style.tipEdge.a / 255.f;
+	screen->Dim( edge, edgeA, left, top, right - left, 1 );
+	screen->Dim( edge, edgeA, left, bottom - 1, right - left, 1 );
+	screen->Dim( edge, edgeA, left, top, 1, bottom - top );
+	screen->Dim( edge, edgeA, right - 1, top, 1, bottom - top );
+
+	const EColorRange titleCol = FindColor( g_Style.tipTitle );
+	const EColorRange textCol = FindColor( g_Style.tipText );
 
 	// Same bias as the box it sits in, for the same reason as the pill labels.
 	const int textX = box.x + padX;
 	int y = box.y + padY;
 	for ( size_t i = 0; i < lines.size( ); ++i )
 	{
-		screen->DrawText( SmallFont, ( i == 0 ) ? CR_WHITE : CR_GRAY, textX, y,
+		screen->DrawText( font, ( i == 0 ) ? titleCol : textCol, textX, y,
 			lines[i].c_str( ), DTA_VirtualWidth, HeaderVirtW( ), DTA_VirtualHeight, HeaderVirtH( ),
 			DTA_KeepRatio, true, TAG_DONE );
 		y += lineH;
@@ -473,7 +483,7 @@ bool StepFocus( int step )
 // the same row; a hit test built from a left-aligned copy would be a click that lands nowhere.
 HeaderMetrics Metrics( )
 {
-	HeaderMetrics m = DefaultHeaderMetrics( );
+	HeaderMetrics m = StyledMetrics( );
 	m.barW = HeaderVirtW( );
 	return m;
 }
@@ -564,18 +574,15 @@ void GlobalHeader_Draw( )
 	const int barBottom = ToScreenY( m.barH );
 	const int barH = barBottom - barTop;
 
-	const PanelColor barTopCol = { 26, 27, 38, 226 };
-	const PanelColor barBotCol = { 12, 12, 19, 240 };
-
 	for ( int row = 0; row < barH; ++row )
 	{
-		const PanelColor c = ComputePanelGradient( row, barH, barTopCol, barBotCol );
+		const PanelColor c = ComputePanelGradient( row, barH, g_Style.barTop, g_Style.barBottom );
 		screen->Dim( PalEntry( c.r, c.g, c.b ), c.a / 255.f, 0, barTop + row, screen->GetWidth( ), 1 );
 	}
 
 	// A bright hairline along the bottom edge. The bar is the thing people are meant to notice, and
 	// an edge is what makes a surface look like one rather than a darker patch of screen.
-	screen->Dim( PalEntry( 120, 140, 200 ), 0.75f, 0, barBottom - 1, screen->GetWidth( ), 1 );
+	screen->Dim( ToPal( g_Style.edge ), g_Style.edge.a / 255.f, 0, barBottom - 1, screen->GetWidth( ), 1 );
 
 	const HeaderReach reach = Reach( );
 	const int lit = static_cast<int>( CurrentTab( ));
@@ -602,14 +609,14 @@ int GlobalHeader_ScreenBottom( )
 {
 	// Real pixels, not virtual: the callers are drawing chrome of their own against the bar's edge,
 	// and they work in the screen's own coordinates rather than ours.
-	return ToScreenY( DefaultHeaderMetrics( ).barH );
+	return ToScreenY( StyledMetrics( ).barH );
 }
 
 //*****************************************************************************
 //
 int GlobalHeader_MenuOffsetY( )
 {
-	return MenuClearanceY( DefaultHeaderMetrics( ));
+	return MenuClearanceY( StyledMetrics( ));
 }
 
 void GlobalHeader_ShiftMenusDown( )
@@ -651,6 +658,67 @@ void GlobalHeader_ShiftMenusDown( )
 				od->mPosition -= off;
 		}
 	}
+}
+
+namespace
+{
+
+// [Doruk-Aksoy] A font the style names, or NULL for SmallFont when it names none or one that is not loaded.
+FFont *LoadStyleFont( const std::string &name )
+{
+	if ( name.empty( ))
+		return NULL;
+
+	FFont *font = V_GetFont( name.c_str( ));
+	if ( font == NULL )
+		Printf( TEXTCOLOR_RED "FUAHEADR: no font named '%s'; the bar uses SmallFont.\n", name.c_str( ));
+	return font;
+}
+
+// [Doruk-Aksoy] A text colour name TEXTCOLO does not know falls back to the shipped one, out loud.
+void CheckStyleColor( std::string &name, const std::string &fallback )
+{
+	if (( FindColor( name ) != CR_UNTRANSLATED ) || ( stricmp( name.c_str( ), "Untranslated" ) == 0 ))
+		return;
+
+	Printf( TEXTCOLOR_RED "FUAHEADR: no text colour named '%s'; using '%s'.\n", name.c_str( ), fallback.c_str( ));
+	name = fallback;
+}
+
+} // namespace
+
+void GlobalHeader_LoadStyle( )
+{
+	const HeaderStyle defaults = ComputeDefaultHeaderStyle( );
+	HeaderStyle style = defaults;
+
+	// [Doruk-Aksoy] Every FUAHEADR in load order, each over the last, and a malformed one is skipped whole.
+	int lastLump = 0;
+	int lump;
+	while (( lump = Wads.FindLump( "FUAHEADR", &lastLump )) != -1 )
+	{
+		FMemLump data = Wads.ReadLump( lump );
+		const char *mem = static_cast<const char *>( data.GetMem( ));
+		const std::string text = ( mem != NULL ) ? std::string( mem, Wads.LumpLength( lump )) : std::string( );
+
+		HeaderStyleError err;
+		if ( !ComputeApplyHeaderStyle( text, style, err ))
+		{
+			Printf( TEXTCOLOR_RED "%s, line %d: %s; this FUAHEADR is ignored.\n",
+				Wads.GetLumpFullPath( lump ).GetChars( ), err.line, err.message.c_str( ));
+		}
+	}
+
+	std::string *const names[] = { &style.normal.text, &style.hot.text, &style.lit.text,
+		&style.disabledText, &style.tipTitle, &style.tipText };
+	const std::string *const fallbacks[] = { &defaults.normal.text, &defaults.hot.text, &defaults.lit.text,
+		&defaults.disabledText, &defaults.tipTitle, &defaults.tipText };
+	for ( size_t i = 0; i < ( sizeof names / sizeof names[0] ); ++i )
+		CheckStyleColor( *names[i], *fallbacks[i] );
+
+	g_BarFont = LoadStyleFont( style.font );
+	g_TipFont = LoadStyleFont( style.tipFont );
+	g_Style = style;
 }
 
 bool GlobalHeader_HasFocus( )
