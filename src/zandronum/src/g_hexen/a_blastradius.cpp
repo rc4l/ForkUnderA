@@ -61,7 +61,7 @@ void BlastActor (AActor *victim, fixed_t strength, fixed_t speed, AActor * Owner
 	}
 	else
 	{
-		victim->velz = (1000 / victim->Mass) << FRACBITS;
+		victim->velz = zx::reversegravity::GroundVelZ (zx::reversegravity::Reversed (victim), (1000 / victim->Mass) << FRACBITS);	// [MGOOOOOO] off its ground
 	}
 	if (victim->player)
 	{

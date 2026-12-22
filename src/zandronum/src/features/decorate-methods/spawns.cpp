@@ -17,6 +17,7 @@
 #include "features/decorate-methods/methodtable.h"
 #include "features/net-replication/actorstate.h"
 #include "features/net-session/netrole.h"
+#include "features/reverse-gravity/reversegravity.h"
 
 namespace zx { namespace decoratemethods {
 
@@ -79,7 +80,11 @@ ExpVal MissileFrom(AActor *self, fixed_t z, const PClass *type, double angle, do
 ExpVal SpawnMissileAngle(AActor *self, const MethodArgs &a)
 {
 	const PClass *type = a.Class(0);
-	return MissileFrom(self, self->z + 32 * FRACUNIT + self->GetBobOffset(), type, a.Float(1), a.Float(2), type != NULL ? GetDefaultSpeed(type) : fixed_t(0), NULL, true);
+	if (type == NULL)
+		return ObjectResult(NULL);
+	// [MGOOOOOO] features/reverse-gravity: a reversed caller's height hangs from its top and its vertical speed turns over, as A_SpawnProjectile's do.
+	const fixed_t z = self->z + zx::reversegravity::SpawnRise(self, 32 * FRACUNIT + self->GetBobOffset(), type);
+	return MissileFrom(self, z, type, a.Float(1), zx::reversegravity::ComputeBodyAxis(zx::reversegravity::Reversed(self), a.Float(2)), GetDefaultSpeed(type), NULL, true);
 }
 
 ExpVal SpawnMissileAngleZ(AActor *self, const MethodArgs &a)

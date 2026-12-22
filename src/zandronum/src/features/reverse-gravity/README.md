@@ -45,8 +45,15 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   smoke and recoil expect. `A_ChangeVelocity`'s side and vertical speeds turn over too when given relative
   (`ComputeChangeVelocityFrame`), and `Vel3DFromAngle` and `PitchFromVel` take and give the pitch in that frame. What
   already works in world terms (`A_ChangeVelocity` without `CVF_RELATIVE`, `A_Warp`, `AddZ`, `SetZ`, ACS, its pitch
-  included, explosion thrust) is left alone, and the built-in Heretic, Hexen and Strife weapons mirror only the
+  included, a script's thrust) is left alone, and the built-in Heretic, Hexen and Strife weapons mirror only the
   height. Sight leaves from its eye (`SightZ`), a quarter of its height above the bottom of its box.
+- **Pushes.** What throws a player off its ground throws a reversed one down: an arch-vile and a disc of repulsion
+  (`GroundVelZ`), a whirlwind to its top speed (`ComputeCappedLift`), and the staff's kickback. A blast reaches a
+  reversed player from the bomb's top, the end on its ground's side (`BlastZ`), so its damage, its thrust and a rocket
+  jump are the upright ones turned over, and a death blow turns its kick round for a player who stood over its striker
+  as its own ground has it (`ComputeFeetOver`).
+- **A 3D floor it is placed at.** Which plane a solid 3D floor is to a body, when it is placed or spawned rather than
+  moved, is asked of its feet in ground space (`ComputeSlabSides`), so one put exactly under a 3D floor hangs there.
 - **Its body's size.** Whatever changes a reversed player's height keeps its feet, its top, where they were: a crouch,
   a morph and a death (`ComputeFeetKeptZ`, `KeepFeet`). A hit height (`HitHeight`) is counted from the feet too, so
   what it covers of the body hangs from its top (`HitZ`): for missiles, hitscans, traces, autoaim, blasts, the
@@ -94,16 +101,22 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
 - `p_sight.cpp`: `P_CheckSight`'s eye; `d_net.cpp`: the spray's trace.
 - `thingdef/thingdef_codeptr.cpp`: `A_CustomMissile`/`A_SpawnProjectile`, `A_FireCustomMissile`/`A_FireProjectile`,
   `A_CustomBulletAttack` and `A_FireBullets` (their spread, shared as `SpreadBullet`, and their missiles),
-  `A_SpawnItem`, `A_SpawnItemEx`, `A_ThrowGrenade`, the `A_CheckSight` family's eye, `A_CheckLOF`, and MBF21's
-  `A_SpawnObject` and `A_WeaponProjectile`.
+  `A_SpawnItem`, `A_SpawnItemEx`, `A_ThrowGrenade`, the `A_CheckSight` family's eye, `A_CheckLOF`, MBF21's
+  `A_SpawnObject` and `A_WeaponProjectile`, and `SpawnAttackMissile`, which `A_MissileAttack`, `A_ComboAttack` and
+  `A_CustomComboAttack` share; `g_doom/a_doomweaps.cpp`: `A_FireSTGrenade`'s pitch;
+  `features/decorate-methods/spawns.cpp`: `SpawnMissileAngle`.
+- `g_doom/a_archvile.cpp`, `g_heretic/a_ironlich.cpp`, `g_hexen/a_blastradius.cpp` and `p_interaction.cpp`'s staff
+  kickback: the pushes off the ground.
 - `p_map.cpp`: `P_GetFriction`, `PIT_CheckThing`'s pickup reach, `P_CheckPosition` (the step reach downward and its
-  blockers), `P_TestMobjZ`, `P_FakeZMovement`, `P_TryMove`, `P_OldTryMove`, both slide traversals,
-  `P_NoWayTraverse`, `P_CheckSlopeWalk`; the hit height's bottom in `PIT_CheckThing`, `P_TestMobjZ`, `P_AimLineAttack`
-  and `P_RadiusAttack`; `P_RailShootZ`, which `P_AimLineAttack`, `P_LineAttack` and
-  `P_LinePickActor` now take their shot height from, and `P_RailAttack`'s side offset and turns.
+  blockers), `P_TestMobjZ`, `P_FakeZMovement`, `P_TryMove`, `P_OldTryMove`, both slide traversals, `P_NoWayTraverse`,
+  `P_CheckSlopeWalk`; the hit height's bottom in `PIT_CheckThing`, `P_TestMobjZ`, `P_AimLineAttack` and
+  `P_RadiusAttack`, with the end a blast is measured from; `P_GetFloorCeilingZ`'s 3D floors; `P_RailShootZ`, which
+  `P_AimLineAttack`, `P_LineAttack` and `P_LinePickActor` now take their shot height from, and `P_RailAttack`'s side
+  offset and turns.
 - `p_trace.cpp`: the hit height's bottom, in line and thick traces; `features/crosshair/crosshair.cpp`: `AttackBox`;
   `features/gamecopy/fields.h`, `gamecopy.cpp`: `attackRise`, which `features/hitboxviz` draws the attack box by.
-- `p_interaction.cpp`: `AActor::Die`'s height; `features/sticky/sticky.cpp`: `HostZ` and the wire's offset.
+- `p_interaction.cpp`: `AActor::Die`'s height and a death blow's turned kick; `features/sticky/sticky.cpp`: `HostZ`
+  and the wire's offset.
 - `p_maputl.cpp`: `P_LineOpening`'s fudge on a reversed actor's ceilings.
 - `p_user.cpp`: `APlayerPawn::Tick`, its `CrouchedHeight`, and `P_CrouchMove` (the crouch keeps the top),
   `CalcJumpVelz`, `P_CalcHeight`, `P_PlayerJump`, `P_MovePlayer` and `P_DeathThink`'s `onground`, `P_FallingDamage` (the ceiling sector's
@@ -191,6 +204,12 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   height and back. A sticky drill through a 3D floor and then a crouch, and a kill while sliding, whose corpse must
   stay on its ground and slide as far. Its controls (the plain body, a polygon hit shape, a jump, a drill) pass on an
   engine that counts hit heights and stuck offsets from the head; the others fail there.
+- `fuactl scenarios reversegravitypushes`: 20 cases on the same two rooms (`tools/fuactl/src/flipcases.mjs`, the harness
+  both share). Pushed by an arch-vile, a whirlwind, a disc of repulsion, a powered staff (a voodoo doll's), a rocket at
+  the feet, a square and a round blast over the head, and twelve death blows each from under the feet and over the
+  head; firing a grenade, `SpawnMissileAngle` level and rising, a combo attack and a drill turned 20 degrees, from
+  afar and point-blank; placed exactly on a 3D floor; and on a lift with a rider stuck to them, plain and solid. An
+  engine without these hooks fails all but the three controls and the drill fired from afar.
 - `fuactl scenarios reversegravityhitbox`: a standing and a reversed body with a hit height under half their own, seen
   from half way up the room with the hitbox view on, on every renderer: the reversed one's attack box must take the
   standing one's rows turned over about the picture's middle.

@@ -26,6 +26,7 @@
 #include "sv_commands.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh for the files below
 #include "features/decorate-uzdoom/computation/actionflags_compute.h"	// [Doruk-Aksoy] A_Blast's BF_ONLYVISIBLETHINGS
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] GroundVelZ, a blast's lift
 
 // Include all the Hexen stuff here to reduce compile time
 #include "a_bats.cpp"

@@ -190,9 +190,9 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   drill's `StickHostAlpha` to 0.25, which the player's own view draws and the observer's does not,
   read as `world.actors`' `valpha`, the alpha `ViewerAlpha` gives for the client's camera; at
   level 2 it fails unless `ViewerAlpha` reads the copy behind the mirror.
-- `fuactl scenarios stickyalpha`: a drill on the player's own body fades at `StickHostAlpha` 0.25, and one on
-  another actor does not.
 - `fuactl scenarios netpointblank` (MAP01): a dart fired point-blank into a shut door that then opens, by
   `A_FireCustomMissile`, `A_FireBullets`, `A_WeaponProjectile` and, as a control, `A_CustomMissile`: every client's copy
   rides the door as the server's does, on the legacy and snapshot netcodes. A lift under a player with a solid rider is
   in `reversegravitypushes`.
+- `fuactl scenarios stickyalpha`: a drill on the player's own body fades at `StickHostAlpha` 0.25, and one on
+  another actor does not.

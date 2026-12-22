@@ -54,11 +54,11 @@ export const CASES = {
   "control: a polygon body passed and struck": [{ run: (s) => [...s.prop("HitRadius", fx(16)), ...s.prop("HitSides", 8),
     ...s.spawn(0, "ZXShot", ...passing(24), 20, SHOT_H, DIAG), ...s.spawn(1, "ZXShot", ...passing(-18), 20, SHOT_H, DIAG)], wait: 24, reads: [read.lost(), read.x(0), read.x(1)] }],
   "control: rippers through the plain body": [{ run: (s) => volley(s, "ZXRip"), wait: 30, reads: [read.lost()] }],
-  "control: a blast mirrored as a point": [{ run: (s) => s.spawn(0, "ZXBomb", 40, 0, 20, 0), wait: 4, reads: [read.lost(), read.feet(), read.rise()] }],
+  "a blast beside the feet": [{ run: (s) => s.spawn(0, "ZXBomb", 40, 0, 20, SHOT_H), wait: 4, reads: [read.lost(), read.feet(), read.rise()] }],
   "a low hit height, shots": [{ run: (s) => [...s.prop("HitHeight", fx(28)), ...volley(s, "ZXShot")], wait: 20, reads: [read.lost(), ...HEIGHTS.map((_, k) => read.x(k))] }],
   "a low hit height, hitscans": [{ run: (s) => [...s.prop("HitHeight", fx(28)), ...scans(s)], wait: 2, reads: [read.lost()] }],
   "a low hit height, rippers": [{ run: (s) => [...s.prop("HitHeight", fx(28)), ...volley(s, "ZXRip", HEIGHTS.slice(0, 4))], wait: 30, reads: [read.lost()] }],
-  "a low hit height, a blast overhead": [{ run: (s) => [...s.prop("HitHeight", fx(28)), ...s.spawn(0, "ZXBomb", 0, 0, 90, 0)], wait: 4, reads: [read.lost()] }],
+  "a low hit height, a blast overhead": [{ run: (s) => [...s.prop("HitHeight", fx(28)), ...s.spawn(0, "ZXBomb", 0, 0, 90, SHOT_H)], wait: 4, reads: [read.lost()] }],
   "a low hit height, thick traces": [{ run: (s) => [...s.prop("HitHeight", fx(28)), ...callFunc(FN.TracerCreate, []), PCD.ASSIGNGLOBALVAR, TRACER], wait: 1, reads: TRACED.map((h) => (s) => met(h, s)) }],
   "a low hit height, aimed at by a gunner": [{ run: (s) => [...s.prop("HitHeight", fx(28)), ...gunner(s)], wait: 5, reads: [] }, { find: "ZXAimPuff", see: aimed }],
   "a tall hit height, shots": [{ run: (s) => [...s.prop("HitHeight", fx(96)), ...volley(s, "ZXShot")], wait: 20, reads: [read.lost(), ...HEIGHTS.map((_, k) => read.x(k))] }],
@@ -116,7 +116,7 @@ Actor ZXAimPuff : ZXPuff
   States
   {
   Spawn:
-    TNT1 A 8
+    TNT1 A 35
     Stop
   }
 }

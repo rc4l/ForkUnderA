@@ -57,6 +57,30 @@ inline fixed_t HeightFromFeet(bool reversed, const AActor *mo, fixed_t z, fixed_
 	return fixed_t::FromRaw(ComputeHeightFromFeet(reversed, z.Raw(), mo->height.Raw(), offset.Raw()));
 }
 
+// [MGOOOOOO] ComputeCappedLift for an actor's own vertical speed.
+inline fixed_t CappedLift(const AActor *mo, fixed_t add, fixed_t most)
+{
+	return fixed_t::FromRaw(ComputeCappedLift(Reversed(mo), mo->velz.Raw(), add.Raw(), most.Raw()));
+}
+
+// [MGOOOOOO] ComputeFeetOver for an actor and another.
+inline fixed_t FeetOver(const AActor *mo, const AActor *other)
+{
+	return fixed_t::FromRaw(ComputeFeetOver(Reversed(mo), mo->z.Raw(), mo->height.Raw(), other->z.Raw(), other->height.Raw()));
+}
+
+// [MGOOOOOO] The height a blast reaches an actor from: the bomb's bottom, or its top for a reversed actor, whose ground is over it.
+inline fixed_t BlastZ(const AActor *mo, const AActor *bomb)
+{
+	return HeightFromFeet(Reversed(mo), bomb, bomb->z, 0);
+}
+
+// [MGOOOOOO] ComputeSlabSides for an actor's box at z, a solid 3D floor and the planes found so far.
+inline SlabSides SlabSidesOf(const AActor *mo, fixed_t z, bool steps, fixed_t bottom, fixed_t top, fixed_t floorz, fixed_t ceilingz)
+{
+	return ComputeSlabSides(Reversed(mo), z.Raw(), mo->height.Raw(), mo->MaxStepHeight.Raw(), steps, Planes{ bottom.Raw(), top.Raw() }, Planes{ floorz.Raw(), ceilingz.Raw() });
+}
+
 // [MGOOOOOO] ComputeFeetKeptZ for an actor: the z of a box toHeight tall sharing the feet of one fromHeight tall at z.
 inline fixed_t FeetKeptZ(const AActor *mo, fixed_t z, fixed_t fromHeight, fixed_t toHeight)
 {

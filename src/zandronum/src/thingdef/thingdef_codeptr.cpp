@@ -410,6 +410,30 @@ DEFINE_ACTION_FUNCTION(AActor, A_UnsetFloat)
 // Customizable attack functions which use actor parameters.
 //
 //==========================================================================
+// [MGOOOOOO] The missile of DoAttack and A_CustomComboAttack, one body for both: height over the caller's feet, or hung that far under its top when reversed (features/reverse-gravity).
+static void SpawnAttackMissile (AActor *self, const PClass *type, fixed_t height)
+{
+	// This seemingly senseless code is needed for proper aiming.
+	const fixed_t rise = zx::reversegravity::SpawnRise (self, height + self->GetBobOffset(), type) - 32*FRACUNIT;
+	self->z += rise;
+	AActor *missile = P_SpawnMissileXYZ (self->x, self->y, self->z + 32*FRACUNIT, self, self->target, type, false);
+	self->z -= rise;
+
+	if (missile)
+	{
+		// automatic handling of seeker missiles
+		if (missile->flags2&MF2_SEEKERMISSILE)
+		{
+			missile->tracer=self->target;
+		}
+		bool bSucces = P_CheckMissileSpawn(missile, self->radius, true, false);
+
+		// [BC] If we're the server, tell clients to spawn the missile.
+		if ( bSucces && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
+			SERVERCOMMANDS_SpawnMissile( missile );
+	}
+}
+
 static void DoAttack (AActor *self, bool domelee, bool domissile,
 					  int MeleeDamage, FSoundID MeleeSound, const PClass *MissileType,fixed_t MissileHeight)
 {
@@ -432,24 +456,7 @@ static void DoAttack (AActor *self, bool domelee, bool domissile,
 	}
 	else if (domissile && MissileType != NULL)
 	{
-		// This seemingly senseless code is needed for proper aiming.
-		self->z += MissileHeight + self->GetBobOffset() - 32*FRACUNIT;
-		AActor *missile = P_SpawnMissileXYZ (self->x, self->y, self->z + 32*FRACUNIT, self, self->target, MissileType, false);
-		self->z -= MissileHeight + self->GetBobOffset() - 32*FRACUNIT;
-
-		if (missile)
-		{
-			// automatic handling of seeker missiles
-			if (missile->flags2&MF2_SEEKERMISSILE)
-			{
-				missile->tracer=self->target;
-			}
-			bool bSucces = P_CheckMissileSpawn(missile, self->radius, true, false);
-
-			// [BC] If we're the server, tell clients to spawn the missile.
-			if ( bSucces && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
-				SERVERCOMMANDS_SpawnMissile( missile );
-		}
+		SpawnAttackMissile (self, MissileType, MissileHeight);
 	}
 }
 
@@ -1994,24 +2001,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomComboAttack)
 	}
 	else if (ti) 
 	{
-		// This seemingly senseless code is needed for proper aiming.
-		self->z += SpawnHeight + self->GetBobOffset() - 32*FRACUNIT;
-		AActor *missile = P_SpawnMissileXYZ (self->x, self->y, self->z + 32*FRACUNIT, self, self->target, ti, false);
-		self->z -= SpawnHeight + self->GetBobOffset() - 32*FRACUNIT;
-
-		if (missile)
-		{
-			// automatic handling of seeker missiles
-			if (missile->flags2&MF2_SEEKERMISSILE)
-			{
-				missile->tracer=self->target;
-			}
-			bool bSucces = P_CheckMissileSpawn(missile, self->radius, true, false);
-
-			// [BB] If we're the server, tell clients to spawn this missile.
-			if ( bSucces && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
-				SERVERCOMMANDS_SpawnMissile( missile );
-		}
+		SpawnAttackMissile (self, ti, SpawnHeight);
 	}
 }
 

@@ -552,6 +552,56 @@ TEST(ComputeUnlaggedGroundZ, MirroredPullOntoTheGroundAsItStoodThen)
 	EXPECT_EQ(ComputeUnlaggedGroundZ(true, true, kCeiling - 32 * U - h, h, U, kFloor, kCeiling - 32 * U, kFloor, kCeiling - 16 * U), kCeiling - 32 * U - h);
 }
 
+// [MGOOOOOO] A whirlwind's lift, 5 faster a tic to 12: off the floor upright, off the ceiling (so down) reversed, and a faster rise brought down to the cap.
+TEST(ComputeCappedLift, AwayFromTheGroundToTheCap)
+{
+	for (int64_t v = -20 * U; v <= 20 * U; v += U)
+	{
+		const int64_t up = ComputeCappedLift(false, v, 5 * U, 12 * U);
+		EXPECT_EQ(up, v + 5 * U > 12 * U ? 12 * U : v + 5 * U);
+		EXPECT_EQ(ComputeCappedLift(true, -v, 5 * U, 12 * U), -up);
+	}
+}
+
+// [MGOOOOOO] Upright the plain difference of two bottoms, reversed that of two tops turned over, whatever the other's height.
+TEST(ComputeFeetOver, BottomsUprightTopsReversed)
+{
+	const int64_t h = 56 * U;
+	EXPECT_EQ(ComputeFeetOver(false, 80 * U, h, 16 * U, 8 * U), 64 * U);
+	EXPECT_EQ(ComputeFeetOver(true, Mirror(80 * U, h), h, Mirror(16 * U, 8 * U), 8 * U), 64 * U);
+	EXPECT_EQ(ComputeFeetOver(true, 0, h, 100 * U, 8 * U), 52 * U);
+}
+
+// [MGOOOOOO] Every feet height against every pair of slab faces: upright the engine's own rule, and on the mirror the same slab is the other plane.
+TEST(ComputeSlabSides, TheEnginesRuleAndItsMirror)
+{
+	const int64_t h = 24 * U, step = 16 * U, s = 4 * U;
+	const Planes room{ kFloor, kCeiling };
+	int floors = 0, ceilings = 0;
+	for (int64_t z = -8 * U; z <= 112 * U; z += s)
+	{
+		for (int64_t bottom = -8 * U; bottom <= 136 * U; bottom += s)
+		{
+			for (int64_t top = bottom; top <= 136 * U; top += s)
+			{
+				for (const bool steps : { false, true })
+				{
+					const SlabSides up = ComputeSlabSides(false, z, h, step, steps, Planes{ bottom, top }, room);
+					ASSERT_EQ(up.floor, top > room.floorZ && (top <= z || (steps && bottom < z && top < z + step)));
+					ASSERT_EQ(up.ceiling, bottom <= room.ceilingZ && bottom > z + h);
+					const SlabSides rev = ComputeSlabSides(true, Mirror(z, h), h, step, steps, Planes{ Mirror(top, 0), Mirror(bottom, 0) }, room);
+					ASSERT_EQ(rev.ceiling, up.floor);
+					ASSERT_EQ(rev.floor, up.ceiling);
+					floors += up.floor;
+					ceilings += up.ceiling;
+				}
+			}
+		}
+	}
+	EXPECT_GT(floors, 0);
+	EXPECT_GT(ceilings, 0);
+}
+
 TEST(ComputeReversedHeldPlanes, CeilingHeldAtTheTopFloorKept)
 {
 	const int64_t h = 56 * U;
