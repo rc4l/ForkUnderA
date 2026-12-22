@@ -11,10 +11,11 @@ import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { SNAP_SERVER_CVARS, readEngineLog } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 import { who, result } from "../src/netacs.mjs";
+import { parseConsoleJson } from "../src/telemetry.mjs";
 
 export const WALKER = "ZxPoseWalker", WALKER_ED = 20681, LEAVER = "ZxPoseLeaver";
 export const GUNNER = "ZxPoseGunner", GUNNER_ED = 20682, BALL = "ZxPoseBall";
-export const CHARGER = "ZxPoseCharger", CHARGER_ED = 20683;
+export const CHARGER = "ZxPoseCharger", CHARGER_ED = 20683, TARGET = "ZxPoseTarget";
 // [Kaori-Chani] The walkers' speed and tics a step, the missiles' speed, the gunners' tics between
 // shots and the height they fire at, and the charge's speed.
 export const WALK_SPEED = 8, STEP_TICS = 3, BALL_SPEED = 10, FIRE_TICS = 35, FIRE_HEIGHT = 32;
@@ -38,11 +39,15 @@ export const REPORTED = ["walker", ...KINDS, "other"];
 // once, then the time the leaves after it get to end, and how near a leave must end to its record.
 export const CYCLE_TICS = STEPS * EVERY + LEAVE_AFTER + LEAVE_GAP;
 export const BURST_PING = 20000, BURST_MS = 2200, SETTLE_MS = 3500, LEAVE_TOL = 0.07;
+// [Kaori-Chani] The shot: the target's spot on the player's line of fire, its TID and script,
+// the tics it stands and waits gone, each step north, and how long the player fires.
+export const TARGET_AT = [256, 160], TARGET_TID = 31, SHOT_SCRIPT = 2;
+export const TARGET_STAND = 17, TARGET_GAP = 17, TARGET_STEP = 8, FIRE_MS = 20000;
 // [Kaori-Chani] fua_snap_stats's window, the windows read after one let pass, and the tic rate.
 export const STATS_S = 2, WINDOWS = 3, TICRATE = 35;
 // [Kaori-Chani] ACS's Spawn, which stock acs.mjs doesn't name, and its strings.
 export const PCD_SPAWN = 149;
-export const STRINGS = [LEAVER];
+export const STRINGS = [LEAVER, TARGET];
 
 export const DECORATE = `
 Actor ${WALKER} ${WALKER_ED}
@@ -63,6 +68,23 @@ Actor ${LEAVER}
 {
   Radius 20
   Height 56
+  States
+  {
+  Spawn:
+    POSS A 10
+    Loop
+  }
+}
+
+Actor ${TARGET}
+{
+  Radius 20
+  Height 56
+  Health 1000000
+  +SHOOTABLE
+  +SOLID
+  +DONTTHRUST
+  +NOBLOOD
   States
   {
   Spawn:
@@ -134,6 +156,16 @@ const stepLeaver = (k) => [PCD.PUSHNUMBER, LEAVE_TID + k, PCD.PUSHNUMBER, LEAVE_
   PCD.GETACTORY, PCD.PUSHNUMBER, LEAVE_TID + k, PCD.GETACTORZ, PCD.PUSHNUMBER, 0,
   PCD.SETACTORPOSITION, PCD.DROP];
 
+// [Kaori-Chani] The target spawned at its spot, facing east.
+const spawnTarget = () => [PCD.PUSHNUMBER, STRINGS.indexOf(TARGET), PCD.PUSHNUMBER,
+  TARGET_AT[0] * 65536, PCD.PUSHNUMBER, TARGET_AT[1] * 65536, PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER,
+  TARGET_TID, PCD.PUSHNUMBER, 0, PCD_SPAWN, PCD.DROP];
+
+// [Kaori-Chani] The target stepped north: SetActorPosition(tid, x, y + TARGET_STEP, z, 0).
+const stepTarget = () => [PCD.PUSHNUMBER, TARGET_TID, PCD.PUSHNUMBER, TARGET_TID, PCD.GETACTORX,
+  PCD.PUSHNUMBER, TARGET_TID, PCD.GETACTORY, PCD.PUSHNUMBER, TARGET_STEP * 65536, PCD.ADD,
+  PCD.PUSHNUMBER, TARGET_TID, PCD.GETACTORZ, PCD.PUSHNUMBER, 0, PCD.SETACTORPOSITION, PCD.DROP];
+
 // [Kaori-Chani] Run on the server from the map's start: the leavers spawned, stepped, removed a tic
 // after their last step, while the smoothing still glides them, and spawned again after a wait.
 export const SCRIPTS = [{ number: 1, type: SCRIPT.OPEN, code: [
@@ -144,7 +176,13 @@ export const SCRIPTS = [{ number: 1, type: SCRIPT.OPEN, code: [
   ...LEAVE_SPOTS.flatMap((_, k) => callSpecial(SPECIAL.Thing_Remove, [LEAVE_TID + k])),
   PCD.DELAYDIRECT, LEAVE_GAP,
   // [Kaori-Chani] Back to the script's first word, which acsScripts places at byte 8.
-  PCD.GOTO, 8, PCD.TERMINATE] }];
+  PCD.GOTO, 8, PCD.TERMINATE] },
+  // [Kaori-Chani] The shot config's, puked: the target spawned, standing, stepped a tic apart and
+  // removed on its third step's tic, mid-slide, and spawned again after a wait.
+  { number: SHOT_SCRIPT, type: SCRIPT.CLOSED, code: (start) => [...spawnTarget(),
+    PCD.DELAYDIRECT, TARGET_STAND, ...stepTarget(), PCD.DELAYDIRECT, 1, ...stepTarget(),
+    PCD.DELAYDIRECT, 1, ...stepTarget(), ...callSpecial(SPECIAL.Thing_Remove, [TARGET_TID]),
+    PCD.DELAYDIRECT, TARGET_GAP, PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] }];
 
 export function buildPoseFrameMap() {
   const m = new UdmfMap();
@@ -247,27 +285,28 @@ export function judgePose(pose, statsS = STATS_S) {
   return { faults, figures };
 }
 
-const LEAVE_LINE = new RegExp(String.raw`^(?:\[[\d:]+\] )?leavelog: id (\d+) leaves at tic .*?: `
-  + String.raw`newest x (-?[\d.]+) at tic .*, drawn x (-?[\d.]+): (held|never held)$`);
+const LEAVE_LINE = new RegExp(String.raw`^(?:\[[\d:]+\] )?leavelog: id (\d+) leaves at tic `
+  + String.raw`(\d+): newest x (-?[\d.]+) at tic .*, drawn x (-?[\d.]+): (held|never held)$`);
 const END_LINE = new RegExp(String.raw`^(?:\[[\d:]+\] )?leavelog: id (\d+) hold ends \((.+?)\) `
-  + String.raw`at tic .*, last drawn x (-?[\d.]+)$`);
+  + String.raw`at tic (\d+) after .*, last drawn x (-?[\d.]+)$`);
 
-// [Kaori-Chani] A log's leaves in order from fua_csnap_leavelog: the id, its newest x, where it was
-// drawn as it left, whether it was held, and the way and last drawn x its hold ended at.
+// [Kaori-Chani] A log's leaves in order from fua_csnap_leavelog: the id, its tic, its newest x,
+// where it was drawn as it left, whether it was held, and the way, tic and last drawn x its hold
+// ended at.
 export function readLeaves(text) {
   const leaves = [], open = new Map();
   for (const line of String(text ?? "").split(/\r?\n/)) {
     const m = LEAVE_LINE.exec(line);
     if (m) {
-      const leave = { id: Number(m[1]), newest: Number(m[2]), drawn: Number(m[3]),
-        held: m[4] === "held", end: null };
+      const leave = { id: Number(m[1]), tic: Number(m[2]), newest: Number(m[3]),
+        drawn: Number(m[4]), held: m[5] === "held", end: null };
       leaves.push(leave);
       if (leave.held) open.set(leave.id, leave);
       continue;
     }
     const e = END_LINE.exec(line);
     if (e && open.has(Number(e[1]))) {
-      open.get(Number(e[1])).end = { way: e[2], x: Number(e[3]) };
+      open.get(Number(e[1])).end = { way: e[2], tic: Number(e[3]), x: Number(e[4]) };
       open.delete(Number(e[1]));
     }
   }
@@ -316,8 +355,62 @@ export async function judgeBurst(set, label) {
   return { ...res, line: `${res.line} | ${figures.join(" || ")}` };
 }
 
+// [Kaori-Chani] The shooter's faults: a traced shot inside a target's hold, after the tic it left
+// and up to the one its hold ended, that hit the held target, whose actor the server had removed.
+export function judgeShotHolds(leaves, client, server) {
+  const holds = leaves.filter((l) => l.held && l.end && (l.newest === TARGET_AT[0]));
+  const byN = new Map((server ?? []).map((s) => [s.n, s]));
+  const inHold = [], hit = [];
+  for (const s of client ?? []) {
+    const h = s.traced ? holds.find((l) => (s.tic > l.tic) && (s.tic <= l.end.tic)) : undefined;
+    if (!h) continue;
+    inHold.push({ s, h });
+    if (s.hitNetId === h.id) hit.push({ s, h });
+  }
+  const faults = [];
+  if (!holds.length) faults.push("no target's leave was held, so the shot tested nothing");
+  else if (!inHold.length) faults.push("no shot fell inside a target's hold, so it tested nothing");
+  if (hit.length) {
+    const { s, h } = hit[0];
+    faults.push(`${hit.length} of ${inHold.length} shots inside a hold hit the held target, the `
+      + `first shot ${s.n} at tic ${s.tic} on id ${h.id}, held from tic ${h.tic}`);
+  }
+  const served = inHold.filter(({ s, h }) => byN.get(s.n)?.hitNetId === h.id).length;
+  return { faults, figures: `${holds.length} target holds, ${inHold.length} shots inside them, `
+    + `${hit.length} hit the held target and ${served} the server's` };
+}
+
+const report = async (c) => {
+  const j = parseConsoleJson(await cap.exec(c, "fua_unlagged_report", cap.SLOW_COMMAND));
+  return j && Array.isArray(j.shots) ? j : { shots: [] };
+};
+
+// [Kaori-Chani] The shot config: the player holds a chaingun's fire through the target's spot while
+// the script cycles it, and each shot's trace is judged against the target's holds.
+export async function judgeShot(set, label) {
+  const sc = set.server.c, shooter = set.clients[0];
+  for (const text of ["give chaingun", "give ammo", "use Chaingun"])
+    await cap.exec(shooter.c, text, { quietMs: 120 });
+  await cap.waitTics(sc, 70);
+  for (const c of [sc, shooter.c]) await cap.exec(c, "fua_unlagged_report reset", { quietMs: 120 });
+  const from = readEngineLog(shooter.inst).length;
+  await cap.send(shooter.c, "fua_csnap_leavelog 1");
+  await cap.exec(sc, `puke ${SHOT_SCRIPT}`, { quietMs: 120 });
+  await cap.send(shooter.c, "+attack");
+  await cap.sleep(FIRE_MS);
+  await cap.send(shooter.c, "-attack");
+  await cap.waitTics(sc, 70);
+  await cap.send(shooter.c, "fua_csnap_leavelog 0");
+  const leaves = readLeaves(readEngineLog(shooter.inst).slice(from));
+  const judged = judgeShotHolds(leaves, (await report(shooter.c)).shots, (await report(sc)).shots);
+  const res = result(label, judged.faults.map((f) => `${who(shooter)}: ${f}`),
+    "no shot inside a target's hold hit it");
+  return { ...res, line: `${res.line} | ${who(shooter)}: ${judged.figures}` };
+}
+
 export async function judgeNetplay(set, label, { config } = {}) {
   if (config?.burst) return judgeBurst(set, label);
+  if (config?.shot) return judgeShot(set, label);
   for (const m of set.clients) {
     await cap.exec(m.c, "fua_client_gamethread 1", { quietMs: 100 });
     await cap.exec(m.c, "cl_capfps 0", { quietMs: 100 });
@@ -351,7 +444,10 @@ export const CONFIGS = [
   { name: "level3-ping40-smoothall", players: 1, observers: 1, lag: "40", serverCvars: AT3,
     clientCvars: SMOOTHED },
   // [Kaori-Chani] At the default population, where a leaver slides as the runner's log had it.
-  { name: "level3-lan-burst", players: 1, observers: 1, serverCvars: AT3, burst: true }];
+  { name: "level3-lan-burst", players: 1, observers: 1, serverCvars: AT3, burst: true },
+  // [Kaori-Chani] At the default population too, the player's own traces kept (cl_clientsidepuffs).
+  { name: "level3-lan-shot", players: 1, observers: 1, serverCvars: AT3,
+    clientCvars: { cl_clientsidepuffs: 1 }, shot: true }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netposeframe", wad: buildPoseFramePk3(),
   maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

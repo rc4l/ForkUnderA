@@ -1044,7 +1044,9 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   `SNAP_LEAVE_HOLD_TICS` (4); one landed on arrival not at all. An enter for its id ends the hold
   before the frame's loop. One that slides goes on sliding home as a present slider does after the
   same burst (`ComputeSlideFrame`: over a tic, snapping past the slide's reach), which the frame's
-  pose leaves to the copy; any other lands where its fold is.
+  pose leaves to the copy; any other lands where its fold is. Held, it is neither solid nor
+  shootable (`ComputeMirrorLifeFlags`, cleared as a corpse's), as the server's actor is gone and the
+  hold only draws.
   A present mirror made for an earlier occupancy of its id (`GhostOccupancy`) is remade there
   too, as a leave destroys it but with the id's legacy copy left to the new occupant.
 - `SnapSmoothCfg`: the thresholds (`fua_csnap_smooth_step`; `fua_csnap_smooth_nonballistic` for an
@@ -1352,8 +1354,11 @@ lift, with a lift and a crusher moving in a room apart, and alternates `fua_csna
 walks for a moved plane a tic with it on must stay under a quarter of those with it off.
 The lane `tools/fuactl/scenarios/netposeframe.mjs` runs a wandering walker, actors a script steps 20
 units every 4 tics, removes mid-glide and spawns again, straight missiles and a charging Lost Soul
-before threaded clients, at LAN and 40 ms: no missile's, charge's or leave's mirror may be drawn
-still on a frame its pose moved.
+before threaded clients that smooth every entity's steps, at LAN and 40 ms: no missile's, charge's
+or leave's mirror may be drawn still on a frame its pose moved. Its burst config holds a client's
+packets past a leaver's cycle and releases them at once, and every leave after it must go at its
+record; its shot config has the player fire a chaingun through a target a script steps a tic at a
+time and removes on a step's tic, and no shot inside the target's hold may hit it.
 The ten units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;

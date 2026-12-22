@@ -6,7 +6,9 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { WALKER_ED, GUNNER_ED, CHARGER_ED, ROOMS, GUNNER_X, GUNNER_YS, LEAVE_SPOTS, LEAVE_TID,
   STEPS, STEP, EVERY, LEAVE_AFTER, LEAVE_GAP, KINDS, REPORTED, STATS_S, TICRATE, CONFIGS, DECORATE,
   SCRIPTS, buildPoseFrameMap, buildPoseFramePk3, readPose, judgePose, readLeaves, judgeLeaves,
-  CYCLE_TICS, BURST_PING, BURST_MS } from "../scenarios/netposeframe.mjs";
+  CYCLE_TICS, BURST_PING, BURST_MS, TARGET_AT, TARGET_TID, SHOT_SCRIPT, TARGET_STAND, TARGET_GAP,
+  TARGET_STEP, judgeShotHolds } from "../scenarios/netposeframe.mjs";
+import { SCRIPT } from "../src/acs.mjs";
 
 // [Kaori-Chani] The lines as this commit's engine prints them (ComputePoseCellText).
 const head = (frames, mirrors, ms) =>
@@ -69,7 +71,8 @@ test("the script spawns each leaver, steps them, removes them a tic on, and star
     c.clientCvars?.fua_csnap_smooth_entities, !!c.burst]),
     [["level3-lan-smoothall", undefined, 3, 2, false],
       ["level3-ping40-smoothall", "40", 3, 2, false],
-      ["level3-lan-burst", undefined, 3, undefined, true]]);
+      ["level3-lan-burst", undefined, 3, undefined, true],
+      ["level3-lan-shot", undefined, 3, undefined, false]]);
 });
 
 test("the frame pose lines are summed over the windows, each kind apart", () => {
@@ -151,8 +154,9 @@ test("the leave log is read in order, each hold's end matched to its leave", () 
     `[12:00:01] ${leaveLine(148, "1656.00", "1656.00", "never held")}`,
     endLine(147, "landed", "1432.00"), endLine(149, "landed", "1.00")].join("\n"));
   assert.deepEqual(leaves, [
-    { id: 147, newest: 1432, drawn: 1352, held: true, end: { way: "landed", x: 1432 } },
-    { id: 148, newest: 1656, drawn: 1656, held: false, end: null }]);
+    { id: 147, tic: 526, newest: 1432, drawn: 1352, held: true,
+      end: { way: "landed", tic: 530, x: 1432 } },
+    { id: 148, tic: 526, newest: 1656, drawn: 1656, held: false, end: null }]);
 });
 
 test("a client passes when every leave goes at its record, the burst's ones held home", () => {
@@ -170,4 +174,50 @@ test("a client passes when every leave goes at its record, the burst's ones held
   const none = judgeLeaves(readLeaves(leaveLine(148, "1656.00", "1656.00", "never held")));
   assert.deepEqual(none.faults,
     ["no leave was drawn half a step short, so the burst missed every leave"]);
+});
+
+test("the target stands on the player's line of fire, solid and shootable, never thrust", () => {
+  const start = buildPoseFrameMap().things.find((t) => t.type === 1);
+  assert.deepEqual([start.x, start.angle], [TARGET_AT[0], 90], "the player faces it, north");
+  assert.ok(inside(ROOMS.start, TARGET_AT[0] - 20, TARGET_AT[1] - 20)
+    && inside(ROOMS.start, TARGET_AT[0] + 20, TARGET_AT[1] + 3 * TARGET_STEP + 20));
+  assert.match(DECORATE, /Actor ZxPoseTarget\n\{[^}]*\+SHOOTABLE\n\s*\+SOLID\n\s*\+DONTTHRUST/);
+  assert.ok(CONFIGS.find((c) => c.shot).clientCvars.cl_clientsidepuffs === 1);
+});
+
+test("the shot script stands the target, steps it a tic apart, removes it on a step's tic", () => {
+  const s = SCRIPTS[1];
+  assert.deepEqual([s.number, s.type], [SHOT_SCRIPT, SCRIPT.CLOSED]);
+  const start = SCRIPTS[0].code.length, code = s.code(start);
+  assert.equal(code.filter((w) => w === 149).length, 1);
+  assert.equal(code.filter((w) => w === PCD.SETACTORPOSITION).length, 3);
+  const delays = code.flatMap((w, i) => (w === PCD.DELAYDIRECT ? [code[i + 1]] : []));
+  assert.deepEqual(delays, [TARGET_STAND, 1, 1, TARGET_GAP]);
+  const last = code.lastIndexOf(PCD.SETACTORPOSITION);
+  assert.deepEqual(code.slice(last + 1, last + 5), [PCD.DROP, PCD.PUSHNUMBER, TARGET_TID,
+    PCD.LSPEC1], "removed on its last step's tic");
+  assert.deepEqual(code.slice(last - 8, last - 5), [PCD.PUSHNUMBER, TARGET_STEP * 65536, PCD.ADD]);
+  assert.deepEqual(code.slice(-3), [PCD.GOTO, 8 + 4 * start, PCD.TERMINATE]);
+});
+
+const held = (id, tic, end) => ({ id, tic, newest: TARGET_AT[0], drawn: TARGET_AT[0], held: true,
+  end: { way: "landed", tic: end, x: TARGET_AT[0] } });
+const shot = (n, tic, hitNetId) => ({ n, tic, traced: true, hitNetId });
+
+test("a shot inside a target's hold may not hit it, and some shot must fall inside one", () => {
+  const leaves = [held(300, 100, 102), held(301, 136, 137),
+    { ...held(9, 100, 104), newest: 1432 }];
+  const passes = judgeShotHolds(leaves, [shot(1, 98, 300), shot(2, 101, -1), shot(3, 137, -1)],
+    [{ n: 2, hitNetId: -1 }]);
+  assert.deepEqual(passes.faults, []);
+  assert.equal(passes.figures, "2 target holds, 2 shots inside them, 0 hit the held target and 0 "
+    + "the server's");
+  const fails = judgeShotHolds(leaves, [shot(1, 100, 300), shot(2, 102, 300), shot(3, 137, -1)],
+    []);
+  assert.deepEqual(fails.faults, ["1 of 2 shots inside a hold hit the held target, the first shot "
+    + "2 at tic 102 on id 300, held from tic 100"]);
+  assert.deepEqual(judgeShotHolds(leaves, [shot(1, 120, -1)], []).faults,
+    ["no shot fell inside a target's hold, so it tested nothing"]);
+  assert.deepEqual(judgeShotHolds([], [], []).faults,
+    ["no target's leave was held, so the shot tested nothing"]);
 });

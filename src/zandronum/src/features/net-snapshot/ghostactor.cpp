@@ -6389,6 +6389,10 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 		}
 		return false;
 	}
+	// [Kaori-Chani] Clears solid and shootable: the server's actor is gone, so the hold only draws.
+	if (bHeld == false)
+		pActor->flags = ActorFlags::FromInt(ComputeMirrorLifeFlags(pActor->flags,
+			pActor->GetDefault()->flags, MF_SHOOTABLE | MF_SOLID, true));
 	// [Kaori-Chani] Kept, as no packet folds a left ghost's chain again, so a record or event it
 	// never folded glides once rather than starting again in every frame's copy.
 	g_smooth[id] = chain;
