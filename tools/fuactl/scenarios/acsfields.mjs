@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] ACS field access by name (features/acs-fields): exit 0 when fua_GetField reads native fields as GetActorX, GetActorAngle and the map
-// give them, arrays by index, a far actor's x truncated as GetActorX truncates it, and fua_SetField writes user_ variables only.
+// give them, arrays by index, a far actor's x as GetActorX gives it, and fua_SetField writes user_ variables only.
 //
 // usage:  node scenarios/acsfields.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -10,7 +10,8 @@ import { FN as HANDLES, logged } from "./acshandles.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 export const FN = { ...HANDLES, GetField: 24030, SetField: 24031, GetUserVariable: 25 };
-export const NEAR = 5, FAR = 8, FAR_X = 40000, ARG2 = 7;
+// [Doruk-Aksoy] The far room stays inside the +-32767 a map coordinate holds, since maps past it are not supported yet (bigmaps checks their refusal).
+export const NEAR = 5, FAR = 8, FAR_X = 32000, ARG2 = 7;
 export const DECORATE = "Actor ZxFieldBarrel : ExplosiveBarrel 21000\n{\n\tvar int user_count;\n\tvar int user_list[3];\n}\n";
 // [Doruk-Aksoy] f2 is netacsfields' own step.
 export const STRINGS = ["f1", " ", "health", "x", "angle", "args", "radius", "tid", "nosuch", "user_count", "user_list", "f2"];
@@ -43,8 +44,8 @@ export const CHECKS = [
   { what: "health after", words: fn("GetField", h, S.health), want: 20 },
   { what: "GetField on handle 0", words: fn("GetField", 0, S.health), want: 0 },
   { what: "SetField on handle 0", words: fn("SetField", 0, S.user_count, 1), want: 0 },
-  { what: "the far barrel's x", words: fn("GetField", far, S.x), want: (FAR_X * ONE) | 0 },
-  { what: "GetActorX of the far barrel", words: [PCD.PUSHNUMBER, FAR, PCD.GETACTORX], want: (FAR_X * ONE) | 0 },
+  { what: "the far barrel's x", words: fn("GetField", far, S.x), want: FAR_X * ONE },
+  { what: "GetActorX of the far barrel", words: [PCD.PUSHNUMBER, FAR, PCD.GETACTORX], want: FAR_X * ONE },
 ];
 
 export function buildScript() {

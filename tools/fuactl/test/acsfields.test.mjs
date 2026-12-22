@@ -10,10 +10,10 @@ test("the log passes with every check's answer and names each wrong one", () => 
   assert.match(judgeFields("Unknown function").join(), /script 1 logged nothing/);
 });
 
-test("the far barrel's x is the truncated value GetActorX gives", () => {
+test("the far barrel's x is the fixed-point value GetActorX gives, its room inside the map coordinate range", () => {
   const far = CHECKS.find((c) => c.what === "the far barrel's x");
-  assert.equal(far.want, (FAR_X * 65536) | 0);
-  assert.ok(far.want < 0);
+  assert.equal(far.want, FAR_X * 65536);
+  assert.ok(FAR_X + 256 <= 32767);
 });
 
 test("the script takes both handles before it prints, and the pk3 carries the DECORATE barrel", () => {
