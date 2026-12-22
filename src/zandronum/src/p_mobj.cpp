@@ -8225,9 +8225,9 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 	// killough 3/15/98: no dropoff (really = don't care for missiles)
 	if (!(P_TryMove (th, th->x, th->y, false, NULL, tm, true)))
 	{
-		// [MGOOOOOO] features/burrow: fired point-blank into geometry it can burrow, it goes in and lives on, unless +BOUNCEBEFOREBURROW lets an MBF bouncer's bounce below go first.
+		// [MGOOOOOO] features/burrow: fired point-blank into geometry it can burrow, it lives on to go in on its first tic, turned and sent by then, unless +BOUNCEBEFOREBURROW lets an MBF bouncer's bounce below go first.
 		const int fuaSpawnBounces = (MBFGrenade && th->BlockingLine != NULL) ? static_cast<int> (BOUNCE_Walls | BOUNCE_Floors | BOUNCE_Ceilings) : 0;
-		if (th->BlockingMobj == NULL && !zx::burrow::BounceFirst (th, fuaSpawnBounces) && zx::burrow::TryBegin (th))
+		if (th->BlockingMobj == NULL && !zx::burrow::BounceFirst (th, fuaSpawnBounces) && zx::burrow::WouldBegin (th))
 			return true;
 		// [RH] Don't explode ripping missiles that spawn inside something
 		if (th->BlockingMobj == NULL || !(th->flags2 & MF2_RIP) || (th->BlockingMobj->flags5 & MF5_DONTRIP))
@@ -8731,8 +8731,8 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		return MissileActor;
 	}
 	// [WS] We are handling the explosion of the missile here instead of in P_CheckMissileSpawn.
-	// [MGOOOOOO] features/sticky: fired point-blank into what it sticks to, it lives on there, its spawn already sent, anchored to the line it ran into.
-	zx::sticky::ImpactScope fuaImpact (MissileActor, false, MissileActor->BlockingLine);
+	// [MGOOOOOO] features/sticky: fired point-blank into what it sticks to, it lives on there, anchored to the line it ran into, its stick sent at the tic's end as a caller may send its spawn again.
+	zx::sticky::ImpactScope fuaImpact (MissileActor, true, MissileActor->BlockingLine);
 	P_ExplodeMissile(MissileActor, NULL, MissileActor->BlockingMobj);
 	return zx::sticky::Stuck (MissileActor) ? MissileActor : NULL;
 }

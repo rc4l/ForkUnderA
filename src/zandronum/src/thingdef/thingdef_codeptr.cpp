@@ -1786,13 +1786,17 @@ static void AimBulletMissile(AActor *proj, AActor *puff, int flags, bool standIn
 {
 	if (proj != NULL && puff != NULL)
 	{
-		A_Face(proj, puff, 0, 0, 0, 0, FAF_BOTTOM);
-		const angle_t an = proj->angle >> ANGLETOFINESHIFT;
-		const angle_t pitch = (angle_t)(proj->pitch) >> ANGLETOFINESHIFT;
-		const fixed_t flat = FixedMul(proj->Speed, finecosine[pitch]);
-		proj->velx = FixedMul(flat, finecosine[an]);
-		proj->vely = FixedMul(flat, finesine[an]);
-		proj->velz = -FixedMul(proj->Speed, finesine[pitch]);
+		// [MGOOOOOO] features/sticky: one stuck where it spawned stays as the stick placed it.
+		if (!zx::sticky::Stuck(proj))
+		{
+			A_Face(proj, puff, 0, 0, 0, 0, FAF_BOTTOM);
+			const angle_t an = proj->angle >> ANGLETOFINESHIFT;
+			const angle_t pitch = (angle_t)(proj->pitch) >> ANGLETOFINESHIFT;
+			const fixed_t flat = FixedMul(proj->Speed, finecosine[pitch]);
+			proj->velx = FixedMul(flat, finecosine[an]);
+			proj->vely = FixedMul(flat, finesine[an]);
+			proj->velz = -FixedMul(proj->Speed, finesine[pitch]);
+		}
 		const int pointers = ComputeBulletMissilePointers(flags, customBulletAttack, standIn);
 		if (pointers & kBulletMissileTarget) proj->target = puff;
 		if (pointers & kBulletMissileMaster) proj->master = puff;
@@ -2294,7 +2298,7 @@ void A_FireCustomMissileHelper ( AActor * self,
 	if (misl)
 	{
 		if (linetarget && misl->flags2&MF2_SEEKERMISSILE) misl->tracer=linetarget;
-		if (!AimAtAngle)
+		if (!AimAtAngle && !zx::sticky::Stuck (misl))	// [MGOOOOOO] features/sticky: one stuck where it spawned stays as the stick placed it
 		{
 			// This original implementation is to aim straight ahead and then offset
 			// the angle from the resulting direction.
@@ -8871,11 +8875,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponProjectile)
 	if (mo == NULL)
 		return;
 
-	const zx::mbf21::Vel3 v = zx::mbf21::ComputeMbf21PitchedVelocity(FIXED2DBL(mo->Speed), FIXED2DBL(mo->velx), FIXED2DBL(mo->vely), FIXED2DBL(mo->velz),
-		ANGLE2RAD(mo->angle), FIXED2DBL(pitch));
-	mo->velx = fixed_t::FromRaw((int64_t)std::llround(v.x * FRACUNIT.Raw()));
-	mo->vely = fixed_t::FromRaw((int64_t)std::llround(v.y * FRACUNIT.Raw()));
-	mo->velz = fixed_t::FromRaw((int64_t)std::llround(v.z * FRACUNIT.Raw()));
+	// [MGOOOOOO] features/sticky: one stuck where it spawned stays as the stick placed it.
+	if (!zx::sticky::Stuck (mo))
+	{
+		const zx::mbf21::Vel3 v = zx::mbf21::ComputeMbf21PitchedVelocity(FIXED2DBL(mo->Speed), FIXED2DBL(mo->velx), FIXED2DBL(mo->vely), FIXED2DBL(mo->velz),
+			ANGLE2RAD(mo->angle), FIXED2DBL(pitch));
+		mo->velx = fixed_t::FromRaw((int64_t)std::llround(v.x * FRACUNIT.Raw()));
+		mo->vely = fixed_t::FromRaw((int64_t)std::llround(v.y * FRACUNIT.Raw()));
+		mo->velz = fixed_t::FromRaw((int64_t)std::llround(v.z * FRACUNIT.Raw()));
+	}
 
 	// tracer = the player's autoaim target, so the missile can seek later
 	mo->tracer = linetarget;

@@ -68,7 +68,9 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   plane, since a client may hold the host at another height; the client makes it one from the host's z as it takes the
   host (`TakeHost`).
 - **A stick made at a spawn** waits for the tic's end (`STICK_SendPending`), since the spawn's caller sends the
-  spawn after it.
+  spawn after it, a player's missile a second time (`P_SpawnPlayerMissile` sends one it is about to explode). The
+  actions that turn a missile once it has spawned (`A_FireCustomMissile`, `A_WeaponProjectile`, a bullet's missile)
+  leave a stuck one as the stick placed it.
 - **A client's copy** of a server's missile that strikes something it would stick to stays there (`STICK_Held`) for
   the server's stick or explosion; it never sticks by itself, nor decides a lost host.
 - **A host the client has not got yet** is kept by net id (`STICK_HostPending`) and taken once it arrives.
@@ -188,3 +190,7 @@ floor or a polyobject. DECORATE and ACS can also stick any actor but a player's 
   level 2 it fails unless `ViewerAlpha` reads the copy behind the mirror.
 - `fuactl scenarios stickyalpha`: a drill on the player's own body fades at `StickHostAlpha` 0.25, and one on
   another actor does not.
+- `fuactl scenarios netpointblank` (MAP01): a dart fired point-blank into a shut door that then opens, by
+  `A_FireCustomMissile`, `A_FireBullets`, `A_WeaponProjectile` and, as a control, `A_CustomMissile`: every client's copy
+  rides the door as the server's does, on the legacy and snapshot netcodes. A lift under a player with a solid rider is
+  in `reversegravitypushes`.
