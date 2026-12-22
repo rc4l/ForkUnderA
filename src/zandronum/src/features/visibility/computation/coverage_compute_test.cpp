@@ -5,23 +5,51 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>   // [Doruk-Aksoy] NULL
+
 using namespace zx::visibility;
 
 TEST(Coverage, ANodeIsCoveredWhenAnySubsectorBelowItIs)
 {
 	// [rc4l] Node 2 is the root over nodes 0 (subsectors 0, 1) and 1 (subsectors 2, 3).
-	const CoverageNode nodes[3] = { { { ~0, ~1 } }, { { ~2, ~3 } }, { { 0, 1 } } };
-	const unsigned char subs[4] = { 0, 0, 0, 1 };
-	unsigned char covered[3] = { 9, 9, 9 };
-	EXPECT_TRUE(ComputeNodeCoverage(nodes, 2, subs, covered));
+	// [Doruk-Aksoy] Each parent link is its child slot, node * 2 + side.
+	const int nodeUp[3] = { 4, 5, -1 };
+	const int subUp[4] = { 0, 1, 2, 3 };
+	const int last[1] = { 3 };
+	unsigned char covered[3] = { 0, 0, 0 };
+	ComputeNodeCoverage(nodeUp, subUp, last, 1, covered);
 	EXPECT_EQ(covered[0], 0);
 	EXPECT_EQ(covered[1], 1);
 	EXPECT_EQ(covered[2], 1);
-	const unsigned char none[4] = { 0, 0, 0, 0 };
-	EXPECT_FALSE(ComputeNodeCoverage(nodes, 2, none, covered));
-	EXPECT_EQ(covered[1], 0);
-	const unsigned char first[4] = { 1, 0, 0, 0 };
-	EXPECT_TRUE(ComputeNodeCoverage(nodes, 2, first, covered));   // [rc4l] the front alone, and still both sides walked
+	unsigned char none[3] = { 0, 0, 0 };
+	ComputeNodeCoverage(nodeUp, subUp, last, 0, none);
+	EXPECT_EQ(none[0] + none[1] + none[2], 0);
+	const int first[1] = { 0 };
+	unsigned char front[3] = { 0, 0, 0 };
+	ComputeNodeCoverage(nodeUp, subUp, first, 1, front);
+	EXPECT_EQ(front[0], 1);
+	EXPECT_EQ(front[1], 0);
+	EXPECT_EQ(front[2], 1);
+}
+
+TEST(Coverage, AClimbStopsAtANodeAlreadyMarked)
+{
+	// [Doruk-Aksoy] Both leaves of node 0 and a repeat: the second climb stops at node 0, and the marks are those of one.
+	const int nodeUp[3] = { 4, 5, -1 };
+	const int subUp[4] = { 0, 1, 2, 3 };
+	const int subs[3] = { 0, 1, 0 };
+	unsigned char covered[3] = { 0, 0, 0 };
+	ComputeNodeCoverage(nodeUp, subUp, subs, 3, covered);
 	EXPECT_EQ(covered[0], 1);
 	EXPECT_EQ(covered[1], 0);
+	EXPECT_EQ(covered[2], 1);
+}
+
+TEST(Coverage, ALevelOfOneSubsectorHasNoNodeToMark)
+{
+	const int subUp[1] = { -1 };
+	const int subs[1] = { 0 };
+	unsigned char covered[1] = { 0 };
+	ComputeNodeCoverage(NULL, subUp, subs, 1, covered);
+	EXPECT_EQ(covered[0], 0);
 }

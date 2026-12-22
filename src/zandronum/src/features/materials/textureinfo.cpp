@@ -49,6 +49,7 @@
 #include "features/materials/textureinfo.h"
 #include "features/materials/material.h"
 #include "features/materials/computation/texturepixels_compute.h"
+#include "features/handoff/seam.h"   // [Doruk-Aksoy] GetGlowColor's first read is the main thread's
 
 //==========================================================================
 //
@@ -231,6 +232,8 @@ void FTexture::GetGlowColor(float *data)
 {
 	if (gl_info.bGlowing && gl_info.GlowColor == 0)
 	{
+		// [Doruk-Aksoy] The first read loads the picture from its archive and writes the texture, which two job lanes at once crashed in ZDCMP2.
+		ZX_SEAM("texture/glow_color", Main);
 		int w, h;
 		unsigned char *buffer = FMaterial::TextureBuffer(this, w, h);   // [rc4l] no GL needed, so a launch without it reads it too
 

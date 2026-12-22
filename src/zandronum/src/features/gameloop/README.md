@@ -66,7 +66,8 @@ without touching them while a tic is in flight, which needs the snapshot code's 
   `ComputeTicsRunThreaded` keeps to single player: a client or a server keeps the net layer's backlog, a
   threaded client too, since the server paces its tics.
 - `d_main.cpp` `D_RunFrame`: `GameThreadFrame` first in the single-player branch, the frame-top work that can load
-  wads or maps or answer RPCs only with no tic in flight, and `FinishInFlight` before a quit or a restart;
+  wads or maps or answer RPCs only with no tic in flight, and `FinishInFlight` before a quit or a restart
+  (installed as handoff's `SetTicFinisher`, for features below the loop);
   `D_Display` defers a mode or view size change while one is in flight.
 - `g_game.cpp` `G_AddViewAngle`/`G_AddViewPitch`: beside a tic they read the console player and level from the copy.
 - `features/jobs/jobs.cpp`: the pool leaves a core for the game thread when it is on.

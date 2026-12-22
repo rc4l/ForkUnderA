@@ -45,6 +45,7 @@
 #include "features/change-model/changemodel.h"	// [Doruk-Aksoy] the models DECORATE changed, saved
 #include "features/decorate-uzdoom/spritelook.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
+#include "features/udmf-keys/computation/udmfkeys_compute.h"	// [Doruk-Aksoy] UZDoom's thing health and gravity
 #include "network.h"
 
 #include "templates.h"
@@ -6032,6 +6033,20 @@ void AActor::HandleSpawnFlags ()
 			level.total_monsters--;
 		}
 	}
+	// [Doruk-Aksoy] features/udmf-keys: UZDoom's nocount takes the thing out of the kill and item counts.
+	if (SpawnFlags & MTF_NOCOUNT)
+	{
+		if (CountsAsKill())
+		{
+			level.total_monsters--;
+		}
+		flags &= ~MF_COUNTKILL;
+		if (flags & MF_COUNTITEM)
+		{
+			flags &= ~MF_COUNTITEM;
+			level.total_items--;
+		}
+	}
 	if (SpawnFlags & MTF_SHADOW)
 	{
 		flags |= MF_SHADOW;
@@ -7269,9 +7284,20 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 	mobj->SpawnPoint[2] = mthing->z;
 	mobj->SpawnAngle = mthing->angle;
 	mobj->SpawnFlags = mthing->flags;
-	if (mthing->gravity < 0) mobj->gravity = -mthing->gravity;
-	else if (mthing->gravity > 0) mobj->gravity = FixedMul(mobj->gravity, mthing->gravity);
-	else mobj->flags &= ~MF_NOGRAVITY;
+	// [Doruk-Aksoy] features/udmf-keys: a gravity of 0 floats the thing, as UZDoom's does, where it used to clear NOGRAVITY and drop it.
+	switch (zx::udmfkeys::ComputeMapThingGravityMode(FIXED2DBL(mthing->gravity)))
+	{
+	case zx::udmfkeys::GravityMode::Absolute:
+		mobj->gravity = -mthing->gravity;
+		break;
+	case zx::udmfkeys::GravityMode::Scale:
+		mobj->gravity = FixedMul(mobj->gravity, mthing->gravity);
+		break;
+	case zx::udmfkeys::GravityMode::Float:
+		mobj->flags |= MF_NOGRAVITY;
+		mobj->gravity = 0;
+		break;
+	}
 
 	// [rc4l] uzdoom@93c12cf25 -- for Hexen floatbob compatibility we do not want to alter floorz.
 	if (mobj->special1 == 0 || !(mobj->flags2 & MF2_FLOATBOB) || !(ib_compatflags & BCOMPATF_FLOATBOB))
@@ -7332,6 +7358,8 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 		mobj->SetExt(&ZxActorExt::Score, mthing->score);
 	if (mthing->fillcolor)
 		mobj->SetExt(&ZxActorExt::fillcolor, mthing->fillcolor);
+	if (mthing->friendlyseeblocks > 0)
+		mobj->fua_seeBlocks = zx::acsparity::ComputeSeeBlocksStore(mthing->friendlyseeblocks);	// [Doruk-Aksoy] features/udmf-keys
 
 	mobj->BeginPlay ();
 	zx::cells::Refresh (mobj);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
@@ -7340,13 +7368,12 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 		mobj->LevelSpawned ();
 	}
 
-	if (mthing->health > 0)
-		mobj->health *= mthing->health;
-	else
-		mobj->health = -mthing->health;
-	if (mthing->health == 0)
+	// [Doruk-Aksoy] features/udmf-keys: the health is a factor, so 0.5 halves the class's rather than reading as 0 and spawning a corpse.
+	const zx::udmfkeys::MapThingHealth spawnHealth = zx::udmfkeys::ComputeMapThingHealth(mobj->health, mthing->health);
+	mobj->health = spawnHealth.health;
+	if (spawnHealth.dies)
 		mobj->Die(NULL, NULL);
-	else if (mthing->health != 1)
+	else if (spawnHealth.ownStart)
 		mobj->SetExt(&ZxActorExt::StartHealth, mobj->health);
 
 	// [BOF] Save UDMF variables for map resets.
@@ -7362,6 +7389,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 	mobj->SavedForWrite().SavedHealth = mobj->health;
 	mobj->SavedForWrite().SavedConversation = mobj->Ext().Conversation;
 	mobj->SavedForWrite().SavedFloatBobPhase = mobj->FloatBobPhase;
+	mobj->SavedForWrite().SavedSeeBlocks = mobj->fua_seeBlocks;
 
 	// [BB] Potentially adjust the default flags of this actor.
 	GAMEMODE_AdjustActorSpawnFlags ( mobj );

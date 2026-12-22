@@ -110,4 +110,9 @@ LateClassVerdict ComputeLateClassVerdict(bool found, bool compatible)
 	return compatible ? kLateKnown : kLateIncompatible;
 }
 
+double ComputeNsPerCall(double elapsedNs, int calls)
+{
+	return calls > 0 ? elapsedNs / calls : 0;
+}
+
 }} // namespace zx::decoratemethods

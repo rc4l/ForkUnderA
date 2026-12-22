@@ -1780,7 +1780,16 @@ void FillNow()
 	if (fua_copy_prescan_check)
 		CheckFill(scanned ? &sectorCandidates : NULL, sidesListed ? &sideCandidates : NULL, scanned ? &lineCandidates : NULL, sidesListed, listed, kept);
 	{ ZX_ZONE("copy/sector_fill"); FillChanged(numsectors, sectorCandidates, scanned, [](int i) { return SectorChange(sectors[i]); }, FillSector, sectorsTaken); }
-	{ ZX_ZONE("copy/xfloor_fill"); FillXFloors(); }
+	{
+		ZX_ZONE("copy/xfloor_fill");
+		// [Doruk-Aksoy] The sectors taken, and those the frames blended, which the fill put back to their tic's planes.
+		static std::vector<int> xfloorKeys, xfloorsMissed;
+		xfloorKeys.assign(sectorsTaken.begin(), sectorsTaken.end());
+		xfloorKeys.insert(xfloorKeys.end(), blendedSectors.begin(), blendedSectors.end());
+		xfloorsMissed.clear();
+		FillXFloors(xfloorKeys.data(), (int)xfloorKeys.size(), fua_copy_prescan_check ? &xfloorsMissed : NULL);
+		for (int s : xfloorsMissed) PrescanMissed("3D floor copy of sector", s);
+	}
 	{
 		ZX_ZONE("copy/side_fill");
 		FillChanged(numsides, sideCandidates, sidesListed, [](int i) { return SideChange(sides[i]); }, FillSide, sidesTaken);
@@ -1816,13 +1825,16 @@ void FillNow()
 void BlendMap(fixed_t smoothratio)
 {
 	ZX_SEAM("copy/blend", Main);
+	static std::vector<int> planesMoved;   // [Doruk-Aksoy] the sectors whose plane moved, which the 3D floors following them follow
+	planesMoved.clear();
 	for (const PlaneBlend &b : g_blends.planes)
 	{
 		sector_t &s = sectors[b.sector];
 		const int pos = b.ceiling ? sector_t::ceiling : sector_t::floor;
 		secplane_core_t &plane = b.ceiling ? s.rc.ceilingplane : s.rc.floorplane;
-		bool moved = Put(plane.d, ComputeBlendFixed(b.oldD, b.curD, smoothratio));
-		moved |= Put(s.rc.planes[pos].TexZ, ComputeBlendFixed(b.oldTexZ, b.curTexZ, smoothratio));
+		const bool planeMoved = Put(plane.d, ComputeBlendFixed(b.oldD, b.curD, smoothratio));
+		if (planeMoved) planesMoved.push_back(b.sector);
+		const bool moved = Put(s.rc.planes[pos].TexZ, ComputeBlendFixed(b.oldTexZ, b.curTexZ, smoothratio)) || planeMoved;
 		if (moved) Bump(s, kShape);
 	}
 	for (const ScrollBlend &b : g_blends.scrolls)
@@ -1856,7 +1868,7 @@ void BlendMap(fixed_t smoothratio)
 		if (moved) for (int sd : b.sides) sides[sd].rcShape++;
 		if (off) away.push_back({ b.poly, ComputeBlendFixed(b.oldCX, b.curCX, smoothratio), ComputeBlendFixed(b.oldCY, b.curCY, smoothratio) });
 	}
-	BlendXFloors();
+	BlendXFloors(planesMoved.data(), (int)planesMoved.size());
 	BlendPolyBSPs(away);
 }
 
@@ -1965,6 +1977,12 @@ void CheckBeforeViews()
 void CheckAfterInterpolation()
 {
 	if (!fua_copy_check || !interpolator.didInterp) return;
+	{
+		int first = -1;
+		const int off = XFloorPlanesOff(g_after.checked, first);
+		for (int i = 0; i < off; i++)
+			if (zx::frame::ComputeOracleDiffer(g_after, 6) && i == 0) zx::frame::ComputeOracleNote(g_after, "  sector %d's copied 3D floor planes are not the live ones\n", first);
+	}
 	for (const PlaneBlend &b : g_blends.planes)
 	{
 		const sector_t &s = sectors[b.sector];

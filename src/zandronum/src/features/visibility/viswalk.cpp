@@ -145,6 +145,7 @@ long long g_playerX = 0, g_playerY = 0;
 // [rc4l] The BSP as coverage nodes, built once a level, and a stacked view's covered subsectors and nodes.
 std::vector<CoverageNode> g_coverageNodes;
 std::vector<unsigned char> g_covered, g_nodeCovered;
+std::vector<int> g_coveredList;   // [Doruk-Aksoy] the subsectors g_covered marks, once each, which the node marks climb from
 // [rc4l] ProcessSectorStacks' validcount, per subsector.
 std::vector<unsigned> g_subStamp;
 unsigned g_subStampNow = 0;
@@ -1476,6 +1477,7 @@ void WalkStack(const PortalView &p, const WalkHooks *hooks)
 	const int plane = origin->plane;
 	const MapSectionScope sections;
 	g_covered.assign(numsubsectors, 0);
+	g_coveredList.clear();
 	for (size_t i = 0; i < p.subs.size(); i++)
 	{
 		const FPortalCoverage &cov = p.subs[i]->portalcoverage[plane];
@@ -1483,12 +1485,13 @@ void WalkStack(const PortalView &p, const WalkHooks *hooks)
 		{
 			const subsector_t *covered = &subsectors[cov.subsectors[j]];
 			MarkMapSectionBit(covered->mapsection);
+			if (!g_covered[covered - subsectors]) g_coveredList.push_back(int(covered - subsectors));
 			g_covered[covered - subsectors] = 1;
 		}
 	}
 	EnsureLevelArrays();
 	g_nodeCovered.assign(numnodes, 0);
-	if (numnodes > 0 && numsubsectors > 0) ComputeNodeCoverage(&g_coverageNodes[0], numnodes - 1, &g_covered[0], &g_nodeCovered[0]);
+	if (numnodes > 0 && !g_coveredList.empty()) ComputeNodeCoverage(&g_nodeUp[0], &g_subUp[0], &g_coveredList[0], (int)g_coveredList.size(), &g_nodeCovered[0]);
 	ComputeSeedPortal(g_clip, g_playerX, g_playerY, &p.lines[0], int(p.lines.size() / 4), 0, viewangle, zx::viewsetup::CurrentView().frustumAngle);
 
 	const fixed_t sx = viewx, sy = viewy;

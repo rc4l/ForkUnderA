@@ -229,6 +229,9 @@ void FinishInFlight()
 	if (TicInFlight ()) FinishTic (true);
 }
 
+// [Doruk-Aksoy] Features below the game loop finish the tic in flight through the handoff.
+static const bool g_bTicFinisherInstalled = (SetTicFinisher (&FinishInFlight), true);
+
 bool GameThreadFrame()
 {
 	// [Kaori-Chani] Measured from here as well as from TryRunTics, which a threaded frame returns
