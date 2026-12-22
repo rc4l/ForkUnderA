@@ -2,7 +2,6 @@
 //
 // usage:  node scenarios/savenomapinfo.mjs
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, FREEDOOM2, MUTE } from "../src/template.mjs";
@@ -10,6 +9,7 @@ import { launchInstance, stopInstance } from "../src/launch.mjs";
 import { attach } from "../src/session.mjs";
 import { waitForFile } from "../src/fixtures.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] A map name no MAPINFO, Freedoom's included, defines.
 export const NO_MAPINFO_MAP = "ZXNOINFO";
@@ -120,7 +120,7 @@ async function hubReturn(dir, { port, engine, launch, stop, connect }) {
 // [Doruk-Aksoy] Every check: for each map, kill the zombieman, stand at the spot, save, step away and load in the same session, then load in a fresh launch.
 export async function compareSaveNoMapInfo({ port = 7797, engine } = {}, deps = {}) {
   const { launch = launchInstance, stop = stopInstance, connect = attach } = deps;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-savenomapinfo-"));
+  const dir = tempDir("fua-savenomapinfo-");
   const faults = [];
   for (const map of [NO_MAPINFO_MAP, "MAP01"]) {
     const wadPath = path.join(dir, `${map}.wad`);

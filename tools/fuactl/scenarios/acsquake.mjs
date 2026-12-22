@@ -5,7 +5,6 @@
 // usage:  node scenarios/acsquake.mjs
 //         node scenarios/acsquake.mjs --uzdoom     UZDoom (FUACTL_UZDOOM): the same push and barrels, the reference
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -14,6 +13,7 @@ import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const STRINGS = ["", "vel", " ", "status"];
 const S = { none: 0, vel: 1, space: 2, status: 3 };
@@ -211,7 +211,7 @@ export const SIDES = [{ name: "vk" }];
 export const UZDOOM_CHAIN = "wait 35;puke 2;wait 10;puke 3;wait 120;puke 4;wait 10;quit";
 
 if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acsquake-uzdoom-"));
+  const dir = tempDir("acsquake-uzdoom-");
   const file = path.join(dir, "acsquake.wad");
   fs.writeFileSync(file, buildQuakeWad());
   const log = runUzdoom({ pk3: file, map: "MAP01", chain: UZDOOM_CHAIN, dir, backend: "gl" });

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FLOOR_TAG, CEIL_TAG, WAGGLE, MAX_MOVE, STRINGS, PREFIX, SLACK_TICS, SLACK_GAP, FLAKE_TICS, buildNetReverseGravityWad, buildScripts, measureScript, waggleScript, readingIn, judgeReadings, CONFIGS, GRAVITY, TAKE, FLOOR_GO, FLIP, CEIL_GO, MEASURE, MEASURE_HERE } from "../scenarios/netreversegravity.mjs";
+import { FLOOR_TAG, CEIL_TAG, WAGGLE, MAX_MOVE, STRINGS, PREFIX, SLACK_TICS, SLACK_GAP, FLAKE_TICS, buildNetReverseGravityWad, buildScripts, measureScript, waggleScript, readingIn, judgeReadings, keptPace, STALL_MS, BURST_TICS, CONFIGS, GRAVITY, TAKE, FLOOR_GO, FLIP, CEIL_GO, MEASURE, MEASURE_HERE } from "../scenarios/netreversegravity.mjs";
 import { readWad } from "../src/udmf.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { PCD } from "../src/acs.mjs";
@@ -79,4 +79,14 @@ test("the snapshot netcode runs at the low gravity a 100 ms replay cannot recove
   assert.equal(byName.legacy.sv_gravity, undefined);
   assert.equal(byName.ping100.sv_gravity, undefined);
   assert.ok(GRAVITY.sv_gravity < 800);
+});
+
+test("a client that stalled, or runs the burst of tics after a stall, did not keep pace", () => {
+  assert.equal(keptPace([]), true);
+  assert.equal(keptPace([[1000, 70]]), true);
+  assert.equal(keptPace([[1000, 70], [1100, 73], [1100 + STALL_MS, 91]]), true);
+  assert.equal(keptPace([[1000, 70], [1001 + STALL_MS, 70]]), false, "no answer for too long");
+  assert.equal(keptPace([[1000, 70], [1100, 73 + BURST_TICS]]), true);
+  assert.equal(keptPace([[1000, 70], [1100, 74 + BURST_TICS]]), false, "tics run faster than time");
+  assert.equal(keptPace([[1000, 70], [1100, 73], [1200, 143], [1300, 146]]), false, "one burst among good samples");
 });

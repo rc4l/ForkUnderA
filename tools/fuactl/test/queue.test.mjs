@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { loadQueue, saveQueue, nextId, spotNameFor, addItem, noteItem, closeItem, nextOpen, formatItem, netQueueInfo } from "../src/queue.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const AT = { x: 1, y: 2, z: 3, angle: 90, pitch: 10 };
 
@@ -40,7 +40,7 @@ test("notes accumulate, a close can add one, and an unknown id is refused", () =
 });
 
 test("a queue round-trips through its file, and a missing file is an empty queue", () => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-queue-")), "queue.json");
+  const file = path.join(tempDir("fuactl-queue-"), "queue.json");
   assert.deepEqual(loadQueue(file), { items: [] });
   const q = addItem({ items: [] }, { description: "a", map: "MAP01", at: AT }, "t0").queue;
   saveQueue(q, file);

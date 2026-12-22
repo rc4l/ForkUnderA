@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { secretMap, missileMap, mikoMap, buildPk3, judgeCase, readProbe, uzdoomChain, runInUzdoom, CASES, TARGETS, LINE, SECRET, MIKO_FLOOR, PROBE, PROBE_TIC } from "../scenarios/autocompat.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("the secret hall's blocks carry the three transfer lines and feed four distinct targets", () => {
   const { map, targets } = secretMap();
@@ -69,7 +69,7 @@ test("UZDoom's chain plays a kind's steps and quits after the probe reports", ()
 });
 
 test("UZDoom runs every case with its cvars and is judged by its log", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "autocompat-test-"));
+  const dir = tempDir("autocompat-test-");
   const calls = [];
   const answers = { secrets: "zxsecret 1 1 1 1", missile: "zxbarrel 0", miko: "zxmiko 1" };
   const r = runInUzdoom({ dir, run: (o) => { calls.push(o); return answers[CASES[calls.length - 1].kind]; } });

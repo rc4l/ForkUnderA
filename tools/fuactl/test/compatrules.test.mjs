@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { KINDS, CASES, DOORS, LINE, ON_LINE, PASSUSE, BOOM_PUSH, SCROLL_SPEED, PROBE_TIC, DECORATE, probeScript, buildPk3, judgeCase, readProbe, uzdoomChain, runInUzdoom } from "../scenarios/compatrules.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const byName = Object.fromEntries(CASES.map((c) => [c.name, c]));
 
@@ -104,7 +104,7 @@ test("UZDoom's chain plays the kind's steps, never ours-only toggles, and quits 
 });
 
 test("UZDoom runs every case on its own map and is judged by its log", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "compatrules-test-"));
+  const dir = tempDir("compatrules-test-");
   const calls = [];
   const bad = runInUzdoom({ dir, run: (o) => { calls.push(o); return ""; } });
   const uz = CASES.filter((c) => !KINDS[c.kind].oursOnly);

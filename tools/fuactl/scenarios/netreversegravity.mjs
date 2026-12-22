@@ -128,17 +128,61 @@ export function judgeReadings(r) {
   return faults;
 }
 
+// [MGOOOOOO] The longest a client that keeps pace takes to answer in ms, the tics it may run past real time between two answers, the measures a stall may cost, and the wait for a log in ms.
+export const STALL_MS = 500, BURST_TICS = 10, TRIES = 4, ANSWER_MS = 30000;
+
+// [MGOOOOOO] Whether a client's samples, each its [ms, tic], show no stall and none of the burst of tics that follows one, which it runs before it hears the server again.
+export function keptPace(samples) {
+  return samples.every(([ms, tic], i) => {
+    if (i === 0) return true;
+    const took = ms - samples[i - 1][0], ran = tic - samples[i - 1][1];
+    return took <= STALL_MS && ran <= (took * 35) / 1000 + BURST_TICS;
+  });
+}
+
+// [MGOOOOOO] Samples each client's clock until the returned function is called, which says whether all of them kept pace.
+function watchPace(clients) {
+  let on = true;
+  const kept = Promise.all(clients.map(async (c) => {
+    const samples = [];
+    while (on) {
+      const { leveltime } = await c.rpc("sim.tic", {});
+      samples.push([Date.now(), Number(leveltime)]);
+      await cap.sleep(50);
+    }
+    return keptPace(samples);
+  }));
+  // [MGOOOOOO] A client that fails before then is reported by the call, not as an unhandled rejection.
+  kept.catch(() => {});
+  return async () => { on = false; return (await kept).every(Boolean); };
+}
+
 // [MGOOOOOO] Runs MEASURE on the server, puked by the player, beside MEASURE_HERE on each client, reading `machines`' prefixes, and gives each reading by its prefix.
-async function measure(sc, player, machines, ticks, ceiling) {
+async function measureOnce(sc, player, machines, ticks, ceiling) {
   const heard = machines.map((m) => cap.listen(m.c ?? sc));
+  const read = () => machines.map((m, i) => readingIn(heard[i].text(), m.prefix));
   try {
     for (const m of machines) {
       const script = m.c ? MEASURE_HERE : MEASURE;
       await cap.exec(m.c ?? player.c, `puke ${script} ${PREFIX[m.prefix]} ${ticks} ${ceiling ? 1 : 0}`, { quietMs: 40 });
     }
-    await cap.waitTics(sc, ticks + 35);
+    await cap.waitTics(sc, ticks);
+    for (const from = Date.now(); read().includes(null) && Date.now() - from < ANSWER_MS;) await cap.sleep(50);
   } finally { heard.forEach((h) => h.off()); }
-  return Object.fromEntries(machines.map((m, i) => [m.prefix, readingIn(heard[i].text(), m.prefix)]));
+  return Object.fromEntries(read().map((r, i) => [machines[i].prefix, r]));
+}
+
+// [MGOOOOOO] Measures after a second for the clients to settle, and again when one stalled meanwhile, as a stalled client holds an upright player off its ground too.
+async function measure(sc, player, machines, ticks, ceiling) {
+  for (let tries = 1; ; tries++) {
+    const paced = watchPace(machines.filter((m) => m.c).map((m) => m.c));
+    let readings, steady = false;
+    try {
+      await cap.waitTics(sc, 35);
+      readings = await measureOnce(sc, player, machines, ticks, ceiling);
+    } finally { steady = await paced().catch(() => false); }
+    if (steady || tries === TRIES) return readings;
+  }
 }
 
 export async function judgeNetplay(set, label) {

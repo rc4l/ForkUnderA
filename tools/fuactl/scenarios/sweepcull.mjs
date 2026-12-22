@@ -2,12 +2,12 @@
 //
 // usage:  node scenarios/sweepcull.mjs [port], or fuactl scenarios sweepcull
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, FREEDOOM2, assertLaunchMode, sideApi } from "../src/template.mjs";
 import { apiArgs, launchMode } from "../src/play.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const RING = 64;
 export const RADIUS = 1024;
@@ -85,7 +85,7 @@ export async function runSweepCull({ port, engine, outDir, api = "vulkan" }) {
 // [Doruk-Aksoy] Run by `fuactl scenarios sweepcull` or directly, its pictures kept in a temp folder named in its last line.
 export async function compareSweepCull(opts = {}) {
   const port = opts.port ?? 7797;
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "sweepcull-"));
+  const outDir = tempDir("sweepcull-");
   const r = await runSweepCull({ port, engine: process.env.FUACTL_ENGINE, outDir, api: sideApi(opts) });
   return { lines: [...r.lines, `pictures in ${outDir}`], failed: r.failed };
 }

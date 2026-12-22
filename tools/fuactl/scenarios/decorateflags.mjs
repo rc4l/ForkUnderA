@@ -3,7 +3,6 @@
 //
 // usage:  node scenarios/decorateflags.mjs [PORT] [--old PATH]
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
@@ -13,6 +12,7 @@ import { resolveEngine } from "../src/launch.mjs";
 import { withNetCopies, addPlayerStarts, netJudge, actorRows } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const FIRST_TID = 100, CHECK_SCRIPT = 1;
 const ROOM = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -121,7 +121,7 @@ async function load(io, c, file) {
 export async function compareOffline({ name, wad: data, iwad = FREEDOOM2, port, old = null }, deps = {}) {
   const io = { ...ENGINE_IO, ...deps.io };
   const wadPath = deps.wadPath || writeTemplateFile(name, data);
-  const dir = deps.dir || fs.mkdtempSync(path.join(os.tmpdir(), "decorateflags-"));
+  const dir = deps.dir || tempDir("decorateflags-");
   const launch = deps.launch || ((engine, body) => withLockedInstance({ port, map: "MAP01", iwad, file: wadPath, engine, extra: { ...MUTE }, width: 1024, height: 640 }, body));
   const engine = deps.engine || resolveEngine();
   const results = [];

@@ -36,6 +36,7 @@
 #include "mcp_hud.h"
 #include "mcp_ticprof.h"
 #include "mcp_simtrace.h"
+#include "mcp_acsprofile.h"
 #include "features/server-browser/browser.h"
 #include "features/continue/zx_continue.h"
 #include "features/identity/zx_identity.h"
@@ -433,6 +434,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			",\"world.thinkers\""
 			// [Kaori-Chani] And the default skybox.
 			",\"world.skybox\""
+			// [MGOOOOOO] And acsprofile's counts, split by caller.
+			",\"perf.acsprofile\""
 			"],\"events\":[\"out\",\"stepped\",\"perf\",\"ticprof\",\"trace\"]}" );
 	}
 	else if ( cmd == "console.exec" )
@@ -561,9 +564,12 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		long tics = 35;
 		std::string path;
 		GetInt( args, "tics", tics );
+		// [MGOOOOOO] args.journal adds each actor's looks and end and each hit's outcome (mcp_simtrace.cpp).
+		bool journal = false;
+		GetBool( args, "journal", journal );
 		if ( !GetStr( args, "path", path ) || path.empty() ) { SendErr( id, "sim.trace requires args.path" ); return; }
-		MCP_SimTrace_Arm( (int)tics, path.c_str() );
-		SendOk( id, std::string( "{\"tracing\":true,\"tics\":" ) + I( tics ) + "}" );
+		MCP_SimTrace_Arm( (int)tics, path.c_str(), journal );
+		SendOk( id, std::string( "{\"tracing\":true,\"tics\":" ) + I( tics ) + ",\"journal\":" + ( journal ? "true" : "false" ) + "}" );
 	}
 	else if ( cmd == "sim.rngdump" )
 	{
@@ -1204,6 +1210,16 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		}
 		MCP_TicProf_Arm( (int)tics );
 		SendOk( id, std::string( "{\"capturing\":true,\"tics\":" ) + I( tics ) + "}" );
+	}
+	else if ( cmd == "perf.acsprofile" )
+	{
+		// [MGOOOOOO] acsprofile's counts as JSON: reset clears them first, callers turns on or off the split of each script's runs by the class of the actor each started with.
+		bool reset = false, callers = false;
+		long limit = 0;
+		GetBool( args, "reset", reset );
+		const bool setCallers = GetBool( args, "callers", callers );
+		GetInt( args, "limit", limit );
+		SendOk( id, MCP_AcsProfile_Report( reset, setCallers ? ( callers ? 1 : 0 ) : -1, limit > 0 ? (size_t)limit : 0 ) );
 	}
 	else if ( cmd == "perf.sample" )
 	{
