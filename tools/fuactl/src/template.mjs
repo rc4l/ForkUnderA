@@ -255,6 +255,31 @@ export function quickAdjust(adjust = (o) => o) {
   };
 }
 
+// [Doruk-Aksoy] The map and config names a scenario's options hold, which --map and --config of a suite run are matched against.
+function pickNames(opts) {
+  return { maps: opts.maps || [], configs: (opts.configs || []).map((c) => c.name) };
+}
+
+// [Doruk-Aksoy] An adjustment for a suite run's --map and --config: each scenario cut to the ones it has (directRunPick), and skipped when it has none of them.
+export function pickAdjust({ maps = null, configs = null }, adjust = (o) => o) {
+  return (opts, compare) => {
+    const a = adjust(opts, compare);
+    if (!a || a.skip) return a;
+    const have = pickNames(a);
+    const kept = { maps: maps && maps.filter((m) => have.maps.includes(m)), configs: configs && configs.filter((c) => have.configs.includes(c)) };
+    if (kept.maps?.length === 0) return { skip: `it has no map ${maps.join(", ")}` };
+    if (kept.configs?.length === 0) return { skip: `it has no config ${configs.join(", ")}` };
+    return directRunPick(a, kept);
+  };
+}
+
+// [Doruk-Aksoy] The --map and --config names no scenario of a run has, which the run refuses instead of skipping every scenario.
+export function pickMissing(optionsList, { maps = null, configs = null }) {
+  const all = optionsList.map(pickNames);
+  const missing = (asked, key) => (asked || []).filter((n) => !all.some((h) => h[key].includes(n)));
+  return { maps: missing(maps, "maps"), configs: missing(configs, "configs") };
+}
+
 // [Doruk-Aksoy] The bridge ports one scenario worker owns above its base: a server, its clients, offline instances and continuedisconnect's launch at +9.
 export const WORKER_PORT_SPAN = 20;
 

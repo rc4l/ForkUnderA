@@ -38,6 +38,7 @@ struct HeaderTabPictures
 // [Doruk-Aksoy] Everything about the bar a FUAHEADR lump can change; empty strings mean the engine's own choice.
 struct HeaderStyle
 {
+	bool visible;
 	int zoomPercent;
 	std::string font;
 
@@ -87,6 +88,9 @@ bool ComputeApplyHeaderStyle(const std::string &text, HeaderStyle &style, Header
 
 // [Doruk-Aksoy] The bar's metrics grown so a pill holds its tallest label, text or picture, `contentHeight` tall, at the style's zoom.
 HeaderMetrics ComputeStyledHeaderMetrics(const HeaderStyle &style, int contentHeight);
+
+// [Doruk-Aksoy] How far the menus move down to clear the bar, none when the style hides it.
+int ComputeStyledMenuClearance(const HeaderStyle &style, const HeaderMetrics &m);
 
 // [Doruk-Aksoy] A pill's gradient: lit wins over raised (hover or keyboard), and a reach tint recolours it.
 void ComputeHeaderPillColors(const HeaderStyle &style, bool lit, bool raised, ReachTint tint,

@@ -27,7 +27,7 @@ import { png } from "./png.mjs";
 import { actorsNear } from "./actors.mjs";
 import { pixelToFace } from "./camera.mjs";
 import { sectorOf } from "./sectorof.mjs";
-import { scenarioOptions, scenarioRun, scenarioBeside, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, quickAdjust, workerPort, runPool, WORKER_PORT_SPAN, apiOptions, noUzdoomAdjust, scenarioApiPasses, launchRenderer, readScenarioTimes, writeScenarioTimes, suiteJobs } from "./template.mjs";
+import { scenarioOptions, scenarioRun, scenarioBeside, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, quickAdjust, pickAdjust, pickMissing, workerPort, runPool, WORKER_PORT_SPAN, apiOptions, noUzdoomAdjust, scenarioApiPasses, launchRenderer, readScenarioTimes, writeScenarioTimes, suiteJobs } from "./template.mjs";
 import { describeValidation, withValidationReports } from "./validation.mjs";
 import { collectTempDirs, removeTempDirs } from "./tempdir.mjs";
 import { parseExpectFail, classifyOutcome, staleEntries } from "./expectfail.mjs";
@@ -59,7 +59,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { usageFor } from "./usage.mjs";
+import { unknownFlags, usageFor } from "./usage.mjs";
 import { diagnoseHang, doctorEngine } from "./diagnose.mjs";
 
 const num = (v) => (v != null && v !== true ? Number(v) : undefined);
@@ -223,7 +223,7 @@ const USAGE = `fuactl <command>
   mapdata <MAP> (--preset ID | --file a.pk3,b.wad) [--sector N,..] [--line N,..] [--special N] [--tag N] [--thing TYPE,..] [--scripts REGEX]   a level's summary (UDMF, Doom or Hexen format), sectors, lines, things of the given types and ACS source lines, read from its files
   actors [--near x,y] [--radius R] [--toward YAW | --ahead] [--cone DEG] [--class REGEX]   actors near a point (default the player), nearest first, optionally only in a direction
   probe <scenario.mjs> [--map M] [--vantage V] [--side S] [--engine path/to/forkundera.exe] [<command> ...]   launch a template scenario's map at a vantage and run console commands there
-  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --d3d12 | --d3d11 | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P] [--jobs N] [--quick] [--expect-fail FILE] [--no-uzdoom] [--visible]   run every template scenario (or the named ones, * matching any run of characters as in net*; exact names print each passing box with what it measured) in turn and summarise, each with its time; --jobs N (4 by default on hidden desktops with --port, its engines below normal priority) runs up to N scenarios side by side (netgames anywhere, the rest on hidden desktops unless a scenario is marked alone), each waiting twice as long for its level loads, every pass in one pool, the longest by the last run's times first and never one scenario twice at once, worker k on --port P + 20k (--port needed), then the rest one at a time, and one that failed beside others again alone, passing if it passes there; --expect-fail FILE names the failures a gate knows of, one "scenario FAIL ..." line each, the start of the scenario's own FAIL line, and a scenario failing only those is neither run again alone nor counted as failed, while an entry its scenario no longer fails is named for dropping; --quick runs each netgame on the first config each of its maps runs, leaving ping, loss and other modes to a full run; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); a scenario judged against UZDoom (template-maps skill) takes UZDoom's pictures from a hidden UZDoom run, kept between runs until the scenario or the UZDoom build changes; --no-uzdoom, for a machine with none (Linux), skips that pass for such a scenario and judges its OpenGL pass against our Vulkan, skipping one judged by UZDoom's own run; each scenario then runs again with its sides on OpenGL, against UZDoom when it has a UZDoom side and against Vulkan at OPENGL_CEILING otherwise (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own; on Windows every engine runs on a hidden desktop, off the screen, unless --visible
+  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --d3d12 | --d3d11 | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P] [--jobs N] [--quick] [--map A,B] [--config a,b] [--expect-fail FILE] [--no-uzdoom] [--visible]   run every template scenario (or the named ones, * matching any run of characters as in net*; exact names print each passing box with what it measured) in turn and summarise, each with its time; --jobs N (4 by default on hidden desktops with --port, its engines below normal priority) runs up to N scenarios side by side (netgames anywhere, the rest on hidden desktops unless a scenario is marked alone), each waiting twice as long for its level loads, every pass in one pool, the longest by the last run's times first and never one scenario twice at once, worker k on --port P + 20k (--port needed), then the rest one at a time, and one that failed beside others again alone, passing if it passes there; --expect-fail FILE names the failures a gate knows of, one "scenario FAIL ..." line each, the start of the scenario's own FAIL line, and a scenario failing only those is neither run again alone nor counted as failed, while an entry its scenario no longer fails is named for dropping; --quick runs each netgame on the first config each of its maps runs, leaving ping, loss and other modes to a full run; --map and --config keep only those maps and netgame configs of each scenario, skipping one that has none of them and refusing a name no scenario has; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); a scenario judged against UZDoom (template-maps skill) takes UZDoom's pictures from a hidden UZDoom run, kept between runs until the scenario or the UZDoom build changes; --no-uzdoom, for a machine with none (Linux), skips that pass for such a scenario and judges its OpenGL pass against our Vulkan, skipping one judged by UZDoom's own run; each scenario then runs again with its sides on OpenGL, against UZDoom when it has a UZDoom side and against Vulkan at OPENGL_CEILING otherwise (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own; on Windows every engine runs on a hidden desktop, off the screen, unless --visible
   ready [--port P --token T] [--timeout S]   wait until an instance answers (defaults to the last play session)
   goto (--spot NAME | --at x,y,z --face yaw,pitch) [--port P]   stand the player there
   motion [--spot NAME | --at x,y,z --face yaw,pitch] [--box x0,y0,x1,y1] [--interval MS]   per-pixel change between two captures apart, sim running
@@ -415,6 +415,13 @@ async function main() {
     }
     // [rc4l] `fuactl scenarios` -- the whole regression set as one command, where it was a shell loop over scenarios/*.mjs.
     case "scenarios": {
+      // [Doruk-Aksoy] A flag its usage line does not name is refused, where it was dropped and the run went ahead without it.
+      const unread = unknownFlags(USAGE, "scenarios", flags);
+      if (unread.length) { console.error(`fuactl scenarios does not take ${unread.map((k) => `--${k}`).join(", ")}\n${usageFor(USAGE, "scenarios")}`); process.exit(2); }
+      // [Doruk-Aksoy] --map A,B and --config a,b keep only those maps and netgame configs of each scenario, as a direct run's do.
+      if (flags.map === true || flags.config === true) { console.error("--map and --config take names, as --config level3-lan or --map MAP01,MAP02"); process.exit(2); }
+      const names = (v) => (v === undefined ? null : String(v).split(",").map((s) => s.trim()).filter(Boolean));
+      const pick = { maps: names(flags.map), configs: names(flags.config) };
       if (flags.engine) process.env.FUACTL_ENGINE = String(flags.engine);
       // [rc4l] Every engine of the suite runs on the hidden desktop (FUACTL_HIDDEN), off the user's screen, unless --visible.
       process.env.FUACTL_HIDDEN = flags.visible ? "0" : (process.env.FUACTL_HIDDEN || "1");
@@ -449,7 +456,7 @@ async function main() {
       const runs = sets.flatMap((set) => passes.map((api) => {
         // [Doruk-Aksoy] --no-uzdoom judges what UZDoom would judge against our Vulkan, for a machine with no UZDoom (Linux).
         const uzdoom = !flags["no-uzdoom"];
-        const base = api ? apiOptions(api, { uzdoom }) : uzdoom ? sideAdj : noUzdoomAdjust(sideAdj);
+        const base = pickAdjust(pick, api ? apiOptions(api, { uzdoom }) : uzdoom ? sideAdj : noUzdoomAdjust(sideAdj));
         // [Doruk-Aksoy] --quick runs each netgame on the first config each of its maps runs.
         const adjust = flags.quick ? quickAdjust(base) : base;
         const label = [set ? Object.entries(set).map(([k, v]) => `${k}=${v}`).join(" ") : "", api || ""].filter(Boolean).join(" ");
@@ -463,6 +470,12 @@ async function main() {
       const showPasses = rest.length > 0 && !rest.some((n) => String(n).includes("*"));
       const urls = files.map((f) => pathToFileURL(path.join(dir, f)).href);
       for (const url of urls) await import(url);
+      // [Doruk-Aksoy] A --map or --config name no scenario of the run has is refused, rather than every scenario skipped.
+      if (pick.maps || pick.configs) {
+        const missing = pickMissing(urls.map((u) => scenarioOptions(u)?.()).filter(Boolean), pick);
+        const said = [["map", missing.maps], ["config", missing.configs]].filter(([, n]) => n.length).map(([w, n]) => `no ${w} ${n.join(", ")}`);
+        if (said.length) { console.error(`${said.join("; ")} in ${rest.length ? rest.join(" ") : "any scenario"}`); process.exit(2); }
+      }
       // [Doruk-Aksoy] Every pass's scenarios in one pool, the longest by the last run's times first and a scenario never beside itself, since its captures share their names.
       const times = readScenarioTimes();
       const hidden = process.env.FUACTL_HIDDEN !== "0";
