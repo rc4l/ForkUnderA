@@ -101,6 +101,7 @@
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/record.h"
 #include "features/net-snapshot/selftest.h"
+#include "features/actor-refs/computation/actorrefs_compute.h"	// [Doruk-Aksoy] ComputeGivenTid
 #include "networkshared.h"	// BYTESTREAM_s, for SVC2_SNAPCOSMETIC
 #include "r_data/r_translate.h"	// TRANSLATION, for SVC2_SNAPCOSMETIC
 
@@ -4565,10 +4566,12 @@ static void ghost_TakeTID(unsigned int id, const SnapGhostPose& pose)
 	if ((pActor == NULL) || (g_mirrorWireTid[id] == pose.tid))
 		return;
 	g_mirrorWireTid[id] = pose.tid;
-	if (pActor->tid == pose.tid)
+	// [Doruk-Aksoy] A wire TID in the actor-ref range is taken as 0, as SetThingTID's Execute refuses it.
+	const int tid = zx::actorrefs::ComputeGivenTid(pose.tid);
+	if (pActor->tid == tid)
 		return;
 	pActor->RemoveFromHash();
-	pActor->tid = pose.tid;
+	pActor->tid = tid;
 	pActor->AddToHash();
 }
 
