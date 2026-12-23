@@ -25,6 +25,8 @@
 #   - every setting and command (CVAR, CUSTOM_CVAR, CCMD, DEV_MODE_CCMD) is named: all of them in
 #     a module-owned file; in a stock file those with a snapshot prefix or a [Kaori-Chani] tag on
 #     their line or in the comment block just above;
+#   - every setting (CVAR, CUSTOM_CVAR) in a module-owned file carries CVAR_NOSETBYACS, since
+#     a script's ConsoleCommand runs inside the tic the setting's readers assume is not running;
 #   - every stock file that calls a covered header's function is named;
 #   - a page covering entities.h names each installer hook (a Set* taking and returning a Clent*Fn)
 #     and each file that calls one.
@@ -427,6 +429,35 @@ for page in pages:
 for p in sorted(module_owned):
     if p not in covered_by:
         (warnings if STAGED else failures).append('%s: no guide page covers it' % p)
+
+
+# [Kaori-Chani] Each CVAR or CUSTOM_CVAR's name and its argument text, to its closing bracket.
+def setting_flags(text):
+    for m in re.finditer(r'^\s*(?:CUSTOM_CVAR|CVAR)\s*\(', text, re.M):
+        depth, i, quote = 1, m.end(), None
+        while depth:
+            ch = text[i]
+            if quote:
+                quote = None if ch == quote and text[i - 1] != chr(92) else quote
+            elif ch in '"' + "'":
+                quote = ch
+            else:
+                depth += {'(': 1, ')': -1}.get(ch, 0)
+            i += 1
+        args = text[m.end():i - 1]
+        yield args.split(',')[1].strip(), args
+
+
+acs_checked = 0
+for p in sorted(module_owned):
+    if p.endswith('.cpp'):
+        for name, args in setting_flags(code_files[p]):
+            acs_checked += 1
+            if 'CVAR_NOSETBYACS' not in args:
+                failures.append('%s: setting %s lacks CVAR_NOSETBYACS' % (p, name))
+if acs_checked == 0:
+    failures.append('%s: no setting found to check for CVAR_NOSETBYACS' % MODULE)
+
 for name in ALLOWED:
     if not any(name in fs for fs in headers.values()):
         failures.append('ALLOWED: %s is not a public function any more' % name)
