@@ -24,7 +24,8 @@ ShotLog g_log;
 bool g_armed = false;
 
 // [rc4l] Every other player in the game where the shot found them, and where they were at its tic once restored.
-// [Kaori-Chani] And the angle and pitch it fired at; `drawn`, a client's, gives each one's actor.
+// [Kaori-Chani] And the angle and pitch it fired at, and the tic a server put each one on;
+// `drawn`, a client's, gives each one's actor.
 UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch,
 	AActor *(*drawn)(int))
 {
@@ -34,8 +35,12 @@ UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch,
 	s.shooter = (int)(shooter->player - players);
 	s.tic = gametic;
 	s.rewindTic = rewound ? UNLAGGED_Gametic(shooter->player) : gametic;
-	const int drawnTic = rewound ? UNLAGGED_DrawnTic(shooter->player) : -1;
-	s.drawnTic = (drawnTic >= 0) ? drawnTic / 16.0 : s.rewindTic;
+	const auto drawnOn = [&](int other)
+	{
+		const int tic = rewound ? UNLAGGED_DrawnTic(shooter->player, other) : -1;
+		return (tic >= 0) ? tic / 16.0 : s.rewindTic;
+	};
+	s.drawnTic = drawnOn(-1);
 	for (int i = 0; i < MAXPLAYERS; i++)
 	{
 		if (!playeringame[i] || i == s.shooter || players[i].mo == NULL || players[i].bSpectating) continue;
@@ -49,6 +54,7 @@ UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch,
 		p.presentX = rewound ? FIXED2DBL(players[i].restorePos[0]) : p.x;
 		p.presentY = rewound ? FIXED2DBL(players[i].restorePos[1]) : p.y;
 		p.presentZ = rewound ? FIXED2DBL(players[i].restorePos[2]) : p.z;
+		p.drawnTic = drawnOn(i);
 		s.players.push_back(p);
 	}
 	return s;

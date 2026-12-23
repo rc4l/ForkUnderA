@@ -134,20 +134,21 @@ int UNLAGGED_Gametic( player_t *player )
 	return unlaggedGametic;
 }
 
-int UNLAGGED_DrawnTic( player_t *player )
+int UNLAGGED_DrawnTic( player_t *player, int other )
 {
 	const int playerNum = ( player != NULL ) ? static_cast<int>( player - players ) : -1;
 	if (( playerNum < 0 ) || ( playerNum >= MAXPLAYERS ))
 		return -1;
 
 	const CLIENT_s *pClient = SERVER_GetClient( playerNum );
-	if (( pClient == NULL ) || ( pClient->drawnTics == 0 )
+	if (( pClient == NULL ) || ( pClient->drawnTics.all == 0 )
 		|| ( zx::netsnapshot::LegacyLevel( ) < SNAPLEGACY_EXISTENCE ))
 		return -1;
 
 	const int steps = zx::netsnapshot::SNAP_DRAWN_STEPS;
 	const int drawn = UNLAGGED_Gametic( player ) * steps
-		- zx::netsnapshot::ComputeDrawnBehind( pClient->drawnTics );
+		- zx::netsnapshot::ComputeDrawnBehind(
+			zx::netsnapshot::ComputeDrawnToldOf( pClient->drawnTics, other ));
 	// [Kaori-Chani] No further back than a legacy client's shots go, whatever it tells.
 	return MAX( drawn, MAX( gametic - UNLAGGEDTICS + 1, 0 ) * steps );
 }
@@ -251,8 +252,9 @@ void UNLAGGED_Reconcile( AActor *actor )
 			//to predict him
 			if (players+i != actor->player)
 			{
-				unlagged_PlaceAt( players[i], unlaggedGametic, drawnTic,
-					reconciledPos[i], reconciledHeight[i] );
+				// [Kaori-Chani] Each on the tic the shooter drew them on, not one for all.
+				unlagged_PlaceAt( players[i], unlaggedGametic,
+					UNLAGGED_DrawnTic( actor->player, i ), reconciledPos[i], reconciledHeight[i] );
 				players[i].mo->SetOrigin( reconciledPos[i][0], reconciledPos[i][1],
 					reconciledPos[i][2] );
 
@@ -519,7 +521,8 @@ void UNLAGGED_SpawnDebugActors ( )
 
 				TVector3<fixed_t> pos;
 				fixed_t height;
-				unlagged_PlaceAt( players[ulIdx], unlaggedGametic, drawnTic, pos, height );
+				unlagged_PlaceAt( players[ulIdx], unlaggedGametic,
+					UNLAGGED_DrawnTic( &players[ulPlayer], ulIdx ), pos, height );
 				pActor->x = pos[0];
 				pActor->y = pos[1];
 				pActor->z = pos[2];

@@ -7,10 +7,11 @@
 //
 // Description: Which tic a client's screen drew the others on, for the server
 // to rewind its shots by: each side's history of where the players stood at
-// each snapshot, the tic a drawn place falls on, the one value a fill's
-// players share, and the byte a move command tells it in. Pure: capture.cpp
-// holds the server's history, entities.cpp a client's, ghostactor.cpp takes
-// the value from each fill, and unlagged.cpp rewinds by it.
+// each snapshot, the tic a drawn place falls on, the one value that suits a
+// fill's players best, the byte a move command tells it in, and a byte of
+// their own for each player it doesn't suit. Pure: capture.cpp holds the
+// server's history, entities.cpp a client's, ghostactor.cpp takes the values
+// from each fill, and unlagged.cpp rewinds by them.
 //
 //-----------------------------------------------------------------------------
 
@@ -59,27 +60,33 @@ void ComputePastNote(SnapPast& p, int tic, const SnapPastPlace& at);
 // False past the newest or before the oldest.
 bool ComputePastAt(const SnapPast& p, int tic16, SnapPastPlace& out);
 
-// [Kaori-Chani] A drawn player: the tic their place falls on, and the units a tic they moved then.
+// [Kaori-Chani] A drawn player: the tic their place falls on, the units a tic they moved then, 0
+// for one who stood, their number, and the place and history it was taken from.
 struct SnapDrawnEntry
 {
-	double	tic;
-	double	step;
+	double			tic;
+	double			step;
+	int				player;
+	const SnapPast*	past;
+	fixed_t			at[3];
 };
 
 // [Kaori-Chani] The tic a drawn place falls on along the player's own places, the nearest and then
-// the newest; false for one who stood, whom any tic puts right.
+// the newest, all of `out` but the player's number; false without a history.
 bool ComputeDrawnPlace(const SnapPast& p, const fixed_t at[3], SnapDrawnEntry& out);
 
-// [Kaori-Chani] The one tic a fill's players are taken as drawn on, how far apart theirs were, and
-// the most units it puts any of them off.
+// [Kaori-Chani] The one tic a fill's moving players are taken as drawn on, how far apart theirs
+// were, the most units it puts any of them off, and how many moved.
 struct SnapDrawnFit
 {
-	double	tic;
-	double	apart;
-	double	offUnits;
+	double			tic;
+	double			apart;
+	double			offUnits;
+	unsigned int	movers;
 };
 
-// [Kaori-Chani] The tic among theirs that puts them the fewest units off in all; false for none.
+// [Kaori-Chani] The tic among theirs that puts them the fewest units off in all; false with none
+// moving.
 bool ComputeDrawnFit(const SnapDrawnEntry* e, unsigned int count, SnapDrawnFit& out);
 
 // [Kaori-Chani] The move command's byte, for a client that answers snapshot `echoTic`: one more
@@ -94,22 +101,83 @@ int ComputeDrawnBehind(BYTE told);
 // at, one equal to the last command's included, as a later fill draws nearer to the same tic.
 bool ComputeDrawnTakes(unsigned int echoTic, int lastTic);
 
+// [Kaori-Chani] The players a command can tell of, MAXPLAYERS.
+static const int SNAP_DRAWN_PLAYERS = 64;
+
+// [Kaori-Chani] What a move command tells: the byte for every player, 0 for nothing, and by number
+// that of each one it doesn't suit, 0 for the rest.
+struct SnapDrawnTold
+{
+	BYTE	all;
+	BYTE	own[SNAP_DRAWN_PLAYERS];
+};
+
+// [Kaori-Chani] The bytes for a client that answers snapshot `echoTic`: `sharedTic`'s for all, and
+// each player's own where that puts them off by more than the byte rounds, by their own history,
+// as it does one who stopped or landed since it, too.
+SnapDrawnTold ComputeDrawnTell(int echoTic, double sharedTic, const SnapDrawnEntry* e,
+	unsigned int count);
+
+// [Kaori-Chani] The byte that tells of `player`: their own, else the one for all.
+BYTE ComputeDrawnToldOf(const SnapDrawnTold& t, int player);
+
+// [Kaori-Chani] How many players have a byte of their own.
+unsigned int ComputeDrawnOwn(const SnapDrawnTold& t);
+
+// [Kaori-Chani] Takes one player's own byte as read from `shooter`'s packet, -1 past its end; one
+// for no player, for the shooter, for a player already told of, or that tells nothing is left out.
+bool ComputeDrawnKeep(SnapDrawnTold& t, int shooter, int player, int told);
+
+// [Kaori-Chani] On the wire: the byte for all, the count of players told apart, then each one's
+// number and byte.
+template <class Stream>
+void WriteDrawnTold(Stream& stream, const SnapDrawnTold& t)
+{
+	stream.WriteByte(t.all);
+	stream.WriteByte((int)ComputeDrawnOwn(t));
+	for (int p = 0; p < SNAP_DRAWN_PLAYERS; ++p)
+	{
+		if (t.own[p] == 0)
+			continue;
+		stream.WriteByte(p);
+		stream.WriteByte(t.own[p]);
+	}
+}
+
+// [Kaori-Chani] Reads every entry the count announces, kept or not, so what follows is read from
+// its own place; a packet cut off tells nothing from there on.
+template <class Stream>
+SnapDrawnTold ReadDrawnTold(Stream& stream, int shooter)
+{
+	SnapDrawnTold t = SnapDrawnTold();
+	const int all = stream.ReadByte();
+	t.all = (BYTE)((all > 0) ? all : 0);
+	const int count = stream.ReadByte();
+	for (int k = 0; k < count; ++k)
+	{
+		const int player = stream.ReadByte();
+		const int told = stream.ReadByte();
+		ComputeDrawnKeep(t, shooter, player, told);
+	}
+	return t;
+}
+
 // [Kaori-Chani] A client's fills since a reset: those with a moving player and how far behind the
 // newest snapshot they drew them, and those with two or more, how far apart and off by one value;
-// and its commands that told of one, those past the byte's reach, and the most any told is off.
+// and its commands that told of one, the players told apart, in all and at the most, the commands
+// past the byte's reach, and the most any player is off as told.
 struct SnapDrawnStats
 {
-	unsigned int	fills, shared, told, clamped;
+	unsigned int	fills, shared, told, clamped, own, ownMax;
 	double			behindSum, apartSum, apartMax, offMax, toldOffMax;
 };
 
-void ComputeDrawnCount(SnapDrawnStats& s, const SnapDrawnFit& fit, unsigned int count,
-	int newestTic);
+void ComputeDrawnCount(SnapDrawnStats& s, const SnapDrawnFit& fit, int newestTic);
 
-// [Kaori-Chani] A command's byte, `told` of `drawnTic`, against the players its fill drew, read
-// back as the server reads it; nothing with none moving.
+// [Kaori-Chani] What a command tells against the players its fill drew, read back as the server
+// reads it; nothing with none moving and none told apart.
 void ComputeDrawnCountTold(SnapDrawnStats& s, const SnapDrawnEntry* e, unsigned int count,
-	int echoTic, double drawnTic, BYTE told);
+	int echoTic, const SnapDrawnTold& told);
 
 // [Kaori-Chani] The counts as fua_csnap_drawn prints them.
 void ComputeDrawnText(const SnapDrawnStats& s, char* text, unsigned int size);

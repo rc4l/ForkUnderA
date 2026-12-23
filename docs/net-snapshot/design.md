@@ -1059,10 +1059,12 @@ smoothed from arrival, deliberately: a client's shot should meet its target wher
 drawing an early record later than it arrived would only put that further back. The smoothing still
 draws a player between records, so at level 3 each move command tells the server which tic, to a
 sixteenth, its last fill drew the players on (`DrawnTics`), and unlagged rewinds them there
-(`UNLAGGED_DrawnTic`) by the places the snapshots held rather than by its own slots. Below level 3 a
-client tells 0 and is rewound to the slot of the tic it answers. Unlagged rewinds only players and
-sector planes (`UNLAGGED_Reconcile`), the planes always by that slot, so this does not reach
-monsters.
+(`UNLAGGED_DrawnTic`) by the places the snapshots held rather than by its own slots. That is one
+byte for all of them, the tic that suits those moving best, then a count, and the number and byte of
+each player it would put off, as one who starts from rest beside a runner: so every player a shot
+can meet is where the shooter saw them, whoever it was aimed at. Below level 3 a client tells 0 and
+is rewound to the slot of the tic it answers. Unlagged rewinds only players and sector planes
+(`UNLAGGED_Reconcile`), the planes always by that slot, so this does not reach monsters.
 
 **Motion without velocity stays stepped.** 84-90% of held-moving ghosts carry no wire velocity -
 walkers moving by `P_TryMove`, warps, orbiting effects. Position-derived velocity (the retired
@@ -2964,9 +2966,9 @@ delivery on the wrong clock, a frame number less a game tic, so delivery is its 
   side alone, one in six at `level3-lan` by the monster's radius (c44j-c44m), and
   `fua_unlagged_report` names each shootable actor near the line on both sides. Netmirrorworld's
   part D shoots zombiemen that stand still, so both its traces meet them in one place.
-- One tic serves every player in a shot's rewind, that which puts them the fewest units off in all,
-  so one who starts from rest beside a runner is rewound off where they were drawn until their
-  first steps are paid; `fua_csnap_drawn` prints the most units (`ComputeDrawnFit`).
+- A player drawn between two snapshots with one lost or late between them is drawn on a straight
+  line past it, and rewound along the server's own places, so a turn or a start there is off by up
+  to what it bent; `fua_csnap_drawn` can't see it, and `unlaggedhit` measures it.
 - At level 2 a mirror keeps a corpse's special, which the server's death clears: decorateblocks
   `snap` reads ZxBlockCorpse's 130, not 0. Level 3 carries it with the members
   (`SNAP_PROPS4_MEMBERS`), and level 2 goes at step 8, so no gate holds level 2 to it.

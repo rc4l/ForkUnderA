@@ -57,9 +57,9 @@
 
 void	UNLAGGED_Tick( void );
 int		UNLAGGED_Gametic( player_t *player );
-// [Kaori-Chani] The tic this player's screen drew the others on, in sixteenths, or -1 for a client
-// that tells none, whose shots rewind to UNLAGGED_Gametic's slot.
-int		UNLAGGED_DrawnTic( player_t *player );
+// [Kaori-Chani] The tic this player's screen drew player number `other` on, or with none the rest,
+// in sixteenths; -1 for a client that tells none, whose shots rewind to UNLAGGED_Gametic's slot.
+int		UNLAGGED_DrawnTic( player_t *player, int other = -1 );
 void	UNLAGGED_Reconcile( AActor *actor );
 void	UNLAGGED_SwapSectorUnlaggedStatus( );
 void	UNLAGGED_Restore( AActor *actor );

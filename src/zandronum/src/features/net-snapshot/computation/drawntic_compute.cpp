@@ -109,6 +109,9 @@ bool ComputeDrawnPlace(const SnapPast& p, const fixed_t at[3], SnapDrawnEntry& o
 	double best = -1.0;
 	out.tic = (double)p.newest;
 	out.step = 0.0;
+	out.past = &p;
+	for (int k = 0; k < 3; ++k)
+		out.at[k] = at[k];
 	int hi = p.newest;
 	for (int tic = hi - 1; p.newest - tic <= SNAP_DRAWN_BACK; --tic)
 	{
@@ -139,7 +142,7 @@ bool ComputeDrawnPlace(const SnapPast& p, const fixed_t at[3], SnapDrawnEntry& o
 		}
 		hi = tic;
 	}
-	return out.step > 0.0;
+	return true;
 }
 
 // [Kaori-Chani] The units one tic for all puts them off, in all and at the most.
@@ -158,26 +161,26 @@ static double drawn_Off(const SnapDrawnEntry* e, unsigned int count, double tic,
 
 bool ComputeDrawnFit(const SnapDrawnEntry* e, unsigned int count, SnapDrawnFit& out)
 {
-	if (count == 0)
-		return false;
-	double lo = e[0].tic, hi = e[0].tic;
-	out.tic = e[0].tic;
-	double best = drawn_Off(e, count, e[0].tic, out.offUnits);
-	for (unsigned int k = 1; k < count; ++k)
+	double lo = 0.0, hi = 0.0, best = 0.0;
+	out = SnapDrawnFit();
+	for (unsigned int k = 0; k < count; ++k)
 	{
+		if (e[k].step <= 0.0)
+			continue;
 		double most = 0.0;
 		const double sum = drawn_Off(e, count, e[k].tic, most);
-		if (sum < best)
+		const bool bFirst = (out.movers++ == 0);
+		if (bFirst || (sum < best))
 		{
 			best = sum;
 			out.tic = e[k].tic;
 			out.offUnits = most;
 		}
-		lo = (e[k].tic < lo) ? e[k].tic : lo;
-		hi = (e[k].tic > hi) ? e[k].tic : hi;
+		lo = (bFirst || (e[k].tic < lo)) ? e[k].tic : lo;
+		hi = (bFirst || (e[k].tic > hi)) ? e[k].tic : hi;
 	}
 	out.apart = hi - lo;
-	return true;
+	return out.movers != 0;
 }
 
 // [Kaori-Chani] The steps back from the echo to a drawn tic, as near as one comes, in the byte's
@@ -204,12 +207,67 @@ bool ComputeDrawnTakes(unsigned int echoTic, int lastTic)
 	return echoTic == (unsigned int)lastTic;
 }
 
-void ComputeDrawnCount(SnapDrawnStats& s, const SnapDrawnFit& fit, unsigned int count,
-	int newestTic)
+// [Kaori-Chani] The units between where a player was drawn and where their history has them on the
+// tic a byte tells; -1 where it doesn't reach.
+static double drawn_ToldOff(const SnapDrawnEntry& e, int echoTic, BYTE told)
+{
+	SnapPastPlace at, drawn;
+	if (ComputePastAt(*e.past, echoTic * SNAP_DRAWN_STEPS - ComputeDrawnBehind(told), at) == false)
+		return -1.0;
+	drawn.x = e.at[0];
+	drawn.y = e.at[1];
+	drawn.z = e.at[2];
+	return past_Units(at, drawn);
+}
+
+SnapDrawnTold ComputeDrawnTell(int echoTic, double sharedTic, const SnapDrawnEntry* e,
+	unsigned int count)
+{
+	SnapDrawnTold t = SnapDrawnTold();
+	t.all = ComputeDrawnByte(echoTic, sharedTic);
+	for (unsigned int k = 0; k < count; ++k)
+	{
+		const BYTE own = ComputeDrawnByte(echoTic, e[k].tic);
+		if (own == t.all)
+			continue;
+		// [Kaori-Chani] Half a step of the byte, and a hair for the arithmetic.
+		const double rounds = e[k].step / (double)(2 * SNAP_DRAWN_STEPS) + 1.0 / 1024.0;
+		const double off = drawn_ToldOff(e[k], echoTic, t.all);
+		// [Kaori-Chani] A tic from before this client saw them may be a place the server has.
+		if ((off < 0.0) || ((off > rounds) && (off > drawn_ToldOff(e[k], echoTic, own))))
+			t.own[e[k].player] = own;
+	}
+	return t;
+}
+
+BYTE ComputeDrawnToldOf(const SnapDrawnTold& t, int player)
+{
+	const bool bOwn = (player >= 0) && (player < SNAP_DRAWN_PLAYERS) && (t.own[player] != 0);
+	return bOwn ? t.own[player] : t.all;
+}
+
+unsigned int ComputeDrawnOwn(const SnapDrawnTold& t)
+{
+	unsigned int count = 0;
+	for (int p = 0; p < SNAP_DRAWN_PLAYERS; ++p)
+		count += (t.own[p] != 0) ? 1 : 0;
+	return count;
+}
+
+bool ComputeDrawnKeep(SnapDrawnTold& t, int shooter, int player, int told)
+{
+	if ((player < 0) || (player >= SNAP_DRAWN_PLAYERS) || (player == shooter) || (told <= 0)
+		|| (t.own[player] != 0))
+		return false;
+	t.own[player] = (BYTE)told;
+	return true;
+}
+
+void ComputeDrawnCount(SnapDrawnStats& s, const SnapDrawnFit& fit, int newestTic)
 {
 	++s.fills;
 	s.behindSum += (double)newestTic - fit.tic;
-	if (count < 2)
+	if (fit.movers < 2)
 		return;
 	++s.shared;
 	s.apartSum += fit.apart;
@@ -218,16 +276,26 @@ void ComputeDrawnCount(SnapDrawnStats& s, const SnapDrawnFit& fit, unsigned int 
 }
 
 void ComputeDrawnCountTold(SnapDrawnStats& s, const SnapDrawnEntry* e, unsigned int count,
-	int echoTic, double drawnTic, BYTE told)
+	int echoTic, const SnapDrawnTold& told)
 {
-	if (count == 0)
+	const unsigned int own = ComputeDrawnOwn(told);
+	bool bMoving = false, bPast = false;
+	double most = 0.0;
+	for (unsigned int k = 0; k < count; ++k)
+	{
+		const double steps = drawn_Steps(echoTic, e[k].tic);
+		const bool bReached = (steps >= 0.0) && (steps <= (double)SNAP_DRAWN_MOST);
+		bMoving = bMoving || (e[k].step > 0.0);
+		bPast = bPast || ((e[k].step > 0.0) && (bReached == false));
+		const double off = drawn_ToldOff(e[k], echoTic, ComputeDrawnToldOf(told, e[k].player));
+		most = (off > most) ? off : most;
+	}
+	if ((bMoving == false) && (own == 0))
 		return;
 	++s.told;
-	const int behind = ComputeDrawnBehind(told);
-	if (drawn_Steps(echoTic, drawnTic) != (double)behind)
-		++s.clamped;
-	double most = 0.0;
-	drawn_Off(e, count, (double)echoTic - (double)behind / (double)SNAP_DRAWN_STEPS, most);
+	s.clamped += bPast ? 1 : 0;
+	s.own += own;
+	s.ownMax = (own > s.ownMax) ? own : s.ownMax;
 	s.toldOffMax = (most > s.toldOffMax) ? most : s.toldOffMax;
 }
 
@@ -235,9 +303,10 @@ void ComputeDrawnText(const SnapDrawnStats& s, char* text, unsigned int size)
 {
 	snprintf(text, size, "drawn players: %u fills with one moving, %.3f tics behind the newest"
 		" snapshot on average | %u with two or more, %.3f tics apart on average and %.3f at most,"
-		" one value %.2f u off at most | %u commands told it, %u past the byte's reach, %.2f u off"
-		" at most as told", s.fills, s.fills ? s.behindSum / s.fills : 0.0, s.shared,
-		s.shared ? s.apartSum / s.shared : 0.0, s.apartMax, s.offMax, s.told, s.clamped,
+		" one value %.2f u off at most | %u commands told it, with %.3f players told apart on"
+		" average and %u at most, %u past the byte's reach, %.2f u off at most as told", s.fills,
+		s.fills ? s.behindSum / s.fills : 0.0, s.shared, s.shared ? s.apartSum / s.shared : 0.0,
+		s.apartMax, s.offMax, s.told, s.told ? (double)s.own / s.told : 0.0, s.ownMax, s.clamped,
 		s.toldOffMax);
 }
 

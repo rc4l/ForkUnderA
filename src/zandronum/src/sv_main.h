@@ -61,6 +61,7 @@
 #include "network_enums.h"   // [KI] SVC, SVC2 and CLC in the sv_dumppackets declarations below
 #include "features/trnslate/computation/trnslate_compute.h"   // [Doruk-Aksoy] zx::trnslate::TranslationRange, header-pure
 #include "features/federated-server-registry/computation/listingproof_compute.h" // [rc4l] zx::ListingProof, header-pure
+#include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] SnapDrawnTold
 #include <list>
 #include <queue>
 #include <memory>
@@ -265,8 +266,8 @@ struct CLIENT_MOVE_COMMAND_s
 	USHORT			usWeaponNetworkIndex;
 	ULONG				ulGametic;
 	ULONG			ulServerGametic;
-	// [Kaori-Chani] How far behind that tic the players were drawn (zx::netsnapshot::DrawnTics).
-	BYTE			drawnTics;
+	// [Kaori-Chani] How far behind that tic each player was drawn (zx::netsnapshot::DrawnTics).
+	zx::netsnapshot::SnapDrawnTold	drawnTics;
 	SWORD			sdwChecksum;
 
 	// [BB] We want to process the command from the lowest gametic first.
@@ -535,8 +536,9 @@ struct CLIENT_s
 	// [CK] The client communicates back to us with the last gametic from the server it saw
 	LONG			lLastServerGametic;
 
-	// [Kaori-Chani] And how far behind it that client drew the others, 0 where it hasn't told.
-	BYTE			drawnTics;
+	// [Kaori-Chani] And how far behind it that client drew each of the others, as the last command
+	// taken told; nothing where it hasn't.
+	zx::netsnapshot::SnapDrawnTold	drawnTics;
 
 	// [TP] The size of this client's screen, for ACS.
 	WORD			ScreenWidth;

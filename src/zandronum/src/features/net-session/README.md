@@ -5,12 +5,13 @@ shooter's own client held them.
 
 - `fua_unlagged_report [reset]` prints the shots kept as JSON (`ComputeShotLogJson`). On a server each shot
   holds the tic it ran in, the tic unlagged rewound to, the tic it put the other players on
-  (`drawn`, at snapshot level 3 the one the shooter's client drew them on, a fraction with it), whom
-  it hit and every other player where the trace
-  met them (rewound) and where they were (`restorePos`); on a client, its own shots with the other players
-  where it held them: at snapshot level 3 their mirrors, which it draws and traces against
-  (`DrawnPlayerActor`, which `P_LineAttack` hands in), below it their pawns. `secondMoves` counts a
-  server's move commands that ran second in their tic since the reset (`NoteSecondMove`). Shots are
+  (`drawn`, at snapshot level 3 the one the shooter's client drew them on, a fraction with it, and
+  again on each player, who may have been told apart), whom it hit and every other player where the
+  trace met them (rewound) and where they were (`restorePos`); on a client, its own shots with the
+  other players where it held them: at snapshot level 3 their mirrors, which it draws and traces
+  against (`DrawnPlayerActor`, which `P_LineAttack` hands in), below it their pawns. `secondMoves`
+  counts a server's move commands that ran second in their tic since the reset (`NoteSecondMove`).
+  Shots are
   numbered from the last reset on each side, so a scenario matches them one by one
   (`tools/fuactl/scenarios/unlaggedhit.mjs`). Each shot also says whether that side traced it and
   the network id of the actor its trace hit (`traced`, `hitNetId`): a server always traces, a client only to predict puffs

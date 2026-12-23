@@ -2342,7 +2342,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// [CK] Since the client is not up to date at all, the farthest the client
 	// should be able to go back is the gametic they connected with.
 	g_aClients[lClient].lLastServerGametic = gametic;
-	g_aClients[lClient].drawnTics = 0;
+	g_aClients[lClient].drawnTics = zx::netsnapshot::SnapDrawnTold( );
 
 	// [AK] Clear any recent command gametics from the client.
 	g_aClients[lClient].recentMoveCMDs.clear();
@@ -6221,7 +6221,7 @@ ClientMoveCommand::ClientMoveCommand ( BYTESTREAM_s *pByteStream )
 	// do reasonable sanity checks on the tic here. Instead this is done
 	// when processing the command.
 	moveCmd.ulServerGametic = pByteStream->ReadLong();
-	moveCmd.drawnTics = pByteStream->ReadByte();
+	moveCmd.drawnTics = zx::netsnapshot::ReadDrawnTold( *pByteStream, g_lCurrentClient );
 
 	// Read in the information the client is sending us.
 	const ULONG ulBits = pByteStream->ReadByte();
@@ -6291,7 +6291,7 @@ bool ClientMoveCommand::process( const ULONG clientIndex ) const
 	// back in time and attempting to cheat with stale states.
 	if (( moveCmd.ulServerGametic <= static_cast<unsigned>( gametic )) && ( static_cast<unsigned>( client->lLastServerGametic ) < moveCmd.ulServerGametic ))
 		client->lLastServerGametic = moveCmd.ulServerGametic; // [CK] Use the gametic from what we saw
-	// [Kaori-Chani] A command of the same tic tells a later fill's, so it is taken too.
+	// [Kaori-Chani] A command of the same tic tells a later fill's, so it is taken too, whole.
 	if ( zx::netsnapshot::ComputeDrawnTakes( moveCmd.ulServerGametic, client->lLastServerGametic ))
 		client->drawnTics = moveCmd.drawnTics;
 

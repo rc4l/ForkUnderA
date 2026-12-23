@@ -11,6 +11,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include <math.h>
 #include <gtest/gtest.h>
 #include <string>
 
@@ -45,6 +46,26 @@ static SnapPast dt_Run(int from, int to, double step)
 	for (int t = from; t <= to; ++t)
 		ComputePastNote(p, t, dt_Place(step * (t - from)));
 	return p;
+}
+
+// [Kaori-Chani] Player `player` as a fill drew them at `x`, along their history.
+static SnapDrawnEntry dt_Drawn(const SnapPast& p, int player, double x)
+{
+	SnapDrawnEntry e = SnapDrawnEntry();
+	const fixed_t at[3] = { dt_U(x), 0, 0 };
+	EXPECT_TRUE(ComputeDrawnPlace(p, at, e));
+	e.player = player;
+	return e;
+}
+
+// [Kaori-Chani] The units a server that holds `p` puts player `player` from `x`, as told.
+static double dt_ServerOff(const SnapPast& p, int player, double x, int echo,
+	const SnapDrawnTold& told)
+{
+	SnapPastPlace at;
+	EXPECT_TRUE(ComputePastAt(p, echo * 16 - ComputeDrawnBehind(ComputeDrawnToldOf(told, player)),
+		at));
+	return fabs(dt_D(at.x) - x);
 }
 
 TEST(SnapDrawnTic, APlaceIsTakenAtATicAndBetweenTwo)
@@ -123,7 +144,9 @@ TEST(SnapDrawnTic, ATeleportOrAFarStepIsDrawnWhereItLands)
 	ComputePastNote(p, 106, dt_Place(500.0));
 	const fixed_t drawn[3] = { dt_U(500.0), 0, 0 };
 	SnapDrawnEntry e;
-	EXPECT_FALSE(ComputeDrawnPlace(p, drawn, e));
+	ASSERT_TRUE(ComputeDrawnPlace(p, drawn, e));
+	EXPECT_DOUBLE_EQ(106.0, e.tic);
+	EXPECT_DOUBLE_EQ(0.0, e.step);
 }
 
 TEST(SnapDrawnTic, ADrawnPlaceFallsOnItsTic)
@@ -145,12 +168,16 @@ TEST(SnapDrawnTic, ADrawnPlaceFallsOnItsTic)
 	EXPECT_FALSE(ComputeDrawnPlace(none, mid, e));
 }
 
-TEST(SnapDrawnTic, OneWhoStandsHasNoTicAndOneStartingHasTheLast)
+TEST(SnapDrawnTic, OneWhoStandsHasTheNewestTicAndOneStartingTheLast)
 {
 	SnapPast p = dt_Run(100, 110, 0.0);
 	const fixed_t here[3] = { 0, 0, 0 };
 	SnapDrawnEntry e;
-	EXPECT_FALSE(ComputeDrawnPlace(p, here, e));
+	ASSERT_TRUE(ComputeDrawnPlace(p, here, e));
+	EXPECT_DOUBLE_EQ(110.0, e.tic);
+	EXPECT_DOUBLE_EQ(0.0, e.step);
+	EXPECT_EQ(&p, e.past);
+	EXPECT_EQ(here[0], e.at[0]);
 	ComputePastNote(p, 111, dt_Place(6.0));
 	const fixed_t half[3] = { dt_U(3.0), 0, 0 };
 	ASSERT_TRUE(ComputeDrawnPlace(p, half, e));
@@ -162,13 +189,18 @@ TEST(SnapDrawnTic, AFillTakesTheTicThatPutsItsPlayersTheFewestUnitsOff)
 {
 	SnapDrawnFit fit;
 	EXPECT_FALSE(ComputeDrawnFit(NULL, 0, fit));
+	const SnapDrawnEntry still[1] = { { 110.0, 0.0 } };
+	EXPECT_FALSE(ComputeDrawnFit(still, 1, fit)) << "none moving";
 	const SnapDrawnEntry one[1] = { { 109.5, 8.0 } };
 	ASSERT_TRUE(ComputeDrawnFit(one, 1, fit));
 	EXPECT_DOUBLE_EQ(109.5, fit.tic);
 	EXPECT_DOUBLE_EQ(0.0, fit.apart);
 	EXPECT_DOUBLE_EQ(0.0, fit.offUnits);
-	const SnapDrawnEntry e[3] = { { 110.0, 1.0 }, { 109.5, 8.0 }, { 109.25, 2.0 } };
-	ASSERT_TRUE(ComputeDrawnFit(e, 3, fit));
+	EXPECT_EQ(1u, fit.movers);
+	const SnapDrawnEntry e[5] = { { 90.0, 0.0 }, { 110.0, 1.0 }, { 109.5, 8.0 }, { 109.25, 2.0 },
+		{ 112.0, 0.0 } };
+	ASSERT_TRUE(ComputeDrawnFit(e, 5, fit));
+	EXPECT_EQ(3u, fit.movers) << "the two who stand aren't fitted";
 	EXPECT_DOUBLE_EQ(109.5, fit.tic) << "the runner's, not the creeper's";
 	EXPECT_DOUBLE_EQ(0.75, fit.apart);
 	EXPECT_DOUBLE_EQ(0.5, fit.offUnits);
@@ -207,13 +239,14 @@ TEST(SnapDrawnTic, AByteReachesTicsNearerAndFurtherThanTheFirstFill)
 	const double about[] = { 1.0, 1.8, 2.0, 0.0, -1.0, -2.0, -3.0 };
 	for (unsigned int k = 0; k < sizeof(about) / sizeof(about[0]); ++k)
 	{
-		const SnapDrawnEntry e[1] = { { 108.0 + about[k], 13.0 } };
-		const BYTE told = ComputeDrawnByte(110, e[0].tic);
-		SnapPastPlace at;
-		ASSERT_TRUE(ComputePastAt(p, 110 * 16 - ComputeDrawnBehind(told), at)) << about[k];
-		EXPECT_NEAR(13.0 * (e[0].tic - 90.0), dt_D(at.x), 13.0 / 32.0 + 0.001) << about[k];
+		const double x = 13.0 * (18.0 + about[k]);
+		const SnapDrawnEntry e[1] = { dt_Drawn(p, 5, x) };
+		EXPECT_NEAR(108.0 + about[k], e[0].tic, 1e-5) << about[k];
+		const SnapDrawnTold told = ComputeDrawnTell(110, e[0].tic, e, 1);
+		EXPECT_EQ(0u, ComputeDrawnOwn(told)) << about[k];
+		EXPECT_LE(dt_ServerOff(p, 5, x, 110, told), 13.0 / 32.0 + 0.001) << about[k];
 		SnapDrawnStats s = SnapDrawnStats();
-		ComputeDrawnCountTold(s, e, 1, 110, e[0].tic, told);
+		ComputeDrawnCountTold(s, e, 1, 110, told);
 		EXPECT_EQ(0u, s.clamped) << about[k];
 		EXPECT_LE(s.toldOffMax, 13.0 / 32.0 + 0.001) << about[k];
 	}
@@ -249,41 +282,133 @@ TEST(SnapDrawnTic, TheFillsAreCountedAndPrinted)
 	char text[512];
 	ComputeDrawnText(s, text, sizeof(text));
 	EXPECT_NE(std::string::npos, std::string(text).find("players: 0 fills with one moving, 0.000"));
-	const SnapDrawnFit alone = { 109.5, 0.0, 0.0 }, far = { 109.0, 0.5, 4.0 };
-	const SnapDrawnFit near = { 109.0, 0.25, 2.0 };
-	ComputeDrawnCount(s, alone, 1, 110);
-	ComputeDrawnCount(s, far, 2, 110);
-	ComputeDrawnCount(s, near, 3, 110);
+	const SnapDrawnFit alone = { 109.5, 0.0, 0.0, 1 }, far = { 109.0, 0.5, 4.0, 2 };
+	const SnapDrawnFit near = { 109.0, 0.25, 2.0, 3 };
+	ComputeDrawnCount(s, alone, 110);
+	ComputeDrawnCount(s, far, 110);
+	ComputeDrawnCount(s, near, 110);
 	ComputeDrawnText(s, text, sizeof(text));
 	EXPECT_EQ(std::string("drawn players: 3 fills with one moving, 0.833 tics behind the newest"
 		" snapshot on average | 2 with two or more, 0.375 tics apart on average and 0.500 at most,"
-		" one value 4.00 u off at most | 0 commands told it, 0 past the byte's reach, 0.00 u off at"
-		" most as told"), text);
+		" one value 4.00 u off at most | 0 commands told it, with 0.000 players told apart on"
+		" average and 0 at most, 0 past the byte's reach, 0.00 u off at most as told"), text);
 }
 
-// [Kaori-Chani] A command's error is what its byte says, read back, against each player drawn, so
-// one past the byte's reach shows whatever the fill's own fit was.
-TEST(SnapDrawnTic, AToldTicIsMeasuredAsTheServerReadsIt)
+// [Kaori-Chani] A runner drawn half a tic back beside one starting from rest, drawn three and a
+// half back: the runner's tic, which suits both best, puts the other a whole step off, and with
+// their own told too each is where they were drawn, to the byte's rounding.
+TEST(SnapDrawnTic, EachPlayerIsToldTheirOwnTicWhereOneForAllIsWrong)
 {
-	const SnapDrawnEntry e[2] = { { 108.0, 12.0 }, { 107.5, 4.0 } };
+	const SnapPast runner = dt_Run(90, 110, 13.0);
+	SnapPast starter = dt_Run(90, 106, 0.0);
+	for (int tic = 107; tic <= 110; ++tic)
+		ComputePastNote(starter, tic, dt_Place(6.0));
+	const double at[2] = { 13.0 * 19.5, 3.0 };
+	const SnapDrawnEntry e[2] = { dt_Drawn(runner, 1, at[0]), dt_Drawn(starter, 2, at[1]) };
+	EXPECT_DOUBLE_EQ(106.5, e[1].tic);
+	SnapDrawnFit fit;
+	ASSERT_TRUE(ComputeDrawnFit(e, 2, fit));
+	EXPECT_DOUBLE_EQ(109.5, fit.tic);
+	SnapDrawnTold shared = SnapDrawnTold();
+	shared.all = ComputeDrawnByte(110, fit.tic);
+	EXPECT_DOUBLE_EQ(3.0, dt_ServerOff(starter, 2, at[1], 110, shared));
+	const SnapDrawnTold told = ComputeDrawnTell(110, fit.tic, e, 2);
+	EXPECT_EQ(shared.all, told.all);
+	EXPECT_EQ(1u, ComputeDrawnOwn(told));
+	EXPECT_EQ(told.all, ComputeDrawnToldOf(told, 1));
+	EXPECT_EQ(ComputeDrawnByte(110, 106.5), ComputeDrawnToldOf(told, 2));
+	EXPECT_LE(dt_ServerOff(runner, 1, at[0], 110, told), 13.0 / 32.0);
+	EXPECT_LE(dt_ServerOff(starter, 2, at[1], 110, told), 6.0 / 32.0);
+
 	SnapDrawnStats s = SnapDrawnStats();
-	ComputeDrawnCountTold(s, e, 0, 110, 110.0, ComputeDrawnByte(110, 110.0));
-	EXPECT_EQ(0u, s.told) << "none moving";
-	ComputeDrawnCountTold(s, e, 2, 110, 108.0, ComputeDrawnByte(110, 108.0));
-	EXPECT_EQ(1u, s.told);
-	EXPECT_EQ(0u, s.clamped);
-	EXPECT_DOUBLE_EQ(2.0, s.toldOffMax) << "the slower one, half a tic off the shared one";
-	const SnapDrawnEntry near[1] = { { 108.03, 16.0 } };
-	ComputeDrawnCountTold(s, near, 1, 110, 108.03, ComputeDrawnByte(110, 108.03));
-	EXPECT_EQ(0u, s.clamped) << "a rounded one is in reach";
-	ComputeDrawnCountTold(s, e, 1, 125, 108.0, ComputeDrawnByte(125, 108.0));
-	EXPECT_EQ(1u, s.clamped);
-	EXPECT_DOUBLE_EQ(12.0 * 1.125, s.toldOffMax) << "15.875 tics told of 17";
-	ComputeDrawnCountTold(s, e, 1, 107, 108.0, ComputeDrawnByte(107, 108.0));
-	EXPECT_EQ(4u, s.told);
-	EXPECT_EQ(2u, s.clamped) << "drawn past the echo";
+	ComputeDrawnCountTold(s, e, 2, 110, shared);
+	EXPECT_DOUBLE_EQ(3.0, s.toldOffMax);
+	EXPECT_EQ(0u, s.own);
+	s = SnapDrawnStats();
+	ComputeDrawnCountTold(s, e, 2, 110, told);
+	ComputeDrawnCountTold(s, e, 1, 110, shared);
+	EXPECT_LE(s.toldOffMax, 13.0 / 32.0);
+	EXPECT_EQ(2u, s.told);
+	EXPECT_EQ(1u, s.own);
+	EXPECT_EQ(1u, s.ownMax);
 	char text[512];
 	ComputeDrawnText(s, text, sizeof(text));
 	EXPECT_NE(std::string::npos, std::string(text).find(
-		"| 4 commands told it, 2 past the byte's reach, 13.50 u off at most as told"));
+		"| 2 commands told it, with 0.500 players told apart on average and 1 at most, 0 past"));
+}
+
+// [Kaori-Chani] One whose tic is another's but whose place is right on both is not told apart, and
+// one who stopped, landed or came into view after the shared tic is, though they stand.
+TEST(SnapDrawnTic, OneWhoStandsIsToldApartOnlyWhereTheSharedTicIsBeforeTheyStopped)
+{
+	const SnapPast still = dt_Run(90, 110, 0.0);
+	SnapPast stopped = dt_Run(90, 107, 8.0), landed = dt_Run(90, 109, 0.0), seen;
+	for (int tic = 108; tic <= 110; ++tic)
+		ComputePastNote(stopped, tic, dt_Place(8.0 * 17.0));
+	ComputePastNote(landed, 110, dt_Place(400.0, 0.0, 0.0, true));
+	seen.bHave = false;
+	ComputePastNote(seen, 110, dt_Place(50.0));
+	const SnapDrawnEntry e[4] = { dt_Drawn(still, 1, 0.0), dt_Drawn(stopped, 2, 136.0),
+		dt_Drawn(landed, 3, 400.0), dt_Drawn(seen, 4, 50.0) };
+	const SnapDrawnTold late = ComputeDrawnTell(110, 109.5, e, 4);
+	EXPECT_EQ(1u, ComputeDrawnOwn(late));
+	EXPECT_NE(0, late.own[4]) << "one the server may have had elsewhere";
+	const SnapDrawnTold early = ComputeDrawnTell(110, 106.5, e, 4);
+	EXPECT_EQ(3u, ComputeDrawnOwn(early));
+	EXPECT_EQ(0, early.own[1]);
+	EXPECT_DOUBLE_EQ(0.0, dt_ServerOff(stopped, 2, 136.0, 110, early));
+	EXPECT_DOUBLE_EQ(0.0, dt_ServerOff(landed, 3, 400.0, 110, early));
+	SnapDrawnStats s = SnapDrawnStats();
+	ComputeDrawnCountTold(s, e, 1, 110, late);
+	EXPECT_EQ(1u, s.told) << "one told apart counts, though none moves";
+	ComputeDrawnCountTold(s, e, 1, 110, ComputeDrawnTell(110, 109.5, e, 1));
+	ComputeDrawnCountTold(s, NULL, 0, 110, ComputeDrawnTell(110, 110.0, NULL, 0));
+	EXPECT_EQ(1u, s.told) << "none moving and none told apart";
+}
+
+// [Kaori-Chani] A drawn place off the path told: the nearest tic is no better than the shared one,
+// so the byte isn't spent.
+TEST(SnapDrawnTic, OneNoTicPutsRightIsNotToldApart)
+{
+	SnapPast p = dt_Run(90, 110, 0.0);
+	SnapDrawnEntry e = dt_Drawn(p, 1, 30.0);
+	e.tic = 104.0;
+	EXPECT_EQ(0u, ComputeDrawnOwn(ComputeDrawnTell(110, 110.0, &e, 1)));
+}
+
+TEST(SnapDrawnTic, ACommandPastTheBytesReachIsCounted)
+{
+	const SnapPast p = dt_Run(90, 110, 12.0);
+	const SnapDrawnEntry e[1] = { dt_Drawn(p, 1, 12.0 * 18.0) };
+	EXPECT_DOUBLE_EQ(108.0, e[0].tic);
+	SnapDrawnStats s = SnapDrawnStats();
+	ComputeDrawnCountTold(s, e, 1, 123, ComputeDrawnTell(123, 108.0, e, 1));
+	EXPECT_EQ(0u, s.clamped) << "15 tics";
+	EXPECT_DOUBLE_EQ(0.0, s.toldOffMax);
+	ComputeDrawnCountTold(s, e, 1, 125, ComputeDrawnTell(125, 108.0, e, 1));
+	EXPECT_EQ(1u, s.clamped);
+	EXPECT_DOUBLE_EQ(12.0 * 1.125, s.toldOffMax) << "15.875 tics told of 17";
+	ComputeDrawnCountTold(s, e, 1, 107, ComputeDrawnTell(107, 108.0, e, 1));
+	EXPECT_EQ(3u, s.told);
+	EXPECT_EQ(2u, s.clamped) << "drawn past the echo";
+}
+
+TEST(SnapDrawnTic, AnEntryIsKeptOnceForAPlayerOtherThanTheShooter)
+{
+	SnapDrawnTold t = SnapDrawnTold();
+	t.all = 9;
+	EXPECT_TRUE(ComputeDrawnKeep(t, 3, 0, 40));
+	EXPECT_TRUE(ComputeDrawnKeep(t, 3, SNAP_DRAWN_PLAYERS - 1, 255));
+	EXPECT_FALSE(ComputeDrawnKeep(t, 3, 0, 50)) << "told already";
+	EXPECT_FALSE(ComputeDrawnKeep(t, 3, 3, 40)) << "the shooter's own";
+	EXPECT_FALSE(ComputeDrawnKeep(t, 3, SNAP_DRAWN_PLAYERS, 40));
+	EXPECT_FALSE(ComputeDrawnKeep(t, 3, -1, 40));
+	EXPECT_FALSE(ComputeDrawnKeep(t, 3, 5, 0)) << "0 tells nothing";
+	EXPECT_FALSE(ComputeDrawnKeep(t, 3, 5, -1));
+	EXPECT_EQ(2u, ComputeDrawnOwn(t));
+	EXPECT_EQ(40, ComputeDrawnToldOf(t, 0));
+	EXPECT_EQ(255, ComputeDrawnToldOf(t, SNAP_DRAWN_PLAYERS - 1));
+	EXPECT_EQ(9, ComputeDrawnToldOf(t, 5));
+	EXPECT_EQ(9, ComputeDrawnToldOf(t, -1));
+	EXPECT_EQ(9, ComputeDrawnToldOf(t, SNAP_DRAWN_PLAYERS));
 }

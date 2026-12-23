@@ -26,6 +26,8 @@ struct SnapProps;
 
 namespace zx { namespace netsnapshot {
 
+struct SnapDrawnTold;	// [Kaori-Chani] computation/drawntic_compute.h
+
 // [Kaori-Chani] The calls the client census times, each bracketed by a CensusScope at its site:
 // the frame's own phases come from features/framephase, which already measures them.
 enum ESnapCensusPhase
@@ -141,9 +143,9 @@ AActor* ActorForNetID(unsigned int netID);
 // [Kaori-Chani] The actor this client draws for `player`: at level 3 its mirror, where it has one,
 // else its pawn (player->mo), as levels 1 and 2 keep; NULL for none.
 AActor* DrawnPlayerActor(int player);
-// [Kaori-Chani] The byte a move command tells the server of the tic the last fill drew the players
-// on, back from the command's own `echoTic`; 0 below level 3 and before a fill.
-BYTE DrawnTics(int echoTic);
+// [Kaori-Chani] What a move command tells the server of the tics the last fill drew the players on,
+// back from the command's own `echoTic`; nothing below level 3 and before a fill.
+SnapDrawnTold DrawnTics(int echoTic);
 // [MGOOOOOO] Poses the mirror of copy (its legacy copy) when a higher feature holds that copy in place, features/sticky installing it; false leaves the pose as it is.
 typedef bool (*MirrorPoseFn)(const AActor *copy, fixed_t pos[3], fixed_t prev[3]);
 void SetMirrorPose(MirrorPoseFn pose);

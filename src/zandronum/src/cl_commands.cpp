@@ -354,7 +354,7 @@ static void clientcommand_WriteMoveCommandToBuffer( CLIENT_MOVE_COMMAND_s moveCM
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( moveCMD.ulGametic );
 	// [CK] Send the server the latest known server-gametic
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( moveCMD.ulServerGametic );
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( moveCMD.drawnTics );
+	zx::netsnapshot::WriteDrawnTold( CLIENT_GetLocalBuffer( )->ByteStream, moveCMD.drawnTics );
 
 	// Decide what additional information needs to be sent.
 	ULONG ulBits = 0;

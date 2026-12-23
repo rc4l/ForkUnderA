@@ -38,12 +38,16 @@ TEST(ComputeShotJson, TheShotAndEachPlayerWhereTheTraceMetThemAndWhereTheyWere)
 	p.player = 1;
 	p.x = 10; p.y = -20.5; p.z = 0;
 	p.presentX = 14; p.presentY = -20.5; p.presentZ = 0;
+	p.drawnTic = 692.5;
 	s.players.push_back(p);
 	p.player = 2;
+	p.drawnTic = 695.25;
 	s.players.push_back(p);
 	EXPECT_EQ("{\"n\":3,\"shooter\":0,\"tic\":700,\"rewind\":696,\"drawn\":695.250,\"hit\":1,\"traced\":1,\"hitNetId\":57,\"players\":["
-		"{\"p\":1,\"x\":10.000,\"y\":-20.500,\"z\":0.000,\"px\":14.000,\"py\":-20.500,\"pz\":0.000},"
-		"{\"p\":2,\"x\":10.000,\"y\":-20.500,\"z\":0.000,\"px\":14.000,\"py\":-20.500,\"pz\":0.000}"
+		"{\"p\":1,\"x\":10.000,\"y\":-20.500,\"z\":0.000,"
+		"\"px\":14.000,\"py\":-20.500,\"pz\":0.000,\"drawn\":692.500},"
+		"{\"p\":2,\"x\":10.000,\"y\":-20.500,\"z\":0.000,"
+		"\"px\":14.000,\"py\":-20.500,\"pz\":0.000,\"drawn\":695.250}"
 		"],\"angle\":0.000,\"pitch\":0.000,\"near\":[]}", ComputeShotJson(s));
 }
 

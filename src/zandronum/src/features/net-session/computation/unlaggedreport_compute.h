@@ -18,6 +18,9 @@ struct ShotPlayer
 	int player = -1;
 	double x = 0, y = 0, z = 0;
 	double presentX = 0, presentY = 0, presentZ = 0;
+	// [Kaori-Chani] The tic a server's shot put them on, a level-3 shooter's drawn one's fraction
+	// with it.
+	double drawnTic = 0;
 };
 
 // [Kaori-Chani] A shootable actor with a net id near a shot's line: its id, whether it is a mirror,
@@ -36,8 +39,8 @@ struct UnlaggedShot
 	int shooter = -1;
 	int tic = 0;
 	int rewindTic = 0;
-	// [Kaori-Chani] The tic a server's shot put the others on, a level-3 shooter's drawn one's
-	// fraction with it.
+	// [Kaori-Chani] The tic a server's shot put each player on whom the shooter's command didn't
+	// tell apart (ShotPlayer has each one's).
 	double drawnTic = 0;
 	int hitPlayer = -1;
 	bool traced = false;

@@ -52,7 +52,8 @@ std::string ComputeShotJson(const UnlaggedShot &shot)
 	{
 		const ShotPlayer &p = shot.players[i];
 		s += (i ? ",{\"p\":" : "{\"p\":") + std::to_string(p.player) + ",\"x\":" + Num(p.x) + ",\"y\":" + Num(p.y) + ",\"z\":" + Num(p.z) +
-			",\"px\":" + Num(p.presentX) + ",\"py\":" + Num(p.presentY) + ",\"pz\":" + Num(p.presentZ) + "}";
+			",\"px\":" + Num(p.presentX) + ",\"py\":" + Num(p.presentY)
+			+ ",\"pz\":" + Num(p.presentZ) + ",\"drawn\":" + Num(p.drawnTic) + "}";
 	}
 	s += "],\"angle\":" + Num(shot.angle) + ",\"pitch\":" + Num(shot.pitch) + ",\"near\":[";
 	for (size_t i = 0; i < shot.near.size(); i++)

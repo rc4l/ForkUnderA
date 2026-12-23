@@ -2646,13 +2646,14 @@ static void ghost_AttachPointSounds()
 	}
 }
 
-// [Kaori-Chani] What the last fill drew: each moving player, and the one tic they fit; and the
-// fills and commands since fua_csnap_drawn's reset.
+// [Kaori-Chani] What the last fill drew: each player with a history, and the one tic the moving
+// ones fit; and the fills and commands since fua_csnap_drawn's reset.
 static bool g_bDrawnHave = false;
 static SnapDrawnEntry g_drawnPlayers[MAXPLAYERS];
 static unsigned int g_drawnCount = 0;
 static double g_drawnTic = 0.0;
 static SnapDrawnStats g_drawnStats;
+static_assert(MAXPLAYERS <= SNAP_DRAWN_PLAYERS, "a player the move command can't tell of");
 
 void zx::netsnapshot::GhostClearAll()
 {
@@ -3226,22 +3227,22 @@ static void ghost_NoteDrawn()
 			continue;
 		const fixed_t at[3] = { pMirror->x, pMirror->y, pMirror->z };
 		if (ComputeDrawnPlace(ClientPlayerPast(p), at, g_drawnPlayers[g_drawnCount]))
-			++g_drawnCount;
+			g_drawnPlayers[g_drawnCount++].player = p;
 	}
 	const int newest = NewestGameTic();
 	SnapDrawnFit fit;
 	const bool bMoving = ComputeDrawnFit(g_drawnPlayers, g_drawnCount, fit);
 	g_drawnTic = bMoving ? fit.tic : (double)newest;
 	if (bMoving)
-		ComputeDrawnCount(g_drawnStats, fit, g_drawnCount, newest);
+		ComputeDrawnCount(g_drawnStats, fit, newest);
 }
 
-BYTE zx::netsnapshot::DrawnTics(int echoTic)
+SnapDrawnTold zx::netsnapshot::DrawnTics(int echoTic)
 {
 	if (g_bDrawnHave == false)
-		return 0;
-	const BYTE told = ComputeDrawnByte(echoTic, g_drawnTic);
-	ComputeDrawnCountTold(g_drawnStats, g_drawnPlayers, g_drawnCount, echoTic, g_drawnTic, told);
+		return SnapDrawnTold();
+	const SnapDrawnTold told = ComputeDrawnTell(echoTic, g_drawnTic, g_drawnPlayers, g_drawnCount);
+	ComputeDrawnCountTold(g_drawnStats, g_drawnPlayers, g_drawnCount, echoTic, told);
 	return told;
 }
 
@@ -10310,8 +10311,8 @@ void zx::netsnapshot::GhostReportNow()
 //	CONSOLE COMMANDS
 
 // [Kaori-Chani] How far behind the newest snapshot the fills drew the players, and how far apart
-// from each other, and how far off the tic each move command told is, as the server reads it;
-// `reset` starts the counts over.
+// from each other, how many each move command told apart, and how far off any player is as told, as
+// the server reads it; `reset` starts the counts over.
 DEV_MODE_CCMD(fua_csnap_drawn)
 {
 	if ((argv.argc() > 1) && (stricmp(argv[1], "reset") == 0))
