@@ -592,21 +592,38 @@ reuse a stopped copy's channel, so neither a search nor a pointer can tell.
 
 ## Psprites
 
-`ghost_ApplyPSprite` writes a remote player's weapon and flash layers from the psprite record
-directly, without `P_SetPsprite`, so a remote weapon draws and never fires. It never touches the
-local player's, resolves the state against the weapon's class, blanks both layers for weapon class
-0, and leaves a layer alone when its state cannot be resolved.
+A remote player's weapon runs here on the attack buttons its psprite record told, as it ran on
+`MovePlayer`'s, and the record then corrects it. `P_MovePsprites` makes both calls, around the
+layers' own step:
+- `TakeToldButtons` sets the player's two attack buttons to the newest record's, every tic, since a
+  frozen player's think clears its command.
+- `SettlePsprites` takes the records that arrived since the last think, in order. They wait for it
+  (`ghost_TakePSprite`, at most 16) because a record is its tic's end: applied first, it would put
+  the layer in Fire without Fire's actions, and a tic past the server's from then on. One captured
+  before the newest already told, its frame come late, is dropped: its button may be let go.
+
+Neither touches the local player's layers, which are predicted. A record resolves its states against
+its weapon's class, blanks both layers for weapon class 0, and leaves a layer alone when its state
+cannot be resolved.
 
 Each layer is judged against its record first (`ComputePsprVerdict`, by the age the sink is given):
+- **Same**, which a shot is, as the layer fired on the button the record told: its tics are taken.
 - **Ahead**: the local advance reached the layer's state from the record's within the age plus a
-  tic, so the layer is left where it is.
-- **Behind**: the layer reaches the record's state within that bound, so `ghost_PsprWalk` runs the
-  spawners of the states between, then the record's.
+  tic, along the chain or by a refire (`ComputePsprStoodIn`), so the layer is left where it is, and
+  so is a flash an older record says is unset.
+- **Behind**: the layer reaches the record's state within that bound, so `ghost_PsprCatchUp` steps
+  it there through `P_SetPsprite`, every action run, with no attack button held.
 - **Jump**: neither, so `ghost_PsprEntry` finds the first weapon label (Fire, AltFire, Hold,
   AltHold, Flash, AltFlash, Reload, Zoom, User1-4, Select, Deselect, Ready) whose zero-tic chain
-  lands on the record's state, and the walk runs from there.
+  lands on the record's state. One of the first four is a shot this client missed, a press shorter
+  than its tic say, so `ghost_PsprFire` runs it as `P_FireWeapon` would, every action once. For any
+  other, `ghost_PsprWalk` runs the entry's spawners alone.
 `ghost_PsprSpawn` runs a state's action only where `IsSpawnerState` holds and no special
 expression is owned, the pawn acting and the layer's owner owning it, as `P_SetPsprite` would.
+
+A remote player's weapon sounds don't double: the server sends none of `A_PlayWeaponSound`'s, which
+each client's own run of the weapon plays, and the actions whose sounds it does send
+(`A_PlaySound`, `A_FireBullets`) play none on a client for another player.
 
 ## Reading the report
 
@@ -1160,7 +1177,8 @@ A mirror's range checks (`computation/mirrorcheck_compute.h`):
   record, same, behind, ahead or a jump, each reach bounded by the record's age capped at
   `SNAP_PSPR_MAXAGE` (8) plus a tic, the shorter winning and a tie reading as ahead.
   `ComputePsprEntryWalk`: the zero-tic states an entry label's chain passes to land on the record's
-  state, or -1.
+  state, or -1. `ComputePsprStoodIn`: whether the layer's own last states hold the record's, as far
+  back as its age plus a tic. `ComputePsprLanding`: the timed state a chain comes to rest in.
 - `ComputeWalkChain`: `WalkChain`'s walk ([capture.md](capture.md)) over any state key, exactly the
   elapsed tics on, with the skill's Fast and Slow scaling, its flags and `SNAP_WALK_MAX_STEPS`;
   `ComputeWalkTics` gives a state's tics as `AActor::GetTics` scales them, and `ComputeWalkFast`
@@ -1348,10 +1366,12 @@ reads it.
 ## Engine hooks
 
 The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
-Twenty-one files call this header:
+Twenty-two files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `GhostFillTaken` after its actor
   walk, `GhostPoseFrame` as its frame pose source, and `MirrorPlayerNum` in the sprite path for a
   player mirror's skin.
+- `p_pspr.cpp`: `TakeToldButtons` and `SettlePsprites` in `P_MovePsprites`, either side of the
+  layers' step.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
   `[Doruk-Aksoy]` line; `NetIDOf` in `world.quakes`, so a quake on a mirror lists its snapshot id;
   `StandingMirrorAt` in `state.actors` and `perf.counters`.
@@ -1518,11 +1538,12 @@ The ten units are GoogleTest files under the 100% line gate:
   not, where a gap's re-seed is, a seed into its death chain read as a hit, and the shadow verdict
   (each bucket's edges, and each verdict over a loop, a chain that ends, a state with no successor
   and the walk's last step). The psprite walks run over a weapon's layer graph: the reach through
-  zero-tic and held states, each verdict, the age's cap and a negative age, a loop's tie, and the
-  entry walk's landing. The appearance walk lands round a loop, ends, holds, hits its bound and
-  flags a random state; a Fast or Slow state walks its own tics where the skill leaves it, and its
-  scaled tics where not. The rotor's skips, before the sample and after it, the nothing-new
-  test, the packet pass's and the animation's each take every input's edge.
+  zero-tic and held states, each verdict, the age's cap and a negative age, a loop's tie, the entry
+  walk's landing, a state stood in at each age, and where a chain comes to rest. The appearance walk
+  lands round a loop, ends, holds, hits its bound and flags a random state; a Fast or Slow state
+  walks its own tics where the skill leaves it, and its scaled tics where not. The rotor's skips,
+  before the sample and after it, the nothing-new test, the packet pass's and the animation's each
+  take every input's edge.
 - `computation/segtime_compute_test.cpp`: an empty mark's cost as its run's span over its marks,
   across a tick coarser than one, nothing for no marks or a span below 0; a part losing its marks'
   cost, never below 0.

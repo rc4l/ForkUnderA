@@ -2850,13 +2850,72 @@ TEST(SnapshotFormat, ThePSpriteBodyRoundTripsBothLayers)
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 2 + (2 + 1) * 2), n);
 	EXPECT_EQ((BYTE)(SNAPGRP_EVENT | SNAPEV_PSPRITE), body[0]) << "the mask leads the body";
 
-	ReadPSprite(body + SNAP_EVENT_MASK_BYTES, b);
+	ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
 	EXPECT_EQ(a.weaponClass, b.weaponClass);
 	for (unsigned int L = 0; L < 2; ++L)
 	{
 		EXPECT_EQ(a.qstate[L], b.qstate[L]) << "layer " << L;
 		EXPECT_EQ(a.qtics[L], b.qtics[L]) << "layer " << L;
 	}
+	EXPECT_EQ(0, (int)b.buttons) << "no buttons follow";
+	EXPECT_EQ((unsigned int)SNAP_EVBYTES_PSPRITE, EventBytes(FORMATTEST_NARROW, body[0]));
+	EXPECT_TRUE(EventIsPSprite(body[0]));
+}
+
+// [Kaori-Chani] A record with an attack button down takes the longer type, its buttons last, a bit
+// that is neither never travelling and never read.
+TEST(SnapshotFormat, APSpriteRecordCarriesTheAttackButtonsHeld)
+{
+	for (int held = 1; held <= 255; ++held)
+	{
+		SnapPSpriteState a, b;
+		memset(&a, 0, sizeof(a));
+		memset(&b, 0xEE, sizeof(b));
+		a.weaponClass = 77;
+		a.qstate[0] = 5;	a.qtics[0] = 4;
+		a.qstate[1] = 9;	a.qtics[1] = 3;
+		a.buttons = (BYTE)held;
+
+		const int want = held & (SNAP_PSPR_ATTACK | SNAP_PSPR_ALTATTACK);
+		BYTE body[SNAP_MAX_EVENT_BYTES];
+		const unsigned int n = WritePSpriteBody(body, a);
+		EXPECT_EQ(SNAPGRP_EVENT | (want ? SNAPEV_PSPRITEHELD : SNAPEV_PSPRITE), (int)body[0]);
+		EXPECT_EQ(SNAP_EVENT_MASK_BYTES + EventBytes(FORMATTEST_NARROW, body[0]), n);
+		EXPECT_TRUE(EventIsPSprite(body[0]));
+		body[n] = 0xFF;
+		ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
+		EXPECT_EQ(want, (int)b.buttons) << "held " << held;
+		EXPECT_EQ(a.qstate[1], b.qstate[1]);
+		EXPECT_EQ(a.qtics[1], b.qtics[1]);
+		// [Kaori-Chani] A stray bit in a stream isn't a button.
+		if (want)
+		{
+			body[n - 1] |= 0xFC;
+			ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
+			EXPECT_EQ(want, (int)b.buttons) << "a stray bit beside " << held;
+		}
+	}
+	EXPECT_FALSE(EventIsPSprite(SNAPEV_LOCAL));
+	EXPECT_FALSE(EventIsPSprite(SNAPEV_BRANCHHEAD));
+}
+
+// [Kaori-Chani] A record goes for a weapon, a state or a button, never for a state's tics alone.
+TEST(SnapshotFormat, APSpriteRecordMovesOnWhatItNamesNotItsTics)
+{
+	SnapPSpriteState a, b;
+	memset(&a, 0, sizeof(a));
+	b = a;
+	EXPECT_FALSE(PSpriteMoved(a, b));
+	b.qtics[0] = 3;	b.qtics[1] = 8;
+	EXPECT_FALSE(PSpriteMoved(a, b)) << "tics alone";
+	b = a;	b.weaponClass = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "the weapon";
+	b = a;	b.qstate[0] = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "the weapon's state";
+	b = a;	b.qstate[1] = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "the flash's state";
+	b = a;	b.buttons = SNAP_PSPR_ALTATTACK;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "a button";
 }
 
 // [Kaori-Chani] The property event: only what a script changed travels, so each flag is read

@@ -456,19 +456,18 @@ deliberate rather than unresolved: the local run is authoritative for the pictur
 for players the local run has no input for, and neither can be deleted without the receiver-side clock
 above.
 
-**A record runs the spawners the local advance missed.** At level 3 no `MovePlayer` carries a remote
-player's buttons, so the local advance never enters Fire, and a record set the layer without its
-action: a Fire head's zero-tic spawns and the state each record lands on were lost, and a record
-behind the local advance re-ran the states after it. `ghost_ApplyPSprite` now judges the weapon and
-flash layers against their record (`ComputePsprVerdict`), each way's reach bounded by the record's
-age, capped at 8, plus a tic. A layer the local advance has run past keeps its place; one behind
-runs the spawners of the states between, then the record's; otherwise a jump runs the spawners of
-the zero-tic chain of the first weapon label that lands on the record's state
-(`ComputePsprEntryWalk`), then the record's. Only spawners run, a client making only client-side
-spawns, and the local advance still runs every action, sounds included. The bound matters: with no
-buttons every Fire state reaches Ready, so an unbounded reach would read Ready as ahead of a
-held-fire record and never write it. `netweaponspawns` judges five single shots and a held
-`A_ReFire` loop.
+**A remote player's weapon fires on the buttons its record tells.** At level 3 no `MovePlayer`
+carries them, so until v49 the local advance never entered Fire, and a record set the layer there
+without its actions: the client ran the spawners it could tell were missed, and a CLIENTSIDE
+script or an `A_PlayWeaponSound` in Fire's first frames was lost. The record now carries the two
+attack buttons, set before the player's own think, and is settled after it, so the weapon fires,
+refires and holds as each client's always did, every action once, and the record finds it on the
+state it names. What is left for the record is what the buttons can't say: a layer behind it steps
+up to it, a shot whose press fell between two of this client's tics runs then, and a layer that
+refired before the record came is ahead of it, not wrong. Each bound is the record's age, capped at
+8, plus a tic: an unbounded reach would read Ready as ahead of a held-fire record and never write
+it. `netweaponspawns` judges the weapon's spawns, and `netfirescripts` its scripts and sounds, over
+single shots and held fire.
 
 **Psprite records are NOT suppressed, and that is a decision.** ~56% of weapon-layer changes are
 derivable by the walk appearance uses. A walker cannot predict a trigger pull or a weapon switch, and

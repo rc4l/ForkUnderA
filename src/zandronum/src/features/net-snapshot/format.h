@@ -494,6 +494,10 @@ enum
 	// qstate and age, as a record's SNAPGRP_HEAD (v45).
 	SNAPEV_BRANCHHEAD = 4,
 
+	// [Kaori-Chani] A psprite record with an attack button down: SNAPEV_PSPRITE's bytes, then the
+	// buttons, so one with neither down stays a byte shorter (v49).
+	SNAPEV_PSPRITEHELD = 5,
+
 	// Types 0-15 have a fixed length, an unknown one stopping the parse, and
 	// 16-31 carry a length byte, so a reader skips one it does not know.
 	SNAPEV_SELFDESC = 0x10,
@@ -529,7 +533,8 @@ typedef char snap_assert_selfdesc_range[
 	((SNAPEV_SELFDESC == 0x10) && (SNAPEV_MAX == 0x1F)
 	&& (SNAPEV_BRANCH < SNAPEV_SELFDESC) && (SNAPEV_PSPRITE < SNAPEV_SELFDESC)
 	&& (SNAPEV_LOCAL < SNAPEV_SELFDESC) && (SNAPEV_BRANCHAGED < SNAPEV_SELFDESC)
-	&& (SNAPEV_BRANCHHEAD < SNAPEV_SELFDESC)) ? 1 : -1];
+	&& (SNAPEV_BRANCHHEAD < SNAPEV_SELFDESC)
+	&& (SNAPEV_PSPRITEHELD < SNAPEV_SELFDESC)) ? 1 : -1];
 
 // An event's header is its variable-width id plus the mask byte, so only the
 // ceiling is a constant.
@@ -542,6 +547,7 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_EVBYTES_BRANCHAGED	12	// [Kaori-Chani] And the age, after the tic (v43).
 #define SNAP_EVBYTES_BRANCHHEAD	15	// [Kaori-Chani] And the head's qstate and age, last (v45).
 #define SNAP_EVBYTES_PSPRITE	8	// weapon class 2 + 2 x (qstate 2 + qtics 1)
+#define SNAP_EVBYTES_PSPRITEHELD	9	// [Kaori-Chani] And the buttons down, last (v49).
 #define SNAP_EVBYTES_DETOUR	5	// [Doruk-Aksoy] length 1 + tic 2 + qstate 2
 #define SNAP_EVBYTES_TELEPORT	3	// [Kaori-Chani] length 1 + tic 2
 #define SNAP_EVBYTES_FREEZE	7	// [Kaori-Chani] length 1 + tic 2 + the tics' bits 4
@@ -608,7 +614,7 @@ typedef char snap_assert_props_userwords[(SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_P
 // buffer.
 typedef char snap_assert_evbytes_max[
 	((SNAP_EVBYTES_BRANCHHEAD + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
-	&& (SNAP_EVBYTES_PSPRITE <= SNAP_EVBYTES_MAX)
+	&& (SNAP_EVBYTES_PSPRITEHELD <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_LOCAL + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_MOVER <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_PROPS <= SNAP_EVBYTES_MAX)
@@ -664,6 +670,13 @@ inline bool EventIsBranch(BYTE type)
 		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD);
 }
 
+// [Kaori-Chani] Whether an event's type is a psprite record, with a button down or not (v49).
+inline bool EventIsPSprite(BYTE type)
+{
+	return ((type & SNAPEV_TYPEMASK) == SNAPEV_PSPRITE)
+		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_PSPRITEHELD);
+}
+
 // Payload bytes for a fixed-length type in frame `f`, or 0 (never a length) for
 // one this build does not know; test EventSelfDescribing first.
 inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
@@ -676,6 +689,7 @@ inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
 	case SNAPEV_BRANCHAGED:	return SNAP_EVBYTES_BRANCHAGED + extra;
 	case SNAPEV_BRANCHHEAD:	return SNAP_EVBYTES_BRANCHHEAD + extra;
 	case SNAPEV_PSPRITE:	return SNAP_EVBYTES_PSPRITE;
+	case SNAPEV_PSPRITEHELD:	return SNAP_EVBYTES_PSPRITEHELD;
 	case SNAPEV_LOCAL:	return SNAP_EVBYTES_LOCAL + extra;
 	default:			return 0;
 	}
@@ -1964,12 +1978,17 @@ inline bool ReadFreeze(const BYTE* p, unsigned int len, WORD& tic, DWORD& bits)
 
 }} // namespace zx::netsnapshot
 
+// [Kaori-Chani] A psprite record's buttons, the module's own bits rather than the engine's.
+#define SNAP_PSPR_ATTACK	1
+#define SNAP_PSPR_ALTATTACK	2
+
 // Two psprite layers as they cross the wire, `qtics` as in APPEAR.
 struct SnapPSpriteState
 {
 	WORD	weaponClass;		// getActorNetworkIndex(), 0 = no weapon
 	WORD	qstate[2];			// ps_weapon, ps_flash; SNAP_STATE_UNKNOWN if unset
 	BYTE	qtics[2];
+	BYTE	buttons;			// [Kaori-Chani] SNAP_PSPR_* held, 0 from a stream before v49
 };
 
 namespace zx { namespace netsnapshot {
@@ -1978,7 +1997,8 @@ namespace zx { namespace netsnapshot {
 inline unsigned int WritePSpriteBody(BYTE* p,
 	const SnapPSpriteState& s)
 {
-	p[0] = (BYTE)(SNAPGRP_EVENT | SNAPEV_PSPRITE);
+	const BYTE held = (BYTE)(s.buttons & (SNAP_PSPR_ATTACK | SNAP_PSPR_ALTATTACK));
+	p[0] = (BYTE)(SNAPGRP_EVENT | ((held != 0) ? SNAPEV_PSPRITEHELD : SNAPEV_PSPRITE));
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	Put16(p + n, s.weaponClass);	n += 2;
 	for (unsigned int L = 0; L < 2; ++L)
@@ -1986,11 +2006,22 @@ inline unsigned int WritePSpriteBody(BYTE* p,
 		Put16(p + n, s.qstate[L]);	n += 2;
 		p[n++] = s.qtics[L];
 	}
+	if (held != 0)
+		p[n++] = held;
 	return n;
 }
 
+// [Kaori-Chani] Whether two records differ in what travels, a state's tics riding along: the
+// weapon, either layer's state or a button.
+inline bool PSpriteMoved(const SnapPSpriteState& a, const SnapPSpriteState& b)
+{
+	return (a.weaponClass != b.weaponClass) || (a.qstate[0] != b.qstate[0])
+		|| (a.qstate[1] != b.qstate[1]) || (a.buttons != b.buttons);
+}
+
 // Payload only; the caller has already consumed id and mask.
-inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
+// [Kaori-Chani] The type says whether the buttons follow.
+inline void ReadPSprite(BYTE type, const BYTE* p, SnapPSpriteState& s)
 {
 	s.weaponClass = Read16(p);	p += 2;
 	for (unsigned int L = 0; L < 2; ++L)
@@ -1998,6 +2029,8 @@ inline void ReadPSprite(const BYTE* p, SnapPSpriteState& s)
 		s.qstate[L] = Read16(p);	p += 2;
 		s.qtics[L] = p[0];				p += 1;
 	}
+	s.buttons = ((type & SNAPEV_TYPEMASK) == SNAPEV_PSPRITEHELD)
+		? (BYTE)(p[0] & (SNAP_PSPR_ATTACK | SNAP_PSPR_ALTATTACK)) : (BYTE)0;
 }
 
 }} // namespace zx::netsnapshot
@@ -3892,7 +3925,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		48
+#define ZSNAP_VERSION		49
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

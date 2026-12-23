@@ -1948,7 +1948,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		return;
 	}
 
-	if ((type & SNAPEV_TYPEMASK) == SNAPEV_PSPRITE)
+	if (EventIsPSprite(type))
 	{
 		if (g_psprSink == NULL)
 		{
@@ -1956,7 +1956,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 			return;
 		}
 		SnapPSpriteState st;
-		ReadPSprite(pPayload, st);
+		ReadPSprite(type, pPayload, st);
 		// [Kaori-Chani] A record is its frame's own capture, as old as the newest frame is past it.
 		const int age = g_newestGameTic - g_applyingGameTic;
 		g_psprSink(id, st, (age > 0) ? (unsigned int)age : 0);

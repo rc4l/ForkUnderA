@@ -905,9 +905,7 @@ static void snapcl_CheckReferences(const SnapClientState& cl)
 		}
 		// The fields the psprite's dirty test compares.
 		++g_refPsprites;
-		if ((pWant->weaponClass != cl.psprSent[pl].weaponClass)
-			|| (pWant->qstate[0] != cl.psprSent[pl].qstate[0])
-			|| (pWant->qstate[1] != cl.psprSent[pl].qstate[1]))
+		if (PSpriteMoved(*pWant, cl.psprSent[pl]))
 			++g_refPspritesDiffer;
 	}
 }
@@ -2705,12 +2703,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				continue;
 			if (psprEmitted >= SNAPCL_PSPRITE_MAX)
 				break;
-			if (g_prefixBytes + (SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PSPRITE) > budgetBytes)
+			if (g_prefixBytes + (SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PSPRITEHELD) > budgetBytes)
 				break;
 			// Which state, not how far in, qtics riding as in APPEAR.
-			if ((pspr[pl].weaponClass == cl.psprSent[pl].weaponClass)
-				&& (pspr[pl].qstate[0] == cl.psprSent[pl].qstate[0])
-				&& (pspr[pl].qstate[1] == cl.psprSent[pl].qstate[1]))
+			if (PSpriteMoved(pspr[pl], cl.psprSent[pl]) == false)
 				continue;
 
 			// Only for a client already told of the player's reserved id.

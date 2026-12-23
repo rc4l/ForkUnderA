@@ -80,6 +80,7 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
 - v31: wire v47 payloads, whose chain heads' age bytes count from the head's own tic, one more.
 - v32: wire v48 payloads, which tell the level's freeze, and whose server withholds what a client
   derives over the tics it left running.
+- v33: wire v49 payloads, whose psprite records may carry the attack buttons down.
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).

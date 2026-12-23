@@ -42,6 +42,7 @@
 #include "cl_main.h"
 #include "computation/psprite_overlay_compute.h"
 #include "features/net-snapshot/entities.h"   // [Kaori-Chani] the local fire's own stamp
+#include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] a remote player's records
 #include "features/decorate-uzdoom/computation/weaponbuttons_compute.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
 #include "features/decorate-uzdoom/computation/weaponmove_compute.h"
@@ -1959,7 +1960,7 @@ static void P_TickPSpriteLayers (player_t *player, bool pawnOnly)
 	}
 }
 
-void P_MovePsprites (player_t *player)
+static void P_StepPsprites (player_t *player)
 {
 	// [RH] If you don't have a weapon, then the psprites should be NULL.
 	if (player->ReadyWeapon == NULL && (player->health > 0 || player->mo->DamageType != NAME_Fire))
@@ -1988,6 +1989,15 @@ void P_MovePsprites (player_t *player)
 		}
 		P_CheckWeaponButtons (player);
 	}
+}
+
+// [Kaori-Chani] features/net-snapshot: a remote player's weapon runs on the buttons its record
+// told, then settles on the record.
+void P_MovePsprites (player_t *player)
+{
+	zx::netsnapshot::TakeToldButtons (player);
+	P_StepPsprites (player);
+	zx::netsnapshot::SettlePsprites (player);
 }
 
 FArchive &operator<< (FArchive &arc, pspdef_t &def)

@@ -20,7 +20,8 @@ In order:
 
 1. A delayed reset end (`fua_snap_debug_resetsplit`) and the mover gate's latch, both ahead of the
    `fua_snap` test so that turning snapshots off still clears them.
-2. The psprite capture: every player slot's two weapon layers, once for all clients.
+2. The psprite capture: every player slot's two weapon layers and the attack buttons it holds, once
+   for all clients.
 3. Initialization on first use, the delayed acks of `fua_snap_debug_ackdelay`, and `MoverTick`,
    which sweeps gone mover slots before any thinker can capture into one.
 4. The capture pass: every actor with a NetID, apart from spectators' pawns and owned inventory, is

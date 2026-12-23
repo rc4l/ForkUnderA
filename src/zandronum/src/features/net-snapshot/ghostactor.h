@@ -19,6 +19,7 @@
 class AActor;	// declared here so an includer needs no particular header order
 struct PClass;
 struct sector_t;
+class player_t;
 struct SnapProps;
 
 // Each present ghost is drawn by a client-side actor of its class that never
@@ -289,6 +290,11 @@ void KeepSoundPitch(const char *commandName, int channel, int pitch);
 // [Kaori-Chani] FuaThingModelData's Execute: keeps the text by the net id its parse named, for a
 // mirror yet to enter, and returns that id's mirror already here, else NULL.
 AActor* KeepModelText(const char *text);
+
+// [Kaori-Chani] P_MovePsprites' two calls about a remote player on a client: before its layers run,
+// the attack buttons its record told, and after them, the records since its last think settled.
+void TakeToldButtons(player_t *player);
+void SettlePsprites(player_t *player);
 
 // Enable/disable ghost mirroring because live snapshot traffic started or
 // stopped, without the player toggling anything.

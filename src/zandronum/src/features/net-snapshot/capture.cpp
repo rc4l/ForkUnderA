@@ -30,6 +30,7 @@
 #include "doomstat.h"
 #include "cl_demo.h"
 #include "d_player.h"
+#include "d_event.h"		// [Kaori-Chani] BT_ATTACK, for the psprite records
 #include "d_netinf.h"		// CLIENTFLAGS_CLIENTSIDEPUFFS, for the puff shooter skip
 // AWeapon is only forward-declared in d_player.h; the psprite capture needs
 // its class to resolve a state index.
@@ -3148,6 +3149,10 @@ static void snap_CapturePSprites()
 
 		if ((playeringame[i] == false) || (players[i].mo == NULL))
 			continue;
+		// [Kaori-Chani] The two buttons MovePlayer told, which nothing else brings at level 3.
+		const DWORD buttons = players[i].cmd.ucmd.buttons;
+		out.buttons = (BYTE)(((buttons & BT_ATTACK) ? SNAP_PSPR_ATTACK : 0)
+			| ((buttons & BT_ALTATTACK) ? SNAP_PSPR_ALTATTACK : 0));
 		const AWeapon * const pWeapon = players[i].ReadyWeapon;
 		if (pWeapon == NULL)
 			continue;

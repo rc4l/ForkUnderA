@@ -607,6 +607,34 @@ TEST(SnapshotAnim, PsprVerdictBoundsBothWalksByTheRecordsAge)
 	}
 }
 
+// [Kaori-Chani] A layer that refired has left the record's state by a jump, so its own last states
+// tell it is ahead, no further back than the record's age and a tic.
+TEST(SnapshotAnim, PsprStoodInLooksBackTheRecordsAgeAndATic)
+{
+	int stood[SNAP_PSPR_MAXAGE + 1];
+	for (int k = 0; k <= SNAP_PSPR_MAXAGE; ++k)
+		stood[k] = 200 + k;
+	EXPECT_TRUE(ComputePsprStoodIn(stood, 200, 0)) << "a tic ago, under a fresh record";
+	EXPECT_FALSE(ComputePsprStoodIn(stood, 201, 0)) << "two tics ago";
+	EXPECT_TRUE(ComputePsprStoodIn(stood, 201, 1)) << "two tics ago, under one a tic old";
+	EXPECT_FALSE(ComputePsprStoodIn(stood, 300, 8)) << "never there";
+	EXPECT_TRUE(ComputePsprStoodIn(stood, 200 + SNAP_PSPR_MAXAGE, 50)) << "the age's cap";
+	EXPECT_TRUE(ComputePsprStoodIn(stood, 200, -3)) << "a negative age reads as 0";
+	EXPECT_FALSE(ComputePsprStoodIn(stood, 201, -3)) << "and no more";
+	stood[0] = 0;
+	EXPECT_FALSE(ComputePsprStoodIn(stood, 0, 8)) << "no state is never stood in";
+}
+
+TEST(SnapshotAnim, PsprLandingRestsInTheFirstTimedState)
+{
+	EXPECT_EQ(111, ComputePsprLanding(110, pspr_Next, pspr_Tics)) << "past Fire's head";
+	EXPECT_EQ(111, ComputePsprLanding(111, pspr_Next, pspr_Tics)) << "a timed state itself";
+	EXPECT_EQ(130, ComputePsprLanding(130, pspr_Next, pspr_Tics)) << "a held one too";
+	EXPECT_EQ(0, ComputePsprLanding(118, pspr_Next, pspr_Tics)) << "the chain ends";
+	EXPECT_EQ(0, ComputePsprLanding(140, pspr_Next, pspr_Tics)) << "a zero-tic loop";
+	EXPECT_EQ(0, ComputePsprLanding(0, pspr_Next, pspr_Tics)) << "no state";
+}
+
 TEST(SnapshotAnim, PsprEntryWalkLandsThroughZeroTicStatesOnly)
 {
 	EXPECT_EQ(1, ComputePsprEntryWalk(110, 111, pspr_Next, pspr_Tics)) << "past Fire's head";

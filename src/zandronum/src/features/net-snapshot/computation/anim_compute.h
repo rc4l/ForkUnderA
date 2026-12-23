@@ -453,6 +453,33 @@ inline int ComputePsprVerdict(State local, int localTics, State rec, int recTics
 	return (behind >= 0) ? SNAP_PSPR_BEHIND : SNAP_PSPR_JUMP;
 }
 
+// [Kaori-Chani] Whether a layer stood in a record's state within its age and a tic more, stood[k]
+// its state k+1 tics ago: ahead of it by a refire, a jump no walk along the chain sees.
+template <typename State>
+inline bool ComputePsprStoodIn(const State* stood, State rec, int ageTics)
+{
+	const int age = (ageTics < 0) ? 0 : (ageTics > SNAP_PSPR_MAXAGE) ? SNAP_PSPR_MAXAGE : ageTics;
+	for (int k = 0; (k <= age) && (rec != State()); ++k)
+		if (stood[k] == rec)
+			return true;
+	return false;
+}
+
+// [Kaori-Chani] The state `from`'s chain comes to rest in, itself where it is timed, or none where
+// the chain ends or the step limit comes first.
+template <typename State, typename Next, typename Tics>
+inline State ComputePsprLanding(State from, Next next, Tics tics)
+{
+	State p = from;
+	for (int n = 0; (n < SNAP_MS_ENTRY_STEPS) && (p != State()); ++n)
+	{
+		if (tics(p) != 0)
+			return p;
+		p = next(p);
+	}
+	return State();
+}
+
 // [Kaori-Chani] The zero-tic states an entry label's chain passes before it lands on `rec`, or -1
 // where a timed state, the chain's end or the step limit comes first.
 template <typename State, typename Next, typename Tics>
