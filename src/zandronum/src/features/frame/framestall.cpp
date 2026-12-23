@@ -3,6 +3,7 @@
 
 #include "features/frame/framestall.h"
 #include "features/frame/computation/framestall_compute.h"
+#include "features/gamecopy/gamecopy.h"
 
 #include "c_cvars.h"
 
@@ -12,6 +13,8 @@
 CVAR(Int, fua_debug_framestall_us, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [rc4l] Microseconds burned inside each tic's playsim, on whichever thread runs it, as a heavy fight's tic costs (debug).
 CVAR(Int, fua_debug_playsim_us, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] Microseconds burned in each render copy fill, as a DnD client's mirror pass costs (debug).
+CVAR(Int, fua_debug_fill_us, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace frame {
 
@@ -32,4 +35,13 @@ void DebugFrameStall() { Burn(fua_debug_framestall_us); }
 
 void DebugPlaysimStall() { Burn(fua_debug_playsim_us); }
 
+namespace {
+
+void DebugFillStall() { Burn(fua_debug_fill_us); }
+
+} // namespace
+
 }} // namespace zx::frame
+
+// [Doruk-Aksoy] Each render copy fill burns fua_debug_fill_us.
+static const bool g_bFillStallInstalled = (zx::gamecopy::SetFillStall(&zx::frame::DebugFillStall), true);
