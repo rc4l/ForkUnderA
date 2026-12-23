@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CONFIGS, DEAR_PLAYSIM_US, DUE_CEILING, duePerStart, FILL_US, FRAME_CEILING_MS, judgeOwed, judgeTakeBackFill, LIGHT_FILL_US, PLAYSIM_US, threadedOf } from "../scenarios/takebackfill.mjs";
+import { CONFIGS, DEAR_PLAYSIM_US, DUE_CEILING, duePerStart, FILL_US, FRAME_CEILING_MS, judgeOwed, judgeSlowTics, judgeTakeBackFill, LIGHT_FILL_US, PLAYSIM_US, SLOW_FILL_US, SLOW_PLAYSIM_US, threadedOf } from "../scenarios/takebackfill.mjs";
 
 test("the fill costs a DnD client's mirror pass and a frame of two fills and a tic is over the ceiling", () => {
   assert.equal(FILL_US, 13000);
@@ -56,4 +56,12 @@ test("a backlog drained passes and a tic owed for good fails", () => {
   assert.match(judgeOwed("x", { duePer: 1.0 }).line, /^PASS x: 1\.00 tics due a threaded start with 9 ms tics/);
   assert.match(judgeOwed("x", { duePer: 2.0 }).line, /^FAIL x: a tic owed for good after the hitch, 2\.00/);
   assert.match(judgeOwed("x", { duePer: NaN }).line, /no threaded tics counted/);
+});
+
+test("tics too slow to catch up pass once their catch-up holds and fail on a binary that never holds one", () => {
+  assert.ok(SLOW_PLAYSIM_US + SLOW_FILL_US > 1e6 / 35, "the tic and its fill overrun a slot, so a tic stays owed");
+  assert.match(judgeSlowTics("x", { held: 0.08, duePer: 2.1 }).line, /^PASS x: 0\.08 owed tics held a frame, 2\.10 tics due a threaded start with 26 ms tics and 5 ms fills/);
+  assert.equal(judgeSlowTics("x", { held: 0.08, duePer: 2.1 }).failed, 0);
+  assert.match(judgeSlowTics("x", { held: NaN, duePer: 2.1 }).line, /^FAIL x: a catch-up that gains nothing never held, NaN/);
+  assert.equal(judgeSlowTics("x", { held: 0, duePer: 2.1 }).failed, 1);
 });

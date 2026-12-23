@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] A threaded client's render copy fills made to cost what DnD's mirror pass does, then a hitch: exit 0 when no frame pays two fills, as every other one did running an owed tic inline, and when tics too dear to run inline leave no tic owed for good.
+// [Doruk-Aksoy] A threaded client's render copy fills made to cost what DnD's mirror pass does, then a hitch: exit 0 when no frame pays two fills, as every other one did running an owed tic inline, when tics too dear to run inline leave no tic owed for good, and when tics too slow to catch up hold their catch-up.
 //
 // usage:  node scenarios/takebackfill.mjs [port]
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
@@ -15,6 +15,8 @@ export const PLAYSIM_US = 4000;
 export const DEAR_PLAYSIM_US = 9000, LIGHT_FILL_US = 2000;
 // [Doruk-Aksoy] The most tics due a threaded start may average once the hitch is past; a tic owed for good read 2.
 export const DUE_CEILING = 1.3;
+// [Doruk-Aksoy] A tic nearly a slot long, as a Complex Doom client's game thread ran (26 ms), and a fill that makes the pair overrun the slot, so a tic stays owed whatever the catch-up does.
+export const SLOW_PLAYSIM_US = 26000, SLOW_FILL_US = 5000;
 const SECONDS = 5;
 // [Doruk-Aksoy] The hitch that puts a frame a tic behind: fills this slow for this long.
 const KICK_US = 60000, KICK_MS = 150;
@@ -75,14 +77,21 @@ async function hitchRun(c, fillUs, playsimUs) {
   const rows = [...parseConsoleJson(await cap.exec(c, "fua_stats json handoff/", cap.SLOW_COMMAND)), ...parseConsoleJson(await cap.exec(c, "fua_stats json frame/ms", cap.SLOW_COMMAND))];
   await cap.exec(c, "fua_debug_fill_us 0");
   await cap.exec(c, "fua_debug_playsim_us 0");
-  return { took, tics, threaded, seconds, duePer: duePerStart(rows), frameP95: statOf(rows, "frame/ms", "p95") };
+  return { took, tics, threaded, seconds, duePer: duePerStart(rows), frameP95: statOf(rows, "frame/ms", "p95"), held: statOf(rows, "handoff/owed_held", "mean") };
+}
+
+// [Doruk-Aksoy] The verdict on tics that cannot catch up: a catch-up that gains nothing is held, as Complex Doom's took back nearly every frame and fell from 68-79 fps to 52.
+export function judgeSlowTics(label, { held, duePer }) {
+  const read = `${Number(held).toFixed(2)} owed tics held a frame, ${Number(duePer).toFixed(2)} tics due a threaded start with ${SLOW_PLAYSIM_US / 1000} ms tics and ${SLOW_FILL_US / 1000} ms fills`;
+  return held > 0 ? { line: `PASS ${label}: ${read}`, failed: 0 } : { line: `FAIL ${label}: a catch-up that gains nothing never held, ${read}`, failed: 1 };
 }
 
 export async function judgeNetplay(set, label) {
   const c = set.clients[0].c;
   const cheap = judgeTakeBackFill(label, await hitchRun(c, FILL_US, PLAYSIM_US));
   const dear = judgeOwed(label, await hitchRun(c, LIGHT_FILL_US, DEAR_PLAYSIM_US));
-  return { lines: [cheap.line, dear.line], failed: cheap.failed + dear.failed };
+  const slow = judgeSlowTics(label, await hitchRun(c, SLOW_FILL_US, SLOW_PLAYSIM_US));
+  return { lines: [cheap.line, dear.line, slow.line], failed: cheap.failed + dear.failed + slow.failed };
 }
 
 // [Doruk-Aksoy] One client on loopback at snapshot level 3, its tics on the game thread.

@@ -77,6 +77,7 @@ G_TickerPart g_part;    // [rc4l] the tic in flight between its two halves
 int g_startedAt = 0;  // [rc4l] the clock tic it started in, which the take-back and the frame's blend are both counted on
 int64_t g_startedNs = 0;   // [rc4l] when it started, for handoff/show_delay
 int g_owed = 0;   // [Doruk-Aksoy] the tics due at its start that neither ran inline nor started, owed to its take-back
+DrainWindow g_drain;   // [Doruk-Aksoy] whether owed tics are caught up at once or held (ComputeDrainOwed)
 int g_threadedTics = 0, g_heldFrames = 0;   // [rc4l] for fua_gamethread_report
 std::atomic<int64_t> g_lastPlaysimNs(0);   // [rc4l] the last tic's playsim, whichever thread ran it, for the inline catch-up's budget
 
@@ -285,6 +286,8 @@ bool GameThreadFrame()
 			g_startedNs = zx::telemetry::NowNs ();
 			g_owed = ComputeOwedAfterStart (due, inlineTics);
 			ZX_COUNT ("handoff/owed_tics", "tics", g_owed);
+			// [Doruk-Aksoy] A catch-up that gains nothing is held, its tics taken back once a slot as before, since a Complex Doom client held one tic behind fell from 68-79 fps to 52 with nearly every frame filling.
+			if (!ComputeDrainOwed (g_drain, g_owed)) { ZX_COUNT ("handoff/owed_held", "tics", g_owed); g_owed = 0; }
 			ZX_COUNT ("handoff/threaded_tics", "tics", 1);
 			g_threadedTics++;
 			SetGameRunning (true);
