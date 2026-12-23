@@ -1105,7 +1105,9 @@ struct SpriteChunk
 static bool DeriveLaneModel(const ActorRecord *thing, const Subject &s, SpriteChunk &c, LaneSprite &ls)
 {
 	Look l;
-	if (LookOf(thing, s, false, false, l, true) <= 0) return true;
+	// [Doruk-Aksoy] -1 is a floor glow the main thread has not published yet, so the main thread derives the model, which publishes it.
+	const int look = LookOf(thing, s, false, false, l, true);
+	if (look <= 0) return look == 0;
 	if (!c.models) c.models.reset(new LaneModels);
 	LaneModels &store = *c.models;
 	LaneModel m;
