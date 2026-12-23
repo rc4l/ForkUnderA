@@ -109,8 +109,8 @@ using namespace zx::netsnapshot;
 static void cos_RunEntryScripts(AActor* pCopy, FState* pState);
 
 // Master enable for ghost mirroring; GhostsFromNetwork turns it on.
-// [Kaori-Chani] And never a script, whose ConsoleCommand runs inside a tic.
-CVAR(Bool, fua_csnap_ghosts, false, CVAR_NOSETBYACS)
+// [Doruk-Aksoy] An engine flag, since a player turning it off only dropped the mirrors until the next snapshot (fua_csnap_remake drops them once).
+static bool g_ghostsOn = false;
 
 // Presentation settings the mirror applies on this client's behalf.
 EXTERN_CVAR(Int, cl_rockettrails)
@@ -124,13 +124,18 @@ EXTERN_CVAR(Bool, cl_capfps)
 // ghosts appear without the player having to enable anything.
 void zx::netsnapshot::GhostsFromNetwork(bool active)
 {
-	if (active && (fua_csnap_ghosts == false))
-		fua_csnap_ghosts = true;
-	else if ((active == false) && fua_csnap_ghosts)
+	if (active && (g_ghostsOn == false))
+		g_ghostsOn = true;
+	else if ((active == false) && g_ghostsOn)
 	{
-		fua_csnap_ghosts = false;
+		g_ghostsOn = false;
 		GhostClearAll();
 	}
+}
+
+bool zx::netsnapshot::GhostsOn()
+{
+	return g_ghostsOn;
 }
 
 //*****************************************************************************
@@ -2605,22 +2610,15 @@ static void ghost_AttachPointSounds()
 	}
 }
 
-void zx::netsnapshot::GhostClearAll()
+// [Doruk-Aksoy] Destroys every mirror and what each one's life kept, leaving what the server told this client, so GhostFrame's next run makes each again from it.
+static void ghost_DropMirrors()
 {
 	// [Kaori-Chani] The mirrors cleared are new input, so GhostFrame's next run makes them again.
 	BumpGhostInput();
 	// [Kaori-Chani] In full, with nothing left drifting.
 	BumpGhostFull();
 	ghost_ClearPassLists();
-	// With the ghosts: across a map change an id is handed out again, and a set left here
-	// would dress whatever takes it.
-	g_ghostProps.Clear();
 	g_heldLeaves.Clear();
-	g_ghostWords.Clear();
-	g_uvMirrors.Clear();
-	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
-	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
-	g_pointSounds.Clear();
 	ms_RingClearAll();
 	g_msEntryRan.Clear();
 	g_csDue.Clear();
@@ -2647,6 +2645,21 @@ void zx::netsnapshot::GhostClearAll()
 	g_mirrorIds.Clear();
 	g_mirrorIdOf.Clear();
 	g_mirrorCount = 0;
+}
+
+void zx::netsnapshot::GhostClearAll()
+{
+	// [Doruk-Aksoy] The told sets cleared are new input too, beside the mirrors ghost_DropMirrors bumps for.
+	BumpGhostInput();
+	// With the ghosts: across a map change an id is handed out again, and a set left here
+	// would dress whatever takes it.
+	g_ghostProps.Clear();
+	g_ghostWords.Clear();
+	g_uvMirrors.Clear();
+	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
+	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
+	g_pointSounds.Clear();
+	ghost_DropMirrors();
 }
 
 // Each class's Speed in map units a tic, cached by classId (0 unknown).
@@ -3336,7 +3349,7 @@ AActor* zx::netsnapshot::MirrorForNetID(unsigned int id, bool bCount)
 // Hides the legacy actors for what the delta just applied brought.
 void zx::netsnapshot::HideEnteredLegacy()
 {
-	if ((g_hidLegacy == NULL) || (fua_csnap_ghosts == false))
+	if ((g_hidLegacy == NULL) || (g_ghostsOn == false))
 		return;
 
 	unsigned int count = 0;
@@ -6990,7 +7003,7 @@ void zx::netsnapshot::GhostFrame()
 		else { if (a < g_gcAllocMin) g_gcAllocMin = a; if (a > g_gcAllocMax) g_gcAllocMax = a; }
 	}
 
-	if (fua_csnap_ghosts == false)
+	if (g_ghostsOn == false)
 	{
 		if (g_mirrorCount != 0)
 			GhostClearAll();
@@ -8525,7 +8538,7 @@ static unsigned int ghost_EarlyPendingFor( unsigned int netID )
 		++g_earlyHidden;
 		return 0;
 	}
-	const bool bMirrors = fua_csnap_ghosts && ( LegacyLevel( ) >= SNAPLEGACY_EXISTENCE );
+	const bool bMirrors = g_ghostsOn && ( LegacyLevel( ) >= SNAPLEGACY_EXISTENCE );
 	return ( bMirrors && ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
 }
 
@@ -8795,7 +8808,7 @@ void zx::netsnapshot::RunEarlyCalls( )
 		const unsigned int tics = (unsigned int)( gametic - call.tic );
 		const unsigned int frames = g_payloadsApplied - call.frame;
 		const bool bLeft = LeftWithin( call.netID, CLIENT_DEPARTED_SOUND_MS );
-		const SnapEarlyCallFate fate = ComputeEarlyCallFate( pActor != NULL, bLeft, fua_csnap_ghosts,
+		const SnapEarlyCallFate fate = ComputeEarlyCallFate( pActor != NULL, bLeft, g_ghostsOn,
 			tics, frames );
 		if ( fate == kSnapEarlyKeep )
 		{
@@ -10198,6 +10211,19 @@ void zx::netsnapshot::GhostReportNow()
 
 //*****************************************************************************
 //	CONSOLE COMMANDS
+
+// [Doruk-Aksoy] Drops every mirror once and keeps what the server told this client, so the next ghost frame remakes each as a new copy from it.
+DEV_MODE_CCMD(fua_csnap_remake)
+{
+	if ((gamestate != GS_LEVEL) || (g_mirrorCount == 0))
+	{
+		Printf("fua_csnap_remake: no mirrors\n");
+		return;
+	}
+	const unsigned int count = g_mirrorCount;
+	ghost_DropMirrors();
+	Printf("fua_csnap_remake: %u mirrors dropped, made again at the next ghost frame\n", count);
+}
 
 // What the client holds for the ghosts nearest the camera, or every ghost of a
 // class; `age` (ms since the newest state) is read as ghostactor.md says.

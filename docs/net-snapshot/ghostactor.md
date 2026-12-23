@@ -99,7 +99,7 @@ rather than the previous frame's:
 1. Installs the hooks once (`SetLawGravity`, `SetAnimatesLookup`, `SetPSpriteSink`, `SetPropsSink`,
    `SetDetourSink`)
    and the local player's reserved id every frame.
-2. With `fua_csnap_ghosts` off, clears every mirror and returns.
+2. With snapshot traffic off (`GhostsOn`), clears every mirror and returns.
 3. Resets every ghost's smoothing when the stream epoch moves or a map reset window opens or closes.
 4. For each present ghost: creates its mirror if it has none and a client script has not hidden its
    id (`GhostHiddenByScript`), and resolves the shooter, or a monster's target, as the mirror's
@@ -886,10 +886,12 @@ The frame and the lifecycle:
   above.
 - `RegisterMirrorEffects`: every mirror carrying effects into the tic's effects registry, since
   a mirror never ticks and so never registers itself.
-- `GhostsFromNetwork`: turns `fua_csnap_ghosts` on when snapshot traffic arrives, and off with every
-  mirror cleared when it stops.
+- `GhostsFromNetwork`: turns mirroring on when snapshot traffic arrives, and off with every mirror
+  cleared when it stops; `GhostsOn` reads it, an engine flag nothing else sets.
 - `GhostClearAll`: destroys every mirror, reveals every hidden actor and drops the property sets.
   Needs a live level.
+- `fua_csnap_remake` (dev mode): destroys every mirror once and keeps the property sets, user words
+  and alpha and sprite this client was told, so the next frame makes each again from them, as a new copy.
 - `LevelUnloaded`: forgets every mirror reference without touching an actor, resets the recording,
   every per-id table and the ghost table (`ForgetWorld`). Every level teardown must call it, or a
   mirror pointer outlives its actor.
@@ -1210,8 +1212,7 @@ The teleport (`computation/teleport_compute.h`):
 
 All client only. Archived: `fua_csnap_collide` (on), `fua_csnap_collide_dist` (512 units),
 `fua_csnap_rendercull` (on), `fua_csnap_cull_near` (3000 units), `fua_csnap_cull_far` (6000 units).
-Unarchived: `fua_csnap_ghosts` (the master switch, set by the network path and never by a script),
-`fua_csnap_localanim` (3: the tiers below it animate, 0 none), `fua_csnap_smooth_step` (32 units a
+Unarchived: `fua_csnap_localanim` (3: the tiers below it animate, 0 none), `fua_csnap_smooth_step` (32 units a
 tic; 0 off), `fua_csnap_smooth_nonballistic` (1 unit, for turning or unproven missiles, bodies being
 held; 0 off), `fua_csnap_smooth_ballistic` (0, for ballistic missiles; the census still counts at
 0), `fua_csnap_smooth_entities` (1: remote players; 0 none, 2 all; a held ghost outside it slides
