@@ -20,6 +20,7 @@
 #include "d_player.h"
 #include "actor.h"
 #include "c_cvars.h"
+#include "c_console.h"	// C_GetMessageLevel and Logfile: where a report line ends up
 #include "i_system.h"
 #include "tarray.h"
 #include "zstring.h"
@@ -112,14 +113,13 @@ static void snap_Queue(int printLevel, const char* fmt, va_list ap)
 	g_reportQueue.Push(said);
 }
 
-// A report line, for the log file alone: PRINT_LOG skips every console, the bridge and the host's
-// pipe, and passes any msg level.
+// A report line, for the log file alone: PRINT_LOW skips the server console window and RCON.
 static void snap_Say(const char* fmt, ...) GCCPRINTF(1, 2);
 static void snap_Say(const char* fmt, ...)
 {
 	va_list ap;
 	va_start(ap, fmt);
-	snap_Queue(PRINT_LOG, fmt, ap);
+	snap_Queue(PRINT_LOW, fmt, ap);
 	va_end(ap);
 }
 
@@ -302,16 +302,22 @@ static void snap_ReportLegacyTraffic(double seconds)
 // own lines reach the log file alone.
 static int				g_noticeStats = 0;	// 0 until the next report says where it goes
 static const FILE *		g_noticeLog = NULL;
+static int				g_noticeMsg = 0;
 
 static void snap_ReportNotice()
 {
-	if ((fua_snap_stats == g_noticeStats) && (Logfile == g_noticeLog))
+	const int msg = (int)C_GetMessageLevel();
+	if ((fua_snap_stats == g_noticeStats) && (Logfile == g_noticeLog) && (msg == g_noticeMsg))
 		return;
 	g_noticeStats = fua_snap_stats;
 	g_noticeLog = Logfile;
+	g_noticeMsg = msg;
 	if (Logfile == NULL)
 		snap_Warn("[snap] stats report on, but no log file is open: use logfile <name>\n");
-	else
+	if (msg > PRINT_LOW)
+		snap_Warn("[snap] stats report on, but msg is %d: its lines are dropped before the log"
+			" file; set msg 0\n", msg);
+	if ((Logfile != NULL) && (msg <= PRINT_LOW))
 		snap_Warn("[snap] stats report every %d s, written to the log file\n",
 			(int)fua_snap_stats);
 }

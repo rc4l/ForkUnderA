@@ -679,8 +679,8 @@ world diff's compression, for the recorder and the wire-cost line only), `fua_sn
 `fua_snap_cosmetic_bytes`.
 
 Reports and tools: `fua_snap_stats` (report every N seconds, 0 off: the server's to the log file
-alone at any `msg`, the console saying once where it goes or that no log file is open; a client's
-own to its console), `fua_snap_cosmetics` with an optional filter (the classified
+alone, the console saying once where it goes, or that no log file is open or `msg` above 0 drops it;
+a client's own to its console), `fua_snap_cosmetics` with an optional filter (the classified
 cosmetic set), `fua_snap_record` with a file name and `fua_snap_stoprecord` (the `.zsnap` recorder,
 server only), `fua_snap_planedump` (no argument, all, or a sector index), `fua_snap_sectorcheck`
 with a tag, `fua_snap_soundcount`, `fua_snap_polycheck`, `fua_csnap_planetrace` (client only; a
@@ -750,9 +750,8 @@ lists its lines and the scenarios that read them.
 - **A file name the module writes carries no path separator**, and every path is resolved inside the
   module's own folder, so a command cannot be made to write elsewhere.
 - **The report never stalls a tic.** Every line goes through the queue, one line per pump:
-  `snap_Say` for a report line, printed at `PRINT_LOG` to the log file alone, off every console,
-  the bridge and the host's pipe, and `snap_Warn` for a line the operator must see on the console
-  too. A report due while the last is still draining is
+  `snap_Say` for a report line, printed at `PRINT_LOW` to the log file alone, and `snap_Warn` for a
+  line the operator must see on the console too. A report due while the last is still draining is
   skipped and counted. Anything printing from inside the tic loop goes through that drain.
 - **Count per game tic, not per pump.** Rates divide by the window's simulated tics; under catch-up
   one pump spans several.
