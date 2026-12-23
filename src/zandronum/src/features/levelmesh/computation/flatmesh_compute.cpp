@@ -485,4 +485,18 @@ FlatChange ComputeFlatChange(bool stored, const FlatStamp &baked, const FlatStam
 	return sameShade ? kFlatSame : kFlatReshade;
 }
 
+bool ComputeFlatLifts(const FlatStamp &baked, const FlatStamp &now)
+{
+	return baked.pa == 0 && baked.pb == 0 && now.pa == 0 && now.pb == 0 && baked.pc == now.pc && baked.pc != 0 && baked.pd != now.pd;
+}
+
+FlatChange ComputeFlatChangeLifted(bool stored, const FlatStamp &baked, const FlatStamp &now, bool scrolled, bool liftable, bool &lifted)
+{
+	lifted = stored && liftable && ComputeFlatLifts(baked, now);
+	if (!lifted) return ComputeFlatChange(stored, baked, now, scrolled);
+	FlatStamp level = now;
+	level.pd = baked.pd;
+	return ComputeFlatChange(stored, baked, level, scrolled);
+}
+
 }} // namespace zx::levelmesh

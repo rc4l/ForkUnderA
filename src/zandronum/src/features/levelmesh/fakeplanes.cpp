@@ -60,17 +60,11 @@ static TArray<int> g_sideTop, g_sideBottom;          // [rc4l] each side's upper
 static bool g_staticBuilt = false;
 static double g_stageMs[4];   // [rc4l] the last recompute's stages: candidates, filing, fills, grouping
 static int g_lastEvaluated = 0, g_lastEntries = 0;
-// [Doruk-Aksoy] The last floods' filing and what they reached, the subsectors of segs whose fill values changed since, and the filing's slots kept between recomputes.
+// [Doruk-Aksoy] The last floods' filing and the edges they read, and the filing's slots kept between recomputes.
 static std::vector<MissingEntry> g_lastUp, g_lastDown;
-static std::vector<int> g_markedUp, g_markedDown, g_changedSegSubs;
+static std::vector<FloodCheck> g_checksUp, g_checksDown;
 static std::vector<int> g_upOf, g_downOf;
 static bool g_fillsKnown = false;
-
-// [Doruk-Aksoy] A seg whose fill values changed, by its subsector, which a flood reaching it would read.
-static void NoteFillSegChanged(int seg)
-{
-	if (segs[seg].Subsector != NULL) g_changedSegSubs.push_back(int(segs[seg].Subsector - subsectors));
-}
 
 static bool Validates(const side_t *side, int part) { return zx::materials::MaterialForTextureId(side->rc.GetTexture(part)) != NULL; }
 
@@ -134,14 +128,11 @@ static void BuildStatic()
 static void RefreshEdge(int seg)
 {
 	FillSeg &f = g_fillSegs[seg];
-	const FillSeg was = f;
 	const sector_t *back = segs[seg].backsector;
 	f.farFloor = back->rc.GetPlaneTexZ(sector_t::floor).Raw();
 	f.farCeil = ClosedAtFloor(back) ? f.farFloor : back->rc.GetPlaneTexZ(sector_t::ceiling).Raw();
 	f.farCeilSloped = Sloped(back->rc.ceilingplane);
 	f.farFloorSloped = Sloped(back->rc.floorplane);
-	if (f.farFloor != was.farFloor || f.farCeil != was.farCeil || f.farCeilSloped != was.farCeilSloped || f.farFloorSloped != was.farFloorSloped)
-		NoteFillSegChanged(seg);
 }
 
 // [rc4l] Whether GLWall::Process leaves a missing upper or lower on the candidate's wall as the heights stand, and at what height.
@@ -187,10 +178,8 @@ static int RefreshSide(int side)
 	{
 		const int seg = int(sides[side].segs[k] - segs);
 		FillSeg &f = g_fillSegs[seg];
-		const bool topWas = f.topTextured, bottomWas = f.bottomTextured;
 		f.topTextured = HasTexture(&sides[side], side_t::top);
 		f.bottomTextured = HasTexture(&sides[side], side_t::bottom);
-		if (f.topTextured != topWas || f.bottomTextured != bottomWas) NoteFillSegChanged(seg);
 		const int c = g_candOfSeg[(size_t)seg];
 		if (c < 0) continue;
 		g_candidates[(size_t)c].topTextured = Validates(&sides[side], side_t::top);
@@ -239,7 +228,6 @@ static void Recompute(TArray<int> &changedSubs, const TArray<int> *moved, const 
 	for (int i = 0; i < 4; i++) stage[i].Reset();
 	const bool rebuild = !g_staticBuilt || g_fillSegs.Size() != (unsigned)numsegs;
 	if (rebuild) BuildStatic();
-	g_changedSegSubs.clear();
 	stage[0].Clock();
 	g_lastEvaluated = RefreshFor(rebuild ? NULL : moved);
 	for (unsigned i = 0; !rebuild && sides != NULL && i < sides->Size(); i++)
@@ -261,9 +249,9 @@ static void Recompute(TArray<int> &changedSubs, const TArray<int> *moved, const 
 	for (const MissingEntry &e : up) g_upOf[(size_t)e.sub] = -1;
 	for (const MissingEntry &e : down) g_downOf[(size_t)e.sub] = -1;
 	stage[1].Unclock();
-	// [Doruk-Aksoy] The same filing over segs that held still wherever the floods reach floods the same, so the planes stand as they are.
-	if (!rebuild && moved != NULL && g_fillsKnown && ComputeSameEntries(g_lastUp, up) && ComputeSameEntries(g_lastDown, down) &&
-		!ComputeTouchesMarked(g_changedSegSubs, g_markedUp) && !ComputeTouchesMarked(g_changedSegSubs, g_markedDown))
+	// [Doruk-Aksoy] The same filing, each edge the floods read coming out as it did, floods the same, so the planes stand as they are and their heights follow their models.
+	if (!rebuild && moved != NULL && g_fillsKnown && ComputeSameFloods(true, g_lastUp, up, g_checksUp, &g_fillSegs[0], (int)g_fillSegs.Size()) &&
+		ComputeSameFloods(false, g_lastDown, down, g_checksDown, &g_fillSegs[0], (int)g_fillSegs.Size()))
 	{
 		ZX_COUNT("mesh/fills_kept", "recomputes", 1);
 		g_lastEntries = (int)(up.size() + down.size());
@@ -271,8 +259,8 @@ static void Recompute(TArray<int> &changedSubs, const TArray<int> *moved, const 
 	}
 	stage[2].Clock();
 	ZX_COUNT("mesh/fill_entries", "entries", up.size() + down.size());
-	std::vector<FakePlane> planes = ComputeFakePlanes(true, up, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors, &g_markedUp);
-	const std::vector<FakePlane> lower = ComputeFakePlanes(false, down, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors, &g_markedDown);
+	std::vector<FakePlane> planes = ComputeFakePlanes(true, up, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors, &g_checksUp);
+	const std::vector<FakePlane> lower = ComputeFakePlanes(false, down, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors, &g_checksDown);
 	g_lastUp.swap(up);
 	g_lastDown.swap(down);
 	g_fillsKnown = true;
@@ -329,7 +317,7 @@ void ClearFakePlanes()
 	g_staticBuilt = false;
 	g_fillsKnown = false;
 	g_lastUp.clear(); g_lastDown.clear();
-	g_markedUp.clear(); g_markedDown.clear();
+	g_checksUp.clear(); g_checksDown.clear();
 	g_upOf.clear(); g_downOf.clear();
 }
 

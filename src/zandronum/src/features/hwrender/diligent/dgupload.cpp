@@ -12,6 +12,7 @@
 #include "features/hwrender/computation/sectorlitrecord_compute.h"   // [rc4l] ComputeSectorLitRecord
 #include "features/hwrender/computation/uploadguard_compute.h"   // [rc4l] ComputeChangedRuns
 #include "features/levelmesh/captureshading.h"   // [rc4l] SectorLightEntryOf
+#include "features/levelmesh/flatmesh.h"   // [Doruk-Aksoy] FlatHeights, the table the level's vertex shader lifts flats to
 #include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeActorLightWords
 #include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] DrainTakenSectors, the sectors whose light table entries are read again
 #include "features/hwrender/diligent/dgscene_internal.h"
@@ -213,6 +214,8 @@ void FillPieceDataWith(const zx::levelmesh::MeshPiece &p, const PieceSlotSet &sl
 	// [Doruk-Aksoy] An actor's fua_Material draws over its texture's own shader, reading the actor's uniform row; an over-texture one with that shader as well (PieceActorShader, found before the lanes).
 	if (p.actorShader >= 0) userShader = slots.actorShader != kActorShaderUnpicked ? slots.actorShader : p.actorShader;
 	pd.actorRow = (float)p.actorRow;
+	// [Doruk-Aksoy] A flat the vertex shader lifts names its height table entry plus one and the height its vertices were baked at.
+	if (inMesh && p.flatSlot >= 0) { pd.user1 = (float)(p.flatSlot + 1); pd.user2 = p.flatBaseZ; }
 	// [rc4l] A warp, or a GLDEFS hardware shader from 3 up, in the slot the shaders read the piece's effect from.
 	pd.warpStyle = (float)zx::hwshaders::ComputePieceShader(zx::hwrender::ComputeWarpStyle(warp), userShader);
 	pd.nx = p.normX; pd.ny = p.normY; pd.nz = p.normZ;
@@ -286,6 +289,33 @@ void UpdateSectorLightTable(Diligent::IDeviceContext *ctx)
 		UpdateBufferInPages(ctx, g_scene.sectorLightBuf, (unsigned long long)run.first * stride * sizeof(unsigned),
 			(size_t)run.count * stride * sizeof(unsigned), &now[run.first * stride]);
 	}
+}
+
+void UpdateFlatHeights(Diligent::IDeviceContext *ctx)
+{
+	ZX_ZONE("scene/flatheights");   // [Doruk-Aksoy] the flat heights written since the last frame, sent in merged runs
+	int count = 0;
+	const float *heights = zx::levelmesh::FlatHeights(count);
+	if (!g_scene.flatHeightBuf || ctx == NULL || count <= 0 || (unsigned)count > g_scene.flatHeightCapacity) return;
+	const unsigned *list = NULL;
+	int written = 0;
+	bool whole = false;
+	zx::levelmesh::TakeFlatHeightWrites(list, written, whole);
+	if (whole || !g_scene.flatHeightsSent)
+	{
+		UpdateBufferInPages(ctx, g_scene.flatHeightBuf, 0, (size_t)count * sizeof(float), heights);
+		g_scene.flatHeightsSent = true;
+	}
+	else if (written > 0)
+	{
+		static std::vector<zx::hwrender::UploadRun> spans;
+		spans.clear();
+		for (int i = 0; i < written; i++) if ((int)list[i] < count) spans.push_back({ list[i], 1 });
+		for (const zx::hwrender::UploadRun &run : zx::hwrender::ComputeSpanRuns(spans, 16))
+			UpdateBufferInPages(ctx, g_scene.flatHeightBuf, (unsigned long long)run.first * sizeof(float), (size_t)run.count * sizeof(float), &heights[run.first]);
+		ZX_COUNT("gpu/flat_heights_sent", "flats", written);
+	}
+	zx::levelmesh::ClearFlatHeightWrites();
 }
 
 // [rc4l] Where each piece's vertices ended up, so a moved one can be patched instead of rebuilt.
@@ -372,6 +402,15 @@ void EnsureDynamicRecords()
 	}
 	// [Doruk-Aksoy] ...and the model geometry, when this frame's new models pass it.
 	if (EnsureModelGeometry(ctx)) remade = true;
+	// [Doruk-Aksoy] ...and the flat heights, when more flats were baked than they hold, which EnsureScenePipeline makes again.
+	int flats = 0;
+	zx::levelmesh::FlatHeights(flats);
+	if (g_scene.flatHeightBuf && (unsigned)flats > g_scene.flatHeightCapacity)
+	{
+		g_scene.flatHeightBuf.Release();
+		g_scene.flatHeightCapacity = 0;
+		remade = true;
+	}
 	if (!remade) return;
 	// [Doruk-Aksoy] A new buffer object, so the bindings holding the old one go and the next ones take it; the pipelines stay.
 	LevelBuffersReplaced();

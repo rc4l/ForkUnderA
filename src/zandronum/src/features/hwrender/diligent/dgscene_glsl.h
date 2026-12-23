@@ -180,7 +180,15 @@ static const std::string kSceneVS = std::string(
 	"layout(location = 0) in vec3 inPos;\n"
 	"layout(location = 1) in vec2 inUV;\n"
 	"layout(location = 2) in float inPiece;\n") + kSceneVSCommon +
-	"void main() { fuaSceneVertex(PiecesIn.pieces[int(inPiece + 0.5)], inPos, inUV); }\n";
+	// [Doruk-Aksoy] Each flat's height now, by the entry its record names in user.y plus one, which lifts its vertices from the height in user.z they were baked at (StoreFlat).
+	"layout(std430, binding = 16) readonly buffer FlatHeights { float h[]; } FlatHeightsIn;\n"
+	"void main() {\n"
+	"    PieceData pd = PiecesIn.pieces[int(inPiece + 0.5)];\n"
+	"    vec3 p = inPos;\n"
+	"    int f = int(pd.user.y + 0.5) - 1;\n"
+	"    if (f >= 0 && f < int(FlatHeightsIn.h.length())) p.y += FlatHeightsIn.h[f] - pd.user.z;\n"
+	"    fuaSceneVertex(pd, p, inUV);\n"
+	"}\n";
 
 // [rc4l] The dynamic stream's vertex shader: each vertex a 32-bit reference, to a corner of a packed sprite (ComputeSpritePack) or to a general vertex, both in the frame's dynamic words (ComputeSpriteRef, ComputeGeneralRef).
 static const std::string kDynamicVS = std::string(
