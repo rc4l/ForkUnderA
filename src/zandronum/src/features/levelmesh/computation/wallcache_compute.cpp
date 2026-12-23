@@ -86,4 +86,19 @@ int ComputePartRenderType(int part, bool twoSided)
 	}
 }
 
+int ComputeWallPartSide(int part)
+{
+	switch (part)
+	{
+	case kPartUpper: return kSideTop;
+	case kPartLower: return kSideBottom;
+	default:         return kSideMid;
+	}
+}
+
+int ComputeSlotSide(int slot, int bandsPerPart, int ffSlot0)
+{
+	return slot < ffSlot0 ? ComputeWallPartSide(slot / bandsPerPart) : kSideTop;
+}
+
 }} // namespace zx::levelmesh

@@ -52,6 +52,9 @@ struct SkyBottomIn
 	bool  frontPortal, samePortal;
 };
 
+// [Doruk-Aksoy] uzdoom@hw_sky.cpp SkyTop and SkyBottom: no sky wall into a back sector with the NoSkyDraw special or UDMF noskywalls, nor across a noskywalls line.
+bool ComputeBackDrawsNoSky(bool noSkyDrawSpecial, bool sectorNoSkyWalls, bool lineNoSkyWalls);
+
 // [rc4l] SkyTop: the wall above a two-sided line, when GL raises one.
 bool ComputeSkyTop(const SkyTopIn &in, SkyWallQuad &out);
 

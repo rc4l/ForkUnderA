@@ -43,6 +43,8 @@ struct WallHeights
 	// clamp on an upper is likewise skipped when both floors are sky.
 	bool  frontCeilingSky, backCeilingSky;
 	bool  frontFloorSky,   backFloorSky;
+	// [Doruk-Aksoy] features/udmf-keys: the line's UDMF drawfullheight, which keeps the other side's planes from cutting an upper or a lower.
+	bool  drawFullHeight;
 };
 
 // One drawable part of a sidedef: the vertical span it covers.

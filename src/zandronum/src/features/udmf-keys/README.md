@@ -15,6 +15,11 @@ UDMF keys UZDoom reads that the loader dropped or misread, each brought to what 
 - sector `noattack` stops monsters in it starting a melee or missile attack, with UZDoom's bit (2048), which `Sector_ChangeFlags` sets too.
 - a thing placed dead (`health = 0`) dies a tic after the level is set up through the `DieFromSpawn` state, as UZDoom's does, not
   during the spawn, where its death special would run on a level not yet up.
+- sidedef `light_top`, `light_mid` and `light_bottom` light one part each, added to the side's `light`, unless
+  `lightabsolute_<part>` makes that part's light stand alone; a 3D floor's face takes the upper's, as in UZDoom.
+- linedef and sector `noskywalls` leave out the sky walls raised above or below a line into that sector, and linedef
+  `drawfullheight` keeps the other side's planes from cutting its upper and lower, so with both a structure stands
+  through a lower sky at its full height, as in UZDoom.
 
 Every value is parsed by the server and each client from the same map, and map things reach clients as before, so no
 netcode changed. A map reset restores float user variables, `friendlyseeblocks` and a floated thing's NOGRAVITY, puts a
@@ -35,5 +40,13 @@ the start health a `health` factor gave it, and kills a thing placed dead again;
 - `g_game.cpp` `GAME_ResetActorUDMFValues`, `GAME_FinishResetSpawn`, `dobject.cpp` `DObject::ResetUserVars`,
   `features/actor-layout/mapresetstate.h`: the reset record's float user variables, `SavedSeeBlocks`, `SavedDiesAtSpawn`
   and the start health.
-- `doomdata.h`: `SPAC_Walking`, `MTF_NOCOUNT`, `FMapThing::health` as a double and `friendlyseeblocks`; `r_defs.h`:
-  `SECF_NOATTACK`; `namedef.h`: the key, namespace and state names.
+- `r_defs.h` `side_t`: `TierLights`, `TierAbsolute`, `GetRcPartLight` and the part `GetLightLevel` and `GetRcLightLevel`
+  take, applied in `p_sectors.cpp` through `ComputeSidePartLight`.
+- `features/surfaces/surfacebuild.cpp` `BuildDerivedWallLights`, one light per part, which the wall cache's bake and
+  reshade (`ComputeWallPartSide`, `ComputeSlotSide`), its sector light table entry (`WallLightGuess`), the wall decals
+  and `features/visibility/viswalk.cpp`'s mirror sheen read.
+- `features/surfaces/surfacebuild.cpp` `HeightsAt` (`WallHeights::drawFullHeight`, read by `ComputeUpperSpan` and
+  `ComputeLowerSpan`) and `features/visibility/viswalk.cpp` `DeriveSkyWalls` (`ComputeBackDrawsNoSky`).
+- `doomdata.h`: `SPAC_Walking`, `MTF_NOCOUNT`, `ML2_NOSKYWALLS`, `ML2_DRAWFULLHEIGHT` (map-only, so neither the network nor a
+  savegame carries them), `FMapThing::health` as a double and `friendlyseeblocks`; `r_defs.h`: `SECF_NOATTACK`,
+  `SECF_NOSKYWALLS`; `namedef.h`: the key, namespace and state names.
