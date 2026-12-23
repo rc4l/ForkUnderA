@@ -613,11 +613,16 @@ static const std::string kDynamicVS = std::string(
 	"layout(location = 21) flat in vec4 vTint;\n" \
 	"layout(location = 22) flat in vec3 vTintRange;\n" \
 	FUA_DAMAGE_TINT_GLSL \
+	/* [Doruk-Aksoy] ComputeGradientFraction, line for line: a wall's way down its gradient from the glow distances, which measure from the same front-sector planes. */ \
+	"float fuaGradientFraction() { float span = vGlowDist.x + vGlowDist.y; return clamp(span > 0.0 ? vGlowDist.x / span : 0.0, 0.0, 1.0); }\n" \
 	/* [rc4l] GL's texture modes, as getTexel applies them: TM_MASK (texFlags 1) keeps only a stencil's shape, white, for its fill colour, and TM_INVERSE (16) inverts the colour, green and blue swapped as main.fp swaps them; then the damage tint getTexel mixes in. */ \
 	"vec4 fuaTexMode(vec4 t) {\n" \
 	"    int f = int(vTexFlags + 0.5);\n" \
 	"    if ((f & 1) != 0) t = vec4(vec3(1.0), t.a);\n" \
 	"    else if ((f & 16) != 0) t = vec4(1.0 - t.r, 1.0 - t.b, 1.0 - t.g, t.a);\n" \
+	/* [Doruk-Aksoy] An empty slot is the one test it always was; a negative one holds a surface's UDMF colours (ComputeSurfaceColorTint). */ \
+	"    if (vTint.a == 0.0) return t;\n" \
+	"    if (vTint.a < 0.0) return fuaSurfaceColor(t, vTint, vTint.a < -1.5 ? fuaGradientFraction() : 0.0);\n" \
 	"    return fuaDamageTint(t, vUV.t, vTint, vTintRange);\n" \
 	"}\n" \
 	/* [rc4l] ComputeDesaturate, line for line: main.fp's desaturate(), on the texel and the brightmap but never the light. */ \

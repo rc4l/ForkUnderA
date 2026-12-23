@@ -75,6 +75,12 @@
 	"    float f = clamp((v - range.x) / max(range.y - range.x, 0.0001), 0.0, 1.0);\n" \
 	"    vec3 tinted = range.z > 0.5 ? 1.0 - (1.0 - t.rgb) * (1.0 - tint.rgb) : t.rgb * tint.rgb;\n" \
 	"    return vec4(mix(t.rgb, tinted, f * tint.a), t.a);\n" \
+	"}\n" \
+	/* [Doruk-Aksoy] ComputeSurfaceColorTexel, line for line: main.fp's add then material colour from a tint slot holding a surface's UDMF colours (ComputeSurfaceColorTint), f down its gradient. */ \
+	"vec3 fuaPackedColor(float p) { uint u = uint(p); return vec3(float((u >> 16) & 255u), float((u >> 8) & 255u), float(u & 255u)) / 255.0; }\n" \
+	"vec4 fuaSurfaceColor(vec4 t, vec4 tint, float f) {\n" \
+	"    vec3 top = fuaPackedColor(tint.r);\n" \
+	"    return vec4((t.rgb + fuaPackedColor(tint.b)) * (top + (fuaPackedColor(tint.g) - top) * f), t.a);\n" \
 	"}\n"
 
 // [rc4l] A line mirror's pass drops every fragment at world position p behind the glass; uClipPlane.w of 0 means no mirror.

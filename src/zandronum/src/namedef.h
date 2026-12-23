@@ -477,6 +477,16 @@ xx(SoundSequence)
 xx(Silent)
 xx(Nofallingdamage)
 xx(Noattack)
+// [Doruk-Aksoy] features/udmf-keys: UZDoom's sector material colours.
+xx(Color_Floor)
+xx(Color_Ceiling)
+xx(Color_Walltop)
+xx(Color_Wallbottom)
+xx(Color_Sprites)
+xx(ColorAdd_Floor)
+xx(ColorAdd_Ceiling)
+xx(ColorAdd_Walls)
+xx(ColorAdd_Sprites)
 xx(NoSkyWalls)	// [Doruk-Aksoy] features/udmf-keys: a line's or a sector's sky walls left out
 xx(DrawFullHeight)
 // [Doruk-Aksoy] features/sector-glow: UZDoom's UDMF glow keys.
