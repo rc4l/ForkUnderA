@@ -2959,11 +2959,11 @@ delivery on the wrong clock, a frame number less a game tic, so delivery is its 
   legacy copy, so the mirror keeps the class default, which only client-side ACS could read.
 - A mirror more than 64 tics behind the newest server tic loses the tics it jumps, their spawns
   included (A13).
-- At level 3 a client's shot at a walking monster is judged against the server's actor, which its
-  mirror draws a step or two behind, as unlagged rewinds players only: netmirrorworld `level3-lan`
-  part D misses one shot in six by the monster's radius (c44j-c44m), and `fua_unlagged_report`
-  names each shootable actor near the line on both sides. Step 6 rewinds monsters too
-  (unlaggedhit).
+- The server traces a monster where it stands now, as stock does, since unlagged rewinds players
+  only. Its mirror draws a walking one a step or two behind, so a shot near its edge can hit on one
+  side alone, one in six at `level3-lan` by the monster's radius (c44j-c44m), and
+  `fua_unlagged_report` names each shootable actor near the line on both sides. Netmirrorworld's
+  part D shoots zombiemen that stand still, so both its traces meet them in one place.
 - One tic serves every player in a shot's rewind, that which puts them the fewest units off in all,
   so one who starts from rest beside a runner is rewound off where they were drawn until their
   first steps are paid; `fua_csnap_drawn` prints the most units (`ComputeDrawnFit`).

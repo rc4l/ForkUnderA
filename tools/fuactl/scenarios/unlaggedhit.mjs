@@ -128,7 +128,7 @@ export function drawnLine(text) {
   return /drawn players: .*/.exec(String(text ?? ""))?.[0].trim() ?? "";
 }
 
-const threadedOf = async (c) =>
+export const threadedOf = async (c) =>
   threadedTics(await cap.exec(c, "fua_gamethread_report", { maxMs: 6000 }));
 
 export async function judgeNetplay(set, label, { config = {} } = {}) {
