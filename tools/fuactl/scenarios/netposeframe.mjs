@@ -41,11 +41,12 @@ export const REPORTED = ["walker", ...KINDS, "other"];
 export const CYCLE_TICS = STEPS * EVERY + LEAVE_AFTER + LEAVE_GAP;
 export const BURST_PING = 20000, BURST_MS = 2200, SETTLE_MS = 3500, LEAVE_TOL = 0.07;
 // [Kaori-Chani] The shot: the target's spot on the player's line of fire, its TID and script, the
-// tics it stands, leaves after its step and waits gone (a cycle of 37, odd), its one step north,
-// which the smoothing pays over four tics where steps a tic apart are paid in one, and the gun.
+// tics it stands, takes between its two steps north, leaves after them and waits gone (a cycle of
+// 37, odd), and the gun; a script's first move is drawn as a teleport, at once, and one within four
+// tics of it as motion, which the smoothing pays over the tics between.
 export const TARGET_AT = [256, 160], TARGET_TID = 31, SHOT_SCRIPT = 2, GUN = "ZxPoseGun";
-export const TARGET_STAND = 17, TARGET_LEAVE = 1, TARGET_GAP = 19, TARGET_STEP = 8;
-export const GUN_SCRIPT = 3;
+export const TARGET_STAND = 13, TARGET_PACE = 4, TARGET_LEAVE = 1, TARGET_GAP = 19;
+export const TARGET_STEP = 8, GUN_SCRIPT = 3;
 // [Kaori-Chani] The fire: windows of FIRE_MS at a shot a tic, each under the shot log's 128
 // (kShotsKept) and read after it, and the target holds at least that must have a shot inside.
 export const FIRE_MS = 3000, FIRE_WINDOWS = 6, SHOTS_KEPT = 128, MIN_HOLDS = 10;
@@ -208,11 +209,11 @@ export const SCRIPTS = [{ number: 1, type: SCRIPT.OPEN, code: [
   PCD.DELAYDIRECT, LEAVE_GAP,
   // [Kaori-Chani] Back to the script's first word, which acsScripts places at byte 8.
   PCD.GOTO, 8, PCD.TERMINATE] },
-  // [Kaori-Chani] The shot configs', puked: the target spawned, standing, stepped once and removed
-  // a tic later, while the smoothing still owes most of the step, and spawned again after a wait.
+  // [Kaori-Chani] The shot configs', puked: the target spawned, standing, stepped twice and removed
+  // a tic later, while the smoothing still owes most of the second, and spawned again after a wait.
   { number: SHOT_SCRIPT, type: SCRIPT.CLOSED, code: (start) => [...spawnTarget(),
-    PCD.DELAYDIRECT, TARGET_STAND, ...stepTarget(), PCD.DELAYDIRECT, TARGET_LEAVE,
-    ...callSpecial(SPECIAL.Thing_Remove, [TARGET_TID]),
+    PCD.DELAYDIRECT, TARGET_STAND, ...stepTarget(), PCD.DELAYDIRECT, TARGET_PACE, ...stepTarget(),
+    PCD.DELAYDIRECT, TARGET_LEAVE, ...callSpecial(SPECIAL.Thing_Remove, [TARGET_TID]),
     PCD.DELAYDIRECT, TARGET_GAP, PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] },
   // [Kaori-Chani] Each player given the gun and switched to it as it enters, no cheat between.
   { number: GUN_SCRIPT, type: SCRIPT.ENTER, code: [PCD.PUSHNUMBER, STRINGS.indexOf(GUN),
@@ -520,8 +521,8 @@ export const CONFIGS = [
     clientCvars: SMOOTHED },
   // [Kaori-Chani] At the default population, where a leaver slides as the runner's log had it.
   { name: "level3-lan-burst", players: 1, observers: 1, serverCvars: AT3, burst: true },
-  // [Kaori-Chani] Smoothing the target's step, so it owes as the leave arrives, the player's own
-  // traces kept (cl_clientsidepuffs), inline and on the game thread.
+  // [Kaori-Chani] Smoothing the target's second step, so it owes as the leave arrives, the player's
+  // own traces kept (cl_clientsidepuffs), inline and on the game thread.
   ...[false, true].map((threaded) => ({ name: `level3-lan-shot${threaded ? "-threaded" : ""}`,
     players: 1, observers: 1, serverCvars: AT3, clientCvars: { ...SMOOTHED, cl_clientsidepuffs: 1 },
     shot: true, threaded }))];

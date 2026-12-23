@@ -1,14 +1,16 @@
 // [Kaori-Chani] netposeframe's map, actors and script, the frame pose lines read, and the verdict.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { PCD } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { WALKER_ED, GUNNER_ED, CHARGER_ED, ROOMS, GUNNER_X, GUNNER_YS, LEAVE_SPOTS, LEAVE_TID,
   STEPS, STEP, EVERY, LEAVE_AFTER, LEAVE_GAP, KINDS, REPORTED, STATS_S, TICRATE, CONFIGS, DECORATE,
   SCRIPTS, buildPoseFrameMap, buildPoseFramePk3, readPose, judgePose, readLeaves, judgeLeaves,
-  CYCLE_TICS, BURST_PING, BURST_MS, TARGET_AT, TARGET_TID, SHOT_SCRIPT, TARGET_STAND, TARGET_LEAVE,
-  TARGET_GAP, TARGET_STEP, judgeShotHolds, steadyShots, GUN, GUN_SCRIPT, FIRE_MS, FIRE_WINDOWS,
-  SHOTS_KEPT, MIN_HOLDS, PCD_SETWEAPON, STRINGS } from "../scenarios/netposeframe.mjs";
+  CYCLE_TICS, BURST_PING, BURST_MS, TARGET_AT, TARGET_TID, SHOT_SCRIPT, TARGET_STAND, TARGET_PACE,
+  TARGET_LEAVE, TARGET_GAP, TARGET_STEP, judgeShotHolds, steadyShots, GUN, GUN_SCRIPT, FIRE_MS,
+  FIRE_WINDOWS, SHOTS_KEPT, MIN_HOLDS, PCD_SETWEAPON, STRINGS }
+  from "../scenarios/netposeframe.mjs";
 import { SCRIPT } from "../src/acs.mjs";
 
 // [Kaori-Chani] The lines as this commit's engine prints them (ComputePoseCellText).
@@ -182,26 +184,31 @@ test("the target stands on the player's line of fire, solid and shootable, never
   const start = buildPoseFrameMap().things.find((t) => t.type === 1);
   assert.deepEqual([start.x, start.angle], [TARGET_AT[0], 90], "the player faces it, north");
   assert.ok(inside(ROOMS.start, TARGET_AT[0] - 20, TARGET_AT[1] - 20)
-    && inside(ROOMS.start, TARGET_AT[0] + 20, TARGET_AT[1] + TARGET_STEP + 20));
+    && inside(ROOMS.start, TARGET_AT[0] + 20, TARGET_AT[1] + 2 * TARGET_STEP + 20));
   assert.match(DECORATE, /Actor ZxPoseTarget\n\{[^}]*\+SHOOTABLE\n\s*\+SOLID\n\s*\+DONTTHRUST/);
   assert.ok(CONFIGS.filter((c) => c.shot).every((c) => c.clientCvars.cl_clientsidepuffs === 1));
 });
 
-test("the shot script stands the target, steps it once and removes it a tic later", () => {
+test("the shot script stands the target, steps it twice and removes it a tic later", () => {
   const s = SCRIPTS[1];
   assert.deepEqual([s.number, s.type], [SHOT_SCRIPT, SCRIPT.CLOSED]);
   const start = SCRIPTS[0].code.length, code = s.code(start);
   assert.equal(code.filter((w) => w === 149).length, 1);
-  assert.equal(code.filter((w) => w === PCD.SETACTORPOSITION).length, 1);
+  assert.equal(code.filter((w) => w === PCD.SETACTORPOSITION).length, 2);
   const delays = code.flatMap((w, i) => (w === PCD.DELAYDIRECT ? [code[i + 1]] : []));
-  assert.deepEqual(delays, [TARGET_STAND, TARGET_LEAVE, TARGET_GAP]);
-  assert.ok(TARGET_STAND > 4 && TARGET_LEAVE < 4, "the step is paid over four tics, one gone");
+  assert.deepEqual(delays, [TARGET_STAND, TARGET_PACE, TARGET_LEAVE, TARGET_GAP]);
+  // [Kaori-Chani] The engine's tics within which a script's next move is motion and no teleport.
+  const series = Number(readFileSync(new URL("../../../src/zandronum/src/features/net-snapshot/"
+    + "computation/teleport_compute.h", import.meta.url), "utf8")
+    .match(/#define SNAP_TELEPORT_SERIES_TICS\s+(\d+)/)[1]);
+  assert.ok(TARGET_PACE <= series, "the second step is drawn as motion, not a teleport");
+  assert.ok(TARGET_LEAVE < TARGET_PACE, "which the smoothing pays over the pace, one tic gone");
   const last = code.lastIndexOf(PCD.SETACTORPOSITION);
   assert.deepEqual(code.slice(last + 1, last + 7), [PCD.DROP, PCD.DELAYDIRECT, TARGET_LEAVE,
     PCD.PUSHNUMBER, TARGET_TID, PCD.LSPEC1]);
   assert.deepEqual(code.slice(last - 8, last - 5), [PCD.PUSHNUMBER, TARGET_STEP * 65536, PCD.ADD]);
   assert.deepEqual(code.slice(-3), [PCD.GOTO, 8 + 4 * start, PCD.TERMINATE]);
-  assert.equal(TARGET_STAND + TARGET_LEAVE + TARGET_GAP, 37, "an odd cycle");
+  assert.equal(TARGET_STAND + TARGET_PACE + TARGET_LEAVE + TARGET_GAP, 37, "an odd cycle");
 });
 
 test("the gun fires a shot a tic, given and selected as the player enters", () => {
