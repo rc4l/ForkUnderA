@@ -9,11 +9,12 @@ using namespace zx::clientsetup;
 
 namespace {
 
-// [Doruk-Aksoy] Frames by kind: zero-tic falling through, timed, flowing, and another label's start.
-const SetupFrame kZero = { false, false, false };
-const SetupFrame kTimed = { true, false, false };
-const SetupFrame kFlow = { false, true, false };
-const SetupFrame kLabel = { false, false, true };
+// [Doruk-Aksoy] Frames by kind: zero-tic falling through, timed, flowing, another label's start, and an ancestor's.
+const SetupFrame kZero = { false, false, false, false };
+const SetupFrame kTimed = { true, false, false, false };
+const SetupFrame kFlow = { false, true, false, false };
+const SetupFrame kLabel = { false, false, true, false };
+const SetupFrame kInherited = { false, true, false, true };
 
 }
 
@@ -52,7 +53,7 @@ TEST(ClientSetupWalk, AnotherLabelEndsItBeforeItsFrame)
 
 TEST(ClientSetupWalk, ASharedFirstFrameRunsButIsNotOwned)
 {
-	const SetupFrame frames[] = { { false, true, true } };
+	const SetupFrame frames[] = { { false, true, true, false } };
 	const SetupWalk walk = ComputeSetupWalk(frames, 1);
 	EXPECT_EQ(walk.frames, 1);
 	EXPECT_FALSE(walk.bOwnsFrames);
@@ -70,6 +71,15 @@ TEST(ClientSetupWalk, NeverPastTheMostFrames)
 	for (SetupFrame &f : frames)
 		f = kZero;
 	EXPECT_EQ(ComputeSetupWalk(frames, kMaxFrames + 4).frames, kMaxFrames);
+}
+
+TEST(ClientSetupWalk, MarksOnlyTheClassesOwnFramesOfAnOwnedWalk)
+{
+	const SetupWalk owned = { 1, true }, shared = { 1, false };
+	EXPECT_TRUE(ComputeMarksFrame(owned, kFlow));
+	EXPECT_FALSE(ComputeMarksFrame(owned, kInherited));
+	EXPECT_FALSE(ComputeMarksFrame(shared, kFlow));
+	EXPECT_FALSE(ComputeMarksFrame(shared, kInherited));
 }
 
 TEST(ClientSetupAtFirstTick, ADedicatedServerNeverRunsIt)

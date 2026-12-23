@@ -53,6 +53,7 @@ void zx::clientsetup::CacheClass(FActorInfo *pInfo)
 		f.bTimed = (p->Tics != 0) || (p->TicRange != 0);
 		f.bFlows = (p->GetNextState() != p + 1);
 		f.bOtherLabel = cs_Has(starts, p);
+		f.bInherited = (pInfo->OwnsState(p) == false);
 		if (f.bTimed || f.bFlows)
 			break;
 	}
@@ -60,8 +61,9 @@ void zx::clientsetup::CacheClass(FActorInfo *pInfo)
 	pInfo->FuaClientSetup = pFirst;
 	pInfo->FuaClientSetupFrames = walk.frames;
 	FState *p = pFirst;
-	for (int i = 0; walk.bOwnsFrames && (i < walk.frames); ++i, p = p->GetNextState())
-		p->FuaClientSetup = 1;
+	for (int i = 0; i < walk.frames; ++i, p = p->GetNextState())
+		if (ComputeMarksFrame(walk, frames[i]))
+			p->FuaClientSetup = 1;
 }
 
 bool zx::clientsetup::HasSetup(const AActor *pActor)

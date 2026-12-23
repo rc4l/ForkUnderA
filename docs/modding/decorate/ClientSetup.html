@@ -32,62 +32,59 @@
 <blockquote>
 <p><strong>ZandroX's own.</strong> Zandronum and UZDoom do not have it; there it is a label nothing enters.</p>
 <p><strong>Client-side only.</strong> A dedicated server never runs it and sends nothing for it. Online it needs
-the snapshot netcode at level 3 (<code>fua_snap_nolegacy 3</code>); the legacy netcode never runs it on a client.</p>
+the snapshot netcode at level 3 (<code>fua_snap_nolegacy 3</code>).</p>
+<p><strong>Not for players.</strong> Put it on monsters, decorations and other non-player actors. On a player class
+it would not run for your own player.</p>
 </blockquote>
 <h2 id="usage">Usage</h2>
-<p>A state label the engine runs once on every copy of the actor a machine draws, as that copy comes into being,
-whatever state the copy starts in. Use it for setup that must exist for as long as a client holds the actor:
-<code>+CLIENTSIDEONLY</code> actors attached to it (orbiting balls, a glow, a model attachment, an ambient sound
-source), client-side tokens or actor data its client scripts read later, or a minimap or HUD marker.</p>
+<p>A state label the engine runs once on every copy of the actor a machine has, as that copy comes into being,
+whatever state the actor is in by then. Use it for client-side setup that must exist for as long as a client
+holds the actor: <code>+CLIENTSIDEONLY</code> actors attached to it (orbiting balls, a glow, an ambient sound
+source), client-side actor data its scripts read later, or a minimap or HUD marker.</p>
+<p>A <code>CLIENTSIDE</code> script started from the spawn state only runs on a client whose copy of the actor is
+made while the actor is still spawning. A client that meets the actor later never runs it: one that joins late or
+reconnects, one that first sees a far actor mid-fight, or one whose copy was dropped and made again.
+<code>ClientSetup</code> runs on each of those copies once.</p>
+<h3 id="how-it-works">How it works</h3>
 <ul>
-<li><strong>On a client,</strong> it runs on every new copy: a mirror made from its first snapshot record (a
-late joiner's and a reconnected client's included), a cosmetic copy, and a copy made again after it was dropped,
-since that is a new actor. It runs after the copy took the record's position, angle, tid, pointers, user
-variables and state, so a script it starts sees the copy as the client draws it.</li>
-<li><strong>In single player,</strong> and for actors a client spawns itself (a <code>+CLIENTSIDEONLY</code> actor
-from a script or a spawner), it runs once before the actor's first tic, after its spawner and the map
-(tid, arguments) set it up.</li>
-<li><strong>Never twice on one copy.</strong> A resync, a record received again, or the actor's own states
-reaching the label do not run it again.</li>
-<li>It is inherited and overridable like any label. A subclass turns it off with <code>ClientSetup: Stop</code>.
-A class without the label costs nothing.</li>
+<li><strong>Once per copy.</strong> Each client runs it once for each copy it makes; in single player it runs
+once before the actor's first tic. A copy made again later is a new copy and runs it again.</li>
+<li><strong>What runs.</strong> The label's frames from its first, through zero-tic frames, up to and including the
+first frame with tics or a <code>Stop</code>, <code>Wait</code>, <code>Loop</code> or <code>Goto</code>. Their actions run;
+the actor's state does not change, and a jump an action makes is not followed.</li>
+<li><strong>Which actions.</strong> On a client's copy of a server actor:
+<a href="A_ClientsideACSExecute.html">A_ClientsideACSExecute</a> with a constant script name, spawners of
+<code>+CLIENTSIDEONLY</code> actors and client marks. In single player every action runs.</li>
+<li><strong>Its frames are its own.</strong> Entering the label's frames by a jump (<code>Goto ClientSetup</code>)
+runs nothing a second time. Give it frames of its own: a first frame another label shares runs in both.</li>
+<li>It is inherited like any label, and <code>ClientSetup: Stop</code> turns it off in a subclass.</li>
 </ul>
-<h3 id="what-runs">What runs</h3>
-<p>The label's frames from its first, through zero-tic frames, up to and including the first frame with tics or
-a <code>Stop</code>, <code>Wait</code>, <code>Loop</code> or <code>Goto</code>, and never into a frame another label starts.
-None of this changes the copy's state, which stays where the record or its spawn put it; the flow keyword only
-ends the walk, and a jump an action makes (<code>A_Jump</code>, <code>A_JumpIf</code>) is not followed.</p>
-<p>On a snapshot mirror only the actions a mirror runs anyway are taken:
-<a href="A_ClientsideACSExecute.html">A_ClientsideACSExecute</a> with a constant <code>CLIENTSIDE</code> script
-name, the spawners of <code>+CLIENTSIDEONLY</code> actors, and the client marks. Anything else is skipped. In single
-player and on a client's own actors every action runs, as their states would run it.</p>
-<p>The frames belong to the label: the action of a frame the walk runs never runs when a state machine enters it,
-on the server or a client, so a <code>Goto ClientSetup</code> passes it without a second run. Give the label frames
-of its own; a first frame it shares with another label runs in both.</p>
-<h2 id="netplay">Netplay</h2>
-<ul>
-<li>A mirror runs it whatever tier it is in: a far mirror that does not animate (<code>fua_csnap_localanim</code>)
-still runs it, unlike the frames it passes.</li>
-<li>A <code>+CLIENTSIDEONLY</code> or <code>+NONETID</code> class whose <code>ClientSetup</code> calls only client-safe
-actions stays cosmetic (<code>fua_snap_cosmetics</code>).</li>
-<li>The server sends no <code>ACSScriptExecute</code> for it, so a script started from it costs no packet.</li>
-</ul>
+<h3 id="what-a-copy-has">What a copy has when it runs</h3>
+<p>A client's copy has its position, angle, tid and state. Its user variables, arguments, scale and other
+properties come from the server a moment later, so at the first run they can still be the class's defaults;
+its <code>target</code> pointer comes once the target is known, and <code>master</code> and <code>tracer</code> never do.
+A script that needs those should wait a few tics (<code>Delay</code>) and read them then.</p>
 <h2 id="examples">Examples</h2>
-<p>A monster with three orbiting balls on every client, set up once per client copy:</p>
+<p>Three balls orbit a monster on every client. Started from the spawn state, a late joiner never gets them:</p>
+<pre><code>Spawn:
+    TNT1 A 0 A_ClientsideACSExecute("OrbBalls")   // only clients that saw it spawn
+    Goto Idle
+</code></pre>
+<p>A <code>ClientSetup</code> label gives every client's copy its balls once, however it met the monster:</p>
 <pre><code>actor OrbitedImp : DoomImp
 {
     States
     {
     ClientSetup:
-        TNT1 A 0 A_ClientsideACSExecute("ImpBallSetup")
+        TNT1 A 0 A_ClientsideACSExecute("OrbBalls")
         Stop
     }
 }
 </code></pre>
-<pre><code class="language-acs">script "ImpBallSetup" (void) CLIENTSIDE
+<pre><code class="language-acs">script "OrbBalls" (void) CLIENTSIDE
 {
-    int tid = ActivatorTID();
-    // spawn the +CLIENTSIDEONLY balls around the activator here
+    int x = GetActorX(0), y = GetActorY(0), z = GetActorZ(0);
+    // spawn the +CLIENTSIDEONLY balls here, each with this monster as its target
 }
 </code></pre>
 <h2 id="see-also">See also</h2>
@@ -99,7 +96,7 @@ actions stays cosmetic (<code>fua_snap_cosmetics</code>).</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/A_ClientsideACSExecute.html"><span>Previous</span>A_ClientsideACSExecute</a><a class="pn next" href="../decorate/FUA_RECORDSTATEBITS.html"><span>Next</span>FUA_RECORDSTATEBITS</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/ClientSetup.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#what-runs">What runs</a></li><li class="l2"><a href="#netplay">Netplay</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#how-it-works">How it works</a></li><li class="l3"><a href="#what-a-copy-has">What a copy has when it runs</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

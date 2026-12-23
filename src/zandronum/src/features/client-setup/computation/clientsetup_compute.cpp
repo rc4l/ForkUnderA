@@ -31,6 +31,11 @@ zx::clientsetup::SetupWalk zx::clientsetup::ComputeSetupWalk(const SetupFrame *p
 	return walk;
 }
 
+bool zx::clientsetup::ComputeMarksFrame(const SetupWalk &walk, const SetupFrame &frame)
+{
+	return walk.bOwnsFrames && (frame.bInherited == false);
+}
+
 zx::clientsetup::SetupRun zx::clientsetup::ComputeSetupAtFirstTick(bool bServer, bool bClientMode, bool bMirror,
 	bool bHasNetId)
 {

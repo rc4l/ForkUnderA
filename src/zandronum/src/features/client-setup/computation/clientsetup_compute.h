@@ -25,6 +25,7 @@ struct SetupFrame
 	bool	bTimed;			// it has tics, or a random range
 	bool	bFlows;			// Stop, Wait, Loop or Goto ends it, or the next frame is not the one after it
 	bool	bOtherLabel;	// another state label of the class starts at it
+	bool	bInherited;		// the class took it from an ancestor, whose own pass decides it
 };
 
 // [Doruk-Aksoy] The walk: how many frames run, and whether those frames are the label's alone, so their actions run nowhere else.
@@ -36,6 +37,9 @@ struct SetupWalk
 
 // [Doruk-Aksoy] From the label's first frame through zero-tic ones, ending after a timed or flowing frame and before another label's.
 SetupWalk ComputeSetupWalk(const SetupFrame *pFrames, int count);
+
+// [Doruk-Aksoy] Whether the walk marks this frame as the label's alone: never an ancestor's, which other labels of that ancestor may share.
+bool ComputeMarksFrame(const SetupWalk &walk, const SetupFrame &frame);
 
 // [Doruk-Aksoy] How a new copy runs the walk at its first tick.
 enum SetupRun
