@@ -334,6 +334,8 @@ void ApplySkyEvent(const SkyEvent &e)
 		if (g_spec.player && e.skybox < 0 && !g_skyFadeSeen) { g_skyFadeSeen = true; g_skyFade = e.fade; }
 		// [rc4l] A horizon line's sky belongs to features/horizon, which builds it for every eye height.
 		if (!zx::horizon::OwnsSky(e.special)) zx::levelmesh::AddViewSkyQuad(g_spec.skyList, e.x1, e.y1, e.x2, e.y2, e.zb, e.zt, e.skybox, zx::hwrender::ComputeSkyQuadKey(e.sky));
+		// [Doruk-Aksoy] Its skybox still counts, or a room seen only through horizon lines takes the player's sector's (ZDCMP2's simulation room).
+		else zx::levelmesh::VoteSkyViewpoint(g_spec.skyList, e.x1, e.y1, e.x2, e.y2, e.skybox);
 		break;
 	case SkyEvent::kSkyHole:
 		zx::levelmesh::AddViewSkyHole(g_spec.skyList, e.x1, e.y1, e.x2, e.y2, e.zb, e.zt);

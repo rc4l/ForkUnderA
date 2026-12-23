@@ -25,6 +25,7 @@
 #include "features/materials/materials.h"
 #include "tarray.h"
 #include "p_3dfloors.h"   // F3DFloor
+#include "features/gamecopy/actors.h"   // [Doruk-Aksoy] where a voted skybox stands, for fua_sky_quads
 #include "features/gamecopy/xfloors.h"   // [rc4l] the copied 3D floors and light lists
 #include "r_sky.h"   // skyflatnum
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
@@ -1015,6 +1016,12 @@ void PrintSkyWalkNotes()
 		const SkyWalkNote &n = g_walkNotes[i % 8];
 		Printf("  walk %d: %s view, nesting %d, list %d, emptied %d quads\n", i, n.mainView ? "main" : "camera", n.nesting, n.list, n.heldBefore);
 	}
+	for (int i = 0; i < g_skyVotes.count; i++)
+	{
+		const zx::gamecopy::ActorRecord *r = zx::gamecopy::Record(g_skyVotes.viewpoint[i]);
+		Printf("  skybox vote: record %d at %.0f,%.0f, tier %d, %.0f units of sky wall\n", g_skyVotes.viewpoint[i],
+			r != NULL ? FIXED2FLOAT(r->x) : 0.f, r != NULL ? FIXED2FLOAT(r->y) : 0.f, g_skyVotes.tier[i], g_skyVotes.length[i]);
+	}
 }
 
 // [rc4l] The record of the viewpoint the visible sky surfaces name; -1 until a walk has produced one.
@@ -1086,8 +1093,14 @@ static void PushSkyQuad(int list, float x1, float y1, float x2, float y2, const 
 void AddViewSkyQuad(int list, float x1, float y1, float x2, float y2, const float *zb, const float *zt, int viewpoint, int skyKey)
 {
 	if (!fua_mesh_sky || !HasSkyList(list)) return;
-	ComputeSkyViewpointVote(g_skyVotes, list, viewpoint, std::sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)));
+	VoteSkyViewpoint(list, x1, y1, x2, y2, viewpoint);
 	PushSkyQuad(list, x1, y1, x2, y2, zb, zt, skyKey);
+}
+
+void VoteSkyViewpoint(int list, float x1, float y1, float x2, float y2, int viewpoint)
+{
+	if (!fua_mesh_sky || !HasSkyList(list)) return;
+	ComputeSkyViewpointVote(g_skyVotes, list, viewpoint, std::sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)));
 }
 
 int WalkSkyList() { return g_skyList; }
