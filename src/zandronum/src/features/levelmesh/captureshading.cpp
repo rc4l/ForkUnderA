@@ -5,6 +5,7 @@
 
 #include "features/rendersettings/rendersettings.h"   // [rc4l] FColormap and RenderShadingEnv
 #include "features/levelmesh/computation/shading_compute.h"
+#include "features/udmf-keys/udmfcolors.h"   // [Doruk-Aksoy] the sector colour table
 #include "r_defs.h"
 #include "r_state.h"   // [rc4l] sectors, numsectors
 #include "c_dispatch.h"
@@ -105,9 +106,11 @@ bool CaptureSurfaceColors(const zx::udmfkeys::SurfaceColors &c, zx::damagetint::
 void CaptureSpriteColors(const sector_t *sec, bool fullbright, MeshPiece &out)
 {
 	using namespace zx::udmfkeys;
-	if (sec == NULL || (sec->SpecialColors[kColorSprites] | sec->AdditiveColors[kColorSprites]) == 0 || out.tint.strength != 0.f) return;
-	const unsigned color = fullbright ? 0xffffffu : ComputeSpecialColor(sec->SpecialColors[kColorSprites]);
-	const SurfaceColors c = { color, color, ComputeAdditiveColor(sec->AdditiveColors[kColorSprites]) };
+	if (sec == NULL || !AnySectorColors() || out.tint.strength != 0.f) return;
+	const unsigned special = HeldSpecialColor(sec, kColorSprites), additive = HeldAdditiveColor(sec, kColorSprites);
+	if ((special | additive) == 0) return;
+	const unsigned color = fullbright ? 0xffffffu : ComputeSpecialColor(special);
+	const SurfaceColors c = { color, color, ComputeAdditiveColor(additive) };
 	CaptureSurfaceColors(c, out.tint);
 }
 

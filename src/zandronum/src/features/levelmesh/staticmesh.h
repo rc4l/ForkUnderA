@@ -195,7 +195,7 @@ struct MeshPiece
 	// [rc4l] A flooded gap: drawn with the plane at floodZ seen through it, u = floodUV[0..2] . (x, y, 1) and v likewise from [3..5].
 	bool          flood;
 	float         floodZ;
-	float         floodUV[6];
+	float         floodUV[6];   // [Doruk-Aksoy] on a wall with a UDMF gradient, never a flood piece, its top and bottom planes' height terms (BakeWallColors)
 	// [rc4l] A reflective floor or ceiling (Sector_SetPlaneReflection): its sector, -1 for none, and which plane.
 	int           mirrorSector;
 	bool          mirrorCeiling;

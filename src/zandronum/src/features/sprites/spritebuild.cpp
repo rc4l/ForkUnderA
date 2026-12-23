@@ -29,7 +29,7 @@
 #include "features/levelmesh/staticmesh.h"
 #include "features/levelmesh/flatmesh.h"            // [rc4l] the walk the stream's pieces belong to
 #include "features/levelmesh/captureshading.h"
-#include "features/udmf-keys/computation/udmfkeys_compute.h"   // [Doruk-Aksoy] kColorSprites
+#include "features/udmf-keys/udmfcolors.h"   // [Doruk-Aksoy] kColorSprites and the sector colour table
 #include "features/levelmesh/computation/shading_compute.h"   // [Doruk-Aksoy] ComputeSpriteFogLevel
 #include "features/levelmesh/modelmesh.h"           // [rc4l] a derived model's capture
 #include "features/levelmesh/computation/flatmesh_compute.h"
@@ -467,7 +467,7 @@ static void DrawLight(const ActorRecord *thing, const Look &l, float dyn[3])
 // [Doruk-Aksoy] Whether a sector holds UDMF sprite colours, whose tint slot the tic stream does not carry.
 static bool SpriteSectorColored(const sector_t *sec)
 {
-	return (sec->SpecialColors[zx::udmfkeys::kColorSprites] | sec->AdditiveColors[zx::udmfkeys::kColorSprites]) != 0;
+	return (zx::udmfkeys::SectorSpecialColor(sec, zx::udmfkeys::kColorSprites) | zx::udmfkeys::SectorAdditiveColor(sec, zx::udmfkeys::kColorSprites)) != 0;
 }
 
 // [rc4l] GL's ThingColor: a stencil actor's fill, else white.

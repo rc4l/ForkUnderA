@@ -99,6 +99,88 @@ void ComputeSurfaceColorTexel(const float tint[4], float fraction, float rgba[4]
 	}
 }
 
+// [Doruk-Aksoy] Whether key starts with prefix, ASCII case ignored, and where the rest begins.
+static const char *AfterPrefix(const char *key, const char *prefix)
+{
+	for (; *prefix != 0; key++, prefix++)
+	{
+		const char c = (*key >= 'A' && *key <= 'Z') ? char(*key - 'A' + 'a') : *key;
+		if (c != *prefix) return NULL;
+	}
+	return key;
+}
+
+bool ComputeSideColorKey(const char *key, int &kind, int &part, unsigned &flag)
+{
+	static const struct { const char *prefix; int kind; unsigned flag; } kKeys[] = {
+		{ "uppercolor_", kSideKeyUpperColor, 0u }, { "lowercolor_", kSideKeyLowerColor, 0u }, { "coloradd_", kSideKeyAdd, 0u },
+		{ "useowncolors_", kSideKeyFlag, kPartOwnColors }, { "useowncoloradd_", kSideKeyFlag, kPartOwnAdd },
+		{ "nogradient_", kSideKeyFlag, kPartNoGradient }, { "flipgradient_", kSideKeyFlag, kPartFlipGradient },
+		{ "clampgradient_", kSideKeyFlag, kPartClampGradient },
+	};
+	static const char *const kParts[] = { "top", "mid", "bottom" };
+	for (const auto &k : kKeys)
+	{
+		const char *rest = AfterPrefix(key, k.prefix);
+		if (rest == NULL) continue;
+		for (int p = 0; p < 3; p++)
+		{
+			const char *end = AfterPrefix(rest, kParts[p]);
+			if (end == NULL || *end != 0) continue;
+			kind = k.kind; part = p; flag = k.flag;
+			return true;
+		}
+		return false;
+	}
+	return false;
+}
+
+void ComputeApplySideColorKey(SidePartColorKeys &k, int kind, unsigned flag, int value)
+{
+	if (kind == kSideKeyFlag)
+	{
+		k.flags = value != 0 ? (k.flags | flag) : (k.flags & ~flag);
+		return;
+	}
+	if (kind == kSideKeyAdd) { k.add = ComputeUdmfColorKey(value); return; }
+	k.color[kind == kSideKeyLowerColor ? 1 : 0] = ComputeUdmfColorKey(value);
+	k.flags |= kPartOwnColors;
+}
+
+WallColors ComputeWallColors(const unsigned sectorColor[2], unsigned sectorAdd, const SidePartColorKeys *part)
+{
+	const unsigned flags = part != NULL ? part->flags : 0u;
+	unsigned held[2];
+	for (int slot = 0; slot < 2; slot++)
+	{
+		int from = (flags & kPartNoGradient) != 0 ? 0 : slot;
+		if ((flags & kPartFlipGradient) != 0) from ^= 1;
+		// [Doruk-Aksoy] A sector's slot always holds an opaque colour, white when unset; a part's own is zero when unset.
+		held[slot] = (flags & kPartOwnColors) != 0 ? part->color[from] : ComputeSpecialColor(sectorColor[from]) | 0xff000000u;
+	}
+	const bool gradient = held[0] != held[1] && (held[1] & 0xff000000u) != 0;
+	WallColors w;
+	w.colors.top = held[0] & 0xffffffu;
+	w.colors.bottom = gradient ? held[1] & 0xffffffu : w.colors.top;
+	w.colors.add = ComputeAdditiveColor((flags & kPartOwnAdd) != 0 ? part->add : sectorAdd);
+	w.clamp = gradient && (flags & kPartClampGradient) != 0;
+	return w;
+}
+
+void ComputeGradientPlanes(int part, bool clamped, int planes[2])
+{
+	static const int kClamped[3][2] = { { kFrontCeiling, kBackCeiling }, { kBackCeiling, kBackFloor }, { kBackFloor, kFrontFloor } };
+	planes[0] = clamped ? kClamped[part][0] : kFrontCeiling;
+	planes[1] = clamped ? kClamped[part][1] : kFrontFloor;
+}
+
+void ComputePlaneHeightTerms(const float glowPlane[4], float out[3])
+{
+	out[0] = -glowPlane[0] * glowPlane[2];
+	out[1] = -glowPlane[1] * glowPlane[2];
+	out[2] = -glowPlane[3] * glowPlane[2];
+}
+
 SidePartLight ComputeSidePartLight(int sideLight, bool sideAbsolute, int partLight, bool partAbsolute)
 {
 	SidePartLight result;

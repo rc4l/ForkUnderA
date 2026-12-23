@@ -223,3 +223,191 @@ TEST(UdmfKeysCompute, NoPartLightLeavesTheSidesLight)
 	EXPECT_EQ(24, l.light);
 	EXPECT_FALSE(l.absolute);
 }
+
+// [Doruk-Aksoy] A table nothing was added to answers every key with none.
+TEST(UdmfKeysCompute, AnEmptySparseTableHoldsNothing)
+{
+	SparseTable<int> t;
+	EXPECT_EQ(NULL, ComputeSparseFind(t, 0));
+	EXPECT_EQ(NULL, ComputeSparseFind(t, -1));
+	EXPECT_TRUE(t.present.empty());
+}
+
+// [Doruk-Aksoy] Keys added out of order are each found, a neighbour without one is not, and adding again keeps the value.
+TEST(UdmfKeysCompute, ASparseTableFindsWhatWasAdded)
+{
+	SparseTable<int> t;
+	ComputeSparseAdd(t, 40) = 4;
+	ComputeSparseAdd(t, 3) = 1;
+	ComputeSparseAdd(t, 17) = 2;
+	EXPECT_EQ(0, ComputeSparseAdd(t, 9));
+	EXPECT_EQ(2, ComputeSparseAdd(t, 17));
+	ASSERT_NE((const int *)NULL, ComputeSparseFind(t, 3));
+	EXPECT_EQ(1, *ComputeSparseFind(t, 3));
+	EXPECT_EQ(2, *ComputeSparseFind(t, 17));
+	EXPECT_EQ(4, *ComputeSparseFind(t, 40));
+	EXPECT_EQ(NULL, ComputeSparseFind(t, 16));
+	EXPECT_EQ(NULL, ComputeSparseFind(t, 41));
+	EXPECT_EQ(NULL, ComputeSparseFind(t, 4000));
+	EXPECT_EQ(NULL, ComputeSparseFind(t, -3));
+	EXPECT_EQ(6u, t.present.size());
+	EXPECT_EQ(4u, t.keys.size());
+	ComputeSparseClear(t);
+	EXPECT_EQ(NULL, ComputeSparseFind(t, 3));
+	EXPECT_TRUE(t.present.empty() && t.keys.empty() && t.values.empty());
+}
+
+static const unsigned kUnsetWalls[2] = { 0u, 0u };
+
+// [Doruk-Aksoy] No keys anywhere leave a wall white with nothing added, so its tint slot stays empty.
+TEST(UdmfKeysCompute, AWallWithoutKeysIsUncoloured)
+{
+	const WallColors w = ComputeWallColors(kUnsetWalls, 0u, NULL);
+	EXPECT_EQ(0xffffffu, w.colors.top);
+	EXPECT_EQ(0xffffffu, w.colors.bottom);
+	EXPECT_EQ(0u, w.colors.add);
+	EXPECT_FALSE(w.clamp);
+	EXPECT_FALSE(ComputeSurfaceColored(w.colors));
+}
+
+// [Doruk-Aksoy] Without its own keys a part takes its sector's walltop over wallbottom and the walls add.
+TEST(UdmfKeysCompute, AWallTakesItsSectorsColours)
+{
+	const unsigned sector[2] = { ComputeUdmfColorKey(0xff0000), ComputeUdmfColorKey(0x0000ff) };
+	const SidePartColorKeys clampOnly = { { 0u, 0u }, 0u, kPartClampGradient };
+	const WallColors w = ComputeWallColors(sector, ComputeUdmfColorKey(0x101010), &clampOnly);
+	EXPECT_EQ(0xff0000u, w.colors.top);
+	EXPECT_EQ(0x0000ffu, w.colors.bottom);
+	EXPECT_EQ(0x101010u, w.colors.add);
+	EXPECT_TRUE(w.clamp);
+}
+
+// [Doruk-Aksoy] Own colours replace the sector's, and a lowercolor left unset (alpha 0) turns the gradient off as UZDoom's shader does.
+TEST(UdmfKeysCompute, OwnColoursReplaceTheSectorsAndAnUnsetLowerIsNoGradient)
+{
+	const unsigned sector[2] = { ComputeUdmfColorKey(0xff0000), ComputeUdmfColorKey(0x0000ff) };
+	const SidePartColorKeys both = { { ComputeUdmfColorKey(0x00ff00), ComputeUdmfColorKey(0x808080) }, 0u, kPartOwnColors | kPartClampGradient };
+	WallColors w = ComputeWallColors(sector, 0u, &both);
+	EXPECT_EQ(0x00ff00u, w.colors.top);
+	EXPECT_EQ(0x808080u, w.colors.bottom);
+	EXPECT_TRUE(w.clamp);
+	const SidePartColorKeys upperOnly = { { ComputeUdmfColorKey(0x00ff00), 0u }, 0u, kPartOwnColors | kPartClampGradient };
+	w = ComputeWallColors(sector, 0u, &upperOnly);
+	EXPECT_EQ(0x00ff00u, w.colors.top);
+	EXPECT_EQ(0x00ff00u, w.colors.bottom);
+	EXPECT_FALSE(w.clamp);
+	const SidePartColorKeys lowerOnly = { { 0u, ComputeUdmfColorKey(0x00ff00) }, 0u, kPartOwnColors };
+	w = ComputeWallColors(sector, 0u, &lowerOnly);
+	EXPECT_EQ(0u, w.colors.top);
+	EXPECT_EQ(0x00ff00u, w.colors.bottom);
+}
+
+// [Doruk-Aksoy] Colours set without useowncolors stay unused, as a later useowncolors = false leaves them.
+TEST(UdmfKeysCompute, OwnColoursNeedTheirFlag)
+{
+	const SidePartColorKeys off = { { ComputeUdmfColorKey(0x00ff00), ComputeUdmfColorKey(0x808080) }, ComputeUdmfColorKey(0x202020), 0u };
+	const WallColors w = ComputeWallColors(kUnsetWalls, 0u, &off);
+	EXPECT_FALSE(ComputeSurfaceColored(w.colors));
+}
+
+// [Doruk-Aksoy] flipgradient swaps the two colours, nogradient keeps the first, and both together keep the second.
+TEST(UdmfKeysCompute, FlipAndNoGradientPickTheSlots)
+{
+	const unsigned sector[2] = { ComputeUdmfColorKey(0xff0000), ComputeUdmfColorKey(0x0000ff) };
+	SidePartColorKeys k = { { 0u, 0u }, 0u, kPartFlipGradient };
+	WallColors w = ComputeWallColors(sector, 0u, &k);
+	EXPECT_EQ(0x0000ffu, w.colors.top);
+	EXPECT_EQ(0xff0000u, w.colors.bottom);
+	k.flags = kPartNoGradient | kPartClampGradient;
+	w = ComputeWallColors(sector, 0u, &k);
+	EXPECT_EQ(0xff0000u, w.colors.top);
+	EXPECT_EQ(0xff0000u, w.colors.bottom);
+	EXPECT_FALSE(w.clamp);
+	k.flags = kPartNoGradient | kPartFlipGradient;
+	w = ComputeWallColors(sector, 0u, &k);
+	EXPECT_EQ(0x0000ffu, w.colors.top);
+	EXPECT_EQ(0x0000ffu, w.colors.bottom);
+}
+
+// [Doruk-Aksoy] useowncoloradd takes the part's add over the sector's, black when the part set none.
+TEST(UdmfKeysCompute, AnOwnAddReplacesTheSectors)
+{
+	SidePartColorKeys k = { { 0u, 0u }, ComputeUdmfColorKey(0x400000), kPartOwnAdd };
+	EXPECT_EQ(0x400000u, ComputeWallColors(kUnsetWalls, ComputeUdmfColorKey(0x000040), &k).colors.add);
+	k.add = 0u;
+	EXPECT_EQ(0u, ComputeWallColors(kUnsetWalls, ComputeUdmfColorKey(0x000040), &k).colors.add);
+	k.flags = 0u;
+	EXPECT_EQ(0x000040u, ComputeWallColors(kUnsetWalls, ComputeUdmfColorKey(0x000040), &k).colors.add);
+}
+
+// [Doruk-Aksoy] A plane's terms give the height the glow shader measures from: z = -(d + a x + b y) / c.
+TEST(UdmfKeysCompute, PlaneTermsGiveTheGlowShadersHeight)
+{
+	const float c = -0.8f, plane[4] = { 0.6f, 0.f, 1.f / c, 96.f };
+	float terms[3];
+	ComputePlaneHeightTerms(plane, terms);
+	const float x = 40.f, y = -24.f;
+	EXPECT_FLOAT_EQ(-(plane[3] + plane[0] * x + plane[1] * y) * plane[2], terms[0] * x + terms[1] * y + terms[2]);
+	const float level[4] = { 0.f, 0.f, -1.f, 128.f };
+	ComputePlaneHeightTerms(level, terms);
+	EXPECT_FLOAT_EQ(128.f, terms[0] * x + terms[1] * y + terms[2]);
+}
+
+// [Doruk-Aksoy] Each of UZDoom's 24 sidedef colour keys names its kind, part and flag, in any case; other keys are not colour keys.
+TEST(UdmfKeysCompute, SideColorKeysAreRecognised)
+{
+	int kind = -1, part = -1;
+	unsigned flag = 99u;
+	ASSERT_TRUE(ComputeSideColorKey("uppercolor_top", kind, part, flag));
+	EXPECT_EQ(kSideKeyUpperColor, kind); EXPECT_EQ(0, part); EXPECT_EQ(0u, flag);
+	ASSERT_TRUE(ComputeSideColorKey("LowerColor_Mid", kind, part, flag));
+	EXPECT_EQ(kSideKeyLowerColor, kind); EXPECT_EQ(1, part);
+	ASSERT_TRUE(ComputeSideColorKey("coloradd_bottom", kind, part, flag));
+	EXPECT_EQ(kSideKeyAdd, kind); EXPECT_EQ(2, part);
+	const struct { const char *key; unsigned flag; } flags[] = { { "useowncolors_mid", kPartOwnColors }, { "useowncoloradd_top", kPartOwnAdd },
+		{ "nogradient_bottom", kPartNoGradient }, { "flipgradient_top", kPartFlipGradient }, { "clampgradient_mid", kPartClampGradient } };
+	for (const auto &f : flags)
+	{
+		ASSERT_TRUE(ComputeSideColorKey(f.key, kind, part, flag)) << f.key;
+		EXPECT_EQ(kSideKeyFlag, kind);
+		EXPECT_EQ(f.flag, flag);
+	}
+	EXPECT_FALSE(ComputeSideColorKey("light_top", kind, part, flag));
+	EXPECT_FALSE(ComputeSideColorKey("coloradd_walls", kind, part, flag));
+	EXPECT_FALSE(ComputeSideColorKey("uppercolor_topper", kind, part, flag));
+	EXPECT_FALSE(ComputeSideColorKey("uppercolor_", kind, part, flag));
+	EXPECT_FALSE(ComputeSideColorKey("", kind, part, flag));
+}
+
+// [Doruk-Aksoy] A part colour turns own colours on, a later useowncolors = false off again, and an add waits for its own flag.
+TEST(UdmfKeysCompute, SideColorKeysApplyInOrder)
+{
+	SidePartColorKeys k = { { 0u, 0u }, 0u, 0u };
+	ComputeApplySideColorKey(k, kSideKeyLowerColor, 0u, 0x123456);
+	EXPECT_EQ(ComputeUdmfColorKey(0x123456), k.color[1]);
+	EXPECT_EQ(0u, k.color[0]);
+	EXPECT_EQ((unsigned)kPartOwnColors, k.flags);
+	ComputeApplySideColorKey(k, kSideKeyUpperColor, 0u, 0xabcdef);
+	EXPECT_EQ(ComputeUdmfColorKey(0xabcdef), k.color[0]);
+	ComputeApplySideColorKey(k, kSideKeyFlag, kPartOwnColors, 0);
+	EXPECT_EQ(0u, k.flags);
+	ComputeApplySideColorKey(k, kSideKeyAdd, 0u, 0x0000ff);
+	EXPECT_EQ(ComputeUdmfColorKey(0x0000ff), k.add);
+	EXPECT_EQ(0u, k.flags);
+	ComputeApplySideColorKey(k, kSideKeyFlag, kPartClampGradient, 1);
+	EXPECT_EQ((unsigned)kPartClampGradient, k.flags);
+}
+
+// [Doruk-Aksoy] An unclamped gradient spans the front sector, a clamped upper the two ceilings, a middle the back sector and a lower the two floors.
+TEST(UdmfKeysCompute, GradientPlanesFollowThePart)
+{
+	int p[2];
+	ComputeGradientPlanes(1, false, p);
+	EXPECT_EQ(kFrontCeiling, p[0]); EXPECT_EQ(kFrontFloor, p[1]);
+	ComputeGradientPlanes(0, true, p);
+	EXPECT_EQ(kFrontCeiling, p[0]); EXPECT_EQ(kBackCeiling, p[1]);
+	ComputeGradientPlanes(1, true, p);
+	EXPECT_EQ(kBackCeiling, p[0]); EXPECT_EQ(kBackFloor, p[1]);
+	ComputeGradientPlanes(2, true, p);
+	EXPECT_EQ(kBackFloor, p[0]); EXPECT_EQ(kFrontFloor, p[1]);
+}
