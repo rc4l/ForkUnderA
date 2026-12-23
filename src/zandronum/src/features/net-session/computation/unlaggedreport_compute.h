@@ -50,6 +50,8 @@ struct ShotLog
 {
 	std::deque<UnlaggedShot> shots;
 	int next = 1;
+	// [Kaori-Chani] The move commands that ran second in their tic on a server.
+	int secondMoves = 0;
 };
 
 enum { kShotsKept = 128 };

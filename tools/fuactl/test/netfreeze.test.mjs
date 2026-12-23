@@ -9,7 +9,7 @@ import { FREEZER, CLOCK, MARK, BALL, CANARY, LOCAL_CANARY, CLOCK_ED, GUNNER_ED, 
   HELD_TICS, BALL_SPEED, FLIGHT_TICS, HANG_TICS, STEADY_TICS, RUN_SLACK, SUM_SLACK, PHASE_SLACK,
   HANG_SLACK, ROOM, DECORATE, SCRIPTS, STRINGS, CONFIGS, watchScript, buildFreezeMap,
   buildFreezePk3, runsOf, phasesOf, frozenTics, phaseGap, serverFaults, runFaults, hangFaults,
-  walkFaults }
+  hangFigure, walkFaults }
   from "../scenarios/netfreeze.mjs";
 
 const section = (name) => {
@@ -110,6 +110,8 @@ test("a hanging ball stands where the server's does", () => {
   assert.deepEqual(hangFaults([[144 + HANG_SLACK], [143, 600]], server), []);
   assert.match(hangFaults([[284], [144, 600]], server)[0], /freeze 1: a ball hangs 140\.0 units/);
   assert.match(hangFaults([[144], [600]], server)[0], /freeze 2: it shows 1 balls, not .* 2/);
+  assert.equal(hangFigure([[144], [134, 601]], server), 10);
+  assert.equal(hangFigure([[144], [600]], server), null);
 });
 
 test("the walk comes out of the freezes at the phase it went in", () => {
@@ -129,4 +131,5 @@ test("the seats are a freezer and two watchers, on the legacy commands and at le
     c.serverCvars.fua_snap_nolegacy, c.lag]), [["legacy", 0, 0, undefined],
     ["snap3", 1, 3, undefined], ["snap3ping100", 1, 3, "100,100"]]);
   for (const c of CONFIGS) assert.deepEqual([c.players, c.observers], [2, 1]);
+  assert.deepEqual(CONFIGS.map((c) => !!c.control), [true, false, false]);
 });

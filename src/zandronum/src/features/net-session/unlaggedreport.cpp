@@ -24,8 +24,9 @@ ShotLog g_log;
 bool g_armed = false;
 
 // [rc4l] Every other player in the game where the shot found them, and where they were at its tic once restored.
-// [Kaori-Chani] And the angle and pitch it fired at.
-UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch)
+// [Kaori-Chani] And the angle and pitch it fired at; `drawn`, a client's, gives each one's actor.
+UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch,
+	AActor *(*drawn)(int))
 {
 	UnlaggedShot s;
 	s.angle = ANGLE2DBL(angle);
@@ -36,7 +37,8 @@ UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch)
 	for (int i = 0; i < MAXPLAYERS; i++)
 	{
 		if (!playeringame[i] || i == s.shooter || players[i].mo == NULL || players[i].bSpectating) continue;
-		const AActor *mo = players[i].mo;
+		const AActor *mo = (drawn != NULL) ? drawn(i) : players[i].mo;
+		if (mo == NULL) continue;
 		ShotPlayer p;
 		p.player = i;
 		p.x = FIXED2DBL(mo->x);
@@ -92,7 +94,7 @@ std::vector<ShotNear> NearShot(const AActor *shooter, angle_t angle, fixed_t ran
 void NoteServerShot(AActor *shooter, AActor *hit, angle_t angle, int pitch, fixed_t range)
 {
 	if (!zx::net::IsServer() || shooter == NULL || shooter->player == NULL) return;
-	UnlaggedShot s = ShotBy(shooter, UNLAGGED_IsReconciled(), angle, pitch);
+	UnlaggedShot s = ShotBy(shooter, UNLAGGED_IsReconciled(), angle, pitch, NULL);
 	s.near = NearShot(shooter, angle, range, OwnNetID);
 	s.hitPlayer = (hit != NULL && hit->player != NULL) ? (int)(hit->player - players) : -1;
 	s.traced = true;
@@ -107,10 +109,15 @@ void NoteClientTrace(AActor *shooter, int hitNetId, angle_t angle, fixed_t range
 	ComputeNoteTrace(g_log, hitNetId, NearShot(shooter, angle, range, idOf));
 }
 
-void NoteClientShot(AActor *shooter, angle_t angle, int pitch)
+void NoteClientShot(AActor *shooter, angle_t angle, int pitch, AActor *(*drawn)(int))
 {
 	if (!zx::net::IsClient() || shooter == NULL || shooter->player == NULL || shooter->player != &players[consoleplayer]) return;
-	ComputeLogShot(g_log, ShotBy(shooter, false, angle, pitch));
+	ComputeLogShot(g_log, ShotBy(shooter, false, angle, pitch, drawn));
+}
+
+void NoteSecondMove()
+{
+	++g_log.secondMoves;
 }
 
 }} // namespace zx::netsession

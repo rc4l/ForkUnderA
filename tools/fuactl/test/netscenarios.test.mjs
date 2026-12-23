@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readWad, readPk3 } from "../src/udmf.mjs";
 import { buildNetSyncWad, serverChanged, AFTER as SYNC_AFTER, CONFIGS as SYNC_CONFIGS } from "../scenarios/netsync.mjs";
-import { buildUnlaggedHitWad, shotOffsets, judgeUnlagged, OFFSET_BAR, CONFIGS as HIT_CONFIGS } from "../scenarios/unlaggedhit.mjs";
+import { buildUnlaggedHitWad, shotOffsets, judgeUnlagged, strafeAt, threadedTics, machineFaults,
+  OFFSET_BAR, ROOM_DEPTH, STROLLER_Y, JITTER_MS, CONFIGS as HIT_CONFIGS }
+  from "../scenarios/unlaggedhit.mjs";
 import { buildNetBroadcastWad, judgeBroadcast } from "../scenarios/netbroadcast.mjs";
 import { buildWadDownloadWad, judgeDownloads, CONFIGS as DL_CONFIGS } from "../scenarios/waddownload.mjs";
 
@@ -15,9 +17,18 @@ test("the netgame scenarios' maps build with the scripts that change them", () =
   assert.deepEqual(lumpNames(buildWadDownloadWad()), ["MAP01", "TEXTMAP", "ENDMAP"]);
   assert.deepEqual(DL_CONFIGS.map((c) => [c.players, c.downloaders]), [[0, 1], [0, 2]]);
   const text = readWad(buildUnlaggedHitWad())[1].data.toString("latin1");
-  assert.equal((text.match(/type = [123];/g) || []).length, 3, "the three players' starts");
+  assert.equal((text.match(/type = [1234];/g) || []).length, 4, "the four players' starts");
   assert.ok(SYNC_CONFIGS.some((c) => c.loss) && SYNC_CONFIGS.some((c) => c.lag));
-  assert.ok(HIT_CONFIGS.every((c) => c.serverCvars.teamdamage === 1 && c.players === 2 && c.observers === 1));
+  assert.ok(HIT_CONFIGS.every((c) => c.serverCvars.teamdamage === 1 && c.players === 3
+    && c.observers === 1));
+  // [Kaori-Chani] Each link inline and threaded at level 3, the first two on the legacy commands.
+  const facts = HIT_CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap_nolegacy, !!c.threaded]);
+  assert.deepEqual(facts, [
+    ["legacylan", 0, false], ["legacyping100", 0, false], ["snap3lan", 3, false],
+    ["snap3ping100", 3, false], ["snap3jitter", 3, false], ["snap3lanthreaded", 3, true],
+    ["snap3ping100threaded", 3, true], ["snap3jitterthreaded", 3, true]]);
+  assert.ok(JITTER_MS > 2 * 1000 / 35, "a held packet waits past two of the server's tics");
+  assert.ok(HIT_CONFIGS.every((c) => !!c.jitter === !!c.secondMoves));
 });
 
 const sector = (i, extra = {}) => ({ i, floor: 0, ceiling: 256, light: 192, color: 0xffffff, floorTex: "FLOOR4_8", ceilingTex: "CEIL3_5", ...extra });
@@ -55,6 +66,37 @@ test("unlaggedhit passes close shots on both sides and fails each thing that bre
   assert.match(judgeUnlagged("x", { offsets, serverShots: 12, clientShots: 6, observerHealth: 70, serverHealth: 70 }).line, /server counted 12 shots and the shooter 6/);
   assert.match(judgeUnlagged("x", { offsets, serverShots: 6, clientShots: 6, observerHealth: 100, serverHealth: 70 }).line, /observer holds the target at 100 health, the server at 70/);
   assert.match(judgeUnlagged("x", { offsets: offsets.slice(0, 2), serverShots: 2, clientShots: 2, observerHealth: 1, serverHealth: 1 }).line, /only 2 shots matched/);
+});
+
+test("unlaggedhit holds the second player to the bar, and each machine to its config", () => {
+  const at = (rewound) => Array.from({ length: 6 }, () => ({ rewound, present: 9, back: 2 }));
+  const base = { offsets: at(1), serverShots: 6, clientShots: 6, observerHealth: 9,
+    serverHealth: 9 };
+  assert.match(judgeUnlagged("x", { ...base, stroller: at(0.5) }).line,
+    /^PASS x: .*the second player's p50 0\.50 p90 0\.50 max 0\.50/);
+  const far = judgeUnlagged("x", { ...base, stroller: at(OFFSET_BAR + 1), extra: ["a fault"] });
+  assert.match(far.line, /^FAIL x: a fault; the second player sat 3\.0 units/);
+  assert.equal(judgeUnlagged("x", { ...base, stroller: [] }).failed, 1, "no shot saw them");
+  assert.match(judgeUnlagged("x", { ...base, stroller: at(9), holdStroller: false }).line,
+    /^PASS x: .*the second player's p50 9\.00/);
+  assert.equal(threadedTics("game thread: 41 tics on its own thread, 0 frames held"), 41);
+  assert.equal(threadedTics("unknown command"), null);
+  assert.deepEqual(machineFaults({}, 0, 0), []);
+  assert.deepEqual(machineFaults({}, null, 0), [], "a public build has no such report");
+  assert.deepEqual(machineFaults({ threaded: true, secondMoves: true }, 30, 4), []);
+  assert.match(machineFaults({ threaded: true }, 0, 0)[0], /no tic on its game thread/);
+  assert.match(machineFaults({ threaded: true }, null, 0)[0], /no tic on its game thread/);
+  assert.match(machineFaults({}, 12, 0)[0], /ran 12 tics/);
+  assert.match(machineFaults({ secondMoves: true }, 0, 0)[0], /no two move commands/);
+});
+
+test("unlaggedhit's target never rests, and its second player starts as the target runs", () => {
+  const quarters = [...Array(16).keys()];
+  assert.deepEqual(quarters.slice(0, 8).map((q) => strafeAt(q, false)),
+    [...Array(4).fill("moveleft"), ...Array(4).fill("moveright")]);
+  assert.deepEqual(quarters.filter((q) => strafeAt(q, true) === null), [0, 4, 8, 12]);
+  // [Kaori-Chani] A second's strafe at the fastest side speed stays under 512 units.
+  assert.ok((STROLLER_Y - 512 > 512 + 64) && (ROOM_DEPTH - STROLLER_Y >= 512));
 });
 
 test("netbroadcast passes when the observer saw it all and names each miss", () => {

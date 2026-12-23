@@ -66,7 +66,8 @@ std::string ComputeShotJson(const UnlaggedShot &shot)
 
 std::string ComputeShotLogJson(const ShotLog &log, const char *role)
 {
-	std::string s = std::string("{\"role\":\"") + role + "\",\"shots\":[";
+	std::string s = std::string("{\"role\":\"") + role + "\",\"secondMoves\":"
+		+ std::to_string(log.secondMoves) + ",\"shots\":[";
 	for (size_t i = 0; i < log.shots.size(); i++) s += (i ? "," : "") + ComputeShotJson(log.shots[i]);
 	return s + "]}";
 }

@@ -106,6 +106,7 @@
 #include "m_random.h"
 #include "features/net-session/computation/dumpfilter_compute.h"   // [KI] the sv_dumppackets decisions
 #include "features/net-session/computation/movebuffer_compute.h"   // [rc4l] ComputeMoveArrival
+#include "features/net-session/unlaggedreport.h"   // [Kaori-Chani] NoteSecondMove
 #include "features/net-session/computation/floodcheck_compute.h"   // [rc4l] ComputeTimeInstancesFlood
 #include "features/net-transport/computation/ownsocket_compute.h"   // [Doruk-Aksoy] ComputeFromOwnSocket
 #include "features/net-session/computation/reliablekeepalive_compute.h"   // [Doruk-Aksoy] ComputeReliableKeepalive
@@ -6364,6 +6365,7 @@ bool ClientMoveCommand::process( const ULONG clientIndex ) const
 			// We already processed a movement command this tic.
 			if ( client->lLastMoveTickProcess == gametic )
 			{
+				zx::netsession::NoteSecondMove( );
 				// [Leo] We have no choice left but to tick the body now.
 				player->mo->Tick( );
 

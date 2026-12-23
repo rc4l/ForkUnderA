@@ -1338,7 +1338,8 @@ Twenty-one files call this header:
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
   tracer's, which pass only a mirror with a legacy copy.
 - `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands
-  `fua_unlagged_report` the hit's snapshot id; `MissilePassesOwnCopy` in `PIT_CheckThing`'s
+  `fua_unlagged_report` the hit's snapshot id, and `DrawnPlayerActor`, by which the report places
+  the other players; `MissilePassesOwnCopy` in `PIT_CheckThing`'s
   shooter test, only for a hidden copy.
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;

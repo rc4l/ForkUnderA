@@ -6,9 +6,12 @@ shooter's own client held them.
 - `fua_unlagged_report [reset]` prints the shots kept as JSON (`ComputeShotLogJson`). On a server each shot
   holds the tic it ran in, the tic unlagged rewound to, whom it hit and every other player where the trace
   met them (rewound) and where they were (`restorePos`); on a client, its own shots with the other players
-  where it held them. Shots are numbered from the last reset on each side, so a scenario matches them one by
-  one (`tools/fuactl/scenarios/unlaggedhit.mjs`). Each shot also says whether that side traced it and the network id
-  of the actor its trace hit (`traced`, `hitNetId`): a server always traces, a client only to predict puffs
+  where it held them: at snapshot level 3 their mirrors, which it draws and traces against
+  (`DrawnPlayerActor`, which `P_LineAttack` hands in), below it their pawns. `secondMoves` counts a
+  server's move commands that ran second in their tic since the reset (`NoteSecondMove`). Shots are
+  numbered from the last reset on each side, so a scenario matches them one by one
+  (`tools/fuactl/scenarios/unlaggedhit.mjs`). Each shot also says whether that side traced it and
+  the network id of the actor its trace hit (`traced`, `hitNetId`): a server always traces, a client only to predict puffs
   (`cl_clientsidepuffs`), so `farhitscan` can set a client's trace against its server's at 6,400 units and more.
   Each shot also gives the trace's angle and pitch in degrees, and once a reset has armed the log,
   every shootable actor with a net id within 64 units of its line on the map's plane (`near`: `id`,
@@ -50,7 +53,8 @@ counted by `net-roles-through-the-session` (`tools/boundary-rules.json`) and may
   reliable `SERVERCOMMANDS_Nothing` to a client that got no reliable packet for a second, whose sequence reveals a
   lost last one that a quiet map would never follow; `tools/fuactl/scenarios/nettailloss.mjs`'s legacy configs)
   with its `_test.cpp`.
-- `unlaggedreport.{h,cpp}` (`NoteServerShot`, `NoteClientShot`, `NoteClientTrace`, the command).
+- `unlaggedreport.{h,cpp}` (`NoteServerShot`, `NoteClientShot`, `NoteClientTrace`,
+  `NoteSecondMove`, the command).
 - `netrole.h` (the role queries, inline).
 - `syncedcvars.{h,cpp}` (`SyncedCVar`, `SendSyncedCVar`, `SendSyncedCVarsTo`): a server cvar a client's own simulation
   reads registers here and goes out through `SERVERCOMMANDS_SetCVar` when it changes and to each joiner, so game
@@ -77,6 +81,8 @@ counted by `net-roles-through-the-session` (`tools/boundary-rules.json`) and may
 - `sv_main.cpp` `SERVER_SendFullUpdate` sends a joiner each hurt or dead actor's health, which it held at
   spawn health, and the exact place of each thing resting between whole units, where its spawn had rounded
   it (`netsync`'s late joiner and a dropped clip).
+- `sv_main.cpp` `ClientMoveCommand::process`: `NoteSecondMove` before a second command of a tic
+  ticks the body.
 - `sv_commands.cpp` `SERVERCOMMANDS_SpawnThing` sends the exact spawn for a thing whole units would move
   (`ComputeSpawnRoundsPosition`), where each dropped clip sat a unit off on every client (`netmapchange`).
 - `p_interaction.cpp` `AActor::Die`: a monster's death goes out with where it died and which way it faced,

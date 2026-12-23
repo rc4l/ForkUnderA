@@ -238,6 +238,13 @@ export function hangFaults(balls, server) {
   });
 }
 
+// [Kaori-Chani] The most units a client's balls hang off the server's, over both freezes, or null
+// where it shows another number of them: the control's figure, reported and not judged.
+export function hangFigure(balls, server) {
+  if (server.some((want, k) => balls[k].length !== want.length)) return null;
+  return Math.max(0, ...server.flatMap((want, k) => want.map((x, i) => Math.abs(balls[k][i] - x))));
+}
+
 // [Kaori-Chani] A client's walk: the marks before the freezes and after them at one phase of its
 // level's own tics, by the medians, as a walk that ran on through a freeze comes out at another.
 export function walkFaults(before, after) {
@@ -260,7 +267,7 @@ const ballsOf = async (c) => (await actorRows(c, { all: true, mirrors: true }))
 // [Kaori-Chani] Two seats are players, so the first is named for the freezer it picks up.
 const seat = (set, m) => (m === set.clients[0] ? "the freezer's own client" : who(m));
 
-export async function judgeNetplay(set, label) {
+export async function judgeNetplay(set, label, { config = {} } = {}) {
   const sc = set.server.c, all = [set.server, ...set.clients];
   const froms = new Map(all.map((m) => [m, readEngineLog(m.inst).length]));
   const logOf = (m) => readEngineLog(m.inst).slice(froms.get(m));
@@ -282,23 +289,27 @@ export async function judgeNetplay(set, label) {
   const named = [];
   for (const m of set.clients) {
     const text = logOf(m), runs = runsOf(text);
-    faults.push(...[...runFaults(runs, want), ...hangFaults(balls.get(m), balls.get(set.server)),
+    const hung = [balls.get(m), balls.get(set.server)];
+    faults.push(...[...runFaults(runs, want), ...(config.control ? [] : hangFaults(...hung)),
       ...walkFaults(before.get(m), phasesOf(text).slice(marks.get(m)))]
       .map((f) => `${seat(set, m)}: ${f}`));
-    named.push(`${seat(set, m)} ${runs.length}/${frozenTics(runs)}`);
+    const off = hangFigure(...hung);
+    named.push(`${seat(set, m)} ${runs.length}/${frozenTics(runs)}, balls `
+      + (off === null ? "miscounted" : `${off.toFixed(1)} units off`));
   }
   const r = result(label, faults, "each client's level froze and blinked by the server's tics, and "
-    + "its ball and its clock's walk kept to them");
+    + `${config.control ? "" : "its ball and "}its clock's walk kept to them`);
   named.unshift(`the server ${want.length}/${frozenTics(want)}`);
-  return { ...r, line: `${r.line}; runs/frozen tics: ${named.join(", ")}` };
+  return { ...r, line: `${r.line}; runs/frozen tics: ${named.join("; ")}` };
 }
 
 // [Kaori-Chani] The freezer's own client, another player's and an observer's, on the legacy
-// commands and at level 3, there on a LAN and at 100 ms.
+// commands and at level 3, there on a LAN and at 100 ms. Legacy is the control, whose client may
+// carry a ball on past the freeze, so its balls are reported and not judged.
 const seats = { players: 2, observers: 1 };
 const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
 export const CONFIGS = [
-  { name: "legacy", ...seats, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "legacy", ...seats, control: true, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", ...seats, serverCvars: level3 },
   { name: "snap3ping100", ...seats, lag: "100,100", serverCvars: level3 },
 ];

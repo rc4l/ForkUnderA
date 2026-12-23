@@ -19,8 +19,12 @@ namespace zx { namespace netsession {
 void NoteServerShot(AActor *shooter, AActor *hit, angle_t angle, int pitch, fixed_t range);
 
 // [rc4l] A client's own hitscan, with where it found the other players.
-// [Kaori-Chani] Also the angle and pitch it fired at.
-void NoteClientShot(AActor *shooter, angle_t angle, int pitch);
+// [Kaori-Chani] Also the angle and pitch it fired at; `drawn` gives the actor this client draws for
+// a player, a mirror at level 3, as net-session holds no mirror itself.
+void NoteClientShot(AActor *shooter, angle_t angle, int pitch, AActor *(*drawn)(int));
+
+// [Kaori-Chani] A server's second move command of one player's in one tic, counted for the report.
+void NoteSecondMove();
 
 // [rc4l] A client's own trace of the shot NoteClientShot logged, which it runs only to predict puffs (cl_clientsidepuffs), and the actor it hit.
 // [Kaori-Chani] The hit by the id the caller resolved, a mirror's snapshot id, -1 for no actor.

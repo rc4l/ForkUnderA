@@ -106,10 +106,13 @@ TEST(ComputeNoteTrace, TheLatestShotTakesWhatItsTraceHit)
 TEST(ComputeShotLogJson, TheRoleAndEveryShot)
 {
 	ShotLog log;
-	EXPECT_EQ("{\"role\":\"server\",\"shots\":[]}", ComputeShotLogJson(log, "server"));
+	EXPECT_EQ("{\"role\":\"server\",\"secondMoves\":0,\"shots\":[]}",
+		ComputeShotLogJson(log, "server"));
+	log.secondMoves = 7;
 	ComputeLogShot(log, UnlaggedShot());
 	ComputeLogShot(log, UnlaggedShot());
 	const std::string json = ComputeShotLogJson(log, "client");
-	EXPECT_EQ(0u, json.find("{\"role\":\"client\",\"shots\":[{\"n\":1,"));
+	EXPECT_EQ(0u, json.find("{\"role\":\"client\",\"secondMoves\":7,\"shots\":[{"
+		"\"n\":1,"));
 	EXPECT_NE(std::string::npos, json.find("]},{\"n\":2,"));
 }
