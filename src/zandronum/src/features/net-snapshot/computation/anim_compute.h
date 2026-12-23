@@ -638,6 +638,66 @@ inline bool ComputeMsReaches(State from, int ticsLeft, State to, int budget, con
 	return false;
 }
 
+// [Doruk-Aksoy] Whether A_Die can kill an actor, as P_DamageMobj returns before DMG_FORCED for one neither shootable nor vulnerable, already dead, or spectral (A_Die passes no inflictor).
+inline bool ComputeMsCouldDie(bool shootable, bool vulnerable, int health, bool spectral)
+{
+	return (shootable || vulnerable) && (health > 0) && !spectral;
+}
+
+// [Doruk-Aksoy] Whether a mirror leaving cur for next walks past a death only the server runs (ops.Dies): cur's own, or a zero-tic one in next's chain that SetState would pass.
+template <typename State, typename Ops>
+inline bool ComputeMsDiesBefore(State cur, State next, const Ops & ops)
+{
+	if ((cur != State()) && ops.Dies(cur))
+		return true;
+	State p = next;
+	for (unsigned int n = 0; (n < 64) && (p != State()); ++n, p = ops.Next(p))
+	{
+		if (ops.Timed(p))
+			return false;
+		if (ops.Dies(p))
+			return true;
+	}
+	return false;
+}
+
+// [Doruk-Aksoy] The jump targets a branching reach follows at one synced draw, and the draws deep it follows them.
+static const int SNAP_MS_BRANCH_TARGETS = 8;
+static const int SNAP_MS_BRANCH_DEPTH = 2;
+
+// [Doruk-Aksoy] Whether p, entered spent tics in, leads to `to` within budget, each synced draw's targets (ops.Targets) entered on its tic, steps shared under 64.
+template <typename State, typename Ops>
+inline bool ComputeMsBranchWalk(State p, int spent, State to, int budget, const Ops & ops, int depth, int & steps)
+{
+	for (; steps < 64; ++steps)
+	{
+		if ((p == State()) || (spent > budget))
+			return false;
+		if (p == to)
+			return true;
+		State targets[SNAP_MS_BRANCH_TARGETS];
+		const int n = (depth > 0) ? ops.Targets(p, targets, SNAP_MS_BRANCH_TARGETS) : 0;
+		for (int k = 0; k < n; ++k)
+			if (ComputeMsBranchWalk(targets[k], spent, to, budget, ops, depth - 1, ++steps))
+				return true;
+		if (ops.Tics(p) < 0)
+			return false;
+		spent += ops.Tics(p);
+		p = ops.Next(p);
+	}
+	return false;
+}
+
+// [Doruk-Aksoy] ComputeMsReaches through the states a synced draw on the way may jump to, which a mirror that drew as the server did walks on from.
+template <typename State, typename Ops>
+inline bool ComputeMsReachesBranching(State from, int ticsLeft, State to, int budget, const Ops & ops)
+{
+	if ((from == State()) || (ticsLeft < 0))
+		return false;
+	int steps = 0;
+	return ComputeMsBranchWalk(ops.Next(from), ticsLeft, to, budget, ops, SNAP_MS_BRANCH_DEPTH, steps);
+}
+
 // [Kaori-Chani] The tic a mirror in from, ticsLeft at clock, leaves `to` on its own walk, states
 // between at their scaled tics; -1 past budget tics, an endless or random state, or the steps.
 template <typename State, typename Ops>

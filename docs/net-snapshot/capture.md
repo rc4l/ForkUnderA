@@ -414,6 +414,9 @@ Mirror spawns (the client reads these too):
   3.3 client ran on its own copy with no server send, and a mirror runs to gate its own effects. It
   reads a frame's own action only, so a block of checks alone is no action frame; a check in a
   block a mirror runs for its spawners or synced `A_Jump` runs there (`MirrorRunsCall`).
+- `IsServerDeathState`: a frame whose action is `A_Die`, which returns at once on a client, so a
+  mirror's walk holds there for the death's record (`ComputeMsDiesBefore`). It reads a frame's own
+  action only, as `IsMirrorCheckState` does.
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action;
