@@ -233,10 +233,12 @@ export function serverFaults(lane, fired, fast = false) {
 
 // [Kaori-Chani] A client's script faults in a lane, each argument once per shot and none past a
 // jump, on a lossy link a jump's branch alone, whose loss can cost a shot its frames. A control
-// shows the scripts run there at all, its counts reported.
+// shows the scripts run there at all, its counts reported, and a jump's branch alone too, as legacy
+// told of a jump at once puts the layer there past what Fire ran before it.
 export function scriptFaults(lane, fired, runs, { control = false, loss = "" } = {}) {
   const faults = [];
-  for (const arg of loss ? lane.branch ?? [] : lane.args) {
+  const args = loss ? lane.branch ?? [] : (control && lane.branch) || lane.args;
+  for (const arg of args) {
     const n = runs[arg] || 0;
     if (control ? n > 0 : n === fired) continue;
     faults.push(`ran the ${RUNS[arg]} script ${n} times for ${fired} ${lane.name} shots`);

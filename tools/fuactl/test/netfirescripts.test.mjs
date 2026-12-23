@@ -29,6 +29,9 @@ test("a script past a jump the server took is a fault, but the control's is its 
   assert.deepEqual(scriptFaults(jump, 5, { 10: 5, 11: 2, 12: 5, 13: 5 }),
     ["ran the head jump's untaken script 2 times, where the server jumped"]);
   assert.deepEqual(scriptFaults(jump, 5, { 10: 9, 11: 5, 12: 5, 13: 5 }, { control: true }), []);
+  assert.deepEqual(scriptFaults(jump, 5, { 12: 5, 13: 5 }, { control: true }), []);
+  assert.deepEqual(scriptFaults(jump, 5, { 10: 5, 11: 5, 12: 5 }, { control: true }),
+    ["ran the head jump's branch state script 0 times for 5 head jump shots"]);
 });
 
 test("a lossy link is judged on the branches of the weapon's own jumps alone", () => {
