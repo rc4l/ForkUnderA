@@ -1594,6 +1594,17 @@ public:
 					Flag(sec->Flags, SECF_NOATTACK, key);
 					continue;
 
+				// [Doruk-Aksoy] features/udmf-keys: UZDoom's material colours, coloradd_walls in the walltop slot as UZDoom keeps it.
+				case NAME_Color_Floor:		sec->SpecialColors[zx::udmfkeys::kColorFloor] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Ceiling:	sec->SpecialColors[zx::udmfkeys::kColorCeiling] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Walltop:	sec->SpecialColors[zx::udmfkeys::kColorWallTop] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Wallbottom:	sec->SpecialColors[zx::udmfkeys::kColorWallBottom] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Sprites:	sec->SpecialColors[zx::udmfkeys::kColorSprites] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Floor:	sec->AdditiveColors[zx::udmfkeys::kColorFloor] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Ceiling:	sec->AdditiveColors[zx::udmfkeys::kColorCeiling] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Walls:	sec->AdditiveColors[zx::udmfkeys::kColorWallTop] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Sprites:	sec->AdditiveColors[zx::udmfkeys::kColorSprites] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+
 				// [Doruk-Aksoy] features/sector-glow: UZDoom's, a colour as given (-1 none) and a height.
 				case NAME_Floorglowcolor:
 					sec->planes[sector_t::floor].GlowColor = (DWORD)CheckInt(key);

@@ -38,6 +38,39 @@ double ComputeUdmfMoveFactor(double factor);
 // [Doruk-Aksoy] A line marked walking refuses a cross by anything off the ground, unless it stands on another thing.
 bool ComputeWalkingCrossRefused(bool crossActivation, bool walkingLine, bool aboveFloor, bool onThing);
 
+// [Doruk-Aksoy] A sector's UDMF colour slots in UZDoom's order, floor and ceiling being sector_t's own plane indices.
+enum { kColorFloor, kColorCeiling, kColorWallTop, kColorWallBottom, kColorSprites, kColorSlots };
+
+// [Doruk-Aksoy] A color_* or coloradd_* key's value as the sector holds it, alpha marking it set; a zeroed sector holds none.
+unsigned ComputeUdmfColorKey(int value);
+
+// [Doruk-Aksoy] The material colour a held slot multiplies by, 0xRRGGBB: white when unset.
+unsigned ComputeSpecialColor(unsigned held);
+
+// [Doruk-Aksoy] The colour a held slot adds, 0xRRGGBB: black when unset.
+unsigned ComputeAdditiveColor(unsigned held);
+
+// [Doruk-Aksoy] PalEntry::Modulate on color's rgb by 0xRRGGBB `by`, each channel scaled by by's out of 255, color's top byte kept.
+unsigned ComputeModulateColor(unsigned color, unsigned by);
+
+// [Doruk-Aksoy] A surface's material colours, 0xRRGGBB each: the top and bottom of its gradient (the same for none) and what it adds.
+struct SurfaceColors
+{
+	unsigned top, bottom, add;
+};
+
+// [Doruk-Aksoy] Whether the colours change a texel at all, so a surface without them keeps an empty tint slot.
+bool ComputeSurfaceColored(const SurfaceColors &c);
+
+// [Doruk-Aksoy] The colours as the piece's tint slot carries them: the three colours as exact integers in rgb, and -1 in alpha for one colour or -2 for a gradient.
+void ComputeSurfaceColorTint(const SurfaceColors &c, float tint[4]);
+
+// [Doruk-Aksoy] How far down a wall's gradient a point is, from its distance below the top plane and above the bottom one, as main.vp's gradientdist.z.
+float ComputeGradientFraction(float belowTop, float aboveBottom);
+
+// [Doruk-Aksoy] main.fp's getTexel colours on texel rgba under a tint slot, line for line with the scene shader's fuaSurfaceColor: add, then multiply by the colour at fraction.
+void ComputeSurfaceColorTexel(const float tint[4], float fraction, float rgba[4]);
+
 }} // namespace zx::udmfkeys
 
 #endif

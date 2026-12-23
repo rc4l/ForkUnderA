@@ -15,6 +15,12 @@ UDMF keys UZDoom reads that the loader dropped or misread, each brought to what 
 - sector `noattack` stops monsters in it starting a melee or missile attack, with UZDoom's bit (2048), which `Sector_ChangeFlags` sets too.
 - a thing placed dead (`health = 0`) dies a tic after the level is set up through the `DieFromSpawn` state, as UZDoom's does, not
   during the spawn, where its death special would run on a level not yet up.
+- sector `color_floor`, `color_ceiling`, `color_walltop`/`color_wallbottom` (a gradient down the walls when they differ),
+  `color_sprites` and `coloradd_floor`, `coloradd_ceiling`, `coloradd_walls`, `coloradd_sprites` colour each surface's texel
+  as UZDoom's `getTexel` does: the added colour first, then the material colour. Walls take the front sector's, flats their
+  plane's (a 3D floor face its model's, a height transfer its control sector's material colours), sprites, models, particles
+  and the weapon their sector's unless fullbright, and decals the wall's sprite colour. A surface with none keeps an empty
+  tint slot, so it draws as before at no cost; a sprite in a coloured sector leaves the tic stream and the packed sprite path.
 
 Every value is parsed by the server and each client from the same map, and map things reach clients as before, so no
 netcode changed. A map reset restores float user variables, `friendlyseeblocks` and a floated thing's NOGRAVITY, puts a
@@ -35,5 +41,10 @@ the start health a `health` factor gave it, and kills a thing placed dead again;
 - `g_game.cpp` `GAME_ResetActorUDMFValues`, `GAME_FinishResetSpawn`, `dobject.cpp` `DObject::ResetUserVars`,
   `features/actor-layout/mapresetstate.h`: the reset record's float user variables, `SavedSeeBlocks`, `SavedDiesAtSpawn`
   and the start health.
+- `r_defs.h` `sector_t::SpecialColors`/`AdditiveColors`; `features/fakeflat` `CopyColors`; `features/levelmesh` `BakeWallColors`
+  (`wallcache.cpp`), `BakeOnePlane` (`flatmesh.cpp`), the wall decal colour (`walldecals.cpp`) and `CaptureSurfaceColors`/
+  `CaptureSpriteColors` (`captureshading.cpp`); `features/sprites` `spritebuild.cpp` (sprites, models, particles, the tic stream's
+  `SpriteSectorColored`) and `pspritebuild.cpp` (weapon layers and HUD models); the scene shader's `fuaTexMode` and the 2D
+  shader through `fuaSurfaceColor` (`dgshared.h`).
 - `doomdata.h`: `SPAC_Walking`, `MTF_NOCOUNT`, `FMapThing::health` as a double and `friendlyseeblocks`; `r_defs.h`:
   `SECF_NOATTACK`; `namedef.h`: the key, namespace and state names.
