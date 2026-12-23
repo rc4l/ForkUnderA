@@ -4899,7 +4899,8 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 {
 	// [rc4l] features/net-session: fua_unlagged_report's record of a client's own shot, where it finds the other players.
 	// [Kaori-Chani] And the angle and pitch it fires at, each player where this client draws them.
-	zx::netsession::NoteClientShot( t1, angle, pitch, zx::netsnapshot::DrawnPlayerActor );
+	zx::netsession::NoteClientShot( t1, angle, pitch, zx::netsnapshot::DrawnPlayerActor,
+		zx::netsnapshot::ShownAtCommand );
 
 	// [BB] The only reason the client should try to execute P_LineAttack, is the online hitscan decal fix.
 	// [CK] And also predicted puffs and blood decals.

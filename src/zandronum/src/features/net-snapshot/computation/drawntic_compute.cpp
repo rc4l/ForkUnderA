@@ -310,4 +310,9 @@ void ComputeDrawnText(const SnapDrawnStats& s, char* text, unsigned int size)
 		s.toldOffMax);
 }
 
+fixed_t ComputeFrameBack(int commandTic, int frameTic, fixed_t frac)
+{
+	return (commandTic - frameTic + 1) * FRACUNIT - frac;
+}
+
 }} // namespace zx::netsnapshot

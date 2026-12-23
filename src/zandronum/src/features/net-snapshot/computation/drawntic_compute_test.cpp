@@ -412,3 +412,12 @@ TEST(SnapDrawnTic, AnEntryIsKeptOnceForAPlayerOtherThanTheShooter)
 	EXPECT_EQ(9, ComputeDrawnToldOf(t, -1));
 	EXPECT_EQ(9, ComputeDrawnToldOf(t, SNAP_DRAWN_PLAYERS));
 }
+
+// [Kaori-Chani] A frame shows the way into the last tic's places, so one at its end is none back.
+TEST(SnapDrawnTic, AFrameIsBackByWhatItHadLeftOfItsTicAndTheTicsSince)
+{
+	EXPECT_EQ(fixed_t(0), ComputeFrameBack(100, 100, FRACUNIT));
+	EXPECT_EQ(FRACUNIT, ComputeFrameBack(100, 100, 0));
+	EXPECT_EQ(FRACUNIT / 4, ComputeFrameBack(100, 100, 3 * FRACUNIT / 4));
+	EXPECT_EQ(3 * FRACUNIT / 2, ComputeFrameBack(100, 99, FRACUNIT / 2));
+}

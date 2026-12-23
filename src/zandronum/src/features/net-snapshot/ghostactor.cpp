@@ -2663,6 +2663,19 @@ static double g_drawnTic = 0.0;
 static SnapDrawnStats g_drawnStats;
 static_assert(MAXPLAYERS <= SNAP_DRAWN_PLAYERS, "a player the move command can't tell of");
 
+// [Kaori-Chani] When the last frame was drawn and the places it showed, and those the newest
+// command was built after, as frames go on beside its tic on the game thread.
+struct GhostFrameShown
+{
+	bool	bFrame;
+	int		tic;
+	fixed_t	frac;
+	bool	bHave[MAXPLAYERS];
+	fixed_t	at[MAXPLAYERS][3];
+};
+static GhostFrameShown g_frameShown, g_commandShown;
+static fixed_t g_commandBack = 0;
+
 void zx::netsnapshot::GhostClearAll()
 {
 	// [Kaori-Chani] The mirrors cleared are new input, so GhostFrame's next run makes them again.
@@ -2671,6 +2684,7 @@ void zx::netsnapshot::GhostClearAll()
 	BumpGhostFull();
 	ghost_ClearPassLists();
 	g_bDrawnHave = false;
+	g_frameShown = GhostFrameShown();
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
@@ -3245,8 +3259,35 @@ static void ghost_NoteDrawn()
 		ComputeDrawnCount(g_drawnStats, fit, newest);
 }
 
+void zx::netsnapshot::NoteShownFrame(int tic, fixed_t frac)
+{
+	g_frameShown = GhostFrameShown();
+	g_frameShown.bFrame = true;
+	g_frameShown.tic = tic;
+	g_frameShown.frac = frac;
+}
+
+void zx::netsnapshot::NoteShownPlayer(int player, const fixed_t at[3])
+{
+	g_frameShown.bHave[player] = true;
+	for (int a = 0; a < 3; ++a)
+		g_frameShown.at[player][a] = at[a];
+}
+
+bool zx::netsnapshot::ShownAtCommand(int player, fixed_t at[3], fixed_t& back)
+{
+	back = g_commandBack;
+	if ((player < 0) || (player >= MAXPLAYERS) || (g_commandShown.bHave[player] == false))
+		return false;
+	for (int a = 0; a < 3; ++a)
+		at[a] = g_commandShown.at[player][a];
+	return true;
+}
+
 SnapDrawnTold zx::netsnapshot::DrawnTics(int echoTic)
 {
+	g_commandShown = g_frameShown;
+	g_commandBack = ComputeFrameBack(gametic, g_commandShown.tic, g_commandShown.frac);
 	if (g_bDrawnHave == false)
 		return SnapDrawnTold();
 	const SnapDrawnTold told = ComputeDrawnTell(echoTic, g_drawnTic, g_drawnPlayers, g_drawnCount);

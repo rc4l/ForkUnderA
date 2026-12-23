@@ -182,6 +182,10 @@ void ComputeDrawnCountTold(SnapDrawnStats& s, const SnapDrawnEntry* e, unsigned 
 // [Kaori-Chani] The counts as fua_csnap_drawn prints them.
 void ComputeDrawnText(const SnapDrawnStats& s, char* text, unsigned int size);
 
+// [Kaori-Chani] The tics from a frame drawn `frac` of the way through the tic that ended as
+// `frameTic` began to the start of `commandTic`'s command.
+fixed_t ComputeFrameBack(int commandTic, int frameTic, fixed_t frac);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_DRAWNTIC_COMPUTE_H__

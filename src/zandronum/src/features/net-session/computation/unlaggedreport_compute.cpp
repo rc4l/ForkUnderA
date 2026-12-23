@@ -26,12 +26,17 @@ void ComputeLogShot(ShotLog &log, UnlaggedShot shot)
 	while (log.shots.size() > (size_t)kShotsKept) log.shots.pop_front();
 }
 
-void ComputeNoteTrace(ShotLog &log, int hitNetId, const std::vector<ShotNear> &near)
+void ComputeNoteTrace(ShotLog &log, int hitNetId, const std::vector<ShotNear> &near,
+	const double from[3])
 {
 	if (log.shots.empty()) return;
 	log.shots.back().traced = true;
 	log.shots.back().hitNetId = hitNetId;
 	log.shots.back().near = near;
+	log.shots.back().from = true;
+	log.shots.back().fromX = from[0];
+	log.shots.back().fromY = from[1];
+	log.shots.back().fromZ = from[2];
 }
 
 bool ComputeShotNear(double ox, double oy, double angleDeg, double range, double x, double y)
@@ -41,6 +46,13 @@ bool ComputeShotNear(double ox, double oy, double angleDeg, double range, double
 	const double along = (dx * cos(a)) + (dy * sin(a));
 	const double across = fabs((dy * cos(a)) - (dx * sin(a)));
 	return (along >= 0.0) && (along <= range) && (across <= (double)kShotNearReach);
+}
+
+// [Kaori-Chani] A place's three members, named by one letter and the axis.
+static std::string Place(char name, double x, double y, double z)
+{
+	const std::string key = std::string(",\"") + name;
+	return key + "x\":" + Num(x) + key + "y\":" + Num(y) + key + "z\":" + Num(z);
 }
 
 std::string ComputeShotJson(const UnlaggedShot &shot)
@@ -53,9 +65,20 @@ std::string ComputeShotJson(const UnlaggedShot &shot)
 		const ShotPlayer &p = shot.players[i];
 		s += (i ? ",{\"p\":" : "{\"p\":") + std::to_string(p.player) + ",\"x\":" + Num(p.x) + ",\"y\":" + Num(p.y) + ",\"z\":" + Num(p.z) +
 			",\"px\":" + Num(p.presentX) + ",\"py\":" + Num(p.presentY)
-			+ ",\"pz\":" + Num(p.presentZ) + ",\"drawn\":" + Num(p.drawnTic) + "}";
+			+ ",\"pz\":" + Num(p.presentZ) + ",\"drawn\":" + Num(p.drawnTic);
+		if (p.shown)
+			s += Place('s', p.shownX, p.shownY, p.shownZ);
+		s += "}";
 	}
-	s += "],\"angle\":" + Num(shot.angle) + ",\"pitch\":" + Num(shot.pitch) + ",\"near\":[";
+	s += "]";
+	if (shot.shownBack >= 0)
+		s += ",\"back\":" + Num(shot.shownBack);
+	if (shot.own)
+		s += Place('o', shot.ownX, shot.ownY, shot.ownZ);
+	s += Place('b', shot.bodyX, shot.bodyY, shot.bodyZ);
+	if (shot.from)
+		s += Place('t', shot.fromX, shot.fromY, shot.fromZ);
+	s += ",\"angle\":" + Num(shot.angle) + ",\"pitch\":" + Num(shot.pitch) + ",\"near\":[";
 	for (size_t i = 0; i < shot.near.size(); i++)
 	{
 		const ShotNear &a = shot.near[i];

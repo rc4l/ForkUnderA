@@ -147,6 +147,13 @@ AActor* DrawnPlayerActor(int player);
 // [Kaori-Chani] What a move command tells the server of the tics the last fill drew the players on,
 // back from the command's own `echoTic`; nothing below level 3 and before a fill.
 SnapDrawnTold DrawnTics(int echoTic);
+// [Kaori-Chani] A frame about to draw, `frac` of the way through the tic that ended as gametic
+// became `tic`, and where it shows each player.
+void NoteShownFrame(int tic, fixed_t frac);
+void NoteShownPlayer(int player, const fixed_t at[3]);
+// [Kaori-Chani] Where the last frame before the newest move command showed a player, and how many
+// tics before the command's own it was drawn; false for one it didn't show.
+bool ShownAtCommand(int player, fixed_t at[3], fixed_t& back);
 // [MGOOOOOO] Poses the mirror of copy (its legacy copy) when a higher feature holds that copy in place, features/sticky installing it; false leaves the pose as it is.
 typedef bool (*MirrorPoseFn)(const AActor *copy, fixed_t pos[3], fixed_t prev[3]);
 void SetMirrorPose(MirrorPoseFn pose);

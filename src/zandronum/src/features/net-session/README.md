@@ -9,7 +9,12 @@ shooter's own client held them.
   again on each player, who may have been told apart), whom it hit and every other player where the
   trace met them (rewound) and where they were (`restorePos`); on a client, its own shots with the
   other players where it held them: at snapshot level 3 their mirrors, which it draws and traces
-  against (`DrawnPlayerActor`, which `P_LineAttack` hands in), below it their pawns. `secondMoves`
+  against (`DrawnPlayerActor`, which `P_LineAttack` hands in), below it their pawns. A client's also
+  holds what the shooter saw as they fired, by the last frame before the shot's command
+  (`ShownAtCommand`): where it showed each other player (`sx`, `sy`, `sz`) and the shooter (`ox`,
+  `oy`, `oz`), and how many tics before that command it was drawn (`back`). A server's `ox`, `oy`
+  and `oz` are where its trace left from. Both give where the shooter's body stood (`bx`, `by`,
+  `bz`), and a client whose own trace ran where that left from (`tx`, `ty`, `tz`). `secondMoves`
   counts a server's move commands that ran second in their tic since the reset (`NoteSecondMove`).
   Shots are
   numbered from the last reset on each side, so a scenario matches them one by one

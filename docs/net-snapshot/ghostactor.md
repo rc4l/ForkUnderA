@@ -1313,6 +1313,7 @@ on the server as the wire rounds it (`PlayerPastAt`) and on a client as it came
 - `WriteDrawnTold`, `ReadDrawnTold`, `ComputeDrawnKeep`: the same on the wire, a count and two bytes
   a player after the first byte. A server reads every entry the count announces and leaves out a
   number past the players, one it already has, the shooter's own and a byte that tells nothing.
+- `ComputeFrameBack`: the tics from a frame drawn partway through its tic to a command's start.
 - `ComputeDrawnTakes`: whether what a command tells is the server's to take, all of it over the last
   one's, one with the last command's tic included.
 - `ComputeDrawnCount`, `ComputeDrawnCountTold`, `ComputeDrawnText`: what `fua_csnap_drawn` prints, a
@@ -1425,6 +1426,8 @@ Twenty-two files call this header:
   mirror's list from its property set (`MirrorLights`).
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
   tracer's, which pass only a mirror with a legacy copy.
+- `features/gamecopy/gamecopy.cpp`: `NoteShownFrame` and `NoteShownPlayer` in `NoteShownPlayers`,
+  which each frame's start hands the places it shows every player at, the local one too.
 - `cl_commands.cpp`: `DrawnTics` in each move command, the tics the last fill drew the players on
   (`ghost_NoteDrawn`, taken from the mirrors once they are posed), back from the server tic the
   command answers, kept with the command for its backups and written by `WriteDrawnTold`.
@@ -1432,9 +1435,9 @@ Twenty-two files call this header:
   which keeps them beside the tic. `unlagged.cpp`: `ComputeDrawnToldOf` and `ComputeDrawnBehind` in
   `UNLAGGED_DrawnTic`, which reads each player's tic from them.
 - `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands
-  `fua_unlagged_report` the hit's snapshot id, and `DrawnPlayerActor`, by which the report places
-  the other players; `MissilePassesOwnCopy` in `PIT_CheckThing`'s
-  shooter test, only for a hidden copy.
+  `fua_unlagged_report` the hit's snapshot id, `DrawnPlayerActor`, by which the report places
+  the other players, and `ShownAtCommand`, where the last frame before the shot's command did;
+  `MissilePassesOwnCopy` in `PIT_CheckThing`'s shooter test, only for a hidden copy.
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
