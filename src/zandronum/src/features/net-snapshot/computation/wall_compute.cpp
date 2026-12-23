@@ -485,3 +485,23 @@ bool zx::netsnapshot::ComputeThingContact(const SnapWallPath& p, double tx, doub
 	c.z = z;
 	return true;
 }
+
+bool zx::netsnapshot::ComputeStopClamp(float stop, const fixed_t origin[3], const fixed_t vel[3],
+	double accelZ, fixed_t at[3])
+{
+	if (stop < 0.0f)
+		return false;
+	const double ex = ((double)at[0] - (double)origin[0]) / 65536.0;
+	const double ey = ((double)at[1] - (double)origin[1]) / 65536.0;
+	const double along = sqrt(ex * ex + ey * ey);
+	if (along <= (double)stop)
+		return false;
+	const double vx = (double)vel[0], vy = (double)vel[1];
+	const double speed = sqrt(vx * vx + vy * vy) / 65536.0;	// units/tic
+	const double k = (double)stop / along;
+	const double t = (double)stop / speed;
+	at[0] = origin[0] + (fixed_t)(((double)at[0] - (double)origin[0]) * k);
+	at[1] = origin[1] + (fixed_t)(((double)at[1] - (double)origin[1]) * k);
+	at[2] = (fixed_t)((double)origin[2] + (double)vel[2] * t + 0.5 * accelZ * t * t);
+	return true;
+}

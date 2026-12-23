@@ -116,6 +116,11 @@ void ComputeTraceBox(const SnapWallPath& p, double widen, int64_t box[4]);
 // [Kaori-Chani] The nearer of two stops, a line's, an actor's or a plane's, each negative for none.
 float ComputeNearerStop(float lineStop, float thingStop);
 
+// [Kaori-Chani] An extrapolated place held at a stop along its path from the origin, its z on the
+// arc at the stop's time; false, the place as it was, short of the stop or with none (below 0).
+bool ComputeStopClamp(float stop, const fixed_t origin[3], const fixed_t vel[3], double accelZ,
+	fixed_t at[3]);
+
 // [Kaori-Chani] Where along a path its box first touches a plane in tic step k, by plane-impact's
 // rule on its gap to the plane at the step's ends: negative for none, or past its reach.
 double ComputePlaneStop(const SnapWallPath& p, unsigned int k, int64_t gapFrom, int64_t gapTo);

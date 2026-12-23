@@ -199,8 +199,9 @@ async function readEachTic(c, tics) {
 
 export async function judgeNetplay(set, label) {
   const observers = set.clients.filter((c) => c.role === "observer");
-  await cap.exec(set.server.c, "puke 1", { quietMs: 100 });
-  await cap.exec(set.server.c, "puke 2", { quietMs: 100 });
+  // [Kaori-Chani] Sent, not exec'd, since a server printing its stats never goes quiet.
+  await cap.send(set.server.c, "puke 1");
+  await cap.send(set.server.c, "puke 2");
   const members = [set.server, ...observers];
   const reads = await Promise.all(members.map((m) => readEachTic(m.c, READ_TICS)));
   const serverXs = switchesIn(reads[0]).map((i) => stepperIn(reads[0][i]).x);

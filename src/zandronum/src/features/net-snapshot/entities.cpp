@@ -2901,7 +2901,7 @@ static void clent_NoteJump(unsigned int id, unsigned int classId, unsigned int u
 }
 
 static bool clent_DateAges(int recTic, int posTic, unsigned int renderMS,
-	unsigned int& recAt, unsigned int& posAt);
+	unsigned int& recAt, unsigned int& posAt, bool bTally);
 static const SnapClockModel& clent_ClockModel();
 
 // [Kaori-Chani] A quiet sample measures nothing, so every tally the sampler keeps goes
@@ -2916,8 +2916,19 @@ static void samp_Tally(unsigned int & c)
 // One sample through sample_compute, then the censuses its exit and
 // outcome feed.
 // [Kaori-Chani] With pExit, the exit it took.
+// [Kaori-Chani] The fill's inputs of the frame pose's sample under way, for its law.
+static const SnapPosedIn* g_posedIn = NULL;
+
+// [Kaori-Chani] The law the fill took for a frame pose's sample, given back beside a tic.
+static bool clent_PosedLaw(unsigned int classId, fixed_t x, fixed_t y, double& g, bool& bOldZ)
+{
+	g = g_posedIn->lawG;
+	bOldZ = g_posedIn->bOldZ;
+	return true;
+}
+
 static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostPose& out,
-	int* pExit = NULL)
+	int* pExit = NULL, const SnapPosedIn* pPosed = NULL)
 {
 	const SnapGhost& g = g_ghosts[id];
 	const SnapEntityState& newest = g.hist[g.head].state;
@@ -2934,11 +2945,11 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	sg.haveTeleport = g.haveTeleport;
 	sg.teleportTic = g.teleportTic;
 	sg.bOther = (clent_Population(id) == CLENT_POP_OTHER);
-	sg.bRidden = (g_ridden != NULL) && g_ridden(id);
+	sg.bRidden = (pPosed == NULL) && (g_ridden != NULL) && g_ridden(id);
 	sg.newestAt = g.hist[g.head].wallMS;
 	sg.posAt = g.hist[g.head].posMS;
 	sg.bDated = clent_DateAges(g.hist[g.head].gameTic, g.hist[g.head].posTic, renderMS,
-		sg.newestAt, sg.posAt);
+		sg.newestAt, sg.posAt, pPosed == NULL);
 
 	SnapSampleContext c;
 	c.clock = &clent_ClockModel();
@@ -2946,7 +2957,7 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	c.newestServerTic = g_newestServerTic;
 	c.newestGameTic = g_newestGameTic;
 	c.missileCapMS = MissileCapMS();
-	c.lawGravity = g_lawGravity;
+	c.lawGravity = (pPosed == NULL) ? g_lawGravity : (pPosed->bLaw ? clent_PosedLaw : NULL);
 
 	const SnapSampleOut o = ComputeSample(sg, c, renderMS, out);
 	if (pExit != NULL)
@@ -3095,6 +3106,18 @@ bool zx::netsnapshot::SampleGhostQuiet(unsigned int id, unsigned int atMS, SnapG
 	return ok;
 }
 
+// [Kaori-Chani] A left ghost's sample put at its newest record, where its exit would run past it.
+static void clent_PoseAtNewest(unsigned int id, SnapGhostPose& out)
+{
+	const SnapGhost& g = g_ghosts[id];
+	SnapGhostPose at;
+	ComputePoseFromState(g.hist[g.head].state, at);
+	out.x = at.x;
+	out.y = at.y;
+	out.z = at.z;
+	out.extrapolated = false;
+}
+
 bool zx::netsnapshot::SampleGhostLeft(unsigned int id, unsigned int atMS, SnapGhostPose& out)
 {
 	if (id >= SNAP_MAXID)
@@ -3106,15 +3129,42 @@ bool zx::netsnapshot::SampleGhostLeft(unsigned int id, unsigned int atMS, SnapGh
 	g_sampleQuiet = false;
 	g_lastBranch = pszWas;
 	if (ok && ComputeSampleRunsPast(exit))
-	{
-		const SnapGhost& g = g_ghosts[id];
-		SnapGhostPose at;
-		ComputePoseFromState(g.hist[g.head].state, at);
-		out.x = at.x;
-		out.y = at.y;
-		out.z = at.z;
-		out.extrapolated = false;
-	}
+		clent_PoseAtNewest(id, out);
+	return ok;
+}
+
+void zx::netsnapshot::GhostPosedIn(unsigned int id, bool bLeft, SnapPosedIn& out)
+{
+	out.bLeft = bLeft;
+	out.bLaw = false;
+	out.bOldZ = false;
+	out.lawG = 0.0;
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID) || (g_ghosts[id].count == 0)
+		|| (g_lawGravity == NULL))
+		return;
+	const SnapGhost& g = g_ghosts[id];
+	const SnapEntityState& newest = g.hist[g.head].state;
+	// [Kaori-Chani] A ballistic record alone asks the law, as the sampler does.
+	if (IsGravBallistic(newest.misc))
+		out.bLaw = g_lawGravity(newest.classId, DequantPos(newest.qx), DequantPos(newest.qy),
+			out.lawG, out.bOldZ);
+}
+
+bool zx::netsnapshot::SampleGhostPosed(unsigned int id, unsigned int atMS, const SnapPosedIn& in,
+	SnapGhostPose& out)
+{
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID))
+		return false;
+	const char * pszWas = g_lastBranch;
+	int exit = SNAP_SAMPLE_ABSENT;
+	g_sampleQuiet = true;
+	g_posedIn = &in;
+	const bool ok = clent_SampleInner(id, atMS, out, &exit, &in);
+	g_posedIn = NULL;
+	g_sampleQuiet = false;
+	g_lastBranch = pszWas;
+	if (ok && in.bLeft && ComputeSampleRunsPast(exit))
+		clent_PoseAtNewest(id, out);
 	return ok;
 }
 
@@ -3389,13 +3439,9 @@ bool zx::netsnapshot::ClockFitTicAt(unsigned int ms, double& tic, double& spread
 
 // The origins of a sample's two ages, arrival times unless the model dates
 // them, which it returns true for.
-static bool clent_DateAges(int recTic, int posTic, unsigned int renderMS,
-	unsigned int& recAt, unsigned int& posAt)
+// [Kaori-Chani] A dated sample's source counted, and the switches between trusted ones.
+static void clent_TallyAgeSource(int source)
 {
-	if (fua_csnap_age_servertime == false)
-		return false;
-	const bool bTrusted = ComputeClockTrusted(g_clock);
-	const int source = ComputeAgeSource(bTrusted, g_clock.windowResid, fua_csnap_age_maxjitter);
 	if (source != SNAP_AGE_UNTRUSTED)
 	{
 		if ((g_ageLastSource != SNAP_AGE_UNTRUSTED) && (source != g_ageLastSource))
@@ -3406,11 +3452,11 @@ static bool clent_DateAges(int recTic, int posTic, unsigned int renderMS,
 		++g_ageUntrusted;
 	if (source == SNAP_AGE_JITTERY)
 		++g_ageJittery;
-	if (source != SNAP_AGE_MODEL)
-		return false;
+}
 
-	const double rec = clent_ClockDateTic(recTic);
-	const double pos = clent_ClockDateTic(posTic);
+// [Kaori-Chani] A sample the model dated counted, with its date's offset from arrival.
+static void clent_TallyAgeDated(double rec, unsigned int recAt, unsigned int renderMS)
+{
 	const double offset = fabs(rec - (double)recAt);
 	++g_ageByModel;
 	g_ageOffsetSum += offset;
@@ -3418,6 +3464,25 @@ static bool clent_DateAges(int recTic, int posTic, unsigned int renderMS,
 		++g_ageOffsetPast50;
 	if (rec > (double)renderMS)
 		++g_ageAhead;
+}
+
+// [Kaori-Chani] With bTally false, a frame pose's sample, counting nothing.
+static bool clent_DateAges(int recTic, int posTic, unsigned int renderMS,
+	unsigned int& recAt, unsigned int& posAt, bool bTally)
+{
+	if (fua_csnap_age_servertime == false)
+		return false;
+	const bool bTrusted = ComputeClockTrusted(g_clock);
+	const int source = ComputeAgeSource(bTrusted, g_clock.windowResid, fua_csnap_age_maxjitter);
+	if (bTally)
+		clent_TallyAgeSource(source);
+	if (source != SNAP_AGE_MODEL)
+		return false;
+
+	const double rec = clent_ClockDateTic(recTic);
+	const double pos = clent_ClockDateTic(posTic);
+	if (bTally)
+		clent_TallyAgeDated(rec, recAt, renderMS);
 	recAt = (rec > 0.0) ? (unsigned int)rec : 0;
 	posAt = (pos > 0.0) ? (unsigned int)pos : 0;
 	return true;

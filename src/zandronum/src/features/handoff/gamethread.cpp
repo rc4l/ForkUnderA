@@ -92,6 +92,19 @@ bool TicInFlight()
 	return g_inFlight.load(std::memory_order_relaxed);
 }
 
+// [Kaori-Chani] Main thread only, as the fill that reads it.
+static bool g_takeBackFill = false;
+
+void SetTakeBackFill(bool on)
+{
+	g_takeBackFill = on;
+}
+
+bool TakeBackFill()
+{
+	return g_takeBackFill;
+}
+
 // [Doruk-Aksoy] The game loop's FinishInFlight, set at startup; null leaves FinishTicInFlight a no-op.
 static void (*g_ticFinisher)() = nullptr;
 
