@@ -116,6 +116,9 @@ bool ComputeSamePositions(const A *a, const B *b, unsigned n)
 	return true;
 }
 
+// [Doruk-Aksoy] A piece's blend mode as its batch keeps it: 0 opaque or alpha-tested, 2 additive, 1 any other translucent style.
+inline int ComputeBatchBlend(int blendMode) { return blendMode == 2 ? 2 : (blendMode != 0 ? 1 : 0); }
+
 // [Doruk-Aksoy] The box n vertices occupy, lowest corner in mn and highest in mx, inside out (1e30 above -1e30) for none, as a translucent batch's culling box is kept once its one piece moves.
 template <typename V>
 void ComputeBoxOf(const V *v, unsigned n, float mn[3], float mx[3])

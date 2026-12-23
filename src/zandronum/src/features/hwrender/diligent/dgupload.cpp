@@ -471,7 +471,7 @@ static bool BuildSceneBuffer(FString &err)
 			b.mirrorSlot = -1;
 			b.baseTex = p.baseTex;
 			b.resolved = p.material;
-			b.blend = (p.blendMode == 2) ? 2 : (p.blendMode != 0 ? 1 : 0);
+			b.blend = zx::hwrender::ComputeBatchBlend(p.blendMode);
 			b.sortX = b.sortY = b.sortZ = 0.f;
 			b.normX = p.normX; b.normY = p.normY; b.normZ = p.normZ;
 			b.minX = b.minY = b.minZ =  1e30f;
@@ -729,8 +729,10 @@ bool SceneUpload(FString &report)
 static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::MeshPiece &p,
 	const zx::levelmesh::MeshVertex *src)
 {
-	if (p.blendMode != 0 || p.range.count == 0) return false;
+	if (p.range.count == 0) return false;
 	if ((unsigned int)(g_scene.cpuVerts.Size() + p.range.count) > g_scene.vbCapacity) return false;
+	// [Doruk-Aksoy] A translucent piece goes on the end as a batch of its own, as the build makes it, which the translucent pass sorts every frame wherever it lies.
+	const int blend = zx::hwrender::ComputeBatchBlend(p.blendMode);
 
 	SceneBatch b;
 	b.material = p.material;
@@ -739,11 +741,12 @@ static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::Mesh
 	b.masked = MaterialIsMasked(p.material);
 	b.baseTex = p.baseTex;
 	b.resolved = p.material;
-	b.blend = 0;
-	b.mirrorSector = -1;
-	b.mirrorCeiling = false;
+	b.blend = blend;
+	b.mirrorSector = blend != 0 ? p.mirrorSector : -1;
+	b.mirrorCeiling = blend != 0 && p.mirrorCeiling;
 	b.mirrorSlot = -1;
 	b.sortX = b.sortY = b.sortZ = 0.f;
+	if (blend != 0) zx::levelmesh::ComputeCentroid(src, p.range.offset + p.range.count, p.range.offset, p.range.count, b.sortX, b.sortY, b.sortZ);
 	b.normX = p.normX; b.normY = p.normY; b.normZ = p.normZ;
 	b.minX = b.minY = b.minZ =  1e30f;
 	b.maxX = b.maxY = b.maxZ = -1e30f;
@@ -754,6 +757,7 @@ static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::Mesh
 	if (BindlessWanted() ? BatchPSO(b.blend) == NULL : BatchSRB(b) == NULL) return false;   // [rc4l] no binding, no draw -- and a rebuild will do it properly
 	g_scene.batches.Push(b);
 	g_scene.batchesGen++;
+	if (blend != 0) g_scene.blendBatches.Push((int)g_scene.batches.Size() - 1);
 
 	VBSlot slot;
 	slot.meshOffset = p.range.offset;
@@ -773,8 +777,9 @@ static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::Mesh
 		SendToBuffer(ctx, g_scene.pieceBuf, (Diligent::Uint64)slot.pieceIndex * sizeof(ScenePieceData),
 			sizeof(ScenePieceData), &pd);
 		g_scene.batches[slot.batch].userShader = zx::hwshaders::ComputeUserShaderOf((int)(pd.warpStyle + 0.5f));
+		if (blend != 0) g_scene.batches[slot.batch].walkId = (int)(pd.stackId + 0.5f) - 1;
 	}
-	slot.blended = false;
+	slot.blended = blend != 0;
 
 	for (unsigned int v = 0; v < p.range.count; v++)
 	{
@@ -813,6 +818,8 @@ static void RetireSlot(Diligent::IDeviceContext *ctx, VBSlot &slot)
 	}
 	SendToBuffer(ctx, g_scene.vb, (Diligent::Uint64)slot.vbStart * sizeof(SceneVertex),
 		(Diligent::Uint64)slot.count * sizeof(SceneVertex), &g_scene.cpuVerts[slot.vbStart]);
+	// [Doruk-Aksoy] A translucent slot is its batch's only piece, so the batch empties with it and the translucent pass and mirror planes skip it.
+	if (slot.blended && slot.batch < g_scene.batches.Size()) g_scene.batches[slot.batch].count = 0;
 	slot.count = 0;   // nothing here to patch again
 }
 
@@ -830,7 +837,8 @@ static bool ReviveSlot(Diligent::IDeviceContext *ctx, VBSlot &slot,
 	const zx::levelmesh::MeshPiece &p, const zx::levelmesh::MeshVertex *src)
 {
 	if (slot.count != 0 || slot.capacity < p.range.count || p.range.count == 0) return false;
-	if (slot.batch >= g_scene.batches.Size()) return false;
+	// [Doruk-Aksoy] Nor into a translucent slot, whose batch RetireSlot emptied.
+	if (slot.blended || slot.batch >= g_scene.batches.Size()) return false;
 	if (p.material != g_scene.batches[slot.batch].material) return false;
 	if (slot.pieceIndex >= g_scene.pieces.Size()) return false;
 
@@ -926,12 +934,11 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 			// [rc4l] A surface that changed material or pass (a switch, a door, a flat swap) is moved to a batch of its own, since rebuilding the whole scene for it was a 57 ms frame on Sunder MAP16.
 			g_builtRebatchRev = rebatch;
 			const unsigned int *list = NULL;
-			int count = 0, np = 0, translucent = 0;
+			int count = 0, np = 0;
 			bool overflowed = false;
 			zx::levelmesh::MeshTakeRebatches(list, count, overflowed);
 			const zx::levelmesh::MeshPiece *all = zx::levelmesh::MeshPieces(np);
-			for (int i = 0; i < count; i++) if ((int)list[i] < np && all[list[i]].blendMode != 0) translucent++;
-			const ::hwrender::RebatchPlan plan = ::hwrender::ComputeRebatchPlan(count, overflowed, translucent);
+			const ::hwrender::RebatchPlan plan = ::hwrender::ComputeRebatchPlan(count, overflowed);
 			bool rebuild = (plan == ::hwrender::RebatchPlan::Rebuild);
 			if (plan == ::hwrender::RebatchPlan::Append)
 			{
@@ -1137,7 +1144,13 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 					{
 						const bool sameBlend = slot.blended == blendedNow && slot.batch < g_scene.batches.Size() &&
 							g_scene.batches[slot.batch].blend == p->blendMode;
-						if (!sameBlend) { g_stats.bailBlendedSlot++; NoteBail(*p); bailed = true; break; }
+						// [Doruk-Aksoy] A piece that changed pass goes to a batch of its own in its new one; a door into ZDCMP2's fog rebuilt the level for it, a 200 ms frame.
+						if (!sameBlend)
+						{
+							if (!MovePieceToNewBatch(ctx, *p, src)) { g_stats.bailBlendedSlot++; NoteBail(*p); bailed = true; break; }
+							patched++;
+							continue;
+						}
 						// [Doruk-Aksoy] One that moved is its batch's only piece, so the batch takes its new centre, facing and box and the pass sorts it where it is now; rebuilding cost ZDCMP2's lowering arena 180 ms a frame.
 						if (!zx::hwrender::ComputeSamePositions(&g_scene.cpuVerts[slot.vbStart], &moved[0], slot.count))
 						{
@@ -1162,8 +1175,8 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 					if (slot.batch < g_scene.batches.Size() && !::hwrender::ComputeStaysInBatch(p->material, p->baseTex,
 							g_scene.batches[slot.batch].material, g_scene.batches[slot.batch].baseTex))
 					{
-						// [rc4l] An opaque one moves to a batch of its own; a translucent one is sorted by distance and still needs the rebuild.
-						if (blendedNow || slot.blended || !MovePieceToNewBatch(ctx, *p, src))
+						// [rc4l] It moves to a batch of its own, a translucent one sorted by distance there as it was before.
+						if (!MovePieceToNewBatch(ctx, *p, src))
 							{ g_stats.bailMaterial++; NoteBail(*p); bailed = true; break; }
 						patched++;
 						continue;
@@ -1188,8 +1201,13 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 					continue;
 				}
 
-				// [rc4l] A translucent piece with no slot of its size cannot be appended into the sorted pass, so it is rebuilt.
-				if (p->blendMode != 0) { g_stats.bailBlend++; NoteBail(*p); bailed = true; break; }
+				// [Doruk-Aksoy] A translucent piece with no slot of its size goes on the end in a sorted batch of its own, since reviving its old slot would keep that batch's centre and box.
+				if (p->blendMode != 0)
+				{
+					if (!MovePieceToNewBatch(ctx, *p, src)) { g_stats.bailBlend++; NoteBail(*p); bailed = true; break; }
+					patched++;
+					continue;
+				}
 				// New, or no longer the size its slot holds: the old vertices stop being drawn and the
 				// piece goes on the end.
 				// A slot that is merely EMPTY can take the piece back -- see ReviveSlot.

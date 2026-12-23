@@ -371,6 +371,16 @@ TEST(SurfaceOrder, AScrolledSurfaceKeepsItsPositionsAndAMovedOneDoesNot)
 	EXPECT_TRUE(ComputeSamePositions(before, moved, 0));
 }
 
+// [Doruk-Aksoy] A built batch and an appended one agree on which pass a piece's style draws in.
+TEST(SurfaceOrder, ABatchKeepsOpaqueTranslucentOrAdditive)
+{
+	EXPECT_EQ(0, ComputeBatchBlend(0));
+	EXPECT_EQ(1, ComputeBatchBlend(1));
+	EXPECT_EQ(2, ComputeBatchBlend(2));
+	EXPECT_EQ(1, ComputeBatchBlend(3));
+	EXPECT_EQ(1, ComputeBatchBlend(-1));
+}
+
 // [Doruk-Aksoy] ZDCMP2's lowering arena: a translucent railing that moved takes its box from where it is now.
 TEST(SurfaceOrder, AMovedSurfacesBoxIsWhereItsVerticesAre)
 {
