@@ -234,7 +234,7 @@ anything systemic, but not the 0.0% the derivation itself reads when the capture
 
 Two things it took to get there, both of which were holes rather than inaccuracies:
 
-**Ownership is per SEG, not per level.** `BuildDerivedWallLight` declines one sector kind -- a sector
+**Ownership is per SEG, not per level.** `BuildDerivedWallLights` declines one sector kind -- a sector
 with a 3D floor light list has no single light level, because `SplitWall` cuts the wall at every band
 and gives each fragment that band's own light. Declining is right. Reading the refusal as "there is
 no wall" was not: `BakeSegFromMap` squashed all three parts of every seg in such a sector, and on

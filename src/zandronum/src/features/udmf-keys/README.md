@@ -12,6 +12,8 @@ UDMF keys UZDoom reads that the loader dropped or misread, each brought to what 
 - sector `floor_reflect` / `ceiling_reflect` set the plane reflection `Sector_SetPlaneReflection` sets.
 - sector `frictionfactor` turns the sector's friction on, as `Sector_SetFriction` does, and `movefactor` overrides its pace.
 - the `dsda` and `eternity` namespaces read as `zdoom`.
+- sidedef `light_top`, `light_mid` and `light_bottom` light one part each, added to the side's `light`, unless
+  `lightabsolute_<part>` makes that part's light stand alone; a 3D floor's face takes the upper's, as in UZDoom.
 
 Every value is parsed by the server and each client from the same map, and map things reach clients as before, so no
 netcode changed. A map reset restores float user variables, `friendlyseeblocks` and a floated thing's NOGRAVITY.
@@ -26,5 +28,10 @@ netcode changed. A map reset restores float user variables, `friendlyseeblocks` 
 - `p_spec.cpp` `P_TestActivateLine`: `SPAC_Walking` through `ComputeWalkingCrossRefused`.
 - `g_game.cpp` `GAME_ResetActorUDMFValues`, `dobject.cpp` `DObject::ResetUserVars`,
   `features/actor-layout/mapresetstate.h`: the reset record's float user variables and `SavedSeeBlocks`.
+- `r_defs.h` `side_t`: `TierLights`, `TierAbsolute`, `GetRcPartLight` and the part `GetLightLevel` and `GetRcLightLevel`
+  take, applied in `p_sectors.cpp` through `ComputeSidePartLight`.
+- `features/surfaces/surfacebuild.cpp` `BuildDerivedWallLights`, one light per part, which the wall cache's bake and
+  reshade (`ComputeWallPartSide`, `ComputeSlotSide`), its sector light table entry (`WallLightGuess`), the wall decals
+  and `features/visibility/viswalk.cpp`'s mirror sheen read.
 - `doomdata.h`: `SPAC_Walking`, `MTF_NOCOUNT`, `FMapThing::health` as a double and `friendlyseeblocks`; `namedef.h`: the
   key and namespace names.

@@ -356,7 +356,7 @@ void NoteMirror(seg_t *seg, sector_t *fs, subsector_t *sub, float x1, float y1, 
 	const int baseLight = gl_ClampLight(fs->rc.lightlevel);
 	const bool foggy = !gl_isBlack(cm.FadeColor) || (zx::gamecopy::Level().flags & LEVEL_HASFADETABLE);
 	int rel = 0;
-	int light = gl_ClampLight(seg->sidedef->GetRcLightLevel(foggy, baseLight, false, &rel));
+	int light = gl_ClampLight(seg->sidedef->GetRcLightLevel(foggy, baseLight, side_t::mid, false, &rel));
 	TArray<lightlist_t> &bands = sub->sector->e->rcXFloor.lightlist;
 	int band = zx::visibility::kSheenOwnLight;
 	if (bands.Size() > 0 && !gl_fixedcolormap)

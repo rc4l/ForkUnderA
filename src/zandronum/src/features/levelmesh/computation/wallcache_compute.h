@@ -108,6 +108,15 @@ enum { kPartUpper, kPartLower, kPartMiddle, kWallParts };
 // [rc4l] The kind of wall piece (RENDERWALL_*) part `part` is drawn as: a two-sided line's middle blends (M2S), a one-sided one's does not (M1S); RENDERWALL_NONE for no such part.
 int ComputePartRenderType(int part, bool twoSided);
 
+// [Doruk-Aksoy] A sidedef's parts as side_t numbers them (top, mid, bottom), whose UDMF light_<part> lights a wall piece.
+enum { kSideTop, kSideMid, kSideBottom, kSideParts };
+
+// [Doruk-Aksoy] The sidedef part wall part `part` takes its light from, as UZDoom's GLWall::Process passes it.
+int ComputeWallPartSide(int part);
+
+// [Doruk-Aksoy] The sidedef part a bake slot's piece is lit by: a part's bands by that part, and a 3D floor's face (slot ffSlot0 on) by the upper, as UZDoom lights DoFFloorBlocks.
+int ComputeSlotSide(int slot, int bandsPerPart, int ffSlot0);
+
 }} // namespace zx::levelmesh
 
 #endif // ZX_WALLCACHE_COMPUTE_H
