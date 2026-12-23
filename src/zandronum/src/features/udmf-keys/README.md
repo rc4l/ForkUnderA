@@ -15,6 +15,12 @@ UDMF keys UZDoom reads that the loader dropped or misread, each brought to what 
 - sector `noattack` stops monsters in it starting a melee or missile attack, with UZDoom's bit (2048), which `Sector_ChangeFlags` sets too.
 - a thing placed dead (`health = 0`) dies a tic after the level is set up through the `DieFromSpawn` state, as UZDoom's does, not
   during the spawn, where its death special would run on a level not yet up.
+- sector `color_floor`, `color_ceiling`, `color_walltop`/`color_wallbottom` (a gradient down the walls when they differ),
+  `color_sprites` and `coloradd_floor`, `coloradd_ceiling`, `coloradd_walls`, `coloradd_sprites` colour each surface's texel
+  as UZDoom's `getTexel` does: the added colour first, then the material colour. Walls take the front sector's, flats their
+  plane's (a 3D floor face its model's, a height transfer its control sector's material colours), sprites, models, particles
+  and the weapon their sector's unless fullbright, and decals the wall's sprite colour. A surface with none keeps an empty
+  tint slot, so it draws as before at no cost; a sprite in a coloured sector leaves the tic stream and the packed sprite path.
 - sidedef `light_top`, `light_mid` and `light_bottom` light one part each, added to the side's `light`, unless
   `lightabsolute_<part>` makes that part's light stand alone; a 3D floor's face takes the upper's, as in UZDoom.
 - linedef and sector `noskywalls` leave out the sky walls raised above or below a line into that sector, and linedef
@@ -40,6 +46,12 @@ the start health a `health` factor gave it, and kills a thing placed dead again;
 - `g_game.cpp` `GAME_ResetActorUDMFValues`, `GAME_FinishResetSpawn`, `dobject.cpp` `DObject::ResetUserVars`,
   `features/actor-layout/mapresetstate.h`: the reset record's float user variables, `SavedSeeBlocks`, `SavedDiesAtSpawn`
   and the start health.
+- `r_defs.h` `sector_t::SpecialColors`/`AdditiveColors`; `features/fakeflat` `CopyColors`; `features/levelmesh` `BakeWallColors`
+  (`wallcache.cpp`), `BakeOnePlane` (`flatmesh.cpp`), the wall decal colour (`walldecals.cpp`) and `CaptureSurfaceColors`/
+  `CaptureSpriteColors` (`captureshading.cpp`); `features/sprites` `spritebuild.cpp` (sprites, models, particles, the tic stream's
+  `SpriteSectorColored`) and `pspritebuild.cpp` (weapon layers and HUD models); the scene vertex shader's per-corner
+  gradient fraction (`vGlowDist.z`, as UZDoom's `gradientdist.z`), its `fuaTexMode` and the 2D shader through
+  `fuaSurfaceColor` (`dgshared.h`).
 - `r_defs.h` `side_t`: `TierLights`, `TierAbsolute`, `GetRcPartLight` and the part `GetLightLevel` and `GetRcLightLevel`
   take, applied in `p_sectors.cpp` through `ComputeSidePartLight`.
 - `features/surfaces/surfacebuild.cpp` `BuildDerivedWallLights`, one light per part, which the wall cache's bake and

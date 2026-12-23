@@ -943,6 +943,8 @@ struct sector_t : SectorReads<sector_t>
 
 	// GL only stuff starts here
 	float						reflect[2];
+	// [Doruk-Aksoy] features/udmf-keys: UZDoom's color_* and coloradd_* slots in zx::udmfkeys' kColor order, as ComputeUdmfColorKey holds them, 0 unset.
+	DWORD						SpecialColors[5], AdditiveColors[5];
 
 	bool						transdoor;			// For transparent door hacks
 	fixed_t						transdoorheight;	// for transparent door hacks

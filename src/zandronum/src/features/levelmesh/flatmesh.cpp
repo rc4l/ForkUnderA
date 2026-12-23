@@ -35,6 +35,7 @@
 #include "r_utility.h"   // R_PointInSubsector, for PieceStackId
 #include "d_player.h"    // players, for the viewer a mirror walk draws
 #include "doomstat.h"    // consoleplayer
+#include "features/udmf-keys/computation/udmfkeys_compute.h"   // [Doruk-Aksoy] a surface's UDMF colours
 
 
 // [rc4l] The sky as SURFACES that write depth, rather than a background painted first and drawn
@@ -185,6 +186,7 @@ struct FlatSource
 	bool          mirrorCeiling = false;
 	bool          fake = false;        // [rc4l] see FlatKey::fake
 	SectorLightRef lightFrom;          // [rc4l] the sector plane that lights it, for the sector light table, or sector -1
+	zx::udmfkeys::SurfaceColors colors = { 0xffffffu, 0xffffffu, 0u };   // [Doruk-Aksoy] its UDMF material colours, none by default
 };
 
 static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
@@ -399,6 +401,7 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 	mp.plain = own;
 	mp.scrollU = scrollU;
 	mp.scrollV = scrollV;
+	CaptureSurfaceColors(flat.colors, mp.tint);
 	MeshRegisterPiece(mp);
 
 	// [rc4l] Stamped only now, since an earlier stamp would claim a surface that never made it in, keeping the baked offsets unless they were baked again just now.
@@ -449,6 +452,9 @@ static void BakeOnePlane(subsector_t *sub, sector_t *model, int whichPlane, bool
 	f.mMeshModel = model;
 	f.mMeshWhichPlane = whichPlane;
 	f.fake = fake;
+	// [Doruk-Aksoy] features/udmf-keys: uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWFlat's FlatColor and AddColor, the plane's slot of the sector it is read from (a 3D floor face's model, a transfer's copy).
+	const unsigned color = zx::udmfkeys::ComputeSpecialColor(from->SpecialColors[whichPlane]);
+	f.colors = { color, color, zx::udmfkeys::ComputeAdditiveColor(from->AdditiveColors[whichPlane]) };
 	StoreFlat(f, sub, ceiling);
 }
 
