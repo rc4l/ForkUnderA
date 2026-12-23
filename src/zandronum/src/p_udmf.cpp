@@ -1328,6 +1328,14 @@ public:
 				Flag(sd->Flags, WALLF_LIGHT_FOG, key);
 				continue;
 
+			// [Doruk-Aksoy] features/udmf-keys: a part's own light, added to the side's unless that part is absolute (uzdoom@udmf.cpp).
+			case NAME_light_top: sd->TierLights[side_t::top] = CheckInt(key); continue;
+			case NAME_light_mid: sd->TierLights[side_t::mid] = CheckInt(key); continue;
+			case NAME_light_bottom: sd->TierLights[side_t::bottom] = CheckInt(key); continue;
+			case NAME_lightabsolute_top: Flag(sd->TierAbsolute, 1 << side_t::top, key); continue;
+			case NAME_lightabsolute_mid: Flag(sd->TierAbsolute, 1 << side_t::mid, key); continue;
+			case NAME_lightabsolute_bottom: Flag(sd->TierAbsolute, 1 << side_t::bottom, key); continue;
+
 			case NAME_nofakecontrast:
 				Flag(sd->Flags, WALLF_NOFAKECONTRAST, key);
 				continue;

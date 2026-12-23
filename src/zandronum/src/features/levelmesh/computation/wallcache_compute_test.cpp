@@ -227,3 +227,23 @@ TEST(WallCacheCompute, APartIsDrawnAsItsKindOfWallPiece)
 	EXPECT_EQ(RENDERWALL_NONE, ComputePartRenderType(kWallParts, true));
 	EXPECT_EQ(RENDERWALL_NONE, ComputePartRenderType(-1, false));
 }
+
+// [Doruk-Aksoy] An upper takes the top's UDMF light, a lower the bottom's and a middle the middle's, where every part once took the side's alone.
+TEST(WallCacheCompute, AWallPartTakesItsSidePartsLight)
+{
+	EXPECT_EQ(kSideTop, ComputeWallPartSide(kPartUpper));
+	EXPECT_EQ(kSideBottom, ComputeWallPartSide(kPartLower));
+	EXPECT_EQ(kSideMid, ComputeWallPartSide(kPartMiddle));
+}
+
+// [Doruk-Aksoy] A reshaded slot is lit by its part's light, and a 3D floor's face by the upper's.
+TEST(WallCacheCompute, ASlotIsLitByItsPartAndAFaceByTheUpper)
+{
+	const int bands = 5, ff0 = 3 * bands;
+	EXPECT_EQ(kSideTop, ComputeSlotSide(0, bands, ff0));
+	EXPECT_EQ(kSideTop, ComputeSlotSide(bands - 1, bands, ff0));
+	EXPECT_EQ(kSideBottom, ComputeSlotSide(bands, bands, ff0));
+	EXPECT_EQ(kSideMid, ComputeSlotSide(2 * bands + 4, bands, ff0));
+	EXPECT_EQ(kSideTop, ComputeSlotSide(ff0, bands, ff0));
+	EXPECT_EQ(kSideTop, ComputeSlotSide(ff0 + 7, bands, ff0));
+}

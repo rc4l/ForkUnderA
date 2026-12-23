@@ -1129,6 +1129,10 @@ struct side_t : SideReads<side_t>
 	WORD		TexelLength;
 	SWORD		Light;
 	BYTE		Flags;
+	// [Doruk-Aksoy] features/udmf-keys: UDMF light_top, light_mid and light_bottom by part, set only when the map loads.
+	SWORD		TierLights[3];
+	// [Doruk-Aksoy] features/udmf-keys: a bit per part (1 << top, mid or bottom) for UDMF lightabsolute_top, _mid and _bottom.
+	BYTE		TierAbsolute;
 	int			Index;		// needed to access custom UDMF fields which are stored in loading order.
 	int			fua_dirty;	// [rc4l] features/levelmesh: bumped by any texture/offset/scale change
 
@@ -1136,9 +1140,14 @@ struct side_t : SideReads<side_t>
 	// to new clients connecting.
 	BYTE		SavedFlags;
 
-	int GetLightLevel (bool foggy, int baselight, bool noabsolute=false, int *pfakecontrast_usedbygzdoom=NULL) const;
+	// [Doruk-Aksoy] `which` is the part drawn (top, mid or bottom), whose own UDMF light applies as UZDoom applies it.
+	int GetLightLevel (bool foggy, int baselight, int which, bool noabsolute=false, int *pfakecontrast_usedbygzdoom=NULL) const;
 	// [rc4l] features/gamecopy: GetLightLevel from the render copy.
-	int GetRcLightLevel (bool foggy, int baselight, bool noabsolute=false, int *pfakecontrast_usedbygzdoom=NULL) const;
+	int GetRcLightLevel (bool foggy, int baselight, int which, bool noabsolute=false, int *pfakecontrast_usedbygzdoom=NULL) const;
+	// [Doruk-Aksoy] features/udmf-keys: the render copy's light for one part with its UDMF light_<part> applied, and whether it is absolute.
+	void GetRcPartLight (int which, int &light, bool &absolute) const;
+	// [Doruk-Aksoy] features/udmf-keys: whether any part has a UDMF light of its own, so a side without one lights all three parts alike.
+	bool HasPartLight () const { return (TierAbsolute | TierLights[0] | TierLights[1] | TierLights[2]) != 0; }
 
 	// [Doruk-Aksoy] Tells features/gamecopy this side's textures, offsets, scales, light or flags changed; code writing those fields directly calls it too.
 	void NoteChanged() { zx::gamecopy::NoteSideChanged(this); }

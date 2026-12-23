@@ -38,6 +38,16 @@ double ComputeUdmfMoveFactor(double factor);
 // [Doruk-Aksoy] A line marked walking refuses a cross by anything off the ground, unless it stands on another thing.
 bool ComputeWalkingCrossRefused(bool crossActivation, bool walkingLine, bool aboveFloor, bool onThing);
 
+// [Doruk-Aksoy] A sidedef's light for one wall part once its UDMF light_<part> applies, and whether that light is absolute.
+struct SidePartLight
+{
+	int light;
+	bool absolute;
+};
+
+// [Doruk-Aksoy] uzdoom@p_sectors.cpp side_t::GetLightLevel: an absolute part's light stands alone, any other adds to the side's, and either one absolute makes the sum absolute.
+SidePartLight ComputeSidePartLight(int sideLight, bool sideAbsolute, int partLight, bool partAbsolute);
+
 }} // namespace zx::udmfkeys
 
 #endif

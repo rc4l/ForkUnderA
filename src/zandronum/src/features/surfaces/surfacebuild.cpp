@@ -134,7 +134,7 @@ void ResetDeriveStats()
 }
 void NoteDeriveFallback() { g_fellBack++; }
 
-bool BuildDerivedWallLight(const seg_t *seg, DerivedWallLight &out, FColormap &colormap)
+bool BuildDerivedWallLights(const seg_t *seg, DerivedWallLight out[3], FColormap &colormap)
 {
 	if (seg == NULL || seg->sidedef == NULL || seg->frontsector == NULL) return false;
 	// [rc4l] A height transfer's front lights its walls as gl_FakeFlat gives it for the view area: under a lake, the control sector's light and colour.
@@ -155,14 +155,21 @@ bool BuildDerivedWallLight(const seg_t *seg, DerivedWallLight &out, FColormap &c
 	// Transcribed from GLWall::Process, which is the only place this is written down. gl_ClampLight
 	// and GetLightLevel are the engine's; the shape of the rellight clamp is not obvious and is not
 	// re-derived here on purpose.
-	int rel = 0;
 	const int orglightlevel = gl_ClampLight(front->rc.lightlevel);
 	const bool foggy = (!gl_isBlack(front->rc.ColorMap->Fade) || (zx::gamecopy::Level().flags & LEVEL_HASFADETABLE));
-	out.lightLevel = gl_ClampLight(seg->sidedef->GetRcLightLevel(foggy, orglightlevel, false, &rel));
-	if (orglightlevel >= 253)                    out.relLight = 0;   // fake contrast is invisible here
-	else if (out.lightLevel - rel > 256)         out.relLight = 256 - out.lightLevel + rel;
-	else                                         out.relLight = rel;
-	out.valid = true;
+	// [Doruk-Aksoy] A side with no part light of its own lights every part alike, so only the first is worked out.
+	const int parts = seg->sidedef->HasPartLight() ? 3 : 1;
+	for (int which = 0; which < parts; which++)
+	{
+		int rel = 0;
+		DerivedWallLight &part = out[which];
+		part.lightLevel = gl_ClampLight(seg->sidedef->GetRcLightLevel(foggy, orglightlevel, which, false, &rel));
+		if (orglightlevel >= 253)                    part.relLight = 0;   // fake contrast is invisible here
+		else if (part.lightLevel - rel > 256)        part.relLight = 256 - part.lightLevel + rel;
+		else                                         part.relLight = rel;
+		part.valid = true;
+	}
+	for (int which = parts; which < 3; which++) out[which] = out[0];
 	return true;
 }
 
