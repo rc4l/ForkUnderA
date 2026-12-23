@@ -10,6 +10,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include <stdlib.h>
 #include "features/net-snapshot/computation/freeze_compute.h"
 
 namespace zx { namespace netsnapshot {
@@ -114,15 +115,41 @@ bool ComputeFreezeSends(const SnapFreezeHist& h, int toldTic, bool bToldFrozen, 
 	return frozen != ((bToldFrozen && (now > toldTic)) ? now - toldTic : 0);
 }
 
-bool ComputeFreezeWalk(const SnapFreezeHist& told, const SnapFreezeHist& walked, int tic)
+// [Kaori-Chani] The tics past `from` to `to` still to be skipped, or below 0 those to be walked
+// though told frozen.
+static int freeze_Owed(const SnapFreezeHist& told, const SnapFreezeHist& walked, int from, int to)
+{
+	return ComputeFreezeCount(told, from, to) - ComputeFreezeCount(walked, from, to);
+}
+
+bool ComputeFreezeWalk(const SnapFreezeHist& told, const SnapFreezeHist& walked, int tic,
+	int& owedFrom)
 {
 	const bool bTold = ComputeFreezeFrozen(told, tic);
+	const int last = tic - 1;
 	if (walked.bHave == false)
+	{
+		owedFrom = last;
 		return bTold;
-	const int back = tic - 1 - SNAP_FREEZE_OWED;
-	const int from = (back < walked.first - 1) ? walked.first - 1 : back;
-	const int owed = ComputeFreezeCount(told, from, tic - 1)
-		- ComputeFreezeCount(walked, from, tic - 1);
+	}
+	if (owedFrom < last - SNAP_FREEZE_OWED)
+	{
+		// [Kaori-Chani] The least owed at any tic since is what stayed unpaid throughout, and the
+		// debt never changes sign without passing 0, so nothing past there pays for a tic before.
+		int to = last - SNAP_FREEZE_OWED;
+		int least = abs(freeze_Owed(told, walked, owedFrom, to));
+		for (int at = to + 1; (at <= last) && (least != 0); ++at)
+		{
+			const int owed = abs(freeze_Owed(told, walked, owedFrom, at));
+			if (owed < least)
+			{
+				least = owed;
+				to = at;
+			}
+		}
+		owedFrom = to;
+	}
+	const int owed = freeze_Owed(told, walked, owedFrom, last);
 	return (owed != 0) ? (owed > 0) : bTold;
 }
 

@@ -22,7 +22,7 @@ namespace zx { namespace netsnapshot {
 // a record tells, its own first.
 static const int SNAP_FREEZE_TICS = 1024;
 static const int SNAP_FREEZE_BITS = 32;
-// [Kaori-Chani] The tics back a walk's wrong guesses are still paid for.
+// [Kaori-Chani] The tics a walk's wrong guess may stay unpaid before it is forgotten.
 static const int SNAP_FREEZE_OWED = 64;
 
 // [Kaori-Chani] Each tic's count of the frozen ones up to it, so a span's is one subtraction; the
@@ -56,7 +56,10 @@ bool ComputeFreezeSends(const SnapFreezeHist& h, int toldTic, bool bToldFrozen, 
 
 // [Kaori-Chani] Whether the mirrors skip `tic` as their clock first passes it: as told or guessed,
 // but for earlier guesses the server has since told otherwise, each paid back by a tic.
-bool ComputeFreezeWalk(const SnapFreezeHist& told, const SnapFreezeHist& walked, int tic);
+// `owedFrom` is the walk's own, the tic past which they count: it moves on only once
+// SNAP_FREEZE_OWED behind, and only to where least was owed, so no payment outlasts its guess.
+bool ComputeFreezeWalk(const SnapFreezeHist& told, const SnapFreezeHist& walked, int tic,
+	int& owedFrom);
 // [Kaori-Chani] Whether a mirror skips its step on `tic`: as the mirrors walked it, or as told.
 bool ComputeFreezeStep(const SnapFreezeHist& walked, const SnapFreezeHist& told, int tic);
 

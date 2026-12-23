@@ -29,8 +29,12 @@ export const FLIGHT_TICS = 20, HANG_TICS = 80;
 // [Kaori-Chani] The tics that give a client's marks a steady phase, before and after the freezes.
 export const STEADY_TICS = 6 * PERIOD;
 // [Kaori-Chani] How far a run may be off, as a client's clock steps past or waits on a late
-// snapshot, how far their sum, the phase of the walk, and a hanging ball in units.
-export const RUN_SLACK = 2, SUM_SLACK = 4, PHASE_SLACK = 3, HANG_SLACK = BALL_SPEED + 2;
+// snapshot, how far their sum, how many blinks one may merge or split, how far the phase of the
+// walk, and a hanging ball in units.
+export const RUN_SLACK = 2, SUM_SLACK = 4, BLINK_SLACK = 2, PHASE_SLACK = 3;
+export const HANG_SLACK = BALL_SPEED + 2;
+// [Kaori-Chani] A thaw of more tics than this ends a freeze; a shorter one is its blink's.
+export const THAW_TICS = 32;
 export const ROOM = [4096, 1024], LANE_Y = 256;
 
 const quiet = "  +NOINTERACTION\n  -NOTIMEFREEZE\n";
@@ -208,16 +212,45 @@ export function serverFaults(runs, balls) {
   return faults;
 }
 
-// [Kaori-Chani] A client's runs against the server's, one by one, then in sum.
-export function runFaults(runs, server) {
-  if (runs.length !== server.length)
-    return [`its level froze and thawed in ${runs.length} runs, not the server's ${server.length}`];
-  const faults = [];
+// [Kaori-Chani] A machine's freezes, each its runs up to a thaw of over THAW_TICS, and those thaws.
+export function freezesOf(runs) {
+  const freezes = [[]], thaws = [];
+  runs.forEach((r, k) => {
+    if ((k % 2 === 1) && (r > THAW_TICS)) { thaws.push(r); freezes.push([]); }
+    else freezes.at(-1).push(r);
+  });
+  return { freezes, thaws };
+}
+
+// [Kaori-Chani] One freeze's runs against the server's: its solid part, and each run of its blink,
+// or, where a late snapshot merged or split up to BLINK_SLACK blinks of a tic or two, the whole.
+function freezeFaults(runs, server, name) {
+  const faults = [], total = (list) => list.reduce((a, b) => a + b, 0);
   const off = runs.map((r, k) => ({ k, r, s: server[k] }))
     .filter(({ r, s }) => Math.abs(r - s) > RUN_SLACK);
-  if (off.length)
-    faults.push(`${off.length} runs are over ${RUN_SLACK} tics off the server's, the first run `
-      + `${off[0].k + 1}, ${off[0].r} tics to ${off[0].s}`);
+  const merged = Math.abs(runs.length - server.length) / 2;
+  if (merged > BLINK_SLACK)
+    faults.push(`${name} blinked in ${runs.length} runs, not the server's ${server.length}`);
+  if ((merged > 0) ? !!(off.length && (off[0].k === 0)) : !!off.length) {
+    faults.push(`${name}: ${merged ? 1 : off.length} runs are over ${RUN_SLACK} tics off the `
+      + `server's, the first run ${off[0].k + 1}, ${off[0].r} tics to ${off[0].s}`);
+  }
+  if (Math.abs(total(runs) - total(server)) > SUM_SLACK)
+    faults.push(`${name} ended ${total(runs)} tics on, not the server's ${total(server)}`);
+  return faults;
+}
+
+// [Kaori-Chani] A client's runs against the server's: as many freezes, each its server's, the thaws
+// between them by the tic, with no blink's room, and the tics frozen in sum.
+export function runFaults(runs, server) {
+  const got = freezesOf(runs), want = freezesOf(server);
+  if (got.freezes.length !== want.freezes.length)
+    return [`its level froze ${got.freezes.length} times, thawed over ${THAW_TICS} tics between, `
+      + `not the server's ${want.freezes.length}`];
+  const faults = want.thaws.flatMap((w, k) => (Math.abs(got.thaws[k] - w) > RUN_SLACK
+    ? [`it thawed for ${got.thaws[k]} tics after freeze ${k + 1}, not the server's ${w}`] : []));
+  faults.push(...want.freezes.flatMap((w, k) => freezeFaults(got.freezes[k], w,
+    `freeze ${k + 1}`)));
   const sum = frozenTics(runs) - frozenTics(server);
   if (Math.abs(sum) > SUM_SLACK)
     faults.push(`its level froze for ${Math.abs(sum)} tics ${sum > 0 ? "more" : "fewer"} than the `

@@ -6,10 +6,10 @@ import { readFileSync } from "node:fs";
 import { PCD, SCRIPTF } from "../src/acs.mjs";
 import { FREEZER, CLOCK, MARK, BALL, CANARY, LOCAL_CANARY, CLOCK_ED, GUNNER_ED, CANARY_ED,
   LOCAL_CANARY_ED, GUNNER_TID, CANARY_TID, LOCAL_CANARY_TID, FREEZE_TICS, BLINK_TICS, PERIOD,
-  HELD_TICS, BALL_SPEED, FLIGHT_TICS, HANG_TICS, STEADY_TICS, RUN_SLACK, SUM_SLACK, PHASE_SLACK,
-  HANG_SLACK, ROOM, DECORATE, SCRIPTS, STRINGS, CONFIGS, watchScript, buildFreezeMap,
-  buildFreezePk3, runsOf, phasesOf, frozenTics, phaseGap, serverFaults, runFaults, hangFaults,
-  hangFigure, walkFaults }
+  HELD_TICS, BALL_SPEED, FLIGHT_TICS, HANG_TICS, STEADY_TICS, RUN_SLACK, SUM_SLACK,
+  BLINK_SLACK, THAW_TICS, PHASE_SLACK, HANG_SLACK, ROOM, DECORATE, SCRIPTS, STRINGS, CONFIGS,
+  watchScript, buildFreezeMap, buildFreezePk3, runsOf, phasesOf, frozenTics, phaseGap,
+  serverFaults, freezesOf, runFaults, hangFaults, hangFigure, walkFaults }
   from "../scenarios/netfreeze.mjs";
 
 const section = (name) => {
@@ -94,15 +94,39 @@ test("the server must have frozen, blinked and had a ball in flight", () => {
 });
 
 test("a client's runs are the server's within the slack", () => {
+  assert.deepEqual(freezesOf(good), { freezes: [blink, blink], thaws: [40] });
+  assert.ok(THAW_TICS > 2 + 4 * BLINK_SLACK, "no merged blink's thaw is a freeze's end");
   assert.deepEqual(runFaults(good, good), []);
-  const off = good.map((r, k) => (k === 27 ? r + RUN_SLACK : r));
-  assert.deepEqual(runFaults(off, good), []);
-  assert.match(runFaults([], good)[0], /in 0 runs, not the server's 55/);
-  assert.match(runFaults(good.map((r, k) => (k === 27 ? r + RUN_SLACK + 1 : r)), good)[0],
-    /1 runs are over 2 tics off the server's, the first run 28, 43 tics to 40/);
+  const at = (k, d) => good.map((r, i) => (i === k ? r + d : r));
+  assert.deepEqual(runFaults(at(27, RUN_SLACK), good), []);
+  assert.match(runFaults([], good)[0], /froze 1 times, thawed over 32 tics between, .* server's 2/);
+  assert.match(runFaults(at(27, RUN_SLACK + 1), good)[0],
+    /thawed for 43 tics after freeze 1, .* 40/);
+  assert.match(runFaults(at(28, RUN_SLACK + 1), good)[0],
+    /freeze 2: 1 runs are over 2 tics off the server's, the first run 1, 173 tics to 170/);
+  assert.match(runFaults(at(3, RUN_SLACK + 1), good)[0], /freeze 1: 1 runs .* run 4, 5 tics to 2/);
   const more = good.map((r, k) => (k < 2 * (SUM_SLACK + 1) && k % 2 === 0 ? r + 1 : r));
-  assert.match(runFaults(more, good)[0], /froze for 5 tics more than/);
-  assert.match(runFaults(good.map((r, k) => (k % 2 === 0 ? r - 1 : r)), good)[0], /fewer than/);
+  assert.ok(runFaults(more, good).some((f) => /froze for 5 tics more than/.test(f)));
+  assert.match(runFaults(good.map((r, k) => (k % 2 === 0 ? r - 1 : r)), good).at(-1), /fewer than/);
+});
+
+test("a late snapshot may merge or split a blink, and nothing else", () => {
+  const merge = (runs, k) => [...runs.slice(0, k), runs[k] + runs[k + 1] + runs[k + 2],
+    ...runs.slice(k + 3)];
+  const split = (runs, k, a, b, c) => [...runs.slice(0, k), a, b, c, ...runs.slice(k + 1)];
+  assert.deepEqual(runFaults(merge(good, 4), good), []);
+  assert.deepEqual(runFaults(merge(merge(good, 4), 11), good), [], "two");
+  assert.deepEqual(runFaults(merge(good, 32), good), [], "in the second freeze");
+  assert.match(runFaults(merge(merge(merge(good, 4), 8), 13), good)[0], /blinked in 21 runs/);
+  assert.match(runFaults(merge(good, 0), good)[0], /freeze 1: 1 runs .* the first run 1, 174 /,
+    "the solid part has no room");
+  // [Kaori-Chani] A tic skipped in the gap, early, midway and late, and after the last thaw.
+  assert.ok(runFaults(split(good, 27, 9, 1, 30), good).length);
+  assert.ok(runFaults(split([...blink, 92, ...blink], 27, 37, 1, 54),
+    [...blink, 92, ...blink]).some((f) => /froze 3 times/.test(f)));
+  assert.ok(runFaults(split(good, 27, 36, 1, 3), good).length);
+  assert.ok(runFaults([...good, 60, 1], good).some((f) => /froze 3 times/.test(f)));
+  assert.match(runFaults([...good, 9, 1], good)[0], /freeze 2 ended 232 tics on, not .* 222/);
 });
 
 test("a hanging ball stands where the server's does", () => {
