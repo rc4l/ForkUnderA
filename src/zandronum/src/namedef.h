@@ -195,6 +195,8 @@ xx(Idle)
 xx(GenericFreezeDeath)
 xx(GenericCrush)
 xx(DieFromSpawn)	// [Doruk-Aksoy] features/udmf-keys: a map thing placed dead (uzdoom@435e7dddcd)
+// [Doruk-Aksoy] features/client-setup: the label each client copy of an actor runs once.
+xx(ClientSetup)
 
 // Bounce state names
 xx(Bounce)
