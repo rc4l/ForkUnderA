@@ -887,6 +887,18 @@ static bool MovePieceToNewBatch(Diligent::IDeviceContext *ctx, const zx::levelme
 	return true;
 }
 
+// [Doruk-Aksoy] The spans of a mirror (entries of stride bytes from base) sent in merged runs, a write each.
+static void SendSpanRuns(Diligent::IDeviceContext *ctx, Diligent::IBuffer *buf, const std::vector<UploadRun> &spans,
+	size_t stride, unsigned bridge, const void *base)
+{
+	if (buf == NULL || spans.empty()) return;
+	for (const UploadRun &run : ComputeSpanRuns(spans, bridge))
+	{
+		SendToBuffer(ctx, buf, (Diligent::Uint64)run.first * stride, (Diligent::Uint64)run.count * stride, (const char *)base + (size_t)run.first * stride);
+		ZX_COUNT("gpu/patch_runs", "writes", 1);
+	}
+}
+
 static void NoteBail(const zx::levelmesh::MeshPiece &p)
 {
 	// [rc4l] Where it is in map units, so the line it came from can be looked up.
@@ -1117,6 +1129,9 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 		{
 			bool bailed = false;
 			int patched = 0;
+			// [Doruk-Aksoy] The records and vertices patched in place, sent from the mirrors in merged runs after the loop, since a write each was two thousand driver calls a frame under ZDCMP2's lowering arena.
+			static std::vector<UploadRun> patchedPieces, patchedVerts;
+			patchedPieces.clear(); patchedVerts.clear();
 			for (int d = 0; d < ndirty && !bailed; d++)
 			{
 				const unsigned int dl = dirty[d].offset;
@@ -1190,13 +1205,10 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 					if (slot.pieceIndex < g_scene.pieces.Size())
 					{
 						FillPieceData(*p, 0, g_scene.pieces[slot.pieceIndex], true);
-						SendToBuffer(ctx, g_scene.pieceBuf,
-							(Diligent::Uint64)slot.pieceIndex * sizeof(ScenePieceData), sizeof(ScenePieceData),
-							&g_scene.pieces[slot.pieceIndex]);
+						patchedPieces.push_back({ slot.pieceIndex, 1 });
 					}
 					for (unsigned int v = 0; v < slot.count; v++) g_scene.cpuVerts[slot.vbStart + v] = moved[v];
-					SendToBuffer(ctx, g_scene.vb, (Diligent::Uint64)slot.vbStart * sizeof(SceneVertex),
-						(Diligent::Uint64)slot.count * sizeof(SceneVertex), &g_scene.cpuVerts[slot.vbStart]);
+					patchedVerts.push_back({ slot.vbStart, slot.count });
 					g_stats.geomPatchVerts += (int)slot.count;
 					g_stats.fPatchVerts += (int)slot.count;
 					patched++;
@@ -1228,6 +1240,9 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 				else g_stats.appendNoSlot++;
 				if (!AppendPiece(ctx, *p, src)) { bailed = true; break; }
 			}
+			// [Doruk-Aksoy] Before any rebuild below reorders the slots these indices name.
+			if (!patchedPieces.empty()) SendSpanRuns(ctx, g_scene.pieceBuf, patchedPieces, sizeof(ScenePieceData), 32, &g_scene.pieces[0]);
+			if (!patchedVerts.empty()) SendSpanRuns(ctx, g_scene.vb, patchedVerts, sizeof(SceneVertex), 64, &g_scene.cpuVerts[0]);
 
 			// [rc4l] Rebuild when the slack is spent, not when the layout changes. The collapsed slots
 			// and the extra batches are both reclaimed by the sort, so this is compaction rather than
