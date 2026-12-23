@@ -297,6 +297,12 @@ Capture helpers the per-client pass and the client use:
   a series (`ComputeTeleportSends`), and the capture's answer per id, which the per-client pass
   sends as `SNAPEV_TELEPORT` to a client holding the entity inside the cull. `BranchReset` clears
   them too.
+- `NoteFreezeTic`, `ServerFreeze`: the tics a time freezer held, noted once a tic as
+  `DThinker::RunThinkers` comes to the monsters' and missiles' list, by when the players' `DoEffect`
+  and an ending powerup have set `LEVEL2_FROZEN` for them; a script's gift comes after, and counts
+  from the next tic. Per tic, not per pump, as a pump that catches up runs several.
+- `FreezeExempted`: whether an id's actor moves through a freeze, by `NOTIMEFREEZE` or a player's
+  own or teammate's freezer (`ComputeFreezeExempt`), as its last capture saw it.
 
 The detour's decisions (`computation/detour_compute.h`):
 - `ComputeDetourRuns`: whether a chain entered at a state passes one whose action a mirror runs
@@ -803,7 +809,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   smoke, and `ForgetCosmetic`, `ForgetCarried` and `ReleaseNetID` from `AActor::Destroy`;
   `NoteDetour` at the top of
   `AActor::SetState` while `g_bSnapDetourWatch` is up.
-- `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`.
+- `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`, and `NoteFreezeTic` before
+  `RunThinkers`' `STAT_DEFAULT` list.
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s
   `Effect` call, and `features/swept-missiles/sweptmove.cpp` the same in `EmulateQuietFastStep`,
   which runs the trail of each quiet step the sweep skips.

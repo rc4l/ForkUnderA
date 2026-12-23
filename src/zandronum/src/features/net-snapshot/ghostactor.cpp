@@ -81,6 +81,7 @@
 #include "features/net-snapshot/computation/wall_compute.h"
 #include "features/net-snapshot/computation/boxplane_compute.h"	// [Kaori-Chani] the box's planes
 #include "features/net-snapshot/computation/segtime_compute.h"	// [Kaori-Chani] the parts' times
+#include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
 #include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] plane stops
 #include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
 #include "features/thru-bits/computation/thrubits_compute.h"	// [Kaori-Chani] a projectile's stop
@@ -874,6 +875,9 @@ static int* g_detourRan = NULL;
 static WORD g_ghostFrames = 0;
 // [Kaori-Chani] The tic mirrors advance to (ComputeMirrorClock), and the gametic it was taken on.
 static int g_mirrorClock = 0, g_mirrorClockGametic = 0;
+// [Kaori-Chani] The tics to that clock the mirrors skipped for a freezer, each settled once, as the
+// clock first passes it (ComputeFreezeWalk), so they all skip the same ones.
+static SnapFreezeHist g_walkFreeze = { false, 0, 0, { 0 } };
 // [Kaori-Chani] The client's tics in the frame the clock was last taken on (ComputeAnimCatchUp).
 static int g_mirrorFrameTics = 0;
 // [Kaori-Chani] The TID each mirror last took from the wire, SNAP_TID_UNTAKEN for one not yet
@@ -1217,6 +1221,9 @@ static AActor*								g_msSelf = NULL;	// the mirror ms_SetStateSpawning runs
 // and the mirror's id, 0 where the step's caller had none to give.
 static AActor*								g_msDrawFor = NULL;
 static int									g_msDrawTic = 0;
+// [Kaori-Chani] The tic of the capture behind the record ms_RecordSet sets, whose tics left in the
+// state count the frozen ones to it.
+static int									g_msToldTic = 0;
 static unsigned int							g_msDrawId = 0;
 
 // [Kaori-Chani] The id of the mirror a step draws for, the step's own, else looked up; NULL: none.
@@ -1729,6 +1736,41 @@ struct MsWalkOps
 };
 }
 
+// [Kaori-Chani] Whether an id's actor moves through a freeze, as this client knows it: its class's
+// flag with the wire's change, or a player its own freezer or a teammate's exempts.
+static bool ghost_ClassFreezeExempt(unsigned int id, const PClass* pType)
+{
+	// [Kaori-Chani] Only an id under the dynamic ones is a player's, so a monster's asks no slot.
+	for (int p = 0; (id < IDList<AActor>::firstDynamicID()) && (p < MAXPLAYERS); ++p)
+	{
+		if ((unsigned int)IDList<AActor>::reservedIDForPlayer(p) == id)
+			return ComputeFreezeExempt(false, true, players[p].timefreezer != 0,
+				players[p].bSpectating);
+	}
+	if (pType == NULL)
+		return false;
+	DWORD flags5 = GetDefaultByType(pType)->flags5.GetValue();
+	const SnapFlagWords* const pWire = GhostFlagWords(id);
+	if (pWire != NULL)
+		flags5 = ComputeFlagServerWord(SNAPFW_FLAGS5, flags5, pWire->w[SNAPFW_FLAGS5]);
+	return ComputeFreezeExempt((flags5 & MF5_NOTIMEFREEZE) != 0, false, false, false);
+}
+
+// [Kaori-Chani] The sampler's lookup, by the class its record names.
+static bool ghost_FreezeExempt(unsigned int id, unsigned int classId)
+{
+	return ghost_ClassFreezeExempt(id, NETWORK_GetClassFromIdentification((WORD)classId));
+}
+
+// [Kaori-Chani] A record's state's end, put back by the tics a freezer held it past `toldTics` ago.
+static int ghost_FrozenLeaves(unsigned int id, const AActor* pActor, unsigned int toldTics,
+	int leaves)
+{
+	const int end = ComputeFreezeLeaves(g_walkFreeze, NewestGameTic() - (int)toldTics - 1, leaves,
+		g_mirrorClock);
+	return ((end != leaves) && ghost_ClassFreezeExempt(id, pActor->GetClass())) ? leaves : end;
+}
+
 // [Kaori-Chani] The clock tic a mirror leaves pWire on its own walk, reached within the behind
 // test's tics past the record's age (ComputeMirrorLeaves), -1 where its walk can't say.
 static int ms_MirrorLeaves(AActor* pActor, FState* pWire, unsigned int ageTics)
@@ -1741,13 +1783,15 @@ static int ms_MirrorLeaves(AActor* pActor, FState* pWire, unsigned int ageTics)
 
 // [Kaori-Chani] Whether a mirror walked on past a stale wire's state, ended by its clock, to one
 // its chain reaches in that and the slack, a told 255 taking the state's longest stay.
-static bool ms_WalkedOn(const AActor* pActor, const FState* pWire, BYTE wireTics,
-	unsigned int ageTics)
+static bool ms_WalkedOn(unsigned int id, const AActor* pActor, const FState* pWire,
+	BYTE wireTics, unsigned int ageTics, unsigned int toldTics)
 {
 	if ((pWire == NULL) || (pActor->state == NULL))
 		return false;
 	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
-	const int leaves = ComputeRecordLeaves(NewestGameTic() - (int)ageTics - 1, wireTics, longest);
+	// [Kaori-Chani] A told stay is held past its capture, a state's own from its entry.
+	const int leaves = ghost_FrozenLeaves(id, pActor, (wireTics != 255) ? toldTics : ageTics,
+		ComputeRecordLeaves(NewestGameTic() - (int)ageTics - 1, wireTics, longest));
 	return ComputeWireEnded(leaves, g_mirrorClock)
 		&& ms_Reaches(pWire, 0, pActor->state, g_mirrorClock - leaves + SNAP_MS_SLACK);
 }
@@ -2493,6 +2537,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_mirrorClock = 0;
 	g_mirrorClockGametic = 0;
 	g_mirrorFrameTics = 0;
+	ComputeFreezeReset(g_walkFreeze);
 	if (g_mirrorBurrowing != NULL)
 		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
 	if (g_mirrorDeathEntry != NULL)
@@ -3784,8 +3829,9 @@ static const int MS_ANY_TIC = 0x7fffffff;
 
 // Advances a mirror's animation, with a ring as the per-frame advance.
 // [Kaori-Chani] Returns the tics it held back before an action whose tic no snapshot confirmed.
+// [Kaori-Chani] A freezer's tics past `floorTic` move its clock and not its state.
 static int ghost_AdvanceAnim(AActor * pActor, int tics, MsRing * pRing = NULL, bool bHold = false,
-	int confirmed = MS_ANY_TIC);
+	int confirmed = MS_ANY_TIC, int floorTic = INT_MIN);
 
 // Whether this line stops a body of the class defaults touching it at (sx, sy),
 // by PIT_CheckLine's flags and P_TryMove's plane openings.
@@ -4770,7 +4816,7 @@ static unsigned int ghost_SetStateSafe(AActor* pActor, FState* pState, WORD want
 			// The age arrives in TICS and is used as tics, with no
 			// conversion.
 			if (ageTics > 0)
-				ghost_AdvanceAnim(pActor, (int)ageTics, pAgeRing);
+				ghost_AdvanceAnim(pActor, (int)ageTics, pAgeRing, false, MS_ANY_TIC, g_msToldTic);
 			return ageTics;
 		}
 	}
@@ -4956,10 +5002,25 @@ static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic,
 	return bAlive;
 }
 
-static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold, int confirmed)
+// [Kaori-Chani] Whether any tic past `from` to `to` may be one a freezer held this mirror on.
+static bool ghost_FreezeOver(const AActor* pActor, int from, int to)
+{
+	if ((ComputeFreezeCount(g_walkFreeze, from, to) == 0)
+		&& (ComputeFreezeCount(ClientFreeze(), from, to) == 0))
+		return false;
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	return (pId == NULL) || (ghost_ClassFreezeExempt(*pId, pActor->GetClass()) == false);
+}
+
+static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold, int confirmed,
+	int floorTic)
 {
 	// [Kaori-Chani] The draws' clock moves with the animation, each step's tic counted from it.
-	const int clock = (pRing != NULL) ? pRing->clockTic : 0;
+	// [Kaori-Chani] With no ring, a set's steps count from its entry, and a frame's end at the
+	// mirrors' clock.
+	const int clock = (pRing != NULL) ? pRing->clockTic
+		: ((g_msDrawFor == pActor) ? g_msDrawTic : g_mirrorClock - tics);
+	const bool bFreeze = ghost_FreezeOver(pActor, clock, clock + tics);
 	// [Kaori-Chani] A set held for the clock goes on as an advance starts at or past its tic.
 	const unsigned int* const pUvId = ((pRing != NULL) && (g_uvMirrors.CountUsed() != 0))
 		? g_mirrorIdOf.CheckKey(pActor) : NULL;
@@ -4970,6 +5031,10 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 
 	for (int i = 0; i < tics; ++i)
 	{
+		// [Kaori-Chani] A tic a freezer held moves the clock and not the state.
+		if (bFreeze && (clock + i + 1 > floorTic)
+			&& ComputeFreezeStep(g_walkFreeze, ClientFreeze(), clock + i + 1))
+			continue;
 		// [Doruk-Aksoy] Negative tics is an infinite-duration state, and zero only a Spawn()'s zero-tic first frame, which the record moves the mirror off (ComputeMirrorAgrees).
 		if (pActor->tics <= 0)
 			return 0;
@@ -5601,8 +5666,10 @@ static bool ms_SeedRuns(const MsRing& ring, const AActor* pActor, const FState* 
 
 // A record sets the mirror's state, a jump running its spawners.
 static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNamed, bool bHard,
-	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int route)
+	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, unsigned int toldTics,
+	int route)
 {
+	g_msToldTic = NewestGameTic() - (int)toldTics - 1;
 	// [Kaori-Chani] The tic the server entered the state, its appearance's frame less one as a
 	// frame is stamped past the tic it ran.
 	const int entryTic = NewestGameTic() - (int)ageTics - 1;
@@ -5629,7 +5696,7 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		if ((wireTics != 255) && (pActor->tics > 0))
 		{
 			pActor->tics = (wireTics > 0) ? (int)wireTics : 1;
-			ghost_AdvanceAnim(pActor, (int)ageTics, pRing);
+			ghost_AdvanceAnim(pActor, (int)ageTics, pRing, false, MS_ANY_TIC, g_msToldTic);
 		}
 		return;
 	}
@@ -6901,6 +6968,30 @@ static void ghost_FrameTail()
 	}
 }
 
+bool zx::netsnapshot::ServerTellsFreeze()
+{
+	return (NETWORK_GetState() == NETSTATE_CLIENT) && fua_csnap_ghosts
+		&& (LegacyLevel() >= SNAPLEGACY_EXISTENCE);
+}
+
+// [Kaori-Chani] Settles each tic the mirrors' clock has reached since, then gives the level
+// the newest one's freeze, which everything else this client runs goes by.
+static void ghost_TakeFreeze()
+{
+	// [Kaori-Chani] A clock put back or far on is another stream's, whose tics start over.
+	if ((g_mirrorClock < g_walkFreeze.last) || (g_mirrorClock - g_walkFreeze.last > TICRATE))
+		ComputeFreezeReset(g_walkFreeze);
+	for (int tic = g_walkFreeze.bHave ? g_walkFreeze.last + 1 : g_mirrorClock;
+		tic <= g_mirrorClock; ++tic)
+		ComputeFreezeNote(g_walkFreeze, tic, ComputeFreezeWalk(ClientFreeze(), g_walkFreeze, tic));
+	if (ServerTellsFreeze() == false)
+		return;
+	if (ComputeFreezeFrozen(g_walkFreeze, g_mirrorClock))
+		level.flags2 |= LEVEL2_FROZEN;
+	else
+		level.flags2 &= ~LEVEL2_FROZEN;
+}
+
 void zx::netsnapshot::GhostFrame()
 {
 	// The hooks, here as this runs before any ghost is sampled.
@@ -6909,6 +7000,7 @@ void zx::netsnapshot::GhostFrame()
 	{
 		SetLawGravity(LawAt);
 		SetRiddenLookup(ghost_Ridden);
+		SetFreezeExemptLookup(ghost_FreezeExempt);
 		SetAnimatesLookup(ghost_MirrorAnimates);
 		SetPSpriteSink(ghost_ApplyPSprite);
 		SetPropsSink(ghost_ApplyProps);
@@ -7123,6 +7215,7 @@ void zx::netsnapshot::GhostFrame()
 	// [Kaori-Chani] The client's own tics this frame, which a mirror keeping up is owed whole.
 	g_mirrorFrameTics = gametic - g_mirrorClockGametic;
 	g_mirrorClockGametic = gametic;
+	ghost_TakeFreeze();
 
 	g_playerGhostSeen = g_playerGhostExcluded = 0;
 	if (g_heldLeaves.CountUsed() > 0)
@@ -7244,8 +7337,14 @@ void zx::netsnapshot::GhostFrame()
 			// [Kaori-Chani] In the state the wire names it takes its tics (ComputeNewMirrorTics).
 			if ((pose.tics != 255)
 				&& (QStateForState(pActor->GetClass(), pActor->state) == pose.stateIdx))
+			{
+				// [Kaori-Chani] Less the frozen tics since its capture, as a walk's.
+				const int told = NewestGameTic() - (int)pose.appearToldTics - 1;
+				const int frozen = ghost_FreezeOver(pActor, told, NewestGameTic() - 1)
+					? ComputeFreezeCount(ClientFreeze(), told, NewestGameTic() - 1) : 0;
 				pActor->tics = ComputeNewMirrorTics(pActor->tics, pose.tics,
-					(int)pose.appearAgeTics);
+					(int)pose.appearAgeTics - frozen);
+			}
 		}
 		segs.Mark(kSegCreate);
 
@@ -7914,20 +8013,23 @@ void zx::netsnapshot::GhostFrame()
 						// The APPEARANCE clock: qtics is as old as the thing that
 						// carried it, not as old as the last record of any kind.
 						ms_RecordSet(pRing, pActor, pEvWire, true, false, wantSprite, wantFrame,
-							pose.tics, pose.appearAgeTics, SNAPPROBE_ROUTE_EVENT);
+							pose.tics, pose.appearAgeTics, pose.appearToldTics,
+							SNAPPROBE_ROUTE_EVENT);
 						++g_evPhaseForced;
 					}
 				}
 
-				const int toldLeaves = ComputeRecordLeaves(
-					NewestGameTic() - (int)pose.appearAgeTics - 1, pose.tics, -1);
+				const int toldLeaves = ghost_FrozenLeaves(id, pActor, pose.appearToldTics,
+					ComputeRecordLeaves(NewestGameTic() - (int)pose.appearAgeTics - 1,
+						pose.tics, -1));
 				// [Kaori-Chani] Or by frame alone, where the mirror's walk leaves the record's
 				// state over a tic off its told tics, as the server derives what follows from them.
 				if (bAgreed && (bEvent == false) && (bHoldTerminal == false)
 					&& ComputeAgreedRecordSets(ms_MirrorLeaves(pActor, pWireState,
 						pose.appearAgeTics), toldLeaves))
 					ms_RecordSet(pRing, pActor, pWireState, true, false, wantSprite, wantFrame,
-						pose.tics, pose.appearAgeTics, SNAPPROBE_ROUTE_RECORD);
+						pose.tics, pose.appearAgeTics, pose.appearToldTics,
+						SNAPPROBE_ROUTE_RECORD);
 
 				if ((bAgreed == false) && (bHoldTerminal == false))
 				{
@@ -7969,7 +8071,7 @@ void zx::netsnapshot::GhostFrame()
 					// ghost_SetStateSafe takes a NULL match and a dead end.
 					ms_RecordSet(pRing, pActor, (pWire != NULL) ? pWire : pMatch, pWire != NULL, false,
 						wantSprite, wantFrame, pose.tics, pose.appearAgeTics,
-						SNAPPROBE_ROUTE_RECORD);
+						pose.appearToldTics, SNAPPROBE_ROUTE_RECORD);
 				}
 			}
 
@@ -7991,11 +8093,12 @@ void zx::netsnapshot::GhostFrame()
 				}
 				// [Kaori-Chani] Nor is a mirror set past a wire's state that ended by its clock, on
 				// its chain: the walk the server derived, which is why the wire went stale.
-				else if (ms_WalkedOn(pActor, pHardWire, pose.tics, pose.appearAgeTics) == false)
+				else if (ms_WalkedOn(id, pActor, pHardWire, pose.tics, pose.appearAgeTics,
+					pose.appearToldTics) == false)
 					ms_RecordSet(pRing, pActor, (pHardWire != NULL) ? pHardWire
 						: ghost_FindState(pActor, wantSprite, wantFrame), pHardWire != NULL, true,
 						wantSprite, wantFrame, pose.tics, pose.appearAgeTics,
-						SNAPPROBE_ROUTE_HARD);
+						pose.appearToldTics, SNAPPROBE_ROUTE_HARD);
 				g_mirrorSyncedState[id] = pose.stateIdx;
 			}
 			// [Kaori-Chani] A set aged the state to its told tic, so it owes only the clock's tics

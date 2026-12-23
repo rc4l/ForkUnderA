@@ -511,6 +511,9 @@ enum
 	// [Kaori-Chani] A move the server made in a tic, its tic after the length byte, which a mirror
 	// draws as a jump rather than smoothing across (TeleportedThisTic).
 	SNAPEV_TELEPORT = SNAPEV_SELFDESC | 3,
+	// [Kaori-Chani] The level's, its id 0 as a mover's: which of the 32 tics to its own a time
+	// freezer held, sent again until acknowledged (v48, computation/freeze_compute.h).
+	SNAPEV_FREEZE = SNAPEV_SELFDESC | 4,
 
 	SNAPEV_MAX = 31
 };
@@ -541,6 +544,7 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_EVBYTES_PSPRITE	8	// weapon class 2 + 2 x (qstate 2 + qtics 1)
 #define SNAP_EVBYTES_DETOUR	5	// [Doruk-Aksoy] length 1 + tic 2 + qstate 2
 #define SNAP_EVBYTES_TELEPORT	3	// [Kaori-Chani] length 1 + tic 2
+#define SNAP_EVBYTES_FREEZE	7	// [Kaori-Chani] length 1 + tic 2 + the tics' bits 4
 #define SNAP_EVBYTES_LOCAL	31	// flags 1 + clientTic 4 + x/y/z 12 + vel 12 + jumpTics 2
 #define SNAP_EVBYTES_WIDE_EXTRA	3	// both positioned types: one byte an axis
 
@@ -609,7 +613,8 @@ typedef char snap_assert_evbytes_max[
 	&& (SNAP_EVBYTES_MOVER <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_PROPS <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_DETOUR <= SNAP_EVBYTES_MAX)
-	&& (SNAP_EVBYTES_TELEPORT <= SNAP_EVBYTES_MAX)) ? 1 : -1];
+	&& (SNAP_EVBYTES_TELEPORT <= SNAP_EVBYTES_MAX)
+	&& (SNAP_EVBYTES_FREEZE <= SNAP_EVBYTES_MAX)) ? 1 : -1];
 
 namespace zx { namespace netsnapshot {
 
@@ -629,6 +634,7 @@ inline bool EventSelfDescKnown(BYTE type)
 	case SNAPEV_PROPS:	return true;
 	case SNAPEV_DETOUR:	return true;
 	case SNAPEV_TELEPORT:	return true;
+	case SNAPEV_FREEZE:	return true;
 	default:			return false;
 	}
 }
@@ -1932,6 +1938,27 @@ inline bool ReadTeleport(const BYTE* p, unsigned int len, WORD& tic)
 	if (len < SNAP_EVBYTES_TELEPORT - 1)
 		return false;
 	tic = Read16(p);
+	return true;
+}
+
+// [Kaori-Chani] A freeze's body, mask to bits (the caller writes the id, 0): the server tic it was
+// taken after, and a bit for each tic from that one back that a freezer held.
+inline unsigned int WriteFreezeBody(BYTE* p, unsigned int tic, DWORD bits)
+{
+	p[0] = (BYTE)(SNAPGRP_EVENT | SNAPEV_FREEZE);
+	p[SNAP_EVENT_MASK_BYTES] = (BYTE)(SNAP_EVBYTES_FREEZE - 1);
+	Put16(p + SNAP_EVENT_MASK_BYTES + 1, (WORD)tic);
+	Put32(p + SNAP_EVENT_MASK_BYTES + 3, bits);
+	return SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_FREEZE;
+}
+
+// [Kaori-Chani] A freeze's body, the length byte behind the caller, false when short.
+inline bool ReadFreeze(const BYTE* p, unsigned int len, WORD& tic, DWORD& bits)
+{
+	if (len < SNAP_EVBYTES_FREEZE - 1)
+		return false;
+	tic = Read16(p);
+	bits = Read32(p + 2);
 	return true;
 }
 
@@ -3865,7 +3892,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		47
+#define ZSNAP_VERSION		48
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

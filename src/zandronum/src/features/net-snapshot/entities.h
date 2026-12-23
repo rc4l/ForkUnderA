@@ -438,6 +438,12 @@ ClentLawGravityFn SetLawGravity(ClentLawGravityFn fn);
 // [Kaori-Chani] Whether something rides the actor at a net id, so its sample isn't carried on.
 typedef bool (*ClentRiddenFn)(unsigned int id);
 ClentRiddenFn SetRiddenLookup(ClentRiddenFn fn);
+// [Kaori-Chani] Whether the actor at a net id moves through a freeze, asked where one is told.
+typedef bool (*ClentFreezeExemptFn)(unsigned int id, unsigned int classId);
+ClentFreezeExemptFn SetFreezeExemptLookup(ClentFreezeExemptFn fn);
+struct SnapFreezeHist;
+// [Kaori-Chani] The tics a time freezer held, as the server's SNAPEV_FREEZE records told them.
+const SnapFreezeHist& ClientFreeze();
 // Samples drawn by the law, without one installed, and where the measured
 // acceleration disagreed with it by over a quarter unit.
 void ClientLawStats(unsigned int & extrap, unsigned int & noLaw, unsigned int & disagree, bool reset);

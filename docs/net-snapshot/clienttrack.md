@@ -27,7 +27,9 @@ one is repaired: every entity, psprite, mover and property slot it carried rever
 `believed`, whole entity rather than group, so the next delta re-sends it, and each repaired entity
 and psprite is then rebuilt over the datagrams still in flight (`snapcl_RebuildRepaired`):
 `believed` with every pending record for it merged over in order, what the client will hold once
-they land. Nothing is retransmitted as such.
+they land. Nothing is retransmitted as such. The freeze record needs no repair: what a client will
+hold is the newest one still pending, else the newest acknowledged (`snapcl_FreezeTold`), so a lost
+one is out of the reckoning as its datagram is resolved.
 
 With `fua_snap_debug_refcheck` on (off by default, costing nothing then), every ack also checks each
 client's references apart: every id with a record in flight against `believed` with those records
@@ -68,33 +70,36 @@ that never arrived.
    death queued for the id with copies still to go inside its deadline holds the leave
    (`ComputeLeaveHeld`), since the leave would cut them, and the capture keeps the id taken
    meanwhile (`ReleaseNetID`).
-3. **Movers**, on a pass capped at `SNAPCL_MOVER_MAX` records, from the capture table by slot `seq`,
+3. **The level's freeze**, one `SNAPEV_FREEZE` where the client's guess, that every tic since the
+   last it was told is as that one, is wrong (`ComputeFreezeSends`), or where nothing it holds is
+   known, after a reset or a re-baseline. Its 32 bits retell the tics a lost one held.
+4. **Movers**, on a pass capped at `SNAPCL_MOVER_MAX` records, from the capture table by slot `seq`,
    and only while `MoverGate( )` is on: below it a client refuses every record, so none goes,
    while the capture keeps the table current for the gate-on's `ForgetMovers` to re-send.
-4. **Property sets**, which only a script's change makes: each slot whose generation this client has
+5. **Property sets**, which only a script's change makes: each slot whose generation this client has
    not been sent, as a whole `SNAPEV_PROPS` payload rather than a diff, since a client that missed
    one must not hold half a set. The slot's generation is the dirty test, folded on the ack that
    proves its datagram and reverted when one is proven lost.
    A set for an id leaving waits, or it would land on the occupant its id held before.
-5. **Psprites**, whole-state against what the client will hold, capped at
+6. **Psprites**, whole-state against what the client will hold, capped at
    `SNAPCL_PSPRITE_MAX_REPORT`. Not suppressed: a walker cannot predict a trigger pull.
-6. **The local block**, unconditional while the client has a pawn and never rationed: a frame
+7. **The local block**, unconditional while the client has a pawn and never rationed: a frame
    without it stalls the client's reconciliation cursor.
-7. **Branch events**, queued as the entities are classified and written ahead of the drain on at
+8. **Branch events**, queued as the entities are classified and written ahead of the drain on at
    most `SNAPCL_EVENT_SHARE_PCT` of the budget. Delivery is blind copies, then drop:
    `SNAPCL_EVENT_COPIES` on consecutive frames, a death `SNAPCL_EVENT_TERMINAL_COPIES` times
    `SNAPCL_EVENT_TERMINAL_SPACING` frames apart. Not retried on loss, since the ack history proves
    a loss only after `SNAP_REORDER_WINDOW`, when a death's sequence has ended, and not reliable,
    whose backlog grows without bound for a stalled client: a stale flinch is worth nothing, and the
    entity's next record supersedes it. Deaths go in a pass of their own first.
-8. **Entity updates**: each dirty entity is placed in a band, then the bands are drained until
+9. **Entity updates**: each dirty entity is placed in a band, then the bands are drained until
    `fua_snap_maxbytes` is spent, in four passes: the refresh bands on their own quotas; overdue
    through missile in strict order, with overdue, top and enter capped together at half the budget,
    as they are again in the mop-up; the bands below d0, each to a slice of `fua_snap_bandreserve`
    percent in proportion to its population; then every band but the refresh bands again, otherwise
    unrestricted, which is where d0 is served. Each band is walked from a cursor that persists and
    advances by the entries consumed.
-9. **Layout**: the selected entity records are sorted by id, every record's length is estimated,
+10. **Layout**: the selected entity records are sorted by id, every record's length is estimated,
    `ComputeChunkCuts` ([capture.md](capture.md)) cuts the payload at `chunkBytes - 1`, and the
    records are encoded chunk by chunk. Each chunk gets its own sequence and pending entry, so a lost
    datagram costs exactly its records.
@@ -132,6 +137,7 @@ bandwidth](design.md#5-interest-management-and-bandwidth)).
 
 ## Data structures
 
+- `freezeBelieved`, in each `SnapClientState`: the newest freeze record its client acknowledged.
 - `SnapClientState`, one per slot: `believed`, `sent` and `present` by id; `unackedMask`, the groups
   emitted since the newest ack (each ack clears it, each emit sets it), which are re-sent even when
   the value matches, but only once the pending depth plus one frame has passed since the entity was
@@ -143,7 +149,7 @@ bandwidth](design.md#5-interest-management-and-bandwidth)).
   (`SNAPPROP_MAXSLOTS`, a kilobyte a client); the per-band cursors; and `lastAckedSeq` and
   `nextSeq`, which starts at 1 and is never rewound.
 - `SnapPendingFrame`: one datagram in flight, with its `seq`, its frame and the rows it carried
-  (`SnapSentEntity`, `SnapSentPSprite`, `SnapSentMover`, `SnapSentProps`).
+  (`SnapSentEntity`, `SnapSentPSprite`, `SnapSentMover`, `SnapSentProps`, `SnapToldFreeze`).
 - `SnapPendingEvent`: one branch event queued for one client.
 - `SnapChunk`, `SnapViewpoint`: one datagram's slice of the payload, marked when it carries a
   death's first copy (`fua_snap_debug_deathloss`), and where the client looks.

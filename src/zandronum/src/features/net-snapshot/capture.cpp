@@ -59,6 +59,7 @@
 #include "features/net-snapshot/computation/catchup_compute.h"
 #include "features/net-snapshot/computation/census_compute.h"
 #include "features/net-snapshot/computation/generation_compute.h"
+#include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
 #include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
 #include "features/net-snapshot/computation/legacy_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
@@ -474,6 +475,26 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 	n.tic = gametic;
 }
 
+// [Kaori-Chani] The tics a time freezer held, and each captured id's actor's exemption from it.
+static SnapFreezeHist g_serverFreeze = { false, 0, 0, { 0 } };
+static BYTE g_freezeExempt[SNAP_MAXID];
+
+void zx::netsnapshot::NoteFreezeTic()
+{
+	if (NETWORK_GetState() == NETSTATE_SERVER)
+		ComputeFreezeNote(g_serverFreeze, gametic, (level.flags2 & LEVEL2_FROZEN) != 0);
+}
+
+const SnapFreezeHist& zx::netsnapshot::ServerFreeze()
+{
+	return g_serverFreeze;
+}
+
+bool zx::netsnapshot::FreezeExempted(unsigned int id)
+{
+	return (id < SNAP_MAXID) && (g_freezeExempt[id] != 0);
+}
+
 // [Kaori-Chani] Whether an id's note names this actor in the state it holds now (c44d10).
 static bool snap_Noted(const AActor* pActor)
 {
@@ -574,6 +595,11 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	out.qstate = QStateForState(pActor->GetClass(), pActor->state);
 	// [Kaori-Chani] The tics since it entered that state and since it spawned (v42).
 	snap_StampAges(pActor, out);
+	// [Kaori-Chani] As AActor::Tick exempts it, for the tics the per-client pass predicts it over.
+	const player_t* const pPlayer = pActor->player;
+	g_freezeExempt[out.id] = ComputeFreezeExempt((pActor->flags5 & MF5_NOTIMEFREEZE) != 0,
+		pPlayer != NULL, (pPlayer != NULL) && (pPlayer->timefreezer != 0),
+		(pPlayer != NULL) && pPlayer->bSpectating) ? 1 : 0;
 
 	// AActor::effects, since what PostBeginPlay sets never reaches a mirror.
 	out.effects = PackEffects((DWORD)pActor->effects);

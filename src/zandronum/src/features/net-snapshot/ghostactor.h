@@ -54,6 +54,9 @@ private:
 // [Kaori-Chani] Called once a render-copy fill, from gamecopy's FillNow ahead of its walk,
 // not once a drawn frame.
 void GhostFrame();
+// [Kaori-Chani] Whether this client takes the level's freeze from the server's records rather than
+// its own powerups, whose masks and music it still runs: with the mirrors on, at level 3.
+bool ServerTellsFreeze();
 
 // [Kaori-Chani] After the fill's actor walk, while no tic runs, lists the mirrors a frame's pose
 // places or measures, each with its record's index and id (features/gamecopy's FillNow).

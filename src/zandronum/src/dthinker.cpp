@@ -465,6 +465,9 @@ void DThinker::RunThinkers ()
 		// [MGOOOOOO] features/sticky: every actor, lift and polyobject has moved, so stuck actors go onto their hosts before scripts read them.
 		if (i == STAT_SCRIPTS)
 			zx::sticky::EndOfTic ();
+		// [Kaori-Chani] features/net-snapshot: whether a freezer holds the actors next.
+		if (i == STAT_DEFAULT)
+			zx::netsnapshot::NoteFreezeTic ();
 		TickThinkers (&Thinkers[i], NULL);
 	}
 

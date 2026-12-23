@@ -1306,6 +1306,11 @@ its present neighbours do), with a frame drawn there, or after its render delay 
 most `SNAP_LEAVE_DELAY_TICS`, 35) and `SNAP_LEAVE_HOLD_TICS` (4); one owing nothing at its last
 position goes on arrival, and an enter for its id ends the hold at once, as the id can be reused
 within it (B.21, 4c).
+**A time freeze is a level record** (`SNAPEV_FREEZE`, 6a), not the powerup's own effect: the freezer
+sets the flag only on even level tics and blinks as often as every 2, and a remote player's hidden
+pawn runs neither, so a client's level froze by luck of the tic it heard and never blinked. The
+record tells tics, not a state, so a mirror walking several knows which were frozen, and no timer:
+nothing reads one, and two freezers would make it ambiguous.
 **A teleport is an event** (`SNAPEV_TELEPORT`, 4c), not the dormant bit,
 which no misc word had room for: `P_Teleport` always sends one, and `SetActorPosition`,
 `Thing_Move` and an `A_Warp` or ACS `Warp` that clears the interpolation send one unless a script

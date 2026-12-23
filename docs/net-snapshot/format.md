@@ -158,11 +158,13 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `SNAPEV_BRANCHHEAD` (fixed length; from v43 a branch observed after its state's entry, its age a
   byte after the tic, and from v45 one past a dying actor's chain head, as v43's with the head's
   qstate and age last, the age a record's head's, 3 bytes more, 4 over an on-time branch), and
-  the self-describing `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR` and `SNAPEV_TELEPORT`
-  (types 16-31 carry their own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or from v39
-  `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`,
+  the self-describing `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR`, `SNAPEV_TELEPORT` and, from
+  v48, `SNAPEV_FREEZE` (types 16-31 carry their own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or
+  from v39 `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`,
   `SnapLocalState`, the mover structs and `SnapProps`, a detour's its tic and the state it
-  entered, and a teleport's its game tic alone.
+  entered, and a teleport's its game tic alone. A freeze is the level's, under id 0 as a mover:
+  the newest server tic it tells and 32 bits, bit k for whether a time freezer held the actors on
+  the tic k before that one.
 - `SnapProps`: an entity's material and drawing properties, by flag -- `SNAP_PROPS_SCALE` (scaleX
   and scaleY at 1/256 in two bytes each), `SNAP_PROPS_ROLL` (the top 16 bits of the angle, as its
   own command sends), `SNAP_PROPS_MATERIAL` (a name with its length first, `SNAP_PROPS_MATNAME_MAX`
@@ -293,6 +295,10 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     left on its own tic, which v46 could not tell from none, is sent. An older reader would date
     every head a tic early, so the version moves; an older stream's byte is read as the tics
     since, so the oldest readable version stays.
+  - v48: the self-describing `SNAPEV_FREEZE`. An older reader skips it by its length, but the
+    server now withholds the position and state a mirror derives over the tics that ran alone, which
+    such a reader would carry through a freeze, so the version moves; an older stream has none and
+    reads as never frozen, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -406,6 +412,8 @@ Events:
   `WriteEventBody` also writes a teleport (`SNAPEV_TELEPORT`, `SNAP_EVBYTES_TELEPORT`): its length
   byte and the tic, and `ReadTeleport` reads the body behind the length, false when short.
   Self-describing, so it moved no version.
+- `WriteFreezeBody`, `ReadFreeze`: the level's freeze (`SNAPEV_FREEZE`, `SNAP_EVBYTES_FREEZE`), its
+  length byte, tic and bits, the read false when short (v48).
 - `WritePSpriteBody`, `ReadPSprite`, `WriteLocalBody`, `ReadLocal`: the psprite and local-block
   payloads.
 - `WritePropsBody`, `ReadProps`: the property payload, by set flag, the writer moving a body past

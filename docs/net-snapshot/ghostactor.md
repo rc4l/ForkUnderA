@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp
 
 ## Responsibility
 
@@ -277,6 +277,29 @@ when it went quiet.
 At or above `fua_csnap_localanim`, the mirror takes the wire's sprite and frame verbatim, and its
 state is resynced when it is promoted to an animating tier.
 
+## A time freeze
+
+The server tells which tics a time freezer held its actors on (`SNAPEV_FREEZE`), and everything a
+client derives leaves those tics out, by server tic and not by when the record arrived:
+- **The clock runs, the state doesn't.** A mirror's walk passes a frozen tic with its ring's clock
+  and leaves its state and tics as they were (`ghost_AdvanceAnim`), so nothing is owed after the
+  thaw (A14) and a later step still runs on its own tic. An exempt actor's walks on: one with
+  `NOTIMEFREEZE`, or a player whose own or teammate's freezer it is (`ghost_ClassFreezeExempt`).
+- **One answer a tic.** The mirrors' clock may stand past the newest tic told, where a tic is
+  guessed as the last one told. Each tic is settled once, as the clock first passes it
+  (`ghost_TakeFreeze`), so every mirror skips the same ones, and a wrong guess, a freeze walked into
+  or a thaw waited out, is paid back a tic at a time by the tics after (`ComputeFreezeWalk`).
+- **A record's stay already counts them.** The tics a late record gives its state are those it had
+  left plus its age, the frozen ones included, so a set counts frozen tics only past the capture
+  that told it (`appearToldTics`), and the tic a told state ends moves back by those
+  (`ghost_FrozenLeaves`).
+- **The level's flag follows.** At level 3 `LEVEL2_FROZEN` is set each tic from the same answer, and
+  `APowerTimeFreezer` leaves it alone (`ServerTellsFreeze`): its `InitEffect` sets it only on an
+  even level tic, and its blink is `DoEffect`'s, which a remote player's hidden pawn never runs. Its
+  masks, by which a player moves, and the music's pause stay its own, being sent reliably.
+  Below level 3 the flag stays the powerups', the hidden pawn's blink with it, a level-2 limit.
+The netfreeze scenario judges the flag's runs, a ball in flight and the walk after the thaw.
+
 ## Mirror spawns
 
 A client-side spawn (SXF_CLIENTSIDE, a +CLIENTSIDEONLY class) is never made by the server, so a
@@ -423,9 +446,10 @@ A rocket's or grenade's smoke comes from `AActor::Tick`, and a server makes none
   this client's `cl_rockettrails` has bit 2, as stock's is.
 - **When:** wherever stock's `Tick` reaches its smoke (`ComputeSmokes`), standing or flying: not for
   a `NOINTERACTION` actor or an unmorphed body, nor while this client's level is frozen, unless
-  `NOTIMEFREEZE`. The flags are the server's as the client knows them (`ghost_SmokeFlags`): the
-  hidden copy's below level 3, else the class's with the wire's changes (`ComputeFlagServerWord`),
-  `NOINTERACTION`'s too, though every mirror has it forced.
+  `NOTIMEFREEZE`; at level 3 that is by the server's tics (A time freeze, below). The flags are
+  the server's as the client knows them (`ghost_SmokeFlags`): the hidden copy's below level 3, else
+  the class's with the wire's changes (`ComputeFlagServerWord`), `NOINTERACTION`'s too, though every
+  mirror has it forced.
 - **Alone:** only a mirror with no legacy copy, or a hidden one, which doesn't tick, so below
   level 3 too. A copy that ticks makes its own.
 - **Corrections:** an advance the fast trail's bound calls a correction (`ComputeTrailCorrection`)
@@ -884,6 +908,8 @@ The frame and the lifecycle:
 - `GhostFrame`: a fill, above. `GhostFoldApplied`: the fold on the packet clock.
 - `GhostFillTaken`, `GhostPoseFrame` (`GhostPoseDrawnFn`, `GhostPoseWriteFn`): the frame's pose,
   above.
+- `ServerTellsFreeze`: whether this client's level takes its freeze from the server's records, at
+  level 3 with the mirrors on, which `APowerTimeFreezer` asks before it sets the flag.
 - `RegisterMirrorEffects`: every mirror carrying effects into the tic's effects registry, since
   a mirror never ticks and so never registers itself.
 - `GhostsFromNetwork`: turns `fua_csnap_ghosts` on when snapshot traffic arrives, and off with every
@@ -1198,6 +1224,22 @@ The box planes (`computation/boxplane_compute.h`):
   read planes in, moved the whole map (a polyobject's move), or is older than the
   `SNAP_MOVED_GENS` (8) kept, which walks it again.
 
+A time freeze (`computation/freeze_compute.h`), over a `SnapFreezeHist`, `SNAP_FREEZE_TICS` (1024)
+tics' running counts of the frozen ones:
+- `ComputeFreezeReset`, `ComputeFreezeNote`: an empty history, and a tic noted as it runs, any
+  skipped since the last as that was.
+- `ComputeFreezeFrozen`, `ComputeFreezeCount`: whether a tic was frozen, and how many of a span
+  were; one past the newest is as that was, and one before the oldest not.
+- `ComputeFreezeMask`, `ComputeFreezeTake`: a record's 32 bits, and a client's history taking them
+  over what it held or guessed, in whatever order records come.
+- `ComputeFreezeSends`: whether a client's guess since the record it holds is wrong.
+- `ComputeFreezeWalk`, `ComputeFreezeStep`: whether the mirrors skip a tic their clock comes to, any
+  wrong guess of the last `SNAP_FREEZE_OWED` (64) tics paid back, and whether a step skips one.
+- `ComputeFreezeLeaves`: a state's end put back by the tics it was held.
+- `ComputeFreezeAgeMS`, `ComputeFreezeThawed`: the frozen part of an age in ms, and a span of tics
+  less its frozen ones, for the server's predictions.
+- `ComputeFreezeExempt`: whether an actor moves through a freeze, as `AActor::Tick` decides it.
+
 The teleport (`computation/teleport_compute.h`):
 
 - `ComputeTeleportSends`: whether a move goes out as `SNAPEV_TELEPORT`, `P_Teleport`'s always and a
@@ -1327,6 +1369,8 @@ Twenty-one files call this header:
   in `client_predict_DoPrediction`.
 - `p_tick.cpp`: `CensusScope` around `DThinker::RunThinkers` and `P_RunEffects`, and
   `RunEarlyCalls` before the thinkers run.
+- `g_shared/a_artifacts.cpp`: `ServerTellsFreeze` before each change `APowerTimeFreezer` makes to
+  the level's flag.
 - `features/gameloop/loop.cpp`: `CensusScope` around `G_TickerPlaysim` and the per-tic `NetUpdate`.
 
 The mirror guards elsewhere -- no damage in `p_interaction.cpp`, no crushing in `p_map.cpp`, the
@@ -1395,6 +1439,11 @@ The ten units are GoogleTest files under the 100% line gate:
   pose to (no steps, a step-up, past the last step, a slope, the centre's held past the box's),
   a window's reads and worst frame, a kept value that moves, a moved box kept then merged where it
   grows least, and a plane move meeting a trace's box only where it touches.
+- `computation/freeze_compute_test.cpp`: a history's gaps, its wrap and its start again a whole
+  length off; records rebuilding the server's in any order, over losses and copies; the sends at a
+  freeze's and a thaw's first tic; a walk two tics ahead ending where the server's does, and one
+  told of a freeze after it ended; a state's end, an age and a span over frozen tics; and the
+  exempt.
 - `computation/teleport_compute_test.cpp`: a teleport sending always, a script's move sending
   unless it continues a series, a position reaching the teleport on its tic, and a pair splitting
   only across it.

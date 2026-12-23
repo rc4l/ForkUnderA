@@ -328,6 +328,15 @@ bool DetouredThisTic(unsigned int id, WORD &qstate);
 // SNAPEV_TELEPORT event.
 bool TeleportedThisTic(unsigned int id);
 
+// [Kaori-Chani] DThinker::RunThinkers ahead of the monsters' and missiles' list, once the players
+// and powerups have set the level's freeze: a server notes whether this tic is frozen for them.
+void NoteFreezeTic();
+struct SnapFreezeHist;
+// [Kaori-Chani] The tics noted, whose records the per-client pass sends as SNAPEV_FREEZE, and
+// whether this id's actor moves through a freeze, as the last capture saw it.
+const SnapFreezeHist& ServerFreeze();
+bool FreezeExempted(unsigned int id);
+
 }} // namespace zx::netsnapshot
 
 // Declared only, for units without info.h or dobjtype.h; PClass is a struct, or
