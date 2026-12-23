@@ -174,28 +174,49 @@ TEST(SnapDrawnTic, AFillTakesTheTicThatPutsItsPlayersTheFewestUnitsOff)
 	EXPECT_DOUBLE_EQ(0.5, fit.offUnits);
 }
 
-TEST(SnapDrawnTic, TheByteGivesTheMonstersTicsWholeAndThePlayersAboutThem)
+TEST(SnapDrawnTic, TheByteTellsTheSixteenthsBackFromTheEcho)
 {
-	const struct { int echo, first; double drawn; int whole, behind; } c[] = {
-		{ 110, 109, 109.0, 1, 16 },		// drawn on the first fill's newest
-		{ 110, 109, 109.5, 1, 8 },		// nearer, a later packet's fill part way there
-		{ 110, 109, 108.0, 1, 32 },		// a tic further, on the threaded client's one fill
-		{ 110, 109, 110.0, 1, 1 },		// as near as it tells
-		{ 110, 110, 109.75, 0, 4 },
-		{ 110, 110, 110.0, 0, 0 },
-		{ 110, 111, 111.0, 0, 0 },		// a snapshot ahead of the echo
-		{ 110, 90, 90.0, 7, 128 },		// long without one
-		{ 110, 108, 104.0, 2, 48 },
+	const struct { int echo; double drawn; int behind; } c[] = {
+		{ 110, 110.0, 0 },
+		{ 110, 109.75, 4 },
+		{ 110, 109.0, 16 },
+		{ 110, 108.96, 17 },	// the nearest sixteenth
+		{ 110, 108.0, 32 },
+		{ 110, 106.5, 56 },
+		{ 110, 94.125, 254 },	// as far as it tells
+		{ 110, 94.0, 254 },
+		{ 110, 20.0, 254 },
+		{ 110, 111.0, 0 },		// drawn on a snapshot past the echo
 	};
 	for (unsigned int k = 0; k < sizeof(c) / sizeof(c[0]); ++k)
 	{
-		const BYTE told = ComputeDrawnByte(c[k].echo, c[k].first, c[k].drawn);
+		const BYTE told = ComputeDrawnByte(c[k].echo, c[k].drawn);
 		EXPECT_NE(0, told) << k;
-		EXPECT_EQ(c[k].whole, ComputeDrawnWhole(told)) << k;
 		EXPECT_EQ(c[k].behind, ComputeDrawnBehind(told)) << k;
 	}
 	EXPECT_EQ(0, ComputeDrawnBehind(0));
-	EXPECT_EQ(128, ComputeDrawnBehind(255));
+	EXPECT_EQ(SNAP_DRAWN_MOST, ComputeDrawnBehind(255));
+}
+
+// [Kaori-Chani] Where a tic's first fill drew on snapshot 108 and the echo is 110: later fills draw
+// players on newer snapshots, 1 and 2 tics nearer, and the smoothing holds others 2 and 3 further.
+// The byte once told them about that first fill, by a tic either way at most.
+TEST(SnapDrawnTic, AByteReachesTicsNearerAndFurtherThanTheFirstFill)
+{
+	const SnapPast p = dt_Run(90, 110, 13.0);
+	const double about[] = { 1.0, 1.8, 2.0, 0.0, -1.0, -2.0, -3.0 };
+	for (unsigned int k = 0; k < sizeof(about) / sizeof(about[0]); ++k)
+	{
+		const SnapDrawnEntry e[1] = { { 108.0 + about[k], 13.0 } };
+		const BYTE told = ComputeDrawnByte(110, e[0].tic);
+		SnapPastPlace at;
+		ASSERT_TRUE(ComputePastAt(p, 110 * 16 - ComputeDrawnBehind(told), at)) << about[k];
+		EXPECT_NEAR(13.0 * (e[0].tic - 90.0), dt_D(at.x), 13.0 / 32.0 + 0.001) << about[k];
+		SnapDrawnStats s = SnapDrawnStats();
+		ComputeDrawnCountTold(s, e, 1, 110, e[0].tic, told);
+		EXPECT_EQ(0u, s.clamped) << about[k];
+		EXPECT_LE(s.toldOffMax, 13.0 / 32.0 + 0.001) << about[k];
+	}
 }
 
 TEST(SnapDrawnTic, AByteIsTakenWithTheEchoTheClientStandsAt)
@@ -204,29 +225,28 @@ TEST(SnapDrawnTic, AByteIsTakenWithTheEchoTheClientStandsAt)
 	EXPECT_FALSE(ComputeDrawnTakes(699, 700)) << "a late one's, or a tic the server refused";
 }
 
-// [Kaori-Chani] A client's drawing told and rewound to: every fraction of a run at 13 units a tic
-// lands within the byte's half step of where it was drawn.
+// [Kaori-Chani] A client's drawing told and rewound to: every fraction of a run at 13 units a tic,
+// up to seven tics behind, lands within the byte's half step of where it was drawn.
 TEST(SnapDrawnTic, AServerRewindsToWhereTheClientDrew)
 {
 	const SnapPast p = dt_Run(100, 120, 13.0);
-	for (int k = 0; k <= 32; ++k)
+	for (int k = 0; k <= 224; ++k)
 	{
-		const double drawnTic = 117.0 + k / 32.0;
+		const double drawnTic = 113.0 + k / 32.0;
 		const fixed_t drawn[3] = { dt_U(13.0 * (drawnTic - 100.0)), 0, 0 };
 		SnapDrawnEntry e;
 		ASSERT_TRUE(ComputeDrawnPlace(p, drawn, e));
-		const BYTE told = ComputeDrawnByte(120, 119, e.tic);
+		const BYTE told = ComputeDrawnByte(120, e.tic);
 		SnapPastPlace at;
 		ASSERT_TRUE(ComputePastAt(p, 120 * 16 - ComputeDrawnBehind(told), at));
-		const double want = (drawnTic < 118.0) ? 13.0 * 18.0 : dt_D(drawn[0]);
-		EXPECT_NEAR(want, dt_D(at.x), 13.0 / 32.0 + 0.001) << k;
+		EXPECT_NEAR(dt_D(drawn[0]), dt_D(at.x), 13.0 / 32.0 + 0.001) << k;
 	}
 }
 
 TEST(SnapDrawnTic, TheFillsAreCountedAndPrinted)
 {
 	SnapDrawnStats s = SnapDrawnStats();
-	char text[320];
+	char text[512];
 	ComputeDrawnText(s, text, sizeof(text));
 	EXPECT_NE(std::string::npos, std::string(text).find("players: 0 fills with one moving, 0.000"));
 	const SnapDrawnFit alone = { 109.5, 0.0, 0.0 }, far = { 109.0, 0.5, 4.0 };
@@ -237,5 +257,33 @@ TEST(SnapDrawnTic, TheFillsAreCountedAndPrinted)
 	ComputeDrawnText(s, text, sizeof(text));
 	EXPECT_EQ(std::string("drawn players: 3 fills with one moving, 0.833 tics behind the newest"
 		" snapshot on average | 2 with two or more, 0.375 tics apart on average and 0.500 at most,"
-		" one value 4.00 u off at most"), text);
+		" one value 4.00 u off at most | 0 commands told it, 0 past the byte's reach, 0.00 u off at"
+		" most as told"), text);
+}
+
+// [Kaori-Chani] A command's error is what its byte says, read back, against each player drawn, so
+// one past the byte's reach shows whatever the fill's own fit was.
+TEST(SnapDrawnTic, AToldTicIsMeasuredAsTheServerReadsIt)
+{
+	const SnapDrawnEntry e[2] = { { 108.0, 12.0 }, { 107.5, 4.0 } };
+	SnapDrawnStats s = SnapDrawnStats();
+	ComputeDrawnCountTold(s, e, 0, 110, 110.0, ComputeDrawnByte(110, 110.0));
+	EXPECT_EQ(0u, s.told) << "none moving";
+	ComputeDrawnCountTold(s, e, 2, 110, 108.0, ComputeDrawnByte(110, 108.0));
+	EXPECT_EQ(1u, s.told);
+	EXPECT_EQ(0u, s.clamped);
+	EXPECT_DOUBLE_EQ(2.0, s.toldOffMax) << "the slower one, half a tic off the shared one";
+	const SnapDrawnEntry near[1] = { { 108.03, 16.0 } };
+	ComputeDrawnCountTold(s, near, 1, 110, 108.03, ComputeDrawnByte(110, 108.03));
+	EXPECT_EQ(0u, s.clamped) << "a rounded one is in reach";
+	ComputeDrawnCountTold(s, e, 1, 125, 108.0, ComputeDrawnByte(125, 108.0));
+	EXPECT_EQ(1u, s.clamped);
+	EXPECT_DOUBLE_EQ(12.0 * 1.125, s.toldOffMax) << "15.875 tics told of 17";
+	ComputeDrawnCountTold(s, e, 1, 107, 108.0, ComputeDrawnByte(107, 108.0));
+	EXPECT_EQ(4u, s.told);
+	EXPECT_EQ(2u, s.clamped) << "drawn past the echo";
+	char text[512];
+	ComputeDrawnText(s, text, sizeof(text));
+	EXPECT_NE(std::string::npos, std::string(text).find(
+		"| 4 commands told it, 2 past the byte's reach, 13.50 u off at most as told"));
 }

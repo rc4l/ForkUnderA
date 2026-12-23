@@ -93,6 +93,9 @@ test("unlaggedhit holds the second player to the bar, and each machine to its co
   assert.match(judgeUnlagged("x", { ...base, drawn: "drawn players: 9" }).line,
     /tics, drawn players: 9/);
   assert.equal(drawnLine("] x\ndrawn players: 9 fills | 4\r\n]"), "drawn players: 9 fills | 4");
+  assert.match(judgeUnlagged("x", { ...base, drawn: drawnLine("drawn players: 9 fills | 7 commands "
+    + "told it, 0 past the byte's reach, 0.41 u off at most as told\n") }).line,
+  /7 commands told it, 0 past the byte's reach, 0\.41 u off at most as told/);
   assert.equal(drawnLine(null), "");
   assert.equal(threadedTics("game thread: 41 tics on its own thread, 0 frames held"), 41);
   assert.equal(threadedTics("unknown command"), null);

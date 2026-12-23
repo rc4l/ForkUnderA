@@ -180,29 +180,23 @@ bool ComputeDrawnFit(const SnapDrawnEntry* e, unsigned int count, SnapDrawnFit& 
 	return true;
 }
 
-static int drawn_Clamp(int v, int lo, int hi)
+// [Kaori-Chani] The steps back from the echo to a drawn tic, as near as one comes, in the byte's
+// reach or not.
+static double drawn_Steps(int echoTic, double drawnTic)
 {
-	return (v < lo) ? lo : ((v > hi) ? hi : v);
+	return floor(((double)echoTic - drawnTic) * (double)SNAP_DRAWN_STEPS + 0.5);
 }
 
-BYTE ComputeDrawnByte(int echoTic, int firstTic, double drawnTic)
+BYTE ComputeDrawnByte(int echoTic, double drawnTic)
 {
-	const int whole = drawn_Clamp(echoTic - firstTic, 0, 7);
-	double behind = floor(((double)echoTic - drawnTic) * (double)SNAP_DRAWN_STEPS + 0.5);
-	behind = (behind < 0.0) ? 0.0 : ((behind > 128.0) ? 128.0 : behind);
-	const int about = drawn_Clamp((int)behind - whole * SNAP_DRAWN_STEPS, -15, 16);
-	return (BYTE)((whole << 5) | (about + 15));
-}
-
-int ComputeDrawnWhole(BYTE told)
-{
-	return told >> 5;
+	const double steps = drawn_Steps(echoTic, drawnTic);
+	const double most = (double)SNAP_DRAWN_MOST;
+	return (BYTE)(1 + (int)((steps < 0.0) ? 0.0 : ((steps > most) ? most : steps)));
 }
 
 int ComputeDrawnBehind(BYTE told)
 {
-	const int behind = ComputeDrawnWhole(told) * SNAP_DRAWN_STEPS + (told & 31) - 15;
-	return (behind < 0) ? 0 : behind;
+	return (told != 0) ? told - 1 : 0;
 }
 
 bool ComputeDrawnTakes(unsigned int echoTic, int lastTic)
@@ -223,12 +217,28 @@ void ComputeDrawnCount(SnapDrawnStats& s, const SnapDrawnFit& fit, unsigned int 
 	s.offMax = (fit.offUnits > s.offMax) ? fit.offUnits : s.offMax;
 }
 
+void ComputeDrawnCountTold(SnapDrawnStats& s, const SnapDrawnEntry* e, unsigned int count,
+	int echoTic, double drawnTic, BYTE told)
+{
+	if (count == 0)
+		return;
+	++s.told;
+	const int behind = ComputeDrawnBehind(told);
+	if (drawn_Steps(echoTic, drawnTic) != (double)behind)
+		++s.clamped;
+	double most = 0.0;
+	drawn_Off(e, count, (double)echoTic - (double)behind / (double)SNAP_DRAWN_STEPS, most);
+	s.toldOffMax = (most > s.toldOffMax) ? most : s.toldOffMax;
+}
+
 void ComputeDrawnText(const SnapDrawnStats& s, char* text, unsigned int size)
 {
 	snprintf(text, size, "drawn players: %u fills with one moving, %.3f tics behind the newest"
 		" snapshot on average | %u with two or more, %.3f tics apart on average and %.3f at most,"
-		" one value %.2f u off at most", s.fills, s.fills ? s.behindSum / s.fills : 0.0, s.shared,
-		s.shared ? s.apartSum / s.shared : 0.0, s.apartMax, s.offMax);
+		" one value %.2f u off at most | %u commands told it, %u past the byte's reach, %.2f u off"
+		" at most as told", s.fills, s.fills ? s.behindSum / s.fills : 0.0, s.shared,
+		s.shared ? s.apartSum / s.shared : 0.0, s.apartMax, s.offMax, s.told, s.clamped,
+		s.toldOffMax);
 }
 
 }} // namespace zx::netsnapshot

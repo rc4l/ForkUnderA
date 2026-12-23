@@ -265,7 +265,7 @@ struct CLIENT_MOVE_COMMAND_s
 	USHORT			usWeaponNetworkIndex;
 	ULONG				ulGametic;
 	ULONG			ulServerGametic;
-	// [Kaori-Chani] How far behind that tic the others were drawn (zx::netsnapshot::DrawnTics).
+	// [Kaori-Chani] How far behind that tic the players were drawn (zx::netsnapshot::DrawnTics).
 	BYTE			drawnTics;
 	SWORD			sdwChecksum;
 

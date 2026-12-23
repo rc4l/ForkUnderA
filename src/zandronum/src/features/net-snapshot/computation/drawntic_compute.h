@@ -27,6 +27,8 @@ static const int SNAP_PAST_TICS = 64;
 static const int SNAP_DRAWN_BACK = 8;
 // [Kaori-Chani] The steps of a tic the byte tells, and a drawn tic is given in.
 static const int SNAP_DRAWN_STEPS = 16;
+// [Kaori-Chani] The most steps back the byte tells, its 0 telling nothing.
+static const int SNAP_DRAWN_MOST = 254;
 
 // [Kaori-Chani] Where a player stood at a snapshot, as the wire rounds it, and whether a teleport
 // brought them there.
@@ -80,14 +82,12 @@ struct SnapDrawnFit
 // [Kaori-Chani] The tic among theirs that puts them the fewest units off in all; false for none.
 bool ComputeDrawnFit(const SnapDrawnEntry* e, unsigned int count, SnapDrawnFit& out);
 
-// [Kaori-Chani] The move command's byte, for a client that answers snapshot `echoTic`: in its high
-// 3 bits the whole tics back to the newest one at the tic's first fill, on which monsters are
-// drawn; in its low 5 the players' tic about that, from 15 sixteenths nearer to 16 further. It is
-// never 0, which tells nothing.
-BYTE ComputeDrawnByte(int echoTic, int firstTic, double drawnTic);
+// [Kaori-Chani] The move command's byte, for a client that answers snapshot `echoTic`: one more
+// than the sixteenths back from it to the tic its players were drawn on, SNAP_DRAWN_MOST at most
+// and none for one drawn past it. It is never 0, which tells nothing.
+BYTE ComputeDrawnByte(int echoTic, double drawnTic);
 
-// [Kaori-Chani] A byte's whole tics, the monsters', and the sixteenths back to the players'.
-int ComputeDrawnWhole(BYTE told);
+// [Kaori-Chani] The sixteenths back a byte tells.
 int ComputeDrawnBehind(BYTE told);
 
 // [Kaori-Chani] Whether a server takes a command's byte: its echo is the one the client now stands
@@ -95,15 +95,21 @@ int ComputeDrawnBehind(BYTE told);
 bool ComputeDrawnTakes(unsigned int echoTic, int lastTic);
 
 // [Kaori-Chani] A client's fills since a reset: those with a moving player and how far behind the
-// newest snapshot they drew them, and those with two or more, how far apart and off by one value.
+// newest snapshot they drew them, and those with two or more, how far apart and off by one value;
+// and its commands that told of one, those past the byte's reach, and the most any told is off.
 struct SnapDrawnStats
 {
-	unsigned int	fills, shared;
-	double			behindSum, apartSum, apartMax, offMax;
+	unsigned int	fills, shared, told, clamped;
+	double			behindSum, apartSum, apartMax, offMax, toldOffMax;
 };
 
 void ComputeDrawnCount(SnapDrawnStats& s, const SnapDrawnFit& fit, unsigned int count,
 	int newestTic);
+
+// [Kaori-Chani] A command's byte, `told` of `drawnTic`, against the players its fill drew, read
+// back as the server reads it; nothing with none moving.
+void ComputeDrawnCountTold(SnapDrawnStats& s, const SnapDrawnEntry* e, unsigned int count,
+	int echoTic, double drawnTic, BYTE told);
 
 // [Kaori-Chani] The counts as fua_csnap_drawn prints them.
 void ComputeDrawnText(const SnapDrawnStats& s, char* text, unsigned int size);

@@ -2646,11 +2646,11 @@ static void ghost_AttachPointSounds()
 	}
 }
 
-// [Kaori-Chani] What the last fill drew: the newest game tic at its gametic's first fill, by which
-// monsters are posed, and the tic its players fit; and the fills since fua_csnap_drawn's reset.
+// [Kaori-Chani] What the last fill drew: each moving player, and the one tic they fit; and the
+// fills and commands since fua_csnap_drawn's reset.
 static bool g_bDrawnHave = false;
-static int g_drawnAtTic = 0;
-static int g_drawnFirst = 0;
+static SnapDrawnEntry g_drawnPlayers[MAXPLAYERS];
+static unsigned int g_drawnCount = 0;
 static double g_drawnTic = 0.0;
 static SnapDrawnStats g_drawnStats;
 
@@ -3216,14 +3216,8 @@ static void ghost_NoteDrawn()
 		g_bDrawnHave = false;
 		return;
 	}
-	const int newest = NewestGameTic();
-	if ((g_bDrawnHave == false) || (g_drawnAtTic != gametic))
-		g_drawnFirst = newest;
 	g_bDrawnHave = true;
-	g_drawnAtTic = gametic;
-
-	SnapDrawnEntry drawn[MAXPLAYERS];
-	unsigned int count = 0;
+	g_drawnCount = 0;
 	for (int p = 0; p < MAXPLAYERS; ++p)
 	{
 		const AActor* const pMirror = (p != consoleplayer)
@@ -3231,19 +3225,24 @@ static void ghost_NoteDrawn()
 		if (pMirror == NULL)
 			continue;
 		const fixed_t at[3] = { pMirror->x, pMirror->y, pMirror->z };
-		if (ComputeDrawnPlace(ClientPlayerPast(p), at, drawn[count]))
-			++count;
+		if (ComputeDrawnPlace(ClientPlayerPast(p), at, g_drawnPlayers[g_drawnCount]))
+			++g_drawnCount;
 	}
+	const int newest = NewestGameTic();
 	SnapDrawnFit fit;
-	const bool bMoving = ComputeDrawnFit(drawn, count, fit);
+	const bool bMoving = ComputeDrawnFit(g_drawnPlayers, g_drawnCount, fit);
 	g_drawnTic = bMoving ? fit.tic : (double)newest;
 	if (bMoving)
-		ComputeDrawnCount(g_drawnStats, fit, count, newest);
+		ComputeDrawnCount(g_drawnStats, fit, g_drawnCount, newest);
 }
 
 BYTE zx::netsnapshot::DrawnTics(int echoTic)
 {
-	return g_bDrawnHave ? ComputeDrawnByte(echoTic, g_drawnFirst, g_drawnTic) : 0;
+	if (g_bDrawnHave == false)
+		return 0;
+	const BYTE told = ComputeDrawnByte(echoTic, g_drawnTic);
+	ComputeDrawnCountTold(g_drawnStats, g_drawnPlayers, g_drawnCount, echoTic, g_drawnTic, told);
+	return told;
 }
 
 unsigned int zx::netsnapshot::MirrorCount()
@@ -10311,12 +10310,13 @@ void zx::netsnapshot::GhostReportNow()
 //	CONSOLE COMMANDS
 
 // [Kaori-Chani] How far behind the newest snapshot the fills drew the players, and how far apart
-// from each other; `reset` starts the counts over.
+// from each other, and how far off the tic each move command told is, as the server reads it;
+// `reset` starts the counts over.
 DEV_MODE_CCMD(fua_csnap_drawn)
 {
 	if ((argv.argc() > 1) && (stricmp(argv[1], "reset") == 0))
 		g_drawnStats = SnapDrawnStats();
-	char text[320];
+	char text[512];
 	ComputeDrawnText(g_drawnStats, text, sizeof(text));
 	Printf("%s\n", text);
 }

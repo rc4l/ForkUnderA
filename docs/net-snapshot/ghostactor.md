@@ -1256,13 +1256,14 @@ on the server as the wire rounds it (`PlayerPastAt`) and on a client as it came
   (8) of the newest, and how far the player moved a tic; none for one who stood.
 - `ComputeDrawnFit`: the one tic a fill's players are taken as drawn on, that which puts them the
   fewest units off in all, how far apart theirs were and the most units it puts any off.
-- `ComputeDrawnByte`, `ComputeDrawnWhole`, `ComputeDrawnBehind`: the byte a move command tells it
-  in. Its high 3 bits are the whole tics back to the newest one at the tic's first fill, by which
-  monsters are posed; its low 5 are the players' tic about that, 15 sixteenths nearer to 16 further,
-  since a later fill of the tic draws them on from a newer packet. 0 tells nothing.
+- `ComputeDrawnByte`, `ComputeDrawnBehind`: the byte a move command tells it in, one more than the
+  sixteenths back from the tic the command answers, 0 to `SNAP_DRAWN_MOST` (254), 15.9 tics. 0 tells
+  nothing. It is told from the echo alone, not from the tic's first fill: under jitter a later fill
+  of the tic draws players on snapshots one or two tics newer than the first's.
 - `ComputeDrawnTakes`: whether a command's byte is the server's to take, one with the last command's
   tic included.
-- `ComputeDrawnCount`, `ComputeDrawnText`: what `fua_csnap_drawn` prints.
+- `ComputeDrawnCount`, `ComputeDrawnCountTold`, `ComputeDrawnText`: what `fua_csnap_drawn` prints, a
+  fill's fit and then each command's byte, read back as the server reads it.
 
 The teleport (`computation/teleport_compute.h`):
 
@@ -1305,7 +1306,9 @@ ghost of one class.
 
 `fua_csnap_drawn [reset]` prints how far behind the newest snapshot the fills drew the players, and,
 where two or more moved, how far apart theirs were and the most units one value put any of them off:
-one who starts from rest is drawn from up to four tics back, where a steady runner is not.
+one who starts from rest is drawn from up to four tics back, where a steady runner is not. Then the
+move commands that told of one moving: those whose tic lay past the byte's reach, and the most units
+any player stood off the tic told, as the server reads it.
 
 ## Rules that must hold
 
@@ -1365,9 +1368,9 @@ Twenty-one files call this header:
   mirror's list from its property set (`MirrorLights`).
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
   tracer's, which pass only a mirror with a legacy copy.
-- `cl_commands.cpp`: `DrawnTics` in each move command, the tics the last fill drew the players and
-  monsters on (`ghost_NoteDrawn`, taken from the mirrors once they are posed), back from the server
-  tic the command answers.
+- `cl_commands.cpp`: `DrawnTics` in each move command, the tic the last fill drew the players on
+  (`ghost_NoteDrawn`, taken from the mirrors once they are posed), back from the server tic the
+  command answers.
 - `sv_main.cpp`: `ComputeDrawnTakes` in `ClientMoveCommand::process`, which keeps that byte beside
   the tic. `unlagged.cpp`: `ComputeDrawnBehind` in `UNLAGGED_DrawnTic`, which reads the players' tic
   from it.
