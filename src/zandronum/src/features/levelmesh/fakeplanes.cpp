@@ -14,6 +14,7 @@
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] ZX_ZONE, the fill's stages
 #include "d_player.h"     // players, for the sample move
 #include "doomstat.h"     // consoleplayer
+#include <cstddef>        // [Doruk-Aksoy] size_t
 
 namespace zx { namespace levelmesh {
 

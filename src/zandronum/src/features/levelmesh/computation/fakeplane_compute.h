@@ -6,6 +6,7 @@
 #ifndef ZX_FAKEPLANE_COMPUTE_H
 #define ZX_FAKEPLANE_COMPUTE_H
 
+#include <cstddef>   // [Doruk-Aksoy] size_t
 #include <vector>
 
 namespace zx { namespace levelmesh {
