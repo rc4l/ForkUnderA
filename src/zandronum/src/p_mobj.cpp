@@ -6897,6 +6897,14 @@ APlayerPawn *P_SpawnPlayer (FPlayerStart *mthing, int playernum, int flags)
 // already be in host byte order.
 //
 // [RH] position is used to weed out unwanted start spots
+void P_DieFromSpawn (AActor *mo)
+{
+	// [Doruk-Aksoy] Not Die here: the level is not set up yet, and a death script would run on it (uzdoom@435e7dddcd).
+	FState *state = mo->FindState(NAME_DieFromSpawn);
+	if (state != NULL)
+		mo->SetState(state, true);
+}
+
 AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 {
 	const PClass *i;
@@ -7372,7 +7380,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 	const zx::udmfkeys::MapThingHealth spawnHealth = zx::udmfkeys::ComputeMapThingHealth(mobj->health, mthing->health);
 	mobj->health = spawnHealth.health;
 	if (spawnHealth.dies)
-		mobj->Die(NULL, NULL);
+		P_DieFromSpawn(mobj);
 	else if (spawnHealth.ownStart)
 		mobj->SetExt(&ZxActorExt::StartHealth, mobj->health);
 
@@ -7390,6 +7398,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 	mobj->SavedForWrite().SavedConversation = mobj->Ext().Conversation;
 	mobj->SavedForWrite().SavedFloatBobPhase = mobj->FloatBobPhase;
 	mobj->SavedForWrite().SavedSeeBlocks = mobj->fua_seeBlocks;
+	mobj->SavedForWrite().SavedDiesAtSpawn = spawnHealth.dies;
 
 	// [BB] Potentially adjust the default flags of this actor.
 	GAMEMODE_AdjustActorSpawnFlags ( mobj );

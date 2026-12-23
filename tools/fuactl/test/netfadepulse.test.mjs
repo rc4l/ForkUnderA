@@ -48,6 +48,15 @@ test("a client on the server's reads, between them, or up to three reads behind 
       "a hit read by the client a moment before the server's read");
   });
 
+// [Doruk-Aksoy] A client two reads behind at the first read, which only history before it can judge.
+test("reads before from are history, so a client behind at the first judged read keeps to them", () => {
+  const late = pulse.slice(0, -2);
+  assert.match(judgeTrack(pulse.slice(2), late)[0], /^read 0: alpha 1\.0000/, "no history");
+  const history = [null, null, null, ...pulse.slice(1, -2)];
+  assert.deepEqual(judgeTrack(pulse, history, { from: LAG_READS }), []);
+  assert.deepEqual(judgeTrack(pulse, history, { from: LAG_READS - 1 })[0], "read 2: no mirror");
+});
+
 test("a client six reads behind, frozen, or with no mirror is off the server's", () => {
   const far = [...pulse.slice(0, 6), ...pulse.slice(0, -6)];
   assert.ok(judgeTrack(pulse, far).length > 0);
@@ -121,7 +130,7 @@ test("a level 3 set judges each client's two tracks and the server's two censuse
   const { lines, failed } = await judgeNetplay(set, "MAP01", {}, { rows });
   const reads = HITS * 6;
   assert.equal(sc.asked.filter((t) => t === "puke 1").length, HITS);
-  assert.equal(step.get(sc), reads, "six batches a hit, a tic read before each");
+  assert.equal(step.get(sc), reads + LAG_READS, "history, then six batches a hit, a tic read before each");
   assert.equal(failed, 3);
   const kept = `its mirror's alpha kept to the server's over ${reads} reads`;
   assert.equal(lines[0], `PASS MAP01 player player 0 ${PULSE_CLASS}: ${kept}`);
