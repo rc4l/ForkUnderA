@@ -49,8 +49,9 @@ the start health a `health` factor gave it, and kills a thing placed dead again;
 - `r_defs.h` `sector_t::SpecialColors`/`AdditiveColors`; `features/fakeflat` `CopyColors`; `features/levelmesh` `BakeWallColors`
   (`wallcache.cpp`), `BakeOnePlane` (`flatmesh.cpp`), the wall decal colour (`walldecals.cpp`) and `CaptureSurfaceColors`/
   `CaptureSpriteColors` (`captureshading.cpp`); `features/sprites` `spritebuild.cpp` (sprites, models, particles, the tic stream's
-  `SpriteSectorColored`) and `pspritebuild.cpp` (weapon layers and HUD models); the scene shader's `fuaTexMode` and the 2D
-  shader through `fuaSurfaceColor` (`dgshared.h`).
+  `SpriteSectorColored`) and `pspritebuild.cpp` (weapon layers and HUD models); the scene vertex shader's per-corner
+  gradient fraction (`vGlowDist.z`, as UZDoom's `gradientdist.z`), its `fuaTexMode` and the 2D shader through
+  `fuaSurfaceColor` (`dgshared.h`).
 - `r_defs.h` `side_t`: `TierLights`, `TierAbsolute`, `GetRcPartLight` and the part `GetLightLevel` and `GetRcLightLevel`
   take, applied in `p_sectors.cpp` through `ComputeSidePartLight`.
 - `features/surfaces/surfacebuild.cpp` `BuildDerivedWallLights`, one light per part, which the wall cache's bake and
