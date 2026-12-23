@@ -435,6 +435,8 @@ void SendToBuffer(Diligent::IDeviceContext *ctx, Diligent::IBuffer *buf, unsigne
 void NoteUploadFrame();
 // [rc4l] The sector light table brought up to the render copy's sectors, sending only the entries that changed, once a frame before anything draws.
 void UpdateSectorLightTable(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] The flat heights the frame's re-bake wrote sent to the level's vertex shader, once a frame after the moved geometry.
+void UpdateFlatHeights(Diligent::IDeviceContext *ctx);
 // [rc4l] Bytes written into buf at offset in pieces no bigger than an upload page, so a big write takes pooled pages rather than one its own size, which a browser's device keeps for good.
 void UpdateBufferInPages(Diligent::IDeviceContext *ctx, Diligent::IBuffer *buf, unsigned long long offset, size_t bytes, const void *data);
 // [rc4l] The deferred decal pass's pipelines and buffers made for the level now, as its scene's are, rather than by its first mark; false when they cannot be (fua_projdecals_stats says why).

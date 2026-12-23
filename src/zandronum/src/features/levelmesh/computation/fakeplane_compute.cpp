@@ -46,8 +46,18 @@ void ComputeFileMissing(std::vector<MissingEntry> &entries, std::vector<int> &en
 }
 
 // [rc4l] DoOneSectorUpper and DoOneSectorLower as one recursion, check for check and in the same order, since which neighbour is reached first decides which edges get checked at all.
+FloodOutcome ComputeFloodOutcome(bool upper, const FillSeg &s, long long planez)
+{
+	if (upper ? s.farCeilSloped : s.farFloorSloped) return kFloodStops;
+	const long long z = upper ? s.farCeil : s.farFloor;
+	if (upper ? z < planez : z > planez) return kFloodStops;
+	// [rc4l] A neighbour at exactly the fill's height bounds it, so long as no texture closes the gap there.
+	if (z == planez) return (upper ? s.topTextured : s.bottomTextured) ? kFloodStops : kFloodBounded;
+	return kFloodCrosses;
+}
+
 static bool Flood(bool upper, int sub, long long planez, const FillSeg *segs, const int *first, const int *count, int numSubs,
-	std::vector<int> &seen, int stamp, std::vector<int> &out)
+	std::vector<int> &seen, int stamp, std::vector<int> &out, std::vector<FloodCheck> *checks, int entry)
 {
 	for (int i = 0; i < count[sub]; i++)
 		if (segs[first[sub] + i].closed) return false;
@@ -59,17 +69,12 @@ static bool Flood(bool upper, int sub, long long planez, const FillSeg *segs, co
 		seen[s.backSub] = stamp;
 		if (s.sectorEdge)
 		{
-			if (upper ? s.farCeilSloped : s.farFloorSloped) return false;
-			const long long z = upper ? s.farCeil : s.farFloor;
-			if (upper ? z < planez : z > planez) return false;
-			// [rc4l] A neighbour at exactly the fill's height bounds it, so long as no texture closes the gap there.
-			if (z == planez)
-			{
-				if (upper ? s.topTextured : s.bottomTextured) return false;
-				continue;
-			}
+			const FloodOutcome o = ComputeFloodOutcome(upper, s, planez);
+			if (checks != nullptr) checks->push_back({ first[sub] + i, entry, o });
+			if (o == kFloodStops) return false;
+			if (o == kFloodBounded) continue;
 		}
-		if (!Flood(upper, s.backSub, planez, segs, first, count, numSubs, seen, stamp, out)) return false;
+		if (!Flood(upper, s.backSub, planez, segs, first, count, numSubs, seen, stamp, out, checks, entry)) return false;
 	}
 	out.push_back(sub);
 	return true;
@@ -77,12 +82,12 @@ static bool Flood(bool upper, int sub, long long planez, const FillSeg *segs, co
 
 // [rc4l] The visited marks are shared across fills with a fresh stamp each, as GL's validcount is: clearing one a subsector of the level for every entry cost milliseconds.
 std::vector<int> ComputeFakePlaneFill(bool upper, int start, long long planez, const FillSeg *segs, const int *first, const int *count, int numSubs,
-	std::vector<int> &seen, int stamp)
+	std::vector<int> &seen, int stamp, std::vector<FloodCheck> *checks, int entry)
 {
 	std::vector<int> out;
 	if (start < 0 || start >= numSubs) return out;
 	seen[(size_t)start] = stamp;
-	if (!Flood(upper, start, planez, segs, first, count, numSubs, seen, stamp, out)) out.clear();
+	if (!Flood(upper, start, planez, segs, first, count, numSubs, seen, stamp, out, checks, entry)) out.clear();
 	return out;
 }
 
@@ -97,8 +102,9 @@ bool ComputeIsFillCandidate(bool hasSideAndLine, bool twoSided, bool horizonLine
 }
 
 std::vector<FakePlane> ComputeFakePlanes(bool upper, const std::vector<MissingEntry> &entries, const FillSeg *segs, const int *first,
-	const int *count, int numSubs, std::vector<int> *marked)
+	const int *count, int numSubs, std::vector<FloodCheck> *checks)
 {
+	if (checks != nullptr) checks->clear();
 	std::vector<FakePlane> planes;
 	std::vector<char> done(entries.size(), 0);
 	std::vector<int> seen((size_t)std::max(numSubs, 0), 0);
@@ -109,29 +115,27 @@ std::vector<FakePlane> ComputeFakePlanes(bool upper, const std::vector<MissingEn
 	for (size_t i = 0; i < entries.size(); i++)
 	{
 		if (done[i]) continue;
-		const std::vector<int> filled = ComputeFakePlaneFill(upper, entries[i].sub, entries[i].planez, segs, first, count, numSubs, seen, (int)i + 1);
+		const std::vector<int> filled = ComputeFakePlaneFill(upper, entries[i].sub, entries[i].planez, segs, first, count, numSubs, seen, (int)i + 1, checks, (int)i);
 		for (int s : filled) planes.push_back({ s, entries[i].model, upper });
 		if (filled.size() < 2) continue;
 		for (int s : filled)
 			for (int k = bySubStart[(size_t)s]; k < bySubStart[(size_t)s + 1]; k++) done[(size_t)bySub[(size_t)k]] = 1;
 	}
-	if (marked != nullptr) marked->swap(seen);
 	return planes;
 }
 
-bool ComputeSameEntries(const std::vector<MissingEntry> &a, const std::vector<MissingEntry> &b)
+bool ComputeSameFloods(bool upper, const std::vector<MissingEntry> &was, const std::vector<MissingEntry> &now, const std::vector<FloodCheck> &checks,
+	const FillSeg *segs, int segCount)
 {
-	if (a.size() != b.size()) return false;
-	for (size_t i = 0; i < a.size(); i++)
-		if (a[i].sub != b[i].sub || a[i].planez != b[i].planez || a[i].model != b[i].model) return false;
+	if (was.size() != now.size()) return false;
+	for (size_t i = 0; i < was.size(); i++)
+		if (was[i].sub != now[i].sub || was[i].model != now[i].model) return false;
+	for (const FloodCheck &k : checks)
+	{
+		if (k.seg < 0 || k.seg >= segCount || k.entry < 0 || (size_t)k.entry >= now.size()) return false;
+		if (ComputeFloodOutcome(upper, segs[k.seg], now[(size_t)k.entry].planez) != k.outcome) return false;
+	}
 	return true;
-}
-
-bool ComputeTouchesMarked(const std::vector<int> &subs, const std::vector<int> &marked)
-{
-	for (int s : subs)
-		if (s >= 0 && (size_t)s < marked.size() && marked[(size_t)s] != 0) return true;
-	return false;
 }
 
 void ComputeIndexByKey(const std::vector<int> &keys, int numKeys, std::vector<int> &start, std::vector<int> &order)

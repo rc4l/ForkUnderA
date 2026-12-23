@@ -32,6 +32,7 @@
 #include "features/fakeflat/fakeflat.h"   // [rc4l] gl_FakeFlat
 #include "c_dispatch.h"   // CCMD, for fua_sprite_sweep
 #include "c_cvars.h"
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] ZX_COUNT, the flats lifted and rebuilt
 #include "r_utility.h"   // R_PointInSubsector, for PieceStackId
 #include "d_player.h"    // players, for the viewer a mirror walk draws
 #include "doomstat.h"    // consoleplayer
@@ -47,6 +48,7 @@
 CVAR(Bool, fua_mesh_sky, true, CVAR_ARCHIVE | CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 EXTERN_CVAR(Bool, fua_mesh_rescroll)
+EXTERN_CVAR(Bool, fua_mesh_liftflats)
 
 // [rc4l] The most corners a flat's fan has, GLWall::MAX_BATCH_FAN_VERTICES as GL caps it.
 static const int kMaxFanVertices = 128;
@@ -94,8 +96,51 @@ struct FlatKey
 	FlatStamp stamp;
 	bool stamped;
 	bool scrolled;   // [rc4l] the piece carries a scroll from the offsets in stamp, which are the ones its vertices were baked with
+	bool lifts;      // [Doruk-Aksoy] its vertices were baked on a level, opaque plane, so the scene shader lifts them to the height table's entry
+	float baseZ;     // [Doruk-Aksoy] the height those vertices were baked at
 };
 static TArray<FlatKey> g_flats;
+
+// [Doruk-Aksoy] Each flat's height now, by its index in g_flats, which the scene shader lifts a liftable flat's baked vertices to.
+static TArray<float> g_flatHeights;
+// [Doruk-Aksoy] The entries written since the backend last took them, or all of them once the flats were forgotten or the list ran long.
+static TArray<unsigned> g_flatHeightWrites;
+static bool g_flatHeightsWhole = true;
+static const unsigned kMaxFlatHeightWrites = 65536;
+
+static void SetFlatHeight(unsigned index, float z)
+{
+	if (g_flatHeights.Size() < g_flats.Size())
+	{
+		const unsigned was = g_flatHeights.Size();
+		g_flatHeights.Resize(g_flats.Size());
+		for (unsigned i = was; i < g_flatHeights.Size(); i++) g_flatHeights[i] = 0.f;
+	}
+	if (index >= g_flatHeights.Size() || g_flatHeights[index] == z) return;
+	g_flatHeights[index] = z;
+	if (g_flatHeightsWhole) return;
+	if (g_flatHeightWrites.Size() >= kMaxFlatHeightWrites) { g_flatHeightsWhole = true; g_flatHeightWrites.Clear(); return; }
+	g_flatHeightWrites.Push(index);
+}
+
+const float *FlatHeights(int &count)
+{
+	count = (int)g_flatHeights.Size();
+	return count > 0 ? &g_flatHeights[0] : NULL;
+}
+
+void TakeFlatHeightWrites(const unsigned *&list, int &count, bool &whole)
+{
+	whole = g_flatHeightsWhole;
+	count = (int)g_flatHeightWrites.Size();
+	list = count > 0 ? &g_flatHeightWrites[0] : NULL;
+}
+
+void ClearFlatHeightWrites()
+{
+	g_flatHeightWrites.Clear();
+	g_flatHeightsWhole = false;
+}
 
 // [rc4l] Which slots belong to which subsector, so finding one is not a walk of all of them.
 //
@@ -140,6 +185,9 @@ void ClearFlats()
 	// flats were duplicated on every toggle -- including every time a test harness set gl_wallmesh 1.
 	for (unsigned i = 0; i < g_flats.Size(); i++) MeshRetireRange(g_flats[i].range);
 	g_flats.Clear();
+	g_flatHeights.Clear();
+	g_flatHeightWrites.Clear();
+	g_flatHeightsWhole = true;
 	// The chains point into the table that was just emptied.
 	for (unsigned i = 0; i < g_flatHead.Size(); i++) g_flatHead[i] = -1;
 }
@@ -226,6 +274,8 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		k.stamped = false;
 		k.scrolled = false;
 		k.fake = flat.fake;
+		k.lifts = false;
+		k.baseZ = 0.f;
 		const unsigned pushed = g_flats.Push(k);
 		g_flatHead[subIndex] = (int)pushed;
 		slot = &g_flats[pushed];
@@ -259,7 +309,20 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		now.renderStyle = (int)flat.renderstyle;
 		now.shadeGeneration = LevelShadeGeneration();
 	}
-	FlatChange change = ComputeFlatChange(slot->stamped && slot->range.count > 0, slot->stamp, now, slot->scrolled);
+	// [Doruk-Aksoy] A level, opaque flat baked that way only rises or falls in the height table, since rebuilding every flat of ZDCMP2's moving floors each frame was most of their cost; a translucent one is sorted and a reflective one drawn again from its vertices.
+	const unsigned flatIndex = (unsigned)(slot - &g_flats[0]);
+	const secplane_core_t &plane = flat.plane.plane;
+	const bool liftsNow = (plane.a | plane.b) == 0 && flat.mirrorSector < 0 && ComputeSurfaceBlendMode(flat.renderstyle == STYLE_Add, flat.alpha) == 0;
+	const float heightNow = liftsNow ? FIXED2FLOAT(plane.Zat0()) + flat.dz : 0.f;
+	bool lifted = false;
+	FlatChange change = ComputeFlatChangeLifted(slot->stamped && slot->range.count > 0, slot->stamp, now, slot->scrolled,
+		slot->lifts && liftsNow && fua_mesh_liftflats, lifted);
+	const long long bakedD = slot->stamp.pd;
+	if (lifted)
+	{
+		SetFlatHeight(flatIndex, heightNow);
+		ZX_COUNT("mesh/flats_lifted", "flats", 1);
+	}
 	// [rc4l] A scroll is where the plane maps the origin under the offsets now, less under the baked ones, and one a float cannot carry goes back into the vertices.
 	float scrollU = 0.f, scrollV = 0.f;
 	if (change == kFlatRescroll)
@@ -335,6 +398,10 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 			}
 
 		if (!MeshStore(slot->range, tris, w)) return;
+		ZX_COUNT("mesh/flats_rebuilt", "flats", 1);
+		slot->lifts = liftsNow;
+		slot->baseZ = heightNow;
+		if (slot->lifts) SetFlatHeight(flatIndex, heightNow);
 	}
 
 	MeshPiece mp;
@@ -402,12 +469,16 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 	mp.scrollU = scrollU;
 	mp.scrollV = scrollV;
 	CaptureSurfaceColors(flat.colors, mp.tint);
+	mp.flatSlot = slot->lifts ? (int)flatIndex : -1;
+	mp.flatBaseZ = slot->baseZ;
 	MeshRegisterPiece(mp);
 
 	// [rc4l] Stamped only now, since an earlier stamp would claim a surface that never made it in, keeping the baked offsets unless they were baked again just now.
 	const long long bakedX = slot->stamp.xoffs, bakedY = slot->stamp.yoffs;
 	slot->stamp = now;
 	if (change != kFlatRebuild) { slot->stamp.xoffs = bakedX; slot->stamp.yoffs = bakedY; }
+	// [Doruk-Aksoy] Lifted and not rebuilt, its vertices are still at the height they were baked at.
+	if (lifted && change != kFlatRebuild) slot->stamp.pd = bakedD;
 	slot->scrolled = scrollU != 0.f || scrollV != 0.f;
 	slot->stamped = true;
 }
