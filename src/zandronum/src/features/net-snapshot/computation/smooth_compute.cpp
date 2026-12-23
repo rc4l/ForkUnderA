@@ -358,15 +358,32 @@ bool zx::netsnapshot::ComputeSmoothCellText(const SnapSmoothStats & st, unsigned
 	return true;
 }
 
-bool zx::netsnapshot::ComputeLeaveLanded(unsigned int posAheadMS, double owedUnits)
+bool zx::netsnapshot::ComputeLeaveLanded(unsigned int posAheadMS, double owedUnits,
+	double drawnOffUnits)
 {
-	return (posAheadMS == 0) && (owedUnits <= SNAP_LEAVE_LANDED_UNITS);
+	return (posAheadMS == 0) && (owedUnits <= SNAP_LEAVE_LANDED_UNITS)
+		&& (drawnOffUnits <= SNAP_LEAVE_LANDED_UNITS);
+}
+
+double zx::netsnapshot::ComputeLeaveDrawnOff(const fixed_t prev[3], const fixed_t pos[3],
+	const fixed_t at[3])
+{
+	double dPrev = 0.0, dPos = 0.0;
+	for (unsigned int a = 0; a < 3; ++a)
+	{
+		const double p = ((double)prev[a] - (double)at[a]) / 65536.0;
+		const double q = ((double)pos[a] - (double)at[a]) / 65536.0;
+		dPrev += p * p;
+		dPos += q * q;
+	}
+	return sqrt((dPrev > dPos) ? dPrev : dPos);
 }
 
 bool zx::netsnapshot::ComputeLeaveHolds(bool bHeld, unsigned int posAheadMS, double owedUnits,
-	unsigned int heldMS, unsigned int delayMS, int ticRate, unsigned int landedFrames)
+	double drawnOffUnits, unsigned int heldMS, unsigned int delayMS, int ticRate,
+	unsigned int landedFrames)
 {
-	const bool bLanded = ComputeLeaveLanded(posAheadMS, owedUnits);
+	const bool bLanded = ComputeLeaveLanded(posAheadMS, owedUnits, drawnOffUnits);
 	if (bHeld == false)
 		return bLanded == false;
 	if (ticRate <= 0)
@@ -434,4 +451,81 @@ void zx::netsnapshot::ComputeSlideFrame(bool bSlides, bool bNewTic, const fixed_
 		prev[a] = bSnap ? pose[a] : pos[a];
 		pos[a] = pose[a];
 	}
+}
+
+bool zx::netsnapshot::ComputeTakeBackTic(unsigned int savedEndMS, unsigned int nowMS, int ticRate,
+	fixed_t & frac, unsigned int & endMS)
+{
+	if ((ticRate <= 0) || (ticRate >= 1000))
+		return false;
+	// [Kaori-Chani] The boundary the saved end truncates, and the middle of nowMS's millisecond.
+	const unsigned long long tic = ((unsigned long long)savedEndMS * (unsigned long long)ticRate
+		+ 999ull) / 1000ull;
+	const double start = (double)tic * 1000.0 / (double)ticRate;
+	double f = ((double)nowMS + 0.5 - start) * (double)ticRate / 1000.0;
+	f = (f < 0.0) ? 0.0 : ((f > 1.0) ? 1.0 : f);
+	frac = (fixed_t)(int64_t)(f * 65536.0);
+	endMS = (unsigned int)((tic + 1) * 1000ull / (unsigned long long)ticRate);
+	return true;
+}
+
+int zx::netsnapshot::ComputePoseKind(bool bLeft, bool bMisBits, bool bClassMissile, bool bMonster)
+{
+	if (bLeft)
+		return SNAP_POSE_LEAVE;
+	if (bMisBits)
+		return bClassMissile ? SNAP_POSE_MISSILE : SNAP_POSE_CHARGE;
+	return bMonster ? SNAP_POSE_WALKER : SNAP_POSE_OTHER;
+}
+
+SnapPoseMeasure zx::netsnapshot::ComputePoseMeasure(bool bHaveLast, const fixed_t pose[3],
+	const fixed_t lastPose[3], const fixed_t drawn[3], const fixed_t lastDrawn[3])
+{
+	double moved = 0.0, off = 0.0;
+	bool bSame = true;
+	for (unsigned int a = 0; a < 3; ++a)
+	{
+		const double d = ((double)pose[a] - (double)lastPose[a]) / 65536.0;
+		const double g = ((double)drawn[a] - (double)pose[a]) / 65536.0;
+		moved += d * d;
+		off += g * g;
+		bSame = bSame && (drawn[a] == lastDrawn[a]);
+	}
+	SnapPoseMeasure m;
+	m.bMoving = bHaveLast && (moved >= SNAP_POSE_MOVE_UNITS * SNAP_POSE_MOVE_UNITS);
+	m.bStill = m.bMoving && bSame;
+	m.offUnits = sqrt(off);
+	return m;
+}
+
+void zx::netsnapshot::ComputePoseCount(SnapPoseCounts & c, const SnapPoseMeasure & m)
+{
+	++c.frames;
+	c.moving += m.bMoving ? 1u : 0u;
+	c.still += m.bStill ? 1u : 0u;
+	c.offSum += m.offUnits;
+	if (m.offUnits > c.offMax)
+		c.offMax = m.offUnits;
+}
+
+bool zx::netsnapshot::ComputePoseCellText(const SnapPoseCounts & c, unsigned int kind, char * text,
+	unsigned int size)
+{
+	static const char * const kinds[SNAP_POSE_KINDS] =
+		{ "walker", "missile", "charge", "leave", "other" };
+	if (size > 0)
+		text[0] = 0;
+	if ((kind >= SNAP_POSE_KINDS) || (size == 0))
+		return false;
+	if ((c.visits | c.frames | c.poseUnsampled | c.heldReach | c.heldRecord | c.drawnMissed
+		| c.posedMissed) == 0)
+		return false;
+	snprintf(text, size, "%s: %u frames, %u moving, %u drawn still while moving, %u unsampled, the"
+		" drawn place %.2f u off its pose on average and %.2f at most | at the fills %u visits, %u"
+		" unsampled, %u anchored, %u gave up | held %u frames at the trace's reach, %u at the"
+		" newest record | records missed: %u drawn, %u posed", kinds[kind], c.frames, c.moving,
+		c.still, c.poseUnsampled, (c.frames > 0) ? c.offSum / c.frames : 0.0, c.offMax, c.visits,
+		c.unsampled, c.anchored, c.gaveUp, c.heldReach, c.heldRecord, c.drawnMissed,
+		c.posedMissed);
+	return true;
 }

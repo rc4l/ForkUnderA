@@ -61,6 +61,7 @@ EXTERN_CVAR(Int, fua_snap_debug_ackdelay)
 EXTERN_CVAR(Int, fua_snap_debug_holdback)
 EXTERN_CVAR(Int, fua_snap_debug_loss)
 EXTERN_CVAR(Bool, fua_snap_debug_deathloss)
+EXTERN_CVAR(Int, fua_snap_debug_chunkdelay)
 EXTERN_CVAR(Int, fua_snap_entergrade)
 EXTERN_CVAR(Int, fua_snap_missile_predict)
 
@@ -1149,12 +1150,13 @@ void zx::netsnapshot::snap_MaybeReport()
 				"%.1f rec/frame, %.0f%% fresh) | resend %.1f rec/f (%.0f B/f) "
 				// Injected loss and delay; observed loss: datagram delivery.
 				"| inject ackdelay %d, loss %d%% (%u dropped), holdback %d%% (%u held), "
-				"deathloss %d (%u dropped)\n",
+				"deathloss %d (%u dropped), chunkdelay %d ms (%u held, %u at the next pump)\n",
 				rate, (contested > 0.0) ? contested : 0.0, emittedRecs, freshShare,
 				resendRecs, resendB,
 				(int)fua_snap_debug_ackdelay, (int)fua_snap_debug_loss, g_droppedPackets,
 				(int)fua_snap_debug_holdback, g_heldPackets,
-				fua_snap_debug_deathloss ? 1 : 0, g_deathLossDropped);
+				fua_snap_debug_deathloss ? 1 : 0, g_deathLossDropped,
+				(int)fua_snap_debug_chunkdelay, g_chunkHoldsMade, g_chunkHoldsLate);
 
 			// Per-band refresh, the exit criterion's quantity: records the band
 			// sent over entities ranked into it.
@@ -1663,6 +1665,8 @@ void zx::netsnapshot::snap_MaybeReport()
 		g_droppedPackets = 0;
 		g_deathLossDropped = 0;
 		g_heldPackets = 0;
+		g_chunkHoldsMade = 0;
+		g_chunkHoldsLate = 0;
 		if (g_enterByClass != NULL)
 			memset(g_enterByClass, 0, SNAP_MAXID * sizeof(unsigned int));
 		g_enterClassTotal = 0;

@@ -792,6 +792,147 @@ TEST(SnapshotAnim, AnOffPhaseFarMirrorIsSkippedUnderTwoTicsOrTwoFrames)
 	EXPECT_FALSE(ComputeFarSkips(false, 1, 1));
 }
 
+// [Kaori-Chani] A standing FAR mirror off its phase, far from the camera and the body and unsolid,
+// is skipped before its sample, a class change waiting its phase, and each other input stops it.
+TEST(SnapshotAnim, AFarMirrorIsSkippedBeforeItsSampleOnlyWhereItsPassesWouldLeaveIt)
+{
+	const SnapFarEarly base = { true, false, true, false, false,
+		9000LL * 9000, 5744LL * 5744, -1, 640LL * 640, true, 1, 1 };
+	EXPECT_TRUE(ComputeFarSkipsEarly(base));
+	SnapFarEarly f = base;
+	f.bStanding = false;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "no mirror yet, which the sample makes";
+	f = base;
+	f.bPlayer = true;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "a player's, whose exclusion drops it";
+	f = base;
+	f.bFar = false;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "not FAR";
+	f = base;
+	f.bProbe = true;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "the missile probe, which reads every record";
+	f = base;
+	f.camDistSq = f.farIn - 1;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "inside the far band's edge, so no longer FAR";
+	f.camDistSq = f.farIn;
+	EXPECT_TRUE(ComputeFarSkipsEarly(f)) << "at the edge, still FAR";
+	f = base;
+	f.bSolid = true;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "solid, which the solidity pass would clear";
+	f = base;
+	f.selfDistSq = f.collideOut;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "within the body's band";
+	f.selfDistSq = f.collideOut + 1;
+	EXPECT_TRUE(ComputeFarSkipsEarly(f)) << "past it";
+	f = base;
+	f.bOffPhase = false;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "on its phase";
+	f = base;
+	f.sinceTics = f.framesSince = 2;
+	EXPECT_FALSE(ComputeFarSkipsEarly(f)) << "owed its refresh";
+}
+
+// [Kaori-Chani] A pass has nothing new only after a full run, at that run's gametic and stamp.
+TEST(SnapshotAnim, APassHasNothingNewOnlyAtItsLastRunsGameticAndStamp)
+{
+	EXPECT_TRUE(ComputeGhostNothingNew(true, 70, 70, 5, 5));
+	EXPECT_FALSE(ComputeGhostNothingNew(false, 70, 70, 5, 5)) << "no run yet";
+	EXPECT_FALSE(ComputeGhostNothingNew(true, 70, 71, 5, 5)) << "a new tic";
+	EXPECT_FALSE(ComputeGhostNothingNew(true, 70, 70, 5, 6)) << "new input";
+	EXPECT_TRUE(ComputeGhostNothingNew(true, 70, 70, 0xFFFFFFFFu, 0xFFFFFFFFu))
+		<< "a stamp at its wrap";
+}
+
+// [Kaori-Chani] Partial only at its last run's gametic, and any reason against it runs it in full.
+TEST(SnapshotAnim, APassIsPartialOnlyAtItsLastRunsGameticWithNothingAgainstIt)
+{
+	EXPECT_TRUE(ComputeGhostPartial(true, false, false, false, false));
+	EXPECT_FALSE(ComputeGhostPartial(false, false, false, false, false)) << "a new tic";
+	EXPECT_FALSE(ComputeGhostPartial(true, true, false, false, false)) << "a reset";
+	EXPECT_FALSE(ComputeGhostPartial(true, false, true, false, false)) << "fua_csnap_fullpass";
+	EXPECT_FALSE(ComputeGhostPartial(true, false, false, true, false)) << "a recording";
+	EXPECT_FALSE(ComputeGhostPartial(true, false, false, false, true)) << "the camera";
+}
+
+// [Kaori-Chani] Within a tic only something new for the mirror advances its animation.
+TEST(SnapshotAnim, AnAnimationAdvancesWithinATicOnlyForSomethingNewOrUnderTheSetting)
+{
+	EXPECT_TRUE(ComputeAnimDue(false, false, false, false, false)) << "a new tic";
+	EXPECT_FALSE(ComputeAnimDue(true, false, false, false, false)) << "nothing new within the tic";
+	EXPECT_TRUE(ComputeAnimDue(true, true, false, false, false)) << "a record";
+	EXPECT_TRUE(ComputeAnimDue(true, false, true, false, false)) << "held tics";
+	EXPECT_TRUE(ComputeAnimDue(true, false, false, true, false)) << "a new mirror";
+	EXPECT_TRUE(ComputeAnimDue(true, false, false, false, true)) << "fua_csnap_packetanim";
+}
+
+// [Kaori-Chani] The passcheck's first mirror names each part, each reason, its tier and its record.
+TEST(SnapshotAnim, APassChecksFirstMirrorNamesItsPartsVisitTierAndRecord)
+{
+	char text[160];
+	ComputePassCheckText(SNAP_CHECK_STATE | SNAP_CHECK_FRAME, -1, 2, true, text, sizeof(text));
+	EXPECT_STREQ("state frame differing; not visited; far, a record set in the full round", text);
+	ComputePassCheckText(SNAP_CHECK_POSE | SNAP_CHECK_ANCHOR | SNAP_CHECK_SPRITE | SNAP_CHECK_ALPHA,
+		SNAP_VISIT_TOUCHED | SNAP_VISIT_DRIFTING | SNAP_VISIT_REMADE | SNAP_VISIT_HELD, 0, false,
+		text, sizeof(text));
+	EXPECT_STREQ("pose anchor sprite alpha differing; visited touched drifting remade held; near,"
+		" no record set", text);
+	ComputePassCheckText(SNAP_CHECK_LOOKS | SNAP_CHECK_ONEROUND, -1, -1, false, text,
+		sizeof(text));
+	EXPECT_STREQ("in one round only; not visited; no tier, no record set", text);
+	ComputePassCheckText(SNAP_CHECK_ALPHA, SNAP_VISIT_DRIFTING, 3, false, text, sizeof(text));
+	EXPECT_STREQ("alpha differing; visited drifting; no tier, no record set", text);
+	ComputePassCheckText(SNAP_CHECK_STATE, SNAP_VISIT_REMADE, 1, false, text, sizeof(text));
+	EXPECT_STREQ("state differing; visited remade; mid, no record set", text);
+	ComputePassCheckText(SNAP_CHECK_ONEROUND, -1, 0, false, text, 8);
+	EXPECT_STREQ("in one ", text) << "a text cut at its size";
+}
+
+// [Kaori-Chani] A resting mirror is one with nothing new, still, and no frame change due.
+TEST(SnapshotAnim, ATicFillsVisitIsIdleOnlyForAStillMirrorWithNothingNewOrDue)
+{
+	EXPECT_TRUE(ComputeTicIdle(false, false, true, false, true, 5, 1));
+	EXPECT_TRUE(ComputeTicIdle(false, false, true, false, true, -1, 1)) << "a state that lasts";
+	EXPECT_TRUE(ComputeTicIdle(false, false, true, false, false, 0, 1)) << "no local animation";
+	EXPECT_FALSE(ComputeTicIdle(true, false, true, false, true, 5, 1)) << "a record";
+	EXPECT_FALSE(ComputeTicIdle(false, true, true, false, true, 5, 1)) << "drifting";
+	EXPECT_FALSE(ComputeTicIdle(false, false, false, false, true, 5, 1)) << "moved";
+	EXPECT_FALSE(ComputeTicIdle(false, false, true, true, true, 5, 1)) << "a new mirror";
+	EXPECT_FALSE(ComputeTicIdle(false, false, true, false, true, 1, 1)) << "a frame change due";
+}
+
+// [Kaori-Chani] Held tics paid a frame early are a state alone, paid and still held making them up,
+// any still held no further than the clock stands past the confirmed tic, with no record set.
+TEST(SnapshotAnim, ACheckCountsHeldTicsPaidAFrameEarlyWhenPaidAndStillHeldMakeThemUp)
+{
+	EXPECT_TRUE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 0, 2, 0, false));
+	EXPECT_TRUE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 0, 2, -1, true))
+		<< "every tic paid, with a record and the clock behind";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE | SNAP_CHECK_FRAME, 2, 0, 2, 0, false))
+		<< "the frame differs too";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 0, 0, 0, 4, false)) << "nothing held";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 0, 3, 4, false)) << "a tic more paid";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 3, 1, 1, 4, false)) << "paid short";
+	EXPECT_TRUE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 2, 3, 2, false))
+		<< "held again as far as the clock stands past";
+	EXPECT_TRUE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 1, 4, 3, false))
+		<< "held again at a later action state, short of the clock";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 2, 1, 1, 0, false))
+		<< "held again with the clock at the confirmed tic";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 3, 2, 2, false))
+		<< "held again past the clock";
+	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 2, 3, 2, true)) << "a record set";
+}
+
+// [Kaori-Chani] A record set leaves a mirror owing the clock's tics past its walk, at most as owed.
+TEST(SnapshotAnim, ARecordSetLeavesAMirrorOwingOnlyTheClocksTicsPastItsWalk)
+{
+	EXPECT_EQ(0, ComputeSetOwed(3, 100, 100)) << "set to the clock: the held tics paid by it";
+	EXPECT_EQ(0, ComputeSetOwed(3, 100, 102)) << "set past the clock";
+	EXPECT_EQ(2, ComputeSetOwed(3, 102, 100)) << "the clock 2 past the set";
+	EXPECT_EQ(3, ComputeSetOwed(3, 106, 100)) << "no more than it owed";
+	EXPECT_EQ(0, ComputeSetOwed(0, 104, 100)) << "owing nothing, a set adds nothing";
+}
+
 // [Kaori-Chani] At four frames a tic an odd FAR mirror is advanced on its own tics' frames alone,
 // half of them, as before c26b, and owes every tic.
 TEST(SnapshotAnim, AtHighRatesAFarMirrorSkipsItsWholeOffTic)

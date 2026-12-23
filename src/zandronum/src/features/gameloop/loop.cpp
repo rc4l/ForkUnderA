@@ -190,7 +190,10 @@ void FinishTic(bool fill)
 	CLIENT_HoldTicSend (true);
 	TickerEnd ();
 	CLIENT_HoldTicSend (false);
+	// [Kaori-Chani] features/net-snapshot: the fill below reads the tic the next line saves.
+	SetTakeBackFill (fill);
 	AfterTic (fill, true);
+	SetTakeBackFill (false);
 	I_GetTime (true);
 	// [rc4l] The tic's sounds start now, on the boundary its picture starts showing on.
 	S_RunDeferredSounds ();

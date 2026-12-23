@@ -111,6 +111,7 @@
 #include <cstdint>   // [Doruk-Aksoy] intptr_t
 #include "features/frame/viewtrace.h" // [rc4l] NoteAppActive
 #include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
+#include "features/mouse-capture/computation/pointermove_compute.h"   // [Doruk-Aksoy] ComputePointerMoved
 
 // Prototypes and declarations.
 #include "rawinput.h"
@@ -378,6 +379,9 @@ bool GUIWndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESU
 		else if (message == WM_MOUSEMOVE)
 		{
 			ev.subtype = EV_GUI_MouseMove;
+			// [Doruk-Aksoy] A move in place is Windows repeating one as a window changed, which reselected the menu row under a still mouse and undid the arrow keys.
+			static zx::PointerSeen pointerSeen;
+			if (!zx::ComputePointerMoved(pointerSeen, (short)LOWORD(lParam), (short)HIWORD(lParam))) return true;
 			if (BlockMouseMove > 0) return true;
 		}
 

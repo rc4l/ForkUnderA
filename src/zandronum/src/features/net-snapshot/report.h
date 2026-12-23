@@ -141,6 +141,8 @@ extern unsigned int g_droppedPackets;
 extern unsigned int g_idsKept;
 extern unsigned int g_deathLossDropped;
 extern unsigned int g_heldPackets;
+// [Kaori-Chani] The chunk delay's holds, and those its next pump sent.
+extern unsigned int g_chunkHoldsMade, g_chunkHoldsLate;
 extern unsigned int g_reentryCount;
 extern unsigned int g_reentryReuse;	// slots whose occupant changed
 extern unsigned int g_branchCount;	// world-wide, once per branch per tic

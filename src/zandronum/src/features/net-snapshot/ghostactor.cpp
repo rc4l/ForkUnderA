@@ -40,7 +40,9 @@
 #include "r_utility.h"	// [Kaori-Chani] r_NoInterpolate, which forces the frac to 1
 #include "i_tictime.h"
 #include "p_effect.h"	// [Kaori-Chani] P_RegisterEffectActor, for the mirrors
-#include "features/framephase/framephase.h"	// [Kaori-Chani] the loop's own sim and display times
+#include "features/framephase/framephase.h"	// [Kaori-Chani] the phase names telemetry totals
+#include "features/handoff/gamethread.h"	// [Kaori-Chani] TakeBackFill, a take-back's fill
+#include "features/telemetry/telemetry.h"	// [Kaori-Chani] the ghost frame's zones and counts
 #include "network.h"
 #include "cl_main.h"		// CLIENT_MoveThing, for the real player actors
 #include "m_random.h"		// [Kaori-Chani] FRandom::StaticDrawMark, for a setter that drew
@@ -78,6 +80,7 @@
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
 #include "features/net-snapshot/computation/boxplane_compute.h"	// [Kaori-Chani] the box's planes
+#include "features/net-snapshot/computation/segtime_compute.h"	// [Kaori-Chani] the parts' times
 #include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] plane stops
 #include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
 #include "features/thru-bits/computation/thrubits_compute.h"	// [Kaori-Chani] a projectile's stop
@@ -105,7 +108,8 @@ using namespace zx::netsnapshot;
 static void cos_RunEntryScripts(AActor* pCopy, FState* pState);
 
 // Master enable for ghost mirroring; GhostsFromNetwork turns it on.
-CVAR(Bool, fua_csnap_ghosts, false, 0)
+// [Kaori-Chani] And never a script, whose ConsoleCommand runs inside a tic.
+CVAR(Bool, fua_csnap_ghosts, false, CVAR_NOSETBYACS)
 
 // Presentation settings the mirror applies on this client's behalf.
 EXTERN_CVAR(Int, cl_rockettrails)
@@ -228,6 +232,16 @@ struct GhostShown
 };
 }
 static TMap<unsigned int, GhostShown> g_shown;
+// [Kaori-Chani] The g_shown lookups and the states animation advances entered since the last ghost
+// frame, for its ghost/ counts.
+static unsigned int g_shownLookups = 0, g_walkSteps = 0;
+
+// [Kaori-Chani] id's shown looks, NULL for none, the lookup counted.
+static GhostShown * ghost_ShownOf(unsigned int id)
+{
+	++g_shownLookups;
+	return g_shown.CheckKey(id);
+}
 
 // [Kaori-Chani] Who sets a mirror's attached lights (SetMirrorLights), none until attach-light
 // installs it.
@@ -526,7 +540,7 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props, const Sna
 	if ((g_mirror != NULL) && (id < SNAP_MAXID) && (g_mirror[id] != NULL))
 	{
 		// [Kaori-Chani] A mirror already shown holds what its flags blend for its next tic.
-		GhostShown * const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+		GhostShown * const pShown = (g_shown.CountUsed() > 0) ? ghost_ShownOf(id) : NULL;
 		ghost_ApplyPropsTo(g_mirror[id], props,
 			((pShown != NULL) && (pShown->pMirror == g_mirror[id])) ? pShown : NULL, moved);
 		ghost_UvReach(g_mirror[id], id, ghost_UvDone(g_mirror[id], id));
@@ -615,14 +629,152 @@ struct GhostWallTrace
 	// g_stepPlanes, and the path's speed a tic.
 	unsigned int	planeSteps;
 	double	planeSpeed;
-	// [Kaori-Chani] The plane-move count when it was walked (g_planeMoves).
+	// [Kaori-Chani] The plane-move count when it was walked (g_planeMoves), and the xy box, raw,
+	// its sweep read planes in, which a later move is matched against.
 	unsigned int	planeMoves;
+	int64_t	box[4];
 	// [Kaori-Chani] Its flag words' summary when the stops were found (SummarizeFlagWords).
 	WORD	flagMask;
 	DWORD	flagDigest;
+	// [Kaori-Chani] Its wire missile bits and size then, the tics its stops may still be reused for
+	// (0: sweep in full), and whether it can stop at an actor, which the tic's scan looks for.
+	bool	bMisBits;
+	fixed_t	radius;
+	BYTE	aheadLeft;
+	bool	bThingWalk;
 };
 static GhostWallTrace * g_wallTrace = NULL;
 static unsigned int g_wallTraces = 0, g_wallClamped = 0, g_ceilClamped = 0;
+// [Kaori-Chani] The actors this run's scans found in their boxes, and those their paths met.
+static unsigned int g_thingsSeen = 0, g_thingsMet = 0;
+// [Kaori-Chani] The window's held mirrors whose frame kept the tic's end sample, those of them
+// fua_csnap_heldcheck checked, and those it found drawn elsewhere.
+static unsigned int g_heldKept = 0, g_heldChecks = 0, g_heldDiffs = 0;
+// [Kaori-Chani] The mirrors whose drawn place moved within the tic at their last visit, as a bit
+// an id and a list, which a packet pass visits beside the ids touched since the last run.
+static BYTE g_drift[SNAP_MAXID];
+static TArray<unsigned int> g_driftIds;
+// [Kaori-Chani] The mirrors an advance left holding tics (A14), as a bit an id and a list, with the
+// tics held and the run that last held them or skipped the mirror whole.
+static BYTE g_held[SNAP_MAXID];
+static TArray<unsigned int> g_heldIds;
+static WORD g_heldTics[SNAP_MAXID];
+static WORD g_heldRun[SNAP_MAXID];
+
+// [Kaori-Chani] What a mirror's last visit left for a frame's pose: its kind, whether the frame may
+// pose it, and the fill's floor and ceiling for an extrapolated pose's clamps.
+struct GhostPoseVisit
+{
+	fixed_t	floorZ;
+	fixed_t	ceilZ;		// the highest its z stands: the ceiling less its height
+	BYTE	kind;		// SNAP_POSE_*
+	BYTE	bits;		// GHOST_POSEV_*
+};
+#define GHOST_POSEV_POSED	1	// neither sliding nor placed by a higher feature
+#define GHOST_POSEV_FLOOR	2
+#define GHOST_POSEV_CEIL	4
+static GhostPoseVisit * g_poseVisit = NULL;
+// [Kaori-Chani] One mirror a frame's pose places, as the fill left it, with its last frame's pose
+// and drawn place for the measure.
+struct GhostPoseEntry
+{
+	unsigned int	id;
+	int				record;
+	unsigned int	serial;
+	BYTE			kind;
+	BYTE			bits;
+	fixed_t			floorZ, ceilZ;
+	SnapPosedIn		in;
+	bool			bHaveLast;
+	fixed_t			lastPose[3], lastDrawn[3];
+	bool			bWrite;		// a held leave the frame poses, one not sliding
+};
+// [Kaori-Chani] The fill's pose list and the one before, which last places carry over from, with
+// the fill each id was last listed at and its place in that list.
+static TArray<GhostPoseEntry> g_poseLists[2];
+static unsigned int g_poseCur = 0, g_poseGen = 0;
+static unsigned int * g_poseStamp = NULL;
+static unsigned int * g_poseAt = NULL;
+// [Kaori-Chani] The window's counts by kind, its frames posed, the mirrors measured and their time.
+static SnapPoseCounts g_poseCounts[SNAP_POSE_KINDS];
+static unsigned int g_poseFramesWin = 0, g_poseMeasuredWin = 0;
+static QWORD g_poseRawWin = 0;
+
+// [Kaori-Chani] Both pass lists emptied, as a reset, a map change or a cleared table leaves them,
+// and the frame pose's lists with them.
+static void ghost_ClearPassLists()
+{
+	memset(g_drift, 0, sizeof(g_drift));
+	g_driftIds.Clear();
+	memset(g_held, 0, sizeof(g_held));
+	memset(g_heldTics, 0, sizeof(g_heldTics));
+	g_heldIds.Clear();
+	g_poseLists[0].Clear();
+	g_poseLists[1].Clear();
+}
+
+// [Kaori-Chani] A visited mirror's kind, for the frame pose's counts.
+static int ghost_PoseKind(const AActor * pActor, WORD misc)
+{
+	const AActor * const pDef = pActor->GetDefault();
+	return ComputePoseKind(false, MissileFlagged(misc), (pDef->flags & MF_MISSILE) != 0,
+		(pDef->flags3 & MF3_ISMONSTER) != 0);
+}
+// [Kaori-Chani] A packet pass's visits, and the round each id was last listed for.
+static TArray<unsigned int> g_visitIds;
+// [Kaori-Chani] The ids whose mirror a run's held leaves or remakes took, for its loop to remake.
+static TArray<unsigned int> g_passMade;
+static unsigned int g_visitRound = 0;
+static unsigned int g_visitPass[SNAP_MAXID];
+// [Kaori-Chani] Why the round listed each id (SNAP_VISIT_*), for the passcheck's first mirror.
+static BYTE g_visitWhy[SNAP_MAXID];
+// [Kaori-Chani] The full-run stamp, the tic's end and the camera the last run took, which a packet
+// pass needs unchanged.
+static unsigned int g_passFullStamp = 0, g_passTickEnd = 0;
+static const AActor * g_passCam = NULL;
+// [Kaori-Chani] The window's runs, its packet passes, their visits and the mirrors they stood
+// among, for the [snap] packet passes line.
+static unsigned int g_passRuns = 0, g_passPartial = 0;
+static unsigned long long g_passVisited = 0, g_passMirrors = 0;
+// [Kaori-Chani] fua_csnap_passcheck's window: the passes checked, the mirrors drawn otherwise by
+// part, those whose looks only wait for their next visit's catch-up, and the first that differed.
+static unsigned int g_checkRuns = 0, g_checkDiffs = 0, g_checkPose = 0, g_checkAnchor = 0;
+static unsigned int g_checkLooks = 0, g_checkWaits = 0, g_checkFirstId = 0;
+// [Kaori-Chani] The first's class, its parts (SNAP_CHECK_*), its visit (-1 for none), its tier,
+// and whether the full round set it a record.
+struct GhostCheckFirst
+{
+	const PClass *	type;
+	unsigned int	parts;
+	int				why, tier;
+	bool			bRecord;
+	// [Kaori-Chani] The tics the packet pass left it holding, those the full round paid and still
+	// holds, and the mirror clock's tics past the confirmed tic, the newest told's less one.
+	unsigned int	heldTics, paidTics, heldAfter;
+	int				clockPast;
+	// [Kaori-Chani] Where its walk's own clock stood as the full round began, past the confirmed
+	// tic and past the mirror's tic, where it has a ring.
+	bool			bWalk;
+	int				walkPast, walkAhead;
+};
+static GhostCheckFirst g_checkFirst;
+// [Kaori-Chani] The window's visits whose animation waited for the tic, for the same line.
+static unsigned int g_animHeldWin = 0;
+// [Kaori-Chani] The window's tic fill visits, those of them that found the mirror resting, and the
+// touched ids a far skip passed over.
+static unsigned int g_ticVisitsWin = 0, g_ticIdleWin = 0, g_touchedFarWin = 0;
+// [Kaori-Chani] The window's held tics a pass within the tic left unpaid, and the check's holds
+// that the full round paid a frame early.
+static unsigned int g_heldUnpaidWin = 0, g_checkHeldPaid = 0;
+// [Kaori-Chani] The window's first mirror with held tics unpaid: its id, its tics, its class, and
+// whether the run visited it.
+static unsigned int g_unpaidFirstId = 0, g_unpaidFirstTics = 0;
+static const PClass * g_unpaidFirstType = NULL;
+static bool g_bUnpaidFirstVisited = false;
+// [Kaori-Chani] The window's traced mirrors, full sweeps and the records that reused stops instead.
+static unsigned int g_wallTraced = 0, g_wallSweeps = 0, g_wallReuses = 0;
+// [Kaori-Chani] The tics a clean sweep's stops may be reused for, the sweep looking one further.
+static const int GHOST_WALL_AHEAD = 4;
 // [Kaori-Chani] Each mirror's step planes (GhostWallTrace's planeSteps), and their reads' cost.
 static TArray<SnapStepPlanes> * g_stepPlanes = NULL;
 static SnapPlaneReadCost g_planeReads;
@@ -632,6 +784,10 @@ static unsigned int g_planeMoves = 0;
 static TArray<int64_t> g_planeKept;
 static int g_planeScanTic = -1;
 static unsigned int g_planeScanTics = 0, g_planeRewalks = 0;
+// [Kaori-Chani] Each of the last plane-move tics' moved boxes by its count, and the window's walks
+// a move's boxes spared.
+static SnapMovedBoxes g_movedGens[SNAP_MOVED_GENS];
+static unsigned int g_planeSpared = 0;
 
 static SnapSmooth * g_smooth = NULL;
 static int * g_slideTic = NULL;		// the game tic each mirror last moved for, for the slide
@@ -650,6 +806,7 @@ struct GhostHeldLeave
 	unsigned int	landedFrames;
 	unsigned int	frames;
 	fixed_t			lastX;
+	bool			bSlides;	// slid home on the copy's blend, which the frame pose leaves alone
 };
 static TMap<unsigned int, GhostHeldLeave> g_heldLeaves;
 
@@ -714,10 +871,6 @@ static BYTE * g_mirrorEventSeq = NULL;
 // [Doruk-Aksoy] Each id's last detour run, its server tic plus one, 0 for none.
 static int* g_detourRan = NULL;
 
-// [Kaori-Chani] The mirror clock's tic each mirror's animation last advanced to, low 16 bits.
-static WORD* g_mirrorAnimTic = NULL;
-// [Kaori-Chani] And the GhostFrame it did, low 16 bits, which the catch-up cap counts from.
-static WORD* g_mirrorAnimFrame = NULL;
 static WORD g_ghostFrames = 0;
 // [Kaori-Chani] The tic mirrors advance to (ComputeMirrorClock), and the gametic it was taken on.
 static int g_mirrorClock = 0, g_mirrorClockGametic = 0;
@@ -770,7 +923,23 @@ CVAR(Int, fua_csnap_cull_far, 6000, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 
 // Per-mirror work tier, so hysteresis has state to compare against.
 enum { GTIER_NEAR = 0, GTIER_MID = 1, GTIER_FAR = 2 };
-static BYTE* g_mirrorTier = NULL;
+static_assert(GTIER_NEAR == 0, "a zeroed GhostHot is a NEAR mirror");
+
+// [Kaori-Chani] What the earlier far skip reads of a mirror, packed by id so it never reads the
+// mirror's own actor; all zero is a NEAR mirror with its clocks at 0.
+struct GhostHot
+{
+	// [Kaori-Chani] Where its last full visit left it, and whether it was solid then.
+	fixed_t	x, y;
+	// [Kaori-Chani] The mirror clock's tic its animation last advanced to, and the GhostFrame it
+	// did, which the catch-up cap counts from, low 16 bits each.
+	WORD	animTic;
+	WORD	animFrame;
+	// [Kaori-Chani] Its work tier (GTIER_).
+	BYTE	tier;
+	bool	bSolid;
+};
+static GhostHot* g_hot = NULL;
 
 // Rotating cursor so the FAR tier still refreshes a slice each frame.
 static unsigned int g_cullRotor = 0;
@@ -829,6 +998,12 @@ static void ghost_Init()
 		g_stepPlanes = new TArray<SnapStepPlanes>[SNAP_MAXID];
 		g_smooth = new SnapSmooth[SNAP_MAXID];
 		memset(g_smooth, 0, SNAP_MAXID * sizeof(SnapSmooth));
+		g_poseVisit = new GhostPoseVisit[SNAP_MAXID];
+		memset(g_poseVisit, 0, SNAP_MAXID * sizeof(GhostPoseVisit));
+		g_poseStamp = new unsigned int[SNAP_MAXID];
+		memset(g_poseStamp, 0, SNAP_MAXID * sizeof(unsigned int));
+		g_poseAt = new unsigned int[SNAP_MAXID];
+		memset(g_poseAt, 0, SNAP_MAXID * sizeof(unsigned int));
 		g_slideTic = new int[SNAP_MAXID];
 		memset(g_slideTic, 0, SNAP_MAXID * sizeof(int));
 		g_mirrorEventSeq = new BYTE[SNAP_MAXID];
@@ -843,12 +1018,8 @@ static void ghost_Init()
 		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
 		g_mirrorDeathEntry = new BYTE[SNAP_MAXID];
 		memset(g_mirrorDeathEntry, 0, SNAP_MAXID);
-		g_mirrorTier = new BYTE[SNAP_MAXID];
-		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
-		g_mirrorAnimTic = new WORD[SNAP_MAXID];
-		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
-		g_mirrorAnimFrame = new WORD[SNAP_MAXID];
-		memset(g_mirrorAnimFrame, 0, SNAP_MAXID * sizeof(WORD));
+		g_hot = new GhostHot[SNAP_MAXID];
+		memset(g_hot, 0, SNAP_MAXID * sizeof(GhostHot));
 		g_mirrorWireTid = new SDWORD[SNAP_MAXID];
 		for (unsigned int i = 0; i < SNAP_MAXID; ++i)
 			g_mirrorWireTid[i] = SNAP_TID_UNTAKEN;
@@ -957,8 +1128,58 @@ struct MsRing : SnapMsRing<const FState*>
 	int				seedTic;		// [Kaori-Chani] gametic of its last seed
 	int				clockTic;		// [Kaori-Chani] its animation's server tic, for draws
 	SnapMsReplay<const FState*>	replay;	// [Kaori-Chani] a resync's entries entered again
+	unsigned int	id;				// [Kaori-Chani] the id it is kept for
 };
-static TMap<unsigned int, MsRing>			g_msRings;		// by id, mirror-run classes
+// [Kaori-Chani] Each id's ring, for mirror-run classes, made once and kept at its address.
+static MsRing **							g_msRingOf = NULL;
+// [Kaori-Chani] The rings in use, and those an id let go, kept for the next made.
+static unsigned int							g_msRingCount = 0;
+static TArray<MsRing *>						g_msRingFree;
+
+// [Kaori-Chani] An id's ring, NULL for none.
+static inline MsRing * ms_RingOf(unsigned int id)
+{
+	return ((g_msRingOf != NULL) && (id < SNAP_MAXID)) ? g_msRingOf[id] : NULL;
+}
+
+// [Kaori-Chani] A zeroed ring for an id, its own or a kept one where there is one.
+static MsRing * ms_RingMake(unsigned int id)
+{
+	if (g_msRingOf == NULL)
+	{
+		g_msRingOf = new MsRing *[SNAP_MAXID];
+		memset(g_msRingOf, 0, SNAP_MAXID * sizeof(MsRing *));
+	}
+	MsRing * pRing = g_msRingOf[id];
+	if (pRing == NULL)
+	{
+		if (g_msRingFree.Pop(pRing) == false)
+			pRing = new MsRing;
+		g_msRingOf[id] = pRing;
+		++g_msRingCount;
+	}
+	memset(pRing, 0, sizeof(*pRing));
+	pRing->id = id;
+	return pRing;
+}
+
+// [Kaori-Chani] An id's ring let go, kept for the next made.
+static void ms_RingDrop(unsigned int id)
+{
+	MsRing * const pRing = ms_RingOf(id);
+	if (pRing == NULL)
+		return;
+	g_msRingOf[id] = NULL;
+	g_msRingFree.Push(pRing);
+	--g_msRingCount;
+}
+
+// [Kaori-Chani] Every id's ring let go, as a map's end or a cleared table does.
+static void ms_RingClearAll()
+{
+	for (unsigned int id = 0; (g_msRingCount > 0) && (id < SNAP_MAXID); ++id)
+		ms_RingDrop(id);
+}
 // [Doruk-Aksoy] The entry chain a new mirror of each id ran the client scripts of, so a mirror made again for it runs that entry no second time.
 struct MsEntryRan
 {
@@ -992,9 +1213,17 @@ static unsigned int g_msOnce = 0;
 // The missile's target (design doc 9.3, Known limits): resolutions, and
 // A_CustomMissile run by a mirror with none, by caster.
 static AActor*								g_msSelf = NULL;	// the mirror ms_SetStateSpawning runs
-// [Kaori-Chani] The mirror whose advance step may draw a synced A_Jump, and that step's server tic.
+// [Kaori-Chani] The mirror whose advance step may draw a synced A_Jump, that step's server tic,
+// and the mirror's id, 0 where the step's caller had none to give.
 static AActor*								g_msDrawFor = NULL;
 static int									g_msDrawTic = 0;
+static unsigned int							g_msDrawId = 0;
+
+// [Kaori-Chani] The id of the mirror a step draws for, the step's own, else looked up; NULL: none.
+static const unsigned int * ms_DrawId(const AActor * pActor)
+{
+	return (g_msDrawId != 0) ? &g_msDrawId : g_mirrorIdOf.CheckKey(pActor);
+}
 static unsigned int g_tgtAtEnter = 0, g_tgtLate = 0, g_tgtNever = 0;
 static unsigned int g_tgtNoneMissile = 0, g_tgtNoneOther = 0, g_tgtNoneUnknown = 0;
 // [Kaori-Chani] A missile action aimed at a pointer the snapshot never carries (ComputeAimNeed).
@@ -1091,8 +1320,8 @@ static bool ms_RunsOnce(const FState* pState)
 {
 	if ((g_msSelf == NULL) || (g_msSelf != g_msDrawFor))
 		return true;
-	const unsigned int* const pId = g_mirrorIdOf.CheckKey(g_msSelf);
-	MsRing* const pRing = (pId != NULL) ? g_msRings.CheckKey(*pId) : NULL;
+	const unsigned int* const pId = ms_DrawId(g_msSelf);
+	MsRing* const pRing = (pId != NULL) ? ms_RingOf(*pId) : NULL;
 	if ((pRing == NULL) || (pRing->type != g_msSelf->GetClass()))
 		return true;
 	const bool bRuns = ComputeMsRunOnce(*pRing, pRing->replay, pState, g_msDrawTic,
@@ -1176,7 +1405,7 @@ bool zx::netsnapshot::MirrorDrawTic(const AActor* pActor, unsigned int& id, int&
 {
 	if ((g_bSnapMirrorSpawns == false) || (pActor == NULL) || (pActor != g_msDrawFor))
 		return false;
-	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	const unsigned int* const pId = ms_DrawId(pActor);
 	if ((pId == NULL) || (*pId == 0) || (*pId >= SNAP_MAXID))
 		return false;
 	id = *pId;
@@ -1191,7 +1420,7 @@ static int ghost_UvTic(const AActor* pMirror, unsigned int id, const char** ppFr
 	unsigned int drawId = 0;
 	int tic = 0;
 	const char* pFrom = "draw";
-	const MsRing* const pRing = g_msRings.CheckKey(id);
+	const MsRing* const pRing = ms_RingOf(id);
 	if (MirrorDrawTic(pMirror, drawId, tic) == false)
 	{
 		const bool bClock = (pRing != NULL) && (pRing->type == pMirror->GetClass());
@@ -1215,7 +1444,7 @@ static int ghost_UvDone(const AActor* pMirror, unsigned int id)
 // [Kaori-Chani] A mirror's ring clock for the user-word lines, -1 for one without a ring.
 static int ghost_UvClock(const AActor* pMirror, unsigned int id)
 {
-	const MsRing* const pRing = g_msRings.CheckKey(id);
+	const MsRing* const pRing = ms_RingOf(id);
 	return ((pRing != NULL) && (pRing->type == pMirror->GetClass())) ? pRing->clockTic : -1;
 }
 
@@ -1390,11 +1619,10 @@ static MsRing* ms_Ring(unsigned int id, const AActor* pActor)
 	const PClass* const pType = pActor->GetClass();
 	if (ClassMirrorRuns(pType) == false)
 		return NULL;
-	MsRing* pRing = g_msRings.CheckKey(id);
+	MsRing* pRing = ms_RingOf(id);
 	if ((pRing != NULL) && (pRing->type == pType))
 		return pRing;
-	MsRing& ring = g_msRings[id];
-	memset(&ring, 0, sizeof(ring));
+	MsRing& ring = *ms_RingMake(id);
 	ring.type = pType;
 	ring.bSeed = true;
 	ring.bFresh = true;
@@ -1693,8 +1921,11 @@ static void probe_Judge(unsigned int id, GhostProbe& p)
 
 static void ms_Forget(unsigned int id)
 {
-	if (g_msRings.CountUsed() > 0)
-		g_msRings.Remove(id);
+	ms_RingDrop(id);
+	// [Kaori-Chani] And its place in the pass lists, which a later mirror at the id earns anew.
+	g_drift[id] = 0;
+	g_held[id] = 0;
+	g_heldTics[id] = 0;
 	// [Kaori-Chani] And its kept looks, with any roll or scale held for its next tic.
 	if (g_shown.CountUsed() > 0)
 		g_shown.Remove(id);
@@ -1990,6 +2221,9 @@ static AActor* cos_Originator(unsigned int netID)
 
 void zx::netsnapshot::CosmeticEvents(BYTESTREAM_s* pByteStream)
 {
+	// [Kaori-Chani] New input, though GhostFrame reads none of its spawns, as the safe side of a
+	// rare datagram.
+	BumpGhostInput();
 	// Read whole either way; a datagram from another map makes nothing.
 	const BYTE stamp = (BYTE)pByteStream->ReadByte();
 	const unsigned int count = (WORD)pByteStream->ReadShort();
@@ -2170,6 +2404,10 @@ static void ghost_ForgetLeftLoops();
 
 void zx::netsnapshot::LevelUnloaded()
 {
+	// [Kaori-Chani] An unload is new input, so GhostFrame's next run isn't skipped.
+	BumpGhostInput();
+	// [Kaori-Chani] And a full one.
+	BumpGhostFull();
 	// [Kaori-Chani] The next map's full update sends its own default skybox and sector table.
 	g_defaultSkyboxID = 0;
 	g_skyboxPlanes.clear();
@@ -2192,7 +2430,7 @@ void zx::netsnapshot::LevelUnloaded()
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	g_cosOwed.Clear();
-	g_msRings.Clear();
+	ms_RingClearAll();
 	g_msEntryRan.Clear();
 	g_trails.Clear();
 	g_shown.Clear();
@@ -2249,12 +2487,8 @@ void zx::netsnapshot::LevelUnloaded()
 	// level, and their pointers must not be touched (see above).
 	if (g_hidLegacy != NULL)
 		memset(g_hidLegacy, 0, SNAP_MAXID);
-	if (g_mirrorTier != NULL)
-		memset(g_mirrorTier, GTIER_NEAR, SNAP_MAXID);
-	if (g_mirrorAnimTic != NULL)
-		memset(g_mirrorAnimTic, 0, SNAP_MAXID * sizeof(WORD));
-	if (g_mirrorAnimFrame != NULL)
-		memset(g_mirrorAnimFrame, 0, SNAP_MAXID * sizeof(WORD));
+	if (g_hot != NULL)
+		memset(g_hot, 0, SNAP_MAXID * sizeof(GhostHot));
 	// [Kaori-Chani] The mirror clock starts again at the next map's newest server tic.
 	g_mirrorClock = 0;
 	g_mirrorClockGametic = 0;
@@ -2315,6 +2549,7 @@ void zx::netsnapshot::CountPointSoundOnMirror()
 
 static void ghost_AttachPointSounds()
 {
+	ZX_ZONE("ghost/sounds");
 	for (unsigned int i = 0; i < g_pointSounds.Size(); )
 	{
 		const GhostPointSound &ps = g_pointSounds[i];
@@ -2365,6 +2600,11 @@ static void ghost_AttachPointSounds()
 
 void zx::netsnapshot::GhostClearAll()
 {
+	// [Kaori-Chani] The mirrors cleared are new input, so GhostFrame's next run makes them again.
+	BumpGhostInput();
+	// [Kaori-Chani] In full, with nothing left drifting.
+	BumpGhostFull();
+	ghost_ClearPassLists();
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
@@ -2374,7 +2614,7 @@ void zx::netsnapshot::GhostClearAll()
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
-	g_msRings.Clear();
+	ms_RingClearAll();
 	g_msEntryRan.Clear();
 	g_trails.Clear();
 	g_shown.Clear();
@@ -2577,12 +2817,12 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 
 	// Fresh mirror, fresh tier: a recycled id must not inherit FAR and be
 	// skipped by the rotor on its first frame.
-	if (g_mirrorTier != NULL)
-		g_mirrorTier[id] = GTIER_NEAR;
-	if (g_mirrorAnimTic != NULL)
-		g_mirrorAnimTic[id] = (WORD)g_mirrorClock;
-	if (g_mirrorAnimFrame != NULL)
-		g_mirrorAnimFrame[id] = g_ghostFrames;
+	if (g_hot != NULL)
+	{
+		g_hot[id].tier = GTIER_NEAR;
+		g_hot[id].animTic = (WORD)g_mirrorClock;
+		g_hot[id].animFrame = g_ghostFrames;
+	}
 	// [Kaori-Chani] A new mirror takes the wire's TID at its first sample, whatever it was before.
 	if (g_mirrorWireTid != NULL)
 		g_mirrorWireTid[id] = SNAP_TID_UNTAKEN;
@@ -3115,10 +3355,10 @@ CVAR(Bool, fua_csnap_loopcensus, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 // Whether a mirror runs the state machine, which events are gated on too.
 static bool ghost_MirrorAnimates(unsigned int id)
 {
-	if ((g_mirrorTier == NULL) || (id >= SNAP_MAXID))
+	if ((g_hot == NULL) || (id >= SNAP_MAXID))
 		return false;
 
-	return ((int)g_mirrorTier[id] < fua_csnap_localanim);
+	return ((int)g_hot[id].tier < fua_csnap_localanim);
 }
 
 // How long the wire may be quiet before a disagreeing mirror takes its frame.
@@ -3477,7 +3717,7 @@ static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
 }
 
 // [Doruk-Aksoy] pState entered on server tic `tic`, defined with the advance below.
-static bool ms_SpawnAt(AActor* pActor, FState* pState, int tic, unsigned int owed);
+static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic, unsigned int owed);
 
 // [Doruk-Aksoy] A detour its server copy took within a tic: the mirror goes through the same SetState on that tic, running only its spawners and each once, onto the state the server came back to.
 static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
@@ -3501,7 +3741,7 @@ static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
 	MsRing* const pRing = ms_Ring(id, pActor);
 	// [Doruk-Aksoy] Owed the tics the mirror's clock stands past it, as an advance's step entered that long ago is.
 	const unsigned int owed = (pRing != NULL) ? ComputeDetourOwed(pRing->clockTic, tic, MS_MAXOWED) : 0;
-	if (ms_SpawnAt(pActor, pEntry, tic, owed) == false)
+	if (ms_SpawnAt(pActor, id, pEntry, tic, owed) == false)
 		return;
 	if (pRing != NULL)
 		ms_PushChain(*pRing, pEntry, pActor->state, gametic - (int)owed, tic, true);
@@ -3783,12 +4023,12 @@ static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const 
 }
 
 // [Kaori-Chani] A projectile mirror's path against an actor its trace returns: `best` moves to
-// where the path enters one the server's missile would stop at.
-static void ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, unsigned int selfId,
+// where the path enters one the server's missile would stop at; true where the path meets it.
+static bool ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, unsigned int selfId,
 	const AActor * th, const SnapGhostPose & pose, double & best)
 {
-	if ((th == NULL) || (ghost_ThingStops(pMirror, selfId, th) == false))
-		return;
+	if (th == NULL)
+		return false;
 	const double F = 65536.0;
 	// [Kaori-Chani] A widened attack box needs a sight check the client can't make, so the body's.
 	const fixed_t hitRadius = th->AttackHitboxEnlarged() ? th->radius : th->GetAttackRadius();
@@ -3801,10 +4041,14 @@ static void ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, u
 		th->height.Raw(), false);
 	const double clip = (double)((clipOn < clipOff) ? clipOn : clipOff);
 	SnapWallContact c;
+	// [Kaori-Chani] The shape before the flags, which cost far more and pass or fail it alike.
 	if (ComputeThingContact(path, (double)th->x / F, (double)th->y / F, (double)hitRadius / F,
 		th->GetAttackSides(), (double)th->z - (double)pMirror->height, (double)th->z + clip, best,
-		(double)pose.oz, (double)pose.vz, pose.exAccelZ, c))
+		(double)pose.oz, (double)pose.vz, pose.exAccelZ, c) == false)
+		return false;
+	if (ghost_ThingStops(pMirror, selfId, th))
 		best = c.s;
+	return true;
 }
 
 // [Kaori-Chani] What the walks below share: the mirror's path, its body, and whether it is a
@@ -3861,9 +4105,13 @@ static void ghost_StopperId(const AActor * th, unsigned int & id, bool & bMirror
 // How far an extrapolated ghost goes before its box touches a wall, negative
 // if nothing blocks within its cap (ghostactor.md).
 // [Kaori-Chani] The lines come from its swept box, so one the box clips beside its centre counts.
-static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead)
+// [Kaori-Chani] With widen above 0, bClean says whether the path widened by it touched no line but
+// the solid one it stops at (ComputeCorridorClean), so its stops may be reused.
+static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead,
+	double widen, bool & bClean)
 {
 	const double F = 65536.0;
+	bClean = false;
 	SnapWallPath path;
 	SnapBodyFlags body;
 	bool bProjectile = false, bLines = false;
@@ -3874,14 +4122,30 @@ static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bS
 	DWORD w[SNAP_FLAGWORDS];
 	ghost_StopWords(pActor, w);
 	double best = -1.0;
+	SnapWallPath wide = path;
+	wide.r += widen;
+	wide.traceLen = wide.reach + wide.r * 1.41421356;
+	const SnapWallPath & walked = (widen > 0.0) ? wide : path;
+	const line_t * pStop = NULL;
+	const line_t * pFirst = NULL;
+	bool bOther = false;
 	// [Kaori-Chani] A block's length at a time, so a slanting path walks the cells along it, not
 	// its whole bounding square; a line met twice only repeats its test.
-	for (double from = 0.0; from < path.traceLen; from += (double)MAPBLOCKUNITS)
+	for (double from = 0.0; from < walked.traceLen; from += (double)MAPBLOCKUNITS)
 	{
-		FBlockLinesIterator it(ghost_SweptBox(path, from));
+		FBlockLinesIterator it(ghost_SweptBox(walked, from));
 		line_t * ld;
 		while ((ld = it.Next()) != NULL)
 		{
+			if ((widen > 0.0) && ComputeCorridorTouches(wide, (double)ld->v1->x / F,
+				(double)ld->v1->y / F, (double)(ld->v1->x + ld->dx) / F,
+				(double)(ld->v1->y + ld->dy) / F))
+			{
+				if (pFirst == NULL)
+					pFirst = ld;
+				else if (ld != pFirst)
+					bOther = true;
+			}
 			SnapWallContact c;
 			if (ComputeWallContact(path, (double)ld->v1->x / F, (double)ld->v1->y / F,
 				(double)ld->dx / F, (double)ld->dy / F, best, (double)pose.oz, (double)pose.vz,
@@ -3890,9 +4154,14 @@ static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bS
 			if (ghost_LineBlocks(pActor, w[SNAPFW_BOUNCEFLAGS], body, bProjectile, ld,
 				(fixed_t)(c.px * F), (fixed_t)(c.py * F), (fixed_t)(c.cx * F), (fixed_t)(c.cy * F),
 				c.z))
+			{
 				best = c.s;
+				pStop = ld;
+			}
 		}
 	}
+	bClean = (widen > 0.0) && ComputeCorridorClean((pFirst == NULL) ? 0 : (bOther ? 2 : 1),
+		pFirst == pStop, (pStop != NULL) && (pStop->backsector == NULL));
 	return (float)best;
 }
 
@@ -4001,30 +4270,102 @@ static float ghost_PlaneStop(AActor * pActor, const SnapGhostPose & pose, bool b
 	return -1.0f;
 }
 
-// [Kaori-Chani] Whether any sector's floor or ceiling height, or any polyobject's place or angle,
-// changed since the last call, however it moved, which a cached trace may have walked past.
-static bool ghost_PlanesMoved()
+// [Kaori-Chani] A sector's xy box, raw, from its lines' boxes, empty for one with none.
+static void ghost_SectorBox(const sector_t * pSec, int64_t box[4])
 {
+	box[0] = box[1] = INT64_MAX;
+	box[2] = box[3] = INT64_MIN;
+	for (int i = 0; i < pSec->linecount; ++i)
+	{
+		const fixed_t * const bb = pSec->lines[i]->bbox;
+		box[0] = (bb[BOXLEFT].Raw() < box[0]) ? bb[BOXLEFT].Raw() : box[0];
+		box[1] = (bb[BOXBOTTOM].Raw() < box[1]) ? bb[BOXBOTTOM].Raw() : box[1];
+		box[2] = (bb[BOXRIGHT].Raw() > box[2]) ? bb[BOXRIGHT].Raw() : box[2];
+		box[3] = (bb[BOXTOP].Raw() > box[3]) ? bb[BOXTOP].Raw() : box[3];
+	}
+}
+
+// [Kaori-Chani] Notes a moved sector's box, and those of the sectors its planes also stand in: its
+// 3D floors' targets, its 3D midtextures' sides and the sectors taking its heights.
+static void ghost_NoteMovedSector(SnapMovedBoxes & moved, const sector_t * pSec)
+{
+	if (moved.bWhole)
+		return;
+	int64_t box[4];
+	ghost_SectorBox(pSec, box);
+	ComputeMovedBoxAdd(moved, box);
+	if (pSec->e == NULL)
+		return;
+	const TArray<sector_t *> * const reached[4] = { &pSec->e->XFloor.attached,
+		&pSec->e->Midtex.Floor.AttachedSectors, &pSec->e->Midtex.Ceiling.AttachedSectors,
+		&pSec->e->FakeFloor.Sectors };
+	for (unsigned int j = 0; j < 4; ++j)
+	{
+		for (unsigned int k = 0; k < reached[j]->Size(); ++k)
+		{
+			ghost_SectorBox((*reached[j])[k], box);
+			ComputeMovedBoxAdd(moved, box);
+		}
+	}
+}
+
+// [Kaori-Chani] Whether any sector's floor or ceiling, or a polyobject, moved since the last call,
+// the moved sectors' boxes going into `moved`, the whole map for a polyobject or a new count.
+static bool ghost_PlanesMoved(SnapMovedBoxes & moved)
+{
+	ZX_ZONE("ghost/planes");
 	const unsigned int count = (unsigned int)numsectors * 2 + (unsigned int)po_NumPolyobjs * 3;
 	bool bMoved = false;
 	if (g_planeKept.Size() != count)
 	{
 		g_planeKept.Resize(count);
 		bMoved = true;
+		moved.bWhole = true;
 	}
 	unsigned int k = 0;
 	for (int i = 0; i < numsectors; ++i)
 	{
-		bMoved |= ComputeKeptMoved(g_planeKept[k++], sectors[i].floorplane.d.Raw());
-		bMoved |= ComputeKeptMoved(g_planeKept[k++], sectors[i].ceilingplane.d.Raw());
+		const bool bFloor = ComputeKeptMoved(g_planeKept[k++], sectors[i].floorplane.d.Raw());
+		const bool bCeiling = ComputeKeptMoved(g_planeKept[k++], sectors[i].ceilingplane.d.Raw());
+		if (bFloor || bCeiling)
+		{
+			bMoved = true;
+			ghost_NoteMovedSector(moved, &sectors[i]);
+		}
 	}
 	for (int i = 0; i < po_NumPolyobjs; ++i)
 	{
-		bMoved |= ComputeKeptMoved(g_planeKept[k++], polyobjs[i].CenterSpot.x.Raw());
-		bMoved |= ComputeKeptMoved(g_planeKept[k++], polyobjs[i].CenterSpot.y.Raw());
-		bMoved |= ComputeKeptMoved(g_planeKept[k++], (int64_t)polyobjs[i].angle);
+		bool bPoly = ComputeKeptMoved(g_planeKept[k++], polyobjs[i].CenterSpot.x.Raw());
+		bPoly |= ComputeKeptMoved(g_planeKept[k++], polyobjs[i].CenterSpot.y.Raw());
+		bPoly |= ComputeKeptMoved(g_planeKept[k++], (int64_t)polyobjs[i].angle);
+		if (bPoly)
+		{
+			bMoved = true;
+			moved.bWhole = true;
+		}
 	}
 	return bMoved;
+}
+
+// [Kaori-Chani] The xy box, raw, a sweep along `swept` read planes in (ComputeTraceBox), the whole
+// map for a class that burrows, whose stops the hook finds, and empty for a path that stands.
+static void ghost_TraceBox(const AActor * pActor, const SnapGhostPose & swept, double widen,
+	bool bBurrows, int64_t box[4])
+{
+	SnapWallPath path;
+	if (bBurrows)
+	{
+		box[0] = box[1] = INT64_MIN;
+		box[2] = box[3] = INT64_MAX;
+	}
+	else if (ComputeWallPath(swept.vx, swept.vy, swept.exCapMS, pActor->radius, swept.ox,
+		swept.oy, path))
+		ComputeTraceBox(path, widen, box);
+	else
+	{
+		box[0] = box[1] = INT64_MAX;
+		box[2] = box[3] = INT64_MIN;
+	}
 }
 
 // [Kaori-Chani] The floor (ceiling true: ceiling) a plane clamp holds a pose to: the centre's, and
@@ -4067,7 +4408,9 @@ static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose,
 		while ((th = it.Next()) != NULL)
 		{
 			const double was = best;
-			ghost_ThingStop(path, pActor, selfId, th, pose, best);
+			++g_thingsSeen;
+			if (ghost_ThingStop(path, pActor, selfId, th, pose, best))
+				++g_thingsMet;
 			if (best != was)
 				ghost_StopperId(th, stopId, bStopMirror);
 		}
@@ -4093,6 +4436,16 @@ static float ghost_StopperAgain(const AActor * pActor, const SnapGhostPose & pos
 	double best = -1.0;
 	ghost_ThingStop(path, pActor, (pSelfId != NULL) ? *pSelfId : 0, th, pose, best);
 	return (float)best;
+}
+
+// [Kaori-Chani] Whether ghost_ThingScan can find an actor for this pose at all: a path, and a
+// projectile's, which only the flags, the wire's missile bits and the velocity decide.
+static bool ghost_ThingWalks(const AActor * pActor, const SnapGhostPose & pose)
+{
+	SnapWallPath path;
+	SnapBodyFlags body;
+	bool bProjectile = false, bLines = false;
+	return ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) && bProjectile;
 }
 
 // [Kaori-Chani] The settings every one of the three below reads, so none of them can
@@ -4128,6 +4481,26 @@ static void ghost_FoldCopy(SnapSmooth & copy, unsigned int id, const SnapGhostPo
 	memset(&scratch, 0, sizeof(scratch));
 	ComputeSmooth(copy, ComputeSmoothIn(pose), ghost_SmoothCfg(id), atMS, scratch,
 		outX, outY, outZ);
+}
+
+// [Kaori-Chani] fua_csnap_heldcheck: the frame's fold from a second sample, as before, and the
+// tic's end folded on from each chain; true where the mirror would be drawn elsewhere.
+static bool ghost_HeldDiffers(const SnapSmooth & carried, const SnapSmooth & kept,
+	unsigned int id, const SnapGhostPose & pose, unsigned int renderMS, unsigned int tickEndMS,
+	const fixed_t here[3])
+{
+	SnapSmooth chain = carried;
+	SnapGhostPose atFrame;
+	fixed_t was[3] = { pose.x, pose.y, pose.z };
+	const bool bSampled = SampleGhostQuiet(id, renderMS, atFrame);
+	if (bSampled)
+		ghost_FoldCopy(chain, id, atFrame, renderMS, was[0], was[1], was[2]);
+	SnapSmooth endWas = chain, endNow = kept;
+	fixed_t a[3] = { pose.x, pose.y, pose.z }, b[3] = { pose.x, pose.y, pose.z };
+	ghost_FoldCopy(endWas, id, pose, tickEndMS, a[0], a[1], a[2]);
+	ghost_FoldCopy(endNow, id, pose, tickEndMS, b[0], b[1], b[2]);
+	return (bSampled == false) || (was[0] != here[0]) || (was[1] != here[1])
+		|| (was[2] != here[2]) || (a[0] != b[0]) || (a[1] != b[1]) || (a[2] != b[2]);
 }
 
 // [Kaori-Chani] A mirror's health is the class base plus the wire's difference, 0 wherever the
@@ -4550,17 +4923,19 @@ static void ms_PlaceAt(AActor* pActor, fixed_t x, fixed_t y, fixed_t z)
 // as an entry is dated a tic before its record's, false with no ghost to read (c44d16).
 static bool ms_PathAt(const AActor* pActor, int stepTic, fixed_t* pAt)
 {
-	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	const unsigned int* const pId = ms_DrawId(pActor);
 	return (pId != NULL) && GhostPathAt(*pId, stepTic + 1, pAt[0], pAt[1], pAt[2]);
 }
 
-static bool ms_SpawnAt(AActor* pActor, FState* pState, int tic, unsigned int owed)
+static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic, unsigned int owed)
 {
 	// [Kaori-Chani] The server tic this step ran on, for a synced A_Jump the mirror reaches.
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;
+	const unsigned int wasId = g_msDrawId;
 	g_msDrawFor = pActor;
 	g_msDrawTic = tic;
+	g_msDrawId = id;
 	// [Kaori-Chani] A step runs where the recorded path had the mirror on its tic, whatever
 	// frame runs it, a spawn replay's, a walk's or a catch-up's (c44d16).
 	const fixed_t here[3] = { pActor->x, pActor->y, pActor->z };
@@ -4575,6 +4950,7 @@ static bool ms_SpawnAt(AActor* pActor, FState* pState, int tic, unsigned int owe
 	const bool bAlive = ms_SetStateSpawning(pActor, pState, owed, bOnPath);
 	g_msDrawFor = pWas;
 	g_msDrawTic = wasTic;
+	g_msDrawId = wasId;
 	if (bAlive && bPlaced)
 		ms_PlaceAt(pActor, here[0], here[1], here[2]);
 	return bAlive;
@@ -4600,6 +4976,7 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 
 		if (--pActor->tics > 0)
 			continue;
+		++g_walkSteps;
 
 		FState* pNext = (pActor->state != NULL) ? pActor->state->GetNextState() : NULL;
 		if (pNext == NULL)
@@ -4653,7 +5030,7 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 		}
 		// [Doruk-Aksoy] A held step's states change and spawn nothing; any other runs on its tic (ms_SpawnAt).
 		const bool bAlive = bHeld ? pActor->SetState(pNext, true)
-			: ms_SpawnAt(pActor, pNext, clock + i + 1, owed);
+			: ms_SpawnAt(pActor, pRing->id, pNext, clock + i + 1, owed);
 		if (bAlive == false)
 			return 0;
 		ms_PushChain(*pRing, pNext, pActor->state, gametic - behind, clock + i + 1, bHeld == false);
@@ -4940,19 +5317,23 @@ static int ms_DepartureCut(const AActor* pActor, const FState* pHead, const FSta
 }
 
 // [Kaori-Chani] A record's set, its state's action run on the server tic it was entered, as an
-// advance step's runs on the step's (MirrorDrawTic); returns the tics it aged the state by.
-static unsigned int ms_SetAtEntry(AActor* pActor, FState* pState, WORD wantSprite,
-	BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int entryTic, MsRing* pAgeRing = NULL,
-	int pushTic = 0)
+// advance step's runs on the step's (MirrorDrawTic), for the mirror at id (0: looked up); returns
+// the tics it aged the state by.
+static unsigned int ms_SetAtEntry(AActor* pActor, unsigned int id, FState* pState,
+	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, int entryTic,
+	MsRing* pAgeRing = NULL, int pushTic = 0)
 {
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;
+	const unsigned int wasId = g_msDrawId;
 	g_msDrawFor = pActor;
 	g_msDrawTic = entryTic;
+	g_msDrawId = id;
 	const unsigned int aged = ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics,
 		ageTics, pAgeRing, pushTic);
 	g_msDrawFor = pWas;
 	g_msDrawTic = wasTic;
+	g_msDrawId = wasId;
 	return aged;
 }
 
@@ -4977,6 +5358,7 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 	}
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;
+	const unsigned int wasId = g_msDrawId;
 	for (unsigned int k = 0; k < n; ++k)
 	{
 		// [Kaori-Chani] A zero-tic state's followers ran in its own SetState.
@@ -4985,10 +5367,12 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 		const int behind = (int)ageTics + (entryTic - at[k]);
 		g_msDrawFor = pActor;
 		g_msDrawTic = at[k];
+		g_msDrawId = ring.id;
 		const bool bAlive = ms_SetStateSpawning(pActor, pPath[k],
 			MIN<unsigned int>((unsigned int)behind, MS_MAXOWED));
 		g_msDrawFor = pWas;
 		g_msDrawTic = wasTic;
+		g_msDrawId = wasId;
 		if (bAlive == false)
 			return;
 		ms_PushChain(ring, pPath[k], pActor->state, gametic - behind, at[k], true);
@@ -5227,7 +5611,7 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		// [Kaori-Chani] With no ring there is no verdict, only the route.
 		if (fua_csnap_missileprobe)
 			probe_DeathSet(pActor, pState, route, SNAPPROBE_V_NONE);
-		ms_SetAtEntry(pActor, pState, wantSprite, wantFrame, wireTics, ageTics, entryTic);
+		ms_SetAtEntry(pActor, 0, pState, wantSprite, wantFrame, wireTics, ageTics, entryTic);
 		return;
 	}
 	const int recTic = gametic - (int)ageTics;
@@ -5312,7 +5696,7 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	if (verdict == MS_BEHIND)
 		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
 	pRing->clockTic = setTic;
-	unsigned int aged = ms_SetAtEntry(pActor, pFrom, wantSprite, wantFrame,
+	unsigned int aged = ms_SetAtEntry(pActor, pRing->id, pFrom, wantSprite, wantFrame,
 		(pHead != NULL) ? (BYTE)255 : wireTics, setAge, setTic, bRuns ? pRing : NULL,
 		recTic - chainTics + cut);
 	if ((pHead != NULL) && (pActor->state != NULL))
@@ -5349,10 +5733,6 @@ static size_t g_gcAllocMin = 0, g_gcAllocMax = 0;
 static bool g_gcAllocSeen = false;
 // GhostFrame's own time, in raw monotonic counts.
 static QWORD g_ghostSelfRaw = 0;
-// [Kaori-Chani] The frame's own phases, in microseconds, read from features/framephase once a
-// ghost frame: it already times the loop's sim (TryRunTics) and display (D_Display).
-double g_frameSimUs = 0.0;
-double g_frameRenderUs = 0.0;
 unsigned long long g_frameTicsRun = 0;		// tics executed across the window
 unsigned long long g_ticThinkersRaw = 0;		// RunThinkers time across the window
 unsigned long long g_ticEffectsRaw = 0;		// P_RunEffects time across the window
@@ -5403,6 +5783,29 @@ static QWORD g_ghostLinkedAccum = 0, g_ghostLinkChangeAccum = 0, g_ghostRelinkRa
 // [Kaori-Chani] Fills, not drawn frames: GhostFrame runs from gamecopy's FillNow, so every
 // `/f` on the lines below is per fill and a frame rate comes from `vid_fps`.
 static unsigned int g_ghostCensusFills = 0;
+// [Kaori-Chani] The gametic and input stamp of GhostFrame's last full run, whether it had one, and
+// the report window's passes with nothing new and those of them skipped.
+static int g_ghostRunTic = 0;
+static unsigned int g_ghostRunStamp = 0;
+static bool g_bGhostRan = false;
+static unsigned int g_ghostNothingNew = 0, g_ghostSkips = 0;
+// [Kaori-Chani] Runs every pass with nothing new in full, the skip's cost measured against itself.
+CVAR(Bool, fua_csnap_noskip, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] How far in units, 0 to 8, a record may stray from the path last swept and reuse
+// its stops; 0 sweeps every record in full.
+CVAR(Int, fua_csnap_wallreuse, 1, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] A held mirror's frame folded from a second sample as well, counting the mirrors
+// whose two folds draw them elsewhere, which should be none.
+CVAR(Bool, fua_csnap_heldcheck, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] Every pass at the last run's gametic run in full, as before the packet pass.
+CVAR(Bool, fua_csnap_fullpass, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] A packet pass run as it is and then in full, counting the mirrors drawn otherwise.
+CVAR(Bool, fua_csnap_passcheck, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] A visited mirror's animation advanced on every pass, not held for the tic.
+CVAR(Bool, fua_csnap_packetanim, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] A plane move walks again only the traces whose sweep read planes where it moved;
+// off, every trace on any move.
+CVAR(Bool, fua_csnap_planelocal, true, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 static unsigned int g_ghostNearMax = 0;
 static unsigned int g_ghostReportMS = 0;	// [Kaori-Chani] NowMS's width, so it wraps with it
 
@@ -5461,7 +5864,7 @@ static void ghost_SyncLooks(unsigned int id, GhostShown& shown)
 static void ghost_StartShownTic(unsigned int id, AActor* pMirror, bool bModel, double modelTic,
 	double spreadTics)
 {
-	GhostShown* const pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+	GhostShown* const pShown = (g_shown.CountUsed() > 0) ? ghost_ShownOf(id) : NULL;
 	if ((pShown == NULL) || (pShown->pMirror != pMirror))
 		return;
 	pMirror->PrevAngle = pShown->angle;
@@ -5512,7 +5915,7 @@ static bool ghost_YawStartHeld(unsigned int id, const AActor* pMirror)
 {
 	if (((pMirror->renderflags & RF_INTERPOLATEANGLES) == 0) || (g_shown.CountUsed() == 0))
 		return false;
-	const GhostShown* const pShown = g_shown.CheckKey(id);
+	const GhostShown* const pShown = ghost_ShownOf(id);
 	return (pShown != NULL) && (pShown->pMirror == pMirror) && (pShown->startTic == gametic);
 }
 
@@ -5526,8 +5929,8 @@ static fixed_t ghost_PoseAlpha(unsigned int id, const SnapGhostPose& pose, const
 		// [Kaori-Chani] The fade's floor, the class's StealthAlpha as decorate-uzdoom reads it.
 		const int floor = (fade.kind == kSnapFadeStealth)
 			? (int)(long long)pMirror->GetClass()->Meta.GetMetaFixed(AMETA_StealthAlpha, 0) : 0;
-		const int elapsed = (g_mirrorAnimTic != NULL)
-			? ComputeFadeElapsed(g_mirrorClock, g_mirrorAnimTic[id], fade.tic)
+		const int elapsed = (g_hot != NULL)
+			? ComputeFadeElapsed(g_mirrorClock, g_hot[id].animTic, fade.tic)
 			: NewestGameTic() - fade.tic;
 		int alpha = 0, dir = 0;
 		ComputeFadeAt(fade, elapsed, floor, alpha, dir);
@@ -5564,7 +5967,7 @@ static GhostShown* ghost_TicLooks(unsigned int id, const AActor* pMirror, const 
 {
 	if (g_shown.CountUsed() == 0)
 		return NULL;
-	GhostShown* const pShown = g_shown.CheckKey(id);
+	GhostShown* const pShown = ghost_ShownOf(id);
 	if ((pShown == NULL) || (pShown->pMirror != pMirror))
 		return NULL;
 	if (pShown->looksTic != gametic)
@@ -5637,13 +6040,14 @@ static void ghost_TakeLooks(unsigned int id, AActor* pActor, const SnapGhostPose
 // where one whose flag a set turned off takes what it held at once.
 static void ghost_KeepShown()
 {
+	ZX_ZONE("ghost/keep_shown");
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
 	{
 		const unsigned int id = g_mirrorIds[k];
 		AActor* const pM = g_mirror[id];
 		if (pM == NULL)
 			continue;
-		GhostShown* pShown = (g_shown.CountUsed() > 0) ? g_shown.CheckKey(id) : NULL;
+		GhostShown* pShown = (g_shown.CountUsed() > 0) ? ghost_ShownOf(id) : NULL;
 		if ((pShown != NULL) && (pShown->pMirror != pM))
 		{
 			g_shown.Remove(id);
@@ -5942,8 +6346,14 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 		fresh.landedFrames = 0;
 		fresh.frames = 0;
 		fresh.lastX = g_mirror[id]->x;
+		fresh.bSlides = false;
 		pHeld = &fresh;
 	}
+	AActor * const pActor = g_mirror[id];
+	// [Kaori-Chani] Whether it slides as a present one would, read before its fold as the frame's
+	// loop reads it.
+	const bool bSlides = (g_slideTic != NULL) && ghost_Slides(g_smooth[id], id, pose,
+		nomonsterinterpolation && ((pActor->GetDefault()->flags3 & MF3_ISMONSTER) != 0));
 	SnapSmooth chain = g_smooth[id];
 	fixed_t x = pose.x, y = pose.y, z = pose.z;
 	ghost_FoldCopy(chain, id, pose, renderMS, x, y, z);
@@ -5951,7 +6361,13 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 	const double dy = ((double)y - (double)pose.y) / 65536.0;
 	const double dz = ((double)z - (double)pose.z) / 65536.0;
 	const double owed = sqrt(dx * dx + dy * dy + dz * dz);
-	const bool bHolds = ComputeLeaveHolds(bHeld, pose.posAheadMS, owed,
+	// [Kaori-Chani] Where the copy draws it over its tic, against where the hold puts it, so one a
+	// burst left short of its newest record waits for its drawn place too.
+	const fixed_t at[3] = { x, y, z };
+	fixed_t pos[3] = { pActor->x, pActor->y, pActor->z };
+	fixed_t prev[3] = { pActor->PrevX, pActor->PrevY, pActor->PrevZ };
+	const double drawnOff = ComputeLeaveDrawnOff(prev, pos, at);
+	const bool bHolds = ComputeLeaveHolds(bHeld, pose.posAheadMS, owed, drawnOff,
 		renderMS - pHeld->startMS, pHeld->delayMS, TICRATE, pHeld->landedFrames);
 	if ((bHeld == false) && fua_csnap_leavelog)
 	{
@@ -5959,10 +6375,10 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 		int posTic = 0;
 		GhostNewestPos(id, newX, posTic);
 		Printf("leavelog: id %u leaves at tic %d: newest x %.2f at tic %d, renderMS %u, posAheadMS "
-			"%u, sampled x %.2f, offset %.2f (owed %.2f), drawn x %.2f: %s\n", id, gametic,
-			ghost_LogUnits(newX), posTic, renderMS, pose.posAheadMS, ghost_LogUnits(pose.x),
-			ghost_LogUnits(x - pose.x), owed, ghost_LogUnits(g_mirror[id]->x),
-			bHolds ? "held" : "never held");
+			"%u, sampled x %.2f, offset %.2f (owed %.2f), drawn off %.2f, drawn x %.2f: %s\n", id,
+			gametic, ghost_LogUnits(newX), posTic, renderMS, pose.posAheadMS,
+			ghost_LogUnits(pose.x), ghost_LogUnits(x - pose.x), owed, drawnOff,
+			ghost_LogUnits(g_mirror[id]->x), bHolds ? "held" : "never held");
 	}
 	if (bHolds == false)
 	{
@@ -5973,28 +6389,45 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 		}
 		return false;
 	}
+	// [Kaori-Chani] Clears solid and shootable: the server's actor is gone, so the hold only draws.
+	if (bHeld == false)
+		pActor->flags = ActorFlags::FromInt(ComputeMirrorLifeFlags(pActor->flags,
+			pActor->GetDefault()->flags, MF_SHOOTABLE | MF_SOLID, true));
 	// [Kaori-Chani] Kept, as no packet folds a left ghost's chain again, so a record or event it
 	// never folded glides once rather than starting again in every frame's copy.
 	g_smooth[id] = chain;
-	if (ComputeLeaveLanded(pose.posAheadMS, owed))
+	if (ComputeLeaveLanded(pose.posAheadMS, owed, drawnOff))
 		++pHeld->landedFrames;
 	++pHeld->frames;
-	pHeld->lastX = x;
+	// [Kaori-Chani] One that slides goes on sliding home as a present slider does after the same
+	// burst, over a tic and snapping past the slide's reach; any other lands where its fold is.
+	if (bSlides)
+	{
+		const bool bNewTic = (g_slideTic[id] != gametic);
+		g_slideTic[id] = gametic;
+		ComputeSlideFrame(true, bNewTic, at, pose.posGapTics, pos, prev);
+	}
+	else
+	{
+		for (unsigned int a = 0; a < 3; ++a)
+			pos[a] = prev[a] = at[a];
+	}
+	pHeld->lastX = pos[0];
+	pHeld->bSlides = bSlides;
 	if (bHeld == false)
 		g_heldLeaves[id] = fresh;
 
-	AActor * const pActor = g_mirror[id];
-	if ((pActor->x != x) || (pActor->y != y) || (pActor->z != z))
+	if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 	{
 		pActor->UnlinkFromWorld();
-		pActor->x = x;
-		pActor->y = y;
-		pActor->z = z;
+		pActor->x = pos[0];
+		pActor->y = pos[1];
+		pActor->z = pos[2];
 		pActor->LinkToWorld();
 	}
-	pActor->PrevX = x;
-	pActor->PrevY = y;
-	pActor->PrevZ = z;
+	pActor->PrevX = prev[0];
+	pActor->PrevY = prev[1];
+	pActor->PrevZ = prev[2];
 	return true;
 }
 
@@ -6002,6 +6435,7 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 // reused: the old mirror goes, and the new occupant gets its own.
 static void ghost_EndHeldLeaves()
 {
+	ZX_ZONE("ghost/held_leaves");
 	TArray<unsigned int> ended;
 	TMapIterator<unsigned int, GhostHeldLeave> it(g_heldLeaves);
 	TMap<unsigned int, GhostHeldLeave>::Pair * pPair;
@@ -6017,6 +6451,7 @@ static void ghost_EndHeldLeaves()
 	{
 		const unsigned int id = ended[e];
 		g_heldLeaves.Remove(id);
+		g_passMade.Push(id);
 		if (g_mirror[id] == NULL)
 			continue;
 		ghost_DestroyLeft(id);
@@ -6036,6 +6471,7 @@ static void ghost_EndHeldLeaves()
 // occupant getting its own, as a held one does above (B.11).
 static void ghost_RemakeChanged()
 {
+	ZX_ZONE("ghost/remake");
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); )
 	{
 		const unsigned int id = g_mirrorIds[k];
@@ -6045,9 +6481,423 @@ static void ghost_RemakeChanged()
 			continue;
 		}
 		ghost_DestroyLeft(id, true);
+		g_passMade.Push(id);
 		g_mirrorIds[k] = g_mirrorIds[g_mirrorIds.Size() - 1];
 		unsigned int popped;
 		g_mirrorIds.Pop(popped);
+	}
+}
+
+// [Kaori-Chani] The one mirror in so many whose main-loop parts a run times.
+static const unsigned int GHOST_SEG_SAMPLE = 16;
+
+// [Kaori-Chani] The main loop's parts, in its order, each with a ghost/seg_ counter, the place's
+// (kSegTier to kSegRelink) summed into ghost/seg_place and the wall's four into seg_place_wall.
+enum GhostSeg
+{
+	kSegFarCheck, kSegSample, kSegCreate, kSegPreSkip, kSegTier, kSegWallKeep, kSegWallSweep,
+	kSegWallThings, kSegWall, kSegSmooth, kSegPlanes, kSegSlide, kSegRelink, kSegLooks, kSegAnim,
+	kSegShow, kSegCount
+};
+
+// [Kaori-Chani] A run's sampled part times and marks, a mark adding the time since the last to its
+// part while the mirror is one the run samples and telemetry times regions.
+struct GhostSegClock
+{
+	int64_t ns[kSegCount] = {};
+	int marks[kSegCount] = {};
+	int64_t last = 0;
+	long long markNs = 0;
+	bool on = false;
+
+	void Start(bool bSampled)
+	{
+		on = bSampled && zx::telemetry::g_enabled;
+		if (on)
+			last = zx::telemetry::NowNs();
+	}
+	void Mark(GhostSeg seg)
+	{
+		if (on == false)
+			return;
+		const int64_t now = zx::telemetry::NowNs();
+		ns[seg] += now - last;
+		++marks[seg];
+		last = now;
+	}
+};
+
+// [Kaori-Chani] An empty mark's cost in ns, SNAP_MARK_PROBES of them back to back on a clock of
+// their own, 0 while regions aren't timed.
+static long long ghost_MarkCostNs()
+{
+	GhostSegClock probe;
+	probe.Start(true);
+	const int64_t start = probe.last;
+	for (int k = 0; k < SNAP_MARK_PROBES; ++k)
+		probe.Mark(kSegSample);
+	return ComputeMarkCostNs(probe.last - start, SNAP_MARK_PROBES);
+}
+
+// [Kaori-Chani] A timing counter in ms, registered on first use, for a part or a pass that is no
+// scope of its own.
+static zx::telemetry::Counter ghost_TimeCounter(const char * name)
+{
+	return zx::telemetry::Register(zx::telemetry::CounterSpec{ name, "ms",
+		zx::telemetry::CounterKind::Time, 0 });
+}
+
+// [Kaori-Chani] A pass's start on telemetry's clock, 0 while regions aren't timed.
+static int64_t ghost_SpanStart()
+{
+	return zx::telemetry::g_enabled ? zx::telemetry::NowNs() : 0;
+}
+
+// [Kaori-Chani] A pass from ghost_SpanStart into its counter, and the trace while one is captured.
+static void ghost_SpanEnd(zx::telemetry::Counter counter, int64_t start)
+{
+	if (start != 0)
+		zx::telemetry::Region(counter, start, zx::telemetry::NowNs());
+}
+
+// [Kaori-Chani] A run's sampled part times into their counters less their marks' cost, then
+// GHOST_SEG_SAMPLE times over for the mirrors it didn't sample, ghost/seg_bias what came off.
+static void ghost_SegFlush(const GhostSegClock & segs)
+{
+	static const zx::telemetry::Counter s_seg[kSegCount] = {
+		ghost_TimeCounter("ghost/seg_farcheck"),
+		ghost_TimeCounter("ghost/seg_sample"), ghost_TimeCounter("ghost/seg_create"),
+		ghost_TimeCounter("ghost/seg_preskip"), ghost_TimeCounter("ghost/seg_place_tier"),
+		ghost_TimeCounter("ghost/seg_place_wall_keep"),
+		ghost_TimeCounter("ghost/seg_place_wall_sweep"),
+		ghost_TimeCounter("ghost/seg_place_wall_things"),
+		ghost_TimeCounter("ghost/seg_place_wall_clamp"),
+		ghost_TimeCounter("ghost/seg_place_smooth"),
+		ghost_TimeCounter("ghost/seg_place_planes"), ghost_TimeCounter("ghost/seg_place_slide"),
+		ghost_TimeCounter("ghost/seg_place_relink"), ghost_TimeCounter("ghost/seg_looks"),
+		ghost_TimeCounter("ghost/seg_anim"), ghost_TimeCounter("ghost/seg_show") };
+	static const zx::telemetry::Counter s_place = ghost_TimeCounter("ghost/seg_place");
+	static const zx::telemetry::Counter s_wall = ghost_TimeCounter("ghost/seg_place_wall");
+	static const zx::telemetry::Counter s_bias = ghost_TimeCounter("ghost/seg_bias");
+	const double scale = (double)GHOST_SEG_SAMPLE / 1e6;
+	long long place = 0, wall = 0, bias = 0;
+	bool bPlaced = false, bWalled = false;
+	for (int k = 0; k < kSegCount; ++k)
+	{
+		if (segs.marks[k] == 0)
+			continue;
+		const long long ns = ComputeSegNs(segs.ns[k], segs.marks[k], segs.markNs);
+		zx::telemetry::Add(s_seg[k], (double)ns * scale);
+		bias += segs.ns[k] - ns;
+		if ((k >= kSegTier) && (k <= kSegRelink))
+		{
+			place += ns;
+			bPlaced = true;
+		}
+		if ((k >= kSegWallKeep) && (k <= kSegWall))
+		{
+			wall += ns;
+			bWalled = true;
+		}
+	}
+	if (bPlaced)
+		zx::telemetry::Add(s_place, (double)place * scale);
+	if (bWalled)
+		zx::telemetry::Add(s_wall, (double)wall * scale);
+	if (bias != 0)
+		zx::telemetry::Add(s_bias, (double)bias * scale);
+}
+
+// [Kaori-Chani] ComputeFarSkipsEarly for a FAR mirror as its hot record has it, the camera's and
+// the body's distances (pSelf NULL with collision off) measured from where it was last drawn.
+static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long farIn,
+	const AActor *pSelf, long long collideOut)
+{
+	const GhostHot & h = g_hot[id];
+	if ((g_mirror[id] == NULL) || (h.tier != GTIER_FAR))
+		return false;
+	SnapFarEarly f;
+	f.bStanding = true;
+	f.bPlayer = (id <= MAXPLAYERS);
+	f.bFar = true;
+	f.bProbe = fua_csnap_missileprobe;
+	f.bSolid = h.bSolid;
+	const long long cdx = (long long)(h.x - pCam->x) >> FRACBITS;
+	const long long cdy = (long long)(h.y - pCam->y) >> FRACBITS;
+	f.camDistSq = cdx * cdx + cdy * cdy;
+	f.farIn = farIn;
+	f.selfDistSq = -1;
+	if (pSelf != NULL)
+	{
+		const long long sdx = (long long)(h.x - pSelf->x) >> FRACBITS;
+		const long long sdy = (long long)(h.y - pSelf->y) >> FRACBITS;
+		f.selfDistSq = sdx * sdx + sdy * sdy;
+	}
+	f.collideOut = collideOut;
+	f.bOffPhase = ((id & 1) != g_cullRotor);
+	f.sinceTics = (int)(WORD)((WORD)g_mirrorClock - h.animTic);
+	f.framesSince = (int)(WORD)(g_ghostFrames - h.animFrame);
+	return ComputeFarSkipsEarly(f);
+}
+
+// [Kaori-Chani] Sets an id's bit in a pass list, listing it the first time it is set; the list is
+// compacted after each run.
+static void ghost_NoteListed(BYTE * pBits, TArray<unsigned int> & ids, unsigned int id, bool bOn)
+{
+	if (bOn && (pBits[id] == 0))
+		ids.Push(id);
+	pBits[id] = bOn ? 1 : 0;
+}
+
+// [Kaori-Chani] Notes whether a visited mirror's drawn place moves within the tic.
+static void ghost_NoteDrift(unsigned int id, bool bDrifts)
+{
+	ghost_NoteListed(g_drift, g_driftIds, id, bDrifts);
+}
+
+// [Kaori-Chani] Notes the tics an advance left a mirror holding, and the run, for the next frame's.
+static void ghost_NoteHeld(unsigned int id, int held)
+{
+	ghost_NoteListed(g_held, g_heldIds, id, held > 0);
+	g_heldTics[id] = (WORD)((held > 0) ? held : 0);
+	g_heldRun[id] = g_ghostFrames;
+}
+
+// [Kaori-Chani] A skip that leaves the whole mirror as it is, a far skip or no sample, answers for
+// its held tics, which ghost/held_unpaid then leaves out.
+static void ghost_HeldSkipped(unsigned int id)
+{
+	if (g_held[id] != 0)
+		g_heldRun[id] = g_ghostFrames;
+}
+
+// [Kaori-Chani] A pass list down to the ids still set with a mirror, each once.
+static void ghost_CompactListed(BYTE * pBits, TArray<unsigned int> & ids)
+{
+	unsigned int kept = 0;
+	for (unsigned int k = 0; k < ids.Size(); ++k)
+	{
+		const unsigned int id = ids[k];
+		if ((pBits[id] == 1) && (g_mirror != NULL) && (g_mirror[id] != NULL))
+		{
+			pBits[id] = 2;
+			ids[kept++] = id;
+		}
+		else if (pBits[id] != 2)
+			pBits[id] = 0;
+	}
+	ids.Resize(kept);
+	for (unsigned int k = 0; k < kept; ++k)
+		pBits[ids[k]] = 1;
+}
+
+// [Kaori-Chani] Lists a present id for this packet pass, once, as the full pass visits only those,
+// with each reason it was listed for.
+static void ghost_AddVisit(unsigned int id, BYTE why)
+{
+	if ((id >= SNAP_MAXID) || (GhostPresent(id) == false))
+		return;
+	if (g_visitPass[id] == g_visitRound)
+	{
+		g_visitWhy[id] |= why;
+		return;
+	}
+	g_visitPass[id] = g_visitRound;
+	g_visitWhy[id] = why;
+	g_visitIds.Push(id);
+}
+
+// [Kaori-Chani] A packet pass's visits: the ids touched since the last run, the drifting, the made
+// and those holding tics.
+static unsigned int ghost_BuildVisits()
+{
+	++g_visitRound;
+	g_visitIds.Clear();
+	unsigned int n = 0;
+	const unsigned int * const pTouched = PassTouchedIds(n);
+	for (unsigned int k = 0; k < n; ++k)
+		ghost_AddVisit(pTouched[k], SNAP_VISIT_TOUCHED);
+	for (unsigned int k = 0; k < g_driftIds.Size(); ++k)
+		ghost_AddVisit(g_driftIds[k], SNAP_VISIT_DRIFTING);
+	for (unsigned int k = 0; k < g_passMade.Size(); ++k)
+		ghost_AddVisit(g_passMade[k], SNAP_VISIT_REMADE);
+	for (unsigned int k = 0; k < g_heldIds.Size(); ++k)
+		ghost_AddVisit(g_heldIds[k], SNAP_VISIT_HELD);
+	return g_visitIds.Size();
+}
+
+// [Kaori-Chani] A mirror as fua_csnap_passcheck compares it: its pose, its anchored start, its
+// looks, and its animation's clock, which tells a catch-up owed to its next visit.
+struct GhostCheckPose
+{
+	fixed_t		x, y, z, px, py, pz, alpha;
+	FState *	state;
+	const PClass * type;
+	WORD		sprite, animTic, synced, held;
+	BYTE		frame, tier;
+	bool		bTaken;
+	// [Kaori-Chani] Its walk's own clock, its ring's, where it has one.
+	bool		bRing;
+	int			walkClock;
+};
+static GhostCheckPose * g_checkSnap = NULL;
+static TArray<unsigned int> g_checkIds;
+
+// [Kaori-Chani] Every mirror as the packet pass left it, before the check's full round.
+static void ghost_CheckTake()
+{
+	if (g_checkSnap == NULL)
+	{
+		g_checkSnap = new GhostCheckPose[SNAP_MAXID];
+		memset(g_checkSnap, 0, SNAP_MAXID * sizeof(GhostCheckPose));
+	}
+	g_checkIds.Clear();
+	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
+	{
+		const unsigned int id = g_mirrorIds[k];
+		const AActor * const p = g_mirror[id];
+		if (p == NULL)
+			continue;
+		GhostCheckPose & c = g_checkSnap[id];
+		c.x = p->x; c.y = p->y; c.z = p->z;
+		c.px = p->PrevX; c.py = p->PrevY; c.pz = p->PrevZ;
+		c.alpha = p->alpha;
+		c.state = p->state;
+		c.sprite = (WORD)p->sprite;
+		c.frame = (BYTE)p->frame;
+		c.animTic = g_hot[id].animTic;
+		c.type = p->GetClass();
+		c.synced = (g_mirrorSyncedState != NULL) ? g_mirrorSyncedState[id] : 0;
+		c.tier = g_hot[id].tier;
+		c.held = (g_held[id] != 0) ? g_heldTics[id] : 0;
+		const MsRing * const pRing = ms_RingOf(id);
+		c.bRing = (pRing != NULL);
+		c.walkClock = (pRing != NULL) ? pRing->clockTic : 0;
+		c.bTaken = true;
+		g_checkIds.Push(id);
+	}
+}
+
+// [Kaori-Chani] The mirror clock's tics past the confirmed tic, the newest told's less one.
+static int ghost_ClockPast()
+{
+	return g_mirrorClock - (NewestGameTic() - 1);
+}
+
+// [Kaori-Chani] One mirror drawn otherwise counted by its parts (SNAP_CHECK_*), the first noted
+// with its class, its visit, its tier, whether the full round set it a record, its held tics, and
+// its walk's clock as the packet pass left it.
+static void ghost_CheckDiffer(unsigned int id, unsigned int parts, const PClass * pType, int tier,
+	bool bRecord, unsigned int heldTics = 0, unsigned int paidTics = 0, unsigned int heldAfter = 0,
+	const GhostCheckPose * pTaken = NULL)
+{
+	++g_checkDiffs;
+	g_checkPose += ((parts & SNAP_CHECK_POSE) != 0) ? 1u : 0u;
+	g_checkAnchor += ((parts & SNAP_CHECK_ANCHOR) != 0) ? 1u : 0u;
+	g_checkLooks += ((parts & SNAP_CHECK_LOOKS) != 0) ? 1u : 0u;
+	if (g_checkFirstId != 0)
+		return;
+	g_checkFirstId = id;
+	g_checkFirst.type = pType;
+	g_checkFirst.parts = parts;
+	g_checkFirst.why = (g_visitPass[id] == g_visitRound) ? (int)g_visitWhy[id] : -1;
+	g_checkFirst.tier = tier;
+	g_checkFirst.bRecord = bRecord;
+	g_checkFirst.heldTics = heldTics;
+	g_checkFirst.paidTics = paidTics;
+	g_checkFirst.heldAfter = heldAfter;
+	g_checkFirst.clockPast = ghost_ClockPast();
+	g_checkFirst.bWalk = (pTaken != NULL) && pTaken->bRing;
+	if (g_checkFirst.bWalk == false)
+		return;
+	g_checkFirst.walkPast = pTaken->walkClock - (NewestGameTic() - 1);
+	// [Kaori-Chani] The mirror's tic as a whole tic, from the clock and its WORD.
+	g_checkFirst.walkAhead = pTaken->walkClock
+		- (g_mirrorClock - (int)(WORD)((WORD)g_mirrorClock - pTaken->animTic));
+}
+
+// [Kaori-Chani] The full round against the pass: one only either has, or drawn otherwise, differs,
+// unless only the looks differ on an unvisited mirror whose clock the full round moved.
+static void ghost_CheckCompare()
+{
+	// [Kaori-Chani] A mirror only one round has counts in every part.
+	const unsigned int oneRound = SNAP_CHECK_POSE | SNAP_CHECK_ANCHOR | SNAP_CHECK_LOOKS
+		| SNAP_CHECK_ONEROUND;
+	++g_checkRuns;
+	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
+	{
+		const unsigned int id = g_mirrorIds[k];
+		const AActor * const p = g_mirror[id];
+		if ((p != NULL) && (g_checkSnap[id].bTaken == false))
+			ghost_CheckDiffer(id, oneRound, p->GetClass(), g_hot[id].tier, false);
+	}
+	for (unsigned int k = 0; k < g_checkIds.Size(); ++k)
+	{
+		const unsigned int id = g_checkIds[k];
+		GhostCheckPose & c = g_checkSnap[id];
+		c.bTaken = false;
+		const AActor * const p = g_mirror[id];
+		if (p == NULL)
+		{
+			ghost_CheckDiffer(id, oneRound, c.type, c.tier, false);
+			continue;
+		}
+		const bool bPose = (p->x != c.x) || (p->y != c.y) || (p->z != c.z);
+		const bool bAnchor = (p->PrevX != c.px) || (p->PrevY != c.py) || (p->PrevZ != c.pz);
+		const unsigned int parts = (bPose ? SNAP_CHECK_POSE : 0u)
+			| (bAnchor ? SNAP_CHECK_ANCHOR : 0u)
+			| ((p->state != c.state) ? SNAP_CHECK_STATE : 0u)
+			| (((WORD)p->sprite != c.sprite) ? SNAP_CHECK_SPRITE : 0u)
+			| (((BYTE)p->frame != c.frame) ? SNAP_CHECK_FRAME : 0u)
+			| ((p->alpha != c.alpha) ? SNAP_CHECK_ALPHA : 0u);
+		if (parts == 0)
+			continue;
+		// [Kaori-Chani] Held tics the packet pass left, which the full round paid a frame early.
+		const unsigned int heldAfter = (g_held[id] != 0) ? g_heldTics[id] : 0;
+		const unsigned int paid = (WORD)(g_hot[id].animTic - c.animTic);
+		const bool bRecord = (g_mirrorSyncedState != NULL)
+			&& (g_mirrorSyncedState[id] != c.synced);
+		if (ComputeCheckHeldPaid(parts, c.held, heldAfter, paid, ghost_ClockPast(), bRecord))
+		{
+			++g_checkHeldPaid;
+			continue;
+		}
+		if ((bPose == false) && (bAnchor == false) && (g_visitPass[id] != g_visitRound)
+			&& (g_hot[id].animTic != c.animTic))
+			++g_checkWaits;
+		else
+			ghost_CheckDiffer(id, parts, c.type, c.tier, bRecord, c.held, paid, heldAfter, &c);
+	}
+}
+
+// [Kaori-Chani] How every GhostFrame run ends, a skipped one too: what rides a mirror onto its
+// pose, point sounds onto their mirrors, and the report once its window is up.
+static void ghost_FrameTail()
+{
+	// [Doruk-Aksoy] Every mirror is posed now, so what rides one moves onto the pose this fill
+	// draws.
+	if (g_mirrorsPosed != NULL)
+	{
+		ZX_ZONE("ghost/posed");
+		g_mirrorsPosed();
+	}
+
+	// After this frame's mirrors exist, so a sound finds the one just created.
+	ghost_AttachPointSounds();
+
+	// [Kaori-Chani] Both at NowMS's width, so the subtraction wraps with it; widening to
+	// 64 bits first breaks that.
+	const unsigned int nowMS2 = NowMS();
+	if (g_ghostReportMS == 0)
+		g_ghostReportMS = nowMS2;
+	const unsigned int reportMS = (fua_snap_stats > 0) ? (unsigned int)fua_snap_stats * 1000 : 5000;
+	if ((nowMS2 - g_ghostReportMS) >= reportMS)
+	{
+		ZX_ZONE("ghost/report");
+		g_ghostReportQuiet = (fua_snap_stats <= 0);
+		ghost_Report();
+		g_ghostReportQuiet = false;
+		g_ghostReportMS = nowMS2;
 	}
 }
 
@@ -6073,6 +6923,19 @@ void zx::netsnapshot::GhostFrame()
 	unsigned int nNear = 0, nMid = 0, nFar = 0;	// this frame's per-tier counts
 	unsigned int nRelink = 0, nCreate = 0;		// SetOrigin + CreateMirror this frame
 	unsigned int nRecreate = 0;					// diag: creates that were recreates
+	// [Kaori-Chani] Far mirrors skipped, those of them before their sample, and mirrors with a
+	// ring, for the ghost/ counts.
+	unsigned int nFarSkip = 0, nEarlyFar = 0, nRing = 0;
+	// [Kaori-Chani] The visits whose animation waited for the tic (ComputeAnimDue).
+	unsigned int nAnimHeld = 0;
+	// [Kaori-Chani] A tic fill's visits, those to a resting mirror (ComputeTicIdle), and the
+	// touched ids a far skip passed over.
+	unsigned int nTicVisits = 0, nTicIdle = 0, nTouchedFar = 0;
+	// [Kaori-Chani] Mirrors traced for the wall clamp, their full sweeps and the records that
+	// reused their stops, and the reuse's tolerance this run.
+	unsigned int nWallTraced = 0, nWallSweep = 0, nWallReuse = 0;
+	const int wallTol = (fua_csnap_wallreuse < 0) ? 0
+		: ((fua_csnap_wallreuse > 8) ? 8 : (int)fua_csnap_wallreuse);
 
 	// sample GC allocation this frame for the pressure probe.
 	{
@@ -6088,6 +6951,26 @@ void zx::netsnapshot::GhostFrame()
 		return;
 	}
 
+	// [Kaori-Chani] A pass at the last full run's gametic with no input since would pose each
+	// mirror as that run did, so only the tail runs, unless a recording keeps every frame.
+	const unsigned int inputStamp = GhostInputStamp();
+	const bool bNothingNew = ComputeGhostNothingNew(g_bGhostRan, g_ghostRunTic, gametic,
+		g_ghostRunStamp, inputStamp);
+	if (bNothingNew)
+		++g_ghostNothingNew;
+	if (bNothingNew && (fua_csnap_noskip == false) && (RecorderActive() == false))
+	{
+		++g_ghostSkips;
+		ghost_FrameTail();
+		return;
+	}
+	// [Kaori-Chani] Whether this run is at the last one's gametic, before the key below moves.
+	const bool bSameTic = g_bGhostRan && (gametic == g_ghostRunTic);
+	// [Kaori-Chani] This run's key, which the next compares with its own.
+	g_bGhostRan = true;
+	g_ghostRunTic = gametic;
+	g_ghostRunStamp = inputStamp;
+
 	ghost_Init();
 
 	// Everything is sampled at now on the deltas' clock, once a frame.
@@ -6096,10 +6979,15 @@ void zx::netsnapshot::GhostFrame()
 	// [Kaori-Chani] The tic's end on that clock, and this frame's fraction of it: r_TicFrac
 	// is set after the fill, so reading it here would give the frame before.
 	uint32 ticEnd32 = 0;
-	const fixed_t ticFracNow = I_GetTimeFrac(&ticEnd32);
+	fixed_t ticFracNow = I_GetTimeFrac(&ticEnd32);
+	unsigned int tickEndMS = (unsigned int)ticEnd32;
+	// [Kaori-Chani] A take-back's fill runs before its frames' tic is saved, and reads that tic.
+	if (zx::handoff::TakeBackFill())
+		ComputeTakeBackTic(tickEndMS, renderMS, TICRATE, ticFracNow, tickEndMS);
 	const fixed_t ticFrac = (cl_capfps || r_NoInterpolate) ? (fixed_t)FRACUNIT : ticFracNow;
-	const unsigned int tickEndMS = (unsigned int)ticEnd32;
 
+	// [Kaori-Chani] Whether the smoothing starts over this run, which every mirror then draws.
+	bool bSmoothReset = false;
 	// Smoothing restarts with the stream and around a map reset.
 	if (g_smooth != NULL)
 	{
@@ -6108,6 +6996,7 @@ void zx::netsnapshot::GhostFrame()
 		{
 			memset(g_smooth, 0, SNAP_MAXID * sizeof(SnapSmooth));
 			g_smoothEpoch = StreamEpoch();
+			bSmoothReset = true;
 		}
 		g_smoothInReset = bInReset;
 	}
@@ -6115,6 +7004,7 @@ void zx::netsnapshot::GhostFrame()
 	// A mirror never ticks, so its slide ends here at each new tic.
 	if (gametic != g_slideFrameTic)
 	{
+		ZX_ZONE("ghost/slide");
 		g_slideFrameTic = gametic;
 		// [Kaori-Chani] The trusted clock model's tic now and its arrivals' spread, which flagged
 		// looks are shown behind.
@@ -6213,13 +7103,19 @@ void zx::netsnapshot::GhostFrame()
 	++g_ghostFrames;
 	// [Kaori-Chani] The last frame's box plane reads, into the window's cost.
 	ComputePlaneReadFrame(g_planeReads);
-	// [Kaori-Chani] Once a tic, a moved plane or polyobject moves the count cached traces keep.
+	// [Kaori-Chani] Once a tic, a moved plane or polyobject moves the count cached traces keep, its
+	// moved boxes kept by the count.
 	if (gametic != g_planeScanTic)
 	{
 		g_planeScanTic = gametic;
 		++g_planeScanTics;
-		if (ghost_PlanesMoved())
+		SnapMovedBoxes moved;
+		memset(&moved, 0, sizeof(moved));
+		if (ghost_PlanesMoved(moved))
+		{
 			++g_planeMoves;
+			g_movedGens[g_planeMoves % SNAP_MOVED_GENS] = moved;
+		}
 	}
 	// [Kaori-Chani] The mirrors' clock, which a server dilating its game time holds to its rate.
 	g_mirrorClock = ComputeMirrorClock(g_mirrorClock, gametic - g_mirrorClockGametic,
@@ -6233,13 +7129,65 @@ void zx::netsnapshot::GhostFrame()
 		ghost_EndHeldLeaves();
 	ghost_RemakeChanged();
 
-	for (unsigned int i = 0; i < count; ++i)
+	// [Kaori-Chani] A run at the last one's gametic visits only what changed since, unless
+	// something needs every mirror again (ghostactor.md, The packet pass).
+	const bool bCamera = (pCam != g_passCam)
+		|| ((pCam != NULL) && (g_mirrorIdOf.CheckKey(pCam) != NULL));
+	const bool bPartial = ComputeGhostPartial(bSameTic,
+		(GhostFullStamp() != g_passFullStamp) || (tickEndMS != g_passTickEnd) || bSmoothReset,
+		fua_csnap_fullpass, RecorderActive(), bCamera);
+	// [Kaori-Chani] A reset, a map change or a cleared table starts both pass lists over.
+	if (GhostFullStamp() != g_passFullStamp)
+		ghost_ClearPassLists();
+	g_passFullStamp = GhostFullStamp();
+	g_passTickEnd = tickEndMS;
+	g_passCam = pCam;
+	const bool bCheck = bPartial && fua_csnap_passcheck;
+	const unsigned int nPartial = bPartial ? ghost_BuildVisits() : 0;
+	g_passMade.Clear();
+	const unsigned int nFull = (bPartial && (bCheck == false)) ? 0 : count;
+	++g_passRuns;
+	if (bPartial)
 	{
-		const unsigned int id = pIds[i];
+		++g_passPartial;
+		g_passVisited += nPartial;
+		g_passMirrors += g_mirrorIds.Size();
+	}
+
+	static const zx::telemetry::Counter s_mirrorsTime = ghost_TimeCounter("ghost/mirrors");
+	GhostSegClock segs;
+	segs.markNs = ghost_MarkCostNs();
+	const int64_t mirrorsStart = ghost_SpanStart();
+	for (unsigned int i = 0; i < nPartial + nFull; ++i)
+	{
+		// [Kaori-Chani] A check's full round starts from where the packet pass left the mirrors.
+		if (bCheck && (i == nPartial))
+			ghost_CheckTake();
+		const unsigned int id = (i < nPartial) ? g_visitIds[i] : pIds[i - nPartial];
+		segs.Start(((id + g_ghostFrames) % GHOST_SEG_SAMPLE) == 0);
+
+		// [Kaori-Chani] A FAR mirror the rotor skips, which the sample's passes would leave as it
+		// is, is skipped before its sample (ghostactor.md, Appearance and local animation).
+		if (cullActive && ghost_FarSkipsEarly(id, pCam, farIn, collideActive ? pSelf : NULL,
+			collideOut))
+		{
+			++nFar;
+			++nFarSkip;
+			++nEarlyFar;
+			nTouchedFar += PassTouchedAny(id) ? 1u : 0u;
+			ghost_HeldSkipped(id);
+			segs.Mark(kSegFarCheck);
+			continue;
+		}
+		segs.Mark(kSegFarCheck);
 
 		SnapGhostPose pose;
-		if (SampleGhost(id, tickEndMS, pose) == false)
+		int sampleExit = SNAP_SAMPLE_ABSENT;
+		if (SampleGhost(id, tickEndMS, pose, &sampleExit) == false)
+		{
+			ghost_HeldSkipped(id);
 			continue;
+		}
 
 		// An excluded player gets no mirror, which would double it.
 		if (id <= MAXPLAYERS)
@@ -6259,6 +7207,7 @@ void zx::netsnapshot::GhostFrame()
 				continue;
 			}
 		}
+		segs.Mark(kSegSample);
 
 		// [Doruk-Aksoy] An entity whose class changed under its id (a morphed player's body takes the player's id) gets a mirror of the new class.
 		const unsigned short wantClass = ghost_MirrorClassId(id);
@@ -6298,6 +7247,7 @@ void zx::netsnapshot::GhostFrame()
 				pActor->tics = ComputeNewMirrorTics(pActor->tics, pose.tics,
 					(int)pose.appearAgeTics);
 		}
+		segs.Mark(kSegCreate);
 
 		// The shooter, or a monster's target, as target until one resolves,
 		// a changed one dropping the old target.
@@ -6391,6 +7341,7 @@ void zx::netsnapshot::GhostFrame()
 		// spawners.
 		if (fua_csnap_missileprobe)
 			probe_Record(id, pActor, pose);
+		segs.Mark(kSegPreSkip);
 
 		// This ghost's work tier by distance to the camera, with hysteresis.
 		BYTE tier = GTIER_NEAR;
@@ -6400,7 +7351,7 @@ void zx::netsnapshot::GhostFrame()
 		{
 			const long long dsq = camDistSq;
 
-			const BYTE prev = g_mirrorTier[id];
+			const BYTE prev = g_hot[id].tier;
 			tier = prev;
 			bWasAnimating = ((int)prev < fua_csnap_localanim);
 			// Promote toward NEAR at inner edges, demote toward FAR at outer.
@@ -6421,7 +7372,11 @@ void zx::netsnapshot::GhostFrame()
 			}
 			// A promotion to NEAR resyncs the state a non-animating tier left.
 			promotedToNear = (prev != GTIER_NEAR) && (tier == GTIER_NEAR);
-			g_mirrorTier[id] = tier;
+			g_hot[id].tier = tier;
+			// [Kaori-Chani] And where it stands, and whether solid, for a far skip of it to read.
+			g_hot[id].x = pActor->x;
+			g_hot[id].y = pActor->y;
+			g_hot[id].bSolid = ((pActor->flags & MF_NOCLIP) == 0);
 
 			// Census the tier for the diagnostic below.
 			if (tier == GTIER_NEAR) ++nNear;
@@ -6430,18 +7385,24 @@ void zx::netsnapshot::GhostFrame()
 
 			// A FAR ghost is refreshed only on its rotor phase, its id.
 			// [Kaori-Chani] Or at 2 tics and 2 frames since its last, as two-tic frames hold it.
-			const int farTics = (g_mirrorAnimTic != NULL)
-				? (int)(WORD)((WORD)g_mirrorClock - g_mirrorAnimTic[id]) : 0;
-			const int farSince = (g_mirrorAnimFrame != NULL)
-				? (int)(WORD)(g_ghostFrames - g_mirrorAnimFrame[id]) : 0;
+			const int farTics = (g_hot != NULL)
+				? (int)(WORD)((WORD)g_mirrorClock - g_hot[id].animTic) : 0;
+			const int farSince = (g_hot != NULL)
+				? (int)(WORD)(g_ghostFrames - g_hot[id].animFrame) : 0;
 			if ((tier == GTIER_FAR) && ComputeFarSkips((id & 1) != g_cullRotor, farTics, farSince))
+			{
+				++nFarSkip;
+				nTouchedFar += PassTouchedAny(id) ? 1u : 0u;
+				ghost_HeldSkipped(id);
 				continue;
+			}
 		}
 		else
 		{
 			// Cull disabled: everything is full-work NEAR.
 			++nNear;
 		}
+		segs.Mark(kSegTier);
 
 		// [Kaori-Chani] The wall clamp on an extrapolated ghost's pose: its lines and planes swept
 		// once a record, its actors once a tic, and the actor it stops at met again each frame.
@@ -6460,16 +7421,57 @@ void zx::netsnapshot::GhostFrame()
 			WORD flagMask = 0;
 			DWORD flagDigest = 0;
 			SummarizeFlagWords(fw, flagMask, flagDigest);
+			++nWallTraced;
+			const bool bMisBits = MissileFlagged(pose.misc);
 			const bool bOwn = (wt.ox != pose.ox) || (wt.oy != pose.oy) || (wt.oz != pose.oz)
 				|| (wt.vx != pose.vx) || (wt.vy != pose.vy) || (wt.vz != pose.vz)
 				|| (wt.accelZ != accel) || (wt.capMS != (WORD)pose.exCapMS)
-				|| (wt.flagMask != flagMask) || (wt.flagDigest != flagDigest);
-			// [Kaori-Chani] So is a plane or polyobject moved since it was walked.
-			const bool bMoved = (wt.planeMoves != g_planeMoves);
+				|| (wt.flagMask != flagMask) || (wt.flagDigest != flagDigest)
+				|| (wt.bMisBits != bMisBits);
+			// [Kaori-Chani] So is a plane or polyobject moved since it was walked, unless every one
+			// lay off the box its sweep read planes in (fua_csnap_planelocal).
+			bool bMoved = (wt.planeMoves != g_planeMoves);
+			if (bMoved && fua_csnap_planelocal
+				&& (ComputeMovesMeet(g_movedGens, wt.planeMoves, g_planeMoves, wt.box) == false))
+			{
+				g_planeSpared += bOwn ? 0u : 1u;
+				wt.planeMoves = g_planeMoves;
+				bMoved = false;
+			}
 			const bool bRecord = bOwn || bMoved;
 			if (bMoved && (bOwn == false))
 				++g_planeRewalks;
-			if (bRecord)
+			segs.Mark(kSegWallKeep);
+			// [Kaori-Chani] A record only moved along the path a clean sweep looked ahead on, its
+			// arc straight, moves the stops back by the tics it went (ComputeWallContinues).
+			const bool bSame = (bMoved == false) && (wt.vx == pose.vx) && (wt.vy == pose.vy)
+				&& (wt.vz == pose.vz) && (accel == 0.0f) && (wt.accelZ == accel)
+				&& (wt.capMS == (WORD)pose.exCapMS) && (wt.flagMask == flagMask)
+				&& (wt.flagDigest == flagDigest) && (wt.bMisBits == bMisBits)
+				&& (wt.radius == pActor->radius);
+			const int64_t was[3] = { wt.ox.Raw(), wt.oy.Raw(), wt.oz.Raw() };
+			const int64_t now[3] = { pose.ox.Raw(), pose.oy.Raw(), pose.oz.Raw() };
+			const int64_t vel[3] = { pose.vx.Raw(), pose.vy.Raw(), pose.vz.Raw() };
+			const int ahead = bOwn ? ComputeWallContinues(was, now, vel, bSame, wt.aheadLeft,
+				(int64_t)wallTol * 65536) : 0;
+			const double pathSpeed = sqrt((double)pose.vx * (double)pose.vx
+				+ (double)pose.vy * (double)pose.vy) / 65536.0;
+			float lineStop = 0.0f, planeStop = 0.0f;
+			if ((ahead > 0) && ComputeStopShift(wt.lineStop, pathSpeed * ahead, lineStop)
+				&& ComputeStopShift(wt.planeStop, pathSpeed * ahead, planeStop))
+			{
+				const unsigned int n = (unsigned int)ahead;
+				TArray<SnapStepPlanes> & steps = g_stepPlanes[id];
+				for (unsigned int k = n; k < wt.planeSteps; ++k)
+					steps[k - n] = steps[k];
+				wt.planeSteps = (wt.planeSteps > n) ? wt.planeSteps - n : 0;
+				wt.lineStop = lineStop;
+				wt.planeStop = planeStop;
+				wt.ox = pose.ox; wt.oy = pose.oy; wt.oz = pose.oz;
+				wt.aheadLeft = (BYTE)(wt.aheadLeft - ahead);
+				++nWallReuse;
+			}
+			else if (bRecord)
 			{
 				wt.planeMoves = g_planeMoves;
 				wt.flagMask = flagMask;
@@ -6478,11 +7480,28 @@ void zx::netsnapshot::GhostFrame()
 				wt.vx = pose.vx; wt.vy = pose.vy; wt.vz = pose.vz;
 				wt.accelZ = accel;
 				wt.capMS = (WORD)pose.exCapMS;
+				wt.bMisBits = bMisBits;
+				wt.radius = pActor->radius;
 				wt.stopsAhead = ghost_StopsAhead(pActor, pose);
-				wt.lineStop = ghost_WallStop(pActor, pose, wt.stopsAhead);
-				wt.planeStop = ghost_PlaneStop(pActor, pose, wt.stopsAhead, g_stepPlanes[id],
-					wt.planeSteps, wt.planeSpeed);
+				// [Kaori-Chani] The lines looked for a tic past the reuse's lead, the path widened
+				// by the tolerance, and the planes as far where nothing lies near it.
+				SnapGhostPose swept = pose;
+				swept.exCapMS = ComputeSweepCapMS(pose.exCapMS,
+					(wallTol > 0) ? GHOST_WALL_AHEAD + 1 : 0);
+				bool bClean = false;
+				wt.lineStop = ghost_WallStop(pActor, swept, wt.stopsAhead, (double)wallTol, bClean);
+				wt.planeStop = ghost_PlaneStop(pActor, bClean ? swept : pose, wt.stopsAhead,
+					g_stepPlanes[id], wt.planeSteps, wt.planeSpeed);
+				// [Kaori-Chani] Not for a class that burrows, whose stops ask what lies ahead.
+				const bool bBurrows = (ComputeStopWord(SNAPFW_FUAFLAGS, pActor->fua_flags,
+					pActor->GetDefault()->fua_flags, 0) & FUAF_CANBURROW) != 0;
+				wt.aheadLeft = (BYTE)((bClean && (bBurrows == false)) ? GHOST_WALL_AHEAD : 0);
+				// [Kaori-Chani] The box those reads lay in, matched against later plane moves.
+				ghost_TraceBox(pActor, swept, (double)wallTol, bBurrows, wt.box);
+				wt.bThingWalk = ghost_ThingWalks(pActor, pose);
+				++nWallSweep;
 			}
+			segs.Mark(kSegWallSweep);
 			bStopsAhead = wt.stopsAhead;
 			pTraced = &wt;
 			const SnapStopperWalk walk = ComputeStopperWalk(bRecord, wt.thingTic != gametic,
@@ -6491,29 +7510,37 @@ void zx::netsnapshot::GhostFrame()
 				wt.thingStop = ghost_StopperAgain(pActor, pose, wt.stopperId, wt.bStopperMirror);
 			if ((walk == SNAPSTOP_WALK) || ((walk == SNAPSTOP_MEET) && (wt.thingStop < 0.0f)))
 			{
-				wt.thingStop = ghost_ThingScan(pActor, pose, wt.stopperId, wt.bStopperMirror);
+				// [Kaori-Chani] One that can't stop at an actor finds none without tracing for it.
+				if (wt.bThingWalk)
+					wt.thingStop = ghost_ThingScan(pActor, pose, wt.stopperId, wt.bStopperMirror);
+				else
+				{
+					wt.thingStop = -1.0f;
+					wt.stopperId = 0;
+					wt.bStopperMirror = false;
+				}
 				wt.thingTic = gametic;
 			}
+			segs.Mark(kSegWallThings);
 			wt.stop = ComputeNearerStop(ComputeNearerStop(wt.lineStop, wt.thingStop), wt.planeStop);
-			if (wt.stop >= 0.0f)
+			fixed_t stopAt[3] = { pose.x, pose.y, pose.z };
+			const fixed_t stopFrom[3] = { pose.ox, pose.oy, pose.oz };
+			const fixed_t stopVel[3] = { pose.vx, pose.vy, pose.vz };
+			if (ComputeStopClamp(wt.stop, stopFrom, stopVel, pose.exAccelZ, stopAt))
 			{
-				const double ex = ((double)pose.x - (double)pose.ox) / 65536.0;
-				const double ey = ((double)pose.y - (double)pose.oy) / 65536.0;
-				const double along = sqrt(ex * ex + ey * ey);
-				if (along > (double)wt.stop)
-				{
-					const double vx = (double)pose.vx, vy = (double)pose.vy;
-					const double speed = sqrt(vx * vx + vy * vy) / 65536.0;	// units/tic
-					const double k = (double)wt.stop / along;
-					const double t = (double)wt.stop / speed;
-					pose.x = pose.ox + (fixed_t)(((double)pose.x - (double)pose.ox) * k);
-					pose.y = pose.oy + (fixed_t)(((double)pose.y - (double)pose.oy) * k);
-					pose.z = (fixed_t)((double)pose.oz + (double)pose.vz * t
-						+ 0.5 * pose.exAccelZ * t * t);
-					++g_wallClamped;
-				}
+				pose.x = stopAt[0];
+				pose.y = stopAt[1];
+				pose.z = stopAt[2];
+				++g_wallClamped;
 			}
 		}
+		segs.Mark(kSegWall);
+		// [Kaori-Chani] Its kind and what the frame pose takes of this visit, its counts by kind.
+		const int poseKind = ghost_PoseKind(pActor, pose.misc);
+		SnapPoseCounts & poseCounts = g_poseCounts[poseKind];
+		BYTE poseBits = 0;
+		fixed_t poseFloor = 0, poseCeil = 0;
+		bool bStuck = false;
 
 		// Smoothing after the wall clamp; under nomonsterinterpolation
 		// a monster's walking steps land raw.
@@ -6524,19 +7551,37 @@ void zx::netsnapshot::GhostFrame()
 		fixed_t hereNow[3] = { pose.x, pose.y, pose.z };
 		if (g_smooth != NULL)
 		{
+			++poseCounts.visits;
 			const SnapSmooth & carried = g_smooth[id];
 			SnapSmooth chain = carried;
 			SnapGhostPose atFrame;
-			if (SampleGhostQuiet(id, renderMS, atFrame))
+			// [Kaori-Chani] A held exit's pose is the same at the frame's moment, so it folds there
+			// without a second sample (ComputeHeldSampleKeeps).
+			if (ComputeHeldSampleKeeps(sampleExit, renderMS, GhostEnterMS(id)))
+			{
+				ghost_FoldCopy(chain, id, pose, renderMS, hereNow[0], hereNow[1], hereNow[2]);
+				bHere = true;
+				++g_heldKept;
+				if (fua_csnap_heldcheck)
+				{
+					++g_heldChecks;
+					if (ghost_HeldDiffers(carried, chain, id, pose, renderMS, tickEndMS, hereNow))
+						++g_heldDiffs;
+				}
+			}
+			else if (SampleGhostQuiet(id, renderMS, atFrame))
 			{
 				ghost_FoldCopy(chain, id, atFrame, renderMS,
 					hereNow[0], hereNow[1], hereNow[2]);
 				bHere = true;
 			}
+			else
+				++poseCounts.unsampled;
 			ghost_FoldCopy(chain, id, pose, tickEndMS, pose.x, pose.y, pose.z);
 			bSlides = ghost_Slides(carried, id, pose,
 				nomonsterinterpolation && ((pActor->GetDefault()->flags3 & MF3_ISMONSTER) != 0));
 		}
+		segs.Mark(kSegSmooth);
 
 		// [Kaori-Chani] Neither clamp below holds a mirror that burrows that plane, as the
 		// server's goes through it.
@@ -6546,30 +7591,35 @@ void zx::netsnapshot::GhostFrame()
 		// [Kaori-Chani] A descending extrapolated pose stops at its sector's floor plane, a traced
 		// projectile's at its box's floor too (ghost_ClampPlane).
 		fixed_t useZ = pose.z;
-		if (pose.extrapolated && (pose.z < pActor->z) && !ComputeMirrorBurrows((burrows & FUAF_CANBURROWFLOORS) != 0, bStopsAhead))
+		// [Kaori-Chani] The planes are taken for every extrapolated pose, either way it moves, for
+		// the frame's pose to hold it to.
+		const bool bFloorHolds = pose.extrapolated
+			&& !ComputeMirrorBurrows((burrows & FUAF_CANBURROWFLOORS) != 0, bStopsAhead);
+		const bool bCeilHolds = pose.extrapolated
+			&& !ComputeMirrorBurrows((burrows & FUAF_CANBURROWCEILINGS) != 0, bStopsAhead);
+		const sector_t * const pPlaneSec = (bFloorHolds || bCeilHolds)
+			? P_PointInSector(pose.x, pose.y) : NULL;
+		if ((pPlaneSec != NULL) && bFloorHolds)
 		{
-			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
-			if (pSec != NULL)
-			{
-				const fixed_t floorZ = ghost_ClampPlane(pSec, pTraced, id, pose, false);
-				if (useZ < floorZ)
-					useZ = floorZ;
-			}
+			const fixed_t floorZ = ghost_ClampPlane(pPlaneSec, pTraced, id, pose, false);
+			if ((pose.z < pActor->z) && (useZ < floorZ))
+				useZ = floorZ;
+			poseFloor = floorZ;
+			poseBits |= GHOST_POSEV_FLOOR;
 		}
 		// And the ceiling, for a rising one: the floor clamp mirrored.
-		else if (pose.extrapolated && (pose.z > pActor->z) && !ComputeMirrorBurrows((burrows & FUAF_CANBURROWCEILINGS) != 0, bStopsAhead))
+		if ((pPlaneSec != NULL) && bCeilHolds)
 		{
-			const sector_t * const pSec = P_PointInSector(pose.x, pose.y);
-			if (pSec != NULL)
+			const fixed_t ceilZ = ghost_ClampPlane(pPlaneSec, pTraced, id, pose, true);
+			if ((pose.z > pActor->z) && (useZ + pActor->height > ceilZ))
 			{
-				const fixed_t ceilZ = ghost_ClampPlane(pSec, pTraced, id, pose, true);
-				if (useZ + pActor->height > ceilZ)
-				{
-					useZ = ceilZ - pActor->height;
-					++g_ceilClamped;
-				}
+				useZ = ceilZ - pActor->height;
+				++g_ceilClamped;
 			}
+			poseCeil = ceilZ - pActor->height;
+			poseBits |= GHOST_POSEV_CEIL;
 		}
+		segs.Mark(kSegPlanes);
 
 		// A ghost the smoothing leaves alone slides over each tic, any other
 		// drawn where the smoothing put it.
@@ -6588,15 +7638,34 @@ void zx::netsnapshot::GhostFrame()
 		{
 			const double here[3] = { (double)hereNow[0], (double)hereNow[1],
 				(double)hereNow[2] };
-			ComputeAnchorStart(want, here, ticFrac, prev);
+			++poseCounts.anchored;
+			if (ComputeAnchorStart(want, here, ticFrac, prev) == false)
+				++poseCounts.gaveUp;
 		}
+		// [Kaori-Chani] Whether its drawn place moves within the tic, as a fold or an extrapolation
+		// does, so a packet pass visits it too.
+		ghost_NoteDrift(id, (bSlides == false) && ((bHere == false) || pose.extrapolated
+			|| (hereNow[0] != want[0]) || (hereNow[1] != want[1]) || (hereNow[2] != want[2])));
 		// [MGOOOOOO] One held in place by a higher feature (features/sticky: stuck to this client's own body) is posed by it, not a ping behind.
 		// [Kaori-Chani] At level 3 there is no legacy copy, and the mirror holds the stick itself.
 		if (g_mirrorPose != NULL)
 		{
 			const AActor *pHeld = g_ActorNetIDList.findPointerByID((unsigned short)id);
-			g_mirrorPose((pHeld != NULL) ? pHeld : pActor, pos, prev);
+			bStuck = g_mirrorPose((pHeld != NULL) ? pHeld : pActor, pos, prev);
 		}
+		// [Kaori-Chani] A frame poses neither a sliding mirror nor one a higher feature holds.
+		if (g_poseVisit != NULL)
+		{
+			GhostPoseVisit & v = g_poseVisit[id];
+			v.kind = (BYTE)poseKind;
+			v.bits = (BYTE)(poseBits | ((bSlides || bStuck) ? 0 : GHOST_POSEV_POSED));
+			v.floorZ = poseFloor;
+			v.ceilZ = poseCeil;
+		}
+		segs.Mark(kSegSlide);
+		// [Kaori-Chani] Whether it stands where it stood, its start there too, for ghost/tic_idle.
+		const bool bStill = (pActor->x == pos[0]) && (pActor->y == pos[1]) && (pActor->z == pos[2])
+			&& (prev[0] == pos[0]) && (prev[1] == pos[1]) && (prev[2] == pos[2]);
 		// Relinked directly and only on a move, SetOrigin's floor scan unread.
 		if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
 		{
@@ -6618,6 +7687,7 @@ void zx::netsnapshot::GhostFrame()
 		pActor->PrevX = prev[0];
 		pActor->PrevY = prev[1];
 		pActor->PrevZ = prev[2];
+		segs.Mark(kSegRelink);
 		// [Kaori-Chani] A shown mirror's looks for the tic, held where its flags blend them.
 		GhostShown* const pTicLooks = ghost_TicLooks(id, pActor, pose);
 		const bool bHoldAngles = (pTicLooks != NULL)
@@ -6649,6 +7719,7 @@ void zx::netsnapshot::GhostFrame()
 		pActor->velx = ComputeHeldVelocity(pExactVel->velx, pose.vx);
 		pActor->vely = ComputeHeldVelocity(pExactVel->vely, pose.vy);
 		pActor->velz = ComputeHeldVelocity(pExactVel->velz, pose.vz);
+		segs.Mark(kSegLooks);
 
 		// Appearance, from qstate, the mirror keeping its own if unresolved.
 		FState * pWireState = ghost_StateFromIndex(pActor, pose.stateIdx);
@@ -6676,13 +7747,26 @@ void zx::netsnapshot::GhostFrame()
 		// [Kaori-Chani] The clamp is 8 tics a frame since its last, as the rotor skips a FAR
 		// one's, or the frame's own tics where more.
 		int animTics = 0;
-		if ((g_mirrorAnimTic != NULL) && (g_mirrorAnimFrame != NULL))
+		// [Kaori-Chani] Within a tic, one with nothing new keeps its clock, which the tic's run
+		// catches up (ghostactor.md, The packet pass).
+		const bool bTouchedNew = PassTouchedRecord(id);
+		const bool bAnimDue = ComputeAnimDue(bSameTic, bTouchedNew, g_held[id] != 0, bCreated,
+			fua_csnap_packetanim);
+		nAnimHeld += bAnimDue ? 0u : 1u;
+		if ((g_hot != NULL) && bAnimDue)
 		{
-			const int since = (int)(WORD)((WORD)g_mirrorClock - g_mirrorAnimTic[id]);
-			const int frames = (int)(WORD)(g_ghostFrames - g_mirrorAnimFrame[id]);
+			const int since = (int)(WORD)((WORD)g_mirrorClock - g_hot[id].animTic);
+			const int frames = (int)(WORD)(g_ghostFrames - g_hot[id].animFrame);
 			animTics = ComputeAnimCatchUp(since, frames, g_mirrorFrameTics);
-			g_mirrorAnimTic[id] = (WORD)g_mirrorClock;
-			g_mirrorAnimFrame[id] = g_ghostFrames;
+			g_hot[id].animTic = (WORD)g_mirrorClock;
+			g_hot[id].animFrame = g_ghostFrames;
+		}
+		// [Kaori-Chani] A tic fill's visit to a resting mirror, which only ghost/tic_idle counts.
+		if (bSameTic == false)
+		{
+			++nTicVisits;
+			nTicIdle += ComputeTicIdle(bTouchedNew, g_drift[id] != 0, bStill, bCreated,
+				(int)tier < fua_csnap_localanim, pActor->tics, animTics) ? 1u : 0u;
 		}
 
 		if ((int)tier < fua_csnap_localanim)
@@ -6692,6 +7776,7 @@ void zx::netsnapshot::GhostFrame()
 			MsRing* const pRing = ms_Ring(id, pActor);
 			if (pRing != NULL)
 			{
+				++nRing;
 				if ((pRing->lastAnim == 0) || (gametic - pRing->lastAnim > 16) || (bWasAnimating == false))
 				{
 					// [Kaori-Chani] Only a gap's re-seed is a loss, not a new ring's first.
@@ -6757,8 +7842,13 @@ void zx::netsnapshot::GhostFrame()
 				: NewestGameTic() - 1;
 			const int held = ghost_AdvanceAnim(pActor, animTics, pRing, bHold, confirmed);
 			// [Kaori-Chani] The tics it held are owed to the next frame's advance.
-			if ((held > 0) && (g_mirrorAnimTic != NULL))
-				g_mirrorAnimTic[id] = (WORD)(g_mirrorClock - held);
+			if ((held > 0) && (g_hot != NULL))
+				g_hot[id].animTic = (WORD)(g_mirrorClock - held);
+			// [Kaori-Chani] Listed while it holds, from an advance that ran its due tics alone.
+			if (bAnimDue)
+				ghost_NoteHeld(id, held);
+			// [Kaori-Chani] Where the walk stands, which a record set below moves to its told tic.
+			const int walkWas = (pRing != NULL) ? pRing->clockTic : 0;
 
 			// A resync only on a server animation change or an event.
 			const bool bEvent = (g_mirrorEventSeq[id] != pose.eventSeq);
@@ -6908,6 +7998,16 @@ void zx::netsnapshot::GhostFrame()
 						SNAPPROBE_ROUTE_HARD);
 				g_mirrorSyncedState[id] = pose.stateIdx;
 			}
+			// [Kaori-Chani] A set aged the state to its told tic, so it owes only the clock's tics
+			// past the walk, the fade's tic and the held list with it, the ring's clock unmoved.
+			if ((pRing != NULL) && (pRing->clockTic != walkWas) && (g_hot != NULL))
+			{
+				const int owed = ComputeSetOwed((int)(WORD)((WORD)g_mirrorClock
+					- g_hot[id].animTic), g_mirrorClock, pRing->clockTic);
+				g_hot[id].animTic = (WORD)(g_mirrorClock - owed);
+				if (bAnimDue)
+					ghost_NoteHeld(id, owed);
+			}
 		}
 		else
 		{
@@ -6916,7 +8016,10 @@ void zx::netsnapshot::GhostFrame()
 			pActor->sprite = wantSprite;
 			pActor->frame = wantFrame;
 			g_mirrorSyncedState[id] = pose.stateIdx;
+			// [Kaori-Chani] A tier that draws the wire's frame holds nothing.
+			ghost_NoteHeld(id, 0);
 		}
+		segs.Mark(kSegAnim);
 
 		// [Kaori-Chani] A copied sprite over the state's, while the pose is in the state it
 		// names, before a recording reads what the mirror draws.
@@ -6981,12 +8084,49 @@ void zx::netsnapshot::GhostFrame()
 					: pActor->GetDefault()->height, cf);
 			}
 		}
+		// [Kaori-Chani] Where this visit leaves it, and whether solid, for the far skip to read.
+		g_hot[id].x = pActor->x;
+		g_hot[id].y = pActor->y;
+		g_hot[id].bSolid = ((pActor->flags & MF_NOCLIP) == 0);
+		segs.Mark(kSegShow);
+	}
+	ghost_SpanEnd(s_mirrorsTime, mirrorsStart);
+	if (bCheck)
+	{
+		// [Kaori-Chani] With no present id the full round never started to take the mirrors.
+		if (nFull == 0)
+			ghost_CheckTake();
+		ghost_CheckCompare();
+	}
+	ghost_CompactListed(g_drift, g_driftIds);
+	ghost_CompactListed(g_held, g_heldIds);
+	// [Kaori-Chani] On a run within the tic, the held tics an earlier run left that this one didn't
+	// pay, for ghost/held_unpaid.
+	unsigned int nHeldUnpaid = 0;
+	for (unsigned int k = 0; bSameTic && (k < g_heldIds.Size()); ++k)
+	{
+		const unsigned int id = g_heldIds[k];
+		// [Kaori-Chani] Not a mirror whose ghost left, which runs nothing while its leave holds and
+		// whose tics go with it (B.21).
+		const unsigned int unpaid = ((g_heldRun[id] != g_ghostFrames) && GhostPresent(id))
+			? g_heldTics[id] : 0u;
+		nHeldUnpaid += unpaid;
+		// [Kaori-Chani] The window's first, as visited or not, a packet pass visiting only its list
+		// and a full one every present ghost.
+		if ((unpaid > 0) && (g_unpaidFirstId == 0))
+		{
+			g_unpaidFirstId = id;
+			g_unpaidFirstTics = unpaid;
+			g_unpaidFirstType = g_mirror[id]->GetClass();
+			g_bUnpaidFirstVisited = (bPartial == false) || (g_visitPass[id] == g_visitRound);
+		}
 	}
 
 	// Every remote player's own actor follows its ghost once a gametic, as
 	// players[].mo is what everything else reads.
 	if (g_realPoseTic != gametic)
 	{
+		ZX_ZONE("ghost/players");
 		g_realPoseTic = gametic;
 		for (unsigned int pl = 0; pl < (unsigned int)MAXPLAYERS; ++pl)
 		{
@@ -7027,6 +8167,8 @@ void zx::netsnapshot::GhostFrame()
 		ghost_ForgetLeftLoops();
 
 	// Destroys mirrors whose ghost has left, by swap-with-last removal.
+	static const zx::telemetry::Counter s_destroyTime = ghost_TimeCounter("ghost/destroy");
+	const int64_t destroyStart = ghost_SpanStart();
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); )
 	{
 		const unsigned int id = g_mirrorIds[k];
@@ -7052,6 +8194,7 @@ void zx::netsnapshot::GhostFrame()
 		unsigned int popped;
 		g_mirrorIds.Pop(popped);
 	}
+	ghost_SpanEnd(s_destroyTime, destroyStart);
 
 	// [Kaori-Chani] After placement and alpha: what each flagged mirror was shown with.
 	ghost_KeepShown();
@@ -7060,23 +8203,59 @@ void zx::netsnapshot::GhostFrame()
 	// a new ghost.
 	if (g_hadMirror != NULL)
 	{
+		ZX_ZONE("ghost/had_mirror");
 		memset(g_hadMirror, 0, SNAP_MAXID);
 		for (unsigned int m = 0; m < g_mirrorIds.Size(); ++m)
 			g_hadMirror[g_mirrorIds[m]] = 1;
 	}
 
+	// [Kaori-Chani] The run's sampled part times and its counts, the lookups and walk steps since
+	// the last run's.
+	ghost_SegFlush(segs);
+	ZX_COUNT("ghost/far_skips", "mirrors", nFarSkip);
+	ZX_COUNT("ghost/early_far_skips", "mirrors", nEarlyFar);
+	ZX_COUNT("ghost/ring_mirrors", "mirrors", nRing);
+	ZX_COUNT("ghost/relinks", "mirrors", nRelink);
+	ZX_COUNT("ghost/wall_traced", "mirrors", nWallTraced);
+	ZX_COUNT("ghost/wall_sweeps", "mirrors", nWallSweep);
+	ZX_COUNT("ghost/wall_reuses", "mirrors", nWallReuse);
+	ZX_COUNT("ghost/wall_things_seen", "actors", g_thingsSeen);
+	ZX_COUNT("ghost/wall_things_met", "actors", g_thingsMet);
+	g_thingsSeen = 0;
+	g_thingsMet = 0;
+	// [Kaori-Chani] The ids touched since the last run, which a packet's pass would visit, by kind.
+	SnapPassTouched touched;
+	TakePassTouched(touched);
+	ZX_COUNT("ghost/touched_ids", "ids", touched.ids);
+	ZX_COUNT("ghost/touched_records", "ids", touched.records);
+	ZX_COUNT("ghost/touched_events", "ids", touched.events);
+	ZX_COUNT("ghost/touched_enters", "ids", touched.enters);
+	ZX_COUNT("ghost/touched_leaves", "ids", touched.leaves);
+	ZX_COUNT("ghost/touched_commands", "ids", touched.commands);
+	ZX_COUNT("ghost/partial_visits", "mirrors", nPartial);
+	ZX_COUNT("ghost/anim_held", "mirrors", nAnimHeld);
+	ZX_COUNT("ghost/tic_idle", "mirrors", nTicIdle);
+	ZX_COUNT("ghost/touched_far_skips", "ids", nTouchedFar);
+	ZX_COUNT("ghost/held_unpaid", "tics", nHeldUnpaid);
+	g_heldUnpaidWin += nHeldUnpaid;
+	g_animHeldWin += nAnimHeld;
+	g_ticVisitsWin += nTicVisits;
+	g_ticIdleWin += nTicIdle;
+	g_touchedFarWin += nTouchedFar;
+	g_wallTraced += nWallTraced;
+	g_wallSweeps += nWallSweep;
+	g_wallReuses += nWallReuse;
+	ZX_COUNT("ghost/shown_lookups", "lookups", g_shownLookups);
+	ZX_COUNT("ghost/walk_steps", "steps", g_walkSteps);
+	g_shownLookups = 0;
+	g_walkSteps = 0;
+
 	// This frame's per-tier counts and elapsed time, averaged in the report.
 	g_ghostSelfRaw += (QWORD)(TIC_GetRawCounter() - ghostStartRaw);
 
-	// [Kaori-Chani] The loop's own phases, once a ghost frame: the last whole frame's figures,
-	// and the tics it ran, which is the gametic this frame stands at less the previous one's.
+	// [Kaori-Chani] The tics the loop ran since the last ghost frame, the gametic this one stands
+	// at less the previous one's.
 	{
-		const float* phases = zx::framephase::LastFramePhases();
-		if (phases != NULL)
-		{
-			g_frameSimUs += (double)phases[zx::framephase::kPhaseSim];
-			g_frameRenderUs += (double)phases[zx::framephase::kPhaseDisplay];
-		}
 		static int s_lastGametic = 0;
 		if ((gametic > s_lastGametic) && (s_lastGametic != 0))
 			g_frameTicsRun += (unsigned long long)(gametic - s_lastGametic);
@@ -7103,26 +8282,8 @@ void zx::netsnapshot::GhostFrame()
 	if (nRelink > g_ghostRelinkMax)
 		g_ghostRelinkMax = nRelink;
 
-	// [Doruk-Aksoy] Every mirror is posed now, so what rides one moves onto the pose this fill draws.
-	if (g_mirrorsPosed != NULL)
-		g_mirrorsPosed();
-
-	// After this frame's mirrors exist, so a sound finds the one just created.
-	ghost_AttachPointSounds();
-
-	// [Kaori-Chani] Both at NowMS's width, so the subtraction wraps with it; widening to
-	// 64 bits first breaks that.
-	const unsigned int nowMS2 = NowMS();
-	if (g_ghostReportMS == 0)
-		g_ghostReportMS = nowMS2;
-	const unsigned int reportMS = (fua_snap_stats > 0) ? (unsigned int)fua_snap_stats * 1000 : 5000;
-	if ((nowMS2 - g_ghostReportMS) >= reportMS)
-	{
-		g_ghostReportQuiet = (fua_snap_stats <= 0);
-		ghost_Report();
-		g_ghostReportQuiet = false;
-		g_ghostReportMS = nowMS2;
-	}
+	// [Kaori-Chani] The tail, which a skipped run takes too.
+	ghost_FrameTail();
 }
 
 //*****************************************************************************
@@ -7323,6 +8484,7 @@ static unsigned int ghost_EarlyPendingFor( unsigned int netID )
 
 static void ghost_ForgetLeftLoops()
 {
+	ZX_ZONE("ghost/forget_loops");
 	g_keptLoops.erase(std::remove_if(g_keptLoops.begin(), g_keptLoops.end(),
 		[](const ZxLoopingSound &loop)
 		{
@@ -7342,9 +8504,25 @@ static bool ghost_CommandKeepsSound( const char *commandName )
 		|| ( stricmp( commandName, "FuaSoundPitch" ) == 0 );
 }
 
+// [Kaori-Chani] The sound commands, which leave GhostFrame's input alone: a sound plays at once,
+// and a point sound waits for ghost_AttachPointSounds, which a skipped run runs too.
+static bool ghost_SoundCommand( const char *commandName )
+{
+	return ( commandName != NULL ) && ( ghost_CommandKeepsSound( commandName )
+		|| ( stricmp( commandName, "FuaSoundActorAt" ) == 0 ));
+}
+
 void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *subclass,
 	AActor *&actor, const char *commandName )
 {
+	// [Kaori-Chani] Any other command naming an actor is new input, so GhostFrame's next run isn't
+	// skipped.
+	if ( ghost_SoundCommand( commandName ) == false )
+	{
+		BumpGhostInput( );
+		// [Kaori-Chani] And its id is the next packet pass's to visit.
+		NotePassCommand( netID );
+	}
 	// [Kaori-Chani] Each parse clears the last miss; a sound command that finds nothing notes it.
 	g_keptMissID = 0;
 	// [Kaori-Chani] And a model text notes its id, found or not, for its Execute to keep.
@@ -7372,6 +8550,76 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 		const bool bWaits = ghost_StandInWaits( commandName );
 		g_earlyPendingID = ( bWaits && ( pFound == NULL )) ? ghost_EarlyPendingFor( netID ) : 0;
 	}
+}
+
+unsigned int zx::netsnapshot::RunGhostInputSelfTests()
+{
+	// [Kaori-Chani] Refused on a client, whose map the resets below would drop.
+	if (NETWORK_InClientMode())
+	{
+		Printf("fua_snap_selftest: SKIPPED the ghost-input stamp block - this is a client, whose "
+			"map its resets would drop. Run it before connecting.\n");
+		return 0;
+	}
+	SelfTestBlock("ghost-input stamp");
+	unsigned int failures = 0;
+	unsigned int stamp = GhostInputStamp();
+	// [Kaori-Chani] A writer's verdict: whether the stamp moved since the last, as it should.
+	const auto expect = [&failures, &stamp](const char *pszWriter, bool bBumps)
+	{
+		const bool bMoved = (GhostInputStamp() != stamp);
+		stamp = GhostInputStamp();
+		if (bMoved != bBumps)
+		{
+			Printf("fua_snap_selftest [ghost input]: %s %s the stamp\n", pszWriter,
+				bBumps ? "left" : "bumped");
+			++failures;
+		}
+	};
+
+	// [Kaori-Chani] A snapshot refused at its size of 0, then a cosmetic stream of no events.
+	BYTE zeros[32];
+	memset(zeros, 0, sizeof(zeros));
+	BYTESTREAM_s stream;
+	stream.pbStream = zeros;
+	stream.pbStreamEnd = zeros + sizeof(zeros);
+	OnSnapshot(&stream);
+	expect("OnSnapshot", true);
+	stream.pbStream = zeros;
+	stream.pbStreamEnd = zeros + sizeof(zeros);
+	CosmeticEvents(&stream);
+	expect("CosmeticEvents", true);
+
+	// [Kaori-Chani] A command naming no actor, then the sound commands' test, as resolving one
+	// would count a lost sound.
+	AActor *pNone = NULL;
+	ResolveThroughMirror(0, RUNTIME_CLASS(AActor), pNone, "SetThingState");
+	expect("ResolveThroughMirror", true);
+	static const char * const s_sounds[] = { "SoundActor", "SoundActorIfNotPlaying", "StopSound",
+		"FuaSoundVolume", "FuaSoundPitch", "FuaSoundActorAt" };
+	for (unsigned int i = 0; i < sizeof(s_sounds) / sizeof(s_sounds[0]); ++i)
+	{
+		if (ghost_SoundCommand(s_sounds[i]) == false)
+		{
+			Printf("fua_snap_selftest [ghost input]: ResolveThroughMirror bumps for %s\n",
+				s_sounds[i]);
+			++failures;
+		}
+	}
+
+	// [Kaori-Chani] The local resets, the last putting back the unjoined narrow map.
+	LevelUnloaded();
+	expect("LevelUnloaded", true);
+	GhostClearAll();
+	expect("GhostClearAll", true);
+	SetMapFrame(0, 0, 0, SNAP_FRAME_NARROW, SNAP_FRAME_NARROW, SNAP_FRAME_NARROW,
+		SNAPMV_INDEX_NARROW);
+	expect("SetMapFrame", true);
+	AnchorMapStamp(0);
+	expect("AnchorMapStamp", true);
+	ResetMapStamp();
+	expect("ResetMapStamp", true);
+	return failures;
 }
 
 // [Kaori-Chani] The id a sound command's Execute missed, and whether a mirror may still take it:
@@ -7523,6 +8771,38 @@ void zx::netsnapshot::RunEarlyCalls( )
 	}
 }
 
+#ifdef FUA_DIAGNOSTICS
+// [Kaori-Chani] A frame phase's nanoseconds in telemetry's total, every frame's whole time in it.
+static int64_t ghost_PhaseNs(int phase)
+{
+	const std::string name = std::string("phase/") + zx::framephase::ComputePhaseName(phase);
+	return zx::telemetry::TimedNs(zx::telemetry::Find(name.c_str()));
+}
+#endif
+
+// [Kaori-Chani] The loop's sim and display since the last call, in ms a second, a fill's work in a
+// tic counted once in the sim; untimed in a public build, which keeps no totals, and at first.
+static void ghost_PhaseRates(char * pszSim, char * pszDisplay, size_t size)
+{
+	mysnprintf(pszSim, size, "untimed");
+	mysnprintf(pszDisplay, size, "untimed");
+#ifdef FUA_DIAGNOSTICS
+	static int64_t s_atNs = 0, s_simNs = 0, s_displayNs = 0;
+	const int64_t now = zx::telemetry::NowNs();
+	const int64_t sim = ghost_PhaseNs(zx::framephase::kPhaseSim);
+	const int64_t display = ghost_PhaseNs(zx::framephase::kPhaseDisplay);
+	if ((s_atNs != 0) && (now > s_atNs))
+	{
+		const double msPerSecond = 1e3 / (double)(now - s_atNs);
+		mysnprintf(pszSim, size, "%.0f ms/s", (double)(sim - s_simNs) * msPerSecond);
+		mysnprintf(pszDisplay, size, "%.0f ms/s", (double)(display - s_displayNs) * msPerSecond);
+	}
+	s_atNs = now;
+	s_simNs = sim;
+	s_displayNs = display;
+#endif
+}
+
 // The [snap] report, which clears the counts behind each line it prints.
 static void ghost_Report()
 {
@@ -7545,10 +8825,13 @@ static void ghost_Report()
 #else
 		mysnprintf(szRelinkMS, sizeof(szRelinkMS), "untimed");
 #endif
+		char szSim[32], szDisplay[32];
+		ghost_PhaseRates(szSim, szDisplay, sizeof(szSim));
 		ghost_Print("[snap] ghostframe: %u mirrors | near %.0f (max %u) mid %.0f far %.0f | "
 			"relink %.0f (max %u, %s) linked %.0f box floors %.2f create %.1f (recreate %.1f) | "
 			"gc %.0f-%.0fMB | "
-			"ghostMS %.1f (%.2f/f) | sim %.2f/f render %.2f/f | tics %.2f/f | "
+			"ghostMS %.1f (%.2f/f) | sim %s display %s | "
+			"tics %.2f/f runs %.2f/tic (%u nothing new, %u skipped) | "
 			"think %.2f/f fx %.2f/f parse %.2f/f gtick %.2f/f netupd %.2f/f | %u fills/5s\n",
 			g_mirrorCount,
 			(double)g_ghostNearAccum * inv, g_ghostNearMax,
@@ -7560,9 +8843,10 @@ static void ghost_Report()
 			(double)g_gcAllocMin / (1024.0 * 1024.0),
 			(double)g_gcAllocMax / (1024.0 * 1024.0),
 			ghost_RawToMS(g_ghostSelfRaw), ghost_RawToMS(g_ghostSelfRaw) * inv,
-			g_frameSimUs / 1000.0 * inv,
-			g_frameRenderUs / 1000.0 * inv,
+			szSim, szDisplay,
 			(double)g_frameTicsRun * inv,
+			(g_frameTicsRun > 0) ? (double)g_ghostCensusFills / (double)g_frameTicsRun : 0.0,
+			g_ghostNothingNew, g_ghostSkips,
 			ghost_RawToMS(g_ticThinkersRaw) * inv,
 			ghost_RawToMS(g_ticEffectsRaw) * inv,
 			ghost_RawToMS(g_applyDeltaRaw) * inv,
@@ -7613,23 +8897,94 @@ static void ghost_Report()
 			}
 		}
 		memset(&g_sm, 0, sizeof(g_sm));
-		if ((g_wallClamped | g_wallTraces | g_ceilClamped | g_planeReads.reads | g_planeRewalks)
-			!= 0)
+		if ((g_wallClamped | g_wallTraces | g_ceilClamped | g_planeReads.reads | g_planeRewalks
+			| g_planeSpared | g_wallTraced | g_wallSweeps | g_wallReuses) != 0)
 		{
 			// [Kaori-Chani] With the box plane reads, their mean a frame and the most in a frame,
-			// and the walks a moved plane forced, with their mean a tic.
+			// the walks a moved plane forced, with their mean a tic, and those its boxes spared,
+			// the traced mirrors (frames), their full sweeps and the records that reused stops.
 			ghost_Print("[snap] extrap clamps: %u wall, %u ceiling (frames) | %u wall traces"
 				" | %u box plane reads, %.1f a frame, %u the worst | %u walks for a moved plane,"
-				" %.2f a tic\n", g_wallClamped, g_ceilClamped, g_wallTraces, g_planeReads.reads,
+				" %.2f a tic, %u spared by their boxes | %u traced: %u sweeps, %u reused"
+				" (%.0f%%, %d units)\n",
+				g_wallClamped, g_ceilClamped, g_wallTraces, g_planeReads.reads,
 				(g_planeReads.frames > 0)
 				? (double)g_planeReads.reads / (double)g_planeReads.frames : 0.0,
 				g_planeReads.worst, g_planeRewalks, (g_planeScanTics > 0)
-				? (double)g_planeRewalks / (double)g_planeScanTics : 0.0);
+				? (double)g_planeRewalks / (double)g_planeScanTics : 0.0, g_planeSpared,
+				g_wallTraced, g_wallSweeps, g_wallReuses, ((g_wallSweeps + g_wallReuses) > 0)
+				? 100.0 * (double)g_wallReuses / (double)(g_wallSweeps + g_wallReuses) : 0.0,
+				(int)fua_csnap_wallreuse);
 			g_wallClamped = g_wallTraces = g_ceilClamped = 0;
 		}
+		g_wallTraced = g_wallSweeps = g_wallReuses = 0;
+		if ((g_heldKept | g_heldChecks) != 0)
+		{
+			ghost_Print("[snap] held frames: %u folded from the tic's end sample | heldcheck %u"
+				" checked, %u drawn elsewhere\n", g_heldKept, g_heldChecks, g_heldDiffs);
+		}
+		g_heldKept = g_heldChecks = g_heldDiffs = 0;
+		// [Kaori-Chani] The frame pose's measure: frames, mirrors and time, then each kind's cell.
+		if (g_poseFramesWin > 0)
+			ghost_Print("[snap] frame pose: %u frames, %.1f mirrors a frame, %.3f ms a frame\n",
+				g_poseFramesWin, (double)g_poseMeasuredWin / (double)g_poseFramesWin,
+				ghost_RawToMS(g_poseRawWin) / (double)g_poseFramesWin);
+		for (unsigned int k = 0; k < SNAP_POSE_KINDS; ++k)
+		{
+			char szPose[400];
+			if (ComputePoseCellText(g_poseCounts[k], k, szPose, sizeof(szPose)))
+				ghost_Print("[snap] frame pose %s\n", szPose);
+		}
+		memset(g_poseCounts, 0, sizeof(g_poseCounts));
+		g_poseFramesWin = g_poseMeasuredWin = 0;
+		g_poseRawWin = 0;
+		if (g_passRuns != 0)
+		{
+			// [Kaori-Chani] The first mirror drawn otherwise, told after its id.
+			FString first;
+			if (g_checkFirstId != 0)
+			{
+				char text[192];
+				ComputePassCheckText(g_checkFirst.parts, g_checkFirst.why, g_checkFirst.tier,
+					g_checkFirst.bRecord, text, sizeof(text));
+				FString walk = ", no ring";
+				if (g_checkFirst.bWalk)
+					walk.Format(", the walk's clock %+d past it and %+d past the mirror's tic",
+						g_checkFirst.walkPast, g_checkFirst.walkAhead);
+				first.Format(" (%s: %s; %u held, %u paid by the full round, %u held after it, the"
+					" clock %+d past the confirmed tic%s)", (g_checkFirst.type != NULL)
+					? g_checkFirst.type->TypeName.GetChars() : "no class", text,
+					g_checkFirst.heldTics, g_checkFirst.paidTics, g_checkFirst.heldAfter,
+					g_checkFirst.clockPast, walk.GetChars());
+			}
+			// [Kaori-Chani] And the first mirror whose held tics went unpaid, told after the count.
+			FString unpaid;
+			if (g_unpaidFirstId != 0)
+				unpaid.Format(" (the first id %u, %s: %u tics, %s)", g_unpaidFirstId,
+					(g_unpaidFirstType != NULL) ? g_unpaidFirstType->TypeName.GetChars()
+					: "no class", g_unpaidFirstTics,
+					g_bUnpaidFirstVisited ? "visited" : "not visited");
+			ghost_Print("[snap] packet passes: %u of %u runs, %.1f visited of %.1f mirrors a pass,"
+				" %u animations waiting for the tic, %u of %u tic fill visits resting,"
+				" %u touched ids far-skipped, %u held tics unpaid at a later pass%s"
+				" | passcheck %u passes: %u mirrors drawn otherwise (%u pose, %u anchor, %u looks),"
+				" %u looks waiting for their next visit, %u holds paid a frame early,"
+				" the first id %u%s\n", g_passPartial,
+				g_passRuns, (g_passPartial > 0) ? (double)g_passVisited / (double)g_passPartial
+				: 0.0, (g_passPartial > 0) ? (double)g_passMirrors / (double)g_passPartial : 0.0,
+				g_animHeldWin, g_ticIdleWin, g_ticVisitsWin, g_touchedFarWin, g_heldUnpaidWin,
+				unpaid.GetChars(), g_checkRuns, g_checkDiffs, g_checkPose, g_checkAnchor,
+				g_checkLooks, g_checkWaits,
+				g_checkHeldPaid, g_checkFirstId, first.GetChars());
+		}
+		g_passRuns = g_passPartial = g_animHeldWin = 0;
+		g_ticVisitsWin = g_ticIdleWin = g_touchedFarWin = g_heldUnpaidWin = g_checkHeldPaid = 0;
+		g_passVisited = g_passMirrors = 0;
+		g_checkRuns = g_checkDiffs = g_checkPose = g_checkAnchor = g_checkLooks = 0;
+		g_checkWaits = g_checkFirstId = g_unpaidFirstId = 0;
 		// [Kaori-Chani] A window's reads and walks start from none whether it printed or not.
 		g_planeReads.reads = g_planeReads.frames = g_planeReads.worst = 0;
-		g_planeRewalks = g_planeScanTics = 0;
+		g_planeRewalks = g_planeScanTics = g_planeSpared = 0;
 		if (g_evPhaseForced != 0)
 		{
 			ghost_Print("[snap] event phase: %u refreshes the frame test would"
@@ -8055,7 +9410,7 @@ static void ghost_Report()
 				" | after a jump %u held back | %u runs made already | early test %u, %.3f ms"
 				" | top:%s\n",
 				g_msActions, g_msSpawned, g_msOwedTics, g_msJump, g_msResync, g_msHold, g_msSeed,
-				g_msBehind, g_msUndecided, g_msHard, g_msUnnamed, g_msRings.CountUsed(),
+				g_msBehind, g_msUndecided, g_msHard, g_msUnnamed, g_msRingCount,
 				g_msAfterJump, g_msOnce, g_msEarlyTests, ghost_RawToMS(g_msEarlyRaw),
 				top.GetChars());
 			g_msAfterJump = g_msEarlyTests = g_msOnce = 0;
@@ -8583,8 +9938,6 @@ static void ghost_Report()
 	g_predCalls = g_predTicsSum = g_predTicsMax = 0;
 	g_predThinkRaw = g_predMoveRaw = 0;
 	g_ghostSelfRaw = 0;
-	g_frameSimUs = 0.0;
-	g_frameRenderUs = 0.0;
 	g_frameTicsRun = 0;
 	g_ticThinkersRaw = 0;
 	g_ticEffectsRaw = 0;
@@ -8592,6 +9945,7 @@ static void ghost_Report()
 	g_gtickerRaw = 0;
 	g_netupdateRaw = 0;
 	g_ghostCensusFills = 0;
+	g_ghostNothingNew = g_ghostSkips = 0;
 	g_ghostNearMax = 0;
 	g_ghostRelinkMax = 0;
 }
@@ -8608,6 +9962,177 @@ void zx::netsnapshot::RegisterMirrorEffects()
 		if ((pM != NULL) && (pM->effects != 0))
 			P_RegisterEffectActor(pM);
 	}
+}
+
+// [Kaori-Chani] Lists a mirror for the frame pose once a fill, its last frame's places carried
+// from the fill before where it was listed there too.
+static void ghost_PoseListAdd(unsigned int id, bool bLeft, const TArray<GhostPoseEntry> & was,
+	TArray<GhostPoseEntry> & list, bool bWrite = false)
+{
+	if (g_poseStamp[id] == g_poseGen)
+		return;
+	AActor * const pMirror = g_mirror[id];
+	const GhostPoseVisit & v = g_poseVisit[id];
+	GhostPoseEntry e;
+	e.id = id;
+	e.record = pMirror->rcRecord;
+	e.serial = pMirror->rcSerial;
+	e.kind = (BYTE)(bLeft ? ComputePoseKind(true, false, false, false) : v.kind);
+	// [Kaori-Chani] A leave keeps the planes of its last visit, which posed it before it left.
+	e.bits = bLeft ? (BYTE)(v.bits & (GHOST_POSEV_FLOOR | GHOST_POSEV_CEIL)) : v.bits;
+	e.floorZ = v.floorZ;
+	e.ceilZ = v.ceilZ;
+	GhostPosedIn(id, bLeft, e.in);
+	e.bHaveLast = false;
+	e.bWrite = bWrite;
+	const unsigned int at = g_poseAt[id];
+	if ((g_poseStamp[id] == g_poseGen - 1) && (at < was.Size()) && (was[at].id == id))
+	{
+		e.bHaveLast = was[at].bHaveLast;
+		for (unsigned int a = 0; a < 3; ++a)
+		{
+			e.lastPose[a] = was[at].lastPose[a];
+			e.lastDrawn[a] = was[at].lastDrawn[a];
+		}
+	}
+	g_poseStamp[id] = g_poseGen;
+	g_poseAt[id] = list.Size();
+	list.Push(e);
+}
+
+void zx::netsnapshot::GhostFillTaken()
+{
+	if ((g_mirror == NULL) || (g_poseVisit == NULL))
+		return;
+	ZX_ZONE("ghost/frame_pose_fill");
+	const TArray<GhostPoseEntry> & was = g_poseLists[g_poseCur];
+	g_poseCur ^= 1;
+	TArray<GhostPoseEntry> & list = g_poseLists[g_poseCur];
+	list.Clear();
+	++g_poseGen;
+	// [Kaori-Chani] The drifting list as the fill leaves it, less a host something rides, whose
+	// riders a higher feature holds to the fill's place; only measured, so only with the stats on.
+	for (unsigned int k = 0; (fua_snap_stats > 0) && (k < g_driftIds.Size()); ++k)
+	{
+		const unsigned int id = g_driftIds[k];
+		if ((id < SNAP_MAXID) && (g_drift[id] != 0) && (g_mirror[id] != NULL) && GhostPresent(id)
+			&& (GhostHiddenByScript(id) == false)
+			&& ((g_poseVisit[id].bits & GHOST_POSEV_POSED) != 0) && (ghost_Ridden(id) == false))
+			ghost_PoseListAdd(id, false, was, list);
+	}
+	TMapIterator<unsigned int, GhostHeldLeave> it(g_heldLeaves);
+	TMap<unsigned int, GhostHeldLeave>::Pair * pPair;
+	while (it.NextPair(pPair))
+	{
+		// [Kaori-Chani] One sliding home slides on the copy, so only the stats list it.
+		const bool bWrite = (pPair->Value.bSlides == false);
+		if ((pPair->Key < SNAP_MAXID) && (g_mirror[pPair->Key] != NULL)
+			&& (bWrite || (fua_snap_stats > 0)))
+			ghost_PoseListAdd(pPair->Key, true, was, list, bWrite);
+	}
+}
+
+// [Kaori-Chani] A listed mirror's pose at the frame's time: sampled; held at its fill's wall stop
+// or the trace's reach, or with no trace of its record at the record; folded on a copy of its
+// smoothing; and an extrapolated one held to the fill's floor or ceiling.
+static bool ghost_PoseAt(const GhostPoseEntry & e, unsigned int renderMS, fixed_t at[3],
+	SnapPoseCounts & c)
+{
+	SnapGhostPose p;
+	if (SampleGhostPosed(e.id, renderMS, e.in, p) == false)
+		return false;
+	const GhostWallTrace * const pWt = (g_wallTrace != NULL) ? &g_wallTrace[e.id] : NULL;
+	const bool bTraced = (pWt != NULL) && (pWt->capMS > 0) && (pWt->ox == p.ox) && (pWt->oy == p.oy)
+		&& (pWt->oz == p.oz) && (pWt->vx == p.vx) && (pWt->vy == p.vy) && (pWt->vz == p.vz);
+	if (p.extrapolated && (p.exCapMS > 0) && bTraced)
+	{
+		// [Kaori-Chani] The trace looked as far as its cap, which its actors' scan reached.
+		SnapWallPath path;
+		const bool bReach = ComputeWallPath(pWt->vx, pWt->vy, pWt->capMS, pWt->radius, pWt->ox,
+			pWt->oy, path);
+		const bool bStopNearer = (pWt->stop >= 0.0f)
+			&& ((bReach == false) || ((double)pWt->stop <= path.reach));
+		const float stop = bStopNearer ? pWt->stop : (bReach ? (float)path.reach : -1.0f);
+		fixed_t stopAt[3] = { p.x, p.y, p.z };
+		const fixed_t stopFrom[3] = { p.ox, p.oy, p.oz };
+		const fixed_t stopVel[3] = { p.vx, p.vy, p.vz };
+		if (ComputeStopClamp(stop, stopFrom, stopVel, p.exAccelZ, stopAt))
+		{
+			p.x = stopAt[0];
+			p.y = stopAt[1];
+			p.z = stopAt[2];
+			c.heldReach += bStopNearer ? 0u : 1u;
+		}
+	}
+	else if (p.extrapolated && (p.exCapMS > 0))
+	{
+		p.x = p.ox;
+		p.y = p.oy;
+		p.z = p.oz;
+		++c.heldRecord;
+	}
+	SnapSmooth chain = g_smooth[e.id];
+	ghost_FoldCopy(chain, e.id, p, renderMS, at[0], at[1], at[2]);
+	if (p.extrapolated && ((e.bits & GHOST_POSEV_FLOOR) != 0) && (at[2] < e.floorZ))
+		at[2] = e.floorZ;
+	else if (p.extrapolated && ((e.bits & GHOST_POSEV_CEIL) != 0) && (at[2] > e.ceilZ))
+		at[2] = e.ceilZ;
+	return true;
+}
+
+void zx::netsnapshot::GhostPoseFrame(GhostPoseDrawnFn drawn, GhostPoseWriteFn write)
+{
+	TArray<GhostPoseEntry> & list = g_poseLists[g_poseCur];
+	if ((list.Size() == 0) || (g_smooth == NULL) || g_smoothInReset)
+		return;
+	ZX_ZONE("ghost/frame_pose");
+	const tictime_raw_t start = TIC_GetRawCounter();
+	const unsigned int renderMS = NowMS();
+	const fixed_t frac = (cl_capfps || r_NoInterpolate) ? (fixed_t)FRACUNIT : I_GetTimeFrac(NULL);
+	// [Kaori-Chani] The measure runs with the stats on, and reads what the frame then draws.
+	const bool bMeasure = (fua_snap_stats > 0) && (drawn != NULL);
+	unsigned int measured = 0, posed = 0;
+	for (unsigned int k = 0; k < list.Size(); ++k)
+	{
+		GhostPoseEntry & e = list[k];
+		SnapPoseCounts & c = g_poseCounts[e.kind];
+		fixed_t at[3], seen[3];
+		if (ghost_PoseAt(e, renderMS, at, c) == false)
+		{
+			++c.poseUnsampled;
+			e.bHaveLast = false;
+			continue;
+		}
+		// [Kaori-Chani] A held leave not sliding home is drawn where its pose is this frame, as the
+		// fill holds it.
+		if (e.bWrite && (write != NULL))
+		{
+			if (write(e.record, e.serial, at[0], at[1], at[2]))
+				++posed;
+			else
+				++c.posedMissed;
+		}
+		if (bMeasure == false)
+			continue;
+		if (drawn(e.record, e.serial, frac, seen) == false)
+		{
+			++c.drawnMissed;
+			e.bHaveLast = false;
+			continue;
+		}
+		ComputePoseCount(c, ComputePoseMeasure(e.bHaveLast, at, e.lastPose, seen, e.lastDrawn));
+		for (unsigned int a = 0; a < 3; ++a)
+		{
+			e.lastPose[a] = at[a];
+			e.lastDrawn[a] = seen[a];
+		}
+		e.bHaveLast = true;
+		++measured;
+	}
+	++g_poseFramesWin;
+	g_poseMeasuredWin += measured;
+	g_poseRawWin += (QWORD)(TIC_GetRawCounter() - start);
+	ZX_COUNT("ghost/frame_posed", "mirrors", posed);
 }
 
 void zx::netsnapshot::GhostReportNow()

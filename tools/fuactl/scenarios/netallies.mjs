@@ -257,7 +257,8 @@ async function readEachTic(c, tics) {
 
 export async function judgeNetplay(set, label) {
   const faults = [];
-  await cap.exec(set.server.c, "puke 1", { quietMs: 100 });
+  // [Kaori-Chani] Sent, not exec'd, since a server printing its stats never goes quiet.
+  await cap.send(set.server.c, "puke 1");
   const members = [set.server, ...set.clients];
   const reads = await Promise.all(members.map((m) => readEachTic(m.c, READ_TICS)));
   const flights = reads.map(furthest);

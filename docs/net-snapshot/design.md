@@ -1131,12 +1131,16 @@ that the path falls into while still straddling it is the box's floor at its ste
 stop above reads. **A plane or polyobject that moves walks the traces again**: once a tic the ghost
 frame compares every sector's floor and ceiling height and every polyobject's place and angle with
 the last tic's (`ghost_PlanesMoved`), whatever moved them, the snapshot's movers, the legacy
-commands, a 3D floor's control sector or a script, and a change moves a count each trace keeps, so
-a door shut under a cached trace stops it at most a tic later (the door lane). While anything on
-the map moves, every extrapolated trace is walked again once a tic: the `[snap] extrap clamps` line
-gives those walks and their mean a tic. The x/y cell branch carries no path; it is already bounded
-to half a unit. Cost on Complex Doom: ~540 traces per 5 s against ~850 frames of ~340 mirrors, ghost
-frame 0.18 ms, measured on the centre line's trace.
+commands, a 3D floor's control sector or a script, and a change moves a count each trace keeps, so a
+door shut under a cached trace stops it at most a tic later (the door lane). Only the traces whose
+sweep read planes where a sector moved are walked again: the scan keeps each moved sector's box,
+with those of the sectors its 3D floors, 3D midtextures and height transfers stand in, for the last
+8 plane-move tics, and each trace the box its sweep read planes in, matched only when the count
+moved (`ComputeMovesMeet`); a polyobject's move walks every trace, as does `fua_csnap_planelocal`
+off (netplanewalk). The `[snap] extrap clamps` line gives those walks, their mean a tic, and the
+walks the boxes spared. The x/y cell branch carries no path; it is already bounded to half a unit.
+Cost on Complex Doom: ~540 traces per 5 s against ~850 frames of ~340 mirrors, ghost frame 0.18 ms,
+measured on the centre line's trace.
 
 **A projectile stops at actors too** (Phase 6 step 3c2). For one, a second walk takes the actors in
 the same swept box, so one its box grazes beside its centre counts, and the nearest that
@@ -1291,13 +1295,15 @@ collapsed.
 **Presence at departure waits for the render time and the smoothing.** A leave applied on arrival
 made a ghost drawn behind its newest record vanish before reaching its final drawn position, a
 smoothed one about a tic early. Only the animation clock stands at the newest tic less one when a
-leave arrives; a position is drawn at the render time, behind it. So a left ghost keeps its
-history and its mirror is posed each frame at the render time, as a present one is, never past
-its newest record (`SampleGhostLeft`), folding its carried smoothing in place, since no packet
-folds it again and a step it never folded would otherwise start again in each frame's copy. It
-runs nothing, and goes once the render time has reached its last position and its offset has
-landed, with a frame drawn there, or after its render delay at the leave (at most
-`SNAP_LEAVE_DELAY_TICS`, 35) and `SNAP_LEAVE_HOLD_TICS` (4); one owing nothing at its last
+leave arrives; a position is drawn at the render time, behind it. So a left ghost keeps its history
+and its mirror is posed each frame at the render time, as a present one is, never past its newest
+record (`SampleGhostLeft`), folding its carried smoothing in place, since no packet folds it again
+and a step it never folded would otherwise start again in each frame's copy. It runs nothing and is
+neither solid nor shootable (pose 7: the server's actor is gone, so the hold only draws), and goes
+once the render time has reached its last position and its offset and its drawn place have landed
+(pose 6: a burst can leave a slider short of records it never visited present, and it slides home as
+its present neighbours do), with a frame drawn there, or after its render delay at the leave (at
+most `SNAP_LEAVE_DELAY_TICS`, 35) and `SNAP_LEAVE_HOLD_TICS` (4); one owing nothing at its last
 position goes on arrival, and an enter for its id ends the hold at once, as the id can be reused
 within it (B.21, 4c).
 **A teleport is an event** (`SNAPEV_TELEPORT`, 4c), not the dormant bit,
@@ -3259,10 +3265,11 @@ cvars and commands carry the `fua_csnap_` prefix: `fua_csnap_` is read on the cl
 world-delta compression measures ~0.1 ms/tic and runs only while recording; the report's own
 printing cost 220-250 ms on the game thread against a 28.6 ms tic. It is now queued through
 `snap_Say` and drained one line per tic at `PRINT_LOW`, which reaches the log file but not the
-server console window or RCON, where a line cost about 6 ms on MAP11; the `pump gap` line reports
-what printing the previous report cost. Warnings (`snap_Warn`) still reach the console, and so does
-one notice of where the report goes. A report due while the previous is still draining is skipped
-and counted, since one that silently stopped covering whole windows would look like a quiet server.
+server console window or RCON, where a line cost about 6 ms on MAP11 (not `PRINT_LOG`, which also
+skips the bridge's tee, the log fuactl's judges read); the `pump gap` line reports what printing the
+previous report cost. Warnings (`snap_Warn`) still reach the console, and so does one notice of
+where the report goes. A report due while the previous is still draining is skipped and counted,
+since one that silently stopped covering whole windows would look like a quiet server.
 **Anything printing from inside the tic loop goes through that drain.**
 
 **The apparatus wants one gate.** A single `fua_snap_debug` server cvar, rather than a toggle per report,
