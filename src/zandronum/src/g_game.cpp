@@ -3521,6 +3521,9 @@ static void GAME_ResetActorUDMFValues(AActor *oldActor, AActor *newActor)
 		to.SavedConversation	= from.SavedConversation;
 		to.SavedFloatBobPhase	= from.SavedFloatBobPhase;
 		to.SavedSeeBlocks		= from.SavedSeeBlocks;
+		to.SavedDiesAtSpawn		= from.SavedDiesAtSpawn;
+		// [Doruk-Aksoy] features/udmf-keys: the start health a UDMF health factor gave it, which a raise heals it back to.
+		newActor->SetExt(&ZxActorExt::StartHealth, oldActor->Ext().StartHealth);
 	}
 
 	newActor->ResetUserVars();
@@ -3547,6 +3550,14 @@ static void GAME_ResetActorUDMFValues(AActor *oldActor, AActor *newActor)
 static void GAME_ResetActorUDMFValues(AActor *actor)
 {
 	GAME_ResetActorUDMFValues( actor, actor );
+}
+
+// [Doruk-Aksoy] features/udmf-keys: a respawned map thing's health once its spawn flags ran, which already hold any doublehealth, and a thing placed dead dying again.
+static void GAME_FinishResetSpawn(AActor *actor)
+{
+	actor->health = actor->Saved().SavedHealth;
+	if (actor->Saved().SavedDiesAtSpawn)
+		P_DieFromSpawn(actor);
 }
 
 void DECAL_ClearDecals( void );
@@ -4209,6 +4220,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 				{
 					pNewActor->LevelSpawned ();
 				}
+				GAME_FinishResetSpawn( pNewActor );
 
 				// Spawn the new actor.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -4394,6 +4406,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 			{
 				pNewActor->LevelSpawned ();
 			}
+			GAME_FinishResetSpawn( pNewActor );
 
 			// [BB] Potentially adjust the default flags of this actor.
 			GAMEMODE_AdjustActorSpawnFlags ( pNewActor );
