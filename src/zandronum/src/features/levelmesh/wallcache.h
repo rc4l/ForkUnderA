@@ -182,6 +182,9 @@ void NoteSlotMarked(int slot, const int *ids, int count);
 // [rc4l] Whether the player's pass culls to its slot this frame: set by the player's visibility walk, cleared when GL walks.
 void SetMainVisibility(bool on);
 bool MainVisibility();
+// [Doruk-Aksoy] Whether a camera texture's walk marked kCameraWalkSlot for the pass drawing it.
+void SetCameraVisibility(bool on);
+bool CameraVisibility();
 // [rc4l] The frame's walk bits whatever filled them, for comparing one walk against another.
 int SkyWalks(int list);
 // [rc4l] One view's sky quads: kSkyCaptureMain for the player, kSkyCaptureCamera for a camera texture.

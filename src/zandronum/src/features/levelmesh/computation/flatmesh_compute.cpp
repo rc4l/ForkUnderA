@@ -223,11 +223,12 @@ int ComputeWalkSlot(bool skyboxWalk, bool stackWalk, int stackSlot, bool playerW
 	return playerWalk ? kMainWalkSlot : -1;
 }
 
-int ComputePassWalkSlot(bool bitsReady, int stackPassSlot, bool skyPortalPass, bool skyboxWalked, bool mainCull)
+int ComputePassWalkSlot(bool bitsReady, int stackPassSlot, bool skyPortalPass, bool skyboxWalked, bool mainCull, bool cameraCull)
 {
 	if (!bitsReady) return -1;
 	if (skyPortalPass) return skyboxWalked ? kSkyboxWalkSlot : -1;
 	if (stackPassSlot < 0 && mainCull) return kMainWalkSlot;
+	if (stackPassSlot < 0 && cameraCull) return kCameraWalkSlot;
 	return ComputeStackWalkSlot(stackPassSlot);
 }
 
@@ -237,9 +238,14 @@ bool ComputeMainCull(bool mainView, int lineMirror, bool cameraPass, const float
 		clipPlane[3] == 0.f && mainWalked;
 }
 
-bool ComputeWalkBitsNeeded(int stackViews, int skyHoles, bool skyboxWalked, bool mainWalked)
+bool ComputeCameraCull(bool cameraPass, int lineMirror, const float clipPlane[4], bool cameraWalked)
 {
-	return stackViews > 0 || skyHoles > 0 || skyboxWalked || mainWalked;
+	return cameraPass && lineMirror < 0 && clipPlane[0] == 0.f && clipPlane[1] == 0.f && clipPlane[2] == 0.f && clipPlane[3] == 0.f && cameraWalked;
+}
+
+bool ComputeWalkBitsNeeded(int stackViews, int skyHoles, bool skyboxWalked, bool mainWalked, bool cameraWalked)
+{
+	return stackViews > 0 || skyHoles > 0 || skyboxWalked || mainWalked || cameraWalked;
 }
 
 int ComputeViewArea(bool hasTransfer, float viewz, float fakeFloor, float fakeCeiling, bool floorOnly)

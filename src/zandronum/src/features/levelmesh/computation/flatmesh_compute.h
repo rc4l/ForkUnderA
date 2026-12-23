@@ -152,7 +152,8 @@ struct PlaneUVAffine
 PlaneUVAffine ComputePlaneUVAffine(const PlaneUVTransform &t);
 
 // [rc4l] The walk-visibility slots each id has: the player's own walk (what GL drew behind a sky hole), GL's walk from the skybox viewpoint, then one per stacked-sector view (GL's GLSectorStackPortal) the level can show.
-enum { kMainWalkSlot = 0, kSkyboxWalkSlot = 1, kFirstStackWalkSlot = 2 };
+// [Doruk-Aksoy] kCameraWalkSlot is the camera texture walk drawn last, which its pass draws alone.
+enum { kMainWalkSlot = 0, kSkyboxWalkSlot = 1, kCameraWalkSlot = 2, kFirstStackWalkSlot = 3 };
 
 // [rc4l] The walk slots an id has in a level that can show `stackViews` stacked views at once, which is how far apart the walk bits of two ids are.
 int ComputeWalkSlots(int stackViews);
@@ -201,13 +202,16 @@ bool ComputePassDraws(const unsigned int *bits, int words, int id, int passSlot,
 int ComputeWalkSlot(bool skyboxWalk, bool stackWalk, int stackSlot, bool playerWalk);
 
 // [rc4l] The slot a backend pass draws only what that walk drew of: a stacked view's own (from stackPassSlot), the sky portal's the skybox walk when GL made one this frame, else none (-1), and none at all without the frame's bits.
-int ComputePassWalkSlot(bool bitsReady, int stackPassSlot, bool skyPortalPass, bool skyboxWalked, bool mainCull = false);
+int ComputePassWalkSlot(bool bitsReady, int stackPassSlot, bool skyPortalPass, bool skyboxWalked, bool mainCull = false, bool cameraCull = false);
 
 // [rc4l] Whether a pass draws only what the player's walk reached (ComputePassWalkSlot's mainCull): the player's own view, in no mirror or camera, with no clip plane, when that walk ran.
 bool ComputeMainCull(bool mainView, int lineMirror, bool cameraPass, const float clipPlane[4], bool mainWalked);
 
+// [Doruk-Aksoy] Whether a camera texture's pass draws only what its own walk reached (ComputePassWalkSlot's cameraCull): in no mirror, with no clip plane, when that walk ran.
+bool ComputeCameraCull(bool cameraPass, int lineMirror, const float clipPlane[4], bool cameraWalked);
+
 // [rc4l] Whether a frame's walk bits go to the backend: some pass reads them, a stacked view, a sky hole or the sky portal.
-bool ComputeWalkBitsNeeded(int stackViews, int skyHoles, bool skyboxWalked, bool mainWalked = false);
+bool ComputeWalkBitsNeeded(int stackViews, int skyHoles, bool skyboxWalked, bool mainWalked = false, bool cameraWalked = false);
 
 // [rc4l] GL's view area (FGLRenderer::SetViewArea), which every height transfer's planes follow: below at or under the view sector's fake floor, above over its fake ceiling unless it transfers the floor alone, else normal, which is also the area with no transfer to read.
 enum { kViewAreaNormal = 0, kViewAreaBelow = 1, kViewAreaAbove = 2 };

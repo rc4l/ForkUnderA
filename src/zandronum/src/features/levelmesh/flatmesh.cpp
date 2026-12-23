@@ -667,6 +667,7 @@ static TArray<int> g_skyWalks;   // [rc4l] Walks per list, so a second walk per 
 static int g_skyViewpoint = -1;   // [rc4l] the record of the skybox the visible sky surfaces name, -1 for none
 // [rc4l] The player's view was walked outside GL this frame (features/visibility), and its slot holds what that walk reached.
 static bool g_mainVisibility = false;
+static bool g_cameraVisibility = false;   // [Doruk-Aksoy] a camera texture's walk marked kCameraWalkSlot, since the player's last
 // [rc4l] The portal views (stacked views, skybox walks, line mirrors) came from a visibility walk since GL last walked.
 static bool g_portalViewsDerived = false;
 // [rc4l] Per walk slot, GL's walks filled it since a visibility walk last did, so all of it must be cleared.
@@ -819,7 +820,7 @@ void NoteWalkedSide(int side) { if (side >= 0 && side < numsides) NoteWalked(num
 
 const unsigned int *StackVisibility(int &words)
 {
-	words = ComputeWalkBitsNeeded(g_stackUsed, (int)g_skyHoles.Size(), g_skyboxWalked, g_mainVisibility) ? (int)g_stackVis.Size() : 0;
+	words = ComputeWalkBitsNeeded(g_stackUsed, (int)g_skyHoles.Size(), g_skyboxWalked, g_mainVisibility, g_cameraVisibility) ? (int)g_stackVis.Size() : 0;
 	return words ? &g_stackVis[0] : NULL;
 }
 
@@ -898,6 +899,7 @@ static int g_walkNoteCount = 0;
 static void ForgetFrameWalks()
 {
 	g_mainVisibility = false;
+	g_cameraVisibility = false;
 	g_portalViewsDerived = false;
 	for (int s = 0; s < g_walkSlots; s++) g_slotNeedsClear[s] = true;
 	g_skyViewpoint = -1;
@@ -976,6 +978,8 @@ void NoteSlotMarked(int slot, const int *ids, int count)
 
 void SetMainVisibility(bool on) { g_mainVisibility = on; }
 bool MainVisibility() { return g_mainVisibility; }
+void SetCameraVisibility(bool on) { g_cameraVisibility = on; }
+bool CameraVisibility() { return g_cameraVisibility; }
 
 void BeginPortalViews()
 {

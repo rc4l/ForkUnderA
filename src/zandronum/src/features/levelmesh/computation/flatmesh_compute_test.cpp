@@ -600,8 +600,8 @@ TEST(FlatMeshCompute, ATracedRayStepsFromViewToViewByTheMirrorItBouncesOff)
 // [rc4l] WDI01: the stacked view drew rooftops GL's walk through the stack never reached, as roof slabs over the courtyard's walls.
 TEST(FlatMeshCompute, AStackedViewMarksEachSubsectorItsWalkReached)
 {
-	// [rc4l] Eight stacked views make ten slots an id, which the bit positions below are counted in.
-	const int W = ComputeWalkSlots(8);
+	// [rc4l] Seven stacked views make ten slots an id (with the camera's), which the bit positions below are counted in.
+	const int W = ComputeWalkSlots(7);
 	EXPECT_EQ(10, W);
 	EXPECT_EQ(0, ComputeStackVisWords(0, W));
 	EXPECT_EQ(1, ComputeStackVisWords(3, W));
@@ -635,9 +635,9 @@ TEST(FlatMeshCompute, AStackedViewMarksEachSubsectorItsWalkReached)
 // [rc4l] A level's slots and sky lists follow its stacked views: a level with none has the player's and the skybox's walks alone.
 TEST(FlatMeshCompute, ALevelHasASlotAndASkyListPerStackedView)
 {
-	EXPECT_EQ(2, ComputeWalkSlots(0));
-	EXPECT_EQ(2, ComputeWalkSlots(-3));
-	EXPECT_EQ(35, ComputeWalkSlots(33));
+	EXPECT_EQ(3, ComputeWalkSlots(0));
+	EXPECT_EQ(3, ComputeWalkSlots(-3));
+	EXPECT_EQ(36, ComputeWalkSlots(33));
 	EXPECT_EQ(kSkyCaptureStack, ComputeSkyCaptureLists(0));
 	EXPECT_EQ(kSkyCaptureStack, ComputeSkyCaptureLists(-1));
 	EXPECT_EQ(kSkyCaptureStack + 33, ComputeSkyCaptureLists(33));
@@ -886,6 +886,33 @@ TEST(FlatMeshCompute, ThePlayersPassDrawsWhatTheVisibilityWalkReached)
 	EXPECT_EQ(-1, ComputePassWalkSlot(true, -1, true, false, true));         // [rc4l] and the sky portal its own rule
 	EXPECT_EQ(-1, ComputePassWalkSlot(false, -1, false, false, true));       // [rc4l] no bits uploaded, nothing culled
 	EXPECT_TRUE(ComputeWalkBitsNeeded(0, 0, false, true));
+}
+
+// [Doruk-Aksoy] ZDCMP2's security camera: its pass sorted all 19,540 translucent batches of the level, as it drew what no walk had culled.
+TEST(FlatMeshCompute, ACameraPassDrawsWhatItsOwnWalkReached)
+{
+	EXPECT_EQ(kCameraWalkSlot, ComputePassWalkSlot(true, -1, false, false, false, true));
+	EXPECT_EQ(kMainWalkSlot, ComputePassWalkSlot(true, -1, false, false, true, true));
+	EXPECT_EQ(kSkyboxWalkSlot, ComputePassWalkSlot(true, -1, true, true, false, true));   // [Doruk-Aksoy] its sky portal keeps the skybox walk
+	EXPECT_EQ(-1, ComputePassWalkSlot(false, -1, false, false, false, true));
+	EXPECT_TRUE(ComputeWalkBitsNeeded(0, 0, false, false, true));
+	EXPECT_NE(kCameraWalkSlot, ComputeStackWalkSlot(0));
+	EXPECT_EQ(kFirstStackWalkSlot, ComputeWalkSlots(0));
+}
+
+TEST(FlatMeshCompute, ACameraCullsOnlyItsOwnWalkWithNoMirrorOrClip)
+{
+	const float none[4] = { 0.f, 0.f, 0.f, 0.f };
+	EXPECT_TRUE(ComputeCameraCull(true, -1, none, true));
+	EXPECT_FALSE(ComputeCameraCull(false, -1, none, true));
+	EXPECT_FALSE(ComputeCameraCull(true, 3, none, true));
+	EXPECT_FALSE(ComputeCameraCull(true, -1, none, false));
+	for (int k = 0; k < 4; k++)
+	{
+		float plane[4] = { 0.f, 0.f, 0.f, 0.f };
+		plane[k] = 1.f;
+		EXPECT_FALSE(ComputeCameraCull(true, -1, plane, true)) << k;
+	}
 }
 
 // [rc4l] AOW03's lake (queue #35): crouched under its fake floor the eye is below, and every height transfer then shows its underwater planes.

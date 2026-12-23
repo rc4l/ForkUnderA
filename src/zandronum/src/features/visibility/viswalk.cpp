@@ -1646,9 +1646,12 @@ void WalkCameraView(const WalkHooks *hooks)
 	MarkMapSectionBit(R_PointInSubsector(viewx, viewy)->mapsection);
 	g_clip.Clear();
 	ComputeSeedFrustum(g_clip, viewangle, zx::viewsetup::CurrentView().frustumAngle);
-	const WalkSpec spec = { -1, zx::levelmesh::kSkyCaptureCamera, false, zx::viewsetup::CurrentView().viewRecord, NULL, NULL, NULL, NULL,
+	const WalkSpec spec = { zx::levelmesh::kCameraWalkSlot, zx::levelmesh::kSkyCaptureCamera, false, zx::viewsetup::CurrentView().viewRecord, NULL, NULL, NULL, NULL,
 		hooks != NULL ? hooks->particles : NULL };
+	// [Doruk-Aksoy] Its own slot, so its pass draws what it reached rather than the whole level.
+	zx::levelmesh::BeginSlotVisibility(zx::levelmesh::kCameraWalkSlot);
 	Walk(spec);
+	zx::levelmesh::SetCameraVisibility(true);
 	// [Doruk-Aksoy] The seen lists scanned again, so they hold what the camera reached as well.
 	g_seenListsReady = false;
 	zx::modelreach::MarkReached(g_sectorOrder.empty() ? NULL : &g_sectorOrder[0], (int)g_sectorOrder.size());
