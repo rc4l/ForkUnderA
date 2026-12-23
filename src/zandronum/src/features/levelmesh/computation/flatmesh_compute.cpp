@@ -199,6 +199,44 @@ bool ComputeTakesSkyViewpoint(int list, bool haveOne)
 	return list == kSkyCaptureMain || (list >= kSkyCaptureStack && !haveOne);
 }
 
+void ComputeClearSkyVotes(SkyViewpointVotes &votes)
+{
+	votes.count = 0;
+}
+
+void ComputeSkyViewpointVote(SkyViewpointVotes &votes, int list, int viewpoint, float length)
+{
+	if (viewpoint < 0 || !ComputeTakesSkyViewpoint(list, false)) return;
+	const int tier = list == kSkyCaptureMain ? 0 : 1;
+	for (int i = 0; i < votes.count; i++)
+	{
+		if (votes.viewpoint[i] == viewpoint && votes.tier[i] == tier)
+		{
+			votes.length[i] += length;
+			return;
+		}
+	}
+	if (votes.count >= kMaxSkyVotes) return;
+	votes.viewpoint[votes.count] = viewpoint;
+	votes.tier[votes.count] = tier;
+	votes.length[votes.count] = length;
+	votes.count++;
+}
+
+int ComputeSkyViewpointWinner(const SkyViewpointVotes &votes)
+{
+	int best = -1;
+	for (int i = 0; i < votes.count; i++)
+	{
+		if (best < 0) { best = i; continue; }
+		const bool better = votes.tier[i] != votes.tier[best] ? votes.tier[i] < votes.tier[best]
+			: votes.length[i] != votes.length[best] ? votes.length[i] > votes.length[best]
+			: votes.viewpoint[i] < votes.viewpoint[best];
+		if (better) best = i;
+	}
+	return best < 0 ? -1 : votes.viewpoint[best];
+}
+
 int ComputeStackVisWords(int ids, int walkSlots)
 {
 	return (ids * walkSlots + 31) / 32;

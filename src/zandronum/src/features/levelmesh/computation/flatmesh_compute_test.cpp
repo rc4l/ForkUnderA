@@ -523,6 +523,43 @@ TEST(FlatMeshCompute, AStackedViewsSkyboxStandsInOnlyForAPlayerWalkThatNamedNone
 	EXPECT_FALSE(ComputeTakesSkyViewpoint(kSkyCaptureNone, false));
 }
 
+// [Doruk-Aksoy] ZDCMP2's red watch tower: the last sky quad's skybox won, so the frame's sky flipped between hell and the default dome as the walk's order changed.
+TEST(FlatMeshCompute, TheFramesSkyboxIsTheOneWithTheMostSkyWhateverTheOrder)
+{
+	SkyViewpointVotes a, b;
+	ComputeClearSkyVotes(a);
+	ComputeClearSkyVotes(b);
+	EXPECT_EQ(-1, ComputeSkyViewpointWinner(a));
+	ComputeSkyViewpointVote(a, kSkyCaptureMain, 7, 300.f);
+	ComputeSkyViewpointVote(a, kSkyCaptureMain, 3, 100.f);
+	ComputeSkyViewpointVote(a, kSkyCaptureMain, 3, 50.f);
+	ComputeSkyViewpointVote(b, kSkyCaptureMain, 3, 50.f);
+	ComputeSkyViewpointVote(b, kSkyCaptureMain, 7, 300.f);
+	ComputeSkyViewpointVote(b, kSkyCaptureMain, 3, 100.f);
+	EXPECT_EQ(7, ComputeSkyViewpointWinner(a));
+	EXPECT_EQ(7, ComputeSkyViewpointWinner(b));
+	ComputeSkyViewpointVote(a, kSkyCaptureMain, 3, 150.f);
+	EXPECT_EQ(3, ComputeSkyViewpointWinner(a));   // [Doruk-Aksoy] 300 each: the lower record
+}
+
+TEST(FlatMeshCompute, ThePlayersSkyOutranksAStackedViewsAndOtherListsDoNotCount)
+{
+	SkyViewpointVotes v;
+	ComputeClearSkyVotes(v);
+	ComputeSkyViewpointVote(v, kSkyCaptureStack, 4, 1000.f);
+	EXPECT_EQ(4, ComputeSkyViewpointWinner(v));
+	ComputeSkyViewpointVote(v, kSkyCaptureMain, 9, 10.f);
+	EXPECT_EQ(9, ComputeSkyViewpointWinner(v));
+	ComputeSkyViewpointVote(v, kSkyCaptureCamera, 2, 5000.f);
+	ComputeSkyViewpointVote(v, kSkyCaptureMirror, 2, 5000.f);
+	ComputeSkyViewpointVote(v, kSkyCaptureMain, -1, 5000.f);
+	EXPECT_EQ(2, v.count);
+	EXPECT_EQ(9, ComputeSkyViewpointWinner(v));
+	for (int i = 0; i < kMaxSkyVotes; i++) ComputeSkyViewpointVote(v, kSkyCaptureMain, 100 + i, 1.f);
+	EXPECT_EQ(kMaxSkyVotes, v.count);
+	EXPECT_EQ(9, ComputeSkyViewpointWinner(v));
+}
+
 // [rc4l] WDI01's bathroom mirror reflected the room and not the player standing in front of it, and WDI12's left out the hand dryer behind the player.
 TEST(FlatMeshCompute, WhatAMirrorsWalkDrawsBelongsToThatMirror)
 {

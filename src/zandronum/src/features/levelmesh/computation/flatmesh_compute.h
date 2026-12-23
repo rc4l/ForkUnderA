@@ -182,6 +182,21 @@ int ComputeSkyLookLists(bool cameraPass, int stackSlot, bool mirrorPass, int lis
 // [rc4l] Whether a sky quad's skybox becomes the frame's: the player's own walk always, a stacked view's only while the player's named none.
 bool ComputeTakesSkyViewpoint(int list, bool haveOne);
 
+// [Doruk-Aksoy] A frame's skyboxes by the length of sky wall each showed, the player's walk's (tier 0) ahead of a stacked view's (tier 1), so the walk's order never picks one.
+enum { kMaxSkyVotes = 8 };
+struct SkyViewpointVotes
+{
+	int count;
+	int viewpoint[kMaxSkyVotes];
+	int tier[kMaxSkyVotes];
+	float length[kMaxSkyVotes];
+};
+void ComputeClearSkyVotes(SkyViewpointVotes &votes);
+// [Doruk-Aksoy] Counts a sky quad of list naming viewpoint, length long; a list ComputeTakesSkyViewpoint never takes and a ninth skybox are left out.
+void ComputeSkyViewpointVote(SkyViewpointVotes &votes, int list, int viewpoint, float length);
+// [Doruk-Aksoy] The skybox of the lowest tier with the most sky, the lower record on a tie; -1 for none.
+int ComputeSkyViewpointWinner(const SkyViewpointVotes &votes);
+
 // [rc4l] The words of a frame's bit set holding, for every id (the subsectors, then the sidedefs), one bit per walk slot (`walkSlots` of them, ComputeWalkSlots): whether that walk drew it.
 int ComputeStackVisWords(int ids, int walkSlots);
 
