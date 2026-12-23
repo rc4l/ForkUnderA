@@ -2858,12 +2858,15 @@ TEST(SnapshotFormat, ThePSpriteBodyRoundTripsBothLayers)
 		EXPECT_EQ(a.qtics[L], b.qtics[L]) << "layer " << L;
 	}
 	EXPECT_EQ(0, (int)b.buttons) << "no buttons follow";
+	EXPECT_EQ(0, (int)b.entries) << "nor the entries";
+	EXPECT_EQ(0, (int)b.counted) << "and the reader can tell";
+	EXPECT_EQ(0, (int)b.jumps);
 	EXPECT_EQ((unsigned int)SNAP_EVBYTES_PSPRITE, EventBytes(FORMATTEST_NARROW, body[0]));
 	EXPECT_TRUE(EventIsPSprite(body[0]));
 }
 
-// [Kaori-Chani] A record with an attack button down takes the longer type, its buttons last, a bit
-// that is neither never travelling and never read.
+// [Kaori-Chani] A record with an attack button down takes the longer type, the buttons and the low
+// six bits of the entry count last, a bit that is neither button never travelling as one.
 TEST(SnapshotFormat, APSpriteRecordCarriesTheAttackButtonsHeld)
 {
 	for (int held = 1; held <= 255; ++held)
@@ -2875,6 +2878,7 @@ TEST(SnapshotFormat, APSpriteRecordCarriesTheAttackButtonsHeld)
 		a.qstate[0] = 5;	a.qtics[0] = 4;
 		a.qstate[1] = 9;	a.qtics[1] = 3;
 		a.buttons = (BYTE)held;
+		a.entries = (BYTE)(255 - held);
 
 		const int want = held & (SNAP_PSPR_ATTACK | SNAP_PSPR_ALTATTACK);
 		BYTE body[SNAP_MAX_EVENT_BYTES];
@@ -2885,21 +2889,48 @@ TEST(SnapshotFormat, APSpriteRecordCarriesTheAttackButtonsHeld)
 		body[n] = 0xFF;
 		ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
 		EXPECT_EQ(want, (int)b.buttons) << "held " << held;
+		EXPECT_EQ(want ? ((255 - held) % SNAP_PSPR_ENTRIES) : 0, (int)b.entries) << "held " << held;
+		EXPECT_EQ(want ? 1 : 0, (int)b.counted);
+		EXPECT_EQ(0, (int)b.jumps) << "a layer that never jumped says nothing of it";
 		EXPECT_EQ(a.qstate[1], b.qstate[1]);
 		EXPECT_EQ(a.qtics[1], b.qtics[1]);
-		// [Kaori-Chani] A stray bit in a stream isn't a button.
-		if (want)
-		{
-			body[n - 1] |= 0xFC;
-			ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
-			EXPECT_EQ(want, (int)b.buttons) << "a stray bit beside " << held;
-		}
 	}
 	EXPECT_FALSE(EventIsPSprite(SNAPEV_LOCAL));
 	EXPECT_FALSE(EventIsPSprite(SNAPEV_BRANCHHEAD));
 }
 
-// [Kaori-Chani] A record goes for a weapon, a state or a button, never for a state's tics alone.
+// [Kaori-Chani] A player whose weapon has jumped tells the last jump's number in every record, with
+// the count and whatever is held, until the number wraps to none.
+TEST(SnapshotFormat, APSpriteRecordCarriesTheLastJumpsNumber)
+{
+	for (int jumps = 0; jumps <= 255; ++jumps)
+	{
+		SnapPSpriteState a, b;
+		memset(&a, 0, sizeof(a));
+		memset(&b, 0xEE, sizeof(b));
+		a.weaponClass = 77;
+		a.qstate[1] = 9;	a.qtics[1] = 3;
+		a.buttons = (BYTE)(jumps % 4);
+		a.entries = 70;
+		a.jumps = (BYTE)jumps;
+
+		BYTE body[SNAP_MAX_EVENT_BYTES];
+		const unsigned int n = WritePSpriteBody(body, a);
+		EXPECT_EQ(SNAPGRP_EVENT | (jumps ? SNAPEV_PSPRITEJUMPED : SNAPEV_PSPRITE), (int)body[0]);
+		EXPECT_EQ(SNAP_EVENT_MASK_BYTES + EventBytes(FORMATTEST_NARROW, body[0]), n);
+		EXPECT_TRUE(EventIsPSprite(body[0]));
+		body[n] = 0xFF;
+		ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
+		EXPECT_EQ(jumps, (int)b.jumps);
+		EXPECT_EQ(jumps % 4, (int)b.buttons) << "jump " << jumps;
+		EXPECT_EQ(jumps ? 1 : 0, (int)b.counted);
+		EXPECT_EQ(jumps ? 6 : 0, (int)b.entries);
+		EXPECT_EQ(a.qtics[1], b.qtics[1]);
+	}
+}
+
+// [Kaori-Chani] A record goes for a weapon, a state, a button, a jump or a state entered again,
+// never for a state's tics alone.
 TEST(SnapshotFormat, APSpriteRecordMovesOnWhatItNamesNotItsTics)
 {
 	SnapPSpriteState a, b;
@@ -2916,6 +2947,10 @@ TEST(SnapshotFormat, APSpriteRecordMovesOnWhatItNamesNotItsTics)
 	EXPECT_TRUE(PSpriteMoved(a, b)) << "the flash's state";
 	b = a;	b.buttons = SNAP_PSPR_ALTATTACK;
 	EXPECT_TRUE(PSpriteMoved(a, b)) << "a button";
+	b = a;	b.entries = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "a loop round to the same state";
+	b = a;	b.jumps = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "a jump back to a state it loops on";
 }
 
 // [Kaori-Chani] The property event: only what a script changed travels, so each flag is read

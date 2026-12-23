@@ -188,6 +188,7 @@ static unsigned int clent_GroupCount(DWORD mask)
 static int			g_newestServerTic = 0;
 // The newest game tic beside the newest frame, for elapsed world time.
 static int			g_newestGameTic = 0;
+static unsigned long long g_heardTics = 0;	// [Kaori-Chani] those whose frames came, by age
 static bool			g_haveServerTic = false;
 // Bumped with every g_haveServerTic reset: a new stream, whose frame numbers
 // owe nothing to the last one's.
@@ -1129,6 +1130,11 @@ unsigned int zx::netsnapshot::ListPresent(unsigned int* pIds, unsigned int maxId
 int zx::netsnapshot::NewestGameTic()
 {
 	return g_newestGameTic;
+}
+
+bool zx::netsnapshot::HeardGameTic(int tic)
+{
+	return ComputeWasHeard(g_heardTics, g_newestGameTic, tic);
 }
 
 bool zx::netsnapshot::PresentIds(const unsigned int*& ids, unsigned int& count, int& newestFrame)
@@ -2131,6 +2137,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 	{
 		++g_frameSameNumber;
 	}
+	g_heardTics = g_haveServerTic ? ComputeHeardTics(g_heardTics, g_newestGameTic, gameTic) : 1ull;
 	if ((g_haveServerTic == false) || (serverTic > g_newestServerTic))
 	{
 		g_newestServerTic = serverTic;

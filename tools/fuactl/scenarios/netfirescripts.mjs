@@ -1,7 +1,10 @@
 // [Kaori-Chani] A player's shots on a client that isn't watching them: five single shots, five of
-// the alternate fire, then each held through A_ReFire. Exit 0 when every CLIENTSIDE script a shot
-// runs logs there once per shot the server fired, and each single shot's two sounds, the weapon's
-// own and one the server sends, play once and don't start over.
+// the alternate fire, three weapons held through A_ReFire, one of them a loop of two one-tic
+// states, and that one tapped, one held through Ready alone, and three whose Fire head, timed state
+// and flash jump. Exit 0 when every CLIENTSIDE script a shot runs logs there once per shot the
+// server fired, and none of the branch a jump left, on a jittered link and under sv_fastweapons
+// too, the branch it took alone on a lossy one, and each single shot's two sounds, the weapon's own
+// and one the server sends, play once and don't start over.
 //
 // usage:  node scenarios/netfirescripts.mjs
 import { Buffer } from "node:buffer";
@@ -13,7 +16,10 @@ import { who, result, actorRows } from "../src/netacs.mjs";
 import { readEngineLog, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { silentWav } from "./netmusic.mjs";
 
-export const WEAPON = "ZxFirer", LOOPER = "ZxLooper", MARK = "ZxFireMark";
+export const WEAPON = "ZxFirer", LOOPER = "ZxLooper", TWIN = "ZxTwin", MARK = "ZxFireMark";
+export const PLAIN = "ZxPlain", HEADJUMP = "ZxHeadJump", MIDJUMP = "ZxMidJump";
+export const FLASHJUMP = "ZxFlashJump";
+export const WEAPONS = [LOOPER, TWIN, PLAIN, HEADJUMP, MIDJUMP, FLASHJUMP, WEAPON];
 // [Kaori-Chani] A_PlayWeaponSound's, which each client plays for itself, and A_PlaySound's, which
 // the server sends.
 export const OWN = "zxfire/own", SENT = "zxfire/sent";
@@ -22,20 +28,40 @@ export const OWN = "zxfire/own", SENT = "zxfire/sent";
 export const RUNS = {
   1: "Fire head", 2: "first Fire state", 3: "later Fire state",
   4: "AltFire head", 5: "first AltFire state", 6: "one-state loop",
+  7: "two-state loop's first state", 8: "two-state loop's second state",
+  9: "loop through Ready", 10: "before the head's jump", 11: "head jump's untaken",
+  12: "head jump's branch head", 13: "head jump's branch state", 14: "before the timed jump",
+  15: "timed jump's untaken", 16: "timed jump's branch head", 17: "timed jump's branch state",
+  18: "before the flash's jump", 19: "flash jump's untaken", 20: "flash jump's branch head",
+  21: "flash jump's branch state",
 };
 export const SHOTS = 5, PRESS_TICS = 4, SHOT_GAP = 45, HOLD_TICS = 105, SETTLE_TICS = 35, POLLS = 5;
-// [Kaori-Chani] A shot's cycle outlasts its sounds, so two at once are a double, not two shots.
+// [Kaori-Chani] A shot's cycle outlasts its sounds, so two at once are a double, not two shots, and
+// a jumping weapon's outlasts its press, and its flash.
 export const SOUND_SECONDS = 0.6;
 // [Kaori-Chani] A weapon's lowering and the next one's raise, 32 tics, and the link's delay.
 export const SWITCH_TICS = 70;
-// [Kaori-Chani] The lanes: the weapon, its button, the arguments it runs, and exactly how many
-// shots, or null for a held button.
+// [Kaori-Chani] The lanes: the weapon, its button, the arguments it runs and the one it jumps past,
+// exactly how many shots, or null where each press fires as many as the server makes of it, held
+// once or tapped, and the branch's arguments, which a lossy link must run once too.
 export const LANES = [
   { name: "single", weapon: WEAPON, button: "attack", args: [1, 2, 3], shots: SHOTS, sounds: true },
   { name: "alternate", weapon: WEAPON, button: "altattack", args: [4, 5], shots: SHOTS },
   { name: "held", weapon: WEAPON, button: "attack", args: [1, 2, 3], shots: null },
   { name: "held loop", weapon: LOOPER, button: "attack", args: [6], shots: null },
+  { name: "held twin", weapon: TWIN, button: "attack", args: [7, 8], shots: null },
+  { name: "tapped twin", weapon: TWIN, button: "attack", args: [7, 8], shots: null, taps: 20 },
+  { name: "held plain", weapon: PLAIN, button: "attack", args: [9], shots: null },
+  ...[["head jump", HEADJUMP, [10, 12, 13], 11, [12, 13]],
+    ["timed jump", MIDJUMP, [14, 16, 17], 15, [16, 17]],
+    ["flash jump", FLASHJUMP, [18, 20, 21], 19]].flatMap(([name, weapon, args, never, branch]) => [
+    { name, weapon, button: "attack", args, never, branch, shots: SHOTS },
+    { name: `held ${name}`, weapon, button: "attack", args, never, branch, shots: null }]),
 ];
+export const TAP_GAP = 9;
+// [Kaori-Chani] A tap as one console line, as a weapon that logs each tic outlasts exec's wait, and
+// a press no slow machine holds into a second shot.
+export const tapLine = (button) => `+${button};wait ${PRESS_TICS};-${button}`;
 
 const call = (arg) => `A_ClientsideACSExecute("ZxFired", ${arg})`;
 // [Kaori-Chani] The mark is the server's own spawn, which no client makes, so it counts the shots.
@@ -89,7 +115,51 @@ ${weapon(WEAPON, 1, `	Fire:
 		PISG A 0 ${mark}
 		PISG B 8
 		PISG B 0 A_ReFire
-		Goto Ready`)}`;
+		Goto Ready`)}${weapon(TWIN, 3, `	Fire:
+		PISG A 0 ${mark}
+		PISG B 1 ${call(7)}
+		PISG C 1 ${call(8)}
+		PISG C 0 A_ReFire
+		Goto Ready`)}${weapon(PLAIN, 4, `	Fire:
+		PISG A 0 ${mark}
+		PISG B 8 ${call(9)}
+		Goto Ready`)}${weapon(HEADJUMP, 5, `	Fire:
+		PISG A 0 ${mark}
+		PISG A 0 ${call(10)}
+		PISG A 0 A_Jump(256, "Branch")
+		PISG B 8 ${call(11)}
+		PISG B 4 A_ReFire
+		Goto Ready
+	Branch:
+		PISG C 0 ${call(12)}
+		PISG C 24 ${call(13)}
+		PISG C 4 A_ReFire
+		Goto Ready`)}${weapon(MIDJUMP, 6, `	Fire:
+		PISG A 0 ${mark}
+		PISG B 4 ${call(14)}
+		PISG C 4 A_Jump(256, "Branch")
+		PISG C 6 ${call(15)}
+		PISG B 4 A_ReFire
+		Goto Ready
+	Branch:
+		PISG D 0 ${call(16)}
+		PISG D 24 ${call(17)}
+		PISG D 4 A_ReFire
+		Goto Ready`)}${weapon(FLASHJUMP, 7, `	Fire:
+		PISG A 0 ${mark}
+		PISG B 4 A_GunFlash
+		PISG BBBB 6 A_Light0
+		PISG B 4 A_ReFire
+		Goto Ready
+	Flash:
+		TNT1 A 2 ${call(18)}
+		TNT1 A 0 A_Jump(256, "Spark")
+		TNT1 A 2 ${call(19)}
+		Stop
+	Spark:
+		TNT1 A 0 ${call(20)}
+		TNT1 A 3 ${call(21)}
+		Stop`)}`;
 
 export const SNDINFO = `${OWN} zxfirown\n${SENT} zxfirsnt\n`;
 const STRINGS = ["zxfired "];
@@ -152,22 +222,28 @@ export function soundFaults(shots) {
   return faults;
 }
 
-// [Kaori-Chani] A lane's own fault: the server didn't fire what it was asked to.
-export function serverFaults(lane, fired) {
-  if ((lane.shots !== null) ? (fired === lane.shots) : (fired >= 2)) return [];
-  return [`the server fired ${fired} ${lane.name} shots, not ${lane.shots ?? "two or more"}, `
+// [Kaori-Chani] A lane's own fault: the server didn't fire what it was asked to, under
+// sv_fastweapons any number, as a shot there is over before its button is let go.
+export function serverFaults(lane, fired, fast = false) {
+  const shots = fast ? null : lane.shots;
+  if ((shots !== null) ? (fired === shots) : (fired >= 2)) return [];
+  return [`the server fired ${fired} ${lane.name} shots, not ${shots ?? "two or more"}, `
     + "so the fixture is invalid"];
 }
 
-// [Kaori-Chani] A client's script faults in a lane, each argument once per shot. A control shows
-// the scripts run there at all, its counts reported.
-export function scriptFaults(lane, fired, runs, control = false) {
+// [Kaori-Chani] A client's script faults in a lane, each argument once per shot and none past a
+// jump, on a lossy link a jump's branch alone, whose loss can cost a shot its frames. A control
+// shows the scripts run there at all, its counts reported.
+export function scriptFaults(lane, fired, runs, { control = false, loss = "" } = {}) {
   const faults = [];
-  for (const arg of lane.args) {
+  for (const arg of loss ? lane.branch ?? [] : lane.args) {
     const n = runs[arg] || 0;
     if (control ? n > 0 : n === fired) continue;
     faults.push(`ran the ${RUNS[arg]} script ${n} times for ${fired} ${lane.name} shots`);
   }
+  const past = runs[lane.never] || 0;
+  if (past && !control && !loss)
+    faults.push(`ran the ${RUNS[lane.never]} script ${past} times, where the server jumped`);
   return faults;
 }
 
@@ -185,7 +261,12 @@ async function fireLane(set, player, observer, lane) {
   const marks = await marksOn(sc);
   const from = set.clients.map(logged);
   const shots = [];
-  for (let i = 0; i < (lane.shots ?? 1); ++i) {
+  const taps = lane.taps ?? (lane.sounds ? 0 : lane.shots ?? 0);
+  for (let i = 0; i < taps; ++i) {
+    await cap.send(player.c, tapLine(lane.button));
+    await cap.waitTics(sc, PRESS_TICS + (lane.taps ? TAP_GAP : SHOT_GAP));
+  }
+  for (let i = 0; i < (taps ? 0 : lane.shots ?? 1); ++i) {
     await cap.exec(player.c, `+${lane.button}`, { quietMs: 60 });
     await cap.waitTics(sc, lane.shots === null ? HOLD_TICS : PRESS_TICS);
     await cap.exec(player.c, `-${lane.button}`, { quietMs: 60 });
@@ -202,33 +283,44 @@ async function fireLane(set, player, observer, lane) {
 export async function judgeNetplay(set, label, { config }) {
   const player = set.clients.find((m) => m.role === "player");
   const observer = set.clients.find((m) => m.role === "observer");
-  for (const cls of [LOOPER, WEAPON]) await cap.exec(player.c, `give ${cls}`);
+  for (const cls of WEAPONS) await cap.exec(player.c, `give ${cls}`);
   const faults = [], counts = [];
   for (const lane of LANES) {
     const { fired, shots, runs } = await fireLane(set, player, observer, lane);
-    faults.push(...serverFaults(lane, fired));
-    const seen = scriptFaults(lane, fired, runs[set.clients.indexOf(observer)], config.control);
+    faults.push(...serverFaults(lane, fired, config.fast));
+    const seen = scriptFaults(lane, fired, runs[set.clients.indexOf(observer)], config);
     faults.push(...seen.map((f) => `the observer ${f}`));
-    const heard = soundFaults(shots);
-    if (!config.control) faults.push(...heard.map((f) => `the observer ${f}`));
-    const row = (n) => lane.args.map((arg) => n[arg] || 0).join("/");
+    const heard = config.fast ? [] : soundFaults(shots);
+    const report = config.control || config.loss;
+    if (!report) faults.push(...heard.map((f) => `the observer ${f}`));
+    const row = (n) => lane.args.map((arg) => n[arg] || 0).join("/")
+      + (lane.never ? ` past the jump ${n[lane.never] || 0}` : "");
     counts.push(`${lane.name} the server ${fired}, `
       + set.clients.map((m, i) => `${who(m)} ${row(runs[i])}`).join(", ")
-      + (config.control && heard.length ? ` (the observer ${heard.join(", ")})` : ""));
+      + (report && heard.length ? ` (the observer ${heard.join(", ")})` : ""));
   }
   const r = result(label, faults, config.control ? "the observer ran every script"
-    : "the observer ran each script once a shot and heard each single shot's two sounds once");
+    : config.loss ? "the observer ran each jump's branch once a shot"
+    : `the observer ran each script once a shot${config.fast ? ""
+      : " and heard each single shot's two sounds once"}`);
   return { ...r, line: `${r.line}; shots and script runs: ${counts.join("; ")}` };
 }
 
 // [Kaori-Chani] Legacy is the control, whose counts are reported, a client's own clock there free
-// to run a shot short or over; level 3 is judged, on a LAN and at 100 ms.
+// to run a shot short or over; level 3 is judged, on a LAN, at 100 ms, with the observer's link
+// jittered, whose records come late and several to a tic, with sv_fastweapons at its fastest,
+// where a single shot's sounds overlap the next's and aren't judged, and with that link losing
+// packets, where a jump can come after the record that includes it.
 const seats = { players: 1, observers: 1 };
+export const JITTER_MS = 60, LOSS_PERCENT = 5;
 const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
 export const CONFIGS = [
   { name: "legacy", ...seats, control: true, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", ...seats, serverCvars: level3 },
   { name: "snap3ping100", ...seats, lag: "100,100", serverCvars: level3 },
+  { name: "snap3jitter", ...seats, jitter: `0,${JITTER_MS}`, serverCvars: level3 },
+  { name: "snap3fast", ...seats, fast: true, serverCvars: { ...level3, sv_fastweapons: 2 } },
+  { name: "snap3loss", ...seats, loss: `0,${LOSS_PERCENT}`, serverCvars: level3 },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netfirescripts", wad: buildFireScriptsPk3(),

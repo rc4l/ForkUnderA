@@ -81,8 +81,9 @@ EVBYTES_LOCAL = 31
 EVBYTES_BRANCHAGED = 12
 EVBYTES_BRANCHHEAD = 15
 EVBYTES_PSPRITEHELD = 9
+EVBYTES_PSPRITEJUMPED = 10
 EVBYTES = {0: EVBYTES_BRANCH, 1: EVBYTES_PSPRITE, 2: EVBYTES_LOCAL, 3: EVBYTES_BRANCHAGED,
-           4: EVBYTES_BRANCHHEAD, 5: EVBYTES_PSPRITEHELD}
+           4: EVBYTES_BRANCHHEAD, 5: EVBYTES_PSPRITEHELD, 6: EVBYTES_PSPRITEJUMPED}
 # The positioned event types, which take a byte more an axis on a wide one; a late branch
 # carries its age after its tic (v43).
 # [Kaori-Chani] One past its chain's head carries the head's qstate and age last (v45).
@@ -240,7 +241,8 @@ GEN_BYTES = 1
 # [Kaori-Chani] v45 adds a dying actor's chain head, a mask bit and an event type, unset before.
 # [Kaori-Chani] v46 puts an occupant's generation after each net id an enter or TARGET carries.
 # [Kaori-Chani] v48 adds the level's freeze, a self-describing event type.
-# [Kaori-Chani] v49 adds a psprite record with an attack button down, an event type of its own.
+# [Kaori-Chani] v49 adds a psprite record with an attack button down, and one of a player whose
+# weapon has jumped, an event type each.
 WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
                  48, 49)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
@@ -879,7 +881,8 @@ def verify_header(path, csnap_read=None):
 
     for nm, want in (('BRANCH', EVBYTES_BRANCH), ('PSPRITE', EVBYTES_PSPRITE),
                      ('LOCAL', EVBYTES_LOCAL), ('BRANCHHEAD', EVBYTES_BRANCHHEAD),
-                     ('PSPRITEHELD', EVBYTES_PSPRITEHELD)):
+                     ('PSPRITEHELD', EVBYTES_PSPRITEHELD),
+                     ('PSPRITEJUMPED', EVBYTES_PSPRITEJUMPED)):
         m = re.search(r'#define SNAP_EVBYTES_' + nm + r'\s+(\d+)', src)
         if m is None:
             bad.append('  EVBYTES_%s: not in header' % nm)

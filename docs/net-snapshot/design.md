@@ -460,14 +460,46 @@ above.
 carries them, so until v49 the local advance never entered Fire, and a record set the layer there
 without its actions: the client ran the spawners it could tell were missed, and a CLIENTSIDE
 script or an `A_PlayWeaponSound` in Fire's first frames was lost. The record now carries the two
-attack buttons, set before the player's own think, and is settled after it, so the weapon fires,
-refires and holds as each client's always did, every action once, and the record finds it on the
-state it names. What is left for the record is what the buttons can't say: a layer behind it steps
-up to it, a shot whose press fell between two of this client's tics runs then, and a layer that
-refired before the record came is ahead of it, not wrong. Each bound is the record's age, capped at
-8, plus a tic: an unbounded reach would read Ready as ahead of a held-fire record and never write
-it. `netweaponspawns` judges the weapon's spawns, and `netfirescripts` its scripts and sounds, over
-single shots and held fire.
+attack buttons, and the client's layer goes from each record to the next as the server's did,
+every action run once.
+
+**The layer goes on the server's tics, not the client's own.** Run on its own clock and corrected,
+it was ahead of or behind each record by the link's jitter, and in a loop shorter than twice that
+nothing tells the two apart: simulated at 60 ms, two one-tic states held through `A_ReFire` ran 25%
+too many, three 16%, a chaingun lost 10% of its actions, and wider bounds only traded one for the
+other. But every change of state sends a record, so a frame without one says the state stands, and
+the layer needs no clock: it waits for its records, and only a loop on one state, Ready's say, runs
+by itself. A state entered again, a loop's whole round in one of the server's tics or a loop of one
+state, sends a record too (`PSpriteEntered`), as nothing in the state would show it, and with a
+button held the record carries the count of entries, so the layer goes round once for each it
+missed. Only a frame known missing is stepped through on the last buttons, which its loss would
+otherwise stall. In order, every weapon tried ran exactly the server's actions, at any jitter and
+through 200 ms spikes. What stays inexact, by the simulation:
+- A lost frame that held the release of the button: a shot too many, about 1% on 3% loss.
+- Frames out of order on a jittered link: up to 2% on loops of one-tic states, and on one such
+  state alone 0.3% held and 6% tapped, where the release's record carries no count.
+- Two commands in one of the server's tics round a loop of a single one-tic state show as one
+  entry: with 60 ms of jitter on the shooter's own link too, 0.2% lost held and 4% tapped.
+- A weapon with no `A_ReFire`, which fires again out of Ready, on frames out of order: 5% lost held,
+  10% tapped where its one state is a tic long.
+
+**A jump the server told goes in with the record it belongs to.** A client skips an `A_Jump` its
+weapon runs, so the server tells each one, in a reliable command that comes ahead of its tic's
+record or, on a bad link, after it. Run as it came, it moved the layer before the record did, and
+the records after it ran the chain a second time: simulated on a clean link, a weapon jumping
+mid-shot ran its other states 2 to 4 times over. Each told jump now has a number and names the state
+that jumped (`SVC2_FUAPLAYERWEAPONJUMP`), and a record carries the number of the last its state
+includes. So the client keeps a jump until a record includes it, brings the layer to the state that
+jumped, and takes the jump there as the server's action did (`TakeToldJump`): the states before it
+run, the branch runs, and the one it left never does. A record that includes a jump still on its way
+waits for it, a second at most, and a jump that comes after that is dropped, as the record's state
+is past it. In the weapon's head or mid-shot the branch ran once for each jump on every link
+simulated, jittered, out of order and losing 10%; in the flash 2 in 10,000 were lost at 3%.
+A layer drawn from records changes frame when they come, so a spied player's weapon now shows a
+frame a tic long or short where the link's jitter crosses this client's tic. `netweaponspawns`
+judges the weapon's spawns, and `netfirescripts` its scripts and sounds, over single shots, taps
+and held fire, and over jumps in Fire's head, mid-shot and in the flash, on a jittered link, on a
+lossy one and under `sv_fastweapons` too.
 
 **Psprite records are NOT suppressed, and that is a decision.** ~56% of weapon-layer changes are
 derivable by the walk appearance uses. A walker cannot predict a trigger pull or a weapon switch, and

@@ -325,6 +325,13 @@ The detour's decisions (`computation/detour_compute.h`):
 - `PSpriteCapture`, `PlayerReservedId`, `LocalCapture`: the psprite capture, a player's reserved id,
   and one client's local block (`SNAPLOCAL_CAP_OK` or the refusal: `SNAPLOCAL_CAP_NOPAWN`,
   `SNAPLOCAL_CAP_SPECTATOR`, `SNAPLOCAL_CAP_NOCLIENT`).
+- `PSpriteEntered`: counts a weapon's state entries as `P_SetPsprite` (`p_pspr.cpp`) comes to rest,
+  leaving out a state that loops on itself, on a client as on the server, so the two can be
+  compared. `PSpriteEntries` is a player's count, which a client sets to its record's.
+  `PSpriteStay`: the tics a layer stays on a state, `sv_fastweapons` counted (`ComputePsprStay`).
+- `WeaponJumpTold`: the number of a jump `SERVERCOMMANDS_SetPlayerPSprite` is about to tell, one up
+  each time and wrapping, and both its states as a record names them, false with snapshots off or a
+  state no record can name, which goes by the legacy command.
 - `OwnMissile*` (2): the first enter of a player-fired missile to its shooter, and the ring's
   counters.
 - `LawGravity`, `LawAt`: the gravity class's acceleration from the class defaults and the sector at
@@ -798,7 +805,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
   send's accounting; the reliable flush and its send time (`CountLegacyFlush`,
   `CountLegacySendRaw`); the mover gate at a join (`SendMoverGateTo`); the catch-up clamp
   (`CatchUpTics`); and the wait between tics (`ServerBetweenTics`).
-- `sv_commands.cpp`: the legacy suppression tests in the actor and local-player commands
+- `sv_commands.cpp`: `WeaponJumpTold` in `SERVERCOMMANDS_SetPlayerPSprite`, whose jump then goes as
+  `FuaPlayerWeaponJump`; the legacy suppression tests in the actor and local-player commands
   (`SuppressesLegacy`, `SuppressesLegacyAnim`,
   `SuppressesLegacyLocal`, and `SoundEventsCarry` on the
   bounce sound), `CosmeticRouted` and `ComputeModelTextSends` in

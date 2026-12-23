@@ -175,6 +175,8 @@ const unsigned int* PresentIds(unsigned int& count);
 // The newest GAME tic this client has been told about, for anything stamping
 // a record with elapsed world time rather than a delivery count.
 int NewestGameTic();
+// [Kaori-Chani] Whether that tic's frame came, true for one too old to say (ComputeWasHeard).
+bool HeardGameTic(int tic);
 
 // Writes every present ghost as an enter block, a recording's baseline,
 // returning the bytes, with the newest tic seen in `serverTic`.

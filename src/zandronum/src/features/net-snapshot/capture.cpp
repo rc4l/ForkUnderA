@@ -214,6 +214,7 @@ EXTERN_CVAR(Bool, fua_snap_movers)
 
 // [Kaori-Chani] The props send census counts only under it (snap_PropNoteSend).
 EXTERN_CVAR(Bool, sv_cheats)
+EXTERN_CVAR(Int, sv_fastweapons)
 
 // [Kaori-Chani] Frames a client must have believed in an entity before its one-shots go attached
 // rather than positional, 2 since belief already waits out the round trip (0 at once).
@@ -3017,10 +3018,49 @@ int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics
 
 // This tic's psprite state per player slot, captured once for every client.
 static SnapPSpriteState g_psprCapture[MAXPLAYERS];
+static BYTE g_psprEntries[MAXPLAYERS];	// [Kaori-Chani] PSpriteEntered's counts, wrapping
+static BYTE g_psprJumps[MAXPLAYERS];	// [Kaori-Chani] and WeaponJumpTold's
 
 const SnapPSpriteState * zx::netsnapshot::PSpriteCapture()
 {
 	return g_psprCapture;
+}
+
+void zx::netsnapshot::PSpriteEntered(const player_t *player, int position)
+{
+	if ((position != ps_weapon) || (player < players) || (player >= players + MAXPLAYERS))
+		return;
+	const pspdef_t * const pPsp = player->psprites.Find(position);
+	const auto next = [](FState * p) { return p->GetNextState(); };
+	const auto tics = [](FState * p) { return PSpriteStay(p, ps_weapon); };
+	if ((pPsp != NULL) && (ComputePsprLoops(pPsp->state, next, tics) == false))
+		++g_psprEntries[player - players];
+}
+
+BYTE & zx::netsnapshot::PSpriteEntries(unsigned int player)
+{
+	return g_psprEntries[(player < MAXPLAYERS) ? player : 0];
+}
+
+int zx::netsnapshot::PSpriteStay(const FState *state, int position)
+{
+	return ComputePsprStay(state->Tics, state->ActionFunc != NULL, position == ps_weapon,
+		sv_fastweapons);
+}
+
+bool zx::netsnapshot::WeaponJumpTold(unsigned int player, FState *from, FState *to, WORD & qfrom,
+	WORD & qto, BYTE & number)
+{
+	if ((snap_GateOn() == false) || (fua_snap_send == false) || (player >= MAXPLAYERS)
+		|| (players[player].ReadyWeapon == NULL))
+		return false;
+	const PClass * const pType = players[player].ReadyWeapon->GetClass();
+	qfrom = QStateForState(pType, from);
+	qto = QStateForState(pType, to);
+	if ((qfrom == SNAP_STATE_UNKNOWN) || (qto == SNAP_STATE_UNKNOWN))
+		return false;
+	number = ++g_psprJumps[player];
+	return true;
 }
 
 WORD zx::netsnapshot::PlayerReservedId(unsigned int playernum)
@@ -3153,6 +3193,8 @@ static void snap_CapturePSprites()
 		const DWORD buttons = players[i].cmd.ucmd.buttons;
 		out.buttons = (BYTE)(((buttons & BT_ATTACK) ? SNAP_PSPR_ATTACK : 0)
 			| ((buttons & BT_ALTATTACK) ? SNAP_PSPR_ALTATTACK : 0));
+		out.entries = g_psprEntries[i];
+		out.jumps = g_psprJumps[i];
 		const AWeapon * const pWeapon = players[i].ReadyWeapon;
 		if (pWeapon == NULL)
 			continue;

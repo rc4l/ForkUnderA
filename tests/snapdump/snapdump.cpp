@@ -291,6 +291,7 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 	}
 	case SNAPEV_PSPRITE:
 	case SNAPEV_PSPRITEHELD:
+	case SNAPEV_PSPRITEJUMPED:
 	{
 		SnapPSpriteState s;
 		ReadPSprite(type, p, s);
@@ -298,9 +299,12 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 			(unsigned int)s.weaponClass, (unsigned int)s.qstate[0],
 			(unsigned int)s.qtics[0], (unsigned int)s.qstate[1],
 			(unsigned int)s.qtics[1]);
-		// [Kaori-Chani] Only where one is down, so an older recording's dump stands.
-		if (s.buttons != 0)
-			fprintf(g_out, " buttons=%u", (unsigned int)s.buttons);
+		// [Kaori-Chani] Only where told, so an older recording's dump stands.
+		if (s.counted != 0)
+			fprintf(g_out, " buttons=%u entries=%u", (unsigned int)s.buttons,
+				(unsigned int)s.entries);
+		if (s.jumps != 0)
+			fprintf(g_out, " jumps=%u", (unsigned int)s.jumps);
 		break;
 	}
 	case SNAPEV_LOCAL:

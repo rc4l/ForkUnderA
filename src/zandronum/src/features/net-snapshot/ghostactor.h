@@ -296,6 +296,20 @@ AActor* KeepModelText(const char *text);
 void TakeToldButtons(player_t *player);
 void SettlePsprites(player_t *player);
 
+// [Kaori-Chani] Whether a remote player's records say when its weapon fires, not its ready state.
+bool RecordsFire(const player_t *player);
+
+// [Kaori-Chani] A jump the server's weapon or flash took, its states as a record names them, kept
+// for the record that includes its number, or taken at once where no records of that player's come.
+void OnWeaponJump(player_t *player, int position, const PClass *weapon, WORD fromState,
+	WORD toState, BYTE number);
+// [Kaori-Chani] P_SetPsprite's question once a state's action has run: where a kept jump takes the
+// layer from it, or NULL.
+FState* TakeToldJump(const player_t *player, int position, FState *state);
+
+// [Kaori-Chani] A player's leaving, whose slot's next player their buttons must not fire for.
+void ForgetPlayerWeapon(unsigned int player);
+
 // Enable/disable ghost mirroring because live snapshot traffic started or
 // stopped, without the player toggling anything.
 void GhostsFromNetwork(bool active);

@@ -88,7 +88,8 @@ The event applier handles the five types:
   would defeat the sink's ordering guard. Branch events take the newest tic instead, as the epoch of
   their 16-bit field.
 - **Psprite**: to the psprite sink, for a present ghost, with the record's age: how far the newest
-  frame is past the one being applied, as the record is its frame's own capture.
+  frame is past the one being applied, as the record is its frame's own capture. `HeardGameTic` is
+  whether a tic's frame came, so a tic with no record can be told from a frame lost.
 - **Properties**: to the property sink, for a present ghost; a body that does not hold what its
   flags claimed is refused and counted (`PropsEventStats`). The payload is whole rather than a diff,
   so a client that missed one never holds half a set ([format.md](format.md)).
@@ -376,6 +377,7 @@ The clock model (`computation/clock_compute.h`):
   `ComputeClockTicAt`, `ComputeClockFitTicAt`: readings of the model.
 - `ComputeClockDate`, `ComputeAgeSource`: a tic's date on the fit, and what dates a sample's ages
   (`SNAP_AGE_UNTRUSTED`, `SNAP_AGE_JITTERY`, `SNAP_AGE_MODEL`).
+- `ComputeHeardTics`, `ComputeWasHeard`: the last 64 game tics whose frames came, a bit each.
 - `ComputeEventAge`, `ComputeEventAgeBucket`: a branch event's age, the newest frame's game tic
   less the event's, and its bucket in `[snap] event age`.
 - `ComputeEventBeforeOccupant`: whether an event's date falls before its ghost's occupancy, by a

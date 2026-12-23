@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp, src/zandronum/src/features/net-snapshot/drawntic_wire_nettest.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp, src/zandronum/src/features/net-snapshot/drawntic_wire_nettest.cpp, src/zandronum/src/features/net-snapshot/weaponjump_wire_nettest.cpp
 
 ## Responsibility
 
@@ -592,32 +592,53 @@ reuse a stopped copy's channel, so neither a search nor a pointer can tell.
 
 ## Psprites
 
-A remote player's weapon runs here on the attack buttons its psprite record told, as it ran on
-`MovePlayer`'s, and the record then corrects it. `P_MovePsprites` makes both calls, around the
-layers' own step:
+A remote player's weapon goes here by its psprite records, one for every state the server's
+entered, and runs each state's actions once, as the server did ([design.md](design.md)).
+`P_MovePsprites` makes both calls, around the layers' own step:
 - `TakeToldButtons` sets the player's two attack buttons to the newest record's, every tic, since a
-  frozen player's think clears its command.
-- `SettlePsprites` takes the records that arrived since the last think, in order. They wait for it
-  (`ghost_TakePSprite`, at most 16) because a record is its tic's end: applied first, it would put
-  the layer in Fire without Fire's actions, and a tic past the server's from then on. One captured
-  before the newest already told, its frame come late, is dropped: its button may be let go.
+  frozen player's think clears its command. A weapon or flash layer is held for the step unless it
+  loops on its own state (`ComputePsprLoops`). Tics the player didn't think in move its dates on
+  (`ComputePsprStood`).
+- `SettlePsprites` takes the records that arrived since the last think, in order
+  (`ghost_TakePSprite`, at most 40). One captured before the newest already told, its frame come
+  late, is dropped: its button may be let go. One that includes a jump still on its way waits for
+  it, with those after it, for at most 35 thinks.
+`RecordsFire` keeps `P_MovePsprites` from firing such a weapon out of Ready on the button alone.
+`ForgetPlayerWeapon` drops a leaving player's records and buttons, or the slot's next player would
+fire on them until told otherwise.
 
-Neither touches the local player's layers, which are predicted. A record resolves its states against
+None touches the local player's layers, which are predicted. A record resolves its states against
 its weapon's class, blanks both layers for weapon class 0, and leaves a layer alone when its state
 cannot be resolved.
 
-Each layer is judged against its record first (`ComputePsprVerdict`, by the age the sink is given):
-- **Same**, which a shot is, as the layer fired on the button the record told: its tics are taken.
-- **Ahead**: the local advance reached the layer's state from the record's within the age plus a
-  tic, along the chain or by a refire (`ComputePsprStoodIn`), so the layer is left where it is, and
-  so is a flash an older record says is unset.
-- **Behind**: the layer reaches the record's state within that bound, so `ghost_PsprCatchUp` steps
-  it there through `P_SetPsprite`, every action run, with no attack button held.
-- **Jump**: neither, so `ghost_PsprEntry` finds the first weapon label (Fire, AltFire, Hold,
-  AltHold, Flash, AltFlash, Reload, Zoom, User1-4, Select, Deselect, Ready) whose zero-tic chain
-  lands on the record's state. One of the first four is a shot this client missed, a press shorter
-  than its tic say, so `ghost_PsprFire` runs it as `P_FireWeapon` would, every action once. For any
-  other, `ghost_PsprWalk` runs the entry's spawners alone.
+`OnWeaponJump` keeps a told jump (at most 64) until a record includes its number, and drops one a
+settled record included already. Where no records of that player's come, the player this client
+predicts among them, it takes the jump at once, as the legacy command did.
+
+`ghost_SettleLayers` carries the weapon's layer to its record:
+- First through the tics before it whose frames are missing (`ghost_PsprAdvance`, `HeardGameTic`):
+  a state that ran out in one is stepped on with the last told buttons, as the server's was. The
+  records settled, the same goes up to the newest frame. Where the server stood still that step is
+  a tic early, and a record on the state it left is let go.
+- Then through the jumps the record includes (`ghost_PsprJumps`), each by going on to the state that
+  jumped as to a record's: `P_SetPsprite` asks `TakeToldJump` after each action, and the jump is
+  taken there. A state a missing frame's step ran already, or one in a loop the layer runs by
+  itself, isn't run again, nor one the layer can't be brought to: the jump is taken straight away.
+- **The same state**: told by both records' counts, a step for each entry missed
+  (`ComputeEntriesMissed`); with a count missing, once round where the state now runs out half a
+  stay or more later than known (`ComputePsprReentered`); else a button changed. A step that comes
+  to Ready with a button held fires, as the server's tic did (`ghost_PsprRound`). None where a jump
+  brought the layer here, which ran it.
+- **Another**: `ghost_PsprFollow` steps there through `P_SetPsprite` along the default chain, no
+  button held (`ghost_PsprCatchUp`), where `ComputePsprReach` finds it within `SNAP_PSPR_MAXAGE`
+  tics and one; else one step with the record's buttons, which takes a refire or an action's own
+  jump; else from a weapon label (`ghost_PsprEntry`: Fire, AltFire, Hold, AltHold, Flash,
+  AltFlash, Reload, Zoom, User1-4, Select, Deselect, Ready) whose zero-tic chain lands there. One
+  of the first four is a shot, which `ghost_PsprFire` runs as `P_FireWeapon` would; for any other,
+  `ghost_PsprWalk` runs the entry's spawners alone. No label landing there and a button held in
+  Ready, Fire itself is run, whose first frames may jump.
+The flash layer follows its records and takes its jumps the same way, after the weapon's, whose own
+actions set it. One a record says is over runs on to its end first, where its tics had run out.
 `ghost_PsprSpawn` runs a state's action only where `IsSpawnerState` holds and no special
 expression is owned, the pawn acting and the layer's owner owning it, as `P_SetPsprite` would.
 
@@ -773,6 +794,8 @@ The inputs whose effect waits at most for the next run, about a frame in a split
   `TakeSectorSkybox`, `TakeDefaultSkybox`: kept loops, models and skybox planes, read only as a
   mirror is made, which takes a payload; a standing mirror takes the command's change itself.
 - `DeferUntilMirror`, `DeferUntilMirrorFor`: the queue `RunEarlyCalls` runs on the tic.
+- `ForgetPlayerWeapon`, `OnWeaponJump`: a player's weapon records and jumps, read only by their
+  think.
 - `MoverEvictForWaggle`, `MoverForgetResetCount`, `MoverForgetServerGate`, `MoverInReset`,
   `MoverInstallSinks`, `MoverLegacyStandsAside`, `MoverMadeByLegacy`, `MoverResetEnd`,
   `MoverSetResetCount`, `MoverSetServerGate`, `MoverSkipsMidtexY`, `MoverSkipsPlaneWrite`,
@@ -1173,12 +1196,15 @@ A mirror's range checks (`computation/mirrorcheck_compute.h`):
 - `ComputeMirrorTakesJump`: whether a jump is taken, always for an actor, and for a mirror only
   along a chain that lands.
 - `ComputePsprReach`: the tics a psprite layer takes to enter a state along its default chain, or
-  -1 where the chain ends, holds or runs past the budget. `ComputePsprVerdict`: a layer against its
-  record, same, behind, ahead or a jump, each reach bounded by the record's age capped at
-  `SNAP_PSPR_MAXAGE` (8) plus a tic, the shorter winning and a tie reading as ahead.
-  `ComputePsprEntryWalk`: the zero-tic states an entry label's chain passes to land on the record's
-  state, or -1. `ComputePsprStoodIn`: whether the layer's own last states hold the record's, as far
-  back as its age plus a tic. `ComputePsprLanding`: the timed state a chain comes to rest in.
+  -1 where the chain ends, holds or runs past the budget, `SNAP_PSPR_MAXAGE` (8) being the most
+  tics a layer is carried at once. `ComputePsprLanding`: the timed state a chain comes to rest in.
+  `ComputePsprStood`: the tics a player missed since its last think. `ComputePsprStay`: the tics a
+  state takes under `sv_fastweapons`, and `ComputePsprLeft` the thinks those last at double firing
+  speed. `ComputeEntriesMissed`: the entries a record's six bits count past the layer's own.
+  `ComputeJumpWithin`: whether a jump's number is one a record includes, round the wrap.
+  `ComputePsprLoops`: whether a layer stays on its state by itself. `ComputePsprReentered`: whether
+  a record on a layer's state says it was entered again. `ComputePsprEntryWalk`: the zero-tic
+  states an entry label's chain passes to land on the record's state, or -1.
 - `ComputeWalkChain`: `WalkChain`'s walk ([capture.md](capture.md)) over any state key, exactly the
   elapsed tics on, with the skill's Fast and Slow scaling, its flags and `SNAP_WALK_MAX_STEPS`;
   `ComputeWalkTics` gives a state's tics as `AActor::GetTics` scales them, and `ComputeWalkFast`
@@ -1371,7 +1397,8 @@ Twenty-two files call this header:
   walk, `GhostPoseFrame` as its frame pose source, and `MirrorPlayerNum` in the sprite path for a
   player mirror's skin.
 - `p_pspr.cpp`: `TakeToldButtons` and `SettlePsprites` in `P_MovePsprites`, either side of the
-  layers' step.
+  layers' step, `RecordsFire` before its shots from Ready, and `TakeToldJump` in `P_SetPsprite`
+  after a state's action.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
   `[Doruk-Aksoy]` line; `NetIDOf` in `world.quakes`, so a quake on a mirror lists its snapshot id;
   `StandingMirrorAt` in `state.actors` and `perf.counters`.
@@ -1417,6 +1444,7 @@ Twenty-two files call this header:
   `SVC2_FUASECTORSKYBOX`; `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume` and
   `KeepSoundPitch` in the `Execute` of those five sound commands, for an actor not found;
   `KeepModelText` in `FuaThingModelData`'s `Execute`, with `CLIENT_TakeModelText` beside it;
+  `ForgetPlayerWeapon` in `DisconnectPlayer`'s, and `OnWeaponJump` in `FuaPlayerWeaponJump`'s;
   `DeferUntilMirror` in the `Execute` of
   `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
   respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and
@@ -1519,6 +1547,8 @@ The ten units are GoogleTest files under the 100% line gate:
   starter beside a runner, and one who stopped, landed or came into view.
 - `drawntic_wire_nettest.cpp`: what a move command tells on the wire, a bad entry of each kind left
   out with the rest in place, the most a count can say, and a packet cut off at each byte.
+- `weaponjump_wire_nettest.cpp`: a told jump's command, its bytes, every state a word can name and a
+  command cut short.
 - `computation/teleport_compute_test.cpp`: a teleport sending always, a script's move sending
   unless it continues a series, a position reaching the teleport on its tic, and a pair splitting
   only across it.
@@ -1538,8 +1568,9 @@ The ten units are GoogleTest files under the 100% line gate:
   not, where a gap's re-seed is, a seed into its death chain read as a hit, and the shadow verdict
   (each bucket's edges, and each verdict over a loop, a chain that ends, a state with no successor
   and the walk's last step). The psprite walks run over a weapon's layer graph: the reach through
-  zero-tic and held states, each verdict, the age's cap and a negative age, a loop's tie, the entry
-  walk's landing, a state stood in at each age, and where a chain comes to rest. The appearance walk
+  zero-tic and held states, the entry walk's landing, where a chain comes to rest, which states
+  loop on themselves, a stay entered again at each edge, a stay under `sv_fastweapons` and at double
+  speed, and the entry count and a jump's number round their wraps. The appearance walk
   lands round a loop, ends, holds, hits its bound and flags a random state; a Fast or Slow state
   walks its own tics where the skill leaves it, and its scaled tics where not. The rotor's skips,
   before the sample and after it, the nothing-new test, the packet pass's and the animation's each

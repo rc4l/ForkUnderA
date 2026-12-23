@@ -40,6 +40,7 @@ enum
 };
 
 class AActor;
+class player_t;
 struct FState;
 struct PClass;
 class FRandom;
@@ -464,6 +465,19 @@ void NoteAppearDecision(WORD classId, int reason);
 // This tic's psprite state for every player slot (MAXPLAYERS, by player
 // number), weaponClass 0 for a slot with no player, pawn or weapon.
 const SnapPSpriteState * PSpriteCapture();
+
+// [Kaori-Chani] P_SetPsprite's call as a layer comes to rest: counts the weapon's entries of a
+// state it doesn't loop on by itself, as a loop round to the same state would show no change.
+void PSpriteEntered(const player_t *player, int position);
+// [Kaori-Chani] That count for a player, a client's made by its copy of the weapon and set to its
+// record's, and the tics a layer stays on a state.
+BYTE & PSpriteEntries(unsigned int player);
+int PSpriteStay(const FState *state, int position);
+
+// [Kaori-Chani] A jump of a player's weapon or flash that a client can't take itself: its number
+// and both states as a record names them, false where no records go or a state has no name.
+bool WeaponJumpTold(unsigned int player, FState *from, FState *to, WORD & qfrom, WORD & qto,
+	BYTE & number);
 
 // The reserved entity id for a player number, or 0, by IDList's rule (3.1).
 WORD PlayerReservedId(unsigned int playernum);

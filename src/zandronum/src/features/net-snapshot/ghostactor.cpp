@@ -3626,11 +3626,12 @@ static FState* ghost_PsprNext(FState* pState)
 	return pState->GetNextState();
 }
 
-// [Kaori-Chani] A psprite state's duration, for a record's walks.
-static int ghost_PsprTics(FState* pState)
+// [Kaori-Chani] A psprite state's duration on its layer, for a record's walks.
+struct GhostPsprTics
 {
-	return pState->Tics;
-}
+	int position;
+	int operator()(FState* pState) const { return PSpriteStay(pState, position); }
+};
 
 // [Kaori-Chani] Runs a psprite state's action for a remote player where it spawns, the pawn acting
 // and the layer's owner owning it, as the local advance would.
@@ -3662,19 +3663,19 @@ static void ghost_PsprWalk(player_t& player, int position, FState* pFrom, FState
 // [Kaori-Chani] Where a jump to pState runs from: the first weapon label whose zero-tic chain
 // lands there, else pState itself, with the label's place in the list or -1.
 static const int GHOST_PSPR_FIRES = 4;	// [Kaori-Chani] the labels that fire, first in the list
-static FState* ghost_PsprEntry(const PClass* pType, FState* pState, int& label)
+static FState* ghost_PsprEntry(const PClass* pType, FState* pState, int position, int& label)
 {
 	static const ENamedName labels[] = { NAME_Fire, NAME_AltFire, NAME_Hold, NAME_AltHold,
 		NAME_Flash, NAME_AltFlash, NAME_Reload, NAME_Zoom, NAME_User1, NAME_User2, NAME_User3,
 		NAME_User4, NAME_Select, NAME_Deselect, NAME_Ready };
+	const GhostPsprTics tics = { position };
 	label = -1;
 	if (pType->ActorInfo == NULL)
 		return pState;
 	for (unsigned int i = 0; i < sizeof(labels) / sizeof(labels[0]); ++i)
 	{
 		FState* const pEntry = pType->ActorInfo->FindState(labels[i]);
-		if ((pEntry != NULL)
-			&& (ComputePsprEntryWalk(pEntry, pState, ghost_PsprNext, ghost_PsprTics) >= 0))
+		if ((pEntry != NULL) && (ComputePsprEntryWalk(pEntry, pState, ghost_PsprNext, tics) >= 0))
 		{
 			label = (int)i;
 			return pEntry;
@@ -3696,125 +3697,433 @@ static bool ghost_PsprFire(player_t& player, const PClass* pType, FState* pEntry
 	return true;
 }
 
-// [Kaori-Chani] Steps a layer behind its record up to pTo, every action run as a tic runs it, with
-// no attack button held: the server took the default chain there.
-static void ghost_PsprCatchUp(player_t& player, int position, FState* pTo)
-{
-	const DWORD held = player.cmd.ucmd.buttons & (BT_ATTACK | BT_ALTATTACK);
-	player.cmd.ucmd.buttons &= ~(BT_ATTACK | BT_ALTATTACK);
-	for (int n = 0; n < SNAP_MS_ENTRY_STEPS; ++n)
-	{
-		const pspdef_t* const pPsp = player.psprites.Find(position);
-		if ((pPsp == NULL) || (pPsp->state == NULL) || (pPsp->state == pTo))
-			break;
-		FState* const pNext = pPsp->state->GetNextState();
-		const FState* const pLands = ComputePsprLanding(pNext, ghost_PsprNext, ghost_PsprTics);
-		P_SetPsprite(&player, position, pNext);
-		// [Kaori-Chani] An action that took the layer elsewhere ends it, the record's state to win.
-		const pspdef_t* const pNow = player.psprites.Find(position);
-		if ((pNow == NULL) || (pNow->state != pLands))
-			break;
-	}
-	player.cmd.ucmd.buttons |= held;
-}
-
-// [Kaori-Chani] Psprite records wait for their player's own think, which runs the weapon on the
-// buttons they told, and are settled after it, so a shot is the layer's own and runs once.
+// [Kaori-Chani] Psprite records wait for their player's own think, after whose step the weapon goes
+// from each to the next as the server's did, running every action the server ran, once.
 
 static unsigned int g_psprApply = 0, g_psprBadClass = 0, g_psprBadState = 0;
 
 struct GhostPsprRecord
 {
 	SnapPSpriteState st;
-	unsigned int ageTics;
+	int tic;
 };
-// [Kaori-Chani] Records kept for a player who isn't thinking, past which the oldest is settled.
-static const unsigned int GHOST_PSPR_WAITING = 16;
-static TArray<GhostPsprRecord> g_psprWaiting[MAXPLAYERS];
-static BYTE g_psprButtons[MAXPLAYERS];	// SNAP_PSPR_* the newest record told
-static bool g_psprTold[MAXPLAYERS];		// whether one has, this map
-static int g_psprTic[MAXPLAYERS];		// and the server tic it was captured on
-// [Kaori-Chani] Each layer's states over the last thinks, the newest first (ComputePsprStoodIn).
-static FState* g_psprStood[MAXPLAYERS][2][SNAP_PSPR_MAXAGE + 1];
+// [Kaori-Chani] A jump the server's weapon or flash took, which no client's own action takes.
+struct GhostPsprJump
+{
+	int position;
+	const PClass* weapon;
+	FState* from;
+	FState* to;
+	BYTE number;		// the player's count of them, as a record tells it
+};
+// [Kaori-Chani] A remote player's records and where they have its weapon's layer.
+struct GhostPsprTrack
+{
+	bool bTold;			// whether one has come, this map and this player
+	bool bSettled;		// and one been settled, so the fields from `at` hold
+	bool bCounted;		// and that one told the server's count of entries
+	BYTE buttons;		// SNAP_PSPR_* the newest told
+	int toldTic;		// and the server tic it was captured on
+	int think;			// the gametic of the player's last think
+	int at;				// the server tic the layer is carried to
+	int due;			// the one its state runs out on
+	int flashDue;		// and the flash's
+	BYTE atButtons;		// the buttons held there
+	FState* pFrom;		// the state a missing frame's step left, till a record comes
+	BYTE jumped;		// the last jump the records settled include
+	BYTE heard;			// the last to come
+	BYTE upTo;			// the last to take now
+	int late;			// the thinks a record has waited for its jump
+	int taken[2];		// the jumps taken, by layer
+	bool bPassing;		// whether `passed` is noted
+	TArray<FState*> passed;		// the states missing frames' steps ran since the last record
+	TArray<GhostPsprJump> jumps;
+	TArray<GhostPsprRecord> waiting;
+};
+static GhostPsprTrack g_psprTrack[MAXPLAYERS];
+static int g_psprSettling = -1;	// [Kaori-Chani] the player whose layers take told jumps now
+// [Kaori-Chani] Records kept for a player who isn't thinking, past which the oldest is settled, the
+// jumps kept, and the thinks a record waits for a jump it includes that is still on its way.
+static const unsigned int GHOST_PSPR_WAITING = 40, GHOST_PSPR_JUMPS = 64;
+static const int GHOST_PSPR_PATIENCE = 35;
+
+void zx::netsnapshot::ForgetPlayerWeapon(unsigned int player)
+{
+	if (player < (unsigned int)MAXPLAYERS)
+		g_psprTrack[player] = GhostPsprTrack();
+}
 
 static void ghost_ForgetPsprites()
 {
 	for (unsigned int pl = 0; pl < (unsigned int)MAXPLAYERS; ++pl)
-		g_psprWaiting[pl].Clear();
-	memset(g_psprButtons, 0, sizeof(g_psprButtons));
-	memset(g_psprTold, 0, sizeof(g_psprTold));
-	memset(g_psprStood, 0, sizeof(g_psprStood));
+		ForgetPlayerWeapon(pl);
 }
 
-static void ghost_SettlePSprite(unsigned int pl, const SnapPSpriteState & st, unsigned int ageTics)
+static void ghost_PsprHold(player_t& player, BYTE buttons)
 {
+	player.cmd.ucmd.buttons &= ~(BT_ATTACK | BT_ALTATTACK);
+	if (buttons & SNAP_PSPR_ATTACK)
+		player.cmd.ucmd.buttons |= BT_ATTACK;
+	if (buttons & SNAP_PSPR_ALTATTACK)
+		player.cmd.ucmd.buttons |= BT_ALTATTACK;
+}
+
+static bool ghost_PsprLoops(FState* pState, int position)
+{
+	const GhostPsprTics tics = { position };
+	return ComputePsprLoops(pState, ghost_PsprNext, tics);
+}
+
+static FState* ghost_PsprState(player_t& player, int position = ps_weapon)
+{
+	const pspdef_t* const pPsp = player.psprites.Find(position);
+	return (pPsp != NULL) ? pPsp->state : NULL;
+}
+
+// [Kaori-Chani] The tics of a stay the player's thinks take, none for one held for good.
+static int ghost_PsprLeft(const player_t& player, int tics)
+{
+	return ComputePsprLeft(tics, (player.cheats & CF_DOUBLEFIRINGSPEED) != 0);
+}
+
+static int& ghost_PsprTaken(unsigned int pl, int position)
+{
+	return g_psprTrack[pl].taken[(position == ps_flash) ? 1 : 0];
+}
+
+FState* zx::netsnapshot::TakeToldJump(const player_t *player, int position, FState *state)
+{
+	if ((g_psprSettling < 0) || (player != &players[g_psprSettling]))
+		return NULL;
+	GhostPsprTrack& t = g_psprTrack[g_psprSettling];
+	if (t.bPassing && (position == ps_weapon))
+		t.passed.Push(state);
+	for (unsigned int i = 0; i < t.jumps.Size(); ++i)
+	{
+		const GhostPsprJump j = t.jumps[i];
+		if (j.position != position)
+			continue;
+		if ((j.from != state) || (ComputeJumpWithin(j.number, t.upTo) == false)
+			|| (player->ReadyWeapon == NULL) || (player->ReadyWeapon->GetClass() != j.weapon))
+			return NULL;
+		t.jumps.Delete(i);
+		++ghost_PsprTaken((unsigned int)g_psprSettling, position);
+		return j.to;
+	}
+	return NULL;
+}
+
+// [Kaori-Chani] Steps a layer behind its record up to pTo, at least one state, every action run as
+// a tic runs it, with no attack button held: the server took the default chain there.
+static void ghost_PsprCatchUp(player_t& player, int position, FState* pTo)
+{
+	const GhostPsprTics tics = { position };
+	const unsigned int pl = (unsigned int)(&player - players);
+	const int taken = ghost_PsprTaken(pl, position);
+	const DWORD held = player.cmd.ucmd.buttons & (BT_ATTACK | BT_ALTATTACK);
+	player.cmd.ucmd.buttons &= ~(BT_ATTACK | BT_ALTATTACK);
+	for (int n = 0; n < SNAP_MS_ENTRY_STEPS; ++n)
+	{
+		FState* const pState = ghost_PsprState(player, position);
+		if (pState == NULL)
+			break;
+		FState* const pNext = pState->GetNextState();
+		const FState* const pLands = ComputePsprLanding(pNext, ghost_PsprNext, tics);
+		P_SetPsprite(&player, position, pNext);
+		// [Kaori-Chani] An action or a told jump that took the layer elsewhere ends it.
+		const FState* const pNow = ghost_PsprState(player, position);
+		if ((pNow == pTo) || (pNow != pLands) || (ghost_PsprTaken(pl, position) != taken))
+			break;
+	}
+	player.cmd.ucmd.buttons |= held;
+}
+
+// [Kaori-Chani] The weapon's layer one state on, as the server's step takes it with those buttons,
+// so a refire or an action's own jump goes where it went there.
+static void ghost_PsprStep(player_t& player, BYTE buttons)
+{
+	FState* const pState = ghost_PsprState(player);
+	if (pState == NULL)
+		return;
+	ghost_PsprHold(player, buttons);
+	P_SetPsprite(&player, ps_weapon, pState->GetNextState());
+}
+
+// [Kaori-Chani] A step and, where it comes to Ready with a button held, the shot the server's
+// P_CheckWeaponFire starts the same tic.
+static void ghost_PsprRound(player_t& player, const PClass* pType, BYTE buttons)
+{
+	ghost_PsprStep(player, buttons);
+	const bool bFire = (player.WeaponState & WF_WEAPONREADY) && (buttons & SNAP_PSPR_ATTACK);
+	const bool bAlt = (player.WeaponState & WF_WEAPONREADYALT) && (buttons & SNAP_PSPR_ALTATTACK);
+	if ((bFire == false) && (bAlt == false))
+		return;
+	FState* const pEntry = pType->ActorInfo->FindState(bFire ? NAME_Fire : NAME_AltFire);
+	if (pEntry != NULL)
+		ghost_PsprFire(player, pType, pEntry, bFire == false);
+}
+
+// [Kaori-Chani] Carries the weapon's layer through the tics up to `to` whose frames are missing.
+// A frame that came with no record says its state is still the one the layer has.
+static void ghost_PsprAdvance(unsigned int pl, int to)
+{
+	GhostPsprTrack& t = g_psprTrack[pl];
+	player_t& player = players[pl];
+	t.bPassing = true;
+	for (int tic = MAX(t.at + 1, to - SNAP_PSPR_MAXAGE); tic <= to; ++tic)
+	{
+		FState* const pWas = ghost_PsprState(player);
+		if (HeardGameTic(tic) || (t.due > tic) || ghost_PsprLoops(pWas, ps_weapon))
+			continue;
+		ghost_PsprStep(player, t.atButtons);
+		FState* const pNow = ghost_PsprState(player);
+		const int stay = (pNow != NULL) ? player.psprites[ps_weapon].tics : 0;
+		t.due = tic + ghost_PsprLeft(player, stay);
+		t.pFrom = (pNow != pWas) ? pWas : NULL;
+	}
+	t.bPassing = false;
+	t.at = MAX(t.at, to);
+}
+
+static bool ghost_PsprReaches(player_t& player, int position, FState* pTo)
+{
+	const GhostPsprTics tics = { position };
+	return ComputePsprReach(ghost_PsprState(player, position), 1, pTo, SNAP_PSPR_MAXAGE + 1,
+		ghost_PsprNext, tics) >= 0;
+}
+
+// [Kaori-Chani] The weapon's layer on to its record's state, or to the one a told jump left: along
+// the default chain, by a step with the record's buttons, or by a shot.
+static void ghost_PsprFollow(unsigned int pl, const PClass* pType, FState* pTo, BYTE buttons)
+{
+	player_t& player = players[pl];
+	const int taken = ghost_PsprTaken(pl, ps_weapon);
+	const auto bThere = [&] { return (ghost_PsprState(player) == pTo)
+		|| (ghost_PsprTaken(pl, ps_weapon) != taken); };
+	if (ghost_PsprReaches(player, ps_weapon, pTo))
+	{
+		ghost_PsprCatchUp(player, ps_weapon, pTo);
+		return;
+	}
+	if (ghost_PsprLoops(ghost_PsprState(player), ps_weapon) == false)
+	{
+		ghost_PsprStep(player, buttons);
+		if (bThere())
+			return;
+		if (ghost_PsprReaches(player, ps_weapon, pTo))
+		{
+			ghost_PsprCatchUp(player, ps_weapon, pTo);
+			return;
+		}
+	}
+	int label;
+	FState* pEntry = ghost_PsprEntry(pType, pTo, ps_weapon, label);
+	bool bAlt = (label & 1) != 0;	// AltFire and AltHold are the list's odd ones
+	// [Kaori-Chani] No label lands there by default, so a shot from Ready may jump its own way.
+	const bool bGuess = (label < 0) && (buttons != 0)
+		&& ((player.WeaponState & (WF_WEAPONREADY | WF_WEAPONREADYALT)) != 0);
+	if (bGuess)
+	{
+		bAlt = (buttons & SNAP_PSPR_ATTACK) == 0;
+		pEntry = pType->ActorInfo->FindState(bAlt ? NAME_AltFire : NAME_Fire);
+	}
+	if ((bGuess || ((label >= 0) && (label < GHOST_PSPR_FIRES))) && (pEntry != NULL))
+	{
+		ghost_PsprHold(player, buttons);
+		if (ghost_PsprFire(player, pType, pEntry, bAlt))
+		{
+			if ((bThere() == false) && ghost_PsprReaches(player, ps_weapon, pTo))
+				ghost_PsprCatchUp(player, ps_weapon, pTo);
+			return;
+		}
+	}
+	// [Kaori-Chani] An entry that fires nothing runs its spawners alone.
+	ghost_PsprWalk(player, ps_weapon, (label >= 0) ? pEntry : pTo, pTo);
+}
+
+// [Kaori-Chani] A layer through the jumps its record includes, each taken as its state runs, or
+// straight away where the layer has run it already or can't be brought to it.
+static void ghost_PsprJumps(unsigned int pl, const PClass* pType, int position, BYTE buttons)
+{
+	GhostPsprTrack& t = g_psprTrack[pl];
+	player_t& player = players[pl];
+	int& taken = ghost_PsprTaken(pl, position);
+	for (unsigned int n = 0; n < GHOST_PSPR_JUMPS; ++n)
+	{
+		unsigned int i = 0;
+		while ((i < t.jumps.Size()) && (t.jumps[i].position != position))
+			++i;
+		if ((i == t.jumps.Size()) || (ComputeJumpWithin(t.jumps[i].number, t.upTo) == false))
+			return;
+		const GhostPsprJump j = t.jumps[i];
+		if (j.weapon != pType)
+		{
+			t.jumps.Delete(i);
+			continue;
+		}
+		// [Kaori-Chani] A loop of the layer's own runs that state on this client's tics.
+		bool bRan = (j.from == NULL) || (ghost_PsprReaches(player, position, j.from)
+			&& ghost_PsprLoops(ghost_PsprState(player, position), position));
+		for (unsigned int k = 0; (position == ps_weapon) && (k < t.passed.Size()); ++k)
+			bRan |= (t.passed[k] == j.from);
+		const int was = taken;
+		if ((bRan == false) && (position == ps_weapon))
+			ghost_PsprFollow(pl, pType, j.from, buttons);
+		else if ((bRan == false) && ghost_PsprReaches(player, position, j.from))
+			ghost_PsprCatchUp(player, position, j.from);
+		if (taken != was)
+			continue;
+		for (i = 0; i < t.jumps.Size(); ++i)
+		{
+			if (t.jumps[i].number == j.number)
+			{
+				t.jumps.Delete(i);
+				break;
+			}
+		}
+		++taken;
+		P_SetPsprite(&player, position, j.to);
+		PSpriteEntered(&player, position);	// [Kaori-Chani] the jumping state's own, as DoJump's
+	}
+}
+
+// [Kaori-Chani] Both layers to one record, false where it is older than a step already made.
+static bool ghost_SettleLayers(unsigned int pl, const GhostPsprRecord& rec)
+{
+	const SnapPSpriteState& st = rec.st;
+	player_t& player = players[pl];
+	GhostPsprTrack& t = g_psprTrack[pl];
+	// [Kaori-Chani] A reference that outlives the actions below: a reserved layer never goes.
+	pspdef_t& weapon = player.psprites[ps_weapon];
+	pspdef_t& flash = player.psprites[ps_flash];
 	// weaponClass 0 is no weapon, which blanks both layers.
 	if (st.weaponClass == 0)
 	{
-		players[pl].psprites[ps_weapon].state = NULL;
-		players[pl].psprites[ps_flash].state = NULL;
+		weapon.state = NULL;
+		flash.state = NULL;
+		t.bSettled = false;
 		++g_psprApply;
-		return;
+		return true;
 	}
-
-	const PClass * const pType =
-		NETWORK_GetClassFromIdentification((unsigned short)st.weaponClass);
+	const PClass* const pType = NETWORK_GetClassFromIdentification((SWORD)st.weaponClass);
 	if (pType == NULL)
 	{
+		// Two ends disagreeing about their classes, or a class this client's
+		// WADs lack: counted, and the layer left where it was.
 		++g_psprBadClass;
-		return;
+		return true;
 	}
 
-	bool bWeaponAhead = false;
-	for (unsigned int L = 0; L < 2; ++L)
+	const bool bHolds = (player.ReadyWeapon != NULL) && (player.ReadyWeapon->GetClass() == pType)
+		&& (weapon.state != NULL);
+	const bool bWasSettled = bHolds && t.bSettled;
+	const int wasTaken = t.taken[0];
+	if (bWasSettled)
+		ghost_PsprAdvance(pl, rec.tic - 1);
+	FState* const pState = ghost_StateFromType(pType, st.qstate[0]);
+	const int recTics = (st.qtics[0] == 255) ? -1 : (int)st.qtics[0];
+	const int recDue = rec.tic + ghost_PsprLeft(player, recTics);
+	const bool bEarly = t.bSettled && (pState != NULL) && (pState == t.pFrom)
+		&& (pState != weapon.state) && (t.due > rec.tic) && (st.jumps == t.jumped);
+	t.at = MAX(t.at, rec.tic);
+	t.atButtons = st.buttons;
+	// [Kaori-Chani] A missing frame's step may be a tic early where the server stood still.
+	if (bEarly)
+		return false;
+	if (bHolds)
+		ghost_PsprJumps(pl, pType, ps_weapon, st.buttons);
+	if (st.qstate[0] == SNAP_STATE_UNKNOWN)
+		weapon.state = NULL;	// Genuinely unset.
+	else if (pState == NULL)
+		// Not this class's state, so left alone rather than overwritten.
+		++g_psprBadState;
+	else
 	{
-		const int position = (L == 0) ? ps_weapon : ps_flash;
-		// [Kaori-Chani] A reference that outlives the actions below: a reserved layer never goes.
-		pspdef_t & psp = players[pl].psprites[position];
-		if (st.qstate[L] == SNAP_STATE_UNKNOWN)
+		if (weapon.state != pState)
 		{
-			// Genuinely unset - an empty flash layer is the common case.
-			// [Kaori-Chani] Not where the weapon has fired since the record, its flash newer too.
-			if (bWeaponAhead == false)
-				psp.state = NULL;
-			continue;
+			if (bHolds)
+				ghost_PsprFollow(pl, pType, pState, st.buttons);
+			else
+			{
+				int label;
+				FState* const pEntry = ghost_PsprEntry(pType, pState, ps_weapon, label);
+				ghost_PsprWalk(player, ps_weapon, pEntry, pState);
+			}
 		}
-		FState * const pState = ghost_StateFromType(pType, st.qstate[L]);
-		if (pState == NULL)
+		// [Kaori-Chani] A loop came round to the state it left, so its actions run once more, but a
+		// jump that brought the layer here has run them.
+		else if (bWasSettled && (t.taken[0] == wasTaken) && !ghost_PsprLoops(pState, ps_weapon))
 		{
-			// A state this client cannot resolve leaves the layer alone.
-			++g_psprBadState;
-			continue;
+			const bool bCount = t.bCounted && (st.counted != 0);
+			const int stay = ghost_PsprLeft(player, PSpriteStay(pState, ps_weapon));
+			bool bRound = bCount || ComputePsprReentered(t.due, recDue, stay);
+			for (int n = 0; bRound && (n < SNAP_PSPR_ENTRIES / 2); ++n)
+			{
+				if (bCount && (ComputeEntriesMissed(st.entries, PSpriteEntries(pl)) == 0))
+					break;
+				ghost_PsprRound(player, pType, st.buttons);
+				bRound = (ghost_PsprLoops(weapon.state, ps_weapon) == false)
+					&& (bCount || ((weapon.state != pState) && (n + 1 < SNAP_PSPR_MAXAGE)));
+			}
 		}
-		const int recTics = (st.qtics[L] == 255) ? -1 : (int)st.qtics[L];
-		int verdict = ComputePsprVerdict(psp.state, psp.tics, pState, recTics, (int)ageTics,
-			ghost_PsprNext, ghost_PsprTics);
-		if ((verdict == SNAP_PSPR_JUMP)
-			&& ComputePsprStoodIn(g_psprStood[pl][L], pState, (int)ageTics))
-			verdict = SNAP_PSPR_AHEAD;
-		// [Kaori-Chani] A layer the local advance has run past the record keeps its place.
-		if (verdict == SNAP_PSPR_AHEAD)
+		weapon.state = pState;
+		weapon.tics = recTics;
+		t.due = recDue;
+		t.pFrom = NULL;
+		t.bSettled = bHolds;
+		t.bCounted = st.counted != 0;
+		PSpriteEntries(pl) = st.entries;
+	}
+
+	if (bHolds)
+		ghost_PsprJumps(pl, pType, ps_flash, st.buttons);
+	if (st.qstate[1] == SNAP_STATE_UNKNOWN)
+	{
+		// [Kaori-Chani] A flash whose tics ran out since the last record runs on to its end.
+		for (int n = 0; bWasSettled && (n < SNAP_PSPR_MAXAGE) && (t.flashDue <= rec.tic)
+			&& (ghost_PsprLoops(flash.state, ps_flash) == false); ++n)
 		{
-			bWeaponAhead = bWeaponAhead || (L == 0);
-			continue;
+			P_SetPsprite(&player, ps_flash, flash.state->GetNextState());
+			t.flashDue += (flash.state != NULL) ? ghost_PsprLeft(player, flash.tics) : 0;
 		}
-		// [Kaori-Chani] Else what the server ran and the local advance didn't: the states after the
-		// layer's, a shot, or an entry's spawners alone, as nothing else says it was taken.
-		if (verdict == SNAP_PSPR_BEHIND)
-			ghost_PsprCatchUp(players[pl], position, pState);
-		else if (verdict == SNAP_PSPR_JUMP)
+		// Genuinely unset - an empty flash layer is the common case.
+		flash.state = NULL;
+	}
+	else if (FState* const pFlash = ghost_StateFromType(pType, st.qstate[1]))
+	{
+		if ((flash.state != pFlash) && ghost_PsprReaches(player, ps_flash, pFlash))
+			ghost_PsprCatchUp(player, ps_flash, pFlash);
+		else if (flash.state != pFlash)
 		{
 			int label;
-			FState* const pEntry = ghost_PsprEntry(pType, pState, label);
-			const bool bFires = (L == 0) && (label >= 0) && (label < GHOST_PSPR_FIRES);
-			// [Kaori-Chani] AltFire and AltHold are the list's odd ones.
-			if ((bFires && ghost_PsprFire(players[pl], pType, pEntry, (label & 1) != 0)) == false)
-				ghost_PsprWalk(players[pl], position, pEntry, pState);
+			FState* const pEntry = ghost_PsprEntry(pType, pFlash, ps_flash, label);
+			ghost_PsprWalk(player, ps_flash, pEntry, pFlash);
 		}
-		psp.state = pState;
-		psp.tics = recTics;
+		flash.state = pFlash;
+		flash.tics = (st.qtics[1] == 255) ? -1 : (int)st.qtics[1];
+		t.flashDue = rec.tic + ghost_PsprLeft(player, flash.tics);
 	}
+	else
+		++g_psprBadState;
 	++g_psprApply;
+	return true;
+}
+
+static void ghost_SettlePSprite(unsigned int pl, const GhostPsprRecord& rec)
+{
+	GhostPsprTrack& t = g_psprTrack[pl];
+	g_psprSettling = (int)pl;
+	t.upTo = rec.st.jumps;
+	const bool bTook = ghost_SettleLayers(pl, rec);
+	g_psprSettling = -1;
+	if (bTook == false)
+		return;
+	t.passed.Clear();
+	t.jumped = rec.st.jumps;
+	if (ComputeJumpWithin(t.heard, t.jumped))
+		t.heard = t.jumped;
+	while ((t.jumps.Size() > 0) && ComputeJumpWithin(t.jumps[0].number, t.jumped))
+		t.jumps.Delete(0);
 }
 
 static void ghost_TakePSprite(unsigned int id, const SnapPSpriteState & st, unsigned int ageTics)
@@ -3844,22 +4153,24 @@ static void ghost_TakePSprite(unsigned int id, const SnapPSpriteState & st, unsi
 
 	// [Kaori-Chani] A frame that comes late still hands its records over, and one older than what
 	// this player last told would hold a button they have let go.
-	const int tic = NewestGameTic() - (int)ageTics;
-	if (g_psprTold[pl] && (tic < g_psprTic[pl]))
-		return;
-	g_psprTic[pl] = tic;
-	g_psprButtons[pl] = st.buttons;
-	g_psprTold[pl] = true;
-	if (g_psprWaiting[pl].Size() >= GHOST_PSPR_WAITING)
-	{
-		const GhostPsprRecord oldest = g_psprWaiting[pl][0];
-		g_psprWaiting[pl].Delete(0);
-		ghost_SettlePSprite(pl, oldest.st, oldest.ageTics);
-	}
+	GhostPsprTrack& t = g_psprTrack[pl];
 	GhostPsprRecord rec;
 	rec.st = st;
-	rec.ageTics = ageTics;
-	g_psprWaiting[pl].Push(rec);
+	rec.tic = NewestGameTic() - (int)ageTics;
+	if (t.bTold && (rec.tic < t.toldTic))
+		return;
+	if (t.bTold == false)
+		t.jumped = t.heard = st.jumps;	// [Kaori-Chani] the jumps before it ran as they came
+	t.toldTic = rec.tic;
+	t.buttons = st.buttons;
+	t.bTold = true;
+	if (t.waiting.Size() >= GHOST_PSPR_WAITING)
+	{
+		const GhostPsprRecord oldest = t.waiting[0];
+		t.waiting.Delete(0);
+		ghost_SettlePSprite(pl, oldest);
+	}
+	t.waiting.Push(rec);
 }
 
 // [Kaori-Chani] The slot of a remote player whose records this client takes, or -1.
@@ -3868,7 +4179,40 @@ static int ghost_PsprSlot(const player_t* player)
 	if ((NETWORK_InClientMode() == false) || (player < players) || (player >= players + MAXPLAYERS))
 		return -1;
 	const int pl = (int)(player - players);
-	return ((pl == consoleplayer) || (g_psprTold[pl] == false)) ? -1 : pl;
+	return ((pl == consoleplayer) || (g_psprTrack[pl].bTold == false)) ? -1 : pl;
+}
+
+bool zx::netsnapshot::RecordsFire(const player_t *player)
+{
+	return ghost_PsprSlot(player) >= 0;
+}
+
+void zx::netsnapshot::OnWeaponJump(player_t *player, int position, const PClass *weapon,
+	WORD fromState, WORD toState, BYTE number)
+{
+	FState* const pTo = StateFromQState(weapon, toState);
+	if (pTo == NULL)
+		return;
+	const int pl = ghost_PsprSlot(player);
+	if (pl < 0)
+	{
+		// [Kaori-Chani] A client a weapon switch behind may still hold one that has the state too.
+		const AWeapon* const pWeapon = player->ReadyWeapon;
+		if ((pWeapon != NULL)
+			&& (QStateForState(pWeapon->GetClass(), pTo) != SNAP_STATE_UNKNOWN))
+			P_SetPsprite(player, position, pTo);
+		return;
+	}
+	GhostPsprTrack& t = g_psprTrack[pl];
+	// [Kaori-Chani] A record that includes it was settled without it, so it must not pull it back.
+	if (ComputeJumpWithin(number, t.jumped))
+		return;
+	if (t.jumps.Size() >= GHOST_PSPR_JUMPS)
+		t.jumps.Delete(0);
+	FState* const pFrom = StateFromQState(weapon, fromState);
+	const GhostPsprJump jump = { position, weapon, pFrom, pTo, number };
+	t.jumps.Push(jump);
+	t.heard = number;
 }
 
 // [Kaori-Chani] Each tic, not once a record: a frozen player's think clears its command.
@@ -3877,11 +4221,22 @@ void zx::netsnapshot::TakeToldButtons(player_t *player)
 	const int pl = ghost_PsprSlot(player);
 	if (pl < 0)
 		return;
-	player->cmd.ucmd.buttons &= ~(BT_ATTACK | BT_ALTATTACK);
-	if (g_psprButtons[pl] & SNAP_PSPR_ATTACK)
-		player->cmd.ucmd.buttons |= BT_ATTACK;
-	if (g_psprButtons[pl] & SNAP_PSPR_ALTATTACK)
-		player->cmd.ucmd.buttons |= BT_ALTATTACK;
+	GhostPsprTrack& t = g_psprTrack[pl];
+	ghost_PsprHold(*player, t.buttons);
+	// [Kaori-Chani] A player who wasn't thinking stood still on the server too: no tic was missed.
+	const int stood = ComputePsprStood(gametic, t.think);
+	t.think = gametic;
+	t.at += stood;
+	t.due += stood;
+	t.flashDue += stood;
+	// [Kaori-Chani] A layer whose state runs out waits for its record, but for a loop of its own.
+	for (int L = 0; L < 2; ++L)
+	{
+		const int position = (L == 0) ? ps_weapon : ps_flash;
+		pspdef_t* const pPsp = player->psprites.Find(position);
+		if ((pPsp != NULL) && (ghost_PsprLoops(pPsp->state, position) == false))
+			pPsp->processPending = false;
+	}
 }
 
 void zx::netsnapshot::SettlePsprites(player_t *player)
@@ -3889,16 +4244,27 @@ void zx::netsnapshot::SettlePsprites(player_t *player)
 	const int pl = ghost_PsprSlot(player);
 	if ((pl < 0) || (player->mo == NULL))
 		return;
-	TArray<GhostPsprRecord>& waiting = g_psprWaiting[pl];
-	for (unsigned int i = 0; i < waiting.Size(); ++i)
-		ghost_SettlePSprite((unsigned int)pl, waiting[i].st, waiting[i].ageTics);
-	waiting.Clear();
-	for (unsigned int L = 0; L < 2; ++L)
+	GhostPsprTrack& t = g_psprTrack[pl];
+	unsigned int settled = 0;
+	for (; settled < t.waiting.Size(); ++settled)
 	{
-		FState** const pStood = g_psprStood[pl][L];
-		memmove(pStood + 1, pStood, SNAP_PSPR_MAXAGE * sizeof(FState*));
-		pStood[0] = player->psprites[(L == 0) ? ps_weapon : ps_flash].state;
+		const GhostPsprRecord rec = t.waiting[settled];
+		// [Kaori-Chani] A record that includes a jump still on its way waits for it.
+		if (t.bSettled && (ComputeJumpWithin(rec.st.jumps, t.heard) == false)
+			&& (++t.late < GHOST_PSPR_PATIENCE))
+			break;
+		t.late = 0;
+		ghost_SettlePSprite((unsigned int)pl, rec);
 	}
+	t.waiting.Delete(0, (int)settled);
+	if (t.bSettled && (player->ReadyWeapon != NULL) && (t.waiting.Size() == 0))
+	{
+		g_psprSettling = pl;
+		t.upTo = t.heard;
+		ghost_PsprAdvance((unsigned int)pl, NewestGameTic());
+		g_psprSettling = -1;
+	}
+	ghost_PsprHold(*player, t.buttons);
 }
 
 // The state with the wire's sprite and frame, searched in the mirror's own

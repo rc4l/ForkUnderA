@@ -82,8 +82,8 @@ that never arrived.
    proves its datagram and reverted when one is proven lost.
    A set for an id leaving waits, or it would land on the occupant its id held before.
 6. **Psprites**, whole-state against what the client will hold, capped at
-   `SNAPCL_PSPRITE_MAX_REPORT` (`PSpriteMoved`: a weapon, a state or an attack button). Not
-   suppressed: a walker cannot predict a trigger pull.
+   `SNAPCL_PSPRITE_MAX_REPORT` (`PSpriteMoved`: a weapon, a state, an attack button, a jump told, or
+   the weapon's state entered again). Not suppressed: a walker cannot predict a trigger pull.
 7. **The local block**, unconditional while the client has a pawn and never rationed: a frame
    without it stalls the client's reconciliation cursor.
 8. **Branch events**, queued as the entities are classified and written ahead of the drain on at

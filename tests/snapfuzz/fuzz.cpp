@@ -201,6 +201,7 @@ static void fuzz_Event(BYTE type, const BYTE* p, unsigned int n, unsigned int ve
 		return;
 	case SNAPEV_PSPRITE:
 	case SNAPEV_PSPRITEHELD:
+	case SNAPEV_PSPRITEJUMPED:
 		++g_reach[R_PSPRITE];
 		fuzz_Read<SnapPSpriteState>("psprite", p, n, [&](const BYTE* q, SnapPSpriteState& o)
 			{ ReadPSprite(type, q, o); });

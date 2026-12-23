@@ -42,6 +42,7 @@
 #include "cl_main.h"
 #include "computation/psprite_overlay_compute.h"
 #include "features/net-snapshot/entities.h"   // [Kaori-Chani] the local fire's own stamp
+#include "features/net-snapshot/capture.h"   // [Kaori-Chani] the weapon's entries, for its records
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] a remote player's records
 #include "features/decorate-uzdoom/computation/weaponbuttons_compute.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
@@ -430,6 +431,17 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 			if (psp == NULL)
 				break;
 
+			// [Kaori-Chani] features/net-snapshot: a jump the server told goes as DoJump takes one.
+			FState *const told = (psp->state != state) ? NULL :
+				zx::netsnapshot::TakeToldJump (player, position, state);
+			if (told != NULL)
+			{
+				P_SetPsprite (player, position, told);
+				psp = player->psprites.Find(position);
+				if (psp == NULL || psp->state == NULL)
+					break;
+			}
+
 			if (actionResult && !psp->state)
 			{
 				break;
@@ -442,6 +454,9 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 	// [overlay] An overlay whose state chain ended removes itself; reserved layers persist.
 	if (psp != NULL && psp->state == NULL && !P_IsReservedPSpriteLayer(position))
 		player->psprites.RemoveLayer(position);
+
+	// [Kaori-Chani] features/net-snapshot: a loop round to the same state still sends a record.
+	zx::netsnapshot::PSpriteEntered (player, position);
 }
 
 //---------------------------------------------------------------------------
@@ -1983,7 +1998,9 @@ static void P_StepPsprites (player_t *player)
 		if (!zx::decorateuzdoom::ComputeReadsWeaponInput(player->health > 0, held != NULL, held != NULL && (held->WeaponFlags & WIF_NODEATHINPUT)))
 			return;
 		P_CheckWeaponSwitch (player);
-		if (player->WeaponState & (WF_WEAPONREADY | WF_WEAPONREADYALT))
+		// [Kaori-Chani] features/net-snapshot: a remote player's shots are its records' to start.
+		if ((player->WeaponState & (WF_WEAPONREADY | WF_WEAPONREADYALT)) &&
+			!zx::netsnapshot::RecordsFire (player))
 		{
 			P_CheckWeaponFire (player);
 		}
@@ -1991,8 +2008,8 @@ static void P_StepPsprites (player_t *player)
 	}
 }
 
-// [Kaori-Chani] features/net-snapshot: a remote player's weapon runs on the buttons its record
-// told, then settles on the record.
+// [Kaori-Chani] features/net-snapshot: a remote player's weapon waits for its records, and goes on
+// by them after the other layers' step.
 void P_MovePsprites (player_t *player)
 {
 	zx::netsnapshot::TakeToldButtons (player);
