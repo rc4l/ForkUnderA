@@ -56,13 +56,64 @@ TEST(NetRefs, TheMaskNamesFourArguments)
 	EXPECT_FALSE(ComputeRefArgBit(-1, -1));
 }
 
+TEST(NetRefs, OnlyAnOldActorTheSnapshotCarriesIsCheckedPerClient)
+{
+	EXPECT_FALSE(ComputeNetRefNeedsCheck(false, false)) << "legacy sends every actor to every client";
+	EXPECT_FALSE(ComputeNetRefNeedsCheck(false, true));
+	EXPECT_FALSE(ComputeNetRefNeedsCheck(true, true)) << "new, its enter perhaps in flight";
+	EXPECT_TRUE(ComputeNetRefNeedsCheck(true, false));
+}
+
 TEST(NetRefs, AClientIsSentWhatItHoldsOrMayStillGet)
 {
 	const int32_t v = ComputeNetRefValue(70, 2);
-	EXPECT_EQ(ComputeNetRefSent(v, false, false, false), v) << "legacy sends every actor to every client";
-	EXPECT_EQ(ComputeNetRefSent(v, true, true, false), v) << "held";
-	EXPECT_EQ(ComputeNetRefSent(v, true, false, true), v) << "new, its enter perhaps in flight";
-	EXPECT_EQ(ComputeNetRefSent(v, true, false, false), 0) << "an old actor this client does not hold";
+	EXPECT_EQ(ComputeNetRefSent(v, false, false), v) << "no check";
+	EXPECT_EQ(ComputeNetRefSent(v, true, true), v) << "held";
+	EXPECT_EQ(ComputeNetRefSent(v, true, false), 0) << "an old actor this client does not hold";
+}
+
+TEST(NetRefs, ARefTravelsAsItsIdAndGeneration)
+{
+	const int32_t v = ComputeNetRefValue(300, 7);
+	EXPECT_EQ(ComputeSentArgField(true, v), 300);
+	EXPECT_EQ(ComputeSentGenField(true, v), 7);
+	EXPECT_EQ(ComputeSentArgField(true, 0), 0) << "a ref this client does not hold";
+	EXPECT_EQ(ComputeSentGenField(true, 0), 0);
+	EXPECT_EQ(ComputeSentArgField(false, -3), -3) << "a plain argument as it is";
+	EXPECT_EQ(ComputeSentGenField(false, v), 0) << "a plain argument has no generation";
+	EXPECT_EQ(ComputeNetRefFromWire(300, 7), v);
+	EXPECT_EQ(ComputeNetRefFromWire(300, 0), ComputeNetRefValue(300, 0)) << "generation 0 is still marked";
+	EXPECT_EQ(ComputeNetRefFromWire(0, 7), 0);
+	EXPECT_EQ(ComputeNetRefFromWire(-1, 7), 0);
+	EXPECT_EQ(ComputeNetRefFromWire(0x10000, 7), 0);
+	EXPECT_EQ(ComputeNetRefFromWire(300, -1), 0);
+	EXPECT_EQ(ComputeNetRefFromWire(300, 0x100), 0);
+}
+
+TEST(NetRefs, AClientTakesTheFourFieldsByTheRefBits)
+{
+	EXPECT_EQ(ComputeRefMaskOf(true, false, true, false), 0x5);
+	EXPECT_EQ(ComputeRefMaskOf(false, true, false, true), 0xA);
+	EXPECT_EQ(ComputeRefMaskOf(false, false, false, false), 0);
+	const int fields[4] = { 70, 7, 0, -3 }, gens[4] = { 2, 9, 0, 0 };
+	int32_t sent[4];
+	ComputeNetRefsFromWire(fields, gens, 0x5, sent);
+	EXPECT_EQ(sent[0], ComputeNetRefValue(70, 2));
+	EXPECT_EQ(sent[1], 7) << "a plain argument ignores its generation field";
+	EXPECT_EQ(sent[2], 0);
+	EXPECT_EQ(sent[3], -3);
+}
+
+TEST(NetRefs, ALineTravelsAsItsNumberPlusOne)
+{
+	EXPECT_EQ(ComputeLineToWire(-1), 0);
+	EXPECT_EQ(ComputeLineToWire(-5), 0);
+	EXPECT_EQ(ComputeLineToWire(0), 1);
+	EXPECT_EQ(ComputeLineToWire(41), 42);
+	EXPECT_EQ(ComputeLineFromWire(0), -1);
+	EXPECT_EQ(ComputeLineFromWire(-7), -1);
+	EXPECT_EQ(ComputeLineFromWire(1), 0);
+	EXPECT_EQ(ComputeLineFromWire(42), 41);
 }
 
 TEST(NetRefs, ClientsSentTheSameArgumentsShareOneGroup)

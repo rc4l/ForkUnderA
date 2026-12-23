@@ -199,6 +199,7 @@
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
 #include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] TakeNetRefs, TakePlayerBody
+#include "features/actor-refs/computation/netrefs_compute.h"	// [Doruk-Aksoy] ComputeNetRefsFromWire, ComputeLineFromWire
 #include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
@@ -8236,15 +8237,18 @@ void ServerCommands::ACSScriptExecute::Execute()
 void ServerCommands::FuaACSScriptExecuteRefs::Execute()
 {
 	// [Doruk-Aksoy] features/actor-refs: as ACSScriptExecute, waiting too for a ref argument's mirror yet to enter.
-	const int sent[4] = { arg0, arg1, arg2, arg3 };
-	const int mask = refmask;
+	const int mask = zx::actorrefs::ComputeRefMaskOf( ref0, ref1, ref2, ref3 );
+	const int fields[4] = { arg0, arg1, arg2, arg3 };
+	const int gens[4] = { gen0, gen1, gen2, gen3 };
+	int sent[4];
+	zx::actorrefs::ComputeNetRefsFromWire( fields, gens, mask, sent );
 	if ( zx::netsnapshot::DeferUntilReady( activator, [sent, mask]( ) { return zx::actorrefs::NetRefsReady( sent, mask ); },
 		[copy = *this]( AActor *pActor ) mutable { copy.SetActivator( pActor ); copy.Execute( ); } ))
 		return;
 
 	int args[4];
 	zx::actorrefs::TakeNetRefs( sent, mask, args );
-	client_StartSentScript( activator, netid, levelnum, lineid, args, backSide, always, "FuaACSScriptExecuteRefs" );
+	client_StartSentScript( activator, netid, 0, zx::actorrefs::ComputeLineFromWire( line ), args, backSide, true, "FuaACSScriptExecuteRefs" );
 }
 
 //*****************************************************************************

@@ -89,19 +89,21 @@ struct SentRef
 {
 	int32_t value = 0;
 	unsigned int id = 0;
-	bool perClient = false;
-	bool fresh = false;
+	bool needsCheck = false;
 };
 
-void SetSentArg(ServerCommands::FuaACSScriptExecuteRefs &command, int i, int32_t value)
+// [Doruk-Aksoy] The four arguments as one set is sent: a ref's net id and generation in its two fields, any other argument as it is.
+void SetSentArgs(ServerCommands::FuaACSScriptExecuteRefs &command, int wireMask, const int32_t *sent)
 {
-	switch (i)
-	{
-	case 0: command.SetArg0(value); break;
-	case 1: command.SetArg1(value); break;
-	case 2: command.SetArg2(value); break;
-	default: command.SetArg3(value); break;
-	}
+	const bool ref[4] = { ComputeRefArgBit(wireMask, 0), ComputeRefArgBit(wireMask, 1), ComputeRefArgBit(wireMask, 2), ComputeRefArgBit(wireMask, 3) };
+	command.SetArg0(ComputeSentArgField(ref[0], sent[0]));
+	command.SetArg1(ComputeSentArgField(ref[1], sent[1]));
+	command.SetArg2(ComputeSentArgField(ref[2], sent[2]));
+	command.SetArg3(ComputeSentArgField(ref[3], sent[3]));
+	command.SetGen0(ComputeSentGenField(ref[0], sent[0]));
+	command.SetGen1(ComputeSentGenField(ref[1], sent[1]));
+	command.SetGen2(ComputeSentGenField(ref[2], sent[2]));
+	command.SetGen3(ComputeSentGenField(ref[3], sent[3]));
 }
 
 void SendExecuteRefs(AActor *activator, int lineid, bool backSide, int scriptnum, int mask, const int *args)
@@ -111,59 +113,64 @@ void SendExecuteRefs(AActor *activator, int lineid, bool backSide, int scriptnum
 		return;
 
 	SentRef refs[4];
+	int32_t sent[4];
 	int wireMask = 0;
-	bool anyPerClient = false;
+	bool anyCheck = false;
 	for (int i = 0; i < 4; ++i)
 	{
+		sent[i] = args[i];
 		if (!ComputeRefArgBit(mask, i) || !ComputeIsRef(args[i]))
 			continue;
 		wireMask |= 1 << i;
+		sent[i] = 0;
 		AActor *actor = ActorOfRef(args[i]);
 		unsigned int gen = 0;
 		if (actor == nullptr || actor->NetID == 0 || !GenerationOfID(actor->NetID, gen))
 			continue;
 		refs[i].id = actor->NetID;
-		refs[i].value = ComputeNetRefValue(actor->NetID, gen);
-		refs[i].perClient = netsnapshot::SuppressesLegacy(actor, SNAPLEGACY_EXISTENCE);
-		refs[i].fresh = level.totaltime - actor->SpawnTime < kNetRefFreshTics;
-		anyPerClient = anyPerClient || refs[i].perClient;
+		refs[i].value = sent[i] = ComputeNetRefValue(actor->NetID, gen);
+		refs[i].needsCheck = ComputeNetRefNeedsCheck(netsnapshot::SuppressesLegacy(actor, SNAPLEGACY_EXISTENCE),
+			level.totaltime - actor->SpawnTime < kNetRefFreshTics);
+		anyCheck = anyCheck || refs[i].needsCheck;
 	}
 
 	ServerCommands::FuaACSScriptExecuteRefs command;
 	command.SetNetid(netid);
 	command.SetActivator(activator);
-	command.SetLineid(lineid);
-	command.SetLevelnum(0);
-	command.SetRefmask(wireMask);
+	command.SetLine(ComputeLineToWire(lineid));
+	command.SetRef0(ComputeRefArgBit(wireMask, 0));
+	command.SetRef1(ComputeRefArgBit(wireMask, 1));
+	command.SetRef2(ComputeRefArgBit(wireMask, 2));
+	command.SetRef3(ComputeRefArgBit(wireMask, 3));
 	command.SetBackSide(backSide);
-	command.SetAlways(true);
-	// [Doruk-Aksoy] Below level 3 every client holds every actor, so one command goes to all; at it each client gets the refs it holds.
-	if (!anyPerClient)
+	// [Doruk-Aksoy] Below level 3, or with every ref's actor new enough that a client may still get its enter, one command goes to all.
+	if (!anyCheck)
 	{
-		for (int i = 0; i < 4; ++i)
-			SetSentArg(command, i, ((wireMask >> i) & 1) ? refs[i].value : args[i]);
+		SetSentArgs(command, wireMask, sent);
 		command.sendCommandToClients();
 		return;
 	}
 	// [Doruk-Aksoy] Clients sent the same arguments share one built command, as a broadcast's do, so a send costs a build per set, not per client.
+	ULONG clients[MAXPLAYERS];
+	int groupOf[MAXPLAYERS];
+	int clientCount = 0;
 	int32_t groups[kNetRefGroups][4];
 	int groupCount = 0;
-	int groupOf[MAXPLAYERS];
 	for (ClientIterator it(MAXPLAYERS, SVCF_SKIP_CLIENTS_WITHOUT_FULLUPDATE); it.notAtEnd(); ++it)
 	{
-		int32_t sent[4];
+		int32_t own[4];
 		for (int i = 0; i < 4; ++i)
-			sent[i] = ((wireMask >> i) & 1) ? ComputeNetRefSent(refs[i].value, refs[i].perClient, netsnapshot::Believes(*it, refs[i].id), refs[i].fresh) : args[i];
-		groupOf[*it] = ComputeSentGroup(groups, groupCount, kNetRefGroups, sent);
+			own[i] = ComputeNetRefSent(sent[i], refs[i].needsCheck, refs[i].needsCheck && netsnapshot::Believes(*it, refs[i].id));
+		clients[clientCount] = *it;
+		groupOf[clientCount++] = ComputeSentGroup(groups, groupCount, kNetRefGroups, own);
 	}
 	for (int g = 0; g < groupCount; ++g)
 	{
-		for (int i = 0; i < 4; ++i)
-			SetSentArg(command, i, groups[g][i]);
+		SetSentArgs(command, wireMask, groups[g]);
 		NetCommand built = command.BuildNetCommand();
-		for (ClientIterator it(MAXPLAYERS, SVCF_SKIP_CLIENTS_WITHOUT_FULLUPDATE); it.notAtEnd(); ++it)
-			if (groupOf[*it] == g)
-				built.sendCommandToOneClient(*it);
+		for (int c = 0; c < clientCount; ++c)
+			if (groupOf[c] == g)
+				built.sendCommandToOneClient(clients[c]);
 	}
 }
 

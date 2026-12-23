@@ -48,10 +48,57 @@ inline bool ComputeRefArgBit(int mask, int i)
 	return i >= 0 && i < 4 && ((mask >> i) & 1) != 0;
 }
 
-// [Doruk-Aksoy] What one client is sent for a ref: the value, unless the snapshot decides who holds the actor and this client neither holds it nor may get its enter yet.
-inline int32_t ComputeNetRefSent(int32_t value, bool perClient, bool believes, bool fresh)
+// [Doruk-Aksoy] Whether each client's copy of a ref waits on whether it holds the actor: the snapshot decides who does, and the actor is past its enter grace.
+inline bool ComputeNetRefNeedsCheck(bool perClient, bool fresh)
 {
-	return (perClient == false || believes || fresh) ? value : 0;
+	return perClient && !fresh;
+}
+
+// [Doruk-Aksoy] What one client is sent for a ref: the value, unless it needs the check and this client does not hold the actor.
+inline int32_t ComputeNetRefSent(int32_t value, bool needsCheck, bool believes)
+{
+	return (needsCheck == false || believes) ? value : 0;
+}
+
+// [Doruk-Aksoy] A ref argument travels as its net id and its generation in two variable-length fields, so a low id costs a byte, not a long; any other argument as it is, generation 0.
+inline int ComputeSentArgField(bool ref, int32_t sent)
+{
+	return ref ? static_cast<int>(ComputeNetRefID(sent)) : sent;
+}
+
+inline int ComputeSentGenField(bool ref, int32_t sent)
+{
+	return ref && ComputeNetRefMarked(sent) ? static_cast<int>(ComputeNetRefGen(sent)) : 0;
+}
+
+// [Doruk-Aksoy] The net ref a client rebuilds from those two fields, 0 for either out of range.
+inline int32_t ComputeNetRefFromWire(int id, int gen)
+{
+	return (id <= 0 || gen < 0 || gen > 0xFF) ? 0 : ComputeNetRefValue(static_cast<unsigned int>(id), static_cast<unsigned int>(gen));
+}
+
+// [Doruk-Aksoy] The mask the four ref bits of a FuaACSScriptExecuteRefs make, bit 0 the first argument.
+inline int ComputeRefMaskOf(bool ref0, bool ref1, bool ref2, bool ref3)
+{
+	return (ref0 ? 1 : 0) | (ref1 ? 2 : 0) | (ref2 ? 4 : 0) | (ref3 ? 8 : 0);
+}
+
+// [Doruk-Aksoy] The values a client takes from the four argument fields: a ref argument's net ref rebuilt from its id and generation, any other as sent.
+inline void ComputeNetRefsFromWire(const int *fields, const int *gens, int mask, int32_t *sent)
+{
+	for (int i = 0; i < 4; ++i)
+		sent[i] = ComputeRefArgBit(mask, i) ? ComputeNetRefFromWire(fields[i], gens[i]) : fields[i];
+}
+
+// [Doruk-Aksoy] A line travels as its number plus one, so the common no line (below 0) costs two bits.
+inline int ComputeLineToWire(int lineid)
+{
+	return lineid < 0 ? 0 : lineid + 1;
+}
+
+inline int ComputeLineFromWire(int sent)
+{
+	return sent <= 0 ? -1 : sent - 1;
 }
 
 // [Doruk-Aksoy] The most distinct argument sets one call sends, two choices for each of four refs, so each set's command is built once.

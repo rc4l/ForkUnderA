@@ -35,7 +35,7 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 - The actor index (`AActor::fua_index`, `actorindex.cpp`): one number per actor, 1 to 2^20 - 1, that the
   TID leaves free for the map. `fua_SetActorIndex(ref, n)` (24154) gives it and takes it from its holder,
   0 clears; one out of range is refused with one warning a map (`ComputeIndexSet`). `ActorIndex(ref)` is
-  p-code 387 (`PCD_FUA_ACTORINDEX`, out of line in `ActorIndexOfTid`), and ACC calls it as
+  p-code 387 (`PCD_FUA_ACTORINDEX`; a ref resolves inline and call-free in `ActorIndexOfTid`, a TID out of line), and ACC calls it as
   `fua_ActorIndex` (24155); `fua_ActorByIndex(n)` (24156) gives the holder's reference. `FQ_INDEX, lo, hi`
   keeps actors whose index lies in `lo..hi`, `lo` alone when `hi` is left out (`ComputeIndexInRange`), in
   queries and trace rules alike.
@@ -55,10 +55,13 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
   number with no generation to check, by the stand-in rule a script's activator follows, and never waits.
 - `fua_NamedExecuteRefs(script, refmask, a1..a4)` (24157) starts the script as `ACS_NamedExecuteAlways`
   does. A CLIENTSIDE script on a server goes as `FuaACSScriptExecuteRefs` with each `refmask` argument that is
-  a ref sent as its net ref; any other start passes the arguments unchanged. Below level 3 one command goes to
-  every client; at it each client is sent a ref only for an actor it holds or one under a second old, whose
-  enter may be in flight (`ComputeNetRefSent`); clients sent the same arguments share one built command
-  (`ComputeSentGroup`), so the server's send stays at a broadcast's cost (spec B7). A client turns each into
+  a ref sent as its net id and generation in two variable-length fields (`ComputeSentArgField`), the mask as
+  four bits, the line plus one so no line costs two bits, and no map number (always this map): a call with
+  three refs to low ids is 12 bytes against `ACSScriptExecute`'s 24. Any other start passes the arguments
+  unchanged. Below level 3, or when every ref's actor is under a second old (its enter may be in flight), one
+  command goes to every client; otherwise each client is sent a ref only for an actor it holds
+  (`ComputeNetRefNeedsCheck`, `ComputeNetRefSent`), and clients sent the same arguments share one built
+  command (`ComputeSentGroup`), so the server's send stays at a broadcast's cost (spec B7). A client turns each into
   its own ref, waiting up to the early call bounds for a mirror yet to enter (`DeferUntilReady`,
   `ComputeNetRefFate`).
 - A player's reserved net id keeps generation 0 in the id list, so its net refs carry the server's count of

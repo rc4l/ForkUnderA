@@ -61,7 +61,7 @@ bool SetActorIndex(AActor *actor, int n)
 	}
 }
 
-int ActorIndexOfTid(int tid, AActor *activator)
+int ActorIndexOfTidSearch(int tid, AActor *activator)
 {
 	const AActor *actor = ActorOfTidArg(tid, activator);
 	return actor != NULL ? actor->fua_index : 0;

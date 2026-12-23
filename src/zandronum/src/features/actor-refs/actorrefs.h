@@ -30,8 +30,19 @@ inline AActor *ActorOfTidArg(int tid, AActor *defactor)
 	return iterator.Next();
 }
 
-// [Doruk-Aksoy] The index PCD_FUA_ACTORINDEX and fua_ActorIndex give, 0 for none, out of line so the interpreter loop holds no lookup.
-int ActorIndexOfTid(int tid, AActor *activator);
+// [Doruk-Aksoy] The index a TID argument that is no reference names, out of line so the interpreter loop holds no TID search.
+int ActorIndexOfTidSearch(int tid, AActor *activator);
+
+// [Doruk-Aksoy] The index PCD_FUA_ACTORINDEX and fua_ActorIndex give, 0 for none; MSVC keeps it one call-free function for a reference, as the interpreter takes no more inlining.
+inline int ActorIndexOfTid(int tid, AActor *activator)
+{
+	if (ComputeIsRef(tid))
+	{
+		const AActor *actor = ActorOfRef(tid);
+		return actor != NULL ? actor->fua_index : 0;
+	}
+	return ActorIndexOfTidSearch(tid, activator);
+}
 
 // [Doruk-Aksoy] The reference PCD_FUA_ACTIVATORREF pushes, out of line so the interpreter loop holds no inline lookup.
 int32_t ActivatorRefOf(AActor *activator);
