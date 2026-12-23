@@ -146,6 +146,9 @@ extern unsigned long long g_applyDeltaRaw;
 //
 void zx::netsnapshot::OnSnapshot( BYTESTREAM_s * pByteStream )
 {
+	// [Kaori-Chani] Any snapshot, refused or not, is new input, so GhostFrame's next run isn't
+	// skipped.
+	BumpGhostInput( );
 	static TArray< BYTE > s_payload;
 
 	const int frame = pByteStream->ReadLong( );

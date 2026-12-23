@@ -14,6 +14,7 @@ export const SPECIAL = Object.freeze({
   Floor_RaiseByValue: 23,
   Ceiling_LowerByValue: 40,
   Ceiling_RaiseByValue: 41,
+  Ceiling_CrushAndRaise: 42,
   Ceiling_Waggle: 38,
   Floor_Waggle: 138,
   Scroll_Wall: 52,

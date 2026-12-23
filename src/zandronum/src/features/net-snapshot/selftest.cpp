@@ -321,6 +321,8 @@ DEV_MODE_CCMD(fua_snap_selftest)
 	SelfTestBlocksReset();
 	unsigned int failures = RunFormatSelfTests();
 	failures += RunSelfTests(bDump);
+	// [Kaori-Chani] The writers GhostFrame's skip needs to bump the ghost-input stamp.
+	failures += RunGhostInputSelfTests();
 
 	// Blocks name themselves as they run, so one skipped at runtime (the
 	// ghost-table tests refuse a live table) is simply absent from the list.

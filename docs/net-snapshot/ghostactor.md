@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp
 
 ## Responsibility
 
@@ -140,9 +140,13 @@ rather than the previous frame's:
    The pose of an extrapolated ghost stops at
    the first line that blocks it along its path, a body of the mirror's own radius and height with
    its own flags (`ghost_StopWords`; `ghost_WallStop`, its swept box walked once per record, or
-   again when its flag words change or a plane or polyobject moved, `ghost_PlanesMoved`, once a
-   tic; `ghost_LineBlocks` reads the opening with the mirror at the contact's height and the
-   server missile's flags), except a class that
+   again when its flag words change, a polyobject moved, or a sector's floor or ceiling moved within
+   the box its sweep read planes in (`ComputeTraceBox`), which `ghost_PlanesMoved` matches once a
+   tic against the moved sectors' boxes, with those of the sectors their 3D floors, 3D midtextures
+   and height transfers stand in, kept for the last 8 plane-move tics (`ComputeMovesMeet`;
+   `fua_csnap_planelocal`, dev mode, off walks every trace on any move); `ghost_LineBlocks` reads
+   the opening with the mirror at the contact's height and the server missile's flags), except a
+   class that
    burrows walls (`FUAF_CANBURROWWALLS`), as the server's missile goes through, unless
    features/burrow, asked once a record through the hook `burrow.cpp` installs with
    `SetMirrorStopsAhead`, says the flight meets a face the server's stops at (refused, too thick, its
@@ -151,7 +155,14 @@ rather than the previous frame's:
    server's missile would stop at (`ghost_ThingStop`), the nearest in its swept box, walked once a
    tic and met again each frame, and where its box first touches the floor or ceiling its box finds
    at a tic's end, as `P_FindFloorCeiling` finds them, step-ups and 3D floors included
-   (`ghost_PlaneStop`, once a record), as #628 ends the server's; every pose then passes through
+   (`ghost_PlaneStop`, once a record), as #628 ends the server's. A record that only carries on
+   along the path, its velocity, straight arc, flags, wire missile bits and size unchanged and its
+   origin whole tics along within `fua_csnap_wallreuse` units on each axis, reuses the stops moved
+   back by the path gone, up to 4 tics, after a full sweep that looked a tic past that lead and
+   found its path widened by the tolerance near no line but the solid one it stops at, so a graze,
+   a clipped corner or a step edge always sweeps in full and in open flight the error stays within
+   the wire's own rounding; a class that burrows always sweeps. One that can't stop at an actor
+   skips the tic's scan for one. Every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
    names (remote players by default); and an extrapolated one's descent is clamped to the floor and
    its rise to the ceiling, a projectile's to its box's at its step along the path
@@ -174,10 +185,11 @@ rather than the previous frame's:
    mirror's size (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`); `ghost_WallStop` walks the lines
    once a record and `ghost_LineBlocks` reads their flags, the opening and the railing hack. For a
    projectile `ghost_ThingScan` walks the box's actors once a tic, and `ghost_StopperAgain` meets
-   the one it stopped at again each frame: `ghost_ThingStops` reads their flags and its own into
-   `ComputeThingStops`, with its shooter's allies (`ghost_Allies`, `ComputeAlliesPass`), sticky's
-   one body (`SetOneBody`) and an override (`ComputeOverridesMissileHit`), and `ghost_ThingStop`
-   their hit shapes into `ComputeThingContact`; `ghost_PlaneStop` steps the arc a tic at a time,
+   the one it stopped at again each frame: `ghost_ThingStop` reads their hit shapes into
+   `ComputeThingContact` and, only for one the path meets nearer than the best so far,
+   `ghost_ThingStops` their flags and its own into `ComputeThingStops`, with its shooter's allies
+   (`ghost_Allies`, `ComputeAlliesPass`), sticky's one body (`SetOneBody`) and an override
+   (`ComputeOverridesMissileHit`); `ghost_PlaneStop` steps the arc a tic at a time,
    the box's planes at each step's end read by `ghost_BoxPlanes`, into `ComputePlaneStop`;
    `ComputeNearerStop` takes the nearer stop. `boxplane_compute` counts the steps
    (`ComputePlaneSteps`), the plane a clamp holds a pose to (`ComputeClampPlane`) and the reads'
@@ -197,7 +209,12 @@ rather than the previous frame's:
     later covers its own window.
 
 `GhostFoldApplied` is the fold on the packet clock, called once for each payload applied: the state
-it leaves is what the frame's own folds are taken from.
+it leaves is what the frame's own folds are taken from. A held exit's pose is the same at any moment
+once its ghost has entered (`ComputeHeldSampleKeeps`), so its fold at the frame's moment reuses the
+tic's end sample instead of sampling again, and the clock line's age counts no longer include those
+second samples. `fua_csnap_heldcheck` (dev mode, off) samples again anyway and counts the mirrors
+whose two folds, at the frame's moment or on to the tic's end, would draw them elsewhere, in the
+`[snap] held frames` line; it should read 0.
 
 ## Appearance and local animation
 
@@ -207,10 +224,30 @@ advancing by the mirror clock's tics since its last visit, at most 8 for each fr
 low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with action functions
 skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_RunsAhead`, a
 setter of told user variables among them) on a tic past the newest snapshot's, or past a new
-record's entry, and owes the tics it held (A14).
+record's entry, and owes the tics it held (A14). A record set in the same visit ages the state to
+its told tic and moves the walk's clock there, so the mirror then owes only the clock's tics past
+it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it.
+Within a tic a visited mirror advances only for a record, an enter or an event since the last run,
+as a new mirror, or for tics its last advance held (A14), which the next frame pays as it did when
+every frame's pass was full (`ComputeAnimDue`, `PassTouchedRecord`); the rest keep their clock,
+which the tic's run catches up, so a packet's pass steps only the mirrors it brought something new.
+`fua_csnap_packetanim` (dev mode, off) advances every visit, as before. Each id's ring sits in a
+dense slot (`ms_RingOf`), kept at its address, and a ring an id lets go is reused.
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
+A standing FAR mirror it would skip is skipped at the loop's top, before its sample, while the
+camera is still past the far band's inner edge from where the mirror was last drawn
+(`ComputeFarSkipsEarly`), all of it read from the mirror's hot record (`GhostHot`), never from the
+mirror's actor, whose scattered reads were most of the check's cost. A player's, a solid one, one
+within `fua_csnap_collide_dist`'s band of the body, and every one while `fua_csnap_missileprobe` is
+on go on to the sample and the later test. What the earlier skip leaves to the mirror's next
+refresh, at most its off tic: a class change's remake; a move or a change of solidity a script or
+a command made since the last pass that took its tier, which the record holds from then; its
+target's resolution; its carried values (health, TID, friendliness, burrowing, death entry, flags,
+size, floor clip); a corpse's life flags and its link; a promotion out of FAR by its own move; and
+the sampler's census and jump log, which see it once a refresh. A new occupant's mirror is remade
+before the loop.
 The mirror clock runs on the client's tics, held from the newest server tic told (A14) to 4 past
 it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. A new
 mirror in the state the wire names takes the wire's remaining tics (`ComputeNewMirrorTics`), as a
@@ -589,6 +626,158 @@ an event a window total.
   monster looks idle that it is not awake on the server. Its wire and shown frames differ when local
   animation ran ahead or a resync picked the wrong sequence.
 
+## Timing the ghost frame
+
+In a diagnostics build with `fua_telemetry` on, each of `GhostFrame`'s passes is timed under
+`ghost/`, inside the fill's `copy/ghost_frame`: `ghost/slide` and `ghost/planes` (once a tic),
+`ghost/held_leaves`, `ghost/remake`, `ghost/mirrors` (the loop over present ghosts),
+`ghost/players` (the remote players' and hidden legacy copies' follow, once a tic),
+`ghost/forget_loops`, `ghost/destroy`, `ghost/keep_shown`, `ghost/had_mirror`, `ghost/posed`,
+`ghost/sounds` and `ghost/report`. A zone per mirror would cost as much as the loop's lighter
+parts, so the loop times one mirror in 16, rotating with the run, through its parts, and adds each
+part's time 16 times over:
+- `ghost/seg_farcheck`: the earlier far skip's check;
+- `ghost/seg_sample`: the sample and the excluded-player test;
+- `ghost/seg_create`: a class change and a new mirror;
+- `ghost/seg_preskip`: the target, solidity and carried flags, up to the tier and the far skip,
+  where a far mirror off its phase stops being timed;
+- `ghost/seg_place`: the sum of its six parts, each a counter of its own: `ghost/seg_place_tier`
+  (the tier and the far skip), `ghost/seg_place_wall` (the wall clamp, itself the sum of
+  `ghost/seg_place_wall_keep`, the flag words, their summary and the record's comparison,
+  `ghost/seg_place_wall_sweep`, a full sweep or a reuse, `ghost/seg_place_wall_things`, the
+  actors' walk or the stopper met again, and `ghost/seg_place_wall_clamp`, the stop's arithmetic,
+  all an unextrapolated mirror pays), `ghost/seg_place_smooth` (smoothing),
+  `ghost/seg_place_planes` (the plane clamps), `ghost/seg_place_slide` (the slide, the anchored
+  start and a higher feature's pose) and `ghost/seg_place_relink`;
+- `ghost/seg_looks`: the tic's looks, angles and velocity;
+- `ghost/seg_anim`: the frame, the catch-up and local animation;
+- `ghost/seg_show`: the told sprite and looks, the legacy hide, effects, misc bits and crouch.
+
+Each part first loses its marks' own cost, which would weigh most on the small parts: a run times
+64 empty marks back to back between two clock reads and divides the span among them, as a clock
+whose tick outlasts one mark reads most single marks as nothing (`ComputeMarkCostNs`); each part
+loses that once a mark (`ComputeSegNs`), and `ghost/seg_bias` is what came off, scaled 16 times
+over with them: the corrected parts come to about `ghost/mirrors`, and adding it overshoots.
+
+Counts sit beside them: `ghost/far_skips` (`ghost/early_far_skips` of them before the sample),
+`ghost/ring_mirrors` (mirrors with an animation ring), `ghost/relinks` (mirrors moved and linked
+again), `ghost/wall_traced` (mirrors the wall clamp traced), `ghost/wall_sweeps` and
+`ghost/wall_reuses` (records whose stops were swept in full or reused),
+`ghost/wall_things_seen` and `ghost/wall_things_met` (the actors a projectile's scans found in
+their boxes, and those of them its path meets, which alone have their flags read),
+`ghost/touched_ids` (the distinct ids touched since the last run, `TakePassTouched`),
+`ghost/touched_records`, `ghost/touched_events`, `ghost/touched_enters`, `ghost/touched_leaves`
+and `ghost/touched_commands` (those of them each kind touched), `ghost/partial_visits` (a packet
+pass's visits), `ghost/anim_held` (the visits whose animation waited for the tic),
+`ghost/tic_idle` (a tic fill's visits past the far skips to a resting mirror, `ComputeTicIdle`: no
+record, event or enter since the last run, not drifting, standing where it stood and no frame
+change due; it only counts, sizing what a tic fill skipping them would save, and the `[snap] packet
+passes` line gives it against those visits), `ghost/touched_far_skips` (the ids touched since the
+last run that a far skip passed over, before its sample or after it, which wait for a later pass),
+`ghost/held_unpaid` (on a run within the tic, the tics a mirror's advance held (A14) on an earlier
+run that this one didn't pay, which are owed to the next frame, leaving out a mirror a far skip or a
+missing sample passed over whole, and one whose ghost left, which runs nothing while its leave holds
+(B.21) and whose tics go with it; counted on each such run, so a tic left unpaid over five reads 5,
+and the `[snap] packet passes` line names the window's first such mirror, its class and tics, and
+whether the run visited it),
+and, since the last run, `ghost/shown_lookups` (`g_shown`'s) and `ghost/walk_steps` (the states
+animation advances entered). `fua_capture` writes each counter a frame.
+
+## The nothing-new skip
+
+`GhostFrame` runs on every fill, and a client fills on each tic and on each packet that reaches it.
+A run at the gametic of the last full one, with no new input since, would pose every mirror as that
+run did, so it runs only the tail (`ghost_FrameTail`): what rides a mirror onto its pose, the point
+sounds and the report. Its mirrors are then as a frame with no fill leaves them. A recording
+(`fua_csnap_record`) turns the skip off, so it keeps every frame, and so does `fua_csnap_noskip`, to
+measure the skip against. The `[snap] ghostframe` line counts the passes with nothing new and those
+of them skipped, its per-fill figures being the full runs'.
+
+The key is the gametic and `GhostInputStamp`, which `BumpGhostInput` raises, both unchanged since
+the last full run (`ComputeGhostNothingNew`). What a tic writes (the
+playsim, client scripts, `RunEarlyCalls`, `RegisterMirrorEffects`, the local body's moves) is
+covered by the gametic, so only writers outside a tic need a decision, and outside one the network
+reaches the module through `cl_main.cpp`, `cl_demo.cpp` and `cl_pred.cpp`. Each net-snapshot
+function they call is in one of the two lists below: `tools/snapshot/ghostinput_check.py` fails one
+in neither, and a writer in the first whose body never calls `BumpGhostInput`.
+
+The writers that bump the stamp:
+- `OnSnapshot`: the payload, its sinks, the stream resets and the mover datagram, a snapshot
+  refused at its size or stamp too.
+- `ResolveThroughMirror`: every legacy command naming an actor but the sound ones
+  (`ghost_SoundCommand`). It is where a legacy command reaches a mirror: a stick and
+  `SetThingProperty`, which the stick's pose hook reads each fill, a model text, and the stand-ins,
+  among them a camera, whose actor the tiers and the cull read.
+- `CosmeticEvents`: its spawns are client actors `GhostFrame` doesn't read, but its datagram is
+  rare, so the bump costs nothing.
+- `LevelUnloaded`, `ResetMapStamp`, `AnchorMapStamp`, `SetMapFrame`: the local resets.
+- `GhostClearAll`: the mirrors cleared, which the next full run makes again.
+
+The inputs whose effect waits at most for the next run, about a frame in a split tic:
+- `OnSnapSound`: a sound played at its mirror at once, or a point sound kept for
+  `ghost_AttachPointSounds`, which a skipped run runs too.
+- `OnDoorSound`, `OnFloorSound`, `OnMoverSound`, `OnSoundTable`: sector sounds and the sound
+  table, none of which `GhostFrame` reads.
+- `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume`, `KeepSoundPitch`, `KeepModelText`,
+  `TakeSectorSkybox`, `TakeDefaultSkybox`: kept loops, models and skybox planes, read only as a
+  mirror is made, which takes a payload; a standing mirror takes the command's change itself.
+- `DeferUntilMirror`, `DeferUntilMirrorFor`: the queue `RunEarlyCalls` runs on the tic.
+- `MoverEvictForWaggle`, `MoverForgetResetCount`, `MoverForgetServerGate`, `MoverInReset`,
+  `MoverInstallSinks`, `MoverLegacyStandsAside`, `MoverMadeByLegacy`, `MoverResetEnd`,
+  `MoverSetResetCount`, `MoverSetServerGate`, `MoverSkipsMidtexY`, `MoverSkipsPlaneWrite`,
+  `DestroySectorMovers`, `SpecialApplyJoinState`, `SpecialClearForFullUpdate`,
+  `SpecialCountPointPusher`, `SpecialCountScroller`, `OwnsPoly`, `PolyCountSuppressed`,
+  `TracePlaneWrite`: planes, polyobjects and their specials, which `GhostFrame` reads once a tic
+  (`ghost_PlanesMoved`), and the map reset the smoothing restarts at.
+- `ActorForNetID`, `CensusScope`, `LocalPredArrival`, `LocalPredError`, `LocalPredInstall`,
+  `LocalPredLegacyWrote`, `LocalPredReset`, `LocalPredSample`, `LocalPredStamp`, `LocalPredVisit`,
+  `NoteServerPuff`, `RespawnBehindMirror`, `StopMirrorSounds`, `ServerPlaysActorSound`: a lookup,
+  timing, prediction, puffs, sounds and fog, none of whose state `GhostFrame` reads.
+- `GhostsFromNetwork`: the mirrors turned on wait as a setting does; turned off, they are cleared
+  through `GhostClearAll`.
+- Legacy actor spawns and removals at parse: read for a target, a rider and a hidden copy.
+- The local player's legacy corrections at parse: the tiers, the cull and the solidity test use
+  the body's last place.
+- The wall clock and the frame's place in its tic: held leaves' ends, quiet samples, fades and the
+  start that draws a fold at the frame's moment, which a frame with no fill leaves as they were.
+- Settings: they take effect at the next run.
+
+## The packet pass
+
+A run at the last run's gametic, one a packet made due, visits only what changed since
+(`ComputeGhostPartial`): the ids `TakePassTouched` holds (a record on a present ghost, an event of
+any kind, an enter, a leave, and a legacy command that reached a mirror, `NotePassCommand`), then
+the mirrors whose drawn place moved within the tic at their last visit, which a frame's fold or an
+extrapolation moves while a slid or settled one stands (`ghost_NoteDrift`), the ids whose mirror the
+held leaves' end or a remake took before the loop, for the new one, and the mirrors an advance left
+holding tics (the held list), whose tics the next frame pays. Every other mirror is as a frame with
+no fill leaves it. Its animation and fades, on the mirror clock, catch up at its next visit as a far
+mirror's do, so a packet no longer steps every animating mirror. The passes before and after the
+loop run as before: held leaves, remakes, the destroy pass and what was shown.
+
+A run is full on a new tic or a new tic's end (the clock's tic, which moves on while the game
+waits), after a reset, a join, a map's frame, an unload or a cleared table (`BumpGhostFull`,
+`GhostFullStamp`), when the smoothing starts over, while recording, and when the camera is a mirror
+or another actor than the last run's, as the tiers and the cull read it. The bumps of that stamp,
+and a mirror's leave, also start the drifting and held lists over (`ghost_ClearPassLists`,
+`ms_Forget`). `fua_csnap_fullpass` (dev mode, off) runs every pass in full. `fua_csnap_passcheck`
+(dev mode, off) runs each packet pass and then the full one over the same mirrors, and counts in the
+`[snap] packet passes` line the mirrors the two drew otherwise, by pose, anchored start and looks
+(state, sprite, frame, alpha), apart from looks that only wait on an unvisited mirror whose clock
+the full round moved, which only `fua_csnap_packetanim` allows; nor held tics the packet pass left
+(A14), which the full round's second visit pays a frame early, counted apart when only the state
+differs and the tics the full round paid and those it still holds make them up, any it still holds
+no more than the clock's tics past the confirmed tic and with no record set, as its walk holds again
+at the first action state past that tic (`ComputeCheckHeldPaid`); the first counts should read 0. A
+mirror only one of the two rounds has counts in all three. The line tells the window's first such
+mirror after its id (`ComputePassCheckText`): its class, the parts that differed or that one round
+alone had it, whether the packet pass visited it and why (touched, drifting, remade, held), its tier
+as the pass left it, whether the full round set it a record, and its held tics: those the packet
+pass left it holding, those the full round paid and still holds, and the mirror clock's tics past
+the confirmed tic (the newest told's less one), which a second advance in the same frame can't pay
+past, and where the walk's own clock (its ring's) stood as the full round began, past the confirmed
+tic and past the mirror's tic.
+
 ## The missile probe
 
 `fua_csnap_missileprobe` (dev mode, off) follows each missile mirror, one with `MF_MISSILE` or of a
@@ -642,8 +831,11 @@ place, and `ComputeProbeStopsText`, `ComputeProbeStopText`, `ComputeProbeGravity
 
 Per id, for the whole id space and allocated on first use: the mirror pointer (`g_mirror`) with the
 compact list of ids that have one (`g_mirrorIds`) and each mirror's id read back from its pointer
-(`g_mirrorIdOf`), the tier, the last synced state, the hard-resync
-frame, the event sequence seen, the animation tic, the smoothing state (`SnapSmooth`), the cached
+(`g_mirrorIdOf`), the hot record (`GhostHot`: the tier, the animation's tic and frame, and where
+the mirror stood and whether solid, written with its tier and again at a full visit's end, which
+the far skip reads in place of the actor), the last synced state, the hard-resync frame, the event
+sequence seen, the smoothing state
+(`SnapSmooth`), the cached
 wall trace (`GhostWallTrace`), the hidden legacy copy and the flags added to it, the property set
 held for the id (`g_ghostProps`), and the loop census's shadow (`GhostShadow`). Beside them: the
 mirror-spawn rings (`MsRing`, by id, for spawner classes only), the blend-flagged mirrors' kept
@@ -778,8 +970,12 @@ Property sets: `PropsKept`, `PropsStats`, above.
 The report:
 - `GhostReportNow`: the report at once with its counts cleared, for the fuzzer.
 - `CensusScope` (`ESnapCensusPhase`): times one call into the `[snap] ghostframe` and predict
-  lines' window totals, a line at each site. The frame's sim and render come from
-  `features/framephase` instead, which already times them, and the tics run from the gametic.
+  lines' window totals, a line at each site. The ghostframe line's sim and display are the window's
+  growth in telemetry's `phase/sim` and `phase/display` totals, which features/framephase feeds
+  with every frame's time, in ms a second: a fill's work in a tic (`FillMap` from `AfterTic`)
+  counts once, inside the sim. A public build keeps no totals and says `untimed`, as the first
+  window does. The tics run come from the gametic, and `runs` is `GhostFrame`'s full runs a tic,
+  beside its passes with nothing new (`nothing new`) and those of them skipped (`skipped`).
 - The denominator of every `/f` on those lines, and of `fills/5s`, is a render-copy fill:
   `GhostFrame` runs from gamecopy's `FillNow`, not once a drawn frame as it does on ZanZan from
   `D_Display`, so none of them is a frame rate and a frame rate comes from `vid_fps`.
@@ -906,11 +1102,18 @@ The wall clamp (`computation/wall_compute.h`):
   box already overlaps at the origin, which counts only there.
 - `ComputeSweptBox`: the box the path's box sweeps over a stretch of it, whose lines and actors are
   walked a block's length at a time, as the server's missile finds them by its box.
+  `ComputeTraceBox`: the box a sweep read planes in, its widened path's out to the trace or to the
+  last tic step's end, a unit wider, which a later plane move is matched against.
   `ComputeNearerStop`: the nearer of two stops, the lines', the actors' or the planes'.
   `ComputePlaneStop`: where a tic's step first carries the box onto a plane, by plane-impact's
   `ComputeContactBack` on its gap to the plane at the step's ends. `ComputeStopperWalk`
   (`SnapStopperWalk`): whether a frame walks the actors, on a new record or tic, or meets the one it
   stops at again.
+- `ComputeSweepCapMS`: the cap a full sweep looks to, the reuse's lead past the pose's.
+  `ComputeCorridorTouches`: whether a path's box, widened, touches a line along it.
+  `ComputeCorridorClean`: whether that left nothing near but the solid stop, so the stops may be
+  reused. `ComputeWallContinues`: the whole tics a record's origin lies along the swept path within
+  the tolerance. `ComputeStopShift`: a stop moved back by the path gone, or passed.
 - `ComputeLineFlagsBlock` (`SnapLineFlags`, `SnapBodyFlags`): whether a two-sided line's flags stop
   the body, and whether it is a railing. `ComputeOpeningBlocks`: whether the opening does.
 - `ComputeThingStops` (`SnapThingHit`): whether a projectile stops at an actor in its path, by
@@ -939,6 +1142,11 @@ The box planes (`computation/boxplane_compute.h`):
   total and its worst frame, which the `[snap] extrap clamps` line reports.
 - `ComputeKeptMoved`: whether a plane's height or a polyobject's place moved from the value kept,
   which the tic's scan for moved planes keeps.
+- `ComputeMovedBoxAdd` (`SnapMovedBoxes`): adds a moved sector's box to a plane-move tic's, merged
+  into the kept box it grows least once `SNAP_MOVED_BOXES` (8) are kept.
+- `ComputeMovesMeet`: whether a plane-move tic since a trace was walked touched the box its sweep
+  read planes in, moved the whole map (a polyobject's move), or is older than the
+  `SNAP_MOVED_GENS` (8) kept, which walks it again.
 
 The teleport (`computation/teleport_compute.h`):
 
@@ -961,8 +1169,17 @@ its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in N to
 0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
 `fua_csnap_missileprobe` (off; the missile probe), `fua_csnap_leavelog` (off; a log line for each
 mirror whose ghost leaves, held or not, and each one dropped, with its newest record and how a hold
-ended). Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe` and
-`fua_csnap_leavelog` are dev-mode tools; the rest set how the game looks, which is a player's choice
+ended), `fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_csnap_wallreuse`
+(1 unit, up to 8, that a record may stray from the path last swept and reuse its stops; 0 sweeps
+every record in full), `fua_csnap_heldcheck` (off; held frames checked against a second sample),
+`fua_csnap_fullpass` (off; every packet pass run in full), `fua_csnap_passcheck` (off; each packet
+pass checked against a full one), `fua_csnap_packetanim` (off; animation advanced on every pass),
+`fua_csnap_planelocal` (on; a plane move walks again only the traces whose sweep read planes where
+it moved; off, every trace on any move).
+Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe`,
+`fua_csnap_leavelog`, `fua_csnap_noskip`, `fua_csnap_wallreuse`, `fua_csnap_heldcheck`,
+`fua_csnap_fullpass`, `fua_csnap_passcheck`, `fua_csnap_packetanim` and `fua_csnap_planelocal` are
+dev-mode tools; the rest set how the game looks, which is a player's choice
 on any server. Stock's `nomonsterinterpolation` draws a walking
 monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
 both.
@@ -1074,8 +1291,17 @@ cosmetic spawn, first tick and destroy, and declares `CatchUpHoldsSound`, which 
 
 ## Tests
 
-No self-test block for the mirrors: they need a level. The seven units are GoogleTest files under
-the 100% line gate:
+No self-test block for the mirrors: they need a level. The nothing-new skip has three checks:
+`fua_snap_selftest`'s ghost-input stamp block calls each writer that bumps the stamp, with inputs
+that change nothing else, and fails one the stamp didn't move for, or a sound command that would
+move it; `tools/snapshot/ghostinput_check.py` (with its own tests) holds the client's calls to the
+two lists; and the lane `tools/fuactl/scenarios/netsplitskip.mjs` splits each tic at the server
+(`fua_snap_debug_chunkdelay`) and alternates the client between `fua_csnap_noskip` on and off,
+reading the passes with nothing new run with it on and skipped with it off, `ghostMS` a tic lower.
+The lane `tools/fuactl/scenarios/netplanewalk.mjs` fires slow missiles down six lanes, one over a
+lift, with a lift and a crusher moving in a room apart, and alternates `fua_csnap_planelocal`: the
+walks for a moved plane a tic with it on must stay under a quarter of those with it off.
+The ten units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
   gravity counted once a mirror, the law bits either way; flight records read straight, off-class
@@ -1101,10 +1327,14 @@ the 100% line gate:
 - `computation/wall_compute_test.cpp`: the wall sweep (a long wall, a jamb passed, a segment's edge
   and miss, a reversed, slanted or zero-length segment), the path and contact, and the line and
   opening tests. One branch is never taken: a projectile reaches the line's projectile test only
-  when that flag is set.
+  when that flag is set. The reuse: the sweep's lead, the widened corridor beside, across, past
+  and behind the path, a clean sweep's cases, a record whole tics along or off the path, past the
+  lead, slower than the tolerance or behind, a stop moved back or passed, and the box a sweep read
+  planes in, out to its trace or its last tic step.
 - `computation/boxplane_compute_test.cpp`: a path's steps, the floor and ceiling a clamp holds a
   pose to (no steps, a step-up, past the last step, a slope, the centre's held past the box's),
-  a window's reads and worst frame, and a kept value that moves.
+  a window's reads and worst frame, a kept value that moves, a moved box kept then merged where it
+  grows least, and a plane move meeting a trace's box only where it touches.
 - `computation/teleport_compute_test.cpp`: a teleport sending always, a script's move sending
   unless it continues a series, a position reaching the teleport on its tic, and a pair splitting
   only across it.
@@ -1127,12 +1357,17 @@ the 100% line gate:
   zero-tic and held states, each verdict, the age's cap and a negative age, a loop's tie, and the
   entry walk's landing. The appearance walk lands round a loop, ends, holds, hits its bound and
   flags a random state; a Fast or Slow state walks its own tics where the skill leaves it, and its
-  scaled tics where not.
+  scaled tics where not. The rotor's skips, before the sample and after it, the nothing-new
+  test, the packet pass's and the animation's each take every input's edge.
+- `computation/segtime_compute_test.cpp`: an empty mark's cost as its run's span over its marks,
+  across a tick coarser than one, nothing for no marks or a span below 0; a part losing its marks'
+  cost, never below 0.
 
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]
 mirror spawns`, `[snap] cosmetic events`, `[snap] point sounds`, `[snap] extrap clamps`, `[snap]
-properties`, `[snap] smoothing`, `[snap] smoothing by kind` and `[snap] shots` lines report what the
+held frames`, `[snap] packet passes`, `[snap] properties`, `[snap] smoothing`, `[snap] smoothing
+by kind` and `[snap] shots` lines report what the
 mirrors did,
 and `fua_csnap_ghostinfo` separates a ghost the server is not updating from one this client is not
 drawing.

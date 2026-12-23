@@ -135,6 +135,13 @@ jobs:
       - name: Snapshot guide against the code
         run: python3 tools/snapshot/doccheck.py
 
+      # [Kaori-Chani] GhostFrame's nothing-new skip against the client's calls into the module: a
+      # call in neither of ghostactor.md's lists fails, as does a bumped writer that never bumps.
+      - name: Snapshot ghost-input stamp
+        run: |
+          python3 tools/snapshot/ghostinput_check_test.py
+          python3 tools/snapshot/ghostinput_check.py
+
       # [Kaori-Chani] The offline readers against the header they read, and over the committed
       # reference: a format change that misses tools/snapshot/ fails here, not in a reader.
       - name: Snapshot offline readers
