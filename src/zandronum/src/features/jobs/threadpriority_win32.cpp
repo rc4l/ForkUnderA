@@ -3,6 +3,8 @@
 
 #include "features/jobs/threadpriority.h"
 
+#include <cstdint>
+
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -17,6 +19,11 @@ void RaiseThisThread()
 void LowerThisThread()
 {
 	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+}
+
+void PinThisThread(uint64_t mask)
+{
+	if (mask != 0) SetThreadAffinityMask(GetCurrentThread(), (DWORD_PTR)mask);
 }
 
 }} // namespace zx::jobs

@@ -53,7 +53,8 @@ test("light changes the table carries pass, and no tic, no change or records sen
   assert.equal(judgeLightTableSends("x", { shading: 8, sent: 0, tics: 280 }).failed, 0);
   assert.match(judgeLightTableSends("x", { shading: 8, sent: 0, tics: 0 }).line, /no tic ran/);
   assert.match(judgeLightTableSends("x", { shading: 0, sent: 0, tics: 280 }).line, /did not change/);
-  assert.match(judgeLightTableSends("x", { shading: 8, sent: 30, tics: 280 }).line, /30\.0 surface records sent a frame/);
+  assert.match(judgeLightTableSends("x", { shading: 8, sent: 30, tics: 280 }).line, /30\.00 surface records sent a frame/);
+  assert.equal(judgeLightTableSends("x", { shading: 8, sent: 0.1, tics: 280 }).failed, 1, "the fewest the spare words' garbage sent");
   assert.equal(judgeLightTableSends("x", { shading: 8, sent: SENT_CEILING, tics: 280 }).failed, 0);
 });
 

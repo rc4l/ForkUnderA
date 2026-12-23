@@ -333,6 +333,7 @@ static bool SegOwnsItsSide(int segIndex)
 // [rc4l] Where the 3D floor faces live, above the parts. A sidedef with more slabs than this keeps
 // as many as fit, which is a missing face on one wall rather than a wrong one everywhere.
 static const int kFFSlot0 = 3 * kBandsPerPart;
+static_assert(kSideTop == side_t::top && kSideMid == side_t::mid && kSideBottom == side_t::bottom, "[Doruk-Aksoy] the compute's side parts are side_t's");
 // [rc4l] The last slot holds the fog boundary sheet, so the slabs take the rest.
 static const int kFogSheetSlot = kMaxMapPieces - 1;
 static const int kMaxFFBlocks = kFogSheetSlot - kFFSlot0;
@@ -565,7 +566,8 @@ static void BakeWallGlow(MeshPiece &mp, sector_t *sec, int lightLevel, unsigned 
 }
 
 // [rc4l] Where a wall's own light comes from for the sector light table, its front sector and sidedef, unless a height transfer lights it by where the view is or its texture is fullbright.
-static zx::levelmesh::SectorLightRef WallLightGuess(const seg_t *seg, zx::materials::MaterialRef material)
+// [Doruk-Aksoy] `which` is the sidedef part the piece draws, whose UDMF light_<part> goes into the side's light the table adds.
+static zx::levelmesh::SectorLightRef WallLightGuess(const seg_t *seg, int which, zx::materials::MaterialRef material)
 {
 	zx::levelmesh::SectorLightRef r;
 	if (seg == NULL || seg->frontsector == NULL || seg->sidedef == NULL) return r;
@@ -575,10 +577,9 @@ static zx::levelmesh::SectorLightRef WallLightGuess(const seg_t *seg, zx::materi
 	const side_t *side = seg->sidedef;
 	r.sector = (int)(front - sectors);
 	r.kind = zx::levelmesh::kSectorLitWall;
-	r.sideLight = side->rc.Light;
-	r.sideAbsolute = (side->rc.Flags & WALLF_ABSLIGHTING) != 0;
+	side->GetRcPartLight(which, r.sideLight, r.sideAbsolute);
 	r.sideLightFog = (side->rc.Flags & WALLF_LIGHT_FOG) != 0;
-	side->GetRcLightLevel(false, 0, false, &r.contrast);
+	side->GetRcLightLevel(false, 0, which, false, &r.contrast);
 	return r;
 }
 
@@ -594,11 +595,11 @@ static int ReshadeSegFromMap(int segIndex)
 	SegCache &sc = g_cache[segIndex];
 	if (sc.hasOwnLitPiece) { g_reshadeFF++; return -1; }   // [rc4l] its light is not in bandLight
 
-	zx::surfaces::DerivedWallLight dl;
+	zx::surfaces::DerivedWallLight lights3[kSideParts];
 	FColormap cmFrom;
 	// [rc4l] Owner first, since it is a table lookup and the light is not, and about 140 segs a tic on AOW03 are not owners.
 	if (!SegOwnsItsSide(segIndex)) { g_reshadeNotOwner++; return -1; }
-	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom)) { g_reshadeNoLight++; return -1; }
+	if (!zx::surfaces::BuildDerivedWallLights(seg, lights3, cmFrom)) { g_reshadeNoLight++; return -1; }
 
 	const TArray<lightlist_t> *lights;
 	const int nLights = BandLights(seg, lights);
@@ -612,6 +613,8 @@ static int ReshadeSegFromMap(int segIndex)
 		if (had == NULL || had->range.count == 0) { g_reshadeNoPiece++; return -1; }
 
 		// The band's light, by the same rule the bake uses -- see the band loop.
+		const int which = ComputeSlotSide(slot, kBandsPerPart, kFFSlot0);
+		const zx::surfaces::DerivedWallLight &dl = lights3[which];
 		int lightLevel = dl.lightLevel;
 		FColormap cm;
 		cm = cmFrom;
@@ -634,7 +637,7 @@ static int ReshadeSegFromMap(int segIndex)
 		const float savedAlpha = mp.alpha;
 		const int   savedBlend = mp.blendMode;
 		zx::levelmesh::CaptureLevelShadingFrom(lightLevel, dl.relLight + getExtraLight(), cm, mp, false,
-			band ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, mp.material));
+			band ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, which, mp.material));
 		BakeWallGlow(mp, zx::surfaces::WallFront(seg), lightLevel, cm.LightColor.d);
 		// AFTER CaptureShading, which clears baseTex and resets alpha and blend mode on the way past.
 		mp.baseTex    = savedBase;
@@ -857,13 +860,13 @@ int BakeSegFromMap(int segIndex)
 
 	SegCache &sc = g_cache[segIndex];
 
-	zx::surfaces::DerivedWallLight dl;
+	zx::surfaces::DerivedWallLight lights3[kSideParts];
 	FColormap cmFrom;
 	// One quad per sidedef -- see SegOwnsItsSide. Every other seg on it would build the same four
 	// corners again, in the same plane, and the two would stipple against each other.
 	if (!SegOwnsItsSide(segIndex)) return -1;
 	// [rc4l] A seg whose light cannot be derived keeps its ranges as they are; squashing them here is what put a hole in dbab01.
-	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom)) return -1;
+	if (!zx::surfaces::BuildDerivedWallLights(seg, lights3, cmFrom)) return -1;
 	sc.mapBaked = true;
 	RecordSideBaked(int(seg->sidedef - sides));
 
@@ -887,6 +890,8 @@ int BakeSegFromMap(int segIndex)
 	{
 		const int slot0 = part * kBandsPerPart;
 		const int partType = ComputePartRenderType(part, seg->backsector != NULL);
+		const int which = ComputeWallPartSide(part);
+		const zx::surfaces::DerivedWallLight &dl = lights3[which];
 
 		zx::surfaces::DerivedWallSpan d;
 		if (!zx::surfaces::BuildDerivedWallSpan(seg, partType, d))
@@ -970,7 +975,7 @@ int BakeSegFromMap(int segIndex)
 			if (bands[bi].lightEntry >= 0) cm.CopyLightColor(bands[bi].lightFrom);
 
 			zx::levelmesh::CaptureLevelShadingFrom(lightLevel, dl.relLight + getExtraLight(), cm, mp, false,
-				bands[bi].lightEntry >= 0 ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, d.material));
+				bands[bi].lightEntry >= 0 ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, which, d.material));
 			BakeWallGlow(mp, zx::surfaces::WallFront(seg), lightLevel, cm.LightColor.d);
 			// [rc4l] AFTER CaptureShading, which ends by clearing baseTex.
 			//
@@ -1017,6 +1022,8 @@ int BakeSegFromMap(int segIndex)
 	// ffblocks_compute, where it is tested against the cases GL's loop encodes.
 	// [rc4l] The faces themselves come from DerivedFFFaces, which the decals hang on too.
 	{
+		// [Doruk-Aksoy] Lit by the upper's light, as UZDoom lights DoFFloorBlocks.
+		const zx::surfaces::DerivedWallLight &dl = lights3[kSideTop];
 		FFFace faces[kMaxFFBlocks];
 		const int nb = DerivedFFFaces(seg, dl, faces, kMaxFFBlocks);
 		for (int bi = 0; bi < nb; bi++)
@@ -1142,7 +1149,8 @@ int BakeSegFromMap(int segIndex)
 	}
 
 	// [rc4l] ...and a fog boundary sheet where a fogged sector meets a clear one.
-	if (BakeFogSheet(seg, sc.pieces[kFogSheetSlot].range, dl, cmFrom)) { sc.hasOwnLitPiece = true; made++; }
+	// [Doruk-Aksoy] Lit by the middle's light, as UZDoom's DoMidTexture draws the fog boundary.
+	if (BakeFogSheet(seg, sc.pieces[kFogSheetSlot].range, lights3[kSideMid], cmFrom)) { sc.hasOwnLitPiece = true; made++; }
 	else MeshSquash(sc.pieces[kFogSheetSlot].range);
 
 	sc.bakedCount = kMaxMapPieces;

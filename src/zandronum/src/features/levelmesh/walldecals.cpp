@@ -134,11 +134,13 @@ void BuildWallDecals(const int *sideList, int count)
 		if (!mirror && LineDrawsNoWall(seg)) continue;
 		const int onMirror = mirror ? int(seg->linedef - lines) : -1;
 		// [rc4l] Lit as the bake lit the wall, which bakes none it cannot light.
-		zx::surfaces::DerivedWallLight dl;
+		zx::surfaces::DerivedWallLight lights3[kSideParts];
 		FColormap partColormap;
-		if (!zx::surfaces::BuildDerivedWallLight(seg, dl, partColormap)) continue;
+		if (!zx::surfaces::BuildDerivedWallLights(seg, lights3, partColormap)) continue;
 		for (int part = 0; part < kWallParts; part++)
 		{
+			// [Doruk-Aksoy] Each part in its own UDMF light, as the bake lights it.
+			const zx::surfaces::DerivedWallLight &dl = lights3[ComputeWallPartSide(part)];
 			zx::surfaces::DerivedWallSpan d;
 			bool twoSidedMiddle;
 			if (!DerivedPart(seg, part, d, twoSidedMiddle, mirror) || d.flood) continue;
@@ -157,6 +159,7 @@ void BuildWallDecals(const int *sideList, int count)
 		}
 		// [rc4l] ...and on each face the back sector's 3D floors put on this side, which GL draws with the plain walls unless the slab is fog, blends, or its texture is masked.
 		FFFace faces[kMaxFFFaces];
+		const zx::surfaces::DerivedWallLight &dl = lights3[kSideTop];
 		const int nf = DerivedFFFaces(seg, dl, faces, kMaxFFFaces);
 		for (int fi = 0; fi < nf; fi++)
 		{

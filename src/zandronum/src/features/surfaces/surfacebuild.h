@@ -105,7 +105,8 @@ sector_t *WallBack(const seg_t *seg);
 
 // [rc4l] Fills in the light and the colormap that goes with it, or false for a seg with a 3D floor light list, which splits a wall into bands and is the capture's business.
 // [Doruk-Aksoy] The colormap carries the wall's own sector's fog density, which a height transfer's control sector does not replace, as in UZDoom.
-bool BuildDerivedWallLight(const seg_t *seg, DerivedWallLight &out, FColormap &colormap);
+// [Doruk-Aksoy] One light per sidedef part (out[side_t::top], mid, bottom), each with its UDMF light_<part> applied.
+bool BuildDerivedWallLights(const seg_t *seg, DerivedWallLight out[3], FColormap &colormap);
 
 // renderType is a RENDERWALL_* value. Answers only for the three ordinary sidedef parts; anything
 // else -- a 3D floor face, a sky, a horizon -- returns false and keeps whatever the capture made.

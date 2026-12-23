@@ -22,6 +22,11 @@ void ComputeSkyNormal(const float zfloor[2], const float zceil[2], SkyWallQuad o
 	Span(out[1], false, -kLimit, -kLimit, zfloor[0], zfloor[1], true);
 }
 
+bool ComputeBackDrawsNoSky(bool noSkyDrawSpecial, bool sectorNoSkyWalls, bool lineNoSkyWalls)
+{
+	return noSkyDrawSpecial || sectorNoSkyWalls || lineNoSkyWalls;
+}
+
 bool ComputeSkyTop(const SkyTopIn &in, SkyWallQuad &out)
 {
 	if (in.frontSky)

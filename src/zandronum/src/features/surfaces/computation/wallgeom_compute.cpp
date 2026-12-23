@@ -44,7 +44,7 @@ void ComputeUpperSpan(const WallHeights &a, const WallHeights &b, WallPart &pa, 
 	// Both ends together, not each on its own, because a wall that pinches out at one end is still
 	// one quad and GL clamps it as one quad or not at all.
 	// ...and GL asks this one only when the floors are not both sky, for the same reason.
-	if ((!a.frontFloorSky || !a.backFloorSky) &&
+	if (!a.drawFullHeight && (!a.frontFloorSky || !a.backFloorSky) &&
 	    a.frontFloor > bottomA && b.frontFloor > bottomB)
 	{
 		bottomA = a.frontFloor;
@@ -61,7 +61,7 @@ void ComputeLowerSpan(const WallHeights &a, const WallHeights &b, WallPart &pa, 
 	// The mirror, and the same correction: `if (fch1<bfh1 && fch2<bfh2) { bfh1=fch1; bfh2=fch2; }`.
 	// The FRONT CEILING cuts the top off a lower -- which matters most under a sky, where the back
 	// sector's floor can stand well above the ceiling the player is looking through.
-	if (a.frontCeiling < topA && b.frontCeiling < topB)
+	if (!a.drawFullHeight && a.frontCeiling < topA && b.frontCeiling < topB)
 	{
 		topA = a.frontCeiling;
 		topB = b.frontCeiling;
