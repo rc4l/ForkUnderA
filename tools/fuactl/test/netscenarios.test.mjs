@@ -79,7 +79,16 @@ test("unlaggedhit holds the second player to the bar, and each machine to its co
   const far = judgeUnlagged("x", { ...base, stroller: at(OFFSET_BAR + 1), extra: ["a fault"] });
   assert.match(far.line, /^FAIL x: a fault; the second player sat 3\.0 units/);
   assert.equal(judgeUnlagged("x", { ...base, stroller: [] }).failed, 1, "no shot saw them");
-  assert.match(judgeUnlagged("x", { ...base, stroller: at(9), holdStroller: false }).line,
+  // [Kaori-Chani] One shot in five past the bar leaves the median under it, not the p90.
+  const tail = Array.from({ length: 20 }, (_, i) => ({ rewound: i % 5 ? 0.3 : 9.5, present: 9,
+    back: 0.5620000000000118 }));
+  assert.match(judgeUnlagged("x", { ...base, offsets: tail }).line,
+    /^FAIL x: the target sat 9\.5 units \(p90\) from .*, past 2 \(.*p50 0\.30 .*rewind 0\.56 tics/);
+  assert.match(judgeUnlagged("x", { ...base, stroller: tail }).line,
+    /^FAIL x: the second player sat 9\.5 units \(p90\) from .*, past 2 \(/);
+  assert.equal(judgeUnlagged("x", { ...base, offsets: tail, stroller: tail, level3: false }).failed,
+    0, "the control reports its own");
+  assert.match(judgeUnlagged("x", { ...base, stroller: at(9), level3: false }).line,
     /^PASS x: .*the second player's p50 9\.00/);
   assert.match(judgeUnlagged("x", { ...base, drawn: "drawn players: 9" }).line,
     /tics, drawn players: 9/);

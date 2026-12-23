@@ -46,27 +46,40 @@ export function shotOffsets(serverReport, clientReport, target) {
 }
 
 // [rc4l] The verdict from the matched shots, each side's shot count and whether the observer agrees with the server on the target's health.
-// [Kaori-Chani] And the second mover's shots, held to the same bar except by the control, legacy,
-// whose p90 shows how far one value for every player strays;
+// [Kaori-Chani] And the second mover's shots, held to the same bar, as is each player's p90, except
+// by the control, legacy, which has one value for every player;
 // `extra` is what the machines themselves got wrong, and `drawn` the
 // shooter's fua_csnap_drawn line.
 export function judgeUnlagged(label, { offsets, serverShots, clientShots, observerHealth,
-  serverHealth, stroller = null, holdStroller = true, extra = [], drawn = "" }) {
+  serverHealth, stroller = null, level3 = true, extra = [], drawn = "" }) {
   const faults = [...extra];
   if (offsets.length < 4) faults.push(`only ${offsets.length} shots matched (server ${serverShots}, client ${clientShots})`);
   if (Math.abs(serverShots - clientShots) > COUNT_SLACK) faults.push(`the server counted ${serverShots} shots and the shooter ${clientShots}`);
   const rewound = offsets.map((o) => o.rewound), present = offsets.map((o) => o.present);
-  const p50 = median(rewound);
+  const p50 = median(rewound), p90 = quantile(rewound, 0.9);
   if (!(p50 <= OFFSET_BAR)) faults.push(`the target sat ${p50.toFixed(1)} units (median) from where the shooter held it, past ${OFFSET_BAR}`);
+  if (level3 && (p90 > OFFSET_BAR)) {
+    faults.push(`the target sat ${p90.toFixed(1)} units (p90) from where the shooter held it, `
+      + `past ${OFFSET_BAR}`);
+  }
   if (observerHealth !== serverHealth) faults.push(`the observer holds the target at ${observerHealth} health, the server at ${serverHealth}`);
   const strolled = (stroller || []).map((o) => o.rewound), s50 = median(strolled);
-  if (stroller && holdStroller && !(s50 <= OFFSET_BAR)) {
+  const s90 = quantile(strolled, 0.9);
+  if (stroller && level3 && !(s50 <= OFFSET_BAR)) {
     faults.push(`the second player sat ${s50.toFixed(1)} units (median) from where the shooter `
       + `held them, past ${OFFSET_BAR}`);
   }
+  if (stroller && level3 && (s90 > OFFSET_BAR)) {
+    faults.push(`the second player sat ${s90.toFixed(1)} units (p90) from where the shooter held `
+      + `them, past ${OFFSET_BAR}`);
+  }
   const second = stroller ? `, the second player's p50 ${s50.toFixed(2)} p90 `
-    + `${quantile(strolled, 0.9).toFixed(2)} max ${Math.max(...strolled, 0).toFixed(2)}` : "";
-  const said = `${offsets.length} shots, ${offsets.filter((o) => o.hit).length} hits, rewound offset p50 ${p50.toFixed(2)} p90 ${quantile(rewound, 0.9).toFixed(2)} max ${Math.max(...rewound, 0).toFixed(2)}, unrewound p50 ${median(present).toFixed(2)}, rewind ${median(offsets.map((o) => o.back))} tics${second}${drawn ? `, ${drawn}` : ""}`;
+    + `${s90.toFixed(2)} max ${Math.max(...strolled, 0).toFixed(2)}` : "";
+  const back = Number(median(offsets.map((o) => o.back)).toFixed(2));
+  const said = `${offsets.length} shots, ${offsets.filter((o) => o.hit).length} hits, rewound `
+    + `offset p50 ${p50.toFixed(2)} p90 ${p90.toFixed(2)} max `
+    + `${Math.max(...rewound, 0).toFixed(2)}, unrewound p50 ${median(present).toFixed(2)}, `
+    + `rewind ${back} tics${second}${drawn ? `, ${drawn}` : ""}`;
   return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")} (${said})`, failed: 1 } : { line: `PASS ${label}: ${said}`, failed: 0 };
 }
 
@@ -156,8 +169,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   const healthOf = async (c) => ((await c.rpc("world.actors", { players: 1 }))?.actors || []).find((a) => a.player === target.player)?.health;
   return judgeUnlagged(label, { offsets, serverShots: serverReport.shots.length, clientShots: clientReport.shots.length,
     observerHealth: await healthOf(observer.c), serverHealth: await healthOf(sc),
-    stroller: shotOffsets(serverReport, clientReport, stroller.player), holdStroller: level3,
-    extra, drawn });
+    stroller: shotOffsets(serverReport, clientReport, stroller.player), level3, extra, drawn });
 }
 
 // [rc4l] Cooperative with friendly fire, so each player keeps its own start and a shot still hurts (deathmatch starts are dealt at random and three players on two telefragged one), on loopback and at 100 ms of ping; --side NAME --cvar fua_debug_unlagged_ticoffset=3 shows a screen three tics behind failing it.
