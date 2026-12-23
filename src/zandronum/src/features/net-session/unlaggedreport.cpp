@@ -34,6 +34,8 @@ UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch,
 	s.shooter = (int)(shooter->player - players);
 	s.tic = gametic;
 	s.rewindTic = rewound ? UNLAGGED_Gametic(shooter->player) : gametic;
+	const int drawnTic = rewound ? UNLAGGED_DrawnTic(shooter->player) : -1;
+	s.drawnTic = (drawnTic >= 0) ? drawnTic / 16.0 : s.rewindTic;
 	for (int i = 0; i < MAXPLAYERS; i++)
 	{
 		if (!playeringame[i] || i == s.shooter || players[i].mo == NULL || players[i].bSpectating) continue;

@@ -36,6 +36,9 @@ struct UnlaggedShot
 	int shooter = -1;
 	int tic = 0;
 	int rewindTic = 0;
+	// [Kaori-Chani] The tic a server's shot put the others on, a level-3 shooter's drawn one's
+	// fraction with it.
+	double drawnTic = 0;
 	int hitPlayer = -1;
 	bool traced = false;
 	int hitNetId = -1;

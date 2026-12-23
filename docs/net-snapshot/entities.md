@@ -233,6 +233,8 @@ The table and the stream:
 - `ApplyingServerTic`, `StreamEpoch`: the payload being applied, and the counter bumped wherever
   frame numbering restarts, for a sink ordering its own records.
 - `ClientFreeze`: the tics a time freezer held, as the records told them, emptied with the table.
+- `ClientPlayerPast`: where a player stood at each snapshot applied, noted for every present player
+  after each payload of the newest tic, so a record withheld for want of room reads as standing.
 - `NewestGameTic`, `ExportBaseline`: the newest game tic, and every present ghost as an enter block
   for a recording's baseline.
 - `PresentIds`: the present ids and the newest frame applied, for the presence log

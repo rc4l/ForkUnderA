@@ -1055,10 +1055,14 @@ clock.** Every ghost's age is dated by it, but stepped walkers carry no velocity
 does not move with it; the age reaches them only through the one-second animation resync, where a
 few ms do not matter. A monster carrying wire velocity - a charge, a knockback, a thrust - is
 extrapolated, so it is placed by the server's clock. Remote players are not extrapolated and are
-smoothed from arrival, deliberately: unlagged rewinds the server by the shooter's ping, assuming the
-target as it was when its data reached the client, so drawing an early record later than it arrived
-would add a small, systematic offset on exactly the ghosts where aiming matters. Unlagged rewinds
-only players and sector planes (`UNLAGGED_Reconcile`), so that exception does not reach monsters.
+smoothed from arrival, deliberately: a client's shot should meet its target where it was drawn, and
+drawing an early record later than it arrived would only put that further back. The smoothing still
+draws a player between records, so at level 3 each move command tells the server which tic, to a
+sixteenth, its last fill drew the players on (`DrawnTics`), and unlagged rewinds them there
+(`UNLAGGED_DrawnTic`) by the places the snapshots held rather than by its own slots. Below level 3 a
+client tells 0 and is rewound to the slot of the tic it answers. Unlagged rewinds only players and
+sector planes (`UNLAGGED_Reconcile`), the planes always by that slot, so this does not reach
+monsters.
 
 **Motion without velocity stays stepped.** 84-90% of held-moving ghosts carry no wire velocity -
 walkers moving by `P_TryMove`, warps, orbiting effects. Position-derived velocity (the retired
@@ -2960,6 +2964,9 @@ delivery on the wrong clock, a frame number less a game tic, so delivery is its 
   part D misses one shot in six by the monster's radius (c44j-c44m), and `fua_unlagged_report`
   names each shootable actor near the line on both sides. Step 6 rewinds monsters too
   (unlaggedhit).
+- One tic serves every player in a shot's rewind, that which puts them the fewest units off in all,
+  so one who starts from rest beside a runner is rewound off where they were drawn until their
+  first steps are paid; `fua_csnap_drawn` prints the most units (`ComputeDrawnFit`).
 - At level 2 a mirror keeps a corpse's special, which the server's death clears: decorateblocks
   `snap` reads ZxBlockCorpse's 130, not 0. Level 3 carries it with the members
   (`SNAP_PROPS4_MEMBERS`), and level 2 goes at step 8, so no gate holds level 2 to it.

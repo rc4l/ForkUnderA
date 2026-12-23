@@ -63,6 +63,7 @@
 #include "chat.h"
 #include "network_enums.h"
 #include "features/net-protocol/testfaults.h"   // [rc4l] fua_debug_unlagged_ticoffset
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] DrawnTics
 #include "p_acs.h"
 #include "v_video.h"
 // [MGOOOOOO] Predicate for when the full 32-bit button set must be transmitted.
@@ -319,6 +320,9 @@ static CLIENT_MOVE_COMMAND_s clientcommand_CreateMoveCommand( void )
 	moveCMD.ulGametic = gametic;
 	// [rc4l] features/net-protocol: less fua_debug_unlagged_ticoffset, which proves unlaggedhit fails on a screen behind.
 	moveCMD.ulServerGametic = zx::netprotocol::ReportedServerTic( CLIENT_GetLatestServerGametic( ) + CLIENT_GetServerGameticOffset( ));
+	// [Kaori-Chani] Back from the true tic, so the test's offset still puts the server behind.
+	moveCMD.drawnTics = zx::netsnapshot::DrawnTics( CLIENT_GetLatestServerGametic( )
+		+ CLIENT_GetServerGameticOffset( ));
 	moveCMD.cmd = players[consoleplayer].cmd;
 
 	// [BB] If we think that we can't move, don't even try to tell the server that we
@@ -350,6 +354,7 @@ static void clientcommand_WriteMoveCommandToBuffer( CLIENT_MOVE_COMMAND_s moveCM
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( moveCMD.ulGametic );
 	// [CK] Send the server the latest known server-gametic
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( moveCMD.ulServerGametic );
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( moveCMD.drawnTics );
 
 	// Decide what additional information needs to be sent.
 	ULONG ulBits = 0;

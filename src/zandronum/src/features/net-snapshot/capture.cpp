@@ -60,6 +60,7 @@
 #include "features/net-snapshot/computation/census_compute.h"
 #include "features/net-snapshot/computation/generation_compute.h"
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
+#include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] players' places
 #include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
 #include "features/net-snapshot/computation/legacy_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
@@ -3408,6 +3409,33 @@ bool zx::netsnapshot::TeleportedThisTic(unsigned int id)
 	return (g_teleported != NULL) && (id < SNAP_MAXID) && (g_teleported[id] != 0);
 }
 
+static SnapPast g_playerPast[MAXPLAYERS];
+
+// [Kaori-Chani] A player's place as this snapshot tells it, which is what a client can draw.
+static void snap_NotePast(const AActor* pActor, const SnapEntityState& state)
+{
+	const player_t* const pPlayer = pActor->player;
+	if ((pPlayer == NULL) || (pPlayer->mo != pActor))
+		return;
+	SnapPastPlace at;
+	at.x = DequantPos(state.qx);
+	at.y = DequantPos(state.qy);
+	at.z = DequantPos(state.qz);
+	at.height = pActor->height;
+	at.bLanded = TeleportedThisTic(state.id);
+	ComputePastNote(g_playerPast[pPlayer - players], gametic, at);
+}
+
+bool zx::netsnapshot::PlayerPastAt(int player, int tic16, SnapPastPlace &out)
+{
+	return ComputePastAt(g_playerPast[player], tic16, out);
+}
+
+void zx::netsnapshot::ForgetPlayerPast(int player)
+{
+	ComputePastReset(g_playerPast[player]);
+}
+
 bool zx::netsnapshot::BranchedThisTic(unsigned int id)
 {
 	return (g_branchedTic != NULL) && (id < SNAP_MAXID) && (g_branchedTic[id] != 0);
@@ -5472,6 +5500,7 @@ static void snap_CaptureAndMeasure()
 
 			SnapEntityState state;
 			snap_CaptureActor(pActor, state);
+			snap_NotePast(pActor, state);
 			g_capture.Push(state);
 			snap_NoteCarried(pActor);
 

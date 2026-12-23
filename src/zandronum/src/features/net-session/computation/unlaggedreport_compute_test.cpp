@@ -30,6 +30,7 @@ TEST(ComputeShotJson, TheShotAndEachPlayerWhereTheTraceMetThemAndWhereTheyWere)
 	s.shooter = 0;
 	s.tic = 700;
 	s.rewindTic = 696;
+	s.drawnTic = 695.25;
 	s.hitPlayer = 1;
 	s.traced = true;
 	s.hitNetId = 57;
@@ -40,7 +41,7 @@ TEST(ComputeShotJson, TheShotAndEachPlayerWhereTheTraceMetThemAndWhereTheyWere)
 	s.players.push_back(p);
 	p.player = 2;
 	s.players.push_back(p);
-	EXPECT_EQ("{\"n\":3,\"shooter\":0,\"tic\":700,\"rewind\":696,\"hit\":1,\"traced\":1,\"hitNetId\":57,\"players\":["
+	EXPECT_EQ("{\"n\":3,\"shooter\":0,\"tic\":700,\"rewind\":696,\"drawn\":695.250,\"hit\":1,\"traced\":1,\"hitNetId\":57,\"players\":["
 		"{\"p\":1,\"x\":10.000,\"y\":-20.500,\"z\":0.000,\"px\":14.000,\"py\":-20.500,\"pz\":0.000},"
 		"{\"p\":2,\"x\":10.000,\"y\":-20.500,\"z\":0.000,\"px\":14.000,\"py\":-20.500,\"pz\":0.000}"
 		"],\"angle\":0.000,\"pitch\":0.000,\"near\":[]}", ComputeShotJson(s));

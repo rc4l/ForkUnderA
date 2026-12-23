@@ -265,6 +265,8 @@ struct CLIENT_MOVE_COMMAND_s
 	USHORT			usWeaponNetworkIndex;
 	ULONG				ulGametic;
 	ULONG			ulServerGametic;
+	// [Kaori-Chani] How far behind that tic the others were drawn (zx::netsnapshot::DrawnTics).
+	BYTE			drawnTics;
 	SWORD			sdwChecksum;
 
 	// [BB] We want to process the command from the lowest gametic first.
@@ -532,6 +534,9 @@ struct CLIENT_s
 
 	// [CK] The client communicates back to us with the last gametic from the server it saw
 	LONG			lLastServerGametic;
+
+	// [Kaori-Chani] And how far behind it that client drew the others, 0 where it hasn't told.
+	BYTE			drawnTics;
 
 	// [TP] The size of this client's screen, for ACS.
 	WORD			ScreenWidth;

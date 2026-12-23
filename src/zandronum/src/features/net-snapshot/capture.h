@@ -337,6 +337,12 @@ struct SnapFreezeHist;
 const SnapFreezeHist& ServerFreeze();
 bool FreezeExempted(unsigned int id);
 
+// [Kaori-Chani] Where a player stood at a tic given in sixteenths, by the snapshots' own places,
+// false where none is held; and a player's places dropped, as they are where one spawns.
+struct SnapPastPlace;
+bool PlayerPastAt(int player, int tic16, SnapPastPlace &out);
+void ForgetPlayerPast(int player);
+
 }} // namespace zx::netsnapshot
 
 // Declared only, for units without info.h or dobjtype.h; PClass is a struct, or

@@ -444,6 +444,9 @@ ClentFreezeExemptFn SetFreezeExemptLookup(ClentFreezeExemptFn fn);
 struct SnapFreezeHist;
 // [Kaori-Chani] The tics a time freezer held, as the server's SNAPEV_FREEZE records told them.
 const SnapFreezeHist& ClientFreeze();
+struct SnapPast;
+// [Kaori-Chani] Where a player stood at each snapshot applied, which a drawn place is dated by.
+const SnapPast& ClientPlayerPast(int player);
 // Samples drawn by the law, without one installed, and where the measured
 // acceleration disagreed with it by over a quarter unit.
 void ClientLawStats(unsigned int & extrap, unsigned int & noLaw, unsigned int & disagree, bool reset);

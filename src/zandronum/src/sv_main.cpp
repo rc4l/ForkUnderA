@@ -106,6 +106,7 @@
 #include "m_random.h"
 #include "features/net-session/computation/dumpfilter_compute.h"   // [KI] the sv_dumppackets decisions
 #include "features/net-session/computation/movebuffer_compute.h"   // [rc4l] ComputeMoveArrival
+#include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] a told tic's take
 #include "features/net-session/unlaggedreport.h"   // [Kaori-Chani] NoteSecondMove
 #include "features/net-session/computation/floodcheck_compute.h"   // [rc4l] ComputeTimeInstancesFlood
 #include "features/net-transport/computation/ownsocket_compute.h"   // [Doruk-Aksoy] ComputeFromOwnSocket
@@ -2341,6 +2342,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// [CK] Since the client is not up to date at all, the farthest the client
 	// should be able to go back is the gametic they connected with.
 	g_aClients[lClient].lLastServerGametic = gametic;
+	g_aClients[lClient].drawnTics = 0;
 
 	// [AK] Clear any recent command gametics from the client.
 	g_aClients[lClient].recentMoveCMDs.clear();
@@ -6219,6 +6221,7 @@ ClientMoveCommand::ClientMoveCommand ( BYTESTREAM_s *pByteStream )
 	// do reasonable sanity checks on the tic here. Instead this is done
 	// when processing the command.
 	moveCmd.ulServerGametic = pByteStream->ReadLong();
+	moveCmd.drawnTics = pByteStream->ReadByte();
 
 	// Read in the information the client is sending us.
 	const ULONG ulBits = pByteStream->ReadByte();
@@ -6288,6 +6291,9 @@ bool ClientMoveCommand::process( const ULONG clientIndex ) const
 	// back in time and attempting to cheat with stale states.
 	if (( moveCmd.ulServerGametic <= static_cast<unsigned>( gametic )) && ( static_cast<unsigned>( client->lLastServerGametic ) < moveCmd.ulServerGametic ))
 		client->lLastServerGametic = moveCmd.ulServerGametic; // [CK] Use the gametic from what we saw
+	// [Kaori-Chani] A command of the same tic tells a later fill's, so it is taken too.
+	if ( zx::netsnapshot::ComputeDrawnTakes( moveCmd.ulServerGametic, client->lLastServerGametic ))
+		client->drawnTics = moveCmd.drawnTics;
 
 	// If the client is attacking, he always sends the name of the weapon he's using.
 	if ( cmd->ucmd.buttons & BT_ATTACK )

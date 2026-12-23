@@ -82,6 +82,7 @@
 #include "features/net-snapshot/computation/boxplane_compute.h"	// [Kaori-Chani] the box's planes
 #include "features/net-snapshot/computation/segtime_compute.h"	// [Kaori-Chani] the parts' times
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
+#include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] the tic drawn
 #include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] plane stops
 #include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
 #include "features/thru-bits/computation/thrubits_compute.h"	// [Kaori-Chani] a projectile's stop
@@ -2643,6 +2644,14 @@ static void ghost_AttachPointSounds()
 	}
 }
 
+// [Kaori-Chani] What the last fill drew: the newest game tic at its gametic's first fill, by which
+// monsters are posed, and the tic its players fit; and the fills since fua_csnap_drawn's reset.
+static bool g_bDrawnHave = false;
+static int g_drawnAtTic = 0;
+static int g_drawnFirst = 0;
+static double g_drawnTic = 0.0;
+static SnapDrawnStats g_drawnStats;
+
 void zx::netsnapshot::GhostClearAll()
 {
 	// [Kaori-Chani] The mirrors cleared are new input, so GhostFrame's next run makes them again.
@@ -2650,6 +2659,7 @@ void zx::netsnapshot::GhostClearAll()
 	// [Kaori-Chani] In full, with nothing left drifting.
 	BumpGhostFull();
 	ghost_ClearPassLists();
+	g_bDrawnHave = false;
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
@@ -3194,6 +3204,44 @@ AActor* zx::netsnapshot::DrawnPlayerActor(int player)
 		? (AActor*)g_mirror[IDList<AActor>::reservedIDForPlayer(player)] : NULL;
 	return ComputeReadsPlayerMirror(LegacyLevel(), SNAPLEGACY_EXISTENCE, pMirror != NULL)
 		? pMirror : players[player].mo;
+}
+
+// [Kaori-Chani] Taken from the mirrors as this fill left them, which is where a shot traces them.
+static void ghost_NoteDrawn()
+{
+	if (LegacyLevel() < SNAPLEGACY_EXISTENCE)
+	{
+		g_bDrawnHave = false;
+		return;
+	}
+	const int newest = NewestGameTic();
+	if ((g_bDrawnHave == false) || (g_drawnAtTic != gametic))
+		g_drawnFirst = newest;
+	g_bDrawnHave = true;
+	g_drawnAtTic = gametic;
+
+	SnapDrawnEntry drawn[MAXPLAYERS];
+	unsigned int count = 0;
+	for (int p = 0; p < MAXPLAYERS; ++p)
+	{
+		const AActor* const pMirror = (p != consoleplayer)
+			? (AActor*)g_mirror[IDList<AActor>::reservedIDForPlayer(p)] : NULL;
+		if (pMirror == NULL)
+			continue;
+		const fixed_t at[3] = { pMirror->x, pMirror->y, pMirror->z };
+		if (ComputeDrawnPlace(ClientPlayerPast(p), at, drawn[count]))
+			++count;
+	}
+	SnapDrawnFit fit;
+	const bool bMoving = ComputeDrawnFit(drawn, count, fit);
+	g_drawnTic = bMoving ? fit.tic : (double)newest;
+	if (bMoving)
+		ComputeDrawnCount(g_drawnStats, fit, count, newest);
+}
+
+BYTE zx::netsnapshot::DrawnTics(int echoTic)
+{
+	return g_bDrawnHave ? ComputeDrawnByte(echoTic, g_drawnFirst, g_drawnTic) : 0;
 }
 
 unsigned int zx::netsnapshot::MirrorCount()
@@ -8385,6 +8433,8 @@ void zx::netsnapshot::GhostFrame()
 	if (nRelink > g_ghostRelinkMax)
 		g_ghostRelinkMax = nRelink;
 
+	ghost_NoteDrawn();
+
 	// [Kaori-Chani] The tail, which a skipped run takes too.
 	ghost_FrameTail();
 }
@@ -10254,6 +10304,17 @@ void zx::netsnapshot::GhostReportNow()
 
 //*****************************************************************************
 //	CONSOLE COMMANDS
+
+// [Kaori-Chani] How far behind the newest snapshot the fills drew the players, and how far apart
+// from each other; `reset` starts the counts over.
+DEV_MODE_CCMD(fua_csnap_drawn)
+{
+	if ((argv.argc() > 1) && (stricmp(argv[1], "reset") == 0))
+		g_drawnStats = SnapDrawnStats();
+	char text[320];
+	ComputeDrawnText(g_drawnStats, text, sizeof(text));
+	Printf("%s\n", text);
+}
 
 // What the client holds for the ghosts nearest the camera, or every ghost of a
 // class; `age` (ms since the newest state) is read as ghostactor.md says.

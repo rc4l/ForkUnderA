@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readWad, readPk3 } from "../src/udmf.mjs";
 import { buildNetSyncWad, serverChanged, AFTER as SYNC_AFTER, CONFIGS as SYNC_CONFIGS } from "../scenarios/netsync.mjs";
 import { buildUnlaggedHitWad, shotOffsets, judgeUnlagged, strafeAt, threadedTics, machineFaults,
-  OFFSET_BAR, ROOM_DEPTH, STROLLER_Y, JITTER_MS, CONFIGS as HIT_CONFIGS }
+  drawnLine, OFFSET_BAR, ROOM_DEPTH, STROLLER_Y, JITTER_MS, CONFIGS as HIT_CONFIGS }
   from "../scenarios/unlaggedhit.mjs";
 import { buildNetBroadcastWad, judgeBroadcast } from "../scenarios/netbroadcast.mjs";
 import { buildWadDownloadWad, judgeDownloads, CONFIGS as DL_CONFIGS } from "../scenarios/waddownload.mjs";
@@ -54,6 +54,8 @@ test("shots match by number and measure the target between the server's rewind a
   assert.equal(o[0].hit, true);
   assert.equal(o[1].rewound, 0);
   assert.deepEqual(shotOffsets(null, null, 1), []);
+  const drawn = { shots: [shot(1, 1, [0, 0, 0], [0, 0, 0], { drawn: 98.25 })] };
+  assert.equal(shotOffsets(drawn, drawn, 1)[0].back, 2.75);
 });
 
 test("unlaggedhit passes close shots on both sides and fails each thing that breaks it", () => {
@@ -79,6 +81,10 @@ test("unlaggedhit holds the second player to the bar, and each machine to its co
   assert.equal(judgeUnlagged("x", { ...base, stroller: [] }).failed, 1, "no shot saw them");
   assert.match(judgeUnlagged("x", { ...base, stroller: at(9), holdStroller: false }).line,
     /^PASS x: .*the second player's p50 9\.00/);
+  assert.match(judgeUnlagged("x", { ...base, drawn: "drawn players: 9" }).line,
+    /tics, drawn players: 9/);
+  assert.equal(drawnLine("] x\ndrawn players: 9 fills | 4\r\n]"), "drawn players: 9 fills | 4");
+  assert.equal(drawnLine(null), "");
   assert.equal(threadedTics("game thread: 41 tics on its own thread, 0 frames held"), 41);
   assert.equal(threadedTics("unknown command"), null);
   assert.deepEqual(machineFaults({}, 0, 0), []);

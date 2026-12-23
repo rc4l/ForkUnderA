@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp
 
 ## Responsibility
 
@@ -1240,6 +1240,26 @@ tics' running counts of the frozen ones:
   less its frozen ones, for the server's predictions.
 - `ComputeFreezeExempt`: whether an actor moves through a freeze, as `AActor::Tick` decides it.
 
+The tic drawn (`computation/drawntic_compute.h`), to which a server rewinds a level-3 client's
+shots. A `SnapPast` holds where a player stood at each of the last `SNAP_PAST_TICS` (64) snapshots,
+on the server as the wire rounds it (`PlayerPastAt`) and on a client as it came
+(`ClientPlayerPast`):
+- `ComputePastReset`, `ComputePastNote`: an empty history, and a tic's place, over an earlier note
+  of the same tic, whose landing stands.
+- `ComputePastAt`: the place at a tic in sixteenths (`SNAP_DRAWN_STEPS`), between two snapshots' as
+  the smoothing draws it; a teleport, or a step past its snap distance, is the later's at once.
+- `ComputeDrawnPlace`: the tic a mirror's place falls on along that path, within `SNAP_DRAWN_BACK`
+  (8) of the newest, and how far the player moved a tic; none for one who stood.
+- `ComputeDrawnFit`: the one tic a fill's players are taken as drawn on, that which puts them the
+  fewest units off in all, how far apart theirs were and the most units it puts any off.
+- `ComputeDrawnByte`, `ComputeDrawnWhole`, `ComputeDrawnBehind`: the byte a move command tells it
+  in. Its high 3 bits are the whole tics back to the newest one at the tic's first fill, by which
+  monsters are posed; its low 5 are the players' tic about that, 15 sixteenths nearer to 16 further,
+  since a later fill of the tic draws them on from a newer packet. 0 tells nothing.
+- `ComputeDrawnTakes`: whether a command's byte is the server's to take, one with the last command's
+  tic included.
+- `ComputeDrawnCount`, `ComputeDrawnText`: what `fua_csnap_drawn` prints.
+
 The teleport (`computation/teleport_compute.h`):
 
 - `ComputeTeleportSends`: whether a move goes out as `SNAPEV_TELEPORT`, `P_Teleport`'s always and a
@@ -1278,6 +1298,10 @@ both.
 
 `fua_csnap_ghostinfo [n | class]` prints what the client holds for the nearest ghosts, or for every
 ghost of one class.
+
+`fua_csnap_drawn [reset]` prints how far behind the newest snapshot the fills drew the players, and,
+where two or more moved, how far apart theirs were and the most units one value put any of them off:
+one who starts from rest is drawn from up to four tics back, where a steady runner is not.
 
 ## Rules that must hold
 
@@ -1337,6 +1361,12 @@ Twenty-one files call this header:
   mirror's list from its property set (`MirrorLights`).
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
   tracer's, which pass only a mirror with a legacy copy.
+- `cl_commands.cpp`: `DrawnTics` in each move command, the tics the last fill drew the players and
+  monsters on (`ghost_NoteDrawn`, taken from the mirrors once they are posed), back from the server
+  tic the command answers.
+- `sv_main.cpp`: `ComputeDrawnTakes` in `ClientMoveCommand::process`, which keeps that byte beside
+  the tic. `unlagged.cpp`: `ComputeDrawnBehind` in `UNLAGGED_DrawnTic`, which reads the players' tic
+  from it.
 - `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands
   `fua_unlagged_report` the hit's snapshot id, and `DrawnPlayerActor`, by which the report places
   the other players; `MissilePassesOwnCopy` in `PIT_CheckThing`'s
@@ -1445,6 +1475,10 @@ The ten units are GoogleTest files under the 100% line gate:
   freeze's and a thaw's first tic; a walk two tics ahead ending where the server's does, and one
   told of a freeze after it ended; a state's end, an age and a span over frozen tics; and the
   exempt.
+- `computation/drawntic_compute_test.cpp`: a place at a tic, between two, over a missed snapshot,
+  past either end and through the wrap; a teleport and a far step landing; the tic a drawn place
+  falls on, for a runner, one standing, one starting and one just landed; a fill's one tic; the byte
+  at each end; and a client's drawing told and rewound to within half a step.
 - `computation/teleport_compute_test.cpp`: a teleport sending always, a script's move sending
   unless it continues a series, a position reaching the teleport on its tic, and a pair splitting
   only across it.

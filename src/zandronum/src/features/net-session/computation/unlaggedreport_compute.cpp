@@ -46,7 +46,7 @@ bool ComputeShotNear(double ox, double oy, double angleDeg, double range, double
 std::string ComputeShotJson(const UnlaggedShot &shot)
 {
 	std::string s = "{\"n\":" + std::to_string(shot.number) + ",\"shooter\":" + std::to_string(shot.shooter) + ",\"tic\":" + std::to_string(shot.tic) +
-		",\"rewind\":" + std::to_string(shot.rewindTic) + ",\"hit\":" + std::to_string(shot.hitPlayer) + ",\"traced\":" + (shot.traced ? "1" : "0") +
+		",\"rewind\":" + std::to_string(shot.rewindTic) + ",\"drawn\":" + Num(shot.drawnTic) + ",\"hit\":" + std::to_string(shot.hitPlayer) + ",\"traced\":" + (shot.traced ? "1" : "0") +
 		",\"hitNetId\":" + std::to_string(shot.hitNetId) + ",\"players\":[";
 	for (size_t i = 0; i < shot.players.size(); i++)
 	{

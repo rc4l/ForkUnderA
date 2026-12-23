@@ -4,7 +4,9 @@ A netgame's session as tests measure it: where unlagged put each player for a hi
 shooter's own client held them.
 
 - `fua_unlagged_report [reset]` prints the shots kept as JSON (`ComputeShotLogJson`). On a server each shot
-  holds the tic it ran in, the tic unlagged rewound to, whom it hit and every other player where the trace
+  holds the tic it ran in, the tic unlagged rewound to, the tic it put the other players on
+  (`drawn`, at snapshot level 3 the one the shooter's client drew them on, a fraction with it), whom
+  it hit and every other player where the trace
   met them (rewound) and where they were (`restorePos`); on a client, its own shots with the other players
   where it held them: at snapshot level 3 their mirrors, which it draws and traces against
   (`DrawnPlayerActor`, which `P_LineAttack` hands in), below it their pawns. `secondMoves` counts a

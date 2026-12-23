@@ -303,6 +303,9 @@ Capture helpers the per-client pass and the client use:
   from the next tic. Per tic, not per pump, as a pump that catches up runs several.
 - `FreezeExempted`: whether an id's actor moves through a freeze, by `NOTIMEFREEZE` or a player's
   own or teammate's freezer (`ComputeFreezeExempt`), as its last capture saw it.
+- `PlayerPastAt`, `ForgetPlayerPast`: where a player stood at a tic, whole or part way, by the
+  places the captures took, so a rewind meets what a client was sent whatever ran since; dropped
+  where the player spawns (`UNLAGGED_ResetPlayer`).
 
 The detour's decisions (`computation/detour_compute.h`):
 - `ComputeDetourRuns`: whether a chain entered at a state passes one whose action a mirror runs
@@ -785,7 +788,9 @@ lists its lines and the scenarios that read them.
 
 ## Engine hooks
 
-Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this header:
+Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this header:
+- `unlagged.cpp`: `PlayerPastAt` in `UNLAGGED_Reconcile`, for a shooter whose client told the tic it
+  drew the others on, and `ForgetPlayerPast` in `UNLAGGED_ResetPlayer`.
 - `sv_main.cpp`: `SERVER_Tick` calls `ServerTick`; the client connect, disconnect and ack paths; the
   sound table after `SnapJoin` and each ack's answer; the sector skybox table after the default
   skybox in the full update (`SendSectorSkyboxes`); the remote `MovePlayer` gate; the unreliable

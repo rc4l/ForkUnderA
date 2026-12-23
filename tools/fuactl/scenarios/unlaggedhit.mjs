@@ -40,7 +40,7 @@ export function shotOffsets(serverReport, clientReport, target) {
     const c = byN.get(s.n);
     const a = (s.players || []).find((p) => p.p === target), b = (c?.players || []).find((p) => p.p === target);
     if (!a || !b) continue;
-    out.push({ n: s.n, rewound: Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z), present: Math.hypot(a.px - b.x, a.py - b.y, a.pz - b.z), back: s.tic - s.rewind, hit: s.hit === target });
+    out.push({ n: s.n, rewound: Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z), present: Math.hypot(a.px - b.x, a.py - b.y, a.pz - b.z), back: s.tic - (s.drawn ?? s.rewind), hit: s.hit === target });
   }
   return out;
 }
@@ -48,9 +48,10 @@ export function shotOffsets(serverReport, clientReport, target) {
 // [rc4l] The verdict from the matched shots, each side's shot count and whether the observer agrees with the server on the target's health.
 // [Kaori-Chani] And the second mover's shots, held to the same bar except by the control, legacy,
 // whose p90 shows how far one value for every player strays;
-// `extra` is what the machines themselves got wrong.
+// `extra` is what the machines themselves got wrong, and `drawn` the
+// shooter's fua_csnap_drawn line.
 export function judgeUnlagged(label, { offsets, serverShots, clientShots, observerHealth,
-  serverHealth, stroller = null, holdStroller = true, extra = [] }) {
+  serverHealth, stroller = null, holdStroller = true, extra = [], drawn = "" }) {
   const faults = [...extra];
   if (offsets.length < 4) faults.push(`only ${offsets.length} shots matched (server ${serverShots}, client ${clientShots})`);
   if (Math.abs(serverShots - clientShots) > COUNT_SLACK) faults.push(`the server counted ${serverShots} shots and the shooter ${clientShots}`);
@@ -65,7 +66,7 @@ export function judgeUnlagged(label, { offsets, serverShots, clientShots, observ
   }
   const second = stroller ? `, the second player's p50 ${s50.toFixed(2)} p90 `
     + `${quantile(strolled, 0.9).toFixed(2)} max ${Math.max(...strolled, 0).toFixed(2)}` : "";
-  const said = `${offsets.length} shots, ${offsets.filter((o) => o.hit).length} hits, rewound offset p50 ${p50.toFixed(2)} p90 ${quantile(rewound, 0.9).toFixed(2)} max ${Math.max(...rewound, 0).toFixed(2)}, unrewound p50 ${median(present).toFixed(2)}, rewind ${median(offsets.map((o) => o.back))} tics${second}`;
+  const said = `${offsets.length} shots, ${offsets.filter((o) => o.hit).length} hits, rewound offset p50 ${p50.toFixed(2)} p90 ${quantile(rewound, 0.9).toFixed(2)} max ${Math.max(...rewound, 0).toFixed(2)}, unrewound p50 ${median(present).toFixed(2)}, rewind ${median(offsets.map((o) => o.back))} tics${second}${drawn ? `, ${drawn}` : ""}`;
   return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")} (${said})`, failed: 1 } : { line: `PASS ${label}: ${said}`, failed: 0 };
 }
 
@@ -122,6 +123,11 @@ export function machineFaults({ threaded = false, secondMoves = false }, tics, m
   return faults;
 }
 
+// [Kaori-Chani] The line fua_csnap_drawn prints, on how the shooter's fills drew the players.
+export function drawnLine(text) {
+  return /drawn players: .*/.exec(String(text ?? ""))?.[0].trim() ?? "";
+}
+
 const threadedOf = async (c) =>
   threadedTics(await cap.exec(c, "fua_gamethread_report", { maxMs: 6000 }));
 
@@ -136,6 +142,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   }
   for (const c of [sc, shooter.c]) await cap.exec(c, "fua_unlagged_report reset", { quietMs: 120 });
   const level3 = config.serverCvars?.fua_snap_nolegacy === 3;
+  if (level3) await cap.exec(shooter.c, "fua_csnap_drawn reset", { quietMs: 120 });
   await strafeAndFire(shooter.c, target.c, stroller.c, 4);
   await cap.waitTics(sc, 35);
   const serverReport = await report(sc), clientReport = await report(shooter.c);
@@ -143,12 +150,14 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   const threadedNow = await threadedOf(shooter.c);
   const ran = (threadedNow === null) ? null : threadedNow - (threadedWas ?? 0);
   const extra = machineFaults(config, ran, serverReport.secondMoves);
+  const drawn = level3
+    ? drawnLine(await cap.exec(shooter.c, "fua_csnap_drawn", { maxMs: 6000 })) : "";
   if (config.threaded) await cap.exec(shooter.c, "fua_client_gamethread 0", { quietMs: 100 });
   const healthOf = async (c) => ((await c.rpc("world.actors", { players: 1 }))?.actors || []).find((a) => a.player === target.player)?.health;
   return judgeUnlagged(label, { offsets, serverShots: serverReport.shots.length, clientShots: clientReport.shots.length,
     observerHealth: await healthOf(observer.c), serverHealth: await healthOf(sc),
     stroller: shotOffsets(serverReport, clientReport, stroller.player), holdStroller: level3,
-    extra });
+    extra, drawn });
 }
 
 // [rc4l] Cooperative with friendly fire, so each player keeps its own start and a shot still hurts (deathmatch starts are dealt at random and three players on two telefragged one), on loopback and at 100 ms of ping; --side NAME --cvar fua_debug_unlagged_ticoffset=3 shows a screen three tics behind failing it.

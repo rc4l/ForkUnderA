@@ -31,6 +31,8 @@
 #include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] ComputeDetourTic
 #include "features/net-snapshot/computation/generation_compute.h"
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
+#include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] players' places
+#include "features/net-snapshot/computation/teleport_compute.h"	// [Kaori-Chani] a place landed at
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -473,6 +475,44 @@ const SnapFreezeHist& zx::netsnapshot::ClientFreeze()
 	return g_freeze;
 }
 
+static SnapPast g_playerPast[MAXPLAYERS];
+
+static void clent_ForgetPast()
+{
+	for (int p = 0; p < MAXPLAYERS; ++p)
+		ComputePastReset(g_playerPast[p]);
+}
+
+const SnapPast& zx::netsnapshot::ClientPlayerPast(int player)
+{
+	return g_playerPast[player];
+}
+
+// [Kaori-Chani] Each player's place as of the newest snapshot's tic, after each of its payloads, so
+// the one that carries a player's record has the last word.
+static void clent_NotePast(int gameTic)
+{
+	for (int p = 0; p < MAXPLAYERS; ++p)
+	{
+		const SnapGhost& g = g_ghosts[p + 1];	// ids 1 to MAXPLAYERS are the players'
+		SnapPast& past = g_playerPast[p];
+		if (g.present == false)
+		{
+			past.bHave = false;
+			continue;
+		}
+		const SnapEntityState& st = g.hist[g.head].state;
+		SnapPastPlace at;
+		at.x = DequantPos(st.qx);
+		at.y = DequantPos(st.qy);
+		at.z = DequantPos(st.qz);
+		at.height = 0;
+		at.bLanded = past.bHave
+			&& ComputeTeleportSplits(g.haveTeleport, g.teleportTic, past.newest, gameTic);
+		ComputePastNote(past, gameTic, at);
+	}
+}
+
 // [Kaori-Chani] The tics past `from` to `to` that a freezer held this entity on.
 static int clent_FrozenTics(unsigned int id, unsigned int classId, int from, int to)
 {
@@ -712,6 +752,7 @@ void zx::netsnapshot::ClientReset()
 	g_touchedCount = 0;
 	g_streamVersion = ZSNAP_VERSION;
 	ComputeFreezeReset(g_freeze);
+	clent_ForgetPast();
 	g_haveServerTic = false;	// tic numbering does not carry across a map
 	++g_streamEpoch;
 	ClockReset();
@@ -1057,6 +1098,7 @@ void zx::netsnapshot::ForgetWorld()
 	g_touchedCount = 0;
 	g_streamVersion = ZSNAP_VERSION;
 	ComputeFreezeReset(g_freeze);
+	clent_ForgetPast();
 	g_haveServerTic = false;	// tic numbering does not carry across a map
 	++g_streamEpoch;
 	ClockReset();
@@ -2903,6 +2945,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			clent_TakeShooter(g);
 		}
 	}
+
+	if (gameTic == g_newestGameTic)
+		clent_NotePast(gameTic);
 
 	// off == size exactly, or we'd have returned above.
 	return errors;
