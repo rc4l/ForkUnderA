@@ -116,6 +116,23 @@ bool ComputeSamePositions(const A *a, const B *b, unsigned n)
 	return true;
 }
 
+// [Doruk-Aksoy] The box n vertices occupy, lowest corner in mn and highest in mx, inside out (1e30 above -1e30) for none, as a translucent batch's culling box is kept once its one piece moves.
+template <typename V>
+void ComputeBoxOf(const V *v, unsigned n, float mn[3], float mx[3])
+{
+	mn[0] = mn[1] = mn[2] = 1e30f;
+	mx[0] = mx[1] = mx[2] = -1e30f;
+	for (unsigned i = 0; i < n; i++)
+	{
+		const float at[3] = { v[i].x, v[i].y, v[i].z };
+		for (int a = 0; a < 3; a++)
+		{
+			if (at[a] < mn[a]) mn[a] = at[a];
+			if (at[a] > mx[a]) mx[a] = at[a];
+		}
+	}
+}
+
 } }   // namespace zx::hwrender
 
 #endif

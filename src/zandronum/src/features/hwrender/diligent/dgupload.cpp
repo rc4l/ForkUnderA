@@ -1128,7 +1128,7 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 					g_vbSlots[*slotIdx].count == p->range.count)
 				{
 					const VBSlot &slot = g_vbSlots[*slotIdx];
-					// [rc4l] A translucent piece is sorted by where it is, so it is patched only in its own blend mode and where it stood (a scrolling waterfall), and anything that moved is rebuilt.
+					// [rc4l] A translucent piece is sorted by where it is, so it is patched only in its own blend mode, its batch moving with it.
 					static TArray<SceneVertex> moved;
 					moved.Resize(slot.count);
 					for (unsigned int v = 0; v < slot.count; v++) moved[v] = ToSceneVertex(src[slot.meshOffset + v], slot.pieceIndex);
@@ -1138,8 +1138,18 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 						const bool sameBlend = slot.blended == blendedNow && slot.batch < g_scene.batches.Size() &&
 							g_scene.batches[slot.batch].blend == p->blendMode;
 						if (!sameBlend) { g_stats.bailBlendedSlot++; NoteBail(*p); bailed = true; break; }
+						// [Doruk-Aksoy] One that moved is its batch's only piece, so the batch takes its new centre, facing and box and the pass sorts it where it is now; rebuilding cost ZDCMP2's lowering arena 180 ms a frame.
 						if (!zx::hwrender::ComputeSamePositions(&g_scene.cpuVerts[slot.vbStart], &moved[0], slot.count))
-							{ g_stats.bailBlend++; NoteBail(*p); bailed = true; break; }
+						{
+							SceneBatch &b = g_scene.batches[slot.batch];
+							zx::levelmesh::ComputeCentroid(src, (unsigned)srcCount, p->range.offset, slot.count, b.sortX, b.sortY, b.sortZ);
+							b.normX = p->normX; b.normY = p->normY; b.normZ = p->normZ;
+							float mn[3], mx[3];
+							zx::hwrender::ComputeBoxOf(&moved[0], slot.count, mn, mx);
+							b.minX = mn[0]; b.minY = mn[1]; b.minZ = mn[2];
+							b.maxX = mx[0]; b.maxY = mx[1]; b.maxZ = mx[2];
+							ZX_COUNT("gpu/blend_moved", "pieces", 1);
+						}
 					}
 					// [rc4l] A piece whose MATERIAL changed cannot be patched in place.
 					//
