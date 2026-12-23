@@ -843,3 +843,28 @@ TEST(SnapshotWall, AReusedStopMovesBackByThePathGoneAndAPassedOneSweeps)
 	EXPECT_FLOAT_EQ(-1.0f, out);
 	EXPECT_FALSE(ComputeStopShift(30.0f, 40.0, out));
 }
+
+// [Kaori-Chani] A place past its stop is moved back along the path to it, z on the arc at the
+// stop's time; one short of it, at it, or with no stop is left.
+TEST(SnapshotWall, AStopClampHoldsAPlacePastItsStopOnThePath)
+{
+	const double WU = 65536.0;
+	const fixed_t origin[3] = { (fixed_t)(100 * WU), (fixed_t)(50 * WU), (fixed_t)(10 * WU) };
+	const fixed_t vel[3] = { (fixed_t)(6 * WU), (fixed_t)(8 * WU), (fixed_t)(2 * WU) };
+	fixed_t at[3] = { (fixed_t)(130 * WU), (fixed_t)(90 * WU), (fixed_t)(20 * WU) };
+
+	EXPECT_TRUE(ComputeStopClamp(25.0f, origin, vel, -1.0 * WU, at));
+	EXPECT_EQ((fixed_t)(115 * WU), at[0]);
+	EXPECT_EQ((fixed_t)(70 * WU), at[1]);
+	EXPECT_EQ((fixed_t)(10 * WU + 2 * WU * 2.5 - 0.5 * WU * 2.5 * 2.5), at[2])
+		<< "z on the arc at 2.5 tics";
+
+	fixed_t short_[3] = { (fixed_t)(103 * WU), (fixed_t)(54 * WU), (fixed_t)(11 * WU) };
+	EXPECT_FALSE(ComputeStopClamp(25.0f, origin, vel, 0.0, short_));
+	EXPECT_EQ((fixed_t)(103 * WU), short_[0]);
+	fixed_t on[3] = { (fixed_t)(115 * WU), (fixed_t)(70 * WU), (fixed_t)(11 * WU) };
+	EXPECT_FALSE(ComputeStopClamp(25.0f, origin, vel, 0.0, on)) << "at the stop exactly";
+	fixed_t none[3] = { (fixed_t)(130 * WU), (fixed_t)(90 * WU), (fixed_t)(20 * WU) };
+	EXPECT_FALSE(ComputeStopClamp(-1.0f, origin, vel, 0.0, none));
+	EXPECT_EQ((fixed_t)(90 * WU), none[1]);
+}
