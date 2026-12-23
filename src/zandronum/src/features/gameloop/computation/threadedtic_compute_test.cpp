@@ -213,3 +213,40 @@ TEST(ThreadedTic, ACatchUpThatGainsNothingIsHeldThenTriedAgain)
 		zx::gameloop::ComputeDrainOwed(few, i < zx::gameloop::kDrainStuckStarts - 1 ? 1 : 0);
 	EXPECT_FALSE(few.held) << "a second window owing on fewer starts than a stuck one";
 }
+
+namespace {
+// [Doruk-Aksoy] Starts owing a tic until the catch-up holds, then the starts it stays held, from a window already stuck once.
+int HeldStartsAfterStuck(zx::gameloop::DrainWindow &w)
+{
+	while (zx::gameloop::ComputeDrainOwed(w, 1)) {}
+	int held = 0;
+	while (!zx::gameloop::ComputeDrainOwed(w, 1))
+		++held;
+	return held;
+}
+}
+
+// [Doruk-Aksoy] A client that never drains holds twice as long after each failed retry, up to its cap, so its fill-bound windows grow rarer; a window owing little starts the holds over.
+TEST(ThreadedTic, AHoldDoublesWithEachFailedRetryUntilTheBacklogClears)
+{
+	using zx::gameloop::kDrainRetryStarts;
+	using zx::gameloop::kDrainWindowStarts;
+	zx::gameloop::DrainWindow w;
+	DrainedOf(w, kDrainWindowStarts, 1);
+	EXPECT_EQ(kDrainRetryStarts - 1, HeldStartsAfterStuck(w)) << "the first hold, the start that ends it draining";
+	EXPECT_EQ(2 * kDrainRetryStarts - 1, HeldStartsAfterStuck(w)) << "a retry stuck again holds twice as long";
+	EXPECT_EQ(4 * kDrainRetryStarts - 1, HeldStartsAfterStuck(w));
+	EXPECT_EQ(8 * kDrainRetryStarts - 1, HeldStartsAfterStuck(w));
+	EXPECT_EQ(8 * kDrainRetryStarts - 1, HeldStartsAfterStuck(w)) << "capped at kDrainMaxDoublings";
+	EXPECT_EQ(5, w.holds);
+
+	zx::gameloop::DrainWindow cleared;
+	DrainedOf(cleared, kDrainWindowStarts, 1);
+	HeldStartsAfterStuck(cleared);
+	HeldStartsAfterStuck(cleared);
+	EXPECT_EQ(2, cleared.holds);
+	DrainedOf(cleared, 2 * kDrainWindowStarts, 0);
+	EXPECT_EQ(0, cleared.holds) << "a window owing nothing clears the count";
+	DrainedOf(cleared, kDrainWindowStarts, 1);
+	EXPECT_EQ(kDrainRetryStarts - 1, HeldStartsAfterStuck(cleared)) << "so the next hold is the first again";
+}
