@@ -16,15 +16,28 @@ export const BAYS = [
   { color_walltop: 0x80ff80, color_wallbottom: 0x80ff80, coloradd_walls: 0x300000 },
   { coloradd_floor: 0x003050, coloradd_ceiling: 0x500000 },
   { color_sprites: 0xff6000, coloradd_sprites: 0x000040 },
+  { color_walltop: 0xff8000, color_wallbottom: 0x0080ff },
+  { color_walltop: 0xff8000, color_wallbottom: 0x0080ff },
 ];
 
+// [Doruk-Aksoy] The gradient bays again under a ceiling and over a floor sloping eastward along the north wall, so the wall's span changes along it and UZDoom's gradient, worked out at each corner, parts from one worked out at each pixel.
+export const SLOPES = { 6: { plane: "ceiling", height: 160, rise: 0.75 }, 7: { plane: "floor", height: 0, rise: 0.25 } };
+
 export const bayX = (i) => i * (BAY + GAP);
+
+// [Doruk-Aksoy] A plane height + rise * (x - the bay's middle) as UDMF's a*x + b*y + c*z + d = 0, its unit normal into the bay (stackslope's form).
+export function slopeKeys(i, { plane, height, rise }) {
+  const mid = bayX(i) + BAY / 2, k = Math.hypot(rise, 1), up = plane === "floor" ? 1 : -1;
+  return { [`height${plane}`]: height, [`${plane}plane_a`]: (-up * rise) / k, [`${plane}plane_b`]: 0, [`${plane}plane_c`]: up / k,
+    [`${plane}plane_d`]: (up * (rise * mid - height)) / k };
+}
 
 // [Doruk-Aksoy] Every bay a room of its own with a tech column near its north-west corner, so a colour cannot reach a bay that does not set it.
 export function buildMap() {
   const m = new UdmfMap();
   BAYS.forEach((keys, i) => {
-    m.room(bayX(i), 0, bayX(i) + BAY, DEPTH, { ...ROOM, ...keys }, () => ({ side: { texturemiddle: WALL } }));
+    const slope = SLOPES[i] ? slopeKeys(i, SLOPES[i]) : {};
+    m.room(bayX(i), 0, bayX(i) + BAY, DEPTH, { ...ROOM, ...slope, ...keys }, () => ({ side: { texturemiddle: WALL } }));
     m.thing({ x: bayX(i) + 48, y: DEPTH - 96, angle: 270, type: COLUMN });
   });
   m.thing({ x: BAY / 2, y: STAND, angle: 90, type: 1 });
@@ -59,8 +72,11 @@ export const FLOOR_BOX = [0.45, 0.76, 0.6, 0.92], CEILING_BOX = [0.45, 0.08, 0.6
 const CEILING = 1, BLOCK = 4, WALL_BLOCK = 16;
 const judged = (vantage, box, block = BLOCK) => ({ vantage, box, ceiling: CEILING, block });
 
+// [Doruk-Aksoy] A sloped bay's wall where it stands everywhere along the box: under the ceiling's lowest, 64, and over the floor's highest, 32.
+export const SLOPED_WALL_BOXES = { 6: spanBox(-16, BAY / 2 - 16, 0, 56, WALL_DEPTH), 7: spanBox(-16, BAY / 2 - 16, 40, HEIGHT - 8, WALL_DEPTH) };
+
 export const BOXES = { MAP01: Object.fromEntries(BAYS.flatMap((_, i) => [
-  [`wall${i}`, judged(`bay${i}`, WALL_BOX, WALL_BLOCK)],
+  [`wall${i}`, judged(`bay${i}`, SLOPED_WALL_BOXES[i] || WALL_BOX, WALL_BLOCK)],
   [`column${i}`, judged(`bay${i}`, COLUMN_BOX)],
   [`floor${i}`, judged(`bay${i}`, FLOOR_BOX)],
   [`ceiling${i}`, judged(`bay${i}`, CEILING_BOX)],

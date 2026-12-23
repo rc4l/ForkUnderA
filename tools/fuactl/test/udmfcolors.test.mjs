@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BAYS, BOXES, VANTAGES, COLUMN_BOX, WALL_BOX, bayX, buildMap, buildUdmfColorsWad, screenAt, spanBox } from "../scenarios/udmfcolors.mjs";
+import { BAYS, BOXES, VANTAGES, COLUMN_BOX, WALL_BOX, SLOPES, SLOPED_WALL_BOXES, bayX, buildMap, buildUdmfColorsWad, screenAt, slopeKeys, spanBox } from "../scenarios/udmfcolors.mjs";
 import { readWad } from "../src/udmf.mjs";
 
 test("each bay's sector carries its colour keys as integers and nothing else does", () => {
@@ -40,6 +40,26 @@ test("a span's box is where the frame shows it, the column left of the wall's", 
   const b = spanBox(-10, 10, 41 - 10, 41 + 10, 100);
   assert.ok(b[0] < 0.5 && b[2] > 0.5 && b[1] < 0.5 && b[3] > 0.5);
   assert.ok(COLUMN_BOX[2] < WALL_BOX[0]);
+});
+
+test("a sloped bay's plane is height + rise * (x - its middle), its normal into the bay", () => {
+  const m = buildMap();
+  for (const [i, s] of Object.entries(SLOPES)) {
+    const sec = m.sectors[i], p = s.plane, mid = bayX(Number(i)) + 128;
+    const zAt = (x) => -(sec[`${p}plane_a`] * x + sec[`${p}plane_d`]) / sec[`${p}plane_c`];
+    assert.ok(Math.abs(zAt(mid) - s.height) < 1e-9);
+    assert.ok(Math.abs(zAt(mid + 100) - (s.height + 100 * s.rise)) < 1e-9);
+    assert.equal(Math.sign(sec[`${p}plane_c`]), p === "floor" ? 1 : -1);
+    assert.ok(Math.abs(Math.hypot(sec[`${p}plane_a`], sec[`${p}plane_b`], sec[`${p}plane_c`]) - 1) < 1e-12);
+    assert.equal(sec[`height${p}`], s.height);
+  }
+  assert.deepEqual(Object.keys(slopeKeys(6, SLOPES[6])).sort(), ["ceilingplane_a", "ceilingplane_b", "ceilingplane_c", "ceilingplane_d", "heightceiling"]);
+});
+
+test("a sloped bay's wall box is its own, below the ceiling's lowest or above the floor's highest", () => {
+  for (const i of Object.keys(SLOPES)) assert.deepEqual(BOXES.MAP01[`wall${i}`].box, SLOPED_WALL_BOXES[i]);
+  assert.ok(SLOPED_WALL_BOXES[6][1] > WALL_BOX[1] && SLOPED_WALL_BOXES[7][3] < WALL_BOX[3]);
+  assert.deepEqual(BOXES.MAP01.wall0.box, WALL_BOX);
 });
 
 test("walls are judged by 16-pixel blocks and everything else by 4", () => {

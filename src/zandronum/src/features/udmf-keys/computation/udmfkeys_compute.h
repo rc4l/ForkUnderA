@@ -65,7 +65,7 @@ bool ComputeSurfaceColored(const SurfaceColors &c);
 // [Doruk-Aksoy] The colours as the piece's tint slot carries them: the three colours as exact integers in rgb, and -1 in alpha for one colour or -2 for a gradient.
 void ComputeSurfaceColorTint(const SurfaceColors &c, float tint[4]);
 
-// [Doruk-Aksoy] How far down a wall's gradient a point is, from its distance below the top plane and above the bottom one, as main.vp's gradientdist.z.
+// [Doruk-Aksoy] How far down a wall's gradient a corner is, from its distance below the top plane and above the bottom one, as main.vp's gradientdist.z, which the scene vertex shader works out the same way.
 float ComputeGradientFraction(float belowTop, float aboveBottom);
 
 // [Doruk-Aksoy] main.fp's getTexel colours on texel rgba under a tint slot, line for line with the scene shader's fuaSurfaceColor: add, then multiply by the colour at fraction.
