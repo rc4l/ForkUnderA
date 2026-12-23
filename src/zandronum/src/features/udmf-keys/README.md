@@ -12,19 +12,28 @@ UDMF keys UZDoom reads that the loader dropped or misread, each brought to what 
 - sector `floor_reflect` / `ceiling_reflect` set the plane reflection `Sector_SetPlaneReflection` sets.
 - sector `frictionfactor` turns the sector's friction on, as `Sector_SetFriction` does, and `movefactor` overrides its pace.
 - the `dsda` and `eternity` namespaces read as `zdoom`.
+- sector `noattack` stops monsters in it starting a melee or missile attack, with UZDoom's bit (2048), which `Sector_ChangeFlags` sets too.
+- a thing placed dead (`health = 0`) dies a tic after the level is set up through the `DieFromSpawn` state, as UZDoom's does, not
+  during the spawn, where its death special would run on a level not yet up.
 
 Every value is parsed by the server and each client from the same map, and map things reach clients as before, so no
-netcode changed. A map reset restores float user variables, `friendlyseeblocks` and a floated thing's NOGRAVITY.
+netcode changed. A map reset restores float user variables, `friendlyseeblocks` and a floated thing's NOGRAVITY, puts a
+respawned thing's health back once its spawn flags ran (a `doublehealth` thing came back at 8 times its class's health), keeps
+the start health a `health` factor gave it, and kills a thing placed dead again; its death reaches clients through `Die`.
 
 ## In-engine hooks
 
 - `p_udmf.cpp` `UDMFParser`: `ReadUserKey` (shared with `AddUserKey`), the thing, linedef and sector keys above, the
   friction applied after the sector block, and the namespaces.
 - `p_mobj.cpp` `P_SpawnMapThing`: gravity through `ComputeMapThingGravityMode`, health through `ComputeMapThingHealth`,
-  `friendlyseeblocks` into `fua_seeBlocks` and its saved copy; `AActor::HandleSpawnFlags`: `MTF_NOCOUNT`.
+  `friendlyseeblocks` into `fua_seeBlocks` and its saved copy, a thing placed dead to `P_DieFromSpawn`;
+  `AActor::HandleSpawnFlags`: `MTF_NOCOUNT`.
+- `wadsrc/static/actors/actor.txt`: the `DieFromSpawn` state; `thingdef_codeptr.cpp`: its `A_fua_DieFromSpawn`.
+- `p_enemy.cpp` `AActor::CheckMeleeRange`, `P_CheckMeleeRange2`, `P_CheckMissileRange`: `SECF_NOATTACK`.
 - `p_setup.cpp` `SetMapThingUserData`: float user variables.
 - `p_spec.cpp` `P_TestActivateLine`: `SPAC_Walking` through `ComputeWalkingCrossRefused`.
-- `g_game.cpp` `GAME_ResetActorUDMFValues`, `dobject.cpp` `DObject::ResetUserVars`,
-  `features/actor-layout/mapresetstate.h`: the reset record's float user variables and `SavedSeeBlocks`.
-- `doomdata.h`: `SPAC_Walking`, `MTF_NOCOUNT`, `FMapThing::health` as a double and `friendlyseeblocks`; `namedef.h`: the
-  key and namespace names.
+- `g_game.cpp` `GAME_ResetActorUDMFValues`, `GAME_FinishResetSpawn`, `dobject.cpp` `DObject::ResetUserVars`,
+  `features/actor-layout/mapresetstate.h`: the reset record's float user variables, `SavedSeeBlocks`, `SavedDiesAtSpawn`
+  and the start health.
+- `doomdata.h`: `SPAC_Walking`, `MTF_NOCOUNT`, `FMapThing::health` as a double and `friendlyseeblocks`; `r_defs.h`:
+  `SECF_NOATTACK`; `namedef.h`: the key, namespace and state names.

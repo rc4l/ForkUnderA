@@ -194,6 +194,7 @@ xx(Greetings)
 xx(Idle)
 xx(GenericFreezeDeath)
 xx(GenericCrush)
+xx(DieFromSpawn)	// [Doruk-Aksoy] features/udmf-keys: a map thing placed dead (uzdoom@435e7dddcd)
 
 // Bounce state names
 xx(Bounce)
@@ -475,6 +476,7 @@ xx(Desaturation)
 xx(SoundSequence)
 xx(Silent)
 xx(Nofallingdamage)
+xx(Noattack)
 // [Doruk-Aksoy] features/sector-glow: UZDoom's UDMF glow keys.
 xx(Floorglowcolor)
 xx(Floorglowheight)

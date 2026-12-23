@@ -1590,6 +1590,10 @@ public:
 					Flag(sec->Flags, SECF_NOFALLINGDAMAGE, key);
 					continue;
 
+				case NAME_Noattack:	// [Doruk-Aksoy] features/udmf-keys
+					Flag(sec->Flags, SECF_NOATTACK, key);
+					continue;
+
 				// [Doruk-Aksoy] features/sector-glow: UZDoom's, a colour as given (-1 none) and a height.
 				case NAME_Floorglowcolor:
 					sec->planes[sector_t::floor].GlowColor = (DWORD)CheckInt(key);
