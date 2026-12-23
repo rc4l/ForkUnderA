@@ -97,6 +97,12 @@ struct DerivedWallLight
 	DerivedWallLight() : lightLevel(0), relLight(0), valid(false) {}
 };
 
+// [Doruk-Aksoy] The sector a polyobject wall stands in at the copy's vertices, or NULL for a wall of no polyobject or one off the map.
+sector_t *PolyWallHost(const seg_t *seg);
+// [Doruk-Aksoy] The sectors a wall is drawn between, as UZDoom's AddLine hands them to Process: a polyobject's are the sector it stands in (its back only when it has one).
+sector_t *WallFront(const seg_t *seg);
+sector_t *WallBack(const seg_t *seg);
+
 // [rc4l] Fills in the light and the colormap that goes with it, or false for a seg with a 3D floor light list, which splits a wall into bands and is the capture's business.
 // [Doruk-Aksoy] The colormap carries the wall's own sector's fog density, which a height transfer's control sector does not replace, as in UZDoom.
 bool BuildDerivedWallLight(const seg_t *seg, DerivedWallLight &out, FColormap &colormap);

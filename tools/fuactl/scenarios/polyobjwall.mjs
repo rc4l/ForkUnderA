@@ -1,5 +1,6 @@
 // [rc4l] A polyobject wall facing the player, UZDoom against ours: exit 0 when Vulkan maps the texture across it as UZDoom does, not one stretched column.
 // [Doruk-Aksoy] MAP02's template room is crossed where the node builder must split the door's face, which baked that face out to the split point (ZDCMP2's doors).
+// [Doruk-Aksoy] MAP03's template room is lower, shorter and darker than the room the door stands in, whose heights and light UZDoom draws it with (ZDCMP2's doors).
 //
 // usage:  node scenarios/polyobjwall.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -7,13 +8,14 @@ import { runScenarioIfMain } from "../src/template.mjs";
 import { SPECIAL, ENGINE_THING } from "../src/doomnums.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 255 };
+const LOW_TEMPLATE = { ...ROOM, heightfloor: -64, heightceiling: 64, lightlevel: 96 };
 
-function polyobjWallMap(split) {
+function polyobjWallMap(split, template = ROOM) {
   const m = new UdmfMap();
   m.room(0, 0, 512, 512, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: 256, y: 128, angle: 90, type: 1 });
   // [rc4l] The polyobject's template, a 128 by 8 box walked counter-clockwise so every face points out, in a room of its own.
-  const tpl = m.room(1024, 0, 1280, 256, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  const tpl = m.room(1024, 0, 1280, 256, template, () => ({ side: { texturemiddle: "STARTAN2" } }));
   const side = { texturemiddle: "BIGDOOR1" };
   m.wall(1088, 124, 1216, 124, tpl, side, { special: SPECIAL.Polyobj_StartLine, arg0: 1 });
   m.wall(1216, 124, 1216, 132, tpl, side);
@@ -31,7 +33,7 @@ function polyobjWallMap(split) {
 }
 
 export function buildPolyobjWallWad() {
-  return wad([...mapLumps("MAP01", polyobjWallMap(false)), ...mapLumps("MAP02", polyobjWallMap(true))]);
+  return wad([...mapLumps("MAP01", polyobjWallMap(false)), ...mapLumps("MAP02", polyobjWallMap(true)), ...mapLumps("MAP03", polyobjWallMap(false, LOW_TEMPLATE))]);
 }
 
 export const VANTAGES = [{ name: "door", at: { x: 256, y: 128, z: 0, angle: 90, pitch: 0 } }];
@@ -40,7 +42,9 @@ export const VANTAGES = [{ name: "door", at: { x: 256, y: 128, z: 0, angle: 90, 
 export const BOXES = {
   MAP01: { door: { box: [0.35, 0.25, 0.65, 0.75], ceiling: 6 } },
   MAP02: { door: { box: [0.35, 0.25, 0.65, 0.75], ceiling: 6 } },
+  // [Doruk-Aksoy] Up to the ceiling, where a door drawn at its template's heights stops at 64 and shows the wall behind it.
+  MAP03: { door: { box: [0.35, 0.1, 0.65, 0.75], ceiling: 6 } },
 };
 
-runScenarioIfMain(import.meta.url, () => ({ name: "polyobjwall", wad: buildPolyobjWallWad(), maps: ["MAP01", "MAP02"],
+runScenarioIfMain(import.meta.url, () => ({ name: "polyobjwall", wad: buildPolyobjWallWad(), maps: ["MAP01", "MAP02", "MAP03"],
   vantages: VANTAGES, boxes: BOXES }));
