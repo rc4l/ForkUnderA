@@ -433,6 +433,7 @@ enum
 	SECF_NOFALLINGDAMAGE= 2,	// No falling damage in this sector
 	SECF_FLOORDROP		= 4,	// all actors standing on this floor will remain on it when it lowers very fast.
 	SECF_NORESPAWN		= 8,	// players can not respawn in this sector
+	SECF_NOATTACK		= 2048,	// [Doruk-Aksoy] uzdoom@8cac2d8c84: monsters cannot start attacks in this sector, UZDoom's bit so Sector_ChangeFlags sets it too
 };
 
 enum

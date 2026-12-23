@@ -30,6 +30,7 @@ struct ZxMapResetState
 	FStrifeDialogueNode *SavedConversation = nullptr;
 	BYTE SavedFloatBobPhase = 0;
 	int SavedSeeBlocks = 0;	// [Doruk-Aksoy] features/udmf-keys: fua_seeBlocks as the map spawned it
+	bool SavedDiesAtSpawn = false;	// [Doruk-Aksoy] features/udmf-keys: placed dead (health 0), so a reset kills it again
 
 	// [Doruk-Aksoy] A style of all zero bits, which the saved style was before any map spawn set it.
 	static FRenderStyle MakeZeroStyle() { FRenderStyle s; s.AsDWORD = 0; return s; }
