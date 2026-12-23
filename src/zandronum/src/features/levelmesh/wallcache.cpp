@@ -28,6 +28,7 @@
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
 #include "c_dispatch.h"
 #include "stats.h"   // cycle_t, to time the invalidation loop
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] ZX_ZONE, the rebake's parts
 #include "c_cvars.h"
 #include "c_console.h"
 
@@ -1289,10 +1290,25 @@ DIAG_ONLY_CCMD( fua_bake_dirty )
 	}
 }
 
+// [Doruk-Aksoy] The invalidation pass under way (0 outside one), and each seg's and sector's last bake in a pass, so a wall two moved sectors share or a sector two moved 3D floors sit in bakes once.
+static unsigned g_bakePass = 0, g_bakePassSerial = 0;
+static TArray<PassBake> g_segPass, g_flatPass;
+
+// [Doruk-Aksoy] Whether entry i of marks bakes in the pass under way, which every ask outside a pass does.
+static bool BakeDueInPass(TArray<PassBake> &marks, unsigned i, unsigned count, bool derive)
+{
+	if (g_bakePass == 0) return true;
+	if (marks.Size() < count) marks.Resize(count);
+	if (ComputeBakeInPass(marks[i], g_bakePass, derive)) return true;
+	ZX_COUNT("mesh/bakes_spared", "bakes", 1);
+	return false;
+}
+
 // [rc4l] Re-bake one seg whose sector or sidedef changed: re-light it when only the light moved, re-derive it otherwise.
 static void RebakeChangedSeg(int idx, bool geometryChanged)
 {
 	if ((unsigned)idx >= g_cache.Size()) return;
+	if (!BakeDueInPass(g_segPass, (unsigned)idx, g_cache.Size(), geometryChanged)) return;
 	SegCache &sc = g_cache[idx];
 	// [rc4l] Bake first and squash only what the bake declined, since squashing zeroes the range and defeats MeshStore's compare-before-upload (3.7x slower on wdiex02's flickering lights).
 	int made = geometryChanged ? -2 : ReshadeSegFromMap(idx);
@@ -1334,6 +1350,7 @@ static void ForSectorAndTargets(int s, Fn fn)
 // [rc4l] A sector's own planes, which have no walk to notice them change, and the fake planes other subsectors copy from it.
 static void RebakeSectorFlats(int sector)
 {
+	if (sector < 0 || !BakeDueInPass(g_flatPass, (unsigned)sector, (unsigned)numsectors, true)) return;
 	zx::levelmesh::BakeFlatsForSector(sector);
 	zx::levelmesh::RebakeFakesModelledOn(sector);
 }
@@ -1380,9 +1397,9 @@ static void InvalidateSector(int s, TArray<int> &fillMoved)
 	ForSectorAndTargets(s, [sectorMoved](int t) {
 		const TArray<int> &segList = g_sectorSegs[t];
 		// [rc4l] Planes that held still cannot have moved the walls, so those segs only re-light (ReshadeSegFromMap) and anything else takes the full bake.
-		for (unsigned k = 0; k < segList.Size(); k++) RebakeChangedSeg(segList[k], sectorMoved);
+		{ ZX_ZONE("mesh/sector_segs"); for (unsigned k = 0; k < segList.Size(); k++) RebakeChangedSeg(segList[k], sectorMoved); }
 		ForPolySegsHostedIn(t, [sectorMoved](int seg) { RebakeChangedSeg(seg, sectorMoved); });
-		RebakeSectorFlats(t);
+		{ ZX_ZONE("mesh/sector_flats"); RebakeSectorFlats(t); }
 	});
 }
 
@@ -1425,10 +1442,12 @@ void InvalidateMovedSectors(const WalkedThisFrame *walked)
 	// [rc4l] With the walks' lists only what they reached is looked at, and the rest stays dirty until a walk reaches it.
 	const int sectorCount = walked != NULL ? walked->sectorCount : numsectors;
 	const int sideCount = walked != NULL ? walked->sideCount : numsides;
-	for (int k = 0; k < sectorCount; k++) InvalidateSector(walked != NULL ? walked->sectors[k] : k, fillMoved);
-	for (int k = 0; k < sideCount; k++) InvalidateSide(walked != NULL ? walked->sides[k] : k, fillSides);
-	for (int k = 0; k < sectorCount; k++) ReplaceSectorFlats(walked != NULL ? walked->sectors[k] : k);
-	if (fillMoved.Size() > 0 || fillSides.Size() > 0) zx::levelmesh::RefreshFakePlanes(fillMoved, fillSides);
+	g_bakePass = ++g_bakePassSerial;
+	{ ZX_ZONE("mesh/inval_sectors"); for (int k = 0; k < sectorCount; k++) InvalidateSector(walked != NULL ? walked->sectors[k] : k, fillMoved); }
+	{ ZX_ZONE("mesh/inval_sides"); for (int k = 0; k < sideCount; k++) InvalidateSide(walked != NULL ? walked->sides[k] : k, fillSides); }
+	{ ZX_ZONE("mesh/replace_flats"); for (int k = 0; k < sectorCount; k++) ReplaceSectorFlats(walked != NULL ? walked->sectors[k] : k); }
+	if (fillMoved.Size() > 0 || fillSides.Size() > 0) { ZX_ZONE("mesh/fake_planes"); zx::levelmesh::RefreshFakePlanes(fillMoved, fillSides); }
+	g_bakePass = 0;
 	invalClock.Unclock();
 	g_invalMs += invalClock.TimeMS();
 	g_invalMsLast = invalClock.TimeMS();

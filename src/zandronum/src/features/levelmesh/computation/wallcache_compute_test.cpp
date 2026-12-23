@@ -137,6 +137,21 @@ TEST(WallCache, ACounterReadsChangedOnceEachTimeItMoves)
 	EXPECT_FALSE(ComputeTakeChange(seen, 5));
 }
 
+// [Doruk-Aksoy] ZDCMP2's boss arena moves two 3D floors in one sector, which re-baked its 48 walls twice a frame.
+TEST(WallCache, AWallBakesOnceAPassUnlessARelightMeetsAMove)
+{
+	PassBake b;
+	EXPECT_TRUE(ComputeBakeInPass(b, 1, false));   // [Doruk-Aksoy] first ask in the pass, a relight
+	EXPECT_FALSE(ComputeBakeInPass(b, 1, false));
+	EXPECT_TRUE(ComputeBakeInPass(b, 1, true)) << "a move after a relight needs the full bake";
+	EXPECT_FALSE(ComputeBakeInPass(b, 1, true));
+	EXPECT_FALSE(ComputeBakeInPass(b, 1, false)) << "the full bake lit it too";
+	EXPECT_TRUE(ComputeBakeInPass(b, 2, false));   // [Doruk-Aksoy] a new pass asks afresh
+	EXPECT_FALSE(b.derived);
+	EXPECT_TRUE(ComputeBakeInPass(b, 3, true));
+	EXPECT_TRUE(b.derived);
+}
+
 // [rc4l] WDI19's pool: a script tinted the water's control sector blue after the bake, and no change the sweep compared showed it, so the floor under the water stayed grey.
 TEST(WallCache, ASectorsRecolourIsARelightAndItsMoveIsARebake)
 {
