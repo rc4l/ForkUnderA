@@ -127,6 +127,9 @@ bool ComputeTakesSurfaceFriction(bool touches, int64_t surfaceFriction, int64_t 
 // [MGOOOOOO] Whether a reversed actor is drawn turned over, which +REVERSEGRAVITYKEEPSPRITE leaves to the mod's own art.
 bool ComputeHalfTurned(bool reversed, bool keepSprite);
 
+// [MGOOOOOO] An actor's flag word with the reversal bit set where the pawn it shows is reversed, the keep-sprite bit the pawn's, and every other bit its own.
+uint32_t ComputeTakenFlags(uint32_t own, uint32_t pawn, bool pawnReversed, uint32_t reverseBit, uint32_t keepSpriteBit);
+
 // [MGOOOOOO] The angle a half-turned sprite's rotation is picked by, from the view's angle to it about its facing: the other side's.
 uint32_t ComputeHalfTurnViewAngle(uint32_t relativeAngle);
 

@@ -55,6 +55,7 @@
 #include "g_level.h"	// [Kaori-Chani] level.DefaultSkybox, which a mirror never takes itself
 #include "g_shared/a_sharedglobal.h"	// [Kaori-Chani] ASkyViewpoint, the default's class
 #include "features/actormaterials/actormaterials.h"	// a mirror's material
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] a player mirror's reversed gravity
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/apply.h"
@@ -201,6 +202,7 @@ static unsigned int g_propsToMirror = 0, g_propsHeld = 0;
 // [Kaori-Chani] Each id's told exact alpha, ExactAlphaOf's, for the render word's HeldAlpha.
 static WORD g_ghostAlpha[SNAP_MAXID];
 // [Kaori-Chani] Each id's told copied sprite, drawn while the pose is in the qstate it names.
+// [MGOOOOOO] Or a player's kept look (SNAP_STATE_KEPT), drawn while its state keeps its picture.
 namespace {
 struct SnapGhostSprite
 {
@@ -2221,26 +2223,6 @@ bool zx::netsnapshot::CatchUpHoldsSound(AActor* pActor, int channel, int soundId
 	return false;
 }
 
-// Depth up the class's ancestor chain, then an offset into that owner's states.
-static FState* cos_StateFromCode(const PClass* pType, unsigned int code)
-{
-	int dehFrame = -1;
-	if (ComputeStateCodeDehFrame(kCosStateLayout, code, &dehFrame))
-		return DEH_FrameByNumber(dehFrame);
-	unsigned int depth = code >> 12;
-	const unsigned int offset = code & 0xFFF;
-	const PClass* pOwner = pType;
-	while ((depth > 0) && (pOwner != NULL))
-	{
-		pOwner = pOwner->ParentClass;
-		--depth;
-	}
-	if ((pOwner == NULL) || (pOwner->ActorInfo == NULL)
-		|| (offset >= (unsigned int)pOwner->ActorInfo->NumOwnedStates))
-		return NULL;
-	return &pOwner->ActorInfo->OwnedStates[offset];
-}
-
 // The originator as SpawnBlood resolves it: the real actor, else the mirror.
 static AActor* cos_Originator(unsigned int netID)
 {
@@ -2317,7 +2299,7 @@ void zx::netsnapshot::CosmeticEvents(BYTESTREAM_s* pByteStream)
 			// With its action, owed the copy's age, but not after a hold.
 			if (g.stateCode >= 0)
 			{
-				FState* const pState = cos_StateFromCode(pType, (unsigned int)g.stateCode);
+				FState* const pState = StateFromCode(kCosStateLayout, pType, (unsigned int)g.stateCode);
 				if (pState == NULL)
 					++g_cosBadState;
 				else
@@ -4672,6 +4654,16 @@ static void ghost_TakeSize(unsigned int id, const SnapGhostPose& pose)
 		pActor->SetSize(r, h);
 }
 
+// [MGOOOOOO] A player's mirror takes reversed gravity from its legacy pawn, as it has no player to be asked by, so it hangs and spawns its effects as the pawn would (features/reverse-gravity).
+static void ghost_TakeReversedGravity(unsigned int id)
+{
+	if ((id == 0) || (id > MAXPLAYERS) || (g_mirror == NULL) || (g_mirror[id] == NULL))
+		return;
+	const APlayerPawn* const pPawn = ghost_PlayerPawn((int)id - 1, g_mirror[id]);
+	if (pPawn != NULL)
+		zx::reversegravity::TakeFrom(pPawn, g_mirror[id]);
+}
+
 // [Kaori-Chani] A mirror's floorclip, the server's, over any its sector's AdjustFloorClip gave it,
 // since no mirror runs P_HitWater or the sinking actions.
 static void ghost_TakeFloorClip(unsigned int id, const SnapGhostPose& pose)
@@ -4702,7 +4694,7 @@ static void ghost_TakeDeathEntry(unsigned int id, const SnapGhostPose& pose)
 }
 
 // [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY, the
-// burrow bit, the death entry, the flag words, its size and its floorclip.
+// burrow bit, the death entry, the flag words, its size, a player's reversed gravity and its floorclip.
 static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 {
 	ghost_TakeHealth(id, pose);
@@ -4712,6 +4704,7 @@ static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 	ghost_TakeDeathEntry(id, pose);
 	ghost_TakeFlags(id);
 	ghost_TakeSize(id, pose);
+	ghost_TakeReversedGravity(id);
 	ghost_TakeFloorClip(id, pose);
 }
 
@@ -7762,10 +7755,16 @@ void zx::netsnapshot::GhostFrame()
 
 		// Appearance, from qstate, the mirror keeping its own if unresolved.
 		FState * pWireState = ghost_StateFromIndex(pActor, pose.stateIdx);
-		const WORD wantSprite = (pWireState != NULL)
-			? (WORD)pWireState->sprite : pActor->sprite;
-		const BYTE wantFrame = (pWireState != NULL)
-			? (BYTE)pWireState->GetFrame() : pActor->frame;
+		// [MGOOOOOO] A state that keeps the picture it finds shows the look told for it, or without one what the mirror shows.
+		const SnapGhostSprite & told = g_ghostSprite[id];
+		const bool bKeptLook = (told.held != 0) && (told.state == SNAP_STATE_KEPT) && (told.sprite < sprites.Size());
+		const StateLook shown = { (WORD)pActor->sprite, (BYTE)pActor->frame };
+		const StateLook heldLook = bKeptLook ? StateLook{ told.sprite, told.frame } : shown;
+		const LookKeeps wireKeeps = StateKeeps(pWireState);
+		const StateLook wireLook = (pWireState != NULL)
+			? ComputeShownLook({ (WORD)pWireState->sprite, (BYTE)pWireState->GetFrame() }, wireKeeps, heldLook) : shown;
+		const WORD wantSprite = wireLook.sprite;
+		const BYTE wantFrame = wireLook.frame;
 
 		// The loop census on every tier, before the gate below.
 		if (fua_csnap_loopcensus)
@@ -8047,6 +8046,13 @@ void zx::netsnapshot::GhostFrame()
 				if (bAnimDue)
 					ghost_NoteHeld(id, owed);
 			}
+			// [MGOOOOOO] The mirror's own state keeps its picture too: the told one, only while the record's state does, as a mirror ahead of it set its own.
+			if (bKeptLook && (wireKeeps.sprite || wireKeeps.frame))
+			{
+				const StateLook look = ComputeShownLook({ (WORD)pActor->sprite, (BYTE)pActor->frame }, StateKeeps(pActor->state), heldLook);
+				pActor->sprite = look.sprite;
+				pActor->frame = look.frame;
+			}
 		}
 		else
 		{
@@ -8062,8 +8068,7 @@ void zx::netsnapshot::GhostFrame()
 
 		// [Kaori-Chani] A copied sprite over the state's, while the pose is in the state it
 		// names, before a recording reads what the mirror draws.
-		const SnapGhostSprite & told = g_ghostSprite[id];
-		if ((told.held != 0) && (pose.stateIdx == told.state) && (told.sprite < sprites.Size()))
+		if ((told.held != 0) && (bKeptLook == false) && (pose.stateIdx == told.state) && (told.sprite < sprites.Size()))
 		{
 			pActor->sprite = told.sprite;
 			pActor->frame = told.frame;

@@ -258,12 +258,15 @@ inline BYTE FrameFromPack(WORD sf) { return (BYTE)(sf & 31); }
 
 // qstate sentinel: state not owned by the actor's own class.
 #define SNAP_STATE_UNKNOWN		0xFFFF
+// [MGOOOOOO] A told sprite's state for a player's kept look: any state that keeps the picture it finds.
+#define SNAP_STATE_KEPT			SNAP_STATE_UNKNOWN
 
 // qstate = owner depth (top 3 bits) | offset into that class's OwnedStates, the
 // depth saying how far up the inheritance chain the owner is.
 #define SNAP_STATE_DEPTH_SHIFT	13
 #define SNAP_STATE_OFFSET_MASK	0x1FFF
 // 6, not 7: depth 7 at the maximum offset would pack to the 0xFFFF sentinel.
+// [MGOOOOOO] Depth 6's offsets run on into the parents' frames past its own (ComputeStateCodeForChain).
 #define SNAP_STATE_MAX_DEPTH	6
 
 
@@ -2082,7 +2085,7 @@ struct SnapProps
 	WORD	alpha;				// [Kaori-Chani] ExactAlphaOf's, never 0 under SNAP_PROPS2_ALPHA
 	WORD	sprite;				// [Kaori-Chani] a sprite copied over its state's, and its frame,
 	BYTE	frame;				// drawn only while the entity is in that qstate
-	WORD	spriteState;
+	WORD	spriteState;		// [MGOOOOOO] or, at SNAP_STATE_KEPT, in any that keeps its picture
 	float	offsetX, offsetY;	// [Kaori-Chani] A_SpriteOffset's
 	SWORD	viewYaw, viewPitch, viewRoll;	// [Kaori-Chani] QuantDegrees's of the view angles
 	SWORD	spriteAngle, spriteRotation;	// [Kaori-Chani] and of #578's sprite angles

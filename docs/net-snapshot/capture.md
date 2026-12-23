@@ -269,6 +269,11 @@ Wire accounting:
 Capture helpers the per-client pass and the client use:
 - `StateFromQState`, `QStateForState`: the qstate encoding against a class (depth and offset). The
   client's mirrors and the replay resolve through the same function.
+- `CodeForState`, `StateFromCode`: the same for any layout, a cosmetic event's too, over
+  `ComputeStateCodeForChain` and `ComputeStateCodeOwner`: past the deepest depth a code names, its
+  offsets run on into the parents' frames.
+- `StateKeeps`: which of an actor's sprite and frame a state leaves as they were (`ComputeLookKeeps`),
+  which the capture notes a player's kept look by and the mirror draws it by.
 - `WalkChain`: walks a state chain forward by exactly n tics and returns where it lands, with
   `SNAP_WALK_RNG`, `SNAP_WALK_HELD` and `SNAP_WALK_CAPPED` saying what it crossed. The one walker
   for everything that reproduces the server's animation advance; its walk is `ComputeWalkChain`
