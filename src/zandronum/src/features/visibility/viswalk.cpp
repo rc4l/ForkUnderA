@@ -446,7 +446,9 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 	const fixed_t backCeil1 = bs->rc.ceilingplane.ZatPoint(v1), backCeil2 = bs->rc.ceilingplane.ZatPoint(v2);
 	const fixed_t backFloor1 = bs->rc.floorplane.ZatPoint(v1), backFloor2 = bs->rc.floorplane.ZatPoint(v2);
 	const bool backOpen = backCeil1 > backFloor1 || backCeil2 > backFloor2;
-	const bool backNoSkyDraw = (bs->rc.special & 0xff) == kNoSkyDraw;
+	// [Doruk-Aksoy] features/udmf-keys: UDMF noskywalls on the back sector or the line leaves the sky walls out too.
+	const bool backNoSkyDraw = zx::surfaces::ComputeBackDrawsNoSky((bs->rc.special & 0xff) == kNoSkyDraw,
+		(bs->rc.MoreFlags & SECF_NOSKYWALLS) != 0, (seg->linedef->flags2 & ML2_NOSKYWALLS) != 0);
 	zx::surfaces::SkyWallQuad q;
 	if (ceilingOut)
 	{

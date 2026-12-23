@@ -55,6 +55,7 @@ void HeightsAt(const seg_t *seg, fixed_t x, fixed_t y, WallHeights &out)
 	out.frontFloor   = FIXED2FLOAT(front->rc.floorplane.ZatPoint(x, y));
 	out.frontCeiling = FIXED2FLOAT(front->rc.ceilingplane.ZatPoint(x, y));
 	out.twoSided = (back != NULL);
+	out.drawFullHeight = (seg->linedef->flags2 & ML2_DRAWFULLHEIGHT) != 0;	// [Doruk-Aksoy] features/udmf-keys
 	out.frontCeilingSky = front->rc.GetTexture(sector_t::ceiling) == skyflatnum;
 	out.frontFloorSky   = front->rc.GetTexture(sector_t::floor)   == skyflatnum;
 	if (back != NULL)

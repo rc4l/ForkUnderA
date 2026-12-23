@@ -1075,6 +1075,15 @@ public:
 				Flag(ld->flags, ML_CLIP_MIDTEX, key); 
 				continue;
 
+			// [Doruk-Aksoy] features/udmf-keys: map-only render flags, kept in flags2 so neither the network nor a savegame carries them.
+			case NAME_NoSkyWalls:
+				Flag(ld->flags2, ML2_NOSKYWALLS, key);
+				continue;
+
+			case NAME_DrawFullHeight:
+				Flag(ld->flags2, ML2_DRAWFULLHEIGHT, key);
+				continue;
+
 			case NAME_Wrapmidtex:
 				Flag(ld->flags, ML_WRAP_MIDTEX, key); 
 				continue;
@@ -1592,6 +1601,10 @@ public:
 
 				case NAME_Noattack:	// [Doruk-Aksoy] features/udmf-keys
 					Flag(sec->Flags, SECF_NOATTACK, key);
+					continue;
+
+				case NAME_NoSkyWalls:	// [Doruk-Aksoy] features/udmf-keys
+					Flag(sec->MoreFlags, SECF_NOSKYWALLS, key);
 					continue;
 
 				// [Doruk-Aksoy] features/sector-glow: UZDoom's, a colour as given (-1 none) and a height.

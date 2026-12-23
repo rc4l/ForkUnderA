@@ -42,6 +42,7 @@ WallHeights OneSided(float floor, float ceiling)
 	h.backFloor = floor;  h.backCeiling = ceiling;
 	h.twoSided = false;
 	h.frontCeilingSky = h.backCeilingSky = h.frontFloorSky = h.backFloorSky = false;
+	h.drawFullHeight = false;
 	return h;
 }
 
@@ -52,6 +53,7 @@ WallHeights TwoSided(float ff, float fc, float bf, float bc)
 	h.backFloor = bf;  h.backCeiling = bc;
 	h.twoSided = true;
 	h.frontCeilingSky = h.backCeilingSky = h.frontFloorSky = h.backFloorSky = false;
+	h.drawFullHeight = false;
 	return h;
 }
 
@@ -467,4 +469,28 @@ TEST(WallGeom, AMiddleUnderCrossingCeilingsTakesTheBacks)
 	EXPECT_FLOAT_EQ(448.f, p0.top);
 	EXPECT_FLOAT_EQ(448.f, p1.top);
 	EXPECT_FLOAT_EQ(288.f, p0.bottom);
+}
+
+// [Doruk-Aksoy] drawfullheight keeps the front floor from cutting an upper, as UZDoom's ML_DRAWFULLHEIGHT does.
+TEST(WallGeom, DrawFullHeightLeavesTheUpperUncut)
+{
+	WallHeights h = TwoSided(200.f, 256.f, 0.f, 128.f);
+	EXPECT_FLOAT_EQ(200.f, Upper(h).bottom);
+	h.drawFullHeight = true;
+	const WallPart up = Upper(h);
+	ASSERT_TRUE(up.present);
+	EXPECT_FLOAT_EQ(128.f, up.bottom);
+	EXPECT_FLOAT_EQ(256.f, up.top);
+}
+
+// [Doruk-Aksoy] drawfullheight keeps the front ceiling from cutting a lower.
+TEST(WallGeom, DrawFullHeightLeavesTheLowerUncut)
+{
+	WallHeights h = TwoSided(0.f, 64.f, 128.f, 256.f);
+	EXPECT_FLOAT_EQ(64.f, Lower(h).top);
+	h.drawFullHeight = true;
+	const WallPart low = Lower(h);
+	ASSERT_TRUE(low.present);
+	EXPECT_FLOAT_EQ(0.f, low.bottom);
+	EXPECT_FLOAT_EQ(128.f, low.top);
 }

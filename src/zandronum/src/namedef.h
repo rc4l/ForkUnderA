@@ -477,6 +477,8 @@ xx(SoundSequence)
 xx(Silent)
 xx(Nofallingdamage)
 xx(Noattack)
+xx(NoSkyWalls)	// [Doruk-Aksoy] features/udmf-keys: a line's or a sector's sky walls left out
+xx(DrawFullHeight)
 // [Doruk-Aksoy] features/sector-glow: UZDoom's UDMF glow keys.
 xx(Floorglowcolor)
 xx(Floorglowheight)
