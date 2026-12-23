@@ -38,8 +38,8 @@ bool g_enabled = true;
 
 namespace {
 
-// [Doruk-Aksoy] Room past the ~300 a DnD lap registers with the job pools' counters by zone, since one past the last is dropped.
-const int kMaxCounters = 384;
+// [Doruk-Aksoy] Room past the ~390 ZDCMP2 registers with the job pools' counters by zone, since one past the last is dropped.
+const int kMaxCounters = 768;
 const int kFrameRows = 2048;
 const int kSecondRows = 600;
 const size_t kHitchKeep = 64;
@@ -78,6 +78,7 @@ struct Registry
 {
 	Slot slots[kMaxCounters];
 	std::atomic<int> count{ 0 };
+	std::atomic<int> dropped{ 0 };   // [Doruk-Aksoy] names refused once the slots ran out, which fua_stats reports
 	std::mutex registerLock;
 	struct Breakdown { std::string name; void (*read)(std::vector<Reading> &); bool soaked; };
 	std::vector<Breakdown> breakdowns;
@@ -124,7 +125,7 @@ Counter RegisterLocked(Registry &r, const std::string &name, const char *unit, C
 {
 	const int n = r.count.load(std::memory_order_relaxed);
 	for (int i = 0; i < n; i++) if (r.slots[i].name == name) return i;
-	if (n >= kMaxCounters) return -1;
+	if (n >= kMaxCounters) { r.dropped.fetch_add(1, std::memory_order_relaxed); return -1; }
 	Slot &s = r.slots[n];
 	s.name = name;
 	s.unit = unit != nullptr ? unit : "";
@@ -594,6 +595,7 @@ CCMD(fua_stats)
 	const std::vector<StatsRow> rows = StatsRows(prefix);
 	if (json) Printf("%s\n", ComputeStatsJson(rows).c_str());
 	else Printf("telemetry (%s probe), last %d frames:\n%s", OsProbeName(), std::min(R().frames.Rows(), kStatsFrames), ComputeStatsTable(rows).c_str());
+	if (!json && R().dropped.load(std::memory_order_relaxed) > 0) Printf("telemetry: %d counters were not registered, the registry holds %d\n", R().dropped.load(std::memory_order_relaxed), kMaxCounters);
 }
 
 // [rc4l] Records every counter each frame and every timed region on every thread, until stopped, as <name>.csv and <name>-trace.json under telemetry/.

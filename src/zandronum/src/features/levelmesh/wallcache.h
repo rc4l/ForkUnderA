@@ -170,6 +170,8 @@ int BeginSkyWalk();
 void BeginViewSky(int list);
 // [rc4l] skyKey is the sector's sky as ComputeSkyQuadKey numbers it, 0 for the level's.
 void AddViewSkyQuad(int list, float x1, float y1, float x2, float y2, const float *zb, const float *zt, int viewpoint, int skyKey);
+// [Doruk-Aksoy] Counts a sky wall naming viewpoint toward the frame's skybox without adding its quad, for a horizon line whose sky features/horizon builds.
+void VoteSkyViewpoint(int list, float x1, float y1, float x2, float y2, int viewpoint);
 void AddViewSkyHole(int list, float x1, float y1, float x2, float y2, const float *zfloor, const float *zceil);
 // [rc4l] Drop everything GL's walks captured, at level unload, since a backend frame before the next level's first walk would otherwise draw the old level's sky from its freed SkyViewpoint.
 void ForgetWalks();
@@ -182,6 +184,9 @@ void NoteSlotMarked(int slot, const int *ids, int count);
 // [rc4l] Whether the player's pass culls to its slot this frame: set by the player's visibility walk, cleared when GL walks.
 void SetMainVisibility(bool on);
 bool MainVisibility();
+// [Doruk-Aksoy] Whether a camera texture's walk marked kCameraWalkSlot for the pass drawing it.
+void SetCameraVisibility(bool on);
+bool CameraVisibility();
 // [rc4l] The frame's walk bits whatever filled them, for comparing one walk against another.
 int SkyWalks(int list);
 // [rc4l] One view's sky quads: kSkyCaptureMain for the player, kSkyCaptureCamera for a camera texture.
