@@ -334,6 +334,8 @@ void ApplySkyEvent(const SkyEvent &e)
 		if (g_spec.player && e.skybox < 0 && !g_skyFadeSeen) { g_skyFadeSeen = true; g_skyFade = e.fade; }
 		// [rc4l] A horizon line's sky belongs to features/horizon, which builds it for every eye height.
 		if (!zx::horizon::OwnsSky(e.special)) zx::levelmesh::AddViewSkyQuad(g_spec.skyList, e.x1, e.y1, e.x2, e.y2, e.zb, e.zt, e.skybox, zx::hwrender::ComputeSkyQuadKey(e.sky));
+		// [Doruk-Aksoy] Its skybox still counts, or a room seen only through horizon lines takes the player's sector's (ZDCMP2's simulation room).
+		else zx::levelmesh::VoteSkyViewpoint(g_spec.skyList, e.x1, e.y1, e.x2, e.y2, e.skybox);
 		break;
 	case SkyEvent::kSkyHole:
 		zx::levelmesh::AddViewSkyHole(g_spec.skyList, e.x1, e.y1, e.x2, e.y2, e.zb, e.zt);
@@ -1648,9 +1650,12 @@ void WalkCameraView(const WalkHooks *hooks)
 	MarkMapSectionBit(R_PointInSubsector(viewx, viewy)->mapsection);
 	g_clip.Clear();
 	ComputeSeedFrustum(g_clip, viewangle, zx::viewsetup::CurrentView().frustumAngle);
-	const WalkSpec spec = { -1, zx::levelmesh::kSkyCaptureCamera, false, zx::viewsetup::CurrentView().viewRecord, NULL, NULL, NULL, NULL,
+	const WalkSpec spec = { zx::levelmesh::kCameraWalkSlot, zx::levelmesh::kSkyCaptureCamera, false, zx::viewsetup::CurrentView().viewRecord, NULL, NULL, NULL, NULL,
 		hooks != NULL ? hooks->particles : NULL };
+	// [Doruk-Aksoy] Its own slot, so its pass draws what it reached rather than the whole level.
+	zx::levelmesh::BeginSlotVisibility(zx::levelmesh::kCameraWalkSlot);
 	Walk(spec);
+	zx::levelmesh::SetCameraVisibility(true);
 	// [Doruk-Aksoy] The seen lists scanned again, so they hold what the camera reached as well.
 	g_seenListsReady = false;
 	zx::modelreach::MarkReached(g_sectorOrder.empty() ? NULL : &g_sectorOrder[0], (int)g_sectorOrder.size());

@@ -32,6 +32,9 @@ struct UploadRun { unsigned first, count; };
 // [rc4l] The runs of entries (stride words each, `entries` of them) where now differs from was, two runs fewer than bridge unchanged entries apart joined, so a handful of writes carries every change.
 std::vector<UploadRun> ComputeChangedRuns(const unsigned *was, const unsigned *now, unsigned entries, unsigned stride, unsigned bridge);
 
+// [Doruk-Aksoy] Spans written in any order folded into the fewest runs, overlapping ones and those fewer than bridge entries apart joined, so a moving platform's thousand patches go in a few writes.
+std::vector<UploadRun> ComputeSpanRuns(std::vector<UploadRun> spans, unsigned bridge);
+
 // [Doruk-Aksoy] What a table read from the render copy was last made from: the level's sector array and how many sectors it holds.
 struct CopyTableKey
 {

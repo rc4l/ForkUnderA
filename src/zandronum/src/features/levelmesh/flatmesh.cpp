@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 
+#include <cmath>   // [Doruk-Aksoy] std::sqrt, a sky quad's length
 #include "features/fakeflat/fakeflat.h"   // [rc4l] TransferSector, ViewDependent
 #include "features/surfaces/planeuv.h"   // [rc4l] PlaneUVFor
 #include "features/levelmesh/flatmesh.h"
@@ -24,6 +25,7 @@
 #include "features/materials/materials.h"
 #include "tarray.h"
 #include "p_3dfloors.h"   // F3DFloor
+#include "features/gamecopy/actors.h"   // [Doruk-Aksoy] where a voted skybox stands, for fua_sky_quads
 #include "features/gamecopy/xfloors.h"   // [rc4l] the copied 3D floors and light lists
 #include "r_sky.h"   // skyflatnum
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
@@ -670,9 +672,10 @@ int BakeFlatsForSector(int sectorIndex)
 static int g_particlesThisFrame = 0;
 static int g_skyQuadsCaptured = 0;
 static TArray<int> g_skyWalks;   // [rc4l] Walks per list, so a second walk per frame shows up as a count.
-static int g_skyViewpoint = -1;   // [rc4l] the record of the skybox the visible sky surfaces name, -1 for none
+static SkyViewpointVotes g_skyVotes = { 0 };   // [Doruk-Aksoy] the skyboxes the visible sky surfaces name and how much sky each showed
 // [rc4l] The player's view was walked outside GL this frame (features/visibility), and its slot holds what that walk reached.
 static bool g_mainVisibility = false;
+static bool g_cameraVisibility = false;   // [Doruk-Aksoy] a camera texture's walk marked kCameraWalkSlot, since the player's last
 // [rc4l] The portal views (stacked views, skybox walks, line mirrors) came from a visibility walk since GL last walked.
 static bool g_portalViewsDerived = false;
 // [rc4l] Per walk slot, GL's walks filled it since a visibility walk last did, so all of it must be cleared.
@@ -825,7 +828,7 @@ void NoteWalkedSide(int side) { if (side >= 0 && side < numsides) NoteWalked(num
 
 const unsigned int *StackVisibility(int &words)
 {
-	words = ComputeWalkBitsNeeded(g_stackUsed, (int)g_skyHoles.Size(), g_skyboxWalked, g_mainVisibility) ? (int)g_stackVis.Size() : 0;
+	words = ComputeWalkBitsNeeded(g_stackUsed, (int)g_skyHoles.Size(), g_skyboxWalked, g_mainVisibility, g_cameraVisibility) ? (int)g_stackVis.Size() : 0;
 	return words ? &g_stackVis[0] : NULL;
 }
 
@@ -904,9 +907,10 @@ static int g_walkNoteCount = 0;
 static void ForgetFrameWalks()
 {
 	g_mainVisibility = false;
+	g_cameraVisibility = false;
 	g_portalViewsDerived = false;
 	for (int s = 0; s < g_walkSlots; s++) g_slotNeedsClear[s] = true;
-	g_skyViewpoint = -1;
+	ComputeClearSkyVotes(g_skyVotes);
 	g_skyHoles.Clear();
 	g_skyboxWalked = false;
 	g_stackUsed = 0;
@@ -982,6 +986,8 @@ void NoteSlotMarked(int slot, const int *ids, int count)
 
 void SetMainVisibility(bool on) { g_mainVisibility = on; }
 bool MainVisibility() { return g_mainVisibility; }
+void SetCameraVisibility(bool on) { g_cameraVisibility = on; }
+bool CameraVisibility() { return g_cameraVisibility; }
 
 void BeginPortalViews()
 {
@@ -1016,10 +1022,16 @@ void PrintSkyWalkNotes()
 		const SkyWalkNote &n = g_walkNotes[i % 8];
 		Printf("  walk %d: %s view, nesting %d, list %d, emptied %d quads\n", i, n.mainView ? "main" : "camera", n.nesting, n.list, n.heldBefore);
 	}
+	for (int i = 0; i < g_skyVotes.count; i++)
+	{
+		const zx::gamecopy::ActorRecord *r = zx::gamecopy::Record(g_skyVotes.viewpoint[i]);
+		Printf("  skybox vote: record %d at %.0f,%.0f, tier %d, %.0f units of sky wall\n", g_skyVotes.viewpoint[i],
+			r != NULL ? FIXED2FLOAT(r->x) : 0.f, r != NULL ? FIXED2FLOAT(r->y) : 0.f, g_skyVotes.tier[i], g_skyVotes.length[i]);
+	}
 }
 
 // [rc4l] The record of the viewpoint the visible sky surfaces name; -1 until a walk has produced one.
-int SkyQuadViewpoint() { return g_skyViewpoint; }
+int SkyQuadViewpoint() { return ComputeSkyViewpointWinner(g_skyVotes); }
 
 const MeshVertex *SkyQuadVertices(int &count, int list)
 {
@@ -1087,8 +1099,14 @@ static void PushSkyQuad(int list, float x1, float y1, float x2, float y2, const 
 void AddViewSkyQuad(int list, float x1, float y1, float x2, float y2, const float *zb, const float *zt, int viewpoint, int skyKey)
 {
 	if (!fua_mesh_sky || !HasSkyList(list)) return;
-	if (viewpoint >= 0 && ComputeTakesSkyViewpoint(list, g_skyViewpoint >= 0)) g_skyViewpoint = viewpoint;
+	VoteSkyViewpoint(list, x1, y1, x2, y2, viewpoint);
 	PushSkyQuad(list, x1, y1, x2, y2, zb, zt, skyKey);
+}
+
+void VoteSkyViewpoint(int list, float x1, float y1, float x2, float y2, int viewpoint)
+{
+	if (!fua_mesh_sky || !HasSkyList(list)) return;
+	ComputeSkyViewpointVote(g_skyVotes, list, viewpoint, std::sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)));
 }
 
 int WalkSkyList() { return g_skyList; }
@@ -1113,7 +1131,7 @@ void BeginViewSky(int list)
 	if (!HasSkyList(list)) return;
 	g_skyVerts[list].Clear();
 	if (list != kSkyCaptureMain) return;
-	g_skyViewpoint = -1;
+	ComputeClearSkyVotes(g_skyVotes);
 	g_skyHoles.Clear();
 }
 

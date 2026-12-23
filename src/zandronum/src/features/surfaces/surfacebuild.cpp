@@ -27,6 +27,8 @@
 #include "p_3dfloors.h"   // F3DFloor, for the FF_FIX abuse GL will not flood over
 #include "features/horizon/computation/horizon_compute.h"
 #include "features/levelmesh/computation/wallcache_compute.h"   // [rc4l] ComputeIsMirrorWall
+#include "features/surfaces/computation/polywallhost_compute.h"
+#include "r_utility.h"   // [Doruk-Aksoy] R_PointInSubsector
 
 // [rc4l] GL's CheckTexturePosition in the derivation, a switch so it stays a measurement: it took dbab04's clamping faults from 75 to 0.
 CVAR(Bool, fua_surface_vshift, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
@@ -50,8 +52,8 @@ void HeightsAt(const seg_t *seg, fixed_t x, fixed_t y, WallHeights &out)
 {
 	// [rc4l] Both sides as GL's Process takes them, a height transfer's by its view area (gl_FakeFlat), while the texture keeps the real sectors' pegging.
 	sector_t fs, bs;
-	const sector_t *front = zx::fakeflat::TransferSector(seg->frontsector, &fs, false);
-	const sector_t *back = seg->backsector != NULL ? zx::fakeflat::TransferSector(seg->backsector, &bs, true) : NULL;
+	const sector_t *front = zx::fakeflat::TransferSector(WallFront(seg), &fs, false);
+	const sector_t *back = seg->backsector != NULL ? zx::fakeflat::TransferSector(WallBack(seg), &bs, true) : NULL;
 	out.frontFloor   = FIXED2FLOAT(front->rc.floorplane.ZatPoint(x, y));
 	out.frontCeiling = FIXED2FLOAT(front->rc.ceilingplane.ZatPoint(x, y));
 	out.twoSided = (back != NULL);
@@ -134,12 +136,36 @@ void ResetDeriveStats()
 }
 void NoteDeriveFallback() { g_fellBack++; }
 
+sector_t *PolyWallHost(const seg_t *seg)
+{
+	if (seg == NULL || seg->sidedef == NULL || seg->linedef == NULL || !(seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return NULL;
+	const vertex_t *a = seg->linedef->v1, *b = seg->linedef->v2;
+	if (seg->sidedef != seg->linedef->sidedef[0]) { a = seg->linedef->v2; b = seg->linedef->v1; }
+	float px, py;
+	ComputePolyWallProbe(FIXED2FLOAT(a->rc.x), FIXED2FLOAT(a->rc.y), FIXED2FLOAT(b->rc.x), FIXED2FLOAT(b->rc.y), px, py);   // [Doruk-Aksoy] the copy's, which a polyobject's blend moves
+	const subsector_t *sub = R_PointInSubsector(FLOAT2FIXED(px), FLOAT2FIXED(py));
+	return sub != NULL ? sub->sector : NULL;
+}
+
+sector_t *WallFront(const seg_t *seg)
+{
+	sector_t *host = PolyWallHost(seg);
+	return host != NULL ? host : seg->frontsector;
+}
+
+sector_t *WallBack(const seg_t *seg)
+{
+	if (seg->backsector == NULL) return NULL;
+	sector_t *host = PolyWallHost(seg);
+	return host != NULL ? host : seg->backsector;
+}
+
 bool BuildDerivedWallLights(const seg_t *seg, DerivedWallLight out[3], FColormap &colormap)
 {
 	if (seg == NULL || seg->sidedef == NULL || seg->frontsector == NULL) return false;
 	// [rc4l] A height transfer's front lights its walls as gl_FakeFlat gives it for the view area: under a lake, the control sector's light and colour.
 	sector_t transfer;
-	const sector_t *front = zx::fakeflat::TransferSector(seg->frontsector, &transfer, false);
+	const sector_t *front = zx::fakeflat::TransferSector(WallFront(seg), &transfer, false);
 	// [rc4l] A sector with a 3D floor light list does not have ONE light level -- and that is now the
 	// CALLER's problem rather than a reason to refuse.
 	//
@@ -263,8 +289,8 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 	// sectors it was handed, because those can be the substituted copies a fake floor or a
 	// transfer-heights sector puts in their place. Their PLANES agree; their texture Z does not have
 	// to, and texture Z is the whole of alignment.
-	const sector_t *rf = &sectors[seg->frontsector->sectornum];
-	const sector_t *rb = seg->backsector ? &sectors[seg->backsector->sectornum] : NULL;
+	const sector_t *rf = &sectors[WallFront(seg)->sectornum];
+	const sector_t *rb = seg->backsector ? &sectors[WallBack(seg)->sectornum] : NULL;
 	const int lineFlags = seg->linedef->rc.flags;
 
 	bool pegged = false;
@@ -347,8 +373,8 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 		const side_t *sd = seg->sidedef;
 		c.hasUpper = NonNullTexture(sd->rc.GetTexture(side_t::top));
 		c.hasLower = NonNullTexture(sd->rc.GetTexture(side_t::bottom));
-		c.frontCeilingSky = seg->frontsector->rc.GetTexture(sector_t::ceiling) == skyflatnum;
-		c.backCeilingSky = seg->backsector->rc.GetTexture(sector_t::ceiling) == skyflatnum;
+		c.frontCeilingSky = rf->rc.GetTexture(sector_t::ceiling) == skyflatnum;
+		c.backCeilingSky = rb->rc.GetTexture(sector_t::ceiling) == skyflatnum;
 		c.wrap = (lineFlags & ML_WRAP_MIDTEX) != 0 || (sd->rc.Flags & WALLF_WRAP_MIDTEX) != 0;
 		// GL clips to planes unless both sides really are the same sector with nothing forcing it.
 		c.clipToPlanes = (rf != rb) || c.wrap || rf->GetHeightSec() != NULL;

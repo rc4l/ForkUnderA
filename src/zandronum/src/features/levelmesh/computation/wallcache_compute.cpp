@@ -14,6 +14,14 @@ int ComputeSectorRebake(const SectorLook &before, const SectorLook &now)
 	return kSectorSame;
 }
 
+bool ComputeBakeInPass(PassBake &last, unsigned pass, bool derive)
+{
+	if (last.pass == pass && (last.derived || !derive)) return false;
+	last.derived = (last.pass == pass && last.derived) || derive;
+	last.pass = pass;
+	return true;
+}
+
 bool ComputeTakeChange(int &seen, int now)
 {
 	if (seen == now) return false;

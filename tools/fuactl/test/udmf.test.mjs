@@ -606,6 +606,15 @@ test("the missing-upper template raises an untextured island's ceiling over the 
   assert.ok(SIDES[0].uzdoom, "UZDoom's fill as the reference");
 });
 
+test("the missing-upper template's second map tags the room so its open script can raise the ceiling past the island's", async () => {
+  const { buildMissingUpperWad, ROOM_TAG, BOXES } = await import("../scenarios/missingupper.mjs");
+  const [, u] = textmaps(buildMissingUpperWad());
+  const [room, island] = u.sector;
+  assert.equal(room.id, ROOM_TAG);
+  assert.ok(room.heightceiling + 192 > island.heightceiling, "a 192 raise takes the room's ceiling past the island's");
+  assert.ok(BOXES.MAP02.ceiling, "judged over the island's ceiling as MAP01 is");
+});
+
 test("the sky-hole template leaves the yard's north wall bare under a sky, with a lit room behind it that nothing joins", async () => {
   const { buildSkyHoleWad } = await import("../scenarios/skyhole.mjs");
   const [u] = textmaps(buildSkyHoleWad());
