@@ -192,6 +192,8 @@ void FillPieceData(const zx::levelmesh::MeshPiece &p, int translation, ScenePiec
 
 void FillPieceDataWith(const zx::levelmesh::MeshPiece &p, const PieceSlotSet &slots, ScenePieceData &pd, bool inMesh)
 {
+	// [Doruk-Aksoy] Every word from zero, the spare ones too, as the repaint's compare held a stack record's garbage spares unlike the GPU's and sent it again (lighttablesends).
+	pd = ScenePieceData();
 	pd.r = p.colorR; pd.g = p.colorG; pd.b = p.colorB;
 	pd.softLight = p.softLight;
 	pd.fogDensity = p.fogDensity;
