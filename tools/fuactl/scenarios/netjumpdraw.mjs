@@ -1,4 +1,4 @@
-// [Kaori-Chani] Eight monsters drawing A_Jump to branches, three killed mid-rounds: exit 0
+// [Kaori-Chani] Nine monsters drawing A_Jump to branches, three killed mid-rounds and one calling A_Die it cannot die of: exit 0
 // when each client's markers, scripts and level-3 draws match the server's branches and picks.
 //
 // usage:  node scenarios/netjumpdraw.mjs
@@ -31,6 +31,10 @@ export const KILLS = [8, 13, 18];
 export const KILL_LANES = KILLS.map((kill, j) => ({ id: `kill${j}`, cls: `ZxJumpKill${j}`,
   ed: 20486 + j, mark: `ZxJumpKill${j}Mark`, kill, jump: (i) => `A_Jump(${CHANCE}, "B${i}")` }));
 
+// [Doruk-Aksoy] A plain lane that is not shootable, so the A_Die its round `dieAt` calls kills nothing and its rounds go on: a mirror holding there for a death would draw none of the branches after.
+export const UNDYING_LANE = { id: "undying", cls: "ZxJumpUndying", ed: 20489, mark: "ZxJumpUndyingMark",
+  dieAt: 10, jump: (i) => `A_Jump(${CHANCE}, "B${i}")` };
+
 export const LANES = [
   { id: "plain", cls: "ZxJumper", ed: 20481, mark: "ZxJumpMark",
     jump: (i) => `A_Jump(${CHANCE}, "B${i}")` },
@@ -44,6 +48,7 @@ export const LANES = [
     jump: (i) => `{ if (random(0, 1)) { return A_Jump(256, "B${i}"); } `
       + `return A_Jump(0, "B${i}"); }` },
   ...KILL_LANES,
+  UNDYING_LANE,
 ];
 // [Kaori-Chani] Five lanes to a column, the kill lanes in a second east of the first.
 export const laneSpot = (k) => [256 + 256 * Math.floor(k / 5), 320 + 128 * (k % 5)];
@@ -62,7 +67,7 @@ export const clientLog = (lane) => `zxjump ${lane.id} client`;
 const after = (i) => (i + 1 < ROUNDS ? `R${i + 1}` : "Done");
 // [Kaori-Chani] A kill lane's round `kill` draws nothing and dies on its last tic, before the next
 // round's draw.
-const round = (lane) => (i) => ((i === lane.kill)
+const round = (lane) => (i) => ((i === lane.kill) || (i === lane.dieAt)
   ? `  R${i}:\n    TROO A 3\n    TROO B 2\n    TROO B 1 A_Die\n`
   : `  R${i}:\n    TROO A 3 ${lane.jump(i)}\n    TROO B 3\n`);
 const spawn = (lane) => (lane.mark ? ` A_SpawnItemEx("${lane.mark}", 0, 0, 0, 0, 0, 0, 0, `
@@ -101,7 +106,7 @@ Actor ${lane.cls} ${lane.ed}
   Height 56
   Health 1000
   +LOOKALLAROUND
-  States
+${lane.dieAt === undefined ? "" : "  -SHOOTABLE\n"}  States
   {
   Spawn:
     TROO A 2 A_Look
@@ -256,8 +261,11 @@ const idsOf = (draws) => [...new Set(draws.map((d) => d.id))];
 
 // [Kaori-Chani] The server's faults: not one draw a round from each lane's jumper, a kill lane's
 // before its kill, as where a lane's jump is not synced or the draw log is off.
+// [Doruk-Aksoy] The synced draws a lane's jumper makes: a round each, to a kill lane's kill, and but the undying lane's A_Die round.
+export const laneDraws = (l) => l.kill ?? (l.dieAt === undefined ? ROUNDS : ROUNDS - 1);
+
 export function serverDrawFaults(draws) {
-  const want = LANES.reduce((n, l) => n + (l.kill ?? ROUNDS), 0);
+  const want = LANES.reduce((n, l) => n + laneDraws(l), 0);
   const faults = [];
   if (draws.length !== want)
     faults.push(`it logged ${draws.length} synced draws for its ${LANES.length} lanes' `

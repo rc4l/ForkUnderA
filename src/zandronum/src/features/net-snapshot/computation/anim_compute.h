@@ -638,6 +638,12 @@ inline bool ComputeMsReaches(State from, int ticsLeft, State to, int budget, con
 	return false;
 }
 
+// [Doruk-Aksoy] Whether A_Die can kill an actor, as P_DamageMobj returns before DMG_FORCED for one neither shootable nor vulnerable, already dead, or spectral (A_Die passes no inflictor).
+inline bool ComputeMsCouldDie(bool shootable, bool vulnerable, int health, bool spectral)
+{
+	return (shootable || vulnerable) && (health > 0) && !spectral;
+}
+
 // [Doruk-Aksoy] Whether a mirror leaving cur for next walks past a death only the server runs (ops.Dies): cur's own, or a zero-tic one in next's chain that SetState would pass.
 template <typename State, typename Ops>
 inline bool ComputeMsDiesBefore(State cur, State next, const Ops & ops)

@@ -5017,8 +5017,9 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 			return 0;
 		}
 
-		// [Doruk-Aksoy] A death the server's run never leaves holds the frame for the record, as a lost datagram's death comes late and the walk past it draws what the server never did (netjumpdraw's kill lanes).
-		if (ComputeMsDiesBefore((const FState*)pActor->state, (const FState*)pNext, MsDieOps()))
+		// [Doruk-Aksoy] A death the server's run never leaves holds the frame for the record where A_Die can kill the actor, as a lost datagram's death comes late and the walk past it draws what the server never did (netjumpdraw's kill lanes).
+		if (ComputeMsCouldDie((pActor->flags & MF_SHOOTABLE) != 0, (pActor->flags6 & MF6_VULNERABLE) != 0, pActor->health, (pActor->flags4 & MF4_SPECTRAL) != 0)
+			&& ComputeMsDiesBefore((const FState*)pActor->state, (const FState*)pNext, MsDieOps()))
 		{
 			pActor->tics = -1;
 			return 0;

@@ -735,6 +735,17 @@ TEST(SnapshotAnim, AMirrorHoldsBeforeWalkingPastAServerDeath)
 	EXPECT_FALSE(ComputeMsDiesBefore(1, 7, AnimDieOps{ 4 })) << "past a random state, which is timed";
 }
 
+// [Doruk-Aksoy] A_Die kills only an actor P_DamageMobj reaches DMG_FORCED for, so a mirror holds for no other.
+TEST(SnapshotAnim, OnlyAnActorADieCanKillHoldsForItsDeath)
+{
+	EXPECT_TRUE(ComputeMsCouldDie(true, false, 100, false)) << "shootable and alive";
+	EXPECT_TRUE(ComputeMsCouldDie(false, true, 1, false)) << "vulnerable though not shootable";
+	EXPECT_FALSE(ComputeMsCouldDie(false, false, 100, false)) << "neither, as a decoration calling A_Die";
+	EXPECT_FALSE(ComputeMsCouldDie(true, true, 0, false)) << "already dead";
+	EXPECT_FALSE(ComputeMsCouldDie(true, false, -5, false)) << "below zero";
+	EXPECT_FALSE(ComputeMsCouldDie(true, true, 100, true)) << "spectral, as A_Die passes no inflictor";
+}
+
 // [Doruk-Aksoy] The walk's states for the branching reach, each of up to two draws jumping to its own target.
 namespace {
 struct AnimBranchOps
