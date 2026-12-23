@@ -69,7 +69,13 @@ struct FakePlane
 
 // [rc4l] HandleMissingTextures' hole case over every filed entry in order: each fill that succeeds puts its entry's plane over every subsector it covers, and settles the other entries of those subsectors when it covers more than one.
 std::vector<FakePlane> ComputeFakePlanes(bool upper, const std::vector<MissingEntry> &entries, const FillSeg *segs, const int *first,
-	const int *count, int numSubs);
+	const int *count, int numSubs, std::vector<int> *marked = nullptr);
+
+// [Doruk-Aksoy] Whether two filings hold the same entries in the same order.
+bool ComputeSameEntries(const std::vector<MissingEntry> &a, const std::vector<MissingEntry> &b);
+
+// [Doruk-Aksoy] Whether any of subs is marked (nonzero), as a subsector the last floods reached, whose segs alone they read.
+bool ComputeTouchesMarked(const std::vector<int> &subs, const std::vector<int> &marked);
 
 // [rc4l] A counting sort's index: start gets numKeys + 1 offsets, order the item indices grouped by key (keys[i] is item i's), each key's in the order given.
 void ComputeIndexByKey(const std::vector<int> &keys, int numKeys, std::vector<int> &start, std::vector<int> &order);

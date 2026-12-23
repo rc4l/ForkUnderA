@@ -273,6 +273,46 @@ TEST(FakePlaneCompute, EachSucceedingFillPutsItsModelsPlaneOverWhatItCovers)
 	EXPECT_EQ(5, planes[2].model);
 }
 
+// [Doruk-Aksoy] Settling reads each covered subsector's own entries, every one of them, and an entry outside the subsectors fills nothing.
+TEST(FakePlaneCompute, AFillSettlesEveryEntryOfTheSubsectorsItCovers)
+{
+	Graph g;
+	g.Sub({ Inner(1), Edge(2, 216, 0) });
+	g.Sub({ Inner(0), Edge(2, 216, 0) });
+	g.Sub({});
+	const std::vector<MissingEntry> entries = { { 99, 216, 7 }, { 0, 216, 3421 }, { 1, 216, 8 }, { 1, 216, 9 }, { -1, 216, 6 } };
+	const std::vector<FakePlane> planes = ComputeFakePlanes(true, entries, g.segs.data(), g.first.data(), g.count.data(), (int)g.first.size());
+	ASSERT_EQ(2u, planes.size());   // [Doruk-Aksoy] subsector 0's fill covers 0 and 1, settling both of 1's entries
+	EXPECT_EQ(3421, planes[0].model);
+	EXPECT_EQ(3421, planes[1].model);
+}
+
+// [Doruk-Aksoy] ZDCMP2 floods its whole level again for every moving floor while no fill changes; what the floods reached says which seg changes can matter.
+TEST(FakePlaneCompute, TheFloodsMarkWhatTheyReachedAndOnlyChangesThereMatter)
+{
+	Graph g;
+	g.Sub({ Inner(1), Edge(2, 216, 0) });
+	g.Sub({ Inner(0), Edge(2, 216, 0) });
+	g.Sub({});
+	g.Sub({ Edge(2, 216, 0) });
+	const std::vector<MissingEntry> entries = { { 0, 216, 3421 } };
+	std::vector<int> marked;
+	ComputeFakePlanes(true, entries, g.segs.data(), g.first.data(), g.count.data(), (int)g.first.size(), &marked);
+	ASSERT_EQ(4u, marked.size());
+	EXPECT_NE(0, marked[0]);
+	EXPECT_NE(0, marked[1]);
+	EXPECT_EQ(0, marked[3]) << "no flood reached subsector 3";
+	EXPECT_FALSE(ComputeTouchesMarked({ 3, -1, 40 }, marked));
+	EXPECT_TRUE(ComputeTouchesMarked({ 3, 1 }, marked));
+	EXPECT_FALSE(ComputeTouchesMarked({}, marked));
+
+	EXPECT_TRUE(ComputeSameEntries(entries, { { 0, 216, 3421 } }));
+	EXPECT_FALSE(ComputeSameEntries(entries, {}));
+	EXPECT_FALSE(ComputeSameEntries(entries, { { 1, 216, 3421 } }));
+	EXPECT_FALSE(ComputeSameEntries(entries, { { 0, 200, 3421 } }));
+	EXPECT_FALSE(ComputeSameEntries(entries, { { 0, 216, 9 } }));
+}
+
 TEST(FakePlaneCompute, PlanesGroupBySubsectorOrModelKeepingTheirOrder)
 {
 	const std::vector<FakePlane> planes = { { 2, 9, true }, { 0, 5, true }, { 2, 4, false }, { 1, 9, true } };

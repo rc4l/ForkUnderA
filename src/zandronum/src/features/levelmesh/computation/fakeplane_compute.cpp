@@ -97,22 +97,41 @@ bool ComputeIsFillCandidate(bool hasSideAndLine, bool twoSided, bool horizonLine
 }
 
 std::vector<FakePlane> ComputeFakePlanes(bool upper, const std::vector<MissingEntry> &entries, const FillSeg *segs, const int *first,
-	const int *count, int numSubs)
+	const int *count, int numSubs, std::vector<int> *marked)
 {
 	std::vector<FakePlane> planes;
 	std::vector<char> done(entries.size(), 0);
 	std::vector<int> seen((size_t)std::max(numSubs, 0), 0);
+	// [Doruk-Aksoy] The entries of each subsector, so settling those a fill covers reads only theirs, not every entry for every subsector covered.
+	std::vector<int> subKeys(entries.size()), bySubStart, bySub;
+	for (size_t i = 0; i < entries.size(); i++) subKeys[i] = (entries[i].sub >= 0 && entries[i].sub < numSubs) ? entries[i].sub : numSubs;
+	ComputeIndexByKey(subKeys, numSubs + 1, bySubStart, bySub);
 	for (size_t i = 0; i < entries.size(); i++)
 	{
 		if (done[i]) continue;
 		const std::vector<int> filled = ComputeFakePlaneFill(upper, entries[i].sub, entries[i].planez, segs, first, count, numSubs, seen, (int)i + 1);
 		for (int s : filled) planes.push_back({ s, entries[i].model, upper });
 		if (filled.size() < 2) continue;
-		for (size_t k = 0; k < entries.size(); k++)
-			for (int s : filled)
-				if (entries[k].sub == s) done[k] = 1;
+		for (int s : filled)
+			for (int k = bySubStart[(size_t)s]; k < bySubStart[(size_t)s + 1]; k++) done[(size_t)bySub[(size_t)k]] = 1;
 	}
+	if (marked != nullptr) marked->swap(seen);
 	return planes;
+}
+
+bool ComputeSameEntries(const std::vector<MissingEntry> &a, const std::vector<MissingEntry> &b)
+{
+	if (a.size() != b.size()) return false;
+	for (size_t i = 0; i < a.size(); i++)
+		if (a[i].sub != b[i].sub || a[i].planez != b[i].planez || a[i].model != b[i].model) return false;
+	return true;
+}
+
+bool ComputeTouchesMarked(const std::vector<int> &subs, const std::vector<int> &marked)
+{
+	for (int s : subs)
+		if (s >= 0 && (size_t)s < marked.size() && marked[(size_t)s] != 0) return true;
+	return false;
 }
 
 void ComputeIndexByKey(const std::vector<int> &keys, int numKeys, std::vector<int> &start, std::vector<int> &order)
