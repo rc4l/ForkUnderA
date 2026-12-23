@@ -99,4 +99,12 @@ void ComputeSurfaceColorTexel(const float tint[4], float fraction, float rgba[4]
 	}
 }
 
+SidePartLight ComputeSidePartLight(int sideLight, bool sideAbsolute, int partLight, bool partAbsolute)
+{
+	SidePartLight result;
+	result.light = partAbsolute ? partLight : sideLight + partLight;
+	result.absolute = sideAbsolute || partAbsolute;
+	return result;
+}
+
 }} // namespace zx::udmfkeys

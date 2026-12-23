@@ -188,3 +188,38 @@ TEST(UdmfKeysCompute, WhiteSurvivesTheTintSlot)
 	EXPECT_FLOAT_EQ(0.25f + 48.f / 255.f, rgba[1]);
 	EXPECT_FLOAT_EQ(0.25f + 80.f / 255.f, rgba[2]);
 }
+
+// [Doruk-Aksoy] A relative part light adds to the side's, which stays relative.
+TEST(UdmfKeysCompute, ARelativePartLightAddsToTheSides)
+{
+	const SidePartLight l = ComputeSidePartLight(16, false, -40, false);
+	EXPECT_EQ(-24, l.light);
+	EXPECT_FALSE(l.absolute);
+}
+
+// [Doruk-Aksoy] On an absolute side the part's light still adds, and the sum is absolute.
+TEST(UdmfKeysCompute, APartLightOnAnAbsoluteSideAddsAndIsAbsolute)
+{
+	const SidePartLight l = ComputeSidePartLight(180, true, 40, false);
+	EXPECT_EQ(220, l.light);
+	EXPECT_TRUE(l.absolute);
+}
+
+// [Doruk-Aksoy] An absolute part leaves the side's light out, on a relative side or an absolute one.
+TEST(UdmfKeysCompute, AnAbsolutePartLightStandsAlone)
+{
+	const SidePartLight relativeSide = ComputeSidePartLight(-32, false, 96, true);
+	EXPECT_EQ(96, relativeSide.light);
+	EXPECT_TRUE(relativeSide.absolute);
+	const SidePartLight absoluteSide = ComputeSidePartLight(200, true, 40, true);
+	EXPECT_EQ(40, absoluteSide.light);
+	EXPECT_TRUE(absoluteSide.absolute);
+}
+
+// [Doruk-Aksoy] With no part light the side's own light and flag come back as they were.
+TEST(UdmfKeysCompute, NoPartLightLeavesTheSidesLight)
+{
+	const SidePartLight l = ComputeSidePartLight(24, false, 0, false);
+	EXPECT_EQ(24, l.light);
+	EXPECT_FALSE(l.absolute);
+}

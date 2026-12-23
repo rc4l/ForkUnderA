@@ -178,6 +178,8 @@ enum ELineFlags2
 {
 	ML2_PASSUSE					= 0x00000004,	// Boom's PassUse, kept for every special line type
 	ML2_STATIC_SPECIAL			= 0x00000008,	// the line had a map-load special the load cleared
+	ML2_NOSKYWALLS				= 0x00000010,	// [Doruk-Aksoy] features/udmf-keys: UDMF noskywalls, no sky walls above or below the line
+	ML2_DRAWFULLHEIGHT			= 0x00000020,	// [Doruk-Aksoy] features/udmf-keys: UDMF drawfullheight, uppers and lowers not cut by the other side's planes
 };
 
 

@@ -71,6 +71,16 @@ float ComputeGradientFraction(float belowTop, float aboveBottom);
 // [Doruk-Aksoy] main.fp's getTexel colours on texel rgba under a tint slot, line for line with the scene shader's fuaSurfaceColor: add, then multiply by the colour at fraction.
 void ComputeSurfaceColorTexel(const float tint[4], float fraction, float rgba[4]);
 
+// [Doruk-Aksoy] A sidedef's light for one wall part once its UDMF light_<part> applies, and whether that light is absolute.
+struct SidePartLight
+{
+	int light;
+	bool absolute;
+};
+
+// [Doruk-Aksoy] uzdoom@p_sectors.cpp side_t::GetLightLevel: an absolute part's light stands alone, any other adds to the side's, and either one absolute makes the sum absolute.
+SidePartLight ComputeSidePartLight(int sideLight, bool sideAbsolute, int partLight, bool partAbsolute);
+
 }} // namespace zx::udmfkeys
 
 #endif
