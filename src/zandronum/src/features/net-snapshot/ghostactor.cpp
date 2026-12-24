@@ -6368,6 +6368,18 @@ static bool ghost_StopsAhead(AActor * pActor, const SnapGhostPose & pose)
 
 // [Kaori-Chani] Destroys a mirror whose ghost left, and its legacy copy and everything kept by its
 // id, which a later occupant of the id must not inherit; a remake's legacy copy is the new one's.
+// An id is handed out again, so a set left here would dress whatever takes it next.
+// [Doruk-Aksoy] What the server told this client of an id: forgotten as its mirror leaves, and by fua_csnap_remake for one already gone.
+static void ghost_ForgetTold(unsigned int id)
+{
+	g_ghostProps.Remove(id);
+	g_ghostWords.Remove(id);
+	g_uvMirrors.Remove(id);
+	g_ghostAlpha[id] = 0;
+	g_ghostSprite[id].held = 0;
+	g_ghostMarine[id] = 0;
+}
+
 static void ghost_DestroyLeft(unsigned int id, bool bRemake = false)
 {
 		{
@@ -6393,14 +6405,7 @@ static void ghost_DestroyLeft(unsigned int id, bool bRemake = false)
 				pLeft->STFlags &= ~STFL_SNAPGHOSTHIDDEN;
 			}
 		}
-		// An id is handed out again, so a set left here would dress whatever
-		// takes it next.
-		g_ghostProps.Remove(id);
-		g_ghostWords.Remove(id);
-		g_uvMirrors.Remove(id);
-		g_ghostAlpha[id] = 0;
-		g_ghostSprite[id].held = 0;
-		g_ghostMarine[id] = 0;
+		ghost_ForgetTold(id);
 		// [Kaori-Chani] Its kept models too, when a leave or a remake and not a reset took it.
 		if (bRemake || LeftWithin(id, 0xFFFFFFFFu))
 			g_keptModels.erase(id);
@@ -10254,12 +10259,22 @@ void zx::netsnapshot::GhostReportNow()
 // [Doruk-Aksoy] Drops every mirror once and keeps what the server told this client, so the next ghost frame remakes each as a new copy from it.
 DEV_MODE_CCMD(fua_csnap_remake)
 {
+	// [Doruk-Aksoy] Never a script's, whose ConsoleCommand runs inside a tic, and this destroys the mirrors at once.
+	if (ACS_IsCalledFromConsoleCommand())
+		return;
 	if ((gamestate != GS_LEVEL) || (g_mirrorCount == 0))
 	{
 		Printf("fua_csnap_remake: no mirrors\n");
 		return;
 	}
 	const unsigned int count = g_mirrorCount;
+	// [Doruk-Aksoy] A mirror whose ghost already left (a held leave) is never made again, so its told state goes now, as ghost_DestroyLeft would have.
+	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
+	{
+		const unsigned int id = g_mirrorIds[k];
+		if ((g_mirror[id] != NULL) && (GhostPresent(id) == false))
+			ghost_ForgetTold(id);
+	}
 	ghost_DropMirrors();
 	Printf("fua_csnap_remake: %u mirrors dropped, made again at the next ghost frame\n", count);
 }

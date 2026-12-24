@@ -890,8 +890,10 @@ The frame and the lifecycle:
   cleared when it stops; `GhostsOn` reads it, an engine flag nothing else sets.
 - `GhostClearAll`: destroys every mirror, reveals every hidden actor and drops the property sets.
   Needs a live level.
-- `fua_csnap_remake` (dev mode): destroys every mirror once and keeps the property sets, user words
-  and alpha and sprite this client was told, so the next frame makes each again from them, as a new copy.
+- `fua_csnap_remake` (dev mode, refused from a script): destroys every mirror once and keeps the
+  property sets, user words and alpha and sprite this client was told, so the next frame makes each
+  again from them, as a new copy. A mirror whose ghost already left (a held leave) is not made again,
+  so its told state is forgotten (`ghost_ForgetTold`), as when it leaves.
 - `LevelUnloaded`: forgets every mirror reference without touching an actor, resets the recording,
   every per-id table and the ghost table (`ForgetWorld`). Every level teardown must call it, or a
   mirror pointer outlives its actor.
