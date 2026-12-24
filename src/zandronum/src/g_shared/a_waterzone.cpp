@@ -48,6 +48,7 @@ void AWaterZone::PostBeginPlay ()
 {
 	Super::PostBeginPlay ();
 	Sector->MoreFlags |= SECF_UNDERWATER;
+	Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 	Destroy ();
 }
 

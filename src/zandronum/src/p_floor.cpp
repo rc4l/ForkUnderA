@@ -747,6 +747,7 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 			else
 			{
 				sec->special &= SECRET_MASK;
+				sec->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 			}
 			break;
 		  

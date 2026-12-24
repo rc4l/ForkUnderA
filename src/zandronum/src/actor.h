@@ -530,6 +530,9 @@ enum ActorFlag7
 	// place, so its own Tick and render are pure cost; nothing sets it yet.
 	STFL_SNAPGHOSTHIDDEN		= 0x40000000,
 
+	// [Doruk-Aksoy] features/mbf21: its class's items were dropped, until Revive takes the flag away.
+	STFL_ITEMSDROPPED			= 0x80000000,
+
 // More flags for Skulltag... these having to do with the network.
 
 	// This object does not have a network ID.

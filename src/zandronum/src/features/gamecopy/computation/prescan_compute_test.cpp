@@ -103,12 +103,12 @@ TEST(PrescanCompute, TheActorListIsKeptWhileNoThinkerJoinsOrLeaves)
 }
 
 // [Doruk-Aksoy] A client's fill finds its own sides from the logs, where every other fill has a scan or compares them whole.
-TEST(PrescanCompute, OnlyAClientFillListsItsOwnSides)
+TEST(PrescanCompute, OnlyAClientFillListsTheNotedItself)
 {
-	EXPECT_TRUE(ComputeFillListsSides(false, true));
-	EXPECT_FALSE(ComputeFillListsSides(true, true)) << "a fresh scan already lists them";
-	EXPECT_FALSE(ComputeFillListsSides(false, false)) << "single player compares whole when no scan holds";
-	EXPECT_FALSE(ComputeFillListsSides(true, false));
+	EXPECT_TRUE(ComputeFillListsNoted(false, true));
+	EXPECT_FALSE(ComputeFillListsNoted(true, true)) << "a fresh scan already lists them";
+	EXPECT_FALSE(ComputeFillListsNoted(false, false)) << "single player compares whole when no scan holds";
+	EXPECT_FALSE(ComputeFillListsNoted(true, false));
 }
 
 // [Doruk-Aksoy] The records a tic's end took are swapped in only when taken, its actor list still holds, and the console player's view of them is unchanged.

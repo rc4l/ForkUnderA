@@ -9,6 +9,7 @@ Every timing and memory count the engine keeps is in one registry (`src/zandronu
 
 Run from `tools/fuactl` as `node src/cli.mjs …` against your own locked instance (`play --lock --port 7799`), never the user's.
 
+- On Windows, measure a build made with `fuactl build --set FUA_DILIGENT_LTCG=ON`. A bridge build leaves it off so that it links fast, and its Diligent is then less optimized than the one players get. `grep FUA_DILIGENT_LTCG build-win/CMakeCache.txt` says which a tree has; both sides of a comparison need the same.
 - A fight needs monsters that hear the gun. `play` turns god and notarget on, so launch it `--monsters --targetable` (god stays on) or run `notarget` and read back `notarget OFF`. Shooting at spawn under notarget measures idle monsters.
 - An engine whose frames run for seconds (a slaughter map catching up tics) answers an rpc only between frames. `FUACTL_TIMEOUT_SCALE=12` stretches every wait.
 - `sample --port 7799 --stacks --table` prints where the main thread's time went, self and inclusive, as text. With the game thread on (players' default) the tics run elsewhere and the table says so; `--thread game` samples that thread instead, as it runs beside the frames.

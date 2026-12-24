@@ -33,8 +33,8 @@ bool ComputeActorScanFresh(const PrescanStamp &found, const PrescanStamp &now, b
 // [Doruk-Aksoy] Whether a tic's end scans at all: not on a client, where no scan is ever fresh.
 bool ComputePrescanWanted(bool client);
 
-// [Doruk-Aksoy] Whether a fill lists the changed sides and the sides holding decals itself, from their logs: on a client, whose tics leave no scan.
-bool ComputeFillListsSides(bool scanned, bool client);
+// [Doruk-Aksoy] Whether a fill lists the changed sectors, sides and lines and the sides holding decals itself, from their logs: on a client, whose tics leave no scan.
+bool ComputeFillListsNoted(bool scanned, bool client);
 
 // [Doruk-Aksoy] Whether the sectors, sides and lines may change between a tic's end and its fill, so their scan is not trusted: a client's, unless its tics run on the game thread.
 bool ComputeMapScanUntrusted(bool client, bool ticsThreaded);

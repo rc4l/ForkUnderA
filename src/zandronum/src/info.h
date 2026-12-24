@@ -310,6 +310,7 @@ struct FActorInfo
 	int FuaClientSetupFrames = 0;		// [Doruk-Aksoy] features/client-setup: how many frames from it the walk runs
 	const zx::actorsync::SyncKeys *FuaSyncKeys = nullptr;	// [Doruk-Aksoy] features/actor-sync: the class's synced actor-data keys, null for none
 	bool FuaLightsAttached = false;		// [Doruk-Aksoy] features/gldefs: an actor of the class was given a dynamic light since GLDEFS was read
+	bool DehackedThing = false;		// [Doruk-Aksoy] features/mbf21: a loaded DeHackEd patch can name the class, so its death drops its items once
 	FIntCVar *DistanceCheck = nullptr;	// [Doruk-Aksoy] uzdoom@3f0ed5d252: the int CVar past whose distance from the view the class is not drawn
 	uint32_t RenderRequired = 0;		// [Doruk-Aksoy] uzdoom@712d21e26a: the RFF_ features a renderer must have to draw the class
 	uint32_t RenderHidden = 0;		// [Doruk-Aksoy] uzdoom@712d21e26a: the RFF_ features that keep a renderer having one from drawing it

@@ -210,6 +210,7 @@ DFlicker::DFlicker (sector_t *sector, int upper, int lower)
 	m_MaxLight = sector_t::ClampLight(upper);
 	m_MinLight = sector_t::ClampLight(lower);
 	sector->lightlevel = m_MaxLight;
+	sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 	m_Count = (pr_flicker()&64)+1;
 
 	// [BC] If we're the server, tell clients to create the flicker.
@@ -934,6 +935,7 @@ int DPhased::PhaseHelper (sector_t *sector, int index, int light, sector_t *prev
 		l->m_Phase = ((numsteps - index - 1) * 64) / numsteps;
 
 		sector->special &= 0xff00;
+		sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 
 		// [BC] If we're the server, tell clients to create the phased light.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -972,6 +974,7 @@ DPhased::DPhased (sector_t *sector, int baselevel, int phase)
 {
 	m_BaseLevel = baselevel;
 	m_Phase = phase;
+	sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 	sector->special &= 0xff00;
 
 	// [BC] If we're the server, tell clients to create the phased light.

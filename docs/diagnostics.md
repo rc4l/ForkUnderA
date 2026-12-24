@@ -28,6 +28,9 @@ always-on cost of this kind: about 2% of the main thread in a heavy Sunder MAP11
 Test and measurement builds: `ZX_DIAGNOSTICS=1` for the compile scripts, `-DFUA_DIAGNOSTICS=ON`, or the control
 bridge, which reads them and turns the flag on. Never shipped.
 
+A bridge build with MSVC also compiles Diligent without whole program optimization, so that it links fast. To
+measure performance on one, build it with `fuactl build --set FUA_DILIGENT_LTCG=ON`, which release builds have by default.
+
 - **Telemetry** (`features/telemetry`): counters, timed regions (`ZX_ZONE`), gauges read on a period, the
   flight recorder, the hitch log, the census and the console commands that read them. Its gauge reads are a timed
   region of their own, `telemetry/gauges`. Flying a heavy Sunder MAP11 fight it cost about 0.2% of the main thread.
