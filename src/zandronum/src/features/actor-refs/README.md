@@ -33,7 +33,8 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
   (`NoteSpawnRef`, reason 4 of `ComputeCosTidRule`), so later changes to it reach clients. A read after the
   flush is too late: a routed copy's server side may be gone, and the read gives 0. A ref sent before the
   flush, by `fua_NamedExecuteRefs` or a `fua_RefNetID` read, gives the copy its NetID then, with the flush's
-  exemptions (`TakeRefNetID`), so the ref reaches clients in the copy's spawn tic.
+  exemptions (`TakeRefNetID`), so the ref reaches clients in the copy's spawn tic. Only level 3 waits for its
+  snapshot enter; below it the call runs on arrival, and the ref may read 0 (decided 2026-12-24).
 - The actor index (`AActor::fua_index`, `actorindex.cpp`): one number per actor, 1 to 2^20 - 1, that the
   TID leaves free for the map. `fua_SetActorIndex(ref, n)` (24154) gives it and takes it from its holder,
   0 clears; one out of range is refused with one warning a map (`ComputeIndexSet`). `ActorIndex(ref)` is

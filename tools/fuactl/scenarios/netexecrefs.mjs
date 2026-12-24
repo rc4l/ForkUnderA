@@ -138,6 +138,8 @@ export const WANT = {
   expireNoneLegacy: { y1: [0, 1], y2: 1 },
   fresh: { f1: 1 },
   routed: { r1: 1, r2: 1 },
+  // [Doruk-Aksoy] Below level 3 a client never waits for a ref, and a routed effect reaches it only by snapshot, after the script, so it may read 0 (the user's call, 2026-12-24).
+  routedLegacy: { r1: [0, 1], r2: [0, 1] },
   watched: { w1: 1 },
 };
 
@@ -184,12 +186,12 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
   // [Doruk-Aksoy] The early call's wait is 35 tics and 35 frames, so each read waits past it.
   await puke("fresh");
   await check("the player's client given a new actor with no activator", player.c, WANT.fresh);
+  const level = Number(/is "(\d+)"/.exec(String(await exec(sc, "fua_snap_nolegacy")))?.[1] ?? 3);
   await puke("routed");
-  await check("the player's client given a routed effect in its spawn tic", player.c, WANT.routed);
+  await check("the player's client given a routed effect in its spawn tic", player.c, level >= 3 ? WANT.routed : WANT.routedLegacy);
   await puke("indexbody", 10);
   await puke("watched");
   await check("the player's client reading its own body's index", player.c, WANT.watched);
-  const level = Number(/is "(\d+)"/.exec(String(await exec(sc, "fua_snap_nolegacy")))?.[1] ?? 3);
   await puke("expire", 70);
   await check("the player's client given a ref that never arrives", player.c, level >= 3 ? WANT.expire : WANT.expireLegacy);
   await puke("expirenone", 70);

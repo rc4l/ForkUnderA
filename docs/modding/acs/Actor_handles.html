@@ -288,6 +288,9 @@ same machine, any script in single player or one that is not <code>CLIENTSIDE</c
 for, up to a second, as a script&#39;s activator is, by a script with no activator too. If the wait runs out, the script
 runs with its activator and 0 for each reference still missing. A reference to a player, the client&#39;s own or the one a
 spectator watches, always arrives.</li>
+<li>An effect the server sends as an event (see <a href="#spawning-with-references">Spawning with references</a>) becomes a
+networked actor when its reference is sent, even on the tic it spawned. Its arrival is waited for only with
+<code>fua_snap_nolegacy 3</code>; below that, a reference sent on that tic can reach a client as 0.</li>
 <li><strong><code>fua_RefNetID( ref )</code></strong> gives the actor&#39;s net reference, which holds its net ID and a
 generation that tells this occupant of the ID from a later one. Treat the number as opaque: its layout may change
 as net IDs grow, so pass it on whole and never take bits out of it. <strong><code>fua_NetIDRef( netref )</code></strong>
