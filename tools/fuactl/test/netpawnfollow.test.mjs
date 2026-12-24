@@ -115,7 +115,7 @@ function scripted({ follows = true, spies = true } = {}) {
   };
   const set = { server: { c: "server" }, clients: [{ role: "player", player: 0, c: "player" },
     { role: "observer", player: 1, c: "observer" }] };
-  return judgeNetplay(set, "x", { config: CONFIGS[1] }, deps);
+  return judgeNetplay(set, "x", { config: CONFIGS[2] }, deps);
 }
 
 test("a pawn that follows passes, and its steps are reported", async () => {
@@ -141,7 +141,8 @@ test("an observer that never watches makes the fixture invalid", async () => {
 });
 
 test("legacy, level 3, and level 3 with the observer's link jittered", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3", "snap3jitter"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3, 3]);
-  assert.equal(CONFIGS[2].jitter, `0,${JITTER_MS}`);
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "legacyjitter", "snap3", "snap3jitter"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 0, 3, 3]);
+  assert.deepEqual(CONFIGS.map((c) => c.jitter), [undefined, `0,${JITTER_MS}`, undefined,
+    `0,${JITTER_MS}`]);
 });

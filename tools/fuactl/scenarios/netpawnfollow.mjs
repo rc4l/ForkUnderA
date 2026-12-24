@@ -193,13 +193,14 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
   return { ...r, line: `${r.line}; ${lines.join("; ")}` };
 }
 
-// [Kaori-Chani] Legacy, whose MovePlayer sets all of it, is the control; level 3 on a LAN and with
-// the observer's link jittered, whose steps are only reported.
+// [Kaori-Chani] Legacy, whose MovePlayer sets all of it, is the control; both on a LAN and with the
+// observer's link jittered, whose steps are only reported.
 export const JITTER_MS = 60;
 const seats = { players: 1, observers: 1, clientCvars: { cl_run: 0 } };
 const level3Cvars = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
 export const CONFIGS = [
   { name: "legacy", ...seats, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "legacyjitter", ...seats, jitter: `0,${JITTER_MS}`, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", ...seats, serverCvars: level3Cvars },
   { name: "snap3jitter", ...seats, jitter: `0,${JITTER_MS}`, serverCvars: level3Cvars },
 ];
