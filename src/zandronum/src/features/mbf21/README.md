@@ -46,6 +46,8 @@ command carries an actor's effects.
   as UZDoom's do.
 - **Thing fields:**
   - "Dropped item = 0" takes a class's drops away.
+  - A DeHackEd thing drops its items once a death, however often its frames call `A_Fall` (Doom drops them at the kill).
+    UZDoom drops them at every call, as a DECORATE class still does here. A resurrected thing drops them again.
   - "Blood color" picks one of MBF21's nine colours.
   - A thing's sound fields reach the last sound.
 - **Out-of-bounds lookups:** MBF's `A_Spawn`, `A_PlaySound` and `A_Scratch` look their things and sounds up in range.
@@ -412,3 +414,7 @@ infighting setting. Saves before 4560 are converted when loaded.
 - `fuactl scenarios mbfdecnames` (`tools/fuactl/scenarios/mbfdecnames.mjs`), offline and on a server: the `MBF21_` names,
   `A_WeaponAlert` waking a listener out of sight, a `RandomJump` to a frame no patch made, and a PWAD class of a DSDHacked
   thing's name taking the patch. The build before knows none of them.
+- `fuactl scenarios mbfdehdrop` (`tools/fuactl/scenarios/mbfdehdrop.mjs`), offline and on a server: monsters whose gib
+  sequence calls `A_Fall` twice, in two patched frames or in a patched and a stock one, must each drop one item. One
+  raised and killed again must drop a second, and a DECORATE monster calling `A_NoBlocking` twice must drop two. The
+  build before drops two for each patched death.

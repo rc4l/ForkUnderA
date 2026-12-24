@@ -36,6 +36,7 @@ export const SPECIAL = Object.freeze({
   Light_Glow: 114,
   Light_Flicker: 115,
   Light_Strobe: 116,
+  Thing_Raise: 17,
   Thing_Damage: 119,
   Radius_Quake: 120,
   Line_SetIdentification: 121,

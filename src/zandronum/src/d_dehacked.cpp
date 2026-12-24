@@ -1039,6 +1039,7 @@ static const PClass *FindOrCreateDsdActor(int thingnum)
 	// [Doruk-Aksoy] UZDoom's FindInfoName: a new thing keeps AActor's own defaults (health 1000, radius 20, height 16, mass 100, reactiontime 8), where dsda zeroes them.
 	AActor *def = GetDefaultByType (cls);
 	def->flags8 |= MF8_RETARGETAFTERSLAM;	// [Doruk-Aksoy] uzdoom@24d57b58c: not a ZDoom default, but a DeHackEd one.
+	cls->ActorInfo->DehackedThing = true;
 
 	DsdActors.Insert(thingnum, cls);
 	return cls;
@@ -3944,6 +3945,7 @@ static bool LoadDehSupp ()
 					InfoNames.Push(cls);
 					// [Doruk-Aksoy] uzdoom@cf74118d5: with a patch loaded, every DeHackEd thing slams back to idle as vanilla's did (only chargers read it).
 					GetDefaultByType (cls)->flags8 |= MF8_RETARGETAFTERSLAM;
+					cls->ActorInfo->DehackedThing = true;
 					if (sc.CheckString("}")) break;
 					sc.MustGetStringName(",");
 				}
