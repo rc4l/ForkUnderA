@@ -61,4 +61,14 @@ int ComputeCosTidRule(bool bExempt, bool bTid, bool bSpecial, bool bArgs, bool b
 	return bIndexed ? SNAPCOSR_INDEXED : SNAPCOSR_NONE;
 }
 
+bool ComputeCosTidExempt(bool bAcsClientSide, bool bByCopy, bool bOrphaned, bool bPlainRow)
+{
+	return bAcsClientSide || (bByCopy && !bOrphaned) || bPlainRow;
+}
+
+bool ComputeCosRefTakesNetID(bool bFlushed, bool bBlood, bool bExempt)
+{
+	return !bFlushed && !bBlood && !bExempt;
+}
+
 }} // namespace zx::netsnapshot

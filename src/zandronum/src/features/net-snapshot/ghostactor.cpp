@@ -8257,6 +8257,8 @@ void zx::netsnapshot::GhostFrame()
 			if (SampleGhost(rid, renderMS, rpose) == false)
 				continue;
 
+			// [Doruk-Aksoy] A watched player has no mirror, so its pawn takes the index here, even while it stands still.
+			ghost_TakeIndex(rid, rpose);
 			AActor * const pReal = players[pl].mo;
 			// [Doruk-Aksoy] Turned even when it stands still: a player who reconnected and never moved kept the facing they joined with (netonetime).
 			pReal->angle = rpose.angle;

@@ -31,7 +31,9 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 - Online, a server spawn whose reference a script takes before its first tick (`FUA_NEWREF`, a
   `fua_LastSpawned` read) is promoted off the cosmetic route at its flush, as one with a TID is
   (`NoteSpawnRef`, reason 4 of `ComputeCosTidRule`), so later changes to it reach clients. A read after the
-  flush is too late: a routed copy's server side may be gone, and the read gives 0.
+  flush is too late: a routed copy's server side may be gone, and the read gives 0. A ref sent before the
+  flush, by `fua_NamedExecuteRefs` or a `fua_RefNetID` read, gives the copy its NetID then, with the flush's
+  exemptions (`TakeRefNetID`), so the ref reaches clients in the copy's spawn tic.
 - The actor index (`AActor::fua_index`, `actorindex.cpp`): one number per actor, 1 to 2^20 - 1, that the
   TID leaves free for the map. `fua_SetActorIndex(ref, n)` (24154) gives it and takes it from its holder,
   0 clears; one out of range is refused with one warning a map (`ComputeIndexSet`). `ActorIndex(ref)` is
@@ -86,7 +88,7 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 | `features/net-snapshot/format.h`, `record.h` | the FUAINDEX group (wire v50, csnap v34), `FuaIndexOf` and `SetFuaIndex` in the state's padding |
 | `features/net-snapshot/computation/interest_compute.cpp` | `ComputeTier` ranks an index record with the enters |
 | `features/net-snapshot/report.cpp` | the `[snap]` cosmetic line counts reasons 4 and 5 |
-| `features/net-snapshot/ghostactor.cpp` | `ghost_TakeTID` takes a wire TID in the reference range as 0 (`ComputeGivenTid`); `ghost_TakeIndex` in `ghost_TakeCarried`, through the `SetMirrorIndex` hook `actorindex.cpp` installs, for a new or remade mirror before its first script |
+| `features/net-snapshot/ghostactor.cpp` | `ghost_TakeTID` takes a wire TID in the reference range as 0 (`ComputeGivenTid`); `ghost_TakeIndex` in `ghost_TakeCarried`, through the `SetMirrorIndex` hook `actorindex.cpp` installs, for a new or remade mirror before its first script, and in the once-a-tic players loop for a watched player, who has no mirror |
 | `p_mobj.cpp` | `P_IsTIDUsed`; `GivenTid` for map things |
 | `p_lnspec.cpp` | `GivenTid` in `Thing_ChangeTID`; `Thing_Hate`'s target check through `TidMatch` |
 | `p_things.cpp` | `GivenTid` in `P_Thing_Spawn` and `P_Thing_Projectile`; `NoteSpawned` in `P_Thing_Spawn` and `P_Thing_LaunchProjectile` (`Thing_Projectile*`, `SpawnProjectile`, `fua_SpawnIntercept`) |
@@ -108,4 +110,5 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 | `p_mobj.cpp` (net refs) | `NoteNewBody` in `P_TakeReservedNetID` |
 | `features/net-snapshot/ghostactor.cpp` | `FuaACSScriptExecuteRefs` among the stand-in commands; `DeferUntilReady`, a waiting call's `ready`; `MirrorMayEnter`, `NetIDOf` |
 | `features/net-snapshot/clienttrack.cpp` | `EnterInFlight`, a ref sent where the client's unacked frames hold the actor's enter |
+| `features/net-snapshot/capture.cpp` (net refs) | `TakeRefNetID`, a routed copy sent before its flush taking its NetID (`ComputeCosTidExempt`, `ComputeCosRefTakesNetID`) |
 | `features/net-snapshot/entities.cpp` | `GhostGenerationOf`, `GhostGeneration` |

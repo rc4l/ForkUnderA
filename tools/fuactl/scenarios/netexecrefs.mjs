@@ -2,7 +2,8 @@
 // which fua_RefNetID maps back to the server's net ref and fua_NetIDRef finds, 0 for a server-only actor and once the actor is gone, a plain argument unchanged,
 // and when a player respawns a ref to the old body names the corpse or 0 on every machine, never the new body, the body count agreeing on a late joiner;
 // a call with no activator waits for a new actor, one whose ref never arrives runs at the wait's end with its activator and 0, with no activator too,
-// a late joiner sent an old actor at once takes it, as does a slow one while its fill is unacked, and a spectator watching the player takes the player's body.
+// a late joiner sent an old actor at once takes it, as does a slow one while its fill is unacked, and a spectator watching the player takes the player's body;
+// a routed effect sent in its spawn tic, with its fua_RefNetID, reaches every client, and a still player's index names its body on its own client and on a spectator watching it.
 //
 // usage:  node scenarios/netexecrefs.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -15,16 +16,20 @@ import * as cap from "../src/capture.mjs";
 
 export const MARK = "ZxRefMark";
 export const SERVER_ONLY = "ZxRefServer";
+export const COS = "ZxRefCos";
+export const PLAYER_CLASS = "DoomPlayer";
+// [Doruk-Aksoy] The index the server gives the player's body.
+export const BODY_INDEX = 12;
 export const NEWREF = -2147483648;
-export const FN = { NamedExecuteRefs: 24157, RefNetID: 24158, NetIDRef: 24159, SetActivator: 12 };
+export const FN = { NamedExecuteRefs: 24157, RefNetID: 24158, NetIDRef: 24159, SetActivator: 12, SetActorIndex: 24154, ActorByIndex: 24156 };
 const AAPTR_PLAYER1 = 0x40;
 const P = { NE: 20, MULTIPLY: 16, ANDBITWISE: 72 };
 // [Doruk-Aksoy] The client cvars each script writes, then the server's own cvars.
-export const CLIENT_CVARS = ["zx_e1", "zx_e2", "zx_e3", "zx_e4", "zx_e5", "zx_e6", "zx_b1", "zx_a1", "zx_d1", "zx_d2", "zx_k1", "zx_s1", "zx_s2", "zx_x1", "zx_x2", "zx_y1", "zx_y2", "zx_f1"];
+export const CLIENT_CVARS = ["zx_e1", "zx_e2", "zx_e3", "zx_e4", "zx_e5", "zx_e6", "zx_b1", "zx_a1", "zx_d1", "zx_d2", "zx_k1", "zx_s1", "zx_s2", "zx_x1", "zx_x2", "zx_y1", "zx_y2", "zx_f1", "zx_r1", "zx_r2", "zx_w1"];
 export const SERVER_CVARS = ["zx_v1", "zx_v3", "zx_v4"];
-export const STRINGS = ["zx_take", "zx_body", "zx_corpse", "zx_stale", "zx_expire", "zx_expirenone", "zx_fresh", MARK, SERVER_ONLY, ...CLIENT_CVARS, ...SERVER_CVARS];
+export const STRINGS = ["zx_take", "zx_body", "zx_corpse", "zx_stale", "zx_expire", "zx_expirenone", "zx_fresh", "zx_routed", "zx_watched", MARK, SERVER_ONLY, COS, PLAYER_CLASS, ...CLIENT_CVARS, ...SERVER_CVARS];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
-export const SCRIPTS = { setup: 1, send: 2, body: 3, after: 4, remove: 5, stale: 6, expire: 7, expirenone: 8, fresh: 9 };
+export const SCRIPTS = { setup: 1, send: 2, body: 3, after: 4, remove: 5, stale: 6, expire: 7, expirenone: 8, fresh: 9, routed: 10, indexbody: 11, watched: 12 };
 // [Doruk-Aksoy] fua_NamedExecuteRefs's masks: take's args 1, 2 and 4 (the fourth no ref, so it goes as it is), the body's arg 1, stale's args 1 and 2.
 export const MASK = { take: 0b1011, body: 0b0001, stale: 0b0011 };
 export const PLAIN = 42;
@@ -34,7 +39,9 @@ const fixed = (v) => Math.round(v * 65536);
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 
 export const DECORATE = `actor ${MARK}\n{\n  Radius 8\n  Height 16\n  States\n  {\n  Spawn:\n    BAR1 A -1\n    Stop\n  }\n}\n`
-  + `actor ${SERVER_ONLY} : ${MARK}\n{\n  +SERVERSIDEONLY\n}\n`;
+  + `actor ${SERVER_ONLY} : ${MARK}\n{\n  +SERVERSIDEONLY\n}\n`
+  // [Doruk-Aksoy] +NONETID with no actions, as netcosref's, so the cosmetic route holds it with no NetID until its flush.
+  + `actor ${COS}\n{\n  +NONETID\n  +NOINTERACTION\n  +NOGRAVITY\n  States\n  {\n  Spawn:\n    BAL1 A -1\n    Stop\n  }\n}\n`;
 
 const g = (n) => [PCD.PUSHGLOBALVAR, n];
 const arg = (n) => [PCD.PUSHSCRIPTVAR, n];
@@ -71,6 +78,11 @@ export const SERVER = {
   expire: [...toBody(), ...sendNew(5, "zx_expire", false), PCD.TERMINATE],
   expirenone: [...sendNew(6, "zx_expirenone", false), PCD.TERMINATE],
   fresh: [...sendNew(7, "zx_fresh", true), PCD.TERMINATE],
+  // [Doruk-Aksoy] A routed effect sent in its spawn tic, before its flush, with its net ref taken in the same tic.
+  routed: [...setGlobal(8, callFunc(ACSF.SpawnForced, [S[COS], fixed(576), fixed(384), fixed(32), NEWREF, 0])),
+    ...setGlobal(9, callFunc(FN.RefNetID, [g(8)])), ...execRefs("zx_routed", 0b0001, [g(8), g(9), 0, 0]), PCD.TERMINATE],
+  indexbody: [...toBody(), ...drop(callFunc(FN.SetActorIndex, [0, BODY_INDEX])), PCD.TERMINATE],
+  watched: [...toBody(), ...execRefs("zx_watched", 0, [0, 0, 0, 0]), PCD.TERMINATE],
 };
 
 // [Doruk-Aksoy] The clientside scripts the server starts, each writing this client's user cvars.
@@ -91,6 +103,11 @@ export const CLIENT = {
   zx_expire: [...userCvar("zx_x1", refKind(arg(0))), ...userCvar("zx_x2", [...ref(), PCD.PUSHNUMBER, 0, P.NE]), PCD.TERMINATE],
   zx_expirenone: [...userCvar("zx_y1", refKind(arg(0))), ...userCvar("zx_y2", [...ref(), PCD.PUSHNUMBER, 0, PCD.EQ]), PCD.TERMINATE],
   zx_fresh: [...userCvar("zx_f1", callFunc(ACSF.CheckActorClass, [arg(0), S[MARK]])), PCD.TERMINATE],
+  zx_routed: [...userCvar("zx_r1", callFunc(ACSF.CheckActorClass, [arg(0), S[COS]])),
+    ...userCvar("zx_r2", callFunc(ACSF.CheckActorClass, [callFunc(FN.NetIDRef, [arg(1)]), S[COS]])), PCD.TERMINATE],
+  // [Doruk-Aksoy] 1 when the body's index names a player and that player is the activator, the body the server sent.
+  zx_watched: [...userCvar("zx_w1", [...callFunc(ACSF.CheckActorClass, [callFunc(FN.ActorByIndex, [BODY_INDEX]), S[PLAYER_CLASS]]),
+    ...callFunc(FN.ActorByIndex, [BODY_INDEX]), ...ref(), PCD.EQ, PCD.ANDLOGICAL]), PCD.TERMINATE],
 };
 
 export function buildNetExecRefsPk3() {
@@ -120,6 +137,8 @@ export const WANT = {
   expireLegacy: { x1: [0, 1], x2: 1 },
   expireNoneLegacy: { y1: [0, 1], y2: 1 },
   fresh: { f1: 1 },
+  routed: { r1: 1, r2: 1 },
+  watched: { w1: 1 },
 };
 
 // [Doruk-Aksoy] What is wrong with `got` against `want`, whose value is one number or the list of those allowed.
@@ -165,6 +184,11 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
   // [Doruk-Aksoy] The early call's wait is 35 tics and 35 frames, so each read waits past it.
   await puke("fresh");
   await check("the player's client given a new actor with no activator", player.c, WANT.fresh);
+  await puke("routed");
+  await check("the player's client given a routed effect in its spawn tic", player.c, WANT.routed);
+  await puke("indexbody", 10);
+  await puke("watched");
+  await check("the player's client reading its own body's index", player.c, WANT.watched);
   const level = Number(/is "(\d+)"/.exec(String(await exec(sc, "fua_snap_nolegacy")))?.[1] ?? 3);
   await puke("expire", 70);
   await check("the player's client given a ref that never arrives", player.c, level >= 3 ? WANT.expire : WANT.expireLegacy);
@@ -197,7 +221,10 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
   await waitTics(sc, 5);
   await puke("body");
   await check("a spectator watching the player", watcher.c, WANT.body);
-  return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: each client, a late joiner too, took its own ref for the server's, 0 for a server-only actor and a gone one, ActivatorRef named the same body, a remote player's too, a ref to a respawned player's old body named the corpse or nothing, never the new body, a call with no activator waited for a new actor, one whose ref never arrived ran with its activator and 0, with none too, a late joiner sent an old actor at once took it, as did a slow one while its fill was unacked, and a spectator watching the player took the body`, failed: faults.length ? 1 : 0 };
+  // [Doruk-Aksoy] The watched player stands still, so no record of it follows the spynext that drops its mirror.
+  await puke("watched");
+  await check("a spectator watching a still, indexed player", watcher.c, WANT.watched);
+  return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: each client, a late joiner too, took its own ref for the server's, 0 for a server-only actor and a gone one, ActivatorRef named the same body, a remote player's too, a ref to a respawned player's old body named the corpse or nothing, never the new body, a call with no activator waited for a new actor, one whose ref never arrived ran with its activator and 0, with none too, a late joiner sent an old actor at once took it, as did a slow one while its fill was unacked, a spectator watching the player took the body, a routed effect sent in its spawn tic arrived, and a still player's index named its body on its own client and a watcher`, failed: faults.length ? 1 : 0 };
 }
 
 export const CONFIGS = onSnapshots([{ name: "snap3", players: 1, serverCvars: { fua_snap_nolegacy: 3 } },

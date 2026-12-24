@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { judgeReads, judgeNetplay, buildNetExecRefsPk3, WANT, FN, SERVER, CLIENT, SCRIPTS, STRINGS, MASK, MARK, SERVER_ONLY, NEWREF, DECORATE } from "../scenarios/netexecrefs.mjs";
+import { judgeReads, judgeNetplay, buildNetExecRefsPk3, WANT, FN, SERVER, CLIENT, SCRIPTS, STRINGS, MASK, MARK, SERVER_ONLY, NEWREF, DECORATE, COS, BODY_INDEX } from "../scenarios/netexecrefs.mjs";
 
 // [Doruk-Aksoy] Every read as it should be, the corpse read as the corpse.
-const GOOD = { ...WANT.take, ...WANT.body, d1: 1, d2: 0, k1: 1, ...WANT.stale, ...WANT.server, ...WANT.serverStale, ...WANT.expire, ...WANT.expireNone, ...WANT.fresh };
+const GOOD = { ...WANT.take, ...WANT.body, d1: 1, d2: 0, k1: 1, ...WANT.stale, ...WANT.server, ...WANT.serverStale, ...WANT.expire, ...WANT.expireNone, ...WANT.fresh, ...WANT.routed, ...WANT.watched };
 
 test("a read passes when it is the one wanted or one of those allowed, and each wrong one is named", () => {
   assert.deepEqual(judgeReads("c", GOOD, WANT.take), []);
@@ -28,7 +28,11 @@ test("the server sends refs by mask and the clients ask both lookups", () => {
   // [Doruk-Aksoy] Every script fua_NamedExecuteRefs names is a clientside script of the map.
   for (const name of ["zx_take", "zx_body", "zx_corpse", "zx_stale", "zx_expire", "zx_expirenone", "zx_fresh"]) assert.ok(CLIENT[name] && STRINGS.includes(name), name);
   assert.ok(STRINGS.includes(MARK) && STRINGS.includes(SERVER_ONLY));
-  assert.ok(DECORATE.includes("+SERVERSIDEONLY"));
+  assert.ok(DECORATE.includes("+SERVERSIDEONLY") && DECORATE.includes(`actor ${COS}\n{\n  +NONETID`));
+  // [Doruk-Aksoy] The routed effect is spawned by FUA_NEWREF and sent with its net ref in the same script, so in its spawn tic; the watched body gets its index.
+  assert.ok(SERVER.routed.includes(NEWREF) && SERVER.routed.includes(FN.RefNetID) && SERVER.routed.includes(FN.NamedExecuteRefs));
+  assert.ok(SERVER.indexbody.includes(FN.SetActorIndex) && SERVER.indexbody.includes(BODY_INDEX));
+  assert.ok(CLIENT.zx_routed.includes(FN.NetIDRef) && CLIENT.zx_watched.includes(FN.ActorByIndex));
   const bytes = buildNetExecRefsPk3().toString("latin1");
   assert.ok(bytes.includes("maps/MAP01.wad") && bytes.includes("user int zx_e1 = -7;") && bytes.includes("server int zx_v1 = -7;"));
 });
@@ -47,15 +51,18 @@ test("the judge reads before and after the respawn, the expiries, the late join,
   const res = await judgeNetplay(set, "t", {}, deps(reads()));
   assert.equal(res.failed, 0, res.line);
   const p = (k) => `server: puke ${SCRIPTS[k]}`;
-  assert.deepEqual(sent, [p("setup"), p("send"), p("body"), "player: kill", "player: +use", "player: -use", p("after"), p("fresh"), p("expire"), p("expirenone"),
-    p("send"), p("send"), p("body"), p("send"), p("remove"), p("stale"), "spectator: spectate", "spectator: spynext", p("body")]);
-  const bad = await judgeNetplay(set, "t", {}, deps(reads({ d1: 3, v3: 5, x1: -7, y2: 0, f1: 0 })));
+  assert.deepEqual(sent, [p("setup"), p("send"), p("body"), "player: kill", "player: +use", "player: -use", p("after"), p("fresh"), p("routed"), p("indexbody"), p("watched"), p("expire"), p("expirenone"),
+    p("send"), p("send"), p("body"), p("send"), p("remove"), p("stale"), "spectator: spectate", "spectator: spynext", p("body"), p("watched")]);
+  const bad = await judgeNetplay(set, "t", {}, deps(reads({ d1: 3, v3: 5, x1: -7, y2: 0, f1: 0, r1: 0, r2: 0, w1: 0 })));
   assert.equal(bad.failed, 1);
   assert.match(bad.line, /the server read v3 5, not 0/);
   assert.match(bad.line, /after the respawn read d1 3, not 0 or 1/);
   assert.match(bad.line, /a ref that never arrives read x1 -7, not 0/);
   assert.match(bad.line, /with no activator read y2 0, not 1/);
   assert.match(bad.line, /a new actor with no activator read f1 0, not 1/);
+  assert.match(bad.line, /a routed effect in its spawn tic read r1 0, not 1; .*read r2 0, not 1/);
+  assert.match(bad.line, /its own body's index read w1 0, not 1/);
+  assert.match(bad.line, /a still, indexed player read w1 0, not 1/);
   // [Doruk-Aksoy] Below level 3 a ref the legacy spawn let through passes, and a stray value still fails.
   assert.equal((await judgeNetplay(set, "t", {}, deps(reads({ level: 2, x1: 1, y1: 1 })))).failed, 0);
   assert.match((await judgeNetplay(set, "t", {}, deps(reads({ level: 3, x1: 1 })))).line, /never arrives read x1 1, not 0/);

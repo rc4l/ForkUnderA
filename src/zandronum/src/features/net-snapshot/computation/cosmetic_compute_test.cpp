@@ -87,3 +87,22 @@ TEST(SnapshotCosmetic, TheTidRuleTakesTheFirstReasonThatHolds)
 	EXPECT_EQ(ComputeCosTidRule(false, false, false, false, true, true), SNAPCOSR_REFERENCED);
 	EXPECT_EQ(ComputeCosTidRule(false, false, false, false, false, true), SNAPCOSR_INDEXED);
 }
+
+// [Doruk-Aksoy] Each exemption alone passes a copy by, and a child of a refused spawner is no longer its spawner's copy.
+TEST(SnapshotCosmetic, TheTidRuleExemptsClientSideChildAndPlainCopies)
+{
+	EXPECT_FALSE(ComputeCosTidExempt(false, false, false, false));
+	EXPECT_TRUE(ComputeCosTidExempt(true, false, false, false));
+	EXPECT_TRUE(ComputeCosTidExempt(false, true, false, false));
+	EXPECT_FALSE(ComputeCosTidExempt(false, true, true, false));
+	EXPECT_TRUE(ComputeCosTidExempt(false, false, true, true));
+}
+
+// [Doruk-Aksoy] A ref takes the NetID only for an unflushed, non-blood copy the rule does not exempt.
+TEST(SnapshotCosmetic, ARefBeforeTheFlushTakesTheNetIDUnlessFlushedBloodOrExempt)
+{
+	EXPECT_TRUE(ComputeCosRefTakesNetID(false, false, false));
+	EXPECT_FALSE(ComputeCosRefTakesNetID(true, false, false));
+	EXPECT_FALSE(ComputeCosRefTakesNetID(false, true, false));
+	EXPECT_FALSE(ComputeCosRefTakesNetID(false, false, true));
+}

@@ -125,6 +125,7 @@ void SendExecuteRefs(AActor *activator, int lineid, bool backSide, int scriptnum
 		wireMask |= 1 << i;
 		sent[i] = 0;
 		AActor *actor = ActorOfRef(args[i]);
+		netsnapshot::TakeRefNetID(actor);
 		unsigned int gen = 0;
 		if (actor == nullptr || actor->NetID == 0 || !GenerationOfID(actor->NetID, gen))
 			continue;
@@ -191,6 +192,8 @@ int NamedExecuteRefs(AActor *activator, line_t *line, bool backSide, int scriptn
 int32_t RefNetID(int32_t ref)
 {
 	AActor *actor = ComputeIsRef(ref) ? ActorOfRef(ref) : nullptr;
+	if (zx::net::IsServer())
+		netsnapshot::TakeRefNetID(actor);
 	const unsigned int id = zx::net::InClientMode() ? netsnapshot::NetIDOf(actor) : (actor != nullptr ? actor->NetID : 0u);
 	unsigned int gen = 0;
 	GenerationOfID(id, gen);

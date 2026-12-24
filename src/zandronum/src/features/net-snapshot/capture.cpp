@@ -2410,6 +2410,29 @@ static void snap_CosReleaseDue()
 	}
 }
 
+// [Doruk-Aksoy] An ACS spawn of a +CLIENTSIDEONLY class, which keeps no server copy past its flush.
+static bool snap_CosAcsClientSide(const AActor* pActor, const SnapCosMark& mark)
+{
+	return mark.bAcs && ((g_cosFlags[pActor->GetClass()->getActorNetworkIndex()] & SNAPCOSF_CLIENTSIDE) != 0);
+}
+
+void zx::netsnapshot::TakeRefNetID(AActor* pActor)
+{
+	if ((pActor == NULL) || (pActor->NetID != 0) || (g_cosMarks.CountUsed() == 0) || (snap_CosActs() == false))
+		return;
+	SnapCosMark* const pMark = g_cosMarks.CheckKey(pActor);
+	if (pMark == NULL)
+		return;
+	const bool bOrphaned = (pMark->spawner != NULL) && (g_ceRefused.CheckKey(pMark->spawner) != NULL);
+	const bool bExempt = ComputeCosTidExempt(snap_CosAcsClientSide(pActor, *pMark), (pMark->flags & SNAPCOSM_BYCOPY) != 0,
+		bOrphaned, pMark->row == SNAPCOS_ROW_PLAIN);
+	if (ComputeCosRefTakesNetID((pMark->flags & SNAPCOSM_FLUSHED) != 0, (pMark->flags & SNAPCOSM_BLOOD) != 0, bExempt) == false)
+		return;
+	// [Doruk-Aksoy] Counted as the flush would count it, which then finds no mark.
+	++g_ceTidRule[SNAPCOSR_REFERENCED];
+	snap_CosTakeNetID(pActor);
+}
+
 static bool snap_CosHasArgs(const AActor* pActor)
 {
 	for (unsigned int k = 0; k < 5; ++k)
@@ -2443,8 +2466,7 @@ void zx::netsnapshot::NoteFirstTick(DThinker* pThinker)
 		++g_ceUntold;
 	// Stock keeps no server copy of an ACS-spawned +CLIENTSIDEONLY actor
 	// (DoSpawn destroys it), so this route keeps none past its event either.
-	const bool bAcsClientSide = pMark->bAcs
-		&& (g_cosFlags[pActor->GetClass()->getActorNetworkIndex()] & SNAPCOSF_CLIENTSIDE);
+	const bool bAcsClientSide = snap_CosAcsClientSide(pActor, *pMark);
 
 	// The TID rule, before the hold and the row-1 destroy: an addressable
 	// instance takes a NetID and enters by snapshot.
@@ -2458,7 +2480,7 @@ void zx::netsnapshot::NoteFirstTick(DThinker* pThinker)
 		}
 		// Not a child its spawner's client copy makes (un-routed, it would
 		// double), nor a +NONETID copy (row 4): stock never gave it a NetID.
-		const bool bExempt = bAcsClientSide || (pMark->flags & SNAPCOSM_BYCOPY) || (row == SNAPCOS_ROW_PLAIN);
+		const bool bExempt = ComputeCosTidExempt(bAcsClientSide, (pMark->flags & SNAPCOSM_BYCOPY) != 0, false, row == SNAPCOS_ROW_PLAIN);
 		pMark->tidRule = (BYTE)ComputeCosTidRule(bExempt, pActor->tid != 0, pActor->special != 0,
 			!bExempt && (pActor->tid == 0) && (pActor->special == 0) && snap_CosHasArgs(pActor), pMark->bRef, pActor->fua_index != 0);
 		if (pMark->tidRule != 0)

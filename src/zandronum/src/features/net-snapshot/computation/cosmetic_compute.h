@@ -68,6 +68,12 @@ int ComputeCosDress(int material, int classMaterial, bool bUniforms);
 // [Doruk-Aksoy] The flush's reason (SNAPCOSR_) a routed copy takes a NetID for, none for an exempt one, the first that holds winning.
 int ComputeCosTidRule(bool bExempt, bool bTid, bool bSpecial, bool bArgs, bool bReferenced, bool bIndexed);
 
+// [Doruk-Aksoy] Whether the TID rule passes a copy by: a +CLIENTSIDEONLY ACS spawn, a child its spawner's client copy makes unless that spawner was refused, or a plain +NONETID copy.
+bool ComputeCosTidExempt(bool bAcsClientSide, bool bByCopy, bool bOrphaned, bool bPlainRow);
+
+// [Doruk-Aksoy] Whether a ref sent before its flush gives a routed copy its NetID then: not once flushed, never a blood spawn, nor one the TID rule exempts.
+bool ComputeCosRefTakesNetID(bool bFlushed, bool bBlood, bool bExempt);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_COSMETIC_COMPUTE_H__

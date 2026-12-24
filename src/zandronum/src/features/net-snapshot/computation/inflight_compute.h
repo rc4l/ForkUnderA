@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//-----------------------------------------------------------------------------
+//
 // Copyright (C) 2026 Doruk-Aksoy
+//
+// Filename: inflight_compute.h
+//
+// Description: Whether an id's enter is still in a client's unacked frames,
+// so a ref to an old actor may go to a client that has not acked it yet.
+// Pure: clienttrack.cpp decides by it.
+//
+//-----------------------------------------------------------------------------
 
 #ifndef ZX_INFLIGHT_COMPUTE_H
 #define ZX_INFLIGHT_COMPUTE_H
