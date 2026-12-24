@@ -276,6 +276,8 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 		{
 			SnapPSpriteState ps;
 			FuzzFill(r, &ps, sizeof(ps));
+			// [Kaori-Chani] About half with no jump told, so each psprite type is reached (v49).
+			ps.jumps = (FuzzRand(r) & 1) ? ps.jumps : (BYTE)0;
 			n = (FuzzRand(r) & 1) ? WritePSpriteBody(rec, ps) : 0;
 			if (n == 0)
 			{

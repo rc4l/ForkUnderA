@@ -163,12 +163,17 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - Event types: `SNAPEV_BRANCH`, `SNAPEV_PSPRITE`, `SNAPEV_LOCAL`, `SNAPEV_BRANCHAGED`,
   `SNAPEV_BRANCHHEAD` (fixed length; from v43 a branch observed after its state's entry, its age a
   byte after the tic, and from v45 one past a dying actor's chain head, as v43's with the head's
-  qstate and age last, the age a record's head's, 3 bytes more, 4 over an on-time branch), and
-  the self-describing `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR` and `SNAPEV_TELEPORT`
+  qstate and age last, the age a record's head's, 3 bytes more, 4 over an on-time branch),
+  `SNAPEV_PSPRITEHELD` (fixed length, v49: a psprite record with an attack button down, a byte after
+  the layers holding the `SNAP_PSPR_ATTACK` and `SNAP_PSPR_ALTATTACK` bits and, above them, the
+  weapon's entries modulo `SNAP_PSPR_ENTRIES`, 64), `SNAPEV_PSPRITEJUMPED` (fixed length, v49: that
+  byte whatever is held, then the number of the last jump told), and the self-describing
+  `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR`, `SNAPEV_TELEPORT` and, from v48, `SNAPEV_FREEZE`
   (types 16-31 carry their own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or from v39
-  `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`,
-  `SnapLocalState`, the mover structs and `SnapProps`, a detour's its tic and the state it
-  entered, and a teleport's its game tic alone.
+  `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`, `SnapLocalState`,
+  the mover structs and `SnapProps`, a detour's its tic and the state it entered, and a teleport's
+  its game tic alone. A freeze is the level's, under id 0 as a mover: the newest server tic it tells
+  and 32 bits, bit k for whether a time freezer held the actors on the tic k before that one.
 - `SnapProps`: an entity's material and drawing properties, by flag -- `SNAP_PROPS_SCALE` (scaleX
   and scaleY at 1/256 in two bytes each), `SNAP_PROPS_ROLL` (the top 16 bits of the angle, as its
   own command sends), `SNAP_PROPS_MATERIAL` (a name with its length first, `SNAP_PROPS_MATNAME_MAX`
@@ -299,6 +304,14 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     left on its own tic, which v46 could not tell from none, is sent. An older reader would date
     every head a tic early, so the version moves; an older stream's byte is read as the tics
     since, so the oldest readable version stays.
+  - v48: the self-describing `SNAPEV_FREEZE`. An older reader skips it by its length, but the
+    server now withholds the position and state a mirror derives over the tics that ran alone, which
+    such a reader would carry through a freeze, so the version moves; an older stream has none and
+    reads as never frozen, so the oldest readable version stays.
+  - v49: event type 5 is `SNAPEV_PSPRITEHELD`, a psprite record with an attack button down, and
+    type 6 `SNAPEV_PSPRITEJUMPED`, one of a player whose weapon has jumped. An older reader stops at
+    either type, so the version moves; an older stream has none and its players read as holding
+    neither button and never jumping, so the oldest readable version stays.
   - v50: the third mask byte's bit 4 is `SNAPGRP_FUAINDEX`, an actor index after FADE
     (`ZSNAP_VERSION_FUAINDEX`). An older reader refuses the bit, so the version moves; an older
     stream has none, so the oldest readable version stays.
@@ -416,8 +429,15 @@ Events:
   `WriteEventBody` also writes a teleport (`SNAPEV_TELEPORT`, `SNAP_EVBYTES_TELEPORT`): its length
   byte and the tic, and `ReadTeleport` reads the body behind the length, false when short.
   Self-describing, so it moved no version.
+- `WriteFreezeBody`, `ReadFreeze`: the level's freeze (`SNAPEV_FREEZE`, `SNAP_EVBYTES_FREEZE`), its
+  length byte, tic and bits, the read false when short (v48).
 - `WritePSpriteBody`, `ReadPSprite`, `WriteLocalBody`, `ReadLocal`: the psprite and local-block
-  payloads.
+  payloads. A psprite record's type is `SNAPEV_PSPRITEJUMPED` once a jump of the player's was told,
+  else `SNAPEV_PSPRITEHELD` where a button is down and `SNAPEV_PSPRITE` where neither is, which
+  `EventIsPSprite` answers for all three and which tells the reader what follows: the buttons and
+  the entry count (`counted`), and the jump's number. `PSpriteMoved` is whether two records differ
+  in what sends one: the weapon, a layer's state, a button, the count of the weapon's state entries
+  or the jump's number, and never a state's tics.
 - `WritePropsBody`, `ReadProps`: the property payload, by set flag, the writer moving a body past
   254 bytes up two for the wide length. `PropsCarry` is whether a set names anything in any flags
   byte, an exact alpha alone included, and `PropsMoved` which fields two sets differ in, the second
@@ -486,7 +506,10 @@ Cosmetic events:
   one left on the branch's own tic too.
 - **A psprite record is state on the event escape**, delta'd against a per-player reference and
   re-sent while unacked. It carries the weapon class, since `qstate` resolves against the class that
-  owns the state and the two ends disagree about `ReadyWeapon` while a switch is in flight.
+  owns the state and the two ends disagree about `ReadyWeapon` while a switch is in flight. From v49
+  it carries the attack buttons too, state like the rest, so a change of one alone sends it. The
+  weapon entering its state again sends one as well, so a frame without one says the state stands,
+  and so does a jump told, whose number a client matches to the jump's own command.
 - **A property event is state too**, re-sent while unacked and reverted on a lost datagram, which is
   why its payload is whole rather than a diff: a client that missed one must not hold half a set.
 - **The local block is sent whole and unquantized.** Nearly every field moves each tic, the

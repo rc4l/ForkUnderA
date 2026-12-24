@@ -600,6 +600,19 @@ Command FuaSetViewFog
 	Long speed
 EndCommand
 
+# [Kaori-Chani] features/net-snapshot: a jump of a player's weapon or flash (position 1), which a
+# client can't take itself, its states as a psprite record names them and its number, which the
+# record that includes it carries too; its id is appended last.
+Command FuaPlayerWeaponJump
+	ExtendedCommand
+	Player player
+	Class weapon
+	Short fromState
+	Short toState
+	Byte position
+	Byte number
+EndCommand
+
 # [Doruk-Aksoy] ACS fua_NamedExecuteRefs (features/actor-refs): an always-run script of this map, ref0-3 marking the arguments that are net refs (the net id in argN, its generation in genN), each the client turns into its own ref; appended last so no existing id moves.
 Command FuaACSScriptExecuteRefs
 	ExtendedCommand

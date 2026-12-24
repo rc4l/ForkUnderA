@@ -101,6 +101,7 @@
 #include "m_argv.h"
 #include "m_cheat.h"
 #include "cl_main.h"
+#include "unlagged.h"	// [Kaori-Chani] UNLAGGED_ForgetOwnPast
 #include "features/identity/zx_identitynet.h"
 #include "p_effect.h"
 #include "p_terrain.h"
@@ -3483,6 +3484,8 @@ void CLIENT_AdjustPredictionToServerSideConsolePlayerMove( fixed_t X, fixed_t Y,
 {
 	CLIENT_PREDICT_SetPosition( X, Y, Z );
 	CLIENT_PREDICT_PlayerTeleported( );
+	// [Kaori-Chani] A spawn, a teleport or a script's move: no shot starts from before it.
+	UNLAGGED_ForgetOwnPast( &players[consoleplayer] );
 }
 
 //*****************************************************************************
@@ -5485,6 +5488,9 @@ void ServerCommands::DisconnectPlayer::Execute()
 
 	playeringame[playerIndex] = false;
 
+	// [Kaori-Chani] The slot's next player holds none of this one's buttons.
+	zx::netsnapshot::ForgetPlayerWeapon( playerIndex );
+
 	// [AK] Clear all the saved chat messages this player said.
 	CHAT_ClearChatMessages( playerIndex );
 
@@ -6577,6 +6583,17 @@ void ServerCommands::SetPlayerPSpriteDeh::Execute()
 		return;
 	}
 	P_SetPsprite( player, position == 1 ? ps_flash : ps_weapon, state );
+}
+
+//*****************************************************************************
+//
+// [Kaori-Chani] A jump of a player's weapon or flash, which waits for the record that includes it.
+void ServerCommands::FuaPlayerWeaponJump::Execute()
+{
+	if ( gamestate == GS_LEVEL )
+		zx::netsnapshot::OnWeaponJump( player, position == 1 ? ps_flash : ps_weapon, weapon,
+			static_cast<WORD>( fromState ), static_cast<WORD>( toState ),
+			static_cast<BYTE>( number ));
 }
 
 //*****************************************************************************

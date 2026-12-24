@@ -1310,6 +1310,23 @@ void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosi
 	if ( player.ReadyWeapon == NULL && line != kPSpriteLinePawn )
 		return;
 
+	// [Kaori-Chani] features/net-snapshot: a jump numbered into the player's records, if they go.
+	WORD fromState, toState;
+	BYTE number;
+	if ( pFrom != NULL && ( lPosition == ps_weapon || lPosition == ps_flash ) &&
+		zx::netsnapshot::WeaponJumpTold( ulPlayer, pFrom, pState, fromState, toState, number ))
+	{
+		ServerCommands::FuaPlayerWeaponJump command;
+		command.SetPlayer( &players[ulPlayer] );
+		command.SetWeapon( player.ReadyWeapon->GetClass() );
+		command.SetFromState( fromState );
+		command.SetToState( toState );
+		command.SetPosition( lPosition == ps_flash ? 1 : 0 );
+		command.SetNumber( number );
+		command.sendCommandToClients( ulPlayerExtra, flags );
+		return;
+	}
+
 	const int dehFrame = DEH_FrameNumber( pState );
 	// [Doruk-Aksoy] features/mbf21: a frame the client would refuse by class (unowned, or not the weapon's or the player's line) goes by its DeHackEd number.
 	const zx::mbf21::FrameWire wire = zx::mbf21::ComputeFrameWire( owned, line != kPSpriteLineNone, dehFrame >= 0 );

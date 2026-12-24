@@ -105,7 +105,7 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 | `features/view-fog/viewfog.cpp` | a server refuses a reference as the fog's centre, which clients would resolve against their own handles (`ComputeFogRefRefused`) |
 | `g_level.cpp` | `NewLevel` before `P_SetupLevel` |
 | `p_acs.cpp` (net refs) | `fua_NamedExecuteRefs`, `fua_RefNetID`, `fua_NetIDRef` |
-| `protocolspec/spec.misc.txt`, `network_enums.h` | `FuaACSScriptExecuteRefs` (SVC2 121) and `FuaPlayerBody` (SVC2 122), after 120 held for phase 6a |
+| `protocolspec/spec.misc.txt`, `network_enums.h` | `FuaACSScriptExecuteRefs` (SVC2 121) and `FuaPlayerBody` (SVC2 122), after 6a's `FuaPlayerWeaponJump` (120) |
 | `cl_main.cpp` | their `Execute`; `client_StartSentScript`, the start `ACSScriptExecute` shares |
 | `sv_commands.cpp` | `SendPlayerBody` in `SERVERCOMMANDS_SpawnPlayer` |
 | `p_mobj.cpp` (net refs) | `NoteNewBody` in `P_TakeReservedNetID` |

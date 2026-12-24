@@ -19,12 +19,15 @@
 class AActor;	// declared here so an includer needs no particular header order
 struct PClass;
 struct sector_t;
+class player_t;
 struct SnapProps;
 
 // Each present ghost is drawn by a client-side actor of its class that never
 // ticks, written from the sampler each frame (ghostactor.md).
 
 namespace zx { namespace netsnapshot {
+
+struct SnapDrawnTold;	// [Kaori-Chani] computation/drawntic_compute.h
 
 // [Kaori-Chani] The calls the client census times, each bracketed by a CensusScope at its site:
 // the frame's own phases come from features/framephase, which already measures them.
@@ -54,6 +57,9 @@ private:
 // [Kaori-Chani] Called once a render-copy fill, from gamecopy's FillNow ahead of its walk,
 // not once a drawn frame.
 void GhostFrame();
+// [Kaori-Chani] Whether this client takes the level's freeze from the server's records rather than
+// its own powerups, whose masks and music it still runs: with the mirrors on, at level 3.
+bool ServerTellsFreeze();
 
 // [Kaori-Chani] After the fill's actor walk, while no tic runs, lists the mirrors a frame's pose
 // places or measures, each with its record's index and id (features/gamecopy's FillNow).
@@ -143,6 +149,26 @@ AActor* ActorForNetID(unsigned int netID);
 // [Kaori-Chani] The actor this client draws for `player`: at level 3 its mirror, where it has one,
 // else its pawn (player->mo), as levels 1 and 2 keep; NULL for none.
 AActor* DrawnPlayerActor(int player);
+// [Kaori-Chani] What a move command tells the server of the tics the last fill drew the players on,
+// back from the command's own `echoTic`; nothing below level 3 and before a fill.
+// [Kaori-Chani] And how far before the command that frame was, within the `ownReach` steps the
+// shooter's own places go back.
+SnapDrawnTold DrawnTics(int echoTic, int ownReach);
+// [Kaori-Chani] For this client's own shot, the other players it traces put where its newest
+// command has the server put them, false where that told nothing, then back; between the two,
+// how far one it hit was moved.
+bool RewindShownPlayers();
+void RestoreShownPlayers();
+void RewoundOffset(const AActor* pActor, fixed_t by[3]);
+// [Kaori-Chani] The steps back of its own place the newest command told.
+int ToldOwnBack();
+// [Kaori-Chani] A frame about to draw, `frac` of the way through the tic that ended as gametic
+// became `tic`, and where it shows each player.
+void NoteShownFrame(int tic, fixed_t frac);
+void NoteShownPlayer(int player, const fixed_t at[3]);
+// [Kaori-Chani] Where the last frame before the newest move command showed a player, and how many
+// tics before the command's own it was drawn; false for one it didn't show.
+bool ShownAtCommand(int player, fixed_t at[3], fixed_t& back);
 // [MGOOOOOO] Poses the mirror of copy (its legacy copy) when a higher feature holds that copy in place, features/sticky installing it; false leaves the pose as it is.
 typedef bool (*MirrorPoseFn)(const AActor *copy, fixed_t pos[3], fixed_t prev[3]);
 void SetMirrorPose(MirrorPoseFn pose);
@@ -289,6 +315,25 @@ void KeepSoundPitch(const char *commandName, int channel, int pitch);
 // [Kaori-Chani] FuaThingModelData's Execute: keeps the text by the net id its parse named, for a
 // mirror yet to enter, and returns that id's mirror already here, else NULL.
 AActor* KeepModelText(const char *text);
+
+// [Kaori-Chani] P_MovePsprites' two calls about a remote player on a client: before its layers run,
+// the attack buttons its record told, and after them, the records since its last think settled.
+void TakeToldButtons(player_t *player);
+void SettlePsprites(player_t *player);
+
+// [Kaori-Chani] Whether a remote player's records say when its weapon fires, not its ready state.
+bool RecordsFire(const player_t *player);
+
+// [Kaori-Chani] A jump the server's weapon or flash took, its states as a record names them, kept
+// for the record that includes its number, or taken at once where no records of that player's come.
+void OnWeaponJump(player_t *player, int position, const PClass *weapon, WORD fromState,
+	WORD toState, BYTE number);
+// [Kaori-Chani] P_SetPsprite's question once a state's action has run: where a kept jump takes the
+// layer from it, or NULL.
+FState* TakeToldJump(const player_t *player, int position, FState *state);
+
+// [Kaori-Chani] A player's leaving, whose slot's next player their buttons must not fire for.
+void ForgetPlayerWeapon(unsigned int player);
 
 // Enable/disable ghost mirroring because live snapshot traffic started or
 // stopped, without the player toggling anything.

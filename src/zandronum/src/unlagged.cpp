@@ -62,6 +62,9 @@
 #include "templates.h"
 #include "d_netinf.h"
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
+#include "features/net-snapshot/capture.h"	// [Kaori-Chani] PlayerPastAt
+#include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] the told tic
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] RewindShownPlayers
 
 CVAR(Flag, sv_nounlagged, zadmflags, ZADF_NOUNLAGGED);
 CVAR( Bool, sv_unlagged_debugactors, false, 0 )
@@ -69,12 +72,31 @@ CVAR( Bool, sv_unlagged_debugactors, false, 0 )
 bool reconciledGame = false;
 int reconciliationBlockers = 0;
 
-// [Doruk-Aksoy] The shooter and tic slot Reconcile rewound for, so Restore puts the world back after a script's shooter left the game.
+// [Doruk-Aksoy] The shooter Reconcile rewound for, so Restore puts the world back after a script's shooter left the game.
 static player_t *reconciledPlayer = NULL;
-static int reconciledIndex = 0;
+// [Kaori-Chani] And where it put each player, which a level-3 shooter's drawn tic has no slot for.
+static TVector3<fixed_t> reconciledPos[MAXPLAYERS];
+static fixed_t reconciledHeight[MAXPLAYERS];
 
 // To keep track of the shooter's height adjustement.
 fixed_t reconcilledZ;
+
+// [Kaori-Chani] Each player's places before their last commands, on a client its own player's; and
+// whether it is unlagged that moves a body, whose places a shot leaves standing.
+static zx::netsnapshot::SnapOwnPast ownPast[MAXPLAYERS];
+static bool movingBodies = false;
+
+// [Kaori-Chani] A client's own shooter while its shot is traced, apart from reconciledGame, by
+// which planes and scripts read a rewind of the server's.
+struct ClientShooter
+{
+	AActor *body;
+	fixed_t was[3], put[3];
+	fixed_t floorz, ceilingz, dropoffz;
+	sector_t *floorsector, *ceilingsector;
+	FTextureID floorpic, ceilingpic;
+};
+static ClientShooter clientShooter;
 
 void UNLAGGED_Tick( void )
 {
@@ -130,17 +152,170 @@ int UNLAGGED_Gametic( player_t *player )
 	return unlaggedGametic;
 }
 
+int UNLAGGED_DrawnTic( player_t *player, int other )
+{
+	const int playerNum = ( player != NULL ) ? static_cast<int>( player - players ) : -1;
+	if (( playerNum < 0 ) || ( playerNum >= MAXPLAYERS ))
+		return -1;
+
+	const CLIENT_s *pClient = SERVER_GetClient( playerNum );
+	if (( pClient == NULL ) || ( pClient->drawnTics.all == 0 )
+		|| ( zx::netsnapshot::LegacyLevel( ) < SNAPLEGACY_EXISTENCE ))
+		return -1;
+
+	const int steps = zx::netsnapshot::SNAP_DRAWN_STEPS;
+	const int drawn = UNLAGGED_Gametic( player ) * steps
+		- zx::netsnapshot::ComputeDrawnBehind(
+			zx::netsnapshot::ComputeDrawnToldOf( pClient->drawnTics, other ));
+	// [Kaori-Chani] No further back than a legacy client's shots go, whatever it tells.
+	return MAX( drawn, MAX( gametic - UNLAGGEDTICS + 1, 0 ) * steps );
+}
+
+// [Kaori-Chani] Where a shooter's rewind puts another player: on the tic it drew them, or at its
+// slot, as a legacy client's always is and one who just spawned has nothing else.
+static void unlagged_PlaceAt( const player_t &other, int slotTic, int drawnTic,
+	TVector3<fixed_t> &pos, fixed_t &height )
+{
+	zx::netsnapshot::SnapPastPlace at;
+	if (( drawnTic >= 0 )
+		&& zx::netsnapshot::PlayerPastAt( static_cast<int>( &other - players ), drawnTic, at ))
+	{
+		pos[0] = at.x;
+		pos[1] = at.y;
+		pos[2] = at.z;
+		height = at.height;
+	}
+	else if ( slotTic == gametic )
+	{
+		// [Kaori-Chani] This tic's slot may not be recorded yet.
+		pos[0] = other.mo->x;
+		pos[1] = other.mo->y;
+		pos[2] = other.mo->z;
+		height = other.mo->height;
+	}
+	else
+	{
+		pos = other.unlaggedPos[slotTic % UNLAGGEDTICS];
+		height = other.unlaggedHeight[slotTic % UNLAGGEDTICS];
+	}
+}
+
+int UNLAGGED_NoteCommand( player_t *player )
+{
+	const int playerNum = static_cast<int>( player - players );
+	if ( player->mo == NULL )
+		return 0;
+	const fixed_t at[3] = { player->mo->x, player->mo->y, player->mo->z };
+	zx::netsnapshot::ComputeOwnNote( ownPast[playerNum], at );
+	return zx::netsnapshot::ComputeOwnReach( ownPast[playerNum] );
+}
+
+void UNLAGGED_ForgetOwnPast( player_t *player )
+{
+	zx::netsnapshot::ComputeOwnReset( ownPast[player - players] );
+}
+
+// [Kaori-Chani] On a server alone: a client's prediction places its own body so each tic, and hears
+// of a jump by command.
+void UNLAGGED_BodyPlaced( player_t *player )
+{
+	if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( movingBodies == false ))
+		UNLAGGED_ForgetOwnPast( player );
+}
+
+// [Kaori-Chani] The steps back a server's shooter told of their own place, none below level 3.
+static int unlagged_OwnBack( const player_t *player )
+{
+	const CLIENT_s *pClient = SERVER_GetClient( static_cast<int>( player - players ));
+	if (( pClient == NULL ) || ( pClient->drawnTics.all == 0 )
+		|| ( zx::netsnapshot::LegacyLevel( ) < SNAPLEGACY_EXISTENCE ))
+		return 0;
+	return pClient->drawnTics.frame;
+}
+
+// [Kaori-Chani] Moves a shooter to where the frame `steps` before their command showed them, held
+// between the floor and the ceiling there. By how far they moved since, not to the place itself, so
+// what else has moved them this tic stands.
+static void unlagged_ShiftOwn( AActor *actor, int steps )
+{
+	fixed_t by[3];
+	if ( zx::netsnapshot::ComputeOwnShift( ownPast[actor->player - players], steps, by ) == false )
+		return;
+	actor->UnlinkFromWorld( );
+	actor->x += by[0];
+	actor->y += by[1];
+	actor->z += by[2];
+	actor->LinkToWorld( );
+	actor->floorz = actor->Sector->floorplane.ZatPoint( actor->x, actor->y );
+	actor->ceilingz = actor->Sector->ceilingplane.ZatPoint( actor->x, actor->y );
+	P_FindFloorCeiling( actor, false );
+	if ( actor->z + actor->height > actor->ceilingz )
+		actor->z = actor->ceilingz - actor->height;
+	if ( actor->z < actor->floorz )
+		actor->z = actor->floorz;
+}
+
+// [Kaori-Chani] A client's own shot, from the place and at the places its command told, so that it
+// predicts the server's puffs and decals.
+static void unlagged_ReconcileClient( AActor *actor, bool ownPlace )
+{
+	if (( clientShooter.body != NULL ) || ( actor->player != &players[consoleplayer] )
+		|| ( zx::netsnapshot::RewindShownPlayers( ) == false ))
+		return;
+	const ClientShooter s = { actor, { actor->x, actor->y, actor->z }, { 0, 0, 0 },
+		actor->floorz, actor->ceilingz, actor->dropoffz, actor->floorsector, actor->ceilingsector,
+		actor->floorpic, actor->ceilingpic };
+	clientShooter = s;
+	if ( ownPlace )
+		unlagged_ShiftOwn( actor, zx::netsnapshot::ToldOwnBack( ));
+	clientShooter.put[0] = actor->x;
+	clientShooter.put[1] = actor->y;
+	clientShooter.put[2] = actor->z;
+}
+
+static void unlagged_RestoreClient( )
+{
+	const ClientShooter s = clientShooter;
+	clientShooter.body = NULL;
+	zx::netsnapshot::RestoreShownPlayers( );
+	const bool moved = ( s.put[0] != s.was[0] ) || ( s.put[1] != s.was[1] )
+		|| ( s.put[2] != s.was[2] );
+	if (( moved == false ) || ( s.body->x != s.put[0] ) || ( s.body->y != s.put[1] )
+		|| ( s.body->z != s.put[2] ))
+		return;
+	s.body->UnlinkFromWorld( );
+	s.body->x = s.was[0];
+	s.body->y = s.was[1];
+	s.body->z = s.was[2];
+	s.body->LinkToWorld( );
+	s.body->floorz = s.floorz;
+	s.body->ceilingz = s.ceilingz;
+	s.body->dropoffz = s.dropoffz;
+	s.body->floorsector = s.floorsector;
+	s.body->ceilingsector = s.ceilingsector;
+	s.body->floorpic = s.floorpic;
+	s.body->ceilingpic = s.ceilingpic;
+}
+
 // Shift stuff back in time before doing hitscan calculations
 // Call UNLAGGED_Restore afterwards to restore everything
-void UNLAGGED_Reconcile( AActor *actor )
+void UNLAGGED_Reconcile( AActor *actor, bool ownPlace )
 {
 	// [AK] Don't do anything if it's not a server with unlagged or if reconciliation is being blocked.
-	if (( NETWORK_GetState( ) != NETSTATE_SERVER ) || ( zadmflags & ZADF_NOUNLAGGED ) || ( reconciliationBlockers > 0 ))
+	// [Kaori-Chani] A client rewinds its own shot too, below.
+	if ((( NETWORK_GetState( ) != NETSTATE_SERVER ) && ( NETWORK_GetState( ) != NETSTATE_CLIENT ))
+		|| ( zadmflags & ZADF_NOUNLAGGED ) || ( reconciliationBlockers > 0 ))
 		return;
 
 	// [AK] Don't do anything if the actor isn't a player, is a bot, or if this player disabled unlagged for themselves.
 	if (( actor == NULL ) || ( actor->player == NULL ) || ( actor->player->bIsBot ) || (( actor->player->userinfo.GetClientFlags( ) & CLIENTFLAGS_UNLAGGED ) == 0 ))
 		return;
+
+	if ( NETWORK_GetState( ) == NETSTATE_CLIENT )
+	{
+		unlagged_ReconcileClient( actor, ownPlace );
+		return;
+	}
 
 	//Something went wrong, reconciliation was attempted when the gamestate
 	//was already reconciled!
@@ -153,24 +328,30 @@ void UNLAGGED_Reconcile( AActor *actor )
 	}
 
 	const int unlaggedGametic = UNLAGGED_Gametic( actor->player );
+	const int drawnTic = UNLAGGED_DrawnTic( actor->player );
 
 	//Don't reconcile if the unlagged gametic is the same as the current
 	//because unlagged data for this tic may not be completely recorded yet
-	if (unlaggedGametic == gametic)
+	// [Kaori-Chani] A level-3 client's players are drawn behind it even then.
+	if ((unlaggedGametic == gametic) && (drawnTic < 0))
 		return;
 
 	reconciledGame = true;
+	movingBodies = true;
 
 	//find the index
 	const int unlaggedIndex = unlaggedGametic % UNLAGGEDTICS;
 	reconciledPlayer = actor->player;
-	reconciledIndex = unlaggedIndex;
 
 	//reconcile the sectors
 	for (int i = 0; i < numsectors; ++i)
 	{
 		sectors[i].floorplane.restoreD = sectors[i].floorplane.d;
 		sectors[i].ceilingplane.restoreD = sectors[i].ceilingplane.d;
+
+		// [Kaori-Chani] On this very tic the planes are as they stand.
+		if (unlaggedGametic == gametic)
+			continue;
 
 		sectors[i].floorplane.d = sectors[i].floorplane.unlaggedD[unlaggedIndex];
 		sectors[i].ceilingplane.d = sectors[i].ceilingplane.unlaggedD[unlaggedIndex];
@@ -195,11 +376,15 @@ void UNLAGGED_Reconcile( AActor *actor )
 			//to predict him
 			if (players+i != actor->player)
 			{
-				players[i].mo->SetOrigin( players[i].unlaggedPos[unlaggedIndex][0], players[i].unlaggedPos[unlaggedIndex][1], players[i].unlaggedPos[unlaggedIndex][2] );
+				// [Kaori-Chani] Each on the tic the shooter drew them on, not one for all.
+				unlagged_PlaceAt( players[i], unlaggedGametic,
+					UNLAGGED_DrawnTic( actor->player, i ), reconciledPos[i], reconciledHeight[i] );
+				players[i].mo->SetOrigin( reconciledPos[i][0], reconciledPos[i][1],
+					reconciledPos[i][2] );
 
 				// [AK] We only need to restore the heights of the other players except the shooter.
 				players[i].restoreHeight = players[i].mo->height;
-				players[i].mo->height = players[i].unlaggedHeight[unlaggedIndex];
+				players[i].mo->height = reconciledHeight[i];
 			}
 			else
 				//However, the client sometimes mispredicts itself if it's on a moving sector.
@@ -234,11 +419,19 @@ void UNLAGGED_Reconcile( AActor *actor )
 
 				//todo: more correction for client misprediction
 
+				// [Kaori-Chani] Then where their own screen last showed them.
+				if ( ownPlace )
+					unlagged_ShiftOwn( actor, unlagged_OwnBack( actor->player ));
+
 				// Keep track of our adjustements.
 				reconcilledZ = actor->z;
+				reconciledPos[i][0] = actor->x;
+				reconciledPos[i][1] = actor->y;
+				reconciledPos[i][2] = actor->z;
 			}
 		}
-	}	
+	}
+	movingBodies = false;
 }
 
 void UNLAGGED_SwapSectorUnlaggedStatus( )
@@ -257,6 +450,9 @@ void UNLAGGED_SwapSectorUnlaggedStatus( )
 // back in time by UNLAGGED_Reconcile
 void UNLAGGED_Restore( AActor *actor )
 {
+	if (( clientShooter.body != NULL ) && ( reconciliationBlockers == 0 ))
+		unlagged_RestoreClient( );
+
 	//Only do anything if the game is currently reconciled
 	// [BB] Since reconciledGame can only be true if all necessary checks in UNLAGGED_Reconcile were passed,
 	// we don't need to check anything but reconciledGame here.
@@ -271,29 +467,29 @@ void UNLAGGED_Restore( AActor *actor )
 		sectors[i].ceilingplane.d = sectors[i].ceilingplane.restoreD;
 	}
 
-	// [Doruk-Aksoy] Reconcile's shooter and slot, the same as `actor`'s within its tic, and kept when a script's shooter is gone (`actor` NULL).
-	const int unlaggedIndex = reconciledIndex;
-
 	//restore the players
+	movingBodies = true;
 	for (int i = 0; i < MAXPLAYERS; ++i)
 	{
 		if (playeringame[i] && players[i].mo && !players[i].bSpectating)
 		{
+			// [Doruk-Aksoy] Reconcile's shooter, the same as `actor`'s within its tic, and kept when a script's shooter is gone (`actor` NULL).
 			if ( players + i != reconciledPlayer )
 			{
 				// [AK] Always restore their height unless it changed during reconciliation (e.g. the player died).
-				if ( players[i].mo->height == players[i].unlaggedHeight[unlaggedIndex] )
+				if ( players[i].mo->height == reconciledHeight[i] )
 					players[i].mo->height = players[i].restoreHeight;
 
 				// Do not restore this player's position if the shot resulted in his direct teleportation.
-				if ( players[i].mo->x != players[i].unlaggedPos[unlaggedIndex][0] ||
-					players[i].mo->y != players[i].unlaggedPos[unlaggedIndex][1] ||
-					players[i].mo->z != players[i].unlaggedPos[unlaggedIndex][2] )
+				if ( players[i].mo->x != reconciledPos[i][0] ||
+					players[i].mo->y != reconciledPos[i][1] ||
+					players[i].mo->z != reconciledPos[i][2] )
 				{
 					continue;
 				}
 			}
-			else if ( actor == NULL || actor->x != players[i].restorePos[0] || actor->y != players[i].restorePos[1] || actor->z != reconcilledZ )
+			else if ( actor == NULL || actor->x != reconciledPos[i][0]
+				|| actor->y != reconciledPos[i][1] || actor->z != reconcilledZ )
 			{
 				continue;
 			}
@@ -303,6 +499,7 @@ void UNLAGGED_Restore( AActor *actor )
 			players[i].mo->ceilingz = players[i].restoreCeilingZ;
 		}
 	}
+	movingBodies = false;
 
 	reconciledGame = false;
 }
@@ -339,6 +536,9 @@ void UNLAGGED_ResetPlayer( player_t *player )
 	if ( player == NULL )
 		return;
 
+	// [Kaori-Chani] A spawn is a jump too, on either side.
+	UNLAGGED_ForgetOwnPast( player );
+
 	//Only do anything if it's on a server
 	if (NETWORK_GetState() != NETSTATE_SERVER)
 		return;
@@ -350,6 +550,8 @@ void UNLAGGED_ResetPlayer( player_t *player )
 		player->unlaggedPos[unlaggedIndex][2] = player->mo->z;
 		player->unlaggedHeight[unlaggedIndex] = player->mo->height;
 	}
+	// [Kaori-Chani] The snapshots' places too, so a shot rewinds to the slots' until the next one.
+	zx::netsnapshot::ForgetPlayerPast( static_cast<int>( player - players ));
 }
 
 
@@ -392,22 +594,31 @@ void UNLAGGED_GetHitOffset ( const AActor *attacker, const FTraceResults &trace,
 {
 	hitOffset.Zero();
 
+	// [Kaori-Chani] A client's own shot, whose puff goes where the player it hit is on its screen.
+	if (( clientShooter.body != NULL ) && ( attacker == clientShooter.body )
+		&& ( trace.HitType == TRACE_HitActor ))
+	{
+		fixed_t by[3] = { 0, 0, 0 };
+		zx::netsnapshot::RewoundOffset( trace.Actor, by );
+		for ( int a = 0; a < 3; ++a )
+			hitOffset[a] = by[a];
+		return;
+	}
+
 	// [BB] The game is not reconciled, so no offset. If the attacker is unknown, we can't calculate the offset.
 	if ( ( reconciledGame == false ) || ( attacker == NULL ) )
 		return;
 
-	const int unlaggedGametic = UNLAGGED_Gametic( attacker->player );
-
 	// [BB] No reconciliation no offset.
-	if ( unlaggedGametic == gametic )
+	// [Kaori-Chani] The shooter Reconcile rewound for has one on this very tic too.
+	if (( attacker->player != reconciledPlayer )
+		&& ( UNLAGGED_Gametic( attacker->player ) == gametic ))
 		return;
 
 	if ( ( trace.HitType == TRACE_HitActor ) && trace.Actor && trace.Actor->player )
 	{
-		const int unlaggedIndex = unlaggedGametic % UNLAGGEDTICS;
-
 		const player_t *hitPlayer = trace.Actor->player;
-		hitOffset = hitPlayer->restorePos - hitPlayer->unlaggedPos[unlaggedIndex];
+		hitOffset = hitPlayer->restorePos - reconciledPos[hitPlayer - players];
 	}
 }
 
@@ -448,20 +659,24 @@ void UNLAGGED_SpawnDebugActors ( )
 				continue;
 
 			const int unlaggedGametic = UNLAGGED_Gametic( &players[ulPlayer] );
+			const int drawnTic = UNLAGGED_DrawnTic( &players[ulPlayer] );
 
-			if ( unlaggedGametic == gametic )
+			if (( unlaggedGametic == gametic ) && ( drawnTic < 0 ))
 				continue;
-
-			const int unlaggedIndex = unlaggedGametic % UNLAGGEDTICS;
 
 			for ( ULONG ulIdx = 0; ulIdx < MAXPLAYERS; ++ulIdx )
 			{
-				if ( ( ulPlayer == ulIdx ) || ( PLAYER_IsValidPlayer ( ulIdx ) == false ) || players[ulIdx].bSpectating )
+				if ( ( ulPlayer == ulIdx ) || ( PLAYER_IsValidPlayerWithMo ( ulIdx ) == false )
+					|| players[ulIdx].bSpectating )
 					continue;
 
-				pActor->x = players[ulIdx].unlaggedPos[unlaggedIndex][0];
-				pActor->y = players[ulIdx].unlaggedPos[unlaggedIndex][1];
-				pActor->z = players[ulIdx].unlaggedPos[unlaggedIndex][2];
+				TVector3<fixed_t> pos;
+				fixed_t height;
+				unlagged_PlaceAt( players[ulIdx], unlaggedGametic,
+					UNLAGGED_DrawnTic( &players[ulPlayer], ulIdx ), pos, height );
+				pActor->x = pos[0];
+				pActor->y = pos[1];
+				pActor->z = pos[2];
 
 				SERVERCOMMANDS_SpawnThingNoNetID( pActor, ulPlayer, SVCF_ONLYTHISCLIENT );
 			}

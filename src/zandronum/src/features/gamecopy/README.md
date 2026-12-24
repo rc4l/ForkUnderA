@@ -106,6 +106,8 @@ never reads what that tic is changing.
   (`FTextureManager::ReserveHeadroom`), so the arrays a frame reads do not move during a tic.
 
 - `d_main.cpp` `D_Display`: `FillMap` and `CheckBeforeViews`, after the server's early return, then `PoseFrame`.
+- `features/frame/playerview.cpp` `BeginPlayerFrame`: `NoteShownPlayers`, where the frame shows each
+  player, which `features/net-snapshot` keeps for the next move command.
 - A frame's pose (`SetFramePoseSource`, `PoseRecord`, `computation/framepose_compute`): once per drawn frame, inline or
   beside a tic, on the main thread after any fill and before the views, the source features/net-snapshot installs may
   place records it names by the index and id it took at the fill. A pose sets a record's place and angle with its

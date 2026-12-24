@@ -578,33 +578,94 @@ TEST(SnapshotAnim, PsprReachCountsTheTicsToEnterAState)
 	EXPECT_EQ(2, ComputePsprReach(113, 2, 100, 2, pspr_Next, pspr_Tics)) << "back to Ready";
 }
 
-TEST(SnapshotAnim, PsprVerdictBoundsBothWalksByTheRecordsAge)
+TEST(SnapshotAnim, PsprLandingRestsInTheFirstTimedState)
 {
-	static const struct { int local, localTics, rec, recTics, age, want; const char* why; }
-		cases[] =
-	{
-		{ 111, 1, 111, 2, 0, SNAP_PSPR_SAME, "the record's state" },
-		{ 112, 3, 111, 1, 0, SNAP_PSPR_AHEAD, "a tic past it" },
-		{ 111, 1, 112, 3, 0, SNAP_PSPR_BEHIND, "a tic short of it" },
-		{ 113, 2, 111, 2, 0, SNAP_PSPR_JUMP, "past a fresh record's reach" },
-		{ 113, 2, 111, 2, 4, SNAP_PSPR_AHEAD, "within an older record's" },
-		{ 100, 1, 112, 3, 0, SNAP_PSPR_JUMP, "Ready under a fresh Fire record, not ahead" },
-		{ 100, 1, 112, 3, 50, SNAP_PSPR_AHEAD, "Ready within a stale record's reach" },
-		{ 159, 1, 150, 1, 8, SNAP_PSPR_AHEAD, "nine tics in reach at age 8" },
-		{ 159, 1, 150, 1, 50, SNAP_PSPR_AHEAD, "an age past the cap reads as 8" },
-		{ 160, 1, 150, 1, 9, SNAP_PSPR_JUMP, "ten tics past the capped reach" },
-		{ 180, 1, 181, 1, 0, SNAP_PSPR_AHEAD, "a loop's tie reads as ahead" },
-		{ 190, 1, 191, 1, 2, SNAP_PSPR_BEHIND, "the shorter walk forward" },
-		{ 191, 1, 190, 1, 2, SNAP_PSPR_AHEAD, "the shorter walk back" },
-		{ 111, 1, 112, 3, -3, SNAP_PSPR_BEHIND, "a negative age reads as 0" },
-		{ 0, 0, 121, 2, 0, SNAP_PSPR_JUMP, "an empty layer" },
-	};
-	for (unsigned int i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
-	{
-		EXPECT_EQ(cases[i].want, ComputePsprVerdict(cases[i].local, cases[i].localTics,
-			cases[i].rec, cases[i].recTics, cases[i].age, pspr_Next, pspr_Tics))
-			<< "case " << i << ": " << cases[i].why;
-	}
+	EXPECT_EQ(111, ComputePsprLanding(110, pspr_Next, pspr_Tics)) << "past Fire's head";
+	EXPECT_EQ(111, ComputePsprLanding(111, pspr_Next, pspr_Tics)) << "a timed state itself";
+	EXPECT_EQ(130, ComputePsprLanding(130, pspr_Next, pspr_Tics)) << "a held one too";
+	EXPECT_EQ(0, ComputePsprLanding(118, pspr_Next, pspr_Tics)) << "the chain ends";
+	EXPECT_EQ(0, ComputePsprLanding(140, pspr_Next, pspr_Tics)) << "a zero-tic loop";
+	EXPECT_EQ(0, ComputePsprLanding(0, pspr_Next, pspr_Tics)) << "no state";
+}
+
+// [Kaori-Chani] A layer goes on by itself only round its own loop, a longer one's every state being
+// its records' to tell.
+TEST(SnapshotAnim, PsprLoopsOnlyOnItsOwnState)
+{
+	EXPECT_TRUE(ComputePsprLoops(100, pspr_Next, pspr_Tics)) << "Ready";
+	EXPECT_TRUE(ComputePsprLoops(130, pspr_Next, pspr_Tics)) << "held for good";
+	EXPECT_TRUE(ComputePsprLoops(0, pspr_Next, pspr_Tics)) << "no state";
+	EXPECT_FALSE(ComputePsprLoops(111, pspr_Next, pspr_Tics)) << "a shot's";
+	EXPECT_FALSE(ComputePsprLoops(180, pspr_Next, pspr_Tics)) << "a loop of two";
+	EXPECT_FALSE(ComputePsprLoops(121, pspr_Next, pspr_Tics)) << "a chain that ends";
+}
+
+// [Kaori-Chani] sv_fastweapons shortens a layer's stays, the weapon's own actionless ones to none.
+TEST(SnapshotAnim, PsprStayIsTheEnginesUnderFastWeapons)
+{
+	EXPECT_EQ(ComputePsprStay(8, false, true, 0), 8);
+	EXPECT_EQ(ComputePsprStay(-1, true, true, 0), -1);
+	EXPECT_EQ(ComputePsprStay(8, false, true, 1), 1);
+	EXPECT_EQ(ComputePsprStay(0, true, false, 1), 1) << "a zero-tic state too";
+	EXPECT_EQ(ComputePsprStay(8, true, true, 2), 1);
+	EXPECT_EQ(ComputePsprStay(8, false, true, 2), 0) << "passed through";
+	EXPECT_EQ(ComputePsprStay(8, false, false, 2), 1) << "the flash's stays at one";
+}
+
+TEST(SnapshotAnim, PsprLeftIsTheThinksAStayTakes)
+{
+	EXPECT_EQ(ComputePsprLeft(5, false), 5);
+	EXPECT_EQ(ComputePsprLeft(5, true), 3) << "two a think, the odd one alone";
+	EXPECT_EQ(ComputePsprLeft(4, true), 2);
+	EXPECT_EQ(ComputePsprLeft(1, true), 1);
+	EXPECT_EQ(ComputePsprLeft(-1, true), 0) << "held for good";
+	EXPECT_EQ(ComputePsprLeft(0, false), 0);
+}
+
+TEST(SnapshotAnim, EntriesMissedCountsRoundTheSixBits)
+{
+	EXPECT_EQ(ComputeEntriesMissed(7, 7), 0);
+	EXPECT_EQ(ComputeEntriesMissed(9, 7), 2);
+	EXPECT_EQ(ComputeEntriesMissed(1, 254), 3) << "a byte's count against six bits";
+	EXPECT_EQ(ComputeEntriesMissed(31, 0), 31);
+	EXPECT_EQ(ComputeEntriesMissed(32, 0), 0) << "as far behind as ahead";
+	EXPECT_EQ(ComputeEntriesMissed(7, 9), 0) << "the layer is ahead";
+}
+
+TEST(SnapshotAnim, AJumpIsWithinARecordUpToItsNumber)
+{
+	EXPECT_TRUE(ComputeJumpWithin(5, 5));
+	EXPECT_TRUE(ComputeJumpWithin(4, 5));
+	EXPECT_FALSE(ComputeJumpWithin(6, 5));
+	EXPECT_TRUE(ComputeJumpWithin(255, 0)) << "round the wrap";
+	EXPECT_FALSE(ComputeJumpWithin(0, 255));
+	EXPECT_TRUE(ComputeJumpWithin(0, 127));
+	EXPECT_FALSE(ComputeJumpWithin(0, 128));
+}
+
+// [Kaori-Chani] A frozen player's layer stands still, so its dates move by the tics it missed.
+TEST(SnapshotAnim, PsprStoodCountsTheTicsNotThoughtIn)
+{
+	EXPECT_EQ(ComputePsprStood(500, 0), 0) << "the first think";
+	EXPECT_EQ(ComputePsprStood(500, 499), 0) << "each tic";
+	EXPECT_EQ(ComputePsprStood(500, 500), 0) << "twice in one";
+	EXPECT_EQ(ComputePsprStood(500, 489), 10) << "ten missed";
+	EXPECT_EQ(ComputePsprStood(3, 500), 0) << "a new game's clock";
+}
+
+// [Kaori-Chani] A state entered again runs out a whole stay later than the entry the layer knows,
+// so a stay's own tics, a tic or two late, say nothing.
+TEST(SnapshotAnim, PsprReenteredTakesHalfAStayPastTheKnownEntry)
+{
+	EXPECT_FALSE(ComputePsprReentered(100, 100, 8)) << "a button alone";
+	EXPECT_FALSE(ComputePsprReentered(100, 103, 8)) << "the server three tics late";
+	EXPECT_TRUE(ComputePsprReentered(100, 104, 8)) << "half a stay";
+	EXPECT_TRUE(ComputePsprReentered(100, 108, 8)) << "round again on time";
+	EXPECT_FALSE(ComputePsprReentered(100, 92, 8)) << "an entry already run";
+	EXPECT_TRUE(ComputePsprReentered(100, 101, 1)) << "a one-tic stay";
+	EXPECT_FALSE(ComputePsprReentered(100, 100, 1));
+	EXPECT_FALSE(ComputePsprReentered(100, 140, 0)) << "no stay to go round";
+	EXPECT_FALSE(ComputePsprReentered(100, 140, -1)) << "one held for good";
 }
 
 TEST(SnapshotAnim, PsprEntryWalkLandsThroughZeroTicStatesOnly)

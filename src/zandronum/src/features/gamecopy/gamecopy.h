@@ -18,6 +18,9 @@ void FillMap();
 void FillNow();
 // [Doruk-Aksoy] The frame's pose of the records (SetFramePoseSource), once per drawn frame after any fill and before the views.
 void PoseFrame();
+// [Kaori-Chani] Hands features/net-snapshot where this frame draws each player, `frac` of the way
+// through the tic, for the next move command's report.
+void NoteShownPlayers(zx::Fixed frac);
 // [Doruk-Aksoy] Called in each fill after the mirrors are placed (features/frame installs fua_debug_fill_us's stall).
 void SetFillStall(void (*stall)());
 // [Doruk-Aksoy] The sectors fills took since the last call, for the one table kept of them (the backend's sector light table); false, with none, when every sector must be read, as after a level's start.

@@ -39,6 +39,7 @@
 #include "doomdef.h"
 #include "doomstat.h"
 #include "p_local.h"
+#include "unlagged.h"	// [Kaori-Chani] UNLAGGED_BodyPlaced
 #include "p_3dmidtex.h"
 
 // State.
@@ -677,6 +678,10 @@ void AActor::SetOrigin (fixed_t ix, fixed_t iy, fixed_t iz)
 
 	// [BC] Flag this actor as having moved.
 	STFlags |= STFL_POSITIONCHANGED;
+
+	// [Kaori-Chani] A player's shots start from no place before a jump, which no walk makes here.
+	if (player != NULL && player->mo == this)
+		UNLAGGED_BodyPlaced (player);
 }
 
 FBlockNode *FBlockNode::FreeBlocks = NULL;

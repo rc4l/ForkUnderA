@@ -38,6 +38,10 @@ inline unsigned int CsnapStreamVersion(unsigned int csnapVersion)
 {
 	if (csnapVersion >= 34)
 		return 50u;
+	if (csnapVersion >= 33)
+		return 49u;
+	if (csnapVersion >= 32)
+		return 48u;
 	if (csnapVersion >= 31)
 		return 47u;
 	if (csnapVersion >= 30)

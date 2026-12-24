@@ -132,6 +132,9 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	out.appearAgeTics = 0;
 	if (c.bHaveServerTic && (c.newestGameTic > g.hist[g.head].appearTic))
 		out.appearAgeTics = (unsigned int)(c.newestGameTic - g.hist[g.head].appearTic);
+	out.appearToldTics = 0;
+	if (c.bHaveServerTic && (c.newestGameTic > g.hist[g.head].appearToldTic))
+		out.appearToldTics = (unsigned int)(c.newestGameTic - g.hist[g.head].appearToldTic);
 	out.spawnAgeTics = 0;
 	if (c.bHaveServerTic && (c.newestGameTic > g.spawnTic))
 		out.spawnAgeTics = (unsigned int)(c.newestGameTic - g.spawnTic);

@@ -128,7 +128,7 @@ Routing follows `fua_SetShaderEnabled` (`zx::acsshaders::ComputeShaderRoute`):
 - `sv_main.cpp`: `SendViewFogTo` on a full update, `DropPlayerViewFog` on a leave.
 - `cl_main.cpp`: `ServerCommands::FuaSetViewFog::Execute` calls `ApplyViewFogWire`.
 - `sv_commands.*`: `SERVERCOMMANDS_FuaSetViewFog`.
-- `network_enums.h`: `SVC2_FUASETVIEWFOG` (119, last).
+- `network_enums.h`: `SVC2_FUASETVIEWFOG` (119).
 - `protocolspec/spec.misc.txt`: `Command FuaSetViewFog`.
 - `tools/data/protocol-snapshot.txt`: the snapshot regenerated for the new command.
 - `features/gamecopy`:
