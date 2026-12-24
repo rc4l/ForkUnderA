@@ -194,7 +194,8 @@ rather than the previous frame's:
    `ghost_ThingStops` their flags and its own into `ComputeThingStops`, with its shooter's allies
    (`ghost_Allies`, `ComputeAlliesPass`), sticky's one body (`SetOneBody`) and an override
    (`ComputeOverridesMissileHit`); `ghost_PlaneStop` steps the arc a tic at a time,
-   the box's planes at each step's end read by `ghost_BoxPlanes`, into `ComputePlaneStop`;
+   the box's planes at each step's end, or at its start in the step a line stops it in
+   (`ComputeLineStopsStep`), read by `ghost_BoxPlanes`, into `ComputePlaneStop`;
    `ComputeNearerStop` takes the nearer stop. `boxplane_compute` counts the steps
    (`ComputePlaneSteps`), the plane a clamp holds a pose to (`ComputeClampPlane`) and the reads'
    cost a frame (`ComputePlaneReadFrame`).
@@ -1299,6 +1300,8 @@ The box planes (`computation/boxplane_compute.h`):
 
 - `ComputePlaneSteps`: the tic steps of a path, each starting short of its reach, whose box planes
   the plane stop reads (`SnapStepPlanes`: a step's floor and ceiling at its start and its end).
+- `ComputeLineStopsStep`: whether a line's stop lies in a tic step or before it, or within a unit
+  past its end, so the step's planes are read at its start and the walk of the steps ends there.
 - `ComputeClampPlane`: the floor or ceiling a plane clamp holds a projectile's pose to, the box's at
   the step the pose is in, between that step's ends, or the centre's where higher (lower).
 - `ComputePlaneReadFrame` (`SnapPlaneReadCost`): ends a frame's count of reads, into the window's

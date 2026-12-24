@@ -4980,12 +4980,12 @@ static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bS
 	return (float)best;
 }
 
-// [Kaori-Chani] The floor and ceiling the server's box finds at (x, y) with its bottom at z, as
-// P_FindFloorCeiling does, and the planes they lie on there, NULL for another height.
-static void ghost_BoxPlanes(AActor * pActor, fixed_t x, fixed_t y, fixed_t z, int64_t & floorZ,
-	int64_t & ceilZ, const secplane_t *& pFloor, const secplane_t *& pCeil)
+// [Kaori-Chani] The floor and ceiling the server's box, `inset` less in radius, finds at (x, y)
+// with its bottom at z, as P_FindFloorCeiling does, and their planes, NULL for another height.
+static void ghost_BoxPlanes(AActor * pActor, fixed_t x, fixed_t y, fixed_t z, fixed_t inset,
+	int64_t & floorZ, int64_t & ceilZ, const secplane_t *& pFloor, const secplane_t *& pCeil)
 {
-	const fixed_t sx = pActor->x, sy = pActor->y, sz = pActor->z;
+	const fixed_t sx = pActor->x, sy = pActor->y, sz = pActor->z, sRadius = pActor->radius;
 	const fixed_t sFloor = pActor->floorz, sCeil = pActor->ceilingz, sDrop = pActor->dropoffz;
 	const FTextureID sFloorPic = pActor->floorpic, sCeilPic = pActor->ceilingpic;
 	sector_t * const pFloorSec = pActor->floorsector;
@@ -4993,6 +4993,7 @@ static void ghost_BoxPlanes(AActor * pActor, fixed_t x, fixed_t y, fixed_t z, in
 	pActor->x = x;
 	pActor->y = y;
 	pActor->z = z;
+	pActor->radius = (sRadius > inset) ? sRadius - inset : sRadius;
 	P_FindFloorCeiling(pActor);
 	++g_planeReads.now;
 	floorZ = pActor->floorz.Raw();
@@ -5008,6 +5009,7 @@ static void ghost_BoxPlanes(AActor * pActor, fixed_t x, fixed_t y, fixed_t z, in
 	pActor->x = sx;
 	pActor->y = sy;
 	pActor->z = sz;
+	pActor->radius = sRadius;
 	pActor->floorz = sFloor;
 	pActor->ceilingz = sCeil;
 	pActor->dropoffz = sDrop;
@@ -5019,10 +5021,10 @@ static void ghost_BoxPlanes(AActor * pActor, fixed_t x, fixed_t y, fixed_t z, in
 
 // [Kaori-Chani] How far a projectile mirror goes before its box touches the floor or ceiling it
 // finds at a tic's end, where #628 ends the server's flight, negative for none.
-// [Kaori-Chani] Each step's box planes up to there go into `planes`, `steps` of them, on a path of
-// `speed` a tic, which the plane clamps read.
+// [Kaori-Chani] Each step's box planes up to there, or to a line's stop at `lineStop`, go into
+// `planes`, `steps` of them, on a path of `speed` a tic, which the plane clamps read.
 static float ghost_PlaneStop(AActor * pActor, const SnapGhostPose & pose, bool bStopsAhead,
-	TArray<SnapStepPlanes> & planes, unsigned int & steps, double & speed)
+	float lineStop, TArray<SnapStepPlanes> & planes, unsigned int & steps, double & speed)
 {
 	steps = 0;
 	SnapWallPath path;
@@ -5065,10 +5067,14 @@ static float ghost_PlaneStop(AActor * pActor, const SnapGhostPose & pose, bool b
 		int64_t floorZ = 0, ceilZ = 0;
 		const secplane_t * pFloor = NULL;
 		const secplane_t * pCeil = NULL;
-		ghost_BoxPlanes(pActor, x1, y1, fixed_t::FromRaw(z0), floorZ, ceilZ, pFloor, pCeil);
+		// [Kaori-Chani] In a step a line stops it in, at the start, as the server's explodes before
+		// its z moves over what lies past the line, and a unit in, as whole units may overlap it.
+		const bool bLineStops = ComputeLineStopsStep((double)lineStop, path.speed, k);
+		ghost_BoxPlanes(pActor, bLineStops ? x0 : x1, bLineStops ? y0 : y1, fixed_t::FromRaw(z0),
+			bLineStops ? (fixed_t)FRACUNIT : (fixed_t)0, floorZ, ceilZ, pFloor, pCeil);
 		SnapStepPlanes & st = planes[k - 1];
-		st.floorTo = floorZ;
-		st.ceilTo = ceilZ;
+		st.floorTo = (pFloor != NULL) ? pFloor->ZatPoint(x1, y1).Raw() : floorZ;
+		st.ceilTo = (pCeil != NULL) ? pCeil->ZatPoint(x1, y1).Raw() : ceilZ;
 		st.floorFrom = (pFloor != NULL) ? pFloor->ZatPoint(x0, y0).Raw() : floorZ;
 		st.ceilFrom = (pCeil != NULL) ? pCeil->ZatPoint(x0, y0).Raw() : ceilZ;
 		steps = k;
@@ -5079,7 +5085,7 @@ static float ghost_PlaneStop(AActor * pActor, const SnapGhostPose & pose, bool b
 		if ((s < 0.0) && bCeiling)
 			s = ComputePlaneStop(path, k, ComputePlaneGap(true, z0, height, st.ceilFrom),
 				ComputePlaneGap(true, z1, height, st.ceilTo));
-		if (s >= 0.0)
+		if ((s >= 0.0) || bLineStops)
 			return (float)s;
 	}
 	return -1.0f;
@@ -8444,7 +8450,7 @@ void zx::netsnapshot::GhostFrame()
 				bool bClean = false;
 				wt.lineStop = ghost_WallStop(pActor, swept, wt.stopsAhead, (double)wallTol, bClean);
 				wt.planeStop = ghost_PlaneStop(pActor, bClean ? swept : pose, wt.stopsAhead,
-					g_stepPlanes[id], wt.planeSteps, wt.planeSpeed);
+					wt.lineStop, g_stepPlanes[id], wt.planeSteps, wt.planeSpeed);
 				// [Kaori-Chani] Not for a class that burrows, whose stops ask what lies ahead.
 				const bool bBurrows = (ComputeStopWord(SNAPFW_FUAFLAGS, pActor->fua_flags,
 					pActor->GetDefault()->fua_flags, 0) & FUAF_CANBURROW) != 0;

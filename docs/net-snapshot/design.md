@@ -1160,11 +1160,14 @@ box's** (Phase 6 step 4c): at each step's end, with its bottom where the step be
 own box reads its floor and ceiling as `P_FindFloorCeiling` does (`ghost_BoxPlanes`), as the
 server's move finds them before its z moves, so a step-up under the box but not its centre and a
 3D floor stop it too (netovershoot's stepup and ffloor lanes); a slope's struck plane, named as
-plane-impact's `StruckPlane` names it, is read at both of the step's ends. The steps up to the stop
-are kept, and the plane clamps above hold a projectile's pose to the step it is in, or to the
-centre's plane where that is higher (lower for the ceiling), as a plane that moved since the record
-(`ComputeClampPlane`). The cost is a read a tic step a record, up to the stop: the `[snap] extrap
-clamps` line gives the reads, their mean a frame and the most one frame made.
+plane-impact's `StruckPlane` names it, is read at both of the step's ends. In the step a line stops
+it in they are read at the step's start, a unit inside the box, as the server's explodes there
+before its z moves. Read past the line, a raised floor or a lowered ceiling held the mirror at its
+own height, and its explosion too till the death's velocity came (netblockedheight). The steps up
+to the stop are kept, and the plane clamps above hold a projectile's pose to the step it is in, or
+to the centre's plane where that is higher (lower for the ceiling), as a plane that moved since the
+record (`ComputeClampPlane`). The cost is a read a tic step a record, up to the stop: the `[snap]
+extrap clamps` line gives the reads, their mean a frame and the most one frame made.
 
 **Every stop reads the mirror's own flags** (Phase 6 step 3c2). The line, actor and plane stops, the
 floor and ceiling clamps' burrow test and the test that asks burrow for a face ahead
