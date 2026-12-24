@@ -22,7 +22,7 @@ export const LEAD_TICS = 35, RUN_READS = 40, STOP_READS = 90, REST_READS = 10, P
 // a height half the wire's crouch step.
 export const SPEED_SHARE = 0.15, SPEED_SLACK = 0.25, HEIGHT_SLACK = 1;
 // [Kaori-Chani] A drawn step this far off the server's usual is uneven, past what whole-unit
-// positions round by, and the share of them a clean link may have.
+// positions round by, and the share of them a watcher may be shown, their link jittered or not.
 export const UNEVEN_BY = 2, MAX_UNEVEN = 0.25;
 
 const fixed = (v) => v / 65536;
@@ -95,7 +95,7 @@ export function stepFigures(pawns, usual) {
 }
 
 // [Kaori-Chani] A run's faults, and the server's usual speed: the pawn's speed there, and the
-// steps it was drawn by where it is what a clean link's watcher sees.
+// steps it was drawn by where a watcher sees them.
 export function runFaults(server, observer, { even = false } = {}) {
   const want = median(server.map(speedOf)), got = median(observer.map(speedOf));
   if (server.length < RUN_READS / 2)
@@ -175,7 +175,7 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
     // [Kaori-Chani] At level 3 a client keeps a mirror of every player but the one it watches.
     if (level3 && run[1].some((p) => p.mirror === watched))
       say([invalid(watched ? "the observer isn't watching the player" : "it drew no mirror")]);
-    say(runFaults(...run, { even: watched && !config.jitter }));
+    say(runFaults(...run, { even: watched }));
     await key("-forward");
     const stop = await read(STOP_READS);
     say(stopFaults(...stop));
@@ -193,8 +193,8 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
   return { ...r, line: `${r.line}; ${lines.join("; ")}` };
 }
 
-// [Kaori-Chani] Legacy, whose MovePlayer sets all of it, is the control; both on a LAN and with the
-// observer's link jittered, whose steps are only reported.
+// [Kaori-Chani] Legacy, whose MovePlayer sets all of it and whose buffer evens a watched player's
+// steps, is the control; both on a LAN and with the observer's link jittered.
 export const JITTER_MS = 60;
 const seats = { players: 1, observers: 1, clientCvars: { cl_run: 0 } };
 const level3Cvars = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };

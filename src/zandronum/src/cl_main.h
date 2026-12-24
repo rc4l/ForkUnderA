@@ -240,6 +240,11 @@ enum
 struct SnapLocalState;
 int					CLIENT_ApplyLocalBlock( const SnapLocalState &st, int gameTic );
 
+// [Kaori-Chani] features/net-snapshot: the view of the player this client watches.
+namespace zx { namespace netsnapshot { struct SnapWatchView; }}
+void				CLIENT_ApplyWatchedView( player_t *player,
+						const zx::netsnapshot::SnapWatchView &view );
+
 //*****************************************************************************
 //	EXTERNAL CONSOLE VARIABLES
 

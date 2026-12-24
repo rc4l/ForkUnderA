@@ -81,7 +81,7 @@ COLUMNS = [
             'toldrender_compute', 'fade_compute', 'entryage_compute', 'uvreapply_compute',
             'boxplane_compute', 'teleport_compute', 'mirrorcheck_compute', 'detour_compute',
             'generation_compute', 'segtime_compute', 'freeze_compute',
-            'drawntic_compute', 'stand_compute')
+            'drawntic_compute', 'stand_compute', 'watchplay_compute')
     ]),
     ('format', 'Wire format and clock', 'engine-free', [
         ('format.h', [MODULE + '/format.h']),

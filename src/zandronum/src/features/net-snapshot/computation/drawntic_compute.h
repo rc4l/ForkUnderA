@@ -55,6 +55,9 @@ void ComputePastReset(SnapPast& p);
 // than the newest is left out, as the place would be a later tic's.
 void ComputePastNote(SnapPast& p, int tic, const SnapPastPlace& at);
 
+// [Kaori-Chani] Whether a teleport brought the player to their place at `tic`.
+bool ComputePastLanded(const SnapPast& p, int tic);
+
 // [Kaori-Chani] The place at a tic given in sixteenths, between two snapshots' where it falls
 // there, as smoothing draws it; a step it lands at once, a teleport's or a far one, is the later's.
 // False past the newest or before the oldest.

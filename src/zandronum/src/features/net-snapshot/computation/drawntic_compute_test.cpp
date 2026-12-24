@@ -132,7 +132,12 @@ TEST(SnapDrawnTic, ATeleportOrAFarStepIsDrawnWhereItLands)
 	ComputePastNote(p, 106, dt_Place(50.0));
 	ASSERT_TRUE(ComputePastAt(p, 105 * 16 + 1, at));
 	EXPECT_DOUBLE_EQ(50.0, dt_D(at.x));
+	EXPECT_TRUE(ComputePastLanded(p, 106));
+	EXPECT_FALSE(ComputePastLanded(p, 105)) << "before the teleport";
+	EXPECT_FALSE(ComputePastLanded(p, 107)) << "a tic not held";
 	ComputePastNote(p, 107, dt_Place(900.0));
+	EXPECT_FALSE(ComputePastLanded(p, 107)) << "a far step nothing told as a teleport";
+	EXPECT_FALSE(ComputePastLanded(SnapPast(), 0));
 	ASSERT_TRUE(ComputePastAt(p, 106 * 16 + 1, at));
 	EXPECT_DOUBLE_EQ(900.0, dt_D(at.x));
 	// [Kaori-Chani] Far for one tic is a run's over the four or more it was told in.

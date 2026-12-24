@@ -1,6 +1,6 @@
 // [Kaori-Chani] How long an observer watching a player sees each of their weapon's frames, held
 // through states of 1, 2, 4 and 7 tics, against the server's own, on a clean and a jittered link.
-// It reports, and fails only where the fixture itself went wrong.
+// Exit 0 when the holds are each off their state's tics by less than MAX_OFF of one on average.
 //
 // usage:  node scenarios/netweaponframes.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -14,6 +14,9 @@ export const WEAPON = "ZxFrameGun";
 export const FRAMES = [1, 2, 4, 7];
 export const FIRST_FRAME = 1, PS_WEAPON = 1;
 export const SWITCH_TICS = 70, LEAD_TICS = 35, READ_TICS = 420, MIN_HOLDS = 15;
+// [Kaori-Chani] A client that holds records back still shows two in one tic at times: simulated at
+// 60 ms of jitter, 0.12 tics a hold and 0.35 on a bad run, against 0.52 where it holds none back.
+export const MAX_OFF = 0.4;
 export const DECORATE = `actor ${WEAPON} : Weapon
 {
 	Weapon.AmmoUse 0
@@ -84,15 +87,20 @@ export function holdsOf(seen) {
 export function sortHolds(holds, tics) {
   const n = (test) => holds.filter(test).length;
   return { holds: holds.length, exact: n((h) => h === tics), never: n((h) => h === 0),
-    far: n((h) => h > 0 && Math.abs(h - tics) >= 2) };
+    far: n((h) => h > 0 && Math.abs(h - tics) >= 2),
+    off: holds.reduce((sum, h) => sum + Math.abs(h - tics), 0) };
 }
+
+// [Kaori-Chani] The tics a hold is off its state's length by, over every frame's.
+export const meanOff = (sorted) => sorted.reduce((sum, s) => sum + s.off, 0)
+  / Math.max(1, sorted.reduce((sum, s) => sum + s.holds, 0));
 
 export const sortText = (sorted) => FRAMES.map((t, i) => `${t}-tic ${sorted[i].exact}/`
   + `${sorted[i].holds} exact, ${sorted[i].never} never shown, ${sorted[i].far} off by 2 or more`)
   .join("; ");
 
-// [Kaori-Chani] What makes the figures worthless: a server whose own frames aren't their states'
-// length, too few holds read, or an observer that isn't watching.
+// [Kaori-Chani] A run's faults: figures that are worthless, from a server whose own frames aren't
+// their states' length, too few holds read or an observer that isn't watching; and uneven holds.
 export function frameFaults(server, observer, watching) {
   const faults = [];
   const say = (f) => faults.push(`${f}, so the fixture is invalid`);
@@ -104,6 +112,8 @@ export function frameFaults(server, observer, watching) {
     if (observer[i].holds < MIN_HOLDS)
       say(`the observer showed ${observer[i].holds} ${t}-tic holds`);
   });
+  if (faults.length === 0 && meanOff(observer) >= MAX_OFF)
+    faults.push(`the weapon's frames are off by ${meanOff(observer).toFixed(2)} tics a hold`);
   return faults;
 }
 
@@ -125,8 +135,9 @@ export async function judgeNetplay(set, label, { config }) {
     [["player.layers", { player: player.player }]]))))
     .map((reads) => holdsOf(framesOf(reads)).map((h, i) => sortHolds(h, FRAMES[i])));
   await cap.exec(player.c, "-attack", { quietMs: 60 });
-  const r = result(label, frameFaults(s, o, watching), "read every frame's holds");
-  return { ...r, line: `${r.line}; the observer ${sortText(o)}` };
+  const r = result(label, frameFaults(s, o, watching), "the weapon's frames are held evenly");
+  return { ...r, line: `${r.line}; the observer ${meanOff(o).toFixed(2)} tics off a hold, `
+    + sortText(o) };
 }
 
 // [Kaori-Chani] Legacy, whose clients run the weapon on their own clock, is the control.

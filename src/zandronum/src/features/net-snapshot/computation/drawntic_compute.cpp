@@ -75,6 +75,11 @@ void ComputePastNote(SnapPast& p, int tic, const SnapPastPlace& at)
 	slot.bLanded = bLanded;
 }
 
+bool ComputePastLanded(const SnapPast& p, int tic)
+{
+	return p.bHave && past_Held(p, tic) && p.at[past_Slot(tic)].bLanded;
+}
+
 bool ComputePastAt(const SnapPast& p, int tic16, SnapPastPlace& out)
 {
 	if ((p.bHave == false) || (tic16 < 0) || (tic16 > p.newest * SNAP_DRAWN_STEPS))

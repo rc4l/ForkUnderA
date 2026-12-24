@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute.h, src/zandronum/src/features/net-snapshot/computation/stand_compute.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute_test.cpp, src/zandronum/src/features/net-snapshot/drawntic_wire_nettest.cpp, src/zandronum/src/features/net-snapshot/weaponjump_wire_nettest.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute.h, src/zandronum/src/features/net-snapshot/computation/stand_compute.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/watchplay_compute.h, src/zandronum/src/features/net-snapshot/computation/watchplay_compute.cpp, src/zandronum/src/features/net-snapshot/computation/watchplay_compute_test.cpp, src/zandronum/src/features/net-snapshot/drawntic_wire_nettest.cpp, src/zandronum/src/features/net-snapshot/weaponjump_wire_nettest.cpp
 
 ## Responsibility
 
@@ -46,7 +46,38 @@ player's own actor is still moved to its ghost's pose once a gametic (`CLIENT_Mo
 (`ComputePawnVelocity`), none once the server's player stands still or the ghost is gone, and the
 player the wire's crouch with the view height that goes with it (`ghost_TakeCrouch`), as legacy's
 `MovePlayer` set them. A watched pawn ticks, so it moves by that velocity within its tic and stands
-at its ghost's place again before the frame draws.
+at its record's place again before the frame draws ([The watched player](#the-watched-player)).
+
+## The watched player
+
+The player a client watches has no mirror to smooth, and their records, drawn as they came, showed a
+link's jitter: 20 to 25 of 39 steps uneven where legacy had 0 to 9. So their records wait and are
+played one a tic (`computation/watchplay_compute.h`), by the rule legacy plays its move commands by
+(`ComputeConsistentArrivals`, `ComputeRunsSecondMoveCmd`): at most one is left over while records
+come unevenly, a second is played in a tic once they have come steadily for a second or where more
+wait. A clean link waits for nothing. `cl_buffercommands` off plays each as it comes, as on legacy.
+- **One record a tic.** Each snapshot's fold notes where it has them (`ghost_NoteWatched`), and
+  `WatchTic` plays a tic on before the players think. The next run puts the pawn there
+  (`ghost_PutWatched`): place, velocity, angle, crouch, and the height by the floor under it as for
+  a mirror's ([below](#a-standing-players-height)). Their weapon's records settle up to the same
+  tic (`ghost_WeaponTic`), so its actions and sounds wait with the body.
+- **The view comes apart.** Eye height, exact pitch, bob, roll and water level are
+  `UpdatePlayerExtraData`'s, which names no tic, but the server sends it just before the tic's
+  snapshot. `TakeWatchedView` keeps it for the next one noted, and `CLIENT_ApplyWatchedView` sets
+  it with that record. Where it was lost, the eyes keep their height over the feet.
+- **A lost tic** is drawn between the tics either side when a later one is held. With nothing later
+  they stand still a tic, then the lost one is played so, and they are a tic behind until records
+  have come steadily for a second.
+- **Nothing old is replayed.** A teleport the record tells skips what waits before it, and the view
+  is not swept there. `TeleportThing` and `SpawnPlayer` come ahead of the record: the player stays
+  where they put them until a newer one (`WatchedMoved`). A death (`WatchedDied`) and a frozen world
+  play all that waits at once. Watching someone else, a new stream or a second with no snapshot
+  starts again from the newest.
+- **The drawn tic** a move command tells is theirs too, found from the place they were put at, and
+  they take a byte of their own where it isn't the others'.
+
+A weapon they switch to drops the records still waiting for the last one (`NoteWeaponRaise`), which
+would bring it back up.
 
 ## Hiding the legacy copy
 
@@ -601,13 +632,15 @@ A remote player's weapon goes here by its psprite records, one for every state t
 entered, and runs each state's actions once, as the server did ([design.md](design.md)).
 `P_MovePsprites` makes both calls, around the layers' own step:
 - `TakeToldButtons` sets the player's two attack buttons to the newest record's, every tic, since a
-  frozen player's think clears its command. A weapon or flash layer is held for the step unless it
-  loops on its own state (`ComputePsprLoops`) or is on a raise no record has met yet
-  (`ComputePsprWaits`). Tics the player didn't think in move its dates on (`ComputePsprStood`).
+  frozen player's think clears its command; a watched player's, to the newest played's. A weapon or
+  flash layer is held for the step unless it loops on its own state (`ComputePsprLoops`) or is on a
+  raise no record has met yet (`ComputePsprWaits`). Tics the player didn't think in move its dates
+  on (`ComputePsprStood`).
 - `SettlePsprites` takes the records that arrived since the last think, in order
   (`ghost_TakePSprite`, at most 40). One captured before the newest already told, its frame come
   late, is dropped: its button may be let go. One that includes a jump still on its way waits for
-  it, with those after it, for at most 35 thinks.
+  it, with those after it, for at most 35 thinks. A watched player's go no further than the tic
+  they are played at.
 `RecordsFire` keeps `P_MovePsprites` from firing such a weapon out of Ready on the button alone,
 and `RaiseWaits` holds its `A_Raise` at the top until a settled record has the weapon up
 (`ComputeRaiseWaits`), the state it raises by given a tic where it has none.
@@ -818,6 +851,8 @@ The inputs whose effect waits at most for the next run, about a frame in a split
 - `DeferUntilMirror`, `DeferUntilMirrorFor`: the queue `RunEarlyCalls` runs on the tic.
 - `ForgetPlayerWeapon`, `OnWeaponJump`: a player's weapon records and jumps, read only by their
   think.
+- `WatchTic`, `TakeWatchedView`, `SnapWatchView`, `WatchedDied`, `WatchedMoved`: the watched
+  player's records, played on the tic and put on their pawn once a gametic.
 - `MoverEvictForWaggle`, `MoverForgetResetCount`, `MoverForgetServerGate`, `MoverInReset`,
   `MoverInstallSinks`, `MoverLegacyStandsAside`, `MoverMadeByLegacy`, `MoverResetEnd`,
   `MoverSetResetCount`, `MoverSetServerGate`, `MoverSkipsMidtexY`, `MoverSkipsPlaneWrite`,
@@ -1378,12 +1413,22 @@ A standing player's height (`computation/stand_compute.h`), over a `SnapStand` a
 - `ComputeStandLag`: how far below its place at the tic's end a stander is partway through it.
 - `ComputeStandPast`: the height a server rewinds a player to, a stander's own or the wire's.
 
+The watched player's records (`computation/watchplay_compute.h`), up to `SNAP_WATCH_TICS` (16) in a
+`SnapWatch`, read as [The watched player](#the-watched-player) says:
+- `ComputeWatchReset`, `ComputeWatchNote`: a player with none, and a tic's record taken, the first
+  played at once and a tic's second keeping the landing and the view the first told.
+- `ComputeWatchPlay`: a client tic's play, one tic on or two, and past a teleport at once.
+- `ComputeWatchClear`, `ComputeWatchMoved`: all that waits played at once, and the player left
+  where a command put them till a newer record comes.
+- `ComputeWatchShown`: the player as played now, a lost tic between its neighbours.
+
 The tic drawn (`computation/drawntic_compute.h`), to which a server rewinds a level-3 client's
 shots. A `SnapPast` holds where a player stood at each of the last `SNAP_PAST_TICS` (64) snapshots,
 on the server as the wire rounds it (`PlayerPastAt`) and on a client as it came
 (`ClientPlayerPast`), a standing player at their floor's height on both:
 - `ComputePastReset`, `ComputePastNote`: an empty history, and a tic's place, over an earlier note
   of the same tic, whose landing stands.
+- `ComputePastLanded`: whether a teleport brought the player to a tic's place.
 - `ComputePastAt`: the place at a tic in sixteenths (`SNAP_DRAWN_STEPS`), between two snapshots' as
   the smoothing draws it; a teleport, or a step past its snap distance, is the later's at once.
 - `ComputeDrawnPlace`: the tic a shown place falls on along that path, within `SNAP_DRAWN_BACK`
@@ -1540,7 +1585,10 @@ Twenty-seven files call this header:
   `fua_unlagged_report` the hit's snapshot id, `DrawnPlayerActor`, by which the report places
   the other players, and `ShownAtCommand`, where the last frame before the shot's command did;
   `MissilePassesOwnCopy` in `PIT_CheckThing`'s shooter test, only for a hidden copy.
-- `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
+- `cl_main.cpp`: `WatchTic` in `CLIENT_TickCommandBuffers`; `TakeWatchedView` in
+  `UpdatePlayerExtraData`'s `Execute`, whose body is `CLIENT_ApplyWatchedView`; `WatchedDied` in
+  `KillPlayer`'s; and `WatchedMoved` in `TeleportThing`'s and `SpawnPlayer`'s;
+  `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
   `ActorForNetID` and `DeferUntilMirrorFor` for `client_EarthQuake`'s centre and
@@ -1609,14 +1657,17 @@ The lane `tools/fuactl/scenarios/netplayerheight.mjs` has a player stand between
 a bridge half a unit high and on a slope, climb and go down one, ride a slow, a fast and a sinking
 lift and step off a ledge: an observer must draw them on the floor it has, its steps on a floor and
 a lift even and none going back. A slope's uneven steps, a hover, stairs and a jump it only reports.
-The lane `tools/fuactl/scenarios/netweaponframes.mjs` only reports, for step 6b: the observer
-watches a player hold fire through states of 1, 2, 4 and 7 tics, and it gives how many of each were
-held their own length, never shown or off by two tics or more, on a clean and a jittered link.
+The lane `tools/fuactl/scenarios/netweaponframes.mjs` has the observer watch a player hold fire
+through states of 1, 2, 4 and 7 tics, on a clean and a jittered link: its holds must be off their
+states' lengths by less than 0.4 tics each on average. It gives how many of each length were held
+exactly, never shown or off by two tics or more. Legacy runs the weapon by its own clock, so is
+exact.
 The lane `tools/fuactl/scenarios/netpawnfollow.mjs` has a player run, stop and crouch before an
 observer who first doesn't watch them, then does: the player's own actor on the observer's client
 must have the server's speed, none at all once they stop, the server's height, and the view height
-a client's script reads (`GetActorViewHeight`), and a watched one's drawn steps must stay even.
-The eleven units are GoogleTest files under the 100% line gate:
+a client's script reads (`GetActorViewHeight`), and no more than a quarter of a watched one's
+drawn steps may be uneven, on a clean and a jittered link.
+The twelve units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
   gravity counted once a mirror, the law bits either way; flight records read straight, off-class
@@ -1661,11 +1712,15 @@ The eleven units are GoogleTest files under the 100% line gate:
   falls on, for a runner, one standing, one starting and one just landed; a fill's one tic; the byte
   at each end; a client's drawing told and rewound to within half a step; and who is told apart, a
   starter beside a runner, and one who stopped, landed or came into view; and the shooter's own
-  place at each step back, one teleported, and the frame's byte at each end.
+  place at each step back, one teleported, and the frame's byte at each end; and which tics a
+  teleport brought a player to (`ComputePastLanded`).
 - `computation/stand_compute_test.cpp`: a rounded record on a floor and a slope and in the air; a
   ledge stepped off; a floor carrying its stander over one tic and several, and letting go at a fast
   drop; a moving floor met ahead of the record and behind it, a jump's top not; a thing's top; the
   server's height; and, through the fold, a rider on it at every tic, records late or not.
+- `computation/watchplay_compute_test.cpp`: a watched player's records played one a tic, at most one
+  left over while they come unevenly and none once steady, the same tics as legacy's own buffer; a
+  lost tic between its neighbours; a teleport, a command's move, a clear, and a fall far behind.
 - `drawntic_wire_nettest.cpp`: what a move command tells on the wire, a bad entry of each kind left
   out with the rest in place, the most a count can say, and a packet cut off at each byte.
 - `weaponjump_wire_nettest.cpp`: a told jump's command, its bytes, every state a word can name and a

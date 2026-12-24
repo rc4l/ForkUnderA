@@ -93,8 +93,8 @@ test("a crouch has the server's height and the view height that goes with it", (
 });
 
 // [Kaori-Chani] A server and an observer whose player does what the keys say; `follows` false gives
-// the observer's pawn the place alone.
-function scripted({ follows = true, spies = true } = {}) {
+// the observer's pawn the place alone, and `rough` steps it by 4 and 12 in turn.
+function scripted({ follows = true, spies = true, rough = false, config = CONFIGS[2] } = {}) {
   const st = { forward: false, crouch: false, watched: false };
   const deps = {
     waitTics: async () => {},
@@ -107,7 +107,9 @@ function scripted({ follows = true, spies = true } = {}) {
     readEachTic: async (c, tics) => run(tics, st.forward ? 8 : 0).map((p) => {
       const own = c === "server" || follows;
       const crouched = st.crouch && (own || !st.watched);
-      const row = { player: 0, x: p.x, y: p.y, px: p.px, py: p.py, vx: 0, vy: own ? p.v[1] : 0,
+      const off = rough && c === "observer" && st.forward && p.tic % 2 ? 4 : 0;
+      const row = { player: 0, x: p.x, y: p.y + off, px: p.px, py: p.py, vx: 0,
+        vy: own ? p.v[1] : 0,
         vz: 0, hgt: HEIGHT * (crouched ? 0.5 : 1) };
       const mirror = c === "observer" && !st.watched ? [{ player: 0, mirror: 1 }] : [];
       return { tic: p.tic, replies: [{ actors: [...mirror, row] }] };
@@ -115,7 +117,7 @@ function scripted({ follows = true, spies = true } = {}) {
   };
   const set = { server: { c: "server" }, clients: [{ role: "player", player: 0, c: "player" },
     { role: "observer", player: 1, c: "observer" }] };
-  return judgeNetplay(set, "x", { config: CONFIGS[2] }, deps);
+  return judgeNetplay(set, "x", { config }, deps);
 }
 
 test("a pawn that follows passes, and its steps are reported", async () => {
@@ -123,6 +125,15 @@ test("a pawn that follows passes, and its steps are reported", async () => {
   assert.equal(r.failed, 0, r.line);
   assert.match(r.line, /^PASS x: .*; not watched the pawn's steps ran 0\/39 uneven, 0 back/);
   assert.equal(STOP_READS > REST_READS, true);
+});
+
+test("a watched pawn's steps are judged on every link, and no other's", async () => {
+  for (const config of CONFIGS.filter((c) => c.serverCvars.fua_snap_nolegacy === 3)) {
+    const { line, failed } = await scripted({ rough: true, config });
+    assert.equal(failed, 1);
+    assert.match(line, / watched: running, 39 of 39 drawn steps are uneven/);
+    assert.doesNotMatch(line, /not watched: running/);
+  }
 });
 
 test("a pawn given its place alone fails on speed, and on height when watched", async () => {

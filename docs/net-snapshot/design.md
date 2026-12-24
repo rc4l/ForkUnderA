@@ -516,9 +516,11 @@ those tics ran the entry again, on a clean link too (26 entries in 12 switches).
 holds the raise at its top until a settled record has the weapon up (`ComputePsprUp`), which runs
 the entry once with the jumps it includes. A shot told first runs the entry before it. Simulated,
 the first went from every switch to none, and the second from 40 to 55% of them at 70 to 105 ms of
-jitter to none; `netweaponswitch` judges both. Still inexact: a raise shorter than the link's
-jitter, whose record can come before the weapon is held here, takes no jump of Ready's head till the
-next record.
+jitter to none; `netweaponswitch` judges both. A raise quicker than the record of a jump in Ready's
+head still ran the entry twice for a watched player, in 11% of switches simulated: their weapon now
+goes only up to the tic they are played at, which leaves none to 70 ms of jitter. Still inexact: a
+raise shorter than the link's jitter, whose record can come before the weapon is held here, takes no
+jump of Ready's head till the next record.
 
 **A jump the server told goes in with the record it belongs to.** A client skips an `A_Jump` its
 weapon runs, so the server tells each one, in a reliable command that comes ahead of its tic's
@@ -1505,10 +1507,11 @@ flashes - found one at a time by their absence unless enumerated deliberately (Â
 `P_CalcHeight` produces their `bob` and `viewz`. Most of what else it evaluates there is inert -
 sector specials reach a `P_DamageMobj` that returns in client mode, `P_MovePlayer` returns immediately
 for a non-console player - but those two fields are real, and `UpdatePlayerExtraData` corrects them
-only for a spied player. Phase 7 deletes their producer with the client-mode layer: a spy camera stops
-reacting to landings and a spied weapon stops bobbing. Neither is derivable from what ships - `bob`
-comes from `player->velx`, accumulated from usercmds that are not replicated, not from the mobj
-velocity VELMISC carries.
+only for a spied player, with that tic's record
+([The watched player](ghostactor.md#the-watched-player)). Phase 7 deletes their producer with the
+client-mode layer: a spy camera stops reacting to landings and a spied weapon stops bobbing. Neither
+is derivable from what ships - `bob` comes from `player->velx`, accumulated from usercmds that are
+not replicated, not from the mobj velocity VELMISC carries.
 
 **At suppression level 3 a client holds no copy of any captured actor.** Clients spawn no ordinary map
 thing (`P_SpawnMapThing` returns in client mode unless the class is `ALLOWCLIENTSPAWN` or

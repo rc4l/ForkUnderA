@@ -28,6 +28,7 @@ struct SnapProps;
 namespace zx { namespace netsnapshot {
 
 struct SnapDrawnTold;	// [Kaori-Chani] computation/drawntic_compute.h
+struct SnapWatchView;	// [Kaori-Chani] computation/watchplay_compute.h
 
 // [Kaori-Chani] The calls the client census times, each bracketed by a CensusScope at its site:
 // the frame's own phases come from features/framephase, which already measures them.
@@ -319,6 +320,17 @@ bool RecordsFire(const player_t *player);
 // [Kaori-Chani] Whether a remote player's raise, at its top here, waits there for the record that
 // has the weapon up on the server, which runs Ready's entry.
 bool RaiseWaits(const player_t *player);
+
+// [Kaori-Chani] A client tic's start: the player watched, whose records wait while the client
+// buffers move commands (cl_buffercommands), is played one server tic on.
+void WatchTic(bool bBuffers);
+// [Kaori-Chani] Keeps a view UpdatePlayerExtraData tells for the watched player's next record;
+// false for a player whose records aren't held, whose view is set as the command has it.
+bool TakeWatchedView(const player_t *player, const SnapWatchView &view);
+// [Kaori-Chani] A player died: what waits of a watched one is played at once.
+void WatchedDied(const player_t *player);
+// [Kaori-Chani] A teleport or a spawn moved a player: nothing older moves a watched one back.
+void WatchedMoved(player_t *player);
 
 // [Kaori-Chani] A jump the server's weapon or flash took, its states as a record names them, kept
 // for the record that includes its number, or taken at once where no records of that player's come.

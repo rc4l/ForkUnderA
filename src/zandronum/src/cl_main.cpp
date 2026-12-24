@@ -189,6 +189,7 @@
 #include "features/net-snapshot/localpred.h"   // [Kaori-Chani] the local block and its census
 #include "features/net-snapshot/entities.h"   // [Kaori-Chani] the map frame and the stamps
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the ghost table
+#include "features/net-snapshot/computation/watchplay_compute.h"   // [Kaori-Chani] SnapWatchView
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverSetServerGate, for SnapMoverGate
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] TracePlaneWrite
 #include "features/net-snapshot/polyobj.h"   // [Kaori-Chani] OwnsPoly, PolyCountSuppressed
@@ -853,6 +854,9 @@ bool CLIENT_UsingCommandBuffers( void )
 //
 void CLIENT_TickCommandBuffers( void )
 {
+	// [Kaori-Chani] features/net-snapshot: a watched player's records, played by the same rule.
+	zx::netsnapshot::WatchTic( CLIENT_UsingCommandBuffers( ) && ( gamestate == GS_LEVEL ));
+
 	// [AK] This should only work while in a level.
 	if (( CLIENT_UsingCommandBuffers( )) && ( gamestate == GS_LEVEL ))
 	{
@@ -4416,6 +4420,9 @@ void ServerCommands::SpawnPlayer::Execute()
 	// setup gun psprite
 	P_SetupPsprites (pPlayer, false);
 
+	// [Kaori-Chani] features/net-snapshot: no record from before a watched player's spawn plays.
+	zx::netsnapshot::WatchedMoved( pPlayer );
+
 	// If this console player is looking through this player's eyes, attach the status
 	// bar to this player.
 	if (( StatusBar ) && ( players[ulPlayer].mo->CheckLocalView( consoleplayer )))
@@ -4729,6 +4736,9 @@ void ServerCommands::KillPlayer::Execute()
 {
 	// [AK] Check if this player's killer was another valid player.
 	const ULONG ulSourcePlayer = (( source ) && ( source->player ) && ( source->player->mo == source )) ? source->player - players : MAXPLAYERS;
+
+	// [Kaori-Chani] features/net-snapshot: nothing from before the death plays on after it.
+	zx::netsnapshot::WatchedDied( player );
 
 	// Set the player's new health.
 	player->health = player->mo->health = health;
@@ -5267,10 +5277,26 @@ void ServerCommands::UpdatePlayerPing::Execute()
 //
 void ServerCommands::UpdatePlayerExtraData::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: a watched player's view waits for their record.
+	const zx::netsnapshot::SnapWatchView view = { pitch, viewZ, bob, roll, waterLevel, buttons };
+	if ( zx::netsnapshot::TakeWatchedView( player, view ))
+		return;
+
 	// [AK] If the command buffers are currently being used, save this command
 	// into the player's buffer to be executed later.
 	if ( g_BufferedExtraDataCMDs[player - players].BufferIfNecessary<ServerCommands::UpdatePlayerExtraData>( *this ))
 		return;
+
+	CLIENT_ApplyWatchedView( player, view );
+}
+
+//*****************************************************************************
+//
+// [Kaori-Chani] features/net-snapshot: what UpdatePlayerExtraData sets, for a view held till the
+// record it goes with is played, too.
+void CLIENT_ApplyWatchedView( player_t *player, const zx::netsnapshot::SnapWatchView &view )
+{
+	int pitch = view.pitch;
 
 	// [BB] If the spectated player uses the GL renderer and we are using software,
 	// the viewangle has to be limited.	We don't care about cl_disallowfullpitch here.
@@ -5288,15 +5314,15 @@ void ServerCommands::UpdatePlayerExtraData::Execute()
 	player->mo->PitchDelta = pitch - player->mo->pitch;
 
 	player->mo->pitch = pitch;
-	player->mo->waterlevel = waterLevel;
+	player->mo->waterlevel = view.waterLevel;
 	// [BB] The attack buttons are now already set in *_MovePlayer, so additionally setting
 	// them here is obsolete. I don't want to change this before 97D2 final though.
-	player->cmd.ucmd.buttons = buttons;
-	player->viewz = viewZ;
-	player->bob = bob;
+	player->cmd.ucmd.buttons = view.buttons;
+	player->viewz = view.viewZ;
+	player->bob = view.bob;
 	// [rc4l] View roll of the player being watched. PrevRoll follows so the camera does not sweep
 	// to the new tilt from a stale one -- the same reasoning as the sprite-orientation handler.
-	player->mo->PrevRoll = player->mo->roll = roll;
+	player->mo->PrevRoll = player->mo->roll = view.roll;
 }
 
 //*****************************************************************************
@@ -6786,6 +6812,9 @@ void ServerCommands::TeleportThing::Execute()
 		// [BB] If the server is teleporting us, don't let our prediction get messed up.
 		if ( actor == players[consoleplayer].mo )
 			CLIENT_AdjustPredictionToServerSideConsolePlayerMove( x, y, z );
+
+		// [Kaori-Chani] features/net-snapshot: a watched player stays here till a newer record.
+		zx::netsnapshot::WatchedMoved( actor->player );
 	}
 
 	// Reset the thing's new reaction time.
