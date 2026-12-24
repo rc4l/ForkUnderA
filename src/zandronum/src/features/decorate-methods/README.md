@@ -101,7 +101,7 @@ The queries read what ours keeps, where it differs from UZDoom's:
 - `CheckNoDelay` runs a NoDelay spawn state's action as UZDoom's does, so this query can change the actor.
 
 The inventory methods change the world, so online the server runs them and sends what changed, as `A_GiveInventory` and
-`A_TakeInventory` do; in a player's own weapon states the player's client runs them too and the server sends nothing
+`A_TakeInventory` do; in a player's weapon states every client runs them too and the server sends nothing
 (`ComputeChangeSide`). `TakeInventory` and `SetInventory` take as ACS's `TakeInventory` does (`P_TakeItemBy`), and
 `SetInventory` shares `A_SetInventory`'s code (`P_SetInventory`). A snapshot mirror runs none of
 them, though it reads as client-handled (`ACTION_ChangeSide`, `netmirrormethods`).
