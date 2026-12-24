@@ -202,7 +202,9 @@ export function shotSounds(polls) {
   const out = {};
   for (const name of [OWN, SENT]) {
     const counts = polls.map((p) => p[name].length);
-    const ones = polls.map((p) => p[name]).filter((s) => s.length === 1).map((s) => s[0]);
+    // [Kaori-Chani] A sound that has just ended reads 0 until its channel is freed.
+    const ones = polls.map((p) => p[name]).filter((s) => s.length === 1 && s[0] > 0)
+      .map((s) => s[0]);
     out[name] = { heard: counts.some((n) => n > 0), twice: counts.some((n) => n > 1),
       again: ones.some((s, i) => i > 0 && s < ones[i - 1]) };
   }

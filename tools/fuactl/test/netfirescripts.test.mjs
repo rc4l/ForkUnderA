@@ -75,6 +75,8 @@ test("a shot's sound is heard, twice at once, or started over", () => {
   assert.deepEqual(bad, { [OWN]: { heard: true, twice: false, again: true },
     [SENT]: { heard: true, twice: true, again: false } });
   assert.equal(shotSounds([poll([], [1])])[OWN].heard, false);
+  assert.equal(shotSounds([poll([400], []), poll([0], [])])[OWN].again, false, "just ended");
+  assert.equal(shotSounds([poll([400], []), poll([0], []), poll([90], [])])[OWN].again, true);
   assert.deepEqual(soundFaults([once, once]), []);
   assert.deepEqual(soundFaults([once, bad, shotSounds([poll([], [1])])]), [
     "lost the weapon's own sound of 1 of 3 shots",
