@@ -11,7 +11,7 @@
 
 namespace zx { namespace stockextras {
 
-// [Doruk-Aksoy] What one stock extra's loading turns on: a mod's GAMEINFO (-1 unset, 0 off, 1 on), the player's autoload setting, its own -no switch, -noextras, a shareware IWAD and a dedicated server.
+// [Doruk-Aksoy] What one stock extra's loading turns on: a mod's GAMEINFO (-1 unset, 0 off, 1 on), the player's autoload setting, its own -no switch, -noextras, a shareware IWAD, a dedicated server and a client starting up to join one.
 struct StockExtraIn
 {
 	int gameInfoSays;
@@ -20,9 +20,10 @@ struct StockExtraIn
 	bool noExtras;
 	bool shareware;
 	bool dedicated;
+	bool connecting;
 };
 
-// [Doruk-Aksoy] Whether the extra loads: never for shareware, always for a dedicated server that checks clients' copies against its own, never for -noextras or its own switch, else as GAMEINFO says, else as the player's setting says (uzdoom AddAutoloadFiles).
+// [Doruk-Aksoy] Whether the extra loads: never for shareware, always for a dedicated server that checks clients' copies against its own, never for a joining client (it loads only the server's files), -noextras or its own switch, else as GAMEINFO says, else as the player's setting says.
 bool ComputeLoadStockExtra(const StockExtraIn &in);
 
 // [Doruk-Aksoy] The pre-doom.id filter a Doom IWAD's falls back to (doom.id.doom2.tnt to doom.doom2.tnt), empty for any other (uzdoom@8b0dd1376).

@@ -37,6 +37,11 @@ bool WantedMatchesLoaded(const std::string &curIwad, const std::vector<std::stri
 	return true;
 }
 
+bool ComputeJoinInPlace(bool setMatches, bool connecting, bool extrasLoaded)
+{
+	return setMatches && !(connecting && extrasLoaded);
+}
+
 bool IsSwitchToken(const std::string &tok)
 {
 	return !tok.empty() && (tok[0] == '-' || tok[0] == '+');
