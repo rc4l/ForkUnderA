@@ -20,6 +20,7 @@ import { findMapLumps, mapReport } from "./mapdata.mjs";
 import { activateEngineWindows, engineWindows, resizeEngineWindow } from "./window.mjs";
 import { captureSeconds, formatRecap, parseCaptureCsv, slowSecondsGrew } from "./recap.mjs";
 import * as shot from "./shot.mjs";
+import { parseSettings } from "./ninjabuild.mjs";
 import * as fixtures from "./fixtures.mjs";
 import { sweepDirFor } from "./shot.mjs";
 import * as lookMod from "./look.mjs";
@@ -214,7 +215,7 @@ const USAGE = `fuactl <command>
   walkcheck --port P [--runs N] [--seconds S] [--spot S | --at x,y,z --face yaw,pitch]   the W key held as a player holds it from the spot, N runs of S seconds each traced (fua_viewtrace): exit 1 when any frame stepped back or lurched ahead of the steady speed, a view that rubber-bands
   present [--seconds N] [--process NAME.exe] [--port P [--token T]] [--out FILE.csv]   what Windows put on screen, from PresentMon run as administrator (a UAC prompt): each app's frames handed over and shown a second and the compositor's own updates; with --port the instance's frames are recorded alongside and lined up second by second
   play [--restart] [--port P] [--token T] [--spot NAME | --unpark] [--map M] [--file a.pk3,b.pk3] [--cvar k=v,k2=v2] [--preset ID --variant V --store DIR] [--webgpu | --opengl | --d3d12 | --d3d11] [--rt] [--monsters [--targetable]] [--lock] [--no-focus | --focus] [--res WxH]   a build to walk around in, opening under your windows without the foreground with --no-focus or FUACTL_NO_FOCUS=1, god and notarget on unless --targetable leaves monsters able to hear and chase the player, on Vulkan as players run it unless --webgpu or --opengl asks otherwise, or the API a --spot or --unpark was recorded on; sized to --res or the spot's view by vid_setsize and read back; stays up until Ctrl-C or the engine exits
-  build [--root DIR] [--no-stage] [--tests]   compile the engine (with --tests the unit tests too, and run them) and stage it unless --no-stage, failing loudly instead of staging a stale binary, at most FUACTL_BUILD_THREADS compilers at once (half the machine's CPUs by default; coverage builds the same way)
+  build [--root DIR] [--no-stage] [--tests] [--ninja [--from DIR]] [--set NAME=VALUE]   compile the engine (with --tests the unit tests too, and run them) and stage it unless --no-stage, failing loudly instead of staging a stale binary, at most FUACTL_BUILD_THREADS compilers at once (half the machine's CPUs by default; coverage builds the same way); --set gives cmake an option first (FUA_DILIGENT_LTCG=ON for a build to measure); on Windows --ninja first makes build-win a Ninja folder with ccache, taking its settings from DIR, the old build-win or the main checkout's (docs/windows-ninja-build.md)
   crashes [--hours N]   the crash files fuactl's launches left in the last N hours (default 24), newest first, each with why it stopped and its first frames
   comments [--since REF]   the [rc4l] comments a change adds since REF (default HEAD, untracked files included) that run past one line or one sentence, as AGENTS.md has them; exit 1 on any
   privacy [--since REF | --staged]   what a change adds since REF (default HEAD, untracked files included), or what is staged, that could identify its author: a home folder's path, an email address, this machine's user or host name, or a pattern in ~/.forkundera/private-patterns.txt; exit 1 on any
@@ -1129,7 +1130,7 @@ async function main() {
     }
     // [rc4l] `fuactl build` -- compile and stage, failing loudly rather than staging nothing.
     case "build": {
-      const r = shot.build({ root: flags.root || undefined, stage: !flags["no-stage"], tests: !!flags.tests });
+      const r = shot.build({ root: flags.root || undefined, stage: !flags["no-stage"], tests: !!flags.tests, ninja: !!flags.ninja, seed: typeof flags.from === "string" ? flags.from : null, set: parseSettings(flags.set) });
       if (r.tests) console.log(`unit tests: ${r.tests.passed} passed in ${r.tests.binaries} binaries`);
       if (!r.staged) { console.log("build ok, not staged"); break; }
       const when = new Date(fs.statSync(r.staged).mtime).toTimeString().slice(0, 8);
