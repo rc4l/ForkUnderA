@@ -27,6 +27,11 @@ bool ComputeDerivedInPass(const PassBake &last, unsigned pass)
 	return pass != 0 && last.pass == pass && last.derived;
 }
 
+bool ComputeLiftedInPass(const PassBake &last, unsigned pass)
+{
+	return pass != 0 && last.liftedPass == pass;
+}
+
 bool ComputeSectorOnlyMoved(const SectorLook &before, const SectorLook &now)
 {
 	SectorLook still = now;

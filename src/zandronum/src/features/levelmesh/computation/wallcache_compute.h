@@ -86,13 +86,15 @@ struct SectorLook
 enum { kSectorSame, kSectorRelit, kSectorRetextured, kSectorMoved };
 int ComputeSectorRebake(const SectorLook &before, const SectorLook &now);
 
-// [Doruk-Aksoy] A seg's or sector's last bake in an invalidation pass (0 is none): the pass, and whether it re-derived rather than only re-lit.
-struct PassBake { unsigned pass = 0; bool derived = false; };
+// [Doruk-Aksoy] A seg's or sector's last bake in an invalidation pass (0 is none): the pass, whether it re-derived rather than only re-lit, and the last pass that lifted it.
+struct PassBake { unsigned pass = 0; bool derived = false; unsigned liftedPass = 0; };
 
 // [Doruk-Aksoy] Whether an ask in pass bakes, noting it: not when this pass already re-derived it, or re-lit it and this ask only re-lights, since the copy holds still through a pass.
 bool ComputeBakeInPass(PassBake &last, unsigned pass, bool derive);
 // [Doruk-Aksoy] Whether pass already re-derived a seg or sector, which a lift then leaves alone.
 bool ComputeDerivedInPass(const PassBake &last, unsigned pass);
+// [Doruk-Aksoy] Whether pass already lifted a seg, which the next moved sector it borders then need not, while a relight or a re-derive still bakes it.
+bool ComputeLiftedInPass(const PassBake &last, unsigned pass);
 // [Doruk-Aksoy] Whether a sector's planes moved and nothing else about it changed, which lets its walls lift instead of baking again.
 bool ComputeSectorOnlyMoved(const SectorLook &before, const SectorLook &now);
 

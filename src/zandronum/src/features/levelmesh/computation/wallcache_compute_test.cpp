@@ -165,6 +165,21 @@ TEST(WallCache, ALiftSkipsOnlyASegThisPassReDerived)
 	EXPECT_FALSE(ComputeDerivedInPass(b, 2));
 }
 
+// [Doruk-Aksoy] A wall between two moved sectors lifts once a pass, and its lift stops neither a relight nor a re-derive asked later in it.
+TEST(WallCache, AWallLiftsOnceAPassAndStillBakesInIt)
+{
+	PassBake b;
+	EXPECT_FALSE(ComputeLiftedInPass(b, 0)) << "outside a pass every ask lifts";
+	EXPECT_FALSE(ComputeLiftedInPass(b, 1));
+	b.liftedPass = 1;
+	EXPECT_TRUE(ComputeLiftedInPass(b, 1));
+	EXPECT_FALSE(ComputeLiftedInPass(b, 2));
+	EXPECT_FALSE(ComputeDerivedInPass(b, 1));
+	EXPECT_TRUE(ComputeBakeInPass(b, 1, false));
+	EXPECT_TRUE(ComputeBakeInPass(b, 1, true));
+	EXPECT_TRUE(ComputeLiftedInPass(b, 1));
+}
+
 // [Doruk-Aksoy] A lift is for planes that moved alone; a new light, colour, fog or flat with the move bakes the walls again.
 TEST(WallCache, OnlyAMoveAloneLetsTheWallsLift)
 {

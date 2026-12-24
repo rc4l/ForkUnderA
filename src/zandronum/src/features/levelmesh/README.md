@@ -70,7 +70,12 @@ translucent piece sorts and layers where it is drawn (`ComputeLiftedSortSpan`). 
 two-sided middle (`SegMayLift`, `LiftSeg`); anything else bakes again. Seam splits between a wall's ends move in
 proportion, so a wall that stops is baked once more a quarter second later (`SettleLiftedWalls`).
 `fua_mesh_liftflats 0`, `fua_mesh_liftwalls 0` and `fua_mesh_settle 0` give the old costs and the lift itself for
-an A/B. Scenarios `manymovers`, `manymovers3d` and `manymoversslopes`.
+an A/B. Scenarios `manymovers`, `manymovers3d` and `manymoversslopes`. A wall between two moved sectors lifts once a pass
+(`ComputeLiftedInPass`).
+
+GL's missing-texture fills (`fakeplanes.cpp`) hang on the walls that leave a gap. Those are kept in scan order
+(`ComputeNoteFiling`) and only the walls beside a moved sector are read again; while each files what it did
+(`ComputeSameFiling`) and the floods come out the same (`ComputeSameFloods`), the fills stand. Scenario `movingfills`.
 
 The dynamic stream is refilled each frame for each view: sprites, models and particles from
 `features/sprites`, the floor and ceiling marks `features/decals` makes, projected from the render copy's records

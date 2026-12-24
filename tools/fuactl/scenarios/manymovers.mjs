@@ -84,7 +84,7 @@ export function judgeManyMovers(label, { lifted, rebuilt, wallsLifted, wallsRebu
 }
 
 // [Doruk-Aksoy] Paused a few tics on, again and again, until pause holds for sector's state, then the frame lifted, settled and baked again where it stands, each against the last.
-async function pausedFrames(c, pause, sector, outDir) {
+export async function pausedFrames(c, pause, sector, outDir) {
   // [Doruk-Aksoy] Lifted walls kept lifted while paused, so the first picture is the lift's and not the settle's.
   await cap.exec(c, "fua_mesh_settle 0");
   let state = null, held = false;
