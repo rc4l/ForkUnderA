@@ -69,6 +69,13 @@ void ComputeClearLifts(LiftTable &t)
 	t.whole = true;
 }
 
+bool ComputeLiftAway(const LiftTable &t, int slot)
+{
+	if (slot < 0 || (size_t)(slot + 1) * kLiftFloats > t.values.size()) return false;
+	const float *at = &t.values[(size_t)slot * kLiftFloats];
+	return at[2] != at[0] || at[3] != at[1] || at[4] != 0.f;
+}
+
 void ComputeLiftsSent(LiftTable &t)
 {
 	t.writes.clear();
