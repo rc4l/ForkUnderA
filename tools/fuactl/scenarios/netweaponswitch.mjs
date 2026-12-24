@@ -1,8 +1,8 @@
 // [Kaori-Chani] What a weapon's Ready entry writes on a client that watches another player switch
 // to it. Two guns jump by a chance the server alone rolls: one in its Select, to a raise slower
 // than the one the watcher starts on, whose own is over with the server's still to come, and one in
-// Ready's head, whose jump comes after a watcher on a jittered link has reached it. Exit 0 when the
-// observer runs a gun's Ready entry once for each time the server's gun is raised.
+// Ready's head, whose jump comes after a watcher a tic or more ahead of it has reached it. Exit 0
+// when the observer runs a gun's Ready entry once for each time the server's gun is raised.
 //
 // usage:  node scenarios/netweaponswitch.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";

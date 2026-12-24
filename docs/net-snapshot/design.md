@@ -507,14 +507,16 @@ What stays inexact:
 **A raise waits at its top for the record that has the weapon up.** A watcher starts a switch's
 raise when it is told of the switch, and its `A_Raise` used to run Ready once at the top, whatever
 the server's was at. Two weapons had it run twice. One whose Select jumps to a slower raise: the
-client takes no `A_Jump` itself, raises a step past it, and is over with the server still on
-Select, whose records put it back there. And one with a jump in Ready's head that goes back to Ready
-untaken: on a jittered link the raise was over before the jump was told. `RaiseWaits` now holds the
-raise at its top until a settled record has the weapon up (`ComputePsprUp`), which runs the entry
-once with the jumps it includes. A shot told first runs the entry before it. Simulated, the first
-went from every switch to none, and the second from 40 to 55% of them at 70 to 105 ms of jitter to
-none; `netweaponswitch` judges both. Still inexact: a raise shorter than the link's jitter, whose
-record can come before the weapon is held here, takes no jump of Ready's head till the next record.
+client takes no `A_Jump` itself, raises a step past it, and is over with the server still on Select,
+whose records put it back there. And one with a jump in Ready's head that goes back to Ready
+untaken: where the raise was over a tic or more before the record that includes the jump, each of
+those tics ran the entry again, on a clean link too (26 entries in 12 switches). `RaiseWaits` now
+holds the raise at its top until a settled record has the weapon up (`ComputePsprUp`), which runs
+the entry once with the jumps it includes. A shot told first runs the entry before it. Simulated,
+the first went from every switch to none, and the second from 40 to 55% of them at 70 to 105 ms of
+jitter to none; `netweaponswitch` judges both. Still inexact: a raise shorter than the link's
+jitter, whose record can come before the weapon is held here, takes no jump of Ready's head till the
+next record.
 
 **A jump the server told goes in with the record it belongs to.** A client skips an `A_Jump` its
 weapon runs, so the server tells each one, in a reliable command that comes ahead of its tic's
