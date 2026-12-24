@@ -1955,7 +1955,8 @@ static int PatchThing (int thingy)
 						}
 
 						// Non sentient actors can be damaged but they shouldn't bleed.
-						if (!info->IsSentient())
+						// [Doruk-Aksoy] Read from fields, as IsSentient would ask a defaults object for its class, which it does not have.
+						if (!zx::mbf21::ComputeSentient (info->health, fields->SeeState != NULL))
 						{
 							value[0] |= MF_NOBLOOD;
 						}
