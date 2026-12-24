@@ -38,8 +38,8 @@ test("the setup monster is spawned by FUA_NEWREF and indexed, and its ClientSetu
 });
 
 test("the judge asks before and after the late join and after the move, and remakes the player's mirrors at level 3", async () => {
-  const sent = [], drops = [];
-  const level = { n: 3 }, setup = { player: INDEX.setup, late: INDEX.setup, remade: INDEX.setup }, remake = { on: false, asked: 0 };
+  const sent = [], remakes = [];
+  const level = { n: 3 }, setup = { player: INDEX.setup, late: INDEX.setup, remade: INDEX.setup }, remake = { drops: true };
   const reply = { ia: INDEX.narrow, ib: INDEX.wide, ifx: 1, i3: -5, iset: 0 };
   const phase = { moved: false };
   const client = (name) => ({ c: { name } });
@@ -49,40 +49,38 @@ test("the judge asks before and after the late join and after the move, and rema
       sent.push(cmd); if (cmd === "puke 4") phase.moved = true; return "";
     }
     if (cmd === "zx_isetup -7") { setup[c.name] = -7; return ""; }
-    if (cmd === "fua_csnap_remake") { remake.asked++; if (!remake.on) return "Unknown command \"fua_csnap_remake\""; setup[c.name] = setup.remade; return "fua_csnap_remake: 4 mirrors dropped"; }
-    if (cmd.startsWith("fua_net_fakeloss 100")) { drops.push(cmd); setup[c.name] = setup.remade; return ""; }
-    if (cmd.startsWith("fua_net_fakeloss")) return "";
+    if (cmd === "fua_csnap_remake") {
+      remakes.push(c.name);
+      if (!remake.drops) return "fua_csnap_remake: no mirrors";
+      setup[c.name] = setup.remade;
+      return "fua_csnap_remake: 4 mirrors dropped";
+    }
     if (cmd === "zx_isetup") return `"zx_isetup" is "${setup[c.name]}"`;
     const k = cmd.slice(3);
     const v = phase.moved ? { ...WANT.moved, i3: 0 }[k] : reply[k];
     return `"${cmd}" is "${Number(v)}"`;
   };
+  const run = (x = exec) => judgeNetplay(set, "t", {}, { exec: x, waitTics: async () => {}, join: async () => client("late") });
   const set = { server: client("server"), clients: [client("player")] };
-  const res = await judgeNetplay(set, "t", {}, { exec, waitTics: async () => {}, join: async () => client("late") });
+  const res = await run();
   assert.equal(res.failed, 0, res.line);
   assert.deepEqual(sent, ["puke 1", "puke 2", "puke 2", "puke 4", "puke 2"]);
-  assert.deepEqual(drops, ["fua_net_fakeloss 100; fua_csnap_ghosts 0"]);
+  assert.deepEqual(remakes, ["player"]);
   assert.match(res.line, /new and remade mirrors/);
-  // [Doruk-Aksoy] A remade mirror whose setup never runs is retried, then named.
+  // [Doruk-Aksoy] A remade mirror whose setup never runs is named, and a remake that drops nothing too.
   phase.moved = false; setup.remade = -7;
-  const never = await judgeNetplay(set, "t", {}, { exec, waitTics: async () => {}, join: async () => client("late") });
-  assert.equal(drops.length, 6);
-  assert.match(never.line, /the player's remade mirror's ClientSetup read its index as -7/);
-  // [Doruk-Aksoy] At level 2 nothing is dropped and no setup read is judged.
-  phase.moved = false; level.n = 2; setup.late = -7; drops.length = 0;
-  const two = await judgeNetplay(set, "t", {}, { exec, waitTics: async () => {}, join: async () => client("late") });
+  assert.match((await run()).line, /the player's remade mirror's ClientSetup read its index as -7/);
+  phase.moved = false; remake.drops = false; setup.player = INDEX.setup;
+  assert.match((await run()).line, /the player's fua_csnap_remake dropped nothing \("fua_csnap_remake: no mirrors"\)/);
+  remake.drops = true; setup.remade = INDEX.setup;
+  // [Doruk-Aksoy] At level 2 nothing is remade and no setup read is judged.
+  phase.moved = false; level.n = 2; setup.late = -7; remakes.length = 0;
+  const two = await run();
   assert.equal(two.failed, 0, two.line);
-  assert.deepEqual(drops, []);
-  level.n = 3; setup.late = INDEX.setup; setup.remade = INDEX.setup;
-  // [Doruk-Aksoy] An engine with fua_csnap_remake (#801) drops the mirrors with it, and nothing goes through the held-packet fallback.
-  phase.moved = false; remake.on = true; remake.asked = 0; setup.player = INDEX.setup;
-  const once = await judgeNetplay(set, "t", {}, { exec, waitTics: async () => {}, join: async () => client("late") });
-  assert.equal(once.failed, 0, once.line);
-  assert.equal(remake.asked, 1);
-  assert.deepEqual(drops, []);
-  remake.on = false;
+  assert.deepEqual(remakes, []);
+  level.n = 3; setup.late = INDEX.setup; setup.player = INDEX.setup;
   phase.moved = false;
-  const bad = await judgeNetplay(set, "t", {}, { exec: async (c, cmd) => (cmd === "puke 4" ? "" : exec(c, cmd)), waitTics: async () => {}, join: async () => client("late") });
+  const bad = await run(async (c, cmd) => (cmd === "puke 4" ? "" : exec(c, cmd)));
   assert.equal(bad.failed, 1);
   assert.match(bad.line, /after the move read ia 3, not 20000/);
 });
