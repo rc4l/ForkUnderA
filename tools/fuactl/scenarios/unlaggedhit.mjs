@@ -22,7 +22,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { parseConsoleJson } from "../src/telemetry.mjs";
 import * as cap from "../src/capture.mjs";
-import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [rc4l] Map units a shot's target may sit apart between the server's rewind and the shooter's client; set from the measured baseline.
 export const OFFSET_BAR = 2;
@@ -348,7 +348,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
     await cap.exec(shooter.c, "fua_client_gamethread 1", { quietMs: 100 });
     await cap.waitTics(sc, 35);
   }
-  const level3 = config.serverCvars?.fua_snap_nolegacy === 3;
+  const level3 = atLevel3(config);
   // [Kaori-Chani] A strafing shooter has the second player rest; one a script jumps, all but it.
   const sides = (way) => [{ c: shooter.c, at: (q) => sidesAt(q, way).shooter },
     { c: target.c, at: (q) => sidesAt(q, way).target }];
