@@ -76,6 +76,16 @@ bool ComputeLiftAway(const LiftTable &t, int slot)
 	return at[2] != at[0] || at[3] != at[1] || at[4] != 0.f;
 }
 
+void ComputeLiftedSortSpan(const LiftTable &t, int slot, float &centre, float &lo, float &hi)
+{
+	if (slot < 0 || (size_t)(slot + 1) * kLiftFloats > t.values.size()) return;
+	const float *at = &t.values[(size_t)slot * kLiftFloats];
+	const LiftEntry e = { at[0], at[1], at[2], at[3], at[4], at[5] };
+	centre = ComputeLiftedY(e, centre);
+	lo = ComputeLiftedY(e, lo);
+	hi = ComputeLiftedY(e, hi);
+}
+
 void ComputeLiftsSent(LiftTable &t)
 {
 	t.writes.clear();

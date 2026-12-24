@@ -1093,6 +1093,27 @@ TEST(FlatMesh, ALevelPlaneThatOnlyRoseIsLiftedAndAnythingElseIsNot)
 	EXPECT_FALSE(ComputeFlatLifts(none, noneNow, false));
 }
 
+// [Doruk-Aksoy] ZDCMP2's boss arena rebuilt its sliding slopes every frame, while each point of one only rose as far as every other.
+TEST(FlatMesh, ASlopeThatOnlySlidAlongItselfIsLiftedByOneShift)
+{
+	FlatStamp baked = PlainFloorStamp();
+	baked.pa = 8192; baked.pb = -4096; baked.pc = 61440; baked.pd = -1299803629;
+	FlatStamp now = baked; now.pd = -1299800701;
+	EXPECT_TRUE(ComputeFlatLifts(baked, now, false));
+	EXPECT_DOUBLE_EQ(-2928.0 / 61440.0, ComputeFlatShift(baked, now));
+	// [Doruk-Aksoy] A slope that tilted is a new shape, which no one shift carries.
+	FlatStamp tilted = now; tilted.pa = 8193;
+	EXPECT_FALSE(ComputeFlatLifts(baked, tilted, false));
+	tilted = now; tilted.pb = -4095;
+	EXPECT_FALSE(ComputeFlatLifts(baked, tilted, false));
+	// [Doruk-Aksoy] A level floor's shift is its rise, and a plane with no height has none.
+	const FlatStamp level = PlainFloorStamp();
+	FlatStamp risen = level; risen.pd = level.pd - 32 * 65536;
+	EXPECT_DOUBLE_EQ(32.0 * 65536.0 / (double)level.pc, ComputeFlatShift(level, risen));
+	FlatStamp none = level; none.pc = 0;
+	EXPECT_EQ(0.0, ComputeFlatShift(none, risen));
+}
+
 TEST(FlatMesh, ALiftedFlatIsJudgedWithoutItsHeight)
 {
 	const FlatStamp baked = PlainFloorStamp();

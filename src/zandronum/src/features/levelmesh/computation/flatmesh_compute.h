@@ -345,8 +345,11 @@ enum FlatChange { kFlatSame, kFlatReshade, kFlatRescroll, kFlatRebuild };
 // [rc4l] Nothing, a new shade, a scroll from the offsets it was baked with (also to undo one), or its vertices built again; one never stored is built, since AOW03's lights and scrollers rebuilt every floor they touched.
 FlatChange ComputeFlatChange(bool stored, const FlatStamp &baked, const FlatStamp &now, bool scrolled);
 
-// [Doruk-Aksoy] Whether a stored flat's plane only rose or fell, level before and after, or is back at its baked height while its lift entry still holds it away, so its vertices can stay where they were baked and the shader lift them.
+// [Doruk-Aksoy] Whether a stored flat's plane only rose or fell along the slope it was baked with, or is back at its baked height while its lift entry still holds it away, so its vertices can stay where they were baked and the shader lift them.
 bool ComputeFlatLifts(const FlatStamp &baked, const FlatStamp &now, bool away);
+
+// [Doruk-Aksoy] How far every point of a plane that kept its slope rose from baked to now, in map units, which a steep slope's height at the origin is too far off to give in floats.
+double ComputeFlatShift(const FlatStamp &baked, const FlatStamp &now);
 
 // [Doruk-Aksoy] ComputeFlatChange for a flat the height table can lift: a liftable one whose plane only rose or fell is judged without its height, lifted saying so.
 FlatChange ComputeFlatChangeLifted(bool stored, const FlatStamp &baked, const FlatStamp &now, bool scrolled, bool liftable, bool away, bool &lifted);
