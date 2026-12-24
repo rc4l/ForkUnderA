@@ -24,6 +24,9 @@ int ComputeHealthBonusMax(int maxAmount, int dehMaxHealth, bool dehHealthCompat)
 // [Doruk-Aksoy] uzdoom@7b30f9350: whether the automap draws an inventory item as a key, a DeHackEd pickup counting by the key it replaces.
 bool ComputeAutomapDrawsKey(bool isKey, bool isDehackedPickup, bool replaceeIsKey);
 
+// [Doruk-Aksoy] Whether a death drops the class's items: a DeHackEd thing's only once however often its frames call A_Fall, as Doom drops them at the kill, any other's at every call.
+bool ComputeDropsItems(bool dehackedThing, bool alreadyDropped);
+
 // [Doruk-Aksoy] ID24's "Pickup message" names a LANGUAGE string, kept as a class's PickupMessage keeps one ("$NAME").
 std::string ComputeDehPickupMessage(const char *mnemonic);
 

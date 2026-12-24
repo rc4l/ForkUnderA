@@ -23,6 +23,11 @@ int64_t ComputeWallBounceFactor(bool dehBounce, bool noGravity, int64_t own)
 	return noGravity ? kMbfBounceNoGravity : kMbfBounceWall;
 }
 
+bool ComputeSentient(int health, bool hasSeeState)
+{
+	return health > 0 && hasSeeState;
+}
+
 bool ComputeCanJump(bool canJump, bool mbfBounce, bool sentient, bool floats)
 {
 	return canJump || (mbfBounce && sentient && floats);
