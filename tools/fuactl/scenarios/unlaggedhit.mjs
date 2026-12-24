@@ -9,6 +9,11 @@
 // at: the target, running up and down the line of fire, and a second player a script steps so that
 // they start from rest each time, drawn up to four tics behind the runner, so one tic can't suit
 // both. Legacy under jitter is only reported, to compare.
+// [Kaori-Chani] What the shooter held is, at level 3, the last frame before the shot's command: the
+// server's trace is held to where that frame showed the shooter and, from there, both others, and
+// the client's own trace to the server's start. A shooter who strafes with and against the target,
+// drawn at 60 and 144 frames a second, has all three; and with unlagged off on either side, or for
+// a shooter a script jumps about, every shot leaves from their body.
 //
 // usage:  node scenarios/unlaggedhit.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -23,6 +28,11 @@ import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 export const OFFSET_BAR = 2;
 // [rc4l] Shots each side may count apart and still be matched one by one.
 export const COUNT_SLACK = 2;
+// [Kaori-Chani] Units between a client's own trace's start and the server's, which take the same
+// steps back along the same commands; and between a shot's start and the body it should leave from.
+export const TRACE_BAR = 0.5, BODY_BAR = 0.01;
+// [Kaori-Chani] The tics back a shooter's frame is told of, past which a shot isn't judged.
+export const MOST_BACK = 2;
 
 // [Kaori-Chani] The room, the shooter's start on its middle line facing east, and the movers' on it
 // to each side, with room for a run away from the shooter.
@@ -33,12 +43,16 @@ export const ROOM = [1600, 512], SHOOTER_X = 800, TARGET_X = 1056, SECOND_X = 54
 export const STEP = 6, EVERY = 4, STEPS = 8;
 // [Kaori-Chani] The second player's number, their TID (FIRST_TID on from it), and the script puked.
 export const SECOND_PLAYER = 2, FIRST_TID = 41, STEP_SCRIPT = 2;
+// [Kaori-Chani] The script that jumps the shooter HOP units over and back every HOP_EVERY tics,
+// which no weapon's refire divides, so some shots leave within two commands of a jump.
+export const HOP_SCRIPT = 3, HOP = 96, HOP_EVERY = 5;
 const STRINGS = ["DONTTHRUST"];
 
-// [Kaori-Chani] SetActorPosition(tid, x + by, y, z, 0), then the wait.
-const stepBy = (tid, by) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, tid, PCD.GETACTORX,
-  PCD.PUSHNUMBER, by * 65536, PCD.ADD, PCD.PUSHNUMBER, tid, PCD.GETACTORY, PCD.PUSHNUMBER, tid,
-  PCD.GETACTORZ, PCD.PUSHNUMBER, 0, PCD.SETACTORPOSITION, PCD.DROP, PCD.DELAYDIRECT, EVERY];
+// [Kaori-Chani] SetActorPosition(tid, x + by, y + over, z, 0), then the wait.
+const stepBy = (tid, by, over = 0, every = EVERY) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, tid,
+  PCD.GETACTORX, PCD.PUSHNUMBER, by * 65536, PCD.ADD, PCD.PUSHNUMBER, tid, PCD.GETACTORY,
+  PCD.PUSHNUMBER, over * 65536, PCD.ADD, PCD.PUSHNUMBER, tid, PCD.GETACTORZ, PCD.PUSHNUMBER, 0,
+  PCD.SETACTORPOSITION, PCD.DROP, PCD.DELAYDIRECT, every];
 
 // [Kaori-Chani] Each player's TID as they enter, and no push from a hit, which would have the
 // second player glide between steps; and the steps, without end, by whoever holds `tid`.
@@ -49,6 +63,9 @@ export const scriptsFor = (tid = FIRST_TID + SECOND_PLAYER) => [
     PCD.TERMINATE] },
   { number: STEP_SCRIPT, type: SCRIPT.CLOSED, code: (start) => [
     ...[STEP, -STEP].flatMap((by) => Array.from({ length: STEPS }, () => stepBy(tid, by)).flat()),
+    PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] },
+  { number: HOP_SCRIPT, type: SCRIPT.CLOSED, code: (start) => [
+    ...[HOP, -HOP].flatMap((over) => stepBy(FIRST_TID, 0, over, HOP_EVERY)),
     PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] }];
 
 // [rc4l] A long room: the shooter's start facing east at the target's, and the observer's beside
@@ -70,16 +87,29 @@ export function buildUnlaggedHitWad(scripts = scriptsFor()) {
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 const quantile = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : NaN; };
 
+// [Kaori-Chani] A place of a report's by the letters before its axes, null where it has none.
+const place = (o, name) => ((o?.[`${name}x`] === undefined) ? null
+  : [o[`${name}x`], o[`${name}y`], o[`${name}z`]]);
+const apart = (a, b) => ((a && b) ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : NaN);
+const less = (a, b) => ((a && b) ? a.map((v, i) => v - b[i]) : null);
+
 // [rc4l] Each shot matched by number: the target's distance between the server's rewound place and the shooter's client's, and between its present place and the client's.
-export function shotOffsets(serverReport, clientReport, target) {
+// [Kaori-Chani] With `shown`, against the last frame's places, each from the shooter's own, as that
+// is what they aimed along: `own` is how far apart the two sides had the shooter, `trace` how far
+// the client's trace started from the server's, and `age` the frame's tics before the command.
+export function shotOffsets(serverReport, clientReport, target, shown = false) {
   const byN = new Map((clientReport?.shots || []).map((s) => [s.n, s]));
   const out = [];
   for (const s of serverReport?.shots || []) {
     const c = byN.get(s.n);
     const a = (s.players || []).find((p) => p.p === target), b = (c?.players || []).find((p) => p.p === target);
-    if (!a || !b) continue;
-    out.push({ n: s.n, rewound: Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z),
-      present: Math.hypot(a.px - b.x, a.py - b.y, a.pz - b.z),
+    const held = place(b, shown ? "s" : ""), own = place(c, "o"), left = place(s, "o");
+    if (!a || !held || (shown && !own)) continue;
+    const at = place(a, "");
+    out.push({ n: s.n,
+      rewound: shown ? apart(less(at, left), less(held, own)) : apart(at, held),
+      present: apart(place(a, "p"), held),
+      ...(shown ? { own: apart(left, own), trace: apart(left, place(c, "t")), age: c.back } : {}),
       back: s.tic - (a.drawn ?? s.drawn ?? s.rewind), hit: s.hit === target, angle: s.angle });
   }
   return out;
@@ -90,6 +120,11 @@ export function shotOffsets(serverReport, clientReport, target) {
 export const TARGET = "the target", SECOND = "the second player";
 export const AIMS = [{ who: TARGET, yaw: 0 }, { who: SECOND, yaw: 180 }];
 export const AIM_SLACK = 12;
+// [Kaori-Chani] The aims of a strafing shooter, both at the target, who runs the way they do and
+// then the other; and the one aim of a shooter whose shots should leave from their body.
+export const STRAFE_AIMS = [{ who: TARGET, yaw: 0, way: ", strafed with" },
+  { who: TARGET, yaw: 0, way: ", strafed against" }];
+export const BODY_AIMS = STRAFE_AIMS.slice(0, 1);
 
 const figuresOf = (offsets) => {
   const xs = offsets.map((o) => o.rewound);
@@ -103,9 +138,13 @@ const said = ({ p50, p90, max }) =>
 // [Kaori-Chani] At level 3 every shot is held to the bar for both players, the one aimed at and the
 // `other`; legacy, the control, tells whole tics, so only its target's median is, and the rest is
 // reported. `drawn` is the shooter's fua_csnap_drawn line.
-export function judgeAim({ who, yaw, offsets, others, serverShots, clientShots,
-  observerHealth, serverHealth, drawn = "" }, level3 = true) {
+// [Kaori-Chani] And there the shooter's own place too, and the client's trace's start; a shot whose
+// frame was drawn past MOST_BACK tics before is told and not judged.
+export function judgeAim({ who, yaw, way = "", offsets: all, others: allOthers, serverShots,
+  clientShots, observerHealth, serverHealth, drawn = "" }, level3 = true) {
   const faults = [];
+  const fresh = (o) => !(o.age > MOST_BACK);
+  const offsets = all.filter(fresh), others = allOthers.filter(fresh);
   if (offsets.length < 4) {
     faults.push(`only ${offsets.length} shots at ${who} matched (server ${serverShots}, client `
       + `${clientShots})`);
@@ -122,12 +161,24 @@ export function judgeAim({ who, yaw, offsets, others, serverShots, clientShots,
     faults.push(`${who}, aimed at, sat ${f.p50.toFixed(1)} units (median) from where the shooter `
       + `held them, past ${OFFSET_BAR}`);
   }
-  const held = [[`${who}, aimed at,`, offsets], [`${other}, not aimed at,`, others]];
+  const held = [[`${who}, aimed at${way},`, offsets], [`${other}, not aimed at,`, others]];
   for (const [name, shots] of level3 ? held : []) {
     const past = shots.filter((s) => !(s.rewound <= OFFSET_BAR)).length;
     if (past) {
       faults.push(`${name} sat past ${OFFSET_BAR} units from where the shooter held them on `
         + `${past} of ${shots.length} shots, ${figuresOf(shots).max.toFixed(1)} at most`);
+    }
+  }
+  const starts = [["own", OFFSET_BAR, "server's shots", "where the last frame showed the shooter"],
+    ["trace", TRACE_BAR, "client's traces", "where the server's did"]];
+  for (const [key, bar, what, where] of level3 ? starts : []) {
+    const past = offsets.map((o) => o[key]).filter((x) => !(x <= bar));
+    if (past.length) {
+      const known = past.filter(Number.isFinite);
+      faults.push(`${past.length} of ${offsets.length} of the ${what} at ${who}${way} left past `
+        + `${bar} units from ${where}, ${(known.length < past.length)
+          ? `${past.length - known.length} from nowhere told`
+          : `${Math.max(...known).toFixed(1)} at most`}`);
     }
   }
   if (others.length !== offsets.length) {
@@ -139,9 +190,14 @@ export function judgeAim({ who, yaw, offsets, others, serverShots, clientShots,
   }
   const back = Number(median(offsets.map((o) => o.back)).toFixed(2));
   const present = median(offsets.map((o) => o.present));
-  const figures = `at ${who} ${offsets.length} shots, ${offsets.filter((o) => o.hit).length} hits, `
+  const over = (key) => figuresOf(offsets.map((s) => ({ rewound: s[key] })));
+  const own = !(offsets[0]?.own >= 0) ? "" : `, the shooter's own ${said(over("own"))}, frames `
+    + `${Math.max(...offsets.map((s) => s.age)).toFixed(2)} tics before at most`
+    + ((all.length > offsets.length) ? `, ${all.length - offsets.length} older left out` : "");
+  const figures = `at ${who}${way} ${offsets.length} shots, `
+    + `${offsets.filter((s) => s.hit).length} hits, `
     + `rewound offset ${said(f)}, unrewound p50 ${present.toFixed(2)}, rewind ${back} tics, the `
-    + `other's ${said(o)}${drawn ? `, ${drawn}` : ""}`;
+    + `other's ${said(o)}${own}${drawn ? `, ${drawn}` : ""}`;
   return { faults, figures };
 }
 
@@ -159,6 +215,39 @@ export function judgeUnlagged(label, { aims, level3 = true, extra = [], judged: 
     : { line: `PASS ${label}: ${figures}`, failed: 0 };
 }
 
+// [Kaori-Chani] A config whose shots all leave from the shooter's body: the server's and the
+// client's own trace of them, and, with unlagged off, the target where they stand. Void unless the
+// thing it is held against was there: a frame that showed the shooter elsewhere, or a jump.
+export function judgeBody(label, { server, client, target, hops = false, extra = [] }) {
+  const faults = [...extra];
+  const at = (shots, name) => shots.filter((s) => !(apart(place(s, name), place(s, "b"))
+    <= BODY_BAR));
+  const shots = server?.shots ?? [], own = client?.shots ?? [];
+  if ((shots.length < 4) || (own.length < 4)) {
+    faults.push(`only ${shots.length} shots on the server and ${own.length} on the shooter`);
+  }
+  for (const [list, name, whose] of [[shots, "o", "server's"], [own, "t", "client's"]]) {
+    const past = at(list, name);
+    if (past.length) {
+      faults.push(`${past.length} of ${list.length} of the ${whose} shots left from elsewhere than `
+        + "the shooter's body");
+    }
+  }
+  const theirs = shots.map((s) => (s.players || []).find((p) => p.p === target)).filter(Boolean);
+  const moved = theirs.filter((p) => !(apart(place(p, ""), place(p, "p")) <= BODY_BAR)).length;
+  if (!hops && moved) faults.push(`the target was rewound on ${moved} of ${theirs.length} shots`);
+  const places = new Set(shots.map((s) => Math.round(s.by / HOP))).size;
+  const elsewhere = own.filter((s) => apart(place(s, "o"), place(s, "b")) > OFFSET_BAR).length;
+  if (hops && (places < 2)) faults.push("no jump came between the shots, so they tested nothing");
+  if (!hops && !elsewhere) {
+    faults.push("no frame showed the shooter away from their body, so the shots tested nothing");
+  }
+  const figures = `${shots.length} shots, ${hops ? `from ${places} places`
+    : `${elsewhere} of ${own.length} with the shooter shown elsewhere`}`;
+  return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")} (${figures})`, failed: 1 }
+    : { line: `PASS ${label}: all left from the shooter's body, ${figures}`, failed: 0 };
+}
+
 // [rc4l] A side's shots from fua_unlagged_report's JSON, or none.
 const report = async (c) => {
   const j = parseConsoleJson(await cap.exec(c, "fua_unlagged_report", cap.SLOW_COMMAND));
@@ -172,9 +261,17 @@ export function strafeAt(quarter, rests) {
   return Math.floor(quarter / 4) % 2 ? "moveright" : "moveleft";
 }
 
+// [Kaori-Chani] And of a strafing shooter and their target, half a second each way about where they
+// began. The shooter faces east and the target south, so the target's back is the shooter's left.
+export function sidesAt(quarter, way) {
+  const first = Math.floor((quarter + 1) / 2) % 2 === 0;
+  return { shooter: first ? "moveleft" : "moveright",
+    target: (first === (way === STRAFE_AIMS[0].way)) ? "back" : "forward" };
+}
+
 // [rc4l] The target strafes one way then the other while the shooter fires, a second each way, for
 // seconds.
-// [Kaori-Chani] And so does each of `strafers`, { c, rests }.
+// [Kaori-Chani] And so does each of `strafers`, { c, rests }, or as its own `at` has it.
 async function strafeAndFire(shooter, strafers, seconds) {
   await cap.exec(shooter, "+attack", { quietMs: 40 });
   const movers = strafers.map((s) => ({ ...s, now: null }));
@@ -187,7 +284,7 @@ async function strafeAndFire(shooter, strafers, seconds) {
   try {
     for (let q = 0; q < seconds * 4; q++) {
       const until = Date.now() + 250;
-      await Promise.all(movers.map((m) => turn(m, strafeAt(q, m.rests))));
+      await Promise.all(movers.map((m) => turn(m, m.at ? m.at(q) : strafeAt(q, m.rests))));
       await cap.sleep(Math.max(0, until - Date.now()));
     }
     await Promise.all(movers.map((m) => turn(m, null)));
@@ -224,7 +321,8 @@ export const threadedOf = async (c) =>
 
 // [Kaori-Chani] One aim's fire and what both sides make of it, `aimed` and `other` the movers'
 // seats.
-async function fireAt({ who, yaw }, { sc, shooter, aimed, other, observer, strafers, level3 }) {
+async function fireAt({ who, yaw, way },
+  { sc, shooter, aimed, other, observer, strafers, level3 }) {
   for (const c of [sc, shooter.c]) await cap.exec(c, "fua_unlagged_report reset", { quietMs: 120 });
   if (level3) await cap.exec(shooter.c, "fua_csnap_drawn reset", { quietMs: 120 });
   await strafeAndFire(shooter.c, strafers, 4);
@@ -234,8 +332,9 @@ async function fireAt({ who, yaw }, { sc, shooter, aimed, other, observer, straf
     ? drawnLine(await cap.exec(shooter.c, "fua_csnap_drawn", { maxMs: 6000 })) : "";
   const healthOf = async (c) => ((await c.rpc("world.actors", { players: 1 }))?.actors || [])
     .find((a) => a.player === aimed.player)?.health;
-  return { who, yaw, offsets: shotOffsets(server, client, aimed.player),
-    others: shotOffsets(server, client, other.player), serverShots: server.shots.length,
+  return { who, yaw, way, server, client,
+    offsets: shotOffsets(server, client, aimed.player, level3),
+    others: shotOffsets(server, client, other.player, level3), serverShots: server.shots.length,
     clientShots: client.shots.length, observerHealth: await healthOf(observer.c),
     serverHealth: await healthOf(sc), drawn, secondMoves: server.secondMoves ?? 0 };
 }
@@ -250,18 +349,23 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
     await cap.waitTics(sc, 35);
   }
   const level3 = config.serverCvars?.fua_snap_nolegacy === 3;
-  const strafers = [{ c: target.c, rests: false }];
+  // [Kaori-Chani] A strafing shooter has the second player rest; one a script jumps, all but it.
+  const sides = (way) => [{ c: shooter.c, at: (q) => sidesAt(q, way).shooter },
+    { c: target.c, at: (q) => sidesAt(q, way).target }];
+  const strafers = config.hops ? [] : [{ c: target.c, rests: false }];
   if (config.strafes) strafers.push({ c: second.c, rests: true });
-  else await cap.exec(sc, `puke ${STEP_SCRIPT}`, { quietMs: 120 });
-  for (const s of strafers) await cap.exec(s.c, "cl_run 1", { quietMs: 40 });
+  else if (config.hops) await cap.exec(sc, `puke ${HOP_SCRIPT}`, { quietMs: 120 });
+  else if (!config.sides) await cap.exec(sc, `puke ${STEP_SCRIPT}`, { quietMs: 120 });
+  for (const m of [shooter, target, second]) await cap.exec(m.c, "cl_run 1", { quietMs: 40 });
   const aims = [];
-  for (const aim of AIMS) {
+  for (const aim of config.body ? BODY_AIMS : config.sides ? STRAFE_AIMS : AIMS) {
     const [aimed, other] = (aim.who === TARGET) ? [target, second] : [second, target];
-    if (aims.length) {
+    if (aims.length && !config.sides) {
       await cap.exec(shooter.c, "turn180", { quietMs: 40 });
       await cap.waitTics(sc, 35);
     }
-    aims.push(await fireAt(aim, { sc, shooter, aimed, other, observer, strafers, level3 }));
+    aims.push(await fireAt(aim, { sc, shooter, aimed, other, observer, level3,
+      strafers: config.sides ? sides(aim.way) : strafers }));
   }
   const threadedNow = await threadedOf(shooter.c);
   const ran = (threadedNow === null) ? null : threadedNow - (threadedWas ?? 0);
@@ -270,6 +374,9 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
     extra.push(`the second player is number ${second.player}, whom the script doesn't step`);
   }
   if (config.threaded) await cap.exec(shooter.c, "fua_client_gamethread 0", { quietMs: 100 });
+  if (config.body) {
+    return judgeBody(label, { ...aims[0], target: target.player, hops: !!config.hops, extra });
+  }
   return judgeUnlagged(label, { aims, level3, extra, judged: !config.reported });
 }
 
@@ -285,12 +392,27 @@ const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, ...FRIENDLY_FIRE };
 const LINKS = [["lan", {}], ["ping100", { lag: "100" }],
   ["jitter", { jitter: `${JITTER_MS},${JITTER_MS},${JITTER_MS},0`, secondMoves: true,
     strafes: true }]];
+// [Kaori-Chani] A strafing shooter's frames a second, held back by the client alone.
+export const RATES = [60, 144];
+const drawnAt = (fps) => ({ vid_maxfps: fps, vid_vsync: 0 });
+const strafing = { ...seats, sides: true };
 export const CONFIGS = [
   ...LINKS.map(([name, link]) => ({ name: `legacy${name}`, ...seats, ...link,
     serverCvars: legacy, reported: name === "jitter" })),
   ...[false, true].flatMap((threaded) => LINKS.map(([name, link]) => ({
     name: `snap3${name}${threaded ? "threaded" : ""}`, ...seats, ...link, threaded,
     serverCvars: level3 }))),
+  { name: `legacystrafe${RATES[0]}`, ...strafing, serverCvars: legacy,
+    clientCvars: drawnAt(RATES[0]), reported: true },
+  ...[false, true].flatMap((threaded) => RATES.map((fps) => ({
+    name: `snap3strafe${fps}${threaded ? "threaded" : ""}`, ...strafing, threaded,
+    serverCvars: level3, clientCvars: drawnAt(fps) }))),
+  { name: "snap3serveroff", ...strafing, body: true,
+    serverCvars: { ...level3, sv_nounlagged: 1 }, clientCvars: drawnAt(RATES[0]) },
+  { name: "snap3clientoff", ...strafing, body: true, serverCvars: level3,
+    clientCvars: { ...drawnAt(RATES[0]), cl_unlagged: 0 } },
+  { name: "snap3jumped", ...seats, body: true, hops: true, serverCvars: level3,
+    clientCvars: drawnAt(RATES[0]) },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "unlaggedhit", wad: buildUnlaggedHitWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

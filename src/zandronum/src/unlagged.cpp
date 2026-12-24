@@ -64,6 +64,7 @@
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] PlayerPastAt
 #include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] the told tic
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] RewindShownPlayers
 
 CVAR(Flag, sv_nounlagged, zadmflags, ZADF_NOUNLAGGED);
 CVAR( Bool, sv_unlagged_debugactors, false, 0 )
@@ -79,6 +80,23 @@ static fixed_t reconciledHeight[MAXPLAYERS];
 
 // To keep track of the shooter's height adjustement.
 fixed_t reconcilledZ;
+
+// [Kaori-Chani] Each player's places before their last commands, on a client its own player's; and
+// whether it is unlagged that moves a body, whose places a shot leaves standing.
+static zx::netsnapshot::SnapOwnPast ownPast[MAXPLAYERS];
+static bool movingBodies = false;
+
+// [Kaori-Chani] A client's own shooter while its shot is traced, apart from reconciledGame, by
+// which planes and scripts read a rewind of the server's.
+struct ClientShooter
+{
+	AActor *body;
+	fixed_t was[3], put[3];
+	fixed_t floorz, ceilingz, dropoffz;
+	sector_t *floorsector, *ceilingsector;
+	FTextureID floorpic, ceilingpic;
+};
+static ClientShooter clientShooter;
 
 void UNLAGGED_Tick( void )
 {
@@ -182,17 +200,122 @@ static void unlagged_PlaceAt( const player_t &other, int slotTic, int drawnTic,
 	}
 }
 
+int UNLAGGED_NoteCommand( player_t *player )
+{
+	const int playerNum = static_cast<int>( player - players );
+	if ( player->mo == NULL )
+		return 0;
+	const fixed_t at[3] = { player->mo->x, player->mo->y, player->mo->z };
+	zx::netsnapshot::ComputeOwnNote( ownPast[playerNum], at );
+	return zx::netsnapshot::ComputeOwnReach( ownPast[playerNum] );
+}
+
+void UNLAGGED_ForgetOwnPast( player_t *player )
+{
+	zx::netsnapshot::ComputeOwnReset( ownPast[player - players] );
+}
+
+// [Kaori-Chani] On a server alone: a client's prediction places its own body so each tic, and hears
+// of a jump by command.
+void UNLAGGED_BodyPlaced( player_t *player )
+{
+	if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( movingBodies == false ))
+		UNLAGGED_ForgetOwnPast( player );
+}
+
+// [Kaori-Chani] The steps back a server's shooter told of their own place, none below level 3.
+static int unlagged_OwnBack( const player_t *player )
+{
+	const CLIENT_s *pClient = SERVER_GetClient( static_cast<int>( player - players ));
+	if (( pClient == NULL ) || ( pClient->drawnTics.all == 0 )
+		|| ( zx::netsnapshot::LegacyLevel( ) < SNAPLEGACY_EXISTENCE ))
+		return 0;
+	return pClient->drawnTics.frame;
+}
+
+// [Kaori-Chani] Moves a shooter to where the frame `steps` before their command showed them, held
+// between the floor and the ceiling there. By how far they moved since, not to the place itself, so
+// what else has moved them this tic stands.
+static void unlagged_ShiftOwn( AActor *actor, int steps )
+{
+	fixed_t by[3];
+	if ( zx::netsnapshot::ComputeOwnShift( ownPast[actor->player - players], steps, by ) == false )
+		return;
+	actor->UnlinkFromWorld( );
+	actor->x += by[0];
+	actor->y += by[1];
+	actor->z += by[2];
+	actor->LinkToWorld( );
+	actor->floorz = actor->Sector->floorplane.ZatPoint( actor->x, actor->y );
+	actor->ceilingz = actor->Sector->ceilingplane.ZatPoint( actor->x, actor->y );
+	P_FindFloorCeiling( actor, false );
+	if ( actor->z + actor->height > actor->ceilingz )
+		actor->z = actor->ceilingz - actor->height;
+	if ( actor->z < actor->floorz )
+		actor->z = actor->floorz;
+}
+
+// [Kaori-Chani] A client's own shot, from the place and at the places its command told, so that it
+// predicts the server's puffs and decals.
+static void unlagged_ReconcileClient( AActor *actor, bool ownPlace )
+{
+	if (( clientShooter.body != NULL ) || ( actor->player != &players[consoleplayer] )
+		|| ( zx::netsnapshot::RewindShownPlayers( ) == false ))
+		return;
+	const ClientShooter s = { actor, { actor->x, actor->y, actor->z }, { 0, 0, 0 },
+		actor->floorz, actor->ceilingz, actor->dropoffz, actor->floorsector, actor->ceilingsector,
+		actor->floorpic, actor->ceilingpic };
+	clientShooter = s;
+	if ( ownPlace )
+		unlagged_ShiftOwn( actor, zx::netsnapshot::ToldOwnBack( ));
+	clientShooter.put[0] = actor->x;
+	clientShooter.put[1] = actor->y;
+	clientShooter.put[2] = actor->z;
+}
+
+static void unlagged_RestoreClient( )
+{
+	const ClientShooter s = clientShooter;
+	clientShooter.body = NULL;
+	zx::netsnapshot::RestoreShownPlayers( );
+	const bool moved = ( s.put[0] != s.was[0] ) || ( s.put[1] != s.was[1] )
+		|| ( s.put[2] != s.was[2] );
+	if (( moved == false ) || ( s.body->x != s.put[0] ) || ( s.body->y != s.put[1] )
+		|| ( s.body->z != s.put[2] ))
+		return;
+	s.body->UnlinkFromWorld( );
+	s.body->x = s.was[0];
+	s.body->y = s.was[1];
+	s.body->z = s.was[2];
+	s.body->LinkToWorld( );
+	s.body->floorz = s.floorz;
+	s.body->ceilingz = s.ceilingz;
+	s.body->dropoffz = s.dropoffz;
+	s.body->floorsector = s.floorsector;
+	s.body->ceilingsector = s.ceilingsector;
+	s.body->floorpic = s.floorpic;
+	s.body->ceilingpic = s.ceilingpic;
+}
+
 // Shift stuff back in time before doing hitscan calculations
 // Call UNLAGGED_Restore afterwards to restore everything
-void UNLAGGED_Reconcile( AActor *actor )
+void UNLAGGED_Reconcile( AActor *actor, bool ownPlace )
 {
 	// [AK] Don't do anything if it's not a server with unlagged or if reconciliation is being blocked.
-	if (( NETWORK_GetState( ) != NETSTATE_SERVER ) || ( zadmflags & ZADF_NOUNLAGGED ) || ( reconciliationBlockers > 0 ))
+	// [Kaori-Chani] A client rewinds its own shot too, below.
+	if ((( NETWORK_GetState( ) != NETSTATE_SERVER ) && ( NETWORK_GetState( ) != NETSTATE_CLIENT ))
+		|| ( zadmflags & ZADF_NOUNLAGGED ) || ( reconciliationBlockers > 0 ))
 		return;
 
 	// [AK] Don't do anything if the actor isn't a player, is a bot, or if this player disabled unlagged for themselves.
 	if (( actor == NULL ) || ( actor->player == NULL ) || ( actor->player->bIsBot ) || (( actor->player->userinfo.GetClientFlags( ) & CLIENTFLAGS_UNLAGGED ) == 0 ))
 		return;
+
+	if ( NETWORK_GetState( ) == NETSTATE_CLIENT )
+	{
+		unlagged_ReconcileClient( actor, ownPlace );
+		return;
+	}
 
 	//Something went wrong, reconciliation was attempted when the gamestate
 	//was already reconciled!
@@ -214,6 +337,7 @@ void UNLAGGED_Reconcile( AActor *actor )
 		return;
 
 	reconciledGame = true;
+	movingBodies = true;
 
 	//find the index
 	const int unlaggedIndex = unlaggedGametic % UNLAGGEDTICS;
@@ -295,12 +419,19 @@ void UNLAGGED_Reconcile( AActor *actor )
 
 				//todo: more correction for client misprediction
 
+				// [Kaori-Chani] Then where their own screen last showed them.
+				if ( ownPlace )
+					unlagged_ShiftOwn( actor, unlagged_OwnBack( actor->player ));
+
 				// Keep track of our adjustements.
 				reconcilledZ = actor->z;
-				reconciledPos[i] = players[i].restorePos;
+				reconciledPos[i][0] = actor->x;
+				reconciledPos[i][1] = actor->y;
+				reconciledPos[i][2] = actor->z;
 			}
 		}
-	}	
+	}
+	movingBodies = false;
 }
 
 void UNLAGGED_SwapSectorUnlaggedStatus( )
@@ -319,6 +450,9 @@ void UNLAGGED_SwapSectorUnlaggedStatus( )
 // back in time by UNLAGGED_Reconcile
 void UNLAGGED_Restore( AActor *actor )
 {
+	if (( clientShooter.body != NULL ) && ( reconciliationBlockers == 0 ))
+		unlagged_RestoreClient( );
+
 	//Only do anything if the game is currently reconciled
 	// [BB] Since reconciledGame can only be true if all necessary checks in UNLAGGED_Reconcile were passed,
 	// we don't need to check anything but reconciledGame here.
@@ -334,6 +468,7 @@ void UNLAGGED_Restore( AActor *actor )
 	}
 
 	//restore the players
+	movingBodies = true;
 	for (int i = 0; i < MAXPLAYERS; ++i)
 	{
 		if (playeringame[i] && players[i].mo && !players[i].bSpectating)
@@ -353,7 +488,8 @@ void UNLAGGED_Restore( AActor *actor )
 					continue;
 				}
 			}
-			else if ( actor == NULL || actor->x != players[i].restorePos[0] || actor->y != players[i].restorePos[1] || actor->z != reconcilledZ )
+			else if ( actor == NULL || actor->x != reconciledPos[i][0]
+				|| actor->y != reconciledPos[i][1] || actor->z != reconcilledZ )
 			{
 				continue;
 			}
@@ -363,6 +499,7 @@ void UNLAGGED_Restore( AActor *actor )
 			players[i].mo->ceilingz = players[i].restoreCeilingZ;
 		}
 	}
+	movingBodies = false;
 
 	reconciledGame = false;
 }
@@ -398,6 +535,9 @@ void UNLAGGED_ResetPlayer( player_t *player )
 	// [BB] Sanity check.
 	if ( player == NULL )
 		return;
+
+	// [Kaori-Chani] A spawn is a jump too, on either side.
+	UNLAGGED_ForgetOwnPast( player );
 
 	//Only do anything if it's on a server
 	if (NETWORK_GetState() != NETSTATE_SERVER)
@@ -453,6 +593,17 @@ bool UNLAGGED_DrawRailClientside ( AActor *attacker )
 void UNLAGGED_GetHitOffset ( const AActor *attacker, const FTraceResults &trace, TVector3<fixed_t> &hitOffset )
 {
 	hitOffset.Zero();
+
+	// [Kaori-Chani] A client's own shot, whose puff goes where the player it hit is on its screen.
+	if (( clientShooter.body != NULL ) && ( attacker == clientShooter.body )
+		&& ( trace.HitType == TRACE_HitActor ))
+	{
+		fixed_t by[3] = { 0, 0, 0 };
+		zx::netsnapshot::RewoundOffset( trace.Actor, by );
+		for ( int a = 0; a < 3; ++a )
+			hitOffset[a] = by[a];
+		return;
+	}
 
 	// [BB] The game is not reconciled, so no offset. If the attacker is unknown, we can't calculate the offset.
 	if ( ( reconciledGame == false ) || ( attacker == NULL ) )

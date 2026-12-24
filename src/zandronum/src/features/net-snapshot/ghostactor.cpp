@@ -2654,12 +2654,11 @@ static void ghost_AttachPointSounds()
 	}
 }
 
-// [Kaori-Chani] What the last fill drew: each player with a history, and the one tic the moving
-// ones fit; and the fills and commands since fua_csnap_drawn's reset.
+// [Kaori-Chani] Whether a fill has drawn the mirrors; what the newest command told and the tic it
+// answered; and the commands since fua_csnap_drawn's reset.
 static bool g_bDrawnHave = false;
-static SnapDrawnEntry g_drawnPlayers[MAXPLAYERS];
-static unsigned int g_drawnCount = 0;
-static double g_drawnTic = 0.0;
+static SnapDrawnTold g_drawnTold;
+static int g_drawnEcho = 0;
 static SnapDrawnStats g_drawnStats;
 static_assert(MAXPLAYERS <= SNAP_DRAWN_PLAYERS, "a player the move command can't tell of");
 
@@ -2685,6 +2684,7 @@ void zx::netsnapshot::GhostClearAll()
 	ghost_ClearPassLists();
 	g_bDrawnHave = false;
 	g_frameShown = GhostFrameShown();
+	g_drawnTold = SnapDrawnTold();
 	// With the ghosts: across a map change an id is handed out again, and a set left here
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
@@ -3231,34 +3231,6 @@ AActor* zx::netsnapshot::DrawnPlayerActor(int player)
 		? pMirror : players[player].mo;
 }
 
-// [Kaori-Chani] Taken from the mirrors as this fill left them, which is where a shot traces them.
-static void ghost_NoteDrawn()
-{
-	if (LegacyLevel() < SNAPLEGACY_EXISTENCE)
-	{
-		g_bDrawnHave = false;
-		return;
-	}
-	g_bDrawnHave = true;
-	g_drawnCount = 0;
-	for (int p = 0; p < MAXPLAYERS; ++p)
-	{
-		const AActor* const pMirror = (p != consoleplayer)
-			? (AActor*)g_mirror[IDList<AActor>::reservedIDForPlayer(p)] : NULL;
-		if (pMirror == NULL)
-			continue;
-		const fixed_t at[3] = { pMirror->x, pMirror->y, pMirror->z };
-		if (ComputeDrawnPlace(ClientPlayerPast(p), at, g_drawnPlayers[g_drawnCount]))
-			g_drawnPlayers[g_drawnCount++].player = p;
-	}
-	const int newest = NewestGameTic();
-	SnapDrawnFit fit;
-	const bool bMoving = ComputeDrawnFit(g_drawnPlayers, g_drawnCount, fit);
-	g_drawnTic = bMoving ? fit.tic : (double)newest;
-	if (bMoving)
-		ComputeDrawnCount(g_drawnStats, fit, newest);
-}
-
 void zx::netsnapshot::NoteShownFrame(int tic, fixed_t frac)
 {
 	g_frameShown = GhostFrameShown();
@@ -3284,15 +3256,115 @@ bool zx::netsnapshot::ShownAtCommand(int player, fixed_t at[3], fixed_t& back)
 	return true;
 }
 
-SnapDrawnTold zx::netsnapshot::DrawnTics(int echoTic)
+// [Kaori-Chani] Where each of the others was on the screen as this command was made: in its last
+// frame or, with none in SNAP_DRAWN_BACK tics, as the mirrors stand.
+static unsigned int ghost_ListShown(SnapDrawnEntry* e)
+{
+	const bool bFrame = g_commandShown.bFrame
+		&& (gametic - g_commandShown.tic <= SNAP_DRAWN_BACK);
+	unsigned int count = 0;
+	for (int p = 0; p < MAXPLAYERS; ++p)
+	{
+		const AActor* const pMirror = ((p != consoleplayer) && (g_mirror != NULL))
+			? (AActor*)g_mirror[IDList<AActor>::reservedIDForPlayer(p)] : NULL;
+		if ((pMirror == NULL) || (bFrame && (g_commandShown.bHave[p] == false)))
+			continue;
+		const fixed_t stands[3] = { pMirror->x, pMirror->y, pMirror->z };
+		const fixed_t* const at = bFrame ? g_commandShown.at[p] : stands;
+		if (ComputeDrawnPlace(ClientPlayerPast(p), at, e[count]))
+			e[count++].player = p;
+	}
+	return count;
+}
+
+SnapDrawnTold zx::netsnapshot::DrawnTics(int echoTic, int ownReach)
 {
 	g_commandShown = g_frameShown;
 	g_commandBack = ComputeFrameBack(gametic, g_commandShown.tic, g_commandShown.frac);
+	g_drawnTold = SnapDrawnTold();
+	g_drawnEcho = echoTic;
 	if (g_bDrawnHave == false)
-		return SnapDrawnTold();
-	const SnapDrawnTold told = ComputeDrawnTell(echoTic, g_drawnTic, g_drawnPlayers, g_drawnCount);
-	ComputeDrawnCountTold(g_drawnStats, g_drawnPlayers, g_drawnCount, echoTic, told);
-	return told;
+		return g_drawnTold;
+	SnapDrawnEntry shown[MAXPLAYERS];
+	const unsigned int count = ghost_ListShown(shown);
+	const int newest = NewestGameTic();
+	SnapDrawnFit fit;
+	const bool bMoving = ComputeDrawnFit(shown, count, fit);
+	if (bMoving)
+		ComputeDrawnCount(g_drawnStats, fit, newest);
+	g_drawnTold = ComputeDrawnTell(echoTic, bMoving ? fit.tic : (double)newest, shown, count);
+	g_drawnTold.frame = g_commandShown.bFrame ? ComputeOwnByte(g_commandBack, ownReach) : 0;
+	ComputeDrawnCountTold(g_drawnStats, shown, count, echoTic, g_drawnTold);
+	return g_drawnTold;
+}
+
+int zx::netsnapshot::ToldOwnBack()
+{
+	return g_drawnTold.frame;
+}
+
+// [Kaori-Chani] The bodies RewindShownPlayers moved, from where and to where.
+struct GhostRewound
+{
+	AActor*	pActor;
+	fixed_t	was[3], put[3];
+};
+static TArray<GhostRewound> g_rewound;
+
+// [Kaori-Chani] Relinked where it is put, its floor and all else unread, as it goes back at once.
+static void ghost_PutForShot(AActor* pActor, const fixed_t at[3])
+{
+	pActor->UnlinkFromWorld();
+	pActor->x = at[0];
+	pActor->y = at[1];
+	pActor->z = at[2];
+	pActor->LinkToWorld();
+}
+
+bool zx::netsnapshot::RewindShownPlayers()
+{
+	g_rewound.Clear();
+	if (g_drawnTold.all == 0)
+		return false;
+	for (int p = 0; p < MAXPLAYERS; ++p)
+	{
+		SnapPastPlace at;
+		if ((p == consoleplayer) || (playeringame[p] == false)
+			|| (ComputePastAt(ClientPlayerPast(p), g_drawnEcho * SNAP_DRAWN_STEPS
+				- ComputeDrawnBehind(ComputeDrawnToldOf(g_drawnTold, p)), at) == false))
+			continue;
+		// [Kaori-Chani] A trace meets the pawn or the mirror, whichever the blockmap holds.
+		AActor* const bodies[2] = { players[p].mo, DrawnPlayerActor(p) };
+		for (int k = 0; k < 2; ++k)
+		{
+			AActor* const pActor = bodies[k];
+			if ((pActor == NULL) || (pActor->flags & MF_NOBLOCKMAP) || (k && (pActor == bodies[0])))
+				continue;
+			const GhostRewound r = { pActor, { pActor->x, pActor->y, pActor->z },
+				{ at.x, at.y, at.z } };
+			g_rewound.Push(r);
+			ghost_PutForShot(pActor, r.put);
+		}
+	}
+	return true;
+}
+
+void zx::netsnapshot::RestoreShownPlayers()
+{
+	for (unsigned int k = 0; k < g_rewound.Size(); ++k)
+		ghost_PutForShot(g_rewound[k].pActor, g_rewound[k].was);
+	g_rewound.Clear();
+}
+
+void zx::netsnapshot::RewoundOffset(const AActor* pActor, fixed_t by[3])
+{
+	for (unsigned int k = 0; k < g_rewound.Size(); ++k)
+	{
+		if (g_rewound[k].pActor != pActor)
+			continue;
+		for (int a = 0; a < 3; ++a)
+			by[a] = g_rewound[k].was[a] - g_rewound[k].put[a];
+	}
 }
 
 unsigned int zx::netsnapshot::MirrorCount()
@@ -8994,7 +9066,7 @@ void zx::netsnapshot::GhostFrame()
 	if (nRelink > g_ghostRelinkMax)
 		g_ghostRelinkMax = nRelink;
 
-	ghost_NoteDrawn();
+	g_bDrawnHave = (LegacyLevel() >= SNAPLEGACY_EXISTENCE);
 
 	// [Kaori-Chani] The tail, which a skipped run takes too.
 	ghost_FrameTail();

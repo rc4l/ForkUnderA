@@ -281,14 +281,15 @@ TEST(SnapDrawnTic, TheFillsAreCountedAndPrinted)
 	SnapDrawnStats s = SnapDrawnStats();
 	char text[512];
 	ComputeDrawnText(s, text, sizeof(text));
-	EXPECT_NE(std::string::npos, std::string(text).find("players: 0 fills with one moving, 0.000"));
+	EXPECT_NE(std::string::npos,
+		std::string(text).find("players: 0 commands with one moving, 0.000"));
 	const SnapDrawnFit alone = { 109.5, 0.0, 0.0, 1 }, far = { 109.0, 0.5, 4.0, 2 };
 	const SnapDrawnFit near = { 109.0, 0.25, 2.0, 3 };
 	ComputeDrawnCount(s, alone, 110);
 	ComputeDrawnCount(s, far, 110);
 	ComputeDrawnCount(s, near, 110);
 	ComputeDrawnText(s, text, sizeof(text));
-	EXPECT_EQ(std::string("drawn players: 3 fills with one moving, 0.833 tics behind the newest"
+	EXPECT_EQ(std::string("drawn players: 3 commands with one moving, 0.833 tics behind the newest"
 		" snapshot on average | 2 with two or more, 0.375 tics apart on average and 0.500 at most,"
 		" one value 4.00 u off at most | 0 commands told it, with 0.000 players told apart on"
 		" average and 0 at most, 0 past the byte's reach, 0.00 u off at most as told"), text);
@@ -420,4 +421,64 @@ TEST(SnapDrawnTic, AFrameIsBackByWhatItHadLeftOfItsTicAndTheTicsSince)
 	EXPECT_EQ(FRACUNIT, ComputeFrameBack(100, 100, 0));
 	EXPECT_EQ(FRACUNIT / 4, ComputeFrameBack(100, 100, 3 * FRACUNIT / 4));
 	EXPECT_EQ(3 * FRACUNIT / 2, ComputeFrameBack(100, 99, FRACUNIT / 2));
+}
+
+static void dt_Own(SnapOwnPast& p, double x, double y = 0.0, double z = 0.0)
+{
+	const fixed_t at[3] = { dt_U(x), dt_U(y), dt_U(z) };
+	ComputeOwnNote(p, at);
+}
+
+// [Kaori-Chani] A shot starts as far back along the shooter's own commands as their frame was, and
+// never from before the oldest place held, as one just teleported or spawned has none behind them.
+TEST(SnapDrawnTic, AShotStartsWhereTheFrameShowedTheShooter)
+{
+	SnapOwnPast p = SnapOwnPast();
+	fixed_t by[3];
+	EXPECT_EQ(0, ComputeOwnReach(p));
+	EXPECT_FALSE(ComputeOwnShift(p, 8, by)) << "none held";
+	dt_Own(p, 100.0, 40.0, 8.0);
+	EXPECT_EQ(0, ComputeOwnReach(p));
+	EXPECT_FALSE(ComputeOwnShift(p, 8, by)) << "one held, and no way from it";
+	dt_Own(p, 116.0, 32.0, 8.0);
+	EXPECT_EQ(16, ComputeOwnReach(p));
+	ASSERT_TRUE(ComputeOwnShift(p, 4, by));
+	EXPECT_EQ(dt_U(-4.0), by[0]);
+	EXPECT_EQ(dt_U(2.0), by[1]);
+	EXPECT_EQ(dt_U(0.0), by[2]);
+	ASSERT_TRUE(ComputeOwnShift(p, 32, by)) << "past the oldest held";
+	EXPECT_EQ(dt_U(-16.0), by[0]);
+	dt_Own(p, 116.0, 32.0, 24.0);
+	dt_Own(p, 118.0, 32.0, 24.0);
+	EXPECT_EQ(SNAP_OWN_MOST, ComputeOwnReach(p)) << "the first place is gone";
+	ASSERT_TRUE(ComputeOwnShift(p, 24, by)) << "a tic and a half";
+	EXPECT_EQ(dt_U(-2.0), by[0]);
+	EXPECT_EQ(dt_U(0.0), by[1]);
+	EXPECT_EQ(dt_U(-8.0), by[2]);
+	ASSERT_TRUE(ComputeOwnShift(p, SNAP_OWN_MOST, by));
+	EXPECT_EQ(dt_U(-16.0), by[2]);
+	EXPECT_FALSE(ComputeOwnShift(p, 0, by));
+	EXPECT_FALSE(ComputeOwnShift(p, -1, by));
+	ComputeOwnReset(p);
+	EXPECT_EQ(0, ComputeOwnReach(p));
+	EXPECT_FALSE(ComputeOwnShift(p, 16, by)) << "a teleport";
+	dt_Own(p, 500.0);
+	dt_Own(p, 500.0);
+	EXPECT_FALSE(ComputeOwnShift(p, 16, by)) << "standing";
+}
+
+TEST(SnapDrawnTic, AFramesByteIsItsNearestStepWithinThePlacesHeld)
+{
+	EXPECT_EQ(0, ComputeOwnByte(fixed_t(0), SNAP_OWN_MOST));
+	EXPECT_EQ(4, ComputeOwnByte(dt_U(0.27), SNAP_OWN_MOST));
+	EXPECT_EQ(5, ComputeOwnByte(dt_U(0.3), SNAP_OWN_MOST));
+	EXPECT_EQ(32, ComputeOwnByte(dt_U(2.0), SNAP_OWN_MOST));
+	EXPECT_EQ(32, ComputeOwnByte(dt_U(9.0), SNAP_OWN_MOST)) << "past two tics";
+	EXPECT_EQ(16, ComputeOwnByte(dt_U(1.5), 16)) << "past the places held";
+	EXPECT_EQ(0, ComputeOwnByte(dt_U(1.5), 0));
+	EXPECT_EQ(0, ComputeOwnByte(dt_U(-1.0), SNAP_OWN_MOST));
+	EXPECT_EQ(0, ComputeOwnTaken(-1)) << "past the packet's end";
+	EXPECT_EQ(0, ComputeOwnTaken(0));
+	EXPECT_EQ(32, ComputeOwnTaken(32));
+	EXPECT_EQ(32, ComputeOwnTaken(255)) << "no further than two tics, whatever is told";
 }

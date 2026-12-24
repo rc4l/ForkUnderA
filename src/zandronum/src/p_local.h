@@ -590,6 +590,9 @@ enum	// P_AimLineAttack flags
 	ALF_NOUNLAGGED = 32,
 	// [AK] Forces allies to be checked, even when sv_shootthroughallies is enabled.
 	ALF_FORCEALLYCHECK = 64,
+	// [Kaori-Chani] The aim of a missile, which leaves from the shooter's body, not where their
+	// screen showed them (UNLAGGED_Reconcile).
+	ALF_MISSILEAIM = 128,
 };
 
 enum	// P_LineAttack flags

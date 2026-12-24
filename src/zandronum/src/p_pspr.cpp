@@ -1805,7 +1805,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayTranslation)
 // the height of the intended target
 //
 
-angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget)
+angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget, int flags)
 {
 	static const int angdiff[15] = {
 		AUTOAIM_MINANGLE * -1, AUTOAIM_MINANGLE * 1, AUTOAIM_MINANGLE * -2, AUTOAIM_MINANGLE * 2,
@@ -1819,7 +1819,7 @@ angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget)
 	int endIndex = zacompatflags & ZACOMPATF_AUTOAIM ? 12 : 0; // [CK/TP] Our ending index depends on compatflags.
 
 	// [Spleen]
-	UNLAGGED_Reconcile( mo );
+	UNLAGGED_Reconcile( mo, !( flags & ALF_MISSILEAIM ));
 	UNLAGGED_AddReconciliationBlocker( );
 
 	// see which target is to be aimed at
@@ -1827,7 +1827,7 @@ angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget)
 	do
 	{
 		an = mo->angle + angdiff[i];
-		pitch = (angle_t)(P_AimLineAttack (mo, an, 16*64*FRACUNIT, &linetarget));
+		pitch = (angle_t)(P_AimLineAttack (mo, an, 16*64*FRACUNIT, &linetarget, 0, flags));
 
 		if (mo->player != NULL &&
 			level.IsFreelookAllowed() &&

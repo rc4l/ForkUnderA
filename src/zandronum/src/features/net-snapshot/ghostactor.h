@@ -146,7 +146,17 @@ AActor* ActorForNetID(unsigned int netID);
 AActor* DrawnPlayerActor(int player);
 // [Kaori-Chani] What a move command tells the server of the tics the last fill drew the players on,
 // back from the command's own `echoTic`; nothing below level 3 and before a fill.
-SnapDrawnTold DrawnTics(int echoTic);
+// [Kaori-Chani] And how far before the command that frame was, within the `ownReach` steps the
+// shooter's own places go back.
+SnapDrawnTold DrawnTics(int echoTic, int ownReach);
+// [Kaori-Chani] For this client's own shot, the other players it traces put where its newest
+// command has the server put them, false where that told nothing, then back; between the two,
+// how far one it hit was moved.
+bool RewindShownPlayers();
+void RestoreShownPlayers();
+void RewoundOffset(const AActor* pActor, fixed_t by[3]);
+// [Kaori-Chani] The steps back of its own place the newest command told.
+int ToldOwnBack();
 // [Kaori-Chani] A frame about to draw, `frac` of the way through the tic that ended as gametic
 // became `tic`, and where it shows each player.
 void NoteShownFrame(int tic, fixed_t frac);

@@ -8644,7 +8644,8 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		do
 		{
 			an = angle + angdiff[i];
-			pitch = (angle_t)(P_AimLineAttack (source, an, linetargetrange, &linetarget, vrange));
+			pitch = (angle_t)(P_AimLineAttack (source, an, linetargetrange, &linetarget, vrange,
+				ALF_MISSILEAIM));
 	
 			if (source->player != NULL &&
 				!nofreeaim &&

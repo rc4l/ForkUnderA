@@ -101,6 +101,7 @@
 #include "m_argv.h"
 #include "m_cheat.h"
 #include "cl_main.h"
+#include "unlagged.h"	// [Kaori-Chani] UNLAGGED_ForgetOwnPast
 #include "features/identity/zx_identitynet.h"
 #include "p_effect.h"
 #include "p_terrain.h"
@@ -3479,6 +3480,8 @@ void CLIENT_AdjustPredictionToServerSideConsolePlayerMove( fixed_t X, fixed_t Y,
 {
 	CLIENT_PREDICT_SetPosition( X, Y, Z );
 	CLIENT_PREDICT_PlayerTeleported( );
+	// [Kaori-Chani] A spawn, a teleport or a script's move: no shot starts from before it.
+	UNLAGGED_ForgetOwnPast( &players[consoleplayer] );
 }
 
 //*****************************************************************************

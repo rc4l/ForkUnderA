@@ -68,7 +68,8 @@ public:
 	{
 		if (who == NULL)
 			return;
-		UNLAGGED_Reconcile(who);
+		// [Kaori-Chani] The viewer stays, the trace's start being the script's or read already.
+		UNLAGGED_Reconcile(who, false);
 		UNLAGGED_AddReconciliationBlocker();
 	}
 	~RewindScope()

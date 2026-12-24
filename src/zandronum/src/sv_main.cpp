@@ -6294,6 +6294,8 @@ bool ClientMoveCommand::process( const ULONG clientIndex ) const
 	// [Kaori-Chani] A command of the same tic tells a later fill's, so it is taken too, whole.
 	if ( zx::netsnapshot::ComputeDrawnTakes( moveCmd.ulServerGametic, client->lLastServerGametic ))
 		client->drawnTics = moveCmd.drawnTics;
+	// [Kaori-Chani] The frame's is this very command's, whatever tic it answers.
+	client->drawnTics.frame = moveCmd.drawnTics.frame;
 
 	// If the client is attacking, he always sends the name of the weapon he's using.
 	if ( cmd->ucmd.buttons & BT_ATTACK )
@@ -6404,6 +6406,8 @@ bool ClientMoveCommand::process( const ULONG clientIndex ) const
 			else if ( player->mo->pitch > ( ANGLE_1 * 90 ))
 				player->mo->pitch = ( ANGLE_1 * 90 );
 
+			// [Kaori-Chani] Where this command's shots leave from, and those of the next two.
+			UNLAGGED_NoteCommand( player );
 			P_PlayerThink( player );
 
 			// P_PlayerThink was called this tic, this is used to tick the body afterwards.

@@ -89,6 +89,11 @@ counted by `net-roles-through-the-session` (`tools/boundary-rules.json`) and may
 - `sv_main.cpp` `SERVER_SendFullUpdate` sends a joiner each hurt or dead actor's health, which it held at
   spawn health, and the exact place of each thing resting between whole units, where its spawn had rounded
   it (`netsync`'s late joiner and a dropped clip).
+- `p_maputl.cpp` `AActor::SetOrigin`: `UNLAGGED_BodyPlaced`, which forgets a server player's places
+  before a jump; `cl_main.cpp` `CLIENT_AdjustPredictionToServerSideConsolePlayerMove` forgets a
+  client's own.
+- `cl_commands.cpp` `clientcommand_CreateMoveCommand` and `sv_main.cpp`
+  `ClientMoveCommand::process`: `UNLAGGED_NoteCommand`, the place each command's shots leave from.
 - `sv_main.cpp` `ClientMoveCommand::process`: `NoteSecondMove` before a second command of a tic
   ticks the body.
 - `sv_commands.cpp` `SERVERCOMMANDS_SpawnThing` sends the exact spawn for a thing whole units would move

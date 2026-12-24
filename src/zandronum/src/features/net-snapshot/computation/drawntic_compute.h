@@ -75,7 +75,7 @@ struct SnapDrawnEntry
 // the newest, all of `out` but the player's number; false without a history.
 bool ComputeDrawnPlace(const SnapPast& p, const fixed_t at[3], SnapDrawnEntry& out);
 
-// [Kaori-Chani] The one tic a fill's moving players are taken as drawn on, how far apart theirs
+// [Kaori-Chani] The one tic a frame's moving players are taken as drawn on, how far apart theirs
 // were, the most units it puts any of them off, and how many moved.
 struct SnapDrawnFit
 {
@@ -101,14 +101,44 @@ int ComputeDrawnBehind(BYTE told);
 // at, one equal to the last command's included, as a later fill draws nearer to the same tic.
 bool ComputeDrawnTakes(unsigned int echoTic, int lastTic);
 
+// [Kaori-Chani] A shooter's own places before each of their last commands, the newest first, and
+// the most steps back of it a shot starts, which the rest reach.
+static const int SNAP_OWN_PLACES = 3;
+static const int SNAP_OWN_MOST = (SNAP_OWN_PLACES - 1) * SNAP_DRAWN_STEPS;
+struct SnapOwnPast
+{
+	int		count;
+	fixed_t	at[SNAP_OWN_PLACES][3];
+};
+
+// [Kaori-Chani] None held, so that no shot starts from before a teleport or a spawn.
+void ComputeOwnReset(SnapOwnPast& p);
+void ComputeOwnNote(SnapOwnPast& p, const fixed_t at[3]);
+
+// [Kaori-Chani] The steps back the places held reach.
+int ComputeOwnReach(const SnapOwnPast& p);
+
+// [Kaori-Chani] The byte a command tells of a frame drawn `back` tics before it: the nearest step,
+// within `reach`.
+BYTE ComputeOwnByte(fixed_t back, int reach);
+
+// [Kaori-Chani] The byte as read, -1 past a packet's end, held to SNAP_OWN_MOST.
+BYTE ComputeOwnTaken(int told);
+
+// [Kaori-Chani] From the newest place to the one `steps` before it along them, the oldest where
+// they reach no further; false for no way at all.
+bool ComputeOwnShift(const SnapOwnPast& p, int steps, fixed_t by[3]);
+
 // [Kaori-Chani] The players a command can tell of, MAXPLAYERS.
 static const int SNAP_DRAWN_PLAYERS = 64;
 
-// [Kaori-Chani] What a move command tells: the byte for every player, 0 for nothing, and by number
-// that of each one it doesn't suit, 0 for the rest.
+// [Kaori-Chani] What a move command tells: the byte for every player, 0 for nothing, how far
+// before the command its last frame was drawn, for the shooter's own place, and by number the byte
+// of each player the one for all doesn't suit, 0 for the rest.
 struct SnapDrawnTold
 {
 	BYTE	all;
+	BYTE	frame;
 	BYTE	own[SNAP_DRAWN_PLAYERS];
 };
 
@@ -128,12 +158,13 @@ unsigned int ComputeDrawnOwn(const SnapDrawnTold& t);
 // for no player, for the shooter, for a player already told of, or that tells nothing is left out.
 bool ComputeDrawnKeep(SnapDrawnTold& t, int shooter, int player, int told);
 
-// [Kaori-Chani] On the wire: the byte for all, the count of players told apart, then each one's
-// number and byte.
+// [Kaori-Chani] On the wire: the byte for all, the frame's, the count of players told apart, then
+// each one's number and byte.
 template <class Stream>
 void WriteDrawnTold(Stream& stream, const SnapDrawnTold& t)
 {
 	stream.WriteByte(t.all);
+	stream.WriteByte(t.frame);
 	stream.WriteByte((int)ComputeDrawnOwn(t));
 	for (int p = 0; p < SNAP_DRAWN_PLAYERS; ++p)
 	{
@@ -152,6 +183,7 @@ SnapDrawnTold ReadDrawnTold(Stream& stream, int shooter)
 	SnapDrawnTold t = SnapDrawnTold();
 	const int all = stream.ReadByte();
 	t.all = (BYTE)((all > 0) ? all : 0);
+	t.frame = ComputeOwnTaken(stream.ReadByte());
 	const int count = stream.ReadByte();
 	for (int k = 0; k < count; ++k)
 	{
@@ -162,19 +194,19 @@ SnapDrawnTold ReadDrawnTold(Stream& stream, int shooter)
 	return t;
 }
 
-// [Kaori-Chani] A client's fills since a reset: those with a moving player and how far behind the
-// newest snapshot they drew them, and those with two or more, how far apart and off by one value;
-// and its commands that told of one, the players told apart, in all and at the most, the commands
-// past the byte's reach, and the most any player is off as told.
+// [Kaori-Chani] A client's commands since a reset: those whose frame showed a moving player and how
+// far behind the newest snapshot, and those with two or more, how far apart and off by one value;
+// and those that told of one, the players told apart, in all and at the most, the commands past
+// the byte's reach, and the most any player is off as told.
 struct SnapDrawnStats
 {
-	unsigned int	fills, shared, told, clamped, own, ownMax;
+	unsigned int	shown, shared, told, clamped, own, ownMax;
 	double			behindSum, apartSum, apartMax, offMax, toldOffMax;
 };
 
 void ComputeDrawnCount(SnapDrawnStats& s, const SnapDrawnFit& fit, int newestTic);
 
-// [Kaori-Chani] What a command tells against the players its fill drew, read back as the server
+// [Kaori-Chani] What a command tells against the players its frame showed, read back as the server
 // reads it; nothing with none moving and none told apart.
 void ComputeDrawnCountTold(SnapDrawnStats& s, const SnapDrawnEntry* e, unsigned int count,
 	int echoTic, const SnapDrawnTold& told);

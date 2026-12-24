@@ -1089,12 +1089,22 @@ extrapolated, so it is placed by the server's clock. Remote players are not extr
 smoothed from arrival, deliberately: a client's shot should meet its target where it was drawn, and
 drawing an early record later than it arrived would only put that further back. The smoothing still
 draws a player between records, so at level 3 each move command tells the server which tic, to a
-sixteenth, its last fill drew the players on (`DrawnTics`), and unlagged rewinds them there
+sixteenth, the last frame before it showed the players on (`DrawnTics`), and unlagged rewinds them
+there
 (`UNLAGGED_DrawnTic`) by the places the snapshots held rather than by its own slots. That is one
 byte for all of them, the tic that suits those moving best, then a count, and the number and byte of
 each player it would put off, as one who starts from rest beside a runner: so every player a shot
 can meet is where the shooter saw them, whoever it was aimed at. Below level 3 a client tells 0 and
-is rewound to the slot of the tic it answers. Unlagged rewinds only players and sector planes
+is rewound to the slot of the tic it answers. The shooter saw themselves in that frame too, part of
+a tic back, or more than one with the game thread on, so a byte tells how long before the command it
+was drawn, and the server starts the shot that far back along the shooter's own places
+(`UNLAGGED_NoteCommand`, `ComputeOwnShift`), kept by command, as jitter lands two in a tic. Two tics
+are the most, and a teleport or a spawn forgets the places before it. A missile leaves from the
+shooter's body and is aimed from there (`ALF_MISSILEAIM`), a script's own traces and holds leave the
+shooter where they stand, and with unlagged off, by the server's setting or the client's, none of
+this is done. A client traces its own shot from and against the same places
+(`RewindShownPlayers`), so the puffs and decals it predicts are the server's. Unlagged rewinds only
+players and sector planes
 (`UNLAGGED_Reconcile`), the planes always by that slot, so this does not reach monsters.
 
 **Motion without velocity stays stepped.** 84-90% of held-moving ghosts carry no wire velocity -

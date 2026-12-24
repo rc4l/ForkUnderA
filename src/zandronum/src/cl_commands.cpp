@@ -64,6 +64,7 @@
 #include "network_enums.h"
 #include "features/net-protocol/testfaults.h"   // [rc4l] fua_debug_unlagged_ticoffset
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] DrawnTics
+#include "unlagged.h"	// [Kaori-Chani] UNLAGGED_NoteCommand
 #include "p_acs.h"
 #include "v_video.h"
 // [MGOOOOOO] Predicate for when the full 32-bit button set must be transmitted.
@@ -320,9 +321,10 @@ static CLIENT_MOVE_COMMAND_s clientcommand_CreateMoveCommand( void )
 	moveCMD.ulGametic = gametic;
 	// [rc4l] features/net-protocol: less fua_debug_unlagged_ticoffset, which proves unlaggedhit fails on a screen behind.
 	moveCMD.ulServerGametic = zx::netprotocol::ReportedServerTic( CLIENT_GetLatestServerGametic( ) + CLIENT_GetServerGameticOffset( ));
-	// [Kaori-Chani] Back from the true tic, so the test's offset still puts the server behind.
+	// [Kaori-Chani] Back from the true tic, so the test's offset still puts the server behind; and
+	// the shooter's own place, which the server notes as it runs the command.
 	moveCMD.drawnTics = zx::netsnapshot::DrawnTics( CLIENT_GetLatestServerGametic( )
-		+ CLIENT_GetServerGameticOffset( ));
+		+ CLIENT_GetServerGameticOffset( ), UNLAGGED_NoteCommand( &players[consoleplayer] ));
 	moveCMD.cmd = players[consoleplayer].cmd;
 
 	// [BB] If we think that we can't move, don't even try to tell the server that we

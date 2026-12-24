@@ -1296,10 +1296,10 @@ on the server as the wire rounds it (`PlayerPastAt`) and on a client as it came
   of the same tic, whose landing stands.
 - `ComputePastAt`: the place at a tic in sixteenths (`SNAP_DRAWN_STEPS`), between two snapshots' as
   the smoothing draws it; a teleport, or a step past its snap distance, is the later's at once.
-- `ComputeDrawnPlace`: the tic a mirror's place falls on along that path, within `SNAP_DRAWN_BACK`
+- `ComputeDrawnPlace`: the tic a shown place falls on along that path, within `SNAP_DRAWN_BACK`
   (8) of the newest, and how far the player moved a tic, 0 for one who stood.
-- `ComputeDrawnFit`: the one tic a fill's moving players are taken as drawn on, that which puts them
-  the fewest units off in all, how far apart theirs were and the most units it puts any off.
+- `ComputeDrawnFit`: the one tic a frame's moving players are taken as drawn on, that which puts
+  them the fewest units off in all, how far apart theirs were and the most units it puts any off.
 - `ComputeDrawnByte`, `ComputeDrawnBehind`: the byte a move command tells it in, one more than the
   sixteenths back from the tic the command answers, 0 to `SNAP_DRAWN_MOST` (254), 15.9 tics. 0 tells
   nothing. It is told from the echo alone, not from the tic's first fill: under jitter a later fill
@@ -1310,14 +1310,22 @@ on the server as the wire rounds it (`PlayerPastAt`) and on a client as it came
   into view after it.
 - `ComputeDrawnToldOf`, `ComputeDrawnOwn`: the byte that tells of a player, and how many have their
   own.
-- `WriteDrawnTold`, `ReadDrawnTold`, `ComputeDrawnKeep`: the same on the wire, a count and two bytes
-  a player after the first byte. A server reads every entry the count announces and leaves out a
-  number past the players, one it already has, the shooter's own and a byte that tells nothing.
+- `WriteDrawnTold`, `ReadDrawnTold`, `ComputeDrawnKeep`: the same on the wire, the frame's byte, a
+  count and two bytes a player after the first byte. A server reads every entry the count announces
+  and leaves out a number past the players, one it already has, the shooter's own and a byte that
+  tells nothing.
+- `ComputeOwnReset`, `ComputeOwnNote`, `ComputeOwnReach`: the shooter's own places before each of
+  their last `SNAP_OWN_PLACES` (3) commands (`SnapOwnPast`), which client and server note alike, by
+  command and not by tic, as commands may land two to a tic; and how far back they reach, 0 after a
+  teleport or a spawn, two tics (`SNAP_OWN_MOST`) at most.
+- `ComputeOwnByte`, `ComputeOwnTaken`: the byte a command tells of how long before it its last frame
+  was drawn, in sixteenths of a tic, and as a server takes it.
+- `ComputeOwnShift`: from the shooter's newest place to the one that frame showed them at.
 - `ComputeFrameBack`: the tics from a frame drawn partway through its tic to a command's start.
 - `ComputeDrawnTakes`: whether what a command tells is the server's to take, all of it over the last
   one's, one with the last command's tic included.
-- `ComputeDrawnCount`, `ComputeDrawnCountTold`, `ComputeDrawnText`: what `fua_csnap_drawn` prints, a
-  fill's fit and then what each command tells, read back as the server reads it.
+- `ComputeDrawnCount`, `ComputeDrawnCountTold`, `ComputeDrawnText`: what `fua_csnap_drawn` prints,
+  each command's fit and then what it tells, read back as the server reads it.
 
 The teleport (`computation/teleport_compute.h`):
 
@@ -1358,12 +1366,12 @@ both.
 `fua_csnap_ghostinfo [n | class]` prints what the client holds for the nearest ghosts, or for every
 ghost of one class.
 
-`fua_csnap_drawn [reset]` prints how far behind the newest snapshot the fills drew the players, and,
-where two or more moved, how far apart theirs were and the most units one value put any of them off:
-one who starts from rest is drawn from up to four tics back, where a steady runner is not. Then the
-move commands that told of one: how many players they told apart, on average and at the most, those
-with a tic past the byte's reach, and the most units any player stood off as told, as the server
-reads it.
+`fua_csnap_drawn [reset]` prints how far behind the newest snapshot the last frame before each move
+command drew the players, and, where two or more moved, how far apart theirs were and the most units
+one value put any of them off: one who starts from rest is drawn from up to four tics back, where a
+steady runner is not. Then the move commands that told of one: how many players they told apart, on
+average and at the most, those with a tic past the byte's reach, and the most units any player stood
+off as told, as the server reads it.
 
 ## Rules that must hold
 
@@ -1393,7 +1401,7 @@ reads it.
 ## Engine hooks
 
 The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
-Twenty-two files call this header:
+Twenty-seven files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `GhostFillTaken` after its actor
   walk, `GhostPoseFrame` as its frame pose source, and `MirrorPlayerNum` in the sprite path for a
   player mirror's skin.
@@ -1428,12 +1436,16 @@ Twenty-two files call this header:
   tracer's, which pass only a mirror with a legacy copy.
 - `features/gamecopy/gamecopy.cpp`: `NoteShownFrame` and `NoteShownPlayer` in `NoteShownPlayers`,
   which each frame's start hands the places it shows every player at, the local one too.
-- `cl_commands.cpp`: `DrawnTics` in each move command, the tics the last fill drew the players on
-  (`ghost_NoteDrawn`, taken from the mirrors once they are posed), back from the server tic the
-  command answers, kept with the command for its backups and written by `WriteDrawnTold`.
+- `cl_commands.cpp`: `DrawnTics` in each move command, the tics the last frame before it showed the
+  players on (`ghost_ListShown`; from the mirrors where no frame was drawn in `SNAP_DRAWN_BACK`
+  tics), back from the server tic the command answers, and how long before it that frame was, kept
+  with the command for its backups and written by `WriteDrawnTold`.
 - `sv_main.cpp`: `ReadDrawnTold` in `ClientMoveCommand`, and `ComputeDrawnTakes` in its `process`,
   which keeps them beside the tic. `unlagged.cpp`: `ComputeDrawnToldOf` and `ComputeDrawnBehind` in
-  `UNLAGGED_DrawnTic`, which reads each player's tic from them.
+  `UNLAGGED_DrawnTic`, which reads each player's tic from them; `ComputeOwnNote` and
+  `ComputeOwnShift`, by which a shot starts where the shooter's screen showed them; and
+  `RewindShownPlayers`, `RestoreShownPlayers`, `RewoundOffset` and `ToldOwnBack` around a client's
+  own trace, which so meets what the server's will.
 - `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands
   `fua_unlagged_report` the hit's snapshot id, `DrawnPlayerActor`, by which the report places
   the other players, and `ShownAtCommand`, where the last frame before the shot's command did;
@@ -1547,7 +1559,8 @@ The ten units are GoogleTest files under the 100% line gate:
   past either end and through the wrap; a teleport and a far step landing; the tic a drawn place
   falls on, for a runner, one standing, one starting and one just landed; a fill's one tic; the byte
   at each end; a client's drawing told and rewound to within half a step; and who is told apart, a
-  starter beside a runner, and one who stopped, landed or came into view.
+  starter beside a runner, and one who stopped, landed or came into view; and the shooter's own
+  place at each step back, one teleported, and the frame's byte at each end.
 - `drawntic_wire_nettest.cpp`: what a move command tells on the wire, a bad entry of each kind left
   out with the rest in place, the most a count can say, and a packet cut off at each byte.
 - `weaponjump_wire_nettest.cpp`: a told jump's command, its bytes, every state a word can name and a

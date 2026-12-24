@@ -207,6 +207,56 @@ bool ComputeDrawnTakes(unsigned int echoTic, int lastTic)
 	return echoTic == (unsigned int)lastTic;
 }
 
+void ComputeOwnReset(SnapOwnPast& p)
+{
+	p.count = 0;
+}
+
+void ComputeOwnNote(SnapOwnPast& p, const fixed_t at[3])
+{
+	for (int k = SNAP_OWN_PLACES - 1; k > 0; --k)
+		for (int a = 0; a < 3; ++a)
+			p.at[k][a] = p.at[k - 1][a];
+	for (int a = 0; a < 3; ++a)
+		p.at[0][a] = at[a];
+	p.count = (p.count < SNAP_OWN_PLACES) ? p.count + 1 : SNAP_OWN_PLACES;
+}
+
+int ComputeOwnReach(const SnapOwnPast& p)
+{
+	return (p.count > 1) ? (p.count - 1) * SNAP_DRAWN_STEPS : 0;
+}
+
+BYTE ComputeOwnByte(fixed_t back, int reach)
+{
+	const double steps = floor((double)back / 65536.0 * (double)SNAP_DRAWN_STEPS + 0.5);
+	return (BYTE)((steps < 0.0) ? 0 : ((steps > (double)reach) ? reach : (int)steps));
+}
+
+BYTE ComputeOwnTaken(int told)
+{
+	return (BYTE)((told < 0) ? 0 : ((told > SNAP_OWN_MOST) ? SNAP_OWN_MOST : told));
+}
+
+bool ComputeOwnShift(const SnapOwnPast& p, int steps, fixed_t by[3])
+{
+	const int reach = ComputeOwnReach(p);
+	const int back = (steps < reach) ? steps : reach;
+	if (back <= 0)
+		return false;
+	const int whole = back / SNAP_DRAWN_STEPS, part = back % SNAP_DRAWN_STEPS;
+	const double f = (double)part / (double)SNAP_DRAWN_STEPS;
+	const fixed_t* const from = p.at[whole];
+	const fixed_t* const to = p.at[(part != 0) ? whole + 1 : whole];
+	bool bMoves = false;
+	for (int a = 0; a < 3; ++a)
+	{
+		by[a] = (from[a] - p.at[0][a]) + (fixed_t)(((double)to[a] - (double)from[a]) * f);
+		bMoves = bMoves || (by[a] != 0);
+	}
+	return bMoves;
+}
+
 // [Kaori-Chani] The units between where a player was drawn and where their history has them on the
 // tic a byte tells; -1 where it doesn't reach.
 static double drawn_ToldOff(const SnapDrawnEntry& e, int echoTic, BYTE told)
@@ -265,7 +315,7 @@ bool ComputeDrawnKeep(SnapDrawnTold& t, int shooter, int player, int told)
 
 void ComputeDrawnCount(SnapDrawnStats& s, const SnapDrawnFit& fit, int newestTic)
 {
-	++s.fills;
+	++s.shown;
 	s.behindSum += (double)newestTic - fit.tic;
 	if (fit.movers < 2)
 		return;
@@ -301,11 +351,11 @@ void ComputeDrawnCountTold(SnapDrawnStats& s, const SnapDrawnEntry* e, unsigned 
 
 void ComputeDrawnText(const SnapDrawnStats& s, char* text, unsigned int size)
 {
-	snprintf(text, size, "drawn players: %u fills with one moving, %.3f tics behind the newest"
+	snprintf(text, size, "drawn players: %u commands with one moving, %.3f tics behind the newest"
 		" snapshot on average | %u with two or more, %.3f tics apart on average and %.3f at most,"
 		" one value %.2f u off at most | %u commands told it, with %.3f players told apart on"
-		" average and %u at most, %u past the byte's reach, %.2f u off at most as told", s.fills,
-		s.fills ? s.behindSum / s.fills : 0.0, s.shared, s.shared ? s.apartSum / s.shared : 0.0,
+		" average and %u at most, %u past the byte's reach, %.2f u off at most as told", s.shown,
+		s.shown ? s.behindSum / s.shown : 0.0, s.shared, s.shared ? s.apartSum / s.shared : 0.0,
 		s.apartMax, s.offMax, s.told, s.told ? (double)s.own / s.told : 0.0, s.ownMax, s.clamped,
 		s.toldOffMax);
 }

@@ -257,7 +257,8 @@ struct FWeaponBobIn
 FWeaponBobIn P_WeaponBobInputs (player_t *player);
 // [rc4l] P_BobWeapon from its inputs, stepping its smoothing once a frame.
 void WeaponBobFrom (const FWeaponBobIn &in, fixed_t *x, fixed_t *y);
-angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget = NULL);
+// [Kaori-Chani] `flags` as P_AimLineAttack takes them, ALF_MISSILEAIM for a missile's.
+angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget = NULL, int flags = 0);
 void P_GunShot (AActor *mo, bool accurate, const PClass *pufftype, angle_t pitch);
 
 void DoReadyWeapon(AActor * self);
