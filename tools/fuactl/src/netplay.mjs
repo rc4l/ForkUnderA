@@ -15,6 +15,10 @@ export const NETPLAY_GAME_PORT = 10820;
 export const SNAP_SERVER_CVARS = { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 2 };
 // [Doruk-Aksoy] The server cvars that run the legacy commands alone, the snapshot netcode off.
 export const LEGACY_SERVER_CVARS = { fua_snap: 0, fua_snap_send: 0, fua_snap_nolegacy: 0 };
+// [Kaori-Chani] Whether a config's server runs snapshot level 3, its level a string under --matrix,
+// which lays it on a legacy config too, whose snapshot stays off.
+export const atLevel3 = (config) => Number(config?.serverCvars?.fua_snap_nolegacy) === 3
+  && Number(config.serverCvars.fua_snap ?? 1) !== 0;
 
 // [Doruk-Aksoy] The game port a netgame on bridge port `port` hosts on, 3000 above it as the defaults are, so sets on different bridge ports never share one.
 export function gamePortFor(port) {

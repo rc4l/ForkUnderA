@@ -199,6 +199,82 @@ bool BuildDerivedWallLights(const seg_t *seg, DerivedWallLight out[3], FColormap
 	return true;
 }
 
+// [rc4l] The ORIGINAL sectors, which is what GL aligns against.
+//
+// GLWall::Process works from realfront/realback -- &sectors[sectornum] -- and not from the
+// sectors it was handed, because those can be the substituted copies a fake floor or a
+// transfer-heights sector puts in their place. Their PLANES agree; their texture Z does not have
+// to, and texture Z is the whole of alignment.
+bool WallTextureTopNow(const seg_t *seg, int renderType, float th, float rowOfs, float &texTop)
+{
+	const sector_t *rf = &sectors[WallFront(seg)->sectornum];
+	const sector_t *rb = seg->backsector ? &sectors[WallBack(seg)->sectornum] : NULL;
+	const int lineFlags = seg->linedef->rc.flags;
+	const bool twoSidedMid = (renderType == RENDERWALL_M2S || renderType == RENDERWALL_M2SNF);
+
+	bool pegged = false;
+	float refCeil = 0.f, refFloor = 0.f, vOffset = 0.f;
+	if (renderType == RENDERWALL_TOP)
+	{
+		if (rb == NULL) return false;
+		pegged = (lineFlags & ML_DONTPEGTOP) == 0;
+		refCeil = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::ceiling));
+		refFloor = FIXED2FLOAT(rb->rc.GetPlaneTexZ(sector_t::ceiling));
+	}
+	else if (renderType == RENDERWALL_BOTTOM)
+	{
+		if (rb == NULL) return false;
+		pegged = (lineFlags & ML_DONTPEGBOTTOM) != 0;
+		refCeil = FIXED2FLOAT(rb->rc.GetPlaneTexZ(sector_t::floor));
+		refFloor = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::floor));
+		// [rc4l] The lower texture's extra term, which no other part has: a pegged lower continues
+		// the picture down from the wall above it, so its reference reaches to the front sector's
+		// ceiling -- and under sky on both sides, to the back sector's.
+		const bool bothSky = rf->rc.GetTexture(sector_t::ceiling) == skyflatnum &&
+			rb->rc.GetTexture(sector_t::ceiling) == skyflatnum;
+		vOffset = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::floor) -
+			(bothSky ? rb->rc.GetPlaneTexZ(sector_t::ceiling) : rf->rc.GetPlaneTexZ(sector_t::ceiling)));
+	}
+	else if (twoSidedMid)
+	{
+		// [rc4l] A two-sided middle is not pegged the way the other parts are: DoMidTexture places it
+		// directly, from the higher floor upward when unpegged-bottom and from the lower ceiling
+		// downward otherwise, and clips it to the opening. It writes a texturebottom/texturetop pair
+		// rather than going through DoTexture at all.
+		pegged = false;
+		if (lineFlags & ML_DONTPEGBOTTOM)
+		{
+			const float bottomRef = FIXED2FLOAT(MAX(rf->rc.GetPlaneTexZ(sector_t::floor),
+				rb->rc.GetPlaneTexZ(sector_t::floor)));
+			refCeil = bottomRef + th;
+			refFloor = bottomRef;
+		}
+		else
+		{
+			refCeil = FIXED2FLOAT(MIN(rf->rc.GetPlaneTexZ(sector_t::ceiling),
+				rb->rc.GetPlaneTexZ(sector_t::ceiling)));
+			refFloor = refCeil - th;
+		}
+	}
+	else   // one-sided middle
+	{
+		pegged = (lineFlags & ML_DONTPEGBOTTOM) != 0;
+		refCeil = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::ceiling));
+		refFloor = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::floor));
+	}
+	texTop = ComputeTextureTop(refCeil, refFloor, th, pegged, rowOfs, vOffset);
+	return true;
+}
+
+void WallPlaneHeights(const seg_t *seg, float h[4])
+{
+	const vertex_t *lv1 = seg->linedef->v1;
+	if (seg->sidedef != seg->linedef->sidedef[0]) lv1 = seg->linedef->v2;
+	WallHeights w;
+	HeightsAt(seg, lv1->rc.x, lv1->rc.y, w);
+	h[0] = w.frontFloor; h[1] = w.frontCeiling; h[2] = w.backFloor; h[3] = w.backCeiling;
+}
+
 bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out, bool mirrorFace)
 {
 	if (seg == NULL || seg->sidedef == NULL || seg->linedef == NULL ||
@@ -283,71 +359,13 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 	const float th = (float)tci.mRenderHeight;
 	if (th == 0.f) { g_fbNoTexture++; g_fellBack++; return false; }
 
-	// [rc4l] The ORIGINAL sectors, which is what GL aligns against.
-	//
-	// GLWall::Process works from realfront/realback -- &sectors[sectornum] -- and not from the
-	// sectors it was handed, because those can be the substituted copies a fake floor or a
-	// transfer-heights sector puts in their place. Their PLANES agree; their texture Z does not have
-	// to, and texture Z is the whole of alignment.
+	const float rowOfs = FIXED2FLOAT(tci.RowOffset(
+		seg->sidedef->rc.GetTextureYOffset((side_t::ETexpart)texpos)));
+	float texTop = 0.f;
+	if (!WallTextureTopNow(seg, renderType, th, rowOfs, texTop)) { g_fbNoSpan++; g_fellBack++; return false; }
 	const sector_t *rf = &sectors[WallFront(seg)->sectornum];
 	const sector_t *rb = seg->backsector ? &sectors[WallBack(seg)->sectornum] : NULL;
 	const int lineFlags = seg->linedef->rc.flags;
-
-	bool pegged = false;
-	float refCeil = 0.f, refFloor = 0.f, vOffset = 0.f;
-	if (renderType == RENDERWALL_TOP)
-	{
-		if (rb == NULL) { g_fbNoSpan++; g_fellBack++; return false; }
-		pegged = (lineFlags & ML_DONTPEGTOP) == 0;
-		refCeil = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::ceiling));
-		refFloor = FIXED2FLOAT(rb->rc.GetPlaneTexZ(sector_t::ceiling));
-	}
-	else if (renderType == RENDERWALL_BOTTOM)
-	{
-		if (rb == NULL) { g_fbNoSpan++; g_fellBack++; return false; }
-		pegged = (lineFlags & ML_DONTPEGBOTTOM) != 0;
-		refCeil = FIXED2FLOAT(rb->rc.GetPlaneTexZ(sector_t::floor));
-		refFloor = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::floor));
-		// [rc4l] The lower texture's extra term, which no other part has: a pegged lower continues
-		// the picture down from the wall above it, so its reference reaches to the front sector's
-		// ceiling -- and under sky on both sides, to the back sector's.
-		const bool bothSky = rf->rc.GetTexture(sector_t::ceiling) == skyflatnum &&
-			rb->rc.GetTexture(sector_t::ceiling) == skyflatnum;
-		vOffset = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::floor) -
-			(bothSky ? rb->rc.GetPlaneTexZ(sector_t::ceiling) : rf->rc.GetPlaneTexZ(sector_t::ceiling)));
-	}
-	else if (twoSidedMid)
-	{
-		// [rc4l] A two-sided middle is not pegged the way the other parts are: DoMidTexture places it
-		// directly, from the higher floor upward when unpegged-bottom and from the lower ceiling
-		// downward otherwise, and clips it to the opening. It writes a texturebottom/texturetop pair
-		// rather than going through DoTexture at all.
-		pegged = false;
-		if (lineFlags & ML_DONTPEGBOTTOM)
-		{
-			const float bottomRef = FIXED2FLOAT(MAX(rf->rc.GetPlaneTexZ(sector_t::floor),
-				rb->rc.GetPlaneTexZ(sector_t::floor)));
-			refCeil = bottomRef + th;
-			refFloor = bottomRef;
-		}
-		else
-		{
-			refCeil = FIXED2FLOAT(MIN(rf->rc.GetPlaneTexZ(sector_t::ceiling),
-				rb->rc.GetPlaneTexZ(sector_t::ceiling)));
-			refFloor = refCeil - th;
-		}
-	}
-	else   // one-sided middle
-	{
-		pegged = (lineFlags & ML_DONTPEGBOTTOM) != 0;
-		refCeil = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::ceiling));
-		refFloor = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::floor));
-	}
-
-	const float rowOfs = FIXED2FLOAT(tci.RowOffset(
-		seg->sidedef->rc.GetTextureYOffset((side_t::ETexpart)texpos)));
-	const float texTop = ComputeTextureTop(refCeil, refFloor, th, pegged, rowOfs, vOffset);
-
 	// Both ends, so a slope stays a slope. Evaluated at the LINE's vertices rather than the seg's,
 	// because that is the span GL draws -- see the fracleft note below.
 	const vertex_t *lv1 = seg->linedef->v1, *lv2 = seg->linedef->v2;
@@ -464,6 +482,11 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 	out.baseTex = TexMan.ByIndex((gapTex.isValid() ? gapTex : seg->sidedef->rc.GetTexture((side_t::ETexpart)texpos)).GetIndex());
 	if (out.baseTex == NULL || ((FTexture *)out.baseTex)->Name.Len() == 0)
 		out.baseTex = (mat != NULL) ? (const void *)zx::materials::MaterialTexture(mat) : NULL;
+	out.texTop = texTop;
+	out.texHeight = th;
+	out.rowOffset = rowOfs;
+	out.vShifted = fua_surface_vshift && !twoSidedMid && !canvas;
+	out.canvas = canvas;
 	out.valid = true;
 	g_derived++;
 	return true;

@@ -7,7 +7,7 @@ namespace zx { namespace hwrender {
 
 const char *ComputeLevelBufferName(int buffer)
 {
-	static const char *const kNames[kLevelBuffers] = { "Pieces", "StackVis", "DynData", "ModelGeo", "SectorLight", "FlatHeights" };
+	static const char *const kNames[kLevelBuffers] = { "Pieces", "StackVis", "DynData", "ModelGeo", "SectorLight", "Lifts" };
 	return buffer >= 0 && buffer < kLevelBuffers ? kNames[buffer] : nullptr;
 }
 

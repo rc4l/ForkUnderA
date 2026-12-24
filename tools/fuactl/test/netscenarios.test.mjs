@@ -81,6 +81,19 @@ const aimAt = (who, extra = {}) => ({ who, yaw: who === TARGET ? 0 : 180,
 const both = (target = {}, second = {}, rest = {}) =>
   judgeUnlagged("x", { aims: [aimAt(TARGET, target), aimAt(SECOND, second)], ...rest });
 
+test("unlaggedhit judges as level 3 what runs it, under the gate's --matrix too", async () => {
+  const { CONFIGS } = await import("../scenarios/unlaggedhit.mjs");
+  const { atLevel3 } = await import("../src/netplay.mjs");
+  const { matrixSets, withEverySideCvars } = await import("../src/template.mjs");
+  const [set] = matrixSets("fua_snap_nolegacy=3");
+  for (const configs of [CONFIGS, withEverySideCvars({ configs: CONFIGS }, set).configs]) {
+    for (const c of configs) assert.equal(atLevel3(c), c.name.startsWith("snap3"), c.name);
+  }
+  assert.equal(atLevel3({ serverCvars: { fua_snap_nolegacy: "2" } }), false);
+  assert.equal(atLevel3({ serverCvars: { fua_snap_nolegacy: 3 } }), true, "the default is on");
+  assert.equal(atLevel3({}), false);
+});
+
 test("unlaggedhit passes close shots on both sides and fails each thing that breaks it", () => {
   const ok = both();
   assert.equal(ok.failed, 0);
