@@ -144,7 +144,7 @@ Hit HitOf(const FTraceResults &res, const Fixed3 &dir)
 {
 	RawHit r = {};
 	r.type = res.HitType;
-	r.actor = res.HitType == TRACE_HitActor && res.Actor != NULL ? acshandles::HandleFor(res.Actor) : 0;
+	r.actor = res.HitType == TRACE_HitActor && res.Actor != NULL ? acshandles::RefFor(res.Actor) : 0;
 	r.pos = Fixed3{ zx::raw(res.X), zx::raw(res.Y), zx::raw(res.Z) };
 	r.dir = dir;
 	r.distance = zx::raw(res.Distance);

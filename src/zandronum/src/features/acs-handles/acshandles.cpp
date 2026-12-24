@@ -25,10 +25,16 @@ extern int SaveVersion;
 
 namespace zx { namespace acshandles {
 
-namespace {
+namespace detail {
 
 // [Doruk-Aksoy] This machine's table: a server's for its scripts, a client's for its CLIENTSIDE ones.
 HandleTable g_table;
+
+} // namespace detail
+
+namespace {
+
+using detail::g_table;
 
 const DWORD kChunkId = MAKE_ID('f', 'h', 'N', 'd');
 
@@ -106,11 +112,6 @@ int32_t HandleFor(AActor *actor)
 		actor->fua_handleSlot = slot;
 	}
 	return g_table.HandleOf(actor->fua_handleSlot);
-}
-
-AActor *ActorOf(int32_t handle)
-{
-	return const_cast<AActor *>(static_cast<const AActor *>(g_table.Resolve(handle)));
 }
 
 void ReleaseActor(AActor *actor)

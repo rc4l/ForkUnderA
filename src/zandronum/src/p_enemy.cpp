@@ -84,6 +84,7 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"	// [Doruk-Aksoy] FUA_EFFECT records' countdowns and deaths
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Start
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] TidMatch
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
@@ -1605,6 +1606,8 @@ AActor *LookForTIDInBlock (AActor *lookee, int index, void *extparams)
 	FBlockNode *block;
 	AActor *link;
 	AActor *other;
+	// [Doruk-Aksoy] features/actor-refs: TIDtoHate may be a reference, resolved once a block.
+	const zx::actorrefs::TidMatch hate (lookee->TIDtoHate);
 	
 	for (block = blocklinks[index]; block != NULL; block = block->NextActor)
 	{
@@ -1622,11 +1625,11 @@ AActor *LookForTIDInBlock (AActor *lookee, int index, void *extparams)
 		if (link->flags2 & MF2_DORMANT)
 			continue;			// don't target dormant things
 
-		if (link->tid == lookee->TIDtoHate)
+		if (hate.Matches (link))
 		{
 			other = link;
 		}
-		else if (link->target != NULL && link->target->tid == lookee->TIDtoHate)
+		else if (hate.Matches (link->target))
 		{
 			other = link->target;
 			if (!(other->flags & MF_SHOOTABLE) ||

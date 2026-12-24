@@ -78,6 +78,7 @@
 #include "features/line-specials/computation/automap_compute.h"   // [Doruk-Aksoy] automap flags and styles
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the glow specials
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, TidMatch
 
 #define FUNC(a) static int a (line_t *ln, AActor *it, bool backSide, \
 	int arg0, int arg1, int arg2, int arg3, int arg4)
@@ -1129,7 +1130,7 @@ FUNC(LS_Thing_ChangeTID)
 		if (it != NULL && !(it->ObjectFlags & OF_EuthanizeMe))
 		{
 			it->RemoveFromHash ();
-			it->tid = arg1;
+			it->tid = zx::actorrefs::GivenTid (arg1, "Thing_ChangeTID");
 			it->AddToHash ();
 
 			// [BB] Notify the clients about the TID change.
@@ -1151,7 +1152,7 @@ FUNC(LS_Thing_ChangeTID)
 			if (!(actor->ObjectFlags & OF_EuthanizeMe))
 			{
 				actor->RemoveFromHash ();
-				actor->tid = arg1;
+				actor->tid = zx::actorrefs::GivenTid (arg1, "Thing_ChangeTID");
 				actor->AddToHash ();
 
 				// [BB] Notify the clients about the TID change.
@@ -1481,6 +1482,8 @@ FUNC(LS_Thing_Hate)
 			}
 		}
 	}
+	// [Doruk-Aksoy] features/actor-refs: the hatee may be a reference, resolved once for every hater.
+	const zx::actorrefs::TidMatch hateMatch (arg1);
 	while (hater != NULL)
 	{
 		// Can't hate if can't attack.
@@ -1498,11 +1501,11 @@ FUNC(LS_Thing_Hate)
 				// lastenemy fields.
 				if (arg1 != 0)
 				{
-					if (hater->target != NULL && hater->target->tid != arg1)
+					if (hater->target != NULL && !hateMatch.Matches (hater->target))
 					{
 						hater->target = NULL;
 					}
-					if (hater->lastenemy != NULL && hater->lastenemy->tid != arg1)
+					if (hater->lastenemy != NULL && !hateMatch.Matches (hater->lastenemy))
 					{
 						hater->lastenemy = NULL;
 					}

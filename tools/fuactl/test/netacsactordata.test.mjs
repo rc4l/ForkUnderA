@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STEPS, LATE, DEFAULT, judgeMachine, buildNetActorDataPk3 } from "../scenarios/netacsactordata.mjs";
+import { refOf } from "../scenarios/acshandles.mjs";
 
 // [Doruk-Aksoy] Script 1's log as acsactordata wants it, with the full barrel's one warning.
-const d1 = `d1 1 3 3 1 -9 0 1 4 1 21 21 0 0 64 0 1 9 5 0\nfua_SetActorData: a ExplosiveBarrel already carries 64 keys, so "k64" was not set.`;
+const d1 = `d1 1 3 3 1 -9 0 1 4 1 ${refOf(21)} ${refOf(21)} 0 0 64 0 1 9 5 0\nfua_SetActorData: a ExplosiveBarrel already carries 64 keys, so "k64" was not set.`;
 // [Doruk-Aksoy] Script 7's log on each side: the probe's key, the client-side-only probe's and the gun's.
 const d7 = { server: "d7 21 -7 5", player: "d7 -7 4 5", observer: "d7 -7 4 -7" };
 

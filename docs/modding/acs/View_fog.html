@@ -118,7 +118,7 @@ camera actor.</li>
 back to the player, and the console says so once.</li>
 </ul>
 </li>
-<li><code>centreTid</code>: the actor for <code>FUA_FOG_ACTOR</code>; ignored otherwise.</li>
+<li><code>centreTid</code>: the actor for <code>FUA_FOG_ACTOR</code>; ignored otherwise. An <a href="Actor_handles.html#actor-references">actor reference</a> works offline and in a <code>CLIENTSIDE</code> script, but names an actor on one machine only, so a server refuses one (returning 0, with a console warning once a map): give the centre a TID there.</li>
 <li><code>curve</code>: how the fog thickens from <code>start</code> to <code>end</code>. Default <code>FUA_FOG_SMOOTH</code>.
 <ul>
 <li><code>FUA_FOG_SMOOTH</code>: eased at both ends.</li>

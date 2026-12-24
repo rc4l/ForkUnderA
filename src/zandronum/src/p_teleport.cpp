@@ -48,6 +48,7 @@
 #include "d_player.h"
 #include "a_artifacts.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] TidMatch
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] reversed gravity
 
 #define FUDGEFACTOR		10
@@ -848,6 +849,8 @@ bool EV_TeleportSector (int tag, int source_tid, int dest_tid, bool fog, int gro
 	}
 
 	bool didSomething = false;
+	// [Doruk-Aksoy] features/actor-refs: the group may be a reference, resolved once for every sector.
+	const zx::actorrefs::TidMatch group (group_tid);
 	bool floorz = !destOrigin->IsKindOf (PClass::FindClass("TeleportDest2"));
 	int secnum;
 
@@ -864,7 +867,7 @@ bool EV_TeleportSector (int tag, int source_tid, int dest_tid, bool fog, int gro
 			msecnode_t *next = node->m_snext;
 
 			// possibly limit actors by group
-			if (actor != NULL && (group_tid == 0 || actor->tid == group_tid))
+			if (actor != NULL && (group_tid == 0 || group.Matches (actor)))
 			{
 				didSomething |= DoGroupForOne (actor, sourceOrigin, destOrigin, floorz, fog);
 			}

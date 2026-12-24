@@ -11,6 +11,6 @@ monster's TID cost milliseconds.
 - Lookups are exact: the bucket depends only on the TID, and an actor joins its chain at the head as before, so
   actors sharing a TID keep one chain in the same order and every `FActorIterator` walk returns the same actors in
   the same order. Only unrelated TIDs between them are gone.
-- `computation/tidhash_compute.*`: the size and `ComputeTidBucket`.
+- `computation/tidhash_compute.h`: the size and `ComputeTidBucket`, inline since every TID lookup runs it.
 - Hooks: `actor.h` (`AActor::TIDHash`, `AActor::TIDHASH`, `FActorIterator::Next`), `p_mobj.cpp` (`AActor::TIDHash`,
   `P_IsTIDUsed`).
