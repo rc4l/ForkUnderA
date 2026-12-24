@@ -485,14 +485,14 @@ FlatChange ComputeFlatChange(bool stored, const FlatStamp &baked, const FlatStam
 	return sameShade ? kFlatSame : kFlatReshade;
 }
 
-bool ComputeFlatLifts(const FlatStamp &baked, const FlatStamp &now)
+bool ComputeFlatLifts(const FlatStamp &baked, const FlatStamp &now, bool away)
 {
-	return baked.pa == 0 && baked.pb == 0 && now.pa == 0 && now.pb == 0 && baked.pc == now.pc && baked.pc != 0 && baked.pd != now.pd;
+	return baked.pa == 0 && baked.pb == 0 && now.pa == 0 && now.pb == 0 && baked.pc == now.pc && baked.pc != 0 && (baked.pd != now.pd || away);
 }
 
-FlatChange ComputeFlatChangeLifted(bool stored, const FlatStamp &baked, const FlatStamp &now, bool scrolled, bool liftable, bool &lifted)
+FlatChange ComputeFlatChangeLifted(bool stored, const FlatStamp &baked, const FlatStamp &now, bool scrolled, bool liftable, bool away, bool &lifted)
 {
-	lifted = stored && liftable && ComputeFlatLifts(baked, now);
+	lifted = stored && liftable && ComputeFlatLifts(baked, now, away);
 	if (!lifted) return ComputeFlatChange(stored, baked, now, scrolled);
 	FlatStamp level = now;
 	level.pd = baked.pd;

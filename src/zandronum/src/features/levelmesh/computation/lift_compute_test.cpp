@@ -77,6 +77,28 @@ TEST(LiftCompute, TheTableListsOnlyWhatChangedAndSendsWholeWhenOwed)
 	EXPECT_EQ(ComputeAllocLift(t), -1);
 }
 
+// [Doruk-Aksoy] An entry is away while it moves its vertices or their v, and back once its spans meet again.
+TEST(LiftCompute, AnEntryIsAwayUntilItsSpansMeetAgain)
+{
+	LiftTable t;
+	ComputeAllocLift(t);
+	EXPECT_FALSE(ComputeLiftAway(t, 0));
+	ComputeSetLift(t, 0, ComputeFlatLift(128.f, 127.f));
+	EXPECT_TRUE(ComputeLiftAway(t, 0));
+	LiftEntry top = ComputeFlatLift(128.f, 128.f);
+	top.nowTop = 130.f;
+	ComputeSetLift(t, 0, top);
+	EXPECT_TRUE(ComputeLiftAway(t, 0));
+	LiftEntry v = ComputeFlatLift(128.f, 128.f);
+	v.vConst = 1.f;
+	ComputeSetLift(t, 0, v);
+	EXPECT_TRUE(ComputeLiftAway(t, 0));
+	ComputeSetLift(t, 0, ComputeFlatLift(128.f, 128.f));
+	EXPECT_FALSE(ComputeLiftAway(t, 0));
+	EXPECT_FALSE(ComputeLiftAway(t, 1));
+	EXPECT_FALSE(ComputeLiftAway(t, -1));
+}
+
 // [Doruk-Aksoy] The order tells apart every way the four heights can stand, ties included, and nothing else.
 TEST(LiftCompute, TheOrderChangesOnlyWhenTwoHeightsCrossOrMeet)
 {
