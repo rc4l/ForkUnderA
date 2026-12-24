@@ -132,7 +132,7 @@ int32_t NumberOf(APlayerPawn *pawn, int field, int index)
 		}
 	}
 	if (f.kind == kInventory)
-		return zx::acshandles::HandleFor(*reinterpret_cast<TObjPtr<AInventory> *>(ElementOf(pawn, field, index)));
+		return zx::acshandles::RefFor(*reinterpret_cast<TObjPtr<AInventory> *>(ElementOf(pawn, field, index)));
 	return zx::acsfields::ComputeFieldRead(ComputeNumberShape(f), kAddress[field](pawn), index);
 }
 
