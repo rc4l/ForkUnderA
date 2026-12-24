@@ -236,3 +236,23 @@ TEST(LiftCompute, AWallSettlesAfterStandingStill)
 	EXPECT_TRUE(ComputeLiftSettles(1000u, 1000u + kLiftSettleMs));
 	EXPECT_TRUE(ComputeLiftSettles(0xFFFFFFF0u, kLiftSettleMs));
 }
+
+// [Doruk-Aksoy] A translucent flat or wall the shader lifts sorts and layers where it is drawn, not where it was baked.
+TEST(LiftCompute, ALiftedTranslucentPieceSortsWhereItIsDrawn)
+{
+	LiftTable t;
+	const int flat = ComputeAllocLift(t), wall = ComputeAllocLift(t);
+	ComputeSetLift(t, flat, ComputeFlatLift(0.f, 40.f));
+	ComputeSetLift(t, wall, LiftEntry{ 0.f, 64.f, 0.f, 96.f, 0.f, 0.f });
+	float c = 64.f, lo = 60.f, hi = 70.f;
+	ComputeLiftedSortSpan(t, flat, c, lo, hi);
+	EXPECT_EQ(c, 104.f); EXPECT_EQ(lo, 100.f); EXPECT_EQ(hi, 110.f);
+	c = 32.f; lo = 0.f; hi = 64.f;
+	ComputeLiftedSortSpan(t, wall, c, lo, hi);
+	EXPECT_FLOAT_EQ(c, 48.f); EXPECT_EQ(lo, 0.f); EXPECT_EQ(hi, 96.f);
+	// [Doruk-Aksoy] A piece with no entry, or one past the table, keeps its baked span.
+	c = 1.f; lo = 2.f; hi = 3.f;
+	ComputeLiftedSortSpan(t, -1, c, lo, hi);
+	ComputeLiftedSortSpan(t, 7, c, lo, hi);
+	EXPECT_EQ(c, 1.f); EXPECT_EQ(lo, 2.f); EXPECT_EQ(hi, 3.f);
+}

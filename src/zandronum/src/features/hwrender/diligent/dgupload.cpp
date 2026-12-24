@@ -534,6 +534,7 @@ static bool BuildSceneBuffer(FString &err)
 			g_scene.pieces.Push(pd);
 			// [rc4l] A blended piece is a batch of its own, so the batch can be skipped by the walk that reached the piece.
 			if (p.blendMode != 0) g_scene.batches[g_scene.batches.Size() - 1].walkId = (int)(pd.stackId + 0.5f) - 1;
+			if (p.blendMode != 0) g_scene.batches[g_scene.batches.Size() - 1].liftSlot = p.liftSlot;
 			// [Doruk-Aksoy] Its pieces share a material, and with it the GLDEFS shader its record names.
 			g_scene.batches[g_scene.batches.Size() - 1].userShader = zx::hwshaders::ComputeUserShaderOf((int)(pd.warpStyle + 0.5f));
 		}
@@ -816,6 +817,7 @@ static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::Mesh
 			sizeof(ScenePieceData), &pd);
 		g_scene.batches[slot.batch].userShader = zx::hwshaders::ComputeUserShaderOf((int)(pd.warpStyle + 0.5f));
 		if (blend != 0) g_scene.batches[slot.batch].walkId = (int)(pd.stackId + 0.5f) - 1;
+		if (blend != 0) g_scene.batches[slot.batch].liftSlot = p.liftSlot;
 	}
 	slot.blended = blend != 0;
 
@@ -1204,6 +1206,7 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 							patched++;
 							continue;
 						}
+						g_scene.batches[slot.batch].liftSlot = p->liftSlot;   // [Doruk-Aksoy] a piece baked again may lift now or no longer
 						// [Doruk-Aksoy] One that moved is its batch's only piece, so the batch takes its new centre, facing and box and the pass sorts it where it is now; rebuilding cost ZDCMP2's lowering arena 180 ms a frame.
 						if (!zx::hwrender::ComputeSamePositions(&g_scene.cpuVerts[slot.vbStart], &moved[0], slot.count))
 						{
