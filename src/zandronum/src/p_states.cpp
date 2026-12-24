@@ -42,6 +42,7 @@
 #include "thingdef/thingdef.h"
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, for DSDHacked frames no class owns
 #include "features/mbf21/computation/dehframes_compute.h"
+#include "features/client-setup/clientsetup.h"	// [Doruk-Aksoy] the ClientSetup walk, cached per class
 
 // Each state is owned by an actor. Actors can own any number of
 // states, but a single state cannot be owned by more than one
@@ -550,6 +551,8 @@ void FStateDefinitions::InstallStates(FActorInfo *info, AActor *defaults)
 	// have to be stored locally
 	defaults->MeleeState = info->FindState(NAME_Melee);
 	defaults->MissileState = info->FindState(NAME_Missile);
+	// [Doruk-Aksoy] features/client-setup: the ClientSetup walk, found once its labels are in.
+	zx::clientsetup::CacheClass(info);
 }
 
 //===========================================================================
