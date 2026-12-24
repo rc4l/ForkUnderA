@@ -9,7 +9,7 @@
 namespace zx { namespace hwrender {
 
 // [Doruk-Aksoy] Each buffer sized by the level or replaced as it grows, by the name the shaders declare it under.
-enum LevelBuffer { kLevelPieces, kLevelStackVis, kLevelDynData, kLevelModelGeo, kLevelSectorLight, kLevelFlatHeights, kLevelBuffers };
+enum LevelBuffer { kLevelPieces, kLevelStackVis, kLevelDynData, kLevelModelGeo, kLevelSectorLight, kLevelLifts, kLevelBuffers };
 
 // [Doruk-Aksoy] The name buffer `buffer` is declared under, or null for none.
 const char *ComputeLevelBufferName(int buffer);

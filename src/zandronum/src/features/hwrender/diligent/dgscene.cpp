@@ -1660,7 +1660,7 @@ static void PrepareFrame(Diligent::IDeviceContext *ctx)
 	}
 	EnsureDynamicRecords();
 	UpdateSectorLightTable(ctx);
-	UpdateFlatHeights(ctx);
+	UpdateLifts(ctx);
 	UploadActorUniforms(ctx);
 	// [rc4l] Before anything is recorded: rebuilding a binding that a command buffer already holds is a use-after-free, and this only works on the frames the material table changed.
 	// [Doruk-Aksoy] Not once the level overflowed, whose pipelines then have no array to fill.

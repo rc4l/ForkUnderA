@@ -15,7 +15,7 @@ TEST(LevelBindings, EachBufferHasTheShadersName)
 	EXPECT_STREQ(ComputeLevelBufferName(kLevelDynData), "DynData");
 	EXPECT_STREQ(ComputeLevelBufferName(kLevelModelGeo), "ModelGeo");
 	EXPECT_STREQ(ComputeLevelBufferName(kLevelSectorLight), "SectorLight");
-	EXPECT_STREQ(ComputeLevelBufferName(kLevelFlatHeights), "FlatHeights");
+	EXPECT_STREQ(ComputeLevelBufferName(kLevelLifts), "Lifts");
 	for (int a = 0; a < kLevelBuffers; a++)
 		for (int b = a + 1; b < kLevelBuffers; b++) EXPECT_STRNE(ComputeLevelBufferName(a), ComputeLevelBufferName(b));
 	EXPECT_EQ(ComputeLevelBufferName(-1), nullptr);

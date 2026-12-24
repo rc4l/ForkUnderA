@@ -22,6 +22,19 @@ bool ComputeBakeInPass(PassBake &last, unsigned pass, bool derive)
 	return true;
 }
 
+bool ComputeDerivedInPass(const PassBake &last, unsigned pass)
+{
+	return pass != 0 && last.pass == pass && last.derived;
+}
+
+bool ComputeSectorOnlyMoved(const SectorLook &before, const SectorLook &now)
+{
+	SectorLook still = now;
+	still.floorD = before.floorD;
+	still.ceilD = before.ceilD;
+	return ComputeSectorRebake(before, now) == kSectorMoved && ComputeSectorRebake(before, still) == kSectorSame;
+}
+
 bool ComputeTakeChange(int &seen, int now)
 {
 	if (seen == now) return false;

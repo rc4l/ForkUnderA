@@ -175,11 +175,9 @@ void GetFlatStats(int &own, int &threeD);
 
 int FlatPieceCount();
 
-// [Doruk-Aksoy] Each flat's height now, by flat index (MeshPiece::flatSlot), which the scene shader lifts a liftable flat's baked vertices to.
-const float *FlatHeights(int &count);
-// [Doruk-Aksoy] The entries written since ClearFlatHeightWrites, or whole when the table must be sent again in full.
-void TakeFlatHeightWrites(const unsigned *&list, int &count, bool &whole);
-void ClearFlatHeightWrites();
+// [Doruk-Aksoy] The level's lift table (MeshPiece::liftSlot), which the scene shader moves lifted flats' and walls' baked vertices by.
+struct LiftTable;
+LiftTable &LevelLifts();
 
 // [rc4l] One decal quad, four corners in the fan order GLWall::DrawDecal emits and drawn with `blendMode` (MeshPiece::blendMode), into the dynamic stream with the sprites: no invalidation to get wrong when one spawns, fades or is replaced.
 void RegisterDecal(const MeshVertex *quad, const void *material, int translation,
