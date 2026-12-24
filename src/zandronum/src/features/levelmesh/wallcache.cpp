@@ -49,7 +49,7 @@ CVAR(Bool, fua_mesh_liftflats, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 #include "features/surfaces/computation/ffblocks_compute.h"
 #include "features/horizon/computation/horizon_compute.h"
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] a plane's glow
-#include "features/udmf-keys/computation/udmfkeys_compute.h"	// [Doruk-Aksoy] a surface's UDMF colours
+#include "features/udmf-keys/udmfcolors.h"	// [Doruk-Aksoy] a surface's UDMF colours
 
 namespace zx { namespace levelmesh {
 
@@ -569,19 +569,31 @@ static void BakeWallGlow(MeshPiece &mp, sector_t *sec, int lightLevel, unsigned 
 	GlowPlaneOf(sec->rc.floorplane, mp.glowBottomPlane);
 }
 
-// [Doruk-Aksoy] features/udmf-keys: uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWWall::RenderTexturedWall's sector colours, walltop over wallbottom from the front sector its colormap comes from, a gradient measured from that sector's planes as the glow is.
-static void BakeWallColors(MeshPiece &mp, const seg_t *seg)
+// [Doruk-Aksoy] features/udmf-keys: uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWWall::RenderTexturedWall's colours for sidedef part `which`, its own keys over its front sector's, with the gradient's planes in the piece's flood terms (a wall with colours is never a flood piece).
+static void BakeWallColors(MeshPiece &mp, const seg_t *seg, int which)
 {
+	using namespace zx::udmfkeys;
 	if (seg->frontsector == NULL) return;
+	const SideColorKeys *own = seg->sidedef != NULL ? SideColorKeysOf(seg->sidedef->Index) : NULL;
+	if (own == NULL && !AnySectorColors()) return;
 	sector_t transfer;
 	// [Doruk-Aksoy] A polyobject's wall takes its colours from the sector it stands in, as its glow and light do.
 	const sector_t *front = zx::fakeflat::TransferSector(zx::surfaces::WallFront(seg), &transfer, false);
-	using namespace zx::udmfkeys;
-	const SurfaceColors c = { ComputeSpecialColor(front->SpecialColors[kColorWallTop]), ComputeSpecialColor(front->SpecialColors[kColorWallBottom]),
-		ComputeAdditiveColor(front->AdditiveColors[kColorWallTop]) };
-	if (!zx::levelmesh::CaptureSurfaceColors(c, mp.tint) || c.top == c.bottom) return;
-	GlowPlaneOf(front->rc.ceilingplane, mp.glowTopPlane);
-	GlowPlaneOf(front->rc.floorplane, mp.glowBottomPlane);
+	const unsigned held[2] = { SectorSpecialColor(front, kColorWallTop), SectorSpecialColor(front, kColorWallBottom) };
+	const WallColors w = ComputeWallColors(held, SectorAdditiveColor(front, kColorWallTop), own != NULL ? &own->part[which] : NULL);
+	if (!zx::levelmesh::CaptureSurfaceColors(w.colors, mp.tint) || w.colors.top == w.colors.bottom) return;
+	sector_t backTransfer;
+	const sector_t *back = w.clamp && seg->backsector != NULL ? zx::fakeflat::TransferSector(seg->backsector, &backTransfer, true) : NULL;
+	const secplane_core_t *planes[kGradientPlanes] = { &front->rc.ceilingplane, &front->rc.floorplane,
+		back != NULL ? &back->rc.ceilingplane : NULL, back != NULL ? &back->rc.floorplane : NULL };
+	int pick[2];
+	ComputeGradientPlanes(which, back != NULL, pick);
+	for (int i = 0; i < 2; i++)
+	{
+		float glow[4];
+		GlowPlaneOf(*planes[pick[i]], glow);
+		ComputePlaneHeightTerms(glow, mp.floodUV + 3 * i);
+	}
 }
 
 // [rc4l] Where a wall's own light comes from for the sector light table, its front sector and sidedef, unless a height transfer lights it by where the view is or its texture is fullbright.
@@ -633,6 +645,7 @@ static int ReshadeSegFromMap(int segIndex)
 
 		// The band's light, by the same rule the bake uses -- see the band loop.
 		const int which = ComputeSlotSide(slot, kBandsPerPart, kFFSlot0);
+		const int colorSide = ComputeSlotSide(slot, kBandsPerPart, kFFSlot0, kSideMid);
 		const zx::surfaces::DerivedWallLight &dl = lights3[which];
 		int lightLevel = dl.lightLevel;
 		FColormap cm;
@@ -658,7 +671,7 @@ static int ReshadeSegFromMap(int segIndex)
 		zx::levelmesh::CaptureLevelShadingFrom(lightLevel, dl.relLight + getExtraLight(), cm, mp, false,
 			band ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, which, mp.material));
 		BakeWallGlow(mp, zx::surfaces::WallFront(seg), lightLevel, cm.LightColor.d);
-		BakeWallColors(mp, seg);
+		BakeWallColors(mp, seg, colorSide);
 		// AFTER CaptureShading, which clears baseTex and resets alpha and blend mode on the way past.
 		mp.baseTex    = savedBase;
 		mp.alpha      = savedAlpha;
@@ -997,7 +1010,7 @@ int BakeSegFromMap(int segIndex)
 			zx::levelmesh::CaptureLevelShadingFrom(lightLevel, dl.relLight + getExtraLight(), cm, mp, false,
 				bands[bi].lightEntry >= 0 ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, which, d.material));
 			BakeWallGlow(mp, zx::surfaces::WallFront(seg), lightLevel, cm.LightColor.d);
-			BakeWallColors(mp, seg);
+			BakeWallColors(mp, seg, which);
 			// [rc4l] AFTER CaptureShading, which ends by clearing baseTex.
 			//
 			// It sets the fields a surface has no opinion about -- blend mode, alpha, sort position,
@@ -1147,7 +1160,7 @@ int BakeSegFromMap(int segIndex)
 			sc.bandLight[kFFSlot0 + bi] = (signed char)f.lightIndex;
 			zx::levelmesh::CaptureLevelShading(ffLight, dl.relLight + getExtraLight(), cm, mp, false);
 			BakeWallGlow(mp, seg->frontsector, ffLight, cm.LightColor.d);
-			BakeWallColors(mp, seg);
+			BakeWallColors(mp, seg, kSideMid);
 			mp.baseTex = TexMan.ByIndex(texid.GetIndex());
 			mp.lightLevel = ffLight;
 			mp.lightColor = cm.LightColor.d;

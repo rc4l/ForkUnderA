@@ -104,9 +104,9 @@ int ComputeWallPartSide(int part)
 	}
 }
 
-int ComputeSlotSide(int slot, int bandsPerPart, int ffSlot0)
+int ComputeSlotSide(int slot, int bandsPerPart, int ffSlot0, int ffSide)
 {
-	return slot < ffSlot0 ? ComputeWallPartSide(slot / bandsPerPart) : kSideTop;
+	return slot < ffSlot0 ? ComputeWallPartSide(slot / bandsPerPart) : ffSide;
 }
 
 }} // namespace zx::levelmesh

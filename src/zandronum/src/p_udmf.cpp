@@ -54,7 +54,7 @@
 #include "features/udmf-desaturation/computation/udmfdesaturation_compute.h"
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the damage flags
 #include "features/fog-density/computation/fogdensity_compute.h"	// [Doruk-Aksoy] ComputeUdmfFogDensity
-#include "features/udmf-keys/computation/udmfkeys_compute.h"	// [Doruk-Aksoy] UZDoom's friction keys
+#include "features/udmf-keys/udmfcolors.h"	// [Doruk-Aksoy] UZDoom's friction and colour keys
 #include "p_spec.h"	// [Doruk-Aksoy] FrictionToMoveFactor
 #include "features/bigmaps/computation/udmfcoordinate_compute.h"	// [Doruk-Aksoy] ComputeUdmfCoordinateFits
 
@@ -1360,6 +1360,15 @@ public:
 				break;
 
 			}
+			// [Doruk-Aksoy] features/udmf-keys: UZDoom's per-part colour keys, into the table by the map's sidedef number, which every copy of the side keeps in Index.
+			int colorKind, colorPart;
+			unsigned colorFlag;
+			if ((namespace_bits & (Zd|Zdt|Va)) && zx::udmfkeys::ComputeSideColorKey(key.GetChars(), colorKind, colorPart, colorFlag))
+			{
+				const int value = colorKind == zx::udmfkeys::kSideKeyFlag ? (int)CheckBool(key) : CheckInt(key);
+				zx::udmfkeys::ComputeApplySideColorKey(zx::udmfkeys::SideColorKeysFor(index).part[colorPart], colorKind, colorFlag, value);
+				continue;
+			}
 			if ((namespace_bits & (Zd | Zdt)) && !strnicmp("user_", key.GetChars(), 5))
 			{
 				AddUserKey(key, UDMF_Side, index);
@@ -1612,15 +1621,15 @@ public:
 					continue;
 
 				// [Doruk-Aksoy] features/udmf-keys: UZDoom's material colours, coloradd_walls in the walltop slot as UZDoom keeps it.
-				case NAME_Color_Floor:		sec->SpecialColors[zx::udmfkeys::kColorFloor] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
-				case NAME_Color_Ceiling:	sec->SpecialColors[zx::udmfkeys::kColorCeiling] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
-				case NAME_Color_Walltop:	sec->SpecialColors[zx::udmfkeys::kColorWallTop] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
-				case NAME_Color_Wallbottom:	sec->SpecialColors[zx::udmfkeys::kColorWallBottom] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
-				case NAME_Color_Sprites:	sec->SpecialColors[zx::udmfkeys::kColorSprites] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
-				case NAME_ColorAdd_Floor:	sec->AdditiveColors[zx::udmfkeys::kColorFloor] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
-				case NAME_ColorAdd_Ceiling:	sec->AdditiveColors[zx::udmfkeys::kColorCeiling] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
-				case NAME_ColorAdd_Walls:	sec->AdditiveColors[zx::udmfkeys::kColorWallTop] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
-				case NAME_ColorAdd_Sprites:	sec->AdditiveColors[zx::udmfkeys::kColorSprites] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Floor:		zx::udmfkeys::SectorColorKeysFor(index).special[zx::udmfkeys::kColorFloor] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Ceiling:	zx::udmfkeys::SectorColorKeysFor(index).special[zx::udmfkeys::kColorCeiling] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Walltop:	zx::udmfkeys::SectorColorKeysFor(index).special[zx::udmfkeys::kColorWallTop] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Wallbottom:	zx::udmfkeys::SectorColorKeysFor(index).special[zx::udmfkeys::kColorWallBottom] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Sprites:	zx::udmfkeys::SectorColorKeysFor(index).special[zx::udmfkeys::kColorSprites] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Floor:	zx::udmfkeys::SectorColorKeysFor(index).additive[zx::udmfkeys::kColorFloor] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Ceiling:	zx::udmfkeys::SectorColorKeysFor(index).additive[zx::udmfkeys::kColorCeiling] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Walls:	zx::udmfkeys::SectorColorKeysFor(index).additive[zx::udmfkeys::kColorWallTop] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Sprites:	zx::udmfkeys::SectorColorKeysFor(index).additive[zx::udmfkeys::kColorSprites] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
 				case NAME_NoSkyWalls:	// [Doruk-Aksoy] features/udmf-keys
 					Flag(sec->MoreFlags, SECF_NOSKYWALLS, key);
 					continue;

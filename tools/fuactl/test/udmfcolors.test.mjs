@@ -1,22 +1,40 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BAYS, BOXES, VANTAGES, COLUMN_BOX, WALL_BOX, SLOPES, SLOPED_WALL_BOXES, bayX, buildMap, buildUdmfColorsWad, screenAt, slopeKeys, spanBox } from "../scenarios/udmfcolors.mjs";
+import { BAYS, BOXES, VANTAGES, COLUMN_BOX, WALL_BOX, SLOPES, SLOPED_WALL_BOXES, TRANSFERS, bayX, buildMap, buildUdmfColorsWad, screenAt, slopeKeys, spanBox } from "../scenarios/udmfcolors.mjs";
 import { readWad } from "../src/udmf.mjs";
 
 test("each bay's sector carries its colour keys as integers and nothing else does", () => {
   const m = buildMap();
-  assert.equal(m.sectors.length, BAYS.length);
+  assert.equal(m.sectors.length, BAYS.length + Object.keys(TRANSFERS).length);
+  const bays = m.sectors.filter((s) => !("heightfloor" in s && s.heightfloor === 64));
   BAYS.forEach((keys, i) => {
-    for (const [k, v] of Object.entries(keys)) assert.equal(m.sectors[i][k], v);
-    for (const k of Object.keys(m.sectors[i])) if (k.startsWith("color")) assert.ok(k in keys, `bay ${i} has only its own ${k}`);
+    for (const [k, v] of Object.entries(keys)) assert.equal(bays[i][k], v);
+    for (const k of Object.keys(bays[i])) if (k.startsWith("color")) assert.ok(k in keys, `bay ${i} has only its own ${k}`);
   });
   assert.match(m.textmap(), /color_walltop = 16744448/);
   assert.match(m.textmap(), /coloradd_sprites = 64/);
 });
 
+test("a transfer bay is tagged and its control sector, apart from every bay, carries the colours and a Transfer_Heights line to it", () => {
+  const m = buildMap();
+  for (const [i, t] of Object.entries(TRANSFERS)) {
+    const control = m.sectors.findIndex((s) => s.heightfloor === t.control.heightfloor && s.color_floor === t.control.color_floor);
+    assert.ok(control >= 0);
+    for (const [k, v] of Object.entries(t.control)) assert.equal(m.sectors[control][k], v);
+    const line = m.lines.find((l) => l.special === 209);
+    assert.equal(line.arg0, t.tag);
+    assert.equal(m.sides[line.sidefront].sector, control);
+    const tagged = m.sectors.filter((s) => s.id === t.tag);
+    assert.equal(tagged.length, 1);
+    for (const [k, v] of Object.entries(BAYS[i])) assert.equal(tagged[0][k], v);
+    assert.ok(m.vertices.filter((v) => v.y < 0).every((v) => v.x >= bayX(Number(i)) && v.x <= bayX(Number(i)) + 256));
+  }
+});
+
 test("every bay is closed, with a column inside it and the start in the first", () => {
   const m = buildMap();
-  BAYS.forEach((_, i) => assert.equal(m.sides.filter((s) => s.sector === i).length, 4));
+  const bayIndex = m.sectors.map((s, n) => n).filter((n) => m.sectors[n].heightfloor !== 64);
+  BAYS.forEach((_, i) => assert.equal(m.sides.filter((s) => s.sector === bayIndex[i]).length, 4));
   const columns = m.things.filter((t) => t.type === 48);
   assert.equal(columns.length, BAYS.length);
   columns.forEach((t, i) => assert.ok(t.x > bayX(i) && t.x < bayX(i) + 256));

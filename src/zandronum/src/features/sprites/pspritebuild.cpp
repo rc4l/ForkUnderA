@@ -24,7 +24,7 @@
 #include "features/sprites/computation/modelpose_compute.h"        // [rc4l] ComputeHUDModelMatrix
 #include "features/levelmesh/modelmesh.h"                          // [rc4l] the model capture
 #include "features/levelmesh/captureshading.h"   // [Doruk-Aksoy] CaptureSurfaceColors
-#include "features/udmf-keys/computation/udmfkeys_compute.h"   // [Doruk-Aksoy] a layer's UDMF colours
+#include "features/udmf-keys/udmfcolors.h"   // [Doruk-Aksoy] a layer's UDMF colours
 #include "features/models/models.h"   // [rc4l] gl_FindModelFrame and the models
 #include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FindFrame, a HUD model under A_ChangeModel
 #include "p_pspr.h"                                                // [rc4l] WEAPONTOP
@@ -404,9 +404,9 @@ static void BuildLayers(sector_t *viewsector, int viewArea, fixed_t bobX, fixed_
 			layery = fixed_t::FromRaw(easedY);
 		}
 		// [Doruk-Aksoy] features/udmf-keys: uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d DrawPSprite's colours, the view sector's color_sprites unless the layer is bright, and the camera's sector's coloradd_sprites.
-		const unsigned layerColor = bright ? 0xffffffu : zx::udmfkeys::ComputeSpecialColor(viewsector->SpecialColors[zx::udmfkeys::kColorSprites]);
+		const unsigned layerColor = bright ? 0xffffffu : zx::udmfkeys::ComputeSpecialColor(zx::udmfkeys::SectorSpecialColor(viewsector, zx::udmfkeys::kColorSprites));
 		const zx::udmfkeys::SurfaceColors colors = { layerColor, layerColor,
-			playermo->Sector != NULL ? zx::udmfkeys::ComputeAdditiveColor(playermo->Sector->AdditiveColors[zx::udmfkeys::kColorSprites]) : 0u };
+			playermo->Sector != NULL ? zx::udmfkeys::ComputeAdditiveColor(zx::udmfkeys::SectorAdditiveColor(playermo->Sector, zx::udmfkeys::kColorSprites)) : 0u };
 		if (hudModels) HUDModelLayer(player, psp, layerx, layery, rgba, dyn, layerStyle, colors);
 		else LayerQuad(player, psp, layerx, layery, LayerTranslation(player, psp), rgba, dyn,
 			zx::draw2d::ComputeQuadBlend(layerStyle.BlendOp, layerStyle.DestAlpha), zx::draw2d::ComputeTextureMode(layerStyle.Flags, false),

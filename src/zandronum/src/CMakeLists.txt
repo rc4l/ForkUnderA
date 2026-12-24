@@ -1633,6 +1633,7 @@ add_executable( zdoom WIN32
 	features/acs-parity/acsparity.cpp
 	features/warp/warp.cpp
 	features/sector-glow/sectorglow.cpp
+	features/udmf-keys/udmfcolors.cpp
 	features/fog-density/fogdensity.cpp
 	features/destructible/destructible.cpp
 	features/acs-position/acsposition.cpp

@@ -426,6 +426,7 @@ enum
 	SECF_RETURNZONE		= 2048,	// [BC] Flags should be immediately returned if they're dropped within this sector (lava sectors, unreachable sectors, etc.).
 	SECF_LIFT			= 4096,	// [Doruk-Aksoy] uzdoom@196a4c0b3: a repeatable lift line tags this sector, for MBF monster AI
 	SECF_NOSKYWALLS		= 8192,	// [Doruk-Aksoy] features/udmf-keys: UDMF noskywalls, no sky walls on lines into this sector (UZDoom's SECMF_NOSKYWALLS)
+	SECF_TRANSFERCOLORS	= 16384,	// [Doruk-Aksoy] features/udmf-keys: a FakeFlat copy whose material colours are its heightsec's (CopyColors), never on a level sector
 };
 
 enum
@@ -943,8 +944,6 @@ struct sector_t : SectorReads<sector_t>
 
 	// GL only stuff starts here
 	float						reflect[2];
-	// [Doruk-Aksoy] features/udmf-keys: UZDoom's color_* and coloradd_* slots in zx::udmfkeys' kColor order, as ComputeUdmfColorKey holds them, 0 unset.
-	DWORD						SpecialColors[5], AdditiveColors[5];
 
 	bool						transdoor;			// For transparent door hacks
 	fixed_t						transdoorheight;	// for transparent door hacks

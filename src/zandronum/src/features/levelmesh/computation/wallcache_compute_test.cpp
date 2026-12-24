@@ -261,4 +261,6 @@ TEST(WallCacheCompute, ASlotIsLitByItsPartAndAFaceByTheUpper)
 	EXPECT_EQ(kSideMid, ComputeSlotSide(2 * bands + 4, bands, ff0));
 	EXPECT_EQ(kSideTop, ComputeSlotSide(ff0, bands, ff0));
 	EXPECT_EQ(kSideTop, ComputeSlotSide(ff0 + 7, bands, ff0));
+	EXPECT_EQ(kSideMid, ComputeSlotSide(ff0 + 7, bands, ff0, kSideMid));
+	EXPECT_EQ(kSideBottom, ComputeSlotSide(bands, bands, ff0, kSideMid));
 }
