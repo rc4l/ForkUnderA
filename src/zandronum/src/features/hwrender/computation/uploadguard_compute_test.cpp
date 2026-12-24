@@ -77,6 +77,23 @@ TEST(ComputeChangedRuns, OnlyTheChangedEntriesNearbyOnesJoined)
 	EXPECT_EQ(3u, ComputeChangedRuns(was, now, 10, 2, 0).size());
 }
 
+// [Doruk-Aksoy] ZDCMP2's lowering arena patched each moved piece in two writes of its own, two thousand a frame.
+TEST(ComputeSpanRuns, SpansInAnyOrderFoldIntoFewRuns)
+{
+	EXPECT_TRUE(ComputeSpanRuns({}, 4).empty());
+	const std::vector<UploadRun> runs = ComputeSpanRuns({ { 40, 5 }, { 0, 3 }, { 5, 2 }, { 1, 1 }, { 12, 0 }, { 44, 10 } }, 3);
+	ASSERT_EQ(2u, runs.size());
+	EXPECT_EQ(0u, runs[0].first);   // [Doruk-Aksoy] 0..2 and 5..6 are two entries apart, so joined, 1 folded in
+	EXPECT_EQ(7u, runs[0].count);
+	EXPECT_EQ(40u, runs[1].first);  // [Doruk-Aksoy] 44..53 overlaps 40..44 and runs past it; the empty span at 12 joins nothing
+	EXPECT_EQ(14u, runs[1].count);
+	// [Doruk-Aksoy] With no bridge only touching or overlapping spans join.
+	const std::vector<UploadRun> apart = ComputeSpanRuns({ { 0, 3 }, { 3, 2 }, { 6, 1 } }, 0);
+	ASSERT_EQ(2u, apart.size());
+	EXPECT_EQ(5u, apart[0].count);
+	EXPECT_EQ(6u, apart[1].first);
+}
+
 // [Doruk-Aksoy] The sector light table reads only the sectors the fills took, and every sector after a level change, when it is not held, or when the taken sectors are not known.
 TEST(ComputeCopyTableWhole, EverySectorOnlyWhenTheTakenOnesAreNotEnough)
 {

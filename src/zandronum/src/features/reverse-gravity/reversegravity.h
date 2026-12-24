@@ -171,6 +171,9 @@ int GroundTerrain(AActor *mo);
 // [MGOOOOOO] Whether what an actor stands on is a spring pad: its ceiling's plane when reversed, else its floor's.
 bool OnSpringPad(bool reversed, const AActor *mo);
 
+// [MGOOOOOO] The actor shown for a pawn elsewhere, a snapshot client's mirror of a player, takes whether that pawn's gravity is reversed and whether it keeps its sprite.
+void TakeFrom(const AActor *pawn, AActor *shown);
+
 // [MGOOOOOO] A morph's new body takes the old one's gravity, placed with its top where the old top was when reversed.
 void CarryOver(const AActor *from, AActor *to);
 

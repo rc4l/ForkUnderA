@@ -144,6 +144,8 @@ void RenderCameraTexture(const void *material, int w, int h, float aspect,
 	if (!cam) return;
 
 	auto *ctx = GetContext();
+	// [Doruk-Aksoy] The camera's walk bits, before any of its passes, which cull to kCameraWalkSlot.
+	UploadWalkVisibility(ctx);
 
 	const fixed_t sx = viewx, sy = viewy, sz = viewz;
 	const angle_t sa = viewangle;
@@ -171,6 +173,8 @@ void RenderCameraTexture(const void *material, int w, int h, float aspect,
 	WithViewEye(FIXED2FLOAT(px), FIXED2FLOAT(py), FIXED2FLOAT(pz), [ctx] { DrawWorld(ctx); });
 	ForgetViewSkyLooks();
 	g_pass.inCameraPass = false;
+	// [Doruk-Aksoy] Spent, so a later camera pass with no walk of its own, the save picture's, draws everything.
+	zx::levelmesh::SetCameraVisibility(false);
 	CopyCameraFlipped(ctx, *cam);
 
 	// Hand the screen back its own target and full viewport; the main pass assumes both.

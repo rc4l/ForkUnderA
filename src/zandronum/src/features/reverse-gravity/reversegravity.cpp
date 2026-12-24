@@ -94,6 +94,11 @@ bool OnSpringPad(bool reversed, const AActor *mo)
 	return (GroundSector(reversed, mo)->GetFlags(ComputeGroundOf<int>(reversed, sector_t::floor, sector_t::ceiling)) & PLANEF_SPRINGPAD) != 0;
 }
 
+void TakeFrom(const AActor *pawn, AActor *shown)
+{
+	shown->fua_flags = ComputeTakenFlags(shown->fua_flags, pawn->fua_flags, Reversed(pawn), FUAF_REVERSEGRAVITY, FUAF_REVERSEGRAVITYKEEPSPRITE);
+}
+
 void CarryOver(const AActor *from, AActor *to)
 {
 	const uint32_t oldFuaFlags = to->fua_flags;

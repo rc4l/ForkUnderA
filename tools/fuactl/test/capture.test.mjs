@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { viewpoint, SANDBOX, HOLD_TICS, ticOf, sleep, SLOW_COMMAND, launchModeOf, echoedCvar, RENDERER_PROBE, waitInLevel, GS_INTERMISSION, listen, exec } from "../src/capture.mjs";
+import { send } from "../src/capture.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // This tool's own directory -- NOT tools/, which holds unrelated CI tripwires that drive nothing.
@@ -113,6 +114,29 @@ test("a known answer is waited for past the quiet window, and a quiet window alo
   const started = Date.now();
   assert.equal(await exec(answeringLate(() => "", 0), "god", { quietMs: 120, until: /God mode/, maxMs: 200 }), "");
   assert.ok(Date.now() - started >= 200, "an answer that never comes is waited for until maxMs");
+});
+
+// [Kaori-Chani] A console that prints every 10 ms, as a server draining its stats report does.
+function chatty() {
+  const sent = [];
+  let handler = null;
+  const timer = setInterval(() => handler && handler("out", { text: "[snap] line\n" }), 10);
+  return { sent, stop: () => clearInterval(timer),
+    onEvent(h) { handler = h; return () => { handler = null; }; },
+    async rpc(_method, { text }) { sent.push(text); return {}; } };
+}
+
+test("a sent command returns at once, where exec on a busy console waits its maxMs", async () => {
+  const c = chatty();
+  try {
+    let started = Date.now();
+    await send(c, "puke 1");
+    assert.ok(Date.now() - started < 100, "send returns at once");
+    started = Date.now();
+    await exec(c, "puke 2", { quietMs: 100, maxMs: 400 });
+    assert.ok(Date.now() - started >= 400, "exec never finds its quiet window");
+    assert.deepEqual(c.sent, ["puke 1", "puke 2"]);
+  } finally { c.stop(); }
 });
 
 test("a launch's mode is read from dumprenderer: the backend's API names it, and a launch that named none has no mode", () => {

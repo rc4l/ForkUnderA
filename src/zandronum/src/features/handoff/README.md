@@ -31,6 +31,9 @@ sends out goes through a queue. This folder is the low layer any feature may use
   main thread run a call whose answer the tic needs at once and waits for it, up to a frame (`ServeAsks` each frame
   beside a tic, and while waiting on one; `handoff/asks` counts them), as `V_GetFont` loads a font not among those
   loaded before the tic (`V_FontsForTic`).
+  `TakeBackFill` says a take-back's fill runs, which `features/gameloop`'s `FinishTic` marks
+  (`SetTakeBackFill`) because it saves its frames' tic start only after the fill, so
+  `features/net-snapshot` reads that tic itself.
 - `snapshot.cpp`: the screen's size for ACS `GetScreenWidth`/`GetScreenHeight`, taken before each tic.
 - The sound seam (`s_sound.cpp`): a tic on its own thread keeps the channels' bookkeeping, so a sound it starts
   counts as playing for the rest of the tic (its near limit too: `CHAN_QUEUED` marks it until the handoff gives it a voice, so a

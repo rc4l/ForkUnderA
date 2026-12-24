@@ -848,7 +848,6 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				// [Kaori-Chani] Sticky's chain, as ghost_InChain reads it.
 				r.stuck = mo->Ext().StuckCount;
 				r.rides = (AActor *)mo->Ext().StickHost != NULL;
-				r.turned = zx::reversegravity::HalfTurned( mo );
 				// [Kaori-Chani] Its groups and tag, which a level-3 mirror takes from its props.
 				r.thruBits = mo->ThruBits;
 				r.hasTag = mo->Ext().Tag != NULL;
@@ -879,6 +878,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.spriteOffsetX = mo->Ext().SpriteOffsetX; r.spriteOffsetY = mo->Ext().SpriteOffsetY;
 				r.viewYaw = (double)(angle_t)mo->Ext().ViewYaw * ( 360.0 / 4294967296.0 ); r.viewPitch = (double)mo->Ext().ViewPitch * ( 360.0 / 4294967296.0 ); r.viewRoll = (double)(angle_t)mo->Ext().ViewRoll * ( 360.0 / 4294967296.0 );
 				r.spriteAngle = mo->Ext().SpriteAngle; r.spriteRotation = mo->Ext().SpriteRotation;
+				r.turned = zx::reversegravity::HalfTurned( mo );
 				r.visibleStartAngle = mo->Ext().VisibleStartAngle; r.visibleEndAngle = mo->Ext().VisibleEndAngle; r.visibleStartPitch = mo->Ext().VisibleStartPitch; r.visibleEndPitch = mo->Ext().VisibleEndPitch;
 				if ( (unsigned)mo->sprite < sprites.Size() ) r.sprite = std::string( sprites[mo->sprite].name, 4 ) + (char)( 'A' + mo->frame );
 				// [Kaori-Chani] Its material and own uniforms' mask, which the props carry.

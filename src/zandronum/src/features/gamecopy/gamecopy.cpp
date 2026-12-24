@@ -1176,6 +1176,13 @@ void SetFramePoseSource(void (*pose)())
 	g_poseSource = pose;
 }
 
+static void (*g_fillStall)() = NULL;   // [Doruk-Aksoy] features/frame's fua_debug_fill_us stall
+
+void SetFillStall(void (*stall)())
+{
+	g_fillStall = stall;
+}
+
 bool PoseRecord(int index, unsigned int id, fixed_t x, fixed_t y, fixed_t z, angle_t angle)
 {
 	if (!ComputePoseAccepted(g_posing, index, (int)g_actors.size(), index >= 0 && index < (int)g_actors.size() ? g_actors[index].id : 0, id)) return false;
@@ -1185,6 +1192,34 @@ bool PoseRecord(int index, unsigned int id, fixed_t x, fixed_t y, fixed_t z, ang
 	g_posed++;
 	return true;
 }
+
+// [Kaori-Chani] features/net-snapshot: where the frame's blend draws a record, for its measure.
+static bool GhostRecordDrawn(int index, unsigned int id, fixed_t frac, fixed_t out[3])
+{
+	if ((index < 0) || (index >= (int)g_actors.size()) || (g_actors[index].id != id))
+		return false;
+	const ActorRecord &r = g_actors[index];
+	out[0] = r.PrevX + FixedMul(frac, r.x - r.PrevX);
+	out[1] = r.PrevY + FixedMul(frac, r.y - r.PrevY);
+	out[2] = r.PrevZ + FixedMul(frac, r.z - r.PrevZ);
+	return true;
+}
+
+// [Kaori-Chani] features/net-snapshot: a record posed where the frame draws it, the fill's angle.
+static bool GhostRecordPose(int index, unsigned int id, fixed_t x, fixed_t y, fixed_t z)
+{
+	if ((index < 0) || (index >= (int)g_actors.size()))
+		return false;
+	return PoseRecord(index, id, x, y, z, g_actors[index].angle);
+}
+
+// [Kaori-Chani] features/net-snapshot's mirrors at each frame's time: held leaves posed, and the
+// rest measured with the stats on.
+static void GhostPoseSource()
+{
+	zx::netsnapshot::GhostPoseFrame(&GhostRecordDrawn, &GhostRecordPose);
+}
+static const bool g_ghostPoseInstalled = (SetFramePoseSource(&GhostPoseSource), true);
 
 // [Doruk-Aksoy] fua_dev_pose's class, read from the records alone as any pose source must, its text parsed again only when it changes.
 static const PClass *DevPoseType(fixed_t &x, fixed_t &y)
@@ -1743,6 +1778,7 @@ void FillNow()
 	// [Kaori-Chani] features/net-snapshot: the ghost table is mirrored here, ahead of the walk
 	// below, so this copy carries the mirrors it makes rather than the previous frame's.
 	{ ZX_ZONE("copy/ghost_frame"); zx::netsnapshot::GhostFrame(); }   // [Doruk-Aksoy] timed apart from the fill's own steps
+	if (g_fillStall != NULL) g_fillStall();   // [Doruk-Aksoy] fua_debug_fill_us
 	g_filled = StampOfNow();
 	ZX_SEAM("copy/fill", Handoff);
 	// [rc4l] Whether the tic's end found the map's changes, which spares the handoff comparing the whole map (Sunder MAP16's 62,000 sides) while the frames wait.
@@ -1801,6 +1837,8 @@ void FillNow()
 	{ ZX_ZONE("copy/polyobj_fill"); FillPolyobjects(); FillPolyBSPs(); }
 	TakeLevel(g_level_);
 	FillActors(listed, kept);
+	// [Kaori-Chani] features/net-snapshot: its posed mirrors' records, while their indices hold.
+	zx::netsnapshot::GhostFillTaken();
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTaken();
 	FillLights(listed, g_lastFillPreTaken);
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenLights();

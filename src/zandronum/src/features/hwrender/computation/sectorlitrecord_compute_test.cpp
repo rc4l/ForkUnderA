@@ -110,11 +110,3 @@ TEST(ComputeSectorLitShade, AnAbsoluteSideAndOneKeptInFogComeBackAsBaked)
 	e = Room(0x00102030);
 	ExpectShadedAsBaked(Baked(InputFor(ComputeSectorLitInput(e, r, false), 0, false), env), r, false, e, env, 0);
 }
-
-TEST(ComputeSectorLightCapacity, AQuarterSpareAndAFloor)
-{
-	EXPECT_EQ(1024u, ComputeSectorLightCapacity(0));
-	EXPECT_EQ(1024u, ComputeSectorLightCapacity(-5));
-	EXPECT_EQ(1024u, ComputeSectorLightCapacity(800));
-	EXPECT_EQ(4430u, ComputeSectorLightCapacity(3544));
-}

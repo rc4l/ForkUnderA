@@ -195,7 +195,8 @@ static const char *k2DPS =
 	"    else if (vTexMode == 4) t = vec4(1.0, 1.0, 1.0, t.r * t.a);\n"      // TM_REDTOALPHA, as main.fp
 	"    else if (vTexMode == 5 && (uv.t < 0.0 || uv.t > 1.0)) t.a = 0.0;\n"// TM_CLAMPY
 	/* [rc4l] getTexel's damage tint on the weapon or the status bar face, before the fuzz shader takes the texel. */
-	"    t = fuaDamageTint(t, uv.t, vTint, vTintRange);\n"
+	/* [Doruk-Aksoy] Or a weapon's sector colours, which a negative slot holds; an empty one is still the single test. */
+	"    if (vTint.a != 0.0) t = vTint.a < 0.0 ? fuaSurfaceColor(t, vTint, 0.0) : fuaDamageTint(t, uv.t, vTint, vTintRange);\n"
 	"    if (fuzz > 0) t = fuaFuzz(fuzz, uv, uInvScreen.z, t);\n"
 	"    return t;\n"
 	"}\n"

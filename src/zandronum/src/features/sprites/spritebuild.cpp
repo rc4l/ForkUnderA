@@ -29,6 +29,7 @@
 #include "features/levelmesh/staticmesh.h"
 #include "features/levelmesh/flatmesh.h"            // [rc4l] the walk the stream's pieces belong to
 #include "features/levelmesh/captureshading.h"
+#include "features/udmf-keys/computation/udmfkeys_compute.h"   // [Doruk-Aksoy] kColorSprites
 #include "features/levelmesh/computation/shading_compute.h"   // [Doruk-Aksoy] ComputeSpriteFogLevel
 #include "features/levelmesh/modelmesh.h"           // [rc4l] a derived model's capture
 #include "features/levelmesh/computation/flatmesh_compute.h"
@@ -463,6 +464,12 @@ static void DrawLight(const ActorRecord *thing, const Look &l, float dyn[3])
 	if (l.so.style.blendOp != kOpShadow && !l.fullbright && zx::viewsetup::SpritesTakeDynamicLight()) zx::levelmesh::ActorLight(*thing, dyn);
 }
 
+// [Doruk-Aksoy] Whether a sector holds UDMF sprite colours, whose tint slot the tic stream does not carry.
+static bool SpriteSectorColored(const sector_t *sec)
+{
+	return (sec->SpecialColors[zx::udmfkeys::kColorSprites] | sec->AdditiveColors[zx::udmfkeys::kColorSprites]) != 0;
+}
+
 // [rc4l] GL's ThingColor: a stencil actor's fill, else white.
 static PalEntry ThingColorOf(const ActorRecord *thing)
 {
@@ -502,6 +509,7 @@ static void ModelLookOf(const ActorRecord *thing, const Subject &s, const Look &
 		ComputeSpriteBlendMode(l.so.style.blendOp, l.so.style.srcAlpha, l.so.style.destAlpha, l.so.trans), s.x, s.y, s.z, look);
 	// [Doruk-Aksoy] After ModelPieceLook, which starts the piece afresh and so wiped the material when it came first.
 	ActorMaterialOf(thing, look);
+	zx::levelmesh::CaptureSpriteColors(thing->Sector, l.fullbright, look);
 	look.inverse = l.inverse;
 	// [Doruk-Aksoy] uzdoom@62afe5f0 PutSprite: lit per pixel by the lights reaching each surface, which then takes no CPU light (its CPU-path surfaces keep it).
 	const FModel *const first = s.model->models[0];
@@ -582,7 +590,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	const bool offset = thing->spriteOffsetX != 0.f || thing->spriteOffsetY != 0.f;
 	const bool perFrame = zx::decorateuzdoom::ComputeLooksPerFrame(thing->renderflags, thing->renderflags2);
 	bool eligible = !shadow && (g_ticDerive || fua_dg_gpuview != 0) && type == RF_FACESPRITE && !(thing->renderflags & RF_ROLLSPRITE) && !offset && !perFrame && !thing->isPlayer && !halfTurn &&
-		!(thing->flags2 & MF2_FLOATBOB) && xfloors.ffloors.Size() == 0 && xfloors.lightlist.Size() == 0 && thing->Sector->heightsec == NULL &&
+		!(thing->flags2 & MF2_FLOATBOB) && xfloors.ffloors.Size() == 0 && xfloors.lightlist.Size() == 0 && thing->Sector->heightsec == NULL && !SpriteSectorColored(thing->Sector) &&
 		zx::hwshaders::ActorMaterialShader(thing->fua_material - 1) < 0 && CaptureMirrorView() < 0 && CaptureStackSlot() < 0;
 	if (g_ticDerive && !eligible)
 	{
@@ -856,6 +864,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		mp.fuzz = zx::hwrender::ComputeFuzzKind(r_fuzztype, so.overrideShader >= 0);
 		// [rc4l] GLSprite::Draw's damage tint, over this band's own texture span as GL takes each band's.
 		if (!shadow) DamageTint_SpriteGradient(tint, so.style.blendOp, so.style.flags, b.vt, b.vb, mp.tint);
+		if (!shadow) zx::levelmesh::CaptureSpriteColors(thing->Sector, fullbright, mp);
 		if (!fullbright) { mp.dynR = dyn[0]; mp.dynG = dyn[1]; mp.dynB = dyn[2]; }
 		mp.cpuLight = true;
 		mp.normX = mp.normY = mp.normZ = 0.f;
@@ -1032,6 +1041,8 @@ static bool DeriveParticle(particle_t *particle, const ParticleSector &room, con
 	mp.alphaTest = ComputeParticleAlphaTested(r_particles_style, trans);
 	mp.sortX = x; mp.sortY = y; mp.sortZ = z;
 	mp.quad = true;
+	// [Doruk-Aksoy] features/udmf-keys: DrawSprite's colours from the particle's own sector, unless it is bright.
+	if (particle->subsector != NULL) zx::levelmesh::CaptureSpriteColors(particle->subsector->sector, particle->bright != 0, mp);
 	return true;
 }
 
@@ -1094,7 +1105,9 @@ struct SpriteChunk
 static bool DeriveLaneModel(const ActorRecord *thing, const Subject &s, SpriteChunk &c, LaneSprite &ls)
 {
 	Look l;
-	if (LookOf(thing, s, false, false, l, true) <= 0) return true;
+	// [Doruk-Aksoy] -1 is a floor glow the main thread has not published yet, so the main thread derives the model, which publishes it.
+	const int look = LookOf(thing, s, false, false, l, true);
+	if (look <= 0) return look == 0;
 	if (!c.models) c.models.reset(new LaneModels);
 	LaneModels &store = *c.models;
 	LaneModel m;

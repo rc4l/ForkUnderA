@@ -137,6 +137,21 @@ TEST(WallCache, ACounterReadsChangedOnceEachTimeItMoves)
 	EXPECT_FALSE(ComputeTakeChange(seen, 5));
 }
 
+// [Doruk-Aksoy] ZDCMP2's boss arena moves two 3D floors in one sector, which re-baked its 48 walls twice a frame.
+TEST(WallCache, AWallBakesOnceAPassUnlessARelightMeetsAMove)
+{
+	PassBake b;
+	EXPECT_TRUE(ComputeBakeInPass(b, 1, false));   // [Doruk-Aksoy] first ask in the pass, a relight
+	EXPECT_FALSE(ComputeBakeInPass(b, 1, false));
+	EXPECT_TRUE(ComputeBakeInPass(b, 1, true)) << "a move after a relight needs the full bake";
+	EXPECT_FALSE(ComputeBakeInPass(b, 1, true));
+	EXPECT_FALSE(ComputeBakeInPass(b, 1, false)) << "the full bake lit it too";
+	EXPECT_TRUE(ComputeBakeInPass(b, 2, false));   // [Doruk-Aksoy] a new pass asks afresh
+	EXPECT_FALSE(b.derived);
+	EXPECT_TRUE(ComputeBakeInPass(b, 3, true));
+	EXPECT_TRUE(b.derived);
+}
+
 // [rc4l] WDI19's pool: a script tinted the water's control sector blue after the bake, and no change the sweep compared showed it, so the floor under the water stayed grey.
 TEST(WallCache, ASectorsRecolourIsARelightAndItsMoveIsARebake)
 {
@@ -226,4 +241,24 @@ TEST(WallCacheCompute, APartIsDrawnAsItsKindOfWallPiece)
 	EXPECT_EQ(RENDERWALL_M1S, ComputePartRenderType(kPartMiddle, false));
 	EXPECT_EQ(RENDERWALL_NONE, ComputePartRenderType(kWallParts, true));
 	EXPECT_EQ(RENDERWALL_NONE, ComputePartRenderType(-1, false));
+}
+
+// [Doruk-Aksoy] An upper takes the top's UDMF light, a lower the bottom's and a middle the middle's, where every part once took the side's alone.
+TEST(WallCacheCompute, AWallPartTakesItsSidePartsLight)
+{
+	EXPECT_EQ(kSideTop, ComputeWallPartSide(kPartUpper));
+	EXPECT_EQ(kSideBottom, ComputeWallPartSide(kPartLower));
+	EXPECT_EQ(kSideMid, ComputeWallPartSide(kPartMiddle));
+}
+
+// [Doruk-Aksoy] A reshaded slot is lit by its part's light, and a 3D floor's face by the upper's.
+TEST(WallCacheCompute, ASlotIsLitByItsPartAndAFaceByTheUpper)
+{
+	const int bands = 5, ff0 = 3 * bands;
+	EXPECT_EQ(kSideTop, ComputeSlotSide(0, bands, ff0));
+	EXPECT_EQ(kSideTop, ComputeSlotSide(bands - 1, bands, ff0));
+	EXPECT_EQ(kSideBottom, ComputeSlotSide(bands, bands, ff0));
+	EXPECT_EQ(kSideMid, ComputeSlotSide(2 * bands + 4, bands, ff0));
+	EXPECT_EQ(kSideTop, ComputeSlotSide(ff0, bands, ff0));
+	EXPECT_EQ(kSideTop, ComputeSlotSide(ff0 + 7, bands, ff0));
 }

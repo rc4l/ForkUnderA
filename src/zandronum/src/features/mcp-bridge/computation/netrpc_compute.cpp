@@ -89,12 +89,12 @@ std::string ComputeWorldActorJson(const WorldActorRow &row)
 		(row.tid != 0 ? ",\"tid\":" + std::to_string(row.tid) : "") +
 		(row.stuck != 0 ? ",\"stuck\":" + std::to_string(row.stuck) : "") +
 		(row.rides ? ",\"rides\":1" : "") +
-		(row.turned ? ",\"turned\":1" : "") +
 		(row.thruBits != 0 ? ",\"thru\":" + std::to_string(row.thruBits) : "") +
 		(row.hasTag ? ",\"tag\":" + Quoted(row.tag) : "") +
 		(row.spriteOffsetX != 0 || row.spriteOffsetY != 0 ? ",\"sox\":" + Num(row.spriteOffsetX) + ",\"soy\":" + Num(row.spriteOffsetY) : "") +
 		(row.viewYaw != 0 || row.viewPitch != 0 || row.viewRoll != 0 ? ",\"vyaw\":" + Num(row.viewYaw) + ",\"vpitch\":" + Num(row.viewPitch) + ",\"vroll\":" + Num(row.viewRoll) : "") +
 		(row.spriteAngle != 0 || row.spriteRotation != 0 ? ",\"sang\":" + Num(row.spriteAngle) + ",\"srot\":" + Num(row.spriteRotation) : "") +
+		(row.turned ? ",\"turned\":1" : "") +
 		(row.visibleStartAngle != 0 || row.visibleEndAngle != 0 || row.visibleStartPitch != 0 || row.visibleEndPitch != 0 ? ",\"vang0\":" + Num(row.visibleStartAngle) + ",\"vang1\":" + Num(row.visibleEndAngle) + ",\"vpit0\":" + Num(row.visibleStartPitch) + ",\"vpit1\":" + Num(row.visibleEndPitch) : "") +
 		(row.material.empty() ? "" : ",\"mat\":" + Quoted(row.material)) +
 		(row.models.empty() ? "" : ",\"mdl\":" + Quoted(row.models)) +

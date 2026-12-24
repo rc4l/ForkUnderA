@@ -91,6 +91,26 @@ void CaptureSpriteShading(int lightlevel, int foglevel, int rellight, const FCol
 	if (look.fogLayer) { out.fogMode = 0; out.fogDensity = 0.f; }
 }
 
+static_assert(zx::udmfkeys::kColorFloor == sector_t::floor && zx::udmfkeys::kColorCeiling == sector_t::ceiling, "a plane's colour slot is its plane index");
+
+bool CaptureSurfaceColors(const zx::udmfkeys::SurfaceColors &c, zx::damagetint::TintGradient &tint)
+{
+	if (!zx::udmfkeys::ComputeSurfaceColored(c)) return false;
+	float t[4];
+	zx::udmfkeys::ComputeSurfaceColorTint(c, t);
+	tint.r = t[0]; tint.g = t[1]; tint.b = t[2]; tint.strength = t[3];
+	return true;
+}
+
+void CaptureSpriteColors(const sector_t *sec, bool fullbright, MeshPiece &out)
+{
+	using namespace zx::udmfkeys;
+	if (sec == NULL || (sec->SpecialColors[kColorSprites] | sec->AdditiveColors[kColorSprites]) == 0 || out.tint.strength != 0.f) return;
+	const unsigned color = fullbright ? 0xffffffu : ComputeSpecialColor(sec->SpecialColors[kColorSprites]);
+	const SurfaceColors c = { color, color, ComputeAdditiveColor(sec->AdditiveColors[kColorSprites]) };
+	CaptureSurfaceColors(c, out.tint);
+}
+
 void CaptureFogLayer(int lightlevel, int foglevel, int rellight, const FColormap &cm, MeshPiece &out)
 {
 	MeshPiece fogged = out;

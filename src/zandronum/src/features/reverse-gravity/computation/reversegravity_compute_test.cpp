@@ -357,6 +357,15 @@ TEST(ComputeHalfTurned, ReversedUnlessKept)
 	EXPECT_FALSE(ComputeHalfTurned(false, false));
 }
 
+// [MGOOOOOO] The two bits follow the pawn both ways, a flagged pawn that isn't reversed (a spectator's) gives none, and other bits stay the actor's own.
+TEST(ComputeTakenFlags, TheTwoBitsFollowThePawn)
+{
+	EXPECT_EQ(ComputeTakenFlags(0x10u, 0x1u, true, 0x1u, 0x2u), 0x11u);
+	EXPECT_EQ(ComputeTakenFlags(0x13u, 0x20u, false, 0x1u, 0x2u), 0x10u);
+	EXPECT_EQ(ComputeTakenFlags(0x0u, 0x23u, true, 0x1u, 0x2u), 0x3u);
+	EXPECT_EQ(ComputeTakenFlags(0x1u, 0x1u, false, 0x1u, 0x2u), 0x0u);
+}
+
 // [MGOOOOOO] The other side's rotation: 0 stays 0, 90 degrees round becomes 270, and the back stays the back.
 TEST(ComputeHalfTurnViewAngle, TheOtherSide)
 {

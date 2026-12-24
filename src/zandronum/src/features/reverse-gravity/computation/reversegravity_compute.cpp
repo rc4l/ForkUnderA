@@ -190,6 +190,11 @@ bool ComputeHalfTurned(bool reversed, bool keepSprite)
 	return reversed && !keepSprite;
 }
 
+uint32_t ComputeTakenFlags(uint32_t own, uint32_t pawn, bool pawnReversed, uint32_t reverseBit, uint32_t keepSpriteBit)
+{
+	return (own & ~(reverseBit | keepSpriteBit)) | (pawnReversed ? reverseBit : 0) | (pawn & keepSpriteBit);
+}
+
 uint32_t ComputeHalfTurnViewAngle(uint32_t relativeAngle)
 {
 	return 0u - relativeAngle;

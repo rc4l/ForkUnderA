@@ -44,7 +44,7 @@ static const char *kSceneVSCommon =
 	"layout(location = 15) flat out float vDesaturation;\n"
 	"layout(location = 16) flat out float vHoleCut;\n"
 	"layout(location = 17) flat out float vTexFlags;\n"
-	"layout(location = 18) out vec2 vGlowDist;\n"
+	"layout(location = 18) out vec3 vGlowDist;\n"
 	"layout(location = 19) flat out vec4 vGlowTop;\n"
 	"layout(location = 20) flat out vec4 vGlowBottom;\n"
 	"layout(location = 21) flat out vec4 vTint;\n"
@@ -110,8 +110,11 @@ static const char *kSceneVSCommon =
 	"    vTintRange = pd.tintRange.xyz;\n"
 	"    vGlowTop = pd.glowTop;\n"
 	"    vGlowBottom = pd.glowBottom;\n"
-	"    vGlowDist = vec2(-((pd.glowTopPlane.w + pd.glowTopPlane.x * aPos.x + pd.glowTopPlane.y * aPos.z) * pd.glowTopPlane.z) - aPos.y,\n"
-	"                     aPos.y + ((pd.glowBottomPlane.w + pd.glowBottomPlane.x * aPos.x + pd.glowBottomPlane.y * aPos.z) * pd.glowBottomPlane.z));\n"
+	"    vec2 glowDist = vec2(-((pd.glowTopPlane.w + pd.glowTopPlane.x * aPos.x + pd.glowTopPlane.y * aPos.z) * pd.glowTopPlane.z) - aPos.y,\n"
+	"                         aPos.y + ((pd.glowBottomPlane.w + pd.glowBottomPlane.x * aPos.x + pd.glowBottomPlane.y * aPos.z) * pd.glowBottomPlane.z));\n"
+	// [Doruk-Aksoy] ComputeGradientFraction, line for line: main.vp's gradientdist.z at each corner, interpolated as UZDoom's is, so a sloped wall's gradient bends where UZDoom's does.
+	"    float glowSpan = glowDist.x + glowDist.y;\n"
+	"    vGlowDist = vec3(glowDist, clamp(glowSpan > 0.0 ? glowDist.x / glowSpan : 0.0, 0.0, 1.0));\n"
 	"    vec4 clip = uMVP * vec4(aPos, 1.0);\n"
 	// [rc4l] A stacked view draws only what GL's walk through it drew, subsector for a flat and sidedef for a wall (ComputeMarkStackVisible); any other piece's triangle goes off screen whole.
 	"    int stackSlot = int(uFrame.y + 0.5) - 1;\n"
@@ -177,7 +180,15 @@ static const std::string kSceneVS = std::string(
 	"layout(location = 0) in vec3 inPos;\n"
 	"layout(location = 1) in vec2 inUV;\n"
 	"layout(location = 2) in float inPiece;\n") + kSceneVSCommon +
-	"void main() { fuaSceneVertex(PiecesIn.pieces[int(inPiece + 0.5)], inPos, inUV); }\n";
+	// [Doruk-Aksoy] Each flat's height now, by the entry its record names in user.y plus one, which lifts its vertices from the height in user.z they were baked at (StoreFlat).
+	"layout(std430, binding = 16) readonly buffer FlatHeights { float h[]; } FlatHeightsIn;\n"
+	"void main() {\n"
+	"    PieceData pd = PiecesIn.pieces[int(inPiece + 0.5)];\n"
+	"    vec3 p = inPos;\n"
+	"    int f = int(pd.user.y + 0.5) - 1;\n"
+	"    if (f >= 0 && f < int(FlatHeightsIn.h.length())) p.y += FlatHeightsIn.h[f] - pd.user.z;\n"
+	"    fuaSceneVertex(pd, p, inUV);\n"
+	"}\n";
 
 // [rc4l] The dynamic stream's vertex shader: each vertex a 32-bit reference, to a corner of a packed sprite (ComputeSpritePack) or to a general vertex, both in the frame's dynamic words (ComputeSpriteRef, ComputeGeneralRef).
 static const std::string kDynamicVS = std::string(
@@ -607,7 +618,7 @@ static const std::string kDynamicVS = std::string(
 	"layout(location = 15) flat in float vDesaturation;\n" \
 	"layout(location = 16) flat in float vHoleCut;\n" \
 	"layout(location = 17) flat in float vTexFlags;\n" \
-	"layout(location = 18) in vec2 vGlowDist;\n" \
+	"layout(location = 18) in vec3 vGlowDist;\n" \
 	"layout(location = 19) flat in vec4 vGlowTop;\n" \
 	"layout(location = 20) flat in vec4 vGlowBottom;\n" \
 	"layout(location = 21) flat in vec4 vTint;\n" \
@@ -618,6 +629,9 @@ static const std::string kDynamicVS = std::string(
 	"    int f = int(vTexFlags + 0.5);\n" \
 	"    if ((f & 1) != 0) t = vec4(vec3(1.0), t.a);\n" \
 	"    else if ((f & 16) != 0) t = vec4(1.0 - t.r, 1.0 - t.b, 1.0 - t.g, t.a);\n" \
+	/* [Doruk-Aksoy] An empty slot is the one test it always was; a negative one holds a surface's UDMF colours (ComputeSurfaceColorTint). */ \
+	"    if (vTint.a == 0.0) return t;\n" \
+	"    if (vTint.a < 0.0) return fuaSurfaceColor(t, vTint, vTint.a < -1.5 ? vGlowDist.z : 0.0);\n" \
 	"    return fuaDamageTint(t, vUV.t, vTint, vTintRange);\n" \
 	"}\n" \
 	/* [rc4l] ComputeDesaturate, line for line: main.fp's desaturate(), on the texel and the brightmap but never the light. */ \

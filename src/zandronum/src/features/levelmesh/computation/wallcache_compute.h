@@ -86,6 +86,12 @@ struct SectorLook
 enum { kSectorSame, kSectorRelit, kSectorRetextured, kSectorMoved };
 int ComputeSectorRebake(const SectorLook &before, const SectorLook &now);
 
+// [Doruk-Aksoy] A seg's or sector's last bake in an invalidation pass (0 is none): the pass, and whether it re-derived rather than only re-lit.
+struct PassBake { unsigned pass = 0; bool derived = false; };
+
+// [Doruk-Aksoy] Whether an ask in pass bakes, noting it: not when this pass already re-derived it, or re-lit it and this ask only re-lights, since the copy holds still through a pass.
+bool ComputeBakeInPass(PassBake &last, unsigned pass, bool derive);
+
 // [rc4l] A sidedef as its walls were last baked: per part (top, mid, bottom) the texture and its offsets and scales, and the side's own light and flags.
 struct SideLook
 {
@@ -107,6 +113,15 @@ enum { kPartUpper, kPartLower, kPartMiddle, kWallParts };
 
 // [rc4l] The kind of wall piece (RENDERWALL_*) part `part` is drawn as: a two-sided line's middle blends (M2S), a one-sided one's does not (M1S); RENDERWALL_NONE for no such part.
 int ComputePartRenderType(int part, bool twoSided);
+
+// [Doruk-Aksoy] A sidedef's parts as side_t numbers them (top, mid, bottom), whose UDMF light_<part> lights a wall piece.
+enum { kSideTop, kSideMid, kSideBottom, kSideParts };
+
+// [Doruk-Aksoy] The sidedef part wall part `part` takes its light from, as UZDoom's GLWall::Process passes it.
+int ComputeWallPartSide(int part);
+
+// [Doruk-Aksoy] The sidedef part a bake slot's piece is lit by: a part's bands by that part, and a 3D floor's face (slot ffSlot0 on) by the upper, as UZDoom lights DoFFloorBlocks.
+int ComputeSlotSide(int slot, int bandsPerPart, int ffSlot0);
 
 }} // namespace zx::levelmesh
 

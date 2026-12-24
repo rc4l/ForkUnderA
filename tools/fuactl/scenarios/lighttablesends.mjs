@@ -7,13 +7,14 @@ import { parseConsoleJson } from "../src/telemetry.mjs";
 import { buildLightTableWad, VANTAGES } from "./lighttable.mjs";
 
 // [rc4l] Surface records re-sent a frame that still pass: the table leaves none on these rooms, and a stray rebake is a fraction of one.
-export const SENT_CEILING = 0.5;
+// [Doruk-Aksoy] A twentieth, as a record whose unwritten spare words held stack garbage was sent 0.1 to 0.9 a frame and the table now leaves 0.00.
+export const SENT_CEILING = 0.05;
 
 // [rc4l] The verdict from a frame's mean surfaces repainted for their light (shading) and records sent (sent): a light that changed, and the table carrying it.
 export function judgeLightTableSends(label, { shading, sent, tics }) {
   if (!(tics > 0)) return { line: `FAIL ${label}: no tic ran while it waited, so nothing could change`, failed: 1 };
   if (!(shading >= 1)) return { line: `FAIL ${label}: ${shading} surfaces a frame repainted for their light, so the rooms' light did not change and the ceiling proves nothing`, failed: 1 };
-  if (!(sent <= SENT_CEILING)) return { line: `FAIL ${label}: ${sent.toFixed(1)} surface records sent a frame for ${shading.toFixed(1)} light changes, which the sector light table should carry`, failed: 1 };
+  if (!(sent <= SENT_CEILING)) return { line: `FAIL ${label}: ${sent.toFixed(2)} surface records sent a frame for ${shading.toFixed(1)} light changes, which the sector light table should carry`, failed: 1 };
   return { line: `PASS ${label}: ${shading.toFixed(1)} light changes a frame, ${sent.toFixed(2)} surface records sent`, failed: 0 };
 }
 

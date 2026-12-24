@@ -78,7 +78,6 @@
 #include "features/net-snapshot/computation/fade_compute.h"	// [Kaori-Chani] pulse and fade anchors
 #include "m_random.h"	// [Kaori-Chani] FRandom, for JumpDrawRoll
 #include "features/net-snapshot/computation/entryage_compute.h"	// [Kaori-Chani] state entries
-#include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
 #include "features/net-snapshot/computation/teleport_compute.h"	// [Kaori-Chani] which moves jump
 #include "features/warp/computation/warp_compute.h"	// [Kaori-Chani] the warp flags a move reads
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, DEH_FrameByNumber
@@ -825,6 +824,8 @@ static const char* const g_cosMirrorCheckNames[] = { "A_CheckSightOrRange", "A_C
 static actionf_p g_cosMirrorChecks[countof(g_cosMirrorCheckNames)];
 // [Doruk-Aksoy] A_ClientsideACSExecute, which runs a CLIENTSIDE script on each client and never on a server.
 static actionf_p g_cosClientScript = NULL;
+// [Doruk-Aksoy] A_Die, which a client's copy skips and the server's always dies of.
+static actionf_p g_cosDie = NULL;
 // [Kaori-Chani] A_SetUserVar and the three like it, a mirror's to run where props carry the words.
 static const char* const g_cosSetterNames[] = { "A_SetUserVar", "A_SetUserVarFloat",
 	"A_SetUserArray", "A_SetUserArrayFloat" };
@@ -862,6 +863,8 @@ static void snap_CosFindFuncs()
 	}
 	AFuncDesc* pClientScript = FindFunction("A_ClientsideACSExecute");
 	g_cosClientScript = (pClientScript != NULL) ? pClientScript->Function : NULL;
+	AFuncDesc* pDie = FindFunction("A_Die");
+	g_cosDie = (pDie != NULL) ? pDie->Function : NULL;
 	for (unsigned int i = 0; i < countof(g_cosSetterNames); ++i)
 	{
 		AFuncDesc* pDesc = FindFunction(g_cosSetterNames[i]);
@@ -1063,6 +1066,14 @@ int zx::netsnapshot::JumpDrawStates(const FState* pState, AActor* pActor, FState
 }
 
 static FxExpression* snap_CosConstParam(const FState* pState, int param);
+
+bool zx::netsnapshot::IsServerDeathState(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
+		return false;
+	snap_CosFindFuncs();
+	return (g_cosDie != NULL) && (pState->ActionFunc == g_cosDie);
+}
 
 bool zx::netsnapshot::IsMirrorCheckState(const FState* pState)
 {
@@ -2215,20 +2226,7 @@ void zx::netsnapshot::ForgetCosmetic(AActor* pActor)
 // owner by its depth in the actor's ancestor chain. -1 outside 4 + 12 bits.
 static int snap_CosStateCode(const AActor* pActor)
 {
-	const PClass* const pOwner = FState::StaticFindStateOwner(pActor->state);
-	if ((pOwner == NULL) || (pOwner->ActorInfo == NULL))
-		return ComputeStateCodeForDehFrame(kCosStateLayout, DEH_FrameNumber(pActor->state));
-	unsigned int depth = 0;
-	const PClass* p = pActor->GetClass();
-	while ((p != NULL) && (p != pOwner) && (depth < 15))
-	{
-		p = p->ParentClass;
-		++depth;
-	}
-	const ptrdiff_t offset = pActor->state - pOwner->ActorInfo->OwnedStates;
-	const int code = (p == pOwner) ? ComputeStateCodeForClass(kCosStateLayout, depth, (long)offset) : -1;
-	// [Doruk-Aksoy] A frame outside the class's chain, as DSDHacked's pool, goes by its DeHackEd number.
-	return (code >= 0) ? code : ComputeStateCodeForDehFrame(kCosStateLayout, DEH_FrameNumber(pActor->state));
+	return CodeForState(kCosStateLayout, pActor->GetClass(), pActor->state);
 }
 
 // The generic event, read off the copy at its flush or release.
@@ -2855,25 +2853,43 @@ unsigned int g_brLag[6];
 static_assert((kQStateLayout.offsetBits == SNAP_STATE_DEPTH_SHIFT) && ((1u << kQStateLayout.offsetBits) - 1 == SNAP_STATE_OFFSET_MASK)
 	&& ((1u << kQStateLayout.depthBits) - 2 == SNAP_STATE_MAX_DEPTH), "qstate layout");
 
-// Inverse of the qstate encoder above.
+namespace {
+// [MGOOOOOO] The engine's classes for the state codes' walk up a chain, and where the state being coded sits among a class's own.
+struct SnapStateChainOps
+{
+	const FState * pState;
+	const PClass * Parent(const PClass * p) const { return p->ParentClass; }
+	long States(const PClass * p) const { return (p->ActorInfo != NULL) ? p->ActorInfo->NumOwnedStates : 0; }
+	long Offset(const PClass * p) const
+	{
+		return ((p->ActorInfo != NULL) && p->ActorInfo->OwnsState(pState)) ? (long)(pState - p->ActorInfo->OwnedStates) : -1;
+	}
+};
+}
+
+// [MGOOOOOO] The state a record's or a cosmetic event's code names against a class, NULL for none.
+FState * zx::netsnapshot::StateFromCode(const StateCodeLayout & layout, const PClass * pType, unsigned int code)
+{
+	int dehFrame = -1;
+	if (ComputeStateCodeDehFrame(layout, code, &dehFrame))
+		return DEH_FrameByNumber(dehFrame);
+	long offset = 0;
+	const PClass * const pOwner = ComputeStateCodeOwner(layout, pType, code, SnapStateChainOps{ NULL }, &offset);
+	return (pOwner != NULL) ? pOwner->ActorInfo->OwnedStates + offset : NULL;
+}
+
+// [MGOOOOOO] The inverse of StateFromCode, -1 for a state it cannot name.
+int zx::netsnapshot::CodeForState(const StateCodeLayout & layout, const PClass * pType, const FState * pState)
+{
+	const int code = ComputeStateCodeForChain(layout, pType, SnapStateChainOps{ pState });
+	// [Doruk-Aksoy] A frame no class in the chain owns, as DSDHacked's pool, goes by its DeHackEd number.
+	return (code >= 0) ? code : ComputeStateCodeForDehFrame(layout, DEH_FrameNumber(pState));
+}
+
+// Inverse of the qstate encoder below.
 FState * zx::netsnapshot::StateFromQState(const PClass * pType, WORD qstate)
 {
-	if ((pType == NULL) || (qstate == SNAP_STATE_UNKNOWN))
-		return NULL;
-	int dehFrame = -1;
-	if (ComputeStateCodeDehFrame(kQStateLayout, qstate, &dehFrame))
-		return DEH_FrameByNumber(dehFrame);
-
-	const unsigned int depth = (unsigned int)(qstate >> SNAP_STATE_DEPTH_SHIFT);
-	const unsigned int off = (unsigned int)(qstate & SNAP_STATE_OFFSET_MASK);
-	for (unsigned int i = 0; (i < depth) && (pType != NULL); ++i)
-		pType = pType->ParentClass;
-
-	if ((pType == NULL) || (pType->ActorInfo == NULL))
-		return NULL;
-	if ((int)off >= pType->ActorInfo->NumOwnedStates)
-		return NULL;
-	return pType->ActorInfo->OwnedStates + off;
+	return ((pType == NULL) || (qstate == SNAP_STATE_UNKNOWN)) ? NULL : StateFromCode(kQStateLayout, pType, qstate);
 }
 
 // The inverse of StateFromQState, the one encoder.
@@ -2881,20 +2897,8 @@ WORD zx::netsnapshot::QStateForState(const PClass * pType, FState * pState)
 {
 	if ((pType == NULL) || (pState == NULL))
 		return SNAP_STATE_UNKNOWN;
-
-	for (unsigned int depth = 0; (depth <= SNAP_STATE_MAX_DEPTH) && (pType != NULL);
-		++depth, pType = pType->ParentClass)
-	{
-		if ((pType->ActorInfo == NULL) || !pType->ActorInfo->OwnsState(pState))
-			continue;
-		const int code = ComputeStateCodeForClass(kQStateLayout, depth, (long)(pState - pType->ActorInfo->OwnedStates));
-		if (code >= 0)
-			return (WORD)code;
-		break;
-	}
-	// [Doruk-Aksoy] A frame no class in the chain owns, as DSDHacked's pool, goes by its DeHackEd number.
-	const int dehCode = ComputeStateCodeForDehFrame(kQStateLayout, DEH_FrameNumber(pState));
-	return (dehCode >= 0) ? (WORD)dehCode : (WORD)SNAP_STATE_UNKNOWN;
+	const int code = CodeForState(kQStateLayout, pType, pState);
+	return (code >= 0) ? (WORD)code : (WORD)SNAP_STATE_UNKNOWN;
 }
 
 namespace {
@@ -3535,6 +3539,12 @@ static void snap_NoteBranch(AActor* pActor)
 	g_prevAnimState[id] = pNow;
 	g_prevAnimTics[id] = pActor->tics;
 	g_prevAnimTic[id] = gametic;
+}
+
+LookKeeps zx::netsnapshot::StateKeeps(const FState *pState)
+{
+	return (pState == NULL) ? LookKeeps{ false, false }
+		: ComputeLookKeeps(pState->sprite == SPR_FIXED, pState->sprite == SPR_NOCHANGE, pState->GetSameFrame());
 }
 
 bool zx::netsnapshot::SpriteFrameEmpty(WORD spriteframe)
@@ -4776,11 +4786,31 @@ static bool snap_PropTakeSlot(WORD id, const SnapProps & live)
 	return true;
 }
 
+// [MGOOOOOO] A player's picture where its state only keeps what it finds, as MM8BDM's shared pain states do, told once and held past the state, since the next one shows it again.
+static void snap_PropKeptNote(const AActor * pActor, SnapPropSprite & s)
+{
+	const LookKeeps keeps = StateKeeps(pActor->state);
+	if ((keeps.sprite == false) && (keeps.frame == false))
+		return;
+	s.held = 1;
+	s.state = SNAP_STATE_KEPT;
+	if (keeps.sprite)
+		s.sprite = (WORD)pActor->sprite;
+	if (keeps.frame)
+		s.frame = (BYTE)pActor->frame;
+}
+
 // [Kaori-Chani] A marked copy is taken while it differs from its state's sprite and frame, and goes
 // once the entity leaves that state or its sprite or frame moves.
 static void snap_PropSpriteNote(const AActor * pActor, WORD id)
 {
 	SnapPropSprite & s = g_propSprite[id];
+	// [MGOOOOOO] No player is ever marked, and a body keeps the kept look its player left it with.
+	if ((pActor->player != NULL) || ((s.held != 0) && (s.state == SNAP_STATE_KEPT)))
+	{
+		snap_PropKeptNote(pActor, s);
+		return;
+	}
 	if ((g_propSpriteMarked[id] == 0) && (s.held == 0))
 		return;
 	FState * pState = pActor->state;

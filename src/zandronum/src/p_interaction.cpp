@@ -92,12 +92,12 @@
 #include "mcp_simtrace.h" // [ForkUnderA] sim tracer anchors (no-op unless FUA_MCP_BRIDGE)
 #include "features/mbf21/computation/damage_groups_compute.h"
 #include "features/damage-taken/damagetaken.h"
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] KeepFeet, GroundVelZ, FeetOver
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/computation/actorstate_compute.h"   // [Doruk-Aksoy] ComputeSettledDeathZ
 #include "computation/playerskin_compute.h"
 #include "computation/inventoryselect_compute.h"	// [rc4l] ComputeSelectsInventory, ComputeInventoryBarTics
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Forget
-#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] KeepFeet, GroundVelZ, FeetOver
 
 // [BC] Ugh.
 void SERVERCONSOLE_UpdatePlayerInfo( LONG lPlayer, ULONG ulUpdateFlags );

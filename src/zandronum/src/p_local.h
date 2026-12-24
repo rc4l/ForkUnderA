@@ -179,6 +179,9 @@ AActor *P_SpawnMissileAngleZSpeed (AActor *source, fixed_t z, const PClass *type
 fixed_t GetDefaultSpeed(const PClass *type);
 AActor *P_SpawnMissileZAimed (AActor *source, fixed_t z, AActor *dest, const PClass *type, bool bSpawnOnClient = false); // [BB] Added bSpawnOnClient.
 
+// [Doruk-Aksoy] features/udmf-keys: sends a map thing placed dead to its DieFromSpawn state, as the map spawn and the map reset do.
+void P_DieFromSpawn (AActor *mo);
+
 AActor *P_SpawnPlayerMissile (AActor* source, const PClass *type);
 AActor *P_SpawnPlayerMissile (AActor *source, const PClass *type, angle_t angle, bool bSpawnSound = true );
 AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z, const PClass *type, angle_t angle, 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] fua_debug_framestall_us and fua_debug_playsim_us: CPU time burned per frame or per tic, to test what makes frames judder.
+// [rc4l] fua_debug_framestall_us, fua_debug_playsim_us and fua_debug_fill_us: CPU time burned per frame, per tic or per render copy fill, to test what makes frames judder.
 
 #ifndef ZX_FRAMESTALL_H
 #define ZX_FRAMESTALL_H

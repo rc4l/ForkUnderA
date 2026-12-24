@@ -114,15 +114,6 @@ TEST(ComputeWorldActorJson, ADormantActorIsMarked)
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"mirror\":1,\"dormant\":1}"));
 }
 
-// [MGOOOOOO] An actor drawn turned over by reversed gravity is marked, and one drawn upright is not.
-TEST(ComputeWorldActorJson, ATurnedActorIsMarked)
-{
-	WorldActorRow r;
-	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("turned"));
-	r.turned = true;
-	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"turned\":1}"));
-}
-
 // [Doruk-Aksoy] A row lists its thing ID only off 0.
 TEST(ComputeWorldActorJson, ATidIsListedOffZero)
 {
@@ -195,6 +186,11 @@ TEST(ComputeWorldActorJson, ASpriteOffsetAndViewAnglesAreListedWhenSet)
 	r.spriteRotation = 0; r.spriteAngle = 90;
 	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"sang\":90.000,\"srot\":0.000}"));
 	r.spriteAngle = 0;
+	// [MGOOOOOO] Whether it is drawn turned over, listed only when it is.
+	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("turned"));
+	r.turned = true;
+	EXPECT_NE(std::string::npos, ComputeWorldActorJson(r).find(",\"turned\":1}"));
+	r.turned = false;
 	// [Doruk-Aksoy] VisibleAngles and VisiblePitch, all four once any is set.
 	EXPECT_EQ(std::string::npos, ComputeWorldActorJson(r).find("vang0"));
 	r.visibleStartAngle = -45;

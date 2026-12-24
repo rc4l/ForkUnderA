@@ -36,14 +36,42 @@ TEST(ThreadedTic, AnythingThatReadsTheLiveGameOrHoldsTicsBackRunsInline)
 // [rc4l] Started in clock tic 11 and finished at once, it waits for clock tic 12: taken back inside 11, its result showed with the blend already at the slot's end and the view lurched a tic, then stepped back (queue #51).
 TEST(ThreadedTic, ATicIsTakenBackOnTheBoundaryAfterTheOneItStartedIn)
 {
-	EXPECT_FALSE(ComputeTakeBackDue(true, 11, 11));
-	EXPECT_TRUE(ComputeTakeBackDue(true, 12, 11));
-	EXPECT_TRUE(ComputeTakeBackDue(true, 14, 11));
+	EXPECT_FALSE(ComputeTakeBackDue(true, 11, 11, 0));
+	EXPECT_TRUE(ComputeTakeBackDue(true, 12, 11, 0));
+	EXPECT_TRUE(ComputeTakeBackDue(true, 14, 11, 0));
 }
 
 TEST(ThreadedTic, AnUnfinishedTicIsNeverTakenBack)
 {
-	EXPECT_FALSE(ComputeTakeBackDue(false, 20, 11));
+	EXPECT_FALSE(ComputeTakeBackDue(false, 20, 11, 0));
+	EXPECT_FALSE(ComputeTakeBackDue(false, 11, 11, 2));
+}
+
+// [Doruk-Aksoy] A client whose 9 ms tics missed the inline budget kept a tic owed for good after one hitch, a tic of input latency, since each slot took back one tic.
+TEST(ThreadedTic, ATicStartedWithTicsOwedIsTakenBackAsSoonAsItFinishes)
+{
+	EXPECT_TRUE(ComputeTakeBackDue(true, 11, 11, 1));
+	EXPECT_TRUE(ComputeTakeBackDue(true, 12, 11, 1));
+}
+
+TEST(ThreadedTic, TheTicsNeitherRunInlineNorStartedAreOwed)
+{
+	using zx::gameloop::ComputeOwedAfterStart;
+	EXPECT_EQ(0, ComputeOwedAfterStart(1, 0));
+	EXPECT_EQ(1, ComputeOwedAfterStart(2, 0));
+	EXPECT_EQ(0, ComputeOwedAfterStart(2, 1));
+	EXPECT_EQ(2, ComputeOwedAfterStart(4, 1));
+	EXPECT_EQ(0, ComputeOwedAfterStart(0, 0)) << "a frame with no tic due owes none";
+}
+
+// [Doruk-Aksoy] Taken back inside the slot, Net_TicsDue counts no time passed and could start nothing, and the copy then stepped back at the boundary (queue #51).
+TEST(ThreadedTic, AnEarlyTakeBackRunsTheTicsOwedWhereTheNetLayerCountsFewer)
+{
+	using zx::gameloop::ComputeDueWithOwed;
+	EXPECT_EQ(1, ComputeDueWithOwed(0, 1));
+	EXPECT_EQ(2, ComputeDueWithOwed(2, 1));
+	EXPECT_EQ(1, ComputeDueWithOwed(1, 0));
+	EXPECT_EQ(0, ComputeDueWithOwed(0, 0));
 }
 
 // [rc4l] A frame holds only once its tic is due back and still running.
@@ -131,4 +159,94 @@ TEST(ThreadedTic, AClientParsesAtAFrameTopWithNoTicInFlightAndDefersBesideOne)
 	EXPECT_EQ(ClientPacketRead::Defer, zx::gameloop::ComputeClientPacketRead(true, true));
 	EXPECT_EQ(ClientPacketRead::None, zx::gameloop::ComputeClientPacketRead(false, false));
 	EXPECT_EQ(ClientPacketRead::None, zx::gameloop::ComputeClientPacketRead(false, true)) << "a client not in the game parses nothing, at the top or set aside";
+}
+
+namespace {
+// [Doruk-Aksoy] How many of n starts each owing `owed` the catch-up takes at once.
+int DrainedOf(zx::gameloop::DrainWindow &w, int n, int owed)
+{
+	int drained = 0;
+	for (int i = 0; i < n; ++i)
+		drained += zx::gameloop::ComputeDrainOwed(w, owed) ? 1 : 0;
+	return drained;
+}
+}
+
+// [Doruk-Aksoy] Owed tics are caught up at once after a hitch, and while what they owe falls, however slowly.
+TEST(ThreadedTic, OwedTicsAreCaughtUpWhileTheCatchUpGains)
+{
+	using zx::gameloop::kDrainWindowStarts;
+	zx::gameloop::DrainWindow w;
+	EXPECT_EQ(0, DrainedOf(w, 3 * kDrainWindowStarts, 0)) << "nothing owed, nothing to catch up";
+	EXPECT_EQ(kDrainWindowStarts, DrainedOf(w, kDrainWindowStarts, 3)) << "a hitch's first window, after one owing nothing";
+	EXPECT_EQ(kDrainWindowStarts, DrainedOf(w, kDrainWindowStarts, 2)) << "a window owing less";
+	EXPECT_EQ(kDrainWindowStarts, DrainedOf(w, kDrainWindowStarts, 1)) << "and less again";
+	EXPECT_FALSE(w.held);
+}
+
+// [Doruk-Aksoy] A catch-up owing at most starts of two windows with no fall is held, then tried again after its hold, where a client owing tics half the time catches up throughout.
+TEST(ThreadedTic, ACatchUpThatGainsNothingIsHeldThenTriedAgain)
+{
+	using zx::gameloop::kDrainWindowStarts;
+	using zx::gameloop::kDrainRetryStarts;
+	zx::gameloop::DrainWindow w;
+	EXPECT_EQ(kDrainWindowStarts, DrainedOf(w, kDrainWindowStarts, 1));
+	EXPECT_EQ(kDrainWindowStarts - 1, DrainedOf(w, kDrainWindowStarts, 1)) << "held at the second window's end";
+	EXPECT_TRUE(w.held);
+	EXPECT_EQ(0, DrainedOf(w, kDrainRetryStarts - 1, 1)) << "its tics taken back once a slot";
+	EXPECT_TRUE(zx::gameloop::ComputeDrainOwed(w, 1)) << "tried again";
+	EXPECT_FALSE(w.held);
+
+	zx::gameloop::DrainWindow half;
+	for (int i = 0; i < 6 * kDrainWindowStarts; ++i)
+		EXPECT_EQ(i % 2 == 0, zx::gameloop::ComputeDrainOwed(half, i % 2 == 0 ? 1 : 0));
+	EXPECT_FALSE(half.held) << "a client owing tics half the time, as DnD's did";
+
+	zx::gameloop::DrainWindow rising;
+	EXPECT_EQ(kDrainWindowStarts, DrainedOf(rising, kDrainWindowStarts, 1));
+	EXPECT_EQ(kDrainWindowStarts - 1, DrainedOf(rising, kDrainWindowStarts, 2)) << "owing more is no gain";
+	EXPECT_TRUE(rising.held);
+
+	zx::gameloop::DrainWindow few;
+	EXPECT_EQ(kDrainWindowStarts, DrainedOf(few, kDrainWindowStarts, 1));
+	for (int i = 0; i < kDrainWindowStarts; ++i)
+		zx::gameloop::ComputeDrainOwed(few, i < zx::gameloop::kDrainStuckStarts - 1 ? 1 : 0);
+	EXPECT_FALSE(few.held) << "a second window owing on fewer starts than a stuck one";
+}
+
+namespace {
+// [Doruk-Aksoy] Starts owing a tic until the catch-up holds, then the starts it stays held, from a window already stuck once.
+int HeldStartsAfterStuck(zx::gameloop::DrainWindow &w)
+{
+	while (zx::gameloop::ComputeDrainOwed(w, 1)) {}
+	int held = 0;
+	while (!zx::gameloop::ComputeDrainOwed(w, 1))
+		++held;
+	return held;
+}
+}
+
+// [Doruk-Aksoy] A client that never drains holds twice as long after each failed retry, up to its cap, so its fill-bound windows grow rarer; a window owing little starts the holds over.
+TEST(ThreadedTic, AHoldDoublesWithEachFailedRetryUntilTheBacklogClears)
+{
+	using zx::gameloop::kDrainRetryStarts;
+	using zx::gameloop::kDrainWindowStarts;
+	zx::gameloop::DrainWindow w;
+	DrainedOf(w, kDrainWindowStarts, 1);
+	EXPECT_EQ(kDrainRetryStarts - 1, HeldStartsAfterStuck(w)) << "the first hold, the start that ends it draining";
+	EXPECT_EQ(2 * kDrainRetryStarts - 1, HeldStartsAfterStuck(w)) << "a retry stuck again holds twice as long";
+	EXPECT_EQ(4 * kDrainRetryStarts - 1, HeldStartsAfterStuck(w));
+	EXPECT_EQ(8 * kDrainRetryStarts - 1, HeldStartsAfterStuck(w));
+	EXPECT_EQ(8 * kDrainRetryStarts - 1, HeldStartsAfterStuck(w)) << "capped at kDrainMaxDoublings";
+	EXPECT_EQ(5, w.holds);
+
+	zx::gameloop::DrainWindow cleared;
+	DrainedOf(cleared, kDrainWindowStarts, 1);
+	HeldStartsAfterStuck(cleared);
+	HeldStartsAfterStuck(cleared);
+	EXPECT_EQ(2, cleared.holds);
+	DrainedOf(cleared, 2 * kDrainWindowStarts, 0);
+	EXPECT_EQ(0, cleared.holds) << "a window owing nothing clears the count";
+	DrainedOf(cleared, kDrainWindowStarts, 1);
+	EXPECT_EQ(kDrainRetryStarts - 1, HeldStartsAfterStuck(cleared)) << "so the next hold is the first again";
 }

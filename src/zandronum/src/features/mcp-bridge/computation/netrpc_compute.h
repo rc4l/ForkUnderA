@@ -66,7 +66,6 @@ struct WorldActorRow
 	// projectile mirror's stop reads it, each listed when set.
 	int stuck = 0;
 	bool rides = false;
-	bool turned = false;   // [MGOOOOOO] it is drawn turned over, hanging from its top by reversed gravity, listed when set
 	// [Kaori-Chani] Its ThruBits groups, listed off 0, and the name tag it holds, listed where it
 	// holds its own or its class's.
 	int thruBits = 0;
@@ -75,6 +74,7 @@ struct WorldActorRow
 	double spriteOffsetX = 0, spriteOffsetY = 0;   // [Doruk-Aksoy] A_SpriteOffset's shift, listed only when set
 	double viewYaw = 0, viewPitch = 0, viewRoll = 0;   // [Doruk-Aksoy] its view angles in degrees, listed only when set
 	double spriteAngle = 0, spriteRotation = 0;   // [Doruk-Aksoy] its SpriteAngle and SpriteRotation in degrees, listed only when set
+	bool turned = false;   // [MGOOOOOO] drawn turned over, hanging from its top (features/reverse-gravity), listed only when so
 	double visibleStartAngle = 0, visibleEndAngle = 0, visibleStartPitch = 0, visibleEndPitch = 0;   // [Doruk-Aksoy] its VisibleAngles and VisiblePitch in degrees, listed only when set
 	std::string material;   // [Kaori-Chani] its fua_Material's name, listed only when it has one
 	std::string models;   // [Doruk-Aksoy] what A_ChangeModel and the model flag actions changed, as features/change-model's text, listed only when set

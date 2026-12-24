@@ -1,4 +1,4 @@
-// [Kaori-Chani] The jump-draw scenario: its eight lanes' jumpers, markers and scripts, its configs,
+// [Kaori-Chani] The jump-draw scenario: its nine lanes' jumpers, markers and scripts, its configs,
 // and the judge of each client's markers and mirror draws against the server's.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import { JUMPER_TID, LANES, laneSpot, START, DONE, LOG, branchScript, branchLog,
   ROUND_TICS, LEAD_TICS, CHANCE, DECORATE, STRINGS, SCRIPTS, CONFIGS, buildJumpMap,
   buildJumpPk3, lineCount, markCount, branchesOf, mirrorRecords, serverFaults, clientFaults,
   recordFaults, isSnap3, jumpLines, drawsOf, drawKey, serverDrawFaults, drawFaults,
-  marksSeen, KILLS, KILL_LANES, clientScript, clientLog,
+  marksSeen, KILLS, KILL_LANES, UNDYING_LANE, laneDraws, clientScript, clientLog,
   scriptsSeen } from "../scenarios/netjumpdraw.mjs";
 
 const actorText = (name) => {
@@ -33,17 +33,30 @@ test("three plain lanes die mid-rounds, each branch also running a CLIENTSIDE sc
   assert.deepEqual(KILL_LANES.map((l) => [l.id, l.cls, l.ed, l.mark, l.kill, l.jump(3)]),
     [0, 1, 2].map((j) => [`kill${j}`, `ZxJumpKill${j}`, 20486 + j, `ZxJumpKill${j}Mark`, KILLS[j],
       `A_Jump(${CHANCE}, "B3")`]));
-  assert.deepEqual(LANES.slice(5), KILL_LANES);
+  assert.deepEqual(LANES.slice(5, 8), KILL_LANES);
   assert.ok(KILLS.every((k) => (k > 0) && (k + 1 < ROUNDS)), "each kill falls through to a draw");
   for (const l of LANES) {
     const a = actorText(l.cls);
     const kill = l.kill !== undefined;
     assert.equal(a.includes("  Death:\n    TROO I 5\n    TROO J -1\n    Stop\n"), kill, l.id);
-    assert.equal(a.split("A_Die").length - 1, kill ? 1 : 0, l.id);
+    assert.equal(a.split("A_Die").length - 1, (kill || l.dieAt !== undefined) ? 1 : 0, l.id);
     assert.equal(a.split("A_ClientsideACSExecute").length - 1, kill ? ROUNDS : 0, l.id);
   }
   assert.equal(clientScript(KILL_LANES[1]), "ZxJumpClient_kill1");
   assert.equal(clientLog(KILL_LANES[2]), "zxjump kill2 client");
+});
+
+// [Doruk-Aksoy] The undying lane: a plain jumper that is not shootable, calling A_Die in one round and drawing on after it.
+test("the undying lane calls A_Die where it cannot die, and its rounds go on", () => {
+  assert.deepEqual([UNDYING_LANE.id, UNDYING_LANE.cls, UNDYING_LANE.ed, UNDYING_LANE.mark, UNDYING_LANE.dieAt],
+    ["undying", "ZxJumpUndying", 20489, "ZxJumpUndyingMark", 10]);
+  assert.equal(LANES[8], UNDYING_LANE);
+  const a = actorText(UNDYING_LANE.cls);
+  assert.ok(a.includes("  +LOOKALLAROUND\n  -SHOOTABLE\n  States"));
+  assert.ok(!a.includes("  Death:"), "no death to go to");
+  assert.ok(a.includes(`  R10:\n    TROO A 3\n    TROO B 2\n    TROO B 1 A_Die\n  R11:`), "it falls through to the next round");
+  assert.equal(laneDraws(UNDYING_LANE), ROUNDS - 1);
+  for (const l of LANES.slice(0, 8)) assert.ok(!actorText(l.cls).includes("-SHOOTABLE"), l.id);
 });
 
 test("the dormant jumpers stand in two columns west of the starts, facing them", () => {
@@ -67,7 +80,7 @@ test("each lane's round draws its jump to a branch of the same length", () => {
     const a = actorText(l.cls);
     assert.ok(a.includes(`Actor ${l.cls} ${l.ed}\n`), l.id);
     for (let i = 0; i < ROUNDS; ++i) {
-      const r = (i === l.kill) ? `  R${i}:\n    TROO A 3\n    TROO B 2\n    TROO B 1 A_Die\n`
+      const r = ((i === l.kill) || (i === l.dieAt)) ? `  R${i}:\n    TROO A 3\n    TROO B 2\n    TROO B 1 A_Die\n`
         : `  R${i}:\n    TROO A 3 ${l.jump(i)}\n    TROO B 3\n`;
       assert.ok(a.includes(r), `${l.id} R${i}`);
       const next = i + 1 < ROUNDS ? `R${i + 1}` : "Done";
@@ -126,12 +139,13 @@ test("script 1 wakes the jumpers, the named scripts log on the server, the kill 
     SPECIAL.Thing_Activate, PCD.TERMINATE]);
   assert.deepEqual(STRINGS, ["zxjump start", "zxjump done", "zxjump plain branch",
     "zxjump chance branch", "zxjump block branch", "zxjump quiet branch", "zxjump cond branch",
-    "zxjump kill0 branch", "zxjump kill1 branch", "zxjump kill2 branch", "zxjump kill0 client",
+    "zxjump kill0 branch", "zxjump kill1 branch", "zxjump kill2 branch", "zxjump undying branch",
+    "zxjump kill0 client",
     "zxjump kill1 client", "zxjump kill2 client"]);
   assert.deepEqual(SCRIPTS[3].code, [PCD.BEGINPRINT, PCD.PUSHNUMBER, 2, PCD.PRINTSTRING,
     PCD.ENDLOG, PCD.TERMINATE]);
   assert.deepEqual(SCRIPTS[6].code.slice(1, 3), [PCD.PUSHNUMBER, 5]);
-  assert.deepEqual(SCRIPTS.at(-1).code.slice(1, 3), [PCD.PUSHNUMBER, 12]);
+  assert.deepEqual(SCRIPTS.at(-1).code.slice(1, 3), [PCD.PUSHNUMBER, 13]);
 });
 
 test("lines, markers and each lane's branches are counted", () => {
@@ -140,9 +154,10 @@ test("lines, markers and each lane's branches are counted", () => {
   const rows = [{ c: "ZxJumpMark" }, { c: "Other" }, { c: "ZxJumpMark" }, { c: "ZxJumpBlockMark" }];
   assert.equal(markCount(rows, "ZxJumpMark"), 2);
   assert.equal(markCount(undefined, "ZxJumpMark"), 0);
-  assert.equal(marksSeen(rows), "2 plain/0 chance/1 block/0 cond/0 kill0/0 kill1/0 kill2");
+  assert.equal(marksSeen(rows), "2 plain/0 chance/1 block/0 cond/0 kill0/0 kill1/0 kill2/0 undying");
   assert.deepEqual(branchesOf("zxjump quiet branch\nzxjump plain branch\nzxjump quiet branch\n"),
-    { plain: 1, chance: 0, block: 0, quiet: 2, cond: 0, kill0: 0, kill1: 0, kill2: 0 });
+    { plain: 1, chance: 0, block: 0, quiet: 2, cond: 0, kill0: 0, kill1: 0, kill2: 0,
+      undying: 0 });
   assert.equal(scriptsSeen("zxjump kill1 client\nx\nzxjump kill1 client\n"),
     "0 kill0/2 kill1/0 kill2");
 });
@@ -171,10 +186,10 @@ test("the server must run the rounds once, branch in each lane and make no marke
 
 test("a client must make one marker for each branch, and a kill lane's one script line", () => {
   const branches = { plain: 2, chance: 1, block: 1, quiet: 5, cond: 1, kill0: 1, kill1: 0,
-    kill2: 2 };
+    kill2: 2, undying: 1 };
   const rows = [{ c: "ZxJumpMark" }, { c: "ZxJumpMark" }, { c: "ZxJumpChanceMark" },
     { c: "ZxJumpBlockMark" }, { c: "ZxJumpCondMark" }, { c: "ZxJumpKill0Mark" },
-    { c: "ZxJumpKill2Mark" }, { c: "ZxJumpKill2Mark" }];
+    { c: "ZxJumpKill2Mark" }, { c: "ZxJumpKill2Mark" }, { c: "ZxJumpUndyingMark" }];
   const said = [0, 2, 2].map((j) => `${clientLog(KILL_LANES[j])}\n`).join("");
   assert.deepEqual(clientFaults(rows, branches, said), []);
   assert.deepEqual(clientFaults(rows.slice(1), branches, said),
@@ -228,21 +243,21 @@ test("a log's synced draws come back by side, the other lines left out", () => {
 
 const roundsOf = (ids, rounds = () => ROUNDS) => ids.flatMap((id, k) =>
   Array.from({ length: rounds(k) }, (_, i) => ({ id, tic: 6 * i, call: 0, pick: 0 })));
-const ids = [3, 4, 5, 6, 7, 8, 9, 10];
-const lanesRounds = (k) => LANES[k].kill ?? ROUNDS;
+const ids = [3, 4, 5, 6, 7, 8, 9, 10, 11];
+const lanesRounds = (k) => laneDraws(LANES[k]);
 
 test("the server must log one draw a round from each lane's jumper, a kill lane's to its kill",
   () => {
-  assert.equal(roundsOf(ids, lanesRounds).length, 5 * ROUNDS + 8 + 13 + 18);
+  assert.equal(roundsOf(ids, lanesRounds).length, 5 * ROUNDS + 8 + 13 + 18 + ROUNDS - 1);
   assert.deepEqual(serverDrawFaults(roundsOf(ids, lanesRounds)), []);
-  assert.deepEqual(serverDrawFaults(roundsOf(ids.slice(0, 7), lanesRounds)),
-    ["it logged 141 synced draws for its 8 lanes' rounds, not 159",
-      "its draws came from 7 jumpers, not 8"]);
-  assert.match(serverDrawFaults(roundsOf(ids))[0], /logged 192 synced draws .* not 159/,
+  assert.deepEqual(serverDrawFaults(roundsOf(ids.slice(0, 8), lanesRounds)),
+    ["it logged 159 synced draws for its 9 lanes' rounds, not 182",
+      "its draws came from 8 jumpers, not 9"]);
+  assert.match(serverDrawFaults(roundsOf(ids))[0], /logged 216 synced draws .* not 182/,
     "a kill lane drawing past its kill");
   assert.match(serverDrawFaults([])[0], /0 synced draws/);
-  const doubled = [...roundsOf(ids.slice(0, 7), lanesRounds), ...roundsOf([3], () => 18)];
-  assert.deepEqual(serverDrawFaults(doubled), ["its draws came from 7 jumpers, not 8"]);
+  const doubled = [...roundsOf(ids.slice(0, 8), lanesRounds), ...roundsOf([3], () => 23)];
+  assert.deepEqual(serverDrawFaults(doubled), ["its draws came from 8 jumpers, not 9"]);
 });
 
 test("a mirror's draw fails picking unlike the server's or where the server drew nothing", () => {
