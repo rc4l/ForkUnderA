@@ -113,7 +113,7 @@ LiftEntry ComputeWallPartLift(const WallPartLift &b, const float hNow[4], float 
 	e.nowBottom = hNow[b.bottomPlane];
 	e.nowTop = hNow[b.topPlane];
 	float vTopNow = zx::surfaces::ComputeWallV(e.nowTop, texTopNow, b.texHeight);
-	if (b.vShift) vTopNow -= floorf(vTopNow);
+	if (b.vShift) vTopNow -= std::floor(vTopNow);
 	e.vPerZ = 1.f / b.texHeight;
 	// [Doruk-Aksoy] The top's v lands on vTopNow, and v runs on down the wall at the texture's own rate.
 	e.vConst = (vTopNow - b.vTop) + e.vPerZ * (e.nowTop - e.bakedTop);

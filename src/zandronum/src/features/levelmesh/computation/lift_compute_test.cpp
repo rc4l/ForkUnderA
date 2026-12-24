@@ -6,6 +6,8 @@
 #include "features/levelmesh/computation/lift_compute.h"
 #include "features/surfaces/computation/walluv_compute.h"
 
+#include <cmath>
+
 using namespace zx::levelmesh;
 
 // [Doruk-Aksoy] A flat rises by its plane's move, every vertex landing exactly on the height now.
@@ -116,12 +118,12 @@ TEST(LiftCompute, ALiftedWallTakesTheVABakeWouldGiveIt)
 		{
 			const float texTop = moves ? 40.f + 3.f : 200.f, texTopNow = moves ? 73.5f + 3.f : 200.f;
 			float vTop = ComputeWallV(40.f, texTop, th);
-			if (shift) vTop -= floorf(vTop);
+			if (shift) vTop -= std::floor(vTop);
 			WallPartLift b;
 			ASSERT_TRUE(ComputeWallPartBake(baked, 40.f, 0.f, vTop, th, shift != 0, b));
 			const LiftEntry e = ComputeWallPartLift(b, now, texTopNow);
 			float vTopNow = ComputeWallV(73.5f, texTopNow, th);
-			if (shift) vTopNow -= floorf(vTopNow);
+			if (shift) vTopNow -= std::floor(vTopNow);
 			const float vBottomNow = vTopNow + (73.5f - 0.f) / th;
 			const float vBottomBaked = vTop + (40.f - 0.f) / th;
 			EXPECT_EQ(ComputeLiftedY(e, 40.f), 73.5f);
