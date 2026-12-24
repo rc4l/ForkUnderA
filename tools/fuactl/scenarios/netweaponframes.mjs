@@ -7,7 +7,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { actorRows, result, repliesEachTic } from "../src/netacs.mjs";
-import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const WEAPON = "ZxFrameGun";
 // [Kaori-Chani] The fire's frames in order, B first, each with its state's tics.
@@ -111,7 +111,7 @@ export async function judgeNetplay(set, label, { config }) {
   const sc = set.server.c;
   const player = set.clients.find((m) => m.role === "player");
   const observer = set.clients.find((m) => m.role === "observer");
-  const level3 = config.serverCvars.fua_snap_nolegacy === 3;
+  const level3 = atLevel3(config);
   await cap.exec(player.c, `give ${WEAPON}`);
   await cap.exec(player.c, `use ${WEAPON}`);
   await cap.exec(observer.c, "spynext");

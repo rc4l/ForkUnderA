@@ -9,7 +9,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { result, repliesEachTic } from "../src/netacs.mjs";
-import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const PLAYER_TID = 41, GET_VIEW_HEIGHT = 14, VIEW_SCRIPT = 2, TAG = "ZXVIEW ";
 // [Kaori-Chani] DoomPlayer's own height and view height, which crouching scales alike.
@@ -147,7 +147,7 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
   const sc = set.server.c;
   const player = set.clients.find((m) => m.role === "player");
   const observer = set.clients.find((m) => m.role === "observer");
-  const level3 = config.serverCvars.fua_snap_nolegacy === 3;
+  const level3 = atLevel3(config);
   const faults = [], lines = [];
   const read = async (tics) => (await Promise.all([sc, observer.c].map((c) =>
     readEachTic(c, tics, [["world.actors", { players: true, mirrors: true }]]))))

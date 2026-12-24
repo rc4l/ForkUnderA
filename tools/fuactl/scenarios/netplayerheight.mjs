@@ -9,7 +9,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { result, repliesEachTic } from "../src/netacs.mjs";
-import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const PLAYER_TID = 41, LIFT_TAG = 7, APROP_GRAVITY = 15;
 export const FLOOR = 8, HOVER = 32.5, HALF_FLOOR = 8.5, RISE = 0.5;
@@ -198,7 +198,7 @@ export async function judgeNetplay(set, label, { config }) {
       .map((reads) => placesOf(reads, mover.player, stage));
     if (stage.hold) await cap.exec(mover.c, `-${stage.hold}`, { quietMs: 60 });
     faults.push(...stageFaults(stage, s, o,
-      { level3: config.serverCvars.fua_snap_nolegacy === 3 }));
+      { level3: atLevel3(config) }));
     const usual = median(bends(s));
     const [fs, fo] = [s, o].map((p) => heightFigures(p, usual, stage.way));
     lines.push(`${stage.name}: the observer ${figureText(fo, stage.way)}`
