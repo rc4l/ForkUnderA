@@ -91,6 +91,10 @@ struct PassBake { unsigned pass = 0; bool derived = false; };
 
 // [Doruk-Aksoy] Whether an ask in pass bakes, noting it: not when this pass already re-derived it, or re-lit it and this ask only re-lights, since the copy holds still through a pass.
 bool ComputeBakeInPass(PassBake &last, unsigned pass, bool derive);
+// [Doruk-Aksoy] Whether pass already re-derived a seg or sector, which a lift then leaves alone.
+bool ComputeDerivedInPass(const PassBake &last, unsigned pass);
+// [Doruk-Aksoy] Whether a sector's planes moved and nothing else about it changed, which lets its walls lift instead of baking again.
+bool ComputeSectorOnlyMoved(const SectorLook &before, const SectorLook &now);
 
 // [rc4l] A sidedef as its walls were last baked: per part (top, mid, bottom) the texture and its offsets and scales, and the side's own light and flags.
 struct SideLook

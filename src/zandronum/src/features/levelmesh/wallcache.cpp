@@ -10,6 +10,9 @@
 #include "features/levelmesh/flatmesh.h"
 #include "features/levelmesh/fakeplanes.h"   // [rc4l] SideTexturesChanged, for the fills a switch can open or close
 #include "features/levelmesh/computation/flatmesh_compute.h"
+#include "features/levelmesh/computation/lift_compute.h"   // [Doruk-Aksoy] the lift table and when a wall may lift
+#include "i_system.h"   // [Doruk-Aksoy] I_MSTime, how long a lifted wall has stood still
+#include <vector>
 
 #include "r_defs.h"
 #include "r_state.h"
@@ -43,6 +46,10 @@ EXTERN_CVAR(Int, r_fogmode)
 CVAR(Bool, fua_mesh_rescroll, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Off rebuilds a risen or fallen flat instead of lifting it in the shader, the old cost and the pictures' reference.
 CVAR(Bool, fua_mesh_liftflats, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] Off bakes a moved sector's walls again instead of lifting them in the shader, the old cost and the pictures' reference.
+CVAR(Bool, fua_mesh_liftwalls, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] Off keeps a lifted wall lifted once it stops instead of baking it once more, so a paused frame shows the lift itself.
+CVAR(Bool, fua_mesh_settle, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 #include "features/surfaces/surfacebuild.h"
 #include "features/surfaces/computation/wallbands_compute.h"
@@ -83,6 +90,7 @@ static TArray<int>          g_polyHost;
 // [Doruk-Aksoy] Each sector's look as the map bake drew it (below, with g_lastLook), and its forgetting when a level is set up.
 static void KeepBakedLooks();
 static void ForgetBakedLooks();
+static void ForgetLifts();
 // [rc4l] Bumped once per level load. A backend that wants to set itself up per level needs to know a
 // level happened, and "numsegs changed" is not that -- reloading the same map gives the same count.
 static int              g_levelGeneration = 0;
@@ -110,6 +118,7 @@ void AllocForLevel(int numsegs)
 	ForgetBakedLooks();
 	zx::levelmesh::ClearFlats();
 	zx::levelmesh::ClearSprites();
+	ForgetLifts();
 	g_cache.Clear();
 	if (numsegs <= 0) return;
 	g_cache.Resize(numsegs);
@@ -154,6 +163,7 @@ void AllocForLevel(int numsegs)
 		g_cache[i].pieceCount = 0;
 		g_cache[i].bakedCount = 0;
 		g_cache[i].mapBaked = false;
+		g_cache[i].lift = -1;
 		for (int k = 0; k < kMaxMapPieces; k++)
 		{
 			g_cache[i].pieces[k].list = 0;
@@ -166,6 +176,7 @@ void AllocForLevel(int numsegs)
 void FreeLevel()
 {
 	g_cache.Clear();
+	ForgetLifts();
 	ForgetWalks();
 }
 
@@ -814,14 +825,21 @@ static bool PartMissing(const side_t *side, int part)
 }
 
 // [rc4l] GL's fog boundary sheet on a line from a fogged sector into a clear one (gl_CheckFog), over the opening DoMidTexture gives it: one translucent piece the shader paints in the fog's colour at its density.
-static bool BakeFogSheet(const seg_t *seg, MeshRange &range, const zx::surfaces::DerivedWallLight &dl, const FColormap &cmFrom)
+// [rc4l] Whether seg runs from a fogged sector into a clear one, where GL draws a fog boundary sheet (gl_CheckFog).
+static bool SegFogBoundary(const seg_t *seg)
 {
-	sector_t *front = seg->frontsector, *back = seg->backsector;
+	const sector_t *front = seg->frontsector, *back = seg->backsector;
 	if (back == NULL || (seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return false;
 	const zx::levelmesh::FogRules rules = { outsidefogdensity, outsidefogcolor.d, fogdensity, (glset.lightmode & 4) != 0 };
 	const zx::levelmesh::FogSide fs = { front->rc.ColorMap->Fade.d & 0xffffff, front->rc.lightlevel };
 	const zx::levelmesh::FogSide bs = { back->rc.ColorMap->Fade.d & 0xffffff, back->rc.lightlevel };
-	if (!zx::levelmesh::ComputeFogBoundary(fs, bs, rules, front == back)) return false;
+	return zx::levelmesh::ComputeFogBoundary(fs, bs, rules, front == back);
+}
+
+static bool BakeFogSheet(const seg_t *seg, MeshRange &range, const zx::surfaces::DerivedWallLight &dl, const FColormap &cmFrom)
+{
+	if (!SegFogBoundary(seg)) return false;
+	sector_t *front = seg->frontsector, *back = seg->backsector;
 
 	// [rc4l] The whole linedef, in the order its side is drawn, as GLWall::Process takes an ordinary wall.
 	const line_t *line = seg->linedef;
@@ -882,6 +900,48 @@ static void ForPolySegsHostedIn(int s, Fn fn)
 }
 
 // [rc4l] Bake a seg from the map with no GLWall, each part and band in a fixed slot so a re-bake reuses the same mesh range.
+// [Doruk-Aksoy] A wall a moved sector baked, whose later moves lift it in the shader while its planes keep their order: the planes it was baked on and, per part, its lift entry and how the bake placed it.
+struct WallLift
+{
+	bool valid = false;        // [Doruk-Aksoy] every part it has can be lifted
+	bool planeBound = false;   // [Doruk-Aksoy] a piece measures its glow or colour gradient from the front planes, which must then hold still
+	bool moved = false;        // [Doruk-Aksoy] its entries hold a lift that a settle bake still owes
+	unsigned order = 0;
+	float h[4] = { 0.f, 0.f, 0.f, 0.f };
+	unsigned lastLiftMs = 0;
+	int slot[kWallParts] = { -1, -1, -1 };
+	bool has[kWallParts] = { false, false, false };
+	int renderType[kWallParts] = { 0, 0, 0 };
+	float rowOffset[kWallParts] = { 0.f, 0.f, 0.f };
+	WallPartLift part[kWallParts];
+};
+static std::vector<WallLift> g_wallLifts;   // [Doruk-Aksoy] by SegCache::lift
+static TArray<int> g_liftsMoved;            // [Doruk-Aksoy] segs whose entries hold a lift
+static bool g_bakeForMove = false;          // [Doruk-Aksoy] set while a moved sector's walls bake, so they take lift entries
+
+static void ForgetLifts()
+{
+	g_wallLifts.clear();
+	g_liftsMoved.Clear();
+	ComputeClearLifts(LevelLifts());
+}
+
+// [Doruk-Aksoy] Whether seg's walls could lift at all: level planes on both sides, no height transfer, 3D floor or fog boundary, and no polyobject.
+static bool SegMayLift(const seg_t *seg)
+{
+	if (!fua_mesh_liftwalls || (seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return false;
+	const sector_t *const both[2] = { seg->frontsector, seg->backsector };
+	for (int i = 0; i < 2; i++)
+	{
+		const sector_t *s = both[i];
+		if (s == NULL) continue;
+		if (zx::fakeflat::ViewDependent(s)) return false;
+		if ((s->rc.floorplane.a | s->rc.floorplane.b | s->rc.ceilingplane.a | s->rc.ceilingplane.b) != 0) return false;
+		if (s->e != NULL && (s->e->rcXFloor.ffloors.Size() != 0 || s->e->rcXFloor.lightlist.Size() > 1)) return false;
+	}
+	return !SegFogBoundary(seg);
+}
+
 int BakeSegFromMap(int segIndex)
 {
 	// [rc4l] DECLINED (-1) and "took it, made nothing" (0) differ: a declined seg is squashed by its caller, while one taken has already squashed every slot it did not fill, and squashing it again re-dirtied ranges just written, every frame.
@@ -902,6 +962,24 @@ int BakeSegFromMap(int segIndex)
 	if (!zx::surfaces::BuildDerivedWallLights(seg, lights3, cmFrom)) return -1;
 	sc.mapBaked = true;
 	RecordSideBaked(int(seg->sidedef - sides));
+
+	// [Doruk-Aksoy] A wall a moved sector bakes takes lift entries, set here to lift nothing, so its next moves rise in the shader.
+	WallLift *wl = NULL;
+	if (sc.lift < 0 && g_bakeForMove && SegMayLift(seg)) { sc.lift = (int)g_wallLifts.size(); g_wallLifts.emplace_back(); }
+	if (sc.lift >= 0)
+	{
+		wl = &g_wallLifts[sc.lift];
+		wl->valid = SegMayLift(seg);
+		wl->planeBound = false;
+		wl->moved = false;
+		zx::surfaces::WallPlaneHeights(seg, wl->h);
+		wl->order = ComputeWallLiftOrder(wl->h);
+		for (int p = 0; p < kWallParts; p++)
+		{
+			wl->has[p] = false;
+			ComputeSetLift(LevelLifts(), wl->slot[p], ComputeFlatLift(0.f, 0.f));
+		}
+	}
 
 	// [rc4l] A horizon line or a mirror is taken and left empty, since GL draws no wall on either -- see features/horizon and RenderMirrors.
 	if (LineDrawsNoWall(seg))
@@ -951,6 +1029,7 @@ int BakeSegFromMap(int segIndex)
 		// [rc4l] A flooded gap is one piece lit like the plane it shows, as DrawFloodedPlane lights it, so it takes no bands.
 		if (d.flood)
 		{
+			if (wl != NULL) wl->valid = false;
 			if (BakeFloodPiece(sc.pieces[slot0].range, d)) { sc.hasOwnLitPiece = true; made++; }
 			for (int k = 1; k < kBandsPerPart; k++) MeshSquash(sc.pieces[slot0 + k].range);
 			continue;
@@ -968,6 +1047,24 @@ int BakeSegFromMap(int segIndex)
 		const bool twoSidedMid = partType == RENDERWALL_M2S;
 		const bool takesSeams = ComputeWallTakesSeams(twoSidedMid && LineMidBlend(seg->linedef, d.material).blendMode != 0,
 			twoSidedMid && seg->frontsector == seg->backsector);
+		// [Doruk-Aksoy] One unbanded, level part standing on two of the planes lifts; anything else bakes the wall again when it moves.
+		int liftSlot = -1;
+		if (wl != NULL)
+		{
+			const bool level = d.ztop[0] == d.ztop[1] && d.zbottom[0] == d.zbottom[1];
+			if (n != 1 || twoSidedMid || d.canvas || !level || bands[0].band.ztop[0] != d.ztop[0] || bands[0].band.zbottom[0] != d.zbottom[0] ||
+				!ComputeWallPartBake(wl->h, d.ztop[0], d.zbottom[0], d.vTop[0], d.texHeight, d.vShifted, wl->part[part]))
+				wl->valid = false;
+			else
+			{
+				if (wl->slot[part] < 0) wl->slot[part] = ComputeAllocLift(LevelLifts());
+				if (wl->slot[part] < 0) wl->valid = false;
+				wl->has[part] = true;
+				wl->renderType[part] = partType;
+				wl->rowOffset[part] = d.rowOffset;
+				liftSlot = wl->slot[part];
+			}
+		}
 		const float spanTop0 = d.ztop[0], spanBottom0 = d.zbottom[0];
 		const float spanTop1 = d.ztop[1], spanBottom1 = d.zbottom[1];
 		const float h0 = spanTop0 - spanBottom0, h1 = spanTop1 - spanBottom1;
@@ -1011,6 +1108,9 @@ int BakeSegFromMap(int segIndex)
 				bands[bi].lightEntry >= 0 ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, which, d.material));
 			BakeWallGlow(mp, zx::surfaces::WallFront(seg), lightLevel, cm.LightColor.d);
 			BakeWallColors(mp, seg, which);
+			mp.liftSlot = liftSlot;
+			if (wl != NULL)
+				for (int i = 0; i < 4; i++) if (mp.glowTopPlane[i] != 0.f || mp.glowBottomPlane[i] != 0.f) wl->planeBound = true;
 			// [rc4l] AFTER CaptureShading, which ends by clearing baseTex.
 			//
 			// It sets the fields a surface has no opinion about -- blend mode, alpha, sort position,
@@ -1181,11 +1281,12 @@ int BakeSegFromMap(int segIndex)
 			made++;
 		}
 		for (int k = nb; k < kMaxFFBlocks; k++) MeshSquash(sc.pieces[kFFSlot0 + k].range);
+		if (wl != NULL && nb > 0) wl->valid = false;
 	}
 
 	// [rc4l] ...and a fog boundary sheet where a fogged sector meets a clear one.
 	// [Doruk-Aksoy] Lit by the middle's light, as UZDoom's DoMidTexture draws the fog boundary.
-	if (BakeFogSheet(seg, sc.pieces[kFogSheetSlot].range, lights3[kSideMid], cmFrom)) { sc.hasOwnLitPiece = true; made++; }
+	if (BakeFogSheet(seg, sc.pieces[kFogSheetSlot].range, lights3[kSideMid], cmFrom)) { sc.hasOwnLitPiece = true; made++; if (wl != NULL) wl->valid = false; }
 	else MeshSquash(sc.pieces[kFogSheetSlot].range);
 
 	sc.bakedCount = kMaxMapPieces;
@@ -1338,18 +1439,50 @@ static bool BakeDueInPass(TArray<PassBake> &marks, unsigned i, unsigned count, b
 	return false;
 }
 
+// [Doruk-Aksoy] A moved sector's wall lifted in the shader instead of baked again; false when it must bake, its planes having changed order or it being one a lift cannot place.
+static bool LiftSeg(int idx)
+{
+	SegCache &sc = g_cache[idx];
+	if (sc.lift < 0 || segs == NULL || idx >= numsegs) return false;
+	WallLift &wl = g_wallLifts[sc.lift];
+	const seg_t *seg = &segs[idx];
+	if (!wl.valid || !SegMayLift(seg)) return false;
+	float h[4];
+	zx::surfaces::WallPlaneHeights(seg, h);
+	if (ComputeWallLiftOrder(h) != wl.order) return false;
+	if (wl.planeBound && (h[0] != wl.h[0] || h[1] != wl.h[1])) return false;
+	LiftEntry e[kWallParts];
+	for (int p = 0; p < kWallParts; p++)
+	{
+		if (!wl.has[p]) continue;
+		float texTop = 0.f;
+		if (!zx::surfaces::WallTextureTopNow(seg, wl.renderType[p], wl.part[p].texHeight, wl.rowOffset[p], texTop)) return false;
+		e[p] = ComputeWallPartLift(wl.part[p], h, texTop);
+	}
+	for (int p = 0; p < kWallParts; p++) if (wl.has[p]) ComputeSetLift(LevelLifts(), wl.slot[p], e[p]);
+	if (!wl.moved) { wl.moved = true; g_liftsMoved.Push(idx); }
+	wl.lastLiftMs = I_MSTime();
+	ZX_COUNT("mesh/walls_lifted", "walls", 1);
+	return true;
+}
+
 // [rc4l] Re-bake one seg whose sector or sidedef changed: re-light it when only the light moved, re-derive it otherwise.
-static void RebakeChangedSeg(int idx, bool geometryChanged)
+// [Doruk-Aksoy] A move alone lifts it, without marking the pass, so a relight or a re-derive asked later in the pass still runs.
+static void RebakeChangedSeg(int idx, bool geometryChanged, bool moved = false)
 {
 	if ((unsigned)idx >= g_cache.Size()) return;
+	if (moved && !ComputeDerivedInPass((unsigned)idx < g_segPass.Size() ? g_segPass[idx] : PassBake(), g_bakePass) && LiftSeg(idx)) return;
 	if (!BakeDueInPass(g_segPass, (unsigned)idx, g_cache.Size(), geometryChanged)) return;
 	SegCache &sc = g_cache[idx];
 	// [rc4l] Bake first and squash only what the bake declined, since squashing zeroes the range and defeats MeshStore's compare-before-upload (3.7x slower on wdiex02's flickering lights).
 	int made = geometryChanged ? -2 : ReshadeSegFromMap(idx);
 	if (made == -1 || made == -2)
 	{
+		g_bakeForMove = moved;
 		made = BakeSegFromMap(idx);
+		g_bakeForMove = false;
 		g_segsBaked++;
+		if (geometryChanged) ZX_COUNT("mesh/walls_rebuilt", "walls", 1);
 	}
 	else g_segsReshaded++;
 	if (made < 0)   // [rc4l] declined: nothing of this seg is drawn now
@@ -1357,6 +1490,21 @@ static void RebakeChangedSeg(int idx, bool geometryChanged)
 		// [rc4l] Squash, not release, so a later bake writes back over a range that stays allocated instead of the arena growing every frame the sector moves.
 		for (int i = 0; i < kMaxMapPieces; i++)
 			MeshSquash(sc.pieces[i].range);
+	}
+}
+
+// [Doruk-Aksoy] Walls that stopped moving baked once more, which puts back exactly the seam splits a lift only moved in proportion.
+static void SettleLiftedWalls()
+{
+	if (g_liftsMoved.Size() == 0 || !fua_mesh_settle) return;
+	const unsigned now = I_MSTime();
+	for (unsigned i = 0; i < g_liftsMoved.Size();)
+	{
+		const int idx = g_liftsMoved[i];
+		WallLift *wl = ((unsigned)idx < g_cache.Size() && g_cache[idx].lift >= 0) ? &g_wallLifts[g_cache[idx].lift] : NULL;
+		if (wl != NULL && wl->moved && !ComputeLiftSettles(wl->lastLiftMs, now)) { i++; continue; }
+		if (wl != NULL && wl->moved) RebakeChangedSeg(idx, true);
+		g_liftsMoved.Delete(i);
 	}
 }
 
@@ -1420,6 +1568,7 @@ static void InvalidateSector(int s, TArray<int> &fillMoved)
 	// [rc4l] fua_dirty says only that a setter ran (SetLightLevel, ChangeLightLevel, SetTexture, SetPlaneTexZ, ChangePlaneTexZ, SetColor, SetFade), and a strobe re-asserts its held level every tic, so a sector whose look did not change is skipped.
 	const SectorLook now = LookOf(sectors[s]);
 	const int change = ComputeSectorRebake(g_lastLook[s], now);
+	const bool onlyMoved = ComputeSectorOnlyMoved(g_lastLook[s], now);
 	g_lastLook[s] = now;
 	if (change == kSectorSame) { g_dirtyNoChange++; return; }
 	if (change == kSectorMoved) g_dirtyGeometry++; else g_dirtyLightOnly++;
@@ -1428,10 +1577,10 @@ static void InvalidateSector(int s, TArray<int> &fillMoved)
 	if (sectorMoved) fillMoved.Push(s);
 
 	// [rc4l] A 3D floor's control sector moves or relights the floors, sides and light bands of the sectors it sits in, so those go again with it.
-	ForSectorAndTargets(s, [sectorMoved](int t) {
+	ForSectorAndTargets(s, [sectorMoved, onlyMoved](int t) {
 		const TArray<int> &segList = g_sectorSegs[t];
 		// [rc4l] Planes that held still cannot have moved the walls, so those segs only re-light (ReshadeSegFromMap) and anything else takes the full bake.
-		{ ZX_ZONE("mesh/sector_segs"); for (unsigned k = 0; k < segList.Size(); k++) RebakeChangedSeg(segList[k], sectorMoved); }
+		{ ZX_ZONE("mesh/sector_segs"); for (unsigned k = 0; k < segList.Size(); k++) RebakeChangedSeg(segList[k], sectorMoved, onlyMoved); }
 		ForPolySegsHostedIn(t, [sectorMoved](int seg) { RebakeChangedSeg(seg, sectorMoved); });
 		{ ZX_ZONE("mesh/sector_flats"); RebakeSectorFlats(t); }
 	});
@@ -1481,6 +1630,7 @@ void InvalidateMovedSectors(const WalkedThisFrame *walked)
 	{ ZX_ZONE("mesh/inval_sides"); for (int k = 0; k < sideCount; k++) InvalidateSide(walked != NULL ? walked->sides[k] : k, fillSides); }
 	{ ZX_ZONE("mesh/replace_flats"); for (int k = 0; k < sectorCount; k++) ReplaceSectorFlats(walked != NULL ? walked->sectors[k] : k); }
 	if (fillMoved.Size() > 0 || fillSides.Size() > 0) { ZX_ZONE("mesh/fake_planes"); zx::levelmesh::RefreshFakePlanes(fillMoved, fillSides); }
+	{ ZX_ZONE("mesh/settle_walls"); SettleLiftedWalls(); }
 	g_bakePass = 0;
 	invalClock.Unclock();
 	g_invalMs += invalClock.TimeMS();

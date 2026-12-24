@@ -138,8 +138,7 @@ struct MeshPiece
 	// [rc4l] Where a level surface's light comes from when the sector light table reproduces it exactly (CaptureLevelShadingFrom), sector -1 for a surface shaded only as baked.
 	SectorLightRef sectorLight;
 	bool          sectorLitNoFog;   // [rc4l] the noFog its shading was captured with
-	int           flatSlot = -1;     // [Doruk-Aksoy] a flat's entry in the height table (FlatHeights) the scene shader lifts it to, or -1 for none
-	float         flatBaseZ = 0.f;   // [Doruk-Aksoy] the height its vertices were baked at
+	int           liftSlot = -1;     // [Doruk-Aksoy] a flat's or wall's entry in the lift table (LevelLifts) the scene shader moves it by, or -1 for none
 	bool          plain;        // [rc4l] GL draws it in its solid pass, so its see-through texels are drawn rather than discarded
 
 	// [rc4l] This surface is seen from BELOW: a ceiling, or the underside of a 3D floor.
