@@ -1530,6 +1530,12 @@ packets past a leaver's cycle and releases them at once, and every leave after i
 record; its shot configs, inline and on the game thread, have the player fire a lane gun a shot a
 tic, in windows the shot log holds, through a target a script steps once and removes a tic later,
 the smoothing still owing, and no shot inside the target's hold may hit it.
+Two lanes only report, for step 6b. `tools/fuactl/scenarios/netplayerheight.mjs` has a player hover,
+stand between two whole units and on a slope, climb, ride a lift and jump, and gives how far off the
+floor the observer drew them, how many of its steps were uneven and how many went back, beside the
+server's. `tools/fuactl/scenarios/netweaponframes.mjs` has the observer watch a player hold fire
+through states of 1, 2, 4 and 7 tics, and gives how many of each were held their own length, never
+shown or off by two tics or more, on a clean and a jittered link.
 The ten units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;

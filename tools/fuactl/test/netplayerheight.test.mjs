@@ -1,0 +1,116 @@
+// [Kaori-Chani] netplayerheight's map, stages and scripts, and the figures and faults of its reads.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PCD } from "../src/acs.mjs";
+import { STAGES, ROOM_X, WIDTH, LENGTH, STEPS, HALF_FLOOR, RISE, LIFT_TAG, READ_TICS, CONFIGS,
+  JITTER_MS, DROP, stageCode, stageScript, buildHeightMap, buildPlayerHeightPk3, drawnRow, placesOf,
+  median, bends, heightFigures, stageFaults, figureText } from "../scenarios/netplayerheight.mjs";
+
+const stage = (name) => STAGES.find((s) => s.name === name);
+const run = (zs, floor = null, mirror = true) =>
+  zs.map((z, i) => ({ tic: 100 + i, y: 0, z, floor, mirror }));
+const long = (z, floor, mirror) => run(Array(READ_TICS).fill(z), floor, mirror);
+
+test("the map builds, with the lift's sector and every step", () => {
+  const { map, lift } = buildHeightMap();
+  assert.equal(map.sectors[lift].id, LIFT_TAG);
+  assert.equal(map.sectors.length, 4 + STEPS + 2);
+  assert.ok(buildPlayerHeightPk3().length > 0);
+});
+
+test("the half floor and the slope lie where their stages say", () => {
+  const { map } = buildHeightMap();
+  const heightAt = (s, y) => -(s.floorplane_b * y + s.floorplane_d) / s.floorplane_c;
+  const [half, slope] = map.sectors.filter((s) => "floorplane_c" in s);
+  assert.equal(heightAt(half, 256), HALF_FLOOR);
+  assert.ok(Math.abs(heightAt(slope, 301) + DROP - stage("slope stand").z) < 1e-9);
+  assert.equal(stage("slope up").floor(100), 100 * RISE);
+});
+
+test("every stage starts inside its room, its script its own", () => {
+  assert.equal(new Set(STAGES.map((_, i) => stageScript(i))).size, STAGES.length);
+  for (const s of STAGES) {
+    assert.ok(s.room in ROOM_X && s.y > 16 && s.y < LENGTH - 16, s.name);
+    const code = stageCode(s);
+    assert.ok(code.includes((ROOM_X[s.room] + WIDTH / 2) * 65536), s.name);
+    assert.equal(code.at(-1), PCD.TERMINATE);
+    assert.equal(code.includes(LIFT_TAG), !!s.lift, s.name);
+  }
+});
+
+test("a player is drawn as its mirror where it has one", () => {
+  const pawn = { player: 0, z: 1 }, mirror = { player: 0, z: 2, mirror: 1 };
+  assert.equal(drawnRow([pawn, mirror, { player: 1 }], 0), mirror);
+  assert.equal(drawnRow([pawn], 0), pawn);
+  assert.equal(drawnRow(null, 0), null);
+});
+
+test("a read gives the floor of its stage, the lift's from its own sector", () => {
+  const actors = { actors: [{ player: 0, y: 301, z: 150, mirror: 1 }] };
+  assert.deepEqual(placesOf([{ tic: 5, replies: [actors, null] }], 0, stage("slope stand")),
+    [{ tic: 5, y: 301, z: 150, floor: 150.5, mirror: true }]);
+  const lifted = { sectors: [{ floor: 12.375 }] };
+  assert.equal(placesOf([{ tic: 5, replies: [actors, lifted] }], 0, stage("lift"))[0].floor,
+    12.375);
+  assert.equal(placesOf([{ tic: 5, replies: [actors, null] }], 0, stage("lift"))[0].floor, null);
+  assert.equal(placesOf([{ tic: 5, replies: [actors, null] }], 0, stage("stairs"))[0].floor, null);
+  assert.deepEqual(placesOf([{ tic: 5, replies: [{ actors: [] }, null] }], 0, stage("lift")), []);
+});
+
+test("bends are none on a steady climb, gravity in a jump, and skip a missed tic", () => {
+  assert.deepEqual(bends(run([0, 4, 8, 12])), [0, 0]);
+  assert.deepEqual(bends(run([0, 8, 15, 21])), [-1, -1]);
+  const gap = run([0, 4, 8, 12]);
+  gap[3].tic++;
+  assert.deepEqual(bends(gap), [0]);
+  assert.equal(median([-1, -1, 9]), -1);
+  assert.equal(median([]), 0);
+});
+
+test("the figures: off the floor, uneven against the server's usual, and steps back", () => {
+  assert.deepEqual(heightFigures(run([9, 9, 9], 8.5), 0),
+    { tics: 3, floors: 3, mean: 0.5, max: 0.5, steps: 1, uneven: 0, back: 0 });
+  // [Kaori-Chani] A 0.375 climb in whole units: steps of 0 and 1.
+  const climb = heightFigures(run([0, 0, 1, 1, 0]), 0, 1);
+  assert.deepEqual([climb.uneven, climb.steps, climb.back, climb.floors], [3, 3, 1, 0]);
+  assert.equal(heightFigures(run([8, 7, 8]), 0, -1).back, 1);
+  assert.equal(heightFigures(run([0, 8, 15, 21]), -1).uneven, 0);
+});
+
+test("a sound stage has no faults", () => {
+  assert.deepEqual(stageFaults(stage("half floor"), long(8.5, 8.5, false), long(9, 8.5),
+    { level3: true }), []);
+  const up = run(Array.from({ length: READ_TICS }, (_, i) => i * 4));
+  assert.deepEqual(stageFaults(stage("stairs"), up, up, { level3: true }), []);
+  const hop = run(Array.from({ length: READ_TICS }, (_, i) => 8 + (i % 17)));
+  assert.deepEqual(stageFaults(stage("jump"), hop, hop), []);
+});
+
+test("each way a fixture goes wrong is told", () => {
+  const bad = (f) => [`${f}, so the fixture is invalid`];
+  const flat = long(8.5, 8.5), few = run([8.5], 8.5);
+  assert.deepEqual(stageFaults(stage("half floor"), few, flat),
+    bad("half floor: the server was read on 1 tics"));
+  assert.deepEqual(stageFaults(stage("half floor"), flat, []),
+    bad("half floor: the observer was read on 0 tics"));
+  assert.deepEqual(stageFaults(stage("half floor"), flat, long(9, 8.5, false), { level3: true }),
+    bad("half floor: the observer drew no mirror of the player"));
+  assert.deepEqual(stageFaults(stage("half floor"), long(9, 8.5), flat),
+    bad("half floor: the server's player stood 0.50 off the floor"));
+  assert.deepEqual(stageFaults(stage("stairs"), flat, flat),
+    bad("stairs: the server's player went 0.0 units its way"));
+  assert.deepEqual(stageFaults(stage("jump"), long(8), flat),
+    bad("jump: the server's player never jumped"));
+});
+
+test("the line leaves out what a stage doesn't have", () => {
+  const f = { floors: 2, mean: 0.5, max: 0.75, uneven: 1, steps: 9, back: 2 };
+  assert.equal(figureText(f, 1), "off the floor 0.50 mean, 0.75 most; uneven 1/9, back 2");
+  assert.equal(figureText({ ...f, floors: 0 }), "uneven 1/9");
+});
+
+test("legacy, level 3, and level 3 with the observer's link jittered", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "snap3", "snap3jitter"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 3, 3]);
+  assert.equal(CONFIGS[2].jitter, `0,${JITTER_MS}`);
+});
