@@ -331,6 +331,9 @@ void ForgetPlayerWeapon(unsigned int player);
 // stopped, without the player toggling anything.
 void GhostsFromNetwork(bool active);
 
+// [Doruk-Aksoy] Whether snapshot traffic is on and mirrors are made, as GhostsFromNetwork last set it.
+bool GhostsOn();
+
 }} // namespace zx::netsnapshot
 
 // [Kaori-Chani] cl_main.cpp's: change-model's TakeFromServer for a mirror, which this module can't

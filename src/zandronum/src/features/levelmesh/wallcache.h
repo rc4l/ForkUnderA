@@ -126,6 +126,7 @@ struct SegCache
 	// falls back to a full bake rather than growing a second rule here.
 	bool            hasOwnLitPiece;   // [rc4l] a fog boundary or a flooded gap, whose light is not in bandLight
 	bool            mapBaked;         // [rc4l] pieces[] holds the map bake's slots by part, not the captured walls in order
+	int             lift;             // [Doruk-Aksoy] its lift state (wallcache.cpp), -1 until a moved sector bakes it
 
 	// [rc4l] pieces[] must be cleared here, not left to whatever was in the memory.
 	//
@@ -136,7 +137,7 @@ struct SegCache
 	// offset in the new arena -- while never allocating space of its own. The map came up with walls
 	// missing and geometry smeared across the ones that survived, and only after a map CHANGE:
 	// launching straight into the same map was always fine, because the block started zeroed.
-	SegCache() : pieceCount(0), bakedCount(0), hasOwnLitPiece(false), mapBaked(false)
+	SegCache() : pieceCount(0), bakedCount(0), hasOwnLitPiece(false), mapBaked(false), lift(-1)
 	{
 		for (int i = 0; i < kMaxMapPieces; i++)
 		{
