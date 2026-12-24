@@ -70,7 +70,6 @@
 #include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
-#include "features/net-snapshot/computation/legacy_compute.h"	// [Doruk-Aksoy] ComputeMirrorCountsTotals
 #include "features/net-snapshot/computation/clientscript_compute.h"	// [Doruk-Aksoy] ComputeMirrorEntryRun
 #include "features/client-setup/clientsetup.h"	// [Doruk-Aksoy] a new mirror's ClientSetup walk
 #include "features/net-snapshot/computation/toldrender_compute.h"	// [Kaori-Chani] told looks
@@ -2799,12 +2798,9 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	level.DefaultSkybox = pDefaultSkybox;
 	if (pActor == NULL)
 		return NULL;
-	// [Doruk-Aksoy] Below level 3 the legacy copy already counted, so the mirror's spawn takes its own count back.
-	if (ComputeMirrorCountsTotals(LegacyLevel(), SNAPLEGACY_EXISTENCE) == false)
-	{
-		level.total_monsters -= pActor->CountsAsKill();
-		level.total_items -= ((pActor->flags & MF_COUNTITEM) != 0);
-	}
+	// [Doruk-Aksoy] The totals come from the legacy copy or the server's totals each tic they move (features/net-replication), so the mirror's spawn takes its own count back.
+	level.total_monsters -= pActor->CountsAsKill();
+	level.total_items -= ((pActor->flags & MF_COUNTITEM) != 0);
 	// A new mirror, including one recreated after a hard resync, draws its
 	// target: nothing to interpolate from.
 	if ((g_smooth != NULL) && (id < SNAP_MAXID))
