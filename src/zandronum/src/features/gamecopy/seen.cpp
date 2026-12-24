@@ -37,8 +37,8 @@ void SetLive(SeenKind kind, int i)
 	switch (kind)
 	{
 	case kSeenSubsector: subsectors[i].flags |= SSECF_DRAWN; break;
-	case kSeenSector: sectors[i].MoreFlags = WORD(sectors[i].MoreFlags | SECF_DRAWN); break;
-	default: lines[i].flags |= ML_MAPPED; break;
+	case kSeenSector: sectors[i].MoreFlags = WORD(sectors[i].MoreFlags | SECF_DRAWN); sectors[i].NoteChanged(); break;
+	default: lines[i].flags |= ML_MAPPED; lines[i].NoteChanged(); break;
 	}
 }
 

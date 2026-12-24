@@ -2935,6 +2935,7 @@ void zx::netsnapshot::TakeSectorSkybox(sector_t* pSector, unsigned int ceiling, 
 		pSector->MoreFlags |= SECF_NOCEILINGSKYBOX;
 	if (noFloor)
 		pSector->MoreFlags |= SECF_NOFLOORSKYBOX;
+	pSector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 	ComputeKeepSkyboxPlane(g_skyboxPlanes, index, true, (unsigned short)ceiling);
 	ComputeKeepSkyboxPlane(g_skyboxPlanes, index, false, (unsigned short)floor);
 	if (ceiling != 0)
