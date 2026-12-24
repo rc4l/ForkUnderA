@@ -31,6 +31,7 @@
 #include "features/gamecopy/level.h"   // [rc4l] the level as the copy holds it
 #include "features/gamecopy/players.h"   // [rc4l] the console player as the copy holds it
 #include "features/gamecopy/actors.h"   // [MGOOOOOO] the console player's body as the copy holds it
+#include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] NoteMapLoaded
 #include "features/reverse-gravity/reversegravity.h"   // [MGOOOOOO] ViewTurned, a reversed player's turned controls
 #include "features/handoff/gamethread.h"   // [rc4l] TicInFlight
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverResetBegin
@@ -3582,6 +3583,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 
 	// Unload decals.
 	DECAL_ClearDecals( );
+	zx::gamecopy::NoteMapLoaded( );	// [Doruk-Aksoy] features/gamecopy: the reset rewrites the map past the setters
 
 	// [BB] Possibly reset level time to 0.
 	if ( GAMEMODE_GetCurrentFlags() & GMF_MAPRESET_RESETS_MAPTIME )

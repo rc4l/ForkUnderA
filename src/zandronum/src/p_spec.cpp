@@ -325,6 +325,7 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	if (!repeat && buttonSuccess)
 	{ // clear the special on non-retriggerable lines
 		line->special = 0;
+		line->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 	}
 
 	if (buttonSuccess)
@@ -352,6 +353,7 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	{
 		P_ChangeSwitchTexture (line->sidedef[0], repeat, special);
 		line->special = 0;
+		line->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 
 		// [BC] Tell the clients of the switch texture change.
 //		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -686,6 +688,7 @@ void P_ActorInSpecialSector (AActor *victim, sector_t *sector)
 	if (victim->player != NULL && (sector->special & SECRET_MASK))
 	{
 		sector->special &= ~SECRET_MASK;
+		sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 		P_GiveSecret(victim, true, true, false, int(sector - sectors));
 	}
 }
@@ -1014,10 +1017,12 @@ CUSTOM_CVAR (Bool, forcewater, false, CVAR_ARCHIVE|CVAR_SERVERINFO)
 				if (self)
 				{
 					hsec->MoreFlags |= SECF_FORCEDUNDERWATER;
+					hsec->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 				}
 				else
 				{
 					hsec->MoreFlags &= ~SECF_FORCEDUNDERWATER;
+					hsec->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 				}
 			}
 		}
@@ -2517,10 +2522,12 @@ void P_SetSectorFriction (int tag, int amount, bool alterFlag)
 			if (friction == ORIG_FRICTION)
 			{
 				sectors[s].special &= ~FRICTION_MASK;
+				sectors[s].NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 			}
 			else
 			{
 				sectors[s].special |= FRICTION_MASK;
+				sectors[s].NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 			}
 
 			// [BC] If we're the server, update clients about this friction change.

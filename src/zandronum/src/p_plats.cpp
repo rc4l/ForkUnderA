@@ -209,6 +209,7 @@ void DPlat::Tick ()
 						// better use a flag to avoid problems elsewhere. For example,
 						// keeping the thinker would make tagwait wait indefinitely.
 						m_Sector->planes[sector_t::floor].Flags |= PLANEF_BLOCKED; 
+						m_Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 					case platRaiseAndStay:
 					case platDownByValue:
 					case platDownWaitUpStay:
@@ -584,6 +585,7 @@ bool EV_DoPlat (int tag, line_t *line, DPlat::EPlatType type, int height,
 			}
 			if (change == 1)
 				sec->special &= SECRET_MASK;	// Stop damage and other stuff, if any
+				sec->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 		}
 
 		switch (type)
@@ -596,6 +598,7 @@ bool EV_DoPlat (int tag, line_t *line, DPlat::EPlatType type, int height,
 			plat->m_Status = DPlat::up;
 			plat->PlayPlatSound ("Floor");
 			sec->special &= SECRET_MASK;		// NO MORE DAMAGE, IF APPLICABLE
+			sec->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 			break;
 
 		case DPlat::platUpByValue:
