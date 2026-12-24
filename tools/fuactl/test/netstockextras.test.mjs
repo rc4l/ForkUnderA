@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { extrasAdded, editedEngineDir, judgeJoin, buildEditedLightsPk3, buildNetStockExtrasPk3, EDITED_GLDEFS, EXTRAS } from "../scenarios/netstockextras.mjs";
+import { extrasAdded, lastStartup, editedEngineDir, judgeJoin, buildEditedLightsPk3, buildNetStockExtrasPk3, EDITED_GLDEFS, EXTRAS } from "../scenarios/netstockextras.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 
 test("the extras a log added are read by file name from the engine's adding lines", () => {
@@ -13,7 +13,13 @@ test("the extras a log added are read by file name from the engine's adding line
   assert.deepEqual(extrasAdded(" adding C:/fua/lights.pk3\x1c-, 8 lumps\n adding C:/fua/brightmaps.pk3\x1c[Gold], 500 lumps\n"), EXTRAS, "the engine colours the name's end");
 });
 
-test("the edited lights.pk3 puts a light on every player, the cheat a join must refuse", () => {
+test("a restarted engine is judged by its last startup alone", () => {
+  const log = "W_Init: Init WADfiles.\n adding C:/fua/lights.pk3, 8 lumps\nwad_reload: restarting\nW_Init: Init WADfiles.\n adding C:/fua/fua_core.pk3, 742 lumps\n";
+  assert.deepEqual(extrasAdded(lastStartup(log)), []);
+  assert.deepEqual(extrasAdded(lastStartup(" adding C:/fua/lights.pk3, 8 lumps\n")), ["lights.pk3"], "a log without the startup line is read whole");
+});
+
+test("the edited lights.pk3 puts a light on every player, a copy other than the server's", () => {
   assert.match(EDITED_GLDEFS, /object DoomPlayer/);
   assert.ok(buildEditedLightsPk3().toString("latin1").includes("FUA_SEEPLAYERS"));
   assert.ok(buildNetStockExtrasPk3().length > 0);

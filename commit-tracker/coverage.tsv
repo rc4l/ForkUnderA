@@ -17591,7 +17591,7 @@ b2976444c95455e11bfedbb08e94361034a35e74	2024-08-25T15:18:05Z	Smaller aspect rat
 afcd38907c07848a0ab3b7e710d91bea833a5305	2024-09-08T20:10:33Z	add SpawnMultiCoopOnly mapinfo flag to spawn **only** coop spawns in single-player	pending		/
 aacc4d7278a62ad226a4aa3556df84ee42d59fc6	2024-09-10T14:58:36Z	PointToPseudoPitch() was being called even when viewpoint was not allowed out of bounds. And its sqrt was slow even when it was necessary (thanks dpjudas for the speedup code).	pending		/
 77519332e8ed232619417ebbf6eb01e4b58236f5	2024-09-11T11:18:07Z	- deactivate appimage for now, don't have enough interest looking into what's causing it to fail	pending		/
-a663d97961e736a56d362c1b09622114cb4504ed	2024-09-12T05:28:53Z	load id24res if present	adapted	SupportWAD in iwadinfo; i_loadsupportwad; never in netgames (features/support-wad)	ee92b9205
+a663d97961e736a56d362c1b09622114cb4504ed	2024-09-12T05:28:53Z	load id24res if present	skip	the player loads id24res.wad when they want it; the engine never adds a support WAD (removed after ee92b9205)	/
 ce24849adf2a0a94db1e073abb3e6bb67507158f	2024-09-12T06:38:19Z	Add support for fire textures in ANIMDEFS	pending		/
 38290b6615848c0c52ff8b71051869fce5153fbe	2024-09-12T06:38:19Z	Truecolor sky: Draw opaque black background on transparent texels	pending		/
 ed39413532ad13c6e875c3b9b73047cbdff2ab11	2024-09-12T06:47:00Z	Render the bottom sky layer always with full opacity in the SW true color renderer.	pending		/
@@ -18169,7 +18169,7 @@ a44632f41b87018ba977868c01c9d819e0329e3f	2025-07-17T06:19:52Z	Fixed EFX enum	pen
 f6481b2876bd8d18016aede6a870829b4ce52318	2025-07-18T02:26:25Z	Stacked-sector portal and reflective flat stencils rewrite to address rendering bug with stencil cap.	pending		/
 0909e12d621385c894e83ddce7894fee6ac1a9b3	2025-07-18T02:26:54Z	Expose m_simpleoptions_view cvar to menus	pending		/
 e2e9e76709149193bb3691c1b2cc7d51ffd8a61d	2025-07-18T02:28:10Z	Expose CloseDialog	pending		/
-0432a7b6dfbc844145b44b3b695470bdf2b1ad81	2025-07-18T02:30:14Z	Support WAD loading tweaks	adapted	IWAD folder first, then the WAD folders and Steam; a join keeps the loaded set when only the support wad differs	ee92b9205
+0432a7b6dfbc844145b44b3b695470bdf2b1ad81	2025-07-18T02:30:14Z	Support WAD loading tweaks	skip	the player loads id24res.wad when they want it; the engine never adds a support WAD (removed after ee92b9205)	/
 38373500a5c759b9ebefc2c383920b37314ecea7	2025-07-18T02:32:21Z	Add and install FreeDesktop metadata for Linux	pending		/
 d1304ec74f423a4e9f7a7bcc6785c0d999fa7fe9	2025-07-18T02:32:21Z	Update org.zdoom.GZDoom.metainfo.xml	pending		/
 88c2eac56bc19022b3702ec9045eddc765166080	2025-07-18T02:32:21Z	Update org.zdoom.GZDoom.metainfo.xml	pending		/
@@ -18878,8 +18878,8 @@ b325119617eccf4422b5553a902411443ac1bdfb	2026-02-14T21:42:10Z	Added jobs to the 
 4bd0a45a9445b9687cf92d07b3a6ccf31cea0a6b	2026-02-15T15:09:38Z	Moved Nightly tasks to CI and fixed permissions	pending		/
 6f9abe80ff2d8bf091c3a43d4e0c872dd07d24c6	2026-02-15T15:09:38Z	Moved nightly upload workflow to a separate file	pending		/
 c50d132309e192a8a44df8013a10ee4cce23c497	2026-02-15T16:01:53Z	Keep load order when loading optional files	pending		/
-c1abec0b9fd90f0116e0d3f9a446b118390af9ad	2026-02-15T16:01:53Z	Fixed support WAD load order	pending		/
-46730f010f266591d974a110ed0ca12ee4e322ef	2026-02-15T18:43:37Z	move required wad from before to after support wad as well	pending		/
+c1abec0b9fd90f0116e0d3f9a446b118390af9ad	2026-02-15T16:01:53Z	Fixed support WAD load order	skip	the player loads id24res.wad when they want it; the engine never adds a support WAD (removed after ee92b9205)	/
+46730f010f266591d974a110ed0ca12ee4e322ef	2026-02-15T18:43:37Z	move required wad from before to after support wad as well	skip	the player loads id24res.wad when they want it; the engine never adds a support WAD (removed after ee92b9205)	/
 eb79097a7c02ceac35a5c4ba75c20fa9b1e3a19e	2026-02-15T21:00:09Z	Add missing token	pending		/
 e85bf3f56923fef4b5da2bcf4e2c316f6f9eab78	2026-02-16T08:40:04Z	make sure extensions are compiled together with their respective class	pending		/
 55e65d13f48ae64a9e61c0557239b44eda41cc4e	2026-02-17T16:13:06Z	Fix casting integer to texture ID not working	pending		/

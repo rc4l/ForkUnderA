@@ -199,6 +199,7 @@
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
 #include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
+#include "features/wadreload/zx_wadreload.h"   // [Doruk-Aksoy] a typed connect restarts to leave the stock extras behind
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -11341,6 +11342,10 @@ CCMD( connect )
 	// [rc4l] Remember the local game BEFORE the netstate flips, because after this line we look
 	// like a client and there is nothing left that says we were playing something of our own.
 	zx::Continue_NoteLeavingLocalGame( bWasClient );
+
+	// [Doruk-Aksoy] A join loads only the server's files, so files this engine added itself mean a restart onto the same set without them.
+	if ( D_StockExtrasLoaded && ( zx::wadreload::RequestJoinOnCurrentSet( argv[1] ) == zx::wadreload::ReloadResult::Restarting ))
+		return;
 
 	NETWORK_SetState( NETSTATE_CLIENT );
 

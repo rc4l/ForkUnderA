@@ -6,6 +6,7 @@
 #include "actor.h"
 #include "d_netinf.h"
 #include "d_player.h"
+#include "g_level.h"   // [Doruk-Aksoy] level, for SendChangedTotals
 #include "network.h"
 #include "a_pickups.h"   // [Doruk-Aksoy] AInventory, for SendModelData
 #include "p_acs.h"   // [Kaori-Chani] APROP_Alpha, for SendFadedAlpha
@@ -24,6 +25,7 @@
 
 namespace {
 std::vector<int> g_wounded;
+zx::netreplication::MapTotals g_sentTotals = { 0, 0 };
 }
 
 namespace zx { namespace netreplication {
@@ -43,6 +45,14 @@ void SendWoundedHealth()
 		if (actor != NULL && ComputeSendsWoundedHealth(actor->player != NULL, actor->health)) SERVERCOMMANDS_SetThingHealth(actor);
 	}
 	g_wounded.clear();
+}
+
+void SendChangedTotals()
+{
+	const MapTotals now = { level.total_monsters, level.total_items };
+	const TotalsSend send = ComputeTotalsSend(g_sentTotals, now);
+	SendMapTotals(send.monsters, send.items, false);
+	g_sentTotals = now;
 }
 
 void SendFloorClip(AActor *actor)
