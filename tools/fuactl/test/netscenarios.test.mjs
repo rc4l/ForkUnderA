@@ -38,6 +38,12 @@ test("the netgame scenarios' maps build with the scripts that change them", () =
   assert.deepEqual(HIT_CONFIGS.filter((c) => c.body).map((c) =>
     [c.serverCvars.sv_nounlagged, c.clientCvars.cl_unlagged, !!c.hops]),
   [[1, undefined, false], [undefined, 0, false], [undefined, undefined, true]]);
+  // [Kaori-Chani] The two held against the last frame's place draw at a rate whose frames fall at
+  // several points between tics over a run's shots, 14 tics apart.
+  const points = HIT_CONFIGS.filter((c) => c.body && !c.hops).map((c) => new Set(
+    Array.from({ length: 11 }, (_, n) => Math.round(10 * ((n * 14 * c.clientCvars.vid_maxfps / 35)
+      % 1)) % 10)).size);
+  assert.deepEqual(points, [5, 5]);
   assert.ok(JITTER_MS > 2 * 1000 / 35, "a held packet waits past two of the server's tics");
   assert.ok(HIT_CONFIGS.every((c) => (!!c.jitter === !!c.secondMoves)
     && (!!c.jitter === !!c.strafes)));
