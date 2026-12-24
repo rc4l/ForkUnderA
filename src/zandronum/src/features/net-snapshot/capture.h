@@ -380,6 +380,8 @@ bool IsSpawnerState(const FState *pState, bool bScripts = true);
 bool IsClientScriptState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's one action is A_CheckSightOrRange or A_CheckRange, which a 3.3 client ran on its own copy.
 bool IsMirrorCheckState(const FState *pState);
+// [Doruk-Aksoy] Whether the frame's action is A_Die, which kills only on the server, so a mirror never walks on past it alive.
+bool IsServerDeathState(const FState *pState);
 bool OwnsSpecialExpression(const PClass *pType);
 // A spawner state on the class or an ancestor, cached by class index.
 bool ClassSpawns(const PClass *pType);

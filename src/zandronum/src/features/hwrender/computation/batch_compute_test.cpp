@@ -84,12 +84,12 @@ TEST(BatchCompute, AnotherFrameOfTheSameBaseStaysButANewTextureDoesNot)
 } // namespace
 
 // [rc4l] A gun switch on Sunder MAP16 rebuilt the whole scene, a 57 ms frame, when only its own piece had changed batch.
-TEST(Batch, RebatchedPiecesAreAppendedUnlessOneIsTranslucentOrTheListWasCut)
+// [Doruk-Aksoy] A translucent piece is one of them: a ZDCMP2 door into fog rebuilt the level for one, a 200 ms frame.
+TEST(Batch, RebatchedPiecesAreAppendedUnlessTheListWasCut)
 {
-	EXPECT_EQ(hwrender::ComputeRebatchPlan(0, false, 0), hwrender::RebatchPlan::None);
-	EXPECT_EQ(hwrender::ComputeRebatchPlan(1, false, 0), hwrender::RebatchPlan::Append);
-	EXPECT_EQ(hwrender::ComputeRebatchPlan(40, false, 0), hwrender::RebatchPlan::Append);
-	EXPECT_EQ(hwrender::ComputeRebatchPlan(3, false, 1), hwrender::RebatchPlan::Rebuild);
-	EXPECT_EQ(hwrender::ComputeRebatchPlan(8192, true, 0), hwrender::RebatchPlan::Rebuild);
-	EXPECT_EQ(hwrender::ComputeRebatchPlan(0, true, 0), hwrender::RebatchPlan::Rebuild);
+	EXPECT_EQ(hwrender::ComputeRebatchPlan(0, false), hwrender::RebatchPlan::None);
+	EXPECT_EQ(hwrender::ComputeRebatchPlan(1, false), hwrender::RebatchPlan::Append);
+	EXPECT_EQ(hwrender::ComputeRebatchPlan(40, false), hwrender::RebatchPlan::Append);
+	EXPECT_EQ(hwrender::ComputeRebatchPlan(8192, true), hwrender::RebatchPlan::Rebuild);
+	EXPECT_EQ(hwrender::ComputeRebatchPlan(0, true), hwrender::RebatchPlan::Rebuild);
 }

@@ -40,6 +40,7 @@
 #include "sv_commands.h"
 #include "features/net-replication/mapstate.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
+#include "features/udmf-keys/computation/udmfkeys_compute.h"
 #include "p_terrain.h"
 
 
@@ -992,11 +993,12 @@ CUSTOM_CVAR(Int, r_fakecontrast, true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 
 // [rc4l] A side's light from its flags and light, live or its render copy's, and its line's slope.
 // [rc4l] The light a side shows, its fake contrast from the line's direction (dx, dy), which a polyobject turning changes.
-static int SideLightLevel (int Flags, int Light, fixed_t dx, fixed_t dy, bool foggy, int baselight, bool noabsolute, int *pfakecontrast)
+// [Doruk-Aksoy] `part` is the side's light and flag with the drawn part's UDMF light applied (features/udmf-keys).
+static int SideLightLevel (int Flags, zx::udmfkeys::SidePartLight part, fixed_t dx, fixed_t dy, bool foggy, int baselight, bool noabsolute, int *pfakecontrast)
 {
-	if (!noabsolute && (Flags & WALLF_ABSLIGHTING))
+	if (!noabsolute && part.absolute)
 	{
-		baselight = Light;
+		baselight = part.light;
 	}
 
 	if (pfakecontrast != NULL)
@@ -1034,21 +1036,39 @@ static int SideLightLevel (int Flags, int Light, fixed_t dx, fixed_t dy, bool fo
 			}
 		}
 	}
-	if (!(Flags & WALLF_ABSLIGHTING) && (!foggy || (Flags & WALLF_LIGHT_FOG)))
+	if (!part.absolute && (!foggy || (Flags & WALLF_LIGHT_FOG)))
 	{
-		baselight = clamp(baselight + Light, 0, 255);
+		baselight = clamp(baselight + part.light, 0, 255);
 	}
 	return baselight;
 }
 
-int side_t::GetLightLevel (bool foggy, int baselight, bool noabsolute, int *pfakecontrast) const
+// [Doruk-Aksoy] features/udmf-keys: a side's light and flag for one part, its UDMF light_<part> and lightabsolute_<part> applied.
+static zx::udmfkeys::SidePartLight SidePartLightOf (const side_t &side, int Flags, int Light, int which)
 {
-	return SideLightLevel (Flags, Light, linedef->dx, linedef->dy, foggy, baselight, noabsolute, pfakecontrast);
+	if (!side.HasPartLight ())
+	{
+		const zx::udmfkeys::SidePartLight own = { Light, (Flags & WALLF_ABSLIGHTING) != 0 };
+		return own;
+	}
+	return zx::udmfkeys::ComputeSidePartLight (Light, (Flags & WALLF_ABSLIGHTING) != 0, side.TierLights[which], (side.TierAbsolute & (1 << which)) != 0);
 }
 
-int side_t::GetRcLightLevel (bool foggy, int baselight, bool noabsolute, int *pfakecontrast) const
+int side_t::GetLightLevel (bool foggy, int baselight, int which, bool noabsolute, int *pfakecontrast) const
+{
+	return SideLightLevel (Flags, SidePartLightOf (*this, Flags, Light, which), linedef->dx, linedef->dy, foggy, baselight, noabsolute, pfakecontrast);
+}
+
+int side_t::GetRcLightLevel (bool foggy, int baselight, int which, bool noabsolute, int *pfakecontrast) const
 {
 	// [rc4l] The direction from the copy's ends, which a polyobject's turn moves between tics and its live line a tic in flight is changing.
-	return SideLightLevel (rc.Flags, rc.Light, linedef->v2->rc.x - linedef->v1->rc.x, linedef->v2->rc.y - linedef->v1->rc.y, foggy, baselight, noabsolute, pfakecontrast);
+	return SideLightLevel (rc.Flags, SidePartLightOf (*this, rc.Flags, rc.Light, which), linedef->v2->rc.x - linedef->v1->rc.x, linedef->v2->rc.y - linedef->v1->rc.y, foggy, baselight, noabsolute, pfakecontrast);
+}
+
+void side_t::GetRcPartLight (int which, int &light, bool &absolute) const
+{
+	const zx::udmfkeys::SidePartLight part = SidePartLightOf (*this, rc.Flags, rc.Light, which);
+	light = part.light;
+	absolute = part.absolute;
 }
 

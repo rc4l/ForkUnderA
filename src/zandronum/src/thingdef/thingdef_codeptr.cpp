@@ -4017,6 +4017,23 @@ DEFINE_ACTION_FUNCTION(AActor, A_fua_Unstick)
 
 //===========================================================================
 //
+// A_fua_DieFromSpawn
+//
+// [Doruk-Aksoy] features/udmf-keys: UZDoom's DieFromSpawn, a map thing placed dead killed with no source once the level is up.
+//
+//===========================================================================
+
+DEFINE_ACTION_FUNCTION(AActor, A_fua_DieFromSpawn)
+{
+	// [Doruk-Aksoy] The server kills it and its Die tells the clients.
+	if ( NETWORK_InClientModeAndActorNotClientHandled( self ) )
+		return;
+
+	self->Die(NULL, NULL);
+}
+
+//===========================================================================
+//
 // A_FadeIn
 //
 // Fades the actor in

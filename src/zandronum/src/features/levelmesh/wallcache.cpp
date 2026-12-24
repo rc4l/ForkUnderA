@@ -28,6 +28,7 @@
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
 #include "c_dispatch.h"
 #include "stats.h"   // cycle_t, to time the invalidation loop
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] ZX_ZONE, the rebake's parts
 #include "c_cvars.h"
 #include "c_console.h"
 
@@ -40,12 +41,15 @@ CVAR(Bool, fua_band_log, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 EXTERN_CVAR(Int, r_fogmode)
 // [rc4l] Off bakes a scrolled wall or floor again instead of shifting its texture, the old cost, for an A/B in one session.
 CVAR(Bool, fua_mesh_rescroll, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] Off rebuilds a risen or fallen flat instead of lifting it in the shader, the old cost and the pictures' reference.
+CVAR(Bool, fua_mesh_liftflats, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 #include "features/surfaces/surfacebuild.h"
 #include "features/surfaces/computation/wallbands_compute.h"
 #include "features/surfaces/computation/ffblocks_compute.h"
 #include "features/horizon/computation/horizon_compute.h"
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] a plane's glow
+#include "features/udmf-keys/udmfcolors.h"	// [Doruk-Aksoy] a surface's UDMF colours
 
 namespace zx { namespace levelmesh {
 
@@ -73,6 +77,9 @@ static TArray<int>          g_sideDirty;
 // [rc4l] Per-sector fua_placement as of the last sweep, so a scrolled floor reaches the map bake.
 static TArray<int>          g_sectorPlacement;
 static TArray<TArray<int> > g_sectorSegs;
+// [Doruk-Aksoy] The segs of polyobject walls baked so far, and the sector each was last drawn from, which g_sectorSegs (by the line's control sector) does not know.
+static TArray<int>          g_polySegs;
+static TArray<int>          g_polyHost;
 // [Doruk-Aksoy] Each sector's look as the map bake drew it (below, with g_lastLook), and its forgetting when a level is set up.
 static void KeepBakedLooks();
 static void ForgetBakedLooks();
@@ -109,6 +116,10 @@ void AllocForLevel(int numsegs)
 	g_sectorDirty.Clear();
 	g_sectorPlacement.Clear();
 	g_sectorSegs.Clear();
+	g_polySegs.Clear();
+	g_polyHost.Clear();
+	g_polyHost.Resize(numsegs);
+	for (int i = 0; i < numsegs; i++) g_polyHost[i] = -1;
 	g_sideDirty.Clear();
 	if (numsides > 0)
 	{
@@ -326,6 +337,7 @@ static bool SegOwnsItsSide(int segIndex)
 // [rc4l] Where the 3D floor faces live, above the parts. A sidedef with more slabs than this keeps
 // as many as fit, which is a missing face on one wall rather than a wrong one everywhere.
 static const int kFFSlot0 = 3 * kBandsPerPart;
+static_assert(kSideTop == side_t::top && kSideMid == side_t::mid && kSideBottom == side_t::bottom, "[Doruk-Aksoy] the compute's side parts are side_t's");
 // [rc4l] The last slot holds the fog boundary sheet, so the slabs take the rest.
 static const int kFogSheetSlot = kMaxMapPieces - 1;
 static const int kMaxFFBlocks = kFogSheetSlot - kFFSlot0;
@@ -348,7 +360,7 @@ static void BandBottoms(const TArray<lightlist_t> &lights, int nLights, float x1
 // [rc4l] The light list seg's bands are lit from and how many of its entries they take, at most kBandsPerPart.
 static int BandLights(const seg_t *seg, const TArray<lightlist_t> *&lights)
 {
-	const sector_t *front = seg->frontsector;
+	const sector_t *front = zx::surfaces::WallFront(seg);
 	lights = (front != NULL && front->e != NULL) ? &front->e->rcXFloor.lightlist : NULL;
 	const int n = (fua_surface_bands && lights != NULL) ? (int)lights->Size() : 0;
 	return n > kBandsPerPart ? kBandsPerPart : n;
@@ -426,6 +438,8 @@ bool FFFaceTexture(const seg_t *seg, const F3DFloor *rover, FTextureID &texid, i
 int DerivedFFFaces(const seg_t *seg, const zx::surfaces::DerivedWallLight &dl, FFFace *out, int max)
 {
 	if (seg->backsector == NULL || seg->backsector->e == NULL || seg->frontsector == NULL) return 0;
+	// [Doruk-Aksoy] A polyobject's two-sided wall stands between its host and itself, which has no slab faces.
+	if (seg->sidedef->rc.Flags & WALLF_POLYOBJ) return 0;
 	const TArray<F3DFloor *> &ff = seg->backsector->e->rcXFloor.ffloors;
 	if (ff.Size() == 0) return 0;
 	if (max > kMaxFFFaces) max = kMaxFFFaces;
@@ -555,20 +569,48 @@ static void BakeWallGlow(MeshPiece &mp, sector_t *sec, int lightLevel, unsigned 
 	GlowPlaneOf(sec->rc.floorplane, mp.glowBottomPlane);
 }
 
+// [Doruk-Aksoy] features/udmf-keys: uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWWall::RenderTexturedWall's colours for sidedef part `which`, its own keys over its front sector's, with the gradient's planes in the piece's flood terms (a wall with colours is never a flood piece).
+static void BakeWallColors(MeshPiece &mp, const seg_t *seg, int which)
+{
+	using namespace zx::udmfkeys;
+	if (seg->frontsector == NULL) return;
+	const SideColorKeys *own = seg->sidedef != NULL ? SideColorKeysOf(seg->sidedef->Index) : NULL;
+	if (own == NULL && !AnySectorColors()) return;
+	sector_t transfer;
+	// [Doruk-Aksoy] A polyobject's wall takes its colours from the sector it stands in, as its glow and light do.
+	const sector_t *front = zx::fakeflat::TransferSector(zx::surfaces::WallFront(seg), &transfer, false);
+	const unsigned held[2] = { SectorSpecialColor(front, kColorWallTop), SectorSpecialColor(front, kColorWallBottom) };
+	const WallColors w = ComputeWallColors(held, SectorAdditiveColor(front, kColorWallTop), own != NULL ? &own->part[which] : NULL);
+	if (!zx::levelmesh::CaptureSurfaceColors(w.colors, mp.tint) || w.colors.top == w.colors.bottom) return;
+	sector_t backTransfer;
+	const sector_t *back = w.clamp && seg->backsector != NULL ? zx::fakeflat::TransferSector(seg->backsector, &backTransfer, true) : NULL;
+	const secplane_core_t *planes[kGradientPlanes] = { &front->rc.ceilingplane, &front->rc.floorplane,
+		back != NULL ? &back->rc.ceilingplane : NULL, back != NULL ? &back->rc.floorplane : NULL };
+	int pick[2];
+	ComputeGradientPlanes(which, back != NULL, pick);
+	for (int i = 0; i < 2; i++)
+	{
+		float glow[4];
+		GlowPlaneOf(*planes[pick[i]], glow);
+		ComputePlaneHeightTerms(glow, mp.floodUV + 3 * i);
+	}
+}
+
 // [rc4l] Where a wall's own light comes from for the sector light table, its front sector and sidedef, unless a height transfer lights it by where the view is or its texture is fullbright.
-static zx::levelmesh::SectorLightRef WallLightGuess(const seg_t *seg, zx::materials::MaterialRef material)
+// [Doruk-Aksoy] `which` is the sidedef part the piece draws, whose UDMF light_<part> goes into the side's light the table adds.
+static zx::levelmesh::SectorLightRef WallLightGuess(const seg_t *seg, int which, zx::materials::MaterialRef material)
 {
 	zx::levelmesh::SectorLightRef r;
 	if (seg == NULL || seg->frontsector == NULL || seg->sidedef == NULL) return r;
 	sector_t transfer;
-	if (zx::fakeflat::TransferSector(seg->frontsector, &transfer, false) != seg->frontsector || zx::materials::MaterialIsFullbright(material)) return r;
+	sector_t *const front = zx::surfaces::WallFront(seg);
+	if (zx::fakeflat::TransferSector(front, &transfer, false) != front || zx::materials::MaterialIsFullbright(material)) return r;
 	const side_t *side = seg->sidedef;
-	r.sector = (int)(seg->frontsector - sectors);
+	r.sector = (int)(front - sectors);
 	r.kind = zx::levelmesh::kSectorLitWall;
-	r.sideLight = side->rc.Light;
-	r.sideAbsolute = (side->rc.Flags & WALLF_ABSLIGHTING) != 0;
+	side->GetRcPartLight(which, r.sideLight, r.sideAbsolute);
 	r.sideLightFog = (side->rc.Flags & WALLF_LIGHT_FOG) != 0;
-	side->GetRcLightLevel(false, 0, false, &r.contrast);
+	side->GetRcLightLevel(false, 0, which, false, &r.contrast);
 	return r;
 }
 
@@ -584,11 +626,11 @@ static int ReshadeSegFromMap(int segIndex)
 	SegCache &sc = g_cache[segIndex];
 	if (sc.hasOwnLitPiece) { g_reshadeFF++; return -1; }   // [rc4l] its light is not in bandLight
 
-	zx::surfaces::DerivedWallLight dl;
+	zx::surfaces::DerivedWallLight lights3[kSideParts];
 	FColormap cmFrom;
 	// [rc4l] Owner first, since it is a table lookup and the light is not, and about 140 segs a tic on AOW03 are not owners.
 	if (!SegOwnsItsSide(segIndex)) { g_reshadeNotOwner++; return -1; }
-	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom)) { g_reshadeNoLight++; return -1; }
+	if (!zx::surfaces::BuildDerivedWallLights(seg, lights3, cmFrom)) { g_reshadeNoLight++; return -1; }
 
 	const TArray<lightlist_t> *lights;
 	const int nLights = BandLights(seg, lights);
@@ -602,6 +644,9 @@ static int ReshadeSegFromMap(int segIndex)
 		if (had == NULL || had->range.count == 0) { g_reshadeNoPiece++; return -1; }
 
 		// The band's light, by the same rule the bake uses -- see the band loop.
+		const int which = ComputeSlotSide(slot, kBandsPerPart, kFFSlot0);
+		const int colorSide = ComputeSlotSide(slot, kBandsPerPart, kFFSlot0, kSideMid);
+		const zx::surfaces::DerivedWallLight &dl = lights3[which];
 		int lightLevel = dl.lightLevel;
 		FColormap cm;
 		cm = cmFrom;
@@ -624,8 +669,9 @@ static int ReshadeSegFromMap(int segIndex)
 		const float savedAlpha = mp.alpha;
 		const int   savedBlend = mp.blendMode;
 		zx::levelmesh::CaptureLevelShadingFrom(lightLevel, dl.relLight + getExtraLight(), cm, mp, false,
-			band ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, mp.material));
-		BakeWallGlow(mp, seg->frontsector, lightLevel, cm.LightColor.d);
+			band ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, which, mp.material));
+		BakeWallGlow(mp, zx::surfaces::WallFront(seg), lightLevel, cm.LightColor.d);
+		BakeWallColors(mp, seg, colorSide);
 		// AFTER CaptureShading, which clears baseTex and resets alpha and blend mode on the way past.
 		mp.baseTex    = savedBase;
 		mp.alpha      = savedAlpha;
@@ -818,6 +864,23 @@ static bool BakeFogSheet(const seg_t *seg, MeshRange &range, const zx::surfaces:
 	return true;
 }
 
+// [Doruk-Aksoy] A polyobject wall's host as this bake draws it from, so its host's move bakes it again.
+static void NotePolyHost(int segIndex, const seg_t *seg)
+{
+	const sector_t *host = zx::surfaces::PolyWallHost(seg);
+	if (host == NULL || (unsigned)segIndex >= g_polyHost.Size()) return;
+	if (g_polyHost[segIndex] < 0) g_polySegs.Push(segIndex);
+	g_polyHost[segIndex] = int(host - sectors);
+}
+
+// [Doruk-Aksoy] Each polyobject wall last drawn from sector s.
+template <typename Fn>
+static void ForPolySegsHostedIn(int s, Fn fn)
+{
+	for (unsigned k = 0; k < g_polySegs.Size(); k++)
+		if (g_polyHost[g_polySegs[k]] == s) fn(g_polySegs[k]);
+}
+
 // [rc4l] Bake a seg from the map with no GLWall, each part and band in a fixed slot so a re-bake reuses the same mesh range.
 int BakeSegFromMap(int segIndex)
 {
@@ -830,13 +893,13 @@ int BakeSegFromMap(int segIndex)
 
 	SegCache &sc = g_cache[segIndex];
 
-	zx::surfaces::DerivedWallLight dl;
+	zx::surfaces::DerivedWallLight lights3[kSideParts];
 	FColormap cmFrom;
 	// One quad per sidedef -- see SegOwnsItsSide. Every other seg on it would build the same four
 	// corners again, in the same plane, and the two would stipple against each other.
 	if (!SegOwnsItsSide(segIndex)) return -1;
 	// [rc4l] A seg whose light cannot be derived keeps its ranges as they are; squashing them here is what put a hole in dbab01.
-	if (!zx::surfaces::BuildDerivedWallLight(seg, dl, cmFrom)) return -1;
+	if (!zx::surfaces::BuildDerivedWallLights(seg, lights3, cmFrom)) return -1;
 	sc.mapBaked = true;
 	RecordSideBaked(int(seg->sidedef - sides));
 
@@ -853,17 +916,15 @@ int BakeSegFromMap(int segIndex)
 	// crossing one is drawn as two pieces with two lights. Computed per part because the span being
 	// cut is the part's -- see wallbands_compute for the rule, which is GLWall::SplitWall's.
 	sc.hasOwnLitPiece = false;   // [rc4l] set below; a fog boundary or a flood is a piece a reshade cannot redo
-	const sector_t *front = seg->frontsector;
-	const TArray<lightlist_t> *lights =
-		(front != NULL && front->e != NULL) ? &front->e->rcXFloor.lightlist : NULL;
-	int nLights = (fua_surface_bands && lights != NULL) ? (int)lights->Size() : 0;
-	if (nLights > kBandsPerPart) nLights = kBandsPerPart;
+	NotePolyHost(segIndex, seg);
 
 	int made = 0;
 	for (int part = 0; part < kWallParts; part++)
 	{
 		const int slot0 = part * kBandsPerPart;
 		const int partType = ComputePartRenderType(part, seg->backsector != NULL);
+		const int which = ComputeWallPartSide(part);
+		const zx::surfaces::DerivedWallLight &dl = lights3[which];
 
 		zx::surfaces::DerivedWallSpan d;
 		if (!zx::surfaces::BuildDerivedWallSpan(seg, partType, d))
@@ -947,8 +1008,9 @@ int BakeSegFromMap(int segIndex)
 			if (bands[bi].lightEntry >= 0) cm.CopyLightColor(bands[bi].lightFrom);
 
 			zx::levelmesh::CaptureLevelShadingFrom(lightLevel, dl.relLight + getExtraLight(), cm, mp, false,
-				bands[bi].lightEntry >= 0 ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, d.material));
-			BakeWallGlow(mp, seg->frontsector, lightLevel, cm.LightColor.d);
+				bands[bi].lightEntry >= 0 ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, which, d.material));
+			BakeWallGlow(mp, zx::surfaces::WallFront(seg), lightLevel, cm.LightColor.d);
+			BakeWallColors(mp, seg, which);
 			// [rc4l] AFTER CaptureShading, which ends by clearing baseTex.
 			//
 			// It sets the fields a surface has no opinion about -- blend mode, alpha, sort position,
@@ -994,6 +1056,8 @@ int BakeSegFromMap(int segIndex)
 	// ffblocks_compute, where it is tested against the cases GL's loop encodes.
 	// [rc4l] The faces themselves come from DerivedFFFaces, which the decals hang on too.
 	{
+		// [Doruk-Aksoy] Lit by the upper's light, as UZDoom lights DoFFloorBlocks.
+		const zx::surfaces::DerivedWallLight &dl = lights3[kSideTop];
 		FFFace faces[kMaxFFBlocks];
 		const int nb = DerivedFFFaces(seg, dl, faces, kMaxFFBlocks);
 		for (int bi = 0; bi < nb; bi++)
@@ -1096,6 +1160,7 @@ int BakeSegFromMap(int segIndex)
 			sc.bandLight[kFFSlot0 + bi] = (signed char)f.lightIndex;
 			zx::levelmesh::CaptureLevelShading(ffLight, dl.relLight + getExtraLight(), cm, mp, false);
 			BakeWallGlow(mp, seg->frontsector, ffLight, cm.LightColor.d);
+			BakeWallColors(mp, seg, kSideMid);
 			mp.baseTex = TexMan.ByIndex(texid.GetIndex());
 			mp.lightLevel = ffLight;
 			mp.lightColor = cm.LightColor.d;
@@ -1119,7 +1184,8 @@ int BakeSegFromMap(int segIndex)
 	}
 
 	// [rc4l] ...and a fog boundary sheet where a fogged sector meets a clear one.
-	if (BakeFogSheet(seg, sc.pieces[kFogSheetSlot].range, dl, cmFrom)) { sc.hasOwnLitPiece = true; made++; }
+	// [Doruk-Aksoy] Lit by the middle's light, as UZDoom's DoMidTexture draws the fog boundary.
+	if (BakeFogSheet(seg, sc.pieces[kFogSheetSlot].range, lights3[kSideMid], cmFrom)) { sc.hasOwnLitPiece = true; made++; }
 	else MeshSquash(sc.pieces[kFogSheetSlot].range);
 
 	sc.bakedCount = kMaxMapPieces;
@@ -1258,10 +1324,25 @@ DIAG_ONLY_CCMD( fua_bake_dirty )
 	}
 }
 
+// [Doruk-Aksoy] The invalidation pass under way (0 outside one), and each seg's and sector's last bake in a pass, so a wall two moved sectors share or a sector two moved 3D floors sit in bakes once.
+static unsigned g_bakePass = 0, g_bakePassSerial = 0;
+static TArray<PassBake> g_segPass, g_flatPass;
+
+// [Doruk-Aksoy] Whether entry i of marks bakes in the pass under way, which every ask outside a pass does.
+static bool BakeDueInPass(TArray<PassBake> &marks, unsigned i, unsigned count, bool derive)
+{
+	if (g_bakePass == 0) return true;
+	if (marks.Size() < count) marks.Resize(count);
+	if (ComputeBakeInPass(marks[i], g_bakePass, derive)) return true;
+	ZX_COUNT("mesh/bakes_spared", "bakes", 1);
+	return false;
+}
+
 // [rc4l] Re-bake one seg whose sector or sidedef changed: re-light it when only the light moved, re-derive it otherwise.
 static void RebakeChangedSeg(int idx, bool geometryChanged)
 {
 	if ((unsigned)idx >= g_cache.Size()) return;
+	if (!BakeDueInPass(g_segPass, (unsigned)idx, g_cache.Size(), geometryChanged)) return;
 	SegCache &sc = g_cache[idx];
 	// [rc4l] Bake first and squash only what the bake declined, since squashing zeroes the range and defeats MeshStore's compare-before-upload (3.7x slower on wdiex02's flickering lights).
 	int made = geometryChanged ? -2 : ReshadeSegFromMap(idx);
@@ -1286,6 +1367,7 @@ void RebakeTransferSegs()
 	{
 		if (!zx::fakeflat::ViewDependent(&sectors[s])) continue;
 		for (unsigned k = 0; k < g_sectorSegs[s].Size(); k++) RebakeChangedSeg(g_sectorSegs[s][k], true);
+		ForPolySegsHostedIn(s, [](int seg) { RebakeChangedSeg(seg, true); });
 	}
 }
 
@@ -1302,6 +1384,7 @@ static void ForSectorAndTargets(int s, Fn fn)
 // [rc4l] A sector's own planes, which have no walk to notice them change, and the fake planes other subsectors copy from it.
 static void RebakeSectorFlats(int sector)
 {
+	if (sector < 0 || !BakeDueInPass(g_flatPass, (unsigned)sector, (unsigned)numsectors, true)) return;
 	zx::levelmesh::BakeFlatsForSector(sector);
 	zx::levelmesh::RebakeFakesModelledOn(sector);
 }
@@ -1348,8 +1431,9 @@ static void InvalidateSector(int s, TArray<int> &fillMoved)
 	ForSectorAndTargets(s, [sectorMoved](int t) {
 		const TArray<int> &segList = g_sectorSegs[t];
 		// [rc4l] Planes that held still cannot have moved the walls, so those segs only re-light (ReshadeSegFromMap) and anything else takes the full bake.
-		for (unsigned k = 0; k < segList.Size(); k++) RebakeChangedSeg(segList[k], sectorMoved);
-		RebakeSectorFlats(t);
+		{ ZX_ZONE("mesh/sector_segs"); for (unsigned k = 0; k < segList.Size(); k++) RebakeChangedSeg(segList[k], sectorMoved); }
+		ForPolySegsHostedIn(t, [sectorMoved](int seg) { RebakeChangedSeg(seg, sectorMoved); });
+		{ ZX_ZONE("mesh/sector_flats"); RebakeSectorFlats(t); }
 	});
 }
 
@@ -1392,10 +1476,12 @@ void InvalidateMovedSectors(const WalkedThisFrame *walked)
 	// [rc4l] With the walks' lists only what they reached is looked at, and the rest stays dirty until a walk reaches it.
 	const int sectorCount = walked != NULL ? walked->sectorCount : numsectors;
 	const int sideCount = walked != NULL ? walked->sideCount : numsides;
-	for (int k = 0; k < sectorCount; k++) InvalidateSector(walked != NULL ? walked->sectors[k] : k, fillMoved);
-	for (int k = 0; k < sideCount; k++) InvalidateSide(walked != NULL ? walked->sides[k] : k, fillSides);
-	for (int k = 0; k < sectorCount; k++) ReplaceSectorFlats(walked != NULL ? walked->sectors[k] : k);
-	if (fillMoved.Size() > 0 || fillSides.Size() > 0) zx::levelmesh::RefreshFakePlanes(fillMoved, fillSides);
+	g_bakePass = ++g_bakePassSerial;
+	{ ZX_ZONE("mesh/inval_sectors"); for (int k = 0; k < sectorCount; k++) InvalidateSector(walked != NULL ? walked->sectors[k] : k, fillMoved); }
+	{ ZX_ZONE("mesh/inval_sides"); for (int k = 0; k < sideCount; k++) InvalidateSide(walked != NULL ? walked->sides[k] : k, fillSides); }
+	{ ZX_ZONE("mesh/replace_flats"); for (int k = 0; k < sectorCount; k++) ReplaceSectorFlats(walked != NULL ? walked->sectors[k] : k); }
+	if (fillMoved.Size() > 0 || fillSides.Size() > 0) { ZX_ZONE("mesh/fake_planes"); zx::levelmesh::RefreshFakePlanes(fillMoved, fillSides); }
+	g_bakePass = 0;
 	invalClock.Unclock();
 	g_invalMs += invalClock.TimeMS();
 	g_invalMsLast = invalClock.TimeMS();

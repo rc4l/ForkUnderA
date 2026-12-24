@@ -14,6 +14,7 @@
 #include "features/hwrender/computation/retiredbindings_compute.h"   // [Doruk-Aksoy] RetiredBindings
 #include "features/hwrender/computation/resourcestate_compute.h"   // [Doruk-Aksoy] ComputeBufferReadState
 #include "features/hwrender/computation/levelbindings_compute.h"   // [Doruk-Aksoy] the level's buffers on each binding
+#include "features/levelmesh/flatmesh.h"   // [Doruk-Aksoy] FlatHeights, how many flats the height table holds
 #include "features/hwrender/computation/shaderbatch_compute.h"   // [Doruk-Aksoy] ComputeUserShadersSettled
 #include "features/hwrender/computation/glwarm_compute.h"   // [Doruk-Aksoy] a launch's GL programs linked by helper processes
 #include "features/hwrender/computation/shaderjob_compute.h"   // [Doruk-Aksoy] ComputeAsksToTake
@@ -22,7 +23,7 @@
 #include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 #include "features/hwrender/diligent/dgscene_internal.h"
 #include "features/hwrender/computation/dynlayout_compute.h"   // [rc4l] ComputeDynWordsCapacity
-#include "features/hwrender/computation/sectorlitrecord_compute.h"   // [rc4l] ComputeSectorLightCapacity
+#include "features/hwrender/computation/sectorlitrecord_compute.h"
 #include "features/hwrender/diligent/dgscene_glsl.h"   // [rc4l] the world pass's shaders
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] load/user_shaders
 #include "features/handoff/seam.h"   // [Doruk-Aksoy] render/pairasks
@@ -1161,7 +1162,7 @@ static unsigned g_heldFrame = 0;
 // [Doruk-Aksoy] The level's buffers as they are now, by LevelBuffer, null for one not made yet.
 static void CurrentLevelBuffers(Diligent::IDeviceObject *(&views)[zx::hwrender::kLevelBuffers])
 {
-	Diligent::IBuffer *const bufs[zx::hwrender::kLevelBuffers] = { g_scene.pieceBuf, g_scene.stackVisBuf, g_scene.dynDataBuf, g_scene.modelGeoBuf, g_scene.sectorLightBuf };
+	Diligent::IBuffer *const bufs[zx::hwrender::kLevelBuffers] = { g_scene.pieceBuf, g_scene.stackVisBuf, g_scene.dynDataBuf, g_scene.modelGeoBuf, g_scene.sectorLightBuf, g_scene.flatHeightBuf };
 	for (int b = 0; b < zx::hwrender::kLevelBuffers; b++) views[b] = bufs[b] ? bufs[b]->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE) : NULL;
 }
 
@@ -2137,12 +2138,24 @@ static bool EnsureLevelBuffers(FString &err, bool &replaced)
 	// [rc4l] A level with more sectors than the sector light table holds makes it again.
 	if (!g_scene.sectorLightBuf || (unsigned)numsectors > g_scene.sectorLightCapacity)
 	{
-		const unsigned sectorsHeld = zx::hwrender::ComputeSectorLightCapacity(numsectors);
+		const unsigned sectorsHeld = zx::hwrender::ComputeLevelTableCapacity(numsectors);
 		g_scene.sectorLightBuf.Release();
 		g_scene.sectorLightWords.Clear();
 		if (!CreateStructuredBuffer("fua sector light", 4, sectorsHeld * zx::levelmesh::kSectorLightWords, NULL, g_scene.sectorLightBuf))
 		{ err = "sector light buffer creation failed"; return false; }
 		g_scene.sectorLightCapacity = sectorsHeld;
+		replaced = true;
+	}
+	// [Doruk-Aksoy] The flat heights at a quarter past the level's flats, which EnsureDynamicRecords grows as more are baked.
+	int flats = 0;
+	zx::levelmesh::FlatHeights(flats);
+	if (!g_scene.flatHeightBuf || (unsigned)flats > g_scene.flatHeightCapacity)
+	{
+		const unsigned held = zx::hwrender::ComputeLevelTableCapacity(flats);
+		g_scene.flatHeightBuf.Release();
+		if (!CreateStructuredBuffer("fua flat heights", 4, held, NULL, g_scene.flatHeightBuf)) { err = "flat height buffer creation failed"; return false; }
+		g_scene.flatHeightCapacity = held;
+		g_scene.flatHeightsSent = false;
 		replaced = true;
 	}
 	// [rc4l] The dynamic stream's words at the most a frame has wanted, which EnsureDynamicRecords grows.

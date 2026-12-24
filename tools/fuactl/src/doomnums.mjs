@@ -32,6 +32,7 @@ export const SPECIAL = Object.freeze({
   FloorAndCeiling_RaiseByValue: 96,
   Scroll_Texture_Left: 100,
   Light_ChangeToValue: 112,
+  Sector_Set3DFloor: 160,
   Light_Glow: 114,
   Light_Flicker: 115,
   Light_Strobe: 116,

@@ -46,6 +46,7 @@
 #include "c_cvars.h"
 #include "features/fakeflat/fakeflat.h"
 #include "features/gamecopy/select.h"   // [rc4l] LiveSel, CopySel
+#include <cstring>   // [Doruk-Aksoy] memcpy
 
 
 //==========================================================================
@@ -201,6 +202,9 @@ template <class Sel> static void CheckViewAreaOf(vertex_t *v1, vertex_t *v2, sec
 // by hardware rendering
 //
 //==========================================================================
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d sector_t::CopyColors: the copy takes its control sector's material colours, keeping its own added ones, by a mark features/udmf-keys' HeldSpecialColor reads.
+template <class Flags> static void CopyColors(Flags &moreFlags) { moreFlags = Flags(moreFlags | SECF_TRANSFERCOLORS); }
+
 template <class Sel> static sector_t * FakeFlatOf(sector_t * sec, sector_t * dest, area_t in_area, bool back)
 {
 	if (!sec->heightsec || Sel::Of(sec->heightsec).MoreFlags & SECF_IGNOREHEIGHTSEC || sec->heightsec==sec) 
@@ -261,7 +265,7 @@ template <class Sel> static sector_t * FakeFlatOf(sector_t * sec, sector_t * des
 		{
 			if (in_area==area_below)
 			{
-				D.ColorMap=Src.ColorMap;
+				D.ColorMap=Src.ColorMap; CopyColors(D.MoreFlags);
 				if (!(Src.MoreFlags & SECF_NOFAKELIGHT))
 				{
 					D.lightlevel  = Src.lightlevel;
@@ -307,7 +311,7 @@ template <class Sel> static sector_t * FakeFlatOf(sector_t * sec, sector_t * des
 
 	if (in_area==area_below)
 	{
-		D.ColorMap=Src.ColorMap;
+		D.ColorMap=Src.ColorMap; CopyColors(D.MoreFlags);
 		Sel::SetPlaneTexZ(dest, sector_t::floor, S.GetPlaneTexZ(sector_t::floor));
 		Sel::SetPlaneTexZ(dest, sector_t::ceiling, Src.GetPlaneTexZ(sector_t::floor));
 		D.floorplane=S.floorplane;
@@ -360,7 +364,7 @@ template <class Sel> static sector_t * FakeFlatOf(sector_t * sec, sector_t * des
 	}
 	else if (in_area == area_above)
 	{
-		D.ColorMap = Src.ColorMap;
+		D.ColorMap = Src.ColorMap; CopyColors(D.MoreFlags);
 		Sel::SetPlaneTexZ(dest, sector_t::ceiling, S.GetPlaneTexZ(sector_t::ceiling));
 		Sel::SetPlaneTexZ(dest, sector_t::floor, Src.GetPlaneTexZ(sector_t::ceiling));
 		D.ceilingplane = S.ceilingplane;

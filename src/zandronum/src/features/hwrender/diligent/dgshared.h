@@ -75,6 +75,12 @@
 	"    float f = clamp((v - range.x) / max(range.y - range.x, 0.0001), 0.0, 1.0);\n" \
 	"    vec3 tinted = range.z > 0.5 ? 1.0 - (1.0 - t.rgb) * (1.0 - tint.rgb) : t.rgb * tint.rgb;\n" \
 	"    return vec4(mix(t.rgb, tinted, f * tint.a), t.a);\n" \
+	"}\n" \
+	/* [Doruk-Aksoy] ComputeSurfaceColorTexel, line for line: main.fp's add then material colour from a tint slot holding a surface's UDMF colours (ComputeSurfaceColorTint), f down its gradient. */ \
+	"vec3 fuaPackedColor(float p) { uint u = uint(p); return vec3(float((u >> 16) & 255u), float((u >> 8) & 255u), float(u & 255u)) / 255.0; }\n" \
+	"vec4 fuaSurfaceColor(vec4 t, vec4 tint, float f) {\n" \
+	"    vec3 top = fuaPackedColor(tint.r);\n" \
+	"    return vec4((t.rgb + fuaPackedColor(tint.b)) * (top + (fuaPackedColor(tint.g) - top) * f), t.a);\n" \
 	"}\n"
 
 // [rc4l] A line mirror's pass drops every fragment at world position p behind the glass; uClipPlane.w of 0 means no mirror.
@@ -429,6 +435,8 @@ void SendToBuffer(Diligent::IDeviceContext *ctx, Diligent::IBuffer *buf, unsigne
 void NoteUploadFrame();
 // [rc4l] The sector light table brought up to the render copy's sectors, sending only the entries that changed, once a frame before anything draws.
 void UpdateSectorLightTable(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] The flat heights the frame's re-bake wrote sent to the level's vertex shader, once a frame after the moved geometry.
+void UpdateFlatHeights(Diligent::IDeviceContext *ctx);
 // [rc4l] Bytes written into buf at offset in pieces no bigger than an upload page, so a big write takes pooled pages rather than one its own size, which a browser's device keeps for good.
 void UpdateBufferInPages(Diligent::IDeviceContext *ctx, Diligent::IBuffer *buf, unsigned long long offset, size_t bytes, const void *data);
 // [rc4l] The deferred decal pass's pipelines and buffers made for the level now, as its scene's are, rather than by its first mark; false when they cannot be (fua_projdecals_stats says why).

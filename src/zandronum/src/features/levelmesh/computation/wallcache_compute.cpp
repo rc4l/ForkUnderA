@@ -14,6 +14,14 @@ int ComputeSectorRebake(const SectorLook &before, const SectorLook &now)
 	return kSectorSame;
 }
 
+bool ComputeBakeInPass(PassBake &last, unsigned pass, bool derive)
+{
+	if (last.pass == pass && (last.derived || !derive)) return false;
+	last.derived = (last.pass == pass && last.derived) || derive;
+	last.pass = pass;
+	return true;
+}
+
 bool ComputeTakeChange(int &seen, int now)
 {
 	if (seen == now) return false;
@@ -84,6 +92,21 @@ int ComputePartRenderType(int part, bool twoSided)
 	case kPartMiddle: return twoSided ? RENDERWALL_M2S : RENDERWALL_M1S;
 	default:          return RENDERWALL_NONE;
 	}
+}
+
+int ComputeWallPartSide(int part)
+{
+	switch (part)
+	{
+	case kPartUpper: return kSideTop;
+	case kPartLower: return kSideBottom;
+	default:         return kSideMid;
+	}
+}
+
+int ComputeSlotSide(int slot, int bandsPerPart, int ffSlot0, int ffSide)
+{
+	return slot < ffSlot0 ? ComputeWallPartSide(slot / bandsPerPart) : ffSide;
 }
 
 }} // namespace zx::levelmesh

@@ -773,6 +773,104 @@ TEST(SnapshotAnim, AReachWalksTheChainWithinItsBudget)
 	EXPECT_TRUE(ComputeMsReaches(1, 0, 9, 8, draws)) << "2's draw lands on it";
 }
 
+// [Doruk-Aksoy] The walk's states for the death test, `dies` the one whose action is A_Die.
+namespace {
+struct AnimDieOps
+{
+	int dies;
+	int Next(int s) const { return animtest_Walks[s].next; }
+	bool Timed(int s) const { return (animtest_Walks[s].tics != 0) || (animtest_Walks[s].range != 0); }
+	bool Dies(int s) const { return s == dies; }
+};
+}
+
+// [Doruk-Aksoy] A mirror holds leaving a state that calls A_Die, or for a zero-tic A_Die SetState would pass, and walks on elsewhere.
+TEST(SnapshotAnim, AMirrorHoldsBeforeWalkingPastAServerDeath)
+{
+	EXPECT_TRUE(ComputeMsDiesBefore(2, 3, AnimDieOps{ 2 })) << "leaving the state that called it";
+	EXPECT_FALSE(ComputeMsDiesBefore(2, 3, AnimDieOps{ 3 })) << "entering a timed one, whose frame it shows";
+	EXPECT_TRUE(ComputeMsDiesBefore(1, 6, AnimDieOps{ 6 })) << "a zero-tic one SetState would pass";
+	EXPECT_FALSE(ComputeMsDiesBefore(1, 6, AnimDieOps{ 0 })) << "a zero-tic loop with none, at the bound";
+	EXPECT_FALSE(ComputeMsDiesBefore(4, 0, AnimDieOps{ 1 })) << "the chain's end";
+	EXPECT_FALSE(ComputeMsDiesBefore(0, 2, AnimDieOps{ 0 })) << "no state, its own nothing";
+	EXPECT_FALSE(ComputeMsDiesBefore(1, 7, AnimDieOps{ 4 })) << "past a random state, which is timed";
+}
+
+// [Doruk-Aksoy] A_Die kills only an actor P_DamageMobj reaches DMG_FORCED for, so a mirror holds for no other.
+TEST(SnapshotAnim, OnlyAnActorADieCanKillHoldsForItsDeath)
+{
+	EXPECT_TRUE(ComputeMsCouldDie(true, false, 100, false)) << "shootable and alive";
+	EXPECT_TRUE(ComputeMsCouldDie(false, true, 1, false)) << "vulnerable though not shootable";
+	EXPECT_FALSE(ComputeMsCouldDie(false, false, 100, false)) << "neither, as a decoration calling A_Die";
+	EXPECT_FALSE(ComputeMsCouldDie(true, true, 0, false)) << "already dead";
+	EXPECT_FALSE(ComputeMsCouldDie(true, false, -5, false)) << "below zero";
+	EXPECT_FALSE(ComputeMsCouldDie(true, true, 100, true)) << "spectral, as A_Die passes no inflictor";
+}
+
+// [Doruk-Aksoy] The walk's states for the branching reach, each of up to two draws jumping to its own target.
+namespace {
+struct AnimBranchOps
+{
+	int drawAt, target, drawAt2, target2;
+	int Next(int s) const { return animtest_Walks[s].next; }
+	int Tics(int s) const { return animtest_Walks[s].tics; }
+	int Targets(int s, int *out, int max) const
+	{
+		int n = 0;
+		if ((s == drawAt) && (n < max)) out[n++] = target;
+		if ((s == drawAt2) && (n < max)) out[n++] = target2;
+		return n;
+	}
+};
+}
+
+// [Doruk-Aksoy] A branching reach walks the chain as the plain one does, and into a synced draw's target on the draw's tic.
+TEST(SnapshotAnim, ABranchingReachFollowsADrawsTargetOnItsTic)
+{
+	const AnimBranchOps none = { -1, 0, -1, 0 };
+	EXPECT_TRUE(ComputeMsReachesBranching(1, 0, 3, 4, none)) << "past 2's 3 tics";
+	EXPECT_FALSE(ComputeMsReachesBranching(1, 0, 3, 2, none)) << "2's tics past the budget";
+	EXPECT_FALSE(ComputeMsReachesBranching(0, 0, 1, 8, none)) << "no state";
+	EXPECT_FALSE(ComputeMsReachesBranching(1, -1, 2, 8, none)) << "no tics left to count";
+	EXPECT_FALSE(ComputeMsReachesBranching(4, 0, 1, 8, none)) << "the chain ends";
+	EXPECT_TRUE(ComputeMsReachesBranching(13, 0, 5, 8, none)) << "the hold it is after";
+	EXPECT_FALSE(ComputeMsReachesBranching(13, 0, 1, 8, none)) << "a hold it is not after";
+	EXPECT_FALSE(ComputeMsReachesBranching(6, 0, 1, 8, none)) << "a zero-tic loop";
+	EXPECT_FALSE(ComputeMsReachesBranching(1, 0, 8, 8, none)) << "a branch no draw takes";
+	// [Doruk-Aksoy] 2's draw jumps to 11, a tic before 8, the way a mirror's A_Jump at a round's start leaves the chain.
+	const AnimBranchOps draw = { 2, 11, -1, 0 };
+	EXPECT_TRUE(ComputeMsReachesBranching(1, 0, 11, 0, draw)) << "the target, on the draw's tic";
+	EXPECT_TRUE(ComputeMsReachesBranching(1, 0, 8, 1, draw)) << "past the target's tic";
+	EXPECT_FALSE(ComputeMsReachesBranching(1, 0, 8, 0, draw)) << "the target's tic past the budget";
+	EXPECT_TRUE(ComputeMsReachesBranching(1, 0, 3, 4, draw)) << "a draw that picks no jump";
+	const AnimBranchOps late = { 3, 11, -1, 0 };
+	EXPECT_FALSE(ComputeMsReachesBranching(1, 0, 11, 2, late)) << "a draw entered past the budget";
+	EXPECT_TRUE(ComputeMsReachesBranching(1, 0, 11, 3, late)) << "a draw entered within it";
+	// [Doruk-Aksoy] 11's own draw, at depth two, reaches 13's target 5, a hold.
+	const AnimBranchOps nested = { 2, 11, 11, 13 };
+	EXPECT_TRUE(ComputeMsReachesBranching(1, 0, 5, 8, nested)) << "a draw inside a draw's branch";
+	EXPECT_FALSE(ComputeMsReachesBranching(1, 0, 10, 8, nested)) << "nothing leads to it";
+}
+
+// [Doruk-Aksoy] The draws deep a branching reach follows end its branching, and a zero-tic loop of draws ends at the steps.
+TEST(SnapshotAnim, ABranchingReachStopsAtItsDepthAndSteps)
+{
+	const AnimBranchOps chain = { 2, 11, 11, 13 };
+	int steps = 0;
+	EXPECT_FALSE(ComputeMsBranchWalk(2, 0, 11, 8, chain, 0, steps)) << "no draws deep";
+	steps = 0;
+	EXPECT_TRUE(ComputeMsBranchWalk(2, 0, 11, 8, chain, 1, steps)) << "one draw deep";
+	steps = 0;
+	EXPECT_FALSE(ComputeMsBranchWalk(2, 0, 5, 8, chain, 1, steps)) << "the second draw past the depth";
+	const AnimBranchOps loop = { 6, 6, -1, 0 };
+	steps = 0;
+	EXPECT_FALSE(ComputeMsBranchWalk(6, 0, 1, 8, loop, SNAP_MS_BRANCH_DEPTH, steps));
+	EXPECT_GE(steps, 64) << "a draw into itself at zero tics";
+	const AnimBranchOps wide = { 2, 11, 2, 12 };
+	int out[1];
+	EXPECT_EQ(1, wide.Targets(2, out, 1)) << "the targets kept under the room";
+}
+
 // [Kaori-Chani] A state naming no jump counts no tics left, so a record A_SetTics brought early
 // is behind, where a state the mirror may leave by its own draw keeps its tics (c44d2).
 TEST(SnapshotAnim, ABehindTestCountsNoTicsLeftInAStateNamingNoJump)

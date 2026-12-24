@@ -7,12 +7,9 @@ import { encodePNG } from "../src/pngcore.mjs";
 import { runScenarioIfMain, uzdoomVsOurs } from "../src/template.mjs";
 
 // [rc4l] A plain room and a MODELDEF that puts a 16-unit voxel box, skinned plain green, on every frame of the pistol, 64 units ahead of the eye and below it.
-// [Doruk-Aksoy] `flags` are MODELDEF flag lines added to the model, and `behavior` the map's ACS.
-export function buildHudModelPk3({ offset = "0 -64 -24", scale = "1.0 1.0 1.0", voxel = kvxBox(16, 16, 16), flags = [], behavior = null } = {}) {
-  const m = new UdmfMap();
-  m.room(0, 0, 512, 512, { heightfloor: 0, heightceiling: 192, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 },
-    () => ({ side: { texturemiddle: "STARTAN2" } }));
-  m.thing({ x: 256, y: 128, angle: 90, type: 1 });
+// [Doruk-Aksoy] `flags` are MODELDEF flag lines added to the model, `behavior` the map's ACS, and `map` a map of the caller's in place of the plain room.
+export function buildHudModelPk3({ offset = "0 -64 -24", scale = "1.0 1.0 1.0", voxel = kvxBox(16, 16, 16), flags = [], behavior = null, map = plainRoom() } = {}) {
+  const m = map;
   const skin = Buffer.alloc(16 * 16 * 3);
   for (let i = 0; i < 16 * 16; i++) { skin[i * 3] = 32; skin[i * 3 + 1] = 200; skin[i * 3 + 2] = 64; }
   const frames = ["A", "B", "C", "D", "E"].map((f) => `  FrameIndex PISG ${f} 0 0`).join("\n");
@@ -24,6 +21,15 @@ export function buildHudModelPk3({ offset = "0 -64 -24", scale = "1.0 1.0 1.0", 
     { name: "models/hudbox.kvx", data: voxel },
     { name: "models/hudskin.png", data: encodePNG(16, 16, skin) },
   ]);
+}
+
+// [Doruk-Aksoy] The plain room the pistol is shown in, its start facing north.
+function plainRoom() {
+  const m = new UdmfMap();
+  m.room(0, 0, 512, 512, { heightfloor: 0, heightceiling: 192, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 },
+    () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.thing({ x: 256, y: 128, angle: 90, type: 1 });
+  return m;
 }
 
 export const VANTAGES = [{ name: "facing", at: { x: 256, y: 128, z: 0, angle: 90, pitch: 0 } }];

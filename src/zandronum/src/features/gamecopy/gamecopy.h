@@ -21,6 +21,8 @@ void PoseFrame();
 // [Kaori-Chani] Hands features/net-snapshot where this frame draws each player, `frac` of the way
 // through the tic, for the next move command's report.
 void NoteShownPlayers(zx::Fixed frac);
+// [Doruk-Aksoy] Called in each fill after the mirrors are placed (features/frame installs fua_debug_fill_us's stall).
+void SetFillStall(void (*stall)());
 // [Doruk-Aksoy] The sectors fills took since the last call, for the one table kept of them (the backend's sector light table); false, with none, when every sector must be read, as after a level's start.
 bool DrainTakenSectors(std::vector<int> &out);
 // [rc4l] The map's changes since the copy last took it, found as a tic's playsim ends on the thread that ran it, so the next fill takes only those.

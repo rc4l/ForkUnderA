@@ -15,6 +15,7 @@ TEST(LevelBindings, EachBufferHasTheShadersName)
 	EXPECT_STREQ(ComputeLevelBufferName(kLevelDynData), "DynData");
 	EXPECT_STREQ(ComputeLevelBufferName(kLevelModelGeo), "ModelGeo");
 	EXPECT_STREQ(ComputeLevelBufferName(kLevelSectorLight), "SectorLight");
+	EXPECT_STREQ(ComputeLevelBufferName(kLevelFlatHeights), "FlatHeights");
 	for (int a = 0; a < kLevelBuffers; a++)
 		for (int b = a + 1; b < kLevelBuffers; b++) EXPECT_STRNE(ComputeLevelBufferName(a), ComputeLevelBufferName(b));
 	EXPECT_EQ(ComputeLevelBufferName(-1), nullptr);
@@ -33,4 +34,12 @@ TEST(LevelBindings, StaleIsAnyBufferNotTheCurrentOne)
 	const void *unbound[3] = { nullptr, nullptr, &old };
 	EXPECT_EQ(ComputeStaleLevelBuffers(unbound, current, 3), 2);
 	EXPECT_EQ(ComputeStaleLevelBuffers(unbound, current, 0), 0);
+}
+
+TEST(LevelBindings, ATableHoldsAQuarterSpareAndAFloor)
+{
+	EXPECT_EQ(1024u, ComputeLevelTableCapacity(0));
+	EXPECT_EQ(1024u, ComputeLevelTableCapacity(-5));
+	EXPECT_EQ(1024u, ComputeLevelTableCapacity(800));
+	EXPECT_EQ(4430u, ComputeLevelTableCapacity(3544));
 }

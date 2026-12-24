@@ -11,6 +11,7 @@
 #include <thread>
 #include "features/telemetry/telemetry.h"
 #include "features/jobs/threadpriority.h"
+#include "features/jobs/computation/cpumask_compute.h"
 #include "features/handoff/seam.h"   // [Doruk-Aksoy] OnMainThread/OnGameThread, which pool PoolHere hands out
 
 // [rc4l] Workers beside the main thread for a frame's parallel work: -1 picks by the machine, 0 runs everything on the main thread.
@@ -22,6 +23,9 @@ CVAR(Int, fua_jobs_spin_us, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 CVAR(Bool, fua_jobs_raise_priority, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Workers beside the game thread for the reads a tic splits across threads, as the render copy's scan at its end: -1 picks by the machine, 0 runs them on the game thread alone.
 CVAR(Int, fua_jobs_tic_threads, -1, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] Hex masks of the logical CPUs the pools' workers and the game thread may run on, read as each starts, empty for the system's choice, to split what a tic shares with the frames beside it.
+CVAR(String, fua_jobs_cpus, "", CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+CVAR(String, fua_gamethread_cpus, "", CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace jobs {
 
@@ -91,12 +95,16 @@ const JobObserver *const kBesideObserver = nullptr;
 void WorkerThreadStart(int)
 {
 	if (fua_jobs_raise_priority) RaiseThisThread();
+	PinThisThread(ComputeCpuMask(fua_jobs_cpus));
 }
 
 // [rc4l] The thread asking for a pool raised once, the frame's for Pool() and the game thread for TicPool(), after start-up's clock calibration has put it back to normal.
 void RaiseCaller()
 {
-	static thread_local bool raised = false;
+	static thread_local bool raised = false, pinned = false;
+	// [Doruk-Aksoy] The game thread kept to fua_gamethread_cpus the first time it asks, as it does for TicPool() each drawn tic.
+	if (!pinned && zx::handoff::OnGameThread()) PinThisThread(ComputeCpuMask(fua_gamethread_cpus));
+	pinned = true;
 	if (raised || !fua_jobs_raise_priority) return;
 	RaiseThisThread();
 	raised = true;

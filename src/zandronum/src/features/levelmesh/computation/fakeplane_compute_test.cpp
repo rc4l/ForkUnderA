@@ -273,6 +273,74 @@ TEST(FakePlaneCompute, EachSucceedingFillPutsItsModelsPlaneOverWhatItCovers)
 	EXPECT_EQ(5, planes[2].model);
 }
 
+// [Doruk-Aksoy] Settling reads each covered subsector's own entries, every one of them, and an entry outside the subsectors fills nothing.
+TEST(FakePlaneCompute, AFillSettlesEveryEntryOfTheSubsectorsItCovers)
+{
+	Graph g;
+	g.Sub({ Inner(1), Edge(2, 216, 0) });
+	g.Sub({ Inner(0), Edge(2, 216, 0) });
+	g.Sub({});
+	const std::vector<MissingEntry> entries = { { 99, 216, 7 }, { 0, 216, 3421 }, { 1, 216, 8 }, { 1, 216, 9 }, { -1, 216, 6 } };
+	const std::vector<FakePlane> planes = ComputeFakePlanes(true, entries, g.segs.data(), g.first.data(), g.count.data(), (int)g.first.size());
+	ASSERT_EQ(2u, planes.size());   // [Doruk-Aksoy] subsector 0's fill covers 0 and 1, settling both of 1's entries
+	EXPECT_EQ(3421, planes[0].model);
+	EXPECT_EQ(3421, planes[1].model);
+}
+
+// [Doruk-Aksoy] An edge stops a flood with a slope, a plane past it or a texture at its height, bounds it level with it, and is crossed otherwise, a lower fill the other way round.
+TEST(FakePlaneCompute, AnEdgeStopsBoundsOrIsCrossed)
+{
+	FillSeg e = Edge(2, 216, 64);
+	EXPECT_EQ(kFloodBounded, ComputeFloodOutcome(true, e, 216));
+	EXPECT_EQ(kFloodCrosses, ComputeFloodOutcome(true, e, 200));
+	EXPECT_EQ(kFloodStops, ComputeFloodOutcome(true, e, 300));
+	EXPECT_EQ(kFloodBounded, ComputeFloodOutcome(false, e, 64));
+	EXPECT_EQ(kFloodCrosses, ComputeFloodOutcome(false, e, 100));
+	EXPECT_EQ(kFloodStops, ComputeFloodOutcome(false, e, 0));
+	e.topTextured = e.bottomTextured = true;
+	EXPECT_EQ(kFloodStops, ComputeFloodOutcome(true, e, 216));
+	EXPECT_EQ(kFloodStops, ComputeFloodOutcome(false, e, 64));
+	FillSeg sloped = Edge(2, 216, 64);
+	sloped.farCeilSloped = sloped.farFloorSloped = true;
+	EXPECT_EQ(kFloodStops, ComputeFloodOutcome(true, sloped, 200));
+	EXPECT_EQ(kFloodStops, ComputeFloodOutcome(false, sloped, 100));
+}
+
+// [Doruk-Aksoy] ZDCMP2 flooded its whole level again for every floor that moved while no fill changed; the edges the floods read, asked again at the heights now, say when they would cover the same.
+TEST(FakePlaneCompute, FloodsCoverTheSameWhileEveryEdgeTheyReadComesOutAsItDid)
+{
+	Graph g;
+	g.Sub({ Inner(1), Edge(2, 216, 0) });
+	g.Sub({ Inner(0), Edge(2, 216, 0) });
+	g.Sub({});
+	g.Sub({ Edge(2, 216, 0) });
+	const std::vector<MissingEntry> entries = { { 0, 216, 3421 } };
+	std::vector<FloodCheck> checks = { { 99, 0, kFloodStops } };
+	ComputeFakePlanes(true, entries, g.segs.data(), g.first.data(), g.count.data(), (int)g.first.size(), &checks);
+	// [Doruk-Aksoy] Subsector 1's edge, read once, since 0's leads to a subsector already reached.
+	ASSERT_EQ(1u, checks.size());
+	EXPECT_EQ(3, checks[0].seg);
+	EXPECT_EQ(0, checks[0].entry);
+	EXPECT_EQ(kFloodBounded, checks[0].outcome);
+	const int n = (int)g.segs.size();
+	EXPECT_TRUE(ComputeSameFloods(true, entries, entries, checks, g.segs.data(), n));
+	EXPECT_FALSE(ComputeSameFloods(true, entries, { { 0, 210, 3421 } }, checks, g.segs.data(), n)) << "the fill fell below the edge it was level with";
+	// [Doruk-Aksoy] The model's ceiling and the edge onto it moving together, and an edge no flood read moving alone.
+	g.segs[3].farCeil = 210;
+	g.segs[1].farCeil = 50;
+	EXPECT_TRUE(ComputeSameFloods(true, entries, { { 0, 210, 3421 } }, checks, g.segs.data(), n));
+	g.segs[3].topTextured = true;
+	EXPECT_FALSE(ComputeSameFloods(true, entries, { { 0, 210, 3421 } }, checks, g.segs.data(), n)) << "a texture closed the gap";
+	g.segs[3].topTextured = false;
+	EXPECT_FALSE(ComputeSameFloods(true, entries, {}, checks, g.segs.data(), n));
+	EXPECT_FALSE(ComputeSameFloods(true, entries, { { 1, 210, 3421 } }, checks, g.segs.data(), n));
+	EXPECT_FALSE(ComputeSameFloods(true, entries, { { 0, 210, 9 } }, checks, g.segs.data(), n));
+	EXPECT_FALSE(ComputeSameFloods(true, entries, { { 0, 210, 3421 } }, { { n, 0, kFloodBounded } }, g.segs.data(), n));
+	EXPECT_FALSE(ComputeSameFloods(true, entries, { { 0, 210, 3421 } }, { { -1, 0, kFloodBounded } }, g.segs.data(), n));
+	EXPECT_FALSE(ComputeSameFloods(true, entries, { { 0, 210, 3421 } }, { { 3, 1, kFloodBounded } }, g.segs.data(), n));
+	EXPECT_FALSE(ComputeSameFloods(true, entries, { { 0, 210, 3421 } }, { { 3, -1, kFloodBounded } }, g.segs.data(), n));
+}
+
 TEST(FakePlaneCompute, PlanesGroupBySubsectorOrModelKeepingTheirOrder)
 {
 	const std::vector<FakePlane> planes = { { 2, 9, true }, { 0, 5, true }, { 2, 4, false }, { 1, 9, true } };

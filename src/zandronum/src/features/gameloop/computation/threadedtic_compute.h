@@ -31,9 +31,75 @@ inline bool ComputeThreadedTic(const ThreadedTicIn &in)
 }
 
 // [rc4l] Whether a tic started in clock tic `startedAt` is taken back now, at clock tic `now`: it has finished and a later clock tic has come, so its result starts showing on a tic boundary, where the frame's blend is anchored, never part way through the slot it started in.
-inline bool ComputeTakeBackDue(bool finished, int now, int startedAt)
+// [Doruk-Aksoy] Tics still owed from its start take it back as soon as it finishes, since one take-back a slot never drains a backlog the inline budget left.
+inline bool ComputeTakeBackDue(bool finished, int now, int startedAt, int owed)
 {
-	return finished && now > startedAt;
+	return finished && (now > startedAt || owed > 0);
+}
+
+// [Doruk-Aksoy] The tics a frame found due that neither ran inline nor started on the game thread, owed to the next take-back.
+inline int ComputeOwedAfterStart(int due, int inlineTics)
+{
+	const int owed = due - 1 - inlineTics;
+	return owed > 0 ? owed : 0;
+}
+
+// [Doruk-Aksoy] The tics due at a take-back: the net layer's count, or the tics owed from the last start when more, since Net_TicsDue counts only the time passed and one tic of its backlog.
+inline int ComputeDueWithOwed(int netDue, int owed)
+{
+	return owed > netDue ? owed : netDue;
+}
+
+// [Doruk-Aksoy] Threaded starts a catch-up window spans, those owing tics that make one stuck, the starts a first hold waits before trying again, and the most times a failed retry doubles it.
+static const int kDrainWindowStarts = 35;
+static const int kDrainStuckStarts = 28;
+static const int kDrainRetryStarts = 175;
+static const int kDrainMaxDoublings = 3;
+
+// [Doruk-Aksoy] Whether owed tics start at their take-back: a window's starts, those owing, and the tics owed; the last window's two; a hold's starts and length; and the holds since the backlog last cleared.
+struct DrainWindow
+{
+	int starts = 0, owedStarts = 0, sum = 0;
+	int lastOwedStarts = 0, lastSum = 0;
+	bool held = false;
+	int heldStarts = 0, holdStarts = 0;
+	int holds = 0;
+};
+
+// [Doruk-Aksoy] Whether a start's owed tics are caught up at once, held where two windows in a row owe at most starts with no fall in the tics owed, as a game thread kept busy then costs every frame a fill for no gain, and tried again after a hold that doubles with each failed retry until a window owes little.
+inline bool ComputeDrainOwed(DrainWindow & w, int owed)
+{
+	if (w.held)
+	{
+		if (++w.heldStarts < w.holdStarts)
+			return false;
+		const int holds = w.holds;
+		w = DrainWindow();
+		w.holds = holds;
+	}
+	++w.starts;
+	w.sum += owed;
+	if (owed > 0)
+		++w.owedStarts;
+	if (w.starts >= kDrainWindowStarts)
+	{
+		const bool stuck = (w.owedStarts >= kDrainStuckStarts) && (w.lastOwedStarts >= kDrainStuckStarts)
+			&& (w.sum >= w.lastSum);
+		if (w.owedStarts < kDrainStuckStarts)
+			w.holds = 0;
+		w.lastOwedStarts = w.owedStarts;
+		w.lastSum = w.sum;
+		w.starts = w.owedStarts = w.sum = 0;
+		if (stuck)
+		{
+			w.held = true;
+			w.heldStarts = 0;
+			w.holdStarts = kDrainRetryStarts << (w.holds < kDrainMaxDoublings ? w.holds : kDrainMaxDoublings);
+			++w.holds;
+			return false;
+		}
+	}
+	return owed > 0;
 }
 
 // [rc4l] Whether a frame drawn at clock tic `now` holds positions, its tic due back and not finished.

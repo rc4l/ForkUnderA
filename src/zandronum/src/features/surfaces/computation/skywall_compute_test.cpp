@@ -180,3 +180,12 @@ TEST(SkyWall, AnEyeOutsideTheHorizonsPlanesSeesOneSide)
 	EXPECT_TRUE(q[0].ceiling);
 	EXPECT_EQ(q[0].zbottom[0], 0.f);
 }
+
+// [Doruk-Aksoy] The NoSkyDraw special, a noskywalls sector or a noskywalls line each leave the sky walls out.
+TEST(SkyWall, NoSkyWallsFromTheSpecialTheSectorOrTheLine)
+{
+	EXPECT_FALSE(ComputeBackDrawsNoSky(false, false, false));
+	EXPECT_TRUE(ComputeBackDrawsNoSky(true, false, false));
+	EXPECT_TRUE(ComputeBackDrawsNoSky(false, true, false));
+	EXPECT_TRUE(ComputeBackDrawsNoSky(false, false, true));
+}

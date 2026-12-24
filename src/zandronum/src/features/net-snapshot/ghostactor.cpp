@@ -1790,9 +1790,38 @@ static int ms_MirrorLeaves(AActor* pActor, FState* pWire, unsigned int ageTics)
 		(int)ageTics + SNAP_MS_BEHIND, pActor->isFast(), pActor->isSlow(), MsWalkOps());
 }
 
+namespace {
+// [Doruk-Aksoy] The engine's states for ComputeMsDiesBefore.
+struct MsDieOps
+{
+	const FState* Next(const FState* p) const { return p->GetNextState(); }
+	bool Timed(const FState* p) const { return (p->Tics != 0) || (p->TicRange != 0); }
+	bool Dies(const FState* p) const { return IsServerDeathState(p); }
+};
+
+// [Doruk-Aksoy] The engine's states for ComputeMsReachesBranching, a synced A_Jump's targets those its drawer may jump to.
+struct MsBranchOps
+{
+	AActor* pDrawer;
+	const FState* Next(const FState* p) const { return p->GetNextState(); }
+	int Tics(const FState* p) const { return p->Tics; }
+	int Targets(const FState* p, const FState** pOut, int max) const
+	{
+		if (IsJumpDrawState(p) == false)
+			return 0;
+		FState* targets[SNAP_MS_BRANCH_TARGETS];
+		const int n = JumpDrawStates(p, pDrawer, targets, MIN(max, SNAP_MS_BRANCH_TARGETS));
+		for (int k = 0; k < n; ++k)
+			pOut[k] = targets[k];
+		return n;
+	}
+};
+}
+
 // [Kaori-Chani] Whether a mirror walked on past a stale wire's state, ended by its clock, to one
 // its chain reaches in that and the slack, a told 255 taking the state's longest stay.
-static bool ms_WalkedOn(unsigned int id, const AActor* pActor, const FState* pWire,
+// [Doruk-Aksoy] Its walk follows the synced draws it drew on the way, as a mirror past a round's A_Jump is on a branch the chain never names (netjumpdraw).
+static bool ms_WalkedOn(unsigned int id, AActor* pActor, const FState* pWire,
 	BYTE wireTics, unsigned int ageTics, unsigned int toldTics)
 {
 	if ((pWire == NULL) || (pActor->state == NULL))
@@ -1801,8 +1830,10 @@ static bool ms_WalkedOn(unsigned int id, const AActor* pActor, const FState* pWi
 	// [Kaori-Chani] A told stay is held past its capture, a state's own from its entry.
 	const int leaves = ghost_FrozenLeaves(id, pActor, (wireTics != 255) ? toldTics : ageTics,
 		ComputeRecordLeaves(NewestGameTic() - (int)ageTics - 1, wireTics, longest));
+	const MsBranchOps ops = { pActor };
 	return ComputeWireEnded(leaves, g_mirrorClock)
-		&& ms_Reaches(pWire, 0, pActor->state, g_mirrorClock - leaves + SNAP_MS_SLACK);
+		&& ComputeMsReachesBranching(pWire, 0, (const FState*)pActor->state,
+			g_mirrorClock - leaves + SNAP_MS_SLACK, ops);
 }
 
 // [Kaori-Chani] The tics a mirror's state has left for the behind test, none where it can't jump,
@@ -5725,6 +5756,14 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 		if (pNext == NULL)
 		{
 			// The sequence's end, where a mirror holds its last frame.
+			pActor->tics = -1;
+			return 0;
+		}
+
+		// [Doruk-Aksoy] A death the server's run never leaves holds the frame for the record where A_Die can kill the actor, as a lost datagram's death comes late and the walk past it draws what the server never did (netjumpdraw's kill lanes).
+		if (ComputeMsCouldDie((pActor->flags & MF_SHOOTABLE) != 0, (pActor->flags6 & MF6_VULNERABLE) != 0, pActor->health, (pActor->flags4 & MF4_SPECTRAL) != 0)
+			&& ComputeMsDiesBefore((const FState*)pActor->state, (const FState*)pNext, MsDieOps()))
+		{
 			pActor->tics = -1;
 			return 0;
 		}
