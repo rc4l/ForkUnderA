@@ -21,6 +21,8 @@ export const INDEX = { narrow: 3, wide: 20000, fx: 9, refused: 77, setup: 11 };
 export const CVARS = ["zx_ia", "zx_ib", "zx_ifx", "zx_i3", "zx_iset", "zx_isetup"];
 export const STRINGS = [...CVARS, FX_CLASS, SETUP_CLASS, SETUP_SCRIPT];
 export const DROP_TRIES = 5;
+// [Doruk-Aksoy] fua_csnap_remake's reply when it dropped the mirrors.
+export const REMADE_RE = /mirrors dropped/;
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 export const SET_SCRIPT = 1, SEND_SCRIPT = 2, CLIENT_SCRIPT = 3, MOVE_SCRIPT = 4;
 const fixed = (v) => Math.round(v * 65536);
@@ -114,10 +116,12 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
   await ask();
   faults.push(...judgeReads("the late joiner", await readCvars(late.c, exec), WANT.set));
   faults.push(...setupFaults("the late joiner", level, await readSetup(late.c, exec)));
-  // [Doruk-Aksoy] The player's client drops its mirrors behind the server's back, as netclientsetup does, and the remade setup mirror reads its index again.
+  // [Doruk-Aksoy] The player's client drops its mirrors once, as netclientsetup does, and the remade setup mirror reads its index again.
   if (level >= 3) {
     await exec(player.c, "zx_isetup -7");
-    for (let tries = 0; tries < DROP_TRIES && (await readSetup(player.c, exec)) === -7; tries++) {
+    // [Doruk-Aksoy] fua_csnap_remake (#801), else on an engine without it fua_csnap_ghosts 0 under held packets, retried; the fallback goes once #801 is in.
+    if (REMADE_RE.test(String(await exec(player.c, "fua_csnap_remake")))) await waitTics(sc, 35);
+    else for (let tries = 0; tries < DROP_TRIES && (await readSetup(player.c, exec)) === -7; tries++) {
       await exec(player.c, "fua_net_fakeloss 100; fua_csnap_ghosts 0");
       await waitTics(player.c, 5);
       await exec(player.c, "fua_net_fakeloss 0");
