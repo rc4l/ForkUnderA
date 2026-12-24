@@ -1076,8 +1076,9 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		// [Kaori-Chani] features/net-snapshot: a mirror runs the spawning actions its own copy
 		// needs, which only it is told to, in a jump its synced A_Jump makes too.
 		const bool bMirrorRuns = g_bSnapMirrorSpawns && (( NetworkFlags & NETFL_MIRROR ) != 0 );
-		const bool bRunAction = bMirrorRuns ? zx::netsnapshot::MirrorSpawnAction( newstate )
-			: ( nofunction == false );
+		// [Doruk-Aksoy] features/client-setup: a ClientSetup walk's own frame runs its action in the walk alone, the mirror's run bookkeeping still asked.
+		const bool bRunAction = ( bMirrorRuns ? zx::netsnapshot::MirrorSpawnAction( newstate )
+			: ( nofunction == false )) && ( newstate->FuaClientSetup == 0 );
 		if (bRunAction)
 		{
 			// [Doruk-Aksoy] features/move-record: what the actor's own action changes mid-move goes in its log.

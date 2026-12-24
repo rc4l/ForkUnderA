@@ -81,6 +81,7 @@ struct FState
 	BYTE		NoDelay:1;		// Spawn states executes its action normally
 	BYTE		CanRaise:1;		// Allows a monster to be resurrected without waiting for an infinate frame
 	BYTE		Slow:1;			// Inverse of fast
+	BYTE		FuaClientSetup:1;	// [Doruk-Aksoy] features/client-setup: a frame a ClientSetup walk owns, whose action SetState never runs
 	int			ParameterIndex;
 
 	inline int GetFrame() const
@@ -304,6 +305,8 @@ struct FActorInfo
 	void *FuaLightAssociations = nullptr;	// [Doruk-Aksoy] features/gldefs: the class's GLDEFS frame lights, once kept in every actor
 	void *FuaEffect = nullptr;	// [Doruk-Aksoy] features/effects: the class's FUA_EFFECT verdict and stand-in, made at its first effect
 	void *FuaMoveSpans = nullptr;	// [Doruk-Aksoy] features/move-record: the class's See, Spawn and Idle sequences, found at its first move
+	FState *FuaClientSetup = nullptr;	// [Doruk-Aksoy] features/client-setup: the class's ClientSetup label, found as its states are installed
+	int FuaClientSetupFrames = 0;		// [Doruk-Aksoy] features/client-setup: how many frames from it the walk runs
 	bool FuaLightsAttached = false;		// [Doruk-Aksoy] features/gldefs: an actor of the class was given a dynamic light since GLDEFS was read
 	FIntCVar *DistanceCheck = nullptr;	// [Doruk-Aksoy] uzdoom@3f0ed5d252: the int CVar past whose distance from the view the class is not drawn
 	uint32_t RenderRequired = 0;		// [Doruk-Aksoy] uzdoom@712d21e26a: the RFF_ features a renderer must have to draw the class

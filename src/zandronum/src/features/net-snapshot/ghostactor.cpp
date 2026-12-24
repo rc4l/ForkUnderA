@@ -73,6 +73,7 @@
 #include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
 #include "features/net-snapshot/computation/legacy_compute.h"	// [Doruk-Aksoy] ComputeMirrorCountsTotals
 #include "features/net-snapshot/computation/clientscript_compute.h"	// [Doruk-Aksoy] ComputeMirrorEntryRun
+#include "features/client-setup/clientsetup.h"	// [Doruk-Aksoy] a new mirror's ClientSetup walk
 #include "features/net-snapshot/computation/toldrender_compute.h"	// [Kaori-Chani] told looks
 #include "features/net-snapshot/computation/uvreapply_compute.h"	// [Kaori-Chani] its writes' log
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameByNumber
@@ -1201,6 +1202,8 @@ struct MsEntryRan
 	int				entryTic;
 };
 static TMap<unsigned int, MsEntryRan> g_msEntryRan;
+// [Doruk-Aksoy] features/client-setup: each mirror made this frame whose class has a ClientSetup walk, by id, run once its first record is taken.
+static TMap<unsigned int, AActor*> g_csDue;
 
 
 // [Kaori-Chani] A fast projectile or smoking mirror's trail: the mirror it is kept for, where and
@@ -2016,6 +2019,9 @@ static void ms_Forget(unsigned int id)
 	// [Kaori-Chani] And its trail and smoke count, so a mirror later made at the id starts its own.
 	if (g_trails.CountUsed() > 0)
 		g_trails.Remove(id);
+	// [Doruk-Aksoy] features/client-setup: and a ClientSetup walk it was due, which a later mirror at the id is listed for anew.
+	if (g_csDue.CountUsed() > 0)
+		g_csDue.Remove(id);
 	// [Kaori-Chani] Every way a mirror goes forgets its ring, so its probe is judged and dropped
 	// here.
 	GhostProbe* const pP = (g_probes.CountUsed() > 0) ? g_probes.CheckKey(id) : NULL;
@@ -2518,6 +2524,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_cosOwed.Clear();
 	ms_RingClearAll();
 	g_msEntryRan.Clear();
+	g_csDue.Clear();
 	g_trails.Clear();
 	g_shown.Clear();
 	g_probes.Clear();
@@ -2727,6 +2734,7 @@ void zx::netsnapshot::GhostClearAll()
 	g_pointSounds.Clear();
 	ms_RingClearAll();
 	g_msEntryRan.Clear();
+	g_csDue.Clear();
 	g_trails.Clear();
 	g_shown.Clear();
 	g_probes.Clear();
@@ -2923,6 +2931,8 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	g_mirrorOccupancy[id] = GhostOccupancy(id);
 	g_mirrorIdOf[pActor] = id;
 	ms_Forget(id);
+	if (zx::clientsetup::HasSetup(pActor))
+		g_csDue[id] = pActor;
 	// [Kaori-Chani] At level 3 a puff with a net id reaches the shooter as a mirror, not SpawnPuff.
 	NoteServerPuff(pActor);
 
@@ -6251,10 +6261,46 @@ static bool ms_EntryScripts(const PClass* pType, FState* pEntry, const FState* p
 	for (int p = 0; p < steps; ++p)
 	{
 		FState* const pState = states[path[p]];
-		if (((path[p] > 0) || bOwnAction) && ((pState != pWire) || bWireOwn) && IsClientScriptState(pState))
+		if (((path[p] > 0) || bOwnAction) && ((pState != pWire) || bWireOwn) && IsClientScriptState(pState)
+			&& (pState->FuaClientSetup == 0))
 			out.Push(pState);
 	}
 	return steps > 0;
+}
+
+// [Doruk-Aksoy] features/client-setup: a mirror's ClientSetup action, a spawner, client mark or CLIENTSIDE script whose parameters run nothing of the server's.
+static bool ms_SetupRuns(const FState* pState)
+{
+	return ComputeMirrorRunsAction(IsSpawnerState(pState), false, IsClientScriptState(pState)
+		|| (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false));
+}
+
+// [Doruk-Aksoy] features/client-setup: each mirror made since the last run runs its ClientSetup walk once, its first record's values taken.
+static void ms_RunClientSetups()
+{
+	if (g_csDue.CountUsed() == 0)
+		return;
+	// [Doruk-Aksoy] Taken out first, as a script it starts may drop or make mirrors.
+	TArray<unsigned int> ids;
+	TArray<AActor*> mirrors;
+	TMapIterator<unsigned int, AActor*> it(g_csDue);
+	TMap<unsigned int, AActor*>::Pair* pPair;
+	while (it.NextPair(pPair))
+	{
+		ids.Push(pPair->Key);
+		mirrors.Push(pPair->Value);
+	}
+	g_csDue.Clear();
+	for (unsigned int k = 0; k < ids.Size(); ++k)
+	{
+		if ((g_mirror == NULL) || (g_mirror[ids[k]] != mirrors[k]))
+			continue;
+		g_bSnapMirrorSpawns = true;
+		g_msSelf = mirrors[k];
+		g_msActions += (unsigned int)zx::clientsetup::RunWalk(mirrors[k], ms_SetupRuns);
+		g_msSelf = NULL;
+		g_bSnapMirrorSpawns = false;
+	}
 }
 
 // [Doruk-Aksoy] A cosmetic copy made in pState runs the client scripts of the chain the server's copy passed to it from its spawn, which SetState skips.
@@ -8914,6 +8960,7 @@ void zx::netsnapshot::GhostFrame()
 		segs.Mark(kSegShow);
 	}
 	ghost_SpanEnd(s_mirrorsTime, mirrorsStart);
+	ms_RunClientSetups();
 	if (bCheck)
 	{
 		// [Kaori-Chani] With no present id the full round never started to take the mirrors.
