@@ -240,6 +240,10 @@ The table and the stream:
   Appearance and local animation).
 - `GhostFlagWords`: an id's flag words as the newest FLAGS taken left them, one entry an id beside
   the state, which a mirror applies at level 3; an enter not carrying FLAGS zeroes it.
+- `GhostSyncValues`, `TakeGhostSyncChange`: an id's synced keys as the newest SYNCKEYS taken left them, a
+  late record's group counted, and the next id whose keys changed since its mirror took them. They are
+  kept apart from the mirror and its handle slot, so a mirror made again takes them; an enter not
+  carrying SYNCKEYS empties them, and the id's leave forgets them. The table is made at the first one.
 - `BumpGhostInput`, `GhostInputStamp`: the ghost-input stamp, which each writer of what
   `GhostFrame` reads off a tic bumps, the key of its skip beside the gametic
   ([ghostactor.md](ghostactor.md), The nothing-new skip).

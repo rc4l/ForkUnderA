@@ -1682,6 +1682,7 @@ add_executable( zdoom WIN32
 	features/actor-motion/actormotion.cpp
 	features/move-record/moverecord.cpp
 	features/client-setup/clientsetup.cpp
+	features/actor-sync/actorsync.cpp
 	features/hud-hidden/hudhidden.cpp
 	features/acs-keyinput/keyinput.cpp
 	features/acs-keyinput/uicursor.cpp

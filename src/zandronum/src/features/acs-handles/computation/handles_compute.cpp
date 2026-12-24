@@ -3,6 +3,8 @@
 
 #include "features/acs-handles/computation/handles_compute.h"
 
+#include <algorithm>
+
 namespace zx { namespace acshandles {
 
 int32_t ComputeHandle(uint32_t slot, uint32_t generation)
@@ -235,6 +237,7 @@ void HandleTable::Release(uint32_t slot)
 	entry.actor = nullptr;
 	entry.map = 0;
 	entry.data.clear();
+	entry.sync = actorsync::SyncMarks{};
 	// [Doruk-Aksoy] A generation is never handed out twice, so a slot past its last one retires.
 	if (entry.generation >= kMaxGeneration)
 	{
@@ -339,24 +342,52 @@ void HandleTable::Reset()
 	clock_ = 0;
 }
 
-DataResult HandleTable::SetData(uint32_t slot, int key, int32_t value)
+namespace {
+
+// [Doruk-Aksoy] Notes a synced key's new value, or its removal, in its slot's marks; a place of -1 is no synced key.
+void MarkSynced(actorsync::SyncMarks &marks, int place, bool set, int32_t value)
 {
-	if (slot == 0 || slot >= slots_.size() || slots_[slot].state != kSlotLive)
+	if (place < 0)
+		return;
+	const uint8_t bit = static_cast<uint8_t>(1u << place);
+	marks.set = static_cast<uint8_t>(set ? marks.set | bit : marks.set & ~bit);
+	marks.nonzero = static_cast<uint8_t>(set && value != 0 ? marks.nonzero | bit : marks.nonzero & ~bit);
+	marks.changed = true;
+}
+
+size_t CountBits(uint8_t bits)
+{
+	size_t count = 0;
+	for (; bits != 0; bits = static_cast<uint8_t>(bits & (bits - 1)))
+		++count;
+	return count;
+}
+
+} // namespace
+
+DataResult HandleTable::SetData(uint32_t slot, int key, int32_t value, const actorsync::SyncKeys *keys)
+{
+	if (!IsLive(slot))
 		return kDataNoSlot;
 	if (key == 0)
 		return kDataNoKey;
-	std::vector<DataPair> &data = slots_[slot].data;
+	SlotEntry &entry = slots_[slot];
+	std::vector<DataPair> &data = entry.data;
+	const int place = actorsync::ComputeSyncPlace(keys, key);
 	for (DataPair &pair : data)
 	{
 		if (pair.key == key)
 		{
+			if (pair.value != value)
+				MarkSynced(entry.sync, place, true, value);
 			pair.value = value;
 			return kDataSet;
 		}
 	}
-	if (data.size() >= kMaxDataKeys)
+	if (place < 0 && data.size() - CountBits(entry.sync.set) >= actorsync::ComputeLocalKeyRoom(keys, kMaxDataKeys))
 		return kDataFull;
 	data.push_back(DataPair{ key, value });
+	MarkSynced(entry.sync, place, true, value);
 	return kDataSet;
 }
 
@@ -375,21 +406,22 @@ bool HandleTable::GetData(uint32_t slot, int key, int32_t &value) const
 	return false;
 }
 
-void HandleTable::ClearData(uint32_t slot, int key)
+void HandleTable::ClearData(uint32_t slot, int key, const actorsync::SyncKeys *keys)
 {
-	if (slot == 0 || slot >= slots_.size() || slots_[slot].state != kSlotLive)
-		return;
-	std::vector<DataPair> &data = slots_[slot].data;
 	if (key == 0)
 	{
-		data.clear();
+		ClearAllData(slot);
 		return;
 	}
+	if (!IsLive(slot))
+		return;
+	std::vector<DataPair> &data = slots_[slot].data;
 	for (size_t i = 0; i < data.size(); ++i)
 	{
 		if (data[i].key == key)
 		{
 			data.erase(data.begin() + i);
+			MarkSynced(slots_[slot].sync, actorsync::ComputeSyncPlace(keys, key), false, 0);
 			return;
 		}
 	}
@@ -397,8 +429,37 @@ void HandleTable::ClearData(uint32_t slot, int key)
 
 void HandleTable::ClearAllData(uint32_t slot)
 {
-	if (slot != 0 && slot < slots_.size() && slots_[slot].state == kSlotLive)
-		slots_[slot].data.clear();
+	if (!IsLive(slot))
+		return;
+	slots_[slot].data.clear();
+	actorsync::SyncMarks &marks = slots_[slot].sync;
+	marks = actorsync::SyncMarks{ 0, 0, marks.changed || marks.set != 0 };
+}
+
+void HandleTable::ClearLocalData(uint32_t slot, const actorsync::SyncKeys &keys)
+{
+	if (!IsLive(slot))
+		return;
+	std::vector<DataPair> &data = slots_[slot].data;
+	data.erase(std::remove_if(data.begin(), data.end(), [&](const DataPair &pair) { return actorsync::ComputeSyncPlace(&keys, pair.key) < 0; }), data.end());
+}
+
+actorsync::SyncMarks HandleTable::TakeSyncMarks(uint32_t slot)
+{
+	if (!IsLive(slot))
+		return actorsync::SyncMarks{};
+	const actorsync::SyncMarks marks = slots_[slot].sync;
+	slots_[slot].sync.changed = false;
+	return marks;
+}
+
+void HandleTable::FindSyncMarks(uint32_t slot, const actorsync::SyncKeys *keys)
+{
+	if (!IsLive(slot))
+		return;
+	slots_[slot].sync = actorsync::SyncMarks{};
+	for (const DataPair &pair : slots_[slot].data)
+		MarkSynced(slots_[slot].sync, actorsync::ComputeSyncPlace(keys, pair.key), true, pair.value);
 }
 
 size_t HandleTable::CountState(SlotState state) const

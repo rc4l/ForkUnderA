@@ -47,6 +47,10 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
   key does. A key ACS names that the name table lacks clears nothing.
 - Reads and writes alike go to the actor a mirror draws (`Holder`), as `HandleFor` names it, so a mirror never
   keeps data of its own.
+- A class's synced keys (`features/actor-sync`) are ordinary pairs with marks beside them in the slot: which
+  are set, which aren't zero and whether any changed. The store keeps room for them among the 64, refuses a
+  client's change to one on a copy of the server's actor with one warning a map, and is what the snapshot
+  reads and gives them through (`actorsync::SetStore`). Marks are not saved: `SerializeActor` finds them again.
 
 ## Hooks
 
@@ -57,7 +61,8 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 - `features/net-snapshot`: `ActorBehindMirror`, the actor a mirror draws, and `MirrorStandsIn`;
   `MirrorCount` and `MirrorAt` in `ForgetSlots`.
 - `g_game.cpp`: the savegame chunk, and `FinishLoad` after the level is rebuilt.
-- `p_acs.cpp`: the eight functions, and `P_ClearACSVars(true)` resetting the table.
+- `p_acs.cpp`: the eight functions, and `P_ClearACSVars(true)` resetting the table, after which a client's mirrors
+  take their synced keys again (`GiveMirrorsSyncKeys`).
 - `version.h`: SAVEVER 4533.
 - `features/acs-argcount`: each function's minimum argument count.
 
@@ -65,7 +70,7 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 
 - `computation/handles_compute_test.cpp`: encoding, reuse order, retirement, capacity, parking, the
   release-oldest valve, reset, the savegame chunk with damaged inputs, and the values: the 64-key cap,
-  their life with the slot, their keys remapped on load, key 0, and version 1 chunks.
+  their life with the slot, their keys remapped on load, key 0, version 1 chunks, and the synced keys' room and marks.
 - `fuactl scenarios acsactordata`: setting, reading in any case, defaults, a handle as a value, clearing,
   the 64-key cap's single warning, a removed actor's values not reaching its slot's next actor, and a
   savegame round trip; keys DECORATE writes read in ACS in other letter case and the other way round, one of

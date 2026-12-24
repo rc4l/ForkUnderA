@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "features/actor-sync/computation/actorsync_compute.h"
+
 namespace zx { namespace acshandles {
 
 // [Doruk-Aksoy] A handle is bit 31 clear, a generation in bits 30-20 and a slot in bits 19-0.
@@ -50,12 +52,13 @@ struct SlotEntry
 	int map;				// [Doruk-Aksoy] The hub map a parked slot waits for.
 	const void *actor;		// [Doruk-Aksoy] A live slot's actor; not saved.
 	std::vector<DataPair> data;	// [Doruk-Aksoy] Its actor's key/value store, in the order keys were first set.
+	actorsync::SyncMarks sync;	// [Doruk-Aksoy] Its class's synced keys among them; not saved.
 };
 
 enum DataResult
 {
 	kDataSet,
-	kDataFull,		// [Doruk-Aksoy] A new key past kMaxDataKeys.
+	kDataFull,		// [Doruk-Aksoy] A new key past kMaxDataKeys, less those kept for its class's synced keys.
 	kDataNoSlot,	// [Doruk-Aksoy] The slot holds no live actor.
 	kDataNoKey,		// [Doruk-Aksoy] Key 0, which names no key.
 };
@@ -134,15 +137,23 @@ public:
 	// [Doruk-Aksoy] Every slot free, every generation 0: a new game, where no variable can hold a handle.
 	void Reset();
 
-	// [Doruk-Aksoy] The live slot's value under `key` set, a new key going last; key 0 is never stored.
-	DataResult SetData(uint32_t slot, int key, int32_t value);
+	// [Doruk-Aksoy] The live slot's value under `key` set, a new key going last; key 0 is never stored, and a key in `keys`, the actor's synced ones, always has room.
+	DataResult SetData(uint32_t slot, int key, int32_t value, const actorsync::SyncKeys *keys = nullptr);
 
 	// [Doruk-Aksoy] The live slot's value under `key` into `value`, false when unset or for key 0.
 	bool GetData(uint32_t slot, int key, int32_t &value) const;
 
 	// [Doruk-Aksoy] The live slot's key `key` removed, key 0 removing every key, or all its keys.
-	void ClearData(uint32_t slot, int key);
+	void ClearData(uint32_t slot, int key, const actorsync::SyncKeys *keys = nullptr);
+	// [Doruk-Aksoy] The live slot's keys but those in `keys` removed.
+	void ClearLocalData(uint32_t slot, const actorsync::SyncKeys &keys);
 	void ClearAllData(uint32_t slot);
+
+	// [Doruk-Aksoy] The live slot's synced keys as they stand, whose change is then no longer news.
+	actorsync::SyncMarks TakeSyncMarks(uint32_t slot);
+
+	// [Doruk-Aksoy] The live slot's synced keys found again among its values, for an actor back from a savegame or its hub map.
+	void FindSyncMarks(uint32_t slot, const actorsync::SyncKeys *keys);
 
 	uint32_t Capacity() const { return capacity_; }
 	// [Doruk-Aksoy] How many slots past 0 are in `state`.
@@ -161,6 +172,7 @@ private:
 	uint64_t clock_;
 
 	int OldestParkedMap() const;
+	bool IsLive(uint32_t slot) const { return slot != 0 && slot < slots_.size() && slots_[slot].state == kSlotLive; }
 };
 
 }} // namespace zx::acshandles

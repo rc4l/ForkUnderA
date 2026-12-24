@@ -197,6 +197,11 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			e.spawnAge = (FuzzRand(r) & 1) ? (BYTE)FuzzRand(r) : 0;
 			// [Kaori-Chani] A head on about half, which only an APPEAR carries (v45).
 			e.headAge = (FuzzRand(r) & 1) ? e.headAge : (BYTE)0;
+			// [Doruk-Aksoy] Synced values, whose masks are FuzzFill's, with none set on about half (v51).
+			SnapSyncValues sv;
+			FuzzFill(r, &sv, sizeof(sv));
+			if (FuzzRand(r) & 1)
+				e.syncSet = 0;
 			const DWORD groups = (FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS;
 			const bool bEnter = (kind <= 1);
 			const WORD target = (bEnter && (kind == 0)) ? (WORD)(1 + FuzzRand(r) % 4000) : 0;
@@ -209,7 +214,7 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			// arguments are taken in an order each compiler picks, and the reference must not move.
 			const BYTE shooterGen = (BYTE)FuzzRand(r);
 			const WORD classId = (WORD)(FuzzRand(r) & SNAP_CLASS_MASK);
-			n = WriteRecordBody(rec, f, mask, classId, e, NULL, target, &fw, pFrac, shooterGen);
+			n = WriteRecordBody(rec, f, mask, classId, e, NULL, target, &fw, pFrac, shooterGen, &sv);
 			// [Kaori-Chani] The enter's class and shooter, each with its generation (v46).
 			const unsigned int head = bEnter ? EnterHeadBytes(f, target != 0) : 0u;
 			// [Kaori-Chani] The remainders' bytes, the spawn age's and the head's, which the groups
@@ -231,26 +236,34 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 				s.hot.push_back(at + mb + head + vf
 					+ GroupBytesFor(f, groups & ~(DWORD)(SNAPGRP_HEALTH | SNAPGRP_TID
 						| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET
-						| SNAPGRP_FADE), e));
+						| SNAPGRP_FADE | SNAPGRP_SYNCKEYS), e));
 			if (groups & SNAPGRP_TID)
 				s.hot.push_back(at + mb + head + vf
 					+ GroupBytesFor(f, groups
 						& ~(DWORD)(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-							| SNAPGRP_TARGET | SNAPGRP_FADE), e));
+							| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_SYNCKEYS), e));
 			// [Kaori-Chani] FLAGS' word mask, both bytes, which size the rest of the group.
 			if (groups & SNAPGRP_FLAGS)
 			{
 				const unsigned int at0 = at + mb + head + vf
 					+ GroupBytesFor(f,
 						groups & ~(DWORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-							| SNAPGRP_TARGET | SNAPGRP_FADE), e);
+							| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_SYNCKEYS), e);
 				s.hot.push_back(at0);
 				s.hot.push_back(at0 + 1);
 			}
 			// [Kaori-Chani] FADE's kind and direction byte, which the reader checks.
 			if (groups & SNAPGRP_FADE)
 				s.hot.push_back(at + mb + head + vf
-					+ GroupBytesFor(f, groups & ~(DWORD)SNAPGRP_FADE, e));
+					+ GroupBytesFor(f, groups & ~(DWORD)(SNAPGRP_FADE | SNAPGRP_SYNCKEYS), e));
+			// [Doruk-Aksoy] SYNCKEYS' two masks, the second of which sizes the group.
+			if (groups & SNAPGRP_SYNCKEYS)
+			{
+				const unsigned int at0 = at + mb + head + vf
+					+ GroupBytesFor(f, groups & ~(DWORD)SNAPGRP_SYNCKEYS, e);
+				s.hot.push_back(at0);
+				s.hot.push_back(at0 + 1);
+			}
 		}
 		else if (kind == 4)
 		{

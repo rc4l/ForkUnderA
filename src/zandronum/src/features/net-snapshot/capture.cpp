@@ -75,6 +75,7 @@
 #include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] zero-tic detours
 #include "features/net-snapshot/computation/missileprobe_compute.h"	// [Kaori-Chani] the turns
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] ComputeDeathEntry
+#include "features/actor-sync/actorsync.h"	// [Doruk-Aksoy] an actor's synced keys
 #include "features/net-snapshot/computation/fade_compute.h"	// [Kaori-Chani] pulse and fade anchors
 #include "m_random.h"	// [Kaori-Chani] FRandom, for JumpDrawRoll
 #include "features/net-snapshot/computation/entryage_compute.h"	// [Kaori-Chani] state entries
@@ -276,6 +277,11 @@ static BYTE * g_hasVelFrac = NULL;
 // [Kaori-Chani] Each id's flag words at the last capture, which FLAGS writes.
 static SnapFlagWords * g_flagWords = NULL;
 
+// [Doruk-Aksoy] features/actor-sync: each id's own counter of its synced values' changes, kept past an
+// occupant and a map, made when an actor first has a synced key set.
+static uint16_t * g_syncCounters = NULL;
+typedef char snap_assert_synckeys_cap[(SNAP_SYNCKEYS == zx::actorsync::kMaxSyncKeys) ? 1 : -1];
+
 // [Kaori-Chani] The restated bits and the word order, which fail the build if actor.h or network.h
 // moves either.
 typedef char snap_assert_flag_bits[((SNAP_MF_SOLID == MF_SOLID)
@@ -315,6 +321,42 @@ void zx::netsnapshot::ReadFlagWords(const AActor *pActor, DWORD words[SNAP_FLAGW
 const SnapFlagWords* zx::netsnapshot::CapturedFlagWords(unsigned int id)
 {
 	return ((g_flagWords != NULL) && (id < SNAP_MAXID)) ? &g_flagWords[id] : NULL;
+}
+
+// [Doruk-Aksoy] features/actor-sync: a captured actor's synced masks and their generation, nothing
+// for one with no handle slot, which holds no key.
+static void snap_CaptureSyncKeys(AActor* pActor, SnapEntityState& out)
+{
+	out.syncSet = 0;
+	out.syncNonzero = 0;
+	out.syncGen = 0;
+	const zx::actorsync::Store* const pStore = zx::actorsync::GetStore();
+	if ((pActor->fua_handleSlot == 0) || (pStore == NULL))
+		return;
+	const zx::actorsync::SyncMarks marks = pStore->takeMarks(pActor);
+	if ((marks.set == 0) && (marks.changed == false))
+		return;
+	if (g_syncCounters == NULL)
+		g_syncCounters = new uint16_t[SNAP_MAXID]();
+	out.syncSet = marks.set;
+	out.syncNonzero = marks.nonzero;
+	out.syncGen = zx::actorsync::ComputeSyncGeneration(g_syncCounters[out.id], marks.changed,
+		marks.set != 0);
+}
+
+const SnapSyncValues* zx::netsnapshot::CapturedSyncValues(unsigned int id, DWORD mask)
+{
+	static SnapSyncValues values;
+	const zx::actorsync::Store* const pStore = zx::actorsync::GetStore();
+	AActor* const pActor = ((mask & SNAPGRP_SYNCKEYS) != 0)
+		? g_ActorNetIDList.findPointerByID((unsigned short)id) : NULL;
+	if ((pActor == NULL) || (pStore == NULL))
+		return NULL;
+	int32_t held[SNAP_SYNCKEYS];
+	pStore->read(pActor, held);
+	for (int k = 0; k < SNAP_SYNCKEYS; ++k)
+		values.v[k] = held[k];
+	return &values;
 }
 namespace zx { namespace netsnapshot {
 unsigned int g_targetEnters = 0, g_targetNoneEnters = 0;
@@ -601,6 +643,8 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	// [Kaori-Chani] The occupant's generation and its target's, which name each occupant (B.11).
 	out.generation = g_ActorNetIDList.generation((unsigned short)out.id);
 	out.targetGen = (out.target != 0) ? g_ActorNetIDList.generation(out.target) : (BYTE)0;
+
+	snap_CaptureSyncKeys(pActor, out);
 
 	// [Kaori-Chani] The flag words off the class's where SetThingFlags is suppressed, under the
 	// carried mask at an enter as later, kept beside the state, which holds their summary.
@@ -1476,6 +1520,9 @@ static BYTE snap_ClassifyCosmetic(const PClass* pType)
 	const AActor* pDef = GetDefaultByType(pType);
 	if (pDef->NetworkFlags & NETFL_SERVERSIDEONLY)
 		return snap_CosFail(id, "is", "server-side only");
+	// [Doruk-Aksoy] features/actor-sync: a copy with no NetID could never be told its keys.
+	if (pType->ActorInfo->FuaSyncKeys != NULL)
+		return snap_CosFail(id, "has", "synced keys");
 	// Recorded for the row; the test below ignores them.
 	if (pDef->NetworkFlags & NETFL_CLIENTSIDEONLY)
 		g_cosFlags[id] |= SNAPCOSF_CLIENTSIDE;
@@ -2018,6 +2065,9 @@ bool zx::netsnapshot::NoteCosmeticSpawn(AActor* pActor)
 		CosmeticSpawn(pActor);
 		return false;
 	}
+	// [Doruk-Aksoy] features/actor-sync: nor is one with synced keys ever left to its clients.
+	if (zx::actorsync::KeysOf(pActor) != NULL)
+		return false;
 	// [Kaori-Chani] Whatever its class's flags and the events setting, the server's copy of what a
 	// client makes alone takes neither a NetID nor an event.
 	if ((NETWORK_GetState() == NETSTATE_SERVER) && snap_CosClientMakes(pActor))
@@ -2095,7 +2145,7 @@ bool zx::netsnapshot::CosmeticMutesSound(const AActor* pActor)
 // never sent the server's blood.
 static void snap_CosMarkBlood(AActor* pBlood, BYTE flag)
 {
-	if ((pBlood == NULL) || (snap_CosActive() == false))
+	if ((pBlood == NULL) || (snap_CosActive() == false) || (zx::actorsync::KeysOf(pBlood) != NULL))
 		return;
 	snap_CosEnsure();
 	snap_CosAlloc();
@@ -4208,7 +4258,7 @@ static void snap_AppendRecord(WORD id, DWORD mask, WORD classId, const SnapEntit
 	g_deltaBuf.Resize(base + SNAP_MAX_RECORD_BYTES);
 	const unsigned int n = WriteRecord(&g_deltaBuf[base], ServerMapFrame(),
 		id, g_deltaIds, mask, classId, st, NULL, targetId, CapturedFlagWords(id), pFrac,
-		shooterGen);
+		shooterGen, CapturedSyncValues(id, mask));
 	g_deltaBuf.Resize(base + n);
 }
 

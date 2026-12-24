@@ -187,6 +187,10 @@ void ReadFlagWords(const AActor *pActor, DWORD words[SNAP_FLAGWORDS]);
 // [Kaori-Chani] The flag words the last capture took for an id, which FLAGS writes, NULL for none.
 const SnapFlagWords* CapturedFlagWords(unsigned int id);
 
+// [Doruk-Aksoy] features/actor-sync: an id's synced values as its actor's handle slot holds them now,
+// for a record whose mask carries SYNCKEYS, else NULL; the next call's take its place.
+const SnapSyncValues* CapturedSyncValues(unsigned int id, DWORD mask);
+
 // The end of a map reset: counts it and sends DestroyAllSectorMovers with the
 // count, or leaves that to the pump under fua_snap_debug_resetsplit.
 void ResetEnd();

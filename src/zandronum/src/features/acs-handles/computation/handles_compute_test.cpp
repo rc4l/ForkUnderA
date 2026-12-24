@@ -390,6 +390,65 @@ TEST(AcsHandles, AnActorCarriesAtMostSixtyFourKeys)
 	EXPECT_EQ(table.SetData(slot, 1, 9), kDataSet);
 }
 
+// [Doruk-Aksoy] A class's synced keys always have room, and their marks follow what is set, changed and cleared.
+TEST(AcsHandles, SyncedKeysKeepTheirRoomAndTheirMarks)
+{
+	const zx::actorsync::SyncKeys keys = { 2, { 500, 501 } };
+	HandleTable table;
+	const uint32_t slot = Take(table, A);
+	const auto marksAre = [&](uint8_t set, uint8_t nonzero, bool changed) {
+		const zx::actorsync::SyncMarks marks = table.TakeSyncMarks(slot);
+		EXPECT_EQ(marks.set, set);
+		EXPECT_EQ(marks.nonzero, nonzero);
+		EXPECT_EQ(marks.changed, changed);
+	};
+	EXPECT_EQ(table.SetData(slot, 501, 0, &keys), kDataSet);
+	marksAre(2, 0, true);
+	marksAre(2, 0, false);
+	EXPECT_EQ(table.SetData(slot, 501, 0, &keys), kDataSet);
+	marksAre(2, 0, false);
+	EXPECT_EQ(table.SetData(slot, 501, 6, &keys), kDataSet);
+	marksAre(2, 2, true);
+	EXPECT_EQ(table.SetData(slot, 501, 0, &keys), kDataSet);
+	marksAre(2, 0, true);
+
+	for (int key = 1; key <= int(kMaxDataKeys) - 2; ++key)
+		ASSERT_EQ(table.SetData(slot, key, key, &keys), kDataSet) << key;
+	EXPECT_EQ(table.SetData(slot, 1000, 1, &keys), kDataFull);
+	marksAre(2, 0, false);
+	EXPECT_EQ(table.SetData(slot, 500, 9, &keys), kDataSet);
+	marksAre(3, 1, true);
+
+	table.ClearData(slot, 1, &keys);
+	marksAre(3, 1, false);
+	table.ClearData(slot, 500, &keys);
+	marksAre(2, 0, true);
+	table.ClearLocalData(slot, keys);
+	int32_t value = -1;
+	EXPECT_FALSE(table.GetData(slot, 2, value));
+	EXPECT_TRUE(table.GetData(slot, 501, value));
+	marksAre(2, 0, false);
+	table.ClearData(slot, 0, &keys);
+	marksAre(0, 0, true);
+	table.ClearAllData(slot);
+	marksAre(0, 0, false);
+
+	table.SetData(slot, 500, 9, &keys);
+	table.SetData(slot, 3, 1, &keys);
+	table.FindSyncMarks(slot, &keys);
+	marksAre(1, 1, true);
+	table.FindSyncMarks(slot, nullptr);
+	marksAre(0, 0, false);
+
+	table.FindSyncMarks(slot, &keys);
+	table.Release(slot);
+	EXPECT_EQ(Take(table, B), slot);
+	marksAre(0, 0, false);
+	table.ClearLocalData(0, keys);
+	table.FindSyncMarks(0, &keys);
+	EXPECT_FALSE(table.TakeSyncMarks(0).changed);
+}
+
 // [Doruk-Aksoy] The values die with the actor, wait with a parked slot, and go with a reset.
 TEST(AcsHandles, ValuesFollowTheirActorsLife)
 {
