@@ -6366,8 +6366,6 @@ static bool ghost_StopsAhead(AActor * pActor, const SnapGhostPose & pose)
 	return g_mirrorStopsAhead(pActor, pos, vel, (double)pose.exCapMS * TICRATE / 1000.0);
 }
 
-// [Kaori-Chani] Destroys a mirror whose ghost left, and its legacy copy and everything kept by its
-// id, which a later occupant of the id must not inherit; a remake's legacy copy is the new one's.
 // An id is handed out again, so a set left here would dress whatever takes it next.
 // [Doruk-Aksoy] What the server told this client of an id: forgotten as its mirror leaves, and by fua_csnap_remake for one already gone.
 static void ghost_ForgetTold(unsigned int id)
@@ -6380,6 +6378,8 @@ static void ghost_ForgetTold(unsigned int id)
 	g_ghostMarine[id] = 0;
 }
 
+// [Kaori-Chani] Destroys a mirror whose ghost left, and its legacy copy and everything kept by its
+// id, which a later occupant of the id must not inherit; a remake's legacy copy is the new one's.
 static void ghost_DestroyLeft(unsigned int id, bool bRemake = false)
 {
 		{
@@ -10272,8 +10272,12 @@ DEV_MODE_CCMD(fua_csnap_remake)
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
 	{
 		const unsigned int id = g_mirrorIds[k];
-		if ((g_mirror[id] != NULL) && (GhostPresent(id) == false))
-			ghost_ForgetTold(id);
+		if ((g_mirror[id] == NULL) || GhostPresent(id))
+			continue;
+		ghost_ForgetTold(id);
+		// [Doruk-Aksoy] And its kept model text, as ghost_DestroyLeft drops a left id's.
+		if (LeftWithin(id, 0xFFFFFFFFu))
+			g_keptModels.erase(id);
 	}
 	ghost_DropMirrors();
 	Printf("fua_csnap_remake: %u mirrors dropped, made again at the next ghost frame\n", count);
