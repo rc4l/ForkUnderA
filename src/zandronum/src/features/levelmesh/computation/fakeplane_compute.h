@@ -39,6 +39,19 @@ struct MissingEntry
 // [rc4l] Files a missing tier under its subsector as AddUpper/LowerMissingTexture do: one entry a subsector, found through entryOfSub (-1 for none, one slot a subsector), keeping the lowest far ceiling (highest far floor) and that seg's sector.
 void ComputeFileMissing(std::vector<MissingEntry> &entries, std::vector<int> &entryOfSub, bool upper, int sub, long long planez, int model);
 
+// [Doruk-Aksoy] What one wall files: a missing upper and a missing lower, each with its height.
+struct WallFiling
+{
+	bool up, down;
+	long long upZ, downZ;
+};
+
+// [Doruk-Aksoy] Whether a wall files what it did, the height of a tier it does not file counting for nothing.
+bool ComputeSameFiling(const WallFiling &was, const WallFiling &now);
+
+// [Doruk-Aksoy] Keeps filing, the walls that file anything in the order a scan of them all would meet them, as wall starts or stops filing, since scanning ZDCMP2's 151580 walls for each floor that moved was a quarter of its rebake.
+void ComputeNoteFiling(std::vector<int> &filing, int wall, bool files);
+
 // [rc4l] One seg of a subsector as the fill crosses it, both planes kept so one table serves upper and lower fills.
 struct FillSeg
 {

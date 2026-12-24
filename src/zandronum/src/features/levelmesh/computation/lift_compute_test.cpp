@@ -99,34 +99,70 @@ TEST(LiftCompute, AnEntryIsAwayUntilItsSpansMeetAgain)
 	EXPECT_FALSE(ComputeLiftAway(t, -1));
 }
 
-// [Doruk-Aksoy] The order tells apart every way the four heights can stand, ties included, and nothing else.
-TEST(LiftCompute, TheOrderChangesOnlyWhenTwoHeightsCrossOrMeet)
+// [Doruk-Aksoy] The ranking holds while the heights keep their order and their ties, and breaks the moment two cross, meet or part.
+TEST(LiftCompute, TheOrderBreaksOnlyWhenTwoHeightsCrossMeetOrPart)
 {
 	const float closed[4] = { 0.f, 128.f, 0.f, 0.f };
 	const float opening[4] = { 0.f, 128.f, 0.f, 8.f };
 	const float higher[4] = { 0.f, 128.f, 0.f, 64.f };
 	const float through[4] = { 0.f, 128.f, 0.f, 160.f };
 	const float level[4] = { 0.f, 128.f, 0.f, 128.f };
-	EXPECT_NE(ComputeWallLiftOrder(closed), ComputeWallLiftOrder(opening));
-	EXPECT_EQ(ComputeWallLiftOrder(opening), ComputeWallLiftOrder(higher));
-	EXPECT_NE(ComputeWallLiftOrder(higher), ComputeWallLiftOrder(level));
-	EXPECT_NE(ComputeWallLiftOrder(level), ComputeWallLiftOrder(through));
-	EXPECT_EQ(ComputeWallLiftPlane(higher, 64.f), 3);
-	EXPECT_EQ(ComputeWallLiftPlane(closed, 0.f), 0);
-	EXPECT_EQ(ComputeWallLiftPlane(higher, 65.f), -1);
+	LiftOrder o;
+	ASSERT_TRUE(ComputeLiftOrderOf(opening, 4, o));
+	EXPECT_TRUE(ComputeLiftOrderHolds(o, opening, 4));
+	EXPECT_TRUE(ComputeLiftOrderHolds(o, higher, 4));
+	EXPECT_FALSE(ComputeLiftOrderHolds(o, closed, 4));
+	EXPECT_FALSE(ComputeLiftOrderHolds(o, level, 4));
+	EXPECT_FALSE(ComputeLiftOrderHolds(o, through, 4));
+	EXPECT_FALSE(ComputeLiftOrderHolds(o, higher, 3));
+	ASSERT_TRUE(ComputeLiftOrderOf(closed, 4, o));
+	EXPECT_TRUE(ComputeLiftOrderHolds(o, closed, 4));
+	EXPECT_FALSE(ComputeLiftOrderHolds(o, opening, 4));
+	EXPECT_EQ(ComputeWallLiftPlane(higher, 4, 64.f), 3);
+	EXPECT_EQ(ComputeWallLiftPlane(closed, 4, 0.f), 0);
+	EXPECT_EQ(ComputeWallLiftPlane(higher, 4, 65.f), -1);
 }
 
-// [Doruk-Aksoy] A part whose ends stand on no plane, or whose texture has no height, is not lifted.
+// [Doruk-Aksoy] A 3D floor's two planes ranked among the sectors' hold while the slab rises between them, and break as its top reaches the ceiling.
+TEST(LiftCompute, ASlabRisingBetweenThePlanesKeepsTheOrder)
+{
+	float h[6] = { 0.f, 256.f, 0.f, 256.f, 64.f, 32.f };
+	LiftOrder o;
+	ASSERT_TRUE(ComputeLiftOrderOf(h, 6, o));
+	h[4] = 200.f; h[5] = 168.f;
+	EXPECT_TRUE(ComputeLiftOrderHolds(o, h, 6));
+	h[4] = 256.f;
+	EXPECT_FALSE(ComputeLiftOrderHolds(o, h, 6));
+	float many[kMaxLiftPlanes + 1] = {};
+	EXPECT_FALSE(ComputeLiftOrderOf(many, kMaxLiftPlanes + 1, o));
+	EXPECT_EQ(o.n, 0);
+	EXPECT_FALSE(ComputeLiftOrderOf(many, -1, o));
+	ASSERT_TRUE(ComputeLiftOrderOf(many, kMaxLiftPlanes, o));
+	EXPECT_TRUE(ComputeLiftOrderHolds(o, many, kMaxLiftPlanes));
+}
+
+// [Doruk-Aksoy] The shape mix tells apart the same values in another order, so a 3D floor list reordered is not taken for the one baked.
+TEST(LiftCompute, TheShapeMixHangsOnOrder)
+{
+	const unsigned long long ab = ComputeLiftShapeMix(ComputeLiftShapeMix(1ull, 2ull), 3ull);
+	const unsigned long long ba = ComputeLiftShapeMix(ComputeLiftShapeMix(1ull, 3ull), 2ull);
+	EXPECT_NE(ab, ba);
+	EXPECT_EQ(ab, ComputeLiftShapeMix(ComputeLiftShapeMix(1ull, 2ull), 3ull));
+}
+
+// [Doruk-Aksoy] A piece whose ends or anchor stand on no plane, or whose texture has no height, is not lifted.
 TEST(LiftCompute, APartOffThePlanesIsNotLifted)
 {
 	const float h[4] = { 0.f, 128.f, 64.f, 128.f };
 	WallPartLift b;
-	EXPECT_FALSE(ComputeWallPartBake(h, 64.f, 0.f, 0.f, 0.f, false, b));
-	EXPECT_FALSE(ComputeWallPartBake(h, 63.f, 0.f, 0.f, 64.f, false, b));
-	EXPECT_FALSE(ComputeWallPartBake(h, 64.f, 1.f, 0.f, 64.f, false, b));
-	ASSERT_TRUE(ComputeWallPartBake(h, 64.f, 0.f, 0.5f, 64.f, true, b));
+	EXPECT_FALSE(ComputeWallPartBake(h, 4, 64.f, 0.f, 64.f, 0.f, 0.f, false, b));
+	EXPECT_FALSE(ComputeWallPartBake(h, 4, 63.f, 0.f, 63.f, 0.f, 64.f, false, b));
+	EXPECT_FALSE(ComputeWallPartBake(h, 4, 64.f, 1.f, 64.f, 0.f, 64.f, false, b));
+	EXPECT_FALSE(ComputeWallPartBake(h, 4, 64.f, 0.f, 70.f, 0.f, 64.f, false, b));
+	ASSERT_TRUE(ComputeWallPartBake(h, 4, 64.f, 0.f, 64.f, 0.5f, 64.f, true, b));
 	EXPECT_EQ(b.topPlane, 2);
 	EXPECT_EQ(b.bottomPlane, 0);
+	EXPECT_EQ(b.anchorPlane, 2);
 }
 
 // [Doruk-Aksoy] A lifted lower takes the v a bake at the new height gives at both ends, hung from a top that moved or one that held, with whole textures shifted off or not.
@@ -142,7 +178,7 @@ TEST(LiftCompute, ALiftedWallTakesTheVABakeWouldGiveIt)
 			float vTop = ComputeWallV(40.f, texTop, th);
 			if (shift) vTop -= std::floor(vTop);
 			WallPartLift b;
-			ASSERT_TRUE(ComputeWallPartBake(baked, 40.f, 0.f, vTop, th, shift != 0, b));
+			ASSERT_TRUE(ComputeWallPartBake(baked, 4, 40.f, 0.f, 40.f, vTop, th, shift != 0, b));
 			const LiftEntry e = ComputeWallPartLift(b, now, texTopNow);
 			float vTopNow = ComputeWallV(73.5f, texTopNow, th);
 			if (shift) vTopNow -= std::floor(vTopNow);
@@ -155,10 +191,68 @@ TEST(LiftCompute, ALiftedWallTakesTheVABakeWouldGiveIt)
 		}
 }
 
+// [Doruk-Aksoy] A light band cut from a part keeps the part's texture: its v follows the part's top, whole-texture shift included, while its own ends follow the band's planes.
+TEST(LiftCompute, ABandKeepsItsPartsTexture)
+{
+	using zx::surfaces::ComputeWallV;
+	const float th = 64.f;
+	// [Doruk-Aksoy] Planes: room floor, room ceiling, pit floor, pit ceiling, then the slab's bottom that cuts the band.
+	const float baked[5] = { 0.f, 256.f, -128.f, 256.f, -40.5f }, now[5] = { 0.f, 256.f, -128.f, 256.f, -90.25f };
+	const float texTop = 0.f;
+	float vPart = ComputeWallV(0.f, texTop, th);
+	vPart -= std::floor(vPart);
+	const float vBandTop = vPart + (0.f - -40.5f) / th;
+	WallPartLift b;
+	ASSERT_TRUE(ComputeWallPartBake(baked, 5, -40.5f, -128.f, 0.f, vPart, th, true, b));
+	EXPECT_EQ(b.topPlane, 4);
+	EXPECT_EQ(b.anchorPlane, 0);
+	const LiftEntry e = ComputeWallPartLift(b, now, texTop);
+	EXPECT_EQ(ComputeLiftedY(e, -40.5f), -90.25f);
+	EXPECT_EQ(ComputeLiftedY(e, -128.f), -128.f);
+	// [Doruk-Aksoy] The part did not move, so the band's top shows the texture a bake at -90.25 gives the part there.
+	EXPECT_NEAR(ComputeLiftedV(e, -40.5f, vBandTop), vPart + 90.25f / th, 1e-5f);
+	EXPECT_NEAR(ComputeLiftedV(e, -128.f, vPart + 128.f / th), vPart + 128.f / th, 1e-5f);
+}
+
+// [Doruk-Aksoy] A 3D floor's face hangs from its slab's texture height, so a slab rising with its face keeps the same texels on it.
+TEST(LiftCompute, ARisingSlabsFaceKeepsItsTexels)
+{
+	using zx::surfaces::ComputeWallV;
+	const float th = 32.f;
+	const float baked[6] = { 0.f, 256.f, 0.f, 256.f, 96.f, 64.f }, now[6] = { 0.f, 256.f, 0.f, 256.f, 150.f, 118.f };
+	const float vTop = ComputeWallV(96.f, 96.f + 5.f, th);
+	WallPartLift b;
+	ASSERT_TRUE(ComputeWallPartBake(baked, 6, 96.f, 64.f, 96.f, vTop, th, false, b));
+	const LiftEntry e = ComputeWallPartLift(b, now, 150.f + 5.f);
+	EXPECT_EQ(ComputeLiftedY(e, 64.f), 118.f);
+	EXPECT_NEAR(ComputeLiftedV(e, 96.f, vTop), vTop, 1e-5f);
+	EXPECT_NEAR(ComputeLiftedV(e, 64.f, vTop + 1.f), vTop + 1.f, 1e-5f);
+}
+
 // [Doruk-Aksoy] A wall settles once it has stood still for a while, across the millisecond clock's wrap too.
 TEST(LiftCompute, AWallSettlesAfterStandingStill)
 {
 	EXPECT_FALSE(ComputeLiftSettles(1000u, 1000u + kLiftSettleMs - 1u));
 	EXPECT_TRUE(ComputeLiftSettles(1000u, 1000u + kLiftSettleMs));
 	EXPECT_TRUE(ComputeLiftSettles(0xFFFFFFF0u, kLiftSettleMs));
+}
+
+// [Doruk-Aksoy] A translucent flat or wall the shader lifts sorts and layers where it is drawn, not where it was baked.
+TEST(LiftCompute, ALiftedTranslucentPieceSortsWhereItIsDrawn)
+{
+	LiftTable t;
+	const int flat = ComputeAllocLift(t), wall = ComputeAllocLift(t);
+	ComputeSetLift(t, flat, ComputeFlatLift(0.f, 40.f));
+	ComputeSetLift(t, wall, LiftEntry{ 0.f, 64.f, 0.f, 96.f, 0.f, 0.f });
+	float c = 64.f, lo = 60.f, hi = 70.f;
+	ComputeLiftedSortSpan(t, flat, c, lo, hi);
+	EXPECT_EQ(c, 104.f); EXPECT_EQ(lo, 100.f); EXPECT_EQ(hi, 110.f);
+	c = 32.f; lo = 0.f; hi = 64.f;
+	ComputeLiftedSortSpan(t, wall, c, lo, hi);
+	EXPECT_FLOAT_EQ(c, 48.f); EXPECT_EQ(lo, 0.f); EXPECT_EQ(hi, 96.f);
+	// [Doruk-Aksoy] A piece with no entry, or one past the table, keeps its baked span.
+	c = 1.f; lo = 2.f; hi = 3.f;
+	ComputeLiftedSortSpan(t, -1, c, lo, hi);
+	ComputeLiftedSortSpan(t, 7, c, lo, hi);
+	EXPECT_EQ(c, 1.f); EXPECT_EQ(lo, 2.f); EXPECT_EQ(hi, 3.f);
 }

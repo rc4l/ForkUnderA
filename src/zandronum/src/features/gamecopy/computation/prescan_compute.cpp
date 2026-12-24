@@ -23,7 +23,7 @@ bool ComputePrescanWanted(bool client)
 	return !client;
 }
 
-bool ComputeFillListsSides(bool scanned, bool client)
+bool ComputeFillListsNoted(bool scanned, bool client)
 {
 	return client && !scanned;
 }

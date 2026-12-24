@@ -424,10 +424,10 @@ void Store(const AActor *a, Effect &e)
 	if (u.size != 0) memcpy(&g_userBytes[e.userAt], reinterpret_cast<const uint8_t *>(a) + u.offset, u.size);
 }
 
-// [Doruk-Aksoy] Whether an effect actor stays one: a TID, a master or a tracer could still reach it, or it holds a material its class does not.
+// [Doruk-Aksoy] Whether an effect actor stays one: a TID, a handle (a reference), a master or a tracer could still reach it, or it holds a material its class does not.
 bool Kept(AActor *a, const EffectClass &c)
 {
-	return a->tid != 0 || a->master != NULL || a->tracer != NULL || ComputeOwnMaterial(a->fua_material, a->fua_materialSlot, c.material);
+	return a->tid != 0 || a->fua_handleSlot != 0 || a->master != NULL || a->tracer != NULL || ComputeOwnMaterial(a->fua_material, a->fua_materialSlot, c.material);
 }
 
 bool CanAdopt(AActor *a)

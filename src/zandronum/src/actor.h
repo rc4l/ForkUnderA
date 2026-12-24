@@ -61,6 +61,7 @@
 #include <limits>
 #include "features/netids/computation/netidsearch_compute.h"   // [rc4l] IDList's bitmap of free ids
 #include "features/tid-hash/computation/tidhash_compute.h"   // [Doruk-Aksoy] kZxTidHashSize, ComputeTidBucket
+#include "features/acs-handles/computation/handles_compute.h"   // [Doruk-Aksoy] HandleTable, which FActorIterator resolves a reference through
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeBobPosition, ComputeBobStrength
 #include "features/decorate-uzdoom/computation/exactvalue_compute.h"   // [Doruk-Aksoy] ExactValue
 #include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight
@@ -528,6 +529,9 @@ enum ActorFlag7
 	// [Kaori-Chani] features/net-snapshot: a legacy actor whose snapshot mirror is drawn in its
 	// place, so its own Tick and render are pure cost; nothing sets it yet.
 	STFL_SNAPGHOSTHIDDEN		= 0x40000000,
+
+	// [Doruk-Aksoy] features/mbf21: its class's items were dropped, until Revive takes the flag away.
+	STFL_ITEMSDROPPED			= 0x80000000,
 
 // More flags for Skulltag... these having to do with the network.
 
@@ -1712,6 +1716,9 @@ public:
 	size_t PropagateMark();
 };
 
+// [Doruk-Aksoy] features/acs-handles: this machine's handle table (acshandles.cpp), read inline by FActorIterator and ActorOf.
+namespace zx { namespace acshandles { namespace detail { extern HandleTable g_table; } } }
+
 class FActorIterator
 {
 public:
@@ -1730,8 +1737,14 @@ public:
 	}
 	AActor *Next ()
 	{
-		if (id == 0)
-			return NULL;
+		// [Doruk-Aksoy] features/actor-refs: an id at or below kRefMax is a reference, resolved inline with no call, whose one actor cycles with NULL as a TID's chain does.
+		if (id <= 0)
+		{
+			if (id <= zx::acshandles::kRefMax)
+				return base = base != NULL ? NULL : static_cast<AActor *> (const_cast<void *> (zx::acshandles::detail::g_table.Resolve (id)));
+			if (id == 0)
+				return NULL;
+		}
 		if (!base)
 			base = hash[AActor::TIDHASH (id)];
 		else

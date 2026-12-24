@@ -76,54 +76,90 @@ bool ComputeLiftAway(const LiftTable &t, int slot)
 	return at[2] != at[0] || at[3] != at[1] || at[4] != 0.f;
 }
 
+void ComputeLiftedSortSpan(const LiftTable &t, int slot, float &centre, float &lo, float &hi)
+{
+	if (slot < 0 || (size_t)(slot + 1) * kLiftFloats > t.values.size()) return;
+	const float *at = &t.values[(size_t)slot * kLiftFloats];
+	const LiftEntry e = { at[0], at[1], at[2], at[3], at[4], at[5] };
+	centre = ComputeLiftedY(e, centre);
+	lo = ComputeLiftedY(e, lo);
+	hi = ComputeLiftedY(e, hi);
+}
+
 void ComputeLiftsSent(LiftTable &t)
 {
 	t.writes.clear();
 	t.whole = false;
 }
 
-unsigned ComputeWallLiftOrder(const float h[4])
+bool ComputeLiftOrderOf(const float *h, int n, LiftOrder &out)
 {
-	unsigned order = 0;
-	for (int i = 0; i < 4; i++)
-		for (int j = i + 1; j < 4; j++)
-			order = order * 3u + (h[i] < h[j] ? 0u : h[i] == h[j] ? 1u : 2u);
-	return order;
+	out.n = 0;
+	if (n < 0 || n > kMaxLiftPlanes) return false;
+	// [Doruk-Aksoy] Insertion sort, stable, over at most kMaxLiftPlanes.
+	for (int i = 0; i < n; i++)
+	{
+		int j = i;
+		while (j > 0 && h[out.rank[j - 1]] > h[i]) { out.rank[j] = out.rank[j - 1]; j--; }
+		out.rank[j] = (unsigned char)i;
+	}
+	for (int i = 0; i < n; i++) out.tie[i] = i > 0 && h[out.rank[i]] == h[out.rank[i - 1]];
+	out.n = n;
+	return true;
 }
 
-int ComputeWallLiftPlane(const float h[4], float z)
+bool ComputeLiftOrderHolds(const LiftOrder &o, const float *hNow, int n)
 {
-	for (int i = 0; i < 4; i++) if (h[i] == z) return i;
+	if (n != o.n) return false;
+	for (int i = 1; i < n; i++)
+	{
+		const float below = hNow[o.rank[i - 1]], at = hNow[o.rank[i]];
+		if (o.tie[i] ? below != at : !(below < at)) return false;
+	}
+	return true;
+}
+
+int ComputeWallLiftPlane(const float *h, int n, float z)
+{
+	for (int i = 0; i < n; i++) if (h[i] == z) return i;
 	return -1;
 }
 
-bool ComputeWallPartBake(const float h[4], float ztop, float zbottom, float vTop, float texHeight, bool vShift, WallPartLift &out)
+unsigned long long ComputeLiftShapeMix(unsigned long long shape, unsigned long long value)
+{
+	return (shape ^ value) * 1099511628211ull;
+}
+
+bool ComputeWallPartBake(const float *h, int n, float ztop, float zbottom, float anchor, float vAnchor, float texHeight, bool vShift, WallPartLift &out)
 {
 	out = WallPartLift();
 	if (texHeight == 0.f) return false;
-	out.topPlane = ComputeWallLiftPlane(h, ztop);
-	out.bottomPlane = ComputeWallLiftPlane(h, zbottom);
-	if (out.topPlane < 0 || out.bottomPlane < 0) return false;
+	out.topPlane = ComputeWallLiftPlane(h, n, ztop);
+	out.bottomPlane = ComputeWallLiftPlane(h, n, zbottom);
+	out.anchorPlane = ComputeWallLiftPlane(h, n, anchor);
+	if (out.topPlane < 0 || out.bottomPlane < 0 || out.anchorPlane < 0) return false;
 	out.bakedTop = ztop;
 	out.bakedBottom = zbottom;
-	out.vTop = vTop;
+	out.bakedAnchor = anchor;
+	out.vAnchor = vAnchor;
 	out.texHeight = texHeight;
 	out.vShift = vShift;
 	return true;
 }
 
-LiftEntry ComputeWallPartLift(const WallPartLift &b, const float hNow[4], float texTopNow)
+LiftEntry ComputeWallPartLift(const WallPartLift &b, const float *hNow, float texTopNow)
 {
 	LiftEntry e;
 	e.bakedBottom = b.bakedBottom;
 	e.bakedTop = b.bakedTop;
 	e.nowBottom = hNow[b.bottomPlane];
 	e.nowTop = hNow[b.topPlane];
-	float vTopNow = zx::surfaces::ComputeWallV(e.nowTop, texTopNow, b.texHeight);
-	if (b.vShift) vTopNow -= std::floor(vTopNow);
+	const float anchorNow = hNow[b.anchorPlane];
+	float vAnchorNow = zx::surfaces::ComputeWallV(anchorNow, texTopNow, b.texHeight);
+	if (b.vShift) vAnchorNow -= std::floor(vAnchorNow);
 	e.vPerZ = 1.f / b.texHeight;
-	// [Doruk-Aksoy] The top's v lands on vTopNow, and v runs on down the wall at the texture's own rate.
-	e.vConst = (vTopNow - b.vTop) + e.vPerZ * (e.nowTop - e.bakedTop);
+	// [Doruk-Aksoy] The anchor's v lands on vAnchorNow, and v runs on along the wall at the texture's own rate.
+	e.vConst = (vAnchorNow - b.vAnchor) + e.vPerZ * (anchorNow - b.bakedAnchor);
 	return e;
 }
 

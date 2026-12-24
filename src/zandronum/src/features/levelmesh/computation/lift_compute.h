@@ -50,30 +50,47 @@ void ComputeFreeLift(LiftTable &t, int slot);
 void ComputeSetLift(LiftTable &t, int slot, const LiftEntry &e);
 // [Doruk-Aksoy] Whether entry slot still moves its vertices away from where they were baked, false for one the table does not hold.
 bool ComputeLiftAway(const LiftTable &t, int slot);
+// [Doruk-Aksoy] A translucent piece's sort centre and height span moved as entry slot of t draws its vertices now, unchanged for a slot the table does not hold.
+void ComputeLiftedSortSpan(const LiftTable &t, int slot, float &centre, float &lo, float &hi);
 // [Doruk-Aksoy] A level's table, empty and owed whole.
 void ComputeClearLifts(LiftTable &t);
 // [Doruk-Aksoy] After a send: nothing owed.
 void ComputeLiftsSent(LiftTable &t);
 
-// [Doruk-Aksoy] A wall's four plane heights (front floor, front ceiling, back floor, back ceiling) as their six pairwise orders, which decide every part's span and existence, so walls whose order holds keep their shape.
-unsigned ComputeWallLiftOrder(const float h[4]);
-// [Doruk-Aksoy] Which of the four is at z, -1 for none.
-int ComputeWallLiftPlane(const float h[4], float z);
+// [Doruk-Aksoy] The most plane heights a wall's lift watches: its sectors' four, both sides' 3D floor planes and its light list's.
+const int kMaxLiftPlanes = 32;
 
-// [Doruk-Aksoy] A level wall part as baked: the planes its top and bottom stand on, its span, its v at the top and its texture's height.
-struct WallPartLift
+// [Doruk-Aksoy] A wall's plane heights ranked as baked, ties kept, which decide every piece's span, band and existence, so a wall whose ranking holds keeps its shape.
+struct LiftOrder
 {
-	int topPlane = -1, bottomPlane = -1;
-	float bakedTop = 0.f, bakedBottom = 0.f;
-	float vTop = 0.f;          // [Doruk-Aksoy] after the bake's whole-texture shift
-	float texHeight = 0.f;
-	bool vShift = false;       // [Doruk-Aksoy] whether the bake took whole textures off v (CheckTexturePosition)
+	int n = 0;
+	unsigned char rank[kMaxLiftPlanes];   // [Doruk-Aksoy] the planes from lowest to highest
+	bool tie[kMaxLiftPlanes];             // [Doruk-Aksoy] whether rank[i] stood level with rank[i - 1]
 };
 
-// [Doruk-Aksoy] A part spanning zbottom..ztop on planes h with v vTop at its top, false when either end stands on no plane or the texture has no height.
-bool ComputeWallPartBake(const float h[4], float ztop, float zbottom, float vTop, float texHeight, bool vShift, WallPartLift &out);
-// [Doruk-Aksoy] That part's entry with its planes at hNow and its texture's top at texTopNow, as a bake there would place it.
-LiftEntry ComputeWallPartLift(const WallPartLift &b, const float hNow[4], float texTopNow);
+// [Doruk-Aksoy] The ranking of n heights, false past kMaxLiftPlanes.
+bool ComputeLiftOrderOf(const float *h, int n, LiftOrder &out);
+// [Doruk-Aksoy] Whether heights hNow still rank as o did, no two crossing, meeting or parting.
+bool ComputeLiftOrderHolds(const LiftOrder &o, const float *hNow, int n);
+// [Doruk-Aksoy] Which of the n heights is at z, -1 for none.
+int ComputeWallLiftPlane(const float *h, int n, float z);
+// [Doruk-Aksoy] A running mix of what a wall's lift relies on staying the same (its 3D floors, their flags, its light list's entries).
+unsigned long long ComputeLiftShapeMix(unsigned long long shape, unsigned long long value);
+
+// [Doruk-Aksoy] A level wall piece as baked: the planes its top and bottom stand on, and the plane its texture is hung from with the v there.
+struct WallPartLift
+{
+	int topPlane = -1, bottomPlane = -1, anchorPlane = -1;
+	float bakedTop = 0.f, bakedBottom = 0.f, bakedAnchor = 0.f;
+	float vAnchor = 0.f;       // [Doruk-Aksoy] after the bake's whole-texture shift
+	float texHeight = 0.f;
+	bool vShift = false;       // [Doruk-Aksoy] whether the bake took whole textures off v at the anchor (CheckTexturePosition)
+};
+
+// [Doruk-Aksoy] A piece spanning zbottom..ztop on planes h whose texture has v vAnchor at height anchor, false when an end or the anchor stands on no plane or the texture has no height.
+bool ComputeWallPartBake(const float *h, int n, float ztop, float zbottom, float anchor, float vAnchor, float texHeight, bool vShift, WallPartLift &out);
+// [Doruk-Aksoy] That piece's entry with its planes at hNow and its texture's top at texTopNow, as a bake there would place it.
+LiftEntry ComputeWallPartLift(const WallPartLift &b, const float *hNow, float texTopNow);
 
 // [Doruk-Aksoy] Whether a wall lifted last at lastMs has stood still long enough by nowMs to be baked once more, which puts its seam splits back exactly.
 bool ComputeLiftSettles(unsigned lastMs, unsigned nowMs);

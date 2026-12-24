@@ -67,6 +67,9 @@ int RestartCount();
 ReloadResult RequestReload(const char *iwad, const TArray<FString> &pwads, const char *startMap = NULL,
 	const char *connectAddress = NULL);
 
+// [Doruk-Aksoy] A typed connect while the stock extras are loaded: restarts onto the same IWAD and files without them, then connects.
+ReloadResult RequestJoinOnCurrentSet(const char *connectAddress);
+
 }} // namespace zx::wadreload
 
 #endif // ZX_WADRELOAD_H

@@ -7,7 +7,7 @@ import { acsScripts, callFunc, PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareEachLaunch, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { FN, counts, logged } from "./acshandles.mjs";
+import { FN, counts, logged, isRef } from "./acshandles.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 export const HUB = ["MAP01", "MAP02", "MAP03"];
@@ -57,7 +57,7 @@ export function buildAcsHandlesHubPk3() {
 export function judgeHub({ first, rounds, outside, outsideCounts }) {
   const faults = [];
   const [kept, keptValid, removedValid] = logged(first, "u1") || [];
-  if (!(kept > 0 && keptValid === 1 && removedValid === 0)) faults.push(`MAP01's first visit logged ${kept} ${keptValid} ${removedValid}, not a handle, 1 and 0`);
+  if (!(isRef(kept) && keptValid === 1 && removedValid === 0)) faults.push(`MAP01's first visit logged ${kept} ${keptValid} ${removedValid}, not a handle, 1 and 0`);
   rounds.forEach((r, i) => {
     const away = logged(r.away, "u2") || [];
     if (away[0] !== 0 || away[1] !== 0 || away[3] !== -1) faults.push(`round ${i + 1}: away on MAP02 the kept and removed handles and the value read ${away[0]} ${away[1]} ${away[3]}, not 0 0 -1`);

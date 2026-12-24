@@ -341,6 +341,39 @@ TEST(FakePlaneCompute, FloodsCoverTheSameWhileEveryEdgeTheyReadComesOutAsItDid)
 	EXPECT_FALSE(ComputeSameFloods(true, entries, { { 0, 210, 3421 } }, { { 3, -1, kFloodBounded } }, g.segs.data(), n));
 }
 
+// [Doruk-Aksoy] A move asks for the filing again only when what a wall files changed, and a tier it does not file has no height to change.
+TEST(FakePlaneCompute, AWallFilesTheSameWhateverAnUnfiledTiersHeight)
+{
+	const WallFiling was = { true, false, 128, 7 };
+	EXPECT_TRUE(ComputeSameFiling(was, was));
+	EXPECT_TRUE(ComputeSameFiling(was, { true, false, 128, 99 }));
+	EXPECT_FALSE(ComputeSameFiling(was, { true, false, 129, 7 }));
+	EXPECT_FALSE(ComputeSameFiling(was, { false, false, 128, 7 }));
+	EXPECT_FALSE(ComputeSameFiling(was, { true, true, 128, 7 }));
+	EXPECT_FALSE(ComputeSameFiling({ false, true, 0, 7 }, { false, true, 0, 8 }));
+	EXPECT_TRUE(ComputeSameFiling({ false, true, 0, 7 }, { false, true, 5, 7 }));
+	EXPECT_TRUE(ComputeSameFiling({ false, false, 1, 2 }, { false, false, 3, 4 }));
+}
+
+// [Doruk-Aksoy] The kept list is the full scan's at every step, order included, since the first wall filed in a subsector decides its place in the fills.
+TEST(FakePlaneCompute, TheKeptFilingIsTheFullScansAtEveryStep)
+{
+	const int walls = 9;
+	std::vector<bool> files((size_t)walls, false);
+	std::vector<int> kept;
+	unsigned roll = 1;
+	for (int step = 0; step < 400; step++)
+	{
+		roll = roll * 1103515245u + 12345u;
+		const int wall = (int)((roll >> 16) % (unsigned)walls);
+		files[(size_t)wall] = ((roll >> 8) & 1u) != 0;
+		ComputeNoteFiling(kept, wall, files[(size_t)wall]);
+		std::vector<int> scan;
+		for (int i = 0; i < walls; i++) if (files[(size_t)i]) scan.push_back(i);
+		ASSERT_EQ(scan, kept) << "step " << step;
+	}
+}
+
 TEST(FakePlaneCompute, PlanesGroupBySubsectorOrModelKeepingTheirOrder)
 {
 	const std::vector<FakePlane> planes = { { 2, 9, true }, { 0, 5, true }, { 2, 4, false }, { 1, 9, true } };

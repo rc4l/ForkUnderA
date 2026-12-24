@@ -3193,13 +3193,16 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 	// [MGOOOOOO] features/sticky: every stuck actor's stick, once the joiner holds every actor a stick may name.
 	zx::sticky::SendToJoiner( ulClient );
 
+	// [Doruk-Aksoy] A snapshot client's mirrors count nothing (features/net-replication), so the joiner takes the map's totals in every mode.
+	SERVERCOMMANDS_SetMapNumTotalMonsters( ulClient, SVCF_ONLYTHISCLIENT );
+	SERVERCOMMANDS_SetMapNumTotalItems( ulClient, SVCF_ONLYTHISCLIENT );
+
 	// Tell clients the found/total item/secrets count.
 	if ( GAMEMODE_GetCurrentFlags() & GMF_COOPERATIVE )
 	{
 		// [Doruk-Aksoy] The joiner spawns the dead as corpses, which count no kill, so it takes the map's count.
 		SERVERCOMMANDS_SetMapNumKilledMonsters( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumFoundItems( ulClient, SVCF_ONLYTHISCLIENT );
-		SERVERCOMMANDS_SetMapNumTotalItems( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumFoundSecrets( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumTotalSecrets( ulClient, SVCF_ONLYTHISCLIENT );
 	}

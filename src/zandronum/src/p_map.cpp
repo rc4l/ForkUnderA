@@ -114,6 +114,7 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
 #include "features/burrow/burrow.h"   // [MGOOOOOO] burrowing missiles pass each other
 #include "features/sticky/sticky.h"   // [MGOOOOOO] an actor and what rides it are one body
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] Hates
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
 using zx::thrubits::ActorsPass;
 static_assert(zx::bounce::ZX_BOUNCE_Walls == BOUNCE_Walls && zx::bounce::ZX_BOUNCE_Floors == BOUNCE_Floors &&
@@ -1468,7 +1469,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 							if (!thing->IsHostile(tm.thing->target))
 							{
 								// The same if the shooter hates the target
-								if (thing->tid == 0 || tm.thing->target->TIDtoHate != thing->tid)
+								if (!zx::actorrefs::Hates (tm.thing->target, thing))
 								{
 									return false;
 								}
@@ -1506,7 +1507,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 							if (!thing->IsHostile(tm.thing->target))
 							{
 								// Allow hurting monsters the shooter hates.
-								if (thing->tid == 0 || tm.thing->target->TIDtoHate != thing->tid)
+								if (!zx::actorrefs::Hates (tm.thing->target, thing))
 								{
 									return false;
 								}
@@ -6455,6 +6456,7 @@ bool P_UsePuzzleItem(AActor *PuzzleItemUser, int PuzzleItemType)
 			int args[3] = { in->d.line->args[2], in->d.line->args[3], in->d.line->args[4] };
 			P_StartScript(PuzzleItemUser, in->d.line, in->d.line->args[1], NULL, args, 3, ACS_ALWAYS);
 			in->d.line->special = 0;
+			in->d.line->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 			return true;
 		}
 		// Check thing

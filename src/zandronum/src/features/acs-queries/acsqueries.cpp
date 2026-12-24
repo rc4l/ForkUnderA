@@ -22,6 +22,7 @@
 #include "c_console.h"
 #include "thingdef/thingdef.h"
 #include "features/acs-handles/acshandles.h"
+#include "features/actor-refs/computation/actorrefs_compute.h"
 #include "features/net-snapshot/ghostactor.h"
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FQ_FUA_STUCKTO's host
 
@@ -82,7 +83,7 @@ int Keep(Query &q, std::vector<Candidate> &found)
 	q.total = int32_t(found.size());
 	ComputeQuerySort(found, q.sort, q.max);
 	for (const Candidate &c : found)
-		if (const int32_t h = acshandles::HandleFor(const_cast<AActor *>(static_cast<const AActor *>(c.actor))))
+		if (const int32_t h = acshandles::RefFor(const_cast<AActor *>(static_cast<const AActor *>(c.actor))))
 			q.results.push_back(h);
 	return int(q.results.size());
 }
@@ -126,6 +127,9 @@ bool ActorFilters::Resolve()
 			if (!IsActorClass(classes[i]))
 				classes[i] = NULL;
 		}
+		// [Doruk-Aksoy] features/actor-refs: a reference as FQ_TID resolves once here, a gone actor matching nothing.
+		else if (f.kind == kFqTid && zx::actorrefs::ComputeIsRef(f.a))
+			refs[i] = acshandles::ActorOf(f.a);
 		else if (ComputeFilterArg(f.kind) == kArgHandle && (refs[i] = acshandles::ActorOf(f.a)) == NULL)
 			return false;
 	}
@@ -161,7 +165,7 @@ bool ActorFilters::Test(size_t i, AActor *actor)
 		FFlagDef *fd = Flag(i, actor->GetClass());
 		return fd != NULL && (CheckActorFlag(actor, fd) != 0) == (f.b != 0);
 	}
-	case kFqTid: return actor->tid == f.a;
+	case kFqTid: return zx::actorrefs::ComputeTidMatches(f.a, actor->tid, actor == refs[i]);
 	case kFqFriendly: return refs[i]->IsFriend(actor);
 	case kFqHostile: return refs[i]->IsHostile(actor);
 	case kFqSight: return P_CheckSight(refs[i], actor);

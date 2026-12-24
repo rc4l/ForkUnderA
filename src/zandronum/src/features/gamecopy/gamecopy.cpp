@@ -419,12 +419,32 @@ std::vector<SectorState> g_sectorTaken;
 std::vector<SideState> g_sideTaken;
 std::vector<LineState> g_lineTaken;
 
-// [Doruk-Aksoy] The sides changed since the last fill, as their setters noted them, which a tic's end compares instead of all of them.
-ChangeLog g_sideLog;
-int g_sideSlice = 0;   // [Doruk-Aksoy] where the next slice compared whole starts
-// [Doruk-Aksoy] Sides compared whole at each tic's end besides those noted, so a write nobody noted is still taken within a few seconds and counted.
-const int kSideSlice = 1024;
-int g_sidesUntracked = 0;   // [Doruk-Aksoy] the sides the last listing's slice found changed with no note
+// [Doruk-Aksoy] One kind of map item noted where it changes: those changed since the last fill, which a tic's end compares instead of all of them.
+struct NotedKind
+{
+	ChangeLog log;
+	int slice = 0;       // [Doruk-Aksoy] where the next slice compared whole starts
+	int untracked = 0;   // [Doruk-Aksoy] the items the last listing's slice found changed with no note
+};
+NotedKind g_sectorsNoted, g_sidesNoted, g_linesNoted;
+// [Doruk-Aksoy] Items of each kind compared whole at each listing besides those noted, so a write nobody noted is still taken within a few seconds and counted.
+const int kVerifySlice = 1024;
+
+// [Doruk-Aksoy] Every kind's log to be compared whole, over the level's items when one is loaded and none when not.
+static void ResetNoted(bool loaded)
+{
+	ComputeLogReset(g_sectorsNoted.log, loaded ? numsectors : 0, true);
+	ComputeLogReset(g_sidesNoted.log, loaded ? numsides : 0, true);
+	ComputeLogReset(g_linesNoted.log, loaded ? numlines : 0, true);
+	g_sectorsNoted.slice = g_sidesNoted.slice = g_linesNoted.slice = 0;
+}
+
+// [Doruk-Aksoy] A kind's log empty over count items, once every change up to now is taken.
+static void RestartNoted(NotedKind &k, int count)
+{
+	if (k.log.noted.size() != (size_t)count) ComputeLogReset(k.log, count, false);
+	else ComputeLogClear(k.log);
+}
 
 // [rc4l] Every item's state as the copy holds it now kept for the next scan, as a level starts.
 void KeepAllTaken()
@@ -1534,9 +1554,8 @@ void InitLevel()
 	g_blends.Clear();
 	g_gathering.Clear();
 	KeepAllTaken();
-	// [Doruk-Aksoy] The sides a save restores after this are written without the setters, so the first scan of a level compares every side.
-	ComputeLogReset(g_sideLog, numsides, true);
-	g_sideSlice = 0;
+	// [Doruk-Aksoy] What a save restores after this is written without the setters, so the first scan of a level compares every item.
+	ResetNoted(true);
 	ResetDecalSides();
 	// [Doruk-Aksoy] Every sector was taken above unlisted, so the sector light table reads them all.
 	ComputeLogReset(g_sectorsTaken, numsectors, true);
@@ -1570,7 +1589,7 @@ void InitLevel()
 void ForgetLevel()
 {
 	g_levelLoaded = false;
-	ComputeLogReset(g_sideLog, 0, true);
+	ResetNoted(false);
 	ComputeLogReset(g_sectorsTaken, 0, true);
 	// [Doruk-Aksoy] The actors the held list points at are about to be freed.
 	g_held.clear();
@@ -1614,8 +1633,10 @@ void CheckFill(const std::vector<int> *sectorCandidates, const std::vector<int> 
 	CheckCandidates("sector", numsectors, sectorCandidates, [](int i) { return SectorChange(sectors[i]) != 0; });
 	CheckCandidates("side", numsides, sideCandidates, [](int i) { return SideChange(sides[i]) != 0; });
 	CheckCandidates("line", numlines, lineCandidates, [](int i) { return LineChange(lines[i]) != 0; });
-	// [Doruk-Aksoy] The slice takes such a side, but only once it comes round, which on Sunder's 65,929 sides is two seconds.
-	if (sideCandidates != NULL && g_sidesUntracked > 0) PrescanMissed("sides changed with no note, count", g_sidesUntracked);
+	// [Doruk-Aksoy] The slice takes such an item, but only once it comes round, which on Sunder's 65,929 sides is two seconds.
+	if (sectorCandidates != NULL && g_sectorsNoted.untracked > 0) PrescanMissed("sectors changed with no note, count", g_sectorsNoted.untracked);
+	if (sideCandidates != NULL && g_sidesNoted.untracked > 0) PrescanMissed("sides changed with no note, count", g_sidesNoted.untracked);
+	if (lineCandidates != NULL && g_linesNoted.untracked > 0) PrescanMissed("lines changed with no note, count", g_linesNoted.untracked);
 	const int decals = decalsListed ? DecalSidesMissed() : 0;
 	if (decals > 0) PrescanMissed("sides holding decals, count", decals);
 	if (listed && LightListsMissed()) PrescanMissed("subsector light lists, subsectors", numsubsectors);
@@ -1706,38 +1727,61 @@ void NoteThinkerRemoved(DThinker *thinker)
 	thinker->rcOrderBucket = thinker->rcOrderSlot = -1;
 }
 
+// [Doruk-Aksoy] A sector outside the map's, as a trace's dummy or the automap's fake flats, is no live one, so its note is dropped rather than voiding the log.
+void NoteSectorChanged(const sector_t *sector)
+{
+	const int i = ComputeIndexIn((uintptr_t)sector, (uintptr_t)sectors, sizeof(sector_t), numsectors);
+	if (i >= 0) ComputeLogNote(g_sectorsNoted.log, i);
+}
+
 void NoteSideChanged(const side_t *side)
 {
-	ComputeLogNote(g_sideLog, ComputeIndexIn((uintptr_t)side, (uintptr_t)sides, sizeof(side_t), numsides));
+	ComputeLogNote(g_sidesNoted.log, ComputeIndexIn((uintptr_t)side, (uintptr_t)sides, sizeof(side_t), numsides));
+}
+
+// [Doruk-Aksoy] Likewise a line outside the map's, as the stack lines A_LineEffect translates.
+void NoteLineChanged(const line_t *line)
+{
+	const int i = ComputeIndexIn((uintptr_t)line, (uintptr_t)lines, sizeof(line_t), numlines);
+	if (i >= 0) ComputeLogNote(g_linesNoted.log, i);
 }
 
 void NoteMapLoaded()
 {
-	g_sideLog.whole = true;
+	g_sectorsNoted.log.whole = g_sidesNoted.log.whole = g_linesNoted.log.whole = true;
 	ResetDecalSides();
 }
 
-// [Doruk-Aksoy] The sides changed since the copy last took them: those noted that differ, and any in this listing's slice that differ unnoted, which are counted.
-static void ListSideChanges(std::vector<int> &out)
+// [Doruk-Aksoy] The items of a kind changed since the copy last took them: those noted that differ, and any in this listing's slice that differ unnoted, which are counted.
+template <class Changed> static void ListNoted(NotedKind &k, int count, std::vector<int> &out, Changed changed)
 {
-	const auto changed = [](int i) { return SideChangeFrom(g_sideTaken[i], sides[i]) != 0; };
-	g_sidesUntracked = 0;
-	if (g_sideLog.whole || g_sideLog.noted.size() != (size_t)numsides)
+	k.untracked = 0;
+	if (k.log.whole || k.log.noted.size() != (size_t)count)
 	{
-		ListChanges(numsides, out, changed);
+		ListChanges(count, out, changed);
 		return;
 	}
 	out.clear();
-	for (int i : g_sideLog.list) if (changed(i)) out.push_back(i);
+	for (int i : k.log.list) if (changed(i)) out.push_back(i);
 	int lo, hi;
-	ComputeVerifySlice(numsides, kSideSlice, g_sideSlice, lo, hi);
+	ComputeVerifySlice(count, kVerifySlice, k.slice, lo, hi);
 	for (int i = lo; i < hi; i++)
-		if (!g_sideLog.noted[i] && changed(i))
+		if (!k.log.noted[i] && changed(i))
 		{
 			out.push_back(i);
-			g_sidesUntracked++;
+			k.untracked++;
 		}
-	ZX_COUNT("copy/sides_untracked", "sides", g_sidesUntracked);
+}
+
+// [Doruk-Aksoy] The sectors, sides and lines changed since the copy last took them, each against its taken state, counting what no setter noted.
+static void ListNotedChanges(std::vector<int> &sectorsOut, std::vector<int> &sidesOut, std::vector<int> &linesOut)
+{
+	{ ZX_ZONE("copy/prescan_sectors"); ListNoted(g_sectorsNoted, numsectors, sectorsOut, [](int i) { return SectorChangeFrom(g_sectorTaken[i], sectors[i]) != 0; }); }
+	{ ZX_ZONE("copy/prescan_sides"); ListNoted(g_sidesNoted, numsides, sidesOut, [](int i) { return SideChangeFrom(g_sideTaken[i], sides[i]) != 0; }); }
+	{ ZX_ZONE("copy/prescan_lines"); ListNoted(g_linesNoted, numlines, linesOut, [](int i) { return LineChangeFrom(g_lineTaken[i], lines[i]) != 0; }); }
+	ZX_COUNT("copy/sectors_untracked", "sectors", g_sectorsNoted.untracked);
+	ZX_COUNT("copy/sides_untracked", "sides", g_sidesNoted.untracked);
+	ZX_COUNT("copy/lines_untracked", "lines", g_linesNoted.untracked);
 }
 
 void ScanAtTicEnd()
@@ -1749,9 +1793,7 @@ void ScanAtTicEnd()
 	if (!ComputePrescanWanted(MapScanUntrusted())) return;
 	if (g_sectorTaken.size() != (size_t)numsectors || g_sideTaken.size() != (size_t)numsides || g_lineTaken.size() != (size_t)numlines) return;
 	// [rc4l] Each part timed on its own, since in a Complex Doom fight the whole was a quarter of the tic.
-	{ ZX_ZONE("copy/prescan_sectors"); ListChanges(numsectors, g_prescan.sectors, [](int i) { return SectorChangeFrom(g_sectorTaken[i], sectors[i]) != 0; }); }
-	{ ZX_ZONE("copy/prescan_sides"); ListSideChanges(g_prescan.sides); }
-	{ ZX_ZONE("copy/prescan_lines"); ListChanges(numlines, g_prescan.lines, [](int i) { return LineChangeFrom(g_lineTaken[i], lines[i]) != 0; }); }
+	ListNotedChanges(g_prescan.sectors, g_prescan.sides, g_prescan.lines);
 	{ ZX_ZONE("copy/prescan_decals"); ScanDecalSides(); }
 	{ ZX_ZONE("copy/prescan_seen"); ScanSeen(g_prescan.sectors, g_prescan.lines); }
 	// [Doruk-Aksoy] The actors' half only where the fill can trust it, since a client's ghost mirrors are relinked at every fill.
@@ -1802,21 +1844,21 @@ void FillNow()
 	const bool scanned = ComputePrescanFresh(g_prescan.stamp, StampNow(true), MapScanUntrusted());
 	const bool listed = ComputeActorScanFresh(g_prescan.stamp, StampNow(true), ActorScanUntrusted());
 	// [Doruk-Aksoy] A client's tics leave no scan, so its fill lists the sides from their logs itself, where comparing all 65,929 of Sunder MAP11's took 5 ms of a DnD client's tic.
-	const bool logged = ComputeFillListsSides(scanned, client);
+	const bool logged = ComputeFillListsNoted(scanned, client);
 	// [Doruk-Aksoy] A client fills on almost every frame a server packet reaches, and between its tics no thinker joins or leaves a list 97% of the time.
 	const bool kept = !listed && ComputeActorListKept(g_heldMade, ListStampNow());
 	g_prescan.stamp.found = false;
 	g_fills++;
 	ZX_COUNT("copy/prescanned", "fills", scanned ? 1 : 0);
 	if (g_sectorTaken.size() != (size_t)numsectors || g_sideTaken.size() != (size_t)numsides || g_lineTaken.size() != (size_t)numlines) KeepAllTaken();
-	static std::vector<int> seenSectors, seenLines, blendedSectors, blendedSides, loggedSides, sectorCandidates, sideCandidates, lineCandidates;
+	static std::vector<int> seenSectors, seenLines, blendedSectors, blendedSides, loggedSectors, loggedSides, loggedLines, sectorCandidates, sideCandidates, lineCandidates;
 	static std::vector<int> sectorsTaken, sidesTaken, linesTaken;
 	// [rc4l] Each step timed on its own, since on Sunder MAP16 the fill was 5 ms a tic and only the actor, light, decal and particle steps said where.
 	bool seenLeft;
 	{ ZX_ZONE("copy/seen_merge"); seenLeft = MergeSeen(scanned, seenSectors, seenLines); }
 	if (logged)
 	{
-		{ ZX_ZONE("copy/side_list"); ListSideChanges(loggedSides); }
+		{ ZX_ZONE("copy/noted_list"); ListNotedChanges(loggedSectors, loggedSides, loggedLines); }
 		{ ZX_ZONE("copy/decal_list"); ScanDecalSides(); }
 	}
 	blendedSectors.clear();
@@ -1824,13 +1866,13 @@ void FillNow()
 	for (const PlaneBlend &b : g_blends.planes) blendedSectors.push_back(b.sector);
 	for (const ScrollBlend &b : g_blends.scrolls) blendedSectors.push_back(b.sector);
 	for (const WallBlend &b : g_blends.walls) blendedSides.push_back(b.side);
-	const bool sidesListed = scanned || logged;
-	ComputeTakeCandidates(scanned ? g_prescan.sectors : kNoneScanned, blendedSectors, seenSectors, numsectors, sectorCandidates);
+	const bool mapListed = scanned || logged;
+	ComputeTakeCandidates(scanned ? g_prescan.sectors : logged ? loggedSectors : kNoneScanned, blendedSectors, seenSectors, numsectors, sectorCandidates);
 	ComputeTakeCandidates(scanned ? g_prescan.sides : logged ? loggedSides : kNoneScanned, blendedSides, kNoneScanned, numsides, sideCandidates);
-	ComputeTakeCandidates(scanned ? g_prescan.lines : kNoneScanned, kNoneScanned, seenLines, numlines, lineCandidates);
+	ComputeTakeCandidates(scanned ? g_prescan.lines : logged ? loggedLines : kNoneScanned, kNoneScanned, seenLines, numlines, lineCandidates);
 	if (fua_copy_prescan_check)
-		CheckFill(scanned ? &sectorCandidates : NULL, sidesListed ? &sideCandidates : NULL, scanned ? &lineCandidates : NULL, sidesListed, listed, kept);
-	{ ZX_ZONE("copy/sector_fill"); FillChanged(numsectors, sectorCandidates, scanned, [](int i) { return SectorChange(sectors[i]); }, FillSector, sectorsTaken); }
+		CheckFill(mapListed ? &sectorCandidates : NULL, mapListed ? &sideCandidates : NULL, mapListed ? &lineCandidates : NULL, mapListed, listed, kept);
+	{ ZX_ZONE("copy/sector_fill"); FillChanged(numsectors, sectorCandidates, mapListed, [](int i) { return SectorChange(sectors[i]); }, FillSector, sectorsTaken); }
 	{
 		ZX_ZONE("copy/xfloor_fill");
 		// [Doruk-Aksoy] The sectors taken, and those the frames blended, which the fill put back to their tic's planes.
@@ -1843,10 +1885,10 @@ void FillNow()
 	}
 	{
 		ZX_ZONE("copy/side_fill");
-		FillChanged(numsides, sideCandidates, sidesListed, [](int i) { return SideChange(sides[i]); }, FillSide, sidesTaken);
+		FillChanged(numsides, sideCandidates, mapListed, [](int i) { return SideChange(sides[i]); }, FillSide, sidesTaken);
 		ZX_COUNT("copy/sides_taken", "sides", sidesTaken.size());
 	}
-	{ ZX_ZONE("copy/line_fill"); FillChanged(numlines, lineCandidates, scanned, [](int i) { return LineChange(lines[i]); }, FillLine, linesTaken); }
+	{ ZX_ZONE("copy/line_fill"); FillChanged(numlines, lineCandidates, mapListed, [](int i) { return LineChange(lines[i]); }, FillLine, linesTaken); }
 	// [Doruk-Aksoy] A whole compare found every sector and line whose seen bit changed, so only those bits are read again.
 	if (seenLeft) { ZX_ZONE("copy/seen_take"); TakeChangedSeen(sectorsTaken, linesTaken); }
 	if (fua_copy_prescan_check) CheckSeen();
@@ -1863,7 +1905,7 @@ void FillNow()
 	FillLights(listed, g_lastFillPreTaken);
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenLights();
 	FillParticles();
-	FillDecals(sidesListed, g_lastFillPreTaken);
+	FillDecals(mapListed, g_lastFillPreTaken);
 	{ ZX_ZONE("copy/view_fill"); FillSkyBoxes(g_lastFillPreTaken); FillPlayers(); FillViewSources(); }
 	// [Doruk-Aksoy] After the actors, whose records the fog's centre is found among.
 	g_viewFogCentre = g_viewFogCentreSource != NULL ? RecordIndexOf(g_viewFogCentreSource(consoleplayer)) : -1;
@@ -1874,9 +1916,10 @@ void FillNow()
 	g_blends.scrolls.swap(g_gathering.scrolls);
 	g_blends.walls.swap(g_gathering.walls);
 	g_blends.polys.swap(g_gathering.polys);
-	// [Doruk-Aksoy] Every side's change up to now is taken, whichever way the sides were found, so the log starts over.
-	if (g_sideLog.noted.size() != (size_t)numsides) ComputeLogReset(g_sideLog, numsides, false);
-	else ComputeLogClear(g_sideLog);
+	// [Doruk-Aksoy] Every change up to now is taken, whichever way the items were found, so the logs start over.
+	RestartNoted(g_sectorsNoted, numsectors);
+	RestartNoted(g_sidesNoted, numsides);
+	RestartNoted(g_linesNoted, numlines);
 }
 
 void BlendMap(fixed_t smoothratio)

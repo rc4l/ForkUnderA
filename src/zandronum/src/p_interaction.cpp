@@ -97,6 +97,7 @@
 #include "computation/playerskin_compute.h"
 #include "computation/inventoryselect_compute.h"	// [rc4l] ComputeSelectsInventory, ComputeInventoryBarTics
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Forget
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] Hates
 
 // [BC] Ugh.
 void SERVERCONSOLE_UpdatePlayerInfo( LONG lPlayer, ULONG ulUpdateFlags );
@@ -2203,7 +2204,7 @@ bool AActor::OkayToSwitchTarget (AActor *other)
 		(other->master != NULL && IsA(other->master->GetClass())))	// don't attack your minion (or those of others of your type)
 	{
 		if (!IsHostile (other) &&								// allow target switch if other is considered hostile
-			(other->tid != TIDtoHate || TIDtoHate == 0) &&		// or has the tid we hate
+			!zx::actorrefs::Hates (this, other) &&		// or has the tid we hate
 			other->TIDtoHate == TIDtoHate)						// or has different hate information
 		{
 			return false;
@@ -2211,7 +2212,7 @@ bool AActor::OkayToSwitchTarget (AActor *other)
 	}
 
 	if ((other->flags3 & MF3_NOTARGET) &&
-		(other->tid != TIDtoHate || TIDtoHate == 0) &&
+		!zx::actorrefs::Hates (this, other) &&
 		!IsHostile (other))
 		return false;
 	if (threshold != 0 && !(flags4 & MF4_QUICKTORETALIATE))
@@ -2252,7 +2253,7 @@ bool AActor::OkayToSwitchTarget (AActor *other)
 	if (other->player != NULL && (flags4 & MF4_NOHATEPLAYERS))
 		return false;		// [RH] Don't target players
 	if (target != NULL && target->health > 0 &&
-		TIDtoHate != 0 && target->tid == TIDtoHate && pr_switcher() < 128 &&
+		zx::actorrefs::Hates (this, target) && pr_switcher() < 128 &&
 		P_CheckSight (this, target))
 		return false;		// [RH] Don't be too quick to give up things we hate
 

@@ -12,6 +12,7 @@
 #include "features/levelmesh/computation/flatmesh_compute.h"
 #include "features/levelmesh/computation/lift_compute.h"   // [Doruk-Aksoy] the lift table and when a wall may lift
 #include "i_system.h"   // [Doruk-Aksoy] I_MSTime, how long a lifted wall has stood still
+#include <cstdint>   // [Doruk-Aksoy] uintptr_t, for the lift shape
 #include <vector>
 
 #include "r_defs.h"
@@ -84,6 +85,7 @@ static TArray<int>          g_sideDirty;
 // [rc4l] Per-sector fua_placement as of the last sweep, so a scrolled floor reaches the map bake.
 static TArray<int>          g_sectorPlacement;
 static TArray<TArray<int> > g_sectorSegs;
+static bool SegOwnsItsSide(int segIndex);
 // [Doruk-Aksoy] The segs of polyobject walls baked so far, and the sector each was last drawn from, which g_sectorSegs (by the line's control sector) does not know.
 static TArray<int>          g_polySegs;
 static TArray<int>          g_polyHost;
@@ -148,6 +150,8 @@ void AllocForLevel(int numsegs)
 		}
 		for (int i = 0; i < numsegs; i++)
 		{
+			// [Doruk-Aksoy] A miniseg, or a seg whose sidedef another seg draws, never bakes, so a moving sector need not ask it to (1054 a frame in ZDCMP2's boss arena).
+			if (!SegOwnsItsSide(i)) continue;
 			if (segs[i].frontsector != NULL)
 				g_sectorSegs[int(segs[i].frontsector - sectors)].Push(i);
 			if (segs[i].backsector != NULL && segs[i].backsector != segs[i].frontsector)
@@ -900,20 +904,34 @@ static void ForPolySegsHostedIn(int s, Fn fn)
 }
 
 // [rc4l] Bake a seg from the map with no GLWall, each part and band in a fixed slot so a re-bake reuses the same mesh range.
-// [Doruk-Aksoy] A wall a moved sector baked, whose later moves lift it in the shader while its planes keep their order: the planes it was baked on and, per part, its lift entry and how the bake placed it.
+// [Doruk-Aksoy] Where a lifted piece's texture hangs from: one of the wall's parts (0..kWallParts-1), a 3D floor's face, or nothing for a fog face's colour panel.
+enum { kPieceUnused = -1, kPieceFace = kWallParts, kPieceFog };
+
+// [Doruk-Aksoy] One baked piece's lift entry and how the bake placed it.
+struct PieceLift
+{
+	int slot = -1;
+	int source = kPieceUnused;
+	int rover = -1;      // [Doruk-Aksoy] a face's 3D floor, by its index in the back sector's list
+	float toV = 0.f;     // [Doruk-Aksoy] a face's row offsets, which its slab's texture height adds to
+	WallPartLift lift;
+};
+
+// [Doruk-Aksoy] A wall a moved sector baked, whose later moves lift it in the shader while its planes keep their order: the planes it was baked on and, per piece slot, its lift entry and how the bake placed it.
 struct WallLift
 {
-	bool valid = false;        // [Doruk-Aksoy] every part it has can be lifted
+	bool valid = false;        // [Doruk-Aksoy] every piece it has can be lifted
 	bool planeBound = false;   // [Doruk-Aksoy] a piece measures its glow or colour gradient from the front planes, which must then hold still
 	bool moved = false;        // [Doruk-Aksoy] its entries hold a lift that a settle bake still owes
-	unsigned order = 0;
-	float h[4] = { 0.f, 0.f, 0.f, 0.f };
+	int nh = 0;
+	float h[kMaxLiftPlanes];
+	LiftOrder order;
+	unsigned long long shape = 0;
 	unsigned lastLiftMs = 0;
-	int slot[kWallParts] = { -1, -1, -1 };
-	bool has[kWallParts] = { false, false, false };
 	int renderType[kWallParts] = { 0, 0, 0 };
 	float rowOffset[kWallParts] = { 0.f, 0.f, 0.f };
-	WallPartLift part[kWallParts];
+	float texHeight[kWallParts] = { 0.f, 0.f, 0.f };
+	PieceLift piece[kMaxMapPieces];
 };
 static std::vector<WallLift> g_wallLifts;   // [Doruk-Aksoy] by SegCache::lift
 static TArray<int> g_liftsMoved;            // [Doruk-Aksoy] segs whose entries hold a lift
@@ -926,7 +944,7 @@ static void ForgetLifts()
 	ComputeClearLifts(LevelLifts());
 }
 
-// [Doruk-Aksoy] Whether seg's walls could lift at all: level planes on both sides, no height transfer, 3D floor or fog boundary, and no polyobject.
+// [Doruk-Aksoy] Whether seg's walls could lift at all: level planes on both sides, no height transfer or fog boundary, and no polyobject.
 static bool SegMayLift(const seg_t *seg)
 {
 	if (!fua_mesh_liftwalls || (seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return false;
@@ -937,9 +955,65 @@ static bool SegMayLift(const seg_t *seg)
 		if (s == NULL) continue;
 		if (zx::fakeflat::ViewDependent(s)) return false;
 		if ((s->rc.floorplane.a | s->rc.floorplane.b | s->rc.ceilingplane.a | s->rc.ceilingplane.b) != 0) return false;
-		if (s->e != NULL && (s->e->rcXFloor.ffloors.Size() != 0 || s->e->rcXFloor.lightlist.Size() > 1)) return false;
 	}
 	return !SegFogBoundary(seg);
+}
+
+// [Doruk-Aksoy] Every height a wall's pieces can stand on, in a fixed order (its sectors' four, the back's 3D floors, the front's, the front's light boundaries), with a mix of the slabs and lights they come from; -1 when one is sloped or there are too many.
+static int WallLiftHeights(const seg_t *seg, float *h, unsigned long long &shape)
+{
+	zx::surfaces::WallPlaneHeights(seg, h);
+	int n = 4;
+	shape = 1469598103934665603ull;
+	const sector_t *const sides[2] = { seg->backsector, seg->frontsector };
+	for (int i = 0; i < 2; i++)
+	{
+		if (sides[i] == NULL || sides[i]->e == NULL) continue;
+		const TArray<F3DFloor *> &ff = sides[i]->e->rcXFloor.ffloors;
+		shape = ComputeLiftShapeMix(shape, ff.Size());
+		for (unsigned k = 0; k < ff.Size(); k++)
+		{
+			const F3DFloor *rover = ff[k];
+			shape = ComputeLiftShapeMix(ComputeLiftShapeMix(shape, (unsigned long long)(uintptr_t)rover), rover != NULL ? (unsigned long long)rover->flags : 0ull);
+			if (rover == NULL || !(rover->flags & FF_EXISTS)) continue;
+			if (n + 2 > kMaxLiftPlanes || (rover->top.plane->a | rover->top.plane->b | rover->bottom.plane->a | rover->bottom.plane->b) != 0) return -1;
+			float z[2];
+			PlaneAt(rover->top, 0.f, 0.f, 0.f, 0.f, z);
+			h[n++] = z[0];
+			PlaneAt(rover->bottom, 0.f, 0.f, 0.f, 0.f, z);
+			h[n++] = z[0];
+		}
+	}
+	const TArray<lightlist_t> *lights = NULL;
+	const int nLights = BandLights(seg, lights);
+	shape = ComputeLiftShapeMix(shape, (unsigned long long)nLights);
+	for (int i = 1; i < nLights; i++)
+	{
+		const lightlist_t &ll = (*lights)[i];
+		shape = ComputeLiftShapeMix(ComputeLiftShapeMix(shape, (unsigned long long)(uintptr_t)ll.p_lightlevel), (unsigned long long)(uintptr_t)ll.extra_colormap);
+		if (n + 1 > kMaxLiftPlanes || (ll.plane.a | ll.plane.b) != 0) return -1;
+		float z[2];
+		zx::levelmesh::ComputeBandBottomAtEnds(ToBandPlane(ll.plane), 0.f, 0.f, 0.f, 0.f, z);
+		h[n++] = z[0];
+	}
+	return n;
+}
+
+// [Doruk-Aksoy] Slot k's lift entry for a piece just baked level between two of the wall's planes, its texture hung from anchor with v vAnchor there; -1, and the wall no longer lifts, when it stands on none.
+static int PieceLiftSlot(WallLift *wl, int k, int source, const float *top, const float *bottom, float anchor, float vAnchor, float texHeight, bool vShift)
+{
+	if (wl == NULL) return -1;
+	PieceLift &pl = wl->piece[k];
+	if (top[0] != top[1] || bottom[0] != bottom[1] ||
+		!ComputeWallPartBake(wl->h, wl->nh > 0 ? wl->nh : 0, top[0], bottom[0], anchor, vAnchor, texHeight, vShift, pl.lift))
+	{
+		wl->valid = false;
+		return -1;
+	}
+	if (pl.slot < 0) pl.slot = ComputeAllocLift(LevelLifts());
+	if (pl.slot < 0) { wl->valid = false; return -1; }
+	pl.source = source;
+	return pl.slot;
 }
 
 int BakeSegFromMap(int segIndex)
@@ -972,12 +1046,12 @@ int BakeSegFromMap(int segIndex)
 		wl->valid = SegMayLift(seg);
 		wl->planeBound = false;
 		wl->moved = false;
-		zx::surfaces::WallPlaneHeights(seg, wl->h);
-		wl->order = ComputeWallLiftOrder(wl->h);
-		for (int p = 0; p < kWallParts; p++)
+		wl->nh = WallLiftHeights(seg, wl->h, wl->shape);
+		if (wl->nh < 0 || !ComputeLiftOrderOf(wl->h, wl->nh, wl->order)) wl->valid = false;
+		for (int k = 0; k < kMaxMapPieces; k++)
 		{
-			wl->has[p] = false;
-			ComputeSetLift(LevelLifts(), wl->slot[p], ComputeFlatLift(0.f, 0.f));
+			wl->piece[k].source = kPieceUnused;
+			if (wl->piece[k].slot >= 0) ComputeSetLift(LevelLifts(), wl->piece[k].slot, ComputeFlatLift(0.f, 0.f));
 		}
 	}
 
@@ -1047,23 +1121,14 @@ int BakeSegFromMap(int segIndex)
 		const bool twoSidedMid = partType == RENDERWALL_M2S;
 		const bool takesSeams = ComputeWallTakesSeams(twoSidedMid && LineMidBlend(seg->linedef, d.material).blendMode != 0,
 			twoSidedMid && seg->frontsector == seg->backsector);
-		// [Doruk-Aksoy] One unbanded, level part standing on two of the planes lifts; anything else bakes the wall again when it moves.
-		int liftSlot = -1;
-		if (wl != NULL)
+		// [Doruk-Aksoy] A level part's bands lift, each on the planes it stands between with the part's texture; a blended middle or a camera's bakes the wall again when it moves.
+		WallLift *partLift = wl;
+		if (wl != NULL && (twoSidedMid || d.canvas)) { wl->valid = false; partLift = NULL; }
+		if (partLift != NULL)
 		{
-			const bool level = d.ztop[0] == d.ztop[1] && d.zbottom[0] == d.zbottom[1];
-			if (n != 1 || twoSidedMid || d.canvas || !level || bands[0].band.ztop[0] != d.ztop[0] || bands[0].band.zbottom[0] != d.zbottom[0] ||
-				!ComputeWallPartBake(wl->h, d.ztop[0], d.zbottom[0], d.vTop[0], d.texHeight, d.vShifted, wl->part[part]))
-				wl->valid = false;
-			else
-			{
-				if (wl->slot[part] < 0) wl->slot[part] = ComputeAllocLift(LevelLifts());
-				if (wl->slot[part] < 0) wl->valid = false;
-				wl->has[part] = true;
-				wl->renderType[part] = partType;
-				wl->rowOffset[part] = d.rowOffset;
-				liftSlot = wl->slot[part];
-			}
+			wl->renderType[part] = partType;
+			wl->rowOffset[part] = d.rowOffset;
+			wl->texHeight[part] = d.texHeight;
 		}
 		const float spanTop0 = d.ztop[0], spanBottom0 = d.zbottom[0];
 		const float spanTop1 = d.ztop[1], spanBottom1 = d.zbottom[1];
@@ -1108,7 +1173,7 @@ int BakeSegFromMap(int segIndex)
 				bands[bi].lightEntry >= 0 ? zx::levelmesh::SectorLightRef() : WallLightGuess(seg, which, d.material));
 			BakeWallGlow(mp, zx::surfaces::WallFront(seg), lightLevel, cm.LightColor.d);
 			BakeWallColors(mp, seg, which);
-			mp.liftSlot = liftSlot;
+			mp.liftSlot = PieceLiftSlot(partLift, slot0 + bi, part, band.ztop, band.zbottom, d.ztop[0], d.vTop[0], d.texHeight, d.vShifted);
 			if (wl != NULL)
 				for (int i = 0; i < 4; i++) if (mp.glowTopPlane[i] != 0.f || mp.glowBottomPlane[i] != 0.f) wl->planeBound = true;
 			// [rc4l] AFTER CaptureShading, which ends by clearing baseTex.
@@ -1202,6 +1267,8 @@ int BakeSegFromMap(int segIndex)
 					const float len = sqrtf(dx*dx + dy*dy);
 					if (len > 0.0001f) { fmp.normX = dy / len; fmp.normY = 0.f; fmp.normZ = -dx / len; }
 				}
+				// [Doruk-Aksoy] An untextured panel, so its v is unused.
+				fmp.liftSlot = PieceLiftSlot(wl, kFFSlot0 + bi, kPieceFog, f.top, f.bottom, f.top[0], 0.f, 1.f, false);
 				RegisterSegPiece(fmp, seg);
 				// A fog boundary takes its light straight off the F3DFloor rather than from the
 				// band list, so it is the one piece bandLight cannot describe -- see Reshade.
@@ -1277,11 +1344,22 @@ int BakeSegFromMap(int segIndex)
 				const float len = sqrtf(dx*dx + dy*dy);
 				if (len > 0.0001f) { mp.normX = dy / len; mp.normY = 0.f; mp.normZ = -dx / len; }
 			}
+			// [Doruk-Aksoy] A face hangs from its slab's texture height, which rises with the slab.
+			mp.liftSlot = PieceLiftSlot(wl, kFFSlot0 + bi, kPieceFace, f.top, f.bottom, f.top[0], vt0, (float)tci.mRenderHeight, false);
+			if (mp.liftSlot >= 0)
+			{
+				PieceLift &pl = wl->piece[kFFSlot0 + bi];
+				pl.toV = toV;
+				pl.rover = -1;
+				const TArray<F3DFloor *> &ff = seg->backsector->e->rcXFloor.ffloors;
+				for (unsigned k = 0; k < ff.Size(); k++) if (ff[k] == rover) pl.rover = (int)k;
+				if (pl.rover < 0) wl->valid = false;
+				for (int i = 0; i < 4; i++) if (mp.glowTopPlane[i] != 0.f || mp.glowBottomPlane[i] != 0.f) wl->planeBound = true;
+			}
 			RegisterSegPiece(mp, seg);
 			made++;
 		}
 		for (int k = nb; k < kMaxFFBlocks; k++) MeshSquash(sc.pieces[kFFSlot0 + k].range);
-		if (wl != NULL && nb > 0) wl->valid = false;
 	}
 
 	// [rc4l] ...and a fog boundary sheet where a fogged sector meets a clear one.
@@ -1447,19 +1525,32 @@ static bool LiftSeg(int idx)
 	WallLift &wl = g_wallLifts[sc.lift];
 	const seg_t *seg = &segs[idx];
 	if (!wl.valid || !SegMayLift(seg)) return false;
-	float h[4];
-	zx::surfaces::WallPlaneHeights(seg, h);
-	if (ComputeWallLiftOrder(h) != wl.order) return false;
+	float h[kMaxLiftPlanes];
+	unsigned long long shape = 0;
+	const int n = WallLiftHeights(seg, h, shape);
+	if (n < 0 || shape != wl.shape || !ComputeLiftOrderHolds(wl.order, h, n)) return false;
 	if (wl.planeBound && (h[0] != wl.h[0] || h[1] != wl.h[1])) return false;
-	LiftEntry e[kWallParts];
-	for (int p = 0; p < kWallParts; p++)
+	// [Doruk-Aksoy] Each part's texture top, read once for all its bands.
+	float texTop[kWallParts];
+	bool texRead[kWallParts] = { false, false, false };
+	LiftEntry e[kMaxMapPieces];
+	for (int k = 0; k < kMaxMapPieces; k++)
 	{
-		if (!wl.has[p]) continue;
-		float texTop = 0.f;
-		if (!zx::surfaces::WallTextureTopNow(seg, wl.renderType[p], wl.part[p].texHeight, wl.rowOffset[p], texTop)) return false;
-		e[p] = ComputeWallPartLift(wl.part[p], h, texTop);
+		const PieceLift &pl = wl.piece[k];
+		if (pl.source == kPieceUnused) continue;
+		float top = 0.f;
+		if (pl.source == kPieceFace)
+			top = pl.toV + FIXED2FLOAT(*seg->backsector->e->rcXFloor.ffloors[pl.rover]->top.texheight);
+		else if (pl.source < kWallParts)
+		{
+			const int p = pl.source;
+			if (!texRead[p] && !zx::surfaces::WallTextureTopNow(seg, wl.renderType[p], wl.texHeight[p], wl.rowOffset[p], texTop[p])) return false;
+			texRead[p] = true;
+			top = texTop[p];
+		}
+		e[k] = ComputeWallPartLift(pl.lift, h, top);
 	}
-	for (int p = 0; p < kWallParts; p++) if (wl.has[p]) ComputeSetLift(LevelLifts(), wl.slot[p], e[p]);
+	for (int k = 0; k < kMaxMapPieces; k++) if (wl.piece[k].source != kPieceUnused) ComputeSetLift(LevelLifts(), wl.piece[k].slot, e[k]);
 	if (!wl.moved) { wl.moved = true; g_liftsMoved.Push(idx); }
 	wl.lastLiftMs = I_MSTime();
 	ZX_COUNT("mesh/walls_lifted", "walls", 1);
@@ -1467,11 +1558,17 @@ static bool LiftSeg(int idx)
 }
 
 // [rc4l] Re-bake one seg whose sector or sidedef changed: re-light it when only the light moved, re-derive it otherwise.
-// [Doruk-Aksoy] A move alone lifts it, without marking the pass, so a relight or a re-derive asked later in the pass still runs.
+// [Doruk-Aksoy] A move alone lifts it, once a pass however many moved sectors it borders, and a relight or a re-derive asked later in the pass still runs.
 static void RebakeChangedSeg(int idx, bool geometryChanged, bool moved = false)
 {
 	if ((unsigned)idx >= g_cache.Size()) return;
-	if (moved && !ComputeDerivedInPass((unsigned)idx < g_segPass.Size() ? g_segPass[idx] : PassBake(), g_bakePass) && LiftSeg(idx)) return;
+	if (moved)
+	{
+		if (g_segPass.Size() < g_cache.Size()) g_segPass.Resize(g_cache.Size());
+		PassBake &last = g_segPass[idx];
+		if (ComputeLiftedInPass(last, g_bakePass)) { ZX_COUNT("mesh/lifts_spared", "walls", 1); return; }
+		if (!ComputeDerivedInPass(last, g_bakePass) && LiftSeg(idx)) { last.liftedPass = g_bakePass; return; }
+	}
 	if (!BakeDueInPass(g_segPass, (unsigned)idx, g_cache.Size(), geometryChanged)) return;
 	SegCache &sc = g_cache[idx];
 	// [rc4l] Bake first and squash only what the bake declined, since squashing zeroes the range and defeats MeshStore's compare-before-upload (3.7x slower on wdiex02's flickering lights).

@@ -28,6 +28,14 @@ TEST(DehFlags, ADehackedBounceTakesMbfsWallFactorFromItsCurrentFlags)
 	EXPECT_EQ(kFracUnit / 2, ComputeWallBounceFactor(true, false, kOwn));
 }
 
+TEST(DehFlags, OnlyALivingActorWithASeeStateIsSentient)
+{
+	EXPECT_TRUE(ComputeSentient(1, true));
+	EXPECT_FALSE(ComputeSentient(1000, false));
+	EXPECT_FALSE(ComputeSentient(0, true));
+	EXPECT_FALSE(ComputeSentient(-5, true));
+}
+
 TEST(DehFlags, AThinkingFloatingMbfBouncerJumpsAsCanJumpDoes)
 {
 	EXPECT_TRUE(ComputeCanJump(true, false, false, false));

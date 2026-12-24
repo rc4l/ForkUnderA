@@ -101,7 +101,7 @@ struct WadStuff
 	int Type;
 };
 
-extern bool D_SupportWadLoaded;	// [Doruk-Aksoy] whether IdentifyVersion loaded the IWAD's support WAD (features/support-wad)
+extern bool D_StockExtrasLoaded;	// [Doruk-Aksoy] whether this startup loaded lights.pk3 or brightmaps.pk3 (features/stock-extras)
 
 struct FIWADInfo
 {
@@ -114,7 +114,6 @@ struct FIWADInfo
 	EGameType gametype;		// which game are we playing?
 	FString MapInfo;		// Base mapinfo to load
 	TArray<FString> Load;	// Wads to be loaded with this one.
-	FString SupportWAD;		// [Doruk-Aksoy] uzdoom@a663d9796: loaded after the IWAD when found (id24res.wad), features/support-wad
 	TArray<FString> Lumps;	// Lump names for identification
 	int flags;
 	int preload;
