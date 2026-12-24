@@ -237,8 +237,9 @@ and it goes free when the actor is removed. Each map has its own holders.</li>
 </ul>
 <h2 id="how-to-use-handles-in-clientside-scripts">How to use handles in clientside scripts</h2>
 <p>Each machine keeps its own handles. The server's scripts get handles from the server, and a
-<code>CLIENTSIDE</code> script on a client gets handles from that client. A handle number never means anything on
-another machine, so never send one across.</p>
+<code>CLIENTSIDE</code> script on a client gets handles from that client. A handle is a number from its own
+machine's table. Pass one from a server script to a <code>CLIENTSIDE</code> one with <code>ACS_NamedExecuteAlways</code> or
+any other call but <code>fua_NamedExecuteRefs</code>, and on the client it names nothing, or a different actor.</p>
 <p>A client knows an actor only once the server names it, the same as with a TID. Start the clientside script with
 <code>fua_NamedExecuteRefs</code>, and each reference argument reaches each client as that client&#39;s own reference
 (see <a href="#references-across-machines">References across machines</a>). Without it, send the actor&#39;s net
@@ -413,8 +414,8 @@ it's a player's pawn or the map is in the same hub.</li>
 </ul>
 <h2 id="online">Online</h2>
 <ul>
-<li><strong>Each machine has its own handles.</strong> A number from the server means nothing on a client, so send the
-actor's net id and let the clientside script take its own handle, as above.</li>
+<li><strong>Each machine has its own handles.</strong> A number from the server names nothing on a client, or a different
+actor, so start the clientside script with <code>fua_NamedExecuteRefs</code>, or send the actor's net id and let it take its own handle, as above.</li>
 <li><strong>A client's handle follows the server.</strong> When the server removes an actor, every client's handle to it
 goes stale too, once the removal reaches it.</li>
 <li><strong>A player who joins later</strong> builds their own handles: run the clientside script again for them, such as
