@@ -28,6 +28,9 @@ int64_t ComputeMbfBounceFactor(bool dehBounce, bool noGravity, bool floats, bool
 // [Doruk-Aksoy] A wall or actor bounce's factor: MBF's from the current flags for a DeHackEd bounce, else the actor's own.
 int64_t ComputeWallBounceFactor(bool dehBounce, bool noGravity, int64_t own);
 
+// [Doruk-Aksoy] Whether MBF counts an actor as sentient: alive, with a state to chase in.
+bool ComputeSentient(int health, bool hasSeeState);
+
 // [Doruk-Aksoy] Whether a walker may rise to a ledge: CANJUMP, or an MBF bouncer that thinks and floats.
 bool ComputeCanJump(bool canJump, bool mbfBounce, bool sentient, bool floats);
 
