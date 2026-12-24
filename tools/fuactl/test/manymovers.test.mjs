@@ -26,6 +26,8 @@ test("the verdict wants floors and walls lifted, next to none baked again and ev
   assert.match(judgeManyMovers("x", { ...ok, rebuilt: REBUILT_CEILING + 1 }).line, /floors a frame baked again while 64\.0 were lifted/);
   assert.match(judgeManyMovers("x", { ...ok, wallsLifted: 0 }).line, /0 walls a frame lifted/);
   assert.match(judgeManyMovers("x", { ...ok, wallsRebuilt: WALL_REBUILT_SHARE * 256 + 1 }).line, /walls a frame baked again while 256\.0 were lifted/);
+  // [Doruk-Aksoy] With walls left out, as along slopes, walls baked again or never lifted pass.
+  assert.equal(judgeManyMovers("x", { ...ok, wallsLifted: 0, wallsRebuilt: 500, walls: false }).failed, 0);
   assert.match(judgeManyMovers("x", second({ held: false, state: null })).line, /no frame paused mid-travel \(floor undefined, ceiling undefined\)/);
   assert.match(judgeManyMovers("x", second({ diff: null })).line, /no capture of the frame paused mid-travel/);
   assert.match(judgeManyMovers("x", second({ settledDiff: null })).line, /no capture/);
