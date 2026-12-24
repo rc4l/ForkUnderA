@@ -487,7 +487,13 @@ FlatChange ComputeFlatChange(bool stored, const FlatStamp &baked, const FlatStam
 
 bool ComputeFlatLifts(const FlatStamp &baked, const FlatStamp &now, bool away)
 {
-	return baked.pa == 0 && baked.pb == 0 && now.pa == 0 && now.pb == 0 && baked.pc == now.pc && baked.pc != 0 && (baked.pd != now.pd || away);
+	return baked.pa == now.pa && baked.pb == now.pb && baked.pc == now.pc && baked.pc != 0 && (baked.pd != now.pd || away);
+}
+
+double ComputeFlatShift(const FlatStamp &baked, const FlatStamp &now)
+{
+	if (baked.pc == 0) return 0.0;
+	return -(double)(now.pd - baked.pd) / (double)baked.pc;
 }
 
 FlatChange ComputeFlatChangeLifted(bool stored, const FlatStamp &baked, const FlatStamp &now, bool scrolled, bool liftable, bool away, bool &lifted)
