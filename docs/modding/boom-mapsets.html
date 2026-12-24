@@ -44,11 +44,11 @@ every map, the base game's included. The lump holds the name alone; spaces and l
 9 (MBF21 strict).</li>
 </ul>
 <h3 id="id24">ID24</h3>
-<p>ID24, the format of Legacy of Rust, adds actors, a support WAD and animated intermissions, as UZDoom has them:</p>
+<p>ID24, the format of Legacy of Rust, adds actors, a resource WAD and animated intermissions, as UZDoom has them:</p>
 <ul>
-<li><strong><code>id24res.wad</code></strong> loads after an id Doom IWAD when it sits beside it or in an IWAD folder. It holds the
-ID24 actors' sprites and sounds. <code>i_loadsupportwad 0</code> turns it off, and a netgame never loads it: a server
-lists it among its files like any other when it is named with <code>-file</code>.</li>
+<li><strong><code>id24res.wad</code></strong> holds the ID24 actors' sprites and sounds. It loads only when it is named with
+<code>-file</code> or picked in the launcher, never on its own as UZDoom loads it, and a server lists it among its files
+like any other.</li>
 <li><strong>The ID24 actors</strong> (the Incinerator, the Calamity Blade, fuel, the new monsters and decorations) are in the
 engine under UZDoom's class names, with UZDoom's editor numbers (-28672 to -28619).</li>
 <li><strong><code>exitanim</code> and <code>enteranim</code></strong> in UMAPINFO or MAPINFO name an interlevel lump: a background,
