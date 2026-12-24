@@ -137,9 +137,10 @@ export function judgeActorData(steps) {
 }
 
 // [Doruk-Aksoy] What each side reads of DECORATE's writes: the probe's on the server alone, the client-side-only probe's where it spawns, the gun's where the player's weapon runs.
+// [Kaori-Chani] An observer runs the other players' weapons too, so its own store has the gun's.
 export const DECORATE_READS = {
   offline: [DECO_VALUE, CLIENT_VALUE, GUN_VALUE], server: [DECO_VALUE, FALLBACK, GUN_VALUE],
-  player: [FALLBACK, CLIENT_VALUE, GUN_VALUE], observer: [FALLBACK, CLIENT_VALUE, FALLBACK],
+  player: [FALLBACK, CLIENT_VALUE, GUN_VALUE], observer: [FALLBACK, CLIENT_VALUE, GUN_VALUE],
 };
 
 // [Doruk-Aksoy] What is wrong with script 7's values on `side`.

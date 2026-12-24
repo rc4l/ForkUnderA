@@ -5,7 +5,7 @@ import { STEPS, LATE, DEFAULT, judgeMachine, buildNetActorDataPk3 } from "../sce
 // [Doruk-Aksoy] Script 1's log as acsactordata wants it, with the full barrel's one warning.
 const d1 = `d1 1 3 3 1 -9 0 1 4 1 21 21 0 0 64 0 1 9 5 0\nfua_SetActorData: a ExplosiveBarrel already carries 64 keys, so "k64" was not set.`;
 // [Doruk-Aksoy] Script 7's log on each side: the probe's key, the client-side-only probe's and the gun's.
-const d7 = { server: "d7 21 -7 5", player: "d7 -7 4 5", observer: "d7 -7 4 -7" };
+const d7 = { server: "d7 21 -7 5", player: "d7 -7 4 5", observer: "d7 -7 4 5" };
 
 test("script 1 runs everywhere, the server alone sets its value and removes the barrel, the clients alone read, and 7 runs everywhere", () => {
   assert.deepEqual(STEPS.map((s) => [s.script, s.clients !== false, s.server !== false]), [[1, true, true], [4, false, true], [5, true, false], [7, true, true]]);
