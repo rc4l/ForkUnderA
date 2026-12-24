@@ -2118,6 +2118,7 @@ FUNC(LS_Sector_ChangeFlags)
 	while ((secNum = itr.Next()) >= 0)
 	{
 		sectors[secNum].Flags = (sectors[secNum].Flags | arg1) & ~arg2;
+		sectors[secNum].NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 		rtn = true;
 	}
 	return rtn;
@@ -2922,6 +2923,7 @@ FUNC(LS_Line_SetBlocking)
 	while ((line = itr.Next()) >= 0)
 	{
 		lines[line].flags = (lines[line].flags & ~clearflags) | setflags;
+		lines[line].NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 
 		// [Dusk] Update clients on the line flags
 		if ( NETWORK_GetState() == NETSTATE_SERVER )
@@ -3301,6 +3303,7 @@ FUNC(LS_TranslucentLine)
 	while ((linenum = itr.Next()) >= 0)
 	{
 		lines[linenum].Alpha = Scale(clamp(arg1, 0, 255), FRACUNIT, 255);
+		lines[linenum].NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 
 		// [BC] If we're the server, tell clients to adjust this line's alpha.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -3470,6 +3473,7 @@ FUNC(LS_ClearForceField)
 				line->flags &= ~(ML_BLOCKING|ML_BLOCKEVERYTHING);
 				zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim
 				line->special = 0;
+				line->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 				line->sidedef[0]->SetTexture(side_t::mid, FNullTextureID());
 				line->sidedef[1]->SetTexture(side_t::mid, FNullTextureID());
 
@@ -3504,6 +3508,7 @@ FUNC(LS_GlassBreak)
 
 	switched = P_ChangeSwitchTexture (ln->sidedef[0], false, 0, &quest1);
 	ln->special = 0;
+	ln->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 	if (ln->sidedef[1] != NULL)
 	{
 		switched |= P_ChangeSwitchTexture (ln->sidedef[1], false, 0, &quest2);
@@ -3653,6 +3658,7 @@ FUNC(LS_Sector_SetPlaneReflection)
 		sector_t * s = &sectors[secnum];
 		if (s->floorplane.a==0 && s->floorplane.b==0) s->reflect[sector_t::floor] = arg1/255.f;
 		if (s->ceilingplane.a==0 && s->ceilingplane.b==0) sectors[secnum].reflect[sector_t::ceiling] = arg2/255.f;
+		s->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 
 		// [BC] If we're the server, tell clients that this sector's reflection is being altered.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -3826,6 +3832,7 @@ FUNC(LS_Line_SetAutomapFlags)
 	while ((line = itr.Next()) >= 0)
 	{
 		lines[line].flags = (lines[line].flags & ~change.clear) | change.set;
+		lines[line].NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 		zx::netreplication::TouchLine(line);
 		if ((change.set | change.clear) & ML_MAPPED)
 			zx::netreplication::SendLineMapped(line);

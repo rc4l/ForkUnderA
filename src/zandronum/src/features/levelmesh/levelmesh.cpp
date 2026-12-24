@@ -562,6 +562,7 @@ DIAG_ONLY_CCMD( fua_make_mirror )
 	}
 
 	ln->special = Line_Mirror;
+	ln->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 	// [rc4l] The wall cache has to be told, because a linedef special is not part of its stamp.
 	//
 	// A cached seg is replayed without running GLWall::Process again, so the wall keeps the type it
