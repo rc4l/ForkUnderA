@@ -29,6 +29,15 @@ TEST(WantedMatches, TrueWhenIwadAndFilesMatchCaseInsensitively)
 	EXPECT_TRUE(WantedMatchesLoaded("/p/doom2.wad", {}, "/p/doom2.wad", {}));
 }
 
+// [Doruk-Aksoy] A join restarts onto the server's set when the running engine carries the stock extras, which the server never lists.
+TEST(JoinInPlace, AJoinRestartsToLeaveTheStockExtrasBehind)
+{
+	EXPECT_TRUE(ComputeJoinInPlace(true, true, false));
+	EXPECT_FALSE(ComputeJoinInPlace(true, true, true));
+	EXPECT_TRUE(ComputeJoinInPlace(true, false, true)) << "a reload to a map keeps them";
+	EXPECT_FALSE(ComputeJoinInPlace(false, true, false));
+}
+
 TEST(WantedMatches, FalseOnDifferentIwad)
 {
 	EXPECT_FALSE(WantedMatchesLoaded("/p/freedoom2.wad", {}, "/p/doom2.wad", {}));

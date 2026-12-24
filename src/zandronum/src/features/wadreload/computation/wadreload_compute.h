@@ -32,6 +32,9 @@ std::string NormalizePath(const std::string &p);
 bool WantedMatchesLoaded(const std::string &curIwad, const std::vector<std::string> &curFiles,
                          const std::string &wantIwad, const std::vector<std::string> &wantFiles);
 
+// [Doruk-Aksoy] Whether a join may keep the running engine: never while it holds files it added itself (the stock extras), as a join loads only the server's files.
+bool ComputeJoinInPlace(bool setMatches, bool connecting, bool extrasLoaded);
+
 // A token counts as a switch (not a value) when it is non-empty and begins with '-' or '+'. Empty
 // tokens and anything else are values. Exposed for testing the tail behavior.
 bool IsSwitchToken(const std::string &tok);
