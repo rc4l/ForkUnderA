@@ -37,7 +37,7 @@
 #include "features/gamecopy/actorlists.h"
 #include "features/gamecopy/tintsubject.h"
 #include "features/frame/computation/oracle_compute.h"
-#include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] GhostFrame, MirrorPlayerNum
+#include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] GhostFrame, MirrorPlayerNum, GhostsOn
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
 #include "features/handoff/seam.h"
 #include "features/telemetry/telemetry.h"
@@ -88,7 +88,6 @@ CVAR(Bool, fua_copy_prescan_check, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY
 CVAR(Bool, fua_dev_copy_pretake, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] "Class x y": every record of that class posed at that map point on each drawn frame through the frame pose, for the framepose scenario.
 CVAR(String, fua_dev_pose, "", CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
-EXTERN_CVAR(Bool, fua_csnap_ghosts)   // [Doruk-Aksoy] features/net-snapshot: mirrors GhostFrame moves at each fill
 
 namespace zx { namespace gamecopy {
 
@@ -109,7 +108,7 @@ static bool MapScanUntrusted()
 
 static bool ActorScanUntrusted()
 {
-	return ComputeActorScanUntrusted(zx::net::InClientMode(), g_clientTicsThreaded, fua_csnap_ghosts);
+	return ComputeActorScanUntrusted(zx::net::InClientMode(), g_clientTicsThreaded, zx::netsnapshot::GhostsOn());
 }
 
 namespace {
