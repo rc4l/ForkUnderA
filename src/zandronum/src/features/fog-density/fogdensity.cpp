@@ -17,6 +17,7 @@ void SetFogDensity(int tag, int density)
 	while ((s = it.Next()) >= 0)
 	{
 		sectors[s].FogDensity = density;
+		sectors[s].NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 		zx::netreplication::TouchSector(s);
 	}
 }
