@@ -165,7 +165,9 @@ local `P_TryMove` - so what got drawn depended on a collision test the client ha
 run. How far a player is crouched decides whether a shot passes over them. Worst round-trip error is
 half a step, ~0.9 units on a 56-unit player, finer than the ~12 tic motion. The client ASSIGNS it
 rather than integrating, which is idempotent at frame rate where `P_CrouchMove` would crouch three
-times too fast.
+times too fast. The player a client watches, who has no mirror, takes it with the pose of their own
+actor. The four bits run from standing to half height, so a deeper crouch is drawn at half
+(Appendix B10).
 
 **Positions are relative to the map's frame**, an origin in whole units and a width per axis that the
 server picks once per map from its extent and SnapJoin carries (`SnapFrame`). The origin is 0 while
@@ -2980,10 +2982,10 @@ delivery on the wrong clock, a frame number less a game tic, so delivery is its 
   Phase 6 step 3c2 closed native
   `Tick` effects, a fast projectile's trail and rocket and grenade smoke being each client's own
   (§6.1), or placed them, as the speed trail below.
-- At level 3 no client draws another player's speed trail. The remote pawn is a hidden copy, whose
-  `Tick` returns before `APowerSpeed::DoEffect`, and it is placed, never given velocity. The
-  trail's mirror drew TNT1A before the trail lost its NetID, so nothing visible was lost. Step 6
-  derives it from the pawn's placements.
+- At level 3 a client draws no other player's speed trail but the one it watches. Any other pawn is
+  a hidden copy, whose `Tick` returns before `APowerSpeed::DoEffect`, though it has the player's
+  velocity. The trail's mirror drew TNT1A before the trail lost its NetID, so nothing visible was
+  lost. Step 6 derives it from the pawn's velocity.
 - A mirror draws `A_Jump` from the server tic it puts the step at, so a step a tic off draws
   apart, a misprediction the record corrects; the branches it takes from records alone are rules,
   `A_JumpIf*` (A10) and every `A_Jump` under compat_oldrandom and in demos (A11).
@@ -3585,6 +3587,18 @@ what would reopen it.
 - **Measured:** netdoorrace's short lane ends open on every client; the flash is not measured.
 - **Reopens it:** a door that crushes or blocks for that datagram, or a mod that tilts a plane as
   its mover ends.
+
+### B10. A crouch below half height
+
+- **What:** a player class whose `Player.CrouchScale` is under 0.5 crouches lower on the server than
+  any other client has them: the mirror, the player's own actor and the view height stop at half.
+- **Why it stands:** the crouch's four bits run from standing to half (`QuantCrouch`). Legacy stops
+  near there too: its client's `MovePlayer` lowers a player until they are at half or under, in
+  steps of a twelfth, so at the usual crouch speed to 0.42 at the lowest.
+- **Measured:** by reading; at most 4.7 units of a 56-unit player over legacy's own. No stock class
+  crouches lower than half.
+- **Reopens it:** a mod with a deeper crouch, or the next wire bump, which could take the scale's
+  range from the class.
 
 ## Appendix C — key existing assets and their fates
 

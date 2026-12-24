@@ -144,8 +144,8 @@ AActor* ActorForNetID(unsigned int netID);
 // [Kaori-Chani] The actor this client draws for `player`: at level 3 its mirror, where it has one,
 // else its pawn (player->mo), as levels 1 and 2 keep; NULL for none.
 AActor* DrawnPlayerActor(int player);
-// [Kaori-Chani] What a move command tells the server of the tics the last fill drew the players on,
-// back from the command's own `echoTic`; nothing below level 3 and before a fill.
+// [Kaori-Chani] What a move command tells the server of the tics the last frame shown before it
+// drew the players on, back from the command's own `echoTic`; nothing below level 3 or before one.
 // [Kaori-Chani] And how far before the command that frame was, within the `ownReach` steps the
 // shooter's own places go back.
 SnapDrawnTold DrawnTics(int echoTic, int ownReach);

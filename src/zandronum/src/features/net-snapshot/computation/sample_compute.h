@@ -235,6 +235,10 @@ int ComputeTicBucket(int tics);
 // [Doruk-Aksoy] The velocity a client keeps for one axis of a pose: its own exact one while that rounds to the wire's quarter-unit step, else the wire's.
 fixed_t ComputeHeldVelocity(fixed_t held, fixed_t wire);
 
+// [Kaori-Chani] The same for a player's pawn, but none at once where the wire has none, as the pawn
+// a client watches ticks, and what it held on to would move it.
+fixed_t ComputePawnVelocity(fixed_t held, fixed_t wire);
+
 // [Kaori-Chani] A ghost's place on its recorded path on record tic `tic`: between the two positions
 // about it, past the newest along its velocity, before the oldest back along that one's (c44d16).
 bool ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixed_t& x, fixed_t& y, fixed_t& z);

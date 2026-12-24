@@ -405,6 +405,8 @@ The sampler (`computation/sample_compute.h`):
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
   keeps its exact one, from the legacy spawn command or at level 3 the enter's remainders, while
   that rounds to the record's quarter-unit step, and otherwise takes the step's.
+- `ComputePawnVelocity`: the same for a remote player's own actor, but none at once where the record
+  has none, as a watched one ticks and would creep on by the eighth of a unit it kept.
 
 Which map a stream belongs to (`computation/join_compute.h`):
 - `ComputeMapStampAhead`: how many map loads a stamp is past the joined map's, -128 to 127 through

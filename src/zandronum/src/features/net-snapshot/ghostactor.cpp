@@ -3239,6 +3239,8 @@ static unsigned int g_evPhaseForced = 0;
 // last happened on.
 static unsigned int g_realPosed = 0;
 static int g_realPoseTic = -1;
+// [Kaori-Chani] The players whose pawn holds a velocity from their ghost, to stop once it is gone.
+static BYTE g_pawnMoving[MAXPLAYERS];
 // The same populations by render tier.
 static unsigned int g_animTierOk[3] = { 0, 0, 0 };
 static unsigned int g_animTierMiss[3] = { 0, 0, 0 };
@@ -5375,6 +5377,39 @@ static const APlayerPawn* ghost_PlayerPawn(int player, const AActor* pMirror)
 		return NULL;
 	const APlayerPawn* const pPawn = players[player].mo;
 	return (pPawn != pMirror) ? pPawn : NULL;
+}
+
+// [Kaori-Chani] A remote player's crouch as the wire tells it, assigned rather than integrated,
+// with the view height P_CrouchMove would leave a living one's pawn; returns the factor.
+static fixed_t ghost_TakeCrouch(player_t& player, const APlayerPawn* pPawn, WORD misc)
+{
+	const fixed_t factor = (fixed_t)CrouchFromWire(
+		(WORD)((misc & SNAPMISC_CROUCH_MASK) >> SNAPMISC_CROUCH_SHIFT),
+		(int)FRACUNIT);	// [Kaori-Chani] the raw unit, as the codec wants
+	player.crouchfactor = factor;
+	if ((pPawn == NULL) || (player.playerstate != PST_LIVE))
+		return factor;
+	const fixed_t view = FixedMul(pPawn->ViewHeight, factor);
+	// [Kaori-Chani] Only where it changed, as a landing's dip moves the view height too.
+	if (player.crouchviewdelta != view - pPawn->ViewHeight)
+	{
+		player.viewheight = view;
+		player.crouchviewdelta = view - pPawn->ViewHeight;
+	}
+	return factor;
+}
+
+// [Kaori-Chani] A player's pawn's velocity from its ghost's pose, or none once the ghost is gone,
+// where a watched pawn, which ticks, would go on by the last it was given.
+static void ghost_TakePawnVelocity(unsigned int pl, AActor* pPawn, const SnapGhostPose* pPose)
+{
+	if ((pPose == NULL) && (g_pawnMoving[pl] == 0))
+		return;
+	const fixed_t none = 0;
+	pPawn->velx = ComputePawnVelocity(pPawn->velx, (pPose != NULL) ? pPose->vx : none);
+	pPawn->vely = ComputePawnVelocity(pPawn->vely, (pPose != NULL) ? pPose->vy : none);
+	pPawn->velz = ComputePawnVelocity(pPawn->velz, (pPose != NULL) ? pPose->vz : none);
+	g_pawnMoving[pl] = (pPose != NULL) ? 1 : 0;
 }
 
 // [Kaori-Chani] A mirror's size through SetSize, a non-player's the class's plus the wire's when
@@ -8943,12 +8978,9 @@ void zx::netsnapshot::GhostFrame()
 			const int crouchPlayer = MirrorPlayerNum(pActor);
 			if ((crouchPlayer >= 0) && (crouchPlayer < MAXPLAYERS))
 			{
-				const fixed_t cf = (fixed_t)CrouchFromWire(
-					(WORD)((pose.misc & SNAPMISC_CROUCH_MASK) >> SNAPMISC_CROUCH_SHIFT),
-					(int)FRACUNIT);	// [Kaori-Chani] the raw unit, as the codec wants
-				players[crouchPlayer].crouchfactor = cf;
 				// [Kaori-Chani] From the legacy pawn's standing height, which SetThingSize keeps.
 				const APlayerPawn* const pPawn = ghost_PlayerPawn(crouchPlayer, pActor);
+				const fixed_t cf = ghost_TakeCrouch(players[crouchPlayer], pPawn, pose.misc);
 				pActor->height = FixedMul((pPawn != NULL) ? pPawn->FullHeight
 					: pActor->GetDefault()->height, cf);
 			}
@@ -9010,10 +9042,18 @@ void zx::netsnapshot::GhostFrame()
 				continue;
 
 			SnapGhostPose rpose;
+			APlayerPawn * const pReal = players[pl].mo;
 			if (SampleGhost(rid, renderMS, rpose) == false)
+			{
+				ghost_TakePawnVelocity(pl, pReal, NULL);
 				continue;
+			}
 
-			AActor * const pReal = players[pl].mo;
+			// [Kaori-Chani] A watched pawn moves by it within its tic, as legacy's did, then stands
+			// here again, so its drawn steps are the samples' alone.
+			ghost_TakePawnVelocity(pl, pReal, &rpose);
+			// [Kaori-Chani] And a watched player has no mirror, whose visit takes the others'.
+			ghost_TakeCrouch(players[pl], pReal, rpose.misc);
 			// [Doruk-Aksoy] Turned even when it stands still: a player who reconnected and never moved kept the facing they joined with (netonetime).
 			pReal->angle = rpose.angle;
 			if ((pReal->x == rpose.x) && (pReal->y == rpose.y) && (pReal->z == rpose.z))

@@ -735,6 +735,18 @@ TEST(SnapSample, HeldVelocityTakesTheWiresOnceTheStepMoves)
 	EXPECT_EQ(ComputeHeldVelocity(fixed_t::FromRaw(0), DequantVel(1)), DequantVel(1));
 }
 
+// [Kaori-Chani] A legacy command's exact velocity is kept as above, but a stop is a stop, where the
+// rule above would leave a pawn the last eighth of a unit its friction hadn't taken.
+TEST(SnapSample, PawnVelocityStopsWithTheWire)
+{
+	const fixed_t exact = fixed_t::FromRaw(90112);
+	const fixed_t left = fixed_t::FromRaw(6000);
+	EXPECT_EQ(ComputePawnVelocity(exact, DequantVel(QuantVel(exact))), exact);
+	EXPECT_EQ(ComputePawnVelocity(exact, DequantVel(33)), DequantVel(33));
+	EXPECT_EQ(ComputeHeldVelocity(left, DequantVel(0)), left);
+	EXPECT_EQ(ComputePawnVelocity(left, DequantVel(0)), fixed_t::FromRaw(0));
+}
+
 // [Doruk-Aksoy] Three records a conveyor carried a thing through, a unit a tic east, the newest at tic 102 arriving at 1100.
 static void sampletest_Carried(SnapGhostSample* h, SnapSampleGhost& g)
 {

@@ -1,0 +1,201 @@
+// [Kaori-Chani] What an observer's client holds of another player's own actor, which its scripts
+// and the watching camera read: exit 0 when a running, stopping, then crouching player has the
+// server's speed, height and view height there, watched or not, and a stop is a stop.
+//
+// usage:  node scenarios/netpawnfollow.mjs
+import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
+import { acsScripts, callFunc, callSpecial, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
+import { SPECIAL } from "../src/doomnums.mjs";
+import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
+import * as cap from "../src/capture.mjs";
+import { result, repliesEachTic } from "../src/netacs.mjs";
+import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+
+export const PLAYER_TID = 41, GET_VIEW_HEIGHT = 14, VIEW_SCRIPT = 2, TAG = "ZXVIEW ";
+// [Kaori-Chani] DoomPlayer's own height and view height, which crouching scales alike.
+export const HEIGHT = 56, VIEW_HEIGHT = 41;
+export const LENGTH = 4096;
+// [Kaori-Chani] The tics before a run's reads, and the tics each stage reads; the stop is read from
+// the release, its last REST_READS tics after the server's player came to rest.
+export const LEAD_TICS = 35, RUN_READS = 40, STOP_READS = 90, REST_READS = 10, POSE_READS = 4;
+// [Kaori-Chani] A client's speed may sit a tic's friction and the wire's step off the server's, and
+// a height half the wire's crouch step.
+export const SPEED_SHARE = 0.15, SPEED_SLACK = 0.25, HEIGHT_SLACK = 1;
+// [Kaori-Chani] A drawn step this far off the server's usual is uneven, past what whole-unit
+// positions round by, and the share of them a clean link may have.
+export const UNEVEN_BY = 2, MAX_UNEVEN = 0.25;
+
+const fixed = (v) => v / 65536;
+
+export function buildPawnFollowPk3() {
+  const m = new UdmfMap();
+  m.room(0, 0, 512, LENGTH, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
+    textureceiling: "CEIL3_5", lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.thing({ x: 192, y: 64, angle: 90, type: 1 });
+  m.thing({ x: 320, y: 64, angle: 90, type: 2 });
+  // [Kaori-Chani] Script 1 names the player, and 2, on the client that pukes it, logs the view
+  // height it reads by that name.
+  const scripts = [
+    { number: 1, type: SCRIPT.ENTER,
+      code: [...callSpecial(SPECIAL.Thing_ChangeTID, [0, PLAYER_TID]), PCD.TERMINATE] },
+    { number: VIEW_SCRIPT, type: SCRIPT.CLOSED, flags: SCRIPTF.CLIENTSIDE | SCRIPTF.NET,
+      code: [PCD.BEGINPRINT, PCD.PUSHNUMBER, 0, PCD.PRINTSTRING,
+        ...callFunc(GET_VIEW_HEIGHT, [PLAYER_TID]), PCD.PRINTNUMBER, PCD.ENDLOG, PCD.TERMINATE] },
+  ];
+  return pk3([{ name: "maps/MAP01.wad",
+    data: wad(mapLumps("MAP01", m, { behavior: acsScripts(scripts, [TAG]) })) }]);
+}
+
+// [Kaori-Chani] The view height a puke logged, or null.
+export function viewOf(text) {
+  const m = new RegExp(`${TAG}(-?\\d+)`).exec(String(text));
+  return m ? fixed(Number(m[1])) : null;
+}
+
+// [Kaori-Chani] The player's own actor on each tic read, never its mirror, with whether one stood.
+export function pawnsOf(reads, player) {
+  return reads.flatMap(({ tic, replies: [reply] }) => {
+    const mine = (reply?.actors || []).filter((r) => r.player === player);
+    const pawn = mine.find((r) => !r.mirror);
+    return pawn ? [{ tic, x: pawn.x, y: pawn.y, px: pawn.px, py: pawn.py, hgt: pawn.hgt,
+      v: [pawn.vx, pawn.vy, pawn.vz], mirror: mine.some((r) => r.mirror) }] : [];
+  });
+}
+
+export function median(v) {
+  const s = [...v].sort((a, b) => a - b);
+  return s.length ? s[Math.floor(s.length / 2)] : 0;
+}
+
+const speedOf = (p) => Math.hypot(p.v[0], p.v[1]);
+
+// [Kaori-Chani] The steps north between tics read in a row, those off `usual`, those back south,
+// and the tics a frame's blend didn't start from where the last one ended.
+export function stepFigures(pawns, usual) {
+  const f = { steps: 0, uneven: 0, back: 0, broken: 0 };
+  for (let i = 1; i < pawns.length; i++) {
+    const was = pawns[i - 1], p = pawns[i];
+    if (p.tic - was.tic !== 1) continue;
+    const step = p.y - was.y;
+    f.steps++;
+    if (Math.abs(step - usual) > UNEVEN_BY) f.uneven++;
+    if (step < -0.01) f.back++;
+    if (Math.hypot(p.px - was.x, p.py - was.y) > 0.01) f.broken++;
+  }
+  return f;
+}
+
+const invalid = (f) => `${f}, so the fixture is invalid`;
+
+// [Kaori-Chani] A run's faults, and the server's usual speed: the pawn's speed there, and the
+// steps it was drawn by where it is what a clean link's watcher sees.
+export function runFaults(server, observer, { even = false } = {}) {
+  const want = median(server.map(speedOf)), got = median(observer.map(speedOf));
+  if (server.length < RUN_READS / 2)
+    return [invalid(`the server was read on ${server.length} tics`)];
+  if (observer.length < RUN_READS / 2)
+    return [invalid(`the observer was read on ${observer.length} tics`)];
+  if (want < 4) return [invalid(`the server's player ran at ${want.toFixed(2)}`)];
+  const faults = [];
+  if (Math.abs(got - want) > want * SPEED_SHARE + SPEED_SLACK)
+    faults.push(`running, the pawn's speed is ${got.toFixed(2)}, the server's ${want.toFixed(2)}`);
+  const f = stepFigures(observer, stepOf(server));
+  if (even && f.uneven > f.steps * MAX_UNEVEN)
+    faults.push(`running, ${f.uneven} of ${f.steps} drawn steps are uneven`);
+  return faults;
+}
+
+// [Kaori-Chani] The server's usual step a tic.
+export const stepOf = (pawns) => median(pawns.slice(1).map((p, i) =>
+  (p.y - pawns[i].y) / (p.tic - pawns[i].tic)));
+
+// [Kaori-Chani] A stop's faults, over the last tics read: no speed at all, and no step.
+export function stopFaults(server, observer) {
+  const [s, o] = [server, observer].map((p) => p.slice(-REST_READS));
+  if (s.length < REST_READS || o.length < REST_READS)
+    return [invalid(`the stop was read on ${s.length} and ${o.length} tics`)];
+  if (s.some((p) => p.v.some((v) => v !== 0)))
+    return [invalid("the server's player never stopped")];
+  const faults = [];
+  const moving = o.filter((p) => p.v.some((v) => v !== 0));
+  if (moving.length)
+    faults.push(`stopped, the pawn still has speed ${speedOf(moving.at(-1)).toFixed(3)}`);
+  if (o.some((p) => p.x !== o[0].x || p.y !== o[0].y)) faults.push("stopped, the pawn still moves");
+  return faults;
+}
+
+// [Kaori-Chani] A crouch's or a stand's faults, `scale` the share of its height the player keeps.
+export function poseFaults(name, scale, server, observer, view) {
+  const want = server.at(-1)?.hgt, got = observer.at(-1)?.hgt;
+  if (want === undefined || got === undefined) return [invalid(`${name}, the player wasn't read`)];
+  if (Math.abs(want - HEIGHT * scale) > 0.01)
+    return [invalid(`${name}, the server's player is ${want} high`)];
+  const faults = [];
+  if (Math.abs(got - want) > HEIGHT_SLACK)
+    faults.push(`${name}, the pawn is ${got.toFixed(2)} high, the server's ${want}`);
+  if (view === null) faults.push(`${name}, the script logged no view height`);
+  else if (Math.abs(view - VIEW_HEIGHT * scale) > HEIGHT_SLACK)
+    faults.push(`${name}, a script reads the view height ${view.toFixed(2)}, not `
+      + `${VIEW_HEIGHT * scale}`);
+  return faults;
+}
+
+export const stepText = (f) => `${f.uneven}/${f.steps} uneven, ${f.back} back, ${f.broken} broken`;
+
+export async function judgeNetplay(set, label, { config }, deps = {}) {
+  const { exec = cap.exec, waitTics = cap.waitTics, readEachTic = repliesEachTic } = deps;
+  const sc = set.server.c;
+  const player = set.clients.find((m) => m.role === "player");
+  const observer = set.clients.find((m) => m.role === "observer");
+  const level3 = config.serverCvars.fua_snap_nolegacy === 3;
+  const faults = [], lines = [];
+  const read = async (tics) => (await Promise.all([sc, observer.c].map((c) =>
+    readEachTic(c, tics, [["world.actors", { players: true, mirrors: true }]]))))
+    .map((reads) => pawnsOf(reads, player.player));
+  const key = (name) => exec(player.c, name, { quietMs: 60 });
+  const viewHeight = async () => viewOf(await exec(observer.c, `puke ${VIEW_SCRIPT}`));
+  await waitTics(sc, LEAD_TICS);
+  for (const watched of [false, true]) {
+    const say = (list) => faults.push(...list.map((f) =>
+      `${watched ? "watched" : "not watched"}: ${f}`));
+    if (watched) {
+      await exec(observer.c, "spynext");
+      await waitTics(sc, LEAD_TICS);
+    }
+    await key("+forward");
+    await waitTics(sc, LEAD_TICS);
+    const run = await read(RUN_READS);
+    // [Kaori-Chani] At level 3 a client keeps a mirror of every player but the one it watches.
+    if (level3 && run[1].some((p) => p.mirror === watched))
+      say([invalid(watched ? "the observer isn't watching the player" : "it drew no mirror")]);
+    say(runFaults(...run, { even: watched && !config.jitter }));
+    await key("-forward");
+    const stop = await read(STOP_READS);
+    say(stopFaults(...stop));
+    const usual = stepOf(run[0]);
+    lines.push(`${watched ? "watched" : "not watched"} the pawn's steps ran `
+      + `${stepText(stepFigures(run[1], usual))}, and ${stepFigures(stop[1], usual).back} back `
+      + "at the stop");
+    for (const [name, keys, scale] of [["crouched", "+crouch", 0.5], ["standing", "-crouch", 1]]) {
+      await key(keys);
+      await waitTics(sc, LEAD_TICS);
+      say(poseFaults(name, scale, ...await read(POSE_READS), await viewHeight()));
+    }
+  }
+  const r = result(label, faults, "the pawn runs, stops and crouches as the server's does");
+  return { ...r, line: `${r.line}; ${lines.join("; ")}` };
+}
+
+// [Kaori-Chani] Legacy, whose MovePlayer sets all of it, is the control; level 3 on a LAN and with
+// the observer's link jittered, whose steps are only reported.
+export const JITTER_MS = 60;
+const seats = { players: 1, observers: 1, clientCvars: { cl_run: 0 } };
+const level3Cvars = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
+export const CONFIGS = [
+  { name: "legacy", ...seats, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "snap3", ...seats, serverCvars: level3Cvars },
+  { name: "snap3jitter", ...seats, jitter: `0,${JITTER_MS}`, serverCvars: level3Cvars },
+];
+
+runScenarioIfMain(import.meta.url, () => ({ name: "netpawnfollow", wad: buildPawnFollowPk3(),
+  maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

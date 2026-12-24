@@ -42,7 +42,11 @@ Two players never get a mirror (`ghost_ExcludedPlayer`): the local player, whose
 the real pawn, and whoever is being viewed through, whose real actor the camera already hides. A
 player who becomes excluded loses his mirror, and his own actor is shown again. Every remote
 player's own actor is still moved to its ghost's pose once a gametic (`CLIENT_MoveThing`), since
-`players[].mo` is what everything else reads.
+`players[].mo` is what everything else reads. It takes the ghost's velocity there too
+(`ComputePawnVelocity`), none once the server's player stands still or the ghost is gone, and the
+player the wire's crouch with the view height that goes with it (`ghost_TakeCrouch`), as legacy's
+`MovePlayer` set them. A watched pawn ticks, so it moves by that velocity within its tic and stands
+at its ghost's place again before the frame draws.
 
 ## Hiding the legacy copy
 
@@ -1536,6 +1540,10 @@ floor the observer drew them, how many of its steps were uneven and how many wen
 server's. `tools/fuactl/scenarios/netweaponframes.mjs` has the observer watch a player hold fire
 through states of 1, 2, 4 and 7 tics, and gives how many of each were held their own length, never
 shown or off by two tics or more, on a clean and a jittered link.
+The lane `tools/fuactl/scenarios/netpawnfollow.mjs` has a player run, stop and crouch before an
+observer who first doesn't watch them, then does: the player's own actor on the observer's client
+must have the server's speed, none at all once they stop, the server's height, and the view height
+a client's script reads (`GetActorViewHeight`), and a watched one's drawn steps must stay even.
 The ten units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
