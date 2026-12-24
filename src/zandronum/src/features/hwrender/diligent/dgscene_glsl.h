@@ -112,9 +112,13 @@ static const char *kSceneVSCommon =
 	"    vGlowBottom = pd.glowBottom;\n"
 	"    vec2 glowDist = vec2(-((pd.glowTopPlane.w + pd.glowTopPlane.x * aPos.x + pd.glowTopPlane.y * aPos.z) * pd.glowTopPlane.z) - aPos.y,\n"
 	"                         aPos.y + ((pd.glowBottomPlane.w + pd.glowBottomPlane.x * aPos.x + pd.glowBottomPlane.y * aPos.z) * pd.glowBottomPlane.z));\n"
-	// [Doruk-Aksoy] ComputeGradientFraction, line for line: main.vp's gradientdist.z at each corner, interpolated as UZDoom's is, so a sloped wall's gradient bends where UZDoom's does.
-	"    float glowSpan = glowDist.x + glowDist.y;\n"
-	"    vGlowDist = vec3(glowDist, clamp(glowSpan > 0.0 ? glowDist.x / glowSpan : 0.0, 0.0, 1.0));\n"
+	"    vGlowDist = vec3(glowDist, 0.0);\n"
+	// [Doruk-Aksoy] ComputeGradientFraction, line for line, only for a gradient (tint -2): main.vp's gradientdist.z at each corner from the planes BakeWallColors put in the flood terms (ComputePlaneHeightTerms).
+	"    if (pd.tint.a < -1.5) {\n"
+	"        vec3 at = vec3(aPos.x, aPos.z, 1.0);\n"
+	"        float below = dot(pd.floodU.xyz, at) - aPos.y, span = below + aPos.y - dot(pd.floodV.xyz, at);\n"
+	"        vGlowDist.z = clamp(span > 0.0 ? below / span : 0.0, 0.0, 1.0);\n"
+	"    }\n"
 	"    vec4 clip = uMVP * vec4(aPos, 1.0);\n"
 	// [rc4l] A stacked view draws only what GL's walk through it drew, subsector for a flat and sidedef for a wall (ComputeMarkStackVisible); any other piece's triangle goes off screen whole.
 	"    int stackSlot = int(uFrame.y + 0.5) - 1;\n"
