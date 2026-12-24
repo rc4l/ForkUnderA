@@ -14,7 +14,8 @@
 #include "features/hwrender/computation/retiredbindings_compute.h"   // [Doruk-Aksoy] RetiredBindings
 #include "features/hwrender/computation/resourcestate_compute.h"   // [Doruk-Aksoy] ComputeBufferReadState
 #include "features/hwrender/computation/levelbindings_compute.h"   // [Doruk-Aksoy] the level's buffers on each binding
-#include "features/levelmesh/flatmesh.h"   // [Doruk-Aksoy] FlatHeights, how many flats the height table holds
+#include "features/levelmesh/flatmesh.h"   // [Doruk-Aksoy] LevelLifts, how many entries the lift table holds
+#include "features/levelmesh/computation/lift_compute.h"
 #include "features/hwrender/computation/shaderbatch_compute.h"   // [Doruk-Aksoy] ComputeUserShadersSettled
 #include "features/hwrender/computation/glwarm_compute.h"   // [Doruk-Aksoy] a launch's GL programs linked by helper processes
 #include "features/hwrender/computation/shaderjob_compute.h"   // [Doruk-Aksoy] ComputeAsksToTake
@@ -1162,7 +1163,7 @@ static unsigned g_heldFrame = 0;
 // [Doruk-Aksoy] The level's buffers as they are now, by LevelBuffer, null for one not made yet.
 static void CurrentLevelBuffers(Diligent::IDeviceObject *(&views)[zx::hwrender::kLevelBuffers])
 {
-	Diligent::IBuffer *const bufs[zx::hwrender::kLevelBuffers] = { g_scene.pieceBuf, g_scene.stackVisBuf, g_scene.dynDataBuf, g_scene.modelGeoBuf, g_scene.sectorLightBuf, g_scene.flatHeightBuf };
+	Diligent::IBuffer *const bufs[zx::hwrender::kLevelBuffers] = { g_scene.pieceBuf, g_scene.stackVisBuf, g_scene.dynDataBuf, g_scene.modelGeoBuf, g_scene.sectorLightBuf, g_scene.liftBuf };
 	for (int b = 0; b < zx::hwrender::kLevelBuffers; b++) views[b] = bufs[b] ? bufs[b]->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE) : NULL;
 }
 
@@ -2146,16 +2147,15 @@ static bool EnsureLevelBuffers(FString &err, bool &replaced)
 		g_scene.sectorLightCapacity = sectorsHeld;
 		replaced = true;
 	}
-	// [Doruk-Aksoy] The flat heights at a quarter past the level's flats, which EnsureDynamicRecords grows as more are baked.
-	int flats = 0;
-	zx::levelmesh::FlatHeights(flats);
-	if (!g_scene.flatHeightBuf || (unsigned)flats > g_scene.flatHeightCapacity)
+	// [Doruk-Aksoy] The lift table at a quarter past the entries taken, which EnsureDynamicRecords grows as more are taken.
+	const unsigned lifts = (unsigned)(zx::levelmesh::LevelLifts().values.size() / zx::levelmesh::kLiftFloats);
+	if (!g_scene.liftBuf || lifts > g_scene.liftCapacity)
 	{
-		const unsigned held = zx::hwrender::ComputeLevelTableCapacity(flats);
-		g_scene.flatHeightBuf.Release();
-		if (!CreateStructuredBuffer("fua flat heights", 4, held, NULL, g_scene.flatHeightBuf)) { err = "flat height buffer creation failed"; return false; }
-		g_scene.flatHeightCapacity = held;
-		g_scene.flatHeightsSent = false;
+		const unsigned held = zx::hwrender::ComputeLevelTableCapacity((int)lifts);
+		g_scene.liftBuf.Release();
+		if (!CreateStructuredBuffer("fua lifts", 4, held * zx::levelmesh::kLiftFloats, NULL, g_scene.liftBuf)) { err = "lift buffer creation failed"; return false; }
+		g_scene.liftCapacity = held;
+		g_scene.liftsSent = false;
 		replaced = true;
 	}
 	// [rc4l] The dynamic stream's words at the most a frame has wanted, which EnsureDynamicRecords grows.

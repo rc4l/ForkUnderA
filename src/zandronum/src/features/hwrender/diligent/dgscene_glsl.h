@@ -184,14 +184,23 @@ static const std::string kSceneVS = std::string(
 	"layout(location = 0) in vec3 inPos;\n"
 	"layout(location = 1) in vec2 inUV;\n"
 	"layout(location = 2) in float inPiece;\n") + kSceneVSCommon +
-	// [Doruk-Aksoy] Each flat's height now, by the entry its record names in user.y plus one, which lifts its vertices from the height in user.z they were baked at (StoreFlat).
-	"layout(std430, binding = 16) readonly buffer FlatHeights { float h[]; } FlatHeightsIn;\n"
+	// [Doruk-Aksoy] A lifted flat's or wall's entry, named by its record's user.y plus one, moves its baked vertices from the span they were baked over to the span now and its v with them, as ComputeLiftedY and ComputeLiftedV do.
+	"layout(std430, binding = 16) readonly buffer Lifts { float l[]; } LiftsIn;\n"
 	"void main() {\n"
 	"    PieceData pd = PiecesIn.pieces[int(inPiece + 0.5)];\n"
 	"    vec3 p = inPos;\n"
-	"    int f = int(pd.user.y + 0.5) - 1;\n"
-	"    if (f >= 0 && f < int(FlatHeightsIn.h.length())) p.y += FlatHeightsIn.h[f] - pd.user.z;\n"
-	"    fuaSceneVertex(pd, p, inUV);\n"
+	"    vec2 uv = inUV;\n"
+	"    int f = (int(pd.user.y + 0.5) - 1) * 6;\n"
+	"    if (f >= 0 && f + 5 < int(LiftsIn.l.length())) {\n"
+	"        float bb = LiftsIn.l[f], bt = LiftsIn.l[f + 1], nb = LiftsIn.l[f + 2], nt = LiftsIn.l[f + 3];\n"
+	"        if (nb != bb || nt != bt) {\n"
+	"            float span = bt - bb, y = p.y;\n"
+	"            float ny = span <= 0.0 ? nb + (y - bb) : (y >= bt ? nt : (y <= bb ? nb : nb + (y - bb) * ((nt - nb) / span)));\n"
+	"            uv.y += LiftsIn.l[f + 4] - LiftsIn.l[f + 5] * (ny - y);\n"
+	"            p.y = ny;\n"
+	"        }\n"
+	"    }\n"
+	"    fuaSceneVertex(pd, p, uv);\n"
 	"}\n";
 
 // [rc4l] The dynamic stream's vertex shader: each vertex a 32-bit reference, to a corner of a packed sprite (ComputeSpritePack) or to a general vertex, both in the frame's dynamic words (ComputeSpriteRef, ComputeGeneralRef).
