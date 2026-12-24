@@ -10,6 +10,7 @@ import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { result, repliesEachTic } from "../src/netacs.mjs";
 import { atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { nameByNumber, numberFaults } from "./netpawnfollow.mjs";
 
 export const PLAYER_TID = 41, LIFT_TAG = 7, APROP_GRAVITY = 15;
 export const FLOOR = 8, HOVER = 32.5, HALF_FLOOR = 8.5, RISE = 0.5;
@@ -97,7 +98,7 @@ export function buildHeightMap() {
 
 export function buildPlayerHeightPk3() {
   const enter = { number: 1, type: SCRIPT.ENTER,
-    code: [...callSpecial(SPECIAL.Thing_ChangeTID, [0, PLAYER_TID]), PCD.TERMINATE] };
+    code: nameByNumber(PLAYER_TID) };
   const scripts = STAGES.map((s, i) => ({ number: stageScript(i), type: SCRIPT.CLOSED,
     code: stageCode(s) }));
   return pk3([{ name: "maps/MAP01.wad",
@@ -188,7 +189,7 @@ export async function judgeNetplay(set, label, { config }) {
   const mover = set.clients.find((m) => m.role === "player");
   const observer = set.clients.find((m) => m.role === "observer");
   const { lift } = buildHeightMap();
-  const faults = [], lines = [];
+  const faults = numberFaults(mover), lines = [];
   await cap.waitTics(sc, 35);
   for (const [i, stage] of STAGES.entries()) {
     await cap.exec(sc, `puke ${stageScript(i)}`, { quietMs: 60 });

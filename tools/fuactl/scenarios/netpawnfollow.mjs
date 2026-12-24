@@ -4,7 +4,7 @@
 //
 // usage:  node scenarios/netpawnfollow.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, callFunc, callSpecial, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
+import { acsScripts, callFunc, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
@@ -26,6 +26,15 @@ export const SPEED_SHARE = 0.15, SPEED_SLACK = 0.25, HEIGHT_SLACK = 1;
 export const UNEVEN_BY = 2, MAX_UNEVEN = 0.25;
 
 const fixed = (v) => v / 65536;
+const invalid = (f) => `${f}, so the fixture is invalid`;
+
+// [Kaori-Chani] An ENTER script's code, giving each player the TID `first` on by their number.
+export const nameByNumber = (first) => [PCD.PUSHNUMBER, 0, PCD.PLAYERNUMBER, PCD.PUSHNUMBER, first,
+  PCD.ADD, PCD.LSPEC1 + 1, SPECIAL.Thing_ChangeTID, PCD.TERMINATE];
+
+// [Kaori-Chani] What is wrong where the player the scripts name first isn't the one judged.
+export const numberFaults = (player) => (player.player === 0 ? []
+  : [invalid(`the player is number ${player.player}, not the 0 the scripts name`)]);
 
 export function buildPawnFollowPk3() {
   const m = new UdmfMap();
@@ -33,11 +42,11 @@ export function buildPawnFollowPk3() {
     textureceiling: "CEIL3_5", lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: 192, y: 64, angle: 90, type: 1 });
   m.thing({ x: 320, y: 64, angle: 90, type: 2 });
-  // [Kaori-Chani] Script 1 names the player, and 2, on the client that pukes it, logs the view
-  // height it reads by that name.
+  // [Kaori-Chani] Script 1 names each player by their number, the observer being one, and 2, on
+  // the client that pukes it, logs the view height it reads by player 0's name.
   const scripts = [
     { number: 1, type: SCRIPT.ENTER,
-      code: [...callSpecial(SPECIAL.Thing_ChangeTID, [0, PLAYER_TID]), PCD.TERMINATE] },
+      code: nameByNumber(PLAYER_TID) },
     { number: VIEW_SCRIPT, type: SCRIPT.CLOSED, flags: SCRIPTF.CLIENTSIDE | SCRIPTF.NET,
       code: [PCD.BEGINPRINT, PCD.PUSHNUMBER, 0, PCD.PRINTSTRING,
         ...callFunc(GET_VIEW_HEIGHT, [PLAYER_TID]), PCD.PRINTNUMBER, PCD.ENDLOG, PCD.TERMINATE] },
@@ -84,8 +93,6 @@ export function stepFigures(pawns, usual) {
   }
   return f;
 }
-
-const invalid = (f) => `${f}, so the fixture is invalid`;
 
 // [Kaori-Chani] A run's faults, and the server's usual speed: the pawn's speed there, and the
 // steps it was drawn by where it is what a clean link's watcher sees.
@@ -148,7 +155,7 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
   const player = set.clients.find((m) => m.role === "player");
   const observer = set.clients.find((m) => m.role === "observer");
   const level3 = atLevel3(config);
-  const faults = [], lines = [];
+  const faults = numberFaults(player), lines = [];
   const read = async (tics) => (await Promise.all([sc, observer.c].map((c) =>
     readEachTic(c, tics, [["world.actors", { players: true, mirrors: true }]]))))
     .map((reads) => pawnsOf(reads, player.player));

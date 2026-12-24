@@ -2,9 +2,11 @@
 // server and observer, right and as a pawn with no velocity or crouch has it.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { PCD } from "../src/acs.mjs";
 import { CONFIGS, HEIGHT, VIEW_HEIGHT, RUN_READS, STOP_READS, REST_READS, TAG, JITTER_MS,
   buildPawnFollowPk3, viewOf, pawnsOf, median, stepOf, stepFigures, runFaults, stopFaults,
-  poseFaults, stepText, judgeNetplay } from "../scenarios/netpawnfollow.mjs";
+  poseFaults, stepText, judgeNetplay, nameByNumber, numberFaults,
+  PLAYER_TID } from "../scenarios/netpawnfollow.mjs";
 
 const run = (n, speed, { step = speed, v = speed } = {}) => Array.from({ length: n }, (_, i) =>
   ({ tic: 10 + i, x: 0, y: i * step, px: 0, py: Math.max(0, i - 1) * step, hgt: HEIGHT,
@@ -15,6 +17,14 @@ test("the fixture builds, and a logged view height is read in units", () => {
   assert.ok(buildPawnFollowPk3().length > 0);
   assert.equal(viewOf(`\n${TAG}1343488\n`), 20.5);
   assert.equal(viewOf("nothing"), null);
+});
+
+test("each player has a name of their own, the judged one the first", () => {
+  const code = nameByNumber(PLAYER_TID);
+  assert.ok(code.includes(PCD.PLAYERNUMBER) && code.includes(PLAYER_TID));
+  assert.deepEqual(numberFaults({ player: 0 }), []);
+  assert.deepEqual(numberFaults({ player: 1 }),
+    bad("the player is number 1, not the 0 the scripts name"));
 });
 
 test("the pawn is read, never its mirror", () => {
