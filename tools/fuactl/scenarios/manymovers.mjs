@@ -5,7 +5,7 @@ import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
-import { acs0, callSpecial, PCD } from "../src/acs.mjs";
+import { acs0, callSpecial, PCD, AcsScript } from "../src/acs.mjs";
 import { parseConsoleJson } from "../src/telemetry.mjs";
 import { captureVulkan } from "../src/shot.mjs";
 import { decodePNG, boxDiffMax } from "../src/pngcore.mjs";
@@ -24,25 +24,29 @@ export const PICTURE_TOLERANCE = 3;
 export const PICTURE_BOX = [0, 0.1, 1, 0.88];
 // [Doruk-Aksoy] The first platform's sector, after the room's, and the floors between which it is well away from the height it was baked at.
 export const PLATFORM_SECTOR = 1, MID_TRAVEL = [16, 48];
-// [Doruk-Aksoy] Standing on a ledge above the platforms' tops, so their floors and red sides are in view.
-export const VANTAGE = { x: 128, y: 576, z: 160, angle: 0, pitch: 30 };
+// [Doruk-Aksoy] Standing on a low ledge, its eye under the uppers, so the platforms' red lowers, the uppers and the gaps between are in view.
+export const VANTAGE = { x: 272, y: 576, z: 32, angle: 0, pitch: 6 };
 // [Doruk-Aksoy] How long the paused frame waits for its lifted walls to settle, past the engine's quarter second.
 export const SETTLE_MS = 800;
+// [Doruk-Aksoy] The platforms' ceilings, which start moving once the floors have (CEILING_START tics on) and go between these by CEILING_TRAVEL, so the uppers take their lift entries in a bake that moved none of their vertices.
+export const CEILING = 128, CEILING_TRAVEL = 32, CEILING_START = 70;
 
-// [Doruk-Aksoy] A room with GRID x GRID platforms 64 high, each one tagged PLATFORM_TAG, which closed script 2 sets rising and falling to the room's floor and back, every other column's lowers pegged, and a ledge west of them for the player.
+// [Doruk-Aksoy] A room with GRID x GRID platforms 64 high under red uppers, each one tagged PLATFORM_TAG, which closed script 2 sets rising and falling to the room's floor and back and, a little later, their ceilings lowering and rising without end, every other column's lowers pegged, and a ledge west of them for the player.
 export function buildManyMoversWad() {
   const m = new UdmfMap();
   const room = m.room(0, 0, 1536, 1152, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
   for (let i = 0; i < GRID; i++)
     for (let j = 0; j < GRID; j++) {
       const x = 448 + i * 128, y = 64 + j * 128;
-      m.block(x, y, x + 96, y + 96, { ...ROOM, heightfloor: 64, texturefloor: "FLAT14", id: PLATFORM_TAG }, room,
-        () => ({ texturebottom: "REDWALL" }), () => ({}), () => (i % 2 ? { dontpegbottom: true } : {}));
+      m.block(x, y, x + 96, y + 96, { ...ROOM, heightfloor: 64, heightceiling: CEILING, texturefloor: "FLAT14", id: PLATFORM_TAG }, room,
+        () => ({ texturebottom: "REDWALL", texturetop: "REDWALL" }), () => ({}), () => (i % 2 ? { dontpegbottom: true } : {}));
     }
   m.block(32, 448, 288, 704, { ...ROOM, heightfloor: VANTAGE.z }, room, () => ({ texturebottom: "STARTAN2" }));
   m.thing({ x: VANTAGE.x, y: VANTAGE.y, angle: 0, type: 1 });
-  const start = [...callSpecial(SPECIAL.Plat_PerpetualRaise, [PLATFORM_TAG, 8, 4]), PCD.TERMINATE];
-  return wad(mapLumps("MAP01", m, { behavior: acs0(start, [], { open: false, number: START_SCRIPT }) }));
+  const start = new AcsScript().emit(...callSpecial(SPECIAL.Plat_PerpetualRaise, [PLATFORM_TAG, 8, 4]), PCD.DELAYDIRECT, CEILING_START).label("ceilings")
+    .emit(...callSpecial(SPECIAL.Ceiling_LowerByValue, [PLATFORM_TAG, 8, CEILING_TRAVEL]), PCD.DELAYDIRECT, CEILING_TRAVEL)
+    .emit(...callSpecial(SPECIAL.Ceiling_RaiseByValue, [PLATFORM_TAG, 8, CEILING_TRAVEL]), PCD.DELAYDIRECT, CEILING_TRAVEL).jump(PCD.GOTO, "ceilings");
+  return wad(mapLumps("MAP01", m, { behavior: acs0(start.words(), [], { open: false, number: START_SCRIPT }) }));
 }
 
 // [Doruk-Aksoy] Whether a platform's floor is mid-travel, so a lifted frame shows floors away from where they were baked.
