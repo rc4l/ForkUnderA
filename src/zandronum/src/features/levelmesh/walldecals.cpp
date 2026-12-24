@@ -10,6 +10,7 @@
 #include "features/levelmesh/pointlight.h"   // [rc4l] PointDynamicLight
 #include "features/viewsetup/viewsetup.h"   // [rc4l] SpritesTakeDynamicLight
 #include "features/sprites/computation/spritestyle_compute.h"   // [rc4l] ComputeSpriteBlendMode
+#include "features/udmf-keys/udmfcolors.h"   // [Doruk-Aksoy] ComputeModulateColor and the sector colour table
 
 #include "features/gamecopy/decals.h"   // [rc4l] the decals as the render copy holds them
 #include "actor.h"            // [rc4l] RF_*
@@ -106,8 +107,12 @@ void BuildDecal(const zx::gamecopy::DecalRecord *decal, side_t *side, const seg_
 	for (int i = 0; i < 4; i++) quad[i].Set(dv[i].x, dv[i].z, dv[i].y, dv[i].u, dv[i].v);
 	const FRenderStyle &style = decal->RenderStyle;
 	const bool redAlpha = (style.Flags & STYLEF_RedIsAlpha) != 0;
+	unsigned int color = redAlpha ? (unsigned int)decal->AlphaColor : 0xffffffu;
+	// [Doruk-Aksoy] features/udmf-keys: uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWDecal::DrawDecal's colour modulated by its wall's color_sprites, unless the view is fullbright.
+	const unsigned held = zx::udmfkeys::SectorSpecialColor(seg->frontsector, zx::udmfkeys::kColorSprites);
+	if (held != 0 && !gl_fixedcolormap) color = zx::udmfkeys::ComputeModulateColor(color, zx::udmfkeys::ComputeSpecialColor(held));
 	RegisterDecal(quad, mat, decal->Translation, zx::sprites::ComputeSpriteBlendMode(style.BlendOp, style.SrcAlpha, style.DestAlpha, FIXED2FLOAT(decal->Alpha)), FIXED2FLOAT(decal->Alpha),
-		light, rel, cm, redAlpha, redAlpha ? (unsigned int)decal->AlphaColor : 0xffffffu,
+		light, rel, cm, redAlpha, color,
 		(quad[0].x + quad[3].x) * 0.5f, (quad[0].z + quad[3].z) * 0.5f, (quad[0].y + quad[3].y) * 0.5f, lit ? dyn : NULL, onMirror);
 }
 
@@ -134,11 +139,13 @@ void BuildWallDecals(const int *sideList, int count)
 		if (!mirror && LineDrawsNoWall(seg)) continue;
 		const int onMirror = mirror ? int(seg->linedef - lines) : -1;
 		// [rc4l] Lit as the bake lit the wall, which bakes none it cannot light.
-		zx::surfaces::DerivedWallLight dl;
+		zx::surfaces::DerivedWallLight lights3[kSideParts];
 		FColormap partColormap;
-		if (!zx::surfaces::BuildDerivedWallLight(seg, dl, partColormap)) continue;
+		if (!zx::surfaces::BuildDerivedWallLights(seg, lights3, partColormap)) continue;
 		for (int part = 0; part < kWallParts; part++)
 		{
+			// [Doruk-Aksoy] Each part in its own UDMF light, as the bake lights it.
+			const zx::surfaces::DerivedWallLight &dl = lights3[ComputeWallPartSide(part)];
 			zx::surfaces::DerivedWallSpan d;
 			bool twoSidedMiddle;
 			if (!DerivedPart(seg, part, d, twoSidedMiddle, mirror) || d.flood) continue;
@@ -157,6 +164,7 @@ void BuildWallDecals(const int *sideList, int count)
 		}
 		// [rc4l] ...and on each face the back sector's 3D floors put on this side, which GL draws with the plain walls unless the slab is fog, blends, or its texture is masked.
 		FFFace faces[kMaxFFFaces];
+		const zx::surfaces::DerivedWallLight &dl = lights3[kSideTop];
 		const int nf = DerivedFFFaces(seg, dl, faces, kMaxFFFaces);
 		for (int fi = 0; fi < nf; fi++)
 		{

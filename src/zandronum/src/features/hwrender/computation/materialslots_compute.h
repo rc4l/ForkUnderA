@@ -80,8 +80,8 @@ void ComputeLayerPresenceRow(const bool (&present)[kLayerRowEntries], unsigned s
 // [Doruk-Aksoy] The line in the scene shaders that ShaderText replaces with ComputeLayerBindingsGlsl, or with nothing where the array carries the layers.
 #define FUA_LAYER_BINDINGS_MARKER "//FUA_LAYER_BINDINGS\n"
 
-// [Doruk-Aksoy] The first binding the scene stages leave free, where the row block goes and the layers' textures follow.
-enum { kLayerBindingsFirst = 16 };
+// [Doruk-Aksoy] The first binding the scene stages leave free past the flat heights (16), where the row block goes and the layers' textures follow.
+enum { kLayerBindingsFirst = 17 };
 
 // [Doruk-Aksoy] The uniform block holding a material's row where its layers are bound one by one.
 static const char kLayerRowBlock[] = "MaterialLayers";

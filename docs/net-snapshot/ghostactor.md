@@ -1110,6 +1110,21 @@ state pointer:
   real states (`ComputeMsReaches`); its behind walk counts no tics left in a state that names no
   jump (`StateJumpTargets`, `ComputeMsBehindTicsLeft`), which the server may have cut short by a
   call a mirror skips (`A_SetTics`).
+- `ComputeMsReachesBranching`, `ComputeMsBranchWalk`: the reach that also enters each target of a
+  synced `A_Jump` on the way, on the draw's tic, `SNAP_MS_BRANCH_DEPTH` draws deep. A stale wire's
+  hard resync keeps a mirror that walked on past the wire's ended state through such a draw
+  (`ms_WalkedOn`): a jumper past a long lead-in is on the branch round 0 drew, which the default
+  chain never names, and setting it back froze it until a later record skipped the rounds between
+  (netjumpdraw's snap3lag).
+- `ComputeMsDiesBefore`: whether a mirror's advance would walk past an `A_Die`
+  (`IsServerDeathState`), its state's own or a zero-tic one in the next state's chain. Only the
+  server dies of it, so the mirror holds that frame for the death's record: a lost datagram's
+  death arrives after the newest tic has moved past it, and the walk on drew the next round's
+  branch the dead server never took (netjumpdraw's kill lanes under loss).
+- `ComputeMsCouldDie`: whether that `A_Die` can kill the actor, so the hold applies: shootable or
+  vulnerable, health above 0 and not spectral. `P_DamageMobj` returns before `DMG_FORCED` for any
+  other, so the server's actor walks on, and a held mirror would get no record for up to
+  `SNAP_APPEAR_MAX_TICS` (netjumpdraw's undying lane).
 - `ComputeShadowVerdict`: the loop census's verdict on a shadow against the wire's state, exact,
   behind, ahead or off-chain, each chain walked `SNAP_SHADOW_WALK` steps by the caller's successor
   function. `ComputeShadowBucket`: the census's gap bucket. `ghost_ShadowScore` advances the shadow

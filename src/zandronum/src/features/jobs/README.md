@@ -48,6 +48,13 @@ The engine's one pool of worker threads, for work a frame splits across cores.
   that never came sooner, and a worker preempted mid-slice held up the whole frame.
 - Work behind the frames lowers itself instead (`LowerThisThread`, Windows only): Direct3D's GLDEFS shader
   workers (`features/hwrender`) give way to the frame, game and pool threads.
+- CPU masks (2026-12-23, dev and diagnostics only): `fua_jobs_cpus` keeps every pool worker, and
+  `fua_gamethread_cpus` the game thread, to the logical CPUs in a hex mask (`ComputeCpuMask`, empty or
+  malformed for the system's choice), read as each thread starts (`PinThisThread`, Windows only), so set them
+  at launch. They split what a threaded tic shares with the frames beside it. On Chillax MAP13 with Complex
+  Doom (Ryzen 9 3950X, uncapped), the game thread's playsim ran 1.17x the inline one's unpinned, 1.12x with the
+  workers on other CCXs than its core, and 1.17x with them sharing its L3 but not its core; with
+  `fua_jobs_threads 1` it ran 1.04x, and at 35 fps not slower at all.
 
 ## In-engine hooks
 

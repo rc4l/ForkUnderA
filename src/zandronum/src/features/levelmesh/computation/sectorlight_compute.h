@@ -38,7 +38,7 @@ struct SectorLitInput
 	int blendFactor = 0, desaturation = 0, fogDensity = 0;
 };
 
-// [rc4l] A flat's light is its plane's; a wall's is BuildDerivedWallLight's over side_t::SideLightLevel, the sector's light clamped, the side's added unless absolute or fogged, and the fake contrast dropped in fog and bounded by GLWall::Process's rule.
+// [rc4l] A flat's light is its plane's; a wall's is BuildDerivedWallLights' over side_t::SideLightLevel, the sector's light clamped, the side's (with its part's UDMF light) added unless absolute or fogged, and the fake contrast dropped in fog and bounded by GLWall::Process's rule.
 SectorLitInput ComputeSectorLitInput(const SectorLightEntry &e, const SectorLightRef &r, bool fadeTable);
 
 // [rc4l] Whether in is exactly what a surface was shaded from, its relative light without the player's extra light, so the surface may be lit from the table without looking any different.

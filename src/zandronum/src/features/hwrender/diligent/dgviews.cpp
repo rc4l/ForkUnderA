@@ -949,7 +949,8 @@ int PassWalkSlot()
 {
 	const bool mainCull = zx::levelmesh::ComputeMainCull(g_pass.mainView, g_pass.lineMirror, g_pass.inCameraPass, g_pass.clipPlane,
 		zx::levelmesh::MainVisibility());
-	return zx::levelmesh::ComputePassWalkSlot(g_scene.stackVisReady, g_pass.stackSlot, g_pass.inSkyPortal, zx::levelmesh::SkyboxWalked(), mainCull);
+	const bool cameraCull = zx::levelmesh::ComputeCameraCull(g_pass.inCameraPass, g_pass.lineMirror, g_pass.clipPlane, zx::levelmesh::CameraVisibility());
+	return zx::levelmesh::ComputePassWalkSlot(g_scene.stackVisReady, g_pass.stackSlot, g_pass.inSkyPortal, zx::levelmesh::SkyboxWalked(), mainCull, cameraCull);
 }
 
 static_assert(zx::hwrender::kSceneConstantFloats == 68 + zx::viewfog::kFogConstantFloats, "the view fog's four vec4s end the scene constants");

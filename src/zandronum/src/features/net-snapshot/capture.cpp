@@ -825,6 +825,8 @@ static const char* const g_cosMirrorCheckNames[] = { "A_CheckSightOrRange", "A_C
 static actionf_p g_cosMirrorChecks[countof(g_cosMirrorCheckNames)];
 // [Doruk-Aksoy] A_ClientsideACSExecute, which runs a CLIENTSIDE script on each client and never on a server.
 static actionf_p g_cosClientScript = NULL;
+// [Doruk-Aksoy] A_Die, which a client's copy skips and the server's always dies of.
+static actionf_p g_cosDie = NULL;
 // [Kaori-Chani] A_SetUserVar and the three like it, a mirror's to run where props carry the words.
 static const char* const g_cosSetterNames[] = { "A_SetUserVar", "A_SetUserVarFloat",
 	"A_SetUserArray", "A_SetUserArrayFloat" };
@@ -862,6 +864,8 @@ static void snap_CosFindFuncs()
 	}
 	AFuncDesc* pClientScript = FindFunction("A_ClientsideACSExecute");
 	g_cosClientScript = (pClientScript != NULL) ? pClientScript->Function : NULL;
+	AFuncDesc* pDie = FindFunction("A_Die");
+	g_cosDie = (pDie != NULL) ? pDie->Function : NULL;
 	for (unsigned int i = 0; i < countof(g_cosSetterNames); ++i)
 	{
 		AFuncDesc* pDesc = FindFunction(g_cosSetterNames[i]);
@@ -1063,6 +1067,14 @@ int zx::netsnapshot::JumpDrawStates(const FState* pState, AActor* pActor, FState
 }
 
 static FxExpression* snap_CosConstParam(const FState* pState, int param);
+
+bool zx::netsnapshot::IsServerDeathState(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
+		return false;
+	snap_CosFindFuncs();
+	return (g_cosDie != NULL) && (pState->ActionFunc == g_cosDie);
+}
 
 bool zx::netsnapshot::IsMirrorCheckState(const FState* pState)
 {

@@ -169,7 +169,8 @@ const T MIN (const T a, const T b)
 // same-type calls still bind to the template above (more specialized) and are unchanged.
 // Constrained to arithmetic types so it never hijacks calls whose args are convertible objects
 // (e.g. a CVar with operator int) -- those fall through to the single-type template above.
-template<class A, class B>
+// [Doruk-Aksoy] The leading int pack takes no type, so an explicit MIN<T>/MAX<T>/clamp<T> always binds to the single-type template and compares in T.
+template<int..., class A, class B>
 inline
 typename std::enable_if<std::is_arithmetic<A>::value && std::is_arithmetic<B>::value,
 	typename std::common_type<A, B>::type>::type
@@ -198,7 +199,8 @@ const T MAX (const T a, const T b)
 }
 
 // [rc4l] Mixed-type overload (see MIN above), arithmetic types only.
-template<class A, class B>
+// [Doruk-Aksoy] The leading int pack takes no type, so an explicit MIN<T>/MAX<T>/clamp<T> always binds to the single-type template and compares in T.
+template<int..., class A, class B>
 inline
 typename std::enable_if<std::is_arithmetic<A>::value && std::is_arithmetic<B>::value,
 	typename std::common_type<A, B>::type>::type
@@ -226,7 +228,8 @@ T clamp (const T in, const T min, const T max)
 // fixed_t widening. Arithmetic types only, so an explicit clamp<int>(...) with a convertible
 // object argument (e.g. a CVar) still binds to the single-type template rather than trying to
 // copy the object here.
-template<class A, class B, class C>
+// [Doruk-Aksoy] The leading int pack takes no type, so an explicit MIN<T>/MAX<T>/clamp<T> always binds to the single-type template and compares in T.
+template<int..., class A, class B, class C>
 inline
 typename std::enable_if<std::is_arithmetic<A>::value && std::is_arithmetic<B>::value && std::is_arithmetic<C>::value,
 	typename std::common_type<A, B, C>::type>::type

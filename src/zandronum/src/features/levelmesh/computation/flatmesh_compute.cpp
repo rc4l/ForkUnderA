@@ -199,6 +199,44 @@ bool ComputeTakesSkyViewpoint(int list, bool haveOne)
 	return list == kSkyCaptureMain || (list >= kSkyCaptureStack && !haveOne);
 }
 
+void ComputeClearSkyVotes(SkyViewpointVotes &votes)
+{
+	votes.count = 0;
+}
+
+void ComputeSkyViewpointVote(SkyViewpointVotes &votes, int list, int viewpoint, float length)
+{
+	if (viewpoint < 0 || !ComputeTakesSkyViewpoint(list, false)) return;
+	const int tier = list == kSkyCaptureMain ? 0 : 1;
+	for (int i = 0; i < votes.count; i++)
+	{
+		if (votes.viewpoint[i] == viewpoint && votes.tier[i] == tier)
+		{
+			votes.length[i] += length;
+			return;
+		}
+	}
+	if (votes.count >= kMaxSkyVotes) return;
+	votes.viewpoint[votes.count] = viewpoint;
+	votes.tier[votes.count] = tier;
+	votes.length[votes.count] = length;
+	votes.count++;
+}
+
+int ComputeSkyViewpointWinner(const SkyViewpointVotes &votes)
+{
+	int best = -1;
+	for (int i = 0; i < votes.count; i++)
+	{
+		if (best < 0) { best = i; continue; }
+		const bool better = votes.tier[i] != votes.tier[best] ? votes.tier[i] < votes.tier[best]
+			: votes.length[i] != votes.length[best] ? votes.length[i] > votes.length[best]
+			: votes.viewpoint[i] < votes.viewpoint[best];
+		if (better) best = i;
+	}
+	return best < 0 ? -1 : votes.viewpoint[best];
+}
+
 int ComputeStackVisWords(int ids, int walkSlots)
 {
 	return (ids * walkSlots + 31) / 32;
@@ -223,11 +261,12 @@ int ComputeWalkSlot(bool skyboxWalk, bool stackWalk, int stackSlot, bool playerW
 	return playerWalk ? kMainWalkSlot : -1;
 }
 
-int ComputePassWalkSlot(bool bitsReady, int stackPassSlot, bool skyPortalPass, bool skyboxWalked, bool mainCull)
+int ComputePassWalkSlot(bool bitsReady, int stackPassSlot, bool skyPortalPass, bool skyboxWalked, bool mainCull, bool cameraCull)
 {
 	if (!bitsReady) return -1;
 	if (skyPortalPass) return skyboxWalked ? kSkyboxWalkSlot : -1;
 	if (stackPassSlot < 0 && mainCull) return kMainWalkSlot;
+	if (stackPassSlot < 0 && cameraCull) return kCameraWalkSlot;
 	return ComputeStackWalkSlot(stackPassSlot);
 }
 
@@ -237,9 +276,14 @@ bool ComputeMainCull(bool mainView, int lineMirror, bool cameraPass, const float
 		clipPlane[3] == 0.f && mainWalked;
 }
 
-bool ComputeWalkBitsNeeded(int stackViews, int skyHoles, bool skyboxWalked, bool mainWalked)
+bool ComputeCameraCull(bool cameraPass, int lineMirror, const float clipPlane[4], bool cameraWalked)
 {
-	return stackViews > 0 || skyHoles > 0 || skyboxWalked || mainWalked;
+	return cameraPass && lineMirror < 0 && clipPlane[0] == 0.f && clipPlane[1] == 0.f && clipPlane[2] == 0.f && clipPlane[3] == 0.f && cameraWalked;
+}
+
+bool ComputeWalkBitsNeeded(int stackViews, int skyHoles, bool skyboxWalked, bool mainWalked, bool cameraWalked)
+{
+	return stackViews > 0 || skyHoles > 0 || skyboxWalked || mainWalked || cameraWalked;
 }
 
 int ComputeViewArea(bool hasTransfer, float viewz, float fakeFloor, float fakeCeiling, bool floorOnly)
@@ -439,6 +483,20 @@ FlatChange ComputeFlatChange(bool stored, const FlatStamp &baked, const FlatStam
 		&& baked.desaturation == now.desaturation && baked.blendFactor == now.blendFactor && baked.fogDensity == now.fogDensity
 		&& baked.alpha == now.alpha && baked.renderStyle == now.renderStyle && baked.shadeGeneration == now.shadeGeneration;
 	return sameShade ? kFlatSame : kFlatReshade;
+}
+
+bool ComputeFlatLifts(const FlatStamp &baked, const FlatStamp &now)
+{
+	return baked.pa == 0 && baked.pb == 0 && now.pa == 0 && now.pb == 0 && baked.pc == now.pc && baked.pc != 0 && baked.pd != now.pd;
+}
+
+FlatChange ComputeFlatChangeLifted(bool stored, const FlatStamp &baked, const FlatStamp &now, bool scrolled, bool liftable, bool &lifted)
+{
+	lifted = stored && liftable && ComputeFlatLifts(baked, now);
+	if (!lifted) return ComputeFlatChange(stored, baked, now, scrolled);
+	FlatStamp level = now;
+	level.pd = baked.pd;
+	return ComputeFlatChange(stored, baked, level, scrolled);
 }
 
 }} // namespace zx::levelmesh

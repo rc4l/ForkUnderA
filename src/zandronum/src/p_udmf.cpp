@@ -54,7 +54,7 @@
 #include "features/udmf-desaturation/computation/udmfdesaturation_compute.h"
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the damage flags
 #include "features/fog-density/computation/fogdensity_compute.h"	// [Doruk-Aksoy] ComputeUdmfFogDensity
-#include "features/udmf-keys/computation/udmfkeys_compute.h"	// [Doruk-Aksoy] UZDoom's friction keys
+#include "features/udmf-keys/udmfcolors.h"	// [Doruk-Aksoy] UZDoom's friction and colour keys
 #include "p_spec.h"	// [Doruk-Aksoy] FrictionToMoveFactor
 #include "features/bigmaps/computation/udmfcoordinate_compute.h"	// [Doruk-Aksoy] ComputeUdmfCoordinateFits
 
@@ -1075,6 +1075,15 @@ public:
 				Flag(ld->flags, ML_CLIP_MIDTEX, key); 
 				continue;
 
+			// [Doruk-Aksoy] features/udmf-keys: map-only render flags, kept in flags2 so neither the network nor a savegame carries them.
+			case NAME_NoSkyWalls:
+				Flag(ld->flags2, ML2_NOSKYWALLS, key);
+				continue;
+
+			case NAME_DrawFullHeight:
+				Flag(ld->flags2, ML2_DRAWFULLHEIGHT, key);
+				continue;
+
 			case NAME_Wrapmidtex:
 				Flag(ld->flags, ML_WRAP_MIDTEX, key); 
 				continue;
@@ -1319,6 +1328,14 @@ public:
 				Flag(sd->Flags, WALLF_LIGHT_FOG, key);
 				continue;
 
+			// [Doruk-Aksoy] features/udmf-keys: a part's own light, added to the side's unless that part is absolute (uzdoom@udmf.cpp).
+			case NAME_light_top: sd->TierLights[side_t::top] = CheckInt(key); continue;
+			case NAME_light_mid: sd->TierLights[side_t::mid] = CheckInt(key); continue;
+			case NAME_light_bottom: sd->TierLights[side_t::bottom] = CheckInt(key); continue;
+			case NAME_lightabsolute_top: Flag(sd->TierAbsolute, 1 << side_t::top, key); continue;
+			case NAME_lightabsolute_mid: Flag(sd->TierAbsolute, 1 << side_t::mid, key); continue;
+			case NAME_lightabsolute_bottom: Flag(sd->TierAbsolute, 1 << side_t::bottom, key); continue;
+
 			case NAME_nofakecontrast:
 				Flag(sd->Flags, WALLF_NOFAKECONTRAST, key);
 				continue;
@@ -1342,6 +1359,15 @@ public:
 			default:
 				break;
 
+			}
+			// [Doruk-Aksoy] features/udmf-keys: UZDoom's per-part colour keys, into the table by the map's sidedef number, which every copy of the side keeps in Index.
+			int colorKind, colorPart;
+			unsigned colorFlag;
+			if ((namespace_bits & (Zd|Zdt|Va)) && zx::udmfkeys::ComputeSideColorKey(key.GetChars(), colorKind, colorPart, colorFlag))
+			{
+				const int value = colorKind == zx::udmfkeys::kSideKeyFlag ? (int)CheckBool(key) : CheckInt(key);
+				zx::udmfkeys::ComputeApplySideColorKey(zx::udmfkeys::SideColorKeysFor(index).part[colorPart], colorKind, colorFlag, value);
+				continue;
 			}
 			if ((namespace_bits & (Zd | Zdt)) && !strnicmp("user_", key.GetChars(), 5))
 			{
@@ -1592,6 +1618,20 @@ public:
 
 				case NAME_Noattack:	// [Doruk-Aksoy] features/udmf-keys
 					Flag(sec->Flags, SECF_NOATTACK, key);
+					continue;
+
+				// [Doruk-Aksoy] features/udmf-keys: UZDoom's material colours, coloradd_walls in the walltop slot as UZDoom keeps it.
+				case NAME_Color_Floor:		zx::udmfkeys::SectorColorKeysFor(index).special[zx::udmfkeys::kColorFloor] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Ceiling:	zx::udmfkeys::SectorColorKeysFor(index).special[zx::udmfkeys::kColorCeiling] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Walltop:	zx::udmfkeys::SectorColorKeysFor(index).special[zx::udmfkeys::kColorWallTop] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Wallbottom:	zx::udmfkeys::SectorColorKeysFor(index).special[zx::udmfkeys::kColorWallBottom] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Sprites:	zx::udmfkeys::SectorColorKeysFor(index).special[zx::udmfkeys::kColorSprites] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Floor:	zx::udmfkeys::SectorColorKeysFor(index).additive[zx::udmfkeys::kColorFloor] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Ceiling:	zx::udmfkeys::SectorColorKeysFor(index).additive[zx::udmfkeys::kColorCeiling] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Walls:	zx::udmfkeys::SectorColorKeysFor(index).additive[zx::udmfkeys::kColorWallTop] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Sprites:	zx::udmfkeys::SectorColorKeysFor(index).additive[zx::udmfkeys::kColorSprites] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_NoSkyWalls:	// [Doruk-Aksoy] features/udmf-keys
+					Flag(sec->MoreFlags, SECF_NOSKYWALLS, key);
 					continue;
 
 				// [Doruk-Aksoy] features/sector-glow: UZDoom's, a colour as given (-1 none) and a height.

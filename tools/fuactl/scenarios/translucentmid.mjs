@@ -1,5 +1,6 @@
 // [rc4l] A pane across a room, a two-sided middle texture at half alpha, UZDoom against ours: exit 0 when Vulkan shows the wall behind it through the pane as UZDoom does.
 // [Doruk-Aksoy] MAP02's pane is at alpha 0 and MAP03's is faded to 0 by a script after load, as ZDCMP2's forcefields are, and neither draws in UZDoom.
+// [Doruk-Aksoy] MAP04's starts solid and a script makes it half alpha, a surface changing pass after the scene is built.
 //
 // usage:  node scenarios/translucentmid.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -22,12 +23,12 @@ function translucentMidMap(alpha) {
   return m;
 }
 
-// [Doruk-Aksoy] Ten tics in, after the level's walls are baked, TranslucentLine takes the pane to alpha 0.
-const FADE = acs0([PCD.DELAYDIRECT, 10, PCD.LSPEC3DIRECT, SPECIAL.TranslucentLine, PANE, 0, 0, PCD.TERMINATE]);
+// [Doruk-Aksoy] Ten tics in, after the level's walls are baked, TranslucentLine takes the pane to the alpha given (0 to 255).
+const fadeTo = (amount) => acs0([PCD.DELAYDIRECT, 10, PCD.LSPEC3DIRECT, SPECIAL.TranslucentLine, PANE, amount, 0, PCD.TERMINATE]);
 
 export function buildTranslucentMidWad() {
   return wad([...mapLumps("MAP01", translucentMidMap(0.5)), ...mapLumps("MAP02", translucentMidMap(0)),
-    ...mapLumps("MAP03", translucentMidMap(0.5), { behavior: FADE })]);
+    ...mapLumps("MAP03", translucentMidMap(0.5), { behavior: fadeTo(0) }), ...mapLumps("MAP04", translucentMidMap(1), { behavior: fadeTo(128) })]);
 }
 
 // [rc4l] Facing the pane square on, and across it at an angle.
@@ -38,7 +39,7 @@ export const VANTAGES = [
 
 // [rc4l] The middle of the frame, where the pane hangs in front of the blue wall.
 const PANE_BOX = { pane: { box: [0.3, 0.2, 0.7, 0.6], ceiling: 2 } };
-export const BOXES = { MAP01: PANE_BOX, MAP02: PANE_BOX, MAP03: PANE_BOX };
+export const BOXES = { MAP01: PANE_BOX, MAP02: PANE_BOX, MAP03: PANE_BOX, MAP04: PANE_BOX };
 
-runScenarioIfMain(import.meta.url, () => ({ name: "translucentmid", wad: buildTranslucentMidWad(), maps: ["MAP01", "MAP02", "MAP03"],
+runScenarioIfMain(import.meta.url, () => ({ name: "translucentmid", wad: buildTranslucentMidWad(), maps: ["MAP01", "MAP02", "MAP03", "MAP04"],
   vantages: VANTAGES, boxes: BOXES }));
