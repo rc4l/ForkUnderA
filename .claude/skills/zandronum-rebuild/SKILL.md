@@ -41,6 +41,10 @@ work is running. Staging refuses while any
 engine is running rather than killing them by name -- quit each by port first, or run the new build with
 `FUACTL_ENGINE`.
 
+**For a build whose performance is measured**, first run `cmake -DFUA_DILIGENT_LTCG=ON build-win`. A bridge
+build leaves that option off, so that a link does not generate all of Diligent's code again (`/GL`); release
+builds have it on. Switching it recompiles Diligent, so a tree kept for measuring saves time.
+
 ## Adding a source file
 
 - A feature `.cpp` goes in the `add_executable( zdoom ... )` list in `src/zandronum/src/CMakeLists.txt`,
