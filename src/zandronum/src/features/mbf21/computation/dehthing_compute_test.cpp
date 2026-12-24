@@ -52,6 +52,15 @@ TEST(DehThing, BloodColorOutsideTheTableIsDoomsRed)
 	EXPECT_EQ(0u, ComputeDehBloodColor(-1));
 }
 
+// [Doruk-Aksoy] NT2F_FIN.wad's chaingunner calls A_Fall twice in its gib sequence and dropped two chainguns.
+TEST(DehThing, OnlyADeHackEdThingDropsOnceADeath)
+{
+	EXPECT_TRUE(ComputeDropsItems(true, false));
+	EXPECT_FALSE(ComputeDropsItems(true, true));
+	EXPECT_TRUE(ComputeDropsItems(false, false));
+	EXPECT_TRUE(ComputeDropsItems(false, true));
+}
+
 // [Doruk-Aksoy] A patched key becomes a DehackedPickup, which the automap skipped as no key.
 TEST(DehThing, TheAutomapDrawsAPatchedKeyByWhatItReplaces)
 {
