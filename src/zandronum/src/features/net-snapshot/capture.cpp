@@ -62,6 +62,7 @@
 #include "features/net-snapshot/computation/generation_compute.h"
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
 #include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] players' places
+#include "features/net-snapshot/computation/stand_compute.h"	// [Kaori-Chani] standing players
 #include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
 #include "features/net-snapshot/computation/legacy_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
@@ -3487,7 +3488,8 @@ bool zx::netsnapshot::TeleportedThisTic(unsigned int id)
 
 static SnapPast g_playerPast[MAXPLAYERS];
 
-// [Kaori-Chani] A player's place as this snapshot tells it, which is what a client can draw.
+// [Kaori-Chani] A player's place as this snapshot tells it, which is what a client can draw, one
+// standing on a floor at that floor's height.
 static void snap_NotePast(const AActor* pActor, const SnapEntityState& state)
 {
 	const player_t* const pPlayer = pActor->player;
@@ -3496,7 +3498,8 @@ static void snap_NotePast(const AActor* pActor, const SnapEntityState& state)
 	SnapPastPlace at;
 	at.x = DequantPos(state.qx);
 	at.y = DequantPos(state.qy);
-	at.z = DequantPos(state.qz);
+	at.z = ComputeStandPast(pActor->z, pActor->floorz, state.qvz == 0,
+		(pActor->flags2 & MF2_ONMOBJ) != 0, DequantPos(state.qz));
 	at.height = pActor->height;
 	at.bLanded = TeleportedThisTic(state.id);
 	ComputePastNote(g_playerPast[pPlayer - players], gametic, at);

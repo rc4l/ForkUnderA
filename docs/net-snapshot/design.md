@@ -157,7 +157,9 @@ Truncation's one-sidedness was a diagnostic asset while animation defects were b
 of an error rather than its size; those are found. In 3.3's 32-bit `fixed_t` the rounded domain
 spans the narrow frame at origin 0 exactly, with only the top value clamped. **Velocity rounds the same
 way**, at 1/4 unit: truncating read every negative component up to a step low and gave zero an
-asymmetric band, so a still actor with a tiny negative velocity crossed as -0.25 u/t.
+asymmetric band, so a still actor with a tiny negative velocity crossed as -0.25 u/t. A client takes
+a standing player's height back from its own floor
+([A standing player's height](ghostactor.md#a-standing-players-height)).
 
 **Crouch is a VALUE, four bits, not the direction the legacy path sends.** `MovePlayer` carries a
 boolean and each client integrates `crouchfactor` through `P_CrouchMove`, whose step is gated on a

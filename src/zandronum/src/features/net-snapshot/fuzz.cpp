@@ -109,6 +109,7 @@ DEV_MODE_CCMD(fua_snap_fuzz)
 	// leaves the mover sink installed, as the connect that relies on it needs.
 	const ClentLawGravityFn savedLaw = SetLawGravity(NULL);
 	const ClentRiddenFn savedRidden = SetRiddenLookup(NULL);
+	const ClentStandFn savedStand = SetStandLookup(NULL);
 	const ClentAnimatesFn savedAnimates = SetAnimatesLookup(NULL);
 	const ClentMoverFn savedMover = bSinks ? NULL : SetMoverSink(NULL);
 	const ClentLocalFn savedLocal = SetLocalSink(NULL);
@@ -235,6 +236,7 @@ DEV_MODE_CCMD(fua_snap_fuzz)
 	SetJoinedStamp(bWasJoined, savedStamp);
 	SetLawGravity(savedLaw);
 	SetRiddenLookup(savedRidden);
+	SetStandLookup(savedStand);
 	SetAnimatesLookup(savedAnimates);
 	if (bSinks == false)
 		SetMoverSink(savedMover);

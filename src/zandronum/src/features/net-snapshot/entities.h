@@ -443,6 +443,10 @@ ClentRiddenFn SetRiddenLookup(ClentRiddenFn fn);
 // [Kaori-Chani] Whether the actor at a net id moves through a freeze, asked where one is told.
 typedef bool (*ClentFreezeExemptFn)(unsigned int id, unsigned int classId);
 ClentFreezeExemptFn SetFreezeExemptLookup(ClentFreezeExemptFn fn);
+// [Kaori-Chani] The height a player's record is drawn at, by net id: its place, whether it has no
+// vertical speed, and its server tic.
+typedef fixed_t (*ClentStandFn)(unsigned int id, const fixed_t at[3], bool bLevel, int serverTic);
+ClentStandFn SetStandLookup(ClentStandFn fn);
 struct SnapFreezeHist;
 // [Kaori-Chani] The tics a time freezer held, as the server's SNAPEV_FREEZE records told them.
 const SnapFreezeHist& ClientFreeze();

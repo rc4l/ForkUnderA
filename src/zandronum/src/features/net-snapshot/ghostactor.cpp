@@ -84,6 +84,7 @@
 #include "features/net-snapshot/computation/segtime_compute.h"	// [Kaori-Chani] the parts' times
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
 #include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] the tic drawn
+#include "features/net-snapshot/computation/stand_compute.h"	// [Kaori-Chani] standing players
 #include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] plane stops
 #include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
 #include "features/thru-bits/computation/thrubits_compute.h"	// [Kaori-Chani] a projectile's stop
@@ -803,6 +804,9 @@ static SnapMovedBoxes g_movedGens[SNAP_MOVED_GENS];
 static unsigned int g_planeSpared = 0;
 
 static SnapSmooth * g_smooth = NULL;
+// [Kaori-Chani] The ground each player's mirror stands on, by net id.
+static SnapStand g_stand[MAXPLAYERS + 1];
+static void ghost_ForgetStands();
 static int * g_slideTic = NULL;		// the game tic each mirror last moved for, for the slide
 static int g_slideFrameTic = -1;	// the game tic the slides were last ended for
 // [Kaori-Chani] Whether the last tic start had a trusted clock model, for the jumplog's line.
@@ -2572,6 +2576,7 @@ void zx::netsnapshot::LevelUnloaded()
 		memset(g_wallTrace, 0, SNAP_MAXID * sizeof(GhostWallTrace));
 	if (g_smooth != NULL)
 		memset(g_smooth, 0, SNAP_MAXID * sizeof(SnapSmooth));
+	ghost_ForgetStands();
 	if (g_mirrorEventSeq != NULL)
 		 memset(g_mirrorEventSeq, 0, SNAP_MAXID);
 	if (g_detourRan != NULL)
@@ -5016,7 +5021,6 @@ static void ghost_BoxPlanes(AActor * pActor, fixed_t x, fixed_t y, fixed_t z, fi
 	pActor->z = z;
 	pActor->radius = (sRadius > inset) ? sRadius - inset : sRadius;
 	P_FindFloorCeiling(pActor);
-	++g_planeReads.now;
 	floorZ = pActor->floorz.Raw();
 	ceilZ = pActor->ceilingz.Raw();
 	// [Kaori-Chani] The plane struck, as plane-impact's StruckPlane names it: the sector's that set
@@ -5091,6 +5095,7 @@ static float ghost_PlaneStop(AActor * pActor, const SnapGhostPose & pose, bool b
 		// [Kaori-Chani] In a step a line stops it in, at the start, as the server's explodes before
 		// its z moves over what lies past the line, and a unit in, as whole units may overlap it.
 		const bool bLineStops = ComputeLineStopsStep((double)lineStop, path.speed, k);
+		++g_planeReads.now;
 		ghost_BoxPlanes(pActor, bLineStops ? x0 : x1, bLineStops ? y0 : y1, fixed_t::FromRaw(z0),
 			bLineStops ? (fixed_t)FRACUNIT : (fixed_t)0, floorZ, ceilZ, pFloor, pCeil);
 		SnapStepPlanes & st = planes[k - 1];
@@ -5304,13 +5309,107 @@ static SnapSmoothCfg ghost_SmoothCfg(unsigned int id)
 	return cfg;
 }
 
+// [Kaori-Chani] The floor a mirror's whole box finds at `at`, 3D floors included, `inset` less in
+// radius, and how far its plane rises a unit along x and y together.
+static fixed_t ghost_StandFloor(AActor * pActor, const fixed_t at[3], fixed_t inset, double & tilt)
+{
+	int64_t floorZ = 0, ceilZ = 0;
+	const secplane_t * pFloor = NULL;
+	const secplane_t * pCeil = NULL;
+	ghost_BoxPlanes(pActor, at[0], at[1], at[2], inset, floorZ, ceilZ, pFloor, pCeil);
+	tilt = 0.0;
+	if ((pFloor != NULL) && (pFloor->c != 0))
+		tilt = (fabs((double)pFloor->a) + fabs((double)pFloor->b)) / fabs((double)pFloor->c);
+	return fixed_t::FromRaw(floorZ);
+}
+
+// [Kaori-Chani] Whether a solid thing under a mirror's box, a bridge or another player, is what its
+// record stands on, which P_FindFloorCeiling doesn't see and no record tells.
+static bool ghost_StandsOnThing(const AActor * pActor, const SnapStand & s, const fixed_t at[3],
+	fixed_t floorZ)
+{
+	FBlockThingsIterator it(FBoundingBox(at[0], at[1], pActor->radius));
+	AActor * th;
+	while ((th = it.Next()) != NULL)
+	{
+		const fixed_t reach = th->radius + pActor->radius;
+		if ((th == pActor) || ((th->flags & MF_SOLID) == 0) || (abs(th->x - at[0]) >= reach)
+			|| (abs(th->y - at[1]) >= reach))
+			continue;
+		if (ComputeStandsOnTop(s, at[2], floorZ, th->z + th->height))
+			return true;
+	}
+	return false;
+}
+
+// [Kaori-Chani] The height to draw a player's record at: the floor's where they stand on this
+// client's own, which carries them and their smoothing between records, else the record's.
+static fixed_t ghost_StandHeight(unsigned int id, const fixed_t at[3], bool bLevel, int serverTic)
+{
+	if ((id == 0) || (id > MAXPLAYERS))
+		return at[2];
+	SnapStand & s = g_stand[id];
+	AActor * const pActor = (g_mirror != NULL) ? (AActor*)g_mirror[id] : NULL;
+	if (pActor == NULL)
+	{
+		ComputeStandReset(s);
+		return at[2];
+	}
+	double tilt = 0.0;
+	if (s.bHave && (s.tic != gametic))
+	{
+		const fixed_t carried = ComputeStandCarry(s, gametic,
+			ghost_StandFloor(pActor, s.at, s.inset, tilt));
+		if (g_smooth != NULL)
+			g_smooth[id].tz = g_smooth[id].tz + carried;
+	}
+	if (ComputeStandKnown(s, at, serverTic))
+		return s.z;
+	ComputeStandLevel(s, bLevel);
+	fixed_t inset = 0;
+	fixed_t floorZ = ghost_StandFloor(pActor, at, inset, tilt);
+	bool bStands = ComputeStandsOn(s, at[2], floorZ, tilt);
+	if (bLevel && (bStands == false))
+	{
+		// [Kaori-Chani] A rounded place can graze a ledge or a wall the server's box only touches.
+		inset = FRACUNIT;
+		floorZ = ghost_StandFloor(pActor, at, inset, tilt);
+		bStands = ComputeStandsOn(s, at[2], floorZ, tilt);
+	}
+	if (bStands && ghost_StandsOnThing(pActor, s, at, floorZ))
+		bStands = false;
+	return ComputeStandTake(s, at, serverTic, gametic, bStands, floorZ, inset);
+}
+
+// [Kaori-Chani] Takes a sample's record as a player's ground, ahead of its folds.
+static void ghost_TakeStand(unsigned int id, const SnapGhostPose & pose)
+{
+	const fixed_t at[3] = { pose.x, pose.y, pose.z };
+	ghost_StandHeight(id, at, pose.vz == 0, pose.serverTic);
+}
+
+static void ghost_ForgetStands()
+{
+	for (int id = 0; id <= MAXPLAYERS; ++id)
+		ComputeStandReset(g_stand[id]);
+}
+
+// [Kaori-Chani] What a fold reads of a sample, a standing player's height being their floor's.
+static SnapSmoothIn ghost_SmoothIn(unsigned int id, const SnapGhostPose & pose)
+{
+	SnapSmoothIn in = ComputeSmoothIn(pose);
+	if ((id <= MAXPLAYERS) && g_stand[id].bHave && (g_stand[id].at[2] == pose.z))
+		in.z = g_stand[id].z;
+	return in;
+}
+
 // [Kaori-Chani] The fold, and the only thing that takes a mirror's smoothing to write it:
 // a packet's records fold in at the moment it arrived, and that state is what carries
 // forward, so a second packet in the same tic starts from the first.
 static void ghost_Fold(SnapSmooth & s, unsigned int id, const SnapGhostPose & pose,
 	unsigned int nowMS, SnapSmoothStats & st, fixed_t & outX, fixed_t & outY, fixed_t & outZ)
 {
-	ComputeSmooth(s, ComputeSmoothIn(pose), ghost_SmoothCfg(id), nowMS, st, outX, outY, outZ);
+	ComputeSmooth(s, ghost_SmoothIn(id, pose), ghost_SmoothCfg(id), nowMS, st, outX, outY, outZ);
 }
 
 // [Kaori-Chani] A fold into a copy the caller owns, so the frame can fold at its own
@@ -5321,7 +5420,7 @@ static void ghost_FoldCopy(SnapSmooth & copy, unsigned int id, const SnapGhostPo
 	// A scratch census: the counts that are the tic's are the carried fold's alone.
 	SnapSmoothStats scratch;
 	memset(&scratch, 0, sizeof(scratch));
-	ComputeSmooth(copy, ComputeSmoothIn(pose), ghost_SmoothCfg(id), atMS, scratch,
+	ComputeSmooth(copy, ghost_SmoothIn(id, pose), ghost_SmoothCfg(id), atMS, scratch,
 		outX, outY, outZ);
 }
 
@@ -5606,6 +5705,7 @@ void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 			continue;
 		ghost_TakeCarried(id, pose);
 
+		ghost_TakeStand(id, pose);
 		fixed_t hx = pose.x, hy = pose.y, hz = pose.z;
 		ghost_Fold(g_smooth[id], id, pose, nowMS, thisRefill, hx, hy, hz);
 	}
@@ -7299,6 +7399,7 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 	// loop reads it.
 	const bool bSlides = (g_slideTic != NULL) && ghost_Slides(g_smooth[id], id, pose,
 		nomonsterinterpolation && ((pActor->GetDefault()->flags3 & MF3_ISMONSTER) != 0));
+	ghost_TakeStand(id, pose);
 	SnapSmooth chain = g_smooth[id];
 	fixed_t x = pose.x, y = pose.y, z = pose.z;
 	ghost_FoldCopy(chain, id, pose, renderMS, x, y, z);
@@ -7882,6 +7983,7 @@ void zx::netsnapshot::GhostFrame()
 		SetLawGravity(LawAt);
 		SetRiddenLookup(ghost_Ridden);
 		SetFreezeExemptLookup(ghost_FreezeExempt);
+		SetStandLookup(ghost_StandHeight);
 		SetAnimatesLookup(ghost_MirrorAnimates);
 		SetPSpriteSink(ghost_TakePSprite);
 		SetPropsSink(ghost_ApplyProps);
@@ -7968,6 +8070,7 @@ void zx::netsnapshot::GhostFrame()
 		if ((StreamEpoch() != g_smoothEpoch) || (bInReset != g_smoothInReset))
 		{
 			memset(g_smooth, 0, SNAP_MAXID * sizeof(SnapSmooth));
+			ghost_ForgetStands();
 			g_smoothEpoch = StreamEpoch();
 			bSmoothReset = true;
 		}
@@ -8532,6 +8635,7 @@ void zx::netsnapshot::GhostFrame()
 		if (g_smooth != NULL)
 		{
 			++poseCounts.visits;
+			ghost_TakeStand(id, pose);
 			const SnapSmooth & carried = g_smooth[id];
 			SnapSmooth chain = carried;
 			SnapGhostPose atFrame;
@@ -8560,6 +8664,9 @@ void zx::netsnapshot::GhostFrame()
 			ghost_FoldCopy(chain, id, pose, tickEndMS, pose.x, pose.y, pose.z);
 			bSlides = ghost_Slides(carried, id, pose,
 				nomonsterinterpolation && ((pActor->GetDefault()->flags3 & MF3_ISMONSTER) != 0));
+			// [Kaori-Chani] This frame draws a moving floor short of the tic's end, and its rider.
+			if (id <= MAXPLAYERS)
+				hereNow[2] = hereNow[2] - ComputeStandLag(g_stand[id], ticFrac);
 		}
 		segs.Mark(kSegSmooth);
 
@@ -11026,9 +11133,9 @@ void zx::netsnapshot::GhostFillTaken()
 
 // [Kaori-Chani] A listed mirror's pose at the frame's time: sampled; held at its fill's wall stop
 // or the trace's reach, or with no trace of its record at the record; folded on a copy of its
-// smoothing; and an extrapolated one held to the fill's floor or ceiling.
-static bool ghost_PoseAt(const GhostPoseEntry & e, unsigned int renderMS, fixed_t at[3],
-	SnapPoseCounts & c)
+// smoothing; and an extrapolated one held to the fill's floor or ceiling, `frac` into its tic.
+static bool ghost_PoseAt(const GhostPoseEntry & e, unsigned int renderMS, fixed_t frac,
+	fixed_t at[3], SnapPoseCounts & c)
 {
 	SnapGhostPose p;
 	if (SampleGhostPosed(e.id, renderMS, e.in, p) == false)
@@ -11065,6 +11172,8 @@ static bool ghost_PoseAt(const GhostPoseEntry & e, unsigned int renderMS, fixed_
 	}
 	SnapSmooth chain = g_smooth[e.id];
 	ghost_FoldCopy(chain, e.id, p, renderMS, at[0], at[1], at[2]);
+	if (e.id <= MAXPLAYERS)
+		at[2] = at[2] - ComputeStandLag(g_stand[e.id], frac);
 	if (p.extrapolated && ((e.bits & GHOST_POSEV_FLOOR) != 0) && (at[2] < e.floorZ))
 		at[2] = e.floorZ;
 	else if (p.extrapolated && ((e.bits & GHOST_POSEV_CEIL) != 0) && (at[2] > e.ceilZ))
@@ -11089,7 +11198,7 @@ void zx::netsnapshot::GhostPoseFrame(GhostPoseDrawnFn drawn, GhostPoseWriteFn wr
 		GhostPoseEntry & e = list[k];
 		SnapPoseCounts & c = g_poseCounts[e.kind];
 		fixed_t at[3], seen[3];
-		if (ghost_PoseAt(e, renderMS, at, c) == false)
+		if (ghost_PoseAt(e, renderMS, frac, at, c) == false)
 		{
 			++c.poseUnsampled;
 			e.bHaveLast = false;

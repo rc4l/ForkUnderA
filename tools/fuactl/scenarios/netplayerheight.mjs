@@ -1,6 +1,6 @@
-// [Kaori-Chani] How high an observer draws another player who hovers, stands on a floor between
-// two whole units, stands on and climbs a slope, rides a lift, climbs stairs and jumps, against
-// where the server has them. It reports, and fails only where the fixture itself went wrong.
+// [Kaori-Chani] How high an observer draws another player: standing on a floor between two whole
+// units, on a low bridge and on a slope, climbing one, riding lifts and stepping off a ledge, they
+// must be on the floor their own client draws. A hover, stairs and a jump are only reported.
 //
 // usage:  node scenarios/netplayerheight.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -10,16 +10,29 @@ import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { result, repliesEachTic } from "../src/netacs.mjs";
 import { atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { actorDef } from "../src/decoratechecks.mjs";
 import { nameByNumber, numberFaults } from "./netpawnfollow.mjs";
 
-export const PLAYER_TID = 41, LIFT_TAG = 7, APROP_GRAVITY = 15;
+export const PLAYER_TID = 41, APROP_GRAVITY = 15;
 export const FLOOR = 8, HOVER = 32.5, HALF_FLOOR = 8.5, RISE = 0.5;
 export const STEP_HEIGHT = 8, STEP_DEPTH = 32, STEPS = 24, STAIRS_FROM = 128;
-// [Kaori-Chani] The lift's speed in eighths of a unit a tic, so its floor is rarely whole.
-export const LIFT_SPEED = 3, LIFT_RISE = 120;
+// [Kaori-Chani] The lifts by room: a slow one, speeds in eighths of a unit a tic, so its floor is
+// rarely whole; one 4 units a tic, which a client runs ahead of the record; one that sinks.
+export const LIFTS = {
+  lift: { tag: 7, from: 0, speed: 3, by: 120, special: SPECIAL.Floor_RaiseByValue },
+  fastlift: { tag: 8, from: 0, speed: 32, by: 640, special: SPECIAL.Floor_RaiseByValue },
+  downlift: { tag: 9, from: 512, speed: 12, by: 400, special: SPECIAL.Floor_LowerByValue },
+};
+// [Kaori-Chani] A bridge half a unit high on the half floor, its top as near a record as the floor.
+export const BRIDGE_NUM = 16341, BRIDGE_RISE = 0.5, BRIDGE_Y = 640;
+export const DECORATE = actorDef("ZxLowBridge", ["Radius 48", `Height ${BRIDGE_RISE}`, "+SOLID",
+  "+ACTLIKEBRIDGE", "+NOGRAVITY"], undefined, BRIDGE_NUM);
+// [Kaori-Chani] The ledge's height over the half floor, and the y it ends at.
+export const LEDGE = 32, LEDGE_Y = 512;
 // [Kaori-Chani] Each room's x, all 256 wide and LENGTH long from y 0.
 export const LENGTH = 1024, WIDTH = 256;
-export const ROOM_X = { flat: 0, half: 512, slope: 1024, lift: 1536, stairs: 2048 };
+export const ROOM_X = { flat: 0, half: 512, slope: 1024, lift: 1536, stairs: 2048, fastlift: 2560,
+  downlift: 3072, ledge: 3584 };
 // [Kaori-Chani] The tics after a stage's start that aren't read, and the tics read.
 export const LEAD_TICS = 20, READ_TICS = 60;
 
@@ -27,17 +40,25 @@ const slopeAt = (y) => RISE * y;
 // [Kaori-Chani] A body set on a slope is dropped there, as its box reaches the floor uphill of it.
 export const DROP = 24;
 // [Kaori-Chani] The stages: the room, the y and height they start from, the button held, the way
-// the player goes up or down, the floor under a y, the lift's own where it moves, and none on the
-// stairs, whose steps a body's box reaches before its centre does.
+// the player goes up or down, the floor under a y, the lift's own where it moves, none on the
+// stairs and the ledge, whose edges a body's box reaches first, and what level 3 is judged by.
 export const STAGES = [
   { name: "hover", room: "flat", y: 256, z: FLOOR + HOVER, gravity: 0, floor: () => FLOOR + HOVER },
-  { name: "half floor", room: "half", y: 256, z: HALF_FLOOR, floor: () => HALF_FLOOR },
-  { name: "slope stand", room: "slope", y: 301, z: slopeAt(301) + DROP, floor: slopeAt },
+  { name: "half floor", room: "half", y: 256, z: HALF_FLOOR, floor: () => HALF_FLOOR,
+    judge: ["off", "uneven"] },
+  { name: "low bridge", room: "half", y: BRIDGE_Y, z: HALF_FLOOR + BRIDGE_RISE,
+    floor: () => HALF_FLOOR + BRIDGE_RISE, judge: ["off", "uneven"] },
+  { name: "slope stand", room: "slope", y: 301, z: slopeAt(301) + DROP, floor: slopeAt,
+    judge: ["off", "uneven"] },
   { name: "slope up", room: "slope", y: 64, z: slopeAt(64) + DROP, floor: slopeAt,
-    hold: "forward", way: 1 },
+    hold: "forward", way: 1, judge: ["off", "back"] },
   { name: "slope down", room: "slope", y: 940, z: slopeAt(940) + DROP, floor: slopeAt,
-    hold: "back", way: -1 },
-  { name: "lift", room: "lift", y: 256, z: 0, lift: true, way: 1 },
+    hold: "back", way: -1, judge: ["off", "back"] },
+  { name: "lift", room: "lift", y: 256, way: 1, judge: ["off", "uneven", "back"] },
+  { name: "fast lift", room: "fastlift", y: 256, way: 1, judge: ["off", "uneven", "back"] },
+  { name: "lift down", room: "downlift", y: 256, way: -1, judge: ["off", "uneven", "back"] },
+  { name: "step off", room: "ledge", y: 280, z: HALF_FLOOR + LEDGE, hold: "forward", way: -1,
+    judge: ["back"] },
   { name: "stairs", room: "stairs", y: 64, z: 0, hold: "forward", way: 1 },
   { name: "jump", room: "flat", y: 256, z: FLOOR, hold: "jump" },
 ];
@@ -45,14 +66,15 @@ export const stageScript = (i) => 10 + i;
 
 const fixed = (v) => Math.round(v * 65536);
 export function stageCode(stage) {
+  const lift = LIFTS[stage.room];
   const push = (...v) => v.flatMap((n) => [PCD.PUSHNUMBER, n]);
   return [
     ...push(PLAYER_TID, APROP_GRAVITY, fixed(stage.gravity ?? 1)), PCD.SETACTORPROPERTY,
     ...callFunc(ACSF.SetActorVelocity, [PLAYER_TID, 0, 0, 0, 0, 0]), PCD.DROP,
-    ...push(PLAYER_TID, fixed(ROOM_X[stage.room] + WIDTH / 2), fixed(stage.y), fixed(stage.z), 0),
+    ...push(PLAYER_TID, fixed(ROOM_X[stage.room] + WIDTH / 2), fixed(stage.y),
+      fixed(lift ? lift.from : stage.z), 0),
     PCD.SETACTORPOSITION, PCD.DROP,
-    ...(stage.lift ? callSpecial(SPECIAL.Floor_RaiseByValue, [LIFT_TAG, LIFT_SPEED, LIFT_RISE])
-      : []),
+    ...(lift ? callSpecial(lift.special, [lift.tag, lift.speed, lift.by]) : []),
     PCD.TERMINATE];
 }
 
@@ -77,23 +99,43 @@ function addStairs(m, x0) {
   m.wall(x0, LENGTH, x1, LENGTH, sectors.at(-1), side);
 }
 
-// [Kaori-Chani] The map and the lift's sector.
+// [Kaori-Chani] A flat floor at a height between two whole units, which only a plane gives.
+const flatAt = (z) => ({ heightfloor: Math.floor(z), floorplane_a: 0, floorplane_b: 0,
+  floorplane_c: 1, floorplane_d: -z });
+
+// [Kaori-Chani] A ledge over the half floor's height, open at LEDGE_Y.
+function addLedge(m, x0) {
+  const x1 = x0 + WIDTH, side = wallSide.side;
+  const [high, low] = [HALF_FLOOR + LEDGE, HALF_FLOOR].map((z) =>
+    m.sector({ ...LOOK, ...flatAt(z) }));
+  m.wall(x0, 0, x0, LEDGE_Y, high, side);
+  m.wall(x1, LEDGE_Y, x1, 0, high, side);
+  m.wall(x0, LEDGE_Y, x0, LENGTH, low, side);
+  m.wall(x1, LENGTH, x1, LEDGE_Y, low, side);
+  m.opening(x0, LEDGE_Y, x1, LEDGE_Y, high, low, { texturebottom: "STARTAN2" });
+  m.wall(x1, 0, x0, 0, high, side);
+  m.wall(x0, LENGTH, x1, LENGTH, low, side);
+}
+
+// [Kaori-Chani] The map and each lift's sector by its room.
 export function buildHeightMap() {
   const m = new UdmfMap();
   const room = (name, props) => m.room(ROOM_X[name], 0, ROOM_X[name] + WIDTH, LENGTH,
     { ...LOOK, ...props }, () => wallSide);
   room("flat", { heightfloor: FLOOR });
-  room("half", { heightfloor: FLOOR, floorplane_a: 0, floorplane_b: 0, floorplane_c: 1,
-    floorplane_d: -HALF_FLOOR });
+  room("half", flatAt(HALF_FLOOR));
   // [Kaori-Chani] The plane's normal is a unit one, as stackslope's is.
   const k = Math.hypot(RISE, 1);
   room("slope", { heightfloor: 0, floorplane_a: 0, floorplane_b: -RISE / k, floorplane_c: 1 / k,
     floorplane_d: 0 });
-  const lift = room("lift", { heightfloor: 0, id: LIFT_TAG });
+  const lifts = Object.fromEntries(Object.entries(LIFTS).map(([name, { tag, from }]) =>
+    [name, room(name, { heightfloor: from, id: tag })]));
   addStairs(m, ROOM_X.stairs);
+  addLedge(m, ROOM_X.ledge);
+  m.thing({ x: ROOM_X.half + WIDTH / 2, y: BRIDGE_Y, type: BRIDGE_NUM });
   m.thing({ x: WIDTH / 2, y: 256, angle: 90, type: 1 });
   m.thing({ x: WIDTH / 2, y: 128, angle: 90, type: 2 });
-  return { map: m, lift };
+  return { map: m, lifts };
 }
 
 export function buildPlayerHeightPk3() {
@@ -101,8 +143,9 @@ export function buildPlayerHeightPk3() {
     code: nameByNumber(PLAYER_TID) };
   const scripts = STAGES.map((s, i) => ({ number: stageScript(i), type: SCRIPT.CLOSED,
     code: stageCode(s) }));
-  return pk3([{ name: "maps/MAP01.wad",
-    data: wad(mapLumps("MAP01", buildHeightMap().map,
+  return pk3([
+    { name: "decorate.txt", data: DECORATE },
+    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildHeightMap().map,
       { behavior: acsScripts([enter, ...scripts], []) })) }]);
 }
 
@@ -117,7 +160,8 @@ export function placesOf(reads, player, stage) {
   return reads.flatMap(({ tic, replies: [actors, sectors] }) => {
     const r = drawnRow(actors?.actors, player);
     if (!r) return [];
-    const floor = stage.lift ? sectors?.sectors?.[0]?.floor ?? null : stage.floor?.(r.y) ?? null;
+    const floor = LIFTS[stage.room] ? sectors?.sectors?.[0]?.floor ?? null
+      : stage.floor?.(r.y) ?? null;
     return [{ tic, y: r.y, z: r.z, floor, mirror: !!r.mirror }];
   });
 }
@@ -140,7 +184,10 @@ export function bends(places) {
 
 // [Kaori-Chani] A step is uneven when it changed this much more or less than the server's usual,
 // which is none on a floor or a slope and a tic's gravity in the air.
-export const UNEVEN_BY = 0.25, BACK_BY = 0.01;
+export const UNEVEN_BY = 0.25, BACK_BY = 0.01, OFF_BY = 0.1;
+// [Kaori-Chani] The most of a stage's tics drawn off the floor and of its steps uneven, for the few
+// reads that fall between a client's tic and its next frame.
+export const OFF_SHARE = 0.1, UNEVEN_SHARE = 0.25;
 
 // [Kaori-Chani] A machine's figures: how far off the floor it drew the player, the share of uneven
 // steps, and the steps that went against the way the stage goes.
@@ -153,6 +200,7 @@ export function heightFigures(places, usual, way = 0) {
     if (way && (places[i].z - places[i - 1].z) * way < -BACK_BY) back++;
   }
   return { tics: places.length, floors: off.length, mean: mean(off), max: Math.max(0, ...off),
+    off: off.filter((d) => d > OFF_BY).length,
     steps: b.length, uneven: b.filter((d) => Math.abs(d - usual) > UNEVEN_BY).length, back };
 }
 
@@ -175,42 +223,58 @@ export function stageFaults(stage, server, observer, { level3 = false } = {}) {
   return faults;
 }
 
+// [Kaori-Chani] What a stage judges an observer's figures by. A slope's steps are only reported, as
+// x and y come in whole units too and move its floor under the player.
+export function heightFaults(stage, f) {
+  const judges = stage.judge || [], faults = [];
+  if (judges.includes("off") && f.off > f.floors * OFF_SHARE)
+    faults.push(`${stage.name}: drawn off the floor on ${f.off} of ${f.floors} tics, `
+      + `${f.max.toFixed(2)} at the most`);
+  if (judges.includes("uneven") && f.uneven > f.steps * UNEVEN_SHARE)
+    faults.push(`${stage.name}: ${f.uneven} of ${f.steps} steps uneven`);
+  if (judges.includes("back") && f.back)
+    faults.push(`${stage.name}: ${f.back} steps went back`);
+  return faults;
+}
+
 export function figureText(f, way) {
   const off = f.floors ? `off the floor ${f.mean.toFixed(2)} mean, ${f.max.toFixed(2)} most; ` : "";
   return `${off}uneven ${f.uneven}/${f.steps}${way ? `, back ${f.back}` : ""}`;
 }
 
-const readHeights = (c, lift) => repliesEachTic(c, READ_TICS, [
+const readHeights = (c, sector) => repliesEachTic(c, READ_TICS, [
   ["world.actors", { players: true, mirrors: true }],
-  ["world.sectorstate", { first: lift, count: 1 }]]);
+  ["world.sectorstate", { first: sector, count: 1 }]]);
 
 export async function judgeNetplay(set, label, { config }) {
   const sc = set.server.c;
   const mover = set.clients.find((m) => m.role === "player");
   const observer = set.clients.find((m) => m.role === "observer");
-  const { lift } = buildHeightMap();
+  const { lifts } = buildHeightMap();
   const faults = numberFaults(mover), lines = [];
   await cap.waitTics(sc, 35);
   for (const [i, stage] of STAGES.entries()) {
     await cap.exec(sc, `puke ${stageScript(i)}`, { quietMs: 60 });
     if (stage.hold) await cap.exec(mover.c, `+${stage.hold}`, { quietMs: 60 });
     await cap.waitTics(sc, LEAD_TICS);
-    const [s, o] = (await Promise.all([sc, observer.c].map((c) => readHeights(c, lift))))
+    const [s, o] = (await Promise.all([sc, observer.c].map((c) =>
+      readHeights(c, lifts[stage.room] ?? 0))))
       .map((reads) => placesOf(reads, mover.player, stage));
     if (stage.hold) await cap.exec(mover.c, `-${stage.hold}`, { quietMs: 60 });
     faults.push(...stageFaults(stage, s, o,
       { level3: atLevel3(config) }));
     const usual = median(bends(s));
     const [fs, fo] = [s, o].map((p) => heightFigures(p, usual, stage.way));
+    faults.push(...heightFaults(stage, fo));
     lines.push(`${stage.name}: the observer ${figureText(fo, stage.way)}`
       + ` (the server ${figureText(fs, stage.way)})`);
   }
-  const r = result(label, faults, "read every stage");
+  const r = result(label, faults, "the observer drew the player on their floor");
   return { ...r, line: `${r.line}; ${lines.join("; ")}` };
 }
 
-// [Kaori-Chani] Legacy, which sends a height with its fraction, is the control; level 3 on a LAN
-// and with the observer's link jittered.
+// [Kaori-Chani] Legacy, which sends a height with its fraction, is the control, judged the same;
+// level 3 on a LAN and with the observer's link jittered.
 export const JITTER_MS = 60;
 const seats = { players: 1, observers: 1, clientCvars: { cl_run: 0 } };
 const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };

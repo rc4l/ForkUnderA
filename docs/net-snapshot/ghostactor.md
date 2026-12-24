@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp, src/zandronum/src/features/net-snapshot/drawntic_wire_nettest.cpp, src/zandronum/src/features/net-snapshot/weaponjump_wire_nettest.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute.h, src/zandronum/src/features/net-snapshot/computation/stand_compute.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute_test.cpp, src/zandronum/src/features/net-snapshot/drawntic_wire_nettest.cpp, src/zandronum/src/features/net-snapshot/weaponjump_wire_nettest.cpp
 
 ## Responsibility
 
@@ -902,6 +902,33 @@ records the last fill didn't hold for the measure or the write. The `[snap] fram
 them (`ComputePoseCellText`), after the frames, the mirrors a frame and the time a frame;
 `ghost/frame_pose` times it and `ghost/frame_posed` counts the leaves it posed.
 
+## A standing player's height
+
+A record's height is a whole unit, so a player on a half-unit floor or a slope was drawn up to half
+a unit off it. A player's record with no vertical speed, within that rounding of this client's own
+floor, is drawn on the floor instead (`ghost_StandHeight`); in the air it keeps the record's height.
+- **The floor is the box's**, as `P_FindFloorCeiling` finds it, 3D floors included, at the record's
+  place, and with the box a unit narrower where that fits better, as a rounded place can graze a
+  ledge the server's box only touches. On a slope the rounding of x and y counts too.
+- **It replaces the height before the fold**, not the drawn one, so the smoothing runs between two
+  heights on the floor, and a stair, a landing and a jump are smoothed as before.
+- **A lift carries its rider.** The client's movers run a tic or more ahead of the newest record, so
+  a lift at 4 units a tic is far past the rounding: a player level for two records stands on it
+  wherever it was in the last tics. At each new tic the floor is read again under the last record,
+  and its rise goes into the height and the carried fold alike, as legacy's own floor carries a
+  player; a frame partway through the tic draws them short by the part the plane is drawn short.
+- **A thing's top is not the floor.** No record tells what a player stands on and
+  `P_FindFloorCeiling` doesn't see a bridge or an actor, so a solid thing under the box whose top is
+  nearer the record keeps the record's height.
+- **One who stops standing keeps the height** until their record's own changes: the first record off
+  a ledge is still at the ledge's, and went up by what the floor had taken off.
+- **Shots match.** Both sides' histories for the rewind hold a stander at their floor's height
+  (`ComputeStandPast`, `SetStandLookup`). On a moving lift the client's floor is ahead of the
+  server's rewound one by the tics above, as it is for a legacy client.
+
+Only heights: x and y stay in whole units, so on a slope the steps up and down are as uneven as the
+steps along it.
+
 ## The missile probe
 
 `fua_csnap_missileprobe` (dev mode, off) follows each missile mirror, one with `MF_MISSILE` or of a
@@ -1336,10 +1363,23 @@ tics' running counts of the frozen ones:
   less its frozen ones, for the server's predictions.
 - `ComputeFreezeExempt`: whether an actor moves through a freeze, as `AActor::Tick` decides it.
 
+A standing player's height (`computation/stand_compute.h`), over a `SnapStand` a player, read as
+[A standing player's height](#a-standing-players-height) says:
+- `ComputeStandReset`, `ComputeStandLevel`, `ComputeStandKnown`: an empty ground, a record counted
+  as level or not, and whether a record is the one the ground was read for.
+- `ComputeStandCarry`: the floor read again at a later tic, what its stander is carried by, and none
+  at a drop of 9 units a tic or more, where the server's player is left in the air too.
+- `ComputeStandsOn`, `ComputeStandsOnTop`: whether a record stands on a floor, by its rounding, the
+  floor's tilt and, once level for two records, where a moving floor was `SNAP_STAND_BACK` (4) tics
+  back and will be `SNAP_STAND_AHEAD` (2) on; or on a thing's top above it.
+- `ComputeStandTake`: takes the record, and gives the height to draw it at.
+- `ComputeStandLag`: how far below its place at the tic's end a stander is partway through it.
+- `ComputeStandPast`: the height a server rewinds a player to, a stander's own or the wire's.
+
 The tic drawn (`computation/drawntic_compute.h`), to which a server rewinds a level-3 client's
 shots. A `SnapPast` holds where a player stood at each of the last `SNAP_PAST_TICS` (64) snapshots,
 on the server as the wire rounds it (`PlayerPastAt`) and on a client as it came
-(`ClientPlayerPast`):
+(`ClientPlayerPast`), a standing player at their floor's height on both:
 - `ComputePastReset`, `ComputePastNote`: an empty history, and a tic's place, over an earlier note
   of the same tic, whose landing stands.
 - `ComputePastAt`: the place at a tic in sixteenths (`SNAP_DRAWN_STEPS`), between two snapshots' as
@@ -1563,17 +1603,18 @@ packets past a leaver's cycle and releases them at once, and every leave after i
 record; its shot configs, inline and on the game thread, have the player fire a lane gun a shot a
 tic, in windows the shot log holds, through a target a script steps once and removes a tic later,
 the smoothing still owing, and no shot inside the target's hold may hit it.
-Two lanes only report, for step 6b. `tools/fuactl/scenarios/netplayerheight.mjs` has a player hover,
-stand between two whole units and on a slope, climb, ride a lift and jump, and gives how far off the
-floor the observer drew them, how many of its steps were uneven and how many went back, beside the
-server's. `tools/fuactl/scenarios/netweaponframes.mjs` has the observer watch a player hold fire
-through states of 1, 2, 4 and 7 tics, and gives how many of each were held their own length, never
-shown or off by two tics or more, on a clean and a jittered link.
+The lane `tools/fuactl/scenarios/netplayerheight.mjs` has a player stand between two whole units, on
+a bridge half a unit high and on a slope, climb and go down one, ride a slow, a fast and a sinking
+lift and step off a ledge: an observer must draw them on the floor it has, its steps on a floor and
+a lift even and none going back. A slope's uneven steps, a hover, stairs and a jump it only reports.
+The lane `tools/fuactl/scenarios/netweaponframes.mjs` only reports, for step 6b: the observer
+watches a player hold fire through states of 1, 2, 4 and 7 tics, and it gives how many of each were
+held their own length, never shown or off by two tics or more, on a clean and a jittered link.
 The lane `tools/fuactl/scenarios/netpawnfollow.mjs` has a player run, stop and crouch before an
 observer who first doesn't watch them, then does: the player's own actor on the observer's client
 must have the server's speed, none at all once they stop, the server's height, and the view height
 a client's script reads (`GetActorViewHeight`), and a watched one's drawn steps must stay even.
-The ten units are GoogleTest files under the 100% line gate:
+The eleven units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
   gravity counted once a mirror, the law bits either way; flight records read straight, off-class
@@ -1619,6 +1660,10 @@ The ten units are GoogleTest files under the 100% line gate:
   at each end; a client's drawing told and rewound to within half a step; and who is told apart, a
   starter beside a runner, and one who stopped, landed or came into view; and the shooter's own
   place at each step back, one teleported, and the frame's byte at each end.
+- `computation/stand_compute_test.cpp`: a rounded record on a floor and a slope and in the air; a
+  ledge stepped off; a floor carrying its stander over one tic and several, and letting go at a fast
+  drop; a moving floor met ahead of the record and behind it, a jump's top not; a thing's top; the
+  server's height; and, through the fold, a rider on it at every tic, records late or not.
 - `drawntic_wire_nettest.cpp`: what a move command tells on the wire, a bad entry of each kind left
   out with the rest in place, the most a count can say, and a packet cut off at each byte.
 - `weaponjump_wire_nettest.cpp`: a told jump's command, its bytes, every state a word can name and a

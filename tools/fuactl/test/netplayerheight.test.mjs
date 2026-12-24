@@ -2,29 +2,45 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PCD } from "../src/acs.mjs";
-import { STAGES, ROOM_X, WIDTH, LENGTH, STEPS, HALF_FLOOR, RISE, LIFT_TAG, READ_TICS, CONFIGS,
-  JITTER_MS, DROP, stageCode, stageScript, buildHeightMap, buildPlayerHeightPk3, drawnRow, placesOf,
-  median, bends, heightFigures, stageFaults, figureText } from "../scenarios/netplayerheight.mjs";
+import { STAGES, ROOM_X, WIDTH, LENGTH, STEPS, HALF_FLOOR, RISE, LIFTS, READ_TICS, CONFIGS,
+  JITTER_MS, DROP, LEDGE, LEDGE_Y, LEAD_TICS, BRIDGE_NUM, BRIDGE_Y, BRIDGE_RISE, DECORATE,
+  stageCode, stageScript, buildHeightMap, buildPlayerHeightPk3, drawnRow, placesOf, median, bends,
+  heightFigures, heightFaults, stageFaults, figureText } from "../scenarios/netplayerheight.mjs";
 
 const stage = (name) => STAGES.find((s) => s.name === name);
 const run = (zs, floor = null, mirror = true) =>
   zs.map((z, i) => ({ tic: 100 + i, y: 0, z, floor, mirror }));
 const long = (z, floor, mirror) => run(Array(READ_TICS).fill(z), floor, mirror);
 
-test("the map builds, with the lift's sector and every step", () => {
-  const { map, lift } = buildHeightMap();
-  assert.equal(map.sectors[lift].id, LIFT_TAG);
-  assert.equal(map.sectors.length, 4 + STEPS + 2);
+test("the map builds, with each lift's sector, every step and the ledge", () => {
+  const { map, lifts } = buildHeightMap();
+  for (const [name, { tag, from }] of Object.entries(LIFTS)) {
+    assert.equal(map.sectors[lifts[name]].id, tag);
+    assert.equal(map.sectors[lifts[name]].heightfloor, from);
+  }
+  assert.equal(map.sectors.length, 6 + STEPS + 2 + 2);
   assert.ok(buildPlayerHeightPk3().length > 0);
 });
 
 test("the half floor and the slope lie where their stages say", () => {
   const { map } = buildHeightMap();
   const heightAt = (s, y) => -(s.floorplane_b * y + s.floorplane_d) / s.floorplane_c;
-  const [half, slope] = map.sectors.filter((s) => "floorplane_c" in s);
+  const [half, slope, high, low] = map.sectors.filter((s) => "floorplane_c" in s);
   assert.equal(heightAt(half, 256), HALF_FLOOR);
   assert.ok(Math.abs(heightAt(slope, 301) + DROP - stage("slope stand").z) < 1e-9);
   assert.equal(stage("slope up").floor(100), 100 * RISE);
+  assert.equal(heightAt(high, 0), stage("step off").z);
+  assert.equal(heightAt(high, 0) - heightAt(low, 0), LEDGE);
+  assert.ok(stage("step off").y < LEDGE_Y);
+});
+
+test("a lift travels through every tic read, and the bridge is under its stage", () => {
+  for (const { speed, by } of Object.values(LIFTS))
+    assert.ok((LEAD_TICS + READ_TICS + 10) * speed / 8 < by);
+  const bridge = buildHeightMap().map.things.find((t) => t.type === BRIDGE_NUM);
+  assert.deepEqual([bridge.x, bridge.y], [ROOM_X.half + WIDTH / 2, BRIDGE_Y]);
+  assert.equal(stage("low bridge").z, HALF_FLOOR + BRIDGE_RISE);
+  assert.match(DECORATE, new RegExp(`ZxLowBridge ${BRIDGE_NUM}[^]*Height ${BRIDGE_RISE}`));
 });
 
 test("every stage starts inside its room, its script its own", () => {
@@ -34,7 +50,7 @@ test("every stage starts inside its room, its script its own", () => {
     const code = stageCode(s);
     assert.ok(code.includes((ROOM_X[s.room] + WIDTH / 2) * 65536), s.name);
     assert.equal(code.at(-1), PCD.TERMINATE);
-    assert.equal(code.includes(LIFT_TAG), !!s.lift, s.name);
+    assert.equal(code.includes((LIFTS[s.room]?.from ?? s.z) * 65536), true, s.name);
   }
 });
 
@@ -69,12 +85,25 @@ test("bends are none on a steady climb, gravity in a jump, and skip a missed tic
 
 test("the figures: off the floor, uneven against the server's usual, and steps back", () => {
   assert.deepEqual(heightFigures(run([9, 9, 9], 8.5), 0),
-    { tics: 3, floors: 3, mean: 0.5, max: 0.5, steps: 1, uneven: 0, back: 0 });
+    { tics: 3, floors: 3, mean: 0.5, max: 0.5, off: 3, steps: 1, uneven: 0, back: 0 });
   // [Kaori-Chani] A 0.375 climb in whole units: steps of 0 and 1.
   const climb = heightFigures(run([0, 0, 1, 1, 0]), 0, 1);
   assert.deepEqual([climb.uneven, climb.steps, climb.back, climb.floors], [3, 3, 1, 0]);
   assert.equal(heightFigures(run([8, 7, 8]), 0, -1).back, 1);
   assert.equal(heightFigures(run([0, 8, 15, 21]), -1).uneven, 0);
+});
+
+test("a stage is judged by what it names, a few stray reads allowed", () => {
+  const f = { floors: 60, off: 6, max: 0.5, steps: 58, uneven: 14, back: 0 };
+  assert.deepEqual(heightFaults(stage("lift"), f), []);
+  assert.deepEqual(heightFaults(stage("lift"), { ...f, off: 7, uneven: 15, back: 1 }),
+    ["lift: drawn off the floor on 7 of 60 tics, 0.50 at the most",
+      "lift: 15 of 58 steps uneven", "lift: 1 steps went back"]);
+  const all = { ...f, off: 60, uneven: 58, back: 9 };
+  assert.deepEqual(heightFaults(stage("step off"), all), ["step off: 9 steps went back"]);
+  assert.equal(heightFaults(stage("slope up"), all).length, 2);
+  for (const name of ["hover", "stairs", "jump"])
+    assert.deepEqual(heightFaults(stage(name), all), []);
 });
 
 test("a sound stage has no faults", () => {

@@ -471,6 +471,16 @@ ClentFreezeExemptFn zx::netsnapshot::SetFreezeExemptLookup(ClentFreezeExemptFn f
 	return was;
 }
 
+// [Kaori-Chani] Installed by ghostactor.cpp; without one each height is the record's.
+static ClentStandFn g_standFn = NULL;
+
+ClentStandFn zx::netsnapshot::SetStandLookup(ClentStandFn fn)
+{
+	const ClentStandFn was = g_standFn;
+	g_standFn = fn;
+	return was;
+}
+
 const SnapFreezeHist& zx::netsnapshot::ClientFreeze()
 {
 	return g_freeze;
@@ -489,8 +499,8 @@ const SnapPast& zx::netsnapshot::ClientPlayerPast(int player)
 	return g_playerPast[player];
 }
 
-// [Kaori-Chani] Each player's place as of the newest snapshot's tic, after each of its payloads, so
-// the one that carries a player's record has the last word.
+// [Kaori-Chani] Each player's place as of the newest snapshot's tic, as it is drawn, after each of
+// its payloads, so the one that carries a player's record has the last word.
 static void clent_NotePast(int gameTic)
 {
 	for (int p = 0; p < MAXPLAYERS; ++p)
@@ -507,6 +517,11 @@ static void clent_NotePast(int gameTic)
 		at.x = DequantPos(st.qx);
 		at.y = DequantPos(st.qy);
 		at.z = DequantPos(st.qz);
+		if (g_standFn != NULL)
+		{
+			const fixed_t place[3] = { at.x, at.y, at.z };
+			at.z = g_standFn(p + 1, place, st.qvz == 0, g.hist[g.head].serverTic);
+		}
 		at.height = 0;
 		at.bLanded = past.bHave
 			&& ComputeTeleportSplits(g.haveTeleport, g.teleportTic, past.newest, gameTic);
