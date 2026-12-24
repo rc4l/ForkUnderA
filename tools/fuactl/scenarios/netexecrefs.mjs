@@ -46,6 +46,8 @@ const toBody = () => drop(callFunc(FN.SetActivator, [0, AAPTR_PLAYER1]));
 // [Doruk-Aksoy] A mark made now by FUA_NEWREF into global n, sent in the first argument and, unless kept, removed in the same tic, so its enter never goes out.
 const sendNew = (n, script, keep) => [...setGlobal(n, callFunc(ACSF.SpawnForced, [S[MARK], fixed(512), fixed(384), 0, NEWREF, 0])),
   ...execRefs(script, 0b0001, [g(n), 0, 0, 0]), ...(keep ? [] : [...g(n), PCD.LSPEC1, SPECIAL.Thing_Remove])];
+// [Doruk-Aksoy] 0 for no actor, 1 for a ref (at or below FUA_REF_MAX), 2 for anything else.
+const refKind = (words) => [...words, PCD.PUSHNUMBER, 0, P.NE, PCD.PUSHNUMBER, 1, ...words, PCD.PUSHNUMBER, -1073741824, PCD.GT, PCD.ADD, P.MULTIPLY];
 const userCvar = (cvar, words) => [...callFunc(ACSF.ConsolePlayerNumber, []), PCD.PUSHNUMBER, S[cvar], ...words, PCD.CALLFUNC, 3, ACSF.SetUserCVar, PCD.DROP];
 const serverCvar = (cvar, words) => drop(callFunc(ACSF.SetCVar, [S[cvar], words]));
 // [Doruk-Aksoy] 0 for no actor, 1 for an actor other than the activator, 3 for the activator itself: what a ref to a player's old body may be.
@@ -86,8 +88,8 @@ export const CLIENT = {
   zx_corpse: [...userCvar("zx_d1", notActivator(arg(0))), ...userCvar("zx_d2", callFunc(FN.NetIDRef, [arg(1)])),
     ...userCvar("zx_k1", notActivator([PCD.PUSHMAPVAR, 0])), PCD.TERMINATE],
   zx_stale: [...userCvar("zx_s1", arg(0)), ...userCvar("zx_s2", callFunc(FN.NetIDRef, [arg(1)])), PCD.TERMINATE],
-  zx_expire: [...userCvar("zx_x1", arg(0)), ...userCvar("zx_x2", [...ref(), PCD.PUSHNUMBER, 0, P.NE]), PCD.TERMINATE],
-  zx_expirenone: [...userCvar("zx_y1", arg(0)), ...userCvar("zx_y2", [...ref(), PCD.PUSHNUMBER, 0, PCD.EQ]), PCD.TERMINATE],
+  zx_expire: [...userCvar("zx_x1", refKind(arg(0))), ...userCvar("zx_x2", [...ref(), PCD.PUSHNUMBER, 0, P.NE]), PCD.TERMINATE],
+  zx_expirenone: [...userCvar("zx_y1", refKind(arg(0))), ...userCvar("zx_y2", [...ref(), PCD.PUSHNUMBER, 0, PCD.EQ]), PCD.TERMINATE],
   zx_fresh: [...userCvar("zx_f1", callFunc(ACSF.CheckActorClass, [arg(0), S[MARK]])), PCD.TERMINATE],
 };
 
@@ -114,6 +116,9 @@ export const WANT = {
   serverStale: { v1: 0 },
   expire: { x1: 0, x2: 1 },
   expireNone: { y1: 0, y2: 1 },
+  // [Doruk-Aksoy] Below level 3 the legacy spawn reaches the client before the script and its removal after, so the ref may name it then.
+  expireLegacy: { x1: [0, 1], x2: 1 },
+  expireNoneLegacy: { y1: [0, 1], y2: 1 },
   fresh: { f1: 1 },
 };
 
@@ -160,10 +165,11 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
   // [Doruk-Aksoy] The early call's wait is 35 tics and 35 frames, so each read waits past it.
   await puke("fresh");
   await check("the player's client given a new actor with no activator", player.c, WANT.fresh);
+  const level = Number(/is "(\d+)"/.exec(String(await exec(sc, "fua_snap_nolegacy")))?.[1] ?? 3);
   await puke("expire", 70);
-  await check("the player's client given a ref that never arrives", player.c, WANT.expire);
+  await check("the player's client given a ref that never arrives", player.c, level >= 3 ? WANT.expire : WANT.expireLegacy);
   await puke("expirenone", 70);
-  await check("the player's client given a ref that never arrives, with no activator", player.c, WANT.expireNone);
+  await check("the player's client given a ref that never arrives, with no activator", player.c, level >= 3 ? WANT.expireNone : WANT.expireNoneLegacy);
   // [Doruk-Aksoy] Sent at once, the old mark's enter may still be in the joiner's unacked frames.
   const late = await join(set, { role: "latejoin" });
   await puke("send");
