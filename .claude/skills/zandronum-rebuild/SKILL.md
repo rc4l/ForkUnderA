@@ -17,7 +17,7 @@ dedicated server. GL (Legacy) is gone: a client build with `-DFUA_DILIGENT=OFF` 
 | Linux | `cmake -S src/zandronum -B build-linux -DFUA_MCP_BRIDGE=ON` once (it stays in the cache), then `./linux_compile.sh --no-package` | `FUACTL_ENGINE=<repo>/build-linux/forkundera`, or copy it to `dist-linux/forkundera` |
 
 Every client build needs `deps/DiligentCore` checked out (`git submodule update --init --recursive
-deps/DiligentCore`); `mac_compile.sh` does it itself, and `fuactl doctor` names it when missing. The
+deps/DiligentCore`); `mac_compile.sh` and a worktree's first `fuactl build` do it themselves, and `fuactl doctor` names it when missing. The
 Windows and Linux scripts stop at configure with the same instruction.
 
 ## Windows: fuactl build
