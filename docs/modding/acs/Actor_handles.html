@@ -284,9 +284,12 @@ script &quot;StatusLook&quot; ( int monster, int look ) clientside
 same machine, any script in single player or one that is not <code>CLIENTSIDE</code>, gets the arguments unchanged.</li>
 <li>A client gets 0 for an actor it does not hold: one with no net ID (<code>+SERVERSIDEONLY</code>), one already gone, and with
 <code>fua_snap_nolegacy 3</code> one the server is not sending that client. An actor whose arrival is still on its way is waited
-for, up to a second, as a script&#39;s activator is.</li>
-<li><strong><code>fua_RefNetID( ref )</code></strong> gives the actor&#39;s net reference: its net ID in the low 16 bits, and a
-generation above them that tells this occupant of the ID from a later one. <strong><code>fua_NetIDRef( netref )</code></strong>
+for, up to a second, as a script&#39;s activator is, by a script with no activator too. If the wait runs out, the script
+runs with its activator and 0 for each reference still missing. A reference to a player, the client&#39;s own or the one a
+spectator watches, always arrives.</li>
+<li><strong><code>fua_RefNetID( ref )</code></strong> gives the actor&#39;s net reference, which holds its net ID and a
+generation that tells this occupant of the ID from a later one. Treat the number as opaque: its layout may change
+as net IDs grow, so pass it on whole and never take bits out of it. <strong><code>fua_NetIDRef( netref )</code></strong>
 turns one back into this machine&#39;s reference, 0 once that occupant is gone, never another actor that took its ID.
 It also takes a bare <code>GetNetID</code> number, which has no generation to check. Neither touches the activator.</li>
 <li>A reference to a player&#39;s body stays with that body: after a respawn it names the corpse, or 0, on every machine,

@@ -45,6 +45,8 @@ void ForgetMovers();
 
 // Whether this client holds the entity yet, which a reliable event can outrun.
 bool Believes(unsigned int client, unsigned int id);
+// [Doruk-Aksoy] Whether an enter for the entity is in this client's unacked frames, so it may yet hold it; a walk of them, for the rare caller Believes refused.
+bool EnterInFlight(unsigned int client, unsigned int id);
 // How long this client has believed in an entity, in SNAPSHOT FRAMES; 0
 // when it does not. nowFrame must be g_snapFrame: the stamp is the builder's
 // frame number, so a gametic subtracts two counters with different origins.

@@ -44,13 +44,14 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
   (`IndexTable`) is rebuilt from the actors at every level's start, after travel (`RebuildIndex`).
 - A client indexes only its own client-side actors; the server's come with the server's index (refused,
   one warning a map).
-- Online the index rides the snapshot's FUAINDEX group (wire v48) at every level: a client gives it to the
+- Online the index rides the snapshot's FUAINDEX group (wire v50) at every level: a client gives it to the
   mirror at level 3, to its own actor for the id below it (to the mirror when it has none, as for a copy
   routed after it joined), and the server's index wins over a local holder
-  (`TakeServerIndex`, `ComputeIndexOnMirror`). A routed cosmetic copy indexed before its flush takes a
+  (`TakeServerIndex`, which actor-refs installs as net-snapshot's `SetMirrorIndex` hook, and `ComputeIndexOnMirror`). A routed cosmetic copy indexed before its flush takes a
   NetID for it (reason 5).
-- Refs across machines (`netrefs.cpp`): a net ref is an actor's net id in bits 0-15, its id's generation in
-  16-23 and a mark in bit 24, so generation 0 is still checked (`ComputeNetRefValue`). `fua_RefNetID(ref)`
+- Refs across machines (`netrefs.cpp`): a net ref is opaque to scripts, since the netcode's Phase 7 may widen net
+  ids past 16 bits. Today it is an actor's net id in bits 0-15, its id's generation in 16-23 and a mark in bit 24,
+  so generation 0 is still checked (`ComputeNetRefValue`). `fua_RefNetID(ref)`
   (24158) gives it; `fua_NetIDRef(v)` (24159) gives this machine's ref for one, or for a bare `GetNetID`
   number with no generation to check, by the stand-in rule a script's activator follows, and never waits.
 - `fua_NamedExecuteRefs(script, refmask, a1..a4)` (24157) starts the script as `ACS_NamedExecuteAlways`
@@ -59,11 +60,13 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
   four bits, the line plus one so no line costs two bits, and no map number (always this map): a call with
   three refs to low ids is 12 bytes against `ACSScriptExecute`'s 24. Any other start passes the arguments
   unchanged. Below level 3, or when every ref's actor is under a second old (its enter may be in flight), one
-  command goes to every client; otherwise each client is sent a ref only for an actor it holds
-  (`ComputeNetRefNeedsCheck`, `ComputeNetRefSent`), and clients sent the same arguments share one built
+  command goes to every client; otherwise each client is sent a ref only for an actor it holds or whose enter is in its unacked
+  frames (`ComputeNetRefNeedsCheck`, `ComputeNetRefSent`, `Believes`, `EnterInFlight`), a player, the client's own
+  or the one a spectator views, never being checked, and clients sent the same arguments share one built
   command (`ComputeSentGroup`), so the server's send stays at a broadcast's cost (spec B7). A client turns each into
   its own ref, waiting up to the early call bounds for a mirror yet to enter (`DeferUntilReady`,
-  `ComputeNetRefFate`).
+  `ComputeNetRefFate`), a call with no activator too; one that runs out runs with its activator and 0 for each
+  ref still missing.
 - A player's reserved net id keeps generation 0 in the id list, so its net refs carry the server's count of
   the player's bodies instead (`NoteNewBody` in `P_TakeReservedNetID`), sent as `FuaPlayerBody` beside every
   `SpawnPlayer`, a joiner's included: a net ref to the body before a respawn names nothing after it.
@@ -80,10 +83,10 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 | `p_mobj.cpp` (index) | `SerializeIndex` in `AActor::Serialize`, `ReleaseIndex` in `AActor::Destroy` |
 | `g_level.cpp` | `RebuildIndex` after `G_FinishTravel` |
 | `features/net-snapshot/capture.cpp` | `NoteSpawnRef` marks a routed copy before its flush; the flush's reasons through `ComputeCosTidRule`, an index among them; `snap_CaptureActor` captures `fua_index` |
-| `features/net-snapshot/format.h`, `record.h` | the FUAINDEX group (wire v48, csnap v32), `FuaIndexOf` and `SetFuaIndex` in the state's padding |
+| `features/net-snapshot/format.h`, `record.h` | the FUAINDEX group (wire v50, csnap v34), `FuaIndexOf` and `SetFuaIndex` in the state's padding |
 | `features/net-snapshot/computation/interest_compute.cpp` | `ComputeTier` ranks an index record with the enters |
 | `features/net-snapshot/report.cpp` | the `[snap]` cosmetic line counts reasons 4 and 5 |
-| `features/net-snapshot/ghostactor.cpp` | `ghost_TakeTID` takes a wire TID in the reference range as 0 (`ComputeGivenTid`); `ghost_TakeIndex` in `ghost_TakeCarried` |
+| `features/net-snapshot/ghostactor.cpp` | `ghost_TakeTID` takes a wire TID in the reference range as 0 (`ComputeGivenTid`); `ghost_TakeIndex` in `ghost_TakeCarried`, through the `SetMirrorIndex` hook `actorindex.cpp` installs, for a new or remade mirror before its first script |
 | `p_mobj.cpp` | `P_IsTIDUsed`; `GivenTid` for map things |
 | `p_lnspec.cpp` | `GivenTid` in `Thing_ChangeTID`; `Thing_Hate`'s target check through `TidMatch` |
 | `p_things.cpp` | `GivenTid` in `P_Thing_Spawn` and `P_Thing_Projectile`; `NoteSpawned` in `P_Thing_Spawn` and `P_Thing_LaunchProjectile` (`Thing_Projectile*`, `SpawnProjectile`, `fua_SpawnIntercept`) |
@@ -99,9 +102,10 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 | `features/view-fog/viewfog.cpp` | a server refuses a reference as the fog's centre, which clients would resolve against their own handles (`ComputeFogRefRefused`) |
 | `g_level.cpp` | `NewLevel` before `P_SetupLevel` |
 | `p_acs.cpp` (net refs) | `fua_NamedExecuteRefs`, `fua_RefNetID`, `fua_NetIDRef` |
-| `protocolspec/spec.misc.txt`, `network_enums.h` | `FuaACSScriptExecuteRefs` (SVC2 120) and `FuaPlayerBody` (SVC2 121) |
+| `protocolspec/spec.misc.txt`, `network_enums.h` | `FuaACSScriptExecuteRefs` (SVC2 121) and `FuaPlayerBody` (SVC2 122), after 120 held for phase 6a |
 | `cl_main.cpp` | their `Execute`; `client_StartSentScript`, the start `ACSScriptExecute` shares |
 | `sv_commands.cpp` | `SendPlayerBody` in `SERVERCOMMANDS_SpawnPlayer` |
 | `p_mobj.cpp` (net refs) | `NoteNewBody` in `P_TakeReservedNetID` |
 | `features/net-snapshot/ghostactor.cpp` | `FuaACSScriptExecuteRefs` among the stand-in commands; `DeferUntilReady`, a waiting call's `ready`; `MirrorMayEnter`, `NetIDOf` |
+| `features/net-snapshot/clienttrack.cpp` | `EnterInFlight`, a ref sent where the client's unacked frames hold the actor's enter |
 | `features/net-snapshot/entities.cpp` | `GhostGenerationOf`, `GhostGeneration` |

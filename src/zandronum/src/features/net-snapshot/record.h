@@ -24,11 +24,11 @@
 
 #define CSNAP_MAGIC			"CSNP"
 // Moves with every wire change a decoder cannot skip (history in record.md).
-#define CSNAP_VERSION		32
+#define CSNAP_VERSION		34
 #define CSNAP_VERSION_MIN	14
 
 // [Kaori-Chani] Fails the build when either version moves, so CsnapStreamVersion is looked at.
-typedef char snap_assert_csnap_wire[((CSNAP_VERSION == 32) && (ZSNAP_VERSION == 48)) ? 1 : -1];
+typedef char snap_assert_csnap_wire[((CSNAP_VERSION == 34) && (ZSNAP_VERSION == 50)) ? 1 : -1];
 
 namespace zx { namespace netsnapshot {
 
@@ -36,8 +36,8 @@ namespace zx { namespace netsnapshot {
 // on, theirs less 16, v20's v36's, v15-v19's v35's, and older ones v28's.
 inline unsigned int CsnapStreamVersion(unsigned int csnapVersion)
 {
-	if (csnapVersion >= 32)
-		return 48u;
+	if (csnapVersion >= 34)
+		return 50u;
 	if (csnapVersion >= 31)
 		return 47u;
 	if (csnapVersion >= 30)

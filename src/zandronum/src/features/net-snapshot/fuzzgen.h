@@ -197,7 +197,7 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			e.spawnAge = (FuzzRand(r) & 1) ? (BYTE)FuzzRand(r) : 0;
 			// [Kaori-Chani] A head on about half, which only an APPEAR carries (v45).
 			e.headAge = (FuzzRand(r) & 1) ? e.headAge : (BYTE)0;
-			// [Doruk-Aksoy] An index on about half, in range as a writer makes it (v48).
+			// [Doruk-Aksoy] An index on about half, in range as a writer makes it (v50).
 			SetFuaIndex(e, (FuzzRand(r) & 1) ? (SDWORD)(FuzzRand(r) % SNAP_FUAINDEX_LIMIT) : 0);
 			const DWORD groups = (FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS;
 			const bool bEnter = (kind <= 1);

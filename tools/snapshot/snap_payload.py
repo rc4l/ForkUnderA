@@ -42,7 +42,7 @@ G_SPAWNAGE = 1 << 18
 # [Kaori-Chani] A dying actor's chain head, the third byte's bit 3, from v45: after an enter's
 # bytes, only with APPEAR.
 G_HEAD = 1 << 19
-# [Doruk-Aksoy] An actor index, the third byte's bit 4, from v48: after FADE, in HEALTH's form.
+# [Doruk-Aksoy] An actor index, the third byte's bit 4, from v50: after FADE, in HEALTH's form.
 G_FUAINDEX = 1 << 20
 EXT_KNOWN = (G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE | G_FLOORCLIP | G_EXT2
              | G_TARGET)
@@ -76,7 +76,7 @@ FLOORCLIP_BYTES = 2
 TARGET_BYTES = 2
 # [Kaori-Chani] FADE, after TARGET from v41: kind and direction, a server tic and a 16.16 alpha.
 FADE_BYTES = 9
-# [Doruk-Aksoy] FUAINDEX, after FADE from v48, 2 bytes or 4 with its first byte's low bit set.
+# [Doruk-Aksoy] FUAINDEX, after FADE from v50, 2 bytes or 4 with its first byte's low bit set.
 FUAINDEX_NARROW = 2
 FUAINDEX_WIDE = 4
 FUAINDEX_WIDE_FLAG = 0x01
@@ -219,7 +219,7 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 48
+WIRE_VERSION = 50
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
@@ -229,7 +229,7 @@ WIRE_MASKEXT2 = 41
 # [Kaori-Chani] The first wire version whose third mask byte may carry G_HEAD.
 WIRE_HEAD = 45
 # [Doruk-Aksoy] The first wire version whose third mask byte may carry G_FUAINDEX.
-WIRE_FUAINDEX = 48
+WIRE_FUAINDEX = 50
 # [Kaori-Chani] The first wire version whose enters and TARGET put a generation after each net id.
 WIRE_GEN = 46
 GEN_BYTES = 1
@@ -246,8 +246,8 @@ GEN_BYTES = 1
 # [Kaori-Chani] v44 counts an enter's spawn age from its spawn's own tic, in v43's layout.
 # [Kaori-Chani] v45 adds a dying actor's chain head, a mask bit and an event type, unset before.
 # [Kaori-Chani] v46 puts an occupant's generation after each net id an enter or TARGET carries.
-# [Doruk-Aksoy] v48 adds an actor index, a mask bit no older writer sets.
-WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48)
+# [Doruk-Aksoy] v50 adds an actor index, a mask bit no older writer sets; v48 and v49 are held for the netcode's phase 6a.
+WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 50)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -255,8 +255,8 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
-    if ver >= 32:
-        return 48
+    if ver >= 34:
+        return 50
     if ver >= 31:
         return 47
     if ver >= 30:

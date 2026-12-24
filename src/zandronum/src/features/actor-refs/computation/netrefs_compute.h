@@ -54,10 +54,10 @@ inline bool ComputeNetRefNeedsCheck(bool perClient, bool fresh)
 	return perClient && !fresh;
 }
 
-// [Doruk-Aksoy] What one client is sent for a ref: the value, unless it needs the check and this client does not hold the actor.
-inline int32_t ComputeNetRefSent(int32_t value, bool needsCheck, bool believes)
+// [Doruk-Aksoy] What one client is sent for a ref: the value, unless it needs the check and this client neither holds the actor nor has its enter in flight.
+inline int32_t ComputeNetRefSent(int32_t value, bool needsCheck, bool mayHold)
 {
-	return (needsCheck == false || believes) ? value : 0;
+	return (needsCheck == false || mayHold) ? value : 0;
 }
 
 // [Doruk-Aksoy] A ref argument travels as its net id and its generation in two variable-length fields, so a low id costs a byte, not a long; any other argument as it is, generation 0.

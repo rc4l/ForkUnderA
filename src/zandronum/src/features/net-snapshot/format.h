@@ -396,7 +396,7 @@ enum
 	SNAPGRP_FADE = 1 << 17,
 
 	// [Doruk-Aksoy] features/actor-refs: the actor's index, the third byte's bit 4, a group after FADE
-	// in HEALTH's two forms, set on an enter only for an indexed actor (v48).
+	// in HEALTH's two forms, set on an enter only for an indexed actor (v50).
 	SNAPGRP_FUAINDEX = 1 << 20,
 
 	SNAPGRP_ALL = SNAPGRP_POS | SNAPGRP_POSZ | SNAPGRP_ANG | SNAPGRP_VELMISC
@@ -891,7 +891,7 @@ struct SnapEntityState
 	WORD		headQState;
 	BYTE		headAge;
 	// [Doruk-Aksoy] features/actor-refs: the actor's index (FuaIndexOf), in the tail padding: its top
-	// 8 of 24 bits, then its low 16, 0 for none (v48).
+	// 8 of 24 bits, then its low 16, 0 for none (v50).
 	BYTE		fuaIndexHigh;
 	WORD		fuaIndexLow;
 };
@@ -2990,7 +2990,7 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 #define ZSNAP_VERSION_HEADTIC	47
 
 // [Doruk-Aksoy] The stream version whose third mask byte may carry SNAPGRP_FUAINDEX.
-#define ZSNAP_VERSION_FUAINDEX	48
+#define ZSNAP_VERSION_FUAINDEX	50
 // [Kaori-Chani] What ReadRecordMask returns for a mask it cannot take, which ends the payload.
 #define SNAPMASK_TRUNCATED	(-1)
 #define SNAPMASK_UNKNOWN	(-2)
@@ -3064,7 +3064,7 @@ inline int ReadRecordMask(BYTE first, const BYTE* p, unsigned int avail, unsigne
 	if (avail < 2)
 		return SNAPMASK_TRUNCATED;
 	// [Kaori-Chani] HEAD is unknown to a stream before v45, as no older writer set it.
-	// [Doruk-Aksoy] And FUAINDEX before v48.
+	// [Doruk-Aksoy] And FUAINDEX before v50.
 	const DWORD known2 = (DWORD)SNAPGRP_EXT2KNOWN
 		& ((version >= ZSNAP_VERSION_HEAD) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_HEAD)
 		& ((version >= ZSNAP_VERSION_FUAINDEX) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_FUAINDEX);
@@ -3931,7 +3931,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		48
+#define ZSNAP_VERSION		50
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

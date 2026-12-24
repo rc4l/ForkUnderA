@@ -160,6 +160,9 @@ void SetMirrorLights(MirrorLightsFn lights);
 // [MGOOOOOO] Whether a burrowing mirror's flight from pos at vel meets, within tics, a face the server's missile would not get through, features/burrow installing it; true stops its extrapolation there as a non-burrower's.
 typedef bool (*MirrorStopsAheadFn)(AActor *mirror, const fixed_t pos[3], const fixed_t vel[3], double tics);
 void SetMirrorStopsAhead(MirrorStopsAheadFn stops);
+// [Doruk-Aksoy] Gives an actor the server's actor index its id's record carries, features/actor-refs installing it.
+typedef void (*MirrorIndexFn)(AActor *actor, int index);
+void SetMirrorIndex(MirrorIndexFn take);
 
 // A snapshot point sound for an entity with no mirror yet, moved onto the
 // mirror when it appears, if the S_Sound just made started it (bStarted).

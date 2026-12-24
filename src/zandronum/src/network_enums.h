@@ -455,6 +455,7 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_FUATHINGMODELDATA ),	// [Doruk-Aksoy] what A_ChangeModel and the model flag actions changed of an actor (features/change-model)
 	ENUM_ELEMENT ( SVC2_FUAPLAYERITEMMODELDATA ),	// [Doruk-Aksoy] the same for an item a player carries (features/change-model)
 	ENUM_ELEMENT ( SVC2_FUASETVIEWFOG ),	// [Doruk-Aksoy] ACS fua_SetViewFog's family: a whole view fog, everyone's or one client's (features/view-fog)
+	ENUM_ELEMENT ( SVC2_FUARESERVED120 ),	// [Doruk-Aksoy] held for the netcode's phase 6a SVC2_FUAPLAYERWEAPONJUMP, which takes this number when it lands
 	ENUM_ELEMENT ( SVC2_FUAACSSCRIPTEXECUTEREFS ),	// [Doruk-Aksoy] ACS fua_NamedExecuteRefs: a client script whose ref arguments travel as net refs (features/actor-refs)
 	ENUM_ELEMENT ( SVC2_FUAPLAYERBODY ),	// [Doruk-Aksoy] a player's body count, the generation its net refs carry (features/actor-refs)
 

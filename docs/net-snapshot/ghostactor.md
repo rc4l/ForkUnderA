@@ -728,7 +728,7 @@ The inputs whose effect waits at most for the next run, about a frame in a split
 - `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume`, `KeepSoundPitch`, `KeepModelText`,
   `TakeSectorSkybox`, `TakeDefaultSkybox`: kept loops, models and skybox planes, read only as a
   mirror is made, which takes a payload; a standing mirror takes the command's change itself.
-- `DeferUntilMirror`, `DeferUntilMirrorFor`: the queue `RunEarlyCalls` runs on the tic.
+- `DeferUntilMirror`, `DeferUntilMirrorFor`, `DeferUntilReady`: the queue `RunEarlyCalls` runs on the tic.
 - `MoverEvictForWaggle`, `MoverForgetResetCount`, `MoverForgetServerGate`, `MoverInReset`,
   `MoverInstallSinks`, `MoverLegacyStandsAside`, `MoverMadeByLegacy`, `MoverResetEnd`,
   `MoverSetResetCount`, `MoverSetServerGate`, `MoverSkipsMidtexY`, `MoverSkipsPlaneWrite`,
@@ -1297,7 +1297,9 @@ Twenty-one files call this header:
   `StandingMirrorAt` in `FindActorsOfClass`.
 - `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
 - `features/actor-refs/netrefs.cpp`: `MirrorForNetID` and `MirrorStandsIn` for the actor a net ref names,
-  `MirrorMayEnter` for whether it waits, and `NetIDOf` for `RefNetID`.
+  `MirrorMayEnter` for whether it waits, and `NetIDOf` for `RefNetID`; `features/actor-refs/actorindex.cpp`
+  installs `SetMirrorIndex`, which `ghost_TakeCarried` calls with each id's carried actor index, so a
+  new or remade mirror holds it before its first client script.
 - `am_map.cpp`: `CountStandingMirrors` in `AM_drawKeys` and `fua_dev_automapkeys`, after their
   thinker walks.
 - `p_teleport.cpp`: `FirstStandingMirrorIn` in `SelectTeleDest`, after its walk of each tagged

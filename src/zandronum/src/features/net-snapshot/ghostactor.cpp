@@ -103,7 +103,6 @@
 #include "features/net-snapshot/selftest.h"
 #include "features/actor-refs/computation/actorrefs_compute.h"	// [Doruk-Aksoy] ComputeGivenTid
 #include "features/actor-refs/computation/actorindex_compute.h"	// [Doruk-Aksoy] ComputeIndexOnMirror
-#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] TakeServerIndex
 #include "networkshared.h"	// BYTESTREAM_s, for SVC2_SNAPCOSMETIC
 #include "r_data/r_translate.h"	// TRANSLATION, for SVC2_SNAPCOSMETIC
 
@@ -254,6 +253,14 @@ static zx::netsnapshot::MirrorLightsFn g_mirrorLights = NULL;
 void zx::netsnapshot::SetMirrorLights(MirrorLightsFn lights)
 {
 	g_mirrorLights = lights;
+}
+
+// [Doruk-Aksoy] Who gives an actor its server index (SetMirrorIndex), none until actor-refs installs it.
+static zx::netsnapshot::MirrorIndexFn g_mirrorIndex = NULL;
+
+void zx::netsnapshot::SetMirrorIndex(MirrorIndexFn take)
+{
+	g_mirrorIndex = take;
 }
 
 // [Kaori-Chani] A told name tag, set only where its text moved since each set allocates, a told
@@ -4720,14 +4727,14 @@ static void ghost_TakeDeathEntry(unsigned int id, const SnapGhostPose& pose)
 // [Doruk-Aksoy] The server's actor index, on the mirror at level 3 and else on the client's own actor for the id, a player's pawn among them.
 static void ghost_TakeIndex(unsigned int id, const SnapGhostPose& pose)
 {
-	if ((id == 0) || (id >= SNAP_MAXID))
+	if ((id == 0) || (id >= SNAP_MAXID) || (g_mirrorIndex == NULL))
 		return;
 	AActor* const pMirror = (g_mirror != NULL) ? (AActor*)g_mirror[id] : NULL;
 	AActor* pLegacy = g_ActorNetIDList.findPointerByID((unsigned short)id);
 	if ((pLegacy != NULL) && (pLegacy->NetworkFlags & NETFL_MIRROR))
 		pLegacy = NULL;
 	const bool bOnMirror = zx::actorrefs::ComputeIndexOnMirror(LegacyLevel() >= SNAPLEGACY_EXISTENCE, pMirror != NULL, pLegacy != NULL);
-	zx::actorrefs::TakeServerIndex(bOnMirror ? pMirror : pLegacy, pose.fuaIndex);
+	g_mirrorIndex(bOnMirror ? pMirror : pLegacy, pose.fuaIndex);
 }
 
 // [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY, the

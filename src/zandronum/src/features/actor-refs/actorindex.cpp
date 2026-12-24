@@ -10,6 +10,8 @@
 #include "farchive.h"
 #include "features/acs-handles/acshandles.h"
 #include "features/actor-refs/computation/actorindex_compute.h"
+#include "features/net-session/netrole.h"
+#include "features/net-snapshot/ghostactor.h"
 #include "network.h"
 
 extern int SaveVersion;
@@ -41,7 +43,7 @@ void Give(AActor *actor, int n)
 bool SetActorIndex(AActor *actor, int n)
 {
 	const bool serverActor = actor != NULL && (actor->NetID != 0 || (actor->NetworkFlags & NETFL_MIRROR));
-	switch (ComputeIndexSet(actor != NULL, n, NETWORK_InClientMode(), serverActor))
+	switch (ComputeIndexSet(actor != NULL, n, zx::net::InClientMode(), serverActor))
 	{
 	case kIndexSet:
 		Give(actor, n);
@@ -72,11 +74,15 @@ int32_t ActorByIndex(int n)
 	return zx::acshandles::RefFor(static_cast<AActor *>(const_cast<void *>(g_indices.Holder(n))));
 }
 
-void TakeServerIndex(AActor *actor, int n)
+// [Doruk-Aksoy] A client takes the index the server's snapshot gives `actor`, which wins over any local holder of it.
+static void TakeServerIndex(AActor *actor, int n)
 {
 	if (actor != NULL && actor->fua_index != n)
 		Give(actor, ComputeIndexValid(n) ? n : 0);
 }
+
+// [Doruk-Aksoy] net-snapshot hands each id's carried index here, so the snapshot never reaches into actor-refs.
+static const bool s_mirrorIndex = (netsnapshot::SetMirrorIndex(&TakeServerIndex), true);
 
 void ReleaseIndex(AActor *actor)
 {

@@ -14,6 +14,7 @@
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/entities.h"
+#include "features/net-session/netrole.h"
 #include "features/net-snapshot/ghostactor.h"
 #include "g_level.h"
 #include "network.h"
@@ -44,7 +45,7 @@ bool GenerationOfID(unsigned int id, unsigned int &gen)
 		gen = g_bodyGen[id - 1];
 		return true;
 	}
-	if (NETWORK_InClientMode())
+	if (zx::net::InClientMode())
 		return netsnapshot::GhostGeneration(id, gen);
 	gen = g_ActorNetIDList.generation(static_cast<unsigned short>(id));
 	return true;
@@ -57,7 +58,7 @@ NetRefFate FateOf(int32_t value, AActor *&actor)
 	const unsigned int id = ComputeNetRefID(value);
 	if (id == 0)
 		return kNetRefNone;
-	const bool client = NETWORK_InClientMode();
+	const bool client = zx::net::InClientMode();
 	actor = g_ActorNetIDList.findPointerByID(static_cast<unsigned short>(id));
 	if (actor == nullptr && client)
 	{
@@ -160,7 +161,8 @@ void SendExecuteRefs(AActor *activator, int lineid, bool backSide, int scriptnum
 	{
 		int32_t own[4];
 		for (int i = 0; i < 4; ++i)
-			own[i] = ComputeNetRefSent(sent[i], refs[i].needsCheck, refs[i].needsCheck && netsnapshot::Believes(*it, refs[i].id));
+			own[i] = ComputeNetRefSent(sent[i], refs[i].needsCheck, refs[i].needsCheck
+				&& (netsnapshot::Believes(*it, refs[i].id) || netsnapshot::EnterInFlight(*it, refs[i].id)));
 		clients[clientCount] = *it;
 		groupOf[clientCount++] = ComputeSentGroup(groups, groupCount, kNetRefGroups, own);
 	}
@@ -178,7 +180,7 @@ void SendExecuteRefs(AActor *activator, int lineid, bool backSide, int scriptnum
 
 int NamedExecuteRefs(AActor *activator, line_t *line, bool backSide, int scriptnum, int mask, const int *args)
 {
-	if (NETWORK_GetState() == NETSTATE_SERVER && ACS_IsScriptClientSide(scriptnum))
+	if (zx::net::IsServer() && ACS_IsScriptClientSide(scriptnum))
 	{
 		SendExecuteRefs(activator, line != nullptr ? static_cast<int>(line - lines) : -1, backSide, scriptnum, mask, args);
 		return 1;
@@ -189,7 +191,7 @@ int NamedExecuteRefs(AActor *activator, line_t *line, bool backSide, int scriptn
 int32_t RefNetID(int32_t ref)
 {
 	AActor *actor = ComputeIsRef(ref) ? ActorOfRef(ref) : nullptr;
-	const unsigned int id = NETWORK_InClientMode() ? netsnapshot::NetIDOf(actor) : (actor != nullptr ? actor->NetID : 0u);
+	const unsigned int id = zx::net::InClientMode() ? netsnapshot::NetIDOf(actor) : (actor != nullptr ? actor->NetID : 0u);
 	unsigned int gen = 0;
 	GenerationOfID(id, gen);
 	return ComputeNetRefValue(id, gen);

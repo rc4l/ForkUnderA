@@ -86,9 +86,6 @@ bool SetActorIndex(AActor *actor, int n);
 // [Doruk-Aksoy] fua_ActorByIndex: the reference of the actor holding `n` on this machine, 0 for none.
 int32_t ActorByIndex(int n);
 
-// [Doruk-Aksoy] A client takes the index the server's snapshot gives `actor`, which wins over any local holder of it.
-void TakeServerIndex(AActor *actor, int n);
-
 // [Doruk-Aksoy] As an actor is destroyed: its index goes free.
 void ReleaseIndex(AActor *actor);
 

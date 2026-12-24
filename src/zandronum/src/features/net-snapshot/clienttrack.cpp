@@ -19,6 +19,7 @@
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/capture.h"		// BranchedThisTic / BranchCensus
 #include "features/net-snapshot/computation/ack_compute.h"
+#include "features/net-snapshot/computation/inflight_compute.h"	// [Doruk-Aksoy] EnterInFlight
 #include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] SNAPFW_FLAGS5
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] ComputeDetourSends
@@ -364,6 +365,14 @@ bool zx::netsnapshot::Believes(unsigned int client, unsigned int id)
 		return false;
 	const SnapClientState& cl = g_clients[client];
 	return (cl.present != NULL) && (cl.present[id] != 0);
+}
+
+bool zx::netsnapshot::EnterInFlight(unsigned int client, unsigned int id)
+{
+	if ((client >= MAXPLAYERS) || (id >= SNAP_MAXID))
+		return false;
+	const SnapClientState& cl = g_clients[client];
+	return (cl.pending.Size() > 0) && ComputeEnterInFlight(&cl.pending[0], cl.pending.Size(), id);
 }
 
 // Frames since this client began believing in `id`, or 0, wrapping harmlessly

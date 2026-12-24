@@ -1,6 +1,6 @@
 # clienttrack: the per-client pass
 
-Covers: src/zandronum/src/features/net-snapshot/clienttrack.h, src/zandronum/src/features/net-snapshot/clienttrack.cpp, src/zandronum/src/features/net-snapshot/computation/interest_compute.h, src/zandronum/src/features/net-snapshot/computation/interest_compute.cpp, src/zandronum/src/features/net-snapshot/computation/interest_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/ack_compute.h, src/zandronum/src/features/net-snapshot/computation/ack_compute.cpp, src/zandronum/src/features/net-snapshot/computation/ack_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/clienttrack.h, src/zandronum/src/features/net-snapshot/clienttrack.cpp, src/zandronum/src/features/net-snapshot/computation/interest_compute.h, src/zandronum/src/features/net-snapshot/computation/interest_compute.cpp, src/zandronum/src/features/net-snapshot/computation/interest_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/ack_compute.h, src/zandronum/src/features/net-snapshot/computation/ack_compute.cpp, src/zandronum/src/features/net-snapshot/computation/ack_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/inflight_compute.h, src/zandronum/src/features/net-snapshot/computation/inflight_compute_test.cpp
 
 ## Responsibility
 
@@ -162,6 +162,9 @@ Lifecycle and acks:
   `BranchedThisTic` flags.
 - `Believes`, `BelievedFrames`: whether a client holds an id, and for how many frames; the sound
   path's grace reads the second, with `g_snapFrame` as now.
+- `EnterInFlight`: whether an enter for an id is in a client's unacked frames, the newest of its
+  records an enter and a frame proven lost skipped (`ComputeEnterInFlight`), so the client may hold it
+  once they land; a walk of up to `SNAPCL_MAX_PENDING` frames, for a caller `Believes` refused.
 - `MoverAcked`, `StreamStarted`: the mover sweep's release test, and whether this connection has
   acked anything.
 - `AckLag`, `NewestSentSeq`: the ack lag a datagram to this client echoes (`ComputeAckLag`), and
@@ -287,8 +290,8 @@ census). The settled scheduler values are constants in the header: `SNAPCL_HOMIN
 ## Engine hooks
 
 Every call comes from `capture.cpp`, but one:
-- `features/actor-refs/netrefs.cpp`: `Believes` decides, at level 3, whether a client is sent a net ref
-  to an actor in `SendExecuteRefs`'s arguments, with a `[Doruk-Aksoy]` line.
+- `features/actor-refs/netrefs.cpp`: `Believes`, then `EnterInFlight`, decide, at level 3, whether a client
+  is sent a net ref to an actor in `SendExecuteRefs`'s arguments, with a `[Doruk-Aksoy]` line.
 
 ## Tests
 
@@ -305,7 +308,10 @@ settles was built before the server repaired a loss behind it, and the too-late 
 of declared losses at their edges, the client's fold, and a stream holding one datagram in seven
 back by 12 and by 40, in which the client's drop leaves no bit set for a datagram the server
 declared lost, and applying them sets one each by 12 and none by 40, past the history: all of the
-unit's lines and branches. Both run in the GoogleTest suite, under the 100% line gate.
+unit's lines and branches. `computation/inflight_compute_test.cpp` takes no frames, an enter for the id and
+not for another, a delta that looks to an older frame, the newer of an enter and a leave deciding, and a
+frame proven lost skipped: all of its lines and branches. All three run in the GoogleTest suite, under the
+100% line gate.
 
 The rest needs a server: the `[snap]` report's priority, band, reserve, ack, repair and event lines,
 `fua_snap_debug_loss` and `fua_snap_debug_ackdelay` for loss and reordering, the client's checksum,

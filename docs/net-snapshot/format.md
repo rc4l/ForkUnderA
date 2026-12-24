@@ -51,7 +51,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   byte past the first is written only for a bit in it or past it, so only an enter or a
   health, TID, flags, floorclip, size, target, fade or index change, or a head, pays one. A reader
   refuses bit 15 in an older stream, which never set it (`ZSNAP_VERSION_TARGET`), bit 19
-  before v45 (`ZSNAP_VERSION_HEAD`), bit 20 before v48 (`ZSNAP_VERSION_FUAINDEX`), and reads an older
+  before v45 (`ZSNAP_VERSION_HEAD`), bit 20 before v50 (`ZSNAP_VERSION_FUAINDEX`), and reads an older
   stream's bit 14 as `SNAPGRP_EXACTVEL` itself, with no third byte
   (`ZSNAP_VERSION_MASKEXT2`). `SNAPGRP_EXACTVEL` is not a group: like ENTER it marks
   bytes in the enter's header, and it is set only with ENTER and VELMISC.
@@ -142,7 +142,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   the stealth fade's, a direction past 1 or an alpha outside 0 to opaque reads as none
   (`ReadFadeGroup`). It goes on change and is resent until acked like any group, an enter carries
   it only when held, and a mirror steps the alpha from it ([ghostactor.md](ghostactor.md)).
-- FUAINDEX, after FADE (within v48), is the actor's script index (`AActor::fua_index`,
+- FUAINDEX, after FADE (within v50), is the actor's script index (`AActor::fua_index`,
   [Actor handles](../modding/acs/Actor_handles.html)) in HEALTH's two forms, 2 bytes up to 16383
   and 4 above, below `SNAP_FUAINDEX_LIMIT` (2^20). The state keeps it in its tail padding
   (`FuaIndexOf`, `SetFuaIndex`, which reads a value out of range as none), so it adds no byte to
@@ -299,7 +299,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     left on its own tic, which v46 could not tell from none, is sent. An older reader would date
     every head a tic early, so the version moves; an older stream's byte is read as the tics
     since, so the oldest readable version stays.
-  - v48: the third mask byte's bit 4 is `SNAPGRP_FUAINDEX`, an actor index after FADE
+  - v50: the third mask byte's bit 4 is `SNAPGRP_FUAINDEX`, an actor index after FADE
     (`ZSNAP_VERSION_FUAINDEX`). An older reader refuses the bit, so the version moves; an older
     stream has none, so the oldest readable version stays.
 

@@ -92,8 +92,9 @@ SentRefs Sample()
 TEST(NetRefsWire, AreAppendedAfterTheLastExistingCommand)
 {
 	EXPECT_EQ(119, SVC2_FUASETVIEWFOG);
-	EXPECT_EQ(120, SVC2_FUAACSSCRIPTEXECUTEREFS);
-	EXPECT_EQ(121, SVC2_FUAPLAYERBODY);
+	EXPECT_EQ(120, SVC2_FUARESERVED120) << "phase 6a's SVC2_FUAPLAYERWEAPONJUMP";
+	EXPECT_EQ(121, SVC2_FUAACSSCRIPTEXECUTEREFS);
+	EXPECT_EQ(122, SVC2_FUAPLAYERBODY);
 	EXPECT_EQ(SVC2_FUAPLAYERBODY + 1, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
@@ -103,7 +104,7 @@ TEST(NetRefsWire, GoldenAMonsterRefAndOneNotHeld)
 	Wire wire;
 	WriteRefs(wire, Sample());
 	const BYTE expected[] = {
-		232, 120,                  // SVC_EXTENDEDCOMMAND, SVC2_FUAACSSCRIPTEXECUTEREFS
+		232, 121,                  // SVC_EXTENDEDCOMMAND, SVC2_FUAACSSCRIPTEXECUTEREFS
 		0x02, 0x01,                // the script's net id
 		0x05, 0x00,                // the activator's net id
 		0x54,                      // bits: no line, refs at 0 and 2, arg 0 a byte
@@ -216,7 +217,7 @@ TEST(NetRefsWire, GoldenABodyCount)
 	wire.w.WriteByte(SVC2_FUAPLAYERBODY);
 	wire.w.WriteByte(3);
 	wire.w.WriteByte(255);
-	const BYTE expected[] = { 232, 121, 3, 255 };
+	const BYTE expected[] = { 232, 122, 3, 255 };
 	ASSERT_EQ(sizeof(expected), wire.written());
 	EXPECT_EQ(0, std::memcmp(wire.buf.data(), expected, sizeof(expected)));
 	wire.openReader();
