@@ -104,9 +104,10 @@ export function alphaOf(actors, cls, mirror = false) {
 // [Kaori-Chani] The reads where a client's alpha is outside the range the server's reads span.
 // [Kaori-Chani] The range runs from LAG_READS batches before to the next, widened by their largest
 // step for a bounce or flash between two reads.
-export function judgeTrack(server, client, { lag = LAG_READS, tolerance = TOLERANCE } = {}) {
+// [Doruk-Aksoy] Reads before from are history only, so the first judged read has the server's reads before it.
+export function judgeTrack(server, client, { lag = LAG_READS, tolerance = TOLERANCE, from = 0 } = {}) {
   const faults = [];
-  for (let i = 0; i < client.length; ++i) {
+  for (let i = from; i < client.length; ++i) {
     const a = client[i];
     if (a === null) { faults.push(`read ${i}: no mirror`); continue; }
     const near = server.slice(Math.max(0, i - lag), i + 2).filter((s) => s !== null);
@@ -153,6 +154,8 @@ export async function judgeNetplay(set, label = "MAP01", _opts = {}, deps = {}) 
   };
   await cap.waitTics(sc, SETTLE_TICS);
   const before = await census(sc);
+  // [Doruk-Aksoy] History for the first hit's reads, as a client a batch behind needs the server's reads before them.
+  for (let r = 0; r < LAG_READS; ++r) await sample();
   for (let h = 0; h < HITS; ++h) {
     // [Kaori-Chani] No wait for quiet, whose 220 ms is eight tics of the fade before a read.
     await cap.exec(sc, "puke 1", { quietMs: 0 });
@@ -165,12 +168,12 @@ export async function judgeNetplay(set, label = "MAP01", _opts = {}, deps = {}) 
   for (const m of members.slice(1)) {
     for (const k of classes) {
       const mine = reads.get(m.name).get(k);
-      const f = judgeTrack(serverReads.get(k), mine);
+      const f = judgeTrack(serverReads.get(k), mine, { from: LAG_READS });
       lines.push(f.length
-        ? `FAIL ${label} ${m.name} ${k}: ${f.length} of ${mine.length} reads off the server's: `
+        ? `FAIL ${label} ${m.name} ${k}: ${f.length} of ${mine.length - LAG_READS} reads off the server's: `
           + f.slice(0, 6).join("; ")
         : `PASS ${label} ${m.name} ${k}: its mirror's alpha kept to the server's over `
-          + `${mine.length} reads`);
+          + `${mine.length - LAG_READS} reads`);
     }
   }
   if (!censusAnswered(after))

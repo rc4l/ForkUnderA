@@ -19,7 +19,12 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
   A quit or restart takes it back first.
 - Catch-up while tics run threaded (queue #70): a frame owed more than one tic runs inline only those that fit
   `kInlineCatchUpMs` at the last tic's playsim cost (`ComputeInlineCatchUp`), and the rest go to the game thread a
-  handoff each with frames drawn beside them; `NetUpdate` makes input at most `kThreadedTicBacklog` tics ahead
+  handoff each with frames drawn beside them. The tics left owed (`ComputeOwedAfterStart`, `handoff/owed_tics`) take
+  the tic in flight back as soon as it finishes and start the next (`ComputeDueWithOwed`), since one take-back a slot
+  kept a tic owed for good after a hitch once tics cost more than the budget. A take-back frame fills the render copy
+  once, after any tics it runs inline, not at the take-back too: a DnD client's two 13 ms fills in one frame outlasted
+  a tic and every other tic ran inline (`fuactl scenarios takebackfill`, with `fua_debug_fill_us` slowing each fill).
+  `NetUpdate` makes input at most `kThreadedTicBacklog` tics ahead
   (`ComputeTicBacklogLimit`), so a game whose tics cost more than a tic's time slows down rather than freezing
   a frame per owed tic or answering the player later and later. `handoff/backlog_tics` and
   `handoff/inline_catchup` count both; `fua_debug_playsim_us` makes every tic's playsim that slow
@@ -34,7 +39,7 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
 - `P_Ticker` leaves whether the tic moved anything in `p_NoInterpolate`, which `TickerEnd` gives the renderer's
   `r_NoInterpolate` with the tic taken back; set from the game thread it froze a frame beside the tic at the full
   blend, and the view lurched a tic and stepped back (queue #51). A tic is taken back on the clock tic after the
-  one it started in, where the frame's blend is anchored. Before each tic `TickerBegin` notes the loaded fonts
+  one it started in, where the frame's blend is anchored, unless tics are owed, when the next starts with it. Before each tic `TickerBegin` notes the loaded fonts
   (`V_FontsForTic`), and each frame beside one serves what it asked the main thread for (`ServeAsks`).
 - A level-entry autosave arriving while another action such as a map change is pending leaves that action in place
   (`computation/autosaveaction_compute`); it replaced a `map` command sent a tic after arriving, so the game saved
@@ -47,7 +52,7 @@ the default; only then should it be offered to players, in a PR of its own. Like
 takes it only from a server with `sv_cheats` on.
 
 To visit for smoothness first: with it on, snapshot mirrors (monsters, lost souls, missiles) move unevenly.
-`GhostFrame` places them only in a fill, and a threaded client fills only at a take-back: 35 fills a second, 4 or 5
+`GhostFrame` places them only in a fill, and a threaded client fills only in a take-back's frame: 35 fills a second, 4 or 5
 frames apart (27.6–38.5 ms) at 144 Hz, against 47 inline, where arriving packets add fills between tics. Measured
 2026-12-16 on Eviternity II MAP02 (one client at 40 ms, snapshot level 3); PresentMon showed the display pacing
 evenly either way, so what a player sees is the mirrors' own steps. A fix places mirrors on the frames between tics
@@ -61,7 +66,8 @@ without touching them while a tic is in flight, which needs the snapshot code's 
   `ComputeTicsRunThreaded` keeps to single player: a client or a server keeps the net layer's backlog, a
   threaded client too, since the server paces its tics.
 - `d_main.cpp` `D_RunFrame`: `GameThreadFrame` first in the single-player branch, the frame-top work that can load
-  wads or maps or answer RPCs only with no tic in flight, and `FinishInFlight` before a quit or a restart;
+  wads or maps or answer RPCs only with no tic in flight, and `FinishInFlight` before a quit or a restart
+  (installed as handoff's `SetTicFinisher`, for features below the loop);
   `D_Display` defers a mode or view size change while one is in flight.
 - `g_game.cpp` `G_AddViewAngle`/`G_AddViewPitch`: beside a tic they read the console player and level from the copy.
 - `features/jobs/jobs.cpp`: the pool leaves a core for the game thread when it is on.

@@ -3,12 +3,12 @@
 // usage:  node scenarios/windowresize.mjs [port], or fuactl scenarios windowresize [--opengl]
 // OpenGL's swapchain kept the size it was made at, so a larger window showed the picture over black and a smaller one cut it off.
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, FREEDOOM2, sideApi, assertLaunchMode } from "../src/template.mjs";
 import { apiArgs, launchMode } from "../src/play.mjs";
 import { worstBlocks } from "./gpusprites.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] A lit room seen from inside, still, with no weapon or HUD, so two captures of one moment match.
 export function buildWindowResizeWad() {
@@ -58,7 +58,7 @@ export async function compareWindowResize({ port = 7874, sides } = {}) {
   const { captureVulkan } = await import("../src/shot.mjs");
   const { decodePNG } = await import("../src/pngcore.mjs");
   const { shotEngineWindow, resizeEngineWindow } = await import("../src/window.mjs");
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "windowresize-"));
+  const outDir = tempDir("windowresize-");
   const wadPath = path.join(outDir, "windowresize.wad");
   fs.writeFileSync(wadPath, buildWindowResizeWad());
   const inst = await launchInstance({ port, engine: process.env.FUACTL_ENGINE, map: "MAP01", iwad: FREEDOOM2, focus: false, cvars: CVARS, extraArgs: [...apiArgs(api), "-file", wadPath] });

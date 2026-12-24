@@ -18,9 +18,6 @@ void ComputeSectorLitRecord(ScenePieceData &pd, const zx::levelmesh::SectorLight
 // [rc4l] The shading the scene shader gives a record ComputeSectorLitRecord marked, from its sector's entry, the level's light settings and the player's extra light, as ShadePiece and FillPieceData would have baked it.
 void ComputeSectorLitShade(ScenePieceData &pd, const zx::levelmesh::SectorLightEntry &e, zx::levelmesh::ShadingEnv env, int extraLight);
 
-// [rc4l] The sectors to make the sector light table hold for a level of `sectors`: a quarter more, at least 1024, so a level loaded after a smaller one rarely makes it again with the pipelines that bind it.
-unsigned ComputeSectorLightCapacity(int sectors);
-
 }} // namespace zx::hwrender
 
 #endif // ZX_SECTORLITRECORD_COMPUTE_H

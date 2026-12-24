@@ -3,12 +3,12 @@
 //
 // usage:  node scenarios/compatmodes.mjs [port] [--uzdoom]
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, doomMapLumps, pk3 } from "../src/udmf.mjs";
 import { compareEachLaunch, runScenarioIfMain, isMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import * as cap from "../src/capture.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [rc4l] UZDoom's bit positions (doomdef.h), which ours share; its VILEGHOSTS is our CORPSEGIBS.
 export const COMPATF = Object.freeze({ SHORTTEX: 0, STAIRINDEX: 1, LIMITPAIN: 2, SILENTPICKUP: 3, NO_PASSMOBJ: 4, MAGICSILENCE: 5, WALLRUN: 6,
@@ -172,7 +172,7 @@ export function presetChain() {
   return ["wait 3", ...[...PRESETS.keys()].map((mode) => `compatmode ${mode};wait 2;compatflags;compatflags2`), "quit"].join(";");
 }
 
-export function runInUzdoom({ dir = fs.mkdtempSync(path.join(os.tmpdir(), "compatmodes-uz-")), run = runUzdoom } = {}) {
+export function runInUzdoom({ dir = tempDir("compatmodes-uz-"), run = runUzdoom } = {}) {
   const launch = (name, buf, chain) => {
     const file = path.join(dir, `${name}.pk3`);
     fs.writeFileSync(file, buf);

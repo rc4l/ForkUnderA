@@ -4,12 +4,12 @@
 //
 // usage:  node scenarios/destructiblecost.mjs [--port 7890] [--seconds 4]
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 import { DECORATE, STRINGS } from "./destructible.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const PCD_SPAWN = 149;
 const S_BLAST = STRINGS.indexOf("ZxBlast");
@@ -73,7 +73,7 @@ async function main(args) {
   const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
   const port = Number(flag("--port")) || 7890;
   const seconds = Number(flag("--seconds")) || 8;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "destructiblecost-"));
+  const dir = tempDir("destructiblecost-");
   const file = path.join(dir, "cost.wad");
   fs.writeFileSync(file, buildCostWad());
   const rows = [];

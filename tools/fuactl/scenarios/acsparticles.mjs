@@ -5,7 +5,6 @@
 // usage:  node scenarios/acsparticles.mjs              ours: world.particles, then the picture
 //         node scenarios/acsparticles.mjs --uzdoom     UZDoom (FUACTL_UZDOOM): the same pk3's picture
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -17,6 +16,7 @@ import { decodePNG } from "../src/pngcore.mjs";
 import { patchColour, PICTURE_TOLERANCE } from "./acsranges.mjs";
 import * as cap from "../src/capture.mjs";
 import * as ui from "../src/ui.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 export const STRINGS = ["particles", "burst", "far"];
 const fixed = (v) => Math.round(v * 65536);
@@ -137,7 +137,7 @@ export const SIDES = [{ name: "vk" }];
 export const UZDOOM_CHAIN = `wait 35;${VIEW.join(";")};gl_particles_style 1;puke 1;wait 5;screenshot;wait 35;quit`;
 
 if (process.argv.includes("--uzdoom") && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acsparticles-uzdoom-"));
+  const dir = tempDir("acsparticles-uzdoom-");
   const pk3File = path.join(dir, "acsparticles.pk3");
   fs.writeFileSync(pk3File, buildParticlesPk3());
   const log = runUzdoom({ pk3: pk3File, map: "MAP01", chain: UZDOOM_CHAIN, dir });

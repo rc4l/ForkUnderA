@@ -316,6 +316,8 @@ DataResult HandleTable::SetData(uint32_t slot, int key, int32_t value)
 {
 	if (slot == 0 || slot >= slots_.size() || slots_[slot].state != kSlotLive)
 		return kDataNoSlot;
+	if (key == 0)
+		return kDataNoKey;
 	std::vector<DataPair> &data = slots_[slot].data;
 	for (DataPair &pair : data)
 	{
@@ -333,7 +335,7 @@ DataResult HandleTable::SetData(uint32_t slot, int key, int32_t value)
 
 bool HandleTable::GetData(uint32_t slot, int key, int32_t &value) const
 {
-	if (slot == 0 || slot >= slots_.size() || slots_[slot].state != kSlotLive)
+	if (key == 0 || slot == 0 || slot >= slots_.size() || slots_[slot].state != kSlotLive)
 		return false;
 	for (const DataPair &pair : slots_[slot].data)
 	{
@@ -351,6 +353,11 @@ void HandleTable::ClearData(uint32_t slot, int key)
 	if (slot == 0 || slot >= slots_.size() || slots_[slot].state != kSlotLive)
 		return;
 	std::vector<DataPair> &data = slots_[slot].data;
+	if (key == 0)
+	{
+		data.clear();
+		return;
+	}
 	for (size_t i = 0; i < data.size(); ++i)
 	{
 		if (data[i].key == key)

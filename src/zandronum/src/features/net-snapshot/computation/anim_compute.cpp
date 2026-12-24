@@ -9,6 +9,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include <stdio.h>
 #include "features/net-snapshot/computation/anim_compute.h"
 
 using namespace zx::netsnapshot;
@@ -189,6 +190,101 @@ int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics, int framesSince, int fram
 bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince)
 {
 	return bOffPhase && ((sinceTics < 2) || (framesSince < 2));
+}
+
+bool zx::netsnapshot::ComputeFarSkipsEarly(const SnapFarEarly& f)
+{
+	// [Kaori-Chani] FAR demotes only below farIn, and the solidity pass leaves an unsolid mirror so
+	// past collideOut or with collision off.
+	const bool bStaysFar = f.bFar && (f.camDistSq >= f.farIn);
+	const bool bStaysUnsolid = (f.bSolid == false)
+		&& ((f.selfDistSq < 0) || (f.selfDistSq > f.collideOut));
+	return f.bStanding && (f.bPlayer == false) && (f.bProbe == false)
+		&& bStaysFar && bStaysUnsolid && ComputeFarSkips(f.bOffPhase, f.sinceTics, f.framesSince);
+}
+
+bool zx::netsnapshot::ComputeGhostNothingNew(bool bRan, int runTic, int tic,
+	unsigned int runStamp, unsigned int stamp)
+{
+	return bRan && (tic == runTic) && (stamp == runStamp);
+}
+
+bool zx::netsnapshot::ComputeGhostPartial(bool bSameTic, bool bFullDue, bool bFullPass,
+	bool bRecording, bool bCamera)
+{
+	return bSameTic && (bFullDue == false) && (bFullPass == false) && (bRecording == false)
+		&& (bCamera == false);
+}
+
+bool zx::netsnapshot::ComputeAnimDue(bool bSameTic, bool bRecord, bool bHeld, bool bCreated,
+	bool bEveryRun)
+{
+	return (bSameTic == false) || bRecord || bHeld || bCreated || bEveryRun;
+}
+
+void zx::netsnapshot::ComputePassCheckText(unsigned int parts, int why, int tier, bool bRecord,
+	char * out, unsigned int size)
+{
+	static const char * const kParts[] = { "pose", "anchor", "state", "sprite", "frame", "alpha" };
+	static const char * const kWhy[] = { "touched", "drifting", "remade", "held" };
+	static const char * const kTiers[] = { "near", "mid", "far" };
+	unsigned int n = 0;
+	// [Kaori-Chani] Each piece after the last, until the text fills.
+	auto put = [&](const char * pText)
+	{
+		if (n < size)
+			n += (unsigned int)snprintf(out + n, size - n, "%s", pText);
+	};
+	if ((parts & SNAP_CHECK_ONEROUND) != 0)
+		put("in one round only");
+	else
+	{
+		for (unsigned int b = 0; b < 6; ++b)
+		{
+			if ((parts & (1u << b)) == 0)
+				continue;
+			put((n > 0) ? " " : "");
+			put(kParts[b]);
+		}
+		put(" differing");
+	}
+	put((why < 0) ? "; not visited" : "; visited");
+	for (unsigned int b = 0; (why >= 0) && (b < 4); ++b)
+	{
+		if (((unsigned int)why & (1u << b)) == 0)
+			continue;
+		put(" ");
+		put(kWhy[b]);
+	}
+	put("; ");
+	put(((tier >= 0) && (tier < 3)) ? kTiers[tier] : "no tier");
+	put(bRecord ? ", a record set in the full round" : ", no record set");
+}
+
+bool zx::netsnapshot::ComputeTicIdle(bool bRecord, bool bDrifting, bool bStill, bool bCreated,
+	bool bLocalAnim, int stateTics, int animTics)
+{
+	const bool bFrameDue = bLocalAnim && (stateTics >= 0) && (animTics >= stateTics);
+	return (bRecord == false) && (bDrifting == false) && bStill && (bCreated == false)
+		&& (bFrameDue == false);
+}
+
+bool zx::netsnapshot::ComputeCheckHeldPaid(unsigned int parts, unsigned int heldTics,
+	unsigned int heldAfter, unsigned int paidTics, int clockPast, bool bRecord)
+{
+	if ((parts != SNAP_CHECK_STATE) || (heldTics == 0) || (paidTics + heldAfter != heldTics))
+		return false;
+	// [Kaori-Chani] A walk holds again at the first action state past the confirmed tic, at most
+	// the clock's tics past it, which a record's departure tic would move.
+	return (heldAfter == 0) || ((bRecord == false) && ((int)heldAfter <= clockPast));
+}
+
+int zx::netsnapshot::ComputeSetOwed(int owedBefore, int clock, int walkClock)
+{
+	const int past = clock - walkClock;
+	if (past <= 0)
+		return 0;
+	return (past < owedBefore) ? past : owedBefore;
 }
 
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)

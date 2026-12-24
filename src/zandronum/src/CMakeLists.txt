@@ -1641,6 +1641,7 @@ add_executable( zdoom WIN32
 	features/sticky/sticky.cpp
 	features/effects/effects.cpp
 	features/plane-impact/planeimpact.cpp
+	features/reverse-gravity/reversegravity.cpp
 	features/attach-light/attachlight.cpp
 	features/change-model/changemodel.cpp
 	features/actor-flags/actorflags.cpp
@@ -1667,6 +1668,8 @@ add_executable( zdoom WIN32
 	features/decorate-methods/queries.cpp
 	features/decorate-methods/inventory.cpp
 	features/decorate-methods/actorchanges.cpp
+	features/decorate-methods/spawns.cpp
+	features/decorate-methods/actordata.cpp
 	features/acs-handles/acshandles.cpp
 	features/actor-refs/actorrefs.cpp
 	features/acs-fields/acsfields.cpp

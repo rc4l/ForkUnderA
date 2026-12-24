@@ -55,6 +55,18 @@ bool GlobalHeader_ResumeBrowser();
 // Runs at the end of parsing, so a mod's own menus are shifted too.
 void GlobalHeader_ShiftMenusDown();
 
+// [Doruk-Aksoy] Runs fua_PlayOnline, fua_Continue or fua_Disconnect for M_SetMenu, answering false for any other menu name.
+bool GlobalHeader_RunMenuAction(const char *menuName);
+
+// [Doruk-Aksoy] Whether a menu item opening `actionName` is hidden now: fua_Continue or fua_Disconnect while that action is not there.
+bool GlobalHeader_HidesMenuItem(const char *actionName);
+
+// [Doruk-Aksoy] Reads every FUAHEADR lump into the bar's style; runs before the shift, which depends on the style's font and zoom.
+void GlobalHeader_LoadStyle();
+
+// [Doruk-Aksoy] With the bar hidden, adds its tabs to the main menu unless the menu places any of them itself.
+void GlobalHeader_AddMenuItems();
+
 // Does the bar currently own the arrow keys? While it does, the menu underneath sees none of them.
 bool GlobalHeader_HasFocus();
 

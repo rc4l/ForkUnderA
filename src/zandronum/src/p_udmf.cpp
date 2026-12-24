@@ -54,6 +54,9 @@
 #include "features/udmf-desaturation/computation/udmfdesaturation_compute.h"
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the damage flags
 #include "features/fog-density/computation/fogdensity_compute.h"	// [Doruk-Aksoy] ComputeUdmfFogDensity
+#include "features/udmf-keys/computation/udmfkeys_compute.h"	// [Doruk-Aksoy] UZDoom's friction keys
+#include "p_spec.h"	// [Doruk-Aksoy] FrictionToMoveFactor
+#include "features/bigmaps/computation/udmfcoordinate_compute.h"	// [Doruk-Aksoy] ComputeUdmfCoordinateFits
 
 //===========================================================================
 //
@@ -263,6 +266,13 @@ fixed_t UDMFParserBase::CheckFixed(const char *key)
 	return FLOAT2FIXED(CheckFloat(key));
 }
 
+fixed_t UDMFParserBase::CheckCoordinate(const char *block, const char *key, double units)
+{
+	if (!zx::bigmaps::ComputeUdmfCoordinateFits(units))
+		sc.ScriptError("%s %s = %g is outside the -32768 to 32767.99998 units a map coordinate can hold", block, key, units);
+	return FLOAT2FIXED(units);
+}
+
 angle_t UDMFParserBase::CheckAngle(const char *key)
 {
 	return angle_t(CheckFloat(key) * ANGLE_90 / 90.);
@@ -412,38 +422,9 @@ public:
 		fogMap = normMap = NULL;
 	}
 
-	void AddUserKey(FName key, int kind, int index)
+	// [Doruk-Aksoy] uzdoom@udmf.cpp ReadUserKey: the value just parsed, as the int, float or string it was written as.
+	void ReadUserKey(FUDMFKey &ukey)
 	{
-		FUDMFKeys &keyarray = UDMFKeys[kind][index];
-
-		for(unsigned i=0; i < keyarray.Size(); i++)
-		{
-			if (keyarray[i].Key == key)
-			{
-				switch (sc.TokenType)
-				{
-				case TK_IntConst:
-					keyarray[i] = sc.Number;
-					break;
-				case TK_FloatConst:
-					keyarray[i] = sc.Float;
-					break;
-				default:
-				case TK_StringConst:
-					keyarray[i] = parsedString;
-					break;
-				case TK_True:
-					keyarray[i] = 1;
-					break;
-				case TK_False:
-					keyarray[i] = 0;
-					break;
-				}
-				return;
-			}
-		}
-		FUDMFKey ukey;
-		ukey.Key = key;
 		switch (sc.TokenType)
 		{
 		case TK_IntConst:
@@ -463,6 +444,23 @@ public:
 			ukey = 0;
 			break;
 		}
+	}
+
+	void AddUserKey(FName key, int kind, int index)
+	{
+		FUDMFKeys &keyarray = UDMFKeys[kind][index];
+
+		for(unsigned i=0; i < keyarray.Size(); i++)
+		{
+			if (keyarray[i].Key == key)
+			{
+				ReadUserKey(keyarray[i]);
+				return;
+			}
+		}
+		FUDMFKey ukey;
+		ukey.Key = key;
+		ReadUserKey(ukey);
 		keyarray.Push(ukey);
 	}
 
@@ -492,15 +490,15 @@ public:
 				break;
 
 			case NAME_X:
-				th->x = CheckFixed(key);
+				th->x = CheckCoordinate("thing", key, CheckFloat(key));
 				break;
 
 			case NAME_Y:
-				th->y = CheckFixed(key);
+				th->y = CheckCoordinate("thing", key, CheckFloat(key));
 				break;
 
 			case NAME_Height:
-				th->z = CheckFixed(key);
+				th->z = CheckCoordinate("thing", key, CheckFloat(key));
 				break;
 
 			case NAME_Angle:
@@ -638,6 +636,17 @@ public:
 				Flag(th->flags, MTF_SECRET, key);
 				break;
 
+			// [Doruk-Aksoy] features/udmf-keys: UZDoom's, a thing that counts toward neither kills nor items.
+			case NAME_NoCount:
+				CHECK_N(Zd | Zdt)
+				Flag(th->flags, MTF_NOCOUNT, key);
+				break;
+
+			case NAME_FriendlySeeBlocks:
+				CHECK_N(Zd | Zdt)
+				th->friendlyseeblocks = CheckInt(key);
+				break;
+
 			// [rc4l] uzdoom@580094a7924e -- PSX/Doom64 boolean render-style thing flags.
 			case NAME_Transparent:
 				CHECK_N(Zd | Zdt)
@@ -738,7 +747,7 @@ public:
 				break;
 
 			case NAME_Health:
-				th->health = CheckInt(key);
+				th->health = CheckFloat(key);	// [Doruk-Aksoy] features/udmf-keys: a factor, as UZDoom reads it
 				break;
 
 			case NAME_Score:
@@ -769,9 +778,12 @@ public:
 				CHECK_N(Zd | Zdt)
 				if (0 == strnicmp("user_", key.GetChars(), 5))
 				{ // Custom user key - Sets an actor's user variable directly
+					FUDMFKey ukey;
+					ReadUserKey(ukey);	// [Doruk-Aksoy] features/udmf-keys: kept as written, so a float variable gets its fraction
 					FMapThingUserData ud;
 					ud.Property = key;
-					ud.Value = CheckInt(key);
+					ud.Value = ukey.IntVal;
+					ud.FloatValue = ukey.FloatVal;
 					MapThingsUserData.Push(ud);
 				}
 				break;
@@ -969,6 +981,11 @@ public:
 			// This switch contains all keys of the UDMF base spec which only apply to Hexen format specials
 			if (!isTranslated) switch (key)
 			{
+			// [Doruk-Aksoy] features/udmf-keys: UZDoom's, a cross that counts only from the ground.
+			case NAME_Walking:
+				Flag(ld->activation, SPAC_Walking, key);
+				continue;
+
 			case NAME_Playercross:
 				Flag(ld->activation, SPAC_Cross, key); 
 				continue;
@@ -1056,6 +1073,15 @@ public:
 
 			case NAME_Clipmidtex:
 				Flag(ld->flags, ML_CLIP_MIDTEX, key); 
+				continue;
+
+			// [Doruk-Aksoy] features/udmf-keys: map-only render flags, kept in flags2 so neither the network nor a savegame carries them.
+			case NAME_NoSkyWalls:
+				Flag(ld->flags2, ML2_NOSKYWALLS, key);
+				continue;
+
+			case NAME_DrawFullHeight:
+				Flag(ld->flags2, ML2_DRAWFULLHEIGHT, key);
 				continue;
 
 			case NAME_Wrapmidtex:
@@ -1302,6 +1328,14 @@ public:
 				Flag(sd->Flags, WALLF_LIGHT_FOG, key);
 				continue;
 
+			// [Doruk-Aksoy] features/udmf-keys: a part's own light, added to the side's unless that part is absolute (uzdoom@udmf.cpp).
+			case NAME_light_top: sd->TierLights[side_t::top] = CheckInt(key); continue;
+			case NAME_light_mid: sd->TierLights[side_t::mid] = CheckInt(key); continue;
+			case NAME_light_bottom: sd->TierLights[side_t::bottom] = CheckInt(key); continue;
+			case NAME_lightabsolute_top: Flag(sd->TierAbsolute, 1 << side_t::top, key); continue;
+			case NAME_lightabsolute_mid: Flag(sd->TierAbsolute, 1 << side_t::mid, key); continue;
+			case NAME_lightabsolute_bottom: Flag(sd->TierAbsolute, 1 << side_t::bottom, key); continue;
+
 			case NAME_nofakecontrast:
 				Flag(sd->Flags, WALLF_NOFAKECONTRAST, key);
 				continue;
@@ -1354,6 +1388,8 @@ public:
 		int fplaneflags = 0, cplaneflags = 0;
 		double fp[4] = { 0 }, cp[4] = { 0 };
 		FString tagstring;
+		double friction = 0, movefactor = 0;
+		bool hasFriction = false, hasMovefactor = false;
 
 		memset(sec, 0, sizeof(*sec));
 		sec->lightlevel = 160;
@@ -1388,12 +1424,13 @@ public:
 			FName key = ParseKey();
 			switch(key)
 			{
+			// [Doruk-Aksoy] features/udmf-keys: a fraction kept, as UZDoom reads these as coordinates.
 			case NAME_Heightfloor:
-				sec->SetPlaneTexZ(sector_t::floor, CheckInt(key) << FRACBITS);
+				sec->SetPlaneTexZ(sector_t::floor, CheckCoordinate("sector", key, CheckFloat(key)));
 				continue;
 
 			case NAME_Heightceiling:
-				sec->SetPlaneTexZ(sector_t::ceiling, CheckInt(key) << FRACBITS);
+				sec->SetPlaneTexZ(sector_t::ceiling, CheckCoordinate("sector", key, CheckFloat(key)));
 				continue;
 
 			case NAME_Texturefloor:
@@ -1525,6 +1562,26 @@ public:
 					sec->terrainnum[sector_t::ceiling] = P_FindTerrain(CheckString(key));
 					continue;
 
+				// [Doruk-Aksoy] features/udmf-keys: UZDoom's plane reflection, the same field Sector_SetPlaneReflection sets.
+				case NAME_floor_reflect:
+					sec->reflect[sector_t::floor] = (float)CheckFloat(key);
+					continue;
+
+				case NAME_ceiling_reflect:
+					sec->reflect[sector_t::ceiling] = (float)CheckFloat(key);
+					continue;
+
+				// [Doruk-Aksoy] features/udmf-keys: UZDoom's friction, applied once the sector's special is known.
+				case NAME_frictionfactor:
+					friction = zx::udmfkeys::ComputeUdmfFriction(CheckFloat(key));
+					hasFriction = true;
+					continue;
+
+				case NAME_movefactor:
+					movefactor = zx::udmfkeys::ComputeUdmfMoveFactor(CheckFloat(key));
+					hasMovefactor = true;
+					continue;
+
 				case NAME_Lightcolor:
 					lightcolor = CheckInt(key);
 					continue;
@@ -1548,6 +1605,24 @@ public:
 
 				case NAME_Nofallingdamage:
 					Flag(sec->Flags, SECF_NOFALLINGDAMAGE, key);
+					continue;
+
+				case NAME_Noattack:	// [Doruk-Aksoy] features/udmf-keys
+					Flag(sec->Flags, SECF_NOATTACK, key);
+					continue;
+
+				// [Doruk-Aksoy] features/udmf-keys: UZDoom's material colours, coloradd_walls in the walltop slot as UZDoom keeps it.
+				case NAME_Color_Floor:		sec->SpecialColors[zx::udmfkeys::kColorFloor] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Ceiling:	sec->SpecialColors[zx::udmfkeys::kColorCeiling] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Walltop:	sec->SpecialColors[zx::udmfkeys::kColorWallTop] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Wallbottom:	sec->SpecialColors[zx::udmfkeys::kColorWallBottom] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_Color_Sprites:	sec->SpecialColors[zx::udmfkeys::kColorSprites] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Floor:	sec->AdditiveColors[zx::udmfkeys::kColorFloor] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Ceiling:	sec->AdditiveColors[zx::udmfkeys::kColorCeiling] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Walls:	sec->AdditiveColors[zx::udmfkeys::kColorWallTop] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_ColorAdd_Sprites:	sec->AdditiveColors[zx::udmfkeys::kColorSprites] = zx::udmfkeys::ComputeUdmfColorKey(CheckInt(key)); continue;
+				case NAME_NoSkyWalls:	// [Doruk-Aksoy] features/udmf-keys
+					Flag(sec->MoreFlags, SECF_NOSKYWALLS, key);
 					continue;
 
 				// [Doruk-Aksoy] features/sector-glow: UZDoom's, a colour as given (-1 none) and a height.
@@ -1716,7 +1791,19 @@ public:
 		}
 
 		sec->secretsector = !!(sec->special&SECRET_MASK);
-		
+
+		// [Doruk-Aksoy] features/udmf-keys: a frictionfactor turns the sector's friction on, as Sector_SetFriction does, and a movefactor then overrides its pace.
+		if (hasFriction)
+		{
+			sec->friction = FLOAT2FIXED(friction);
+			sec->movefactor = FrictionToMoveFactor(sec->friction);
+			sec->special |= FRICTION_MASK;
+		}
+		if (hasMovefactor)
+		{
+			sec->movefactor = FLOAT2FIXED(movefactor);
+		}
+
 		// Reset the planes to their defaults if not all of the plane equation's parameters were found.
 		if (fplaneflags != 15)
 		{
@@ -1814,20 +1901,20 @@ public:
 			switch(key)
 			{
 			case NAME_X:
-				vt->x = FLOAT2FIXED(strtod(value, NULL));
+				vt->x = CheckCoordinate("vertex", key, strtod(value, NULL));
 				break;
 
 			case NAME_Y:
-				vt->y = FLOAT2FIXED(strtod(value, NULL));
+				vt->y = CheckCoordinate("vertex", key, strtod(value, NULL));
 				break;
 
 			case NAME_ZCeiling:
-				vd->zCeiling = FLOAT2FIXED(strtod(value, NULL));
+				vd->zCeiling = CheckCoordinate("vertex", key, strtod(value, NULL));
 				vd->flags |= VERTEXFLAG_ZCeilingEnabled;
 				break;
 
 			case NAME_ZFloor:
-				vd->zFloor = FLOAT2FIXED(strtod(value, NULL));
+				vd->zFloor = CheckCoordinate("vertex", key, strtod(value, NULL));
 				vd->flags |= VERTEXFLAG_ZFloorEnabled;
 				break;
 
@@ -1949,6 +2036,9 @@ public:
 			namespc = sc.String;
 			switch(namespc)
 			{
+			// [Doruk-Aksoy] features/udmf-keys: UZDoom reads DSDA's and Eternity's namespaces as ZDoom's.
+			case NAME_Dsda:
+			case NAME_Eternity:
 			case NAME_ZDoom:
 				namespace_bits = Zd;
 				isTranslated = false;
@@ -2029,6 +2119,7 @@ public:
 					FMapThingUserData ud;
 					ud.Property = NAME_None;
 					ud.Value = 0;
+					ud.FloatValue = 0;
 					MapThingsUserData.Push(ud);
 				}
 			}

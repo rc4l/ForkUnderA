@@ -81,11 +81,17 @@ export function spriteSpans(img, gap = 8) {
   return spans;
 }
 
-// [Doruk-Aksoy] The sprite over columns x0..x1 read as its four quarters' colours, top left, top right, bottom left, bottom right.
-export function quarters(img, [x0, x1]) {
+// [MGOOOOOO] The first and last rows of the sprite over columns x0..x1 holding a picture colour.
+export function rowsOf(img, [x0, x1]) {
   let top = Infinity, bottom = -Infinity;
   for (let y = Math.floor(img.h * 0.125); y < img.h * 0.8; y++)
     for (let x = x0; x < x1; x++) if (colourOf(px(img, x, y)) !== null) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  return { top, bottom };
+}
+
+// [Doruk-Aksoy] The sprite over columns x0..x1 read as its four quarters' colours, top left, top right, bottom left, bottom right.
+export function quarters(img, [x0, x1]) {
+  const { top, bottom } = rowsOf(img, [x0, x1]);
   const at = (fx, fy) => colourOf(px(img, Math.round(x0 + (x1 - 1 - x0) * fx), Math.round(top + (bottom - top) * fy))) || "-";
   return `${at(0.25, 0.25)}${at(0.75, 0.25)}${at(0.25, 0.75)}${at(0.75, 0.75)}`;
 }

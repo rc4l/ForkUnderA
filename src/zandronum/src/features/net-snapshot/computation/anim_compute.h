@@ -496,6 +496,68 @@ int ComputeAnimCatchUp(int sinceTics, int framesSince, int frameTics);
 // tics or under 2 frames since its last advance, the whole off tic at high rates.
 bool ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince);
 
+// [Kaori-Chani] What the rotor's earlier test reads of a mirror as last drawn, its distances from
+// there squared in map units, selfDistSq -1 with collision off.
+struct SnapFarEarly
+{
+	bool bStanding, bPlayer, bFar, bProbe, bSolid;
+	long long camDistSq, farIn, selfDistSq, collideOut;
+	bool bOffPhase;
+	int sinceTics, framesSince;
+};
+
+// [Kaori-Chani] Whether the rotor skips a FAR mirror before its sample: one ComputeFarSkips skips,
+// which the passes the sample feeds would leave FAR and unsolid, not a player's nor probed.
+bool ComputeFarSkipsEarly(const SnapFarEarly& f);
+
+// [Kaori-Chani] Whether a GhostFrame pass has nothing new: a full run before it at its gametic, the
+// ghost-input stamp unchanged since.
+bool ComputeGhostNothingNew(bool bRan, int runTic, int tic, unsigned int runStamp,
+	unsigned int stamp);
+
+// [Kaori-Chani] Whether a GhostFrame pass visits only what changed: at its last run's gametic, with
+// no reset or map change since, the pass on, no recording, and a camera that is no mirror and the
+// same as that run's.
+bool ComputeGhostPartial(bool bSameTic, bool bFullDue, bool bFullPass, bool bRecording,
+	bool bCamera);
+
+// [Kaori-Chani] Whether a visited mirror's animation advances this run: on a new tic, for a new
+// record, event or mirror, for tics it held (A14), or on every run under fua_csnap_packetanim.
+bool ComputeAnimDue(bool bSameTic, bool bRecord, bool bHeld, bool bCreated, bool bEveryRun);
+
+// [Kaori-Chani] The parts of a mirror fua_csnap_passcheck found drawn otherwise, one round only
+// for a mirror just one of the two rounds has.
+enum
+{
+	SNAP_CHECK_POSE = 1, SNAP_CHECK_ANCHOR = 2, SNAP_CHECK_STATE = 4, SNAP_CHECK_SPRITE = 8,
+	SNAP_CHECK_FRAME = 16, SNAP_CHECK_ALPHA = 32, SNAP_CHECK_ONEROUND = 64,
+	SNAP_CHECK_LOOKS = SNAP_CHECK_STATE | SNAP_CHECK_SPRITE | SNAP_CHECK_FRAME | SNAP_CHECK_ALPHA
+};
+// [Kaori-Chani] Why a packet pass visited a mirror, any of them at once.
+enum
+{
+	SNAP_VISIT_TOUCHED = 1, SNAP_VISIT_DRIFTING = 2, SNAP_VISIT_REMADE = 4, SNAP_VISIT_HELD = 8
+};
+
+// [Kaori-Chani] The first mirror drawn otherwise as the packet passes line tells it after its
+// class: its parts, its visit (why < 0 for none), its tier and whether the full round set a record.
+void ComputePassCheckText(unsigned int parts, int why, int tier, bool bRecord, char * out,
+	unsigned int size);
+
+// [Kaori-Chani] Whether a tic fill's visit finds a mirror resting: nothing new, not drifting,
+// standing where it stood, and no frame change due in the tics it advances, for ghost/tic_idle.
+bool ComputeTicIdle(bool bRecord, bool bDrifting, bool bStill, bool bCreated, bool bLocalAnim,
+	int stateTics, int animTics);
+
+// [Kaori-Chani] Whether a check's difference is held tics the full round paid a frame early: the
+// state alone, paid and held after making them up, any held after within clockPast and no record.
+bool ComputeCheckHeldPaid(unsigned int parts, unsigned int heldTics, unsigned int heldAfter,
+	unsigned int paidTics, int clockPast, bool bRecord);
+
+// [Kaori-Chani] What a mirror owes after a record set moved its walk's clock: the mirror clock's
+// tics past the walk's, none behind it, and no more than it owed before the set.
+int ComputeSetOwed(int owedBefore, int clock, int walkClock);
+
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
 // past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);
@@ -574,6 +636,66 @@ inline bool ComputeMsReaches(State from, int ticsLeft, State to, int budget, con
 		spent += ops.Tics(p);
 	}
 	return false;
+}
+
+// [Doruk-Aksoy] Whether A_Die can kill an actor, as P_DamageMobj returns before DMG_FORCED for one neither shootable nor vulnerable, already dead, or spectral (A_Die passes no inflictor).
+inline bool ComputeMsCouldDie(bool shootable, bool vulnerable, int health, bool spectral)
+{
+	return (shootable || vulnerable) && (health > 0) && !spectral;
+}
+
+// [Doruk-Aksoy] Whether a mirror leaving cur for next walks past a death only the server runs (ops.Dies): cur's own, or a zero-tic one in next's chain that SetState would pass.
+template <typename State, typename Ops>
+inline bool ComputeMsDiesBefore(State cur, State next, const Ops & ops)
+{
+	if ((cur != State()) && ops.Dies(cur))
+		return true;
+	State p = next;
+	for (unsigned int n = 0; (n < 64) && (p != State()); ++n, p = ops.Next(p))
+	{
+		if (ops.Timed(p))
+			return false;
+		if (ops.Dies(p))
+			return true;
+	}
+	return false;
+}
+
+// [Doruk-Aksoy] The jump targets a branching reach follows at one synced draw, and the draws deep it follows them.
+static const int SNAP_MS_BRANCH_TARGETS = 8;
+static const int SNAP_MS_BRANCH_DEPTH = 2;
+
+// [Doruk-Aksoy] Whether p, entered spent tics in, leads to `to` within budget, each synced draw's targets (ops.Targets) entered on its tic, steps shared under 64.
+template <typename State, typename Ops>
+inline bool ComputeMsBranchWalk(State p, int spent, State to, int budget, const Ops & ops, int depth, int & steps)
+{
+	for (; steps < 64; ++steps)
+	{
+		if ((p == State()) || (spent > budget))
+			return false;
+		if (p == to)
+			return true;
+		State targets[SNAP_MS_BRANCH_TARGETS];
+		const int n = (depth > 0) ? ops.Targets(p, targets, SNAP_MS_BRANCH_TARGETS) : 0;
+		for (int k = 0; k < n; ++k)
+			if (ComputeMsBranchWalk(targets[k], spent, to, budget, ops, depth - 1, ++steps))
+				return true;
+		if (ops.Tics(p) < 0)
+			return false;
+		spent += ops.Tics(p);
+		p = ops.Next(p);
+	}
+	return false;
+}
+
+// [Doruk-Aksoy] ComputeMsReaches through the states a synced draw on the way may jump to, which a mirror that drew as the server did walks on from.
+template <typename State, typename Ops>
+inline bool ComputeMsReachesBranching(State from, int ticsLeft, State to, int budget, const Ops & ops)
+{
+	if ((from == State()) || (ticsLeft < 0))
+		return false;
+	int steps = 0;
+	return ComputeMsBranchWalk(ops.Next(from), ticsLeft, to, budget, ops, SNAP_MS_BRANCH_DEPTH, steps);
 }
 
 // [Kaori-Chani] The tic a mirror in from, ticsLeft at clock, leaves `to` on its own walk, states

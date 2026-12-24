@@ -26,9 +26,12 @@
 #include "features/gamecopy/computation/elementindex_compute.h"   // [Doruk-Aksoy] ComputeIndexIn, a sector pointer's index by address
 #include "features/gamecopy/computation/filldue_compute.h"
 #include "features/gamecopy/computation/serial_compute.h"
+#include "features/reverse-gravity/reversegravity.h"   // [MGOOOOOO] HalfTurned
 #include "features/gamecopy/computation/indexruns_compute.h"   // [Doruk-Aksoy] the sky boxes the tic's end took, looked up once a run
 #include "features/gamecopy/computation/prescan_compute.h"
+#include "features/gamecopy/computation/framepose_compute.h"   // [Doruk-Aksoy] a frame's pose of a record
 #include "features/gamecopy/computation/changelog_compute.h"
+#include "features/gamecopy/computation/linereshape_compute.h"
 #include "features/gamecopy/computation/thinkerorder_compute.h"   // [Doruk-Aksoy] the thinker lists' arrays
 #include "features/handoff/effects.h"   // [rc4l] EffectsRun, Deferring
 #include "features/gamecopy/actorlists.h"
@@ -83,6 +86,8 @@ CVAR(Bool, fua_copy_check, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 CVAR(Bool, fua_copy_prescan_check, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Takes the actor records on the thread that ran the tic, at its end, so the handoff only swaps them in; 0 takes them in the handoff as before.
 CVAR(Bool, fua_dev_copy_pretake, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] "Class x y": every record of that class posed at that map point on each drawn frame through the frame pose, for the framepose scenario.
+CVAR(String, fua_dev_pose, "", CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 EXTERN_CVAR(Bool, fua_csnap_ghosts)   // [Doruk-Aksoy] features/net-snapshot: mirrors GhostFrame moves at each fill
 
 namespace zx { namespace gamecopy {
@@ -478,9 +483,24 @@ bool FillSide(int i, int change)
 	return change != 0;
 }
 
+// [Doruk-Aksoy] The line flags the wall bake reads.
+const unsigned kWallLineFlags = ML_TWOSIDED | ML_3DMIDTEX | ML_ADDTRANS | ML_DONTPEGTOP | ML_DONTPEGBOTTOM | ML_WRAP_MIDTEX | ML_CLIP_MIDTEX;
+
+template <class L> LineWallLook WallLookOf(const L &l)
+{
+	return { l.Alpha.Raw(), l.special, (unsigned)l.flags & kWallLineFlags };
+}
+
 bool FillLine(int i, int change)
 {
-	if (change != 0) TakeLine(lines[i]);
+	if (change != 0)
+	{
+		line_t &l = lines[i];
+		// [Doruk-Aksoy] Its sides marked changed, as only their own changes rebaked the walls drawn from them.
+		if (ComputeLineReshapesWalls(WallLookOf(l.rc), WallLookOf(l)))
+			for (side_t *sd : l.sidedef) if (sd != NULL) sd->rcShape++;
+		TakeLine(l);
+	}
 	g_lineTaken[i] = lines[i].rc;
 	return change != 0;
 }
@@ -760,13 +780,19 @@ ActorListStamp ListStampNow()
 	return s;
 }
 
+// [Doruk-Aksoy] A record's frustum test inputs, from where it stands now.
+ActorCullPoint CullPointOf(const ActorRecord &record)
+{
+	return ComputeActorCullPoint(record.Sector != NULL, FIXED2FLOAT(record.x), FIXED2FLOAT(record.y), FIXED2FLOAT(record.z), FIXED2FLOAT(record.height),
+		FIXED2FLOAT(record.radius), record.modelReach);
+}
+
 // [Doruk-Aksoy] One record and its cull point from its live actor, its sector link kept.
 void TakeRecord(AActor &live, int next, ActorRecord &record, ActorCullPoint &cull)
 {
 	TakeActor(live, record);
 	record.nextInSector = next;
-	cull = ComputeActorCullPoint(record.Sector != NULL, FIXED2FLOAT(record.x), FIXED2FLOAT(record.y), FIXED2FLOAT(record.z), FIXED2FLOAT(record.height),
-		FIXED2FLOAT(record.radius), record.modelReach);
+	cull = CullPointOf(record);
 }
 
 bool RecordIsWide(const ActorRecord &r)
@@ -877,8 +903,7 @@ void AppendExtraActors()
 		g_firstIn[sector] = index;
 		g_records.actors.push_back(record);
 		if (zx::modelreach::ComputeReachIsSome(record.modelReach)) g_records.reaching.push_back(index);
-		g_records.cullPoints.push_back(ComputeActorCullPoint(true, FIXED2FLOAT(record.x), FIXED2FLOAT(record.y), FIXED2FLOAT(record.z), FIXED2FLOAT(record.height),
-			FIXED2FLOAT(record.radius), record.modelReach));
+		g_records.cullPoints.push_back(CullPointOf(record));
 		g_extraRecords++;
 	}
 }
@@ -1142,6 +1167,98 @@ void SetExtraActorSource(int (*count)(), bool (*take)(int n, ActorRecord &out))
 	g_extraTake = take;
 }
 
+static void (*g_poseSource)() = NULL;   // [Doruk-Aksoy] features/net-snapshot's frame pose of its mirrors
+static bool g_posing = false;           // [Doruk-Aksoy] whether PoseFrame is calling it
+static int g_posed = 0;                 // [Doruk-Aksoy] the records this frame's call posed
+
+void SetFramePoseSource(void (*pose)())
+{
+	g_poseSource = pose;
+}
+
+static void (*g_fillStall)() = NULL;   // [Doruk-Aksoy] features/frame's fua_debug_fill_us stall
+
+void SetFillStall(void (*stall)())
+{
+	g_fillStall = stall;
+}
+
+bool PoseRecord(int index, unsigned int id, fixed_t x, fixed_t y, fixed_t z, angle_t angle)
+{
+	if (!ComputePoseAccepted(g_posing, index, (int)g_actors.size(), index >= 0 && index < (int)g_actors.size() ? g_actors[index].id : 0, id)) return false;
+	ActorRecord &record = g_actors[index];
+	ComputePose(record, x, y, z, angle);
+	g_records.cullPoints[index] = CullPointOf(record);
+	g_posed++;
+	return true;
+}
+
+// [Kaori-Chani] features/net-snapshot: where the frame's blend draws a record, for its measure.
+static bool GhostRecordDrawn(int index, unsigned int id, fixed_t frac, fixed_t out[3])
+{
+	if ((index < 0) || (index >= (int)g_actors.size()) || (g_actors[index].id != id))
+		return false;
+	const ActorRecord &r = g_actors[index];
+	out[0] = r.PrevX + FixedMul(frac, r.x - r.PrevX);
+	out[1] = r.PrevY + FixedMul(frac, r.y - r.PrevY);
+	out[2] = r.PrevZ + FixedMul(frac, r.z - r.PrevZ);
+	return true;
+}
+
+// [Kaori-Chani] features/net-snapshot: a record posed where the frame draws it, the fill's angle.
+static bool GhostRecordPose(int index, unsigned int id, fixed_t x, fixed_t y, fixed_t z)
+{
+	if ((index < 0) || (index >= (int)g_actors.size()))
+		return false;
+	return PoseRecord(index, id, x, y, z, g_actors[index].angle);
+}
+
+// [Kaori-Chani] features/net-snapshot's mirrors at each frame's time: held leaves posed, and the
+// rest measured with the stats on.
+static void GhostPoseSource()
+{
+	zx::netsnapshot::GhostPoseFrame(&GhostRecordDrawn, &GhostRecordPose);
+}
+static const bool g_ghostPoseInstalled = (SetFramePoseSource(&GhostPoseSource), true);
+
+// [Doruk-Aksoy] fua_dev_pose's class, read from the records alone as any pose source must, its text parsed again only when it changes.
+static const PClass *DevPoseType(fixed_t &x, fixed_t &y)
+{
+	static FString parsedFrom;
+	static const PClass *type = NULL;
+	static fixed_t px = 0, py = 0;
+	const char *const text = fua_dev_pose;
+	if (parsedFrom.Compare(text) != 0)
+	{
+		parsedFrom = text;
+		std::string name;
+		double fx, fy;
+		type = ComputeParsePoseSpec(text, name, fx, fy) ? PClass::FindClass(name.c_str()) : NULL;
+		px = FLOAT2FIXED(fx);
+		py = FLOAT2FIXED(fy);
+	}
+	x = px;
+	y = py;
+	return type;
+}
+
+void PoseFrame()
+{
+	fixed_t devX, devY;
+	const PClass *const devType = DevPoseType(devX, devY);
+	// [Doruk-Aksoy] fua_copy_check holds every record to its live actor, which a pose leaves on purpose.
+	if ((g_poseSource == NULL && devType == NULL) || !g_levelLoaded || fua_copy_check) return;
+	ZX_ZONE("copy/frame_pose");
+	g_posed = 0;
+	g_posing = true;
+	if (g_poseSource != NULL) g_poseSource();
+	if (devType != NULL)
+		for (int i = 0; i < (int)g_actors.size(); i++)
+			if (g_actors[i].type == devType) PoseRecord(i, g_actors[i].id, devX, devY, g_actors[i].z, g_actors[i].angle);
+	g_posing = false;
+	ZX_COUNT("copy/posed", "records", g_posed);
+}
+
 void TakeActor(AActor &live, ActorRecord &out)
 {
 #define ZX_ACTOR_FIELD(m) out.m = live.m;
@@ -1214,6 +1331,8 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.spriteAngleLock = (live.flags7 & MF7_SPRITEANGLE) != 0;
 	out.spriteAngle = FLOAT2ANGLE(ext.SpriteAngle);
 	out.spriteRotation = FLOAT2ANGLE(ext.SpriteRotation);
+	out.halfTurned = zx::reversegravity::HalfTurned(&live);
+	out.reversed = zx::reversegravity::Reversed(&live);
 	// [Doruk-Aksoy] features/decorate-uzdoom/spritelook: where an interpolating sprite starts this tic, read only when kept this tic, a player's scale and a sticky view's alpha never blended.
 	const zx::decorateuzdoom::ShownStarts starts = zx::decorateuzdoom::ShownStartsOf(live,
 		out.shownScaleX, out.shownScaleY, out.alpha);
@@ -1658,6 +1777,7 @@ void FillNow()
 	// [Kaori-Chani] features/net-snapshot: the ghost table is mirrored here, ahead of the walk
 	// below, so this copy carries the mirrors it makes rather than the previous frame's.
 	{ ZX_ZONE("copy/ghost_frame"); zx::netsnapshot::GhostFrame(); }   // [Doruk-Aksoy] timed apart from the fill's own steps
+	if (g_fillStall != NULL) g_fillStall();   // [Doruk-Aksoy] fua_debug_fill_us
 	g_filled = StampOfNow();
 	ZX_SEAM("copy/fill", Handoff);
 	// [rc4l] Whether the tic's end found the map's changes, which spares the handoff comparing the whole map (Sunder MAP16's 62,000 sides) while the frames wait.
@@ -1694,7 +1814,16 @@ void FillNow()
 	if (fua_copy_prescan_check)
 		CheckFill(scanned ? &sectorCandidates : NULL, sidesListed ? &sideCandidates : NULL, scanned ? &lineCandidates : NULL, sidesListed, listed, kept);
 	{ ZX_ZONE("copy/sector_fill"); FillChanged(numsectors, sectorCandidates, scanned, [](int i) { return SectorChange(sectors[i]); }, FillSector, sectorsTaken); }
-	{ ZX_ZONE("copy/xfloor_fill"); FillXFloors(); }
+	{
+		ZX_ZONE("copy/xfloor_fill");
+		// [Doruk-Aksoy] The sectors taken, and those the frames blended, which the fill put back to their tic's planes.
+		static std::vector<int> xfloorKeys, xfloorsMissed;
+		xfloorKeys.assign(sectorsTaken.begin(), sectorsTaken.end());
+		xfloorKeys.insert(xfloorKeys.end(), blendedSectors.begin(), blendedSectors.end());
+		xfloorsMissed.clear();
+		FillXFloors(xfloorKeys.data(), (int)xfloorKeys.size(), fua_copy_prescan_check ? &xfloorsMissed : NULL);
+		for (int s : xfloorsMissed) PrescanMissed("3D floor copy of sector", s);
+	}
 	{
 		ZX_ZONE("copy/side_fill");
 		FillChanged(numsides, sideCandidates, sidesListed, [](int i) { return SideChange(sides[i]); }, FillSide, sidesTaken);
@@ -1707,6 +1836,8 @@ void FillNow()
 	{ ZX_ZONE("copy/polyobj_fill"); FillPolyobjects(); FillPolyBSPs(); }
 	TakeLevel(g_level_);
 	FillActors(listed, kept);
+	// [Kaori-Chani] features/net-snapshot: its posed mirrors' records, while their indices hold.
+	zx::netsnapshot::GhostFillTaken();
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTaken();
 	FillLights(listed, g_lastFillPreTaken);
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenLights();
@@ -1730,13 +1861,16 @@ void FillNow()
 void BlendMap(fixed_t smoothratio)
 {
 	ZX_SEAM("copy/blend", Main);
+	static std::vector<int> planesMoved;   // [Doruk-Aksoy] the sectors whose plane moved, which the 3D floors following them follow
+	planesMoved.clear();
 	for (const PlaneBlend &b : g_blends.planes)
 	{
 		sector_t &s = sectors[b.sector];
 		const int pos = b.ceiling ? sector_t::ceiling : sector_t::floor;
 		secplane_core_t &plane = b.ceiling ? s.rc.ceilingplane : s.rc.floorplane;
-		bool moved = Put(plane.d, ComputeBlendFixed(b.oldD, b.curD, smoothratio));
-		moved |= Put(s.rc.planes[pos].TexZ, ComputeBlendFixed(b.oldTexZ, b.curTexZ, smoothratio));
+		const bool planeMoved = Put(plane.d, ComputeBlendFixed(b.oldD, b.curD, smoothratio));
+		if (planeMoved) planesMoved.push_back(b.sector);
+		const bool moved = Put(s.rc.planes[pos].TexZ, ComputeBlendFixed(b.oldTexZ, b.curTexZ, smoothratio)) || planeMoved;
 		if (moved) Bump(s, kShape);
 	}
 	for (const ScrollBlend &b : g_blends.scrolls)
@@ -1770,7 +1904,7 @@ void BlendMap(fixed_t smoothratio)
 		if (moved) for (int sd : b.sides) sides[sd].rcShape++;
 		if (off) away.push_back({ b.poly, ComputeBlendFixed(b.oldCX, b.curCX, smoothratio), ComputeBlendFixed(b.oldCY, b.curCY, smoothratio) });
 	}
-	BlendXFloors();
+	BlendXFloors(planesMoved.data(), (int)planesMoved.size());
 	BlendPolyBSPs(away);
 }
 
@@ -1879,6 +2013,12 @@ void CheckBeforeViews()
 void CheckAfterInterpolation()
 {
 	if (!fua_copy_check || !interpolator.didInterp) return;
+	{
+		int first = -1;
+		const int off = XFloorPlanesOff(g_after.checked, first);
+		for (int i = 0; i < off; i++)
+			if (zx::frame::ComputeOracleDiffer(g_after, 6) && i == 0) zx::frame::ComputeOracleNote(g_after, "  sector %d's copied 3D floor planes are not the live ones\n", first);
+	}
 	for (const PlaneBlend &b : g_blends.planes)
 	{
 		const sector_t &s = sectors[b.sector];

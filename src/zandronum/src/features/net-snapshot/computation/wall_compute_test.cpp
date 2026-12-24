@@ -197,6 +197,25 @@ TEST(SnapshotWall, TheSweptBoxHoldsAStretchWidenedByTheRadius)
 	EXPECT_NEAR(55.0, t, 1e-9);
 }
 
+// [Kaori-Chani] A sweep's plane box is its widened path's out to the trace, or to the last tic
+// step's end where a fast short path's runs further, a unit wider each way.
+TEST(SnapshotWall, ATracesPlaneBoxHoldsItsWidenedPathAndLastStep)
+{
+	SnapWallPath p;
+	ASSERT_TRUE(ComputeWallPath(10 * FRACUNIT, 0 * FRACUNIT, 200, 11 * FRACUNIT, 0 * FRACUNIT,
+		0 * FRACUNIT, p));
+	int64_t box[4];
+	ComputeTraceBox(p, 1.0, box);
+	EXPECT_EQ(-13 * 65536, box[0]);
+	EXPECT_EQ(-13 * 65536, box[1]);
+	EXPECT_NEAR((70.0 + 12.0 * 1.41421356 + 13.0) * 65536.0, (double)box[2], 1.0);
+	EXPECT_EQ(13 * 65536, box[3]);
+	ASSERT_TRUE(ComputeWallPath(50 * FRACUNIT, 0 * FRACUNIT, 29, 4 * FRACUNIT, 0 * FRACUNIT,
+		0 * FRACUNIT, p));
+	ComputeTraceBox(p, 0.0, box);
+	EXPECT_NEAR((p.reach + 50.0 + 5.0) * 65536.0, (double)box[2], 1.0) << "the last step's end";
+}
+
 // [Kaori-Chani] The nearer stop of the two, either one standing alone, and none for neither.
 TEST(SnapshotWall, TheNearerOfALineAndAnActorStops)
 {
@@ -742,4 +761,110 @@ TEST(SnapshotWall, AFrameWalksOnARecordOrTicAndElseMeetsTheStopper)
 	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(false, true, false));
 	EXPECT_EQ(SNAPSTOP_MEET, ComputeStopperWalk(false, false, true));
 	EXPECT_EQ(SNAPSTOP_HOLD, ComputeStopperWalk(false, false, false));
+}
+
+// [Kaori-Chani] A full sweep looks aheadTics past the pose's cap, rounded up to whole ms, where
+// stops may be reused, and no further where not.
+TEST(SnapshotWall, AFullSweepLooksAheadOnlyWhereItsStopsMayBeReused)
+{
+	EXPECT_EQ(100u, ComputeSweepCapMS(100, 0));
+	EXPECT_EQ(100u, ComputeSweepCapMS(100, -1));
+	EXPECT_EQ(100u + 143u, ComputeSweepCapMS(100, 5));
+	EXPECT_EQ(100u + 29u, ComputeSweepCapMS(100, 1));
+}
+
+// [Kaori-Chani] The corridor is the box's sweep to its reach: a line beside it within the
+// half-width counts, one past the reach or wholly behind the origin does not.
+TEST(SnapshotWall, TheCorridorTouchesALineWithinItsHalfWidthAndReach)
+{
+	SnapWallPath p;
+	p.ox = 0.0; p.oy = 0.0; p.dx = 1.0; p.dy = 0.0;
+	p.speed = 10.0; p.r = 18.0; p.reach = 100.0; p.traceLen = 100.0 + 18.0 * 1.41421356;
+	EXPECT_TRUE(ComputeCorridorTouches(p, 0.0, 17.0, 50.0, 17.0)) << "beside, inside the margin";
+	EXPECT_FALSE(ComputeCorridorTouches(p, 0.0, 19.0, 50.0, 19.0)) << "beside, past it";
+	EXPECT_TRUE(ComputeCorridorTouches(p, 60.0, -40.0, 60.0, 40.0)) << "across, ahead";
+	EXPECT_TRUE(ComputeCorridorTouches(p, 110.0, -40.0, 110.0, 40.0)) << "across, the box on it";
+	EXPECT_FALSE(ComputeCorridorTouches(p, 130.0, -40.0, 130.0, 40.0)) << "across, past the reach";
+	EXPECT_TRUE(ComputeCorridorTouches(p, -10.0, -40.0, -10.0, 40.0)) << "behind, the box on it";
+	EXPECT_FALSE(ComputeCorridorTouches(p, -30.0, -40.0, -30.0, 40.0)) << "wholly behind";
+	EXPECT_FALSE(ComputeCorridorTouches(p, 5.0, 5.0, 5.0, 5.0)) << "zero length";
+}
+
+// [Kaori-Chani] Stops are reused only after a sweep whose widened path met nothing, or only the
+// solid wall it stops at.
+TEST(SnapshotWall, StopsAreReusedOnlyWhereTheWidenedPathMetNothingButItsSolidStop)
+{
+	EXPECT_TRUE(ComputeCorridorClean(0, false, false));
+	EXPECT_TRUE(ComputeCorridorClean(1, true, true));
+	EXPECT_FALSE(ComputeCorridorClean(1, true, false)) << "a two-sided stop, its back sector near";
+	EXPECT_FALSE(ComputeCorridorClean(1, false, true)) << "a line it doesn't stop at";
+	EXPECT_FALSE(ComputeCorridorClean(2, true, true)) << "a corner or a step edge";
+}
+
+// [Kaori-Chani] A record carries on where its origin lies whole tics along the swept path within
+// the tolerance on each axis, the first such tic counted, and nowhere else.
+TEST(SnapshotWall, ARecordCarriesOnWhereItsOriginLiesWholeTicsAlongThePath)
+{
+	const int64_t U = 65536;
+	const int64_t was[3] = { 0, 0, 40 * U };
+	const int64_t vel[3] = { 20 * U, 0, -1 * U };
+	const int64_t two[3] = { 40 * U + U, U, 38 * U - U };
+	EXPECT_EQ(2, ComputeWallContinues(was, two, vel, true, 4, 2 * U));
+	EXPECT_EQ(0, ComputeWallContinues(was, two, vel, true, 4, U / 2)) << "past a smaller tolerance";
+	EXPECT_EQ(0, ComputeWallContinues(was, two, vel, true, 1, 2 * U)) << "past the sweep's lead";
+	EXPECT_EQ(0, ComputeWallContinues(was, two, vel, false, 4, 2 * U)) << "something else changed";
+	EXPECT_EQ(0, ComputeWallContinues(was, two, vel, true, 0, 2 * U)) << "an unclean sweep";
+	EXPECT_EQ(0, ComputeWallContinues(was, two, vel, true, 4, 0)) << "reuse off";
+	const int64_t off[3] = { 40 * U, 3 * U, 38 * U };
+	EXPECT_EQ(0, ComputeWallContinues(was, off, vel, true, 4, 2 * U)) << "beside the path";
+	const int64_t high[3] = { 40 * U, 0, 41 * U };
+	EXPECT_EQ(0, ComputeWallContinues(was, high, vel, true, 4, 2 * U)) << "above it";
+	const int64_t slow[3] = { 0, U, 0 };
+	const int64_t one[3] = { 0, U, 40 * U };
+	EXPECT_EQ(0, ComputeWallContinues(was, one, slow, true, 4, 2 * U)) << "slower than the margin";
+	const int64_t back[3] = { -20 * U, 0, 41 * U };
+	EXPECT_EQ(0, ComputeWallContinues(was, back, vel, true, 4, 2 * U)) << "behind its origin";
+	const int64_t home[3] = { 0, 0, 0 };
+	const int64_t west[3] = { -20 * U, -3 * U, 0 };
+	const int64_t went[3] = { -40 * U, -6 * U, 0 };
+	EXPECT_EQ(2, ComputeWallContinues(home, went, west, true, 4, 2 * U)) << "a path down both axes";
+}
+
+// [Kaori-Chani] A reused stop moves back by the path gone, none stays none, and one already
+// passed sends the trace to a full sweep.
+TEST(SnapshotWall, AReusedStopMovesBackByThePathGoneAndAPassedOneSweeps)
+{
+	float out = 0.0f;
+	EXPECT_TRUE(ComputeStopShift(100.0f, 40.0, out));
+	EXPECT_FLOAT_EQ(60.0f, out);
+	EXPECT_TRUE(ComputeStopShift(40.0f, 40.0, out));
+	EXPECT_FLOAT_EQ(0.0f, out);
+	EXPECT_TRUE(ComputeStopShift(-1.0f, 40.0, out));
+	EXPECT_FLOAT_EQ(-1.0f, out);
+	EXPECT_FALSE(ComputeStopShift(30.0f, 40.0, out));
+}
+
+// [Kaori-Chani] A place past its stop is moved back along the path to it, z on the arc at the
+// stop's time; one short of it, at it, or with no stop is left.
+TEST(SnapshotWall, AStopClampHoldsAPlacePastItsStopOnThePath)
+{
+	const double WU = 65536.0;
+	const fixed_t origin[3] = { (fixed_t)(100 * WU), (fixed_t)(50 * WU), (fixed_t)(10 * WU) };
+	const fixed_t vel[3] = { (fixed_t)(6 * WU), (fixed_t)(8 * WU), (fixed_t)(2 * WU) };
+	fixed_t at[3] = { (fixed_t)(130 * WU), (fixed_t)(90 * WU), (fixed_t)(20 * WU) };
+
+	EXPECT_TRUE(ComputeStopClamp(25.0f, origin, vel, -1.0 * WU, at));
+	EXPECT_EQ((fixed_t)(115 * WU), at[0]);
+	EXPECT_EQ((fixed_t)(70 * WU), at[1]);
+	EXPECT_EQ((fixed_t)(10 * WU + 2 * WU * 2.5 - 0.5 * WU * 2.5 * 2.5), at[2])
+		<< "z on the arc at 2.5 tics";
+
+	fixed_t short_[3] = { (fixed_t)(103 * WU), (fixed_t)(54 * WU), (fixed_t)(11 * WU) };
+	EXPECT_FALSE(ComputeStopClamp(25.0f, origin, vel, 0.0, short_));
+	EXPECT_EQ((fixed_t)(103 * WU), short_[0]);
+	fixed_t on[3] = { (fixed_t)(115 * WU), (fixed_t)(70 * WU), (fixed_t)(11 * WU) };
+	EXPECT_FALSE(ComputeStopClamp(25.0f, origin, vel, 0.0, on)) << "at the stop exactly";
+	fixed_t none[3] = { (fixed_t)(130 * WU), (fixed_t)(90 * WU), (fixed_t)(20 * WU) };
+	EXPECT_FALSE(ComputeStopClamp(-1.0f, origin, vel, 0.0, none));
+	EXPECT_EQ((fixed_t)(90 * WU), none[1]);
 }

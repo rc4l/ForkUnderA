@@ -178,6 +178,8 @@ enum ELineFlags2
 {
 	ML2_PASSUSE					= 0x00000004,	// Boom's PassUse, kept for every special line type
 	ML2_STATIC_SPECIAL			= 0x00000008,	// the line had a map-load special the load cleared
+	ML2_NOSKYWALLS				= 0x00000010,	// [Doruk-Aksoy] features/udmf-keys: UDMF noskywalls, no sky walls above or below the line
+	ML2_DRAWFULLHEIGHT			= 0x00000020,	// [Doruk-Aksoy] features/udmf-keys: UDMF drawfullheight, uppers and lowers not cut by the other side's planes
 };
 
 
@@ -198,6 +200,7 @@ enum SPAC
 	SPAC_UseBack = 1<<10,	// Can be used from the backside
 	SPAC_Damage = 1<<11,	// [Doruk-Aksoy] features/destructible: when the line is damaged
 	SPAC_Death = 1<<12,		// [Doruk-Aksoy] when the line's health reaches 0
+	SPAC_Walking = 1<<13,	// [Doruk-Aksoy] features/udmf-keys: a cross counts only from the ground, as UZDoom's
 
 	SPAC_PlayerActivate = (SPAC_Cross|SPAC_Use|SPAC_Impact|SPAC_Push|SPAC_AnyCross|SPAC_UseThrough|SPAC_UseBack),
 };
@@ -380,11 +383,12 @@ struct FMapThing
 	DWORD		fillcolor;
 	fixed_t		scaleX;
 	fixed_t		scaleY;
-	int			health;
+	double		health;		// [Doruk-Aksoy] features/udmf-keys: a factor, so 0.5 halves the class's health as in UZDoom
 	int			score;
 	short		pitch;
 	short		roll;
 	DWORD		RenderStyle;
+	int			friendlyseeblocks;	// [Doruk-Aksoy] features/udmf-keys: 0 keeps the class's
 };
 
 
@@ -432,6 +436,7 @@ enum EMapThingFlags
 	MTF_SUBTRACT		= 0x800000,  // 100% subtractive
 	MTF_SPECTRE			= 0x1000000, // 25% additive
 	MTF_DOUBLEHEALTH	= 0x2000000, // Double hit points
+	MTF_NOCOUNT			= 0x4000000, // [Doruk-Aksoy] features/udmf-keys: counts toward neither kills nor items
 
 	// BOOM and DOOM compatible versions of some of the above
 

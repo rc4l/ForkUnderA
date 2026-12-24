@@ -316,6 +316,10 @@ bool AActor::CheckMeleeRange (fixed_t range)
 	if (pl == goal)
 		return true;
 
+	// [Doruk-Aksoy] uzdoom@8cac2d8c84: no attack starts in a noattack sector.
+	if (Sector->Flags & SECF_NOATTACK)
+		return false;
+
 	// [RH] Don't melee things too far above or below actor.
 	// [Doruk-Aksoy] uzdoom@9bd0ab2d8a: nor under compat_nopassover or compat_infinitemelee.
 	if (zx::compatrules::ComputeMeleeChecksHeight((flags5 & MF5_NOVERTICALMELEERANGE) != 0, (i_compatflags & COMPATF_NO_PASSMOBJ) != 0, (i_compatflags2 & COMPATF2_INFINITEMELEE) != 0))
@@ -347,7 +351,8 @@ bool P_CheckMeleeRange2 (AActor *actor)
 	AActor *mo;
 	fixed_t dist;
 
-	if (!actor->target)
+	// [Doruk-Aksoy] uzdoom@8cac2d8c84: no attack starts in a noattack sector.
+	if (!actor->target || (actor->Sector->Flags & SECF_NOATTACK))
 	{
 		return false;
 	}
@@ -387,7 +392,11 @@ bool P_CheckMeleeRange2 (AActor *actor)
 bool P_CheckMissileRange (AActor *actor)
 {
 	fixed_t dist;
-		
+
+	// [Doruk-Aksoy] uzdoom@8cac2d8c84: no attack starts in a noattack sector.
+	if (actor->Sector->Flags & SECF_NOATTACK)
+		return false;
+
 	if (!P_CheckSight (actor, actor->target, SF_SEEPASTBLOCKEVERYTHING))
 		return false;
 		

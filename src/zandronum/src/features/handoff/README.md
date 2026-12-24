@@ -25,10 +25,15 @@ sends out goes through a queue. This folder is the low layer any feature may use
   forgotten owners (`features/levelmesh/projdecals.cpp`, whose marks load their pictures) and the hitbox overlay's
   blasts and one-tic actors' boxes (`features/hitboxviz`); `wad/read` makes any lump read from the game thread a violation.
 - `gamethread.cpp`: the worker that runs a tic's playsim (`StartOnGameThread`, `TakeBack`, `TicInFlight`); what it
-  throws is rethrown on the main thread when the tic is taken back. `AskMain` (`AskMainFor` with a lambda) has the
+  throws is rethrown on the main thread when the tic is taken back. `FinishTicInFlight` runs the finisher
+  `features/gameloop` installs (`SetTicFinisher`), so a feature below the loop, such as a console bench that spawns
+  actors (`features/decorate-methods`), takes the tic back without including it. `AskMain` (`AskMainFor` with a lambda) has the
   main thread run a call whose answer the tic needs at once and waits for it, up to a frame (`ServeAsks` each frame
   beside a tic, and while waiting on one; `handoff/asks` counts them), as `V_GetFont` loads a font not among those
   loaded before the tic (`V_FontsForTic`).
+  `TakeBackFill` says a take-back's fill runs, which `features/gameloop`'s `FinishTic` marks
+  (`SetTakeBackFill`) because it saves its frames' tic start only after the fill, so
+  `features/net-snapshot` reads that tic itself.
 - `snapshot.cpp`: the screen's size for ACS `GetScreenWidth`/`GetScreenHeight`, taken before each tic.
 - The sound seam (`s_sound.cpp`): a tic on its own thread keeps the channels' bookkeeping, so a sound it starts
   counts as playing for the rest of the tic (its near limit too: `CHAN_QUEUED` marks it until the handoff gives it a voice, so a
@@ -42,7 +47,8 @@ sends out goes through a queue. This folder is the low layer any feature may use
   and `D_PrepareDisplay` sets the new view up before it records the HUD.
 - Seams on shared engine state: `sound/channels` and `sound/music` (s_sound.cpp, game data), `gc/object`
   (every `DObject`, game data), `gc/collect` and `gc/full`, `texture/grow` (a texture added past the headroom,
-  idle only), `wipe/randoms`, and the main thread's own `font/load`, `sky/map`, `translation/player` and
+  idle only), `wipe/randoms`, and the main thread's own `texture/glow_color` (a flat's first glow read, which no job
+  lane may make), `font/load`, `sky/map`, `translation/player` and
   `translation/palette` (a translation's palette remade, `R_UpdateTranslationNative`), which a tic reaches only
   through `AskMain` or the UI effects. `fuactl fixture seamcheck` fails a fixture on any violation; gtmod loads a
   font, changes the sky and redefines an ACS translation from a tic so it does.
@@ -81,7 +87,7 @@ Generated from the field tables and the `ZX_SEAM` declarations; do not edit by h
 Copied by `features/gamecopy/fields.h`:
 
 - actor: `x`, `y`, `z`, `PrevX`, `PrevY`, `PrevZ`, `velx`, `vely`, `velz`, `angle`, `PrevAngle`, `pitch`, `roll`, `PrevRoll`, `sprite`, `frame`, `scaleX`, `scaleY`, `RenderStyle`, `renderflags`, `renderflags2`, `alpha`, `Translation`, `flags`, `flags2`, `flags3`, `flags5`, `state`, `tics`, `radius`, `renderradius`, `height`, `floorclip`, `floorz`, `ceilingz`, `Speed`, `Sector`, `fua_material`, `fua_materialSlot`, `subsector`, `reactiontime`, `health`
-- actor, worked out by the fill: `who`, `viewHider`, `id`, `type`, `target`, `nextInSector`, `shownSprite`, `shownScaleX`, `shownScaleY`, `visible`, `isPlayer`, `playerIndex`, `inventory`, `cameraIcon`, `bobPosition`, `bobStrength`, `fillcolor`, `attackRadius`, `attackHeight`, `attackSides`, `playerBody`, `tintActive`, `tintTexture`, `modelFootprint`, `modelReach`, `spriteOffsetX`, `spriteOffsetY`, `viewYaw`, `viewPitch`, `viewRoll`, `absViewAngles`, `spriteAngleLock`, `spriteAngle`, `spriteRotation`, `prevPitch`, `prevScaleX`, `prevScaleY`, `prevAlpha`, `lightLevel`, `addLightLevel`, `visibleStartAngle`, `visibleEndAngle`, `visibleStartPitch`, `visibleEndPitch`, `angledRollOffset`, `changedModels`
+- actor, worked out by the fill: `who`, `viewHider`, `id`, `type`, `target`, `nextInSector`, `shownSprite`, `shownScaleX`, `shownScaleY`, `visible`, `isPlayer`, `playerIndex`, `inventory`, `cameraIcon`, `bobPosition`, `bobStrength`, `fillcolor`, `attackRadius`, `attackHeight`, `attackSides`, `playerBody`, `tintActive`, `tintTexture`, `modelFootprint`, `modelReach`, `spriteOffsetX`, `spriteOffsetY`, `viewYaw`, `viewPitch`, `viewRoll`, `absViewAngles`, `spriteAngleLock`, `spriteAngle`, `spriteRotation`, `halfTurned`, `reversed`, `prevPitch`, `prevScaleX`, `prevScaleY`, `prevAlpha`, `lightLevel`, `addLightLevel`, `visibleStartAngle`, `visibleEndAngle`, `visibleStartPitch`, `visibleEndPitch`, `angledRollOffset`, `changedModels`
 - decal: `LeftDistance`, `Z`, `ScaleX`, `ScaleY`, `Alpha`, `AlphaColor`, `Translation`, `PicNum`, `RenderFlags`, `RenderStyle`, `Sector`
 - flatdecal: `ContactX`, `ContactY`, `ContactZ`, `Normal`, `Travel`, `AnchorSector`, `AnchorPlane`, `AnchorOffset`
 - level: `time`, `maptime`, `flags`, `flags2`, `skyspeed1`, `skyspeed2`, `fadeto`, `outsidefog`
@@ -119,6 +125,7 @@ Seams:
 - `sound/channels` (GameData), `s_sound.cpp`
 - `sound/deferred` (Handoff), `s_sound.cpp`
 - `sound/music` (GameData), `s_sound.cpp`
+- `texture/glow_color` (Main), `features/materials/textureinfo.cpp`
 - `texture/grow` (Idle), `textures/texturemanager.cpp`
 - `tic/playsim` (GameThread), `features/gameloop/loop.cpp`
 - `translation/palette` (Main), `features/materials/translationpalette.cpp`

@@ -825,6 +825,8 @@ static const char* const g_cosMirrorCheckNames[] = { "A_CheckSightOrRange", "A_C
 static actionf_p g_cosMirrorChecks[countof(g_cosMirrorCheckNames)];
 // [Doruk-Aksoy] A_ClientsideACSExecute, which runs a CLIENTSIDE script on each client and never on a server.
 static actionf_p g_cosClientScript = NULL;
+// [Doruk-Aksoy] A_Die, which a client's copy skips and the server's always dies of.
+static actionf_p g_cosDie = NULL;
 // [Kaori-Chani] A_SetUserVar and the three like it, a mirror's to run where props carry the words.
 static const char* const g_cosSetterNames[] = { "A_SetUserVar", "A_SetUserVarFloat",
 	"A_SetUserArray", "A_SetUserArrayFloat" };
@@ -862,6 +864,8 @@ static void snap_CosFindFuncs()
 	}
 	AFuncDesc* pClientScript = FindFunction("A_ClientsideACSExecute");
 	g_cosClientScript = (pClientScript != NULL) ? pClientScript->Function : NULL;
+	AFuncDesc* pDie = FindFunction("A_Die");
+	g_cosDie = (pDie != NULL) ? pDie->Function : NULL;
 	for (unsigned int i = 0; i < countof(g_cosSetterNames); ++i)
 	{
 		AFuncDesc* pDesc = FindFunction(g_cosSetterNames[i]);
@@ -1063,6 +1067,14 @@ int zx::netsnapshot::JumpDrawStates(const FState* pState, AActor* pActor, FState
 }
 
 static FxExpression* snap_CosConstParam(const FState* pState, int param);
+
+bool zx::netsnapshot::IsServerDeathState(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
+		return false;
+	snap_CosFindFuncs();
+	return (g_cosDie != NULL) && (pState->ActionFunc == g_cosDie);
+}
 
 bool zx::netsnapshot::IsMirrorCheckState(const FState* pState)
 {
@@ -5869,16 +5881,123 @@ static bool snap_CosClientPump(unsigned int client, int lastChunkLen)
 }
 
 // The command snap_CosClientPump prepared; flushed when it goes alone.
-static void snap_CosSendEvents(unsigned int client, bool bFlush)
+// [Kaori-Chani] A cosmetic events command from its parts, queued for the client, flushed with
+// `bFlush`.
+static void snap_CosSendBytes(unsigned int client, BYTE stamp, unsigned int count, const BYTE* pCmd,
+	unsigned int size, bool bFlush)
 {
 	NetCommand command(SVC2_SNAPCOSMETIC);
-	command.addByte(g_snapMapStamp);
-	command.addShort((int)g_ceCmdCount);
-	command.addBuffer(&g_ceCmd[0], g_ceCmd.Size());
+	command.addByte(stamp);
+	command.addShort((int)count);
+	command.addBuffer(pCmd, size);
 	command.setUnreliable(true);
 	command.sendCommandToOneClient(client);
 	if (bFlush)
 		SERVER_SendClientPacket(client, false);
+}
+
+static void snap_CosSendEvents(unsigned int client, bool bFlush)
+{
+	snap_CosSendBytes(client, g_snapMapStamp, g_ceCmdCount, &g_ceCmd[0], g_ceCmd.Size(), bFlush);
+}
+
+// [Kaori-Chani] Milliseconds a client's chunk datagrams wait after its pump, drawn from 0 to this
+// each pump, the bad roll's split made at will (0 off).
+CVAR(Int, fua_snap_debug_chunkdelay, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] Below a tic, so a hold is due before the next pump, which sends any still kept.
+#define SNAP_CHUNKDELAY_MAX_MS		25
+
+// [Kaori-Chani] A client's datagrams from one pump while fua_snap_debug_chunkdelay holds them: its
+// chunks as built, in order, and its cosmetic events, with the last chunk or after it.
+namespace {
+struct SnapChunkHold
+{
+	bool						bPending = false;
+	tictime_raw_t				dueRaw = 0;
+	TArray<SnapDatagramHeader>	headers;
+	TArray<unsigned int>		lengths;
+	TArray<BYTE>				bytes;
+	bool						bCos = false;
+	bool						bCosWithLast = false;
+	BYTE						cosStamp = 0;
+	unsigned int				cosCount = 0;
+	TArray<BYTE>				cosCmd;
+};
+}
+static SnapChunkHold g_chunkHolds[MAXPLAYERS];
+// [Kaori-Chani] Whether any client's hold waits, so the wait between tics costs one test.
+static bool g_bChunkHeld = false;
+namespace zx { namespace netsnapshot {
+unsigned int g_chunkHoldsMade = 0, g_chunkHoldsLate = 0;
+}} // namespace zx::netsnapshot
+
+// [Kaori-Chani] A chunk datagram kept, as built, in its client's hold.
+static void snap_HoldChunk(SnapChunkHold& hold, const SnapDatagramHeader& h, const BYTE* pPayload,
+	unsigned int length)
+{
+	hold.headers.Push(h);
+	hold.lengths.Push(length);
+	const unsigned int at = hold.bytes.Reserve(length);
+	memcpy(&hold.bytes[at], pPayload, length);
+}
+
+// [Kaori-Chani] The client's cosmetic events as its pump built them, kept in its hold, since the
+// next client's pass builds its own over them.
+static void snap_HoldCos(SnapChunkHold& hold, bool bWithLast)
+{
+	hold.bCos = true;
+	hold.bCosWithLast = bWithLast;
+	hold.cosStamp = g_snapMapStamp;
+	hold.cosCount = g_ceCmdCount;
+	hold.cosCmd = g_ceCmd;
+}
+
+// [Kaori-Chani] A client's held datagrams sent as its pump would have, each chunk flushed alone and
+// the cosmetic events with the last or after it, once due, or at once with `bNow`.
+static void snap_ReleaseChunkHold(unsigned int client, tictime_raw_t nowRaw, bool bNow)
+{
+	SnapChunkHold& hold = g_chunkHolds[client];
+	if ((hold.bPending == false) || ((bNow == false) && (nowRaw < hold.dueRaw)))
+		return;
+	hold.bPending = false;
+	if (bNow)
+		++g_chunkHoldsLate;
+	if (snap_ClientInMap(client))
+	{
+		unsigned int at = 0;
+		for (unsigned int k = 0; k < hold.headers.Size(); ++k)
+		{
+			snap_SendDatagram(client, hold.headers[k], &hold.bytes[at], hold.lengths[k]);
+			at += hold.lengths[k];
+			if (hold.bCos && hold.bCosWithLast && (k + 1 == hold.headers.Size()))
+				snap_CosSendBytes(client, hold.cosStamp, hold.cosCount, &hold.cosCmd[0],
+					hold.cosCmd.Size(), false);
+			SERVER_SendClientPacket(client, false);
+		}
+		if (hold.bCos && ((hold.bCosWithLast == false) || (hold.headers.Size() == 0)))
+			snap_CosSendBytes(client, hold.cosStamp, hold.cosCount, &hold.cosCmd[0],
+				hold.cosCmd.Size(), true);
+	}
+	hold.headers.Clear();
+	hold.lengths.Clear();
+	hold.bytes.Clear();
+	hold.cosCmd.Clear();
+	hold.bCos = false;
+}
+
+// [Kaori-Chani] Every client's held datagrams that are due, or all of them with `bNow`.
+static void snap_ReleaseChunkHolds(bool bNow)
+{
+	if (g_bChunkHeld == false)
+		return;
+	const tictime_raw_t nowRaw = TIC_GetRawCounter();
+	bool bLeft = false;
+	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
+	{
+		snap_ReleaseChunkHold(i, nowRaw, bNow);
+		bLeft = bLeft || g_chunkHolds[i].bPending;
+	}
+	g_bChunkHeld = bLeft;
 }
 
 static void snap_SendToClients()
@@ -5945,6 +6064,13 @@ static void snap_SendToClients()
 				snap_CosSendEvents(i, true);
 			continue;
 		}
+		// [Kaori-Chani] fua_snap_debug_chunkdelay keeps this pump's datagrams until a time drawn
+		// now, the pump's backstop having emptied the hold.
+		const int chunkDelayMS = clamp<int>(fua_snap_debug_chunkdelay, 0, SNAP_CHUNKDELAY_MAX_MS);
+		SnapChunkHold* const pHold = (chunkDelayMS > 0) ? &g_chunkHolds[i] : NULL;
+		if (pHold != NULL)
+			pHold->dueRaw = TIC_GetRawCounter()
+				+ (tictime_raw_t)(rand() % (chunkDelayMS + 1)) * tictime_rawFrequency / 1000;
 
 		// [Kaori-Chani] The whole frame, so a death's record in another chunk is lost with it.
 		bool bDeathLoss = false;
@@ -6005,6 +6131,14 @@ static void snap_SendToClients()
 				++g_heldPackets;
 				continue;
 			}
+			// [Kaori-Chani] Or kept for the chunk delay, the cosmetic events marked for the last.
+			if (pHold != NULL)
+			{
+				snap_HoldChunk(*pHold, h, &g_clientDelta[ch.offset], ch.length);
+				bCosSent = bCosEvents && g_ceCmdAppend && (c + 1 == g_chunks.Size());
+				++g_chunkDatagrams;
+				continue;
+			}
 
 			snap_SendDatagram(i, h, &g_clientDelta[ch.offset], ch.length);
 			// The cosmetic events share the last chunk's datagram when they fit.
@@ -6018,7 +6152,18 @@ static void snap_SendToClients()
 			SERVER_SendClientPacket(i, false);
 			++g_chunkDatagrams;
 		}
-		if (bCosEvents && (bCosSent == false))
+		if (pHold != NULL)
+		{
+			if (bCosEvents)
+				snap_HoldCos(*pHold, bCosSent);
+			pHold->bPending = (pHold->headers.Size() > 0) || pHold->bCos;
+			if (pHold->bPending)
+			{
+				++g_chunkHoldsMade;
+				g_bChunkHeld = true;
+			}
+		}
+		else if (bCosEvents && (bCosSent == false))
 			snap_CosSendEvents(i, true);
 		g_chunkFrames += (g_chunks.Size() > 0) ? 1 : 0;
 
@@ -7085,6 +7230,12 @@ static void snap_MoverGatePump()
 //*****************************************************************************
 //	ENTRY POINT - called at the end of every SERVER_Tick.
 
+void zx::netsnapshot::ServerBetweenTics()
+{
+	if (NETWORK_GetState() == NETSTATE_SERVER)
+		snap_ReleaseChunkHolds(false);
+}
+
 void zx::netsnapshot::ServerTick()
 {
 	// First, so the rest of this tick acts on the gate as it stands now.
@@ -7112,6 +7263,10 @@ void zx::netsnapshot::ServerTick()
 		if ((NETWORK_GetState() == NETSTATE_SERVER) && snap_SkyboxTableGated())
 			snap_SendSectorSkyboxes(MAXPLAYERS, 0);
 	}
+
+	// [Kaori-Chani] Any datagram a chunk delay still holds goes before this pump's capture.
+	if (NETWORK_GetState() == NETSTATE_SERVER)
+		snap_ReleaseChunkHolds(true);
 
 	if ((NETWORK_GetState() != NETSTATE_SERVER) || (snap_GateOn() == false))
 		return;

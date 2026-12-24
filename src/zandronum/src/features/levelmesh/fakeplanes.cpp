@@ -11,8 +11,10 @@
 #include "features/materials/materials.h"   // [rc4l] MaterialForTextureId, the test Process makes for a tier's texture
 #include "c_dispatch.h"   // CCMD
 #include "stats.h"        // cycle_t
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] ZX_ZONE, the fill's stages
 #include "d_player.h"     // players, for the sample move
 #include "doomstat.h"     // consoleplayer
+#include <cstddef>        // [Doruk-Aksoy] size_t
 
 namespace zx { namespace levelmesh {
 
@@ -58,6 +60,11 @@ static TArray<int> g_sideTop, g_sideBottom;          // [rc4l] each side's upper
 static bool g_staticBuilt = false;
 static double g_stageMs[4];   // [rc4l] the last recompute's stages: candidates, filing, fills, grouping
 static int g_lastEvaluated = 0, g_lastEntries = 0;
+// [Doruk-Aksoy] The last floods' filing and the edges they read, and the filing's slots kept between recomputes.
+static std::vector<MissingEntry> g_lastUp, g_lastDown;
+static std::vector<FloodCheck> g_checksUp, g_checksDown;
+static std::vector<int> g_upOf, g_downOf;
+static bool g_fillsKnown = false;
 
 static bool Validates(const side_t *side, int part) { return zx::materials::MaterialForTextureId(side->rc.GetTexture(part)) != NULL; }
 
@@ -227,20 +234,36 @@ static void Recompute(TArray<int> &changedSubs, const TArray<int> *moved, const 
 		if ((*sides)[i] >= 0 && (*sides)[i] < numsides) g_lastEvaluated += RefreshSide((*sides)[i]);
 	stage[0].Unclock();
 	stage[1].Clock();
+	ZX_ZONE("mesh/fills_recompute");   // [Doruk-Aksoy] filing, flooding and grouping, the whole level's
 	std::vector<MissingEntry> up, down;
-	std::vector<int> upOf((size_t)numsubsectors, -1), downOf((size_t)numsubsectors, -1);
+	if (g_upOf.size() != (size_t)numsubsectors) { g_upOf.assign((size_t)numsubsectors, -1); g_downOf.assign((size_t)numsubsectors, -1); }
 	for (const Candidate &c : g_candidates)
 	{
 		if (!c.up && !c.down) continue;
 		const seg_t &sg = segs[c.seg];
 		const int sub = int(sg.Subsector - subsectors);
-		if (c.up) ComputeFileMissing(up, upOf, true, sub, c.upZ, sg.backsector->sectornum);
-		if (c.down) ComputeFileMissing(down, downOf, false, sub, c.downZ, sg.backsector->sectornum);
+		if (c.up) ComputeFileMissing(up, g_upOf, true, sub, c.upZ, sg.backsector->sectornum);
+		if (c.down) ComputeFileMissing(down, g_downOf, false, sub, c.downZ, sg.backsector->sectornum);
 	}
+	// [Doruk-Aksoy] Only the slots this filing used go back to empty, not one a subsector of the level.
+	for (const MissingEntry &e : up) g_upOf[(size_t)e.sub] = -1;
+	for (const MissingEntry &e : down) g_downOf[(size_t)e.sub] = -1;
 	stage[1].Unclock();
+	// [Doruk-Aksoy] The same filing, each edge the floods read coming out as it did, floods the same, so the planes stand as they are and their heights follow their models.
+	if (!rebuild && moved != NULL && g_fillsKnown && ComputeSameFloods(true, g_lastUp, up, g_checksUp, &g_fillSegs[0], (int)g_fillSegs.Size()) &&
+		ComputeSameFloods(false, g_lastDown, down, g_checksDown, &g_fillSegs[0], (int)g_fillSegs.Size()))
+	{
+		ZX_COUNT("mesh/fills_kept", "recomputes", 1);
+		g_lastEntries = (int)(up.size() + down.size());
+		return;
+	}
 	stage[2].Clock();
-	std::vector<FakePlane> planes = ComputeFakePlanes(true, up, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors);
-	const std::vector<FakePlane> lower = ComputeFakePlanes(false, down, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors);
+	ZX_COUNT("mesh/fill_entries", "entries", up.size() + down.size());
+	std::vector<FakePlane> planes = ComputeFakePlanes(true, up, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors, &g_checksUp);
+	const std::vector<FakePlane> lower = ComputeFakePlanes(false, down, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors, &g_checksDown);
+	g_lastUp.swap(up);
+	g_lastDown.swap(down);
+	g_fillsKnown = true;
 	planes.insert(planes.end(), lower.begin(), lower.end());
 	stage[2].Unclock();
 	stage[3].Clock();
@@ -249,6 +272,7 @@ static void Recompute(TArray<int> &changedSubs, const TArray<int> *moved, const 
 	std::vector<int> nowStart;
 	ComputeGroupPlanes(planes, numsubsectors, false, now, nowStart);
 	for (int sub : ComputeChangedSubs(g_planes, g_planeStart, now, nowStart, numsubsectors)) changedSubs.Push(sub);
+	ZX_COUNT("mesh/fill_subs_changed", "subsectors", changedSubs.Size());
 	g_planes.swap(now);
 	g_planeStart.swap(nowStart);
 
@@ -258,7 +282,7 @@ static void Recompute(TArray<int> &changedSubs, const TArray<int> *moved, const 
 	for (size_t i = 0; i < byModel.size(); i++) g_modelSubs[i] = byModel[i].sub;
 	stage[3].Unclock();
 	for (int i = 0; i < 4; i++) g_stageMs[i] = stage[i].TimeMS();
-	g_lastEntries = (int)(up.size() + down.size());
+	g_lastEntries = (int)(g_lastUp.size() + g_lastDown.size());
 }
 
 void RecomputeAllFakePlanes(TArray<int> &changedSubs) { Recompute(changedSubs, NULL, NULL); }
@@ -291,6 +315,10 @@ void ClearFakePlanes()
 	g_modelSubs.clear();
 	g_modelStart.clear();
 	g_staticBuilt = false;
+	g_fillsKnown = false;
+	g_lastUp.clear(); g_lastDown.clear();
+	g_checksUp.clear(); g_checksDown.clear();
+	g_upOf.clear(); g_downOf.clear();
 }
 
 }} // namespace zx::levelmesh

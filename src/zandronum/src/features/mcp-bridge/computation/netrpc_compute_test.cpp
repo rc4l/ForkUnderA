@@ -381,7 +381,18 @@ TEST(ComputeSideStateJson, TexturesLightAndFlags)
 	r.bottom = "SW1BRCOM";
 	r.light = -16;
 	r.flags = 5;
-	EXPECT_EQ("{\"i\":7,\"top\":\"STARTAN2\",\"mid\":\"-\",\"bottom\":\"SW1BRCOM\",\"light\":-16,\"flags\":5}", ComputeSideStateJson(r));
+	EXPECT_EQ("{\"i\":7,\"top\":\"STARTAN2\",\"mid\":\"-\",\"bottom\":\"SW1BRCOM\",\"light\":-16,\"flags\":5,"
+		"\"scales\":[1.000,1.000,1.000,1.000,1.000,1.000]}", ComputeSideStateJson(r));
+}
+
+// [Doruk-Aksoy] Scales come on every row, top, middle then bottom, x then y, a flip as a negative.
+TEST(ComputeSideStateJson, ScalesTopMiddleBottom)
+{
+	SideStateRow r;
+	const double scales[6] = { 0.6, 1.5, -1, 1, 2, -0.75 };
+	for (int k = 0; k < 6; k++)
+		r.partScales[k] = scales[k];
+	EXPECT_NE(std::string::npos, ComputeSideStateJson(r).find(",\"scales\":[0.600,1.500,-1.000,1.000,2.000,-0.750]}"));
 }
 
 // [Doruk-Aksoy] Offsets come only when asked, top, middle then bottom, x then y.
@@ -393,7 +404,7 @@ TEST(ComputeSideStateJson, OffsetsWhenAsked)
 	for (int k = 0; k < 6; k++)
 		r.partOffsets[k] = offs[k];
 	const std::string json = ComputeSideStateJson(r);
-	EXPECT_NE(std::string::npos, json.find(",\"offsets\":[1.000,2.000,3.500,-4.000,0.000,64.000]}")) << json;
+	EXPECT_NE(std::string::npos, json.find(",\"scales\":[1.000,1.000,1.000,1.000,1.000,1.000],\"offsets\":[1.000,2.000,3.500,-4.000,0.000,64.000]}")) << json;
 }
 
 // [Doruk-Aksoy] And a sector's, floor x and y then the ceiling's.

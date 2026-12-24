@@ -61,6 +61,20 @@ struct IntLike
 };
 }
 
+// [Doruk-Aksoy] ZDCMP2's forklift: R_InitSpriteDefs' MAX<int>(-1, 0u) came back -1, compared as unsigned, so a voxel-only sprite kept no frames and spawned as Unknown.
+TEST(Templates, AnExplicitTypeComparesInThatType)
+{
+	const int none = -1;
+	const unsigned int frame = 0;
+	EXPECT_EQ(MAX<int>(none, frame), 0);
+	EXPECT_EQ(MIN<int>(none, frame), -1);
+	EXPECT_EQ(MIN<int>(-1, sizeof(int)), -1);   // [Doruk-Aksoy] c_cmds' MIN<int>(argc - 2, countof(arg))
+	EXPECT_EQ(clamp<int>(-5, 0u, 10u), 0);
+	static_assert(std::is_same<decltype(MAX<int>(none, frame)), int>::value, "an explicit type is the result type");
+	// [Doruk-Aksoy] Without one, mixed calls still take the common type.
+	static_assert(std::is_same<decltype(MAX(1, (int64_t)2)), int64_t>::value, "an implicit mixed call widens");
+}
+
 TEST(Templates, NonArithmeticConvertibleUsesSingleTypeTemplate)
 {
 	IntLike hi(255);

@@ -57,6 +57,7 @@
 #include "features/decorate-uzdoom/computation/stateusage_compute.h"
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a pitch read signed
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] JumpDrawRoll, a synced A_Jump's rolls
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] a half-turned player's own pitch
 #include "m_fixed.h"
 // [BB] New #includes
 #include "network.h"
@@ -2543,6 +2544,9 @@ ExpVal FxClassMember::EvalExpression (AActor *self)
 		// [Doruk-Aksoy] uzdoom@62afe5f0a9: UZDoom keeps these as the doubles written, so angle = -10 reads -10, not 350.
 		if (exactField != zx::decorateblocks::kNativeFieldNone)
 			ret.Float = zx::decorateuzdoom::ReadExact(reinterpret_cast<AActor *>(object), zx::decorateblocks::NativeField(exactField), ret.Float);
+		// [MGOOOOOO] features/reverse-gravity: a half-turned player reads its own pitch turned over, after the exact world value is found.
+		if (membervar->SymbolName == NAME_Pitch)
+			ret.Float = zx::reversegravity::BodyPitch(reinterpret_cast<AActor *>(object), ret.Float);
 	}
 	else
 	{

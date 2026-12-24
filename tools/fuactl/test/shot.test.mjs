@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { overTimeSteps, stepPausedTics, BUILD_TARGETS, PK3_TARGETS, repeatedCaptures, repeatNote, compile, TOOL_OUTPUT_LIMIT } from "../src/shot.mjs";
+import { overTimeSteps, stepPausedTics, captureSteps, BUILD_TARGETS, PK3_TARGETS, repeatedCaptures, repeatNote, compile, TOOL_OUTPUT_LIMIT, buildThreads, msbuildWidth } from "../src/shot.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] A build from an empty tree prints tens of megabytes, which spawnSync's 1 MB default cut off as a bare "build failed" while its compilers ran on.
 test("a build may print far past spawnSync's default, and one Node stopped says why", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-compile-"));
+  const root = tempDir("fuactl-compile-");
   try {
     let limit = 0;
     compile("cmake", root, "build-win", ["zdoom"], () => {}, "Release", (cm, args, opts) => { limit = opts.maxBuffer; return { status: 0, stdout: "Build succeeded.\n" }; });
@@ -20,6 +20,20 @@ test("a build may print far past spawnSync's default, and one Node stopped says 
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+// [Doruk-Aksoy] A bare -m ran a project per CPU, each /MP as wide as the machine, and a coverage build took the machine past the 85% the desktop needs.
+test("a build runs at most its thread budget of compilers, half the machine unless FUACTL_BUILD_THREADS says otherwise", () => {
+  assert.equal(buildThreads({}, 32), 16);
+  assert.equal(buildThreads({}, 1), 1);
+  assert.equal(buildThreads({ FUACTL_BUILD_THREADS: "9" }, 32), 9);
+  for (const bad of ["0", "-3", "2.5", "lots"]) assert.equal(buildThreads({ FUACTL_BUILD_THREADS: bad }, 32), 16, bad);
+  assert.deepEqual(msbuildWidth(16), ["-m:2", "-p:CL_MPCount=8"]);
+  assert.deepEqual(msbuildWidth(9), ["-m:2", "-p:CL_MPCount=4"]);
+  assert.deepEqual(msbuildWidth(1), ["-m:1", "-p:CL_MPCount=1"]);
+  let args = null;
+  compile("cmake", tempDir("fuactl-width-"), "build-win", ["zdoom"], () => {}, "Release", (cm, a) => { args = a; return { status: 0, stdout: "" }; }, 6);
+  assert.deepEqual(args.slice(args.indexOf("--") + 1), ["-m:2", "-p:CL_MPCount=3"]);
 });
 
 // [MGOOOOOO] A burst marks each capture equal to the one before, and a failed capture repeats nothing.
@@ -65,6 +79,28 @@ test("stepping a paused sim listens for the refreeze before asking for the step"
   assert.equal(done, true);
 });
 
+// [MGOOOOOO] A fake bridge whose tic moves only when a step's stepped event fires, so a read before the step lands sees the old tic.
+test("steps reads each tic after its step lands, lets the action go before tic release, and captures nothing when told", async () => {
+  let tic = 0, landed = 0, stepped = null;
+  const sent = [], seen = [];
+  const c = {
+    onEvent: () => () => {},
+    waitEvent: (name) => new Promise((r) => { stepped = r; }),
+    rpc: async (cmd, args) => {
+      if (cmd === "console.exec") sent.push(`${args.text}@${landed}`);
+      if (cmd === "sim.tic") return { gametic: tic += 100 };
+      if (cmd === "sim.step") setTimeout(() => { landed++; stepped(); }, 5);
+      if (cmd === "player.camera") { seen.push(landed); return { z: 10 * landed, viewz: 10 * landed + 41 }; }
+      return {};
+    },
+  };
+  const out = await captureSteps(c, { tag: "jump", hold: "+jump", count: 3, release: 1, capture: false, settleTics: 1 });
+  assert.deepEqual(seen, [1, 2, 3], "each read follows its own step");
+  assert.deepEqual(out, [{ name: "jump_00", z: 10, viewz: 51, vk: null }, { name: "jump_01", z: 20, viewz: 61, vk: null },
+    { name: "jump_02", z: 30, viewz: 71, vk: null }]);
+  assert.deepEqual(sent, ["-jump@0", "+jump@0", "-jump@1", "-jump@3"], "released before the second tic, and again at the end");
+});
+
 test("a build compiles the engine, its data pk3s and the server registry", () => {
   for (const t of ["zdoom", ...PK3_TARGETS, "forkundera-server-registry"]) assert.ok(BUILD_TARGETS.includes(t), t);
   for (const t of ["brightmaps_pk3", "lights_pk3"]) assert.ok(PK3_TARGETS.includes(t), `${t}: the stock extras the engine autoloads from beside it`);
@@ -73,7 +109,7 @@ test("a build compiles the engine, its data pk3s and the server registry", () =>
 test("a frozen shot resumes the sim after its picture unless told to leave it paused", async () => {
   const { shotFrozen } = await import("../src/shot.mjs");
   const { encodePNG } = await import("../src/pngcore.mjs");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-frozen-"));
+  const dir = tempDir("fua-frozen-");
   const fake = (calls) => ({ onEvent: () => () => {}, rpc: async (m, a) => {
     calls.push(m);
     if (m === "console.exec" && a.text.startsWith("fua_diligent_shot ")) fs.writeFileSync(a.text.slice(18), encodePNG(4, 4, Buffer.alloc(48, 90)));

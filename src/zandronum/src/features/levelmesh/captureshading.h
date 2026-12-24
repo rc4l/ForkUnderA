@@ -8,9 +8,11 @@
 
 #include "features/levelmesh/staticmesh.h"
 #include "features/sprites/computation/spritestyle_compute.h"   // [rc4l] SpriteDrawLook
+#include "features/udmf-keys/computation/udmfkeys_compute.h"   // [Doruk-Aksoy] SurfaceColors
 
 // [rc4l] Global scope, since a forward declaration inside zx::levelmesh would name a different type from the engine's.
 struct FColormap;
+struct sector_t;
 
 namespace zx { namespace levelmesh {
 
@@ -26,6 +28,12 @@ void CaptureRunShading(int lightlevel, int rellight, const FColormap &cm, MeshPi
 // [Doruk-Aksoy] foglevel is the light its fog takes, Draw's foglevel (ComputeSpriteFogLevel), so a Bright sprite is still fogged as its room is.
 void CaptureSpriteShading(int lightlevel, int foglevel, int rellight, const FColormap &cm, const zx::sprites::SpriteDrawLook &look,
                           unsigned thingColor, MeshPiece &out);
+
+// [Doruk-Aksoy] features/udmf-keys: a surface's UDMF material colours into its tint slot (ComputeSurfaceColorTint), left empty when they change nothing; whether they were set.
+bool CaptureSurfaceColors(const zx::udmfkeys::SurfaceColors &c, zx::damagetint::TintGradient &tint);
+
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWSprite::DrawSprite's sector colours, color_sprites unless fullbright and coloradd_sprites, into an empty tint slot, so a damage tint keeps its own.
+void CaptureSpriteColors(const sector_t *sec, bool fullbright, MeshPiece &out);
 
 // [rc4l] Turn a copy of a fog-layer sprite's piece into GL's CM_FOGLAYER pass over it: fogged as gl_SetFog fogs it, drawn alpha-blended.
 void CaptureFogLayer(int lightlevel, int foglevel, int rellight, const FColormap &cm, MeshPiece &out);

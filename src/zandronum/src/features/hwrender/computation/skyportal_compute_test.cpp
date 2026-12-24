@@ -52,3 +52,21 @@ TEST(SkyPortalReach, TheHarbourIsBeyondItOnEverySide)
 	EXPECT_TRUE(ComputeBeyondSkyPortalReach(3500.f, 3600.f, -5000.f, -4700.f, kCamX, kCamY, kReach));
 	EXPECT_TRUE(ComputeBeyondSkyPortalReach(3500.f, 3600.f, -400.f, -100.f, kCamX, kCamY, kReach));
 }
+
+TEST(SkyPortalLeavesOut, AnUnwalkedPortalPassLeavesOutWhatIsBeyondItsReach)
+{
+	// [Doruk-Aksoy] The harbour's translucent glass, which the portal pass sorted and drew from inside its sealed room.
+	EXPECT_TRUE(ComputeSkyPortalLeavesOut(true, false, kReach, -6400.f, -3264.f, -2240.f, -682.f, kCamX, kCamY));
+	EXPECT_FALSE(ComputeSkyPortalLeavesOut(true, false, kReach, 3072.f, 4096.f, -3072.f, -2048.f, kCamX, kCamY));
+}
+
+TEST(SkyPortalLeavesOut, AWalkedPortalPassOrAnyOtherPassKeepsEverything)
+{
+	EXPECT_FALSE(ComputeSkyPortalLeavesOut(true, true, kReach, -6400.f, -3264.f, -2240.f, -682.f, kCamX, kCamY));
+	EXPECT_FALSE(ComputeSkyPortalLeavesOut(false, false, kReach, -6400.f, -3264.f, -2240.f, -682.f, kCamX, kCamY));
+}
+
+TEST(SkyPortalLeavesOut, NoReachKeepsEverything)
+{
+	EXPECT_FALSE(ComputeSkyPortalLeavesOut(true, false, 0.f, -6400.f, -3264.f, -2240.f, -682.f, kCamX, kCamY));
+}

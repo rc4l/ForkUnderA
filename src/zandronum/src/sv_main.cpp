@@ -725,6 +725,9 @@ void SERVER_Tick( void )
 		// for an accurate ping measurement.
 		SERVER_GetPackets( );
 
+		// [Kaori-Chani] features/net-snapshot: chunk datagrams a dev delay held, sent once due.
+		zx::netsnapshot::ServerBetweenTics( );
+
 		// [rc4l] Woken by a datagram as it arrives, where it slept the millisecond out.
 		zx::nettransport::WaitForDatagram( 1 );
 		deltaTics = server_GetDeltaTicks( nowTime, previousTics );

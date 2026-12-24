@@ -38,7 +38,7 @@ export function buildCommandSafetyWad() {
   return wad([...mapLumps("MAP01", m, { behavior }), { name: "MENUDEF", data: MENUDEF }]);
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { sleep } = cap;
 
 // [rc4l] Opens a menu, moves onto its one item and presses enter `presses` times, the second answering a confirmation yes.
 async function activate(c, menu, presses) {

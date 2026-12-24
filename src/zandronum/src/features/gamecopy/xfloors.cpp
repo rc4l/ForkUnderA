@@ -3,11 +3,14 @@
 
 #include "features/gamecopy/xfloors.h"
 #include "features/gamecopy/computation/memberindex_compute.h"
+#include "features/gamecopy/computation/groupindex_compute.h"
+#include "features/telemetry/telemetry.h"
 
 #include "p_3dfloors.h"
 #include "r_state.h"
 #include "v_palette.h"
 
+#include <cstddef>
 #include <cstring>
 #include <memory>
 #include <vector>
@@ -34,9 +37,17 @@ struct SectorXFloors
 	int sector;
 	std::vector<std::unique_ptr<F3DFloorCopy>> owned;
 	std::vector<PlaneSource> bands;
+	std::vector<int> keys;   // [Doruk-Aksoy] the sectors the copy reads, as KeysOf gave them at its last fill
 };
 
 std::vector<SectorXFloors> g_sectors;
+// [Doruk-Aksoy] g_sectors' entries by each sector their copies read (ComputeGroupIndex), whether that must be built again, and whether the next blend must visit every entry, as a level's first does.
+std::vector<int> g_followStart, g_followEntries;
+bool g_indexStale = true;
+bool g_blendAll = true;
+// [Doruk-Aksoy] The blend and the fill each entry was last visited in, as its planes and bands can read one sector several times over.
+std::vector<unsigned> g_blendVisit, g_fillVisit;
+unsigned g_blendSerial = 0, g_fillSerial = 0;
 
 // [rc4l] The sector a pointer to the member `first` has in sector 0 points into, -1 for none.
 int SectorOf(const void *member, const void *first)
@@ -176,12 +187,41 @@ bool FillSector(SectorXFloors &x)
 	return changed;
 }
 
+// [Doruk-Aksoy] The sectors an entry's copy reads: its own, its 3D floors' models and every plane they follow.
+void KeysOf(const SectorXFloors &x, std::vector<int> &keys)
+{
+	keys.clear();
+	keys.push_back(x.sector);
+	const extsector_t::xfloorcopy &copy = sectors[x.sector].e->rcXFloor;
+	for (unsigned k = 0; k < copy.ffloors.Size(); k++)
+	{
+		const F3DFloorCopy &c = *x.owned[k];
+		keys.push_back(c.model != NULL ? int(c.model - sectors) : -1);
+		keys.push_back(c.topSource.sector);
+		keys.push_back(c.bottomSource.sector);
+	}
+	for (unsigned b = 0; b < copy.lightlist.Size(); b++) keys.push_back(x.bands[b].sector);
+}
+
+// [Doruk-Aksoy] Fills g_sectors' entry i, marking the index stale when the sectors it reads changed; whether its copy changed.
+bool FillEntry(int i)
+{
+	static std::vector<int> keys;
+	SectorXFloors &x = g_sectors[i];
+	const bool changed = FillSector(x);
+	if (changed) sectors[x.sector].rcShape++;
+	KeysOf(x, keys);
+	if (keys != x.keys) { x.keys.swap(keys); g_indexStale = true; }
+	return changed;
+}
+
 } // namespace
 
 // [rc4l] The last level's sectors are gone by now, so their copies are only dropped, never touched.
 void InitXFloors()
 {
 	g_sectors.clear();
+	g_blendAll = true;
 	for (int i = 0; i < numsectors; i++)
 	{
 		if (sectors[i].e == NULL) continue;
@@ -191,35 +231,102 @@ void InitXFloors()
 		g_sectors.emplace_back();
 		g_sectors.back().sector = i;
 	}
-	FillXFloors();
+	FillXFloors(NULL, 0, NULL);
 }
 
 void ForgetXFloors()
 {
 	g_sectors.clear();
+	g_followStart.clear();
+	g_followEntries.clear();
+	g_blendVisit.clear();
+	g_fillVisit.clear();
+	g_indexStale = true;
+	g_blendAll = true;
 }
 
-void FillXFloors()
+void FillXFloors(const int *changedSectors, int count, std::vector<int> *missed)
 {
-	for (SectorXFloors &x : g_sectors)
-		if (FillSector(x)) sectors[x.sector].rcShape++;
-}
-
-void BlendXFloors()
-{
-	for (SectorXFloors &x : g_sectors)
+	// [Doruk-Aksoy] Only the entries reading a sector the fill took or the frames blended, since copying all 1,858 of ZDCMP2's took 5 ms of a tic where one moved.
+	if (changedSectors == NULL)
+		for (size_t i = 0; i < g_sectors.size(); i++) FillEntry((int)i);
+	else
 	{
-		extsector_t::xfloorcopy &copy = sectors[x.sector].e->rcXFloor;
-		bool moved = false;
-		for (unsigned k = 0; k < copy.ffloors.Size(); k++)
-		{
-			F3DFloorCopy &c = *x.owned[k];
-			moved |= Follow(c.topPlane, c.topSource);
-			moved |= Follow(c.bottomPlane, c.bottomSource);
-		}
-		for (unsigned i = 0; i < copy.lightlist.Size(); i++) moved |= Follow(copy.lightlist[i].plane, x.bands[i]);
-		if (moved) sectors[x.sector].rcShape++;
+		static std::vector<int> refill;
+		if (g_fillVisit.size() != g_sectors.size()) g_fillVisit.assign(g_sectors.size(), 0);
+		refill.clear();
+		ComputeGroupMembers(changedSectors, count, g_followStart, g_followEntries, g_fillVisit, ++g_fillSerial, refill);
+		for (int i : refill) FillEntry(i);
+		ZX_COUNT("copy/xfloors_filled", "sectors", refill.size());
+		ZX_COUNT("copy/xfloor_fills", "fills", 1);   // [Doruk-Aksoy] beside the count, as a frame can hold more than one tic's fill
+		if (missed != NULL)
+			for (size_t i = 0; i < g_sectors.size(); i++)
+				if (g_fillVisit[i] != g_fillSerial && FillEntry((int)i)) missed->push_back(g_sectors[i].sector);
 	}
+	if (!g_indexStale) return;
+	g_indexStale = false;
+	static std::vector<int> keys, entries;
+	keys.clear();
+	entries.clear();
+	for (size_t i = 0; i < g_sectors.size(); i++)
+		for (int k : g_sectors[i].keys) { keys.push_back(k); entries.push_back((int)i); }
+	ComputeGroupIndex(keys.data(), entries.data(), (int)keys.size(), numsectors, g_followStart, g_followEntries);
+}
+
+// [Doruk-Aksoy] One sector's copied 3D floor planes and light bands moved to their models' blended planes.
+static void BlendSector(SectorXFloors &x)
+{
+	extsector_t::xfloorcopy &copy = sectors[x.sector].e->rcXFloor;
+	bool moved = false;
+	for (unsigned k = 0; k < copy.ffloors.Size(); k++)
+	{
+		F3DFloorCopy &c = *x.owned[k];
+		moved |= Follow(c.topPlane, c.topSource);
+		moved |= Follow(c.bottomPlane, c.bottomSource);
+	}
+	for (unsigned i = 0; i < copy.lightlist.Size(); i++) moved |= Follow(copy.lightlist[i].plane, x.bands[i]);
+	if (moved) sectors[x.sector].rcShape++;
+}
+
+void BlendXFloors(const int *movedSectors, int count)
+{
+	// [Doruk-Aksoy] Only what follows a plane the blend moved, since a pass over every 3D floor each frame was 7% of a ZDCMP2 frame where none moved.
+	int blended = 0;
+	if (g_blendAll)
+	{
+		g_blendAll = false;
+		for (SectorXFloors &x : g_sectors) BlendSector(x);
+		blended = (int)g_sectors.size();
+	}
+	else
+	{
+		static std::vector<int> visits;
+		if (g_blendVisit.size() != g_sectors.size()) g_blendVisit.assign(g_sectors.size(), 0);
+		visits.clear();
+		ComputeGroupMembers(movedSectors, count, g_followStart, g_followEntries, g_blendVisit, ++g_blendSerial, visits);
+		for (int entry : visits) BlendSector(g_sectors[entry]);
+		blended = (int)visits.size();
+	}
+	ZX_COUNT("copy/xfloors_blended", "sectors", blended);
+}
+
+int XFloorPlanesOff(int &checked, int &first)
+{
+	// [Doruk-Aksoy] A 3D floor's planes point into live sectors, which the interpolation moves; a light band's plane is a value the tic set, so it is not held here.
+	int off = 0;
+	for (const SectorXFloors &x : g_sectors)
+	{
+		const extsector_t::xfloor &live = sectors[x.sector].e->XFloor;
+		for (unsigned k = 0; k < live.ffloors.Size() && k < x.owned.size(); k++)
+		{
+			const F3DFloorCopy &c = *x.owned[k];
+			checked += 2;
+			if (static_cast<const secplane_core_t &>(c.topPlane) == *live.ffloors[k]->top.plane &&
+			    static_cast<const secplane_core_t &>(c.bottomPlane) == *live.ffloors[k]->bottom.plane) continue;
+			if (off++ == 0) first = x.sector;
+		}
+	}
+	return off;
 }
 
 FDynamicColormap *XFloorColormap(const F3DFloor *copy)

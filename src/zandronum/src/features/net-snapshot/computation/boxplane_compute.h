@@ -8,8 +8,9 @@
 // Description: The floor and ceiling a projectile mirror's box finds along
 // its path, read once a record a tic step at a time as the server's missile
 // finds them by its box: the steps a path has, the plane a plane clamp holds
-// a pose to between a step's ends, and what the reads cost a frame. Pure:
-// ghostactor.cpp reads the planes.
+// a pose to between a step's ends, what the reads cost a frame, and whether a
+// moved plane lies where a trace read them. Pure: ghostactor.cpp reads the
+// planes.
 //
 //-----------------------------------------------------------------------------
 
@@ -36,6 +37,18 @@ struct SnapPlaneReadCost
 	unsigned int	now;
 };
 
+// [Kaori-Chani] The most moved boxes a plane-move tic keeps, and the plane-move tics kept.
+enum { SNAP_MOVED_BOXES = 8, SNAP_MOVED_GENS = 8 };
+
+// [Kaori-Chani] The xy boxes (left, bottom, right, top, raw) of the sectors whose floor or ceiling
+// moved on one plane-move tic, or the whole map, as for a polyobject's move.
+struct SnapMovedBoxes
+{
+	unsigned int	count;
+	bool			bWhole;
+	int64_t			box[SNAP_MOVED_BOXES][4];
+};
+
 namespace zx { namespace netsnapshot {
 
 // [Kaori-Chani] The tic steps of a path `reach` long at `speed` a tic, each starting short of its
@@ -53,6 +66,15 @@ void ComputePlaneReadFrame(SnapPlaneReadCost & c);
 // [Kaori-Chani] Whether a plane's height or a polyobject's place moved from the value kept, which
 // it then keeps.
 bool ComputeKeptMoved(int64_t & kept, int64_t now);
+
+// [Kaori-Chani] Adds a moved sector's box to a plane-move tic's, merged into the kept box it grows
+// least once SNAP_MOVED_BOXES are kept; an empty box adds nothing.
+void ComputeMovedBoxAdd(SnapMovedBoxes & moved, const int64_t box[4]);
+
+// [Kaori-Chani] Whether a plane-move tic after count `from` up to `to` touched a trace's box, moved
+// the whole map, or is older than the tics `gens` keeps by count; none for an empty box.
+bool ComputeMovesMeet(const SnapMovedBoxes * gens, unsigned int from, unsigned int to,
+	const int64_t box[4]);
 
 }} // namespace zx::netsnapshot
 

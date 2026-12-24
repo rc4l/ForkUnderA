@@ -16,6 +16,10 @@ namespace zx { namespace gamecopy {
 void FillMap();
 // [rc4l] FillMap whether or not a tic ran since, for a view asked for before the level's first fill.
 void FillNow();
+// [Doruk-Aksoy] The frame's pose of the records (SetFramePoseSource), once per drawn frame after any fill and before the views.
+void PoseFrame();
+// [Doruk-Aksoy] Called in each fill after the mirrors are placed (features/frame installs fua_debug_fill_us's stall).
+void SetFillStall(void (*stall)());
 // [Doruk-Aksoy] The sectors fills took since the last call, for the one table kept of them (the backend's sector light table); false, with none, when every sector must be read, as after a level's start.
 bool DrainTakenSectors(std::vector<int> &out);
 // [rc4l] The map's changes since the copy last took it, found as a tic's playsim ends on the thread that ran it, so the next fill takes only those.

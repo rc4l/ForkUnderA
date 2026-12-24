@@ -110,6 +110,8 @@ static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21
 	&& zx::mbf21::kPlatDownWaitUpStayLip == Plat_DownWaitUpStayLip, "lift specials");
 #include "features/net-session/netrole.h"	// [Doruk-Aksoy] zx::net::IsServer
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] SpecialResolveSource
+#include "features/udmf-keys/computation/udmfkeys_compute.h"	// [Doruk-Aksoy] ComputeWalkingCrossRefused
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] reversed gravity
 
 static FRandom pr_playerinspecialsector ("PlayerInSpecialSector");
 void P_SetupPortals();
@@ -378,6 +380,14 @@ bool P_TestActivateLine (line_t *line, AActor *mo, int side, int activationType)
 		return false;
 	}
 
+	// [Doruk-Aksoy] features/udmf-keys: a UDMF walking line counts a cross only by something on its ground (the ceiling when reversed), as UZDoom's does.
+	if (mo != NULL && zx::udmfkeys::ComputeWalkingCrossRefused((activationType & (SPAC_Cross | SPAC_MCross)) != 0,
+		(lineActivation & SPAC_Walking) != 0, zx::reversegravity::GroundGap(zx::reversegravity::Reversed(mo), mo) > 0,
+		(mo->flags2 & MF2_ONMOBJ) != 0))
+	{
+		return false;
+	}
+
 	if (lineActivation & SPAC_UseThrough)
 	{
 		lineActivation |= SPAC_Use;
@@ -642,19 +652,23 @@ void P_ActorInSpecialSector (AActor *victim, sector_t *sector)
 	if ( NETWORK_InClientMode() )
 		return;
 
+	// [MGOOOOOO] features/reverse-gravity: a reversed player on its ceiling finds the secret but takes no floor damage.
+	zx::reversegravity::SpecialReach reach = { true, true };
 	if (sector == NULL)
 	{
 		sector = victim->Sector;
 		// Falling, not all the way down yet?
-		if (!(sector->damage.flags & zx::sectordamage::kHarmInAir)
-			&& victim->z != sector->floorplane.ZatPoint (victim->x, victim->y) && !victim->waterlevel)
+		const bool rev = zx::reversegravity::Reversed (victim);
+		reach = zx::reversegravity::ComputeSpecialReach (victim->z == sector->floorplane.ZatPoint (victim->x, victim->y),
+			(sector->damage.flags & zx::sectordamage::kHarmInAir) != 0, victim->waterlevel != 0, rev && zx::reversegravity::GroundGap (rev, victim) <= 0);
+		if (!reach.secret)
 		{
 			return;
 		}
 	}
 
 	// [Doruk-Aksoy] uzdoom@34dc20451: NOSECTORDAMAGE spares the actor its damage, though a player still finds the secret.
-	if (P_SectorDamages (victim, sector))
+	if (reach.damage && P_SectorDamages (victim, sector))
 	{
 		const int protection = SuitProtection (victim);
 		if (!(sector->damage.flags & zx::sectordamage::kOverridesSpecial))

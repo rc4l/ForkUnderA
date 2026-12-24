@@ -721,6 +721,9 @@ enum
 	FUAF_STICKPROOF		= 0x00100000,	// on the victim: nothing sticks to it
 	FUAF_EFFECT			= 0x00200000,	// [Doruk-Aksoy] FUA_EFFECT: cosmetic, kept as a record in features/effects' pool instead of a thinker
 	FUAF_RECORDSTATEBITS	= 0x00400000,	// [Doruk-Aksoy] FUA_RECORDSTATEBITS: its melee and missile moves are recorded, so ACS can interrupt one and put back what it changed
+	// [MGOOOOOO] The reverse gravity set (features/reverse-gravity): falling up onto its ceiling, and the sprite left as drawn.
+	FUAF_REVERSEGRAVITY	= 0x00800000,	// gravity pulls it to its ceiling, where it stands, walks and jumps as on a floor
+	FUAF_REVERSEGRAVITYKEEPSPRITE = 0x01000000,	// reversed, its sprite is drawn as it is, for frames already drawn upside down
 };
 
 // [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: the movement-model flag

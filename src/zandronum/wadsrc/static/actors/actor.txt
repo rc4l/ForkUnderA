@@ -338,6 +338,8 @@ ACTOR Actor native //: Thinker
 	// [MGOOOOOO] Sticks the caller to the actor a pointer names, and lets it go (features/sticky).
 	action native A_fua_Stick(int ptr = AAPTR_TRACER, int flags = 0, float x = 0, float y = 0, float z = 0);
 	action native A_fua_Unstick();
+	// [Doruk-Aksoy] Kills the caller with no source, as a map thing placed dead dies on its first tics (features/udmf-keys).
+	action native A_fua_DieFromSpawn();
 	action native A_FadeIn(float reduce = 0.1, int flags = 0);
 	action native A_FadeOut(float reduce = 0.1, int flags = 1); //bool remove == true
 	action native A_FadeTo(float target, float amount = 0.1, int flags = 0);
@@ -527,6 +529,11 @@ ACTOR Actor native //: Thinker
 		Wait
 	GenericCrush:
 		POL5 A -1
+		Stop
+	// [Doruk-Aksoy] A map thing placed dead (health 0) dies a tic after the level is set up, as UZDoom's does (uzdoom@435e7dddcd).
+	DieFromSpawn:
+		TNT1 A 1
+		TNT1 A 1 A_fua_DieFromSpawn
 		Stop
 	}
 }

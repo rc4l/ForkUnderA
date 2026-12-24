@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { buildMap, buildPk3, judgeFlags, runInUzdoom, CASES, TEST_LINE, RESERVED, BLOCK_PLAYERS_DOOM, BLOCK_PLAYERS } from "../scenarios/mbfcompat.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("the test line is the east wall with the reserved bit and block-players", () => {
   const m = buildMap();
@@ -31,7 +31,7 @@ test("a case passes when block-players is kept or dropped as UZDoom has it", () 
 });
 
 test("UZDoom runs every case with its compatmode and is judged by the probe's line", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mbfcompat-test-"));
+  const dir = tempDir("mbfcompat-test-");
   const asked = [];
   const pass = runInUzdoom({ dir, run: (o) => { asked.push(o); return `zxline ${BLOCK_PLAYERS}\nzxline ${CASES[asked.length - 1].kept ? BLOCK_PLAYERS : 0}`; } });
   assert.equal(pass.failed, 0, pass.line);

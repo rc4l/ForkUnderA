@@ -2,11 +2,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { pk3, readPk3, wad } from "../src/udmf.mjs";
 import { readArchive, resolveLump, gldefsText, galleryBlocks, referencedNames, textureDefinitions, buildGallery } from "../src/shadergallery.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 const file = (name, text) => ({ name, data: Buffer.from(text, "latin1") });
 
@@ -100,7 +100,7 @@ test("a pk3 with extra fields and comments reads whole", () => {
 });
 
 test("an archive is read as a pk3 or as a wad's lumps", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fua-gallery-"));
+  const dir = tempDir("fua-gallery-");
   const p = path.join(dir, "a.pk3"), w = path.join(dir, "a.wad");
   fs.writeFileSync(p, pk3([{ name: "gldefs.txt", data: "x" }]));
   fs.writeFileSync(w, wad([{ name: "GLDEFS", data: Buffer.from("y") }]));

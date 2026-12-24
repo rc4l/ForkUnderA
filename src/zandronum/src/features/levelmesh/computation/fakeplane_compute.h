@@ -6,6 +6,7 @@
 #ifndef ZX_FAKEPLANE_COMPUTE_H
 #define ZX_FAKEPLANE_COMPUTE_H
 
+#include <cstddef>   // [Doruk-Aksoy] size_t
 #include <vector>
 
 namespace zx { namespace levelmesh {
@@ -49,9 +50,22 @@ struct FillSeg
 	bool topTextured, bottomTextured;      // [rc4l] this side's upper and lower textures exist
 };
 
+// [Doruk-Aksoy] What a flood made of one sector edge at its height: stopped by a slope, a plane past it or a texture at it, bounded by a plane level with it, or crossed.
+enum FloodOutcome { kFloodStops, kFloodBounded, kFloodCrosses };
+FloodOutcome ComputeFloodOutcome(bool upper, const FillSeg &s, long long planez);
+
+// [Doruk-Aksoy] One sector edge a flood read, by its seg, for the entry that flooded and what it made of it.
+struct FloodCheck
+{
+	int seg;
+	int entry;
+	FloodOutcome outcome;
+};
+
 // [rc4l] The subsectors DoOneSectorUpper (or Lower) covers from subsector start at height planez, in the order it pushes them, or none when a closed seg, a sloped far plane, one past planez, or a textured edge at it stops the fill; subsector i's segs are segs[first[i]] up to segs[first[i] + count[i] - 1], and seen (one mark a subsector) is GL's validcount, a fresh stamp a fill.
+// [Doruk-Aksoy] Each sector edge it read goes on checks, under entry.
 std::vector<int> ComputeFakePlaneFill(bool upper, int start, long long planez, const FillSeg *segs, const int *first, const int *count, int numSubs,
-	std::vector<int> &seen, int stamp);
+	std::vector<int> &seen, int stamp, std::vector<FloodCheck> *checks = nullptr, int entry = 0);
 
 // [rc4l] gl_FakeFlat's rule for a back sector whose floor is above its ceiling: GL closes it at the floor, unless either plane is sloped.
 bool ComputeClosedAtFloor(bool sloped, long long floorZ, long long ceilingZ);
@@ -68,8 +82,13 @@ struct FakePlane
 };
 
 // [rc4l] HandleMissingTextures' hole case over every filed entry in order: each fill that succeeds puts its entry's plane over every subsector it covers, and settles the other entries of those subsectors when it covers more than one.
+// [Doruk-Aksoy] Every sector edge the floods read goes on checks, which ComputeSameFloods asks again.
 std::vector<FakePlane> ComputeFakePlanes(bool upper, const std::vector<MissingEntry> &entries, const FillSeg *segs, const int *first,
-	const int *count, int numSubs);
+	const int *count, int numSubs, std::vector<FloodCheck> *checks = nullptr);
+
+// [Doruk-Aksoy] Whether floods over now would cover what they did over was: the same subsectors and models in the same order, and every edge they read coming out as it did at the heights now, since a fill keeps no height and ZDCMP2 flooded its whole level again for every floor that moved.
+bool ComputeSameFloods(bool upper, const std::vector<MissingEntry> &was, const std::vector<MissingEntry> &now, const std::vector<FloodCheck> &checks,
+	const FillSeg *segs, int segCount);
 
 // [rc4l] A counting sort's index: start gets numKeys + 1 offsets, order the item indices grouped by key (keys[i] is item i's), each key's in the order given.
 void ComputeIndexByKey(const std::vector<int> &keys, int numKeys, std::vector<int> &start, std::vector<int> &order);

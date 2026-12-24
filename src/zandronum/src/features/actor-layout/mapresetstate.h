@@ -18,7 +18,7 @@ struct ZxMapResetState
 	int SavedSpecial = 0;	// [Doruk-Aksoy] An int, so a special past 255 resets whole; the int after it padded the byte to four anyway.
 	int SavedArgs[5] = {};
 	int SavedTID = 0;
-	TMap<PSymbolVariable *, int> savedUserVars;
+	TMap<PSymbolVariable *, double> savedUserVars;	// [Doruk-Aksoy] features/udmf-keys: a double, which holds a float variable's value and every int's
 	fixed_t SavedPitch = 0, SavedRoll = 0;
 	fixed_t SavedScaleX = 0, SavedScaleY = 0;
 	FRenderStyle SavedRenderStyle = MakeZeroStyle();
@@ -29,6 +29,8 @@ struct ZxMapResetState
 	int SavedHealth = 0;
 	FStrifeDialogueNode *SavedConversation = nullptr;
 	BYTE SavedFloatBobPhase = 0;
+	int SavedSeeBlocks = 0;	// [Doruk-Aksoy] features/udmf-keys: fua_seeBlocks as the map spawned it
+	bool SavedDiesAtSpawn = false;	// [Doruk-Aksoy] features/udmf-keys: placed dead (health 0), so a reset kills it again
 
 	// [Doruk-Aksoy] A style of all zero bits, which the saved style was before any map spawn set it.
 	static FRenderStyle MakeZeroStyle() { FRenderStyle s; s.AsDWORD = 0; return s; }

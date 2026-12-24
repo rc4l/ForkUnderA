@@ -55,11 +55,4 @@ void ComputeSectorLitShade(ScenePieceData &pd, const zx::levelmesh::SectorLightE
 	pd.desaturation = ComputeDesaturationFactor(s.desaturation);
 }
 
-unsigned ComputeSectorLightCapacity(int sectors)
-{
-	const unsigned n = sectors > 0 ? (unsigned)sectors : 0u;
-	const unsigned grown = n + n / 4;
-	return grown > 1024u ? grown : 1024u;
-}
-
 }} // namespace zx::hwrender

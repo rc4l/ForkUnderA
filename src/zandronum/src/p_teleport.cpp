@@ -49,6 +49,7 @@
 #include "a_artifacts.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] TidMatch
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] reversed gravity
 
 #define FUDGEFACTOR		10
 
@@ -110,11 +111,9 @@ AActor *P_SpawnTeleportFog(AActor *mobj, fixed_t x, fixed_t y, fixed_t z, bool b
 	AActor *mo = NULL;
 	const PClass *fog = beforeTele ? mobj->Ext().TeleFogSourceType : mobj->Ext().TeleFogDestType;
 
+	// [Doruk-Aksoy] No SeeSound, as uzdoom@30acb7200 dropped it: TeleportFog's PostBeginPlay cut it offline, while a level 3 client heard it.
 	if (fog != NULL)
-	{
 		mo = Spawn(fog, x, y, z, ALLOW_REPLACE);
-		if (mo != NULL && mo->Ext().SeeSound != 0) S_Sound(mo, CHAN_BODY, mo->Ext().SeeSound, 1.f, ATTN_NORM);
-	}
 
 	if (mo != NULL && setTarget)
 		mo->target = mobj;
@@ -143,7 +142,9 @@ bool P_Teleport (AActor *thing, fixed_t x, fixed_t y, fixed_t z, angle_t angle,
 	oldx = thing->x;
 	oldy = thing->y;
 	oldz = thing->z;
-	aboveFloor = thing->z - thing->floorz;
+	// [MGOOOOOO] features/reverse-gravity: how far it is off its ground, and so where it arrives, measured from the ceiling when reversed.
+	const bool rev = zx::reversegravity::Reversed (thing);
+	aboveFloor = zx::reversegravity::GroundGap (rev, thing);
 	destsect = P_PointInSector (x, y);
 	// killough 5/12/98: exclude voodoo dolls:
 	player = thing->player;
@@ -151,13 +152,14 @@ bool P_Teleport (AActor *thing, fixed_t x, fixed_t y, fixed_t z, angle_t angle,
 		player = NULL;
 	floorheight = destsect->floorplane.ZatPoint (x, y);
 	ceilingheight = destsect->ceilingplane.ZatPoint (x, y);
+	const fixed_t groundheight = zx::reversegravity::RestZ (rev, thing, floorheight, ceilingheight);
 	if (thing->flags & MF_MISSILE)
 	{ // We don't measure z velocity, because it doesn't change.
 		missilespeed = xs_CRoundToInt(TVector2<double>((double)(thing->velx),(double)( thing->vely)).Length());
 	}
 	if (keepHeight)
 	{
-		z = floorheight + aboveFloor;
+		z = groundheight + zx::reversegravity::GroundVelZ (rev, aboveFloor);
 	}
 	else if (z == ONFLOORZ)
 	{
@@ -165,15 +167,16 @@ bool P_Teleport (AActor *thing, fixed_t x, fixed_t y, fixed_t z, angle_t angle,
 		{
 			if (thing->flags & MF_NOGRAVITY && aboveFloor)
 			{
-				z = floorheight + aboveFloor;
-				if (z + thing->height > ceilingheight)
+				z = groundheight + zx::reversegravity::GroundVelZ (rev, aboveFloor);
+				// [MGOOOOOO] Kept under its head plane, which a reversed flyer has below it, where the other gravity would rest.
+				if (zx::reversegravity::HeadRoom (rev, thing, z, floorheight, ceilingheight) < thing->height)
 				{
-					z = ceilingheight - thing->height;
+					z = zx::reversegravity::RestZ (!rev, thing, floorheight, ceilingheight);
 				}
 			}
 			else
 			{
-				z = floorheight;
+				z = groundheight;
 				if (!keepOrientation)
 				{
 					resetpitch = false;
@@ -199,7 +202,7 @@ bool P_Teleport (AActor *thing, fixed_t x, fixed_t y, fixed_t z, angle_t angle,
 	}
 	if (player)
 	{
-		player->viewz = thing->z + player->viewheight;
+		player->viewz = zx::reversegravity::HeightFromFeet (rev, thing, thing->z, player->viewheight);
 		if (resetpitch)
 		{
 			player->mo->pitch = 0;
@@ -600,11 +603,15 @@ bool EV_SilentLineTeleport (line_t *line, int side, AActor *thing, int id, INTBO
 			player_t *player = thing->player && thing->player->mo == thing ?
 				thing->player : NULL;
 
+			// [MGOOOOOO] features/reverse-gravity: a reversed thing's ground is the ceilings, measured in ground space.
+			const bool rev = zx::reversegravity::Reversed(thing);
+			auto groundAt = [&](const sector_t *sec) { return zx::reversegravity::ComputeGroundZ(rev, zx::reversegravity::GroundPlaneOf(rev, sec).ZatPoint(x, y).Raw()); };
+
 			// Whether walking towards first side of exit linedef steps down
-			bool stepdown = l->frontsector->floorplane.ZatPoint(x, y) < l->backsector->floorplane.ZatPoint(x, y);
+			bool stepdown = groundAt(l->frontsector) < groundAt(l->backsector);
 
 			// Height of thing above ground
-			fixed_t z = thing->z - thing->floorz;
+			fixed_t z = zx::reversegravity::GroundGap(rev, thing);
 
 			// Side to exit the linedef on positionally.
 			//
@@ -643,7 +650,8 @@ bool EV_SilentLineTeleport (line_t *line, int side, AActor *thing, int id, INTBO
 			// Adjust z position to be same height above ground as before.
 			// Ground level at the exit is measured as the higher of the
 			// two floor heights at the exit linedef.
-			z = z + l->sidedef[stepdown]->sector->floorplane.ZatPoint(x, y);
+			const sector_t *exitsec = l->sidedef[stepdown]->sector;
+			z = zx::reversegravity::RestZ(rev, thing, exitsec->floorplane.ZatPoint(x, y), exitsec->ceilingplane.ZatPoint(x, y)) + zx::reversegravity::GroundVelZ(rev, z);
 
 			// Attempt to teleport, aborting if blocked
 			if (!P_TeleportMove (thing, x, y, z, false))

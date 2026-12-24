@@ -2,12 +2,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { buildDbEdgePk3, prepareCase, writeOutbox } from "../scenarios/dbedge.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
-const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), "fua-dbedge-test-"));
+const scratch = () => tempDir("fua-dbedge-test-");
 const one = (file, sql) => {
   const db = new DatabaseSync(file);
   try { return db.prepare(sql).all(); } finally { db.close(); }

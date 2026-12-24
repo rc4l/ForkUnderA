@@ -366,6 +366,13 @@ bool zx::netsnapshot::ComputeSampleRunsPast(int exit)
 		|| (exit == SNAP_SAMPLE_CARRIED);
 }
 
+bool zx::netsnapshot::ComputeHeldSampleKeeps(int exit, unsigned int atMS, unsigned int enterMS)
+{
+	const bool bHeld = (exit == SNAP_SAMPLE_HELD) || (exit == SNAP_SAMPLE_HELDMOVE)
+		|| (exit == SNAP_SAMPLE_HELDNEW);
+	return bHeld && (atMS >= enterMS);
+}
+
 bool zx::netsnapshot::ComputeSteadyRate(const SnapSampleGhost& g, double& vx, double& vy)
 {
 	if (g.count < 3)

@@ -27,6 +27,8 @@
 #include "p_3dfloors.h"   // F3DFloor, for the FF_FIX abuse GL will not flood over
 #include "features/horizon/computation/horizon_compute.h"
 #include "features/levelmesh/computation/wallcache_compute.h"   // [rc4l] ComputeIsMirrorWall
+#include "features/surfaces/computation/polywallhost_compute.h"
+#include "r_utility.h"   // [Doruk-Aksoy] R_PointInSubsector
 
 // [rc4l] GL's CheckTexturePosition in the derivation, a switch so it stays a measurement: it took dbab04's clamping faults from 75 to 0.
 CVAR(Bool, fua_surface_vshift, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
@@ -50,11 +52,12 @@ void HeightsAt(const seg_t *seg, fixed_t x, fixed_t y, WallHeights &out)
 {
 	// [rc4l] Both sides as GL's Process takes them, a height transfer's by its view area (gl_FakeFlat), while the texture keeps the real sectors' pegging.
 	sector_t fs, bs;
-	const sector_t *front = zx::fakeflat::TransferSector(seg->frontsector, &fs, false);
-	const sector_t *back = seg->backsector != NULL ? zx::fakeflat::TransferSector(seg->backsector, &bs, true) : NULL;
+	const sector_t *front = zx::fakeflat::TransferSector(WallFront(seg), &fs, false);
+	const sector_t *back = seg->backsector != NULL ? zx::fakeflat::TransferSector(WallBack(seg), &bs, true) : NULL;
 	out.frontFloor   = FIXED2FLOAT(front->rc.floorplane.ZatPoint(x, y));
 	out.frontCeiling = FIXED2FLOAT(front->rc.ceilingplane.ZatPoint(x, y));
 	out.twoSided = (back != NULL);
+	out.drawFullHeight = (seg->linedef->flags2 & ML2_DRAWFULLHEIGHT) != 0;	// [Doruk-Aksoy] features/udmf-keys
 	out.frontCeilingSky = front->rc.GetTexture(sector_t::ceiling) == skyflatnum;
 	out.frontFloorSky   = front->rc.GetTexture(sector_t::floor)   == skyflatnum;
 	if (back != NULL)
@@ -133,12 +136,36 @@ void ResetDeriveStats()
 }
 void NoteDeriveFallback() { g_fellBack++; }
 
-bool BuildDerivedWallLight(const seg_t *seg, DerivedWallLight &out, FColormap &colormap)
+sector_t *PolyWallHost(const seg_t *seg)
+{
+	if (seg == NULL || seg->sidedef == NULL || seg->linedef == NULL || !(seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return NULL;
+	const vertex_t *a = seg->linedef->v1, *b = seg->linedef->v2;
+	if (seg->sidedef != seg->linedef->sidedef[0]) { a = seg->linedef->v2; b = seg->linedef->v1; }
+	float px, py;
+	ComputePolyWallProbe(FIXED2FLOAT(a->rc.x), FIXED2FLOAT(a->rc.y), FIXED2FLOAT(b->rc.x), FIXED2FLOAT(b->rc.y), px, py);   // [Doruk-Aksoy] the copy's, which a polyobject's blend moves
+	const subsector_t *sub = R_PointInSubsector(FLOAT2FIXED(px), FLOAT2FIXED(py));
+	return sub != NULL ? sub->sector : NULL;
+}
+
+sector_t *WallFront(const seg_t *seg)
+{
+	sector_t *host = PolyWallHost(seg);
+	return host != NULL ? host : seg->frontsector;
+}
+
+sector_t *WallBack(const seg_t *seg)
+{
+	if (seg->backsector == NULL) return NULL;
+	sector_t *host = PolyWallHost(seg);
+	return host != NULL ? host : seg->backsector;
+}
+
+bool BuildDerivedWallLights(const seg_t *seg, DerivedWallLight out[3], FColormap &colormap)
 {
 	if (seg == NULL || seg->sidedef == NULL || seg->frontsector == NULL) return false;
 	// [rc4l] A height transfer's front lights its walls as gl_FakeFlat gives it for the view area: under a lake, the control sector's light and colour.
 	sector_t transfer;
-	const sector_t *front = zx::fakeflat::TransferSector(seg->frontsector, &transfer, false);
+	const sector_t *front = zx::fakeflat::TransferSector(WallFront(seg), &transfer, false);
 	// [rc4l] A sector with a 3D floor light list does not have ONE light level -- and that is now the
 	// CALLER's problem rather than a reason to refuse.
 	//
@@ -154,14 +181,21 @@ bool BuildDerivedWallLight(const seg_t *seg, DerivedWallLight &out, FColormap &c
 	// Transcribed from GLWall::Process, which is the only place this is written down. gl_ClampLight
 	// and GetLightLevel are the engine's; the shape of the rellight clamp is not obvious and is not
 	// re-derived here on purpose.
-	int rel = 0;
 	const int orglightlevel = gl_ClampLight(front->rc.lightlevel);
 	const bool foggy = (!gl_isBlack(front->rc.ColorMap->Fade) || (zx::gamecopy::Level().flags & LEVEL_HASFADETABLE));
-	out.lightLevel = gl_ClampLight(seg->sidedef->GetRcLightLevel(foggy, orglightlevel, false, &rel));
-	if (orglightlevel >= 253)                    out.relLight = 0;   // fake contrast is invisible here
-	else if (out.lightLevel - rel > 256)         out.relLight = 256 - out.lightLevel + rel;
-	else                                         out.relLight = rel;
-	out.valid = true;
+	// [Doruk-Aksoy] A side with no part light of its own lights every part alike, so only the first is worked out.
+	const int parts = seg->sidedef->HasPartLight() ? 3 : 1;
+	for (int which = 0; which < parts; which++)
+	{
+		int rel = 0;
+		DerivedWallLight &part = out[which];
+		part.lightLevel = gl_ClampLight(seg->sidedef->GetRcLightLevel(foggy, orglightlevel, which, false, &rel));
+		if (orglightlevel >= 253)                    part.relLight = 0;   // fake contrast is invisible here
+		else if (part.lightLevel - rel > 256)        part.relLight = 256 - part.lightLevel + rel;
+		else                                         part.relLight = rel;
+		part.valid = true;
+	}
+	for (int which = parts; which < 3; which++) out[which] = out[0];
 	return true;
 }
 
@@ -255,8 +289,8 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 	// sectors it was handed, because those can be the substituted copies a fake floor or a
 	// transfer-heights sector puts in their place. Their PLANES agree; their texture Z does not have
 	// to, and texture Z is the whole of alignment.
-	const sector_t *rf = &sectors[seg->frontsector->sectornum];
-	const sector_t *rb = seg->backsector ? &sectors[seg->backsector->sectornum] : NULL;
+	const sector_t *rf = &sectors[WallFront(seg)->sectornum];
+	const sector_t *rb = seg->backsector ? &sectors[WallBack(seg)->sectornum] : NULL;
 	const int lineFlags = seg->linedef->rc.flags;
 
 	bool pegged = false;
@@ -339,8 +373,8 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 		const side_t *sd = seg->sidedef;
 		c.hasUpper = NonNullTexture(sd->rc.GetTexture(side_t::top));
 		c.hasLower = NonNullTexture(sd->rc.GetTexture(side_t::bottom));
-		c.frontCeilingSky = seg->frontsector->rc.GetTexture(sector_t::ceiling) == skyflatnum;
-		c.backCeilingSky = seg->backsector->rc.GetTexture(sector_t::ceiling) == skyflatnum;
+		c.frontCeilingSky = rf->rc.GetTexture(sector_t::ceiling) == skyflatnum;
+		c.backCeilingSky = rb->rc.GetTexture(sector_t::ceiling) == skyflatnum;
 		c.wrap = (lineFlags & ML_WRAP_MIDTEX) != 0 || (sd->rc.Flags & WALLF_WRAP_MIDTEX) != 0;
 		// GL clips to planes unless both sides really are the same sector with nothing forcing it.
 		c.clipToPlanes = (rf != rb) || c.wrap || rf->GetHeightSec() != NULL;
@@ -397,18 +431,14 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 		out.vTop[e] = ComputeCanvasWallV(out.vTop[e], canvas);
 		out.vBottom[e] = ComputeCanvasWallV(out.vBottom[e], canvas);
 	}
-	// [rc4l] The horizontal and the ends, as fractions of the linedef in side order: all of it for an ordinary wall (GLWall::Process), the seg's share for a polyobject, with the pinch applied inside that share.
+	// [Doruk-Aksoy] The horizontal and the ends as fractions of the whole linedef in side order with the pinch applied, a polyobject's too, since its one quad stands for every seg of the side.
 	{
 		const vertex_t *lv1 = seg->linedef->v1, *lv2 = seg->linedef->v2;
 		if (seg->sidedef != seg->linedef->sidedef[0]) { lv1 = seg->linedef->v2; lv2 = seg->linedef->v1; }
 		const float ax = FIXED2FLOAT(lv1->rc.x), ay = FIXED2FLOAT(lv1->rc.y);   // [rc4l] the copy's, which a polyobject's blend moves
 		const float bx = FIXED2FLOAT(lv2->rc.x), by = FIXED2FLOAT(lv2->rc.y);
-		float segLeft = 0.f, segRight = 1.f;
-		if (seg->sidedef->rc.Flags & WALLF_POLYOBJ)
-			ComputePolyobjSegFractions(ax, ay, bx, by, FIXED2FLOAT(seg->v1->rc.x), FIXED2FLOAT(seg->v1->rc.y),
-				FIXED2FLOAT(seg->v2->rc.x), FIXED2FLOAT(seg->v2->rc.y), segLeft, segRight);
-		const float fracLeft = segLeft + pinch.fracLeft * (segRight - segLeft);
-		const float fracRight = segLeft + pinch.fracRight * (segRight - segLeft);
+		const float fracLeft = pinch.fracLeft;
+		const float fracRight = pinch.fracRight;
 		const float ul = tci.FloatToTexU(FIXED2FLOAT(tci.TextureOffset(
 			seg->sidedef->rc.GetTextureXOffset((side_t::ETexpart)texpos))));
 		const float texLength = tci.FloatToTexU(seg->sidedef->TexelLength);

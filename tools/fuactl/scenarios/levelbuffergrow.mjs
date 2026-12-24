@@ -5,11 +5,11 @@
 // usage:  node scenarios/levelbuffergrow.mjs [port], or fuactl scenarios levelbuffergrow [--opengl]
 // Before the fix, OpenGL dropped and remade every material's binding and row at each growth, hundreds a time in Complex Doom.
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { runScenarioIfMain, FREEDOOM2, assertLaunchMode, sideApi, sideApiArgs } from "../src/template.mjs";
 import { launchMode } from "../src/play.mjs";
 import { buildHubReturnPk3, crowdSteps, CVARS, LOOK, CROWD_LOOK } from "./hubreturn.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] The name the layer-row buffers are made under (dgpipelines.cpp's LayerRowBuffer).
 export const LAYER_ROW = "fua material layer row";
@@ -83,7 +83,7 @@ export async function runLevelBufferGrow({ port, engine, outDir, api = "vulkan",
 
 // [Doruk-Aksoy] Run by `fuactl scenarios levelbuffergrow` on the API its side asks for, or directly.
 export async function compareLevelBufferGrow(opts = {}) {
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "levelbuffergrow-"));
+  const outDir = tempDir("levelbuffergrow-");
   return runLevelBufferGrow({ port: opts.port ?? 7797, engine: process.env.FUACTL_ENGINE, outDir, api: sideApi(opts), apiArgs: sideApiArgs(opts) });
 }
 

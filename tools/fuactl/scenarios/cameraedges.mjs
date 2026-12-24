@@ -2,13 +2,13 @@
 //
 // usage:  node scenarios/cameraedges.mjs [port], or fuactl scenarios cameraedges
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { acs0, PCD } from "../src/acs.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, FREEDOOM2, assertLaunchMode, sideApi } from "../src/template.mjs";
 import { apiArgs, launchMode } from "../src/play.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] Each screen's texture fitted to its wall, so the picture shows once across and once down.
 const ANIMDEFS = ["CAMA", "CAMB", "CAMC"].map((t) => `cameratexture ${t} 256 128 fit 512 128\n`).join("");
@@ -108,7 +108,7 @@ export async function runCameraEdges({ port, engine, outDir, api = "vulkan" }) {
 // [Doruk-Aksoy] Run by `fuactl scenarios cameraedges` or directly, its picture kept in a temp folder named in its last line.
 export async function compareCameraEdges(opts = {}) {
   const port = opts.port ?? 7799;
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "cameraedges-"));
+  const outDir = tempDir("cameraedges-");
   const r = await runCameraEdges({ port, engine: process.env.FUACTL_ENGINE, outDir, api: sideApi(opts) });
   return { lines: [...r.lines, `picture in ${outDir}`], failed: r.failed };
 }

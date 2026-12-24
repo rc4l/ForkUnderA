@@ -12,6 +12,10 @@ namespace zx { namespace hwrender {
 bool ComputeBeyondSkyPortalReach(float minX, float maxX, float minY, float maxY,
                                  float camX, float camY, float reach);
 
+// [Doruk-Aksoy] Does the sky portal pass leave out a draw with this map-plane box, as one beyond its camera's reach when no skybox walk culls the pass (a reach of 0 or less keeps all)?
+bool ComputeSkyPortalLeavesOut(bool skyPortalPass, bool skyboxWalked, float reach, float minX, float maxX, float minY, float maxY,
+                               float camX, float camY);
+
 // [rc4l] The eye a pass's constants carry (x, y, z in map units): the portal camera's in the sky portal pass, whose view the player's has replaced again by the time it draws, else the player's.
 // [Doruk-Aksoy] Else `viewEye`, the eye a mirror's or a camera's pass is drawn from, when not NULL.
 void ComputePassEye(bool skyPortalPass, const float *player, const float *portal, const float *viewEye, float *out);

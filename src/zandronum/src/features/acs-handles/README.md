@@ -41,6 +41,13 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 - A slot holds up to 64 key/value pairs (`kMaxDataKeys`), keys as name numbers. Releasing the slot clears
   them; parking keeps them; the 65th key is refused with one warning a map. The chunk's version 2 saves
   them with their keys as names; a version 1 chunk loads without values.
+- DECORATE reaches the same store through `features/decorate-methods`' `fua_SetActorData`, `fua_GetActorData`,
+  `fua_HasActorData` and `fua_ClearActorData`, which pass a key's name number resolved when DECORATE loads
+  (`SetActorDataByName` and the rest), so a call looks up no string. ACS's functions wrap the same entries.
+  Key 0 (`'None'`) names no key: it is never stored or read, and clearing it clears every key, as ACS's left-out
+  key does. A key ACS names that the name table lacks clears nothing.
+- Reads and writes alike go to the actor a mirror draws (`Holder`), as `HandleFor` names it, so a mirror never
+  keeps data of its own.
 
 ## Hooks
 
@@ -59,10 +66,14 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 
 - `computation/handles_compute_test.cpp`: encoding, reuse order, retirement, capacity, parking, the
   release-oldest valve, reset, the savegame chunk with damaged inputs, and the values: the 64-key cap,
-  their life with the slot, their keys remapped on load, and version 1 chunks.
+  their life with the slot, their keys remapped on load, key 0, and version 1 chunks.
 - `fuactl scenarios acsactordata`: setting, reading in any case, defaults, a handle as a value, clearing,
   the 64-key cap's single warning, a removed actor's values not reaching its slot's next actor, and a
-  savegame round trip.
+  savegame round trip; keys DECORATE writes read in ACS in other letter case and the other way round, one of
+  them kept through the savegame.
+- `fuactl scenarios netacsactordata` also reads DECORATE's writes on each machine: a plain actor's state writes on
+  the server alone, a `+CLIENTSIDEONLY` actor's on its client, and the player's own weapon on the server and the
+  player's client, not the observer.
 - `fuactl scenarios netacsactordata`: the first step as CLIENTSIDE copies on the player's client and an
   observer, then on the server, each machine with its own store; a value only the server sets never reaches a
   client or a late joiner, and a barrel the server removes takes each client's values along

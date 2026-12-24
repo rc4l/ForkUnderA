@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { allocGrowth, parseAllocReport, consoleTextFor, levelStarted, resizeAsked, soakSteps, soakSlower, soakCycleLines, parseConsoleJson, runSoak, compareStats, formatCompare, baselinePath, perfGate, execSlow, medianReadings } from "../src/telemetry.mjs";
+import { tempDir } from "../src/tempdir.mjs";
 
 test("each view is the console command it names, built from its words and flags", () => {
   assert.equal(consoleTextFor("console", ["map", "MAP02"]), "map MAP02");
@@ -228,7 +228,7 @@ test("a baseline lives per machine under a plain name", () => {
 });
 
 test("the first gate saves its baseline, later ones pass or fail against it, and --update saves again", () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-gate-"));
+  const home = tempDir("fuactl-gate-");
   try {
     const base = [row("frame/ms", "ms", 2, 4)];
     const first = perfGate("g", base, { home });

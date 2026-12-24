@@ -64,6 +64,14 @@ test("sectors and sidedefs differ field by field", () => {
   assert.deepEqual(diffMap(more, { ...changed, lines: undefined, sides: [], sectors: more.sectors }), []);
 });
 
+test("a side's texture scales differ part by part, and a row from an older engine has none to differ", () => {
+  const scaled = (scales) => ({ sectors: [], sides: [{ i: 0, top: "A", scales }] });
+  assert.deepEqual(diffMap(scaled([1, 1, 0.6, 0.6, 1, 1]), scaled([1, 1, 0.6, 0.6, 1, 1])), []);
+  assert.deepEqual(diffMap(scaled([1, 1, 0.6, 0.6, 1, 1]), scaled([1, 1, -1, 0.6, 1, 1])).map((x) => x.what),
+    ["side 0: scales 1,1,0.6,0.6,1,1/1,1,-1,0.6,1,1 (server/client)"]);
+  assert.deepEqual(diffMap(scaled(undefined), scaled(undefined)), []);
+});
+
 test("a 3D floor's light list differs by its heights or its length, within the height tolerance", () => {
   const lit = (lights) => ({ sectors: [sector(0, { lights })], sides: [] });
   assert.deepEqual(diffMap(lit([192, 64]), lit([192, 64.0005])), []);

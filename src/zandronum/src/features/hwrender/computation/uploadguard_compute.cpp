@@ -3,6 +3,7 @@
 
 #include "uploadguard_compute.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace zx { namespace hwrender {
@@ -39,6 +40,28 @@ std::vector<UploadRun> ComputeChangedRuns(const unsigned *was, const unsigned *n
 		if (std::memcmp(was + (size_t)i * stride, now + (size_t)i * stride, stride * sizeof(unsigned)) == 0) continue;
 		if (!runs.empty() && i - (runs.back().first + runs.back().count) < bridge) runs.back().count = i + 1 - runs.back().first;
 		else runs.push_back({ i, 1 });
+	}
+	return runs;
+}
+
+std::vector<UploadRun> ComputeSpanRuns(std::vector<UploadRun> spans, unsigned bridge)
+{
+	std::sort(spans.begin(), spans.end(), [](const UploadRun &a, const UploadRun &b) { return a.first < b.first; });
+	std::vector<UploadRun> runs;
+	for (const UploadRun &s : spans)
+	{
+		if (s.count == 0) continue;
+		if (!runs.empty())
+		{
+			UploadRun &r = runs.back();
+			const unsigned end = r.first + r.count;
+			if (s.first <= end || s.first - end < bridge)
+			{
+				if (s.first + s.count > end) r.count = s.first + s.count - r.first;
+				continue;
+			}
+		}
+		runs.push_back(s);
 	}
 	return runs;
 }

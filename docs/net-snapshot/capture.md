@@ -118,6 +118,8 @@ lengths.
 
 The pump and the client lifecycle:
 - `ServerTick`: the pump, above.
+- `ServerBetweenTics`: from `SERVER_Tick`'s wait for the next tic, about once a millisecond, sends
+  the chunk datagrams `fua_snap_debug_chunkdelay` held once their time comes.
 - `ClientConnected`, `ClientDisconnected`: per-slot state; both must be wired, since a slot whose
   state outlives its occupant is delta'd against the previous player's world.
 - `ClientAcknowledged`: an ack of a datagram sequence, folded by the per-client pass.
@@ -412,6 +414,9 @@ Mirror spawns (the client reads these too):
   3.3 client ran on its own copy with no server send, and a mirror runs to gate its own effects. It
   reads a frame's own action only, so a block of checks alone is no action frame; a check in a
   block a mirror runs for its spawners or synced `A_Jump` runs there (`MirrorRunsCall`).
+- `IsServerDeathState`: a frame whose action is `A_Die`, which returns at once on a client, so a
+  mirror's walk holds there for the death's record (`ComputeMsDiesBefore`). It reads a frame's own
+  action only, as `IsMirrorCheckState` does.
 - `SetFrameCallReader`: how a frame that runs several calls (a DECORATE `{ }` block) is read, which
   `features/decorate-blocks` installs: the spawner tests above look at each of the block's calls,
   and a cosmetic's spawner is judged by the call running rather than the frame's own action;
@@ -697,6 +702,12 @@ death's first copy (B.23), `fua_snap_debug_holdback` holds N% of them back and s
 `fua_snap_debug_holdbackgap` datagrams later (1 to 64; 12 by default, past the reorder window and
 inside the ack history, a datagram arriving after it was declared lost; past 32, beyond the
 history), and `fua_snap_debug_resetsplit` delays a reset's `DestroyAllSectorMovers` by N tics.
+`fua_snap_debug_chunkdelay` holds each client's chunk datagrams 0 to N ms after its pump, drawn each
+pump (N at most 25), so they arrive apart from the tic's reliable packet as the bad roll's do: each
+client's are kept as built with its cosmetic events, in order, and sent from `ServerBetweenTics`
+once due, nothing sleeping in the pump; any still held go at the next pump, before its capture.
+The refresh line counts the holds and those sent at the next pump, which a heavy tic leaves less
+of its wait to send in.
 `fua_snap_debug_presencelog`, a number of seconds, appends at that interval each client's frame and
 the ids it may hold to `snappresence-sv.txt` in the module's folder (`PresenceLog`), for
 `tools/snapshot/presence_diff.py`. `fua_snap_debug_refcheck` (in `clienttrack.cpp`) checks every
@@ -776,8 +787,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   sound table after `SnapJoin` and each ack's answer; the sector skybox table after the default
   skybox in the full update (`SendSectorSkyboxes`); the remote `MovePlayer` gate; the unreliable
   send's accounting; the reliable flush and its send time (`CountLegacyFlush`,
-  `CountLegacySendRaw`); the mover gate at a join (`SendMoverGateTo`); and the catch-up clamp
-  (`CatchUpTics`).
+  `CountLegacySendRaw`); the mover gate at a join (`SendMoverGateTo`); the catch-up clamp
+  (`CatchUpTics`); and the wait between tics (`ServerBetweenTics`).
 - `sv_commands.cpp`: the legacy suppression tests in the actor and local-player commands
   (`SuppressesLegacy`, `SuppressesLegacyAnim`,
   `SuppressesLegacyLocal`, and `SoundEventsCarry` on the

@@ -81,6 +81,7 @@ enum DataResult
 	kDataSet,
 	kDataFull,		// [Doruk-Aksoy] A new key past kMaxDataKeys.
 	kDataNoSlot,	// [Doruk-Aksoy] The slot holds no live actor.
+	kDataNoKey,		// [Doruk-Aksoy] Key 0, which names no key.
 };
 
 // [Doruk-Aksoy] Everything a savegame keeps of the table: each slot past 0 in order, the free queue, and each hub map's last visit.
@@ -157,13 +158,13 @@ public:
 	// [Doruk-Aksoy] Every slot free, every generation 0: a new game, where no variable can hold a handle.
 	void Reset();
 
-	// [Doruk-Aksoy] The live slot's value under `key` set, a new key going last.
+	// [Doruk-Aksoy] The live slot's value under `key` set, a new key going last; key 0 is never stored.
 	DataResult SetData(uint32_t slot, int key, int32_t value);
 
-	// [Doruk-Aksoy] The live slot's value under `key` into `value`, false when unset.
+	// [Doruk-Aksoy] The live slot's value under `key` into `value`, false when unset or for key 0.
 	bool GetData(uint32_t slot, int key, int32_t &value) const;
 
-	// [Doruk-Aksoy] The live slot's key `key` removed, or all its keys.
+	// [Doruk-Aksoy] The live slot's key `key` removed, key 0 removing every key, or all its keys.
 	void ClearData(uint32_t slot, int key);
 	void ClearAllData(uint32_t slot);
 

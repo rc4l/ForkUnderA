@@ -89,6 +89,30 @@ TEST(ModelPose, ASpinTurnsAboutItsCentreAndTheStretchIsLast)
 	EXPECT_NEAR(o[1], 1.2f, 1e-5f);
 }
 
+// [MGOOOOOO] A half-turned model pivots at its middle: its feet go to its top, its facing stays, and its left goes right.
+TEST(ModelPose, AHalfTurnRollsAboutTheFacingAtTheMiddle)
+{
+	ModelPose p = Still();
+	p.position[0] = 100; p.position[1] = 20; p.position[2] = -50;
+	p.yaw = 90;
+	p.halfTurn = true;
+	p.halfTurnPivot = 28.f;
+	float m[16], o[3];
+	ComputeModelMatrix(p, m);
+	Apply(m, 0, 0, 0, o);
+	EXPECT_NEAR(o[0], 100.f, 1e-4f);
+	EXPECT_NEAR(o[1], 76.f, 1e-4f);
+	EXPECT_NEAR(o[2], -50.f, 1e-4f);
+	Apply(m, 1, 0, 0, o);   // [MGOOOOOO] its facing, x turned a quarter to -z, is kept
+	EXPECT_NEAR(o[1], 76.f, 1e-4f);
+	EXPECT_NEAR(o[2], -51.f, 1e-4f);
+	Apply(m, 0, 0, 1, o);   // [MGOOOOOO] its side, z turned to x, swaps over
+	EXPECT_NEAR(o[0], 99.f, 1e-4f);
+	EXPECT_NEAR(o[1], 76.f, 1e-4f);
+	Apply(m, 0, 56, 0, o);  // [MGOOOOOO] its top goes to its feet
+	EXPECT_NEAR(o[1], 20.f, 1e-4f);
+}
+
 TEST(ModelPose, MomentumPitchFollowsTheClimbAndTurnsOverBackwards)
 {
 	EXPECT_NEAR(ComputeMomentumPitch(1, 0, 1, 0), 45.f, 1e-4f);
@@ -96,6 +120,9 @@ TEST(ModelPose, MomentumPitchFollowsTheClimbAndTurnsOverBackwards)
 	EXPECT_NEAR(ComputeMomentumPitch(0, 1, -1, 90), -45.f, 1e-4f);
 	EXPECT_NEAR(ComputeMomentumPitch(0, 0, -5, 0), 90.f, 1e-4f);   // [rc4l] straight down reads as its size
 	EXPECT_EQ(ComputeMomentumPitch(0, 0, 0, 0), 0.f);
+	// [MGOOOOOO] Moving level along either axis alone, forward or back, does not pitch.
+	EXPECT_EQ(ComputeMomentumPitch(3, 0, 0, 0), 0.f);
+	EXPECT_EQ(ComputeMomentumPitch(0, -3, 0, 90), 0.f);
 }
 
 TEST(ModelPose, InheritedDegreesReadTheWholeAndFractionalParts)
@@ -117,6 +144,8 @@ TEST(ModelPose, RollAgainstAngleKeepsABeamEdgeOn)
 	EXPECT_FLOAT_EQ(ComputeRollAgainstAngle(10, 0, true), 10.f);
 	EXPECT_FLOAT_EQ(ComputeRollAgainstAngle(200, 0, false), -160.f);
 	EXPECT_FLOAT_EQ(ComputeRollAgainstAngle(0, 200, true), -160.f);
+	// [MGOOOOOO] A quarter turn or more to the left keeps its sign.
+	EXPECT_FLOAT_EQ(ComputeRollAgainstAngle(100, 0, false), 100.f);
 }
 
 TEST(ModelPose, AlignPitchLooksFromTheEye)

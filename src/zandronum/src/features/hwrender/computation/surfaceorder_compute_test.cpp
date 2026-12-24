@@ -371,6 +371,30 @@ TEST(SurfaceOrder, AScrolledSurfaceKeepsItsPositionsAndAMovedOneDoesNot)
 	EXPECT_TRUE(ComputeSamePositions(before, moved, 0));
 }
 
+// [Doruk-Aksoy] A built batch and an appended one agree on which pass a piece's style draws in.
+TEST(SurfaceOrder, ABatchKeepsOpaqueTranslucentOrAdditive)
+{
+	EXPECT_EQ(0, ComputeBatchBlend(0));
+	EXPECT_EQ(1, ComputeBatchBlend(1));
+	EXPECT_EQ(2, ComputeBatchBlend(2));
+	EXPECT_EQ(1, ComputeBatchBlend(3));
+	EXPECT_EQ(1, ComputeBatchBlend(-1));
+}
+
+// [Doruk-Aksoy] ZDCMP2's lowering arena: a translucent railing that moved takes its box from where it is now.
+TEST(SurfaceOrder, AMovedSurfacesBoxIsWhereItsVerticesAre)
+{
+	const P3 moved[3] = { { 4, -2, 9, 0 }, { -1, 5, 3, 0 }, { 2, 0, -6, 0 } };
+	float mn[3], mx[3];
+	ComputeBoxOf(moved, 3, mn, mx);
+	EXPECT_EQ(-1.f, mn[0]); EXPECT_EQ(-2.f, mn[1]); EXPECT_EQ(-6.f, mn[2]);
+	EXPECT_EQ(4.f, mx[0]); EXPECT_EQ(5.f, mx[1]); EXPECT_EQ(9.f, mx[2]);
+	ComputeBoxOf(moved, 0, mn, mx);
+	EXPECT_GT(mn[0], mx[0]);
+	EXPECT_GT(mn[1], mx[1]);
+	EXPECT_GT(mn[2], mx[2]);
+}
+
 // [rc4l] The key orders every pair as the rule does, over draws mixing every field the rule reads.
 TEST(SurfaceOrder, TheSortKeyIsTheRule)
 {

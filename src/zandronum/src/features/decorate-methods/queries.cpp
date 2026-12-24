@@ -22,6 +22,7 @@
 #include "features/decorate-methods/classmeta.h"
 #include "features/decorate-methods/methodtable.h"
 #include "features/decorate-methods/computation/methods_compute.h"
+#include "features/reverse-gravity/reversegravity.h"
 
 namespace zx { namespace decoratemethods {
 
@@ -227,7 +228,8 @@ ExpVal IsClientSide(AActor *self, const MethodArgs &)
 
 ExpVal PitchFromVel(AActor *self, const MethodArgs &)
 {
-	return FloatResult(ComputePitchFromVel(FIXED2DBL(self->velx), FIXED2DBL(self->vely), FIXED2DBL(self->velz)));
+	// [MGOOOOOO] features/reverse-gravity: in a half-turned player's own frame, as DECORATE reads its pitch.
+	return FloatResult(zx::reversegravity::BodyPitch(self, ComputePitchFromVel(FIXED2DBL(self->velx), FIXED2DBL(self->vely), FIXED2DBL(self->velz))));
 }
 
 ExpVal Tics2Seconds(AActor *, const MethodArgs &a)

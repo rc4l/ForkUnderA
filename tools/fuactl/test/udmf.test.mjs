@@ -1,9 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, readPk3, teamInfo, hexenMapLumps, doomMapLumps } from "../src/udmf.mjs";
+import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, readPk3, fileText, teamInfo, hexenMapLumps, doomMapLumps, float } from "../src/udmf.mjs";
 import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { PCD } from "../src/acs.mjs";
 import { binaryMap } from "../src/mapdata.mjs";
+
+test("fileText reads a pk3 file list's text, as text or bytes, the way pk3 writes it, and names the files when one is missing", () => {
+  const files = [{ name: "decorate.txt", data: "actor A {}" }, { name: "bin.dat", data: Buffer.from([0x41, 0xE9]) }, { name: "empty.txt" }];
+  assert.equal(fileText(files, "decorate.txt"), "actor A {}");
+  assert.equal(fileText(files, "bin.dat"), "A\u00e9");
+  assert.equal(fileText(files, "empty.txt"), "");
+  assert.equal(fileText(files, "bin.dat"), readPk3(pk3(files)).find((f) => f.name === "bin.dat").data.toString("latin1"));
+  assert.throws(() => fileText(files, "gone.txt"), /no gone\.txt among decorate\.txt, bin\.dat, empty\.txt/);
+});
 
 test("teamInfo clears the core teams and declares each named one with its items and own lines", () => {
   assert.equal(teamInfo({ Blue: ["PlayerStartThingNumber 9"], Red: [] }),
@@ -27,6 +36,17 @@ test("a position is written as a bare float, never quoted", () => {
   assert.match(t, /y = 724\.5;/);
   assert.doesNotMatch(t, /x = "/);
   assert.match(t, /angle = 90;/);
+});
+
+// [Doruk-Aksoy] health = 2 is an int token and 2.0 a float one, which the engine reads apart.
+test("float() writes a whole number as a float token and a fraction as itself", () => {
+  const m = new UdmfMap();
+  m.thing({ x: 0, y: 0, angle: 0, type: 3004, health: float(2), gravity: float(0), scale: float(0.5), score: 3 });
+  const t = m.textmap();
+  assert.match(t, /health = 2\.0;/);
+  assert.match(t, /gravity = 0\.0;/);
+  assert.match(t, /scale = 0\.5;/);
+  assert.match(t, /score = 3;/);
 });
 
 test("a room is wound so it is on every wall's right", () => {
@@ -584,6 +604,15 @@ test("the missing-upper template raises an untextured island's ceiling over the 
   assert.ok(u.sidedef.filter((s) => s.sector === 1).every((s) => !s.texturetop), "and no upper closes the step");
   assert.ok(at[0].at.x > 256 && at[0].at.x < 768 && at[0].at.y > 256 && at[0].at.y < 768 && at[0].at.pitch < 0);
   assert.ok(SIDES[0].uzdoom, "UZDoom's fill as the reference");
+});
+
+test("the missing-upper template's second map tags the room so its open script can raise the ceiling past the island's", async () => {
+  const { buildMissingUpperWad, ROOM_TAG, BOXES } = await import("../scenarios/missingupper.mjs");
+  const [, u] = textmaps(buildMissingUpperWad());
+  const [room, island] = u.sector;
+  assert.equal(room.id, ROOM_TAG);
+  assert.ok(room.heightceiling + 192 > island.heightceiling, "a 192 raise takes the room's ceiling past the island's");
+  assert.ok(BOXES.MAP02.ceiling, "judged over the island's ceiling as MAP01 is");
 });
 
 test("the sky-hole template leaves the yard's north wall bare under a sky, with a lit room behind it that nothing joins", async () => {

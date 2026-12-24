@@ -21,6 +21,14 @@ void WaitForGameThread();
 bool TicInFlight();
 // [rc4l] Marks the work in flight taken back by the handoff, rethrowing on this thread what the work threw, as an error inline would have.
 void TakeBack();
+// [Kaori-Chani] Whether a take-back's fill runs, before the tic its frames draw at is saved, so
+// the saved tic start is still the finished tic's (features/gameloop's FinishTic sets it).
+void SetTakeBackFill(bool on);
+bool TakeBackFill();
+// [Doruk-Aksoy] Installs the game loop's finish of the tic in flight, so a feature below it can take the tic back.
+void SetTicFinisher(void (*finish)());
+// [Doruk-Aksoy] Finishes the tic in flight through the installed finisher, for a main-thread command that touches the playsim.
+void FinishTicInFlight();
 // [rc4l] Runs fn(arg) on the main thread, at once inline or, from a tic on its own thread, by asking and waiting up to a frame, for work only the main thread may do whose answer the tic needs now.
 void AskMain(void (*fn)(void *), void *arg);
 // [rc4l] AskMain with a lambda, which captures what the main thread reads and writes for the tic.

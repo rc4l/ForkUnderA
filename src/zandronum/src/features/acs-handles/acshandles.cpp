@@ -81,15 +81,21 @@ void ForgetSlots()
 			mirror->fua_handleSlot = 0;
 }
 
+// [Doruk-Aksoy] A client's snapshot mirror only draws an actor, so its handle and data are the actor's it draws, null when the client holds none.
+AActor *Holder(AActor *actor)
+{
+	// [Kaori-Chani] A mirror standing in for its actor, no legacy copy behind it, is named itself.
+	const bool behind = actor != NULL && (actor->NetworkFlags & NETFL_MIRROR);
+	if (behind && !netsnapshot::MirrorStandsIn(actor))
+		return netsnapshot::ActorBehindMirror(actor);
+	return actor;
+}
+
 } // namespace
 
 int32_t HandleFor(AActor *actor)
 {
-	// [Doruk-Aksoy] A client's snapshot mirror only draws an actor, so no handle names one: it goes to the actor it draws, if the client holds it.
-	// [Kaori-Chani] A mirror standing in for its actor, no legacy copy behind it, is named itself.
-	const bool behind = actor != NULL && (actor->NetworkFlags & NETFL_MIRROR);
-	if (behind && !netsnapshot::MirrorStandsIn(actor))
-		actor = netsnapshot::ActorBehindMirror(actor);
+	actor = Holder(actor);
 	if (actor == NULL)
 		return 0;
 	if (actor->fua_handleSlot == 0)
@@ -209,44 +215,77 @@ void FinishLoad()
 	g_table.ReleaseUnattached();
 }
 
-bool SetActorData(AActor *actor, const char *key, int32_t value)
+namespace {
+
+// [Doruk-Aksoy] The slot an actor's data is kept in, 0 for none yet.
+uint32_t DataSlot(AActor *actor)
 {
-	const int name = KeyOf(key, true);
-	if (actor == NULL || name == 0 || HandleFor(actor) == 0)
+	actor = Holder(actor);
+	return actor != NULL ? actor->fua_handleSlot : 0;
+}
+
+// [Doruk-Aksoy] `keyText` spells the key in the full actor's warning, the name's own spelling when null.
+bool SetData(AActor *actor, int key, int32_t value, const char *keyText)
+{
+	actor = Holder(actor);
+	if (actor == NULL || key == 0 || HandleFor(actor) == 0)
 		return false;
-	const DataResult result = g_table.SetData(actor->fua_handleSlot, name, value);
+	const DataResult result = g_table.SetData(actor->fua_handleSlot, key, value);
 	if (result == kDataFull && !g_warnedFull)
 	{
-		Printf(TEXTCOLOR_ORANGE "fua_SetActorData: a %s already carries %u keys, so \"%s\" was not set.\n", actor->GetClass()->TypeName.GetChars(), unsigned(kMaxDataKeys), key);
+		Printf(TEXTCOLOR_ORANGE "fua_SetActorData: a %s already carries %u keys, so \"%s\" was not set.\n", actor->GetClass()->TypeName.GetChars(), unsigned(kMaxDataKeys),
+			keyText != NULL ? keyText : FName(ENamedName(key)).GetChars());
 		g_warnedFull = true;
 	}
 	return result == kDataSet;
 }
 
+} // namespace
+
+bool SetActorData(AActor *actor, const char *key, int32_t value)
+{
+	return SetData(actor, KeyOf(key, true), value, key);
+}
+
 int32_t GetActorData(AActor *actor, const char *key, int32_t fallback)
 {
-	int32_t value = fallback;
-	const int name = KeyOf(key, false);
-	if (actor != NULL && name != 0 && actor->fua_handleSlot != 0)
-		g_table.GetData(actor->fua_handleSlot, name, value);
-	return value;
+	return GetActorDataByName(actor, KeyOf(key, false), fallback);
 }
 
 bool HasActorData(AActor *actor, const char *key)
 {
-	int32_t value;
-	const int name = KeyOf(key, false);
-	return actor != NULL && name != 0 && actor->fua_handleSlot != 0 && g_table.GetData(actor->fua_handleSlot, name, value);
+	return HasActorDataByName(actor, KeyOf(key, false));
 }
 
 void ClearActorData(AActor *actor, const char *key)
 {
-	if (actor == NULL || actor->fua_handleSlot == 0)
-		return;
-	if (key == NULL)
-		g_table.ClearAllData(actor->fua_handleSlot);
-	else if (const int name = KeyOf(key, false))
-		g_table.ClearData(actor->fua_handleSlot, name);
+	// [Doruk-Aksoy] A key named but unknown clears nothing, where a left-out one clears every key.
+	const int name = key == NULL ? 0 : KeyOf(key, false);
+	if (key == NULL || name != 0)
+		ClearActorDataByName(actor, name);
+}
+
+bool SetActorDataByName(AActor *actor, int key, int32_t value)
+{
+	return SetData(actor, key, value, NULL);
+}
+
+int32_t GetActorDataByName(AActor *actor, int key, int32_t fallback)
+{
+	int32_t value = fallback;
+	g_table.GetData(DataSlot(actor), key, value);
+	return value;
+}
+
+bool HasActorDataByName(AActor *actor, int key)
+{
+	int32_t value;
+	return g_table.GetData(DataSlot(actor), key, value);
+}
+
+void ClearActorDataByName(AActor *actor, int key)
+{
+	g_table.ClearData(DataSlot(actor), key);
 }
 
 }} // namespace zx::acshandles

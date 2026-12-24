@@ -165,6 +165,7 @@ AActor	*P_BloodSplatter (fixed_t x, fixed_t y, fixed_t z, AActor *originator);
 AActor	*P_BloodSplatter2 (fixed_t x, fixed_t y, fixed_t z, AActor *originator);
 void	P_RipperBlood (AActor *mo, AActor *bleeder);
 int		P_GetThingFloorType (AActor *thing);
+int		P_GetThingPlaneType (AActor *thing, bool ceiling);	// [MGOOOOOO] the floor's terrain, or the ceiling's
 void	P_ExplodeMissile (AActor *missile, line_t *explodeline, AActor *target, bool bExplodeOnClient = true, bool damageGeometry = true); // [RK] Added bExplodeOnClient. [Doruk-Aksoy] damageGeometry false where a bounce damaged the line already.
 
 AActor *P_SpawnMissile (AActor* source, AActor* dest, const PClass *type, AActor* owner = NULL, const bool bSpawnOnClient = false ); // [BB] Added bSpawnOnClient.
@@ -174,7 +175,12 @@ AActor *P_SpawnMissileAngle (AActor *source, const PClass *type, angle_t angle, 
 AActor *P_SpawnMissileAngleSpeed (AActor *source, const PClass *type, angle_t angle, fixed_t velz, fixed_t speed);
 AActor *P_SpawnMissileAngleZ (AActor *source, fixed_t z, const PClass *type, angle_t angle, fixed_t velz, bool bSpawnOnClient = false); // [BB] Added bSpawnOnClient.
 AActor *P_SpawnMissileAngleZSpeed (AActor *source, fixed_t z, const PClass *type, angle_t angle, fixed_t velz, fixed_t speed, AActor *owner=NULL, bool checkspawn = true, const bool bSpawnOnClient = false ); // [BB] Added bSpawnOnClient.
+// [Doruk-Aksoy] A class's speed for the skill, its FastSpeed under fast monsters, which DECORATE's GetDefaultSpeed and the missile methods read.
+fixed_t GetDefaultSpeed(const PClass *type);
 AActor *P_SpawnMissileZAimed (AActor *source, fixed_t z, AActor *dest, const PClass *type, bool bSpawnOnClient = false); // [BB] Added bSpawnOnClient.
+
+// [Doruk-Aksoy] features/udmf-keys: sends a map thing placed dead to its DieFromSpawn state, as the map spawn and the map reset do.
+void P_DieFromSpawn (AActor *mo);
 
 AActor *P_SpawnPlayerMissile (AActor* source, const PClass *type);
 AActor *P_SpawnPlayerMissile (AActor *source, const PClass *type, angle_t angle, bool bSpawnSound = true );
