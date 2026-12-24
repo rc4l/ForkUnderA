@@ -18,6 +18,13 @@ struct ShotPlayer
 	int player = -1;
 	double x = 0, y = 0, z = 0;
 	double presentX = 0, presentY = 0, presentZ = 0;
+	// [Kaori-Chani] The tic a server's shot put them on, a level-3 shooter's drawn one's fraction
+	// with it.
+	double drawnTic = 0;
+	// [Kaori-Chani] On a client, whether the last frame before the shot's command showed them, and
+	// where, which is what the shooter aimed at.
+	bool shown = false;
+	double shownX = 0, shownY = 0, shownZ = 0;
 };
 
 // [Kaori-Chani] A shootable actor with a net id near a shot's line: its id, whether it is a mirror,
@@ -36,6 +43,19 @@ struct UnlaggedShot
 	int shooter = -1;
 	int tic = 0;
 	int rewindTic = 0;
+	// [Kaori-Chani] The tic a server's shot put each player on whom the shooter's command didn't
+	// tell apart (ShotPlayer has each one's).
+	double drawnTic = 0;
+	// [Kaori-Chani] How many tics before the shot's command that frame was drawn, -1 on a server,
+	// and where the shot left from: the shooter's place in the server's trace, or in that frame.
+	double shownBack = -1;
+	bool own = false;
+	double ownX = 0, ownY = 0, ownZ = 0;
+	// [Kaori-Chani] Where the shooter's body stood as they fired, and where a client's own trace,
+	// once it ran, left from.
+	double bodyX = 0, bodyY = 0, bodyZ = 0;
+	bool from = false;
+	double fromX = 0, fromY = 0, fromZ = 0;
 	int hitPlayer = -1;
 	bool traced = false;
 	int hitNetId = -1;
@@ -50,6 +70,8 @@ struct ShotLog
 {
 	std::deque<UnlaggedShot> shots;
 	int next = 1;
+	// [Kaori-Chani] The move commands that ran second in their tic on a server.
+	int secondMoves = 0;
 };
 
 enum { kShotsKept = 128 };
@@ -61,8 +83,10 @@ enum { kShotNearReach = 64 };
 void ComputeLogShot(ShotLog &log, UnlaggedShot shot);
 
 // [rc4l] The latest shot as this side traced it, hitting the actor of network id hitNetId (-1 for none); nothing with no shot logged.
-// [Kaori-Chani] The actors near its line go with it, as this side held them at the trace.
-void ComputeNoteTrace(ShotLog &log, int hitNetId, const std::vector<ShotNear> &near);
+// [Kaori-Chani] The actors near its line go with it, as this side held them at the trace, and
+// where it left from.
+void ComputeNoteTrace(ShotLog &log, int hitNetId, const std::vector<ShotNear> &near,
+	const double from[3]);
 
 // [Kaori-Chani] Whether (x, y) is ahead of a shot from (ox, oy) at angleDeg, within `range` along
 // its line and kShotNearReach across it, on the map's plane.

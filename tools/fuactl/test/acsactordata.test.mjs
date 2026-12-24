@@ -29,7 +29,8 @@ test("the run passes with every step's answer and names each wrong one", () => {
 test("each side reads DECORATE's writes only where they run", () => {
   assert.deepEqual(judgeDecorateWrites([DECO_VALUE, FALLBACK, GUN_VALUE], "server"), []);
   assert.deepEqual(judgeDecorateWrites([FALLBACK, CLIENT_VALUE, GUN_VALUE], "player"), []);
-  assert.deepEqual(judgeDecorateWrites([FALLBACK, CLIENT_VALUE, FALLBACK], "observer"), []);
+  assert.deepEqual(judgeDecorateWrites([FALLBACK, CLIENT_VALUE, GUN_VALUE], "observer"), []);
+  assert.match(judgeDecorateWrites([FALLBACK, CLIENT_VALUE, FALLBACK], "observer").join(), /observer read the gun's key as -7, not 5/);
   assert.match(judgeDecorateWrites([DECO_VALUE, CLIENT_VALUE, GUN_VALUE], "player").join(), /player read the probe's key as 21, not -7/);
   assert.match(judgeDecorateWrites([], "server").join(), /server read the probe's key as undefined/);
 });

@@ -100,8 +100,8 @@ nothing spawns: an item is a whole actor in the inventory list.</li>
 <p>Each machine keeps its own values and nothing is sent. Reads run everywhere and read the machine's own store.
 Writes run where the inventory methods run: a monster's or other server actor's state writes on the server alone,
 so a client reads the fallback, as it never holds an item the server gave; a <code>+CLIENTSIDEONLY</code> actor writes on
-its client; a player's own weapon states write on the server and on that player's client. Keep what a client must
-show in something the server sends.</p>
+its client; a player's weapon states write on the server and on every client, as each runs that weapon. Keep what a
+client must show in something the server sends.</p>
 <h2 id="implementation-notes">Implementation notes</h2>
 <p><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/decorate-methods/README.md"><code>src/zandronum/src/features/decorate-methods/</code></a>
 and <a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/acs-handles/README.md"><code>src/zandronum/src/features/acs-handles/</code></a>.</p>

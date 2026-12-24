@@ -42,6 +42,8 @@
 #include "cl_main.h"
 #include "computation/psprite_overlay_compute.h"
 #include "features/net-snapshot/entities.h"   // [Kaori-Chani] the local fire's own stamp
+#include "features/net-snapshot/capture.h"   // [Kaori-Chani] the weapon's entries, for its records
+#include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] a remote player's records
 #include "features/decorate-uzdoom/computation/weaponbuttons_compute.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
 #include "features/decorate-uzdoom/computation/weaponmove_compute.h"
@@ -380,6 +382,9 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 			break;
 		}
 		psp->state = state;
+		// [Kaori-Chani] features/net-snapshot: Ready's entry ends a remote player's raise.
+		if (position == ps_weapon && !nofunction)
+			zx::netsnapshot::NoteWeaponState (player, state);
 
 		if (state->sprite != SPR_FIXED)
 		{ // okay to change sprite and/or frame
@@ -429,6 +434,17 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 			if (psp == NULL)
 				break;
 
+			// [Kaori-Chani] features/net-snapshot: a jump the server told goes as DoJump takes one.
+			FState *const told = (psp->state != state) ? NULL :
+				zx::netsnapshot::TakeToldJump (player, position, state);
+			if (told != NULL)
+			{
+				P_SetPsprite (player, position, told);
+				psp = player->psprites.Find(position);
+				if (psp == NULL || psp->state == NULL)
+					break;
+			}
+
 			if (actionResult && !psp->state)
 			{
 				break;
@@ -441,6 +457,9 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 	// [overlay] An overlay whose state chain ended removes itself; reserved layers persist.
 	if (psp != NULL && psp->state == NULL && !P_IsReservedPSpriteLayer(position))
 		player->psprites.RemoveLayer(position);
+
+	// [Kaori-Chani] features/net-snapshot: a loop round to the same state still sends a record.
+	zx::netsnapshot::PSpriteEntered (player, position);
 }
 
 //---------------------------------------------------------------------------
@@ -511,6 +530,8 @@ void P_BringUpWeapon (player_t *player)
 	// presentation state that both ends run locally, with no SERVERCOMMANDS behind them.
 	// [MGOOOOOO] uzdoom@599fa7cfd1: cleared before the new weapon's state, so a flash its first frames start (a zero-tic raise into an A_GunFlash Ready) is kept.
 	P_SetPsprite(player, ps_flash, NULL);
+	// [Kaori-Chani] features/net-snapshot: a raise a remote player's record may end.
+	zx::netsnapshot::NoteWeaponRaise (player);
 	P_SetPsprite (player, ps_weapon, newstate);
 	// [rc4l] uzdoom@ee6e87d94: clear the weapon scratch counter when bringing a weapon up.
 	player->mo->SetExt(&ZxActorExt::weaponspecial, 0);
@@ -1789,7 +1810,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayTranslation)
 // the height of the intended target
 //
 
-angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget)
+angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget, int flags)
 {
 	static const int angdiff[15] = {
 		AUTOAIM_MINANGLE * -1, AUTOAIM_MINANGLE * 1, AUTOAIM_MINANGLE * -2, AUTOAIM_MINANGLE * 2,
@@ -1803,7 +1824,7 @@ angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget)
 	int endIndex = zacompatflags & ZACOMPATF_AUTOAIM ? 12 : 0; // [CK/TP] Our ending index depends on compatflags.
 
 	// [Spleen]
-	UNLAGGED_Reconcile( mo );
+	UNLAGGED_Reconcile( mo, !( flags & ALF_MISSILEAIM ));
 	UNLAGGED_AddReconciliationBlocker( );
 
 	// see which target is to be aimed at
@@ -1811,7 +1832,7 @@ angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget)
 	do
 	{
 		an = mo->angle + angdiff[i];
-		pitch = (angle_t)(P_AimLineAttack (mo, an, 16*64*FRACUNIT, &linetarget));
+		pitch = (angle_t)(P_AimLineAttack (mo, an, 16*64*FRACUNIT, &linetarget, 0, flags));
 
 		if (mo->player != NULL &&
 			level.IsFreelookAllowed() &&
@@ -1959,7 +1980,7 @@ static void P_TickPSpriteLayers (player_t *player, bool pawnOnly)
 	}
 }
 
-void P_MovePsprites (player_t *player)
+static void P_StepPsprites (player_t *player)
 {
 	// [RH] If you don't have a weapon, then the psprites should be NULL.
 	if (player->ReadyWeapon == NULL && (player->health > 0 || player->mo->DamageType != NAME_Fire))
@@ -1982,12 +2003,23 @@ void P_MovePsprites (player_t *player)
 		if (!zx::decorateuzdoom::ComputeReadsWeaponInput(player->health > 0, held != NULL, held != NULL && (held->WeaponFlags & WIF_NODEATHINPUT)))
 			return;
 		P_CheckWeaponSwitch (player);
-		if (player->WeaponState & (WF_WEAPONREADY | WF_WEAPONREADYALT))
+		// [Kaori-Chani] features/net-snapshot: a remote player's shots are its records' to start.
+		if ((player->WeaponState & (WF_WEAPONREADY | WF_WEAPONREADYALT)) &&
+			!zx::netsnapshot::RecordsFire (player))
 		{
 			P_CheckWeaponFire (player);
 		}
 		P_CheckWeaponButtons (player);
 	}
+}
+
+// [Kaori-Chani] features/net-snapshot: a remote player's weapon waits for its records, and goes on
+// by them after the other layers' step.
+void P_MovePsprites (player_t *player)
+{
+	zx::netsnapshot::TakeToldButtons (player);
+	P_StepPsprites (player);
+	zx::netsnapshot::SettlePsprites (player);
 }
 
 FArchive &operator<< (FArchive &arc, pspdef_t &def)

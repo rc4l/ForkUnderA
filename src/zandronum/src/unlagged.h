@@ -57,7 +57,18 @@
 
 void	UNLAGGED_Tick( void );
 int		UNLAGGED_Gametic( player_t *player );
-void	UNLAGGED_Reconcile( AActor *actor );
+// [Kaori-Chani] The tic this player's screen drew player number `other` on, or with none the rest,
+// in sixteenths; -1 for a client that tells none, whose shots rewind to UNLAGGED_Gametic's slot.
+int		UNLAGGED_DrawnTic( player_t *player, int other = -1 );
+// [Kaori-Chani] A level-3 shooter goes to the place the last frame before their command showed them
+// at, unless `ownPlace` is false, as for the aim of a missile, which leaves from their body; and a
+// client rewinds its own shots so, to trace what the server will.
+void	UNLAGGED_Reconcile( AActor *actor, bool ownPlace = true );
+// [Kaori-Chani] Notes a player's place as a move command of theirs is made or run, and returns how
+// many steps back the places noted reach; and forgets them, as where the player jumps elsewhere.
+int		UNLAGGED_NoteCommand( player_t *player );
+void	UNLAGGED_ForgetOwnPast( player_t *player );
+void	UNLAGGED_BodyPlaced( player_t *player );
 void	UNLAGGED_SwapSectorUnlaggedStatus( );
 void	UNLAGGED_Restore( AActor *actor );
 void	UNLAGGED_RecordPlayer( player_t *player );

@@ -68,7 +68,7 @@ node src/cli.mjs netplay --quit     # stops the set by its tokens
 - `netdiff` compares the map once and the actors against the server's history at the tic each client last
   heard of, leaving the client's own predicted pawn's position out. Settle movers before trusting a map diff.
 - `fua_unlagged_report [reset]` (server and client): each hitscan's target where unlagged rewound it on the
-  server, and where the shooter's own client held it.
+  server, and where the shooter's own client held it, its mirror at snapshot level 3.
 - `stats latency/` on a client: `packet_to_frame_ms` from a packet applied to the frame that drew it,
   `input_to_frame_ms` from input to the first frame after a tic carried it. `perfgate` and `abperf` run
   against any one instance of a set by `--port`; a server's tick is under `sim/`.

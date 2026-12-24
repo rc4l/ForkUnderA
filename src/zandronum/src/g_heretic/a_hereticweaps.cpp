@@ -217,8 +217,10 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireGoldWandPL2)
 	}
 
 	angle_t pitch = P_BulletSlope(self);
+	// [Kaori-Chani] The missiles leave from the body, the bullets from where it was shown.
+	const angle_t missilePitch = P_BulletSlope(self, NULL, ALF_MISSILEAIM);
 	velz = FixedMul (GetDefaultByName("GoldWandFX2")->Speed,
-		finetangent[FINEANGLES/4-((signed)pitch>>ANGLETOFINESHIFT)]);
+		finetangent[FINEANGLES/4-((signed)missilePitch>>ANGLETOFINESHIFT)]);
 	P_SpawnMissileAngle (self, PClass::FindClass("GoldWandFX2"), self->angle-(ANG45/8), velz, true); // [BB] Inform clients
 	P_SpawnMissileAngle (self, PClass::FindClass("GoldWandFX2"), self->angle+(ANG45/8), velz, true); // [BB] Inform clients
 	angle = self->angle-(ANG45/8);

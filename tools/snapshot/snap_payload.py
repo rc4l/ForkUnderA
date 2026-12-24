@@ -80,8 +80,10 @@ EVBYTES_PSPRITE = 8
 EVBYTES_LOCAL = 31
 EVBYTES_BRANCHAGED = 12
 EVBYTES_BRANCHHEAD = 15
+EVBYTES_PSPRITEHELD = 9
+EVBYTES_PSPRITEJUMPED = 10
 EVBYTES = {0: EVBYTES_BRANCH, 1: EVBYTES_PSPRITE, 2: EVBYTES_LOCAL, 3: EVBYTES_BRANCHAGED,
-           4: EVBYTES_BRANCHHEAD}
+           4: EVBYTES_BRANCHHEAD, 5: EVBYTES_PSPRITEHELD, 6: EVBYTES_PSPRITEJUMPED}
 # The positioned event types, which take a byte more an axis on a wide one; a late branch
 # carries its age after its tic (v43).
 # [Kaori-Chani] One past its chain's head carries the head's qstate and age last (v45).
@@ -213,7 +215,7 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 47
+WIRE_VERSION = 49
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
@@ -238,7 +240,11 @@ GEN_BYTES = 1
 # [Kaori-Chani] v44 counts an enter's spawn age from its spawn's own tic, in v43's layout.
 # [Kaori-Chani] v45 adds a dying actor's chain head, a mask bit and an event type, unset before.
 # [Kaori-Chani] v46 puts an occupant's generation after each net id an enter or TARGET carries.
-WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47)
+# [Kaori-Chani] v48 adds the level's freeze, a self-describing event type.
+# [Kaori-Chani] v49 adds a psprite record with an attack button down, and one of a player whose
+# weapon has jumped, an event type each.
+WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+                 48, 49)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -246,6 +252,10 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 33:
+        return 49
+    if ver >= 32:
+        return 48
     if ver >= 31:
         return 47
     if ver >= 30:
@@ -870,7 +880,9 @@ def verify_header(path, csnap_read=None):
             bad.append('  %s: header %s, decoder %d' % (nm, got, want))
 
     for nm, want in (('BRANCH', EVBYTES_BRANCH), ('PSPRITE', EVBYTES_PSPRITE),
-                     ('LOCAL', EVBYTES_LOCAL), ('BRANCHHEAD', EVBYTES_BRANCHHEAD)):
+                     ('LOCAL', EVBYTES_LOCAL), ('BRANCHHEAD', EVBYTES_BRANCHHEAD),
+                     ('PSPRITEHELD', EVBYTES_PSPRITEHELD),
+                     ('PSPRITEJUMPED', EVBYTES_PSPRITEJUMPED)):
         m = re.search(r'#define SNAP_EVBYTES_' + nm + r'\s+(\d+)', src)
         if m is None:
             bad.append('  EVBYTES_%s: not in header' % nm)

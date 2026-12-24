@@ -40,6 +40,7 @@ enum
 };
 
 class AActor;
+class player_t;
 struct FState;
 struct PClass;
 class FRandom;
@@ -328,6 +329,21 @@ bool DetouredThisTic(unsigned int id, WORD &qstate);
 // SNAPEV_TELEPORT event.
 bool TeleportedThisTic(unsigned int id);
 
+// [Kaori-Chani] DThinker::RunThinkers ahead of the monsters' and missiles' list, once the players
+// and powerups have set the level's freeze: a server notes whether this tic is frozen for them.
+void NoteFreezeTic();
+struct SnapFreezeHist;
+// [Kaori-Chani] The tics noted, whose records the per-client pass sends as SNAPEV_FREEZE, and
+// whether this id's actor moves through a freeze, as the last capture saw it.
+const SnapFreezeHist& ServerFreeze();
+bool FreezeExempted(unsigned int id);
+
+// [Kaori-Chani] Where a player stood at a tic given in sixteenths, by the snapshots' own places,
+// false where none is held; and a player's places dropped, as they are where one spawns.
+struct SnapPastPlace;
+bool PlayerPastAt(int player, int tic16, SnapPastPlace &out);
+void ForgetPlayerPast(int player);
+
 }} // namespace zx::netsnapshot
 
 // Declared only, for units without info.h or dobjtype.h; PClass is a struct, or
@@ -360,6 +376,8 @@ unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 // [Doruk-Aksoy] Also true for an action that marks only the client's world or look (A_SprayDecal, A_SpriteOffset, A_SetView*), which a mirror runs the same way.
 // [Doruk-Aksoy] And for A_ClientsideACSExecute unless bScripts is false, as each client's own player code already runs a remote player's weapon frames.
 bool IsSpawnerState(const FState *pState, bool bScripts = true);
+// [Kaori-Chani] Whether a weapon's frame runs A_Raise or A_Lower, alone or in a { } block.
+bool IsWeaponMoveState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's one action is A_ClientsideACSExecute, whose arguments a legacy client's copy evaluated too, a special or CallACS among them.
 bool IsClientScriptState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's one action is A_CheckSightOrRange or A_CheckRange, which a 3.3 client ran on its own copy.
@@ -451,6 +469,19 @@ void NoteAppearDecision(WORD classId, int reason);
 // This tic's psprite state for every player slot (MAXPLAYERS, by player
 // number), weaponClass 0 for a slot with no player, pawn or weapon.
 const SnapPSpriteState * PSpriteCapture();
+
+// [Kaori-Chani] P_SetPsprite's call as a layer comes to rest: counts the weapon's entries of a
+// state it doesn't loop on by itself, as a loop round to the same state would show no change.
+void PSpriteEntered(const player_t *player, int position);
+// [Kaori-Chani] That count for a player, a client's made by its copy of the weapon and set to its
+// record's, and the tics a layer stays on a state.
+BYTE & PSpriteEntries(unsigned int player);
+int PSpriteStay(const FState *state, int position);
+
+// [Kaori-Chani] A jump of a player's weapon or flash that a client can't take itself: its number
+// and both states as a record names them, false where no records go or a state has no name.
+bool WeaponJumpTold(unsigned int player, FState *from, FState *to, WORD & qfrom, WORD & qto,
+	BYTE & number);
 
 // The reserved entity id for a player number, or 0, by IDList's rule (3.1).
 WORD PlayerReservedId(unsigned int playernum);

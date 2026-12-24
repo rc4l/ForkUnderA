@@ -2154,6 +2154,37 @@ TEST(SnapshotFormat, ATeleportEventRoundTripsBehindItsLengthByte)
 		EXPECT_FALSE(ReadTeleport(body + 1, len, tic)) << "read " << len << " bytes";
 }
 
+// [Kaori-Chani] A freeze writes its length byte, tic and bits, is handed over as a known
+// self-describing type, and a short payload reads false.
+TEST(SnapshotFormat, AFreezeEventRoundTripsBehindItsLengthByte)
+{
+	const BYTE canary = 0xAA;
+	BYTE buf[SNAP_MAX_EVENT_BYTES + 8];
+	memset(buf, canary, sizeof(buf));
+
+	const unsigned int n = WriteFreezeBody(buf, 0x1BEEF, 0x80F00001u);
+	EXPECT_EQ(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_FREEZE, n);
+	for (unsigned int i = n; i < (unsigned int)sizeof(buf); ++i)
+		ASSERT_EQ(canary, buf[i]) << "byte " << i << " past the reported length " << n;
+	EXPECT_EQ(SNAPGRP_EVENT | SNAPEV_FREEZE, (int)buf[0]);
+
+	const BYTE* body = buf + SNAP_EVENT_MASK_BYTES;
+	unsigned int recBytes = 0;
+	bool bSkip = true;
+	EXPECT_EQ(SNAPEVLEN_OK, EventRecordBytes(FORMATTEST_NARROW, SNAPEV_FREEZE, body,
+		SNAP_EVBYTES_FREEZE, recBytes, bSkip));
+	EXPECT_EQ((unsigned int)SNAP_EVBYTES_FREEZE, recBytes);
+	EXPECT_FALSE(bSkip) << "a known self-describing type is handed over";
+
+	WORD tic = 0;
+	DWORD bits = 0;
+	ASSERT_TRUE(ReadFreeze(body + 1, body[0], tic, bits));
+	EXPECT_EQ((WORD)0xBEEF, tic);
+	EXPECT_EQ((DWORD)0x80F00001u, bits);
+	for (unsigned int len = 0; len < SNAP_EVBYTES_FREEZE - 1; ++len)
+		EXPECT_FALSE(ReadFreeze(body + 1, len, tic, bits)) << "read " << len << " bytes";
+}
+
 // [Kaori-Chani] Both forms, a gap of each width, and the backwards step of the unsorted prefix,
 // which decodes only because the gap is taken mod 2^16.
 TEST(SnapshotFormat, TheEntityIdCodecRoundTrips)
@@ -2819,13 +2850,107 @@ TEST(SnapshotFormat, ThePSpriteBodyRoundTripsBothLayers)
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 2 + (2 + 1) * 2), n);
 	EXPECT_EQ((BYTE)(SNAPGRP_EVENT | SNAPEV_PSPRITE), body[0]) << "the mask leads the body";
 
-	ReadPSprite(body + SNAP_EVENT_MASK_BYTES, b);
+	ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
 	EXPECT_EQ(a.weaponClass, b.weaponClass);
 	for (unsigned int L = 0; L < 2; ++L)
 	{
 		EXPECT_EQ(a.qstate[L], b.qstate[L]) << "layer " << L;
 		EXPECT_EQ(a.qtics[L], b.qtics[L]) << "layer " << L;
 	}
+	EXPECT_EQ(0, (int)b.buttons) << "no buttons follow";
+	EXPECT_EQ(0, (int)b.entries) << "nor the entries";
+	EXPECT_EQ(0, (int)b.counted) << "and the reader can tell";
+	EXPECT_EQ(0, (int)b.jumps);
+	EXPECT_EQ((unsigned int)SNAP_EVBYTES_PSPRITE, EventBytes(FORMATTEST_NARROW, body[0]));
+	EXPECT_TRUE(EventIsPSprite(body[0]));
+}
+
+// [Kaori-Chani] A record with an attack button down takes the longer type, the buttons and the low
+// six bits of the entry count last, a bit that is neither button never travelling as one.
+TEST(SnapshotFormat, APSpriteRecordCarriesTheAttackButtonsHeld)
+{
+	for (int held = 1; held <= 255; ++held)
+	{
+		SnapPSpriteState a, b;
+		memset(&a, 0, sizeof(a));
+		memset(&b, 0xEE, sizeof(b));
+		a.weaponClass = 77;
+		a.qstate[0] = 5;	a.qtics[0] = 4;
+		a.qstate[1] = 9;	a.qtics[1] = 3;
+		a.buttons = (BYTE)held;
+		a.entries = (BYTE)(255 - held);
+
+		const int want = held & (SNAP_PSPR_ATTACK | SNAP_PSPR_ALTATTACK);
+		BYTE body[SNAP_MAX_EVENT_BYTES];
+		const unsigned int n = WritePSpriteBody(body, a);
+		EXPECT_EQ(SNAPGRP_EVENT | (want ? SNAPEV_PSPRITEHELD : SNAPEV_PSPRITE), (int)body[0]);
+		EXPECT_EQ(SNAP_EVENT_MASK_BYTES + EventBytes(FORMATTEST_NARROW, body[0]), n);
+		EXPECT_TRUE(EventIsPSprite(body[0]));
+		body[n] = 0xFF;
+		ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
+		EXPECT_EQ(want, (int)b.buttons) << "held " << held;
+		EXPECT_EQ(want ? ((255 - held) % SNAP_PSPR_ENTRIES) : 0, (int)b.entries) << "held " << held;
+		EXPECT_EQ(want ? 1 : 0, (int)b.counted);
+		EXPECT_EQ(0, (int)b.jumps) << "a layer that never jumped says nothing of it";
+		EXPECT_EQ(a.qstate[1], b.qstate[1]);
+		EXPECT_EQ(a.qtics[1], b.qtics[1]);
+	}
+	EXPECT_FALSE(EventIsPSprite(SNAPEV_LOCAL));
+	EXPECT_FALSE(EventIsPSprite(SNAPEV_BRANCHHEAD));
+}
+
+// [Kaori-Chani] A player whose weapon has jumped tells the last jump's number in every record, with
+// the count and whatever is held, until the number wraps to none.
+TEST(SnapshotFormat, APSpriteRecordCarriesTheLastJumpsNumber)
+{
+	for (int jumps = 0; jumps <= 255; ++jumps)
+	{
+		SnapPSpriteState a, b;
+		memset(&a, 0, sizeof(a));
+		memset(&b, 0xEE, sizeof(b));
+		a.weaponClass = 77;
+		a.qstate[1] = 9;	a.qtics[1] = 3;
+		a.buttons = (BYTE)(jumps % 4);
+		a.entries = 70;
+		a.jumps = (BYTE)jumps;
+
+		BYTE body[SNAP_MAX_EVENT_BYTES];
+		const unsigned int n = WritePSpriteBody(body, a);
+		EXPECT_EQ(SNAPGRP_EVENT | (jumps ? SNAPEV_PSPRITEJUMPED : SNAPEV_PSPRITE), (int)body[0]);
+		EXPECT_EQ(SNAP_EVENT_MASK_BYTES + EventBytes(FORMATTEST_NARROW, body[0]), n);
+		EXPECT_TRUE(EventIsPSprite(body[0]));
+		body[n] = 0xFF;
+		ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
+		EXPECT_EQ(jumps, (int)b.jumps);
+		EXPECT_EQ(jumps % 4, (int)b.buttons) << "jump " << jumps;
+		EXPECT_EQ(jumps ? 1 : 0, (int)b.counted);
+		EXPECT_EQ(jumps ? 6 : 0, (int)b.entries);
+		EXPECT_EQ(a.qtics[1], b.qtics[1]);
+	}
+}
+
+// [Kaori-Chani] A record goes for a weapon, a state, a button, a jump or a state entered again,
+// never for a state's tics alone.
+TEST(SnapshotFormat, APSpriteRecordMovesOnWhatItNamesNotItsTics)
+{
+	SnapPSpriteState a, b;
+	memset(&a, 0, sizeof(a));
+	b = a;
+	EXPECT_FALSE(PSpriteMoved(a, b));
+	b.qtics[0] = 3;	b.qtics[1] = 8;
+	EXPECT_FALSE(PSpriteMoved(a, b)) << "tics alone";
+	b = a;	b.weaponClass = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "the weapon";
+	b = a;	b.qstate[0] = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "the weapon's state";
+	b = a;	b.qstate[1] = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "the flash's state";
+	b = a;	b.buttons = SNAP_PSPR_ALTATTACK;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "a button";
+	b = a;	b.entries = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "a loop round to the same state";
+	b = a;	b.jumps = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "a jump back to a state it loops on";
 }
 
 // [Kaori-Chani] The property event: only what a script changed travels, so each flag is read

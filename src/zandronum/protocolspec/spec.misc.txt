@@ -599,3 +599,16 @@ Command FuaSetViewFog
 	Long scale
 	Long speed
 EndCommand
+
+# [Kaori-Chani] features/net-snapshot: a jump of a player's weapon or flash (position 1), which a
+# client can't take itself, its states as a psprite record names them and its number, which the
+# record that includes it carries too; its id is appended last.
+Command FuaPlayerWeaponJump
+	ExtendedCommand
+	Player player
+	Class weapon
+	Short fromState
+	Short toState
+	Byte position
+	Byte number
+EndCommand

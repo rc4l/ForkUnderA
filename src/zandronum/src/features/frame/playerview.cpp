@@ -4,6 +4,7 @@
 #include "features/frame/playerview.h"
 #include "features/frame/computation/frameclock_compute.h"
 #include "features/gamecopy/players.h"   // [rc4l] the camera a view is set up from
+#include "features/gamecopy/gamecopy.h"	// [Kaori-Chani] NoteShownPlayers
 #include "features/frame/standaloneframe.h"
 #include "features/frame/viewtrace.h"
 
@@ -73,6 +74,7 @@ void BeginPlayerFrame(int player)
 	else r_TicFrac = I_GetTimeFrac(&r_FrameTime);
 	// [Doruk-Aksoy] A pinned fraction, so two launches draw one paused moment at the same point of its tic.
 	r_TicFrac = fixed_t::FromRaw(ComputePinnedTicFrac(fua_debug_ticfrac, r_TicFrac.Raw()));
+	zx::gamecopy::NoteShownPlayers(r_TicFrac);
 	r_frameSerial++;
 	gl_frameMS = (long)FrameClock(I_MSTime());
 	// [rc4l] Camera textures the last frame used, each drawn from the render copy's record of its viewpoint.

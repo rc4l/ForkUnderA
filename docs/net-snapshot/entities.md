@@ -88,7 +88,8 @@ The event applier handles the five types:
   would defeat the sink's ordering guard. Branch events take the newest tic instead, as the epoch of
   their 16-bit field.
 - **Psprite**: to the psprite sink, for a present ghost, with the record's age: how far the newest
-  frame is past the one being applied, as the record is its frame's own capture.
+  frame is past the one being applied, as the record is its frame's own capture. `HeardGameTic` is
+  whether a tic's frame came, so a tic with no record can be told from a frame lost.
 - **Properties**: to the property sink, for a present ghost; a body that does not hold what its
   flags claimed is refused and counted (`PropsEventStats`). The payload is whole rather than a diff,
   so a client that missed one never holds half a set ([format.md](format.md)).
@@ -103,7 +104,8 @@ Each sink and lookup is an installer hook that returns the one it replaces:
 - `SetMoverSink`: installed by `movers.cpp` (`MoverInstallSinks`).
 - `SetLocalSink`: installed by `localpred.cpp`.
 - `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`, `SetAnimatesLookup`, `SetLawGravity` (the
-  server's gravity law, `LawAt`), `SetRiddenLookup` (whether something rides a net id's actor):
+  server's gravity law, `LawAt`), `SetRiddenLookup` (whether something rides a net id's actor),
+  `SetFreezeExemptLookup` (whether that actor moves through a time freeze):
   installed by `ghostactor.cpp`. A `SNAPEV_DETOUR` reaches its sink only for a mirror running the
   state machine, as a branch does, dated a tic before its stamp (`ComputeDetourTic`) as a props set is.
 - `csnap_replay.cpp` clears the sinks for a replay, installs its own animates lookup, and installs
@@ -139,9 +141,18 @@ its enter arrived. The exits, in order:
    one sample cannot have a velocity; one whose last two positions differ froze mid-stride, which
    the census counts apart.
 
+**A time freezer's tics are no part of an age.** `SNAPEV_FREEZE` tells which tics one held
+(`ClientFreeze`), and a position's and a record's dates move on by those since (`clent_ThawedFrom`,
+`ComputeFreezeAgeMS`), the one in progress by its share, so a missile hangs where the server's does
+and its cap doesn't run out meanwhile; the gravity law's velocity and the measured acceleration
+count the tics that ran, and so does `GhostPathAt` past the newest position. The server's
+suppression leaves the same tics out ([clienttrack.md](clienttrack.md)). What the lookup calls
+exempt moves on through it.
+
 The pose carries what the mirror needs beyond position: the path an extrapolation took (for the wall
 sweep), the age in tics since the newest record (`ageTics`) and since appearance was last carried
-(`appearAgeTics`), and the tic gap between the last two positions.
+(`appearAgeTics`), since the capture that carried it (`appearToldTics`), and the tic gap between the
+last two positions.
 
 The sampler is `sample_compute`, a pure unit. `clent_SampleInner` gathers the ghost's ring and
 fields, its dated ages and the frame's shared inputs (`SnapSampleGhost`, `SnapSampleContext`), calls
@@ -204,8 +215,8 @@ configuration line (`ReportCvars`) for the next payload.
 - `SnapGhostSample`: one sample with its arrival time, frame and game tic, and separate clocks for
   when position (`posTic`, `posMS`) and appearance (`appearTic`) were last carried, the
   appearance's back-dated by its record's age (v42) or a late branch event's (v43), whose
-  position stays at its tic; `SnapGhost`'s `spawnTic` is its enter's
-  game tic less the spawn age.
+  position stays at its tic, and `appearToldTic` the capture's own; `SnapGhost`'s `spawnTic` is
+  its enter's game tic less the spawn age.
 - `SnapGhostPose`: the sampler's output, including whether its ages were dated by the clock model,
   which the smoothing census reads, and the last teleport told: whether the newest position
   reached it, and whether the step into that position crossed it.
@@ -222,6 +233,9 @@ The table and the stream:
 - `ApplyDelta`, `SetStreamVersion`, `SetDatagramGapBehind`: above.
 - `ApplyingServerTic`, `StreamEpoch`: the payload being applied, and the counter bumped wherever
   frame numbering restarts, for a sink ordering its own records.
+- `ClientFreeze`: the tics a time freezer held, as the records told them, emptied with the table.
+- `ClientPlayerPast`: where a player stood at each snapshot applied, noted for every present player
+  after each payload of the newest tic, so a record withheld for want of room reads as standing.
 - `NewestGameTic`, `ExportBaseline`: the newest game tic, and every present ghost as an enter block
   for a recording's baseline.
 - `PresentIds`: the present ids and the newest frame applied, for the presence log
@@ -312,7 +326,7 @@ Sampling and the clock:
   the trusted model's tic with its arrivals' spread for the looks tic.
 
 Installer hooks: `SetMoverSink`, `SetLocalSink`, `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`,
-`SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, above.
+`SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, `SetFreezeExemptLookup`, above.
 
 Report readings (each feeds a `[snap]` line or the replay's):
 - `ClientEventStats`, `EventAgeStats`, `EventCarryStats`, `ClientEventStatsReset`: events applied,
@@ -363,6 +377,7 @@ The clock model (`computation/clock_compute.h`):
   `ComputeClockTicAt`, `ComputeClockFitTicAt`: readings of the model.
 - `ComputeClockDate`, `ComputeAgeSource`: a tic's date on the fit, and what dates a sample's ages
   (`SNAP_AGE_UNTRUSTED`, `SNAP_AGE_JITTERY`, `SNAP_AGE_MODEL`).
+- `ComputeHeardTics`, `ComputeWasHeard`: the last 64 game tics whose frames came, a bit each.
 - `ComputeEventAge`, `ComputeEventAgeBucket`: a branch event's age, the newest frame's game tic
   less the event's, and its bucket in `[snap] event age`.
 - `ComputeEventBeforeOccupant`: whether an event's date falls before its ghost's occupancy, by a

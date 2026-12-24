@@ -72,8 +72,8 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
   savegame round trip; keys DECORATE writes read in ACS in other letter case and the other way round, one of
   them kept through the savegame.
 - `fuactl scenarios netacsactordata` also reads DECORATE's writes on each machine: a plain actor's state writes on
-  the server alone, a `+CLIENTSIDEONLY` actor's on its client, and the player's own weapon on the server and the
-  player's client, not the observer.
+  the server alone, a `+CLIENTSIDEONLY` actor's on its client, and a player's weapon on the server and every
+  client, an observer's too.
 - `fuactl scenarios netacsactordata`: the first step as CLIENTSIDE copies on the player's client and an
   observer, then on the server, each machine with its own store; a value only the server sets never reaches a
   client or a late joiner, and a barrel the server removes takes each client's values along
