@@ -689,7 +689,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not
-    just left, at level 3 with snapshot traffic flowing (`fua_csnap_ghosts`), so a mirror may
+    just left, at level 3 with snapshot traffic flowing (`GhostsOn`), so a mirror may
     still enter for it, `ACSScriptExecute` and `ACSSendString` hand `DeferUntilMirror` a copy of
     themselves and return, and the copy runs later with the actor as activator. Anywhere else
     a call runs at once, as before. `SetPlayerCamera` waits the same way for its camera, so a
@@ -711,7 +711,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
       the tic's end scan, so a script that changed a sector or spawned something there would
       land after the scan the copy is taken from.
     - **Bounds** (`earlycall_compute`): 64 calls waiting; a call runs with no activator, as
-      before, once its id left (`LeftWithin`), once snapshot traffic stops (`fua_csnap_ghosts`
+      before, once its id left (`LeftWithin`), once snapshot traffic stops (`GhostsOn`
       off, when no mirror can enter and no frame counts), or once 35 client tics **and** 35
       applied stream frames have passed, both, so neither a stalled renderer nor a burst of tics
       expires it.

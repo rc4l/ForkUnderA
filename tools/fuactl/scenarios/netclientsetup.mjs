@@ -15,7 +15,7 @@ import * as cap from "../src/capture.mjs";
 
 // [Doruk-Aksoy] PCD_ACTIVATORTID, which acs.mjs does not name.
 const ACTIVATORTID = 248;
-export const WAIT_TICS = 70, DROP_TRIES = 5;
+export const WAIT_TICS = 70;
 const SETUP = 'TNT1 A 0 A_ClientsideACSExecute("ZxSetupLog")';
 
 // [Doruk-Aksoy] Each actor by its tid: placed on the map, or spawned by script 1 at (x, y); `runs` is whether its ClientSetup logs, `moved` takes it past its spawn the tic it spawns.
@@ -202,35 +202,28 @@ export async function judgeNetplay(set, label) {
   faults.push(...setupFaults("the server after the reconnect", newTids(set.server.inst, after[0]), setupWant(0, 0, 0)));
   set.clients.forEach((m, i) => faults.push(...setupFaults(`the ${m.role}'s client after the reconnect`, newTids(m.inst, after[i + 1]),
     m === player ? setupWant(1, 0) : setupWant(0))));
-  // [Doruk-Aksoy] The observer drops every mirror (fua_csnap_ghosts 0), the next snapshot remakes them, and each remade copy runs it once more; nobody else runs it.
+  // [Doruk-Aksoy] The observer drops every mirror once (fua_csnap_remake), its next ghost frame remakes each from what it was told, and each remade copy runs it once more; nobody else runs it.
   const observer = set.clients.find((m) => m !== player);
-  // [Doruk-Aksoy] Where the props check stops: fua_csnap_ghosts 0 drops mirrors behind the server's back, so it never sends their props again.
-  let propsUpTo = members.map(() => Infinity);
+  const dropped = members.map((m) => readEngineLog(m.inst).length);
   if (observer) {
-    const dropped = members.map((m) => readEngineLog(m.inst).length);
-    propsUpTo = dropped;
-    const at = members.indexOf(observer);
-    // [Doruk-Aksoy] Packets held a few tics (fua_net_fakeloss 100) so no snapshot turns the cvar back on before the client's mirror pass clears them; retried should one slip through.
-    for (let tries = 0; tries < DROP_TRIES && newTids(observer.inst, dropped[at]).length === 0; tries++) {
-      await cap.exec(observer.c, "fua_net_fakeloss 100; fua_csnap_ghosts 0", { quietMs: 100 });
-      await cap.waitTics(observer.c, 5);
-      await cap.exec(observer.c, "fua_net_fakeloss 0", { quietMs: 100 });
-      await cap.waitTics(sc, WAIT_TICS);
-      for (const m of set.clients) await cap.waitTics(m.c, 20);
-    }
-    if (!/is "?(1|true)"?/i.test(await cap.exec(observer.c, "fua_csnap_ghosts", { quietMs: 300 }))) faults.push("the observer's mirrors never came back after fua_csnap_ghosts 0");
+    const reply = await cap.exec(observer.c, "fua_csnap_remake", { quietMs: 100 });
+    if (!/mirrors dropped/.test(reply)) faults.push(`the observer's fua_csnap_remake dropped nothing ("${reply.trim()}")`);
+    await cap.waitTics(sc, WAIT_TICS);
+    for (const m of set.clients) await cap.waitTics(m.c, 20);
     members.forEach((m, i) => faults.push(...setupFaults(`${m === set.server ? "the server" : `the ${m.role}'s client`} after the observer's mirrors were remade`,
       newTids(m.inst, dropped[i]), m === observer ? setupWant(1, 0) : setupWant(0, 0, m === set.server ? 0 : undefined))));
   }
-  // [Doruk-Aksoy] Every client copy's run before the drop read the server's user variable and arg later; what it read at once is reported, as props come after the first record.
+  // [Doruk-Aksoy] Every client copy's run read the server's user variable and arg later, and a remade one at once too, from the props its client held; a new one's first read is reported.
   faults.push(...propsFaults("the server", propsLines(readEngineLog(set.server.inst)), { none: true }));
   const firsts = [];
   for (const m of set.clients) {
-    const lines = propsLines(readEngineLog(m.inst).slice(0, propsUpTo[members.indexOf(m)]));
+    const text = readEngineLog(m.inst), at = members.indexOf(m);
+    const lines = propsLines(text);
     faults.push(...propsFaults(`the ${m.role}'s client`, lines));
-    firsts.push(...lines.filter((l) => l[0] === "first").map((l) => `${l[1]}/${l[2]}`));
+    if (m === observer) faults.push(...propsFaults("the observer's remade copy", propsLines(text.slice(dropped[at])), { atOnce: true }));
+    firsts.push(...propsLines(text.slice(0, dropped[at])).filter((l) => l[0] === "first").map((l) => `${l[1]}/${l[2]}`));
   }
-  return result(label, faults, `each client ran every labelled actor's ClientSetup once with its tid, the server none; a rejoined client and remade mirrors once more for each copy made again; the glow class inert; props read later ${PROPS.userV}/${PROPS.arg0}, at once ${[...new Set(firsts)].join(", ")}`);
+  return result(label, faults, `each client ran every labelled actor's ClientSetup once with its tid, the server none; a rejoined client and remade mirrors once more for each copy made again; the glow class inert; props read later ${PROPS.userV}/${PROPS.arg0}, at once ${[...new Set(firsts)].join(", ")} new and ${PROPS.userV}/${PROPS.arg0} remade`);
 }
 
 export const CONFIGS = onSnapshots([
