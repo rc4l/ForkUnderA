@@ -278,7 +278,7 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 	const float heightNow = liftsNow ? FIXED2FLOAT(plane.Zat0()) + flat.dz : 0.f;
 	bool lifted = false;
 	FlatChange change = ComputeFlatChangeLifted(slot->stamped && slot->range.count > 0, slot->stamp, now, slot->scrolled,
-		slot->lifts && liftsNow && fua_mesh_liftflats, lifted);
+		slot->lifts && liftsNow && fua_mesh_liftflats, slot->lifts && ComputeLiftAway(g_lifts, slot->liftSlot), lifted);
 	const long long bakedD = slot->stamp.pd;
 	if (lifted)
 	{

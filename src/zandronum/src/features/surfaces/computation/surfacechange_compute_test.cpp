@@ -112,6 +112,16 @@ TEST(SurfaceChange, AScrolledTextureIsRepaintedInPlace)
 	EXPECT_EQ(kSurfaceRepaint, ComputeSurfaceChange(Wall(), down));
 }
 
+// [Doruk-Aksoy] A wall that takes its lift entry in a bake that moved none of its vertices is repainted, so its record names the entry the shader lifts it by.
+TEST(SurfaceChange, ASurfaceThatTookALiftEntryIsRepainted)
+{
+	SurfaceKey lifted = Wall(); lifted.liftSlot = 7;
+	EXPECT_EQ(kSurfaceRepaint, ComputeSurfaceChange(Wall(), lifted));
+	EXPECT_EQ(kSurfaceRepaint, ComputeSurfaceChange(lifted, Wall()));
+	EXPECT_EQ(kSurfaceUnchanged, ComputeSurfaceChange(lifted, lifted));
+	EXPECT_EQ((unsigned)kRepaintLift, ComputeRepaintCauses(Wall(), lifted));
+}
+
 // [rc4l] The normal decides which dynamic lights reach a surface (MeshPiece::normX), so a slope that turns without moving must be repainted or it lights from the wrong side.
 TEST(SurfaceChange, ANormalThatTurnedIsRepainted)
 {
