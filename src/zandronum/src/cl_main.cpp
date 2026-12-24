@@ -3662,6 +3662,7 @@ sector_t *CLIENT_FindSectorByID( ULONG ulID )
 		return ( NULL );
 
 	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] the spec's commands that name one write it, all but a sector's sounds
+	sectors[ulID].NoteChanged( );   // [Doruk-Aksoy] features/gamecopy: so a client's fill compares it, a sound's lookup costing one compare
 	return ( &sectors[ulID] );
 }
 
@@ -3673,6 +3674,7 @@ line_t *CLIENT_FindLineByID( ULONG lineID )
 		return ( NULL );
 
 	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] the spec's commands that name one write it, all but a sector's sounds
+	lines[lineID].NoteChanged( );   // [Doruk-Aksoy] features/gamecopy: so a client's fill compares it
 	return ( &lines[lineID] );
 }
 

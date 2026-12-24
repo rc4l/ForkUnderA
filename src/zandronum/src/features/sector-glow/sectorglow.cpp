@@ -39,6 +39,7 @@ void SetSectorGlow(int tag, int pos, unsigned color, float height)
 	{
 		sectors[s].planes[pos].GlowColor = color;
 		sectors[s].planes[pos].GlowHeight = height;
+		sectors[s].NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 		sectors[s].fua_dirty++;	// [Doruk-Aksoy] the wall caches re-bake its walls' glow
 		zx::netreplication::TouchSector(s);
 	}

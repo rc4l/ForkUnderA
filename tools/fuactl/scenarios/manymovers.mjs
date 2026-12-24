@@ -83,14 +83,14 @@ export function judgeManyMovers(label, { lifted, rebuilt, wallsLifted, wallsRebu
   return { line: `PASS ${label}: ${lifted.toFixed(1)} floors and ${wallsLifted.toFixed(1)} walls lifted a frame, ${rebuilt.toFixed(2)} and ${wallsRebuilt.toFixed(1)} baked again, the frames paused ${frames}`, failed: 0 };
 }
 
-// [Doruk-Aksoy] Paused a few tics on, again and again, until pause holds, then the frame lifted, settled and baked again where it stands, each against the last.
-async function pausedFrames(c, pause, outDir) {
+// [Doruk-Aksoy] Paused a few tics on, again and again, until pause holds for sector's state, then the frame lifted, settled and baked again where it stands, each against the last.
+async function pausedFrames(c, pause, sector, outDir) {
   // [Doruk-Aksoy] Lifted walls kept lifted while paused, so the first picture is the lift's and not the settle's.
   await cap.exec(c, "fua_mesh_settle 0");
   let state = null, held = false;
   for (let tries = 0; tries < 80; tries++) {
     await c.rpc("sim.pause", {}).catch(() => {});
-    state = (await c.rpc("world.sectorstate", { first: PLATFORM_SECTOR, count: 1 }).catch(() => null))?.sectors?.[0] ?? null;
+    state = (await c.rpc("world.sectorstate", { first: sector, count: 1 }).catch(() => null))?.sectors?.[0] ?? null;
     held = pause.holds(state);
     if (held) break;
     await c.rpc("sim.resume", {}).catch(() => {});
@@ -112,24 +112,29 @@ async function pausedFrames(c, pause, outDir) {
   return { name: pause.name, state, held, diff, settledDiff };
 }
 
-export async function judgeLaunch(c, inst, label) {
-  await c.rpc("player.setpos", VANTAGE);
+// [Doruk-Aksoy] A movers map's run from vantage: its counters over 240 frames of moving sectors, then each of pauses held on sector's state and pictured, prefix naming the capture folder.
+export async function judgeMovers(c, label, { vantage, sector, pauses: list, prefix }) {
+  await c.rpc("player.setpos", vantage);
   await cap.exec(c, "vid_maxfps 60");
   await cap.exec(c, `puke ${START_SCRIPT}`);
-  // [Doruk-Aksoy] Long enough for the stats window's 240 frames to be frames of moving platforms.
+  // [Doruk-Aksoy] Long enough for the stats window's 240 frames to be frames of moving sectors.
   await cap.sleep(5000);
   const rows = [];
   for (const name of ["mesh/flats_lifted", "mesh/flats_rebuilt", "mesh/walls_lifted", "mesh/walls_rebuilt"])
     rows.push(...parseConsoleJson(await cap.exec(c, `fua_stats json ${name}`, cap.SLOW_COMMAND)));
-  const outDir = tempDir("manymovers-");
+  const outDir = tempDir(prefix);
   // [Doruk-Aksoy] Whole tics from here on, so the last frame before the ceilings got home left their entries a whole step off and not by however far it interpolated.
   await cap.exec(c, "cl_capfps 1");
   await cap.waitTics(c, 2 * CEILING_TRAVEL);
   const pauses = [];
-  for (const pause of PAUSES) pauses.push(await pausedFrames(c, pause, outDir));
+  for (const pause of list) pauses.push(await pausedFrames(c, pause, sector, outDir));
   await cap.exec(c, "cl_capfps 0");
   return judgeManyMovers(label, { lifted: meanOf(rows, "mesh/flats_lifted"), rebuilt: meanOf(rows, "mesh/flats_rebuilt"),
     wallsLifted: meanOf(rows, "mesh/walls_lifted"), wallsRebuilt: meanOf(rows, "mesh/walls_rebuilt"), pauses });
+}
+
+export async function judgeLaunch(c, inst, label) {
+  return judgeMovers(c, label, { vantage: VANTAGE, sector: PLATFORM_SECTOR, pauses: PAUSES, prefix: "manymovers-" });
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "manymovers", wad: buildManyMoversWad(), maps: ["MAP01"], sides: [{ name: "vk" }], judgeLaunch }), compareEachLaunch);
