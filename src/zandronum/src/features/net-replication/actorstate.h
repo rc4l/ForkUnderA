@@ -25,6 +25,9 @@ void NoteDamaged(AActor *target);
 // [rc4l] Each actor wounded this tic and still alive sends its health once, from SendChanges.
 void SendWoundedHealth();
 
+// [Doruk-Aksoy] The map's monster and item totals, each one that moved this tic, from SendChanges (ComputeTotalsSend).
+void SendChangedTotals();
+
 // [rc4l] An actor whose floorclip changed after its spawn went out, on a server: the clip to every client (SVC2_SETTHINGFLOORCLIP).
 void SendFloorClip(AActor *actor);
 

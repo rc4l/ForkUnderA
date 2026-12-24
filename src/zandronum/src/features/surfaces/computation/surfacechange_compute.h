@@ -55,12 +55,13 @@ struct SurfaceKey
 	// [rc4l] Where a surface lit from the sector light table takes its light (MeshPiece::sectorLight), which its record carries instead of the shading; litSector -1 for none.
 	int          litSector, litKind, litSideLight, litContrast;
 	unsigned int litFlags;   // [rc4l] its side's absolute and kept-in-fog flags and its noFog, one bit each
+	int          liftSlot;   // [Doruk-Aksoy] the lift table entry its record names, -1 for none
 
 	SurfaceKey()
 		: material(0), baseTex(0), rangeOffset(0), rangeCount(0), blendMode(0), translation(0),
 		  alpha(1.f), colorR(1.f), colorG(1.f), colorB(1.f), softLight(-1.f), fogDensity(0.f),
 		  fogColor(0), fogMode(0), normX(0.f), normY(0.f), normZ(0.f), scrollU(0.f), scrollV(0.f),
-		  litSector(-1), litKind(0), litSideLight(0), litContrast(0), litFlags(0) {}
+		  litSector(-1), litKind(0), litSideLight(0), litContrast(0), litFlags(0), liftSlot(-1) {}
 };
 
 // [rc4l] The three answers, ordered by how much work they cost.
@@ -89,6 +90,7 @@ enum RepaintCause
 	kRepaintShading  = 4,   // [rc4l] its light, colour or fog
 	kRepaintNormal   = 8,
 	kRepaintScroll   = 16,
+	kRepaintLift     = 32,   // [Doruk-Aksoy] it took or gave up a lift table entry
 };
 
 // [rc4l] The RepaintCause bits for every kind of field that differs between was and now, 0 when none does.

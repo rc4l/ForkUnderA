@@ -14,7 +14,7 @@ bool ComputeLoadStockExtra(const StockExtraIn &in)
 {
 	if (in.shareware) return false;
 	if (in.dedicated) return true;
-	if (in.noExtras || in.switchedOff) return false;
+	if (in.connecting || in.noExtras || in.switchedOff) return false;
 	if (in.gameInfoSays >= 0) return in.gameInfoSays != 0;
 	return in.autoload;
 }

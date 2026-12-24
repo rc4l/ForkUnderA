@@ -69,9 +69,11 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     DSDHacked frames sit in the `DehExtraStates` pool, reached a client as unknown and held their
     last frame: a dead Ghoul kept flying, a Shocktrooper's head kept spinning. Frames past 8190
     (4094 in a cosmetic event) still go unknown.
-  - Below level 3 a client holds a monster's legacy copy and its mirror, and only the copy counts toward the
-    map's monster and item totals (`ComputeMirrorCountsTotals`): the join sends no totals, so a client counts
-    spawns itself, and the mirror counting too doubled every map's totals (MAP01 51, a client 102).
+  - A mirror never counts toward the map's monster and item totals: below level 3 the legacy copy counts,
+    where a mirror counting too doubled every map's totals (MAP01 51, a client 102), and at every level the
+    server sends the totals to a joiner and at the end of each tic they move (`features/net-replication`),
+    since a level-3 client whose mirrors counted held its totals plus every monster a Survival reset
+    respawned, whose mirrors arrived after the reset's totals (oku2 MAP01 36548 for 23241, `netresettotals`).
   - The capture leaves out a spectator's pawn, carried inventory and an actor hidden instead of
     destroyed where the map resets (`ComputeCensusAbsence`), so each reaches clients as a leave. A
     hidden actor sits in `AInventory`'s `HideIndefinitely`, which no other class's state index can

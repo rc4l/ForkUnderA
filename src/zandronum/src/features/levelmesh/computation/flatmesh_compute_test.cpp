@@ -1074,21 +1074,23 @@ TEST(FlatMesh, ALevelPlaneThatOnlyRoseIsLiftedAndAnythingElseIsNot)
 {
 	const FlatStamp baked = PlainFloorStamp();
 	FlatStamp now = baked; now.pd = -64 * 65536;
-	EXPECT_TRUE(ComputeFlatLifts(baked, now));
-	EXPECT_FALSE(ComputeFlatLifts(baked, baked));
+	EXPECT_TRUE(ComputeFlatLifts(baked, now, false));
+	EXPECT_FALSE(ComputeFlatLifts(baked, baked, false));
+	// [Doruk-Aksoy] Back at its baked height with its entry still lifting it away, it lifts once more to come home.
+	EXPECT_TRUE(ComputeFlatLifts(baked, baked, true));
 	FlatStamp sloped = now; sloped.pa = 100;
-	EXPECT_FALSE(ComputeFlatLifts(baked, sloped));
+	EXPECT_FALSE(ComputeFlatLifts(baked, sloped, false));
 	sloped = now; sloped.pb = 100;
-	EXPECT_FALSE(ComputeFlatLifts(baked, sloped));
+	EXPECT_FALSE(ComputeFlatLifts(baked, sloped, false));
 	FlatStamp tilted = baked; tilted.pa = 100;
-	EXPECT_FALSE(ComputeFlatLifts(tilted, now));
+	EXPECT_FALSE(ComputeFlatLifts(tilted, now, false));
 	tilted = baked; tilted.pb = 100;
-	EXPECT_FALSE(ComputeFlatLifts(tilted, now));
+	EXPECT_FALSE(ComputeFlatLifts(tilted, now, false));
 	FlatStamp flipped = now; flipped.pc = -65536;
-	EXPECT_FALSE(ComputeFlatLifts(baked, flipped));
+	EXPECT_FALSE(ComputeFlatLifts(baked, flipped, false));
 	FlatStamp none = baked; none.pc = 0;
 	FlatStamp noneNow = now; noneNow.pc = 0;
-	EXPECT_FALSE(ComputeFlatLifts(none, noneNow));
+	EXPECT_FALSE(ComputeFlatLifts(none, noneNow, false));
 }
 
 TEST(FlatMesh, ALiftedFlatIsJudgedWithoutItsHeight)
@@ -1096,24 +1098,26 @@ TEST(FlatMesh, ALiftedFlatIsJudgedWithoutItsHeight)
 	const FlatStamp baked = PlainFloorStamp();
 	FlatStamp now = baked; now.pd = -64 * 65536;
 	bool lifted = false;
-	EXPECT_EQ(kFlatSame, ComputeFlatChangeLifted(true, baked, now, false, true, lifted));
+	EXPECT_EQ(kFlatSame, ComputeFlatChangeLifted(true, baked, now, false, true, false, lifted));
 	EXPECT_TRUE(lifted);
 	// [Doruk-Aksoy] A lift in a flickering sector still reshades, and a new texture still rebuilds.
 	now.lightLevel = 200;
-	EXPECT_EQ(kFlatReshade, ComputeFlatChangeLifted(true, baked, now, false, true, lifted));
+	EXPECT_EQ(kFlatReshade, ComputeFlatChangeLifted(true, baked, now, false, true, false, lifted));
 	EXPECT_TRUE(lifted);
 	int other = 0;
 	now.material = &other;
-	EXPECT_EQ(kFlatRebuild, ComputeFlatChangeLifted(true, baked, now, false, true, lifted));
+	EXPECT_EQ(kFlatRebuild, ComputeFlatChangeLifted(true, baked, now, false, true, false, lifted));
 	EXPECT_TRUE(lifted);
 	// [Doruk-Aksoy] Not liftable (translucent), not stored, or not only risen: judged as before.
 	now = baked; now.pd = -64 * 65536;
-	EXPECT_EQ(kFlatRebuild, ComputeFlatChangeLifted(true, baked, now, false, false, lifted));
+	EXPECT_EQ(kFlatRebuild, ComputeFlatChangeLifted(true, baked, now, false, false, false, lifted));
 	EXPECT_FALSE(lifted);
-	EXPECT_EQ(kFlatRebuild, ComputeFlatChangeLifted(false, baked, now, false, true, lifted));
+	EXPECT_EQ(kFlatRebuild, ComputeFlatChangeLifted(false, baked, now, false, true, false, lifted));
 	EXPECT_FALSE(lifted);
-	EXPECT_EQ(kFlatSame, ComputeFlatChangeLifted(true, baked, baked, false, true, lifted));
+	EXPECT_EQ(kFlatSame, ComputeFlatChangeLifted(true, baked, baked, false, true, false, lifted));
 	EXPECT_FALSE(lifted);
+	EXPECT_EQ(kFlatSame, ComputeFlatChangeLifted(true, baked, baked, false, true, true, lifted));
+	EXPECT_TRUE(lifted);
 }
 
 TEST(FlatMesh, AFlatNeverStoredIsBuilt)

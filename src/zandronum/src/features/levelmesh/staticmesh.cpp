@@ -574,6 +574,7 @@ static zx::surfaces::SurfaceKey KeyOf(const MeshPiece &p)
 	k.litSideLight = p.sectorLight.sideLight;
 	k.litContrast = p.sectorLight.contrast;
 	k.litFlags = (p.sectorLight.sideAbsolute ? 1u : 0u) | (p.sectorLight.sideLightFog ? 2u : 0u) | (p.sectorLitNoFog ? 4u : 0u);
+	k.liftSlot = p.liftSlot;
 	return k;
 }
 
@@ -585,6 +586,7 @@ static void CountRepaintCauses(unsigned causes)
 	if (causes & zx::surfaces::kRepaintShading) ZX_COUNT("levelmesh/repaint_shading", "pieces", 1);
 	if (causes & zx::surfaces::kRepaintNormal) ZX_COUNT("levelmesh/repaint_normal", "pieces", 1);
 	if (causes & zx::surfaces::kRepaintScroll) ZX_COUNT("levelmesh/repaint_scroll", "pieces", 1);
+	if (causes & zx::surfaces::kRepaintLift) ZX_COUNT("levelmesh/repaint_lift", "pieces", 1);
 }
 
 void MeshRegisterPiece(const MeshPiece &piece)

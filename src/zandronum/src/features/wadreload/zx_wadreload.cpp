@@ -23,7 +23,6 @@
 
 #include "features/wadreload/zx_wadreload.h"
 #include "features/wadreload/computation/wadreload_compute.h"
-#include "features/support-wad/computation/supportwad_compute.h" // [Doruk-Aksoy] ComputeJoinInPlace
 
 // [rc4l] Set by RequestReload before it throws CRestartException; consumed on the restart path in
 // D_DoomMain to boot straight into a map instead of the title screen. Empty = go to title as usual.
@@ -237,9 +236,9 @@ ReloadResult RequestReload(const char *iwad, const TArray<FString> &pwads, const
 	const FString        curIwadFS = CurrentIwad();
 	const TArray<FString> curFiles = CurrentFiles();
 	const FString wantIwadFS = changingIwad ? FString(iwad) : curIwadFS; // empty iwad => keep current
-	// [Doruk-Aksoy] A join restarts to leave the IWAD's support WAD behind (features/support-wad).
-	if (zx::supportwad::ComputeJoinInPlace(WantedMatchesLoaded(curIwadFS.GetChars(), ToStd(curFiles),
-	                        wantIwadFS.GetChars(), ToStd(pwads)), haveConnect, D_SupportWadLoaded))
+	// [Doruk-Aksoy] A join restarts to leave the stock extras behind, as it loads only the server's files.
+	if (ComputeJoinInPlace(WantedMatchesLoaded(curIwadFS.GetChars(), ToStd(curFiles),
+	                        wantIwadFS.GetChars(), ToStd(pwads)), haveConnect, D_StockExtrasLoaded))
 	{
 		if (haveConnect)
 		{
@@ -352,6 +351,11 @@ ReloadResult RequestReload(const char *iwad, const TArray<FString> &pwads, const
 	// dispatch, where a C++ exception cannot pass. D_DoomLoop throws it at a safe point instead.
 	D_RequestRestart();
 	return ReloadResult::Restarting;
+}
+
+ReloadResult RequestJoinOnCurrentSet(const char *connectAddress)
+{
+	return RequestReload(NULL, CurrentFiles(), NULL, connectAddress);
 }
 
 }} // namespace zx::wadreload
