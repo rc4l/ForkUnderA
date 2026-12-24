@@ -1384,6 +1384,14 @@ void P_RaiseWeaponStep(AActor *self, int raisespeed)
 		return;
 	}
 	psp->sy = WEAPONTOP;
+	// [Kaori-Chani] A client waits here for the record that has the weapon up, a tic at least in
+	// the state it raises by, as one of none would come straight back.
+	if (zx::netsnapshot::RaiseWaits(player))
+	{
+		if (psp->tics == 0)
+			psp->tics = 1;
+		return;
+	}
 	if (player->ReadyWeapon != NULL)
 	{
 		P_SetPsprite (player, ps_weapon, player->ReadyWeapon->GetReadyState());

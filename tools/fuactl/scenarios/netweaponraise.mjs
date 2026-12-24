@@ -33,7 +33,7 @@ export const LANES = [
 ];
 
 // [Kaori-Chani] The jump comes 12 tics into a shot, past a tap, or the button fires again.
-const gun = (name, head, ...raise) => actorDef(`${name} : Weapon`, ["Weapon.AmmoUse 0"], [
+export const gun = (name, head, ...raise) => actorDef(`${name} : Weapon`, ["Weapon.AmmoUse 0"], [
   "TNT1 A -1", "Stop",
   "Ready:", `TNT1 A 0 fua_SetActorData(${KEY}, fua_GetActorData(${KEY}) + 1)`, ...head,
   "Idle:", "TNT1 A 1 A_WeaponReady", "Loop", "Up:", "TNT1 A 1 A_WeaponReady", "Loop",
@@ -47,7 +47,7 @@ export const DECORATE = gun(SLOW, [], slow)
   + gun(QUICK, [], `TNT1 ${"A".repeat(RAISE_STEPS - 1)} 0 A_Raise`, "TNT1 A 1 A_Raise");
 
 // [Kaori-Chani] Script 1 logs its activator's count on whichever machine runs it.
-const STRINGS = ["zxreadied ", KEY];
+export const STRINGS = ["zxreadied ", KEY];
 export const SCRIPTS = [{ number: 1, type: SCRIPT.CLOSED, code: [PCD.BEGINPRINT, PCD.PUSHNUMBER, 0,
   PCD.PRINTSTRING, ...fn("GetActorData", fn("GetActorHandle", 0), 1, 0), PCD.PRINTNUMBER,
   PCD.ENDLOG, PCD.TERMINATE] }];

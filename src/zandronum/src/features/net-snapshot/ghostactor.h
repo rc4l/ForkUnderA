@@ -316,6 +316,10 @@ void SettlePsprites(player_t *player);
 // [Kaori-Chani] Whether a remote player's records say when its weapon fires, not its ready state.
 bool RecordsFire(const player_t *player);
 
+// [Kaori-Chani] Whether a remote player's raise, at its top here, waits there for the record that
+// has the weapon up on the server, which runs Ready's entry.
+bool RaiseWaits(const player_t *player);
+
 // [Kaori-Chani] A jump the server's weapon or flash took, its states as a record names them, kept
 // for the record that includes its number, or taken at once where no records of that player's come.
 void OnWeaponJump(player_t *player, int position, const PClass *weapon, WORD fromState,

@@ -501,9 +501,20 @@ What stays inexact:
   reads as Ready's, and the entry runs twice.
 - A joiner is told no jump made before it came, so it takes the default way past an `A_Jump` or
   `A_JumpIf` in Ready's head, as its own raise does on legacy, before the record puts it right.
-- A player seen first mid-shot: Ready's entry runs as the shot ends, not before it too.
-- A record still on Select, late, after the joiner's own raise is over: it is raised again, and
-  Ready's entry runs a second time.
+- A joiner whose own raise is over before any record of the player's has come: the raise the
+  records then tell runs Ready's entry a second time.
+
+**A raise waits at its top for the record that has the weapon up.** A watcher starts a switch's
+raise when it is told of the switch, and its `A_Raise` used to run Ready once at the top, whatever
+the server's was at. Two weapons had it run twice. One whose Select jumps to a slower raise: the
+client takes no `A_Jump` itself, raises a step past it, and is over with the server still on
+Select, whose records put it back there. And one with a jump in Ready's head that goes back to Ready
+untaken: on a jittered link the raise was over before the jump was told. `RaiseWaits` now holds the
+raise at its top until a settled record has the weapon up (`ComputePsprUp`), which runs the entry
+once with the jumps it includes. A shot told first runs the entry before it. Simulated, the first
+went from every switch to none, and the second from 40 to 55% of them at 70 to 105 ms of jitter to
+none; `netweaponswitch` judges both. Still inexact: a raise shorter than the link's jitter, whose
+record can come before the weapon is held here, takes no jump of Ready's head till the next record.
 
 **A jump the server told goes in with the record it belongs to.** A client skips an `A_Jump` its
 weapon runs, so the server tells each one, in a reliable command that comes ahead of its tic's

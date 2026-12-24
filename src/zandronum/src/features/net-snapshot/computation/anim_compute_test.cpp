@@ -708,6 +708,27 @@ TEST(SnapshotAnim, PsprRaisedOnlyWhileRaisingAndNotByAShot)
 	EXPECT_TRUE(ComputePsprRaised(true, true, 1, 5, 2, RaiseNext, RaiseMoves));
 }
 
+// [Kaori-Chani] A record's weapon is up on a shot, past its raise, or where its state is unknown.
+TEST(SnapshotAnim, PsprUpOnAShotOrPastTheRaise)
+{
+	const auto up = [](bool bFires, int rec) {
+		return ComputePsprUp(bFires, 1, 5, rec, RaiseNext, RaiseMoves); };
+	EXPECT_TRUE(up(false, 0));
+	EXPECT_TRUE(up(true, 8));
+	EXPECT_TRUE(up(false, 2));
+	EXPECT_FALSE(up(false, 5));
+	EXPECT_FALSE(up(false, 6));
+}
+
+// [Kaori-Chani] A raise waits at its top only for a held weapon records come for, none yet up.
+TEST(SnapshotAnim, RaiseWaitsForTheRecordThatHasItUp)
+{
+	EXPECT_TRUE(ComputeRaiseWaits(true, true, false));
+	EXPECT_FALSE(ComputeRaiseWaits(true, true, true));
+	EXPECT_FALSE(ComputeRaiseWaits(true, false, false));
+	EXPECT_FALSE(ComputeRaiseWaits(false, true, false));
+}
+
 // [Kaori-Chani] A raise of this client's own runs on by itself until a record comes for it.
 TEST(SnapshotAnim, PsprWaitsForARecordButOnARaiseNoneHasMet)
 {

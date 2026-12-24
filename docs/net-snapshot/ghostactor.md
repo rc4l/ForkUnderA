@@ -608,7 +608,9 @@ entered, and runs each state's actions once, as the server did ([design.md](desi
   (`ghost_TakePSprite`, at most 40). One captured before the newest already told, its frame come
   late, is dropped: its button may be let go. One that includes a jump still on its way waits for
   it, with those after it, for at most 35 thinks.
-`RecordsFire` keeps `P_MovePsprites` from firing such a weapon out of Ready on the button alone.
+`RecordsFire` keeps `P_MovePsprites` from firing such a weapon out of Ready on the button alone,
+and `RaiseWaits` holds its `A_Raise` at the top until a settled record has the weapon up
+(`ComputeRaiseWaits`), the state it raises by given a tic where it has none.
 `ForgetPlayerWeapon` drops a leaving player's records and buttons, or the slot's next player would
 fire on them until told otherwise.
 
@@ -649,7 +651,8 @@ the first records find it mid-raise. `P_BringUpWeapon` notes the raise (`NoteWea
 `P_SetPsprite` its end, the first time the weapon enters Ready (`NoteWeaponState`). A record past
 the raise before that end (`ComputePsprRaised`) puts the layer at the top and runs Ready as
 `A_Raise` would, every action once and its own jumps with them, to its first timed state. The layer
-then takes the record's state, with nothing run between. Past the raise is a state on Ready's
+then takes the record's state, with nothing run between, but for a shot, which runs after
+the entry. Past the raise is a state on Ready's
 default chain, or one off it, as a jump in Ready's head leaves, that is no shot's, not on Select's
 chain, and whose own chain comes to no `A_Raise`, `A_Lower` (`IsWeaponMoveState`) or Ready: a Select
 that jumps leaves a state like that too, and its raise is still to run Ready. A record of a weapon
@@ -1243,8 +1246,10 @@ A mirror's range checks (`computation/mirrorcheck_compute.h`):
   `ComputePsprLoops`: whether a layer stays on its state by itself. `ComputePsprReentered`: whether
   a record on a layer's state says it was entered again. `ComputePsprEntryWalk`: the zero-tic
   states an entry label's chain passes to land on the record's state, or -1. `ComputePsprRaised`:
-  whether a record ends a raise still going on here, by `ComputePsprOnChain`. `ComputePsprWaits`:
-  whether a layer waits for its record. `ComputePsprEntryRuns`: whether an entry's spawners run
+  whether a record ends a raise still going on here, by `ComputePsprOnChain`. `ComputePsprUp`:
+  whether a record has the weapon up, on a shot or past its raise, and `ComputeRaiseWaits` whether
+  a raise at its top waits for one that does. `ComputePsprWaits`: whether a layer waits for its
+  record. `ComputePsprEntryRuns`: whether an entry's spawners run
   before the weapon is held.
 - `ComputeWalkChain`: `WalkChain`'s walk ([capture.md](capture.md)) over any state key, exactly the
   elapsed tics on, with the skill's Fast and Slow scaling, its flags and `SNAP_WALK_MAX_STEPS`;
@@ -1449,8 +1454,8 @@ Twenty-seven files call this header:
   player mirror's skin.
 - `p_pspr.cpp`: `TakeToldButtons` and `SettlePsprites` in `P_MovePsprites`, either side of the
   layers' step, `RecordsFire` before its shots from Ready, `TakeToldJump` in `P_SetPsprite`
-  after a state's action and `NoteWeaponState` before it, and `NoteWeaponRaise` in
-  `P_BringUpWeapon`.
+  after a state's action and `NoteWeaponState` before it, `NoteWeaponRaise` in `P_BringUpWeapon`,
+  and `RaiseWaits` in `P_RaiseWeaponStep`.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
   `[Doruk-Aksoy]` line; `NetIDOf` in `world.quakes`, so a quake on a mirror lists its snapshot id;
   `StandingMirrorAt` in `state.actors` and `perf.counters`.

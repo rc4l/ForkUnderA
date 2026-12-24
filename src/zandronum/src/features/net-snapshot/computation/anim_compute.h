@@ -551,6 +551,23 @@ inline bool ComputePsprRaised(bool bRaising, bool bFires, State ready, State sel
 	return true;
 }
 
+// [Kaori-Chani] Whether a record has a weapon up, its raise over: on a shot, or past the raise as
+// above, and for a state this client can't name, which no raise may wait on.
+template <typename State, typename Next, typename Moves>
+inline bool ComputePsprUp(bool bFires, State ready, State select, State rec, Next next,
+	Moves moves)
+{
+	return (rec == State()) || bFires
+		|| ComputePsprRaised(true, false, ready, select, rec, next, moves);
+}
+
+// [Kaori-Chani] Whether a raise at its top waits there: records come for the weapon, and none
+// settled yet has it up, so Ready's entry is still to run, by the one that does.
+inline bool ComputeRaiseWaits(bool bRecords, bool bHeld, bool bUp)
+{
+	return bRecords && bHeld && (bUp == false);
+}
+
 // [Kaori-Chani] Whether a layer whose state runs out waits for its record: not on a loop of its
 // own, nor on a raise started here that no record has met.
 inline bool ComputePsprWaits(bool bLoops, bool bRaising, bool bSettled)

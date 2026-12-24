@@ -3897,6 +3897,7 @@ struct GhostPsprTrack
 	int flashDue;		// and the flash's
 	BYTE atButtons;		// the buttons held there
 	FState* pFrom;		// the state a missing frame's step left, till a record comes
+	const PClass* pUp;	// the weapon the last record settled has up, NULL while it is raised
 	BYTE jumped;		// the last jump the records settled include
 	BYTE heard;			// the last to come
 	BYTE upTo;			// the last to take now
@@ -4108,13 +4109,19 @@ static void ghost_PsprFollow(unsigned int pl, const PClass* pType, FState* pTo, 
 	// A_Raise would run it, its own jumps too, and nothing between there and the record's state.
 	AWeapon* const pHeld = player.ReadyWeapon;
 	const bool bRaising = g_psprRaising[pl] && (pHeld != NULL) && (player.PendingWeapon != pHeld);
+	const auto Up = [&] {
+		player.psprites[ps_weapon].sy = WEAPONTOP;
+		P_SetPsprite(&player, ps_weapon, pHeld->GetReadyState());
+	};
 	if (ComputePsprRaised(bRaising, bFires, bRaising ? pHeld->GetReadyState() : NULL,
 		bRaising ? pHeld->GetUpState() : NULL, pTo, ghost_PsprNext, IsWeaponMoveState))
 	{
-		player.psprites[ps_weapon].sy = WEAPONTOP;
-		P_SetPsprite(&player, ps_weapon, pHeld->GetReadyState());
+		Up();
 		return;
 	}
+	// [Kaori-Chani] A shot told while the raise waits here came out of Ready, whose entry it left.
+	if (bRaising && bFires)
+		Up();
 	bool bAlt = (label & 1) != 0;	// AltFire and AltHold are the list's odd ones
 	// [Kaori-Chani] No label lands there by default, so a shot from Ready may jump its own way.
 	const bool bGuess = (label < 0) && (buttons != 0)
@@ -4274,6 +4281,12 @@ static bool ghost_SettleLayers(unsigned int pl, const GhostPsprRecord& rec)
 		t.bCounted = st.counted != 0;
 		PSpriteEntries(pl) = st.entries;
 	}
+	// [Kaori-Chani] After the layer's steps, whose A_Raise waits by the records before this one.
+	int upLabel;
+	ghost_PsprEntry(pType, pState, ps_weapon, upLabel);
+	t.pUp = ComputePsprUp((upLabel >= 0) && (upLabel < GHOST_PSPR_FIRES),
+		pType->ActorInfo->FindState(NAME_Ready), pType->ActorInfo->FindState(NAME_Select), pState,
+		ghost_PsprNext, IsWeaponMoveState) ? pType : NULL;
 
 	if (bHolds)
 		ghost_PsprJumps(pl, pType, ps_flash, st.buttons);
@@ -4385,6 +4398,14 @@ static int ghost_PsprSlot(const player_t* player)
 bool zx::netsnapshot::RecordsFire(const player_t *player)
 {
 	return ghost_PsprSlot(player) >= 0;
+}
+
+bool zx::netsnapshot::RaiseWaits(const player_t *player)
+{
+	const int pl = ghost_PsprSlot(player);
+	const AWeapon* const pHeld = (pl >= 0) ? player->ReadyWeapon : NULL;
+	return ComputeRaiseWaits(pl >= 0, pHeld != NULL,
+		(pHeld != NULL) && (g_psprTrack[pl].pUp == pHeld->GetClass()));
 }
 
 void zx::netsnapshot::OnWeaponJump(player_t *player, int position, const PClass *weapon,
