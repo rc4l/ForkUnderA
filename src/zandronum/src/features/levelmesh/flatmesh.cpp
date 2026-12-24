@@ -97,8 +97,7 @@ struct FlatKey
 	FlatStamp stamp;
 	bool stamped;
 	bool scrolled;   // [rc4l] the piece carries a scroll from the offsets in stamp, which are the ones its vertices were baked with
-	bool lifts;      // [Doruk-Aksoy] its vertices were baked on a level, opaque plane, so the scene shader lifts them by its lift table entry
-	float baseZ;     // [Doruk-Aksoy] the height those vertices were baked at
+	bool lifts;      // [Doruk-Aksoy] its vertices were baked on a plane the scene shader lifts them from by its lift table entry
 	int liftSlot;    // [Doruk-Aksoy] its entry in the lift table, -1 before it first needs one
 };
 static TArray<FlatKey> g_flats;
@@ -237,7 +236,6 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		k.scrolled = false;
 		k.fake = flat.fake;
 		k.lifts = false;
-		k.baseZ = 0.f;
 		k.liftSlot = -1;
 		const unsigned pushed = g_flats.Push(k);
 		g_flatHead[subIndex] = (int)pushed;
@@ -272,17 +270,15 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		now.renderStyle = (int)flat.renderstyle;
 		now.shadeGeneration = LevelShadeGeneration();
 	}
-	// [Doruk-Aksoy] A level, opaque flat baked that way only rises or falls in the height table, since rebuilding every flat of ZDCMP2's moving floors each frame was most of their cost; a translucent one is sorted and a reflective one drawn again from its vertices.
-	const secplane_core_t &plane = flat.plane.plane;
-	const bool liftsNow = (plane.a | plane.b) == 0 && flat.mirrorSector < 0 && ComputeSurfaceBlendMode(flat.renderstyle == STYLE_Add, flat.alpha) == 0;
-	const float heightNow = liftsNow ? FIXED2FLOAT(plane.Zat0()) + flat.dz : 0.f;
+	// [Doruk-Aksoy] A flat only rises or falls in the height table, sloped or translucent too, since rebuilding every flat of ZDCMP2's moving floors each frame was most of their cost; a reflective one is drawn again from its vertices.
+	const bool liftsNow = flat.mirrorSector < 0 && flat.plane.plane.c != 0;
 	bool lifted = false;
 	FlatChange change = ComputeFlatChangeLifted(slot->stamped && slot->range.count > 0, slot->stamp, now, slot->scrolled,
-		slot->lifts && liftsNow && fua_mesh_liftflats, lifted);
+		slot->lifts && liftsNow && fua_mesh_liftflats, slot->lifts && ComputeLiftAway(g_lifts, slot->liftSlot), lifted);
 	const long long bakedD = slot->stamp.pd;
 	if (lifted)
 	{
-		ComputeSetLift(g_lifts, slot->liftSlot, ComputeFlatLift(slot->baseZ, heightNow));
+		ComputeSetLift(g_lifts, slot->liftSlot, ComputeFlatLift(0.f, (float)ComputeFlatShift(slot->stamp, now)));
 		ZX_COUNT("mesh/flats_lifted", "flats", 1);
 	}
 	// [rc4l] A scroll is where the plane maps the origin under the offsets now, less under the baked ones, and one a float cannot carry goes back into the vertices.
@@ -363,8 +359,7 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		ZX_COUNT("mesh/flats_rebuilt", "flats", 1);
 		if (liftsNow && slot->liftSlot < 0) slot->liftSlot = ComputeAllocLift(g_lifts);
 		slot->lifts = liftsNow && slot->liftSlot >= 0;
-		slot->baseZ = heightNow;
-		if (slot->lifts) ComputeSetLift(g_lifts, slot->liftSlot, ComputeFlatLift(heightNow, heightNow));
+		if (slot->lifts) ComputeSetLift(g_lifts, slot->liftSlot, ComputeFlatLift(0.f, 0.f));
 	}
 
 	MeshPiece mp;

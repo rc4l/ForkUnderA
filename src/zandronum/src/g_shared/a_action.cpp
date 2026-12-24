@@ -16,6 +16,7 @@
 // [EP] New #includes.
 #include "network.h"
 #include "sv_commands.h"
+#include "features/mbf21/computation/dehthing_compute.h"	// [Doruk-Aksoy] ComputeDropsItems
 
 static FRandom pr_freezedeath ("FreezeDeath");
 static FRandom pr_icesettics ("IceSetTics");
@@ -112,8 +113,9 @@ void A_Unblock(AActor *self, bool drop, bool okforclients) // [EP] Added 'okforc
 	{
 		FDropItem *di = self->GetDropItems();
 
-		if (di != NULL)
+		if (di != NULL && zx::mbf21::ComputeDropsItems (self->GetClass()->ActorInfo->DehackedThing, !!(self->STFlags & STFL_ITEMSDROPPED)))
 		{
+			self->STFlags |= STFL_ITEMSDROPPED;
 			while (di != NULL)
 			{
 				if (di->Name != NAME_None)

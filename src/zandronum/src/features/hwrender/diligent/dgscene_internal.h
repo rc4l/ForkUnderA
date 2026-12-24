@@ -226,6 +226,7 @@ struct SceneBatch
 	bool         mirrorCeiling;
 	int          mirrorSlot;
 	int          walkId;   // [rc4l] a blended batch's one piece's PieceStackId, which the walk marks it reached by, or -1
+	int          liftSlot = -1;   // [Doruk-Aksoy] a blended batch's one piece's lift table entry, which moves where it sorts, or -1
 	int          userShader;   // [Doruk-Aksoy] the GLDEFS shader its pieces draw with (ScenePSO), or -1
 };
 

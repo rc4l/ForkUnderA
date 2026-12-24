@@ -376,6 +376,8 @@ unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 // [Doruk-Aksoy] Also true for an action that marks only the client's world or look (A_SprayDecal, A_SpriteOffset, A_SetView*), which a mirror runs the same way.
 // [Doruk-Aksoy] And for A_ClientsideACSExecute unless bScripts is false, as each client's own player code already runs a remote player's weapon frames.
 bool IsSpawnerState(const FState *pState, bool bScripts = true);
+// [Kaori-Chani] Whether a weapon's frame runs A_Raise or A_Lower, alone or in a { } block.
+bool IsWeaponMoveState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's one action is A_ClientsideACSExecute, whose arguments a legacy client's copy evaluated too, a special or CallACS among them.
 bool IsClientScriptState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's one action is A_CheckSightOrRange or A_CheckRange, which a 3.3 client ran on its own copy.

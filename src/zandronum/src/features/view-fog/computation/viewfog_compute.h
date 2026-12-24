@@ -118,6 +118,9 @@ FogCall ComputeFogCall(int function, const int *args, int argCount);
 // [Doruk-Aksoy] A call applied to a slot at tic `now`; false when the slot already stood as asked, so nothing is sent.
 bool ComputeApplyFogCall(FogSlot &slot, const FogCall &call, int now);
 
+// [Doruk-Aksoy] Whether a server refuses the call: its centre is an actor reference, which names an actor on one machine only.
+bool ComputeFogRefRefused(const FogCall &call, bool server);
+
 // [Doruk-Aksoy] How a fragment's style takes the fog (dglight's fuaViewFogStyled): mixed toward the fog colour, faded out, (multiply) faded to white, or (fuzz's DST_COLOR blend) faded to its own alpha, each leaving the fogged scene behind it alone past the end.
 enum BlendStyle { kStyleMix = 0, kStyleFade = 1, kStyleWhite = 2, kStyleFuzz = 3 };
 

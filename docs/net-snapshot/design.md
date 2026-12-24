@@ -485,6 +485,26 @@ through 200 ms spikes. What stays inexact, by the simulation:
 - A weapon with no `A_ReFire`, which fires again out of Ready, on frames out of order: 5% lost held,
   10% tapped where its one state is a tic long.
 
+**A record ends a joiner's own raise by running Ready.** `WeaponChange` has a joiner raise each
+player's weapon from Select, and the first record says Ready while that raise goes on. It used to
+set the layer there and run Ready's spawners alone, so an inventory or data action in its zero-tic
+head never ran, where legacy's raise ran it. With the stock raise, 16 tics, the link and the
+client's first frames decided which came first. The entry now runs once, by whichever does.
+`netweaponraise` judges it over a raise no record can miss, with and without a jump in Ready's
+head, and one none can catch, and that a shot, a refire and a jump back to Ready each run it once
+more. A state off Ready's chain is told from one a jump in Select leaves by what lies ahead of it:
+simulated without that, a joiner that came in the raise of such a Select ran Ready twice every time.
+What stays inexact:
+- A branch of Ready's that goes back to Ready: its record reads as a Select's branch would, so the
+  entry runs when the layer next comes round, not at once.
+- A Select branch that neither raises nor comes to Ready by its default chain, only by a jump: it
+  reads as Ready's, and the entry runs twice.
+- A joiner is told no jump made before it came, so it takes the default way past an `A_Jump` or
+  `A_JumpIf` in Ready's head, as its own raise does on legacy, before the record puts it right.
+- A player seen first mid-shot: Ready's entry runs as the shot ends, not before it too.
+- A record still on Select, late, after the joiner's own raise is over: it is raised again, and
+  Ready's entry runs a second time.
+
 **A jump the server told goes in with the record it belongs to.** A client skips an `A_Jump` its
 weapon runs, so the server tells each one, in a reliable command that comes ahead of its tic's
 record or, on a bad link, after it. Run as it came, it moved the layer before the record did, and

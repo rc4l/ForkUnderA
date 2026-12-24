@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { exec, waitTics, sleep } from "./capture.mjs";
 import { engineProcessCount, slashed } from "./launch.mjs";
 import { decodePNG, boxMean, pngSize, waitForPng } from "./pngcore.mjs";
-
+import { TOOL_OUTPUT_LIMIT, isNinja, ninjaEnv, pickVisualStudio, readCMakeCache, switchToNinja } from "./ninjabuild.mjs";
 
 // [rc4l] Find the running hands-on instance without depending on a pipe still existing.
 //
@@ -384,9 +384,9 @@ export function pickCmake(env = process.env, exists = fs.existsSync) {
 // [rc4l] The checkout this copy of fuactl lives in, so `build` works from any clone.
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
-// [rc4l] A build log's first errors, and whether the linker could not write the binary because an engine still holds it open (LNK1104).
+// [rc4l] A build log's first errors, and whether the linker could not write the binary because an engine still holds it open (LNK1104, or LNK1168 from an incremental link).
 export function buildErrors(out) {
-  return { errors: out.split(/\r?\n/).filter((l) => /error (C|LNK|MSB)\d*/.test(l)).slice(0, 20), locked: /LNK1104/.test(out) };
+  return { errors: out.split(/\r?\n/).filter((l) => /error (C|LNK|MSB)\d*|^ninja: error|^CMake Error/.test(l)).slice(0, 20), locked: /LNK1104: cannot open file '[^']*\.exe'|LNK1168/.test(out) };
 }
 
 // [rc4l] A unit test run's count of passing tests and the names of the failing ones, from gtest's own summary lines.
@@ -412,25 +412,31 @@ export function sourcesStamp(files) {
   return [...files].map((f) => f.split(String.fromCharCode(92)).join("/")).sort().join("\n");
 }
 
+// [Doruk-Aksoy] What a Visual Studio folder's cmake runs in; a Ninja one's needs the compiler too (ninjaEnv).
+function toolEnv(root) { return { ...process.env, DXSDK_DIR: path.join(root, "dxsdk") }; }
+
 function listSources(dir, suffixes) {
   return fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => suffixes.some((s) => f.endsWith(s)));
 }
 
+// [Doruk-Aksoy] Configure dir again with some options set, in the environment its generator needs.
+export function configureWith(cm, root, dir, set, log, env = toolEnv(root), run = spawnSync) {
+  const r = run(cm, [...set.map((s) => `-D${s}`), path.join(root, dir)], { encoding: "utf8", maxBuffer: TOOL_OUTPUT_LIMIT, env });
+  if (r.status === 0) return;
+  log(((r.stdout || "") + (r.stderr || "")).split(/\r?\n/).filter((l) => /error/i.test(l)).slice(0, 10).join("\n"));
+  throw new Error(`configuring ${dir} again failed`);
+}
+
 // [rc4l] Configure dir again when the globbed sources changed since it last was, so a new *_compute.cpp or *_test.cpp builds without a CMake edit.
-function refreshGlobs(cm, root, dir, suffixes, log) {
+function refreshGlobs(cm, root, dir, suffixes, log, env = toolEnv(root)) {
   const stamp = sourcesStamp(listSources(path.join(root, "src/zandronum/src"), suffixes));
   const file = path.join(root, dir, ".globbed-sources");
   if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === stamp) return;
-  const r = spawnSync(cm, [path.join(root, dir)], { encoding: "utf8", maxBuffer: TOOL_OUTPUT_LIMIT, env: { ...process.env, DXSDK_DIR: path.join(root, "dxsdk") } });
-  if (r.status !== 0) {
-    log(((r.stdout || "") + (r.stderr || "")).split(/\r?\n/).filter((l) => /error/i.test(l)).slice(0, 10).join("\n"));
-    throw new Error(`configuring ${dir} again failed`);
-  }
+  configureWith(cm, root, dir, [], log, env);
   fs.writeFileSync(file, stamp);
 }
 
-// [Doruk-Aksoy] How much a build, configure or test run may print before Node stops it: a build from an empty tree prints far past spawnSync's 1 MB default, and the cut-off build left its compilers running.
-export const TOOL_OUTPUT_LIMIT = 1 << 28;
+export { TOOL_OUTPUT_LIMIT };
 
 // [Doruk-Aksoy] How many compilers a build may run at once: FUACTL_BUILD_THREADS, else half the machine's CPUs, so a build beside other work leaves the desktop room.
 export function buildThreads(env = process.env, cpus = os.availableParallelism()) {
@@ -445,9 +451,10 @@ export function msbuildWidth(threads) {
 }
 
 // [rc4l] One cmake build of the tree in dir (one target, or all of it) in config, its log beside it, throwing with the first errors when it fails.
-export function compile(cm, root, dir, target, log, config = "Release", run = spawnSync, threads = buildThreads()) {
-  const r = run(cm, ["--build", path.join(root, dir), "--config", config, ...(target ? ["--target", ...[].concat(target)] : []), "--", ...msbuildWidth(threads)], {
-    encoding: "utf8", maxBuffer: TOOL_OUTPUT_LIMIT, env: { ...process.env, DXSDK_DIR: path.join(root, "dxsdk") },
+export function compile(cm, root, dir, target, log, config = "Release", run = spawnSync, threads = buildThreads(), { ninja = false, env = toolEnv(root) } = {}) {
+  const width = ninja ? ["-j", String(threads)] : msbuildWidth(threads);
+  const r = run(cm, ["--build", path.join(root, dir), "--config", config, ...(target ? ["--target", ...[].concat(target)] : []), "--", ...width], {
+    encoding: "utf8", maxBuffer: TOOL_OUTPUT_LIMIT, env,
   });
   const out = (r.stdout || "") + (r.stderr || "");
   fs.mkdirSync(path.join(root, dir), { recursive: true });
@@ -482,12 +489,22 @@ export function stageMusicData(names, data) {
   return names.filter((f) => data.test(f) || /\.txt$/i.test(f));
 }
 
+// [Doruk-Aksoy] Whether a build first makes build-win a Ninja folder: when asked to, or when there is none configured yet.
+export function needsNinjaSwitch(cache, asked) { return asked || !cache; }
+
 // [rc4l] Compile the engine, and with tests the unit tests too and run them; then stage it unless stage is false, which leaves the user's binary alone mid-investigation.
-export function build({ root = REPO_ROOT, cmake = null, log = console.error, stage = true, tests = false } = {}) {
+export function build({ root = REPO_ROOT, cmake = null, log = console.error, stage = true, tests = false, ninja = false, seed = null, set = [] } = {}) {
   const cm = cmake || pickCmake();
-  refreshGlobs(cm, root, "build-win", ["_compute.cpp"], log);
+  const win = path.join(root, "build-win");
+  const switching = process.platform === "win32" && needsNinjaSwitch(readCMakeCache(win), ninja);
+  if (switching) switchToNinja({ root, cmake: cm, from: seed, set, log });
+  const withNinja = isNinja(readCMakeCache(win));
+  const opts = withNinja ? { ninja: true, env: ninjaEnv(root, pickVisualStudio()) } : {};
+  if (!withNinja && process.platform === "win32") log("build-win is a Visual Studio folder; `fuactl build --ninja` switches it to the faster Ninja build (docs/windows-ninja-build.md)");
+  if (set.length && !switching) configureWith(cm, root, "build-win", set, log, opts.env);
+  refreshGlobs(cm, root, "build-win", ["_compute.cpp"], log, opts.env);
   // [rc4l] The pk3 targets too: building only zdoom left the data pk3s beside it as old as the last full build.
-  compile(cm, root, "build-win", BUILD_TARGETS, log);
+  compile(cm, root, "build-win", BUILD_TARGETS, log, "Release", spawnSync, buildThreads(), opts);
   let testRun = null;
   if (tests) {
     refreshGlobs(cm, root, "build-tests", ["_compute.cpp", "_test.cpp"], log);

@@ -382,6 +382,9 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 			break;
 		}
 		psp->state = state;
+		// [Kaori-Chani] features/net-snapshot: Ready's entry ends a remote player's raise.
+		if (position == ps_weapon && !nofunction)
+			zx::netsnapshot::NoteWeaponState (player, state);
 
 		if (state->sprite != SPR_FIXED)
 		{ // okay to change sprite and/or frame
@@ -527,6 +530,8 @@ void P_BringUpWeapon (player_t *player)
 	// presentation state that both ends run locally, with no SERVERCOMMANDS behind them.
 	// [MGOOOOOO] uzdoom@599fa7cfd1: cleared before the new weapon's state, so a flash its first frames start (a zero-tic raise into an A_GunFlash Ready) is kept.
 	P_SetPsprite(player, ps_flash, NULL);
+	// [Kaori-Chani] features/net-snapshot: a raise a remote player's record may end.
+	zx::netsnapshot::NoteWeaponRaise (player);
 	P_SetPsprite (player, ps_weapon, newstate);
 	// [rc4l] uzdoom@ee6e87d94: clear the weapon scratch counter when bringing a weapon up.
 	player->mo->SetExt(&ZxActorExt::weaponspecial, 0);

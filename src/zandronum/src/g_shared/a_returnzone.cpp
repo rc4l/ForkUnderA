@@ -68,6 +68,7 @@ void AReturnZone::PostBeginPlay( )
 
 	// Make this sector instantly return any flags/skulls that are dropped in it.
 	Sector->MoreFlags |= SECF_RETURNZONE;
+	Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 
 	// This object is no longer needed, so just kill it.
 	Destroy( );

@@ -248,6 +248,7 @@ void SendChanges()
 {
 	if (!zx::net::IsServer()) return;
 	SendWoundedHealth();
+	SendChangedTotals();
 	EachKind([](auto &rows) {
 		if (!rows.Ready()) rows.Begin();
 		rows.SendTouched();

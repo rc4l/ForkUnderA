@@ -15,6 +15,7 @@ Modders: the [modding docs](https://commit-tracker.cantstopscrolling.net/docs/) 
 - **macOS:** `./mac_compile.sh`
 - **Linux:** `./linux_compile.sh`
 - **Windows:** `.\windows_compile.ps1`
+- **Windows, for developers:** [fast rebuilds with Ninja and ccache](docs/windows-ninja-build.md)
 
 ## Major Changes
 

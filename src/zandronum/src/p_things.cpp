@@ -59,6 +59,7 @@
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/decorate-uzdoom/computation/raiseflags_compute.h"	// [Doruk-Aksoy] UZDoom's RF_ flags
 #include "features/net-replication/actorstate.h"	// [Doruk-Aksoy] SendThingFlags
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
 
 // Set of spawnable things for the Thing_Spawn and Thing_Projectile specials.
 TMap<int, const PClass *> SpawnableThings;
@@ -243,7 +244,7 @@ bool P_Thing_Spawn (int tid, AActor *source, int type, angle_t angle, bool fog, 
 				// [BC] Respawned keys in Skulltag CANNOT be dropped items.
 				if (( mobj->flags & MF_SPECIAL ) && ( mobj->GetClass( )->IsDescendantOf( RUNTIME_CLASS( AKey )) == false ))
 					mobj->flags |= MF_DROPPED;	// Don't respawn
-				mobj->tid = newtid;
+				mobj->tid = zx::actorrefs::GivenTid (newtid, "Thing_Spawn");
 				mobj->AddToHash ();
 				mobj->flags2 = oldFlags2;
 
@@ -504,7 +505,7 @@ bool P_Thing_Projectile (int tid, AActor *source, int type, const char *type_nam
 
 				if (mobj)
 				{
-					mobj->tid = newtid;
+					mobj->tid = zx::actorrefs::GivenTid (newtid, "Thing_Projectile");
 					mobj->AddToHash ();
 					P_PlaySpawnSound(mobj, spot);
 					if (gravity)

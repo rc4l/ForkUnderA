@@ -71,7 +71,6 @@
 #include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
-#include "features/net-snapshot/computation/legacy_compute.h"	// [Doruk-Aksoy] ComputeMirrorCountsTotals
 #include "features/net-snapshot/computation/clientscript_compute.h"	// [Doruk-Aksoy] ComputeMirrorEntryRun
 #include "features/client-setup/clientsetup.h"	// [Doruk-Aksoy] a new mirror's ClientSetup walk
 #include "features/net-snapshot/computation/toldrender_compute.h"	// [Kaori-Chani] told looks
@@ -2892,12 +2891,9 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	level.DefaultSkybox = pDefaultSkybox;
 	if (pActor == NULL)
 		return NULL;
-	// [Doruk-Aksoy] Below level 3 the legacy copy already counted, so the mirror's spawn takes its own count back.
-	if (ComputeMirrorCountsTotals(LegacyLevel(), SNAPLEGACY_EXISTENCE) == false)
-	{
-		level.total_monsters -= pActor->CountsAsKill();
-		level.total_items -= ((pActor->flags & MF_COUNTITEM) != 0);
-	}
+	// [Doruk-Aksoy] The totals come from the legacy copy or the server's totals each tic they move (features/net-replication), so the mirror's spawn takes its own count back.
+	level.total_monsters -= pActor->CountsAsKill();
+	level.total_items -= ((pActor->flags & MF_COUNTITEM) != 0);
 	// A new mirror, including one recreated after a hard resync, draws its
 	// target: nothing to interpolate from.
 	if ((g_smooth != NULL) && (id < SNAP_MAXID))
@@ -3019,6 +3015,7 @@ void zx::netsnapshot::TakeSectorSkybox(sector_t* pSector, unsigned int ceiling, 
 		pSector->MoreFlags |= SECF_NOCEILINGSKYBOX;
 	if (noFloor)
 		pSector->MoreFlags |= SECF_NOFLOORSKYBOX;
+	pSector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 	ComputeKeepSkyboxPlane(g_skyboxPlanes, index, true, (unsigned short)ceiling);
 	ComputeKeepSkyboxPlane(g_skyboxPlanes, index, false, (unsigned short)floor);
 	if (ceiling != 0)
@@ -3832,6 +3829,7 @@ static void ghost_PsprWalk(player_t& player, int position, FState* pFrom, FState
 // [Kaori-Chani] Where a jump to pState runs from: the first weapon label whose zero-tic chain
 // lands there, else pState itself, with the label's place in the list or -1.
 static const int GHOST_PSPR_FIRES = 4;	// [Kaori-Chani] the labels that fire, first in the list
+static const int GHOST_PSPR_READY = 14;	// [Kaori-Chani] Ready's place there, its last
 static FState* ghost_PsprEntry(const PClass* pType, FState* pState, int position, int& label)
 {
 	static const ENamedName labels[] = { NAME_Fire, NAME_AltFire, NAME_Hold, NAME_AltHold,
@@ -3911,6 +3909,9 @@ struct GhostPsprTrack
 };
 static GhostPsprTrack g_psprTrack[MAXPLAYERS];
 static int g_psprSettling = -1;	// [Kaori-Chani] the player whose layers take told jumps now
+// [Kaori-Chani] Whether a remote player's weapon was brought up here and hasn't been to Ready
+// since, apart from its records, as a joiner's raise starts before the first of them.
+static bool g_psprRaising[MAXPLAYERS];
 // [Kaori-Chani] Records kept for a player who isn't thinking, past which the oldest is settled, the
 // jumps kept, and the thinks a record waits for a jump it includes that is still on its way.
 static const unsigned int GHOST_PSPR_WAITING = 40, GHOST_PSPR_JUMPS = 64;
@@ -3926,6 +3927,21 @@ static void ghost_ForgetPsprites()
 {
 	for (unsigned int pl = 0; pl < (unsigned int)MAXPLAYERS; ++pl)
 		ForgetPlayerWeapon(pl);
+}
+
+void zx::netsnapshot::NoteWeaponRaise(const player_t *player)
+{
+	if (NETWORK_InClientMode() && (player >= players) && (player < players + MAXPLAYERS))
+		g_psprRaising[player - players] = ((player - players) != consoleplayer);
+}
+
+void zx::netsnapshot::NoteWeaponState(const player_t *player, const FState *state)
+{
+	if ((player < players) || (player >= players + MAXPLAYERS))
+		return;
+	bool& bRaising = g_psprRaising[player - players];
+	if (bRaising && (player->ReadyWeapon != NULL))
+		bRaising = (state != player->ReadyWeapon->GetReadyState());
 }
 
 static void ghost_PsprHold(player_t& player, BYTE buttons)
@@ -4087,6 +4103,18 @@ static void ghost_PsprFollow(unsigned int pl, const PClass* pType, FState* pTo, 
 	}
 	int label;
 	FState* pEntry = ghost_PsprEntry(pType, pTo, ps_weapon, label);
+	const bool bFires = (label >= 0) && (label < GHOST_PSPR_FIRES);
+	// [Kaori-Chani] A weapon still on its raise is up on the server, so Ready's entry runs once as
+	// A_Raise would run it, its own jumps too, and nothing between there and the record's state.
+	AWeapon* const pHeld = player.ReadyWeapon;
+	const bool bRaising = g_psprRaising[pl] && (pHeld != NULL) && (player.PendingWeapon != pHeld);
+	if (ComputePsprRaised(bRaising, bFires, bRaising ? pHeld->GetReadyState() : NULL,
+		bRaising ? pHeld->GetUpState() : NULL, pTo, ghost_PsprNext, IsWeaponMoveState))
+	{
+		player.psprites[ps_weapon].sy = WEAPONTOP;
+		P_SetPsprite(&player, ps_weapon, pHeld->GetReadyState());
+		return;
+	}
 	bool bAlt = (label & 1) != 0;	// AltFire and AltHold are the list's odd ones
 	// [Kaori-Chani] No label lands there by default, so a shot from Ready may jump its own way.
 	const bool bGuess = (label < 0) && (buttons != 0)
@@ -4096,7 +4124,7 @@ static void ghost_PsprFollow(unsigned int pl, const PClass* pType, FState* pTo, 
 		bAlt = (buttons & SNAP_PSPR_ATTACK) == 0;
 		pEntry = pType->ActorInfo->FindState(bAlt ? NAME_AltFire : NAME_Fire);
 	}
-	if ((bGuess || ((label >= 0) && (label < GHOST_PSPR_FIRES))) && (pEntry != NULL))
+	if ((bGuess || bFires) && (pEntry != NULL))
 	{
 		ghost_PsprHold(player, buttons);
 		if (ghost_PsprFire(player, pType, pEntry, bAlt))
@@ -4216,7 +4244,10 @@ static bool ghost_SettleLayers(unsigned int pl, const GhostPsprRecord& rec)
 			{
 				int label;
 				FState* const pEntry = ghost_PsprEntry(pType, pState, ps_weapon, label);
-				ghost_PsprWalk(player, ps_weapon, pEntry, pState);
+				const bool bHeld = (player.ReadyWeapon != NULL)
+					&& (player.ReadyWeapon->GetClass() == pType);
+				if (ComputePsprEntryRuns(label == GHOST_PSPR_READY, bHeld))
+					ghost_PsprWalk(player, ps_weapon, pEntry, pState);
 			}
 		}
 		// [Kaori-Chani] A loop came round to the state it left, so its actions run once more, but a
@@ -4398,13 +4429,17 @@ void zx::netsnapshot::TakeToldButtons(player_t *player)
 	t.at += stood;
 	t.due += stood;
 	t.flashDue += stood;
-	// [Kaori-Chani] A layer whose state runs out waits for its record, but for a loop of its own.
+	// [Kaori-Chani] A layer whose state runs out waits for its record, but for a loop of its own or
+	// a raise before its first.
 	for (int L = 0; L < 2; ++L)
 	{
 		const int position = (L == 0) ? ps_weapon : ps_flash;
 		pspdef_t* const pPsp = player->psprites.Find(position);
-		if ((pPsp != NULL) && (ghost_PsprLoops(pPsp->state, position) == false))
+		if ((pPsp != NULL) && ComputePsprWaits(ghost_PsprLoops(pPsp->state, position),
+			g_psprRaising[pl], t.bSettled))
+		{
 			pPsp->processPending = false;
+		}
 	}
 }
 

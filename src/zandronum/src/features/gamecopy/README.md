@@ -65,8 +65,8 @@ never reads what that tic is changing.
   after the scan (`features/net-client` `NoteMapWrite`, the stamp's `mapWrites`) voids that fill's trust, and any server
   packet it parses after the scan (`CopyPackets`, the stamp's `packets`) voids the actors' half and its pre-taken
   records, since a legacy command sets an actor's state or moves it. Its fill lists the changed
-  sides and the sides holding decals from their logs itself, as a tic's end does (`ComputeFillListsSides`), and
-  compares its sectors and lines whole. It fills on almost every frame a server packet reaches (`ComputeFillDue`).
+  sectors, sides and lines and the sides holding decals from their logs itself, as a tic's end does
+  (`ComputeFillListsNoted`). It fills on almost every frame a server packet reaches (`ComputeFillDue`).
   The same scan then takes the actor and light records into second sets on the scanning pool (`PreTakeActors`,
   `lights.cpp` `PreTakeLights`), which a fill whose actor list the scan made swaps in, telling each actor its record
   and each light its target's record there, and taking the medal icons the main thread moved again
@@ -76,23 +76,32 @@ never reads what that tic is changing.
   taking them (`ComputePreTakeUsable`); `fua_dev_copy_pretake 0` always does. On Complex Doom this took a Vulkan
   tic frame's handoff from 1.3 ms to 0.4 ms.
 - `fua_copy_prescan_check` holds each fill to the whole-map scan that the tic's end scan or a client's logs spared
-  it, a side the slice found changed with no note counted as missed (`fuactl fixture prescancheck`, with tics on the
+  it, a sector, side or line the slice found changed with no note counted as missed (`fuactl fixture prescancheck`, with tics on the
   game thread), and each swapped-in actor and light record to one taken then (`CheckPreTaken`,
   `computation/lightrecord_compute`). Every client of `fuactl`'s netplay scenarios runs with it on (`fillMisses`).
-- Sides and their decals are not compared whole at a tic's end or a client's fill. They are noted where they change
-  (`computation/changelog_compute`):
-  - `r_defs.h`: every `side_t` setter calls `NoteChanged` (`NoteSideChanged`). So do the code writing a side's
-    fields directly: `g_game.cpp` `GAME_ResetMap`'s offset and scale restore, `p_spec.cpp`'s scrollers setting
-    `WALLF_NOAUTODECALS`, and `cl_main.cpp`'s `SetSideFlags`. `cl_main.cpp`'s `SetLineTextureOffset` and
-    `SetLineTextureScale`, which a late joiner is sent, call the setters.
+- Sectors, sides, lines and the sides' decals are not compared whole at a tic's end or a client's fill. They are
+  noted where they change (`computation/changelog_compute`), each kind in a log of its own (`NotedKind`):
+  - `r_defs.h`: every `sector_t` and `side_t` setter calls `NoteChanged` (`NoteSectorChanged`, `NoteSideChanged`),
+    as do `p_sectors.cpp` `SetColor` and `SetFade`. A pointer outside the map's arrays, as `p_trace.cpp`'s dummy
+    sector or `p_xlat.cpp`'s stack lines, is not noted.
+  - The code writing copied fields directly calls `NoteChanged` after the write: a sector's `special`, `Flags`,
+    `MoreFlags`, `FogDensity`, `reflect`, glow and light (`p_spec.cpp`, `p_lights.cpp`, `p_plats.cpp`,
+    `p_floor.cpp`, `p_lnspec.cpp`, `fogdensity.cpp`, `a_skies.cpp`, `a_waterzone.cpp`, `a_returnzone.cpp`,
+    `sectorglow.cpp`, `ghostactor.cpp`), and a line's `flags`, `special`, `args` and `Alpha` (`p_lnspec.cpp`,
+    `p_acs.cpp`, `p_spec.cpp` `P_ActivateLine`, `p_map.cpp` `P_UsePuzzleItem`, `p_doors.cpp` `DAnimatedDoor`,
+    `a_strifeitems.cpp`, `levelmesh.cpp` `fua_make_mirror`). A side's are `p_spec.cpp`'s scrollers setting
+    `WALLF_NOAUTODECALS` and `cl_main.cpp`'s `SetSideFlags`.
+  - `cl_main.cpp` `CLIENT_FindSectorByID` and `CLIENT_FindLineByID`, which every server command naming one looks it
+    up through, note it, so a client needs no note in each handler; `seen.cpp` `SetLive` notes what it marks seen.
   - `g_shared/a_decals.cpp` `StickToWall` calls `NoteDecalSide`, which keeps the side listed until its last decal goes.
 
-  The scan compares only the sides noted since the last fill, plus a slice of `kSideSlice` sides compared whole.
-  - A change nobody noted is still taken within a few seconds, and counted in `copy/sides_untracked`, which should
-    read 0.
-  - A level's start compares every side, and `p_saveg.cpp` `P_SerializeWorld` calls `NoteMapLoaded` after a load,
-    which writes the sides and decal lists without the setters. Its next scan therefore compares every side and
-    finds every decal.
+  The scan compares only what was noted since the last fill, plus a slice of `kVerifySlice` items of each kind
+  compared whole.
+  - A change nobody noted is still taken within a few seconds, and counted in `copy/sectors_untracked`,
+    `copy/sides_untracked` and `copy/lines_untracked`, which should read 0.
+  - A level's start compares everything, and `p_saveg.cpp` `P_SerializeWorld` after a load and `g_game.cpp`
+    `GAME_ResetMap` call `NoteMapLoaded`, since they write the map without the setters. Their next scan therefore
+    compares every sector, side and line and finds every decal.
 
   On Sunder MAP11 the side compare had been 5.4-7.2 ms of a tic, with 65,929 sides of 624 bytes.
 - `actor.h`: `AActor::rcListed`, an actor's place in the list the tic's end made.

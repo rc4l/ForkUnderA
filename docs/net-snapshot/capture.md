@@ -394,6 +394,8 @@ Mirror spawns (the client reads these too):
   `A_BrainScream`'s and `A_BrainExplode`'s rockets) and the client marks a mirror runs as it runs
   them (a decal, particles, sprite and view offsets), a class with a spawner state anywhere up
   its chain (cached by class index), and a class whose parameter expression runs a special.
+- `IsWeaponMoveState`: a frame that runs `A_Raise` or `A_Lower`, by which a psprite record is told
+  from one past the raise ([ghostactor.md](ghostactor.md)).
 - `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
   in a class whose parameter expression runs a special, working its name and arguments out as a
   legacy client's copy did.

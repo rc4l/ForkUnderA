@@ -132,6 +132,7 @@
 #include "features/decorate-uzdoom/computation/actionflags_compute.h"	// [Doruk-Aksoy] A_Teleport's TF_OVERRIDE and TF_SENSITIVEZ
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"   // [Doruk-Aksoy] StandInToken, an effect record's own inventory tokens
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
 
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
@@ -3578,7 +3579,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 		if (tid != 0)
 		{
 			assert(mo->tid == 0);
-			mo->tid = tid;
+			mo->tid = zx::actorrefs::GivenTid(tid, "A_SpawnItemEx");
 			mo->AddToHash();
 		}
 		if (flags & SIXF_MULTIPLYSPEED)

@@ -601,8 +601,8 @@ entered, and runs each state's actions once, as the server did ([design.md](desi
 `P_MovePsprites` makes both calls, around the layers' own step:
 - `TakeToldButtons` sets the player's two attack buttons to the newest record's, every tic, since a
   frozen player's think clears its command. A weapon or flash layer is held for the step unless it
-  loops on its own state (`ComputePsprLoops`). Tics the player didn't think in move its dates on
-  (`ComputePsprStood`).
+  loops on its own state (`ComputePsprLoops`) or is on a raise no record has met yet
+  (`ComputePsprWaits`). Tics the player didn't think in move its dates on (`ComputePsprStood`).
 - `SettlePsprites` takes the records that arrived since the last think, in order
   (`ghost_TakePSprite`, at most 40). One captured before the newest already told, its frame come
   late, is dropped: its button may be let go. One that includes a jump still on its way waits for
@@ -636,11 +636,25 @@ predicts among them, it takes the jump at once, as the legacy command did.
 - **Another**: `ghost_PsprFollow` steps there through `P_SetPsprite` along the default chain, no
   button held (`ghost_PsprCatchUp`), where `ComputePsprReach` finds it within `SNAP_PSPR_MAXAGE`
   tics and one; else one step with the record's buttons, which takes a refire or an action's own
-  jump; else from a weapon label (`ghost_PsprEntry`: Fire, AltFire, Hold, AltHold, Flash,
+  jump; else, a raise still going on here, from Ready (below); else from a weapon label
+  (`ghost_PsprEntry`: Fire, AltFire, Hold, AltHold, Flash,
   AltFlash, Reload, Zoom, User1-4, Select, Deselect, Ready) whose zero-tic chain lands there. One
   of the first four is a shot, which `ghost_PsprFire` runs as `P_FireWeapon` would; for any other,
   `ghost_PsprWalk` runs the entry's spawners alone. No label landing there and a button held in
   Ready, Fire itself is run, whose first frames may jump.
+
+A joiner, told only that a player's weapon came up, raises it from Select itself, as on legacy, so
+the first records find it mid-raise. `P_BringUpWeapon` notes the raise (`NoteWeaponRaise`) and
+`P_SetPsprite` its end, the first time the weapon enters Ready (`NoteWeaponState`). A record past
+the raise before that end (`ComputePsprRaised`) puts the layer at the top and runs Ready as
+`A_Raise` would, every action once and its own jumps with them, to its first timed state. The layer
+then takes the record's state, with nothing run between. Past the raise is a state on Ready's
+default chain, or one off it, as a jump in Ready's head leaves, that is no shot's, not on Select's
+chain, and whose own chain comes to no `A_Raise`, `A_Lower` (`IsWeaponMoveState`) or Ready: a Select
+that jumps leaves a state like that too, and its raise is still to run Ready. A record of a weapon
+this client doesn't hold up yet runs none of Ready's entry (`ComputePsprEntryRuns`): the raise that
+follows runs it.
+
 The flash layer follows its records and takes its jumps the same way, after the weapon's, whose own
 actions set it. One a record says is over runs on to its end first, where its tics had run out.
 `ghost_PsprSpawn` runs a state's action only where `IsSpawnerState` holds and no special
@@ -1227,7 +1241,10 @@ A mirror's range checks (`computation/mirrorcheck_compute.h`):
   `ComputeJumpWithin`: whether a jump's number is one a record includes, round the wrap.
   `ComputePsprLoops`: whether a layer stays on its state by itself. `ComputePsprReentered`: whether
   a record on a layer's state says it was entered again. `ComputePsprEntryWalk`: the zero-tic
-  states an entry label's chain passes to land on the record's state, or -1.
+  states an entry label's chain passes to land on the record's state, or -1. `ComputePsprRaised`:
+  whether a record ends a raise still going on here, by `ComputePsprOnChain`. `ComputePsprWaits`:
+  whether a layer waits for its record. `ComputePsprEntryRuns`: whether an entry's spawners run
+  before the weapon is held.
 - `ComputeWalkChain`: `WalkChain`'s walk ([capture.md](capture.md)) over any state key, exactly the
   elapsed tics on, with the skill's Fast and Slow scaling, its flags and `SNAP_WALK_MAX_STEPS`;
   `ComputeWalkTics` gives a state's tics as `AActor::GetTics` scales them, and `ComputeWalkFast`
@@ -1428,8 +1445,9 @@ Twenty-seven files call this header:
   walk, `GhostPoseFrame` as its frame pose source, and `MirrorPlayerNum` in the sprite path for a
   player mirror's skin.
 - `p_pspr.cpp`: `TakeToldButtons` and `SettlePsprites` in `P_MovePsprites`, either side of the
-  layers' step, `RecordsFire` before its shots from Ready, and `TakeToldJump` in `P_SetPsprite`
-  after a state's action.
+  layers' step, `RecordsFire` before its shots from Ready, `TakeToldJump` in `P_SetPsprite`
+  after a state's action and `NoteWeaponState` before it, and `NoteWeaponRaise` in
+  `P_BringUpWeapon`.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
   `[Doruk-Aksoy]` line; `NetIDOf` in `world.quakes`, so a quake on a mirror lists its snapshot id;
   `StandingMirrorAt` in `state.actors` and `perf.counters`.
@@ -1618,7 +1636,8 @@ The ten units are GoogleTest files under the 100% line gate:
   and the walk's last step). The psprite walks run over a weapon's layer graph: the reach through
   zero-tic and held states, the entry walk's landing, where a chain comes to rest, which states
   loop on themselves, a stay entered again at each edge, a stay under `sv_fastweapons` and at double
-  speed, and the entry count and a jump's number round their wraps. The appearance walk
+  speed, the entry count and a jump's number round their wraps, which records end a raise, which
+  layers wait for one, and which entries run on a weapon not held. The appearance walk
   lands round a loop, ends, holds, hits its bound and flags a random state; a Fast or Slow state
   walks its own tics where the skill leaves it, and its scaled tics where not. The rotor's skips,
   before the sample and after it, the nothing-new test, the packet pass's and the animation's each

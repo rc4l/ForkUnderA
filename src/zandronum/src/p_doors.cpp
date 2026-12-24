@@ -914,6 +914,8 @@ bool DAnimatedDoor::StartClosing ()
 
 	m_Line1->flags |= ML_BLOCKING;
 	m_Line2->flags |= ML_BLOCKING;
+	m_Line1->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
+	m_Line2->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 
 	// [BC] If we're the server, tell clients to alter this line's blocking status.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -969,6 +971,8 @@ void DAnimatedDoor::Tick ()
 				// IF DOOR IS DONE OPENING...
 				m_Line1->flags &= ~ML_BLOCKING;
 				m_Line2->flags &= ~ML_BLOCKING;
+				m_Line1->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
+				m_Line2->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 
 				// [BC] If we're the server, tell clients to alter this line's blocking status.
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -1043,10 +1047,12 @@ void DAnimatedDoor::Tick ()
 				if (!m_SetBlocking1)
 				{
 					m_Line1->flags &= ~ML_BLOCKING;
+					m_Line1->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 				}
 				if (!m_SetBlocking2)
 				{
 					m_Line2->flags &= ~ML_BLOCKING;
+					m_Line2->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 				}
 				// [Doruk-Aksoy] features/line-specials: the lines' blocking goes back too, which the change set sent only a tic late as a miss.
 				zx::netreplication::TouchLine( ULONG( m_Line1 - lines ));
@@ -1165,6 +1171,8 @@ DAnimatedDoor::DAnimatedDoor (sector_t *sec, line_t *line, int speed, int delay,
 	m_SetBlocking2 = !!(m_Line2->flags & ML_BLOCKING);
 	m_Line1->flags |= ML_BLOCKING;
 	m_Line2->flags |= ML_BLOCKING;
+	m_Line1->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
+	m_Line2->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 
 	// [BC] If we're the server, tell clients that these lines' blocking status
 	// has changed.

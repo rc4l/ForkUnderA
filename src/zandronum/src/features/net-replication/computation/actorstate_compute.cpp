@@ -54,4 +54,9 @@ bool ComputeAngleNeedsExact(uint32_t angle)
 	return (angle & 0xFFFF) != 0;
 }
 
+TotalsSend ComputeTotalsSend(const MapTotals &sent, const MapTotals &now)
+{
+	return TotalsSend{ sent.monsters != now.monsters, sent.items != now.items };
+}
+
 }} // namespace zx::netreplication

@@ -191,11 +191,13 @@ void ASkyPicker::PostBeginPlay ()
 		{
 			Sector->CeilingSkyBox = box;
 			if (box == NULL) Sector->MoreFlags |= SECF_NOCEILINGSKYBOX;	// sector should ignore the level's default skybox
+			Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 		}
 		if (0 == (args[1] & 1))
 		{
 			Sector->FloorSkyBox = box;
 			if (box == NULL) Sector->MoreFlags |= SECF_NOFLOORSKYBOX;	// sector should ignore the level's default skybox
+			Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 		}
 	}
 	// [BB] The server may not destroy the SkyPicker, otherwise he can't
@@ -235,11 +237,13 @@ void ASectorSilencer::BeginPlay ()
 {
 	Super::BeginPlay ();
 	Sector->Flags |= SECF_SILENT;
+	Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 }
 
 void ASectorSilencer::Destroy ()
 {
 	Sector->Flags &= ~SECF_SILENT;
+	Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 	Super::Destroy ();
 }
 
@@ -256,5 +260,6 @@ void ASectorFlagSetter::BeginPlay ()
 {
 	Super::BeginPlay ();
 	Sector->Flags |= args[0];
+	Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 }
 

@@ -1,11 +1,12 @@
-// [Doruk-Aksoy] Continue on a disconnect: a single-player game of Freedoom's MAP01 quits, leaving its Continue save in a user folder; a client sharing that folder joins a netgame on another map and disconnects. Exit 0 when the client comes back up in that save, standing where the game was left, rather than crashing loading it onto the netgame's WAD set before the restart onto Freedoom.
+// [Doruk-Aksoy] Continue on a disconnect: a single-player game of Freedoom's MAP01 quits, leaving its Continue save in a user folder; a client sharing that folder joins a netgame on another map and disconnects. Exit 0 when the client comes back up in that save, standing where the game was left, rather than crashing loading it onto the netgame's WAD set before the restart onto Freedoom, and when a client the server refuses stays where it was instead of restarting into that save.
 //
 // usage:  node scenarios/continuedisconnect.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { addClient } from "../src/netplay.mjs";
+import { addClient, readEngineLog } from "../src/netplay.mjs";
+import { stopInstance } from "../src/launch.mjs";
 import { withAttached } from "../src/session.mjs";
 import * as cap from "../src/capture.mjs";
 import { scaled } from "../src/timeouts.mjs";
@@ -60,14 +61,50 @@ async function waitForReturn(c) {
   return null;
 }
 
+// [Doruk-Aksoy] A file the server does not load whose DECORATE is a protected lump, so a client carrying it is refused at the lump check.
+export function buildRefusedWad() {
+  return wad([{ name: "DECORATE", data: "actor FuaRefusedJoinProbe {}\n" }]);
+}
+
+export const REFUSED = "authentication failed";
+export const RESTARTED = "restarting onto the new WAD set";
+
+// [Doruk-Aksoy] What is wrong after a join the server refused: it was never refused, or Continue restarted it into the saved game it never left.
+export function judgeRefused(joined, logText) {
+  const text = String(logText);
+  if (joined) return ["the client carrying a file the server lacks joined"];
+  const at = text.indexOf(REFUSED);
+  if (at < 0) return ["the client carrying a file the server lacks was never refused"];
+  return text.indexOf(RESTARTED, at) < 0 ? [] : ["the refused client restarted into its saved game, though it never got into the server"];
+}
+
+// [Doruk-Aksoy] A client sharing the saved game's user folder whose join is refused, judged by its log once Continue has had time to act.
+async function refusedJoin(set, userDir) {
+  const extra = path.join(tempDir("continuedisconnect-refused-"), "refused.wad");
+  fs.writeFileSync(extra, buildRefusedWad());
+  const joined = await addClient(set, { role: "refused", userDir, files: [...set.files, extra] }, { timeoutMs: scaled(15000) }).then(() => true, () => false);
+  await cap.sleep(scaled(8000));
+  const client = set.clients.pop();
+  const log = readEngineLog(client.inst);
+  await stopInstance(client.inst).catch(() => {});
+  return judgeRefused(joined, log);
+}
+
 export async function judgeNetplay(set, label, { iwad }) {
   const userDir = tempDir("continuedisconnect-");
   const saved = await leaveSavedGame(set.basePort + 9, iwad, userDir);
   if (!fs.existsSync(path.join(userDir, "continue", "offline.txt"))) return { lines: [`FAIL ${label}: the single-player quit left no Continue record in ${userDir}`], failed: 1 };
+  const refused = await refusedJoin(set, userDir);
   const returner = await addClient(set, { role: "returner", userDir });
   await cap.exec(returner.c, "disconnect", cap.SLOW_COMMAND);
   const faults = judgeReturn(await waitForReturn(returner.c), saved);
-  return { lines: [faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: back in the saved game where it was left`], failed: faults.length ? 1 : 0 };
+  return {
+    lines: [
+      refused.length ? `FAIL ${label}: ${refused.join("; ")}` : `PASS ${label}: a refused join stays where it was`,
+      faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: back in the saved game where it was left`,
+    ],
+    failed: (refused.length ? 1 : 0) + (faults.length ? 1 : 0),
+  };
 }
 
 // [Doruk-Aksoy] On the snapshot netcode with legacy spawns and per-actor commands still sent beside it (level 2), which a netgame runs once its server turns it on.
