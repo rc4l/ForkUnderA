@@ -7514,6 +7514,7 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 				{
 					lines[line].activation = args[1];
 					lines[line].flags = zx::acsparity::ComputeLineRepeatFlags(lines[line].flags, repeat, ML_REPEAT_SPECIAL);
+					lines[line].NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 				}
 			}
 			break;
@@ -11745,6 +11746,7 @@ scriptwait:
 			if (activationline != NULL)
 			{
 				activationline->special = 0;
+				activationline->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 				DPrintf("Cleared line special on line %d\n", (int)(activationline - lines));
 			}
 			break;
@@ -12544,6 +12546,7 @@ scriptwait:
 						lines[line].flags |= ML_BLOCK_PLAYERS;
 						break;
 					}
+					lines[line].NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 
 					// If we're the server, tell clients to update this line.
 					if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -12566,6 +12569,7 @@ scriptwait:
 						lines[line].flags |= ML_BLOCKMONSTERS;
 					else
 						lines[line].flags &= ~ML_BLOCKMONSTERS;
+					lines[line].NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 				}
 
 				sp -= 2;
@@ -12595,6 +12599,7 @@ scriptwait:
 					line->args[2] = STACK(3);
 					line->args[3] = STACK(2);
 					line->args[4] = STACK(1);
+					line->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 					DPrintf("Set special on line %d (id %d) to %d(%d,%d,%d,%d,%d)\n",
 						linenum, STACK(7), specnum, arg0, STACK(4), STACK(3), STACK(2), STACK(1));
 				}
