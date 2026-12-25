@@ -1,12 +1,12 @@
 // [Doruk-Aksoy] Spawn references (features/actor-refs, Part 2), single player: exit 0 when FUA_NEWREF as the newtid makes each counting spawn
 // (Spawn, SpawnForced, SpawnSpot, SpawnSpotForced, SpawnSpotFacing, SpawnSpotFacingForced, Thing_Spawn, Thing_SpawnNoFog, Thing_SpawnFacing) return its
 // actor's reference with no TID and no warning, and fua_LastSpawned reads what the script's last spawning call made (SpawnProjectile, LineAttack's puff,
-// fua_SpawnIntercept, every spot of a multi-spot SpawnSpot), across a Delay, until the next spawning call starts a new list.
+// fua_SpawnIntercept, every spot of a multi-spot SpawnSpot, a missile that bursts as it spawns), across a Delay, until the next spawning call starts a new list.
 //
 // usage:  node scenarios/spawnrefs.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
-import { THING } from "../src/doomnums.mjs";
+import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareEachLaunch, MUTE } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { stepValues, isRef } from "./acshandles.mjs";
@@ -18,9 +18,9 @@ const OP = { SPAWN: 149, SPAWNSPOT: 151, SPAWNSPOTFACING: 289, ACTIVATORTID: 248
 const SPECIALS = { Thing_Spawn: 135, Thing_SpawnNoFog: 137, Thing_SpawnFacing: 139 };
 const BARREL_SPAWNID = 125;
 // [Doruk-Aksoy] One spot a form, so no spawn is blocked by the one before; the last three spots share a TID.
-export const SPOT = { forms: [30, 31, 32, 33, 34, 35, 36, 37, 38], projectile: 39, multi: 40, none: 99 };
+export const SPOT = { forms: [30, 31, 32, 33, 34, 35, 36, 37, 38], projectile: 39, multi: 40, burst: 41, gone: 42, none: 99 };
 export const TID_KEPT = 50;
-export const STRINGS = ["s1", "s2", "s3", "s4", "s5", " ", "ExplosiveBarrel", "DoomImpBall", "BulletPuff"];
+export const STRINGS = ["s1", "s2", "s3", "s4", "s5", "s6", " ", "ExplosiveBarrel", "DoomImpBall", "BulletPuff"];
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
 const FX = (n) => n * 65536;
 
@@ -31,6 +31,8 @@ const last = (i) => callFunc(FN.LastSpawned, i === undefined ? [] : [i]);
 const lastCount = callFunc(FN.LastSpawnedCount, []);
 const isClass = (ref, cls) => callFunc(ACSF.CheckActorClass, [push(ref), S[cls]]);
 const tidOf = (ref) => [...callFunc(FN.SetActivator, [push(ref)]), PCD.DROP, OP.ACTIVATORTID];
+// [Doruk-Aksoy] SpawnProjectile of an imp's ball at a spot, 10 units a tic along a byte angle, with no TID.
+const shoot = (spot, angle) => [spot, S.DoomImpBall, angle, 80, 0, 0, 0].flatMap(push).concat(PCD.SPAWNPROJECTILE);
 const special = (n, args) => [...args.flatMap(push), OP.LSPEC5RESULT, n];
 
 // [Doruk-Aksoy] Each counting form spawning a barrel at its own spot with FUA_NEWREF.
@@ -74,15 +76,21 @@ export const SCRIPTS = {
   5: logScript("s5", [global(17), global(18), global(19), [PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, TID_KEPT, PCD.THINGCOUNT], global(20), lastCount, last()], [
     ...keep(17, callFunc(ACSF.SpawnSpotForced, [S.ExplosiveBarrel, SPOT.forms[0], TID_KEPT, 0])), ...keep(18, last()), ...keep(19, lastCount),
     ...keep(20, special(SPECIALS.Thing_Spawn, [SPOT.none, BARREL_SPAWNID, 0, NEWREF, 0]))]),
+  // [Doruk-Aksoy] A ball that bursts in a wall as it spawns, still there with its speed gone, then one a horizon line removes at once.
+  6: logScript("s6", [global(40), isClass(global(40), "DoomImpBall"), callFunc(ACSF.GetActorVelY, [global(40)]), global(41), global(42), global(43)], [
+    ...shoot(SPOT.burst, 64), ...keep(40, last()), ...keep(41, lastCount),
+    ...shoot(SPOT.gone, 128), ...keep(42, last()), ...keep(43, lastCount)]),
 };
 
 export function buildSpawnRefsPk3() {
   const scripts = Object.entries(SCRIPTS).map(([number, code]) => ({ code, type: SCRIPT.CLOSED, number: Number(number) }));
   const m = new UdmfMap();
-  m.room(0, 0, 1024, 512, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  m.room(0, 0, 1024, 512, ROOM, (edge) => ({ side: { texturemiddle: "STARTAN2" }, line: edge === "west" ? { special: SPECIAL.Line_Horizon } : {} }));
   m.thing({ x: 128, y: 64, angle: 90, type: 1 });
   SPOT.forms.forEach((id, k) => m.thing({ x: 128 + 64 * k, y: 448, angle: 0, type: THING.MapSpot, id }));
   m.thing({ x: 900, y: 256, angle: 0, type: THING.MapSpot, id: SPOT.projectile });
+  m.thing({ x: 800, y: 506, angle: 0, type: THING.MapSpot, id: SPOT.burst });
+  m.thing({ x: 6, y: 400, angle: 0, type: THING.MapSpot, id: SPOT.gone });
   for (const x of [700, 800, 900]) m.thing({ x, y: 64, angle: 0, type: THING.MapSpot, id: SPOT.multi });
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior: acsScripts(scripts, STRINGS) })) }]);
 }
@@ -114,6 +122,10 @@ export function judgeSpawnRefs(steps) {
   want(kept === 1 && keptN === 1 && isRef(keptRef) && keptRef !== multi && keptCount === 1,
     `a spawn with TID ${TID_KEPT} gave ${kept}, fua_LastSpawned ${keptRef} (count ${keptN}) and the TID counted ${keptCount}, not 1, a new reference (count 1) and 1`);
   want(nowhere === 0 && emptyN === 0 && emptyLast === 0, `a Thing_Spawn at no spot gave ${nowhere} and left a count of ${emptyN} and fua_LastSpawned ${emptyLast}, not 0 0 0`);
+  const [burst, isBurstBall, burstSpeed, burstN, gone, goneN] = stepValues(steps, "s6", faults);
+  want(isRef(burst) && isBurstBall === 1 && burstSpeed === 0 && burstN === 1,
+    `after a SpawnProjectile that burst in a wall fua_LastSpawned gave ${burst} (a DoomImpBall: ${isBurstBall}, speed ${burstSpeed}, count ${burstN}), not its stopped ball`);
+  want(gone === 0 && goneN === 0, `after a SpawnProjectile a horizon line removed fua_LastSpawned gave ${gone} and a count of ${goneN}, not 0 0`);
   for (const [tag, text] of Object.entries(steps))
     want(!REFUSAL.test(String(text)), `step ${tag} printed a refusal: FUA_NEWREF must give no TID silently`);
   return faults;
@@ -132,6 +144,7 @@ export async function judgeLaunch(c, inst, label) {
   steps.s3 = await exec("puke 3");
   steps.s4 = await cap.exec(c, "puke 4", { until: /s4(?: -?\d+){7}/, maxMs: 8000 });
   steps.s5 = await exec("puke 5");
+  steps.s6 = await exec("puke 6");
   const faults = judgeSpawnRefs(steps);
   return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: FUA_NEWREF gives every counting spawn's reference with no TID, and fua_LastSpawned reads each spawning call's actors until the next`, failed: faults.length ? 1 : 0 };
 }

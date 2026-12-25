@@ -27,7 +27,8 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
   spawning call made, up to 64: those spawns, `SpawnProjectile`, `Thing_Projectile*`, `LineAttack`'s puff
   and `fua_SpawnIntercept`. The list (`SpawnList`) is the script's own, kept across a `Delay` and in
   saves (SAVEVER 4582), and cleared by its next spawning call (`SpawnScope`); it holds weak pointers, so
-  no actor takes a handle until a script reads it.
+  no actor takes a handle until a script reads it. A missile that bursts as it spawns is listed, since its
+  actor lives on through its death states; a spawn the engine removed at once is not.
 - Online, a server spawn whose reference a script takes before its first tick (`FUA_NEWREF`, a
   `fua_LastSpawned` read) is promoted off the cosmetic route at its flush, as one with a TID is
   (`NoteSpawnRef`, reason 4 of `ComputeCosTidRule`), so later changes to it reach clients. A read after the
