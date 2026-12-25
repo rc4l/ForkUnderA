@@ -3,6 +3,7 @@
 
 #include "features/acs-shaders/acsshaders.h"
 #include "features/net-session/netrole.h"
+#include "features/net-snapshot/entities.h"   // [Doruk-Aksoy] NewestGameTic, the server's clock as this client last heard it
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] PostShaderDeclared
 
 #include "actor.h"
@@ -79,11 +80,16 @@ int CallShaderFunction(AActor *activator, int function, const int *args, int arg
 	return 1;
 }
 
-void ApplyShaderEnabled(const char *shader, bool own, bool enabled, int remainingTics, int elapsedTics)
+void ApplyShaderEnabled(const char *shader, bool own, const ToldEnable &told)
 {
 	if (!pp::PostShaderDeclared(shader, "")) return;
-	const int now = level.maptime;
-	pp::ComputeSetShaderEnabled(level.fua_postShaders, shader, own ? consoleplayer : -1, enabled, now, ComputeExpiryTic(now, remainingTics), now - elapsedTics);
+	const int newest = zx::netsnapshot::HaveGameTic() ? zx::netsnapshot::NewestGameTic() : told.toldTic;
+	ComputeApplyToldEnable(level.fua_postShaders, shader, own ? consoleplayer : -1, told, newest, level.maptime);
+}
+
+void FollowServerClock()
+{
+	if (zx::net::InClientMode() && zx::netsnapshot::HaveGameTic()) ComputeFollowServerClock(level.fua_postShaders, zx::netsnapshot::NewestGameTic(), level.maptime);
 }
 
 void ApplyShaderUniform(const char *shader, const char *uniform, bool own, const UniformValue &value)

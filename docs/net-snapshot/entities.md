@@ -236,8 +236,10 @@ The table and the stream:
 - `ClientFreeze`: the tics a time freezer held, as the records told them, emptied with the table.
 - `ClientPlayerPast`: where a player stood at each snapshot applied, noted for every present player
   after each payload of the newest tic, so a record withheld for want of room reads as standing.
-- `NewestGameTic`, `ExportBaseline`: the newest game tic, and every present ghost as an enter block
-  for a recording's baseline.
+- `NewestGameTic`, `HaveGameTic`, `ExportBaseline`: the newest game tic, whether this stream has told
+  one yet, and every present ghost as an enter block for a recording's baseline. `acsshaders.cpp`
+  reads the first two to keep a client's post-process shaders on the server's clock
+  (`features/acs-shaders`).
 - `PresentIds`: the present ids and the newest frame applied, for the presence log
   ([apply.md](apply.md)).
 - `TouchedIds`: the ids the latest `ApplyDelta` applied a record or a branch event to, each once,

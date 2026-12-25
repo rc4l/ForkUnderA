@@ -175,6 +175,8 @@ const unsigned int* PresentIds(unsigned int& count);
 // The newest GAME tic this client has been told about, for anything stamping
 // a record with elapsed world time rather than a delivery count.
 int NewestGameTic();
+// [Doruk-Aksoy] Whether a frame of this stream has said what that tic is.
+bool HaveGameTic();
 // [Kaori-Chani] Whether that tic's frame came, true for one too old to say (ComputeWasHeard).
 bool HeardGameTic(int tic);
 

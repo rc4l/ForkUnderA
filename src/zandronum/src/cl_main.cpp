@@ -8782,7 +8782,7 @@ void ServerCommands::FuaSetMusicVolume::Execute()
 void ServerCommands::FuaSetShaderEnabled::Execute()
 {
 	// [Doruk-Aksoy] features/acs-shaders: what a server's script did to a post-process shader, only the level's state changing here.
-	zx::acsshaders::ApplyShaderEnabled( shader.GetChars(), own, enabled, duration, elapsed );
+	zx::acsshaders::ApplyShaderEnabled( shader.GetChars(), own, { enabled, duration, elapsed, serverTic } );
 }
 
 //*****************************************************************************

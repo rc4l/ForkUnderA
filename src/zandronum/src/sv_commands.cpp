@@ -766,6 +766,7 @@ void SERVERCOMMANDS_FuaSetShaderEnabled( const char *shader, bool own, bool enab
 	command.SetEnabled( enabled );
 	command.SetDuration( remainingTics );
 	command.SetElapsed( elapsedTics );
+	command.SetServerTic( gametic );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

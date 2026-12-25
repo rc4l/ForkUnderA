@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] The fua_ ACS shader functions in a hosted game, read on each client with fua_postshaders: exit 0 when a server script's change reaches every client, an activator-only one only the client that puked it, a CLIENTSIDE ENTER script only each entering player's own screen and a CLIENTSIDE puke only its own client, a value set again or a name GLDEFS never declared sends nothing, a timed enable goes off on every client and later when enabled again meanwhile, a late joiner gets everyone's state with its clock but not another player's, a client taking a leaver's slot gets none of the leaver's, a new map starts from GLDEFS, and a round reset clears the shaders and the music volume; on loopback with the server reading GLDEFS as a dedicated one does, and at 100 ms with 5% loss.
+// [Doruk-Aksoy] The fua_ ACS shader functions in a hosted game, read on each client with fua_postshaders: exit 0 when a server script's change reaches every client, an activator-only one only the client that puked it, a CLIENTSIDE ENTER script only each entering player's own screen and a CLIENTSIDE puke only its own client, a value set again or a name GLDEFS never declared sends nothing, a timed enable goes off on every client and later when enabled again meanwhile, a late joiner gets everyone's state with its clock but not another player's and keeps both clock and timer through three seconds of lost tics, a client taking a leaver's slot gets none of the leaver's, a new map starts from GLDEFS, and a round reset clears the shaders and the music volume; on loopback with the server reading GLDEFS as a dedicated one does, and at 100 ms with 5% loss.
 //
 // usage:  node scenarios/netshaders.mjs
 import fs from "node:fs";
@@ -30,6 +30,10 @@ const SONG = "FUASONG1";
 const NOTHING_NEW = [...uniform("u3f", "c", [0, 0, 1]), ...enable("u3f", true), ...enable("nosuch", true), ...uniform("u3f", "nosuch", [1]),
   ...uniform("nosuch", "c", [1, 1, 1]), PCD.DELAYDIRECT, 1];
 
+// [Doruk-Aksoy] How long the late joiner runs no tic, as one does whose load hitches, and a timed enable that ends after it but well before a joiner counting its own tics would end it.
+const STALL_MS = 3000;
+const STALLED_TICS = 175;
+
 // [Doruk-Aksoy] The scripts, by number: who runs each is in its comment.
 export const SCRIPTS = [
   // [Doruk-Aksoy] Puked on the server: a vec3 and a vec4 for everyone.
@@ -51,6 +55,8 @@ export const SCRIPTS = [
   { number: 8, flags: SCRIPTF.NET | SCRIPTF.CLIENTSIDE, code: [...enable("nolocal", true), ...uniform("u1i", "nolocal", [1], { int: true }), ...uniform("nolocal", "m", [1], { int: true })] },
   // [Doruk-Aksoy] Puked on the server: the song at half its volume, which a round reset puts back.
   { number: 10, code: [...callFunc(SET_MUSIC_VOLUME, [0.5 * 65536]), PCD.DROP] },
+  // [Doruk-Aksoy] Puked on the server: on for everyone for STALLED_TICS, which a joiner losing tics must still end with everyone.
+  { number: 11, code: enable("timed", true, false, STALLED_TICS) },
 ];
 
 export const MAPS = ["MAP01", "MAP02"];
@@ -124,7 +130,7 @@ export function countShaderCommands(text) {
   return counts;
 }
 
-// [Doruk-Aksoy] Whether a joiner's shader has run as long as an earlier player's, read `gapTics` apart, give or take a second: a joiner's clock restarting from its join is far outside that.
+// [Doruk-Aksoy] Whether a joiner's shader has run as long as an earlier player's, read `gapTics` apart, give or take a second: a joiner's clock restarting from its join, or missing the tics it lost, is far outside that.
 export function clocksAgree(early, late, gapTics) {
   if (early.since === null || late.since === null) return false;
   return Math.abs((late.at - late.since) - (early.at - early.since) - gapTics) <= 35;
@@ -253,11 +259,29 @@ async function judgeFlow(set, label, config) {
       const s = await statesOf(client);
       return { at: s.at, since: s.shaders.u2f?.since ?? null, read: Date.now() };
     };
-    const early = await clockOf(p0), lateClock = await clockOf(late);
-    const gapTics = Math.round(((lateClock.read - early.read) / 1000) * 35);
-    if (!clocksAgree(early, lateClock, gapTics)) {
-      faults.push(`the late joiner's u2f has run ${lateClock.at - lateClock.since} tics where player 0's had run ${early.at - early.since}, ${gapTics} tics earlier`);
-    }
+    const checkClocks = async (when) => {
+      const early = await clockOf(p0), lateClock = await clockOf(late);
+      const gapTics = Math.round(((lateClock.read - early.read) / 1000) * 35);
+      if (!clocksAgree(early, lateClock, gapTics)) {
+        faults.push(`${when}, the late joiner's u2f has run ${lateClock.at - lateClock.since} tics where player 0's had run ${early.at - early.since}, ${gapTics} tics earlier`);
+      }
+    };
+    await checkClocks("on joining late");
+    // [Doruk-Aksoy] The joiner loses three seconds of its own tics, which its clocks and a running timer must make up from the server's.
+    await cap.exec(sc, "puke 11");
+    const puked = Date.now();
+    await cap.waitTics(late.c, 10);
+    await check("before the joiner's stall", [[late, "the late joiner", { timed: { on: true } }]]);
+    const heldAt = cap.ticOf(await late.c.rpc("sim.tic"));
+    await cap.exec(late.c, "fua_debug_holdtics 1");
+    await cap.sleep(STALL_MS);
+    const held = cap.ticOf(await late.c.rpc("sim.tic")) - heldAt;
+    await cap.exec(late.c, "fua_debug_holdtics 0");
+    if (!(held < 35)) faults.push(`the joiner ran ${held} tics while its tics were held, so nothing was lost`);
+    await cap.waitTics(late.c, 20);
+    await checkClocks("after losing three seconds");
+    await cap.sleep(Math.max(0, puked + ((STALLED_TICS + 35) / 35) * 1000 - Date.now()));
+    await check("once a timer that ran through the joiner's stall is over", [[p0, "player 0", { timed: { on: false } }], [late, "the late joiner", { timed: { on: false } }]]);
   }
   // [Doruk-Aksoy] Player 0 leaves and a new client takes the slot, which must not get the leaver's own u1f.
   await cap.exec(p0.c, "disconnect");
@@ -275,7 +299,7 @@ async function judgeFlow(set, label, config) {
     await cap.waitTics(sc, 70);
     await check(`on ${MAPS[1]}`, stayed.map((c) => [c, `player ${c.player}`, { ...FRESH, ...OWN_GREEN }]));
   }
-  return verdict(label, faults, `everyone's changes reached every client, own ones only their player's, CLIENTSIDE ones only their client; nothing was sent for a value set again or an undeclared name; ${config.timing !== false ? "a timed one ran out everywhere and later when enabled again; a late joiner got everyone's with its clock" : "a late joiner got everyone's"} and a slot's new owner nobody else's${config.mapChange !== false ? `, and ${MAPS[1]} started from GLDEFS` : ""}${(config.settle ?? 1) > 1 ? `; the slowest change arrived about ${slowest} s late` : ""}`);
+  return verdict(label, faults, `everyone's changes reached every client, own ones only their player's, CLIENTSIDE ones only their client; nothing was sent for a value set again or an undeclared name; ${config.timing !== false ? "a timed one ran out everywhere and later when enabled again; a late joiner got everyone's with its clock, kept through three seconds of lost tics" : "a late joiner got everyone's"} and a slot's new owner nobody else's${config.mapChange !== false ? `, and ${MAPS[1]} started from GLDEFS` : ""}${(config.settle ?? 1) > 1 ? `; the slowest change arrived about ${slowest} s late` : ""}`);
 }
 
 // [Doruk-Aksoy] A song the client plays and its volume, as netmusic reads them.
