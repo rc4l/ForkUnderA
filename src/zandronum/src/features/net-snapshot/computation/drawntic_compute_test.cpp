@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 #include <string>
 
+#include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/drawntic_compute.h"
 
 using namespace zx::netsnapshot;
@@ -121,7 +122,7 @@ TEST(SnapDrawnTic, AMissedSnapshotIsBridged)
 	EXPECT_DOUBLE_EQ(8.0, e.step);
 }
 
-TEST(SnapDrawnTic, ATeleportOrAFarStepIsDrawnWhereItLands)
+TEST(SnapDrawnTic, OnlyATeleportIsDrawnWhereItLands)
 {
 	SnapPast p = dt_Run(100, 105, 8.0);
 	ComputePastNote(p, 106, dt_Place(50.0, 0.0, 0.0, true));
@@ -138,20 +139,40 @@ TEST(SnapDrawnTic, ATeleportOrAFarStepIsDrawnWhereItLands)
 	ComputePastNote(p, 107, dt_Place(900.0));
 	EXPECT_FALSE(ComputePastLanded(p, 107)) << "a far step nothing told as a teleport";
 	EXPECT_FALSE(ComputePastLanded(SnapPast(), 0));
-	ASSERT_TRUE(ComputePastAt(p, 106 * 16 + 1, at));
-	EXPECT_DOUBLE_EQ(900.0, dt_D(at.x));
-	// [Kaori-Chani] Far for one tic is a run's over the four or more it was told in.
+	ASSERT_TRUE(ComputePastAt(p, 106 * 16 + 8, at));
+	EXPECT_DOUBLE_EQ(475.0, dt_D(at.x)) << "so it is slid, as its mirror is";
 	ComputePastNote(p, 112, dt_Place(1000.0));
 	ASSERT_TRUE(ComputePastAt(p, 107 * 16 + 40, at));
 	EXPECT_DOUBLE_EQ(950.0, dt_D(at.x));
 	// [Kaori-Chani] One just landed has no step to be read along, however they ran before.
 	p = dt_Run(100, 105, 8.0);
-	ComputePastNote(p, 106, dt_Place(500.0));
+	ComputePastNote(p, 106, dt_Place(500.0, 0.0, 0.0, true));
 	const fixed_t drawn[3] = { dt_U(500.0), 0, 0 };
 	SnapDrawnEntry e;
 	ASSERT_TRUE(ComputeDrawnPlace(p, drawn, e));
 	EXPECT_DOUBLE_EQ(106.0, e.tic);
 	EXPECT_DOUBLE_EQ(0.0, e.step);
+}
+
+// [Kaori-Chani] The slide and the rewind go by one rule, so a shot at a player at 40 units a tic is
+// traced to where each frame of the slide drew them.
+TEST(SnapDrawnTic, AFastPlayerIsRewoundToWhereTheirSlideDrewThem)
+{
+	const SnapPast p = dt_Run(100, 110, 40.0);
+	const fixed_t want[3] = { dt_U(400.0), 0, 0 };
+	fixed_t pos[3] = { dt_U(360.0), 0, 0 }, prev[3] = { 0, 0, 0 };
+	ComputeSlideFrame(true, true, want, 1, pos, prev, true);
+	for (int k = 0; k <= 16; ++k)
+	{
+		const fixed_t drawn[3] = { prev[0] + (pos[0] - prev[0]) * k / 16, 0, 0 };
+		EXPECT_DOUBLE_EQ(360.0 + 2.5 * k, dt_D(drawn[0])) << k;
+		SnapDrawnEntry e;
+		ASSERT_TRUE(ComputeDrawnPlace(p, drawn, e));
+		EXPECT_DOUBLE_EQ(109.0 + k / 16.0, e.tic) << k;
+		SnapPastPlace at;
+		ASSERT_TRUE(ComputePastAt(p, 109 * 16 + k, at));
+		EXPECT_DOUBLE_EQ(dt_D(drawn[0]), dt_D(at.x)) << k;
+	}
 }
 
 TEST(SnapDrawnTic, ADrawnPlaceFallsOnItsTic)

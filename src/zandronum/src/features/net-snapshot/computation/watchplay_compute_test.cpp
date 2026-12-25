@@ -326,7 +326,6 @@ TEST(SnapshotWatchPlay, AStallSkipsAheadAndNobodySlidesOverIt)
 	EXPECT_EQ(114 - SNAP_PLAY_BACK, c.w.shown);
 	EXPECT_TRUE(c.w.bLands);
 	c.Tic();
-	EXPECT_EQ(2, c.w.step);
 	EXPECT_EQ(114 - SNAP_PLAY_BACK + 2, c.w.shown);
 	EXPECT_FALSE(c.w.bLands);
 }

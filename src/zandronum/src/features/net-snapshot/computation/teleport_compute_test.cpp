@@ -34,6 +34,14 @@ TEST(SnapshotTeleport, AScriptsMoveSendsUnlessItContinuesASeries)
 	EXPECT_TRUE(ComputeTeleportSends(true, true, 99 - SNAP_TELEPORT_SERIES_TICS, 100));
 }
 
+// [Kaori-Chani] A teleport out of the cull is a player's alone, whom nothing else would land.
+TEST(SnapshotTeleport, APlayersTeleportGoesOutFromAnyDistance)
+{
+	EXPECT_TRUE(ComputeTeleportGoesTo(false, 4096.0, 4096));
+	EXPECT_FALSE(ComputeTeleportGoesTo(false, 4097.0, 4096));
+	EXPECT_TRUE(ComputeTeleportGoesTo(true, 4097.0, 4096));
+}
+
 // [Kaori-Chani] A position on the teleport's tic or later is past it, and none is without one told.
 TEST(SnapshotTeleport, APositionReachesTheTeleportOnItsTic)
 {

@@ -5511,8 +5511,10 @@ bool SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 
 			if ( sv_cheats || players[g_lCurrentClient].bSpectating )
 			{
-				if ( players[g_lCurrentClient].mo )
-					P_TeleportMove( players[g_lCurrentClient].mo, x, y, ONFLOORZ, true );
+				// [Kaori-Chani] features/net-snapshot: noted as a jump, as a teleport is.
+				if ( players[g_lCurrentClient].mo
+					&& P_TeleportMove( players[g_lCurrentClient].mo, x, y, ONFLOORZ, true ))
+					zx::netsnapshot::NoteTeleport( players[g_lCurrentClient].mo, false );
 			}
 			else
 			{

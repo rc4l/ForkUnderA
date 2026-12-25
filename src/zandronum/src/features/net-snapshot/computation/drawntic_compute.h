@@ -59,7 +59,7 @@ void ComputePastNote(SnapPast& p, int tic, const SnapPastPlace& at);
 bool ComputePastLanded(const SnapPast& p, int tic);
 
 // [Kaori-Chani] The place at a tic given in sixteenths, between two snapshots' where it falls
-// there, as smoothing draws it; a step it lands at once, a teleport's or a far one, is the later's.
+// there, as their slide draws it; a step a teleport made is the later's at once.
 // False past the newest or before the oldest.
 bool ComputePastAt(const SnapPast& p, int tic16, SnapPastPlace& out);
 

@@ -14,7 +14,6 @@
 #include <stdio.h>
 
 #include "features/net-snapshot/computation/drawntic_compute.h"
-#include "features/net-snapshot/computation/smooth_compute.h"	// SNAP_SLIDE_SNAP_UNITS
 
 namespace zx { namespace netsnapshot {
 
@@ -42,13 +41,11 @@ static double past_Units(const SnapPastPlace& a, const SnapPastPlace& b)
 	return sqrt(past_Along(a, b, d)) / 65536.0;
 }
 
-// [Kaori-Chani] Whether the step into `to` is drawn at once, by the smoothing's own limit.
-static bool past_Lands(const SnapPast& p, int from, int to)
+// [Kaori-Chani] Whether the step into `to` is drawn at once: only where a move was told, however
+// far it goes, as a played player's slide does (ComputeSlideFrame's bAnyStep).
+static bool past_Lands(const SnapPast& p, int to)
 {
-	const SnapPastPlace& b = p.at[past_Slot(to)];
-	const int gap = (to - from > 4) ? 4 : to - from;
-	return b.bLanded
-		|| (past_Units(p.at[past_Slot(from)], b) > (double)(SNAP_SLIDE_SNAP_UNITS * gap));
+	return p.at[past_Slot(to)].bLanded;
 }
 
 void ComputePastReset(SnapPast& p)
@@ -95,7 +92,7 @@ bool ComputePastAt(const SnapPast& p, int tic16, SnapPastPlace& out)
 		return false;
 	const SnapPastPlace& a = p.at[past_Slot(lo)];
 	out = p.at[past_Slot(hi)];
-	if ((lo == hi) || past_Lands(p, lo, hi))
+	if ((lo == hi) || past_Lands(p, hi))
 		return true;
 	const double f = (double)(tic16 - lo * SNAP_DRAWN_STEPS)
 		/ (double)((hi - lo) * SNAP_DRAWN_STEPS);
@@ -122,7 +119,7 @@ bool ComputeDrawnPlace(const SnapPast& p, const fixed_t at[3], SnapDrawnEntry& o
 	{
 		if (past_Held(p, tic) == false)
 			continue;
-		if (past_Lands(p, tic, hi))
+		if (past_Lands(p, hi))
 			break;
 		const SnapPastPlace& a = p.at[past_Slot(tic)];
 		const SnapPastPlace& b = p.at[past_Slot(hi)];

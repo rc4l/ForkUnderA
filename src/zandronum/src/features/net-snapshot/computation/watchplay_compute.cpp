@@ -101,14 +101,12 @@ void ComputeWatchNote(SnapWatch& w, const SnapWatchRecord& r, int last)
 void ComputeWatchStep(SnapWatch& w, const SnapPlay& p)
 {
 	w.bLands = false;
-	w.step = 0;
 	if ((w.bHave == false) || (w.bMoved && (w.newest <= w.movedAt)))
 		return;
 	const int was = w.shown;
 	w.shown = (w.from > p.played) ? w.from : p.played;
 	w.bLands = w.bMoved || p.bSkips || (w.from > was);
 	w.bMoved = false;
-	w.step = w.shown - was;
 }
 
 void ComputeWatchMoved(SnapWatch& w)

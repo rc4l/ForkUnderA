@@ -293,10 +293,12 @@ Capture helpers the per-client pass and the client use:
   switchable's Active back to its loop, or ACS SetActorState into a state that does the same. The
   capture takes it by id, and the per-client pass sends it as a `SNAPEV_DETOUR` event, beside a
   branch event too, which names only the timed state the chain landed in (the netdetour scenario).
-- `NoteTeleport`, `NoteWarp`, `TeleportedThisTic`: a move the server made in a tic, `P_Teleport`'s
-  always and a script's (`P_MoveThing`, or a warp that clears the interpolation) unless it continues
-  a series (`ComputeTeleportSends`), and the capture's answer per id, which the per-client pass
-  sends as `SNAPEV_TELEPORT` to a client holding the entity inside the cull. `BranchReset` clears
+- `NoteTeleport`, `NoteWarp`, `TeleportedThisTic`: a move the server made in a tic, a teleport's or
+  a spawn's always and a script's (`P_MoveThing`, `fua_SetActorOrigin` asked not to slide, or a warp
+  that clears the interpolation) unless it continues a series (`ComputeTeleportSends`), and the
+  capture's answer per id, which the per-client pass sends as `SNAPEV_TELEPORT` to a client holding
+  the entity inside the cull, or a player at any distance (`ComputeTeleportGoesTo`). Nothing else
+  lands a player's step, so a new way to move one at once must call it. `BranchReset` clears
   them too.
 - `NoteFreezeTic`, `ServerFreeze`: the tics a time freezer held, noted once a tic as
   `DThinker::RunThinkers` comes to the monsters' and missiles' list, by when the players' `DoEffect`
@@ -850,8 +852,11 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
   in the legacy mover commands and the sound sender each one's own sound moved to;
   `po_man.cpp`: `MoverServerStops` alone.
 - `p_linkedsectors.cpp`, `cl_main.cpp`: `TracePlaneWrite` on plane writes.
-- `p_teleport.cpp`: `TeleportFogs` for a teleport's pair, and `NoteTeleport`, which `p_things.cpp`'s
-  `P_MoveThing` calls too; `p_acs.cpp`'s `Warp` and `thingdef_codeptr.cpp`'s `A_Warp`: `NoteWarp`.
+- `p_teleport.cpp`: `TeleportFogs` for a teleport's pair, and `NoteTeleport` in `P_Teleport` and
+  `EV_SilentLineTeleport`; it is called too in `p_things.cpp`'s `P_MoveThing`, `p_mobj.cpp`'s
+  `P_SpawnPlayer` and the mikoportal's wrap, `thingdef_codeptr.cpp`'s `A_Teleport`, `p_acs.cpp`'s
+  `fua_SetActorOrigin` and `sv_main.cpp`'s warp cheat; `p_acs.cpp`'s `Warp` and
+  `thingdef_codeptr.cpp`'s `A_Warp`: `NoteWarp`.
 - `a_pickups.cpp`, `p_things.cpp`, `p_map.cpp`, `invasion.cpp`, `a_morph.cpp`, `a_bossbrain.cpp`,
   `a_dsparil.cpp`, `a_rebels.cpp`, `thingdef_codeptr.cpp`: `ClientEffect` for an effect the clients
   draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`

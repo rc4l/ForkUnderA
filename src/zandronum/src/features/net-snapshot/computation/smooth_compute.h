@@ -187,8 +187,10 @@ bool ComputeSmoothSlides(const SnapSmooth & s, const SnapSmoothIn & pose,
 // moves on its first frame of a tic with prev where it stood, for the renderer
 // to slide, and any other, or a step past SNAP_SLIDE_SNAP_UNITS, lands with
 // prev equal to pos.
+// [Kaori-Chani] With bAnyStep a step of any length slides: a played player's, who lands only where
+// a move was told, as the server's rewind has them (drawntic_compute).
 void ComputeSlideFrame(bool bSlides, bool bNewTic, const fixed_t pose[3],
-	unsigned int gapTics, fixed_t pos[3], fixed_t prev[3]);
+	unsigned int gapTics, fixed_t pos[3], fixed_t prev[3], bool bAnyStep = false);
 
 // [Kaori-Chani] The start pose that makes this frame draw `here`, rounded so a resting mirror
 // stays on the end; in a tic's last sixteenth, or at frac 1, it is the end and false comes back.

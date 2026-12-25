@@ -7781,6 +7781,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		// [Doruk-Aksoy] features/acs-handles: an actor's own named values, never sent anywhere.
 		case ACSF_fua_SetActorOrigin:
+			// [Kaori-Chani] features/net-snapshot: one that asks for no slide is drawn as a jump.
+			if ( argCount > 4 && ( args[4] & zx::acsposition::kOriginNoInterp ))
+				zx::netsnapshot::NoteTeleport( zx::acshandles::ActorOf( args[0] ), true );
 			return zx::acsposition::SetActorOrigin( zx::acshandles::ActorOf( args[0] ), args[1], args[2], args[3], argCount > 4 ? args[4] : 0 );
 
 		case ACSF_fua_SetActorSize:

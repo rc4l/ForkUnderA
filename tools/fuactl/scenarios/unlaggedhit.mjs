@@ -16,6 +16,8 @@
 // a shooter a script jumps about, every shot leaves from their body.
 // [Kaori-Chani] A living shooter who watches one mover's view as they shoot the other, on a
 // jittered link, whose watched player is drawn on a tic of their own, has both held to the bar too.
+// [Kaori-Chani] And a target a script runs at FAST units a tic, whose steps pass the slide's old
+// 32, is held to it: the client must slide them and the server rewind them by one rule.
 //
 // usage:  node scenarios/unlaggedhit.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -48,6 +50,9 @@ export const SECOND_PLAYER = 2, FIRST_TID = 41, STEP_SCRIPT = 2;
 // [Kaori-Chani] The script that jumps the shooter HOP units over and back every HOP_EVERY tics,
 // which no weapon's refire divides, so some shots leave within two commands of a jump.
 export const HOP_SCRIPT = 3, HOP = 96, HOP_EVERY = 5;
+// [Kaori-Chani] The script that runs the target FAST units a tic up and down the line of fire, LEG
+// tics each way about their start.
+export const FAST_SCRIPT = 4, FAST = 40, LEG = 8, FAR_STEP = 32;
 const STRINGS = ["DONTTHRUST"];
 
 // [Kaori-Chani] SetActorPosition(tid, x + by, y + over, z, 0), then the wait.
@@ -55,6 +60,11 @@ const stepBy = (tid, by, over = 0, every = EVERY) => [PCD.PUSHNUMBER, tid, PCD.P
   PCD.GETACTORX, PCD.PUSHNUMBER, by * 65536, PCD.ADD, PCD.PUSHNUMBER, tid, PCD.GETACTORY,
   PCD.PUSHNUMBER, over * 65536, PCD.ADD, PCD.PUSHNUMBER, tid, PCD.GETACTORZ, PCD.PUSHNUMBER, 0,
   PCD.SETACTORPOSITION, PCD.DROP, PCD.DELAYDIRECT, every];
+
+// [Kaori-Chani] SetActorVelocity(target, speed, 0, 0, false, false), then a tic, `tics` times.
+const fastFor = (tics, speed) => Array.from({ length: tics }, () => [
+  ...callFunc(ACSF.SetActorVelocity, [FIRST_TID + 1, speed * 65536, 0, 0, 0, 0]), PCD.DROP,
+  PCD.DELAYDIRECT, 1]).flat();
 
 // [Kaori-Chani] Each player's TID as they enter, and no push from a hit, which would have the
 // second player glide between steps; and the steps, without end, by whoever holds `tid`.
@@ -68,7 +78,12 @@ export const scriptsFor = (tid = FIRST_TID + SECOND_PLAYER) => [
     PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] },
   { number: HOP_SCRIPT, type: SCRIPT.CLOSED, code: (start) => [
     ...[HOP, -HOP].flatMap((over) => stepBy(FIRST_TID, 0, over, HOP_EVERY)),
-    PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] }];
+    PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] },
+  { number: FAST_SCRIPT, type: SCRIPT.CLOSED, code: (start) => {
+    const half = fastFor(LEG / 2, FAST);
+    return [...half, ...fastFor(LEG, -FAST), ...fastFor(LEG, FAST),
+      PCD.GOTO, 8 + 4 * (start + half.length), PCD.TERMINATE];
+  } }];
 
 // [rc4l] A long room: the shooter's start facing east at the target's, and the observer's beside
 // the shooter out of the line of fire.
@@ -315,6 +330,14 @@ export function machineFaults({ threaded = false, secondMoves = false }, tics, m
   return faults;
 }
 
+// [Kaori-Chani] What a fast config's target didn't do: pass FAR_STEP units a tic, by how far each
+// shot was rewound over how many tics.
+export function fastFaults(offsets) {
+  const speed = median(offsets.filter((o) => o.back >= 1).map((o) => o.present / o.back));
+  return (speed > FAR_STEP) ? [] : [`the target ran at ${speed.toFixed(1)} units a tic, not past `
+    + `${FAR_STEP}, so their slide tested nothing`];
+}
+
 // [Kaori-Chani] A level-3 client's own word that it watches `other`: of every player but itself it
 // keeps a mirror, save the one it watches.
 export function watchFaults(rows, other) {
@@ -364,10 +387,11 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   // [Kaori-Chani] A strafing shooter has the second player rest; one a script jumps, all but it.
   const sides = (way) => [{ c: shooter.c, at: (q) => sidesAt(q, way).shooter },
     { c: target.c, at: (q) => sidesAt(q, way).target }];
-  const strafers = config.hops ? [] : [{ c: target.c, rests: false }];
+  const strafers = (config.hops || config.fast) ? [] : [{ c: target.c, rests: false }];
   if (config.strafes) strafers.push({ c: second.c, rests: true });
   else if (config.hops) await cap.exec(sc, `puke ${HOP_SCRIPT}`, { quietMs: 120 });
   else if (!config.sides) await cap.exec(sc, `puke ${STEP_SCRIPT}`, { quietMs: 120 });
+  if (config.fast) await cap.exec(sc, `puke ${FAST_SCRIPT}`, { quietMs: 120 });
   for (const m of [shooter, target, second]) await cap.exec(m.c, "cl_run 1", { quietMs: 40 });
   const aims = [];
   const unwatched = [];
@@ -396,6 +420,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   const ran = (threadedNow === null) ? null : threadedNow - (threadedWas ?? 0);
   const extra = machineFaults(config, ran, aims.reduce((n, a) => n + a.secondMoves, 0));
   extra.push(...unwatched);
+  if (config.fast && level3) extra.push(...fastFaults(aims[0].offsets));
   if (second.player !== SECOND_PLAYER) {
     extra.push(`the second player is number ${second.player}, whom the script doesn't step`);
   }
@@ -427,6 +452,7 @@ export const BODY_RATE = 57;
 const watching = { ...seats, ...LINKS.find(([name]) => name === "jitter")[1], watches: true };
 const drawnAt = (fps) => ({ vid_maxfps: fps, vid_vsync: 0 });
 const strafing = { ...seats, sides: true };
+const fast = { ...seats, fast: true, clientCvars: drawnAt(RATES[1]) };
 export const CONFIGS = [
   ...LINKS.map(([name, link]) => ({ name: `legacy${name}`, ...seats, ...link,
     serverCvars: legacy, reported: name === "jitter" })),
@@ -447,6 +473,9 @@ export const CONFIGS = [
   { name: "legacywatching", ...watching, serverCvars: legacy, reported: true },
   ...[false, true].map((threaded) => ({ name: `snap3watching${threaded ? "threaded" : ""}`,
     ...watching, threaded, serverCvars: level3 })),
+  { name: "legacyfast", ...fast, serverCvars: legacy, reported: true },
+  ...[false, true].map((threaded) => ({ name: `snap3fast${threaded ? "threaded" : ""}`,
+    ...fast, threaded, serverCvars: level3 })),
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "unlaggedhit", wad: buildUnlaggedHitWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

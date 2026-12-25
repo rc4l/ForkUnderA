@@ -69,7 +69,6 @@ struct SnapWatch
 	int				newest;
 	int				from;			// the earliest shown: their first, or where they last landed
 	int				shown;			// the played tic, or `from` till that gets there
-	int				step;			// how many tics on the last play took them
 	bool			bLands;			// the last play took them somewhere at once
 	bool			bMoved;			// a command moved them ahead of the record that tells it
 	int				movedAt;		// `newest` then

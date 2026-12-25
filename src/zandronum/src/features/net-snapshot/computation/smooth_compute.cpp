@@ -427,7 +427,7 @@ bool zx::netsnapshot::ComputeAnchorStart(const fixed_t end[3], const double here
 }
 
 void zx::netsnapshot::ComputeSlideFrame(bool bSlides, bool bNewTic, const fixed_t pose[3],
-	unsigned int gapTics, fixed_t pos[3], fixed_t prev[3])
+	unsigned int gapTics, fixed_t pos[3], fixed_t prev[3], bool bAnyStep)
 {
 	if (bSlides == false)
 	{
@@ -445,7 +445,7 @@ void zx::netsnapshot::ComputeSlideFrame(bool bSlides, bool bNewTic, const fixed_
 		const double d = (double)pose[a] - (double)pos[a];
 		d2 += d * d;
 	}
-	const bool bSnap = (d2 > lim * lim);
+	const bool bSnap = (bAnyStep == false) && (d2 > lim * lim);
 	for (unsigned int a = 0; a < 3; ++a)
 	{
 		prev[a] = bSnap ? pose[a] : pos[a];

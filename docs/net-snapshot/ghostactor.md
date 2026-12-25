@@ -66,7 +66,9 @@ client watches, who has no mirror.
   settle up to the same tic (`ghost_WeaponTic`), so its actions and sounds wait with the body.
 - **A mirror is placed by it too** (`ghost_PlayPose`, with the pitch and floorclip), in place of the
   smoothing's fold, and slides from the last tic's place to this one's over the tic
-  (`ghost_PlaySlide`), so a frame's pose leaves it alone. A far one is visited every tic. Its state,
+  (`ghost_PlaySlide`), so a frame's pose leaves it alone. However far the step, it slides, as on
+  legacy: only a move told lands ([design.md](design.md), "A teleport is an event"), and a shot's
+  rewind goes by the same rule (`ComputePastAt`). A far one is visited every tic. Its state,
   looks and solidity stay the newest record's, as legacy sets a player's state at once, and
   `ShotWeaponClass` reads the newest too, as a rail's command waits for nothing.
 - **A leave** holds the mirror till the tic of its last record has been drawn
@@ -1306,7 +1308,7 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   does not slide is put on its pose with the previous position equal; one that slides moves only on
   its first frame of a new tic, with the previous position where it stood, and holds between. A step
   past `SNAP_SLIDE_SNAP_UNITS` (32) units a tic of its record gap (1 to 4), a teleport or respawn,
-  is drawn as it lands.
+  is drawn as it lands, but a played player's (`bAnyStep`) slides whatever its length.
 
 The animation decisions (`computation/anim_compute.h`), templates on the state key, the engine's a
 state pointer:
@@ -1491,7 +1493,7 @@ on the server as the wire rounds it (`PlayerPastAt`) and on a client as it came
   of the same tic, whose landing stands.
 - `ComputePastLanded`: whether a teleport brought the player to a tic's place.
 - `ComputePastAt`: the place at a tic in sixteenths (`SNAP_DRAWN_STEPS`), between two snapshots' as
-  the smoothing draws it; a teleport, or a step past its snap distance, is the later's at once.
+  their slide draws it, however far; a step a teleport made is the later's at once.
 - `ComputeDrawnPlace`: the tic a shown place falls on along that path, within `SNAP_DRAWN_BACK`
   (8) of the newest, and how far the player moved a tic, 0 for one who stood.
 - `ComputeDrawnFit`: the one tic a frame's moving players are taken as drawn on, that which puts
@@ -1527,6 +1529,8 @@ The teleport (`computation/teleport_compute.h`):
 
 - `ComputeTeleportSends`: whether a move goes out as `SNAPEV_TELEPORT`, `P_Teleport`'s always and a
   script's unless the same actor moved by one within `SNAP_TELEPORT_SERIES_TICS` (4) before it.
+- `ComputeTeleportGoesTo`: whether one goes to a client: inside the cull, and a player's from any
+  distance, as nothing else lands them.
 - `ComputeTeleportReached`: whether a position on a tic stands at or past the teleport told.
 - `ComputeTeleportSplits`: whether two positions straddle it, which the dated-ahead pair and the
   slide's step are never drawn across.
@@ -1736,6 +1740,10 @@ frames showed it (`player.shown`), reported too: the place at each quarter tic, 
 either side, how many steps from one to the next are uneven or hardly move, the frames that went
 back, and how many tics the place is behind the server's player at that moment, by the clock both
 machines are read with.
+The lane `tools/fuactl/scenarios/netfastplayer.mjs` has a script run a player at 40 units a tic,
+then drop them from 7,000 units up, as an observer's screen draws them at 144 frames a second: they
+may stand still for no more than a quarter of its quarter tics, where one drawn at each step's end
+at once stands for about half.
 The thirteen units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
@@ -1777,7 +1785,8 @@ The thirteen units are GoogleTest files under the 100% line gate:
   told of a freeze after it ended; a state's end, an age and a span over frozen tics; and the
   exempt.
 - `computation/drawntic_compute_test.cpp`: a place at a tic, between two, over a missed snapshot,
-  past either end and through the wrap; a teleport and a far step landing; the tic a drawn place
+  past either end and through the wrap; a teleport landing and a far step not; one at 40 units a tic
+  rewound to where each part of their slide drew them; the tic a drawn place
   falls on, for a runner, one standing, one starting and one just landed; a fill's one tic; the byte
   at each end; a client's drawing told and rewound to within half a step; and who is told apart, a
   starter beside a runner, and one who stopped, landed or came into view; and the shooter's own
@@ -1799,7 +1808,8 @@ The thirteen units are GoogleTest files under the 100% line gate:
 - `weaponjump_wire_nettest.cpp`: a told jump's command, its bytes, every state a word can name and a
   command cut short.
 - `computation/teleport_compute_test.cpp`: a teleport sending always, a script's move sending
-  unless it continues a series, a position reaching the teleport on its tic, and a pair splitting
+  unless it continues a series, a player's going out from past the cull, a position reaching the
+  teleport on its tic, and a pair splitting
   only across it.
 - `computation/smooth_compute_test.cpp`: the population, a stepped step, a lost record, a teleport,
   an extrapolated cap and correction; the paths (tracking unsmoothed, a reset, the census's buckets,

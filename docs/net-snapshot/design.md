@@ -1357,7 +1357,8 @@ carries an offset, `drawn = target + offset`:
   mirror, visited one frame in eight, moves on its first visit in a tic, so after a missed tic it
   can step two tics' worth at once, and a fast one then trips the snap below. A mirror never ticks,
   so the ghost frame ends every slide at each tic's start, as the engine's tic does for an actor
-  that ticks. A step past 32 u a tic of its gap (a teleport or respawn) is drawn as it lands.
+  that ticks. A step past 32 u a tic of its gap (a teleport or respawn) is drawn as it lands, but
+  not a played player's (A18), who may run or fall faster: only a move told lands them.
   `nomonsterinterpolation` draws a monster's walking steps (no wire velocity) as they land, as
   stock's `P_Move` does, while a lunge or knockback still slides; a monster knocked back while
   walking slides where stock would draw that tic raw. `cl_capfps` draws every actor at its tic's
@@ -1402,12 +1403,15 @@ pawn runs neither, so a client's level froze by luck of the tic it heard and nev
 record tells tics, not a state, so a mirror walking several knows which were frozen, and no timer:
 nothing reads one, and two freezers would make it ambiguous.
 **A teleport is an event** (`SNAPEV_TELEPORT`, 4c), not the dormant bit,
-which no misc word had room for: `P_Teleport` always sends one, and `SetActorPosition`,
-`Thing_Move` and an `A_Warp` or ACS `Warp` that clears the interpolation send one unless a script
-moved the same actor within `SNAP_TELEPORT_SERIES_TICS` (4) before, a series drawn as motion, as
-an `A_Warp` follower moves. The dated-ahead pair, the smoothing and the slide never draw across
+which no misc word had room for: `P_Teleport`, a silent line teleport, `A_Teleport`, a player's
+spawn, the warp cheat and a mikoportal's wrap always send one, and `SetActorPosition`, `Thing_Move`,
+`fua_SetActorOrigin` asked not to slide and an `A_Warp` or ACS `Warp` that clears the interpolation
+send one unless a script moved the same actor within `SNAP_TELEPORT_SERIES_TICS` (4) before, a
+series drawn as motion, as an `A_Warp` follower moves. The dated-ahead pair, the smoothing and the slide never draw across
 one, whichever of its record and event came last; a warp keeping or copying the interpolation
-glides, as stock draws it, and any other move snaps by distance. If a render delay ever returns,
+glides, as stock draws it, and any other move snaps by distance, but a player's slides, as legacy
+draws every scripted move of one: a floor that jumps under them, a series of far moves, `AddZ` and
+`SetZ`. An event the budget holds past its record slides too. If a render delay ever returns,
 entry and departure must be handled together, or half a solved problem returns.
 
 #### Mirrors and the renderer

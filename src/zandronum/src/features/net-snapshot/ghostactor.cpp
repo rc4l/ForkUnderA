@@ -5872,13 +5872,13 @@ static bool ghost_PlayPose(int pl, AActor* pActor, SnapGhostPose& pose)
 }
 
 // [Kaori-Chani] A played player's mirror slides from where their last shown record had it over the
-// tic, at once where it is new, they landed or the step is one a shot's rewind snaps too.
+// tic however far that is, at once only where it is new or a move they were told of put them there.
 static void ghost_PlaySlide(int pl, bool bNew, bool bNewTic, const fixed_t want[3],
 	fixed_t pos[3], fixed_t prev[3])
 {
 	const SnapWatch& w = g_played.at[pl];
 	const bool bLands = bNew || w.bLands || w.bMoved;
-	ComputeSlideFrame(bLands == false, bNewTic, want, (unsigned int)w.step, pos, prev);
+	ComputeSlideFrame(bLands == false, bNewTic, want, 1, pos, prev, true);
 }
 
 // [Kaori-Chani] A player's own actor put where their shown record says, a watched one's view with
