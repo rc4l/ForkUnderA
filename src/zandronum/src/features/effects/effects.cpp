@@ -269,6 +269,8 @@ void JudgeState(const FState &s, ClassFacts &facts, FString &detail, EffectClass
 	}
 	FxExpression *x = StateParams.Get(s.ParameterIndex - 1);
 	const PClass *spawned = (x != NULL && x->isConstant()) ? x->EvalExpression(NULL).GetClass() : NULL;
+	// [Doruk-Aksoy] Every spawner spawns what replaces the class it names; a skill's own replacement is not looked up, since a class is judged once for all skills.
+	if (spawned != NULL && spawned->ActorInfo != NULL) spawned = spawned->ActorInfo->GetReplacement(false)->Class;
 	if (spawned == NULL || !(GetDefaultByType(spawned)->fua_flags & FUAF_EFFECT)) facts.spawnsActor = true;
 	else c.spawns.push_back(spawned);
 }

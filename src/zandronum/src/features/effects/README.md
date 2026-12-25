@@ -59,7 +59,7 @@ ACTOR SparkRed
     does: it stops, leaves its decal, plays its death sound and enters `Death`.
 - A class stays an actor, with one warning at the first map, when it:
   - calls any other action, or a `{ }` block;
-  - spawns a class that is not `FUA_EFFECT`, or calls `A_CustomMissile` aimed at a pointer, which spawns nothing
+  - spawns a class that is not `FUA_EFFECT` (one a class `replaces` is judged by its replacement), or calls `A_CustomMissile` aimed at a pointer, which spawns nothing
     without one and a record keeps none;
   - spawns an `FUA_EFFECT` class that itself stays an actor;
   - has an argument that runs a line special or a script;

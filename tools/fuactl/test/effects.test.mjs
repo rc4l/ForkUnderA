@@ -196,3 +196,10 @@ test("effectspictures packs its effects, the bare room none, and every box names
   const names = new Set(pics.SIDES.map((s) => s.name));
   for (const b of Object.values(pics.BOXES.MAP01)) for (const n of b.pair || []) assert.ok(names.has(n), n);
 });
+
+test("MAP20 spawns a replaced class both ways, an effect in a plain one's place and a plain actor in an effect's", () => {
+  assert.match(fx.DECORATE, /actor ZxFxNewBall : ZxFxOldBall replaces ZxFxOldBall\n\{\n\tFUA_EFFECT/);
+  assert.match(fx.DECORATE, /actor ZxFxNewSpark replaces ZxFxOldSpark\n\{\n\t\+NOINTERACTION\n/);
+  assert.deepEqual(fx.MAPS.MAP20.refused, ["ZxFxSpawnsUnreplaced"]);
+  assert.deepEqual(fx.MAPS.MAP20.stands, ["ZxFxNewSpark"]);
+});

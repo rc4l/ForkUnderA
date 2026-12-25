@@ -89,7 +89,7 @@ enters <code>Death</code>.</p>
 warning in the console, when it:</p>
 <ul>
 <li>calls any other action, or a <code>{ }</code> block;</li>
-<li>spawns a class that is not <code>FUA_EFFECT</code>;</li>
+<li>spawns a class that is not <code>FUA_EFFECT</code>; one that another class <code>replaces</code> is judged by its replacement;</li>
 <li>calls <code>A_CustomMissile</code> aimed at its target, which spawns nothing when there is none: an effect keeps no target, so use <code>A_SpawnItemEx</code> or <code>CMF_AIMDIRECTION</code>;</li>
 <li>spawns an <code>FUA_EFFECT</code> class that itself stays an actor;</li>
 <li>has an argument that runs a line special or a script (<code>ACS_NamedExecuteWithResult</code>, say);</li>

@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] FUA_EFFECT (features/effects): effects taken off the thinker list into the pool, each map run with fua_effects on and off; exit 0 when a missile effect
 // [Doruk-Aksoy] stops at a wall in its Death state without crossing a line's special, bounces off walls and floors, falls to the floor, counts down, dies, fades
 // [Doruk-Aksoy] and vanishes in the sky as its actor does, when refused or named classes stay actors, an effect draws from the effects' stream and a refused one from the game's,
-// [Doruk-Aksoy] a record checks range and sight and plays a sound where it stands while a looping sound is refused, the refusals judged again after a wad_reload, a record reads its user variables and its water level, a burst past the pool's limit costs its own classes and not what stood before it, and when in a netgame the server holds none while each client holds its own.
+// [Doruk-Aksoy] a record checks range and sight and plays a sound where it stands while a looping sound is refused, the refusals judged again after a wad_reload, a record reads its user variables and its water level, a burst past the pool's limit costs its own classes and not what stood before it, a spawner is judged by what replaces the class it names, and when in a netgame the server holds none while each client holds its own.
 //
 // usage:  node scenarios/effects.mjs [port]
 import fs from "node:fs";
@@ -22,7 +22,7 @@ const MARKER_TID = 50, NAMED_TID = 60;
 const NUM = { puff: 20500, marker: 20501, lookDraws: 20518, gameDraws: 20519, near: 20521, far: 20522, seen: 20523, noisy: 20524, scripted: 20525, scriptWaits: 20526, scriptSpawner: 20527, scriptDraws: 20528, gravTokens: 20529, scriptStop: 20530,
   xfloorDropper: 20531, xfloorGun: 20532, lever: 20533, rider: 20534, riderUp: 20535, hanger: 20536, crushed: 20537,
   polyGun: 20538, polySlider: 20539, polyRest: 20540, polyMover: 20541,
-  carried: 20542, floater: 20543, wetDropper: 20544, steady: 20545, burst: 20546 };
+  carried: 20542, floater: 20543, wetDropper: 20544, steady: 20545, burst: 20546, replaced: 20547, unreplaced: 20548 };
 // [Doruk-Aksoy] MAP14's block with its solid 3D floor, MAP15's lowering, raising and crushing pads, and MAP17's carrying floor.
 const TAG = { xfloor: 14, drop: 151, raise: 152, crush: 153, carry: 171, water: 18 };
 export const NOISE = "zx/fxnoise";
@@ -150,6 +150,13 @@ export const DECORATE = [
   ...BURSTS.flatMap((cls) => actor(`${cls} : ZxFxSteady`, [])),
   ...actor(`ZxFxSteadyGun ${NUM.steady}`, ["+NOINTERACTION"], ["Spawn:", "TNT1 A 1", ...pour(["ZxFxSteady"], STEADY), "TNT1 A -1", "Stop"]),
   ...actor(`ZxFxBurstGun ${NUM.burst}`, ["+NOINTERACTION"], ["Spawn:", "TNT1 A 1", "TNT1 A 60", ...pour(BURSTS, BURST_EACH), "TNT1 A -1", "Stop"]),
+  // [Doruk-Aksoy] MAP20: one spawns a plain class that an effect replaces, the other an effect that a plain actor replaces.
+  ...actor("ZxFxOldBall", ["+NOINTERACTION"], ["Spawn:", "BAL1 A -1", "Stop"]),
+  ...actor("ZxFxNewBall : ZxFxOldBall replaces ZxFxOldBall", ["FUA_EFFECT"]),
+  ...actor("ZxFxOldSpark", EFFECT, ["Spawn:", "BAL1 A -1", "Stop"]),
+  ...actor("ZxFxNewSpark replaces ZxFxOldSpark", ["+NOINTERACTION"], ["Spawn:", "BAL1 B -1", "Stop"]),
+  ...actor(`ZxFxSpawnsReplaced ${NUM.replaced}`, EFFECT, ["Spawn:", "BAL1 A 1", `BAL1 A -1 ${spawnAt("ZxFxOldBall", 64, 0)}`, "Stop"]),
+  ...actor(`ZxFxSpawnsUnreplaced ${NUM.unreplaced}`, EFFECT, ["Spawn:", "BAL1 A 1", `BAL1 A -1 ${spawnAt("ZxFxOldSpark", 64, 0)}`, "Stop"]),
   ...actor(`ZxFxPolyMover ${NUM.polyMover}`, ["+NOINTERACTION"], ["Spawn:", "TNT1 A 1", "TNT1 A 60", "TNT1 A -1 Polyobj_Move(1, 8, 0, 64)", "Stop"]),
   ...actor(`ZxFxMarker ${NUM.marker}`, ["+NOINTERACTION"], ["Spawn:", "BAL1 A -1", "Stop"]),
   ...actor("ZxFxNetPuff", EFFECT, ["Spawn:", "BAL1 A 1 A_FadeOut(0.01)", "Loop"]),
@@ -247,6 +254,10 @@ export const MAPS = {
     behavior: { scripts: USER_SCRIPTS, strings: USER_STRINGS }, build: (m, west) => swimmableXFloor(m, west, [256, 128, 448, 384], TAG.water, 0, 64),
     want: [{ cls: "ZxFxUserVar", kind: "effect", frame: "BAL1C" }, { cls: "ZxFxWet", kind: "effect", frame: "BAL1D", z: [0, 0] }] },
   MAP19: { title: "A burst past the pool's limit costs its own classes", things: [[NUM.steady, 128, 256], [NUM.burst, 512, 256]], want: [], crowd: true, apart: true },
+  MAP20: { title: "A spawner is judged by what replaces the class it names", things: [[NUM.replaced, 128, 256], [NUM.unreplaced, 512, 256]],
+    want: [{ cls: "ZxFxSpawnsReplaced", kind: "effect" }, { cls: "ZxFxNewBall", kind: "effect" }, { cls: "ZxFxSpawnsUnreplaced", kind: "actor" }],
+    stands: ["ZxFxNewSpark"],
+    refused: ["ZxFxSpawnsUnreplaced"] },
 };
 
 const LANE = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -433,7 +444,7 @@ export function soundFaults(sounds, text) {
 
 const rngDump = async (c) => { const r = await c.rpc("sim.rngdump", {}); return r.result || r; };
 const listEffects = async (c) => parseEffects(await cap.exec(c, "fua_dev_effects list", { quietMs: 400 }));
-const markerStands = async (c) => ((await c.rpc("world.actors", { limit: 100000, all: true }))?.actors || []).some((a) => a.c === "ZxFxMarker");
+const stands = async (c, cls) => ((await c.rpc("world.actors", { limit: 100000, all: true }))?.actors || []).some((a) => a.c === cls);
 const onRows = new Map();
 
 // [Doruk-Aksoy] The sides: fua_effects on, then off, set from the command line since adoption starts at the first tic.
@@ -452,7 +463,9 @@ export async function judgeLaunch(c, inst, label, { side, wadPath }) {
   if (first) faults.push(...drawFaults(MAPS[map].draws, first, await rngDump(c)));
   if (MAPS[map].sounds) faults.push(...soundFaults(MAPS[map].sounds, await cap.exec(c, "listsoundchannels", { quietMs: 300 })));
   if (MAPS[map].reload) faults.push(...reloadFaults(await reloadAndList(c, wadPath, map), on));
-  if (MAPS[map].marker !== undefined && (await markerStands(c)) !== MAPS[map].marker) faults.push(MAPS[map].marker ? "the line removed the marker" : "the line left the marker");
+  if (MAPS[map].marker !== undefined && (await stands(c, "ZxFxMarker")) !== MAPS[map].marker) faults.push(MAPS[map].marker ? "the line removed the marker" : "the line left the marker");
+  // [Doruk-Aksoy] Plain actors, which the listing leaves out.
+  for (const cls of MAPS[map].stands || []) if (!(await stands(c, cls))) faults.push(`no ${cls}`);
   // [Doruk-Aksoy] MAP08's puffs come and go by the second and MAP09's drifts by its own draws, so only their own wants judge them.
   if (on) onRows.set(map, got.rows);
   else if (onRows.has(map) && !MAPS[map].apart) faults.push(...sideFaults(onRows.get(map), got.rows, new Set(MAPS[map].want.filter((w) => w.loops).map((w) => w.cls))));
