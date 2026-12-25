@@ -4,6 +4,7 @@
 #include "features/acs-shaders/computation/acsshaders_compute.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace zx { namespace acsshaders {
 
@@ -70,6 +71,53 @@ int ComputeExpiryTic(int now, int durationTics) { return durationTics > 0 ? now 
 int ComputeRemainingTics(int now, int expiresTic) { return expiresTic > 0 ? std::max(1, expiresTic - now) : 0; }
 
 int ComputeElapsedTics(int now, int sinceTic) { return std::max(0, now - sinceTic); }
+
+namespace {
+
+// [Doruk-Aksoy] Works an entry's tics out again for a new lead of the server's clock, an end never becoming 0, which is none.
+void MoveToLead(zx::postprocess::ShaderEntry &e, int lead)
+{
+	const int lost = lead - e.serverLead;
+	e.enabledTic -= lost;
+	if (e.expiresTic > 0) e.expiresTic = std::max(1, e.expiresTic - lost);
+	e.serverLead = lead;
+}
+
+}
+
+void ComputeApplyToldEnable(zx::postprocess::ShaderTable &table, const std::string &shader, int player, const ToldEnable &told, int serverTic, int now)
+{
+	using namespace zx::postprocess;
+	int lead = std::max(told.toldTic, serverTic) - now;
+	bool ownClock = false;
+	if (ShaderEntry *e = ComputeShaderEntry(table, shader, player))
+	{
+		ownClock = !e->serverTimed && e->enabled == 1 && (e->expiresTic == 0 || now < e->expiresTic);
+		// [Doruk-Aksoy] Within the slack the entry's lead stands, so a refresh never jogs its clock.
+		if (e->serverTimed && std::abs(lead - e->serverLead) <= kServerClockSlack) lead = e->serverLead;
+	}
+	const int since = told.toldTic - told.elapsedTics - lead;
+	const int expires = told.remainingTics > 0 ? std::max(1, told.toldTic + told.remainingTics - lead) : 0;
+	ComputeSetShaderEnabled(table, shader, player, told.enabled, now, expires, since);
+	if (ownClock) return;
+	ShaderEntry &e = *ComputeShaderEntry(table, shader, player);
+	if (told.enabled) e.enabledTic = since;
+	e.serverTimed = true;
+	e.serverLead = lead;
+	table.generation++;
+}
+
+void ComputeFollowServerClock(zx::postprocess::ShaderTable &table, int serverTic, int now)
+{
+	bool moved = false;
+	for (zx::postprocess::ShaderEntry &e : table.entries)
+	{
+		if (!e.serverTimed || serverTic - now - e.serverLead <= kServerClockSlack) continue;
+		MoveToLead(e, serverTic - now);
+		moved = true;
+	}
+	if (moved) table.generation++;
+}
 
 std::vector<zx::postprocess::ShaderEntry> ComputeJoinEntries(const zx::postprocess::ShaderTable &table, int player, int now)
 {

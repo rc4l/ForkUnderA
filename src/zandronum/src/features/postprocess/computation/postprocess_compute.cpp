@@ -367,6 +367,8 @@ bool ComputeSetShaderUniform(ShaderTable &table, const std::string &shader, int 
 
 const ShaderEntry *ComputeShaderEntry(const ShaderTable &table, const std::string &shader, int player) { return FindEntry(table, shader, player); }
 
+ShaderEntry *ComputeShaderEntry(ShaderTable &table, const std::string &shader, int player) { return EntryFor(table, shader, player, false); }
+
 void ComputeClearShaderTable(ShaderTable &table)
 {
 	if (table.entries.empty()) return;
