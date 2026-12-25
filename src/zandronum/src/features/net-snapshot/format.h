@@ -399,9 +399,14 @@ enum
 	// in HEALTH's two forms, set on an enter only for an indexed actor (v50).
 	SNAPGRP_FUAINDEX = 1 << 20,
 
+	// [Doruk-Aksoy] features/actor-sync: the actor's synced data keys, the third byte's bit 5, after
+	// every other group, on an enter only with one set (v51).
+	SNAPGRP_SYNCKEYS = 1 << 21,
+
 	SNAPGRP_ALL = SNAPGRP_POS | SNAPGRP_POSZ | SNAPGRP_ANG | SNAPGRP_VELMISC
 		| SNAPGRP_APPEAR | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
-		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_FUAINDEX,
+		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_FUAINDEX
+		| SNAPGRP_SYNCKEYS,
 	SNAPGRP_GROUPMASK = SNAPGRP_ALL,
 
 	// [Kaori-Chani] From v36 a second mask byte follows, its bits the record mask's 8 to 15; before
@@ -440,13 +445,13 @@ enum
 
 	// [Kaori-Chani] And the third byte's.
 	SNAPGRP_EXT2KNOWN = SNAPGRP_EXACTVEL | SNAPGRP_FADE | SNAPGRP_SPAWNAGE | SNAPGRP_HEAD
-		| SNAPGRP_FUAINDEX,
+		| SNAPGRP_FUAINDEX | SNAPGRP_SYNCKEYS,
 
 };
 
 // How many state groups exist, which per-group reports size from; the assertion
 // below fails the build when a group is added without it.
-#define SNAP_GROUP_COUNT		14
+#define SNAP_GROUP_COUNT		15
 
 #define SNAP_BITCOUNT8(m)	( ((m) & 1) + (((m) >> 1) & 1) + (((m) >> 2) & 1) \
 	+ (((m) >> 3) & 1) + (((m) >> 4) & 1) + (((m) >> 5) & 1) \
@@ -469,7 +474,8 @@ inline DWORD GroupBit(unsigned int g)
 	{
 		SNAPGRP_POS, SNAPGRP_POSZ, SNAPGRP_ANG, SNAPGRP_VELMISC,
 		SNAPGRP_APPEAR, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
-		SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET, SNAPGRP_FADE, SNAPGRP_FUAINDEX
+		SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET, SNAPGRP_FADE, SNAPGRP_FUAINDEX,
+		SNAPGRP_SYNCKEYS
 	};
 	return bits[g];
 }
@@ -805,12 +811,25 @@ typedef char snap_assert_tid_form[((SNAP_GRPB_TID_NARROW == SNAP_GRPB_HEALTH_NAR
 typedef char snap_assert_fuaindex_form[(SNAP_GRPB_FUAINDEX == SNAP_GRPB_HEALTH_WIDE) ? 1 : -1];
 // [Doruk-Aksoy] Indices run below 2^20, the 24 bits the state keeps holding more.
 #define SNAP_FUAINDEX_LIMIT		(1 << 20)
+// [Doruk-Aksoy] SYNCKEYS, last: a byte of the keys that are set, one of those that aren't zero, by
+// their places in the class's declarations, then 4 bytes for each that isn't.
+#define SNAP_SYNCKEYS			8
+#define SNAP_GRPB_SYNCKEYS_MASKS	2
+#define SNAP_GRPB_SYNCKEYS_VALUE	4
+#define SNAP_GRPB_SYNCKEYS	(SNAP_GRPB_SYNCKEYS_MASKS + SNAP_SYNCKEYS * SNAP_GRPB_SYNCKEYS_VALUE)
 
 // [Kaori-Chani] Each word an actor's differs from its class's by, under the carried mask, which the
 // state holds only as a mask and digest, the words kept beside it per id.
 struct SnapFlagWords
 {
 	DWORD	w[SNAP_FLAGWORDS];
+};
+
+// [Doruk-Aksoy] An actor's synced values by their keys' places, 0 for one unset, whose masks alone
+// the state holds.
+struct SnapSyncValues
+{
+	SDWORD	v[SNAP_SYNCKEYS];
 };
 
 namespace zx { namespace netsnapshot {
@@ -845,6 +864,7 @@ inline unsigned int GroupBytes(const SnapFrame& f, DWORD mask)
 	if (mask & SNAPGRP_TARGET)	n += SNAP_GRPB_TARGET + f.genBytes;
 	if (mask & SNAPGRP_FADE)	n += SNAP_GRPB_FADE;
 	if (mask & SNAPGRP_FUAINDEX)	n += SNAP_GRPB_FUAINDEX;
+	if (mask & SNAPGRP_SYNCKEYS)	n += SNAP_GRPB_SYNCKEYS;
 	return n;
 }
 
@@ -859,6 +879,9 @@ struct SnapEntityState
 	WORD	spriteframe;	// not on the wire, so 0 on the client; for debug output
 	WORD	qangle;
 	WORD	qpitch;
+	// [Doruk-Aksoy] features/actor-sync: which synced keys are set, and which of those aren't zero.
+	BYTE	syncSet;
+	BYTE	syncNonzero;
 	// Whole map units, absolute, clamped into the map's frame at capture
 	// (QuantPosIn); the origin applies only on the wire.
 	SDWORD	qx, qy, qz;
@@ -888,6 +911,9 @@ struct SnapEntityState
 	// [Kaori-Chani] Which flag words are off the class's, and a digest of them, both 0 for an actor
 	// whose record carries none (SummarizeFlagWords).
 	WORD	flagMask;
+	// [Doruk-Aksoy] The synced values' generation on the server, 0 with none set, which stands for them
+	// in a comparison; 1 on a client, which holds the values, and never hashed (v51).
+	WORD	syncGen;
 	DWORD	flagDigest;
 
 	// [Kaori-Chani] Radius and height less the class's in sixteenths (QuantSize), 0 for an actor at
@@ -925,7 +951,7 @@ struct SnapEntityState
 	WORD		fuaIndexLow;
 };
 
-// [Doruk-Aksoy] The index adds no byte to the state, which every per-id table holds.
+// [Doruk-Aksoy] Neither the index nor the synced keys add a byte to the state, which every per-id table holds.
 typedef char snap_assert_state_size[(sizeof(SnapEntityState) == 88) ? 1 : -1];
 
 namespace zx { namespace netsnapshot {
@@ -1024,6 +1050,11 @@ inline BYTE StateChecksum(const SnapEntityState & e)
 	if (FuaIndexOf(e) != 0)
 	{
 		h ^= (DWORD)FuaIndexOf(e);	h = (h << 3) | (h >> 29);
+	}
+	// [Doruk-Aksoy] The synced keys' masks only with one set, as the TID.
+	if (e.syncSet != 0)
+	{
+		h ^= (DWORD)e.syncSet | ((DWORD)e.syncNonzero << 8);	h = (h << 3) | (h >> 29);
 	}
 	h ^= (DWORD)(e.misc & SNAP_MISC_CHECKED);
 
@@ -1206,11 +1237,12 @@ inline DWORD DiffMask(const SnapEntityState& a, const SnapEntityState& b)
 	if ((a.fadeKind != b.fadeKind) || (a.fadeDir != b.fadeDir) || (a.fadeTic != b.fadeTic)
 		|| (a.fadeAlpha != b.fadeAlpha))						mask |= SNAPGRP_FADE;
 	if (FuaIndexOf(a) != FuaIndexOf(b))							mask |= SNAPGRP_FUAINDEX;
+	if (a.syncGen != b.syncGen)									mask |= SNAPGRP_SYNCKEYS;
 	return mask;
 }
 
 // [Kaori-Chani] An enter's mask: every group, HEALTH only off the class base, TID, FLOORCLIP,
-// TARGET, FADE and FUAINDEX only when set, and FLAGS and SIZE only off the class's.
+// TARGET, FADE, FUAINDEX and SYNCKEYS only when set, and FLAGS and SIZE only off the class's.
 inline DWORD EnterMask(const SnapEntityState& e)
 {
 	DWORD mask = (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER);
@@ -1230,6 +1262,8 @@ inline DWORD EnterMask(const SnapEntityState& e)
 		mask &= ~(DWORD)SNAPGRP_FADE;
 	if (FuaIndexOf(e) == 0)
 		mask &= ~(DWORD)SNAPGRP_FUAINDEX;
+	if (e.syncSet == 0)
+		mask &= ~(DWORD)SNAPGRP_SYNCKEYS;
 	return mask;
 }
 
@@ -1252,15 +1286,15 @@ inline void StartEnter(SnapEntityState& held, WORD id, WORD classId)
 
 // The worst narrow-frame record: id 3, mask 3 (an enter's third byte), classId 2 and its
 // generation 1, target 3, the velocity remainders 6, the spawn age 1, the head 3, and the groups
-// 114 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4, FLAGS 58, SIZE 4,
-// FLOORCLIP 2, TARGET 3, FADE 9, FUAINDEX 4).
-#define SNAP_MAX_RECORD_BYTES_NARROW	136
+// 148 (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4, FLAGS 58, SIZE 4,
+// FLOORCLIP 2, TARGET 3, FADE 9, FUAINDEX 4, SYNCKEYS 34).
+#define SNAP_MAX_RECORD_BYTES_NARROW	170
 typedef char snap_assert_max_record[
-	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 3 + 3 + 3 + 6 + 1 + 3 + 114)) ? 1
+	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 3 + 3 + 3 + 6 + 1 + 3 + 148)) ? 1
 	: -1];
 typedef char snap_assert_max_flags[((SNAP_GRPB_FLAGS == 58) && (SNAP_GRPB_SIZE == 4)
 	&& (SNAP_GRPB_FLOORCLIP == 2) && (SNAP_GRPB_TARGET == 2) && (SNAP_GRPB_FADE == 9)
-	&& (SNAP_GRPB_FUAINDEX == 4)) ? 1 : -1];
+	&& (SNAP_GRPB_FUAINDEX == 4) && (SNAP_GRPB_SYNCKEYS == 34)) ? 1 : -1];
 
 // What sizes a record buffer: the narrow worst case with every axis wide, so
 // it bounds every record in every frame.
@@ -1645,6 +1679,12 @@ inline void SummarizeFlagWords(const SnapFlagWords& fw, WORD& mask, DWORD& diges
 	digest = (mask != 0) ? (h ^ (h >> 16)) : 0;
 }
 
+// [Doruk-Aksoy] The bytes a SYNCKEYS group takes with these keys not zero.
+inline unsigned int SyncKeyBytes(BYTE nonzero)
+{
+	return SNAP_GRPB_SYNCKEYS_MASKS + SNAP_BITCOUNT8(nonzero) * SNAP_GRPB_SYNCKEYS_VALUE;
+}
+
 // What the writer will emit for this state, which is what a census adds up.
 inline unsigned int GroupBytesFor(const SnapFrame& f, DWORD mask,
 	const SnapEntityState& e)
@@ -1670,6 +1710,8 @@ inline unsigned int GroupBytesFor(const SnapFrame& f, DWORD mask,
 		n += SNAP_GRPB_FADE;
 	if (mask & SNAPGRP_FUAINDEX)
 		n += VarBytes(FuaIndexOf(e));
+	if (mask & SNAPGRP_SYNCKEYS)
+		n += SyncKeyBytes((BYTE)(e.syncNonzero & e.syncSet));
 	return n;
 }
 
@@ -1721,6 +1763,12 @@ inline bool GroupBytesRead(const SnapFrame& f, DWORD mask, const BYTE* p,
 			return false;			// [Doruk-Aksoy] nor the index's
 		total += VarBytesAt(p[total]);
 	}
+	if (mask & SNAPGRP_SYNCKEYS)
+	{
+		if ((total + SNAP_GRPB_SYNCKEYS_MASKS) > avail)
+			return false;			// [Doruk-Aksoy] nor SYNCKEYS' masks
+		total += SyncKeyBytes(p[total + 1]);
+	}
 	if (total > avail)
 		return false;
 	n = total;
@@ -1732,9 +1780,10 @@ inline bool GroupBytesRead(const SnapFrame& f, DWORD mask, const BYTE* p,
 // only the checksum (NULL: `e` itself).
 // [Kaori-Chani] `pFlags` holds the words `e`'s flag mask and digest sum, which FLAGS writes; with
 // none it writes zeros, which the receiver's checksum then fails.
+// [Doruk-Aksoy] `pSync` holds the values `e`'s synced masks name, zeros with none.
 inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
 	const SnapEntityState& e, DWORD mask, const SnapEntityState* pHeld = NULL,
-	const SnapFlagWords* pFlags = NULL)
+	const SnapFlagWords* pFlags = NULL, const SnapSyncValues* pSync = NULL)
 {
 	unsigned int n = 0;
 	if (mask & SNAPGRP_POS)
@@ -1819,6 +1868,18 @@ inline unsigned int WriteGroups(BYTE* p, const SnapFrame& f,
 	}
 	if (mask & SNAPGRP_FUAINDEX)
 		n += PutVar(p + n, FuaIndexOf(e));
+	if (mask & SNAPGRP_SYNCKEYS)
+	{
+		const BYTE nonzero = (BYTE)(e.syncNonzero & e.syncSet);
+		p[n++] = e.syncSet;
+		p[n++] = nonzero;
+		for (unsigned int k = 0; k < SNAP_SYNCKEYS; ++k)
+		{
+			if ((nonzero & (1u << k)) == 0)
+				continue;
+			Put32(p + n, (pSync != NULL) ? (DWORD)pSync->v[k] : 0); n += SNAP_GRPB_SYNCKEYS_VALUE;
+		}
+	}
 	return n;
 }
 
@@ -1836,11 +1897,33 @@ inline void ReadFadeGroup(const BYTE* p, SnapEntityState& st)
 	st.fadeAlpha = (st.fadeKind != 0) ? alpha : 0;
 }
 
+// [Doruk-Aksoy] Reads SYNCKEYS onto st, its values to `pSync` where given, one not set reading as 0.
+inline void ReadSyncKeysGroup(const BYTE* p, SnapEntityState& st, SnapSyncValues* pSync)
+{
+	const BYTE wire = p[1];
+	st.syncSet = p[0];
+	st.syncNonzero = (BYTE)(wire & st.syncSet);
+	st.syncGen = (st.syncSet != 0) ? 1 : 0;
+	p += SNAP_GRPB_SYNCKEYS_MASKS;
+	SnapSyncValues sv;
+	memset(&sv, 0, sizeof(sv));
+	for (unsigned int k = 0; k < SNAP_SYNCKEYS; ++k)
+	{
+		if ((wire & (1u << k)) == 0)
+			continue;
+		if (st.syncSet & (1u << k))
+			sv.v[k] = (SDWORD)Read32(p);
+		p += SNAP_GRPB_SYNCKEYS_VALUE;
+	}
+	if (pSync != NULL)
+		*pSync = sv;
+}
+
 // Reads the groups in mask onto st, the caller having checked the bounds with
 // GroupBytesRead, never GroupBytes.
 // [Kaori-Chani] FLAGS' words go to `pFlags` where given, the state taking their mask and digest.
 inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
-	DWORD mask, SnapFlagWords* pFlags = NULL)
+	DWORD mask, SnapFlagWords* pFlags = NULL, SnapSyncValues* pSync = NULL)
 {
 	if (mask & SNAPGRP_POS)
 	{
@@ -1934,17 +2017,31 @@ inline void ReadGroups(const BYTE* p, const SnapFrame& f, SnapEntityState& st,
 	}
 	// [Doruk-Aksoy] An index out of range reads as none.
 	if (mask & SNAPGRP_FUAINDEX)
+	{
 		SetFuaIndex(st, ReadVar(p));
+		p += VarBytesAt(p[0]);
+	}
+	if (mask & SNAPGRP_SYNCKEYS)
+		ReadSyncKeysGroup(p, st, pSync);
+}
+
+// [Doruk-Aksoy] What a state holds of its synced keys, their values being held apart.
+inline void CopySyncKeys(SnapEntityState& dst, const SnapEntityState& src)
+{
+	dst.syncSet = src.syncSet;
+	dst.syncNonzero = src.syncNonzero;
+	dst.syncGen = src.syncGen;
 }
 
 // Overlays the groups in `mask` from src onto dst through the codec rather than
 // a fourth field list, leaving dst's pitch as the client will hold it.
 // [Kaori-Chani] FLAGS' mask and digest are copied, its words being held apart.
+// [Doruk-Aksoy] And SYNCKEYS' masks and generation, its values being held apart too.
 inline void MergeGroups(SnapEntityState& dst, const SnapFrame& f,
 	const SnapEntityState& src, DWORD mask)
 {
 	BYTE buf[SNAP_MAX_RECORD_BYTES];
-	const DWORD viaCodec = mask & ~(DWORD)SNAPGRP_FLAGS;
+	const DWORD viaCodec = mask & ~(DWORD)(SNAPGRP_FLAGS | SNAPGRP_SYNCKEYS);
 	const unsigned int n = WriteGroups(buf, f, src, viaCodec);
 	(void)n;
 	ReadGroups(buf, f, dst, viaCodec);
@@ -1953,6 +2050,8 @@ inline void MergeGroups(SnapEntityState& dst, const SnapFrame& f,
 		dst.flagMask = src.flagMask;
 		dst.flagDigest = src.flagDigest;
 	}
+	if (mask & SNAPGRP_SYNCKEYS)
+		CopySyncKeys(dst, src);
 
 	// The round trip stamps a checksum into misc, which a captured state never
 	// holds, so it is cleared when VELMISC was merged.
@@ -3073,6 +3172,8 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 
 // [Doruk-Aksoy] The stream version whose third mask byte may carry SNAPGRP_FUAINDEX.
 #define ZSNAP_VERSION_FUAINDEX	50
+// [Doruk-Aksoy] The stream version whose third mask byte may carry SNAPGRP_SYNCKEYS.
+#define ZSNAP_VERSION_SYNCKEYS	51
 // [Kaori-Chani] What ReadRecordMask returns for a mask it cannot take, which ends the payload.
 #define SNAPMASK_TRUNCATED	(-1)
 #define SNAPMASK_UNKNOWN	(-2)
@@ -3146,10 +3247,11 @@ inline int ReadRecordMask(BYTE first, const BYTE* p, unsigned int avail, unsigne
 	if (avail < 2)
 		return SNAPMASK_TRUNCATED;
 	// [Kaori-Chani] HEAD is unknown to a stream before v45, as no older writer set it.
-	// [Doruk-Aksoy] And FUAINDEX before v50.
+	// [Doruk-Aksoy] And FUAINDEX before v50, SYNCKEYS before v51.
 	const DWORD known2 = (DWORD)SNAPGRP_EXT2KNOWN
 		& ((version >= ZSNAP_VERSION_HEAD) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_HEAD)
-		& ((version >= ZSNAP_VERSION_FUAINDEX) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_FUAINDEX);
+		& ((version >= ZSNAP_VERSION_FUAINDEX) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_FUAINDEX)
+		& ((version >= ZSNAP_VERSION_SYNCKEYS) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_SYNCKEYS);
 	if ((p[1] & ~(known2 >> 16)) != 0)
 		return SNAPMASK_UNKNOWN;
 	mask |= (DWORD)p[1] << 16;
@@ -3183,7 +3285,7 @@ inline bool CarriesHead(DWORD mask, const SnapEntityState& e)
 inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 	WORD classId, const SnapEntityState& e, const SnapEntityState* pHeld = NULL,
 	WORD targetId = 0, const SnapFlagWords* pFlags = NULL, const SnapVelFrac* pFrac = NULL,
-	BYTE shooterGen = 0)
+	BYTE shooterGen = 0, const SnapSyncValues* pSync = NULL)
 {
 	// [Kaori-Chani] The bit only where the remainders follow, whatever the caller's mask held.
 	const bool frac = CarriesVelFrac(mask, pFrac);
@@ -3219,7 +3321,7 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 		Put16(p + n, e.headQState); n += 2;
 		p[n++] = e.headAge;
 	}
-	n += WriteGroups(p + n, f, e, mask, pHeld, pFlags);
+	n += WriteGroups(p + n, f, e, mask, pHeld, pFlags, pSync);
 	return n;
 }
 
@@ -3228,10 +3330,11 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 inline unsigned int WriteRecord(BYTE* p, const SnapFrame& f, WORD id,
 	SnapIdCursor& c, DWORD mask, WORD classId, const SnapEntityState& e,
 	const SnapEntityState* pHeld = NULL, WORD targetId = 0, const SnapFlagWords* pFlags = NULL,
-	const SnapVelFrac* pFrac = NULL, BYTE shooterGen = 0)
+	const SnapVelFrac* pFrac = NULL, BYTE shooterGen = 0, const SnapSyncValues* pSync = NULL)
 {
 	unsigned int n = WriteRecordId(p, id, c);
-	n += WriteRecordBody(p + n, f, mask, classId, e, pHeld, targetId, pFlags, pFrac, shooterGen);
+	n += WriteRecordBody(p + n, f, mask, classId, e, pHeld, targetId, pFlags, pFrac, shooterGen,
+		pSync);
 	return n;
 }
 
@@ -4013,7 +4116,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		50
+#define ZSNAP_VERSION		51
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

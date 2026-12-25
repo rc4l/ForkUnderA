@@ -566,7 +566,9 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 		{ "MAPINFO", ALL_LUMPS, ns_global },
 		{ "AUTHINFO", ALL_LUMPS, ns_global },
 		{ "VOTEINFO", ALL_LUMPS, ns_global },
-		{ "MEDALDEF", ALL_LUMPS, ns_global }
+		{ "MEDALDEF", ALL_LUMPS, ns_global },
+		// [Doruk-Aksoy] features/actor-sync: a synced key travels by its place in its class's declarations.
+		{ "FUASYNC", ALL_LUMPS, ns_global }
 	};
 
 	// [AK] Add all "ALLYA" and "ENEMA" sprites to the authentication list.

@@ -152,6 +152,11 @@ The pump and the client lifecycle:
   which the capture and a mirror both read, and the words the last capture took for an id, which
   the emitter's FLAGS writes. Outside the module, features/move-record's `moverecord.cpp` reads
   them to see what a monster's own frames changed during a move.
+- `CapturedSyncValues`: an id's synced values (`features/actor-sync`), read from its actor's handle slot
+  as the emitter's SYNCKEYS writes them. The capture takes only the two masks and a generation, from a
+  counter of the id's own that a change moves (`ComputeSyncGeneration`), and only of an actor with a
+  handle slot. The values are read as a record is written, so one sent again carries the newest. A class
+  with synced keys is never cosmetic (`snap_ClassifyCosmetic`), nor is a spawn of it left to clients.
 - `ComputeFlagForced`, `ComputeFlagInternal`, `ComputeFlagCarried` (`computation/flags_compute.h`):
   a word's bits the module sets on a mirror itself, its engine-internal list, and the carried mask,
   which leaves out both, but for `MF5_NOINTERACTION`, and, in the first word, `MF_FRIENDLY`.

@@ -44,11 +44,14 @@ G_SPAWNAGE = 1 << 18
 G_HEAD = 1 << 19
 # [Doruk-Aksoy] An actor index, the third byte's bit 4, from v50: after FADE, in HEALTH's form.
 G_FUAINDEX = 1 << 20
+# [Doruk-Aksoy] An actor's synced data keys, the third byte's bit 5, from v51: after every other group.
+G_SYNCKEYS = 1 << 21
 EXT_KNOWN = (G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE | G_FLOORCLIP | G_EXT2
              | G_TARGET)
-EXT2_KNOWN = G_EXACTVEL | G_FADE | G_SPAWNAGE | G_HEAD | G_FUAINDEX
+EXT2_KNOWN = G_EXACTVEL | G_FADE | G_SPAWNAGE | G_HEAD | G_FUAINDEX | G_SYNCKEYS
 GROUPMASK = (G_POS | G_POSZ | G_ANG | G_VELMISC | G_APPEAR | G_RENDER | G_HEALTH | G_TID
-             | G_FLAGS | G_SIZE | G_FLOORCLIP | G_TARGET | G_FADE | G_FUAINDEX)
+             | G_FLAGS | G_SIZE | G_FLOORCLIP | G_TARGET | G_FADE | G_FUAINDEX
+             | G_SYNCKEYS)
 
 # The fixed groups' widths; APPEAR is 2 bytes, or 4 with its first byte's top
 # bit set.
@@ -80,6 +83,9 @@ FADE_BYTES = 9
 FUAINDEX_NARROW = 2
 FUAINDEX_WIDE = 4
 FUAINDEX_WIDE_FLAG = 0x01
+# [Doruk-Aksoy] SYNCKEYS, last, from v51: a byte of the keys set, one of those not zero, then 4 bytes for each of these.
+SYNCKEYS_MASKS = 2
+SYNCKEYS_VALUE = 4
 
 EVBYTES_BRANCH = 11
 EVBYTES_PSPRITE = 8
@@ -221,7 +227,7 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 50
+WIRE_VERSION = 51
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
@@ -232,6 +238,8 @@ WIRE_MASKEXT2 = 41
 WIRE_HEAD = 45
 # [Doruk-Aksoy] The first wire version whose third mask byte may carry G_FUAINDEX.
 WIRE_FUAINDEX = 50
+# [Doruk-Aksoy] The first wire version whose third mask byte may carry G_SYNCKEYS.
+WIRE_SYNCKEYS = 51
 # [Kaori-Chani] The first wire version whose enters and TARGET put a generation after each net id.
 WIRE_GEN = 46
 GEN_BYTES = 1
@@ -252,8 +260,9 @@ GEN_BYTES = 1
 # [Kaori-Chani] v49 adds a psprite record with an attack button down, and one of a player whose
 # weapon has jumped, an event type each.
 # [Doruk-Aksoy] v50 adds an actor index, a mask bit no older writer sets.
+# [Doruk-Aksoy] v51 adds the synced keys, a mask bit no older writer sets.
 WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
-                 48, 49, 50)
+                 48, 49, 50, 51)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -261,6 +270,8 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 35:
+        return 51
     if ver >= 34:
         return 50
     if ver >= 33:
@@ -537,9 +548,21 @@ def decode_pos(mask, body, frame=NARROW):
     return x, y, z
 
 
+def ext2_known(wire):
+    """The third mask byte's bits a payload of this wire version may set, as ReadRecordMask has them."""
+    known = EXT2_KNOWN
+    if wire < WIRE_HEAD:
+        known &= ~G_HEAD
+    if wire < WIRE_FUAINDEX:
+        known &= ~G_FUAINDEX
+    if wire < WIRE_SYNCKEYS:
+        known &= ~G_SYNCKEYS
+    return known
+
+
 def group_bytes(mask, buf=None, off=0, end=0, frame=NARROW, wire=WIRE_VERSION):
-    """Bytes the groups occupy, or None if APPEAR's, HEALTH's or TID's flag byte,
-    or FLAGS' word mask, which sets its size, is not in hand; TARGET's generation from v46."""
+    """Bytes the groups occupy, or None if APPEAR's, HEALTH's, TID's or FUAINDEX's flag byte,
+    or FLAGS' word mask or SYNCKEYS' masks, which set a size, is not in hand; TARGET's generation from v46."""
     pre = group_bytes_before_appear(mask, frame)
     total = pre
     if mask & G_APPEAR:
@@ -578,6 +601,10 @@ def group_bytes(mask, buf=None, off=0, end=0, frame=NARROW, wire=WIRE_VERSION):
             return None
         total += (FUAINDEX_WIDE if (buf[off + total] & FUAINDEX_WIDE_FLAG)
                   else FUAINDEX_NARROW)
+    if mask & G_SYNCKEYS:
+        if (buf is None) or (off + total + SYNCKEYS_MASKS > end):
+            return None
+        total += SYNCKEYS_MASKS + bin(buf[off + total + 1]).count('1') * SYNCKEYS_VALUE
     return total
 
 
@@ -706,10 +733,7 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
                     elif off + 1 > n:
                         err("truncated mask for id %d" % eid)
                         return errors + 1
-                    elif (buf[off] << 16) & ~(EXT2_KNOWN if wire >= WIRE_FUAINDEX
-                                              else EXT2_KNOWN & ~G_FUAINDEX
-                                              if wire >= WIRE_HEAD
-                                              else EXT2_KNOWN & ~(G_HEAD | G_FUAINDEX)):
+                    elif (buf[off] << 16) & ~ext2_known(wire):
                         err("unknown mask bits 0x%02X for id %d" % (buf[off], eid))
                         return errors + 1
                     else:
@@ -860,6 +884,8 @@ def verify_header(path, csnap_read=None):
                      ('SNAP_GRPB_TARGET', TARGET_BYTES),
                      ('SNAP_GRPB_FADE', FADE_BYTES),
                      ('SNAP_GRPB_FUAINDEX', FUAINDEX_WIDE),
+                     ('SNAP_GRPB_SYNCKEYS_MASKS', SYNCKEYS_MASKS),
+                     ('SNAP_GRPB_SYNCKEYS_VALUE', SYNCKEYS_VALUE),
                      ('SNAP_ENTER_VELFRAC_BYTES', ENTER_VELFRAC_BYTES),
                      ('SNAP_ENTER_SPAWNAGE_BYTES', ENTER_SPAWNAGE_BYTES),
                      ('SNAP_RECORD_HEAD_BYTES', RECORD_HEAD_BYTES)):
@@ -934,7 +960,8 @@ def verify_header(path, csnap_read=None):
                      ('FLAGS', G_FLAGS), ('SIZE', G_SIZE),
                      ('FLOORCLIP', G_FLOORCLIP), ('EXACTVEL', G_EXACTVEL),
                      ('TARGET', G_TARGET), ('EXT2', G_EXT2), ('FADE', G_FADE),
-                     ('HEAD', G_HEAD), ('FUAINDEX', G_FUAINDEX)):
+                     ('HEAD', G_HEAD), ('FUAINDEX', G_FUAINDEX),
+                     ('SYNCKEYS', G_SYNCKEYS)):
         m = re.search(r'SNAPGRP_' + nm + r'\s*=\s*1 << (\d+)', src)
         if m and (1 << int(m.group(1))) != want:
             bad.append('  bit SNAPGRP_%s: header %d, decoder %d'
@@ -1091,6 +1118,11 @@ def verify_header(path, csnap_read=None):
         bad.append('  ZSNAP_VERSION_FUAINDEX: header %s, decoder %d'
                    % (m.group(1) if m else 'missing', WIRE_FUAINDEX))
 
+    m = re.search(r'#define ZSNAP_VERSION_SYNCKEYS\s+(\d+)', src)
+    if (m is None) or (int(m.group(1)) != WIRE_SYNCKEYS):
+        bad.append('  ZSNAP_VERSION_SYNCKEYS: header %s, decoder %d'
+                   % (m.group(1) if m else 'missing', WIRE_SYNCKEYS))
+
     m = re.search(r'#define ZSNAP_VERSION\s+(\d+)', src)
     if m is None:
         bad.append('  ZSNAP_VERSION: not found')
@@ -1113,13 +1145,15 @@ def verify_header(path, csnap_read=None):
     if bad:
         sys.exit('LAYOUT MISMATCH against %s:\n%s' % (path, '\n'.join(bad)))
     print('layout matches %s: wire v%d, 5 fixed group widths + APPEAR %d/%d + HEALTH %d/%d '
-          '+ TID %d/%d + FLAGS %d+%dn + SIZE %d + FLOORCLIP %d + TARGET %d + FADE %d + FUAINDEX %d/%d, an '
+          '+ TID %d/%d + FLAGS %d+%dn + SIZE %d + FLOORCLIP %d + TARGET %d + FADE %d + FUAINDEX %d/%d '
+          '+ SYNCKEYS %d+%dn, an '
           'enter\'s remainders %d, '
           '8 mask bits, a second byte and a third, %d event payloads, %d mover classes, '
           'id varint %d/%d'
           % (path, WIRE_VERSION, APPEAR_NARROW, APPEAR_WIDE, HEALTH_NARROW, HEALTH_WIDE,
              TID_NARROW, TID_WIDE, FLAGS_MASK, FLAGS_WORD, SIZE_BYTES, FLOORCLIP_BYTES,
              TARGET_BYTES, FADE_BYTES, FUAINDEX_NARROW, FUAINDEX_WIDE,
+             SYNCKEYS_MASKS, SYNCKEYS_VALUE,
              ENTER_VELFRAC_BYTES,
              len(EVBYTES),
              len(MV_CLSNAME), REC_IDBYTES_RAW, IDGAP_MAXBYTES))
