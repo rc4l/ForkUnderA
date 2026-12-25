@@ -16,7 +16,7 @@
 #define __SNAP_DIRTYCLS_COMPUTE_H__
 
 // [Kaori-Chani] The groups a record's mask names, as SNAP_GROUP_COUNT, which capture.cpp asserts.
-#define SNAPDC_GROUPS		14
+#define SNAPDC_GROUPS		15
 
 // [Kaori-Chani] One class's dirty records over a window, and each group's records and bytes.
 struct SnapDirtyClassTally

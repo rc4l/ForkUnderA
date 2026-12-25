@@ -66,6 +66,7 @@
 #include "features/decorate-uzdoom/vanillatrans.h"
 #include "features/decorate-uzdoom/clientside.h"
 #include "features/decorate-uzdoom/computation/duplicateclass_compute.h"
+#include "features/actor-sync/actorsync.h"	// [Doruk-Aksoy] LoadDeclarations
 #include "features/decorate-methods/methods.h"	// [Doruk-Aksoy] CheckLateClasses
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
@@ -393,5 +394,6 @@ void LoadActors ()
 	}
 	zx::decorateuzdoom::VanillaTransFinishActors();
 	FinishThingdef();
+	zx::actorsync::LoadDeclarations();
 }
 

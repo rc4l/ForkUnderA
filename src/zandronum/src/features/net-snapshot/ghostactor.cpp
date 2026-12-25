@@ -72,6 +72,7 @@
 #include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
 #include "features/net-snapshot/computation/clientscript_compute.h"	// [Doruk-Aksoy] ComputeMirrorEntryRun
+#include "features/actor-sync/actorsync.h"	// [Doruk-Aksoy] a mirror's synced keys
 #include "features/client-setup/clientsetup.h"	// [Doruk-Aksoy] a new mirror's ClientSetup walk
 #include "features/net-snapshot/computation/toldrender_compute.h"	// [Kaori-Chani] told looks
 #include "features/net-snapshot/computation/uvreapply_compute.h"	// [Kaori-Chani] its writes' log
@@ -2885,6 +2886,20 @@ static AActor* ghost_HolderOf(unsigned int netID)
 	return (pFound != NULL) ? pFound : MirrorForNetID(netID, false);
 }
 
+// [Doruk-Aksoy] features/actor-sync: id's mirror takes the synced keys the server told of it, unless
+// it is still the id's last occupant's.
+static void ghost_GiveSyncKeys(unsigned int id)
+{
+	const zx::actorsync::Store* const pStore = zx::actorsync::GetStore();
+	if ((g_mirror == NULL) || (id >= SNAP_MAXID) || (g_mirror[id] == NULL) || (pStore == NULL)
+		|| (g_mirrorOccupancy[id] != GhostOccupancy(id)))
+		return;
+	BYTE set = 0;
+	const SnapSyncValues* const pValues = GhostSyncValues(id, set);
+	if (pValues != NULL)
+		pStore->give(g_mirror[id], set, pValues->v);
+}
+
 static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	fixed_t x, fixed_t y, fixed_t z)
 {
@@ -2948,6 +2963,8 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	g_mirrorOccupancy[id] = GhostOccupancy(id);
 	g_mirrorIdOf[pActor] = id;
 	ms_Forget(id);
+	// [Doruk-Aksoy] Before any script of its own, its ClientSetup's first of all.
+	ghost_GiveSyncKeys(id);
 	if (zx::clientsetup::HasSetup(pActor))
 		g_csDue[id] = pActor;
 	// [Kaori-Chani] At level 3 a puff with a net id reaches the shooter as a mirror, not SpawnPuff.
@@ -3438,6 +3455,14 @@ AActor* zx::netsnapshot::MirrorAt(unsigned int k, unsigned int& id)
 		return NULL;
 	id = g_mirrorIds[k];
 	return g_mirror[id];
+}
+
+void zx::netsnapshot::GiveMirrorsSyncKeys()
+{
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < MirrorCount(); ++k)
+		if (MirrorAt(k, id) != NULL)
+			ghost_GiveSyncKeys(id);
 }
 
 AActor* zx::netsnapshot::StandingMirrorAt(unsigned int k, unsigned int& id)
@@ -5529,6 +5554,10 @@ static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 {
 	++g_payloadsApplied;
+	// [Doruk-Aksoy] features/actor-sync: changed synced keys first, whatever the pose does.
+	unsigned int changedId = 0;
+	while (TakeGhostSyncChange(changedId))
+		ghost_GiveSyncKeys(changedId);
 	unsigned int n = 0;
 	const unsigned int * pIds = TouchedIds(n);
 	if ((pIds == NULL) || (n == 0))

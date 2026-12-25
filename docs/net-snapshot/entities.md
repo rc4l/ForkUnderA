@@ -30,7 +30,7 @@ position on top. Later records merge onto the model, never onto the overlay.
 Every group has a frame stamp (`groupFrame`). A record older than a group's stamp leaves that group
 alone, so arrival order cannot undo the fold: a late record goes into the model only for the groups
 no newer frame wrote, into the drawn sample only where the game clock allows, and pushes no history.
-A leave stamps all thirteen groups, so a re-sent enter or update that the leave overtook is refused,
+A leave stamps all fifteen groups, so a re-sent enter or update that the leave overtook is refused,
 including a leave for an id the client does not hold: an enter it overtook is refused when it lands
 and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApplyStats.late`, which
 `VerifyFixture` fails on, since a recording's tics only go forward.
@@ -236,8 +236,10 @@ The table and the stream:
 - `ClientFreeze`: the tics a time freezer held, as the records told them, emptied with the table.
 - `ClientPlayerPast`: where a player stood at each snapshot applied, noted for every present player
   after each payload of the newest tic, so a record withheld for want of room reads as standing.
-- `NewestGameTic`, `ExportBaseline`: the newest game tic, and every present ghost as an enter block
-  for a recording's baseline.
+- `NewestGameTic`, `HaveGameTic`, `ExportBaseline`: the newest game tic, whether this stream has told
+  one yet, and every present ghost as an enter block for a recording's baseline. `acsshaders.cpp`
+  reads the first two to keep a client's post-process shaders on the server's clock
+  (`features/acs-shaders`).
 - `PresentIds`: the present ids and the newest frame applied, for the presence log
   ([apply.md](apply.md)).
 - `TouchedIds`: the ids the latest `ApplyDelta` applied a record or a branch event to, each once,
@@ -254,6 +256,10 @@ The table and the stream:
   Appearance and local animation).
 - `GhostFlagWords`: an id's flag words as the newest FLAGS taken left them, one entry an id beside
   the state, which a mirror applies at level 3; an enter not carrying FLAGS zeroes it.
+- `GhostSyncValues`, `TakeGhostSyncChange`: an id's synced keys as the newest SYNCKEYS taken left them, a
+  late record's group counted, and the next id whose keys changed since its mirror took them. They are
+  kept apart from the mirror and its handle slot, so a mirror made again takes them; an enter not
+  carrying SYNCKEYS empties them, and the id's leave forgets them. The table is made at the first one.
 - `BumpGhostInput`, `GhostInputStamp`: the ghost-input stamp, which each writer of what
   `GhostFrame` reads off a tic bumps, the key of its skip beside the gametic
   ([ghostactor.md](ghostactor.md), The nothing-new skip).

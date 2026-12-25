@@ -176,6 +176,8 @@ const unsigned int* PresentIds(unsigned int& count);
 // The newest GAME tic this client has been told about, for anything stamping
 // a record with elapsed world time rather than a delivery count.
 int NewestGameTic();
+// [Doruk-Aksoy] Whether a frame of this stream has said what that tic is.
+bool HaveGameTic();
 // [Kaori-Chani] Whether that tic's frame came, true for one too old to say (ComputeWasHeard).
 bool HeardGameTic(int tic);
 
@@ -531,6 +533,13 @@ bool PassTouchedAny(unsigned int id);
 // [Kaori-Chani] An id's flag words as the newest FLAGS left them, which a mirror applies, NULL
 // before the first delta.
 const SnapFlagWords* GhostFlagWords(unsigned int id);
+
+// [Doruk-Aksoy] features/actor-sync: an id's synced values and which keys are set, as the newest
+// SYNCKEYS left them, NULL before the first one of any id.
+const SnapSyncValues* GhostSyncValues(unsigned int id, BYTE& set);
+
+// [Doruk-Aksoy] The next id whose synced keys changed since its mirror took them, false for none left.
+bool TakeGhostSyncChange(unsigned int& id);
 
 ClentLocalFn SetLocalSink(ClentLocalFn fn);
 

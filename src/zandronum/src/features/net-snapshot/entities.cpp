@@ -53,11 +53,12 @@ typedef char snap_assert_id_space[(SNAP_MAXID >= 0x10000) ? 1 : -1];
 static const DWORD g_stampGroups[CLENT_GROUPS] = {
 	SNAPGRP_POS, SNAPGRP_ANG, SNAPGRP_POSZ,
 	SNAPGRP_APPEAR, SNAPGRP_VELMISC, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
-	SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET, SNAPGRP_FADE, SNAPGRP_FUAINDEX };
+	SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET, SNAPGRP_FADE, SNAPGRP_FUAINDEX,
+	SNAPGRP_SYNCKEYS };
 typedef char clent_assert_stamp_groups[((SNAPGRP_POS | SNAPGRP_ANG | SNAPGRP_POSZ
 	| SNAPGRP_APPEAR | SNAPGRP_VELMISC | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID
 	| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET | SNAPGRP_FADE
-	| SNAPGRP_FUAINDEX) == SNAPGRP_ALL) ? 1 : -1];
+	| SNAPGRP_FUAINDEX | SNAPGRP_SYNCKEYS) == SNAPGRP_ALL) ? 1 : -1];
 
 struct SnapGhost
 {
@@ -215,6 +216,64 @@ static BYTE* g_passKinds = NULL;
 // [Kaori-Chani] Each id's flag words as the newest FLAGS taken left them, beside the state, which
 // holds their summary, one entry since a mirror takes them from the newest record.
 static SnapFlagWords* g_flagWords = NULL;
+// [Doruk-Aksoy] features/actor-sync: each id's synced keys as the newest SYNCKEYS taken left them,
+// kept past its mirrors and their handle slots, and made at the first one taken.
+struct SnapGhostSync
+{
+	SnapSyncValues	values;
+	BYTE			set;
+	bool			bListed;	// in g_syncChanged
+};
+static SnapGhostSync* g_syncKeys = NULL;
+// [Doruk-Aksoy] The ids whose synced keys changed since their mirrors last took them, each once, apart
+// from the touched ids, which a late record must not join as the pose fold visits them.
+static TArray<unsigned int> g_syncChanged;
+
+static void clent_ListSyncChange(unsigned int id)
+{
+	if (g_syncKeys[id].bListed)
+		return;
+	g_syncKeys[id].bListed = true;
+	g_syncChanged.Push(id);
+}
+
+// [Doruk-Aksoy] Keeps an id's synced keys as a record gave them.
+static void clent_TakeSyncKeys(unsigned int id, const SnapEntityState& st, const SnapSyncValues& sv)
+{
+	if (g_syncKeys == NULL)
+		g_syncKeys = new SnapGhostSync[SNAP_MAXID]();
+	g_syncKeys[id].values = sv;
+	g_syncKeys[id].set = st.syncSet;
+	clent_ListSyncChange(id);
+}
+
+// [Doruk-Aksoy] Forgets an id's synced keys, which its mirror is to drop too when `bTellMirror`.
+static void clent_ForgetSyncKeys(unsigned int id, bool bTellMirror)
+{
+	if (g_syncKeys == NULL)
+		return;
+	const bool bHad = (g_syncKeys[id].set != 0);
+	memset(&g_syncKeys[id].values, 0, sizeof(g_syncKeys[id].values));
+	g_syncKeys[id].set = 0;
+	if (bTellMirror && bHad)
+		clent_ListSyncChange(id);
+}
+
+const SnapSyncValues* zx::netsnapshot::GhostSyncValues(unsigned int id, BYTE& set)
+{
+	if ((g_syncKeys == NULL) || (id >= SNAP_MAXID))
+		return NULL;
+	set = g_syncKeys[id].set;
+	return &g_syncKeys[id].values;
+}
+
+bool zx::netsnapshot::TakeGhostSyncChange(unsigned int& id)
+{
+	if (g_syncChanged.Pop(id) == false)
+		return false;
+	g_syncKeys[id].bListed = false;
+	return true;
+}
 // Each id's last leave and the newest packet time on the arrival clock, the
 // stamp cleared on enter.
 static unsigned int* g_leftAtMS = NULL;
@@ -746,6 +805,9 @@ void zx::netsnapshot::ClientReset()
 	memset(g_ghosts, 0, SNAP_MAXID * sizeof(SnapGhost));
 	memset(g_presentSlot, 0xFF, SNAP_MAXID * sizeof(int));
 	memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
+	if (g_syncKeys != NULL)
+		memset(g_syncKeys, 0, SNAP_MAXID * sizeof(SnapGhostSync));
+	g_syncChanged.Clear();
 	if (g_leftAtMS != NULL)
 		memset(g_leftAtMS, 0, SNAP_MAXID * sizeof(unsigned int));
 	g_presentCount = 0;
@@ -1132,6 +1194,11 @@ int zx::netsnapshot::NewestGameTic()
 	return g_newestGameTic;
 }
 
+bool zx::netsnapshot::HaveGameTic()
+{
+	return g_haveServerTic;
+}
+
 bool zx::netsnapshot::HeardGameTic(int tic)
 {
 	return ComputeWasHeard(g_heardTics, g_newestGameTic, tic);
@@ -1185,7 +1252,8 @@ unsigned int zx::netsnapshot::ExportBaseline(BYTE * pOut, unsigned int maxBytes,
 			}
 			written += WriteRecord(pOut + written, g_mapFrame, (WORD)id, ids,
 			EnterMask(newest.state), newest.state.classId, newest.state,
-			NULL, g.targetNetID, &g_flagWords[id], anyFrac ? &frac : NULL);
+			NULL, g.targetNetID, &g_flagWords[id], anyFrac ? &frac : NULL, 0,
+			(g_syncKeys != NULL) ? &g_syncKeys[id].values : NULL);
 			// The newest server tic seen, so the replay's first record carries a
 			// plausible frame number rather than zero.
 			if (newest.serverTic > serverTic)
@@ -2105,6 +2173,7 @@ static void clent_Leave(SnapGhost& g, unsigned int id, int serverTic, unsigned i
 	g.haveEvent = false;
 	g.haveTeleport = false;
 	clent_MarkAbsent(id);
+	clent_ForgetSyncKeys(id, false);
 	if (g_leftAtMS != NULL)
 		g_leftAtMS[id] = wallMS + 1u;	// biased by 1 so 0 means "never"
 	clent_PassNote(id, SNAPPASS_LEAVE);
@@ -2523,7 +2592,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			return errors;
 		}
 		SnapFlagWords fw;
-		ReadGroups(pData + off, g_mapFrame, st, mask, &fw);
+		SnapSyncValues sv;
+		ReadGroups(pData + off, g_mapFrame, st, mask, &fw, &sv);
 		// [Kaori-Chani] A late APPEAR's tics as at its stamp, its entry's tic being dated from it.
 		StampAppearTics(st, mask);
 		off += need;
@@ -2557,6 +2627,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				}
 				if (taken & SNAPGRP_FLAGS)
 					g_flagWords[id] = fw;
+				if (taken & SNAPGRP_SYNCKEYS)
+					clent_TakeSyncKeys(id, st, sv);
 
 				SnapGhostSample& h = g.hist[g.head];
 				DWORD shown = taken;
@@ -2608,6 +2680,11 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			memset(&g_flagWords[id], 0, sizeof(SnapFlagWords));
 		if (mask & SNAPGRP_FLAGS)
 			g_flagWords[id] = fw;
+		// [Doruk-Aksoy] And the synced keys, on the same terms.
+		if (mask & SNAPGRP_SYNCKEYS)
+			clent_TakeSyncKeys(id, st, sv);
+		else if (entering)
+			clent_ForgetSyncKeys(id, true);
 
 		// The previous occupant's render history clears on `entering`, which
 		// a lost leave would skip inside the branch below.

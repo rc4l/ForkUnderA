@@ -711,7 +711,8 @@ void zx::netsnapshot::snap_MaybeReport()
 	{
 		// In snap_TallyGroups' order, or every column shifts.
 		static const char* const szGroup[SNAP_GROUP_COUNT] = { "pos", "posz", "ang", "velmisc",
-			"appear", "render", "health", "tid", "flags", "size", "floorclip", "target", "fade", "fuaindex" };
+			"appear", "render", "health", "tid", "flags", "size", "floorclip", "target", "fade", "fuaindex",
+			"synckeys" };
 		QWORD totalGrpBytes = 0;
 		for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 			totalGrpBytes += g_stats.grpBytes[g];
@@ -1561,7 +1562,7 @@ void zx::netsnapshot::snap_MaybeReport()
 			{
 				static const char* const szGroup[SNAP_GROUP_COUNT] =
 					{ "pos", "posz", "ang", "velmisc", "appear", "render", "health", "tid",
-					"flags", "size", "floorclip" };
+					"flags", "size", "floorclip", "target", "fade", "fuaindex", "synckeys" };
 				char sz[320];
 				size_t at = 0;
 				sz[0] = '\0';

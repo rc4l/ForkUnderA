@@ -47,11 +47,12 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   bit 13, `SNAPGRP_EXT2` bit 14 (within v41, a third mask byte follows) and `SNAPGRP_TARGET` bit
   15 (within v40), all eight (`SNAPGRP_EXTKNOWN`). The third byte holds `SNAPGRP_EXACTVEL` at bit
   16, `SNAPGRP_FADE` at bit 17, `SNAPGRP_SPAWNAGE` at bit 18, `SNAPGRP_HEAD` at bit 19 and
-  `SNAPGRP_FUAINDEX` at bit 20 (`SNAPGRP_EXT2KNOWN`). Each
+  `SNAPGRP_FUAINDEX` at bit 20, `SNAPGRP_SYNCKEYS` at bit 21 (`SNAPGRP_EXT2KNOWN`). Each
   byte past the first is written only for a bit in it or past it, so only an enter or a
-  health, TID, flags, floorclip, size, target, fade or index change, or a head, pays one. A reader
+  health, TID, flags, floorclip, size, target, fade, index or synced key change, or a head, pays one. A reader
   refuses bit 15 in an older stream, which never set it (`ZSNAP_VERSION_TARGET`), bit 19
-  before v45 (`ZSNAP_VERSION_HEAD`), bit 20 before v50 (`ZSNAP_VERSION_FUAINDEX`), and reads an older
+  before v45 (`ZSNAP_VERSION_HEAD`), bit 20 before v50 (`ZSNAP_VERSION_FUAINDEX`), bit 21
+  before v51 (`ZSNAP_VERSION_SYNCKEYS`), and reads an older
   stream's bit 14 as `SNAPGRP_EXACTVEL` itself, with no third byte
   (`ZSNAP_VERSION_MASKEXT2`). `SNAPGRP_EXACTVEL` is not a group: like ENTER it marks
   bytes in the enter's header, and it is set only with ENTER and VELMISC.
@@ -148,6 +149,14 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   (`FuaIndexOf`, `SetFuaIndex`, which reads a value out of range as none), so it adds no byte to
   `SnapEntityState`. It is captured at every level, goes on change, an enter carries it only when
   set, the checksum folds it only when set, and its record ranks with the enters (`ComputeTier`).
+- SYNCKEYS, last (within v51), is an actor's synced data keys (`features/actor-sync`,
+  [FUASYNC](../modding/lumps/FUASYNC.html)): a byte of which are set and one of which of those aren't
+  zero, each key by its place in its class's declarations, then 4 bytes for each that isn't zero, 34 at
+  most. A value bit without its set bit gives nothing. The state holds the two masks and a generation,
+  in what was padding (`SnapEntityState` stays 88 bytes), and the values lie apart (`SnapSyncValues`),
+  as FLAGS' words do. `DiffMask` compares the generation alone, the checksum sums the masks alone and
+  only with a key set, and an enter carries the group only with a key set, so a class that declares
+  none sends no byte.
 - APPEAR, the one variable group, takes no mask bit: the top bit of its first byte picks the form.
   Narrow, 2 bytes: `[0ttttttt]` (qtics 0-127), then the state offset at depth 0. Wide, 4 bytes:
   `[1aaaaaaa]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces
@@ -315,6 +324,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   - v50: the third mask byte's bit 4 is `SNAPGRP_FUAINDEX`, an actor index after FADE
     (`ZSNAP_VERSION_FUAINDEX`). An older reader refuses the bit, so the version moves; an older
     stream has none, so the oldest readable version stays.
+  - v51: the third mask byte's bit 5 is `SNAPGRP_SYNCKEYS`, an actor's synced keys after FUAINDEX
+    (`ZSNAP_VERSION_SYNCKEYS`). An older reader refuses the bit, so the version moves; an older
+    stream has none, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -369,8 +381,8 @@ The map's position frame:
 
 Entity records:
 - `DiffMask`: the one definition of what changed between two states.
-- `EnterMask`: an enter's mask, every group with HEALTH only off the class base, TID only when
-  set and FLAGS only off the class's.
+- `EnterMask`: an enter's mask, every group with HEALTH only off the class base, TID, SYNCKEYS
+  only when set and FLAGS only off the class's.
 - `StartEnter`: the zero, but for its id and class, that every side lands an enter's groups on.
 - `StateChecksum`: the 4-bit checksum of a state's full post-decode value.
 - `GroupBytesBeforeAppear`: bytes before APPEAR, a function of the mask and the frame. The group
@@ -386,16 +398,18 @@ Entity records:
 - `QuantFloorClip`, `FloorClipFromWire`: a floorclip as FLOORCLIP carries it, and back.
 - `FlagGroupBytes`, `SummarizeFlagWords`: FLAGS' size from its word mask, and a state's mask and
   digest of its flag words.
+- `SyncKeyBytes`, `ReadSyncKeysGroup`, `CopySyncKeys`: SYNCKEYS' size from its second mask, its read, and
+  what a state holds of it.
 - `RecordBodyBytes`: what `WriteRecordBody` writes for a record, which the emitter's budget takes.
 - `WriteGroups`, `ReadGroups`, `MergeGroups`: write, read and overlay groups through the codec.
   `WriteGroups` takes the state the receiver will hold, for the checksum, and both take the flag
-  words apart from the state; `MergeGroups` copies FLAGS' mask and digest.
+  words and the synced values apart from the state; `MergeGroups` copies FLAGS' mask and digest and
+  SYNCKEYS' masks and generation.
 - `RecordMaskBytes`, `WriteRecordMask`, `ReadRecordMask`: the mask's one to three bytes.
   `ReadRecordMask` takes the first byte, the event bit already tested, and the stream's version,
   and returns the bytes it took past it, or `SNAPMASK_TRUNCATED`, or `SNAPMASK_UNKNOWN` for a
   second- or third-byte bit this reader does not know, whose length it cannot know either.
-- `GroupBit`: each group's bit in the order every per-group tally and its names keep, FUAINDEX
-  last.
+- `GroupBit`: each group's bit in the order every per-group tally and its names keep, SYNCKEYS last.
 - `WriteRecordBody`, `WriteRecord`: a body (mask, `classId` on an enter, shooter NetID behind
   `SNAP_CLASS_TARGET`, velocity remainders, groups), or a whole record with its id for one-pass
   producers. The writer sets or clears `SNAPGRP_EXACTVEL` itself, by `CarriesVelFrac`, and
