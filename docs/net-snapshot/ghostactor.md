@@ -128,8 +128,9 @@ rather than the previous frame's:
    mirror takes its legacy pawn's radius instead, which `SetThingSize` keeps, as a player's record
    carries no SIZE. At every level, too, the mirror's floorclip is set to FLOORCLIP's on every take
    (`ghost_TakeFloorClip`), over whatever its sector's `AdjustFloorClip` gave it, players included.
-   A non-player's death entry is taken from misc bits 13-14 (`ghost_TakeDeathEntry`).
-   `ghost_TakeCarried` takes all seven.
+   A non-player's death entry is taken from misc bits 13-14 (`ghost_TakeDeathEntry`), and a
+   player's reversed gravity from its legacy pawn (`ghost_TakeReversedGravity`), as no player
+   record carries it. `ghost_TakeCarried` takes all eight.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
@@ -501,7 +502,10 @@ that tic runs or as an advance starts at or past it, its replay of the runs late
 `AScriptedMarine::Tick` does. A told exact alpha is kept by
 NetID too, and drawn while the render word's 63rd is the one it rounds to, the 63rd itself
 otherwise ([Told looks](#told-looks)); a told copied sprite is kept likewise, drawn over the state's
-while the pose is in the qstate it names, and before the recorder reads what the mirror draws.
+while the pose is in the qstate it names, and before the recorder reads what the mirror draws. A
+player's kept look (`SNAP_STATE_KEPT`) is drawn while the wire's state and the mirror's own both keep
+the picture they find (`StateKeeps`, by `ComputeLookKeeps`, and `ComputeShownLook`); a wire state that keeps its picture is
+otherwise taken to show what the mirror shows, not the frame its state is written with.
 
 A set writes onto a standing mirror only the fields it moved from the set kept before it
 (`PropsMoved`), the user-variable words aside, so a client script's own scale, stencil or

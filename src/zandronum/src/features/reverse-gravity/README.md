@@ -55,13 +55,15 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   game copy's `reversed` answers for the frame, and for turning beside a running tic.
 - **Moving ceilings.** A rising ceiling carries a still reversed walker along, as `PIT_FloorDrop` has a dropping floor
   carry an upright one (`ComputeFollowsGround`); a lowering ceiling pushes it down as it pushes anything.
-- **Netplay.** The flag travels as every FUA flag does. A client's prediction glues its reversed player to its
-  ceiling, or under the actor it hangs from, as it glues an upright one to its floor, and lets go when the server
-  sends it downward (`ComputePredictLeftGround`, `GroundVelZ`). The server's lift flag names a moving ceiling for a
-  reversed player (`ComputeOnMovingGround`), and other clients then put it there. A client holds a remote reversed
-  actor's ceiling at its top where its box check finds the ceiling lower, and keeps its old floor where the box cuts
-  into it, as it holds an upright one's floor and keeps its ceiling (`ComputeReversedHeldPlanes`). Unlagged raises a
-  reversed shooter to the ceiling it stood under back then (`ComputeUnlaggedGroundZ`).
+- **Netplay.** The flag travels as every FUA flag does, to the copy a client keeps of a player; the mirror it draws in
+  that copy's place takes it from there (`TakeFrom`), or another player on the ceiling is drawn upright. A client's
+  prediction glues its reversed player to its ceiling, or under the actor it hangs from, as it glues an upright one to
+  its floor, and lets go when the server sends it downward (`ComputePredictLeftGround`, `GroundVelZ`). The server's
+  lift flag names a moving ceiling for a reversed player (`ComputeOnMovingGround`), and other clients then put it
+  there. A client holds a remote reversed actor's ceiling at its top where its box check finds the ceiling lower, and
+  keeps its old floor where the box cuts into it, as it holds an upright one's floor and keeps its ceiling
+  (`ComputeReversedHeldPlanes`). Unlagged raises a reversed shooter to the ceiling it stood under back then
+  (`ComputeUnlaggedGroundZ`).
 
 ## Files
 
@@ -170,6 +172,8 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   roll must read 180, ease back in when turned on, and 0 off; the listener must hear upside down only while turned.
   A look left and down, a strafe, the chase camera and the old freelook limits (32 up, 56 down) must each mirror the
   upright room's.
+- `fuactl scenarios netplayerlook`: an observer and a late joiner must draw a flipped player turned over, and upright
+  before and after (it fails without `TakeFrom`).
 - `fuactl scenarios netreversegravity`: a player stands on a waggling floor, then a NET script flips it under a ceiling
   that waggles as the floor's mirror (`WAGGLE`), with an observer, on the legacy netcode on a LAN and at 100 ms and on
   the snapshot netcode at 100 ms, the last at the scenario's low `GRAVITY` so a 100 ms replay cannot fall back to its
