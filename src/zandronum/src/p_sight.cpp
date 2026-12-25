@@ -25,6 +25,7 @@
 
 #include "stats.h"
 #include "features/blockmap-filter/cellarrays.h"
+#include "features/fixed64/computation/blockwalk_compute.h"	// [Doruk-Aksoy] ComputeBlockWalk
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] SightZ, the looker's eye
 #include <cstdint>
 
@@ -466,12 +467,6 @@ bool SightCheck::P_SightTraverseIntercepts ()
 
 bool SightCheck::P_SightPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2)
 {
-	fixed_t xt1,yt1,xt2,yt2;
-	long long _x1,_y1,_x2,_y2;
-	fixed_t xstep,ystep;
-	fixed_t partialx, partialy;
-	fixed_t xintercept, yintercept;
-	int mapx, mapy, mapxstep, mapystep;
 	int count;
 
 	validcount++;
@@ -507,93 +502,23 @@ bool SightCheck::P_SightPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_
 	trace.dx = x2 - x1;
 	trace.dy = y2 - y1;
 
-	_x1 = (long long)((long long)x1 - bmaporgx);
-	_y1 = (long long)((long long)y1 - bmaporgy);
-	x1 -= bmaporgx;
-	y1 -= bmaporgy;
-	xt1 = int(_x1 >> MAPBLOCKSHIFT);
-	yt1 = int(_y1 >> MAPBLOCKSHIFT);
-
-	_x2 = (long long)((long long)x2 - bmaporgx);
-	_y2 = (long long)((long long)y2 - bmaporgy);
-	x2 -= bmaporgx;
-	y2 -= bmaporgy;
-	xt2 = int(_x2 >> MAPBLOCKSHIFT);
-	yt2 = int(_y2 >> MAPBLOCKSHIFT);
+	const zx::BlockWalk walk = zx::ComputeBlockWalk((x1 - bmaporgx).Raw(), (y1 - bmaporgy).Raw(), (x2 - bmaporgx).Raw(), (y2 - bmaporgy).Raw());
+	int mapx = walk.mapx, mapy = walk.mapy;
+	const int xt2 = walk.endx, yt2 = walk.endy;
 
 // points should never be out of bounds, but check once instead of
 // each block
-	if (xt1<0 || yt1<0 || xt1>=bmapwidth || yt1>=bmapheight
+	if (mapx<0 || mapy<0 || mapx>=bmapwidth || mapy>=bmapheight
 	||  xt2<0 || yt2<0 || xt2>=bmapwidth || yt2>=bmapheight)
 		return false;
 
-	if (xt2 > xt1)
-	{
-		mapxstep = 1;
-		partialx = FRACUNIT - ((x1>>MAPBTOFRAC)&(FRACUNIT-1));
-		ystep = FixedDiv (y2-y1,abs(x2-x1));
-	}
-	else if (xt2 < xt1)
-	{
-		mapxstep = -1;
-		partialx = (x1>>MAPBTOFRAC)&(FRACUNIT-1);
-		ystep = FixedDiv (y2-y1,abs(x2-x1));
-	}
-	else
-	{
-		mapxstep = 0;
-		partialx = FRACUNIT;
-		ystep = 256*FRACUNIT;
-	}
-	yintercept = int(_y1>>MAPBTOFRAC) + FixedMul (partialx, ystep);
-
-
-	if (yt2 > yt1)
-	{
-		mapystep = 1;
-		partialy = FRACUNIT - ((y1>>MAPBTOFRAC)&(FRACUNIT-1));
-		xstep = FixedDiv (x2-x1,abs(y2-y1));
-	}
-	else if (yt2 < yt1)
-	{
-		mapystep = -1;
-		partialy = (y1>>MAPBTOFRAC)&(FRACUNIT-1);
-		xstep = FixedDiv (x2-x1,abs(y2-y1));
-	}
-	else
-	{
-		mapystep = 0;
-		partialy = FRACUNIT;
-		xstep = 256*FRACUNIT;
-	}
-	xintercept = int(_x1>>MAPBTOFRAC) + FixedMul (partialy, xstep);
-
-	// [RH] Fix for traces that pass only through blockmap corners. In that case,
-	// xintercept and yintercept can both be set ahead of mapx and mapy, so the
-	// for loop would never advance anywhere.
-
-	if (abs(xstep) == FRACUNIT && abs(ystep) == FRACUNIT)
-	{
-		if (ystep < 0)
-		{
-			partialx = FRACUNIT - partialx;
-		}
-		if (xstep < 0)
-		{
-			partialy = FRACUNIT - partialy;
-		}
-		if (partialx == partialy)
-		{
-			xintercept = xt1 << FRACBITS;
-			yintercept = yt1 << FRACBITS;
-		}
-	}
+	int mapxstep = walk.stepx, mapystep = walk.stepy;
+	const fixed_t xstep = fixed_t::FromRaw(walk.xstep), ystep = fixed_t::FromRaw(walk.ystep);
+	fixed_t xintercept = fixed_t::FromRaw(walk.xintercept), yintercept = fixed_t::FromRaw(walk.yintercept);
 
 //
 // step through map blocks
 // Count is present to prevent a round off error from skipping the break
-	mapx = (int)(xt1);
-	mapy = (int)(yt1);
 
 	for (count = 0 ; count < 100 ; count++)
 	{
