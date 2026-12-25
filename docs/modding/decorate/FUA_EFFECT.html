@@ -78,7 +78,7 @@ effect that falls. A subclass inherits the mark.</p>
 <tr><td>Scripts</td><td><code>ACS_NamedExecuteAlways</code> and <code>ACS_NamedExecuteWithResult</code> of a named script on this map, when the script is cosmetic (below)</td></tr>
 <tr><td>Tokens</td><td><code>A_GiveInventory</code>, <code>A_TakeInventory</code> and <code>A_JumpIfInventory</code> of a named plain <code>Inventory</code> class on the effect itself, at most four classes; the effect keeps each amount as an actor would</td></tr>
 <tr><td>Specials</td><td><code>ThrustThing</code> and <code>ThrustThingZ</code> on the effect itself, a TID of 0</td></tr>
-<tr><td>Spawns</td><td><code>A_SpawnParticle</code>; <code>A_SpawnItem</code>, <code>A_SpawnItemEx</code> and <code>A_CustomMissile</code> of a named <code>FUA_EFFECT</code> class, the last only aimed along the effect's angle (<code>CMF_AIMDIRECTION</code>)</td></tr>
+<tr><td>Spawns</td><td><code>A_SpawnParticle</code>; <code>A_SpawnItem</code>, <code>A_SpawnItemEx</code>, <code>A_SpawnObject</code> and <code>A_CustomMissile</code> of a named <code>FUA_EFFECT</code> class, the last only aimed along the effect's angle (<code>CMF_AIMDIRECTION</code>)</td></tr>
 <tr><td>Endings</td><td><code>A_Countdown</code> (into <code>Death</code> when <code>ReactionTime</code> runs out) and <code>A_Die</code></td></tr>
 </tbody>
 </table>
@@ -115,8 +115,9 @@ qualifies:</p>
         SetActorState(0, "Reduced");
 }</code></pre>
 <p>An effect runs its scripts when an actor's would run: one started in the effect's first tic runs on the next tic, since a new actor's first tic comes after the scripts' turn, and one started later runs in the same tic. <code>ACS_NamedExecuteWithResult</code> runs at once for both.</p>
-<p>A single effect also stays an actor when it has a TID, a master or a tracer, since something could still reach it
-through them, or when a script gave it a <code>fua_Material</code> other than its class's. An effect draws with its
+<p>A single effect also stays an actor when it has a TID or a master, since something could still reach it through
+them, when it has a tracer and its class calls <code>A_SetScale</code>, <code>A_SetAngle</code>, <code>A_SetPitch</code>,
+<code>A_SetRoll</code>, <code>A_ScaleVelocity</code> or <code>A_ChangeVelocity</code> on a pointer, or when a script gave it a <code>fua_Material</code> other than its class's. An effect draws with its
 class's <code>fua_Material</code>. An actor that stays one works exactly as without the mark.</p>
 <h2 id="how-it-moves">How it moves</h2>
 <ul>
@@ -135,20 +136,26 @@ underwater sectors and swimmable 3D floors, so <code>A_JumpIf(waterlevel &gt; 2,
 <p>An effect keeps its user variables (<code>var int user_...;</code>) with the values they held when it became an
 effect, so a script may set them while it still holds a TID, then let go of the TID.</p>
 <p>An effect never activates a line, crossed or struck.</p>
+<h2 id="how-many">How many</h2>
+<p>A client keeps at most 16384 effects. Past that, each new one removes the oldest effect of the class whose numbers
+grew most, so a great burst of gore thins itself out and leaves snow or rain that was already falling alone.</p>
+<h2 id="in-dehacked">In DeHackEd</h2>
+<p>A patch marks a thing with <code>FUA Bits = FUA_EFFECT</code>; see <a href="../MBF21.html#any-decorate-flag-fua-bits">FUA Bits</a>.
+The rules above are the same for its frames.</p>
 <h2 id="random-numbers">Random numbers</h2>
 <p>An effect's <code>random</code> and <code>frandom</code> come from a stream of its own, so effects never change the game's
 draws. Monsters do the same whether a client draws a thousand sparks or none. A class that stays an actor, and an
-effect kept one by a TID, a master or a tracer, draws from the game's streams like any other actor, since what it
+effect kept one by a TID, a master or a tracer as above, draws from the game's streams like any other actor, since what it
 does can reach the game.</p>
 <h2 id="checking-your-classes">Checking your classes</h2>
 <p><code>fua_dev_effects</code> (a dev-mode command) prints how many effects are live and each <code>FUA_EFFECT</code>
-class's verdict, <code>effect</code> or <code>actor</code>; <code>fua_dev_effects list</code> adds each live effect.
+class's verdict, <code>effect</code> or <code>actor</code>, with how many of it are live; <code>fua_dev_effects list</code> adds each live effect.
 <code>fua_effects 0</code> keeps every effect a full actor, to compare the two.</p>
 </article>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/REVERSEGRAVITYKEEPSPRITE.html"><span>Previous</span>REVERSEGRAVITYKEEPSPRITE</a><a class="pn next" href="../decorate/A_ClientsideACSExecute.html"><span>Next</span>A_ClientsideACSExecute</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/FUA_EFFECT.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#the-short-version">The short version</a></li><li class="l2"><a href="#what-the-combo-sets">What the combo sets</a></li><li class="l2"><a href="#what-an-effect-may-do">What an effect may do</a></li><li class="l2"><a href="#when-a-class-stays-an-actor">When a class stays an actor</a></li><li class="l3"><a href="#cosmetic-scripts">Cosmetic scripts</a></li><li class="l2"><a href="#how-it-moves">How it moves</a></li><li class="l2"><a href="#random-numbers">Random numbers</a></li><li class="l2"><a href="#checking-your-classes">Checking your classes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#the-short-version">The short version</a></li><li class="l2"><a href="#what-the-combo-sets">What the combo sets</a></li><li class="l2"><a href="#what-an-effect-may-do">What an effect may do</a></li><li class="l2"><a href="#when-a-class-stays-an-actor">When a class stays an actor</a></li><li class="l3"><a href="#cosmetic-scripts">Cosmetic scripts</a></li><li class="l2"><a href="#how-it-moves">How it moves</a></li><li class="l2"><a href="#how-many">How many</a></li><li class="l2"><a href="#in-dehacked">In DeHackEd</a></li><li class="l2"><a href="#random-numbers">Random numbers</a></li><li class="l2"><a href="#checking-your-classes">Checking your classes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

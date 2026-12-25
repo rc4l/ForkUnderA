@@ -53,11 +53,17 @@ bool ComputeDefersScript(bool wantResult, int argcount, bool firstTic);
 // [Doruk-Aksoy] Each record's index once the dead are dropped and the rest close up in order, -1 for a dead one.
 std::vector<long> ComputeCompactedIndexes(const std::vector<bool> &dead);
 
+// [Doruk-Aksoy] Whether enough of the pool's records are dead, over one in eight, to be worth closing it up.
+bool ComputeCompactDue(size_t records, size_t live);
+
 // [Doruk-Aksoy] Which argument (from 0) of a spawner holds the flags whose aim mode decides whether it reads a pointer, -1 when none does.
 int ComputeSpawnAimArg(const char *name);
 
 // [Doruk-Aksoy] Whether a spawn with those flags needs a pointer, which a record lacks: any aim mode but CMF_AIMDIRECTION (2) spawns nothing without one.
 bool ComputeSpawnNeedsPointer(bool flagsConstant, int flags);
+
+// [Doruk-Aksoy] Which argument (from 0) of an action picks the actor it works on by a pointer, -1 when none does.
+int ComputePointerArg(const char *name);
 
 // [Doruk-Aksoy] The kind of the DECORATE action of this name, case ignored, Refused for any outside the list.
 ActionKind ComputeActionKind(const char *name);
@@ -104,8 +110,11 @@ Refusal ComputeVerdict(const ClassFacts &facts);
 // [Doruk-Aksoy] The warning's reason for a refusal, empty for none.
 const char *ComputeRefusalText(Refusal refusal);
 
-// [Doruk-Aksoy] Whether a spawned effect actor becomes a record: effects on, not a server, its class eligible, and nothing names it (a TID, a master or a tracer).
+// [Doruk-Aksoy] Whether a spawned effect actor becomes a record: effects on, not a server, its class eligible, and nothing names it (ComputeNamed).
 bool ComputeAdoptable(bool enabled, bool server, bool eligible, bool named);
+
+// [Doruk-Aksoy] Whether an effect actor is named: a TID, a handle or a master could reach it, or its class's actions could follow its tracer.
+bool ComputeNamed(bool tid, bool handle, bool master, bool tracer, bool followsPointers);
 
 // [Doruk-Aksoy] Whether an effect actor draws from the effects' stream, as its record would: its class eligible and nothing naming it; any other draws from the game's.
 bool ComputeDrawsApart(bool eligible, bool named);
@@ -124,6 +133,25 @@ void ComputeRefuseSpawners(std::vector<bool> &eligible, const std::vector<std::v
 
 // [Doruk-Aksoy] How many of the oldest records go to make room for one more under the cap.
 int ComputeEvictions(int live, int cap);
+
+// [Doruk-Aksoy] Whether the pool holds at most half its cap, when what it holds counts as usual.
+bool ComputeHalfEmpty(int live, int cap);
+
+// [Doruk-Aksoy] The index below count with the highest live(index), the first of equals.
+template <class Live> size_t ComputeMostLive(size_t count, Live live)
+{
+	size_t most = 0;
+	for (size_t i = 1; i < count; i++)
+		if (live(i) > live(most)) most = i;
+	return most;
+}
+
+// [Doruk-Aksoy] The first index from from on that match accepts, count when none does.
+template <class Match> size_t ComputeNextMatch(size_t from, size_t count, Match match)
+{
+	while (from < count && !match(from)) from++;
+	return from;
+}
 
 // [Doruk-Aksoy] The vertical gap through a two-sided line, in raw fixed units.
 struct Opening { int64_t bottom, top; };

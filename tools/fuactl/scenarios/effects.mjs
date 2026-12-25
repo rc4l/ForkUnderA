@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] FUA_EFFECT (features/effects): effects taken off the thinker list into the pool, each map run with fua_effects on and off; exit 0 when a missile effect
 // [Doruk-Aksoy] stops at a wall in its Death state without crossing a line's special, bounces off walls and floors, falls to the floor, counts down, dies, fades
 // [Doruk-Aksoy] and vanishes in the sky as its actor does, when refused or named classes stay actors, an effect draws from the effects' stream and a refused one from the game's,
-// [Doruk-Aksoy] a record checks range and sight and plays a sound where it stands while a looping sound is refused, the refusals judged again after a wad_reload, a record reads its user variables and its water level, and when in a netgame the server holds none while each client holds its own.
+// [Doruk-Aksoy] a record checks range and sight and plays a sound where it stands while a looping sound is refused, the refusals judged again after a wad_reload, a record reads its user variables and its water level, a burst past the pool's limit costs its own classes and not what stood before it, and when in a netgame the server holds none while each client holds its own.
 //
 // usage:  node scenarios/effects.mjs [port]
 import fs from "node:fs";
@@ -22,13 +22,15 @@ const MARKER_TID = 50, NAMED_TID = 60;
 const NUM = { puff: 20500, marker: 20501, lookDraws: 20518, gameDraws: 20519, near: 20521, far: 20522, seen: 20523, noisy: 20524, scripted: 20525, scriptWaits: 20526, scriptSpawner: 20527, scriptDraws: 20528, gravTokens: 20529, scriptStop: 20530,
   xfloorDropper: 20531, xfloorGun: 20532, lever: 20533, rider: 20534, riderUp: 20535, hanger: 20536, crushed: 20537,
   polyGun: 20538, polySlider: 20539, polyRest: 20540, polyMover: 20541,
-  carried: 20542, floater: 20543, wetDropper: 20544 };
+  carried: 20542, floater: 20543, wetDropper: 20544, steady: 20545, burst: 20546 };
 // [Doruk-Aksoy] MAP14's block with its solid 3D floor, MAP15's lowering, raising and crushing pads, and MAP17's carrying floor.
 const TAG = { xfloor: 14, drop: 151, raise: 152, crush: 153, carry: 171, water: 18 };
 export const NOISE = "zx/fxnoise";
 // [Doruk-Aksoy] How far a record may stand from its actor's spot, since a record stops at the wall's hit point and an actor a step short of it.
 export const NEAR = 8;
 export const HOLD_TICS = 140;
+// [Doruk-Aksoy] MAP19: the pool's limit (kMaxEffects), what stands before the burst, and the burst's classes and pieces of each, more than the limit holds.
+export const POOL_CAP = 16384, STEADY = 3000, BURST_CLASSES = 6, BURST_EACH = 3000;
 
 const actor = (head, props, states = []) => [`actor ${head}`, "{", ...props.map((p) => `\t${p}`),
   ...(states.length ? ["\tStates", "\t{", ...states.map((s) => (s.endsWith(":") ? `\t${s}` : `\t\t${s}`)), "\t}"] : []), "}"];
@@ -41,6 +43,9 @@ const once = (head, actions) => actor(head, ["+NOINTERACTION"], ["Spawn:", "TNT1
 const scripted = (head, script) => actor(head, EFFECT, ["Spawn:", "BAL1 A 1", `BAL1 A 1 ACS_NamedExecuteAlways("${script}", 0)`, "BAL1 B -1", "Stop", "Shown:", "BAL1 C -1", "Stop"]);
 const fire = (cls) => `A_CustomMissile("${cls}", 32, 0, 0, CMF_AIMDIRECTION)`;
 const spawnAt = (cls, x, z) => `A_SpawnItemEx("${cls}", ${x}, 0, ${z})`;
+// [Doruk-Aksoy] The states that spawn `count` of each class, a hundred of each a tic.
+const pour = (classes, count) => Array.from({ length: count / 100 }, () => [...classes.map((cls) => `TNT1 ${"A".repeat(100)} 0 ${spawnAt(cls, 64, 32)}`), "TNT1 A 1"]).flat();
+const BURSTS = Array.from({ length: BURST_CLASSES }, (_, k) => `ZxFxBurst${k}`);
 // [Doruk-Aksoy] The classes FUA_EFFECT refuses, each for one reason, as `fua_dev_effects` lists them.
 export const REFUSED = ["ZxFxAcs", "ZxFxExplode", "ZxFxTrail", "ZxFxLit", "ZxFxSpawnsWorld", "ZxFxSpecialArg", "ZxFxSpawnsRefused", "ZxFxWindy", "ZxFxShootable"];
 
@@ -140,6 +145,11 @@ export const DECORATE = [
   ...actor("ZxFxUserVar", [...EFFECT, "var int user_go;"], ["Spawn:", "BAL1 A 1", 'BAL1 A 0 A_JumpIf(user_go == 7, "Kept")', "BAL1 B -1", "Stop", "Kept:", "BAL1 C -1", "Stop"]),
   ...actor("ZxFxWet", ["FUA_EFFECT", "-NOGRAVITY", "Radius 2", "Height 2"], ["Spawn:", 'BAL1 A 1 A_JumpIf(waterlevel > 2, "Wet")', "Loop", "Wet:", "BAL1 D -1", "Stop"]),
   ...once(`ZxFxWetDropper ${NUM.wetDropper}`, [spawnAt("ZxFxWet", 0, 100)]),
+  // [Doruk-Aksoy] MAP19: the steady ones at the start, then after 60 tics six classes together.
+  ...actor("ZxFxSteady", EFFECT, ["Spawn:", "BAL1 A -1", "Stop"]),
+  ...BURSTS.flatMap((cls) => actor(`${cls} : ZxFxSteady`, [])),
+  ...actor(`ZxFxSteadyGun ${NUM.steady}`, ["+NOINTERACTION"], ["Spawn:", "TNT1 A 1", ...pour(["ZxFxSteady"], STEADY), "TNT1 A -1", "Stop"]),
+  ...actor(`ZxFxBurstGun ${NUM.burst}`, ["+NOINTERACTION"], ["Spawn:", "TNT1 A 1", "TNT1 A 60", ...pour(BURSTS, BURST_EACH), "TNT1 A -1", "Stop"]),
   ...actor(`ZxFxPolyMover ${NUM.polyMover}`, ["+NOINTERACTION"], ["Spawn:", "TNT1 A 1", "TNT1 A 60", "TNT1 A -1 Polyobj_Move(1, 8, 0, 64)", "Stop"]),
   ...actor(`ZxFxMarker ${NUM.marker}`, ["+NOINTERACTION"], ["Spawn:", "BAL1 A -1", "Stop"]),
   ...actor("ZxFxNetPuff", EFFECT, ["Spawn:", "BAL1 A 1 A_FadeOut(0.01)", "Loop"]),
@@ -236,6 +246,7 @@ export const MAPS = {
   MAP18: { title: "A record keeps its user variables and measures its water, as its actor does", things: [[NUM.wetDropper, 352, 256]],
     behavior: { scripts: USER_SCRIPTS, strings: USER_STRINGS }, build: (m, west) => swimmableXFloor(m, west, [256, 128, 448, 384], TAG.water, 0, 64),
     want: [{ cls: "ZxFxUserVar", kind: "effect", frame: "BAL1C" }, { cls: "ZxFxWet", kind: "effect", frame: "BAL1D", z: [0, 0] }] },
+  MAP19: { title: "A burst past the pool's limit costs its own classes", things: [[NUM.steady, 128, 256], [NUM.burst, 512, 256]], want: [], crowd: true, apart: true },
 };
 
 const LANE = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -304,11 +315,12 @@ export const buildPk3 = (maps = Object.keys(MAPS)) => pk3([
 export function parseEffects(text) {
   const s = String(text);
   const head = /effects: (\d+) live, (\d+) peak, (\d+) adopted/.exec(s);
-  const judged = [...s.matchAll(/^\s+(\w+): (effect|actor), \d+ adopted/gm)];
+  const judged = [...s.matchAll(/^\s+(\w+): (effect|actor), \d+ adopted(?:, (\d+) live)?/gm)];
+  const live = Object.fromEntries(judged.map((m) => [m[1], Number(m[3] ?? 0)]));
   const verdicts = Object.fromEntries(judged.map((m) => [m[1], m[2]]));
   const rows = [...s.matchAll(/^fxrow (\w+) (record|actor) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (\S+)/gm)]
     .map((m) => ({ cls: m[1], kind: m[2], x: Number(m[3]), y: Number(m[4]), z: Number(m[5]), frame: m[6] }));
-  return { listed: !!head, adopted: head ? Number(head[3]) : 0, verdicts, judged: judged.map((m) => m[1]), rows };
+  return { listed: !!head, adopted: head ? Number(head[3]) : 0, live, verdicts, judged: judged.map((m) => m[1]), rows };
 }
 
 const within = (v, [lo, hi]) => v >= lo && v <= hi;
@@ -337,6 +349,18 @@ export function effectFaults(map, got, on) {
   for (const cls of spec.refused || []) if (got.verdicts[cls] !== "actor") faults.push(`${cls} judged ${got.verdicts[cls] ?? "never"}, not refused`);
   if (on && spec.want.some((w) => w.kind === "effect" && !w.gone) && got.adopted === 0) faults.push("adopted none");
   if (!on && got.adopted !== 0) faults.push(`adopted ${got.adopted} with fua_effects 0`);
+  return faults;
+}
+
+// [Doruk-Aksoy] What is wrong with MAP19's pool: full, with every steady effect left and the burst's classes sharing the loss, or empty with fua_effects 0.
+export function crowdFaults(got, on) {
+  const faults = [];
+  const burst = BURSTS.map((cls) => got.live[cls] ?? 0);
+  const steady = got.live.ZxFxSteady ?? 0;
+  const total = steady + burst.reduce((a, b) => a + b, 0);
+  if (steady !== (on ? STEADY : 0)) faults.push(`${steady} steady effects are left, not ${on ? STEADY : 0}`);
+  if (total !== (on ? POOL_CAP : 0)) faults.push(`the pool holds ${total}, not ${on ? POOL_CAP : 0}`);
+  if (Math.max(...burst) - Math.min(...burst) > 2) faults.push(`the burst's classes are left ${burst.join(", ")}`);
   return faults;
 }
 
@@ -421,8 +445,10 @@ export async function judgeLaunch(c, inst, label, { side, wadPath }) {
   const on = side.launchCvars.fua_effects === 1;
   const first = MAPS[map].draws ? await rngDump(c) : null;
   await cap.waitTics(c, HOLD_TICS);
-  const got = await listEffects(c);
+  // [Doruk-Aksoy] MAP19 by its counts alone, not sixteen thousand rows.
+  const got = MAPS[map].crowd ? parseEffects(await cap.exec(c, "fua_dev_effects", { quietMs: 400 })) : await listEffects(c);
   const faults = effectFaults(map, got, on);
+  if (MAPS[map].crowd) faults.push(...crowdFaults(got, on));
   if (first) faults.push(...drawFaults(MAPS[map].draws, first, await rngDump(c)));
   if (MAPS[map].sounds) faults.push(...soundFaults(MAPS[map].sounds, await cap.exec(c, "listsoundchannels", { quietMs: 300 })));
   if (MAPS[map].reload) faults.push(...reloadFaults(await reloadAndList(c, wadPath, map), on));
