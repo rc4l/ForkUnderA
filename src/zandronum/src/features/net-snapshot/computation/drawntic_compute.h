@@ -31,16 +31,35 @@ static const int SNAP_DRAWN_STEPS = 16;
 // [Kaori-Chani] The most steps back the byte tells, its 0 telling nothing.
 static const int SNAP_DRAWN_MOST = 254;
 // [Kaori-Chani] How far past the tic a command answers those steps are counted from, as a player
-// may be drawn up to a tic on from the newest snapshot.
-static const int SNAP_DRAWN_AHEAD = SNAP_DRAWN_STEPS;
+// may be drawn up to two tics on from the newest snapshot.
+static const int SNAP_DRAWN_AHEAD = 2 * SNAP_DRAWN_STEPS;
 
-// [Kaori-Chani] Where a player stood at a snapshot, as the wire rounds it, and whether a teleport
-// brought them there.
+// [Kaori-Chani] The tics a client drew everyone at by the guess two tics on, their own record being
+// late: bit `k` for the tic `k` before `top`.
+struct SnapAhead
+{
+	int				top;
+	unsigned int	bits;
+};
+// [Kaori-Chani] How many of them a command tells, all but the last of the tics its byte reaches.
+static const int SNAP_AHEAD_TICS = 16;
+
+void ComputeAheadNote(SnapAhead& a, int tic);
+bool ComputeAheadIs(const SnapAhead& a, int tic);
+
+// [Kaori-Chani] The word a command that answers snapshot `echoTic` tells them in, two tics past it
+// being its first bit, and the tics a word tells.
+WORD ComputeAheadWord(const SnapAhead& a, int echoTic);
+SnapAhead ComputeAheadOf(int echoTic, WORD word);
+
+// [Kaori-Chani] Where a player stood at a snapshot, as the wire rounds it, whether a teleport
+// brought them there, and where the same record has them a tic later.
 struct SnapPastPlace
 {
 	fixed_t	x, y, z;
 	fixed_t	height;
 	bool	bLanded;
+	fixed_t	ahead[3];
 };
 
 // [Kaori-Chani] A player's places by snapshot tic, a slot another tic holds reading as none.
@@ -54,20 +73,22 @@ struct SnapPast
 
 void ComputePastReset(SnapPast& p);
 
-// [Kaori-Chani] The place at `tic`, over one noted for it before, whose landing stands; one older
-// than the newest is left out, as the place would be a later tic's.
+// [Kaori-Chani] The place at `tic`, over one noted for it before, whose landing stands, and goes no
+// further on; one older than the newest is left out, as the place would be a later tic's.
 void ComputePastNote(SnapPast& p, int tic, const SnapPastPlace& at);
 
 // [Kaori-Chani] Whether a teleport brought the player to their place at `tic`.
 bool ComputePastLanded(const SnapPast& p, int tic);
 
 // [Kaori-Chani] The place at a tic given in sixteenths, between two snapshots' where it falls
-// there, as their slide draws it; a step a teleport made is the later's at once.
-// False past the newest or before the oldest.
-bool ComputePastAt(const SnapPast& p, int tic16, SnapPastPlace& out);
+// there, as their slide draws it, those of `ahead` being the record before's a tic later; a step a
+// teleport made is the later's at once. False past the newest or before the oldest.
+bool ComputePastAt(const SnapPast& p, int tic16, SnapPastPlace& out,
+	const SnapAhead& ahead = SnapAhead());
 
 // [Kaori-Chani] A drawn player: the tic their place falls on, the units a tic they moved then, 0
-// for one who stood, their number, and the place and history it was taken from.
+// for one who stood, their number, the place and history it was taken from, and whether by their
+// own records alone, as one who landed on a tic of `ahead`.
 struct SnapDrawnEntry
 {
 	double			tic;
@@ -75,11 +96,13 @@ struct SnapDrawnEntry
 	int				player;
 	const SnapPast*	past;
 	fixed_t			at[3];
+	bool			bOwnTics;
 };
 
 // [Kaori-Chani] The tic a drawn place falls on along the player's own places, the nearest and then
 // the newest, all of `out` but the player's number; false without a history.
-bool ComputeDrawnPlace(const SnapPast& p, const fixed_t at[3], SnapDrawnEntry& out);
+bool ComputeDrawnPlace(const SnapPast& p, const fixed_t at[3], SnapDrawnEntry& out,
+	const SnapAhead& ahead = SnapAhead());
 
 // [Kaori-Chani] The one tic a frame's moving players are taken as drawn on, how far apart theirs
 // were, the most units it puts any of them off, and how many moved.
@@ -139,44 +162,58 @@ bool ComputeOwnShift(const SnapOwnPast& p, int steps, fixed_t by[3]);
 static const int SNAP_DRAWN_PLAYERS = 64;
 
 // [Kaori-Chani] What a move command tells: the byte for every player, 0 for nothing, how far
-// before the command its last frame was drawn, for the shooter's own place, and by number the byte
-// of each player the one for all doesn't suit, 0 for the rest.
+// before the command its last frame was drawn, for the shooter's own place, the word of the tics
+// drawn ahead, and by number the byte of each player the one for all doesn't suit, 0 for the rest,
+// and whether that is by their own records alone.
 struct SnapDrawnTold
 {
 	BYTE	all;
 	BYTE	frame;
+	WORD	ahead;
 	BYTE	own[SNAP_DRAWN_PLAYERS];
+	bool	bOwnTics[SNAP_DRAWN_PLAYERS];
 };
 
 // [Kaori-Chani] The bytes for a client that answers snapshot `echoTic`: `sharedTic`'s for all, and
 // each player's own where that puts them off by more than the byte rounds, by their own history,
 // as it does one who stopped or landed since it, too.
 SnapDrawnTold ComputeDrawnTell(int echoTic, double sharedTic, const SnapDrawnEntry* e,
-	unsigned int count);
+	unsigned int count, const SnapAhead& ahead = SnapAhead());
 
-// [Kaori-Chani] The byte that tells of `player`: their own, else the one for all.
+// [Kaori-Chani] The byte that tells of `player`: their own, else the one for all; and the tics
+// drawn ahead that go with it.
 BYTE ComputeDrawnToldOf(const SnapDrawnTold& t, int player);
+SnapAhead ComputeDrawnAheadOf(const SnapDrawnTold& t, int echoTic, int player);
 
 // [Kaori-Chani] How many players have a byte of their own.
 unsigned int ComputeDrawnOwn(const SnapDrawnTold& t);
 
 // [Kaori-Chani] Takes one player's own byte as read from `shooter`'s packet, -1 past its end; one
 // for no player, for the shooter, for a player already told of, or that tells nothing is left out.
-bool ComputeDrawnKeep(SnapDrawnTold& t, int shooter, int player, int told);
+bool ComputeDrawnKeep(SnapDrawnTold& t, int shooter, int player, int told, bool bOwnTics = false);
 
-// [Kaori-Chani] On the wire: the byte for all, the frame's, the count of players told apart, then
-// each one's number and byte.
+// [Kaori-Chani] The top bit of the frame's byte, where the word follows it, and of a player's
+// number, where their byte is by their own records alone: neither value comes near it.
+static const int SNAP_DRAWN_FLAG = 0x80;
+
+// [Kaori-Chani] On the wire: the byte for all, the frame's, the word of the tics drawn ahead where
+// there are any, the count of players told apart, then each one's number and byte.
 template <class Stream>
 void WriteDrawnTold(Stream& stream, const SnapDrawnTold& t)
 {
 	stream.WriteByte(t.all);
-	stream.WriteByte(t.frame);
+	stream.WriteByte(t.frame | (t.ahead ? SNAP_DRAWN_FLAG : 0));
+	if (t.ahead)
+	{
+		stream.WriteByte(t.ahead & 0xFF);
+		stream.WriteByte(t.ahead >> 8);
+	}
 	stream.WriteByte((int)ComputeDrawnOwn(t));
 	for (int p = 0; p < SNAP_DRAWN_PLAYERS; ++p)
 	{
 		if (t.own[p] == 0)
 			continue;
-		stream.WriteByte(p);
+		stream.WriteByte(p | (t.bOwnTics[p] ? SNAP_DRAWN_FLAG : 0));
 		stream.WriteByte(t.own[p]);
 	}
 }
@@ -189,13 +226,23 @@ SnapDrawnTold ReadDrawnTold(Stream& stream, int shooter)
 	SnapDrawnTold t = SnapDrawnTold();
 	const int all = stream.ReadByte();
 	t.all = (BYTE)((all > 0) ? all : 0);
-	t.frame = ComputeOwnTaken(stream.ReadByte());
+	const int frame = stream.ReadByte();
+	const bool bAhead = (frame > 0) && (frame & SNAP_DRAWN_FLAG);
+	t.frame = ComputeOwnTaken(bAhead ? (frame & ~SNAP_DRAWN_FLAG) : frame);
+	if (bAhead)
+	{
+		const int low = stream.ReadByte();
+		const int high = stream.ReadByte();
+		t.ahead = (WORD)((high >= 0) ? (low | (high << 8)) : 0);
+	}
 	const int count = stream.ReadByte();
 	for (int k = 0; k < count; ++k)
 	{
 		const int player = stream.ReadByte();
 		const int told = stream.ReadByte();
-		ComputeDrawnKeep(t, shooter, player, told);
+		const bool bOwnTics = (player > 0) && (player & SNAP_DRAWN_FLAG);
+		ComputeDrawnKeep(t, shooter, bOwnTics ? (player & ~SNAP_DRAWN_FLAG) : player, told,
+			bOwnTics);
 	}
 	return t;
 }
@@ -203,10 +250,10 @@ SnapDrawnTold ReadDrawnTold(Stream& stream, int shooter)
 // [Kaori-Chani] A client's commands since a reset: those whose frame showed a moving player and how
 // far behind the newest snapshot, and those with two or more, how far apart and off by one value;
 // and those that told of one, the players told apart, in all and at the most, the commands past
-// the byte's reach, and the most any player is off as told.
+// the byte's reach, those on a tic drawn ahead, and the most any player is off as told.
 struct SnapDrawnStats
 {
-	unsigned int	shown, shared, told, clamped, own, ownMax;
+	unsigned int	shown, shared, told, clamped, own, ownMax, ahead;
 	double			behindSum, apartSum, apartMax, offMax, toldOffMax;
 };
 

@@ -6,9 +6,10 @@
 // Filename: lead_compute.h
 //
 // Description: Where a player is guessed to stand a tic on from their newest record,
-// which is where their clients draw them and a server puts them for a shot: by
-// their velocity, stopped at walls and floors, from what the wire told alone,
-// so that both sides guess the same. Pure: lead.cpp reads the map.
+// which is where their clients draw them and a server puts them for a shot, and
+// two tics on, for a client the next record is late to: by their velocity,
+// stopped at walls and floors, from what the wire told alone, so that both
+// sides guess the same. Pure: lead.cpp reads the map.
 //
 //-----------------------------------------------------------------------------
 
@@ -37,7 +38,7 @@ struct SnapLeadTold
 };
 
 // [Kaori-Chani] The guess from the record of `tic`: whether it moved them, and whether they stand
-// on the floor there, which a box `inset` less in radius finds.
+// on the floor there, which a box `inset` less in radius finds; and the same two tics on.
 struct SnapLeadPlace
 {
 	int		tic;
@@ -45,6 +46,8 @@ struct SnapLeadPlace
 	bool	bMoved;
 	bool	bStands;
 	fixed_t	inset;
+	fixed_t	ahead[3];
+	bool	bAheadStands;
 };
 
 // [Kaori-Chani] A player's last two records' places, and the tics each had stood still for.
@@ -70,6 +73,29 @@ bool ComputeLeadRests(SnapLeadStill& s, const SnapLeadTold& told);
 // their velocity with nothing in the way.
 SnapLeadPlace ComputeLeadStays(const SnapLeadTold& told);
 SnapLeadPlace ComputeLeadFree(const SnapLeadTold& told);
+
+// [Kaori-Chani] Whether the player of the record last noted may be guessed a second tic on.
+bool ComputeLeadGoesOn(const SnapLeadStill& s, const SnapLeadTold& told);
+
+// [Kaori-Chani] The place two tics on, by `guess(record)` over again from the first; for one dead,
+// or whose record hasn't moved, the first itself, so that no late record has them run on.
+template <class Guess>
+void ComputeLeadAhead(const SnapLeadStill& s, const SnapLeadTold& told, SnapLeadPlace& out,
+	Guess guess)
+{
+	SnapLeadPlace ahead = out;
+	if (ComputeLeadGoesOn(s, told))
+	{
+		SnapLeadTold next = told;
+		for (int a = 0; a < 3; ++a)
+			next.at[a] = out.at[a];
+		next.z = out.at[2];
+		ahead = guess(next);
+	}
+	for (int a = 0; a < 3; ++a)
+		out.ahead[a] = ahead.at[a];
+	out.bAheadStands = ahead.bStands;
+}
 
 // [Kaori-Chani] A player's height as their record tells it, from what they stand at: crouched by
 // its steps, and a quarter of it dead.

@@ -455,9 +455,10 @@ ClentFreezeExemptFn SetFreezeExemptLookup(ClentFreezeExemptFn fn);
 typedef fixed_t (*ClentStandFn)(unsigned int id, const fixed_t at[3], bool bLevel, int serverTic);
 ClentStandFn SetStandLookup(ClentStandFn fn);
 struct SnapLeadTold;
-// [Kaori-Chani] Where a player's record has them a tic on, by net id; without one by their velocity
-// alone.
-typedef void (*ClentLeadFn)(unsigned int id, const SnapLeadTold& told, fixed_t at[3]);
+struct SnapLeadPlace;
+// [Kaori-Chani] Where a player's record has them a tic on, and two, by net id; without one by their
+// velocity alone.
+typedef void (*ClentLeadFn)(unsigned int id, const SnapLeadTold& told, SnapLeadPlace& lead);
 ClentLeadFn SetLeadLookup(ClentLeadFn fn);
 struct SnapFreezeHist;
 // [Kaori-Chani] The tics a time freezer held, as the server's SNAPEV_FREEZE records told them.

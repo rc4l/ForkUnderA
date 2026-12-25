@@ -6,7 +6,8 @@
 // Filename: lead.h
 //
 // Description: The guess of where a player stands a tic on from their newest record,
-// over the map: one function for the server's rewind and a client's drawing.
+// and two, over the map: one function for the server's rewind and a client's
+// drawing.
 //
 //-----------------------------------------------------------------------------
 
@@ -30,7 +31,7 @@ struct SnapLeadTold;
 void FindBoxPlanes(AActor * pActor, fixed_t x, fixed_t y, fixed_t z, fixed_t inset,
 	int64_t & floorZ, int64_t & ceilZ, const secplane_t *& pFloor, const secplane_t *& pCeil);
 
-// [Kaori-Chani] A player's place a tic on from their record, `pBody` giving their size alone and
+// [Kaori-Chani] A player's places a tic and two on from their record, by `pBody`'s size, which is
 // left as it was; without one, or for one who goes through walls, with nothing in the way.
 SnapLeadPlace LeadPlayer(SnapLeadStill & still, APlayerPawn * pBody, const SnapLeadTold & told);
 

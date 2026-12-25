@@ -1509,29 +1509,39 @@ The tic drawn (`computation/drawntic_compute.h`), to which a server rewinds a le
 shots. A `SnapPast` holds where a player is drawn at each of the last `SNAP_PAST_TICS` (64) tics,
 each a tic on from a snapshot's record by the same guess ([lead.md](lead.md)) on the server
 (`PlayerPastAt`) and on a client (`ClientPlayerPast`), a standing player at their floor's height on
-both:
+both. It holds each record's second place too, two tics on, which is where a client drew the tic
+after next if the next record was late. So a tic has two places, and each side takes the one the
+client says it drew (`SnapAhead`):
+- `ComputeAheadNote`, `ComputeAheadIs`: the tics a client drew by the second place, 32 back from the
+  last, and whether a tic is one.
+- `ComputeAheadWord`, `ComputeAheadOf`: the same as a command tells them, a bit each for
+  `SNAP_AHEAD_TICS` (16) tics from two past the one it answers.
 - `ComputePastReset`, `ComputePastNote`: an empty history, and a tic's place, over an earlier note
   of the same tic, whose landing stands.
 - `ComputePastLanded`: whether a teleport brought the player to a tic's place.
 - `ComputePastAt`: the place at a tic in sixteenths (`SNAP_DRAWN_STEPS`), between two snapshots' as
   their slide draws it, however far; a step a teleport made is the later's at once.
 - `ComputeDrawnPlace`: the tic a shown place falls on along that path, within `SNAP_DRAWN_BACK`
-  (8) of the newest, and how far the player moved a tic, 0 for one who stood.
+  (8) of the newest, and how far the player moved a tic, 0 for one who stood. One who landed on a
+  tic the others were drawn ahead at is off that path, and is read along their own records alone.
 - `ComputeDrawnFit`: the one tic a frame's moving players are taken as drawn on, that which puts
   them the fewest units off in all, how far apart theirs were and the most units it puts any off.
 - `ComputeDrawnByte`, `ComputeDrawnBehind`: the byte a move command tells it in, one more than the
-  sixteenths back from the tic after the one the command answers (`SNAP_DRAWN_AHEAD`), 0 to
-  `SNAP_DRAWN_MOST` (254), so from a tic past the answered one to 14.9 behind it. 0 tells nothing.
+  sixteenths back from two tics after the one the command answers (`SNAP_DRAWN_AHEAD`), 0 to
+  `SNAP_DRAWN_MOST` (254), so from two tics past the answered one to 13.9 behind it. 0 tells nothing.
   It is told from the echo alone, not from the tic's first fill: under jitter a later fill of the
   tic draws players on snapshots one or two tics newer than the first's.
 - `ComputeDrawnTell`: what a command tells (`SnapDrawnTold`), the fit's byte for all, and by number
   a byte of their own for each player whose history puts them off where they were drawn on that tic
   by more than the byte rounds. One who stands is told apart only where they stopped, landed or came
   into view after it.
-- `ComputeDrawnToldOf`, `ComputeDrawnOwn`: the byte that tells of a player, and how many have their
-  own.
+- `ComputeDrawnToldOf`, `ComputeDrawnAheadOf`, `ComputeDrawnOwn`: the byte that tells of a player,
+  the tics drawn ahead that go with it, none for one told by their own records alone, and how many
+  have a byte of their own.
 - `WriteDrawnTold`, `ReadDrawnTold`, `ComputeDrawnKeep`: the same on the wire, the frame's byte, a
-  count and two bytes a player after the first byte. A server reads every entry the count announces
+  count and two bytes a player after the first byte. The top bit of the frame's says the two bytes
+  of the tics drawn ahead follow it, sent only while there are any, and that of a player's number
+  that they are told by their own records alone. A server reads every entry the count announces
   and leaves out a number past the players, one it already has, the shooter's own and a byte that
   tells nothing.
 - `ComputeOwnReset`, `ComputeOwnNote`, `ComputeOwnReach`: the shooter's own places before each of
@@ -1591,8 +1601,8 @@ ghost of one class.
 command drew the players, and, where two or more moved, how far apart theirs were and the most units
 one value put any of them off: one who starts from rest is drawn from up to four tics back, where a
 steady runner is not. Then the move commands that told of one: how many players they told apart, on
-average and at the most, those with a tic past the byte's reach, and the most units any player stood
-off as told, as the server reads it.
+average and at the most, those with a tic past the byte's reach, those on a tic drawn ahead of its
+record, and the most units any player stood off as told, as the server reads it.
 
 ## Rules that must hold
 
@@ -1826,7 +1836,8 @@ The thirteen units are GoogleTest files under the 100% line gate:
   at each end; a client's drawing told and rewound to within half a step; and who is told apart, a
   starter beside a runner, and one who stopped, landed or came into view; and the shooter's own
   place at each step back, one teleported, and the frame's byte at each end; and which tics a
-  teleport brought a player to (`ComputePastLanded`).
+  teleport brought a player to (`ComputePastLanded`); and the tics drawn ahead kept and told, a shot
+  on one rewound to the guess that drew it, and one who landed on one told by their own records.
 - `computation/stand_compute_test.cpp`: a rounded record on a floor and a slope and in the air; a
   ledge stepped off; a floor carrying its stander over one tic and several, and letting go at a fast
   drop; a moving floor met ahead of the record and behind it, a jump's top not; a thing's top; the
@@ -1839,7 +1850,8 @@ The thirteen units are GoogleTest files under the 100% line gate:
 - `computation/shownlog_compute_test.cpp`: a player's frames kept once asked for, each given once,
   nobody else's, another player starting it again, those past its room counted, and a frame given
   the newest place of the tic it drew and no other's.
-- `drawntic_wire_nettest.cpp`: what a move command tells on the wire, a bad entry of each kind left
+- `drawntic_wire_nettest.cpp`: what a move command tells on the wire, with and without tics drawn
+  ahead, a bad entry of each kind left
   out with the rest in place, the most a count can say, and a packet cut off at each byte.
 - `weaponjump_wire_nettest.cpp`: a told jump's command, its bytes, every state a word can name and a
   command cut short.

@@ -3412,7 +3412,7 @@ static unsigned int ghost_ListShown(SnapDrawnEntry* e)
 			continue;
 		const fixed_t stands[3] = { pShown->x, pShown->y, pShown->z };
 		const fixed_t* const at = bFrame ? g_commandShown.at[p] : stands;
-		if (ComputeDrawnPlace(ClientPlayerPast(p), at, e[count]))
+		if (ComputeDrawnPlace(ClientPlayerPast(p), at, e[count], g_played.play.ahead))
 			e[count++].player = p;
 	}
 	return count;
@@ -3434,7 +3434,8 @@ SnapDrawnTold zx::netsnapshot::DrawnTics(int echoTic, int ownReach)
 	if (bMoving)
 		ComputeDrawnCount(g_drawnStats, fit, newest);
 	// [Kaori-Chani] The newest place held of anyone is under the tic after its snapshot's.
-	g_drawnTold = ComputeDrawnTell(echoTic, bMoving ? fit.tic : (double)(newest + 1), shown, count);
+	g_drawnTold = ComputeDrawnTell(echoTic, bMoving ? fit.tic : (double)(newest + 1), shown, count,
+		g_played.play.ahead);
 	g_drawnTold.frame = g_commandShown.bFrame ? ComputeOwnByte(g_commandBack, ownReach) : 0;
 	ComputeDrawnCountTold(g_drawnStats, shown, count, echoTic, g_drawnTold);
 	return g_drawnTold;
@@ -3473,7 +3474,8 @@ bool zx::netsnapshot::RewindShownPlayers()
 		SnapPastPlace at;
 		if ((p == consoleplayer) || (playeringame[p] == false)
 			|| (ComputePastAt(ClientPlayerPast(p), g_drawnEcho * SNAP_DRAWN_STEPS
-				- ComputeDrawnBehind(ComputeDrawnToldOf(g_drawnTold, p)), at) == false))
+				- ComputeDrawnBehind(ComputeDrawnToldOf(g_drawnTold, p)), at,
+				ComputeDrawnAheadOf(g_drawnTold, g_drawnEcho, p)) == false))
 			continue;
 		// [Kaori-Chani] A trace meets the pawn or the mirror, whichever the blockmap holds.
 		AActor* const bodies[2] = { players[p].mo, DrawnPlayerActor(p) };
@@ -5545,19 +5547,17 @@ static void ghost_TakeStand(unsigned int id, const SnapGhostPose & pose)
 	ghost_StandHeight(id, at, pose.vz == 0, pose.serverTic);
 }
 
-// [Kaori-Chani] A player's place a tic on from their newest record, kept for the screen, by their
-// own actor's size; one nobody plays is left on it.
-static void ghost_LeadRecord(unsigned int id, const SnapLeadTold& told, fixed_t at[3])
+// [Kaori-Chani] A player's places a tic and two on from their newest record, kept for the screen,
+// by their own actor's size; one nobody plays is left on it.
+static void ghost_LeadRecord(unsigned int id, const SnapLeadTold& told, SnapLeadPlace& lead)
 {
 	const int pl = (int)id - 1;
 	APlayerPawn* const pBody = playeringame[pl] ? players[pl].mo : NULL;
-	SnapLeadPlace& lead = g_lead[pl];
 	const bool bPlays = (pl != consoleplayer)
 		&& ((pl == g_played.watched) || (LegacyLevel() >= SNAPLEGACY_EXISTENCE));
 	lead = (bPlays == false) ? ComputeLeadStays(told)
 		: LeadPlayer(g_leadStill[pl], pBody, told);
-	for (int a = 0; a < 3; ++a)
-		at[a] = lead.at[a];
+	g_lead[pl] = lead;
 }
 
 static void ghost_ForgetStands()

@@ -106,7 +106,7 @@ Each sink and lookup is an installer hook that returns the one it replaces:
 - `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`, `SetAnimatesLookup`, `SetLawGravity` (the
   server's gravity law, `LawAt`), `SetRiddenLookup` (whether something rides a net id's actor),
   `SetFreezeExemptLookup` (whether that actor moves through a time freeze), `SetStandLookup` (the
-  height a player's record is drawn at) and `SetLeadLookup` (where it has them a tic on,
+  height a player's record is drawn at) and `SetLeadLookup` (where it has them a tic and two on,
   [lead.md](lead.md)), both for `ClientPlayerPast`:
   installed by `ghostactor.cpp`. A `SNAPEV_DETOUR` reaches its sink only for a mirror running the
   state machine, as a branch does, dated a tic before its stamp (`ComputeDetourTic`) as a props set is.
@@ -237,8 +237,8 @@ The table and the stream:
   frame numbering restarts, for a sink ordering its own records.
 - `ClientFreeze`: the tics a time freezer held, as the records told them, emptied with the table.
 - `ClientPlayerPast`: where each snapshot applied has a player a tic on, under the tic after its
-  own, noted for every present player after each payload of the newest tic, so a record withheld for
-  want of room reads as standing.
+  own, and two tics on, noted for every present player after each payload of the newest tic, so a
+  record withheld for want of room reads as standing.
 - `NewestGameTic`, `HaveGameTic`, `ExportBaseline`: the newest game tic, whether this stream has told
   one yet, and every present ghost as an enter block for a recording's baseline. `acsshaders.cpp`
   reads the first two to keep a client's post-process shaders on the server's clock

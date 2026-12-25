@@ -153,20 +153,10 @@ static void lead_Land(AActor * pBody, const SnapLeadTold & told, SnapLeadPlace &
 	ComputeLeadLands(told, z, ground, out);
 }
 
-SnapLeadPlace LeadPlayer(SnapLeadStill & still, APlayerPawn * pBody, const SnapLeadTold & told)
+// [Kaori-Chani] A body of the player's size moved a tic over the map.
+static SnapLeadPlace lead_Go(APlayerPawn * pBody, const SnapLeadTold & told)
 {
-	if (ComputeLeadRests(still, told))
-		return ComputeLeadStays(told);
 	SnapLeadPlace out = ComputeLeadFree(told);
-	// [Kaori-Chani] By the cheats, which every client is told of, not by a flag no record carries.
-	if ((pBody == NULL) || ((pBody->player != NULL)
-		&& (pBody->player->cheats & (CF_NOCLIP | CF_NOCLIP2))))
-		return out;
-	const LeadBodyPut was(pBody);
-	// [Kaori-Chani] A rounded place is up to half a unit nearer a wall than the player was.
-	out.inset = (was.radius > FRACUNIT) ? FRACUNIT : fixed_t(0);
-	pBody->radius = was.radius - out.inset;
-	pBody->height = ComputeLeadHeight(pBody->FullHeight, told.misc);
 	pBody->z = told.z;
 	const fixed_t maxStep = pBody->GetDefault()->MaxStepHeight;
 	static TArray<line_t *> lines;
@@ -191,6 +181,30 @@ SnapLeadPlace LeadPlayer(SnapLeadStill & still, APlayerPawn * pBody, const SnapL
 		ComputeLeadWalk(told, open, out.at[0], out.at[1]);
 	}
 	lead_Land(pBody, told, out);
+	return out;
+}
+
+SnapLeadPlace LeadPlayer(SnapLeadStill & still, APlayerPawn * pBody, const SnapLeadTold & told)
+{
+	if (ComputeLeadRests(still, told))
+		return ComputeLeadStays(told);
+	// [Kaori-Chani] By the cheats, which every client is told of, not by a flag no record carries.
+	if ((pBody == NULL) || ((pBody->player != NULL)
+		&& (pBody->player->cheats & (CF_NOCLIP | CF_NOCLIP2))))
+	{
+		SnapLeadPlace free = ComputeLeadFree(told);
+		ComputeLeadAhead(still, told, free, ComputeLeadFree);
+		return free;
+	}
+	const LeadBodyPut was(pBody);
+	// [Kaori-Chani] A rounded place is up to half a unit nearer a wall than the player was.
+	const fixed_t inset = (was.radius > FRACUNIT) ? FRACUNIT : fixed_t(0);
+	pBody->radius = was.radius - inset;
+	pBody->height = ComputeLeadHeight(pBody->FullHeight, told.misc);
+	SnapLeadPlace out = lead_Go(pBody, told);
+	ComputeLeadAhead(still, told, out,
+		[pBody](const SnapLeadTold & next) { return lead_Go(pBody, next); });
+	out.inset = inset;
 	return out;
 }
 

@@ -51,6 +51,8 @@ SnapLeadPlace ComputeLeadStays(const SnapLeadTold& told)
 	out.at[0] = told.at[0];
 	out.at[1] = told.at[1];
 	out.at[2] = told.z;
+	for (int a = 0; a < 3; ++a)
+		out.ahead[a] = out.at[a];
 	return out;
 }
 
@@ -58,9 +60,14 @@ SnapLeadPlace ComputeLeadFree(const SnapLeadTold& told)
 {
 	SnapLeadPlace out = ComputeLeadStays(told);
 	for (int a = 0; a < 3; ++a)
-		out.at[a] = out.at[a] + told.vel[a];
+		out.at[a] = out.ahead[a] = out.at[a] + told.vel[a];
 	out.bMoved = true;
 	return out;
+}
+
+bool ComputeLeadGoesOn(const SnapLeadStill& s, const SnapLeadTold& told)
+{
+	return ((told.misc & SNAPMISC_CORPSE) == 0) && (s.now.still == 0);
 }
 
 fixed_t ComputeLeadHeight(fixed_t full, WORD misc)

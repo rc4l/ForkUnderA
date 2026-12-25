@@ -311,7 +311,8 @@ Capture helpers the per-client pass and the client use:
   from the next tic. Per tic, not per pump, as a pump that catches up runs several.
 - `FreezeExempted`: whether an id's actor moves through a freeze, by `NOTIMEFREEZE` or a player's
   own or teammate's freezer (`ComputeFreezeExempt`), as its last capture saw it.
-- `PlayerPastAt`, `ForgetPlayerPast`: where a client draws a player at a tic, whole or part way: a
+- `PlayerPastAt`, `ForgetPlayerPast`: where a client draws a player at a tic, whole or part way, by
+  the tics it says it drew ahead of their records: a
   tic on from each capture, guessed as the client guesses it ([lead.md](lead.md)), so a rewind meets
   what its screen had whatever ran since, a standing player at their own height, as a client draws
   them on its floor (`ComputeStandPast`); dropped where the player spawns (`UNLAGGED_ResetPlayer`).

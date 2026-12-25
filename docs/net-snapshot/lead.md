@@ -9,7 +9,8 @@ draws every remote player there ([The players' played
 tic](ghostactor.md#the-players-played-tic)), as legacy's pawn moves on by the velocity its command
 set within the tic the command is played, and the server rewinds a shot's targets there, so a hit
 counts where a player was drawn ([design.md](design.md), A18). Below level 3 a client draws the one
-player it watches so, and the server guesses nobody, as no rewind reads it.
+player it watches so, and the server guesses nobody, as no rewind reads it. Each record gives a
+second place, two tics on from it, for a client to draw them at while the next record is late.
 
 Both sides run `LeadPlayer` and note its place in their history under the tic after the record's
 (`ComputePastNote`): the server as it captures the tic (`snap_NotePast`), a client as it applies the
@@ -35,6 +36,11 @@ snapshot (`SetLeadLookup`). They come to one place because nothing goes into it 
 - **The height** moves by the vertical speed, up steps taken, and is kept between the floor and the
   ceiling there. Falling is exact, as the engine moves a body before gravity changes its speed. One
   standing on a slope keeps to it.
+- **The second tic** is the same guess over again, from where the first came to and at the record's
+  velocity still, so a wall or a floor stops it the same. There is none for a corpse, for one left
+  on their record or whose record hasn't moved since the last, nor for one a teleport has just
+  brought (`ComputePastNote`): the second place is the first's, so a late record has nobody run on
+  who may be dead, frozen or standing.
 
 ## Limits
 
@@ -49,8 +55,8 @@ snapshot (`SetLeadLookup`). They come to one place because nothing goes into it 
 
 ## API
 
-- `LeadPlayer`: the guess over the map, noting the record in the player's `SnapLeadStill`. The body
-  passed gives its size, and is put back as it was.
+- `LeadPlayer`: both guesses over the map, noting the record in the player's `SnapLeadStill`. The
+  body passed gives its size, and is put back as it was.
 - `FindBoxPlanes`: the floor and ceiling a body's box finds at a place, and their planes; the
   missile stops and a stander's floor read it too (`ghostactor.cpp`).
 
@@ -60,6 +66,8 @@ The arithmetic (`computation/lead_compute.h`), over a `SnapLeadTold`, the record
   place of its first, with whether the player is left on it.
 - `ComputeLeadStays`, `ComputeLeadFree`: the guess on the record, and by the velocity with nothing
   in the way.
+- `ComputeLeadGoesOn`, `ComputeLeadAhead`: whether the player of the record last noted has a second
+  tic, and that tic, by the guess given.
 - `ComputeLeadHeight`: a player's height by the record's crouch, a corpse's a quarter.
 - `ComputeLeadSteps`, `ComputeLeadAlong`, `ComputeLeadWalk`: the steps a way is checked in, a
   `SNAP_LEAD_STEPS` (128) at most, a place some of them on, and the way, along a wall where one
@@ -78,10 +86,10 @@ alone.
 ## Tests
 
 - `computation/lead_compute_test.cpp`: when a player is left on their record, a tic told twice and
-  one lost; the velocity alone; the crouch and the corpse; the way's steps, which end at the
-  velocity exactly, a wall met partway, slid along, and a corner; openings too low, too high and
-  stepped up to, and reversed; and the height off a ledge, onto a floor, under a ceiling and down a
-  slope.
+  one lost; the velocity alone; the second tic and who has none; the crouch and the corpse; the
+  way's steps, which end at the velocity exactly, a wall met partway, slid along, and a corner;
+  openings too low, too high and stepped up to, and reversed; and the height off a ledge, onto a
+  floor, under a ceiling and down a slope.
 - `tools/fuactl/scenarios/unlaggedhit.mjs`: every shot's target within 2 units of where the
   shooter's screen had them, its wall config's run into a wall and back, its turns config's stopping
   and turning square.

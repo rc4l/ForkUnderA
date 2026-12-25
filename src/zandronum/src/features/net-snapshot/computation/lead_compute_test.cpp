@@ -5,9 +5,9 @@
 //
 // Filename: lead_compute_test.cpp
 //
-// Description: When a player is guessed a tic on from their record and when on it,
-// their height, the openings they go through, the way they go along walls, and
-// the height they come to.
+// Description: When a player is guessed a tic on from their record, when two and when
+// on it, their height, the openings they go through, the way they go along
+// walls, and the height they come to.
 //
 //-----------------------------------------------------------------------------
 
@@ -87,6 +87,46 @@ TEST(SnapLead, AGuessIsTheRecordOrAVelocityOnFromTheHeightDrawn)
 	EXPECT_DOUBLE_EQ(26.25, ld_D(free.at[2]));
 	EXPECT_TRUE(free.bMoved);
 	EXPECT_FALSE(free.bStands);
+}
+
+// [Kaori-Chani] The second tic is the first's guess over again, from where that came to and at the
+// height it came to, and none for one dead, or on a record that hasn't moved.
+TEST(SnapLead, ASecondTicGoesOnFromTheFirstUnlessTheyAreDeadOrStill)
+{
+	SnapLeadStill s;
+	ComputeLeadReset(s);
+	SnapLeadTold t = ld_Told(10, 100.0, 50.0, 8.0, 0.0, -4.0);
+	const fixed_t wall = ld_U(112.0);
+	const auto guess = [wall](const SnapLeadTold& from)
+	{
+		SnapLeadPlace p = ComputeLeadFree(from);
+		p.at[0] = (p.at[0] > wall) ? wall : p.at[0];
+		p.bStands = (p.at[2] == ld_U(-8.0));
+		return p;
+	};
+	ComputeLeadRests(s, t);
+	EXPECT_TRUE(ComputeLeadGoesOn(s, t));
+	SnapLeadPlace out = guess(t);
+	EXPECT_EQ(out.at[0] + 0, ld_U(108.0));
+	EXPECT_EQ(ComputeLeadFree(t).at[0], ComputeLeadFree(t).ahead[0]) << "none till it is asked for";
+	EXPECT_EQ(ld_U(100.0), ComputeLeadStays(t).ahead[0]);
+	ComputeLeadAhead(s, t, out, guess);
+	EXPECT_DOUBLE_EQ(108.0, ld_D(out.at[0]));
+	EXPECT_DOUBLE_EQ(112.0, ld_D(out.ahead[0])) << "stopped where the guess stops them";
+	EXPECT_DOUBLE_EQ(50.0, ld_D(out.ahead[1]));
+	EXPECT_DOUBLE_EQ(-8.0, ld_D(out.ahead[2]));
+	EXPECT_FALSE(out.bStands);
+	EXPECT_TRUE(out.bAheadStands);
+	t.misc = SNAPMISC_CORPSE;
+	EXPECT_FALSE(ComputeLeadGoesOn(s, t));
+	out = guess(t);
+	ComputeLeadAhead(s, t, out, guess);
+	EXPECT_DOUBLE_EQ(108.0, ld_D(out.ahead[0])) << "a corpse";
+	EXPECT_FALSE(out.bAheadStands);
+	t.misc = 0;
+	t.tic = 11;
+	EXPECT_FALSE(ComputeLeadRests(s, t)) << "one tic still";
+	EXPECT_FALSE(ComputeLeadGoesOn(s, t));
 }
 
 TEST(SnapLead, AHeightIsTheRecordsCrouchAndACorpsesAQuarter)

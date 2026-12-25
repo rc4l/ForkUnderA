@@ -17,6 +17,7 @@
 
 #include "basictypes.h"		// fixed_t
 #include "tables.h"			// angle_t
+#include "features/net-snapshot/computation/drawntic_compute.h"	// SnapAhead
 
 namespace zx { namespace netsnapshot {
 
@@ -61,6 +62,7 @@ struct SnapPlay
 	int				came;			// `newest` as the last play found it
 	unsigned int	steady;			// plays in a row that each found a new one
 	bool			bSkips;			// the last play went on past tics nobody is shown at
+	SnapAhead		ahead;			// the tics drawn before their own record came
 };
 
 // [Kaori-Chani] One player's records by tic, and the tic they are shown at.

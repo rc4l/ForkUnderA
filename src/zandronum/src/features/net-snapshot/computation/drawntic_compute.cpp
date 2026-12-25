@@ -41,11 +41,71 @@ static double past_Units(const SnapPastPlace& a, const SnapPastPlace& b)
 	return sqrt(past_Along(a, b, d)) / 65536.0;
 }
 
-// [Kaori-Chani] Whether the step into `to` is drawn at once: only where a move was told, however
-// far it goes, as a played player's slide does (ComputeSlideFrame's bAnyStep).
-static bool past_Lands(const SnapPast& p, int to)
+// [Kaori-Chani] Where a player was drawn at a tic, and in `slot` the tic whose record they were by:
+// the one before's, for a tic of `ahead` that has it held. False where the tic isn't held.
+static bool past_Drawn(const SnapPast& p, int tic, const SnapAhead& ahead, SnapPastPlace& out,
+	int& slot)
 {
-	return p.at[past_Slot(to)].bLanded;
+	const bool bAhead = ComputeAheadIs(ahead, tic) && past_Held(p, tic - 1);
+	slot = bAhead ? tic - 1 : tic;
+	if (past_Held(p, slot) == false)
+		return false;
+	out = p.at[past_Slot(slot)];
+	if (bAhead)
+	{
+		out.x = out.ahead[0];
+		out.y = out.ahead[1];
+		out.z = out.ahead[2];
+	}
+	return true;
+}
+
+// [Kaori-Chani] The newest tic a player was drawn at.
+static int past_Top(const SnapPast& p, const SnapAhead& ahead)
+{
+	return p.newest + (ComputeAheadIs(ahead, p.newest + 1) ? 1 : 0);
+}
+
+// [Kaori-Chani] Whether the step from one record to another is drawn at once: only where a move was
+// told, however far it goes, as a played player's slide does (ComputeSlideFrame's bAnyStep).
+static bool past_Lands(const SnapPast& p, int from, int to)
+{
+	bool bLands = false;
+	for (int tic = from + 1; tic <= to; ++tic)
+		bLands = bLands || ComputePastLanded(p, tic);
+	return bLands;
+}
+
+void ComputeAheadNote(SnapAhead& a, int tic)
+{
+	const int on = (a.bits != 0) ? tic - a.top : 0;
+	if ((a.bits == 0) || (on > 0))
+	{
+		a.bits = (on < 32) ? (a.bits << on) | 1u : 1u;
+		a.top = tic;
+	}
+	else if (on > -32)
+		a.bits |= 1u << -on;
+}
+
+bool ComputeAheadIs(const SnapAhead& a, int tic)
+{
+	const int back = a.top - tic;
+	return (back >= 0) && (back < 32) && (((a.bits >> back) & 1u) != 0);
+}
+
+WORD ComputeAheadWord(const SnapAhead& a, int echoTic)
+{
+	unsigned int word = 0;
+	for (int k = 0; k < SNAP_AHEAD_TICS; ++k)
+		word |= ComputeAheadIs(a, echoTic + 2 - k) ? (1u << k) : 0u;
+	return (WORD)word;
+}
+
+SnapAhead ComputeAheadOf(int echoTic, WORD word)
+{
+	const SnapAhead a = { echoTic + 2, word };
+	return a;
 }
 
 void ComputePastReset(SnapPast& p)
@@ -70,6 +130,12 @@ void ComputePastNote(SnapPast& p, int tic, const SnapPastPlace& at)
 	p.tic[past_Slot(tic)] = tic;
 	slot = at;
 	slot.bLanded = bLanded;
+	if (bLanded)
+	{
+		slot.ahead[0] = slot.x;
+		slot.ahead[1] = slot.y;
+		slot.ahead[2] = slot.z;
+	}
 }
 
 bool ComputePastLanded(const SnapPast& p, int tic)
@@ -77,22 +143,22 @@ bool ComputePastLanded(const SnapPast& p, int tic)
 	return p.bHave && past_Held(p, tic) && p.at[past_Slot(tic)].bLanded;
 }
 
-bool ComputePastAt(const SnapPast& p, int tic16, SnapPastPlace& out)
+bool ComputePastAt(const SnapPast& p, int tic16, SnapPastPlace& out, const SnapAhead& ahead)
 {
-	if ((p.bHave == false) || (tic16 < 0) || (tic16 > p.newest * SNAP_DRAWN_STEPS))
+	if ((p.bHave == false) || (tic16 < 0) || (tic16 > past_Top(p, ahead) * SNAP_DRAWN_STEPS))
 		return false;
 	int lo = tic16 / SNAP_DRAWN_STEPS, hi = lo + ((tic16 % SNAP_DRAWN_STEPS) ? 1 : 0);
 	if (p.newest - hi >= SNAP_PAST_TICS)
 		return false;
-	while (past_Held(p, hi) == false)
+	SnapPastPlace a;
+	int from = 0, to = 0;
+	while (past_Drawn(p, hi, ahead, out, to) == false)
 		++hi;
-	while ((p.newest - lo < SNAP_PAST_TICS) && (past_Held(p, lo) == false))
+	while ((p.newest - lo < SNAP_PAST_TICS) && (past_Drawn(p, lo, ahead, a, from) == false))
 		--lo;
 	if (p.newest - lo >= SNAP_PAST_TICS)
 		return false;
-	const SnapPastPlace& a = p.at[past_Slot(lo)];
-	out = p.at[past_Slot(hi)];
-	if ((lo == hi) || past_Lands(p, hi))
+	if ((lo == hi) || past_Lands(p, from, to))
 		return true;
 	const double f = (double)(tic16 - lo * SNAP_DRAWN_STEPS)
 		/ (double)((hi - lo) * SNAP_DRAWN_STEPS);
@@ -102,27 +168,30 @@ bool ComputePastAt(const SnapPast& p, int tic16, SnapPastPlace& out)
 	return true;
 }
 
-bool ComputeDrawnPlace(const SnapPast& p, const fixed_t at[3], SnapDrawnEntry& out)
+// [Kaori-Chani] How much nearer an older step must pass to be taken over a newer one, and a path by
+// the player's own records over the one drawn ahead.
+static const double kNearer = 1.0 / 4096.0;
+
+// [Kaori-Chani] The tic a place falls on along one path, and how far off it is, in units squared.
+static double drawn_Along(const SnapPast& p, const fixed_t at[3], const SnapAhead& ahead,
+	SnapDrawnEntry& out)
 {
-	if (p.bHave == false)
-		return false;
-	// [Kaori-Chani] How much nearer an older step must pass to be taken over a newer one.
-	const double nearer = 1.0 / 4096.0;
-	double best = -1.0;
-	out.tic = (double)p.newest;
+	int hi = past_Top(p, ahead), to = 0, from = 0;
+	SnapPastPlace a, b;
+	past_Drawn(p, hi, ahead, b, to);
+	const double first[3] = { (double)at[0] - (double)b.x, (double)at[1] - (double)b.y,
+		(double)at[2] - (double)b.z };
+	double best = (first[0] * first[0] + first[1] * first[1] + first[2] * first[2])
+		/ (65536.0 * 65536.0);
+	bool bStep = false;
+	out.tic = (double)hi;
 	out.step = 0.0;
-	out.past = &p;
-	for (int k = 0; k < 3; ++k)
-		out.at[k] = at[k];
-	int hi = p.newest;
 	for (int tic = hi - 1; p.newest - tic <= SNAP_DRAWN_BACK; --tic)
 	{
-		if (past_Held(p, tic) == false)
+		if (past_Drawn(p, tic, ahead, a, from) == false)
 			continue;
-		if (past_Lands(p, hi))
+		if (past_Lands(p, from, to))
 			break;
-		const SnapPastPlace& a = p.at[past_Slot(tic)];
-		const SnapPastPlace& b = p.at[past_Slot(hi)];
 		const double len = past_Units(a, b);
 		const double d[3] = { (double)at[0] - (double)a.x, (double)at[1] - (double)a.y,
 			(double)at[2] - (double)a.z };
@@ -136,13 +205,38 @@ bool ComputeDrawnPlace(const SnapPast& p, const fixed_t at[3], SnapDrawnEntry& o
 			d[1] - f * ((double)b.y - (double)a.y), d[2] - f * ((double)b.z - (double)a.z) };
 		const double dist2 = (off[0] * off[0] + off[1] * off[1] + off[2] * off[2])
 			/ (65536.0 * 65536.0);
-		if ((best < 0.0) || (dist2 < best - nearer))
+		if ((bStep == false) || (dist2 < best - kNearer))
 		{
 			best = dist2;
 			out.tic = (double)tic + f * (double)(hi - tic);
 			out.step = len / (double)(hi - tic);
 		}
+		bStep = true;
 		hi = tic;
+		b = a;
+		to = from;
+	}
+	return best;
+}
+
+bool ComputeDrawnPlace(const SnapPast& p, const fixed_t at[3], SnapDrawnEntry& out,
+	const SnapAhead& ahead)
+{
+	if (p.bHave == false)
+		return false;
+	out.past = &p;
+	out.bOwnTics = false;
+	for (int k = 0; k < 3; ++k)
+		out.at[k] = at[k];
+	const double off2 = drawn_Along(p, at, ahead, out);
+	if ((ahead.bits == 0) || (off2 <= kNearer))
+		return true;
+	// [Kaori-Chani] Nobody but one who landed is drawn off the shared path by so much.
+	SnapDrawnEntry own = out;
+	if (drawn_Along(p, at, SnapAhead(), own) < off2 - kNearer)
+	{
+		out = own;
+		out.bOwnTics = true;
 	}
 	return true;
 }
@@ -262,10 +356,12 @@ bool ComputeOwnShift(const SnapOwnPast& p, int steps, fixed_t by[3])
 
 // [Kaori-Chani] The units between where a player was drawn and where their history has them on the
 // tic a byte tells; -1 where it doesn't reach.
-static double drawn_ToldOff(const SnapDrawnEntry& e, int echoTic, BYTE told)
+static double drawn_ToldOff(const SnapDrawnEntry& e, int echoTic, BYTE told,
+	const SnapAhead& ahead)
 {
 	SnapPastPlace at, drawn;
-	if (ComputePastAt(*e.past, echoTic * SNAP_DRAWN_STEPS - ComputeDrawnBehind(told), at) == false)
+	if (ComputePastAt(*e.past, echoTic * SNAP_DRAWN_STEPS - ComputeDrawnBehind(told), at, ahead)
+		== false)
 		return -1.0;
 	drawn.x = e.at[0];
 	drawn.y = e.at[1];
@@ -274,21 +370,27 @@ static double drawn_ToldOff(const SnapDrawnEntry& e, int echoTic, BYTE told)
 }
 
 SnapDrawnTold ComputeDrawnTell(int echoTic, double sharedTic, const SnapDrawnEntry* e,
-	unsigned int count)
+	unsigned int count, const SnapAhead& ahead)
 {
 	SnapDrawnTold t = SnapDrawnTold();
 	t.all = ComputeDrawnByte(echoTic, sharedTic);
+	t.ahead = ComputeAheadWord(ahead, echoTic);
+	const SnapAhead shared = ComputeAheadOf(echoTic, t.ahead);
 	for (unsigned int k = 0; k < count; ++k)
 	{
 		const BYTE own = ComputeDrawnByte(echoTic, e[k].tic);
-		if (own == t.all)
+		if ((own == t.all) && (e[k].bOwnTics == false))
 			continue;
 		// [Kaori-Chani] Half a step of the byte, and a hair for the arithmetic.
 		const double rounds = e[k].step / (double)(2 * SNAP_DRAWN_STEPS) + 1.0 / 1024.0;
-		const double off = drawn_ToldOff(e[k], echoTic, t.all);
+		const double off = drawn_ToldOff(e[k], echoTic, t.all, shared);
+		const SnapAhead theirs = e[k].bOwnTics ? SnapAhead() : shared;
 		// [Kaori-Chani] A tic from before this client saw them may be a place the server has.
-		if ((off < 0.0) || ((off > rounds) && (off > drawn_ToldOff(e[k], echoTic, own))))
+		if ((off < 0.0) || ((off > rounds) && (off > drawn_ToldOff(e[k], echoTic, own, theirs))))
+		{
 			t.own[e[k].player] = own;
+			t.bOwnTics[e[k].player] = e[k].bOwnTics;
+		}
 	}
 	return t;
 }
@@ -299,6 +401,12 @@ BYTE ComputeDrawnToldOf(const SnapDrawnTold& t, int player)
 	return bOwn ? t.own[player] : t.all;
 }
 
+SnapAhead ComputeDrawnAheadOf(const SnapDrawnTold& t, int echoTic, int player)
+{
+	const bool bOwnTics = (player >= 0) && (player < SNAP_DRAWN_PLAYERS) && t.bOwnTics[player];
+	return bOwnTics ? SnapAhead() : ComputeAheadOf(echoTic, t.ahead);
+}
+
 unsigned int ComputeDrawnOwn(const SnapDrawnTold& t)
 {
 	unsigned int count = 0;
@@ -307,12 +415,13 @@ unsigned int ComputeDrawnOwn(const SnapDrawnTold& t)
 	return count;
 }
 
-bool ComputeDrawnKeep(SnapDrawnTold& t, int shooter, int player, int told)
+bool ComputeDrawnKeep(SnapDrawnTold& t, int shooter, int player, int told, bool bOwnTics)
 {
 	if ((player < 0) || (player >= SNAP_DRAWN_PLAYERS) || (player == shooter) || (told <= 0)
 		|| (t.own[player] != 0))
 		return false;
 	t.own[player] = (BYTE)told;
+	t.bOwnTics[player] = bOwnTics;
 	return true;
 }
 
@@ -340,13 +449,18 @@ void ComputeDrawnCountTold(SnapDrawnStats& s, const SnapDrawnEntry* e, unsigned 
 		const bool bReached = (steps >= 0.0) && (steps <= (double)SNAP_DRAWN_MOST);
 		bMoving = bMoving || (e[k].step > 0.0);
 		bPast = bPast || ((e[k].step > 0.0) && (bReached == false));
-		const double off = drawn_ToldOff(e[k], echoTic, ComputeDrawnToldOf(told, e[k].player));
+		const double off = drawn_ToldOff(e[k], echoTic, ComputeDrawnToldOf(told, e[k].player),
+			ComputeDrawnAheadOf(told, echoTic, e[k].player));
 		most = (off > most) ? off : most;
 	}
 	if ((bMoving == false) && (own == 0))
 		return;
 	++s.told;
 	s.clamped += bPast ? 1 : 0;
+	const int tic16 = echoTic * SNAP_DRAWN_STEPS - ComputeDrawnBehind(told.all);
+	const SnapAhead ahead = ComputeAheadOf(echoTic, told.ahead);
+	s.ahead += (ComputeAheadIs(ahead, tic16 / SNAP_DRAWN_STEPS)
+		|| ComputeAheadIs(ahead, (tic16 + SNAP_DRAWN_STEPS - 1) / SNAP_DRAWN_STEPS)) ? 1 : 0;
 	s.own += own;
 	s.ownMax = (own > s.ownMax) ? own : s.ownMax;
 	s.toldOffMax = (most > s.toldOffMax) ? most : s.toldOffMax;
@@ -357,10 +471,11 @@ void ComputeDrawnText(const SnapDrawnStats& s, char* text, unsigned int size)
 	snprintf(text, size, "drawn players: %u commands with one moving, %.3f tics behind the newest"
 		" snapshot on average | %u with two or more, %.3f tics apart on average and %.3f at most,"
 		" one value %.2f u off at most | %u commands told it, with %.3f players told apart on"
-		" average and %u at most, %u past the byte's reach, %.2f u off at most as told", s.shown,
+		" average and %u at most, %u past the byte's reach, %u on a tic drawn ahead, %.2f u off at"
+		" most as told", s.shown,
 		s.shown ? s.behindSum / s.shown : 0.0, s.shared, s.shared ? s.apartSum / s.shared : 0.0,
 		s.apartMax, s.offMax, s.told, s.told ? (double)s.own / s.told : 0.0, s.ownMax, s.clamped,
-		s.toldOffMax);
+		s.ahead, s.toldOffMax);
 }
 
 fixed_t ComputeFrameBack(int commandTic, int frameTic, fixed_t frac)
