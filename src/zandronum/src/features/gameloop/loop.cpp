@@ -84,7 +84,7 @@ int g_owed = 0;   // [Doruk-Aksoy] the tics due at its start that neither ran in
 DrainWindow g_drain;   // [Doruk-Aksoy] whether owed tics are caught up at once or held (ComputeDrainOwed)
 int g_threadedTics = 0, g_heldFrames = 0;   // [rc4l] for fua_gamethread_report
 OneWorker g_oneWorker;   // [Doruk-Aksoy] whether the frame's pools keep to one worker (ComputeOneWorker)
-int g_oneWorkerTics = 0, g_oneWorkerSpells = 0;   // [Doruk-Aksoy] the tics started beside one worker, and the times it switched on, for the report too
+int g_oneWorkerTics = 0, g_oneWorkerSpells = 0, g_oneWorkerTrials = 0;   // [Doruk-Aksoy] the tics started beside one worker, the times it switched on and the trials that decide it, for the report too
 std::atomic<int64_t> g_lastPlaysimNs(0);   // [rc4l] the last tic's playsim, whichever thread ran it, for the inline catch-up's budget
 
 void BeforeTic()
@@ -193,12 +193,13 @@ void WorkersForInline()
 void WorkersForStart()
 {
 	if (!fua_gamethread_oneworker) g_oneWorker = OneWorker ();
-	const bool was = g_oneWorker.on;
-	const TicStart start = { g_startedAt, gametic, g_lastPlaysimNs.load (std::memory_order_relaxed) / 1e6 };
+	const bool was = g_oneWorker.on, tried = g_oneWorker.trying;
+	const TicStart start = { g_startedAt, gametic, g_lastPlaysimNs.load (std::memory_order_relaxed) / 1e6, zx::telemetry::NowNs () / 1e6 };
 	const bool one = fua_gamethread_oneworker && ComputeOneWorker (g_oneWorker, start);
 	ZX_COUNT ("handoff/one_worker", "tics", one ? 1 : 0);
 	if (one) g_oneWorkerTics++;
-	if (one && !was) g_oneWorkerSpells++;
+	if (g_oneWorker.on && !was) g_oneWorkerSpells++;
+	if (g_oneWorker.trying && !tried) g_oneWorkerTrials++;
 	zx::jobs::LimitFrameWorkers (one ? 1 : -1);
 }
 
@@ -390,6 +391,16 @@ int OneWorkerSpells()
 	return g_oneWorkerSpells;
 }
 
+int OneWorkerTrials()
+{
+	return g_oneWorkerTrials;
+}
+
+double OneWorkerShare()
+{
+	return g_oneWorker.share;
+}
+
 void FrameBegins()
 {
 	SetMainInHandoff (false);
@@ -405,6 +416,6 @@ void FrameEnds()
 // [rc4l] How many tics ran on the game thread and how many frames beside one held positions, since the start.
 DIAG_ONLY_CCMD(fua_gamethread_report)
 {
-	Printf ("game thread: %d tics on its own thread, %d frames held, %llu calls asked of the main thread, %d tics beside one worker in %d spells\n", zx::gameloop::ThreadedTics (),
-		zx::gameloop::HeldFrames (), (unsigned long long)zx::handoff::AsksServed (), zx::gameloop::OneWorkerTics (), zx::gameloop::OneWorkerSpells ());
+	Printf ("game thread: %d tics on its own thread, %d frames held, %llu calls asked of the main thread, %d tics beside one worker in %d spells after %d trials, the last's tics taking %.2f of their time beside all\n", zx::gameloop::ThreadedTics (),
+		zx::gameloop::HeldFrames (), (unsigned long long)zx::handoff::AsksServed (), zx::gameloop::OneWorkerTics (), zx::gameloop::OneWorkerSpells (), zx::gameloop::OneWorkerTrials (), zx::gameloop::OneWorkerShare ());
 }

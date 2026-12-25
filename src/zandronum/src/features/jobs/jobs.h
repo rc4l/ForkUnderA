@@ -21,6 +21,8 @@ JobPool &BesidePool();
 
 // [Doruk-Aksoy] The most workers Pool and BesidePool take from here on, negative for no limit; TicPool and a count set by fua_jobs_threads stay as they are, and only the main thread calls it, between frames.
 void LimitFrameWorkers(int most);
+// [Doruk-Aksoy] Whether a limit is on, for the main thread or a tic it has started since.
+bool FrameWorkersLimited();
 
 // [Doruk-Aksoy] The calling thread's pool, Pool on the main thread and TicPool on the game thread, or NULL on any other thread.
 JobPool *PoolHere();

@@ -143,6 +143,11 @@ void LimitFrameWorkers(int most)
 	g_frameLimit = most;
 }
 
+bool FrameWorkersLimited()
+{
+	return g_frameLimit >= 0;
+}
+
 JobPool &Pool()
 {
 	return Sized(g_pool, FrameWorkers(), NULL);
