@@ -13,8 +13,8 @@ void ComputeSeenMerge(std::vector<unsigned char> &bits, const std::vector<std::p
 // [Doruk-Aksoy] Where a fill takes the sectors' and lines' seen bits from: the live map read whole, the tic's end scan, or the fill's own whole compare of them.
 enum SeenSource { kSeenReadWhole, kSeenFromScan, kSeenFromFill };
 
-// [Doruk-Aksoy] sized when the bits held are of this map's sizes, subsectorsScanned when the tic's end read this map's subsectors.
-SeenSource ComputeSeenSource(bool scanned, bool sized, bool subsectorsScanned);
+// [Doruk-Aksoy] sized when the bits held are of this map's sizes.
+SeenSource ComputeSeenSource(bool scanned, bool sized);
 
 }} // namespace zx::gamecopy
 

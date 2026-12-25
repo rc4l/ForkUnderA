@@ -66,27 +66,39 @@ export function meanOf(rows, name) {
   return row ? Number(row.mean) : 0;
 }
 
+// [Doruk-Aksoy] What is wrong with the first paused frame that is, null when each, lifted and then settled, is as a full re-bake draws it.
+export function pausesFault(pauses) {
+  for (const p of pauses) {
+    const at = `floor ${p.state?.floor}, ceiling ${p.state?.ceiling}`;
+    if (!p.held) return `no frame paused ${p.name} (${at})`;
+    if (p.diff === null || p.settledDiff === null) return `no capture of the frame paused ${p.name}`;
+    if (!(p.diff <= PICTURE_TOLERANCE)) return `the lifted frame paused ${p.name} (${at}) differs from the re-baked one by ${p.diff.toFixed(1)} in a block`;
+    if (!(p.settledDiff <= PICTURE_TOLERANCE)) return `the settled frame paused ${p.name} (${at}) differs from the re-baked one by ${p.settledDiff.toFixed(1)} in a block`;
+  }
+  return null;
+}
+
+// [Doruk-Aksoy] The paused frames that passed, as a verdict lists them.
+export function pausesLine(pauses) {
+  return pauses.map((p) => `${p.name} (floor ${p.state.floor}, ceiling ${p.state.ceiling}) as re-baked lifted (${p.diff.toFixed(1)}) and settled (${p.settledDiff.toFixed(1)})`).join(", ");
+}
+
 // [Doruk-Aksoy] The verdict: floors and walls lifted every frame while they moved, next to none baked again, and each paused frame, lifted and then settled, as a full re-bake draws it; walls false leaves the walls uncounted, for walls along a slope, which still bake again.
 export function judgeManyMovers(label, { lifted, rebuilt, wallsLifted, wallsRebuilt, pauses, walls = true }) {
   if (!(lifted >= 1)) return { line: `FAIL ${label}: ${lifted} floors a frame lifted while the platforms moved`, failed: 1 };
   if (!(rebuilt <= REBUILT_CEILING)) return { line: `FAIL ${label}: ${rebuilt.toFixed(2)} floors a frame baked again while ${lifted.toFixed(1)} were lifted`, failed: 1 };
   if (walls && !(wallsLifted >= 1)) return { line: `FAIL ${label}: ${wallsLifted} walls a frame lifted while the platforms moved`, failed: 1 };
   if (walls && !(wallsRebuilt <= WALL_REBUILT_SHARE * wallsLifted)) return { line: `FAIL ${label}: ${wallsRebuilt.toFixed(1)} walls a frame baked again while ${wallsLifted.toFixed(1)} were lifted`, failed: 1 };
-  for (const p of pauses) {
-    const at = `floor ${p.state?.floor}, ceiling ${p.state?.ceiling}`;
-    if (!p.held) return { line: `FAIL ${label}: no frame paused ${p.name} (${at})`, failed: 1 };
-    if (p.diff === null || p.settledDiff === null) return { line: `FAIL ${label}: no capture of the frame paused ${p.name}`, failed: 1 };
-    if (!(p.diff <= PICTURE_TOLERANCE)) return { line: `FAIL ${label}: the lifted frame paused ${p.name} (${at}) differs from the re-baked one by ${p.diff.toFixed(1)} in a block`, failed: 1 };
-    if (!(p.settledDiff <= PICTURE_TOLERANCE)) return { line: `FAIL ${label}: the settled frame paused ${p.name} (${at}) differs from the re-baked one by ${p.settledDiff.toFixed(1)} in a block`, failed: 1 };
-  }
-  const frames = pauses.map((p) => `${p.name} (floor ${p.state.floor}, ceiling ${p.state.ceiling}) as re-baked lifted (${p.diff.toFixed(1)}) and settled (${p.settledDiff.toFixed(1)})`).join(", ");
-  return { line: `PASS ${label}: ${lifted.toFixed(1)} floors and ${wallsLifted.toFixed(1)} walls lifted a frame, ${rebuilt.toFixed(2)} and ${wallsRebuilt.toFixed(1)} baked again, the frames paused ${frames}`, failed: 0 };
+  const fault = pausesFault(pauses);
+  if (fault) return { line: `FAIL ${label}: ${fault}`, failed: 1 };
+  return { line: `PASS ${label}: ${lifted.toFixed(1)} floors and ${wallsLifted.toFixed(1)} walls lifted a frame, ${rebuilt.toFixed(2)} and ${wallsRebuilt.toFixed(1)} baked again, the frames paused ${pausesLine(pauses)}`, failed: 0 };
 }
 
-// [Doruk-Aksoy] Paused a few tics on, again and again, until pause holds for sector's state, then the frame lifted, settled and baked again where it stands, each against the last.
+// [Doruk-Aksoy] Paused a few tics on, again and again, until pause holds for sector's state, then the frame lifted, settled and baked again where it stands, each against the last; pause.before runs first and pause.once when it holds.
 export async function pausedFrames(c, pause, sector, outDir) {
   // [Doruk-Aksoy] Lifted walls kept lifted while paused, so the first picture is the lift's and not the settle's.
   await cap.exec(c, "fua_mesh_settle 0");
+  if (pause.before) await pause.before(c);
   let state = null, held = false;
   for (let tries = 0; tries < 80; tries++) {
     await c.rpc("sim.pause", {}).catch(() => {});
@@ -96,6 +108,7 @@ export async function pausedFrames(c, pause, sector, outDir) {
     await c.rpc("sim.resume", {}).catch(() => {});
     await cap.waitTics(c, 3);
   }
+  if (pause.once) await pause.once(c);
   const shot = async (name) => captureVulkan(c, path.join(outDir, `${name}.png`));
   await cap.sleep(300);
   const liftedShot = await shot(`${pause.key}-lifted`);
@@ -109,7 +122,7 @@ export async function pausedFrames(c, pause, sector, outDir) {
   const rebaked = rebakedShot ? decodePNG(rebakedShot) : null;
   const diff = liftedShot && rebaked ? boxDiffMax(decodePNG(liftedShot), rebaked, PICTURE_BOX) : null;
   const settledDiff = settledShot && rebaked ? boxDiffMax(decodePNG(settledShot), rebaked, PICTURE_BOX) : null;
-  return { name: pause.name, state, held, diff, settledDiff };
+  return { name: pause.name, state, held, diff, settledDiff, shot: liftedShot };
 }
 
 // [Doruk-Aksoy] A movers map's run from vantage: its counters over 240 frames of moving sectors, then each of pauses held on sector's state and pictured, prefix naming the capture folder and walls whether the walls are judged.

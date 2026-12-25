@@ -2876,10 +2876,7 @@ static void ghost_TakeSkyboxPlane(const SkyboxPlaneKept& plane, AActor* pActor)
 		|| (plane.sector < 0) || (plane.sector >= numsectors))
 		return;
 	ASkyViewpoint* const pBox = static_cast<ASkyViewpoint*>(pActor);
-	if (plane.ceiling)
-		sectors[plane.sector].CeilingSkyBox = pBox;
-	else
-		sectors[plane.sector].FloorSkyBox = pBox;
+	sectors[plane.sector].SetSkyBox(plane.ceiling ? sector_t::ceiling : sector_t::floor, pBox);	// [Doruk-Aksoy] which features/gamecopy notes
 }
 
 // [Kaori-Chani] The actor holding a net id: its legacy copy, else a mirror already here.

@@ -58,11 +58,15 @@
 #include "features/dynlights/computation/sectorlight_compute.h"   // [Doruk-Aksoy] a sector light's radius, as UZDoom gives it
 #include "features/net-session/netrole.h"
 #include "features/dynlights/computation/linkradius_compute.h"   // [Doruk-Aksoy] ComputeLinkRadius
+#include "features/dynlights/computation/lightslot_compute.h"   // [Doruk-Aksoy] the slots the render copy's light lists name lights by
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] how many relinks a tic, how many changed nothing, and what the walk costs of them
 
 EXTERN_CVAR (Float, r_lights_size);
 EXTERN_CVAR (Bool, r_lights_additive);
 EXTERN_CVAR(Int, vid_renderer)
+
+static zx::dynlights::LightLinkListener g_lightLinked = NULL;	// [Doruk-Aksoy] told of each list a light joins or leaves
+void zx::dynlights::SetLightLinkListener(LightLinkListener listener) { g_lightLinked = listener; }
 
 
 //==========================================================================
@@ -499,6 +503,16 @@ static FLightNode *NewLightNode()
 	return node;
 }
 
+// [Doruk-Aksoy] Never destroyed, since the last lights are freed as the engine exits.
+static zx::dynlights::SlotPool &LightSlotPool()
+{
+	static zx::dynlights::SlotPool &pool = *new zx::dynlights::SlotPool;
+	return pool;
+}
+
+zx::dynlights::LightSlot::LightSlot() : at(ComputeTakeSlot(LightSlotPool())) {}
+zx::dynlights::LightSlot::~LightSlot() { ComputeGiveSlot(LightSlotPool(), at); }
+
 static void FreeLightNode(FLightNode *node)
 {
 	node->nextTarget = g_freeLightNodes;
@@ -548,6 +562,7 @@ FLightNode * AddLightNode(FLightNode ** thread, void * linkto, ADynamicLight * l
 	node->nextLight = *thread; 
 	if (node->nextLight) node->nextLight->prevLight=&node->nextLight;
 	*thread = node;
+	if (g_lightLinked != NULL) g_lightLinked(linkto);
 	// [rc4l] A sidedef two linedefs share is reached twice in one relink, and the second time must find this node as the list walk did.
 	zx::dynlights::ComputePointerIndexPut(g_linkIndex, linkto, node);
 	return(node);
@@ -574,6 +589,7 @@ static FLightNode * DeleteLightNode(FLightNode * node)
 
 		*node->prevLight = node->nextLight;
 		if (node->nextLight) node->nextLight->prevLight=node->prevLight;
+		if (g_lightLinked != NULL) g_lightLinked(node->targ);
 		
 		// Return this node to the freelist
 		tn=node->nextTarget;

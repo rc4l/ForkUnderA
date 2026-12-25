@@ -5,15 +5,15 @@
 #include "features/gamecopy/actors.h"   // [Doruk-Aksoy] a light target's record (RecordOf, IndexOf)
 #include "features/gamecopy/computation/serial_compute.h"
 #include "features/gamecopy/computation/lightlists_compute.h"
-#include "features/gamecopy/computation/lightrecord_compute.h"   // [Doruk-Aksoy] a pre-taken record held to a fresh take   // [Doruk-Aksoy] the subsector runs made from the lit subsectors
+#include "features/gamecopy/computation/lightrecord_compute.h"   // [Doruk-Aksoy] a pre-taken record held to a fresh take
+#include "features/gamecopy/computation/changelog_compute.h"   // [Doruk-Aksoy] the subsectors whose light list changed
 #include "features/hwrender/computation/lighttouch_compute.h"   // [rc4l] ComputeLightLinksStale
 #include "features/dynlights/computation/linkids_compute.h"   // [Doruk-Aksoy] a light's links as ids
 #include "features/dynlights/dynlight.h"
 #include "features/dynlights/computation/spotlight_compute.h"   // [Doruk-Aksoy] a spot's direction for the renderer
 #include "features/dynlights/computation/lightintensity_compute.h"   // [Doruk-Aksoy] a carrier's +LIGHTMULTALPHA
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] the light records taken across the pool
-#include "features/gamecopy/scanpool.h"   // [Doruk-Aksoy] the subsector light lists made across the scanning thread's pool
-#include "features/jobs/computation/joinparts_compute.h"
+#include "features/gamecopy/scanpool.h"   // [Doruk-Aksoy] the light records taken across the scanning thread's pool as a tic ends
 #include "features/telemetry/telemetry.h"
 
 #include "r_defs.h"
@@ -30,59 +30,51 @@ namespace {
 
 std::vector<LightRecord> g_lights;
 std::vector<LightRecord> g_preLights;   // [Doruk-Aksoy] the records the tic's end took, which a fill whose actor records were pre-taken swaps in
-std::vector<int> g_subFirst, g_subCount;   // [rc4l] each subsector's run in g_subLights
-std::vector<int> g_subLights;
-std::vector<int> g_scanFirst, g_scanCount, g_scanLights;   // [rc4l] each subsector's lights as the tic ended
+std::vector<std::vector<int>> g_subLights;   // [Doruk-Aksoy] each subsector's lights by slot, in its light list's order, the order GL sums a sprite's light in
+std::vector<int> g_lightPlaces;   // [Doruk-Aksoy] each light slot's place in g_lights
+ChangeLog g_litNoted;             // [Doruk-Aksoy] the subsectors a light joined or left since the last fill
+StagedLists g_litStaged;          // [Doruk-Aksoy] and their lists as the last tic ended, which frames may not read yet
 
 // [Doruk-Aksoy] Lights each pool lane takes at a time.
 const int kLightChunk = 64;
-// [Doruk-Aksoy] Subsectors each pool lane lists the lights of at a time.
+// [Doruk-Aksoy] Subsectors each pool lane reads the lights of at a time, when every one is read.
 const int kSubsectorChunk = 1024;
 
-// [rc4l] Each subsector's lights in its light list's order, the order GL sums a sprite's light in, each by its light's place in thinker order.
-void ListSubsectorLights(std::vector<int> &first, std::vector<int> &count, std::vector<int> &out)
+// [Doruk-Aksoy] The lights linked to a subsector now, by slot, appended to out.
+void ReadSubsectorLights(int s, std::vector<int> &out)
 {
-	// [Doruk-Aksoy] Each light's place stamped on it and the subsectors it touches marked, so only lit subsectors are walked and no light is looked up by hash.
-	static unsigned int stamp = 0;
-	if (++stamp == 0) stamp = 1;
-	static std::vector<ADynamicLight *> live;
-	live.clear();
-	TThinkerIterator<ADynamicLight> it(STAT_DLIGHT);
-	for (ADynamicLight *light; (light = it.Next()) != NULL; ) live.push_back(light);
-	// [Doruk-Aksoy] Both walks chase links cold, so they are split across the scanning thread's pool, each lane or chunk gathering apart and joined in order after.
-	zx::jobs::JobPool &pool = ScanPool();
-	static std::vector<zx::jobs::Part<int>> touched, parts;
-	zx::jobs::ComputeEmptyParts(touched, pool.Lanes());
-	auto mark = [](int lo, int hi, int lane)
+	for (FLightNode *node = subsectors[s].lighthead; node != NULL; node = node->nextLight)
+		if (node->lightsource != NULL) out.push_back(node->lightsource->rcSlot.at);
+}
+
+// [Doruk-Aksoy] A light joined or left the light list of target, which is kept among the changed when it is a subsector of the map.
+void NoteLightLinked(const void *target)
+{
+	const int s = ComputeIndexIn((uintptr_t)target, (uintptr_t)subsectors, sizeof(subsector_t), numsubsectors);
+	if (s >= 0) ComputeLogNote(g_litNoted, s);
+}
+// [Doruk-Aksoy] Installed as the program starts, before any light links.
+const bool g_listening = (zx::dynlights::SetLightLinkListener(NoteLightLinked), true);
+
+// [Doruk-Aksoy] Whether the lists that changed are unknown, as after a level's start.
+bool LitUnknown() { return g_litNoted.whole || g_litNoted.noted.size() != (size_t)numsubsectors || g_subLights.size() != (size_t)numsubsectors; }
+
+// [Doruk-Aksoy] The kept lists brought up to the live ones: every one read when what changed is unknown, else those a light joined or left, as the tic's end read them where that still holds (listed).
+void TakeSubsectorLights(bool listed)
+{
+	if (LitUnknown())
 	{
-		for (int i = lo; i < hi; i++)
-		{
-			ADynamicLight *const light = live[i];
-			light->rcPlace = i;
-			light->rcPlaceStamp = stamp;
-			for (FLightNode *node = light->touching_subsectors; node != NULL; node = node->nextTarget)
-				if (node->targSubsector != NULL) touched[lane].items.push_back(int(node->targSubsector - subsectors));
-		}
-	};
-	pool.ParallelChunks((int)live.size(), kLightChunk, mark);
-	static std::vector<uint64_t> lit;
-	ComputeLitSubsectors(touched, numsubsectors, lit);
-	first.resize(numsubsectors > 0 ? numsubsectors : 0);
-	count.resize(first.size());
-	const int chunk = zx::jobs::ComputeChunkFor(numsubsectors, kSubsectorChunk, pool.Workers());
-	zx::jobs::ComputeEmptyParts(parts, zx::jobs::ComputeChunkCount(numsubsectors, chunk));
-	auto runs = [&first, &count, chunk](int lo, int hi, int)
-	{
-		ComputeSubsectorRuns(lit, lo, hi, first, count, parts[lo / chunk].items, [](int s, std::vector<int> &into)
-		{
-			for (FLightNode *node = subsectors[s].lighthead; node != NULL; node = node->nextLight)
-				if (node->lightsource != NULL && node->lightsource->rcPlaceStamp == stamp) into.push_back(node->lightsource->rcPlace);
-		});
-	};
-	pool.ParallelChunks(numsubsectors, chunk, runs);
-	static std::vector<int> starts;
-	zx::jobs::ComputeJoinParts(parts, out, starts);
-	if (parts.size() > 1) ComputeShiftRuns(starts, chunk, first);
+		g_subLights.resize(numsubsectors);
+		auto read = [](int lo, int hi, int) { for (int s = lo; s < hi; s++) { g_subLights[s].clear(); ReadSubsectorLights(s, g_subLights[s]); } };
+		zx::jobs::Pool().ParallelChunks(numsubsectors, kSubsectorChunk, read);
+		g_litStaged = StagedLists();
+		ComputeLogReset(g_litNoted, numsubsectors, false);
+		return;
+	}
+	ZX_COUNT("copy/light_lists_changed", "subsectors", g_litNoted.list.size());
+	ComputeStageLists(g_litNoted.list, listed ? g_litStaged.end.size() : 0, g_litStaged, ReadSubsectorLights);
+	ComputeTakeStaged(g_litNoted.list, g_litStaged, g_subLights);
+	ComputeLogClear(g_litNoted);
 }
 
 // [Doruk-Aksoy] A light's record, its links collected again only when a relink changed them or another light took its place, its target's record found only when findTarget.
@@ -95,6 +87,7 @@ void TakeLight(ADynamicLight *light, LightRecord &r, bool findTarget)
 	if (kept.light == kNoId || zx::hwrender::ComputeLightLinksStale(kept, now))
 		zx::dynlights::ComputeLinkedIds(light->rcLinked, subsectors, unsigned(numsubsectors), sides, unsigned(numsides), r.links);
 	r.id = light->rcSerial;
+	r.slot = light->rcSlot.at;
 	r.linkGeneration = light->rcLinkGeneration;
 	r.target = light->target;
 	// [Doruk-Aksoy] Looked up here, where the actor fill before this one holds every record and the target is alive.
@@ -146,29 +139,44 @@ const LightRecord *Lights(int &count)
 
 const int *SubsectorLights(int subsector, int &count)
 {
-	count = subsector >= 0 && subsector < (int)g_subCount.size() ? g_subCount[subsector] : 0;
-	return count > 0 ? &g_subLights[g_subFirst[subsector]] : NULL;
+	count = subsector >= 0 && subsector < (int)g_subLights.size() ? (int)g_subLights[subsector].size() : 0;
+	return count > 0 ? &g_subLights[subsector][0] : NULL;
+}
+
+int LightSlots() { return (int)g_lightPlaces.size(); }
+
+const LightRecord *LightAt(int slot)
+{
+	const int place = slot >= 0 && slot < (int)g_lightPlaces.size() ? g_lightPlaces[slot] : -1;
+	return place >= 0 ? &g_lights[place] : NULL;
 }
 
 void InitLights()
 {
 	g_lights.clear();
 	g_preLights.clear();
-	g_subFirst.clear();
-	g_subCount.clear();
+	g_lightPlaces.clear();
 	g_subLights.clear();
+	g_litStaged = StagedLists();
+	ComputeLogReset(g_litNoted, 0, true);
 }
 
 void ScanLights()
 {
-	ListSubsectorLights(g_scanFirst, g_scanCount, g_scanLights);
+	if (!LitUnknown()) ComputeStageLists(g_litNoted.list, 0, g_litStaged, ReadSubsectorLights);
 }
 
-bool LightListsMissed()
+int LightListsMissed()
 {
-	static std::vector<int> first, count, out;
-	ListSubsectorLights(first, count, out);
-	return first != g_scanFirst || count != g_scanCount || out != g_scanLights;
+	int missed = 0;
+	std::vector<int> now;
+	for (int s = 0; s < numsubsectors; s++)
+	{
+		now.clear();
+		ReadSubsectorLights(s, now);
+		if (now != g_subLights[s]) missed++;
+	}
+	return missed;
 }
 
 void PreTakeLights()
@@ -214,18 +222,8 @@ void FillLights(bool listed, bool preTaken)
 		static std::vector<ADynamicLight *> live;
 		TakeLights(live, g_lights, zx::jobs::Pool(), true);
 	}
-	// [rc4l] The lists the tic's end made when no light came or went since, which on Sunder MAP16 spared walking every subsector in the handoff.
-	if (listed && (int)g_scanFirst.size() == numsubsectors)
-	{
-		g_subFirst.swap(g_scanFirst);
-		g_subCount.swap(g_scanCount);
-		g_subLights.swap(g_scanLights);
-	}
-	else
-	{
-		ZX_ZONE("copy/light_lists");
-		ListSubsectorLights(g_subFirst, g_subCount, g_subLights);
-	}
+	ComputePlacesOfSlots((int)g_lights.size(), [](int i) { return g_lights[i].slot; }, g_lightPlaces);
+	{ ZX_ZONE("copy/light_lists"); TakeSubsectorLights(listed); }
 	ZX_COUNT("copy/lights", "lights", g_lights.size());
 }
 

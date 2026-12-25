@@ -831,6 +831,12 @@ ASkyViewpoint *sector_t::GetSkyBox(int which)
 	return level.DefaultSkybox;
 }
 
+void sector_t::SetSkyBox(int which, ASkyViewpoint *box)
+{
+	(which == floor ? FloorSkyBox : CeilingSkyBox) = box;
+	NoteChanged();	// [Doruk-Aksoy] features/gamecopy
+}
+
 
 int sector_t::GetTerrain(int pos) const
 {
