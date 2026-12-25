@@ -20,6 +20,8 @@ a late joiner never got. Modder docs: `docs/modding/lumps/FUASYNC.html`.
 - **Client:** the ghost table keeps what it was told by NetID, outside the handle slot, and a mirror takes it as it is
   made, before its `ClientSetup`, at each change, and after a handle table reset.
 - **Not promised:** the order of a change against a `CLIENTSIDE` script the server starts, nor how soon it arrives.
+- **Values go as plain numbers:** a reference or handle in one means nothing on a client, or names another actor, so a mod stores
+  `fua_RefNetID` (`features/actor-refs`) and the modder page warns of it.
 - Snapshot level 3 only. Players have no mirror of their own to give keys to, so theirs are not synced.
 
 ## Hooks
@@ -35,6 +37,8 @@ a late joiner never got. Modder docs: `docs/modding/lumps/FUASYNC.html`.
 
 - `computation/actorsync_compute_test.cpp`, and the synced keys' cases in `handles_compute_test.cpp` and
   `format_test.cpp`.
+- `fuactl scenarios netsyncrefs`: a net reference in a synced key names the same actor on every client, a late joiner's too, and nothing
+  once it is gone, where the server's plain reference never names it.
 - `fuactl scenarios netsyncdata`: offline with a savegame, then at level 3 a client there at the spawn, a late joiner,
   a reconnected one and remade mirrors, 300 actors changing their keys in one tic, 20% loss each way, a map reset, a
   client's refused writes and a full copy, a would-be cosmetic class, a player's pawn, each load-time warning, and a
