@@ -1132,6 +1132,11 @@ int zx::netsnapshot::NewestGameTic()
 	return g_newestGameTic;
 }
 
+bool zx::netsnapshot::HaveGameTic()
+{
+	return g_haveServerTic;
+}
+
 bool zx::netsnapshot::HeardGameTic(int tic)
 {
 	return ComputeWasHeard(g_heardTics, g_newestGameTic, tic);

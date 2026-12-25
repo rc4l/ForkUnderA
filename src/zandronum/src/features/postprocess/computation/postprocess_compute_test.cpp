@@ -254,6 +254,9 @@ TEST(PostProcess, AClockCanStartEarlier)
 	ComputeSetShaderEnabled(t, "fire", -1, true, 510, 600, 200);
 	EXPECT_EQ(430, ComputeShaderEntry(t, "fire", -1)->enabledTic);
 	EXPECT_EQ(nullptr, ComputeShaderEntry(t, "fire", 3));
+	const ShaderTable &kept = t;
+	EXPECT_EQ(ComputeShaderEntry(t, "FIRE", -1), ComputeShaderEntry(kept, "fire", -1));
+	EXPECT_EQ(nullptr, ComputeShaderEntry(kept, "fire", 3));
 }
 
 // [Doruk-Aksoy] A round reset empties the level's state, bumping the generation only when there was some.
