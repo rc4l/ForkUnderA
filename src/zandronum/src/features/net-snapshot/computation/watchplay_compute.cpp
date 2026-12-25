@@ -5,7 +5,7 @@
 //
 // Filename: watchplay_compute.cpp
 //
-// Description: The watched player's records played one a tic. See
+// Description: The remote players' records, played on one shared tic. See
 // watchplay_compute.h.
 //
 //-----------------------------------------------------------------------------
@@ -27,31 +27,61 @@ static const SnapWatchRecord* watch_Held(const SnapWatch& w, int tic)
 	return (r.tic == tic) ? &r : NULL;
 }
 
-// [Kaori-Chani] The newest tic held past `from` that a teleport brought them to, or `from`.
-static int watch_LastLanding(const SnapWatch& w, int from)
+// [Kaori-Chani] The drop a tic at which PIT_FloorDrop lets go of what stood there, in 16.16 units.
+static const double kDrop = 9.0 * 65536.0;
+
+void ComputePlayNote(SnapPlay& p, int tic)
 {
-	for (int tic = w.newest; (tic > from) && (w.newest - tic < SNAP_WATCH_TICS); --tic)
-	{
-		const SnapWatchRecord* const p = watch_Held(w, tic);
-		if ((p != NULL) && p->bLanded)
-			return tic;
-	}
-	return from;
+	if (p.bHave == false)
+		p.newest = p.played = p.came = tic;
+	else if (tic > p.newest)
+		p.newest = tic;
+	p.bHave = true;
 }
 
-void ComputeWatchReset(SnapWatch& w, int player)
+int ComputePlayNext(const SnapPlay& p, unsigned int ticRate)
+{
+	if (p.newest <= p.played)
+		return p.played;
+	const unsigned int left = (unsigned int)(p.newest - p.played) - 1;
+	return p.played + (((left > 0) && zx::net::ComputeRunsSecondMoveCmd(left, p.steady, ticRate))
+		? 2 : 1);
+}
+
+void ComputePlayTic(SnapPlay& p, int gametic, unsigned int ticRate)
+{
+	p.bSkips = false;
+	if (p.bHave == false)
+		return;
+	p.steady = zx::netclient::ComputeConsistentArrivals(p.steady,
+		(p.came != p.newest) ? gametic : gametic - 1, gametic);
+	p.came = p.newest;
+	p.played = ComputePlayNext(p, ticRate);
+	if (p.newest - p.played > SNAP_PLAY_BACK)
+	{
+		p.played = p.newest - SNAP_PLAY_BACK;
+		p.bSkips = true;
+	}
+}
+
+void ComputeWatchReset(SnapWatch& w)
 {
 	w = SnapWatch();
-	w.player = player;
 	// [Kaori-Chani] A tic whose slot is another, so that none reads as held.
 	for (int k = 0; k < SNAP_WATCH_TICS; ++k)
 		w.at[k].tic = k + 1;
 }
 
-void ComputeWatchNote(SnapWatch& w, const SnapWatchRecord& r)
+void ComputeWatchNote(SnapWatch& w, const SnapWatchRecord& r, int last)
 {
 	if (w.bHave && (r.tic < w.newest))
 		return;
+	if ((w.bHave == false) || ((w.newest != last) && (w.newest != r.tic)))
+	{
+		ComputeWatchReset(w);
+		w.from = r.tic;
+		w.shown = r.tic - 1;
+	}
 	const SnapWatchRecord* const pWas = w.bHave ? watch_Held(w, r.tic) : NULL;
 	const SnapWatchRecord was = (pWas != NULL) ? *pWas : SnapWatchRecord();
 	SnapWatchRecord& now = w.at[watch_Slot(r.tic)];
@@ -62,49 +92,23 @@ void ComputeWatchNote(SnapWatch& w, const SnapWatchRecord& r)
 		now.bView = true;
 		now.view = was.view;
 	}
-	if (w.bHave == false)
-		w.played = w.came = r.tic;
+	if (now.bLanded || (w.bMoved && (w.newest <= w.movedAt) && (r.tic > w.movedAt)))
+		w.from = r.tic;
 	w.bHave = true;
 	w.newest = r.tic;
 }
 
-void ComputeWatchPlay(SnapWatch& w, int gametic, unsigned int ticRate)
+void ComputeWatchStep(SnapWatch& w, const SnapPlay& p)
 {
 	w.bLands = false;
-	if (w.bHave == false)
+	w.step = 0;
+	if ((w.bHave == false) || (w.bMoved && (w.newest <= w.movedAt)))
 		return;
-	w.steady = zx::netclient::ComputeConsistentArrivals(w.steady,
-		(w.came != w.newest) ? gametic : gametic - 1, gametic);
-	w.came = w.newest;
-	if (w.bMoved)
-	{
-		if (w.newest <= w.movedAt)
-			return;
-		w.bMoved = false;
-		w.bLands = true;
-		w.played = w.newest;
-		return;
-	}
-	const int from = w.played;
-	if (w.newest > w.played)
-	{
-		++w.played;
-		const unsigned int left = (unsigned int)(w.newest - w.played);
-		if ((left > 0) && zx::net::ComputeRunsSecondMoveCmd(left, w.steady, ticRate))
-			++w.played;
-	}
-	if (w.newest - w.played >= SNAP_WATCH_TICS)
-		w.played = w.newest - SNAP_WATCH_TICS + 1;
-	// [Kaori-Chani] None from before a teleport is played once it is known.
-	const int landed = watch_LastLanding(w, from);
-	w.bLands = (landed > from);
-	if (landed > w.played)
-		w.played = landed;
-}
-
-void ComputeWatchClear(SnapWatch& w)
-{
-	w.played = w.newest;
+	const int was = w.shown;
+	w.shown = (w.from > p.played) ? w.from : p.played;
+	w.bLands = w.bMoved || p.bSkips || (w.from > was);
+	w.bMoved = false;
+	w.step = w.shown - was;
 }
 
 void ComputeWatchMoved(SnapWatch& w)
@@ -123,24 +127,25 @@ bool ComputeWatchShown(const SnapWatch& w, SnapWatchRecord& out)
 	if ((w.bHave == false) || w.bMoved)
 		return false;
 	const SnapWatchRecord* pNext = NULL;
-	int tic = w.played;
+	int tic = w.shown;
 	for (; (pNext == NULL) && (tic <= w.newest); ++tic)
 		pNext = watch_Held(w, tic);
 	if (pNext == NULL)
 		return false;
 	out = *pNext;
-	if (pNext->tic == w.played)
+	if (pNext->tic == w.shown)
 		return true;
 	const SnapWatchRecord* pLast = NULL;
-	for (tic = w.played - 1; (pLast == NULL) && (w.newest - tic < SNAP_WATCH_TICS); --tic)
+	for (tic = w.shown - 1; (pLast == NULL) && (w.newest - tic < SNAP_WATCH_TICS); --tic)
 		pLast = watch_Held(w, tic);
 	if (pLast == NULL)
 		return true;
 	const SnapWatchRecord next = out;
 	out = *pLast;
-	out.tic = w.played;
+	out.tic = w.shown;
 	out.bLanded = false;
-	const double f = (double)(w.played - pLast->tic) / (double)(next.tic - pLast->tic);
+	out.bStands = pLast->bStands && next.bStands;
+	const double f = (double)(w.shown - pLast->tic) / (double)(next.tic - pLast->tic);
 	for (int a = 0; a < 3; ++a)
 		out.at[a] = pLast->at[a]
 			+ (fixed_t)(((double)next.at[a] - (double)pLast->at[a]) * f);
@@ -153,6 +158,13 @@ bool ComputeWatchShown(const SnapWatch& w, SnapWatchRecord& out)
 		out.view.bob = watch_Between(pLast->view.bob, next.view.bob, f);
 	}
 	return true;
+}
+
+fixed_t ComputeWatchHeight(const SnapWatchRecord& r, fixed_t floorZ, int tics)
+{
+	const bool bCarries = r.bStands
+		&& ((double)floorZ - (double)r.at[2] > -kDrop * (double)(tics + 1));
+	return bCarries ? floorZ : r.at[2];
 }
 
 } } // namespace zx::netsnapshot

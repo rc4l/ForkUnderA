@@ -1508,7 +1508,7 @@ flashes - found one at a time by their absence unless enumerated deliberately (Â
 sector specials reach a `P_DamageMobj` that returns in client mode, `P_MovePlayer` returns immediately
 for a non-console player - but those two fields are real, and `UpdatePlayerExtraData` corrects them
 only for a spied player, with that tic's record
-([The watched player](ghostactor.md#the-watched-player)). Phase 7 deletes their producer with the
+([The players' played tic](ghostactor.md#the-players-played-tic)). Phase 7 deletes their producer with the
 client-mode layer: a spy camera stops reacting to landings and a spied weapon stops bobbing. Neither
 is derivable from what ships - `bob` comes from `player->velx`, accumulated from usercmds that are
 not replicated, not from the mobj velocity VELMISC carries.

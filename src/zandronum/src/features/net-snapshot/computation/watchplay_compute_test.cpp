@@ -5,9 +5,10 @@
 //
 // Filename: watchplay_compute_test.cpp
 //
-// Description: A watched player's records played one a tic on a clean link and
-// a jittered one, where legacy's own buffer plays its commands, over a lost
-// record, a teleport, a command's move, a clear, a stall and a wrap.
+// Description: The remote players' records played on one tic, on a clean link
+// and a jittered one, where legacy's own buffer plays its commands, over a lost
+// record, a landing, a command's move, a stall, a gap and a skip ahead; and that
+// no frame draws anyone further back than a shot at them is rewound.
 //
 //-----------------------------------------------------------------------------
 
@@ -15,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include "features/net-client/computation/movedrain_compute.h"
+#include "features/net-snapshot/computation/drawntic_compute.h"
 #include "features/net-snapshot/computation/watchplay_compute.h"
 
 using namespace zx::netsnapshot;
@@ -25,7 +27,7 @@ static const unsigned int RATE = 35;
 static SnapWatchRecord wp_Record(int tic, bool bView = true, bool bLanded = false)
 {
 	SnapWatchRecord r = SnapWatchRecord();
-	r.tic = r.recordTic = tic;
+	r.tic = tic;
 	r.at[1] = (fixed_t)(long long)(tic * 8 * 65536);
 	r.vel[1] = (fixed_t)(long long)(8 * 65536);
 	r.angle = (angle_t)tic * 0x01000000u;
@@ -39,13 +41,35 @@ static SnapWatchRecord wp_Record(int tic, bool bView = true, bool bLanded = fals
 	return r;
 }
 
-static SnapWatch wp_From(int tic)
+// [Kaori-Chani] The shared tic and one player on it, as a client's packets and tics drive them.
+struct WpClient
 {
-	SnapWatch w;
-	ComputeWatchReset(w, 3);
-	ComputeWatchNote(w, wp_Record(tic));
-	return w;
-}
+	SnapPlay	play = SnapPlay();
+	SnapWatch	w;
+	int			tic = 0;
+
+	explicit WpClient(int first)
+	{
+		ComputeWatchReset(w);
+		Note(wp_Record(first));
+	}
+	void Note(const SnapWatchRecord& r)
+	{
+		const int last = play.bHave ? play.newest : r.tic;
+		ComputePlayNote(play, r.tic);
+		ComputeWatchNote(w, r, last);
+	}
+	// [Kaori-Chani] A snapshot they weren't in.
+	void Without(int serverTic)
+	{
+		ComputePlayNote(play, serverTic);
+	}
+	void Tic()
+	{
+		ComputePlayTic(play, ++tic, RATE);
+		ComputeWatchStep(w, play);
+	}
+};
 
 static double wp_Y(const SnapWatchRecord& r)
 {
@@ -54,76 +78,82 @@ static double wp_Y(const SnapWatchRecord& r)
 
 TEST(SnapshotWatchPlay, NothingHeldShowsNothing)
 {
+	SnapPlay p = SnapPlay();
 	SnapWatch w;
 	SnapWatchRecord out;
-	ComputeWatchReset(w, 5);
-	EXPECT_EQ(5, w.player);
-	ComputeWatchPlay(w, 1, RATE);
+	ComputeWatchReset(w);
+	ComputePlayTic(p, 1, RATE);
+	ComputeWatchStep(w, p);
 	ComputeWatchMoved(w);
+	EXPECT_FALSE(p.bHave);
 	EXPECT_FALSE(w.bMoved);
 	EXPECT_FALSE(ComputeWatchShown(w, out));
 }
 
-TEST(SnapshotWatchPlay, AFirstRecordIsPlayedAtOnce)
+TEST(SnapshotWatchPlay, AFirstRecordIsShownAtOnce)
 {
-	const SnapWatch w = wp_From(100);
+	WpClient c(100);
 	SnapWatchRecord out;
-	ASSERT_TRUE(ComputeWatchShown(w, out));
-	EXPECT_EQ(100, w.played);
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
 	EXPECT_EQ(800.0, wp_Y(out));
+	c.Tic();
+	EXPECT_EQ(100, c.w.shown);
+	EXPECT_TRUE(c.w.bLands);
+	c.Tic();
+	EXPECT_FALSE(c.w.bLands);
 }
 
 TEST(SnapshotWatchPlay, ACleanLinkIsPlayedAsItComes)
 {
-	SnapWatch w = wp_From(100);
+	WpClient c(100);
+	c.Tic();
 	for (int k = 1; k < 200; ++k)
 	{
-		ComputeWatchNote(w, wp_Record(100 + k));
-		ComputeWatchPlay(w, k, RATE);
-		EXPECT_EQ(100 + k, w.played);
-		EXPECT_FALSE(w.bLands);
+		c.Note(wp_Record(100 + k));
+		c.Tic();
+		EXPECT_EQ(100 + k, c.play.played);
+		EXPECT_EQ(100 + k, c.w.shown);
+		EXPECT_FALSE(c.w.bLands);
 	}
 }
 
 TEST(SnapshotWatchPlay, ASpareWaitsUntilRecordsComeSteadily)
 {
-	SnapWatch w = wp_From(100);
-	int newest = 100, tic = 0;
-	ComputeWatchPlay(w, ++tic, RATE);	// none came
-	for (int k = 0; k < 2; ++k)			// then two at once
-		ComputeWatchNote(w, wp_Record(++newest));
-	ComputeWatchPlay(w, ++tic, RATE);
-	EXPECT_EQ(newest - 1, w.played);
+	WpClient c(100);
+	int newest = 100;
+	c.Tic();						// none came
+	for (int k = 0; k < 2; ++k)		// then two at once
+		c.Note(wp_Record(++newest));
+	c.Tic();
+	EXPECT_EQ(newest - 1, c.w.shown);
 	for (unsigned int k = 2; k < RATE; ++k)
 	{
-		ComputeWatchNote(w, wp_Record(++newest));
-		ComputeWatchPlay(w, ++tic, RATE);
-		EXPECT_EQ(newest - 1, w.played);
+		c.Note(wp_Record(++newest));
+		c.Tic();
+		EXPECT_EQ(newest - 1, c.w.shown);
 	}
-	ComputeWatchNote(w, wp_Record(++newest));
-	ComputeWatchPlay(w, ++tic, RATE);
-	EXPECT_EQ(newest, w.played);
+	c.Note(wp_Record(++newest));
+	c.Tic();
+	EXPECT_EQ(newest, c.w.shown);
 }
 
 TEST(SnapshotWatchPlay, MoreThanOneSpareIsPlayedTwoATic)
 {
-	SnapWatch w = wp_From(100);
+	WpClient c(100);
 	for (int k = 101; k <= 105; ++k)
-		ComputeWatchNote(w, wp_Record(k));
-	ComputeWatchPlay(w, 1, RATE);
-	EXPECT_EQ(102, w.played);
-	ComputeWatchPlay(w, 2, RATE);
-	EXPECT_EQ(104, w.played);
-	ComputeWatchPlay(w, 3, RATE);
-	EXPECT_EQ(105, w.played);
-	ComputeWatchPlay(w, 4, RATE);
-	EXPECT_EQ(105, w.played);
+		c.Note(wp_Record(k));
+	const int want[4] = { 102, 104, 105, 105 };
+	for (int k = 0; k < 4; ++k)
+	{
+		c.Tic();
+		EXPECT_EQ(want[k], c.w.shown);
+	}
 }
 
 // [Kaori-Chani] Legacy's own drain over the same arrivals, which the plays must match tic for tic.
 TEST(SnapshotWatchPlay, ItPlaysWhatLegacysBufferPlays)
 {
-	SnapWatch w = wp_From(0);
+	WpClient c(0);
 	std::vector<int> buffer;
 	unsigned int arrivals = 0, seed = 12345;
 	int newest = 0, drained = 0, owed = 0;
@@ -137,7 +167,7 @@ TEST(SnapshotWatchPlay, ItPlaysWhatLegacysBufferPlays)
 		owed -= came;
 		for (int k = 0; k < came; ++k)
 		{
-			ComputeWatchNote(w, wp_Record(++newest));
+			c.Note(wp_Record(++newest));
 			buffer.push_back(newest);
 		}
 		arrivals = zx::netclient::ComputeConsistentArrivals(arrivals, came ? tic : 0, tic);
@@ -148,21 +178,22 @@ TEST(SnapshotWatchPlay, ItPlaysWhatLegacysBufferPlays)
 			drained = buffer.front();
 			buffer.erase(buffer.begin());
 		}
-		ComputeWatchPlay(w, tic, RATE);
-		ASSERT_EQ(drained, w.played) << "tic " << tic;
+		c.Tic();
+		ASSERT_EQ(drained, c.play.played) << "tic " << tic;
 	}
 }
 
 TEST(SnapshotWatchPlay, ALostTicIsDrawnBetweenItsNeighbours)
 {
-	SnapWatch w = wp_From(100);
-	ComputeWatchPlay(w, 1, RATE);		// 101 is lost
-	EXPECT_EQ(100, w.played);
-	ComputeWatchNote(w, wp_Record(102));
-	ComputeWatchPlay(w, 2, RATE);
-	EXPECT_EQ(101, w.played);
+	WpClient c(100);
+	c.Tic();		// 101 is lost
+	EXPECT_EQ(100, c.w.shown);
+	c.Note(wp_Record(102));
+	EXPECT_EQ(100, c.w.from) << "a lost snapshot is not a player away";
+	c.Tic();
+	EXPECT_EQ(101, c.w.shown);
 	SnapWatchRecord out;
-	ASSERT_TRUE(ComputeWatchShown(w, out));
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
 	EXPECT_EQ(101, out.tic);
 	EXPECT_EQ(808.0, wp_Y(out));
 	EXPECT_EQ(101u * 0x01000000u, out.angle);
@@ -172,133 +203,208 @@ TEST(SnapshotWatchPlay, ALostTicIsDrawnBetweenItsNeighbours)
 	EXPECT_EQ(-1010, out.view.pitch);
 	EXPECT_EQ(606, out.view.bob);
 	EXPECT_EQ(100, out.view.buttons);
-	ComputeWatchNote(w, wp_Record(103));
-	ComputeWatchPlay(w, 3, RATE);
-	ASSERT_TRUE(ComputeWatchShown(w, out));
+	c.Note(wp_Record(103));
+	c.Tic();
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
 	EXPECT_EQ(816.0, wp_Y(out));
 }
 
 TEST(SnapshotWatchPlay, AnAngleTurnsTheShortWayOverALostTic)
 {
-	SnapWatch w = wp_From(100);
+	WpClient c(100);
 	SnapWatchRecord r = wp_Record(100);
 	r.angle = 0x02000000u;
-	ComputeWatchNote(w, r);
+	r.bStands = true;
+	c.Note(r);
 	r = wp_Record(102);
 	r.angle = 0xFE000000u;
-	ComputeWatchNote(w, r);
-	ComputeWatchPlay(w, 1, RATE);
+	c.Note(r);
+	c.Tic();
 	SnapWatchRecord out;
-	ASSERT_TRUE(ComputeWatchShown(w, out));
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
 	EXPECT_EQ(0u, out.angle);
+	EXPECT_FALSE(out.bStands) << "and stands only where both sides do";
 }
 
 TEST(SnapshotWatchPlay, ALostTicBesideOneWithNoViewHasNone)
 {
-	SnapWatch w = wp_From(100);
-	ComputeWatchNote(w, wp_Record(102, false));
-	ComputeWatchPlay(w, 1, RATE);
+	WpClient c(100);
+	c.Note(wp_Record(102, false));
+	c.Tic();
 	SnapWatchRecord out;
-	ASSERT_TRUE(ComputeWatchShown(w, out));
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
 	EXPECT_EQ(808.0, wp_Y(out));
 	EXPECT_FALSE(out.bView);
 }
 
 TEST(SnapshotWatchPlay, ALaterHalfOfATicKeepsTheFirstsViewAndLanding)
 {
-	SnapWatch w = wp_From(100);
-	ComputeWatchNote(w, wp_Record(101, true, true));
+	WpClient c(100);
+	c.Note(wp_Record(101, true, true));
 	SnapWatchRecord half = wp_Record(101, false);
 	half.at[1] = 0;
 	half.view = SnapWatchView();
-	ComputeWatchNote(w, half);
-	ComputeWatchNote(w, wp_Record(99));		// an older one is let go
-	EXPECT_EQ(101, w.newest);
-	ComputeWatchPlay(w, 1, RATE);
-	EXPECT_TRUE(w.bLands);
+	c.Note(half);
+	c.Note(wp_Record(99));		// an older one is let go
+	EXPECT_EQ(101, c.play.newest);
+	EXPECT_EQ(101, c.w.newest);
+	c.Tic();
+	EXPECT_TRUE(c.w.bLands);
 	SnapWatchRecord out;
-	ASSERT_TRUE(ComputeWatchShown(w, out));
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
 	EXPECT_EQ(0.0, wp_Y(out));
 	ASSERT_TRUE(out.bView);
 	EXPECT_EQ(10100, out.view.viewZ);
 }
 
-TEST(SnapshotWatchPlay, ATeleportSkipsWhatWaitedBeforeIt)
+// [Kaori-Chani] One who lands is there at once and stays, the tic all share going on as it did.
+TEST(SnapshotWatchPlay, ATeleportSkipsWhatWaitedBeforeItForThatPlayerAlone)
 {
-	SnapWatch w = wp_From(100);
-	for (int k = 101; k <= 107; ++k)
-		ComputeWatchNote(w, wp_Record(k, true, (k == 102) || (k == 105)));
-	ComputeWatchPlay(w, 1, RATE);
-	EXPECT_EQ(105, w.played);
-	EXPECT_TRUE(w.bLands);
-	ComputeWatchPlay(w, 2, RATE);
-	EXPECT_EQ(106, w.played);
-	EXPECT_FALSE(w.bLands);
+	WpClient c(100);
+	for (int k = 101; k <= 105; ++k)
+		c.Note(wp_Record(k, true, (k == 102) || (k == 104)));
+	const int want[4] = { 104, 104, 105, 105 }, played[4] = { 102, 104, 105, 105 };
+	for (int k = 0; k < 4; ++k)
+	{
+		c.Tic();
+		EXPECT_EQ(want[k], c.w.shown);
+		EXPECT_EQ(played[k], c.play.played);
+		EXPECT_EQ(k == 0, c.w.bLands);
+	}
 }
 
 TEST(SnapshotWatchPlay, ACommandsMoveStandsTillANewerRecordComes)
 {
-	SnapWatch w = wp_From(100);
+	WpClient c(100);
 	for (int k = 101; k <= 103; ++k)
-		ComputeWatchNote(w, wp_Record(k));
-	ComputeWatchMoved(w);
+		c.Note(wp_Record(k));
+	ComputeWatchMoved(c.w);
 	SnapWatchRecord out;
-	for (int tic = 1; tic < 4; ++tic)
+	for (int k = 1; k < 4; ++k)
 	{
-		ComputeWatchPlay(w, tic, RATE);
-		EXPECT_FALSE(ComputeWatchShown(w, out));
-		EXPECT_FALSE(w.bLands);
+		c.Tic();
+		EXPECT_FALSE(ComputeWatchShown(c.w, out));
+		EXPECT_FALSE(c.w.bLands);
 	}
-	ComputeWatchNote(w, wp_Record(104));
-	ComputeWatchPlay(w, 4, RATE);
-	EXPECT_TRUE(w.bLands);
-	ASSERT_TRUE(ComputeWatchShown(w, out));
+	c.Note(wp_Record(104));
+	c.Note(wp_Record(105));
+	EXPECT_FALSE(ComputeWatchShown(c.w, out));
+	c.Tic();
+	EXPECT_TRUE(c.w.bLands);
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
 	EXPECT_EQ(104, out.tic);
+	c.Tic();
+	EXPECT_EQ(105, c.w.shown);
+	EXPECT_FALSE(c.w.bLands);
 }
 
-TEST(SnapshotWatchPlay, AClearPlaysAllThatWaits)
+TEST(SnapshotWatchPlay, OneAwayForASnapshotStartsAgain)
 {
-	SnapWatch w = wp_From(100);
-	for (int k = 101; k <= 104; ++k)
-		ComputeWatchNote(w, wp_Record(k));
-	ComputeWatchClear(w);
-	EXPECT_EQ(104, w.played);
-	ComputeWatchPlay(w, 1, RATE);
-	EXPECT_EQ(104, w.played);
+	WpClient c(100);
+	c.Tic();
+	c.Note(wp_Record(101));
+	c.Tic();
+	c.Without(102);
+	c.Note(wp_Record(103));
+	EXPECT_EQ(103, c.w.from);
+	c.Tic();
+	EXPECT_EQ(102, c.play.played);
+	EXPECT_EQ(103, c.w.shown);
+	EXPECT_TRUE(c.w.bLands);
 }
 
-TEST(SnapshotWatchPlay, AStallLongerThanTheTicsHeldGoesOnToTheOldest)
+TEST(SnapshotWatchPlay, AStallSkipsAheadAndNobodySlidesOverIt)
 {
-	SnapWatch w = wp_From(100);
-	for (int k = 101; k <= 140; ++k)
-		ComputeWatchNote(w, wp_Record(k));
-	ComputeWatchPlay(w, 1, RATE);
-	EXPECT_EQ(140 - SNAP_WATCH_TICS + 1, w.played);
-	SnapWatchRecord out;
-	ASSERT_TRUE(ComputeWatchShown(w, out));
-	EXPECT_EQ(w.played, out.tic);
+	WpClient c(100);
+	c.Tic();
+	for (int k = 101; k <= 114; ++k)
+		c.Note(wp_Record(k));
+	c.Tic();
+	EXPECT_EQ(114 - SNAP_PLAY_BACK, c.w.shown);
+	EXPECT_TRUE(c.w.bLands);
+	c.Tic();
+	EXPECT_EQ(2, c.w.step);
+	EXPECT_EQ(114 - SNAP_PLAY_BACK + 2, c.w.shown);
+	EXPECT_FALSE(c.w.bLands);
+}
+
+// [Kaori-Chani] Where a frame starts its slide from must be on the path a shot's tic is looked for
+// on once one more snapshot has come, or the shot is rewound to another place.
+TEST(SnapshotWatchPlay, NoFrameDrawsAPlayerFurtherBackThanAShotIsRewound)
+{
+	const int spreads[4] = { 20, 60, 100, 200 }, stalls[4] = { 0, 150, 400, 1000 };
+	const double ticMS = 1000.0 / RATE;
+	unsigned int seed = 777;
+	int worst = 0;
+	for (int run = 0; run < 16; ++run)
+	{
+		WpClient c(0);
+		SnapPast past;
+		ComputePastReset(past);
+		SnapPastPlace place = SnapPastPlace();
+		ComputePastNote(past, 0, place);
+		c.Tic();
+		int next = 1, was = 0;
+		double last = 0.0, due = ticMS;
+		for (int tic = 1; tic < 35 * 60; ++tic)
+		{
+			for (; due <= tic * ticMS + 7.0; )
+			{
+				place.y = wp_Record(next).at[1];
+				ComputePastNote(past, next, place);
+				c.Note(wp_Record(next++));
+				seed = seed * 1103515245u + 12345u;
+				due = next * ticMS + ((seed >> 16) % 1000) * spreads[run % 4] / 1000.0;
+				const double held = (int)(next * ticMS / 5000.0) * 5000.0 + stalls[run / 4];
+				due = (due < held) ? held : due;
+				last = due = (due < last) ? last : due;
+			}
+			c.Tic();
+			const int start = c.w.bLands ? c.w.shown : was;
+			was = c.w.shown;
+			const int back = c.play.newest + 1 - start;
+			worst = (back > worst) ? back : worst;
+			ASSERT_LE(back, SNAP_DRAWN_BACK) << "run " << run << " tic " << tic;
+			SnapDrawnEntry found = SnapDrawnEntry();
+			ASSERT_TRUE(ComputeDrawnPlace(past, wp_Record(start).at, found));
+			ASSERT_NEAR((double)start, found.tic, 0.01) << "run " << run << " tic " << tic;
+		}
+	}
+	EXPECT_EQ(SNAP_DRAWN_BACK, worst) << "the runs never reached the limit";
 }
 
 TEST(SnapshotWatchPlay, ALostTicWithNoneHeldBeforeItTakesTheNext)
 {
-	SnapWatch w = wp_From(100);
+	WpClient c(100);
 	for (int k = 103; k <= 118; ++k)
 	{
 		if (k != 104)
-			ComputeWatchNote(w, wp_Record(k));
+			c.Note(wp_Record(k));
 	}
 	// [Kaori-Chani] 118's slot was 102's and 103's is the oldest held, so nothing lies before 104.
-	w.at[103 % SNAP_WATCH_TICS].tic = 0;
-	w.played = 104;
+	c.w.at[103 % SNAP_WATCH_TICS].tic = 0;
+	c.w.shown = 104;
 	SnapWatchRecord out;
-	ASSERT_TRUE(ComputeWatchShown(w, out));
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
 	EXPECT_EQ(105, out.tic);
 }
 
 TEST(SnapshotWatchPlay, AGapWithNothingAfterItShowsNothing)
 {
-	SnapWatch w = wp_From(100);
-	w.at[100 % SNAP_WATCH_TICS].tic = 0;
+	WpClient c(100);
+	c.w.at[100 % SNAP_WATCH_TICS].tic = 0;
 	SnapWatchRecord out;
-	EXPECT_FALSE(ComputeWatchShown(w, out));
+	EXPECT_FALSE(ComputeWatchShown(c.w, out));
+}
+
+TEST(SnapshotWatchPlay, AStandersHeightIsTheFloorsUnlessItDropsAway)
+{
+	SnapWatchRecord r = wp_Record(100);
+	const fixed_t unit = fixed_t::FromRaw(65536);
+	r.at[2] = unit * 64;
+	EXPECT_EQ((unit * 64).Raw(), ComputeWatchHeight(r, unit * 70, 2).Raw());
+	r.bStands = true;
+	EXPECT_EQ((unit * 70).Raw(), ComputeWatchHeight(r, unit * 70, 2).Raw());
+	EXPECT_EQ((unit * 40).Raw(), ComputeWatchHeight(r, unit * 40, 2).Raw());
+	EXPECT_EQ((unit * 64).Raw(), ComputeWatchHeight(r, unit * 37, 2).Raw());
 }

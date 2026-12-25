@@ -330,16 +330,14 @@ const PClass *ShotWeaponClass(const player_t *player);
 // has the weapon up on the server, which runs Ready's entry.
 bool RaiseWaits(const player_t *player);
 
-// [Kaori-Chani] A client tic's start: the player watched, whose records wait while the client
-// buffers move commands (cl_buffercommands), is played one server tic on.
-void WatchTic(bool bBuffers);
+// [Kaori-Chani] A client tic's start: the tic every remote player's records are played at goes on,
+// where the client buffers move commands (cl_buffercommands).
+void PlayTic(bool bBuffers);
 // [Kaori-Chani] Keeps a view UpdatePlayerExtraData tells for the watched player's next record;
 // false for a player whose records aren't held, whose view is set as the command has it.
 bool TakeWatchedView(const player_t *player, const SnapWatchView &view);
-// [Kaori-Chani] A player died: what waits of a watched one is played at once.
-void WatchedDied(const player_t *player);
-// [Kaori-Chani] A teleport or a spawn moved a player: nothing older moves a watched one back.
-void WatchedMoved(player_t *player);
+// [Kaori-Chani] A teleport or a spawn moved a player: nothing older moves them back.
+void PlayerMoved(player_t *player);
 
 // [Kaori-Chani] A jump the server's weapon or flash took, its states as a record names them, kept
 // for the record that includes its number, or taken at once where no records of that player's come.

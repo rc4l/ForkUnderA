@@ -811,18 +811,20 @@ static SnapSmooth * g_smooth = NULL;
 // [Kaori-Chani] The ground each player's mirror stands on, by net id.
 static SnapStand g_stand[MAXPLAYERS + 1];
 static void ghost_ForgetStands();
-// [Kaori-Chani] The player this client watches, their records as they are played, and the ground
-// the played one stands on, the height they were last put at and the packets' newest news of them.
-static struct GhostWatch
+// [Kaori-Chani] The remote players' records and the one tic they are played at; the player this
+// client watches, the height they were last put at and the packets' newest news of their view.
+static struct GhostPlayed
 {
-	SnapWatch		play;
-	SnapStand		stand;
-	fixed_t			z;
-	unsigned int	epoch;		// the stream the records are of
+	SnapPlay		play;
+	SnapWatch		at[MAXPLAYERS];
+	bool			bOn;		// this client holds records back
+	unsigned int	epoch;		// the stream they are of
 	int				heardTic;	// the gametic a snapshot last came in
+	int				watched;	// -1 for nobody
+	fixed_t			z;
 	bool			bTold;		// a view waits for the snapshot sent after it
 	SnapWatchView	told;
-} g_watch = { { -1 } };
+} g_played = { SnapPlay(), {}, false, 0, 0, -1 };
 static int * g_slideTic = NULL;		// the game tic each mirror last moved for, for the slide
 static int g_slideFrameTic = -1;	// the game tic the slides were last ended for
 // [Kaori-Chani] Whether the last tic start had a trusted clock model, for the jumplog's line.
@@ -3351,7 +3353,7 @@ static unsigned int ghost_ListShown(SnapDrawnEntry* e)
 		const AActor* pShown = ((p != consoleplayer) && (g_mirror != NULL))
 			? (AActor*)g_mirror[IDList<AActor>::reservedIDForPlayer(p)] : NULL;
 		// [Kaori-Chani] The watched one has no mirror, and is drawn on a tic of their own.
-		if ((pShown == NULL) && (p == g_watch.play.player))
+		if ((pShown == NULL) && (p == g_played.watched))
 			pShown = players[p].mo;
 		if ((pShown == NULL) || (bFrame && (g_commandShown.bHave[p] == false)))
 			continue;
@@ -4530,12 +4532,20 @@ void zx::netsnapshot::OnWeaponJump(player_t *player, int position, const PClass 
 	t.heard = number;
 }
 
-// [Kaori-Chani] The tic a player's weapon goes up to: the one a watched player is played at, so it
-// stays with their body, and the newest for any other.
+// [Kaori-Chani] Whether a player's records are shown as they are played, not as they come.
+static bool ghost_IsPlayed(int pl)
+{
+	return g_played.bOn && (pl >= 0) && (pl == g_played.watched) && g_played.at[pl].bHave;
+}
+
+// [Kaori-Chani] The tic a player's weapon goes up to: the one they are shown at, so it stays with
+// their body, but the newest for one whose weapon a death or a time freeze stopped here at once.
 static int ghost_WeaponTic(int pl)
 {
-	return ((pl == g_watch.play.player) && g_watch.play.bHave)
-		? g_watch.play.played : NewestGameTic();
+	const player_t& player = players[pl];
+	const bool bStopped = (player.playerstate != PST_LIVE)
+		|| ((level.flags2 & LEVEL2_FROZEN) && (player.timefreezer == 0));
+	return (ghost_IsPlayed(pl) && (bStopped == false)) ? g_played.at[pl].shown : NewestGameTic();
 }
 
 // [Kaori-Chani] The buttons of the last record up to that tic.
@@ -5491,7 +5501,7 @@ static fixed_t ghost_StandHeight(unsigned int id, const fixed_t at[3], bool bLev
 	if ((id == 0) || (id > MAXPLAYERS))
 		return at[2];
 	AActor * pActor = (g_mirror != NULL) ? (AActor*)g_mirror[id] : NULL;
-	if ((pActor == NULL) && ((int)id - 1 == g_watch.play.player))
+	if ((pActor == NULL) && ((int)id - 1 == g_played.watched))
 		pActor = players[id - 1].mo;
 	if (pActor == NULL)
 	{
@@ -5513,7 +5523,6 @@ static void ghost_ForgetStands()
 {
 	for (int id = 0; id <= MAXPLAYERS; ++id)
 		ComputeStandReset(g_stand[id]);
-	ComputeStandReset(g_watch.stand);
 }
 
 // [Kaori-Chani] What a fold reads of a sample, a standing player's height being their floor's.
@@ -5708,103 +5717,136 @@ static void ghost_TakePawnVelocity(unsigned int pl, AActor* pPawn, const fixed_t
 	g_pawnMoving[pl] = (pVel != NULL) ? 1 : 0;
 }
 
-// [Kaori-Chani] Whose records this client holds back: the player it watches, while snapshots come.
+// [Kaori-Chani] The player this client watches, while records are held back.
 static int ghost_WatchedPlayer()
 {
 	const AActor* const pCam = players[consoleplayer].camera;
-	if ((NETWORK_InClientMode() == false) || (pCam == NULL) || (pCam->player == NULL)
+	if ((g_played.bOn == false) || (pCam == NULL) || (pCam->player == NULL)
 		|| (pCam->player->mo != pCam) || pCam->player->bSpectating)
 		return -1;
 	const int pl = (int)(pCam->player - players);
 	const unsigned int id = (unsigned int)IDList<AActor>::reservedIDForPlayer(pl);
-	return ((pl != consoleplayer) && playeringame[pl] && GhostPresent(id)
-		&& (gametic - g_watch.heardTic <= TICRATE)) ? pl : -1;
+	return ((pl != consoleplayer) && playeringame[pl] && GhostPresent(id)) ? pl : -1;
 }
 
-// [Kaori-Chani] The watched player's record as of the newest snapshot, with the view told ahead of
-// it: the server sends that a moment before each snapshot, and it names no tic of its own.
-static void ghost_NoteWatched(unsigned int nowMS)
+// [Kaori-Chani] One player's record as of the newest snapshot, its height by this client's floor,
+// with the watched one's view, which the server sends just before each snapshot and names no tic.
+static void ghost_NotePlayer(int pl, int last, unsigned int nowMS)
 {
-	const int pl = g_watch.play.player;
+	const unsigned int id = (unsigned int)IDList<AActor>::reservedIDForPlayer(pl);
 	SnapGhostPose pose;
-	if ((pl < 0) || (SampleGhostQuiet((unsigned int)IDList<AActor>::reservedIDForPlayer(pl), nowMS,
-		pose) == false))
+	if ((GhostPresent(id) == false) || (SampleGhostQuiet(id, nowMS, pose) == false))
 		return;
+	ghost_TakeStand(id, pose);
+	const SnapStand& stand = g_stand[id];
+	const bool bStand = stand.bHave && (stand.at[2] == pose.z);
 	SnapWatchRecord r = SnapWatchRecord();
 	r.tic = NewestGameTic();
 	r.at[0] = pose.x;
 	r.at[1] = pose.y;
-	r.at[2] = pose.z;
+	r.at[2] = bStand ? stand.z : pose.z;
+	r.bStands = bStand && stand.bStands;
+	r.inset = stand.inset;
 	r.vel[0] = pose.vx;
 	r.vel[1] = pose.vy;
 	r.vel[2] = pose.vz;
 	r.angle = pose.angle;
 	r.misc = pose.misc;
-	r.recordTic = pose.serverTic;
 	r.bLanded = ComputePastLanded(ClientPlayerPast(pl), r.tic);
-	r.bView = g_watch.bTold;
-	r.view = g_watch.told;
-	g_watch.bTold = false;
-	ComputeWatchNote(g_watch.play, r);
+	if (pl == g_played.watched)
+	{
+		r.bView = g_played.bTold;
+		r.view = g_played.told;
+		g_played.bTold = false;
+	}
+	ComputeWatchNote(g_played.at[pl], r, last);
 }
 
-void zx::netsnapshot::WatchTic(bool bBuffers)
+static void ghost_NotePlayers(unsigned int nowMS)
 {
-	const int pl = bBuffers ? ghost_WatchedPlayer() : -1;
-	if ((pl != g_watch.play.player) || (StreamEpoch() != g_watch.epoch))
-	{
-		ComputeWatchReset(g_watch.play, pl);
-		ComputeStandReset(g_watch.stand);
-		g_watch.epoch = StreamEpoch();
-		g_watch.bTold = false;
-		if (pl >= 0)
-			g_watch.z = players[pl].mo->z;
-		ghost_NoteWatched(NowMS());
-	}
-	if (pl < 0)
+	if (g_played.bOn == false)
 		return;
-	if ((level.flags2 & LEVEL2_FROZEN) && (players[pl].timefreezer == 0))
-		ComputeWatchClear(g_watch.play);
-	ComputeWatchPlay(g_watch.play, gametic, TICRATE);
+	const int last = g_played.play.bHave ? g_played.play.newest : NewestGameTic();
+	ComputePlayNote(g_played.play, NewestGameTic());
+	for (int pl = 0; pl < MAXPLAYERS; ++pl)
+	{
+		if (pl != consoleplayer)
+			ghost_NotePlayer(pl, last, nowMS);
+	}
+}
+
+void zx::netsnapshot::PlayTic(bool bBuffers)
+{
+	const bool bOn = bBuffers && NETWORK_InClientMode()
+		&& (gametic - g_played.heardTic <= TICRATE);
+	if ((bOn != g_played.bOn) || (StreamEpoch() != g_played.epoch))
+	{
+		g_played.play = SnapPlay();
+		for (int pl = 0; pl < MAXPLAYERS; ++pl)
+			ComputeWatchReset(g_played.at[pl]);
+		g_played.bOn = bOn;
+		g_played.epoch = StreamEpoch();
+		g_played.watched = -1;
+		ghost_NotePlayers(NowMS());
+	}
+	const int watched = ghost_WatchedPlayer();
+	if (watched != g_played.watched)
+	{
+		g_played.watched = watched;
+		g_played.bTold = false;
+		// [Kaori-Chani] Who was shown on the newest goes on from there, not back to the played.
+		if (watched >= 0)
+		{
+			g_played.z = players[watched].mo->z;
+			ComputeWatchReset(g_played.at[watched]);
+			ghost_NotePlayer(watched, g_played.play.newest, NowMS());
+		}
+	}
+	ComputePlayTic(g_played.play, gametic, TICRATE);
+	for (int pl = 0; pl < MAXPLAYERS; ++pl)
+		ComputeWatchStep(g_played.at[pl], g_played.play);
 }
 
 bool zx::netsnapshot::TakeWatchedView(const player_t *player, const SnapWatchView &view)
 {
-	if ((g_watch.play.player < 0) || (player != &players[g_watch.play.player]))
+	if ((g_played.watched < 0) || (player != &players[g_played.watched]))
 		return false;
-	g_watch.told = view;
-	g_watch.bTold = true;
+	g_played.told = view;
+	g_played.bTold = true;
 	return true;
 }
 
-void zx::netsnapshot::WatchedDied(const player_t *player)
+void zx::netsnapshot::PlayerMoved(player_t *player)
 {
-	if ((g_watch.play.player >= 0) && (player == &players[g_watch.play.player]))
-		ComputeWatchClear(g_watch.play);
-}
-
-void zx::netsnapshot::WatchedMoved(player_t *player)
-{
-	if ((g_watch.play.player < 0) || (player != &players[g_watch.play.player])
-		|| (player->mo == NULL))
-		return;
+	const int pl = (int)(player - players);
 	APlayerPawn* const pPawn = player->mo;
-	ComputeWatchMoved(g_watch.play);
-	ComputeStandReset(g_watch.stand);
-	g_watch.z = pPawn->z;
+	if ((g_played.bOn == false) || (pPawn == NULL))
+		return;
+	ComputeWatchMoved(g_played.at[pl]);
+	if (pl != g_played.watched)
+		return;
+	g_played.z = pPawn->z;
 	player->viewz = zx::reversegravity::HeightFromFeet(zx::reversegravity::Reversed(pPawn), pPawn,
 		pPawn->z, pPawn->ViewHeight + player->crouchviewdelta);
 	R_ResetViewInterpolation();
 }
 
-// [Kaori-Chani] The watched player's own actor put where their played record says, their view with
-// it, or kept over their feet where none was told; false for one whose records aren't held.
-static bool ghost_PutWatched(unsigned int pl, APlayerPawn* pPawn)
+// [Kaori-Chani] The height a shown record is drawn at, by the floor under it now.
+static fixed_t ghost_PlayedHeight(int pl, AActor* pActor, const SnapWatchRecord& r)
 {
-	if (((int)pl != g_watch.play.player) || (g_watch.play.bHave == false))
+	double tilt = 0.0;
+	const fixed_t floorZ = r.bStands ? ghost_StandFloor(pActor, r.at, r.inset, tilt) : r.at[2];
+	return ComputeWatchHeight(r, floorZ, g_played.play.newest - g_played.at[pl].shown);
+}
+
+// [Kaori-Chani] A player's own actor put where their shown record says, a watched one's view with
+// it, or kept over their feet where none was told; false for one whose records aren't played.
+static bool ghost_PutPlayed(unsigned int pl, APlayerPawn* pPawn)
+{
+	if (ghost_IsPlayed((int)pl) == false)
 		return false;
 	SnapWatchRecord r;
-	if (ComputeWatchShown(g_watch.play, r) == false)
+	if (ComputeWatchShown(g_played.at[pl], r) == false)
 	{
 		ghost_TakePawnVelocity(pl, pPawn, NULL);
 		return true;
@@ -5813,18 +5855,18 @@ static bool ghost_PutWatched(unsigned int pl, APlayerPawn* pPawn)
 	ghost_TakePawnVelocity(pl, pPawn, r.vel);
 	ghost_TakeCrouch(player, pPawn, r.misc);
 	pPawn->angle = r.angle;
-	const fixed_t z = ghost_StandOn(g_watch.stand, pPawn, NULL, r.at, r.vel[2] == 0, r.recordTic);
+	const fixed_t z = ghost_PlayedHeight((int)pl, pPawn, r);
 	if (r.bView)
 		CLIENT_ApplyWatchedView(&player, r.view);
 	else
-		player.viewz += z - g_watch.z;
-	g_watch.z = z;
+		player.viewz += z - g_played.z;
+	g_played.z = z;
 	if ((pPawn->x != r.at[0]) || (pPawn->y != r.at[1]) || (pPawn->z != z))
 	{
 		CLIENT_MoveThing(pPawn, r.at[0], r.at[1], z);
 		++g_realPosed;
 	}
-	if (g_watch.play.bLands)
+	if (g_played.at[pl].bLands)
 	{
 		pPawn->PrevX = pPawn->x;
 		pPawn->PrevY = pPawn->y;
@@ -5914,9 +5956,9 @@ static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 {
 	++g_payloadsApplied;
-	// [Kaori-Chani] Ahead of the ids, as a snapshot with no record of theirs says they stood still.
-	g_watch.heardTic = gametic;
-	ghost_NoteWatched(nowMS);
+	// [Kaori-Chani] Ahead of the ids, as a snapshot with no record of a player says they stood.
+	g_played.heardTic = gametic;
+	ghost_NotePlayers(nowMS);
 	unsigned int n = 0;
 	const unsigned int * pIds = TouchedIds(n);
 	if ((pIds == NULL) || (n == 0))
@@ -9650,7 +9692,7 @@ void zx::netsnapshot::GhostFrame()
 
 			// [Kaori-Chani] A watched pawn moves by its velocity within its tic, as legacy's did,
 			// then stands here again, so its drawn steps are its records' alone.
-			if (ghost_PutWatched(pl, pReal))
+			if (ghost_PutPlayed(pl, pReal))
 				continue;
 			const fixed_t vel[3] = { rpose.vx, rpose.vy, rpose.vz };
 			ghost_TakePawnVelocity(pl, pReal, vel);

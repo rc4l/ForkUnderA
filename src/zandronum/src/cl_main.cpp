@@ -854,8 +854,8 @@ bool CLIENT_UsingCommandBuffers( void )
 //
 void CLIENT_TickCommandBuffers( void )
 {
-	// [Kaori-Chani] features/net-snapshot: a watched player's records, played by the same rule.
-	zx::netsnapshot::WatchTic( CLIENT_UsingCommandBuffers( ) && ( gamestate == GS_LEVEL ));
+	// [Kaori-Chani] features/net-snapshot: the players' records, played by the same rule.
+	zx::netsnapshot::PlayTic( CLIENT_UsingCommandBuffers( ) && ( gamestate == GS_LEVEL ));
 
 	// [AK] This should only work while in a level.
 	if (( CLIENT_UsingCommandBuffers( )) && ( gamestate == GS_LEVEL ))
@@ -4422,8 +4422,8 @@ void ServerCommands::SpawnPlayer::Execute()
 	// setup gun psprite
 	P_SetupPsprites (pPlayer, false);
 
-	// [Kaori-Chani] features/net-snapshot: no record from before a watched player's spawn plays.
-	zx::netsnapshot::WatchedMoved( pPlayer );
+	// [Kaori-Chani] features/net-snapshot: no record from before a player's spawn plays.
+	zx::netsnapshot::PlayerMoved( pPlayer );
 
 	// If this console player is looking through this player's eyes, attach the status
 	// bar to this player.
@@ -4738,9 +4738,6 @@ void ServerCommands::KillPlayer::Execute()
 {
 	// [AK] Check if this player's killer was another valid player.
 	const ULONG ulSourcePlayer = (( source ) && ( source->player ) && ( source->player->mo == source )) ? source->player - players : MAXPLAYERS;
-
-	// [Kaori-Chani] features/net-snapshot: nothing from before the death plays on after it.
-	zx::netsnapshot::WatchedDied( player );
 
 	// Set the player's new health.
 	player->health = player->mo->health = health;
@@ -6817,8 +6814,8 @@ void ServerCommands::TeleportThing::Execute()
 		if ( actor == players[consoleplayer].mo )
 			CLIENT_AdjustPredictionToServerSideConsolePlayerMove( x, y, z );
 
-		// [Kaori-Chani] features/net-snapshot: a watched player stays here till a newer record.
-		zx::netsnapshot::WatchedMoved( actor->player );
+		// [Kaori-Chani] features/net-snapshot: a player stays here till a newer record.
+		zx::netsnapshot::PlayerMoved( actor->player );
 	}
 
 	// Reset the thing's new reaction time.

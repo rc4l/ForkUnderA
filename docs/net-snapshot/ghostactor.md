@@ -46,21 +46,30 @@ player's own actor is still moved to its ghost's pose once a gametic (`CLIENT_Mo
 (`ComputePawnVelocity`), none once the server's player stands still or the ghost is gone, and the
 player the wire's crouch with the view height that goes with it (`ghost_TakeCrouch`), as legacy's
 `MovePlayer` set them. A watched pawn ticks, so it moves by that velocity within its tic and stands
-at its record's place again before the frame draws ([The watched player](#the-watched-player)).
+at its record's place again before the frame draws ([below](#the-players-played-tic)).
 
-## The watched player
+## The players' played tic
 
-The player a client watches has no mirror to smooth, and their records, drawn as they came, showed a
-link's jitter: 20 to 25 of 39 steps uneven where legacy had 0 to 9. So their records wait and are
-played one a tic (`computation/watchplay_compute.h`), by the rule legacy plays its move commands by
+A record drawn as it comes shows a link's jitter: 20 to 25 of a watched player's 39 steps uneven
+where legacy had 0 to 9. So players' records wait and are played one a tic
+(`computation/watchplay_compute.h`), by the rule legacy plays its move commands by
 (`ComputeConsistentArrivals`, `ComputeRunsSecondMoveCmd`): at most one is left over while records
 come unevenly, a second is played in a tic once they have come steadily for a second or where more
 wait. A clean link waits for nothing. `cl_buffercommands` off plays each as it comes, as on legacy.
-- **One record a tic.** Each snapshot's fold notes where it has them (`ghost_NoteWatched`), and
-  `WatchTic` plays a tic on before the players think. The next run puts the pawn there
-  (`ghost_PutWatched`): place, velocity, angle, crouch, and the height by the floor under it as for
-  a mirror's ([below](#a-standing-players-height)). Their weapon's records settle up to the same
-  tic (`ghost_WeaponTic`), so its actions and sounds wait with the body.
+The player a client watches, who has no mirror, is shown so.
+- **One tic for all.** Every record of a snapshot comes with it, so the tic played (`SnapPlay`) is
+  the client's, not a player's, and each player's records are held whether or not they are shown by
+  it. `ComputePlayNext` alone chooses it. Each snapshot notes where it has everyone
+  (`ghost_NotePlayers`), `PlayTic` plays a tic on before the players think, and the next run puts
+  the pawn there (`ghost_PutPlayed`): place, velocity, angle and crouch. Their weapon's records
+  settle up to the same tic (`ghost_WeaponTic`), so its actions and sounds wait with the body.
+- **Never too far back.** A server rewinds a shot to a place at most `SNAP_DRAWN_BACK` (8) tics
+  old, so where a stall leaves more than `SNAP_PLAY_BACK` (5) waiting the tic goes on to that at
+  once, and nobody is slid over what it skipped. A command sent just after a long stall's records
+  come, before any frame has drawn them, still tells a place too old to find.
+- **The height** is the one the record was given as it came
+  ([below](#a-standing-players-height)): one who stood on this client's floor is carried by it while
+  the record waits, unless it drops away under them (`ComputeWatchHeight`).
 - **The view comes apart.** Eye height, exact pitch, bob, roll and water level are
   `UpdatePlayerExtraData`'s, which names no tic, but the server sends it just before the tic's
   snapshot. `TakeWatchedView` keeps it for the next one noted, and `CLIENT_ApplyWatchedView` sets
@@ -68,13 +77,18 @@ wait. A clean link waits for nothing. `cl_buffercommands` off plays each as it c
 - **A lost tic** is drawn between the tics either side when a later one is held. With nothing later
   they stand still a tic, then the lost one is played so, and they are a tic behind until records
   have come steadily for a second.
-- **Nothing old is replayed.** A teleport the record tells skips what waits before it, and the view
-  is not swept there. `TeleportThing` and `SpawnPlayer` come ahead of the record: the player stays
-  where they put them until a newer one (`WatchedMoved`). A death (`WatchedDied`) and a frozen world
-  play all that waits at once. Watching someone else, a new stream or a second with no snapshot
-  starts again from the newest.
+- **Nobody goes back.** Who a teleport brings somewhere is there as its record comes, and stays till
+  the played tic passes it (`SnapWatch::from`); the view is not swept there. Legacy's body and fogs
+  go at once too, but moves still waiting could pull the body back. `TeleportThing` and
+  `SpawnPlayer` come ahead of the record: the player stays where they put them until a newer one
+  (`PlayerMoved`). One away for a snapshot starts again at their next.
+- **A death and a time freeze** run at once and leave the place to play out, as legacy's waiting
+  moves do, since playing all at once would jump everyone. The weapon they stop goes to the newest.
 - **The drawn tic** a move command tells is theirs too, found from the place they were put at, and
   they take a byte of their own where it isn't the others'.
+
+A new stream or a second with no snapshot starts everyone again from the newest, and so does
+starting to watch one who wasn't shown by the played tic.
 
 A weapon they switch to drops the records still waiting from before the switch (`NoteWeaponRaise`,
 `ComputePsprStale`), which would bring the last one back up: those of the weapon put away, and any
@@ -873,8 +887,8 @@ The inputs whose effect waits at most for the next run, about a frame in a split
 - `ForgetScriptLooks`: a player's new pawn, which their mirror's next visit finds.
 - `ForgetPlayerWeapon`, `NoteWeaponSwitch`, `OnWeaponJump`: a player's weapon records, switches and
   jumps, read only by their think.
-- `WatchTic`, `TakeWatchedView`, `SnapWatchView`, `WatchedDied`, `WatchedMoved`: the watched
-  player's records, played on the tic and put on their pawn once a gametic.
+- `PlayTic`, `TakeWatchedView`, `SnapWatchView`, `PlayerMoved`: the players' records, played on the
+  tic and put on their pawns once a gametic.
 - `MoverEvictForWaggle`, `MoverForgetResetCount`, `MoverForgetServerGate`, `MoverInReset`,
   `MoverInstallSinks`, `MoverLegacyStandsAside`, `MoverMadeByLegacy`, `MoverResetEnd`,
   `MoverSetResetCount`, `MoverSetServerGate`, `MoverSkipsMidtexY`, `MoverSkipsPlaneWrite`,
@@ -1439,14 +1453,19 @@ A standing player's height (`computation/stand_compute.h`), over a `SnapStand` a
 - `ComputeStandLag`: how far below its place at the tic's end a stander is partway through it.
 - `ComputeStandPast`: the height a server rewinds a player to, a stander's own or the wire's.
 
-The watched player's records (`computation/watchplay_compute.h`), up to `SNAP_WATCH_TICS` (16) in a
-`SnapWatch`, read as [The watched player](#the-watched-player) says:
-- `ComputeWatchReset`, `ComputeWatchNote`: a player with none, and a tic's record taken, the first
-  played at once and a tic's second keeping the landing and the view the first told.
-- `ComputeWatchPlay`: a client tic's play, one tic on or two, and past a teleport at once.
-- `ComputeWatchClear`, `ComputeWatchMoved`: all that waits played at once, and the player left
-  where a command put them till a newer record comes.
-- `ComputeWatchShown`: the player as played now, a lost tic between its neighbours.
+The players' records (`computation/watchplay_compute.h`), up to `SNAP_WATCH_TICS` (16) each in a
+`SnapWatch`, and the one tic they are played at (`SnapPlay`), read as
+[The players' played tic](#the-players-played-tic) says:
+- `ComputePlayNote`, `ComputePlayTic`: a snapshot's tic, the first played at once, and a client
+  tic's play, which skips ahead of what waits past `SNAP_PLAY_BACK`.
+- `ComputePlayNext`: the rule for the tic played next, one tic on or two.
+- `ComputeWatchReset`, `ComputeWatchNote`: a player with none, and a tic's record taken, one after a
+  snapshot without them starting again and a tic's second keeping the landing and the view the first
+  told.
+- `ComputeWatchStep`: the tic a player is shown at after a play, never one before they landed.
+- `ComputeWatchMoved`: the player left where a command put them till a newer record comes.
+- `ComputeWatchShown`: the player as shown now, a lost tic between its neighbours.
+- `ComputeWatchHeight`: the height a shown record is drawn at.
 
 The frames that drew a player (`computation/shownlog_compute.h`), up to `SNAP_SHOWN_FRAMES` (4096)
 in a `SnapShownLog`:
@@ -1619,9 +1638,9 @@ Twenty-eight files call this header:
   the other players, and `ShownAtCommand`, where the last frame before the shot's command did;
   `MissilePassesOwnCopy` in `PIT_CheckThing`'s shooter test, only for a hidden copy.
 - `cl_main.cpp`: `ShotWeaponClass` in `WeaponRailgun`'s `Execute`; `ForgetScriptLooks` in
-  `SpawnPlayer`'s; `WatchTic` in `CLIENT_TickCommandBuffers`; `TakeWatchedView` in
-  `UpdatePlayerExtraData`'s `Execute`, whose body is `CLIENT_ApplyWatchedView`; `WatchedDied` in
-  `KillPlayer`'s; and `WatchedMoved` in `TeleportThing`'s and `SpawnPlayer`'s;
+  `SpawnPlayer`'s; `PlayTic` in `CLIENT_TickCommandBuffers`; `TakeWatchedView` in
+  `UpdatePlayerExtraData`'s `Execute`, whose body is `CLIENT_ApplyWatchedView`; and `PlayerMoved` in
+  `TeleportThing`'s and `SpawnPlayer`'s;
   `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
@@ -1756,9 +1775,11 @@ The thirteen units are GoogleTest files under the 100% line gate:
   ledge stepped off; a floor carrying its stander over one tic and several, and letting go at a fast
   drop; a moving floor met ahead of the record and behind it, a jump's top not; a thing's top; the
   server's height; and, through the fold, a rider on it at every tic, records late or not.
-- `computation/watchplay_compute_test.cpp`: a watched player's records played one a tic, at most one
-  left over while they come unevenly and none once steady, the same tics as legacy's own buffer; a
-  lost tic between its neighbours; a teleport, a command's move, a clear, and a fall far behind.
+- `computation/watchplay_compute_test.cpp`: records played one a tic, at most one left over while
+  they come unevenly and none once steady, the same tics as legacy's own buffer; a lost tic between
+  its neighbours; a landing, for that player alone; a command's move; one away for a snapshot; a
+  stander's height; a stall skipped over; and, over jittered and stalled links, no frame drawing a
+  player further back than `ComputeDrawnPlace` finds.
 - `computation/shownlog_compute_test.cpp`: a player's frames kept once asked for, each given once,
   nobody else's, another player starting it again, and those past its room counted.
 - `drawntic_wire_nettest.cpp`: what a move command tells on the wire, a bad entry of each kind left
