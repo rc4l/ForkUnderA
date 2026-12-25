@@ -1,15 +1,18 @@
 // [Kaori-Chani] A player picks up a speed sphere in its run lane and runs: exit 0 when its client
-// holds no trail mirror and makes its own, the observer's trails reported, not judged.
+// and the observer's, whose copy of them must hold the powerup, each make the trail themselves.
 //
 // usage:  node scenarios/netspeedtrail.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { result } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const TRAIL = "PlayerSpeedTrail", GIVER = "ZxSpeedGiver", GIVER_ED = 20480;
 export const LEAD_TICS = 10, RUN_TICS = 70, READ_TICS = 120;
+// [Kaori-Chani] The powerup the sphere gives, and the least of the server's trail-tics the
+// observer must see, whose reads can miss a tic and whose player starts and stops a little apart.
+export const POWER = "PowerSpeed", OBSERVER_SHARE = 0.6;
 
 // [Kaori-Chani] A speed sphere, picked up as a player would, which the server announces to every
 // client.
@@ -48,10 +51,11 @@ export function lookOf(r) {
 }
 
 // [Kaori-Chani] One machine's trail rows over its reads, its own and mirrored apart, each summed
-// over the tics, and how the first of each kind was drawn.
+// over the tics, how the first of each kind was drawn, and the reads that had the powerup.
 export function tally(reads) {
-  const t = { own: 0, mirror: 0, ownLook: null, mirrorLook: null };
+  const t = { own: 0, mirror: 0, ownLook: null, mirrorLook: null, powered: 0 };
   for (const rows of reads) {
+    if ((rows || []).some((row) => row.c === POWER)) t.powered += 1;
     for (const r of (rows || []).filter((row) => row.c === TRAIL)) {
       if (r.mirror) {
         t.mirror += 1;
@@ -77,13 +81,27 @@ export function trailFaults({ server, player }) {
   return faults;
 }
 
+// [Kaori-Chani] The observer's: first whether its copy of the player held the powerup at all, as
+// no trail can come without it, then whether it made about as much of one as the server.
+export function observerFaults(server, observer) {
+  if (observer.powered === 0)
+    return ["the observer's copy of the player never held the powerup, so no trail could come"];
+  const faults = [];
+  if (observer.mirror > 0)
+    faults.push(`the observer's client held ${observer.mirror} trail-tics of mirrors`);
+  if (observer.own < OBSERVER_SHARE * server.own)
+    faults.push(`the observer's client made ${observer.own} trail-tics of the server's `
+      + `${server.own}`);
+  return faults;
+}
+
 // [Kaori-Chani] A machine's tally for the PASS and FAIL lines, its sum against the server's.
 export function tallyText(name, t, serverOwn) {
   const look = (l) => l ?? "none";
   const all = t.own + t.mirror;
   const share = serverOwn > 0 ? ` = ${Math.round((100 * all) / serverOwn)}%` : "";
   return `${name} own ${t.own} (${look(t.ownLook)}), mirrored ${t.mirror} `
-    + `(${look(t.mirrorLook)}), all ${all}${share}`;
+    + `(${look(t.mirrorLook)}), all ${all}${share}, powered in ${t.powered} reads`;
 }
 
 // [Kaori-Chani] One machine's world.actors on each of its own tics, from the first read for `tics`.
@@ -91,7 +109,7 @@ async function readEachTic(c, tics) {
   const reads = [];
   let first = null, last = null;
   for (;;) {
-    const reply = await c.rpc("world.actors", { limit: 100000, all: true });
+    const reply = await c.rpc("world.actors", { limit: 100000, all: true, owned: true });
     const t = reply?.tic;
     if (typeof t === "number" && t !== last) {
       if (first === null) first = t;
@@ -103,7 +121,7 @@ async function readEachTic(c, tics) {
   }
 }
 
-export async function judgeNetplay(set, label) {
+export async function judgeNetplay(set, label, { config }) {
   const sc = set.server.c;
   const player = set.clients.find((m) => m.role === "player");
   const observer = set.clients.find((m) => m.role === "observer");
@@ -116,15 +134,20 @@ export async function judgeNetplay(set, label) {
   await cap.exec(player.c, "-forward", { quietMs: 60 });
   await cap.exec(player.c, "-speed", { quietMs: 60 });
   const [s, p, o] = (await reading).map(tally);
-  const r = result(label, trailFaults({ server: s, player: p }),
-    "the player's client made its own trails and held no mirror of them");
+  // [Kaori-Chani] The observer's is judged at level 3 and reported on legacy, the control.
+  const judged = atLevel3(config);
+  const r = result(label, [...trailFaults({ server: s, player: p }),
+    ...(judged ? observerFaults(s, o) : [])], `the player's client ${judged
+    ? "and the observer's each " : ""}made its own trail and held no mirror of it`);
   return { ...r, line: `${r.line}; trail-tics: ${tallyText("server", s, s.own)}; `
-    + `${tallyText("player's client", p, s.own)}; observer, not judged: `
+    + `${tallyText("player's client", p, s.own)}; ${judged ? "" : "not judged: "}`
     + tallyText("observer's client", o, s.own) };
 }
 
 // [Doruk-Aksoy] Level 3.
+// [Kaori-Chani] And a legacy netgame, the control.
 export const CONFIGS = [
+  { name: "legacy", players: 1, observers: 1, serverCvars: { ...LEGACY_SERVER_CVARS } },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

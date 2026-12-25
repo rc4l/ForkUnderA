@@ -55,6 +55,7 @@
 #include "r_renderer.h"	// [Kaori-Chani] StateChanged, for a hidden copy's lights
 #include "g_level.h"	// [Kaori-Chani] level.DefaultSkybox, which a mirror never takes itself
 #include "g_shared/a_sharedglobal.h"	// [Kaori-Chani] ASkyViewpoint, the default's class
+#include "g_shared/a_artifacts.h"	// [Kaori-Chani] APowerSpeed, whose trail a mirror leaves
 #include "features/actormaterials/actormaterials.h"	// a mirror's material
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/entities.h"
@@ -7642,6 +7643,27 @@ static void ghost_DeriveTrail(unsigned int id, AActor* pMirror)
 	pMirror->floorz = floorz;
 }
 
+// [Kaori-Chani] A player's speed trail, which their hidden pawn's Tick would leave: every other tic
+// by the pawn's powerup and velocity, where the mirror that moved this tic is drawn.
+static void ghost_DeriveSpeedTrail(unsigned int id, AActor* pMirror)
+{
+	if ((level.time & 1) || (id == 0) || (id > (unsigned int)MAXPLAYERS)
+		|| ((pMirror->x == pMirror->PrevX) && (pMirror->y == pMirror->PrevY)))
+		return;
+	APlayerPawn* const pPawn = players[id - 1].mo;
+	if ((pPawn == NULL) || ((pPawn->STFlags & STFL_SNAPGHOSTHIDDEN) == 0))
+		return;
+	for (AInventory* pItem = pPawn->Inventory; pItem != NULL; pItem = pItem->Inventory)
+	{
+		if (pItem->IsKindOf(RUNTIME_CLASS(APowerSpeed))
+			&& ((static_cast<APowerSpeed*>(pItem)->SpeedFlags & PSF_NOTRAIL) == 0))
+		{
+			APowerSpeed::SpawnTrail(pPawn, pMirror);
+			return;
+		}
+	}
+}
+
 // [MGOOOOOO] Who tells whether a burrowing mirror's flight meets a face the server's missile stops at (SetMirrorStopsAhead).
 static zx::netsnapshot::MirrorStopsAheadFn g_mirrorStopsAhead = NULL;
 
@@ -8456,6 +8478,7 @@ void zx::netsnapshot::GhostFrame()
 				continue;
 			// [Kaori-Chani] A fast trail or a rocket's smoke, along the drawn advance ending here.
 			ghost_DeriveTrail(g_mirrorIds[k], pM);
+			ghost_DeriveSpeedTrail(g_mirrorIds[k], pM);
 			pM->PrevX = pM->x;
 			pM->PrevY = pM->y;
 			pM->PrevZ = pM->z;

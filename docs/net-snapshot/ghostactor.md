@@ -473,6 +473,12 @@ no legacy copy at its id that is still a missile makes them, and an advance long
 tics' travel and one tic more is a correction, which makes none. An id's trail goes with its mirror
 (`ms_Forget`), so a mirror later made at the id starts its own.
 
+A player's speed trail comes from `APowerSpeed::DoEffect`, which a hidden pawn's `Tick` never
+reaches, so the pawn's mirror leaves it (`ghost_DeriveSpeedTrail`): each even level tic it moved in,
+where the pawn holds a speed powerup that draws one and goes fast enough by its ghost's velocity,
+through the same `APowerSpeed::SpawnTrail`, with the mirror's place and look (netspeedtrail). A
+watched player's pawn has no mirror and leaves its own.
+
 A rocket's or grenade's smoke comes from `AActor::Tick`, and a server makes none
 (`MakesSmokeTrails`), so each client makes its own:
 - **What smokes:** a mirror whose effects, the record's byte, carry `FX_ROCKET` or `FX_GRENADE`,

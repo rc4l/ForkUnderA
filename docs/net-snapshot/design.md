@@ -1534,7 +1534,7 @@ server's: each client spawns its own, a mirror wherever stock's `Tick` would, at
 its drawn advance, hidden or shown by the client's own `cl_rockettrails`. A mirror's smoke counts
 from its first drawn tic, and its puffs' lifetimes and a grenade puff's offset come from a hash of
 the mirror's id and the tic, so every client makes the same ones. A player's speed trail takes no
-NetID either: legacy never sent it, and each client makes its own player's. Cosmetic classes in
+NetID either: legacy never sent it, and each client makes every player's. Cosmetic classes in
 general are §6.3.
 
 **The contract runs the OTHER way too, and that is easier to miss.** `CLIENT_SpawnPlayer` calls
@@ -3023,10 +3023,9 @@ delivery on the wrong clock, a frame number less a game tic, so delivery is its 
   Phase 6 step 3c2 closed native
   `Tick` effects, a fast projectile's trail and rocket and grenade smoke being each client's own
   (§6.1), or placed them, as the speed trail below.
-- At level 3 a client draws no other player's speed trail but the one it watches. Any other pawn is
-  a hidden copy, whose `Tick` returns before `APowerSpeed::DoEffect`, though it has the player's
-  velocity. The trail's mirror drew TNT1A before the trail lost its NetID, so nothing visible was
-  lost. Step 6 derives it from the pawn's velocity.
+- Another player's speed trail is each client's own at every level. At level 3 their pawn is a
+  hidden copy, whose `Tick` returns before `APowerSpeed::DoEffect`, so the mirror leaves the trail,
+  by the pawn's powerup and velocity ([Mirror spawns](ghostactor.md#mirror-spawns)).
 - A mirror draws `A_Jump` from the server tic it puts the step at, so a step a tic off draws
   apart, a misprediction the record corrects; the branches it takes from records alone are rules,
   `A_JumpIf*` (A10) and every `A_Jump` under compat_oldrandom and in demos (A11).
