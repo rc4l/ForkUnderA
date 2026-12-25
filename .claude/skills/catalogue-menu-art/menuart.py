@@ -561,27 +561,29 @@ def compress(img, budget, background=BACKGROUND):
 			transparent = clear.getbbox() is not None
 
 		for colours in COLOUR_STEPS:
-			# One index is spent on the clear colour when there is transparency to record.
-			want = max(2, colours - 1) if transparent else colours
-			quantised = flat.quantize(colors=want, method=Image.MEDIANCUT, dither=Image.NONE)
+			# [Doruk-Aksoy] Octree second, since it packs smaller and keeps a small bright area that median cut averages into the grey around it.
+			for method in (Image.MEDIANCUT, Image.FASTOCTREE):
+				# One index is spent on the clear colour when there is transparency to record.
+				want = max(2, colours - 1) if transparent else colours
+				quantised = flat.quantize(colors=want, method=method, dither=Image.NONE)
 
-			save = {}
-			if transparent:
-				index = max(quantised.getdata()) + 1
-				if index > 255:
-					index = 255
-				palette = quantised.getpalette()
-				palette += [0] * (768 - len(palette))
-				palette[index * 3:index * 3 + 3] = list(background)
-				quantised.putpalette(palette)
-				quantised.paste(index, clear)
-				save["transparency"] = index
+				save = {}
+				if transparent:
+					index = max(quantised.getdata()) + 1
+					if index > 255:
+						index = 255
+					palette = quantised.getpalette()
+					palette += [0] * (768 - len(palette))
+					palette[index * 3:index * 3 + 3] = list(background)
+					quantised.putpalette(palette)
+					quantised.paste(index, clear)
+					save["transparency"] = index
 
-			buf = io.BytesIO()
-			quantised.save(buf, "PNG", optimize=True, compress_level=9, **save)
-			last = (buf.getvalue(), colours)
-			if len(last[0]) <= budget:
-				return last[0], colours, True
+				buf = io.BytesIO()
+				quantised.save(buf, "PNG", optimize=True, compress_level=9, **save)
+				last = (buf.getvalue(), colours)
+				if len(last[0]) <= budget:
+					return last[0], colours, True
 
 	return last[0], last[1], False
 
