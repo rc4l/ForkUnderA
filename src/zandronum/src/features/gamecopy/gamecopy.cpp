@@ -1811,6 +1811,24 @@ void ScanAtTicEnd()
 
 bool DrainTakenSectors(std::vector<int> &out) { return ComputeLogDrain(g_sectorsTaken, numsectors, out); }
 
+// [Kaori-Chani] The record each player is drawn from, a mirror's at snapshot level 3.
+static int g_shownRecord[MAXPLAYERS];
+
+void NoteShownPlayers(fixed_t frac)
+{
+	zx::netsnapshot::NoteShownFrame(CopyTic(), frac);
+	for (int p = 0; p < MAXPLAYERS; ++p)
+	{
+		const ActorRecord *const r = (g_fills > 0) ? Record(g_shownRecord[p]) : NULL;
+		if (r == NULL)
+			continue;
+		const fixed_t at[3] = { r->PrevX + FixedMul(frac, r->x - r->PrevX),
+			r->PrevY + FixedMul(frac, r->y - r->PrevY),
+			r->PrevZ + FixedMul(frac, r->z - r->PrevZ) };
+		zx::netsnapshot::NoteShownPlayer(p, at);
+	}
+}
+
 void FillNow()
 {
 	// [rc4l] Between a level's data being freed and the next set up, as at the full console endgame leaves, there is nothing to copy.
@@ -1879,6 +1897,10 @@ void FillNow()
 	FillActors(listed, kept);
 	// [Kaori-Chani] features/net-snapshot: its posed mirrors' records, while their indices hold.
 	zx::netsnapshot::GhostFillTaken();
+	for (int p = 0; p < MAXPLAYERS; ++p)
+		g_shownRecord[p] = playeringame[p]
+			? RecordIndexOf((p == consoleplayer) ? players[p].mo
+				: zx::netsnapshot::DrawnPlayerActor(p)) : -1;
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTaken();
 	FillLights(listed, g_lastFillPreTaken);
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenLights();

@@ -271,6 +271,10 @@ if(NET_TEST_SOURCES AND NOT EMSCRIPTEN)
     "${ENGINE_SRC}/features/sticky/computation/sticky_compute.cpp"
     # [Doruk-Aksoy] The view fog's wire form, which viewfog_wire_nettest.cpp sends from a server's slot and applies to a client's.
     "${ENGINE_SRC}/features/view-fog/computation/viewfog_compute.cpp"
+    # [Doruk-Aksoy] The net ref's form, which netrefs_wire_nettest.cpp writes as a server and reads as a client.
+    "${ENGINE_SRC}/features/actor-refs/computation/netrefs_compute.cpp"
+    # [Kaori-Chani] The move command's drawn tics, which drawntic_wire_nettest.cpp writes and reads.
+    "${ENGINE_SRC}/features/net-snapshot/computation/drawntic_compute.cpp"
     "${ENGINE_SRC}/platform.cpp"
     # [rc4l] The ini parser, here for the same reason as networkshared.cpp: it is vendored engine
     # code whose only heavy dependency is shimmed away, and a truncation bug in it reached players.

@@ -9,11 +9,14 @@ export const TOOL_OUTPUT_LIMIT = 1 << 28;
 const slashes = (p) => String(p).replace(/\\/g, "/");
 const inside = (value, dir) => `${slashes(value).toLowerCase()}/`.includes(`${slashes(dir).toLowerCase().replace(/\/+$/, "")}/`);
 
-// [Doruk-Aksoy] The newest Visual Studio 2022 edition installed where its installer puts it, or null.
-export function pickVisualStudio(env = process.env, exists = fs.existsSync) {
-  const vs = path.join(env.ProgramFiles || "C:/Program Files", "Microsoft Visual Studio/2022");
-  return ["Community", "Professional", "Enterprise", "BuildTools"].map((e) => path.join(vs, e)).find((d) => exists(path.join(d, "VC/Auxiliary/Build/vcvars64.bat"))) || null;
+// [Doruk-Aksoy] The first Visual Studio 2022 edition that has `file`, or null: the full editions install under Program Files, Build Tools under Program Files (x86).
+export function visualStudioWith(file, env = process.env, exists = fs.existsSync) {
+  const roots = [env.ProgramFiles || "C:/Program Files", env["ProgramFiles(x86)"] || "C:/Program Files (x86)"];
+  return roots.flatMap((r) => ["Community", "Professional", "Enterprise", "BuildTools"].map((e) => path.join(r, "Microsoft Visual Studio/2022", e))).find((d) => exists(path.join(d, file))) || null;
 }
+
+// [Doruk-Aksoy] The Visual Studio 2022 whose C++ compiler a Ninja build uses, or null.
+export function pickVisualStudio(env = process.env, exists = fs.existsSync) { return visualStudioWith("VC/Auxiliary/Build/vcvars64.bat", env, exists); }
 
 // [Doruk-Aksoy] The ccache a build uses: FUACTL_CCACHE ("0" for none), else PATH's, else winget's, which a shell opened before the install does not have on its PATH.
 export function pickCcache(env = process.env, exists = fs.existsSync) {
@@ -156,6 +159,28 @@ export function pickSeed(root, from, { exists = fs.existsSync, main = mainChecko
 // [Doruk-Aksoy] The files a build does not make that a run from the folder needs beside the engine: the runtime DLLs and an IWAD.
 export function keptBesideEngine(names) { return names.filter((f) => /\.(dll|wad)$/i.test(f)); }
 
+// [Doruk-Aksoy] The submodules .gitmodules names that a new worktree has not checked out yet.
+export function missingSubmodules(root, { exists = fs.existsSync, gitmodules = null } = {}) {
+  const file = path.join(root, ".gitmodules");
+  const text = gitmodules ?? (exists(file) ? fs.readFileSync(file, "utf8") : "");
+  return [...text.matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)].map((m) => m[1]).filter((p) => !exists(path.join(root, p, "CMakeLists.txt")));
+}
+
+// [Doruk-Aksoy] What a new worktree lacks before it can configure: its submodules, and the DirectX headers (dxsdk) as a copy of the seed checkout's, since a link there would take the original with it when the worktree is deleted.
+export function prepareWorktree(root, seedRoot, log, { run = spawnSync, missing = missingSubmodules, exists = fs.existsSync, copy = (a, b) => fs.cpSync(a, b, { recursive: true, dereference: true }) } = {}) {
+  const lacking = missing(root);
+  if (lacking.length) {
+    log(`checking out ${lacking.join(", ")} (a few minutes)`);
+    const r = run("git", ["-C", root, "submodule", "update", "--init", "--recursive"], { encoding: "utf8", maxBuffer: TOOL_OUTPUT_LIMIT });
+    if (r.status !== 0) throw new Error(`git submodule update --init --recursive failed: ${(r.stderr || "").trim().split(/\r?\n/).pop()}`);
+  }
+  const from = seedRoot && path.join(seedRoot, "dxsdk"), to = path.join(root, "dxsdk");
+  if (from && !exists(to) && exists(from)) {
+    log(`copying dxsdk from ${seedRoot}`);
+    copy(from, to);
+  }
+}
+
 function runCmake(cm, args, env, logFile) {
   const r = spawnSync(cm, args, { encoding: "utf8", maxBuffer: TOOL_OUTPUT_LIMIT, env });
   const out = (r.stdout || "") + (r.stderr || "");
@@ -176,6 +201,7 @@ export function switchToNinja({ root, cmake, from = null, set = [], log = consol
   const cache = readCMakeCache(dir);
 
   const seedDir = isNinja(cache) && !from ? dir : pickSeed(root, from);
+  prepareWorktree(root, seedDir && path.dirname(seedDir), log);
   const settings = seedDir ? carriedSettings(readCMakeCache(seedDir), { seedDir, seedRoot: path.dirname(seedDir), root }) : [];
   log(seedDir ? `settings: ${settings.length} from ${seedDir}` : "settings: CMake's defaults, as no configured build folder was found (name one with --from)");
   const pkg = pkgConfigPath(settings);

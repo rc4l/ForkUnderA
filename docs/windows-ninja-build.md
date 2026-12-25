@@ -14,8 +14,8 @@ Measured with 14 compilers at once on a 32-thread PC:
 
 ## Switch
 
-You need Visual Studio 2022 with *Desktop development with C++*, *C++ CMake tools for Windows* (it has Ninja)
-and the ATL component, which the Visual Studio build needs too.
+You need Visual Studio 2022, or only its Build Tools, with *Desktop development with C++*, *C++ CMake tools for
+Windows* (it has Ninja) and the ATL component, which the Visual Studio build needs too.
 
 1. Install ccache, once for each PC. It is optional, but it is what makes a second checkout fast:
 
@@ -35,9 +35,12 @@ and the ATL component, which the Visual Studio build needs too.
 3. From then on, plain `fuactl build` uses Ninja in that checkout. Delete `build-win-vs` when you no longer
    want it.
 
-A **new worktree** needs no switch. The first `fuactl build` there makes a Ninja folder with the settings of the
-main checkout's `build-win`. It still needs its submodules (`git submodule update --init --recursive`) and a
-`dxsdk/` folder. `--from <checkout or build folder>` takes the settings from another one.
+A **new worktree** needs no switch and no setup. The first `fuactl build` there checks out its submodules, copies the
+main checkout's `dxsdk/`, and makes a Ninja folder with the settings of the main checkout's `build-win`.
+`--from <checkout or build folder>` takes them from another one.
+
+A **branch** from before this change cannot build a Ninja folder: its `fuactl` does not know how. Merge `main` into it
+first.
 
 A clone with no configured folder to copy from gets CMake's defaults, so CMake must be able to find the libraries
 (vcpkg's `x64-windows-static`) by itself.

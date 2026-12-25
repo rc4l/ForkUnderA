@@ -225,6 +225,7 @@ bool P_Thing_Spawn (int tid, AActor *source, int type, angle_t angle, bool fog, 
 			if ( bSpawn )
 			{
 				rtn++;
+				zx::actorrefs::NoteSpawned (mobj);	// [Doruk-Aksoy] features/actor-refs: for FUA_NEWREF and fua_LastSpawned
 				mobj->angle = (angle != ANGLE_MAX ? angle : spot->angle);
 				if (fog)
 				{
@@ -437,6 +438,9 @@ bool P_Thing_LaunchProjectile (AActor *mobj, fixed_t maxdist)
 		if ( bMissileExplode )
 			SERVERCOMMANDS_MissileExplode( mobj, NULL );
 	}
+	// [Doruk-Aksoy] features/actor-refs: Thing_Projectile*, SpawnProjectile and fua_SpawnIntercept, for fua_LastSpawned.
+	if (spawned)
+		zx::actorrefs::NoteSpawned (mobj);
 	return spawned;
 }
 

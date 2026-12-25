@@ -143,7 +143,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_MStaffAttack)
 	angle = self->angle;
 	
 	// [RH] Let's try and actually track what the player aimed at
-	P_AimLineAttack (self, angle, PLAYERMISSILERANGE, &linetarget, ANGLE_1*32);
+	P_AimLineAttack (self, angle, PLAYERMISSILERANGE, &linetarget, ANGLE_1*32, ALF_MISSILEAIM);
 	if (linetarget == NULL)
 	{
 		BlockCheckLine.x = self->x;

@@ -241,6 +241,9 @@
  80 SVC2_FUATHINGMODELDATA                 [Extended] : Actor String
  81 SVC2_FUAPLAYERITEMMODELDATA            [Extended] : Player Class String
  82 SVC2_FUASETVIEWFOG                     [Extended] : Bool Byte Long Long Long Long Variable Byte Long Byte Long Byte Long Long Long
+ 83 SVC2_FUAPLAYERWEAPONJUMP               [Extended] : Player Class Short Short Byte Byte
+ 84 SVC2_FUAACSSCRIPTEXECUTEREFS           [Extended] : Short Actor Variable Bool Bool Bool Bool Variable Variable Variable Variable Variable Variable Variable Variable Bool
+ 85 SVC2_FUAPLAYERBODY                     [Extended] : Byte Byte
 ## hand-framed commands (src/zandronum/src/sv_commands.cpp, src/zandronum/src/features/net-snapshot/capture.cpp)
 SVC2_BUILDSTAIR                        : Byte Long Byte Long Long Byte Byte Long Long Long Long Long Short
 SVC2_CANCELFADE                        : Byte
@@ -720,7 +723,10 @@ SVC_VOTEENDED                          : Byte
 117 SVC2_FUATHINGMODELDATA
 118 SVC2_FUAPLAYERITEMMODELDATA
 119 SVC2_FUASETVIEWFOG
-120 NUM_SVC2_COMMANDS
+120 SVC2_FUAPLAYERWEAPONJUMP
+121 SVC2_FUAACSSCRIPTEXECUTEREFS
+122 SVC2_FUAPLAYERBODY
+123 NUM_SVC2_COMMANDS
 # CLCC
   0 CLCC_ATTEMPTCONNECTION
   1 CLCC_ATTEMPTAUTHENTICATION

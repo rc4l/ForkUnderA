@@ -58,3 +58,49 @@ TEST(ActorRefs, EachKindWarnsOnceUntilTheListIsCleared)
 	count = 0;
 	EXPECT_TRUE(ComputeWarnOnce("Thing_ChangeTID", warned, count, 2));
 }
+
+TEST(ActorRefs, NewRefGivesNoTidAndNoWarning)
+{
+	EXPECT_EQ(ComputeGivenTid(kNewRef), 0);
+	EXPECT_FALSE(ComputeGivenTidWarns(kNewRef));
+	EXPECT_TRUE(ComputeGivenTidWarns(zx::acshandles::kRefMax));
+	EXPECT_FALSE(ComputeGivenTidWarns(-5)) << "a negative TID above the range is given";
+	EXPECT_FALSE(ComputeGivenTidWarns(12));
+}
+
+TEST(ActorRefs, TheSpawningSpecialsStartASpawnList)
+{
+	for (int special : { 134, 135, 136, 137, 139, 175, 178 })
+		EXPECT_TRUE(ComputeSpecialSpawns(special)) << special;
+	for (int special : { 0, 80, 138, 176, 177, 255 })
+		EXPECT_FALSE(ComputeSpecialSpawns(special)) << special;
+}
+
+TEST(ActorRefs, OnlyTheCountingSpawnSpecialsTakeNewRef)
+{
+	EXPECT_EQ(ComputeNewRefArg(135), 3);
+	EXPECT_EQ(ComputeNewRefArg(137), 3);
+	EXPECT_EQ(ComputeNewRefArg(139), 3);
+	EXPECT_EQ(ComputeNewRefArg(134), -1) << "Thing_Projectile's result says nothing of its actor";
+	EXPECT_EQ(ComputeNewRefArg(80), -1);
+}
+
+TEST(ActorRefs, NewRefTurnsACountIntoTheLastSpawnsReference)
+{
+	const int32_t ref = zx::acshandles::kRefMax - 7;
+	EXPECT_EQ(ComputeSpawnResult(3, kNewRef, ref), ref);
+	EXPECT_EQ(ComputeSpawnResult(0, kNewRef, ref), 0) << "nothing spawned stays 0";
+	EXPECT_EQ(ComputeSpawnResult(3, 12, ref), 3) << "a TID keeps the count";
+	EXPECT_EQ(ComputeSpawnResult(1, 0, ref), 1);
+}
+
+TEST(ActorRefs, LastSpawnedCountsFromZeroOrTakesTheLast)
+{
+	EXPECT_EQ(ComputeLastSpawnedSlot(3, -1), 2);
+	EXPECT_EQ(ComputeLastSpawnedSlot(3, -9), 2);
+	EXPECT_EQ(ComputeLastSpawnedSlot(3, 0), 0);
+	EXPECT_EQ(ComputeLastSpawnedSlot(3, 2), 2);
+	EXPECT_EQ(ComputeLastSpawnedSlot(3, 3), -1);
+	EXPECT_EQ(ComputeLastSpawnedSlot(0, -1), -1) << "an empty list has no last";
+	EXPECT_EQ(ComputeLastSpawnedSlot(0, 0), -1);
+}

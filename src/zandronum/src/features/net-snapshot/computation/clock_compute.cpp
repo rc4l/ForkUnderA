@@ -210,3 +210,17 @@ bool zx::netsnapshot::ComputeEventBeforeOccupant(int date, int occupantTic)
 {
 	return (int)((unsigned int)date - (unsigned int)occupantTic) < 0;
 }
+
+unsigned long long zx::netsnapshot::ComputeHeardTics(unsigned long long heard, int newest, int tic)
+{
+	const int past = tic - newest;
+	if (past > 0)
+		return ((past > 63) ? 0ull : (heard << past)) | 1ull;
+	return heard | ((past > -64) ? (1ull << -past) : 0ull);
+}
+
+bool zx::netsnapshot::ComputeWasHeard(unsigned long long heard, int newest, int tic)
+{
+	const int back = newest - tic;
+	return (back < 0) || (back > 63) || (((heard >> back) & 1ull) != 0);
+}

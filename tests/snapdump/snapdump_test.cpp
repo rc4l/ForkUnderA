@@ -144,11 +144,11 @@ TEST(SnapshotDump, ARecordCutOffMidPayloadIsNamedAndCounted)
 	const std::vector<unsigned char> cut(whole.begin(), whole.begin() + 1024);
 	std::string text;
 	EXPECT_EQ(SNAPDUMP_BAD, snapdumptest_Dump(cut, "dump-cut.csnap", text));
-	EXPECT_TRUE(snapdumptest_Has(text, "error what=truncated record=9"))
+	EXPECT_TRUE(snapdumptest_Has(text, "error what=truncated record=6"))
 		<< "the cut names the record it fell in";
 	EXPECT_TRUE(snapdumptest_Has(text, "errors=1"))
 		<< "and is counted, so the totals line disagrees with a clean decode";
-	EXPECT_TRUE(snapdumptest_Has(text, "end records=8"))
+	EXPECT_TRUE(snapdumptest_Has(text, "end records=5"))
 		<< "the records before the cut are still reported";
 }
 

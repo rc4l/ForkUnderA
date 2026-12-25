@@ -33,6 +33,7 @@
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"   // [Doruk-Aksoy] ComputePowerupBlinkOff
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] MorphMonsterClass
 #include "a_sharedglobal.h"
+#include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] ServerTellsFreeze
 
 static FRandom pr_torch ("Torch");
 
@@ -1509,6 +1510,18 @@ IMPLEMENT_CLASS (APowerScanner)
 
 IMPLEMENT_CLASS( APowerTimeFreezer)
 
+// [Kaori-Chani] features/net-snapshot: the level's freeze, which a client the server tells it to
+// leaves alone, as its own powerups' tics are not the server's.
+static void a_SetFrozen (bool bFrozen)
+{
+	if (zx::netsnapshot::ServerTellsFreeze ())
+		return;
+	if (bFrozen)
+		level.flags2 |= LEVEL2_FROZEN;
+	else
+		level.flags2 &= ~LEVEL2_FROZEN;
+}
+
 //===========================================================================
 //
 // APowerTimeFreezer :: InitEffect
@@ -1551,7 +1564,7 @@ void APowerTimeFreezer::InitEffect()
 	// Make sure the effect starts and ends on an even tic.
 	if ((level.time & 1) == 0)
 	{
-		level.flags2 |= LEVEL2_FROZEN;
+		a_SetFrozen (true);
 	}
 	else
 	{
@@ -1584,9 +1597,9 @@ void APowerTimeFreezer::DoEffect()
 		|| (( EffectTics > 2*32 && EffectTics <= 3*32 ) && ((EffectTics + 1) & 7) != 0 )
 		|| (( EffectTics >   32 && EffectTics <= 2*32 ) && ((EffectTics + 1) & 3) != 0 )
 		|| (( EffectTics >    0 && EffectTics <= 1*32 ) && ((EffectTics + 1) & 1) != 0 ))
-		level.flags2 |= LEVEL2_FROZEN;
+		a_SetFrozen (true);
 	else
-		level.flags2 &= ~LEVEL2_FROZEN;
+		a_SetFrozen (false);
 }
 
 //===========================================================================
@@ -1624,7 +1637,7 @@ void APowerTimeFreezer::EndEffect()
 	if (i == MAXPLAYERS)
 	{
 		// No, so allow other actors to move about freely once again.
-		level.flags2 &= ~LEVEL2_FROZEN;
+		a_SetFrozen (false);
 
 		// Also, turn the music back on.
 		S_ResumeSound(false);

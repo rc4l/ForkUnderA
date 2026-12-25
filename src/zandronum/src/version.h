@@ -227,7 +227,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4579: each ACS query saves its total, how many actors its last search matched before the cap (features/acs-queries, guarded in SerializeScript).
 // [Doruk-Aksoy] 4580: the level saves everyone's view fog and each player's own (features/view-fog, guarded in SerializeLevelViewFog).
 // [Doruk-Aksoy] 4581: a script's tracers save their size and their hits' offsets (features/acs-traces, kTracerSizeSaveVersion).
-#define SAVEVER 4581
+// [Doruk-Aksoy] 4582: a script saves what its last spawning call made, for fua_LastSpawned (features/actor-refs, kSpawnListSaveVersion).
+#define SAVEVER 4582
 
 
 #define SAVEVERSTRINGIFY2(x) #x

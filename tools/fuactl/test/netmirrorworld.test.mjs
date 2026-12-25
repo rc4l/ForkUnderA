@@ -23,6 +23,12 @@ test("netmirrorworld's map carries its scripts, and it runs level 3 against leve
   assert.match(String(files[1].data), /A_FireBullets\(0, 0, 1, 5, "MwSoundPuff"\)/);
   assert.match(String(files[1].data), /actor MwLanePost : ExplosiveBarrel\n\{\n  Health 1000000/);
   assert.match(String(files[1].data), /actor MwVictim : Zombieman\n/);
+  const stander = /actor MwStander 20690\n\{[^]*?\n\}\n/.exec(String(files[1].data))[0];
+  assert.match(stander, /\n {2}Monster\n {2}\+DONTTHRUST\n {2}States\n/);
+  assert.match(stander, /Spawn:\n {4}POSS A -1\n {4}Stop\n/);
+  assert.doesNotMatch(stander, /See:|Pain:|A_Look|NOBLOOD|-SHOOTABLE/, "it stands, and bleeds");
+  const udmf = String(readWad(files[0].data).find((l) => l.name === "TEXTMAP").data);
+  assert.equal(udmf.match(/type\s*=\s*20690;/g)?.length, ZOMBIES.length);
   assert.match(String(files[1].data),
     /actor MwShot\n\{\n  \+CLIENTSIDEONLY\n  \+NOINTERACTION\n  \+MISSILE/);
   assert.match(String(files[1].data),

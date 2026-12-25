@@ -23,6 +23,7 @@
 // SnapGhostPose, the sampler's output, and the ghost history constants.
 #include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/fade_compute.h"	// [Kaori-Chani] SnapFade
+#include "features/net-snapshot/computation/generation_compute.h"	// [Doruk-Aksoy] ESnapGeneration, which GhostGenerationOf answers
 
 namespace zx { namespace netsnapshot {
 
@@ -175,6 +176,8 @@ const unsigned int* PresentIds(unsigned int& count);
 // The newest GAME tic this client has been told about, for anything stamping
 // a record with elapsed world time rather than a delivery count.
 int NewestGameTic();
+// [Kaori-Chani] Whether that tic's frame came, true for one too old to say (ComputeWasHeard).
+bool HeardGameTic(int tic);
 
 // Writes every present ghost as an enter block, a recording's baseline,
 // returning the bytes, with the newest tic seen in `serverTic`.
@@ -264,6 +267,10 @@ void GhostTargetResolved(unsigned int id);
 unsigned short GhostShooterSent(unsigned int id);
 // [Kaori-Chani] How many occupancies the id has had on this client, which a mirror is made for.
 WORD GhostOccupancy(unsigned int id);
+// [Doruk-Aksoy] features/actor-refs: how a net ref's generation stands to the ghost its id holds here.
+ESnapGeneration GhostGenerationOf(unsigned int id, unsigned int refGen);
+// [Doruk-Aksoy] features/actor-refs: the generation a stamped ghost holds, false for an id never stamped here.
+bool GhostGeneration(unsigned int id, unsigned int &gen);
 
 // [Kaori-Chani] A present ghost's pulse or fade anchor as its FADE group last carried it, false for
 // none.
@@ -438,6 +445,15 @@ ClentLawGravityFn SetLawGravity(ClentLawGravityFn fn);
 // [Kaori-Chani] Whether something rides the actor at a net id, so its sample isn't carried on.
 typedef bool (*ClentRiddenFn)(unsigned int id);
 ClentRiddenFn SetRiddenLookup(ClentRiddenFn fn);
+// [Kaori-Chani] Whether the actor at a net id moves through a freeze, asked where one is told.
+typedef bool (*ClentFreezeExemptFn)(unsigned int id, unsigned int classId);
+ClentFreezeExemptFn SetFreezeExemptLookup(ClentFreezeExemptFn fn);
+struct SnapFreezeHist;
+// [Kaori-Chani] The tics a time freezer held, as the server's SNAPEV_FREEZE records told them.
+const SnapFreezeHist& ClientFreeze();
+struct SnapPast;
+// [Kaori-Chani] Where a player stood at each snapshot applied, which a drawn place is dated by.
+const SnapPast& ClientPlayerPast(int player);
 // Samples drawn by the law, without one installed, and where the measured
 // acceleration disagreed with it by over a quarter unit.
 void ClientLawStats(unsigned int & extrap, unsigned int & noLaw, unsigned int & disagree, bool reset);

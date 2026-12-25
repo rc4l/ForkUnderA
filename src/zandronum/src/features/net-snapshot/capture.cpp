@@ -30,6 +30,7 @@
 #include "doomstat.h"
 #include "cl_demo.h"
 #include "d_player.h"
+#include "d_event.h"		// [Kaori-Chani] BT_ATTACK, for the psprite records
 #include "d_netinf.h"		// CLIENTFLAGS_CLIENTSIDEPUFFS, for the puff shooter skip
 // AWeapon is only forward-declared in d_player.h; the psprite capture needs
 // its class to resolve a state index.
@@ -59,6 +60,8 @@
 #include "features/net-snapshot/computation/catchup_compute.h"
 #include "features/net-snapshot/computation/census_compute.h"
 #include "features/net-snapshot/computation/generation_compute.h"
+#include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
+#include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] players' places
 #include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
 #include "features/net-snapshot/computation/legacy_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
@@ -212,6 +215,7 @@ EXTERN_CVAR(Bool, fua_snap_movers)
 
 // [Kaori-Chani] The props send census counts only under it (snap_PropNoteSend).
 EXTERN_CVAR(Bool, sv_cheats)
+EXTERN_CVAR(Int, sv_fastweapons)
 
 // [Kaori-Chani] Frames a client must have believed in an entity before its one-shots go attached
 // rather than positional, 2 since belief already waits out the round trip (0 at once).
@@ -516,6 +520,26 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 	n.tic = gametic;
 }
 
+// [Kaori-Chani] The tics a time freezer held, and each captured id's actor's exemption from it.
+static SnapFreezeHist g_serverFreeze = { false, 0, 0, { 0 } };
+static BYTE g_freezeExempt[SNAP_MAXID];
+
+void zx::netsnapshot::NoteFreezeTic()
+{
+	if (NETWORK_GetState() == NETSTATE_SERVER)
+		ComputeFreezeNote(g_serverFreeze, gametic, (level.flags2 & LEVEL2_FROZEN) != 0);
+}
+
+const SnapFreezeHist& zx::netsnapshot::ServerFreeze()
+{
+	return g_serverFreeze;
+}
+
+bool zx::netsnapshot::FreezeExempted(unsigned int id)
+{
+	return (id < SNAP_MAXID) && (g_freezeExempt[id] != 0);
+}
+
 // [Kaori-Chani] Whether an id's note names this actor in the state it holds now (c44d10).
 static bool snap_Noted(const AActor* pActor)
 {
@@ -616,6 +640,11 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	out.qstate = QStateForState(pActor->GetClass(), pActor->state);
 	// [Kaori-Chani] The tics since it entered that state and since it spawned (v42).
 	snap_StampAges(pActor, out);
+	// [Kaori-Chani] As AActor::Tick exempts it, for the tics the per-client pass predicts it over.
+	const player_t* const pPlayer = pActor->player;
+	g_freezeExempt[out.id] = ComputeFreezeExempt((pActor->flags5 & MF5_NOTIMEFREEZE) != 0,
+		pPlayer != NULL, (pPlayer != NULL) && (pPlayer->timefreezer != 0),
+		(pPlayer != NULL) && pPlayer->bSpectating) ? 1 : 0;
 
 	// AActor::effects, since what PostBeginPlay sets never reaches a mirror.
 	out.effects = PackEffects((DWORD)pActor->effects);
@@ -643,6 +672,8 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	// [Kaori-Chani] The occupant's generation and its target's, which name each occupant (B.11).
 	out.generation = g_ActorNetIDList.generation((unsigned short)out.id);
 	out.targetGen = (out.target != 0) ? g_ActorNetIDList.generation(out.target) : (BYTE)0;
+	// [Doruk-Aksoy] The actor index at every level, which a client's fua_ActorByIndex reads.
+	SetFuaIndex(out, pActor->fua_index);
 
 	snap_CaptureSyncKeys(pActor, out);
 
@@ -1000,6 +1031,23 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState, bool bScripts)
 			return true;
 	// [Doruk-Aksoy] A computed name is worked out on the mirror, and the action itself does nothing for a name that is not CLIENTSIDE.
 	return bScripts && IsClientScriptState(pState);
+}
+
+bool zx::netsnapshot::IsWeaponMoveState(const FState* pState)
+{
+	static AFuncDesc* const moves[] = { FindFunction("A_Raise"), FindFunction("A_Lower") };
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
+		return false;
+	for (int i = 0; i < snap_FrameCalls(pState); ++i)
+	{
+		const FState call = g_frameCalls.call(pState, i);
+		if (IsWeaponMoveState(&call))
+			return true;
+	}
+	for (unsigned int i = 0; i < countof(moves); ++i)
+		if ((moves[i] != NULL) && (moves[i]->Function == pState->ActionFunc))
+			return true;
+	return false;
 }
 
 // [Kaori-Chani] Whether a demo plays or records, where the clocks the two ends share stay off.
@@ -1778,6 +1826,7 @@ struct SnapCosMark
 	signed char	shooter;	// the player whose own puff this is, predicted; -1
 	BYTE		tidRule;	// the TID rule's reason at the flush (layer 1), 0 none
 	bool		bAcs;		// spawned by DLevelScript::DoSpawn
+	bool		bRef;		// [Doruk-Aksoy] a script took its reference before the flush
 	int			heldTic;	// the tic its hold began
 	int			spawnTic;
 	DThinker*	spawner;	// read only at its children's flush, in the same pass
@@ -1833,7 +1882,7 @@ QWORD		g_ceHeldN = 0, g_ceRelTick = 0, g_ceRelScript = 0, g_ceRelDeadline = 0;
 QWORD		g_ceRemovedHeld = 0, g_ceScriptAfter = 0;
 // Layer 1, per window: the TID rule (tid, special, args), children left with no
 // producer, row-1 copies of ACS-named classes, routed copies alive at a join.
-QWORD		g_ceTidRule[4], g_ceOrphaned = 0, g_ceAcsKept = 0;
+QWORD		g_ceTidRule[SNAPCOSR_COUNT], g_ceOrphaned = 0, g_ceAcsKept = 0;
 QWORD		g_ceAcsRouted = 0, g_ceAcsClientSide = 0;	// routed ACS spawns
 QWORD		g_ceJoins = 0, g_ceJoinAlive = 0, g_ceJoinWorst = 0;
 unsigned int* g_ceAgeByClass = NULL;	// scratch for the report
@@ -1865,7 +1914,7 @@ void zx::netsnapshot::snap_CosCountersReset()
 	g_ceCarried = g_ceCarryAged = g_ceCarryOver = g_ceBankAtCap = 0;
 	g_ceHeldN = g_ceRelTick = g_ceRelScript = g_ceRelDeadline = 0;
 	g_ceRemovedHeld = g_ceScriptAfter = 0;
-	for (unsigned int k = 0; k < 4; ++k)
+	for (unsigned int k = 0; k < SNAPCOSR_COUNT; ++k)
 		g_ceTidRule[k] = 0;
 	g_ceOrphaned = g_ceAcsKept = 0;
 	g_ceAcsRouted = g_ceAcsClientSide = 0;
@@ -1995,6 +2044,7 @@ static void snap_CosInsert(AActor* pActor, BYTE row, BYTE flags)
 	mark.shooter = -1;
 	mark.tidRule = 0;
 	mark.bAcs = false;
+	mark.bRef = false;
 	mark.heldTic = 0;
 	mark.spawnTic = gametic;
 	mark.spawner = snap_CosSpawner();
@@ -2115,6 +2165,15 @@ void zx::netsnapshot::NoteAcsSpawn(AActor* pActor)
 	++g_ceAcsRouted;
 	if (g_cosFlags[pActor->GetClass()->getActorNetworkIndex()] & SNAPCOSF_CLIENTSIDE)
 		++g_ceAcsClientSide;
+}
+
+void zx::netsnapshot::NoteSpawnRef(AActor* pActor)
+{
+	if ((pActor == NULL) || (g_cosMarks.CountUsed() == 0))
+		return;
+	SnapCosMark* pMark = g_cosMarks.CheckKey(pActor);
+	if ((pMark != NULL) && ((pMark->flags & SNAPCOSM_FLUSHED) == 0))
+		pMark->bRef = true;
 }
 
 void zx::netsnapshot::NoteCosmeticNetID(AActor* pActor)
@@ -2447,6 +2506,29 @@ static void snap_CosReleaseDue()
 	}
 }
 
+// [Doruk-Aksoy] An ACS spawn of a +CLIENTSIDEONLY class, which keeps no server copy past its flush.
+static bool snap_CosAcsClientSide(const AActor* pActor, const SnapCosMark& mark)
+{
+	return mark.bAcs && ((g_cosFlags[pActor->GetClass()->getActorNetworkIndex()] & SNAPCOSF_CLIENTSIDE) != 0);
+}
+
+void zx::netsnapshot::TakeRefNetID(AActor* pActor)
+{
+	if ((pActor == NULL) || (pActor->NetID != 0) || (g_cosMarks.CountUsed() == 0) || (snap_CosActs() == false))
+		return;
+	SnapCosMark* const pMark = g_cosMarks.CheckKey(pActor);
+	if (pMark == NULL)
+		return;
+	const bool bOrphaned = (pMark->spawner != NULL) && (g_ceRefused.CheckKey(pMark->spawner) != NULL);
+	const bool bExempt = ComputeCosTidExempt(snap_CosAcsClientSide(pActor, *pMark), (pMark->flags & SNAPCOSM_BYCOPY) != 0,
+		bOrphaned, pMark->row == SNAPCOS_ROW_PLAIN);
+	if (ComputeCosRefTakesNetID((pMark->flags & SNAPCOSM_FLUSHED) != 0, (pMark->flags & SNAPCOSM_BLOOD) != 0, bExempt) == false)
+		return;
+	// [Doruk-Aksoy] Counted as the flush would count it, which then finds no mark.
+	++g_ceTidRule[SNAPCOSR_REFERENCED];
+	snap_CosTakeNetID(pActor);
+}
+
 static bool snap_CosHasArgs(const AActor* pActor)
 {
 	for (unsigned int k = 0; k < 5; ++k)
@@ -2480,8 +2562,7 @@ void zx::netsnapshot::NoteFirstTick(DThinker* pThinker)
 		++g_ceUntold;
 	// Stock keeps no server copy of an ACS-spawned +CLIENTSIDEONLY actor
 	// (DoSpawn destroys it), so this route keeps none past its event either.
-	const bool bAcsClientSide = pMark->bAcs
-		&& (g_cosFlags[pActor->GetClass()->getActorNetworkIndex()] & SNAPCOSF_CLIENTSIDE);
+	const bool bAcsClientSide = snap_CosAcsClientSide(pActor, *pMark);
 
 	// The TID rule, before the hold and the row-1 destroy: an addressable
 	// instance takes a NetID and enters by snapshot.
@@ -2495,8 +2576,9 @@ void zx::netsnapshot::NoteFirstTick(DThinker* pThinker)
 		}
 		// Not a child its spawner's client copy makes (un-routed, it would
 		// double), nor a +NONETID copy (row 4): stock never gave it a NetID.
-		pMark->tidRule = (bAcsClientSide || (pMark->flags & SNAPCOSM_BYCOPY) || (row == SNAPCOS_ROW_PLAIN)) ? 0
-			: (pActor->tid != 0) ? 1 : (pActor->special != 0) ? 2 : snap_CosHasArgs(pActor) ? 3 : 0;
+		const bool bExempt = ComputeCosTidExempt(bAcsClientSide, (pMark->flags & SNAPCOSM_BYCOPY) != 0, false, row == SNAPCOS_ROW_PLAIN);
+		pMark->tidRule = (BYTE)ComputeCosTidRule(bExempt, pActor->tid != 0, pActor->special != 0,
+			!bExempt && (pActor->tid == 0) && (pActor->special == 0) && snap_CosHasArgs(pActor), pMark->bRef, pActor->fua_index != 0);
 		if (pMark->tidRule != 0)
 		{
 			++g_ceTidRule[pMark->tidRule];
@@ -3051,10 +3133,49 @@ int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics
 
 // This tic's psprite state per player slot, captured once for every client.
 static SnapPSpriteState g_psprCapture[MAXPLAYERS];
+static BYTE g_psprEntries[MAXPLAYERS];	// [Kaori-Chani] PSpriteEntered's counts, wrapping
+static BYTE g_psprJumps[MAXPLAYERS];	// [Kaori-Chani] and WeaponJumpTold's
 
 const SnapPSpriteState * zx::netsnapshot::PSpriteCapture()
 {
 	return g_psprCapture;
+}
+
+void zx::netsnapshot::PSpriteEntered(const player_t *player, int position)
+{
+	if ((position != ps_weapon) || (player < players) || (player >= players + MAXPLAYERS))
+		return;
+	const pspdef_t * const pPsp = player->psprites.Find(position);
+	const auto next = [](FState * p) { return p->GetNextState(); };
+	const auto tics = [](FState * p) { return PSpriteStay(p, ps_weapon); };
+	if ((pPsp != NULL) && (ComputePsprLoops(pPsp->state, next, tics) == false))
+		++g_psprEntries[player - players];
+}
+
+BYTE & zx::netsnapshot::PSpriteEntries(unsigned int player)
+{
+	return g_psprEntries[(player < MAXPLAYERS) ? player : 0];
+}
+
+int zx::netsnapshot::PSpriteStay(const FState *state, int position)
+{
+	return ComputePsprStay(state->Tics, state->ActionFunc != NULL, position == ps_weapon,
+		sv_fastweapons);
+}
+
+bool zx::netsnapshot::WeaponJumpTold(unsigned int player, FState *from, FState *to, WORD & qfrom,
+	WORD & qto, BYTE & number)
+{
+	if ((snap_GateOn() == false) || (fua_snap_send == false) || (player >= MAXPLAYERS)
+		|| (players[player].ReadyWeapon == NULL))
+		return false;
+	const PClass * const pType = players[player].ReadyWeapon->GetClass();
+	qfrom = QStateForState(pType, from);
+	qto = QStateForState(pType, to);
+	if ((qfrom == SNAP_STATE_UNKNOWN) || (qto == SNAP_STATE_UNKNOWN))
+		return false;
+	number = ++g_psprJumps[player];
+	return true;
 }
 
 WORD zx::netsnapshot::PlayerReservedId(unsigned int playernum)
@@ -3183,6 +3304,12 @@ static void snap_CapturePSprites()
 
 		if ((playeringame[i] == false) || (players[i].mo == NULL))
 			continue;
+		// [Kaori-Chani] The two buttons MovePlayer told, which nothing else brings at level 3.
+		const DWORD buttons = players[i].cmd.ucmd.buttons;
+		out.buttons = (BYTE)(((buttons & BT_ATTACK) ? SNAP_PSPR_ATTACK : 0)
+			| ((buttons & BT_ALTATTACK) ? SNAP_PSPR_ALTATTACK : 0));
+		out.entries = g_psprEntries[i];
+		out.jumps = g_psprJumps[i];
 		const AWeapon * const pWeapon = players[i].ReadyWeapon;
 		if (pWeapon == NULL)
 			continue;
@@ -3442,6 +3569,33 @@ static void snap_TakeTeleport(AActor* pActor)
 bool zx::netsnapshot::TeleportedThisTic(unsigned int id)
 {
 	return (g_teleported != NULL) && (id < SNAP_MAXID) && (g_teleported[id] != 0);
+}
+
+static SnapPast g_playerPast[MAXPLAYERS];
+
+// [Kaori-Chani] A player's place as this snapshot tells it, which is what a client can draw.
+static void snap_NotePast(const AActor* pActor, const SnapEntityState& state)
+{
+	const player_t* const pPlayer = pActor->player;
+	if ((pPlayer == NULL) || (pPlayer->mo != pActor))
+		return;
+	SnapPastPlace at;
+	at.x = DequantPos(state.qx);
+	at.y = DequantPos(state.qy);
+	at.z = DequantPos(state.qz);
+	at.height = pActor->height;
+	at.bLanded = TeleportedThisTic(state.id);
+	ComputePastNote(g_playerPast[pPlayer - players], gametic, at);
+}
+
+bool zx::netsnapshot::PlayerPastAt(int player, int tic16, SnapPastPlace &out)
+{
+	return ComputePastAt(g_playerPast[player], tic16, out);
+}
+
+void zx::netsnapshot::ForgetPlayerPast(int player)
+{
+	ComputePastReset(g_playerPast[player]);
 }
 
 bool zx::netsnapshot::BranchedThisTic(unsigned int id)
@@ -5508,6 +5662,7 @@ static void snap_CaptureAndMeasure()
 
 			SnapEntityState state;
 			snap_CaptureActor(pActor, state);
+			snap_NotePast(pActor, state);
 			g_capture.Push(state);
 			snap_NoteCarried(pActor);
 

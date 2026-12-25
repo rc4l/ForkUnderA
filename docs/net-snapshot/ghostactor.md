@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp, src/zandronum/src/features/net-snapshot/drawntic_wire_nettest.cpp, src/zandronum/src/features/net-snapshot/weaponjump_wire_nettest.cpp
 
 ## Responsibility
 
@@ -277,6 +277,32 @@ when it went quiet.
 At or above `fua_csnap_localanim`, the mirror takes the wire's sprite and frame verbatim, and its
 state is resynced when it is promoted to an animating tier.
 
+## A time freeze
+
+The server tells which tics a time freezer held its actors on (`SNAPEV_FREEZE`), and everything a
+client derives leaves those tics out, by server tic and not by when the record arrived:
+- **The clock runs, the state doesn't.** A mirror's walk passes a frozen tic with its ring's clock
+  and leaves its state and tics as they were (`ghost_AdvanceAnim`), so nothing is owed after the
+  thaw (A14) and a later step still runs on its own tic. An exempt actor's walks on: one with
+  `NOTIMEFREEZE`, or a player whose own or teammate's freezer it is (`ghost_ClassFreezeExempt`).
+- **One answer a tic.** The mirrors' clock may stand past the newest tic told, where a tic is
+  guessed as the last one told. Each tic is settled once, as the clock first passes it
+  (`ghost_TakeFreeze`), so every mirror skips the same ones, and a wrong guess, a freeze walked into
+  or a thaw waited out, is paid back a tic at a time by the tics after (`ComputeFreezeWalk`).
+  What is owed is counted from a tic that moves on only to where least was owed, so a guess and its
+  payment leave the count together: with a plain 64-tic window a payment outlasted its guess, and a
+  tic was skipped long after the thaw. One unpaid for 64 tics is forgotten.
+- **A record's stay already counts them.** The tics a late record gives its state are those it had
+  left plus its age, the frozen ones included, so a set counts frozen tics only past the capture
+  that told it (`appearToldTics`), and the tic a told state ends moves back by those
+  (`ghost_FrozenLeaves`).
+- **The level's flag follows.** At level 3 `LEVEL2_FROZEN` is set each tic from the same answer, and
+  `APowerTimeFreezer` leaves it alone (`ServerTellsFreeze`): its `InitEffect` sets it only on an
+  even level tic, and its blink is `DoEffect`'s, which a remote player's hidden pawn never runs. Its
+  masks, by which a player moves, and the music's pause stay its own, being sent reliably.
+  Below level 3 the flag stays the powerups', the hidden pawn's blink with it, a level-2 limit.
+The netfreeze scenario judges the flag's runs, a ball in flight and the walk after the thaw.
+
 ## Mirror spawns
 
 A client-side spawn (SXF_CLIENTSIDE, a +CLIENTSIDEONLY class) is never made by the server, so a
@@ -423,9 +449,10 @@ A rocket's or grenade's smoke comes from `AActor::Tick`, and a server makes none
   this client's `cl_rockettrails` has bit 2, as stock's is.
 - **When:** wherever stock's `Tick` reaches its smoke (`ComputeSmokes`), standing or flying: not for
   a `NOINTERACTION` actor or an unmorphed body, nor while this client's level is frozen, unless
-  `NOTIMEFREEZE`. The flags are the server's as the client knows them (`ghost_SmokeFlags`): the
-  hidden copy's below level 3, else the class's with the wire's changes (`ComputeFlagServerWord`),
-  `NOINTERACTION`'s too, though every mirror has it forced.
+  `NOTIMEFREEZE`; at level 3 that is by the server's tics (A time freeze, below). The flags are
+  the server's as the client knows them (`ghost_SmokeFlags`): the hidden copy's below level 3, else
+  the class's with the wire's changes (`ComputeFlagServerWord`), `NOINTERACTION`'s too, though every
+  mirror has it forced.
 - **Alone:** only a mirror with no legacy copy, or a hidden one, which doesn't tick, so below
   level 3 too. A copy that ticks makes its own.
 - **Corrections:** an advance the fast trail's bound calls a correction (`ComputeTrailCorrection`)
@@ -565,21 +592,73 @@ reuse a stopped copy's channel, so neither a search nor a pointer can tell.
 
 ## Psprites
 
-`ghost_ApplyPSprite` writes a remote player's weapon and flash layers from the psprite record
-directly, without `P_SetPsprite`, so a remote weapon draws and never fires. It never touches the
-local player's, resolves the state against the weapon's class, blanks both layers for weapon class
-0, and leaves a layer alone when its state cannot be resolved.
+A remote player's weapon goes here by its psprite records, one for every state the server's
+entered, and runs each state's actions once, as the server did ([design.md](design.md)).
+`P_MovePsprites` makes both calls, around the layers' own step:
+- `TakeToldButtons` sets the player's two attack buttons to the newest record's, every tic, since a
+  frozen player's think clears its command. A weapon or flash layer is held for the step unless it
+  loops on its own state (`ComputePsprLoops`) or is on a raise no record has met yet
+  (`ComputePsprWaits`). Tics the player didn't think in move its dates on (`ComputePsprStood`).
+- `SettlePsprites` takes the records that arrived since the last think, in order
+  (`ghost_TakePSprite`, at most 40). One captured before the newest already told, its frame come
+  late, is dropped: its button may be let go. One that includes a jump still on its way waits for
+  it, with those after it, for at most 35 thinks.
+`RecordsFire` keeps `P_MovePsprites` from firing such a weapon out of Ready on the button alone.
+`ForgetPlayerWeapon` drops a leaving player's records and buttons, or the slot's next player would
+fire on them until told otherwise.
 
-Each layer is judged against its record first (`ComputePsprVerdict`, by the age the sink is given):
-- **Ahead**: the local advance reached the layer's state from the record's within the age plus a
-  tic, so the layer is left where it is.
-- **Behind**: the layer reaches the record's state within that bound, so `ghost_PsprWalk` runs the
-  spawners of the states between, then the record's.
-- **Jump**: neither, so `ghost_PsprEntry` finds the first weapon label (Fire, AltFire, Hold,
-  AltHold, Flash, AltFlash, Reload, Zoom, User1-4, Select, Deselect, Ready) whose zero-tic chain
-  lands on the record's state, and the walk runs from there.
+None touches the local player's layers, which are predicted. A record resolves its states against
+its weapon's class, blanks both layers for weapon class 0, and leaves a layer alone when its state
+cannot be resolved.
+
+`OnWeaponJump` keeps a told jump (at most 64) until a record includes its number, and drops one a
+settled record included already. Where no records of that player's come, the player this client
+predicts among them, it takes the jump at once, as the legacy command did.
+
+`ghost_SettleLayers` carries the weapon's layer to its record:
+- First through the tics before it whose frames are missing (`ghost_PsprAdvance`, `HeardGameTic`):
+  a state that ran out in one is stepped on with the last told buttons, as the server's was. The
+  records settled, the same goes up to the newest frame. Where the server stood still that step is
+  a tic early, and a record on the state it left is let go.
+- Then through the jumps the record includes (`ghost_PsprJumps`), each by going on to the state that
+  jumped as to a record's: `P_SetPsprite` asks `TakeToldJump` after each action, and the jump is
+  taken there. A state a missing frame's step ran already, or one in a loop the layer runs by
+  itself, isn't run again, nor one the layer can't be brought to: the jump is taken straight away.
+- **The same state**: told by both records' counts, a step for each entry missed
+  (`ComputeEntriesMissed`); with a count missing, once round where the state now runs out half a
+  stay or more later than known (`ComputePsprReentered`); else a button changed. A step that comes
+  to Ready with a button held fires, as the server's tic did (`ghost_PsprRound`). None where a jump
+  brought the layer here, which ran it.
+- **Another**: `ghost_PsprFollow` steps there through `P_SetPsprite` along the default chain, no
+  button held (`ghost_PsprCatchUp`), where `ComputePsprReach` finds it within `SNAP_PSPR_MAXAGE`
+  tics and one; else one step with the record's buttons, which takes a refire or an action's own
+  jump; else, a raise still going on here, from Ready (below); else from a weapon label
+  (`ghost_PsprEntry`: Fire, AltFire, Hold, AltHold, Flash,
+  AltFlash, Reload, Zoom, User1-4, Select, Deselect, Ready) whose zero-tic chain lands there. One
+  of the first four is a shot, which `ghost_PsprFire` runs as `P_FireWeapon` would; for any other,
+  `ghost_PsprWalk` runs the entry's spawners alone. No label landing there and a button held in
+  Ready, Fire itself is run, whose first frames may jump.
+
+A joiner, told only that a player's weapon came up, raises it from Select itself, as on legacy, so
+the first records find it mid-raise. `P_BringUpWeapon` notes the raise (`NoteWeaponRaise`) and
+`P_SetPsprite` its end, the first time the weapon enters Ready (`NoteWeaponState`). A record past
+the raise before that end (`ComputePsprRaised`) puts the layer at the top and runs Ready as
+`A_Raise` would, every action once and its own jumps with them, to its first timed state. The layer
+then takes the record's state, with nothing run between. Past the raise is a state on Ready's
+default chain, or one off it, as a jump in Ready's head leaves, that is no shot's, not on Select's
+chain, and whose own chain comes to no `A_Raise`, `A_Lower` (`IsWeaponMoveState`) or Ready: a Select
+that jumps leaves a state like that too, and its raise is still to run Ready. A record of a weapon
+this client doesn't hold up yet runs none of Ready's entry (`ComputePsprEntryRuns`): the raise that
+follows runs it.
+
+The flash layer follows its records and takes its jumps the same way, after the weapon's, whose own
+actions set it. One a record says is over runs on to its end first, where its tics had run out.
 `ghost_PsprSpawn` runs a state's action only where `IsSpawnerState` holds and no special
 expression is owned, the pawn acting and the layer's owner owning it, as `P_SetPsprite` would.
+
+A remote player's weapon sounds don't double: the server sends none of `A_PlayWeaponSound`'s, which
+each client's own run of the weapon plays, and the actions whose sounds it does send
+(`A_PlaySound`, `A_FireBullets`) play none on a client for another player.
 
 ## Reading the report
 
@@ -728,7 +807,9 @@ The inputs whose effect waits at most for the next run, about a frame in a split
 - `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume`, `KeepSoundPitch`, `KeepModelText`,
   `TakeSectorSkybox`, `TakeDefaultSkybox`: kept loops, models and skybox planes, read only as a
   mirror is made, which takes a payload; a standing mirror takes the command's change itself.
-- `DeferUntilMirror`, `DeferUntilMirrorFor`: the queue `RunEarlyCalls` runs on the tic.
+- `DeferUntilMirror`, `DeferUntilMirrorFor`, `DeferUntilReady`: the queue `RunEarlyCalls` runs on the tic.
+- `ForgetPlayerWeapon`, `OnWeaponJump`: a player's weapon records and jumps, read only by their
+  think.
 - `MoverEvictForWaggle`, `MoverForgetResetCount`, `MoverForgetServerGate`, `MoverInReset`,
   `MoverInstallSinks`, `MoverLegacyStandsAside`, `MoverMadeByLegacy`, `MoverResetEnd`,
   `MoverSetResetCount`, `MoverSetServerGate`, `MoverSkipsMidtexY`, `MoverSkipsPlaneWrite`,
@@ -884,6 +965,8 @@ The frame and the lifecycle:
 - `GhostFrame`: a fill, above. `GhostFoldApplied`: the fold on the packet clock.
 - `GhostFillTaken`, `GhostPoseFrame` (`GhostPoseDrawnFn`, `GhostPoseWriteFn`): the frame's pose,
   above.
+- `ServerTellsFreeze`: whether this client's level takes its freeze from the server's records, at
+  level 3 with the mirrors on, which `APowerTimeFreezer` asks before it sets the flag.
 - `RegisterMirrorEffects`: every mirror carrying effects into the tic's effects registry, since
   a mirror never ticks and so never registers itself.
 - `GhostsFromNetwork`: turns mirroring on when snapshot traffic arrives, and off with every mirror
@@ -1150,11 +1233,18 @@ A mirror's range checks (`computation/mirrorcheck_compute.h`):
 - `ComputeMirrorTakesJump`: whether a jump is taken, always for an actor, and for a mirror only
   along a chain that lands.
 - `ComputePsprReach`: the tics a psprite layer takes to enter a state along its default chain, or
-  -1 where the chain ends, holds or runs past the budget. `ComputePsprVerdict`: a layer against its
-  record, same, behind, ahead or a jump, each reach bounded by the record's age capped at
-  `SNAP_PSPR_MAXAGE` (8) plus a tic, the shorter winning and a tie reading as ahead.
-  `ComputePsprEntryWalk`: the zero-tic states an entry label's chain passes to land on the record's
-  state, or -1.
+  -1 where the chain ends, holds or runs past the budget, `SNAP_PSPR_MAXAGE` (8) being the most
+  tics a layer is carried at once. `ComputePsprLanding`: the timed state a chain comes to rest in.
+  `ComputePsprStood`: the tics a player missed since its last think. `ComputePsprStay`: the tics a
+  state takes under `sv_fastweapons`, and `ComputePsprLeft` the thinks those last at double firing
+  speed. `ComputeEntriesMissed`: the entries a record's six bits count past the layer's own.
+  `ComputeJumpWithin`: whether a jump's number is one a record includes, round the wrap.
+  `ComputePsprLoops`: whether a layer stays on its state by itself. `ComputePsprReentered`: whether
+  a record on a layer's state says it was entered again. `ComputePsprEntryWalk`: the zero-tic
+  states an entry label's chain passes to land on the record's state, or -1. `ComputePsprRaised`:
+  whether a record ends a raise still going on here, by `ComputePsprOnChain`. `ComputePsprWaits`:
+  whether a layer waits for its record. `ComputePsprEntryRuns`: whether an entry's spawners run
+  before the weapon is held.
 - `ComputeWalkChain`: `WalkChain`'s walk ([capture.md](capture.md)) over any state key, exactly the
   elapsed tics on, with the skill's Fast and Slow scaling, its flags and `SNAP_WALK_MAX_STEPS`;
   `ComputeWalkTics` gives a state's tics as `AActor::GetTics` scales them, and `ComputeWalkFast`
@@ -1221,6 +1311,62 @@ The box planes (`computation/boxplane_compute.h`):
   read planes in, moved the whole map (a polyobject's move), or is older than the
   `SNAP_MOVED_GENS` (8) kept, which walks it again.
 
+A time freeze (`computation/freeze_compute.h`), over a `SnapFreezeHist`, `SNAP_FREEZE_TICS` (1024)
+tics' running counts of the frozen ones:
+- `ComputeFreezeReset`, `ComputeFreezeNote`: an empty history, and a tic noted as it runs, any
+  skipped since the last as that was.
+- `ComputeFreezeFrozen`, `ComputeFreezeCount`: whether a tic was frozen, and how many of a span
+  were; one past the newest is as that was, and one before the oldest not.
+- `ComputeFreezeMask`, `ComputeFreezeTake`: a record's 32 bits, and a client's history taking them
+  over what it held or guessed, in whatever order records come.
+- `ComputeFreezeSends`: whether a client's guess since the record it holds is wrong.
+- `ComputeFreezeWalk`, `ComputeFreezeStep`: whether the mirrors skip a tic their clock comes to, a
+  wrong guess paid back unless `SNAP_FREEZE_OWED` (64) tics went by unpaid, and whether a step skips
+  one.
+- `ComputeFreezeLeaves`: a state's end put back by the tics it was held.
+- `ComputeFreezeAgeMS`, `ComputeFreezeThawed`: the frozen part of an age in ms, and a span of tics
+  less its frozen ones, for the server's predictions.
+- `ComputeFreezeExempt`: whether an actor moves through a freeze, as `AActor::Tick` decides it.
+
+The tic drawn (`computation/drawntic_compute.h`), to which a server rewinds a level-3 client's
+shots. A `SnapPast` holds where a player stood at each of the last `SNAP_PAST_TICS` (64) snapshots,
+on the server as the wire rounds it (`PlayerPastAt`) and on a client as it came
+(`ClientPlayerPast`):
+- `ComputePastReset`, `ComputePastNote`: an empty history, and a tic's place, over an earlier note
+  of the same tic, whose landing stands.
+- `ComputePastAt`: the place at a tic in sixteenths (`SNAP_DRAWN_STEPS`), between two snapshots' as
+  the smoothing draws it; a teleport, or a step past its snap distance, is the later's at once.
+- `ComputeDrawnPlace`: the tic a shown place falls on along that path, within `SNAP_DRAWN_BACK`
+  (8) of the newest, and how far the player moved a tic, 0 for one who stood.
+- `ComputeDrawnFit`: the one tic a frame's moving players are taken as drawn on, that which puts
+  them the fewest units off in all, how far apart theirs were and the most units it puts any off.
+- `ComputeDrawnByte`, `ComputeDrawnBehind`: the byte a move command tells it in, one more than the
+  sixteenths back from the tic the command answers, 0 to `SNAP_DRAWN_MOST` (254), 15.9 tics. 0 tells
+  nothing. It is told from the echo alone, not from the tic's first fill: under jitter a later fill
+  of the tic draws players on snapshots one or two tics newer than the first's.
+- `ComputeDrawnTell`: what a command tells (`SnapDrawnTold`), the fit's byte for all, and by number
+  a byte of their own for each player whose history puts them off where they were drawn on that tic
+  by more than the byte rounds. One who stands is told apart only where they stopped, landed or came
+  into view after it.
+- `ComputeDrawnToldOf`, `ComputeDrawnOwn`: the byte that tells of a player, and how many have their
+  own.
+- `WriteDrawnTold`, `ReadDrawnTold`, `ComputeDrawnKeep`: the same on the wire, the frame's byte, a
+  count and two bytes a player after the first byte. A server reads every entry the count announces
+  and leaves out a number past the players, one it already has, the shooter's own and a byte that
+  tells nothing.
+- `ComputeOwnReset`, `ComputeOwnNote`, `ComputeOwnReach`: the shooter's own places before each of
+  their last `SNAP_OWN_PLACES` (3) commands (`SnapOwnPast`), which client and server note alike, by
+  command and not by tic, as commands may land two to a tic; and how far back they reach, 0 after a
+  teleport or a spawn, two tics (`SNAP_OWN_MOST`) at most.
+- `ComputeOwnByte`, `ComputeOwnTaken`: the byte a command tells of how long before it its last frame
+  was drawn, in sixteenths of a tic, and as a server takes it.
+- `ComputeOwnShift`: from the shooter's newest place to the one that frame showed them at.
+- `ComputeFrameBack`: the tics from a frame drawn partway through its tic to a command's start.
+- `ComputeDrawnTakes`: whether what a command tells is the server's to take, all of it over the last
+  one's, one with the last command's tic included.
+- `ComputeDrawnCount`, `ComputeDrawnCountTold`, `ComputeDrawnText`: what `fua_csnap_drawn` prints,
+  each command's fit and then what it tells, read back as the server reads it.
+
 The teleport (`computation/teleport_compute.h`):
 
 - `ComputeTeleportSends`: whether a move goes out as `SNAPEV_TELEPORT`, `P_Teleport`'s always and a
@@ -1259,6 +1405,13 @@ both.
 `fua_csnap_ghostinfo [n | class]` prints what the client holds for the nearest ghosts, or for every
 ghost of one class.
 
+`fua_csnap_drawn [reset]` prints how far behind the newest snapshot the last frame before each move
+command drew the players, and, where two or more moved, how far apart theirs were and the most units
+one value put any of them off: one who starts from rest is drawn from up to four tics back, where a
+steady runner is not. Then the move commands that told of one: how many players they told apart, on
+average and at the most, those with a tic past the byte's reach, and the most units any player stood
+off as told, as the server reads it.
+
 ## Rules that must hold
 
 - **A mirror never plays.** No action function runs on it except the spawners, synced `A_Jump`
@@ -1287,10 +1440,14 @@ ghost of one class.
 ## Engine hooks
 
 The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
-Twenty-one files call this header:
+Twenty-seven files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `GhostFillTaken` after its actor
   walk, `GhostPoseFrame` as its frame pose source, and `MirrorPlayerNum` in the sprite path for a
   player mirror's skin.
+- `p_pspr.cpp`: `TakeToldButtons` and `SettlePsprites` in `P_MovePsprites`, either side of the
+  layers' step, `RecordsFire` before its shots from Ready, `TakeToldJump` in `P_SetPsprite`
+  after a state's action and `NoteWeaponState` before it, and `NoteWeaponRaise` in
+  `P_BringUpWeapon`.
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
   `[Doruk-Aksoy]` line; `NetIDOf` in `world.quakes`, so a quake on a mirror lists its snapshot id;
   `StandingMirrorAt` in `state.actors` and `perf.counters`.
@@ -1304,6 +1461,10 @@ Twenty-one files call this header:
 - `features/acs-queries/acsqueries.cpp`: `MirrorStandsIn` in a query's match, and `MirrorCount` with
   `StandingMirrorAt` in `FindActorsOfClass`.
 - `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
+- `features/actor-refs/netrefs.cpp`: `MirrorForNetID` and `MirrorStandsIn` for the actor a net ref names,
+  `MirrorMayEnter` for whether it waits, and `NetIDOf` for `RefNetID`; `features/actor-refs/actorindex.cpp`
+  installs `SetMirrorIndex`, which `ghost_TakeCarried` calls with each id's carried actor index, so a
+  new or remade mirror holds it before its first client script.
 - `am_map.cpp`: `CountStandingMirrors` in `AM_drawKeys` and `fua_dev_automapkeys`, after their
   thinker walks.
 - `p_teleport.cpp`: `FirstStandingMirrorIn` in `SelectTeleDest`, after its walk of each tagged
@@ -1318,9 +1479,22 @@ Twenty-one files call this header:
   mirror's list from its property set (`MirrorLights`).
 - `features/acs-traces/acstraces.cpp`: `MirrorStandsIn` in `fua_LineTrace`'s decision and a rule
   tracer's, which pass only a mirror with a legacy copy.
+- `features/gamecopy/gamecopy.cpp`: `NoteShownFrame` and `NoteShownPlayer` in `NoteShownPlayers`,
+  which each frame's start hands the places it shows every player at, the local one too.
+- `cl_commands.cpp`: `DrawnTics` in each move command, the tics the last frame before it showed the
+  players on (`ghost_ListShown`; from the mirrors where no frame was drawn in `SNAP_DRAWN_BACK`
+  tics), back from the server tic the command answers, and how long before it that frame was, kept
+  with the command for its backups and written by `WriteDrawnTold`.
+- `sv_main.cpp`: `ReadDrawnTold` in `ClientMoveCommand`, and `ComputeDrawnTakes` in its `process`,
+  which keeps them beside the tic. `unlagged.cpp`: `ComputeDrawnToldOf` and `ComputeDrawnBehind` in
+  `UNLAGGED_DrawnTic`, which reads each player's tic from them; `ComputeOwnNote` and
+  `ComputeOwnShift`, by which a shot starts where the shooter's screen showed them; and
+  `RewindShownPlayers`, `RestoreShownPlayers`, `RewoundOffset` and `ToldOwnBack` around a client's
+  own trace, which so meets what the server's will.
 - `p_map.cpp`: `ClientShotHit` in `P_LineAttack`, which counts a client's own trace and hands
-  `fua_unlagged_report` the hit's snapshot id; `MissilePassesOwnCopy` in `PIT_CheckThing`'s
-  shooter test, only for a hidden copy.
+  `fua_unlagged_report` the hit's snapshot id, `DrawnPlayerActor`, by which the report places
+  the other players, and `ShownAtCommand`, where the last frame before the shot's command did;
+  `MissilePassesOwnCopy` in `PIT_CheckThing`'s shooter test, only for a hidden copy.
 - `cl_main.cpp`: `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
   network game and at a map change; `GhostsFromNetwork` when snapshot traffic starts and stops;
   `CosmeticEvents` for `SVC2_SNAPCOSMETIC`; `ResolveThroughMirror` in the client's actor lookup;
@@ -1330,8 +1504,10 @@ Twenty-one files call this header:
   `SVC2_FUASECTORSKYBOX`; `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume` and
   `KeepSoundPitch` in the `Execute` of those five sound commands, for an actor not found;
   `KeepModelText` in `FuaThingModelData`'s `Execute`, with `CLIENT_TakeModelText` beside it;
+  `ForgetPlayerWeapon` in `DisconnectPlayer`'s, and `OnWeaponJump` in `FuaPlayerWeaponJump`'s;
   `DeferUntilMirror` in the `Execute` of
-  `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
+  `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`, and `DeferUntilReady` in
+  `FuaACSScriptExecuteRefs`'s (features/actor-refs); `RespawnBehindMirror` for an item
   respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and
   `SpawnPuffNoNetID`.
 - `features/sticky/sticky.cpp`: `ActorForNetID` for a stuck actor's host, so a client keeps it on the
@@ -1350,6 +1526,8 @@ Twenty-one files call this header:
   in `client_predict_DoPrediction`.
 - `p_tick.cpp`: `CensusScope` around `DThinker::RunThinkers` and `P_RunEffects`, and
   `RunEarlyCalls` before the thinkers run.
+- `g_shared/a_artifacts.cpp`: `ServerTellsFreeze` before each change `APowerTimeFreezer` makes to
+  the level's flag.
 - `features/gameloop/loop.cpp`: `CensusScope` around `G_TickerPlaysim` and the per-tic `NetUpdate`.
 
 The mirror guards elsewhere -- no damage in `p_interaction.cpp`, no crushing in `p_map.cpp`, the
@@ -1380,9 +1558,9 @@ units every 4 tics, removes mid-glide and spawns again, straight missiles and a 
 before threaded clients that smooth every entity's steps, at LAN and 40 ms: no missile's, charge's
 or leave's mirror may be drawn still on a frame its pose moved. Its burst config holds a client's
 packets past a leaver's cycle and releases them at once, and every leave after it must go at its
-record; its shot config has the player fire a lane gun a shot a tic, in windows the shot log holds,
-through a target a script steps a tic at a time and removes on a step's tic, and no shot inside the
-target's hold may hit it.
+record; its shot configs, inline and on the game thread, have the player fire a lane gun a shot a
+tic, in windows the shot log holds, through a target a script steps once and removes a tic later,
+the smoothing still owing, and no shot inside the target's hold may hit it.
 The ten units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
@@ -1418,6 +1596,21 @@ The ten units are GoogleTest files under the 100% line gate:
   pose to (no steps, a step-up, past the last step, a slope, the centre's held past the box's),
   a window's reads and worst frame, a kept value that moves, a moved box kept then merged where it
   grows least, and a plane move meeting a trace's box only where it touches.
+- `computation/freeze_compute_test.cpp`: a history's gaps, its wrap and its start again a whole
+  length off; records rebuilding the server's in any order, over losses and copies; the sends at a
+  freeze's and a thaw's first tic; a walk two tics ahead ending where the server's does, and one
+  told of a freeze after it ended; a state's end, an age and a span over frozen tics; and the
+  exempt.
+- `computation/drawntic_compute_test.cpp`: a place at a tic, between two, over a missed snapshot,
+  past either end and through the wrap; a teleport and a far step landing; the tic a drawn place
+  falls on, for a runner, one standing, one starting and one just landed; a fill's one tic; the byte
+  at each end; a client's drawing told and rewound to within half a step; and who is told apart, a
+  starter beside a runner, and one who stopped, landed or came into view; and the shooter's own
+  place at each step back, one teleported, and the frame's byte at each end.
+- `drawntic_wire_nettest.cpp`: what a move command tells on the wire, a bad entry of each kind left
+  out with the rest in place, the most a count can say, and a packet cut off at each byte.
+- `weaponjump_wire_nettest.cpp`: a told jump's command, its bytes, every state a word can name and a
+  command cut short.
 - `computation/teleport_compute_test.cpp`: a teleport sending always, a script's move sending
   unless it continues a series, a position reaching the teleport on its tic, and a pair splitting
   only across it.
@@ -1437,11 +1630,14 @@ The ten units are GoogleTest files under the 100% line gate:
   not, where a gap's re-seed is, a seed into its death chain read as a hit, and the shadow verdict
   (each bucket's edges, and each verdict over a loop, a chain that ends, a state with no successor
   and the walk's last step). The psprite walks run over a weapon's layer graph: the reach through
-  zero-tic and held states, each verdict, the age's cap and a negative age, a loop's tie, and the
-  entry walk's landing. The appearance walk lands round a loop, ends, holds, hits its bound and
-  flags a random state; a Fast or Slow state walks its own tics where the skill leaves it, and its
-  scaled tics where not. The rotor's skips, before the sample and after it, the nothing-new
-  test, the packet pass's and the animation's each take every input's edge.
+  zero-tic and held states, the entry walk's landing, where a chain comes to rest, which states
+  loop on themselves, a stay entered again at each edge, a stay under `sv_fastweapons` and at double
+  speed, the entry count and a jump's number round their wraps, which records end a raise, which
+  layers wait for one, and which entries run on a weapon not held. The appearance walk
+  lands round a loop, ends, holds, hits its bound and flags a random state; a Fast or Slow state
+  walks its own tics where the skill leaves it, and its scaled tics where not. The rotor's skips,
+  before the sample and after it, the nothing-new test, the packet pass's and the animation's each
+  take every input's edge.
 - `computation/segtime_compute_test.cpp`: an empty mark's cost as its run's span over its marks,
   across a tick coarser than one, nothing for no marks or a span below 0; a part losing its marks'
   cost, never below 0.

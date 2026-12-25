@@ -14,6 +14,8 @@
 #include "features/hwrender/computation/spriteatlas_compute.h"   // [rc4l] ComputeAtlasUV, ComputeAtlasPieceEligible
 #include "features/hwrender/computation/dynlayout_compute.h"   // [rc4l] ComputeDynLayout
 #include "features/levelmesh/computation/modelgpu_compute.h"   // [Doruk-Aksoy] ComputeModelRecord, ComputeModelRef
+#include "features/levelmesh/flatmesh.h"   // [Doruk-Aksoy] LevelLifts, which moves a translucent piece's sort
+#include "features/levelmesh/computation/lift_compute.h"   // [Doruk-Aksoy] ComputeLiftedSortSpan
 #include "features/models/modelgeometry.h"   // [Doruk-Aksoy] FModelGeometry, where a GPU surface's geometry is held
 #include "features/hwrender/computation/flatplane_compute.h"   // [Doruk-Aksoy] flat model surfaces ordered as planes
 #include "features/hwshaders/computation/hwshader_compute.h"   // [Doruk-Aksoy] ComputeUserShaderOf
@@ -1101,13 +1103,16 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		// drawn again, over the whole world, in whatever the array had at its slot.
 		// [rc4l] Re-resolved first, as the opaque pass does, or a minimise dropped every translucent surface until the next upload.
 		if (b.count == 0 || BatchSRB(b) == NULL) continue;
-		const float dx = b.sortX - cx, dy = b.sortY - cy, dz = b.sortZ - cz;
+		// [Doruk-Aksoy] Sorted and layered where the shader draws it, for a piece its lift entry moved since it was baked.
+		float sortZ = b.sortZ, lo = b.minY, hi = b.maxY;
+		zx::levelmesh::ComputeLiftedSortSpan(zx::levelmesh::LevelLifts(), b.liftSlot, sortZ, lo, hi);
+		const float dx = b.sortX - cx, dy = b.sortY - cy, dz = sortZ - cz;
 		BlendDraw d;
 		d.dyn = false; d.atlas = false; d.first = b.first; d.count = b.count; d.who = -1; d.blend = b.blend;
 		d.translation = 0; d.pipeline = ComputeBatchPipeline(b.blend); d.user = b.userShader; d.material = b.material; d.srb = b.srb;
 		d.bias = false; d.red = false; d.hud = false;
-		d.cx = b.sortX; d.cy = b.sortY; d.cz = b.sortZ;
-		d.lo = b.minY; d.hi = b.maxY;   // [rc4l] SceneVertex y is height
+		d.cx = b.sortX; d.cy = b.sortY; d.cz = sortZ;
+		d.lo = lo; d.hi = hi;   // [rc4l] SceneVertex y is height
 		d.flatPlane = false; d.area = { b.minX, b.maxX, b.minZ, b.maxZ };
 		d.dist = dx*dx + dy*dy + dz*dz;
 		list.Push(d);

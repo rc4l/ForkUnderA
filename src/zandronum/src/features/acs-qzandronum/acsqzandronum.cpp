@@ -58,7 +58,8 @@ int GetNetworkState()
 int UnlaggedReconcile(AActor *actor)
 {
 	if (actor == NULL || !ComputeMayReconcile(zx::net::IsServer(),g_hold.active, UNLAGGED_IsReconciled())) return 0;
-	UNLAGGED_Reconcile(actor);
+	// [Kaori-Chani] The shooter stays, as a script spawns missiles from them while it holds this.
+	UNLAGGED_Reconcile(actor, false);
 	const bool rewound = UNLAGGED_IsReconciled();
 	if (rewound)
 	{

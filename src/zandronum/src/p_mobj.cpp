@@ -150,7 +150,8 @@
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] a DoomEdNums entry's noskillflags
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"   // [Doruk-Aksoy] FUA_EFFECT records, their stand-ins and their draws
-#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef, the index
+#include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] NoteNewBody
 #include <cstring>
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
@@ -615,9 +616,9 @@ void AActor::Serialize (FArchive &arc)
 	arc << DamageTypeReceived;
 	ArcClassField(arc, Cls().PainType);
 	ArcClassField(arc, Cls().DeathType);
-	arc	<< gravity
-		<< FastChaseStrafeCount
-		<< master
+	arc	<< gravity;
+	ArcExt(arc, this, &ZxActorExt::FastChaseStrafeCount);
+	arc << master
 		<< smokecounter
 		<< BlockingMobj
 		<< BlockingLine;
@@ -739,6 +740,8 @@ void AActor::Serialize (FArchive &arc)
 	zx::actormaterials::SerializeActor(arc, this);
 	// [Doruk-Aksoy] features/acs-handles: its handle slot, from 4533 on.
 	zx::acshandles::SerializeActor(arc, this);
+	// [Doruk-Aksoy] features/actor-refs: its index, from 4582 on.
+	zx::actorrefs::SerializeIndex(arc, this);
 	// [Doruk-Aksoy] features/acs-parity: its own APROP_FriendlySeeBlocks, from 4544 on.
 	if (SaveVersion >= 4544)
 		arc << fua_seeBlocks;
@@ -6277,6 +6280,9 @@ void AActor::Destroy ()
 	// [Doruk-Aksoy] features/acs-handles: its handles go stale.
 	zx::acshandles::ReleaseActor ( this );
 
+	// [Doruk-Aksoy] features/actor-refs: its index goes free.
+	zx::actorrefs::ReleaseIndex ( this );
+
 	// [RH] Destroy any inventory this actor is carrying
 	DestroyAllInventory ();
 
@@ -6395,6 +6401,8 @@ void P_TakeReservedNetID (AActor *body, int playernum)
 		g_ActorNetIDList.freeID ( body->NetID );
 	body->NetID = reserved;
 	g_ActorNetIDList.useID ( reserved, body );
+	// [Doruk-Aksoy] features/actor-refs: a new body, so a net ref to the last one no longer names this.
+	zx::actorrefs::NoteNewBody ( playernum );
 }
 
 APlayerPawn *P_SpawnPlayer (FPlayerStart *mthing, int playernum, int flags)
@@ -8658,7 +8666,8 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		do
 		{
 			an = angle + angdiff[i];
-			pitch = (angle_t)(P_AimLineAttack (source, an, linetargetrange, &linetarget, vrange));
+			pitch = (angle_t)(P_AimLineAttack (source, an, linetargetrange, &linetarget, vrange,
+				ALF_MISSILEAIM));
 	
 			if (source->player != NULL &&
 				!nofreeaim &&

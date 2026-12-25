@@ -48,10 +48,11 @@ struct Candidate
 {
 	int seg;
 	bool topTextured, bottomTextured;   // [rc4l] Process's own test, FMaterial::ValidateTexture
-	bool up, down;
-	long long upZ, downZ;
+	WallFiling files;
 };
 static std::vector<Candidate> g_candidates;
+static std::vector<int> g_filing;                    // [Doruk-Aksoy] the candidates that file a missing texture, in order
+static bool g_filingChanged = false;                 // [Doruk-Aksoy] one of them files something else since the last filing
 static std::vector<int> g_edgeSegs;                  // [rc4l] segs onto another sector, whose far heights a move changes
 static std::vector<int> g_candStart, g_candOrder;   // [rc4l] by sector, the candidates it fronts or backs (item i is candidate i / 2)
 static std::vector<int> g_edgeStart, g_edgeOrder;   // [rc4l] by sector, the edges it is the far side of
@@ -76,6 +77,8 @@ static void BuildStatic()
 	g_fillCount.Resize((unsigned)numsubsectors);
 	g_edgeSegs.clear();
 	g_candidates.clear();
+	g_filing.clear();
+	g_filingChanged = true;
 	g_candOfSeg.assign((size_t)numsegs, -1);
 	for (int i = 0; i < numsubsectors; i++)
 	{
@@ -138,6 +141,7 @@ static void RefreshEdge(int seg)
 // [rc4l] Whether GLWall::Process leaves a missing upper or lower on the candidate's wall as the heights stand, and at what height.
 static void Evaluate(Candidate &c)
 {
+	const WallFiling was = c.files;
 	const seg_t &sg = segs[c.seg];
 	const sector_t *front = sg.frontsector, *back = sg.backsector;
 	MissingTierInput in = {};
@@ -159,7 +163,7 @@ static void Evaluate(Candidate &c)
 
 	in.textured = c.topTextured;
 	in.sloped = Sloped(front->rc.ceilingplane) || Sloped(back->rc.ceilingplane);
-	c.up = ComputeMissingUpper(in, c.upZ);
+	c.files.up = ComputeMissingUpper(in, c.files.upZ);
 
 	// [rc4l] AddLowerMissingTexture leaves a transparent door's lowered floor and an FF_FIX 3D floor's deliberate gap alone.
 	const bool doorHack = back->transdoor && back->transdoorheight == back->rc.GetPlaneTexZ(sector_t::floor);
@@ -167,7 +171,10 @@ static void Evaluate(Candidate &c)
 		(back->e->rcXFloor.ffloors[0]->flags & (FF_FIX | FF_SEETHROUGH)) == FF_FIX;
 	in.textured = c.bottomTextured;
 	in.sloped = Sloped(front->rc.floorplane) || Sloped(back->rc.floorplane);
-	c.down = !doorHack && !fixHack && ComputeMissingLower(in, c.downZ);
+	c.files.down = !doorHack && !fixHack && ComputeMissingLower(in, c.files.downZ);
+	if (ComputeSameFiling(was, c.files)) return;
+	ComputeNoteFiling(g_filing, int(&c - &g_candidates[0]), c.files.up || c.files.down);
+	g_filingChanged = true;
 }
 
 // [rc4l] A side's segs with its new upper and lower textures, the edges the fill stops at and the candidates it files from.
@@ -234,35 +241,39 @@ static void Recompute(TArray<int> &changedSubs, const TArray<int> *moved, const 
 		if ((*sides)[i] >= 0 && (*sides)[i] < numsides) g_lastEvaluated += RefreshSide((*sides)[i]);
 	stage[0].Unclock();
 	stage[1].Clock();
-	ZX_ZONE("mesh/fills_recompute");   // [Doruk-Aksoy] filing, flooding and grouping, the whole level's
+	ZX_ZONE("mesh/fills_recompute");   // [Doruk-Aksoy] filing, flooding and grouping
+	// [Doruk-Aksoy] Walls that all file what they did leave the last filing standing, its heights with it.
+	const bool refile = !g_fillsKnown || g_filingChanged;
+	g_filingChanged = false;
 	std::vector<MissingEntry> up, down;
 	if (g_upOf.size() != (size_t)numsubsectors) { g_upOf.assign((size_t)numsubsectors, -1); g_downOf.assign((size_t)numsubsectors, -1); }
-	for (const Candidate &c : g_candidates)
+	for (size_t i = 0; refile && i < g_filing.size(); i++)
 	{
-		if (!c.up && !c.down) continue;
+		const Candidate &c = g_candidates[(size_t)g_filing[i]];
 		const seg_t &sg = segs[c.seg];
 		const int sub = int(sg.Subsector - subsectors);
-		if (c.up) ComputeFileMissing(up, g_upOf, true, sub, c.upZ, sg.backsector->sectornum);
-		if (c.down) ComputeFileMissing(down, g_downOf, false, sub, c.downZ, sg.backsector->sectornum);
+		if (c.files.up) ComputeFileMissing(up, g_upOf, true, sub, c.files.upZ, sg.backsector->sectornum);
+		if (c.files.down) ComputeFileMissing(down, g_downOf, false, sub, c.files.downZ, sg.backsector->sectornum);
 	}
 	// [Doruk-Aksoy] Only the slots this filing used go back to empty, not one a subsector of the level.
 	for (const MissingEntry &e : up) g_upOf[(size_t)e.sub] = -1;
 	for (const MissingEntry &e : down) g_downOf[(size_t)e.sub] = -1;
 	stage[1].Unclock();
 	// [Doruk-Aksoy] The same filing, each edge the floods read coming out as it did, floods the same, so the planes stand as they are and their heights follow their models.
-	if (!rebuild && moved != NULL && g_fillsKnown && ComputeSameFloods(true, g_lastUp, up, g_checksUp, &g_fillSegs[0], (int)g_fillSegs.Size()) &&
-		ComputeSameFloods(false, g_lastDown, down, g_checksDown, &g_fillSegs[0], (int)g_fillSegs.Size()))
+	const bool same = !rebuild && moved != NULL && g_fillsKnown &&
+		ComputeSameFloods(true, g_lastUp, refile ? up : g_lastUp, g_checksUp, &g_fillSegs[0], (int)g_fillSegs.Size()) &&
+		ComputeSameFloods(false, g_lastDown, refile ? down : g_lastDown, g_checksDown, &g_fillSegs[0], (int)g_fillSegs.Size());
+	if (refile) { g_lastUp.swap(up); g_lastDown.swap(down); }
+	g_lastEntries = (int)(g_lastUp.size() + g_lastDown.size());
+	if (same)
 	{
 		ZX_COUNT("mesh/fills_kept", "recomputes", 1);
-		g_lastEntries = (int)(up.size() + down.size());
 		return;
 	}
 	stage[2].Clock();
-	ZX_COUNT("mesh/fill_entries", "entries", up.size() + down.size());
-	std::vector<FakePlane> planes = ComputeFakePlanes(true, up, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors, &g_checksUp);
-	const std::vector<FakePlane> lower = ComputeFakePlanes(false, down, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors, &g_checksDown);
-	g_lastUp.swap(up);
-	g_lastDown.swap(down);
+	ZX_COUNT("mesh/fill_entries", "entries", g_lastEntries);
+	std::vector<FakePlane> planes = ComputeFakePlanes(true, g_lastUp, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors, &g_checksUp);
+	const std::vector<FakePlane> lower = ComputeFakePlanes(false, g_lastDown, &g_fillSegs[0], &g_fillFirst[0], &g_fillCount[0], numsubsectors, &g_checksDown);
 	g_fillsKnown = true;
 	planes.insert(planes.end(), lower.begin(), lower.end());
 	stage[2].Unclock();
@@ -282,7 +293,6 @@ static void Recompute(TArray<int> &changedSubs, const TArray<int> *moved, const 
 	for (size_t i = 0; i < byModel.size(); i++) g_modelSubs[i] = byModel[i].sub;
 	stage[3].Unclock();
 	for (int i = 0; i < 4; i++) g_stageMs[i] = stage[i].TimeMS();
-	g_lastEntries = (int)(g_lastUp.size() + g_lastDown.size());
 }
 
 void RecomputeAllFakePlanes(TArray<int> &changedSubs) { Recompute(changedSubs, NULL, NULL); }

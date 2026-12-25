@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { carriedSettings, ccacheEnv, initialCacheScript, isNinja, keptBesideEngine, mainCheckout, msvcEnv, ninjaConfigureArgs, ninjaEnv, parseCMakeCache, parseEnvBlock, parseSettings, pickCcache, pickSeed, pickVisualStudio, pkgConfigPath, readCMakeCache } from "../src/ninjabuild.mjs";
+import { carriedSettings, ccacheEnv, initialCacheScript, isNinja, keptBesideEngine, mainCheckout, missingSubmodules, msvcEnv, ninjaConfigureArgs, ninjaEnv, parseCMakeCache, parseEnvBlock, parseSettings, pickCcache, pickSeed, pickVisualStudio, pkgConfigPath, prepareWorktree, readCMakeCache } from "../src/ninjabuild.mjs";
 import { buildErrors, compile, configureWith, needsNinjaSwitch } from "../src/shot.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 
@@ -88,6 +88,10 @@ test("the compiler's environment is asked for with a short PATH and goes ahead o
 
 test("Visual Studio is the first 2022 edition with a C++ compiler", () => {
   assert.match(slash(pickVisualStudio({ ProgramFiles: "C:/PF" }, (f) => slash(f).includes("/BuildTools/"))), /^C:\/PF\/.*2022\/BuildTools$/);
+  const roots = { ProgramFiles: "C:/PF", "ProgramFiles(x86)": "C:/PF86" };
+  assert.match(slash(pickVisualStudio(roots, (f) => slash(f).startsWith("C:/PF86/"))), /^C:\/PF86\/.*2022\/Community$/);
+  assert.match(slash(pickVisualStudio(roots, () => true)), /^C:\/PF\//, "Program Files first when both hold one");
+  assert.match(slash(pickVisualStudio({}, (f) => slash(f).includes("(x86)/") && slash(f).includes("/BuildTools/"))), /^C:\/Program Files \(x86\)\/.*2022\/BuildTools$/);
   assert.equal(pickVisualStudio({}, () => false), null);
 });
 
@@ -142,4 +146,19 @@ test("--set gives cmake its options, in the build's own environment", () => {
   assert.deepEqual(calls, [[["-DA=1", path.join("R", "build-win")], { E: "1" }]]);
   assert.throws(() => configureWith("cmake", "R", "build-win", [], (m) => said.push(m), {}, run(1)), /configuring build-win again failed/);
   assert.deepEqual(said, ["CMake Error: nope"]);
+});
+
+test("a new worktree gets its submodules and a copy of the seed's dxsdk, and one that has them is left alone", () => {
+  const gitmodules = "[submodule \"a\"]\n\tpath = deps/a\n\turl = x\n[submodule \"b\"]\n\tpath = deps/b\n";
+  assert.deepEqual(missingSubmodules("R", { gitmodules, exists: (f) => slash(f) === "R/deps/a/CMakeLists.txt" }), ["deps/b"]);
+  assert.deepEqual(missingSubmodules(tempDir("fuactl-nomodules-")), []);
+  const ran = [], copied = [], said = [];
+  const deps = (over = {}) => ({ run: (cmd, args) => { ran.push(args); return { status: 0 }; }, missing: () => ["deps/b"], exists: (f) => slash(f) === "S/dxsdk", copy: (a, b) => copied.push([slash(a), slash(b)]), ...over });
+  prepareWorktree("R", "S", (m) => said.push(m), deps());
+  assert.deepEqual(ran, [["-C", "R", "submodule", "update", "--init", "--recursive"]]);
+  assert.deepEqual(copied, [["S/dxsdk", "R/dxsdk"]]);
+  assert.equal(said.length, 2);
+  prepareWorktree("R", "S", assert.fail, deps({ missing: () => [], exists: () => true, run: assert.fail, copy: assert.fail }));
+  prepareWorktree("R", null, assert.fail, deps({ missing: () => [], copy: assert.fail }));
+  assert.throws(() => prepareWorktree("R", "S", () => {}, deps({ run: () => ({ status: 1, stderr: "x\nfatal: no network\n" }) })), /fatal: no network/);
 });

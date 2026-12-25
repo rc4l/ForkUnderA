@@ -50,6 +50,7 @@ static SnapGhostSample sampletest_Record(int tic, unsigned int ms, SDWORD x, SDW
 	s.posMS = ms;
 	s.posTic = tic;
 	s.appearTic = tic;
+	s.appearToldTic = tic;
 	return s;
 }
 
@@ -175,6 +176,7 @@ static void sampletest_Held(SnapGhostSample* h, SnapSampleGhost& g)
 	h[0] = sampletest_Record(100, 1000, 10, 20, 30, 0, 0, 0, 0);
 	h[1] = sampletest_Record(104, 1100, 10, 20, 30, 0, 0, 0, 0);
 	h[1].appearTic = 101;
+	h[1].appearToldTic = 102;
 	g = sampletest_Ghost(h, 1, 2);
 	g.enterMS = 1200;
 }
@@ -195,6 +197,7 @@ TEST(SnapshotSample, ABsentBeforeItsEnterButItsAgesAreStamped)
 	EXPECT_EQ(50u, p.arrivalAgeMS);
 	EXPECT_EQ(6, p.ageTics);
 	EXPECT_EQ(11, p.appearAgeTics);
+	EXPECT_EQ(10, p.appearToldTics);
 	EXPECT_EQ(104, p.serverTic);
 	EXPECT_EQ(4, p.posGapTics);
 	EXPECT_EQ(5u, p.eventSeq);

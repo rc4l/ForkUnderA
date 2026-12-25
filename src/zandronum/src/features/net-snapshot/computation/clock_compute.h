@@ -132,6 +132,14 @@ unsigned int ComputeEventAgeBucket(int age);
 // enter that began its id's occupancy is, by signed difference.
 bool ComputeEventBeforeOccupant(int date, int occupantTic);
 
+// [Kaori-Chani] The game tics whose frames came, bit k for `newest` less k, with `tic`'s taken,
+// which becomes the newest where it is later.
+unsigned long long ComputeHeardTics(unsigned long long heard, int newest, int tic);
+
+// [Kaori-Chani] Whether a tic's frame came, one past the 64 kept or later than the newest counting
+// as heard, so only a frame known missing isn't.
+bool ComputeWasHeard(unsigned long long heard, int newest, int tic);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_CLOCK_COMPUTE_H__

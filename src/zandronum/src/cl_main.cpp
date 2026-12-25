@@ -101,6 +101,7 @@
 #include "m_argv.h"
 #include "m_cheat.h"
 #include "cl_main.h"
+#include "unlagged.h"	// [Kaori-Chani] UNLAGGED_ForgetOwnPast
 #include "features/identity/zx_identitynet.h"
 #include "p_effect.h"
 #include "p_terrain.h"
@@ -198,6 +199,8 @@
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
+#include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] TakeNetRefs, TakePlayerBody
+#include "features/actor-refs/computation/netrefs_compute.h"	// [Doruk-Aksoy] ComputeNetRefsFromWire, ComputeLineFromWire
 #include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
 #include "features/wadreload/zx_wadreload.h"   // [Doruk-Aksoy] a typed connect restarts to leave the stock extras behind
 
@@ -2586,7 +2589,7 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 						CLIENT_PrintWarning( "SETFASTCHASESTRAFECOUNT: Couldn't find thing: %u\n", netID );
 						break;
 					}
-					pActor->FastChaseStrafeCount = lStrafeCount;
+					pActor->SetExt(&ZxActorExt::FastChaseStrafeCount, lStrafeCount);
 				}
 				break;
 
@@ -3481,6 +3484,8 @@ void CLIENT_AdjustPredictionToServerSideConsolePlayerMove( fixed_t X, fixed_t Y,
 {
 	CLIENT_PREDICT_SetPosition( X, Y, Z );
 	CLIENT_PREDICT_PlayerTeleported( );
+	// [Kaori-Chani] A spawn, a teleport or a script's move: no shot starts from before it.
+	UNLAGGED_ForgetOwnPast( &players[consoleplayer] );
 }
 
 //*****************************************************************************
@@ -5485,6 +5490,9 @@ void ServerCommands::DisconnectPlayer::Execute()
 
 	playeringame[playerIndex] = false;
 
+	// [Kaori-Chani] The slot's next player holds none of this one's buttons.
+	zx::netsnapshot::ForgetPlayerWeapon( playerIndex );
+
 	// [AK] Clear all the saved chat messages this player said.
 	CHAT_ClearChatMessages( playerIndex );
 
@@ -6577,6 +6585,17 @@ void ServerCommands::SetPlayerPSpriteDeh::Execute()
 		return;
 	}
 	P_SetPsprite( player, position == 1 ? ps_flash : ps_weapon, state );
+}
+
+//*****************************************************************************
+//
+// [Kaori-Chani] A jump of a player's weapon or flash, which waits for the record that includes it.
+void ServerCommands::FuaPlayerWeaponJump::Execute()
+{
+	if ( gamestate == GS_LEVEL )
+		zx::netsnapshot::OnWeaponJump( player, position == 1 ? ps_flash : ps_weapon, weapon,
+			static_cast<WORD>( fromState ), static_cast<WORD>( toState ),
+			static_cast<BYTE>( number ));
 }
 
 //*****************************************************************************
@@ -8185,14 +8204,9 @@ void ServerCommands::SetSideFlags::Execute()
 
 //*****************************************************************************
 //
-void ServerCommands::ACSScriptExecute::Execute()
+// [Doruk-Aksoy] The start ACSScriptExecute and FuaACSScriptExecuteRefs share, named in its warning by `command`.
+static void client_StartSentScript( AActor *activator, int netid, int levelnum, int lineid, int *args, bool backSide, bool always, const char *command )
 {
-	// [Kaori-Chani] features/net-snapshot: an activator whose mirror hasn't entered yet is waited
-	// for, and this runs again with it.
-	if ( zx::netsnapshot::DeferUntilMirror( [copy = *this]( AActor *pActor ) mutable
-		{ copy.SetActivator( pActor ); copy.Execute( ); } ))
-		return;
-
 	// [TP] Resolve the script netid into a script number
 	int scriptNum = NETWORK_ACSScriptFromNetID( netid );
 
@@ -8209,7 +8223,7 @@ void ServerCommands::ACSScriptExecute::Execute()
 	}
 	else
 	{
-		CLIENT_PrintWarning( "client_ACSScriptExecute: Couldn't find map by levelnum: %d\n", levelnum );
+		CLIENT_PrintWarning( "client_%s: Couldn't find map by levelnum: %d\n", command, levelnum );
 		return;
 	}
 
@@ -8221,8 +8235,47 @@ void ServerCommands::ACSScriptExecute::Execute()
 		line = &lines[lineid];
 	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
-	int args[4] = { arg0, arg1, arg2, arg3 };
 	P_StartScript( activator, line, scriptNum, mapname, args, 4, ( backSide ? ACS_BACKSIDE : 0 ) | ( always ? ACS_ALWAYS : 0 ) );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::ACSScriptExecute::Execute()
+{
+	// [Kaori-Chani] features/net-snapshot: an activator whose mirror hasn't entered yet is waited
+	// for, and this runs again with it.
+	if ( zx::netsnapshot::DeferUntilMirror( [copy = *this]( AActor *pActor ) mutable
+		{ copy.SetActivator( pActor ); copy.Execute( ); } ))
+		return;
+
+	int args[4] = { arg0, arg1, arg2, arg3 };
+	client_StartSentScript( activator, netid, levelnum, lineid, args, backSide, always, "ACSScriptExecute" );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaACSScriptExecuteRefs::Execute()
+{
+	// [Doruk-Aksoy] features/actor-refs: as ACSScriptExecute, waiting too for a ref argument's mirror yet to enter.
+	const int mask = zx::actorrefs::ComputeRefMaskOf( ref0, ref1, ref2, ref3 );
+	const int fields[4] = { arg0, arg1, arg2, arg3 };
+	const int gens[4] = { gen0, gen1, gen2, gen3 };
+	int sent[4];
+	zx::actorrefs::ComputeNetRefsFromWire( fields, gens, mask, sent );
+	if ( zx::netsnapshot::DeferUntilReady( activator, [sent, mask]( ) { return zx::actorrefs::NetRefsReady( sent, mask ); },
+		[copy = *this]( AActor *pActor ) mutable { copy.SetActivator( pActor ); copy.Execute( ); } ))
+		return;
+
+	int args[4];
+	zx::actorrefs::TakeNetRefs( sent, mask, args );
+	client_StartSentScript( activator, netid, 0, zx::actorrefs::ComputeLineFromWire( line ), args, backSide, true, "FuaACSScriptExecuteRefs" );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaPlayerBody::Execute()
+{
+	zx::actorrefs::TakePlayerBody( player, generation );
 }
 
 //*****************************************************************************

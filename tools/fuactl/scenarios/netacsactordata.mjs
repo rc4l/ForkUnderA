@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] ACS actor data on a netgame (features/acs-handles): exit 0 when acsactordata's first step, run as CLIENTSIDE copies on the player's client and an
 // observer and then on the server, gives each machine a store of its own, a value only the server sets never reaches a client or a late joiner, and a barrel the
 // server removes takes each client's values on it along; and DECORATE's writes land on the server for a plain actor's state, on its client for a
-// client-side-only actor and on both for the player's own weapon.
+// client-side-only actor and on every machine for a player's weapon, as each runs it.
 //
 // usage:  node scenarios/netacsactordata.mjs
 import { PCD, SCRIPT } from "../src/acs.mjs";

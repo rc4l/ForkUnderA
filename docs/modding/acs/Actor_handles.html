@@ -84,6 +84,51 @@ functions and compare, and it stays tied to that actor for the actor's whole lif
 <td><code>fua_ActivatorRef()</code></td>
 <td>the activator's handle, or 0 for none; zt-bcc's <code>ActivatorRef()</code> is the same without the function call</td>
 </tr>
+<tr>
+<td>24146</td>
+<td><code>fua_IsRef(int value)</code></td>
+<td>whether a value is a reference rather than a TID; zt-bcc&#39;s <code>zcommon.h</code> makes it a compare with no call</td>
+</tr>
+<tr>
+<td>24147</td>
+<td><code>fua_LastSpawned([int i])</code></td>
+<td>the reference of an actor the script&#39;s last spawning call made, the last by default; see <a href="#spawning-with-references">Spawning with references</a></td>
+</tr>
+<tr>
+<td>24148</td>
+<td><code>fua_LastSpawnedCount()</code></td>
+<td>how many actors that call made, up to 64</td>
+</tr>
+<tr>
+<td>24154</td>
+<td><code>fua_SetActorIndex(int ref, int n)</code></td>
+<td>gives the actor index <code>n</code>, taking it from its holder; 0 clears; see <a href="#the-actor-index">The actor index</a></td>
+</tr>
+<tr>
+<td>24155</td>
+<td><code>fua_ActorIndex(int ref)</code></td>
+<td>the actor&#39;s index, 0 for none; zt-bcc&#39;s <code>ActorIndex(ref)</code> is the same without the function call</td>
+</tr>
+<tr>
+<td>24156</td>
+<td><code>fua_ActorByIndex(int n)</code></td>
+<td>the reference of the actor holding index <code>n</code> on this machine, or 0</td>
+</tr>
+<tr>
+<td>24157</td>
+<td><code>fua_NamedExecuteRefs(str script, int refmask, int a1, int a2, int a3, int a4)</code></td>
+<td>starts the script as <code>ACS_NamedExecuteAlways</code> would, each argument whose <code>refmask</code> bit is set a reference that reaches each client as its own; see <a href="#references-across-machines">References across machines</a></td>
+</tr>
+<tr>
+<td>24158</td>
+<td><code>fua_RefNetID(int ref)</code></td>
+<td>the actor&#39;s net reference, the same number on the server and every client, or 0 for none or a client-side actor</td>
+</tr>
+<tr>
+<td>24159</td>
+<td><code>fua_NetIDRef(int netref)</code></td>
+<td>this machine&#39;s reference for a net reference or a <code>GetNetID</code> number, or 0 when it does not hold the actor</td>
+</tr>
 </tbody>
 </table>
 <h2 id="usage">Usage</h2>
@@ -145,12 +190,59 @@ thing there with a TID outside -32768 to 32767 loads with another.</li>
 <li><strong><code>ActivatorRef()</code> is as cheap as <code>ActivatorTID()</code></strong> under zt-bcc's <code>-target fua</code>, which writes it
 as an instruction of its own. <code>fua_ActivatorRef()</code> pays a function call.</li>
 </ul>
+<h2 id="spawning-with-references">Spawning with references</h2>
+<p>A script reaches what it spawns without a TID. Give <code>FUA_NEWREF</code> as the new TID and a spawn that returns a count
+returns the spawned actor's reference instead (0 when nothing spawned), and the actor gets no TID:</p>
+<pre><code>int orb = SpawnForced( &quot;WinterOrb&quot;, x, y, z, FUA_NEWREF, 0 );
+if ( !orb )
+   terminate;
+SetActorProperty( orb, APROP_Alpha, 0.5 );
+</code></pre>
+<ul>
+<li><strong><code>FUA_NEWREF</code> works with</strong> <code>Spawn</code>, <code>SpawnForced</code>, <code>SpawnSpot</code>, <code>SpawnSpotForced</code>,
+<code>SpawnSpotFacing</code>, <code>SpawnSpotFacingForced</code>, <code>Thing_Spawn</code>, <code>Thing_SpawnNoFog</code> and
+<code>Thing_SpawnFacing</code>. A spot function spawning at several spots returns the last one's reference.</li>
+<li><strong><code>fua_LastSpawned( [i] )</code></strong> gives the reference of an actor the script's last spawning call made, for calls
+that return something else or nothing: <code>SpawnProjectile</code>, <code>Thing_Projectile</code> and its kin, <code>LineAttack</code>'s puff,
+<code>fua_SpawnIntercept</code>, and every function above. <code>i</code> counts from 0, the last one by default; <code>fua_LastSpawnedCount()</code>
+says how many there were, up to 64. A spawn that is gone reads 0.</li>
+<li>The list is the script's own. It lasts across a <code>Delay</code>, is kept in saves, and the script's next spawning call
+starts a new one, even when that call spawns nothing.</li>
+<li><strong>Online,</strong> an effect the server spawns is sent to clients as an event, and clients make their own copy. Taking its
+reference (<code>FUA_NEWREF</code>, or <code>fua_LastSpawned</code> on the tic it spawned) makes it a networked actor instead, as giving it a TID
+does, so later changes to it reach every client. Read <code>fua_LastSpawned</code> on the same tic: a later read can find the
+server's copy already gone.</li>
+</ul>
+<h2 id="the-actor-index">The actor index</h2>
+<p>An actor can carry one number of the script&#39;s choosing, its index, from 1 to 1048575. It suits a table kept per monster:
+where a script gave monsters TIDs from a range and read <code>MonsterData[tid - FIRST_TID]</code>, it gives them indices and
+reads <code>MonsterData[ActorIndex( ref )]</code>, and the TIDs stay free for the map&#39;s own scripts.</p>
+<pre><code>int monster = SpawnSpotForced( &quot;ZombieMan&quot;, spot, FUA_NEWREF, 0 );
+fua_SetActorIndex( monster, slot );
+// later, from the monster's own script:
+int mid = ActorIndex( 0 );
+MonsterHealth[mid] += 10;
+</code></pre>
+<ul>
+<li><strong>One holder each.</strong> Giving an index to an actor takes it from the actor that held it, whose index becomes 0.
+<code>fua_SetActorIndex( ref, 0 )</code> clears it. An index past 1048575, or below 0, is refused, with one console warning a map.</li>
+<li><strong><code>ActorIndex( ref )</code></strong> reads it, 0 for none; the reference or TID 0 is the activator. zt-bcc writes it as one
+instruction under <code>-target fua</code>, as cheap as <code>ActivatorTID()</code>; ACC and other targets call <code>fua_ActorIndex</code>.</li>
+<li><strong><code>fua_ActorByIndex( n )</code></strong> gives the reference of the actor holding <code>n</code>, 0 for none.</li>
+<li><strong><code>FQ_INDEX, lo, hi</code></strong> is a <a href="Actor_queries.html">query filter</a> keeping actors whose index lies in
+<code>lo..hi</code>, or is <code>lo</code> when <code>hi</code> is left out. A trace rule takes it too.</li>
+<li>The index belongs to the actor: savegames keep it, a hub map keeps it with its actors, a player&#39;s goes with them to the next map,
+and it goes free when the actor is removed. Each map has its own holders.</li>
+<li>A client indexes only its own client-side actors. One the server sends is refused, with one warning a map.</li>
+</ul>
 <h2 id="how-to-use-handles-in-clientside-scripts">How to use handles in clientside scripts</h2>
 <p>Each machine keeps its own handles. The server's scripts get handles from the server, and a
 <code>CLIENTSIDE</code> script on a client gets handles from that client. A handle is a number from its own
-machine's table. Pass one from a server script to a <code>CLIENTSIDE</code> one, with <code>ACS_NamedExecuteAlways</code> or
-any other call, and on the client it names nothing, or a different actor. Never send one across.</p>
-<p>A client knows an actor only once the server names it, the same as with a TID. Send the actor's net
+machine's table. Pass one from a server script to a <code>CLIENTSIDE</code> one with <code>ACS_NamedExecuteAlways</code> or
+any other call but <code>fua_NamedExecuteRefs</code>, and on the client it names nothing, or a different actor.</p>
+<p>A client knows an actor only once the server names it, the same as with a TID. Start the clientside script with
+<code>fua_NamedExecuteRefs</code>, and each reference argument reaches each client as that client&#39;s own reference
+(see <a href="#references-across-machines">References across machines</a>). Without it, send the actor&#39;s net
 ID, which the server and its clients share, and let the client take its own handle:</p>
 <pre><code>// On the server: name a barrel to every client.
 script &quot;MarkBarrel&quot; ( int tid )
@@ -171,6 +263,41 @@ script 2 ( int netid ) clientside
 <li>A player who joins later builds their own table; run the clientside script again for them.</li>
 <li>An actor that exists only on a client (a clientside effect) has no net ID, but a clientside script
 that can reach it by TID or as its activator takes a handle to it directly.</li>
+</ul>
+<h2 id="references-across-machines">References across machines</h2>
+<p>A reference names an actor on one machine. <code>fua_NamedExecuteRefs</code> starts a script the way
+<code>ACS_NamedExecuteAlways( script, 0, a1, a2, a3, a4 )</code> does, and the arguments whose bit is set in
+<code>refmask</code> (bit 0 for <code>a1</code>) are references: a <code>CLIENTSIDE</code> script started on the server
+receives, on each client, that client&#39;s own reference to the same actor, or 0 where the client does not hold it.</p>
+<pre><code>// On the server: the status look for a monster, on every client.
+fua_NamedExecuteRefs( &quot;StatusLook&quot;, 1, monster, look, 0, 0 );
+
+script &quot;StatusLook&quot; ( int monster, int look ) clientside
+{
+   if ( !monster )
+      terminate;
+   SetActivator( monster );
+   // ...
+}
+</code></pre>
+<ul>
+<li>An argument whose bit is set but which is no reference (a TID, a number) goes as it is. A started script that runs on the
+same machine, any script in single player or one that is not <code>CLIENTSIDE</code>, gets the arguments unchanged.</li>
+<li>A client gets 0 for an actor it does not hold: one with no net ID (<code>+SERVERSIDEONLY</code>), one already gone, and with
+<code>fua_snap_nolegacy 3</code> one the server is not sending that client. An actor whose arrival is still on its way is waited
+for, up to a second, as a script&#39;s activator is, by a script with no activator too. If the wait runs out, the script
+runs with its activator and 0 for each reference still missing. A reference to a player, the client&#39;s own or the one a
+spectator watches, always arrives.</li>
+<li>An effect the server sends as an event (see <a href="#spawning-with-references">Spawning with references</a>) becomes a
+networked actor when its reference is sent, even on the tic it spawned. Its arrival is waited for only with
+<code>fua_snap_nolegacy 3</code>; below that, a reference sent on that tic can reach a client as 0.</li>
+<li><strong><code>fua_RefNetID( ref )</code></strong> gives the actor&#39;s net reference, which holds its net ID and a
+generation that tells this occupant of the ID from a later one. Treat the number as opaque: its layout may change
+as net IDs grow, so pass it on whole and never take bits out of it. <strong><code>fua_NetIDRef( netref )</code></strong>
+turns one back into this machine&#39;s reference, 0 once that occupant is gone, never another actor that took its ID.
+It also takes a bare <code>GetNetID</code> number, which has no generation to check. Neither touches the activator.</li>
+<li>A reference to a player&#39;s body stays with that body: after a respawn it names the corpse, or 0, on every machine,
+never the new body. Take a fresh <code>ActivatorRef()</code>, or use <code>PlayerNumber()</code>, for the player.</li>
 </ul>
 <h2 id="examples">Examples</h2>
 <p>Each example is a whole library: compile it with zt-bcc, add it to <code>LOADACS</code> and run its scripts with
@@ -291,7 +418,7 @@ it's a player's pawn or the map is in the same hub.</li>
 <h2 id="online">Online</h2>
 <ul>
 <li><strong>Each machine has its own handles.</strong> A number from the server names nothing on a client, or a different
-actor, so send the actor's net id and let the clientside script take its own handle, as above.</li>
+actor, so start the clientside script with <code>fua_NamedExecuteRefs</code>, or send the actor's net id and let it take its own handle, as above.</li>
 <li><strong>A client's handle follows the server.</strong> When the server removes an actor, every client's handle to it
 goes stale too, once the removal reaches it.</li>
 <li><strong>A player who joins later</strong> builds their own handles: run the clientside script again for them, such as
@@ -303,7 +430,7 @@ from an <code>ENTER</code> script.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Monster_moves.html"><span>Previous</span>Monster moves in ACS</a><a class="pn next" href="../acs/Actor_fields.html"><span>Next</span>Actor fields by name in ACS</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Actor_handles.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#actor-references">Actor references</a></li><li class="l2"><a href="#how-to-use-handles-in-clientside-scripts">How to use handles in clientside scripts</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#actor-references">Actor references</a></li><li class="l2"><a href="#spawning-with-references">Spawning with references</a></li><li class="l2"><a href="#the-actor-index">The actor index</a></li><li class="l2"><a href="#how-to-use-handles-in-clientside-scripts">How to use handles in clientside scripts</a></li><li class="l2"><a href="#references-across-machines">References across machines</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

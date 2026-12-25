@@ -49,9 +49,10 @@ TEST( SnapshotDirtyClassCensus, GroupsAreNamedInTheTallyOrder )
 {
 	EXPECT_STREQ( "pos", ComputeDirtyGroupName( 0 ) );
 	EXPECT_STREQ( "appear", ComputeDirtyGroupName( 4 ) );
-	EXPECT_STREQ( "floorclip", ComputeDirtyGroupName( SNAPDC_GROUPS - 4 ) );
-	EXPECT_STREQ( "target", ComputeDirtyGroupName( SNAPDC_GROUPS - 3 ) );
-	EXPECT_STREQ( "fade", ComputeDirtyGroupName( SNAPDC_GROUPS - 2 ) );
+	EXPECT_STREQ( "floorclip", ComputeDirtyGroupName( SNAPDC_GROUPS - 5 ) );
+	EXPECT_STREQ( "target", ComputeDirtyGroupName( SNAPDC_GROUPS - 4 ) );
+	EXPECT_STREQ( "fade", ComputeDirtyGroupName( SNAPDC_GROUPS - 3 ) );
+	EXPECT_STREQ( "fuaindex", ComputeDirtyGroupName( SNAPDC_GROUPS - 2 ) );
 	EXPECT_STREQ( "synckeys", ComputeDirtyGroupName( SNAPDC_GROUPS - 1 ) );
 	EXPECT_STREQ( "?", ComputeDirtyGroupName( -1 ) );
 	EXPECT_STREQ( "?", ComputeDirtyGroupName( SNAPDC_GROUPS ) );

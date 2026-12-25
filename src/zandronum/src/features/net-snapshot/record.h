@@ -36,9 +36,14 @@ namespace zx { namespace netsnapshot {
 // on, theirs less 16, v20's v36's, v15-v19's v35's, and older ones v28's.
 inline unsigned int CsnapStreamVersion(unsigned int csnapVersion)
 {
-	// [Doruk-Aksoy] v32 to v34 are phase 6a's and features/actor-refs', and no v47 build wrote them.
 	if (csnapVersion >= 35)
 		return 51u;
+	if (csnapVersion >= 34)
+		return 50u;
+	if (csnapVersion >= 33)
+		return 49u;
+	if (csnapVersion >= 32)
+		return 48u;
 	if (csnapVersion >= 31)
 		return 47u;
 	if (csnapVersion >= 30)

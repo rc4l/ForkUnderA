@@ -1185,8 +1185,165 @@ TEST(SnapshotFormat, GroupBitNamesEveryGroupOnce)
 		all |= GroupBit(g);
 	}
 	EXPECT_EQ((DWORD)SNAPGRP_ALL, all);
-	EXPECT_EQ((DWORD)SNAPGRP_FADE, GroupBit(SNAP_GROUP_COUNT - 2));
+	EXPECT_EQ((DWORD)SNAPGRP_FADE, GroupBit(SNAP_GROUP_COUNT - 3));
+	EXPECT_EQ((DWORD)SNAPGRP_FUAINDEX, GroupBit(SNAP_GROUP_COUNT - 2));
 	EXPECT_EQ((DWORD)SNAPGRP_SYNCKEYS, GroupBit(SNAP_GROUP_COUNT - 1));
+}
+
+// [Doruk-Aksoy] FADE, FUAINDEX and SYNCKEYS together read back in that order, the keys starting past
+// whichever of the index's two widths was written.
+TEST(SnapshotFormat, SyncedKeysAreReadPastTheIndex)
+{
+	const SnapFrame f = FrameNarrow();
+	const SDWORD indices[] = { 300, SNAP_FUAINDEX_LIMIT - 1 };
+	for (unsigned int i = 0; i < sizeof(indices) / sizeof(indices[0]); ++i)
+	{
+		SnapEntityState e;
+		memset(&e, 0, sizeof(e));
+		e.fadeKind = 1;
+		e.fadeAlpha = 0x4000;
+		SetFuaIndex(e, indices[i]);
+		e.syncSet = 0x0B;
+		e.syncNonzero = 0x09;
+		e.syncGen = 1;
+		SnapSyncValues sv;
+		memset(&sv, 0, sizeof(sv));
+		sv.v[0] = -7;
+		sv.v[3] = 0x12345678;
+		const DWORD groups = (DWORD)(SNAPGRP_FADE | SNAPGRP_FUAINDEX | SNAPGRP_SYNCKEYS);
+		BYTE rec[SNAP_MAX_RECORD_BYTES];
+		const unsigned int n = WriteRecordBody(rec, f, groups, 0, e, NULL, 0, NULL, NULL, 0, &sv);
+		EXPECT_EQ(3u + SNAP_GRPB_FADE + VarBytes(indices[i]) + 2u + 8u, n) << indices[i];
+		unsigned int need = 0;
+		ASSERT_TRUE(GroupBytesRead(f, groups, rec + 3, n - 3, need)) << indices[i];
+		EXPECT_EQ(n - 3, need) << indices[i];
+		SnapEntityState got;
+		memset(&got, 0, sizeof(got));
+		SnapSyncValues back;
+		memset(&back, 0x5A, sizeof(back));
+		ReadGroups(rec + 3, f, got, groups, NULL, &back);
+		EXPECT_EQ(0u, DiffMask(e, got)) << indices[i];
+		EXPECT_EQ(0x0B, got.syncSet) << indices[i];
+		EXPECT_EQ(0x09, got.syncNonzero) << indices[i];
+		EXPECT_EQ(0, memcmp(&sv, &back, sizeof(back))) << indices[i];
+	}
+}
+
+// [Doruk-Aksoy] An index is stored in the state's padding, 0 for one out of range.
+TEST(SnapshotFormat, AnIndexIsKeptWithinItsRange)
+{
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	const SDWORD kept[] = { 1, 0xFFFF, 0x10000, SNAP_FUAINDEX_LIMIT - 1 };
+	for (unsigned int i = 0; i < sizeof(kept) / sizeof(kept[0]); ++i)
+	{
+		SetFuaIndex(e, kept[i]);
+		EXPECT_EQ(kept[i], FuaIndexOf(e)) << kept[i];
+	}
+	const SDWORD dropped[] = { 0, -1, SNAP_FUAINDEX_LIMIT, 0x7FFFFFFF };
+	for (unsigned int i = 0; i < sizeof(dropped) / sizeof(dropped[0]); ++i)
+	{
+		SetFuaIndex(e, 5);
+		SetFuaIndex(e, dropped[i]);
+		EXPECT_EQ(0, FuaIndexOf(e)) << dropped[i];
+	}
+}
+
+// [Doruk-Aksoy] FUAINDEX is a group like TID: diffed on change, entered and summed only when set,
+// merged by codec, and its bit in the third mask byte, which a v47 reader refuses.
+TEST(SnapshotFormat, AnIndexIsDiffedEnteredOnlyWhenSetAndSummedOnlyWhenSet)
+{
+	const SnapFrame f = FrameNarrow();
+	SnapEntityState a, b;
+	memset(&a, 0, sizeof(a));
+	const BYTE before = StateChecksum(a);
+	b = a;
+	SetFuaIndex(b, 77);
+	EXPECT_EQ((DWORD)SNAPGRP_FUAINDEX, DiffMask(a, b));
+	EXPECT_NE(0u, (unsigned int)(EnterMask(b) & SNAPGRP_FUAINDEX));
+	EXPECT_EQ(0u, (unsigned int)(EnterMask(a) & SNAPGRP_FUAINDEX)) << "none costs a joiner nothing";
+	EXPECT_NE(0u, (unsigned int)(SNAPGRP_EXT2KNOWN & SNAPGRP_FUAINDEX));
+	EXPECT_NE(0u, (unsigned int)(SNAPGRP_ALL & SNAPGRP_FUAINDEX));
+	unsigned int moved = 0;
+	for (SDWORD v = 1; v <= 16; ++v)
+	{
+		SnapEntityState c = a;
+		SetFuaIndex(c, v);
+		moved += (StateChecksum(c) != before) ? 1u : 0u;
+	}
+	EXPECT_GT(moved, 0u) << "the index is summed";
+	SnapEntityState dst;
+	memset(&dst, 0, sizeof(dst));
+	b.qx = 32;
+	MergeGroups(dst, f, b, SNAPGRP_POS);
+	EXPECT_EQ(0, FuaIndexOf(dst));
+	MergeGroups(dst, f, b, (DWORD)(SNAPGRP_POS | SNAPGRP_FUAINDEX));
+	EXPECT_EQ(77, FuaIndexOf(dst));
+	EXPECT_EQ(0u, DiffMask(dst, b));
+
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const unsigned int n = WriteRecordBody(rec, f, SNAPGRP_FUAINDEX, 0, b);
+	DWORD mask = 0;
+	EXPECT_EQ(SNAPMASK_UNKNOWN, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION_FUAINDEX - 1,
+		mask)) << "an older stream never set it";
+	ASSERT_EQ(2, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION_FUAINDEX, mask));
+	EXPECT_EQ((DWORD)SNAPGRP_FUAINDEX, mask & SNAPGRP_GROUPMASK);
+}
+
+// [Doruk-Aksoy] An update carrying only an index writes all three mask bytes, then the index in
+// HEALTH's narrow or wide form, after the fade when both go, and reads back with nothing else moved.
+TEST(SnapshotFormat, AnUpdateCarryingOnlyAnIndexRoundTripsAfterTheFade)
+{
+	const SnapFrame f = FrameNarrow();
+	const SDWORD values[] = { 1, SNAP_HEALTH_NARROW_MAX, SNAP_HEALTH_NARROW_MAX + 1,
+		SNAP_FUAINDEX_LIMIT - 1 };
+	for (unsigned int i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
+	{
+		const bool narrow = (values[i] <= SNAP_HEALTH_NARROW_MAX);
+		SnapEntityState e;
+		memset(&e, 0, sizeof(e));
+		SetFuaIndex(e, values[i]);
+		BYTE rec[SNAP_MAX_RECORD_BYTES];
+		const unsigned int n = WriteRecordBody(rec, f, SNAPGRP_FUAINDEX, 0, e);
+		EXPECT_EQ(3u + (narrow ? 2u : 4u), n) << values[i];
+		EXPECT_EQ((BYTE)SNAPGRP_EXT, rec[0]) << values[i];
+		EXPECT_EQ((BYTE)0x40, rec[1]) << "only the third byte's announcement";
+		EXPECT_EQ((BYTE)0x10, rec[2]) << "the third byte's bit 4";
+		EXPECT_EQ(narrow ? 0 : SNAP_HEALTH_WIDE_FLAG, rec[3] & SNAP_HEALTH_WIDE_FLAG) << values[i];
+		EXPECT_EQ(n, RecordBodyBytes(f, SNAPGRP_FUAINDEX, e, 0)) << values[i];
+		EXPECT_EQ(n - 3, GroupBytesFor(f, SNAPGRP_FUAINDEX, e)) << values[i];
+		unsigned int need = 0;
+		ASSERT_TRUE(GroupBytesRead(f, SNAPGRP_FUAINDEX, rec + 3, n - 3, need)) << values[i];
+		EXPECT_EQ(n - 3, need) << values[i];
+		for (unsigned int cut = 0; cut < n - 3; ++cut)
+			EXPECT_FALSE(GroupBytesRead(f, SNAPGRP_FUAINDEX, rec + 3, cut, need)) << "cut at " << cut;
+		SnapEntityState back;
+		memset(&back, 0x5A, sizeof(back));
+		SnapEntityState want;
+		memcpy(&want, &back, sizeof(want));
+		ReadGroups(rec + 3, f, back, SNAPGRP_FUAINDEX);
+		SetFuaIndex(want, values[i]);
+		EXPECT_EQ(0, memcmp(&want, &back, sizeof(back))) << "only the index moved";
+	}
+
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	e.fadeKind = 1;
+	e.fadeDir = 1;
+	e.fadeTic = 40;
+	e.fadeAlpha = 0x4000;
+	SetFuaIndex(e, 300);
+	const DWORD groups = (DWORD)(SNAPGRP_FADE | SNAPGRP_FUAINDEX);
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const unsigned int n = WriteRecordBody(rec, f, groups, 0, e);
+	EXPECT_EQ(3u + (unsigned int)SNAP_GRPB_FADE + 2u, n);
+	EXPECT_EQ((BYTE)0x12, rec[2]) << "bits 1 and 4";
+	EXPECT_EQ((BYTE)(1 | (2 << 4)), rec[3]) << "the fade first";
+	EXPECT_EQ(n, GroupBytes(f, groups) - 2u + 3u) << "the narrow form, 2 under the widest";
+	SnapEntityState back;
+	memset(&back, 0, sizeof(back));
+	ReadGroups(rec + 3, f, back, groups);
+	EXPECT_EQ(0u, DiffMask(e, back));
 }
 
 // [Kaori-Chani] An update carrying only HEALTH, the first group past the first mask byte, writes
@@ -1239,15 +1396,15 @@ TEST(SnapshotFormat, HealthIsDiffedEnteredOffTheBaseAndSummedOnlyWhenSet)
 	b = a;
 	EXPECT_EQ((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER) & ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
 		| SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-		| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_SYNCKEYS), EnterMask(a));
+		| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_FUAINDEX | SNAPGRP_SYNCKEYS), EnterMask(a));
 	const BYTE before = StateChecksum(a);
 	b.health = -40;
 	EXPECT_EQ((WORD)SNAPGRP_HEALTH, DiffMask(a, b));
 	EXPECT_EQ((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
 		& ~(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-		| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_SYNCKEYS), EnterMask(b));
+		| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_FUAINDEX | SNAPGRP_SYNCKEYS), EnterMask(b));
 	EXPECT_NE(0u, (unsigned int)(SNAPGRP_ALL & SNAPGRP_HEALTH));
-	EXPECT_EQ(14, SNAP_GROUP_COUNT);
+	EXPECT_EQ(15, SNAP_GROUP_COUNT);
 	b.health = 0;
 	EXPECT_EQ(before, StateChecksum(b));
 
@@ -1365,7 +1522,7 @@ TEST(SnapshotFormat, ATidIsDiffedEnteredWhenSetAndSummedOnlyWhenSet)
 	EXPECT_EQ((WORD)SNAPGRP_TID, DiffMask(a, b));
 	EXPECT_EQ((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
 		& ~(SNAPGRP_HEALTH | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-		| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_SYNCKEYS), EnterMask(b));
+		| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_FUAINDEX | SNAPGRP_SYNCKEYS), EnterMask(b));
 	EXPECT_NE(0u, (unsigned int)(SNAPGRP_EXTKNOWN & SNAPGRP_TID));
 	b.tid = 0;
 	EXPECT_EQ(before, StateChecksum(b));
@@ -1572,7 +1729,7 @@ TEST(SnapshotFormat, FlagsAreDiffedEnteredOffTheClassAndSummedOnlyWhenSet)
 	EXPECT_EQ((WORD)SNAPGRP_FLAGS, DiffMask(a, b));
 	EXPECT_EQ((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER)
 		& ~(SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-		| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_SYNCKEYS), EnterMask(b));
+		| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_FUAINDEX | SNAPGRP_SYNCKEYS), EnterMask(b));
 	SnapEntityState unset = a;
 	unset.flagDigest = 0x1234u;
 	EXPECT_EQ(before, StateChecksum(unset)) << "a digest with no word set is not summed";
@@ -1682,6 +1839,7 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	e.spawnAge = 9;
 	e.headQState = 0x0123;
 	e.headAge = 7;
+	SetFuaIndex(e, SNAP_FUAINDEX_LIMIT - 1);
 	e.syncSet = 0xFF;
 	e.syncNonzero = 0xFF;
 	const DWORD masks[] = { (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), SNAPGRP_POS, 0,
@@ -1704,7 +1862,7 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	EXPECT_EQ((unsigned int)SNAP_MAX_RECORD_BYTES_NARROW - SNAP_IDGAP_MAXBYTES,
 		RecordBodyBytes(f, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), e, 1, &frac))
 		<< "every flag word set, a wide APPEAR, HEALTH and TID, SIZE, FLOORCLIP, TARGET, FADE, "
-		"SYNCKEYS, the velocity remainders, the spawn age and the head: the worst case";
+		"a wide index, SYNCKEYS, the velocity remainders, the spawn age and the head: the worst case";
 }
 
 // [Kaori-Chani] Map units as a fixed_t, whose constructor takes the raw value.
@@ -2245,6 +2403,37 @@ TEST(SnapshotFormat, ATeleportEventRoundTripsBehindItsLengthByte)
 	EXPECT_EQ((WORD)0xBEEF, tic);
 	for (unsigned int len = 0; len < SNAP_EVBYTES_TELEPORT - 1; ++len)
 		EXPECT_FALSE(ReadTeleport(body + 1, len, tic)) << "read " << len << " bytes";
+}
+
+// [Kaori-Chani] A freeze writes its length byte, tic and bits, is handed over as a known
+// self-describing type, and a short payload reads false.
+TEST(SnapshotFormat, AFreezeEventRoundTripsBehindItsLengthByte)
+{
+	const BYTE canary = 0xAA;
+	BYTE buf[SNAP_MAX_EVENT_BYTES + 8];
+	memset(buf, canary, sizeof(buf));
+
+	const unsigned int n = WriteFreezeBody(buf, 0x1BEEF, 0x80F00001u);
+	EXPECT_EQ(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_FREEZE, n);
+	for (unsigned int i = n; i < (unsigned int)sizeof(buf); ++i)
+		ASSERT_EQ(canary, buf[i]) << "byte " << i << " past the reported length " << n;
+	EXPECT_EQ(SNAPGRP_EVENT | SNAPEV_FREEZE, (int)buf[0]);
+
+	const BYTE* body = buf + SNAP_EVENT_MASK_BYTES;
+	unsigned int recBytes = 0;
+	bool bSkip = true;
+	EXPECT_EQ(SNAPEVLEN_OK, EventRecordBytes(FORMATTEST_NARROW, SNAPEV_FREEZE, body,
+		SNAP_EVBYTES_FREEZE, recBytes, bSkip));
+	EXPECT_EQ((unsigned int)SNAP_EVBYTES_FREEZE, recBytes);
+	EXPECT_FALSE(bSkip) << "a known self-describing type is handed over";
+
+	WORD tic = 0;
+	DWORD bits = 0;
+	ASSERT_TRUE(ReadFreeze(body + 1, body[0], tic, bits));
+	EXPECT_EQ((WORD)0xBEEF, tic);
+	EXPECT_EQ((DWORD)0x80F00001u, bits);
+	for (unsigned int len = 0; len < SNAP_EVBYTES_FREEZE - 1; ++len)
+		EXPECT_FALSE(ReadFreeze(body + 1, len, tic, bits)) << "read " << len << " bytes";
 }
 
 // [Kaori-Chani] Both forms, a gap of each width, and the backwards step of the unsorted prefix,
@@ -2912,13 +3101,107 @@ TEST(SnapshotFormat, ThePSpriteBodyRoundTripsBothLayers)
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 2 + (2 + 1) * 2), n);
 	EXPECT_EQ((BYTE)(SNAPGRP_EVENT | SNAPEV_PSPRITE), body[0]) << "the mask leads the body";
 
-	ReadPSprite(body + SNAP_EVENT_MASK_BYTES, b);
+	ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
 	EXPECT_EQ(a.weaponClass, b.weaponClass);
 	for (unsigned int L = 0; L < 2; ++L)
 	{
 		EXPECT_EQ(a.qstate[L], b.qstate[L]) << "layer " << L;
 		EXPECT_EQ(a.qtics[L], b.qtics[L]) << "layer " << L;
 	}
+	EXPECT_EQ(0, (int)b.buttons) << "no buttons follow";
+	EXPECT_EQ(0, (int)b.entries) << "nor the entries";
+	EXPECT_EQ(0, (int)b.counted) << "and the reader can tell";
+	EXPECT_EQ(0, (int)b.jumps);
+	EXPECT_EQ((unsigned int)SNAP_EVBYTES_PSPRITE, EventBytes(FORMATTEST_NARROW, body[0]));
+	EXPECT_TRUE(EventIsPSprite(body[0]));
+}
+
+// [Kaori-Chani] A record with an attack button down takes the longer type, the buttons and the low
+// six bits of the entry count last, a bit that is neither button never travelling as one.
+TEST(SnapshotFormat, APSpriteRecordCarriesTheAttackButtonsHeld)
+{
+	for (int held = 1; held <= 255; ++held)
+	{
+		SnapPSpriteState a, b;
+		memset(&a, 0, sizeof(a));
+		memset(&b, 0xEE, sizeof(b));
+		a.weaponClass = 77;
+		a.qstate[0] = 5;	a.qtics[0] = 4;
+		a.qstate[1] = 9;	a.qtics[1] = 3;
+		a.buttons = (BYTE)held;
+		a.entries = (BYTE)(255 - held);
+
+		const int want = held & (SNAP_PSPR_ATTACK | SNAP_PSPR_ALTATTACK);
+		BYTE body[SNAP_MAX_EVENT_BYTES];
+		const unsigned int n = WritePSpriteBody(body, a);
+		EXPECT_EQ(SNAPGRP_EVENT | (want ? SNAPEV_PSPRITEHELD : SNAPEV_PSPRITE), (int)body[0]);
+		EXPECT_EQ(SNAP_EVENT_MASK_BYTES + EventBytes(FORMATTEST_NARROW, body[0]), n);
+		EXPECT_TRUE(EventIsPSprite(body[0]));
+		body[n] = 0xFF;
+		ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
+		EXPECT_EQ(want, (int)b.buttons) << "held " << held;
+		EXPECT_EQ(want ? ((255 - held) % SNAP_PSPR_ENTRIES) : 0, (int)b.entries) << "held " << held;
+		EXPECT_EQ(want ? 1 : 0, (int)b.counted);
+		EXPECT_EQ(0, (int)b.jumps) << "a layer that never jumped says nothing of it";
+		EXPECT_EQ(a.qstate[1], b.qstate[1]);
+		EXPECT_EQ(a.qtics[1], b.qtics[1]);
+	}
+	EXPECT_FALSE(EventIsPSprite(SNAPEV_LOCAL));
+	EXPECT_FALSE(EventIsPSprite(SNAPEV_BRANCHHEAD));
+}
+
+// [Kaori-Chani] A player whose weapon has jumped tells the last jump's number in every record, with
+// the count and whatever is held, until the number wraps to none.
+TEST(SnapshotFormat, APSpriteRecordCarriesTheLastJumpsNumber)
+{
+	for (int jumps = 0; jumps <= 255; ++jumps)
+	{
+		SnapPSpriteState a, b;
+		memset(&a, 0, sizeof(a));
+		memset(&b, 0xEE, sizeof(b));
+		a.weaponClass = 77;
+		a.qstate[1] = 9;	a.qtics[1] = 3;
+		a.buttons = (BYTE)(jumps % 4);
+		a.entries = 70;
+		a.jumps = (BYTE)jumps;
+
+		BYTE body[SNAP_MAX_EVENT_BYTES];
+		const unsigned int n = WritePSpriteBody(body, a);
+		EXPECT_EQ(SNAPGRP_EVENT | (jumps ? SNAPEV_PSPRITEJUMPED : SNAPEV_PSPRITE), (int)body[0]);
+		EXPECT_EQ(SNAP_EVENT_MASK_BYTES + EventBytes(FORMATTEST_NARROW, body[0]), n);
+		EXPECT_TRUE(EventIsPSprite(body[0]));
+		body[n] = 0xFF;
+		ReadPSprite(body[0], body + SNAP_EVENT_MASK_BYTES, b);
+		EXPECT_EQ(jumps, (int)b.jumps);
+		EXPECT_EQ(jumps % 4, (int)b.buttons) << "jump " << jumps;
+		EXPECT_EQ(jumps ? 1 : 0, (int)b.counted);
+		EXPECT_EQ(jumps ? 6 : 0, (int)b.entries);
+		EXPECT_EQ(a.qtics[1], b.qtics[1]);
+	}
+}
+
+// [Kaori-Chani] A record goes for a weapon, a state, a button, a jump or a state entered again,
+// never for a state's tics alone.
+TEST(SnapshotFormat, APSpriteRecordMovesOnWhatItNamesNotItsTics)
+{
+	SnapPSpriteState a, b;
+	memset(&a, 0, sizeof(a));
+	b = a;
+	EXPECT_FALSE(PSpriteMoved(a, b));
+	b.qtics[0] = 3;	b.qtics[1] = 8;
+	EXPECT_FALSE(PSpriteMoved(a, b)) << "tics alone";
+	b = a;	b.weaponClass = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "the weapon";
+	b = a;	b.qstate[0] = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "the weapon's state";
+	b = a;	b.qstate[1] = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "the flash's state";
+	b = a;	b.buttons = SNAP_PSPR_ALTATTACK;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "a button";
+	b = a;	b.entries = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "a loop round to the same state";
+	b = a;	b.jumps = 1;
+	EXPECT_TRUE(PSpriteMoved(a, b)) << "a jump back to a state it loops on";
 }
 
 // [Kaori-Chani] The property event: only what a script changed travels, so each flag is read
