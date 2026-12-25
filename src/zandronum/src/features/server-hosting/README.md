@@ -43,6 +43,13 @@ only to be hidden is one somebody eventually shows by accident.
 This is useful on its own: it is a genuinely headless Windows server, for anyone running one under a
 service manager.
 
+## The console window never holds up a tic
+
+Every write to the Windows server's scoreboard waits on the window's own thread, about 0.6 ms, and a kill
+asked for one, so thousands of monsters dying in one tic froze the server for seconds. A change now only
+marks the scoreboard (`SERVERCONSOLE_UpdateScoreboard`), and `SERVER_Tick` writes it at most every 200 ms
+(`SERVERCONSOLE_RefreshScoreboard`, `computation/windowrefresh_compute.*`).
+
 ## The pipe is ours, not `-stdout`
 
 `-stdout` looks like exactly what a parent reading a pipe would want, and is the opposite. It picks
@@ -99,6 +106,7 @@ config file that anyone with the machine can read is a worse promise than no pas
 |---|---|
 | `computation/hostargs_compute.*` | What may go on a command line. A vector, never a string; hostile values dropped rather than escaped, since there is no legitimate map called `-iwad`. Windows quoting lives here because backslashes are only special before a quote, and that is the rule everybody implements wrongly from memory. |
 | `computation/hostlifecycle_compute.*` | What state a host is in. Terminal is terminal, so a pipe draining after a failure cannot resurrect it. Readiness is observed, never assumed. |
+| `computation/windowrefresh_compute.*` | When the server window's scoreboard is due to be written again. |
 | `zx_hostprocess.*` | Spawn, own, read, kill. The orphan guarantee. |
 | `zx_hostwatchdog.*` | The child's half of that guarantee. |
 | `zx_hosting.*` | The join between the three, plus readiness, secrecy and reachability. |
