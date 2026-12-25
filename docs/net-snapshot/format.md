@@ -46,12 +46,12 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   bit 9, `SNAPGRP_TID` bit 10, `SNAPGRP_FLAGS` bit 11, `SNAPGRP_FLOORCLIP` bit 12, `SNAPGRP_SIZE`
   bit 13, `SNAPGRP_EXT2` bit 14 (within v41, a third mask byte follows) and `SNAPGRP_TARGET` bit
   15 (within v40), all eight (`SNAPGRP_EXTKNOWN`). The third byte holds `SNAPGRP_EXACTVEL` at bit
-  16, `SNAPGRP_FADE` at bit 17, `SNAPGRP_SPAWNAGE` at bit 18 and `SNAPGRP_HEAD` at bit 19
-  (`SNAPGRP_EXT2KNOWN`). Each
+  16, `SNAPGRP_FADE` at bit 17, `SNAPGRP_SPAWNAGE` at bit 18, `SNAPGRP_HEAD` at bit 19 and
+  `SNAPGRP_FUAINDEX` at bit 20 (`SNAPGRP_EXT2KNOWN`). Each
   byte past the first is written only for a bit in it or past it, so only an enter or a
-  health, TID, flags, floorclip, size, target or fade change, or a head, pays one. A reader
+  health, TID, flags, floorclip, size, target, fade or index change, or a head, pays one. A reader
   refuses bit 15 in an older stream, which never set it (`ZSNAP_VERSION_TARGET`), bit 19
-  before v45 (`ZSNAP_VERSION_HEAD`), and reads an older
+  before v45 (`ZSNAP_VERSION_HEAD`), bit 20 before v50 (`ZSNAP_VERSION_FUAINDEX`), and reads an older
   stream's bit 14 as `SNAPGRP_EXACTVEL` itself, with no third byte
   (`ZSNAP_VERSION_MASKEXT2`). `SNAPGRP_EXACTVEL` is not a group: like ENTER it marks
   bytes in the enter's header, and it is set only with ENTER and VELMISC.
@@ -142,6 +142,12 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   the stealth fade's, a direction past 1 or an alpha outside 0 to opaque reads as none
   (`ReadFadeGroup`). It goes on change and is resent until acked like any group, an enter carries
   it only when held, and a mirror steps the alpha from it ([ghostactor.md](ghostactor.md)).
+- FUAINDEX, after FADE (within v50), is the actor's script index (`AActor::fua_index`,
+  [Actor handles](../modding/acs/Actor_handles.html)) in HEALTH's two forms, 2 bytes up to 16383
+  and 4 above, below `SNAP_FUAINDEX_LIMIT` (2^20). The state keeps it in its tail padding
+  (`FuaIndexOf`, `SetFuaIndex`, which reads a value out of range as none), so it adds no byte to
+  `SnapEntityState`. It is captured at every level, goes on change, an enter carries it only when
+  set, the checksum folds it only when set, and its record ranks with the enters (`ComputeTier`).
 - APPEAR, the one variable group, takes no mask bit: the top bit of its first byte picks the form.
   Narrow, 2 bytes: `[0ttttttt]` (qtics 0-127), then the state offset at depth 0. Wide, 4 bytes:
   `[1aaaaaaa]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces
@@ -306,6 +312,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     type 6 `SNAPEV_PSPRITEJUMPED`, one of a player whose weapon has jumped. An older reader stops at
     either type, so the version moves; an older stream has none and its players read as holding
     neither button and never jumping, so the oldest readable version stays.
+  - v50: the third mask byte's bit 4 is `SNAPGRP_FUAINDEX`, an actor index after FADE
+    (`ZSNAP_VERSION_FUAINDEX`). An older reader refuses the bit, so the version moves; an older
+    stream has none, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -385,7 +394,8 @@ Entity records:
   `ReadRecordMask` takes the first byte, the event bit already tested, and the stream's version,
   and returns the bytes it took past it, or `SNAPMASK_TRUNCATED`, or `SNAPMASK_UNKNOWN` for a
   second- or third-byte bit this reader does not know, whose length it cannot know either.
-- `GroupBit`: each group's bit in the order every per-group tally and its names keep, FADE last.
+- `GroupBit`: each group's bit in the order every per-group tally and its names keep, FUAINDEX
+  last.
 - `WriteRecordBody`, `WriteRecord`: a body (mask, `classId` on an enter, shooter NetID behind
   `SNAP_CLASS_TARGET`, velocity remainders, groups), or a whole record with its id for one-pass
   producers. The writer sets or clears `SNAPGRP_EXACTVEL` itself, by `CarriesVelFrac`, and

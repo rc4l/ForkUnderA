@@ -48,6 +48,7 @@ struct SnapGhostPose
 	BYTE		effects;		// packed; UnpackEffects to apply
 	SDWORD		health;			// less the class base, as the wire carries it (QuantHealth)
 	SDWORD		tid;			// [Kaori-Chani] the server's TID, else 0 (QuantTid)
+	SDWORD		fuaIndex;		// [Doruk-Aksoy] the server's actor index, else 0 (FuaIndexOf)
 	SWORD		sizeR, sizeH;	// [Kaori-Chani] radius and height less the class's (QuantSize)
 	SWORD		floorclip;		// [Kaori-Chani] the server's floorclip (QuantFloorClip)
 	BYTE		tics;			// remaining tics in the wire's state; 255 = unknown

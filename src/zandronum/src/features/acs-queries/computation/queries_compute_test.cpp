@@ -21,6 +21,9 @@ TEST(AcsQueries, EachFilterKindNamesWhatItTakes)
 	for (int kind : { kFqFriendly, kFqHostile, kFqSight, kFqExclude, kFqFuaStuckTo })
 		EXPECT_EQ(ComputeFilterArg(kind), kArgHandle) << kind;
 	EXPECT_EQ(ComputeFilterArg(kFqTid), kArgNumber);
+	EXPECT_EQ(ComputeFilterArg(kFqIndex), kArgNumber);
+	EXPECT_EQ(kFqIndex, 18) << "zcommon.bcs's FQ_INDEX";
+	EXPECT_EQ(ComputeFilterDefaultB(kFqIndex), 0) << "hi left out means lo alone";
 	for (int kind : { kFqAlive, kFqDead, kFqMonster, kFqPlayer, kFqMissile, kFqShootable, kFq2D, kFqEdges, kFqCentre })
 		EXPECT_EQ(ComputeFilterArg(kind), kArgNone) << kind;
 	// [Doruk-Aksoy] zcommon.bcs's FQ_CENTRE is 17.

@@ -53,11 +53,11 @@ typedef char snap_assert_id_space[(SNAP_MAXID >= 0x10000) ? 1 : -1];
 static const DWORD g_stampGroups[CLENT_GROUPS] = {
 	SNAPGRP_POS, SNAPGRP_ANG, SNAPGRP_POSZ,
 	SNAPGRP_APPEAR, SNAPGRP_VELMISC, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
-	SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET, SNAPGRP_FADE };
+	SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET, SNAPGRP_FADE, SNAPGRP_FUAINDEX };
 typedef char clent_assert_stamp_groups[((SNAPGRP_POS | SNAPGRP_ANG | SNAPGRP_POSZ
 	| SNAPGRP_APPEAR | SNAPGRP_VELMISC | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID
-	| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET | SNAPGRP_FADE)
-	== SNAPGRP_ALL) ? 1 : -1];
+	| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET | SNAPGRP_FADE
+	| SNAPGRP_FUAINDEX) == SNAPGRP_ALL) ? 1 : -1];
 
 struct SnapGhost
 {
@@ -1456,6 +1456,22 @@ unsigned short zx::netsnapshot::GhostShooterSent(unsigned int id)
 WORD zx::netsnapshot::GhostOccupancy(unsigned int id)
 {
 	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].occupancy : (WORD)0;
+}
+
+ESnapGeneration zx::netsnapshot::GhostGenerationOf(unsigned int id, unsigned int refGen)
+{
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID))
+		return SNAPGEN_SAME;
+	return clent_GenerationOf((WORD)id, (BYTE)refGen);
+}
+
+bool zx::netsnapshot::GhostGeneration(unsigned int id, unsigned int &gen)
+{
+	gen = 0;
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID) || (g_ghosts[id].stamped == false))
+		return false;
+	gen = g_ghosts[id].generation;
+	return true;
 }
 
 bool zx::netsnapshot::GhostFade(unsigned int id, SnapFade& out)

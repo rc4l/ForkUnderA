@@ -1679,6 +1679,7 @@ void G_DoLoadLevel (int position, bool autosave)
 	}
 
 	G_FinishTravel ();
+	zx::actorrefs::RebuildIndex ();	// [Doruk-Aksoy] the index holders, from the actors now in the level
 
 	// [BB] If anybody doesn't have any inventory at all by now (players should always have the Hexen Armor stuff for instance),
 	// something went wrong. Make sure that they have at least their default inventory.

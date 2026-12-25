@@ -85,6 +85,10 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 	if (in.bTransition)
 		return SNAPCL_TIER_ENTER;
 
+	// [Doruk-Aksoy] An index set rides with the enters too, so a client's scripts find the actor by it within a tic.
+	if (in.mask & SNAPGRP_FUAINDEX)
+		return SNAPCL_TIER_ENTER;
+
 	// An entity the client lacks outranks a refinement, graded by distance
 	// only as fua_snap_entergrade says.
 	if (in.mask & SNAPGRP_ENTER)
