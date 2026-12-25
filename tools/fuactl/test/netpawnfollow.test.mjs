@@ -8,7 +8,7 @@ import { CONFIGS, HEIGHT, VIEW_HEIGHT, RUN_READS, STOP_READS, REST_READS, TAG, J
   stopFaults,
   poseFaults, stepText, judgeNetplay, nameByNumber, numberFaults,
   PLAYER_TID, SAMPLES_A_TIC, TIC_MS, placeAt, ticsAhead, ticOfPlace, drawnFigures,
-  drawnFaults, drawnText } from "../scenarios/netpawnfollow.mjs";
+  drawnFaults, drawnText, MAX_JITTERED } from "../scenarios/netpawnfollow.mjs";
 
 const run = (n, speed, { step = speed, v = speed } = {}) => Array.from({ length: n }, (_, i) =>
   ({ tic: 10 + i, ms: i * TIC_MS, x: 0, y: i * step, px: 0, py: Math.max(0, i - 1) * step,
@@ -88,6 +88,7 @@ test("a stand, the hop after it and a frame that goes back are counted", () => {
   assert.deepEqual(drawnFaults(held), []);
   assert.deepEqual(drawnFaults({ ...held, uneven: 20 }),
     ["running, 20 of 79 steps on the screen are uneven"]);
+  assert.deepEqual(drawnFaults({ ...held, uneven: 20 }, MAX_JITTERED), []);
   const g = frames(20, 4, 2);
   g[40].y = g[38].y;
   assert.equal(drawnFigures(g, s, ahead(s)).back, 1);
@@ -113,6 +114,9 @@ test("a run's speed is the server's, near enough, and its steps even", () => {
   const rough = run(RUN_READS, 8).map((p, i) => ({ ...p, y: p.y + (i % 2) * 4 }));
   assert.deepEqual(runFaults(s, rough),
     ["running, 39 of 39 drawn steps are uneven"]);
+  const some = run(RUN_READS, 8).map((p, i) => ({ ...p, y: p.y + (i % 6 === 1 ? 4 : 0) }));
+  assert.deepEqual(runFaults(s, some), ["running, 14 of 39 drawn steps are uneven"]);
+  assert.deepEqual(runFaults(s, some, MAX_JITTERED), []);
 });
 
 test("a run nobody ran or read is the fixture's", () => {
@@ -217,6 +221,8 @@ test("legacy, level 3, and level 3 with the observer's link jittered", () => {
   assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "legacyjitter", "legacymild",
     "snap3", "snap3jitter", "snap3mild"]);
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 0, 0, 3, 3, 3]);
+  assert.deepEqual(CONFIGS.filter((c) => c.mostUneven).map((c) => c.name),
+    ["legacyjitter", "snap3jitter"]);
   assert.deepEqual(CONFIGS.map((c) => c.jitter), [undefined, `0,${JITTER_MS}`,
     `0,${MILD_JITTER_MS}`, undefined, `0,${JITTER_MS}`, `0,${MILD_JITTER_MS}`]);
 });

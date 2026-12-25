@@ -3556,8 +3556,15 @@ Remote players' records wait and are played one a tic, by the rule legacy plays 
 by, all on one shared tic ([The players' played tic](ghostactor.md#the-players-played-tic)). It
 evens out jitter, which is how much a link's delay varies. A steady ping of any size needs no
 evening out. Past about 40 ms of jitter some steps are uneven again, as on legacy: simulated, under
-3% to 40 ms, 9% at 50, 15% at 60 and 25% at 80. A clean link draws them about a third of a tic later
-than drawing each record as it comes, also as on legacy.
+3% to 40 ms, 9% at 50, 15% at 60 and 25% at 80. Measured at 20 ms (`netpawnfollow`, the runner,
+2026-12-25), a player nobody watches had no uneven steps in two runs, where legacy had 6% in one,
+and at 60 ms 0, 13 and 15%, legacy 2, 5 and 10%. Without the buffer it was 18% and 63%.
+
+They are drawn about a tic further behind the server than on legacy: 2.1 tics against 1.1 on a clean
+link, 3.4 to 3.5 against 2.3 to 2.5 at 60 ms. Legacy's pawn also moves on by its velocity within the
+tic its command is played, so it is drawn a tic ahead of what it was told, and a turn or a wall it
+wasn't told of puts it back. Here a player is drawn only where the server had them, which a shot is
+rewound to.
 
 The alternative is one pace for all of them in fractions of a tic, placed as each frame is drawn:
 simulated, 0.2% uneven at 60 ms and a third of a tic less delay on a clean link, but about half a

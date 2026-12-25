@@ -23,8 +23,9 @@ export const LEAD_TICS = 35, RUN_READS = 40, STOP_READS = 90, REST_READS = 10, P
 // a height half the wire's crouch step.
 export const SPEED_SHARE = 0.15, SPEED_SLACK = 0.25, HEIGHT_SLACK = 1;
 // [Kaori-Chani] A drawn step this far off the server's usual is uneven, past what whole-unit
-// positions round by, and the share of them a watcher may be shown, their link jittered or not.
-export const UNEVEN_BY = 2, MAX_UNEVEN = 0.25;
+// positions round by, and the share of them a watcher may be shown: more on a link of JITTER_MS,
+// where legacy has shown 28% and a level 3 with no buffer 56% at least.
+export const UNEVEN_BY = 2, MAX_UNEVEN = 0.25, MAX_JITTERED = 0.4;
 // [Kaori-Chani] A drawn step under this share of the usual one stands still.
 export const STILL_SHARE = 0.1;
 // [Kaori-Chani] The times a tic the screen's place is taken, between the frames either side, so a
@@ -156,9 +157,9 @@ export function drawnFigures(frames, server, observer) {
 }
 
 // [Kaori-Chani] What is wrong with a run as the screen had it.
-export function drawnFaults(f) {
+export function drawnFaults(f, most = MAX_UNEVEN) {
   if (f.steps === 0) return [invalid(`the screen's steps went unread, ${f.frames} frames`)];
-  return (f.uneven > f.steps * MAX_UNEVEN)
+  return (f.uneven > f.steps * most)
     ? [`running, ${f.uneven} of ${f.steps} steps on the screen are uneven`] : [];
 }
 
@@ -170,7 +171,7 @@ export const drawnText = (f) => (f.steps === 0
 
 // [Kaori-Chani] A run's faults, and the server's usual speed: the pawn's speed there, and the
 // steps it was drawn by where a watcher sees them.
-export function runFaults(server, observer) {
+export function runFaults(server, observer, most = MAX_UNEVEN) {
   const want = median(server.map(speedOf)), got = median(observer.map(speedOf));
   if (server.length < RUN_READS / 2)
     return [invalid(`the server was read on ${server.length} tics`)];
@@ -181,7 +182,7 @@ export function runFaults(server, observer) {
   if (Math.abs(got - want) > want * SPEED_SHARE + SPEED_SLACK)
     faults.push(`running, the pawn's speed is ${got.toFixed(2)}, the server's ${want.toFixed(2)}`);
   const f = stepFigures(observer, stepOf(server));
-  if (f.uneven > f.steps * MAX_UNEVEN)
+  if (f.uneven > f.steps * most)
     faults.push(`running, ${f.uneven} of ${f.steps} drawn steps are uneven`);
   return faults;
 }
@@ -229,7 +230,7 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
   const sc = set.server.c;
   const player = set.clients.find((m) => m.role === "player");
   const observer = set.clients.find((m) => m.role === "observer");
-  const level3 = atLevel3(config);
+  const level3 = atLevel3(config), most = config.mostUneven ?? MAX_UNEVEN;
   const faults = numberFaults(player), lines = [];
   const read = async (tics) => (await Promise.all([sc, observer.c].map((c) =>
     readEachTic(c, tics, [["world.actors", { players: true, mirrors: true }]]))))
@@ -254,7 +255,7 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
     if (level3 && run[1].some((p) => p.mirror === watched))
       say([invalid(watched ? "the observer isn't watching the player" : "it drew no mirror")]);
     const drawn = drawnFigures(shown.frames, ...run);
-    say([...runFaults(...run), ...drawnFaults(drawn)]);
+    say([...runFaults(...run, most), ...drawnFaults(drawn, most)]);
     await key("-forward");
     const stop = await read(STOP_READS);
     say(stopFaults(...stop));
@@ -279,13 +280,14 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
 // steps, is the control; both on a LAN and with the observer's link jittered, a little and a lot.
 export const JITTER_MS = 60, MILD_JITTER_MS = 20;
 const seats = { players: 1, observers: 1, clientCvars: { cl_run: 0 } };
+const jittered = { jitter: `0,${JITTER_MS}`, mostUneven: MAX_JITTERED };
 const level3Cvars = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
 export const CONFIGS = [
   { name: "legacy", ...seats, serverCvars: LEGACY_SERVER_CVARS },
-  { name: "legacyjitter", ...seats, jitter: `0,${JITTER_MS}`, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "legacyjitter", ...seats, ...jittered, serverCvars: LEGACY_SERVER_CVARS },
   { name: "legacymild", ...seats, jitter: `0,${MILD_JITTER_MS}`, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", ...seats, serverCvars: level3Cvars },
-  { name: "snap3jitter", ...seats, jitter: `0,${JITTER_MS}`, serverCvars: level3Cvars },
+  { name: "snap3jitter", ...seats, ...jittered, serverCvars: level3Cvars },
   { name: "snap3mild", ...seats, jitter: `0,${MILD_JITTER_MS}`, serverCvars: level3Cvars },
 ];
 
