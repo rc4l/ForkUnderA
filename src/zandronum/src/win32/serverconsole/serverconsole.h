@@ -94,6 +94,7 @@ void			SERVERCONSOLE_UpdateTitleString( const char *pszString );
 void			SERVERCONSOLE_UpdateIP( NETADDRESS_s LocalAddress );
 void			SERVERCONSOLE_UpdateBroadcasting( void );
 void			SERVERCONSOLE_UpdateScoreboard( void );
+void			SERVERCONSOLE_RefreshScoreboard( void );
 void			SERVERCONSOLE_UpdateStatistics( void );
 void			SERVERCONSOLE_SetCurrentMapname( const char *pszString );
 void			SERVERCONSOLE_SetupColumns( void );

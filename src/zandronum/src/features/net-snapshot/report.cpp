@@ -652,14 +652,16 @@ void zx::netsnapshot::snap_MaybeReport()
 			memset(g_ceAgeByClass, 0, SNAP_MAXID * sizeof(unsigned int));
 		const unsigned int alive = (g_ceAgeByClass != NULL) ? snap_CosCountAlive(&past5, &past30, &tidNow) : 0;
 		snap_CosTop3(g_ceAgeByClass, szAge, sizeof(szAge));
-		const QWORD tidRefused = g_ceTidRule[1] + g_ceTidRule[2] + g_ceTidRule[3];
+		const QWORD tidRefused = g_ceTidRule[SNAPCOSR_TID] + g_ceTidRule[SNAPCOSR_SPECIAL] + g_ceTidRule[SNAPCOSR_ARGS]
+			+ g_ceTidRule[SNAPCOSR_REFERENCED] + g_ceTidRule[SNAPCOSR_INDEXED];
 		snap_Say("[snap] cosmetic layer 1: the TID rule refuses %.1f/tic at the flush (tid %.1f, special %.1f,"
-			" args %.1f), %.1f/tic children made by a refused copy's client copy | %u routed copies hold a tid now"
+			" args %.1f, referenced %.1f, indexed %.1f), %.1f/tic children made by a refused copy's client copy | %u routed copies hold a tid now"
 			" | ACS spawns routed %.1f/tic (%.1f +CLIENTSIDEONLY) | ACS names %u classes, %u keep a server copy"
 			" (%.1f such copies/tic) | %u routed copies alive,"
 			" %u past 5 s, %u past 30 s%s%s%s | %u joins, %.0f alive at each (worst %u)\n",
 			(double)tidRefused / t, (double)g_ceTidRule[1] / t, (double)g_ceTidRule[2] / t,
-			(double)g_ceTidRule[3] / t, (double)g_ceOrphaned / t, tidNow,
+			(double)g_ceTidRule[3] / t, (double)g_ceTidRule[SNAPCOSR_REFERENCED] / t, (double)g_ceTidRule[SNAPCOSR_INDEXED] / t,
+			(double)g_ceOrphaned / t, tidNow,
 			(double)g_ceAcsRouted / t, (double)g_ceAcsClientSide / t,
 			g_cosAcsClasses, g_cosAcsRow1, (double)g_ceAcsKept / t, alive, past5, past30,
 			(szAge[0] != '\0') ? " (top: " : "", szAge, (szAge[0] != '\0') ? ")" : "",
@@ -709,7 +711,8 @@ void zx::netsnapshot::snap_MaybeReport()
 	{
 		// In snap_TallyGroups' order, or every column shifts.
 		static const char* const szGroup[SNAP_GROUP_COUNT] = { "pos", "posz", "ang", "velmisc",
-			"appear", "render", "health", "tid", "flags", "size", "floorclip", "target", "fade" };
+			"appear", "render", "health", "tid", "flags", "size", "floorclip", "target", "fade", "fuaindex",
+			"synckeys" };
 		QWORD totalGrpBytes = 0;
 		for (unsigned int g = 0; g < SNAP_GROUP_COUNT; ++g)
 			totalGrpBytes += g_stats.grpBytes[g];
@@ -1559,7 +1562,7 @@ void zx::netsnapshot::snap_MaybeReport()
 			{
 				static const char* const szGroup[SNAP_GROUP_COUNT] =
 					{ "pos", "posz", "ang", "velmisc", "appear", "render", "health", "tid",
-					"flags", "size", "floorclip" };
+					"flags", "size", "floorclip", "target", "fade", "fuaindex", "synckeys" };
 				char sz[320];
 				size_t at = 0;
 				sz[0] = '\0';

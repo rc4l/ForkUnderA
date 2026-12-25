@@ -70,6 +70,8 @@ bool g_bReturnInFlight = false;
 bool g_bHostAfterRestart = false;
 // [rc4l] The player's own command is mid-flight and it has a destination of its own.
 bool g_bGoingSomewhereChosen = false;
+// [Doruk-Aksoy] Whether the client got into the server it is leaving, as a refused connect is a client too but was never in a session.
+bool g_bJoinedServer = false;
 int g_DepartCalls = 0;
 int g_DepartReturns = 0;
 ContinueRecord g_Server;
@@ -702,7 +704,8 @@ void Continue_NoteLeftServer( void )
 		Continue_Load( );
 
 	ContinueDepartInputs in;
-	in.wasInSession = InSession( );
+	in.wasInSession = InSession( ) && g_bJoinedServer;
+	g_bJoinedServer = false;
 	in.joinInFlight = IsJoinInFlight( );
 	in.reconnecting = g_bReconnecting;
 	in.crashing = false;
@@ -740,6 +743,7 @@ void Continue_NoteJoined( void )
 	// [rc4l] We are in. Whatever return brought us here is finished, so a later disconnect is the
 	// player leaving rather than our own attempt coming apart.
 	g_bReturnInFlight = false;
+	g_bJoinedServer = true;
 
 	if ( DecideContinueWriteOnJoin( false ) != ContinueWriteVerdict::Write )
 		return;

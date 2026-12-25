@@ -17,6 +17,7 @@ namespace {
 struct FakeLight
 {
 	unsigned int id = 7;
+	int slot = 5;
 	const void *target = NULL;
 	int targetRecord = 3;
 	long long x = 1, y = 2, z = 3;
@@ -44,7 +45,7 @@ TEST(LightRecordCompute, EachMemberAChangeLeavesDifferentIsNamed)
 {
 	static int other;
 	const Change changes[] = {
-		{ "id", [](FakeLight &l) { l.id++; } }, { "target", [](FakeLight &l) { l.target = &other; } },
+		{ "id", [](FakeLight &l) { l.id++; } }, { "slot", [](FakeLight &l) { l.slot++; } }, { "target", [](FakeLight &l) { l.target = &other; } },
 		{ "targetRecord", [](FakeLight &l) { l.targetRecord = -1; } }, { "x", [](FakeLight &l) { l.x++; } },
 		{ "y", [](FakeLight &l) { l.y++; } }, { "z", [](FakeLight &l) { l.z++; } },
 		{ "linkGeneration", [](FakeLight &l) { l.linkGeneration++; } }, { "radius", [](FakeLight &l) { l.radius = 32; } },

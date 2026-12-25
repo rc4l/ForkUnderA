@@ -68,7 +68,8 @@ public:
 	{
 		if (who == NULL)
 			return;
-		UNLAGGED_Reconcile(who);
+		// [Kaori-Chani] The viewer stays, the trace's start being the script's or read already.
+		UNLAGGED_Reconcile(who, false);
 		UNLAGGED_AddReconciliationBlocker();
 	}
 	~RewindScope()
@@ -144,7 +145,7 @@ Hit HitOf(const FTraceResults &res, const Fixed3 &dir)
 {
 	RawHit r = {};
 	r.type = res.HitType;
-	r.actor = res.HitType == TRACE_HitActor && res.Actor != NULL ? acshandles::HandleFor(res.Actor) : 0;
+	r.actor = res.HitType == TRACE_HitActor && res.Actor != NULL ? acshandles::RefFor(res.Actor) : 0;
 	r.pos = Fixed3{ zx::raw(res.X), zx::raw(res.Y), zx::raw(res.Z) };
 	r.dir = dir;
 	r.distance = zx::raw(res.Distance);
@@ -345,7 +346,7 @@ bool TraceRule(ScriptTracers &tracers, int32_t id, int kind, int action, int cou
 	if (count < 1)
 		filter = 0;
 	const acsqueries::ArgKind arg = ComputeRuleFilterArg(filter);
-	if (arg != acsqueries::kArgNone && arg != acsqueries::kArgInvalid && count < 2)
+	if (count < 1 + ComputeRuleFilterNeeds(filter) && filter != 0)
 		return false;
 	Rule rule = { kind, action, { filter, arg == acsqueries::kArgNone ? 0 : a, count >= 3 ? b : ComputeRuleFilterDefaultB(filter) } };
 	bool known = true;

@@ -46,12 +46,13 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   bit 9, `SNAPGRP_TID` bit 10, `SNAPGRP_FLAGS` bit 11, `SNAPGRP_FLOORCLIP` bit 12, `SNAPGRP_SIZE`
   bit 13, `SNAPGRP_EXT2` bit 14 (within v41, a third mask byte follows) and `SNAPGRP_TARGET` bit
   15 (within v40), all eight (`SNAPGRP_EXTKNOWN`). The third byte holds `SNAPGRP_EXACTVEL` at bit
-  16, `SNAPGRP_FADE` at bit 17, `SNAPGRP_SPAWNAGE` at bit 18 and `SNAPGRP_HEAD` at bit 19
-  (`SNAPGRP_EXT2KNOWN`). Each
+  16, `SNAPGRP_FADE` at bit 17, `SNAPGRP_SPAWNAGE` at bit 18, `SNAPGRP_HEAD` at bit 19 and
+  `SNAPGRP_FUAINDEX` at bit 20, `SNAPGRP_SYNCKEYS` at bit 21 (`SNAPGRP_EXT2KNOWN`). Each
   byte past the first is written only for a bit in it or past it, so only an enter or a
-  health, TID, flags, floorclip, size, target or fade change, or a head, pays one. A reader
+  health, TID, flags, floorclip, size, target, fade, index or synced key change, or a head, pays one. A reader
   refuses bit 15 in an older stream, which never set it (`ZSNAP_VERSION_TARGET`), bit 19
-  before v45 (`ZSNAP_VERSION_HEAD`), and reads an older
+  before v45 (`ZSNAP_VERSION_HEAD`), bit 20 before v50 (`ZSNAP_VERSION_FUAINDEX`), bit 21
+  before v51 (`ZSNAP_VERSION_SYNCKEYS`), and reads an older
   stream's bit 14 as `SNAPGRP_EXACTVEL` itself, with no third byte
   (`ZSNAP_VERSION_MASKEXT2`). `SNAPGRP_EXACTVEL` is not a group: like ENTER it marks
   bytes in the enter's header, and it is set only with ENTER and VELMISC.
@@ -142,6 +143,20 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   the stealth fade's, a direction past 1 or an alpha outside 0 to opaque reads as none
   (`ReadFadeGroup`). It goes on change and is resent until acked like any group, an enter carries
   it only when held, and a mirror steps the alpha from it ([ghostactor.md](ghostactor.md)).
+- FUAINDEX, after FADE (within v50), is the actor's script index (`AActor::fua_index`,
+  [Actor handles](../modding/acs/Actor_handles.html)) in HEALTH's two forms, 2 bytes up to 16383
+  and 4 above, below `SNAP_FUAINDEX_LIMIT` (2^20). The state keeps it in its tail padding
+  (`FuaIndexOf`, `SetFuaIndex`, which reads a value out of range as none), so it adds no byte to
+  `SnapEntityState`. It is captured at every level, goes on change, an enter carries it only when
+  set, the checksum folds it only when set, and its record ranks with the enters (`ComputeTier`).
+- SYNCKEYS, last (within v51), is an actor's synced data keys (`features/actor-sync`,
+  [FUASYNC](../modding/lumps/FUASYNC.html)): a byte of which are set and one of which of those aren't
+  zero, each key by its place in its class's declarations, then 4 bytes for each that isn't zero, 34 at
+  most. A value bit without its set bit gives nothing. The state holds the two masks and a generation,
+  in what was padding (`SnapEntityState` stays 88 bytes), and the values lie apart (`SnapSyncValues`),
+  as FLAGS' words do. `DiffMask` compares the generation alone, the checksum sums the masks alone and
+  only with a key set, and an enter carries the group only with a key set, so a class that declares
+  none sends no byte.
 - APPEAR, the one variable group, takes no mask bit: the top bit of its first byte picks the form.
   Narrow, 2 bytes: `[0ttttttt]` (qtics 0-127), then the state offset at depth 0. Wide, 4 bytes:
   `[1aaaaaaa]`, qtics, then the 16-bit `qstate`. Nearly every record is narrow; qtics is what forces
@@ -157,12 +172,17 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
 - Event types: `SNAPEV_BRANCH`, `SNAPEV_PSPRITE`, `SNAPEV_LOCAL`, `SNAPEV_BRANCHAGED`,
   `SNAPEV_BRANCHHEAD` (fixed length; from v43 a branch observed after its state's entry, its age a
   byte after the tic, and from v45 one past a dying actor's chain head, as v43's with the head's
-  qstate and age last, the age a record's head's, 3 bytes more, 4 over an on-time branch), and
-  the self-describing `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR` and `SNAPEV_TELEPORT`
+  qstate and age last, the age a record's head's, 3 bytes more, 4 over an on-time branch),
+  `SNAPEV_PSPRITEHELD` (fixed length, v49: a psprite record with an attack button down, a byte after
+  the layers holding the `SNAP_PSPR_ATTACK` and `SNAP_PSPR_ALTATTACK` bits and, above them, the
+  weapon's entries modulo `SNAP_PSPR_ENTRIES`, 64), `SNAPEV_PSPRITEJUMPED` (fixed length, v49: that
+  byte whatever is held, then the number of the last jump told), and the self-describing
+  `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR`, `SNAPEV_TELEPORT` and, from v48, `SNAPEV_FREEZE`
   (types 16-31 carry their own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or from v39
-  `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`,
-  `SnapLocalState`, the mover structs and `SnapProps`, a detour's its tic and the state it
-  entered, and a teleport's its game tic alone.
+  `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`, `SnapLocalState`,
+  the mover structs and `SnapProps`, a detour's its tic and the state it entered, and a teleport's
+  its game tic alone. A freeze is the level's, under id 0 as a mover: the newest server tic it tells
+  and 32 bits, bit k for whether a time freezer held the actors on the tic k before that one.
 - `SnapProps`: an entity's material and drawing properties, by flag -- `SNAP_PROPS_SCALE` (scaleX
   and scaleY at 1/256 in two bytes each), `SNAP_PROPS_ROLL` (the top 16 bits of the angle, as its
   own command sends), `SNAP_PROPS_MATERIAL` (a name with its length first, `SNAP_PROPS_MATNAME_MAX`
@@ -293,6 +313,20 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     left on its own tic, which v46 could not tell from none, is sent. An older reader would date
     every head a tic early, so the version moves; an older stream's byte is read as the tics
     since, so the oldest readable version stays.
+  - v48: the self-describing `SNAPEV_FREEZE`. An older reader skips it by its length, but the
+    server now withholds the position and state a mirror derives over the tics that ran alone, which
+    such a reader would carry through a freeze, so the version moves; an older stream has none and
+    reads as never frozen, so the oldest readable version stays.
+  - v49: event type 5 is `SNAPEV_PSPRITEHELD`, a psprite record with an attack button down, and
+    type 6 `SNAPEV_PSPRITEJUMPED`, one of a player whose weapon has jumped. An older reader stops at
+    either type, so the version moves; an older stream has none and its players read as holding
+    neither button and never jumping, so the oldest readable version stays.
+  - v50: the third mask byte's bit 4 is `SNAPGRP_FUAINDEX`, an actor index after FADE
+    (`ZSNAP_VERSION_FUAINDEX`). An older reader refuses the bit, so the version moves; an older
+    stream has none, so the oldest readable version stays.
+  - v51: the third mask byte's bit 5 is `SNAPGRP_SYNCKEYS`, an actor's synced keys after FUAINDEX
+    (`ZSNAP_VERSION_SYNCKEYS`). An older reader refuses the bit, so the version moves; an older
+    stream has none, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -347,8 +381,8 @@ The map's position frame:
 
 Entity records:
 - `DiffMask`: the one definition of what changed between two states.
-- `EnterMask`: an enter's mask, every group with HEALTH only off the class base, TID only when
-  set and FLAGS only off the class's.
+- `EnterMask`: an enter's mask, every group with HEALTH only off the class base, TID, SYNCKEYS
+  only when set and FLAGS only off the class's.
 - `StartEnter`: the zero, but for its id and class, that every side lands an enter's groups on.
 - `StateChecksum`: the 4-bit checksum of a state's full post-decode value.
 - `GroupBytesBeforeAppear`: bytes before APPEAR, a function of the mask and the frame. The group
@@ -364,15 +398,18 @@ Entity records:
 - `QuantFloorClip`, `FloorClipFromWire`: a floorclip as FLOORCLIP carries it, and back.
 - `FlagGroupBytes`, `SummarizeFlagWords`: FLAGS' size from its word mask, and a state's mask and
   digest of its flag words.
+- `SyncKeyBytes`, `ReadSyncKeysGroup`, `CopySyncKeys`: SYNCKEYS' size from its second mask, its read, and
+  what a state holds of it.
 - `RecordBodyBytes`: what `WriteRecordBody` writes for a record, which the emitter's budget takes.
 - `WriteGroups`, `ReadGroups`, `MergeGroups`: write, read and overlay groups through the codec.
   `WriteGroups` takes the state the receiver will hold, for the checksum, and both take the flag
-  words apart from the state; `MergeGroups` copies FLAGS' mask and digest.
+  words and the synced values apart from the state; `MergeGroups` copies FLAGS' mask and digest and
+  SYNCKEYS' masks and generation.
 - `RecordMaskBytes`, `WriteRecordMask`, `ReadRecordMask`: the mask's one to three bytes.
   `ReadRecordMask` takes the first byte, the event bit already tested, and the stream's version,
   and returns the bytes it took past it, or `SNAPMASK_TRUNCATED`, or `SNAPMASK_UNKNOWN` for a
   second- or third-byte bit this reader does not know, whose length it cannot know either.
-- `GroupBit`: each group's bit in the order every per-group tally and its names keep, FADE last.
+- `GroupBit`: each group's bit in the order every per-group tally and its names keep, SYNCKEYS last.
 - `WriteRecordBody`, `WriteRecord`: a body (mask, `classId` on an enter, shooter NetID behind
   `SNAP_CLASS_TARGET`, velocity remainders, groups), or a whole record with its id for one-pass
   producers. The writer sets or clears `SNAPGRP_EXACTVEL` itself, by `CarriesVelFrac`, and
@@ -406,8 +443,15 @@ Events:
   `WriteEventBody` also writes a teleport (`SNAPEV_TELEPORT`, `SNAP_EVBYTES_TELEPORT`): its length
   byte and the tic, and `ReadTeleport` reads the body behind the length, false when short.
   Self-describing, so it moved no version.
+- `WriteFreezeBody`, `ReadFreeze`: the level's freeze (`SNAPEV_FREEZE`, `SNAP_EVBYTES_FREEZE`), its
+  length byte, tic and bits, the read false when short (v48).
 - `WritePSpriteBody`, `ReadPSprite`, `WriteLocalBody`, `ReadLocal`: the psprite and local-block
-  payloads.
+  payloads. A psprite record's type is `SNAPEV_PSPRITEJUMPED` once a jump of the player's was told,
+  else `SNAPEV_PSPRITEHELD` where a button is down and `SNAPEV_PSPRITE` where neither is, which
+  `EventIsPSprite` answers for all three and which tells the reader what follows: the buttons and
+  the entry count (`counted`), and the jump's number. `PSpriteMoved` is whether two records differ
+  in what sends one: the weapon, a layer's state, a button, the count of the weapon's state entries
+  or the jump's number, and never a state's tics.
 - `WritePropsBody`, `ReadProps`: the property payload, by set flag, the writer moving a body past
   254 bytes up two for the wide length. `PropsCarry` is whether a set names anything in any flags
   byte, an exact alpha alone included, and `PropsMoved` which fields two sets differ in, the second
@@ -476,7 +520,10 @@ Cosmetic events:
   one left on the branch's own tic too.
 - **A psprite record is state on the event escape**, delta'd against a per-player reference and
   re-sent while unacked. It carries the weapon class, since `qstate` resolves against the class that
-  owns the state and the two ends disagree about `ReadyWeapon` while a switch is in flight.
+  owns the state and the two ends disagree about `ReadyWeapon` while a switch is in flight. From v49
+  it carries the attack buttons too, state like the rest, so a change of one alone sends it. The
+  weapon entering its state again sends one as well, so a frame without one says the state stands,
+  and so does a jump told, whose number a client matches to the jump's own command.
 - **A property event is state too**, re-sent while unacked and reverted on a lost datagram, which is
   why its payload is whole rather than a diff: a client that missed one must not hold half a set.
 - **The local block is sent whole and unquantized.** Nearly every field moves each tic, the

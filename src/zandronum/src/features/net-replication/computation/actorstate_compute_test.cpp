@@ -141,3 +141,17 @@ TEST(ComputeAngleNeedsExact, OnlyBelowTheTopSixteenBits)
 	EXPECT_TRUE(ComputeAngleNeedsExact(0x12345678u));
 	EXPECT_TRUE(ComputeAngleNeedsExact(1));
 }
+
+// [Doruk-Aksoy] A survival reset on oku2 respawned 13307 monsters whose mirrors came after the reset's totals, so the server sends whichever total moved and each mirror counts nothing.
+TEST(ComputeTotalsSend, EachTotalThatMovedGoes)
+{
+	const TotalsSend none = ComputeTotalsSend(MapTotals{ 23241, 40 }, MapTotals{ 23241, 40 });
+	EXPECT_FALSE(none.monsters);
+	EXPECT_FALSE(none.items);
+	const TotalsSend monsters = ComputeTotalsSend(MapTotals{ 23241, 40 }, MapTotals{ 23242, 40 });
+	EXPECT_TRUE(monsters.monsters);
+	EXPECT_FALSE(monsters.items);
+	const TotalsSend items = ComputeTotalsSend(MapTotals{ 23241, 40 }, MapTotals{ 23241, 39 });
+	EXPECT_FALSE(items.monsters);
+	EXPECT_TRUE(items.items);
+}

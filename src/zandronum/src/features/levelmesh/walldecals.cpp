@@ -10,7 +10,7 @@
 #include "features/levelmesh/pointlight.h"   // [rc4l] PointDynamicLight
 #include "features/viewsetup/viewsetup.h"   // [rc4l] SpritesTakeDynamicLight
 #include "features/sprites/computation/spritestyle_compute.h"   // [rc4l] ComputeSpriteBlendMode
-#include "features/udmf-keys/computation/udmfkeys_compute.h"   // [Doruk-Aksoy] ComputeModulateColor
+#include "features/udmf-keys/udmfcolors.h"   // [Doruk-Aksoy] ComputeModulateColor and the sector colour table
 
 #include "features/gamecopy/decals.h"   // [rc4l] the decals as the render copy holds them
 #include "actor.h"            // [rc4l] RF_*
@@ -109,7 +109,7 @@ void BuildDecal(const zx::gamecopy::DecalRecord *decal, side_t *side, const seg_
 	const bool redAlpha = (style.Flags & STYLEF_RedIsAlpha) != 0;
 	unsigned int color = redAlpha ? (unsigned int)decal->AlphaColor : 0xffffffu;
 	// [Doruk-Aksoy] features/udmf-keys: uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWDecal::DrawDecal's colour modulated by its wall's color_sprites, unless the view is fullbright.
-	const DWORD held = seg->frontsector->SpecialColors[zx::udmfkeys::kColorSprites];
+	const unsigned held = zx::udmfkeys::SectorSpecialColor(seg->frontsector, zx::udmfkeys::kColorSprites);
 	if (held != 0 && !gl_fixedcolormap) color = zx::udmfkeys::ComputeModulateColor(color, zx::udmfkeys::ComputeSpecialColor(held));
 	RegisterDecal(quad, mat, decal->Translation, zx::sprites::ComputeSpriteBlendMode(style.BlendOp, style.SrcAlpha, style.DestAlpha, FIXED2FLOAT(decal->Alpha)), FIXED2FLOAT(decal->Alpha),
 		light, rel, cm, redAlpha, color,

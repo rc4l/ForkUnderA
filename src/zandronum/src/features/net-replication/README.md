@@ -33,6 +33,11 @@ however many hits it took (`NoteDamaged`, `SendWoundedHealth` from `SendChanges`
 `ComputeAddPendingHealth`). Stock Zandronum sends only the death, to save the bytes, so anything a client reads of a
 wounded monster's health (a health bar, a client script, `netdiff`) read its spawn health (`farhitscan`).
 
+The map's monster and item totals go to every client at the end of each tic they moved (`SendChangedTotals` from
+`SendChanges`, `ComputeTotalsSend`), and to a joiner in its full update (`sv_main.cpp`), since a snapshot client's
+mirrors count nothing: a level-3 client that counted them held its totals plus every monster a Survival reset
+respawned, whose mirrors came after the reset's totals (`netresettotals`).
+
 A puff goes to the clients through `SendPuff` (`ComputePuffSend`, `ComputeSkipsPuffFor`): `P_SpawnPuff` sends its own,
 and a rail sends its endpoint puff only once the puff survived the sky, since a client kept one the server sent and then
 took away (`netrailpuff`).
@@ -102,7 +107,7 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 - `computation/mapstate_compute.{h,cpp}` (the families, what changed, what a compact send covered) with its
   `_test.cpp`.
 - `mapstate.{h,cpp}` (the snapshots, the touched rows, the audit, the joiner, `fua_net_replication`).
-- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendThingGravity`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendDestroyedThing`, `SendThingTid`, `SendThingStringProperty`, `SendSpawnedThing`, `SendSpawnedMovingThing`, `SendSpawnedMissile`, `SendPuff`, `SendModelData`).
+- `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendChangedTotals`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendThingGravity`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendDestroyedThing`, `SendThingTid`, `SendThingStringProperty`, `SendSpawnedThing`, `SendSpawnedMovingThing`, `SendSpawnedMissile`, `SendPuff`, `SendModelData`).
 - `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`, `SendPlayerSoundClass`, `SendWeaponAmmo`, `SendPlayerArmor`, `SendInventoryAmount`, `SendTakenInventory`, `SendGivenInventory`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).
 - `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`, `PlayLocalSound`, `SendSoundVolume`, `SendSoundPitch`, `SendSoundAt`, `SendCopiedLook`, `SendSpriteOffset`, `SendViewAngles`).

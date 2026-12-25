@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import dgram from "node:dgram";
 import assert from "node:assert/strict";
-import { serverArgs, clientArgs, clientLaunch, clientCvars, envClientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
+import { serverArgs, clientArgs, clientLaunch, clientCvars, envClientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, joinFromConsole, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] A server that found its game port taken binds the next one up, so its clients would join whichever engine holds the asked one.
 test("a server that bound another game port than it was asked for stops the set, and a game port follows its bridge port", async () => {
@@ -221,6 +221,18 @@ test("a browser that never hears from the server says so", async () => {
   f.answerAfter(0);
   const stuck = { inst: { port: 1 }, rpc: async (m) => (m === "browser.list" ? { servers: [{ address: "127.0.0.1:10950", name: "srv" }] } : m === "net.state" ? { connection: "disconnected" } : {}) };
   await assert.rejects(joinThroughBrowser(stuck, "127.0.0.1:10950", { ...f.deps, timeoutMs: 0 }), /never connected to 127\.0\.0\.1:10950 after joining from the browser/);
+});
+
+// [Doruk-Aksoy] A typed connect from an engine started offline, the join that restarts it onto the server's files.
+test("a console join starts offline and types connect, and says so when it never connects", async () => {
+  const f = fakes();
+  const set = await launchNetplay({ files: ["x.wad"], players: 0, basePort: 7900, gamePort: 10950 }, f.deps);
+  const c = await addClient(set, { via: "console" }, f.deps);
+  assert.equal(c.inst.opts.connect, undefined);
+  assert.ok(c.inst.opts.extraArgs.includes("x.wad"), "it starts on the set's files");
+  assert.deepEqual(f.execs.filter((e) => e[0] === 7901).map((e) => e[1]), ["connect 127.0.0.1:10950", "join"]);
+  const stuck = { inst: { port: 1 }, rpc: async (m) => (m === "net.state" ? { connection: "disconnected" } : {}) };
+  await assert.rejects(joinFromConsole(stuck, "127.0.0.1:10950", { ...f.deps, timeoutMs: 0 }), /never connected to 127\.0\.0\.1:10950 after typing connect/);
 });
 
 test("each instance whose netcode seams another thread entered is named", async () => {

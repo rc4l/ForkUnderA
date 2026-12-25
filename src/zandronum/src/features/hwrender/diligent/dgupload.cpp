@@ -12,7 +12,8 @@
 #include "features/hwrender/computation/sectorlitrecord_compute.h"   // [rc4l] ComputeSectorLitRecord
 #include "features/hwrender/computation/uploadguard_compute.h"   // [rc4l] ComputeChangedRuns
 #include "features/levelmesh/captureshading.h"   // [rc4l] SectorLightEntryOf
-#include "features/levelmesh/flatmesh.h"   // [Doruk-Aksoy] FlatHeights, the table the level's vertex shader lifts flats to
+#include "features/levelmesh/flatmesh.h"   // [Doruk-Aksoy] LevelLifts, the table the level's vertex shader lifts flats and walls by
+#include "features/levelmesh/computation/lift_compute.h"
 #include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeActorLightWords
 #include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] DrainTakenSectors, the sectors whose light table entries are read again
 #include "features/hwrender/diligent/dgscene_internal.h"
@@ -214,8 +215,8 @@ void FillPieceDataWith(const zx::levelmesh::MeshPiece &p, const PieceSlotSet &sl
 	// [Doruk-Aksoy] An actor's fua_Material draws over its texture's own shader, reading the actor's uniform row; an over-texture one with that shader as well (PieceActorShader, found before the lanes).
 	if (p.actorShader >= 0) userShader = slots.actorShader != kActorShaderUnpicked ? slots.actorShader : p.actorShader;
 	pd.actorRow = (float)p.actorRow;
-	// [Doruk-Aksoy] A flat the vertex shader lifts names its height table entry plus one and the height its vertices were baked at.
-	if (inMesh && p.flatSlot >= 0) { pd.user1 = (float)(p.flatSlot + 1); pd.user2 = p.flatBaseZ; }
+	// [Doruk-Aksoy] A flat or wall the vertex shader lifts names its lift table entry plus one.
+	if (inMesh && p.liftSlot >= 0) pd.user1 = (float)(p.liftSlot + 1);
 	// [rc4l] A warp, or a GLDEFS hardware shader from 3 up, in the slot the shaders read the piece's effect from.
 	pd.warpStyle = (float)zx::hwshaders::ComputePieceShader(zx::hwrender::ComputeWarpStyle(warp), userShader);
 	pd.nx = p.normX; pd.ny = p.normY; pd.nz = p.normZ;
@@ -291,31 +292,28 @@ void UpdateSectorLightTable(Diligent::IDeviceContext *ctx)
 	}
 }
 
-void UpdateFlatHeights(Diligent::IDeviceContext *ctx)
+void UpdateLifts(Diligent::IDeviceContext *ctx)
 {
-	ZX_ZONE("scene/flatheights");   // [Doruk-Aksoy] the flat heights written since the last frame, sent in merged runs
-	int count = 0;
-	const float *heights = zx::levelmesh::FlatHeights(count);
-	if (!g_scene.flatHeightBuf || ctx == NULL || count <= 0 || (unsigned)count > g_scene.flatHeightCapacity) return;
-	const unsigned *list = NULL;
-	int written = 0;
-	bool whole = false;
-	zx::levelmesh::TakeFlatHeightWrites(list, written, whole);
-	if (whole || !g_scene.flatHeightsSent)
+	ZX_ZONE("scene/lifts");   // [Doruk-Aksoy] the lift entries written since the last frame, sent in merged runs
+	zx::levelmesh::LiftTable &t = zx::levelmesh::LevelLifts();
+	const unsigned count = (unsigned)(t.values.size() / zx::levelmesh::kLiftFloats);
+	if (!g_scene.liftBuf || ctx == NULL || count == 0 || count > g_scene.liftCapacity) return;
+	const size_t entryBytes = zx::levelmesh::kLiftFloats * sizeof(float);
+	if (t.whole || !g_scene.liftsSent)
 	{
-		UpdateBufferInPages(ctx, g_scene.flatHeightBuf, 0, (size_t)count * sizeof(float), heights);
-		g_scene.flatHeightsSent = true;
+		UpdateBufferInPages(ctx, g_scene.liftBuf, 0, (size_t)count * entryBytes, &t.values[0]);
+		g_scene.liftsSent = true;
 	}
-	else if (written > 0)
+	else if (!t.writes.empty())
 	{
 		static std::vector<zx::hwrender::UploadRun> spans;
 		spans.clear();
-		for (int i = 0; i < written; i++) if ((int)list[i] < count) spans.push_back({ list[i], 1 });
-		for (const zx::hwrender::UploadRun &run : zx::hwrender::ComputeSpanRuns(spans, 16))
-			UpdateBufferInPages(ctx, g_scene.flatHeightBuf, (unsigned long long)run.first * sizeof(float), (size_t)run.count * sizeof(float), &heights[run.first]);
-		ZX_COUNT("gpu/flat_heights_sent", "flats", written);
+		for (unsigned slot : t.writes) if (slot < count) spans.push_back({ slot, 1 });
+		for (const zx::hwrender::UploadRun &run : zx::hwrender::ComputeSpanRuns(spans, 4))
+			UpdateBufferInPages(ctx, g_scene.liftBuf, (unsigned long long)run.first * entryBytes, (size_t)run.count * entryBytes, &t.values[(size_t)run.first * zx::levelmesh::kLiftFloats]);
+		ZX_COUNT("gpu/lifts_sent", "entries", (int)t.writes.size());
 	}
-	zx::levelmesh::ClearFlatHeightWrites();
+	zx::levelmesh::ComputeLiftsSent(t);
 }
 
 // [rc4l] Where each piece's vertices ended up, so a moved one can be patched instead of rebuilt.
@@ -402,13 +400,12 @@ void EnsureDynamicRecords()
 	}
 	// [Doruk-Aksoy] ...and the model geometry, when this frame's new models pass it.
 	if (EnsureModelGeometry(ctx)) remade = true;
-	// [Doruk-Aksoy] ...and the flat heights, when more flats were baked than they hold, which EnsureScenePipeline makes again.
-	int flats = 0;
-	zx::levelmesh::FlatHeights(flats);
-	if (g_scene.flatHeightBuf && (unsigned)flats > g_scene.flatHeightCapacity)
+	// [Doruk-Aksoy] ...and the lift table, when more entries were taken than it holds, which EnsureScenePipeline makes again.
+	const unsigned lifts = (unsigned)(zx::levelmesh::LevelLifts().values.size() / zx::levelmesh::kLiftFloats);
+	if (g_scene.liftBuf && lifts > g_scene.liftCapacity)
 	{
-		g_scene.flatHeightBuf.Release();
-		g_scene.flatHeightCapacity = 0;
+		g_scene.liftBuf.Release();
+		g_scene.liftCapacity = 0;
 		remade = true;
 	}
 	if (!remade) return;
@@ -537,6 +534,7 @@ static bool BuildSceneBuffer(FString &err)
 			g_scene.pieces.Push(pd);
 			// [rc4l] A blended piece is a batch of its own, so the batch can be skipped by the walk that reached the piece.
 			if (p.blendMode != 0) g_scene.batches[g_scene.batches.Size() - 1].walkId = (int)(pd.stackId + 0.5f) - 1;
+			if (p.blendMode != 0) g_scene.batches[g_scene.batches.Size() - 1].liftSlot = p.liftSlot;
 			// [Doruk-Aksoy] Its pieces share a material, and with it the GLDEFS shader its record names.
 			g_scene.batches[g_scene.batches.Size() - 1].userShader = zx::hwshaders::ComputeUserShaderOf((int)(pd.warpStyle + 0.5f));
 		}
@@ -819,6 +817,7 @@ static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::Mesh
 			sizeof(ScenePieceData), &pd);
 		g_scene.batches[slot.batch].userShader = zx::hwshaders::ComputeUserShaderOf((int)(pd.warpStyle + 0.5f));
 		if (blend != 0) g_scene.batches[slot.batch].walkId = (int)(pd.stackId + 0.5f) - 1;
+		if (blend != 0) g_scene.batches[slot.batch].liftSlot = p.liftSlot;
 	}
 	slot.blended = blend != 0;
 
@@ -1207,6 +1206,7 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 							patched++;
 							continue;
 						}
+						g_scene.batches[slot.batch].liftSlot = p->liftSlot;   // [Doruk-Aksoy] a piece baked again may lift now or no longer
 						// [Doruk-Aksoy] One that moved is its batch's only piece, so the batch takes its new centre, facing and box and the pass sorts it where it is now; rebuilding cost ZDCMP2's lowering arena 180 ms a frame.
 						if (!zx::hwrender::ComputeSamePositions(&g_scene.cpuVerts[slot.vbStart], &moved[0], slot.count))
 						{

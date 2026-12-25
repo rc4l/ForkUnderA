@@ -113,6 +113,7 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24024), 0);
 	EXPECT_EQ(Needed(24025), 1);   // [Doruk-Aksoy] fua_HandlePlayer
 	EXPECT_EQ(Needed(24026), 2);   // [Doruk-Aksoy] fua_HandleMatches
+	EXPECT_EQ(Needed(24160), 3);   // [Doruk-Aksoy] fua_SetPointer
 	EXPECT_EQ(Needed(24030), 2);   // [Doruk-Aksoy] fua_GetField
 	EXPECT_EQ(Needed(24031), 3);   // [Doruk-Aksoy] fua_SetField
 	EXPECT_EQ(Needed(24032), 3);   // [Doruk-Aksoy] fua_SetActorData
@@ -158,6 +159,8 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24142), 1);   // [Doruk-Aksoy] fua_GetActorMove
 	EXPECT_EQ(Needed(24143), 1);   // [Doruk-Aksoy] fua_GetActorMoveTic
 	EXPECT_EQ(Needed(24144), 1);   // [Doruk-Aksoy] fua_InterruptActorMove, its state optional
+	EXPECT_EQ(Needed(24145), 0);   // [Doruk-Aksoy] fua_ActivatorRef reads none
+	EXPECT_EQ(Needed(24146), 1);   // [Doruk-Aksoy] fua_IsRef
 	EXPECT_EQ(Needed(24013), 3);   // [Doruk-Aksoy] fua_InterceptTime
 	EXPECT_EQ(Needed(24014), 4);   // [Doruk-Aksoy] fua_SpawnIntercept
 	EXPECT_EQ(Needed(24015), 1);   // [Doruk-Aksoy] fua_GetActorMotion, its channel optional

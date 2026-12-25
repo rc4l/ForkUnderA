@@ -21,6 +21,15 @@ UDMF keys UZDoom reads that the loader dropped or misread, each brought to what 
   plane's (a 3D floor face its model's, a height transfer its control sector's material colours), sprites, models, particles
   and the weapon their sector's unless fullbright, and decals the wall's sprite colour. A surface with none keeps an empty
   tint slot, so it draws as before at no cost; a sprite in a coloured sector leaves the tic stream and the packed sprite path.
+- sidedef `uppercolor_<part>`, `lowercolor_<part>`, `useowncolors_<part>`, `coloradd_<part>`, `useowncoloradd_<part>`,
+  `nogradient_<part>`, `flipgradient_<part>` and `clampgradient_<part>` (top, mid, bottom) give a wall part colours of its own
+  over its sector's, as UZDoom's `GetSpecialColor` and `GetAdditiveColor` do: a part colour turns its own colours on, an unset
+  lower one turns the gradient off, and a clamped gradient on a two-sided line spans only its part (a 3D floor's face reads
+  the middle's). Sector and sidedef colours live in a table each, `udmfcolors.h`, holding only the sectors and sidedefs that
+  set them, so the rest carry nothing; a gradient's planes ride in its wall piece's flood terms, which a wall never uses, and
+  the vertex shader works out the gradient only for a piece whose tint marks one.
+  One difference is kept on purpose: a part using its own colours with `uppercolor_` unset is black, as in UZDoom on a solid
+  wall, where UZDoom, multiplying by the unset colour's zero alpha too, also leaves a masked or translucent part invisible.
 - sidedef `light_top`, `light_mid` and `light_bottom` light one part each, added to the side's `light`, unless
   `lightabsolute_<part>` makes that part's light stand alone; a 3D floor's face takes the upper's, as in UZDoom.
 - linedef and sector `noskywalls` leave out the sky walls raised above or below a line into that sector, and linedef
@@ -46,11 +55,12 @@ the start health a `health` factor gave it, and kills a thing placed dead again;
 - `g_game.cpp` `GAME_ResetActorUDMFValues`, `GAME_FinishResetSpawn`, `dobject.cpp` `DObject::ResetUserVars`,
   `features/actor-layout/mapresetstate.h`: the reset record's float user variables, `SavedSeeBlocks`, `SavedDiesAtSpawn`
   and the start health.
-- `r_defs.h` `sector_t::SpecialColors`/`AdditiveColors`; `features/fakeflat` `CopyColors`; `features/levelmesh` `BakeWallColors`
+- `udmfcolors.h` the sector and sidedef colour tables, filled by `p_udmf.cpp` and cleared by `p_setup.cpp` `P_FreeLevelData`;
+  `r_defs.h` `SECF_TRANSFERCOLORS`; `features/fakeflat` `CopyColors`; `features/levelmesh` `BakeWallColors`
   (`wallcache.cpp`), `BakeOnePlane` (`flatmesh.cpp`), the wall decal colour (`walldecals.cpp`) and `CaptureSurfaceColors`/
   `CaptureSpriteColors` (`captureshading.cpp`); `features/sprites` `spritebuild.cpp` (sprites, models, particles, the tic stream's
   `SpriteSectorColored`) and `pspritebuild.cpp` (weapon layers and HUD models); the scene vertex shader's per-corner
-  gradient fraction (`vGlowDist.z`, as UZDoom's `gradientdist.z`), its `fuaTexMode` and the 2D shader through
+  gradient fraction (`vGlowDist.z`, as UZDoom's `gradientdist.z`, from the flood terms), its `fuaTexMode` and the 2D shader through
   `fuaSurfaceColor` (`dgshared.h`).
 - `r_defs.h` `side_t`: `TierLights`, `TierAbsolute`, `GetRcPartLight` and the part `GetLightLevel` and `GetRcLightLevel`
   take, applied in `p_sectors.cpp` through `ComputeSidePartLight`.

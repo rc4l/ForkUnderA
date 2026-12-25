@@ -290,13 +290,21 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 		break;
 	}
 	case SNAPEV_PSPRITE:
+	case SNAPEV_PSPRITEHELD:
+	case SNAPEV_PSPRITEJUMPED:
 	{
 		SnapPSpriteState s;
-		ReadPSprite(p, s);
+		ReadPSprite(type, p, s);
 		fprintf(g_out, " weapon=%u state0=%u tics0=%u state1=%u tics1=%u",
 			(unsigned int)s.weaponClass, (unsigned int)s.qstate[0],
 			(unsigned int)s.qtics[0], (unsigned int)s.qstate[1],
 			(unsigned int)s.qtics[1]);
+		// [Kaori-Chani] Only where told, so an older recording's dump stands.
+		if (s.counted != 0)
+			fprintf(g_out, " buttons=%u entries=%u", (unsigned int)s.buttons,
+				(unsigned int)s.entries);
+		if (s.jumps != 0)
+			fprintf(g_out, " jumps=%u", (unsigned int)s.jumps);
 		break;
 	}
 	case SNAPEV_LOCAL:
@@ -490,7 +498,8 @@ static void dump_Walk(const SnapFrame& fIn, const BYTE* pData, unsigned int size
 		SnapEntityState st;
 		memset(&st, 0, sizeof(st));
 		SnapFlagWords fw;
-		ReadGroups(pData + off, f, st, mask, &fw);
+		SnapSyncValues sv;
+		ReadGroups(pData + off, f, st, mask, &fw, &sv);
 
 		// Groups print in write order, each only where the mask carries it.
 		if (mask & SNAPGRP_POS)
@@ -546,6 +555,19 @@ static void dump_Walk(const SnapFrame& fIn, const BYTE* pData, unsigned int size
 		if (mask & SNAPGRP_FADE)
 			fprintf(g_out, " fade=%u,%d,%d,%d", (unsigned int)st.fadeKind, (int)st.fadeDir,
 				(int)st.fadeTic, (int)st.fadeAlpha);
+		// [Doruk-Aksoy] The actor's script index, 0 for none.
+		if (mask & SNAPGRP_FUAINDEX)
+			fprintf(g_out, " index=%d", FuaIndexOf(st));
+		// [Doruk-Aksoy] Which synced keys are set, then each one's value by its place.
+		if (mask & SNAPGRP_SYNCKEYS)
+		{
+			fprintf(g_out, " sync=0x%02x", (unsigned int)st.syncSet);
+			for (unsigned int k = 0; k < SNAP_SYNCKEYS; ++k)
+			{
+				if (st.syncSet & (1u << k))
+					fprintf(g_out, " k%u=%d", k, (int)sv.v[k]);
+			}
+		}
 		fprintf(g_out, "\n");
 		off += need;
 	}

@@ -72,11 +72,11 @@ void ASkyViewpoint::Destroy ()
 	{
 		if (sectors[i].FloorSkyBox == this)
 		{
-			sectors[i].FloorSkyBox = NULL;
+			sectors[i].SetSkyBox(sector_t::floor, NULL);
 		}
 		if (sectors[i].CeilingSkyBox == this)
 		{
-			sectors[i].CeilingSkyBox = NULL;
+			sectors[i].SetSkyBox(sector_t::ceiling, NULL);
 		}
 	}
 	if (level.DefaultSkybox == this)
@@ -130,12 +130,12 @@ void ASkyCamCompat::BeginPlay ()
 					// plane: 0=floor, 1=ceiling, 2=both
 					if (refline->args[2] == 1 || refline->args[2] == 2)
 					{
-						sectors[secnum].CeilingSkyBox = this;
+						sectors[secnum].SetSkyBox(sector_t::ceiling, this);
 						sectors[secnum].SetTexture(sector_t::ceiling, skyflatnum, false);
 					}
 					if (refline->args[2] == 0 || refline->args[2] == 2)
 					{
-						sectors[secnum].FloorSkyBox = this;
+						sectors[secnum].SetSkyBox(sector_t::floor, this);
 						sectors[secnum].SetTexture(sector_t::floor, skyflatnum, false);
 					}
 				}
@@ -189,13 +189,15 @@ void ASkyPicker::PostBeginPlay ()
 	{
 		if (0 == (args[1] & 2))
 		{
-			Sector->CeilingSkyBox = box;
+			Sector->SetSkyBox(sector_t::ceiling, box);
 			if (box == NULL) Sector->MoreFlags |= SECF_NOCEILINGSKYBOX;	// sector should ignore the level's default skybox
+			Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 		}
 		if (0 == (args[1] & 1))
 		{
-			Sector->FloorSkyBox = box;
+			Sector->SetSkyBox(sector_t::floor, box);
 			if (box == NULL) Sector->MoreFlags |= SECF_NOFLOORSKYBOX;	// sector should ignore the level's default skybox
+			Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 		}
 	}
 	// [BB] The server may not destroy the SkyPicker, otherwise he can't
@@ -235,11 +237,13 @@ void ASectorSilencer::BeginPlay ()
 {
 	Super::BeginPlay ();
 	Sector->Flags |= SECF_SILENT;
+	Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 }
 
 void ASectorSilencer::Destroy ()
 {
 	Sector->Flags &= ~SECF_SILENT;
+	Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 	Super::Destroy ();
 }
 
@@ -256,5 +260,6 @@ void ASectorFlagSetter::BeginPlay ()
 {
 	Super::BeginPlay ();
 	Sector->Flags |= args[0];
+	Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 }
 

@@ -70,6 +70,17 @@ TEST(SnapshotInterest, PlayersAndDeathsRankAtTheTop)
 	interesttest_Check(c, n);
 }
 
+// [Doruk-Aksoy] An index set ranks with the enters, even far behind the viewpoint.
+TEST(SnapshotInterest, AnIndexRanksWithTheEnters)
+{
+	SnapTierIn in = interesttest_In(-9000, 0);
+	in.mask = SNAPGRP_POS | SNAPGRP_FUAINDEX;
+	SnapTierOut out;
+	EXPECT_EQ(SNAPCL_TIER_ENTER, ComputeTier(in, out));
+	in.mask = SNAPGRP_POS;
+	EXPECT_NE(SNAPCL_TIER_ENTER, ComputeTier(in, out));
+}
+
 // [Kaori-Chani] Enters: ENTER outside the fill; during it graded by ring.
 TEST(SnapshotInterest, EntersAreGradedByRingDuringTheFill)
 {

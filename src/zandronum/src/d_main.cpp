@@ -2952,6 +2952,8 @@ static void D_DoomInit()
 CVAR(Bool, autoloadlights, true, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_GLOBALCONFIG)
 CVAR(Bool, autoloadbrightmaps, true, CVAR_ARCHIVE|CVAR_NOINITCALL|CVAR_GLOBALCONFIG)
 
+bool D_StockExtrasLoaded = false;
+
 // [Doruk-Aksoy] Loads one stock extra pk3 found beside the engine, marked as loaded automatically so a netgame never lists it.
 static void AddStockExtra(const char *pk3, int gameInfoSays, bool autoload, const char *offSwitch)
 {
@@ -2962,11 +2964,13 @@ static void AddStockExtra(const char *pk3, int gameInfoSays, bool autoload, cons
 	in.noExtras = Args->CheckParm("-noextras") != 0;
 	in.shareware = (gameinfo.flags & GI_SHAREWARE) != 0;
 	in.dedicated = zx::net::IsServer();
+	in.connecting = Args->CheckParm("-connect") != 0 || Args->CheckParm("+connect") != 0;
 	if (!zx::stockextras::ComputeLoadStockExtra(in)) return;
 	const char *file = BaseFileSearch(pk3, NULL, true);
 	if (file != NULL && D_AddFile(allwads, file, true, -1))
 	{
 		autoloadedwads.Push(allwads[allwads.Size() - 1]);
+		D_StockExtrasLoaded = true;
 	}
 }
 
@@ -2977,6 +2981,7 @@ static void AddAutoloadFiles(const char *autoname)
 	LumpFilterIWAD.Format("%s.", autoname);
 
 	// [Doruk-Aksoy] uzdoom@3810328193, uzdoom@c471be4409 -- UZDoom's stock lights and brightmaps, from their own pk3s beside the core pk3.
+	D_StockExtrasLoaded = false;
 	AddStockExtra("lights.pk3", DoomStartupInfo.LoadLights, autoloadlights, "-nolights");
 	AddStockExtra("brightmaps.pk3", DoomStartupInfo.LoadBrightmaps, autoloadbrightmaps, "-nobrightmaps");
 

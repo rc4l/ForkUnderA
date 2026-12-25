@@ -104,6 +104,8 @@ struct ShaderEntry
 	int enabled = -1;
 	int enabledTic = 0;
 	int expiresTic = 0;
+	bool serverTimed = false;   // [Doruk-Aksoy] a client's entry whose tics follow the server's clock (features/acs-shaders)
+	int serverLead = 0;         // [Doruk-Aksoy] how far the server's tic was ahead of the level's when those tics were worked out
 	std::vector<Uniform> uniforms;
 };
 
@@ -125,6 +127,7 @@ bool ComputeSetShaderUniform(ShaderTable &table, const std::string &shader, int 
 
 // [Doruk-Aksoy] The level's entry for (`shader`, `player`), or null.
 const ShaderEntry *ComputeShaderEntry(const ShaderTable &table, const std::string &shader, int player);
+ShaderEntry *ComputeShaderEntry(ShaderTable &table, const std::string &shader, int player);
 
 // [Doruk-Aksoy] Empties a level's shader state, as a round reset starts the level afresh.
 void ComputeClearShaderTable(ShaderTable &table);

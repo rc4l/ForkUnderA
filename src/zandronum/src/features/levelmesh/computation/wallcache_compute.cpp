@@ -22,6 +22,24 @@ bool ComputeBakeInPass(PassBake &last, unsigned pass, bool derive)
 	return true;
 }
 
+bool ComputeDerivedInPass(const PassBake &last, unsigned pass)
+{
+	return pass != 0 && last.pass == pass && last.derived;
+}
+
+bool ComputeLiftedInPass(const PassBake &last, unsigned pass)
+{
+	return pass != 0 && last.liftedPass == pass;
+}
+
+bool ComputeSectorOnlyMoved(const SectorLook &before, const SectorLook &now)
+{
+	SectorLook still = now;
+	still.floorD = before.floorD;
+	still.ceilD = before.ceilD;
+	return ComputeSectorRebake(before, now) == kSectorMoved && ComputeSectorRebake(before, still) == kSectorSame;
+}
+
 bool ComputeTakeChange(int &seen, int now)
 {
 	if (seen == now) return false;
@@ -104,9 +122,9 @@ int ComputeWallPartSide(int part)
 	}
 }
 
-int ComputeSlotSide(int slot, int bandsPerPart, int ffSlot0)
+int ComputeSlotSide(int slot, int bandsPerPart, int ffSlot0, int ffSide)
 {
-	return slot < ffSlot0 ? ComputeWallPartSide(slot / bandsPerPart) : kSideTop;
+	return slot < ffSlot0 ? ComputeWallPartSide(slot / bandsPerPart) : ffSide;
 }
 
 }} // namespace zx::levelmesh

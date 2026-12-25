@@ -83,6 +83,18 @@ struct FLightNode
 };
 
 
+namespace zx { namespace dynlights {
+// [Doruk-Aksoy] A small number no other living light has, held from a light's making until its memory goes.
+struct LightSlot
+{
+	LightSlot();
+	~LightSlot();
+	LightSlot(const LightSlot &) = delete;
+	LightSlot &operator=(const LightSlot &) = delete;
+	const int at;
+};
+}}
+
 //
 // Base class
 //
@@ -126,8 +138,7 @@ public:
 	FLightNode * touching_sides;
 	FLightNode * touching_subsectors;
 	FLightNode * touching_sector;
-	int rcPlace;	// [Doruk-Aksoy] features/gamecopy: its place in thinker order when the subsector light lists were last made
-	unsigned int rcPlaceStamp;	// [Doruk-Aksoy] which making of those lists rcPlace belongs to, so a light not listed in it is told apart
+	zx::dynlights::LightSlot rcSlot;	// [Doruk-Aksoy] features/gamecopy: what the subsectors' kept light lists name it by
 	std::vector<const void *> rcLinked;	// [Doruk-Aksoy] what the last relink linked, in walk order, so one that would link the same is skipped
 	unsigned int rcLinkGeneration;	// [Doruk-Aksoy] bumped by every relink or unlink that changes its links, so the render copy collects them again only then
 	std::vector<FLightNode *> rcNodes;	// [Doruk-Aksoy] every node of the three lists, in walk order, which the next relink marks and sweeps without chasing the lists
@@ -198,6 +209,10 @@ namespace zx { namespace dynlights {
 
 // [Doruk-Aksoy] Frees the light nodes relinks kept for reuse, once the level is gone and no light holds one.
 void FreeLightNodePool();
+
+// [Doruk-Aksoy] Called with what a light's node links to as it joins or leaves that list; features/gamecopy installs its note here.
+typedef void (*LightLinkListener)(const void *target);
+void SetLightLinkListener(LightLinkListener listener);
 
 } }
 

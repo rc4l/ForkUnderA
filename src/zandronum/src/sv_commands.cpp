@@ -108,6 +108,7 @@
 #include "features/attach-light/computation/attachlight_compute.h"	// [Doruk-Aksoy] FuaThingUserLight's UserLight
 #include "features/view-fog/computation/viewfog_compute.h"	// [Doruk-Aksoy] FuaSetViewFog's FogWire
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
+#include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] SendPlayerBody
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -312,6 +313,9 @@ void SERVERCOMMANDS_SpawnPlayer( ULONG ulPlayer, LONG lPlayerState, ULONG ulPlay
 {
 	if ( PLAYER_IsValidPlayer( ulPlayer ) == false )
 		return;
+
+	// [Doruk-Aksoy] features/actor-refs: the body count first, which net refs to this body carry.
+	zx::actorrefs::SendPlayerBody( static_cast<int>( ulPlayer ), ulPlayerExtra, flags );
 
 	ServerCommands::SpawnPlayer command;
 	command.SetPlayer( &players[ulPlayer] );
@@ -766,6 +770,7 @@ void SERVERCOMMANDS_FuaSetShaderEnabled( const char *shader, bool own, bool enab
 	command.SetEnabled( enabled );
 	command.SetDuration( remainingTics );
 	command.SetElapsed( elapsedTics );
+	command.SetServerTic( gametic );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -1305,6 +1310,23 @@ void SERVERCOMMANDS_SetPlayerPSprite( ULONG ulPlayer, FState *pState, LONG lPosi
 		owned && player.mo != NULL && player.mo->GetClass()->IsDescendantOf( stateOwner ));
 	if ( player.ReadyWeapon == NULL && line != kPSpriteLinePawn )
 		return;
+
+	// [Kaori-Chani] features/net-snapshot: a jump numbered into the player's records, if they go.
+	WORD fromState, toState;
+	BYTE number;
+	if ( pFrom != NULL && ( lPosition == ps_weapon || lPosition == ps_flash ) &&
+		zx::netsnapshot::WeaponJumpTold( ulPlayer, pFrom, pState, fromState, toState, number ))
+	{
+		ServerCommands::FuaPlayerWeaponJump command;
+		command.SetPlayer( &players[ulPlayer] );
+		command.SetWeapon( player.ReadyWeapon->GetClass() );
+		command.SetFromState( fromState );
+		command.SetToState( toState );
+		command.SetPosition( lPosition == ps_flash ? 1 : 0 );
+		command.SetNumber( number );
+		command.sendCommandToClients( ulPlayerExtra, flags );
+		return;
+	}
 
 	const int dehFrame = DEH_FrameNumber( pState );
 	// [Doruk-Aksoy] features/mbf21: a frame the client would refuse by class (unowned, or not the weapon's or the player's line) goes by its DeHackEd number.
@@ -5136,7 +5158,7 @@ void SERVERCOMMANDS_SetFastChaseStrafeCount( AActor *mobj, ULONG ulPlayerExtra, 
 
 	NetCommand command( SVC2_SETFASTCHASESTRAFECOUNT );
 	command.addShort( mobj->NetID );
-	command.addByte( mobj->FastChaseStrafeCount );
+	command.addByte( mobj->Ext().FastChaseStrafeCount );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

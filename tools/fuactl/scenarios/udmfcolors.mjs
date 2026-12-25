@@ -3,6 +3,7 @@
 // usage:  node scenarios/udmfcolors.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, UZDOOM_VS_OURS } from "../src/template.mjs";
+import { SPECIAL } from "../src/doomnums.mjs";
 
 const BAY = 256, GAP = 64, DEPTH = 384, HEIGHT = 128, STAND = 64;
 const ROOM = { heightfloor: 0, heightceiling: HEIGHT, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -18,10 +19,15 @@ export const BAYS = [
   { color_sprites: 0xff6000, coloradd_sprites: 0x000040 },
   { color_walltop: 0xff8000, color_wallbottom: 0x0080ff },
   { color_walltop: 0xff8000, color_wallbottom: 0x0080ff },
+  { coloradd_floor: 0x300000, coloradd_walls: 0x003000 },
 ];
 
 // [Doruk-Aksoy] The gradient bays again under a ceiling and over a floor sloping eastward along the north wall, so the wall's span changes along it and UZDoom's gradient, worked out at each corner, parts from one worked out at each pixel.
 export const SLOPES = { 6: { plane: "ceiling", height: 160, rise: 0.75 }, 7: { plane: "floor", height: 0, rise: 0.25 } };
+
+// [Doruk-Aksoy] A bay under a Transfer_Heights surface at 64, which the eye at 41 is below, so it draws its control sector's material colours over its own adds as UZDoom's CopyColors has it.
+export const TRANSFERS = { 8: { tag: 108, control: { heightfloor: 64, heightceiling: 512, color_floor: 0x40ff40, color_ceiling: 0xff40ff,
+  color_walltop: 0xffff00, color_wallbottom: 0x00ffff, color_sprites: 0x8080ff } } };
 
 export const bayX = (i) => i * (BAY + GAP);
 
@@ -37,7 +43,10 @@ export function buildMap() {
   const m = new UdmfMap();
   BAYS.forEach((keys, i) => {
     const slope = SLOPES[i] ? slopeKeys(i, SLOPES[i]) : {};
-    m.room(bayX(i), 0, bayX(i) + BAY, DEPTH, { ...ROOM, ...slope, ...keys }, () => ({ side: { texturemiddle: WALL } }));
+    const transfer = TRANSFERS[i];
+    m.room(bayX(i), 0, bayX(i) + BAY, DEPTH, { ...ROOM, ...slope, ...keys, ...(transfer ? { id: transfer.tag } : {}) }, () => ({ side: { texturemiddle: WALL } }));
+    if (transfer) m.room(bayX(i), -384, bayX(i) + 128, -256, { ...ROOM, ...transfer.control }, (edge) => ({ side: { texturemiddle: WALL },
+      line: edge === "west" ? { special: SPECIAL.Transfer_Heights, arg0: transfer.tag } : {} }));
     m.thing({ x: bayX(i) + 48, y: DEPTH - 96, angle: 270, type: COLUMN });
   });
   m.thing({ x: BAY / 2, y: STAND, angle: 90, type: 1 });
@@ -73,7 +82,8 @@ const CEILING = 1, BLOCK = 4, WALL_BLOCK = 16;
 const judged = (vantage, box, block = BLOCK) => ({ vantage, box, ceiling: CEILING, block });
 
 // [Doruk-Aksoy] A sloped bay's wall where it stands everywhere along the box: under the ceiling's lowest, 64, and over the floor's highest, 32.
-export const SLOPED_WALL_BOXES = { 6: spanBox(-16, BAY / 2 - 16, 0, 56, WALL_DEPTH), 7: spanBox(-16, BAY / 2 - 16, 40, HEIGHT - 8, WALL_DEPTH) };
+export const SLOPED_WALL_BOXES = { 6: spanBox(-16, BAY / 2 - 16, 0, 56, WALL_DEPTH), 7: spanBox(-16, BAY / 2 - 16, 40, HEIGHT - 8, WALL_DEPTH),
+  8: spanBox(-16, BAY / 2 - 16, 0, 64, WALL_DEPTH) };
 
 export const BOXES = { MAP01: Object.fromEntries(BAYS.flatMap((_, i) => [
   [`wall${i}`, judged(`bay${i}`, SLOPED_WALL_BOXES[i] || WALL_BOX, WALL_BLOCK)],

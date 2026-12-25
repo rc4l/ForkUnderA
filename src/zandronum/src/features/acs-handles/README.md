@@ -7,14 +7,15 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 
 | Bits | Field |
 |---|---|
-| 31 | always 0, so handles are positive and 0 means no actor |
-| 30-20 | generation (11 bits) |
-| 19-0 | slot (20 bits, 1,048,575 slots; slot 0 is never used) |
+| 31 | always 0, so handles are positive and 0 means no actor; scripts see each one negated, as an actor reference ([`actor-refs`](../actor-refs/README.md)) |
+| 30 | always 1, so every reference is at or below `kRefMax` (-2^30, `FUA_REF_MAX`) and the negative TIDs above it stay TIDs |
+| 29-19 | generation (11 bits) |
+| 18-0 | slot (19 bits, 524,287 slots; slot 0 is never used) |
 
 - A slot is given the first time a script asks about an actor and kept in `AActor::fua_handleSlot`.
 - Destroying the actor bumps the slot's generation and queues it; freed slots are reused oldest first.
   A slot whose generation reaches 2047 retires instead, so no generation repeats and a stale handle can
-  never name a newer actor. The table grants 2^31 handles in all.
+  never name a newer actor. The table grants 2^30 handles in all.
 - The table belongs to the machine, not the level: a server's scripts and a client's `CLIENTSIDE`
   scripts each use their own, and nothing is sent. Scripts name actors across machines by net ID.
 - Below level 3 no handle names a client's snapshot mirror (`NETFL_MIRROR`): asked for one,
@@ -47,6 +48,10 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
   key does. A key ACS names that the name table lacks clears nothing.
 - Reads and writes alike go to the actor a mirror draws (`Holder`), as `HandleFor` names it, so a mirror never
   keeps data of its own.
+- A class's synced keys (`features/actor-sync`) are ordinary pairs with marks beside them in the slot: which
+  are set, which aren't zero and whether any changed. The store keeps room for them among the 64, refuses a
+  client's change to one on a copy of the server's actor with one warning a map, and is what the snapshot
+  reads and gives them through (`actorsync::SetStore`). Marks are not saved: `SerializeActor` finds them again.
 
 ## Hooks
 
@@ -57,7 +62,8 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 - `features/net-snapshot`: `ActorBehindMirror`, the actor a mirror draws, and `MirrorStandsIn`;
   `MirrorCount` and `MirrorAt` in `ForgetSlots`.
 - `g_game.cpp`: the savegame chunk, and `FinishLoad` after the level is rebuilt.
-- `p_acs.cpp`: the eight functions, and `P_ClearACSVars(true)` resetting the table.
+- `p_acs.cpp`: the eight functions, and `P_ClearACSVars(true)` resetting the table, after which a client's mirrors
+  take their synced keys again (`GiveMirrorsSyncKeys`).
 - `version.h`: SAVEVER 4533.
 - `features/acs-argcount`: each function's minimum argument count.
 
@@ -65,14 +71,14 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 
 - `computation/handles_compute_test.cpp`: encoding, reuse order, retirement, capacity, parking, the
   release-oldest valve, reset, the savegame chunk with damaged inputs, and the values: the 64-key cap,
-  their life with the slot, their keys remapped on load, key 0, and version 1 chunks.
+  their life with the slot, their keys remapped on load, key 0, version 1 chunks, and the synced keys' room and marks.
 - `fuactl scenarios acsactordata`: setting, reading in any case, defaults, a handle as a value, clearing,
   the 64-key cap's single warning, a removed actor's values not reaching its slot's next actor, and a
   savegame round trip; keys DECORATE writes read in ACS in other letter case and the other way round, one of
   them kept through the savegame.
 - `fuactl scenarios netacsactordata` also reads DECORATE's writes on each machine: a plain actor's state writes on
-  the server alone, a `+CLIENTSIDEONLY` actor's on its client, and the player's own weapon on the server and the
-  player's client, not the observer.
+  the server alone, a `+CLIENTSIDEONLY` actor's on its client, and a player's weapon on the server and every
+  client, an observer's too.
 - `fuactl scenarios netacsactordata`: the first step as CLIENTSIDE copies on the player's client and an
   observer, then on the server, each machine with its own store; a value only the server sets never reaches a
   client or a late joiner, and a barrel the server removes takes each client's values along

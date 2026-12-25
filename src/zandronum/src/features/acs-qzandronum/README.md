@@ -39,8 +39,8 @@ Where ours differs from Q-Zandronum's:
 ## Hooks
 
 - `p_acs.cpp`: the seven `ACSF_` numbers and cases, and `ScriptRun` at the top of `DLevelScript::RunScript`.
-- `unlagged.cpp`: `UNLAGGED_Reconcile` records its shooter and tic slot, which `UNLAGGED_Restore` reads, so a
-  held rewind is put back after its shooter left the game.
+- `unlagged.cpp`: `UNLAGGED_Reconcile` records its shooter and where it put each player, which
+  `UNLAGGED_Restore` reads, so a held rewind is put back after its shooter left the game.
 - `features/acs-argcount`: each function's minimum argument count.
 
 ## Tests

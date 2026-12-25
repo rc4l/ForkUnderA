@@ -17,6 +17,7 @@
 #include "p_acs.h"
 #include "p_enemy.h"
 #include "p_local.h"
+#include "features/actor-refs/actorrefs.h"
 #include "features/decorate-methods/methodtable.h"
 #include "features/decorate-methods/computation/actorchange_compute.h"
 #include "features/decorate-methods/computation/methods_compute.h"
@@ -158,8 +159,10 @@ ExpVal Vel3DFromAngle(AActor *self, const MethodArgs &a)
 ExpVal ChangeTid(AActor *self, const MethodArgs &a)
 {
 	const ChangeSide side = ACTION_ChangeSide(self);
-	const int tid = a.Int(0);
-	if (!side.runs || self->tid == tid)
+	if (!side.runs)
+		return IntResult(0);
+	const int tid = zx::actorrefs::GivenTid(a.Int(0), "ChangeTid");
+	if (self->tid == tid)
 		return IntResult(0);
 	self->RemoveFromHash();
 	self->tid = tid;

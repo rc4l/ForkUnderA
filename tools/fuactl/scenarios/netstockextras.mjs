@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] The stock lights.pk3 and brightmaps.pk3 at a join (features/stock-extras): a client with the stock copies or with them off joins, one with an edited lights.pk3 is refused.
+// [Doruk-Aksoy] The stock lights.pk3 and brightmaps.pk3 at a join (features/stock-extras): a joining client loads only the server's files, so it joins without them however it joins and whatever copies it has.
 //
 // usage:  node scenarios/netstockextras.mjs
 import fs from "node:fs";
@@ -12,9 +12,8 @@ import { tempDir } from "../src/tempdir.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 96 };
 export const EXTRAS = ["lights.pk3", "brightmaps.pk3"];
-// [Doruk-Aksoy] The cheat an edited lights.pk3 would carry: a big light on every player, so enemies show in the dark.
+// [Doruk-Aksoy] An edited lights.pk3, a copy other than the server's as a server of another build has: a big light on every player.
 export const EDITED_GLDEFS = "pointlight FUA_SEEPLAYERS\n{\n  color 1.0 1.0 1.0\n  size 256\n}\n\nobject DoomPlayer\n{\n  frame PLAY { light FUA_SEEPLAYERS }\n}\n";
-export const REFUSED = "Protected lump authentication failed";
 
 export function buildNetStockExtrasPk3() {
   const m = new UdmfMap();
@@ -31,6 +30,13 @@ export function buildEditedLightsPk3() {
 export function extrasAdded(logText) {
   const text = String(logText).replace(/\x1c(\[[^\]]*\]|.)/g, "");
   return EXTRAS.filter((name) => new RegExp(`^ ?adding .*[\\\\/]${name.replace(".", "\\.")}(?=,|\\s*$)`, "im").test(text));
+}
+
+// [Doruk-Aksoy] The log of the engine's last startup, as a join from a running engine restarts it onto the server's files.
+export function lastStartup(logText) {
+  const text = String(logText);
+  const at = text.lastIndexOf("W_Init:");
+  return at < 0 ? text : text.slice(at);
 }
 
 // [Doruk-Aksoy] A runnable copy of the engine's folder with lights.pk3 replaced, files linked where the disk allows and copied where not.
@@ -68,20 +74,24 @@ export async function judgeNetplay(set, label) {
   const results = [];
   const serverAdded = extrasAdded(readEngineLog(set.server.inst));
   results.push(judgeJoin(label, "the server", { joined: true, added: serverAdded, wantJoined: true, wantAdded: EXTRAS }));
-  results.push(judgeJoin(label, "a client with the stock copies", { joined: true, added: extrasAdded(readEngineLog(set.clients[0].inst)), wantJoined: true, wantAdded: EXTRAS }));
+  results.push(judgeJoin(label, "a client with the stock copies", { joined: true, added: extrasAdded(readEngineLog(set.clients[0].inst)), wantJoined: true, wantAdded: [] }));
 
-  const switches = await tryJoin(set, { args: ["-nolights", "-nobrightmaps"] });
-  results.push(judgeJoin(label, "a client with -nolights -nobrightmaps", { joined: switches.joined, added: extrasAdded(switches.log), wantJoined: true, wantAdded: [] }));
-
-  const settings = await tryJoin(set, { startCvars: { autoloadlights: "false", autoloadbrightmaps: "false" } });
-  results.push(judgeJoin(label, "a client with autoloadlights and autoloadbrightmaps off", { joined: settings.joined, added: extrasAdded(settings.log), wantJoined: true, wantAdded: [] }));
+  // [Doruk-Aksoy] Each runs as its own client and joins without the extras, as the server never lists them.
+  const joins = [
+    ["a client with -nolights -nobrightmaps", { args: ["-nolights", "-nobrightmaps"] }],
+    ["a client with autoloadlights and autoloadbrightmaps off", { startCvars: { autoloadlights: "false", autoloadbrightmaps: "false" } }],
+    ["a client started offline that joins from the browser", { via: "browser" }],
+    ["a client started offline that types connect", { via: "console" }],
+  ];
+  for (const [who, spec] of joins) {
+    const j = await tryJoin(set, spec);
+    results.push(judgeJoin(label, who, { joined: j.joined, added: extrasAdded(lastStartup(j.log)), wantJoined: true, wantAdded: [] }));
+  }
 
   const edited = editedEngineDir(resolveEngine(), buildEditedLightsPk3());
   try {
-    const cheat = await tryJoin(set, { engine: edited.engine });
-    const named = cheat.log.includes(REFUSED);
-    const r = judgeJoin(label, "a client with an edited lights.pk3", { joined: cheat.joined, added: extrasAdded(cheat.log), wantJoined: false, wantAdded: EXTRAS });
-    results.push(named || r.failed ? r : { line: `FAIL ${label}: the edited client's refusal never named "${REFUSED}"`, failed: 1 });
+    const other = await tryJoin(set, { engine: edited.engine });
+    results.push(judgeJoin(label, "a client whose lights.pk3 is not the server's", { joined: other.joined, added: extrasAdded(other.log), wantJoined: true, wantAdded: [] }));
   } finally {
     // [Doruk-Aksoy] The copy goes once its engine is closed with the set; a held file is left for the OS's temp sweep.
     process.once("exit", () => { try { fs.rmSync(edited.dir, { recursive: true, force: true }); } catch { /* held */ } });

@@ -101,6 +101,7 @@
 #include "m_argv.h"
 #include "m_cheat.h"
 #include "cl_main.h"
+#include "unlagged.h"	// [Kaori-Chani] UNLAGGED_ForgetOwnPast
 #include "features/identity/zx_identitynet.h"
 #include "p_effect.h"
 #include "p_terrain.h"
@@ -197,7 +198,11 @@
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a server's type names
 #include "features/decorate-uzdoom/mugshot.h"   // [Doruk-Aksoy] the mugshot state a server sends
 #include "features/acs-player-fields/playerfields.h"   // [Doruk-Aksoy] a pawn field a server sends
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
+#include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] TakeNetRefs, TakePlayerBody
+#include "features/actor-refs/computation/netrefs_compute.h"	// [Doruk-Aksoy] ComputeNetRefsFromWire, ComputeLineFromWire
 #include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
+#include "features/wadreload/zx_wadreload.h"   // [Doruk-Aksoy] a typed connect restarts to leave the stock extras behind
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -2584,7 +2589,7 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 						CLIENT_PrintWarning( "SETFASTCHASESTRAFECOUNT: Couldn't find thing: %u\n", netID );
 						break;
 					}
-					pActor->FastChaseStrafeCount = lStrafeCount;
+					pActor->SetExt(&ZxActorExt::FastChaseStrafeCount, lStrafeCount);
 				}
 				break;
 
@@ -3479,6 +3484,8 @@ void CLIENT_AdjustPredictionToServerSideConsolePlayerMove( fixed_t X, fixed_t Y,
 {
 	CLIENT_PREDICT_SetPosition( X, Y, Z );
 	CLIENT_PREDICT_PlayerTeleported( );
+	// [Kaori-Chani] A spawn, a teleport or a script's move: no shot starts from before it.
+	UNLAGGED_ForgetOwnPast( &players[consoleplayer] );
 }
 
 //*****************************************************************************
@@ -3655,6 +3662,7 @@ sector_t *CLIENT_FindSectorByID( ULONG ulID )
 		return ( NULL );
 
 	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] the spec's commands that name one write it, all but a sector's sounds
+	sectors[ulID].NoteChanged( );   // [Doruk-Aksoy] features/gamecopy: so a client's fill compares it, a sound's lookup costing one compare
 	return ( &sectors[ulID] );
 }
 
@@ -3666,6 +3674,7 @@ line_t *CLIENT_FindLineByID( ULONG lineID )
 		return ( NULL );
 
 	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] the spec's commands that name one write it, all but a sector's sounds
+	lines[lineID].NoteChanged( );   // [Doruk-Aksoy] features/gamecopy: so a client's fill compares it
 	return ( &lines[lineID] );
 }
 
@@ -5481,6 +5490,9 @@ void ServerCommands::DisconnectPlayer::Execute()
 
 	playeringame[playerIndex] = false;
 
+	// [Kaori-Chani] The slot's next player holds none of this one's buttons.
+	zx::netsnapshot::ForgetPlayerWeapon( playerIndex );
+
 	// [AK] Clear all the saved chat messages this player said.
 	CHAT_ClearChatMessages( playerIndex );
 
@@ -6455,7 +6467,7 @@ void ServerCommands::SetThingTID::Execute()
 	if (!(actor->ObjectFlags & OF_EuthanizeMe))
 	{
 		actor->RemoveFromHash();
-		actor->tid = tid;
+		actor->tid = zx::actorrefs::GivenTid (tid, "SetThingTID");
 		actor->AddToHash();
 	}
 }
@@ -6573,6 +6585,17 @@ void ServerCommands::SetPlayerPSpriteDeh::Execute()
 		return;
 	}
 	P_SetPsprite( player, position == 1 ? ps_flash : ps_weapon, state );
+}
+
+//*****************************************************************************
+//
+// [Kaori-Chani] A jump of a player's weapon or flash, which waits for the record that includes it.
+void ServerCommands::FuaPlayerWeaponJump::Execute()
+{
+	if ( gamestate == GS_LEVEL )
+		zx::netsnapshot::OnWeaponJump( player, position == 1 ? ps_flash : ps_weapon, weapon,
+			static_cast<WORD>( fromState ), static_cast<WORD>( toState ),
+			static_cast<BYTE>( number ));
 }
 
 //*****************************************************************************
@@ -8181,14 +8204,9 @@ void ServerCommands::SetSideFlags::Execute()
 
 //*****************************************************************************
 //
-void ServerCommands::ACSScriptExecute::Execute()
+// [Doruk-Aksoy] The start ACSScriptExecute and FuaACSScriptExecuteRefs share, named in its warning by `command`.
+static void client_StartSentScript( AActor *activator, int netid, int levelnum, int lineid, int *args, bool backSide, bool always, const char *command )
 {
-	// [Kaori-Chani] features/net-snapshot: an activator whose mirror hasn't entered yet is waited
-	// for, and this runs again with it.
-	if ( zx::netsnapshot::DeferUntilMirror( [copy = *this]( AActor *pActor ) mutable
-		{ copy.SetActivator( pActor ); copy.Execute( ); } ))
-		return;
-
 	// [TP] Resolve the script netid into a script number
 	int scriptNum = NETWORK_ACSScriptFromNetID( netid );
 
@@ -8205,7 +8223,7 @@ void ServerCommands::ACSScriptExecute::Execute()
 	}
 	else
 	{
-		CLIENT_PrintWarning( "client_ACSScriptExecute: Couldn't find map by levelnum: %d\n", levelnum );
+		CLIENT_PrintWarning( "client_%s: Couldn't find map by levelnum: %d\n", command, levelnum );
 		return;
 	}
 
@@ -8217,8 +8235,47 @@ void ServerCommands::ACSScriptExecute::Execute()
 		line = &lines[lineid];
 	zx::netclient::NoteMapWrite( );   // [Doruk-Aksoy] voids the tic's end scan of the map
 
-	int args[4] = { arg0, arg1, arg2, arg3 };
 	P_StartScript( activator, line, scriptNum, mapname, args, 4, ( backSide ? ACS_BACKSIDE : 0 ) | ( always ? ACS_ALWAYS : 0 ) );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::ACSScriptExecute::Execute()
+{
+	// [Kaori-Chani] features/net-snapshot: an activator whose mirror hasn't entered yet is waited
+	// for, and this runs again with it.
+	if ( zx::netsnapshot::DeferUntilMirror( [copy = *this]( AActor *pActor ) mutable
+		{ copy.SetActivator( pActor ); copy.Execute( ); } ))
+		return;
+
+	int args[4] = { arg0, arg1, arg2, arg3 };
+	client_StartSentScript( activator, netid, levelnum, lineid, args, backSide, always, "ACSScriptExecute" );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaACSScriptExecuteRefs::Execute()
+{
+	// [Doruk-Aksoy] features/actor-refs: as ACSScriptExecute, waiting too for a ref argument's mirror yet to enter.
+	const int mask = zx::actorrefs::ComputeRefMaskOf( ref0, ref1, ref2, ref3 );
+	const int fields[4] = { arg0, arg1, arg2, arg3 };
+	const int gens[4] = { gen0, gen1, gen2, gen3 };
+	int sent[4];
+	zx::actorrefs::ComputeNetRefsFromWire( fields, gens, mask, sent );
+	if ( zx::netsnapshot::DeferUntilReady( activator, [sent, mask]( ) { return zx::actorrefs::NetRefsReady( sent, mask ); },
+		[copy = *this]( AActor *pActor ) mutable { copy.SetActivator( pActor ); copy.Execute( ); } ))
+		return;
+
+	int args[4];
+	zx::actorrefs::TakeNetRefs( sent, mask, args );
+	client_StartSentScript( activator, netid, 0, zx::actorrefs::ComputeLineFromWire( line ), args, backSide, true, "FuaACSScriptExecuteRefs" );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaPlayerBody::Execute()
+{
+	zx::actorrefs::TakePlayerBody( player, generation );
 }
 
 //*****************************************************************************
@@ -8761,7 +8818,7 @@ void ServerCommands::FuaSetMusicVolume::Execute()
 void ServerCommands::FuaSetShaderEnabled::Execute()
 {
 	// [Doruk-Aksoy] features/acs-shaders: what a server's script did to a post-process shader, only the level's state changing here.
-	zx::acsshaders::ApplyShaderEnabled( shader.GetChars(), own, enabled, duration, elapsed );
+	zx::acsshaders::ApplyShaderEnabled( shader.GetChars(), own, { enabled, duration, elapsed, serverTic } );
 }
 
 //*****************************************************************************
@@ -11340,6 +11397,10 @@ CCMD( connect )
 	// [rc4l] Remember the local game BEFORE the netstate flips, because after this line we look
 	// like a client and there is nothing left that says we were playing something of our own.
 	zx::Continue_NoteLeavingLocalGame( bWasClient );
+
+	// [Doruk-Aksoy] A join loads only the server's files, so files this engine added itself mean a restart onto the same set without them.
+	if ( D_StockExtrasLoaded && ( zx::wadreload::RequestJoinOnCurrentSet( argv[1] ) == zx::wadreload::ReloadResult::Restarting ))
+		return;
 
 	NETWORK_SetState( NETSTATE_CLIENT );
 

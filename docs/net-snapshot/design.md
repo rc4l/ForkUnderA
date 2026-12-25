@@ -456,19 +456,70 @@ deliberate rather than unresolved: the local run is authoritative for the pictur
 for players the local run has no input for, and neither can be deleted without the receiver-side clock
 above.
 
-**A record runs the spawners the local advance missed.** At level 3 no `MovePlayer` carries a remote
-player's buttons, so the local advance never enters Fire, and a record set the layer without its
-action: a Fire head's zero-tic spawns and the state each record lands on were lost, and a record
-behind the local advance re-ran the states after it. `ghost_ApplyPSprite` now judges the weapon and
-flash layers against their record (`ComputePsprVerdict`), each way's reach bounded by the record's
-age, capped at 8, plus a tic. A layer the local advance has run past keeps its place; one behind
-runs the spawners of the states between, then the record's; otherwise a jump runs the spawners of
-the zero-tic chain of the first weapon label that lands on the record's state
-(`ComputePsprEntryWalk`), then the record's. Only spawners run, a client making only client-side
-spawns, and the local advance still runs every action, sounds included. The bound matters: with no
-buttons every Fire state reaches Ready, so an unbounded reach would read Ready as ahead of a
-held-fire record and never write it. `netweaponspawns` judges five single shots and a held
-`A_ReFire` loop.
+**A remote player's weapon fires on the buttons its record tells.** At level 3 no `MovePlayer`
+carries them, so until v49 the local advance never entered Fire, and a record set the layer there
+without its actions: the client ran the spawners it could tell were missed, and a CLIENTSIDE
+script or an `A_PlayWeaponSound` in Fire's first frames was lost. The record now carries the two
+attack buttons, and the client's layer goes from each record to the next as the server's did,
+every action run once.
+
+**The layer goes on the server's tics, not the client's own.** Run on its own clock and corrected,
+it was ahead of or behind each record by the link's jitter, and in a loop shorter than twice that
+nothing tells the two apart: simulated at 60 ms, two one-tic states held through `A_ReFire` ran 25%
+too many, three 16%, a chaingun lost 10% of its actions, and wider bounds only traded one for the
+other. But every change of state sends a record, so a frame without one says the state stands, and
+the layer needs no clock: it waits for its records, and only a loop on one state, Ready's say, runs
+by itself. A state entered again, a loop's whole round in one of the server's tics or a loop of one
+state, sends a record too (`PSpriteEntered`), as nothing in the state would show it, and with a
+button held the record carries the count of entries, so the layer goes round once for each it
+missed. Only a frame known missing is stepped through on the last buttons, which its loss would
+otherwise stall. In order, every weapon tried ran exactly the server's actions, at any jitter and
+through 200 ms spikes. What stays inexact, by the simulation:
+- A lost frame that held the release of the button: a shot too many, about 1% on 3% loss.
+- Frames out of order on a jittered link: up to 2% on loops of one-tic states, and on one such
+  state alone 0.3% held and 6% tapped, where the release's record carries no count.
+- Two commands in one of the server's tics round a loop of a single one-tic state show as one
+  entry: with 60 ms of jitter on the shooter's own link too, 0.2% lost held and 4% tapped.
+- A weapon with no `A_ReFire`, which fires again out of Ready, on frames out of order: 5% lost held,
+  10% tapped where its one state is a tic long.
+
+**A record ends a joiner's own raise by running Ready.** `WeaponChange` has a joiner raise each
+player's weapon from Select, and the first record says Ready while that raise goes on. It used to
+set the layer there and run Ready's spawners alone, so an inventory or data action in its zero-tic
+head never ran, where legacy's raise ran it. With the stock raise, 16 tics, the link and the
+client's first frames decided which came first. The entry now runs once, by whichever does.
+`netweaponraise` judges it over a raise no record can miss, with and without a jump in Ready's
+head, and one none can catch, and that a shot, a refire and a jump back to Ready each run it once
+more. A state off Ready's chain is told from one a jump in Select leaves by what lies ahead of it:
+simulated without that, a joiner that came in the raise of such a Select ran Ready twice every time.
+What stays inexact:
+- A branch of Ready's that goes back to Ready: its record reads as a Select's branch would, so the
+  entry runs when the layer next comes round, not at once.
+- A Select branch that neither raises nor comes to Ready by its default chain, only by a jump: it
+  reads as Ready's, and the entry runs twice.
+- A joiner is told no jump made before it came, so it takes the default way past an `A_Jump` or
+  `A_JumpIf` in Ready's head, as its own raise does on legacy, before the record puts it right.
+- A player seen first mid-shot: Ready's entry runs as the shot ends, not before it too.
+- A record still on Select, late, after the joiner's own raise is over: it is raised again, and
+  Ready's entry runs a second time.
+
+**A jump the server told goes in with the record it belongs to.** A client skips an `A_Jump` its
+weapon runs, so the server tells each one, in a reliable command that comes ahead of its tic's
+record or, on a bad link, after it. Run as it came, it moved the layer before the record did, and
+the records after it ran the chain a second time: simulated on a clean link, a weapon jumping
+mid-shot ran its other states 2 to 4 times over. Each told jump now has a number and names the state
+that jumped (`SVC2_FUAPLAYERWEAPONJUMP`), and a record carries the number of the last its state
+includes. So the client keeps a jump until a record includes it, brings the layer to the state that
+jumped, and takes the jump there as the server's action did (`TakeToldJump`): the states before it
+run, the branch runs, and the one it left never does. A record that includes a jump still on its way
+waits for it, a second at most, and a jump that comes after that is dropped, as the record's state
+is past it. In the weapon's head or mid-shot the branch ran once for each jump on every link
+simulated, jittered, out of order and losing 10%; in the flash 2 in 10,000 were lost at 3%.
+A layer drawn from records changes frame when they come, so a spied player's weapon now shows a
+frame a tic long or short where the link's jitter crosses this client's tic. `netweaponspawns`
+judges the weapon's spawns, and `netfirescripts` its scripts and sounds, over single shots, taps
+and held fire, and over jumps in Fire's head, mid-shot and in the flash, on a jittered link, on a
+lossy one and under `sv_fastweapons` too.
 
 **Psprite records are NOT suppressed, and that is a decision.** ~56% of weapon-layer changes are
 derivable by the walk appearance uses. A walker cannot predict a trigger pull or a weapon switch, and
@@ -1055,10 +1106,26 @@ clock.** Every ghost's age is dated by it, but stepped walkers carry no velocity
 does not move with it; the age reaches them only through the one-second animation resync, where a
 few ms do not matter. A monster carrying wire velocity - a charge, a knockback, a thrust - is
 extrapolated, so it is placed by the server's clock. Remote players are not extrapolated and are
-smoothed from arrival, deliberately: unlagged rewinds the server by the shooter's ping, assuming the
-target as it was when its data reached the client, so drawing an early record later than it arrived
-would add a small, systematic offset on exactly the ghosts where aiming matters. Unlagged rewinds
-only players and sector planes (`UNLAGGED_Reconcile`), so that exception does not reach monsters.
+smoothed from arrival, deliberately: a client's shot should meet its target where it was drawn, and
+drawing an early record later than it arrived would only put that further back. The smoothing still
+draws a player between records, so at level 3 each move command tells the server which tic, to a
+sixteenth, the last frame before it showed the players on (`DrawnTics`), and unlagged rewinds them
+there
+(`UNLAGGED_DrawnTic`) by the places the snapshots held rather than by its own slots. That is one
+byte for all of them, the tic that suits those moving best, then a count, and the number and byte of
+each player it would put off, as one who starts from rest beside a runner: so every player a shot
+can meet is where the shooter saw them, whoever it was aimed at. Below level 3 a client tells 0 and
+is rewound to the slot of the tic it answers. The shooter saw themselves in that frame too, part of
+a tic back, or more than one with the game thread on, so a byte tells how long before the command it
+was drawn, and the server starts the shot that far back along the shooter's own places
+(`UNLAGGED_NoteCommand`, `ComputeOwnShift`), kept by command, as jitter lands two in a tic. Two tics
+are the most, and a teleport or a spawn forgets the places before it. A missile leaves from the
+shooter's body and is aimed from there (`ALF_MISSILEAIM`), a script's own traces and holds leave the
+shooter where they stand, and with unlagged off, by the server's setting or the client's, none of
+this is done. A client traces its own shot from and against the same places
+(`RewindShownPlayers`), so the puffs and decals it predicts are the server's. Unlagged rewinds only
+players and sector planes
+(`UNLAGGED_Reconcile`), the planes always by that slot, so this does not reach monsters.
 
 **Motion without velocity stays stepped.** 84-90% of held-moving ghosts carry no wire velocity -
 walkers moving by `P_TryMove`, warps, orbiting effects. Position-derived velocity (the retired
@@ -1306,6 +1373,11 @@ its present neighbours do), with a frame drawn there, or after its render delay 
 most `SNAP_LEAVE_DELAY_TICS`, 35) and `SNAP_LEAVE_HOLD_TICS` (4); one owing nothing at its last
 position goes on arrival, and an enter for its id ends the hold at once, as the id can be reused
 within it (B.21, 4c).
+**A time freeze is a level record** (`SNAPEV_FREEZE`, 6a), not the powerup's own effect: the freezer
+sets the flag only on even level tics and blinks as often as every 2, and a remote player's hidden
+pawn runs neither, so a client's level froze by luck of the tic it heard and never blinked. The
+record tells tics, not a state, so a mirror walking several knows which were frozen, and no timer:
+nothing reads one, and two freezers would make it ambiguous.
 **A teleport is an event** (`SNAPEV_TELEPORT`, 4c), not the dormant bit,
 which no misc word had room for: `P_Teleport` always sends one, and `SetActorPosition`,
 `Thing_Move` and an `A_Warp` or ACS `Warp` that clears the interpolation send one unless a script
@@ -2950,11 +3022,14 @@ delivery on the wrong clock, a frame number less a game tic, so delivery is its 
   legacy copy, so the mirror keeps the class default, which only client-side ACS could read.
 - A mirror more than 64 tics behind the newest server tic loses the tics it jumps, their spawns
   included (A13).
-- At level 3 a client's shot at a walking monster is judged against the server's actor, which its
-  mirror draws a step or two behind, as unlagged rewinds players only: netmirrorworld `level3-lan`
-  part D misses one shot in six by the monster's radius (c44j-c44m), and `fua_unlagged_report`
-  names each shootable actor near the line on both sides. Step 6 rewinds monsters too
-  (unlaggedhit).
+- The server traces a monster where it stands now, as stock does, since unlagged rewinds players
+  only. Its mirror draws a walking one a step or two behind, so a shot near its edge can hit on one
+  side alone, one in six at `level3-lan` by the monster's radius (c44j-c44m), and
+  `fua_unlagged_report` names each shootable actor near the line on both sides. Netmirrorworld's
+  part D shoots zombiemen that stand still, so both its traces meet them in one place.
+- A player drawn between two snapshots with one lost or late between them is drawn on a straight
+  line past it, and rewound along the server's own places, so a turn or a start there is off by up
+  to what it bent; `fua_csnap_drawn` can't see it, and `unlaggedhit` measures it.
 - At level 2 a mirror keeps a corpse's special, which the server's death clears: decorateblocks
   `snap` reads ZxBlockCorpse's 130, not 0. Level 3 carries it with the members
   (`SNAP_PROPS4_MEMBERS`), and level 2 goes at step 8, so no gate holds level 2 to it.

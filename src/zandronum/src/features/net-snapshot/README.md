@@ -74,9 +74,11 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     of the chain has a code and the ones a depth names keep theirs (`ComputeStateCodeForChain`,
     `ComputeStateCodeOwner`). MM8BDM's classes own their pain 100 parents up, and every other client drew
     them idle through it (`netplayerlook`).
-  - Below level 3 a client holds a monster's legacy copy and its mirror, and only the copy counts toward the
-    map's monster and item totals (`ComputeMirrorCountsTotals`): the join sends no totals, so a client counts
-    spawns itself, and the mirror counting too doubled every map's totals (MAP01 51, a client 102).
+  - A mirror never counts toward the map's monster and item totals: below level 3 the legacy copy counts,
+    where a mirror counting too doubled every map's totals (MAP01 51, a client 102), and at every level the
+    server sends the totals to a joiner and at the end of each tic they move (`features/net-replication`),
+    since a level-3 client whose mirrors counted held its totals plus every monster a Survival reset
+    respawned, whose mirrors arrived after the reset's totals (oku2 MAP01 36548 for 23241, `netresettotals`).
   - The capture leaves out a spectator's pawn, carried inventory and an actor hidden instead of
     destroyed where the map resets (`ComputeCensusAbsence`), so each reaches clients as a leave. A
     hidden actor sits in `AInventory`'s `HideIndefinitely`, which no other class's state index can
@@ -519,7 +521,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `MirrorForNetID`, for the ten commands `ghost_CommandAcceptsGhost` admits -- `SoundActor`,
   `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume`, `FuaSoundPitch`, `FuaSoundActorAt`,
   `SpawnBlood`, `SpawnBloodSplatter`, `SpawnBloodSplatter2` and `StartConversation` -- and, for the
-  activator of `ACSScriptExecute` and `ACSSendString`, a monster's `WeaponRailgun`, a player's
+  activator of `ACSScriptExecute`, `ACSSendString` and `FuaACSScriptExecuteRefs`, a monster's `WeaponRailgun`, a player's
   `SetPlayerCamera`, and the attacker `DamagePlayer`, `DamagePlayerWithType` and `KillPlayer` name,
   with `KillPlayer`'s inflictor (`ghost_StandInCommand`), to a mirror that stands in for its actor.
   Only a script's and a camera's wait for a mirror yet to enter (`ghost_StandInWaits`); a rail, a
@@ -692,10 +694,12 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - **A script call can arrive before its activator's mirror.** The call is reliable, and the
     mirror's enter is unreliable and budgeted, so a script started on a fresh spawn, or for a
     late joiner, can find no actor. Where the parse found nothing for a named id that has not
-    just left, at level 3 with snapshot traffic flowing (`fua_csnap_ghosts`), so a mirror may
+    just left, at level 3 with snapshot traffic flowing (`GhostsOn`), so a mirror may
     still enter for it, `ACSScriptExecute` and `ACSSendString` hand `DeferUntilMirror` a copy of
     themselves and return, and the copy runs later with the actor as activator. Anywhere else
-    a call runs at once, as before. `SetPlayerCamera` waits the same way for its camera, so a
+    a call runs at once, as before. `FuaACSScriptExecuteRefs` (features/actor-refs) waits through
+    `DeferUntilReady` for its activator and, by the `ready` test it hands over, for each ref argument's
+    mirror too; a waiting call with no activator waits on its refs alone. `SetPlayerCamera` waits the same way for its camera, so a
     level-3 client looks through a camera the server just spawned (`decorateweapons`' `snap3`
     `camerafov`), where the miss read as no camera and kept the player's own view. A camera
     that can't come runs with none, that view. The last camera command wins: each, 0 included,
@@ -714,7 +718,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
       the tic's end scan, so a script that changed a sector or spawned something there would
       land after the scan the copy is taken from.
     - **Bounds** (`earlycall_compute`): 64 calls waiting; a call runs with no activator, as
-      before, once its id left (`LeftWithin`), once snapshot traffic stops (`fua_csnap_ghosts`
+      before, once its id left (`LeftWithin`), once snapshot traffic stops (`GhostsOn`
       off, when no mirror can enter and no frame counts), or once 35 client tics **and** 35
       applied stream frames have passed, both, so neither a stalled renderer nor a burst of tics
       expires it.

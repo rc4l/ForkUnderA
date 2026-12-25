@@ -46,9 +46,17 @@ names a client would. `fua_postshaders_reread` does the same on any build, for t
   - whether it is the receiver's own;
   - on or off;
   - the tics left (0 for none);
-  - the tics it has already run, so a joiner's clock agrees with everyone's.
+  - the tics it has already run;
+  - the server's game tic both were counted at.
 
   Each client times a timed effect itself, so it costs one message.
+- A client keeps the server's shaders on the server's clock, so a joiner's agrees with everyone's.
+  - Its own `level.maptime` loses tics whenever it hitches, most of all while joining.
+  - `ComputeApplyToldEnable` works the start and the end out from the server's tic, as the snapshot frames
+    last told it (`NewestGameTic`), so an enable that loss held up has run meanwhile.
+  - `FollowServerClock`, each tic, moves them back by the tics lost since, once past `kServerClockSlack`
+    (3), so packets arriving unevenly never jog a running effect.
+  - A shader a `CLIENTSIDE` script has running keeps its own clock.
 - `SVC2_FUASETSHADERUNIFORM` carries the shader's and uniform's names, whether it is the receiver's own,
   and the value: an int, or 1 to 4 floats.
 - Only a real change is sent. A script setting the same value every tic sends nothing after the first
@@ -84,7 +92,8 @@ loads with none.
       nothing;
     - a CLIENTSIDE call with undeclared names leaving its client's state alone;
     - timing and a refreshed timer;
-    - a late joiner's state and clock;
+    - a late joiner's state and clock, and both its clock and a running timer after it loses three
+      seconds of tics (`fua_debug_holdtics`);
     - a reused slot, a map change.
   - **lossy:** the same at 100 ms and 5% loss.
   - **roundreset:** a survival round reset clearing the shaders and the music volume, for players
@@ -103,6 +112,8 @@ loads with none.
 - `protocolspec/spec.misc.txt`, `network_enums.h`, `sv_commands.{h,cpp}`, `cl_main.cpp`: the two commands.
 - `sv_main.cpp`: `SendShaderStateTo` at the end of `SERVER_SendFullUpdate`, and `DropPlayerShaders` in
   `SERVER_DisconnectClient`.
+- `p_tick.cpp` `P_Ticker`: `FollowServerClock`, beside `level.maptime`.
+- `features/net-snapshot/entities`: `HaveGameTic`, whether `NewestGameTic` is this stream's.
 - `g_game.cpp` `GAME_ResetMap`: `ResetLevelShaders`, and the music volume back to 1.
 - `g_level.cpp`: `SerializeLevelShaders` beside `P_SerializeSounds`. `version.h`: `SAVEVER` 4526.
 - `r_nullrenderer.h` `Init`: `ReadPostProcessDeclarations`.

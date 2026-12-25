@@ -291,3 +291,33 @@ TEST(SnapshotEventAge, BucketsAtTheReportsEdges)
 	EXPECT_EQ(3u, ComputeEventAgeBucket(11));
 	EXPECT_EQ(4u, ComputeEventAgeBucket(12));
 }
+
+// [Kaori-Chani] The tics whose frames came: only one known missing isn't heard, and a late frame
+// fills its own in.
+TEST(SnapshotHeardTics, OnlyAFrameKnownMissingIsNotHeard)
+{
+	unsigned long long heard = 1ull;
+	heard = ComputeHeardTics(heard, 100, 101);
+	heard = ComputeHeardTics(heard, 101, 104);
+	EXPECT_TRUE(ComputeWasHeard(heard, 104, 100));
+	EXPECT_TRUE(ComputeWasHeard(heard, 104, 101));
+	EXPECT_FALSE(ComputeWasHeard(heard, 104, 102));
+	EXPECT_FALSE(ComputeWasHeard(heard, 104, 103));
+	EXPECT_TRUE(ComputeWasHeard(heard, 104, 104));
+	EXPECT_TRUE(ComputeWasHeard(heard, 104, 105)) << "not due yet";
+	heard = ComputeHeardTics(heard, 104, 102);
+	EXPECT_TRUE(ComputeWasHeard(heard, 104, 102)) << "late";
+	EXPECT_FALSE(ComputeWasHeard(heard, 104, 103));
+	EXPECT_EQ(heard, ComputeHeardTics(heard, 104, 104)) << "twice";
+}
+
+TEST(SnapshotHeardTics, KeepsSixtyFourTics)
+{
+	const unsigned long long far = ComputeHeardTics(1ull, 0, 63);
+	EXPECT_TRUE(ComputeWasHeard(far, 63, 0)) << "the oldest kept";
+	EXPECT_FALSE(ComputeWasHeard(far, 63, 1));
+	EXPECT_EQ(1ull, ComputeHeardTics(~0ull, 0, 64)) << "a jump past them all";
+	EXPECT_TRUE(ComputeWasHeard(1ull, 64, 0)) << "too old to say";
+	EXPECT_EQ(1ull | (1ull << 63), ComputeHeardTics(1ull, 63, 0));
+	EXPECT_EQ(1ull, ComputeHeardTics(1ull, 64, 0)) << "too old to keep";
+}

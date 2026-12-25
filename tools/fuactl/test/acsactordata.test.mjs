@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { judgeActorData, judgeDecorateWrites, buildAcsActorDataPk3, FN, MAX_KEYS, DECO_VALUE, CLIENT_VALUE, GUN_VALUE, FALLBACK } from "../scenarios/acsactordata.mjs";
+import { refOf } from "../scenarios/acshandles.mjs";
 
 const WARN = 'fua_SetActorData: a ExplosiveBarrel already carries 64 keys, so "k64" was not set.';
-const FRIEND = 2, REMOVED = 2, SPAWNED = (1 << 20) | 2;
+// [Doruk-Aksoy] Scripts see handles negated, as actor references.
+const FRIEND = refOf(2), REMOVED = refOf(2), SPAWNED = refOf(2, 1);
 const good = {
   d1: `${WARN}\nd1 1 3 3 1 -9 0 1 4 1 ${FRIEND} ${FRIEND} 0 0 ${MAX_KEYS} 0 1 9 5 0`,
   d2: `d2 -1 ${REMOVED} ${SPAWNED} 0`,
@@ -27,7 +29,8 @@ test("the run passes with every step's answer and names each wrong one", () => {
 test("each side reads DECORATE's writes only where they run", () => {
   assert.deepEqual(judgeDecorateWrites([DECO_VALUE, FALLBACK, GUN_VALUE], "server"), []);
   assert.deepEqual(judgeDecorateWrites([FALLBACK, CLIENT_VALUE, GUN_VALUE], "player"), []);
-  assert.deepEqual(judgeDecorateWrites([FALLBACK, CLIENT_VALUE, FALLBACK], "observer"), []);
+  assert.deepEqual(judgeDecorateWrites([FALLBACK, CLIENT_VALUE, GUN_VALUE], "observer"), []);
+  assert.match(judgeDecorateWrites([FALLBACK, CLIENT_VALUE, FALLBACK], "observer").join(), /observer read the gun's key as -7, not 5/);
   assert.match(judgeDecorateWrites([DECO_VALUE, CLIENT_VALUE, GUN_VALUE], "player").join(), /player read the probe's key as 21, not -7/);
   assert.match(judgeDecorateWrites([], "server").join(), /server read the probe's key as undefined/);
 });

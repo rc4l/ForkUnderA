@@ -29,18 +29,44 @@ uint32_t Take(HandleTable &table, const void *actor)
 
 } // namespace
 
-TEST(AcsHandles, HandlesPackSlotAndGenerationWithBit31Clear)
+TEST(AcsHandles, HandlesPackSlotAndGenerationWithBit31ClearAndBit30Set)
 {
-	EXPECT_EQ(ComputeHandle(1, 0), 1);
-	EXPECT_EQ(ComputeHandle(5, 3), (3 << 20) | 5);
+	EXPECT_EQ(ComputeHandle(1, 0), (1 << 30) | 1);
+	EXPECT_EQ(ComputeHandle(5, 3), (1 << 30) | (3 << 19) | 5);
 	EXPECT_EQ(ComputeHandle(kMaxSlot, kMaxGeneration), INT32_MAX);
 	EXPECT_EQ(ComputeHandle(0, 4), 0);
 	EXPECT_EQ(ComputeHandle(kMaxSlot + 1, 0), 0);
 	EXPECT_EQ(ComputeHandle(1, kMaxGeneration + 1), 0);
-	EXPECT_EQ(ComputeHandleSlot((7 << 20) | 9), 9u);
-	EXPECT_EQ(ComputeHandleGeneration((7 << 20) | 9), 7u);
+	EXPECT_EQ(ComputeHandleSlot(ComputeHandle(9, 7)), 9u);
+	EXPECT_EQ(ComputeHandleGeneration(ComputeHandle(9, 7)), 7u);
+	EXPECT_EQ(ComputeHandleGeneration(INT32_MAX), kMaxGeneration);
 	EXPECT_EQ(ComputeHandleSlot(-5), 0u);
 	EXPECT_EQ(ComputeHandleGeneration(0), 0u);
+}
+
+// [Doruk-Aksoy] Scripts see the negated handle, always at or below kRefMax, so the negative TIDs above it stay free.
+TEST(AcsHandles, AReferenceIsTheNegatedHandle)
+{
+	EXPECT_EQ(ComputeRefOf(ComputeHandle(5, 3)), -((1 << 30) | (3 << 19) | 5));
+	EXPECT_EQ(ComputeRefOf(INT32_MAX), -INT32_MAX);
+	EXPECT_EQ(ComputeRefOf(0), 0);
+	EXPECT_EQ(ComputeRefOf(-7), 0);
+	EXPECT_EQ(kRefMax, -1073741824);
+	EXPECT_LE(ComputeRefOf(ComputeHandle(1, 0)), kRefMax);
+	EXPECT_LE(ComputeRefOf(ComputeHandle(kMaxSlot, kMaxGeneration)), kRefMax);
+}
+
+TEST(AcsHandles, AReferenceResolvesAsItsHandleDoes)
+{
+	HandleTable table;
+	const int32_t handle = table.HandleOf(Take(table, A));
+	EXPECT_EQ(table.Resolve(ComputeRefOf(handle)), A);
+	EXPECT_EQ(table.Resolve(INT32_MIN), nullptr);
+	// [Doruk-Aksoy] The same slot and generation without the marker is a TID, never this actor.
+	EXPECT_EQ(table.Resolve(handle ^ static_cast<int32_t>(kRefMarker)), nullptr);
+	EXPECT_EQ(table.Resolve(-(handle ^ static_cast<int32_t>(kRefMarker))), nullptr);
+	table.Release(ComputeHandleSlot(handle));
+	EXPECT_EQ(table.Resolve(ComputeRefOf(handle)), nullptr);
 }
 
 TEST(AcsHandles, AnActorResolvesThroughItsHandleUntilReleased)
@@ -201,7 +227,19 @@ TEST(AcsHandles, ResetStartsEveryGenerationOver)
 	table.Park(Take(table, C), 10);
 	table.Reset();
 	EXPECT_EQ(table.CountState(kSlotLive) + table.CountState(kSlotParked) + table.CountState(kSlotFree), 0u);
-	EXPECT_EQ(table.HandleOf(Take(table, D)), 1);
+	EXPECT_EQ(table.HandleOf(Take(table, D)), ComputeHandle(1, 0));
+}
+
+TEST(AcsHandles, AResetTableResolvesNoneOfItsOldSlots)
+{
+	HandleTable table;
+	Take(table, A);
+	const uint32_t b = Take(table, B);
+	const int32_t handleB = table.HandleOf(b);
+	table.Reset();
+	EXPECT_EQ(table.Resolve(handleB), nullptr);
+	EXPECT_EQ(table.Resolve(ComputeRefOf(handleB)), nullptr);
+	EXPECT_EQ(table.HandleOf(b), 0);
 }
 
 // [Doruk-Aksoy] A savegame keeps generations, the free queue's order, parked slots and visits; live slots wait for their actors.
@@ -388,6 +426,65 @@ TEST(AcsHandles, AnActorCarriesAtMostSixtyFourKeys)
 		ASSERT_EQ(table.SetData(slot, key, key), kDataSet) << key;
 	EXPECT_EQ(table.SetData(slot, 1000, 1), kDataFull);
 	EXPECT_EQ(table.SetData(slot, 1, 9), kDataSet);
+}
+
+// [Doruk-Aksoy] A class's synced keys always have room, and their marks follow what is set, changed and cleared.
+TEST(AcsHandles, SyncedKeysKeepTheirRoomAndTheirMarks)
+{
+	const zx::actorsync::SyncKeys keys = { 2, { 500, 501 } };
+	HandleTable table;
+	const uint32_t slot = Take(table, A);
+	const auto marksAre = [&](uint8_t set, uint8_t nonzero, bool changed) {
+		const zx::actorsync::SyncMarks marks = table.TakeSyncMarks(slot);
+		EXPECT_EQ(marks.set, set);
+		EXPECT_EQ(marks.nonzero, nonzero);
+		EXPECT_EQ(marks.changed, changed);
+	};
+	EXPECT_EQ(table.SetData(slot, 501, 0, &keys), kDataSet);
+	marksAre(2, 0, true);
+	marksAre(2, 0, false);
+	EXPECT_EQ(table.SetData(slot, 501, 0, &keys), kDataSet);
+	marksAre(2, 0, false);
+	EXPECT_EQ(table.SetData(slot, 501, 6, &keys), kDataSet);
+	marksAre(2, 2, true);
+	EXPECT_EQ(table.SetData(slot, 501, 0, &keys), kDataSet);
+	marksAre(2, 0, true);
+
+	for (int key = 1; key <= int(kMaxDataKeys) - 2; ++key)
+		ASSERT_EQ(table.SetData(slot, key, key, &keys), kDataSet) << key;
+	EXPECT_EQ(table.SetData(slot, 1000, 1, &keys), kDataFull);
+	marksAre(2, 0, false);
+	EXPECT_EQ(table.SetData(slot, 500, 9, &keys), kDataSet);
+	marksAre(3, 1, true);
+
+	table.ClearData(slot, 1, &keys);
+	marksAre(3, 1, false);
+	table.ClearData(slot, 500, &keys);
+	marksAre(2, 0, true);
+	table.ClearLocalData(slot, keys);
+	int32_t value = -1;
+	EXPECT_FALSE(table.GetData(slot, 2, value));
+	EXPECT_TRUE(table.GetData(slot, 501, value));
+	marksAre(2, 0, false);
+	table.ClearData(slot, 0, &keys);
+	marksAre(0, 0, true);
+	table.ClearAllData(slot);
+	marksAre(0, 0, false);
+
+	table.SetData(slot, 500, 9, &keys);
+	table.SetData(slot, 3, 1, &keys);
+	table.FindSyncMarks(slot, &keys);
+	marksAre(1, 1, true);
+	table.FindSyncMarks(slot, nullptr);
+	marksAre(0, 0, false);
+
+	table.FindSyncMarks(slot, &keys);
+	table.Release(slot);
+	EXPECT_EQ(Take(table, B), slot);
+	marksAre(0, 0, false);
+	table.ClearLocalData(0, keys);
+	table.FindSyncMarks(0, &keys);
+	EXPECT_FALSE(table.TakeSyncMarks(0).changed);
 }
 
 // [Doruk-Aksoy] The values die with the actor, wait with a parked slot, and go with a reset.

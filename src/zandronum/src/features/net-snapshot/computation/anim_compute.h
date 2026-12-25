@@ -404,12 +404,7 @@ inline bool ComputeMirrorAgrees(bool sameFrame, State mirror, int mirrorTics, St
 //*****************************************************************************
 //	PSPRITE RECORDS
 
-// [Kaori-Chani] A remote player's layer against a psprite record: on its state, behind it, ahead
-// of it, or neither in reach, a jump.
-enum { SNAP_PSPR_SAME, SNAP_PSPR_BEHIND, SNAP_PSPR_AHEAD, SNAP_PSPR_JUMP };
-
-// [Kaori-Chani] The most tics of a record's age a layer's walks are bounded by, as a mirror's
-// advance clamp.
+// [Kaori-Chani] The most tics a layer is carried at once, after missing frames or to its record.
 static const int SNAP_PSPR_MAXAGE = 8;
 
 namespace zx { namespace netsnapshot {
@@ -437,20 +432,70 @@ inline int ComputePsprReach(State from, int ticsLeft, State to, int budget, Next
 	return -1;
 }
 
-// [Kaori-Chani] A layer's verdict on a record, each way's reach bounded by the record's capped age
-// and a tic's slack, the shorter winning and a tie reading as ahead.
+// [Kaori-Chani] The state `from`'s chain comes to rest in, itself where it is timed, or none where
+// the chain ends or the step limit comes first.
 template <typename State, typename Next, typename Tics>
-inline int ComputePsprVerdict(State local, int localTics, State rec, int recTics, int ageTics,
-	Next next, Tics tics)
+inline State ComputePsprLanding(State from, Next next, Tics tics)
 {
-	if (local == rec)
-		return SNAP_PSPR_SAME;
-	const int age = (ageTics < 0) ? 0 : (ageTics > SNAP_PSPR_MAXAGE) ? SNAP_PSPR_MAXAGE : ageTics;
-	const int ahead = ComputePsprReach(rec, recTics, local, age + 1, next, tics);
-	const int behind = ComputePsprReach(local, localTics, rec, age + 1, next, tics);
-	if ((ahead >= 0) && ((behind < 0) || (ahead <= behind)))
-		return SNAP_PSPR_AHEAD;
-	return (behind >= 0) ? SNAP_PSPR_BEHIND : SNAP_PSPR_JUMP;
+	State p = from;
+	for (int n = 0; (n < SNAP_MS_ENTRY_STEPS) && (p != State()); ++n)
+	{
+		if (tics(p) != 0)
+			return p;
+		p = next(p);
+	}
+	return State();
+}
+
+// [Kaori-Chani] The tics a layer's state takes under sv_fastweapons, as P_SetPsprite gives them: at
+// 2 the weapon's stay a tic with an action and none without, else each takes one.
+inline int ComputePsprStay(int tics, bool bAction, bool bWeapon, int fast)
+{
+	if ((fast >= 2) && bWeapon)
+		return bAction ? 1 : 0;
+	return (fast != 0) ? 1 : tics;
+}
+
+// [Kaori-Chani] The thinks those tics last, two to a think at double firing speed, none where the
+// state is held for good.
+inline int ComputePsprLeft(int tics, bool bDouble)
+{
+	return (tics < 0) ? 0 : (bDouble ? (tics + 1) / 2 : tics);
+}
+
+// [Kaori-Chani] The entries told in six bits that a layer hasn't made, none where it is ahead.
+inline int ComputeEntriesMissed(unsigned int told, unsigned int made)
+{
+	const int past = (int)((told - made) & 63u);
+	return (past < 32) ? past : 0;
+}
+
+// [Kaori-Chani] Whether a jump's number, a byte that wraps, is `upTo` or one before it.
+inline bool ComputeJumpWithin(unsigned int number, unsigned int upTo)
+{
+	return ((upTo - number) & 255u) < 128u;
+}
+
+// [Kaori-Chani] Whether a layer stays on a state by itself: none, one held for good, or one whose
+// default chain comes back to it, as Ready's does.
+template <typename State, typename Next, typename Tics>
+inline bool ComputePsprLoops(State state, Next next, Tics tics)
+{
+	return (state == State()) || (tics(state) < 0)
+		|| (ComputePsprLanding(next(state), next, tics) == state);
+}
+
+// [Kaori-Chani] The tics a player didn't think in since its last think, a tic whose zero is none.
+inline int ComputePsprStood(int tic, int lastThink)
+{
+	return ((lastThink != 0) && (tic > lastThink + 1)) ? tic - lastThink - 1 : 0;
+}
+
+// [Kaori-Chani] Whether a record on a layer's own state says it was entered again: it runs out
+// `recDue`, at least half the state's `tics` past the entry the layer knows, on `due`.
+inline bool ComputePsprReentered(int due, int recDue, int tics)
+{
+	return (tics > 0) && (2 * (recDue - due) >= tics);
 }
 
 // [Kaori-Chani] The zero-tic states an entry label's chain passes before it lands on `rec`, or -1
@@ -468,6 +513,56 @@ inline int ComputePsprEntryWalk(State entry, State rec, Next next, Tics tics)
 		p = next(p);
 	}
 	return -1;
+}
+
+// [Kaori-Chani] Whether `rec` is on the default chain from `from`.
+template <typename State, typename Next>
+inline bool ComputePsprOnChain(State from, State rec, Next next)
+{
+	State p = from;
+	for (int n = 0; (n < SNAP_MS_ENTRY_STEPS) && (p != State()); ++n)
+	{
+		if (p == rec)
+			return true;
+		p = next(p);
+	}
+	return false;
+}
+
+// [Kaori-Chani] Whether a record ends a raise here, its Ready entry then to run as A_Raise runs it:
+// on Ready's chain, or off it by a jump and not a shot, on Select's or yet to come to Ready.
+template <typename State, typename Next, typename Moves>
+inline bool ComputePsprRaised(bool bRaising, bool bFires, State ready, State select, State rec,
+	Next next, Moves moves)
+{
+	if (bRaising == false)
+		return false;
+	if (ComputePsprOnChain(ready, rec, next))
+		return true;
+	if (bFires || ComputePsprOnChain(select, rec, next))
+		return false;
+	State p = rec;
+	for (int n = 0; (n < SNAP_MS_ENTRY_STEPS) && (p != State()); ++n)
+	{
+		if ((p == ready) || moves(p))
+			return false;
+		p = next(p);
+	}
+	return true;
+}
+
+// [Kaori-Chani] Whether a layer whose state runs out waits for its record: not on a loop of its
+// own, nor on a raise started here that no record has met.
+inline bool ComputePsprWaits(bool bLoops, bool bRaising, bool bSettled)
+{
+	return (bLoops == false) && (bSettled || (bRaising == false));
+}
+
+// [Kaori-Chani] Whether a record's entry runs its spawners on a layer that can't follow it: Ready's
+// run as the weapon is brought up, so not before it is held.
+inline bool ComputePsprEntryRuns(bool bReady, bool bHeld)
+{
+	return (bReady == false) || bHeld;
 }
 
 //*****************************************************************************

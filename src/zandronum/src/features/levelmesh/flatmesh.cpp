@@ -14,6 +14,7 @@
 #include "features/levelmesh/computation/wallcache_compute.h"   // [rc4l] ComputeScrollInRange    // [rc4l] RebakeTransferSegs, for a view area change
 #include "features/levelmesh/computation/wallbatch_compute.h"
 #include "features/levelmesh/computation/flatmesh_compute.h"
+#include "features/levelmesh/computation/lift_compute.h"   // [Doruk-Aksoy] the lift table flats and walls share
 #include "features/hwrender/computation/slot_compute.h"
 #include "features/levelmesh/computation/packedcolor_compute.h"
 #include "features/horizon/computation/horizon_compute.h"
@@ -36,7 +37,7 @@
 #include "r_utility.h"   // R_PointInSubsector, for PieceStackId
 #include "d_player.h"    // players, for the viewer a mirror walk draws
 #include "doomstat.h"    // consoleplayer
-#include "features/udmf-keys/computation/udmfkeys_compute.h"   // [Doruk-Aksoy] a surface's UDMF colours
+#include "features/udmf-keys/udmfcolors.h"   // [Doruk-Aksoy] a surface's UDMF colours
 
 
 // [rc4l] The sky as SURFACES that write depth, rather than a background painted first and drawn
@@ -96,51 +97,14 @@ struct FlatKey
 	FlatStamp stamp;
 	bool stamped;
 	bool scrolled;   // [rc4l] the piece carries a scroll from the offsets in stamp, which are the ones its vertices were baked with
-	bool lifts;      // [Doruk-Aksoy] its vertices were baked on a level, opaque plane, so the scene shader lifts them to the height table's entry
-	float baseZ;     // [Doruk-Aksoy] the height those vertices were baked at
+	bool lifts;      // [Doruk-Aksoy] its vertices were baked on a plane the scene shader lifts them from by its lift table entry
+	int liftSlot;    // [Doruk-Aksoy] its entry in the lift table, -1 before it first needs one
 };
 static TArray<FlatKey> g_flats;
 
-// [Doruk-Aksoy] Each flat's height now, by its index in g_flats, which the scene shader lifts a liftable flat's baked vertices to.
-static TArray<float> g_flatHeights;
-// [Doruk-Aksoy] The entries written since the backend last took them, or all of them once the flats were forgotten or the list ran long.
-static TArray<unsigned> g_flatHeightWrites;
-static bool g_flatHeightsWhole = true;
-static const unsigned kMaxFlatHeightWrites = 65536;
-
-static void SetFlatHeight(unsigned index, float z)
-{
-	if (g_flatHeights.Size() < g_flats.Size())
-	{
-		const unsigned was = g_flatHeights.Size();
-		g_flatHeights.Resize(g_flats.Size());
-		for (unsigned i = was; i < g_flatHeights.Size(); i++) g_flatHeights[i] = 0.f;
-	}
-	if (index >= g_flatHeights.Size() || g_flatHeights[index] == z) return;
-	g_flatHeights[index] = z;
-	if (g_flatHeightsWhole) return;
-	if (g_flatHeightWrites.Size() >= kMaxFlatHeightWrites) { g_flatHeightsWhole = true; g_flatHeightWrites.Clear(); return; }
-	g_flatHeightWrites.Push(index);
-}
-
-const float *FlatHeights(int &count)
-{
-	count = (int)g_flatHeights.Size();
-	return count > 0 ? &g_flatHeights[0] : NULL;
-}
-
-void TakeFlatHeightWrites(const unsigned *&list, int &count, bool &whole)
-{
-	whole = g_flatHeightsWhole;
-	count = (int)g_flatHeightWrites.Size();
-	list = count > 0 ? &g_flatHeightWrites[0] : NULL;
-}
-
-void ClearFlatHeightWrites()
-{
-	g_flatHeightWrites.Clear();
-	g_flatHeightsWhole = false;
-}
+// [Doruk-Aksoy] The level's lift table, which flats and walls share.
+static LiftTable g_lifts;
+LiftTable &LevelLifts() { return g_lifts; }
 
 // [rc4l] Which slots belong to which subsector, so finding one is not a walk of all of them.
 //
@@ -183,11 +147,8 @@ void ClearFlats()
 	//
 	// InvalidateAll calls this and the old gl_wallmesh toggle called InvalidateAll, so the world's
 	// flats were duplicated on every toggle -- including every time a test harness set gl_wallmesh 1.
-	for (unsigned i = 0; i < g_flats.Size(); i++) MeshRetireRange(g_flats[i].range);
+	for (unsigned i = 0; i < g_flats.Size(); i++) { MeshRetireRange(g_flats[i].range); ComputeFreeLift(g_lifts, g_flats[i].liftSlot); }
 	g_flats.Clear();
-	g_flatHeights.Clear();
-	g_flatHeightWrites.Clear();
-	g_flatHeightsWhole = true;
 	// The chains point into the table that was just emptied.
 	for (unsigned i = 0; i < g_flatHead.Size(); i++) g_flatHead[i] = -1;
 }
@@ -275,7 +236,7 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		k.scrolled = false;
 		k.fake = flat.fake;
 		k.lifts = false;
-		k.baseZ = 0.f;
+		k.liftSlot = -1;
 		const unsigned pushed = g_flats.Push(k);
 		g_flatHead[subIndex] = (int)pushed;
 		slot = &g_flats[pushed];
@@ -309,18 +270,15 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		now.renderStyle = (int)flat.renderstyle;
 		now.shadeGeneration = LevelShadeGeneration();
 	}
-	// [Doruk-Aksoy] A level, opaque flat baked that way only rises or falls in the height table, since rebuilding every flat of ZDCMP2's moving floors each frame was most of their cost; a translucent one is sorted and a reflective one drawn again from its vertices.
-	const unsigned flatIndex = (unsigned)(slot - &g_flats[0]);
-	const secplane_core_t &plane = flat.plane.plane;
-	const bool liftsNow = (plane.a | plane.b) == 0 && flat.mirrorSector < 0 && ComputeSurfaceBlendMode(flat.renderstyle == STYLE_Add, flat.alpha) == 0;
-	const float heightNow = liftsNow ? FIXED2FLOAT(plane.Zat0()) + flat.dz : 0.f;
+	// [Doruk-Aksoy] A flat only rises or falls in the height table, sloped or translucent too, since rebuilding every flat of ZDCMP2's moving floors each frame was most of their cost; a reflective one is drawn again from its vertices.
+	const bool liftsNow = flat.mirrorSector < 0 && flat.plane.plane.c != 0;
 	bool lifted = false;
 	FlatChange change = ComputeFlatChangeLifted(slot->stamped && slot->range.count > 0, slot->stamp, now, slot->scrolled,
-		slot->lifts && liftsNow && fua_mesh_liftflats, lifted);
+		slot->lifts && liftsNow && fua_mesh_liftflats, slot->lifts && ComputeLiftAway(g_lifts, slot->liftSlot), lifted);
 	const long long bakedD = slot->stamp.pd;
 	if (lifted)
 	{
-		SetFlatHeight(flatIndex, heightNow);
+		ComputeSetLift(g_lifts, slot->liftSlot, ComputeFlatLift(0.f, (float)ComputeFlatShift(slot->stamp, now)));
 		ZX_COUNT("mesh/flats_lifted", "flats", 1);
 	}
 	// [rc4l] A scroll is where the plane maps the origin under the offsets now, less under the baked ones, and one a float cannot carry goes back into the vertices.
@@ -399,9 +357,9 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 
 		if (!MeshStore(slot->range, tris, w)) return;
 		ZX_COUNT("mesh/flats_rebuilt", "flats", 1);
-		slot->lifts = liftsNow;
-		slot->baseZ = heightNow;
-		if (slot->lifts) SetFlatHeight(flatIndex, heightNow);
+		if (liftsNow && slot->liftSlot < 0) slot->liftSlot = ComputeAllocLift(g_lifts);
+		slot->lifts = liftsNow && slot->liftSlot >= 0;
+		if (slot->lifts) ComputeSetLift(g_lifts, slot->liftSlot, ComputeFlatLift(0.f, 0.f));
 	}
 
 	MeshPiece mp;
@@ -469,8 +427,7 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 	mp.scrollU = scrollU;
 	mp.scrollV = scrollV;
 	CaptureSurfaceColors(flat.colors, mp.tint);
-	mp.flatSlot = slot->lifts ? (int)flatIndex : -1;
-	mp.flatBaseZ = slot->baseZ;
+	mp.liftSlot = slot->lifts ? slot->liftSlot : -1;
 	MeshRegisterPiece(mp);
 
 	// [rc4l] Stamped only now, since an earlier stamp would claim a surface that never made it in, keeping the baked offsets unless they were baked again just now.
@@ -524,8 +481,8 @@ static void BakeOnePlane(subsector_t *sub, sector_t *model, int whichPlane, bool
 	f.mMeshWhichPlane = whichPlane;
 	f.fake = fake;
 	// [Doruk-Aksoy] features/udmf-keys: uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWFlat's FlatColor and AddColor, the plane's slot of the sector it is read from (a 3D floor face's model, a transfer's copy).
-	const unsigned color = zx::udmfkeys::ComputeSpecialColor(from->SpecialColors[whichPlane]);
-	f.colors = { color, color, zx::udmfkeys::ComputeAdditiveColor(from->AdditiveColors[whichPlane]) };
+	const unsigned color = zx::udmfkeys::ComputeSpecialColor(zx::udmfkeys::SectorSpecialColor(from, whichPlane));
+	f.colors = { color, color, zx::udmfkeys::ComputeAdditiveColor(zx::udmfkeys::SectorAdditiveColor(from, whichPlane)) };
 	StoreFlat(f, sub, ceiling);
 }
 

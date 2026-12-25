@@ -132,6 +132,7 @@
 #include "features/decorate-uzdoom/computation/actionflags_compute.h"	// [Doruk-Aksoy] A_Teleport's TF_OVERRIDE and TF_SENSITIVEZ
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"   // [Doruk-Aksoy] StandInToken, an effect record's own inventory tokens
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
 
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
@@ -1774,6 +1775,7 @@ struct BulletMissile
 	const PClass *type;
 	fixed_t height;
 	fixed_t offsetXY;
+	int slope;	// [Kaori-Chani] its aim from the shooter's body, where no puff gives it one
 };
 
 //==========================================================================
@@ -2053,7 +2055,8 @@ enum FB_Flags
 // bullet's puff, or to a stand-in puff where the bullet would have landed (uzdoom@376c9b0306).
 //
 //==========================================================================
-static void FireBulletMissile(AActor *self, const BulletMissile &missile, AActor *puff, int bangle, int bslope, fixed_t range,
+static void FireBulletMissile(AActor *self, const BulletMissile &missile, AActor *puff, int bangle,
+	fixed_t range,
 	const PClass *pufftype, int flags, int laflags)
 {
 	if (missile.type == NULL || zx::net::InClientMode())
@@ -2066,7 +2069,8 @@ static void FireBulletMissile(AActor *self, const BulletMissile &missile, AActor
 		return;
 	const bool standIn = (puff == NULL);
 	if (standIn)
-		puff = P_LineAttack(self, bangle, range, bslope, 0, NAME_Hitscan, pufftype, laflags | LAF_NOINTERACT);
+		puff = P_LineAttack(self, bangle, range, missile.slope, 0, NAME_Hitscan, pufftype,
+			laflags | LAF_NOINTERACT);
 	AimBulletMissile(proj, puff, flags, standIn, false);
 }
 
@@ -2093,7 +2097,7 @@ void A_FireBulletsHelper ( AActor *self,
 			damage *= ((pr_cwbullet()%3)+1);
 
 		AActor *puff = P_LineAttack(self, bangle, Range, bslope, damage, NAME_Hitscan, PuffType, laflags);
-		FireBulletMissile(self, missile, puff, bangle, bslope, Range, PuffType, Flags, laflags);
+		FireBulletMissile(self, missile, puff, bangle, Range, PuffType, Flags, laflags);
 	}
 	else 
 	{
@@ -2110,7 +2114,7 @@ void A_FireBulletsHelper ( AActor *self,
 
 			AActor *puff = P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, PuffType, laflags);
 			// [Doruk-Aksoy] Each missile leaves along the shooter's own aim, as UZDoom's do.
-			FireBulletMissile(self, missile, puff, bangle, bslope, Range, PuffType, Flags, laflags);
+			FireBulletMissile(self, missile, puff, bangle, Range, PuffType, Flags, laflags);
 		}
 	}
 }
@@ -2141,7 +2145,7 @@ void A_CustomFireBullets( AActor *self,
 	int bangle;
 	int bslope = 0;
 	int laflags = (Flags & FBF_NORANDOMPUFFZ)? LAF_NORANDOMPUFFZ : 0;
-	const BulletMissile missile = { Missile, SpawnHeight, SpawnOfsXY };
+	BulletMissile missile = { Missile, SpawnHeight, SpawnOfsXY, 0 };
 
 	if ((Flags & FBF_USEAMMO) && weapon)
 	{
@@ -2163,6 +2167,8 @@ void A_CustomFireBullets( AActor *self,
 	}
 
 	if (!(Flags & FBF_NOPITCH)) bslope = P_BulletSlope(self);
+	if (Missile != NULL && !(Flags & FBF_NOPITCH))
+		missile.slope = P_BulletSlope(self, NULL, ALF_MISSILEAIM);
 	bangle = self->angle;
 
 	if (!PuffType) PuffType = PClass::FindClass(NAME_BulletPuff);
@@ -3573,7 +3579,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 		if (tid != 0)
 		{
 			assert(mo->tid == 0);
-			mo->tid = tid;
+			mo->tid = zx::actorrefs::GivenTid(tid, "A_SpawnItemEx");
 			mo->AddToHash();
 		}
 		if (flags & SIXF_MULTIPLYSPEED)

@@ -11,6 +11,7 @@
 #include "p_local.h"
 #include "features/net-replication/actorstate.h"
 #include "features/actor-motion/actormotion.h"
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
 
 namespace zx { namespace acsintercept {
 
@@ -101,7 +102,7 @@ int SpawnIntercept(AActor *shooter, AActor *target, const char *type, const Shot
 		AActor *mobj = Spawn(kind, ToFixed(out.spawn.x), ToFixed(out.spawn.y), ToFixed(out.spawn.z), ALLOW_REPLACE);
 		if (mobj != NULL)
 		{
-			mobj->tid = a.newtid;
+			mobj->tid = zx::actorrefs::GivenTid(a.newtid, "fua_SpawnIntercept");
 			mobj->AddToHash();
 			P_PlaySpawnSound(mobj, shooter);
 			// [Doruk-Aksoy] The shooter as its target, so it neither hits its shooter nor goes uncredited.

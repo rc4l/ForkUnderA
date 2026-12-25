@@ -19,8 +19,10 @@
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/capture.h"		// BranchedThisTic / BranchCensus
 #include "features/net-snapshot/computation/ack_compute.h"
+#include "features/net-snapshot/computation/inflight_compute.h"	// [Doruk-Aksoy] EnterInFlight
 #include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] SNAPFW_FLAGS5
 #include "features/net-snapshot/computation/budget_compute.h"
+#include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
 #include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] ComputeDetourSends
 #include "sv_main.h"		// [Kaori-Chani] SERVER_IsValidClient, for the health summary
 
@@ -76,6 +78,17 @@ struct SnapSentMover
 };
 }
 
+// [Kaori-Chani] A freeze record a client was sent, by its tic and whether that tic was frozen,
+// which is what the client takes each later one for.
+namespace {
+struct SnapToldFreeze
+{
+	bool				bTold;
+	bool				bFrozen;
+	int					tic;
+};
+}
+
 // One datagram in flight, `seq` its delivery clock and `frame` its scheduling
 // clock (clienttrack.md, The model).
 struct SnapPendingFrame
@@ -96,6 +109,7 @@ struct SnapPendingFrame
 	TArray<SnapSentPSprite>	psprRecords;
 	TArray<SnapSentMover>	moverRecords;
 	TArray<SnapSentProps>	propRecords;
+	SnapToldFreeze			freeze;		// [Kaori-Chani] bTold where it carried one
 };
 
 // One branch event waiting to go to one client, sent as blind copies and then
@@ -156,6 +170,10 @@ struct SnapClientState
 	// entities, never suppressed.
 	SnapPSpriteState* psprSent;
 	SnapPSpriteState* psprBelieved;
+
+	// [Kaori-Chani] The newest freeze record acknowledged, bTold false for a client whose guess
+	// isn't known, which is then sent one whatever the level's state.
+	SnapToldFreeze			freezeBelieved;
 
 	// Mover seqs per capture slot, the same pair, 0 meaning nothing sent, which
 	// no live seq is.
@@ -305,6 +323,8 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 	if (cl.propsTold != NULL)
 		memset(cl.propsTold, 0, SNAP_MAXID);
 
+	cl.freezeBelieved.bTold = false;
+
 	// Zero is nothing sent, so every mover goes again, from the first slot.
 	memset(cl.moverSentSeq, 0, sizeof(cl.moverSentSeq));
 	memset(cl.propSentGen, 0, sizeof(cl.propSentGen));
@@ -364,6 +384,14 @@ bool zx::netsnapshot::Believes(unsigned int client, unsigned int id)
 		return false;
 	const SnapClientState& cl = g_clients[client];
 	return (cl.present != NULL) && (cl.present[id] != 0);
+}
+
+bool zx::netsnapshot::EnterInFlight(unsigned int client, unsigned int id)
+{
+	if ((client >= MAXPLAYERS) || (id >= SNAP_MAXID))
+		return false;
+	const SnapClientState& cl = g_clients[client];
+	return (cl.pending.Size() > 0) && ComputeEnterInFlight(&cl.pending[0], cl.pending.Size(), id);
 }
 
 // Frames since this client began believing in `id`, or 0, wrapping harmlessly
@@ -525,6 +553,10 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 				bel.fadeTic = rec.state.fadeTic;
 				bel.fadeAlpha = rec.state.fadeAlpha;
 			}
+			if ((rec.sentMask & SNAPGRP_FUAINDEX) != 0)
+				SetFuaIndex(bel, FuaIndexOf(rec.state));
+			if ((rec.sentMask & SNAPGRP_SYNCKEYS) != 0)
+				CopySyncKeys(bel, rec.state);
 			bel.id = rec.state.id;
 			bel.classId = rec.state.classId;
 		}
@@ -537,6 +569,9 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 		if (pr.player < MAXPLAYERS)
 			cl.psprBelieved[pr.player] = pr.state;
 	}
+
+	if (pf.freeze.bTold)
+		cl.freezeBelieved = pf.freeze;
 
 	// Property rows on the generation they carried, for the same reason: the
 	// slot may have changed again since this one went out.
@@ -883,9 +918,7 @@ static void snapcl_CheckReferences(const SnapClientState& cl)
 		}
 		// The fields the psprite's dirty test compares.
 		++g_refPsprites;
-		if ((pWant->weaponClass != cl.psprSent[pl].weaponClass)
-			|| (pWant->qstate[0] != cl.psprSent[pl].qstate[0])
-			|| (pWant->qstate[1] != cl.psprSent[pl].qstate[1]))
+		if (PSpriteMoved(*pWant, cl.psprSent[pl]))
 			++g_refPspritesDiffer;
 	}
 }
@@ -1674,6 +1707,7 @@ enum
 	SNAPEMIT_PSPRITE,
 	SNAPEMIT_MOVER,
 	SNAPEMIT_PROPS,
+	SNAPEMIT_FREEZE,
 	SNAPEMIT_NOROW
 };
 
@@ -1686,6 +1720,7 @@ struct SnapEmitRec
 	SnapSentPSprite	psent;		// SNAPEMIT_PSPRITE
 	SnapSentMover	msent;		// SNAPEMIT_MOVER
 	SnapSentProps	prsent;		// SNAPEMIT_PROPS
+	SnapToldFreeze	frsent;		// SNAPEMIT_FREEZE
 	WORD			id;
 	BYTE			kind;
 	// Body bytes, mask and payload, the id written at encode after the cut.
@@ -1786,6 +1821,26 @@ static SnapEmitRec & snapcl_PushPrefix(const BYTE * p, unsigned int n,
 	g_prefixRecs.Push(er);
 	g_prefixBytes += n + SNAP_REC_IDBYTES_RAW;
 	return g_prefixRecs[g_prefixRecs.Size() - 1];
+}
+
+// [Kaori-Chani] The freeze record a client will hold once all in flight arrives: the newest not
+// lost, so one that is goes again from what its ack leaves, without a repair of its own.
+static const SnapToldFreeze& snapcl_FreezeTold(const SnapClientState& cl)
+{
+	for (unsigned int f = cl.pending.Size(); f > 0; --f)
+	{
+		if (cl.pending[f - 1].freeze.bTold)
+			return cl.pending[f - 1].freeze;
+	}
+	return cl.freezeBelieved;
+}
+
+// [Kaori-Chani] The tics an entity's prediction runs over, of `elapsed` to the capture on
+// `gameTic`: those a freezer held it on left out, as its client leaves them out.
+static unsigned int snapcl_Thawed(unsigned int id, unsigned int elapsed, unsigned int gameTic)
+{
+	return FreezeExempted(id) ? elapsed
+		: ComputeFreezeThawed(ServerFreeze(), elapsed, (int)gameTic - 1);
 }
 
 // `idBytes` is what the encoder actually spent on this record's id; the
@@ -2449,6 +2504,24 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		cl.leaveFrame[id] = frame;
 	}
 
+	// [Kaori-Chani] ---- then the level's freeze, where the client's guess is wrong ----
+	{
+		const SnapToldFreeze& told = snapcl_FreezeTold(cl);
+		const int now = (int)gameTic - 1;
+		if (((told.bTold == false)
+				|| ComputeFreezeSends(ServerFreeze(), told.tic, told.bFrozen, now))
+			&& (g_prefixBytes + SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_FREEZE <= budgetBytes))
+		{
+			BYTE frec[SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_FREEZE];
+			const unsigned int n = WriteFreezeBody(frec, (unsigned int)now,
+				ComputeFreezeMask(ServerFreeze(), now));
+			SnapEmitRec & er = snapcl_PushPrefix(frec, n, 0, SNAPEMIT_FREEZE);
+			er.frsent.bTold = true;
+			er.frsent.bFrozen = ComputeFreezeFrozen(ServerFreeze(), now);
+			er.frsent.tic = now;
+		}
+	}
+
 	// ---- then movers, on a reserved pass with a ceiling ----
 	//
 	// Ahead of the ranked drain, which would leave it unreachable, with a
@@ -2643,12 +2716,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				continue;
 			if (psprEmitted >= SNAPCL_PSPRITE_MAX)
 				break;
-			if (g_prefixBytes + (SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PSPRITE) > budgetBytes)
+			if (g_prefixBytes + (SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PSPRITEHELD) > budgetBytes)
 				break;
 			// Which state, not how far in, qtics riding as in APPEAR.
-			if ((pspr[pl].weaponClass == cl.psprSent[pl].weaponClass)
-				&& (pspr[pl].qstate[0] == cl.psprSent[pl].qstate[0])
-				&& (pspr[pl].qstate[1] == cl.psprSent[pl].qstate[1]))
+			if (PSpriteMoved(pspr[pl], cl.psprSent[pl]) == false)
 				continue;
 
 			// Only for a client already told of the player's reserved id.
@@ -2831,7 +2902,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			{
 				const WORD posAt = cl.lastPosFrame[cur.id];
 				const unsigned int dt = (posAt == 0) ? 0xFFFF
-					: (unsigned int)(WORD)((WORD)frame - posAt);
+					: snapcl_Thawed(cur.id, (WORD)((WORD)frame - posAt), gameTic);
 
 				// Never past what the client can extrapolate, or it freezes it.
 				if ((dt == 0) || (dt > SNAP_BALLISTIC_MAX_TICS))
@@ -2873,7 +2944,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			{
 				const WORD posAt = cl.lastPosFrame[cur.id];
 				const unsigned int dt = (posAt == 0) ? 0xFFFF
-					: (unsigned int)(WORD)((WORD)frame - posAt);
+					: snapcl_Thawed(cur.id, (WORD)((WORD)frame - posAt), gameTic);
 				if ((dt == 0) || (dt > SNAP_BALLISTIC_MAX_TICS))
 				{
 					if (dt != 0)
@@ -2915,7 +2986,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			{
 				const WORD apAt = cl.lastAppearFrame[cur.id];
 				const int dt = (apAt == 0) ? 0
-					: (int)(unsigned int)(WORD)((WORD)frame - apAt);
+					: (int)snapcl_Thawed(cur.id, (WORD)((WORD)frame - apAt), gameTic);
 				int why = SNAPUW_NONE;
 				// [Kaori-Chani] The actor's own ALWAYSFAST and NEVERFAST, as FLAGS carries them.
 				const SnapFlagWords * const pWords = CapturedFlagWords(cur.id);
@@ -3304,7 +3375,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				SnapEmitRec er;
 				const unsigned int n = WriteRecordBody(er.bytes, ServerMapFrame(),
 					mask, classId, cur, &willHold, targetId, CapturedFlagWords(cur.id), pFrac,
-					shooterGen);
+					shooterGen, CapturedSyncValues(cur.id, mask));
 				er.id = cur.id;
 				er.kind = SNAPEMIT_ENTITY;
 				er.len = (WORD)n;
@@ -3481,6 +3552,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		pf.sawUnknown = false;
 		pf.lost = false;
 		pf.lostUnproven = false;
+		pf.freeze.bTold = false;
 
 		SnapChunk ch;
 		ch.offset = out.Size();
@@ -3525,6 +3597,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				er.prsent.offset = recOffset;
 				pf.propRecords.Push(er.prsent);
 			}
+			else if (er.kind == SNAPEMIT_FREEZE)
+				pf.freeze = er.frsent;
 			if (fua_snap_wirecensus && er.census)
 				snapcl_CensusRecord(er.censusTier, er.id, er.censusMask,
 					idBytes + er.len, idBytes, recOffset, er.censusState);

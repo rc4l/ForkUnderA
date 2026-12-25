@@ -112,9 +112,13 @@ static const char *kSceneVSCommon =
 	"    vGlowBottom = pd.glowBottom;\n"
 	"    vec2 glowDist = vec2(-((pd.glowTopPlane.w + pd.glowTopPlane.x * aPos.x + pd.glowTopPlane.y * aPos.z) * pd.glowTopPlane.z) - aPos.y,\n"
 	"                         aPos.y + ((pd.glowBottomPlane.w + pd.glowBottomPlane.x * aPos.x + pd.glowBottomPlane.y * aPos.z) * pd.glowBottomPlane.z));\n"
-	// [Doruk-Aksoy] ComputeGradientFraction, line for line: main.vp's gradientdist.z at each corner, interpolated as UZDoom's is, so a sloped wall's gradient bends where UZDoom's does.
-	"    float glowSpan = glowDist.x + glowDist.y;\n"
-	"    vGlowDist = vec3(glowDist, clamp(glowSpan > 0.0 ? glowDist.x / glowSpan : 0.0, 0.0, 1.0));\n"
+	"    vGlowDist = vec3(glowDist, 0.0);\n"
+	// [Doruk-Aksoy] ComputeGradientFraction, line for line, only for a gradient (tint -2): main.vp's gradientdist.z at each corner from the planes BakeWallColors put in the flood terms (ComputePlaneHeightTerms).
+	"    if (pd.tint.a < -1.5) {\n"
+	"        vec3 at = vec3(aPos.x, aPos.z, 1.0);\n"
+	"        float below = dot(pd.floodU.xyz, at) - aPos.y, span = below + aPos.y - dot(pd.floodV.xyz, at);\n"
+	"        vGlowDist.z = clamp(span > 0.0 ? below / span : 0.0, 0.0, 1.0);\n"
+	"    }\n"
 	"    vec4 clip = uMVP * vec4(aPos, 1.0);\n"
 	// [rc4l] A stacked view draws only what GL's walk through it drew, subsector for a flat and sidedef for a wall (ComputeMarkStackVisible); any other piece's triangle goes off screen whole.
 	"    int stackSlot = int(uFrame.y + 0.5) - 1;\n"
@@ -180,14 +184,21 @@ static const std::string kSceneVS = std::string(
 	"layout(location = 0) in vec3 inPos;\n"
 	"layout(location = 1) in vec2 inUV;\n"
 	"layout(location = 2) in float inPiece;\n") + kSceneVSCommon +
-	// [Doruk-Aksoy] Each flat's height now, by the entry its record names in user.y plus one, which lifts its vertices from the height in user.z they were baked at (StoreFlat).
-	"layout(std430, binding = 16) readonly buffer FlatHeights { float h[]; } FlatHeightsIn;\n"
+	// [Doruk-Aksoy] A lifted flat's or wall's entry, named by its record's user.y plus one, moves its baked vertices from the span they were baked over to the span now and its v with them, as ComputeLiftedY and ComputeLiftedV do.
+	"layout(std430, binding = 16) readonly buffer Lifts { float l[]; } LiftsIn;\n"
 	"void main() {\n"
 	"    PieceData pd = PiecesIn.pieces[int(inPiece + 0.5)];\n"
 	"    vec3 p = inPos;\n"
-	"    int f = int(pd.user.y + 0.5) - 1;\n"
-	"    if (f >= 0 && f < int(FlatHeightsIn.h.length())) p.y += FlatHeightsIn.h[f] - pd.user.z;\n"
-	"    fuaSceneVertex(pd, p, inUV);\n"
+	"    vec2 uv = inUV;\n"
+	"    int f = (int(pd.user.y + 0.5) - 1) * 6;\n"
+	"    if (f >= 0 && f + 5 < int(LiftsIn.l.length())) {\n"
+	"        float bb = LiftsIn.l[f], bt = LiftsIn.l[f + 1], nb = LiftsIn.l[f + 2], nt = LiftsIn.l[f + 3];\n"
+	"        float span = bt - bb, y = p.y;\n"
+	"        if (nb != bb || nt != bt) p.y = span <= 0.0 ? nb + (y - bb) : (y >= bt ? nt : (y <= bb ? nb : nb + (y - bb) * ((nt - nb) / span)));\n"
+	// [Doruk-Aksoy] Outside that test, since a lift with neither of its wall's edges in view moves only the texture.
+	"        uv.y += LiftsIn.l[f + 4] - LiftsIn.l[f + 5] * (p.y - y);\n"
+	"    }\n"
+	"    fuaSceneVertex(pd, p, uv);\n"
 	"}\n";
 
 // [rc4l] The dynamic stream's vertex shader: each vertex a 32-bit reference, to a corner of a packed sprite (ComputeSpritePack) or to a general vertex, both in the frame's dynamic words (ComputeSpriteRef, ComputeGeneralRef).

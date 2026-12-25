@@ -61,6 +61,7 @@
 #include <limits>
 #include "features/netids/computation/netidsearch_compute.h"   // [rc4l] IDList's bitmap of free ids
 #include "features/tid-hash/computation/tidhash_compute.h"   // [Doruk-Aksoy] kZxTidHashSize, ComputeTidBucket
+#include "features/acs-handles/computation/handles_compute.h"   // [Doruk-Aksoy] HandleTable, which FActorIterator resolves a reference through
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeBobPosition, ComputeBobStrength
 #include "features/decorate-uzdoom/computation/exactvalue_compute.h"   // [Doruk-Aksoy] ExactValue
 #include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight
@@ -528,6 +529,9 @@ enum ActorFlag7
 	// [Kaori-Chani] features/net-snapshot: a legacy actor whose snapshot mirror is drawn in its
 	// place, so its own Tick and render are pure cost; nothing sets it yet.
 	STFL_SNAPGHOSTHIDDEN		= 0x40000000,
+
+	// [Doruk-Aksoy] features/mbf21: its class's items were dropped, until Revive takes the flag away.
+	STFL_ITEMSDROPPED			= 0x80000000,
 
 // More flags for Skulltag... these having to do with the network.
 
@@ -1067,6 +1071,7 @@ struct ZxActorExt
 	float SpriteOffsetX = 0.f, SpriteOffsetY = 0.f;	// [Doruk-Aksoy] uzdoom@85759e3bd0: A_SpriteOffset's shift of its sprite, +X right and +Y down
 	int ViewYaw = 0, ViewPitch = 0, ViewRoll = 0;	// [Doruk-Aksoy] uzdoom@eaba63e13b: the view angles (BAM) a camera's view adds, or under +ABSVIEWANGLES takes
 	int HitSides = 0;		// [MGOOOOOO] features/hitshape: fua_HitSides, its attack hitbox's side count, 0 for the box
+	int FastChaseStrafeCount = 0;	// [Doruk-Aksoy] The tics an A_FastChase monster keeps strafing, here since no other actor writes it.
 	double SpriteAngle = 0, SpriteRotation = 0;	// [Doruk-Aksoy] uzdoom@dfed6ac1fb: the rotation drawn under +SPRITEANGLE, and the turn added to its angle otherwise, in degrees as UZDoom keeps them
 	float VisibleStartAngle = 0.f, VisibleEndAngle = 0.f, VisibleStartPitch = 0.f, VisibleEndPitch = 0.f;	// [Doruk-Aksoy] UZDoom's VisibleAngles and VisiblePitch, the degrees +MASKROTATION draws it within
 	int LightLevel = -1;	// [Doruk-Aksoy] uzdoom@3d14cec191: its sprite's own light, -1 for its sector's, added to the sector's under +ADDLIGHTLEVEL
@@ -1542,7 +1547,7 @@ public:
 	DWORD			fua_flags;		// [Doruk-Aksoy] ZandroX's own flags (see FUAF_* above).
 	DWORD			mvFlags;		// [rc4l] Movement-model flags (see MV_* above).
 	DWORD			ThruBits;		// [Doruk-Aksoy] features/thru-bits: UZDoom's pass-through groups, read only for a mover that has some.
-	int 			FastChaseStrafeCount;	// [Doruk-Aksoy] Beside ThruBits, where the fields moved to FActorInfo::Fields left no gap.
+	int				fua_index;		// [Doruk-Aksoy] features/actor-refs: the index fua_SetActorIndex gave it, 0 for none, where FastChaseStrafeCount was before it moved to ZxActorExt.
 	int				bouncecount;	// Strife's grenades only bounce twice before exploding
 
 	fixed_t			SpawnPoint[3]; 	// For nightmare respawn
@@ -1712,6 +1717,9 @@ public:
 	size_t PropagateMark();
 };
 
+// [Doruk-Aksoy] features/acs-handles: this machine's handle table (acshandles.cpp), read inline by FActorIterator and ActorOf.
+namespace zx { namespace acshandles { namespace detail { extern HandleTable g_table; } } }
+
 class FActorIterator
 {
 public:
@@ -1730,8 +1738,14 @@ public:
 	}
 	AActor *Next ()
 	{
-		if (id == 0)
-			return NULL;
+		// [Doruk-Aksoy] features/actor-refs: an id at or below kRefMax is a reference, resolved inline with no call, whose one actor cycles with NULL as a TID's chain does.
+		if (id <= 0)
+		{
+			if (id <= zx::acshandles::kRefMax)
+				return base = base != NULL ? NULL : static_cast<AActor *> (const_cast<void *> (zx::acshandles::detail::g_table.Resolve (id)));
+			if (id == 0)
+				return NULL;
+		}
 		if (!base)
 			base = hash[AActor::TIDHASH (id)];
 		else

@@ -1,121 +1,95 @@
-// [Doruk-Aksoy] Tests for lightlists_compute: the subsector light runs made from the lit subsectors alone, whole or by chunks joined, match a walk of every subsector.
+// [Doruk-Aksoy] Tests for lightlists_compute: lists kept and read again only where a light joined or left stay those a walk of every subsector reads.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <vector>
 
 #include "features/gamecopy/computation/lightlists_compute.h"
-#include "features/jobs/computation/joinparts_compute.h"
 
 using namespace zx::gamecopy;
-using zx::jobs::Part;
 
-namespace {
+typedef std::vector<std::vector<int>> Lists;
 
-// [Doruk-Aksoy] Each subsector's light places in its own list's order, as a walk of every subsector reads them, -1 standing for a light not listed.
-void Reference(const std::vector<std::vector<int>> &lists, std::vector<int> &first, std::vector<int> &count, std::vector<int> &out)
+// [Doruk-Aksoy] Lights joining a list's head and leaving it over many tics, each touched subsector noted once: some tics end with a scan, some fills trust it, and the kept lists match the live ones after every fill.
+TEST(LightLists, KeptListsFollowTheLiveOnesThroughEveryFill)
 {
-	first.assign(lists.size(), 0);
-	count.assign(lists.size(), 0);
-	out.clear();
-	for (size_t s = 0; s < lists.size(); s++)
-	{
-		first[s] = (int)out.size();
-		for (int place : lists[s]) if (place >= 0) out.push_back(place);
-		count[s] = (int)out.size() - first[s];
-	}
-}
-
-} // namespace
-
-// [Doruk-Aksoy] Repeats and indices past either end mark nothing extra, lanes' parts mark together, and a level of no subsectors has no bits.
-TEST(LightLists, TouchedSubsectorsMarkTheirBits)
-{
-	std::vector<uint64_t> bits;
-	std::vector<Part<int>> touched(3);
-	touched[0].items = { 3, 3, 64 };
-	touched[2].items = { 70, -1, 200, 130 };
-	ComputeLitSubsectors(touched, 131, bits);
-	ASSERT_EQ(3u, bits.size());
-	EXPECT_EQ(1ull << 3, bits[0]);
-	EXPECT_EQ((1ull << 0) | (1ull << 6), bits[1]);
-	EXPECT_EQ(1ull << 2, bits[2]);
-	ComputeLitSubsectors(touched, 0, bits);
-	EXPECT_TRUE(bits.empty());
-	ComputeLitSubsectors(std::vector<Part<int>>(), 10, bits);
-	ASSERT_EQ(1u, bits.size());
-	EXPECT_EQ(0ull, bits[0]);
-}
-
-// [Doruk-Aksoy] Lists made from the lit subsectors alone are the lists a walk of every subsector makes, empty runs and unlisted lights included, whole or by chunks joined.
-TEST(LightLists, RunsFromTheLitSubsectorsMatchAWalkOfEveryOne)
-{
-	unsigned seed = 7;
-	auto next = [&seed]() { seed = seed * 1103515245u + 12345u; return (seed >> 16) & 0x7fff; };
-	for (int round = 0; round < 20; round++)
-	{
-		const int n = 1 + (int)(next() % 300);
-		std::vector<std::vector<int>> lists(n);
-		std::vector<Part<int>> touched(3);
-		for (int s = 0; s < n; s++)
+	unsigned seed = 11;
+	auto next = [&seed](int n) { seed = seed * 1103515245u + 12345u; return (int)((seed >> 16) & 0x7fff) % n; };
+	const int n = 90;
+	Lists live(n), kept(n);
+	std::vector<int> noted;
+	StagedLists staged;
+	const auto lightsOf = [&live](int s, std::vector<int> &out) { out.insert(out.end(), live[s].begin(), live[s].end()); };
+	const auto change = [&](int times) {
+		for (int i = 0; i < times; i++)
 		{
-			if (next() % 3 != 0) continue;
-			const int k = (int)(next() % 5);
-			for (int j = 0; j < k; j++) lists[s].push_back(next() % 4 == 0 ? -1 : (int)(next() % 50));
-			// [Doruk-Aksoy] A lit subsector is touched by every light in it, whose lanes differ, so it can be reached more than once.
-			for (int j = 0; j < k; j++) touched[next() % 3].items.push_back(s);
+			const int s = next(n);
+			if (!live[s].empty() && next(2) == 0) live[s].erase(live[s].begin() + next((int)live[s].size()));
+			else live[s].insert(live[s].begin(), next(40));
+			if (std::find(noted.begin(), noted.end(), s) == noted.end()) noted.push_back(s);
 		}
-		std::vector<uint64_t> bits;
-		ComputeLitSubsectors(touched, n, bits);
-		const auto lightsOf = [&lists](int s, std::vector<int> &runs) { for (int place : lists[s]) if (place >= 0) runs.push_back(place); };
-		std::vector<int> wantFirst, wantCount, wantOut;
-		Reference(lists, wantFirst, wantCount, wantOut);
-		std::vector<int> first(n, -1), count(n, -1), out;
-		ComputeSubsectorRuns(bits, 0, n, first, count, out, lightsOf);
-		EXPECT_EQ(wantFirst, first) << "round " << round;
-		EXPECT_EQ(wantCount, count) << "round " << round;
-		EXPECT_EQ(wantOut, out) << "round " << round;
-		const int chunk = 1 + (int)(next() % 40);
-		std::vector<Part<int>> parts((n + chunk - 1) / chunk);
-		std::vector<int> chunkedFirst(n, -1), chunkedCount(n, -1), chunkedOut, starts;
-		for (int lo = 0; lo < n; lo += chunk) ComputeSubsectorRuns(bits, lo, lo + chunk < n ? lo + chunk : n, chunkedFirst, chunkedCount, parts[lo / chunk].items, lightsOf);
-		zx::jobs::ComputeJoinParts(parts, chunkedOut, starts);
-		ComputeShiftRuns(starts, chunk, chunkedFirst);
-		EXPECT_EQ(wantFirst, chunkedFirst) << "round " << round << " chunk " << chunk;
-		EXPECT_EQ(wantCount, chunkedCount) << "round " << round << " chunk " << chunk;
-		EXPECT_EQ(wantOut, chunkedOut) << "round " << round << " chunk " << chunk;
+	};
+	for (int fill = 0; fill < 200; fill++)
+	{
+		// [Doruk-Aksoy] Up to three tics before one fill, as when a frame is long, each scanned.
+		const int tics = next(4);
+		for (int t = 0; t < tics; t++)
+		{
+			change(next(12));
+			ComputeStageLists(noted, 0, staged, lightsOf);
+		}
+		const bool trusted = next(2) == 0;
+		// [Doruk-Aksoy] A fill that does not trust the scan reads what changed since it too, wherever that is.
+		if (!trusted) change(next(6));
+		ComputeStageLists(noted, trusted ? staged.end.size() : 0, staged, lightsOf);
+		ComputeTakeStaged(noted, staged, kept);
+		noted.clear();
+		ASSERT_EQ(live, kept) << "fill " << fill;
+		ASSERT_TRUE(staged.end.empty() && staged.items.empty());
 	}
 }
 
-// [Doruk-Aksoy] A bitset shorter than the subsectors reads the rest as unlit, and an empty range adds nothing.
-TEST(LightLists, ShortBitsAndNoSubsectors)
+// [Doruk-Aksoy] A trusted fill keeps the runs the tic's end read and reads only the subsectors noted since.
+TEST(LightLists, ATrustedFillReadsOnlyWhatWasNotedSinceTheScan)
 {
-	std::vector<uint64_t> bits(1, 1ull);
-	std::vector<int> first(100, -1), count(100, -1), out;
-	ComputeSubsectorRuns(bits, 0, 100, first, count, out, [](int s, std::vector<int> &runs) { runs.push_back(s); });
-	EXPECT_EQ(1u, out.size());
-	EXPECT_EQ(1, count[0]);
-	EXPECT_EQ(0, count[99]);
-	EXPECT_EQ(1, first[99]);
-	ComputeSubsectorRuns(bits, 5, 5, first, count, out, [](int, std::vector<int> &) {});
-	EXPECT_EQ(1u, out.size());
+	std::vector<int> read, noted = { 4, 1 };
+	StagedLists staged;
+	const auto lightsOf = [&read](int s, std::vector<int> &out) { read.push_back(s); out.push_back(10 * s); };
+	ComputeStageLists(noted, 0, staged, lightsOf);
+	EXPECT_EQ(std::vector<int>({ 4, 1 }), read);
+	noted.push_back(2);
+	read.clear();
+	ComputeStageLists(noted, staged.end.size(), staged, lightsOf);
+	EXPECT_EQ(std::vector<int>({ 2 }), read);
+	read.clear();
+	ComputeStageLists(noted, 1, staged, lightsOf);
+	EXPECT_EQ(std::vector<int>({ 1, 2 }), read);
+	Lists lists(5);
+	ComputeTakeStaged(noted, staged, lists);
+	EXPECT_EQ((Lists{ {}, { 10 }, { 20 }, {}, { 40 } }), lists);
 }
 
-// [Doruk-Aksoy] A chunk past the starts given, or a chunk size of none, moves nothing.
-TEST(LightLists, ShiftsOnlyWhereAPartLanded)
+// [Doruk-Aksoy] A subsector outside the lists changes none, and the runs after it still land in their own.
+TEST(LightLists, ASubsectorOutsideTheListsIsIgnored)
 {
-	std::vector<int> first = { 0, 1, 0, 2, 0 };
-	ComputeShiftRuns({ 0, 10 }, 2, first);
-	EXPECT_EQ(std::vector<int>({ 0, 1, 10, 12, 0 }), first);
-	ComputeShiftRuns({ 5 }, 0, first);
-	EXPECT_EQ(std::vector<int>({ 0, 1, 10, 12, 0 }), first);
+	StagedLists staged;
+	const std::vector<int> noted = { -1, 7, 1 };
+	ComputeStageLists(noted, 0, staged, [](int s, std::vector<int> &out) { out.push_back(s); out.push_back(s); });
+	Lists lists(2);
+	ComputeTakeStaged(noted, staged, lists);
+	EXPECT_EQ((Lists{ {}, { 1, 1 } }), lists);
 }
 
-// [Doruk-Aksoy] The last chunk is cut at the subsectors' end, and starts past it move nothing.
-TEST(LightLists, ShiftsTheShortLastChunk)
+// [Doruk-Aksoy] Each slot names the record that holds it now, one a gone light left names none, and a record with no slot is left out.
+TEST(LightLists, SlotsNameTheRecordsThatHoldThem)
 {
-	std::vector<int> first = { 0, 1, 0, 2, 0 };
-	ComputeShiftRuns({ 0, 10, 20, 30 }, 2, first);
-	EXPECT_EQ(std::vector<int>({ 0, 1, 10, 12, 20 }), first);
+	std::vector<int> places;
+	const std::vector<int> before = { 3, 0, -1, 5 }, after = { 5, 3 };
+	ComputePlacesOfSlots((int)before.size(), [&before](int i) { return before[i]; }, places);
+	EXPECT_EQ(std::vector<int>({ 1, -1, -1, 0, -1, 3 }), places);
+	ComputePlacesOfSlots((int)after.size(), [&after](int i) { return after[i]; }, places);
+	EXPECT_EQ(std::vector<int>({ -1, -1, -1, 1, -1, 0 }), places);
+	ComputePlacesOfSlots(0, [](int) { return 0; }, places);
+	EXPECT_EQ(std::vector<int>(6, -1), places);
 }

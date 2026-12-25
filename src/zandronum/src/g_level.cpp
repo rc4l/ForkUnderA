@@ -130,6 +130,7 @@
 #include "features/id24-finale/computation/finale_compute.h"   // [Doruk-Aksoy] ComputeNextMapFinalePlays
 #include "features/mapinfo-per-level-finale/computation/exittext_compute.h"   // [rc4l] ComputeExitTextKeys, ComputeFinaleSource
 #include "features/savegame-snapshots/computation/snapnames_compute.h"   // [Doruk-Aksoy] ComputeSnapshotNamesAreStrings
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] NewLevel
 
 void STAT_StartNewGame(const char *lev);
 void STAT_ChangeLevel(const char *newl);
@@ -1622,6 +1623,7 @@ void G_DoLoadLevel (int position, bool autosave)
 			g_ActorNetIDList.clear( );
 	}
 
+	zx::actorrefs::NewLevel ();	// [Doruk-Aksoy] each refusal of a negative TID warns once a map, map things included
 	P_SetupLevel (level.MapName, position);
 
 	AM_LevelInit();
@@ -1677,6 +1679,7 @@ void G_DoLoadLevel (int position, bool autosave)
 	}
 
 	G_FinishTravel ();
+	zx::actorrefs::RebuildIndex ();	// [Doruk-Aksoy] the index holders, from the actors now in the level
 
 	// [BB] If anybody doesn't have any inventory at all by now (players should always have the Hexen Armor stuff for instance),
 	// something went wrong. Make sure that they have at least their default inventory.

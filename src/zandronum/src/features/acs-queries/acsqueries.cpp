@@ -22,6 +22,8 @@
 #include "c_console.h"
 #include "thingdef/thingdef.h"
 #include "features/acs-handles/acshandles.h"
+#include "features/actor-refs/computation/actorindex_compute.h"
+#include "features/actor-refs/computation/actorrefs_compute.h"
 #include "features/net-snapshot/ghostactor.h"
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FQ_FUA_STUCKTO's host
 
@@ -82,7 +84,7 @@ int Keep(Query &q, std::vector<Candidate> &found)
 	q.total = int32_t(found.size());
 	ComputeQuerySort(found, q.sort, q.max);
 	for (const Candidate &c : found)
-		if (const int32_t h = acshandles::HandleFor(const_cast<AActor *>(static_cast<const AActor *>(c.actor))))
+		if (const int32_t h = acshandles::RefFor(const_cast<AActor *>(static_cast<const AActor *>(c.actor))))
 			q.results.push_back(h);
 	return int(q.results.size());
 }
@@ -126,6 +128,9 @@ bool ActorFilters::Resolve()
 			if (!IsActorClass(classes[i]))
 				classes[i] = NULL;
 		}
+		// [Doruk-Aksoy] features/actor-refs: a reference as FQ_TID resolves once here, a gone actor matching nothing.
+		else if (f.kind == kFqTid && zx::actorrefs::ComputeIsRef(f.a))
+			refs[i] = acshandles::ActorOf(f.a);
 		else if (ComputeFilterArg(f.kind) == kArgHandle && (refs[i] = acshandles::ActorOf(f.a)) == NULL)
 			return false;
 	}
@@ -161,12 +166,16 @@ bool ActorFilters::Test(size_t i, AActor *actor)
 		FFlagDef *fd = Flag(i, actor->GetClass());
 		return fd != NULL && (CheckActorFlag(actor, fd) != 0) == (f.b != 0);
 	}
-	case kFqTid: return actor->tid == f.a;
+	case kFqTid: return zx::actorrefs::ComputeTidMatches(f.a, actor->tid, actor == refs[i]);
 	case kFqFriendly: return refs[i]->IsFriend(actor);
 	case kFqHostile: return refs[i]->IsHostile(actor);
 	case kFqSight: return P_CheckSight(refs[i], actor);
 	case kFqExclude: return actor != refs[i];
 	case kFqFuaStuckTo: return sticky::HostOf(actor) == refs[i];
+	case kFqIndex: return zx::actorrefs::ComputeIndexInRange(actor->fua_index, f.a, f.b);
+	// [Doruk-Aksoy] An unset key reads back the fallback, which is never the value asked for.
+	case kFqData: return acshandles::GetActorDataByName(actor, f.a, ~f.b) == f.b;
+	case kFqHasData: return acshandles::HasActorDataByName(actor, f.a) == (f.b != 0);
 	default: return true;
 	}
 }
@@ -210,7 +219,7 @@ void QueryClear(ScriptQueries &queries, int32_t id, int kind)
 static bool MakeFilter(int kind, int count, int32_t a, int32_t b, const char *name, Filter &f, bool &known)
 {
 	const ArgKind arg = ComputeFilterArg(kind);
-	if (arg == kArgInvalid || (arg != kArgNone && count < 1))
+	if (arg == kArgInvalid || count < ComputeFilterNeeds(kind))
 		return false;
 	f = Filter{ kind, arg == kArgNone ? 0 : a, count >= 2 ? b : ComputeFilterDefaultB(kind) };
 	known = true;
@@ -245,6 +254,9 @@ bool HandleMatches(AActor *actor, int kind, int count, int32_t a, int32_t b, con
 
 bool FilterNameKnown(int kind, const char *name)
 {
+	// [Doruk-Aksoy] Any name is a data key, whether or not an actor has it yet.
+	if (kind == kFqData || kind == kFqHasData)
+		return true;
 	return kind == kFqFlag ? FlagExists(name) : IsActorClass(PClass::FindClass(FName(name)));
 }
 

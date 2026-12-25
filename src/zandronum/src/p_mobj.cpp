@@ -150,6 +150,9 @@
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] a DoomEdNums entry's noskillflags
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"   // [Doruk-Aksoy] FUA_EFFECT records, their stand-ins and their draws
+#include "features/teleport-dests/teleportdests.h"	// [Doruk-Aksoy] the level's teleport exits
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef, the index
+#include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] NoteNewBody
 #include <cstring>
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
@@ -614,9 +617,9 @@ void AActor::Serialize (FArchive &arc)
 	arc << DamageTypeReceived;
 	ArcClassField(arc, Cls().PainType);
 	ArcClassField(arc, Cls().DeathType);
-	arc	<< gravity
-		<< FastChaseStrafeCount
-		<< master
+	arc	<< gravity;
+	ArcExt(arc, this, &ZxActorExt::FastChaseStrafeCount);
+	arc << master
 		<< smokecounter
 		<< BlockingMobj
 		<< BlockingLine;
@@ -738,6 +741,8 @@ void AActor::Serialize (FArchive &arc)
 	zx::actormaterials::SerializeActor(arc, this);
 	// [Doruk-Aksoy] features/acs-handles: its handle slot, from 4533 on.
 	zx::acshandles::SerializeActor(arc, this);
+	// [Doruk-Aksoy] features/actor-refs: its index, from 4582 on.
+	zx::actorrefs::SerializeIndex(arc, this);
 	// [Doruk-Aksoy] features/acs-parity: its own APROP_FriendlySeeBlocks, from 4544 on.
 	if (SaveVersion >= 4544)
 		arc << fua_seeBlocks;
@@ -1076,8 +1081,9 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		// [Kaori-Chani] features/net-snapshot: a mirror runs the spawning actions its own copy
 		// needs, which only it is told to, in a jump its synced A_Jump makes too.
 		const bool bMirrorRuns = g_bSnapMirrorSpawns && (( NetworkFlags & NETFL_MIRROR ) != 0 );
-		const bool bRunAction = bMirrorRuns ? zx::netsnapshot::MirrorSpawnAction( newstate )
-			: ( nofunction == false );
+		// [Doruk-Aksoy] features/client-setup: a ClientSetup walk's own frame runs its action in the walk alone, the mirror's run bookkeeping still asked.
+		const bool bRunAction = ( bMirrorRuns ? zx::netsnapshot::MirrorSpawnAction( newstate )
+			: ( nofunction == false )) && ( newstate->FuaClientSetup == 0 );
 		if (bRunAction)
 		{
 			// [Doruk-Aksoy] features/move-record: what the actor's own action changes mid-move goes in its log.
@@ -4312,6 +4318,9 @@ void AActor::RemoveFromHash ()
 
 bool P_IsTIDUsed(int tid)
 {
+	// [Doruk-Aksoy] features/actor-refs: a reference is in use while its actor lives.
+	if (zx::actorrefs::ComputeIsRef(tid))
+		return zx::actorrefs::ActorOfRef(tid) != NULL;
 	AActor *probe = AActor::TIDHash[AActor::TIDHASH (tid)];
 	while (probe != NULL)
 	{
@@ -5736,6 +5745,8 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	AActor *actor;
 	
 	actor = static_cast<AActor *>(const_cast<PClass *>(type)->CreateNew ());
+	// [Doruk-Aksoy] features/teleport-dests: a new exit.
+	zx::teleportdests::NoteChanged( actor );
 
 	// Set default dialogue
 	actor->SetExt(&ZxActorExt::ConversationRoot, GetConversation(actor->GetClass()->TypeName));
@@ -6233,6 +6244,9 @@ void AActor::Destroy ()
 	if (zx::effects::DestroyStandIn( this ))
 		return;
 
+	// [Doruk-Aksoy] features/teleport-dests: an exit gone.
+	zx::teleportdests::NoteChanged( this );
+
 	// [MGOOOOOO] features/hitboxviz: an actor spawned this same tic leaves its box for the tic's frames, while it still stands where it went.
 	zx::hitboxviz::NoteDestroyed( this );
 
@@ -6271,6 +6285,9 @@ void AActor::Destroy ()
 
 	// [Doruk-Aksoy] features/acs-handles: its handles go stale.
 	zx::acshandles::ReleaseActor ( this );
+
+	// [Doruk-Aksoy] features/actor-refs: its index goes free.
+	zx::actorrefs::ReleaseIndex ( this );
 
 	// [RH] Destroy any inventory this actor is carrying
 	DestroyAllInventory ();
@@ -6390,6 +6407,8 @@ void P_TakeReservedNetID (AActor *body, int playernum)
 		g_ActorNetIDList.freeID ( body->NetID );
 	body->NetID = reserved;
 	g_ActorNetIDList.useID ( reserved, body );
+	// [Doruk-Aksoy] features/actor-refs: a new body, so a net ref to the last one no longer names this.
+	zx::actorrefs::NoteNewBody ( playernum );
 }
 
 APlayerPawn *P_SpawnPlayer (FPlayerStart *mthing, int playernum, int flags)
@@ -7328,7 +7347,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 		mobj->SavedForWrite().SavedArgs[i] = mobj->args[i];
 
 	// [RH] Add ThingID to mobj and link it in with the others
-	mobj->tid = mthing->thingid;
+	mobj->tid = zx::actorrefs::GivenTid (mthing->thingid, "map thing");
 	mobj->AddToHash ();
 
 	// [Dusk] Save TID for map resets.
@@ -8653,7 +8672,8 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		do
 		{
 			an = angle + angdiff[i];
-			pitch = (angle_t)(P_AimLineAttack (source, an, linetargetrange, &linetarget, vrange));
+			pitch = (angle_t)(P_AimLineAttack (source, an, linetargetrange, &linetarget, vrange,
+				ALF_MISSILEAIM));
 	
 			if (source->player != NULL &&
 				!nofreeaim &&
@@ -9125,7 +9145,7 @@ fixed_t AActor::GetGravity() const
 // (left precisely the same as MBF even though it doesn't make much sense.)
 bool AActor::IsSentient() const
 {
-	return health > 0 && Cls().SeeState != NULL;
+	return zx::mbf21::ComputeSentient (health, Cls().SeeState != NULL);
 }
 
 
