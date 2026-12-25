@@ -905,7 +905,7 @@ The inputs whose effect waits at most for the next run, about a frame in a split
 - `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume`, `KeepSoundPitch`, `KeepModelText`,
   `TakeSectorSkybox`, `TakeDefaultSkybox`: kept loops, models and skybox planes, read only as a
   mirror is made, which takes a payload; a standing mirror takes the command's change itself.
-- `DeferUntilMirror`, `DeferUntilMirrorFor`: the queue `RunEarlyCalls` runs on the tic.
+- `DeferUntilMirror`, `DeferUntilMirrorFor`, `DeferUntilReady`: the queue `RunEarlyCalls` runs on the tic.
 - `ShotWeaponClass`: a rail's weapon, read from the records and changing nothing.
 - `ForgetScriptLooks`: a player's new pawn, which their mirror's next visit finds.
 - `ForgetPlayerWeapon`, `NoteWeaponSwitch`, `OnWeaponJump`: a player's weapon records, switches and
@@ -1129,6 +1129,10 @@ Lookups:
   default `TThinkerIterator` starts. `features/gldefs`' walks that drop and remake every actor's
   lights (`r_lights`, a save) take them too, standing or not, and so does `features/acs-handles`'
   `ForgetSlots` when the handle table starts over.
+- `GiveMirrorsSyncKeys`: every mirror given its id's synced keys (`features/actor-sync`) again, for a
+  handle table that started over. A mirror takes them as it is made, before its `ClientSetup`, and each
+  change before the pass that folds the payload's poses (`ghost_GiveSyncKeys`), never a mirror still
+  standing for the id's last occupant.
 - `StandingMirrorAt`: the k-th mirror if it stands in for its actor, else NULL, the walk each client
   search adds after its thinker walk: ACS `ThingCount` with tid 0 and the automap's easy keys
   (`CountStandingMirrors`, which takes only living ones), `CheckProximity`, the class query,
@@ -1618,7 +1622,7 @@ off as told, as the server reads it.
 ## Engine hooks
 
 The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
-Twenty-eight files call this header:
+Thirty-one files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `GhostFillTaken` after its actor
   walk, `GhostPoseFrame` as its frame pose source, and `MirrorPlayerNum` in the sprite path for a
   player mirror's skin.
@@ -1631,7 +1635,8 @@ Twenty-eight files call this header:
   `StandingMirrorAt` in `state.actors` and `perf.counters`.
 - `features/acs-handles/acshandles.cpp`: `ActorBehindMirror` in `HandleFor`, which gives a mirror's actor
   the handle instead (a `[Doruk-Aksoy]` line), unless `MirrorStandsIn` names the mirror itself;
-  `MirrorCount` and `MirrorAt` in `ForgetSlots`, which clears every mirror's slot.
+  `MirrorCount` and `MirrorAt` in `ForgetSlots`, which clears every mirror's slot, and
+  `GiveMirrorsSyncKeys` in `ResetTable` after it (a `[Doruk-Aksoy]` line).
 - `features/acs-parity/acsparity.cpp`: `ActorForNetID` for `SetActivatorByNetID` and `NetIDOf` for
   `GetNetID`, which `p_acs.cpp` asks through `acsparity::ScriptNetID`; `StandingMirrorAt` and
   `MirrorIsDead` in `Proximity`, after its thinker walk; `NoteScriptLook` in `SetTranslation`.
@@ -1639,6 +1644,12 @@ Twenty-eight files call this header:
   `StandingMirrorAt` in `FindActorsOfClass`.
 - `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0, and `NoteScriptLook` at
   the end of `DoSetActorProperty`; `p_lnspec.cpp`: `NoteScriptLook` in `Thing_SetTranslation`.
+- `features/actor-refs/netrefs.cpp`: `MirrorForNetID` and `MirrorStandsIn` for the actor a net ref names,
+  `MirrorMayEnter` for whether it waits, and `NetIDOf` for `RefNetID`; `features/actor-refs/actorindex.cpp`
+  installs `SetMirrorIndex`, which `ghost_TakeCarried` calls with each id's carried actor index, so a
+  new or remade mirror holds it before its first client script.
+- `features/actor-refs/tidreport.cpp`: `MirrorCount` with `StandingMirrorAt` in `fua_tids`, which lists the TIDs
+  this machine's actors hold (diagnostics builds).
 - `am_map.cpp`: `CountStandingMirrors` in `AM_drawKeys` and `fua_dev_automapkeys`, after their
   thinker walks.
 - `p_teleport.cpp`: `FirstStandingMirrorIn` in `SelectTeleDest`, after its walk of each tagged
@@ -1686,7 +1697,8 @@ Twenty-eight files call this header:
   `ForgetPlayerWeapon` in `DisconnectPlayer`'s, `NoteWeaponSwitch` in `SetPlayerPendingWeapon`'s
   and `WeaponChange`'s, and `OnWeaponJump` in `FuaPlayerWeaponJump`'s;
   `DeferUntilMirror` in the `Execute` of
-  `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
+  `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`, and `DeferUntilReady` in
+  `FuaACSScriptExecuteRefs`'s (features/actor-refs); `RespawnBehindMirror` for an item
   respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and
   `SpawnPuffNoNetID`.
 - `features/sticky/sticky.cpp`: `ActorForNetID` for a stuck actor's host, so a client keeps it on the

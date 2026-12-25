@@ -109,6 +109,7 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	out.effects = newest.effects;
 	out.health = newest.health;
 	out.tid = newest.tid;
+	out.fuaIndex = FuaIndexOf(newest);
 	out.sizeR = newest.sizeR;
 	out.sizeH = newest.sizeH;
 	out.floorclip = newest.floorclip;

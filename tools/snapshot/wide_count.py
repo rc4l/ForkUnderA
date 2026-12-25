@@ -22,11 +22,9 @@ import sys
 from collections import defaultdict
 
 import snap_payload
+from csnap2 import CSNAP_EXPECT  # [Doruk-Aksoy] One list of the versions read.
 from snap_payload import (G_POS, G_POSZ, DELTA, FRAME, RESET, MIRROR, MAP, EV_MOVER,
                           EV_BRANCH, EV_BRANCHAGED, EV_BRANCHHEAD, EV_LOCAL)
-
-CSNAP_EXPECT = (14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-                32, 33)
 
 
 def count(path):

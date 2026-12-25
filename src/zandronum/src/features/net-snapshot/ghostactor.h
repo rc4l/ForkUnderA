@@ -116,6 +116,11 @@ constexpr unsigned int kSnapEarlyKeyCameraTexture = 0x80000000u;
 // when `pFound` is NULL and `netID` may still enter as a mirror, so `run` waits for it.
 bool DeferUntilMirrorFor(unsigned int netID, const AActor *pFound,
 	const std::function<void(AActor*)> &run, unsigned int key = 0);
+// [Doruk-Aksoy] features/actor-refs: DeferUntilMirror for fua_NamedExecuteRefs, which also waits until `ready` says its ref arguments' actors are in.
+bool DeferUntilReady(const AActor *pActivator, const std::function<bool()> &ready,
+	const std::function<void(AActor*)> &run);
+// [Doruk-Aksoy] features/actor-refs: whether a mirror may still enter for `netID`: snapshot mirrors at level 3, an id neither just gone nor removed by a client script.
+bool MirrorMayEnter(unsigned int netID);
 // [Kaori-Chani] Stops every sound on `netID`'s mirror, where from level 2 its sounds play, for
 // StopAllSoundsOnThing.
 void StopMirrorSounds(unsigned int netID);
@@ -187,6 +192,9 @@ void SetMirrorLights(MirrorLightsFn lights);
 // [MGOOOOOO] Whether a burrowing mirror's flight from pos at vel meets, within tics, a face the server's missile would not get through, features/burrow installing it; true stops its extrapolation there as a non-burrower's.
 typedef bool (*MirrorStopsAheadFn)(AActor *mirror, const fixed_t pos[3], const fixed_t vel[3], double tics);
 void SetMirrorStopsAhead(MirrorStopsAheadFn stops);
+// [Doruk-Aksoy] Gives an actor the server's actor index its id's record carries, features/actor-refs installing it.
+typedef void (*MirrorIndexFn)(AActor *actor, int index);
+void SetMirrorIndex(MirrorIndexFn take);
 
 // A snapshot point sound for an entity with no mirror yet, moved onto the
 // mirror when it appears, if the S_Sound just made started it (bStarted).
@@ -262,6 +270,9 @@ int MirrorPlayerNum(const AActor* pActor);
 // [Doruk-Aksoy] How many mirrors this client holds, and the k-th with its snapshot id, for the bridge's world.actors; NULL past the count or for a slot already dropped.
 unsigned int MirrorCount();
 AActor* MirrorAt(unsigned int k, unsigned int& id);
+// [Doruk-Aksoy] features/actor-sync: every mirror given its id's synced keys again, for a handle table
+// that started over.
+void GiveMirrorsSyncKeys();
 // [Kaori-Chani] The k-th mirror if it stands in for its actor, else NULL: with MirrorCount, the
 // walk a search adds after its thinker walk, which never reaches STAT_INFO.
 AActor* StandingMirrorAt(unsigned int k, unsigned int& id);

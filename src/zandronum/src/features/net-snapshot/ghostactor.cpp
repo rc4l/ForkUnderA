@@ -73,6 +73,7 @@
 #include "features/net-snapshot/computation/flags_compute.h"
 #include "features/net-snapshot/computation/statecode_compute.h"	// [Doruk-Aksoy] frames by DeHackEd number
 #include "features/net-snapshot/computation/clientscript_compute.h"	// [Doruk-Aksoy] ComputeMirrorEntryRun
+#include "features/actor-sync/actorsync.h"	// [Doruk-Aksoy] a mirror's synced keys
 #include "features/client-setup/clientsetup.h"	// [Doruk-Aksoy] a new mirror's ClientSetup walk
 #include "features/net-snapshot/computation/toldrender_compute.h"	// [Kaori-Chani] told looks
 #include "features/net-snapshot/computation/uvreapply_compute.h"	// [Kaori-Chani] its writes' log
@@ -110,6 +111,8 @@
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/record.h"
 #include "features/net-snapshot/selftest.h"
+#include "features/actor-refs/computation/actorrefs_compute.h"	// [Doruk-Aksoy] ComputeGivenTid
+#include "features/actor-refs/computation/actorindex_compute.h"	// [Doruk-Aksoy] ComputeIndexOnMirror
 #include "networkshared.h"	// BYTESTREAM_s, for SVC2_SNAPCOSMETIC
 #include "r_data/r_translate.h"	// TRANSLATION, for SVC2_SNAPCOSMETIC
 
@@ -270,6 +273,14 @@ static zx::netsnapshot::MirrorLightsFn g_mirrorLights = NULL;
 void zx::netsnapshot::SetMirrorLights(MirrorLightsFn lights)
 {
 	g_mirrorLights = lights;
+}
+
+// [Doruk-Aksoy] Who gives an actor its server index (SetMirrorIndex), none until actor-refs installs it.
+static zx::netsnapshot::MirrorIndexFn g_mirrorIndex = NULL;
+
+void zx::netsnapshot::SetMirrorIndex(MirrorIndexFn take)
+{
+	g_mirrorIndex = take;
 }
 
 // [Kaori-Chani] A told name tag, set only where its text moved since each set allocates, a told
@@ -602,6 +613,7 @@ struct GhostEarlyCall
 	unsigned int frame;
 	std::function<void(AActor*)> run;
 	unsigned int key;	// [Kaori-Chani] what a later call drops it by, 0 for none
+	std::function<bool()> ready;	// [Doruk-Aksoy] features/actor-refs: whether its ref arguments' actors are in, empty for none
 };
 static std::vector<GhostEarlyCall> g_earlyCalls;
 // [Kaori-Chani] The id the last script command's parse found nothing for, which its Execute takes,
@@ -2897,10 +2909,7 @@ static void ghost_TakeSkyboxPlane(const SkyboxPlaneKept& plane, AActor* pActor)
 		|| (plane.sector < 0) || (plane.sector >= numsectors))
 		return;
 	ASkyViewpoint* const pBox = static_cast<ASkyViewpoint*>(pActor);
-	if (plane.ceiling)
-		sectors[plane.sector].CeilingSkyBox = pBox;
-	else
-		sectors[plane.sector].FloorSkyBox = pBox;
+	sectors[plane.sector].SetSkyBox(plane.ceiling ? sector_t::ceiling : sector_t::floor, pBox);	// [Doruk-Aksoy] which features/gamecopy notes
 }
 
 // [Kaori-Chani] The actor holding a net id: its legacy copy, else a mirror already here.
@@ -2908,6 +2917,20 @@ static AActor* ghost_HolderOf(unsigned int netID)
 {
 	AActor* const pFound = g_ActorNetIDList.findPointerByID((unsigned short)netID);
 	return (pFound != NULL) ? pFound : MirrorForNetID(netID, false);
+}
+
+// [Doruk-Aksoy] features/actor-sync: id's mirror takes the synced keys the server told of it, unless
+// it is still the id's last occupant's.
+static void ghost_GiveSyncKeys(unsigned int id)
+{
+	const zx::actorsync::Store* const pStore = zx::actorsync::GetStore();
+	if ((g_mirror == NULL) || (id >= SNAP_MAXID) || (g_mirror[id] == NULL) || (pStore == NULL)
+		|| (g_mirrorOccupancy[id] != GhostOccupancy(id)))
+		return;
+	BYTE set = 0;
+	const SnapSyncValues* const pValues = GhostSyncValues(id, set);
+	if (pValues != NULL)
+		pStore->give(g_mirror[id], set, pValues->v);
 }
 
 static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
@@ -2973,6 +2996,8 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	g_mirrorOccupancy[id] = GhostOccupancy(id);
 	g_mirrorIdOf[pActor] = id;
 	ms_Forget(id);
+	// [Doruk-Aksoy] Before any script of its own, its ClientSetup's first of all.
+	ghost_GiveSyncKeys(id);
 	if (zx::clientsetup::HasSetup(pActor))
 		g_csDue[id] = pActor;
 	// [Kaori-Chani] At level 3 a puff with a net id reaches the shooter as a mirror, not SpawnPuff.
@@ -3496,6 +3521,14 @@ AActor* zx::netsnapshot::MirrorAt(unsigned int k, unsigned int& id)
 		return NULL;
 	id = g_mirrorIds[k];
 	return g_mirror[id];
+}
+
+void zx::netsnapshot::GiveMirrorsSyncKeys()
+{
+	unsigned int id = 0;
+	for (unsigned int k = 0; k < MirrorCount(); ++k)
+		if (MirrorAt(k, id) != NULL)
+			ghost_GiveSyncKeys(id);
 }
 
 AActor* zx::netsnapshot::StandingMirrorAt(unsigned int k, unsigned int& id)
@@ -5604,10 +5637,12 @@ static void ghost_TakeTID(unsigned int id, const SnapGhostPose& pose)
 	if ((pActor == NULL) || (g_mirrorWireTid[id] == pose.tid))
 		return;
 	g_mirrorWireTid[id] = pose.tid;
-	if (pActor->tid == pose.tid)
+	// [Doruk-Aksoy] A wire TID in the actor-ref range is taken as 0, as SetThingTID's Execute refuses it.
+	const int tid = zx::actorrefs::ComputeGivenTid(pose.tid);
+	if (pActor->tid == tid)
 		return;
 	pActor->RemoveFromHash();
-	pActor->tid = pose.tid;
+	pActor->tid = tid;
 	pActor->AddToHash();
 }
 
@@ -6006,10 +6041,25 @@ static void ghost_TakeDeathEntry(unsigned int id, const SnapGhostPose& pose)
 		>> SNAPMISC_DEATHENTRY_SHIFT);
 }
 
+// [Doruk-Aksoy] The server's actor index, on the mirror at level 3 and else on the client's own actor for the id, a player's pawn among them.
+static void ghost_TakeIndex(unsigned int id, const SnapGhostPose& pose)
+{
+	if ((id == 0) || (id >= SNAP_MAXID) || (g_mirrorIndex == NULL))
+		return;
+	AActor* const pMirror = (g_mirror != NULL) ? (AActor*)g_mirror[id] : NULL;
+	AActor* pLegacy = g_ActorNetIDList.findPointerByID((unsigned short)id);
+	if ((pLegacy != NULL) && (pLegacy->NetworkFlags & NETFL_MIRROR))
+		pLegacy = NULL;
+	const bool bOnMirror = zx::actorrefs::ComputeIndexOnMirror(LegacyLevel() >= SNAPLEGACY_EXISTENCE, pMirror != NULL, pLegacy != NULL);
+	g_mirrorIndex(bOnMirror ? pMirror : pLegacy, pose.fuaIndex);
+}
+
 // [Kaori-Chani] What a mirror takes from the server beside its pose: health, TID, MF_FRIENDLY, the
 // burrow bit, the death entry, the flag words, its size and its floorclip.
+// [Doruk-Aksoy] And the actor index, for the mirror or the actor behind it.
 static void ghost_TakeCarried(unsigned int id, const SnapGhostPose& pose)
 {
+	ghost_TakeIndex(id, pose);
 	ghost_TakeHealth(id, pose);
 	ghost_TakeTID(id, pose);
 	ghost_TakeFriendly(id, pose);
@@ -6030,6 +6080,10 @@ void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 	// [Kaori-Chani] Ahead of the ids, as a snapshot with no record of a player says they stood.
 	g_played.heardTic = gametic;
 	ghost_NotePlayers(nowMS);
+	// [Doruk-Aksoy] features/actor-sync: changed synced keys first, whatever the pose does.
+	unsigned int changedId = 0;
+	while (TakeGhostSyncChange(changedId))
+		ghost_GiveSyncKeys(changedId);
 	unsigned int n = 0;
 	const unsigned int * pIds = TouchedIds(n);
 	if ((pIds == NULL) || (n == 0))
@@ -9845,6 +9899,8 @@ void zx::netsnapshot::GhostFrame()
 				continue;
 			}
 
+			// [Doruk-Aksoy] A watched player has no mirror, so its pawn takes the index here, even while it stands still.
+			ghost_TakeIndex(rid, rpose);
 			// [Kaori-Chani] A watched pawn moves by its velocity within its tic, as legacy's did,
 			// then stands here again, so its drawn steps are its records' alone.
 			if (ghost_PutPlayed(pl, pReal))
@@ -10099,6 +10155,7 @@ static bool ghost_StandInCommand( const char *commandName )
 {
 	return ( commandName != NULL ) && (( stricmp( commandName, "ACSScriptExecute" ) == 0 )
 		|| ( stricmp( commandName, "ACSSendString" ) == 0 )
+		|| ( stricmp( commandName, "FuaACSScriptExecuteRefs" ) == 0 )	// [Doruk-Aksoy] fua_NamedExecuteRefs, as ACSScriptExecute
 		|| ( stricmp( commandName, "WeaponRailgun" ) == 0 )
 		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 )
 		|| ( stricmp( commandName, "DamagePlayer" ) == 0 )
@@ -10112,6 +10169,7 @@ static bool ghost_StandInWaits( const char *commandName )
 {
 	return ( stricmp( commandName, "ACSScriptExecute" ) == 0 )
 		|| ( stricmp( commandName, "ACSSendString" ) == 0 )
+		|| ( stricmp( commandName, "FuaACSScriptExecuteRefs" ) == 0 )
 		|| ( stricmp( commandName, "SetPlayerCamera" ) == 0 );
 }
 
@@ -10189,8 +10247,15 @@ static unsigned int ghost_EarlyPendingFor( unsigned int netID )
 		++g_earlyHidden;
 		return 0;
 	}
+	return zx::netsnapshot::MirrorMayEnter( netID ) ? netID : 0;
+}
+
+bool zx::netsnapshot::MirrorMayEnter( unsigned int netID )
+{
+	if (( netID == 0 ) || GhostHiddenByScript( netID ))
+		return false;
 	const bool bMirrors = g_ghostsOn && ( LegacyLevel( ) >= SNAPLEGACY_EXISTENCE );
-	return ( bMirrors && ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false )) ? netID : 0;
+	return bMirrors && ( LeftWithin( netID, CLIENT_DEPARTED_SOUND_MS ) == false );
 }
 
 static void ghost_ForgetLeftLoops()
@@ -10415,6 +10480,30 @@ void zx::netsnapshot::StopMirrorSounds( unsigned int netID )
 		S_StopAllSoundsFromActor( pMirror );
 }
 
+bool zx::netsnapshot::DeferUntilReady( const AActor *pActivator, const std::function<bool()> &ready,
+	const std::function<void(AActor*)> &run )
+{
+	const unsigned int pendingID = g_earlyPendingID;
+	g_earlyPendingID = 0;
+	if ( g_earlyReplaying )
+		return false;
+	// [Doruk-Aksoy] The activator found is waited on by its id too, so the replay finds it again rather than keep a pointer.
+	const unsigned int netID = ( pActivator != NULL ) ? NetIDOf( pActivator ) : pendingID;
+	const bool bUnresolved = (( pActivator == NULL ) && ( pendingID != 0 )) || ( ready( ) == false );
+	switch ( ComputeEarlyCallQueue( bUnresolved, (unsigned int)g_earlyCalls.size( )))
+	{
+	case kSnapEarlyWait:
+		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, 0, ready } );
+		++g_earlyQueued;
+		return true;
+	case kSnapEarlyRefused:
+		++g_earlyRefused;
+		return false;
+	default:
+		return false;
+	}
+}
+
 bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run, unsigned int key )
 {
 	// [Kaori-Chani] A keyed call drops any of its key still waiting, whether it waits or runs now.
@@ -10428,7 +10517,7 @@ bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run,
 	switch ( ComputeEarlyCallQueue( netID != 0, (unsigned int)g_earlyCalls.size( )))
 	{
 	case kSnapEarlyWait:
-		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, key } );
+		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, key, nullptr } );
 		++g_earlyQueued;
 		return true;
 	case kSnapEarlyRefused:
@@ -10458,8 +10547,10 @@ void zx::netsnapshot::RunEarlyCalls( )
 		}
 		const unsigned int tics = (unsigned int)( gametic - call.tic );
 		const unsigned int frames = g_payloadsApplied - call.frame;
-		const bool bLeft = LeftWithin( call.netID, CLIENT_DEPARTED_SOUND_MS );
-		const SnapEarlyCallFate fate = ComputeEarlyCallFate( pActor != NULL, bLeft, g_ghostsOn,
+		// [Doruk-Aksoy] features/actor-refs: a call with no activator waits on its refs alone, and on them as well as its activator.
+		const bool bLeft = ( call.netID != 0 ) && LeftWithin( call.netID, CLIENT_DEPARTED_SOUND_MS );
+		const bool bFound = (( call.netID == 0 ) || ( pActor != NULL )) && (( call.ready == nullptr ) || call.ready( ));
+		const SnapEarlyCallFate fate = ComputeEarlyCallFate( bFound, bLeft, g_ghostsOn,
 			tics, frames );
 		if ( fate == kSnapEarlyKeep )
 		{

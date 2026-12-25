@@ -82,6 +82,8 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
   derives over the tics it left running.
 - v33: wire v49 payloads, whose psprite records may carry the attack buttons down, the weapon's
   entries and its last jump's number.
+- v34: wire v50 payloads, whose third mask byte may carry an actor index (`SNAPGRP_FUAINDEX`).
+- v35: wire v51 payloads, whose third mask byte may carry synced keys (`SNAPGRP_SYNCKEYS`).
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).

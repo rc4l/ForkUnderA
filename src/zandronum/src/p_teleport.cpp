@@ -45,6 +45,7 @@
 #include "network.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] FirstStandingMirrorIn
+#include "features/teleport-dests/teleportdests.h"	// [Doruk-Aksoy] the level's teleport exits
 #include "d_player.h"
 #include "a_artifacts.h"
 #include "features/decorate-uzdoom/computation/itemflags_compute.h"
@@ -377,19 +378,15 @@ static AActor *SelectTeleDest (int tid, int tag, bool norandom)
 		{
 			// Scanning the snext links of things in the sector will not work, because
 			// TeleportDests have MF_NOSECTOR set. So you have to search *everything*.
+			// [Doruk-Aksoy] features/teleport-dests searches it once and keeps what it found, in the same order.
 			// If there is more than one sector with a matching tag, then the destination
 			// in the lowest-numbered sector is returned, rather than the earliest placed
 			// teleport destination. This means if 50 sectors have a matching tag and
 			// only the last one has a destination, *every* actor is scanned at least 49
 			// times. Yuck.
-			TThinkerIterator<AActor> it2(NAME_TeleportDest);
-			while ((searcher = it2.Next()) != NULL)
-			{
-				if (searcher->Sector == sectors + secnum)
-				{
-					return searcher;
-				}
-			}
+			searcher = zx::teleportdests::FirstIn(sectors + secnum);
+			if (searcher != NULL)
+				return searcher;
 			// [Kaori-Chani] features/net-snapshot: a spectator's own teleport, on a level-3 client
 			// holding the destination only as a mirror, in STAT_INFO where that walk never looks.
 			searcher = zx::netsnapshot::FirstStandingMirrorIn(

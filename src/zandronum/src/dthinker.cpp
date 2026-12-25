@@ -53,6 +53,7 @@
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the next thinker's hot lines fetched while one ticks
 #include "features/sticky/sticky.h"   // [MGOOOOOO] stuck actors placed before the scripts' list
 #include "features/effects/effects.h"   // [Doruk-Aksoy] FUA_EFFECT actors made records at their first tick
+#include "features/teleport-dests/teleportdests.h"	// [Doruk-Aksoy] the level's teleport exits
 #include "features/client-setup/clientsetup.h"   // [Doruk-Aksoy] ClientSetup walks at a first tick
 
 #include <cstddef>
@@ -221,6 +222,8 @@ void DThinker::SerializeAll(FArchive &arc, bool hubLoad)
 			throw;
 		}
 		bSerialOverride = false;
+		// [Doruk-Aksoy] features/teleport-dests: a loaded exit joins its list here, never having spawned.
+		zx::teleportdests::Forget();
 	}
 }
 
@@ -336,6 +339,9 @@ void DThinker::ChangeStatNum (int statnum)
 
 	// This thinker should already be in a list; verify that.
 	assert(NextThinker != NULL && PrevThinker != NULL);
+	// [Doruk-Aksoy] features/teleport-dests: an exit's place in the search changes with its list.
+	if (IsKindOf(RUNTIME_CLASS(AActor)))
+		zx::teleportdests::NoteChanged(static_cast<AActor *>(this));
 
 	if ((unsigned)statnum > MAX_STATNUM)
 	{
@@ -371,6 +377,7 @@ void DThinker::DestroyAllThinkers ()
 
 	// [Doruk-Aksoy] features/effects: the records and their stand-ins go with the level.
 	zx::effects::Clear();
+	zx::teleportdests::Forget();
 
 	for (i = 0; i <= MAX_STATNUM; i++)
 	{

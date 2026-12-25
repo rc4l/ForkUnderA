@@ -205,7 +205,7 @@
  44 SVC2_SETTHINGSPRITEORIENTATION         [Extended] : Actor Byte AproxAngle?{orientflags & SPRITEORIENT_ROLL} Float?{orientflags & SPRITEORIENT_OFFSET} Float?{orientflags & SPRITEORIENT_OFFSET} Float?{orientflags & SPRITEORIENT_SPRITEANGLES} Float?{orientflags & SPRITEORIENT_SPRITEANGLES} Float?{orientflags & SPRITEORIENT_VISIBLEROTATION} Float?{orientflags & SPRITEORIENT_VISIBLEROTATION} Float?{orientflags & SPRITEORIENT_VISIBLEROTATION} Float?{orientflags & SPRITEORIENT_VISIBLEROTATION}
  45 SVC2_FUADAMAGETAKEN                    [Extended] : Variable Variable Variable Variable Byte Class Class String Bool
  46 SVC2_FUASETMUSICVOLUME                 [Extended] : Float
- 47 SVC2_FUASETSHADERENABLED               [Extended] : String Bool Bool Variable Variable
+ 47 SVC2_FUASETSHADERENABLED               [Extended] : String Bool Bool Variable Variable Long
  48 SVC2_FUASETSHADERUNIFORM               [Extended] : String String Bool Byte Long?{kind == 0} Float?{kind >= 1} Float?{kind >= 2} Float?{kind >= 3} Float?{kind >= 4}
  49 SVC2_FUASETACTORMATERIAL               [Extended] : Actor String
  50 SVC2_FUASETACTORUNIFORM                [Extended] : Actor Byte Byte Long?{kind == 0} Float?{kind >= 1} Float?{kind >= 2} Float?{kind >= 3} Float?{kind >= 4}
@@ -242,6 +242,8 @@
  81 SVC2_FUAPLAYERITEMMODELDATA            [Extended] : Player Class String
  82 SVC2_FUASETVIEWFOG                     [Extended] : Bool Byte Long Long Long Long Variable Byte Long Byte Long Byte Long Long Long
  83 SVC2_FUAPLAYERWEAPONJUMP               [Extended] : Player Class Short Short Byte Byte
+ 84 SVC2_FUAACSSCRIPTEXECUTEREFS           [Extended] : Short Actor Variable Bool Bool Bool Bool Variable Variable Variable Variable Variable Variable Variable Variable Bool
+ 85 SVC2_FUAPLAYERBODY                     [Extended] : Byte Byte
 ## hand-framed commands (src/zandronum/src/sv_commands.cpp, src/zandronum/src/features/net-snapshot/capture.cpp)
 SVC2_BUILDSTAIR                        : Byte Long Byte Long Long Byte Byte Long Long Long Long Long Short
 SVC2_CANCELFADE                        : Byte
@@ -722,7 +724,9 @@ SVC_VOTEENDED                          : Byte
 118 SVC2_FUAPLAYERITEMMODELDATA
 119 SVC2_FUASETVIEWFOG
 120 SVC2_FUAPLAYERWEAPONJUMP
-121 NUM_SVC2_COMMANDS
+121 SVC2_FUAACSSCRIPTEXECUTEREFS
+122 SVC2_FUAPLAYERBODY
+123 NUM_SVC2_COMMANDS
 # CLCC
   0 CLCC_ATTEMPTCONNECTION
   1 CLCC_ATTEMPTAUTHENTICATION

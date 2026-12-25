@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { exec, waitTics, sleep } from "./capture.mjs";
 import { engineProcessCount, slashed } from "./launch.mjs";
 import { decodePNG, boxMean, pngSize, waitForPng } from "./pngcore.mjs";
-import { TOOL_OUTPUT_LIMIT, isNinja, ninjaEnv, pickVisualStudio, readCMakeCache, switchToNinja } from "./ninjabuild.mjs";
+import { TOOL_OUTPUT_LIMIT, isNinja, ninjaEnv, pickVisualStudio, readCMakeCache, switchToNinja, visualStudioWith } from "./ninjabuild.mjs";
 
 // [rc4l] Find the running hands-on instance without depending on a pipe still existing.
 //
@@ -373,12 +373,9 @@ export async function frozenAB(c, { cvar, values: [a, b], at = null, outDir, tag
 // [rc4l] FUACTL_CMAKE, else the CMake a Visual Studio 2022 install ships, else whatever `cmake` is on PATH.
 export function pickCmake(env = process.env, exists = fs.existsSync) {
   if (env.FUACTL_CMAKE) return env.FUACTL_CMAKE;
-  const vs = path.join(env.ProgramFiles || "C:/Program Files", "Microsoft Visual Studio/2022");
-  for (const edition of ["Community", "Professional", "Enterprise", "BuildTools"]) {
-    const cm = path.join(vs, edition, "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe");
-    if (exists(cm)) return cm;
-  }
-  return "cmake";
+  const cm = "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe";
+  const vs = visualStudioWith(cm, env, exists);
+  return vs ? path.join(vs, cm) : "cmake";
 }
 
 // [rc4l] The checkout this copy of fuactl lives in, so `build` works from any clone.

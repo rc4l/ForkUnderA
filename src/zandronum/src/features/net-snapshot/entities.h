@@ -23,6 +23,7 @@
 // SnapGhostPose, the sampler's output, and the ghost history constants.
 #include "features/net-snapshot/computation/sample_compute.h"
 #include "features/net-snapshot/computation/fade_compute.h"	// [Kaori-Chani] SnapFade
+#include "features/net-snapshot/computation/generation_compute.h"	// [Doruk-Aksoy] ESnapGeneration, which GhostGenerationOf answers
 
 namespace zx { namespace netsnapshot {
 
@@ -175,6 +176,8 @@ const unsigned int* PresentIds(unsigned int& count);
 // The newest GAME tic this client has been told about, for anything stamping
 // a record with elapsed world time rather than a delivery count.
 int NewestGameTic();
+// [Doruk-Aksoy] Whether a frame of this stream has said what that tic is.
+bool HaveGameTic();
 // [Kaori-Chani] Whether that tic's frame came, true for one too old to say (ComputeWasHeard).
 bool HeardGameTic(int tic);
 
@@ -266,6 +269,10 @@ void GhostTargetResolved(unsigned int id);
 unsigned short GhostShooterSent(unsigned int id);
 // [Kaori-Chani] How many occupancies the id has had on this client, which a mirror is made for.
 WORD GhostOccupancy(unsigned int id);
+// [Doruk-Aksoy] features/actor-refs: how a net ref's generation stands to the ghost its id holds here.
+ESnapGeneration GhostGenerationOf(unsigned int id, unsigned int refGen);
+// [Doruk-Aksoy] features/actor-refs: the generation a stamped ghost holds, false for an id never stamped here.
+bool GhostGeneration(unsigned int id, unsigned int &gen);
 
 // [Kaori-Chani] A present ghost's pulse or fade anchor as its FADE group last carried it, false for
 // none.
@@ -536,6 +543,13 @@ bool PassTouchedAny(unsigned int id);
 // [Kaori-Chani] An id's flag words as the newest FLAGS left them, which a mirror applies, NULL
 // before the first delta.
 const SnapFlagWords* GhostFlagWords(unsigned int id);
+
+// [Doruk-Aksoy] features/actor-sync: an id's synced values and which keys are set, as the newest
+// SYNCKEYS left them, NULL before the first one of any id.
+const SnapSyncValues* GhostSyncValues(unsigned int id, BYTE& set);
+
+// [Doruk-Aksoy] The next id whose synced keys changed since its mirror took them, false for none left.
+bool TakeGhostSyncChange(unsigned int& id);
 
 ClentLocalFn SetLocalSink(ClentLocalFn fn);
 

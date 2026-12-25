@@ -161,8 +161,11 @@ void DScroller::Serialize (FArchive &arc)
 		<< m_Interpolations[2];
 }
 
+int DPusher::s_live = 0;
+
 DPusher::DPusher ()
 {
+	++s_live;
 }
 
 inline FArchive &operator<< (FArchive &arc, DPusher::EPusher &type)
@@ -1225,7 +1228,7 @@ static void SetupFloorPortal (AStackPoint *point)
 {
 	NActorIterator it (NAME_LowerStackLookOnly, point->tid);
 	sector_t *Sector = point->Sector;
-	Sector->FloorSkyBox = static_cast<ASkyViewpoint*>(it.Next());
+	Sector->SetSkyBox(sector_t::floor, static_cast<ASkyViewpoint*>(it.Next()));
 	if (Sector->FloorSkyBox != NULL && Sector->FloorSkyBox->bAlways)
 	{
 		Sector->FloorSkyBox->Mate = point;
@@ -1238,7 +1241,7 @@ static void SetupCeilingPortal (AStackPoint *point)
 {
 	NActorIterator it (NAME_UpperStackLookOnly, point->tid);
 	sector_t *Sector = point->Sector;
-	Sector->CeilingSkyBox = static_cast<ASkyViewpoint*>(it.Next());
+	Sector->SetSkyBox(sector_t::ceiling, static_cast<ASkyViewpoint*>(it.Next()));
 	if (Sector->CeilingSkyBox != NULL && Sector->CeilingSkyBox->bAlways)
 	{
 		Sector->CeilingSkyBox->Mate = point;
@@ -1274,7 +1277,7 @@ static bool SpreadCeilingPortal(AStackPoint *pt, fixed_t alpha, sector_t *sector
 	}
 	if (!fail) 
 	{
-		sector->CeilingSkyBox = pt;
+		sector->SetSkyBox(sector_t::ceiling, pt);
 		sector->SetAlpha(sector_t::ceiling, alpha);
 	}
 	return fail;
@@ -1309,7 +1312,7 @@ inline void SetPortal(sector_t *sector, int plane, AStackPoint *portal, fixed_t 
 	{
 		if (sector->CeilingSkyBox == NULL || !sector->CeilingSkyBox->bAlways) 
 		{
-			sector->CeilingSkyBox = portal;
+			sector->SetSkyBox(sector_t::ceiling, portal);
 			if (sector->GetAlpha(sector_t::ceiling) == OPAQUE)
 				sector->SetAlpha(sector_t::ceiling, alpha);
 		}
@@ -1318,7 +1321,7 @@ inline void SetPortal(sector_t *sector, int plane, AStackPoint *portal, fixed_t 
 	{
 		if (sector->FloorSkyBox == NULL || !sector->FloorSkyBox->bAlways) 
 		{
-			sector->FloorSkyBox = portal;
+			sector->SetSkyBox(sector_t::floor, portal);
 		}
 		if (sector->GetAlpha(sector_t::floor) == OPAQUE)
 			sector->SetAlpha(sector_t::floor, alpha);
@@ -2596,6 +2599,7 @@ void P_SetSectorFriction (int tag, int amount, bool alterFlag)
 DPusher::DPusher (DPusher::EPusher type, line_t *l, int magnitude, int angle,
 				  AActor *source, int affectee)
 {
+	++s_live;
 	// [BB] Save angle and line. This makes it easier to inform the clients about this pusher.
 	m_pLine = l;
 	m_Angle = angle;

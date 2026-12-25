@@ -648,6 +648,7 @@ void SERVER_Destruct( void )
 
 void			SERVERCONSOLE_UpdateStatistics( void );
 void			SERVERCONSOLE_UpdateScoreboard( void );
+void			SERVERCONSOLE_RefreshScoreboard( void );
 
 //*****************************************************************************
 //
@@ -749,6 +750,7 @@ void SERVER_Tick( void )
 	// Execute any commands that have been issued through server menus.
 	while ( g_ServerCommandQueue.Size( ))
 		SERVER_DeleteCommand( );
+	SERVERCONSOLE_RefreshScoreboard( );
 #endif
 
 	int oldTime = level.time;

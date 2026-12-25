@@ -108,6 +108,7 @@
 #include "features/attach-light/computation/attachlight_compute.h"	// [Doruk-Aksoy] FuaThingUserLight's UserLight
 #include "features/view-fog/computation/viewfog_compute.h"	// [Doruk-Aksoy] FuaSetViewFog's FogWire
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
+#include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] SendPlayerBody
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -312,6 +313,9 @@ void SERVERCOMMANDS_SpawnPlayer( ULONG ulPlayer, LONG lPlayerState, ULONG ulPlay
 {
 	if ( PLAYER_IsValidPlayer( ulPlayer ) == false )
 		return;
+
+	// [Doruk-Aksoy] features/actor-refs: the body count first, which net refs to this body carry.
+	zx::actorrefs::SendPlayerBody( static_cast<int>( ulPlayer ), ulPlayerExtra, flags );
 
 	ServerCommands::SpawnPlayer command;
 	command.SetPlayer( &players[ulPlayer] );
@@ -766,6 +770,7 @@ void SERVERCOMMANDS_FuaSetShaderEnabled( const char *shader, bool own, bool enab
 	command.SetEnabled( enabled );
 	command.SetDuration( remainingTics );
 	command.SetElapsed( elapsedTics );
+	command.SetServerTic( gametic );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -5153,7 +5158,7 @@ void SERVERCOMMANDS_SetFastChaseStrafeCount( AActor *mobj, ULONG ulPlayerExtra, 
 
 	NetCommand command( SVC2_SETFASTCHASESTRAFECOUNT );
 	command.addShort( mobj->NetID );
-	command.addByte( mobj->FastChaseStrafeCount );
+	command.addByte( mobj->Ext().FastChaseStrafeCount );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 

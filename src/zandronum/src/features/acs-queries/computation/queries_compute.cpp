@@ -19,6 +19,8 @@ int Cost(int kind)
 	case kFqNotClass:
 		return 1;
 	case kFqFlag:
+	case kFqData:
+	case kFqHasData:
 		return 2;
 	case kFqFriendly:
 	case kFqHostile:
@@ -57,6 +59,8 @@ ArgKind ComputeFilterArg(int kind)
 	case kFqClass:
 	case kFqNotClass:
 	case kFqFlag:
+	case kFqData:
+	case kFqHasData:
 		return kArgName;
 	case kFqFriendly:
 	case kFqHostile:
@@ -65,6 +69,7 @@ ArgKind ComputeFilterArg(int kind)
 	case kFqFuaStuckTo:
 		return kArgHandle;
 	case kFqTid:
+	case kFqIndex:
 		return kArgNumber;
 	case kFqAlive:
 	case kFqDead:
@@ -79,6 +84,12 @@ ArgKind ComputeFilterArg(int kind)
 	default:
 		return kArgInvalid;
 	}
+}
+
+int ComputeFilterNeeds(int kind)
+{
+	const ArgKind arg = ComputeFilterArg(kind);
+	return arg == kArgNone || arg == kArgInvalid ? 0 : kind == kFqData ? 2 : 1;
 }
 
 int32_t ComputeFilterDefaultB(int kind)

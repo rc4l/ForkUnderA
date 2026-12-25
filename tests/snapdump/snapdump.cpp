@@ -498,7 +498,8 @@ static void dump_Walk(const SnapFrame& fIn, const BYTE* pData, unsigned int size
 		SnapEntityState st;
 		memset(&st, 0, sizeof(st));
 		SnapFlagWords fw;
-		ReadGroups(pData + off, f, st, mask, &fw);
+		SnapSyncValues sv;
+		ReadGroups(pData + off, f, st, mask, &fw, &sv);
 
 		// Groups print in write order, each only where the mask carries it.
 		if (mask & SNAPGRP_POS)
@@ -554,6 +555,19 @@ static void dump_Walk(const SnapFrame& fIn, const BYTE* pData, unsigned int size
 		if (mask & SNAPGRP_FADE)
 			fprintf(g_out, " fade=%u,%d,%d,%d", (unsigned int)st.fadeKind, (int)st.fadeDir,
 				(int)st.fadeTic, (int)st.fadeAlpha);
+		// [Doruk-Aksoy] The actor's script index, 0 for none.
+		if (mask & SNAPGRP_FUAINDEX)
+			fprintf(g_out, " index=%d", FuaIndexOf(st));
+		// [Doruk-Aksoy] Which synced keys are set, then each one's value by its place.
+		if (mask & SNAPGRP_SYNCKEYS)
+		{
+			fprintf(g_out, " sync=0x%02x", (unsigned int)st.syncSet);
+			for (unsigned int k = 0; k < SNAP_SYNCKEYS; ++k)
+			{
+				if (st.syncSet & (1u << k))
+					fprintf(g_out, " k%u=%d", k, (int)sv.v[k]);
+			}
+		}
 		fprintf(g_out, "\n");
 		off += need;
 	}

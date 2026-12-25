@@ -14,7 +14,7 @@ namespace zx { namespace gamecopy {
 template <class R> const char *ComputeLightRecordDiffers(const R &a, const R &b)
 {
 #define ZX_LIGHT_SAME(m) if (!(a.m == b.m)) return #m;
-	ZX_LIGHT_SAME(id) ZX_LIGHT_SAME(target) ZX_LIGHT_SAME(targetRecord) ZX_LIGHT_SAME(x) ZX_LIGHT_SAME(y) ZX_LIGHT_SAME(z)
+	ZX_LIGHT_SAME(id) ZX_LIGHT_SAME(slot) ZX_LIGHT_SAME(target) ZX_LIGHT_SAME(targetRecord) ZX_LIGHT_SAME(x) ZX_LIGHT_SAME(y) ZX_LIGHT_SAME(z)
 	ZX_LIGHT_SAME(linkGeneration) ZX_LIGHT_SAME(radius) ZX_LIGHT_SAME(red) ZX_LIGHT_SAME(green) ZX_LIGHT_SAME(blue) ZX_LIGHT_SAME(intensity)
 	ZX_LIGHT_SAME(active) ZX_LIGHT_SAME(subtractive) ZX_LIGHT_SAME(additive) ZX_LIGHT_SAME(dontLightSelf) ZX_LIGHT_SAME(dontLightActors)
 	ZX_LIGHT_SAME(dontLightOthers) ZX_LIGHT_SAME(dontLightMap) ZX_LIGHT_SAME(attenuated) ZX_LIGHT_SAME(spot) ZX_LIGHT_SAME(links)
