@@ -39,13 +39,23 @@ void ComputePlayNote(SnapPlay& p, int tic)
 	p.bHave = true;
 }
 
-int ComputePlayNext(const SnapPlay& p, unsigned int ticRate)
+SnapPlayStep ComputePlayNext(const SnapPlay& p, unsigned int ticRate)
 {
-	if (p.newest <= p.played)
-		return p.played;
-	const unsigned int left = (unsigned int)(p.newest - p.played) - 1;
-	return p.played + (((left > 0) && zx::net::ComputeRunsSecondMoveCmd(left, p.steady, ticRate))
-		? 2 : 1);
+	const int waits = p.newest - p.played;
+	const bool bAhead = (p.lead == SNAP_PLAY_AHEAD);
+	SnapPlayStep next = { p.played, SNAP_PLAY_AHEAD };
+	if (waits <= 0)
+		return next;
+	next.played = p.played + 1;
+	next.lead = (bAhead && (waits == 1)) ? SNAP_PLAY_AHEAD / 2 : 0;
+	if ((p.lead != 0) && ((bAhead == false) || (waits == 1)))
+		return next;
+	// [Kaori-Chani] A place already drawn ahead isn't drawn over again by its own record.
+	next.played += bAhead ? 1 : 0;
+	const unsigned int left = (unsigned int)(p.newest - next.played);
+	if ((left > 0) && zx::net::ComputeRunsSecondMoveCmd(left, p.steady, ticRate))
+		++next.played;
+	return next;
 }
 
 void ComputePlayTic(SnapPlay& p, int gametic, unsigned int ticRate)
@@ -56,12 +66,21 @@ void ComputePlayTic(SnapPlay& p, int gametic, unsigned int ticRate)
 	p.steady = zx::netclient::ComputeConsistentArrivals(p.steady,
 		(p.came != p.newest) ? gametic : gametic - 1, gametic);
 	p.came = p.newest;
-	p.played = ComputePlayNext(p, ticRate);
+	SnapPlayStep next = ComputePlayNext(p, ticRate);
+	// [Kaori-Chani] The first is played as it comes, with nothing late yet.
+	if (p.bPlayed == false)
+		next.lead = 0;
+	p.bPlayed = true;
+	p.played = next.played;
+	p.lead = next.lead;
 	if (p.newest - p.played > SNAP_PLAY_BACK)
 	{
 		p.played = p.newest - SNAP_PLAY_BACK;
+		p.lead = 0;
 		p.bSkips = true;
 	}
+	if (p.lead != 0)
+		ComputeAheadNote(p.ahead, p.played + 2);
 }
 
 void ComputeWatchReset(SnapWatch& w)
@@ -87,6 +106,12 @@ void ComputeWatchNote(SnapWatch& w, const SnapWatchRecord& r, int last)
 	SnapWatchRecord& now = w.at[watch_Slot(r.tic)];
 	now = r;
 	now.bLanded = r.bLanded || was.bLanded;
+	if (now.bLanded)
+	{
+		for (int a = 0; a < 3; ++a)
+			now.ahead[a] = now.at[a];
+		now.bAheadStands = now.bStands;
+	}
 	if ((r.bView == false) && was.bView)
 	{
 		now.bView = true;
@@ -106,6 +131,9 @@ void ComputeWatchStep(SnapWatch& w, const SnapPlay& p)
 	const int was = w.shown;
 	w.shown = (w.from > p.played) ? w.from : p.played;
 	w.bLands = w.bMoved || p.bSkips || (w.from > was);
+	w.lead = (w.shown == p.played) ? p.lead : 0;
+	w.bLate = (w.from < p.played) && (p.lead != SNAP_PLAY_AHEAD)
+		&& ComputeAheadIs(p.ahead, p.played + 1);
 	w.bMoved = false;
 }
 
@@ -120,10 +148,18 @@ static int watch_Between(int a, int b, double f)
 	return a + (int)(((double)b - (double)a) * f);
 }
 
-bool ComputeWatchShown(const SnapWatch& w, SnapWatchRecord& out)
+// [Kaori-Chani] The place their record two tics back has a player at, in place of or, by half,
+// towards the one given.
+static void watch_Ahead(const SnapWatchRecord& from, double f, SnapWatchRecord& out)
 {
-	if ((w.bHave == false) || w.bMoved)
-		return false;
+	for (int a = 0; a < 3; ++a)
+		out.at[a] += (fixed_t)(((double)from.ahead[a] - (double)out.at[a]) * f);
+	out.bStands = from.bAheadStands && (out.bStands || (f == 1.0));
+	out.inset = from.inset;
+}
+
+static bool watch_Shown(const SnapWatch& w, SnapWatchRecord& out)
+{
 	const SnapWatchRecord* pNext = NULL;
 	int tic = w.shown;
 	for (; (pNext == NULL) && (tic <= w.newest); ++tic)
@@ -160,6 +196,21 @@ bool ComputeWatchShown(const SnapWatch& w, SnapWatchRecord& out)
 		out.view.viewZ = watch_Between(pLast->view.viewZ, next.view.viewZ, f);
 		out.view.bob = watch_Between(pLast->view.bob, next.view.bob, f);
 	}
+	return true;
+}
+
+bool ComputeWatchShown(const SnapWatch& w, SnapWatchRecord& out)
+{
+	if ((w.bHave == false) || w.bMoved || (watch_Shown(w, out) == false))
+		return false;
+	const SnapWatchRecord* const pLast = w.bLate ? watch_Held(w, w.shown - 1) : NULL;
+	const SnapWatchRecord own = out;
+	if (pLast != NULL)
+		watch_Ahead(*pLast, 1.0, out);
+	if (w.lead != 0)
+		watch_Ahead(own, (double)w.lead / (double)SNAP_PLAY_AHEAD, out);
+	// [Kaori-Chani] Their view was told and shown a tic ago, and moves on with their feet.
+	out.bView = out.bView && (w.lead != SNAP_PLAY_AHEAD);
 	return true;
 }
 

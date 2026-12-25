@@ -3573,8 +3573,18 @@ itself is 8 off typically and up to 26. Adding the player's input as well halved
 but made the steps less even, and a guess that is wrong now and then is less even than one always a
 little short, so it is made every tic and by the velocity alone.
 
-Where no record waits at all, as one tic in ten or so has it at 60 ms of jitter, a player stands for
-that tic, where legacy's pawn runs on by its velocity until the next command.
+**A gap is run on over by a tic**, two on from the last record, where no record waits at all, as one
+tic in fourteen has it at 60 ms of jitter. Legacy's pawn runs on by its velocity for that tic too,
+but its next command puts it back, so it pauses a tic later: simulated, a player running straight
+stands 6% of tics on legacy, 7% with no tic ahead and none with it. The late record isn't played
+over what was drawn, and the tic is given back by drawing the next over two, since standing for it
+only moves the pause, and keeping it had a player drawn ahead on 43% of tics at 20 ms, less evenly
+than before. Simulated so, a player turning 6 degrees a tic changes step by 2.8 units a tic at 60
+ms, against 4.5 before and 3.7 on legacy; by 1.5 at 20 ms, as before and as on legacy, ahead on 1
+tic in 200; and a clean link never draws one ahead. Weapons and sounds stay on real records. So a
+tic has two guesses, and a move command tells which it drew: told so, a shot is rewound to 0.4 units
+of the screen 99 times in 100 and 2.1 at most, where a tic is skipped round a square corner, as
+before. Untold it would be up to 14 off, on one tic in seven.
 
 **A hit counts where the player was drawn** (Kaori, 2026-12-25). The server makes the same guess by
 the same function, from the record as the wire rounds it, and rewinds a shot's targets to it, so a

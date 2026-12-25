@@ -8,7 +8,8 @@ import { CONFIGS, HEIGHT, VIEW_HEIGHT, RUN_READS, STOP_READS, REST_READS, TAG, J
   stopFaults,
   poseFaults, stepText, judgeNetplay, nameByNumber, numberFaults,
   PLAYER_TID, VIEW_SCRIPT, SAMPLES_A_TIC, TIC_MS, placeAt, ticsAhead, ticOfPlace, drawnFigures,
-  drawnFaults, drawnText, MAX_JITTERED, SEE_TAG, SEE_TICS, lateFigures, seeCode,
+  drawnFaults, drawnText, MAX_JITTERED, SEE_TAG, SEE_TICS, lateFigures, seeCode, stillFaults,
+  MAX_STILL, GAP_READS, LEAD_TICS, LENGTH,
   seenOff, leadFaults, MOST_LATE, MOST_SEEN_OFF, SEE_SCRIPT } from "../scenarios/netpawnfollow.mjs";
 
 const run = (n, speed, { step = speed, v = speed } = {}) => Array.from({ length: n }, (_, i) =>
@@ -98,6 +99,19 @@ test("a stand, the hop after it and a frame that goes back are counted", () => {
   assert.equal(drawnFigures(g, s, ahead(s)).steps, 20 * SAMPLES_A_TIC - 1);
 });
 
+test("a player who stands still over a gap fails level 3, over both runs together", async () => {
+  assert.deepEqual(stillFaults({ still: 6, steps: 320 }, MAX_STILL), []);
+  assert.deepEqual(stillFaults({ still: 7, steps: 320 }, MAX_STILL),
+    ["running, they stood still on 7 of 320 steps on the screen"]);
+  assert.match((await scripted({ still: 1, config: CONFIGS[4] })).line,
+    /^FAIL x: running, they stood still on 8 of 158 steps .*; over both runs 8 of 158 steps/);
+  for (const config of [CONFIGS[1], CONFIGS[3]]) {
+    const { line, failed } = await scripted({ still: 1, config });
+    assert.equal(failed, 0, line);
+    assert.match(line, /over both runs 8 of 158 steps on the screen stood still$/);
+  }
+});
+
 test("a screen that drew nothing, or nowhere the server was read, says so", () => {
   const s = run(RUN_READS, 8);
   const none = drawnFigures([], s, ahead(s));
@@ -130,7 +144,9 @@ test("a script's read is held to where its own tic left the player", () => {
   const code = seeCode(7);
   assert.ok(code.every(Number.isInteger) && code.includes(SEE_TICS) && code.includes(PLAYER_TID));
   assert.deepEqual(code.slice(-3), [PCD.IFGOTO, 8 + 4 * 7, PCD.TERMINATE]);
-  assert.ok(SEE_TICS > RUN_READS);
+  assert.ok(SEE_TICS > GAP_READS && GAP_READS > RUN_READS);
+  // [Kaori-Chani] Two long runs, their reading's own tics and the glides fit the room at a walk.
+  assert.ok(2 * (LEAD_TICS + GAP_READS + 60) * 8.34 < LENGTH - 128);
   const pawns = run(6, 8).map((p, i) => ({ ...p, time: 101 + i }));
   const log = (late) => pawns.map((p, i) =>
     `${SEE_TAG}${100 + i} ${(p.y - late) * 65536}\n`).join("");
@@ -198,7 +214,8 @@ test("a crouch has the server's height and the view height that goes with it", (
 // the observer's pawn the place alone, and `rough` steps it by 4 and 12 in turn.
 // Their frames tell the newest snapshot's place `late` tics on, and their script reads what a tic
 // left.
-function scripted({ follows = true, spies = true, rough = false, lost = 0, late = 0,
+// Their screen stands still for `still` tics of a run.
+function scripted({ follows = true, spies = true, rough = false, lost = 0, late = 0, still = 0,
   config = CONFIGS[3] } = {}) {
   let log = "";
   const st = { forward: false, crouch: false, watched: false };
@@ -217,7 +234,8 @@ function scripted({ follows = true, spies = true, rough = false, lost = 0, late 
     },
     readLog: () => log,
     takeShown: async () => ({ lost,
-      frames: frames(20, 2, 2).map((f) => ({ ...f, t: f.t - 100, waits: 0,
+      frames: frames(20, 2, 2).map((f, i, all) => ({ ...f, t: f.t - 100, waits: 0,
+        y: all[(i > 9 && i <= 9 + 2 * still) ? 9 : i].y,
         ny: f.y + 8 * (0.5 + late - (f.t - Math.floor(f.t))) })) }),
     readEachTic: async (c, tics) => run(tics, st.forward ? 8 : 0).map((p) => {
       const own = c === "server" || follows;
@@ -244,7 +262,8 @@ test("a pawn that follows passes, and its steps are reported", async () => {
     + "0.00 behind the newest snapshot with 0.00 waiting, over 41 frames";
   const read = "a script read the pawn 0.00 units behind where its tic left it";
   assert.ok(r.line.includes(`; not watched ${drawn}; not watched ${read}; `)
-    && r.line.endsWith(`; watched ${drawn}; watched ${read}`));
+    && r.line.endsWith(`; watched ${drawn}; watched ${read}; over both runs 0 of 158 steps on `
+      + "the screen stood still"));
   assert.match((await scripted({ lost: 3 })).line, /frames, 3 more not kept; watched a script/);
   assert.equal(STOP_READS > REST_READS, true);
 });
@@ -260,8 +279,10 @@ test("a pawn's steps are judged on every link, watched or not", async () => {
   for (const config of CONFIGS.filter((c) => c.serverCvars.fua_snap_nolegacy === 3)) {
     const { line, failed } = await scripted({ rough: true, config });
     assert.equal(failed, 1);
-    assert.match(line, /x: not watched: running, 39 of 39 drawn steps are uneven/);
-    assert.match(line, /; watched: running, 39 of 39 drawn steps are uneven/);
+    const all = (config.runReads ?? RUN_READS) - 1;
+    for (const who of ["x: not watched", "; watched"]) {
+      assert.ok(line.includes(`${who}: running, ${all} of ${all} drawn steps are uneven`), line);
+    }
   }
 });
 
@@ -286,6 +307,8 @@ test("legacy, level 3, and level 3 with the observer's link jittered", () => {
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 0, 0, 3, 3, 3]);
   assert.deepEqual(CONFIGS.filter((c) => c.mostUneven).map((c) => c.name),
     ["legacyjitter", "snap3jitter"]);
+  assert.ok(CONFIGS.every((c) => (c.mostUneven !== undefined) === (c.mostStill === MAX_STILL)
+    && (c.mostStill !== undefined) === (c.runReads === GAP_READS)));
   assert.deepEqual(CONFIGS.map((c) => c.jitter), [undefined, `0,${JITTER_MS}`,
     `0,${MILD_JITTER_MS}`, undefined, `0,${JITTER_MS}`, `0,${MILD_JITTER_MS}`]);
 });

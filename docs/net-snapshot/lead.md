@@ -92,7 +92,7 @@ alone.
   floor, under a ceiling and down a slope.
 - `tools/fuactl/scenarios/unlaggedhit.mjs`: every shot's target within 2 units of where the
   shooter's screen had them, its wall config's run into a wall and back, its turns config's stopping
-  and turning square.
+  and turning square, on a jittered link too, where some are drawn by the second tic.
 - `tools/fuactl/scenarios/netfastplayer.mjs`: nobody drawn in a wall they run at.
 - `tools/fuactl/scenarios/netpawnfollow.mjs`: how far behind the newest snapshot a run is drawn, and
   where a script reads them.

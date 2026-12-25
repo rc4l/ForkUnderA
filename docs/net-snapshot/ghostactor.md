@@ -60,15 +60,24 @@ At level 3 every remote player is shown so ([design.md](design.md), A18), and be
 client watches, who has no mirror.
 - **One tic for all.** Every record of a snapshot comes with it, so the tic played (`SnapPlay`) is
   the client's, not a player's, and each player's records are held whether or not they are shown by
-  it. `ComputePlayNext` alone chooses it. Each snapshot notes where it has everyone
-  (`ghost_NotePlayers`), `PlayTic` plays a tic on before the players think, and the next run puts
-  the pawn there (`ghost_PutPlayed`): place, velocity, angle and crouch. Their weapon's records
-  settle up to the same tic (`ghost_WeaponTic`), so its actions and sounds wait with the body.
+  it. `ComputePlayNext` alone chooses it, and how far ahead of it to draw. Each snapshot notes where
+  it has everyone (`ghost_NotePlayers`), `PlayTic` plays a tic on before the players think, and the
+  next run puts the pawn there (`ghost_PutPlayed`): place, velocity, angle and crouch. Their
+  weapon's records settle up to the same tic (`ghost_WeaponTic`), so its actions and sounds wait
+  with the body.
 - **A tic on.** A record played shows its player where they are guessed to be a tic later, by its
   velocity, stopped at walls and floors ([lead.md](lead.md)), as legacy's pawn moves on within the
   tic its command is played. A record keeps both places: `told` and `at`, where it is drawn. A guess
   the next record proves wrong is put right as that tic's slide, over all of it. The angle, crouch,
   weapon and watched view are the record's own, as on legacy.
+- **A gap is run on over.** With no record waiting, everyone is drawn a tic further on, two from the
+  last record (`SnapPlay::lead`), and no further however long the gap. That place then stays the
+  tic's: its own record, when it comes, isn't drawn over it. If that late record comes alone, the
+  tic is given back, by drawing the next over two, half each, so nobody stands; if more came with it
+  the play goes on from where they were drawn. A link on which every tic brings a record never
+  draws one ahead, and nor does the first. The weapon, its sounds, the angle and the crouch stay the
+  last record's. Nobody dead, still, at rest or just landed goes on
+  ([lead.md](lead.md), "The second tic"), and one who has left slides back to where they were told.
 - **A mirror is placed by it too** (`ghost_PlayPose`, with the pitch and floorclip), in place of the
   smoothing's fold, and slides from the last tic's place to this one's over the tic
   (`ghost_PlaySlide`), so a frame's pose leaves it alone. However far the step, it slides, as on
@@ -95,8 +104,7 @@ client watches, who has no mirror.
   snapshot. `TakeWatchedView` keeps it for the next one noted, and `CLIENT_ApplyWatchedView` sets
   it with that record. Where it was lost, the eyes keep their height over the feet.
 - **A lost tic** is drawn between the tics either side when a later one is held. With nothing later
-  they stand still a tic, then the lost one is played so, and they are a tic behind until records
-  have come steadily for a second.
+  it is a gap, run on over as above.
 - **Nobody goes back.** Who a teleport brings somewhere is there as its record comes, and stays till
   the played tic passes it (`SnapWatch::from`); the view is not swept there. Legacy's body and fogs
   go at once too, but moves still waiting could pull the body back. `TeleportThing` and
@@ -106,7 +114,9 @@ client watches, who has no mirror.
   moves do, since playing all at once would jump everyone. The weapon they stop goes to the newest.
 - **The drawn tic** a move command tells is theirs too, found from the place they were put at, and
   they take a byte of their own where it isn't the others'. Both sides hold a record's place under
-  the tic after its own, so it may be up to a tic past the newest snapshot.
+  the tic after its own, so it may be up to a tic past the newest snapshot, and two over a gap. A
+  command says which of its tics were drawn so, as a server has two places for one, up to 14 units
+  apart for a player who turns.
 
 A new stream or a second with no snapshot starts everyone again from the newest. At level 3 starting
 or stopping to watch someone changes nothing about where they are; below it, starting does the same
@@ -1487,13 +1497,15 @@ The players' records (`computation/watchplay_compute.h`), up to `SNAP_WATCH_TICS
 [The players' played tic](#the-players-played-tic) says:
 - `ComputePlayNote`, `ComputePlayTic`: a snapshot's tic, the first played at once, and a client
   tic's play, which skips ahead of what waits past `SNAP_PLAY_BACK`.
-- `ComputePlayNext`: the rule for the tic played next, one tic on or two.
+- `ComputePlayNext`: the rule for the tic played next, one tic on or two, and the halves of a tic
+  drawn ahead of it, `SNAP_PLAY_AHEAD` (2) at most.
 - `ComputeWatchReset`, `ComputeWatchNote`: a player with none, and a tic's record taken, one after a
   snapshot without them starting again and a tic's second keeping the landing and the view the first
   told.
 - `ComputeWatchStep`: the tic a player is shown at after a play, never one before they landed.
 - `ComputeWatchMoved`: the player left where a command put them till a newer record comes.
-- `ComputeWatchShown`: the player as shown now, a lost tic between its neighbours.
+- `ComputeWatchShown`: the player as shown now, a lost tic between its neighbours, and ahead of
+  their record as far as the play is.
 - `ComputeWatchNewest`: the newest record held, shown yet or not.
 - `ComputeWatchHeight`: the height a shown record is drawn at.
 
@@ -1784,6 +1796,8 @@ tic the packets come in, so at level 3 what is judged is how far the place is be
 snapshot as its tic was played, by the middle of a tic no more than the tics waiting then: drawn on
 the record played it would be half a tic more, a tic on from it half a tic less. A client's script
 logs where it reads the player each tic too, and must read them where that tic leaves their actor.
+At level 3 and 60 ms of jitter no more than 2% of the screen's steps may hardly move, over both
+runs, where legacy, whose pawn is put back after a gap, is only reported.
 The lane `tools/fuactl/scenarios/netfastplayer.mjs` has a script run a player at 40 units a tic,
 then drop them from 7,000 units up, as an observer's screen draws them at 144 frames a second: they
 may stand still for no more than a quarter of its quarter tics, where one drawn at each step's end
@@ -1844,7 +1858,9 @@ The thirteen units are GoogleTest files under the 100% line gate:
   server's height; and, through the fold, a rider on it at every tic, records late or not.
 - `computation/watchplay_compute_test.cpp`: records played one a tic, at most one left over while
   they come unevenly and none once steady, the same tics as legacy's own buffer; a lost tic between
-  its neighbours; a landing, for that player alone; a command's move; one away for a snapshot; a
+  its neighbours; a gap run on over, its tic given back by halves or not where two come, a burst and
+  a landing after one, and a minute of jitter with nobody still; a landing, for that player alone;
+  a command's move; one away for a snapshot; a
   stander's height; a stall skipped over; and, over jittered and stalled links, no frame drawing a
   player further back than `ComputeDrawnPlace` finds.
 - `computation/shownlog_compute_test.cpp`: a player's frames kept once asked for, each given once,

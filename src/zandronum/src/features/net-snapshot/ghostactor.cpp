@@ -4604,8 +4604,8 @@ static bool ghost_IsPlayed(int pl)
 		&& ((pl == g_played.watched) || (LegacyLevel() >= SNAPLEGACY_EXISTENCE));
 }
 
-// [Kaori-Chani] The tic a player's weapon goes up to: the one they are shown at, so it stays with
-// their body, but the newest for one whose weapon a death or a time freeze stopped here at once.
+// [Kaori-Chani] The tic a player's weapon goes up to: the one they are shown at, never one drawn
+// ahead of it, but the newest for one whose weapon a death or a time freeze stopped here at once.
 static int ghost_WeaponTic(int pl)
 {
 	const player_t& player = players[pl];
@@ -5794,6 +5794,9 @@ static void ghost_NotePlayer(int pl, int last, unsigned int nowMS)
 		r.at[a] = bLeads ? lead.at[a] : r.told[a];
 	r.bStands = bLeads ? lead.bStands : (bStand && stand.bStands);
 	r.inset = bLeads ? lead.inset : stand.inset;
+	for (int a = 0; a < 3; ++a)
+		r.ahead[a] = bLeads ? lead.ahead[a] : r.told[a];
+	r.bAheadStands = bLeads ? lead.bAheadStands : r.bStands;
 	r.vel[0] = pose.vx;
 	r.vel[1] = pose.vy;
 	r.vel[2] = pose.vz;

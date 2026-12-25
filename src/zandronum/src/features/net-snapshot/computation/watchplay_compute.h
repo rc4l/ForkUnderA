@@ -7,8 +7,9 @@
 //
 // Description: The records of the remote players a client plays, held as they
 // come and played one a tic, by the rule legacy plays its move commands by, all
-// on one tic they share, so a jittered link shows them evenly. Pure:
-// ghostactor.cpp notes the records and puts each player where theirs say.
+// on one tic they share, so a jittered link shows them evenly, and run on from
+// by a tic where the next is late. Pure: ghostactor.cpp notes the records and
+// puts each player where theirs say.
 //
 //-----------------------------------------------------------------------------
 
@@ -28,6 +29,9 @@ static const int SNAP_WATCH_TICS = 16;
 // two before it and the next command answers one after, all within SNAP_DRAWN_BACK.
 static const int SNAP_PLAY_BACK = 5;
 
+// [Kaori-Chani] A whole tic drawn ahead of the played one's place, in the halves it is counted in.
+static const int SNAP_PLAY_AHEAD = 2;
+
 // [Kaori-Chani] What UpdatePlayerExtraData tells of a watched player's view, as it carries it.
 struct SnapWatchView
 {
@@ -44,6 +48,8 @@ struct SnapWatchRecord
 	fixed_t			at[3];			// where they are drawn, a tic on from it (lead_compute.h)
 	bool			bStands;		// there on this client's floor, which `at` is taken from again
 	fixed_t			inset;			// what the box that found it was less in radius
+	fixed_t			ahead[3];		// and two tics on, where they are drawn while the next is late
+	bool			bAheadStands;
 	fixed_t			vel[3];
 	angle_t			angle, pitch;
 	WORD			misc;
@@ -59,6 +65,8 @@ struct SnapPlay
 	bool			bHave;			// a snapshot has come, so the tics below hold
 	int				newest;			// the newest snapshot's tic
 	int				played;
+	int				lead;			// halves of a tic drawn ahead of its place, 0 with none late
+	bool			bPlayed;		// a play has been made since the first came
 	int				came;			// `newest` as the last play found it
 	unsigned int	steady;			// plays in a row that each found a new one
 	bool			bSkips;			// the last play went on past tics nobody is shown at
@@ -72,6 +80,8 @@ struct SnapWatch
 	int				newest;
 	int				from;			// the earliest shown: their first, or where they last landed
 	int				shown;			// the played tic, or `from` till that gets there
+	int				lead;			// the play's, for one shown at its tic
+	bool			bLate;			// the shown tic's place was drawn ahead, and stays as it was
 	bool			bLands;			// the last play took them somewhere at once
 	bool			bMoved;			// a command moved them ahead of the record that tells it
 	int				movedAt;		// `newest` then
@@ -81,9 +91,15 @@ struct SnapWatch
 // [Kaori-Chani] A snapshot's tic, the first being played at once.
 void ComputePlayNote(SnapPlay& p, int tic);
 
-// [Kaori-Chani] The tic to play next, which is all a rule for it decides: a tic on where one waits,
-// and a second where more than one is left, or one is and they have come steadily for a second.
-int ComputePlayNext(const SnapPlay& p, unsigned int ticRate);
+// [Kaori-Chani] The tic to play next and how far ahead to draw, which is all a rule for it decides.
+struct SnapPlayStep
+{
+	int	played;
+	int	lead;
+};
+// [Kaori-Chani] One where one waits, two where more are left or have come steadily for a second;
+// with none it draws a tic ahead, given back over two if the late one comes alone.
+SnapPlayStep ComputePlayNext(const SnapPlay& p, unsigned int ticRate);
 
 // [Kaori-Chani] One client tic, which leaves nobody more than SNAP_PLAY_BACK behind.
 void ComputePlayTic(SnapPlay& p, int gametic, unsigned int ticRate);
@@ -100,8 +116,8 @@ void ComputeWatchStep(SnapWatch& w, const SnapPlay& p);
 // [Kaori-Chani] A command moved them: they stay there till a record newer than any held comes.
 void ComputeWatchMoved(SnapWatch& w);
 
-// [Kaori-Chani] The player as shown now, between the tics either side where its own was lost;
-// false for none, or while a command's move stands.
+// [Kaori-Chani] The player as shown now, between the tics either side where its own was lost, and
+// ahead of it as far as the play is; false for none, or while a command's move stands.
 bool ComputeWatchShown(const SnapWatch& w, SnapWatchRecord& out);
 
 // [Kaori-Chani] The player's newest record, shown yet or not; false for none.

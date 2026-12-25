@@ -7,8 +7,9 @@
 //
 // Description: The remote players' records played on one tic, on a clean link
 // and a jittered one, where legacy's own buffer plays its commands, over a lost
-// record, a landing, a command's move, a stall, a gap and a skip ahead; and that
-// no frame draws anyone further back than a shot at them is rewound.
+// record, a landing, a command's move, a stall and a skip ahead; run on from
+// where the next is late, and that tic given back; and that no frame draws
+// anyone further back than a shot at them is rewound.
 //
 //-----------------------------------------------------------------------------
 
@@ -23,13 +24,16 @@ using namespace zx::netsnapshot;
 
 static const unsigned int RATE = 35;
 
-// [Kaori-Chani] A player running 8 units a tic north, their eye 41 above their feet.
+// [Kaori-Chani] A player running 8 units a tic north, their eye 41 above their feet, whose second
+// guesses are 4 east of their firsts, so that a place shows which drew it.
 static SnapWatchRecord wp_Record(int tic, bool bView = true, bool bLanded = false)
 {
 	SnapWatchRecord r = SnapWatchRecord();
 	r.tic = tic;
 	r.at[1] = (fixed_t)((long long)tic * 8 * 65536);
 	r.told[1] = r.at[1] - (fixed_t)(long long)(8 * 65536);
+	r.ahead[0] = (fixed_t)(long long)(4 * 65536);
+	r.ahead[1] = r.at[1] + (fixed_t)(long long)(8 * 65536);
 	r.vel[1] = (fixed_t)(long long)(8 * 65536);
 	r.angle = (angle_t)tic * 0x01000000u;
 	r.misc = (WORD)tic;
@@ -77,6 +81,15 @@ static double wp_Y(const SnapWatchRecord& r)
 	return (double)r.at[1] / 65536.0;
 }
 
+// [Kaori-Chani] Where they are drawn, in the tics of a record north and the units of a guess east.
+static void wp_Drawn(const WpClient& c, double tics, double east, int line)
+{
+	SnapWatchRecord out;
+	ASSERT_TRUE(ComputeWatchShown(c.w, out)) << line;
+	EXPECT_DOUBLE_EQ(tics * 8.0, wp_Y(out)) << line;
+	EXPECT_DOUBLE_EQ(east, (double)out.at[0] / 65536.0) << line;
+}
+
 TEST(SnapshotWatchPlay, NothingHeldShowsNothing)
 {
 	SnapPlay p = SnapPlay();
@@ -105,6 +118,7 @@ TEST(SnapshotWatchPlay, AFirstRecordIsShownAtOnce)
 	c.Tic();
 	EXPECT_EQ(100, c.w.shown);
 	EXPECT_TRUE(c.w.bLands);
+	EXPECT_EQ(0, c.play.lead) << "the first is late to nothing";
 	c.Tic();
 	EXPECT_FALSE(c.w.bLands);
 }
@@ -120,15 +134,191 @@ TEST(SnapshotWatchPlay, ACleanLinkIsPlayedAsItComes)
 		EXPECT_EQ(100 + k, c.play.played);
 		EXPECT_EQ(100 + k, c.w.shown);
 		EXPECT_FALSE(c.w.bLands);
+		EXPECT_EQ(0, c.w.lead);
+		wp_Drawn(c, 100 + k, 0.0, __LINE__);
 	}
+	EXPECT_EQ(0u, c.play.ahead.bits) << "and nobody is ever drawn ahead";
+}
+
+// [Kaori-Chani] Two tics with none, then one late, the next in time and the rest: drawn on by a tic
+// and no more, over the late one's by half and to its end, each step forward.
+TEST(SnapshotWatchPlay, AGapIsRunOnOverAndItsTicGivenBackByHalves)
+{
+	WpClient c(100);
+	c.Tic();
+	c.Note(wp_Record(101));
+	c.Tic();
+	wp_Drawn(c, 101, 0.0, __LINE__);
+	for (int k = 0; k < 2; ++k)
+	{
+		c.Tic();
+		EXPECT_EQ(101, c.w.shown) << "their weapon waits for a record";
+		EXPECT_EQ(SNAP_PLAY_AHEAD, c.w.lead);
+		wp_Drawn(c, 102, 4.0, __LINE__);
+		SnapWatchRecord out;
+		ASSERT_TRUE(ComputeWatchShown(c.w, out));
+		EXPECT_FALSE(out.bView) << "which was applied as it came";
+		EXPECT_EQ(101u * 0x01000000u, out.angle);
+	}
+	EXPECT_TRUE(ComputeAheadIs(c.play.ahead, 103)) << "101's place, a tic on from it, being 102's";
+	c.Note(wp_Record(102));
+	c.Tic();
+	EXPECT_EQ(102, c.w.shown);
+	wp_Drawn(c, 102.5, 4.0, __LINE__);
+	SnapWatchRecord out;
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
+	EXPECT_TRUE(out.bView);
+	EXPECT_EQ(10200, out.view.viewZ);
+	c.Note(wp_Record(103));
+	c.Tic();
+	EXPECT_EQ(103, c.w.shown);
+	wp_Drawn(c, 103, 4.0, __LINE__);
+	c.Note(wp_Record(104));
+	c.Tic();
+	wp_Drawn(c, 104, 0.0, __LINE__);
+	EXPECT_FALSE(c.w.bLate);
+}
+
+TEST(SnapshotWatchPlay, AGapEndedByTwoGivesNothingBack)
+{
+	WpClient c(100);
+	c.Tic();
+	c.Tic();
+	wp_Drawn(c, 101, 4.0, __LINE__);
+	c.Note(wp_Record(101));
+	c.Note(wp_Record(102));
+	c.Tic();
+	EXPECT_EQ(102, c.w.shown);
+	wp_Drawn(c, 102, 0.0, __LINE__);
+	// [Kaori-Chani] And one whose next is late too goes on to the end of its tic all the same.
+	c.Tic();
+	c.Note(wp_Record(103));
+	c.Tic();
+	wp_Drawn(c, 103.5, 4.0, __LINE__);
+	c.Tic();
+	EXPECT_EQ(103, c.w.shown);
+	wp_Drawn(c, 104, 4.0, __LINE__);
+	c.Tic();
+	wp_Drawn(c, 104, 4.0, __LINE__);
+}
+
+// [Kaori-Chani] Three and then four waiting after a gap: the late ones are played past at once.
+TEST(SnapshotWatchPlay, ABurstAfterAGapIsCaughtUpFromWhereTheyWereDrawn)
+{
+	WpClient c(100);
+	c.Tic();
+	c.Tic();
+	for (int k = 101; k <= 104; ++k)
+		c.Note(wp_Record(k));
+	c.Tic();
+	wp_Drawn(c, 103, 0.0, __LINE__);
+	c.Tic();
+	wp_Drawn(c, 104, 0.0, __LINE__);
+	c.Tic();
+	for (int k = 105; k <= 120; ++k)
+		c.Note(wp_Record(k));
+	c.Tic();
+	EXPECT_EQ(120 - SNAP_PLAY_BACK, c.w.shown);
+	EXPECT_EQ(0, c.play.lead);
+	EXPECT_TRUE(c.w.bLands);
+}
+
+// [Kaori-Chani] One who lands is there at once and goes no further on: by the late record itself,
+// by the next one, and with the next one late.
+TEST(SnapshotWatchPlay, OneWhoLandsAfterAGapIsThereAtOnce)
+{
+	const int lands[3] = { 101, 102, 102 };
+	for (int run = 0; run < 3; ++run)
+	{
+		WpClient c(100);
+		c.Tic();
+		c.Tic();
+		for (int k = 101; k <= 102; ++k)
+		{
+			c.Note(wp_Record(k, true, k == lands[run]));
+			c.Tic();
+			if (k >= lands[run])
+				wp_Drawn(c, k, 0.0, __LINE__ + run);
+			EXPECT_EQ(k == lands[run], c.w.bLands) << run;
+			if (k == lands[run])
+				break;
+		}
+		if (run == 2)
+		{
+			c.Tic();
+			EXPECT_EQ(SNAP_PLAY_AHEAD, c.w.lead);
+			wp_Drawn(c, 102, 0.0, __LINE__);
+		}
+	}
+}
+
+TEST(SnapshotWatchPlay, OneShownPastThePlayedTicOrStandingIsNotDrawnAhead)
+{
+	WpClient c(100);
+	for (int k = 101; k <= 103; ++k)
+		c.Note(wp_Record(k, true, k == 103));
+	c.Tic();
+	EXPECT_EQ(102, c.play.played);
+	EXPECT_EQ(103, c.w.shown);
+	EXPECT_EQ(0, c.w.lead);
+	EXPECT_FALSE(c.w.bLate);
+	SnapWatchRecord r = wp_Record(104), out;
+	r.bStands = true;
+	c.Note(r);
+	c.Tic();
+	c.Tic();
+	c.Tic();
+	EXPECT_EQ(SNAP_PLAY_AHEAD, c.w.lead);
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
+	EXPECT_FALSE(out.bStands) << "off a ledge by their second guess";
+	r = wp_Record(105);
+	r.bAheadStands = true;
+	c.Note(r);
+	c.Tic();
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
+	EXPECT_FALSE(out.bStands) << "between a guess that stands and one that doesn't";
+	c.Tic();
+	ASSERT_TRUE(ComputeWatchShown(c.w, out));
+	EXPECT_TRUE(out.bStands);
+}
+
+// [Kaori-Chani] A second of clean records, then a minute of jitter: how many tics nobody moves on,
+// which with nothing drawn ahead are about one in fourteen, and never one of a clean second's.
+TEST(SnapshotWatchPlay, NobodyStandsStillOnAJitteredLink)
+{
+	WpClient c(0);
+	const double ticMS = 1000.0 / RATE;
+	unsigned int seed = 4242;
+	int next = 1, still = 0, gaps = 0;
+	double due = ticMS, last = 0.0, was = 0.0;
+	c.Tic();
+	for (int tic = 1; tic < 35 * 61; ++tic)
+	{
+		for (; due <= tic * ticMS + 7.0; due = last)
+		{
+			c.Note(wp_Record(next++));
+			seed = seed * 1103515245u + 12345u;
+			const double held = (next > 35) ? ((seed >> 16) % 1000) * 0.06 : 0.0;
+			last = (next * ticMS + held > last) ? next * ticMS + held : last;
+		}
+		c.Tic();
+		SnapWatchRecord out;
+		ASSERT_TRUE(ComputeWatchShown(c.w, out));
+		still += (wp_Y(out) - was < 0.8) ? 1 : 0;
+		gaps += (c.play.lead == SNAP_PLAY_AHEAD) ? 1 : 0;
+		EXPECT_TRUE((tic > 34) || (c.play.lead == 0)) << tic;
+		was = wp_Y(out);
+	}
+	EXPECT_GT(gaps, 35 * 60 / 20);
+	EXPECT_LE(still, 35 * 60 / 200);
 }
 
 TEST(SnapshotWatchPlay, ASpareWaitsUntilRecordsComeSteadily)
 {
 	WpClient c(100);
 	int newest = 100;
-	c.Tic();						// none came
-	for (int k = 0; k < 2; ++k)		// then two at once
+	c.Tic();
+	for (int k = 0; k < 2; ++k)		// two at once
 		c.Note(wp_Record(++newest));
 	c.Tic();
 	EXPECT_EQ(newest - 1, c.w.shown);
@@ -156,13 +346,14 @@ TEST(SnapshotWatchPlay, MoreThanOneSpareIsPlayedTwoATic)
 	}
 }
 
-// [Kaori-Chani] Legacy's own drain over the same arrivals, which the plays must match tic for tic.
+// [Kaori-Chani] Legacy's own drain of what waits past where they are drawn, over the same arrivals,
+// which the plays must match tic for tic, but for the half of a tic given back.
 TEST(SnapshotWatchPlay, ItPlaysWhatLegacysBufferPlays)
 {
 	WpClient c(0);
-	std::vector<int> buffer;
+	c.Tic();
 	unsigned int arrivals = 0, seed = 12345;
-	int newest = 0, drained = 0, owed = 0;
+	int newest = 0, owed = 0, played = 0;
 	for (int tic = 1; tic < 5000; ++tic)
 	{
 		seed = seed * 1103515245u + 12345u;
@@ -172,29 +363,27 @@ TEST(SnapshotWatchPlay, ItPlaysWhatLegacysBufferPlays)
 		const int came = bHeld ? 0 : owed;
 		owed -= came;
 		for (int k = 0; k < came; ++k)
-		{
 			c.Note(wp_Record(++newest));
-			buffer.push_back(newest);
-		}
 		arrivals = zx::netclient::ComputeConsistentArrivals(arrivals, came ? tic : 0, tic);
+		const int from = c.play.played + c.play.lead / SNAP_PLAY_AHEAD;
 		const std::vector<int> order = zx::netclient::ComputeMoveDrainOrder(
-			{ { true, (unsigned int)buffer.size(), arrivals } }, RATE);
-		for (size_t k = 0; k < order.size(); ++k)
-		{
-			drained = buffer.front();
-			buffer.erase(buffer.begin());
-		}
+			{ { true, (unsigned int)((newest > from) ? newest - from : 0), arrivals } }, RATE);
+		const bool bHalf = (c.play.lead == SNAP_PLAY_AHEAD / 2);
 		c.Tic();
-		ASSERT_EQ(drained, c.play.played) << "tic " << tic;
+		if (bHalf || (c.play.lead != 0))
+			continue;
+		ASSERT_EQ(from + (int)order.size(), c.play.played) << "tic " << tic;
+		++played;
 	}
+	EXPECT_GT(played, 3000);
 }
 
 TEST(SnapshotWatchPlay, ALostTicIsDrawnBetweenItsNeighbours)
 {
 	WpClient c(100);
-	c.Tic();		// 101 is lost
+	c.Tic();
 	EXPECT_EQ(100, c.w.shown);
-	c.Note(wp_Record(102));
+	c.Note(wp_Record(102));		// 101 is lost
 	EXPECT_EQ(100, c.w.from) << "a lost snapshot is not a player away";
 	c.Tic();
 	EXPECT_EQ(101, c.w.shown);
@@ -290,7 +479,7 @@ TEST(SnapshotWatchPlay, ACommandsMoveStandsTillANewerRecordComes)
 		c.Note(wp_Record(k));
 	ComputeWatchMoved(c.w);
 	SnapWatchRecord out;
-	for (int k = 1; k < 4; ++k)
+	for (int k = 1; k < 3; ++k)
 	{
 		c.Tic();
 		EXPECT_FALSE(ComputeWatchShown(c.w, out));
@@ -337,6 +526,15 @@ TEST(SnapshotWatchPlay, AStallSkipsAheadAndNobodySlidesOverIt)
 	EXPECT_FALSE(c.w.bLands);
 }
 
+// [Kaori-Chani] A record in the history a shot is rewound by, under the tic after its own.
+static void wp_Note(SnapPast& past, int tic)
+{
+	const SnapWatchRecord r = wp_Record(tic);
+	const SnapPastPlace place = { r.at[0], r.at[1], r.at[2], 0, false,
+		{ r.ahead[0], r.ahead[1], r.ahead[2] } };
+	ComputePastNote(past, tic + 1, place);
+}
+
 // [Kaori-Chani] Where a frame starts its slide from must be on the path a shot's tic is looked for
 // on once one more snapshot has come, or the shot is rewound to another place.
 TEST(SnapshotWatchPlay, NoFrameDrawsAPlayerFurtherBackThanAShotIsRewound)
@@ -350,17 +548,17 @@ TEST(SnapshotWatchPlay, NoFrameDrawsAPlayerFurtherBackThanAShotIsRewound)
 		WpClient c(0);
 		SnapPast past;
 		ComputePastReset(past);
-		SnapPastPlace place = SnapPastPlace();
-		ComputePastNote(past, 0, place);
+		wp_Note(past, 0);
 		c.Tic();
-		int next = 1, was = 0;
+		int next = 1;
+		double was = 1.0;
+		fixed_t from[3] = { 0, 0, 0 };
 		double last = 0.0, due = ticMS;
 		for (int tic = 1; tic < 35 * 60; ++tic)
 		{
 			for (; due <= tic * ticMS + 7.0; )
 			{
-				place.y = wp_Record(next).at[1];
-				ComputePastNote(past, next, place);
+				wp_Note(past, next);
 				c.Note(wp_Record(next++));
 				seed = seed * 1103515245u + 12345u;
 				due = next * ticMS + ((seed >> 16) % 1000) * spreads[run % 4] / 1000.0;
@@ -369,14 +567,33 @@ TEST(SnapshotWatchPlay, NoFrameDrawsAPlayerFurtherBackThanAShotIsRewound)
 				last = due = (due < last) ? last : due;
 			}
 			c.Tic();
-			const int start = c.w.bLands ? c.w.shown : was;
-			was = c.w.shown;
-			const int back = c.play.newest + 1 - start;
+			SnapWatchRecord out;
+			ASSERT_TRUE(ComputeWatchShown(c.w, out));
+			const double now = c.w.shown + 1 + (double)c.w.lead / SNAP_PLAY_AHEAD;
+			const double start = c.w.bLands ? now : was;
+			const int back = c.play.newest + 2 - (int)start;
 			worst = (back > worst) ? back : worst;
 			ASSERT_LE(back, SNAP_DRAWN_BACK) << "run " << run << " tic " << tic;
-			SnapDrawnEntry found = SnapDrawnEntry();
-			ASSERT_TRUE(ComputeDrawnPlace(past, wp_Record(start).at, found));
-			ASSERT_NEAR((double)start, found.tic, 0.01) << "run " << run << " tic " << tic;
+			for (int end = 0; end < 2; ++end)
+			{
+				// [Kaori-Chani] Told by the command after one more snapshot, as a server reads it.
+				const fixed_t* const at = (end || c.w.bLands) ? out.at : from;
+				const int echo = c.play.newest + 1;
+				SnapDrawnEntry found = SnapDrawnEntry();
+				ASSERT_TRUE(ComputeDrawnPlace(past, at, found, c.play.ahead));
+				ASSERT_NEAR(end ? now : start, found.tic, 0.01) << "run " << run << " tic " << tic;
+				ASSERT_FALSE(found.bOwnTics);
+				const SnapDrawnTold told = ComputeDrawnTell(echo, found.tic, &found, 1,
+					c.play.ahead);
+				SnapPastPlace put;
+				ASSERT_TRUE(ComputePastAt(past, echo * SNAP_DRAWN_STEPS
+					- ComputeDrawnBehind(told.all), put, ComputeDrawnAheadOf(told, echo, 0)));
+				ASSERT_NEAR((double)at[0], (double)put.x, 1000.0) << run << " tic " << tic;
+				ASSERT_NEAR((double)at[1], (double)put.y, 1000.0) << run << " tic " << tic;
+			}
+			was = now;
+			for (int a = 0; a < 3; ++a)
+				from[a] = out.at[a];
 		}
 	}
 	EXPECT_EQ(SNAP_DRAWN_BACK, worst) << "the runs never reached the limit";

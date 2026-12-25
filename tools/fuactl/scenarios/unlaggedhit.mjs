@@ -19,6 +19,8 @@
 // [Kaori-Chani] And a target a script runs at FAST units a tic, whose steps pass the slide's old
 // 32, is held to it: the client must slide them and the server rewind them by one rule. So is one
 // run into a wall and back, and one who stops and turns square every few tics.
+// [Kaori-Chani] And that one on a jittered link, whose client draws them ahead while the next
+// snapshot is late: some command must have told of such a tic, or the shots tested nothing.
 //
 // usage:  node scenarios/unlaggedhit.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -364,6 +366,14 @@ export function wallFaults(shots, target) {
     + "shots left, not to the wall, so it tested nothing"];
 }
 
+// [Kaori-Chani] What an aim on a jittered link didn't have: a command that told of a tic drawn
+// ahead of its record, by the shooter's fua_csnap_drawn line.
+export function gapFaults({ who, drawn }) {
+  const m = /(\d+) on a tic drawn ahead/.exec(drawn ?? "");
+  return (Number(m?.[1]) > 0) ? [] : [`no command as the shooter fired at ${who} was on a tic `
+    + "drawn ahead, so no shot tested one"];
+}
+
 // [Kaori-Chani] A level-3 client's own word that it watches `other`: of every player but itself it
 // keeps a mirror, save the one it watches.
 export function watchFaults(rows, other) {
@@ -451,6 +461,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   const extra = machineFaults(config, ran, aims.reduce((n, a) => n + a.secondMoves, 0));
   extra.push(...unwatched);
   if (config.fast && level3) extra.push(...fastFaults(aims[0].offsets));
+  if (config.gaps && level3) extra.push(...aims.flatMap(gapFaults));
   if (config.wall) extra.push(...wallFaults(aims.flatMap((a) => a.server.shots), target.player));
   if (second.player !== SECOND_PLAYER) {
     extra.push(`the second player is number ${second.player}, whom the script doesn't step`);
@@ -487,6 +498,7 @@ const strafing = { ...seats, sides: true };
 const fast = { ...seats, fast: true, lag: "60", clientCvars: drawnAt(RATES[1]) };
 const wall = { ...seats, wall: true, clientCvars: drawnAt(RATES[1]) };
 const turns = { ...seats, turns: true, clientCvars: drawnAt(RATES[1]) };
+const gaps = { ...turns, ...LINKS.find(([name]) => name === "jitter")[1], gaps: true };
 export const CONFIGS = [
   ...LINKS.map(([name, link]) => ({ name: `legacy${name}`, ...seats, ...link,
     serverCvars: legacy, reported: name === "jitter" })),
@@ -510,9 +522,10 @@ export const CONFIGS = [
   { name: "legacyfast", ...fast, serverCvars: legacy, reported: true },
   ...[false, true].map((threaded) => ({ name: `snap3fast${threaded ? "threaded" : ""}`,
     ...fast, threaded, serverCvars: level3 })),
-  ...[["wall", wall], ["turns", turns]].flatMap(([name, c]) => [
+  ...[["wall", wall], ["turns", turns], ["turnsjitter", gaps]].flatMap(([name, c]) => [
     { name: `legacy${name}`, ...c, serverCvars: legacy, reported: true },
     { name: `snap3${name}`, ...c, serverCvars: level3 }]),
+  { name: "snap3turnsjitterthreaded", ...gaps, threaded: true, serverCvars: level3 },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "unlaggedhit", wad: buildUnlaggedHitWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

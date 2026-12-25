@@ -6,7 +6,7 @@ import { buildNetSyncWad, serverChanged, AFTER as SYNC_AFTER, CONFIGS as SYNC_CO
 import { buildUnlaggedHitWad, shotOffsets, judgeUnlagged, strafeAt, threadedTics, machineFaults,
   drawnLine, scriptsFor, OFFSET_BAR, ROOM, SHOOTER_X, TARGET_X, SECOND_X, STEP, STEPS, EVERY,
   TARGET, SECOND, JITTER_MS, STRAFE_AIMS, HOP, HOP_EVERY, LINE_Y, judgeBody, sidesAt, spyPresses,
-  watchFaults, fastFaults, FAST, LEG,
+  watchFaults, fastFaults, gapFaults, FAST, LEG,
   TURNS, WALL_FROM, WALL_RUNS, wallFaults, CONFIGS as HIT_CONFIGS }
   from "../scenarios/unlaggedhit.mjs";
 import { buildNetBroadcastWad, judgeBroadcast } from "../scenarios/netbroadcast.mjs";
@@ -38,10 +38,14 @@ test("the netgame scenarios' maps build with the scripts that change them", () =
     ["snap3clientoff", 3, false], ["snap3jumped", 3, false], ["legacywatching", 0, false],
     ["snap3watching", 3, false], ["snap3watchingthreaded", 3, true], ["legacyfast", 0, false],
     ["snap3fast", 3, false], ["snap3fastthreaded", 3, true], ["legacywall", 0, false],
-    ["snap3wall", 3, false], ["legacyturns", 0, false], ["snap3turns", 3, false]]);
+    ["snap3wall", 3, false], ["legacyturns", 0, false], ["snap3turns", 3, false],
+    ["legacyturnsjitter", 0, false], ["snap3turnsjitter", 3, false],
+    ["snap3turnsjitterthreaded", 3, true]]);
   assert.deepEqual(HIT_CONFIGS.filter((c) => c.reported).map((c) => c.name),
     ["legacyjitter", "legacystrafe60", "legacywatching", "legacyfast", "legacywall",
-      "legacyturns"]);
+      "legacyturns", "legacyturnsjitter"]);
+  assert.ok(HIT_CONFIGS.every((c) => !!c.gaps === c.name.includes("turnsjitter")
+    && (!c.gaps || (c.turns && c.jitter))));
   assert.ok(HIT_CONFIGS.every((c) => !!c.watches === c.name.includes("watching")
     && (!c.watches || c.jitter)));
   assert.deepEqual(HIT_CONFIGS.filter((c) => c.body).map((c) =>
@@ -165,6 +169,12 @@ test("unlaggedhit reads the shooter's lines, and holds each machine to its confi
     + "players told apart on average and 1 at most, 0 past the byte's reach, 0.41 u off at most as "
     + "told\n") }).line, /1 at most, 0 past the byte's reach, 0\.41 u off at most as told; at the/);
   assert.equal(drawnLine(null), "");
+  const line = "past the byte's reach, 31 on a tic drawn ahead, 0.41 u off";
+  assert.deepEqual(gapFaults({ who: TARGET, drawn: line }), []);
+  for (const drawn of [line.replace("31", "0"), "drawn players: 9", undefined]) {
+    assert.match(gapFaults({ who: TARGET, drawn })[0],
+      /at the target was on a tic drawn ahead, so/);
+  }
   assert.equal(threadedTics("game thread: 41 tics on its own thread, 0 frames held"), 41);
   assert.equal(threadedTics("unknown command"), null);
   assert.deepEqual(machineFaults({}, 0, 0), []);

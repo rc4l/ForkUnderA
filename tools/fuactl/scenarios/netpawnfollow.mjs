@@ -1,8 +1,8 @@
 // [Kaori-Chani] What an observer's client holds of another player's own actor, which its scripts
 // and the watching camera read: exit 0 when a running, stopping, then crouching player has the
 // server's speed, height and view height there, watched or not, a stop is a stop, and neither it
-// nor the screen shows them a jittered link's uneven steps, nor draws them later than
-// a tic on from the snapshots it has.
+// nor the screen shows them a jittered link's uneven steps, nor stands them still over its gaps,
+// nor draws them later than a tic on from the snapshots it has.
 //
 // usage:  node scenarios/netpawnfollow.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -17,13 +17,15 @@ import { atLevel3, LEGACY_SERVER_CVARS, readEngineLog, SNAP_SERVER_CVARS }
 export const PLAYER_TID = 41, GET_VIEW_HEIGHT = 14, VIEW_SCRIPT = 2, TAG = "ZXVIEW ";
 // [Kaori-Chani] The script that logs where it reads the player each tic, its tag, and its tics,
 // past a run's reads.
-export const SEE_SCRIPT = 3, SEE_TAG = "ZXSEE ", SEE_TICS = 70;
+export const SEE_SCRIPT = 3, SEE_TAG = "ZXSEE ", SEE_TICS = 110;
 // [Kaori-Chani] DoomPlayer's own height and view height, which crouching scales alike.
 export const HEIGHT = 56, VIEW_HEIGHT = 41;
 export const LENGTH = 4096;
 // [Kaori-Chani] The tics before a run's reads, and the tics each stage reads; the stop is read from
-// the release, its last REST_READS tics after the server's player came to rest.
+// the release, its last REST_READS tics after the server's player came to rest. A run on a link of
+// JITTER_MS is read for longer, as its gaps are a few in a hundred tics.
 export const LEAD_TICS = 35, RUN_READS = 40, STOP_READS = 90, REST_READS = 10, POSE_READS = 4;
+export const GAP_READS = 80;
 // [Kaori-Chani] A client's speed may sit a tic's friction and the wire's step off the server's, and
 // a height half the wire's crouch step.
 export const SPEED_SHARE = 0.15, SPEED_SLACK = 0.25, HEIGHT_SLACK = 1;
@@ -31,8 +33,9 @@ export const SPEED_SHARE = 0.15, SPEED_SLACK = 0.25, HEIGHT_SLACK = 1;
 // positions round by, and the share of them a watcher may be shown: more on a link of JITTER_MS,
 // where legacy has shown 28% and a level 3 with no buffer 56% at least.
 export const UNEVEN_BY = 2, MAX_UNEVEN = 0.25, MAX_JITTERED = 0.4;
-// [Kaori-Chani] A drawn step under this share of the usual one stands still.
-export const STILL_SHARE = 0.1;
+// [Kaori-Chani] A drawn step under this share of the usual one stands still, and the share level 3
+// may have of them at JITTER_MS: simulated, under 1% run on over a gap, 7% not, and legacy 6%.
+export const STILL_SHARE = 0.1, MAX_STILL = 0.02;
 // [Kaori-Chani] The tics past those waiting that level 3 may draw a run behind the newest snapshot
 // (on its record it is half a tic), and how far off a script may read where a tic leaves them.
 export const MOST_LATE = 0.1, MOST_SEEN_OFF = 2;
@@ -202,6 +205,12 @@ export function drawnFaults(f, most = MAX_UNEVEN) {
     ? [`running, ${f.uneven} of ${f.steps} steps on the screen are uneven`] : [];
 }
 
+// [Kaori-Chani] What is wrong with how many steps, of all a machine's runs, stood still.
+export function stillFaults({ still, steps }, most) {
+  return (still > steps * most)
+    ? [`running, they stood still on ${still} of ${steps} steps on the screen`] : [];
+}
+
 const toldText = (told) => (told ? `${told.late.toFixed(2)} behind the newest snapshot with `
   + `${told.waits.toFixed(2)} waiting, ` : "");
 export const drawnText = (f) => (f.steps === 0
@@ -292,6 +301,7 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
   const observer = set.clients.find((m) => m.role === "observer");
   const level3 = atLevel3(config), most = config.mostUneven ?? MAX_UNEVEN;
   const faults = numberFaults(player), lines = [];
+  const both = { still: 0, steps: 0 };
   const read = async (tics) => (await Promise.all([sc, observer.c].map((c) =>
     readEachTic(c, tics, [["world.actors", { players: true, mirrors: true }], ["sim.tic", {}]]))))
     .map((reads) => pawnsOf(reads, player.player));
@@ -312,12 +322,14 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
     await send(observer.c, `puke ${SEE_SCRIPT}`);
     // [Kaori-Chani] The first take starts the frames being kept, the second has the run's.
     await takeShown(observer.c, player.player);
-    const run = await read(RUN_READS);
+    const run = await read(config.runReads ?? RUN_READS);
     const shown = await takeShown(observer.c, player.player);
     // [Kaori-Chani] At level 3 a client keeps a mirror of every player but the one it watches.
     if (level3 && run[1].some((p) => p.mirror === watched))
       say([invalid(watched ? "the observer isn't watching the player" : "it drew no mirror")]);
     const drawn = drawnFigures(shown.frames, ...run);
+    both.still += drawn.still;
+    both.steps += drawn.steps;
     say([...runFaults(...run, most), ...drawnFaults(drawn, most)]);
     await key("-forward");
     const stop = await read(STOP_READS);
@@ -339,6 +351,8 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
       say(poseFaults(name, scale, ...await read(POSE_READS), await viewHeight()));
     }
   }
+  if (level3 && config.mostStill !== undefined) faults.push(...stillFaults(both, config.mostStill));
+  lines.push(`over both runs ${both.still} of ${both.steps} steps on the screen stood still`);
   const r = result(label, faults, "the pawn runs, stops and crouches as the server's does");
   return { ...r, line: `${r.line}; ${lines.join("; ")}` };
 }
@@ -347,7 +361,8 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
 // steps, is the control; both on a LAN and with the observer's link jittered, a little and a lot.
 export const JITTER_MS = 60, MILD_JITTER_MS = 20;
 const seats = { players: 1, observers: 1, clientCvars: { cl_run: 0 } };
-const jittered = { jitter: `0,${JITTER_MS}`, mostUneven: MAX_JITTERED };
+const jittered = { jitter: `0,${JITTER_MS}`, mostUneven: MAX_JITTERED, mostStill: MAX_STILL,
+  runReads: GAP_READS };
 const level3Cvars = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
 export const CONFIGS = [
   { name: "legacy", ...seats, serverCvars: LEGACY_SERVER_CVARS },
