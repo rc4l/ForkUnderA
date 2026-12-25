@@ -715,6 +715,8 @@ struct sector_t : SectorReads<sector_t>
 	void StopInterpolation(int position);
 
 	ASkyViewpoint *GetSkyBox(int which);
+	// [Doruk-Aksoy] Every write of a sector's own sky box goes through this, which notes it.
+	void SetSkyBox(int which, ASkyViewpoint *box);
 
 	enum
 	{

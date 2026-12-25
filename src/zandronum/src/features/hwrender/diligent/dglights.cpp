@@ -240,7 +240,7 @@ static void TakeWalkNodes()
 		}
 }
 
-// [Doruk-Aksoy] Each light as a wide model's list reads it (its buffer place -1 when it is not drawn), a mark per light for the gather, and each record's list in the light buffer, its first word -1 for none.
+// [Doruk-Aksoy] Each light by slot as a wide model's list reads it (its buffer place -1 when it is not drawn), a mark per slot for the gather, and each record's list in the light buffer, its first word -1 for none.
 static std::vector<zx::levelmesh::ListLight> g_listLights;
 static std::vector<unsigned> g_listStamp;
 static unsigned g_listMark = 0;
@@ -310,18 +310,19 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 		int count;
 		const zx::gamecopy::LightRecord *const lights = zx::gamecopy::Lights(count);
 		const zx::levelmesh::ListLight undrawn = { 0.f, 0.f, 0.f, 0.f, 0, 0, -1 };
-		g_listLights.assign(count > 0 ? (size_t)count : 0, undrawn);
+		g_listLights.assign((size_t)zx::gamecopy::LightSlots(), undrawn);
 		for (int i = 0; i < count; i++)
 		{
 			const zx::gamecopy::LightRecord &light = lights[i];
 			const float radius = light.radius * r_lights_size;
 			// [Doruk-Aksoy] As a wide model's list reads it, its buffer place given only once it is drawn.
-			g_listLights[i] = { FIXED2FLOAT(light.x), FIXED2FLOAT(light.y), FIXED2FLOAT(light.z), radius,
+			zx::levelmesh::ListLight &listed = g_listLights[light.slot];
+			listed = { FIXED2FLOAT(light.x), FIXED2FLOAT(light.y), FIXED2FLOAT(light.z), radius,
 				zx::levelmesh::ComputeLightActorFlags(light.dontLightSelf, light.dontLightOthers, light.dontLightActors), light.targetRecord + 1, -1 };
 			if (!light.active) continue;
 			if (radius <= 0.f) continue;
 			if ((unsigned)g_lightCount >= g_lightBufCapacity / kLightVec4s) break;
-			g_listLights[i].slot = g_lightCount;
+			listed.slot = g_lightCount;
 
 			float rgb[3];
 			const bool additive = r_lights_additive || light.additive;
@@ -350,7 +351,7 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 			touched.push_back(&light.links);
 			g_lightCount++;
 		}
-		BuildModelLightLists(count);
+		BuildModelLightLists((int)g_listLights.size());
 		if (g_lightCount > 0)
 		{
 			static zx::hwrender::UploadShadow lightShadow, rangeShadow, idShadow;

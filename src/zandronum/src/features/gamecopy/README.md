@@ -42,7 +42,7 @@ never reads what that tic is changing.
   fill compares only those, what the frames blended and what they marked seen (`computation/prescan_compute`). A
   main-thread change to game data made beside the tic (`features/handoff/effects.cpp` `EffectsRun`) or a new level
   turns the fill back to the whole map. The same scan lists the actors in thinker order with each sector's links,
-  each subsector's lights, the sides holding decals and the seen bits; the actor list and light lists are taken only
+  the light lists that changed, the sides holding decals and the seen bits that changed; the actor list and light lists are taken only
   when no thinker or actor joined or left a list since (`actorlists.h` `NoteActorLists`, called from
   `p_maputl.cpp` `UnlinkFromWorld` and `LinkToWorld` and `p_user.cpp`'s prediction restore, and `NoteThinkerLists`,
   from `dthinker.cpp` `FThinkerList::AddTail` and `DThinker::Remove`), since the medals ticked after the playsim
@@ -53,10 +53,10 @@ never reads what that tic is changing.
   `DThinker::Remove`, each thinker holding its place in `dthinker.h` `DThinker::rcOrderBucket`/`rcOrderSlot`), whose
   loads do not wait on each other as a walk down the lists' links does; `fua_copy_prescan_check` holds the arrays to
   the lists on every fill.
-  The scan's sector and line compares, its actor list and its subsector light lists are split across the pool of
+  The scan's sector and line compares and its actor list are split across the pool of
   the thread scanning (`scanpool.h` `ScanPool`): on the game thread its own (`features/jobs` `TicPool`), which
   leaves the frames' pool to them. Each chunk gathers into a part of its own and the parts are joined in order
-  (`features/jobs/computation/joinparts_compute`, `ComputeOrderChunks`, `ComputeShiftRuns`), so every list is the
+  (`features/jobs/computation/joinparts_compute`, `ComputeOrderChunks`), so every list is the
   one a single thread makes; the few actors with no id get theirs after the join, in thinker order.
   The actor records are taken across the job pool. A netgame client makes no scan (`ComputePrescanWanted`): its fill
   never trusts one, and its tics run inline, so a scan there only held its frames back. A client whose tics run on
@@ -70,9 +70,8 @@ never reads what that tic is changing.
   The same scan then takes the actor and light records into second sets on the scanning pool (`PreTakeActors`,
   `lights.cpp` `PreTakeLights`), which a fill whose actor list the scan made swaps in, telling each actor its record
   and each light its target's record there, and taking the medal icons the main thread moved again
-  (`RetakeIcons`). It takes each sector's sky boxes and the floor and ceiling marks (`decals.cpp`
-  `PreTakeFlatDecals`) too, which that fill looks up (`ComputeIndexRuns`, once for each run of sectors sharing one)
-  and swaps in, and `fua_copy_prescan_check` holds both to the live ones (`CheckPreTakenViews`). A change to the console player's camera or cheats since, which a record reads, turns it back to
+  (`RetakeIcons`). It takes the floor and ceiling marks (`decals.cpp` `PreTakeFlatDecals`) too, which that fill
+  swaps in, and `fua_copy_prescan_check` holds them to the live ones (`CheckPreTakenMarks`). A change to the console player's camera or cheats since, which a record reads, turns it back to
   taking them (`ComputePreTakeUsable`); `fua_dev_copy_pretake 0` always does. On Complex Doom this took a Vulkan
   tic frame's handoff from 1.3 ms to 0.4 ms.
 - `fua_copy_prescan_check` holds each fill to the whole-map scan that the tic's end scan or a client's logs spared
@@ -104,9 +103,21 @@ never reads what that tic is changing.
     compares every sector, side and line and finds every decal.
 
   On Sunder MAP11 the side compare had been 5.4-7.2 ms of a tic, with 65,929 sides of 624 bytes.
+- Three things are kept from fill to fill and read again only where they changed, which `fua_copy_prescan_check` holds
+  to the live game after every fill (`CheckKept`, `CheckSeen`; scenario `copykept`):
+  - Each subsector's light list (`lights.cpp`, `computation/lightlists_compute`). `a_dynlight.cpp` calls
+    `NoteLightLinked` where a light's node joins or leaves a list. The tic's end reads the lists noted into runs of
+    their own (`ComputeStageLists`), since frames still read the kept ones, and the fill takes those
+    (`ComputeTakeStaged`), or reads them itself when it does not trust the scan. The lists name a light by its slot
+    (`dynlight.h` `ADynamicLight::rcSlot`, `features/dynlights/computation/lightslot_compute`), which stays the same as
+    other lights come and go; `LightAt` finds the record a slot has in this fill. `copy/light_lists_changed` counts
+    the lists read again.
+  - Each sector's sky viewpoints (`FillSkyBoxes`), looked up again for the sectors noted since the last fill, and for
+    all when the level's default moved. Every write goes through `sector_t::SetSkyBox`, which notes the sector, as does
+    `DObject::StaticPointerSubstitution`; a write that did not would leave a freed viewpoint in the copy.
+  - The subsectors' seen bits (`seen.cpp`). Only the frames' marks and a load set the live ones, so they are read
+    whole only after `NoteMapLoaded`.
 - `actor.h`: `AActor::rcListed`, an actor's place in the list the tic's end made.
-- `features/dynlights/dynlight.h`: `ADynamicLight::rcPlace` and `rcPlaceStamp`, a light's place in the listing that last
-  made the subsector light lists, which `lights.cpp` reads in place of a hash of every light.
 - `features/postprocess`: `SetDrawnShaders`, installed at startup, hands it the copied shader state and the copy's
   level time, since it sits below this feature.
 - `features/frame/playerview.cpp`: `BeginRecordViewpoint`, and the camera textures from `CameraTextures`.

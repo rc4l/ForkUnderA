@@ -58,6 +58,8 @@
 #include "features/dynlights/computation/sectorlight_compute.h"   // [Doruk-Aksoy] a sector light's radius, as UZDoom gives it
 #include "features/net-session/netrole.h"
 #include "features/dynlights/computation/linkradius_compute.h"   // [Doruk-Aksoy] ComputeLinkRadius
+#include "features/dynlights/computation/lightslot_compute.h"   // [Doruk-Aksoy] the slots the render copy's light lists name lights by
+#include "features/gamecopy/lights.h"   // [Doruk-Aksoy] NoteLightLinked, a subsector whose light list changed
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] how many relinks a tic, how many changed nothing, and what the walk costs of them
 
 EXTERN_CVAR (Float, r_lights_size);
@@ -499,6 +501,16 @@ static FLightNode *NewLightNode()
 	return node;
 }
 
+// [Doruk-Aksoy] Never destroyed, since the last lights are freed as the engine exits.
+static zx::dynlights::SlotPool &LightSlotPool()
+{
+	static zx::dynlights::SlotPool &pool = *new zx::dynlights::SlotPool;
+	return pool;
+}
+
+zx::dynlights::LightSlot::LightSlot() : at(ComputeTakeSlot(LightSlotPool())) {}
+zx::dynlights::LightSlot::~LightSlot() { ComputeGiveSlot(LightSlotPool(), at); }
+
 static void FreeLightNode(FLightNode *node)
 {
 	node->nextTarget = g_freeLightNodes;
@@ -548,6 +560,7 @@ FLightNode * AddLightNode(FLightNode ** thread, void * linkto, ADynamicLight * l
 	node->nextLight = *thread; 
 	if (node->nextLight) node->nextLight->prevLight=&node->nextLight;
 	*thread = node;
+	zx::gamecopy::NoteLightLinked(linkto);
 	// [rc4l] A sidedef two linedefs share is reached twice in one relink, and the second time must find this node as the list walk did.
 	zx::dynlights::ComputePointerIndexPut(g_linkIndex, linkto, node);
 	return(node);
@@ -574,6 +587,7 @@ static FLightNode * DeleteLightNode(FLightNode * node)
 
 		*node->prevLight = node->nextLight;
 		if (node->nextLight) node->nextLight->prevLight=node->prevLight;
+		zx::gamecopy::NoteLightLinked(node->targ);
 		
 		// Return this node to the freelist
 		tn=node->nextTarget;
