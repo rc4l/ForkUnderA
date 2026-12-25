@@ -72,6 +72,10 @@ struct LiftOrder
 bool ComputeLiftOrderOf(const float *h, int n, LiftOrder &out);
 // [Doruk-Aksoy] Whether heights hNow still rank as o did, no two crossing, meeting or parting.
 bool ComputeLiftOrderHolds(const LiftOrder &o, const float *hNow, int n);
+// [Doruk-Aksoy] How many of a wall's heights, its front floor and ceiling and then its back's, a piece's glow (the front's) or colour gradient (either side's) is measured from.
+int ComputeBoundPlanes(bool glow, bool gradient);
+// [Doruk-Aksoy] Whether the first bound of the heights stand where they were.
+bool ComputeBoundPlanesHeld(const float *was, const float *now, int bound);
 // [Doruk-Aksoy] Which of the n heights is at z, -1 for none.
 int ComputeWallLiftPlane(const float *h, int n, float z);
 // [Doruk-Aksoy] A running mix of what a wall's lift relies on staying the same (its 3D floors, their flags, its light list's entries).

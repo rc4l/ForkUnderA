@@ -193,12 +193,10 @@ static const std::string kSceneVS = std::string(
 	"    int f = (int(pd.user.y + 0.5) - 1) * 6;\n"
 	"    if (f >= 0 && f + 5 < int(LiftsIn.l.length())) {\n"
 	"        float bb = LiftsIn.l[f], bt = LiftsIn.l[f + 1], nb = LiftsIn.l[f + 2], nt = LiftsIn.l[f + 3];\n"
-	"        if (nb != bb || nt != bt) {\n"
-	"            float span = bt - bb, y = p.y;\n"
-	"            float ny = span <= 0.0 ? nb + (y - bb) : (y >= bt ? nt : (y <= bb ? nb : nb + (y - bb) * ((nt - nb) / span)));\n"
-	"            uv.y += LiftsIn.l[f + 4] - LiftsIn.l[f + 5] * (ny - y);\n"
-	"            p.y = ny;\n"
-	"        }\n"
+	"        float span = bt - bb, y = p.y;\n"
+	"        if (nb != bb || nt != bt) p.y = span <= 0.0 ? nb + (y - bb) : (y >= bt ? nt : (y <= bb ? nb : nb + (y - bb) * ((nt - nb) / span)));\n"
+	// [Doruk-Aksoy] Outside that test, since a lift with neither of its wall's edges in view moves only the texture.
+	"        uv.y += LiftsIn.l[f + 4] - LiftsIn.l[f + 5] * (p.y - y);\n"
 	"    }\n"
 	"    fuaSceneVertex(pd, p, uv);\n"
 	"}\n";

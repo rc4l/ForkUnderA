@@ -11,9 +11,12 @@ tics instead of jumping; we retired it the moment its thinker let go.
 
 - `r_data/r_interpolate.cpp` `FInterpolator::UpdateInterpolations`: the sweep, before each interpolation takes
   its start, here rather than in `Interpolate` as upstream, since frames draw the render copy's blends.
-- `r_data/r_interpolate.cpp` `DInterpolation::DelRef`: retires on release only on a server.
+- `r_data/r_interpolate.cpp` `DInterpolation::DelRef`: retires on release only on a server, or when forced.
+- `dsectoreffect.cpp` `DMover::StopInterpolation`: forced by a ceiling or floor that gets to its end in
+  one tic (`p_ceiling.cpp`, `p_floor.cpp`), so no frame draws it on the way.
 - `r_data/r_interpolate.cpp` each interpolation's `MovedLastTic`.
 - `p_setup.cpp` `P_FreeLevelData`: clears every interpolation before the level's sides and sectors go
   (uzdoom@d347415aee61d6509240719e540c2423614ffff1), since an unheld one outlives its thinker until a tic sweeps it.
 
-Scenario `polyobjseam` fails on the tic two door halves meet without it.
+Scenario `polyobjseam` fails on the tic two door halves meet without it, `instantmovers` where a jumping floor or
+ceiling is drawn between its ends, and `netinstantmovers` holds a netgame's clients to the same.

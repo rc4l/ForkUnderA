@@ -921,7 +921,7 @@ struct PieceLift
 struct WallLift
 {
 	bool valid = false;        // [Doruk-Aksoy] every piece it has can be lifted
-	bool planeBound = false;   // [Doruk-Aksoy] a piece measures its glow or colour gradient from the front planes, which must then hold still
+	int boundPlanes = 0;       // [Doruk-Aksoy] the first of h that must hold still, since a piece measures its glow or colour gradient from them (ComputeBoundPlanes)
 	bool moved = false;        // [Doruk-Aksoy] its entries hold a lift that a settle bake still owes
 	int nh = 0;
 	float h[kMaxLiftPlanes];
@@ -936,6 +936,13 @@ struct WallLift
 static std::vector<WallLift> g_wallLifts;   // [Doruk-Aksoy] by SegCache::lift
 static TArray<int> g_liftsMoved;            // [Doruk-Aksoy] segs whose entries hold a lift
 static bool g_bakeForMove = false;          // [Doruk-Aksoy] set while a moved sector's walls bake, so they take lift entries
+
+// [Doruk-Aksoy] A baked piece's glow and gradient (a tint strength of -2) among those that hold wl's planes still.
+static void NoteBoundPlanes(WallLift &wl, const MeshPiece &mp)
+{
+	const int bound = ComputeBoundPlanes(mp.glowTop[3] > 0.f || mp.glowBottom[3] > 0.f, mp.tint.strength < -1.5f);
+	if (bound > wl.boundPlanes) wl.boundPlanes = bound;
+}
 
 static void ForgetLifts()
 {
@@ -1044,7 +1051,7 @@ int BakeSegFromMap(int segIndex)
 	{
 		wl = &g_wallLifts[sc.lift];
 		wl->valid = SegMayLift(seg);
-		wl->planeBound = false;
+		wl->boundPlanes = 0;
 		wl->moved = false;
 		wl->nh = WallLiftHeights(seg, wl->h, wl->shape);
 		if (wl->nh < 0 || !ComputeLiftOrderOf(wl->h, wl->nh, wl->order)) wl->valid = false;
@@ -1174,8 +1181,7 @@ int BakeSegFromMap(int segIndex)
 			BakeWallGlow(mp, zx::surfaces::WallFront(seg), lightLevel, cm.LightColor.d);
 			BakeWallColors(mp, seg, which);
 			mp.liftSlot = PieceLiftSlot(partLift, slot0 + bi, part, band.ztop, band.zbottom, d.ztop[0], d.vTop[0], d.texHeight, d.vShifted);
-			if (wl != NULL)
-				for (int i = 0; i < 4; i++) if (mp.glowTopPlane[i] != 0.f || mp.glowBottomPlane[i] != 0.f) wl->planeBound = true;
+			if (wl != NULL) NoteBoundPlanes(*wl, mp);
 			// [rc4l] AFTER CaptureShading, which ends by clearing baseTex.
 			//
 			// It sets the fields a surface has no opinion about -- blend mode, alpha, sort position,
@@ -1354,7 +1360,7 @@ int BakeSegFromMap(int segIndex)
 				const TArray<F3DFloor *> &ff = seg->backsector->e->rcXFloor.ffloors;
 				for (unsigned k = 0; k < ff.Size(); k++) if (ff[k] == rover) pl.rover = (int)k;
 				if (pl.rover < 0) wl->valid = false;
-				for (int i = 0; i < 4; i++) if (mp.glowTopPlane[i] != 0.f || mp.glowBottomPlane[i] != 0.f) wl->planeBound = true;
+				NoteBoundPlanes(*wl, mp);
 			}
 			RegisterSegPiece(mp, seg);
 			made++;
@@ -1529,7 +1535,7 @@ static bool LiftSeg(int idx)
 	unsigned long long shape = 0;
 	const int n = WallLiftHeights(seg, h, shape);
 	if (n < 0 || shape != wl.shape || !ComputeLiftOrderHolds(wl.order, h, n)) return false;
-	if (wl.planeBound && (h[0] != wl.h[0] || h[1] != wl.h[1])) return false;
+	if (!ComputeBoundPlanesHeld(wl.h, h, wl.boundPlanes)) return false;
 	// [Doruk-Aksoy] Each part's texture top, read once for all its bands.
 	float texTop[kWallParts];
 	bool texRead[kWallParts] = { false, false, false };
