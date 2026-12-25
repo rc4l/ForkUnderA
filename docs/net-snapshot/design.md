@@ -3563,12 +3563,18 @@ and at 60 ms 0, 13 and 15%, legacy 2, 5 and 10%. Without the buffer it was 18% a
 **They are drawn a tic on from the record played**, moved by its velocity and stopped at walls and
 floors ([lead.md](lead.md)), as legacy's pawn moves on by its velocity within the tic its command is
 played. Drawn on the record itself they were about a tic further behind the server than on legacy:
-2.1 tics against 1.1 on a clean link, 3.4 to 3.5 against 2.3 to 2.5 at 60 ms. That tic is a guess,
-which the next record puts right over its slide. Over the reference recording's player, 6,274 moving
-tics on a good link, it was 1.25 units off typically, 99% within 3.5 and 13.8 at most, where the
-record itself is 8 off typically and up to 26. Adding the player's input as well halved the typical
-miss but made the steps less even, and a guess that is wrong now and then is less even than one
-always a little short, so it is made every tic and by the velocity alone.
+2.1 tics against 1.1 on a clean link, 3.4 to 3.5 against 2.3 to 2.5 at 60 ms. With it a clean link
+has them 0.4 to 0.8 tics behind the server against legacy's 1.3 to 1.4, and 60 ms of jitter 2.3 to
+2.8 against 2.1 to 2.2 (`netpawnfollow` and `netfastplayer`, the runner, 2026-12-25), where a
+session's packets fall in the client's tic moving either by up to a tic. That tic is a guess, which
+the next record puts right over its slide. Over the reference recording's player, 6,274 moving tics
+on a good link, it was 1.25 units off typically, 99% within 3.5 and 13.8 at most, where the record
+itself is 8 off typically and up to 26. Adding the player's input as well halved the typical miss
+but made the steps less even, and a guess that is wrong now and then is less even than one always a
+little short, so it is made every tic and by the velocity alone.
+
+Where no record waits at all, as one tic in ten or so has it at 60 ms of jitter, a player stands for
+that tic, where legacy's pawn runs on by its velocity until the next command.
 
 **A hit counts where the player was drawn** (Kaori, 2026-12-25). The server makes the same guess by
 the same function, from the record as the wire rounds it, and rewinds a shot's targets to it, so a
