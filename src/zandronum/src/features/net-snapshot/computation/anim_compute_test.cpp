@@ -741,6 +741,16 @@ TEST(SnapshotAnim, PsprStaleOnlyFromBeforeTheSwitch)
 	EXPECT_FALSE(ComputePsprStale(true, true, 11, 12)) << "a weapon brought up over itself";
 }
 
+// [Kaori-Chani] A rail comes a moment before its tic's record, so the newest may still have the
+// gun put away, whose shots are over once it is idle with a switch told.
+TEST(SnapshotAnim, ShotIsTheToldWeaponsWhereTheRecordsIsBehindTheSwitch)
+{
+	EXPECT_TRUE(ComputeShotIsTold(true, 5, 12)) << "in hand since long before the switch";
+	EXPECT_TRUE(ComputeShotIsTold(true, 12, 12));
+	EXPECT_FALSE(ComputeShotIsTold(true, 13, 12)) << "brought up after it, as a morph's too";
+	EXPECT_FALSE(ComputeShotIsTold(false, 5, 12)) << "still firing as the switch is told";
+}
+
 // [Kaori-Chani] A raise of this client's own runs on by itself until a record comes for it.
 TEST(SnapshotAnim, PsprWaitsForARecordButOnARaiseNoneHasMet)
 {

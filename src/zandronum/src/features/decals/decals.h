@@ -29,7 +29,9 @@ namespace zx { namespace decals {
 void MarkShot(AActor *shooter, const FTraceResults &trace, int source, AActor *decalFrom = NULL);
 
 // [rc4l] Adapted from zandronum@a8d26c5591fafdaa655603fc42e1198ecf860d5b: a rail a server drew that this client did not predict, retraced from start through end and marked where it stops, with puffClass's decal when the server sent one.
-void MarkRailEnd(AActor *shooter, const FVector3 &start, const FVector3 &end, const PClass *puffClass);
+// [Kaori-Chani] Or with the decal of the gun a remote player shot, NULL for the shooter's.
+void MarkRailEnd(AActor *shooter, const FVector3 &start, const FVector3 &end,
+	const PClass *decalClass);
 
 // [rc4l] A missile's mark as P_ExplodeMissile lets it go: on the line it struck, else on the floor or ceiling it came to rest against with no target; vel is how it was moving before it stopped.
 void MarkMissile(AActor *missile, line_t *line, AActor *target, fixed_t velx, fixed_t vely, fixed_t velz);

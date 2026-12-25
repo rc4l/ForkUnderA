@@ -7675,11 +7675,14 @@ void ServerCommands::WeaponRailgun::Execute()
 	}
 
 	angle_t angle = source->angle + angleOffset;
-	P_DrawRailTrail( source, start, end, color1, color2, maxDiff, flags, spawnClass, angle, duration, sparsity, drift, spiralOffset );
+	// [Kaori-Chani] features/net-snapshot: whose sound and decal, as the ready one may be behind.
+	const PClass *weapon = zx::netsnapshot::ShotWeaponClass( source->player );
+	P_DrawRailTrail( source, start, end, color1, color2, maxDiff, flags, spawnClass, angle,
+		duration, sparsity, drift, spiralOffset, weapon );
 
 	// [rc4l] Ported from zandronum@a8d26c5591fafdaa655603fc42e1198ecf860d5b: a rail this client did not predict marks where it stopped.
 	if ( hitSurface )
-		zx::decals::MarkRailEnd( source, start, end, usePuffDecal ? puffClass : NULL );
+		zx::decals::MarkRailEnd( source, start, end, usePuffDecal ? puffClass : weapon );
 }
 
 //*****************************************************************************

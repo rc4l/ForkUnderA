@@ -317,6 +317,10 @@ void SettlePsprites(player_t *player);
 // [Kaori-Chani] Whether a remote player's records say when its weapon fires, not its ready state.
 bool RecordsFire(const player_t *player);
 
+// [Kaori-Chani] The class a remote player's shot told now came from, by their newest record, which
+// this client's ready weapon may be behind; NULL where the ready one is all there is to go by.
+const PClass *ShotWeaponClass(const player_t *player);
+
 // [Kaori-Chani] Whether a remote player's raise, at its top here, waits there for the record that
 // has the weapon up on the server, which runs Ready's entry.
 bool RaiseWaits(const player_t *player);

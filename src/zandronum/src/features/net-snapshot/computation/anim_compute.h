@@ -575,6 +575,13 @@ inline bool ComputePsprStale(bool bUp, bool bAway, int tic, int toldTic)
 	return (bUp == false) && (bAway || (tic <= toldTic));
 }
 
+// [Kaori-Chani] Whether a shot told now is the weapon's a switch told of, not the newest record's:
+// that one idle, so with no shot to come, and in hand since before the switch was told.
+inline bool ComputeShotIsTold(bool bIdle, int classTic, int toldTic)
+{
+	return bIdle && (classTic <= toldTic);
+}
+
 // [Kaori-Chani] Whether a layer whose state runs out waits for its record: not on a loop of its
 // own, nor on a raise started here that no record has met.
 inline bool ComputePsprWaits(bool bLoops, bool bRaising, bool bSettled)

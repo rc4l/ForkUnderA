@@ -653,6 +653,10 @@ entered, and runs each state's actions once, as the server did ([design.md](desi
 `RecordsFire` keeps `P_MovePsprites` from firing such a weapon out of Ready on the button alone,
 and `RaiseWaits` holds its `A_Raise` at the top until a settled record has the weapon up
 (`ComputeRaiseWaits`), the state it raises by given a tic where it has none.
+A rail's command names no weapon, so `ShotWeaponClass` gives its sound and decal the newest
+record's, whose layer may not be up here yet, or, where that one is idle and was in hand before a
+switch told since, the switch's (`ComputeShotIsTold`), as a rail comes before its own tic's record
+(netrailswitch).
 `ForgetPlayerWeapon` drops a leaving player's records and buttons, or the slot's next player would
 fire on them until told otherwise.
 
@@ -858,6 +862,7 @@ The inputs whose effect waits at most for the next run, about a frame in a split
   `TakeSectorSkybox`, `TakeDefaultSkybox`: kept loops, models and skybox planes, read only as a
   mirror is made, which takes a payload; a standing mirror takes the command's change itself.
 - `DeferUntilMirror`, `DeferUntilMirrorFor`: the queue `RunEarlyCalls` runs on the tic.
+- `ShotWeaponClass`: a rail's weapon, read from the records and changing nothing.
 - `ForgetScriptLooks`: a player's new pawn, which their mirror's next visit finds.
 - `ForgetPlayerWeapon`, `NoteWeaponSwitch`, `OnWeaponJump`: a player's weapon records, switches and
   jumps, read only by their think.
@@ -1597,7 +1602,8 @@ Twenty-eight files call this header:
   `fua_unlagged_report` the hit's snapshot id, `DrawnPlayerActor`, by which the report places
   the other players, and `ShownAtCommand`, where the last frame before the shot's command did;
   `MissilePassesOwnCopy` in `PIT_CheckThing`'s shooter test, only for a hidden copy.
-- `cl_main.cpp`: `ForgetScriptLooks` in `SpawnPlayer`'s `Execute`; `WatchTic` in `CLIENT_TickCommandBuffers`; `TakeWatchedView` in
+- `cl_main.cpp`: `ShotWeaponClass` in `WeaponRailgun`'s `Execute`; `ForgetScriptLooks` in
+  `SpawnPlayer`'s; `WatchTic` in `CLIENT_TickCommandBuffers`; `TakeWatchedView` in
   `UpdatePlayerExtraData`'s `Execute`, whose body is `CLIENT_ApplyWatchedView`; `WatchedDied` in
   `KillPlayer`'s; and `WatchedMoved` in `TeleportThing`'s and `SpawnPlayer`'s;
   `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a

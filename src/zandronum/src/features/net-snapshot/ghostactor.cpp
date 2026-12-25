@@ -3851,6 +3851,7 @@ static void ghost_PsprWalk(player_t& player, int position, FState* pFrom, FState
 // [Kaori-Chani] Where a jump to pState runs from: the first weapon label whose zero-tic chain
 // lands there, else pState itself, with the label's place in the list or -1.
 static const int GHOST_PSPR_FIRES = 4;	// [Kaori-Chani] the labels that fire, first in the list
+static const int GHOST_PSPR_IDLES = 12;	// [Kaori-Chani] and the first of Select, Deselect, Ready
 static const int GHOST_PSPR_READY = 14;	// [Kaori-Chani] Ready's place there, its last
 static FState* ghost_PsprEntry(const PClass* pType, FState* pState, int position, int& label)
 {
@@ -3913,6 +3914,9 @@ struct GhostPsprTrack
 	bool bCounted;		// and that one told the server's count of entries
 	BYTE buttons;		// SNAP_PSPR_* the newest told
 	int toldTic;		// and the server tic it was captured on
+	WORD toldClass;		// its weapon's, and that layer's state
+	WORD toldState;
+	int classTic;		// and the tic of the first record in a row with that weapon
 	int think;			// the gametic of the player's last think
 	int at;				// the server tic the layer is carried to
 	int due;			// the one its state runs out on
@@ -4422,6 +4426,10 @@ static void ghost_TakePSprite(unsigned int id, const SnapPSpriteState & st, unsi
 		return;
 	if (t.bTold == false)
 		t.jumped = t.heard = st.jumps;	// [Kaori-Chani] the jumps before it ran as they came
+	if ((t.bTold == false) || (t.toldClass != st.weaponClass))
+		t.classTic = rec.tic;
+	t.toldClass = st.weaponClass;
+	t.toldState = st.qstate[0];
 	t.toldTic = rec.tic;
 	t.buttons = st.buttons;
 	t.bTold = true;
@@ -4446,6 +4454,29 @@ static int ghost_PsprSlot(const player_t* player)
 bool zx::netsnapshot::RecordsFire(const player_t *player)
 {
 	return ghost_PsprSlot(player) >= 0;
+}
+
+const PClass* zx::netsnapshot::ShotWeaponClass(const player_t *player)
+{
+	const int pl = (player != NULL) ? ghost_PsprSlot(player) : -1;
+	const WORD told = (pl >= 0) ? g_psprTrack[pl].toldClass : (WORD)0;
+	const PClass* const pType = (told != 0)
+		? NETWORK_GetClassFromIdentification((SWORD)told) : NULL;
+	if ((pType == NULL) || (pType->ActorInfo == NULL))
+		return NULL;
+	const GhostPsprTrack& t = g_psprTrack[pl];
+	FState* const pState = (t.toldState != SNAP_STATE_UNKNOWN)
+		? ghost_StateFromType(pType, t.toldState) : NULL;
+	int label = -1;
+	if (pState != NULL)
+		ghost_PsprEntry(pType, pState, ps_weapon, label);
+	const bool bIdle = (label >= GHOST_PSPR_IDLES)
+		|| ((pState != NULL) && IsWeaponMoveState(pState));
+	// [Kaori-Chani] The last switch told of, by command, till it is brought up here and after.
+	const AWeapon* const pTold = ((player->PendingWeapon != WP_NOCHANGE)
+		&& (player->PendingWeapon != NULL)) ? player->PendingWeapon : player->ReadyWeapon;
+	return ((pTold != NULL) && ComputeShotIsTold(bIdle, t.classTic, g_psprSwitchTic[pl]))
+		? pTold->GetClass() : pType;
 }
 
 bool zx::netsnapshot::RaiseWaits(const player_t *player)
