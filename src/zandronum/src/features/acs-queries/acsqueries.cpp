@@ -22,6 +22,7 @@
 #include "c_console.h"
 #include "thingdef/thingdef.h"
 #include "features/acs-handles/acshandles.h"
+#include "features/actor-refs/computation/actorindex_compute.h"
 #include "features/actor-refs/computation/actorrefs_compute.h"
 #include "features/net-snapshot/ghostactor.h"
 #include "features/sticky/sticky.h"   // [MGOOOOOO] FQ_FUA_STUCKTO's host
@@ -171,6 +172,7 @@ bool ActorFilters::Test(size_t i, AActor *actor)
 	case kFqSight: return P_CheckSight(refs[i], actor);
 	case kFqExclude: return actor != refs[i];
 	case kFqFuaStuckTo: return sticky::HostOf(actor) == refs[i];
+	case kFqIndex: return zx::actorrefs::ComputeIndexInRange(actor->fua_index, f.a, f.b);
 	default: return true;
 	}
 }

@@ -65,6 +65,7 @@ ArgKind ComputeFilterArg(int kind)
 	case kFqFuaStuckTo:
 		return kArgHandle;
 	case kFqTid:
+	case kFqIndex:
 		return kArgNumber;
 	case kFqAlive:
 	case kFqDead:

@@ -47,7 +47,9 @@ enum FilterKind
 	kFq2D,
 	kFqEdges,
 	kFqCentre,
-	kFqLastKind = kFqCentre,
+	// [Doruk-Aksoy] features/actor-refs: actors whose index lies in lo..hi.
+	kFqIndex,
+	kFqLastKind = kFqIndex,
 	// [MGOOOOOO] features/sticky: actors stuck to a handle's actor, numbered apart from zcommon.bcs's kinds so one it adds never collides.
 	kFqFuaStuckTo = 64,
 };

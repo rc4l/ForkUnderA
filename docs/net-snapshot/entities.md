@@ -301,6 +301,9 @@ Ghost lookups:
   has gone, and `GhostShooterSent` 0 once it has gone, a shooter known to be none.
 - `GhostOccupancy`: how many occupancies an id has had on this client, which a mirror records at
   its making and is remade on a change of ([ghostactor.md](ghostactor.md)).
+- `GhostGenerationOf`, `GhostGeneration`: how a net ref's generation stands to the ghost its id
+  holds, and the generation a stamped ghost holds, for `features/actor-refs/netrefs.cpp`, which also
+  calls `ComputeGenerationOf` for a player id's body count.
 - `GhostFade`: a present ghost's pulse or stealth fade anchor as its FADE group last carried it,
   false for none, which the mirror steps its alpha from ([ghostactor.md](ghostactor.md)).
 - `TakeGhostExactVelocity`: the exact velocity the enter's remainders gave, once. A client
@@ -442,6 +445,8 @@ The stock call sites, each a `[Kaori-Chani]` line:
   `AnchorMapStamp` in `SnapJoin`.
 - `cl_demo.cpp`: `ResetMapStamp` when playback starts.
 - `p_pspr.cpp`: `NoteLocalFire` in `P_FireWeapon`, with the tic the live pass predicts.
+- `features/actor-refs/netrefs.cpp`: `GhostGenerationOf` and `GhostGeneration` for net refs, with
+  `[Doruk-Aksoy]` lines.
 
 The rest of what the reference tree hooked into stock files is inside the module here: the snapshot
 sound's reads (`ReadFramePos`, `SoundIdUsable`, `CountSoundId`) are `apply.cpp`'s handler, the

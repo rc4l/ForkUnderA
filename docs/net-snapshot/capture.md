@@ -573,6 +573,18 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
   it on) and holding uniforms of its own, which the event does not carry. A copy so dressed at its
   flush or a held copy's release takes a NetID and enters by snapshot instead, where the TID rule
   could take it (`snap_CosDressRoutes`), so the props carry its look (netdressedcopy).
+- `ComputeCosTidRule` (`computation/cosmetic_compute.h`): the reason a routed copy takes a NetID
+  at its flush, the first that holds of a TID, a special, args, a script's reference
+  (`SNAPCOSR_REFERENCED`) and an actor index (`SNAPCOSR_INDEXED`), or none for an exempt copy.
+  `ComputeCosTidExempt` is the exemption: a `+CLIENTSIDEONLY` ACS spawn, a child its spawner's
+  client copy makes unless that spawner was refused, or a plain `+NONETID` copy.
+- `NoteSpawnRef`: a script took a spawn's reference, by ACS's FUA_NEWREF or fua_LastSpawned
+  (`features/actor-refs/actorrefs.cpp`), so a routed copy takes a NetID at its flush and a client
+  can name it ([Actor handles](../modding/acs/Actor_handles.html)) (netcosref).
+- `TakeRefNetID`: a ref to a routed copy is sent before its flush, by ACS's fua_NamedExecuteRefs or
+  fua_RefNetID (`features/actor-refs/netrefs.cpp`), so the copy takes its NetID then, with the
+  flush's exemptions, and the flush finds no mark (netexecrefs). `ComputeCosRefTakesNetID` decides:
+  not once flushed, never a blood spawn, nor an exempt copy.
 - `FastProjectileEffect`, `ComputeTrailLeftToClients` (`computation/trail_compute.h`): a fast
   projectile's `Effect` runs through the module, and on a server with the snapshot on, a spawn
   inside a networked projectile's `Effect`, its trail, takes neither a NetID nor an event at any
@@ -820,6 +832,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
   `DestroyAllSectorMovers` and `SnapJoin`.
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
   `SuppressesLegacy` stops the `KillThing` that carried it.
+- `features/actor-refs/netrefs.cpp`: `SuppressesLegacy`'s existence class picks the actors whose net
+  refs `SendExecuteRefs` sends each client by what it holds.
 - `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line,
   and on a mirror calls `MirrorWritesUserVar` before a block's assignment to a user variable and
   `NoteMirrorUserWrite` after it.

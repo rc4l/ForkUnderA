@@ -130,7 +130,7 @@ const FieldSpec kFields[] = {
 	{ "Species", VAL_Name, NameMember<&AActor::Species> },
 	{ "MissileChanceMult", VAL_Float, PropFixed<MissileChanceMult> },
 	{ "LastLookPlayerNumber", VAL_Int, IntMember<SBYTE, &AActor::LastLookPlayerNumber> },
-	{ "FastChaseStrafeCount", VAL_Int, IntMember<int, &AActor::FastChaseStrafeCount> },
+	{ "FastChaseStrafeCount", VAL_Int, ExtInt<int, &ZxActorExt::FastChaseStrafeCount> },
 	{ "pushfactor", VAL_Float, ClassFixed<&ZxClassFields::pushfactor> },
 	{ "activationtype", VAL_Int, IntMember<int, &AActor::activationtype> },
 	{ "PoisonDamageType", VAL_Name, ExtName<&ZxActorExt::PoisonDamageType> },

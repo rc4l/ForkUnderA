@@ -19,6 +19,7 @@
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/capture.h"		// BranchedThisTic / BranchCensus
 #include "features/net-snapshot/computation/ack_compute.h"
+#include "features/net-snapshot/computation/inflight_compute.h"	// [Doruk-Aksoy] EnterInFlight
 #include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] SNAPFW_FLAGS5
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
@@ -385,6 +386,14 @@ bool zx::netsnapshot::Believes(unsigned int client, unsigned int id)
 	return (cl.present != NULL) && (cl.present[id] != 0);
 }
 
+bool zx::netsnapshot::EnterInFlight(unsigned int client, unsigned int id)
+{
+	if ((client >= MAXPLAYERS) || (id >= SNAP_MAXID))
+		return false;
+	const SnapClientState& cl = g_clients[client];
+	return (cl.pending.Size() > 0) && ComputeEnterInFlight(&cl.pending[0], cl.pending.Size(), id);
+}
+
 // Frames since this client began believing in `id`, or 0, wrapping harmlessly
 // every 31 minutes.
 unsigned int zx::netsnapshot::BelievedFrames(unsigned int client, unsigned int id, unsigned int nowFrame)
@@ -544,6 +553,8 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 				bel.fadeTic = rec.state.fadeTic;
 				bel.fadeAlpha = rec.state.fadeAlpha;
 			}
+			if ((rec.sentMask & SNAPGRP_FUAINDEX) != 0)
+				SetFuaIndex(bel, FuaIndexOf(rec.state));
 			bel.id = rec.state.id;
 			bel.classId = rec.state.classId;
 		}

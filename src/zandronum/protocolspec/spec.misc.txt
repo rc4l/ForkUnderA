@@ -612,3 +612,31 @@ Command FuaPlayerWeaponJump
 	Byte position
 	Byte number
 EndCommand
+
+# [Doruk-Aksoy] ACS fua_NamedExecuteRefs (features/actor-refs): an always-run script of this map, ref0-3 marking the arguments that are net refs (the net id in argN, its generation in genN), each the client turns into its own ref; appended last so no existing id moves.
+Command FuaACSScriptExecuteRefs
+	ExtendedCommand
+	Short netid
+	Actor activator with NullAllowed
+	Variable line
+	Bool ref0
+	Bool ref1
+	Bool ref2
+	Bool ref3
+	Variable arg0
+	Variable arg1
+	Variable arg2
+	Variable arg3
+	Variable gen0
+	Variable gen1
+	Variable gen2
+	Variable gen3
+	Bool backSide
+EndCommand
+
+# [Doruk-Aksoy] features/actor-refs: the count of bodies a player's reserved net id has named, the generation its net refs carry, sent beside each SpawnPlayer.
+Command FuaPlayerBody
+	ExtendedCommand
+	Byte player
+	Byte generation
+EndCommand
