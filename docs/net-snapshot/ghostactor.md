@@ -1659,14 +1659,15 @@ lift and step off a ledge: an observer must draw them on the floor it has, its s
 a lift even and none going back. A slope's uneven steps, a hover, stairs and a jump it only reports.
 The lane `tools/fuactl/scenarios/netweaponframes.mjs` has the observer watch a player hold fire
 through states of 1, 2, 4 and 7 tics, on a clean and a jittered link: its holds must be off their
-states' lengths by less than 0.4 tics each on average. It gives how many of each length were held
-exactly, never shown or off by two tics or more. Legacy runs the weapon by its own clock, so is
-exact.
+states' lengths by less than half a tic each on average, one at most by 2 or more. It gives how many
+of each length were held exactly, never shown or off by two tics or more. Legacy runs the weapon by
+its own clock, so is exact.
 The lane `tools/fuactl/scenarios/netpawnfollow.mjs` has a player run, stop and crouch before an
 observer who first doesn't watch them, then does: the player's own actor on the observer's client
-must have the server's speed, none at all once they stop, the server's height, and the view height
-a client's script reads (`GetActorViewHeight`), and no more than a quarter of a watched one's
-drawn steps may be uneven, on a clean and a jittered link.
+must have the server's speed, none at all once they stop, the server's height, and the view height a
+client's script reads (`GetActorViewHeight`), and no more than a quarter of a watched one's drawn
+steps may be uneven, on a clean and a jittered link. It reports how even another's are, as the
+screen has them.
 The twelve units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;

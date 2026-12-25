@@ -1,6 +1,7 @@
 // [Kaori-Chani] How long an observer watching a player sees each of their weapon's frames, held
 // through states of 1, 2, 4 and 7 tics, against the server's own, on a clean and a jittered link.
-// Exit 0 when the holds are each off their state's tics by less than MAX_OFF of one on average.
+// Exit 0 when the holds are each off their state's tics by less than MAX_OFF of one on average,
+// and no more than MAX_FAR of them by 2 or more.
 //
 // usage:  node scenarios/netweaponframes.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -14,9 +15,10 @@ export const WEAPON = "ZxFrameGun";
 export const FRAMES = [1, 2, 4, 7];
 export const FIRST_FRAME = 1, PS_WEAPON = 1;
 export const SWITCH_TICS = 70, LEAD_TICS = 35, READ_TICS = 420, MIN_HOLDS = 15;
-// [Kaori-Chani] A client that holds records back still shows two in one tic at times: simulated at
-// 60 ms of jitter, 0.12 tics a hold and 0.35 on a bad run, against 0.52 where it holds none back.
-export const MAX_OFF = 0.4;
+// [Kaori-Chani] A client that holds records back still shows two in one tic at times. At 60 ms of
+// jitter it was 0.05 to 0.39 tics off a hold with none off by 2 or more, and one that holds none
+// back 0.47 to 0.67 with 2 to 10 (runner, five runs and three).
+export const MAX_OFF = 0.5, MAX_FAR = 1;
 export const DECORATE = `actor ${WEAPON} : Weapon
 {
 	Weapon.AmmoUse 0
@@ -112,8 +114,10 @@ export function frameFaults(server, observer, watching) {
     if (observer[i].holds < MIN_HOLDS)
       say(`the observer showed ${observer[i].holds} ${t}-tic holds`);
   });
-  if (faults.length === 0 && meanOff(observer) >= MAX_OFF)
-    faults.push(`the weapon's frames are off by ${meanOff(observer).toFixed(2)} tics a hold`);
+  const far = observer.reduce((sum, s) => sum + s.far, 0);
+  if (faults.length === 0 && (meanOff(observer) >= MAX_OFF || far > MAX_FAR))
+    faults.push(`the weapon's frames are off by ${meanOff(observer).toFixed(2)} tics a hold, `
+      + `${far} of them by 2 or more`);
   return faults;
 }
 

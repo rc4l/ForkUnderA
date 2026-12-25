@@ -24,6 +24,8 @@ export const SPEED_SHARE = 0.15, SPEED_SLACK = 0.25, HEIGHT_SLACK = 1;
 // [Kaori-Chani] A drawn step this far off the server's usual is uneven, past what whole-unit
 // positions round by, and the share of them a watcher may be shown, their link jittered or not.
 export const UNEVEN_BY = 2, MAX_UNEVEN = 0.25;
+// [Kaori-Chani] A drawn step under this share of the usual one stands still.
+export const STILL_SHARE = 0.1;
 
 const fixed = (v) => v / 65536;
 const invalid = (f) => `${f}, so the fixture is invalid`;
@@ -61,13 +63,15 @@ export function viewOf(text) {
   return m ? fixed(Number(m[1])) : null;
 }
 
-// [Kaori-Chani] The player's own actor on each tic read, never its mirror, with whether one stood.
+// [Kaori-Chani] The player's own actor on each tic read, never its mirror, with whether one stood
+// and where what is drawn does, the mirror where there is one.
 export function pawnsOf(reads, player) {
   return reads.flatMap(({ tic, replies: [reply] }) => {
     const mine = (reply?.actors || []).filter((r) => r.player === player);
-    const pawn = mine.find((r) => !r.mirror);
+    const pawn = mine.find((r) => !r.mirror), drawn = mine.find((r) => r.mirror) ?? pawn;
     return pawn ? [{ tic, x: pawn.x, y: pawn.y, px: pawn.px, py: pawn.py, hgt: pawn.hgt,
-      v: [pawn.vx, pawn.vy, pawn.vz], mirror: mine.some((r) => r.mirror) }] : [];
+      v: [pawn.vx, pawn.vy, pawn.vz], mirror: mine.some((r) => r.mirror),
+      drawnY: drawn.y }] : [];
   });
 }
 
@@ -92,6 +96,16 @@ export function stepFigures(pawns, usual) {
     if (Math.hypot(p.px - was.x, p.py - was.y) > 0.01) f.broken++;
   }
   return f;
+}
+
+// [Kaori-Chani] The same steps as the screen has them, a mirror's where the player has one, and
+// how many of them hardly moved.
+export function drawnFigures(pawns, usual) {
+  const drawn = pawns.map((p) => ({ tic: p.tic, x: 0, y: p.drawnY, px: 0, py: p.drawnY }));
+  const { steps, uneven } = stepFigures(drawn, usual);
+  const still = drawn.filter((p, i) => i > 0 && p.tic - drawn[i - 1].tic === 1
+    && p.y - drawn[i - 1].y < usual * STILL_SHARE).length;
+  return { steps, uneven, still };
 }
 
 // [Kaori-Chani] A run's faults, and the server's usual speed: the pawn's speed there, and the
@@ -183,6 +197,9 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
     lines.push(`${watched ? "watched" : "not watched"} the pawn's steps ran `
       + `${stepText(stepFigures(run[1], usual))}, and ${stepFigures(stop[1], usual).back} back `
       + "at the stop");
+    const drawn = drawnFigures(run[1], usual);
+    lines.push(`${watched ? "watched" : "not watched"} the screen's steps ran `
+      + `${drawn.uneven}/${drawn.steps} uneven, ${drawn.still} still`);
     for (const [name, keys, scale] of [["crouched", "+crouch", 0.5], ["standing", "-crouch", 1]]) {
       await key(keys);
       await waitTics(sc, LEAD_TICS);
@@ -194,15 +211,18 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
 }
 
 // [Kaori-Chani] Legacy, whose MovePlayer sets all of it and whose buffer evens a watched player's
-// steps, is the control; both on a LAN and with the observer's link jittered.
-export const JITTER_MS = 60;
+// steps, is the control; both on a LAN and with the observer's link jittered, a little and a lot.
+// What the screen shows of a player nobody watches is reported, not judged.
+export const JITTER_MS = 60, MILD_JITTER_MS = 20;
 const seats = { players: 1, observers: 1, clientCvars: { cl_run: 0 } };
 const level3Cvars = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
 export const CONFIGS = [
   { name: "legacy", ...seats, serverCvars: LEGACY_SERVER_CVARS },
   { name: "legacyjitter", ...seats, jitter: `0,${JITTER_MS}`, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "legacymild", ...seats, jitter: `0,${MILD_JITTER_MS}`, serverCvars: LEGACY_SERVER_CVARS },
   { name: "snap3", ...seats, serverCvars: level3Cvars },
   { name: "snap3jitter", ...seats, jitter: `0,${JITTER_MS}`, serverCvars: level3Cvars },
+  { name: "snap3mild", ...seats, jitter: `0,${MILD_JITTER_MS}`, serverCvars: level3Cvars },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netpawnfollow", wad: buildPawnFollowPk3(),

@@ -1,7 +1,8 @@
 // [Kaori-Chani] netweaponframes' weapon, the holds read from its layer, and its fixture's faults.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DECORATE, WEAPON, FRAMES, MIN_HOLDS, MAX_OFF, CONFIGS, JITTER_MS, buildWeaponFramesPk3,
+import { DECORATE, WEAPON, FRAMES, MIN_HOLDS, MAX_OFF, MAX_FAR, CONFIGS, JITTER_MS,
+  buildWeaponFramesPk3,
   framesOf, holdsOf, sortHolds, sortText, meanOff,
   frameFaults } from "../scenarios/netweaponframes.mjs";
 
@@ -59,16 +60,20 @@ test("the figures count only with a sound server and a watching observer", () =>
   assert.equal(frameFaults(none, none, true).length, 2 * FRAMES.length);
 });
 
-test("holds off by MAX_OFF of a tic on average fail, and fewer pass", () => {
+test("holds off by MAX_OFF of a tic on average fail, or more than MAX_FAR by 2 or more", () => {
   const good = FRAMES.map((t) => sortHolds(Array(20).fill(t), t));
-  const off = (n) => FRAMES.map((t) => sortHolds([...Array(n).fill(t + 1),
+  const off = (n, by = 1) => FRAMES.map((t) => sortHolds([...Array(n).fill(t + by),
     ...Array(20 - n).fill(t)], t));
   assert.equal(meanOff([]), 0);
   assert.equal(meanOff(good), 0);
-  assert.equal(meanOff(off(8)), MAX_OFF);
-  assert.deepEqual(frameFaults(good, off(7), true), []);
-  assert.deepEqual(frameFaults(good, off(8), true),
-    ["the weapon's frames are off by 0.40 tics a hold"]);
+  assert.equal(meanOff(off(10)), MAX_OFF);
+  assert.deepEqual(frameFaults(good, off(9), true), []);
+  assert.deepEqual(frameFaults(good, off(10), true),
+    ["the weapon's frames are off by 0.50 tics a hold, 0 of them by 2 or more"]);
+  const far = (n) => [off(n, 2)[0], ...good.slice(1)];
+  assert.deepEqual(frameFaults(good, far(MAX_FAR), true), []);
+  assert.deepEqual(frameFaults(good, far(MAX_FAR + 1), true),
+    ["the weapon's frames are off by 0.05 tics a hold, 2 of them by 2 or more"]);
 });
 
 test("legacy and level 3, each with the observer's link clean and jittered", () => {
