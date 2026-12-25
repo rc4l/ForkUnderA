@@ -150,6 +150,7 @@
 #include "features/mapinfo-mapthings/computation/mapthings_compute.h"   // [Doruk-Aksoy] a DoomEdNums entry's noskillflags
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"   // [Doruk-Aksoy] FUA_EFFECT records, their stand-ins and their draws
+#include "features/teleport-dests/teleportdests.h"	// [Doruk-Aksoy] the level's teleport exits
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef, the index
 #include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] NoteNewBody
 #include <cstring>
@@ -5744,6 +5745,8 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	AActor *actor;
 	
 	actor = static_cast<AActor *>(const_cast<PClass *>(type)->CreateNew ());
+	// [Doruk-Aksoy] features/teleport-dests: a new exit.
+	zx::teleportdests::NoteChanged( actor );
 
 	// Set default dialogue
 	actor->SetExt(&ZxActorExt::ConversationRoot, GetConversation(actor->GetClass()->TypeName));
@@ -6240,6 +6243,9 @@ void AActor::Destroy ()
 	// [Doruk-Aksoy] features/effects: a stand-in destroyed by the record it runs ends that record and stays.
 	if (zx::effects::DestroyStandIn( this ))
 		return;
+
+	// [Doruk-Aksoy] features/teleport-dests: an exit gone.
+	zx::teleportdests::NoteChanged( this );
 
 	// [MGOOOOOO] features/hitboxviz: an actor spawned this same tic leaves its box for the tic's frames, while it still stands where it went.
 	zx::hitboxviz::NoteDestroyed( this );
