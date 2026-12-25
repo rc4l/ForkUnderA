@@ -205,7 +205,8 @@ SetActorProperty( orb, APROP_Alpha, 0.5 );
 <li><strong><code>fua_LastSpawned( [i] )</code></strong> gives the reference of an actor the script's last spawning call made, for calls
 that return something else or nothing: <code>SpawnProjectile</code>, <code>Thing_Projectile</code> and its kin, <code>LineAttack</code>'s puff,
 <code>fua_SpawnIntercept</code>, and every function above. <code>i</code> counts from 0, the last one by default; <code>fua_LastSpawnedCount()</code>
-says how many there were, up to 64. A spawn that is gone reads 0.</li>
+says how many there were, up to 64. A missile that bursts as it spawns is still there to change until its death
+states end. A spawn that is gone reads 0.</li>
 <li>The list is the script's own. It lasts across a <code>Delay</code>, is kept in saves, and the script's next spawning call
 starts a new one, even when that call spawns nothing.</li>
 <li><strong>Online,</strong> an effect the server spawns is sent to clients as an event, and clients make their own copy. Taking its

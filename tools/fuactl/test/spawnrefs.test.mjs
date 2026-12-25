@@ -12,6 +12,7 @@ const good = {
   s3: `s3 ${refOf(20)} 1 1 ${refOf(21)} 1 1 ${refOf(22)} 1 1`,
   s4: `s4 ${M[2]} 3 ${M[0]} ${M[1]} ${M[2]} 0 ${M[2]}`,
   s5: `s5 1 ${K} 1 1 0 0 0`,
+  s6: `s6 ${refOf(50)} 1 0 1 0 0`,
 };
 const s1With = (i, values) => ({ ...good, s1: `s1 ${FORM_NAMES.map((_, k) => (k === i ? values : `${form(k)} 1 ${form(k)} 1`)).join(" ")}` });
 
@@ -30,6 +31,9 @@ test("the run passes with every step's answer and names each wrong one", () => {
   assert.match(judgeSpawnRefs({ ...good, s5: `s5 1 ${K} 1 1 0 1 ${K}` }).join(), /at no spot gave 0 and left a count of 1/);
   assert.match(judgeSpawnRefs({ ...good, s1: `Spawn: a TID at or below -1073741824 is an actor reference in FUA, so it was not given.\n${good.s1}` }).join(), /step s1 printed a refusal/);
   assert.match(judgeSpawnRefs({ ...good, s5: "" }).join(), /script s5 logged nothing/);
+  assert.match(judgeSpawnRefs({ ...good, s6: "s6 0 0 0 0 0 0" }).join(), /burst in a wall fua_LastSpawned gave 0/);
+  assert.match(judgeSpawnRefs({ ...good, s6: `s6 ${refOf(50)} 1 655360 1 0 0` }).join(), /speed 655360/);
+  assert.match(judgeSpawnRefs({ ...good, s6: `s6 ${refOf(50)} 1 0 1 0 1` }).join(), /a horizon line removed fua_LastSpawned gave 0 and a count of 1/);
 });
 
 test("the scripts call the new functions with FUA_NEWREF and the pk3 holds its map", () => {
