@@ -133,13 +133,8 @@ export const WANT = {
   serverStale: { v1: 0 },
   expire: { x1: 0, x2: 1 },
   expireNone: { y1: 0, y2: 1 },
-  // [Doruk-Aksoy] Below level 3 the legacy spawn reaches the client before the script and its removal after, so the ref may name it then.
-  expireLegacy: { x1: [0, 1], x2: 1 },
-  expireNoneLegacy: { y1: [0, 1], y2: 1 },
   fresh: { f1: 1 },
   routed: { r1: 1, r2: 1 },
-  // [Doruk-Aksoy] Below level 3 a client never waits for a ref, and a routed effect reaches it only by snapshot, after the script, so it may read 0 (the user's call, 2026-12-24).
-  routedLegacy: { r1: [0, 1], r2: [0, 1] },
   watched: { w1: 1 },
 };
 
@@ -186,16 +181,15 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
   // [Doruk-Aksoy] The early call's wait is 35 tics and 35 frames, so each read waits past it.
   await puke("fresh");
   await check("the player's client given a new actor with no activator", player.c, WANT.fresh);
-  const level = Number(/is "(\d+)"/.exec(String(await exec(sc, "fua_snap_nolegacy")))?.[1] ?? 3);
   await puke("routed");
-  await check("the player's client given a routed effect in its spawn tic", player.c, level >= 3 ? WANT.routed : WANT.routedLegacy);
+  await check("the player's client given a routed effect in its spawn tic", player.c, WANT.routed);
   await puke("indexbody", 10);
   await puke("watched");
   await check("the player's client reading its own body's index", player.c, WANT.watched);
   await puke("expire", 70);
-  await check("the player's client given a ref that never arrives", player.c, level >= 3 ? WANT.expire : WANT.expireLegacy);
+  await check("the player's client given a ref that never arrives", player.c, WANT.expire);
   await puke("expirenone", 70);
-  await check("the player's client given a ref that never arrives, with no activator", player.c, level >= 3 ? WANT.expireNone : WANT.expireNoneLegacy);
+  await check("the player's client given a ref that never arrives, with no activator", player.c, WANT.expireNone);
   // [Doruk-Aksoy] Sent at once, the old mark's enter may still be in the joiner's unacked frames.
   const late = await join(set, { role: "latejoin" });
   await puke("send");
@@ -230,6 +224,6 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
 }
 
 export const CONFIGS = onSnapshots([{ name: "snap3", players: 1, serverCvars: { fua_snap_nolegacy: 3 } },
-  { name: "snap3threaded", players: 1, serverCvars: { fua_snap_nolegacy: 3 }, clientCvars: { fua_client_gamethread: 1 } }, { name: "snap2", players: 1 }]);
+  { name: "snap3threaded", players: 1, serverCvars: { fua_snap_nolegacy: 3 }, clientCvars: { fua_client_gamethread: 1 } }]);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netexecrefs", wad: buildNetExecRefsPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

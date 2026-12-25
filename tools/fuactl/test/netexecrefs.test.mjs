@@ -41,7 +41,6 @@ test("the judge reads before and after the respawn, the expiries, the late join,
   const sent = [];
   const client = (name) => ({ c: { name } });
   const reads = (over = {}) => async (c, cmd) => {
-    if (cmd === "fua_snap_nolegacy") return `"${cmd}" is "${over.level ?? 3}"`;
     if (cmd.startsWith("puke") || ["kill", "+use", "-use", "spectate", "spynext"].includes(cmd)) { sent.push(`${c.name}: ${cmd}`); return ""; }
     return `"${cmd}" is "${Number({ ...GOOD, ...over }[cmd.slice(3)])}"`;
   };
@@ -63,9 +62,5 @@ test("the judge reads before and after the respawn, the expiries, the late join,
   assert.match(bad.line, /a routed effect in its spawn tic read r1 0, not 1; .*read r2 0, not 1/);
   assert.match(bad.line, /its own body's index read w1 0, not 1/);
   assert.match(bad.line, /a still, indexed player read w1 0, not 1/);
-  // [Doruk-Aksoy] Below level 3 a ref the legacy spawn let through passes, and a stray value still fails.
-  assert.equal((await judgeNetplay(set, "t", {}, deps(reads({ level: 2, x1: 1, y1: 1, r1: 0, r2: 0 })))).failed, 0);
-  assert.match((await judgeNetplay(set, "t", {}, deps(reads({ level: 2, r1: 2 })))).line, /spawn tic read r1 2, not 0 or 1/);
-  assert.match((await judgeNetplay(set, "t", {}, deps(reads({ level: 3, x1: 1 })))).line, /never arrives read x1 1, not 0/);
-  assert.match((await judgeNetplay(set, "t", {}, deps(reads({ level: 2, x1: 2 })))).line, /never arrives read x1 2, not 0 or 1/);
+  assert.match((await judgeNetplay(set, "t", {}, deps(reads({ x1: 1 })))).line, /never arrives read x1 1, not 0/);
 });

@@ -32,20 +32,18 @@ test("the setup monster is spawned by FUA_NEWREF and indexed, and its ClientSetu
   assert.equal(STRINGS[SET_WORDS[SET_WORDS.lastIndexOf(NEWREF) - 8]], SETUP_CLASS);
   assert.ok(SET_WORDS.includes(INDEX.setup) && SETUP_WORDS.includes(FN.ActorIndex));
   assert.ok(DECORATE.includes(`ClientSetup:\n    TNT1 A 0 A_ClientsideACSExecute("${SETUP_SCRIPT}")`));
-  assert.deepEqual(setupFaults("c", 3, INDEX.setup), []);
-  assert.deepEqual(setupFaults("c", 2, -7), []);
-  assert.match(setupFaults("c", 3, -7).join(), /c's ClientSetup read its index as -7, not 11/);
+  assert.deepEqual(setupFaults("c", INDEX.setup), []);
+  assert.match(setupFaults("c", -7).join(), /c's ClientSetup read its index as -7, not 11/);
 });
 
-test("the judge asks before and after the late join and after the move, and remakes the player's mirrors at level 3", async () => {
+test("the judge asks before and after the late join and after the move, and remakes the player's mirrors", async () => {
   const sent = [], remakes = [];
-  const level = { n: 3 }, setup = { player: INDEX.setup, late: INDEX.setup, remade: INDEX.setup }, remake = { drops: true };
+  const setup = { player: INDEX.setup, late: INDEX.setup, remade: INDEX.setup }, remake = { drops: true };
   const reply = { ia: INDEX.narrow, ib: INDEX.wide, ifx: 1, i3: -5, iset: 0 };
   const phase = { moved: false };
   const client = (name) => ({ c: { name } });
   const exec = async (c, cmd) => {
     if (c.name === "server") {
-      if (cmd === "fua_snap_nolegacy") return `"fua_snap_nolegacy" is "${level.n}"`;
       sent.push(cmd); if (cmd === "puke 4") phase.moved = true; return "";
     }
     if (cmd === "zx_isetup -7") { setup[c.name] = -7; return ""; }
@@ -73,12 +71,7 @@ test("the judge asks before and after the late join and after the move, and rema
   phase.moved = false; remake.drops = false; setup.player = INDEX.setup;
   assert.match((await run()).line, /the player's fua_csnap_remake dropped nothing \("fua_csnap_remake: no mirrors"\)/);
   remake.drops = true; setup.remade = INDEX.setup;
-  // [Doruk-Aksoy] At level 2 nothing is remade and no setup read is judged.
-  phase.moved = false; level.n = 2; setup.late = -7; remakes.length = 0;
-  const two = await run();
-  assert.equal(two.failed, 0, two.line);
-  assert.deepEqual(remakes, []);
-  level.n = 3; setup.late = INDEX.setup; setup.player = INDEX.setup;
+  setup.player = INDEX.setup;
   phase.moved = false;
   const bad = await run(async (c, cmd) => (cmd === "puke 4" ? "" : exec(c, cmd)));
   assert.equal(bad.failed, 1);

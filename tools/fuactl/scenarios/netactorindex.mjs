@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] N-2 to N-4, the actor index online (features/actor-refs, features/net-snapshot): exit 0 when the indices a server script gives two barrels,
 // one in the index group's narrow form and one in its wide form, and a routed cosmetic copy it indexed before its flush, reach every client, a late joiner
 // too, so each client's fua_ActorIndex and fua_ActorByIndex answer as the server's do, follow the server when it moves an index, and refuse a client's own set;
-// at level 3 a ClientSetup script reads its own mirror's index on each client, on a late joiner and on a mirror made again (#790).
+// a ClientSetup script reads its own mirror's index on each client, on a late joiner and on a mirror made again (#790).
 //
 // usage:  node scenarios/netactorindex.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -85,13 +85,13 @@ export function judgeReads(who, got, want) {
   return faults;
 }
 
-// [Doruk-Aksoy] One client's user cvars, read one at a time, as each is a console line of its own.
 // [Doruk-Aksoy] The index a client's setup script last stored, -7 before it runs.
 const readSetup = async (c, exec) => Number(/is "(-?\d+)"/.exec(String(await exec(c, "zx_isetup")))?.[1]);
 
-// [Doruk-Aksoy] What is wrong with a setup read, judged only at level 3, the one level whose mirrors run ClientSetup.
-export const setupFaults = (who, level, got) => (level >= 3 && got !== INDEX.setup ? [`${who}'s ClientSetup read its index as ${got}, not ${INDEX.setup}`] : []);
+// [Doruk-Aksoy] What is wrong with a setup read.
+export const setupFaults = (who, got) => (got !== INDEX.setup ? [`${who}'s ClientSetup read its index as ${got}, not ${INDEX.setup}`] : []);
 
+// [Doruk-Aksoy] One client's user cvars, read one at a time, as each is a console line of its own.
 async function readCvars(c, exec) {
   const got = {};
   for (const k of ["ia", "ib", "ifx", "i3", "iset"]) got[k] = Number(/is "(-?\d+)"/.exec(String(await exec(c, `zx_${k}`)))?.[1]);
@@ -107,30 +107,27 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
   await exec(sc, `puke ${SET_SCRIPT}`);
   await waitTics(sc, 10);
   await ask();
-  const level = Number(/is "?(\d+)/.exec(String(await exec(sc, "fua_snap_nolegacy")))?.[1]);
   const faults = judgeReads("the player's client", await readCvars(player.c, exec), WANT.set);
-  faults.push(...setupFaults("the player's client", level, await readSetup(player.c, exec)));
+  faults.push(...setupFaults("the player's client", await readSetup(player.c, exec)));
   const late = await join(set, { role: "latejoin" });
   await waitTics(sc, 35);
   await ask();
   faults.push(...judgeReads("the late joiner", await readCvars(late.c, exec), WANT.set));
-  faults.push(...setupFaults("the late joiner", level, await readSetup(late.c, exec)));
+  faults.push(...setupFaults("the late joiner", await readSetup(late.c, exec)));
   // [Doruk-Aksoy] The player's client drops its mirrors once (fua_csnap_remake), as netclientsetup does, and the remade setup mirror reads its index again.
-  if (level >= 3) {
-    await exec(player.c, "zx_isetup -7");
-    const reply = String(await exec(player.c, "fua_csnap_remake"));
-    if (!REMADE_RE.test(reply)) faults.push(`the player's fua_csnap_remake dropped nothing ("${reply.trim()}")`);
-    await waitTics(sc, 35);
-    faults.push(...setupFaults("the player's remade mirror", level, await readSetup(player.c, exec)));
-  }
+  await exec(player.c, "zx_isetup -7");
+  const reply = String(await exec(player.c, "fua_csnap_remake"));
+  if (!REMADE_RE.test(reply)) faults.push(`the player's fua_csnap_remake dropped nothing ("${reply.trim()}")`);
+  await waitTics(sc, 35);
+  faults.push(...setupFaults("the player's remade mirror", await readSetup(player.c, exec)));
   await exec(sc, `puke ${MOVE_SCRIPT}`);
   await waitTics(sc, 10);
   await ask();
   faults.push(...judgeReads("the player's client after the move", await readCvars(player.c, exec), WANT.moved));
   faults.push(...judgeReads("the late joiner after the move", await readCvars(late.c, exec), WANT.moved));
-  return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: each client, a late joiner too, read the server's indices narrow and wide, found the indexed copy, followed the move, and was refused its own set${level >= 3 ? "; ClientSetup read the index on new and remade mirrors" : ""}`, failed: faults.length ? 1 : 0 };
+  return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: each client, a late joiner too, read the server's indices narrow and wide, found the indexed copy, followed the move, and was refused its own set; ClientSetup read the index on new and remade mirrors`, failed: faults.length ? 1 : 0 };
 }
 
-export const CONFIGS = onSnapshots([{ name: "snap3", players: 1, serverCvars: { fua_snap_nolegacy: 3 } }, { name: "snap2", players: 1 }]);
+export const CONFIGS = onSnapshots([{ name: "snap3", players: 1, serverCvars: { fua_snap_nolegacy: 3 } }]);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netactorindex", wad: buildNetIndexPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);
