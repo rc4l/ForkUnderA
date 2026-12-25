@@ -1701,6 +1701,23 @@ static int PatchThing (int thingy)
 			DEH_ChangeMBF21Flags(info, zx::mbf21::DEH21F_ALLFLAGS, false);
 			DEH_ChangeMBF21Flags(info, value & zx::mbf21::DEH21F_ALLFLAGS, true);
 		}
+		// [Doruk-Aksoy] Any DECORATE flag by its name, added to what the other lines set, so a patch can keep a mod's debris off the net.
+		else if (linelen == 8 && stricmp (Line1, "FUA Bits") == 0)
+		{
+			for (const zx::mbf21::DehFlagName &flag : zx::mbf21::ComputeDehFlagNames(Line2))
+			{
+				FFlagDef *fd = (type == NULL) ? NULL : flag.group.empty() ? FindFlag(type, flag.name.c_str(), NULL)
+					: FindFlag(type, flag.group.c_str(), flag.name.c_str());
+				if (type != NULL && flag.set && stricmp(flag.name.c_str(), "FUA_EFFECT") == 0)
+					SetFuaEffect(info);
+				else if (fd == NULL)
+					Printf("Thing %d: \"%s\" is an unknown flag\n", thingy, flag.name.c_str());
+				else if (fd->structoffset == -1)
+					HandleDeprecatedFlags(info, type->ActorInfo, flag.set, fd->flagbit);
+				else
+					ModActorFlag(info, fd, flag.set);
+			}
+		}
 		// [rc4l] MBF21 "Fast speed": the actor's speed while fast-monsters is on. Stored as a class
 		// meta value, and given the same small-integer <<FRACBITS treatment the Speed field gets.
 		else if (linelen == 10 && stricmp (Line1, "Fast speed") == 0)

@@ -29,6 +29,18 @@ NOBLOCKMONST, FORCERADIUSDMG, DONTHARMCLASS, no rocket trail), and `A_RemoveFlag
 translation they name. A server sends the changed translation; the dropped rocket trail is not sent, since no
 command carries an actor's effects.
 
+## Our flags in a DeHackEd patch ("FUA Bits")
+
+`FUA Bits = CLIENTSIDEONLY + FUA_EFFECT` on a thing sets DECORATE flags by name, on top of what the thing's other lines
+set, so a patch loaded beside a mod can take its debris off the net without a DECORATE class.
+
+- Names are parted as "Bits" parts its own (spaces, `+`, `,`, `|`); a leading `-` clears one, and `Class.FLAG` names a
+  flag of that class. They apply left to right.
+- `FUA_EFFECT` is the DECORATE combo (`features/effects`), so a falling effect takes `-NOGRAVITY` after it.
+- An unknown name prints a warning and the rest of the line still applies. Other ports skip the line.
+- `computation/dehthing_compute`'s `ComputeDehFlagNames` parses it; `d_dehacked.cpp` `PatchThing` applies it. Scenario:
+  `fuabits`.
+
 ## DeHackEd fixes from UZDoom
 
 - **MBF21 bits:**
@@ -275,7 +287,7 @@ infighting setting. Saves before 4560 are converted when loaded.
 
 - `d_dehacked.cpp`:
   - `DEH_ChangeMBF21Flags` and `DEH_CheckMBF21Flags` (BOSS, HIGHERMPROB).
-  - `PatchThing` ("MBF21 Bits", "Dropped item", "Blood color", sound fields, missile flags).
+  - `PatchThing` ("MBF21 Bits", "FUA Bits", "Dropped item", "Blood color", sound fields, missile flags).
   - The MBF21 codepointer table.
   - `SetDehParams` (`DehSoundNumber`, `A_Spawn`).
   - `PatchCodePtrs` and `LoadDehSupp` (`A_CPosAttackDehacked`, and RETARGETAFTERSLAM as InfoNames is read).
