@@ -351,11 +351,11 @@ int DInterpolation::AddRef()
 //
 //==========================================================================
 
-// [Doruk-Aksoy] Adapted from uzdoom@cf2ee1eb3f31178095e5483ce28a9364cb8c2312: a client keeps one no thinker holds until UpdateInterpolations retires it, so a move's last tic is still drawn between tics.
-int DInterpolation::DelRef()
+// [Doruk-Aksoy] Adapted from uzdoom@cf2ee1eb3f31178095e5483ce28a9364cb8c2312: a client keeps one no thinker holds until UpdateInterpolations retires it, so a move's last tic is still drawn between tics, unless force says it jumped.
+int DInterpolation::DelRef(bool force)
 {
 	if (refcount > 0) --refcount;
-	if (zx::interpolation::ComputeRetiresOnRelease(refcount, zx::net::IsServer()) && !(ObjectFlags & OF_EuthanizeMe))
+	if (zx::interpolation::ComputeRetiresOnRelease(refcount, zx::net::IsServer(), force) && !(ObjectFlags & OF_EuthanizeMe))
 	{
 		Destroy();
 	}

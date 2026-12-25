@@ -48,6 +48,12 @@ Class ElitePet
     Owner
 }
 </code></pre>
+<blockquote>
+<p><strong>Warning: never store an actor reference or a handle in a synced key.</strong> It names an actor only on the
+machine that made it. On a client the same number names nothing, or <strong>a different actor</strong>. Single player
+hides the mistake, since there is only one machine. Store <code>fua_RefNetID( ref )</code> instead:
+<a href="#naming-an-actor">Naming another actor</a>.</p>
+</blockquote>
 <p>The calls stay the same: <code>fua_SetActorData</code>, <code>fua_GetActorData</code>, <code>fua_HasActorData</code> and
 <code>fua_ClearActorData</code>, in ACS and DECORATE.</p>
 <ul>
@@ -80,6 +86,34 @@ copy made after the server set them.</li>
 connection with everything else on the map.</li>
 <li><strong>A change and a <code>CLIENTSIDE</code> script arrive in no fixed order.</strong> A script started just after the
 server sets a key can run on a client before the key is there. Let it wait for the key, as below.</li>
+</ul>
+<h3 id="naming-an-actor">Naming another actor</h3>
+<p>For a key that says which actor, such as a pet's owner, the server stores the actor's
+<a href="../acs/Actor_handles.html#references-across-machines">net reference</a> and each client turns it back into a
+reference of its own:</p>
+<pre><code class="language-bcs">// On the server.
+script "LinkPet" ( int pet, int owner ) {
+   fua_SetActorData( fua_GetActorHandle( pet ), "Owner", fua_RefNetID( fua_GetActorHandle( owner ) ) );
+}
+
+// On each client, run by the pet.
+script "PetLook" ( void ) clientside {
+   int pet = fua_GetActorHandle( 0 );
+   while ( fua_HandleValid( pet ) ) {
+      int owner = fua_NetIDRef( fua_GetActorData( pet, "Owner" ) );
+      if ( owner != 0 ) {
+         // draw the link from the pet to its owner here
+      }
+      Delay( 1 );
+   }
+}
+</code></pre>
+<ul>
+<li><strong>Look it up each time and allow for 0.</strong> <code>fua_NetIDRef</code> gives 0 while the key is unset, while this
+client doesn't have the owner yet, and once the owner is gone.</li>
+<li><strong>For a player, store the player's number,</strong> <code>PlayerNumber()</code>. A net reference names the player's
+body, so it's lost when they respawn.</li>
+<li><strong>A TID the server gave is safe to store,</strong> as it is the same on every machine.</li>
 </ul>
 <h3 id="which-actors">Which actors</h3>
 <ul>
@@ -147,6 +181,7 @@ script "TraitLook" ( void ) clientside {
 <ul>
 <li><strong>Sync what the server decides and every client needs:</strong> a rolled trait, an owner, a seed, a phase. A
 value only the server reads costs a send for nothing.</li>
+<li><strong>Store <code>fua_RefNetID( ref )</code>, never the reference itself,</strong> to name an actor.</li>
 <li><strong>Zeros are cheap.</strong> A key set to 0 takes one bit, any other value 4 bytes, sent once and again when it
 changes, to each client that has the actor.</li>
 <li><strong>Not for a value that changes every tic.</strong></li>
@@ -154,6 +189,7 @@ changes, to each client that has the actor.</li>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="../acs/Actor_data.html">Actor data in ACS</a> and <a href="../decorate/Actor_data.html">in DECORATE</a></li>
+<li><a href="../acs/Actor_handles.html#references-across-machines">References across machines</a></li>
 <li><a href="../decorate/ClientSetup.html">ClientSetup</a> — what each client's copy runs once as it is made</li>
 </ul>
 <h2 id="implementation-notes">Implementation notes</h2>
@@ -162,7 +198,7 @@ changes, to each client that has the actor.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../lumps/FUAHEADR.html"><span>Previous</span>FUAHEADR</a><a class="pn next" href="../lumps/MAPINFO.html"><span>Next</span>MAPINFO</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/FUASYNC.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#who-owns-a-key">Who owns a key</a></li><li class="l3"><a href="#what-a-client-reads">What a client reads, and when</a></li><li class="l3"><a href="#which-actors">Which actors</a></li><li class="l3"><a href="#network-flags">Classes with network flags</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#see-also">See also</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#who-owns-a-key">Who owns a key</a></li><li class="l3"><a href="#what-a-client-reads">What a client reads, and when</a></li><li class="l3"><a href="#naming-an-actor">Naming another actor</a></li><li class="l3"><a href="#which-actors">Which actors</a></li><li class="l3"><a href="#network-flags">Classes with network flags</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#see-also">See also</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

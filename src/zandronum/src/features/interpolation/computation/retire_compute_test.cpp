@@ -24,9 +24,16 @@ TEST(InterpolationRetire, AReleasedOneGoesOnceATicMovesNothing)
 	EXPECT_TRUE(ComputeRetiresAtTic(-1, false));
 }
 
-TEST(InterpolationRetire, OnlyAServerRetiresOnRelease)
+TEST(InterpolationRetire, AServerRetiresOnRelease)
 {
-	EXPECT_TRUE(ComputeRetiresOnRelease(0, true));
-	EXPECT_FALSE(ComputeRetiresOnRelease(0, false));
-	EXPECT_FALSE(ComputeRetiresOnRelease(1, true));
+	EXPECT_TRUE(ComputeRetiresOnRelease(0, true, false));
+	EXPECT_FALSE(ComputeRetiresOnRelease(0, false, false));
+	EXPECT_FALSE(ComputeRetiresOnRelease(1, true, false));
+}
+
+// [Doruk-Aksoy] NT2F MAP34's fan: ceilings that jump 120 units in a tic were drawn flying between their ends.
+TEST(InterpolationRetire, AnInstantMoverRetiresItsOwnButNeverOneAnotherHolds)
+{
+	EXPECT_TRUE(ComputeRetiresOnRelease(0, false, true));
+	EXPECT_FALSE(ComputeRetiresOnRelease(1, false, true));
 }

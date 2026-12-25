@@ -98,7 +98,8 @@ nothing spawns: an item is a whole actor in the inventory list.</li>
 </code></pre>
 <h2 id="online">Online</h2>
 <p>Each machine keeps its own values and nothing is sent, but for the keys a
-<a href="../lumps/FUASYNC.html"><code>FUASYNC</code></a> lump names, whose server values reach every client's copy. Reads run everywhere and read the machine's own store.
+<a href="../lumps/FUASYNC.html"><code>FUASYNC</code></a> lump names, whose server values reach every client's copy. To name an actor in such a key, store ACS's
+<code>fua_RefNetID( ref )</code>, never the reference: <a href="../lumps/FUASYNC.html#naming-an-actor">Naming another actor</a>. Reads run everywhere and read the machine's own store.
 Writes run where the inventory methods run: a monster's or other server actor's state writes on the server alone,
 so a client reads the fallback, as it never holds an item the server gave; a <code>+CLIENTSIDEONLY</code> actor writes on
 its client; a player's weapon states write on the server and on every client, as each runs that weapon. Keep what a

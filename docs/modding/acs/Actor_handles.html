@@ -322,6 +322,9 @@ generation that tells this occupant of the ID from a later one. Treat the number
 as net IDs grow, so pass it on whole and never take bits out of it. <strong><code>fua_NetIDRef( netref )</code></strong>
 turns one back into this machine&#39;s reference, 0 once that occupant is gone, never another actor that took its ID.
 It also takes a bare <code>GetNetID</code> number, which has no generation to check. Neither touches the activator.</li>
+<li><strong>A reference sent any other way must go as its net reference,</strong> such as in a
+<a href="../lumps/FUASYNC.html#naming-an-actor"><code>FUASYNC</code></a> key or a plain script argument. Sent as it is, it names nothing
+on the other machine, or a different actor.</li>
 <li>A reference to a player&#39;s body stays with that body: after a respawn it names the corpse, or 0, on every machine,
 never the new body. Take a fresh <code>ActivatorRef()</code>, or use <code>PlayerNumber()</code>, for the player.</li>
 </ul>

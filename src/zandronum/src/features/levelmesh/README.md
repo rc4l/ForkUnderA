@@ -68,9 +68,11 @@ its texture's v follows, named by the record's `user.y`. A non-reflective flat l
 translucent piece sorts and layers where it is drawn (`ComputeLiftedSortSpan`). A wall a moved sector baked lifts while its four plane heights keep their order
 (`ComputeWallLiftOrder`), on level planes, with no height transfer, 3D floor, fog boundary, flood, band or
 two-sided middle (`SegMayLift`, `LiftSeg`); anything else bakes again. Seam splits between a wall's ends move in
-proportion, so a wall that stops is baked once more a quarter second later (`SettleLiftedWalls`).
+proportion, so a wall that stops is baked once more a quarter second later (`SettleLiftedWalls`). A lift whose
+wall's edges stay hidden moves only its texture. A glow or colour gradient is measured from the wall's planes,
+so a piece with one waits on them (`ComputeBoundPlanes`).
 `fua_mesh_liftflats 0`, `fua_mesh_liftwalls 0` and `fua_mesh_settle 0` give the old costs and the lift itself for
-an A/B. Scenarios `manymovers`, `manymovers3d` and `manymoversslopes`. A wall between two moved sectors lifts once a pass
+an A/B. Scenarios `manymovers`, `manymovers3d`, `manymoversslopes`, `shaftlifts` and `unseenlifts`. A wall between two moved sectors lifts once a pass
 (`ComputeLiftedInPass`).
 
 GL's missing-texture fills (`fakeplanes.cpp`) hang on the walls that leave a gap. Those are kept in scan order
