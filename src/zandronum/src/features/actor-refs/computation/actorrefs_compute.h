@@ -50,6 +50,22 @@ int32_t ComputeSpawnResult(int32_t count, int32_t newtid, int32_t lastRef);
 // [Doruk-Aksoy] The slot fua_LastSpawned(i) reads in a list of `count`: below 0 the last, -1 past the list.
 int ComputeLastSpawnedSlot(int count, int i);
 
+// [Doruk-Aksoy] The pointers fua_SetPointer sets, AAPTR_TARGET, AAPTR_MASTER and AAPTR_TRACER by number.
+constexpr int kPointerTarget = 0x2;
+constexpr int kPointerMaster = 0x4;
+constexpr int kPointerTracer = 0x8;
+
+// [Doruk-Aksoy] What fua_SetPointer does: whether it runs, whether the pointer is cleared, and whether the actor first joins its new master's side.
+struct PointerChange
+{
+	bool runs;
+	bool clears;
+	bool joins;
+};
+
+// [Doruk-Aksoy] No target or the actor itself clears the pointer, and a monster given a player as its master turns friendly to that player, as APROP_MasterTID does.
+PointerChange ComputePointerChange(int pointer, bool hasActor, bool hasTarget, bool isSelf, bool isMonster, bool targetIsPlayer);
+
 // [Doruk-Aksoy] Whether an actor answers a TID argument: a reference only its own actor, a TID every actor carrying it.
 bool ComputeTidMatches(int tid, int actorTid, bool isNamedActor);
 

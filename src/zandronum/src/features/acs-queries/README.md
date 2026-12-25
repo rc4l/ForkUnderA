@@ -15,6 +15,8 @@ ACS actor queries: actors found in the blockmap or by class, filtered, sorted an
   `ComputeQueryFilterOrder`'s order; `FQ_FLAG` looks its flag up once per class it meets. Results are
   sorted by `ComputeQuerySort` (stable, capped at 1024) before any actor is given a handle; the count
   before the cut is the query's `total`, read by `fua_FoundTotal`.
+- `FQ_DATA` (19) and `FQ_HASDATA` (20) read the actor data of `features/acs-handles`, the key saved as a name like a class's.
+  `FQ_DATA` needs its value (`ComputeFilterNeeds`), and an unset key never matches one, 0 included.
 - The range runs to each actor's origin. Shape filters change it (`ComputeQueryShape`): `FQ_2D` drops
   height, `FQ_EDGES` measures to the box, and `FQ_CENTRE` (17) to the actor's middle, `z + height / 2` with
   the fixed-point halving's lost bit, tested with `A_RadiusGive`'s own squared sums
@@ -47,6 +49,8 @@ ACS actor queries: actors found in the blockmap or by class, filtered, sorted an
   inventory out and finding a `NOBLOCKMAP` puff, a result whose actor went, 16 queries and one warning,
   another script's and a freed id, and a script waiting mid-loop across a savegame, with the id counter
   surviving a new game and the load. It fails with `ReadIds` taken out.
+- `fuactl scenarios reftools`, `netreftools`: `FQ_DATA` and `FQ_HASDATA`, on a client finding its own copies once, the server's
+  value of a `FUASYNC` key, and none of its other data.
 - `fuactl scenarios netacsqueries`: the blockmap and class queries, the cap and a held query as CLIENTSIDE
   copies on the player's client, an observer and a late joiner, then on the server, each in its own world
   with its own ids; `FQ_PLAYER` finds every player in the game. It runs on the snapshot netcode at

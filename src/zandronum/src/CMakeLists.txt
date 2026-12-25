@@ -1675,6 +1675,7 @@ add_executable( zdoom WIN32
 	features/actor-refs/actorrefs.cpp
 	features/actor-refs/actorindex.cpp
 	features/actor-refs/netrefs.cpp
+	features/actor-refs/tidreport.cpp
 	features/acs-fields/acsfields.cpp
 	features/acs-player-fields/playerfields.cpp
 	features/acs-queries/acsqueries.cpp
