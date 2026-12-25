@@ -80,7 +80,8 @@ warns once a map; an existing key can still be changed. Keys ignore case.</li>
 them. They come back with a savegame and with a hub map the player returns to.</li>
 <li><strong>Each machine keeps its own,</strong> as with handles: a server's values don't reach clients, and a
 <code>CLIENTSIDE</code> script's stay on its client. A key a <a href="../lumps/FUASYNC.html"><code>FUASYNC</code></a>
-lump names is the exception: the server's value reaches every client's copy, a late joiner's too.</li>
+lump names is the exception: the server's value reaches every client's copy, a late joiner's too. To name an actor in such a key, store
+<code>fua_RefNetID( ref )</code>, never the reference: <a href="../lumps/FUASYNC.html#naming-an-actor">Naming another actor</a>.</li>
 </ul>
 <h2 id="examples">Examples</h2>
 <p>Each example is a whole library: compile it with zt-bcc, add it to <code>LOADACS</code> and run its scripts with

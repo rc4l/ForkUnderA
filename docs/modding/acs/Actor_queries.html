@@ -206,7 +206,8 @@ An unknown class or flag matches nothing either, except <code>FQ_NOTCLASS</code>
 <li><strong><code>FQ_DATA</code> finds a group with no shared TID.</strong> Give each effect
 <code>fua_SetActorData( fx, "owner", ActivatorRef() )</code>, and <code>FQ_DATA, "owner", ActivatorRef()</code> finds every one that
 player owns. Actor data is each machine's own, so a client's query sees only what that client's scripts set, and the server's values of keys a
-<a href="../lumps/FUASYNC.html"><code>FUASYNC</code></a> lump names.</li>
+<a href="../lumps/FUASYNC.html"><code>FUASYNC</code></a> lump names. In a synced key store <code>fua_RefNetID( ref )</code>, which is the
+same number on every machine, and search for that.</li>
 <li><strong>Results</strong> are kept as handles until the query runs again or is freed, and read at the script's own
 pace, across <code>Delay</code>s too. Their order is the blockmap's (the map's actor list for
 <code>fua_FindActorsOfClass</code>), or distance from the centre with ties in that order: the same world gives
