@@ -210,6 +210,10 @@ namespace zx { namespace dynlights {
 // [Doruk-Aksoy] Frees the light nodes relinks kept for reuse, once the level is gone and no light holds one.
 void FreeLightNodePool();
 
+// [Doruk-Aksoy] Called with what a light's node links to as it joins or leaves that list; features/gamecopy installs its note here.
+typedef void (*LightLinkListener)(const void *target);
+void SetLightLinkListener(LightLinkListener listener);
+
 } }
 
 // [AK] Override r_lights_size in the same way as r_fogmode.

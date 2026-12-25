@@ -106,7 +106,7 @@ never reads what that tic is changing.
 - Three things are kept from fill to fill and read again only where they changed, which `fua_copy_prescan_check` holds
   to the live game after every fill (`CheckKept`, `CheckSeen`; scenario `copykept`):
   - Each subsector's light list (`lights.cpp`, `computation/lightlists_compute`). `a_dynlight.cpp` calls
-    `NoteLightLinked` where a light's node joins or leaves a list. The tic's end reads the lists noted into runs of
+    its `LightLinkListener`, here `NoteLightLinked`, where a light's node joins or leaves a list. The tic's end reads the lists noted into runs of
     their own (`ComputeStageLists`), since frames still read the kept ones, and the fill takes those
     (`ComputeTakeStaged`), or reads them itself when it does not trust the scan. The lists name a light by its slot
     (`dynlight.h` `ADynamicLight::rcSlot`, `features/dynlights/computation/lightslot_compute`), which stays the same as

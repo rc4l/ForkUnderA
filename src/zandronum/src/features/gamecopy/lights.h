@@ -43,8 +43,6 @@ const int *SubsectorLights(int subsector, int &count);
 int LightSlots();
 // [Doruk-Aksoy] The light of the last fill a slot names, NULL when none does.
 const LightRecord *LightAt(int slot);
-// [Doruk-Aksoy] A light joined or left the light list of target, which is kept among the changed when it is a subsector of the map.
-void NoteLightLinked(const void *target);
 
 // [rc4l] Takes every light and each subsector's light list, a light's links kept until a relink changes them; part of the fill.
 // [Doruk-Aksoy] A subsector's list is kept until a light joins or leaves it, as the tic's end read it when listed.

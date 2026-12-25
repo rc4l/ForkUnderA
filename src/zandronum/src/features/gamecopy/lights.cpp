@@ -47,6 +47,15 @@ void ReadSubsectorLights(int s, std::vector<int> &out)
 		if (node->lightsource != NULL) out.push_back(node->lightsource->rcSlot.at);
 }
 
+// [Doruk-Aksoy] A light joined or left the light list of target, which is kept among the changed when it is a subsector of the map.
+void NoteLightLinked(const void *target)
+{
+	const int s = ComputeIndexIn((uintptr_t)target, (uintptr_t)subsectors, sizeof(subsector_t), numsubsectors);
+	if (s >= 0) ComputeLogNote(g_litNoted, s);
+}
+// [Doruk-Aksoy] Installed as the program starts, before any light links.
+const bool g_listening = (zx::dynlights::SetLightLinkListener(NoteLightLinked), true);
+
 // [Doruk-Aksoy] Whether the lists that changed are unknown, as after a level's start.
 bool LitUnknown() { return g_litNoted.whole || g_litNoted.noted.size() != (size_t)numsubsectors || g_subLights.size() != (size_t)numsubsectors; }
 
@@ -140,12 +149,6 @@ const LightRecord *LightAt(int slot)
 {
 	const int place = slot >= 0 && slot < (int)g_lightPlaces.size() ? g_lightPlaces[slot] : -1;
 	return place >= 0 ? &g_lights[place] : NULL;
-}
-
-void NoteLightLinked(const void *target)
-{
-	const int s = ComputeIndexIn((uintptr_t)target, (uintptr_t)subsectors, sizeof(subsector_t), numsubsectors);
-	if (s >= 0) ComputeLogNote(g_litNoted, s);
 }
 
 void InitLights()
