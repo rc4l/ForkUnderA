@@ -56,13 +56,21 @@ where legacy had 0 to 9. So players' records wait and are played one a tic
 (`ComputeConsistentArrivals`, `ComputeRunsSecondMoveCmd`): at most one is left over while records
 come unevenly, a second is played in a tic once they have come steadily for a second or where more
 wait. A clean link waits for nothing. `cl_buffercommands` off plays each as it comes, as on legacy.
-The player a client watches, who has no mirror, is shown so.
+At level 3 every remote player is shown so ([design.md](design.md), A18), and below it the one a
+client watches, who has no mirror.
 - **One tic for all.** Every record of a snapshot comes with it, so the tic played (`SnapPlay`) is
   the client's, not a player's, and each player's records are held whether or not they are shown by
   it. `ComputePlayNext` alone chooses it. Each snapshot notes where it has everyone
   (`ghost_NotePlayers`), `PlayTic` plays a tic on before the players think, and the next run puts
   the pawn there (`ghost_PutPlayed`): place, velocity, angle and crouch. Their weapon's records
   settle up to the same tic (`ghost_WeaponTic`), so its actions and sounds wait with the body.
+- **A mirror is placed by it too** (`ghost_PlayPose`, with the pitch and floorclip), in place of the
+  smoothing's fold, and slides from the last tic's place to this one's over the tic
+  (`ghost_PlaySlide`), so a frame's pose leaves it alone. A far one is visited every tic. Its state,
+  looks and solidity stay the newest record's, as legacy sets a player's state at once, and
+  `ShotWeaponClass` reads the newest too, as a rail's command waits for nothing.
+- **A leave** holds the mirror till the tic of its last record has been drawn
+  (`ghost_HoldPlayedLeave`), neither solid nor shootable.
 - **Never too far back.** A server rewinds a shot to a place at most `SNAP_DRAWN_BACK` (8) tics
   old, so where a stall leaves more than `SNAP_PLAY_BACK` (5) waiting the tic goes on to that at
   once, and nobody is slid over what it skipped. A command sent just after a long stall's records
@@ -87,8 +95,9 @@ The player a client watches, who has no mirror, is shown so.
 - **The drawn tic** a move command tells is theirs too, found from the place they were put at, and
   they take a byte of their own where it isn't the others'.
 
-A new stream or a second with no snapshot starts everyone again from the newest, and so does
-starting to watch one who wasn't shown by the played tic.
+A new stream or a second with no snapshot starts everyone again from the newest. At level 3 starting
+or stopping to watch someone changes nothing about where they are; below it, starting does the same
+for them alone.
 
 A weapon they switch to drops the records still waiting from before the switch (`NoteWeaponRaise`,
 `ComputePsprStale`), which would bring the last one back up: those of the weapon put away, and any
@@ -215,7 +224,8 @@ rather than the previous frame's:
    the wire's own rounding; a class that burrows always sweeps. One that can't stop at an actor
    skips the tic's scan for one. Every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
-   names (remote players by default); and an extrapolated one's descent is clamped to the floor and
+   names (remote players by default, but none shown on [the played tic](#the-players-played-tic));
+   and an extrapolated one's descent is clamped to the floor and
    its rise to the ceiling, a projectile's to its box's at its step along the path
    (`ghost_ClampPlane`), unless its class burrows that plane (`FUAF_CANBURROWFLOORS`,
    `FUAF_CANBURROWCEILINGS`) and that answer found no face ahead to stop at. A ghost the smoothing leaves alone (held, outside the smoothed
@@ -662,14 +672,14 @@ A remote player's weapon goes here by its psprite records, one for every state t
 entered, and runs each state's actions once, as the server did ([design.md](design.md)).
 `P_MovePsprites` makes both calls, around the layers' own step:
 - `TakeToldButtons` sets the player's two attack buttons to the newest record's, every tic, since a
-  frozen player's think clears its command; a watched player's, to the newest played's. A weapon or
+  frozen player's think clears its command; a played one's, to the newest played's. A weapon or
   flash layer is held for the step unless it loops on its own state (`ComputePsprLoops`) or is on a
   raise no record has met yet (`ComputePsprWaits`). Tics the player didn't think in move its dates
   on (`ComputePsprStood`).
 - `SettlePsprites` takes the records that arrived since the last think, in order
   (`ghost_TakePSprite`, at most 40). One captured before the newest already told, its frame come
   late, is dropped: its button may be let go. One that includes a jump still on its way waits for
-  it, with those after it, for at most 35 thinks. A watched player's go no further than the tic
+  it, with those after it, for at most 35 thinks. A played player's go no further than the tic
   they are played at.
 `RecordsFire` keeps `P_MovePsprites` from firing such a weapon out of Ready on the button alone,
 and `RaiseWaits` holds its `A_Raise` at the top until a settled record has the weapon up
@@ -1233,7 +1243,8 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   alike. A teleport the target reached and the ghost hasn't landed (`SnapSmooth`'s `teleportTic`)
   snaps, with its record's fold or on the frame its event came, and the slide refuses the step that
   crossed it (`ComputeSmoothSlides`).
-- `ComputeLeaveHolds`, `ComputeLeaveLanded`: whether a mirror whose ghost left waits, posed at the
+- `ComputeLeaveHolds`, `ComputeLeaveLanded`: whether a mirror whose ghost left waits (a played
+  player's plays out instead, [above](#the-players-played-tic)), posed at the
   render time by `SampleGhostLeft` and folding its carried smoothing in place: until its render time
   reaches its last position (`posAheadMS` 0) and it owes at most `SNAP_LEAVE_LANDED_UNITS` and is
   drawn that near where the hold puts it, at both ends of its blend (`ComputeLeaveDrawnOff`), since
@@ -1719,11 +1730,12 @@ its own clock, so is exact.
 The lane `tools/fuactl/scenarios/netpawnfollow.mjs` has a player run, stop and crouch before an
 observer who first doesn't watch them, then does: the player's own actor on the observer's client
 must have the server's speed, none at all once they stop, the server's height, and the view height a
-client's script reads (`GetActorViewHeight`), and no more than a quarter of a watched one's drawn
-steps may be uneven, on a clean and a jittered link. It reports, for both, the run as the frames
-showed it (`player.shown`): the place at each quarter tic, between the frames either side, how many
-steps from one to the next are uneven or hardly move, the frames that went back, and how many tics
-the place is behind the server's player at that moment, by the clock both machines are read with.
+client's script reads (`GetActorViewHeight`), and no more than a quarter of their steps may be
+uneven, the pawn's or the screen's, on a clean and a jittered link. The screen's run is as the
+frames showed it (`player.shown`), reported too: the place at each quarter tic, between the frames
+either side, how many steps from one to the next are uneven or hardly move, the frames that went
+back, and how many tics the place is behind the server's player at that moment, by the clock both
+machines are read with.
 The thirteen units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;

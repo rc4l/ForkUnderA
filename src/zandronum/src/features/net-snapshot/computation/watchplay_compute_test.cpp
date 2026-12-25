@@ -28,7 +28,7 @@ static SnapWatchRecord wp_Record(int tic, bool bView = true, bool bLanded = fals
 {
 	SnapWatchRecord r = SnapWatchRecord();
 	r.tic = tic;
-	r.at[1] = (fixed_t)(long long)(tic * 8 * 65536);
+	r.at[1] = (fixed_t)((long long)tic * 8 * 65536);
 	r.vel[1] = (fixed_t)(long long)(8 * 65536);
 	r.angle = (angle_t)tic * 0x01000000u;
 	r.misc = (WORD)tic;
@@ -214,15 +214,18 @@ TEST(SnapshotWatchPlay, AnAngleTurnsTheShortWayOverALostTic)
 	WpClient c(100);
 	SnapWatchRecord r = wp_Record(100);
 	r.angle = 0x02000000u;
+	r.pitch = 0xFF000000u;
 	r.bStands = true;
 	c.Note(r);
 	r = wp_Record(102);
 	r.angle = 0xFE000000u;
+	r.pitch = 0x03000000u;
 	c.Note(r);
 	c.Tic();
 	SnapWatchRecord out;
 	ASSERT_TRUE(ComputeWatchShown(c.w, out));
 	EXPECT_EQ(0u, out.angle);
+	EXPECT_EQ(0x01000000u, out.pitch);
 	EXPECT_FALSE(out.bStands) << "and stands only where both sides do";
 }
 

@@ -4532,10 +4532,12 @@ void zx::netsnapshot::OnWeaponJump(player_t *player, int position, const PClass 
 	t.heard = number;
 }
 
-// [Kaori-Chani] Whether a player's records are shown as they are played, not as they come.
+// [Kaori-Chani] Whether a player's records are shown as they are played, not as they come: all at
+// level 3, whose shots a server rewinds to what was drawn, and below it the watched one's.
 static bool ghost_IsPlayed(int pl)
 {
-	return g_played.bOn && (pl >= 0) && (pl == g_played.watched) && g_played.at[pl].bHave;
+	return g_played.bOn && (pl >= 0) && g_played.at[pl].bHave
+		&& ((pl == g_played.watched) || (LegacyLevel() >= SNAPLEGACY_EXISTENCE));
 }
 
 // [Kaori-Chani] The tic a player's weapon goes up to: the one they are shown at, so it stays with
@@ -5751,7 +5753,9 @@ static void ghost_NotePlayer(int pl, int last, unsigned int nowMS)
 	r.vel[1] = pose.vy;
 	r.vel[2] = pose.vz;
 	r.angle = pose.angle;
+	r.pitch = (angle_t)pose.pitch;
 	r.misc = pose.misc;
+	r.floorclip = pose.floorclip;
 	r.bLanded = ComputePastLanded(ClientPlayerPast(pl), r.tic);
 	if (pl == g_played.watched)
 	{
@@ -5794,10 +5798,11 @@ void zx::netsnapshot::PlayTic(bool bBuffers)
 	{
 		g_played.watched = watched;
 		g_played.bTold = false;
-		// [Kaori-Chani] Who was shown on the newest goes on from there, not back to the played.
 		if (watched >= 0)
-		{
 			g_played.z = players[watched].mo->z;
+		// [Kaori-Chani] Who was shown on the newest goes on from there, not back to the played.
+		if ((watched >= 0) && (LegacyLevel() < SNAPLEGACY_EXISTENCE))
+		{
 			ComputeWatchReset(g_played.at[watched]);
 			ghost_NotePlayer(watched, g_played.play.newest, NowMS());
 		}
@@ -5839,6 +5844,43 @@ static fixed_t ghost_PlayedHeight(int pl, AActor* pActor, const SnapWatchRecord&
 	return ComputeWatchHeight(r, floorZ, g_played.play.newest - g_played.at[pl].shown);
 }
 
+// [Kaori-Chani] A mirror's pose where its player's shown record says, or while a command's move
+// stands where that put their pawn; false for one whose records aren't played.
+static bool ghost_PlayPose(int pl, AActor* pActor, SnapGhostPose& pose)
+{
+	if (ghost_IsPlayed(pl) == false)
+		return false;
+	SnapWatchRecord r;
+	const AActor* const pPawn = players[pl].mo;
+	const bool bShown = ComputeWatchShown(g_played.at[pl], r);
+	if ((bShown == false) && (pPawn == NULL))
+		return false;
+	pose.extrapolated = false;
+	pose.x = bShown ? r.at[0] : pPawn->x;
+	pose.y = bShown ? r.at[1] : pPawn->y;
+	pose.z = bShown ? ghost_PlayedHeight(pl, pActor, r) : pPawn->z;
+	pose.vx = bShown ? r.vel[0] : (fixed_t)0;
+	pose.vy = bShown ? r.vel[1] : (fixed_t)0;
+	pose.vz = bShown ? r.vel[2] : (fixed_t)0;
+	if (bShown == false)
+		return true;
+	pose.angle = r.angle;
+	pose.pitch = (fixed_t)(int)r.pitch;
+	pose.floorclip = r.floorclip;
+	pose.misc = (WORD)((pose.misc & ~SNAPMISC_CROUCH_MASK) | (r.misc & SNAPMISC_CROUCH_MASK));
+	return true;
+}
+
+// [Kaori-Chani] A played player's mirror slides from where their last shown record had it over the
+// tic, at once where it is new, they landed or the step is one a shot's rewind snaps too.
+static void ghost_PlaySlide(int pl, bool bNew, bool bNewTic, const fixed_t want[3],
+	fixed_t pos[3], fixed_t prev[3])
+{
+	const SnapWatch& w = g_played.at[pl];
+	const bool bLands = bNew || w.bLands || w.bMoved;
+	ComputeSlideFrame(bLands == false, bNewTic, want, (unsigned int)w.step, pos, prev);
+}
+
 // [Kaori-Chani] A player's own actor put where their shown record says, a watched one's view with
 // it, or kept over their feet where none was told; false for one whose records aren't played.
 static bool ghost_PutPlayed(unsigned int pl, APlayerPawn* pPawn)
@@ -5856,11 +5898,13 @@ static bool ghost_PutPlayed(unsigned int pl, APlayerPawn* pPawn)
 	ghost_TakeCrouch(player, pPawn, r.misc);
 	pPawn->angle = r.angle;
 	const fixed_t z = ghost_PlayedHeight((int)pl, pPawn, r);
-	if (r.bView)
+	const bool bWatched = ((int)pl == g_played.watched);
+	if (bWatched && r.bView)
 		CLIENT_ApplyWatchedView(&player, r.view);
-	else
+	else if (bWatched)
 		player.viewz += z - g_played.z;
-	g_played.z = z;
+	if (bWatched)
+		g_played.z = z;
 	if ((pPawn->x != r.at[0]) || (pPawn->y != r.at[1]) || (pPawn->z != z))
 	{
 		CLIENT_MoveThing(pPawn, r.at[0], r.at[1], z);
@@ -5872,7 +5916,8 @@ static bool ghost_PutPlayed(unsigned int pl, APlayerPawn* pPawn)
 		pPawn->PrevY = pPawn->y;
 		pPawn->PrevZ = pPawn->z;
 		pPawn->PrevAngle = pPawn->angle;
-		R_ResetViewInterpolation();
+		if (bWatched)
+			R_ResetViewInterpolation();
 	}
 	return true;
 }
@@ -7815,10 +7860,70 @@ static void ghost_DestroyLeft(unsigned int id, bool bRemake = false)
 		--g_mirrorCount;
 }
 
+// [Kaori-Chani] Puts a held mirror where its hold has it this tic, sliding from `prev`.
+static void ghost_PutHeld(AActor* pActor, const fixed_t pos[3], const fixed_t prev[3])
+{
+	if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
+	{
+		pActor->UnlinkFromWorld();
+		pActor->x = pos[0];
+		pActor->y = pos[1];
+		pActor->z = pos[2];
+		pActor->LinkToWorld();
+	}
+	pActor->PrevX = prev[0];
+	pActor->PrevY = prev[1];
+	pActor->PrevZ = prev[2];
+}
+
+// [Kaori-Chani] A played player's leave: their mirror stays till the tic their last record is shown
+// on has been drawn, drawn only, as the server's player is gone.
+static bool ghost_HoldPlayedLeave(unsigned int id)
+{
+	const int pl = (int)id - 1;
+	const SnapWatch& w = g_played.at[pl];
+	AActor * const pActor = g_mirror[id];
+	GhostHeldLeave * pHeld = g_heldLeaves.CheckKey(id);
+	SnapWatchRecord r;
+	if ((w.shown > w.newest) || (ComputeWatchShown(w, r) == false))
+	{
+		if (pHeld == NULL)
+			ghost_LeaveLogDrop(id, "leaves, played out");
+		else
+		{
+			ghost_LeaveLogEnd(id, "played out", *pHeld);
+			g_heldLeaves.Remove(id);
+		}
+		return false;
+	}
+	if (pHeld == NULL)
+	{
+		pActor->flags = ActorFlags::FromInt(ComputeMirrorLifeFlags(pActor->flags,
+			pActor->GetDefault()->flags, MF_SHOOTABLE | MF_SOLID, true));
+		g_heldLeaves[id] = GhostHeldLeave();
+		pHeld = g_heldLeaves.CheckKey(id);
+		pHeld->startMS = NowMS();
+		pHeld->bSlides = true;
+	}
+	const fixed_t want[3] = { r.at[0], r.at[1], ghost_PlayedHeight(pl, pActor, r) };
+	fixed_t pos[3] = { pActor->x, pActor->y, pActor->z };
+	fixed_t prev[3] = { pActor->PrevX, pActor->PrevY, pActor->PrevZ };
+	const bool bNewTic = (g_slideTic != NULL) && (g_slideTic[id] != gametic);
+	if (g_slideTic != NULL)
+		g_slideTic[id] = gametic;
+	ghost_PlaySlide(pl, false, bNewTic, want, pos, prev);
+	++pHeld->frames;
+	pHeld->lastX = pos[0];
+	ghost_PutHeld(pActor, pos, prev);
+	return true;
+}
+
 // [Kaori-Chani] Whether a mirror whose ghost left stays this frame, posed at the render time as a
 // present one is; it runs nothing, as the frame's loop takes present ghosts alone.
 static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 {
+	if ((id <= MAXPLAYERS) && (g_smoothInReset == false) && ghost_IsPlayed((int)id - 1))
+		return ghost_HoldPlayedLeave(id);
 	GhostHeldLeave * pHeld = g_heldLeaves.CheckKey(id);
 	const bool bHeld = (pHeld != NULL);
 	SnapGhostPose pose;
@@ -7914,17 +8019,7 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 	if (bHeld == false)
 		g_heldLeaves[id] = fresh;
 
-	if ((pActor->x != pos[0]) || (pActor->y != pos[1]) || (pActor->z != pos[2]))
-	{
-		pActor->UnlinkFromWorld();
-		pActor->x = pos[0];
-		pActor->y = pos[1];
-		pActor->z = pos[2];
-		pActor->LinkToWorld();
-	}
-	pActor->PrevX = prev[0];
-	pActor->PrevY = prev[1];
-	pActor->PrevZ = prev[2];
+	ghost_PutHeld(pActor, pos, prev);
 	return true;
 }
 
@@ -8784,6 +8879,10 @@ void zx::netsnapshot::GhostFrame()
 		}
 		segs.Mark(kSegCreate);
 
+		// [Kaori-Chani] A player is where their shown record has them, whatever has come since;
+		// their state, looks and solidity are the newest's, as legacy sets those at once.
+		const bool bPlayed = (id <= MAXPLAYERS) && ghost_PlayPose((int)id - 1, pActor, pose);
+
 		// The shooter, or a monster's target, as target until one resolves,
 		// a changed one dropping the old target.
 		{
@@ -8924,7 +9023,8 @@ void zx::netsnapshot::GhostFrame()
 				? (int)(WORD)((WORD)g_mirrorClock - g_hot[id].animTic) : 0;
 			const int farSince = (g_hot != NULL)
 				? (int)(WORD)(g_ghostFrames - g_hot[id].animFrame) : 0;
-			if ((tier == GTIER_FAR) && ComputeFarSkips((id & 1) != g_cullRotor, farTics, farSince))
+			if ((tier == GTIER_FAR) && (bPlayed == false)
+				&& ComputeFarSkips((id & 1) != g_cullRotor, farTics, farSince))
 			{
 				++nFarSkip;
 				nTouchedFar += PassTouchedAny(id) ? 1u : 0u;
@@ -9084,7 +9184,7 @@ void zx::netsnapshot::GhostFrame()
 		bool bSlides = false;
 		bool bHere = false;
 		fixed_t hereNow[3] = { pose.x, pose.y, pose.z };
-		if (g_smooth != NULL)
+		if ((g_smooth != NULL) && (bPlayed == false))
 		{
 			++poseCounts.visits;
 			ghost_TakeStand(id, pose);
@@ -9168,8 +9268,11 @@ void zx::netsnapshot::GhostFrame()
 		const fixed_t want[3] = { pose.x, pose.y, useZ };
 		fixed_t pos[3] = { pActor->x, pActor->y, pActor->z };
 		fixed_t prev[3] = { pActor->PrevX, pActor->PrevY, pActor->PrevZ };
-		ComputeSlideFrame(bSlides && (g_slideTic != NULL), bNewTic, want, pose.posGapTics,
-			pos, prev);
+		if (bPlayed)
+			ghost_PlaySlide((int)id - 1, bCreated, bNewTic, want, pos, prev);
+		else
+			ComputeSlideFrame(bSlides && (g_slideTic != NULL), bNewTic, want, pose.posGapTics,
+				pos, prev);
 
 		// [Kaori-Chani] The start that makes this frame draw the fold at its own moment;
 		// without it the start is the end and the mirror steps as the copy refills.
@@ -9183,7 +9286,8 @@ void zx::netsnapshot::GhostFrame()
 		}
 		// [Kaori-Chani] Whether its drawn place moves within the tic, as a fold or an extrapolation
 		// does, so a packet pass visits it too.
-		ghost_NoteDrift(id, (bSlides == false) && ((bHere == false) || pose.extrapolated
+		ghost_NoteDrift(id, (bSlides == false) && (bPlayed == false)
+			&& ((bHere == false) || pose.extrapolated
 			|| (hereNow[0] != want[0]) || (hereNow[1] != want[1]) || (hereNow[2] != want[2])));
 		// [MGOOOOOO] One held in place by a higher feature (features/sticky: stuck to this client's own body) is posed by it, not a ping behind.
 		// [Kaori-Chani] At level 3 there is no legacy copy, and the mirror holds the stick itself.
@@ -9197,7 +9301,7 @@ void zx::netsnapshot::GhostFrame()
 		{
 			GhostPoseVisit & v = g_poseVisit[id];
 			v.kind = (BYTE)poseKind;
-			v.bits = (BYTE)(poseBits | ((bSlides || bStuck) ? 0 : GHOST_POSEV_POSED));
+			v.bits = (BYTE)(poseBits | ((bSlides || bPlayed || bStuck) ? 0 : GHOST_POSEV_POSED));
 			v.floorZ = poseFloor;
 			v.ceilZ = poseCeil;
 		}

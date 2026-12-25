@@ -1,6 +1,7 @@
 // [Kaori-Chani] What an observer's client holds of another player's own actor, which its scripts
 // and the watching camera read: exit 0 when a running, stopping, then crouching player has the
-// server's speed, height and view height there, watched or not, and a stop is a stop.
+// server's speed, height and view height there, watched or not, a stop is a stop, and neither it
+// nor the screen shows them a jittered link's uneven steps.
 //
 // usage:  node scenarios/netpawnfollow.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -154,6 +155,13 @@ export function drawnFigures(frames, server, observer) {
   return f;
 }
 
+// [Kaori-Chani] What is wrong with a run as the screen had it.
+export function drawnFaults(f) {
+  if (f.steps === 0) return [invalid(`the screen's steps went unread, ${f.frames} frames`)];
+  return (f.uneven > f.steps * MAX_UNEVEN)
+    ? [`running, ${f.uneven} of ${f.steps} steps on the screen are uneven`] : [];
+}
+
 export const drawnText = (f) => (f.steps === 0
   ? `the screen's steps went unread, ${f.frames} frames`
   : `the screen's steps ran ${f.uneven}/${f.steps} uneven, ${f.still} still, ${f.back} back, `
@@ -162,7 +170,7 @@ export const drawnText = (f) => (f.steps === 0
 
 // [Kaori-Chani] A run's faults, and the server's usual speed: the pawn's speed there, and the
 // steps it was drawn by where a watcher sees them.
-export function runFaults(server, observer, { even = false } = {}) {
+export function runFaults(server, observer) {
   const want = median(server.map(speedOf)), got = median(observer.map(speedOf));
   if (server.length < RUN_READS / 2)
     return [invalid(`the server was read on ${server.length} tics`)];
@@ -173,7 +181,7 @@ export function runFaults(server, observer, { even = false } = {}) {
   if (Math.abs(got - want) > want * SPEED_SHARE + SPEED_SLACK)
     faults.push(`running, the pawn's speed is ${got.toFixed(2)}, the server's ${want.toFixed(2)}`);
   const f = stepFigures(observer, stepOf(server));
-  if (even && f.uneven > f.steps * MAX_UNEVEN)
+  if (f.uneven > f.steps * MAX_UNEVEN)
     faults.push(`running, ${f.uneven} of ${f.steps} drawn steps are uneven`);
   return faults;
 }
@@ -245,7 +253,8 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
     // [Kaori-Chani] At level 3 a client keeps a mirror of every player but the one it watches.
     if (level3 && run[1].some((p) => p.mirror === watched))
       say([invalid(watched ? "the observer isn't watching the player" : "it drew no mirror")]);
-    say(runFaults(...run, { even: watched }));
+    const drawn = drawnFigures(shown.frames, ...run);
+    say([...runFaults(...run), ...drawnFaults(drawn)]);
     await key("-forward");
     const stop = await read(STOP_READS);
     say(stopFaults(...stop));
@@ -254,7 +263,7 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
       + `${stepText(stepFigures(run[1], usual))}, and ${stepFigures(stop[1], usual).back} back `
       + "at the stop");
     lines.push(`${watched ? "watched" : "not watched"} `
-      + drawnText(drawnFigures(shown.frames, ...run))
+      + drawnText(drawn)
       + (shown.lost ? `, ${shown.lost} more not kept` : ""));
     for (const [name, keys, scale] of [["crouched", "+crouch", 0.5], ["standing", "-crouch", 1]]) {
       await key(keys);
@@ -266,9 +275,8 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
   return { ...r, line: `${r.line}; ${lines.join("; ")}` };
 }
 
-// [Kaori-Chani] Legacy, whose MovePlayer sets all of it and whose buffer evens a watched player's
+// [Kaori-Chani] Legacy, whose MovePlayer sets all of it and whose buffer evens every player's
 // steps, is the control; both on a LAN and with the observer's link jittered, a little and a lot.
-// What the screen shows of a player nobody watches is reported, not judged.
 export const JITTER_MS = 60, MILD_JITTER_MS = 20;
 const seats = { players: 1, observers: 1, clientCvars: { cl_run: 0 } };
 const level3Cvars = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };

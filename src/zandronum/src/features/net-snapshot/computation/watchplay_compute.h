@@ -43,8 +43,9 @@ struct SnapWatchRecord
 	bool			bStands;		// on this client's floor, which `at` is taken from again
 	fixed_t			inset;			// what the box that found it was less in radius
 	fixed_t			vel[3];
-	angle_t			angle;
+	angle_t			angle, pitch;
 	WORD			misc;
+	SWORD			floorclip;
 	bool			bLanded;		// a teleport brought them here
 	bool			bView;			// whether `view` was told with this tic
 	SnapWatchView	view;

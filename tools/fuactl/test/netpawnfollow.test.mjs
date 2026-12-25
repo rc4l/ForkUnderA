@@ -8,7 +8,7 @@ import { CONFIGS, HEIGHT, VIEW_HEIGHT, RUN_READS, STOP_READS, REST_READS, TAG, J
   stopFaults,
   poseFaults, stepText, judgeNetplay, nameByNumber, numberFaults,
   PLAYER_TID, SAMPLES_A_TIC, TIC_MS, placeAt, ticsAhead, ticOfPlace, drawnFigures,
-  drawnText } from "../scenarios/netpawnfollow.mjs";
+  drawnFaults, drawnText } from "../scenarios/netpawnfollow.mjs";
 
 const run = (n, speed, { step = speed, v = speed } = {}) => Array.from({ length: n }, (_, i) =>
   ({ tic: 10 + i, ms: i * TIC_MS, x: 0, y: i * step, px: 0, py: Math.max(0, i - 1) * step,
@@ -85,6 +85,9 @@ test("a stand, the hop after it and a frame that goes back are counted", () => {
   for (const i of [40, 41, 42, 43]) f[i].y = f[39].y;
   const held = drawnFigures(f, s, ahead(s));
   assert.deepEqual([held.uneven, held.still, held.back], [5, 4, 0]);
+  assert.deepEqual(drawnFaults(held), []);
+  assert.deepEqual(drawnFaults({ ...held, uneven: 20 }),
+    ["running, 20 of 79 steps on the screen are uneven"]);
   const g = frames(20, 4, 2);
   g[40].y = g[38].y;
   assert.equal(drawnFigures(g, s, ahead(s)).back, 1);
@@ -98,17 +101,17 @@ test("a screen that drew nothing, or nowhere the server was read, says so", () =
   const none = drawnFigures([], s, ahead(s));
   assert.deepEqual(none, { frames: 0, steps: 0, uneven: 0, still: 0, back: 0, behind: null });
   assert.equal(drawnText(none), "the screen's steps went unread, 0 frames");
+  assert.deepEqual(drawnFaults(none), bad("the screen's steps went unread, 0 frames"));
   assert.match(drawnText(drawnFigures(frames(5, 2, 90), s, ahead(s))), /, [?] tics behind/);
 });
 
-test("a run's speed is the server's, near enough, and its steps even where asked", () => {
+test("a run's speed is the server's, near enough, and its steps even", () => {
   const s = run(RUN_READS, 8);
-  assert.deepEqual(runFaults(s, run(RUN_READS, 8, { v: 7.25 }), { even: true }), []);
+  assert.deepEqual(runFaults(s, run(RUN_READS, 8, { v: 7.25 })), []);
   assert.deepEqual(runFaults(s, run(RUN_READS, 8, { v: 0 })),
     ["running, the pawn's speed is 0.00, the server's 8.00"]);
   const rough = run(RUN_READS, 8).map((p, i) => ({ ...p, y: p.y + (i % 2) * 4 }));
-  assert.deepEqual(runFaults(s, rough), []);
-  assert.deepEqual(runFaults(s, rough, { even: true }),
+  assert.deepEqual(runFaults(s, rough),
     ["running, 39 of 39 drawn steps are uneven"]);
 });
 
@@ -186,12 +189,12 @@ test("a pawn that follows passes, and its steps are reported", async () => {
   assert.equal(STOP_READS > REST_READS, true);
 });
 
-test("a watched pawn's steps are judged on every link, and no other's", async () => {
+test("a pawn's steps are judged on every link, watched or not", async () => {
   for (const config of CONFIGS.filter((c) => c.serverCvars.fua_snap_nolegacy === 3)) {
     const { line, failed } = await scripted({ rough: true, config });
     assert.equal(failed, 1);
-    assert.match(line, / watched: running, 39 of 39 drawn steps are uneven/);
-    assert.doesNotMatch(line, /not watched: running/);
+    assert.match(line, /x: not watched: running, 39 of 39 drawn steps are uneven/);
+    assert.match(line, /; watched: running, 39 of 39 drawn steps are uneven/);
   }
 });
 

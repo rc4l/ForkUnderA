@@ -1343,7 +1343,8 @@ carries an offset, `drawn = target + offset`:
 - **Reset** on mirror creation (including after a hard resync), a level unload, a rebaseline (stream
   epoch), and a map reset (the mover gate's window, which ends in its replay; nothing is smoothed
   inside it).
-- **Scope**: remote players and extrapolated ghosts (`fua_csnap_smooth_entities` 1). Held monsters
+- **Scope**: remote players and extrapolated ghosts (`fua_csnap_smooth_entities` 1), though not a
+  player shown on the played tic, as all are at level 3 (A18). Held monsters
   (2) cost little - relinks 10 to 25 a frame, ghost frame +0.05 ms, no frame-rate loss on Sunder
   MAP01 - and glide through their 2-4 tic gaps.
 - **Outside the smoothing, the renderer slides.** Stock slides every actor across the tic
@@ -1508,10 +1509,10 @@ flashes - found one at a time by their absence unless enumerated deliberately (Â
 sector specials reach a `P_DamageMobj` that returns in client mode, `P_MovePlayer` returns immediately
 for a non-console player - but those two fields are real, and `UpdatePlayerExtraData` corrects them
 only for a spied player, with that tic's record
-([The players' played tic](ghostactor.md#the-players-played-tic)). Phase 7 deletes their producer with the
-client-mode layer: a spy camera stops reacting to landings and a spied weapon stops bobbing. Neither
-is derivable from what ships - `bob` comes from `player->velx`, accumulated from usercmds that are
-not replicated, not from the mobj velocity VELMISC carries.
+([The players' played tic](ghostactor.md#the-players-played-tic)). Phase 7 deletes their producer
+with the client-mode layer: a spy camera stops reacting to landings and a spied weapon stops
+bobbing. Neither is derivable from what ships - `bob` comes from `player->velx`, accumulated from
+usercmds that are not replicated, not from the mobj velocity VELMISC carries.
 
 **At suppression level 3 a client holds no copy of any captured actor.** Clients spawn no ordinary map
 thing (`P_SpawnMapThing` returns in client mode unless the class is `ALLOWCLIENTSPAWN` or
@@ -3544,6 +3545,21 @@ detector finds each on the tic of its `SetState`: 0 tics for all 5,437 branches 
 (Complex Doom MAP05 at level 3, three clients, 300 s). Other short states stay sampled, since full
 fidelity by sampling alone would need about 600 records a frame in a room of about 1,000 visible
 monsters.
+
+### A18. Other players are played by legacy's buffer
+
+Remote players' records wait and are played one a tic, by the rule legacy plays its move commands
+by, all on one shared tic ([The players' played tic](ghostactor.md#the-players-played-tic)). It
+evens out jitter, which is how much a link's delay varies. A steady ping of any size needs no
+evening out. Past about 40 ms of jitter some steps are uneven again, as on legacy: simulated, under
+3% to 40 ms, 9% at 50, 15% at 60 and 25% at 80. A clean link draws them about a third of a tic later
+than drawing each record as it comes, also as on legacy.
+
+The alternative is one pace for all of them in fractions of a tic, placed as each frame is drawn:
+simulated, 0.2% uneven at 60 ms and a third of a tic less delay on a clean link, but about half a
+tic more delay at 60 ms, nearly a tic more after stalls, and 900 to 1,200 lines (Kaori, 2026-12-25).
+It reopens if testers' `[snap] clock` lines show a mean jitter of 15 ms or more for several of them,
+about what 60 ms of spread reads as there.
 
 ## Appendix B â€” known limits
 
