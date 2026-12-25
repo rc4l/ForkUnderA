@@ -429,6 +429,35 @@ void TraceTextures(ZxActorExt &ext)
 	ext.BurrowEntryTexture = FaceTexture(run.flight, cells, crossings, run.plan.entrySurface, run.plan.entrySide, run.plan.uEntry + nudge, false);
 	ext.BurrowExitTexture = FaceTexture(run.flight, cells, crossings, run.plan.exitSurface, run.plan.exitSide, run.plan.uExit + nudge, true);
 }
+
+// [MGOOOOOO] What a missile stopped by geometry sees ahead: its flight, the cells and lines that crosses, and the burrow planned through them.
+struct Look
+{
+	Flight flight;
+	std::vector<Cell> cells;
+	std::vector<Crossing> crossings;
+	Plan plan;
+};
+
+// [MGOOOOOO] Looks ahead from where the missile is, and says what it does about it (ComputeEntry).
+Entry LookAhead(AActor *mo, Look &l)
+{
+	const int surfaces = Surfaces(mo);
+	if (!(mo->flags & MF_MISSILE) || (mo->flags & MF_NOCLIP) || surfaces == SURF_None)
+		return ENTRY_None;
+	const ZxActorExt &ext = mo->Ext();
+	if (ComputeBurrowSpent(ext.BurrowCount, ext.BurrowsDone))
+		return ENTRY_None;
+	l.flight = FlightOf(mo);
+	Request r;
+	r.surfaces = surfaces;
+	r.maxDistance = Dbl(ext.BurrowDistance);
+	r.roomAt = RoomAlong(mo, l.flight);
+	const double uMax = ComputeTraceReach(l.flight, r);
+	BuildCells(mo->x, mo->y, mo->Sector, l.flight, uMax, l.cells, l.crossings);
+	l.plan = ComputeBurrowPath(l.flight, l.cells, uMax, r);
+	return ComputeEntry(l.plan.outcome, (mo->fua_flags & FUAF_BURROWDEADENDS) != 0, Authority(mo), mo->BounceFlags != 0);
+}
 } // namespace
 
 int Surfaces(const AActor *mo)
@@ -438,34 +467,20 @@ int Surfaces(const AActor *mo)
 
 bool TryBegin(AActor *mo)
 {
-	const int surfaces = Surfaces(mo);
-	if (!(mo->flags & MF_MISSILE) || (mo->flags & MF_NOCLIP) || surfaces == SURF_None)
-		return false;
-	const ZxActorExt &ext = mo->Ext();
-	if (ComputeBurrowSpent(ext.BurrowCount, ext.BurrowsDone))
-		return false;
-	const Flight f = FlightOf(mo);
-	Request r;
-	r.surfaces = surfaces;
-	r.maxDistance = Dbl(ext.BurrowDistance);
-	r.roomAt = RoomAlong(mo, f);
-	const double uMax = ComputeTraceReach(f, r);
-	std::vector<Cell> cells;
-	std::vector<Crossing> crossings;
-	BuildCells(mo->x, mo->y, mo->Sector, f, uMax, cells, crossings);
-	const Plan p = ComputeBurrowPath(f, cells, uMax, r);
-	if (p.outcome != OUT_Tunnel && !(p.outcome == OUT_DeadEnd && (mo->fua_flags & FUAF_BURROWDEADENDS)))
-	{
-		// [MGOOOOOO] A client's bouncer bounces as the server's does, which sends no word of a wall bounce, and the server's run corrects it if the server burrowed after all.
-		if (Authority(mo) || mo->BounceFlags)
-			return false;
-		// [MGOOOOOO] A client that sees no way in for the server's missile holds it at the face for the server's word, a burrow or the explosion, as it may see the map a moment apart.
-		Hold(mo, f);
-		return true;
-	}
-	Start(mo, f, p, false, FaceTexture(f, cells, crossings, p.entrySurface, p.entrySide, p.uEntry, false),
-		FaceTexture(f, cells, crossings, p.exitSurface, p.exitSide, p.uExit, true));
-	return true;
+	Look l;
+	const Entry entry = LookAhead(mo, l);
+	if (entry == ENTRY_Hold)
+		Hold(mo, l.flight);
+	else if (entry == ENTRY_Burrow)
+		Start(mo, l.flight, l.plan, false, FaceTexture(l.flight, l.cells, l.crossings, l.plan.entrySurface, l.plan.entrySide, l.plan.uEntry, false),
+			FaceTexture(l.flight, l.cells, l.crossings, l.plan.exitSurface, l.plan.exitSide, l.plan.uExit, true));
+	return entry != ENTRY_None;
+}
+
+bool WouldBegin(AActor *mo)
+{
+	Look l;
+	return LookAhead(mo, l) != ENTRY_None;
 }
 
 bool BounceFirst(const AActor *mo, int bounceSurfaces)

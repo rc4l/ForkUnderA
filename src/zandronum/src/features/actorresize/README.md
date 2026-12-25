@@ -23,6 +23,7 @@ The [projectile-pass] `HitRadius`/`HitHeight` properties (`projectilepassradius`
 `projectilepassheight`) are runtime-adjustable the same way:
 
 - **ACS**: `SetActorProperty(tid, APROP_HitRadius/APROP_HitHeight, v)` (+ get/check).
+- The hit height is counted from the feet, the top of a player hung by [`features/reverse-gravity`](../reverse-gravity/README.md).
 - **DECORATE**: `A_SetHitSize(hitradius, hitheight, hitsides)` — `-1` keeps the current value, `0`
   clears it so the extent falls back to the physical radius/height (and the shape to the box);
   `hitsides` is [`features/hitshape`](../hitshape/README.md)'s `fua_HitSides`, which

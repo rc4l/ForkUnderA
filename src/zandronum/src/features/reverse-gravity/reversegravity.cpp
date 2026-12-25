@@ -104,7 +104,19 @@ void CarryOver(const AActor *from, AActor *to)
 	const uint32_t oldFuaFlags = to->fua_flags;
 	to->fua_flags = (to->fua_flags & ~FUAF_REVERSEGRAVITY) | (from->fua_flags & FUAF_REVERSEGRAVITY);
 	FuaFlagsChanged(to, oldFuaFlags);
-	to->z = fixed_t::FromRaw(ComputeCrouchAnchorZ(Reversed(to), from->z.Raw(), from->height.Raw(), to->height.Raw()));
+	to->z = FeetKeptZ(to, from->z, from->height, to->height);
+}
+
+void KeepFeet(AActor *mo, fixed_t oldHeight)
+{
+	const fixed_t moved = FeetKeptZ(mo, mo->z, oldHeight, mo->height) - mo->z;
+	mo->z += moved;
+	mo->PrevZ += moved;
+}
+
+fixed_t ServerZ(const APlayerPawn *mo, fixed_t z, fixed_t crouchfactor)
+{
+	return FeetKeptZ(mo, z, mo->CrouchedHeight(crouchfactor), mo->height);
 }
 
 }} // namespace zx::reversegravity

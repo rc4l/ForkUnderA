@@ -13,6 +13,7 @@
 #include "features/net-replication/actorstate.h"
 #include "features/net-session/netrole.h"
 #include "features/net-snapshot/ghostactor.h"
+#include "features/reverse-gravity/reversegravity.h"
 
 #include <algorithm>
 #include <cmath>
@@ -92,6 +93,37 @@ Vec KeptOffset(const ZxActorExt &e)
 	return v;
 }
 
+// [MGOOOOOO] The z a stick's offset is from, read off pose (its host, or the mirror drawing it) at z: that z, or for a host hung by reversed gravity the one its feet give at the height the offset goes with, so what rides it keeps to its feet as it crouches, morphs or dies.
+fixed_t HostZ(const ZxActorExt &e, const AActor *pose, fixed_t z)
+{
+	return zx::reversegravity::FeetKeptZ(e.StickHost, z, pose->height, e.StickHostHeight);
+}
+
+// [MGOOOOOO] Where an actor host's pose holds a stick, now and a tic ago.
+Vec HostPosOf(const ZxActorExt &e, const AActor *pose)
+{
+	Vec v = PosOf(pose);
+	v.z = Dbl(HostZ(e, pose, pose->z));
+	return v;
+}
+
+Vec HostPrevOf(const ZxActorExt &e, const AActor *pose)
+{
+	Vec v = PrevOf(pose);
+	v.z = Dbl(HostZ(e, pose, pose->PrevZ));
+	return v;
+}
+
+// [MGOOOOOO] The kept offset, which scripts read from its host's z, goes with the host's height as it is now.
+void KeepOffset(ZxActorExt &e)
+{
+	const AActor *h = (e.StickAnchor == ANCHOR_Actor) ? (const AActor *)e.StickHost : NULL;
+	if (h == NULL)
+		return;
+	e.StuckOffsetZ += HostZ(e, h, h->z) - h->z;
+	e.StickHostHeight = h->height;
+}
+
 bool IsMirror(const AActor *a)
 {
 	return (a->NetworkFlags & NETFL_MIRROR) != 0;
@@ -146,16 +178,24 @@ AActor *HostFor(int netId)
 	return netId > 0 ? zx::netsnapshot::ActorForNetID(unsigned(netId)) : NULL;
 }
 
+// [MGOOOOOO] A client's stick takes its host: an offset sent from the top of one that hangs becomes the one from its z, at the height this client holds it at.
+void TakeHost(ZxActorExt &e, AActor *host)
+{
+	e.StickHost = host;
+	if (e.StickFlags & STICK_Ceiling)
+		e.StuckOffsetZ += host->height;
+	e.StickHostHeight = host->height;
+	e.StickFlags &= ~(STICK_HostPending | STICK_Ceiling);
+	host->SetExt(&ZxActorExt::StuckCount, host->Ext().StuckCount + 1);
+}
+
 // [MGOOOOOO] A client's copy whose host had not arrived takes it once it has.
 void ResolveHost(AActor *mo)
 {
 	ZxActorExt &e = mo->ExtW();
 	AActor *host = HostFor(e.StickRef);
-	if (host == NULL)
-		return;
-	e.StickHost = host;
-	e.StickFlags &= ~STICK_HostPending;
-	host->SetExt(&ZxActorExt::StuckCount, host->Ext().StuckCount + 1);
+	if (host != NULL)
+		TakeHost(e, host);
 }
 
 // [MGOOOOOO] The plane a plane anchor rides, NULL when its sector is out of range.
@@ -201,8 +241,8 @@ bool HostPose(const AActor *mo, Vec &host, angle_t &angle, Vec &prev, bool drawn
 		AActor *const mirror = MirrorOf(h);
 		if (drawn && ComputeDrawnHost(IsMirror(mo), IsHidden(mo), IsMirror(h), false, IsHidden(h), mirror != NULL) == DRAWN_HostMirror)
 			h = mirror;
-		host = PosOf(h);
-		prev = PrevOf(h);
+		host = HostPosOf(e, h);
+		prev = HostPrevOf(e, h);
 		angle = h->angle;
 		return true;
 	}
@@ -245,6 +285,7 @@ void Place(AActor *mo, bool endPass)
 		if (h != NULL && Stuck(h))
 			Place(h, true);
 	}
+	KeepOffset(e);
 	Vec host, prev;
 	angle_t hostAngle;
 	if (!HostPose(mo, host, hostAngle, prev))
@@ -285,6 +326,7 @@ void End(AActor *mo)
 	e.StickRef = -1;
 	e.StickLine = -1;
 	e.StickAngle = 0;
+	e.StickHostHeight = 0;
 	e.StuckTo = STUCK_None;
 	e.StuckTics = 0;
 	e.StuckOffsetX = e.StuckOffsetY = e.StuckOffsetZ = 0;
@@ -387,6 +429,7 @@ void Attach(AActor *mo, int anchor, int ref, int flags, AActor *host, int line, 
 	e.StickRef = ref;
 	e.StickFlags = flags;
 	e.StickHost = host;
+	e.StickHostHeight = host != NULL ? host->height : fixed_t(0);
 	e.StickLine = line;
 	e.StuckTo = stuckTo;
 	e.StuckTics = 0;
@@ -620,7 +663,7 @@ void EndOfTic()
 		if (e.StickFlags & STICK_SendPending)
 		{
 			WireStick w = WireOf(mo);
-			w.flags = ComputePendingWireFlags(e.StickFlags);
+			w.flags = ComputePendingWireFlags(e.StickFlags | w.flags);
 			e.StickFlags &= ~(STICK_SendPending | STICK_Rehosted);
 			zx::netreplication::SendThingStick(mo, w, -1);
 		}
@@ -641,6 +684,15 @@ void Loaded(AActor *mo)
 {
 	if (Stuck(mo))
 		Register(mo);
+}
+
+void AllLoaded()
+{
+	for (AActor *mo : g_stuck)
+	{
+		if (const AActor *host = HostOf(mo))
+			mo->ExtW().StickHostHeight = host->height;
+	}
 }
 
 bool StickTo(AActor *mo, AActor *host, int flags, double x, double y, double z)
@@ -743,13 +795,15 @@ WireStick WireOf(const AActor *mo)
 	WireStick w;
 	w.anchor = e.StickAnchor;
 	w.stuckTo = e.StuckTo;
-	w.flags = e.StickFlags & STICK_WireFlags;
-	w.line = e.StickLine;
 	const AActor *host = HostOf(mo);
+	// [MGOOOOOO] From the top of a host that hangs, since a client may hold it at another height.
+	const bool hung = host != NULL && zx::reversegravity::Reversed(host);
+	w.flags = (e.StickFlags & STICK_WireFlags) | (hung ? STICK_Ceiling : 0);
+	w.line = e.StickLine;
 	w.ref = (e.StickAnchor == ANCHOR_Actor) ? (host != NULL ? int(host->NetID) : 0) : e.StickRef;
 	w.ox = ComputeToWire16(e.StuckOffsetX.Raw());
 	w.oy = ComputeToWire16(e.StuckOffsetY.Raw());
-	w.oz = ComputeToWire16(e.StuckOffsetZ.Raw());
+	w.oz = ComputeToWire16((hung ? e.StuckOffsetZ - e.StickHostHeight : e.StuckOffsetZ).Raw());
 	w.angle = e.StickAngle;
 	w.tics = e.StuckTics;
 	return w;
@@ -780,7 +834,7 @@ void ApplyFromServer(AActor *mo, const WireStick &w)
 	e.StickAnchor = w.anchor;
 	e.StickRef = w.ref;
 	e.StickFlags = w.flags | ((w.anchor == ANCHOR_Actor && host == NULL) ? STICK_HostPending : 0);
-	e.StickHost = host;
+	e.StickHost = nullptr;
 	e.StickLine = w.line;
 	e.StickAngle = w.angle;
 	e.StuckTo = w.stuckTo;
@@ -789,7 +843,7 @@ void ApplyFromServer(AActor *mo, const WireStick &w)
 	e.StuckOffsetY = fixed_t::FromRaw(w.oy);
 	e.StuckOffsetZ = fixed_t::FromRaw(w.oz);
 	if (host != NULL)
-		host->SetExt(&ZxActorExt::StuckCount, host->Ext().StuckCount + 1);
+		TakeHost(e, host);
 	if (mirror)
 		return;
 	Register(mo);
@@ -806,9 +860,9 @@ bool MirrorPose(const AActor *copy, fixed_t pos[3], fixed_t prev[3])
 	if (host == NULL || host != players[consoleplayer].mo)
 		return false;
 	const ZxActorExt &e = copy->Ext();
-	const Vec hostAt = PosOf(host);
+	const Vec hostAt = HostPosOf(e, host);
 	const Vec at = ComputeStickPlace(hostAt, Radians(host->angle), KeptOffset(e), (e.StickFlags & STICK_Turns) != 0);
-	const Vec before = ComputeStickPrev(at, hostAt, PrevOf(host));
+	const Vec before = ComputeStickPrev(at, hostAt, HostPrevOf(e, host));
 	pos[0] = Fix(at.x);
 	pos[1] = Fix(at.y);
 	pos[2] = Fix(at.z);
@@ -841,9 +895,9 @@ bool PlaceOnDrawnHost(AActor *mo)
 		return false;
 	const AActor *const pose = (drawn == DRAWN_HostMirror) ? mirror : host;
 	const bool turns = (e.StickFlags & STICK_Turns) != 0;
-	const Vec hostAt = PosOf(pose);
+	const Vec hostAt = HostPosOf(e, pose);
 	const Vec at = ComputeStickPlace(hostAt, Radians(pose->angle), KeptOffset(e), turns);
-	const Vec before = ComputeStickPrev(at, hostAt, PrevOf(pose));
+	const Vec before = ComputeStickPrev(at, hostAt, HostPrevOf(e, pose));
 	const fixed_t nx = Fix(at.x), ny = Fix(at.y), nz = Fix(at.z);
 	if (nx != mo->x || ny != mo->y || nz != mo->z)
 		mo->SetOrigin(nx, ny, nz);

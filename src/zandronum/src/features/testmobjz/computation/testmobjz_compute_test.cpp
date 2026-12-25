@@ -13,6 +13,7 @@ FMissileThing Blocked()
 {
 	FMissileThing m;
 	m.missileZ = 10;
+	m.missileTop = 18;
 	m.thingZ = 0;
 	m.clipHeight = 64;
 	return m;
@@ -69,5 +70,15 @@ TEST(TestMobjZMissile, AboveTheClipHeightPasses)
 	m.clipHeight = 8;
 	EXPECT_TRUE(ComputeMissilePassesThing(m));
 	m.missileZ = 8;
+	EXPECT_FALSE(ComputeMissilePassesThing(m));
+}
+
+// [MGOOOOOO] A clip height counted down from a reversed player's top starts over its z, and a missile wholly under it passes.
+TEST(TestMobjZMissile, UnderTheClipHeightPasses)
+{
+	FMissileThing m = Blocked();
+	m.thingZ = 19;
+	EXPECT_TRUE(ComputeMissilePassesThing(m));
+	m.thingZ = 18;
 	EXPECT_FALSE(ComputeMissilePassesThing(m));
 }

@@ -56,7 +56,7 @@
 #include "g_level.h"	// [Kaori-Chani] level.DefaultSkybox, which a mirror never takes itself
 #include "g_shared/a_sharedglobal.h"	// [Kaori-Chani] ASkyViewpoint, the default's class
 #include "features/actormaterials/actormaterials.h"	// a mirror's material
-#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] a player mirror's reversed gravity
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] a player mirror's reversed gravity and a hanging player's feet
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/apply.h"
@@ -4867,11 +4867,13 @@ static bool ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, u
 		th->height.Raw(), true);
 	const long long clipOff = zx::testmobjz::ComputeProjectileClipHeight(pass, attack,
 		th->height.Raw(), false);
-	const double clip = (double)((clipOn < clipOff) ? clipOn : clipOff);
+	const fixed_t clip = fixed_t::FromRaw((clipOn < clipOff) ? clipOn : clipOff);
+	// [MGOOOOOO] features/reverse-gravity: counted from its feet, a reversed player's top.
+	const fixed_t clipZ = zx::reversegravity::HitZ(th, clip);
 	SnapWallContact c;
 	// [Kaori-Chani] The shape before the flags, which cost far more and pass or fail it alike.
 	if (ComputeThingContact(path, (double)th->x / F, (double)th->y / F, (double)hitRadius / F,
-		th->GetAttackSides(), (double)th->z - (double)pMirror->height, (double)th->z + clip, best,
+		th->GetAttackSides(), (double)clipZ - (double)pMirror->height, (double)clipZ + (double)clip, best,
 		(double)pose.oz, (double)pose.vz, pose.exAccelZ, c) == false)
 		return false;
 	if (ghost_ThingStops(pMirror, selfId, th))
@@ -5290,13 +5292,50 @@ static SnapSmoothCfg ghost_SmoothCfg(unsigned int id)
 	return cfg;
 }
 
+// [Kaori-Chani] A player's legacy pawn where it is not the mirror itself, whose size SetThingSize
+// keeps, since a player's record carries no SIZE; NULL for none.
+static const APlayerPawn* ghost_PlayerPawn(int player, const AActor* pMirror)
+{
+	if ((player < 0) || (player >= MAXPLAYERS) || (playeringame[player] == false))
+		return NULL;
+	const APlayerPawn* const pPawn = players[player].mo;
+	return (pPawn != pMirror) ? pPawn : NULL;
+}
+
+// [MGOOOOOO] A record's crouch factor.
+static fixed_t ghost_CrouchFactor(WORD misc)
+{
+	return (fixed_t)CrouchFromWire((WORD)((misc & SNAPMISC_CROUCH_MASK) >> SNAPMISC_CROUCH_SHIFT),
+		(int)FRACUNIT);	// [Kaori-Chani] the raw unit, as the codec wants
+}
+
+// [MGOOOOOO] A player mirror's height by a record: its crouch of the legacy pawn's standing height, which SetThingSize keeps, or for a corpse what its death left that pawn.
+static fixed_t ghost_PlayerHeight(int player, const AActor* pMirror, WORD misc)
+{
+	const APlayerPawn* const pPawn = ghost_PlayerPawn(player, pMirror);
+	if ((pPawn != NULL) && (pPawn->health <= 0) && ((misc & SNAPMISC_CORPSE) != 0))
+		return pPawn->height;
+	return FixedMul((pPawn != NULL) ? pPawn->FullHeight : pMirror->GetDefault()->height,
+		ghost_CrouchFactor(misc));
+}
+
+// [MGOOOOOO] features/reverse-gravity: the height a record gives a player's mirror that hangs, whose feet, its top, the smoothing eases; 0 for any other.
+static fixed_t ghost_HungHeight(unsigned int id, const SnapGhostPose & pose)
+{
+	if ((id == 0) || (id > MAXPLAYERS) || (g_mirror == NULL) || (g_mirror[id] == NULL)
+		|| (zx::reversegravity::Reversed(g_mirror[id]) == false))
+		return 0;
+	return ghost_PlayerHeight((int)id - 1, g_mirror[id], pose.misc);
+}
+
 // [Kaori-Chani] The fold, and the only thing that takes a mirror's smoothing to write it:
 // a packet's records fold in at the moment it arrived, and that state is what carries
 // forward, so a second packet in the same tic starts from the first.
 static void ghost_Fold(SnapSmooth & s, unsigned int id, const SnapGhostPose & pose,
 	unsigned int nowMS, SnapSmoothStats & st, fixed_t & outX, fixed_t & outY, fixed_t & outZ)
 {
-	ComputeSmooth(s, ComputeSmoothIn(pose), ghost_SmoothCfg(id), nowMS, st, outX, outY, outZ);
+	ComputeSmooth(s, ComputeSmoothIn(pose, ghost_HungHeight(id, pose)), ghost_SmoothCfg(id), nowMS, st,
+		outX, outY, outZ);
 }
 
 // [Kaori-Chani] A fold into a copy the caller owns, so the frame can fold at its own
@@ -5307,7 +5346,7 @@ static void ghost_FoldCopy(SnapSmooth & copy, unsigned int id, const SnapGhostPo
 	// A scratch census: the counts that are the tic's are the carried fold's alone.
 	SnapSmoothStats scratch;
 	memset(&scratch, 0, sizeof(scratch));
-	ComputeSmooth(copy, ComputeSmoothIn(pose), ghost_SmoothCfg(id), atMS, scratch,
+	ComputeSmooth(copy, ComputeSmoothIn(pose, ghost_HungHeight(id, pose)), ghost_SmoothCfg(id), atMS, scratch,
 		outX, outY, outZ);
 }
 
@@ -5430,16 +5469,6 @@ static void ghost_TakeFlags(unsigned int id)
 	ghost_WriteFlagWords(pActor, next);
 	if (relink)
 		pActor->LinkToWorld();
-}
-
-// [Kaori-Chani] A player's legacy pawn where it is not the mirror itself, whose size SetThingSize
-// keeps, since a player's record carries no SIZE; NULL for none.
-static const APlayerPawn* ghost_PlayerPawn(int player, const AActor* pMirror)
-{
-	if ((player < 0) || (player >= MAXPLAYERS) || (playeringame[player] == false))
-		return NULL;
-	const APlayerPawn* const pPawn = players[player].mo;
-	return (pPawn != pMirror) ? pPawn : NULL;
 }
 
 // [Kaori-Chani] A mirror's size through SetSize, a non-player's the class's plus the wire's when
@@ -8538,6 +8567,8 @@ void zx::netsnapshot::GhostFrame()
 			{
 				ghost_FoldCopy(chain, id, atFrame, renderMS,
 					hereNow[0], hereNow[1], hereNow[2]);
+				// [MGOOOOOO] For the height this tic's end draws it at, a hanging player's feet where that moment had them.
+				hereNow[2] += ghost_HungHeight(id, atFrame) - ghost_HungHeight(id, pose);
 				bHere = true;
 			}
 			else
@@ -9055,14 +9086,8 @@ void zx::netsnapshot::GhostFrame()
 			const int crouchPlayer = MirrorPlayerNum(pActor);
 			if ((crouchPlayer >= 0) && (crouchPlayer < MAXPLAYERS))
 			{
-				const fixed_t cf = (fixed_t)CrouchFromWire(
-					(WORD)((pose.misc & SNAPMISC_CROUCH_MASK) >> SNAPMISC_CROUCH_SHIFT),
-					(int)FRACUNIT);	// [Kaori-Chani] the raw unit, as the codec wants
-				players[crouchPlayer].crouchfactor = cf;
-				// [Kaori-Chani] From the legacy pawn's standing height, which SetThingSize keeps.
-				const APlayerPawn* const pPawn = ghost_PlayerPawn(crouchPlayer, pActor);
-				pActor->height = FixedMul((pPawn != NULL) ? pPawn->FullHeight
-					: pActor->GetDefault()->height, cf);
+				players[crouchPlayer].crouchfactor = ghost_CrouchFactor(pose.misc);
+				pActor->height = ghost_PlayerHeight(crouchPlayer, pActor, pose.misc);
 			}
 		}
 		// [Kaori-Chani] Where this visit leaves it, and whether solid, for the far skip to read.
@@ -9130,10 +9155,13 @@ void zx::netsnapshot::GhostFrame()
 			AActor * const pReal = players[pl].mo;
 			// [Doruk-Aksoy] Turned even when it stands still: a player who reconnected and never moved kept the facing they joined with (netonetime).
 			pReal->angle = rpose.angle;
-			if ((pReal->x == rpose.x) && (pReal->y == rpose.y) && (pReal->z == rpose.z))
+			// [MGOOOOOO] features/reverse-gravity: a z for the record's crouch, which its own tic then takes.
+			const fixed_t realZ = zx::reversegravity::ServerZ(players[pl].mo, rpose.z,
+				ghost_CrouchFactor(rpose.misc));
+			if ((pReal->x == rpose.x) && (pReal->y == rpose.y) && (pReal->z == realZ))
 				continue;
 
-			CLIENT_MoveThing(pReal, rpose.x, rpose.y, rpose.z);
+			CLIENT_MoveThing(pReal, rpose.x, rpose.y, realZ);
 			++g_realPosed;
 		}
 

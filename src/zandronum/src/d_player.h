@@ -123,6 +123,8 @@ public:
 
 	virtual void PostBeginPlay();
 	virtual void Tick();
+	// [MGOOOOOO] The height its tic gives it at a crouch factor (ComputeCrouchedHeight).
+	fixed_t CrouchedHeight (fixed_t crouchfactor) const;
 	virtual void AddInventory (AInventory *item);
 	virtual void RemoveInventory (AInventory *item);
 	virtual bool UseInventory (AInventory *item);

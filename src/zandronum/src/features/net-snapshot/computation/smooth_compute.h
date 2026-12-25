@@ -45,6 +45,7 @@ struct SnapSmooth
 	bool			extrapFam;		// smoothed as extrapolated: is, or was and still settling
 	bool			haveRate;		// rx measured since the last fold
 	bool			valid;
+	bool			hung;			// [MGOOOOOO] last frame's body hung, its top smoothed
 };
 
 // What one frame of smoothing reads of the sampler's pose: the target, after
@@ -67,6 +68,8 @@ struct SnapSmoothIn
 	int				teleportTic;
 	bool			teleported;
 	bool			teleportStep;
+	// [MGOOOOOO] The height of a body hanging from its feet (features/reverse-gravity), 0 for any other.
+	fixed_t			hungHeight;
 };
 
 // An extrapolated ghost's kind, body, ballistic or turning, only a ballistic
@@ -80,7 +83,7 @@ namespace zx { namespace netsnapshot {
 
 // What smoothing reads of a sampled pose, for the live mirror and the replay
 // alike.
-SnapSmoothIn ComputeSmoothIn(const SnapGhostPose& pose);
+SnapSmoothIn ComputeSmoothIn(const SnapGhostPose& pose, fixed_t hungHeight = 0);
 
 }} // namespace zx::netsnapshot
 
@@ -140,6 +143,7 @@ namespace zx { namespace netsnapshot {
 // wall clamp to the position the floor and ceiling clamps see; angle is not
 // smoothed, and at a threshold of 0 the target is drawn with each correction
 // counted as a snap.
+// [MGOOOOOO] A hanging body's top is what eases, its feet, as its crouch moves its z, and it starts over as it turns.
 void ComputeSmooth(SnapSmooth & s, const SnapSmoothIn & pose,
 	const SnapSmoothCfg & cfg, unsigned int nowMS, SnapSmoothStats & st,
 	fixed_t & outX, fixed_t & outY, fixed_t & outZ);

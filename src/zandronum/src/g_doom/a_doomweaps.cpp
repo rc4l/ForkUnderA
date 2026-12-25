@@ -827,7 +827,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireSTGrenade)
 
 	// Temporarily raise the pitch to send the grenade slightly upwards
 	fixed_t SavedPlayerPitch = self->pitch;
-	self->pitch -= (1152 << FRACBITS);
+	self->pitch -= zx::reversegravity::BodyAxis (self, 1152 << FRACBITS);	// [MGOOOOOO] the shooter's own up
 	P_SpawnPlayerMissileWithPossibleSpread(self, grenade); // [BB] Spread
 	self->pitch = SavedPlayerPitch;
 

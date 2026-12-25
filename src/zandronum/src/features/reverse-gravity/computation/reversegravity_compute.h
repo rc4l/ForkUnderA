@@ -42,6 +42,9 @@ int64_t ComputeGroundVelZ(bool reversed, int64_t velz);
 // [MGOOOOOO] A vertical speed with this much added away from its ground (a jump, a swim stroke), so a reversed actor's goes down.
 int64_t ComputeAddGroundVelZ(bool reversed, int64_t velz, int64_t add);
 
+// [MGOOOOOO] A vertical speed lifted by add away from its ground to most at the fastest, as a whirlwind lifts what it holds.
+int64_t ComputeCappedLift(bool reversed, int64_t velz, int64_t add, int64_t most);
+
 // [MGOOOOOO] What gravity's pull this tic reads: the box, its planes now and before its move this tic, and whether old ZDoom physics left out the ledge's double pull.
 struct GravityIn
 {
@@ -94,6 +97,9 @@ bool ComputeBlockerStepRefused(bool reversed, int64_t z, int64_t height, int64_t
 // [MGOOOOOO] A box's feet in ground space, the world turned over for a reversed box so its ceiling reads as a floor and its top as its feet.
 int64_t ComputeGroundFeetZ(bool reversed, int64_t z, int64_t height);
 
+// [MGOOOOOO] How far a box's feet are over the end of another box that faces its ground (its bottom, its top when reversed), below 0 under it.
+int64_t ComputeFeetOver(bool reversed, int64_t z, int64_t height, int64_t otherZ, int64_t otherHeight);
+
 // [MGOOOOOO] A height in ground space, negated when reversed; a plane's is its real ZatPoint so turned, which stays exact where a turned plane's own ZatPoint can round.
 int64_t ComputeGroundZ(bool reversed, int64_t z);
 
@@ -118,8 +124,14 @@ struct SpecialReach
 // [MGOOOOOO] A sector's special reaches an actor on its floor, in its water, or anywhere when it harms in the air; a reversed actor on its ceiling finds the secret but takes no floor damage.
 SpecialReach ComputeSpecialReach(bool touchesFloor, bool harmInAir, bool inWater, bool reversedOnGround);
 
-// [MGOOOOOO] A crouching or standing box's new z once its height changes, its feet kept, its top when reversed.
-int64_t ComputeCrouchAnchorZ(bool reversed, int64_t z, int64_t oldHeight, int64_t newHeight);
+// [MGOOOOOO] The z of a box newHeight tall sharing the feet of one oldHeight tall at z, its top when reversed: a crouch, a death, a morph, or the part of it a hit height covers.
+int64_t ComputeFeetKeptZ(bool reversed, int64_t z, int64_t oldHeight, int64_t newHeight);
+
+// [MGOOOOOO] The height a player's tic gives its body: crouched where it can crouch (none while spectating), else standing while alive, and the one it has once dead.
+int64_t ComputeCrouchedHeight(bool crouches, bool spectating, bool alive, int64_t height, int64_t standing, int64_t crouched);
+
+// [MGOOOOOO] A crouch factor one step further, held between its class's lowest and standing.
+int64_t ComputeCrouchStep(int64_t factor, int64_t step, int64_t lowest, int64_t standing);
 
 // [MGOOOOOO] Whether a reversed actor's friction comes from a surface: one it touches with friction of its own, lower than what was found or the first found.
 bool ComputeTakesSurfaceFriction(bool touches, int64_t surfaceFriction, int64_t found, int64_t original);
@@ -235,6 +247,15 @@ struct Planes
 {
 	int64_t floorZ, ceilingZ;
 };
+
+// [MGOOOOOO] What a solid 3D floor is to a box: a nearer floor (its top), a nearer ceiling (its underside), or neither.
+struct SlabSides
+{
+	bool floor, ceiling;
+};
+
+// [MGOOOOOO] The 3D floor from slab.floorZ to slab.ceilingZ is a box's ground when its near face is at or past the feet, or within a step of them when steps are allowed and the box's feet are inside it, and is over its head when wholly past the head, each only where nearer than the planes found so far; ground and head are the floor and ceiling, swapped when reversed.
+SlabSides ComputeSlabSides(bool reversed, int64_t z, int64_t height, int64_t maxStep, bool steps, const Planes &slab, const Planes &found);
 
 // [MGOOOOOO] A reversed remote actor's planes after a box check at the server's position: its ceiling held at its top where the box's lies below it, and its old floor kept where the box's cuts into it, as a client holds an upright one's floor and keeps its ceiling; the console player takes the box's.
 Planes ComputeReversedHeldPlanes(bool consolePlayer, int64_t z, int64_t height, const Planes &box, const Planes &old);

@@ -43,11 +43,8 @@ int AWhirlwind::DoSpecialDamage (AActor *target, int damage, FName damagetype)
 		{
 			randVal = 160;
 		}
-		target->velz += randVal << 11;
-		if (target->velz > 12*FRACUNIT)
-		{
-			target->velz = 12*FRACUNIT;
-		}
+		// [MGOOOOOO] features/reverse-gravity: off its ground, down for a reversed player.
+		target->velz = zx::reversegravity::CappedLift (target, randVal << 11, 12*FRACUNIT);
 	}
 	if (!(level.time & 7))
 	{

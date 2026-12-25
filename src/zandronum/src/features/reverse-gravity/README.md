@@ -45,8 +45,20 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   smoke and recoil expect. `A_ChangeVelocity`'s side and vertical speeds turn over too when given relative
   (`ComputeChangeVelocityFrame`), and `Vel3DFromAngle` and `PitchFromVel` take and give the pitch in that frame. What
   already works in world terms (`A_ChangeVelocity` without `CVF_RELATIVE`, `A_Warp`, `AddZ`, `SetZ`, ACS, its pitch
-  included, explosion thrust) is left alone, and the built-in Heretic, Hexen and Strife weapons mirror only the
+  included, a script's thrust) is left alone, and the built-in Heretic, Hexen and Strife weapons mirror only the
   height. Sight leaves from its eye (`SightZ`), a quarter of its height above the bottom of its box.
+- **Pushes.** What throws a player off its ground throws a reversed one down: an arch-vile and a disc of repulsion
+  (`GroundVelZ`), a whirlwind to its top speed (`ComputeCappedLift`), and the staff's kickback. A blast reaches a
+  reversed player from the bomb's top, the end on its ground's side (`BlastZ`), so its damage, its thrust and a rocket
+  jump are the upright ones turned over, and a death blow turns its kick round for a player who stood over its striker
+  as its own ground has it (`ComputeFeetOver`).
+- **A 3D floor it is placed at.** Which plane a solid 3D floor is to a body, when it is placed or spawned rather than
+  moved, is asked of its feet in ground space (`ComputeSlabSides`), so one put exactly under a 3D floor hangs there.
+- **Its body's size.** Whatever changes a reversed player's height keeps its feet, its top, where they were: a crouch,
+  a morph and a death (`ComputeFeetKeptZ`, `KeepFeet`). A hit height (`HitHeight`) is counted from the feet too, so
+  what it covers of the body hangs from its top (`HitZ`): for missiles, hitscans, traces, autoaim, blasts, the
+  crosshair's target, a snapshot mirror's stop and the hitbox view. What is stuck to it keeps its place over its feet
+  (`features/sticky`).
 - **The view and controls.** While the camera is a reversed body and its player keeps `cl_fua_reversegravityview` on
   (`ComputeViewTurned`), the frame rolls half a turn, eased over ten tics (`ComputeFlipRollStep`, `FlipRoll`) and
   snapped for a new camera or view. The console player's turning, looking and strafing are negated where they are
@@ -63,13 +75,18 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   there. A client holds a remote reversed actor's ceiling at its top where its box check finds the ceiling lower, and
   keeps its old floor where the box cuts into it, as it holds an upright one's floor and keeps its ceiling
   (`ComputeReversedHeldPlanes`). Unlagged raises a reversed shooter to the ceiling it stood under back then
-  (`ComputeUnlaggedGroundZ`).
+  (`ComputeUnlaggedGroundZ`). A morph sends the flag for the new body. A server's z for a reversed player goes with the
+  crouch the server had it at, and a client's body may be at another, so it is taken with the feet kept (`ServerZ`): by
+  the prediction, at the crouch it saved for the tic the server answers, by `MovePlayer`, and by a snapshot client's
+  hidden pawn. A snapshot mirror is smoothed by its feet (`SnapSmoothIn::hungHeight`), since its z moves as it
+  crouches.
 
 ## Files
 
 - `computation/reversegravity_compute.{h,cpp}`: the pure rules, 100% covered by `reversegravity_compute_test.cpp`.
 - `reversegravity.{h,cpp}`: `Reversed` and `HalfTurned`, the fixed-point wrappers over the helpers, the flag-change
-  hook, the ground's terrain, the ground's spring pad, a morph's carry-over, and the view setting and its roll.
+  hook, the ground's terrain, the ground's spring pad, a morph's carry-over, the feet kept through a change of height,
+  a hit height's bottom, a server's z, and the view setting and its roll.
 
 ## In-engine hooks
 
@@ -85,19 +102,29 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
 - `p_sight.cpp`: `P_CheckSight`'s eye; `d_net.cpp`: the spray's trace.
 - `thingdef/thingdef_codeptr.cpp`: `A_CustomMissile`/`A_SpawnProjectile`, `A_FireCustomMissile`/`A_FireProjectile`,
   `A_CustomBulletAttack` and `A_FireBullets` (their spread, shared as `SpreadBullet`, and their missiles),
-  `A_SpawnItem`, `A_SpawnItemEx`, `A_ThrowGrenade`, the `A_CheckSight` family's eye, `A_CheckLOF`, and MBF21's
-  `A_SpawnObject` and `A_WeaponProjectile`.
+  `A_SpawnItem`, `A_SpawnItemEx`, `A_ThrowGrenade`, the `A_CheckSight` family's eye, `A_CheckLOF`, MBF21's
+  `A_SpawnObject` and `A_WeaponProjectile`, and `SpawnAttackMissile`, which `A_MissileAttack`, `A_ComboAttack` and
+  `A_CustomComboAttack` share; `g_doom/a_doomweaps.cpp`: `A_FireSTGrenade`'s pitch;
+  `features/decorate-methods/spawns.cpp`: `SpawnMissileAngle`.
+- `g_doom/a_archvile.cpp`, `g_heretic/a_ironlich.cpp`, `g_hexen/a_blastradius.cpp` and `p_interaction.cpp`'s staff
+  kickback: the pushes off the ground.
 - `p_map.cpp`: `P_GetFriction`, `PIT_CheckThing`'s pickup reach, `P_CheckPosition` (the step reach downward and its
-  blockers), `P_TestMobjZ`, `P_FakeZMovement`, `P_TryMove`, `P_OldTryMove`, both slide traversals,
-  `P_NoWayTraverse`, `P_CheckSlopeWalk`; `P_RailShootZ`, which `P_AimLineAttack`, `P_LineAttack` and
-  `P_LinePickActor` now take their shot height from, and `P_RailAttack`'s side offset and turns.
+  blockers), `P_TestMobjZ`, `P_FakeZMovement`, `P_TryMove`, `P_OldTryMove`, both slide traversals, `P_NoWayTraverse`,
+  `P_CheckSlopeWalk`; the hit height's bottom in `PIT_CheckThing`, `P_TestMobjZ`, `P_AimLineAttack` and
+  `P_RadiusAttack`, with the end a blast is measured from; `P_GetFloorCeilingZ`'s 3D floors; `P_RailShootZ`, which
+  `P_AimLineAttack`, `P_LineAttack` and `P_LinePickActor` now take their shot height from, and `P_RailAttack`'s side
+  offset and turns.
+- `p_trace.cpp`: the hit height's bottom, in line and thick traces; `features/crosshair/crosshair.cpp`: `AttackBox`;
+  `features/gamecopy/fields.h`, `gamecopy.cpp`: `attackRise`, which `features/hitboxviz` draws the attack box by.
+- `p_interaction.cpp`: `AActor::Die`'s height and a death blow's turned kick; `features/sticky/sticky.cpp`: `HostZ`
+  and the wire's offset.
 - `p_maputl.cpp`: `P_LineOpening`'s fudge on a reversed actor's ceilings.
-- `p_user.cpp`: `APlayerPawn::Tick` and `P_CrouchMove` (the crouch keeps the top), `CalcJumpVelz`, `P_CalcHeight`,
-  `P_PlayerJump`, `P_MovePlayer` and `P_DeathThink`'s `onground`, `P_FallingDamage` (the ceiling sector's
+- `p_user.cpp`: `APlayerPawn::Tick`, its `CrouchedHeight`, and `P_CrouchMove` (the crouch keeps the top),
+  `CalcJumpVelz`, `P_CalcHeight`, `P_PlayerJump`, `P_MovePlayer` and `P_DeathThink`'s `onground`, `P_FallingDamage` (the ceiling sector's
   `SECF_NOFALLINGDAMAGE`), the uncrouch's head room, swimming and flying, the falling scream, the death splat.
 - `p_spec.cpp`: `P_ActorInSpecialSector`; `p_teleport.cpp`: arriving on the destination's ceiling, and line
-  teleports keeping the gap to it; `g_shared/a_morph.cpp`: `CarryOver` both ways; `g_shared/a_springpad.cpp`: the
-  zone's ceiling flag.
+  teleports keeping the gap to it; `g_shared/a_morph.cpp`: `CarryOver` and the flag's send both ways;
+  `g_shared/a_springpad.cpp`: the zone's ceiling flag.
 - `features/decorate-uzdoom/footsteps.cpp`: `MAKEFOOTSTEPS` steps on the ceiling's flat, with no splash.
 - `features/gamecopy/fields.h`, `gamecopy.cpp`: `halfTurned`; `features/sprites/spritebuild.cpp`: the half-turned
   sprite; `features/sprites/modelbuild.cpp` and `computation/modelpose_compute.{h,cpp}`: the half-turned model.
@@ -113,11 +140,14 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   `thingdef/thingdef_codeptr.cpp`: `A_ChangeVelocity`'s relative speeds; `features/decorate-methods/actorchanges.cpp`
   (`Vel3DFromAngle`) and `queries.cpp` (`PitchFromVel`).
 - `features/gamecopy/fields.h`, `gamecopy.cpp`: `reversed`; `wadsrc/static/menudef.txt`: FUA Options' entry.
-- `mcp_rpc.cpp`: `view.angle` reports `viewx`, `viewy` and `listenerUpsideDown` (`S_ListenerUpsideDown`) for the tests.
+- `mcp_rpc.cpp`: `view.angle` reports `viewx`, `viewy` and `listenerUpsideDown` (`S_ListenerUpsideDown`), and
+  `world.actors` lists `turned` for an actor drawn turned over, for the tests.
 - `p_map.cpp`: `PIT_CeilingRaise` (riding a rising ceiling); `cl_pred.cpp`: `client_predict_GetPredictedFloorZ`,
-  `client_predict_SaveOnGroundStatus` and `client_predict_DoPrediction`; `sv_commands.cpp`:
-  `SERVERCOMMANDS_MovePlayer`'s `PLAYER_ONLIFT`; `cl_main.cpp`: the lift's clamp and `CLIENT_MoveThing`'s held planes;
-  `unlagged.cpp`: the shooter's ground.
+  `client_predict_SaveOnGroundStatus`, `client_predict_DoPrediction`, and `CLIENT_PREDICT_PlayerPredict`'s `ServerZ`;
+  `sv_commands.cpp`: `SERVERCOMMANDS_MovePlayer`'s `PLAYER_ONLIFT`; `cl_main.cpp`: the lift's clamp, `MovePlayer`'s
+  `ServerZ` and its crouch's head room, and `CLIENT_MoveThing`'s held planes; `unlagged.cpp`: the shooter's ground.
+- `features/net-snapshot/ghostactor.cpp`: `ghost_TakeReversedGravity`, `ghost_HungHeight`, `ghost_PlayerHeight`, the hidden
+  pawn's `ServerZ` and `ghost_ThingStop`'s hit height; `computation/smooth_compute.{h,cpp}`: `hungHeight`.
 - `CMakeLists.txt`: `reversegravity.cpp`.
 
 ## Known limits
@@ -127,6 +157,8 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
 - A player's stretched step reach shifts its z downward while `P_CheckPosition` runs, so pickups it touches there see
   it shifted, as the upright stretch shows them a taller box.
 - With `+REVERSEGRAVITYKEEPSPRITE` the sprite's shadow stays on the floor.
+- A snapshot carries a crouch in 15 steps, so between them another player's reversed body is drawn up to 1.9 units off
+  its ceiling, as an upright one's head is.
 
 ## Tests
 
@@ -166,12 +198,32 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   ledge both ways. It fails on an engine without these hooks (no sight from the ceiling, missiles dead in the
   ceiling, puffs elsewhere), on one reading DECORATE's pitch in the world's frame (the smoke spawn and the recoil),
   and on one taking relative pushes in the world's frame (both moves stopped by the ceiling).
+- `fuactl scenarios reversegravitybody`: 20 cases, each played upright (MAP01) and reversed on the same room mirrored
+  about height 0 (MAP02), must read the same once mirrored back. With a hit height of 28 and of 96: missiles, rippers
+  and hitscans at heights up the body, a blast overhead, thick traces beside it, and a gunner the game aims at its
+  middle. With a dart stuck 12 over the feet: a jump, a crouch, a crouch saved and loaded, and a morph to half the
+  height and back. A sticky drill through a 3D floor and then a crouch, and a kill while sliding, whose corpse must
+  stay on its ground and slide as far. Its controls (the plain body, a polygon hit shape, a jump, a drill) pass on an
+  engine that counts hit heights and stuck offsets from the head; the others fail there.
+- `fuactl scenarios reversegravitypushes`: 20 cases on the same two rooms (`tools/fuactl/src/flipcases.mjs`, the harness
+  both share). Pushed by an arch-vile, a whirlwind, a disc of repulsion, a powered staff (a voodoo doll's), a rocket at
+  the feet, a square and a round blast over the head, and twelve death blows each from under the feet and over the
+  head; firing a grenade, `SpawnMissileAngle` level and rising, a combo attack and a drill turned 20 degrees, from
+  afar and point-blank; placed exactly on a 3D floor; and on a lift with a rider stuck to them, plain and solid. An
+  engine without these hooks fails all but the three controls and the drill fired from afar.
+- `fuactl scenarios reversegravityhitbox`: a standing and a reversed body with a hit height under half their own, seen
+  from half way up the room with the hitbox view on, on every renderer: the reversed one's attack box must take the
+  standing one's rows turned over about the picture's middle.
 - `fuactl scenarios reversegravityview`: a room and the same room turned half over about a line along it (MAP01,
   MAP02), walls and flats in flat colours. Reversed on the turned room's ceiling with the setting on, the player's
   frame must match the upright frame (a mean block difference of 0.00 measured, ceiling 1) and differ with it off; the
   roll must read 180, ease back in when turned on, and 0 off; the listener must hear upside down only while turned.
   A look left and down, a strafe, the chase camera and the old freelook limits (32 up, 56 down) must each mirror the
   upright room's.
+- `fuactl scenarios netreversegravitybody`: a player at 100 ms, upright and then reversed, with a dart stuck to it, on
+  the snapshot and the legacy netcode: crouched and stood up, morphed, walked, unmorphed and killed. The server, the
+  player's own client and an observer must each hold the body on its ground and the dart where it struck all the
+  while, draw it turned over only while reversed, and the player's view must stay turned through the morph.
 - `fuactl scenarios netplayerlook`: an observer and a late joiner must draw a flipped player turned over, and upright
   before and after (it fails without `TakeFrom`).
 - `fuactl scenarios netreversegravity`: a player stands on a waggling floor, then a NET script flips it under a ceiling

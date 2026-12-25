@@ -927,22 +927,25 @@ void APlayerPawn::Tick()
 {
 	// [MGOOOOOO] features/reverse-gravity: a reversed player crouches and stands with its top kept.
 	const fixed_t oldheight = height;
-	if (player != NULL && player->mo == this && player->CanCrouch() && player->playerstate != PST_DEAD)
-	{
-		// [BC] Make the player flat, so he can travel under doors and such.
-		if ( player->bSpectating )
-			height = 0;
-		else
-			// [ZandroX] Scale the runtime standing height (FullHeight), not the
-			// class default, so A_SetSize/ACS height changes persist.
-			height = FixedMul(FullHeight, player->crouchfactor);
-	}
-	else
-	{
-		if (health > 0) height = FullHeight;
-	}
-	z = fixed_t::FromRaw(zx::reversegravity::ComputeCrouchAnchorZ(zx::reversegravity::Reversed(this), z.Raw(), oldheight.Raw(), height.Raw()));
+	height = CrouchedHeight(player != NULL ? player->crouchfactor : fixed_t(FRACUNIT));
+	zx::reversegravity::KeepFeet(this, oldheight);
 	Super::Tick();
+}
+
+//===========================================================================
+//
+// APlayerPawn :: CrouchedHeight
+//
+//===========================================================================
+
+fixed_t APlayerPawn::CrouchedHeight(fixed_t crouchfactor) const
+{
+	const bool crouches = player != NULL && player->mo == this && player->CanCrouch() && player->playerstate != PST_DEAD;
+	// [BC] Make the player flat, so he can travel under doors and such.
+	// [ZandroX] Scale the runtime standing height (FullHeight), not the
+	// class default, so A_SetSize/ACS height changes persist.
+	return fixed_t::FromRaw(zx::reversegravity::ComputeCrouchedHeight(crouches, crouches && player->bSpectating, health > 0,
+		height.Raw(), FullHeight.Raw(), FixedMul(FullHeight, crouchfactor).Raw()));
 }
 
 //===========================================================================
@@ -3780,7 +3783,7 @@ void P_CrouchMove(player_t * player, int direction)
 	const bool rev = zx::reversegravity::Reversed(player->mo);
 	const fixed_t savedz = player->mo->z;
 	player->mo->height = FixedMul(defaultheight, player->crouchfactor);
-	player->mo->z = fixed_t::FromRaw(zx::reversegravity::ComputeCrouchAnchorZ(rev, savedz.Raw(), savedheight.Raw(), player->mo->height.Raw()));
+	player->mo->z = zx::reversegravity::FeetKeptZ(player->mo, savedz, savedheight, player->mo->height);
 	if (!P_TryMove(player->mo, player->mo->x, player->mo->y, false, NULL))
 	{
 		player->mo->height = savedheight;

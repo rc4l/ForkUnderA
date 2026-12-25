@@ -223,6 +223,8 @@ bool P_MorphPlayer (player_t *activator, player_t *p, const PClass *spawntype, i
 		SERVERCOMMANDS_SetThingFlags( morphed, FLAGSET_FLAGS );
 		SERVERCOMMANDS_SetThingFlags( morphed, FLAGSET_FLAGS2 );
 		SERVERCOMMANDS_SetThingFlags( morphed, FLAGSET_FLAGS3 );
+		// [MGOOOOOO] features/reverse-gravity: the gravity it kept, which the clients' new body starts without.
+		zx::netreplication::SendThingFlags( morphed, FLAGSET_FUAFLAGS );
 		if ( morphed->tid != 0 )
 			SERVERCOMMANDS_SetThingTID( morphed );
 		if ( transferTranslation )
@@ -471,6 +473,8 @@ bool P_UndoPlayerMorph (player_t *activator, player_t *player, int unmorphflag, 
 		SERVERCOMMANDS_SetThingFlags( player->mo, FLAGSET_FLAGS );
 		SERVERCOMMANDS_SetThingFlags( player->mo, FLAGSET_FLAGS2 );
 		SERVERCOMMANDS_SetThingFlags( player->mo, FLAGSET_FLAGS3 );
+		// [MGOOOOOO] features/reverse-gravity: the gravity it kept, as in P_MorphPlayer.
+		zx::netreplication::SendThingFlags( player->mo, FLAGSET_FUAFLAGS );
 		// [WS] Inform clients the state of the unmorphed player.
 		SERVERCOMMANDS_SetThingFrame( player->mo, player->mo->state, MAXPLAYERS, 0, false );
 		if ( player->mo->tid != 0 )
