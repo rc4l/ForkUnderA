@@ -88,6 +88,10 @@ test("the compiler's environment is asked for with a short PATH and goes ahead o
 
 test("Visual Studio is the first 2022 edition with a C++ compiler", () => {
   assert.match(slash(pickVisualStudio({ ProgramFiles: "C:/PF" }, (f) => slash(f).includes("/BuildTools/"))), /^C:\/PF\/.*2022\/BuildTools$/);
+  const roots = { ProgramFiles: "C:/PF", "ProgramFiles(x86)": "C:/PF86" };
+  assert.match(slash(pickVisualStudio(roots, (f) => slash(f).startsWith("C:/PF86/"))), /^C:\/PF86\/.*2022\/Community$/);
+  assert.match(slash(pickVisualStudio(roots, () => true)), /^C:\/PF\//, "Program Files first when both hold one");
+  assert.match(slash(pickVisualStudio({}, (f) => slash(f).includes("(x86)/") && slash(f).includes("/BuildTools/"))), /^C:\/Program Files \(x86\)\/.*2022\/BuildTools$/);
   assert.equal(pickVisualStudio({}, () => false), null);
 });
 
