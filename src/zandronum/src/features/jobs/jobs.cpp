@@ -34,6 +34,7 @@ namespace {
 JobPool *g_pool = NULL;
 JobPool *g_ticPool = NULL;
 JobPool *g_besidePool = NULL;
+int g_frameLimit = -1;   // [Doruk-Aksoy] LimitFrameWorkers' count
 const int kMaxWorkers = 63;
 // [Doruk-Aksoy] The game thread's pool at most, since it works only at a tic's end, beside the frames' pool.
 const int kTicWorkersCap = 3;
@@ -128,13 +129,23 @@ JobPool &Sized(JobPool *&pool, int want, const JobObserver *observer)
 	if (pool->SpinMicros() != fua_jobs_spin_us) pool->SetSpinMicros(fua_jobs_spin_us);
 	return *pool;
 }
+
+// [Doruk-Aksoy] The workers of the main thread's two pools.
+int FrameWorkers()
+{
+	const int automatic = ComputeAutoWorkers((int)std::thread::hardware_concurrency(), 7, fua_gamethread ? 2 : 1);
+	return ComputeFrameWorkers(fua_jobs_threads, automatic, g_frameLimit);
+}
+}
+
+void LimitFrameWorkers(int most)
+{
+	g_frameLimit = most;
 }
 
 JobPool &Pool()
 {
-	int want = fua_jobs_threads;
-	if (want < 0) want = ComputeAutoWorkers((int)std::thread::hardware_concurrency(), 7, fua_gamethread ? 2 : 1);
-	return Sized(g_pool, want, NULL);
+	return Sized(g_pool, FrameWorkers(), NULL);
 }
 
 JobPool &TicPool()
@@ -146,9 +157,7 @@ JobPool &TicPool()
 
 JobPool &BesidePool()
 {
-	int want = fua_jobs_threads;
-	if (want < 0) want = ComputeAutoWorkers((int)std::thread::hardware_concurrency(), 7, fua_gamethread ? 2 : 1);
-	return Sized(g_besidePool, want, kBesideObserver);
+	return Sized(g_besidePool, FrameWorkers(), kBesideObserver);
 }
 
 JobPool *PoolHere()

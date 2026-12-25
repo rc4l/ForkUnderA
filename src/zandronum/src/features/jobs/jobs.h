@@ -19,6 +19,9 @@ JobPool &TicPool();
 // [Doruk-Aksoy] A second pool for the main thread, as large as Pool, for a job it Begins and goes on beside, its own jobs on Pool meanwhile; call it only from the main thread.
 JobPool &BesidePool();
 
+// [Doruk-Aksoy] The most workers Pool and BesidePool take from here on, negative for no limit; TicPool and a count set by fua_jobs_threads stay as they are, and only the main thread calls it, between frames.
+void LimitFrameWorkers(int most);
+
 // [Doruk-Aksoy] The calling thread's pool, Pool on the main thread and TicPool on the game thread, or NULL on any other thread.
 JobPool *PoolHere();
 

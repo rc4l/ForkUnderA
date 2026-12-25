@@ -29,6 +29,14 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
   a frame per owed tic or answering the player later and later. `handoff/backlog_tics` and
   `handoff/inline_catchup` count both; `fua_debug_playsim_us` makes every tic's playsim that slow
   (`fuactl scenarios ticoverload`). The inline schedule (`fua_gamethread 0`) still catches up in one frame, as stock does.
+- One worker while tics fall behind (`computation/oneworker_compute`, `zx::jobs::LimitFrameWorkers`): the frame's
+  workers slow the playsim beside them, enough on a Ryzen 7 2700 to run Chillax MAP13 with Complex Doom at 30 tics a
+  second where one worker held 35 (623 and 722 of 725 tics). Two windows of 35 clock tics in a row must each lose
+  tics to a playsim over its budget, so neither a hitch, long frames nor a game steadily a tic behind switches it. The
+  workers come back once the playsim has room for their cost (`ComputeRoomForWorkers`), not when the game has caught
+  up, and a switch back that fails soon doubles the next wait. The game thread's own `TicPool` keeps its workers.
+  `handoff/one_worker` counts the tics started beside one worker, `fua_gamethread_report` prints them, and
+  `fua_gamethread_oneworker 0` turns it off (`fuactl scenarios oneworker`).
 - `hud.cpp` `RecordHUD`/`ReplayHUD`: the level's HUD drawn into a capture (`features/draw2d` `BeginCapture2D`) in the
   handoff when a tic has run or the layout changed (`computation/hudrecord_compute`), and replayed by every frame
   GL does not draw; `fua_hud_record 0` draws it live, which `fuactl fixture hudcheck` holds it to.

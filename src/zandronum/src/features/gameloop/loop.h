@@ -26,6 +26,9 @@ void FinishInFlight();
 // [rc4l] The tics run on the game thread and the frames beside one that held positions, since the start.
 int ThreadedTics();
 int HeldFrames();
+// [Doruk-Aksoy] The tics started while the frame's pools kept to one worker, and the times that switched on.
+int OneWorkerTics();
+int OneWorkerSpells();
 // [rc4l] Whether this frame's tics run on the game thread, which NetUpdate holds the input made ahead to (ComputeTicBacklogLimit).
 bool TicsRunThreaded();
 
