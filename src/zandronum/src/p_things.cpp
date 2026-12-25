@@ -438,8 +438,8 @@ bool P_Thing_LaunchProjectile (AActor *mobj, fixed_t maxdist)
 		if ( bMissileExplode )
 			SERVERCOMMANDS_MissileExplode( mobj, NULL );
 	}
-	// [Doruk-Aksoy] features/actor-refs: Thing_Projectile*, SpawnProjectile and fua_SpawnIntercept, for fua_LastSpawned.
-	if (spawned)
+	// [Doruk-Aksoy] features/actor-refs: Thing_Projectile*, SpawnProjectile and fua_SpawnIntercept, for fua_LastSpawned; a missile that burst as it spawned is still there, as its TID finds it.
+	if (!(mobj->ObjectFlags & OF_EuthanizeMe))
 		zx::actorrefs::NoteSpawned (mobj);
 	return spawned;
 }
