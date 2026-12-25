@@ -84,6 +84,7 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"	// [Doruk-Aksoy] FUA_EFFECT records' countdowns and deaths
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Start
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] TidMatch
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
 static FRandom pr_opendoor ("OpenDoor");
@@ -1605,6 +1606,8 @@ AActor *LookForTIDInBlock (AActor *lookee, int index, void *extparams)
 	FBlockNode *block;
 	AActor *link;
 	AActor *other;
+	// [Doruk-Aksoy] features/actor-refs: TIDtoHate may be a reference, resolved once a block.
+	const zx::actorrefs::TidMatch hate (lookee->TIDtoHate);
 	
 	for (block = blocklinks[index]; block != NULL; block = block->NextActor)
 	{
@@ -1622,11 +1625,11 @@ AActor *LookForTIDInBlock (AActor *lookee, int index, void *extparams)
 		if (link->flags2 & MF2_DORMANT)
 			continue;			// don't target dormant things
 
-		if (link->tid == lookee->TIDtoHate)
+		if (hate.Matches (link))
 		{
 			other = link;
 		}
-		else if (link->target != NULL && link->target->tid == lookee->TIDtoHate)
+		else if (hate.Matches (link->target))
 		{
 			other = link->target;
 			if (!(other->flags & MF_SHOOTABLE) ||
@@ -2905,17 +2908,18 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 		// [BC] Don't fast chase in client mode.
 		( NETWORK_InClientMode() == false ))
 	{
-		if (actor->FastChaseStrafeCount > 0)
+		const int strafeCount = actor->Ext().FastChaseStrafeCount;
+		if (strafeCount > 0)
 		{
-			actor->FastChaseStrafeCount--;
+			actor->ExtW().FastChaseStrafeCount = strafeCount - 1;
 
 			// [Dusk] update strafecount
-			if ( actor->FastChaseStrafeCount == 0 && NETWORK_GetState( ) == NETSTATE_SERVER )
+			if ( strafeCount == 1 && NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetFastChaseStrafeCount( actor );
 		}
 		else
 		{
-			actor->FastChaseStrafeCount = 0;
+			actor->SetExt(&ZxActorExt::FastChaseStrafeCount, 0);
 			actor->velx = 0;
 			actor->vely = 0;
 			fixed_t dist = P_AproxDistance (actor->x - actor->target->x, actor->y - actor->target->y);
@@ -2928,7 +2932,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 					else ang -= ANGLE_90;
 					actor->velx = 13 * finecosine[ang>>ANGLETOFINESHIFT];
 					actor->vely = 13 * finesine[ang>>ANGLETOFINESHIFT];
-					actor->FastChaseStrafeCount = 3;		// strafe time
+					actor->ExtW().FastChaseStrafeCount = 3;		// strafe time
 
 					// [Dusk] Update the strafecount to the clients. It is necessary
 					// to let clients know of this variable so that they can
@@ -3038,7 +3042,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 		actor->strafecount--;
 
 	// class bosses don't do this when strafing
-	if ((!fastchase || !actor->FastChaseStrafeCount) && !dontmove)
+	if ((!fastchase || !actor->Ext().FastChaseStrafeCount) && !dontmove)
 	{
 		// CANTLEAVEFLOORPIC handling was completely missing in the non-serpent functions.
 		fixed_t oldX = actor->x;

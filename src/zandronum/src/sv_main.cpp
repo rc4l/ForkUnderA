@@ -106,6 +106,8 @@
 #include "m_random.h"
 #include "features/net-session/computation/dumpfilter_compute.h"   // [KI] the sv_dumppackets decisions
 #include "features/net-session/computation/movebuffer_compute.h"   // [rc4l] ComputeMoveArrival
+#include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] a told tic's take
+#include "features/net-session/unlaggedreport.h"   // [Kaori-Chani] NoteSecondMove
 #include "features/net-session/computation/floodcheck_compute.h"   // [rc4l] ComputeTimeInstancesFlood
 #include "features/net-transport/computation/ownsocket_compute.h"   // [Doruk-Aksoy] ComputeFromOwnSocket
 #include "features/net-session/computation/reliablekeepalive_compute.h"   // [Doruk-Aksoy] ComputeReliableKeepalive
@@ -646,6 +648,7 @@ void SERVER_Destruct( void )
 
 void			SERVERCONSOLE_UpdateStatistics( void );
 void			SERVERCONSOLE_UpdateScoreboard( void );
+void			SERVERCONSOLE_RefreshScoreboard( void );
 
 //*****************************************************************************
 //
@@ -747,6 +750,7 @@ void SERVER_Tick( void )
 	// Execute any commands that have been issued through server menus.
 	while ( g_ServerCommandQueue.Size( ))
 		SERVER_DeleteCommand( );
+	SERVERCONSOLE_RefreshScoreboard( );
 #endif
 
 	int oldTime = level.time;
@@ -2340,6 +2344,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// [CK] Since the client is not up to date at all, the farthest the client
 	// should be able to go back is the gametic they connected with.
 	g_aClients[lClient].lLastServerGametic = gametic;
+	g_aClients[lClient].drawnTics = zx::netsnapshot::SnapDrawnTold( );
 
 	// [AK] Clear any recent command gametics from the client.
 	g_aClients[lClient].recentMoveCMDs.clear();
@@ -3190,13 +3195,16 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 	// [MGOOOOOO] features/sticky: every stuck actor's stick, once the joiner holds every actor a stick may name.
 	zx::sticky::SendToJoiner( ulClient );
 
+	// [Doruk-Aksoy] A snapshot client's mirrors count nothing (features/net-replication), so the joiner takes the map's totals in every mode.
+	SERVERCOMMANDS_SetMapNumTotalMonsters( ulClient, SVCF_ONLYTHISCLIENT );
+	SERVERCOMMANDS_SetMapNumTotalItems( ulClient, SVCF_ONLYTHISCLIENT );
+
 	// Tell clients the found/total item/secrets count.
 	if ( GAMEMODE_GetCurrentFlags() & GMF_COOPERATIVE )
 	{
 		// [Doruk-Aksoy] The joiner spawns the dead as corpses, which count no kill, so it takes the map's count.
 		SERVERCOMMANDS_SetMapNumKilledMonsters( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumFoundItems( ulClient, SVCF_ONLYTHISCLIENT );
-		SERVERCOMMANDS_SetMapNumTotalItems( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumFoundSecrets( ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_SetMapNumTotalSecrets( ulClient, SVCF_ONLYTHISCLIENT );
 	}
@@ -6218,6 +6226,7 @@ ClientMoveCommand::ClientMoveCommand ( BYTESTREAM_s *pByteStream )
 	// do reasonable sanity checks on the tic here. Instead this is done
 	// when processing the command.
 	moveCmd.ulServerGametic = pByteStream->ReadLong();
+	moveCmd.drawnTics = zx::netsnapshot::ReadDrawnTold( *pByteStream, g_lCurrentClient );
 
 	// Read in the information the client is sending us.
 	const ULONG ulBits = pByteStream->ReadByte();
@@ -6287,6 +6296,11 @@ bool ClientMoveCommand::process( const ULONG clientIndex ) const
 	// back in time and attempting to cheat with stale states.
 	if (( moveCmd.ulServerGametic <= static_cast<unsigned>( gametic )) && ( static_cast<unsigned>( client->lLastServerGametic ) < moveCmd.ulServerGametic ))
 		client->lLastServerGametic = moveCmd.ulServerGametic; // [CK] Use the gametic from what we saw
+	// [Kaori-Chani] A command of the same tic tells a later fill's, so it is taken too, whole.
+	if ( zx::netsnapshot::ComputeDrawnTakes( moveCmd.ulServerGametic, client->lLastServerGametic ))
+		client->drawnTics = moveCmd.drawnTics;
+	// [Kaori-Chani] The frame's is this very command's, whatever tic it answers.
+	client->drawnTics.frame = moveCmd.drawnTics.frame;
 
 	// If the client is attacking, he always sends the name of the weapon he's using.
 	if ( cmd->ucmd.buttons & BT_ATTACK )
@@ -6364,6 +6378,7 @@ bool ClientMoveCommand::process( const ULONG clientIndex ) const
 			// We already processed a movement command this tic.
 			if ( client->lLastMoveTickProcess == gametic )
 			{
+				zx::netsession::NoteSecondMove( );
 				// [Leo] We have no choice left but to tick the body now.
 				player->mo->Tick( );
 
@@ -6396,6 +6411,8 @@ bool ClientMoveCommand::process( const ULONG clientIndex ) const
 			else if ( player->mo->pitch > ( ANGLE_1 * 90 ))
 				player->mo->pitch = ( ANGLE_1 * 90 );
 
+			// [Kaori-Chani] Where this command's shots leave from, and those of the next two.
+			UNLAGGED_NoteCommand( player );
 			P_PlayerThink( player );
 
 			// P_PlayerThink was called this tic, this is used to tick the body afterwards.

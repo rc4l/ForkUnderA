@@ -9,7 +9,15 @@ using namespace zx::stockextras;
 
 namespace {
 // [Doruk-Aksoy] A full game with the player's autoload on, which loads the extra.
-StockExtraIn Loads() { return StockExtraIn{ -1, true, false, false, false, false }; }
+StockExtraIn Loads() { return StockExtraIn{ -1, true, false, false, false, false, false }; }
+}
+
+TEST(StockExtras, AClientJoiningAServerLoadsOnlyTheServersFiles)
+{
+	StockExtraIn s = Loads(); s.gameInfoSays = 1; s.connecting = true;
+	EXPECT_FALSE(ComputeLoadStockExtra(s)) << "the server never lists them, so a joining client that adds them fails its lump check";
+	s.dedicated = true;
+	EXPECT_TRUE(ComputeLoadStockExtra(s)) << "a server still reads them to know the stock checksums";
 }
 
 TEST(StockExtras, LoadsByThePlayersSettingUnlessGameInfoSays)

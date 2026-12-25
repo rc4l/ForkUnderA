@@ -21,6 +21,13 @@ TEST(AcsQueries, EachFilterKindNamesWhatItTakes)
 	for (int kind : { kFqFriendly, kFqHostile, kFqSight, kFqExclude, kFqFuaStuckTo })
 		EXPECT_EQ(ComputeFilterArg(kind), kArgHandle) << kind;
 	EXPECT_EQ(ComputeFilterArg(kFqTid), kArgNumber);
+	EXPECT_EQ(ComputeFilterArg(kFqIndex), kArgNumber);
+	EXPECT_EQ(kFqIndex, 18) << "zcommon.bcs's FQ_INDEX";
+	EXPECT_EQ(ComputeFilterDefaultB(kFqIndex), 0) << "hi left out means lo alone";
+	EXPECT_EQ(ComputeFilterArg(kFqData), kArgName);
+	EXPECT_EQ(ComputeFilterArg(kFqHasData), kArgName);
+	EXPECT_EQ(kFqData, 19) << "zcommon.bcs's FQ_DATA";
+	EXPECT_EQ(kFqHasData, 20) << "zcommon.bcs's FQ_HASDATA";
 	for (int kind : { kFqAlive, kFqDead, kFqMonster, kFqPlayer, kFqMissile, kFqShootable, kFq2D, kFqEdges, kFqCentre })
 		EXPECT_EQ(ComputeFilterArg(kind), kArgNone) << kind;
 	// [Doruk-Aksoy] zcommon.bcs's FQ_CENTRE is 17.
@@ -42,6 +49,22 @@ TEST(AcsQueries, ClassAndFlagFiltersDefaultToSubclassesAndSet)
 	EXPECT_TRUE(ComputeIsShapeFilter(kFqEdges));
 	EXPECT_TRUE(ComputeIsShapeFilter(kFqCentre));
 	EXPECT_FALSE(ComputeIsShapeFilter(kFqSight));
+}
+
+TEST(AcsQueries, OnlyADataValueFilterNeedsTwoArguments)
+{
+	EXPECT_EQ(ComputeFilterNeeds(kFqData), 2);
+	for (int kind : { kFqHasData, kFqClass, kFqFlag, kFqTid, kFqIndex, kFqSight, kFqFuaStuckTo })
+		EXPECT_EQ(ComputeFilterNeeds(kind), 1) << kind;
+	EXPECT_EQ(ComputeFilterNeeds(kFqAlive), 0);
+	EXPECT_EQ(ComputeFilterNeeds(0), 0);
+	EXPECT_EQ(ComputeFilterDefaultB(kFqHasData), 1) << "the key set";
+}
+
+TEST(AcsQueries, DataFiltersRunWithTheFlagLookups)
+{
+	const std::vector<Filter> filters = { { kFqSight, 1, 0 }, { kFqData, 2, 7 }, { kFqClass, 3, 1 }, { kFqHasData, 2, 1 }, { kFqTid, 5, 0 } };
+	EXPECT_EQ(ComputeQueryFilterOrder(filters), (std::vector<size_t>{ 4, 2, 1, 3, 0 }));
 }
 
 TEST(AcsQueries, SortModesAreTheirOwnNumbers)

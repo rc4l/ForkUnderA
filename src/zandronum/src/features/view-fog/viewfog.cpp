@@ -96,6 +96,9 @@ void QueueConsoleCall(ConsoleCall *call)
 // [Doruk-Aksoy] The tid the last missing-actor note was printed for, so it is printed once until the actor is back or the tid changes.
 int g_notedTid = 0;
 
+// [Doruk-Aksoy] Whether this map already warned of a server's reference as the centre.
+bool g_refWarned = false;
+
 } // namespace
 
 int CallViewFogFunction(AActor *activator, int function, const int *args, int argCount)
@@ -104,6 +107,12 @@ int CallViewFogFunction(AActor *activator, int function, const int *args, int ar
 	const route::Route r = route::ComputeShaderRoute(RoleNow(), call.activatorOnly, ActivatorPlayer(activator), consoleplayer);
 	FogSlot *slot = r.apply ? ComputeFogSlot(level.fua_viewFog, r.player) : NULL;
 	if (!call.ok || slot == NULL) return 0;
+	if (ComputeFogRefRefused(call, RoleNow() == route::kServer))
+	{
+		if (!g_refWarned) Printf("fua_SetViewFogMode: an actor reference names an actor on one machine only, so a server refuses it; give the centre a TID.\n");
+		g_refWarned = true;
+		return 0;
+	}
 	if (ComputeApplyFogCall(*slot, call, level.maptime))
 	{
 		Changed();
@@ -125,7 +134,11 @@ void SendViewFogTo(int player)
 
 void DropPlayerViewFog(int player) { ComputeDropFogPlayer(level.fua_viewFog, player); }
 
-void ResetLevelViewFog() { ComputeClearFogTable(level.fua_viewFog); }
+void ResetLevelViewFog()
+{
+	ComputeClearFogTable(level.fua_viewFog);
+	g_refWarned = false;
+}
 
 void SerializeLevelViewFog(FArchive &arc)
 {

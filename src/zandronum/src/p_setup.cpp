@@ -55,6 +55,7 @@
 #include "s_sound.h"
 #include "doomstat.h"
 #include "p_lnspec.h"
+#include "features/udmf-keys/udmfcolors.h"
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the map things and the sound table
 #include "features/net-replication/mapstate.h"	// [Doruk-Aksoy] BeginLevel after the polyobjects
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] InitHealthGroups
@@ -3738,6 +3739,7 @@ void P_FreeLevelData ()
 	SN_StopAllSequences ();
 	DThinker::DestroyAllThinkers ();
 	tagManager.Clear();
+	zx::udmfkeys::ClearColorKeys();	// [Doruk-Aksoy] features/udmf-keys: the last level's sector and sidedef colours
 	level.total_monsters = level.total_items = level.total_secrets =
 		level.killed_monsters = level.found_items = level.found_secrets =
 		wminfo.maxfrags = 0;

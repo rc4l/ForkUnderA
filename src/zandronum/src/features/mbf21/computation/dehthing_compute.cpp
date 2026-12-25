@@ -44,6 +44,11 @@ bool ComputeAutomapDrawsKey(bool isKey, bool isDehackedPickup, bool replaceeIsKe
 	return isDehackedPickup ? replaceeIsKey : isKey;
 }
 
+bool ComputeDropsItems(bool dehackedThing, bool alreadyDropped)
+{
+	return !dehackedThing || !alreadyDropped;
+}
+
 std::string ComputeDehPickupMessage(const char *mnemonic)
 {
 	return (mnemonic[0] == '$') ? std::string(mnemonic) : "$" + std::string(mnemonic);

@@ -61,6 +61,24 @@ one table entry, and the surface's record, re-baked identical, is not sent again
 `LevelShadeGeneration`, which a flat's stamp carries, so what stays baked follows too. Scenarios `lighttable`
 (GL against Vulkan in rooms each lit a changing way, under four settings) and `lighttablesends`.
 
+A moved floor or wall keeps its baked vertices and is lifted by the level's vertex shader from the lift table
+(`LevelLifts`, `computation/lift_compute`): each entry is the span the piece was baked over, its span now and how
+its texture's v follows, named by the record's `user.y`. A non-reflective flat lifts by its plane
+(`StoreFlat`), sloped or translucent too, while its slope holds (`ComputeFlatLifts`, `ComputeFlatShift`); a
+translucent piece sorts and layers where it is drawn (`ComputeLiftedSortSpan`). A wall a moved sector baked lifts while its four plane heights keep their order
+(`ComputeWallLiftOrder`), on level planes, with no height transfer, 3D floor, fog boundary, flood, band or
+two-sided middle (`SegMayLift`, `LiftSeg`); anything else bakes again. Seam splits between a wall's ends move in
+proportion, so a wall that stops is baked once more a quarter second later (`SettleLiftedWalls`). A lift whose
+wall's edges stay hidden moves only its texture. A glow or colour gradient is measured from the wall's planes,
+so a piece with one waits on them (`ComputeBoundPlanes`).
+`fua_mesh_liftflats 0`, `fua_mesh_liftwalls 0` and `fua_mesh_settle 0` give the old costs and the lift itself for
+an A/B. Scenarios `manymovers`, `manymovers3d`, `manymoversslopes`, `shaftlifts` and `unseenlifts`. A wall between two moved sectors lifts once a pass
+(`ComputeLiftedInPass`).
+
+GL's missing-texture fills (`fakeplanes.cpp`) hang on the walls that leave a gap. Those are kept in scan order
+(`ComputeNoteFiling`) and only the walls beside a moved sector are read again; while each files what it did
+(`ComputeSameFiling`) and the floods come out the same (`ComputeSameFloods`), the fills stand. Scenario `movingfills`.
+
 The dynamic stream is refilled each frame for each view: sprites, models and particles from
 `features/sprites`, the floor and ceiling marks `features/decals` makes, projected from the render copy's records
 (`projdecals.cpp`, each mark's box worked out again only when its picture, size or place changes), and the decals

@@ -30,6 +30,9 @@
 #include "features/net-snapshot/computation/census_compute.h"
 #include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] ComputeDetourTic
 #include "features/net-snapshot/computation/generation_compute.h"
+#include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
+#include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] players' places
+#include "features/net-snapshot/computation/teleport_compute.h"	// [Kaori-Chani] a place landed at
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -50,11 +53,12 @@ typedef char snap_assert_id_space[(SNAP_MAXID >= 0x10000) ? 1 : -1];
 static const DWORD g_stampGroups[CLENT_GROUPS] = {
 	SNAPGRP_POS, SNAPGRP_ANG, SNAPGRP_POSZ,
 	SNAPGRP_APPEAR, SNAPGRP_VELMISC, SNAPGRP_RENDER, SNAPGRP_HEALTH, SNAPGRP_TID, SNAPGRP_FLAGS,
-	SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET, SNAPGRP_FADE };
+	SNAPGRP_SIZE, SNAPGRP_FLOORCLIP, SNAPGRP_TARGET, SNAPGRP_FADE, SNAPGRP_FUAINDEX,
+	SNAPGRP_SYNCKEYS };
 typedef char clent_assert_stamp_groups[((SNAPGRP_POS | SNAPGRP_ANG | SNAPGRP_POSZ
 	| SNAPGRP_APPEAR | SNAPGRP_VELMISC | SNAPGRP_RENDER | SNAPGRP_HEALTH | SNAPGRP_TID
-	| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET | SNAPGRP_FADE)
-	== SNAPGRP_ALL) ? 1 : -1];
+	| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET | SNAPGRP_FADE
+	| SNAPGRP_FUAINDEX | SNAPGRP_SYNCKEYS) == SNAPGRP_ALL) ? 1 : -1];
 
 struct SnapGhost
 {
@@ -185,6 +189,7 @@ static unsigned int clent_GroupCount(DWORD mask)
 static int			g_newestServerTic = 0;
 // The newest game tic beside the newest frame, for elapsed world time.
 static int			g_newestGameTic = 0;
+static unsigned long long g_heardTics = 0;	// [Kaori-Chani] those whose frames came, by age
 static bool			g_haveServerTic = false;
 // Bumped with every g_haveServerTic reset: a new stream, whose frame numbers
 // owe nothing to the last one's.
@@ -211,6 +216,64 @@ static BYTE* g_passKinds = NULL;
 // [Kaori-Chani] Each id's flag words as the newest FLAGS taken left them, beside the state, which
 // holds their summary, one entry since a mirror takes them from the newest record.
 static SnapFlagWords* g_flagWords = NULL;
+// [Doruk-Aksoy] features/actor-sync: each id's synced keys as the newest SYNCKEYS taken left them,
+// kept past its mirrors and their handle slots, and made at the first one taken.
+struct SnapGhostSync
+{
+	SnapSyncValues	values;
+	BYTE			set;
+	bool			bListed;	// in g_syncChanged
+};
+static SnapGhostSync* g_syncKeys = NULL;
+// [Doruk-Aksoy] The ids whose synced keys changed since their mirrors last took them, each once, apart
+// from the touched ids, which a late record must not join as the pose fold visits them.
+static TArray<unsigned int> g_syncChanged;
+
+static void clent_ListSyncChange(unsigned int id)
+{
+	if (g_syncKeys[id].bListed)
+		return;
+	g_syncKeys[id].bListed = true;
+	g_syncChanged.Push(id);
+}
+
+// [Doruk-Aksoy] Keeps an id's synced keys as a record gave them.
+static void clent_TakeSyncKeys(unsigned int id, const SnapEntityState& st, const SnapSyncValues& sv)
+{
+	if (g_syncKeys == NULL)
+		g_syncKeys = new SnapGhostSync[SNAP_MAXID]();
+	g_syncKeys[id].values = sv;
+	g_syncKeys[id].set = st.syncSet;
+	clent_ListSyncChange(id);
+}
+
+// [Doruk-Aksoy] Forgets an id's synced keys, which its mirror is to drop too when `bTellMirror`.
+static void clent_ForgetSyncKeys(unsigned int id, bool bTellMirror)
+{
+	if (g_syncKeys == NULL)
+		return;
+	const bool bHad = (g_syncKeys[id].set != 0);
+	memset(&g_syncKeys[id].values, 0, sizeof(g_syncKeys[id].values));
+	g_syncKeys[id].set = 0;
+	if (bTellMirror && bHad)
+		clent_ListSyncChange(id);
+}
+
+const SnapSyncValues* zx::netsnapshot::GhostSyncValues(unsigned int id, BYTE& set)
+{
+	if ((g_syncKeys == NULL) || (id >= SNAP_MAXID))
+		return NULL;
+	set = g_syncKeys[id].set;
+	return &g_syncKeys[id].values;
+}
+
+bool zx::netsnapshot::TakeGhostSyncChange(unsigned int& id)
+{
+	if (g_syncChanged.Pop(id) == false)
+		return false;
+	g_syncKeys[id].bListed = false;
+	return true;
+}
 // Each id's last leave and the newest packet time on the arrival clock, the
 // stamp cleared on enter.
 static unsigned int* g_leftAtMS = NULL;
@@ -456,6 +519,80 @@ ClentRiddenFn zx::netsnapshot::SetRiddenLookup(ClentRiddenFn fn)
 	return was;
 }
 
+// [Kaori-Chani] Installed by ghostactor.cpp; without one nothing is exempt.
+static ClentFreezeExemptFn g_freezeExemptFn = NULL;
+static SnapFreezeHist g_freeze = { false, 0, 0, { 0 } };
+
+ClentFreezeExemptFn zx::netsnapshot::SetFreezeExemptLookup(ClentFreezeExemptFn fn)
+{
+	const ClentFreezeExemptFn was = g_freezeExemptFn;
+	g_freezeExemptFn = fn;
+	return was;
+}
+
+const SnapFreezeHist& zx::netsnapshot::ClientFreeze()
+{
+	return g_freeze;
+}
+
+static SnapPast g_playerPast[MAXPLAYERS];
+
+static void clent_ForgetPast()
+{
+	for (int p = 0; p < MAXPLAYERS; ++p)
+		ComputePastReset(g_playerPast[p]);
+}
+
+const SnapPast& zx::netsnapshot::ClientPlayerPast(int player)
+{
+	return g_playerPast[player];
+}
+
+// [Kaori-Chani] Each player's place as of the newest snapshot's tic, after each of its payloads, so
+// the one that carries a player's record has the last word.
+static void clent_NotePast(int gameTic)
+{
+	for (int p = 0; p < MAXPLAYERS; ++p)
+	{
+		const SnapGhost& g = g_ghosts[p + 1];	// ids 1 to MAXPLAYERS are the players'
+		SnapPast& past = g_playerPast[p];
+		if (g.present == false)
+		{
+			past.bHave = false;
+			continue;
+		}
+		const SnapEntityState& st = g.hist[g.head].state;
+		SnapPastPlace at;
+		at.x = DequantPos(st.qx);
+		at.y = DequantPos(st.qy);
+		at.z = DequantPos(st.qz);
+		at.height = 0;
+		at.bLanded = past.bHave
+			&& ComputeTeleportSplits(g.haveTeleport, g.teleportTic, past.newest, gameTic);
+		ComputePastNote(past, gameTic, at);
+	}
+}
+
+// [Kaori-Chani] The tics past `from` to `to` that a freezer held this entity on.
+static int clent_FrozenTics(unsigned int id, unsigned int classId, int from, int to)
+{
+	const int frozen = ComputeFreezeCount(g_freeze, from, to);
+	return ((frozen != 0) && (g_freezeExemptFn != NULL) && g_freezeExemptFn(id, classId))
+		? 0 : frozen;
+}
+
+// [Kaori-Chani] An age's origin moved on by the time a freezer held the entity since `recTic`,
+// whose capture came before that tic ran.
+static unsigned int clent_ThawedFrom(unsigned int id, unsigned int classId, int recTic,
+	unsigned int at, unsigned int renderMS)
+{
+	if (renderMS <= at)
+		return at;
+	const unsigned int frozen = ComputeFreezeAgeMS(g_freeze, recTic, renderMS - at, TICRATE);
+	return ((frozen != 0) && (g_freezeExemptFn != NULL) && g_freezeExemptFn(id, classId))
+		? at : at + frozen;
+}
+
 void zx::netsnapshot::ClientLawStats(unsigned int & extrap, unsigned int & noLaw, unsigned int & disagree, bool reset)
 {
 	extrap = g_lawExtrap;
@@ -668,12 +805,17 @@ void zx::netsnapshot::ClientReset()
 	memset(g_ghosts, 0, SNAP_MAXID * sizeof(SnapGhost));
 	memset(g_presentSlot, 0xFF, SNAP_MAXID * sizeof(int));
 	memset(g_flagWords, 0, SNAP_MAXID * sizeof(SnapFlagWords));
+	if (g_syncKeys != NULL)
+		memset(g_syncKeys, 0, SNAP_MAXID * sizeof(SnapGhostSync));
+	g_syncChanged.Clear();
 	if (g_leftAtMS != NULL)
 		memset(g_leftAtMS, 0, SNAP_MAXID * sizeof(unsigned int));
 	g_presentCount = 0;
 	g_enteredCount = 0;
 	g_touchedCount = 0;
 	g_streamVersion = ZSNAP_VERSION;
+	ComputeFreezeReset(g_freeze);
+	clent_ForgetPast();
 	g_haveServerTic = false;	// tic numbering does not carry across a map
 	++g_streamEpoch;
 	ClockReset();
@@ -1018,6 +1160,8 @@ void zx::netsnapshot::ForgetWorld()
 	g_enteredCount = 0;
 	g_touchedCount = 0;
 	g_streamVersion = ZSNAP_VERSION;
+	ComputeFreezeReset(g_freeze);
+	clent_ForgetPast();
 	g_haveServerTic = false;	// tic numbering does not carry across a map
 	++g_streamEpoch;
 	ClockReset();
@@ -1048,6 +1192,16 @@ unsigned int zx::netsnapshot::ListPresent(unsigned int* pIds, unsigned int maxId
 int zx::netsnapshot::NewestGameTic()
 {
 	return g_newestGameTic;
+}
+
+bool zx::netsnapshot::HaveGameTic()
+{
+	return g_haveServerTic;
+}
+
+bool zx::netsnapshot::HeardGameTic(int tic)
+{
+	return ComputeWasHeard(g_heardTics, g_newestGameTic, tic);
 }
 
 bool zx::netsnapshot::PresentIds(const unsigned int*& ids, unsigned int& count, int& newestFrame)
@@ -1098,7 +1252,8 @@ unsigned int zx::netsnapshot::ExportBaseline(BYTE * pOut, unsigned int maxBytes,
 			}
 			written += WriteRecord(pOut + written, g_mapFrame, (WORD)id, ids,
 			EnterMask(newest.state), newest.state.classId, newest.state,
-			NULL, g.targetNetID, &g_flagWords[id], anyFrac ? &frac : NULL);
+			NULL, g.targetNetID, &g_flagWords[id], anyFrac ? &frac : NULL, 0,
+			(g_syncKeys != NULL) ? &g_syncKeys[id].values : NULL);
 			// The newest server tic seen, so the replay's first record carries a
 			// plausible frame number rather than zero.
 			if (newest.serverTic > serverTic)
@@ -1237,7 +1392,10 @@ bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t&
 	sg.hist = g_ghosts[id].hist;
 	sg.head = g_ghosts[id].head;
 	sg.count = g_ghosts[id].count;
-	return ComputeGhostPathAt(sg, tic, x, y, z);
+	// [Kaori-Chani] Past its newest position it stood still on the tics a freezer held it.
+	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
+	const int held = clent_FrozenTics(id, s.state.classId, s.posTic - 1, tic - 1);
+	return ComputeGhostPathAt(sg, tic - held, x, y, z);
 }
 
 bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic)
@@ -1361,6 +1519,22 @@ unsigned short zx::netsnapshot::GhostShooterSent(unsigned int id)
 WORD zx::netsnapshot::GhostOccupancy(unsigned int id)
 {
 	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].occupancy : (WORD)0;
+}
+
+ESnapGeneration zx::netsnapshot::GhostGenerationOf(unsigned int id, unsigned int refGen)
+{
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID))
+		return SNAPGEN_SAME;
+	return clent_GenerationOf((WORD)id, (BYTE)refGen);
+}
+
+bool zx::netsnapshot::GhostGeneration(unsigned int id, unsigned int &gen)
+{
+	gen = 0;
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID) || (g_ghosts[id].stamped == false))
+		return false;
+	gen = g_ghosts[id].generation;
+	return true;
 }
 
 bool zx::netsnapshot::GhostFade(unsigned int id, SnapFade& out)
@@ -1765,6 +1939,17 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		return;
 	}
 
+	// [Kaori-Chani] The level's as a mover is, its tic within half a WORD of the snapshot's.
+	if ((type & SNAPEV_TYPEMASK) == SNAPEV_FREEZE)
+	{
+		WORD evTic = 0;
+		DWORD bits = 0;
+		if (ReadFreeze(pPayload, payloadBytes, evTic, bits))
+			ComputeFreezeTake(g_freeze, g_applyingGameTic
+				- (int)(SWORD)((WORD)g_applyingGameTic - evTic), bits);
+		return;
+	}
+
 	if (id >= SNAP_MAXID)
 		return;
 
@@ -1853,7 +2038,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		return;
 	}
 
-	if ((type & SNAPEV_TYPEMASK) == SNAPEV_PSPRITE)
+	if (EventIsPSprite(type))
 	{
 		if (g_psprSink == NULL)
 		{
@@ -1861,7 +2046,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 			return;
 		}
 		SnapPSpriteState st;
-		ReadPSprite(pPayload, st);
+		ReadPSprite(type, pPayload, st);
 		// [Kaori-Chani] A record is its frame's own capture, as old as the newest frame is past it.
 		const int age = g_newestGameTic - g_applyingGameTic;
 		g_psprSink(id, st, (age > 0) ? (unsigned int)age : 0);
@@ -1927,6 +2112,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	{
 		st.qstate = probe.qstate;
 		st.qtics = probe.qtics;
+		g.hist[g.head].appearToldTic = evAt;
 	}
 	if (bPosFresh)
 	{
@@ -1987,6 +2173,7 @@ static void clent_Leave(SnapGhost& g, unsigned int id, int serverTic, unsigned i
 	g.haveEvent = false;
 	g.haveTeleport = false;
 	clent_MarkAbsent(id);
+	clent_ForgetSyncKeys(id, false);
 	if (g_leftAtMS != NULL)
 		g_leftAtMS[id] = wallMS + 1u;	// biased by 1 so 0 means "never"
 	clent_PassNote(id, SNAPPASS_LEAVE);
@@ -2035,6 +2222,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 	{
 		++g_frameSameNumber;
 	}
+	g_heardTics = g_haveServerTic ? ComputeHeardTics(g_heardTics, g_newestGameTic, gameTic) : 1ull;
 	if ((g_haveServerTic == false) || (serverTic > g_newestServerTic))
 	{
 		g_newestServerTic = serverTic;
@@ -2404,7 +2592,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			return errors;
 		}
 		SnapFlagWords fw;
-		ReadGroups(pData + off, g_mapFrame, st, mask, &fw);
+		SnapSyncValues sv;
+		ReadGroups(pData + off, g_mapFrame, st, mask, &fw, &sv);
 		// [Kaori-Chani] A late APPEAR's tics as at its stamp, its entry's tic being dated from it.
 		StampAppearTics(st, mask);
 		off += need;
@@ -2438,6 +2627,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				}
 				if (taken & SNAPGRP_FLAGS)
 					g_flagWords[id] = fw;
+				if (taken & SNAPGRP_SYNCKEYS)
+					clent_TakeSyncKeys(id, st, sv);
 
 				SnapGhostSample& h = g.hist[g.head];
 				DWORD shown = taken;
@@ -2462,7 +2653,10 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				}
 				// [Kaori-Chani] Dated by the server's stamp, not by the snapshot carrying it (v42).
 				if (shown & SNAPGRP_APPEAR)
+				{
 					h.appearTic = gameTic - (int)st.appearAge;
+					h.appearToldTic = gameTic;
+				}
 				if ((taken & SNAPGRP_VELMISC) && MissileFlagged(g.nextState.misc))
 					g.everMissile = true;
 			}
@@ -2486,6 +2680,11 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			memset(&g_flagWords[id], 0, sizeof(SnapFlagWords));
 		if (mask & SNAPGRP_FLAGS)
 			g_flagWords[id] = fw;
+		// [Doruk-Aksoy] And the synced keys, on the same terms.
+		if (mask & SNAPGRP_SYNCKEYS)
+			clent_TakeSyncKeys(id, st, sv);
+		else if (entering)
+			clent_ForgetSyncKeys(id, true);
 
 		// The previous occupant's render history clears on `entering`, which
 		// a lost leave would skip inside the branch below.
@@ -2545,6 +2744,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.hist[0].posMS = wallMS;
 			g.hist[0].posTic = gameTic;
 			g.hist[0].appearTic = gameTic - (int)st.appearAge;
+			g.hist[0].appearToldTic = gameTic;
 			g.hist[0].recordQState = st.qstate;
 			g.hist[0].headQState = (st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN;
 			g.hist[0].headTic = gameTic - HeadAgeTics(st.headAge, g_streamVersion);
@@ -2696,6 +2896,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				? gameTic : g.hist[prevHead].posTic;
 			g.hist[g.head].appearTic = (mask & SNAPGRP_APPEAR)
 				? gameTic - (int)st.appearAge : g.hist[prevHead].appearTic;
+			g.hist[g.head].appearToldTic = (mask & SNAPGRP_APPEAR)
+				? gameTic : g.hist[prevHead].appearToldTic;
 			// [Kaori-Chani] Its record's own state, not the event overlay a carried state keeps.
 			g.hist[g.head].recordQState = (mask & SNAPGRP_APPEAR)
 				? st.qstate : g.hist[prevHead].recordQState;
@@ -2747,7 +2949,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				const SnapEntityState& vs = g.hist[g.head].state;
 				// The refusal counters count the gravity class only.
 				const bool bGravPop = IsGravBallistic(vs.misc);
-				const int span = gameTic - g.velZTic;
+				// [Kaori-Chani] Of the tics that ran, a freezer's leaving the velocity as it was.
+				const int span = gameTic - g.velZTic
+					- clent_FrozenTics(id, vs.classId, g.velZTic - 1, gameTic - 1);
 				if (g.haveVelZ && (span > 0))
 				{
 					const double dvz = (double)DequantVel(vs.qvz)
@@ -2841,6 +3045,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			clent_TakeShooter(g);
 		}
 	}
+
+	if (gameTic == g_newestGameTic)
+		clent_NotePast(gameTic);
 
 	// off == size exactly, or we'd have returned above.
 	return errors;
@@ -2950,6 +3157,13 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	sg.posAt = g.hist[g.head].posMS;
 	sg.bDated = clent_DateAges(g.hist[g.head].gameTic, g.hist[g.head].posTic, renderMS,
 		sg.newestAt, sg.posAt, pPosed == NULL);
+	// [Kaori-Chani] A freezer's tics are no part of an age, nor of the gravity law's velocity.
+	{
+		const SnapGhostSample& s = g.hist[g.head];
+		sg.newestAt = clent_ThawedFrom(id, newest.classId, s.gameTic, sg.newestAt, renderMS);
+		sg.posAt = clent_ThawedFrom(id, newest.classId, s.posTic, sg.posAt, renderMS);
+		sg.velZTic += clent_FrozenTics(id, newest.classId, g.velZTic - 1, s.posTic - 1);
+	}
 
 	SnapSampleContext c;
 	c.clock = &clent_ClockModel();

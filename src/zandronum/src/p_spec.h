@@ -141,6 +141,9 @@ class DPusher : public DThinker
 	DECLARE_CLASS (DPusher, DThinker)
 	HAS_OBJECT_POINTERS
 public:
+	// [Doruk-Aksoy] Whether any pusher exists, one destroyed but not yet collected included.
+	static bool AnyLive() { return s_live > 0; }
+	~DPusher() { --s_live; }
 	// [Kaori-Chani] features/net-snapshot: as for DScroller above.
 	bool IsPoint() const { return m_Type == p_push; }
 	void SnapDump() const;
@@ -168,6 +171,7 @@ public:
 	}
 	unsigned short m_SourceNetID = 0;
 	bool m_bSourceSeen = false;
+	static int s_live;	// [Doruk-Aksoy] every pusher's constructor and destructor count here
 	enum EPusher
 	{
 		p_push,

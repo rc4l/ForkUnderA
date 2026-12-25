@@ -20,7 +20,8 @@ In order:
 
 1. A delayed reset end (`fua_snap_debug_resetsplit`) and the mover gate's latch, both ahead of the
    `fua_snap` test so that turning snapshots off still clears them.
-2. The psprite capture: every player slot's two weapon layers, once for all clients.
+2. The psprite capture: every player slot's two weapon layers and the attack buttons it holds, once
+   for all clients.
 3. Initialization on first use, the delayed acks of `fua_snap_debug_ackdelay`, and `MoverTick`,
    which sweeps gone mover slots before any thinker can capture into one.
 4. The capture pass: every actor with a NetID, apart from spectators' pawns and owned inventory, is
@@ -151,6 +152,11 @@ The pump and the client lifecycle:
   which the capture and a mirror both read, and the words the last capture took for an id, which
   the emitter's FLAGS writes. Outside the module, features/move-record's `moverecord.cpp` reads
   them to see what a monster's own frames changed during a move.
+- `CapturedSyncValues`: an id's synced values (`features/actor-sync`), read from its actor's handle slot
+  as the emitter's SYNCKEYS writes them. The capture takes only the two masks and a generation, from a
+  counter of the id's own that a change moves (`ComputeSyncGeneration`), and only of an actor with a
+  handle slot. The values are read as a record is written, so one sent again carries the newest. A class
+  with synced keys is never cosmetic (`snap_ClassifyCosmetic`), nor is a spawn of it left to clients.
 - `ComputeFlagForced`, `ComputeFlagInternal`, `ComputeFlagCarried` (`computation/flags_compute.h`):
   a word's bits the module sets on a mirror itself, its engine-internal list, and the carried mask,
   which leaves out both, but for `MF5_NOINTERACTION`, and, in the first word, `MF_FRIENDLY`.
@@ -302,6 +308,15 @@ Capture helpers the per-client pass and the client use:
   a series (`ComputeTeleportSends`), and the capture's answer per id, which the per-client pass
   sends as `SNAPEV_TELEPORT` to a client holding the entity inside the cull. `BranchReset` clears
   them too.
+- `NoteFreezeTic`, `ServerFreeze`: the tics a time freezer held, noted once a tic as
+  `DThinker::RunThinkers` comes to the monsters' and missiles' list, by when the players' `DoEffect`
+  and an ending powerup have set `LEVEL2_FROZEN` for them; a script's gift comes after, and counts
+  from the next tic. Per tic, not per pump, as a pump that catches up runs several.
+- `FreezeExempted`: whether an id's actor moves through a freeze, by `NOTIMEFREEZE` or a player's
+  own or teammate's freezer (`ComputeFreezeExempt`), as its last capture saw it.
+- `PlayerPastAt`, `ForgetPlayerPast`: where a player stood at a tic, whole or part way, by the
+  places the captures took, so a rewind meets what a client was sent whatever ran since; dropped
+  where the player spawns (`UNLAGGED_ResetPlayer`).
 
 The detour's decisions (`computation/detour_compute.h`):
 - `ComputeDetourRuns`: whether a chain entered at a state passes one whose action a mirror runs
@@ -320,6 +335,13 @@ The detour's decisions (`computation/detour_compute.h`):
 - `PSpriteCapture`, `PlayerReservedId`, `LocalCapture`: the psprite capture, a player's reserved id,
   and one client's local block (`SNAPLOCAL_CAP_OK` or the refusal: `SNAPLOCAL_CAP_NOPAWN`,
   `SNAPLOCAL_CAP_SPECTATOR`, `SNAPLOCAL_CAP_NOCLIENT`).
+- `PSpriteEntered`: counts a weapon's state entries as `P_SetPsprite` (`p_pspr.cpp`) comes to rest,
+  leaving out a state that loops on itself, on a client as on the server, so the two can be
+  compared. `PSpriteEntries` is a player's count, which a client sets to its record's.
+  `PSpriteStay`: the tics a layer stays on a state, `sv_fastweapons` counted (`ComputePsprStay`).
+- `WeaponJumpTold`: the number of a jump `SERVERCOMMANDS_SetPlayerPSprite` is about to tell, one up
+  each time and wrapping, and both its states as a record names them, false with snapshots off or a
+  state no record can name, which goes by the legacy command.
 - `OwnMissile*` (2): the first enter of a player-fired missile to its shooter, and the ring's
   counters.
 - `LawGravity`, `LawAt`: the gravity class's acceleration from the class defaults and the sector at
@@ -382,6 +404,8 @@ Mirror spawns (the client reads these too):
   `A_BrainScream`'s and `A_BrainExplode`'s rockets) and the client marks a mirror runs as it runs
   them (a decal, particles, sprite and view offsets), a class with a spawner state anywhere up
   its chain (cached by class index), and a class whose parameter expression runs a special.
+- `IsWeaponMoveState`: a frame that runs `A_Raise` or `A_Lower`, by which a psprite record is told
+  from one past the raise ([ghostactor.md](ghostactor.md)).
 - `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
   in a class whose parameter expression runs a special, working its name and arguments out as a
   legacy client's copy did.
@@ -559,6 +583,18 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
   it on) and holding uniforms of its own, which the event does not carry. A copy so dressed at its
   flush or a held copy's release takes a NetID and enters by snapshot instead, where the TID rule
   could take it (`snap_CosDressRoutes`), so the props carry its look (netdressedcopy).
+- `ComputeCosTidRule` (`computation/cosmetic_compute.h`): the reason a routed copy takes a NetID
+  at its flush, the first that holds of a TID, a special, args, a script's reference
+  (`SNAPCOSR_REFERENCED`) and an actor index (`SNAPCOSR_INDEXED`), or none for an exempt copy.
+  `ComputeCosTidExempt` is the exemption: a `+CLIENTSIDEONLY` ACS spawn, a child its spawner's
+  client copy makes unless that spawner was refused, or a plain `+NONETID` copy.
+- `NoteSpawnRef`: a script took a spawn's reference, by ACS's FUA_NEWREF or fua_LastSpawned
+  (`features/actor-refs/actorrefs.cpp`), so a routed copy takes a NetID at its flush and a client
+  can name it ([Actor handles](../modding/acs/Actor_handles.html)) (netcosref).
+- `TakeRefNetID`: a ref to a routed copy is sent before its flush, by ACS's fua_NamedExecuteRefs or
+  fua_RefNetID (`features/actor-refs/netrefs.cpp`), so the copy takes its NetID then, with the
+  flush's exemptions, and the flush finds no mark (netexecrefs). `ComputeCosRefTakesNetID` decides:
+  not once flushed, never a blood spawn, nor an exempt copy.
 - `FastProjectileEffect`, `ComputeTrailLeftToClients` (`computation/trail_compute.h`): a fast
   projectile's `Effect` runs through the module, and on a server with the snapshot on, a spawn
   inside a networked projectile's `Effect`, its trail, takes neither a NetID nor an event at any
@@ -787,14 +823,17 @@ lists its lines and the scenarios that read them.
 
 ## Engine hooks
 
-Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this header:
+Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this header:
+- `unlagged.cpp`: `PlayerPastAt` in `UNLAGGED_Reconcile`, for a shooter whose client told the tic it
+  drew the others on, and `ForgetPlayerPast` in `UNLAGGED_ResetPlayer`.
 - `sv_main.cpp`: `SERVER_Tick` calls `ServerTick`; the client connect, disconnect and ack paths; the
   sound table after `SnapJoin` and each ack's answer; the sector skybox table after the default
   skybox in the full update (`SendSectorSkyboxes`); the remote `MovePlayer` gate; the unreliable
   send's accounting; the reliable flush and its send time (`CountLegacyFlush`,
   `CountLegacySendRaw`); the mover gate at a join (`SendMoverGateTo`); the catch-up clamp
   (`CatchUpTics`); and the wait between tics (`ServerBetweenTics`).
-- `sv_commands.cpp`: the legacy suppression tests in the actor and local-player commands
+- `sv_commands.cpp`: `WeaponJumpTold` in `SERVERCOMMANDS_SetPlayerPSprite`, whose jump then goes as
+  `FuaPlayerWeaponJump`; the legacy suppression tests in the actor and local-player commands
   (`SuppressesLegacy`, `SuppressesLegacyAnim`,
   `SuppressesLegacyLocal`, and `SoundEventsCarry` on the
   bounce sound), `CosmeticRouted` and `ComputeModelTextSends` in
@@ -803,6 +842,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   `DestroyAllSectorMovers` and `SnapJoin`.
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
   `SuppressesLegacy` stops the `KillThing` that carried it.
+- `features/actor-refs/netrefs.cpp`: `SuppressesLegacy`'s existence class picks the actors whose net
+  refs `SendExecuteRefs` sends each client by what it holds.
 - `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line,
   and on a mirror calls `MirrorWritesUserVar` before a block's assignment to a user variable and
   `NoteMirrorUserWrite` after it.
@@ -811,7 +852,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-eight stock files call this hea
   smoke, and `ForgetCosmetic`, `ForgetCarried` and `ReleaseNetID` from `AActor::Destroy`;
   `NoteDetour` at the top of
   `AActor::SetState` while `g_bSnapDetourWatch` is up.
-- `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`.
+- `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`, and `NoteFreezeTic` before
+  `RunThinkers`' `STAT_DEFAULT` list.
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s
   `Effect` call, and `features/swept-missiles/sweptmove.cpp` the same in `EmulateQuietFastStep`,
   which runs the trail of each quiet step the sweep skips.

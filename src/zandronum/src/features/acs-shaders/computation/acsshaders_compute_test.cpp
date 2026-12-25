@@ -170,3 +170,90 @@ TEST(AcsShaders, ALeavingPlayersEntriesGo)
 	EXPECT_EQ("vig", t.entries[0].shader);
 	EXPECT_EQ(g + 1, t.generation);
 }
+
+// [Doruk-Aksoy] A joiner told at its tic 5 that a shader ran 70 tics and has 2100 left counts back from there, the server's tic being 1000.
+TEST(AcsShaders, AToldEnableCountsFromTheServersTic)
+{
+	ShaderTable t;
+	ComputeApplyToldEnable(t, "u2f", -1, { true, 2100, 70, 1000 }, 1000, 5);
+	const zx::postprocess::ShaderEntry *e = zx::postprocess::ComputeShaderEntry(t, "u2f", -1);
+	EXPECT_EQ(5 - 70, e->enabledTic);
+	EXPECT_EQ(5 + 2100, e->expiresTic);
+	EXPECT_TRUE(e->serverTimed);
+	EXPECT_EQ(995, e->serverLead);
+	ComputeApplyToldEnable(t, "off", 1, { false, 0, 0, 1000 }, 1000, 5);
+	EXPECT_EQ(0, zx::postprocess::ComputeShaderEntry(t, "off", 1)->enabled);
+	EXPECT_EQ(0, zx::postprocess::ComputeShaderEntry(t, "off", 1)->expiresTic);
+}
+
+// [Doruk-Aksoy] An enable that loss held up for 40 tics has run those 40 and has that many fewer left.
+TEST(AcsShaders, AnEnableArrivingLateHasRunMeanwhile)
+{
+	ShaderTable t;
+	ComputeApplyToldEnable(t, "fire", -1, { true, 105, 0, 1000 }, 1040, 200);
+	const zx::postprocess::ShaderEntry *e = zx::postprocess::ComputeShaderEntry(t, "fire", -1);
+	EXPECT_EQ(160, e->enabledTic);
+	EXPECT_EQ(265, e->expiresTic);
+	// [Doruk-Aksoy] One over before it arrived ends at once, never at 0, which would be never.
+	ComputeApplyToldEnable(t, "gone", -1, { true, 10, 0, 1000 }, 1040, 5);
+	EXPECT_EQ(1, zx::postprocess::ComputeShaderEntry(t, "gone", -1)->expiresTic);
+}
+
+// [Doruk-Aksoy] Tics a client lost move its server's entries back once past the slack, and nothing else.
+TEST(AcsShaders, LostTicsMoveTheServersEntries)
+{
+	ShaderTable t;
+	ComputeApplyToldEnable(t, "u2f", -1, { true, 2100, 70, 1000 }, 1000, 5);
+	ComputeApplyToldEnable(t, "ever", -1, { true, 0, 0, 1000 }, 1000, 5);
+	ComputeApplyToldEnable(t, "short", -1, { true, 20, 0, 1000 }, 1000, 5);
+	zx::postprocess::ComputeSetShaderEnabled(t, "local", -1, true, 5, 50);
+	const unsigned g = t.generation;
+	ComputeFollowServerClock(t, 1010 + kServerClockSlack, 15);
+	ComputeFollowServerClock(t, 1010, 40);
+	EXPECT_EQ(g, t.generation);
+	EXPECT_EQ(-65, zx::postprocess::ComputeShaderEntry(t, "u2f", -1)->enabledTic);
+	ComputeFollowServerClock(t, 1100, 45);
+	EXPECT_EQ(g + 1, t.generation);
+	const zx::postprocess::ShaderEntry *e = zx::postprocess::ComputeShaderEntry(t, "u2f", -1);
+	EXPECT_EQ(170, 45 - e->enabledTic);
+	EXPECT_EQ(2000, e->expiresTic - 45);
+	EXPECT_EQ(1055, e->serverLead);
+	EXPECT_EQ(0, zx::postprocess::ComputeShaderEntry(t, "ever", -1)->expiresTic);
+	EXPECT_EQ(1, zx::postprocess::ComputeShaderEntry(t, "short", -1)->expiresTic);
+	EXPECT_EQ(5, zx::postprocess::ComputeShaderEntry(t, "local", -1)->enabledTic);
+	EXPECT_EQ(50, zx::postprocess::ComputeShaderEntry(t, "local", -1)->expiresTic);
+	ComputeFollowServerClock(t, 1101, 46);
+	EXPECT_EQ(g + 1, t.generation);
+}
+
+// [Doruk-Aksoy] A timer refreshed on the server moves only its end, by the same lead within the slack, and past it the clock is set right either way.
+TEST(AcsShaders, ARefreshKeepsTheClock)
+{
+	ShaderTable t;
+	ComputeApplyToldEnable(t, "timed", -1, { true, 105, 0, 1000 }, 1000, 100);
+	const zx::postprocess::ShaderEntry *e = zx::postprocess::ComputeShaderEntry(t, "timed", -1);
+	ComputeApplyToldEnable(t, "timed", -1, { true, 105, 70, 1070 }, 1070, 168);
+	EXPECT_EQ(100, e->enabledTic);
+	EXPECT_EQ(275, e->expiresTic);
+	ComputeApplyToldEnable(t, "timed", -1, { true, 105, 100, 1100 }, 1100, 210);
+	EXPECT_EQ(110, e->enabledTic);
+	EXPECT_EQ(315, e->expiresTic);
+	// [Doruk-Aksoy] One that ended on the server and went on again starts over, though this client still ran it.
+	ComputeApplyToldEnable(t, "timed", -1, { true, 105, 0, 1204 }, 1204, 313);
+	EXPECT_EQ(314, e->enabledTic);
+}
+
+// [Doruk-Aksoy] A shader a CLIENTSIDE script has running keeps its own clock under the server's enable, and one that ran out takes the server's.
+TEST(AcsShaders, AClientsideClockStands)
+{
+	ShaderTable t;
+	zx::postprocess::ComputeSetShaderEnabled(t, "vig", -1, true, 10, 0);
+	ComputeApplyToldEnable(t, "vig", -1, { true, 35, 0, 1000 }, 1000, 50);
+	const zx::postprocess::ShaderEntry *e = zx::postprocess::ComputeShaderEntry(t, "vig", -1);
+	EXPECT_EQ(10, e->enabledTic);
+	EXPECT_EQ(85, e->expiresTic);
+	EXPECT_FALSE(e->serverTimed);
+	ComputeApplyToldEnable(t, "vig", -1, { true, 35, 0, 1050 }, 1050, 100);
+	EXPECT_EQ(100, e->enabledTic);
+	EXPECT_TRUE(e->serverTimed);
+}

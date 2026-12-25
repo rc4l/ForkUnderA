@@ -39,6 +39,7 @@
 #include "doomdef.h"
 #include "doomstat.h"
 #include "p_local.h"
+#include "unlagged.h"	// [Kaori-Chani] UNLAGGED_BodyPlaced
 #include "p_3dmidtex.h"
 
 // State.
@@ -55,6 +56,7 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/decorate-methods/computation/methods_compute.h"   // [Doruk-Aksoy] RoughMonsterSearch frontonly and fov
 #include "features/acs-traces/computation/tracesize_compute.h"   // [Doruk-Aksoy] thick traces
+#include "features/fixed64/computation/blockwalk_compute.h"   // [Doruk-Aksoy] ComputeBlockWalk
 #include "features/reverse-gravity/reversegravity.h"   // [MGOOOOOO] a reversed actor's ceilings take the floors' fudge
 #include <cstddef>
 
@@ -677,6 +679,10 @@ void AActor::SetOrigin (fixed_t ix, fixed_t iy, fixed_t iz)
 
 	// [BC] Flag this actor as having moved.
 	STFlags |= STFL_POSITIONCHANGED;
+
+	// [Kaori-Chani] A player's shots start from no place before a jump, which no walk makes here.
+	if (player != NULL && player->mo == this)
+		UNLAGGED_BodyPlaced (player);
 }
 
 FBlockNode *FBlockNode::FreeBlocks = NULL;
@@ -1407,24 +1413,6 @@ FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, in
 	// [Doruk-Aksoy] features/acs-traces: a thick trace takes its things from the blocks its pad reaches once the line's are walked.
 	const bool padded = padRadius > 0;
 
-	fixed_t 	xt1, xt2;
-	fixed_t 	yt1, yt2;
-	long long	_x1, _x2, _y1, _y2;
-	
-	fixed_t 	xstep;
-	fixed_t 	ystep;
-	
-	fixed_t 	partialx, partialy;
-	
-	fixed_t 	xintercept;
-	fixed_t 	yintercept;
-	
-	int 		mapx;
-	int 		mapy;
-	
-	int 		mapxstep;
-	int 		mapystep;
-
 	int 		count;
 				
 	validcount++;
@@ -1449,99 +1437,19 @@ FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, in
 		trace.dy = y2 - y1;
 	}
 
-	_x1 = (long long)((long long)x1 - bmaporgx);
-	_y1 = (long long)((long long)y1 - bmaporgy);
-	x1 -= bmaporgx;
-	y1 -= bmaporgy;
-	xt1 = int(_x1 >> MAPBLOCKSHIFT);
-	yt1 = int(_y1 >> MAPBLOCKSHIFT);
-
-	if (flags & PT_DELTA)
-	{
-		_x2 = (long long)(_x1 + x2);
-		_y2 = (long long)(_y1 + y2);
-		xt2 = int(_x2 >> MAPBLOCKSHIFT);
-		yt2 = int(_y2 >> MAPBLOCKSHIFT);
-		x2 = (int)_x2;
-		y2 = (int)_y2;
-	}
-	else
-	{
-		_x2 = (long long)((long long)x2 - bmaporgx);
-		_y2 = (long long)((long long)y2 - bmaporgy);
-		x2 -= bmaporgx;
-		y2 -= bmaporgy;
-		xt2 = int(_x2 >> MAPBLOCKSHIFT);
-		yt2 = int(_y2 >> MAPBLOCKSHIFT);
-	}
-
-	if (xt2 > xt1)
-	{
-		mapxstep = 1;
-		partialx = FRACUNIT - ((x1>>MAPBTOFRAC)&(FRACUNIT-1));
-		ystep = FixedDiv (y2-y1,abs(x2-x1));
-	}
-	else if (xt2 < xt1)
-	{
-		mapxstep = -1;
-		partialx = (x1>>MAPBTOFRAC)&(FRACUNIT-1);
-		ystep = FixedDiv (y2-y1,abs(x2-x1));
-	}
-	else
-	{
-		mapxstep = 0;
-		partialx = FRACUNIT;
-		ystep = 256*FRACUNIT;
-	}	
-	yintercept = int(_y1>>MAPBTOFRAC) + FixedMul (partialx, ystep);
-
-		
-	if (yt2 > yt1)
-	{
-		mapystep = 1;
-		partialy = FRACUNIT - ((y1>>MAPBTOFRAC)&(FRACUNIT-1));
-		xstep = FixedDiv (x2-x1,abs(y2-y1));
-	}
-	else if (yt2 < yt1)
-	{
-		mapystep = -1;
-		partialy = (y1>>MAPBTOFRAC)&(FRACUNIT-1);
-		xstep = FixedDiv (x2-x1,abs(y2-y1));
-	}
-	else
-	{
-		mapystep = 0;
-		partialy = FRACUNIT;
-		xstep = 256*FRACUNIT;
-	}	
-	xintercept = int(_x1>>MAPBTOFRAC) + FixedMul (partialy, xstep);
-
-	// [RH] Fix for traces that pass only through blockmap corners. In that case,
-	// xintercept and yintercept can both be set ahead of mapx and mapy, so the
-	// for loop would never advance anywhere.
-
-	if (abs(xstep) == FRACUNIT && abs(ystep) == FRACUNIT)
-	{
-		if (ystep < 0)
-		{
-			partialx = FRACUNIT - partialx;
-		}
-		if (xstep < 0)
-		{
-			partialy = FRACUNIT - partialy;
-		}
-		if (partialx == partialy)
-		{
-			xintercept = xt1 << FRACBITS;
-			yintercept = yt1 << FRACBITS;
-		}
-	}
+	// [Doruk-Aksoy] features/fixed64: at full width, since an end past 32768 units from the blockmap's origin was cut to 32 bits and the trace found nothing.
+	const zx::BlockWalk walk = zx::ComputeBlockWalk((trace.x - bmaporgx).Raw(), (trace.y - bmaporgy).Raw(),
+		(trace.x + trace.dx - bmaporgx).Raw(), (trace.y + trace.dy - bmaporgy).Raw());
+	const int xt2 = walk.endx, yt2 = walk.endy;
+	const int mapxstep = walk.stepx, mapystep = walk.stepy;
+	const fixed_t xstep = fixed_t::FromRaw(walk.xstep), ystep = fixed_t::FromRaw(walk.ystep);
+	fixed_t xintercept = fixed_t::FromRaw(walk.xintercept), yintercept = fixed_t::FromRaw(walk.yintercept);
 
 	// Step through map blocks.
 	// Count is present to prevent a round off error
 	// from skipping the break statement.
-	mapx = (int)(xt1);
-	mapy = (int)(yt1);
+	int mapx = walk.mapx;
+	int mapy = walk.mapy;
 
 	bool compatible = (flags & PT_COMPATIBLE) && (i_compatflags & COMPATF_HITSCAN);
 		

@@ -16,6 +16,7 @@ namespace zx { namespace gamecopy {
 struct LightRecord
 {
 	unsigned int id;              // [rc4l] its render copy id
+	int slot;                     // [Doruk-Aksoy] the number the subsectors' light lists name it by (ADynamicLight::rcSlot)
 	const void *target;           // [rc4l] who carries it, compared and never read
 	int targetRecord;             // [Doruk-Aksoy] its target's record index in the same fill, -1 for none, which the backend reads where it may not follow target
 	fixed_t x, y, z;
@@ -36,20 +37,25 @@ struct LightRecord
 
 // [rc4l] Every dynamic light of the last fill, in thinker order.
 const LightRecord *Lights(int &count);
-// [rc4l] The lights linked to a subsector, as indices into Lights in its light list's order, NULL when none.
+// [Doruk-Aksoy] The lights linked to a subsector by slot, in its light list's order, NULL when none.
 const int *SubsectorLights(int subsector, int &count);
+// [Doruk-Aksoy] One more than the highest slot a light of the last fill has.
+int LightSlots();
+// [Doruk-Aksoy] The light of the last fill a slot names, NULL when none does.
+const LightRecord *LightAt(int slot);
 
 // [rc4l] Takes every light and each subsector's light list, a light's links kept until a relink changes them; part of the fill.
+// [Doruk-Aksoy] A subsector's list is kept until a light joins or leaves it, as the tic's end read it when listed.
 // [Doruk-Aksoy] Swaps in the records the tic's end took when preTaken, as the actor records were.
 void FillLights(bool listed, bool preTaken);
 // [Doruk-Aksoy] As a tic ends, on the thread that ran it: every light's record, its target's record left for the fill to find.
 void PreTakeLights();
 // [Doruk-Aksoy] How many of the swapped-in records part from the lights taken now, why naming the first's member, for fua_copy_prescan_check.
 int PreTakenLightsMissed(const char *&why);
-// [rc4l] As a tic ends: each subsector's lights listed, for a fill to take when no light came or went since.
+// [Doruk-Aksoy] As a tic ends: the lights of each subsector a light joined or left since the last fill read, for a fill to take when no thinker came or went since.
 void ScanLights();
-// [rc4l] Whether the subsector lights the tic's end listed differ from the game's now, for fua_copy_prescan_check.
-bool LightListsMissed();
+// [Doruk-Aksoy] How many subsectors' kept light lists differ from the game's after a fill, for fua_copy_prescan_check.
+int LightListsMissed();
 // [rc4l] Forgets the last level's lights.
 void InitLights();
 

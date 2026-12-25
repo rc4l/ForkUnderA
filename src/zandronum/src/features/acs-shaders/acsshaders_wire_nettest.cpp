@@ -18,7 +18,7 @@ using zx::nettest::Wire;
 
 namespace {
 
-struct Enabled { std::string shader; bool own, enabled; int duration, elapsed; };
+struct Enabled { std::string shader; bool own, enabled; int duration, elapsed, serverTic; };
 struct Uniform { std::string shader, uniform; bool own; int kind; int intValue; float v[4]; };
 
 // [Doruk-Aksoy] What the generated FuaSetShaderEnabled::BuildNetCommand writes, header first.
@@ -30,6 +30,7 @@ void WriteEnabled(Wire &wire, const Enabled &c) {
 	wire.w.WriteBit(c.enabled);
 	wire.w.WriteVariable(c.duration);
 	wire.w.WriteVariable(c.elapsed);
+	wire.w.WriteLong(c.serverTic);
 }
 
 // [Doruk-Aksoy] What the generated parser reads after the two header bytes; false when it ran past the packet.
@@ -39,6 +40,7 @@ bool ReadEnabled(BYTESTREAM_s &r, Enabled &c) {
 	c.enabled = r.ReadBit();
 	c.duration = r.ReadVariable();
 	c.elapsed = r.ReadVariable();
+	c.serverTic = r.ReadLong();
 	return !(r.pbStream > r.pbStreamEnd);
 }
 
@@ -77,12 +79,13 @@ TEST(FuaShaderWire, AreAppendedAfterTheLastExistingCommands) {
 
 TEST(FuaShaderWire, GoldenEnabledForTheActivatorWithADuration) {
 	Wire wire;
-	WriteEnabled(wire, { "fire", true, true, 35, 0 });
+	WriteEnabled(wire, { "fire", true, true, 35, 0, 0x01020304 });
 	const BYTE expected[] = {
 		232, 75,                    // SVC_EXTENDEDCOMMAND, SVC2_FUASETSHADERENABLED
 		'f', 'i', 'r', 'e', 0,      // shader
 		0x07,                       // own 1, enabled 1, the duration's length 1 (bits 1, 0), the elapsed tics' length 0
 		35,                         // duration as a byte
+		0x04, 0x03, 0x02, 0x01,     // the server's tic as a long
 	};
 	ASSERT_EQ(sizeof(expected), wire.written());
 	EXPECT_EQ(0, std::memcmp(wire.buf.data(), expected, sizeof(expected)));
@@ -91,12 +94,13 @@ TEST(FuaShaderWire, GoldenEnabledForTheActivatorWithADuration) {
 // [Doruk-Aksoy] A joiner's enable: a minute left as a short, 70 tics run as a byte.
 TEST(FuaShaderWire, GoldenEnabledForAJoinerWithItsClock) {
 	Wire wire;
-	WriteEnabled(wire, { "u2f", false, true, 2100, 70 });
+	WriteEnabled(wire, { "u2f", false, true, 2100, 70, 7000 });
 	const BYTE expected[] = {
 		232, 75, 'u', '2', 'f', 0,
 		0x1A,                       // own 0, enabled 1, the duration's length 2 (bits 0, 1), the elapsed tics' length 1 (bits 1, 0)
 		0x34, 0x08,                 // 2100 as a short
 		70,                         // elapsed as a byte
+		0x58, 0x1B, 0x00, 0x00,     // the server's tic, 7000
 	};
 	ASSERT_EQ(sizeof(expected), wire.written());
 	EXPECT_EQ(0, std::memcmp(wire.buf.data(), expected, sizeof(expected)));
@@ -104,8 +108,8 @@ TEST(FuaShaderWire, GoldenEnabledForAJoinerWithItsClock) {
 
 TEST(FuaShaderWire, GoldenEnabledOffForEveryoneSendsNoDuration) {
 	Wire wire;
-	WriteEnabled(wire, { "vig", false, false, 0, 0 });
-	const BYTE expected[] = { 232, 75, 'v', 'i', 'g', 0, 0x00 };
+	WriteEnabled(wire, { "vig", false, false, 0, 0, 1 });
+	const BYTE expected[] = { 232, 75, 'v', 'i', 'g', 0, 0x00, 1, 0, 0, 0 };
 	ASSERT_EQ(sizeof(expected), wire.written());
 	EXPECT_EQ(0, std::memcmp(wire.buf.data(), expected, sizeof(expected)));
 }
@@ -139,18 +143,19 @@ TEST(FuaShaderWire, EnabledRoundTripsEveryDurationWidth) {
 	for (int duration : { 0, 35, 700, 100000 })
 		for (int own = 0; own < 2; own++) {
 			Wire wire;
-			const Enabled sent = { "Fire", own != 0, own == 0, duration, duration / 2 };
+			const Enabled sent = { "Fire", own != 0, own == 0, duration, duration / 2, 1 << 20 | duration };
 			WriteEnabled(wire, sent);
 			wire.openReader();
 			ASSERT_EQ(SVC_EXTENDEDCOMMAND, wire.r.ReadByte());
 			ASSERT_EQ(SVC2_FUASETSHADERENABLED, wire.r.ReadByte());
-			Enabled got = { "", false, false, -1, -1 };
+			Enabled got = { "", false, false, -1, -1, -1 };
 			ASSERT_TRUE(ReadEnabled(wire.r, got));
 			EXPECT_EQ(sent.shader, got.shader);
 			EXPECT_EQ(sent.own, got.own);
 			EXPECT_EQ(sent.enabled, got.enabled);
 			EXPECT_EQ(sent.duration, got.duration);
 			EXPECT_EQ(sent.elapsed, got.elapsed);
+			EXPECT_EQ(sent.serverTic, got.serverTic);
 		}
 }
 
@@ -184,13 +189,13 @@ TEST(FuaShaderWire, ATruncatedPacketIsRefused) {
 		EXPECT_FALSE(ReadUniform(wire.r, got)) << cut;
 	}
 	Wire enabled;
-	WriteEnabled(enabled, { "fire", true, true, 700, 35 });
+	WriteEnabled(enabled, { "fire", true, true, 700, 35, 7000 });
 	const size_t whole = enabled.written();
 	for (size_t cut = 2; cut < whole; cut++) {
 		enabled.openReader(cut);
 		enabled.r.ReadByte();
 		enabled.r.ReadByte();
-		Enabled got = { "", false, false, 0, 0 };
+		Enabled got = { "", false, false, 0, 0, 0 };
 		EXPECT_FALSE(ReadEnabled(enabled.r, got)) << cut;
 	}
 }

@@ -19,7 +19,7 @@ namespace {
 
 std::vector<unsigned char> g_bits[kSeenKinds];
 std::vector<int> g_marked[kSeenKinds];   // [rc4l] what the walks marked since the last merge
-std::vector<unsigned char> g_scanned;   // [rc4l] the live map's subsector bits as the tic ended
+bool g_subsectorsLoaded = false;   // [Doruk-Aksoy] whether a load may have set subsectors' live bits, which nothing else but ApplySeen writes
 std::vector<std::pair<int, unsigned char>> g_scannedChanged[kSeenKinds];   // [Doruk-Aksoy] the live bits as the tic ended of the sectors and lines its end found changed
 
 bool LiveSeen(SeenKind kind, int i)
@@ -37,8 +37,8 @@ void SetLive(SeenKind kind, int i)
 	switch (kind)
 	{
 	case kSeenSubsector: subsectors[i].flags |= SSECF_DRAWN; break;
-	case kSeenSector: sectors[i].MoreFlags = WORD(sectors[i].MoreFlags | SECF_DRAWN); break;
-	default: lines[i].flags |= ML_MAPPED; break;
+	case kSeenSector: sectors[i].MoreFlags = WORD(sectors[i].MoreFlags | SECF_DRAWN); sectors[i].NoteChanged(); break;
+	default: lines[i].flags |= ML_MAPPED; lines[i].NoteChanged(); break;
 	}
 }
 
@@ -93,8 +93,6 @@ void ApplySeen()
 
 void ScanSeen(const std::vector<int> &sectorsChanged, const std::vector<int> &linesChanged)
 {
-	g_scanned.resize(numsubsectors);
-	for (int i = 0; i < numsubsectors; i++) g_scanned[i] = LiveSeen(kSeenSubsector, i);
 	const std::vector<int> *changed[kSeenKinds] = { NULL, &sectorsChanged, &linesChanged };
 	for (int k = kSeenSector; k < kSeenKinds; k++) LiveOf(SeenKind(k), *changed[k], g_scannedChanged[k]);
 }
@@ -117,26 +115,16 @@ bool MergeSeen(bool scanned, std::vector<int> &sectorsSet, std::vector<int> &lin
 	linesSet = g_marked[kSeenLine];
 	bool sized = true;
 	for (int k = 0; k < kSeenKinds; k++) sized &= g_bits[k].size() == (size_t)CountOf(SeenKind(k));
-	switch (ComputeSeenSource(scanned, sized, g_scanned.size() == (size_t)numsubsectors))
-	{
-	case kSeenReadWhole:
-		ApplySeen();
-		TakeLive();
-		return false;
-	case kSeenFromScan:
-		// [rc4l] The bits the tic's end read, with what the frames marked since, are the live map's once ApplySeen sets those.
-		for (int i : g_marked[kSeenSubsector]) if (i >= 0 && i < (int)g_scanned.size()) g_scanned[i] = 1;
-		g_bits[kSeenSubsector].swap(g_scanned);
-		// [Doruk-Aksoy] A sector or line its end found unchanged is as the last fill took it, bit and all, so only the changed take their live bit.
+	const SeenSource source = ComputeSeenSource(scanned, sized);
+	// [Doruk-Aksoy] A sector or line its end found unchanged is as the last fill took it, bit and all, so only the changed take their live bit.
+	if (source == kSeenFromScan)
 		for (int k = kSeenSector; k < kSeenKinds; k++) ComputeSeenMerge(g_bits[k], g_scannedChanged[k], g_marked[k]);
-		ApplySeen();
-		return false;
-	default:
-		// [Doruk-Aksoy] The marks set on the live map before the fill compares it, so a sector or line whose bit changed is among those it finds changed.
-		ApplySeen();
-		TakeLiveOf(kSeenSubsector);
-		return true;
-	}
+	// [Doruk-Aksoy] The marks set on the live map before a fill compares it, so a sector or line whose bit changed is among those it finds changed.
+	ApplySeen();
+	if (source == kSeenReadWhole) TakeLive();
+	else if (g_subsectorsLoaded) TakeLiveOf(kSeenSubsector);
+	g_subsectorsLoaded = false;
+	return source == kSeenFromFill;
 }
 
 void TakeChangedSeen(const std::vector<int> &sectorsChanged, const std::vector<int> &linesChanged)
@@ -150,6 +138,8 @@ void TakeChangedSeen(const std::vector<int> &sectorsChanged, const std::vector<i
 		ComputeSeenMerge(g_bits[k], live, kNoneMarked);
 	}
 }
+
+void NoteSubsectorsLoaded() { g_subsectorsLoaded = true; }
 
 void InitSeen()
 {

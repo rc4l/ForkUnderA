@@ -239,6 +239,42 @@
           "md5": "b6e368ef8d79fabc98e61bb9a8b0681e"
         }
       ]
+    },
+    {
+      "id": "nt2f",
+      "name": "NT2F: No Time To Freeze",
+      "cfg": "packorder.cfg",
+      "kind": "pve",
+      "tooltip": "Thirty maps in the snow and four secret ones, one of them with nearly six thousand monsters.",
+      "remixes": ["vanilla"],
+      "files": [
+        {
+          "name": "NT2F_FIN.WAD",
+          "md5": "49d0b84101ea728855e52473dc6c8792"
+        },
+        {
+          "name": "nt2f_netpatch.pk3",
+          "md5": "ad1b675b6514703cd2e8c3295772b5ac"
+        }
+      ]
+    },
+    {
+      "id": "eviternity2",
+      "name": "Eviternity II",
+      "cfg": "packorder.cfg",
+      "kind": "pve",
+      "tooltip": "Thirty maps and six secret ones, with monsters of its own.",
+      "remixes": ["vanilla"],
+      "files": [
+        {
+          "name": "Eviternity II.wad",
+          "md5": "3df11d6deb9d5935aba5f9a8a4bb9549"
+        },
+        {
+          "name": "EviternityII_FUA_netpatch.pk3",
+          "md5": "6c0802e2814eb2fb201a7dded5474601"
+        }
+      ]
     }
   ]
 }

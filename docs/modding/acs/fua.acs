@@ -579,10 +579,21 @@ special
 	-24142:fua_GetActorMove(1),
 	-24143:fua_GetActorMoveTic(1),
 	-24144:fua_InterruptActorMove(1,2),
+	-24145:fua_ActivatorRef(0),
+	-24146:fua_IsRef(1),
+	-24147:fua_LastSpawned(0,1),
+	-24148:fua_LastSpawnedCount(0),
 	-24150:fua_SetViewFog(3,6),
 	-24151:fua_SetViewFogChurn(3,4),
 	-24152:fua_SetViewFogMode(4,5),
 	-24153:fua_ClearViewFog(0,3),
+	-24154:fua_SetActorIndex(2),
+	-24155:fua_ActorIndex(1),
+	-24156:fua_ActorByIndex(1),
+	-24157:fua_NamedExecuteRefs(2,6),
+	-24158:fua_RefNetID(1),
+	-24159:fua_NetIDRef(1),
+	-24160:fua_SetPointer(3,4),
 	-100000:__EndOfList__(1),
 	-24012:fua_Vec(1,8),
 	-207:Floor(1),
@@ -779,6 +790,8 @@ special
 #define FUA_MOD_CTRL 2
 #define FUA_MOD_ALT 4
 #define FUA_MOD_META 8
+#define FUA_REF_MAX -1073741824
+#define FUA_NEWREF -2147483647 - 1
 #define FUA_FOG_VIEW 0
 #define FUA_FOG_PLAYER 1
 #define FUA_FOG_ACTOR 2
@@ -1716,6 +1729,9 @@ special
 #define FQ_2D 15
 #define FQ_EDGES 16
 #define FQ_CENTRE 17
+#define FQ_INDEX 18
+#define FQ_DATA 19
+#define FQ_HASDATA 20
 #define FQ_FUA_STUCKTO 64
 #define FQ_NONE 0
 #define FQ_NEAREST 32

@@ -24,13 +24,13 @@ namespace zx { namespace levelmesh {
 // [rc4l] gl_SetDynSpriteLight: the dynamic light at a point in a subsector, from the render copy's lights linked there in its light list's order, but not from a light `self` carries that does not light it.
 void PointLight(fixed_t x, fixed_t y, fixed_t z, subsector_t *subsec, const void *self, bool actor, float out[3])
 {
-	int count, all;
+	int count;
 	const int *linked = zx::gamecopy::SubsectorLights(int(subsec - subsectors), count);
-	const zx::gamecopy::LightRecord *const lights = zx::gamecopy::Lights(all);
 	for (int i = 0; i < count; i++)
 	{
-		const zx::gamecopy::LightRecord &light = lights[linked[i]];
-		if (!light.active) continue;
+		const zx::gamecopy::LightRecord *const at = zx::gamecopy::LightAt(linked[i]);
+		if (at == NULL || !at->active) continue;
+		const zx::gamecopy::LightRecord &light = *at;
 		const bool carriesIt = light.target == self;
 		const bool lit = actor
 			? zx::dynlights::ComputeShouldLightActor({ light.dontLightSelf, light.dontLightOthers, light.dontLightActors }, carriesIt)

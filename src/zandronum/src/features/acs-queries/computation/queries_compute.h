@@ -47,7 +47,12 @@ enum FilterKind
 	kFq2D,
 	kFqEdges,
 	kFqCentre,
-	kFqLastKind = kFqCentre,
+	// [Doruk-Aksoy] features/actor-refs: actors whose index lies in lo..hi.
+	kFqIndex,
+	// [Doruk-Aksoy] features/acs-handles' actor data: actors whose key is set to a value, and those with the key set at all (or, with 0, unset).
+	kFqData,
+	kFqHasData,
+	kFqLastKind = kFqHasData,
 	// [MGOOOOOO] features/sticky: actors stuck to a handle's actor, numbered apart from zcommon.bcs's kinds so one it adds never collides.
 	kFqFuaStuckTo = 64,
 };
@@ -110,7 +115,10 @@ struct RangeShape
 
 ArgKind ComputeFilterArg(int kind);
 
-// [Doruk-Aksoy] The second argument when a call leaves it out: class filters include subclasses and FQ_FLAG wants the flag set.
+// [Doruk-Aksoy] How many arguments the kind can't do without: none, its first, or FQ_DATA's key and value.
+int ComputeFilterNeeds(int kind);
+
+// [Doruk-Aksoy] The second argument when a call leaves it out: class filters include subclasses, FQ_FLAG wants the flag set and FQ_HASDATA the key.
 int32_t ComputeFilterDefaultB(int kind);
 
 // [Doruk-Aksoy] Whether the kind shapes the range rather than testing each actor.

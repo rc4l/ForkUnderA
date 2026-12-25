@@ -47,6 +47,13 @@ uint32_t ComputeClientAppliedFlags(uint32_t current, uint32_t incoming, uint32_t
 // [Doruk-Aksoy] Whether an angle needs SVC_SETTHINGANGLEEXACT: the approximate command keeps only its top 16 bits.
 bool ComputeAngleNeedsExact(uint32_t angle);
 
+// [Doruk-Aksoy] The map's monster and item totals, as a server last sent them or holds them now.
+struct MapTotals { int monsters; int items; };
+
+// [Doruk-Aksoy] Which totals a server sends at a tic's end: each one that moved since it last sent them, since a client's mirrors never count themselves.
+struct TotalsSend { bool monsters; bool items; };
+TotalsSend ComputeTotalsSend(const MapTotals &sent, const MapTotals &now);
+
 }} // namespace zx::netreplication
 
 #endif // ZX_ACTORSTATE_COMPUTE_H

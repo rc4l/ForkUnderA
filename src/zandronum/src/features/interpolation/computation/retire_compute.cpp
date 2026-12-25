@@ -9,9 +9,9 @@ bool ComputeRetiresAtTic(int refcount, bool movedLastTic)
 	return refcount <= 0 && !movedLastTic;
 }
 
-bool ComputeRetiresOnRelease(int refcount, bool server)
+bool ComputeRetiresOnRelease(int refcount, bool server, bool force)
 {
-	return refcount <= 0 && server;
+	return refcount <= 0 && (server || force);
 }
 
 }} // namespace zx::interpolation

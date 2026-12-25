@@ -48,6 +48,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include <cstdint>
 #include <iomanip>
 #include <sstream>
 #include <windows.h>
@@ -78,6 +79,7 @@
 #include "team.h"
 #include "v_text.h"
 #include "version.h"
+#include "features/server-hosting/computation/windowrefresh_compute.h"	// [Doruk-Aksoy] how often the scoreboard is rewritten
 #include "network.h"
 #include "survival.h"
 #include "gamemode.h"
@@ -1905,7 +1907,32 @@ void SERVERCONSOLE_UpdateBroadcasting( void )
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] Set by every change to the scoreboard, whose text goes to the window a few times a second: each write waits on the window's own thread, 0.6 ms a monster's death.
+static bool g_bScoreboardAsked = false;
+
 void SERVERCONSOLE_UpdateScoreboard( void )
+{
+	g_bScoreboardAsked = true;
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] Writes the scoreboard's text when a change asked for it and the last write is long enough ago.
+//
+static void serverconsole_WriteScoreboard( void );
+
+void SERVERCONSOLE_RefreshScoreboard( void )
+{
+	static uint32_t lastWrite = 0;
+	const uint32_t now = I_MSTime( );
+	if ( zx::hosting::ComputeWindowRefreshDue( g_bScoreboardAsked, now, lastWrite ) == false )
+		return;
+	g_bScoreboardAsked = false;
+	lastWrite = now;
+	serverconsole_WriteScoreboard( );
+}
+
+static void serverconsole_WriteScoreboard( void )
 {
 	// [rc4l] Headless: no dialog was ever created, so there is nothing here to update. One
 	// guard per entry point rather than a check at every call site, because the callers are

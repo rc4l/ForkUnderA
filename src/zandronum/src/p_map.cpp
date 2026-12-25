@@ -114,6 +114,7 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/compat-rules/computation/compatrules_compute.h"	// [Doruk-Aksoy] UZDoom's Nov 2026 compat flags
 #include "features/burrow/burrow.h"   // [MGOOOOOO] burrowing missiles pass each other
 #include "features/sticky/sticky.h"   // [MGOOOOOO] an actor and what rides it are one body
+#include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] Hates
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
 using zx::thrubits::ActorsPass;
 static_assert(zx::bounce::ZX_BOUNCE_Walls == BOUNCE_Walls && zx::bounce::ZX_BOUNCE_Floors == BOUNCE_Floors &&
@@ -184,7 +185,8 @@ CVAR(Bool, cl_doautoaim, false, CVAR_ARCHIVE)
 
 static void CheckForPushSpecial(line_t *line, int side, AActor *mobj, bool windowcheck);
 static void SpawnDeepSplash(AActor *t1, const FTraceResults &trace, AActor *puff,
-	fixed_t vx, fixed_t vy, fixed_t vz, fixed_t shootz, bool ffloor = false);
+	fixed_t vx, fixed_t vy, fixed_t vz, fixed_t startx, fixed_t starty, fixed_t shootz,
+	bool ffloor = false);
 
 static FRandom pr_tracebleed("TraceBleed");
 static FRandom pr_checkthing("CheckThing");
@@ -1470,7 +1472,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 							if (!thing->IsHostile(tm.thing->target))
 							{
 								// The same if the shooter hates the target
-								if (thing->tid == 0 || tm.thing->target->TIDtoHate != thing->tid)
+								if (!zx::actorrefs::Hates (tm.thing->target, thing))
 								{
 									return false;
 								}
@@ -1508,7 +1510,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 							if (!thing->IsHostile(tm.thing->target))
 							{
 								// Allow hurting monsters the shooter hates.
-								if (thing->tid == 0 || tm.thing->target->TIDtoHate != thing->tid)
+								if (!zx::actorrefs::Hates (tm.thing->target, thing))
 								{
 									return false;
 								}
@@ -4720,7 +4722,7 @@ fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, AActor **pL
 	// [Spleen]
 	if(!(flags & ALF_NOUNLAGGED))
 	{
-		UNLAGGED_Reconcile( t1 );
+		UNLAGGED_Reconcile( t1, !(flags & ALF_MISSILEAIM) );
 	}
 
 	angle >>= ANGLETOFINESHIFT;
@@ -4905,8 +4907,9 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	int pitch, int damage, FName damageType, const PClass *pufftype, int flags, AActor **victim, int *actualdamage)
 {
 	// [rc4l] features/net-session: fua_unlagged_report's record of a client's own shot, where it finds the other players.
-	// [Kaori-Chani] And the angle and pitch it fires at.
-	zx::netsession::NoteClientShot( t1, angle, pitch );
+	// [Kaori-Chani] And the angle and pitch it fires at, each player where this client draws them.
+	zx::netsession::NoteClientShot( t1, angle, pitch, zx::netsnapshot::DrawnPlayerActor,
+		zx::netsnapshot::ShownAtCommand );
 
 	// [BB] The only reason the client should try to execute P_LineAttack, is the online hitscan decal fix.
 	// [CK] And also predicted puffs and blood decals.
@@ -4946,8 +4949,11 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	vz = -finesine[pitch];
 
 	// [Spleen]
-	UNLAGGED_Reconcile( t1 );
+	// [Kaori-Chani] A no-interact shot aims a missile, which leaves from the shooter's body.
+	UNLAGGED_Reconcile( t1, !(flags & LAF_NOINTERACT) );
 
+	// [Kaori-Chani] Where the trace starts, which its puffs and splashes are placed from too.
+	const fixed_t startx = t1->x, starty = t1->y;
 	shootz = P_RailShootZ(t1, 0, 0);	// [MGOOOOOO] every attack's height, mirrored by features/reverse-gravity
 	if (t1->player != NULL)
 	{
@@ -5022,7 +5028,8 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 		const NoInteractPuff spot = ComputeNoInteractPuff(hitSomething, hitSomething && trace.HitType == TRACE_HitActor,
 			trace.Distance.Raw(), (i_compatflags & COMPATF_HITSCAN) != 0);
 		const fixed_t dist = fixed_t::FromRaw(spot.distance);
-		return P_SpawnPuff(t1, pufftype, t1->x + FixedMul(vx, dist), t1->y + FixedMul(vy, dist), shootz + FixedMul(vz, dist),
+		return P_SpawnPuff(t1, pufftype, startx + FixedMul(vx, dist), starty + FixedMul(vy, dist),
+			shootz + FixedMul(vz, dist),
 			angle - (spot.facesShooterSide ? ANG90 : ANG180), spot.updown, puffFlags | (spot.hitThing ? PF_HITTHING : 0),
 			spot.hitThing ? trace.Actor : NULL, false);
 	}
@@ -5076,8 +5083,8 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 				if (trace.HitType != TRACE_HitWall || trace.Line->special != Line_Horizon)
 				{
 					fixed_t closer = trace.Distance - 4 * FRACUNIT;
-					puff = P_SpawnPuff(t1, pufftype, t1->x + FixedMul(vx, closer),
-						t1->y + FixedMul(vy, closer),
+					puff = P_SpawnPuff(t1, pufftype, startx + FixedMul(vx, closer),
+						starty + FixedMul(vy, closer),
 						shootz + FixedMul(vz, closer), angle - ANG90, 0, puffFlags);
 				}
 			}
@@ -5134,8 +5141,8 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 
 				// Using the puff's position is not accurate enough.
 				// Instead make it splash at the actual hit position
-				hitx = t1->x + FixedMul(vx, trace.Distance);
-				hity = t1->y + FixedMul(vy, trace.Distance);
+				hitx = startx + FixedMul(vx, trace.Distance);
+				hity = starty + FixedMul(vy, trace.Distance);
 				hitz = shootz + FixedMul(vz, trace.Distance);
 				P_HitWater(puff, P_PointInSector(hitx, hity), hitx, hity, hitz);
 			}
@@ -5166,8 +5173,8 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 			fixed_t dist = trace.Distance;
 			// position a bit closer for puffs/blood if using compatibility mode.
 			if (i_compatflags & COMPATF_HITSCAN) dist -= 10 * FRACUNIT;
-			hitx = t1->x + FixedMul(vx, dist);
-			hity = t1->y + FixedMul(vy, dist);
+			hitx = startx + FixedMul(vx, dist);
+			hity = starty + FixedMul(vy, dist);
 			hitz = shootz + FixedMul(vz, dist);
 
 			// [BB] If reconciliation moved the actor we hit, move the hit accordingly.
@@ -5292,7 +5299,8 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 				puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING | PF_TEMPORARY, NULL, false);
 				killPuff = true;
 			}
-			SpawnDeepSplash(t1, trace, puff, vx, vy, vz, shootz, trace.Crossed3DWater != NULL);
+			SpawnDeepSplash(t1, trace, puff, vx, vy, vz, startx, starty, shootz,
+				trace.Crossed3DWater != NULL);
 		}
 	}
 
@@ -5840,7 +5848,8 @@ void P_RailAttack(const FRailParams &railParams)
 		}
 		if (trace.Crossed3DWater || trace.CrossedWater)
 		{
-			SpawnDeepSplash(source, trace, thepuff, vx, vy, vz, shootz, trace.Crossed3DWater != NULL);
+			SpawnDeepSplash(source, trace, thepuff, vx, vy, vz, x1, y1, shootz,
+				trace.Crossed3DWater != NULL);
 		}
 		thepuff->Destroy();
 	}
@@ -6454,6 +6463,7 @@ bool P_UsePuzzleItem(AActor *PuzzleItemUser, int PuzzleItemType)
 			int args[3] = { in->d.line->args[2], in->d.line->args[3], in->d.line->args[4] };
 			P_StartScript(PuzzleItemUser, in->d.line, in->d.line->args[1], NULL, args, 3, ACS_ALWAYS);
 			in->d.line->special = 0;
+			in->d.line->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 			return true;
 		}
 		// Check thing
@@ -7926,7 +7936,8 @@ void P_CreateSecNodeList(AActor *thing, fixed_t x, fixed_t y)
 //==========================================================================
 
 static void SpawnDeepSplash(AActor *t1, const FTraceResults &trace, AActor *puff,
-	fixed_t vx, fixed_t vy, fixed_t vz, fixed_t shootz, bool ffloor)
+	fixed_t vx, fixed_t vy, fixed_t vz, fixed_t startx, fixed_t starty, fixed_t shootz,
+	bool ffloor)
 {
 	const secplane_t *plane;
 	if (ffloor && trace.Crossed3DWater)
@@ -7947,13 +7958,13 @@ static void SpawnDeepSplash(AActor *t1, const FTraceResults &trace, AActor *puff
 	den = TMulScale16(plane->a, vx, plane->b, vy, plane->c, vz);
 	if (den != 0)
 	{
-		num = TMulScale16(plane->a, t1->x, plane->b, t1->y, plane->c, shootz) + plane->d;
+		num = TMulScale16(plane->a, startx, plane->b, starty, plane->c, shootz) + plane->d;
 		hitdist = FixedDiv(-num, den);
 
 		if (hitdist >= 0 && hitdist <= trace.Distance)
 		{
-			fixed_t hitx = t1->x + FixedMul(vx, hitdist);
-			fixed_t hity = t1->y + FixedMul(vy, hitdist);
+			fixed_t hitx = startx + FixedMul(vx, hitdist);
+			fixed_t hity = starty + FixedMul(vy, hitdist);
 			fixed_t hitz = shootz + FixedMul(vz, hitdist);
 
 			P_HitWater(puff != NULL ? puff : t1, P_PointInSector(hitx, hity), hitx, hity, hitz);

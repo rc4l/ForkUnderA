@@ -15,6 +15,10 @@ export const NETPLAY_GAME_PORT = 10820;
 export const SNAP_SERVER_CVARS = { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 2 };
 // [Doruk-Aksoy] The server cvars that run the legacy commands alone, the snapshot netcode off.
 export const LEGACY_SERVER_CVARS = { fua_snap: 0, fua_snap_send: 0, fua_snap_nolegacy: 0 };
+// [Kaori-Chani] Whether a config's server runs snapshot level 3, its level a string under --matrix,
+// which lays it on a legacy config too, whose snapshot stays off.
+export const atLevel3 = (config) => Number(config?.serverCvars?.fua_snap_nolegacy) === 3
+  && Number(config.serverCvars.fua_snap ?? 1) !== 0;
 
 // [Doruk-Aksoy] The game port a netgame on bridge port `port` hosts on, 3000 above it as the defaults are, so sets on different bridge ports never share one.
 export function gamePortFor(port) {
@@ -106,20 +110,31 @@ export async function joinThroughBrowser(c, address, deps = {}, { lan = false } 
   }
   await c.rpc("browser.select", { address });
   await exec(c, "fua_join_selected_server");
-  // [rc4l] Connected, since the title's demo is a level too and a download comes first.
+  await waitConnected(c, `never connected to ${address} after joining from the browser`, { sleep, deadline });
+}
+
+// [rc4l] Connected, since the title's demo is a level too and a download comes first.
+async function waitConnected(c, failure, { sleep, deadline }) {
   while ((await c.rpc("net.state", {}).catch(() => ({})))?.connection !== "active") {
-    if (Date.now() > deadline) throw new Error(`never connected to ${address} after joining from the browser`);
+    if (Date.now() > deadline) throw new Error(failure);
     await sleep(250);
   }
 }
 
-// [rc4l] Launches one client into a set, joins it to the game and waits until the server holds it playing; via "browser" joins from the browser by address and "lan" from its LAN listing, and files replaces the set's wads, empty for a client that has to fetch them.
+// [Doruk-Aksoy] A join typed at the console of an engine already running offline, which restarts it when it has to change files.
+export async function joinFromConsole(c, address, deps = {}) {
+  const { exec = cap.exec, sleep = cap.sleep, timeoutMs = scaled(60000) } = deps;
+  await exec(c, `connect ${address}`);
+  await waitConnected(c, `never connected to ${address} after typing connect`, { sleep, deadline: Date.now() + timeoutMs });
+}
+
+// [rc4l] Launches one client into a set, joins it to the game and waits until the server holds it playing; via "browser" joins from the browser by address, "lan" from its LAN listing and "console" by a typed connect, and files replaces the set's wads, empty for a client that has to fetch them.
 // [Doruk-Aksoy] userDir names the client's user folder (features/userdir), for a client that has to find what an earlier launch left there.
 // [Doruk-Aksoy] The launch of the set's client in slot index, connecting on its command line unless it joins from the browser.
 // [Doruk-Aksoy] engine runs one client from another binary, and startCvars go in its ini for settings read before the files load (features/stock-extras).
 export function clientLaunch(set, index, { lag = 0, loss = 0, jitter = 0, cvars = set.clientCvars || {}, forUser = false, files = set.files, via = "connect", args = [], userDir, engine, startCvars } = {}) {
   // [rc4l] -record starts a clientside demo only beside -connect on the command line, so a recording client connects that way.
-  const reach = via === "browser" || via === "lan" ? {} : { connect: `127.0.0.1:${set.gamePort}`, connectArg: via === "launch" || args.includes("-record") };
+  const reach = via === "browser" || via === "lan" || via === "console" ? {} : { connect: `127.0.0.1:${set.gamePort}`, connectArg: via === "launch" || args.includes("-record") };
   return { port: set.basePort + 1 + index, iwad: set.iwad, extraArgs: [...clientArgs({ ...set, files }), ...args], cvars: clientCvars({ lag, loss, jitter, cvars }), allowOsInput: forUser, ...(userDir ? { userDir } : {}), ...(engine ? { engine } : {}), ...(startCvars ? { startCvars } : {}), ...reach };
 }
 
@@ -138,6 +153,7 @@ export async function addClient(set, spec = {}, deps = {}) {
   try {
     client.c = await connect(inst);
     if (fromBrowser) await joinThroughBrowser(client.c, address, { exec, sleep, timeoutMs }, { lan: via === "lan" });
+    if (via === "console") await joinFromConsole(client.c, address, { exec, sleep, timeoutMs });
     await waitInLevel(client.c, timeoutMs);
   } catch (e) {
     throw withTrouble(e, readLog(inst));

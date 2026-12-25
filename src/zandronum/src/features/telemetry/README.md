@@ -68,8 +68,8 @@ The `soak`, `wadsoak` and `wadsoaktitle` scenarios, the browser checks on reload
   3D floors, polyobjects, actors with their list, take and links, lights with their records and subsector lists,
   particles, decals, views, interpolations,
   sides taken, polyobject subsectors), `copy/prescan` (the tic-end scan, on the game thread when tics run there),
-  `copy/prescanned` (fills that used it), `copy/sides_untracked` (sides the scan's slice found changed that no setter
-  noted, which should read 0), `copy/stale_ids` and `copy/packets_unfilled` (a client's server packets of sounds alone, which
+  `copy/prescanned` (fills that used it), `copy/sectors_untracked`, `copy/sides_untracked` and `copy/lines_untracked` (those the scan's
+  slice found changed that nothing noted, which should read 0), `copy/noted_list` (a client fill listing from the logs), `copy/stale_ids` and `copy/packets_unfilled` (a client's server packets of sounds alone, which
   took no fill, `cl_main.cpp`); `features/handoff/`: every seam's `group/name` timing, `handoff/threaded_tics`,
   `handoff/held_frames` and `handoff/show_delay`, and the game thread named "game" in a recording's trace;
   `features/gameloop/loop.cpp`: `handoff/backlog_tics` (the tics a threaded frame was owed) and `handoff/inline_catchup` (those it ran inline).

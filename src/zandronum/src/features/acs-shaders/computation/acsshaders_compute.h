@@ -8,6 +8,7 @@
 
 #include "features/postprocess/computation/postprocess_compute.h"
 
+#include <string>
 #include <vector>
 
 namespace zx { namespace acsshaders {
@@ -85,6 +86,24 @@ int ComputeRemainingTics(int now, int expiresTic);
 
 // [Doruk-Aksoy] The tics a shader has run at `now` since the tic it went on, sent so a client's clock agrees with the server's.
 int ComputeElapsedTics(int now, int sinceTic);
+
+// [Doruk-Aksoy] The tics a client's own clock may drift from the server's before a shader's tics are moved, so packets arriving unevenly never jog a running effect.
+const int kServerClockSlack = 3;
+
+// [Doruk-Aksoy] A server's enable as a client was told it: the tics it had left (0 never ends) and had run at the server's tic `toldTic`.
+struct ToldEnable
+{
+	bool enabled;
+	int remainingTics;
+	int elapsedTics;
+	int toldTic;
+};
+
+// [Doruk-Aksoy] Puts a server's enable in a client's table at its tic `now`, the server's newest known tic being `serverTic`, so time lost on the way counts; an entry running on a CLIENTSIDE script's clock keeps that clock.
+void ComputeApplyToldEnable(zx::postprocess::ShaderTable &table, const std::string &shader, int player, const ToldEnable &told, int serverTic, int now);
+
+// [Doruk-Aksoy] Moves the server's entries back by the tics this client lost since they were worked out, bumping the generation when any moved.
+void ComputeFollowServerClock(zx::postprocess::ShaderTable &table, int serverTic, int now);
 
 // [Doruk-Aksoy] The level's entries a player joining at `now` is sent: everyone's and their own, an enable that already ran out sending only its uniforms.
 std::vector<zx::postprocess::ShaderEntry> ComputeJoinEntries(const zx::postprocess::ShaderTable &table, int player, int now);

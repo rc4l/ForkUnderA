@@ -24,8 +24,10 @@ ShotLog g_log;
 bool g_armed = false;
 
 // [rc4l] Every other player in the game where the shot found them, and where they were at its tic once restored.
-// [Kaori-Chani] And the angle and pitch it fired at.
-UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch)
+// [Kaori-Chani] And the angle and pitch it fired at, and the tic a server put each one on;
+// `drawn`, a client's, gives each one's actor.
+UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch,
+	AActor *(*drawn)(int), bool (*shown)(int, fixed_t[3], fixed_t &) = NULL)
 {
 	UnlaggedShot s;
 	s.angle = ANGLE2DBL(angle);
@@ -33,10 +35,25 @@ UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch)
 	s.shooter = (int)(shooter->player - players);
 	s.tic = gametic;
 	s.rewindTic = rewound ? UNLAGGED_Gametic(shooter->player) : gametic;
+	const auto drawnOn = [&](int other)
+	{
+		const int tic = rewound ? UNLAGGED_DrawnTic(shooter->player, other) : -1;
+		return (tic >= 0) ? tic / 16.0 : s.rewindTic;
+	};
+	s.drawnTic = drawnOn(-1);
+	fixed_t own[3] = { shooter->x, shooter->y, shooter->z }, ownBack;
+	s.own = (shown == NULL) || shown(s.shooter, own, ownBack);
+	s.ownX = FIXED2DBL(own[0]);
+	s.ownY = FIXED2DBL(own[1]);
+	s.ownZ = FIXED2DBL(own[2]);
+	s.bodyX = FIXED2DBL(rewound ? shooter->player->restorePos[0] : shooter->x);
+	s.bodyY = FIXED2DBL(rewound ? shooter->player->restorePos[1] : shooter->y);
+	s.bodyZ = FIXED2DBL(rewound ? shooter->player->restorePos[2] : shooter->z);
 	for (int i = 0; i < MAXPLAYERS; i++)
 	{
 		if (!playeringame[i] || i == s.shooter || players[i].mo == NULL || players[i].bSpectating) continue;
-		const AActor *mo = players[i].mo;
+		const AActor *mo = (drawn != NULL) ? drawn(i) : players[i].mo;
+		if (mo == NULL) continue;
 		ShotPlayer p;
 		p.player = i;
 		p.x = FIXED2DBL(mo->x);
@@ -45,6 +62,16 @@ UnlaggedShot ShotBy(AActor *shooter, bool rewound, angle_t angle, int pitch)
 		p.presentX = rewound ? FIXED2DBL(players[i].restorePos[0]) : p.x;
 		p.presentY = rewound ? FIXED2DBL(players[i].restorePos[1]) : p.y;
 		p.presentZ = rewound ? FIXED2DBL(players[i].restorePos[2]) : p.z;
+		p.drawnTic = drawnOn(i);
+		fixed_t at[3], back;
+		p.shown = (shown != NULL) && shown(i, at, back);
+		if (p.shown)
+		{
+			p.shownX = FIXED2DBL(at[0]);
+			p.shownY = FIXED2DBL(at[1]);
+			p.shownZ = FIXED2DBL(at[2]);
+			s.shownBack = FIXED2DBL(back);
+		}
 		s.players.push_back(p);
 	}
 	return s;
@@ -92,7 +119,7 @@ std::vector<ShotNear> NearShot(const AActor *shooter, angle_t angle, fixed_t ran
 void NoteServerShot(AActor *shooter, AActor *hit, angle_t angle, int pitch, fixed_t range)
 {
 	if (!zx::net::IsServer() || shooter == NULL || shooter->player == NULL) return;
-	UnlaggedShot s = ShotBy(shooter, UNLAGGED_IsReconciled(), angle, pitch);
+	UnlaggedShot s = ShotBy(shooter, UNLAGGED_IsReconciled(), angle, pitch, NULL);
 	s.near = NearShot(shooter, angle, range, OwnNetID);
 	s.hitPlayer = (hit != NULL && hit->player != NULL) ? (int)(hit->player - players) : -1;
 	s.traced = true;
@@ -104,13 +131,20 @@ void NoteClientTrace(AActor *shooter, int hitNetId, angle_t angle, fixed_t range
 	unsigned int (*idOf)(const AActor *))
 {
 	if (!zx::net::IsClient() || shooter == NULL || shooter->player == NULL || shooter->player != &players[consoleplayer]) return;
-	ComputeNoteTrace(g_log, hitNetId, NearShot(shooter, angle, range, idOf));
+	const double from[3] = { FIXED2DBL(shooter->x), FIXED2DBL(shooter->y), FIXED2DBL(shooter->z) };
+	ComputeNoteTrace(g_log, hitNetId, NearShot(shooter, angle, range, idOf), from);
 }
 
-void NoteClientShot(AActor *shooter, angle_t angle, int pitch)
+void NoteClientShot(AActor *shooter, angle_t angle, int pitch, AActor *(*drawn)(int),
+	bool (*shown)(int, fixed_t[3], fixed_t &))
 {
 	if (!zx::net::IsClient() || shooter == NULL || shooter->player == NULL || shooter->player != &players[consoleplayer]) return;
-	ComputeLogShot(g_log, ShotBy(shooter, false, angle, pitch));
+	ComputeLogShot(g_log, ShotBy(shooter, false, angle, pitch, drawn, shown));
+}
+
+void NoteSecondMove()
+{
+	++g_log.secondMoves;
 }
 
 }} // namespace zx::netsession

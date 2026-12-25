@@ -8,7 +8,7 @@ import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { addClient } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
-import { FN, BARREL as HANDLES_BARREL, buildAcsHandlesPk3, judgeFirst, stepValues, logScript, global, keep } from "./acshandles.mjs";
+import { FN, BARREL as HANDLES_BARREL, buildAcsHandlesPk3, judgeFirst, stepValues, logScript, global, keep, isRef } from "./acshandles.mjs";
 import { withNetCopies, addPlayerStarts, netJudge, onSnapshots } from "../src/netacs.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -54,9 +54,9 @@ const cvarOf = async (c, name) => Number(/is "(-?\d+)"/.exec(String(await cap.ex
 
 // [Doruk-Aksoy] What is wrong with what each machine holds: the server a handle, each client a valid handle to the barrel.
 export function judgeClients(server, clients) {
-  const faults = server > 0 ? [] : [`the server's own handle is ${server}`];
+  const faults = isRef(server) ? [] : [`the server's own handle is ${server}`];
   for (const [who, c] of Object.entries(clients))
-    if (!(c.h > 0 && c.ok === 1 && c.barrel === 1)) faults.push(`${who} took handle ${c.h}, valid ${c.ok}, barrel ${c.barrel}, not a valid handle to the barrel`);
+    if (!(isRef(c.h) && c.ok === 1 && c.barrel === 1)) faults.push(`${who} took handle ${c.h}, valid ${c.ok}, barrel ${c.barrel}, not a valid handle to the barrel`);
   return faults;
 }
 
@@ -99,7 +99,7 @@ export function judgeCopies(logs, member) {
     if (!/h7 1/.test(String(logs.h7))) faults.push("script 7 never removed the barrel");
   } else if (member.role !== "latejoin") {
     const [kept, valid] = stepValues(logs, "h6", faults);
-    if (!(kept > 0 && valid === 1)) faults.push(`its handle to the second barrel was ${kept}, valid ${valid}`);
+    if (!(isRef(kept) && valid === 1)) faults.push(`its handle to the second barrel was ${kept}, valid ${valid}`);
     const [after, again] = stepValues(logs, "h8", faults);
     if (after !== 0 || again !== 0) faults.push(`after the server removed the barrel its handle read valid ${after} and the tid gave handle ${again}, not 0 and 0`);
   }

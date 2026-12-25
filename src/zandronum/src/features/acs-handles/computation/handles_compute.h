@@ -10,20 +10,46 @@
 #include <string>
 #include <vector>
 
+#include "features/actor-sync/computation/actorsync_compute.h"
+
 namespace zx { namespace acshandles {
 
-// [Doruk-Aksoy] A handle is bit 31 clear, a generation in bits 30-20 and a slot in bits 19-0.
-constexpr int kSlotBits = 20;
+// [Doruk-Aksoy] A handle is bit 31 clear, bit 30 set, a generation in bits 29-19 and a slot in bits 18-0.
+constexpr int kSlotBits = 19;
 constexpr int kGenerationBits = 11;
 constexpr uint32_t kMaxSlot = (uint32_t(1) << kSlotBits) - 1;
 constexpr uint32_t kMaxGeneration = (uint32_t(1) << kGenerationBits) - 1;
+constexpr uint32_t kRefMarker = uint32_t(1) << 30;
+
+// [Doruk-Aksoy] Every reference is at or below this, so the negative TIDs above it stay ordinary TIDs (FUA_REF_MAX to scripts).
+constexpr int32_t kRefMax = -static_cast<int32_t>(kRefMarker);
+
+// [Doruk-Aksoy] The encoding helpers, HandleOf and Resolve are inline, as every reference lookup and ActivatorRef runs them.
 
 // [Doruk-Aksoy] The handle for `slot` at `generation`, or 0 when the slot is 0 or either is out of range.
-int32_t ComputeHandle(uint32_t slot, uint32_t generation);
+inline int32_t ComputeHandle(uint32_t slot, uint32_t generation)
+{
+	if (slot == 0 || slot > kMaxSlot || generation > kMaxGeneration)
+		return 0;
+	return static_cast<int32_t>(kRefMarker | (generation << kSlotBits) | slot);
+}
 
 // [Doruk-Aksoy] The slot and generation a handle names; a negative handle names slot 0.
-uint32_t ComputeHandleSlot(int32_t handle);
-uint32_t ComputeHandleGeneration(int32_t handle);
+inline uint32_t ComputeHandleSlot(int32_t handle)
+{
+	return handle > 0 ? static_cast<uint32_t>(handle) & kMaxSlot : 0;
+}
+
+inline uint32_t ComputeHandleGeneration(int32_t handle)
+{
+	return handle > 0 ? (static_cast<uint32_t>(handle) >> kSlotBits) & kMaxGeneration : 0;
+}
+
+// [Doruk-Aksoy] Scripts see a handle negated (an actor reference, usable wherever a TID goes); 0 stays 0.
+inline int32_t ComputeRefOf(int32_t handle)
+{
+	return handle > 0 ? -handle : 0;
+}
 
 enum SlotState : uint8_t
 {
@@ -50,12 +76,13 @@ struct SlotEntry
 	int map;				// [Doruk-Aksoy] The hub map a parked slot waits for.
 	const void *actor;		// [Doruk-Aksoy] A live slot's actor; not saved.
 	std::vector<DataPair> data;	// [Doruk-Aksoy] Its actor's key/value store, in the order keys were first set.
+	actorsync::SyncMarks sync;	// [Doruk-Aksoy] Its class's synced keys among them; not saved.
 };
 
 enum DataResult
 {
 	kDataSet,
-	kDataFull,		// [Doruk-Aksoy] A new key past kMaxDataKeys.
+	kDataFull,		// [Doruk-Aksoy] A new key past kMaxDataKeys, less those kept for its class's synced keys.
 	kDataNoSlot,	// [Doruk-Aksoy] The slot holds no live actor.
 	kDataNoKey,		// [Doruk-Aksoy] Key 0, which names no key.
 };
@@ -134,15 +161,23 @@ public:
 	// [Doruk-Aksoy] Every slot free, every generation 0: a new game, where no variable can hold a handle.
 	void Reset();
 
-	// [Doruk-Aksoy] The live slot's value under `key` set, a new key going last; key 0 is never stored.
-	DataResult SetData(uint32_t slot, int key, int32_t value);
+	// [Doruk-Aksoy] The live slot's value under `key` set, a new key going last; key 0 is never stored, and a key in `keys`, the actor's synced ones, always has room.
+	DataResult SetData(uint32_t slot, int key, int32_t value, const actorsync::SyncKeys *keys = nullptr);
 
 	// [Doruk-Aksoy] The live slot's value under `key` into `value`, false when unset or for key 0.
 	bool GetData(uint32_t slot, int key, int32_t &value) const;
 
 	// [Doruk-Aksoy] The live slot's key `key` removed, key 0 removing every key, or all its keys.
-	void ClearData(uint32_t slot, int key);
+	void ClearData(uint32_t slot, int key, const actorsync::SyncKeys *keys = nullptr);
+	// [Doruk-Aksoy] The live slot's keys but those in `keys` removed.
+	void ClearLocalData(uint32_t slot, const actorsync::SyncKeys &keys);
 	void ClearAllData(uint32_t slot);
+
+	// [Doruk-Aksoy] The live slot's synced keys as they stand, whose change is then no longer news.
+	actorsync::SyncMarks TakeSyncMarks(uint32_t slot);
+
+	// [Doruk-Aksoy] The live slot's synced keys found again among its values, for an actor back from a savegame or its hub map.
+	void FindSyncMarks(uint32_t slot, const actorsync::SyncKeys *keys);
 
 	uint32_t Capacity() const { return capacity_; }
 	// [Doruk-Aksoy] How many slots past 0 are in `state`.
@@ -155,13 +190,36 @@ public:
 private:
 	uint32_t capacity_;
 	std::vector<SlotEntry> slots_;	// [Doruk-Aksoy] Index 0 is never used.
+	uint32_t count_ = 0;	// [Doruk-Aksoy] slots_.size(), kept so Resolve's bound check needs no divide by the entry's size.
 	std::deque<uint32_t> free_;
 	std::vector<int> visitMaps_;
 	std::vector<uint64_t> visitTimes_;
 	uint64_t clock_;
 
 	int OldestParkedMap() const;
+	bool IsLive(uint32_t slot) const { return slot != 0 && slot < slots_.size() && slots_[slot].state == kSlotLive; }
+	// [Doruk-Aksoy] The one way slots_ grows, keeping count_ in step.
+	void Grow(const SlotEntry &entry);
 };
+
+inline int32_t HandleTable::HandleOf(uint32_t slot) const
+{
+	if (slot == 0 || slot >= count_)
+		return 0;
+	const SlotEntry &entry = slots_[slot];
+	return entry.state == kSlotLive || entry.state == kSlotParked ? ComputeHandle(slot, entry.generation) : 0;
+}
+
+inline const void *HandleTable::Resolve(int32_t handle) const
+{
+	// [Doruk-Aksoy] Either sign by one unsigned negation, the marker flipped off so a value without it (a TID, INT32_MIN) fails the generation compare.
+	const uint32_t named = (handle < 0 ? 0u - static_cast<uint32_t>(handle) : static_cast<uint32_t>(handle)) ^ kRefMarker;
+	const uint32_t slot = named & kMaxSlot;
+	if (slot == 0 || slot >= count_)
+		return nullptr;
+	const SlotEntry &entry = slots_[slot];
+	return entry.state == kSlotLive && entry.generation == (named >> kSlotBits) ? entry.actor : nullptr;
+}
 
 }} // namespace zx::acshandles
 

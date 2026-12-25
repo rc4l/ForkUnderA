@@ -1633,6 +1633,7 @@ add_executable( zdoom WIN32
 	features/acs-parity/acsparity.cpp
 	features/warp/warp.cpp
 	features/sector-glow/sectorglow.cpp
+	features/udmf-keys/udmfcolors.cpp
 	features/fog-density/fogdensity.cpp
 	features/destructible/destructible.cpp
 	features/acs-position/acsposition.cpp
@@ -1640,6 +1641,7 @@ add_executable( zdoom WIN32
 	features/burrow/burrow.cpp
 	features/sticky/sticky.cpp
 	features/effects/effects.cpp
+	features/teleport-dests/teleportdests.cpp
 	features/plane-impact/planeimpact.cpp
 	features/reverse-gravity/reversegravity.cpp
 	features/attach-light/attachlight.cpp
@@ -1671,6 +1673,10 @@ add_executable( zdoom WIN32
 	features/decorate-methods/spawns.cpp
 	features/decorate-methods/actordata.cpp
 	features/acs-handles/acshandles.cpp
+	features/actor-refs/actorrefs.cpp
+	features/actor-refs/actorindex.cpp
+	features/actor-refs/netrefs.cpp
+	features/actor-refs/tidreport.cpp
 	features/acs-fields/acsfields.cpp
 	features/acs-player-fields/playerfields.cpp
 	features/acs-queries/acsqueries.cpp
@@ -1680,6 +1686,8 @@ add_executable( zdoom WIN32
 	features/acs-intercept/acsintercept.cpp
 	features/actor-motion/actormotion.cpp
 	features/move-record/moverecord.cpp
+	features/client-setup/clientsetup.cpp
+	features/actor-sync/actorsync.cpp
 	features/hud-hidden/hudhidden.cpp
 	features/acs-keyinput/keyinput.cpp
 	features/acs-keyinput/uicursor.cpp

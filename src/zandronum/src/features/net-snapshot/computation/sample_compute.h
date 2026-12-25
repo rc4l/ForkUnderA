@@ -48,6 +48,7 @@ struct SnapGhostPose
 	BYTE		effects;		// packed; UnpackEffects to apply
 	SDWORD		health;			// less the class base, as the wire carries it (QuantHealth)
 	SDWORD		tid;			// [Kaori-Chani] the server's TID, else 0 (QuantTid)
+	SDWORD		fuaIndex;		// [Doruk-Aksoy] the server's actor index, else 0 (FuaIndexOf)
 	SWORD		sizeR, sizeH;	// [Kaori-Chani] radius and height less the class's (QuantSize)
 	SWORD		floorclip;		// [Kaori-Chani] the server's floorclip (QuantFloorClip)
 	BYTE		tics;			// remaining tics in the wire's state; 255 = unknown
@@ -69,6 +70,9 @@ struct SnapGhostPose
 	unsigned int ageTics;		// server tics since capture; EXACT, no conversion
 	// Server tics since qstate and qtics were carried, the phase's age.
 	unsigned int appearAgeTics;
+	// [Kaori-Chani] Server tics since the capture that carried them, whose qtics already count the
+	// frozen ones before it, so a freeze holds the state only on the tics after.
+	unsigned int appearToldTics;
 	// [Kaori-Chani] Server tics since its actor spawned, which a new mirror replays from (v42).
 	unsigned int spawnAgeTics;
 
@@ -99,6 +103,8 @@ struct SnapGhostSample
 	// The same for appearance in server tics, as old as the last record or
 	// event that carried qstate and qtics.
 	int				appearTic;
+	// [Kaori-Chani] The tic of the capture that carried them, past appearTic for a late one.
+	int				appearToldTic;
 	// [Kaori-Chani] The state this sample's record showed, or the one before carried, which an
 	// event or a late record's merge into state leaves alone (c44d13b).
 	WORD			recordQState;

@@ -152,6 +152,55 @@ TEST(WallCache, AWallBakesOnceAPassUnlessARelightMeetsAMove)
 	EXPECT_TRUE(b.derived);
 }
 
+// [Doruk-Aksoy] A lift leaves a seg the pass already re-derived alone, and only a re-derive in this pass counts.
+TEST(WallCache, ALiftSkipsOnlyASegThisPassReDerived)
+{
+	PassBake b;
+	EXPECT_FALSE(ComputeDerivedInPass(b, 0));
+	EXPECT_FALSE(ComputeDerivedInPass(b, 1));
+	ComputeBakeInPass(b, 1, false);
+	EXPECT_FALSE(ComputeDerivedInPass(b, 1)) << "a relight placed nothing";
+	ComputeBakeInPass(b, 1, true);
+	EXPECT_TRUE(ComputeDerivedInPass(b, 1));
+	EXPECT_FALSE(ComputeDerivedInPass(b, 2));
+}
+
+// [Doruk-Aksoy] A wall between two moved sectors lifts once a pass, and its lift stops neither a relight nor a re-derive asked later in it.
+TEST(WallCache, AWallLiftsOnceAPassAndStillBakesInIt)
+{
+	PassBake b;
+	EXPECT_FALSE(ComputeLiftedInPass(b, 0)) << "outside a pass every ask lifts";
+	EXPECT_FALSE(ComputeLiftedInPass(b, 1));
+	b.liftedPass = 1;
+	EXPECT_TRUE(ComputeLiftedInPass(b, 1));
+	EXPECT_FALSE(ComputeLiftedInPass(b, 2));
+	EXPECT_FALSE(ComputeDerivedInPass(b, 1));
+	EXPECT_TRUE(ComputeBakeInPass(b, 1, false));
+	EXPECT_TRUE(ComputeBakeInPass(b, 1, true));
+	EXPECT_TRUE(ComputeLiftedInPass(b, 1));
+}
+
+// [Doruk-Aksoy] A lift is for planes that moved alone; a new light, colour, fog or flat with the move bakes the walls again.
+TEST(WallCache, OnlyAMoveAloneLetsTheWallsLift)
+{
+	int mapA = 0, mapB = 0;
+	const SectorLook was = { 160, 100, 200, 7, 8, &mapA, 0 };
+	SectorLook now = was;
+	EXPECT_FALSE(ComputeSectorOnlyMoved(was, now));
+	now.floorD = 90;
+	EXPECT_TRUE(ComputeSectorOnlyMoved(was, now));
+	now.ceilD = 210;
+	EXPECT_TRUE(ComputeSectorOnlyMoved(was, now));
+	now.light = 96;
+	EXPECT_FALSE(ComputeSectorOnlyMoved(was, now));
+	now = was; now.floorD = 90; now.floorPic = 9;
+	EXPECT_FALSE(ComputeSectorOnlyMoved(was, now));
+	now = was; now.ceilD = 90; now.colormap = &mapB;
+	EXPECT_FALSE(ComputeSectorOnlyMoved(was, now));
+	now = was; now.light = 96;
+	EXPECT_FALSE(ComputeSectorOnlyMoved(was, now));
+}
+
 // [rc4l] WDI19's pool: a script tinted the water's control sector blue after the bake, and no change the sweep compared showed it, so the floor under the water stayed grey.
 TEST(WallCache, ASectorsRecolourIsARelightAndItsMoveIsARebake)
 {
@@ -261,4 +310,6 @@ TEST(WallCacheCompute, ASlotIsLitByItsPartAndAFaceByTheUpper)
 	EXPECT_EQ(kSideMid, ComputeSlotSide(2 * bands + 4, bands, ff0));
 	EXPECT_EQ(kSideTop, ComputeSlotSide(ff0, bands, ff0));
 	EXPECT_EQ(kSideTop, ComputeSlotSide(ff0 + 7, bands, ff0));
+	EXPECT_EQ(kSideMid, ComputeSlotSide(ff0 + 7, bands, ff0, kSideMid));
+	EXPECT_EQ(kSideBottom, ComputeSlotSide(bands, bands, ff0, kSideMid));
 }

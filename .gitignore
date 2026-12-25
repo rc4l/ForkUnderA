@@ -28,6 +28,8 @@ dist-linux/
 
 # Windows build outputs (windows_compile.ps1 / windows_build.ps1)
 build-win/
+build-win-vs/
+build-win-failed/
 dist-windows/
 dxsdk/
 ZandroX-*-windows-x64.zip

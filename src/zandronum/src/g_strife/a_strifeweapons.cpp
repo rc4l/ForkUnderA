@@ -697,7 +697,8 @@ AActor *P_SpawnSubMissile (AActor *source, const PClass *type, AActor *target)
 
 	if (P_CheckMissileSpawn (other, source->radius))
 	{
-		angle_t pitch = (angle_t)(P_AimLineAttack (source, source->angle, 1024*FRACUNIT));
+		angle_t pitch = (angle_t)(P_AimLineAttack (source, source->angle, 1024*FRACUNIT, NULL, 0,
+			ALF_MISSILEAIM));
 		other->velz = FixedMul (-finesine[pitch>>ANGLETOFINESHIFT], other->Speed);
 
 		// [BC] If we're the server, spawn this to clients.
@@ -1117,7 +1118,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireSigil1)
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_WeaponSound( ULONG( player - players ), "weapons/sigilcharge", ULONG( player - players ), SVCF_SKIPTHISCLIENT );
 
-	P_BulletSlope (self, &linetarget);
+	P_BulletSlope (self, &linetarget, ALF_MISSILEAIM);
 	if (linetarget != NULL)
 	{
 		spot = Spawn("SpectralLightningSpot", linetarget->x, linetarget->y, linetarget->floorz, ALLOW_REPLACE);
@@ -1251,7 +1252,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireSigil4)
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_WeaponSound( ULONG( player - players ), "weapons/sigilcharge", ULONG( player - players ), SVCF_SKIPTHISCLIENT );
 
-	P_BulletSlope (self, &linetarget);
+	P_BulletSlope (self, &linetarget, ALF_MISSILEAIM);
 	if (linetarget != NULL)
 	{
 		spot = P_SpawnPlayerMissile (self, 0,0,0, PClass::FindClass("SpectralLightningBigV1"), self->angle, &linetarget);

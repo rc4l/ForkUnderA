@@ -16,8 +16,11 @@ namespace zx { namespace acsshaders {
 // [Doruk-Aksoy] Runs fua_SetShaderEnabled or a fua_SetShaderUniform for an ACS script whose activator is `activator`, returning the script's result (1 done, 0 not).
 int CallShaderFunction(AActor *activator, int function, const int *args, int argCount);
 
-// [Doruk-Aksoy] A server's enable arriving on a client: everyone's or (own) only this client's, going off after `remainingTics` (0 never), its clock already `elapsedTics` in.
-void ApplyShaderEnabled(const char *shader, bool own, bool enabled, int remainingTics, int elapsedTics);
+// [Doruk-Aksoy] A server's enable arriving on a client: everyone's or (own) only this client's, as the server told it.
+void ApplyShaderEnabled(const char *shader, bool own, const ToldEnable &told);
+
+// [Doruk-Aksoy] Each tic on a client: the shaders a server's scripts turned on make up the tics this client lost, joining or later.
+void FollowServerClock();
 
 // [Doruk-Aksoy] A server's uniform arriving on a client.
 void ApplyShaderUniform(const char *shader, const char *uniform, bool own, const UniformValue &value);

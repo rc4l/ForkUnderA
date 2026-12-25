@@ -226,6 +226,7 @@ struct SceneBatch
 	bool         mirrorCeiling;
 	int          mirrorSlot;
 	int          walkId;   // [rc4l] a blended batch's one piece's PieceStackId, which the walk marks it reached by, or -1
+	int          liftSlot = -1;   // [Doruk-Aksoy] a blended batch's one piece's lift table entry, which moves where it sorts, or -1
 	int          userShader;   // [Doruk-Aksoy] the GLDEFS shader its pieces draw with (ScenePSO), or -1
 };
 
@@ -303,10 +304,10 @@ struct SceneGeometry
 	Diligent::RefCntAutoPtr<Diligent::IBuffer> sectorLightBuf;
 	unsigned int sectorLightCapacity = 0;           // [rc4l] in sectors
 	TArray<unsigned> sectorLightWords;
-	// [Doruk-Aksoy] Each flat's height now (FlatHeights), which the level's vertex shader lifts a flat's baked vertices to, its capacity in flats and whether it holds the table yet.
-	Diligent::RefCntAutoPtr<Diligent::IBuffer> flatHeightBuf;
-	unsigned int flatHeightCapacity = 0;
-	bool flatHeightsSent = false;
+	// [Doruk-Aksoy] The lift table (Lifts), which the level's vertex shader moves lifted flats' and walls' baked vertices by, its capacity in entries and whether it holds the table yet.
+	Diligent::RefCntAutoPtr<Diligent::IBuffer> liftBuf;
+	unsigned int liftCapacity = 0;
+	bool liftsSent = false;
 	TArray<SceneBatch> batches;
 	TArray<int>  blendBatches;                      // [rc4l] the translucent batches, in build order
 	// [rc4l] The stacked views' subsector bits (ComputeMarkStackVisible), ready once this frame's are uploaded.
