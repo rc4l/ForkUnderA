@@ -119,6 +119,17 @@ bool ComputeLiftOrderHolds(const LiftOrder &o, const float *hNow, int n)
 	return true;
 }
 
+int ComputeBoundPlanes(bool glow, bool gradient)
+{
+	return gradient ? 4 : glow ? 2 : 0;
+}
+
+bool ComputeBoundPlanesHeld(const float *was, const float *now, int bound)
+{
+	for (int i = 0; i < bound; i++) if (was[i] != now[i]) return false;
+	return true;
+}
+
 int ComputeWallLiftPlane(const float *h, int n, float z)
 {
 	for (int i = 0; i < n; i++) if (h[i] == z) return i;

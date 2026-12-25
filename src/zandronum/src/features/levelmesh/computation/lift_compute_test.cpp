@@ -229,6 +229,33 @@ TEST(LiftCompute, ARisingSlabsFaceKeepsItsTexels)
 	EXPECT_NEAR(ComputeLiftedV(e, 64.f, vTop + 1.f), vTop + 1.f, 1e-5f);
 }
 
+// [Doruk-Aksoy] A plain wall lifts whichever plane moves; one that glows waits on its front's planes and one with a gradient on either side's.
+TEST(LiftCompute, OnlyAGlowOrAGradientHoldsAWallsPlanesStill)
+{
+	const float was[4] = { 0.f, 128.f, 32.f, 256.f }, frontMoved[4] = { 8.f, 128.f, 32.f, 256.f }, backMoved[4] = { 0.f, 128.f, 40.f, 256.f };
+	EXPECT_TRUE(ComputeBoundPlanesHeld(was, frontMoved, ComputeBoundPlanes(false, false)));
+	EXPECT_FALSE(ComputeBoundPlanesHeld(was, frontMoved, ComputeBoundPlanes(true, false)));
+	EXPECT_TRUE(ComputeBoundPlanesHeld(was, backMoved, ComputeBoundPlanes(true, false)));
+	EXPECT_FALSE(ComputeBoundPlanesHeld(was, backMoved, ComputeBoundPlanes(true, true)));
+	EXPECT_FALSE(ComputeBoundPlanesHeld(was, frontMoved, ComputeBoundPlanes(false, true)));
+	EXPECT_TRUE(ComputeBoundPlanesHeld(was, was, 4));
+}
+
+// [Doruk-Aksoy] A lift whose wall's edges stay hidden, NT2F's: neither end of the piece moves and its texture still rides the plane it hangs from.
+TEST(LiftCompute, ATextureRidesALiftWhoseEdgesAreHidden)
+{
+	// [Doruk-Aksoy] A lower under a front ceiling at 128, hung from a back floor going 160 to 200.
+	const float baked[4] = { 0.f, 128.f, 160.f, 384.f }, now[4] = { 0.f, 128.f, 200.f, 384.f };
+	WallPartLift b;
+	ASSERT_TRUE(ComputeWallPartBake(baked, 4, 128.f, 0.f, 128.f, 32.f / 128.f, 128.f, false, b));
+	const LiftEntry e = ComputeWallPartLift(b, now, 200.f);
+	for (float y : { 0.f, 64.f, 128.f })
+	{
+		EXPECT_EQ(ComputeLiftedY(e, y), y);
+		EXPECT_NEAR(ComputeLiftedV(e, y, (160.f - y) / 128.f), (200.f - y) / 128.f, 1e-6f);
+	}
+}
+
 // [Doruk-Aksoy] A wall settles once it has stood still for a while, across the millisecond clock's wrap too.
 TEST(LiftCompute, AWallSettlesAfterStandingStill)
 {
