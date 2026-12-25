@@ -48,7 +48,7 @@ int32_t QueryCreate(ScriptQueries &queries);
 void QueryFree(ScriptQueries &queries, int32_t id);
 void QueryClear(ScriptQueries &queries, int32_t id, int kind);
 
-// [Doruk-Aksoy] Whether a class or flag filter's name names a class or flag.
+// [Doruk-Aksoy] Whether a class or flag filter's name names a class or flag; a data key always does.
 bool FilterNameKnown(int kind, const char *name);
 
 // [Doruk-Aksoy] fua_QueryFilter with `count` arguments after its kind, `name` the first one's string for class and flag filters.

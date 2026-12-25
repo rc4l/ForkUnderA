@@ -346,7 +346,7 @@ bool TraceRule(ScriptTracers &tracers, int32_t id, int kind, int action, int cou
 	if (count < 1)
 		filter = 0;
 	const acsqueries::ArgKind arg = ComputeRuleFilterArg(filter);
-	if (arg != acsqueries::kArgNone && arg != acsqueries::kArgInvalid && count < 2)
+	if (count < 1 + ComputeRuleFilterNeeds(filter) && filter != 0)
 		return false;
 	Rule rule = { kind, action, { filter, arg == acsqueries::kArgNone ? 0 : a, count >= 3 ? b : ComputeRuleFilterDefaultB(filter) } };
 	bool known = true;

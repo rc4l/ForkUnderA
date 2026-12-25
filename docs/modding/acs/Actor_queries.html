@@ -155,6 +155,16 @@ for( int i = 0; i &lt; n; i++ )
 <td>have an <a href="Actor_handles.html#the-actor-index">actor index</a> in <code>lo..hi</code></td>
 </tr>
 <tr>
+<td><code>FQ_DATA</code></td>
+<td>key, value (both needed)</td>
+<td>have that <a href="Actor_data.html">actor data</a> key set to exactly that value; an unset key never matches, not even 0</td>
+</tr>
+<tr>
+<td><code>FQ_HASDATA</code></td>
+<td>key, set (default 1)</td>
+<td>have that actor data key set to anything, or unset with 0</td>
+</tr>
+<tr>
 <td><code>FQ_FRIENDLY</code> / <code>FQ_HOSTILE</code></td>
 <td>handle</td>
 <td>are friends / enemies of that actor (players count as friendly)</td>
@@ -193,6 +203,10 @@ tic. Cheap checks run first and line of sight last, whatever order they were add
 (<a href="Player_fields.html">Player fields</a>).</li>
 <li><strong>A handle filter whose actor is gone matches nothing,</strong> so a dead viewer's <code>FQ_SIGHT</code> keeps no one.
 An unknown class or flag matches nothing either, except <code>FQ_NOTCLASS</code>, which then keeps everyone.</li>
+<li><strong><code>FQ_DATA</code> finds a group with no shared TID.</strong> Give each effect
+<code>fua_SetActorData( fx, "owner", ActivatorRef() )</code>, and <code>FQ_DATA, "owner", ActivatorRef()</code> finds every one that
+player owns. Actor data is each machine's own, so a client's query sees only what that client's scripts set, and the server's values of keys a
+<a href="../lumps/FUASYNC.html"><code>FUASYNC</code></a> lump names.</li>
 <li><strong>Results</strong> are kept as handles until the query runs again or is freed, and read at the script's own
 pace, across <code>Delay</code>s too. Their order is the blockmap's (the map's actor list for
 <code>fua_FindActorsOfClass</code>), or distance from the centre with ties in that order: the same world gives
