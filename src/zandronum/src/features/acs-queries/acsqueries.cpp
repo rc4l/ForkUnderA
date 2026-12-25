@@ -173,6 +173,9 @@ bool ActorFilters::Test(size_t i, AActor *actor)
 	case kFqExclude: return actor != refs[i];
 	case kFqFuaStuckTo: return sticky::HostOf(actor) == refs[i];
 	case kFqIndex: return zx::actorrefs::ComputeIndexInRange(actor->fua_index, f.a, f.b);
+	// [Doruk-Aksoy] An unset key reads back the fallback, which is never the value asked for.
+	case kFqData: return acshandles::GetActorDataByName(actor, f.a, ~f.b) == f.b;
+	case kFqHasData: return acshandles::HasActorDataByName(actor, f.a) == (f.b != 0);
 	default: return true;
 	}
 }
@@ -216,7 +219,7 @@ void QueryClear(ScriptQueries &queries, int32_t id, int kind)
 static bool MakeFilter(int kind, int count, int32_t a, int32_t b, const char *name, Filter &f, bool &known)
 {
 	const ArgKind arg = ComputeFilterArg(kind);
-	if (arg == kArgInvalid || (arg != kArgNone && count < 1))
+	if (arg == kArgInvalid || count < ComputeFilterNeeds(kind))
 		return false;
 	f = Filter{ kind, arg == kArgNone ? 0 : a, count >= 2 ? b : ComputeFilterDefaultB(kind) };
 	known = true;
@@ -251,6 +254,9 @@ bool HandleMatches(AActor *actor, int kind, int count, int32_t a, int32_t b, con
 
 bool FilterNameKnown(int kind, const char *name)
 {
+	// [Doruk-Aksoy] Any name is a data key, whether or not an actor has it yet.
+	if (kind == kFqData || kind == kFqHasData)
+		return true;
 	return kind == kFqFlag ? FlagExists(name) : IsActorClass(PClass::FindClass(FName(name)));
 }
 

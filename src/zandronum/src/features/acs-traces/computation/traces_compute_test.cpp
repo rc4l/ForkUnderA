@@ -434,6 +434,11 @@ TEST(AcsTraces, RuleKindsActionsAndFiltersAreTheirOwnNumbers)
 	EXPECT_EQ(ComputeRuleFilterDefaultB(kTqSpecial), 1);
 	EXPECT_EQ(ComputeRuleFilterDefaultB(zx::acsqueries::kFqFlag), 1);
 	EXPECT_EQ(ComputeRuleFilterDefaultB(zx::acsqueries::kFqTid), 0);
+	EXPECT_EQ(ComputeRuleFilterNeeds(0), 0);
+	EXPECT_EQ(ComputeRuleFilterNeeds(zx::acsqueries::kFq2D), 0);
+	EXPECT_EQ(ComputeRuleFilterNeeds(kTqTexture), 1);
+	EXPECT_EQ(ComputeRuleFilterNeeds(zx::acsqueries::kFqTid), 1);
+	EXPECT_EQ(ComputeRuleFilterNeeds(zx::acsqueries::kFqData), 2);
 }
 
 TEST(AcsTraces, FiltersFitTheKindsTheyCanTest)
