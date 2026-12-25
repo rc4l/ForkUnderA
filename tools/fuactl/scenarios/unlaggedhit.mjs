@@ -14,6 +14,8 @@
 // the client's own trace to the server's start. A shooter who strafes with and against the target,
 // drawn at 60 and 144 frames a second, has all three; and with unlagged off on either side, or for
 // a shooter a script jumps about, every shot leaves from their body.
+// [Kaori-Chani] A living shooter who watches one mover's view as they shoot the other, on a
+// jittered link, whose watched player is drawn on a tic of their own, has both held to the bar too.
 //
 // usage:  node scenarios/unlaggedhit.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -125,6 +127,8 @@ export const AIM_SLACK = 12;
 export const STRAFE_AIMS = [{ who: TARGET, yaw: 0, way: ", strafed with" },
   { who: TARGET, yaw: 0, way: ", strafed against" }];
 export const BODY_AIMS = STRAFE_AIMS.slice(0, 1);
+// [Kaori-Chani] The presses of spynext from watching player `from` to `to`, of `count` in the game.
+export const spyPresses = (from, to, count) => (to - from + count) % count;
 
 const figuresOf = (offsets) => {
   const xs = offsets.map((o) => o.rewound);
@@ -311,6 +315,14 @@ export function machineFaults({ threaded = false, secondMoves = false }, tics, m
   return faults;
 }
 
+// [Kaori-Chani] A level-3 client's own word that it watches `other`: of every player but itself it
+// keeps a mirror, save the one it watches.
+export function watchFaults(rows, other) {
+  const theirs = (rows ?? []).filter((r) => r.player === other.player);
+  if (theirs.length === 0) return [`the shooter's client holds no player ${other.player}`];
+  return theirs.some((r) => r.mirror) ? [`the shooter wasn't watching player ${other.player}`] : [];
+}
+
 // [Kaori-Chani] The line fua_csnap_drawn prints, on how the shooter's fills drew the players.
 export function drawnLine(text) {
   return /drawn players: .*/.exec(String(text ?? ""))?.[0].trim() ?? "";
@@ -358,18 +370,32 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   else if (!config.sides) await cap.exec(sc, `puke ${STEP_SCRIPT}`, { quietMs: 120 });
   for (const m of [shooter, target, second]) await cap.exec(m.c, "cl_run 1", { quietMs: 40 });
   const aims = [];
+  const unwatched = [];
+  let watched = shooter.player;
   for (const aim of config.body ? BODY_AIMS : config.sides ? STRAFE_AIMS : AIMS) {
     const [aimed, other] = (aim.who === TARGET) ? [target, second] : [second, target];
+    if (config.watches) {
+      for (let n = spyPresses(watched, other.player, set.clients.length); n > 0; n--) {
+        await cap.exec(shooter.c, "spynext", { quietMs: 60 });
+      }
+      watched = other.player;
+      await cap.waitTics(sc, 35);
+    }
     if (aims.length && !config.sides) {
       await cap.exec(shooter.c, "turn180", { quietMs: 40 });
       await cap.waitTics(sc, 35);
     }
     aims.push(await fireAt(aim, { sc, shooter, aimed, other, observer, level3,
       strafers: config.sides ? sides(aim.way) : strafers }));
+    if (config.watches && level3) {
+      const rows = (await shooter.c.rpc("world.actors", { players: true, mirrors: true })).actors;
+      unwatched.push(...watchFaults(rows, other));
+    }
   }
   const threadedNow = await threadedOf(shooter.c);
   const ran = (threadedNow === null) ? null : threadedNow - (threadedWas ?? 0);
   const extra = machineFaults(config, ran, aims.reduce((n, a) => n + a.secondMoves, 0));
+  extra.push(...unwatched);
   if (second.player !== SECOND_PLAYER) {
     extra.push(`the second player is number ${second.player}, whom the script doesn't step`);
   }
@@ -397,6 +423,8 @@ export const RATES = [60, 144];
 // [Kaori-Chani] And a body config's, off the pistol's 14 tics, which at 60 are 24 frames to the
 // frame, so every shot of a run left at one point between tics, some runs' too near a tic's end.
 export const BODY_RATE = 57;
+// [Kaori-Chani] The jittered link again, for a shooter who watches whoever they don't shoot at.
+const watching = { ...seats, ...LINKS.find(([name]) => name === "jitter")[1], watches: true };
 const drawnAt = (fps) => ({ vid_maxfps: fps, vid_vsync: 0 });
 const strafing = { ...seats, sides: true };
 export const CONFIGS = [
@@ -416,6 +444,9 @@ export const CONFIGS = [
     clientCvars: { ...drawnAt(BODY_RATE), cl_unlagged: 0 } },
   { name: "snap3jumped", ...seats, body: true, hops: true, serverCvars: level3,
     clientCvars: drawnAt(RATES[0]) },
+  { name: "legacywatching", ...watching, serverCvars: legacy, reported: true },
+  ...[false, true].map((threaded) => ({ name: `snap3watching${threaded ? "threaded" : ""}`,
+    ...watching, threaded, serverCvars: level3 })),
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "unlaggedhit", wad: buildUnlaggedHitWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

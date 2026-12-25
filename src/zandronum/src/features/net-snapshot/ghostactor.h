@@ -340,9 +340,11 @@ void OnWeaponJump(player_t *player, int position, const PClass *weapon, WORD fro
 // layer from it, or NULL.
 FState* TakeToldJump(const player_t *player, int position, FState *state);
 
-// [Kaori-Chani] A player's weapon brought up, and each state its layer runs, by which a record that
-// comes mid-raise on a client knows whether Ready's entry has run.
-void NoteWeaponRaise(const player_t *player);
+// [Kaori-Chani] A player's switch told by the server, and by it which waiting records are older.
+void NoteWeaponSwitch(const player_t *player);
+// [Kaori-Chani] A player's weapon brought up in place of `pAway`'s, or none, and each state its
+// layer runs, by which a record that comes mid-raise knows whether Ready's entry has run.
+void NoteWeaponRaise(const player_t *player, const PClass *pAway);
 void NoteWeaponState(const player_t *player, const FState *state);
 
 // [Kaori-Chani] A player's leaving, whose slot's next player their buttons must not fire for.

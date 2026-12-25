@@ -568,6 +568,13 @@ inline bool ComputeRaiseWaits(bool bRecords, bool bHeld, bool bUp)
 	return bRecords && bHeld && (bUp == false);
 }
 
+// [Kaori-Chani] Whether a waiting record is from before the switch whose weapon now comes up: of
+// the one put away, or captured by the tic it was told, but none of the new one.
+inline bool ComputePsprStale(bool bUp, bool bAway, int tic, int toldTic)
+{
+	return (bUp == false) && (bAway || (tic <= toldTic));
+}
+
 // [Kaori-Chani] Whether a layer whose state runs out waits for its record: not on a loop of its
 // own, nor on a raise started here that no record has met.
 inline bool ComputePsprWaits(bool bLoops, bool bRaising, bool bSettled)

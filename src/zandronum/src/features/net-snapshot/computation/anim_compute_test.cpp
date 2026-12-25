@@ -729,6 +729,18 @@ TEST(SnapshotAnim, RaiseWaitsForTheRecordThatHasItUp)
 	EXPECT_FALSE(ComputeRaiseWaits(false, true, false));
 }
 
+// [Kaori-Chani] A raise drops what waits from before its switch, and keeps the new weapon's and a
+// further one's, which the server won't tell again.
+TEST(SnapshotAnim, PsprStaleOnlyFromBeforeTheSwitch)
+{
+	EXPECT_TRUE(ComputePsprStale(false, true, 10, 12));
+	EXPECT_TRUE(ComputePsprStale(false, true, 14, 12)) << "the one put away, still lowering";
+	EXPECT_TRUE(ComputePsprStale(false, false, 12, 12)) << "one passed over";
+	EXPECT_FALSE(ComputePsprStale(false, false, 13, 12)) << "a further switch's";
+	EXPECT_FALSE(ComputePsprStale(true, false, 13, 12));
+	EXPECT_FALSE(ComputePsprStale(true, true, 11, 12)) << "a weapon brought up over itself";
+}
+
 // [Kaori-Chani] A raise of this client's own runs on by itself until a record comes for it.
 TEST(SnapshotAnim, PsprWaitsForARecordButOnARaiseNoneHasMet)
 {

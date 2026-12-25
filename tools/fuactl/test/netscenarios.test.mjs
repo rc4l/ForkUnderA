@@ -4,7 +4,8 @@ import { readWad, readPk3 } from "../src/udmf.mjs";
 import { buildNetSyncWad, serverChanged, AFTER as SYNC_AFTER, CONFIGS as SYNC_CONFIGS } from "../scenarios/netsync.mjs";
 import { buildUnlaggedHitWad, shotOffsets, judgeUnlagged, strafeAt, threadedTics, machineFaults,
   drawnLine, scriptsFor, OFFSET_BAR, ROOM, SHOOTER_X, TARGET_X, SECOND_X, STEP, STEPS, EVERY,
-  TARGET, SECOND, JITTER_MS, STRAFE_AIMS, HOP, HOP_EVERY, LINE_Y, judgeBody, sidesAt,
+  TARGET, SECOND, JITTER_MS, STRAFE_AIMS, HOP, HOP_EVERY, LINE_Y, judgeBody, sidesAt, spyPresses,
+  watchFaults,
   CONFIGS as HIT_CONFIGS } from "../scenarios/unlaggedhit.mjs";
 import { buildNetBroadcastWad, judgeBroadcast } from "../scenarios/netbroadcast.mjs";
 import { buildWadDownloadWad, judgeDownloads, CONFIGS as DL_CONFIGS } from "../scenarios/waddownload.mjs";
@@ -32,9 +33,12 @@ test("the netgame scenarios' maps build with the scripts that change them", () =
     ["snap3jitterthreaded", 3, true], ["legacystrafe60", 0, false], ["snap3strafe60", 3, false],
     ["snap3strafe144", 3, false], ["snap3strafe60threaded", 3, true],
     ["snap3strafe144threaded", 3, true], ["snap3serveroff", 3, false],
-    ["snap3clientoff", 3, false], ["snap3jumped", 3, false]]);
+    ["snap3clientoff", 3, false], ["snap3jumped", 3, false], ["legacywatching", 0, false],
+    ["snap3watching", 3, false], ["snap3watchingthreaded", 3, true]]);
   assert.deepEqual(HIT_CONFIGS.filter((c) => c.reported).map((c) => c.name),
-    ["legacyjitter", "legacystrafe60"]);
+    ["legacyjitter", "legacystrafe60", "legacywatching"]);
+  assert.ok(HIT_CONFIGS.every((c) => !!c.watches === c.name.includes("watching")
+    && (!c.watches || c.jitter)));
   assert.deepEqual(HIT_CONFIGS.filter((c) => c.body).map((c) =>
     [c.serverCvars.sv_nounlagged, c.clientCvars.cl_unlagged, !!c.hops]),
   [[1, undefined, false], [undefined, 0, false], [undefined, undefined, true]]);
@@ -176,6 +180,16 @@ const both3 = (n, lag = 0, extra = {}) => ({
     players: [{ p: 1, x: 100, y: 30, z: 0, sx: 100, sy: 10 - lag, sz: 0 }], ...extra } });
 const sidesOf = (shots) => [{ shots: shots.map((s) => s.server) },
   { shots: shots.map((s) => s.client) }];
+
+test("unlaggedhit's watcher presses on to whoever isn't shot at, and is seen to watch them", () => {
+  assert.equal(spyPresses(0, 2, 4), 2, "from their own eyes to the second player's");
+  assert.equal(spyPresses(2, 1, 4), 3, "and on round past themselves to the target's");
+  const row = (player, mirror = false) => ({ player, mirror });
+  assert.deepEqual(watchFaults([row(0), row(1), row(2), row(1, true)], { player: 2 }), []);
+  assert.match(watchFaults([row(2), row(2, true)], { player: 2 })[0], /wasn't watching player 2/);
+  assert.match(watchFaults([row(1)], { player: 2 })[0], /holds no player 2/);
+  assert.match(watchFaults(undefined, { player: 2 })[0], /holds no player 2/);
+});
 
 test("unlaggedhit measures level 3 from the last frame's shooter, and their place apart", () => {
   const [server, client] = sidesOf([both3(1), both3(2, 6), both3(3, 0, { ty: 13, back: 2.5 })]);

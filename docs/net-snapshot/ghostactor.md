@@ -76,8 +76,10 @@ wait. A clean link waits for nothing. `cl_buffercommands` off plays each as it c
 - **The drawn tic** a move command tells is theirs too, found from the place they were put at, and
   they take a byte of their own where it isn't the others'.
 
-A weapon they switch to drops the records still waiting for the last one (`NoteWeaponRaise`), which
-would bring it back up.
+A weapon they switch to drops the records still waiting from before the switch (`NoteWeaponRaise`,
+`ComputePsprStale`), which would bring the last one back up: those of the weapon put away, and any
+captured by the tic the switch was told (`NoteWeaponSwitch`). One of a further switch stays, since
+the server tells it once and its own raise waits for it.
 
 ## Hiding the legacy copy
 
@@ -849,8 +851,8 @@ The inputs whose effect waits at most for the next run, about a frame in a split
   `TakeSectorSkybox`, `TakeDefaultSkybox`: kept loops, models and skybox planes, read only as a
   mirror is made, which takes a payload; a standing mirror takes the command's change itself.
 - `DeferUntilMirror`, `DeferUntilMirrorFor`: the queue `RunEarlyCalls` runs on the tic.
-- `ForgetPlayerWeapon`, `OnWeaponJump`: a player's weapon records and jumps, read only by their
-  think.
+- `ForgetPlayerWeapon`, `NoteWeaponSwitch`, `OnWeaponJump`: a player's weapon records, switches and
+  jumps, read only by their think.
 - `WatchTic`, `TakeWatchedView`, `SnapWatchView`, `WatchedDied`, `WatchedMoved`: the watched
   player's records, played on the tic and put on their pawn once a gametic.
 - `MoverEvictForWaggle`, `MoverForgetResetCount`, `MoverForgetServerGate`, `MoverInReset`,
@@ -1312,7 +1314,8 @@ A mirror's range checks (`computation/mirrorcheck_compute.h`):
   states an entry label's chain passes to land on the record's state, or -1. `ComputePsprRaised`:
   whether a record ends a raise still going on here, by `ComputePsprOnChain`. `ComputePsprUp`:
   whether a record has the weapon up, on a shot or past its raise, and `ComputeRaiseWaits` whether
-  a raise at its top waits for one that does. `ComputePsprWaits`: whether a layer waits for its
+  a raise at its top waits for one that does. `ComputePsprStale`: whether a waiting record is from
+  before a switch. `ComputePsprWaits`: whether a layer waits for its
   record. `ComputePsprEntryRuns`: whether an entry's spawners run
   before the weapon is held.
 - `ComputeWalkChain`: `WalkChain`'s walk ([capture.md](capture.md)) over any state key, exactly the
@@ -1597,7 +1600,8 @@ Twenty-seven files call this header:
   `SVC2_FUASECTORSKYBOX`; `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume` and
   `KeepSoundPitch` in the `Execute` of those five sound commands, for an actor not found;
   `KeepModelText` in `FuaThingModelData`'s `Execute`, with `CLIENT_TakeModelText` beside it;
-  `ForgetPlayerWeapon` in `DisconnectPlayer`'s, and `OnWeaponJump` in `FuaPlayerWeaponJump`'s;
+  `ForgetPlayerWeapon` in `DisconnectPlayer`'s, `NoteWeaponSwitch` in `SetPlayerPendingWeapon`'s
+  and `WeaponChange`'s, and `OnWeaponJump` in `FuaPlayerWeaponJump`'s;
   `DeferUntilMirror` in the `Execute` of
   `ACSScriptExecute`, `ACSSendString` and `SetPlayerCamera`; `RespawnBehindMirror` for an item
   respawn behind a mirror; and `NoteServerPuff` in the `Execute` of `SpawnPuff` and

@@ -5125,6 +5125,8 @@ void ServerCommands::SetPlayerPendingWeapon::Execute()
 	}
 
 	player->PendingWeapon = weapon;
+	// [Kaori-Chani] features/net-snapshot: weapon records from before this are old at its raise.
+	zx::netsnapshot::NoteWeaponSwitch( player );
 }
 
 //*****************************************************************************
@@ -7639,6 +7641,9 @@ void ServerCommands::WeaponChange::Execute()
 		CLIENT_PrintWarning( "client_WeaponChange: Failed to give inventory type, %s!\n", weaponType->TypeName.GetChars() );
 		return;
 	}
+
+	// [Kaori-Chani] features/net-snapshot: and here, where the raise comes at once.
+	zx::netsnapshot::NoteWeaponSwitch( player );
 
 	// Bring the weapon up if necessary.
 	if ( ( player->ReadyWeapon != weapon ) || ( ( player->PendingWeapon != WP_NOCHANGE ) && ( player->PendingWeapon != weapon ) ) )

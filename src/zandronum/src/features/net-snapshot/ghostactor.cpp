@@ -3935,6 +3935,9 @@ static int g_psprSettling = -1;	// [Kaori-Chani] the player whose layers take to
 // [Kaori-Chani] Whether a remote player's weapon was brought up here and hasn't been to Ready
 // since, apart from its records, as a joiner's raise starts before the first of them.
 static bool g_psprRaising[MAXPLAYERS];
+// [Kaori-Chani] The newest server tic heard as each remote player's last switch was told, which the
+// switch came after.
+static int g_psprSwitchTic[MAXPLAYERS];
 // [Kaori-Chani] Records kept for a player who isn't thinking, past which the oldest is settled, the
 // jumps kept, and the thinks a record waits for a jump it includes that is still on its way.
 static const unsigned int GHOST_PSPR_WAITING = 40, GHOST_PSPR_JUMPS = 64;
@@ -3952,21 +3955,33 @@ static void ghost_ForgetPsprites()
 		ForgetPlayerWeapon(pl);
 }
 
-void zx::netsnapshot::NoteWeaponRaise(const player_t *player)
+void zx::netsnapshot::NoteWeaponSwitch(const player_t *player)
 {
-	if (NETWORK_InClientMode() && (player >= players) && (player < players + MAXPLAYERS))
+	if ((player >= players) && (player < players + MAXPLAYERS))
+		g_psprSwitchTic[player - players] = NewestGameTic();
+}
+
+void zx::netsnapshot::NoteWeaponRaise(const player_t *player, const PClass *pAway)
+{
+	if ((NETWORK_InClientMode() == false) || (player < players) || (player >= players + MAXPLAYERS))
+		return;
+	const int pl = (int)(player - players);
+	g_psprRaising[pl] = (pl != consoleplayer);
+	if (player->ReadyWeapon == NULL)
+		return;
+	// [Kaori-Chani] A record from before the switch would bring back the weapon put away, but one
+	// of a further switch, whose own raise is still to come, is told once and stays.
+	TArray<GhostPsprRecord>& waiting = g_psprTrack[pl].waiting;
+	unsigned int stale = 0;
+	for (; stale < waiting.Size(); ++stale)
 	{
-		const int pl = (int)(player - players);
-		g_psprRaising[pl] = (pl != consoleplayer);
-		// [Kaori-Chani] A record still waiting would bring back the weapon put away for this one.
-		TArray<GhostPsprRecord>& waiting = g_psprTrack[pl].waiting;
-		for (unsigned int k = waiting.Size(); (player->ReadyWeapon != NULL) && (k-- > 0); )
-		{
-			if (NETWORK_GetClassFromIdentification((SWORD)waiting[k].st.weaponClass)
-				!= player->ReadyWeapon->GetClass())
-				waiting.Delete(k);
-		}
+		const PClass* const pType =
+			NETWORK_GetClassFromIdentification((SWORD)waiting[stale].st.weaponClass);
+		if (ComputePsprStale(pType == player->ReadyWeapon->GetClass(),
+			(pAway == NULL) || (pType == pAway), waiting[stale].tic, g_psprSwitchTic[pl]) == false)
+			break;
 	}
+	waiting.Delete(0, (int)stale);
 }
 
 void zx::netsnapshot::NoteWeaponState(const player_t *player, const FState *state)
