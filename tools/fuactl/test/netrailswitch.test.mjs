@@ -20,7 +20,7 @@ test("the guns differ in sound and decal, and shoot once a press", () => {
   assert.equal(DECORATE.split("\tDecal ").length, 2);
   assert.ok(CYCLE_TICS > PRESS_TICS && GAP_TICS > CYCLE_TICS);
   assert.ok(buildRailSwitchPk3().length > 0);
-  assert.equal(switchLine(SCAR), `use ZxRailScar;+attack;wait ${PRESS_TICS};-attack`);
+  assert.equal(switchLine(SCAR), `wait 0;use ZxRailScar;+attack;wait ${PRESS_TICS};-attack`);
 });
 
 test("legacy is the control, and level 3 is judged on three links", () => {
@@ -63,7 +63,7 @@ function fakeWorld({ behind = false, silent = false } = {}) {
     return playing ? `${playing.sound} at (0.0, 0.0, 0.0), channel 1\n` : "0 sounds playing\n";
   };
   const send = async (c, line) => {
-    const shot = GUNS.find((g) => line.startsWith(`use ${g.cls};`));
+    const shot = GUNS.find((g) => line.includes(`use ${g.cls};+attack`));
     if (silent) return;
     marks.push({ c: shot.mark });
     playing = behind ? ready : shot;

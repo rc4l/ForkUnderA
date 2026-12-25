@@ -7777,7 +7777,10 @@ static void ghost_DeriveSpeedTrail(unsigned int id, AActor* pMirror)
 		if (pItem->IsKindOf(RUNTIME_CLASS(APowerSpeed))
 			&& ((static_cast<APowerSpeed*>(pItem)->SpeedFlags & PSF_NOTRAIL) == 0))
 		{
-			APowerSpeed::SpawnTrail(pPawn, pMirror);
+			// [Kaori-Chani] Faded once at once, as a pawn's own is by the thinkers still to run.
+			AActor* const pTrail = APowerSpeed::SpawnTrail(pPawn, pMirror);
+			if (pTrail != NULL)
+				pTrail->Tick();
 			return;
 		}
 	}

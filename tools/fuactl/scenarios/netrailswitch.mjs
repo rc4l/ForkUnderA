@@ -74,9 +74,10 @@ export function buildRailSwitchPk3() {
 export const heardIn = (text) => GUNS.filter((g) =>
   new RegExp(`^${g.sound} at \\(`, "m").test(String(text))).map((g) => g.cls);
 
-// [Kaori-Chani] The switch and its one shot in a console line, both in one tic, as these guns come
-// up at once: a tic later and the observer has the new gun up before it hears of the shot.
-export const switchLine = (g) => `use ${g.cls};+attack;wait ${PRESS_TICS};-attack`;
+// [Kaori-Chani] The switch and its one shot in a line, for the server to take in one tic, as these
+// guns come up at once: a tic later and the observer has the new gun up before the shot. The wait
+// runs both mid-tic, after its input went out, as a tic's switch is sent behind its input.
+export const switchLine = (g) => `wait 0;use ${g.cls};+attack;wait ${PRESS_TICS};-attack`;
 
 // [Kaori-Chani] The server's own fault in a switch: anything but one shot, and by that gun.
 export function fixtureFaults(n, g, fired) {

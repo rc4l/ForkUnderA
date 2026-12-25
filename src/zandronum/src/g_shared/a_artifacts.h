@@ -155,8 +155,9 @@ protected:
 	fixed_t GetSpeedFactor();
 public:
 	int SpeedFlags;
-	// [Kaori-Chani] The trail `owner`, a player, leaves now, if fast enough, where `body` is drawn.
-	static void SpawnTrail(AActor *owner, AActor *body);
+	// [Kaori-Chani] The trail `owner`, a player, leaves now where `body` is drawn, or NULL where
+	// they are too slow for one.
+	static AActor *SpawnTrail(AActor *owner, AActor *body);
 };
 
 #define PSF_NOTRAIL		1

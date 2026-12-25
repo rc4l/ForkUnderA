@@ -1296,16 +1296,16 @@ void APowerSpeed::DoEffect ()
 }
 
 // [Kaori-Chani] DoEffect's spawn, apart, as a player drawn by a snapshot mirror leaves its trail.
-void APowerSpeed::SpawnTrail (AActor *Owner, AActor *body)
+AActor *APowerSpeed::SpawnTrail (AActor *Owner, AActor *body)
 {
 	if (P_AproxDistance (Owner->velx, Owner->vely) <= 12*FRACUNIT)
-		return;
+		return NULL;
 	// [BC] Skulltag powerups, such as the turbosphere, require to move at least SOME to
 	// create a speed trail.
 	else if (( Owner->velx == 0 ) &&
 			 ( Owner->vely == 0 ))
 	{
-		return;
+		return NULL;
 	}
 
 	AActor *speedMo = Spawn<APlayerSpeedTrail> (body->x, body->y, body->z, NO_REPLACE);
@@ -1339,6 +1339,7 @@ void APowerSpeed::SpawnTrail (AActor *Owner, AActor *body)
 			speedMo->renderflags |= RF_INVISIBLE;
 		}
 	}
+	return speedMo;
 }
 
 // Minotaur (aka Dark Servant) powerup ---------------------------------------
