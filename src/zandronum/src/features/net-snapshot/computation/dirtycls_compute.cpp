@@ -30,7 +30,8 @@ void zx::netsnapshot::ComputeDirtyClassNote( SnapDirtyClassTally & t, unsigned i
 const char * zx::netsnapshot::ComputeDirtyGroupName( int g )
 {
 	static const char * const s_names[SNAPDC_GROUPS] = { "pos", "posz", "ang", "velmisc",
-		"appear", "render", "health", "tid", "flags", "size", "floorclip", "target", "fade", "fuaindex" };
+		"appear", "render", "health", "tid", "flags", "size", "floorclip", "target", "fade", "fuaindex",
+		"synckeys" };
 	return ( ( g < 0 ) || ( g >= SNAPDC_GROUPS ) ) ? "?" : s_names[g];
 }
 

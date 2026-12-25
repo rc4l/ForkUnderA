@@ -998,6 +998,10 @@ Lookups:
   default `TThinkerIterator` starts. `features/gldefs`' walks that drop and remake every actor's
   lights (`r_lights`, a save) take them too, standing or not, and so does `features/acs-handles`'
   `ForgetSlots` when the handle table starts over.
+- `GiveMirrorsSyncKeys`: every mirror given its id's synced keys (`features/actor-sync`) again, for a
+  handle table that started over. A mirror takes them as it is made, before its `ClientSetup`, and each
+  change before the pass that folds the payload's poses (`ghost_GiveSyncKeys`), never a mirror still
+  standing for the id's last occupant.
 - `StandingMirrorAt`: the k-th mirror if it stands in for its actor, else NULL, the walk each client
   search adds after its thinker walk: ACS `ThingCount` with tid 0 and the automap's easy keys
   (`CountStandingMirrors`, which takes only living ones), `CheckProximity`, the class query,
@@ -1449,7 +1453,8 @@ Twenty-seven files call this header:
   `StandingMirrorAt` in `state.actors` and `perf.counters`.
 - `features/acs-handles/acshandles.cpp`: `ActorBehindMirror` in `HandleFor`, which gives a mirror's actor
   the handle instead (a `[Doruk-Aksoy]` line), unless `MirrorStandsIn` names the mirror itself;
-  `MirrorCount` and `MirrorAt` in `ForgetSlots`, which clears every mirror's slot.
+  `MirrorCount` and `MirrorAt` in `ForgetSlots`, which clears every mirror's slot, and
+  `GiveMirrorsSyncKeys` in `ResetTable` after it (a `[Doruk-Aksoy]` line).
 - `features/acs-parity/acsparity.cpp`: `ActorForNetID` for `SetActivatorByNetID` and `NetIDOf` for
   `GetNetID`, which `p_acs.cpp` asks through `acsparity::ScriptNetID`; `StandingMirrorAt` and
   `MirrorIsDead` in `Proximity`, after its thinker walk.

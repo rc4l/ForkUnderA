@@ -17,6 +17,7 @@
 #include "name.h"
 #include "c_console.h"
 #include "c_dispatch.h"
+#include "features/actor-sync/actorsync.h"
 #include "features/net-snapshot/ghostactor.h"
 
 // [Doruk-Aksoy] The SAVEVER from which actors save their handle slot.
@@ -38,8 +39,9 @@ using detail::g_table;
 
 const DWORD kChunkId = MAKE_ID('f', 'h', 'N', 'd');
 
-// [Doruk-Aksoy] Whether this map already warned of an actor out of keys.
+// [Doruk-Aksoy] Whether this map already warned of an actor out of keys, and of a client's write to a synced one.
 bool g_warnedFull = false;
+bool g_warnedSynced = false;
 
 // [Doruk-Aksoy] A key as a name number, 0 for none; looking up never adds a name.
 int KeyOf(const char *key, bool create)
@@ -133,7 +135,10 @@ void SerializeActor(FArchive &arc, AActor *actor)
 	DWORD slot = actor->fua_handleSlot;
 	arc << slot;
 	if (arc.IsLoading())
+	{
 		actor->fua_handleSlot = (slot != 0 && g_table.Attach(slot, actor)) ? slot : 0;
+		g_table.FindSyncMarks(actor->fua_handleSlot, actorsync::KeysOf(actor));
+	}
 }
 
 void ParkLevel()
@@ -149,6 +154,7 @@ void EnterLevel()
 {
 	g_table.Visit(CurrentMap());
 	g_warnedFull = false;
+	g_warnedSynced = false;
 }
 
 void ReleaseParked()
@@ -160,6 +166,8 @@ void ResetTable()
 {
 	ForgetSlots();
 	g_table.Reset();
+	// [Doruk-Aksoy] The server's synced keys outlive a client's table, so each mirror takes them again.
+	netsnapshot::GiveMirrorsSyncKeys();
 }
 
 void WriteTable(FILE *file)
@@ -224,16 +232,37 @@ uint32_t DataSlot(AActor *actor)
 	return actor != NULL ? actor->fua_handleSlot : 0;
 }
 
+// [Doruk-Aksoy] A client's copy of the server's actor, whose synced keys are the server's to change.
+bool IsServersCopy(const AActor *actor)
+{
+	return (actor->NetworkFlags & NETFL_MIRROR) != 0;
+}
+
+// [Doruk-Aksoy] Whether a change to `key` is refused, being a client's to a synced key, warned of once a map.
+bool RefusesSyncedChange(const AActor *actor, const actorsync::SyncKeys *keys, int key)
+{
+	if (!IsServersCopy(actor) || actorsync::ComputeSyncPlace(keys, key) < 0)
+		return false;
+	if (!g_warnedSynced)
+		Printf(TEXTCOLOR_ORANGE "FUASYNC: \"%s\" is a synced key of %s, so only the server changes it.\n", FName(ENamedName(key)).GetChars(), actor->GetClass()->TypeName.GetChars());
+	g_warnedSynced = true;
+	return true;
+}
+
 // [Doruk-Aksoy] `keyText` spells the key in the full actor's warning, the name's own spelling when null.
 bool SetData(AActor *actor, int key, int32_t value, const char *keyText)
 {
 	actor = Holder(actor);
 	if (actor == NULL || key == 0 || HandleFor(actor) == 0)
 		return false;
-	const DataResult result = g_table.SetData(actor->fua_handleSlot, key, value);
+	const actorsync::SyncKeys *keys = actorsync::KeysOf(actor);
+	if (RefusesSyncedChange(actor, keys, key))
+		return false;
+	const DataResult result = g_table.SetData(actor->fua_handleSlot, key, value, keys);
 	if (result == kDataFull && !g_warnedFull)
 	{
-		Printf(TEXTCOLOR_ORANGE "fua_SetActorData: a %s already carries %u keys, so \"%s\" was not set.\n", actor->GetClass()->TypeName.GetChars(), unsigned(kMaxDataKeys),
+		Printf(TEXTCOLOR_ORANGE "fua_SetActorData: a %s already carries %u keys%s, so \"%s\" was not set.\n", actor->GetClass()->TypeName.GetChars(),
+			unsigned(actorsync::ComputeLocalKeyRoom(keys, kMaxDataKeys)), keys != NULL ? " beside its synced ones" : "",
 			keyText != NULL ? keyText : FName(ENamedName(key)).GetChars());
 		g_warnedFull = true;
 	}
@@ -285,8 +314,54 @@ bool HasActorDataByName(AActor *actor, int key)
 
 void ClearActorDataByName(AActor *actor, int key)
 {
-	g_table.ClearData(DataSlot(actor), key);
+	actor = Holder(actor);
+	if (actor == NULL || actor->fua_handleSlot == 0)
+		return;
+	const actorsync::SyncKeys *keys = actorsync::KeysOf(actor);
+	if (key == 0 && keys != NULL && IsServersCopy(actor))
+		g_table.ClearLocalData(actor->fua_handleSlot, *keys);
+	else if (!RefusesSyncedChange(actor, keys, key))
+		g_table.ClearData(actor->fua_handleSlot, key, keys);
 }
+
+namespace {
+
+// [Doruk-Aksoy] features/actor-sync's store, which the snapshot reads a server's synced keys from and gives a client's to.
+actorsync::SyncMarks TakeSyncMarks(AActor *actor)
+{
+	return g_table.TakeSyncMarks(actor->fua_handleSlot);
+}
+
+void ReadSyncKeys(AActor *actor, int32_t values[actorsync::kMaxSyncKeys])
+{
+	const actorsync::SyncKeys *keys = actorsync::KeysOf(actor);
+	for (int i = 0; i < actorsync::kMaxSyncKeys; ++i)
+	{
+		values[i] = 0;
+		if (keys != NULL && i < keys->count)
+			g_table.GetData(actor->fua_handleSlot, keys->names[i], values[i]);
+	}
+}
+
+void GiveSyncKeys(AActor *copy, uint8_t set, const int32_t values[actorsync::kMaxSyncKeys])
+{
+	AActor *actor = Holder(copy);
+	const actorsync::SyncKeys *keys = actor != NULL ? actorsync::KeysOf(actor) : NULL;
+	if (keys == NULL || (set != 0 && HandleFor(actor) == 0))
+		return;
+	for (int i = 0; i < keys->count; ++i)
+	{
+		if (set & (1u << i))
+			g_table.SetData(actor->fua_handleSlot, keys->names[i], values[i], keys);
+		else
+			g_table.ClearData(actor->fua_handleSlot, keys->names[i], keys);
+	}
+}
+
+const actorsync::Store kSyncStore = { TakeSyncMarks, ReadSyncKeys, GiveSyncKeys };
+const bool g_storeSet = (actorsync::SetStore(&kSyncStore), true);
+
+} // namespace
 
 }} // namespace zx::acshandles
 

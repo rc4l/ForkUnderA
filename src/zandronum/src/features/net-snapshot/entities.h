@@ -534,6 +534,13 @@ bool PassTouchedAny(unsigned int id);
 // before the first delta.
 const SnapFlagWords* GhostFlagWords(unsigned int id);
 
+// [Doruk-Aksoy] features/actor-sync: an id's synced values and which keys are set, as the newest
+// SYNCKEYS left them, NULL before the first one of any id.
+const SnapSyncValues* GhostSyncValues(unsigned int id, BYTE& set);
+
+// [Doruk-Aksoy] The next id whose synced keys changed since its mirror took them, false for none left.
+bool TakeGhostSyncChange(unsigned int& id);
+
 ClentLocalFn SetLocalSink(ClentLocalFn fn);
 
 }} // namespace zx::netsnapshot

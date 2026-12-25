@@ -264,6 +264,9 @@ int MirrorPlayerNum(const AActor* pActor);
 // [Doruk-Aksoy] How many mirrors this client holds, and the k-th with its snapshot id, for the bridge's world.actors; NULL past the count or for a slot already dropped.
 unsigned int MirrorCount();
 AActor* MirrorAt(unsigned int k, unsigned int& id);
+// [Doruk-Aksoy] features/actor-sync: every mirror given its id's synced keys again, for a handle table
+// that started over.
+void GiveMirrorsSyncKeys();
 // [Kaori-Chani] The k-th mirror if it stands in for its actor, else NULL: with MirrorCount, the
 // walk a search adds after its thinker walk, which never reaches STAT_INFO.
 AActor* StandingMirrorAt(unsigned int k, unsigned int& id);
