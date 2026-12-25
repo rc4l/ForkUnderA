@@ -1440,7 +1440,7 @@ off as told, as the server reads it.
 ## Engine hooks
 
 The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
-Twenty-seven files call this header:
+Thirty files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `GhostFillTaken` after its actor
   walk, `GhostPoseFrame` as its frame pose source, and `MirrorPlayerNum` in the sprite path for a
   player mirror's skin.
@@ -1465,6 +1465,8 @@ Twenty-seven files call this header:
   `MirrorMayEnter` for whether it waits, and `NetIDOf` for `RefNetID`; `features/actor-refs/actorindex.cpp`
   installs `SetMirrorIndex`, which `ghost_TakeCarried` calls with each id's carried actor index, so a
   new or remade mirror holds it before its first client script.
+- `features/actor-refs/tidreport.cpp`: `MirrorCount` with `StandingMirrorAt` in `fua_tids`, which lists the TIDs
+  this machine's actors hold (diagnostics builds).
 - `am_map.cpp`: `CountStandingMirrors` in `AM_drawKeys` and `fua_dev_automapkeys`, after their
   thinker walks.
 - `p_teleport.cpp`: `FirstStandingMirrorIn` in `SelectTeleDest`, after its walk of each tagged
