@@ -3527,7 +3527,8 @@ occupant only where a legacy client's copy is destroyed too. A live actor leaves
 item (`DestroyThing` at its pickup, a new spawn at its drop), hidden instead of destroyed (which a
 client destroys) or at a map reset (new actors), and a monster's morph keeps its original's mirror
 where legacy destroys its copy. A player's morph and unmorph replace the legacy client's pawn at
-every level (`SpawnPlayer`), and a script writes to that pawn, never to the player's mirror. A
+every level (`SpawnPlayer`), and a script writes to that pawn: its looks are shown on the player's
+mirror, one made again too, until that pawn goes ([Told looks](ghostactor.md#told-looks)). A
 table of writes by id and generation was read for and dropped (4c, Kaori, 2026-12-18). It reopens
 for a mod needing a client-side look to survive an unmorph: the server brings the original body
 back, but no script type or game event marks an unmorph for a client script to write it again, the

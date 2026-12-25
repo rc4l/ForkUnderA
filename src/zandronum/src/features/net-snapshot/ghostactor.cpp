@@ -7282,6 +7282,124 @@ static void ghost_TakeLooks(unsigned int id, AActor* pActor, const SnapGhostPose
 	pActor->RenderStyle = LegacyRenderStyles[styleIndex];
 }
 
+// [Kaori-Chani] The looks a client script wrote on another player's pawn, which its mirror shows
+// for as long as a legacy client's pawn would: till the server's next, or the pawn's replacement.
+struct GhostOwnLooks
+{
+	const AActor*	pPawn;		// compared, never read
+	unsigned int	own;		// SNAP_OWN_*
+	bool			bGiveBack;	// whether the mirror still shows a former pawn's
+	bool			bTold;		// whether `told` is known
+	SnapLooksTold	told;		// what the server told as they were last seen
+	DWORD			translation, stencil;
+	FRenderStyle	style;
+	fixed_t			alpha, scaleX, scaleY;
+};
+static GhostOwnLooks g_ownLooks[MAXPLAYERS];
+
+static SnapLooksTold ghost_LooksTold(unsigned int id, DWORD word, const AActor* pActor)
+{
+	const SnapProps* const pProps = g_ghostProps.CheckKey(id);
+	const AActor* const pDef = pActor->GetDefault();
+	SnapLooksTold told;
+	told.word = word;
+	told.exact = g_ghostAlpha[id];
+	const bool bScale = (pProps != NULL) && ((pProps->flags & SNAP_PROPS_SCALE) != 0);
+	told.scaleX = bScale ? pProps->scaleX : QuantScale(pDef->scaleX);
+	told.scaleY = bScale ? pProps->scaleY : QuantScale(pDef->scaleY);
+	told.stencil = ((pProps != NULL) && ((pProps->flags & SNAP_PROPS_STENCIL) != 0))
+		? pProps->stencil : (pDef->Ext().fillcolor & 0xFFFFFF);
+	return told;
+}
+
+void zx::netsnapshot::ForgetScriptLooks(unsigned int player)
+{
+	if (player >= (unsigned int)MAXPLAYERS)
+		return;
+	// [Kaori-Chani] The mirror's next visit gives back the server's.
+	const bool bGiveBack = g_ownLooks[player].bGiveBack || (g_ownLooks[player].own != 0);
+	g_ownLooks[player] = GhostOwnLooks();
+	g_ownLooks[player].bGiveBack = bGiveBack;
+}
+
+void zx::netsnapshot::NoteScriptLook(const AActor* pActor, unsigned int look)
+{
+	if ((look == 0) || (NETWORK_InClientMode() == false) || (pActor == NULL)
+		|| (pActor->player == NULL) || (pActor->player->mo != pActor))
+		return;
+	const int pl = (int)(pActor->player - players);
+	if (pl == consoleplayer)
+		return;
+	const unsigned int id = (unsigned int)IDList<AActor>::reservedIDForPlayer(pl);
+	GhostOwnLooks& o = g_ownLooks[pl];
+	if (o.pPawn != pActor)
+		ForgetScriptLooks((unsigned int)pl);
+	o.pPawn = pActor;
+	SnapGhostPose pose;
+	const bool bKnown = SampleGhostQuiet(id, NowMS(), pose);
+	const SnapLooksTold now = ghost_LooksTold(id, bKnown ? pose.renderstate : 0, pActor);
+	if (bKnown && o.bTold)
+		o.own = ComputeOwnLooksLeft(o.own, o.told, now);
+	o.bTold = bKnown;
+	o.told = now;
+	o.own |= look;
+	o.translation = pActor->Translation;
+	o.stencil = pActor->Ext().fillcolor;
+	o.style = pActor->RenderStyle;
+	o.alpha = pActor->alpha;
+	o.scaleX = pActor->scaleX;
+	o.scaleY = pActor->scaleY;
+}
+
+// [Kaori-Chani] Before a player's mirror takes the told looks: one whose pawn was replaced takes
+// them all again, over what a script wrote on the last.
+static void ghost_EndOwnLooks(unsigned int id, AActor* pMirror)
+{
+	if ((id == 0) || (id > (unsigned int)MAXPLAYERS))
+		return;
+	GhostOwnLooks& o = g_ownLooks[id - 1];
+	if (o.pPawn != players[id - 1].mo)
+		ForgetScriptLooks(id - 1);
+	if (o.bGiveBack == false)
+		return;
+	o.bGiveBack = false;
+	if (g_mirrorWireLooks != NULL)
+		g_mirrorWireLooks[id].taken = false;
+	const SnapProps* const pProps = g_ghostProps.CheckKey(id);
+	ghost_ApplyPropsTo(pMirror, (pProps != NULL) ? *pProps : SnapProps(), NULL,
+		SNAP_PROPS_SCALE | SNAP_PROPS_STENCIL);
+}
+
+// [Kaori-Chani] And after it has: a script's own over them, each till the server's moves, its alpha
+// under a held fade, the server's own motion.
+static void ghost_PutOwnLooks(unsigned int id, AActor* pMirror, DWORD word)
+{
+	if ((id == 0) || (id > (unsigned int)MAXPLAYERS) || (g_ownLooks[id - 1].own == 0))
+		return;
+	GhostOwnLooks& o = g_ownLooks[id - 1];
+	const SnapLooksTold now = ghost_LooksTold(id, word, pMirror);
+	if (o.bTold)
+		o.own = ComputeOwnLooksLeft(o.own, o.told, now);
+	o.bTold = true;
+	o.told = now;
+	if (o.own & SNAP_OWN_TRANSLATION)
+		pMirror->Translation = o.translation;
+	if (o.own & SNAP_OWN_STYLE)
+		pMirror->RenderStyle = o.style;
+	if ((o.own & SNAP_OWN_ALPHA) && (g_mirrorWireLooks != NULL)
+		&& (g_mirrorWireLooks[id].faded == false))
+	{
+		pMirror->alpha = o.alpha;
+		g_mirrorWireLooks[id].alphaOwed = false;
+	}
+	if (o.own & SNAP_OWN_SCALEX)
+		pMirror->scaleX = o.scaleX;
+	if (o.own & SNAP_OWN_SCALEY)
+		pMirror->scaleY = o.scaleY;
+	if ((o.own & SNAP_OWN_STENCIL) && (pMirror->Ext().fillcolor != o.stencil))
+		pMirror->SetExt(&ZxActorExt::fillcolor, o.stencil);
+}
+
 // [Kaori-Chani] Each blend-flagged mirror's looks as this frame shows them, the next tic's starts,
 // where one whose flag a set turned off takes what it held at once.
 static void ghost_KeepShown()
@@ -9350,7 +9468,9 @@ void zx::netsnapshot::GhostFrame()
 			}
 		}
 
+		ghost_EndOwnLooks(id, pActor);
 		ghost_TakeLooks(id, pActor, pose, pTicLooks);
+		ghost_PutOwnLooks(id, pActor, pose.renderstate);
 
 		// The client's own copy hidden, catching any the packet path missed.
 		ghost_HideLegacy(id, pActor, true);

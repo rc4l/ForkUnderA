@@ -4178,6 +4178,8 @@ void ServerCommands::SpawnPlayer::Execute()
 	// now obsolete, so they must be removed.
 	g_BufferedMoveCMDs[ulPlayer].cmds.Clear( );
 	g_BufferedExtraDataCMDs[ulPlayer].cmds.Clear( );
+	// [Kaori-Chani] features/net-snapshot: and so are a client script's looks on their last body.
+	zx::netsnapshot::ForgetScriptLooks( ulPlayer );
 
 	// [BB] Remember if we were already ignoring WeaponSelect commands. If so, the server
 	// told us to ignore them and we need to continue to do so after spawning the player.

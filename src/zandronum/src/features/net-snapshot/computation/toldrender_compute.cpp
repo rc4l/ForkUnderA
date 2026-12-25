@@ -28,6 +28,20 @@ unsigned int zx::netsnapshot::ComputeToldRender(bool bFresh, DWORD lastWord, DWO
 	return told;
 }
 
+unsigned int zx::netsnapshot::ComputeOwnLooksLeft(unsigned int own, const SnapLooksTold& was,
+	const SnapLooksTold& now)
+{
+	const unsigned int told = ComputeToldRender(false, was.word, now.word, was.exact, now.exact);
+	unsigned int moved = 0;
+	moved |= ((told & SNAP_TOLD_TRANSLATION) != 0) ? SNAP_OWN_TRANSLATION : 0;
+	moved |= ((told & SNAP_TOLD_STYLE) != 0) ? SNAP_OWN_STYLE : 0;
+	moved |= ((told & SNAP_TOLD_ALPHA) != 0) ? SNAP_OWN_ALPHA : 0;
+	moved |= (was.scaleX != now.scaleX) ? SNAP_OWN_SCALEX : 0;
+	moved |= (was.scaleY != now.scaleY) ? SNAP_OWN_SCALEY : 0;
+	moved |= (was.stencil != now.stencil) ? SNAP_OWN_STENCIL : 0;
+	return own & ~moved;
+}
+
 bool zx::netsnapshot::ComputeToldAlphaPaid(bool bOwed, bool bBlend, bool bTicHoldsTold)
 {
 	if (bOwed == false)

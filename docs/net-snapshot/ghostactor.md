@@ -564,6 +564,13 @@ already shown shows its looks a tic behind ([Blended looks](#blended-looks)), so
 paid at the tic its looks reach a moved one, a tic later than before, and a held fade's frames are
 paid as before.
 
+**A client script's write to another player** goes on their pawn, which a TID finds and nobody
+draws. Where ACS writes an alpha, render style, scale, stencil colour or translation there
+(`NoteScriptLook`), it is kept by player and put on their mirror after the told looks, on one made
+again too: each until what the server tells of it moves (`ComputeOwnLooksLeft`), as on legacy, and
+all until the pawn is replaced (`ForgetScriptLooks`), when the mirror takes the told looks again
+(netplayerlooks). A powerup writes the pawn's look too, so the values are never compared.
+
 A pulse's or stealth fade's anchor comes in the FADE group (`GhostFade`), not a property set. While
 one is held, each frame draws `ComputeFadeAt` from it in place of the render word's alpha, at the
 tic the mirror's animation is at (`ComputeFadeElapsed`, the mirror clock less the tics its animation
@@ -851,6 +858,7 @@ The inputs whose effect waits at most for the next run, about a frame in a split
   `TakeSectorSkybox`, `TakeDefaultSkybox`: kept loops, models and skybox planes, read only as a
   mirror is made, which takes a payload; a standing mirror takes the command's change itself.
 - `DeferUntilMirror`, `DeferUntilMirrorFor`: the queue `RunEarlyCalls` runs on the tic.
+- `ForgetScriptLooks`: a player's new pawn, which their mirror's next visit finds.
 - `ForgetPlayerWeapon`, `NoteWeaponSwitch`, `OnWeaponJump`: a player's weapon records, switches and
   jumps, read only by their think.
 - `WatchTic`, `TakeWatchedView`, `SnapWatchView`, `WatchedDied`, `WatchedMoved`: the watched
@@ -1538,7 +1546,7 @@ off as told, as the server reads it.
 ## Engine hooks
 
 The stock call sites, each a `[Kaori-Chani]` line but the bridge's, ACS handles' and sticky's.
-Twenty-seven files call this header:
+Twenty-eight files call this header:
 - `features/gamecopy/gamecopy.cpp`: `GhostFrame` in `FillNow`, and `GhostFillTaken` after its actor
   walk, `GhostPoseFrame` as its frame pose source, and `MirrorPlayerNum` in the sprite path for a
   player mirror's skin.
@@ -1554,10 +1562,11 @@ Twenty-seven files call this header:
   `MirrorCount` and `MirrorAt` in `ForgetSlots`, which clears every mirror's slot.
 - `features/acs-parity/acsparity.cpp`: `ActorForNetID` for `SetActivatorByNetID` and `NetIDOf` for
   `GetNetID`, which `p_acs.cpp` asks through `acsparity::ScriptNetID`; `StandingMirrorAt` and
-  `MirrorIsDead` in `Proximity`, after its thinker walk.
+  `MirrorIsDead` in `Proximity`, after its thinker walk; `NoteScriptLook` in `SetTranslation`.
 - `features/acs-queries/acsqueries.cpp`: `MirrorStandsIn` in a query's match, and `MirrorCount` with
   `StandingMirrorAt` in `FindActorsOfClass`.
-- `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0.
+- `p_acs.cpp`: `CountStandingMirrors` in `ThingCount`'s walk with tid 0, and `NoteScriptLook` at
+  the end of `DoSetActorProperty`; `p_lnspec.cpp`: `NoteScriptLook` in `Thing_SetTranslation`.
 - `am_map.cpp`: `CountStandingMirrors` in `AM_drawKeys` and `fua_dev_automapkeys`, after their
   thinker walks.
 - `p_teleport.cpp`: `FirstStandingMirrorIn` in `SelectTeleDest`, after its walk of each tagged
@@ -1588,7 +1597,7 @@ Twenty-seven files call this header:
   `fua_unlagged_report` the hit's snapshot id, `DrawnPlayerActor`, by which the report places
   the other players, and `ShownAtCommand`, where the last frame before the shot's command did;
   `MissilePassesOwnCopy` in `PIT_CheckThing`'s shooter test, only for a hidden copy.
-- `cl_main.cpp`: `WatchTic` in `CLIENT_TickCommandBuffers`; `TakeWatchedView` in
+- `cl_main.cpp`: `ForgetScriptLooks` in `SpawnPlayer`'s `Execute`; `WatchTic` in `CLIENT_TickCommandBuffers`; `TakeWatchedView` in
   `UpdatePlayerExtraData`'s `Execute`, whose body is `CLIENT_ApplyWatchedView`; `WatchedDied` in
   `KillPlayer`'s; and `WatchedMoved` in `TeleportThing`'s and `SpawnPlayer`'s;
   `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a

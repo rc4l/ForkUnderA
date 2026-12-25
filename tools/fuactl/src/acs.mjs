@@ -19,6 +19,8 @@ export const ACSF = { GetLineUDMFInt: 1, GetSectorUDMFInt: 5, GetSideUDMFInt: 7,
   // [Doruk-Aksoy] UZDoom's, at UZDoom's numbers (features/acs-parity).
   GetActorVelX: 9, GetActorVelY: 10, GetActorVelZ: 11, SetActorRoll: 88, QuakeEx: 91, GetMaxInventory: 93, SetSectorTerrain: 95, SpawnParticle: 96, CheckProximity: 98, CheckActorState: 99, CheckClass: 200, DamageActor: 201, SetActorFlag: 202, SetTranslation: 203, GetActorFloorTerrain: 205, StrArg: 206,
   Floor: 207, Round: 208, Ceil: 209, GetNetID: 215, SetActivatorByNetID: 216, GetLineX: 300, GetLineY: 301,
+  // [Kaori-Chani] Zandronum's.
+  SetActivatorToPlayer: 131,
   // [Doruk-Aksoy] ZDaemon's team scores.
   GetTeamScore: 19620, SetTeamScore: 19621 };
 

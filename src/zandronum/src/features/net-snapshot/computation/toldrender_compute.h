@@ -39,6 +39,30 @@ unsigned int ComputeToldRender(bool bFresh, DWORD lastWord, DWORD word, WORD las
 // once the tic's held alpha is the told one, so the blend starts at a tic.
 bool ComputeToldAlphaPaid(bool bOwed, bool bBlend, bool bTicHoldsTold);
 
+// [Kaori-Chani] The looks a client script's own write of another player's keeps, a bit each.
+enum
+{
+	SNAP_OWN_TRANSLATION	= 1,
+	SNAP_OWN_STYLE			= 2,
+	SNAP_OWN_ALPHA			= 4,
+	SNAP_OWN_SCALEX			= 8,
+	SNAP_OWN_SCALEY			= 16,
+	SNAP_OWN_STENCIL		= 32,
+};
+
+// [Kaori-Chani] What the server tells of those looks, the class's where a props set names none.
+struct SnapLooksTold
+{
+	DWORD	word;			// the render word
+	WORD	exact;			// the exact alpha, 0 for none
+	WORD	scaleX, scaleY;
+	DWORD	stencil;		// 0xRRGGBB
+};
+
+// [Kaori-Chani] The looks of `own` a client keeps: each until what the server tells of it moves.
+unsigned int ComputeOwnLooksLeft(unsigned int own, const SnapLooksTold& was,
+	const SnapLooksTold& now);
+
 // [Kaori-Chani] The looks a blend-flagged mirror's ring keeps, a bit each (netinterplooks).
 enum
 {

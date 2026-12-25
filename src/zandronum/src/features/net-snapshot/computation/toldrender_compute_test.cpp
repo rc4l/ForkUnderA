@@ -193,3 +193,36 @@ TEST(SnapshotToldRender, ALooksTicStepsOneATicInABandBehindTheModel)
 	EXPECT_EQ(382, ComputeLooksTic(shown, true, 1, true, 384.97, 0.06, 384))
 		<< "the tic trust arrives steps one, though the model reads a tic past the newest";
 }
+
+// [Kaori-Chani] A client script's look on a player holds till the server's own of it moves, and no
+// longer, whatever else the server tells meanwhile.
+TEST(SnapshotToldRender, AScriptsLookHoldsTillTheServersMoves)
+{
+	const unsigned int all = SNAP_OWN_TRANSLATION | SNAP_OWN_STYLE | SNAP_OWN_ALPHA
+		| SNAP_OWN_SCALEX | SNAP_OWN_SCALEY | SNAP_OWN_STENCIL;
+	const SnapLooksTold was = { 0, 0, 256, 256, 0x102030 };
+	const auto left = [&](SnapLooksTold now) { return all & ~ComputeOwnLooksLeft(all, was, now); };
+	EXPECT_EQ(0u, left(was));
+	SnapLooksTold now = was;
+	now.word ^= 1u << SNAP_RS_ALPHA_SHIFT;
+	EXPECT_EQ((unsigned int)SNAP_OWN_ALPHA, left(now));
+	now = was;
+	now.exact = 9;
+	EXPECT_EQ((unsigned int)SNAP_OWN_ALPHA, left(now)) << "an exact alpha alone";
+	now = was;
+	now.word ^= 1u << SNAP_RS_STYLE_SHIFT;
+	EXPECT_EQ((unsigned int)SNAP_OWN_STYLE, left(now));
+	now = was;
+	now.word ^= 1u;
+	EXPECT_EQ((unsigned int)SNAP_OWN_TRANSLATION, left(now));
+	now = was;
+	now.scaleX = 512;
+	EXPECT_EQ((unsigned int)SNAP_OWN_SCALEX, left(now));
+	now = was;
+	now.scaleY = 512;
+	EXPECT_EQ((unsigned int)SNAP_OWN_SCALEY, left(now)) << "each axis of its own, as told";
+	now = was;
+	now.stencil = 0;
+	EXPECT_EQ((unsigned int)SNAP_OWN_STENCIL, left(now));
+	EXPECT_EQ(0u, ComputeOwnLooksLeft(0, was, now)) << "none written, none kept";
+}

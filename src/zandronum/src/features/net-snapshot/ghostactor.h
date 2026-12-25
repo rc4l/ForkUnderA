@@ -347,6 +347,12 @@ void NoteWeaponSwitch(const player_t *player);
 void NoteWeaponRaise(const player_t *player, const PClass *pAway);
 void NoteWeaponState(const player_t *player, const FState *state);
 
+// [Kaori-Chani] A script wrote a look (SNAP_OWN_*) on an actor, which a client shows on another
+// player's mirror, their pawn being hidden, till the server's own moves.
+void NoteScriptLook(const AActor *pActor, unsigned int look);
+// [Kaori-Chani] A player's new pawn, on which none was written.
+void ForgetScriptLooks(unsigned int player);
+
 // [Kaori-Chani] A player's leaving, whose slot's next player their buttons must not fire for.
 void ForgetPlayerWeapon(unsigned int player);
 
