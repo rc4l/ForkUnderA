@@ -593,6 +593,7 @@ special
 	-24157:fua_NamedExecuteRefs(2,6),
 	-24158:fua_RefNetID(1),
 	-24159:fua_NetIDRef(1),
+	-24160:fua_SetPointer(3,4),
 	-100000:__EndOfList__(1),
 	-24012:fua_Vec(1,8),
 	-207:Floor(1),
@@ -1729,6 +1730,8 @@ special
 #define FQ_EDGES 16
 #define FQ_CENTRE 17
 #define FQ_INDEX 18
+#define FQ_DATA 19
+#define FQ_HASDATA 20
 #define FQ_FUA_STUCKTO 64
 #define FQ_NONE 0
 #define FQ_NEAREST 32

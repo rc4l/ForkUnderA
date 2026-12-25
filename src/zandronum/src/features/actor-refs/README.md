@@ -73,14 +73,22 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 - A player's reserved net id keeps generation 0 in the id list, so its net refs carry the server's count of
   the player's bodies instead (`NoteNewBody` in `P_TakeReservedNetID`), sent as `FuaPlayerBody` beside every
   `SpawnPlayer`, a joiner's included: a net ref to the body before a respawn names nothing after it.
-- DnD's actor-refs spec, Parts 1 to 4 (`.claude/notes/actor-refs-plan.md`, `.claude/notes/actor-refs-optionb.md`).
+- `fua_SetPointer(ref, aaptr, target [, ptrflags])` (24160) is `SetPointer` on any actor, the activator left alone. A target
+  of 0 is no actor, never the activator, so an empty reference clears the pointer (`ComputePointerChange`), and a monster
+  given a player as its master goes through `APROP_MasterTID`'s `DoSetMaster` first, which sets its side. It sends nothing of
+  its own: a server's change reaches clients through what the snapshot already carries.
+- `fua_tids [lo [hi]]` (`tidreport.cpp`, diagnostics builds) lists the TIDs in use on this machine: each range (freed gaps up to
+  64 joined) with its holders' classes and how many the map placed (`SavedTID`), then each TID one of those shares with an actor
+  given it later (`ComputeTidReport`). An actor a spawner put in a map thing's place counts as given later. A client knows no
+  actor as the map's, so run it in single player or on the server.
+- DnD's actor-refs spec, Parts 1 to 4, N1, N2 and N6 (`.claude/notes/actor-refs-plan.md`, `.claude/notes/actor-refs-optionb.md`).
 
 ## In-engine hooks
 
 | File | Hook |
 |---|---|
 | `actor.h` | `fua_index`; `FActorIterator::Next`: an id at or below `kRefMax` yields the reference's actor, cycling with `NULL` as a TID's chain does; the handle table's declaration |
-| `p_acs.cpp` | `SingleActorFromTID`; `PCD_FUA_ACTIVATORREF` (out of line, `ActivatorRefOf`, keeping the interpreter loop's code as it was); `fua_ActivatorRef`; `fua_IsRef`; `GivenTid` in `DoSpawn`, `LineAttack`'s puff and `PickActor`; `DLevelScript::FuaSpawnCall` around every spawning p-code and function, `FuaSpecial` for the line special p-codes, `NoteSpawned` in `DoSpawn` and for `LineAttack`'s puff, `fua_LastSpawned`, `fua_LastSpawnedCount`, the script's `fua_spawned` in `PropagateMark` and `Serialize` |
+| `p_acs.cpp` | `SingleActorFromTID`; `PCD_FUA_ACTIVATORREF` (out of line, `ActivatorRefOf`, keeping the interpreter loop's code as it was); `fua_ActivatorRef`; `fua_IsRef`; `GivenTid` in `DoSpawn`, `LineAttack`'s puff and `PickActor`; `DLevelScript::FuaSpawnCall` around every spawning p-code and function, `FuaSpecial` for the line special p-codes, `NoteSpawned` in `DoSpawn` and for `LineAttack`'s puff, `fua_LastSpawned`, `fua_LastSpawnedCount`, `fua_SetPointer`, the script's `fua_spawned` in `PropagateMark` and `Serialize` |
 | `p_acs.h` | `DLevelScript::fua_spawned`, `FuaSpawnCall`, `FuaSpecial`, `PropagateMark`; `PCD_FUA_ACTORINDEX` |
 | `version.h` | SAVEVER 4582 |
 | `p_mobj.cpp` (index) | `SerializeIndex` in `AActor::Serialize`, `ReleaseIndex` in `AActor::Destroy` |
@@ -113,3 +121,10 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 | `features/net-snapshot/clienttrack.cpp` | `EnterInFlight`, a ref sent where the client's unacked frames hold the actor's enter |
 | `features/net-snapshot/capture.cpp` (net refs) | `TakeRefNetID`, a routed copy sent before its flush taking its NetID (`ComputeCosTidExempt`, `ComputeCosRefTakesNetID`) |
 | `features/net-snapshot/entities.cpp` | `GhostGenerationOf`, `GhostGeneration` |
+
+## Tests
+
+- `computation/*_test.cpp`: the reference range, net refs, the index table, pointer changes and the TID report.
+- `fuactl scenarios actorrefs`, `spawnrefs`, `actorindex`, `reftools`: single player; `reftools` runs `fua_SetPointer`, the
+  data filters and `fua_tids`.
+- `fuactl scenarios netcosref`, `netactorindex`, `netexecrefs`, `netreftools`: online at level 3, a late joiner included.

@@ -218,6 +218,14 @@ int32_t ComputeRuleFilterDefaultB(int filter)
 	return filter >= kTqLineFlag && filter <= kTqTexture ? 1 : acsqueries::ComputeFilterDefaultB(filter);
 }
 
+int ComputeRuleFilterNeeds(int filter)
+{
+	const acsqueries::ArgKind arg = ComputeRuleFilterArg(filter);
+	if (arg == acsqueries::kArgNone || arg == acsqueries::kArgInvalid)
+		return 0;
+	return filter >= kTqLineFlag ? 1 : acsqueries::ComputeFilterNeeds(filter);
+}
+
 bool ComputeRuleFilterFits(int kind, int filter)
 {
 	if (filter == 0)
