@@ -14,8 +14,8 @@ Measured with 14 compilers at once on a 32-thread PC:
 
 ## Switch
 
-You need Visual Studio 2022 with *Desktop development with C++*, *C++ CMake tools for Windows* (it has Ninja)
-and the ATL component, which the Visual Studio build needs too.
+You need Visual Studio 2022, or only its Build Tools, with *Desktop development with C++*, *C++ CMake tools for
+Windows* (it has Ninja) and the ATL component, which the Visual Studio build needs too.
 
 1. Install ccache, once for each PC. It is optional, but it is what makes a second checkout fast:
 
