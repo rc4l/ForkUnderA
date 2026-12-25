@@ -9,11 +9,14 @@ export const TOOL_OUTPUT_LIMIT = 1 << 28;
 const slashes = (p) => String(p).replace(/\\/g, "/");
 const inside = (value, dir) => `${slashes(value).toLowerCase()}/`.includes(`${slashes(dir).toLowerCase().replace(/\/+$/, "")}/`);
 
-// [Doruk-Aksoy] The newest Visual Studio 2022 edition installed where its installer puts it, or null.
-export function pickVisualStudio(env = process.env, exists = fs.existsSync) {
-  const vs = path.join(env.ProgramFiles || "C:/Program Files", "Microsoft Visual Studio/2022");
-  return ["Community", "Professional", "Enterprise", "BuildTools"].map((e) => path.join(vs, e)).find((d) => exists(path.join(d, "VC/Auxiliary/Build/vcvars64.bat"))) || null;
+// [Doruk-Aksoy] The first Visual Studio 2022 edition that has `file`, or null: the full editions install under Program Files, Build Tools under Program Files (x86).
+export function visualStudioWith(file, env = process.env, exists = fs.existsSync) {
+  const roots = [env.ProgramFiles || "C:/Program Files", env["ProgramFiles(x86)"] || "C:/Program Files (x86)"];
+  return roots.flatMap((r) => ["Community", "Professional", "Enterprise", "BuildTools"].map((e) => path.join(r, "Microsoft Visual Studio/2022", e))).find((d) => exists(path.join(d, file))) || null;
 }
+
+// [Doruk-Aksoy] The Visual Studio 2022 whose C++ compiler a Ninja build uses, or null.
+export function pickVisualStudio(env = process.env, exists = fs.existsSync) { return visualStudioWith("VC/Auxiliary/Build/vcvars64.bat", env, exists); }
 
 // [Doruk-Aksoy] The ccache a build uses: FUACTL_CCACHE ("0" for none), else PATH's, else winget's, which a shell opened before the install does not have on its PATH.
 export function pickCcache(env = process.env, exists = fs.existsSync) {

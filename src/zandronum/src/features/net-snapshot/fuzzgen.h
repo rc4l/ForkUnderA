@@ -197,6 +197,8 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			e.spawnAge = (FuzzRand(r) & 1) ? (BYTE)FuzzRand(r) : 0;
 			// [Kaori-Chani] A head on about half, which only an APPEAR carries (v45).
 			e.headAge = (FuzzRand(r) & 1) ? e.headAge : (BYTE)0;
+			// [Doruk-Aksoy] An index on about half, in range as a writer makes it (v50).
+			SetFuaIndex(e, (FuzzRand(r) & 1) ? (SDWORD)(FuzzRand(r) % SNAP_FUAINDEX_LIMIT) : 0);
 			const DWORD groups = (FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS;
 			const bool bEnter = (kind <= 1);
 			const WORD target = (bEnter && (kind == 0)) ? (WORD)(1 + FuzzRand(r) % 4000) : 0;
@@ -231,26 +233,30 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 				s.hot.push_back(at + mb + head + vf
 					+ GroupBytesFor(f, groups & ~(DWORD)(SNAPGRP_HEALTH | SNAPGRP_TID
 						| SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP | SNAPGRP_TARGET
-						| SNAPGRP_FADE), e));
+						| SNAPGRP_FADE | SNAPGRP_FUAINDEX), e));
 			if (groups & SNAPGRP_TID)
 				s.hot.push_back(at + mb + head + vf
 					+ GroupBytesFor(f, groups
 						& ~(DWORD)(SNAPGRP_TID | SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-							| SNAPGRP_TARGET | SNAPGRP_FADE), e));
+							| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_FUAINDEX), e));
 			// [Kaori-Chani] FLAGS' word mask, both bytes, which size the rest of the group.
 			if (groups & SNAPGRP_FLAGS)
 			{
 				const unsigned int at0 = at + mb + head + vf
 					+ GroupBytesFor(f,
 						groups & ~(DWORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE | SNAPGRP_FLOORCLIP
-							| SNAPGRP_TARGET | SNAPGRP_FADE), e);
+							| SNAPGRP_TARGET | SNAPGRP_FADE | SNAPGRP_FUAINDEX), e);
 				s.hot.push_back(at0);
 				s.hot.push_back(at0 + 1);
 			}
 			// [Kaori-Chani] FADE's kind and direction byte, which the reader checks.
 			if (groups & SNAPGRP_FADE)
 				s.hot.push_back(at + mb + head + vf
-					+ GroupBytesFor(f, groups & ~(DWORD)SNAPGRP_FADE, e));
+					+ GroupBytesFor(f, groups & ~(DWORD)(SNAPGRP_FADE | SNAPGRP_FUAINDEX), e));
+			// [Doruk-Aksoy] The index's first byte, whose low bit says its form.
+			if (groups & SNAPGRP_FUAINDEX)
+				s.hot.push_back(at + mb + head + vf
+					+ GroupBytesFor(f, groups & ~(DWORD)SNAPGRP_FUAINDEX, e));
 		}
 		else if (kind == 4)
 		{

@@ -296,6 +296,8 @@ test("cmake comes from FUACTL_CMAKE, then any Visual Studio 2022 edition, then P
   const pro = path.join(pf, "Microsoft Visual Studio/2022", "Professional", "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe");
   assert.equal(pickCmake({ FUACTL_CMAKE: "/x/cmake", ProgramFiles: pf }, () => true), "/x/cmake");
   assert.equal(pickCmake({ ProgramFiles: pf }, (p) => p === pro), pro);
+  const x86 = "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/";
+  assert.ok(pickCmake({ ProgramFiles: pf }, (p) => p.replace(/\\/g, "/").startsWith(x86)).replace(/\\/g, "/").startsWith(x86), "Build Tools installs under Program Files (x86)");
   assert.equal(pickCmake({}, () => false), "cmake");
 });
 
