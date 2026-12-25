@@ -174,14 +174,15 @@ test("a read a tic keeps each tic's last replies, and none a tic ended in", asyn
   } };
   const sleep = async () => { read++; side = 0; };
   const got = await repliesEachTic(c, 4, [["world.actors", { players: true }]], { sleep });
-  assert.deepEqual(got, [[5, 1], [6, 3], [8, 4]].map(([tic, n]) => ({ tic,
+  assert.ok(got.every((r) => r.ms > 0));
+  assert.deepEqual(got.map(({ ms, ...r }) => r), [[5, 1], [6, 3], [8, 4]].map(([tic, n]) => ({ tic,
     replies: [{ read: n, args: { players: true } }] })));
 });
 
-test("a read a tic gives up at its timeout", async () => {
+test("a read a tic gives up at its timeout, and keeps when the tic first answered", async () => {
   let at = 0;
   const c = { rpc: async () => ({ gametic: 5 }) };
   const got = await repliesEachTic(c, 4, [], { sleep: async () => { at += 10; }, now: () => at,
     timeoutMs: 30 });
-  assert.deepEqual(got, [{ tic: 5, replies: [] }]);
+  assert.deepEqual(got, [{ tic: 5, ms: 0, replies: [] }]);
 });

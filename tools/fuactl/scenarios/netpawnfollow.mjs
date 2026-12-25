@@ -26,6 +26,9 @@ export const SPEED_SHARE = 0.15, SPEED_SLACK = 0.25, HEIGHT_SLACK = 1;
 export const UNEVEN_BY = 2, MAX_UNEVEN = 0.25;
 // [Kaori-Chani] A drawn step under this share of the usual one stands still.
 export const STILL_SHARE = 0.1;
+// [Kaori-Chani] The times a tic the screen's place is taken, between the frames either side, so a
+// fast machine's figures and a slow one's compare; and a tic's length.
+export const SAMPLES_A_TIC = 4, TIC_MS = 1000 / 35;
 
 const fixed = (v) => v / 65536;
 const invalid = (f) => `${f}, so the fixture is invalid`;
@@ -64,14 +67,13 @@ export function viewOf(text) {
 }
 
 // [Kaori-Chani] The player's own actor on each tic read, never its mirror, with whether one stood
-// and where what is drawn does, the mirror where there is one.
+// and when the tic first answered.
 export function pawnsOf(reads, player) {
-  return reads.flatMap(({ tic, replies: [reply] }) => {
+  return reads.flatMap(({ tic, ms, replies: [reply] }) => {
     const mine = (reply?.actors || []).filter((r) => r.player === player);
-    const pawn = mine.find((r) => !r.mirror), drawn = mine.find((r) => r.mirror) ?? pawn;
-    return pawn ? [{ tic, x: pawn.x, y: pawn.y, px: pawn.px, py: pawn.py, hgt: pawn.hgt,
-      v: [pawn.vx, pawn.vy, pawn.vz], mirror: mine.some((r) => r.mirror),
-      drawnY: drawn.y }] : [];
+    const pawn = mine.find((r) => !r.mirror);
+    return pawn ? [{ tic, ms, x: pawn.x, y: pawn.y, px: pawn.px, py: pawn.py, hgt: pawn.hgt,
+      v: [pawn.vx, pawn.vy, pawn.vz], mirror: mine.some((r) => r.mirror) }] : [];
   });
 }
 
@@ -98,15 +100,65 @@ export function stepFigures(pawns, usual) {
   return f;
 }
 
-// [Kaori-Chani] The same steps as the screen has them, a mirror's where the player has one, and
-// how many of them hardly moved.
-export function drawnFigures(pawns, usual) {
-  const drawn = pawns.map((p) => ({ tic: p.tic, x: 0, y: p.drawnY, px: 0, py: p.drawnY }));
-  const { steps, uneven } = stepFigures(drawn, usual);
-  const still = drawn.filter((p, i) => i > 0 && p.tic - drawn[i - 1].tic === 1
-    && p.y - drawn[i - 1].y < usual * STILL_SHARE).length;
-  return { steps, uneven, still };
+// [Kaori-Chani] Where `rows`, { t, y } in order, stand at `t`, or null past them or in a gap over a
+// tic long.
+export function placeAt(rows, t) {
+  const i = rows.findIndex((r) => r.t > t);
+  if (i < 1 || rows[i].t - rows[i - 1].t > 1) return null;
+  const [a, b] = [rows[i - 1], rows[i]];
+  return a.y + (b.y - a.y) * (t - a.t) / (b.t - a.t);
 }
+
+// [Kaori-Chani] How many tics the observer's count is ahead of the server's at one moment.
+export function ticsAhead(server, observer) {
+  const [s, o] = [server, observer].map((pawns) => median(pawns.map((p) => p.tic - p.ms / TIC_MS)));
+  return o - s;
+}
+
+// [Kaori-Chani] The server's tic, with its fraction, on which its player stood at `y` running
+// north, or null for a place it wasn't read about.
+export function ticOfPlace(server, y) {
+  const i = server.findIndex((p) => p.y > y);
+  if (i < 1) return null;
+  const [a, b] = [server[i - 1], server[i]];
+  return a.tic + (b.tic - a.tic) * (y - a.y) / (b.y - a.y);
+}
+
+// [Kaori-Chani] A run as the frames that drew it showed it: its steps a quarter tic, those off the
+// server's `usual` one or hardly moving, the frames that went back, and the tics behind the server.
+export function drawnFigures(frames, server, observer) {
+  const usual = stepOf(server), ahead = ticsAhead(server, observer);
+  const f = { frames: frames.length, steps: 0, uneven: 0, still: 0, back: 0, behind: null };
+  // [Kaori-Chani] A frame no later than the one before it has no place of its own in time.
+  const rows = [];
+  for (const [i, r] of frames.entries()) {
+    if (i > 0 && r.y < frames[i - 1].y - 0.01) f.back++;
+    if (!rows.length || r.t > rows.at(-1).t) rows.push(r);
+  }
+  const behind = [];
+  let was = null;
+  const first = Math.ceil((rows[0]?.t ?? 0) * SAMPLES_A_TIC);
+  for (let q = first; q / SAMPLES_A_TIC < rows.at(-1)?.t; q++) {
+    const y = placeAt(rows, q / SAMPLES_A_TIC);
+    if (y !== null && was !== null) {
+      const step = (y - was) * SAMPLES_A_TIC;
+      f.steps++;
+      if (Math.abs(step - usual) > UNEVEN_BY) f.uneven++;
+      if (step < usual * STILL_SHARE) f.still++;
+    }
+    was = y;
+    const tic = y === null ? null : ticOfPlace(server, y);
+    if (tic !== null) behind.push(q / SAMPLES_A_TIC - ahead - tic);
+  }
+  if (behind.length) f.behind = behind.reduce((a, b) => a + b, 0) / behind.length;
+  return f;
+}
+
+export const drawnText = (f) => (f.steps === 0
+  ? `the screen's steps went unread, ${f.frames} frames`
+  : `the screen's steps ran ${f.uneven}/${f.steps} uneven, ${f.still} still, ${f.back} back, `
+    + `${f.behind === null ? "?" : f.behind.toFixed(2)} tics behind the server, over ${f.frames} `
+    + "frames");
 
 // [Kaori-Chani] A run's faults, and the server's usual speed: the pawn's speed there, and the
 // steps it was drawn by where a watcher sees them.
@@ -164,7 +216,8 @@ export function poseFaults(name, scale, server, observer, view) {
 export const stepText = (f) => `${f.uneven}/${f.steps} uneven, ${f.back} back, ${f.broken} broken`;
 
 export async function judgeNetplay(set, label, { config }, deps = {}) {
-  const { exec = cap.exec, waitTics = cap.waitTics, readEachTic = repliesEachTic } = deps;
+  const { exec = cap.exec, waitTics = cap.waitTics, readEachTic = repliesEachTic,
+    takeShown = (c, who) => c.rpc("player.shown", { player: who }) } = deps;
   const sc = set.server.c;
   const player = set.clients.find((m) => m.role === "player");
   const observer = set.clients.find((m) => m.role === "observer");
@@ -185,7 +238,10 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
     }
     await key("+forward");
     await waitTics(sc, LEAD_TICS);
+    // [Kaori-Chani] The first take starts the frames being kept, the second has the run's.
+    await takeShown(observer.c, player.player);
     const run = await read(RUN_READS);
+    const shown = await takeShown(observer.c, player.player);
     // [Kaori-Chani] At level 3 a client keeps a mirror of every player but the one it watches.
     if (level3 && run[1].some((p) => p.mirror === watched))
       say([invalid(watched ? "the observer isn't watching the player" : "it drew no mirror")]);
@@ -197,9 +253,9 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
     lines.push(`${watched ? "watched" : "not watched"} the pawn's steps ran `
       + `${stepText(stepFigures(run[1], usual))}, and ${stepFigures(stop[1], usual).back} back `
       + "at the stop");
-    const drawn = drawnFigures(run[1], usual);
-    lines.push(`${watched ? "watched" : "not watched"} the screen's steps ran `
-      + `${drawn.uneven}/${drawn.steps} uneven, ${drawn.still} still`);
+    lines.push(`${watched ? "watched" : "not watched"} `
+      + drawnText(drawnFigures(shown.frames, ...run))
+      + (shown.lost ? `, ${shown.lost} more not kept` : ""));
     for (const [name, keys, scale] of [["crouched", "+crouch", 0.5], ["standing", "-crouch", 1]]) {
       await key(keys);
       await waitTics(sc, LEAD_TICS);

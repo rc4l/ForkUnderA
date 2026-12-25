@@ -7,10 +7,12 @@ import { CONFIGS, HEIGHT, VIEW_HEIGHT, RUN_READS, STOP_READS, REST_READS, TAG, J
   MILD_JITTER_MS, buildPawnFollowPk3, viewOf, pawnsOf, median, stepOf, stepFigures, runFaults,
   stopFaults,
   poseFaults, stepText, judgeNetplay, nameByNumber, numberFaults,
-  PLAYER_TID, drawnFigures } from "../scenarios/netpawnfollow.mjs";
+  PLAYER_TID, SAMPLES_A_TIC, TIC_MS, placeAt, ticsAhead, ticOfPlace, drawnFigures,
+  drawnText } from "../scenarios/netpawnfollow.mjs";
 
 const run = (n, speed, { step = speed, v = speed } = {}) => Array.from({ length: n }, (_, i) =>
-  ({ tic: 10 + i, x: 0, y: i * step, px: 0, py: Math.max(0, i - 1) * step, hgt: HEIGHT,
+  ({ tic: 10 + i, ms: i * TIC_MS, x: 0, y: i * step, px: 0, py: Math.max(0, i - 1) * step,
+    hgt: HEIGHT,
     v: [0, v, 0], mirror: false }));
 const bad = (f) => [`${f}, so the fixture is invalid`];
 
@@ -28,16 +30,15 @@ test("each player has a name of their own, the judged one the first", () => {
     bad("the player is number 1, not the 0 the scripts name"));
 });
 
-test("the pawn is read, never its mirror, whose place is kept as what is drawn", () => {
+test("the pawn is read, never its mirror", () => {
   const pawn = { player: 0, x: 1, y: 2, px: 0, py: 1, vx: 3, vy: 4, vz: 5, hgt: 56 };
   const mirror = { player: 0, mirror: 1, y: 6 };
-  const reads = [{ tic: 7, replies: [{ actors: [mirror, pawn, { player: 1 }] }] },
+  const reads = [{ tic: 7, ms: 3, replies: [{ actors: [mirror, pawn, { player: 1 }] }] },
     { tic: 8, replies: [{ actors: [pawn] }] }, { tic: 9, replies: [null] }];
   const [a, b, ...rest] = pawnsOf(reads, 0);
-  assert.deepEqual(a, { tic: 7, x: 1, y: 2, px: 0, py: 1, hgt: 56, v: [3, 4, 5], mirror: true,
-    drawnY: 6 });
+  assert.deepEqual(a, { tic: 7, ms: 3, x: 1, y: 2, px: 0, py: 1, hgt: 56, v: [3, 4, 5],
+    mirror: true });
   assert.equal(b.mirror, false);
-  assert.equal(b.drawnY, 2);
   assert.equal(rest.length, 0);
 });
 
@@ -53,12 +54,51 @@ test("steps are counted between tics in a row, uneven, back or broken", () => {
     "2/5 uneven, 1 back, 0 broken");
 });
 
-test("the screen's steps are the drawn place's, and those that hardly move are counted", () => {
-  const p = run(6, 8).map((r) => ({ ...r, drawnY: r.y }));
-  assert.deepEqual(drawnFigures(p, 8), { steps: 5, uneven: 0, still: 0 });
-  p[3].drawnY = p[2].drawnY;
-  assert.deepEqual(drawnFigures(p, 8), { steps: 5, uneven: 2, still: 1 });
-  assert.equal(drawnFigures(p.filter((_, i) => i !== 3), 8).steps, 3);
+// [Kaori-Chani] The frames of a run at 8 a tic, `rate` a tic, drawn `behind` tics after the server
+// on a client whose count is 100 ahead of its.
+const frames = (tics, rate, behind) => Array.from({ length: tics * rate + 1 }, (_, i) =>
+  ({ t: 110 + i / rate, y: (i / rate - behind) * 8 }));
+const ahead = (pawns) => pawns.map((p) => ({ ...p, tic: p.tic + 100 }));
+
+test("a place is found between the frames, tics or steps either side", () => {
+  const rows = [{ t: 1, y: 0 }, { t: 1.5, y: 4 }, { t: 3, y: 16 }];
+  assert.equal(placeAt(rows, 1), 0);
+  assert.equal(placeAt(rows, 1.25), 2);
+  assert.deepEqual([0.5, 2, 3].map((t) => placeAt(rows, t)), [null, null, null]);
+  const s = run(6, 8);
+  assert.equal(ticOfPlace(s, 12), 11.5);
+  assert.deepEqual([-1, 40].map((y) => ticOfPlace(s, y)), [null, null]);
+  assert.ok(Math.abs(ticsAhead(s, ahead(s)) - 100) < 1e-6);
+});
+
+test("the screen's figures are the same at any frame rate", () => {
+  const s = run(RUN_READS, 8);
+  for (const rate of [1, 3, 20]) {
+    const f = drawnFigures(frames(20, rate, 2.5), s, ahead(s));
+    assert.deepEqual({ ...f, behind: f.behind.toFixed(2) }, { frames: 20 * rate + 1,
+      steps: 20 * SAMPLES_A_TIC - 1, uneven: 0, still: 0, back: 0, behind: "2.50" });
+  }
+});
+
+test("a stand, the hop after it and a frame that goes back are counted", () => {
+  const s = run(RUN_READS, 8), f = frames(20, 4, 2);
+  for (const i of [40, 41, 42, 43]) f[i].y = f[39].y;
+  const held = drawnFigures(f, s, ahead(s));
+  assert.deepEqual([held.uneven, held.still, held.back], [5, 4, 0]);
+  const g = frames(20, 4, 2);
+  g[40].y = g[38].y;
+  assert.equal(drawnFigures(g, s, ahead(s)).back, 1);
+  // [Kaori-Chani] Two frames at one time, as with cl_capfps.
+  g.splice(41, 0, { ...g[40] });
+  assert.equal(drawnFigures(g, s, ahead(s)).steps, 20 * SAMPLES_A_TIC - 1);
+});
+
+test("a screen that drew nothing, or nowhere the server was read, says so", () => {
+  const s = run(RUN_READS, 8);
+  const none = drawnFigures([], s, ahead(s));
+  assert.deepEqual(none, { frames: 0, steps: 0, uneven: 0, still: 0, back: 0, behind: null });
+  assert.equal(drawnText(none), "the screen's steps went unread, 0 frames");
+  assert.match(drawnText(drawnFigures(frames(5, 2, 90), s, ahead(s))), /, [?] tics behind/);
 });
 
 test("a run's speed is the server's, near enough, and its steps even where asked", () => {
@@ -106,7 +146,8 @@ test("a crouch has the server's height and the view height that goes with it", (
 
 // [Kaori-Chani] A server and an observer whose player does what the keys say; `follows` false gives
 // the observer's pawn the place alone, and `rough` steps it by 4 and 12 in turn.
-function scripted({ follows = true, spies = true, rough = false, config = CONFIGS[3] } = {}) {
+function scripted({ follows = true, spies = true, rough = false, lost = 0,
+  config = CONFIGS[3] } = {}) {
   const st = { forward: false, crouch: false, watched: false };
   const deps = {
     waitTics: async () => {},
@@ -116,6 +157,8 @@ function scripted({ follows = true, spies = true, rough = false, config = CONFIG
       const share = follows && st.crouch ? 0.5 : 1;
       return text.startsWith("puke") ? `${TAG}${VIEW_HEIGHT * share * 65536}\n` : "";
     },
+    takeShown: async () => ({ lost,
+      frames: frames(20, 2, 2).map((f) => ({ ...f, t: f.t - 100 })) }),
     readEachTic: async (c, tics) => run(tics, st.forward ? 8 : 0).map((p) => {
       const own = c === "server" || follows;
       const crouched = st.crouch && (own || !st.watched);
@@ -124,7 +167,7 @@ function scripted({ follows = true, spies = true, rough = false, config = CONFIG
         vy: own ? p.v[1] : 0,
         vz: 0, hgt: HEIGHT * (crouched ? 0.5 : 1) };
       const mirror = c === "observer" && !st.watched ? [{ player: 0, mirror: 1, y: p.y }] : [];
-      return { tic: p.tic, replies: [{ actors: [...mirror, row] }] };
+      return { tic: p.tic, ms: p.ms, replies: [{ actors: [...mirror, row] }] };
     }),
   };
   const set = { server: { c: "server" }, clients: [{ role: "player", player: 0, c: "player" },
@@ -136,7 +179,10 @@ test("a pawn that follows passes, and its steps are reported", async () => {
   const r = await scripted();
   assert.equal(r.failed, 0, r.line);
   assert.match(r.line, /^PASS x: .*; not watched the pawn's steps ran 0\/39 uneven, 0 back/);
-  assert.match(r.line, /not watched the screen's steps ran 0\/39 uneven, 0 still/);
+  const drawn = "the screen's steps ran 0/79 uneven, 0 still, 0 back, 2.00 tics behind the server, "
+    + "over 41 frames";
+  assert.ok(r.line.includes(`; not watched ${drawn}; `) && r.line.endsWith(`; watched ${drawn}`));
+  assert.ok((await scripted({ lost: 3 })).line.endsWith("frames, 3 more not kept"));
   assert.equal(STOP_READS > REST_READS, true);
 });
 

@@ -15,6 +15,7 @@
 #define ZX_NETSNAPSHOT_GHOSTACTOR_H
 
 #include <functional>
+#include <vector>
 
 class AActor;	// declared here so an includer needs no particular header order
 struct PClass;
@@ -29,6 +30,7 @@ namespace zx { namespace netsnapshot {
 
 struct SnapDrawnTold;	// [Kaori-Chani] computation/drawntic_compute.h
 struct SnapWatchView;	// [Kaori-Chani] computation/watchplay_compute.h
+struct SnapShownFrame;	// [Kaori-Chani] computation/shownlog_compute.h
 
 // [Kaori-Chani] The calls the client census times, each bracketed by a CensusScope at its site:
 // the frame's own phases come from features/framephase, which already measures them.
@@ -162,6 +164,9 @@ int ToldOwnBack();
 // became `tic`, and where it shows each player.
 void NoteShownFrame(int tic, fixed_t frac);
 void NoteShownPlayer(int player, const fixed_t at[3]);
+// [Kaori-Chani] The frames that drew a player since this was last asked of them, oldest first, for
+// the bridge's player.shown; returns how many more there was no room for.
+unsigned int TakeShownFrames(int player, std::vector<SnapShownFrame>& out);
 // [Kaori-Chani] Where the last frame before the newest move command showed a player, and how many
 // tics before the command's own it was drawn; false for one it didn't show.
 bool ShownAtCommand(int player, fixed_t at[3], fixed_t& back);

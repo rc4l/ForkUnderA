@@ -87,6 +87,7 @@
 #include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] the tic drawn
 #include "features/net-snapshot/computation/stand_compute.h"	// [Kaori-Chani] standing players
 #include "features/net-snapshot/computation/watchplay_compute.h"	// [Kaori-Chani] who is watched
+#include "features/net-snapshot/computation/shownlog_compute.h"	// [Kaori-Chani] frames shown
 #include "features/reverse-gravity/reversegravity.h"	// [Kaori-Chani] an eye's height, reversed
 #include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] plane stops
 #include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
@@ -2735,6 +2736,8 @@ struct GhostFrameShown
 	fixed_t	at[MAXPLAYERS][3];
 };
 static GhostFrameShown g_frameShown, g_commandShown;
+// [Kaori-Chani] The frames kept for the bridge, whose reads run on the drawing thread as notes do.
+static SnapShownLog g_shownLog;
 static fixed_t g_commandBack = 0;
 
 // [Doruk-Aksoy] Destroys every mirror and what each one's life kept, leaving what the server told this client, so GhostFrame's next run makes each again from it.
@@ -3317,6 +3320,13 @@ void zx::netsnapshot::NoteShownPlayer(int player, const fixed_t at[3])
 	g_frameShown.bHave[player] = true;
 	for (int a = 0; a < 3; ++a)
 		g_frameShown.at[player][a] = at[a];
+	const SnapShownFrame frame = { g_frameShown.tic, g_frameShown.frac, { at[0], at[1], at[2] } };
+	ComputeShownNote(g_shownLog, player, frame);
+}
+
+unsigned int zx::netsnapshot::TakeShownFrames(int player, std::vector<SnapShownFrame>& out)
+{
+	return ComputeShownTake(g_shownLog, player, out);
 }
 
 bool zx::netsnapshot::ShownAtCommand(int player, fixed_t at[3], fixed_t& back)

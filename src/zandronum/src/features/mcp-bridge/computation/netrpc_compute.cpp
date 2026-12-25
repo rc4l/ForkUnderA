@@ -201,6 +201,12 @@ std::string ComputeSectorSkyboxJson(const SectorSkyboxRow &row)
 		+ (row.noFloor ? "1" : "0") + "}";
 }
 
+std::string ComputeShownFrameJson(double tic, const double at[3])
+{
+	return "{\"t\":" + Num(tic) + ",\"x\":" + Num(at[0]) + ",\"y\":" + Num(at[1])
+		+ ",\"z\":" + Num(at[2]) + "}";
+}
+
 std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row)
 {
 	return "{\"layer\":" + std::to_string(row.layer) + ",\"owner\":" + Quoted(row.owner) + ",\"offset\":" + std::to_string(row.offset)
