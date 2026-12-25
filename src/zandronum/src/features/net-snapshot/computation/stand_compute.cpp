@@ -99,9 +99,12 @@ bool ComputeStandsOnTop(const SnapStand& s, fixed_t z, fixed_t floorZ, fixed_t t
 }
 
 fixed_t ComputeStandTake(SnapStand& s, const fixed_t at[3], int serverTic, int tic, bool bStands,
-	fixed_t floorZ, fixed_t inset)
+	bool bOnThing, fixed_t floorZ, fixed_t inset)
 {
-	const bool bKeeps = s.bHave && (bStands == false) && (s.at[2] == at[2]);
+	const double off = (double)s.z - (double)at[2];
+	const bool bNear = (s.level == 0) || ((off >= -(kHalf + kHair)) && (off <= kHalf + kHair));
+	const bool bKeeps = s.bHave && (bStands == false) && (bOnThing == false) && bNear
+		&& (s.at[2] == at[2]);
 	if (bKeeps == false)
 		s.z = bStands ? floorZ : at[2];
 	for (int a = 0; a < 3; ++a)

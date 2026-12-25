@@ -921,7 +921,9 @@ floor, is drawn on the floor instead (`ghost_StandHeight`); in the air it keeps 
   `P_FindFloorCeiling` doesn't see a bridge or an actor, so a solid thing under the box whose top is
   nearer the record keeps the record's height.
 - **One who stops standing keeps the height** until their record's own changes: the first record off
-  a ledge is still at the ledge's, and went up by what the floor had taken off.
+  a ledge is still at the ledge's, and went up by what the floor had taken off. Not on a thing's
+  top, as a bridge that rounds to the height of the floor beside it was drawn at the floor's
+  (netplayerheight's low bridge), nor level and further from the record than its rounding.
 - **Shots match.** Both sides' histories for the rewind hold a stander at their floor's height
   (`ComputeStandPast`, `SetStandLookup`). On a moving lift the client's floor is ahead of the
   server's rewound one by the tics above, as it is for a legacy client.

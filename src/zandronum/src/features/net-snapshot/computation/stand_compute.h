@@ -60,9 +60,10 @@ bool ComputeStandsOnTop(const SnapStand& s, fixed_t z, fixed_t floorZ, fixed_t t
 void ComputeStandLevel(SnapStand& s, bool bLevel);
 
 // [Kaori-Chani] Takes a record: a stander's height is the floor's, and one who no longer stands
-// keeps the last until its record's height changes, so stepping off a ledge doesn't pop.
+// keeps the last until its record's height changes, so stepping off a ledge doesn't pop, but not on
+// a thing's top, nor level and further off it than the rounding.
 fixed_t ComputeStandTake(SnapStand& s, const fixed_t at[3], int serverTic, int tic, bool bStands,
-	fixed_t floorZ, fixed_t inset);
+	bool bOnThing, fixed_t floorZ, fixed_t inset);
 
 // [Kaori-Chani] How far below its place at the tic's end a stander is, `frac` into the tic, on a
 // floor drawn between its two heights.

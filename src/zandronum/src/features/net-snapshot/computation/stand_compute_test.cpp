@@ -38,7 +38,7 @@ static double st_Take(SnapStand& s, int tic, double z, double floorZ, bool bLeve
 	ComputeStandCarry(s, tic, st_U(floorZ));
 	ComputeStandLevel(s, bLevel);
 	const bool bStands = ComputeStandsOn(s, at[2], st_U(floorZ), tilt);
-	return st_D(ComputeStandTake(s, at, tic, tic, bStands, st_U(floorZ), 0));
+	return st_D(ComputeStandTake(s, at, tic, tic, bStands, false, st_U(floorZ), 0));
 }
 
 static SnapStand st_New()
@@ -128,7 +128,7 @@ TEST(SnapshotStand, ARecordIsKnownByItsTicAndPlace)
 	SnapStand s = st_New();
 	const fixed_t at[3] = { st_U(1.0), st_U(2.0), st_U(3.0) };
 	EXPECT_FALSE(ComputeStandKnown(s, at, 0));
-	ComputeStandTake(s, at, 7, 1, true, st_U(3.0), st_U(1.0));
+	ComputeStandTake(s, at, 7, 1, true, false, st_U(3.0), st_U(1.0));
 	EXPECT_TRUE(ComputeStandKnown(s, at, 7));
 	EXPECT_FALSE(ComputeStandKnown(s, at, 8));
 	for (int a = 0; a < 3; ++a)
@@ -174,6 +174,23 @@ TEST(SnapshotStand, AThingsTopAboveTheFloorIsStoodOn)
 	EXPECT_TRUE(ComputeStandsOnTop(s, z, floorZ, st_U(10.5)));
 	s.rise[0] = st_U(2.0);
 	EXPECT_TRUE(ComputeStandsOnTop(s, z, floorZ, st_U(10.5)));
+}
+
+// [Kaori-Chani] A bridge's top that rounds as the floor beside it does is still drawn on, not at
+// the floor's height kept, and a height kept while level is never past the rounding.
+TEST(SnapshotStand, AThingsTopKeepsNoFloorsHeight)
+{
+	SnapStand s = st_New();
+	const fixed_t at[3] = { 0, 0, st_U(9.0) };
+	EXPECT_EQ(st_Take(s, 1, 9.0, 8.5), 8.5);
+	ComputeStandLevel(s, true);
+	EXPECT_EQ(st_D(ComputeStandTake(s, at, 2, 2, false, true, st_U(8.5), 0)), 9.0);
+	EXPECT_EQ(st_Take(s, 3, 9.0, 8.5), 8.5);
+	EXPECT_EQ(st_Take(s, 4, 9.0, -32.0), 8.5);
+	s.z = st_U(13.0);
+	EXPECT_EQ(st_Take(s, 5, 9.0, -32.0), 9.0);
+	s.z = st_U(13.0);
+	EXPECT_EQ(st_Take(s, 6, 9.0, -32.0, false), 13.0);
 }
 
 TEST(SnapshotStand, AServersStanderIsRewoundToTheirFloor)
@@ -233,7 +250,7 @@ struct StandClient
 		Carry(tic, floorZ);
 		ComputeStandLevel(s, bLevel);
 		target = ComputeStandTake(s, at, serverTic, tic,
-			ComputeStandsOn(s, at[2], st_U(floorZ), 0.0), st_U(floorZ), 0);
+			ComputeStandsOn(s, at[2], st_U(floorZ), 0.0), false, st_U(floorZ), 0);
 		record = serverTic;
 		Fold(chain, ms);
 	}

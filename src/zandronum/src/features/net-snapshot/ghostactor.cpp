@@ -5376,9 +5376,11 @@ static fixed_t ghost_StandHeight(unsigned int id, const fixed_t at[3], bool bLev
 		floorZ = ghost_StandFloor(pActor, at, inset, tilt);
 		bStands = ComputeStandsOn(s, at[2], floorZ, tilt);
 	}
-	if (bStands && ghost_StandsOnThing(pActor, s, at, floorZ))
-		bStands = false;
-	return ComputeStandTake(s, at, serverTic, gametic, bStands, floorZ, inset);
+	// [Kaori-Chani] Asked too where the last height might be kept, which a thing's top is not at.
+	const bool bOnThing = bLevel && (bStands || (s.at[2] == at[2]))
+		&& ghost_StandsOnThing(pActor, s, at, floorZ);
+	return ComputeStandTake(s, at, serverTic, gametic, bStands && (bOnThing == false), bOnThing,
+		floorZ, inset);
 }
 
 // [Kaori-Chani] Takes a sample's record as a player's ground, ahead of its folds.
