@@ -1641,6 +1641,7 @@ add_executable( zdoom WIN32
 	features/burrow/burrow.cpp
 	features/sticky/sticky.cpp
 	features/effects/effects.cpp
+	features/teleport-dests/teleportdests.cpp
 	features/plane-impact/planeimpact.cpp
 	features/reverse-gravity/reversegravity.cpp
 	features/attach-light/attachlight.cpp
