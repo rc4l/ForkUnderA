@@ -3950,8 +3950,10 @@ static const int GHOST_PSPR_PATIENCE = 35;
 
 void zx::netsnapshot::ForgetPlayerWeapon(unsigned int player)
 {
-	if (player < (unsigned int)MAXPLAYERS)
-		g_psprTrack[player] = GhostPsprTrack();
+	if (player >= (unsigned int)MAXPLAYERS)
+		return;
+	g_psprTrack[player] = GhostPsprTrack();
+	g_psprSwitchTic[player] = 0;
 }
 
 static void ghost_ForgetPsprites()
@@ -4471,8 +4473,10 @@ const PClass* zx::netsnapshot::ShotWeaponClass(const player_t *player)
 	int label = -1;
 	if (pState != NULL)
 		ghost_PsprEntry(pType, pState, ps_weapon, label);
-	const bool bIdle = (label >= GHOST_PSPR_IDLES)
-		|| ((pState != NULL) && IsWeaponMoveState(pState));
+	// [Kaori-Chani] A Ready of several frames has only its first by the label.
+	const bool bIdle = (label >= GHOST_PSPR_IDLES) || ((pState != NULL)
+		&& (IsWeaponMoveState(pState) || ((label < 0) && ComputePsprOnChain(
+			pType->ActorInfo->FindState(NAME_Ready), pState, ghost_PsprNext))));
 	// [Kaori-Chani] The last switch told of, by command, till it is brought up here and after.
 	const AWeapon* const pTold = ((player->PendingWeapon != WP_NOCHANGE)
 		&& (player->PendingWeapon != NULL)) ? player->PendingWeapon : player->ReadyWeapon;
@@ -7649,6 +7653,9 @@ static void ghost_DeriveSpeedTrail(unsigned int id, AActor* pMirror)
 {
 	if ((level.time & 1) || (id == 0) || (id > (unsigned int)MAXPLAYERS)
 		|| ((pMirror->x == pMirror->PrevX) && (pMirror->y == pMirror->PrevY)))
+		return;
+	// [Kaori-Chani] Not behind a player drawn faint or not at all, whom a trail would give away.
+	if ((pMirror->alpha < OPAQUE) || ((pMirror->renderflags & RF_INVISIBLE) != 0))
 		return;
 	APlayerPawn* const pPawn = players[id - 1].mo;
 	if ((pPawn == NULL) || ((pPawn->STFlags & STFL_SNAPGHOSTHIDDEN) == 0))

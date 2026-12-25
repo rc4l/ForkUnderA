@@ -476,8 +476,9 @@ tics' travel and one tic more is a correction, which makes none. An id's trail g
 A player's speed trail comes from `APowerSpeed::DoEffect`, which a hidden pawn's `Tick` never
 reaches, so the pawn's mirror leaves it (`ghost_DeriveSpeedTrail`): each even level tic it moved in,
 where the pawn holds a speed powerup that draws one and goes fast enough by its ghost's velocity,
-through the same `APowerSpeed::SpawnTrail`, with the mirror's place and look (netspeedtrail). A
-watched player's pawn has no mirror and leaves its own.
+through the same `APowerSpeed::SpawnTrail`, with the mirror's place and look (netspeedtrail), but
+not behind one drawn faint or not at all, whom it would give away. A watched player's pawn has no
+mirror and leaves its own.
 
 A rocket's or grenade's smoke comes from `AActor::Tick`, and a server makes none
 (`MakesSmokeTrails`), so each client makes its own:
