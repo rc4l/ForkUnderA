@@ -80,6 +80,9 @@ int32_t SpawnResult(const SpawnList &list, int32_t count, int32_t newtid);
 // [Doruk-Aksoy] fua_LastSpawned: the reference of the list's `i`-th spawn (below 0 the last), 0 past it or once gone.
 int32_t LastSpawnedRef(const SpawnList &list, int i);
 
+// [Doruk-Aksoy] fua_SetPointer: `actor`'s target, master or tracer set to `target`, null clearing it; true when the pointer now names `target`.
+bool SetPointer(AActor *actor, int pointer, AActor *target, int flags);
+
 // [Doruk-Aksoy] fua_SetActorIndex: gives `actor` index `n` (0 clears), taken from its holder; false, with one warning a map, when refused.
 bool SetActorIndex(AActor *actor, int n);
 

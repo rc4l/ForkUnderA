@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "actorptrselect.h"
 #include "c_console.h"
 #include "farchive.h"
 #include "features/acs-handles/acshandles.h"
@@ -13,9 +14,15 @@
 #include "p_lnspec.h"
 #include "version.h"
 
+// [Doruk-Aksoy] APROP_MasterTID's setter (p_acs.cpp), which also changes the monster's side.
+int DoSetMaster(AActor *self, AActor *master);
+
 namespace zx { namespace actorrefs {
 
 namespace {
+
+static_assert(kPointerTarget == AAPTR_TARGET && kPointerMaster == AAPTR_MASTER && kPointerTracer == AAPTR_TRACER,
+	"ComputePointerChange names the pointers by number");
 
 // [Doruk-Aksoy] The refusal kinds warned this map; past the capacity each refusal warns.
 constexpr size_t kWarnKinds = 16;
@@ -111,6 +118,19 @@ int32_t SpawnResult(const SpawnList &list, int32_t count, int32_t newtid)
 int32_t LastSpawnedRef(const SpawnList &list, int i)
 {
 	return RefOfSpawn(list.At(ComputeLastSpawnedSlot(list.Count(), i)));
+}
+
+bool SetPointer(AActor *actor, int pointer, AActor *target, int flags)
+{
+	const PointerChange change = ComputePointerChange(pointer, actor != nullptr, target != nullptr, actor == target,
+		actor != nullptr && (actor->flags3 & MF3_ISMONSTER) != 0, target != nullptr && target->player != nullptr);
+	if (!change.runs)
+		return false;
+	if (change.joins)
+		DoSetMaster(actor, target);
+	ASSIGN_AAPTR(actor, pointer, change.clears ? nullptr : target, flags);
+	// [Doruk-Aksoy] ASSIGN_AAPTR drops a pointer that would close a loop.
+	return !change.clears && COPY_AAPTR(actor, pointer) == target;
 }
 
 int32_t ActivatorRefOf(AActor *activator)

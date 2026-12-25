@@ -27,6 +27,13 @@ int32_t ComputeSpawnResult(int32_t count, int32_t newtid, int32_t lastRef)
 	return (newtid == kNewRef && count != 0) ? lastRef : count;
 }
 
+PointerChange ComputePointerChange(int pointer, bool hasActor, bool hasTarget, bool isSelf, bool isMonster, bool targetIsPlayer)
+{
+	const bool runs = hasActor && (pointer == kPointerTarget || pointer == kPointerMaster || pointer == kPointerTracer);
+	const bool names = runs && hasTarget && !isSelf;
+	return PointerChange{ runs, runs && !names, names && pointer == kPointerMaster && isMonster && targetIsPlayer };
+}
+
 int ComputeLastSpawnedSlot(int count, int i)
 {
 	if (i < 0)

@@ -340,6 +340,9 @@ acsqueries::ArgKind ComputeRuleFilterArg(int filter);
 // [Doruk-Aksoy] The second argument when a call leaves it out: 1 (keep matches) for the TQ_ filters, the FQ_ defaults otherwise.
 int32_t ComputeRuleFilterDefaultB(int filter);
 
+// [Doruk-Aksoy] How many arguments a rule's filter can't do without, a query filter's own count for one of those.
+int ComputeRuleFilterNeeds(int filter);
+
 // [Doruk-Aksoy] Whether a filter can apply to a kind: FQ_ to actors, TQ_LINEFLAG and TQ_SPECIAL to lines, TQ_TEXTURE to all but actors.
 bool ComputeRuleFilterFits(int kind, int filter);
 

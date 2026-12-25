@@ -6224,12 +6224,14 @@ enum EACSFunctions
 	ACSF_fua_NamedExecuteRefs,			// (str script, int refmask, int a1, int a2, int a3, int a4)
 	ACSF_fua_RefNetID,					// (int ref)
 	ACSF_fua_NetIDRef,					// (int netref)
+	// [Doruk-Aksoy] features/actor-refs: SetPointer on any actor, the activator left alone.
+	ACSF_fua_SetPointer,				// (int ref, int aaptr, int targetRef [, int ptrflags])
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
 static_assert(ACSF_fua_ActivatorRef == 24145 && ACSF_fua_IsRef == 24146 && ACSF_fua_LastSpawned == 24147 && ACSF_fua_LastSpawnedCount == 24148
-	&& ACSF_fua_SetActorIndex == 24154 && ACSF_fua_ActorIndex == 24155 && ACSF_fua_ActorByIndex == 24156, "the actor-refs functions keep their numbers");
+	&& ACSF_fua_SetActorIndex == 24154 && ACSF_fua_ActorIndex == 24155 && ACSF_fua_ActorByIndex == 24156 && ACSF_fua_SetPointer == 24160, "the actor-refs functions keep their numbers");
 static_assert(ACSF_fua_NamedExecuteRefs == zx::actorrefs::kNamedExecuteRefs && ACSF_fua_RefNetID == zx::actorrefs::kRefNetID
 	&& ACSF_fua_NetIDRef == zx::actorrefs::kNetIDRef, "the net ref functions keep their numbers");
 static_assert(ACSF_fua_SetViewFog == zx::viewfog::kSetViewFog && ACSF_fua_ClearViewFog == zx::viewfog::kClearViewFog, "the fua_ view fog functions keep their numbers");
@@ -7760,6 +7762,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_NetIDRef:
 			return zx::actorrefs::NetIDRef( argCount > 0 ? args[0] : 0 );
+
+		// [Doruk-Aksoy] A target of 0 is no actor, never the activator, so an empty reference clears the pointer.
+		case ACSF_fua_SetPointer:
+			return zx::actorrefs::SetPointer( SingleActorFromTID( args[0], activator ), args[1], SingleActorFromTID( args[2], NULL ), argCount > 3 ? args[3] : 0 );
 
 		case ACSF_fua_GetActorMove:
 			return zx::moverecord::KindOf( SingleActorFromTID( args[0], activator ) );
