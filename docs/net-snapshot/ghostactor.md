@@ -1191,8 +1191,9 @@ Lookups:
   one (`ComputeReadsPlayerMirror`), else its pawn, as levels 1 and 2 keep. The local player and the
   one viewed through never have a mirror, so their own client reads the pawn.
 - `TakeShownFrames`: the frames that drew a player since it was last asked of them, and where each
-  showed them (`NoteShownPlayer`), for the bridge's `player.shown`; frames and bridge calls run on
-  one thread, so nothing guards it.
+  showed them (`NoteShownPlayer`), with their newest snapshot's place and the tics waiting as its
+  tic was played, for the bridge's `player.shown`; frames and bridge calls run on one thread, so
+  nothing guards it.
 - `SpeedForClass`: a class's default speed in units per tic, for the replay's glide census.
 
 Sounds, spawns and respawns:
@@ -1478,10 +1479,14 @@ The players' records (`computation/watchplay_compute.h`), up to `SNAP_WATCH_TICS
 - `ComputeWatchStep`: the tic a player is shown at after a play, never one before they landed.
 - `ComputeWatchMoved`: the player left where a command put them till a newer record comes.
 - `ComputeWatchShown`: the player as shown now, a lost tic between its neighbours.
+- `ComputeWatchNewest`: the newest record held, shown yet or not.
 - `ComputeWatchHeight`: the height a shown record is drawn at.
 
 The frames that drew a player (`computation/shownlog_compute.h`), up to `SNAP_SHOWN_FRAMES` (4096)
 in a `SnapShownLog`:
+- `ComputeShownTold`, `ComputeShownFill`: a player's newest place and waiting tics as a tic was
+  played, kept for `SNAP_SHOWN_TOLDS` (4) tics, and the frames of that tic given them, as the game
+  thread may have played the next before a frame draws.
 - `ComputeShownNote`: a frame kept, if it drew the player last asked for and there is room.
 - `ComputeShownTake`: what was kept handed over once, a player not kept till now starting with none.
 
@@ -1499,9 +1504,10 @@ on the server as the wire rounds it (`PlayerPastAt`) and on a client as it came
 - `ComputeDrawnFit`: the one tic a frame's moving players are taken as drawn on, that which puts
   them the fewest units off in all, how far apart theirs were and the most units it puts any off.
 - `ComputeDrawnByte`, `ComputeDrawnBehind`: the byte a move command tells it in, one more than the
-  sixteenths back from the tic the command answers, 0 to `SNAP_DRAWN_MOST` (254), 15.9 tics. 0 tells
-  nothing. It is told from the echo alone, not from the tic's first fill: under jitter a later fill
-  of the tic draws players on snapshots one or two tics newer than the first's.
+  sixteenths back from the tic after the one the command answers (`SNAP_DRAWN_AHEAD`), 0 to
+  `SNAP_DRAWN_MOST` (254), so from a tic past the answered one to 14.9 behind it. 0 tells nothing.
+  It is told from the echo alone, not from the tic's first fill: under jitter a later fill of the
+  tic draws players on snapshots one or two tics newer than the first's.
 - `ComputeDrawnTell`: what a command tells (`SnapDrawnTold`), the fit's byte for all, and by number
   a byte of their own for each player whose history puts them off where they were drawn on that tic
   by more than the byte rounds. One who stands is told apart only where they stopped, landed or came
@@ -1739,11 +1745,15 @@ uneven, the pawn's or the screen's, on a clean and a jittered link. The screen's
 frames showed it (`player.shown`), reported too: the place at each quarter tic, between the frames
 either side, how many steps from one to the next are uneven or hardly move, the frames that went
 back, and how many tics the place is behind the server's player at that moment, by the clock both
-machines are read with.
+machines are read with. That figure moves by up to a tic between sessions with when in the client's
+tic the packets come in, so how far the place is behind the newest snapshot as its tic was played,
+and how many tics waited then, are reported beside it. A client's script logs where it reads the
+player each tic too, reported against where that tic left their actor.
 The lane `tools/fuactl/scenarios/netfastplayer.mjs` has a script run a player at 40 units a tic,
 then drop them from 7,000 units up, as an observer's screen draws them at 144 frames a second: they
 may stand still for no more than a quarter of its quarter tics, where one drawn at each step's end
-at once stands for about half.
+at once stands for about half. Then the script runs them at the far wall and back eight times, and
+no frame may have them more than 1.5 units into it.
 The thirteen units are GoogleTest files under the 100% line gate:
 - `computation/missileprobe_compute_test.cpp`: the turn test on each axis and over the law's tics;
   a stop as the first still record after a moving one, with nothing after it; Death taken once;
@@ -1802,7 +1812,8 @@ The thirteen units are GoogleTest files under the 100% line gate:
   stander's height; a stall skipped over; and, over jittered and stalled links, no frame drawing a
   player further back than `ComputeDrawnPlace` finds.
 - `computation/shownlog_compute_test.cpp`: a player's frames kept once asked for, each given once,
-  nobody else's, another player starting it again, and those past its room counted.
+  nobody else's, another player starting it again, those past its room counted, and a frame given
+  the newest place of the tic it drew and no other's.
 - `drawntic_wire_nettest.cpp`: what a move command tells on the wire, a bad entry of each kind left
   out with the rest in place, the most a count can say, and a packet cut off at each byte.
 - `weaponjump_wire_nettest.cpp`: a told jump's command, its bytes, every state a word can name and a

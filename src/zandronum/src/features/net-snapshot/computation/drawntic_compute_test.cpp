@@ -241,10 +241,12 @@ TEST(SnapDrawnTic, TheByteTellsTheSixteenthsBackFromTheEcho)
 		{ 110, 108.96, 17 },	// the nearest sixteenth
 		{ 110, 108.0, 32 },
 		{ 110, 106.5, 56 },
-		{ 110, 94.125, 254 },	// as far as it tells
-		{ 110, 94.0, 254 },
-		{ 110, 20.0, 254 },
-		{ 110, 111.0, 0 },		// drawn on a snapshot past the echo
+		{ 110, 95.125, 238 },	// as far as it tells
+		{ 110, 95.0, 238 },
+		{ 110, 20.0, 238 },
+		{ 110, 110.5, -8 },		// drawn on a snapshot past the echo
+		{ 110, 111.0, -16 },
+		{ 110, 111.5, -16 },	// and past what it tells
 	};
 	for (unsigned int k = 0; k < sizeof(c) / sizeof(c[0]); ++k)
 	{
@@ -253,7 +255,7 @@ TEST(SnapDrawnTic, TheByteTellsTheSixteenthsBackFromTheEcho)
 		EXPECT_EQ(c[k].behind, ComputeDrawnBehind(told)) << k;
 	}
 	EXPECT_EQ(0, ComputeDrawnBehind(0));
-	EXPECT_EQ(SNAP_DRAWN_MOST, ComputeDrawnBehind(255));
+	EXPECT_EQ(SNAP_DRAWN_MOST - SNAP_DRAWN_AHEAD, ComputeDrawnBehind(255));
 }
 
 // [Kaori-Chani] Where a tic's first fill drew on snapshot 108 and the echo is 110: later fills draw
@@ -409,15 +411,17 @@ TEST(SnapDrawnTic, ACommandPastTheBytesReachIsCounted)
 	const SnapDrawnEntry e[1] = { dt_Drawn(p, 1, 12.0 * 18.0) };
 	EXPECT_DOUBLE_EQ(108.0, e[0].tic);
 	SnapDrawnStats s = SnapDrawnStats();
-	ComputeDrawnCountTold(s, e, 1, 123, ComputeDrawnTell(123, 108.0, e, 1));
-	EXPECT_EQ(0u, s.clamped) << "15 tics";
+	ComputeDrawnCountTold(s, e, 1, 122, ComputeDrawnTell(122, 108.0, e, 1));
+	EXPECT_EQ(0u, s.clamped) << "14 tics";
 	EXPECT_DOUBLE_EQ(0.0, s.toldOffMax);
-	ComputeDrawnCountTold(s, e, 1, 125, ComputeDrawnTell(125, 108.0, e, 1));
+	ComputeDrawnCountTold(s, e, 1, 124, ComputeDrawnTell(124, 108.0, e, 1));
 	EXPECT_EQ(1u, s.clamped);
-	EXPECT_DOUBLE_EQ(12.0 * 1.125, s.toldOffMax) << "15.875 tics told of 17";
+	EXPECT_DOUBLE_EQ(12.0 * 1.125, s.toldOffMax) << "14.875 tics told of 16";
 	ComputeDrawnCountTold(s, e, 1, 107, ComputeDrawnTell(107, 108.0, e, 1));
-	EXPECT_EQ(3u, s.told);
-	EXPECT_EQ(2u, s.clamped) << "drawn past the echo";
+	EXPECT_EQ(1u, s.clamped) << "drawn a tic past the echo";
+	ComputeDrawnCountTold(s, e, 1, 106, ComputeDrawnTell(106, 108.0, e, 1));
+	EXPECT_EQ(4u, s.told);
+	EXPECT_EQ(2u, s.clamped) << "and two";
 }
 
 TEST(SnapDrawnTic, AnEntryIsKeptOnceForAPlayerOtherThanTheShooter)

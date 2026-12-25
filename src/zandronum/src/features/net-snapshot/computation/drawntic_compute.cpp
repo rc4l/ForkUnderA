@@ -185,11 +185,12 @@ bool ComputeDrawnFit(const SnapDrawnEntry* e, unsigned int count, SnapDrawnFit& 
 	return out.movers != 0;
 }
 
-// [Kaori-Chani] The steps back from the echo to a drawn tic, as near as one comes, in the byte's
-// reach or not.
+// [Kaori-Chani] The steps back to a drawn tic from SNAP_DRAWN_AHEAD past the echo, as near as one
+// comes, in the byte's reach or not.
 static double drawn_Steps(int echoTic, double drawnTic)
 {
-	return floor(((double)echoTic - drawnTic) * (double)SNAP_DRAWN_STEPS + 0.5);
+	return floor(((double)echoTic - drawnTic) * (double)SNAP_DRAWN_STEPS
+		+ (double)SNAP_DRAWN_AHEAD + 0.5);
 }
 
 BYTE ComputeDrawnByte(int echoTic, double drawnTic)
@@ -201,7 +202,7 @@ BYTE ComputeDrawnByte(int echoTic, double drawnTic)
 
 int ComputeDrawnBehind(BYTE told)
 {
-	return (told != 0) ? told - 1 : 0;
+	return (told != 0) ? told - 1 - SNAP_DRAWN_AHEAD : 0;
 }
 
 bool ComputeDrawnTakes(unsigned int echoTic, int lastTic)

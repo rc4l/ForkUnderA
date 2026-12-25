@@ -533,9 +533,12 @@ TEST(ComputeSectorSkyboxJson, ItsSkyboxesThenItsBits)
 
 TEST(ComputeShownFrameJson, TheFramesTicAndPlaceToAThousandth)
 {
-	const double at[3] = { 192, 64.25, -8 };
+	const double at[3] = { 192, 64.25, -8 }, newest[3] = { 192, 81, -8 };
 	EXPECT_EQ("{\"t\":120.500,\"x\":192.000,\"y\":64.250,\"z\":-8.000}",
-		ComputeShownFrameJson(120.5, at));
+		ComputeShownFrameJson(120.5, at, -1, newest));
+	EXPECT_EQ("{\"t\":120.500,\"x\":192.000,\"y\":64.250,\"z\":-8.000,\"waits\":0,"
+		"\"nx\":192.000,\"ny\":81.000,\"nz\":-8.000}",
+		ComputeShownFrameJson(120.5, at, 0, newest));
 }
 
 TEST(ComputePSpriteLayerJson, EveryFieldWithFractionsToAThousandth)

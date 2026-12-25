@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { ACSF, PCD } from "../src/acs.mjs";
 import { MILD_JITTER_MS, PLAYER_TID, TIC_MS } from "../scenarios/netpawnfollow.mjs";
 import { CONFIGS, CEILING, DROP_Z, DROP_SCRIPT, FALL_Y, FAR_STEP, LENGTH, RATE, READS, RUN_SCRIPT,
-  RUN_TICS, SPEED, STAGES, START_Y, buildFastPlayerPk3, dropCode, judgeNetplay, placesOf, runCode,
-  stageFaults } from "../scenarios/netfastplayer.mjs";
+  RUN_TICS, SPEED, STAGES, START_Y, WALL_FROM, WALL_LEAD, WALL_ROUNDS, WALL_RUNS, WALL_SCRIPT,
+  WALL_SLACK, WALL_Y, buildFastPlayerPk3, dropCode, judgeNetplay, placesOf, runCode, stageFaults,
+  wallCode, wallFaults } from "../scenarios/netfastplayer.mjs";
 
 const row = (y, extra = {}) => ({ player: 0, y, z: -y, ...extra });
 
@@ -26,6 +27,25 @@ test("the scripts name the player, one a speed each tic and one a height", () =>
   assert.equal(run.filter((w) => w === ACSF.SetActorVelocity).length, RUN_TICS);
   assert.ok(run.includes(SPEED * 65536) && run.includes(PLAYER_TID));
   assert.ok(drop.includes(DROP_Z * 65536) && drop.includes(PCD.SETACTORPOSITION));
+});
+
+test("the wall's run meets it partway through a step, for as long as it is read", () => {
+  const [[toward, there], [away, back]] = WALL_RUNS;
+  assert.ok((WALL_FROM - 16) % toward !== 0 && toward * there > -away * back);
+  assert.ok(WALL_ROUNDS * (there + back) > WALL_LEAD + READS);
+  const code = wallCode();
+  assert.ok(code.every(Number.isInteger) && code.includes((LENGTH - WALL_FROM) * 65536));
+  assert.equal(code.filter((w) => w === away * 65536).length, back * WALL_ROUNDS);
+});
+
+test("a player drawn in the wall fails, and one never there is the fixture's", () => {
+  const server = [{ y: WALL_Y - 200 }, { y: WALL_Y - 0.5 }];
+  const frames = (y) => Array.from({ length: READS * 4 }, () => ({ y }));
+  assert.deepEqual(wallFaults(server, frames(WALL_Y + WALL_SLACK)), []);
+  assert.match(wallFaults(server, frames(WALL_Y + 24))[0], /140 of 140 frames .* up to 24.0 units/);
+  assert.match(wallFaults(server.slice(0, 1), frames(0))[0], /from 4904.0 to 4904.0, so the fix/);
+  assert.match(wallFaults(server.slice(1), frames(0))[0], /from 5103.5 to 5103.5, so the fixture/);
+  assert.match(wallFaults(server, [])[0], /drew 0 frames, so the fixture/);
 });
 
 test("a place is the pawn's, along the stage's way", () => {
@@ -49,16 +69,19 @@ test("a stage too slow, unread or drawn too seldom is the fixture's", () => {
 });
 
 // [Kaori-Chani] A player at SPEED a tic, whose screen at four frames a tic shows them two tics
-// behind, slid over each tic or, with `jumps`, put at its end at once.
-function scripted({ jumps = false } = {}) {
+// behind, slid over each tic or, with `jumps`, put at its end at once; and at the wall stopped
+// there on the server and, but for `past` units, on the screen.
+function scripted({ jumps = false, past = 0 } = {}) {
   const sent = [];
-  const place = (t) => (jumps ? Math.ceil(t) : t) * SPEED;
+  const atWall = () => sent.at(-1) === `puke ${WALL_SCRIPT}`;
+  const stop = (y, most) => (atWall() ? Math.min(y + WALL_Y - 300, most) : y);
+  const place = (t) => stop((jumps ? Math.ceil(t) : t) * SPEED, WALL_Y + past);
   const deps = {
     waitTics: async () => {}, exec: async (_c, text) => { sent.push(text); },
     takeShown: async () => ({ lost: 0, frames: Array.from({ length: READS * 4 }, (_, i) =>
       ({ t: i / 4, ...row(place(i / 4 - 2)) })) }),
     readEachTic: async (_c, tics) => Array.from({ length: tics }, (_, i) =>
-      ({ tic: i, ms: i * TIC_MS, replies: [{ actors: [row(i * SPEED)] }] })),
+      ({ tic: i, ms: i * TIC_MS, replies: [{ actors: [row(stop(i * SPEED, WALL_Y))] }] })),
   };
   const set = { server: { c: "server" }, clients: [{ role: "player", player: 0 },
     { role: "observer", player: 1, c: "observer" }] };
@@ -69,7 +92,9 @@ test("a player slid over each tic passes, running and falling", async () => {
   const { line, failed, sent } = await scripted();
   assert.equal(failed, 0, line);
   assert.match(line, /; running the screen's steps ran 0[/]138 uneven, 0 still, .*; falling the/);
-  assert.deepEqual(sent, [`puke ${RUN_SCRIPT}`, `puke ${DROP_SCRIPT}`]);
+  assert.deepEqual(sent, [RUN_SCRIPT, DROP_SCRIPT, WALL_SCRIPT].map((n) => `puke ${n}`));
+  assert.match(line, /; at the wall 0.00 units past where the server can have them at most$/);
+  assert.match((await scripted({ past: 24 })).line, /^FAIL x: at the wall, \d+ of 140 frames drew/);
 });
 
 test("a player drawn at each step's end at once fails both", async () => {

@@ -13,6 +13,25 @@
 
 namespace zx { namespace netsnapshot {
 
+static unsigned int shown_Slot(int tic)
+{
+	return (unsigned int)tic % (unsigned int)SNAP_SHOWN_TOLDS;
+}
+
+void ComputeShownTold(SnapShownTolds& t, const SnapShownTold& told)
+{
+	t.at[shown_Slot(told.tic)] = told;
+}
+
+void ComputeShownFill(const SnapShownTolds& t, int playedTic, SnapShownFrame& frame)
+{
+	const SnapShownTold& told = t.at[shown_Slot(playedTic)];
+	const bool bKept = (told.tic == playedTic) && (told.waits >= 0);
+	frame.waits = bKept ? told.waits : -1;
+	for (int a = 0; a < 3; ++a)
+		frame.newest[a] = bKept ? told.at[a] : fixed_t(0);
+}
+
 void ComputeShownNote(SnapShownLog& log, int player, const SnapShownFrame& frame)
 {
 	if (player != log.player)

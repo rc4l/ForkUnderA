@@ -88,6 +88,11 @@ TEST(SnapshotWatchPlay, NothingHeldShowsNothing)
 	EXPECT_FALSE(p.bHave);
 	EXPECT_FALSE(w.bMoved);
 	EXPECT_FALSE(ComputeWatchShown(w, out));
+	EXPECT_FALSE(ComputeWatchNewest(w, out));
+	ComputeWatchNote(w, wp_Record(7), 6);
+	ComputeWatchNote(w, wp_Record(8), 7);
+	ASSERT_TRUE(ComputeWatchNewest(w, out));
+	EXPECT_EQ(8, out.tic) << "not shown yet";
 }
 
 TEST(SnapshotWatchPlay, AFirstRecordIsShownAtOnce)

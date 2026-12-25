@@ -1,12 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { PCD } from "../src/acs.mjs";
 import { readWad, readPk3 } from "../src/udmf.mjs";
 import { buildNetSyncWad, serverChanged, AFTER as SYNC_AFTER, CONFIGS as SYNC_CONFIGS } from "../scenarios/netsync.mjs";
 import { buildUnlaggedHitWad, shotOffsets, judgeUnlagged, strafeAt, threadedTics, machineFaults,
   drawnLine, scriptsFor, OFFSET_BAR, ROOM, SHOOTER_X, TARGET_X, SECOND_X, STEP, STEPS, EVERY,
   TARGET, SECOND, JITTER_MS, STRAFE_AIMS, HOP, HOP_EVERY, LINE_Y, judgeBody, sidesAt, spyPresses,
   watchFaults, fastFaults, FAST, LEG,
-  CONFIGS as HIT_CONFIGS } from "../scenarios/unlaggedhit.mjs";
+  TURNS, WALL_FROM, WALL_RUNS, wallFaults, CONFIGS as HIT_CONFIGS }
+  from "../scenarios/unlaggedhit.mjs";
 import { buildNetBroadcastWad, judgeBroadcast } from "../scenarios/netbroadcast.mjs";
 import { buildWadDownloadWad, judgeDownloads, CONFIGS as DL_CONFIGS } from "../scenarios/waddownload.mjs";
 
@@ -35,9 +37,11 @@ test("the netgame scenarios' maps build with the scripts that change them", () =
     ["snap3strafe144threaded", 3, true], ["snap3serveroff", 3, false],
     ["snap3clientoff", 3, false], ["snap3jumped", 3, false], ["legacywatching", 0, false],
     ["snap3watching", 3, false], ["snap3watchingthreaded", 3, true], ["legacyfast", 0, false],
-    ["snap3fast", 3, false], ["snap3fastthreaded", 3, true]]);
+    ["snap3fast", 3, false], ["snap3fastthreaded", 3, true], ["legacywall", 0, false],
+    ["snap3wall", 3, false], ["legacyturns", 0, false], ["snap3turns", 3, false]]);
   assert.deepEqual(HIT_CONFIGS.filter((c) => c.reported).map((c) => c.name),
-    ["legacyjitter", "legacystrafe60", "legacywatching", "legacyfast"]);
+    ["legacyjitter", "legacystrafe60", "legacywatching", "legacyfast", "legacywall",
+      "legacyturns"]);
   assert.ok(HIT_CONFIGS.every((c) => !!c.watches === c.name.includes("watching")
     && (!c.watches || c.jitter)));
   assert.deepEqual(HIT_CONFIGS.filter((c) => c.body).map((c) =>
@@ -276,6 +280,28 @@ test("unlaggedhit's fast target passes the old limit, between the shooter and th
   assert.deepEqual(fastFaults([...shots(FAST), { back: 0, present: 0 }]), []);
   assert.match(fastFaults(shots(16.7))[0], /ran at 16.7 units a tic, not past 32, so their slide/);
   assert.match(fastFaults([])[0], /ran at NaN units/);
+});
+
+test("unlaggedhit runs its target into the wall partway through a step, and back each time", () => {
+  const [[toward, there], [away, back]] = WALL_RUNS;
+  const room = WALL_FROM - 16;
+  assert.ok(toward * there > -away * back, "it reaches the wall again each time");
+  assert.ok((-away * back) % toward !== 0 && room % toward !== 0, "and not at a step's end");
+  assert.ok(14 % (there + back) !== 0 && ROOM[0] - WALL_FROM + away * back > TARGET_X);
+  const code = scriptsFor()[4].code(10);
+  assert.equal(code.filter((w) => w === toward * 65536).length, there);
+  assert.equal(code.filter((w) => w === away * 65536).length, back);
+  assert.equal(code[(code.at(-2) - 8) / 4 - 11], PCD.DROP, "loops past the place it starts from");
+  const at = (px) => [{ players: [{ p: 1, px }, { p: 2, px: 9999 }] }, {}];
+  assert.deepEqual(wallFaults(at(ROOM[0] - 16.5), 1), []);
+  assert.match(wallFaults(at(1540), 1)[0], /came to 1540.0 at most .* so it tested nothing/);
+});
+
+test("unlaggedhit's turning target ends each round where it began", () => {
+  const sum = (k) => TURNS.reduce((n, t) => n + t[k] * t[2], 0);
+  assert.deepEqual([sum(0), sum(1)], [0, 0]);
+  assert.ok(14 % TURNS.reduce((n, t) => n + t[2], 0) !== 0);
+  assert.equal(scriptsFor()[5].code(10).at(-2), 8 + 4 * 10);
 });
 
 test("unlaggedhit's movers stay in the room and on the line, and its steps are one series", () => {

@@ -101,6 +101,9 @@ void ComputeWatchMoved(SnapWatch& w);
 // false for none, or while a command's move stands.
 bool ComputeWatchShown(const SnapWatch& w, SnapWatchRecord& out);
 
+// [Kaori-Chani] The player's newest record, shown yet or not; false for none.
+bool ComputeWatchNewest(const SnapWatch& w, SnapWatchRecord& out);
+
 // [Kaori-Chani] The height to draw them at, `floorZ` this client's floor under them now, which
 // carries one who stands unless it dropped too fast to in the `tics` since their record.
 fixed_t ComputeWatchHeight(const SnapWatchRecord& r, fixed_t floorZ, int tics);

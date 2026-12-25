@@ -1530,7 +1530,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 	else if ( cmd == "player.shown" )
 	{
 		// [Kaori-Chani] The frames that drew a player (args.player, else the console player) since
-		// this was last asked of them, which starts them being kept, and where each showed them.
+		// this was last asked of them, which starts them being kept: where each showed them, and
+		// their newest snapshot's place and the tics waiting as its tic was played.
 		long who = consoleplayer;
 		GetInt( args, "player", who );
 		if ( !InLevel() || who < 0 || who >= MAXPLAYERS || !playeringame[who] )
@@ -1546,8 +1547,10 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			const zx::netsnapshot::SnapShownFrame &f = frames[i];
 			const double at[3] = { FIXED2DBL( f.at[0] ), FIXED2DBL( f.at[1] ),
 				FIXED2DBL( f.at[2] ) };
-			body += ( i ? "," : "" )
-				+ zx::mcp::ComputeShownFrameJson( f.tic + FIXED2DBL( f.frac ), at );
+			const double newest[3] = { FIXED2DBL( f.newest[0] ), FIXED2DBL( f.newest[1] ),
+				FIXED2DBL( f.newest[2] ) };
+			body += ( i ? "," : "" ) + zx::mcp::ComputeShownFrameJson(
+				f.tic + FIXED2DBL( f.frac ), at, f.waits, newest );
 		}
 		SendOk( id, body + "]}" );
 	}

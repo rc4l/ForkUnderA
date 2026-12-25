@@ -825,6 +825,7 @@ static struct GhostPlayed
 	bool			bTold;		// a view waits for the snapshot sent after it
 	SnapWatchView	told;
 } g_played = { SnapPlay(), {}, false, 0, 0, -1 };
+static bool ghost_IsPlayed(int pl);
 static int * g_slideTic = NULL;		// the game tic each mirror last moved for, for the slide
 static int g_slideFrameTic = -1;	// the game tic the slides were last ended for
 // [Kaori-Chani] Whether the last tic start had a trusted clock model, for the jumplog's line.
@@ -2740,6 +2741,7 @@ struct GhostFrameShown
 static GhostFrameShown g_frameShown, g_commandShown;
 // [Kaori-Chani] The frames kept for the bridge, whose reads run on the drawing thread as notes do.
 static SnapShownLog g_shownLog;
+static SnapShownTolds g_shownTold[MAXPLAYERS];
 static fixed_t g_commandBack = 0;
 
 // [Doruk-Aksoy] Destroys every mirror and what each one's life kept, leaving what the server told this client, so GhostFrame's next run makes each again from it.
@@ -3322,8 +3324,28 @@ void zx::netsnapshot::NoteShownPlayer(int player, const fixed_t at[3])
 	g_frameShown.bHave[player] = true;
 	for (int a = 0; a < 3; ++a)
 		g_frameShown.at[player][a] = at[a];
-	const SnapShownFrame frame = { g_frameShown.tic, g_frameShown.frac, { at[0], at[1], at[2] } };
+	SnapShownFrame frame = { g_frameShown.tic, g_frameShown.frac, { at[0], at[1], at[2] }, -1 };
+	ComputeShownFill(g_shownTold[player], frame.tic - 1, frame);
 	ComputeShownNote(g_shownLog, player, frame);
+}
+
+// [Kaori-Chani] Where the newest snapshot has each played player as this tic is played, for the
+// frames that draw it.
+static void ghost_KeepShownTold()
+{
+	for (int pl = 0; pl < MAXPLAYERS; ++pl)
+	{
+		SnapShownTold told;
+		SnapWatchRecord r;
+		told.tic = gametic;
+		if (ghost_IsPlayed(pl) && ComputeWatchNewest(g_played.at[pl], r))
+		{
+			told.waits = MAX(r.tic - g_played.at[pl].shown, 0);
+			for (int a = 0; a < 3; ++a)
+				told.at[a] = r.at[a];
+		}
+		ComputeShownTold(g_shownTold[pl], told);
+	}
 }
 
 unsigned int zx::netsnapshot::TakeShownFrames(int player, std::vector<SnapShownFrame>& out)
@@ -5810,6 +5832,7 @@ void zx::netsnapshot::PlayTic(bool bBuffers)
 	ComputePlayTic(g_played.play, gametic, TICRATE);
 	for (int pl = 0; pl < MAXPLAYERS; ++pl)
 		ComputeWatchStep(g_played.at[pl], g_played.play);
+	ghost_KeepShownTold();
 }
 
 bool zx::netsnapshot::TakeWatchedView(const player_t *player, const SnapWatchView &view)

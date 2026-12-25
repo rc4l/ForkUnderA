@@ -5,14 +5,18 @@
 //
 // usage:  node scenarios/netpawnfollow.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, callFunc, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
+import { AcsScript, acsScripts, callFunc, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { result, repliesEachTic } from "../src/netacs.mjs";
-import { atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { atLevel3, LEGACY_SERVER_CVARS, readEngineLog, SNAP_SERVER_CVARS }
+  from "../src/netplay.mjs";
 
 export const PLAYER_TID = 41, GET_VIEW_HEIGHT = 14, VIEW_SCRIPT = 2, TAG = "ZXVIEW ";
+// [Kaori-Chani] The script that logs where it reads the player each tic, its tag, and its tics,
+// past a run's reads.
+export const SEE_SCRIPT = 3, SEE_TAG = "ZXSEE ", SEE_TICS = 70;
 // [Kaori-Chani] DoomPlayer's own height and view height, which crouching scales alike.
 export const HEIGHT = 56, VIEW_HEIGHT = 41;
 export const LENGTH = 4096;
@@ -43,6 +47,13 @@ export const nameByNumber = (first) => [PCD.PUSHNUMBER, 0, PCD.PLAYERNUMBER, PCD
 export const numberFaults = (player) => (player.player === 0 ? []
   : [invalid(`the player is number ${player.player}, not the 0 the scripts name`)]);
 
+// [Kaori-Chani] "ZXSEE <level time> <y>" each tic for SEE_TICS, the strings the map's own.
+export const seeCode = (start) => new AcsScript().label("tic").emit(PCD.BEGINPRINT,
+  PCD.PUSHNUMBER, 1, PCD.PRINTSTRING, PCD.TIMER, PCD.PRINTNUMBER, PCD.PUSHNUMBER, 2,
+  PCD.PRINTSTRING, PCD.PUSHNUMBER, PLAYER_TID, PCD.GETACTORY, PCD.PRINTNUMBER, PCD.ENDLOG,
+  PCD.DELAYDIRECT, 1, PCD.INCSCRIPTVAR, 0, PCD.PUSHSCRIPTVAR, 0, PCD.PUSHNUMBER, SEE_TICS, PCD.LT)
+  .jump(PCD.IFGOTO, "tic").emit(PCD.TERMINATE).words(start);
+
 export function buildPawnFollowPk3() {
   const m = new UdmfMap();
   m.room(0, 0, 512, LENGTH, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
@@ -50,16 +61,19 @@ export function buildPawnFollowPk3() {
   m.thing({ x: 192, y: 64, angle: 90, type: 1 });
   m.thing({ x: 320, y: 64, angle: 90, type: 2 });
   // [Kaori-Chani] Script 1 names each player by their number, the observer being one, and 2, on
-  // the client that pukes it, logs the view height it reads by player 0's name.
+  // the client that pukes it, logs the view height it reads by player 0's name; 3 their place.
   const scripts = [
     { number: 1, type: SCRIPT.ENTER,
       code: nameByNumber(PLAYER_TID) },
     { number: VIEW_SCRIPT, type: SCRIPT.CLOSED, flags: SCRIPTF.CLIENTSIDE | SCRIPTF.NET,
       code: [PCD.BEGINPRINT, PCD.PUSHNUMBER, 0, PCD.PRINTSTRING,
         ...callFunc(GET_VIEW_HEIGHT, [PLAYER_TID]), PCD.PRINTNUMBER, PCD.ENDLOG, PCD.TERMINATE] },
+    { number: SEE_SCRIPT, type: SCRIPT.CLOSED, flags: SCRIPTF.CLIENTSIDE | SCRIPTF.NET,
+      code: seeCode },
   ];
   return pk3([{ name: "maps/MAP01.wad",
-    data: wad(mapLumps("MAP01", m, { behavior: acsScripts(scripts, [TAG]) })) }]);
+    data: wad(mapLumps("MAP01", m,
+      { behavior: acsScripts(scripts, [TAG, SEE_TAG, " "]) })) }]);
 }
 
 // [Kaori-Chani] The view height a puke logged, or null.
@@ -68,14 +82,15 @@ export function viewOf(text) {
   return m ? fixed(Number(m[1])) : null;
 }
 
-// [Kaori-Chani] The player's own actor on each tic read, never its mirror, with whether one stood
-// and when the tic first answered.
+// [Kaori-Chani] The player's own actor on each tic read, never its mirror, with whether one stood,
+// when the tic first answered and the level time it left.
 export function pawnsOf(reads, player) {
-  return reads.flatMap(({ tic, ms, replies: [reply] }) => {
+  return reads.flatMap(({ tic, ms, replies: [reply, state] }) => {
     const mine = (reply?.actors || []).filter((r) => r.player === player);
     const pawn = mine.find((r) => !r.mirror);
-    return pawn ? [{ tic, ms, x: pawn.x, y: pawn.y, px: pawn.px, py: pawn.py, hgt: pawn.hgt,
-      v: [pawn.vx, pawn.vy, pawn.vz], mirror: mine.some((r) => r.mirror) }] : [];
+    return pawn ? [{ tic, ms, time: state?.leveltime, x: pawn.x, y: pawn.y, px: pawn.px,
+      py: pawn.py, hgt: pawn.hgt, v: [pawn.vx, pawn.vy, pawn.vz],
+      mirror: mine.some((r) => r.mirror) }] : [];
   });
 }
 
@@ -126,11 +141,31 @@ export function ticOfPlace(server, y) {
   return a.tic + (b.tic - a.tic) * (y - a.y) / (b.y - a.y);
 }
 
+// [Kaori-Chani] The tics behind the newest snapshot a run's frames drew at a tic's middle, and
+// those waiting, neither moved by when in the client's tic packets come; null with none.
+export function lateFigures(frames, usual) {
+  const told = frames.filter((f) => f.waits >= 0);
+  if (!told.length || !(usual > 0)) return null;
+  const mean = (of) => told.reduce((sum, f) => sum + of(f), 0) / told.length;
+  return { late: mean((f) => (f.ny - f.y) / usual + (f.t - Math.floor(f.t)) - 0.5),
+    waits: mean((f) => f.waits) };
+}
+
+// [Kaori-Chani] How far short of where a tic left the player's actor a script read it, at the
+// median, the script's level time being one less than the tic's; null for no tic with both.
+export function seenOff(text, pawns) {
+  const seen = new Map([...String(text).matchAll(new RegExp(`${SEE_TAG}(\\d+) (-?\\d+)`, "g"))]
+    .map((m) => [Number(m[1]), fixed(Number(m[2]))]));
+  const off = pawns.filter((p) => seen.has(p.time - 1)).map((p) => p.y - seen.get(p.time - 1));
+  return off.length ? median(off) : null;
+}
+
 // [Kaori-Chani] A run as the frames that drew it showed it: its steps a quarter tic, those off the
 // server's `usual` one or hardly moving, the frames that went back, and the tics behind the server.
 export function drawnFigures(frames, server, observer) {
   const usual = stepOf(server), ahead = ticsAhead(server, observer);
-  const f = { frames: frames.length, steps: 0, uneven: 0, still: 0, back: 0, behind: null };
+  const f = { frames: frames.length, steps: 0, uneven: 0, still: 0, back: 0, behind: null,
+    told: lateFigures(frames, usual) };
   // [Kaori-Chani] A frame no later than the one before it has no place of its own in time.
   const rows = [];
   for (const [i, r] of frames.entries()) {
@@ -163,11 +198,13 @@ export function drawnFaults(f, most = MAX_UNEVEN) {
     ? [`running, ${f.uneven} of ${f.steps} steps on the screen are uneven`] : [];
 }
 
+const toldText = (told) => (told ? `${told.late.toFixed(2)} behind the newest snapshot with `
+  + `${told.waits.toFixed(2)} waiting, ` : "");
 export const drawnText = (f) => (f.steps === 0
   ? `the screen's steps went unread, ${f.frames} frames`
   : `the screen's steps ran ${f.uneven}/${f.steps} uneven, ${f.still} still, ${f.back} back, `
-    + `${f.behind === null ? "?" : f.behind.toFixed(2)} tics behind the server, over ${f.frames} `
-    + "frames");
+    + `${f.behind === null ? "?" : f.behind.toFixed(2)} tics behind the server, `
+    + `${toldText(f.told)}over ${f.frames} frames`);
 
 // [Kaori-Chani] A run's faults, and the server's usual speed: the pawn's speed there, and the
 // steps it was drawn by where a watcher sees them.
@@ -226,14 +263,15 @@ export const stepText = (f) => `${f.uneven}/${f.steps} uneven, ${f.back} back, $
 
 export async function judgeNetplay(set, label, { config }, deps = {}) {
   const { exec = cap.exec, waitTics = cap.waitTics, readEachTic = repliesEachTic,
-    takeShown = (c, who) => c.rpc("player.shown", { player: who }) } = deps;
+    takeShown = (c, who) => c.rpc("player.shown", { player: who }),
+    readLog = (m) => readEngineLog(m.inst) } = deps;
   const sc = set.server.c;
   const player = set.clients.find((m) => m.role === "player");
   const observer = set.clients.find((m) => m.role === "observer");
   const level3 = atLevel3(config), most = config.mostUneven ?? MAX_UNEVEN;
   const faults = numberFaults(player), lines = [];
   const read = async (tics) => (await Promise.all([sc, observer.c].map((c) =>
-    readEachTic(c, tics, [["world.actors", { players: true, mirrors: true }]]))))
+    readEachTic(c, tics, [["world.actors", { players: true, mirrors: true }], ["sim.tic", {}]]))))
     .map((reads) => pawnsOf(reads, player.player));
   const key = (name) => exec(player.c, name, { quietMs: 60 });
   const viewHeight = async () => viewOf(await exec(observer.c, `puke ${VIEW_SCRIPT}`));
@@ -247,6 +285,8 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
     }
     await key("+forward");
     await waitTics(sc, LEAD_TICS);
+    const logFrom = readLog(observer).length;
+    await exec(observer.c, `puke ${SEE_SCRIPT}`, { quietMs: 40 });
     // [Kaori-Chani] The first take starts the frames being kept, the second has the run's.
     await takeShown(observer.c, player.player);
     const run = await read(RUN_READS);
@@ -266,6 +306,9 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
     lines.push(`${watched ? "watched" : "not watched"} `
       + drawnText(drawn)
       + (shown.lost ? `, ${shown.lost} more not kept` : ""));
+    const off = seenOff(readLog(observer).slice(logFrom), run[1]);
+    lines.push(`${watched ? "watched" : "not watched"} a script read the pawn `
+      + (off === null ? "on no tic" : `${off.toFixed(2)} units behind where its tic left it`));
     for (const [name, keys, scale] of [["crouched", "+crouch", 0.5], ["standing", "-crouch", 1]]) {
       await key(keys);
       await waitTics(sc, LEAD_TICS);

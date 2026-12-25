@@ -100,7 +100,10 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   `nofloor` bits, which a `SkyPicker` with no viewpoint sets (`ComputeSectorSkyboxJson`).
   `player.shown {player}` lists the frames that drew a player since it was last asked of them, which
   starts them being kept: each one's client tic with its fraction and the place it showed them at
-  (`ComputeShownFrameJson`), and `lost`, the frames past the 4096 kept. A level-3 mirror is moved
+  (`ComputeShownFrameJson`), and `lost`, the frames past the 4096 kept. For a player whose records
+  are played it adds how many tics of theirs waited as that tic was played (`waits`) and where the
+  newest had them (`nx`, `ny`, `nz`), so a frame's delay behind the news a client has is told
+  without either machine's clock. A level-3 mirror is moved
   by a frame's pose, so `world.actors`, read between frames, can't tell what the screen had.
 - **Netgames**: `net.state` is this instance's side of a netgame: its role, a client's connection, the
   server tic it last heard of and its ping, and a server's clients with each one's ping and the last

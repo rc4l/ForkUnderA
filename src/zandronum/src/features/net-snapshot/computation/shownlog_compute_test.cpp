@@ -69,3 +69,33 @@ TEST(ShownLog, CountsTheFramesPastItsRoomTillTheyAreTaken)
 	EXPECT_EQ(0, out[0].tic);
 	EXPECT_EQ(0u, ComputeShownTake(log, 0, out));
 }
+
+TEST(ShownLog, AFrameTellsTheNewestPlaceOfTheTicItDrew)
+{
+	SnapShownTolds t;
+	SnapShownFrame f = sl_Frame(12);
+	f.waits = 9;
+	f.newest[0] = FRACUNIT;
+	ComputeShownFill(t, 11, f);
+	EXPECT_EQ(-1, f.waits) << "nothing kept";
+	EXPECT_EQ(0, f.newest[0].Raw());
+	for (int tic = 10; tic <= 12; ++tic)
+	{
+		SnapShownTold told;
+		told.tic = tic;
+		told.waits = tic - 10;
+		for (int a = 0; a < 3; ++a)
+			told.at[a] = fixed_t::FromRaw(tic * 100 + a);
+		ComputeShownTold(t, told);
+	}
+	ComputeShownFill(t, 11, f);
+	EXPECT_EQ(1, f.waits) << "not the tic the game thread played since";
+	EXPECT_EQ(1102, f.newest[2].Raw());
+	SnapShownTold none;
+	none.tic = 13;
+	ComputeShownTold(t, none);
+	ComputeShownFill(t, 13, f);
+	EXPECT_EQ(-1, f.waits) << "one whose records aren't played";
+	ComputeShownFill(t, 9, f);
+	EXPECT_EQ(-1, f.waits) << "a tic whose slot is another's";
+}

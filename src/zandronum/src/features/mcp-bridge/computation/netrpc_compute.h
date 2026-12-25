@@ -262,8 +262,10 @@ struct PSpriteLayerRow
 };
 
 // [Kaori-Chani] A frame's player.shown row: the client tic it was drawn at, with its fraction, and
-// where it showed the player, all to a thousandth.
-std::string ComputeShownFrameJson(double tic, const double at[3]);
+// where it showed the player, to a thousandth; and unless `waits` is negative, that and the
+// player's newest snapshot's place.
+std::string ComputeShownFrameJson(double tic, const double at[3], int waits,
+	const double newest[3]);
 
 // [Doruk-Aksoy] A layer's player.layers row, its fractions to a thousandth.
 std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row);

@@ -30,6 +30,9 @@ static const int SNAP_DRAWN_BACK = 8;
 static const int SNAP_DRAWN_STEPS = 16;
 // [Kaori-Chani] The most steps back the byte tells, its 0 telling nothing.
 static const int SNAP_DRAWN_MOST = 254;
+// [Kaori-Chani] How far past the tic a command answers those steps are counted from, as a player
+// may be drawn up to a tic on from the newest snapshot.
+static const int SNAP_DRAWN_AHEAD = SNAP_DRAWN_STEPS;
 
 // [Kaori-Chani] Where a player stood at a snapshot, as the wire rounds it, and whether a teleport
 // brought them there.
@@ -93,11 +96,11 @@ struct SnapDrawnFit
 bool ComputeDrawnFit(const SnapDrawnEntry* e, unsigned int count, SnapDrawnFit& out);
 
 // [Kaori-Chani] The move command's byte, for a client that answers snapshot `echoTic`: one more
-// than the sixteenths back from it to the tic its players were drawn on, SNAP_DRAWN_MOST at most
-// and none for one drawn past it. It is never 0, which tells nothing.
+// than the sixteenths back from the tic after it to the one its players were drawn on,
+// SNAP_DRAWN_MOST at most and none for one drawn past that. It is never 0, which tells nothing.
 BYTE ComputeDrawnByte(int echoTic, double drawnTic);
 
-// [Kaori-Chani] The sixteenths back a byte tells.
+// [Kaori-Chani] The sixteenths back from the echo a byte tells, negative for one drawn past it.
 int ComputeDrawnBehind(BYTE told);
 
 // [Kaori-Chani] Whether a server takes a command's byte: its echo is the one the client now stands

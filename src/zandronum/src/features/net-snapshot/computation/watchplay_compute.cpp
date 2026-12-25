@@ -159,6 +159,13 @@ bool ComputeWatchShown(const SnapWatch& w, SnapWatchRecord& out)
 	return true;
 }
 
+bool ComputeWatchNewest(const SnapWatch& w, SnapWatchRecord& out)
+{
+	if (w.bHave)
+		out = w.at[watch_Slot(w.newest)];
+	return w.bHave;
+}
+
 fixed_t ComputeWatchHeight(const SnapWatchRecord& r, fixed_t floorZ, int tics)
 {
 	const bool bCarries = r.bStands

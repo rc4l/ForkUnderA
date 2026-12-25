@@ -7,8 +7,9 @@ import { CONFIGS, HEIGHT, VIEW_HEIGHT, RUN_READS, STOP_READS, REST_READS, TAG, J
   MILD_JITTER_MS, buildPawnFollowPk3, viewOf, pawnsOf, median, stepOf, stepFigures, runFaults,
   stopFaults,
   poseFaults, stepText, judgeNetplay, nameByNumber, numberFaults,
-  PLAYER_TID, SAMPLES_A_TIC, TIC_MS, placeAt, ticsAhead, ticOfPlace, drawnFigures,
-  drawnFaults, drawnText, MAX_JITTERED } from "../scenarios/netpawnfollow.mjs";
+  PLAYER_TID, VIEW_SCRIPT, SAMPLES_A_TIC, TIC_MS, placeAt, ticsAhead, ticOfPlace, drawnFigures,
+  drawnFaults, drawnText, MAX_JITTERED, SEE_TAG, SEE_TICS, lateFigures, seeCode,
+  seenOff } from "../scenarios/netpawnfollow.mjs";
 
 const run = (n, speed, { step = speed, v = speed } = {}) => Array.from({ length: n }, (_, i) =>
   ({ tic: 10 + i, ms: i * TIC_MS, x: 0, y: i * step, px: 0, py: Math.max(0, i - 1) * step,
@@ -33,10 +34,10 @@ test("each player has a name of their own, the judged one the first", () => {
 test("the pawn is read, never its mirror", () => {
   const pawn = { player: 0, x: 1, y: 2, px: 0, py: 1, vx: 3, vy: 4, vz: 5, hgt: 56 };
   const mirror = { player: 0, mirror: 1, y: 6 };
-  const reads = [{ tic: 7, ms: 3, replies: [{ actors: [mirror, pawn, { player: 1 }] }] },
-    { tic: 8, replies: [{ actors: [pawn] }] }, { tic: 9, replies: [null] }];
+  const reads = [{ tic: 7, ms: 3, replies: [{ actors: [mirror, pawn, { player: 1 }] },
+    { leveltime: 90 }] }, { tic: 8, replies: [{ actors: [pawn] }] }, { tic: 9, replies: [null] }];
   const [a, b, ...rest] = pawnsOf(reads, 0);
-  assert.deepEqual(a, { tic: 7, ms: 3, x: 1, y: 2, px: 0, py: 1, hgt: 56, v: [3, 4, 5],
+  assert.deepEqual(a, { tic: 7, ms: 3, time: 90, x: 1, y: 2, px: 0, py: 1, hgt: 56, v: [3, 4, 5],
     mirror: true });
   assert.equal(b.mirror, false);
   assert.equal(rest.length, 0);
@@ -76,7 +77,7 @@ test("the screen's figures are the same at any frame rate", () => {
   for (const rate of [1, 3, 20]) {
     const f = drawnFigures(frames(20, rate, 2.5), s, ahead(s));
     assert.deepEqual({ ...f, behind: f.behind.toFixed(2) }, { frames: 20 * rate + 1,
-      steps: 20 * SAMPLES_A_TIC - 1, uneven: 0, still: 0, back: 0, behind: "2.50" });
+      steps: 20 * SAMPLES_A_TIC - 1, uneven: 0, still: 0, back: 0, behind: "2.50", told: null });
   }
 });
 
@@ -100,10 +101,42 @@ test("a stand, the hop after it and a frame that goes back are counted", () => {
 test("a screen that drew nothing, or nowhere the server was read, says so", () => {
   const s = run(RUN_READS, 8);
   const none = drawnFigures([], s, ahead(s));
-  assert.deepEqual(none, { frames: 0, steps: 0, uneven: 0, still: 0, back: 0, behind: null });
+  assert.deepEqual(none, { frames: 0, steps: 0, uneven: 0, still: 0, back: 0, behind: null,
+    told: null });
   assert.equal(drawnText(none), "the screen's steps went unread, 0 frames");
   assert.deepEqual(drawnFaults(none), bad("the screen's steps went unread, 0 frames"));
   assert.match(drawnText(drawnFigures(frames(5, 2, 90), s, ahead(s))), /, [?] tics behind/);
+});
+
+// [Kaori-Chani] A record at 8 a tic slid into over the tic it is played on, one waiting: half a tic
+// and one behind at its middle, and half a tic less than the one where drawn a tic on.
+test("a run's delay behind the newest snapshot is the same at any frame rate", () => {
+  const at = (rate, on) => Array.from({ length: 20 * rate }, (_, i) => ({ t: 50 + (i + 0.5) / rate,
+    y: 8 * ((i + 0.5) / rate + on), ny: 8 * (Math.floor(i / rate) + 2), waits: 1 }));
+  for (const rate of [1, 4]) {
+    for (const [on, late] of [[0, 1.5], [1, 0.5]]) {
+      const f = lateFigures([...at(rate, on), { t: 80, y: 0 }], 8);
+      assert.ok(Math.abs(f.late - late) < 1e-9 && f.waits === 1, `${rate} ${on} ${f.late}`);
+    }
+  }
+  assert.equal(lateFigures([{ t: 1, y: 2 }], 8), null, "one whose records aren't played");
+  assert.equal(lateFigures(at(1, 0), 0), null);
+  const s = run(RUN_READS, 8);
+  assert.match(drawnText(drawnFigures(at(4, 0), s, ahead(s))),
+    /tics behind the server, 1\.50 behind the newest snapshot with 1\.00 waiting, over 80 frames$/);
+});
+
+test("a script's read is held to where its own tic left the player", () => {
+  const code = seeCode(7);
+  assert.ok(code.every(Number.isInteger) && code.includes(SEE_TICS) && code.includes(PLAYER_TID));
+  assert.deepEqual(code.slice(-3), [PCD.IFGOTO, 8 + 4 * 7, PCD.TERMINATE]);
+  assert.ok(SEE_TICS > RUN_READS);
+  const pawns = run(6, 8).map((p, i) => ({ ...p, time: 101 + i }));
+  const log = (late) => pawns.map((p, i) =>
+    `${SEE_TAG}${100 + i} ${(p.y - late) * 65536}\n`).join("");
+  assert.equal(seenOff(log(0), pawns), 0);
+  assert.equal(seenOff(log(8), pawns), 8);
+  assert.equal(seenOff("nothing", pawns), null);
 });
 
 test("a run's speed is the server's, near enough, and its steps even", () => {
@@ -162,8 +195,9 @@ function scripted({ follows = true, spies = true, rough = false, lost = 0,
       if (text === "spynext") st.watched = spies;
       if (/^[+-]/.test(text)) st[text.slice(1)] = text[0] === "+";
       const share = follows && st.crouch ? 0.5 : 1;
-      return text.startsWith("puke") ? `${TAG}${VIEW_HEIGHT * share * 65536}\n` : "";
+      return text === `puke ${VIEW_SCRIPT}` ? `${TAG}${VIEW_HEIGHT * share * 65536}\n` : "";
     },
+    readLog: () => "",
     takeShown: async () => ({ lost,
       frames: frames(20, 2, 2).map((f) => ({ ...f, t: f.t - 100 })) }),
     readEachTic: async (c, tics) => run(tics, st.forward ? 8 : 0).map((p) => {
@@ -188,8 +222,10 @@ test("a pawn that follows passes, and its steps are reported", async () => {
   assert.match(r.line, /^PASS x: .*; not watched the pawn's steps ran 0\/39 uneven, 0 back/);
   const drawn = "the screen's steps ran 0/79 uneven, 0 still, 0 back, 2.00 tics behind the server, "
     + "over 41 frames";
-  assert.ok(r.line.includes(`; not watched ${drawn}; `) && r.line.endsWith(`; watched ${drawn}`));
-  assert.ok((await scripted({ lost: 3 })).line.endsWith("frames, 3 more not kept"));
+  const read = "a script read the pawn on no tic";
+  assert.ok(r.line.includes(`; not watched ${drawn}; not watched ${read}; `)
+    && r.line.endsWith(`; watched ${drawn}; watched ${read}`));
+  assert.match((await scripted({ lost: 3 })).line, /frames, 3 more not kept; watched a script/);
   assert.equal(STOP_READS > REST_READS, true);
 });
 

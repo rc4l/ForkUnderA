@@ -1,7 +1,7 @@
 // [Kaori-Chani] A player a script runs at 40 units a tic, then drops from high enough to fall
 // faster still, as an observer's screen shows them: exit 0 when their steps are spread over each
 // tic's frames, as legacy draws them, as at level 3 a step past 32 units was drawn at once, 35 a
-// second.
+// second. And run into the far wall and back, they must never be drawn in it.
 //
 // usage:  node scenarios/netfastplayer.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -27,15 +27,25 @@ export const STAGES = [
   { name: "falling", script: DROP_SCRIPT, lead: 40, along: (p) => -p.z },
 ];
 
+// [Kaori-Chani] The stage at the wall: how far short of it they start, [units a tic, tics] each
+// way and the rounds, and how far past where the server can have them a frame may have them.
+export const WALL_SCRIPT = 4, WALL_FROM = 160, WALL_RUNS = [[SPEED, 6], [-SPEED, 5]];
+export const WALL_ROUNDS = 8, WALL_LEAD = 6, WALL_SLACK = 1.5, WALL_Y = LENGTH - 16;
+
 const num = (v) => [PCD.PUSHNUMBER, v];
 
 // [Kaori-Chani] SetActorVelocity(player, 0, SPEED, 0, false, false) each tic for RUN_TICS; and
 // SetActorPosition(player, X, FALL_Y, DROP_Z, false).
-export const runCode = () => [...Array.from({ length: RUN_TICS }, () => [
-  ...callFunc(ACSF.SetActorVelocity, [PLAYER_TID, 0, SPEED * 65536, 0, 0, 0]), PCD.DROP,
-  PCD.DELAYDIRECT, 1]).flat(), PCD.TERMINATE];
-export const dropCode = () => [...num(PLAYER_TID), ...num(X * 65536), ...num(FALL_Y * 65536),
-  ...num(DROP_Z * 65536), ...num(0), PCD.SETACTORPOSITION, PCD.DROP, PCD.TERMINATE];
+const speedFor = (speed, tics) => Array.from({ length: tics }, () => [
+  ...callFunc(ACSF.SetActorVelocity, [PLAYER_TID, 0, speed * 65536, 0, 0, 0]), PCD.DROP,
+  PCD.DELAYDIRECT, 1]).flat();
+const putAt = (y, z) => [...num(PLAYER_TID), ...num(X * 65536), ...num(y * 65536),
+  ...num(z * 65536), ...num(0), PCD.SETACTORPOSITION, PCD.DROP];
+export const runCode = () => [...speedFor(SPEED, RUN_TICS), PCD.TERMINATE];
+export const dropCode = () => [...putAt(FALL_Y, DROP_Z), PCD.TERMINATE];
+export const wallCode = () => [...putAt(LENGTH - WALL_FROM, 0),
+  ...Array.from({ length: WALL_ROUNDS }, () =>
+    WALL_RUNS.flatMap(([speed, tics]) => speedFor(speed, tics))).flat(), PCD.TERMINATE];
 
 export function buildFastPlayerPk3() {
   const m = new UdmfMap();
@@ -45,7 +55,8 @@ export function buildFastPlayerPk3() {
   m.thing({ x: 384, y: FALL_Y, angle: 180, type: 2 });
   const scripts = [{ number: 1, type: SCRIPT.ENTER, code: nameByNumber(PLAYER_TID) },
     { number: RUN_SCRIPT, type: SCRIPT.CLOSED, code: runCode() },
-    { number: DROP_SCRIPT, type: SCRIPT.CLOSED, code: dropCode() }];
+    { number: DROP_SCRIPT, type: SCRIPT.CLOSED, code: dropCode() },
+    { number: WALL_SCRIPT, type: SCRIPT.CLOSED, code: wallCode() }];
   return pk3([{ name: "maps/MAP01.wad",
     data: wad(mapLumps("MAP01", m, { behavior: acsScripts(scripts, []) })) }]);
 }
@@ -75,6 +86,19 @@ export function stageFaults(server, observer, frames, figures) {
     ? [`the screen stood still for ${figures.still} of ${figures.steps} quarter tics`] : [];
 }
 
+// [Kaori-Chani] What is wrong at the wall: the server's player never against it, or never back, or
+// a frame that drew them in it.
+export function wallFaults(server, frames) {
+  const bad = (f) => [`${f}, so the fixture is invalid`];
+  const ys = server.map((p) => p.y), most = Math.max(...ys);
+  if (!(most >= WALL_Y - 1) || !(Math.min(...ys) < WALL_Y - SPEED))
+    return bad(`the server's player went from ${Math.min(...ys).toFixed(1)} to ${most.toFixed(1)}`);
+  if (frames.length < READS * MIN_RATE) return bad(`the screen drew ${frames.length} frames`);
+  const past = frames.filter((f) => f.y > WALL_Y + WALL_SLACK);
+  return past.length ? [`${past.length} of ${frames.length} frames drew them in the wall, up to `
+    + `${(Math.max(...past.map((f) => f.y)) - WALL_Y).toFixed(1)} units`] : [];
+}
+
 export async function judgeNetplay(set, label, _run, deps = {}) {
   const { exec = cap.exec, waitTics = cap.waitTics, readEachTic = repliesEachTic,
     takeShown = (c, who) => c.rpc("player.shown", { player: who }) } = deps;
@@ -82,7 +106,7 @@ export async function judgeNetplay(set, label, _run, deps = {}) {
   const player = set.clients.find((m) => m.role === "player").player;
   const observer = set.clients.find((m) => m.role === "observer");
   const faults = numberFaults({ player }), lines = [];
-  for (const { name, script, lead, along } of STAGES) {
+  const stage = async ({ script, lead, along }) => {
     await waitTics(sc, READS);
     await exec(sc, `puke ${script}`, { quietMs: 40 });
     await waitTics(sc, lead);
@@ -92,11 +116,19 @@ export async function judgeNetplay(set, label, _run, deps = {}) {
       readEachTic(c, READS, [["world.actors", { players: true, mirrors: true }]]))))
       .map((reads) => placesOf(reads, player, along));
     const { frames } = await takeShown(observer.c, player);
-    const rows = frames.map((f) => ({ t: f.t, y: along(f) }));
+    return { server, drawn, rows: frames.map((f) => ({ t: f.t, y: along(f) })) };
+  };
+  for (const s of STAGES) {
+    const { name } = s;
+    const { server, drawn, rows } = await stage(s);
     const figures = drawnFigures(rows, server, drawn);
     faults.push(...stageFaults(server, drawn, rows, figures).map((f) => `${name}, ${f}`));
     lines.push(`${name} ${drawnText(figures)}`);
   }
+  const wall = await stage({ script: WALL_SCRIPT, lead: WALL_LEAD, along: (p) => p.y });
+  faults.push(...wallFaults(wall.server, wall.rows).map((f) => `at the wall, ${f}`));
+  const most = Math.max(...wall.rows.map((f) => f.y)) - WALL_Y;
+  lines.push(`at the wall ${most.toFixed(2)} units past where the server can have them at most`);
   const r = result(label, faults, `a player past ${FAR_STEP} units a tic slides on the screen`);
   return { ...r, line: `${r.line}; ${lines.join("; ")}` };
 }
