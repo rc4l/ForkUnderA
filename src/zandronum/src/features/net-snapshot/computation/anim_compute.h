@@ -515,6 +515,56 @@ inline int ComputePsprEntryWalk(State entry, State rec, Next next, Tics tics)
 	return -1;
 }
 
+// [Kaori-Chani] Whether `rec` is on the default chain from `from`.
+template <typename State, typename Next>
+inline bool ComputePsprOnChain(State from, State rec, Next next)
+{
+	State p = from;
+	for (int n = 0; (n < SNAP_MS_ENTRY_STEPS) && (p != State()); ++n)
+	{
+		if (p == rec)
+			return true;
+		p = next(p);
+	}
+	return false;
+}
+
+// [Kaori-Chani] Whether a record ends a raise here, its Ready entry then to run as A_Raise runs it:
+// on Ready's chain, or off it by a jump and not a shot, on Select's or yet to come to Ready.
+template <typename State, typename Next, typename Moves>
+inline bool ComputePsprRaised(bool bRaising, bool bFires, State ready, State select, State rec,
+	Next next, Moves moves)
+{
+	if (bRaising == false)
+		return false;
+	if (ComputePsprOnChain(ready, rec, next))
+		return true;
+	if (bFires || ComputePsprOnChain(select, rec, next))
+		return false;
+	State p = rec;
+	for (int n = 0; (n < SNAP_MS_ENTRY_STEPS) && (p != State()); ++n)
+	{
+		if ((p == ready) || moves(p))
+			return false;
+		p = next(p);
+	}
+	return true;
+}
+
+// [Kaori-Chani] Whether a layer whose state runs out waits for its record: not on a loop of its
+// own, nor on a raise started here that no record has met.
+inline bool ComputePsprWaits(bool bLoops, bool bRaising, bool bSettled)
+{
+	return (bLoops == false) && (bSettled || (bRaising == false));
+}
+
+// [Kaori-Chani] Whether a record's entry runs its spawners on a layer that can't follow it: Ready's
+// run as the weapon is brought up, so not before it is held.
+inline bool ComputePsprEntryRuns(bool bReady, bool bHeld)
+{
+	return (bReady == false) || bHeld;
+}
+
 //*****************************************************************************
 //	THE APPEARANCE WALK
 

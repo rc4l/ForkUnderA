@@ -1558,11 +1558,17 @@ static bool LiftSeg(int idx)
 }
 
 // [rc4l] Re-bake one seg whose sector or sidedef changed: re-light it when only the light moved, re-derive it otherwise.
-// [Doruk-Aksoy] A move alone lifts it, without marking the pass, so a relight or a re-derive asked later in the pass still runs.
+// [Doruk-Aksoy] A move alone lifts it, once a pass however many moved sectors it borders, and a relight or a re-derive asked later in the pass still runs.
 static void RebakeChangedSeg(int idx, bool geometryChanged, bool moved = false)
 {
 	if ((unsigned)idx >= g_cache.Size()) return;
-	if (moved && !ComputeDerivedInPass((unsigned)idx < g_segPass.Size() ? g_segPass[idx] : PassBake(), g_bakePass) && LiftSeg(idx)) return;
+	if (moved)
+	{
+		if (g_segPass.Size() < g_cache.Size()) g_segPass.Resize(g_cache.Size());
+		PassBake &last = g_segPass[idx];
+		if (ComputeLiftedInPass(last, g_bakePass)) { ZX_COUNT("mesh/lifts_spared", "walls", 1); return; }
+		if (!ComputeDerivedInPass(last, g_bakePass) && LiftSeg(idx)) { last.liftedPass = g_bakePass; return; }
+	}
 	if (!BakeDueInPass(g_segPass, (unsigned)idx, g_cache.Size(), geometryChanged)) return;
 	SegCache &sc = g_cache[idx];
 	// [rc4l] Bake first and squash only what the bake declined, since squashing zeroes the range and defeats MeshStore's compare-before-upload (3.7x slower on wdiex02's flickering lights).

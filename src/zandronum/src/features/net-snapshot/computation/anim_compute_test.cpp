@@ -679,6 +679,53 @@ TEST(SnapshotAnim, PsprEntryWalkLandsThroughZeroTicStatesOnly)
 	EXPECT_EQ(-1, ComputePsprEntryWalk(118, 111, pspr_Next, pspr_Tics)) << "the chain ends";
 }
 
+// [Kaori-Chani] A weapon by int: Ready 1 to 3, 2 and 3 its loop, a branch its head jumps to 4, a
+// Select 5 whose jump goes to a raise 6, 7 or a frame 8 before Ready, and a chain that ends, 9.
+static int RaiseNext(int s)
+{
+	static const int next[] = { 0, 2, 3, 2, 4, 5, 7, 6, 1, 0 };
+	return next[s];
+}
+static bool RaiseMoves(int s) { return (s == 5) || (s == 7); }
+
+TEST(SnapshotAnim, PsprRaisedByARecordPastTheRaise)
+{
+	const auto raised = [](int rec) {
+		return ComputePsprRaised(true, false, 1, 5, rec, RaiseNext, RaiseMoves); };
+	EXPECT_TRUE(raised(1));
+	EXPECT_TRUE(raised(3));		// anywhere on Ready's chain
+	EXPECT_TRUE(raised(4));		// where Ready's head jumped
+	EXPECT_TRUE(raised(9));
+	EXPECT_FALSE(raised(5));	// still on Select
+	EXPECT_FALSE(raised(6));	// where Select jumped, a raise ahead of it
+	EXPECT_FALSE(raised(8));	// or Ready itself, which runs then
+}
+
+TEST(SnapshotAnim, PsprRaisedOnlyWhileRaisingAndNotByAShot)
+{
+	EXPECT_FALSE(ComputePsprRaised(false, false, 1, 5, 1, RaiseNext, RaiseMoves));
+	EXPECT_FALSE(ComputePsprRaised(true, true, 1, 5, 4, RaiseNext, RaiseMoves));
+	EXPECT_TRUE(ComputePsprRaised(true, true, 1, 5, 2, RaiseNext, RaiseMoves));
+}
+
+// [Kaori-Chani] A raise of this client's own runs on by itself until a record comes for it.
+TEST(SnapshotAnim, PsprWaitsForARecordButOnARaiseNoneHasMet)
+{
+	EXPECT_TRUE(ComputePsprWaits(false, false, false));
+	EXPECT_TRUE(ComputePsprWaits(false, false, true));
+	EXPECT_TRUE(ComputePsprWaits(false, true, true));
+	EXPECT_FALSE(ComputePsprWaits(false, true, false));
+	EXPECT_FALSE(ComputePsprWaits(true, false, true));
+}
+
+// [Kaori-Chani] Ready's spawners wait for the weapon, any other entry's run at once.
+TEST(SnapshotAnim, PsprEntryRunsReadysOnlyOnAWeaponHeld)
+{
+	EXPECT_TRUE(ComputePsprEntryRuns(false, false));
+	EXPECT_TRUE(ComputePsprEntryRuns(true, true));
+	EXPECT_FALSE(ComputePsprEntryRuns(true, false));
+}
+
 // [Kaori-Chani] The walk's int states by next, tics, range, Fast and Slow: 1 to 3 loop, 4 ends, 5
 // holds, 6 loops at zero tics, 7 to 9 are random, Fast and Slow, 10 to 12 lead to them, 13 to 5.
 namespace {

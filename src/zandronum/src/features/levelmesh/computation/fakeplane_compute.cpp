@@ -45,6 +45,20 @@ void ComputeFileMissing(std::vector<MissingEntry> &entries, std::vector<int> &en
 	if (upper ? planez < e.planez : planez > e.planez) { e.planez = planez; e.model = model; }
 }
 
+bool ComputeSameFiling(const WallFiling &was, const WallFiling &now)
+{
+	return was.up == now.up && was.down == now.down && (!now.up || was.upZ == now.upZ) && (!now.down || was.downZ == now.downZ);
+}
+
+void ComputeNoteFiling(std::vector<int> &filing, int wall, bool files)
+{
+	// [Doruk-Aksoy] A whole level read in order only ever adds at the end.
+	const std::vector<int>::iterator at = filing.empty() || filing.back() < wall ? filing.end() : std::lower_bound(filing.begin(), filing.end(), wall);
+	const bool listed = at != filing.end() && *at == wall;
+	if (files && !listed) filing.insert(at, wall);
+	else if (!files && listed) filing.erase(at);
+}
+
 // [rc4l] DoOneSectorUpper and DoOneSectorLower as one recursion, check for check and in the same order, since which neighbour is reached first decides which edges get checked at all.
 FloodOutcome ComputeFloodOutcome(bool upper, const FillSeg &s, long long planez)
 {

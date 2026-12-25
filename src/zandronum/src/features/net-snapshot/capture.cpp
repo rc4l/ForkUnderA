@@ -989,6 +989,23 @@ bool zx::netsnapshot::IsSpawnerState(const FState* pState, bool bScripts)
 	return bScripts && IsClientScriptState(pState);
 }
 
+bool zx::netsnapshot::IsWeaponMoveState(const FState* pState)
+{
+	static AFuncDesc* const moves[] = { FindFunction("A_Raise"), FindFunction("A_Lower") };
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
+		return false;
+	for (int i = 0; i < snap_FrameCalls(pState); ++i)
+	{
+		const FState call = g_frameCalls.call(pState, i);
+		if (IsWeaponMoveState(&call))
+			return true;
+	}
+	for (unsigned int i = 0; i < countof(moves); ++i)
+		if ((moves[i] != NULL) && (moves[i]->Function == pState->ActionFunc))
+			return true;
+	return false;
+}
+
 // [Kaori-Chani] Whether a demo plays or records, where the clocks the two ends share stay off.
 static bool snap_InDemo()
 {

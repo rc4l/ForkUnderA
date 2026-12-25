@@ -394,6 +394,9 @@ const LINKS = [["lan", {}], ["ping100", { lag: "100" }],
     strafes: true }]];
 // [Kaori-Chani] A strafing shooter's frames a second, held back by the client alone.
 export const RATES = [60, 144];
+// [Kaori-Chani] And a body config's, off the pistol's 14 tics, which at 60 are 24 frames to the
+// frame, so every shot of a run left at one point between tics, some runs' too near a tic's end.
+export const BODY_RATE = 57;
 const drawnAt = (fps) => ({ vid_maxfps: fps, vid_vsync: 0 });
 const strafing = { ...seats, sides: true };
 export const CONFIGS = [
@@ -408,9 +411,9 @@ export const CONFIGS = [
     name: `snap3strafe${fps}${threaded ? "threaded" : ""}`, ...strafing, threaded,
     serverCvars: level3, clientCvars: drawnAt(fps) }))),
   { name: "snap3serveroff", ...strafing, body: true,
-    serverCvars: { ...level3, sv_nounlagged: 1 }, clientCvars: drawnAt(RATES[0]) },
+    serverCvars: { ...level3, sv_nounlagged: 1 }, clientCvars: drawnAt(BODY_RATE) },
   { name: "snap3clientoff", ...strafing, body: true, serverCvars: level3,
-    clientCvars: { ...drawnAt(RATES[0]), cl_unlagged: 0 } },
+    clientCvars: { ...drawnAt(BODY_RATE), cl_unlagged: 0 } },
   { name: "snap3jumped", ...seats, body: true, hops: true, serverCvars: level3,
     clientCvars: drawnAt(RATES[0]) },
 ];

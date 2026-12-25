@@ -29,6 +29,7 @@ export const SPECIAL = Object.freeze({
   Teleport_NoFog: 71,
   TeleportOther: 76,
   DamageThing: 73,
+  FloorAndCeiling_LowerByValue: 95,
   FloorAndCeiling_RaiseByValue: 96,
   Scroll_Texture_Left: 100,
   Light_ChangeToValue: 112,

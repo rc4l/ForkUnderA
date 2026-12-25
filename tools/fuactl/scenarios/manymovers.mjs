@@ -66,12 +66,12 @@ export function meanOf(rows, name) {
   return row ? Number(row.mean) : 0;
 }
 
-// [Doruk-Aksoy] The verdict: floors and walls lifted every frame while they moved, next to none baked again, and each paused frame, lifted and then settled, as a full re-bake draws it.
-export function judgeManyMovers(label, { lifted, rebuilt, wallsLifted, wallsRebuilt, pauses }) {
+// [Doruk-Aksoy] The verdict: floors and walls lifted every frame while they moved, next to none baked again, and each paused frame, lifted and then settled, as a full re-bake draws it; walls false leaves the walls uncounted, for walls along a slope, which still bake again.
+export function judgeManyMovers(label, { lifted, rebuilt, wallsLifted, wallsRebuilt, pauses, walls = true }) {
   if (!(lifted >= 1)) return { line: `FAIL ${label}: ${lifted} floors a frame lifted while the platforms moved`, failed: 1 };
   if (!(rebuilt <= REBUILT_CEILING)) return { line: `FAIL ${label}: ${rebuilt.toFixed(2)} floors a frame baked again while ${lifted.toFixed(1)} were lifted`, failed: 1 };
-  if (!(wallsLifted >= 1)) return { line: `FAIL ${label}: ${wallsLifted} walls a frame lifted while the platforms moved`, failed: 1 };
-  if (!(wallsRebuilt <= WALL_REBUILT_SHARE * wallsLifted)) return { line: `FAIL ${label}: ${wallsRebuilt.toFixed(1)} walls a frame baked again while ${wallsLifted.toFixed(1)} were lifted`, failed: 1 };
+  if (walls && !(wallsLifted >= 1)) return { line: `FAIL ${label}: ${wallsLifted} walls a frame lifted while the platforms moved`, failed: 1 };
+  if (walls && !(wallsRebuilt <= WALL_REBUILT_SHARE * wallsLifted)) return { line: `FAIL ${label}: ${wallsRebuilt.toFixed(1)} walls a frame baked again while ${wallsLifted.toFixed(1)} were lifted`, failed: 1 };
   for (const p of pauses) {
     const at = `floor ${p.state?.floor}, ceiling ${p.state?.ceiling}`;
     if (!p.held) return { line: `FAIL ${label}: no frame paused ${p.name} (${at})`, failed: 1 };
@@ -84,7 +84,7 @@ export function judgeManyMovers(label, { lifted, rebuilt, wallsLifted, wallsRebu
 }
 
 // [Doruk-Aksoy] Paused a few tics on, again and again, until pause holds for sector's state, then the frame lifted, settled and baked again where it stands, each against the last.
-async function pausedFrames(c, pause, sector, outDir) {
+export async function pausedFrames(c, pause, sector, outDir) {
   // [Doruk-Aksoy] Lifted walls kept lifted while paused, so the first picture is the lift's and not the settle's.
   await cap.exec(c, "fua_mesh_settle 0");
   let state = null, held = false;
@@ -112,8 +112,8 @@ async function pausedFrames(c, pause, sector, outDir) {
   return { name: pause.name, state, held, diff, settledDiff };
 }
 
-// [Doruk-Aksoy] A movers map's run from vantage: its counters over 240 frames of moving sectors, then each of pauses held on sector's state and pictured, prefix naming the capture folder.
-export async function judgeMovers(c, label, { vantage, sector, pauses: list, prefix }) {
+// [Doruk-Aksoy] A movers map's run from vantage: its counters over 240 frames of moving sectors, then each of pauses held on sector's state and pictured, prefix naming the capture folder and walls whether the walls are judged.
+export async function judgeMovers(c, label, { vantage, sector, pauses: list, prefix, walls = true }) {
   await c.rpc("player.setpos", vantage);
   await cap.exec(c, "vid_maxfps 60");
   await cap.exec(c, `puke ${START_SCRIPT}`);
@@ -130,7 +130,7 @@ export async function judgeMovers(c, label, { vantage, sector, pauses: list, pre
   for (const pause of list) pauses.push(await pausedFrames(c, pause, sector, outDir));
   await cap.exec(c, "cl_capfps 0");
   return judgeManyMovers(label, { lifted: meanOf(rows, "mesh/flats_lifted"), rebuilt: meanOf(rows, "mesh/flats_rebuilt"),
-    wallsLifted: meanOf(rows, "mesh/walls_lifted"), wallsRebuilt: meanOf(rows, "mesh/walls_rebuilt"), pauses });
+    wallsLifted: meanOf(rows, "mesh/walls_lifted"), wallsRebuilt: meanOf(rows, "mesh/walls_rebuilt"), pauses, walls });
 }
 
 export async function judgeLaunch(c, inst, label) {
