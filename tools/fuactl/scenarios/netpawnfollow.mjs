@@ -283,7 +283,8 @@ export function leadFaults(told, off) {
 }
 
 export async function judgeNetplay(set, label, { config }, deps = {}) {
-  const { exec = cap.exec, waitTics = cap.waitTics, readEachTic = repliesEachTic,
+  const { exec = cap.exec, send = cap.send, waitTics = cap.waitTics,
+    readEachTic = repliesEachTic,
     takeShown = (c, who) => c.rpc("player.shown", { player: who }),
     readLog = (m) => readEngineLog(m.inst) } = deps;
   const sc = set.server.c;
@@ -307,7 +308,8 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
     await key("+forward");
     await waitTics(sc, LEAD_TICS);
     const logFrom = readLog(observer).length;
-    await exec(observer.c, `puke ${SEE_SCRIPT}`, { quietMs: 40 });
+    // [Kaori-Chani] Sent, not awaited, as it prints each tic and an exec waits for the quiet after.
+    await send(observer.c, `puke ${SEE_SCRIPT}`);
     // [Kaori-Chani] The first take starts the frames being kept, the second has the run's.
     await takeShown(observer.c, player.player);
     const run = await read(RUN_READS);

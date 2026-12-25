@@ -204,12 +204,14 @@ function scripted({ follows = true, spies = true, rough = false, lost = 0, late 
   const st = { forward: false, crouch: false, watched: false };
   const deps = {
     waitTics: async () => {},
+    // [Kaori-Chani] The script that prints each tic, which an exec would wait out.
+    send: async (c, text) => {
+      assert.equal(text, `puke ${SEE_SCRIPT}`);
+      for (const p of run(RUN_READS, 8)) log += `${SEE_TAG}${p.tic - 1} ${p.y * 65536}\n`;
+    },
     exec: async (c, text) => {
       if (text === "spynext") st.watched = spies;
       if (/^[+-]/.test(text)) st[text.slice(1)] = text[0] === "+";
-      if (text === `puke ${SEE_SCRIPT}`) {
-        for (const p of run(RUN_READS, 8)) log += `${SEE_TAG}${p.tic - 1} ${p.y * 65536}\n`;
-      }
       const share = follows && st.crouch ? 0.5 : 1;
       return text === `puke ${VIEW_SCRIPT}` ? `${TAG}${VIEW_HEIGHT * share * 65536}\n` : "";
     },

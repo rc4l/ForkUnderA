@@ -483,7 +483,8 @@ export const BODY_RATE = 57;
 const watching = { ...seats, ...LINKS.find(([name]) => name === "jitter")[1], watches: true };
 const drawnAt = (fps) => ({ vid_maxfps: fps, vid_vsync: 0 });
 const strafing = { ...seats, sides: true };
-const fast = { ...seats, fast: true, clientCvars: drawnAt(RATES[1]) };
+// [Kaori-Chani] On a LAN a target is drawn where it stands, so a rewind tells nothing of its speed.
+const fast = { ...seats, fast: true, lag: "60", clientCvars: drawnAt(RATES[1]) };
 const wall = { ...seats, wall: true, clientCvars: drawnAt(RATES[1]) };
 const turns = { ...seats, turns: true, clientCvars: drawnAt(RATES[1]) };
 export const CONFIGS = [

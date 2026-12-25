@@ -44,6 +44,8 @@ snapshot (`SetLeadLookup`). They come to one place because nothing goes into it 
 - With `cl_buffercommands` off, level 3 draws players by the smoothing instead, so the tic a command
   tells is the nearest along the guesses to where they were drawn.
 - A player held by another body, not a wall, is guessed into it for two tics at most.
+- One sliding to a stop is drawn back by half a unit at most, some four times, as the wire rounds
+  their place to a unit while their speed runs out.
 
 ## API
 
