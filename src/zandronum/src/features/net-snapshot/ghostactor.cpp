@@ -7647,12 +7647,27 @@ static void ghost_DeriveTrail(unsigned int id, AActor* pMirror)
 	pMirror->floorz = floorz;
 }
 
+// [Kaori-Chani] Where each player's mirror ended its last tic, by which it moved this one: its
+// PrevX can be its place too, as a fill late in the tic starts it at the tic's end.
+struct GhostSpeedAt
+{
+	const AActor*	pMirror;
+	fixed_t			x, y;
+};
+static GhostSpeedAt g_speedAt[MAXPLAYERS];
+
 // [Kaori-Chani] A player's speed trail, which their hidden pawn's Tick would leave: every other tic
 // by the pawn's powerup and velocity, where the mirror that moved this tic is drawn.
 static void ghost_DeriveSpeedTrail(unsigned int id, AActor* pMirror)
 {
-	if ((level.time & 1) || (id == 0) || (id > (unsigned int)MAXPLAYERS)
-		|| ((pMirror->x == pMirror->PrevX) && (pMirror->y == pMirror->PrevY)))
+	if ((id == 0) || (id > (unsigned int)MAXPLAYERS))
+		return;
+	GhostSpeedAt& at = g_speedAt[id - 1];
+	const bool bMoved = (at.pMirror == pMirror) && ((at.x != pMirror->x) || (at.y != pMirror->y));
+	at.pMirror = pMirror;
+	at.x = pMirror->x;
+	at.y = pMirror->y;
+	if ((level.time & 1) || (bMoved == false))
 		return;
 	// [Kaori-Chani] Not behind a player drawn faint or not at all, whom a trail would give away.
 	if ((pMirror->alpha < OPAQUE) || ((pMirror->renderflags & RF_INVISIBLE) != 0))

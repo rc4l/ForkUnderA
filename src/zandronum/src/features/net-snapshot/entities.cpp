@@ -3233,6 +3233,9 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 // mirror lands on: the jump, the span and recsSinceRender describe that one alone.
 bool zx::netsnapshot::SampleGhostQuiet(unsigned int id, unsigned int atMS, SnapGhostPose& out)
 {
+	// [Kaori-Chani] No ghosts stand where no snapshot ever came, as on a legacy server.
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID))
+		return false;
 	// The branch is left as the measured sample found it, since SampleExit names that one.
 	const char * pszWas = g_lastBranch;
 	g_sampleQuiet = true;

@@ -20,7 +20,7 @@ export const GUNS = [
 ];
 // [Kaori-Chani] The switches, the tics a press lasts, the polls of a shot's sound, and the tics to
 // the next switch, past the gun's own cycle and the link's delay.
-export const SWITCHES = 16, WAIT_TICS = 2, PRESS_TICS = 8, POLLS = 8, GAP_TICS = 45;
+export const SWITCHES = 16, PRESS_TICS = 8, POLLS = 8, GAP_TICS = 45;
 export const CYCLE_TICS = 30, SOUND_SECONDS = 0.8;
 
 const gun = ({ cls, mark, sound, decal }) => `actor ${mark}
@@ -74,9 +74,9 @@ export function buildRailSwitchPk3() {
 export const heardIn = (text) => GUNS.filter((g) =>
   new RegExp(`^${g.sound} at \\(`, "m").test(String(text))).map((g) => g.cls);
 
-// [Kaori-Chani] The switch and its one shot in a console line, the button down as the gun comes up.
-export const switchLine = (g) =>
-  `use ${g.cls};wait ${WAIT_TICS};+attack;wait ${PRESS_TICS};-attack`;
+// [Kaori-Chani] The switch and its one shot in a console line, both in one tic, as these guns come
+// up at once: a tic later and the observer has the new gun up before it hears of the shot.
+export const switchLine = (g) => `use ${g.cls};+attack;wait ${PRESS_TICS};-attack`;
 
 // [Kaori-Chani] The server's own fault in a switch: anything but one shot, and by that gun.
 export function fixtureFaults(n, g, fired) {

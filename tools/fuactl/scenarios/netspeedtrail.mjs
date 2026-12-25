@@ -128,11 +128,9 @@ export async function judgeNetplay(set, label, { config }) {
   const reading = Promise.all([set.server, player, observer]
     .map((m) => readEachTic(m.c, READ_TICS)));
   await cap.waitTics(sc, LEAD_TICS);
-  await cap.exec(player.c, "+speed", { quietMs: 60 });
   await cap.exec(player.c, "+forward", { quietMs: 60 });
   await cap.waitTics(sc, RUN_TICS);
   await cap.exec(player.c, "-forward", { quietMs: 60 });
-  await cap.exec(player.c, "-speed", { quietMs: 60 });
   const [s, p, o] = (await reading).map(tally);
   // [Kaori-Chani] The observer's is judged at level 3 and reported on legacy, the control.
   const judged = atLevel3(config);
@@ -145,10 +143,12 @@ export async function judgeNetplay(set, label, { config }) {
 }
 
 // [Doruk-Aksoy] Level 3.
-// [Kaori-Chani] And a legacy netgame, the control.
+// [Kaori-Chani] And a legacy netgame, the control. The player runs, as a walk under the sphere is
+// too slow for a trail by the velocity an observer is told, which is after friction.
+const seats = { players: 1, observers: 1, clientCvars: { cl_run: 1 } };
 export const CONFIGS = [
-  { name: "legacy", players: 1, observers: 1, serverCvars: { ...LEGACY_SERVER_CVARS } },
-  { name: "snap3", players: 1, observers: 1,
+  { name: "legacy", ...seats, serverCvars: { ...LEGACY_SERVER_CVARS } },
+  { name: "snap3", ...seats,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];
 

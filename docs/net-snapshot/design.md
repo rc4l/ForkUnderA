@@ -3025,7 +3025,9 @@ delivery on the wrong clock, a frame number less a game tic, so delivery is its 
   (§6.1), or placed them, as the speed trail below.
 - Another player's speed trail is each client's own at every level. At level 3 their pawn is a
   hidden copy, whose `Tick` returns before `APowerSpeed::DoEffect`, so the mirror leaves the trail,
-  by the pawn's powerup and velocity ([Mirror spawns](ghostactor.md#mirror-spawns)).
+  by the pawn's powerup and velocity ([Mirror spawns](ghostactor.md#mirror-spawns)). As on legacy,
+  one who walks leaves theirs on their own screen alone: a trail takes over 12 units a tic, and a
+  client is told a velocity after friction, 11.3 for a walk of 12.5.
 - A mirror draws `A_Jump` from the server tic it puts the step at, so a step a tic off draws
   apart, a misprediction the record corrects; the branches it takes from records alone are rules,
   `A_JumpIf*` (A10) and every `A_Jump` under compat_oldrandom and in demos (A11).

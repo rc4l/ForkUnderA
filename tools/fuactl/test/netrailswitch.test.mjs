@@ -2,7 +2,7 @@
 // that give a rail its own gun's sound and decal and ones that give it the last gun's.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GUNS, SWITCHES, WAIT_TICS, PRESS_TICS, GAP_TICS, CYCLE_TICS, DECORATE, SNDINFO, CONFIGS,
+import { GUNS, SWITCHES, PRESS_TICS, GAP_TICS, CYCLE_TICS, DECORATE, SNDINFO, CONFIGS,
   buildRailSwitchPk3, heardIn, switchLine, fixtureFaults, shotFaults, judgeNetplay }
   from "../scenarios/netrailswitch.mjs";
 
@@ -20,8 +20,7 @@ test("the guns differ in sound and decal, and shoot once a press", () => {
   assert.equal(DECORATE.split("\tDecal ").length, 2);
   assert.ok(CYCLE_TICS > PRESS_TICS && GAP_TICS > CYCLE_TICS);
   assert.ok(buildRailSwitchPk3().length > 0);
-  assert.equal(switchLine(SCAR),
-    `use ZxRailScar;wait ${WAIT_TICS};+attack;wait ${PRESS_TICS};-attack`);
+  assert.equal(switchLine(SCAR), `use ZxRailScar;+attack;wait ${PRESS_TICS};-attack`);
 });
 
 test("legacy is the control, and level 3 is judged on three links", () => {

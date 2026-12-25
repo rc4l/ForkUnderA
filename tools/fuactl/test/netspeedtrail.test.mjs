@@ -70,5 +70,6 @@ test("the sphere gives PowerSpeed on pickup and stands in the run lane", () => {
 test("legacy and level 3, and the corridor builds", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap_nolegacy]),
     [["legacy", 0], ["snap3", 3]]);
+  assert.ok(CONFIGS.every((c) => c.clientCvars.cl_run === 1), "a walk leaves no trail to see");
   assert.ok(buildSpeedTrailPk3().length > 0);
 });
