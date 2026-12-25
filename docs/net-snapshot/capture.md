@@ -397,8 +397,8 @@ Mirror spawns (the client reads these too):
   `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnDebris`, `A_SpawnProjectile`, `A_SpawnObject`, and
   three that spawn a fixed class a client makes for itself: `A_Tracer`'s smoke and
   `A_BrainScream`'s and `A_BrainExplode`'s rockets) and the client marks a mirror runs as it runs
-  them (a decal, particles, sprite and view offsets), a class with a spawner state anywhere up
-  its chain (cached by class index), and a class whose parameter expression runs a special.
+  them (a decal, particles, sprite and view offsets), a class with a spawner state it owns, inherits
+  or can reach (`AnyReachableState`, cached by class index), and a class whose parameter expression runs a special.
 - `IsWeaponMoveState`: a frame that runs `A_Raise` or `A_Lower`, by which a psprite record is told
   from one past the raise ([ghostactor.md](ghostactor.md)).
 - `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
@@ -449,6 +449,10 @@ Mirror spawns (the client reads these too):
 - `StateJumpTargets`: the states a frame's action names in its state-label arguments (a `{ }` block's
   calls' together), a label looked up on the class it runs for, so the entry walk can follow a jump
   in a first-tic chain; the argument layout is `ComputeStateArgSlots`'s.
+- `AnyReachableState`: whether a test passes any frame a class owns or can reach by its labels, next
+  frames and `StateJumpTargets`, since a DeHackEd patch's frames are in no class's own list.
+- `ForgetClassData`: drops what is cached by class, frame and action declaration, which a
+  `wad_reload` frees.
 - `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
   class and the skill alone, so the client's mirror, whose flags and start health may differ from
   the server's actor, computes the same one.
@@ -847,6 +851,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
   smoke, and `ForgetCosmetic`, `ForgetCarried` and `ReleaseNetID` from `AActor::Destroy`;
   `NoteDetour` at the top of
   `AActor::SetState` while `g_bSnapDetourWatch` is up.
+- `d_main.cpp`: `ForgetClassData` before a restart frees the class data.
+- `features/effects/effects.cpp`: `AnyReachableState` for a `FUA_EFFECT` class's verdict.
 - `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`, and `NoteFreezeTic` before
   `RunThinkers`' `STAT_DEFAULT` list.
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s

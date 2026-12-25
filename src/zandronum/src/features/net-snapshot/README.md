@@ -635,6 +635,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
     the `[snap] missile target` line instead of made (`MissileNeedsAim`). Below level 3 a mirror's
     missile passes its shooter's hidden legacy copy, as it passes the shooter
     (`MissilePassesOwnCopy`), or it spawned inside that copy and exploded at once.
+  - **A class's DeHackEd frames count as its own** when it is asked whether its mirrors run anything
+    (`ClassSpawns`, `ClassMirrorRuns`): `AnyReachableState` follows the class's labels and jumps, since
+    no class owns a frame past its own states, and a patched monster's client-side gore was spawned on
+    no client (`fuabits`). A `wad_reload` frees every class, so `ForgetClassData` drops these verdicts.
   - **A mirror runs `A_Tracer`, `A_BrainScream` and `A_BrainExplode` too,** whose smoke, puff and
     rockets a client makes for itself, the server's copies taking neither a net id nor an event at
     any events setting (`ComputeCosClientMakes`), as either would double them. Before the mirror
