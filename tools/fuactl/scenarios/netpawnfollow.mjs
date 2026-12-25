@@ -1,7 +1,8 @@
 // [Kaori-Chani] What an observer's client holds of another player's own actor, which its scripts
 // and the watching camera read: exit 0 when a running, stopping, then crouching player has the
 // server's speed, height and view height there, watched or not, a stop is a stop, and neither it
-// nor the screen shows them a jittered link's uneven steps.
+// nor the screen shows them a jittered link's uneven steps, nor draws them later than
+// a tic on from the snapshots it has.
 //
 // usage:  node scenarios/netpawnfollow.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -32,6 +33,9 @@ export const SPEED_SHARE = 0.15, SPEED_SLACK = 0.25, HEIGHT_SLACK = 1;
 export const UNEVEN_BY = 2, MAX_UNEVEN = 0.25, MAX_JITTERED = 0.4;
 // [Kaori-Chani] A drawn step under this share of the usual one stands still.
 export const STILL_SHARE = 0.1;
+// [Kaori-Chani] The tics past those waiting that level 3 may draw a run behind the newest snapshot
+// (on its record it is half a tic), and how far off a script may read where a tic leaves them.
+export const MOST_LATE = 0.1, MOST_SEEN_OFF = 2;
 // [Kaori-Chani] The times a tic the screen's place is taken, between the frames either side, so a
 // fast machine's figures and a slow one's compare; and a tic's length.
 export const SAMPLES_A_TIC = 4, TIC_MS = 1000 / 35;
@@ -261,6 +265,23 @@ export function poseFaults(name, scale, server, observer, view) {
 
 export const stepText = (f) => `${f.uneven}/${f.steps} uneven, ${f.back} back, ${f.broken} broken`;
 
+// [Kaori-Chani] What is wrong with how late level 3 drew a run, and with where a script read them,
+// which legacy meets but isn't judged by.
+export function leadFaults(told, off) {
+  const faults = [];
+  if (!told) faults.push(invalid("no frame told the newest snapshot's place"));
+  else if (told.late > told.waits + MOST_LATE) {
+    faults.push(`running, they are drawn ${told.late.toFixed(2)} tics behind the newest snapshot `
+      + `with ${told.waits.toFixed(2)} waiting`);
+  }
+  if (off === null) faults.push(invalid("no script read the player on a tic of the run"));
+  else if (Math.abs(off) > MOST_SEEN_OFF) {
+    faults.push(`running, a script reads them ${off.toFixed(2)} units behind where its tic leaves `
+      + "them");
+  }
+  return faults;
+}
+
 export async function judgeNetplay(set, label, { config }, deps = {}) {
   const { exec = cap.exec, waitTics = cap.waitTics, readEachTic = repliesEachTic,
     takeShown = (c, who) => c.rpc("player.shown", { player: who }),
@@ -307,6 +328,7 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
       + drawnText(drawn)
       + (shown.lost ? `, ${shown.lost} more not kept` : ""));
     const off = seenOff(readLog(observer).slice(logFrom), run[1]);
+    if (level3) say(leadFaults(drawn.told, off));
     lines.push(`${watched ? "watched" : "not watched"} a script read the pawn `
       + (off === null ? "on no tic" : `${off.toFixed(2)} units behind where its tic left it`));
     for (const [name, keys, scale] of [["crouched", "+crouch", 0.5], ["standing", "-crouch", 1]]) {

@@ -106,7 +106,8 @@ Each sink and lookup is an installer hook that returns the one it replaces:
 - `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`, `SetAnimatesLookup`, `SetLawGravity` (the
   server's gravity law, `LawAt`), `SetRiddenLookup` (whether something rides a net id's actor),
   `SetFreezeExemptLookup` (whether that actor moves through a time freeze), `SetStandLookup` (the
-  height a player's record is drawn at, for `ClientPlayerPast`):
+  height a player's record is drawn at) and `SetLeadLookup` (where it has them a tic on,
+  [lead.md](lead.md)), both for `ClientPlayerPast`:
   installed by `ghostactor.cpp`. A `SNAPEV_DETOUR` reaches its sink only for a mirror running the
   state machine, as a branch does, dated a tic before its stamp (`ComputeDetourTic`) as a props set is.
 - `csnap_replay.cpp` clears the sinks for a replay, installs its own animates lookup, and installs
@@ -235,8 +236,9 @@ The table and the stream:
 - `ApplyingServerTic`, `StreamEpoch`: the payload being applied, and the counter bumped wherever
   frame numbering restarts, for a sink ordering its own records.
 - `ClientFreeze`: the tics a time freezer held, as the records told them, emptied with the table.
-- `ClientPlayerPast`: where a player stood at each snapshot applied, noted for every present player
-  after each payload of the newest tic, so a record withheld for want of room reads as standing.
+- `ClientPlayerPast`: where each snapshot applied has a player a tic on, under the tic after its
+  own, noted for every present player after each payload of the newest tic, so a record withheld for
+  want of room reads as standing.
 - `NewestGameTic`, `ExportBaseline`: the newest game tic, and every present ghost as an enter block
   for a recording's baseline.
 - `PresentIds`: the present ids and the newest frame applied, for the presence log
@@ -328,7 +330,7 @@ Sampling and the clock:
 
 Installer hooks: `SetMoverSink`, `SetLocalSink`, `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`,
 `SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, `SetFreezeExemptLookup`, `SetStandLookup`,
-above.
+`SetLeadLookup`, above.
 
 Report readings (each feeds a `[snap]` line or the replay's):
 - `ClientEventStats`, `EventAgeStats`, `EventCarryStats`, `ClientEventStatsReset`: events applied,

@@ -32,6 +32,7 @@
 #include "features/net-snapshot/computation/generation_compute.h"
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
 #include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] players' places
+#include "features/net-snapshot/computation/lead_compute.h"	// [Kaori-Chani] and a tic on
 #include "features/net-snapshot/computation/teleport_compute.h"	// [Kaori-Chani] a place landed at
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
@@ -481,6 +482,16 @@ ClentStandFn zx::netsnapshot::SetStandLookup(ClentStandFn fn)
 	return was;
 }
 
+// [Kaori-Chani] Installed by ghostactor.cpp; without one there is no map to stop at.
+static ClentLeadFn g_leadFn = NULL;
+
+ClentLeadFn zx::netsnapshot::SetLeadLookup(ClentLeadFn fn)
+{
+	const ClentLeadFn was = g_leadFn;
+	g_leadFn = fn;
+	return was;
+}
+
 const SnapFreezeHist& zx::netsnapshot::ClientFreeze()
 {
 	return g_freeze;
@@ -499,8 +510,8 @@ const SnapPast& zx::netsnapshot::ClientPlayerPast(int player)
 	return g_playerPast[player];
 }
 
-// [Kaori-Chani] Each player's place as of the newest snapshot's tic, as it is drawn, after each of
-// its payloads, so the one that carries a player's record has the last word.
+// [Kaori-Chani] Each player's place a tic on from the newest snapshot, as it is drawn, after each
+// of its payloads, so the one that carries a player's record has the last word.
 static void clent_NotePast(int gameTic)
 {
 	for (int p = 0; p < MAXPLAYERS; ++p)
@@ -513,19 +524,18 @@ static void clent_NotePast(int gameTic)
 			continue;
 		}
 		const SnapEntityState& st = g.hist[g.head].state;
-		SnapPastPlace at;
-		at.x = DequantPos(st.qx);
-		at.y = DequantPos(st.qy);
-		at.z = DequantPos(st.qz);
+		SnapLeadTold told = { gameTic,
+			{ DequantPos(st.qx), DequantPos(st.qy), DequantPos(st.qz) }, DequantPos(st.qz),
+			{ DequantVel(st.qvx), DequantVel(st.qvy), DequantVel(st.qvz) }, st.misc };
 		if (g_standFn != NULL)
-		{
-			const fixed_t place[3] = { at.x, at.y, at.z };
-			at.z = g_standFn(p + 1, place, st.qvz == 0, g.hist[g.head].serverTic);
-		}
-		at.height = 0;
-		at.bLanded = past.bHave
-			&& ComputeTeleportSplits(g.haveTeleport, g.teleportTic, past.newest, gameTic);
-		ComputePastNote(past, gameTic, at);
+			told.z = g_standFn(p + 1, told.at, st.qvz == 0, g.hist[g.head].serverTic);
+		SnapLeadPlace lead = ComputeLeadFree(told);
+		if (g_leadFn != NULL)
+			g_leadFn(p + 1, told, lead.at);
+		// [Kaori-Chani] The newest noted is under the tic after its snapshot's.
+		const SnapPastPlace at = { lead.at[0], lead.at[1], lead.at[2], 0, past.bHave
+			&& ComputeTeleportSplits(g.haveTeleport, g.teleportTic, past.newest - 1, gameTic) };
+		ComputePastNote(past, gameTic + 1, at);
 	}
 }
 

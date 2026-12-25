@@ -333,6 +333,9 @@ bool RaiseWaits(const player_t *player);
 // [Kaori-Chani] A client tic's start: the tic every remote player's records are played at goes on,
 // where the client buffers move commands (cl_buffercommands).
 void PlayTic(bool bBuffers);
+// [Kaori-Chani] After it and before the thinkers: at level 3 every played player's own actor is put
+// where this tic shows them, so its scripts read them as legacy's do, whose pawns move first.
+void PlacePlayed();
 // [Kaori-Chani] Keeps a view UpdatePlayerExtraData tells for the watched player's next record;
 // false for a player whose records aren't held, whose view is set as the command has it.
 bool TakeWatchedView(const player_t *player, const SnapWatchView &view);

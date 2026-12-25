@@ -145,8 +145,12 @@ bool ComputeWatchShown(const SnapWatch& w, SnapWatchRecord& out)
 	out.bStands = pLast->bStands && next.bStands;
 	const double f = (double)(w.shown - pLast->tic) / (double)(next.tic - pLast->tic);
 	for (int a = 0; a < 3; ++a)
+	{
 		out.at[a] = pLast->at[a]
 			+ (fixed_t)(((double)next.at[a] - (double)pLast->at[a]) * f);
+		out.told[a] = pLast->told[a]
+			+ (fixed_t)(((double)next.told[a] - (double)pLast->told[a]) * f);
+	}
 	out.angle = pLast->angle + (angle_t)(int)((double)(int)(next.angle - pLast->angle) * f);
 	out.pitch = pLast->pitch + (angle_t)(int)((double)(int)(next.pitch - pLast->pitch) * f);
 	out.bView = pLast->bView && next.bView;

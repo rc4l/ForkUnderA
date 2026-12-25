@@ -306,10 +306,10 @@ Capture helpers the per-client pass and the client use:
   from the next tic. Per tic, not per pump, as a pump that catches up runs several.
 - `FreezeExempted`: whether an id's actor moves through a freeze, by `NOTIMEFREEZE` or a player's
   own or teammate's freezer (`ComputeFreezeExempt`), as its last capture saw it.
-- `PlayerPastAt`, `ForgetPlayerPast`: where a player stood at a tic, whole or part way, by the
-  places the captures took, so a rewind meets what a client was sent whatever ran since, at a
-  standing player's own height, as a client draws them on its floor (`ComputeStandPast`); dropped
-  where the player spawns (`UNLAGGED_ResetPlayer`).
+- `PlayerPastAt`, `ForgetPlayerPast`: where a client draws a player at a tic, whole or part way: a
+  tic on from each capture, guessed as the client guesses it ([lead.md](lead.md)), so a rewind meets
+  what its screen had whatever ran since, a standing player at their own height, as a client draws
+  them on its floor (`ComputeStandPast`); dropped where the player spawns (`UNLAGGED_ResetPlayer`).
 
 The detour's decisions (`computation/detour_compute.h`):
 - `ComputeDetourRuns`: whether a chain entered at a state passes one whose action a mirror runs

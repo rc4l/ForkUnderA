@@ -45,8 +45,8 @@ player's own actor is still moved to its ghost's pose once a gametic (`CLIENT_Mo
 `players[].mo` is what everything else reads. It takes the ghost's velocity there too
 (`ComputePawnVelocity`), none once the server's player stands still or the ghost is gone, and the
 player the wire's crouch with the view height that goes with it (`ghost_TakeCrouch`), as legacy's
-`MovePlayer` set them. A watched pawn ticks, so it moves by that velocity within its tic and stands
-at its record's place again before the frame draws ([below](#the-players-played-tic)).
+`MovePlayer` set them. A watched pawn ticks, so it moves by that velocity within its tic and is put
+where its record has it a tic on before the frame draws ([below](#the-players-played-tic)).
 
 ## The players' played tic
 
@@ -64,6 +64,11 @@ client watches, who has no mirror.
   (`ghost_NotePlayers`), `PlayTic` plays a tic on before the players think, and the next run puts
   the pawn there (`ghost_PutPlayed`): place, velocity, angle and crouch. Their weapon's records
   settle up to the same tic (`ghost_WeaponTic`), so its actions and sounds wait with the body.
+- **A tic on.** A record played shows its player where they are guessed to be a tic later, by its
+  velocity, stopped at walls and floors ([lead.md](lead.md)), as legacy's pawn moves on within the
+  tic its command is played. A record keeps both places: `told` and `at`, where it is drawn. A guess
+  the next record proves wrong is put right as that tic's slide, over all of it. The angle, crouch,
+  weapon and watched view are the record's own, as on legacy.
 - **A mirror is placed by it too** (`ghost_PlayPose`, with the pitch and floorclip), in place of the
   smoothing's fold, and slides from the last tic's place to this one's over the tic
   (`ghost_PlaySlide`), so a frame's pose leaves it alone. However far the step, it slides, as on
@@ -71,8 +76,13 @@ client watches, who has no mirror.
   rewind goes by the same rule (`ComputePastAt`). A far one is visited every tic. Its state,
   looks and solidity stay the newest record's, as legacy sets a player's state at once, and
   `ShotWeaponClass` reads the newest too, as a rail's command waits for nothing.
-- **A leave** holds the mirror till the tic of its last record has been drawn
-  (`ghost_HoldPlayedLeave`), neither solid nor shootable.
+- **A leave** holds the mirror till it has been drawn where its last record told
+  (`ghost_HoldPlayedLeave`), neither solid nor shootable: the last tic slides there, not on, or one
+  more slides back if that was drawn before the leave came.
+- **A client's scripts** read a player's own actor. Legacy's pawns move on in the players' think,
+  ahead of the scripts, so its scripts read the place a tic on from the one told. A hidden pawn
+  doesn't think, so `PlacePlayed` puts it there as the tic starts, where the fill alone left a
+  script the last tic's place. The watched pawn thinks, and moves on from there by itself.
 - **Never too far back.** A server rewinds a shot to a place at most `SNAP_DRAWN_BACK` (8) tics
   old, so where a stall leaves more than `SNAP_PLAY_BACK` (5) waiting the tic goes on to that at
   once, and nobody is slid over what it skipped. A command sent just after a long stall's records
@@ -95,7 +105,8 @@ client watches, who has no mirror.
 - **A death and a time freeze** run at once and leave the place to play out, as legacy's waiting
   moves do, since playing all at once would jump everyone. The weapon they stop goes to the newest.
 - **The drawn tic** a move command tells is theirs too, found from the place they were put at, and
-  they take a byte of their own where it isn't the others'.
+  they take a byte of their own where it isn't the others'. Both sides hold a record's place under
+  the tic after its own, so it may be up to a tic past the newest snapshot.
 
 A new stream or a second with no snapshot starts everyone again from the newest. At level 3 starting
 or stopping to watch someone changes nothing about where they are; below it, starting does the same
@@ -254,7 +265,7 @@ rather than the previous frame's:
    (`ghost_Allies`, `ComputeAlliesPass`), sticky's one body (`SetOneBody`) and an override
    (`ComputeOverridesMissileHit`); `ghost_PlaneStop` steps the arc a tic at a time,
    the box's planes at each step's end, or at its start in the step a line stops it in
-   (`ComputeLineStopsStep`), read by `ghost_BoxPlanes`, into `ComputePlaneStop`;
+   (`ComputeLineStopsStep`), read by `FindBoxPlanes`, into `ComputePlaneStop`;
    `ComputeNearerStop` takes the nearer stop. `boxplane_compute` counts the steps
    (`ComputePlaneSteps`), the plane a clamp holds a pose to (`ComputeClampPlane`) and the reads'
    cost a frame (`ComputePlaneReadFrame`).
@@ -899,8 +910,8 @@ The inputs whose effect waits at most for the next run, about a frame in a split
 - `ForgetScriptLooks`: a player's new pawn, which their mirror's next visit finds.
 - `ForgetPlayerWeapon`, `NoteWeaponSwitch`, `OnWeaponJump`: a player's weapon records, switches and
   jumps, read only by their think.
-- `PlayTic`, `TakeWatchedView`, `SnapWatchView`, `PlayerMoved`: the players' records, played on the
-  tic and put on their pawns once a gametic.
+- `PlayTic`, `PlacePlayed`, `TakeWatchedView`, `SnapWatchView`, `PlayerMoved`: the players' records,
+  played on the tic and put on their pawns once a gametic.
 - `MoverEvictForWaggle`, `MoverForgetResetCount`, `MoverForgetServerGate`, `MoverInReset`,
   `MoverInstallSinks`, `MoverLegacyStandsAside`, `MoverMadeByLegacy`, `MoverResetEnd`,
   `MoverSetResetCount`, `MoverSetServerGate`, `MoverSkipsMidtexY`, `MoverSkipsPlaneWrite`,
@@ -1491,9 +1502,10 @@ in a `SnapShownLog`:
 - `ComputeShownTake`: what was kept handed over once, a player not kept till now starting with none.
 
 The tic drawn (`computation/drawntic_compute.h`), to which a server rewinds a level-3 client's
-shots. A `SnapPast` holds where a player stood at each of the last `SNAP_PAST_TICS` (64) snapshots,
-on the server as the wire rounds it (`PlayerPastAt`) and on a client as it came
-(`ClientPlayerPast`), a standing player at their floor's height on both:
+shots. A `SnapPast` holds where a player is drawn at each of the last `SNAP_PAST_TICS` (64) tics,
+each a tic on from a snapshot's record by the same guess ([lead.md](lead.md)) on the server
+(`PlayerPastAt`) and on a client (`ClientPlayerPast`), a standing player at their floor's height on
+both:
 - `ComputePastReset`, `ComputePastNote`: an empty history, and a tic's place, over an earlier note
   of the same tic, whose landing stands.
 - `ComputePastLanded`: whether a teleport brought the player to a tic's place.
@@ -1659,7 +1671,7 @@ Twenty-eight files call this header:
   the other players, and `ShownAtCommand`, where the last frame before the shot's command did;
   `MissilePassesOwnCopy` in `PIT_CheckThing`'s shooter test, only for a hidden copy.
 - `cl_main.cpp`: `ShotWeaponClass` in `WeaponRailgun`'s `Execute`; `ForgetScriptLooks` in
-  `SpawnPlayer`'s; `PlayTic` in `CLIENT_TickCommandBuffers`; `TakeWatchedView` in
+  `SpawnPlayer`'s; `PlayTic` and `PlacePlayed` in `CLIENT_TickCommandBuffers`; `TakeWatchedView` in
   `UpdatePlayerExtraData`'s `Execute`, whose body is `CLIENT_ApplyWatchedView`; and `PlayerMoved` in
   `TeleportThing`'s and `SpawnPlayer`'s;
   `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
@@ -1746,9 +1758,10 @@ frames showed it (`player.shown`), reported too: the place at each quarter tic, 
 either side, how many steps from one to the next are uneven or hardly move, the frames that went
 back, and how many tics the place is behind the server's player at that moment, by the clock both
 machines are read with. That figure moves by up to a tic between sessions with when in the client's
-tic the packets come in, so how far the place is behind the newest snapshot as its tic was played,
-and how many tics waited then, are reported beside it. A client's script logs where it reads the
-player each tic too, reported against where that tic left their actor.
+tic the packets come in, so at level 3 what is judged is how far the place is behind the newest
+snapshot as its tic was played, by the middle of a tic no more than the tics waiting then: drawn on
+the record played it would be half a tic more, a tic on from it half a tic less. A client's script
+logs where it reads the player each tic too, and must read them where that tic leaves their actor.
 The lane `tools/fuactl/scenarios/netfastplayer.mjs` has a script run a player at 40 units a tic,
 then drop them from 7,000 units up, as an observer's screen draws them at 144 frames a second: they
 may stand still for no more than a quarter of its quarter tics, where one drawn at each step's end

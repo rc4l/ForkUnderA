@@ -88,6 +88,8 @@
 #include "features/net-snapshot/computation/stand_compute.h"	// [Kaori-Chani] standing players
 #include "features/net-snapshot/computation/watchplay_compute.h"	// [Kaori-Chani] who is watched
 #include "features/net-snapshot/computation/shownlog_compute.h"	// [Kaori-Chani] frames shown
+#include "features/net-snapshot/computation/lead_compute.h"	// [Kaori-Chani] players a tic on
+#include "features/net-snapshot/lead.h"
 #include "features/reverse-gravity/reversegravity.h"	// [Kaori-Chani] an eye's height, reversed
 #include "features/plane-impact/computation/planeimpact_compute.h"	// [Kaori-Chani] plane stops
 #include "features/decorate-uzdoom/computation/spritelook_compute.h"	// [Kaori-Chani] blend flags
@@ -810,6 +812,9 @@ static unsigned int g_planeSpared = 0;
 static SnapSmooth * g_smooth = NULL;
 // [Kaori-Chani] The ground each player's mirror stands on, by net id.
 static SnapStand g_stand[MAXPLAYERS + 1];
+// [Kaori-Chani] Where each player's newest record has them a tic on.
+static SnapLeadStill g_leadStill[MAXPLAYERS];
+static SnapLeadPlace g_lead[MAXPLAYERS];
 static void ghost_ForgetStands();
 // [Kaori-Chani] The remote players' records and the one tic they are played at; the player this
 // client watches, the height they were last put at and the packets' newest news of their view.
@@ -843,6 +848,7 @@ struct GhostHeldLeave
 	unsigned int	frames;
 	fixed_t			lastX;
 	bool			bSlides;	// slid home on the copy's blend, which the frame pose leaves alone
+	int				homeTic;	// a played one's first slide to where they were told, 0 before it
 };
 static TMap<unsigned int, GhostHeldLeave> g_heldLeaves;
 
@@ -3342,7 +3348,7 @@ static void ghost_KeepShownTold()
 		{
 			told.waits = MAX(r.tic - g_played.at[pl].shown, 0);
 			for (int a = 0; a < 3; ++a)
-				told.at[a] = r.at[a];
+				told.at[a] = r.told[a];
 		}
 		ComputeShownTold(g_shownTold[pl], told);
 	}
@@ -3402,7 +3408,8 @@ SnapDrawnTold zx::netsnapshot::DrawnTics(int echoTic, int ownReach)
 	const bool bMoving = ComputeDrawnFit(shown, count, fit);
 	if (bMoving)
 		ComputeDrawnCount(g_drawnStats, fit, newest);
-	g_drawnTold = ComputeDrawnTell(echoTic, bMoving ? fit.tic : (double)newest, shown, count);
+	// [Kaori-Chani] The newest place held of anyone is under the tic after its snapshot's.
+	g_drawnTold = ComputeDrawnTell(echoTic, bMoving ? fit.tic : (double)(newest + 1), shown, count);
 	g_drawnTold.frame = g_commandShown.bFrame ? ComputeOwnByte(g_commandBack, ownReach) : 0;
 	ComputeDrawnCountTold(g_drawnStats, shown, count, echoTic, g_drawnTold);
 	return g_drawnTold;
@@ -5150,44 +5157,6 @@ static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bS
 	return (float)best;
 }
 
-// [Kaori-Chani] The floor and ceiling the server's box, `inset` less in radius, finds at (x, y)
-// with its bottom at z, as P_FindFloorCeiling does, and their planes, NULL for another height.
-static void ghost_BoxPlanes(AActor * pActor, fixed_t x, fixed_t y, fixed_t z, fixed_t inset,
-	int64_t & floorZ, int64_t & ceilZ, const secplane_t *& pFloor, const secplane_t *& pCeil)
-{
-	const fixed_t sx = pActor->x, sy = pActor->y, sz = pActor->z, sRadius = pActor->radius;
-	const fixed_t sFloor = pActor->floorz, sCeil = pActor->ceilingz, sDrop = pActor->dropoffz;
-	const FTextureID sFloorPic = pActor->floorpic, sCeilPic = pActor->ceilingpic;
-	sector_t * const pFloorSec = pActor->floorsector;
-	sector_t * const pCeilSec = pActor->ceilingsector;
-	pActor->x = x;
-	pActor->y = y;
-	pActor->z = z;
-	pActor->radius = (sRadius > inset) ? sRadius - inset : sRadius;
-	P_FindFloorCeiling(pActor);
-	floorZ = pActor->floorz.Raw();
-	ceilZ = pActor->ceilingz.Raw();
-	// [Kaori-Chani] The plane struck, as plane-impact's StruckPlane names it: the sector's that set
-	// the height, where it lies at that height under the centre.
-	const sector_t * const fs = pActor->floorsector;
-	const sector_t * const cs = pActor->ceilingsector;
-	pFloor = ((fs != NULL) && (fs->floorplane.ZatPoint(x, y) == pActor->floorz))
-		? &fs->floorplane : NULL;
-	pCeil = ((cs != NULL) && (cs->ceilingplane.ZatPoint(x, y) == pActor->ceilingz))
-		? &cs->ceilingplane : NULL;
-	pActor->x = sx;
-	pActor->y = sy;
-	pActor->z = sz;
-	pActor->radius = sRadius;
-	pActor->floorz = sFloor;
-	pActor->ceilingz = sCeil;
-	pActor->dropoffz = sDrop;
-	pActor->floorpic = sFloorPic;
-	pActor->ceilingpic = sCeilPic;
-	pActor->floorsector = pFloorSec;
-	pActor->ceilingsector = pCeilSec;
-}
-
 // [Kaori-Chani] How far a projectile mirror goes before its box touches the floor or ceiling it
 // finds at a tic's end, where #628 ends the server's flight, negative for none.
 // [Kaori-Chani] Each step's box planes up to there, or to a line's stop at `lineStop`, go into
@@ -5240,7 +5209,7 @@ static float ghost_PlaneStop(AActor * pActor, const SnapGhostPose & pose, bool b
 		// its z moves over what lies past the line, and a unit in, as whole units may overlap it.
 		const bool bLineStops = ComputeLineStopsStep((double)lineStop, path.speed, k);
 		++g_planeReads.now;
-		ghost_BoxPlanes(pActor, bLineStops ? x0 : x1, bLineStops ? y0 : y1, fixed_t::FromRaw(z0),
+		FindBoxPlanes(pActor, bLineStops ? x0 : x1, bLineStops ? y0 : y1, fixed_t::FromRaw(z0),
 			bLineStops ? (fixed_t)FRACUNIT : (fixed_t)0, floorZ, ceilZ, pFloor, pCeil);
 		SnapStepPlanes & st = planes[k - 1];
 		st.floorTo = (pFloor != NULL) ? pFloor->ZatPoint(x1, y1).Raw() : floorZ;
@@ -5460,7 +5429,7 @@ static fixed_t ghost_StandFloor(AActor * pActor, const fixed_t at[3], fixed_t in
 	int64_t floorZ = 0, ceilZ = 0;
 	const secplane_t * pFloor = NULL;
 	const secplane_t * pCeil = NULL;
-	ghost_BoxPlanes(pActor, at[0], at[1], at[2], inset, floorZ, ceilZ, pFloor, pCeil);
+	FindBoxPlanes(pActor, at[0], at[1], at[2], inset, floorZ, ceilZ, pFloor, pCeil);
 	tilt = 0.0;
 	if ((pFloor != NULL) && (pFloor->c != 0))
 		tilt = (fabs((double)pFloor->a) + fabs((double)pFloor->b)) / fabs((double)pFloor->c);
@@ -5541,6 +5510,21 @@ static void ghost_TakeStand(unsigned int id, const SnapGhostPose & pose)
 {
 	const fixed_t at[3] = { pose.x, pose.y, pose.z };
 	ghost_StandHeight(id, at, pose.vz == 0, pose.serverTic);
+}
+
+// [Kaori-Chani] A player's place a tic on from their newest record, kept for the screen, by their
+// own actor's size; one nobody plays is left on it.
+static void ghost_LeadRecord(unsigned int id, const SnapLeadTold& told, fixed_t at[3])
+{
+	const int pl = (int)id - 1;
+	APlayerPawn* const pBody = playeringame[pl] ? players[pl].mo : NULL;
+	SnapLeadPlace& lead = g_lead[pl];
+	const bool bPlays = (pl != consoleplayer)
+		&& ((pl == g_played.watched) || (LegacyLevel() >= SNAPLEGACY_EXISTENCE));
+	lead = (bPlays == false) ? ComputeLeadStays(told)
+		: LeadPlayer(g_leadStill[pl], pBody, told);
+	for (int a = 0; a < 3; ++a)
+		at[a] = lead.at[a];
 }
 
 static void ghost_ForgetStands()
@@ -5753,8 +5737,8 @@ static int ghost_WatchedPlayer()
 	return ((pl != consoleplayer) && playeringame[pl] && GhostPresent(id)) ? pl : -1;
 }
 
-// [Kaori-Chani] One player's record as of the newest snapshot, its height by this client's floor,
-// with the watched one's view, which the server sends just before each snapshot and names no tic.
+// [Kaori-Chani] One player's record as of the newest snapshot and their place a tic on, with the
+// watched one's view, which the server sends just before each snapshot and names no tic.
 static void ghost_NotePlayer(int pl, int last, unsigned int nowMS)
 {
 	const unsigned int id = (unsigned int)IDList<AActor>::reservedIDForPlayer(pl);
@@ -5766,11 +5750,15 @@ static void ghost_NotePlayer(int pl, int last, unsigned int nowMS)
 	const bool bStand = stand.bHave && (stand.at[2] == pose.z);
 	SnapWatchRecord r = SnapWatchRecord();
 	r.tic = NewestGameTic();
-	r.at[0] = pose.x;
-	r.at[1] = pose.y;
-	r.at[2] = bStand ? stand.z : pose.z;
-	r.bStands = bStand && stand.bStands;
-	r.inset = stand.inset;
+	r.told[0] = pose.x;
+	r.told[1] = pose.y;
+	r.told[2] = bStand ? stand.z : pose.z;
+	const SnapLeadPlace& lead = g_lead[pl];
+	const bool bLeads = lead.bMoved && (lead.tic == r.tic);
+	for (int a = 0; a < 3; ++a)
+		r.at[a] = bLeads ? lead.at[a] : r.told[a];
+	r.bStands = bLeads ? lead.bStands : (bStand && stand.bStands);
+	r.inset = bLeads ? lead.inset : stand.inset;
 	r.vel[0] = pose.vx;
 	r.vel[1] = pose.vy;
 	r.vel[2] = pose.vz;
@@ -5778,7 +5766,7 @@ static void ghost_NotePlayer(int pl, int last, unsigned int nowMS)
 	r.pitch = (angle_t)pose.pitch;
 	r.misc = pose.misc;
 	r.floorclip = pose.floorclip;
-	r.bLanded = ComputePastLanded(ClientPlayerPast(pl), r.tic);
+	r.bLanded = ComputePastLanded(ClientPlayerPast(pl), r.tic + 1);
 	if (pl == g_played.watched)
 	{
 		r.bView = g_played.bTold;
@@ -5943,6 +5931,21 @@ static bool ghost_PutPlayed(unsigned int pl, APlayerPawn* pPawn)
 			R_ResetViewInterpolation();
 	}
 	return true;
+}
+
+void zx::netsnapshot::PlacePlayed()
+{
+	if ((g_played.bOn == false) || (LegacyLevel() < SNAPLEGACY_EXISTENCE))
+		return;
+	for (int pl = 0; pl < MAXPLAYERS; ++pl)
+	{
+		// [Kaori-Chani] The watched one's ticks, and so moves on by itself, as legacy's does.
+		if ((pl == consoleplayer) || (pl == g_played.watched) || (playeringame[pl] == false)
+			|| (players[pl].mo == NULL)
+			|| (GhostPresent((unsigned int)IDList<AActor>::reservedIDForPlayer(pl)) == false))
+			continue;
+		ghost_PutPlayed((unsigned int)pl, players[pl].mo);
+	}
 }
 
 // [Kaori-Chani] A mirror's size through SetSize, a non-player's the class's plus the wire's when
@@ -7902,16 +7905,31 @@ static void ghost_PutHeld(AActor* pActor, const fixed_t pos[3], const fixed_t pr
 	pActor->PrevZ = prev[2];
 }
 
-// [Kaori-Chani] A played player's leave: their mirror stays till the tic their last record is shown
-// on has been drawn, drawn only, as the server's player is gone.
+// [Kaori-Chani] Whether a leave has been drawn to its end: past the tic of the last record, one tic
+// slid to where it told, or there already.
+static bool ghost_LeftHome(const AActor * pActor, const GhostHeldLeave * pHeld,
+	const SnapWatchRecord & last, bool bPast)
+{
+	if (bPast == false)
+		return false;
+	if ((pHeld != NULL) && (pHeld->homeTic != 0))
+		return pHeld->homeTic != gametic;
+	return (pActor->x == last.told[0]) && (pActor->y == last.told[1])
+		&& (pActor->z == last.told[2]);
+}
+
+// [Kaori-Chani] A played player's leave: their mirror stays till it has been drawn where their last
+// record told them, not a tic on, drawn only, as the server's player is gone.
 static bool ghost_HoldPlayedLeave(unsigned int id)
 {
 	const int pl = (int)id - 1;
 	const SnapWatch& w = g_played.at[pl];
 	AActor * const pActor = g_mirror[id];
 	GhostHeldLeave * pHeld = g_heldLeaves.CheckKey(id);
-	SnapWatchRecord r;
-	if ((w.shown > w.newest) || (ComputeWatchShown(w, r) == false))
+	SnapWatchRecord last, r;
+	const bool bPast = (w.shown > w.newest);
+	if ((ComputeWatchNewest(w, last) == false) || ghost_LeftHome(pActor, pHeld, last, bPast)
+		|| ((bPast == false) && (ComputeWatchShown(w, r) == false)))
 	{
 		if (pHeld == NULL)
 			ghost_LeaveLogDrop(id, "leaves, played out");
@@ -7931,10 +7949,15 @@ static bool ghost_HoldPlayedLeave(unsigned int id)
 		pHeld->startMS = NowMS();
 		pHeld->bSlides = true;
 	}
-	const fixed_t want[3] = { r.at[0], r.at[1], ghost_PlayedHeight(pl, pActor, r) };
+	const bool bNewTic = (g_slideTic == NULL) || (g_slideTic[id] != gametic);
+	// [Kaori-Chani] From a tic's start, so one drawn part of the way on doesn't jump back.
+	const bool bHome = bPast || (pHeld->homeTic != 0) || ((w.shown == w.newest) && bNewTic);
+	const fixed_t want[3] = { bHome ? last.told[0] : r.at[0], bHome ? last.told[1] : r.at[1],
+		bHome ? last.told[2] : ghost_PlayedHeight(pl, pActor, r) };
+	if (bHome && (pHeld->homeTic == 0))
+		pHeld->homeTic = gametic;
 	fixed_t pos[3] = { pActor->x, pActor->y, pActor->z };
 	fixed_t prev[3] = { pActor->PrevX, pActor->PrevY, pActor->PrevZ };
-	const bool bNewTic = (g_slideTic != NULL) && (g_slideTic[id] != gametic);
 	if (g_slideTic != NULL)
 		g_slideTic[id] = gametic;
 	ghost_PlaySlide(pl, false, bNewTic, want, pos, prev);
@@ -7974,6 +7997,7 @@ static bool ghost_HoldLeave(unsigned int id, unsigned int renderMS)
 		fresh.frames = 0;
 		fresh.lastX = g_mirror[id]->x;
 		fresh.bSlides = false;
+		fresh.homeTic = 0;
 		pHeld = &fresh;
 	}
 	AActor * const pActor = g_mirror[id];
@@ -8556,6 +8580,7 @@ void zx::netsnapshot::GhostFrame()
 		SetRiddenLookup(ghost_Ridden);
 		SetFreezeExemptLookup(ghost_FreezeExempt);
 		SetStandLookup(ghost_StandHeight);
+		SetLeadLookup(ghost_LeadRecord);
 		SetAnimatesLookup(ghost_MirrorAnimates);
 		SetPSpriteSink(ghost_TakePSprite);
 		SetPropsSink(ghost_ApplyProps);

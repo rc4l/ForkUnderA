@@ -9,7 +9,7 @@ import { CONFIGS, HEIGHT, VIEW_HEIGHT, RUN_READS, STOP_READS, REST_READS, TAG, J
   poseFaults, stepText, judgeNetplay, nameByNumber, numberFaults,
   PLAYER_TID, VIEW_SCRIPT, SAMPLES_A_TIC, TIC_MS, placeAt, ticsAhead, ticOfPlace, drawnFigures,
   drawnFaults, drawnText, MAX_JITTERED, SEE_TAG, SEE_TICS, lateFigures, seeCode,
-  seenOff } from "../scenarios/netpawnfollow.mjs";
+  seenOff, leadFaults, MOST_LATE, MOST_SEEN_OFF, SEE_SCRIPT } from "../scenarios/netpawnfollow.mjs";
 
 const run = (n, speed, { step = speed, v = speed } = {}) => Array.from({ length: n }, (_, i) =>
   ({ tic: 10 + i, ms: i * TIC_MS, x: 0, y: i * step, px: 0, py: Math.max(0, i - 1) * step,
@@ -139,6 +139,16 @@ test("a script's read is held to where its own tic left the player", () => {
   assert.equal(seenOff("nothing", pawns), null);
 });
 
+test("a run drawn on its record, or read by a script a step late, fails level 3", () => {
+  const told = (late) => ({ late, waits: 1 });
+  assert.deepEqual(leadFaults(told(1 + MOST_LATE), -MOST_SEEN_OFF), []);
+  assert.deepEqual(leadFaults(told(1.5), 8), [
+    "running, they are drawn 1.50 tics behind the newest snapshot with 1.00 waiting",
+    "running, a script reads them 8.00 units behind where its tic leaves them"]);
+  assert.deepEqual(leadFaults(null, null), [...bad("no frame told the newest snapshot's place"),
+    ...bad("no script read the player on a tic of the run")]);
+});
+
 test("a run's speed is the server's, near enough, and its steps even", () => {
   const s = run(RUN_READS, 8);
   assert.deepEqual(runFaults(s, run(RUN_READS, 8, { v: 7.25 })), []);
@@ -186,20 +196,27 @@ test("a crouch has the server's height and the view height that goes with it", (
 
 // [Kaori-Chani] A server and an observer whose player does what the keys say; `follows` false gives
 // the observer's pawn the place alone, and `rough` steps it by 4 and 12 in turn.
-function scripted({ follows = true, spies = true, rough = false, lost = 0,
+// Their frames tell the newest snapshot's place `late` tics on, and their script reads what a tic
+// left.
+function scripted({ follows = true, spies = true, rough = false, lost = 0, late = 0,
   config = CONFIGS[3] } = {}) {
+  let log = "";
   const st = { forward: false, crouch: false, watched: false };
   const deps = {
     waitTics: async () => {},
     exec: async (c, text) => {
       if (text === "spynext") st.watched = spies;
       if (/^[+-]/.test(text)) st[text.slice(1)] = text[0] === "+";
+      if (text === `puke ${SEE_SCRIPT}`) {
+        for (const p of run(RUN_READS, 8)) log += `${SEE_TAG}${p.tic - 1} ${p.y * 65536}\n`;
+      }
       const share = follows && st.crouch ? 0.5 : 1;
       return text === `puke ${VIEW_SCRIPT}` ? `${TAG}${VIEW_HEIGHT * share * 65536}\n` : "";
     },
-    readLog: () => "",
+    readLog: () => log,
     takeShown: async () => ({ lost,
-      frames: frames(20, 2, 2).map((f) => ({ ...f, t: f.t - 100 })) }),
+      frames: frames(20, 2, 2).map((f) => ({ ...f, t: f.t - 100, waits: 0,
+        ny: f.y + 8 * (0.5 + late - (f.t - Math.floor(f.t))) })) }),
     readEachTic: async (c, tics) => run(tics, st.forward ? 8 : 0).map((p) => {
       const own = c === "server" || follows;
       const crouched = st.crouch && (own || !st.watched);
@@ -208,7 +225,8 @@ function scripted({ follows = true, spies = true, rough = false, lost = 0,
         vy: own ? p.v[1] : 0,
         vz: 0, hgt: HEIGHT * (crouched ? 0.5 : 1) };
       const mirror = c === "observer" && !st.watched ? [{ player: 0, mirror: 1, y: p.y }] : [];
-      return { tic: p.tic, ms: p.ms, replies: [{ actors: [...mirror, row] }] };
+      return { tic: p.tic, ms: p.ms,
+        replies: [{ actors: [...mirror, row] }, { leveltime: p.tic }] };
     }),
   };
   const set = { server: { c: "server" }, clients: [{ role: "player", player: 0, c: "player" },
@@ -221,12 +239,19 @@ test("a pawn that follows passes, and its steps are reported", async () => {
   assert.equal(r.failed, 0, r.line);
   assert.match(r.line, /^PASS x: .*; not watched the pawn's steps ran 0\/39 uneven, 0 back/);
   const drawn = "the screen's steps ran 0/79 uneven, 0 still, 0 back, 2.00 tics behind the server, "
-    + "over 41 frames";
-  const read = "a script read the pawn on no tic";
+    + "0.00 behind the newest snapshot with 0.00 waiting, over 41 frames";
+  const read = "a script read the pawn 0.00 units behind where its tic left it";
   assert.ok(r.line.includes(`; not watched ${drawn}; not watched ${read}; `)
     && r.line.endsWith(`; watched ${drawn}; watched ${read}`));
   assert.match((await scripted({ lost: 3 })).line, /frames, 3 more not kept; watched a script/);
   assert.equal(STOP_READS > REST_READS, true);
+});
+
+test("a run drawn on its record fails at level 3, and is only told on legacy", async () => {
+  const { line } = await scripted({ late: 0.5 });
+  assert.match(line, /; watched: running, they are drawn 0.50 tics behind /);
+  const legacy = await scripted({ late: 0.5, config: CONFIGS[0] });
+  assert.doesNotMatch(legacy.line, /they are drawn/);
 });
 
 test("a pawn's steps are judged on every link, watched or not", async () => {

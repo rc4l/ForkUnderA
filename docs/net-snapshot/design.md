@@ -1129,8 +1129,8 @@ smoothed from arrival, deliberately: a client's shot should meet its target wher
 drawing an early record later than it arrived would only put that further back. The smoothing still
 draws a player between records, so at level 3 each move command tells the server which tic, to a
 sixteenth, the last frame before it showed the players on (`DrawnTics`), and unlagged rewinds them
-there
-(`UNLAGGED_DrawnTic`) by the places the snapshots held rather than by its own slots. That is one
+there (`UNLAGGED_DrawnTic`) by the places its clients draw them at, a tic on from each snapshot's
+(A18), rather than by its own slots. That is one
 byte for all of them, the tic that suits those moving best, then a count, and the number and byte of
 each player it would put off, as one who starts from rest beside a runner: so every player a shot
 can meet is where the shooter saw them, whoever it was aimed at. Below level 3 a client tells 0 and
@@ -1174,7 +1174,7 @@ while x and y ran on, so it slid along until the death record came and snapped b
 flags choose the planes as the server's `ComputeEndsOnPlane` does, a burrowing one goes through as
 it does past a wall, and the stop is found once a record with the lines'. **The planes are the
 box's** (Phase 6 step 4c): at each step's end, with its bottom where the step began, the mirror's
-own box reads its floor and ceiling as `P_FindFloorCeiling` does (`ghost_BoxPlanes`), as the
+own box reads its floor and ceiling as `P_FindFloorCeiling` does (`FindBoxPlanes`), as the
 server's move finds them before its z moves, so a step-up under the box but not its centre and a
 3D floor stop it too (netovershoot's stepup and ffloor lanes); a slope's struck plane, named as
 plane-impact's `StruckPlane` names it, is read at both of the step's ends. In the step a line stops
@@ -3560,11 +3560,23 @@ evening out. Past about 40 ms of jitter some steps are uneven again, as on legac
 2026-12-25), a player nobody watches had no uneven steps in two runs, where legacy had 6% in one,
 and at 60 ms 0, 13 and 15%, legacy 2, 5 and 10%. Without the buffer it was 18% and 63%.
 
-They are drawn about a tic further behind the server than on legacy: 2.1 tics against 1.1 on a clean
-link, 3.4 to 3.5 against 2.3 to 2.5 at 60 ms. Legacy's pawn also moves on by its velocity within the
-tic its command is played, so it is drawn a tic ahead of what it was told, and a turn or a wall it
-wasn't told of puts it back. Here a player is drawn only where the server had them, which a shot is
-rewound to.
+**They are drawn a tic on from the record played**, moved by its velocity and stopped at walls and
+floors ([lead.md](lead.md)), as legacy's pawn moves on by its velocity within the tic its command is
+played. Drawn on the record itself they were about a tic further behind the server than on legacy:
+2.1 tics against 1.1 on a clean link, 3.4 to 3.5 against 2.3 to 2.5 at 60 ms. That tic is a guess,
+which the next record puts right over its slide. Over the reference recording's player, 6,274 moving
+tics on a good link, it was 1.25 units off typically, 99% within 3.5 and 13.8 at most, where the
+record itself is 8 off typically and up to 26. Adding the player's input as well halved the typical
+miss but made the steps less even, and a guess that is wrong now and then is less even than one
+always a little short, so it is made every tic and by the velocity alone.
+
+**A hit counts where the player was drawn** (Kaori, 2026-12-25). The server makes the same guess by
+the same function, from the record as the wire rounds it, and rewinds a shot's targets to it, so a
+shot at what the screen showed hits though the player has since stopped or turned: by the figures
+above, where the server had them 1.25 units away typically and at most about 14. `unlaggedhit` holds
+the two sides to 2 units apart on every shot. The exceptions are the tics a door or a lift moves by
+the player, since a client's movers run a tic or two ahead of its records and the two sides guess
+over different maps.
 
 The alternative is one pace for all of them in fractions of a tic, placed as each frame is drawn:
 simulated, 0.2% uneven at 60 ms and a third of a tic less delay on a clean link, but about half a

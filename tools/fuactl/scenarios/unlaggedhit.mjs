@@ -350,7 +350,7 @@ export function machineFaults({ threaded = false, secondMoves = false }, tics, m
 // [Kaori-Chani] What a fast config's target didn't do: pass FAR_STEP units a tic, by how far each
 // shot was rewound over how many tics.
 export function fastFaults(offsets) {
-  const speed = median(offsets.filter((o) => o.back >= 1).map((o) => o.present / o.back));
+  const speed = median(offsets.filter((o) => o.back >= 0.5).map((o) => o.present / o.back));
   return (speed > FAR_STEP) ? [] : [`the target ran at ${speed.toFixed(1)} units a tic, not past `
     + `${FAR_STEP}, so their slide tested nothing`];
 }

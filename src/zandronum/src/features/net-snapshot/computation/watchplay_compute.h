@@ -39,8 +39,9 @@ struct SnapWatchView
 struct SnapWatchRecord
 {
 	int				tic;
-	fixed_t			at[3];			// the height they were drawn at as the record came
-	bool			bStands;		// on this client's floor, which `at` is taken from again
+	fixed_t			told[3];		// at this client's floor's height for one who stood on it
+	fixed_t			at[3];			// where they are drawn, a tic on from it (lead_compute.h)
+	bool			bStands;		// there on this client's floor, which `at` is taken from again
 	fixed_t			inset;			// what the box that found it was less in radius
 	fixed_t			vel[3];
 	angle_t			angle, pitch;

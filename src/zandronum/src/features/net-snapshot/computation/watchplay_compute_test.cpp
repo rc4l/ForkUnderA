@@ -29,6 +29,7 @@ static SnapWatchRecord wp_Record(int tic, bool bView = true, bool bLanded = fals
 	SnapWatchRecord r = SnapWatchRecord();
 	r.tic = tic;
 	r.at[1] = (fixed_t)((long long)tic * 8 * 65536);
+	r.told[1] = r.at[1] - (fixed_t)(long long)(8 * 65536);
 	r.vel[1] = (fixed_t)(long long)(8 * 65536);
 	r.angle = (angle_t)tic * 0x01000000u;
 	r.misc = (WORD)tic;
@@ -201,6 +202,7 @@ TEST(SnapshotWatchPlay, ALostTicIsDrawnBetweenItsNeighbours)
 	ASSERT_TRUE(ComputeWatchShown(c.w, out));
 	EXPECT_EQ(101, out.tic);
 	EXPECT_EQ(808.0, wp_Y(out));
+	EXPECT_EQ(800.0, (double)out.told[1] / 65536.0) << "and where they were told";
 	EXPECT_EQ(101u * 0x01000000u, out.angle);
 	EXPECT_EQ((WORD)100, out.misc);
 	ASSERT_TRUE(out.bView);

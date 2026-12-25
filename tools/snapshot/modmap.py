@@ -64,7 +64,8 @@ COLUMNS = [
         ('ghostactor.cpp', [MODULE + '/ghostactor.h', MODULE + '/ghostactor.cpp']),
         ('localpred.cpp', [MODULE + '/localpred.h', MODULE + '/localpred.cpp']),
     ]),
-    ('world', 'Movers and polyobjects', '', [
+    ('world', 'The map: movers, polyobjects and guesses over it', '', [
+        ('lead.cpp', [MODULE + '/lead.h', MODULE + '/lead.cpp']),
         ('movers.cpp', [MODULE + '/movers.h', MODULE + '/movers.cpp']),
         ('polyobj.cpp', [MODULE + '/polyobj.h', MODULE + '/polyobj.cpp']),
     ]),
@@ -82,7 +83,7 @@ COLUMNS = [
             'boxplane_compute', 'teleport_compute', 'mirrorcheck_compute', 'detour_compute',
             'generation_compute', 'segtime_compute', 'freeze_compute',
             'drawntic_compute', 'stand_compute', 'watchplay_compute',
-            'shownlog_compute')
+            'shownlog_compute', 'lead_compute')
     ]),
     ('format', 'Wire format and clock', 'engine-free', [
         ('format.h', [MODULE + '/format.h']),

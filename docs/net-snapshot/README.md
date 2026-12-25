@@ -69,6 +69,10 @@ The server:
 - [clienttrack.md](clienttrack.md): the per-client pass: acks and repair, the bands, and the delta
   build.
 
+Both:
+- [lead.md](lead.md): a player guessed a tic on from their newest record, for the screen and for a
+  shot's rewind.
+
 Movers and the client's commands:
 - [movers.md](movers.md): the mover classes' capture and apply, the client's sink, hold and reset
   window, ownership, the questions the thinkers ask, the join's link order, scrollers and pushers.

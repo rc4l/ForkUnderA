@@ -878,6 +878,9 @@ void CLIENT_TickCommandBuffers( void )
 			}
 		}
 
+		// [Kaori-Chani] features/net-snapshot: and where this tic shows those played by records.
+		zx::netsnapshot::PlacePlayed( );
+
 		client_DrainCommandBuffers( g_BufferedMoveCMDs );
 		client_DrainCommandBuffers( g_BufferedExtraDataCMDs );
 

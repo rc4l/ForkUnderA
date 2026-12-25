@@ -63,6 +63,8 @@
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
 #include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] players' places
 #include "features/net-snapshot/computation/stand_compute.h"	// [Kaori-Chani] standing players
+#include "features/net-snapshot/computation/lead_compute.h"	// [Kaori-Chani] players a tic on
+#include "features/net-snapshot/lead.h"
 #include "features/net-snapshot/computation/trail_compute.h"	// [Kaori-Chani] fast trails
 #include "features/net-snapshot/computation/legacy_compute.h"
 #include "features/net-snapshot/computation/propcensus_compute.h"
@@ -3487,22 +3489,27 @@ bool zx::netsnapshot::TeleportedThisTic(unsigned int id)
 }
 
 static SnapPast g_playerPast[MAXPLAYERS];
+static SnapLeadStill g_leadStill[MAXPLAYERS];
 
-// [Kaori-Chani] A player's place as this snapshot tells it, which is what a client can draw, one
-// standing on a floor at that floor's height.
+// [Kaori-Chani] A player's place a tic on as a client guesses it from this snapshot, which is what
+// it draws, one standing on a floor at that floor's height.
 static void snap_NotePast(const AActor* pActor, const SnapEntityState& state)
 {
 	const player_t* const pPlayer = pActor->player;
 	if ((pPlayer == NULL) || (pPlayer->mo != pActor))
 		return;
-	SnapPastPlace at;
-	at.x = DequantPos(state.qx);
-	at.y = DequantPos(state.qy);
-	at.z = ComputeStandPast(pActor->z, pActor->floorz, state.qvz == 0,
-		(pActor->flags2 & MF2_ONMOBJ) != 0, DequantPos(state.qz));
-	at.height = pActor->height;
-	at.bLanded = TeleportedThisTic(state.id);
-	ComputePastNote(g_playerPast[pPlayer - players], gametic, at);
+	const int pl = (int)(pPlayer - players);
+	SnapLeadTold told = { gametic,
+		{ DequantPos(state.qx), DequantPos(state.qy), DequantPos(state.qz) }, 0,
+		{ DequantVel(state.qvx), DequantVel(state.qvy), DequantVel(state.qvz) }, state.misc };
+	told.z = ComputeStandPast(pActor->z, pActor->floorz, state.qvz == 0,
+		(pActor->flags2 & MF2_ONMOBJ) != 0, told.at[2]);
+	// [Kaori-Chani] Below level 3 no rewind reads it.
+	const SnapLeadPlace lead = (LegacyLevel() >= SNAPLEGACY_EXISTENCE)
+		? LeadPlayer(g_leadStill[pl], pPlayer->mo, told) : ComputeLeadStays(told);
+	const SnapPastPlace at = { lead.at[0], lead.at[1], lead.at[2], pActor->height,
+		TeleportedThisTic(state.id) };
+	ComputePastNote(g_playerPast[pl], gametic + 1, at);
 }
 
 bool zx::netsnapshot::PlayerPastAt(int player, int tic16, SnapPastPlace &out)
@@ -3513,6 +3520,7 @@ bool zx::netsnapshot::PlayerPastAt(int player, int tic16, SnapPastPlace &out)
 void zx::netsnapshot::ForgetPlayerPast(int player)
 {
 	ComputePastReset(g_playerPast[player]);
+	ComputeLeadReset(g_leadStill[player]);
 }
 
 bool zx::netsnapshot::BranchedThisTic(unsigned int id)

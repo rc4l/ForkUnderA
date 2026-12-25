@@ -110,6 +110,7 @@ DEV_MODE_CCMD(fua_snap_fuzz)
 	const ClentLawGravityFn savedLaw = SetLawGravity(NULL);
 	const ClentRiddenFn savedRidden = SetRiddenLookup(NULL);
 	const ClentStandFn savedStand = SetStandLookup(NULL);
+	const ClentLeadFn savedLead = SetLeadLookup(NULL);
 	const ClentAnimatesFn savedAnimates = SetAnimatesLookup(NULL);
 	const ClentMoverFn savedMover = bSinks ? NULL : SetMoverSink(NULL);
 	const ClentLocalFn savedLocal = SetLocalSink(NULL);
@@ -237,6 +238,7 @@ DEV_MODE_CCMD(fua_snap_fuzz)
 	SetLawGravity(savedLaw);
 	SetRiddenLookup(savedRidden);
 	SetStandLookup(savedStand);
+	SetLeadLookup(savedLead);
 	SetAnimatesLookup(savedAnimates);
 	if (bSinks == false)
 		SetMoverSink(savedMover);
