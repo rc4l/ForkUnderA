@@ -5539,7 +5539,7 @@ static void ghost_TakeDeathEntry(unsigned int id, const SnapGhostPose& pose)
 		>> SNAPMISC_DEATHENTRY_SHIFT);
 }
 
-// [Doruk-Aksoy] The server's actor index, on the mirror at level 3 and else on the client's own actor for the id, a player's pawn among them.
+// [Doruk-Aksoy] The server's actor index, on the client's own actor for the id, a player's pawn among them, else on the mirror standing in for it.
 static void ghost_TakeIndex(unsigned int id, const SnapGhostPose& pose)
 {
 	if ((id == 0) || (id >= SNAP_MAXID) || (g_mirrorIndex == NULL))
@@ -5548,7 +5548,7 @@ static void ghost_TakeIndex(unsigned int id, const SnapGhostPose& pose)
 	AActor* pLegacy = g_ActorNetIDList.findPointerByID((unsigned short)id);
 	if ((pLegacy != NULL) && (pLegacy->NetworkFlags & NETFL_MIRROR))
 		pLegacy = NULL;
-	const bool bOnMirror = zx::actorrefs::ComputeIndexOnMirror(LegacyLevel() >= SNAPLEGACY_EXISTENCE, pMirror != NULL, pLegacy != NULL);
+	const bool bOnMirror = zx::actorrefs::ComputeIndexOnMirror(pMirror != NULL, pLegacy != NULL);
 	g_mirrorIndex(bOnMirror ? pMirror : pLegacy, pose.fuaIndex);
 }
 

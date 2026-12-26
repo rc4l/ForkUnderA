@@ -23,6 +23,12 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 - `FUA_NEWREF` (`INT_MIN`, `kNewRef`) as a spawn's newtid gives no TID and no warning, and a counting
   spawn (`Spawn`, `SpawnForced`, `SpawnSpot*`, `Thing_Spawn*`) returns the spawned actor's reference in
   place of the count, the last one's for several spots (`ComputeSpawnResult`).
+- `FUA_TEMPREF` (-2146959360, `kTempRef`, whose slot bits are 0 so it names no actor) does the same with a reference that ends
+  at the actor's first tick (`TempRefFor`, `HandleTable::Acquire`'s `temporary`): use it for anything set up once and left alone.
+  The effect pool ignores a temporary slot (`HoldsLastingRef`) and adopts the actor, whose `Destroy` releases it; any other
+  actor's is released in `TickThinkers` (`acshandles::AtFirstTick`). `HandleFor` and an index make it last (`KeepRef`), so data,
+  `RefFor`'s every caller and `fua_SetActorIndex` do; `NoteSpawnRef` runs then and not at the spawn, so an effect the server
+  spawns stays on the cosmetic route, whose event carries no pitch, roll or flags. A temporary slot is saved as a lasting one.
 - `fua_LastSpawned([i])` (24147) and `fua_LastSpawnedCount()` (24148) read what the script's last
   spawning call made, up to 64: those spawns, `SpawnProjectile`, `Thing_Projectile*`, `LineAttack`'s puff
   and `fua_SpawnIntercept`. The list (`SpawnList`) is the script's own, kept across a `Delay` and in
@@ -48,9 +54,9 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
   (`IndexTable`) is rebuilt from the actors at every level's start, after travel (`RebuildIndex`).
 - A client indexes only its own client-side actors; the server's come with the server's index (refused,
   one warning a map).
-- Online the index rides the snapshot's FUAINDEX group (wire v50) at every level: a client gives it to the
-  mirror at level 3, to its own actor for the id below it (to the mirror when it has none, as for a copy
-  routed after it joined), and the server's index wins over a local holder
+- Online the index rides the snapshot's FUAINDEX group (wire v50) at every level: a client gives it to its own actor for
+  the id, another player's pawn among them, and to the mirror when it has none, as for every other actor at level 3, so it
+  is on the actor a reference names (`Holder`), and the server's index wins over a local holder
   (`TakeServerIndex`, which actor-refs installs as net-snapshot's `SetMirrorIndex` hook, and `ComputeIndexOnMirror`). A routed cosmetic copy indexed before its flush takes a
   NetID for it (reason 5).
 - Refs across machines (`netrefs.cpp`): a net ref is opaque to scripts, since the netcode's Phase 7 may widen net
@@ -110,7 +116,8 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 | `p_interaction.cpp`, `p_map.cpp` | the `TIDtoHate` tests through `Hates` |
 | `p_teleport.cpp` | `EV_TeleportSector`'s group through `TidMatch` |
 | `features/acs-queries/acsqueries.cpp` | `FQ_TID` resolves a reference once a query |
-| `features/effects/effects.cpp` | an effect holding a handle stays an actor, as one with a TID does |
+| `features/effects/effects.cpp` | an effect holding a lasting handle stays an actor, as one with a TID does |
+| `dthinker.cpp` | `acshandles::AtFirstTick` in `TickThinkers`, after the effect pool's turn: a temporary reference ends |
 | `features/view-fog/viewfog.cpp` | a server refuses a reference as the fog's centre, which clients would resolve against their own handles (`ComputeFogRefRefused`) |
 | `g_level.cpp` | `NewLevel` before `P_SetupLevel` |
 | `p_acs.cpp` (net refs) | `fua_NamedExecuteRefs`, `fua_RefNetID`, `fua_NetIDRef` |
@@ -126,6 +133,7 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 ## Tests
 
 - `computation/*_test.cpp`: the reference range, net refs, the index table, pointer changes and the TID report.
-- `fuactl scenarios actorrefs`, `spawnrefs`, `actorindex`, `reftools`: single player; `reftools` runs `fua_SetPointer`, the
+- `fuactl scenarios actorrefs`, `spawnrefs`, `temprefs`, `actorindex`, `reftools`: single player; `temprefs` runs `FUA_TEMPREF`, with
+  the effect pool and the game's random stream, and `reftools` runs `fua_SetPointer`, the
   data filters and `fua_tids`.
 - `fuactl scenarios netcosref`, `netactorindex`, `netexecrefs`, `netreftools`: online at level 3, a late joiner included.

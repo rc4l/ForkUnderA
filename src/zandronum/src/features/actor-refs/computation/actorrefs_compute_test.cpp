@@ -68,6 +68,22 @@ TEST(ActorRefs, NewRefGivesNoTidAndNoWarning)
 	EXPECT_FALSE(ComputeGivenTidWarns(12));
 }
 
+TEST(ActorRefs, TempRefAsksForAReferenceAndNamesNoActor)
+{
+	EXPECT_TRUE(ComputeAsksForRef(kTempRef));
+	EXPECT_TRUE(ComputeAsksForRef(kNewRef));
+	EXPECT_FALSE(ComputeAsksForRef(0));
+	EXPECT_FALSE(ComputeAsksForRef(12));
+	EXPECT_FALSE(ComputeAsksForRef(zx::acshandles::kRefMax));
+	EXPECT_EQ(kTempRef, -2146959360) << "the compilers' FUA_TEMPREF";
+	EXPECT_EQ(ComputeGivenTid(kTempRef), 0);
+	EXPECT_FALSE(ComputeGivenTidWarns(kTempRef));
+	EXPECT_EQ(zx::acshandles::ComputeHandleSlot(-kTempRef), 0u) << "slot 0 is never given out";
+	const int32_t ref = zx::acshandles::kRefMax - 7;
+	EXPECT_EQ(ComputeSpawnResult(3, kTempRef, ref), ref);
+	EXPECT_EQ(ComputeSpawnResult(0, kTempRef, ref), 0);
+}
+
 TEST(ActorRefs, TheSpawningSpecialsStartASpawnList)
 {
 	for (int special : { 134, 135, 136, 137, 139, 175, 178 })

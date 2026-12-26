@@ -92,12 +92,10 @@ TEST(ActorIndex, ASetNeedsAnActorAnIndexInRangeAndOnAClientOneOfItsOwn)
 
 TEST(ActorIndex, AMirrorHoldsTheServersIndexAtTheCarriedLevelOrWithNoActorBehindIt)
 {
-	EXPECT_TRUE(ComputeIndexOnMirror(true, true, true));
-	EXPECT_TRUE(ComputeIndexOnMirror(true, true, false));
-	EXPECT_FALSE(ComputeIndexOnMirror(true, false, true)) << "the local player has no mirror of itself";
-	EXPECT_FALSE(ComputeIndexOnMirror(false, true, true));
-	EXPECT_TRUE(ComputeIndexOnMirror(false, true, false)) << "a copy routed after a client joined reaches it only as a mirror";
-	EXPECT_FALSE(ComputeIndexOnMirror(false, false, true));
+	EXPECT_TRUE(ComputeIndexOnMirror(true, false)) << "a mirror standing in for its actor is what scripts find";
+	EXPECT_FALSE(ComputeIndexOnMirror(true, true)) << "another player's reference names its pawn, never the mirror over it";
+	EXPECT_FALSE(ComputeIndexOnMirror(false, true)) << "the local player has no mirror of itself";
+	EXPECT_FALSE(ComputeIndexOnMirror(false, false));
 }
 
 TEST(ActorIndex, TheQueryRangeKeepsLoToHiAndHiZeroMeansLoAlone)

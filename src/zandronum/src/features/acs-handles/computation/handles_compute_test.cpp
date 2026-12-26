@@ -92,6 +92,59 @@ TEST(AcsHandles, AnActorResolvesThroughItsHandleUntilReleased)
 }
 
 // [Doruk-Aksoy] A freed slot comes back with the next generation, the oldest freed first.
+TEST(AcsHandles, ATemporarySlotResolvesUntilReleasedAndIsCounted)
+{
+	HandleTable table;
+	int actor = 0, other = 0, released = 0;
+	const uint32_t slot = table.Acquire(&actor, released, true);
+	const uint32_t lasting = table.Acquire(&other, released);
+	EXPECT_TRUE(table.IsTemporary(slot));
+	EXPECT_FALSE(table.IsTemporary(lasting));
+	EXPECT_FALSE(table.IsTemporary(0));
+	EXPECT_FALSE(table.IsTemporary(99)) << "past the table";
+	EXPECT_EQ(table.Temporaries(), 1u);
+	const int32_t handle = table.HandleOf(slot);
+	EXPECT_EQ(table.Resolve(handle), &actor);
+	EXPECT_EQ(table.LastingHandleOf(slot), 0) << "so an ask goes on to make it lasting";
+	EXPECT_EQ(table.LastingHandleOf(lasting), table.HandleOf(lasting));
+	table.Release(slot);
+	EXPECT_EQ(table.Temporaries(), 0u);
+	EXPECT_EQ(table.Resolve(handle), nullptr);
+	EXPECT_FALSE(table.IsTemporary(table.Acquire(&actor, released))) << "the slot's next actor is not temporary";
+}
+
+TEST(AcsHandles, ATemporarySlotMadeLastingKeepsItsHandle)
+{
+	HandleTable table;
+	int actor = 0, released = 0;
+	const uint32_t slot = table.Acquire(&actor, released, true);
+	const int32_t handle = table.HandleOf(slot);
+	EXPECT_TRUE(table.MakeLasting(slot));
+	EXPECT_FALSE(table.MakeLasting(slot)) << "it lasts already";
+	EXPECT_FALSE(table.MakeLasting(0));
+	EXPECT_EQ(table.Temporaries(), 0u);
+	EXPECT_EQ(table.LastingHandleOf(slot), handle);
+	EXPECT_EQ(table.Resolve(handle), &actor);
+}
+
+TEST(AcsHandles, ParkingSavingAndResettingLeaveNoTemporarySlot)
+{
+	HandleTable table;
+	int actor = 0, released = 0;
+	const uint32_t parked = table.Acquire(&actor, released, true);
+	table.Park(parked, 5);
+	EXPECT_FALSE(table.IsTemporary(parked));
+	EXPECT_EQ(table.Temporaries(), 0u);
+	const uint32_t saved = table.Acquire(&actor, released, true);
+	HandleTable loaded;
+	loaded.Load(table.Save());
+	EXPECT_FALSE(loaded.IsTemporary(saved)) << "a savegame's reference lasts";
+	EXPECT_EQ(loaded.Temporaries(), 0u);
+	table.Reset();
+	EXPECT_EQ(table.Temporaries(), 0u);
+	EXPECT_FALSE(table.IsTemporary(saved));
+}
+
 TEST(AcsHandles, FreedSlotsComeBackOldestFirstWithANewGeneration)
 {
 	HandleTable table;
@@ -279,12 +332,12 @@ TEST(AcsHandles, ADamagedSaveLoadsSafely)
 {
 	TableState state;
 	state.slots = {
-		SlotEntry{ 0, kSlotFree, 0, nullptr },
-		SlotEntry{ kMaxGeneration + 1, kSlotLive, 0, nullptr },
-		SlotEntry{ 2, static_cast<SlotState>(9), 0, nullptr },
-		SlotEntry{ 1, kSlotFree, 0, nullptr },
-		SlotEntry{ 0, kSlotParked, 99, nullptr },
-		SlotEntry{ 0, kSlotFree, 0, nullptr },
+		SlotEntry{ 0, kSlotFree, false, 0, nullptr },
+		SlotEntry{ kMaxGeneration + 1, kSlotLive, false, 0, nullptr },
+		SlotEntry{ 2, static_cast<SlotState>(9), false, 0, nullptr },
+		SlotEntry{ 1, kSlotFree, false, 0, nullptr },
+		SlotEntry{ 0, kSlotParked, false, 99, nullptr },
+		SlotEntry{ 0, kSlotFree, false, 0, nullptr },
 	};
 	state.freeQueue = { 4, 0, 40, 2, 4 };
 	state.visitMaps = { 10, 20 };
@@ -312,7 +365,7 @@ TEST(AcsHandles, ADamagedSaveLoadsSafely)
 TEST(AcsHandles, TheSaveChunkRoundTripsAndRefusesDamage)
 {
 	TableState state;
-	state.slots = { SlotEntry{ 3, kSlotParked, 2, nullptr }, SlotEntry{ 7, kSlotFree, 0, nullptr }, SlotEntry{ kMaxGeneration, kSlotRetired, 0, nullptr } };
+	state.slots = { SlotEntry{ 3, kSlotParked, false, 2, nullptr }, SlotEntry{ 7, kSlotFree, false, 0, nullptr }, SlotEntry{ kMaxGeneration, kSlotRetired, false, 0, nullptr } };
 	state.freeQueue = { 2 };
 	state.visitMaps = { 2, 1 };
 	state.visitTimes = { 9, (uint64_t(1) << 40) + 5 };
@@ -365,7 +418,7 @@ TEST(AcsHandles, AnUnevenVisitListSavesItsPairs)
 TEST(AcsHandles, RemapTouchesEveryMapKeyButZero)
 {
 	TableState state;
-	state.slots = { SlotEntry{ 0, kSlotParked, 5, nullptr }, SlotEntry{ 0, kSlotFree, 0, nullptr } };
+	state.slots = { SlotEntry{ 0, kSlotParked, false, 5, nullptr }, SlotEntry{ 0, kSlotFree, false, 0, nullptr } };
 	state.visitMaps = { 5, 6 };
 	ComputeRemapMaps(state, [](int map) { return map * 10; });
 	EXPECT_EQ(state.slots[0].map, 50);

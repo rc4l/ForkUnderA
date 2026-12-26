@@ -14,7 +14,7 @@ int ComputeGivenTid(int tid)
 
 bool ComputeGivenTidWarns(int tid)
 {
-	return ComputeIsRef(tid) && tid != kNewRef;
+	return ComputeIsRef(tid) && !ComputeAsksForRef(tid);
 }
 
 int ComputeNewRefArg(int special)
@@ -24,7 +24,7 @@ int ComputeNewRefArg(int special)
 
 int32_t ComputeSpawnResult(int32_t count, int32_t newtid, int32_t lastRef)
 {
-	return (newtid == kNewRef && count != 0) ? lastRef : count;
+	return (ComputeAsksForRef(newtid) && count != 0) ? lastRef : count;
 }
 
 PointerChange ComputePointerChange(int pointer, bool hasActor, bool hasTarget, bool isSelf, bool isMonster, bool targetIsPlayer)

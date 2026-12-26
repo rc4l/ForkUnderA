@@ -115,9 +115,11 @@ qualifies:</p>
         SetActorState(0, "Reduced");
 }</code></pre>
 <p>An effect runs its scripts when an actor's would run: one started in the effect's first tic runs on the next tic, since a new actor's first tic comes after the scripts' turn, and one started later runs in the same tic. <code>ACS_NamedExecuteWithResult</code> runs at once for both.</p>
-<p>A single effect also stays an actor when it has a TID, a master or a tracer, since something could still reach it
-through them, or when a script gave it a <code>fua_Material</code> other than its class's. An effect draws with its
-class's <code>fua_Material</code>. An actor that stays one works exactly as without the mark.</p>
+<p>A single effect also stays an actor when it has a TID, a reference a script may still use, a master or a tracer, since
+something could still reach it through them, or when a script gave it a <code>fua_Material</code> other than its class's. An effect draws with its
+class's <code>fua_Material</code>. An actor that stays one works exactly as without the mark. A script that
+sets an effect up and leaves it alone spawns it with <a href="../acs/Actor_handles.html#temporary-references"><code>FUA_TEMPREF</code></a>,
+whose reference ends before the effect's first tick; one spawned with <code>FUA_NEWREF</code> stays an actor.</p>
 <h2 id="how-it-moves">How it moves</h2>
 <ul>
 <li><code>+NOINTERACTION</code>: it only moves by its velocity.</li>
@@ -133,12 +135,12 @@ with its <code>Gravity</code>. A <code>+CORPSE</code> effect that lands enters i
 underwater sectors and swimmable 3D floors, so <code>A_JumpIf(waterlevel &gt; 2, ...)</code> works.</li>
 </ul>
 <p>An effect keeps its user variables (<code>var int user_...;</code>) with the values they held when it became an
-effect, so a script may set them while it still holds a TID, then let go of the TID.</p>
+effect, so a script may set them through a <code>FUA_TEMPREF</code> reference in the tic it spawns the effect.</p>
 <p>An effect never activates a line, crossed or struck.</p>
 <h2 id="random-numbers">Random numbers</h2>
 <p>An effect's <code>random</code> and <code>frandom</code> come from a stream of its own, so effects never change the game's
 draws. Monsters do the same whether a client draws a thousand sparks or none. A class that stays an actor, and an
-effect kept one by a TID, a master or a tracer, draws from the game's streams like any other actor, since what it
+effect kept one by a TID, a reference, a master or a tracer, draws from the game's streams like any other actor, since what it
 does can reach the game.</p>
 <h2 id="checking-your-classes">Checking your classes</h2>
 <p><code>fua_dev_effects</code> (a dev-mode command) prints how many effects are live and each <code>FUA_EFFECT</code>

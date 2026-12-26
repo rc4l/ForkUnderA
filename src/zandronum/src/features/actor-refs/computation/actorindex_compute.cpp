@@ -14,9 +14,9 @@ IndexSetResult ComputeIndexSet(bool haveActor, int n, bool isClient, bool server
 	return (isClient && serverActor) ? kIndexClientRefused : kIndexSet;
 }
 
-bool ComputeIndexOnMirror(bool carriedLevel, bool haveMirror, bool haveLegacy)
+bool ComputeIndexOnMirror(bool haveMirror, bool haveLegacy)
 {
-	return haveMirror && (carriedLevel || (haveLegacy == false));
+	return haveMirror && !haveLegacy;
 }
 
 bool ComputeIndexInRange(int index, int lo, int hi)

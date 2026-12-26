@@ -112,7 +112,7 @@ bool ComputeDecodeTable(const uint8_t *data, size_t size, TableState &state, std
 	const uint32_t slots = in.Count(version == 1 ? 3 : 4);
 	for (uint32_t i = 0; i < slots; ++i)
 	{
-		SlotEntry entry{ 0, kSlotFree, 0, nullptr };
+		SlotEntry entry{ 0, kSlotFree, false, 0, nullptr };
 		entry.generation = in.Get();
 		entry.state = static_cast<SlotState>(in.Get());
 		entry.map = static_cast<int>(in.Get());
@@ -160,7 +160,7 @@ HandleTable::HandleTable(uint32_t capacity)
 	Reset();
 }
 
-uint32_t HandleTable::Acquire(const void *actor, int &releasedMap)
+uint32_t HandleTable::Acquire(const void *actor, int &releasedMap, bool temporary)
 {
 	releasedMap = 0;
 	if (actor == nullptr)
@@ -184,7 +184,7 @@ uint32_t HandleTable::Acquire(const void *actor, int &releasedMap)
 	else if (slots_.size() - 1 < capacity_)
 	{
 		slot = static_cast<uint32_t>(slots_.size());
-		Grow(SlotEntry{ 0, kSlotFree, 0, nullptr });
+		Grow(SlotEntry{ 0, kSlotFree, false, 0, nullptr });
 	}
 	else
 		return 0;
@@ -192,13 +192,25 @@ uint32_t HandleTable::Acquire(const void *actor, int &releasedMap)
 	entry.state = kSlotLive;
 	entry.actor = actor;
 	entry.map = 0;
+	entry.temporary = temporary;
+	temporaries_ += temporary ? 1 : 0;
 	return slot;
+}
+
+bool HandleTable::MakeLasting(uint32_t slot)
+{
+	if (!IsTemporary(slot))
+		return false;
+	slots_[slot].temporary = false;
+	--temporaries_;
+	return true;
 }
 
 void HandleTable::Release(uint32_t slot)
 {
 	if (slot == 0 || slot >= slots_.size() || slots_[slot].state != kSlotLive)
 		return;
+	MakeLasting(slot);
 	SlotEntry &entry = slots_[slot];
 	entry.actor = nullptr;
 	entry.map = 0;
@@ -219,6 +231,7 @@ void HandleTable::Park(uint32_t slot, int map)
 {
 	if (slot == 0 || slot >= slots_.size() || slots_[slot].state != kSlotLive)
 		return;
+	MakeLasting(slot);
 	SlotEntry &entry = slots_[slot];
 	entry.state = kSlotParked;
 	entry.actor = nullptr;
@@ -301,8 +314,9 @@ void HandleTable::ReleaseAllParked()
 
 void HandleTable::Reset()
 {
-	slots_.assign(1, SlotEntry{ 0, kSlotFree, 0, nullptr });
+	slots_.assign(1, SlotEntry{ 0, kSlotFree, false, 0, nullptr });
 	count_ = 1;
+	temporaries_ = 0;
 	free_.clear();
 	visitMaps_.clear();
 	visitTimes_.clear();
@@ -483,8 +497,9 @@ void HandleTable::Load(const TableState &state)
 			break;
 		SlotEntry entry = saved;
 		entry.actor = nullptr;
+		entry.temporary = false;
 		if (entry.generation > kMaxGeneration || entry.state > kSlotRetired)
-			entry = SlotEntry{ kMaxGeneration, kSlotRetired, 0, nullptr };
+			entry = SlotEntry{ kMaxGeneration, kSlotRetired, false, 0, nullptr };
 		Grow(entry);
 	}
 	std::vector<bool> queued(slots_.size(), false);

@@ -32,8 +32,8 @@ ACTOR SparkRed
   `NOTELEPORT`, `DONTSPLASH` and `NOTONAUTOMAP`, and marks the class. A `-FLAG` after it takes any of them off again.
   A subclass inherits the mark.
 - Spawn it as usual: `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnItem` or ACS. It is an actor until its first tick, so
-  every spawn rule works unchanged. At that tick it becomes a record, unless it has a TID, a master or a tracer, which
-  something could still reach it by, or an actor material (`features/actormaterials`) other than its class's, which a
+  every spawn rule works unchanged. At that tick it becomes a record, unless it has a TID, a lasting reference (`FUA_NEWREF`; a
+  `FUA_TEMPREF` one has ended by then), a master or a tracer, which something could still reach it by, or an actor material (`features/actormaterials`) other than its class's, which a
   record, drawn with its class's, could not keep.
 - What a record may run is listed in `computation/effects_compute.cpp` (`kActions`):
   - looks: `A_FadeOut/In/To`, `A_SetScale`, `A_SetRoll`, `A_SetAngle`, `A_SetPitch`, `A_SetRenderStyle`,
@@ -98,8 +98,8 @@ ACTOR SparkRed
   set; its expressions read them as its actor's would.
 - An effect never activates a line, crossed or struck, whether it is a record or still an actor.
 - Its random numbers come from a stream of its own (`FuaEffects`), so effects never move the game's draws, and a demo
-  plays the same with `fua_effects` on or off. A refused class, and an effect kept an actor by a TID, a master or a
-  tracer, draws from the game's streams like any actor, since what it does can reach the game.
+  plays the same with `fua_effects` on or off. A refused class, and an effect kept an actor by a TID, a lasting reference,
+  a master or a tracer, draws from the game's streams like any actor, since what it does can reach the game.
 
 ## How it works
 

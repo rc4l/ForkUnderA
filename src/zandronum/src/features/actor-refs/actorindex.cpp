@@ -47,6 +47,9 @@ bool SetActorIndex(AActor *actor, int n)
 	{
 	case kIndexSet:
 		Give(actor, n);
+		// [Doruk-Aksoy] An indexed actor is one a script means to find again, so its temporary reference lasts.
+		if (n != 0)
+			zx::acshandles::KeepRef(actor);
 		return true;
 	case kIndexOutOfRange:
 		if (!g_warnedRange)

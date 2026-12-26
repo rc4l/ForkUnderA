@@ -219,6 +219,27 @@ reference (<code>FUA_NEWREF</code>, or <code>fua_LastSpawned</code> on the tic i
 does, so later changes to it reach every client. Read <code>fua_LastSpawned</code> on the same tic: a later read can find the
 server's copy already gone.</li>
 </ul>
+<h3 id="temporary-references">References that end by themselves</h3>
+<p><strong>Use <code>FUA_TEMPREF</code> for anything set up once and left alone.</strong> It works wherever <code>FUA_NEWREF</code> does, and
+the reference it gives ends before the actor's first tick, so every line up to the script's next delay can use it:</p>
+<pre><code>int smoke = SpawnForced( &quot;Smoke&quot;, x, y, z, FUA_TEMPREF, 0 );
+SetActorProperty( smoke, APROP_ScaleX, 0.5 );
+SetActorVelocity( smoke, 0, 0, 2.0, false, false );
+Delay( 1 );
+// smoke names no actor from here on, and never will name another
+</code></pre>
+<ul>
+<li><strong>An <code>FUA_EFFECT</code> actor becomes an effect record</strong> as if it had no reference. One spawned with <code>FUA_NEWREF</code>
+stays a full actor for its whole life, since a script could still use the reference.</li>
+<li><strong>The reference lasts after all</strong> when, before that first tick, a script stores data on the actor
+(<code>fua_SetActorData</code>), gives it an index, or asks for its reference again (<code>fua_GetActorHandle</code>,
+<code>fua_LastSpawned</code>, <code>ActivatorRef</code>, a query that finds it).</li>
+<li><strong>Keeping the number is not asking.</strong> A temporary reference stored in a variable or passed to a script that runs
+later has ended by then. Use <code>FUA_NEWREF</code> for those.</li>
+<li><strong>Online,</strong> an effect the server spawns stays an effect, which reaches clients with the position, angle, speed, scale,
+alpha, translation and render style it had when the script stopped. Pitch, roll and flags are not sent with it, so give a
+<code>+NONETID</code> actor that needs them <code>FUA_NEWREF</code>.</li>
+</ul>
 <h2 id="setting-pointers">Setting another actor's pointers</h2>
 <p><code>fua_SetPointer( ref, aaptr, target [, ptrflags] )</code> sets an actor's <code>AAPTR_TARGET</code>, <code>AAPTR_MASTER</code> or
 <code>AAPTR_TRACER</code>, where <code>SetPointer</code> needs that actor to be the activator first:</p>
@@ -233,6 +254,9 @@ activator, unlike <code>SetPointer</code>'s: pass <code>ActivatorRef()</code> fo
 <li><strong>A monster given a player as its master</strong> also turns friendly to that player, as setting
 <code>APROP_MasterTID</code> does. Clearing the master later leaves it friendly; <code>SetActorProperty( ref, APROP_MasterTID, 0 )</code>
 puts its side back.</li>
+<li><strong><code>SetActorProperty( monster, APROP_MasterTID, player )</code> leaves the master pointer empty.</strong> It makes the player the
+monster's friend instead, so <code>fua_GetActorHandle( monster, AAPTR_MASTER )</code> gives 0. Read the player with
+<code>fua_GetActorHandle( monster, AAPTR_FRIENDPLAYER )</code>, or set the master with <code>fua_SetPointer</code>, which fills both.</li>
 <li><code>ptrflags</code> are <code>SetPointer</code>'s: without <code>PTROP_UNSAFETARGET</code> or <code>PTROP_UNSAFEMASTER</code>, a pointer that
 would close a loop is dropped.</li>
 <li>It returns 1 when the pointer now names the target, 0 when it was cleared, dropped or refused.</li>
@@ -459,7 +483,7 @@ from an <code>ENTER</code> script.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Monster_moves.html"><span>Previous</span>Monster moves in ACS</a><a class="pn next" href="../acs/Actor_fields.html"><span>Next</span>Actor fields by name in ACS</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Actor_handles.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#actor-references">Actor references</a></li><li class="l2"><a href="#spawning-with-references">Spawning with references</a></li><li class="l2"><a href="#setting-pointers">Setting another actor's pointers</a></li><li class="l2"><a href="#the-actor-index">The actor index</a></li><li class="l2"><a href="#how-to-use-handles-in-clientside-scripts">How to use handles in clientside scripts</a></li><li class="l2"><a href="#references-across-machines">References across machines</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#actor-references">Actor references</a></li><li class="l2"><a href="#spawning-with-references">Spawning with references</a></li><li class="l3"><a href="#temporary-references">References that end by themselves</a></li><li class="l2"><a href="#setting-pointers">Setting another actor's pointers</a></li><li class="l2"><a href="#the-actor-index">The actor index</a></li><li class="l2"><a href="#how-to-use-handles-in-clientside-scripts">How to use handles in clientside scripts</a></li><li class="l2"><a href="#references-across-machines">References across machines</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#with-acc">With ACC</a></li><li class="l2"><a href="#best-practices">Best practices</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

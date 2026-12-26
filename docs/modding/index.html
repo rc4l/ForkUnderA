@@ -163,7 +163,8 @@ missile move a monster is in, and cutting it short with what its frames changed 
 <li><a href="acs/Actor_handles.html">Actor handles</a>
 <code>fua_GetActorHandle</code> and its siblings: an actor named by a handle
 instead of a TID, kept across savegames and hub maps, and how to use them in clientside scripts.
-<code>FUA_NEWREF</code> and <code>fua_LastSpawned</code> reach what a script spawns without a TID; <code>ActorIndex</code>,
+<code>FUA_NEWREF</code> and <code>fua_LastSpawned</code> reach what a script spawns without a TID, and <code>FUA_TEMPREF</code> does for actors
+set up once and left alone; <code>ActorIndex</code>,
 <code>fua_SetActorIndex</code>, <code>fua_ActorByIndex</code> and <code>FQ_INDEX</code> give actors a number for per-actor tables;
 <code>fua_NamedExecuteRefs</code> sends references to clientside scripts, each client getting its own.
 <strong>Breaking change:</strong> handles are actor references at or below <code>FUA_REF_MAX</code>, usable wherever a
