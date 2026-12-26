@@ -30,8 +30,8 @@ enum IndexSetResult
 // [Doruk-Aksoy] A call's outcome: a client may index its own client-side actors, never one the server sends it.
 IndexSetResult ComputeIndexSet(bool haveActor, int n, bool isClient, bool serverActor);
 
-// [Doruk-Aksoy] Whether a client's mirror holds the server's index rather than the actor behind it: at level 3, where scripts find mirrors, and below it when no actor stands behind the mirror.
-bool ComputeIndexOnMirror(bool carriedLevel, bool haveMirror, bool haveLegacy);
+// [Doruk-Aksoy] Whether a client's mirror holds the server's index rather than the actor behind it: only when none is, since a reference names that actor, a player's pawn at every level.
+bool ComputeIndexOnMirror(bool haveMirror, bool haveLegacy);
 
 // [Doruk-Aksoy] Whether FQ_INDEX lo, hi keeps an actor holding `index`: one with none never matches, and hi 0 means lo alone.
 bool ComputeIndexInRange(int index, int lo, int hi);

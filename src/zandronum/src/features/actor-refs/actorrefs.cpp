@@ -110,9 +110,10 @@ void NoteSpawned(AActor *actor)
 
 int32_t SpawnResult(const SpawnList &list, int32_t count, int32_t newtid)
 {
-	if (newtid != kNewRef || count == 0)
+	if (!ComputeAsksForRef(newtid) || count == 0)
 		return count;
-	return ComputeSpawnResult(count, newtid, RefOfSpawn(list.At(list.Count() - 1)));
+	AActor *last = list.At(list.Count() - 1);
+	return ComputeSpawnResult(count, newtid, newtid == kTempRef ? zx::acshandles::TempRefFor(last) : RefOfSpawn(last));
 }
 
 int32_t LastSpawnedRef(const SpawnList &list, int i)

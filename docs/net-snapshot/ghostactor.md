@@ -1692,7 +1692,8 @@ Thirty-one files call this header:
 - `features/actor-refs/netrefs.cpp`: `MirrorForNetID` and `MirrorStandsIn` for the actor a net ref names,
   `MirrorMayEnter` for whether it waits, and `NetIDOf` for `RefNetID`; `features/actor-refs/actorindex.cpp`
   installs `SetMirrorIndex`, which `ghost_TakeCarried` calls with each id's carried actor index, so a
-  new or remade mirror holds it before its first client script.
+  new or remade mirror holds it before its first client script. A player's goes to its pawn, never to the
+  mirror over it, as a script's reference names the pawn.
 - `features/actor-refs/tidreport.cpp`: `MirrorCount` with `StandingMirrorAt` in `fua_tids`, which lists the TIDs
   this machine's actors hold (diagnostics builds).
 - `am_map.cpp`: `CountStandingMirrors` in `AM_drawKeys` and `fua_dev_automapkeys`, after their

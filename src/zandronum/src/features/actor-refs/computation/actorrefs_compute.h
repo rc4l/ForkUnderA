@@ -20,13 +20,22 @@ inline bool ComputeIsRef(int tid)
 // [Doruk-Aksoy] FUA_NEWREF: as a spawn's newtid, the call gives no TID and a counting call returns the spawned actor's reference.
 constexpr int32_t kNewRef = INT32_MIN;
 
+// [Doruk-Aksoy] FUA_TEMPREF: as FUA_NEWREF, but the reference ends at the actor's first tick; its slot bits are 0, so it is never an actor's reference.
+constexpr int32_t kTempRef = kNewRef + (int32_t(1) << acshandles::kSlotBits);
+
+// [Doruk-Aksoy] Whether a spawn's newtid asks for the actor's reference rather than giving a TID.
+inline bool ComputeAsksForRef(int32_t newtid)
+{
+	return newtid == kNewRef || newtid == kTempRef;
+}
+
 // [Doruk-Aksoy] How many actors fua_LastSpawned keeps from one spawning call.
 constexpr int kLastSpawnedCap = 64;
 
 // [Doruk-Aksoy] The TID an argument that gives one actually gives: a value in the reference range gives none.
 int ComputeGivenTid(int tid);
 
-// [Doruk-Aksoy] Whether giving `tid` warns: a reference-range value is refused with a warning, but FUA_NEWREF asks for no TID.
+// [Doruk-Aksoy] Whether giving `tid` warns: a reference-range value is refused with a warning, but FUA_NEWREF and FUA_TEMPREF ask for no TID.
 bool ComputeGivenTidWarns(int tid);
 
 // [Doruk-Aksoy] Whether line special `special` spawns actors (Thing_Spawn*, Thing_Projectile*), so a script's call starts a new spawn list.
@@ -41,10 +50,10 @@ inline bool ComputeSpecialSpawns(int special)
 	}
 }
 
-// [Doruk-Aksoy] The newtid argument of a special whose count FUA_NEWREF turns into a reference (Thing_Spawn, Thing_SpawnNoFog, Thing_SpawnFacing), -1 for others.
+// [Doruk-Aksoy] The newtid argument of a special whose count FUA_NEWREF or FUA_TEMPREF turns into a reference (Thing_Spawn, Thing_SpawnNoFog, Thing_SpawnFacing), -1 for others.
 int ComputeNewRefArg(int special);
 
-// [Doruk-Aksoy] What a counting spawn call returns: with FUA_NEWREF and something spawned, the last spawn's reference, else the count.
+// [Doruk-Aksoy] What a counting spawn call returns: with FUA_NEWREF or FUA_TEMPREF and something spawned, the last spawn's reference, else the count.
 int32_t ComputeSpawnResult(int32_t count, int32_t newtid, int32_t lastRef);
 
 // [Doruk-Aksoy] The slot fua_LastSpawned(i) reads in a list of `count`: below 0 the last, -1 past the list.

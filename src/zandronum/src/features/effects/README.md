@@ -32,10 +32,11 @@ ACTOR SparkRed
   `NOTELEPORT`, `DONTSPLASH` and `NOTONAUTOMAP`, and marks the class. A `-FLAG` after it takes any of them off again.
   A subclass inherits the mark.
 - Spawn it as usual: `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnItem` or ACS. It is an actor until its first tick, so
-  every spawn rule works unchanged. At that tick it becomes a record, unless it has a TID or a master, which something
-  could still reach it by, a tracer its class's actions could follow (`A_SetScale`, `A_SetAngle`, `A_SetPitch`,
-  `A_SetRoll`, `A_ScaleVelocity` or `A_ChangeVelocity` on a pointer), or an actor material
-  (`features/actormaterials`) other than its class's, which a record, drawn with its class's, could not keep.
+  every spawn rule works unchanged. At that tick it becomes a record, unless it has a TID, a lasting reference
+  (`FUA_NEWREF`; a `FUA_TEMPREF` one has ended by then) or a master, which something could still reach it by, a tracer
+  its class's actions could follow (`A_SetScale`, `A_SetAngle`, `A_SetPitch`, `A_SetRoll`, `A_ScaleVelocity` or
+  `A_ChangeVelocity` on a pointer), or an actor material (`features/actormaterials`) other than its class's, which a
+  record, drawn with its class's, could not keep.
 - A DeHackEd patch marks a thing with `FUA Bits = FUA_EFFECT` (`features/mbf21`), and its frames are judged like a
   DECORATE class's.
 - What a record may run is listed in `computation/effects_compute.cpp` (`kActions`):

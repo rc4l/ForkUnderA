@@ -18,6 +18,7 @@
 #include "c_console.h"
 #include "c_dispatch.h"
 #include "features/actor-sync/actorsync.h"
+#include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/ghostactor.h"
 
 // [Doruk-Aksoy] The SAVEVER from which actors save their handle slot.
@@ -93,6 +94,17 @@ AActor *Holder(AActor *actor)
 	return actor;
 }
 
+// [Doruk-Aksoy] Gives an actor with no slot one, warning when the table had to make room or has none left.
+void TakeSlot(AActor *actor, bool temporary)
+{
+	int released = 0;
+	actor->fua_handleSlot = g_table.Acquire(actor, released, temporary);
+	if (released != 0)
+		Printf(TEXTCOLOR_ORANGE "ACS handles: the table is full, so hub map %s gave back its handles.\n", FName(ENamedName(released)).GetChars());
+	if (actor->fua_handleSlot == 0)
+		Printf(TEXTCOLOR_RED "ACS handles: no handle is left for %s.\n", actor->GetClass()->TypeName.GetChars());
+}
+
 } // namespace
 
 int32_t HandleFor(AActor *actor)
@@ -101,19 +113,35 @@ int32_t HandleFor(AActor *actor)
 	if (actor == NULL)
 		return 0;
 	if (actor->fua_handleSlot == 0)
-	{
-		int released = 0;
-		const uint32_t slot = g_table.Acquire(actor, released);
-		if (released != 0)
-			Printf(TEXTCOLOR_ORANGE "ACS handles: the table is full, so hub map %s gave back its handles.\n", FName(ENamedName(released)).GetChars());
-		if (slot == 0)
-		{
-			Printf(TEXTCOLOR_RED "ACS handles: no handle is left for %s.\n", actor->GetClass()->TypeName.GetChars());
-			return 0;
-		}
-		actor->fua_handleSlot = slot;
-	}
+		TakeSlot(actor, false);
+	else
+		KeepRef(actor);
 	return g_table.HandleOf(actor->fua_handleSlot);
+}
+
+int32_t TempRefFor(AActor *actor)
+{
+	if (actor == NULL)
+		return 0;
+	if (actor->fua_handleSlot == 0)
+		TakeSlot(actor, true);
+	return ComputeRefOf(g_table.HandleOf(actor->fua_handleSlot));
+}
+
+void KeepRef(AActor *actor)
+{
+	// [Doruk-Aksoy] A routed copy whose reference lasts takes a NetID at its flush, as one spawned with FUA_NEWREF does.
+	if (g_table.MakeLasting(actor->fua_handleSlot))
+		netsnapshot::NoteSpawnRef(actor);
+}
+
+void EndTempRef(DThinker *thinker)
+{
+	if (!thinker->IsKindOf(RUNTIME_CLASS(AActor)))
+		return;
+	AActor *actor = static_cast<AActor *>(thinker);
+	if (g_table.IsTemporary(actor->fua_handleSlot))
+		ReleaseActor(actor);
 }
 
 void ReleaseActor(AActor *actor)

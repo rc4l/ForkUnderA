@@ -1,6 +1,7 @@
 // [Doruk-Aksoy] N-2 to N-4, the actor index online (features/actor-refs, features/net-snapshot): exit 0 when the indices a server script gives two barrels,
 // one in the index group's narrow form and one in its wide form, and a routed cosmetic copy it indexed before its flush, reach every client, a late joiner
 // too, so each client's fua_ActorIndex and fua_ActorByIndex answer as the server's do, follow the server when it moves an index, and refuse a client's own set;
+// each player's body holds one index on every client, its own or another's, so ActorIndex of the body fua_ActorByIndex finds is the index asked for;
 // a ClientSetup script reads its own mirror's index on each client, on a late joiner and on a mirror made again (#790).
 //
 // usage:  node scenarios/netactorindex.mjs
@@ -17,13 +18,13 @@ export const NEWREF = -2147483648;
 export const FN = { SetActorIndex: 24154, ActorIndex: 24155, ActorByIndex: 24156 };
 // [Doruk-Aksoy] Barrel A takes a narrow index, barrel B one past 16383, which the group sends wide, and the copy its own.
 export const TID = { a: 5, b: 6 };
-export const INDEX = { narrow: 3, wide: 20000, fx: 9, refused: 77, setup: 11 };
-export const CVARS = ["zx_ia", "zx_ib", "zx_ifx", "zx_i3", "zx_iset", "zx_isetup"];
+export const INDEX = { narrow: 3, wide: 20000, fx: 9, refused: 77, setup: 11, player: 101 };
+export const CVARS = ["zx_ia", "zx_ib", "zx_ifx", "zx_i3", "zx_iset", "zx_isetup", "zx_ip0", "zx_ip1"];
 export const STRINGS = [...CVARS, FX_CLASS, SETUP_CLASS, SETUP_SCRIPT];
 // [Doruk-Aksoy] fua_csnap_remake's reply when it dropped the mirrors.
 export const REMADE_RE = /mirrors dropped/;
 const S = Object.fromEntries(STRINGS.map((s, i) => [s, i]));
-export const SET_SCRIPT = 1, SEND_SCRIPT = 2, CLIENT_SCRIPT = 3, MOVE_SCRIPT = 4;
+export const SET_SCRIPT = 1, SEND_SCRIPT = 2, CLIENT_SCRIPT = 3, MOVE_SCRIPT = 4, ENTER_SCRIPT = 5;
 const fixed = (v) => Math.round(v * 65536);
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 
@@ -50,7 +51,10 @@ export const CLIENT_WORDS = [
   ...userCvar(S.zx_ifx, callFunc(ACSF.CheckActorClass, [callFunc(FN.ActorByIndex, [INDEX.fx]), S[FX_CLASS]])),
   ...userCvar(S.zx_i3, callFunc(FN.ActorByIndex, [INDEX.narrow])),
   ...userCvar(S.zx_iset, callFunc(FN.SetActorIndex, [TID.b, INDEX.refused])),
+  ...[0, 1].flatMap((n) => userCvar(S[`zx_ip${n}`], callFunc(FN.ActorIndex, [callFunc(FN.ActorByIndex, [INDEX.player + n])]))),
   PCD.TERMINATE];
+// [Doruk-Aksoy] On the server as each player enters: its body indexed by its player number.
+export const ENTER_WORDS = [...setIndex(0, [PCD.PLAYERNUMBER, PCD.PUSHNUMBER, INDEX.player, PCD.ADD]), PCD.TERMINATE];
 export const SETUP_WORDS = [...userCvar(S.zx_isetup, callFunc(FN.ActorIndex, [0])), PCD.TERMINATE];
 
 export function buildNetIndexPk3() {
@@ -61,6 +65,7 @@ export function buildNetIndexPk3() {
   m.thing({ x: 512, y: 300, angle: 0, type: THING.ExplosiveBarrel, id: TID.b });
   const scripts = [{ code: SET_WORDS, number: SET_SCRIPT, type: SCRIPT.CLOSED }, { code: SEND_WORDS, number: SEND_SCRIPT, type: SCRIPT.CLOSED },
     { code: CLIENT_WORDS, number: CLIENT_SCRIPT, type: SCRIPT.CLOSED, flags: SCRIPTF.CLIENTSIDE }, { code: MOVE_WORDS, number: MOVE_SCRIPT, type: SCRIPT.CLOSED },
+    { code: ENTER_WORDS, number: ENTER_SCRIPT, type: SCRIPT.ENTER },
     { name: SETUP_SCRIPT, code: SETUP_WORDS, type: SCRIPT.CLOSED, flags: SCRIPTF.CLIENTSIDE }];
   return pk3([
     { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior: acsScripts(scripts, STRINGS, { enhanced: true }) })) },
@@ -91,10 +96,14 @@ const readSetup = async (c, exec) => Number(/is "(-?\d+)"/.exec(String(await exe
 // [Doruk-Aksoy] What is wrong with a setup read.
 export const setupFaults = (who, got) => (got !== INDEX.setup ? [`${who}'s ClientSetup read its index as ${got}, not ${INDEX.setup}`] : []);
 
+// [Doruk-Aksoy] What is wrong with one client's reads of both players' bodies, by the index each was found under.
+export const playerFaults = (who, got) => [0, 1].filter((n) => got[`ip${n}`] !== INDEX.player + n)
+  .map((n) => `${who} read player ${n}'s body, found by index ${INDEX.player + n}, as index ${got[`ip${n}`]}`);
+
 // [Doruk-Aksoy] One client's user cvars, read one at a time, as each is a console line of its own.
 async function readCvars(c, exec) {
   const got = {};
-  for (const k of ["ia", "ib", "ifx", "i3", "iset"]) got[k] = Number(/is "(-?\d+)"/.exec(String(await exec(c, `zx_${k}`)))?.[1]);
+  for (const k of ["ia", "ib", "ifx", "i3", "iset", "ip0", "ip1"]) got[k] = Number(/is "(-?\d+)"/.exec(String(await exec(c, `zx_${k}`)))?.[1]);
   return got;
 }
 
@@ -112,7 +121,9 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
   const late = await join(set, { role: "latejoin" });
   await waitTics(sc, 35);
   await ask();
-  faults.push(...judgeReads("the late joiner", await readCvars(late.c, exec), WANT.set));
+  const lateReads = await readCvars(late.c, exec);
+  faults.push(...judgeReads("the late joiner", lateReads, WANT.set), ...playerFaults("the late joiner", lateReads));
+  faults.push(...playerFaults("the player's client", await readCvars(player.c, exec)));
   faults.push(...setupFaults("the late joiner", await readSetup(late.c, exec)));
   // [Doruk-Aksoy] The player's client drops its mirrors once (fua_csnap_remake), as netclientsetup does, and the remade setup mirror reads its index again.
   await exec(player.c, "zx_isetup -7");
@@ -125,7 +136,7 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
   await ask();
   faults.push(...judgeReads("the player's client after the move", await readCvars(player.c, exec), WANT.moved));
   faults.push(...judgeReads("the late joiner after the move", await readCvars(late.c, exec), WANT.moved));
-  return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: each client, a late joiner too, read the server's indices narrow and wide, found the indexed copy, followed the move, and was refused its own set; ClientSetup read the index on new and remade mirrors`, failed: faults.length ? 1 : 0 };
+  return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: each client, a late joiner too, read the server's indices narrow and wide, found the indexed copy, followed the move, read both players' bodies as indexed, and was refused its own set; ClientSetup read the index on new and remade mirrors`, failed: faults.length ? 1 : 0 };
 }
 
 export const CONFIGS = onSnapshots([{ name: "snap3", players: 1, serverCvars: { fua_snap_nolegacy: 3 } }]);

@@ -10,6 +10,7 @@
 #include "actor.h"
 #include "features/acs-handles/computation/handles_compute.h"
 
+class DThinker;
 class FArchive;
 struct PNGHandle;
 
@@ -29,7 +30,7 @@ enum Function
 	kClearActorData = 24035,
 };
 
-// [Doruk-Aksoy] The actor's handle, given out the first time a script asks, or 0 for no actor or a full table.
+// [Doruk-Aksoy] The actor's handle, given out the first time a script asks, or 0 for no actor or a full table; a temporary one lasts from then on.
 int32_t HandleFor(AActor *actor);
 
 // [Doruk-Aksoy] What a script is given for an actor: its handle negated (an actor reference), or 0.
@@ -37,8 +38,21 @@ inline int32_t RefFor(AActor *actor)
 {
 	// [Doruk-Aksoy] An actor already holding a slot and no mirror skips HandleFor inline, as ActivatorRef runs on every script entry.
 	if (actor != NULL && actor->fua_handleSlot != 0 && (actor->NetworkFlags & NETFL_MIRROR) == 0)
-		return ComputeRefOf(detail::g_table.HandleOf(actor->fua_handleSlot));
+		if (const int32_t handle = detail::g_table.LastingHandleOf(actor->fua_handleSlot))
+			return ComputeRefOf(handle);
 	return ComputeRefOf(HandleFor(actor));
+}
+
+// [Doruk-Aksoy] FUA_TEMPREF's reference: one that ends at the actor's first tick, or the lasting one it already has.
+int32_t TempRefFor(AActor *actor);
+
+// [Doruk-Aksoy] The actor's temporary reference, if it has one, lasts from now on.
+void KeepRef(AActor *actor);
+
+// [Doruk-Aksoy] Whether a script may still hold the actor's reference past its first tick.
+inline bool HoldsLastingRef(const AActor *actor)
+{
+	return actor->fua_handleSlot != 0 && !detail::g_table.IsTemporary(actor->fua_handleSlot);
 }
 
 // [Doruk-Aksoy] The actor a handle or reference names, or null once it is gone; inline, as every reference argument resolves through it.
@@ -49,6 +63,14 @@ inline AActor *ActorOf(int32_t handle)
 
 // [Doruk-Aksoy] From AActor::Destroy: the actor's handles go stale, unless its hub map just parked it.
 void ReleaseActor(AActor *actor);
+
+// [Doruk-Aksoy] From TickThinkers at a thinker's first tick: an actor's temporary reference goes stale, one test on a tic with none.
+void EndTempRef(DThinker *thinker);
+inline void AtFirstTick(DThinker *thinker)
+{
+	if (detail::g_table.Temporaries() != 0)
+		EndTempRef(thinker);
+}
 
 // [Doruk-Aksoy] From AActor::Serialize: the actor's slot, and on loading its claim on that slot.
 void SerializeActor(FArchive &arc, AActor *actor);

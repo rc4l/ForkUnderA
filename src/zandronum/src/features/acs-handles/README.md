@@ -13,6 +13,8 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 | 18-0 | slot (19 bits, 524,287 slots; slot 0 is never used) |
 
 - A slot is given the first time a script asks about an actor and kept in `AActor::fua_handleSlot`.
+- A temporary slot (`FUA_TEMPREF`, [`actor-refs`](../actor-refs/README.md)) is released at its actor's first tick, unless something
+  asks for the handle first (`KeepRef`). The table counts them, so a tic with none costs `TickThinkers` one test an actor.
 - Destroying the actor bumps the slot's generation and queues it; freed slots are reused oldest first.
   A slot whose generation reaches 2047 retires instead, so no generation repeats and a stale handle can
   never name a newer actor. The table grants 2^30 handles in all.
@@ -56,6 +58,7 @@ the per-actor values kept with each slot, 24032-24035. Modder references:
 ## Hooks
 
 - `actor.h`: `AActor::fua_handleSlot`.
+- `dthinker.cpp`: `AtFirstTick` in `TickThinkers`, for temporary slots.
 - `p_mobj.cpp`: `AActor::Destroy` releases the slot, `AActor::Serialize` saves and claims it.
 - `g_level.cpp`: `ParkLevel` after a hub map's snapshot, `EnterLevel` after a level loads.
 - `g_mapinfo.cpp`: `G_ClearSnapshots` releases the parked slots.

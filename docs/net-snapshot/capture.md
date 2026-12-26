@@ -599,7 +599,9 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
   client copy makes unless that spawner was refused, or a plain `+NONETID` copy.
 - `NoteSpawnRef`: a script took a spawn's reference, by ACS's FUA_NEWREF or fua_LastSpawned
   (`features/actor-refs/actorrefs.cpp`), so a routed copy takes a NetID at its flush and a client
-  can name it ([Actor handles](../modding/acs/Actor_handles.html)) (netcosref).
+  can name it ([Actor handles](../modding/acs/Actor_handles.html)). A FUA_TEMPREF reference, over by
+  the flush, calls it only when something makes it last (`KeepRef` in
+  `features/acs-handles/acshandles.cpp`) (netcosref).
 - `TakeRefNetID`: a ref to a routed copy is sent before its flush, by ACS's fua_NamedExecuteRefs or
   fua_RefNetID (`features/actor-refs/netrefs.cpp`), so the copy takes its NetID then, with the
   flush's exemptions, and the flush finds no mark (netexecrefs). `ComputeCosRefTakesNetID` decides:

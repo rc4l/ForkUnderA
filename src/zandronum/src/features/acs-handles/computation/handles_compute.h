@@ -73,6 +73,7 @@ struct SlotEntry
 {
 	uint32_t generation;
 	SlotState state;
+	bool temporary;			// [Doruk-Aksoy] A live slot whose reference ends at its actor's first tick unless made lasting; not saved.
 	int map;				// [Doruk-Aksoy] The hub map a parked slot waits for.
 	const void *actor;		// [Doruk-Aksoy] A live slot's actor; not saved.
 	std::vector<DataPair> data;	// [Doruk-Aksoy] Its actor's key/value store, in the order keys were first set.
@@ -131,10 +132,18 @@ public:
 	explicit HandleTable(uint32_t capacity = kMaxSlot);
 
 	// [Doruk-Aksoy] A slot for `actor`, or 0 when none is left; `releasedMap` names the hub map whose slots were released to make room, else 0.
-	uint32_t Acquire(const void *actor, int &releasedMap);
+	uint32_t Acquire(const void *actor, int &releasedMap, bool temporary = false);
+
+	// [Doruk-Aksoy] A temporary slot's reference lasts from now on; false when it did already.
+	bool MakeLasting(uint32_t slot);
+	bool IsTemporary(uint32_t slot) const { return slot < count_ && slots_[slot].temporary; }
+	// [Doruk-Aksoy] How many slots are temporary, 0 on nearly every tic.
+	uint32_t Temporaries() const { return temporaries_; }
 
 	// [Doruk-Aksoy] The handle a live or parked slot answers to now, or 0.
 	int32_t HandleOf(uint32_t slot) const;
+	// [Doruk-Aksoy] The same for a slot whose reference lasts, 0 for a temporary one.
+	int32_t LastingHandleOf(uint32_t slot) const { return IsTemporary(slot) ? 0 : HandleOf(slot); }
 
 	// [Doruk-Aksoy] The actor a handle names, or null once it is gone, parked or another generation's.
 	const void *Resolve(int32_t handle) const;
@@ -191,6 +200,7 @@ private:
 	uint32_t capacity_;
 	std::vector<SlotEntry> slots_;	// [Doruk-Aksoy] Index 0 is never used.
 	uint32_t count_ = 0;	// [Doruk-Aksoy] slots_.size(), kept so Resolve's bound check needs no divide by the entry's size.
+	uint32_t temporaries_ = 0;
 	std::deque<uint32_t> free_;
 	std::vector<int> visitMaps_;
 	std::vector<uint64_t> visitTimes_;

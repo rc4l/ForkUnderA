@@ -792,6 +792,7 @@ special
 #define FUA_MOD_META 8
 #define FUA_REF_MAX -1073741824
 #define FUA_NEWREF -2147483647 - 1
+#define FUA_TEMPREF -2146959360
 #define FUA_FOG_VIEW 0
 #define FUA_FOG_PLAYER 1
 #define FUA_FOG_ACTOR 2
