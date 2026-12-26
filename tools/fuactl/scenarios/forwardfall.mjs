@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] Monsters shot dead on a ledge from far below, half of them +NOFORWARDFALL: exit 0 when some of the others fall toward the shooter, Doom's rule, and none of the flagged ones does, UZDoom's.
+// [Doruk-Aksoy] Monsters shot dead on a ledge from far below, half of them +NOFORWARDFALL: exit 0 when none falls toward the shooter by default, and with sv_fua_forwardfall on some of the others do, Doom's rule, but no flagged one, UZDoom's.
 //
 // usage:  node scenarios/forwardfall.mjs [port] [--uzdoom]   (--uzdoom prints what UZDoom's do)
 import fs from "node:fs";
@@ -15,7 +15,7 @@ const PLAIN = 20001, FLAGGED = 20002, SHOOTER = 20003;
 const SECTOR = { heightceiling: 1024, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = { texturemiddle: "STARTAN2" }, STEP = { texturetop: "STARTAN2", texturebottom: "STARTAN2" };
 
-// [Doruk-Aksoy] A shot under 40 that kills, from more than 64 below, each victim saying which way it was sent as it dies.
+// [Doruk-Aksoy] A shot under 40 that kills, from more than 64 below, each victim saying which way it was sent as it dies; the shooter waits in its second frame, since a placed thing's first lasts a random time.
 export const DECORATE = `
 actor FuaFaller ${PLAIN}
 {
@@ -64,6 +64,7 @@ actor FuaShooter ${SHOOTER}
 	States
 	{
 	Spawn:
+		PLAY A 1
 		PLAY A 70
 		PLAY A 5 A_CustomBulletAttack(0, 0, 1, 20, "BulletPuff", 0, CBAF_AIMFACING | CBAF_NORANDOM)
 		PLAY A -1
@@ -91,25 +92,32 @@ export function buildForwardFallWad() {
   return wad([{ name: "DECORATE", data: DECORATE }, ...mapLumps("MAP01", m)]);
 }
 
-export function judge(label, log) {
+// [Doruk-Aksoy] `rule` is whether plain victims should fall forward: sv_fua_forwardfall, and always so in UZDoom.
+export function judge(label, log, rule) {
   const n = (what) => String(log).split(`forwardfall ${what}`).length - 1;
   const plain = [n("plain back"), n("plain forward")], flagged = [n("flagged back"), n("flagged forward")];
   const faults = [];
   if (plain[0] + plain[1] !== EACH || flagged[0] + flagged[1] !== EACH) faults.push(`${plain[0] + plain[1]} plain and ${flagged[0] + flagged[1]} flagged of ${EACH} each died`);
-  if (!plain[1]) faults.push("no plain victim fell toward the shooter, Doom's rule");
+  if (rule && !plain[1]) faults.push("no plain victim fell toward the shooter, Doom's rule");
+  if (!rule && plain[1]) faults.push(`${plain[1]} plain victims fell toward the shooter with the rule off`);
   if (flagged[1]) faults.push(`${flagged[1]} victims with NOFORWARDFALL fell toward the shooter`);
   return { line: `${faults.length ? "FAIL" : "PASS"} ${label}: ${faults.join("; ") || `${plain[1]} of ${EACH} plain victims fell toward the shooter and no flagged one did`}`, failed: faults.length ? 1 : 0 };
 }
 
 export async function judgeLaunch(c, inst, label) {
+  // [Doruk-Aksoy] The map again, since a side's cvars come once its level runs, when the first shots may be fired already.
+  const said = () => fs.readFileSync(inst.log, "latin1");
+  await cap.exec(c, "map MAP01", cap.SLOW_COMMAND);
+  await cap.waitInLevel(c);
+  const before = said().length;
   await cap.waitTics(c, 105);
-  return judge(label, fs.readFileSync(inst.log, "latin1"));
+  return judge(label, said().slice(before), label.endsWith("rule"));
 }
 
 if (process.argv.includes("--uzdoom") && isMain(import.meta.url)) {
   const dir = tempDir("forwardfall-uz-"), file = path.join(dir, "forwardfall.wad");
   fs.writeFileSync(file, buildForwardFallWad());
-  console.log(judge("uzdoom", runUzdoom({ pk3: file, map: "MAP01", chain: "wait 130;quit", dir: path.join(dir, "run"), backend: "gl" })).line);
+  console.log(judge("uzdoom", runUzdoom({ pk3: file, map: "MAP01", chain: "wait 130;quit", dir: path.join(dir, "run"), backend: "gl" }), true).line);
 } else {
-  runScenarioIfMain(import.meta.url, () => ({ name: "forwardfall", wad: buildForwardFallWad(), maps: ["MAP01"], sides: [{ name: "vk" }], judgeLaunch }), compareEachLaunch);
+  runScenarioIfMain(import.meta.url, () => ({ name: "forwardfall", wad: buildForwardFallWad(), maps: ["MAP01"], sides: [{ name: "vk" }, { name: "vkrule", cvars: { sv_fua_forwardfall: 1 } }], judgeLaunch }), compareEachLaunch);
 }
