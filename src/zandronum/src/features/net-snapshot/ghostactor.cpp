@@ -9732,10 +9732,11 @@ void zx::netsnapshot::GhostFrame()
 		// [Kaori-Chani] Where the probe's mirror was drawn, for the next record to be read against.
 		if (fua_csnap_missileprobe)
 			probe_Drawn(id, pActor, pose);
-		// [Kaori-Chani] And every missile's, on the same tic, for fua_missile_report.
+		// [Kaori-Chani] And every missile's for fua_missile_report, on the game tic its server's
+		// part is told by, not the probe's frame number, less what a pose is short of its record.
 		if (MissileLogOn())
-			NoteMissileDrawn(id, pActor, (double)pose.serverTic
-				+ ((double)pose.ageMS * TICRATE / 1000.0), FIXED2DBL(ticFrac));
+			NoteMissileDrawn(id, pActor, (double)pose.gameTic + (((double)pose.ageMS
+				- (double)pose.posAheadMS) * TICRATE / 1000.0), FIXED2DBL(ticFrac));
 
 		// Velocity, which only particle trails read.
 		// [Doruk-Aksoy] The hidden legacy copy's exact one where the wire's quarter-unit step agrees, else the mirror's own kept the same way.

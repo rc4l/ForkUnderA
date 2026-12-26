@@ -95,17 +95,20 @@ void NoteMissileEnded(AActor* pMissile, const AActor* pHit)
 
 void NoteMissileTic()
 {
-	if ((g_bOn == false) || (g_log.tics.size() >= SNAP_MISSILE_TICS))
+	if (g_bOn == false)
 		return;
+	// [Kaori-Chani] A list of tics already full still leaves the missiles' own places to keep.
+	const bool bKeeps = g_log.tics.size() < SNAP_MISSILE_TICS;
 	std::map<int, std::vector<double> > at;
-	for (int p = 0; p < MAXPLAYERS; ++p)
+	for (int p = 0; bKeeps && (p < MAXPLAYERS); ++p)
 	{
 		if (log_Plays(p) == false)
 			continue;
 		const SnapMissileAt place = log_Place(players[p].mo, gametic);
 		at[p] = std::vector<double>(place.at, place.at + 3);
 	}
-	g_log.tics.push_back(std::make_pair(gametic, at));
+	if (bKeeps)
+		g_log.tics.push_back(std::make_pair(gametic, at));
 	for (size_t k = 0; k < g_log.shots.size(); ++k)
 	{
 		SnapMissileShot& s = g_log.shots[k];

@@ -7,7 +7,8 @@ import { SPEEDS, FAST, MISSILE_RADIUS, NEAR, LONG, ROWS, PASSES, ROW_GAP, SHOOTE
   SMOKE, DEATH_MARK, DECORATE, SNDINFO, SCRIPTS, CONFIGS, shotDecorate, shotName, soundOf,
   passStates, rowY, rowOf, buildMissileMap, buildMissilePk3, speedOf, placesOf, meeting,
   strafeFaults, shownFaults, mirrorOf, pathOf, drawnFaults, openIn, rowFaults, rowHitFaults,
-  soundsIn, verdict }
+  soundsIn, verdict, EARSHOT, SLIDE_PUFFS, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
+  SETTLE, AFTER }
   from "../scenarios/unlaggedmissile.mjs";
 
 // [Kaori-Chani] A shot east along y 0 from x 0 at `v`, its shooter drawing player 1 `back` behind.
@@ -39,7 +40,8 @@ test("a speed is a missile of its own, fast from 80 up, each row with its sound"
 test("a pass puts the players on each row and shoots it, near ones and long ones", () => {
   assert.deepEqual(ROWS.filter((r) => r.kind === "Near").map((r) => r.speed), SPEEDS);
   const long = ["Long", "Gone"];
-  assert.ok(ROWS.every((r) => r.tics === (long.includes(r.kind) ? LONG : NEAR)));
+  assert.ok(ROWS.filter((r) => r.kind !== CROSS)
+    .every((r) => r.tics === (long.includes(r.kind) ? LONG : NEAR)));
   assert.equal(rowOf(0).speed * rowOf(0).tics, 60, "60 units suit a speed of 20");
   const second = passStates(1);
   for (const [k, r] of ROWS.entries()) {
@@ -49,6 +51,20 @@ test("a pass puts the players on each row and shoots it, near ones and long ones
   const numbers = SCRIPTS.map((s) => s.number);
   assert.equal(new Set(numbers).size, numbers.length);
   assert.equal(numbers.filter((n) => n >= ROW_SCRIPT).length, ROWS.length * PASSES);
+});
+
+test("a target steps onto the line once the missile has passed, with flight left to draw", () => {
+  const crosses = ROWS.filter((r) => r.kind === CROSS), reach = MISSILE_RADIUS + PLAYER_RADIUS;
+  assert.deepEqual(crosses.map((r) => r.speed), [40, 180]);
+  assert.ok((ASIDE > reach + MARGIN) && (CROSS_TICS < AFTER));
+  for (const { speed, tics } of crosses) {
+    // [Kaori-Chani] Three extra tics at the least, as the near rows ask.
+    assert.ok((CROSS_TICS + NEAR) * speed > (tics * speed) + reach, `speed ${speed} has passed`);
+    assert.ok((tics * speed) - reach > (8 + SECOND) * speed, "ahead of a viewer's records");
+    assert.ok(SHOOTER_X + (speed * (CROSS_TICS + 4 + 8 + 2)) < ROOM[0], "flight left after it");
+  }
+  const code = SCRIPTS.find((s) => s.number === ROW_SCRIPT + ROWS.indexOf(crosses[0])).code;
+  assert.ok(code.includes(SETTLE + CROSS_TICS), "the script waits for the shot and the tics on");
 });
 
 test("a row's missile dies in a timed state, a zero-tic one with a marker, or none", () => {
@@ -72,7 +88,12 @@ test("the map has room for every row, the strafing line and the target hung over
   assert.ok(LINE_Y + (RUN * LEG) < ROOM[1] - 16);
   const most = Math.max(FAR, ...ROWS.map((r) => r.speed * r.tics));
   assert.ok(SHOOTER_X + most + 64 < ROOM[0]);
-  for (const t of things.slice(2)) assert.ok(t.x + 16 < SHOOTER_X - 16, "behind the shooter");
+  for (const [k, t] of things.slice(2).entries()) {
+    assert.ok(t.x + 16 < SHOOTER_X - 16, "behind the shooter");
+    for (let row = k * ROWS.length; row < ROWS.length * PASSES; row++) {
+      assert.ok(Math.hypot(SHOOTER_X - t.x, rowY(row) - t.y) < EARSHOT, "within earshot");
+    }
+  }
   assert.ok(CEILING - HEIGHT < 36, "one hung is on the missiles' height");
   assert.ok(FAR / Math.max(...SPEEDS) > 10, "flight left after the extra tics at every speed");
   assert.ok(buildMissilePk3().toString("latin1").includes("sndinfo.txt"));
@@ -82,6 +103,25 @@ test("the shots take every point of the target's run", () => {
   const period = 2 * LEG, cycle = SPEEDS.length * SHOT_GAP;
   const phases = new Set(Array.from({ length: CYCLES }, (_, c) => (c * cycle) % period));
   assert.equal(phases.size, period);
+  assert.ok((CYCLES * cycle) + (FAR / Math.min(...SPEEDS)) < 1400, "within the report's tics");
+});
+
+test("the run gives each speed hits, misses and hits the present would miss", () => {
+  const period = 2 * LEG, cycle = SPEEDS.length * SHOT_GAP;
+  const place = target((t) => {
+    const p = t % period;
+    return RUN * ((p < LEG ? p : period - p) - (LEG / 2));
+  }, FAR, 0, 5000);
+  for (const back of [3, 4, 5, 6, 7, 8]) {
+    for (const [k, v] of SPEEDS.entries()) {
+      const wants = Array.from({ length: CYCLES }, (_, c) => 100 + (c * cycle) + (k * SHOT_GAP))
+        .map((tic) => [meeting(shot(v), place, tic - back), meeting(shot(v), place, tic)]);
+      const n = (w) => wants.filter(([shown]) => shown === w).length;
+      assert.ok(n("hit") && n("miss"), `speed ${v}, ${back} behind: ${n("hit")}, ${n("miss")}`);
+      assert.ok(wants.some(([shown, now]) => (shown === "hit") && (now === "miss")),
+        `speed ${v}, ${back} behind: no hit the present would miss`);
+    }
+  }
 });
 
 test("a shot meets the target where it stood as many tics on from the one drawn", () => {
@@ -160,6 +200,9 @@ test("a viewer's missile starts at its muzzle and comes to the server's path", (
   assert.equal(drawnFaults([s], [mirror(s, (k) => (k < SLIDE_TICS ? 2 : 0))]).faults.length, 0);
   const ended = shot(180, 100, 5, { end: [103, 540, 0, 36] });
   assert.deepEqual(drawnFaults([ended], [mirror(ended, () => 2)]).faults, [], "past its end");
+  const held = mirror(s, (k) => Math.max(0, k - 7));
+  assert.equal(drawnFaults([s], [held]).faults.length, 1, "held at an actor it had passed");
+  assert.deepEqual(drawnFaults([s], [held], 11 * 180).faults, [], "at the client's own player");
 });
 
 test("a trail covers the way from the muzzle to the hit", () => {
@@ -184,10 +227,23 @@ test("a viewer's row has its marks, its trail and its sound, on its own line", (
   assert.match(rowFaults(s, row, rows, new Set())[0], /near row of speed 80 made no spawn sound/);
   assert.match(rowFaults(s, row, line(MARK, v, 2), heard)[0], /'s trail: there is none/);
   assert.match(rowFaults(s, row, line(MARK, v, 2, row.y + ROW_GAP), heard)[0], /marks: there is/);
+  assert.deepEqual(rowFaults(s, row, rows, new Set(), EARSHOT), [], "out of earshot");
+  assert.equal(rowFaults(s, row, rows, new Set(), EARSHOT - 1).length, 1);
   // [Kaori-Chani] A rocket's puff is a fourth tic's, so a flight of three owes none.
   const slow = rowOf(0), short = { ...shot(20), end: [100, 36, slow.y, 36] };
   assert.deepEqual(rowFaults(short, slow, line(MARK, 20, 1, slow.y),
     new Set([soundOf("Near", 20)])), []);
+});
+
+test("a sliding missile's puffs may stand 5.4 tics of flight apart, not eight", () => {
+  const row = { ...ROWS.at(-1), row: 0, y: rowY(0) }, v = row.speed;
+  const s = { ...shot(v), end: [114, 14 * v, row.y, 36] };
+  const heard = new Set([soundOf(row.kind, v)]);
+  const own = [...Array.from({ length: 14 }, (_, k) => ({ c: MARK, x: v * k, y: row.y })),
+    { c: DEATH_MARK, x: 14 * v, y: row.y }];
+  const puffs = (...at) => [...own, ...at.map((t) => ({ c: SMOKE, x: t * v, y: row.y }))];
+  assert.deepEqual(rowFaults(s, row, puffs(3, 3 + SLIDE_PUFFS, 12), heard), []);
+  assert.match(rowFaults(s, row, puffs(3, 11), heard)[0], /smoke: it has a gap of 320 units/);
 });
 
 test("a zero-tic Death's marker stands once, by the hit, on every viewer", () => {
@@ -214,6 +270,9 @@ test("a near row is hit within its extra tics and a long one after them", () => 
   assert.match(rowHitFaults(end(103), vanish, 1)[0], /vanish row of speed 40's hit came 3 tics/);
   assert.match(rowHitFaults(end(100, -1), near, 1)[0], /didn't hit the target/);
   assert.match(rowHitFaults(undefined, near, 1)[0], /never shot/);
+  const cross = ROWS.find((r) => r.kind === CROSS);
+  assert.deepEqual(rowHitFaults(end(103, -1), cross, 1), []);
+  assert.match(rowHitFaults(end(103), cross, 1)[0], /hit the target it should have passed/);
 });
 
 test("the sounds playing are named, and the verdict told", () => {
@@ -230,7 +289,7 @@ test("level 3 is judged on a ping, a jittered, a threaded and a hung link, legac
   assert.deepEqual(CONFIGS.filter((c) => c.reported).map((c) => c.name), ["legacyping100"]);
   for (const c of CONFIGS.filter((x) => !x.reported)) {
     assert.equal(c.serverCvars.fua_snap_nolegacy, 3);
-    assert.ok(c.lag || c.jitter);
+    assert.ok(c.lag, "far enough behind for the present to miss");
   }
   assert.deepEqual(CONFIGS.filter((c) => c.lateJoin).map((c) => c.name), ["snap3ping100"]);
 });

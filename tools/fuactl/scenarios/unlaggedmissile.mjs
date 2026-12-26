@@ -9,11 +9,14 @@
 // after the tics it was behind, and a shot too near the edge of them is judged by neither rule.
 // [Kaori-Chani] And one row for each speed, the target three tics' flight off, whose missile hits
 // within those extra tics: every viewer, a late joiner too, still gets its spawn sound, the marks
-// its states spawn and its trail, from the muzzle to the hit, with no gap. Fast projectiles and a
+// its states spawn and its trail, from the muzzle to the hit, with no gap, the sound only of those
+// within earshot of the muzzle. Fast projectiles and a
 // rocket fly a long row as well, whose trail goes on from those tics into the present. No viewer
 // first sees a missile away from its muzzle, nor off the server's path once its slide is done.
 // [Kaori-Chani] A missile the server destroys as it hits is judged the same: one with no Death, and
 // one whose Death is a zero-tic state that spawns a marker the server leaves to each client.
+// [Kaori-Chani] And one that has passed the target as they step onto its line flies on, for every
+// viewer, along the server's path.
 //
 // usage:  node scenarios/unlaggedmissile.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -37,18 +40,24 @@ export const ROWS = [...SPEEDS.map((speed) => ({ kind: "Near", speed, tics: NEAR
   ...[20, 80, 100, 180].map((speed) => ({ kind: "Long", speed, tics: LONG })),
   ...[40, 100].map((speed) => ({ kind: "Vanish", speed, tics: NEAR })),
   ...[40, 100].map((speed) => ({ kind: "Bare", speed, tics: NEAR })),
+  ...[40, 180].map((speed) => ({ kind: "Cross", speed, tics: 16 })),
   { kind: "Gone", speed: 40, tics: LONG }];
 // [Kaori-Chani] The kinds whose Death is one zero-tic state, a near row's and a long one's, and the
 // kind with none.
 export const ZERO_DEATHS = ["Vanish", "Gone"], NO_DEATH = "Bare";
+// [Kaori-Chani] The kind whose target stands ASIDE of the line till so many tics after its shot has
+// passed, far enough off for a viewer's second record, SECOND tics after its first, to be short.
+export const CROSS = "Cross", CROSS_TICS = 14, ASIDE = 40, SECOND = 7;
 export const PASSES = 2, ROW_GAP = 48, ROW_Y = 64, SHOOTER_X = 256;
 // [Kaori-Chani] The tics a row waits, its players just put there, before and after its shot.
 export const SETTLE = 30, AFTER = 15;
+// [Kaori-Chani] Which a crossing target's is twice of, standing on the line for as long again.
+export const afterOf = (kind) => (kind === CROSS ? 2 * AFTER : AFTER);
 // [Kaori-Chani] The strafing line past the rows, the target's distance along it, its run of LEG
 // tics each way at RUN units a tic, and the tics from shot to shot, which take every point of it.
 export const LINE_Y = ROW_Y + (ROW_GAP * ROWS.length * PASSES) + 160, FAR = 1900;
-export const RUN = 10, LEG = 9, SHOT_GAP = 7, CYCLES = 2 * LEG;
-export const ROOM = [3000, LINE_Y + 160];
+export const RUN = 10, LEG = 13, SHOT_GAP = 7, CYCLES = 2 * LEG;
+export const ROOM = [5600, LINE_Y + 160];
 // [Kaori-Chani] A ceiling low enough for a target hung from it to be on the missiles' height.
 export const CEILING = 88.5;
 export const FIRST_TID = 41, SHOOTER = FIRST_TID, TARGET = FIRST_TID + 1;
@@ -68,6 +77,12 @@ export const SHOWN_BAR = 2;
 export const SLIDE_TICS = 8, PATH_TICS = 0.5, PATH_SLACK = 8;
 // [Kaori-Chani] Units a mark or a puff may stand past where its step leaves it.
 export const TRAIL_SLACK = 6;
+// [Kaori-Chani] The tics of flight between two puffs at most while a missile slides: four of the
+// tics its advances count as, up to half a tic long each, a puff a step behind (5.39 worked out).
+export const SLIDE_PUFFS = 5.4;
+// [Kaori-Chani] How far off a sound at the default distances ends, S_CLIPPING_DIST, past which
+// level 3 doesn't send it.
+export const EARSHOT = 1200;
 export const MARK = "ZxShotMark", TRAIL = "ZxShotTrail", SMOKE = "ZxShotSmoke", LASTS = 3500;
 export const DEATH_MARK = "ZxShotDeath";
 
@@ -105,7 +120,8 @@ const shoots = (tics, name) => `    TNT1 A ${tics} A_FireCustomMissile("${name}"
 export const FLIGHTS = "ZxFlights", ROWGUN = "ZxRowGun";
 // [Kaori-Chani] A pass's states: each row's script puts both players on it, then its shot.
 export const passStates = (pass) => ROWS.map((r, k) => `    TNT1 A ${SETTLE} ACS_ExecuteAlways(`
-  + `${ROW_SCRIPT + (pass * ROWS.length) + k}, 0)\n${shoots(AFTER, shotName(r.kind, r.speed))}`)
+  + `${ROW_SCRIPT + (pass * ROWS.length) + k}, 0)\n`
+  + shoots(afterOf(r.kind), shotName(r.kind, r.speed)))
   .join("");
 
 export const DECORATE = [
@@ -143,9 +159,13 @@ export const SCRIPTS = [
   } },
   { number: HANG_SCRIPT, type: SCRIPT.CLOSED, code: [...callFunc(ACSF.SetActorFlag,
     [TARGET, STRINGS.indexOf("REVERSEGRAVITY"), 1]), PCD.DROP, PCD.TERMINATE] },
-  ...Array.from({ length: ROWS.length * PASSES }, (_, k) => ({ number: ROW_SCRIPT + k,
-    type: SCRIPT.CLOSED, code: [...put(SHOOTER, SHOOTER_X, rowY(k)),
-      ...put(TARGET, SHOOTER_X + (rowOf(k).speed * rowOf(k).tics), rowY(k)), PCD.TERMINATE] }))];
+  ...Array.from({ length: ROWS.length * PASSES }, (_, k) => {
+    const { kind, speed, tics, y } = rowOf(k), x = SHOOTER_X + (speed * tics);
+    const stand = (kind !== CROSS) ? put(TARGET, x, y) : [...put(TARGET, x, y + ASIDE),
+      PCD.DELAYDIRECT, SETTLE + CROSS_TICS, ...put(TARGET, x, y)];
+    return { number: ROW_SCRIPT + k, type: SCRIPT.CLOSED,
+      code: [...put(SHOOTER, SHOOTER_X, y), ...stand, PCD.TERMINATE] };
+  })];
 
 // [Kaori-Chani] One room: the two players' starts on the strafing line, the viewers' behind the
 // rows' west end, within earshot of every shot and out of every line of fire.
@@ -266,8 +286,9 @@ export function pathOf(shot) {
 }
 
 // [Kaori-Chani] One viewer's mirrors against the server's shots: each drawn, first from its muzzle,
-// and on the server's path from SLIDE_TICS on till two tics short of its end.
-export function drawnFaults(shots, drawn) {
+// and on the server's path from SLIDE_TICS on till two tics short of its end or, on the target's
+// own client, of the target `at`: it draws them ahead of the server, where a missile meets them.
+export function drawnFaults(shots, drawn, at = Infinity) {
   let missing = 0, partway = 0, worst = 0, off = 0, most = 0, alive = 0;
   for (const s of shots) {
     const d = mirrorOf(s, drawn);
@@ -277,7 +298,7 @@ export function drawnFaults(shots, drawn) {
     if (Math.abs(from) * v > v + PATH_SLACK) partway++;
     worst = Math.max(worst, Math.abs(from));
     const astray = !path ? [] : d.places.slice(SLIDE_TICS)
-      .filter((p) => !s.end || (path(p[0]) <= s.end[1] - (2 * v)))
+      .filter((p) => path(p[0]) <= Math.min(s.end ? s.end[1] : Infinity, at) - (2 * v))
       .map((p) => Math.abs(p[1] - path(p[0])));
     most = Math.max(most, ...astray.map((a) => a / v));
     if (astray.some((a) => a > (PATH_TICS * v) + PATH_SLACK)) off++;
@@ -309,22 +330,27 @@ export function openIn(xs, { from, to, step, slack = TRAIL_SLACK, gap: least = s
 
 // [Kaori-Chani] One viewer's row: the marks its spawn state makes, one a tic from its first, its
 // trail, eight a tic or a puff every fourth, its spawn sound, and a zero-tic Death's marker, once
-// and within a tic's flight of the hit; `rows` the viewer's actors.
-export function rowFaults(shot, { kind, speed, y }, rows, heard) {
+// and within a tic's flight of the hit; `rows` the viewer's actors, `away` how far it stood from
+// the muzzle.
+export function rowFaults(shot, { kind, speed, y }, rows, heard, away = 0) {
   const on = (cls) => rows.filter((r) => (r.c === cls) && (Math.abs(r.y - y) < ROW_GAP / 2))
     .map((r) => r.x);
   const way = { from: shot.start[0], to: shot.end[1] }, long = way.to - way.from;
   // [Kaori-Chani] A mark a tic, two tics' flight apart at most while the missile slides.
   const lines = [["marks", MARK, speed, TRAIL_SLACK, 2 * speed]];
   if (speed >= FAST) lines.push(["trail", TRAIL, speed / 8, TRAIL_SLACK]);
-  else lines.push(["smoke", SMOKE, speed * 4, speed + TRAIL_SLACK]);
+  else {
+    lines.push(["smoke", SMOKE, speed * 4, speed + TRAIL_SLACK, (SLIDE_PUFFS - 1) * speed]);
+  }
   const name = `the ${kind.toLowerCase()} row of speed ${speed}`;
   const faults = lines.filter(([, , step]) => long > step).flatMap(([what, cls, step, slack,
     gap]) => {
     const open = openIn(on(cls), { ...way, step, slack, gap });
     return open ? [`${name}'s ${what}: ${open}`] : [];
   });
-  if (!heard.has(soundOf(kind, speed))) faults.push(`${name} made no spawn sound`);
+  if ((away < EARSHOT) && !heard.has(soundOf(kind, speed))) {
+    faults.push(`${name} made no spawn sound`);
+  }
   if (ZERO_DEATHS.includes(kind)) {
     const at = on(DEATH_MARK), off = Math.max(0, ...at.map((x) => Math.abs(x - way.to)));
     if (at.length !== 1) faults.push(`${name}'s Death left ${at.length} markers, not 1`);
@@ -336,10 +362,13 @@ export function rowFaults(shot, { kind, speed, y }, rows, heard) {
 }
 
 // [Kaori-Chani] The server's part of a row: its shot hit the target, a near one's within the tic it
-// was fired in, which is within its extra tics, and a long one's after.
+// was fired in, which is within its extra tics, and a long one's after; one it had passed, none.
 export function rowHitFaults(shot, { kind, speed, tics }, target) {
   const name = `the ${kind.toLowerCase()} row of speed ${speed}`;
   if (!shot) return [`${name} was never shot`];
+  if (kind === CROSS) {
+    return (shot.hit === target) ? [`${name} hit the target it should have passed by then`] : [];
+  }
   if ((shot.hit !== target) || !shot.end) return [`${name}'s missile didn't hit the target`];
   const within = shot.end[0] === shot.tic;
   if ((tics === NEAR) && !within) {
@@ -373,7 +402,7 @@ async function shootRows(sc, shooter, button, viewers) {
   await cap.waitTics(sc, 3);
   await cap.exec(shooter.c, `-${button}`, { quietMs: 40 });
   const ticOf = async () => cap.ticOf(await sc.rpc("sim.tic"));
-  const until = await ticOf() + (ROWS.length * (SETTLE + AFTER)) + 70;
+  const until = await ticOf() + ROWS.reduce((n, r) => n + SETTLE + afterOf(r.kind), 70);
   while (await ticOf() < until) {
     await Promise.all(viewers.map(async (m, k) => {
       const text = await cap.exec(m.c, "listsoundchannels", { quietMs: 60 });
@@ -408,8 +437,10 @@ async function judgeRows(set, shooter, target, config) {
   for (const [m, from] of seen) {
     const actors = await actorRows(m.c, { all: true });
     const mine = rows.filter((r) => (r.row >= from * ROWS.length) && shotOf(r.row)?.end);
-    const open = mine.flatMap((r) => rowFaults(shotOf(r.row), r, actors,
-      heard[Math.floor(r.row / ROWS.length)][set.clients.indexOf(m)]));
+    const open = mine.filter((r) => r.kind !== CROSS)
+      .flatMap((r) => rowFaults(shotOf(r.row), r, actors,
+      heard[Math.floor(r.row / ROWS.length)][set.clients.indexOf(m)],
+      (m === target) ? r.speed * r.tics : 0));
     const drawn = level3 ? drawnFaults(mine.map((r) => shotOf(r.row)),
       (await read(m.c, "drawn")).drawn) : { faults: [], figures: "" };
     faults.push(...[...open, ...drawn.faults].map((f) => `${who(m)}: ${f}`));
@@ -442,7 +473,8 @@ async function judgeStrafe(set, shooter, target, config) {
     faults.push(...told.faults);
     figures.push(told.figures);
     for (const m of set.clients) {
-      const drawn = drawnFaults(shots, (await read(m.c, "drawn")).drawn);
+      const drawn = drawnFaults(shots, (await read(m.c, "drawn")).drawn,
+        (m === target) ? SHOOTER_X + FAR : Infinity);
       faults.push(...drawn.faults.map((f) => `${who(m)}: ${f}`));
       figures.push(`${who(m)} ${drawn.figures}`);
     }
@@ -492,7 +524,7 @@ export const CONFIGS = [
   { name: "snap3ping100", ...seats, ...PING, rows: true, lateJoin: true, serverCvars: level3 },
   { name: "snap3ping100threaded", ...seats, ...PING, rows: true, threaded: true,
     serverCvars: level3 },
-  { name: "snap3jitter", ...seats, ...JITTER, serverCvars: level3 },
+  { name: "snap3jitter", ...seats, ...PING, ...JITTER, serverCvars: level3 },
   { name: "snap3hung", ...seats, ...PING, hung: true, serverCvars: level3 },
 ];
 

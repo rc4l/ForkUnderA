@@ -21,10 +21,10 @@
 namespace zx { namespace netsnapshot {
 
 // [Kaori-Chani] The most missiles, tics and commands kept from a reset, and the places of each
-// missile from its first, which cover a client's slide from the muzzle.
+// missile from its first, which cover a client's slide from the muzzle and a flight past a target.
 static const unsigned int SNAP_MISSILES_KEPT = 256;
 static const unsigned int SNAP_MISSILE_TICS = 1400;
-static const unsigned int SNAP_MISSILE_PLACES = 12;
+static const unsigned int SNAP_MISSILE_PLACES = 24;
 
 // [Kaori-Chani] A place in map units on a tic, a drawn one's with its fraction.
 struct SnapMissileAt

@@ -139,6 +139,7 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	if (c.bHaveServerTic && (c.newestGameTic > g.spawnTic))
 		out.spawnAgeTics = (unsigned int)(c.newestGameTic - g.spawnTic);
 	out.serverTic = g.hist[g.head].serverTic;
+	out.gameTic = g.hist[g.head].gameTic;
 	out.posGapTics = 1;
 	if (g.count >= 2)
 	{

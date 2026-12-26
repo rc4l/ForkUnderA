@@ -39,7 +39,7 @@ void NoteMissileTic();
 void NoteMissileCommand();
 
 // [Kaori-Chani] A client's mirror of a missile as a frame draws it, `frac` of the way through its
-// tic, on `tic` of the server's.
+// tic, on `tic` of the server's game.
 void NoteMissileDrawn(unsigned int id, const AActor* pMirror, double tic, double frac);
 
 }} // namespace zx::netsnapshot

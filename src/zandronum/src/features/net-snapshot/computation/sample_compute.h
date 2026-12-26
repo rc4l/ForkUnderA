@@ -78,6 +78,8 @@ struct SnapGhostPose
 
 	// The tic this state was captured on, for comparing two records.
 	int			serverTic;
+	// [Kaori-Chani] And the record's game tic, which the server's own reports count by.
+	int			gameTic;
 	// Game tics between the newest position and the one before, at least 1.
 	unsigned int posGapTics;
 	// [Kaori-Chani] The last teleport told, whether the newest position reached it, and whether the
