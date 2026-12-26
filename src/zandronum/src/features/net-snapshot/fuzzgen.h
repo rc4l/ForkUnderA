@@ -288,7 +288,9 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			// [Kaori-Chani] About half on time, the rest aged (v43), and half past a head (v45).
 			e.appearAge = (FuzzRand(r) & 1) ? e.appearAge : (BYTE)0;
 			e.headAge = (FuzzRand(r) & 1) ? e.headAge : (BYTE)0;
-			n = WriteEventBody(rec, f, SNAPEV_BRANCH, e, FuzzRand(r));
+			// [Kaori-Chani] And a quarter of them a death's (v52).
+			const BYTE type = (FuzzRand(r) & 3) ? (BYTE)SNAPEV_BRANCH : (BYTE)SNAPEV_BRANCHDIED;
+			n = WriteEventBody(rec, f, type, e, FuzzRand(r));
 		}
 		else if (kind == 6)
 		{

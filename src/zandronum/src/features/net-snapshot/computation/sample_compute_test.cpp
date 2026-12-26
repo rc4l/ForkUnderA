@@ -75,6 +75,7 @@ static SnapSampleGhost sampletest_Ghost(const SnapGhostSample* hist, unsigned in
 	g.bDated = false;
 	g.haveTeleport = false;
 	g.teleportTic = 0;
+	g.bFlightOver = false;
 	return g;
 }
 
@@ -981,4 +982,49 @@ TEST(SnapshotSample, AStepsPlaceIsOnTheRecordedPathForItsTic)
 	ASSERT_TRUE(ComputeGhostPathAt(one, 4103, x, y, z));
 	EXPECT_EQ(DequantPos(454), x) << "and back, as its spawn replay's steps run";
 	EXPECT_FALSE(ComputeGhostPathAt(sampletest_Ghost(h, 0, 0), 4108, x, y, z));
+}
+
+// [Kaori-Chani] A death told on its velocity's tic or after ends a missile's flight, an older one
+// or a newer velocity leaves it, and a body has none to end.
+TEST(SnapshotSample, ADeathEndsAMissilesFlightUntilANewerVelocity)
+{
+	EXPECT_TRUE(ComputeFlightOver(true, 110, 104, SNAP_MISC_BALLISTIC));
+	EXPECT_TRUE(ComputeFlightOver(true, 110, 110, SNAP_MISC_STEERING));
+	EXPECT_FALSE(ComputeFlightOver(true, 110, 111, SNAP_MISC_BALLISTIC));
+	EXPECT_FALSE(ComputeFlightOver(false, 110, 104, SNAP_MISC_BALLISTIC));
+	EXPECT_FALSE(ComputeFlightOver(true, 110, 104, SNAPMISC_CORPSE));
+}
+
+// [Kaori-Chani] A missile at 25 units a tic, 100 ms past its newest place: in flight it is drawn
+// 3.5 tics on, and once its flight is over, there, still, no missile and with no smoke of its own.
+TEST(SnapshotSample, AFlightThatIsOverIsHeldWhereTheDeathWas)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	h[0] = sampletest_Record(100, 1000, 300, 0, 32, 100, 0, 0, SNAP_MISC_BALLISTIC);
+	h[1] = sampletest_Record(104, 1100, 400, 0, 32, 100, 0, 0,
+		SNAP_MISC_BALLISTIC | SNAPMISC_FLOORCLIP);
+	h[1].state.effects = PackEffects(SNAP_FX_ROCKET | SNAP_FX_GRENADE | SNAP_FX_VISIBILITYPULSE);
+	SnapSampleGhost g = sampletest_Ghost(h, 1, 2);
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	memset(&p, 0, sizeof(p));
+	EXPECT_EQ(SNAP_SAMPLE_EXTRAP, ComputeSample(g, c, 1200, p).exit);
+	EXPECT_LT(DequantPos(480), p.x);
+	EXPECT_EQ(h[1].state.effects, p.effects);
+	fixed_t x, y, z;
+	ASSERT_TRUE(ComputeGhostPathAt(g, 106, x, y, z));
+	EXPECT_EQ(DequantPos(450), x);
+
+	g.bFlightOver = true;
+	EXPECT_EQ(SNAP_SAMPLE_HELDMOVE, ComputeSample(g, c, 1200, p).exit);
+	EXPECT_EQ(DequantPos(400), p.x);
+	EXPECT_EQ(0, (int)p.vx.Raw());
+	EXPECT_FALSE(p.extrapolated);
+	EXPECT_EQ(SNAPMISC_FLOORCLIP, p.misc) << "its other bits kept";
+	EXPECT_EQ(PackEffects(SNAP_FX_VISIBILITYPULSE), p.effects);
+	EXPECT_TRUE(MissileFlagged(h[1].state.misc)) << "the ghost's own state is left";
+	ASSERT_TRUE(ComputeGhostPathAt(g, 106, x, y, z));
+	EXPECT_EQ(DequantPos(400), x) << "there from then on";
+	ASSERT_TRUE(ComputeGhostPathAt(g, 102, x, y, z));
+	EXPECT_EQ(DequantPos(350), x) << "and on its path before";
 }

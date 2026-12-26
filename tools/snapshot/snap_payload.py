@@ -96,14 +96,18 @@ EVBYTES_PSPRITE = 8
 EVBYTES_LOCAL = 31
 EVBYTES_BRANCHAGED = 12
 EVBYTES_BRANCHHEAD = 15
+EVBYTES_BRANCHDIED = 15
 EVBYTES_PSPRITEHELD = 9
 EVBYTES_PSPRITEJUMPED = 10
 EVBYTES = {0: EVBYTES_BRANCH, 1: EVBYTES_PSPRITE, 2: EVBYTES_LOCAL, 3: EVBYTES_BRANCHAGED,
-           4: EVBYTES_BRANCHHEAD, 5: EVBYTES_PSPRITEHELD, 6: EVBYTES_PSPRITEJUMPED}
+           4: EVBYTES_BRANCHHEAD, 5: EVBYTES_PSPRITEHELD, 6: EVBYTES_PSPRITEJUMPED,
+           7: EVBYTES_BRANCHDIED}
 # The positioned event types, which take a byte more an axis on a wide one; a late branch
 # carries its age after its tic (v43).
 # [Kaori-Chani] One past its chain's head carries the head's qstate and age last (v45).
-EV_BRANCH, EV_LOCAL, EV_BRANCHAGED, EV_BRANCHHEAD = 0, 2, 3, 4
+# [Kaori-Chani] A death's carries the same, its head age 0 for no head (v52).
+EV_BRANCH, EV_LOCAL, EV_BRANCHAGED, EV_BRANCHHEAD, EV_BRANCHDIED = 0, 2, 3, 4, 7
+EV_BRANCHES = (EV_BRANCH, EV_BRANCHAGED, EV_BRANCHHEAD, EV_BRANCHDIED)
 
 # The map's position frame (format.h), whose wide axis adds a byte to each
 # position on it; the tables above are the narrow frame's.
@@ -149,7 +153,7 @@ def event_bytes(et, frame=NARROW):
     if et not in EVBYTES:
         return None
     extra = (sum(frame.extra(k) for k in range(3))
-             if et in (EV_BRANCH, EV_BRANCHAGED, EV_BRANCHHEAD, EV_LOCAL) else 0)
+             if et in EV_BRANCHES + (EV_LOCAL,) else 0)
     return EVBYTES[et] + extra
 
 # Event types 0-15 are fixed length; 16-31 carry a length byte, so a reader can
@@ -267,7 +271,8 @@ GEN_BYTES = 1
 # weapon has jumped, an event type each.
 # [Doruk-Aksoy] v50 adds an actor index, a mask bit no older writer sets.
 # [Doruk-Aksoy] v51 adds the synced keys, a mask bit no older writer sets.
-# [Kaori-Chani] v52 adds a missile's flight, a mask bit no older writer sets.
+# [Kaori-Chani] v52 adds a missile's flight, a mask bit no older writer sets, and a death's own
+# event type.
 WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
                  48, 49, 50, 51, 52)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
@@ -946,6 +951,7 @@ def verify_header(path, csnap_read=None):
 
     for nm, want in (('BRANCH', EVBYTES_BRANCH), ('PSPRITE', EVBYTES_PSPRITE),
                      ('LOCAL', EVBYTES_LOCAL), ('BRANCHHEAD', EVBYTES_BRANCHHEAD),
+                     ('BRANCHDIED', EVBYTES_BRANCHDIED),
                      ('PSPRITEHELD', EVBYTES_PSPRITEHELD),
                      ('PSPRITEJUMPED', EVBYTES_PSPRITEJUMPED)):
         m = re.search(r'#define SNAP_EVBYTES_' + nm + r'\s+(\d+)', src)

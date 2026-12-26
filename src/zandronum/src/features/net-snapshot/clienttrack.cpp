@@ -2246,8 +2246,12 @@ static unsigned int snapcl_WriteEvents(SnapClientState& cl,
 
 		// queuedGameTic is when the branch was OBSERVED, which is what the
 		// client needs, not when this copy leaves.
+		// [Kaori-Chani] A death's branch says it is one, so a client that lost its record ends the
+		// flight there.
+		const BYTE type = (bTerminal && (ev.type == SNAPEV_BRANCH)) ? (BYTE)SNAPEV_BRANCHDIED
+			: ev.type;
 		const unsigned int n = WriteEventBody(rec, ServerMapFrame(),
-			ev.type, ev.state, ev.queuedGameTic);
+			type, ev.state, ev.queuedGameTic);
 
 		if ((spent + n) > share)
 		{

@@ -143,6 +143,14 @@ its enter arrived. The exits, in order:
    one sample cannot have a velocity; one whose last two positions differ froze mid-stride, which
    the census counts apart.
 
+**A death's event ends a missile's flight.** An event sets a state, a place and a tic, and leaves
+the missile bits and the velocity to records, so a ghost whose hit's record was lost flew on from
+the hit until the group was sent again, after most Deaths are over. `SNAPEV_BRANCHDIED` is marked on
+the ghost beside its state, which stays the server's for the checksum, and `clent_FlightOver` asks
+`ComputeFlightOver`: until a velocity newer than the death, or an enter, the sampler and
+`GhostPathAt` have it at the event's place, no missile, still and with no smoke of its own
+(`ComputeFlightEnds`). A charging monster that slams ends the same way.
+
 **A time freezer's tics are no part of an age.** `SNAPEV_FREEZE` tells which tics one held
 (`ClientFreeze`), and a position's and a record's dates move on by those since (`clent_ThawedFrom`,
 `ComputeFreezeAgeMS`), the one in progress by its share, so a missile hangs where the server's does
@@ -300,6 +308,8 @@ Ghost lookups:
   server tic it was entered on, as an entry's is the tic before its appearTic (v45), a v47 age
   byte read less one (`HeadAgeTics`); none for an actor's end, whose turns are there instead
   (`GhostEndTurns`, [ended.md](ended.md)).
+- `GhostFlightOver`: whether a death's event ended a present ghost's flight before a record did,
+  which the mirror's trail asks, as its flag words are still a missile's.
 - `GhostPathAt`: a present ghost's place on its recorded path on a record tic, where a mirror's
   step runs its actions ([ghostactor.md](ghostactor.md), c44d16).
 - `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,
@@ -411,6 +421,8 @@ The generations (`computation/generation_compute.h`):
 The sampler (`computation/sample_compute.h`):
 - `ComputeSample`: a ghost's pose at a render time and the exit that drew it (`SNAP_SAMPLE_ABSENT`
   to `SNAP_SAMPLE_HELD`). `ComputePoseFromState`: the newest state's pose, unextrapolated.
+- `ComputeFlightOver`: whether a death told ended the flight a ghost's velocity has it on.
+  `ComputeFlightEnds`: a state as that death left it, which `ComputeSample` draws from.
 - `ComputeAheadPose`: the dated-ahead exit's pose between two records, or why it held
   (`SNAP_AHEAD_INTERP`, `SNAP_AHEAD_JUMP`, `SNAP_AHEAD_FIRST`); a pair across a teleport told holds.
 - `ComputeAheadFraction`, `ComputeHermite`, `ComputeFlightJoins`: how far between two records now
@@ -418,7 +430,8 @@ The sampler (`computation/sample_compute.h`):
   replay's ballistic reference ([csnap_replay.md](csnap_replay.md)).
 - `ComputeTicBucket`: the tic-gap buckets the interval and jump censuses share.
 - `ComputeGhostPathAt`: a ghost's place on a record tic, between the two positions about it, past
-  the newest along its velocity, and before the oldest back along that one's.
+  the newest along its velocity, or there once its flight is over, and before the oldest back along
+  that one's.
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
   keeps its exact one, from the legacy spawn command or at level 3 the enter's remainders, while
   that rounds to the record's quarter-unit step, and otherwise takes the step's.

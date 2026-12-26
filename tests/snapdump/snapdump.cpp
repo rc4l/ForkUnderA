@@ -206,6 +206,7 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 	case SNAPEV_BRANCH:
 	case SNAPEV_BRANCHAGED:
 	case SNAPEV_BRANCHHEAD:
+	case SNAPEV_BRANCHDIED:
 	{
 		SnapEntityState e;
 		memset(&e, 0, sizeof(e));
@@ -217,7 +218,7 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 		if (type != SNAPEV_BRANCH)
 			fprintf(g_out, " age=%u", (unsigned int)e.appearAge);
 		// [Kaori-Chani] And one past its chain's head, its qstate and age byte as sent (v45).
-		if (type == SNAPEV_BRANCHHEAD)
+		if ((type == SNAPEV_BRANCHHEAD) || (type == SNAPEV_BRANCHDIED))
 			fprintf(g_out, " head=%u headage=%u", (unsigned int)e.headQState,
 				(unsigned int)e.headAge);
 		break;

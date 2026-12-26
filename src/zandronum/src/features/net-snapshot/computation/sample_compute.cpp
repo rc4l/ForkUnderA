@@ -89,6 +89,18 @@ int zx::netsnapshot::ComputeAheadPose(const SnapSampleGhost& g, const SnapClockM
 	return SNAP_AHEAD_FIRST;
 }
 
+bool zx::netsnapshot::ComputeFlightOver(bool bDied, int diedTic, int velTic, WORD misc)
+{
+	return bDied && (diedTic >= velTic) && MissileFlagged(misc);
+}
+
+void zx::netsnapshot::ComputeFlightEnds(SnapEntityState& st)
+{
+	st.misc &= (WORD)~(SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING);
+	st.qvx = st.qvy = st.qvz = 0;
+	st.effects &= (BYTE)~PackEffects(SNAP_FX_ROCKET | SNAP_FX_GRENADE);
+}
+
 SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const SnapSampleContext& c,
 	unsigned int renderMS, SnapGhostPose& out)
 {
@@ -96,7 +108,15 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 		false, false, false };
 
 	// The newest state, extrapolated where motion is predictable.
-	const SnapEntityState& newest = g.hist[g.head].state;
+	// [Kaori-Chani] Or as a death ended it, the ghost's own state left as the server's checksum has
+	// it.
+	SnapEntityState ended;
+	if (g.bFlightOver)
+	{
+		ended = g.hist[g.head].state;
+		ComputeFlightEnds(ended);
+	}
+	const SnapEntityState& newest = g.bFlightOver ? ended : g.hist[g.head].state;
 	const unsigned int newestMS = g.hist[g.head].wallMS;
 	// The ages' origins, dated by the clock model when on and trusted, a date
 	// past renderMS holding the ghost there.
@@ -468,7 +488,9 @@ bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixe
 		pNew = &s;
 		at = was;
 	}
-	const long long d = (long long)tic - pNew->posTic;
+	long long d = (long long)tic - pNew->posTic;
+	if (g.bFlightOver && (d > 0))
+		d = 0;
 	x = (fixed_t)((long long)at.x + (long long)at.vx * d);
 	y = (fixed_t)((long long)at.y + (long long)at.vy * d);
 	z = (fixed_t)((long long)at.z + (long long)at.vz * d);

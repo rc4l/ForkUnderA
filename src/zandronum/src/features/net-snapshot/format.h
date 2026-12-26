@@ -520,6 +520,10 @@ enum
 	// held: PSPRITEHELD's bytes, then the last jump's number (v49).
 	SNAPEV_PSPRITEJUMPED = 6,
 
+	// [Kaori-Chani] A branch event of an actor whose death or flight's end the server saw, which
+	// ends the flight a client draws: BRANCHHEAD's bytes, its head age 0 for no head (v52).
+	SNAPEV_BRANCHDIED = 7,
+
 	// Types 0-15 have a fixed length, an unknown one stopping the parse, and
 	// 16-31 carry a length byte, so a reader skips one it does not know.
 	SNAPEV_SELFDESC = 0x10,
@@ -555,7 +559,7 @@ typedef char snap_assert_selfdesc_range[
 	((SNAPEV_SELFDESC == 0x10) && (SNAPEV_MAX == 0x1F)
 	&& (SNAPEV_BRANCH < SNAPEV_SELFDESC) && (SNAPEV_PSPRITE < SNAPEV_SELFDESC)
 	&& (SNAPEV_LOCAL < SNAPEV_SELFDESC) && (SNAPEV_BRANCHAGED < SNAPEV_SELFDESC)
-	&& (SNAPEV_BRANCHHEAD < SNAPEV_SELFDESC)
+	&& (SNAPEV_BRANCHHEAD < SNAPEV_SELFDESC) && (SNAPEV_BRANCHDIED < SNAPEV_SELFDESC)
 	&& (SNAPEV_PSPRITEHELD < SNAPEV_SELFDESC)
 	&& (SNAPEV_PSPRITEJUMPED < SNAPEV_SELFDESC)) ? 1 : -1];
 
@@ -569,6 +573,7 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_EVBYTES_BRANCH	11	// tic 2 + qstate 2 + qtics 1 + qx/qy/qz 6
 #define SNAP_EVBYTES_BRANCHAGED	12	// [Kaori-Chani] And the age, after the tic (v43).
 #define SNAP_EVBYTES_BRANCHHEAD	15	// [Kaori-Chani] And the head's qstate and age, last (v45).
+#define SNAP_EVBYTES_BRANCHDIED	15	// [Kaori-Chani] The same bytes, whatever they hold (v52).
 #define SNAP_EVBYTES_PSPRITE	8	// weapon class 2 + 2 x (qstate 2 + qtics 1)
 #define SNAP_EVBYTES_PSPRITEHELD	9	// [Kaori-Chani] And the buttons and entries, last (v49).
 #define SNAP_EVBYTES_PSPRITEJUMPED	10	// [Kaori-Chani] And the last jump's number (v49).
@@ -638,6 +643,7 @@ typedef char snap_assert_props_userwords[(SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_P
 // buffer.
 typedef char snap_assert_evbytes_max[
 	((SNAP_EVBYTES_BRANCHHEAD + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
+	&& (SNAP_EVBYTES_BRANCHDIED == SNAP_EVBYTES_BRANCHHEAD)
 	&& (SNAP_EVBYTES_PSPRITEHELD <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_PSPRITEJUMPED <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_LOCAL + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
@@ -687,12 +693,14 @@ inline unsigned int EventLengthOf(const BYTE* p, unsigned int lead)
 	return (lead == 3) ? ((unsigned int)p[1] | ((unsigned int)p[2] << 8)) : (unsigned int)p[0];
 }
 
-// [Kaori-Chani] Whether an event's type is a branch, on time, aged or past its head (v45).
+// [Kaori-Chani] Whether an event's type is a branch: on time, aged, past its head (v45), or a
+// death's (v52).
 inline bool EventIsBranch(BYTE type)
 {
 	return ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCH)
 		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED)
-		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD);
+		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD)
+		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED);
 }
 
 // [Kaori-Chani] Whether an event's type is a psprite record, with a button down, a jump or neither.
@@ -714,6 +722,7 @@ inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
 	case SNAPEV_BRANCH:	return SNAP_EVBYTES_BRANCH + extra;
 	case SNAPEV_BRANCHAGED:	return SNAP_EVBYTES_BRANCHAGED + extra;
 	case SNAPEV_BRANCHHEAD:	return SNAP_EVBYTES_BRANCHHEAD + extra;
+	case SNAPEV_BRANCHDIED:	return SNAP_EVBYTES_BRANCHDIED + extra;
 	case SNAPEV_PSPRITE:	return SNAP_EVBYTES_PSPRITE;
 	case SNAPEV_PSPRITEHELD:	return SNAP_EVBYTES_PSPRITEHELD;
 	case SNAPEV_PSPRITEJUMPED:	return SNAP_EVBYTES_PSPRITEJUMPED;
@@ -2094,14 +2103,16 @@ inline void MergeGroups(SnapEntityState& dst, const SnapFrame& f,
 // returns its bytes; `tic` is the game tic the branch was observed on, so a
 // late event cannot wind back an entity a newer record moved.
 // [Kaori-Chani] A branch whose state's appearAge is past 0 goes as SNAPEV_BRANCHAGED (v43), and
-// one with a head as SNAPEV_BRANCHHEAD, its age byte whatever it holds (v45).
+// one with a head as SNAPEV_BRANCHHEAD, its age byte whatever it holds (v45). A death's stays
+// SNAPEV_BRANCHDIED (v52).
 inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 	const SnapEntityState& e, unsigned int tic)
 {
-	const bool headed = EventIsBranch(type) && (e.headAge != 0);
+	const bool died = (type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED;
+	const bool headed = EventIsBranch(type) && (died || (e.headAge != 0));
 	const bool aged = EventIsBranch(type) && ((e.appearAge != 0) || headed);
-	p[0] = (BYTE)(SNAPGRP_EVENT | (headed ? SNAPEV_BRANCHHEAD
-		: (aged ? SNAPEV_BRANCHAGED : (type & SNAPEV_TYPEMASK))));
+	p[0] = (BYTE)(SNAPGRP_EVENT | (died ? SNAPEV_BRANCHDIED : (headed ? SNAPEV_BRANCHHEAD
+		: (aged ? SNAPEV_BRANCHAGED : (type & SNAPEV_TYPEMASK)))));
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	if (EventIsBranch(type))
 	{
@@ -2115,7 +2126,7 @@ inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 		n += PutPosIn(p + n, f, 2, e.qz);
 		if (headed)
 		{
-			Put16(p + n, e.headQState);	n += 2;
+			Put16(p + n, (e.headAge != 0) ? e.headQState : (WORD)SNAP_STATE_UNKNOWN);	n += 2;
 			p[n++] = e.headAge;
 		}
 	}
@@ -3165,7 +3176,8 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 	{
 		tic = Read16(p);		p += 2;
 		// [Kaori-Chani] The tics its state was entered before `tic`, 0 on time (v43).
-		const bool headed = ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD);
+		const bool headed = ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD)
+			|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED);
 		e.appearAge = (headed || ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED)) ? *p++ : (BYTE)0;
 		e.qstate = Read16(p);	p += 2;
 		e.qtics = p[0];				p += 1;

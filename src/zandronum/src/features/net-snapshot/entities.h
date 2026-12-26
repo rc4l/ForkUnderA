@@ -254,6 +254,9 @@ unsigned int GhostLooksHistory(unsigned int id, SnapGhostPose* poses, int* gameT
 // tic it was entered on; false for none (c44d15).
 bool GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic);
 
+// [Kaori-Chani] Whether a death event ended a present ghost's flight before a record did.
+bool GhostFlightOver(unsigned int id);
+
 // [Kaori-Chani] The turns a present ghost's end told in its head's place, false for none.
 bool GhostEndTurns(unsigned int id, unsigned int& turns);
 

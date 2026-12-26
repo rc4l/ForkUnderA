@@ -7998,7 +7998,8 @@ static void ghost_DeriveTrail(unsigned int id, AActor* pMirror)
 	// [Kaori-Chani] A fast projectile's Tick never reaches AActor::Tick's smoke, so it makes none.
 	// [Kaori-Chani] One that died on its way from the muzzle has lost its class's effects since.
 	const GhostFlightAt* const pFlight = ghost_FlightOf(id, pMirror);
-	const bool bMissile = (pMirror->flags & MF_MISSILE) != 0;
+	// [Kaori-Chani] Nor is one a missile whose death event came before its record's flags.
+	const bool bMissile = ((pMirror->flags & MF_MISSILE) != 0) && (GhostFlightOver(id) == false);
 	const int effects = ((pFlight != NULL) && (bMissile == false))
 		? pMirror->GetDefault()->effects : pMirror->effects;
 	const int smokePeriod = bFast ? 0 : ComputeSmokePeriod((effects & FX_ROCKET) != 0,

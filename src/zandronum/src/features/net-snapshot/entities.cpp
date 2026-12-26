@@ -92,6 +92,10 @@ struct SnapGhost
 	// [Kaori-Chani] The game tic of the last teleport told, which the sampler and smoothing land.
 	int				teleportTic;
 	bool			haveTeleport;
+	// [Kaori-Chani] And of the last death told, which ends its flight until a newer velocity or an
+	// enter (clent_FlightOver).
+	int				diedTic;
+	bool			haveDied;
 
 	// The last pose rendered and its position clock, for the jumps.
 	fixed_t			lastRX, lastRY, lastRZ;
@@ -152,6 +156,12 @@ struct SnapGhost
 };
 
 static SnapGhost* g_ghosts = NULL;
+
+// [Kaori-Chani] Whether a death event ended a ghost's flight, its record not here yet.
+static bool clent_FlightOver(const SnapGhost& g)
+{
+	return ComputeFlightOver(g.haveDied, g.diedTic, g.velZTic, g.hist[g.head].state.misc);
+}
 static unsigned int	g_presentCount = 0;
 
 // Signed difference, so a wrapping frame counter still compares.
@@ -1422,10 +1432,17 @@ bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t&
 	sg.hist = g_ghosts[id].hist;
 	sg.head = g_ghosts[id].head;
 	sg.count = g_ghosts[id].count;
+	sg.bFlightOver = clent_FlightOver(g_ghosts[id]);
 	// [Kaori-Chani] Past its newest position it stood still on the tics a freezer held it.
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	const int held = clent_FrozenTics(id, s.state.classId, s.posTic - 1, tic - 1);
 	return ComputeGhostPathAt(sg, tic - held, x, y, z);
+}
+
+bool zx::netsnapshot::GhostFlightOver(unsigned int id)
+{
+	clent_Init();
+	return (id < SNAP_MAXID) && g_ghosts[id].present && clent_FlightOver(g_ghosts[id]);
 }
 
 bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic)
@@ -2140,6 +2157,14 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		return;
 	// [Kaori-Chani] Its state's entry, the age a late one carries before its tic (v43).
 	const int stateAt = evAt - (int)probe.appearAge;
+	// [Kaori-Chani] A death ends its flight there, whatever of its state a newer record has told.
+	if (((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED)
+		&& ((g.haveDied == false) || (evAt > g.diedTic)))
+	{
+		g.diedTic = evAt;
+		g.haveDied = true;
+		clent_Touch(id);
+	}
 	// A copy of the last event applied is dropped, or it would resync a
 	// death that has played out.
 	if (g.haveEvent && (evAt == g.lastEventTic) && (probe.qstate == g.lastEventState))
@@ -2846,6 +2871,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.haveVelZ = true;
 			g.haveEvent = false;
 			g.haveTeleport = false;
+			g.haveDied = false;
 			g.enterMS = wallMS;
 			g.spawnTic = gameTic - (int)st.spawnAge;
 			if (pStats != NULL)
@@ -3239,6 +3265,7 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	sg.velZTic = g.velZTic;
 	sg.haveTeleport = g.haveTeleport;
 	sg.teleportTic = g.teleportTic;
+	sg.bFlightOver = clent_FlightOver(g);
 	sg.bOther = (clent_Population(id) == CLENT_POP_OTHER);
 	sg.bRidden = (pPosed == NULL) && (g_ridden != NULL) && g_ridden(id);
 	sg.newestAt = g.hist[g.head].wallMS;
@@ -3377,7 +3404,8 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 
 	// A flagged missile with a wire velocity held here never earned the
 	// ballistic bit.
-	if (MissileFlagged(newest.misc) && ((newest.qvx | newest.qvy | newest.qvz) != 0))
+	if ((sg.bFlightOver == false) && MissileFlagged(newest.misc)
+		&& ((newest.qvx | newest.qvy | newest.qvz) != 0))
 	{
 		samp_Tally(g_misHeldNoBit);
 		if ((g_sampleQuiet == false) && (ageMS < g_misMinAgeNoBit))
@@ -4709,6 +4737,29 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 				{ Printf("selftest: fixture copy rejected (event copy)\n"); ++failures; }
 			if (!SampleGhost(mid, 1510, pose) || (pose.eventSeq != seqBefore))
 				{ Printf("selftest: duplicate event copy applied\n"); ++failures; }
+
+			// [Kaori-Chani] A death's event holds it where that says, its stored state still the
+			// server's, and a newer velocity flies it again.
+			st.qx = 16 * 25;
+			st.qstate = 9;
+			IdCursorReset(one);
+			n = WriteRecordId(payload, (WORD)mid, one);
+			n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_BRANCHDIED, st, 518);
+			if (ApplyDelta(payload, n, 520, 520, 1600, NULL, 0, NULL) != 0)
+				{ Printf("selftest: fixture death rejected\n"); ++failures; }
+			if (!SampleGhost(mid, 1700, pose) || (pose.x != DequantPos(16 * 25))
+				|| MissileFlagged(pose.misc) || pose.extrapolated || (GhostFlightOver(mid) == false)
+				|| (MissileFlagged(g_ghosts[mid].nextState.misc) == false))
+				{ Printf("selftest: a death's event didn't end its flight\n"); ++failures; }
+			st.qvx = 20 * 4;
+			IdCursorReset(one);
+			n = WriteRecord(payload, g_mapFrame, mid, one,
+				(DWORD)(SNAPGRP_POS | SNAPGRP_VELMISC), 0, st);
+			if (ApplyDelta(payload, n, 522, 522, 1750, NULL, 0, NULL) != 0)
+				{ Printf("selftest: fixture velocity rejected (after a death)\n"); ++failures; }
+			if (!SampleGhost(mid, 1800, pose) || (pose.x <= DequantPos(16 * 25))
+				|| (MissileFlagged(pose.misc) == false) || GhostFlightOver(mid))
+				{ Printf("selftest: a newer velocity after a death didn't fly\n"); ++failures; }
 
 			fua_csnap_missile_extrap = savedCap;
 		}

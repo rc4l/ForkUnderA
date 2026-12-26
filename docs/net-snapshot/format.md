@@ -185,7 +185,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `SNAPEV_PSPRITEHELD` (fixed length, v49: a psprite record with an attack button down, a byte after
   the layers holding the `SNAP_PSPR_ATTACK` and `SNAP_PSPR_ALTATTACK` bits and, above them, the
   weapon's entries modulo `SNAP_PSPR_ENTRIES`, 64), `SNAPEV_PSPRITEJUMPED` (fixed length, v49: that
-  byte whatever is held, then the number of the last jump told), and the self-describing
+  byte whatever is held, then the number of the last jump told), `SNAPEV_BRANCHDIED` (fixed length,
+  v52: a branch of an actor whose death or flight's end the server saw, in `SNAPEV_BRANCHHEAD`'s
+  bytes, its head age 0 for no head), and the self-describing
   `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR`, `SNAPEV_TELEPORT` and, from v48, `SNAPEV_FREEZE`
   (types 16-31 carry their own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or from v39
   `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`, `SnapLocalState`,
@@ -337,8 +339,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     (`ZSNAP_VERSION_SYNCKEYS`). An older reader refuses the bit, so the version moves; an older
     stream has none, so the oldest readable version stays.
   - v52: the third mask byte's bit 6 is `SNAPGRP_FLIGHT`, a missile's flight from its muzzle after
-    its enter's spawn age (`ZSNAP_VERSION_FLIGHT`). An older reader refuses the bit, so the version
-    moves; an older stream has none, so the oldest readable version stays.
+    its enter's spawn age (`ZSNAP_VERSION_FLIGHT`), and event type 7 is `SNAPEV_BRANCHDIED`, a
+    death's branch. An older reader refuses both, so the version moves; an older stream has
+    neither, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -449,7 +452,8 @@ Events:
 - `EventLengthLead`, `EventLengthOf`: the bytes a self-describing length takes, one or a wide
   one's three, 0 where the buffer cuts it, and the body length they give.
 - `WriteEventBody`, `ReadEvent`: a branch event, with the game tic it was observed on, aged
-  where its state's `appearAge` is past 0. `EventIsBranch`: either branch type.
+  where its state's `appearAge` is past 0. `EventIsBranch`: any of the branch types. A death's
+  (`SNAPEV_BRANCHDIED`) stays one whatever its age and head, 4 bytes over an on-time branch.
   `WriteEventBody` also writes a detour (`SNAPEV_DETOUR`, `SNAP_EVBYTES_DETOUR`): its length byte,
   the tic, and the zero-tic state its `SetState` entered; `ReadDetour` reads the body behind the
   length, false when short. Self-describing, so it moved no version.

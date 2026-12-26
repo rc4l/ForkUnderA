@@ -151,7 +151,9 @@ bandwidth](design.md#5-interest-management-and-bandwidth)).
   `nextSeq`, which starts at 1 and is never rewound.
 - `SnapPendingFrame`: one datagram in flight, with its `seq`, its frame and the rows it carried
   (`SnapSentEntity`, `SnapSentPSprite`, `SnapSentMover`, `SnapSentProps`, `SnapToldFreeze`).
-- `SnapPendingEvent`: one branch event queued for one client.
+- `SnapPendingEvent`: one branch event queued for one client. One marked terminal, a death or a
+  flight's end, goes out as `SNAPEV_BRANCHDIED`, every copy, so a client that lost the hit's record
+  knows the flight is over ([entities.md](entities.md)).
 - `SnapChunk`, `SnapViewpoint`: one datagram's slice of the payload, marked when it carries a
   death's first copy (`fua_snap_debug_deathloss`), and where the client looks.
 - `SnapEmitRec`: one staged record or event, before layout; `s_bounds` and `s_cuts` hold the

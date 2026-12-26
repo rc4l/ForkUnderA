@@ -4660,6 +4660,36 @@ TEST(SnapshotFormat, ABranchPastItsHeadCarriesTheHeadLast)
 	EXPECT_EQ(SNAP_STATE_UNKNOWN, (int)r.headQState);
 }
 
+// [Kaori-Chani] A death's branch is one type whatever it carries, its bytes a headed branch's, its
+// head none where the age says so (v52).
+TEST(SnapshotFormat, ADeathsBranchSaysItIsOneWithOrWithoutAHead)
+{
+	const SnapFrame& f = FORMATTEST_NARROW;
+	SnapEntityState e, r;
+	memset(&e, 0, sizeof(e));
+	e.qstate = 21;
+	e.qtics = 8;
+	e.headQState = 17;
+	BYTE buf[SNAP_MAX_EVENT_BYTES];
+	for (int age = 0; age < 3; age += 2)
+	{
+		e.headAge = (BYTE)age;
+		e.appearAge = (BYTE)age;
+		EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_BRANCHDIED),
+			WriteEventBody(buf, f, SNAPEV_BRANCHDIED, e, 570));
+		EXPECT_EQ(SNAPGRP_EVENT | SNAPEV_BRANCHDIED, (int)buf[0]);
+		EXPECT_EQ((unsigned int)SNAP_EVBYTES_BRANCHDIED, EventBytes(f, buf[0]));
+		memset(&r, 0xAA, sizeof(r));
+		EXPECT_EQ(570, (int)ReadEvent(buf + SNAP_EVENT_MASK_BYTES, f, buf[0], r));
+		EXPECT_EQ(21, (int)r.qstate);
+		EXPECT_EQ(8, (int)r.qtics);
+		EXPECT_EQ(age, (int)r.appearAge);
+		EXPECT_EQ(age, (int)r.headAge);
+		EXPECT_EQ(age ? 17 : SNAP_STATE_UNKNOWN, (int)r.headQState);
+	}
+	EXPECT_TRUE(EventIsBranch(SNAPEV_BRANCHDIED));
+}
+
 // [Kaori-Chani] A head's age byte from v47 is its tics since plus one, so 1 is a head left on its
 // own tic, and before v47 the tics since, 0 being none in both.
 TEST(SnapshotFormat, AHeadsAgeByteCountsItsOwnTicFromV47)
