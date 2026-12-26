@@ -105,6 +105,7 @@ DEFINE_SPECIAL(Scroll_Texture_Down, 103, -1, -1, 2)
 DEFINE_SPECIAL(Ceiling_CrushAndRaiseSilentDist, 104, 3, 5, 5)
 DEFINE_SPECIAL(Door_WaitRaise, 105, 4, 5, 5)
 DEFINE_SPECIAL(Door_WaitClose, 106, 4, 5, 5)
+DEFINE_SPECIAL(Line_SetPortalTarget, 107, 2, 2, 2)		// [Doruk-Aksoy] features/portals: does nothing until a portal draws
 
 DEFINE_SPECIAL(Light_ForceLightning, 109, 1, 1, 1)
 DEFINE_SPECIAL(Light_RaiseByValue, 110, 2, 2, 2)
@@ -140,6 +141,7 @@ DEFINE_SPECIAL(Sector_ChangeSound, 140, 2, 2, 2)
 DEFINE_SPECIAL(Line_SetHealth, 150, 2, 2, 2)		// [Doruk-Aksoy] features/destructible
 DEFINE_SPECIAL(Sector_SetHealth, 151, 3, 3, 3)
 DEFINE_SPECIAL(Teleport_NoStop, 154, 2, 3, 3)
+DEFINE_SPECIAL(Line_SetPortal, 156, -1, -1, 4)		// [Doruk-Aksoy] features/portals
 // GZDoom/Vavoom specials 
 // Although ZDoom doesn't support them it's better to have them defined so that
 // WADs using them somewhere can at least be started without aborting due
@@ -269,5 +271,6 @@ DEFINE_SPECIAL(Line_SetAutomapFlags, 281, 3, 3, 3)
 DEFINE_SPECIAL(Line_SetAutomapStyle, 282, 2, 2, 2)
 DEFINE_SPECIAL(Polyobj_StopSound, 283, 1, 1, 1)
 DEFINE_SPECIAL(Generic_CrusherDist, 284, 5, 5, 5)
+DEFINE_SPECIAL(Line_QuickPortal, 301, -1, -1, 1)		// [Doruk-Aksoy] features/portals
 
 #undef DEFINE_SPECIAL

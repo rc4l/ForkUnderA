@@ -34,6 +34,7 @@
 #include "farchive.h"
 #include "r_utility.h"
 #include "a_sharedglobal.h"
+#include "features/portals/portals.h"
 #include "r_data/colormaps.h"
 // [CW] New includes.
 #include "cl_demo.h"
@@ -818,23 +819,33 @@ bool sector_t::PlaneMoving(int pos)
 
 ASkyViewpoint *sector_t::GetSkyBox(int which)
 {
-	if (which == floor)
-	{
-		if (FloorSkyBox != NULL) return FloorSkyBox;
-		if (MoreFlags & SECF_NOFLOORSKYBOX) return NULL;
-	}
-	else
-	{
-		if (CeilingSkyBox != NULL) return CeilingSkyBox;
-		if (MoreFlags & SECF_NOCEILINGSKYBOX) return NULL;
-	}
-	return level.DefaultSkybox;
+	const unsigned slot = Portals[which];
+	if (slot >= sectorPortals.Size() || sectorPortals[slot].mType != zx::portaltable::kPortsSkyViewpoint) return NULL;
+	return sectorPortals[slot].mSkybox;
 }
 
 void sector_t::SetSkyBox(int which, ASkyViewpoint *box)
 {
-	(which == floor ? FloorSkyBox : CeilingSkyBox) = box;
+	SetSkyPortal(which, P_GetSkyboxPortal(box));
+}
+
+int sector_t::GetPortalType(int which) const
+{
+	const unsigned slot = Portals[which];
+	return slot < sectorPortals.Size() ? sectorPortals[slot].mType : (int)zx::portaltable::kPortsSkyViewpoint;
+}
+
+void sector_t::SetPortal(int which, unsigned index)
+{
+	Portals[which] = index;
 	NoteChanged();	// [Doruk-Aksoy] features/gamecopy
+}
+
+bool sector_t::SetSkyPortal(int which, unsigned index)
+{
+	if (!zx::portaltable::ComputePortalReplaces(GetPortalType(which))) return false;
+	SetPortal(which, index);
+	return true;
 }
 
 

@@ -53,6 +53,7 @@
 #include "a_sharedglobal.h"
 
 #include "features/stackportals/stackportals.h"
+#include "features/portals/portals.h"
 
 struct FPortalID
 {
@@ -341,23 +342,16 @@ static void CollectPortalSectors(FPortalMap &collection)
 	for (int i=0;i<numsectors;i++)
 	{
 		sector_t *sec = &sectors[i];
-		if (sec->CeilingSkyBox != NULL && sec->CeilingSkyBox->bAlways && sec->CeilingSkyBox->Mate != NULL)
+		// [Doruk-Aksoy] features/portals: the stacks a sector's planes name in the table, ceiling first as before; a linked stack is kept there but not drawn yet.
+		for (int plane = sector_t::ceiling; plane >= sector_t::floor; plane--)
 		{
-			FPortalID id = { sec->CeilingSkyBox->x - sec->CeilingSkyBox->Mate->x,
-							 sec->CeilingSkyBox->y - sec->CeilingSkyBox->Mate->y};
-
+			const unsigned slot = sec->Portals[plane];
+			if (slot >= sectorPortals.Size()) continue;
+			const FSectorPortal &port = sectorPortals[slot];
+			if (port.mType != zx::portaltable::kPortsStackedSectorThing && port.mType != zx::portaltable::kPortsPortal) continue;
+			FPortalID id = { port.mXDisplacement, port.mYDisplacement };
 			FPortalSectors &sss = collection[id];
-			FPortalSector ss = { sec, sector_t::ceiling };
-			sss.Push(ss);
-		}
-
-		if (sec->FloorSkyBox != NULL && sec->FloorSkyBox->bAlways && sec->FloorSkyBox->Mate != NULL)
-		{
-			FPortalID id = { sec->FloorSkyBox->x - sec->FloorSkyBox->Mate->x,
-							 sec->FloorSkyBox->y - sec->FloorSkyBox->Mate->y };
-
-			FPortalSectors &sss = collection[id];
-			FPortalSector ss = { sec, sector_t::floor };
+			FPortalSector ss = { sec, plane };
 			sss.Push(ss);
 		}
 	}

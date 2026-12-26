@@ -22,6 +22,10 @@ export const SPECIAL = Object.freeze({
   Line_SetTextureOffset: 53,
   Line_SetBlocking: 55,
   Line_SetTextureScale: 56,
+  Sector_SetPortal: 57,
+  Line_SetPortalTarget: 107,
+  Line_SetPortal: 156,
+  Line_QuickPortal: 301,
   Plat_PerpetualRaise: 60,
   Ceiling_LowerInstant: 193,
   ACS_Execute: 80,
@@ -117,6 +121,7 @@ export const THING = Object.freeze({
   LowerStackLookOnly: 9078,
   SkyViewpoint: 9080,
   SkyPicker: 9081,
+  SkyCamCompat: 9083,
   PointLight: 9800,
   AmbientSound: 14065,
 });

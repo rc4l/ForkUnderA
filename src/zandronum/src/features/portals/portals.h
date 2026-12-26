@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+//
+// [Doruk-Aksoy] The level's portal tables, as uzdoom@082042818b keeps them: what each sector plane and portal line shows or leads to, held as data rather than in spawned actors.
+
+#ifndef ZX_PORTALS_H
+#define ZX_PORTALS_H
+
+#include "doomtype.h"
+#include "dobject.h"
+#include "tables.h"
+#include "tarray.h"
+#include "features/portals/computation/portals_compute.h"
+
+// [Doruk-Aksoy] The first SAVEVER with the tables in place of skybox pointers.
+constexpr int kPortalTableSaveVersion = 4583;
+
+struct sector_t;
+struct line_t;
+class ASkyViewpoint;
+class AStackPoint;
+class FArchive;
+
+// [Doruk-Aksoy] One sector portal: a skybox, a stack or an EE plane or horizon, which any number of sector planes name by index.
+struct FSectorPortal
+{
+	int mType;					// a zx::portaltable::SectorPortalType
+	int mFlags;					// zx::portaltable::SectorPortalFlag bits
+	int mPlane;					// the plane it was set on, 0 floor, 1 ceiling, 2 both
+	sector_t *mOrigin;			// the sector it was set from, a stack's anchor
+	sector_t *mDestination;		// the sector it shows
+	fixed_t mXDisplacement, mYDisplacement;	// a stack's offset from what shows it to what it shows
+	fixed_t mPlaneZ;			// a linked stack's plane height
+	TObjPtr<ASkyViewpoint> mSkybox;	// a skybox's viewpoint, NULL for every other type
+
+	void Clear();
+};
+
+// [Doruk-Aksoy] One line portal: the line it is on and the line it leads to.
+struct FLinePortal
+{
+	line_t *mOrigin;
+	line_t *mDestination;
+	fixed_t mXDisplacement, mYDisplacement;	// a linked pair's offset
+	int mType;					// a zx::portaltable::LinePortalType
+	int mFlags;					// zx::portaltable::LinePortalFlag bits now
+	int mDefFlags;				// what the type allows
+	int mAlign;					// a zx::portaltable::PortalAlign
+	angle_t mAngleDiff;			// the turn a crossing takes
+
+	void Clear();
+};
+
+extern TArray<FSectorPortal> sectorPortals;
+extern TArray<FLinePortal> linePortals;
+
+// [Doruk-Aksoy] Empties both tables and puts back the default skybox and plain sky slots, before a level's things spawn.
+void P_ClearPortals();
+
+// [Doruk-Aksoy] The slot for a skybox, NULL the plain sky's, made if it has none.
+unsigned P_GetSkyboxPortal(ASkyViewpoint *box);
+
+// [Doruk-Aksoy] A new slot for a line-made stack, linked one, EE plane or horizon.
+unsigned P_GetPortal(int type, int plane, sector_t *from, sector_t *to, fixed_t dx, fixed_t dy);
+
+// [Doruk-Aksoy] A new slot for a stack made of two *StackLookOnly things: `point` in the sector that shows it, `skyv` where it looks.
+unsigned P_GetStackPortal(AStackPoint *point, ASkyViewpoint *skyv, int plane);
+
+// [Doruk-Aksoy] A plane as the skybox wire and world.skybox name it: the sector's own viewpoint, NULL for the default's or a stack, and whether it shows the plain sky.
+struct SkyboxPlane
+{
+	ASkyViewpoint *own;
+	bool plain;
+};
+SkyboxPlane P_SkyboxPlaneOf(const sector_t *sec, int plane);
+
+// [Doruk-Aksoy] The level's default skybox, slot 0's viewpoint, which every sector without its own shows.
+ASkyViewpoint *P_GetDefaultSkybox();
+void P_SetDefaultSkybox(ASkyViewpoint *box);
+
+// [Doruk-Aksoy] A skybox going away: the sectors showing it go back to the default and its slots are emptied.
+void P_ForgetSkybox(ASkyViewpoint *box);
+
+// [Doruk-Aksoy] Every slot showing `from` shows `to` instead, its sectors noted, as a map reset or a pointer substitution moves it; the count moved.
+int P_MoveSkybox(ASkyViewpoint *from, ASkyViewpoint *to);
+
+// [Doruk-Aksoy] The skybox viewpoints the tables hold, for the collector.
+void P_MarkPortals();
+
+// [Doruk-Aksoy] A save from before the tables: a sector's two skybox pointers and no-skybox bits made into slots, the bits cleared.
+void P_TakeLegacySkyboxes(sector_t *sec, ASkyViewpoint *floorBox, ASkyViewpoint *ceilingBox);
+
+// [Doruk-Aksoy] The tables in a savegame, from SAVEVER 4583.
+void P_SerializePortals(FArchive &arc);
+
+// [Doruk-Aksoy] Sets portal pnum on every sector tagged sectortag and on the sectors and lines Sector_SetPortal copies name it on, as upstream's MapLoader::CopyPortal; a skybox turns each plane to the sky flat.
+void P_CopyPortal(int sectortag, int plane, unsigned pnum, fixed_t alpha, bool tolines);
+
+// [Doruk-Aksoy] The *StackLookOnly things' stacks and every line's empty portal fields, first thing in P_SpawnSpecials.
+void P_SetupPortals();
+
+// [Doruk-Aksoy] One Sector_SetPortal line's portal at P_SpawnSpecials: an anchor's stack, or an EE plane or horizon.
+void P_SpawnSectorSetPortal(line_t *line);
+
+// [Doruk-Aksoy] One Line_SetPortal or Line_QuickPortal line's portal, at P_SpawnSpecials.
+void P_SpawnLinePortal(line_t *line);
+
+// [Doruk-Aksoy] Every line portal checked against its destination and capped at what the engine plays, once polyobjects are in place.
+void P_FinalizePortals();
+
+// [Doruk-Aksoy] A line's portal, NULL for none.
+FLinePortal *P_GetLinePortal(const line_t *line);
+
+#endif

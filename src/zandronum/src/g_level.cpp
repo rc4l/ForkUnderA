@@ -131,6 +131,7 @@
 #include "features/mapinfo-per-level-finale/computation/exittext_compute.h"   // [rc4l] ComputeExitTextKeys, ComputeFinaleSource
 #include "features/savegame-snapshots/computation/snapnames_compute.h"   // [Doruk-Aksoy] ComputeSnapshotNamesAreStrings
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] NewLevel
+#include "features/portals/portals.h"
 
 void STAT_StartNewGame(const char *lev);
 void STAT_ChangeLevel(const char *newl);
@@ -2304,7 +2305,6 @@ void G_InitLevelLocals ()
 	NormalLight.ChangeFade (level.fadeto);
 
 	level.DefaultEnvironment = info->DefaultEnvironment;
-	level.DefaultSkybox = NULL;
 }
 
 //==========================================================================
@@ -2507,7 +2507,13 @@ void G_SerializeLevel (FArchive &arc, bool hubLoad)
 	if ( NETWORK_GetState( ) != NETSTATE_SERVER )
 		StatusBar->Serialize (arc);
 
-	arc << level.DefaultSkybox;
+	// [Doruk-Aksoy] features/portals: from 4583 the default skybox is in the table P_SerializeWorld saved.
+	if (SaveVersion < kPortalTableSaveVersion)
+	{
+		TObjPtr<ASkyViewpoint> defaultSkybox;
+		arc << defaultSkybox;
+		P_SetDefaultSkybox(defaultSkybox);
+	}
 
 	arc << level.total_monsters << level.total_items << level.total_secrets;
 
