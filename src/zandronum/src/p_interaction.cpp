@@ -1611,6 +1611,8 @@ thrust:
 				 // [RH] But only if not too fast and not flying
 				 && thrust < 10*FRACUNIT
 				 && !(target->flags & MF_NOGRAVITY)
+				 // [Doruk-Aksoy] Ported from uzdoom@460c400315778d3c5a614216c2b498f1afcaad4c: a victim with the flag never falls forward either.
+				 && !(target->flags5 & MF5_NOFORWARDFALL)
 				 && (inflictor == NULL || !(inflictor->flags5 & MF5_NOFORWARDFALL))
 				 )
 			{
