@@ -75,7 +75,9 @@ Hooks:
 - `dobject.h`: `OF_FuaSubTicCarry`, a runtime bit that is neither saved nor sent.
 - `features/net-snapshot/ghostactor.cpp`: a mirror's ring takes the frames `SetState` reported (`ms_PushChain`, `ms_RunBetween`);
   the checks that predict a set (`ms_RunsAhead`, `ms_DrawReaches`, `ms_DrawLands`, `ms_LandsOn` but from a spawn) walk on past a
-  fraction, the rest use `IsTimed`; a seed's or hard set's carry starts from none. `capture.cpp`: `PSpriteStay` keeps a fraction's
+  fraction, the rest use `IsTimed`; a seed's or hard set's carry starts from none; a run-once check knows an entry's place in its
+  tic (`g_enteredPlace`), so a loop under half a tic laps twice a tic, and `ms_RunBetween` dates frames by exact durations
+  (`ComputeEntryTicsBack`). `capture.cpp`: `PSpriteStay` keeps a fraction's
   first tic (`ComputeTimedStay`). `features/client-setup/clientsetup.cpp`: a walk's frame is timed by `IsTimed`.
 
 Scenarios: `tools/fuactl/scenarios/subtictiming.mjs` (exact frame counts),

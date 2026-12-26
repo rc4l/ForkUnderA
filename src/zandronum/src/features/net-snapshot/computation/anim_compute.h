@@ -45,6 +45,9 @@ template <typename State> struct SnapMsEntry
 	bool			ran;
 	// [Kaori-Chani] The newest server tic its actions ran on, kept through re-entries (c44d11).
 	int				ranClock;
+	// [Doruk-Aksoy] Its place in its server tic (the carry before entry, higher earlier), and its newest run's.
+	int				pos;
+	int				ranPos;
 };
 template <typename State> struct SnapMsRing
 {
@@ -63,20 +66,38 @@ template <typename State> struct SnapMsReplay
 
 namespace zx { namespace netsnapshot {
 
+// [Doruk-Aksoy] A place in the tic no caller knows: a push keeps the entry's own, a run-once check judges by whole tics.
+static const int SNAP_MS_NOPOS = -1;
+
+// [Doruk-Aksoy] Whether a run at ranClock and ranPos stands at or after an entry at clock and pos, a higher place being earlier in its tic.
+inline bool ComputeMsRanAtOrAfter(int ranClock, int ranPos, int clock, int pos)
+{
+	if (pos == SNAP_MS_NOPOS)
+		return ranClock >= clock;
+	return (ranClock > clock) || ((ranClock == clock) && (ranPos <= pos));
+}
+
 // A state entered again keeps one entry, with the latest tic.
 // [Kaori-Chani] And the latest server tic, keeping the entry's run only for the same server tic.
+// [Doruk-Aksoy] And the same place in it, where pos is known.
 template <typename State>
 inline void ComputeMsPush(SnapMsRing<State> & ring,
-	typename SnapMsRing<State>::Key state, int tic, int clock = 0, bool ran = false)
+	typename SnapMsRing<State>::Key state, int tic, int clock = 0, bool ran = false,
+	int pos = SNAP_MS_NOPOS)
 {
 	if ((ring.count > 0) && (ring.e[ring.head].state == state))
 	{
 		SnapMsEntry<State>& head = ring.e[ring.head];
-		head.ran = (head.clock == clock) ? (head.ran || ran) : ran;
+		const int at = (pos == SNAP_MS_NOPOS) ? head.pos : pos;
+		head.ran = ((head.clock == clock) && (head.pos == at)) ? (head.ran || ran) : ran;
 		head.tic = tic;
 		head.clock = clock;
-		if (ran && (clock > head.ranClock))
+		head.pos = at;
+		if (ran && !ComputeMsRanAtOrAfter(head.ranClock, head.ranPos, clock, at))
+		{
 			head.ranClock = clock;
+			head.ranPos = at;
+		}
 		return;
 	}
 	ring.head = (ring.count == 0) ? 0 : (ring.head + 1) % SNAP_MS_RING;
@@ -85,6 +106,8 @@ inline void ComputeMsPush(SnapMsRing<State> & ring,
 	ring.e[ring.head].clock = clock;
 	ring.e[ring.head].ran = ran;
 	ring.e[ring.head].ranClock = ran ? clock : SNAP_MS_NORUN;
+	ring.e[ring.head].pos = (pos == SNAP_MS_NOPOS) ? 0 : pos;
+	ring.e[ring.head].ranPos = ring.e[ring.head].pos;
 	if (ring.count < SNAP_MS_RING)
 		++ring.count;
 }
@@ -165,13 +188,20 @@ inline int ComputeMsRanClock(const SnapMsRing<State> & ring, typename SnapMsRing
 
 // [Kaori-Chani] Whether a mirror runs state's actions on server tic clock: not at or before a tic
 // its ring ran it on, nor where its replay holds it next as run or its ring ran it within slack.
+// [Doruk-Aksoy] With pos, the entry's place in its tic tells two entries of one tic apart, as a fraction of a tic laps a loop more than once a tic.
 template <typename State>
 inline bool ComputeMsRunOnce(const SnapMsRing<State> & ring, SnapMsReplay<State> & replay,
-	typename SnapMsRing<State>::Key state, int clock, int slack)
+	typename SnapMsRing<State>::Key state, int clock, int slack, int pos = SNAP_MS_NOPOS)
 {
 	// [Kaori-Chani] A state's runs go forward in server tics, a lap a stale record sets it back by
 	// included, so one at or before its newest run is that run again (c44d11).
-	const bool bRanSince = (ComputeMsRanClock(ring, state) >= clock);
+	bool bRanSince = false;
+	for (unsigned int k = 0; (k < ring.count) && (bRanSince == false); ++k)
+	{
+		const SnapMsEntry<State>& e = ring.e[(ring.head + SNAP_MS_RING - k) % SNAP_MS_RING];
+		bRanSince = (e.state == state) && (e.ranClock != SNAP_MS_NORUN)
+			&& ComputeMsRanAtOrAfter(e.ranClock, e.ranPos, clock, pos);
+	}
 	if (replay.next < replay.count)
 	{
 		if (replay.state[replay.next] == state)
@@ -182,7 +212,8 @@ inline bool ComputeMsRunOnce(const SnapMsRing<State> & ring, SnapMsReplay<State>
 	for (unsigned int k = 0; k < ring.count; ++k)
 	{
 		const SnapMsEntry<State>& e = ring.e[(ring.head + SNAP_MS_RING - k) % SNAP_MS_RING];
-		if ((e.state == state) && e.ran && (e.clock >= clock - slack) && (e.clock <= clock + slack))
+		if ((e.state == state) && e.ran && (e.clock >= clock - slack) && (e.clock <= clock + slack)
+			&& ((pos == SNAP_MS_NOPOS) || (slack > 0) || (e.pos == pos)))
 			return false;
 	}
 	return (bRanSince == false);

@@ -140,6 +140,16 @@ AnimTarget ComputeAnimTarget(const int *args, int argCount, int idArg)
 	return AnimTarget{ id, hasWeapon, hasWeapon ? args[idArg + 1] : 0 };
 }
 
+void ComputeEntryTicsBack(const int64_t *durations, int count, int endTic, int *outTics)
+{
+	int64_t at = (int64_t)endTic * kOne;
+	for (int k = count; k-- > 0; )
+	{
+		at -= (durations[k] > 0) ? durations[k] : 0;
+		outTics[k] = (int)((at + kOne - 1) >> 16);
+	}
+}
+
 void ComputePassedAppend(PassedList &list, const void *state, int32_t position, bool subTic)
 {
 	list.subTic = list.subTic || subTic;

@@ -477,6 +477,7 @@ AActor *AnimSpeedTarget(AActor *actor, const PClass *weapon)
 }
 
 PassedReport *g_passedReport = NULL;
+int g_enteredPlace = -1;
 
 PassedReport::PassedReport(const AActor *a)
 	: actor(a), outer(g_passedReport)

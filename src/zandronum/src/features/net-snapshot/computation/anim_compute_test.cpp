@@ -257,6 +257,29 @@ TEST(SnapshotAnim, ARunOnceRefusesARunWithinTheSlack)
 	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 5, 104, 2));
 }
 
+// [Doruk-Aksoy] A quarter-tic loop enters its state twice in one server tic, each at its own place (its carry before entry), and both run once.
+TEST(SnapshotAnim, ARunOnceTellsTwoEntriesOfOneTicApart)
+{
+	SnapMsRing<int> ring;
+	memset(&ring, 0, sizeof(ring));
+	SnapMsReplay<int> replay;
+	ComputeMsReplayFrom(ring, -1, replay);
+	ComputeMsPush(ring, 3, 400, 500, true, 0xC000);
+	ComputeMsPush(ring, 4, 400, 500, true, 0x8000);
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 3, 500, 0, 0x4000)) << "later in the tic";
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 500, 0, 0xC000)) << "the run it made";
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 500, 0, 0xE000)) << "earlier in the tic than its run";
+	ComputeMsPush(ring, 3, 400, 500, true, 0x4000);
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 500, 0, 0x4000)) << "the second run, made";
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 501, 1, 0x8000)) << "a run within the slack, wherever in its tic";
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 3, 501, 0, 0xC000)) << "the next tic";
+	// [Doruk-Aksoy] A call that knows no place is judged by whole tics, as before, and a push without one keeps the entry's.
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 4, 500, 0)) << "its tic ran it";
+	ComputeMsPush(ring, 3, 401, 500, false);
+	EXPECT_TRUE(ring.e[ring.head].ran) << "the same entry, its run kept";
+	EXPECT_EQ(0x4000, ring.e[ring.head].pos);
+}
+
 // [Kaori-Chani] 4bc44d9's observer: a loop ran on 939 and 943, a stale record set it back to 939,
 // and neither lap runs again, while the next one and another state's earlier run still do (c44d11).
 TEST(SnapshotAnim, ALoopSetBackALapRunsNoLapItRan)

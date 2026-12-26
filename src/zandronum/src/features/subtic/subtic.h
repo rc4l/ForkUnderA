@@ -74,11 +74,15 @@ private:
 
 // [Doruk-Aksoy] The innermost open report, NULL while none is, so SetState's note costs one test.
 extern PassedReport *g_passedReport;
+
+// [Doruk-Aksoy] The place in its tic of the frame SetState entered last (its carry before entry), -1 for a whole-tic entry, read while its action runs.
+extern int g_enteredPlace;
 void NotePassedOpen(const AActor *actor, const FState *state, int32_t position, bool subTic);
 
 // [Doruk-Aksoy] SetState's note of each frame it enters on actor, with its carry before entry and whether the sub-tic path timed it, for the report open on it.
 inline void NotePassed(const AActor *actor, const FState *state, int32_t position, bool subTic)
 {
+	g_enteredPlace = subTic ? position : -1;
 	if (g_passedReport != NULL)
 		NotePassedOpen(actor, state, position, subTic);
 }

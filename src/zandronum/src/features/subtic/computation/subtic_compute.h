@@ -54,6 +54,9 @@ inline int ComputeShortestLap(int64_t lapRaw)
 	return (int)(lapRaw >> 16);
 }
 
+// [Doruk-Aksoy] The tics a chain's frames were entered on, back from endTic where the last one ended: each starts its 16.16 duration before the next (none for a held one) and is entered on the first tic at or past that.
+void ComputeEntryTicsBack(const int64_t *durations, int count, int endTic, int *outTics);
+
 // [Doruk-Aksoy] The most frames one SetState's report holds, the snapshot mirror's ring being shorter.
 const int kPassedMax = 64;
 

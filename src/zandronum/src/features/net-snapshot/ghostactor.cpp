@@ -1391,8 +1391,9 @@ static bool ms_RunsOnce(const FState* pState)
 	MsRing* const pRing = (pId != NULL) ? ms_RingOf(*pId) : NULL;
 	if ((pRing == NULL) || (pRing->type != g_msSelf->GetClass()))
 		return true;
+	// [Doruk-Aksoy] features/subtic: at its place in the tic, so a fraction's second lap of one tic runs too.
 	const bool bRuns = ComputeMsRunOnce(*pRing, pRing->replay, pState, g_msDrawTic,
-		ComputeMsRunSlack(ms_Shortest(pState)));
+		ComputeMsRunSlack(ms_Shortest(pState)), zx::subtic::g_enteredPlace);
 	// [Kaori-Chani] The decision's line for fua_snap_debug_jumplog, the state with its draw tic.
 	if (fua_snap_debug_jumplog)
 		Printf("[jumpdraw] mirror id %u gametic %d once state %d clock %d runs %d\n", *pId,
@@ -1706,7 +1707,7 @@ static void ms_PushChain(MsRing& ring, const FState* pState, const FState* pLand
 		&& (pPassed->states[0] == pState))
 	{
 		for (int k = 0; k < pPassed->count; ++k)
-			ComputeMsPush(ring, (const FState*)pPassed->states[k], tic, clock, ran);
+			ComputeMsPush(ring, (const FState*)pPassed->states[k], tic, clock, ran, pPassed->positions[k]);
 		return;
 	}
 	for (unsigned int n = 0; (n < SNAP_MS_RING) && (pState != NULL); ++n)
@@ -6847,12 +6848,11 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 		pPath[n++] = p;
 	if (p != pWire)
 		return;
-	int clock = entryTic;
-	for (unsigned int k = n; k-- > 0; )
-	{
-		clock -= (pPath[k]->Tics > 0) ? pPath[k]->Tics : 0;
-		at[k] = clock;
-	}
+	// [Doruk-Aksoy] features/subtic: dated by exact durations, so fractions of a tic between them land on their own tics.
+	int64_t durations[SNAP_MS_RING];
+	for (unsigned int k = 0; k < n; ++k)
+		durations[k] = zx::subtic::ComputeFastSlowDuration(pPath[k]->Tics, pPath[k]->TicFrac, false, false);
+	zx::subtic::ComputeEntryTicsBack(durations, (int)n, entryTic, at);
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;
 	const unsigned int wasId = g_msDrawId;

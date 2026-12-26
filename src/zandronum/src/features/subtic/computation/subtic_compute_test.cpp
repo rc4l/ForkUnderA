@@ -285,6 +285,23 @@ TEST(SubTic, LongestStayAndShortestLap)
 	EXPECT_EQ(0, ComputeShortestLap(2 * 0x4000));
 }
 
+TEST(SubTic, EntryTicsBack)
+{
+	int tics[3];
+	// [Doruk-Aksoy] Whole frames enter their durations apart, a held one taking none.
+	const int64_t whole[3] = { 3 * kOne, 2 * kOne, -kOne };
+	ComputeEntryTicsBack(whole, 3, 100, tics);
+	EXPECT_EQ(95, tics[0]);
+	EXPECT_EQ(98, tics[1]);
+	EXPECT_EQ(100, tics[2]);
+	// [Doruk-Aksoy] 0.75-tic frames enter on the first tic at or past their exact starts, 97.75, 98.5 and 99.25.
+	const int64_t frac[3] = { 0xC000, 0xC000, 0xC000 };
+	ComputeEntryTicsBack(frac, 3, 100, tics);
+	EXPECT_EQ(98, tics[0]);
+	EXPECT_EQ(99, tics[1]);
+	EXPECT_EQ(100, tics[2]);
+}
+
 TEST(SubTic, PassedReport)
 {
 	int frames[3];
