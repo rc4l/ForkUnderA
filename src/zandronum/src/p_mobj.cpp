@@ -1033,14 +1033,18 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		state = newstate;
 		// [Doruk-Aksoy] features/subtic: a fractional frame, or one entered with a carry, rests by its exact time.
 		int subTicCarry = -1;
+		int carryBefore = 0;
 		if (zx::subtic::ActorNeedsSubTic(this, newstate))
 		{
+			carryBefore = zx::subtic::ActorCarry(this);
 			const zx::subtic::FrameTics ft = zx::subtic::EnterActorFrame(this, newstate, zx::decorateuzdoom::IsClientSide(this) ? newstate->GetClientSideTics() : newstate->GetTics());
 			tics = ft.tics;
 			subTicCarry = ft.carry;
 		}
 		else
 			tics = GetTics(newstate);
+		// [Doruk-Aksoy] features/subtic: the frame and its place in the tic, for a report open on this actor.
+		zx::subtic::NotePassed(this, newstate, carryBefore, subTicCarry >= 0);
 		// [Kaori-Chani] features/net-snapshot: the entry and its tic, which a capture dates by.
 		zx::netsnapshot::NoteStateEntry (this);
 		// [Doruk-Aksoy] features/move-record: entering See, Spawn or Idle ends a move's record.

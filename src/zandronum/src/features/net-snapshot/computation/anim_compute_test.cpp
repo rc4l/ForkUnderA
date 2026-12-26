@@ -488,14 +488,12 @@ TEST(SnapshotAnim, ARecordReadsAFreshRingAsSeededOnlyOnItsSeedTic)
 // a timed, held or random-duration state or past its limit.
 TEST(SnapshotAnim, ADeathEntrysWalkLandsPassesOrEnds)
 {
-	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, 350, 0, 0)) << "the entry itself";
-	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, 0, 0, 2));
-	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, 0, 0, 0));
-	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, 0, 0, SNAP_MS_ENTRY_STEPS - 1));
-	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 0, 0, SNAP_MS_ENTRY_STEPS));
-	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 8, 0, 1)) << "a timed state first";
-	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, -1, 0, 1)) << "a held state first";
-	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 0, 2, 1)) << "zero tics by chance";
+	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, true, 0)) << "the entry itself";
+	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, false, 2));
+	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, false, 0));
+	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, false, SNAP_MS_ENTRY_STEPS - 1));
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, false, SNAP_MS_ENTRY_STEPS));
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, true, 1)) << "a timed state first: 8 tics, -1, a range or a fraction of a tic";
 }
 
 // [Kaori-Chani] A jump runs from the first listed entry whose walk lands, and from none without.
@@ -786,6 +784,12 @@ struct AnimWalkOps
 	int Range(int s) const { return animtest_Walks[s].range; }
 	bool Fast(int s) const { return animtest_Walks[s].fast; }
 	bool Slow(int s) const { return animtest_Walks[s].slow; }
+	int Frac(int) const { return 0; }
+};
+// [Doruk-Aksoy] The walk's states with state 2 lasting half a tic past its 0 whole ones.
+struct AnimFracWalkOps : AnimWalkOps
+{
+	int Frac(int s) const { return (s == 2) ? 0x8000 : 0; }
 };
 // [Kaori-Chani] The same states for the reach, `lands` the one a synced draw takes to any state.
 struct AnimReachOps
@@ -825,6 +829,16 @@ TEST(SnapshotAnim, AWalkLandsWhereItsTicsReach)
 	EXPECT_EQ(3, ComputeWalkChain(1, 2, 5, false, false, flags, AnimWalkOps()));
 	EXPECT_EQ(1, ComputeWalkChain(1, 2, 10, false, false, flags, AnimWalkOps()));
 	EXPECT_EQ(1, ComputeWalkChain(1, 2, -3, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(0, flags);
+}
+
+// [Doruk-Aksoy] A walk that enters a fractional state says so, as whole tics cannot time it; one that stays short of it does not.
+TEST(SnapshotAnim, AWalkCrossingAFractionSaysSo)
+{
+	int flags = -1;
+	EXPECT_EQ(2, ComputeWalkChain(1, 2, 2, false, false, flags, AnimFracWalkOps()));
+	EXPECT_EQ(SNAP_WALK_SUBTIC, flags);
+	EXPECT_EQ(1, ComputeWalkChain(1, 2, 1, false, false, flags, AnimFracWalkOps()));
 	EXPECT_EQ(0, flags);
 }
 

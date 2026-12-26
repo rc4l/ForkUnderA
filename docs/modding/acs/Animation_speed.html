@@ -113,7 +113,9 @@ such as a Select or Deselect that only moves the weapon, and pair it with a spee
 <ul>
 <li><strong>Server scripts</strong> set the speed on the server; it is not sent to clients yet, so they draw the
 actor at its class's speed.</li>
-<li><strong>Clientside scripts</strong> set it on that client alone.</li>
+<li><strong>Clientside scripts</strong> set it only on actors that client spawned itself, on that client alone. A set on
+anything the server sends, the client's own player and the weapons it holds included, is refused: the function
+returns false and the console says so once.</li>
 </ul>
 <h2 id="examples">Examples</h2>
 <p>Each example is a whole library: compile it with zt-bcc, add it to <code>LOADACS</code> and run its scripts with

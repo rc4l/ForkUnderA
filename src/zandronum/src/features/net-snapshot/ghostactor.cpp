@@ -113,6 +113,7 @@
 #include "features/net-snapshot/selftest.h"
 #include "features/actor-refs/computation/actorrefs_compute.h"	// [Doruk-Aksoy] ComputeGivenTid
 #include "features/actor-refs/computation/actorindex_compute.h"	// [Doruk-Aksoy] ComputeIndexOnMirror
+#include "features/subtic/subtic.h"	// [Doruk-Aksoy] SetActorCarry, a record set's carry
 #include "networkshared.h"	// BYTESTREAM_s, for SVC2_SNAPCOSMETIC
 #include "r_data/r_translate.h"	// TRANSLATION, for SVC2_SNAPCOSMETIC
 
@@ -1358,7 +1359,7 @@ static int ms_Shortest(const FState* p)
 {
 	for (unsigned int n = 0; (n < SNAP_MS_RING) && (p != NULL); ++n, p = p->GetNextState())
 	{
-		if ((p->Tics != 0) || (p->TicRange != 0))
+		if (p->IsTimed())
 			return p->Tics;
 	}
 	return 0;
@@ -1373,7 +1374,7 @@ static bool ms_RunsAhead(const FState* p, const AActor* pActor)
 		// [Doruk-Aksoy] A range check's frame holds too, as its jump runs the target's spawners.
 		if (IsSpawnerState(p) || IsJumpDrawState(p) || IsMirrorCheckState(p) || MirrorRunsSetter(pActor, p))
 			return true;
-		if ((p->Tics != 0) || (p->TicRange != 0))
+		if (p->IsTimedWhole())
 			return false;
 	}
 	return false;
@@ -1696,13 +1697,21 @@ static MsRing* ms_Ring(unsigned int id, const AActor* pActor)
 
 // pState and the zero-tic states SetState walked from it to pLand.
 // [Kaori-Chani] Each on server tic clock, with whether its actions ran.
+// [Doruk-Aksoy] With pPassed on the sub-tic path, the frames SetState reported it entered, as a fraction of a tic is passed or not by its carry.
 static void ms_PushChain(MsRing& ring, const FState* pState, const FState* pLand, int tic,
-	int clock, bool ran)
+	int clock, bool ran, const zx::subtic::PassedList* pPassed = NULL)
 {
+	if ((pPassed != NULL) && pPassed->subTic && (pPassed->count > 0) && (pPassed->overflow == false)
+		&& (pPassed->states[0] == pState))
+	{
+		for (int k = 0; k < pPassed->count; ++k)
+			ComputeMsPush(ring, (const FState*)pPassed->states[k], tic, clock, ran);
+		return;
+	}
 	for (unsigned int n = 0; (n < SNAP_MS_RING) && (pState != NULL); ++n)
 	{
 		ComputeMsPush(ring, pState, tic, clock, ran);
-		if ((pState == pLand) || (pState->Tics != 0) || (pState->TicRange != 0))
+		if ((pState == pLand) || pState->IsTimedWhole())
 			break;
 		pState = pState->GetNextState();
 	}
@@ -1750,7 +1759,7 @@ static bool ms_DrawReaches(const FState* p, const FState* pTo, AActor* pDrawer)
 		{
 			if (t == pTo)
 				return true;
-			if ((t->Tics != 0) || (t->TicRange != 0))
+			if (t->IsTimedWhole())
 				break;
 		}
 	}
@@ -1844,7 +1853,7 @@ namespace {
 struct MsDieOps
 {
 	const FState* Next(const FState* p) const { return p->GetNextState(); }
-	bool Timed(const FState* p) const { return (p->Tics != 0) || (p->TicRange != 0); }
+	bool Timed(const FState* p) const { return p->IsTimed(); }
 	bool Dies(const FState* p) const { return IsServerDeathState(p); }
 };
 
@@ -1875,7 +1884,7 @@ static bool ms_WalkedOn(unsigned int id, AActor* pActor, const FState* pWire,
 {
 	if ((pWire == NULL) || (pActor->state == NULL))
 		return false;
-	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
+	const int longest = zx::subtic::ComputeLongestStay(pWire->Tics, pWire->TicRange, pWire->TicFrac);
 	// [Kaori-Chani] A told stay is held past its capture, a state's own from its entry.
 	const int leaves = ghost_FrozenLeaves(id, pActor, (wireTics != 255) ? toldTics : ageTics,
 		ComputeRecordLeaves(NewestGameTic() - (int)ageTics - 1, wireTics, longest));
@@ -1895,15 +1904,16 @@ static int ms_BehindTicsLeft(const AActor* pActor)
 }
 
 // [Kaori-Chani] The tics p's default chain takes to enter it again, 0 where it doesn't come back.
+// [Doruk-Aksoy] features/subtic: summed with their fractions, the fewest whole tics a lap takes.
 static int ms_Lap(const FState* p)
 {
-	int tics = (p != NULL) ? p->Tics : 0;
+	int64_t lap = (p != NULL) ? zx::subtic::ComputeFastSlowDuration(p->Tics, p->TicFrac, false, false) : 0;
 	const FState* q = (p != NULL) ? p->GetNextState() : NULL;
 	for (unsigned int n = 0; (n < 64) && (q != NULL) && (q->Tics >= 0); ++n)
 	{
 		if (q == p)
-			return tics;
-		tics += q->Tics;
+			return zx::subtic::ComputeShortestLap(lap);
+		lap += zx::subtic::ComputeFastSlowDuration(q->Tics, q->TicFrac, false, false);
 		q = q->GetNextState();
 	}
 	return 0;
@@ -1916,7 +1926,7 @@ static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* p
 {
 	if (ComputeMsRecordSeeded(ring.bSeed, ring.bFresh, ring.seedTic == gametic))
 		return MS_SEED;
-	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
+	const int longest = zx::subtic::ComputeLongestStay(pWire->Tics, pWire->TicRange, pWire->TicFrac);
 	matched = ComputeMsResyncAt(ring, pWire, longest, recTic);
 	// [Kaori-Chani] Only the record's own entry, not one a loop made before (ComputeMsSameRun).
 	if ((matched >= 0) && ComputeMsSameRun(ComputeMsEntryAt(ring, (unsigned int)matched).clock,
@@ -4756,10 +4766,11 @@ static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
 	MsRing* const pRing = ms_Ring(id, pActor);
 	// [Doruk-Aksoy] Owed the tics the mirror's clock stands past it, as an advance's step entered that long ago is.
 	const unsigned int owed = (pRing != NULL) ? ComputeDetourOwed(pRing->clockTic, tic, MS_MAXOWED) : 0;
+	const zx::subtic::PassedReport passed(pActor);
 	if (ms_SpawnAt(pActor, id, pEntry, tic, owed) == false)
 		return;
 	if (pRing != NULL)
-		ms_PushChain(*pRing, pEntry, pActor->state, gametic - (int)owed, tic, true);
+		ms_PushChain(*pRing, pEntry, pActor->state, gametic - (int)owed, tic, true, &passed.List());
 }
 
 bool zx::netsnapshot::MirrorTakesJump(AActor* pActor, FState* pJump)
@@ -6210,13 +6221,14 @@ static unsigned int ghost_SetStateSafe(AActor* pActor, FState* pState, WORD want
 {
 	if ((pState != NULL) && (ghost_StateChainDeadEnds(pActor, pState) == false))
 	{
+		const zx::subtic::PassedReport passed(pActor);
 		// [Kaori-Chani] A record's state runs its actions where ms_RecordSet owes them.
 		if (g_msSetOwed >= 0)
 			ms_SetStateSpawning(pActor, pState, (unsigned int)g_msSetOwed);
 		else
 			pActor->SetState(pState, true);
 		if (pAgeRing != NULL)
-			ms_PushChain(*pAgeRing, pState, pActor->state, pushTic, pAgeRing->clockTic, true);
+			ms_PushChain(*pAgeRing, pState, pActor->state, pushTic, pAgeRing->clockTic, true, &passed.List());
 
 		if ((wireTics != 255) && (pActor->tics > 0))
 		{
@@ -6340,7 +6352,7 @@ static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, uns
 	bool bResyncs = false, bReach = false;
 	if (pWire != NULL)
 	{
-		const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
+		const int longest = zx::subtic::ComputeLongestStay(pWire->Tics, pWire->TicRange, pWire->TicFrac);
 		bResyncs = ComputeMsResync(*pRing, (const FState*)pWire, longest, gametic - (int)age);
 		bReach = (pActor->state == pWire)
 			|| ms_Reaches(pActor->state, pActor->tics, pWire, budget, pActor);
@@ -6505,16 +6517,17 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 			{
 				if (IsSpawnerState(p))
 					++g_msAfterJump;
-				if ((p->Tics != 0) || (p->TicRange != 0))
+				if (p->IsTimed())
 					break;
 			}
 		}
 		// [Doruk-Aksoy] A held step's states change and spawn nothing; any other runs on its tic (ms_SpawnAt).
+		const zx::subtic::PassedReport passed(pActor);
 		const bool bAlive = bHeld ? pActor->SetState(pNext, true)
 			: ms_SpawnAt(pActor, pRing->id, pNext, clock + i + 1, owed);
 		if (bAlive == false)
 			return 0;
-		ms_PushChain(*pRing, pNext, pActor->state, gametic - behind, clock + i + 1, bHeld == false);
+		ms_PushChain(*pRing, pNext, pActor->state, gametic - behind, clock + i + 1, bHeld == false, &passed.List());
 	}
 	return 0;
 }
@@ -6660,12 +6673,14 @@ static void probe_Report()
 }
 
 // [Kaori-Chani] Whether pEntry's default chain lands on pNamed through zero-tic states alone.
-static bool ms_LandsOn(const FState* pEntry, const FState* pNamed)
+// [Doruk-Aksoy] features/subtic: from a spawn, whose carry is none, a fraction of a tic always stays; from any other entry it may pass, by the carry.
+static bool ms_LandsOn(const FState* pEntry, const FState* pNamed, bool bFromSpawn = false)
 {
 	SnapMsEntryStep step = SNAP_MS_STEP_PASSES;
 	for (int n = 0; (pEntry != NULL) && (step == SNAP_MS_STEP_PASSES); ++n)
 	{
-		step = ComputeMsEntryStep(pEntry == pNamed, pEntry->Tics, pEntry->TicRange, n);
+		const bool bTimed = bFromSpawn ? pEntry->IsTimed() : pEntry->IsTimedWhole();
+		step = ComputeMsEntryStep(pEntry == pNamed, bTimed, n);
 		pEntry = pEntry->GetNextState();
 	}
 	return step == SNAP_MS_STEP_LANDS;
@@ -6840,11 +6855,14 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;
 	const unsigned int wasId = g_msDrawId;
+	zx::subtic::PassedList last = {};
 	for (unsigned int k = 0; k < n; ++k)
 	{
 		// [Kaori-Chani] A zero-tic state's followers ran in its own SetState.
-		if ((k > 0) && (pPath[k - 1]->Tics == 0) && (pPath[k - 1]->TicRange == 0))
+		// [Doruk-Aksoy] On the sub-tic path, those its SetState reported, as a fraction of a tic is passed or not by its carry.
+		if ((k > 0) && (last.subTic ? zx::subtic::ComputePassedHas(last, pPath[k]) : !pPath[k - 1]->IsTimedWhole()))
 			continue;
+		const zx::subtic::PassedReport passed(pActor);
 		const int behind = (int)ageTics + (entryTic - at[k]);
 		g_msDrawFor = pActor;
 		g_msDrawTic = at[k];
@@ -6856,7 +6874,8 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 		g_msDrawId = wasId;
 		if (bAlive == false)
 			return;
-		ms_PushChain(ring, pPath[k], pActor->state, gametic - behind, at[k], true);
+		ms_PushChain(ring, pPath[k], pActor->state, gametic - behind, at[k], true, &passed.List());
+		last = passed.List();
 	}
 }
 
@@ -6930,7 +6949,7 @@ static bool ms_EntryScripts(const PClass* pType, FState* pEntry, const FState* p
 		n.jumpCount = 0;
 		if (n.bWire)
 			continue;
-		if ((pState->Tics == 0) && (pState->TicRange == 0))
+		if (!pState->IsTimed())
 			n.next = nodeOf(pState->GetNextState());
 		if (bJumps && ((i > 0) || bOwnAction))
 		{
@@ -7073,7 +7092,7 @@ static bool ms_DrawLands(const AActor* pActor, const FState* pNext, const FState
 				bLands = ms_LandsOn(targets[k], pWire);
 			return bLands;
 		}
-		if ((pNext->Tics != 0) || (pNext->TicRange != 0))
+		if (pNext->IsTimedWhole())
 			return false;
 		pNext = pNext->GetNextState();
 	}
@@ -7113,7 +7132,7 @@ static bool ms_SeedRuns(const MsRing& ring, const AActor* pActor, const FState* 
 	unsigned int ageTics)
 {
 	return ComputeMsSeedRuns(ring.bFresh, ring.seedTic == gametic, (int)ageTics,
-		ms_LandsOn(pActor->SpawnState, pWire));
+		ms_LandsOn(pActor->SpawnState, pWire, true));
 }
 
 // A record sets the mirror's state, a jump running its spawners.
@@ -7215,6 +7234,9 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	if (verdict == MS_BEHIND)
 		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
 	pRing->clockTic = setTic;
+	// [Doruk-Aksoy] features/subtic: a seed's or hard set's carry is the mirror's own spawn's, off the server's run, so it enters from none until the server's carry is sent.
+	if (verdict == MS_SEED)
+		zx::subtic::SetActorCarry(pActor, 0);
 	unsigned int aged = ms_SetAtEntry(pActor, pRing->id, pFrom, wantSprite, wantFrame,
 		(pHead != NULL) ? (BYTE)255 : wireTics, setAge, setTic, bRuns ? pRing : NULL,
 		recTic - chainTics + cut);

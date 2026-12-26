@@ -251,6 +251,78 @@ TEST(SubTic, RestingBits)
 	EXPECT_EQ(ready | sw, ComputeRestingBits(ready | sw, ready | sw, 0, true));
 }
 
+TEST(SubTic, FrameTimed)
+{
+	// [Doruk-Aksoy] Only a frame of no tics, no range and no fraction takes no time.
+	EXPECT_FALSE(ComputeFrameTimed(0, 0, 0));
+	EXPECT_TRUE(ComputeFrameTimed(1, 0, 0));
+	EXPECT_TRUE(ComputeFrameTimed(-1, 0, 0));
+	EXPECT_TRUE(ComputeFrameTimed(0, 3, 0));
+	// [Doruk-Aksoy] A 0.75-tic frame is timed, though its whole tics are 0.
+	EXPECT_TRUE(ComputeFrameTimed(0, 0, 0xC000));
+}
+
+TEST(SubTic, TimedStay)
+{
+	// [Doruk-Aksoy] Whole tics stay as written, a held frame held, a zero-tic frame passed through.
+	EXPECT_EQ(3, ComputeTimedStay(3, 0x8000));
+	EXPECT_EQ(-1, ComputeTimedStay(-1, 0));
+	EXPECT_EQ(0, ComputeTimedStay(0, 0));
+	// [Doruk-Aksoy] A 0.75-tic frame stays its first tic.
+	EXPECT_EQ(1, ComputeTimedStay(0, 0xC000));
+}
+
+TEST(SubTic, LongestStayAndShortestLap)
+{
+	// [Doruk-Aksoy] Whole frames stay their tics and range, a 0.75-tic one up to a tic, a forever one never ends.
+	EXPECT_EQ(5, ComputeLongestStay(3, 2, 0));
+	EXPECT_EQ(1, ComputeLongestStay(0, 0, 0xC000));
+	EXPECT_EQ(2, ComputeLongestStay(1, 0, 0x4000));
+	EXPECT_EQ(-1, ComputeLongestStay(-1, 0, 0));
+	// [Doruk-Aksoy] Two 0.75-tic frames lap in 1 or 2 whole tics, so 1 at the fewest; two whole ones in 2.
+	EXPECT_EQ(1, ComputeShortestLap(2 * 0xC000));
+	EXPECT_EQ(2, ComputeShortestLap(2 * kOne));
+	EXPECT_EQ(0, ComputeShortestLap(2 * 0x4000));
+}
+
+TEST(SubTic, PassedReport)
+{
+	int frames[3];
+	PassedList list = {};
+	EXPECT_FALSE(ComputePassedHas(list, &frames[0]));
+	// [Doruk-Aksoy] Frames come in SetState's order, each with its place in the tic.
+	ComputePassedAppend(list, &frames[0], 0x8000, false);
+	ComputePassedAppend(list, &frames[1], 0, false);
+	EXPECT_EQ(2, list.count);
+	EXPECT_FALSE(list.subTic);
+	EXPECT_EQ(&frames[1], list.states[1]);
+	EXPECT_EQ(0x8000, list.positions[0]);
+	EXPECT_TRUE(ComputePassedHas(list, &frames[1]));
+	EXPECT_FALSE(ComputePassedHas(list, &frames[2]));
+	EXPECT_FALSE(list.overflow);
+	// [Doruk-Aksoy] A full report drops the rest and then holds any frame, as it can no longer say.
+	for (int k = list.count; k < kPassedMax; ++k)
+		ComputePassedAppend(list, &frames[0], 0, false);
+	EXPECT_FALSE(list.overflow);
+	ComputePassedAppend(list, &frames[1], 0, true);
+	EXPECT_TRUE(list.overflow);
+	// [Doruk-Aksoy] A sub-tic frame marks the report though it no longer fits.
+	EXPECT_TRUE(list.subTic);
+	EXPECT_EQ(kPassedMax, list.count);
+	EXPECT_TRUE(ComputePassedHas(list, &frames[2]));
+}
+
+TEST(SubTic, AnimSetRefused)
+{
+	// [Doruk-Aksoy] The server and single player set anything.
+	EXPECT_FALSE(ComputeAnimSetRefused(false, true, true));
+	EXPECT_FALSE(ComputeAnimSetRefused(false, false, false));
+	// [Doruk-Aksoy] A client sets its own actors, never the server's, nor a weapon a server actor holds.
+	EXPECT_FALSE(ComputeAnimSetRefused(true, false, false));
+	EXPECT_TRUE(ComputeAnimSetRefused(true, true, false));
+	EXPECT_TRUE(ComputeAnimSetRefused(true, false, true));
+}
+
 TEST(SubTic, AnimTarget)
 {
 	// [Doruk-Aksoy] fua_SetAnimSpeed's id is its third argument, fua_GetAnimSpeed's its second; left out it is the activator by tid.

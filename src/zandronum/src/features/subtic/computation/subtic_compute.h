@@ -36,6 +36,49 @@ int64_t ComputeRawDuration(int wholeTics, int frac);
 // [Doruk-Aksoy] Whether entering a frame needs ComputeFrameTics, or today's whole tics are exact.
 bool ComputeNeedsSubTic(int frac, int32_t factor, int carry);
 
+// [Doruk-Aksoy] Whether a frame lasts any time as authored (FState::IsTimed), a fraction of a tic counting, a forever frame too.
+inline bool ComputeFrameTimed(int tics, int ticRange, int ticFrac)
+{
+	return (tics != 0) || (ticRange != 0) || (ticFrac != 0);
+}
+
+// [Doruk-Aksoy] A frame's longest whole stay as authored: its tics and range, and a tic more for a fraction; -1 for one that never ends.
+inline int ComputeLongestStay(int tics, int ticRange, int ticFrac)
+{
+	return (tics < 0) ? -1 : tics + ticRange + ((ticFrac != 0) ? 1 : 0);
+}
+
+// [Doruk-Aksoy] The fewest whole tics between two entries of a loop lasting lapRaw (16.16), as its laps' whole tics alternate around it.
+inline int ComputeShortestLap(int64_t lapRaw)
+{
+	return (int)(lapRaw >> 16);
+}
+
+// [Doruk-Aksoy] The most frames one SetState's report holds, the snapshot mirror's ring being shorter.
+const int kPassedMax = 64;
+
+// [Doruk-Aksoy] The frames one SetState entered on one actor, in order, each with its carry before entry as its place in the tic.
+struct PassedList
+{
+	const void *states[kPassedMax];
+	int32_t positions[kPassedMax];
+	int count;
+	bool overflow;
+	bool subTic;	// [Doruk-Aksoy] some frame was entered on the sub-tic path, so whole tics alone do not say what was passed
+};
+
+// [Doruk-Aksoy] Adds a frame to the report, or marks it overflowed once full; subTic marks one timed by its carry or a speed.
+void ComputePassedAppend(PassedList &list, const void *state, int32_t position, bool subTic);
+
+// [Doruk-Aksoy] Whether the report holds a frame, an overflowed one holding every frame it may have dropped.
+bool ComputePassedHas(const PassedList &list, const void *state);
+
+// [Doruk-Aksoy] A frame's whole stay with no carry known: a fraction under a tic stays one, as its first entry does.
+inline int ComputeTimedStay(int tics, int ticFrac)
+{
+	return ((tics == 0) && (ticFrac != 0)) ? 1 : tics;
+}
+
 // [Doruk-Aksoy] An authored duration: whole tics and a fraction, or refused.
 struct Duration
 {
@@ -76,6 +119,9 @@ struct AnimTarget
 	int weapon;
 };
 AnimTarget ComputeAnimTarget(const int *args, int argCount, int idArg);
+
+// [Doruk-Aksoy] Whether a client's script is refused a speed or minimum set: refused on anything the server sends or holds, a client's own actors excepted.
+bool ComputeAnimSetRefused(bool isClient, bool serverSent, bool ownerServerSent);
 
 // [Doruk-Aksoy] A factor as the 16.16 speed it plays at, rounded.
 int32_t ComputeFixedSpeed(int32_t factor);

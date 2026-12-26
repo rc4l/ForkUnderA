@@ -7776,6 +7776,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			// [Doruk-Aksoy] No actor: false, a speed of 0, or a minimum of -1, which no actor has.
 			if ( target == NULL )
 				return minimum && !set ? zx::subtic::kNoOwnMinTics : 0;
+			// [Doruk-Aksoy] A client's script sets only its own actors, so its world keeps the server's speeds.
+			if ( set && zx::subtic::ScriptSetRefused( target ) )
+				return 0;
 			if ( minimum )
 				return set ? zx::subtic::SetActorMinTics( target, phase, args[1] ) : zx::subtic::ActorMinTicsFixed( target, phase );
 			return set ? zx::subtic::SetActorSpeed( target, phase, FIXED2DBL( args[1] ) ) : zx::subtic::ActorSpeedFixed( target, phase );

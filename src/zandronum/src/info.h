@@ -48,6 +48,7 @@
 #include "m_random.h"
 #include "features/decorate-uzdoom/actioncontext.h"
 #include "features/actor-layout/classfields.h"   // [Doruk-Aksoy] ZxClassFields, the class values its actors read through Cls
+#include "features/subtic/computation/subtic_compute.h"   // [Doruk-Aksoy] ComputeFrameTimed, FState::IsTimed's test
 
 struct Baggage;
 class FScanner;
@@ -98,6 +99,16 @@ struct FState
 	inline int GetFullbright() const
 	{
 		return Fullbright ? 0x10 /*RF_FULLBRIGHT*/ : 0;
+	}
+	// [Doruk-Aksoy] features/subtic: whether the frame lasts any time, a fraction of a tic counting.
+	inline bool IsTimed() const
+	{
+		return zx::subtic::ComputeFrameTimed(Tics, TicRange, TicFrac);
+	}
+	// [Doruk-Aksoy] features/subtic: whether SetState never passes the frame, its whole tics saying so; a fraction alone may be passed by the carry.
+	inline bool IsTimedWhole() const
+	{
+		return zx::subtic::ComputeFrameTimed(Tics, TicRange, 0);
 	}
 	inline int GetTics() const
 	{

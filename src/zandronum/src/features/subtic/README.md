@@ -27,7 +27,8 @@ class's own set a phase; a label no line names keeps the phase before it. `A_fua
 actor's own speed (1 clears it), multiplied with its class's; a player's own speeds also reach its weapon's layers, and with a
 weapon class the speed is that weapon's in the actor's inventory, reaching only its layers. ACS sets and reads the same with
 `fua_SetAnimSpeed(phase, speed [, id [, weapon]])` (24120) and `fua_GetAnimSpeed(phase [, id [, weapon]])`
-(24121), the id a tid or an actor reference; a server script's speed is not sent to clients yet. A `fua_NoScale` frame
+(24121), the id a tid or an actor reference; a server script's speed is not sent to clients yet, and a client's script sets only
+actors it spawned itself (`ScriptSetRefused`, `ComputeAnimSetRefused`), its own player and weapons included. A `fua_NoScale` frame
 keeps its time under every speed. An actor whose class has speeds takes the sub-tic path for every frame, so its phase is
 tracked from spawn.
 
@@ -55,13 +56,14 @@ draw as before. A slowed run holds whole tics, as a frame cannot be held for its
 `cl_fua_subtic_frames 0` draws the resting frame throughout. Positions keep their own easing.
 
 Hooks:
-- `info.h`: `FState::TicFrac`, `FState::NoScale`, `FActorInfo::FuaPhases` and `FActorInfo::FuaAnimLines`.
+- `info.h`: `FState::TicFrac`, `FState::NoScale`, `FActorInfo::FuaPhases` and `FActorInfo::FuaAnimLines`; `FState::IsTimed`
+  (a fraction of a tic counts as a stay) and `FState::IsTimedWhole` (only whole tics do, as a fraction may be passed by the carry).
 - `thingdef/thingdef_properties.cpp`: `fua_AnimSpeed`, `fua_AnimPhase` and `fua_MinAnimTics`.
 - `thingdef/thingdef_states.cpp`: decimal durations, `fua_Seconds(...)` and `fua_NoScale`.
 - `thingdef/thingdef_codeptr.cpp`, `wadsrc/static/actors/actor.txt`: `A_fua_SetAnimSpeed` and `A_fua_SetMinAnimTics`.
-- `p_acs.cpp`, `features/acs-argcount`: `fua_SetAnimSpeed`, `fua_GetAnimSpeed`, `fua_SetMinAnimTics` and `fua_GetMinAnimTics`.
+- `p_acs.cpp`, `features/acs-argcount`: `fua_SetAnimSpeed`, `fua_GetAnimSpeed`, `fua_SetMinAnimTics` and `fua_GetMinAnimTics`; a client's set asks `ScriptSetRefused` first.
 - `d_dehacked.cpp`: a DEHACKED `Duration` clears the fraction.
-- `p_mobj.cpp`: `AActor::SetState`, the spawn frame in `P_SpawnMobj`, `AActor::Destroy` and `AActor::Serialize` (from save 4583:
+- `p_mobj.cpp`: `AActor::SetState` (and its `NotePassed` of each frame it enters, for a `PassedReport`), the spawn frame in `P_SpawnMobj`, `AActor::Destroy` and `AActor::Serialize` (from save 4583:
   carry, phase, run, own speeds and own minimums).
 - `p_pspr.cpp`: `P_SetPsprite` (carry, phase, factor, each frame entered onto the timeline), `P_MovePsprites` (the ready window,
   clearing the timelines), `P_BringUpWeapon` (a raised weapon's layers start without a carry) and the layer's save (from 4583).
@@ -71,6 +73,10 @@ Hooks:
 - `dobjtype.cpp`, `p_states.cpp`: the class's lines and table are freed with it, and the table when its labels are made again.
 - `d_player.h`, `p_user.cpp`: the ready window's player fields.
 - `dobject.h`: `OF_FuaSubTicCarry`, a runtime bit that is neither saved nor sent.
+- `features/net-snapshot/ghostactor.cpp`: a mirror's ring takes the frames `SetState` reported (`ms_PushChain`, `ms_RunBetween`);
+  the checks that predict a set (`ms_RunsAhead`, `ms_DrawReaches`, `ms_DrawLands`, `ms_LandsOn` but from a spawn) walk on past a
+  fraction, the rest use `IsTimed`; a seed's or hard set's carry starts from none. `capture.cpp`: `PSpriteStay` keeps a fraction's
+  first tic (`ComputeTimedStay`). `features/client-setup/clientsetup.cpp`: a walk's frame is timed by `IsTimed`.
 
 Scenarios: `tools/fuactl/scenarios/subtictiming.mjs` (exact frame counts),
 `subticweapon.mjs` (shots at four speeds, the minimum runs and an author's half-tic loop) and `subticphase.mjs` (class and own
@@ -88,6 +94,7 @@ as before; a renderer change, so run on Vulkan, OpenGL, Direct3D 11 and Direct3D
 plays at 0.8's frames on the server's tics, run 0.25- and 0.75-tic loops' laps on the server's tics, a late joiner's too, and
 move on from a first frame under a tic, each beside a whole-tic twin; and a CLIENTSIDE set is refused on what the server sends)
 and `netsubticweapon.mjs` (the player's own client and an observer show a fractional, a server-sped and a speed-flipping
-weapon's fire frames as often as the server does). On the branch before its snapshot fields, the sped, first-frame and
-late-joined fractional lanes, the refusal and the own client's sped weapon fail. Modder pages:
+weapon's fire frames as often as the server does). With the engine side alone, the refusal and the first frames pass, and
+the sped chain passes but where 5% loss drops what its appearance sends; the 0.75-tic join loop, which needs the server's carry
+and phase, and the own client's sped weapon wait for the snapshot fields. Modder pages:
 `docs/modding/decorate/Frame_timing.html` and `docs/modding/acs/Animation_speed.html`.

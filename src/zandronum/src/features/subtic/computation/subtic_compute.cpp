@@ -140,6 +140,36 @@ AnimTarget ComputeAnimTarget(const int *args, int argCount, int idArg)
 	return AnimTarget{ id, hasWeapon, hasWeapon ? args[idArg + 1] : 0 };
 }
 
+void ComputePassedAppend(PassedList &list, const void *state, int32_t position, bool subTic)
+{
+	list.subTic = list.subTic || subTic;
+	if (list.count >= kPassedMax)
+	{
+		list.overflow = true;
+		return;
+	}
+	list.states[list.count] = state;
+	list.positions[list.count] = position;
+	++list.count;
+}
+
+bool ComputePassedHas(const PassedList &list, const void *state)
+{
+	if (list.overflow)
+		return true;
+	for (int k = 0; k < list.count; ++k)
+	{
+		if (list.states[k] == state)
+			return true;
+	}
+	return false;
+}
+
+bool ComputeAnimSetRefused(bool isClient, bool serverSent, bool ownerServerSent)
+{
+	return isClient && (serverSent || ownerServerSent);
+}
+
 int32_t ComputeFixedSpeed(int32_t factor)
 {
 	const int64_t f = ComputeClampFactor(factor);

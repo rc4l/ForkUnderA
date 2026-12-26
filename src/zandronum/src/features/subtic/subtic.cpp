@@ -6,8 +6,10 @@
 #include "actor.h"
 #include "c_cvars.h"
 #include "a_pickups.h"
+#include "c_console.h"
 #include "d_player.h"
 #include "farchive.h"
+#include "features/net-session/netrole.h"
 #include "info.h"
 #include "name.h"
 #include "p_pspr.h"
@@ -331,6 +333,14 @@ void SetActorCarry(AActor *actor, int carry)
 	}
 }
 
+bool ActorSped(const AActor *actor)
+{
+	if (actor == NULL)
+		return false;
+	const ActorTiming *t = TimingOf(actor);
+	return RuntimeOf(actor->GetClass()).anyFactor || (t != NULL && t->speeds != nullptr);
+}
+
 bool ActorNeedsSubTic(const AActor *actor, const FState *state)
 {
 	return state->TicFrac != 0 || (actor->ObjectFlags & OF_FuaSubTicCarry) || RuntimeOf(actor->GetClass()).anyFactor;
@@ -464,6 +474,51 @@ AActor *AnimSpeedTarget(AActor *actor, const PClass *weapon)
 	if (!weapon->IsDescendantOf(RUNTIME_CLASS(AWeapon)))
 		return NULL;
 	return actor->FindInventory(weapon);
+}
+
+PassedReport *g_passedReport = NULL;
+
+PassedReport::PassedReport(const AActor *a)
+	: actor(a), outer(g_passedReport)
+{
+	list.count = 0;
+	list.overflow = false;
+	list.subTic = false;
+	g_passedReport = this;
+}
+
+PassedReport::~PassedReport()
+{
+	g_passedReport = outer;
+}
+
+void NotePassedOpen(const AActor *actor, const FState *state, int32_t position, bool subTic)
+{
+	for (PassedReport *r = g_passedReport; r != NULL; r = r->outer)
+	{
+		if (r->actor == actor)
+		{
+			ComputePassedAppend(r->list, state, position, subTic);
+			return;
+		}
+	}
+}
+
+// [Doruk-Aksoy] Whether this session already warned of a client script setting what the server sends.
+static bool s_warnedClientSet = false;
+
+bool ScriptSetRefused(AActor *actor)
+{
+	const auto serverSent = [](const AActor *a) { return a != NULL && (a->NetID != 0 || (a->NetworkFlags & NETFL_MIRROR)); };
+	const AActor *owner = NULL;
+	if (actor->IsKindOf(RUNTIME_CLASS(AInventory)))
+		owner = static_cast<AInventory *>(actor)->Owner;
+	if (!ComputeAnimSetRefused(zx::net::InClientMode(), serverSent(actor), serverSent(owner)))
+		return false;
+	if (!s_warnedClientSet)
+		Printf("fua_SetAnimSpeed, fua_SetMinAnimTics: a client script sets only its own client-side actors; the server's come with the server's speeds.\n");
+	s_warnedClientSet = true;
+	return true;
 }
 
 bool SetActorSpeed(AActor *actor, const char *phaseName, double speed)

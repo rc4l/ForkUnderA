@@ -26,6 +26,9 @@ namespace zx { namespace subtic {
 // [Doruk-Aksoy] The first SAVEVER whose actors and weapon layers save their carry, phase and run.
 const int kSubTicSaveVersion = 4583;
 
+// [Doruk-Aksoy] Whether an actor's frames are sped, by its class or its own speeds, so whole tics alone cannot time them; false for none.
+bool ActorSped(const AActor *actor);
+
 // [Doruk-Aksoy] Whether entering state needs the sub-tic path for this actor: a fractional frame, timing it holds, or a class with speed factors.
 bool ActorNeedsSubTic(const AActor *actor, const FState *state);
 
@@ -51,6 +54,37 @@ bool AddAnimPhase(FActorInfo *info, const char *label, const char *phaseName);
 
 // [Doruk-Aksoy] The weapon of class weapon in actor's inventory, actor itself for no class, NULL for a class that is no weapon or that it does not hold.
 AActor *AnimSpeedTarget(AActor *actor, const PClass *weapon);
+
+// [Doruk-Aksoy] While alive, collects the frames SetState enters on one actor, an inner report for another actor leaving it be.
+class PassedReport
+{
+public:
+	explicit PassedReport(const AActor *actor);
+	~PassedReport();
+	const PassedList &List() const { return list; }
+
+private:
+	PassedReport(const PassedReport &);
+	PassedReport &operator=(const PassedReport &);
+	friend void NotePassedOpen(const AActor *actor, const FState *state, int32_t position, bool subTic);
+	const AActor *actor;
+	PassedReport *outer;
+	PassedList list;
+};
+
+// [Doruk-Aksoy] The innermost open report, NULL while none is, so SetState's note costs one test.
+extern PassedReport *g_passedReport;
+void NotePassedOpen(const AActor *actor, const FState *state, int32_t position, bool subTic);
+
+// [Doruk-Aksoy] SetState's note of each frame it enters on actor, with its carry before entry and whether the sub-tic path timed it, for the report open on it.
+inline void NotePassed(const AActor *actor, const FState *state, int32_t position, bool subTic)
+{
+	if (g_passedReport != NULL)
+		NotePassedOpen(actor, state, position, subTic);
+}
+
+// [Doruk-Aksoy] Whether a script's speed or minimum set on actor is refused, as on a client for what the server sends; warns once a session.
+bool ScriptSetRefused(AActor *actor);
 
 // [Doruk-Aksoy] An actor's own speed for a phase name or "*" (1 clears it), and its own 16.16 speed for a phase; false or 1 for an unknown phase.
 bool SetActorSpeed(AActor *actor, const char *phaseName, double speed);

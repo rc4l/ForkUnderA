@@ -269,7 +269,8 @@ enum SnapMsEntryStep { SNAP_MS_STEP_LANDS, SNAP_MS_STEP_PASSES, SNAP_MS_STEP_OFF
 static const int SNAP_MS_ENTRY_STEPS = 64;
 
 // [Kaori-Chani] The walk's verdict on its step-th state, the named one or not, by its duration.
-SnapMsEntryStep ComputeMsEntryStep(bool named, int tics, int ticRange, int step);
+// [Doruk-Aksoy] timed is FState::IsTimed, a fraction of a tic counting as a stay.
+SnapMsEntryStep ComputeMsEntryStep(bool named, bool timed, int step);
 
 // [Kaori-Chani] Which death entry a jump to its named state runs from: the first listed whose walk
 // lands there, or -1 for none.
@@ -601,6 +602,7 @@ inline bool ComputePsprEntryRuns(bool bReady, bool bHeld)
 
 // [Kaori-Chani] What a walk crossed or stopped on, and its step bound.
 #define SNAP_WALK_RNG		1	// crossed a state whose duration is random
+#define SNAP_WALK_SUBTIC	2	// [Doruk-Aksoy] crossed a state with a fraction of a tic (ops.Frac), which only the carry times
 #define SNAP_WALK_HELD		4	// stopped on a state it can never leave
 #define SNAP_WALK_CAPPED	8	// hit the step bound; the result is not a landing
 static const int SNAP_WALK_MAX_STEPS = 64;	// chains are cyclic; zero-tic states free-run
@@ -731,6 +733,8 @@ inline State ComputeWalkChain(State from, int ticsRemaining, int elapsedTics, bo
 				break;
 			if (ops.Range(from) != 0)
 				flags |= SNAP_WALK_RNG;
+			if (ops.Frac(from) != 0)
+				flags |= SNAP_WALK_SUBTIC;
 			const int tics = ComputeWalkTics(ops.Tics(from), ops.Fast(from), ops.Slow(from),
 				bFast, bSlow);
 			remaining = (tics < 0) ? -1 : tics;

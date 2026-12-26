@@ -111,6 +111,7 @@
 #include "thingdef/thingdef.h"		// cosmetic classes: action functions and their parameters
 #include "thingdef/thingdef_exp.h"
 #include "p_acs.h"					// cosmetic classes: a script's CLIENTSIDE flag
+#include "features/subtic/subtic.h"	// [Doruk-Aksoy] ActorSped, for the appearance walk
 
 using namespace zx::netsnapshot;
 
@@ -3089,6 +3090,7 @@ struct SnapWalkOps
 	int Range(FState * p) const { return p->TicRange; }
 	bool Fast(FState * p) const { return p->Fast != 0; }
 	bool Slow(FState * p) const { return p->Slow != 0; }
+	int Frac(FState * p) const { return p->TicFrac; }
 };
 }
 
@@ -3129,7 +3131,7 @@ FState * zx::netsnapshot::WalkChain(FState * pFrom, int ticsRemaining, int elaps
 // state now: derivable only when the walk lands exactly there by a route the
 // client reproduces, with no random, scaled, held or capped step.
 int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics,
-	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason)
+	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason, bool bSped)
 {
 	// [Kaori-Chani] Each exit names its reason for the unwalkable census.
 	int reasonSink = SNAPUW_NONE;
@@ -3148,6 +3150,10 @@ int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics
 	if ((elapsedTics <= 0) || (elapsedTics > SNAP_APPEAR_MAX_TICS))
 		return SNAP_APPEAR_UNWALKABLE;
 
+	reason = SNAPUW_SUBTIC;
+	if (bSped)
+		return SNAP_APPEAR_UNWALKABLE;
+
 	reason = SNAPUW_STATE;
 	const PClass * const pType = NETWORK_GetClassFromIdentification(classId);
 	if (pType == NULL)
@@ -3159,15 +3165,20 @@ int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics
 
 	int flags = 0;
 	FState * const pLand = WalkChain(pFrom, (int)wasQTics, elapsedTics, &flags, pType, flags5Xor);
-	reason = ComputeUnwalkWalkReason(pLand != NULL, (flags & SNAP_WALK_RNG) != 0,
+	reason = ComputeUnwalkSubTicReason(ComputeUnwalkWalkReason(pLand != NULL, (flags & SNAP_WALK_RNG) != 0,
 		false, (flags & SNAP_WALK_HELD) != 0,
-		(flags & SNAP_WALK_CAPPED) != 0);
+		(flags & SNAP_WALK_CAPPED) != 0), (flags & SNAP_WALK_SUBTIC) != 0);
 	if ((pLand == NULL) || (flags != 0))
 		return SNAP_APPEAR_UNWALKABLE;
 
 	const bool bThere = (QStateForState(pType, pLand) == curQState);
 	reason = bThere ? SNAPUW_NONE : SNAPUW_DIVERGED;
 	return bThere ? SNAP_APPEAR_DERIVABLE : SNAP_APPEAR_DIVERGED;
+}
+
+bool zx::netsnapshot::ActorSpedByNetID(unsigned int netID)
+{
+	return (netID <= 0xFFFF) && zx::subtic::ActorSped(g_ActorNetIDList.findPointerByID((unsigned short)netID));
 }
 
 // This tic's psprite state per player slot, captured once for every client.
@@ -3198,7 +3209,7 @@ BYTE & zx::netsnapshot::PSpriteEntries(unsigned int player)
 
 int zx::netsnapshot::PSpriteStay(const FState *state, int position)
 {
-	return ComputePsprStay(state->Tics, state->ActionFunc != NULL, position == ps_weapon,
+	return ComputePsprStay(zx::subtic::ComputeTimedStay(state->Tics, state->TicFrac), state->ActionFunc != NULL, position == ps_weapon,
 		sv_fastweapons);
 }
 

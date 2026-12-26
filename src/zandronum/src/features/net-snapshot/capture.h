@@ -481,8 +481,12 @@ namespace zx { namespace netsnapshot {
 
 // [Kaori-Chani] flags5Xor is FLAGS's carried difference in the actor's flags5, as WalkChain's, and
 // pReason, when given, takes why the answer is underivable (SNAPUW_) or SNAPUW_NONE.
+// [Doruk-Aksoy] bSped: the actor's frames are sped (ActorSpedByNetID), which the walk's whole tics cannot time.
 int AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics,
-	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason = NULL);
+	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason = NULL, bool bSped = false);
+
+// [Doruk-Aksoy] Whether the server's actor of a net id has sped frames (zx::subtic::ActorSped); false for no actor.
+bool ActorSpedByNetID(unsigned int netID);
 
 // [Kaori-Chani] One appearance decision of a class, with its SNAPUW_ reason, for the unwalkable
 // census.
