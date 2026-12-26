@@ -33,7 +33,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   the decoded ghost. `misc` carries the corpse, invisible, floorclip and waterlevel bits, the two
   missile bits, `MF_FRIENDLY` (bit 7, only where the legacy flag commands are suppressed), the
   4-bit checksum (bits 8-11) and the crouch value (bits 12-15), so every bit is in use. On a
-  non-player, which has no crouch, bit 12 is `SNAPMISC_BURROWING`: a missile in a burrow run, and
+  non-player, which has no crouch, bit 12 is `SNAPMISC_BURROWING`: a missile in a burrow run or,
+  with neither missile bit, its actor's end (`RecordEnds`, `EndMisc`, [ended.md](ended.md)), and
   bits 13-14 (`SNAPMISC_DEATHENTRY_MASK`) the death entry its explosion took (`SnapDeathEntry`),
   Death being 0, and bit 15 (`SNAPMISC_RIDDEN`, within v42) whether something rides it, a
   sticky host's `StuckCount`, which a client's own count misses for a stick that came before

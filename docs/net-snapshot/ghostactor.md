@@ -366,6 +366,10 @@ when it went quiet.
 At or above `fua_csnap_localanim`, the mirror takes the wire's sprite and frame verbatim, and its
 state is resynced when it is promoted to an animating tier.
 
+A record that says its actor ended ([ended.md](ended.md)) sets no state: at any tier `ghost_RunEnd`
+runs the actor's last chain once, through the `Stop` that would destroy the mirror
+(`MirrorOutlivesEnd`, asked by `AActor::SetState`), and holds it still, hidden once it is drawn there.
+
 ## A time freeze
 
 The server tells which tics a time freezer held its actors on (`SNAPEV_FREEZE`), and everything a

@@ -1181,7 +1181,8 @@ inline bool IsSteering(WORD misc)
 // as the value, since clients integrating the direction diverged.
 #define SNAPMISC_CROUCH_SHIFT	12
 #define SNAPMISC_CROUCH_MASK	((WORD)(0xF << SNAPMISC_CROUCH_SHIFT))
-// [Kaori-Chani] misc bit 12 on a non-player: a burrow run now, as only a player has a crouch.
+// [Kaori-Chani] misc bit 12 on a non-player: a burrow run now, as only a player has a crouch, or
+// with neither missile bit, which a missile in flight always has one of, its actor's end.
 #define SNAPMISC_BURROWING	((WORD)(1 << SNAPMISC_CROUCH_SHIFT))
 // [Kaori-Chani] misc bits 13-14 on a non-player: the death entry its explosion took (SNAPDEATH_*).
 #define SNAPMISC_DEATHENTRY_SHIFT	13
@@ -1191,6 +1192,21 @@ inline bool IsSteering(WORD misc)
 #define SNAPMISC_RIDDEN		((WORD)(1 << 15))
 
 namespace zx { namespace netsnapshot {
+
+// [Kaori-Chani] Whether a non-player's record says its server destroyed it, and one's misc made to
+// say so, its death entry gone where it has no Death to run (ended.md).
+inline bool RecordEnds(bool bPlayer, WORD misc)
+{
+	return (bPlayer == false) && ((misc & SNAPMISC_BURROWING) != 0)
+		&& (MissileFlagged(misc) == false);
+}
+inline WORD EndMisc(WORD misc, bool bDeath)
+{
+	misc &= (WORD)~(SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING);
+	if (bDeath == false)
+		misc &= (WORD)~SNAPMISC_DEATHENTRY_MASK;
+	return (WORD)(misc | SNAPMISC_BURROWING);
+}
 
 // crouchfactor to and from the 4-bit value, FRACUNIT passed in since this
 // header includes no engine header.

@@ -73,6 +73,7 @@ Both:
 - [lead.md](lead.md): a player guessed a tic on from their newest record, for the screen and for a
   shot's rewind.
 - [missilerun.md](missilerun.md): a player's missile run through the tics its shooter was behind.
+- [ended.md](ended.md): the last record of an actor destroyed as it dies, and its Death on a mirror.
 - [missilelog.md](missilelog.md): `fua_missile_report`, the players' missiles as a server flew them
   and each client drew them.
 

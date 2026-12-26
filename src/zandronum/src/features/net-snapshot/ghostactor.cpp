@@ -89,6 +89,7 @@
 #include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] the tic drawn
 #include "features/net-snapshot/computation/stand_compute.h"	// [Kaori-Chani] standing players
 #include "features/net-snapshot/computation/missilerun_compute.h"	// [Kaori-Chani] flights
+#include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] an actor's end
 #include "features/net-snapshot/computation/watchplay_compute.h"	// [Kaori-Chani] who is watched
 #include "features/net-snapshot/computation/shownlog_compute.h"	// [Kaori-Chani] frames shown
 #include "features/net-snapshot/computation/lead_compute.h"	// [Kaori-Chani] players a tic on
@@ -1285,6 +1286,10 @@ struct GhostFlightAt
 	int				overTic;
 };
 static TMap<unsigned int, GhostFlightAt>	g_flights;		// by id, till they get there
+// [Kaori-Chani] By id, the generation of the occupant whose end a mirror last ran, and the mirror
+// running one now (ended.md).
+static TMap<unsigned int, unsigned int>		g_endsRan;
+static const AActor*						g_msEnding = NULL;
 // [Kaori-Chani] Set while a flight's tics are replayed, whose marks are as new as the mirror.
 static bool									g_msFresh = false;
 
@@ -2596,6 +2601,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_csDue.Clear();
 	g_trails.Clear();
 	g_flights.Clear();
+	g_endsRan.Clear();
 	g_shown.Clear();
 	g_probes.Clear();
 	g_msAimPoint = NULL;
@@ -2806,6 +2812,7 @@ static void ghost_DropMirrors()
 	g_csDue.Clear();
 	g_trails.Clear();
 	g_flights.Clear();
+	g_endsRan.Clear();
 	g_shown.Clear();
 	g_probes.Clear();
 	if (g_mirror == NULL)
@@ -4824,7 +4831,13 @@ static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
 bool zx::netsnapshot::MirrorTakesJump(AActor* pActor, FState* pJump)
 {
 	const bool bMirror = (pActor != NULL) && ((pActor->NetworkFlags & NETFL_MIRROR) != 0);
-	return ComputeMirrorTakesJump(bMirror, bMirror && (ghost_StateChainDeadEnds(pActor, pJump) == false));
+	return ComputeMirrorTakesJump(bMirror, bMirror && (MirrorOutlivesEnd(pActor)
+		|| (ghost_StateChainDeadEnds(pActor, pJump) == false)));
+}
+
+bool zx::netsnapshot::MirrorOutlivesEnd(const AActor* pActor)
+{
+	return (g_msEnding != NULL) && (g_msEnding == pActor);
 }
 
 // Whether a mirror rests in a final state the wire's state reaches, ahead of
@@ -6151,7 +6164,8 @@ static void ghost_TakeBurrowing(unsigned int id, const SnapGhostPose& pose)
 {
 	if ((id <= MAXPLAYERS) || (id >= SNAP_MAXID) || (g_mirrorBurrowing == NULL))
 		return;
-	g_mirrorBurrowing[id] = ((pose.misc & SNAPMISC_BURROWING) != 0) ? 1 : 0;
+	g_mirrorBurrowing[id] = (((pose.misc & SNAPMISC_BURROWING) != 0)
+		&& MissileFlagged(pose.misc)) ? 1 : 0;
 }
 
 // [Kaori-Chani] A non-player's death entry from the misc word, read by its death's jump.
@@ -6483,6 +6497,53 @@ static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic,
 	if (bAlive && bPlaced)
 		ms_PlaceAt(pActor, here[0], here[1], here[2]);
 	return bAlive;
+}
+
+// [Kaori-Chani] A mirror's end: the chain the server ran before it destroyed its actor, from pHead
+// (NULL for none) to its Stop where the actor ended, once an occupant; the mirror looks as it did.
+static void ghost_RunEnd(unsigned int id, AActor* pActor, FState* pHead, const SnapGhostPose& pose)
+{
+	pActor->tics = -1;
+	g_mirrorSyncedState[id] = pose.stateIdx;
+	unsigned int gen = 0;
+	GhostGeneration(id, gen);
+	const unsigned int* const pRan = g_endsRan.CheckKey(id);
+	if (ComputeEndRuns(false, pRan != NULL, (pRan != NULL) ? *pRan : 0, gen) == false)
+		return;
+	g_endsRan[id] = gen;
+	if (pHead == NULL)
+		return;
+	FState* const pWas = pActor->state;
+	const int sprite = pActor->sprite;
+	const BYTE frame = pActor->frame;
+	const ActorRenderFlags look = pActor->renderflags;
+	const fixed_t here[3] = { pActor->x, pActor->y, pActor->z };
+	fixed_t at[3] = { here[0], here[1], here[2] };
+	if (GhostPathAt(id, NewestGameTic(), at[0], at[1], at[2]))
+		ms_PlaceAt(pActor, at[0], at[1], at[2]);
+	AActor* const pDrawWas = g_msDrawFor;
+	const int drawTicWas = g_msDrawTic;
+	const unsigned int drawIdWas = g_msDrawId;
+	g_msDrawFor = pActor;
+	g_msDrawTic = NewestGameTic() - (int)pose.appearAgeTics - 1;
+	g_msDrawId = id;
+	g_msEnding = pActor;
+	// [Kaori-Chani] A chain that rests goes on from there, as the server's did in its time.
+	FState* p = pHead;
+	for (int step = 0; (step < SNAP_DETOUR_WALK) && (p != NULL); ++step)
+		p = ms_SetStateSpawning(pActor, p, 0, true) ? pActor->state->GetNextState() : NULL;
+	g_msEnding = NULL;
+	g_msDrawFor = pDrawWas;
+	g_msDrawTic = drawTicWas;
+	g_msDrawId = drawIdWas;
+	if (pActor->ObjectFlags & OF_EuthanizeMe)
+		return;
+	ms_PlaceAt(pActor, here[0], here[1], here[2]);
+	pActor->state = pWas;
+	pActor->tics = -1;
+	pActor->sprite = sprite;
+	pActor->frame = frame;
+	pActor->renderflags = look;
 }
 
 // [Kaori-Chani] Whether any tic past `from` to `to` may be one a freezer held this mirror on.
@@ -8005,8 +8066,10 @@ static void ghost_FlightStart(unsigned int id, const AActor* pMirror, const Snap
 	unsigned int renderMS)
 {
 	GhostFlightAt flight = {};
+	// [Kaori-Chani] An end is drawn however late it came (ended.md).
 	if ((TakeGhostFlight(id, flight.told) == false)
-		|| (pose.spawnAgeTics > (unsigned int)SNAP_SPAWNAGE_HORIZON))
+		|| ((pose.spawnAgeTics > (unsigned int)SNAP_SPAWNAGE_HORIZON)
+			&& (RecordEnds(id <= MAXPLAYERS, pose.misc) == false)))
 		return;
 	flight.pMirror = pMirror;
 	flight.startMS = renderMS;
@@ -8202,6 +8265,9 @@ static void ghost_DestroyLeft(unsigned int id, bool bRemake = false)
 		// [Kaori-Chani] Its kept models too, when a leave or a remake and not a reset took it.
 		if (bRemake || LeftWithin(id, 0xFFFFFFFFu))
 			g_keptModels.erase(id);
+		// [Kaori-Chani] And the end it ran, which one remade for its occupant doesn't run again.
+		if ((bRemake == false) && (g_endsRan.CountUsed() > 0))
+			g_endsRan.Remove(id);
 		// [Kaori-Chani] Its detour clock, which would refuse the next occupant's earlier tics.
 		if (g_detourRan != NULL)
 			g_detourRan[id] = 0;
@@ -9666,6 +9732,8 @@ void zx::netsnapshot::GhostFrame()
 				want, hereNow);
 		// [Kaori-Chani] One that hit on its way is drawn in flight up to there, its death after.
 		const bool bArrives = (pFlight != NULL) && pFlight->bDied && (pFlight->overTic == 0);
+		// [Kaori-Chani] A record that says its actor ended is no state to set (ghost_RunEnd).
+		const bool bEnds = RecordEnds(id <= MAXPLAYERS, pose.misc);
 		fixed_t pos[3] = { pActor->x, pActor->y, pActor->z };
 		fixed_t prev[3] = { pActor->PrevX, pActor->PrevY, pActor->PrevZ };
 		if (bPlayed)
@@ -9853,7 +9921,7 @@ void zx::netsnapshot::GhostFrame()
 				pRing->lastAnim = gametic;
 			}
 			// [Doruk-Aksoy] A new mirror owes the client scripts its server copy ran on its first tic, or entering a missile's death, before the mirror came.
-			if (bCreated)
+			if (bCreated && (bEnds == false))
 				ms_RunEntryScripts(id, pActor, pWireState, pose.tics, pose.appearAgeTics,
 					pRing);
 			// [Kaori-Chani] A new mirror whose actor spawned earlier replays from its spawn,
@@ -9878,7 +9946,9 @@ void zx::netsnapshot::GhostFrame()
 					pWireState, (int)pose.spawnAgeTics - (int)pose.appearAgeTics - 1, MsWalkOps());
 				pRing->clockTic -= replay;
 				ms_JumpLog(id, "spawn replay", replay);
-				ghost_AdvanceAnim(pActor, replay, pRing, false, NewestGameTic() - 1 - animTics);
+				// [Kaori-Chani] An end's replay stops at its Death, which ghost_RunEnd runs.
+				ghost_AdvanceAnim(pActor, replay, pRing, false, NewestGameTic()
+					- (bEnds ? (int)pose.appearAgeTics + 2 : 1 + animTics));
 			}
 			int earlyCase = SNAPPROBE_EARLY_UNTESTED;
 			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
@@ -9921,8 +9991,8 @@ void zx::netsnapshot::GhostFrame()
 			if (bArrives == false)
 				g_mirrorEventSeq[id] = pose.eventSeq;
 
-			if ((bArrives == false) && ((pose.stateIdx != g_mirrorSyncedState[id])
-				|| promotedToNear || bEvent))
+			if ((bArrives == false) && (bEnds == false)
+				&& ((pose.stateIdx != g_mirrorSyncedState[id]) || promotedToNear || bEvent))
 			{
 				const FState * const pPrevWire = ghost_StateFromIndex(pActor, g_mirrorSyncedState[id]);
 				g_mirrorSyncedState[id] = pose.stateIdx;
@@ -10046,6 +10116,7 @@ void zx::netsnapshot::GhostFrame()
 			// A stale wire and a disagreeing mirror take the wire's frame, once
 			// per wire frame (g_mirrorHardFrame).
 			if ((pose.ageMS > (unsigned int)GHOST_ANIM_RESYNC_MS) && (bArrives == false)
+				&& (bEnds == false)
 				&& (pose.stateIdx != g_mirrorHardFrame[id])
 				&& ((pActor->sprite != wantSprite) || (pActor->frame != wantFrame)))
 			{
@@ -10087,7 +10158,7 @@ void zx::netsnapshot::GhostFrame()
 				pActor->frame = look.frame;
 			}
 		}
-		else
+		else if (bEnds == false)
 		{
 			// At or above the level the wire frame, the synced marker kept in
 			// step for a later promotion.
@@ -10097,6 +10168,8 @@ void zx::netsnapshot::GhostFrame()
 			// [Kaori-Chani] A tier that draws the wire's frame holds nothing.
 			ghost_NoteHeld(id, 0);
 		}
+		if (bEnds && (bArrives == false))
+			ghost_RunEnd(id, pActor, pWireState, pose);
 		segs.Mark(kSegAnim);
 
 		// [Kaori-Chani] A copied sprite over the state's, while the pose is in the state it
@@ -10142,7 +10215,8 @@ void zx::netsnapshot::GhostFrame()
 		pActor->effects = UnpackEffects(pose.effects);
 
 		// Misc bits (see snap_CaptureActor).
-		if (pose.misc & SNAPMISC_INVISIBLE)
+		if ((pose.misc & SNAPMISC_INVISIBLE)
+			|| (bEnds && ComputeEndHides(bArrives, pose.posAheadMS)))
 			pActor->renderflags |= RF_INVISIBLE;
 		else
 			pActor->renderflags &= ~RF_INVISIBLE;

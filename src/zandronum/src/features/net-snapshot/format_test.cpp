@@ -1440,6 +1440,23 @@ TEST(SnapshotFormat, TheBurrowBitIsTheCrouchsLowestAndOverlapsNoOtherField)
 	EXPECT_EQ(0, others & SNAPMISC_BURROWING);
 }
 
+// [Kaori-Chani] Bit 12 with neither missile bit is a non-player's end, its other bits kept but the
+// death entry of one with no Death.
+TEST(SnapshotFormat, AnEndIsTheBurrowBitOnWhatIsNoMissile)
+{
+	EXPECT_TRUE(RecordEnds(false, SNAPMISC_BURROWING));
+	EXPECT_FALSE(RecordEnds(true, SNAPMISC_BURROWING)) << "a player's crouch";
+	EXPECT_FALSE(RecordEnds(false, 0));
+	EXPECT_FALSE(RecordEnds(false, SNAPMISC_BURROWING | SNAP_MISC_BALLISTIC)) << "burrowing";
+	EXPECT_FALSE(RecordEnds(false, SNAPMISC_BURROWING | SNAP_MISC_STEERING)) << "burrowing";
+	const WORD entry = (WORD)(2 << SNAPMISC_DEATHENTRY_SHIFT);
+	const WORD kept = (WORD)(SNAPMISC_CORPSE | SNAPMISC_FRIENDLY | SNAPMISC_RIDDEN);
+	const WORD was = (WORD)(kept | entry | SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING);
+	EXPECT_EQ(kept | entry | SNAPMISC_BURROWING, EndMisc(was, true));
+	EXPECT_EQ(kept | SNAPMISC_BURROWING, EndMisc(was, false));
+	EXPECT_TRUE(RecordEnds(false, EndMisc(was, true)));
+}
+
 // [Kaori-Chani] An update carrying only TID, the second byte's bit 2, writes it in HEALTH's form
 // and reads back through the mask and the group codec with nothing else moved.
 TEST(SnapshotFormat, AnUpdateCarryingOnlyATidRoundTrips)

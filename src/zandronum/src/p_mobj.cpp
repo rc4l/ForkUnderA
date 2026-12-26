@@ -1002,6 +1002,9 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 	{
 		if (newstate == NULL)
 		{
+			// [Kaori-Chani] features/net-snapshot: a mirror runs its actor's Death through Stop.
+			if (zx::netsnapshot::MirrorOutlivesEnd (this))
+				return false;
 			state = NULL;
 			zx::moverecord::Forget (this);	// [Doruk-Aksoy] features/move-record: a hidden actor's move ends too
 
