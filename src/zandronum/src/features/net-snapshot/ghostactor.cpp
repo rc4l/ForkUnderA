@@ -1368,14 +1368,16 @@ static int ms_Shortest(const FState* p)
 
 // [Kaori-Chani] Whether entering p runs an action a mirror makes, in p or the zero-tic states
 // SetState passes after it, a setter of pActor's told user variables among them.
+// [Doruk-Aksoy] features/subtic: walked by real time at the mirror's speeds from its carry, as far as this tic's SetState goes.
 static bool ms_RunsAhead(const FState* p, const AActor* pActor)
 {
+	zx::subtic::FrameWalk walk(pActor, zx::subtic::FrameWalk::FromCarry);
 	for (unsigned int n = 0; (n < SNAP_MS_RING) && (p != NULL); ++n, p = p->GetNextState())
 	{
 		// [Doruk-Aksoy] A range check's frame holds too, as its jump runs the target's spawners.
 		if (IsSpawnerState(p) || IsJumpDrawState(p) || IsMirrorCheckState(p) || MirrorRunsSetter(pActor, p))
 			return true;
-		if (p->IsTimedWhole())
+		if (walk.Passes(p) == false)
 			return false;
 	}
 	return false;
@@ -1756,12 +1758,14 @@ static bool ms_DrawReaches(const FState* p, const FState* pTo, AActor* pDrawer)
 	const int n = pMemo->n;
 	for (int k = 0; k < n; ++k)
 	{
+		// [Doruk-Aksoy] features/subtic: a jump's carry is not known here, so as far as one tic can pass at the drawer's speeds.
+		zx::subtic::FrameWalk walk(pDrawer, zx::subtic::FrameWalk::MostATic);
 		const FState* t = pMemo->t[k];
 		for (unsigned int s = 0; (s < SNAP_MS_RING) && (t != NULL); ++s, t = t->GetNextState())
 		{
 			if (t == pTo)
 				return true;
-			if (t->IsTimedWhole())
+			if (walk.Passes(t) == false)
 				break;
 		}
 	}
@@ -1802,6 +1806,12 @@ struct MsWalkOps
 	int Range(FState* p) const { return p->TicRange; }
 	bool Fast(FState* p) const { return p->Fast != 0; }
 	bool Slow(FState* p) const { return p->Slow != 0; }
+};
+// [Doruk-Aksoy] features/subtic: the same, each state's time at pActor's speeds for ComputeMsSpawnStay.
+struct MsSpawnOps : MsWalkOps
+{
+	const AActor* pActor;
+	int64_t Raw(FState* p) const { return zx::subtic::ActorStateRaw(pActor, p); }
 };
 }
 
@@ -3893,10 +3903,12 @@ static FState* ghost_PsprNext(FState* pState)
 }
 
 // [Kaori-Chani] A psprite state's duration on its layer, for a record's walks.
+// [Doruk-Aksoy] features/subtic: at the speeds of player's layer.
 struct GhostPsprTics
 {
+	const player_t* player;
 	int position;
-	int operator()(FState* pState) const { return PSpriteStay(pState, position); }
+	int operator()(FState* pState) const { return PSpriteStay(player, pState, position); }
 };
 
 // [Kaori-Chani] Runs a psprite state's action for a remote player where it spawns, the pawn acting
@@ -3931,12 +3943,12 @@ static void ghost_PsprWalk(player_t& player, int position, FState* pFrom, FState
 static const int GHOST_PSPR_FIRES = 4;	// [Kaori-Chani] the labels that fire, first in the list
 static const int GHOST_PSPR_IDLES = 12;	// [Kaori-Chani] and the first of Select, Deselect, Ready
 static const int GHOST_PSPR_READY = 14;	// [Kaori-Chani] Ready's place there, its last
-static FState* ghost_PsprEntry(const PClass* pType, FState* pState, int position, int& label)
+static FState* ghost_PsprEntry(const player_t& player, const PClass* pType, FState* pState, int position, int& label)
 {
 	static const ENamedName labels[] = { NAME_Fire, NAME_AltFire, NAME_Hold, NAME_AltHold,
 		NAME_Flash, NAME_AltFlash, NAME_Reload, NAME_Zoom, NAME_User1, NAME_User2, NAME_User3,
 		NAME_User4, NAME_Select, NAME_Deselect, NAME_Ready };
-	const GhostPsprTics tics = { position };
+	const GhostPsprTics tics = { &player, position };
 	label = -1;
 	if (pType->ActorInfo == NULL)
 		return pState;
@@ -4086,9 +4098,9 @@ static void ghost_PsprHold(player_t& player, BYTE buttons)
 		player.cmd.ucmd.buttons |= BT_ALTATTACK;
 }
 
-static bool ghost_PsprLoops(FState* pState, int position)
+static bool ghost_PsprLoops(const player_t& player, FState* pState, int position)
 {
-	const GhostPsprTics tics = { position };
+	const GhostPsprTics tics = { &player, position };
 	return ComputePsprLoops(pState, ghost_PsprNext, tics);
 }
 
@@ -4135,7 +4147,7 @@ FState* zx::netsnapshot::TakeToldJump(const player_t *player, int position, FSta
 // a tic runs it, with no attack button held: the server took the default chain there.
 static void ghost_PsprCatchUp(player_t& player, int position, FState* pTo)
 {
-	const GhostPsprTics tics = { position };
+	const GhostPsprTics tics = { &player, position };
 	const unsigned int pl = (unsigned int)(&player - players);
 	const int taken = ghost_PsprTaken(pl, position);
 	const DWORD held = player.cmd.ucmd.buttons & (BT_ATTACK | BT_ALTATTACK);
@@ -4191,7 +4203,7 @@ static void ghost_PsprAdvance(unsigned int pl, int to)
 	for (int tic = MAX(t.at + 1, to - SNAP_PSPR_MAXAGE); tic <= to; ++tic)
 	{
 		FState* const pWas = ghost_PsprState(player);
-		if (HeardGameTic(tic) || (t.due > tic) || ghost_PsprLoops(pWas, ps_weapon))
+		if (HeardGameTic(tic) || (t.due > tic) || ghost_PsprLoops(player, pWas, ps_weapon))
 			continue;
 		ghost_PsprStep(player, t.atButtons);
 		FState* const pNow = ghost_PsprState(player);
@@ -4205,7 +4217,7 @@ static void ghost_PsprAdvance(unsigned int pl, int to)
 
 static bool ghost_PsprReaches(player_t& player, int position, FState* pTo)
 {
-	const GhostPsprTics tics = { position };
+	const GhostPsprTics tics = { &player, position };
 	return ComputePsprReach(ghost_PsprState(player, position), 1, pTo, SNAP_PSPR_MAXAGE + 1,
 		ghost_PsprNext, tics) >= 0;
 }
@@ -4223,7 +4235,7 @@ static void ghost_PsprFollow(unsigned int pl, const PClass* pType, FState* pTo, 
 		ghost_PsprCatchUp(player, ps_weapon, pTo);
 		return;
 	}
-	if (ghost_PsprLoops(ghost_PsprState(player), ps_weapon) == false)
+	if (ghost_PsprLoops(player, ghost_PsprState(player), ps_weapon) == false)
 	{
 		ghost_PsprStep(player, buttons);
 		if (bThere())
@@ -4235,7 +4247,7 @@ static void ghost_PsprFollow(unsigned int pl, const PClass* pType, FState* pTo, 
 		}
 	}
 	int label;
-	FState* pEntry = ghost_PsprEntry(pType, pTo, ps_weapon, label);
+	FState* pEntry = ghost_PsprEntry(player, pType, pTo, ps_weapon, label);
 	const bool bFires = (label >= 0) && (label < GHOST_PSPR_FIRES);
 	// [Kaori-Chani] A weapon still on its raise is up on the server, so Ready's entry runs once as
 	// A_Raise would run it, its own jumps too, and nothing between there and the record's state.
@@ -4299,7 +4311,7 @@ static void ghost_PsprJumps(unsigned int pl, const PClass* pType, int position, 
 		}
 		// [Kaori-Chani] A loop of the layer's own runs that state on this client's tics.
 		bool bRan = (j.from == NULL) || (ghost_PsprReaches(player, position, j.from)
-			&& ghost_PsprLoops(ghost_PsprState(player, position), position));
+			&& ghost_PsprLoops(player, ghost_PsprState(player, position), position));
 		for (unsigned int k = 0; (position == ps_weapon) && (k < t.passed.Size()); ++k)
 			bRan |= (t.passed[k] == j.from);
 		const int was = taken;
@@ -4382,7 +4394,7 @@ static bool ghost_SettleLayers(unsigned int pl, const GhostPsprRecord& rec)
 			else
 			{
 				int label;
-				FState* const pEntry = ghost_PsprEntry(pType, pState, ps_weapon, label);
+				FState* const pEntry = ghost_PsprEntry(player, pType, pState, ps_weapon, label);
 				const bool bHeld = (player.ReadyWeapon != NULL)
 					&& (player.ReadyWeapon->GetClass() == pType);
 				if (ComputePsprEntryRuns(label == GHOST_PSPR_READY, bHeld))
@@ -4391,17 +4403,17 @@ static bool ghost_SettleLayers(unsigned int pl, const GhostPsprRecord& rec)
 		}
 		// [Kaori-Chani] A loop came round to the state it left, so its actions run once more, but a
 		// jump that brought the layer here has run them.
-		else if (bWasSettled && (t.taken[0] == wasTaken) && !ghost_PsprLoops(pState, ps_weapon))
+		else if (bWasSettled && (t.taken[0] == wasTaken) && !ghost_PsprLoops(player, pState, ps_weapon))
 		{
 			const bool bCount = t.bCounted && (st.counted != 0);
-			const int stay = ghost_PsprLeft(player, PSpriteStay(pState, ps_weapon));
+			const int stay = ghost_PsprLeft(player, PSpriteStay(&player, pState, ps_weapon));
 			bool bRound = bCount || ComputePsprReentered(t.due, recDue, stay);
 			for (int n = 0; bRound && (n < SNAP_PSPR_ENTRIES / 2); ++n)
 			{
 				if (bCount && (ComputeEntriesMissed(st.entries, PSpriteEntries(pl)) == 0))
 					break;
 				ghost_PsprRound(player, pType, st.buttons);
-				bRound = (ghost_PsprLoops(weapon.state, ps_weapon) == false)
+				bRound = (ghost_PsprLoops(player, weapon.state, ps_weapon) == false)
 					&& (bCount || ((weapon.state != pState) && (n + 1 < SNAP_PSPR_MAXAGE)));
 			}
 		}
@@ -4415,7 +4427,7 @@ static bool ghost_SettleLayers(unsigned int pl, const GhostPsprRecord& rec)
 	}
 	// [Kaori-Chani] After the layer's steps, whose A_Raise waits by the records before this one.
 	int upLabel;
-	ghost_PsprEntry(pType, pState, ps_weapon, upLabel);
+	ghost_PsprEntry(player, pType, pState, ps_weapon, upLabel);
 	t.pUp = ComputePsprUp((upLabel >= 0) && (upLabel < GHOST_PSPR_FIRES),
 		pType->ActorInfo->FindState(NAME_Ready), pType->ActorInfo->FindState(NAME_Select), pState,
 		ghost_PsprNext, IsWeaponMoveState) ? pType : NULL;
@@ -4426,7 +4438,7 @@ static bool ghost_SettleLayers(unsigned int pl, const GhostPsprRecord& rec)
 	{
 		// [Kaori-Chani] A flash whose tics ran out since the last record runs on to its end.
 		for (int n = 0; bWasSettled && (n < SNAP_PSPR_MAXAGE) && (t.flashDue <= rec.tic)
-			&& (ghost_PsprLoops(flash.state, ps_flash) == false); ++n)
+			&& (ghost_PsprLoops(player, flash.state, ps_flash) == false); ++n)
 		{
 			P_SetPsprite(&player, ps_flash, flash.state->GetNextState());
 			t.flashDue += (flash.state != NULL) ? ghost_PsprLeft(player, flash.tics) : 0;
@@ -4441,7 +4453,7 @@ static bool ghost_SettleLayers(unsigned int pl, const GhostPsprRecord& rec)
 		else if (flash.state != pFlash)
 		{
 			int label;
-			FState* const pEntry = ghost_PsprEntry(pType, pFlash, ps_flash, label);
+			FState* const pEntry = ghost_PsprEntry(player, pType, pFlash, ps_flash, label);
 			ghost_PsprWalk(player, ps_flash, pEntry, pFlash);
 		}
 		flash.state = pFlash;
@@ -4549,7 +4561,7 @@ const PClass* zx::netsnapshot::ShotWeaponClass(const player_t *player)
 		? ghost_StateFromType(pType, t.toldState) : NULL;
 	int label = -1;
 	if (pState != NULL)
-		ghost_PsprEntry(pType, pState, ps_weapon, label);
+		ghost_PsprEntry(*player, pType, pState, ps_weapon, label);
 	// [Kaori-Chani] A Ready of several frames has only its first by the label.
 	const bool bIdle = (label >= GHOST_PSPR_IDLES) || ((pState != NULL)
 		&& (IsWeaponMoveState(pState) || ((label < 0) && ComputePsprOnChain(
@@ -4646,7 +4658,7 @@ void zx::netsnapshot::TakeToldButtons(player_t *player)
 	{
 		const int position = (L == 0) ? ps_weapon : ps_flash;
 		pspdef_t* const pPsp = player->psprites.Find(position);
-		if ((pPsp != NULL) && ComputePsprWaits(ghost_PsprLoops(pPsp->state, position),
+		if ((pPsp != NULL) && ComputePsprWaits(ghost_PsprLoops(*player, pPsp->state, position),
 			g_psprRaising[pl], t.bSettled))
 		{
 			pPsp->processPending = false;
@@ -6675,14 +6687,13 @@ static void probe_Report()
 }
 
 // [Kaori-Chani] Whether pEntry's default chain lands on pNamed through zero-tic states alone.
-// [Doruk-Aksoy] features/subtic: from a spawn, whose carry is none, a fraction of a tic always stays; from any other entry it may pass, by the carry.
-static bool ms_LandsOn(const FState* pEntry, const FState* pNamed, bool bFromSpawn = false)
+// [Doruk-Aksoy] features/subtic: walked by real time, from where walk starts (a spawn's carry is none).
+static bool ms_LandsOn(const FState* pEntry, const FState* pNamed, zx::subtic::FrameWalk walk)
 {
 	SnapMsEntryStep step = SNAP_MS_STEP_PASSES;
 	for (int n = 0; (pEntry != NULL) && (step == SNAP_MS_STEP_PASSES); ++n)
 	{
-		const bool bTimed = bFromSpawn ? pEntry->IsTimed() : pEntry->IsTimedWhole();
-		step = ComputeMsEntryStep(pEntry == pNamed, bTimed, n);
+		step = ComputeMsEntryStep(pEntry == pNamed, walk.Passes(pEntry) == false, n);
 		pEntry = pEntry->GetNextState();
 	}
 	return step == SNAP_MS_STEP_LANDS;
@@ -6715,19 +6726,21 @@ static FState* ms_DeathChainEntry(AActor* pActor, FState* pState)
 	if (pState == NULL)
 		return NULL;
 	int toldTic = 0;
+	// [Doruk-Aksoy] features/subtic: a death's carry is not known, so as far as one tic can pass.
+	const zx::subtic::FrameWalk walk(pActor, zx::subtic::FrameWalk::MostATic);
 	FState* const pHead = ms_WireHead(pActor, toldTic);
-	if ((pHead != NULL) && ms_LandsOn(pHead, pState))
+	if ((pHead != NULL) && ms_LandsOn(pHead, pState, walk))
 		return pHead;
 	if ((pActor->GetDefault()->flags & MF_MISSILE) == 0)
 		return NULL;
 	FState* const pTold = ms_ToldEntry(pActor);
-	if ((pTold != NULL) && ms_LandsOn(pTold, pState))
+	if ((pTold != NULL) && ms_LandsOn(pTold, pState, walk))
 		return pTold;
 	FState* const pEntries[3] = { pActor->FindState(NAME_Death),
 		pActor->FindState(NAME_Death, NAME_Extreme), pActor->FindState(NAME_Crash) };
 	bool lands[3];
 	for (int k = 0; k < 3; ++k)
-		lands[k] = ms_LandsOn(pEntries[k], pState);
+		lands[k] = ms_LandsOn(pEntries[k], pState, walk);
 	const int entry = ComputeMsDeathEntry(lands, 3);
 	return (entry >= 0) ? pEntries[entry] : NULL;
 }
@@ -7079,8 +7092,10 @@ static void ms_RunEntryScripts(unsigned int id, AActor* pActor, FState* pWire, B
 
 // [Kaori-Chani] Whether a synced draw in pNext's zero-tic chain may land on pWire, its own frame
 // where it fires none or a state it names; the draw, not this, picks the branch (c44d6).
+// [Doruk-Aksoy] features/subtic: walked by real time as far as one tic can pass, as the record says the server got there whatever its carry, a jump's targets entered with the carry its draw was.
 static bool ms_DrawLands(const AActor* pActor, const FState* pNext, const FState* pWire)
 {
+	zx::subtic::FrameWalk walk(pActor, zx::subtic::FrameWalk::MostATic);
 	for (unsigned int n = 0; (n < SNAP_MS_RING) && (pNext != NULL); ++n)
 	{
 		if (IsJumpDrawState(pNext))
@@ -7088,12 +7103,12 @@ static bool ms_DrawLands(const AActor* pActor, const FState* pNext, const FState
 			FState* targets[SNAP_JUMP_TARGETS];
 			const int named = StateJumpTargets(pNext, pActor->GetClass(), targets,
 				SNAP_JUMP_TARGETS);
-			bool bLands = ms_LandsOn(pNext, pWire);
+			bool bLands = ms_LandsOn(pNext, pWire, walk);
 			for (int k = 0; (k < named) && (bLands == false); ++k)
-				bLands = ms_LandsOn(targets[k], pWire);
+				bLands = ms_LandsOn(targets[k], pWire, walk);
 			return bLands;
 		}
-		if (pNext->IsTimedWhole())
+		if (walk.Passes(pNext) == false)
 			return false;
 		pNext = pNext->GetNextState();
 	}
@@ -7116,7 +7131,8 @@ static bool ms_WalkToEntry(MsRing* pRing, AActor* pActor, FState* pWire, int ent
 		ghost_AdvanceAnim(pActor, catchUp, pRing, pHead != NULL, confirmed);
 	const FState* const pNext = (pActor->state != NULL) ? pActor->state->GetNextState() : NULL;
 	const bool bLands = (pNext != NULL)
-		&& (ms_LandsOn(pNext, pWire) || ms_DrawLands(pActor, pNext, pWire));
+		&& (ms_LandsOn(pNext, pWire, zx::subtic::FrameWalk(pActor, zx::subtic::FrameWalk::MostATic))
+			|| ms_DrawLands(pActor, pNext, pWire));
 	if (ComputeMsDrawsHeld(pRing->clockTic, entryTic, bLands) == false)
 		return false;
 	// [Kaori-Chani] Its frame ends before the entry whatever its tics left, as the
@@ -7133,7 +7149,7 @@ static bool ms_SeedRuns(const MsRing& ring, const AActor* pActor, const FState* 
 	unsigned int ageTics)
 {
 	return ComputeMsSeedRuns(ring.bFresh, ring.seedTic == gametic, (int)ageTics,
-		ms_LandsOn(pActor->SpawnState, pWire, true));
+		ms_LandsOn(pActor->SpawnState, pWire, zx::subtic::FrameWalk(pActor, zx::subtic::FrameWalk::FromNone)));
 }
 
 // A record sets the mirror's state, a jump running its spawners.
@@ -9650,9 +9666,11 @@ void zx::netsnapshot::GhostFrame()
 			{
 				// [Kaori-Chani] Its spawn stay as fits the seed record's entry, as +RANDOMIZE cut
 				// the server's, its first step on the spawn's tic (c44d14).
+				MsSpawnOps spawnOps;
+				spawnOps.pActor = pActor;
 				pActor->tics = ComputeMsSpawnStay(pActor->state, createdTics,
 					((pActor->GetDefault()->flags4 & MF4_RANDOMIZE) != 0) ? SNAP_MS_SPAWN_CUT : 0,
-					pWireState, (int)pose.spawnAgeTics - (int)pose.appearAgeTics - 1, MsWalkOps());
+					pWireState, (int)pose.spawnAgeTics - (int)pose.appearAgeTics - 1, spawnOps);
 				pRing->clockTic -= replay;
 				ms_JumpLog(id, "spawn replay", replay);
 				ghost_AdvanceAnim(pActor, replay, pRing, false, NewestGameTic() - 1 - animTics);

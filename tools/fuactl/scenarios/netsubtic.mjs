@@ -26,12 +26,16 @@ export const CHAINS = [
   { name: "frac", actor: "ZxSubChainFrac", ed: 20502, tics: 0.75, y: 320 },
   // [Doruk-Aksoy] Whole frames the server's ACS sets to play at 0.8 (an exact factor), which a client hears only by the wire.
   { name: "sped", actor: "ZxSubChainSped", ed: 20505, tics: 1, speed: 0.8, tid: 32, y: 704 },
+  // [Doruk-Aksoy] Whole frames its class plays at 2, which every client knows: SetState passes each half-tic frame, spawner and all.
+  { name: "csped", actor: "ZxSubChainClassSped", ed: 20508, tics: 1, speed: 2, classSpeed: true, y: 960 },
 ];
 // [Doruk-Aksoy] The loop lanes: a two-frame loop whose zero-tic frame between them logs each lap on the server, which
 // LOOP_TICS later its script ends; the quarter lane goes round twice a tic.
 export const LOOPS = [
   { name: "wloop", actor: "ZxSubLoopWhole", ed: 20503, tics: 1, y: 448 },
   { name: "qloop", actor: "ZxSubLoopQuarter", ed: 20504, tics: 0.25, y: 576 },
+  // [Doruk-Aksoy] One spawner in a half-tic loop, which a whole-tic look ahead finds on every step.
+  { name: "hloop", actor: "ZxSubLoopHalf", ed: 20509, tics: 0.5, y: 64 },
 ];
 // [Doruk-Aksoy] The join lanes: loops that the judge's script sets going and later removes, running through a late joiner's
 // arrival, so the joiner's mirror must take its phase and carry from the wire.
@@ -82,6 +86,7 @@ Actor ${m}
 const laneHead = (lane, start) => `
 Actor ${lane.actor} ${lane.ed}
 {
+  ${lane.classSpeed ? `fua_AnimSpeed "${RUN}", ${lane.speed}` : ""}
   Monster
   Radius 16
   Height 56
@@ -221,7 +226,7 @@ const SET_ANIM_SPEED = 24120;
 // [Doruk-Aksoy] Script 1, puked on the server, sets each sped lane's Melee and wakes the lanes; script 2 spawns the first-frame
 // actors; scripts 3 and 4 set the join lanes going and remove them.
 export const SCRIPTS = [
-  { number: 1, type: SCRIPT.CLOSED, code: [...CHAINS.filter((l) => l.speed).flatMap((l) =>
+  { number: 1, type: SCRIPT.CLOSED, code: [...CHAINS.filter((l) => l.speed && !l.classSpeed).flatMap((l) =>
     [...callFunc(SET_ANIM_SPEED, [S[RUN], Math.round(l.speed * 65536), l.tid]), PCD.DROP]),
   ...[...new Set([...CHAINS, ...LOOPS].map(laneTid))].flatMap((tid) => callSpecial(SPECIAL.Thing_Activate, [tid])), PCD.TERMINATE] },
   { number: 2, type: SCRIPT.CLOSED, code: spawnFirsts() },
@@ -450,11 +455,12 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
     + "entered each spawned actor's last frame on the server's tic, and a late joiner ran each lap of a loop it joined on the server's tic");
 }
 
-// [Doruk-Aksoy] Level 3 on a LAN, at 100 ms, and at 100 ms losing 5% of packets each way.
+// [Doruk-Aksoy] Level 3 on a LAN, at 100 ms, at 100 ms losing 5% of packets each way, and with packets held up to 40 ms more.
 export const CONFIGS = [
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap3ping100loss5", players: 1, observers: 1, lag: "100,100", loss: "5,5", serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+  { name: "snap3jitter", players: 1, observers: 1, jitter: "40,40", serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netsubtic", wad: buildSubticPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }),

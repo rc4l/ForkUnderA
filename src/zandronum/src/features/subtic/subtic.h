@@ -47,6 +47,12 @@ void EnterLayerPhase(const player_t *player, pspdef_t *psp, int position, const 
 // [Doruk-Aksoy] A weapon layer's factor in state: sv_fua_weaponanimspeed while firing, times its class's and its pawn's speeds, held to the run's minimum; 1 for a fua_NoScale frame.
 int32_t LayerFactor(const player_t *player, const pspdef_t *psp, const FState *state);
 
+// [Doruk-Aksoy] A state's 16.16 time at actor's speeds, its phase the nearest label's at or before it, fast and slow left out as a spawn's replay counts them.
+int64_t ActorStateRaw(const AActor *actor, const FState *state);
+
+// [Doruk-Aksoy] LayerFactor for any state of a player's layer at position, its phase the nearest label's at or before it, for a walk that has not entered it.
+int32_t LayerStateFactor(const player_t *player, int position, const FState *state);
+
 // [Doruk-Aksoy] DECORATE fua_AnimSpeed, fua_MinAnimTics and fua_AnimPhase lines of a class; false for an unknown phase or a value out of range.
 bool AddAnimSpeed(FActorInfo *info, const char *phaseName, double speed);
 bool AddMinAnimTics(FActorInfo *info, const char *phaseName, double tics);
@@ -54,6 +60,27 @@ bool AddAnimPhase(FActorInfo *info, const char *label, const char *phaseName);
 
 // [Doruk-Aksoy] The weapon of class weapon in actor's inventory, actor itself for no class, NULL for a class that is no weapon or that it does not hold.
 AActor *AnimSpeedTarget(AActor *actor, const PClass *weapon);
+
+// [Doruk-Aksoy] Walks the frames one SetState on an actor would pass, by their time at its speeds, leaving the actor untouched.
+class FrameWalk
+{
+public:
+	// [Doruk-Aksoy] Where a walk's carry starts: the actor's own, none (a spawn), or the most one tic can pass, for a chain whose carry is not known.
+	enum Start { FromCarry, FromNone, MostATic };
+	FrameWalk(const AActor *actor, Start start);
+	// [Doruk-Aksoy] Whether SetState passes state, entered next, without its time running out (a random stay holding unless rangeHolds is false, then its shortest); the walk moves past it.
+	bool Passes(const FState *state, bool rangeHolds = true);
+
+private:
+	AActor *actor;
+	bool scaled;
+	int carry;
+	uint8_t phase;
+	bool tracked;
+	int32_t runLength;
+	int32_t *speeds;
+	int32_t *minTics;
+};
 
 // [Doruk-Aksoy] While alive, collects the frames SetState enters on one actor, an inner report for another actor leaving it be.
 class PassedReport

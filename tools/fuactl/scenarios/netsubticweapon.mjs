@@ -2,7 +2,7 @@
 // and an observer watching them each show every frame of a held fire for as many tics' ends as the server does, for a
 // weapon of 0.75- and 1.5-tic frames beside its whole-tic twin (both show each frame for one tic a shot), a weapon the
 // server's ACS plays at 2, read once the speed has had time to reach the clients, and a weapon that sets its Fire to 2
-// and back to 1 on every other shot.
+// and back to 1 on every other shot, and one whose class plays its 2-tic frames at 2.
 //
 // usage:  node scenarios/netsubticweapon.mjs
 import fs from "node:fs";
@@ -23,6 +23,8 @@ export const WEAPONS = [
   { name: "frac", cls: "ZxSubGunFrac", shots: [{ tics: [0.75, 0.75, 1.5, 1] }] },
   { name: "sped", cls: "ZxSubGunSped", shots: [{ tics: [1, 1, 1, 1] }], speed: 2 },
   { name: "flip", cls: "ZxSubGunFlip", shots: [{ tics: [1, 1, 1, 1], speed: 2 }, { tics: [1, 1, 1, 1], speed: 1 }] },
+  // [Doruk-Aksoy] 2-tic frames its class plays at 2, which every client knows, so each shows a tic.
+  { name: "csped", cls: "ZxSubGunClassSped", shots: [{ tics: [2, 2, 2, 2] }], classSpeed: 2 },
 ];
 export const SWITCH_TICS = 70, SETTLE_TICS = 70, LEAD_TICS = 35, READ_TICS = 210, REST_TICS = 35;
 // [Doruk-Aksoy] How far a client's share of the tics a frame shows may stray from the server's, and the server's from the
@@ -37,6 +39,7 @@ const shotStates = (shot) => [
 
 export const weaponDecorate = (w) => `actor ${w.cls} : Weapon
 {
+	${w.classSpeed ? `fua_AnimSpeed "Fire", ${w.classSpeed}` : ""}
 	Weapon.AmmoUse 0
 	Weapon.SlotNumber ${WEAPONS.indexOf(w) + 3}
 	States
@@ -63,7 +66,7 @@ export const DECORATE = WEAPONS.map(weaponDecorate).join("");
 // falls in or the next, so one shorter than a tic can be passed through and never shown.
 export function ticEndFrames(w, tics) {
   const steps = w.shots.flatMap((shot) => shot.tics.map((t, i) => ({ frame: FIRST_FRAME + i,
-    length: t / (shot.speed || w.speed || 1) })));
+    length: t / (shot.speed || w.speed || w.classSpeed || 1) })));
   const shown = [];
   let at = 0, k = 0, current = null;
   for (let tic = 0; tic < tics; tic += 1) {
@@ -164,12 +167,13 @@ export async function judgeNetplay(set, label) {
   return { ...r, line: `${r.line}; the server's shares ${lines.join(", ")}` };
 }
 
-// [Doruk-Aksoy] Level 3 on a LAN and at 100 ms.
+// [Doruk-Aksoy] Level 3 on a LAN, at 100 ms, and at 100 ms losing 5% of packets each way.
 const seats = { players: 1, observers: 1 };
 const level3Cvars = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
 export const CONFIGS = [
   { name: "snap3", ...seats, serverCvars: level3Cvars },
   { name: "snap3ping100", ...seats, lag: "100,100", serverCvars: level3Cvars },
+  { name: "snap3ping100loss5", ...seats, lag: "100,100", loss: "5,5", serverCvars: level3Cvars },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netsubticweapon", wad: buildSubticWeaponPk3(), maps: ["MAP01"],

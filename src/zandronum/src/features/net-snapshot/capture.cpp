@@ -499,7 +499,7 @@ static SnapEntryNote g_entryNotes[SNAP_MAXID];
 // [Kaori-Chani] Set once a snapshot server's capture starts, so SetState elsewhere tests one bool.
 static bool g_bNoteEntries = false;
 
-static bool snap_ChainReaches(FState* pFrom, FState* pTo);
+static bool snap_ChainReaches(const AActor* pActor, FState* pFrom, FState* pTo);
 
 void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 {
@@ -513,7 +513,7 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 		n.pHead = NULL;
 	}
 	// [Kaori-Chani] A state its last one's chain doesn't reach is a branch's, the head (c44d15).
-	else if ((n.pState != NULL) && (snap_ChainReaches(const_cast<FState*>(n.pState),
+	else if ((n.pState != NULL) && (snap_ChainReaches(pActor, const_cast<FState*>(n.pState),
 		pActor->state) == false))
 	{
 		n.pHead = pActor->state;
@@ -3197,7 +3197,7 @@ void zx::netsnapshot::PSpriteEntered(const player_t *player, int position)
 		return;
 	const pspdef_t * const pPsp = player->psprites.Find(position);
 	const auto next = [](FState * p) { return p->GetNextState(); };
-	const auto tics = [](FState * p) { return PSpriteStay(p, ps_weapon); };
+	const auto tics = [player](FState * p) { return PSpriteStay(player, p, ps_weapon); };
 	if ((pPsp != NULL) && (ComputePsprLoops(pPsp->state, next, tics) == false))
 		++g_psprEntries[player - players];
 }
@@ -3207,10 +3207,11 @@ BYTE & zx::netsnapshot::PSpriteEntries(unsigned int player)
 	return g_psprEntries[(player < MAXPLAYERS) ? player : 0];
 }
 
-int zx::netsnapshot::PSpriteStay(const FState *state, int position)
+int zx::netsnapshot::PSpriteStay(const player_t *player, const FState *state, int position)
 {
-	return ComputePsprStay(zx::subtic::ComputeTimedStay(state->Tics, state->TicFrac), state->ActionFunc != NULL, position == ps_weapon,
-		sv_fastweapons);
+	const int32_t factor = (player != NULL) ? zx::subtic::LayerStateFactor(player, position, state) : zx::subtic::kOne;
+	return ComputePsprStay(zx::subtic::ComputeScaledStay(state->Tics, state->TicFrac, factor), state->ActionFunc != NULL,
+		position == ps_weapon, sv_fastweapons);
 }
 
 bool zx::netsnapshot::WeaponJumpTold(unsigned int player, FState *from, FState *to, WORD & qfrom,
@@ -3730,15 +3731,18 @@ bool zx::netsnapshot::DetouredThisTic(unsigned int id, WORD& qstate)
 
 // Whether pFrom's chain reaches pTo through zero-duration states, which the
 // capture never sees, bounded since such a chain can be circular.
-static bool snap_ChainReaches(FState* pFrom, FState* pTo)
+// [Doruk-Aksoy] features/subtic: by real time at pActor's speeds, as far as one tic can pass, its carry then not known.
+static bool snap_ChainReaches(const AActor* pActor, FState* pFrom, FState* pTo)
 {
+	zx::subtic::FrameWalk walk(pActor, zx::subtic::FrameWalk::MostATic);
 	FState* pAt = (pFrom != NULL) ? pFrom->GetNextState() : NULL;
 	for (int step = 0; (step < SNAP_ZEROCHAIN_MAX) && (pAt != NULL); ++step)
 	{
 		if (pAt == pTo)
 			return true;
 		// A state with a duration is where the actor would have stopped.
-		if (pAt->Tics != 0)
+		// [Doruk-Aksoy] Its shortest stay for a random one, as it may have rolled none.
+		if (walk.Passes(pAt, false) == false)
 			return false;
 		pAt = pAt->GetNextState();
 	}
@@ -3797,7 +3801,7 @@ static void snap_NoteBranch(AActor* pActor)
 	const int prevTics = g_prevAnimTics[id];
 	g_branchedTic[id] = 0;
 	if ((pPrev != NULL) && (pNow != NULL) && (pNow != pPrev)
-		&& (snap_ChainReaches(pPrev, pNow) == false))
+		&& (snap_ChainReaches(pActor, pPrev, pNow) == false))
 	{
 		g_branchedTic[id] = 1;
 		++g_branchCount;
@@ -3806,7 +3810,7 @@ static void snap_NoteBranch(AActor* pActor)
 	// [Kaori-Chani] Or a SetState into it since that capture, which a catch-up's tics can hide.
 	else if ((pPrev != NULL) && (pNow == pPrev) && ((pActor->tics > prevTics)
 		|| ComputeNotedSince(snap_Noted(pActor), g_entryNotes[id].tic, g_prevAnimTic[id]))
-		&& (snap_ChainReaches(pPrev, pPrev) == false))
+		&& (snap_ChainReaches(pActor, pPrev, pPrev) == false))
 	{
 		// A re-entry, counted apart from branches, excluding a state that
 		// loops to itself, which is the engine's ordinary advance.

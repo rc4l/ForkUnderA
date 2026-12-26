@@ -502,7 +502,8 @@ void PSpriteEntered(const player_t *player, int position);
 // [Kaori-Chani] That count for a player, a client's made by its copy of the weapon and set to its
 // record's, and the tics a layer stays on a state.
 BYTE & PSpriteEntries(unsigned int player);
-int PSpriteStay(const FState *state, int position);
+// [Doruk-Aksoy] features/subtic: at the speeds of player's layer at position, NULL for none.
+int PSpriteStay(const player_t *player, const FState *state, int position);
 
 // [Kaori-Chani] A jump of a player's weapon or flash that a client can't take itself: its number
 // and both states as a record names them, false where no records go or a state has no name.

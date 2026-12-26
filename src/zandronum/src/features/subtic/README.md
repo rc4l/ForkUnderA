@@ -74,10 +74,12 @@ Hooks:
 - `d_player.h`, `p_user.cpp`: the ready window's player fields.
 - `dobject.h`: `OF_FuaSubTicCarry`, a runtime bit that is neither saved nor sent.
 - `features/net-snapshot/ghostactor.cpp`: a mirror's ring takes the frames `SetState` reported (`ms_PushChain`, `ms_RunBetween`);
-  the checks that predict a set (`ms_RunsAhead`, `ms_DrawReaches`, `ms_DrawLands`, `ms_LandsOn` but from a spawn) walk on past a
-  fraction, the rest use `IsTimed`; a seed's or hard set's carry starts from none; a run-once check knows an entry's place in its
-  tic (`g_enteredPlace`), so a loop under half a tic laps twice a tic, and `ms_RunBetween` dates frames by exact durations
-  (`ComputeEntryTicsBack`). `capture.cpp`: `PSpriteStay` keeps a fraction's
+  the checks that predict a set (`ms_RunsAhead`, `ms_DrawReaches`, `ms_DrawLands`, `ms_LandsOn`) walk the frames by real time at
+  the actor's speeds (`FrameWalk`, `ComputeWalkStep`), from its carry, from none after a spawn, or as far as one tic can pass where
+  the carry is not known; the rest use `IsTimed`; a seed's or hard set's carry starts from none; a run-once check knows an entry's
+  place in its tic (`g_enteredPlace`), and `ms_RunBetween` dates frames by exact durations (`ComputeEntryTicsBack`); a new mirror's
+  spawn stay counts 16.16 time at its speeds (`ActorStateRaw`). `capture.cpp`: `snap_ChainReaches` walks as far as one tic can
+  pass; `PSpriteStay` times a layer's frame at its speeds (`LayerStateFactor`, `ComputeScaledStay`) and keeps a fraction's
   first tic (`ComputeTimedStay`). `features/client-setup/clientsetup.cpp`: a walk's frame is timed by `IsTimed`.
 
 Scenarios: `tools/fuactl/scenarios/subtictiming.mjs` (exact frame counts),
@@ -92,11 +94,11 @@ through fires on its tic past a jump, by fraction and by speed, and a busy frame
 weapons run tic for tic like a reference build named by `FUACTL_REFERENCE_ENGINE`; skipped without one) and `subticframes.mjs`
 (one held tic drawn at five fractions shows half-tic, sped-up and quarter-tic frames each for its share, and whole-tic frames
 as before; a renderer change, so run on Vulkan, OpenGL, Direct3D 11 and Direct3D 12). Netplay, at `fua_snap_nolegacy` 3:
-`netsubtic.mjs` (each client's mirrors, by `fua_snap_debug_jumplog`, enter a 0.75-tic chain's and a chain the server's ACS
-plays at 0.8's frames on the server's tics, run 0.25- and 0.75-tic loops' laps on the server's tics, a late joiner's too, and
+`netsubtic.mjs` (each client's mirrors, by `fua_snap_debug_jumplog`, enter a 0.75-tic chain's, a chain the server's ACS
+plays at 0.8's and a chain its class plays at 2's frames on the server's tics, run 0.25-, 0.5- and 0.75-tic loops' laps on the server's tics, a late joiner's too, and
 move on from a first frame under a tic, each beside a whole-tic twin; and a CLIENTSIDE set is refused on what the server sends)
-and `netsubticweapon.mjs` (the player's own client and an observer show a fractional, a server-sped and a speed-flipping
-weapon's fire frames as often as the server does). With the engine side alone, the refusal and the first frames pass, and
+and `netsubticweapon.mjs` (the player's own client and an observer show a fractional, a server-sped, a speed-flipping and a
+class-sped weapon's fire frames as often as the server does). With the engine side alone, the refusal and the first frames pass, and
 the sped chain passes but where 5% loss drops what its appearance sends; the 0.75-tic join loop, which needs the server's carry
 and phase, and the own client's sped weapon wait for the snapshot fields. Modder pages:
 `docs/modding/decorate/Frame_timing.html` and `docs/modding/acs/Animation_speed.html`.

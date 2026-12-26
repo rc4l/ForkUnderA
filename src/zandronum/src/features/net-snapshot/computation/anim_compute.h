@@ -20,6 +20,8 @@
 #ifndef __SNAP_ANIM_COMPUTE_H__
 #define __SNAP_ANIM_COMPUTE_H__
 
+#include <cstdint>
+
 //*****************************************************************************
 //	MIRROR SPAWN RING
 
@@ -905,13 +907,20 @@ inline int ComputeMsChainTics(State from, State to, State avoid, const Ops & ops
 
 // [Kaori-Chani] The longest stay of spawn's, from tics down by at most cut and to no less than 1,
 // whose walk enters `to` enterTics after the spawn's first step, else tics (c44d14).
+// [Doruk-Aksoy] features/subtic: by each state's 16.16 time (ops.Raw), a state entered on the first tic its start reaches.
 template <typename State, typename Ops>
 inline int ComputeMsSpawnStay(State spawn, int tics, int cut, State to, int enterTics,
 	const Ops & ops)
 {
+	const int64_t one = 65536;
+	// [Doruk-Aksoy] The spawn ends on its whole stay, less what its own fraction left over; a rolled stay's time is its tics.
+	const int64_t spawnRaw = ops.Raw(spawn);
+	const int64_t leftOver = (int64_t)tics * one - spawnRaw;
+	const int64_t spawnCarry = ((leftOver > 0) && (leftOver < one)) ? leftOver : 0;
 	for (int k = tics; (k >= 1) && (k >= tics - cut); --k)
 	{
-		int at = k - 1;
+		int64_t start = (int64_t)k * one - spawnCarry;
+		int at = (int)((start + one - 1) >> 16) - 1;
 		State p = ops.Next(spawn);
 		for (int steps = 0; (steps < SNAP_WALK_MAX_STEPS) && (p != State()) && (at <= enterTics);
 			++steps)
@@ -920,7 +929,8 @@ inline int ComputeMsSpawnStay(State spawn, int tics, int cut, State to, int ente
 				return k;
 			if ((ops.Range(p) != 0) || (ops.Tics(p) < 0))
 				break;
-			at += ops.Tics(p);
+			start += ops.Raw(p);
+			at = (int)((start + one - 1) >> 16) - 1;
 			p = ops.Next(p);
 		}
 	}

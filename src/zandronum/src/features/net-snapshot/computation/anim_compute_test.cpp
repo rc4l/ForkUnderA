@@ -808,6 +808,17 @@ struct AnimWalkOps
 	bool Fast(int s) const { return animtest_Walks[s].fast; }
 	bool Slow(int s) const { return animtest_Walks[s].slow; }
 	int Frac(int) const { return 0; }
+	int64_t Raw(int s) const { return (int64_t)animtest_Walks[s].tics * 65536; }
+};
+// [Doruk-Aksoy] The walk's states played at speed 2, each lasting half its tics.
+struct AnimHalfWalkOps : AnimWalkOps
+{
+	int64_t Raw(int s) const { return (int64_t)animtest_Walks[s].tics * 32768; }
+};
+// [Doruk-Aksoy] The walk with state 1 lasting 6.33 tics and state 2 half a tic.
+struct AnimSlowSpawnOps : AnimWalkOps
+{
+	int64_t Raw(int s) const { return (s == 1) ? 414843 : (s == 2) ? 32768 : AnimWalkOps::Raw(s); }
 };
 // [Doruk-Aksoy] The walk's states with state 2 lasting half a tic past its 0 whole ones.
 struct AnimFracWalkOps : AnimWalkOps
@@ -840,6 +851,10 @@ TEST(SnapshotAnim, ASpawnsStayFitsItsSeedRecordsEntry)
 	EXPECT_EQ(2, ComputeMsSpawnStay(4, 2, 3, 1, 5, AnimWalkOps())) << "past the chain's end";
 	EXPECT_EQ(4, ComputeMsSpawnStay(1, 4, 0, 5, 1000, AnimWalkOps())) << "a loop past its steps";
 	EXPECT_EQ(0, ComputeMsSpawnStay(6, 0, 3, 6, 0, AnimWalkOps())) << "a zero-tic spawn";
+	// [Doruk-Aksoy] At speed 2 the spawn's 4 tics last 2 and state 2's 3 last 1.5, so 3 is entered 3 tics on uncut, not 4.
+	EXPECT_EQ(2, ComputeMsSpawnStay(1, 2, 1, 3, 3, AnimHalfWalkOps())) << "by time at speed";
+	// [Doruk-Aksoy] A 6.33-tic spawn (7 whole) hands its half-tic follower 0.67 of a tic, so 3 is entered 6 tics on at the full stay; by whole tics only a cut one fits.
+	EXPECT_EQ(7, ComputeMsSpawnStay(1, 7, 1, 3, 6, AnimSlowSpawnOps())) << "a fraction's carry";
 }
 
 // [Kaori-Chani] A walk lands inside the state its tics reach, round a loop, or stays put.

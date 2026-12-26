@@ -285,6 +285,53 @@ TEST(SubTic, LongestStayAndShortestLap)
 	EXPECT_EQ(0, ComputeShortestLap(2 * 0x4000));
 }
 
+TEST(SubTic, ScaledDuration)
+{
+	EXPECT_EQ(2 * kOne, ComputeScaledDuration(4 * kOne, kOne / 2));
+	EXPECT_EQ(kMinScaled, ComputeScaledDuration(1, kMinFactor)) << "never shorter than the least";
+	EXPECT_EQ(0, ComputeScaledDuration(0, kOne / 2)) << "none stays none";
+	EXPECT_EQ(-kOne, ComputeScaledDuration(-kOne, kOne / 2)) << "forever stays forever";
+}
+
+TEST(SubTic, ScaledStay)
+{
+	// [Doruk-Aksoy] At speed 1 it is the authored stay; a forever frame and a zero-tic one keep theirs under any speed.
+	EXPECT_EQ(4, ComputeScaledStay(4, 0, kOne));
+	EXPECT_EQ(1, ComputeScaledStay(0, 0x8000, kOne));
+	EXPECT_EQ(-1, ComputeScaledStay(-1, 0, kOne / 2));
+	EXPECT_EQ(0, ComputeScaledStay(0, 0, kOne / 2));
+	// [Doruk-Aksoy] Speed 2 halves 4 tics to 2 and leaves a 1-tic frame a fraction that stays 1; speed 0.5 doubles 3 to 6.
+	EXPECT_EQ(2, ComputeScaledStay(4, 0, kOne / 2));
+	EXPECT_EQ(1, ComputeScaledStay(1, 0, kOne / 2));
+	EXPECT_EQ(6, ComputeScaledStay(3, 0, 2 * kOne));
+	// [Doruk-Aksoy] The shortest scaled time still lasts.
+	EXPECT_EQ(1, ComputeScaledStay(0, 1, kMinFactor));
+}
+
+TEST(SubTic, WalkStep)
+{
+	// [Doruk-Aksoy] A zero-tic frame passes and keeps the carry; a whole one holds from no carry.
+	WalkStep s = ComputeWalkStep(0, kOne, 0x4000, false);
+	EXPECT_TRUE(s.passes);
+	EXPECT_EQ(0x4000, s.carry);
+	EXPECT_FALSE(ComputeWalkStep(kOne, kOne, 0, false).passes);
+	// [Doruk-Aksoy] At speed 2 a 1-tic frame lasts half a tic, passed by a carry of more and held by one of less.
+	s = ComputeWalkStep(kOne, kOne / 2, 0xC000, false);
+	EXPECT_TRUE(s.passes);
+	EXPECT_EQ(0x4000, s.carry);
+	EXPECT_FALSE(ComputeWalkStep(kOne, kOne / 2, 0x4000, false).passes);
+	// [Doruk-Aksoy] The most a tic can carry passes one half-tic frame and holds on the next.
+	s = ComputeWalkStep(0x8000, kOne, kMostCarry, false);
+	ASSERT_TRUE(s.passes);
+	s = ComputeWalkStep(0x8000, kOne, s.carry, false);
+	EXPECT_FALSE(s.passes);
+	// [Doruk-Aksoy] A forever frame and a random stay hold, the latter keeping the carry.
+	EXPECT_FALSE(ComputeWalkStep(-1, kOne, kMostCarry, false).passes);
+	s = ComputeWalkStep(0, kOne, 0x2000, true);
+	EXPECT_FALSE(s.passes);
+	EXPECT_EQ(0x2000, s.carry);
+}
+
 TEST(SubTic, EntryTicsBack)
 {
 	int tics[3];

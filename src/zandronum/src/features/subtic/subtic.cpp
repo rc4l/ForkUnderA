@@ -352,26 +352,84 @@ int ActorCarry(const AActor *actor)
 	return t != NULL ? t->carry : 0;
 }
 
+namespace {
+
+// [Doruk-Aksoy] The factor entering state gives, t's phase and run moved on to it.
+int32_t EnterFactor(ActorTiming &t, const ClassRuntime &rt, const FState *state)
+{
+	StartTracking(t, rt, state);
+	const ActorPhases context = { &rt, &t };
+	EnterLabel(t.phase, t.runLength, rt, state, ActorPhaseFactor, &context);
+	if (state->NoScale)
+		return kOne;
+	const int32_t factor = ActorPhaseFactor(&context, (Phase)t.phase);
+	if (factor >= kOne)
+		return factor;
+	return ComputeMinTicsFactor(factor, t.runLength, ComputeEffectiveMinTics(OwnMinTics(&t, (Phase)t.phase), kNoOwnMinTics, rt.minTics[t.phase]));
+}
+
+// [Doruk-Aksoy] Whether an actor's frames are scaled at all, its class's speeds or its own.
+bool Scaled(const ClassRuntime &rt, const ActorTiming *seen)
+{
+	return rt.anyFactor || (seen != NULL && seen->speeds != nullptr);
+}
+
+// [Doruk-Aksoy] A state's authored duration for actor, fast and slow included.
+int64_t AuthoredDuration(AActor *actor, const FState *state, int tics)
+{
+	return ComputeFastSlowDuration(tics, state->TicFrac, actor->isFast() && state->Fast, actor->isSlow() && state->Slow);
+}
+
+} // namespace
+
 FrameTics EnterActorFrame(AActor *actor, const FState *state, int rolledTics)
 {
 	const ClassRuntime &rt = RuntimeOf(actor->GetClass());
-	int32_t factor = kOne;
+	const int32_t factor = Scaled(rt, TimingOf(actor)) ? EnterFactor(TimingW(actor), rt, state) : kOne;
+	return ComputeFrameTics(AuthoredDuration(actor, state, rolledTics), factor, ActorCarry(actor));
+}
+
+int64_t ActorStateRaw(const AActor *actor, const FState *state)
+{
+	const int64_t raw = ComputeRawDuration(state->Tics, state->TicFrac);
+	const ClassRuntime &rt = RuntimeOf(actor->GetClass());
 	const ActorTiming *seen = TimingOf(actor);
-	if (rt.anyFactor || (seen != NULL && seen->speeds != nullptr))
+	if (!Scaled(rt, seen) || state->NoScale)
+		return raw;
+	ActorTiming t = { 0, PHASE_None, false, 0, seen != NULL ? seen->speeds : nullptr, seen != NULL ? seen->minTics : nullptr };
+	return ComputeScaledDuration(raw, EnterFactor(t, rt, state));
+}
+
+FrameWalk::FrameWalk(const AActor *a, Start start)
+	: actor(const_cast<AActor *>(a)), scaled(false), carry(0), phase(PHASE_None), tracked(false), runLength(0), speeds(nullptr), minTics(nullptr)
+{
+	const ActorTiming *seen = TimingOf(actor);
+	scaled = Scaled(RuntimeOf(actor->GetClass()), seen);
+	carry = (start == MostATic) ? kMostCarry : (start == FromCarry) ? ActorCarry(actor) : 0;
+	if (seen != NULL)
 	{
-		ActorTiming &t = TimingW(actor);
-		StartTracking(t, rt, state);
-		const ActorPhases context = { &rt, &t };
-		EnterLabel(t.phase, t.runLength, rt, state, ActorPhaseFactor, &context);
-		if (!state->NoScale)
-		{
-			factor = ActorPhaseFactor(&context, (Phase)t.phase);
-			if (factor < kOne)
-				factor = ComputeMinTicsFactor(factor, t.runLength, ComputeEffectiveMinTics(OwnMinTics(&t, (Phase)t.phase), kNoOwnMinTics, rt.minTics[t.phase]));
-		}
+		phase = seen->phase;
+		tracked = seen->tracked;
+		runLength = seen->runLength;
+		speeds = seen->speeds;
+		minTics = seen->minTics;
 	}
-	const int64_t duration = ComputeFastSlowDuration(rolledTics, state->TicFrac, actor->isFast() && state->Fast, actor->isSlow() && state->Slow);
-	return ComputeFrameTics(duration, factor, ActorCarry(actor));
+}
+
+bool FrameWalk::Passes(const FState *state, bool rangeHolds)
+{
+	int32_t factor = kOne;
+	if (scaled)
+	{
+		ActorTiming t = { carry, phase, tracked, runLength, speeds, minTics };
+		factor = EnterFactor(t, RuntimeOf(actor->GetClass()), state);
+		phase = t.phase;
+		tracked = t.tracked;
+		runLength = t.runLength;
+	}
+	const WalkStep step = ComputeWalkStep(AuthoredDuration(actor, state, state->Tics), factor, carry, rangeHolds && (state->TicRange != 0));
+	carry = step.carry;
+	return step.passes;
 }
 
 FrameTics EnterLayerFrame(const pspdef_t *psp, const FState *state, int rolledTics, int32_t factor)
@@ -401,6 +459,18 @@ int32_t LayerPhaseFactor(const void *context, Phase phase)
 	if (pawn != NULL && pawn->speeds != nullptr)
 		factor = ComputeMulFactor(factor, pawn->speeds[phase]);
 	return factor;
+}
+
+// [Doruk-Aksoy] A layer's factor in phase over a run of runLength, held to its minimum: the layer's own actor's, then the pawn's for a weapon's, then the owner class's.
+int32_t LayerRunFactor(const player_t *player, const AActor *owner, Phase phase, int32_t runLength)
+{
+	const LayerPhases context = { player, owner };
+	const int32_t factor = LayerPhaseFactor(&context, phase);
+	if (factor >= kOne)
+		return factor;
+	const int32_t pawnMin = player->mo != NULL && player->mo != owner ? OwnMinTics(TimingOf(player->mo), phase) : kNoOwnMinTics;
+	const int32_t minTics = ComputeEffectiveMinTics(OwnMinTics(TimingOf(owner), phase), pawnMin, RuntimeOf(owner->GetClass()).minTics[phase]);
+	return ComputeMinTicsFactor(factor, runLength, minTics);
 }
 
 } // namespace
@@ -435,14 +505,21 @@ int32_t LayerFactor(const player_t *player, const pspdef_t *psp, const FState *s
 	const AActor *owner = LayerOwner(player, psp);
 	if (owner == NULL)
 		return ComputeIsFiringPhase(phase) ? ComputeFactorFromSpeed(sv_fua_weaponanimspeed) : kOne;
+	return LayerRunFactor(player, owner, phase, psp->runLength);
+}
+
+int32_t LayerStateFactor(const player_t *player, int position, const FState *state)
+{
+	const pspdef_t *psp = player->psprites.Find(position);
+	const AActor *owner = (psp != NULL) ? LayerOwner(player, psp) : NULL;
+	if ((owner == NULL) || state->NoScale)
+		return kOne;
+	const ClassRuntime &rt = RuntimeOf(owner->GetClass());
+	const int i = ComputePrecedingEntry(EntriesOf(rt), rt.entries.Size(), (uintptr_t)state);
+	if (i < 0)
+		return kOne;
 	const LayerPhases context = { player, owner };
-	const int32_t factor = LayerPhaseFactor(&context, phase);
-	if (factor >= kOne)
-		return factor;
-	// [Doruk-Aksoy] The layer's own actor's minimum, then the pawn's for a weapon's, then the owner class's.
-	const int32_t pawnMin = player->mo != NULL && player->mo != owner ? OwnMinTics(TimingOf(player->mo), phase) : kNoOwnMinTics;
-	const int32_t minTics = ComputeEffectiveMinTics(OwnMinTics(TimingOf(owner), phase), pawnMin, RuntimeOf(owner->GetClass()).minTics[phase]);
-	return ComputeMinTicsFactor(factor, psp->runLength, minTics);
+	return LayerRunFactor(player, owner, ComputeDecidingPhase(rt.entries[i], LayerPhaseFactor, &context), rt.entries[i].runLength);
 }
 
 bool AddAnimSpeed(FActorInfo *info, const char *phaseName, double speed)

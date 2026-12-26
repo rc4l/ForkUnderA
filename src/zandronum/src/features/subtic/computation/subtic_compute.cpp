@@ -14,6 +14,14 @@ int64_t ComputeRawDuration(int wholeTics, int frac)
 	return (int64_t)wholeTics * kOne + frac;
 }
 
+int64_t ComputeScaledDuration(int64_t duration, int32_t factor)
+{
+	if (duration <= 0)
+		return duration;
+	const int64_t scaled = (duration * factor) >> 16;
+	return (scaled < kMinScaled) ? kMinScaled : scaled;
+}
+
 FrameTics ComputeFrameTics(int64_t duration, int32_t factor, int carry)
 {
 	FrameTics out = { 0, carry };
@@ -25,10 +33,7 @@ FrameTics ComputeFrameTics(int64_t duration, int32_t factor, int carry)
 	if (duration == 0)
 		return out;
 
-	int64_t scaled = (duration * factor) >> 16;
-	if (scaled < kMinScaled)
-		scaled = kMinScaled;
-
+	const int64_t scaled = ComputeScaledDuration(duration, factor);
 	const int64_t rem = scaled - carry;
 	if (rem <= 0)
 	{
@@ -138,6 +143,25 @@ AnimTarget ComputeAnimTarget(const int *args, int argCount, int idArg)
 	const int id = argCount > idArg ? args[idArg] : 0;
 	const bool hasWeapon = argCount > idArg + 1;
 	return AnimTarget{ id, hasWeapon, hasWeapon ? args[idArg + 1] : 0 };
+}
+
+int ComputeScaledStay(int tics, int ticFrac, int32_t factor)
+{
+	if ((factor == kOne) || (tics < 0))
+		return ComputeTimedStay(tics, ticFrac);
+	const int64_t scaled = ComputeScaledDuration(ComputeRawDuration(tics, ticFrac), factor);
+	return ComputeTimedStay((int)(scaled >> 16), (int)(scaled & 0xFFFF));
+}
+
+WalkStep ComputeWalkStep(int64_t duration, int32_t factor, int carry, bool ranged)
+{
+	WalkStep out = { false, carry };
+	if (ranged)
+		return out;
+	const FrameTics ft = ComputeFrameTics(duration, factor, carry);
+	out.passes = (ft.tics == 0);
+	out.carry = ft.carry;
+	return out;
 }
 
 void ComputeEntryTicsBack(const int64_t *durations, int count, int endTic, int *outTics)

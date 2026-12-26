@@ -30,6 +30,9 @@ struct FrameTics
 // [Doruk-Aksoy] A frame of duration (16.16 tics, negative for forever) under factor, entered carry into its time; a result of 0 tics passes it through.
 FrameTics ComputeFrameTics(int64_t duration, int32_t factor, int carry);
 
+// [Doruk-Aksoy] A 16.16 duration under factor, never shorter than kMinScaled; none and forever stay as they are.
+int64_t ComputeScaledDuration(int64_t duration, int32_t factor);
+
 // [Doruk-Aksoy] Whole tics and a fraction as one 16.16 duration, -1 staying negative.
 int64_t ComputeRawDuration(int wholeTics, int frac);
 
@@ -53,6 +56,19 @@ inline int ComputeShortestLap(int64_t lapRaw)
 {
 	return (int)(lapRaw >> 16);
 }
+
+// [Doruk-Aksoy] Whether one SetState passes a frame it enters carry into its time, and the carry it hands the next.
+struct WalkStep
+{
+	bool passes;
+	int carry;
+};
+
+// [Doruk-Aksoy] The largest carry an entry can have, which passes the most one tic can, for a walk whose carry is not known.
+const int kMostCarry = kOne - 1;
+
+// [Doruk-Aksoy] A walk's step over a frame of duration (16.16) under factor: it passes where its scaled time fits in carry; a random stay holds.
+WalkStep ComputeWalkStep(int64_t duration, int32_t factor, int carry, bool ranged);
 
 // [Doruk-Aksoy] The tics a chain's frames were entered on, back from endTic where the last one ended: each starts its 16.16 duration before the next (none for a held one) and is entered on the first tic at or past that.
 void ComputeEntryTicsBack(const int64_t *durations, int count, int endTic, int *outTics);
@@ -81,6 +97,9 @@ inline int ComputeTimedStay(int tics, int ticFrac)
 {
 	return ((tics == 0) && (ticFrac != 0)) ? 1 : tics;
 }
+
+// [Doruk-Aksoy] ComputeTimedStay of a frame's time under factor, as a frame scaled as SetState scales it.
+int ComputeScaledStay(int tics, int ticFrac, int32_t factor);
 
 // [Doruk-Aksoy] An authored duration: whole tics and a fraction, or refused.
 struct Duration
