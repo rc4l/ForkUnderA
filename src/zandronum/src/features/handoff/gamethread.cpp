@@ -9,6 +9,7 @@
 #include "mcp_bridge.h"   // [rc4l] MCP_Crash_NoteGameThread
 
 #include <atomic>
+#include <chrono>
 #include <exception>
 #include <condition_variable>
 #include <mutex>
@@ -85,6 +86,12 @@ bool GameThreadDone()
 void WaitForGameThread()
 {
 	g_asks.ServeUntil([] { return g_done.load(std::memory_order_acquire); });
+}
+
+bool WaitForGameThread(double ms)
+{
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds((long long)(ms * 1000));
+	return g_asks.ServeUntil([] { return g_done.load(std::memory_order_acquire); }, deadline);
 }
 
 bool TicInFlight()
