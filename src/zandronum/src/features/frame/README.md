@@ -71,8 +71,7 @@ screen itself):
   the aim swept in a circle every frame through the mouse's own path, for repeatable motion.
 - `fua_debug_framestall_us` (`framestall`, `computation/framestall_compute`): CPU time burned on every frame,
   to test what a slow frame does to the picture;
-  `fua_debug_playsim_us` burns it inside each tic's playsim, on whichever thread runs it, as a heavy fight's tic does, and
-  `fua_debug_playsim_workers_us` burns more there unless `LimitFrameWorkers` keeps the frame's pools smaller.
+  `fua_debug_playsim_us` burns it inside each tic's playsim, on whichever thread runs it, as a heavy fight's tic does.
 
 ## In-engine hooks
 

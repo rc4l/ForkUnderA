@@ -156,15 +156,6 @@ TEST(JobPool, ACallerThatMayBlockGetsTheWorkersItWants)
 	EXPECT_EQ(0, zx::jobs::ComputePoolWorkers(0, 5, true));
 }
 
-TEST(JobPool, ALimitLowersTheMachinesCountAndLeavesOneSetByHand)
-{
-	EXPECT_EQ(7, zx::jobs::ComputeFrameWorkers(-1, 7, -1));
-	EXPECT_EQ(1, zx::jobs::ComputeFrameWorkers(-1, 7, 1));
-	EXPECT_EQ(0, zx::jobs::ComputeFrameWorkers(-1, 0, 1));
-	EXPECT_EQ(4, zx::jobs::ComputeFrameWorkers(4, 7, 1));
-	EXPECT_EQ(0, zx::jobs::ComputeFrameWorkers(0, 7, 1));
-}
-
 TEST(JobPool, AutoWorkersTakeHalfTheMachineLessTheCallerUpToTheCap)
 {
 	EXPECT_EQ(0, ComputeAutoWorkers(1, 7, 1));

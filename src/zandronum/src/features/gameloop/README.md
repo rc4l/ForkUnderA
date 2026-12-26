@@ -29,19 +29,6 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
   a frame per owed tic or answering the player later and later. `handoff/backlog_tics` and
   `handoff/inline_catchup` count both; `fua_debug_playsim_us` makes every tic's playsim that slow
   (`fuactl scenarios ticoverload`). The inline schedule (`fua_gamethread 0`) still catches up in one frame, as stock does.
-- One worker while tics fall behind (`computation/oneworker_compute`, `zx::jobs::LimitFrameWorkers`): the frame's
-  workers slow the playsim beside them, enough on a Ryzen 7 2700 to run Chillax MAP13 with Complex Doom at 30 tics a
-  second where one worker held 35 (623 and 722 of 725 tics). Two windows of 35 clock tics in a row must each lose
-  tics to a playsim over its budget, so neither a hitch, long frames nor a game steadily a tic behind starts it. Then
-  a 160-tic trial swaps between one worker and all of them every four tics, and one worker stays only where its tics
-  took at most 0.92 of the time, start to start; a failed trial waits 10 s before the next, doubling up to 80 s.
-  Swapping matters: a fight's own swings passed a plain before-and-after in up to 32% of 80-tic stretches of Sunder
-  MAP11 with Complex Doom where nothing had changed, and the swaps in up to 1%. So does the length: 80 tics left those
-  swings a standard deviation of 0.04 in the result, 160 leave 0.02 to 0.03. The workers come back once the playsim has room
-  for their cost (`ComputeRoomForWorkers`), not when the game has caught up, and a switch back that fails soon doubles
-  the next wait. The game thread's own `TicPool` keeps its workers. `handoff/one_worker` counts the tics started
-  beside one worker, `fua_gamethread_report` prints them with the trials and the last one's result, and
-  `fua_gamethread_oneworker 0` turns it off (`fuactl scenarios oneworker`).
 - A tic about to finish at a frame's top (`ComputeTakeBackWaitMs`): the main thread takes a finished tic back only
   there, so one that just missed it waited out another frame, and a 20 ms playsim ran 25 tics a second at 50 fps and 30
   at 60. While the game is behind, the frame waits for a tic that should finish within half a frame, going by the tic

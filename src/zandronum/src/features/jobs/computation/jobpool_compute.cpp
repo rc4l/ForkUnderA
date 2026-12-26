@@ -206,12 +206,6 @@ int ComputeAutoWorkers(int hardwareThreads, int cap, int reserved)
 	return workers < cap ? workers : cap;
 }
 
-int ComputeFrameWorkers(int byHand, int automatic, int most)
-{
-	if (byHand >= 0) return byHand;
-	return most >= 0 && most < automatic ? most : automatic;
-}
-
 int ComputePoolWorkers(int want, int have, bool mayBlock)
 {
 	return mayBlock ? want : have;

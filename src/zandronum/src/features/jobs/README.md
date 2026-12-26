@@ -34,8 +34,6 @@ The engine's one pool of worker threads, for work a frame splits across cores.
   A pool can report to an observer of its own (`SetObserver`): this one times `jobs/tic_run` and `jobs/tic_wait` (a public build sets none),
   files the same counters by zone with a `tic` prefix (`ticjobwait/`, `ticjobstart/`, and so on), and names its
   workers "tic job N".
-  `LimitFrameWorkers` keeps `Pool()` and `BesidePool()` to fewer workers (`ComputeFrameWorkers`) unless
-  `fua_jobs_threads` sets a count by hand; `features/gameloop` keeps them to one while its tics fall behind.
   `BesidePool()` is a second pool for the main thread, as large as `Pool()`, for a job it opens with `Begin` and
   joins with `Finish` (`ParallelFor`'s two halves) while its own jobs run on `Pool()` meanwhile; it times
   `jobs/beside_run` and `jobs/beside_wait` and names its workers "beside job N". With no workers, `Finish`

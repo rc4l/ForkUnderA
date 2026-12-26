@@ -8,8 +8,6 @@
 #include "features/handoff/snapshot.h"
 #include "features/handoff/gamethread.h"
 #include "features/gameloop/computation/threadedtic_compute.h"
-#include "features/gameloop/computation/oneworker_compute.h"
-#include "features/jobs/jobs.h"   // [Doruk-Aksoy] LimitFrameWorkers
 #include "features/gamecopy/gamecopy.h"
 #include "features/gamecopy/seen.h"
 #include "features/telemetry/telemetry.h"
@@ -46,8 +44,6 @@
 CVAR(Bool, fua_gamethread, true, CVAR_ARCHIVE)
 // [Doruk-Aksoy] Experiment: a client's tics on the game thread too, as fua_gamethread runs single player's.
 CVAR(Bool, fua_client_gamethread, false, CVAR_FUA_DEV_MODE)
-// [Doruk-Aksoy] The frame's pools keep to one worker while the game thread's tics fall behind on their playsim, which every worker's memory traffic slows.
-CVAR(Bool, fua_gamethread_oneworker, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 // [Doruk-Aksoy] A frame's top waits for a tic about to finish while the game is behind (ComputeTakeBackWaitMs).
 CVAR(Bool, fua_gamethread_wait, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
@@ -89,8 +85,6 @@ int64_t g_drawnFromNs = 0;   // [Doruk-Aksoy] when the last frame beside a tic b
 int g_owed = 0;   // [Doruk-Aksoy] the tics due at its start that neither ran inline nor started, owed to its take-back
 DrainWindow g_drain;   // [Doruk-Aksoy] whether owed tics are caught up at once or held (ComputeDrainOwed)
 int g_threadedTics = 0, g_heldFrames = 0;   // [rc4l] for fua_gamethread_report
-OneWorker g_oneWorker;   // [Doruk-Aksoy] whether the frame's pools keep to one worker (ComputeOneWorker)
-int g_oneWorkerTics = 0, g_oneWorkerSpells = 0, g_oneWorkerTrials = 0;   // [Doruk-Aksoy] the tics started beside one worker, the times it switched on and the trials that decide it, for the report too
 std::atomic<int64_t> g_lastPlaysimNs(0);   // [rc4l] the last tic's playsim, whichever thread ran it, for the inline catch-up's budget
 
 void BeforeTic()
@@ -188,27 +182,6 @@ bool ThreadedWith(bool enabled)
 bool ThreadedNow()
 {
 	return ThreadedWith (ComputeGameThreadEnabled (fua_gamethread, zx::net::IsClient (), fua_client_gamethread));
-}
-
-// [Doruk-Aksoy] The frame's pools given back every worker, for a frame whose tics run inline.
-void WorkersForInline()
-{
-	ComputeOneWorkerInline (g_oneWorker);
-	zx::jobs::LimitFrameWorkers (-1);
-}
-
-// [Doruk-Aksoy] The frame's pools sized for the tic about to start on the game thread.
-void WorkersForStart()
-{
-	if (!fua_gamethread_oneworker) g_oneWorker = OneWorker ();
-	const bool was = g_oneWorker.on, tried = g_oneWorker.trying;
-	const TicStart start = { g_startedAt, gametic, g_lastPlaysimNs.load (std::memory_order_relaxed) / 1e6, zx::telemetry::NowNs () / 1e6 };
-	const bool one = fua_gamethread_oneworker && ComputeOneWorker (g_oneWorker, start);
-	ZX_COUNT ("handoff/one_worker", "tics", one ? 1 : 0);
-	if (one) g_oneWorkerTics++;
-	if (g_oneWorker.on && !was) g_oneWorkerSpells++;
-	if (g_oneWorker.trying && !tried) g_oneWorkerTrials++;
-	zx::jobs::LimitFrameWorkers (one ? 1 : -1);
 }
 
 // [rc4l] The tic in flight taken back: its second half and the handoff's work after it, the frame's blend counted from this tic boundary, where its copy starts showing.
@@ -317,7 +290,6 @@ bool GameThreadFrame()
 	g_owed = 0;
 	if (!ThreadedNow ())
 	{
-		WorkersForInline ();
 		if (tookBack) { zx::gamecopy::FillMap (); D_RunHandoffWork (); }
 		return false;
 	}
@@ -341,7 +313,6 @@ bool GameThreadFrame()
 		if (g_part.playsim && ThreadedNow ())
 		{
 			g_startedAt = I_GetTime (false);
-			WorkersForStart ();
 			g_startedNs = zx::telemetry::NowNs ();
 			g_owed = ComputeOwedAfterStart (due, inlineTics);
 			ZX_COUNT ("handoff/owed_tics", "tics", g_owed);
@@ -377,9 +348,7 @@ bool GameThreadFrame()
 bool ClientThreadedFrame(bool inGame)
 {
 	zx::gamecopy::SetClientTicsThreaded (fua_client_gamethread);
-	const bool threaded = ComputeClientThreadedFrame (fua_client_gamethread, inGame, TicInFlight ());
-	if (!threaded) WorkersForInline ();   // [Doruk-Aksoy] such a frame never reaches GameThreadFrame
-	return threaded;
+	return ComputeClientThreadedFrame (fua_client_gamethread, inGame, TicInFlight ());
 }
 
 void ClientPacketsAtFrameTop(bool inGame)
@@ -408,26 +377,6 @@ int HeldFrames()
 	return g_heldFrames;
 }
 
-int OneWorkerTics()
-{
-	return g_oneWorkerTics;
-}
-
-int OneWorkerSpells()
-{
-	return g_oneWorkerSpells;
-}
-
-int OneWorkerTrials()
-{
-	return g_oneWorkerTrials;
-}
-
-double OneWorkerShare()
-{
-	return g_oneWorker.share;
-}
-
 void FrameBegins()
 {
 	SetMainInHandoff (false);
@@ -443,6 +392,6 @@ void FrameEnds()
 // [rc4l] How many tics ran on the game thread and how many frames beside one held positions, since the start.
 DIAG_ONLY_CCMD(fua_gamethread_report)
 {
-	Printf ("game thread: %d tics on its own thread, %d frames held, %llu calls asked of the main thread, %d tics beside one worker in %d spells after %d trials, the last's tics taking %.2f of their time beside all\n", zx::gameloop::ThreadedTics (),
-		zx::gameloop::HeldFrames (), (unsigned long long)zx::handoff::AsksServed (), zx::gameloop::OneWorkerTics (), zx::gameloop::OneWorkerSpells (), zx::gameloop::OneWorkerTrials (), zx::gameloop::OneWorkerShare ());
+	Printf ("game thread: %d tics on its own thread, %d frames held, %llu calls asked of the main thread\n", zx::gameloop::ThreadedTics (),
+		zx::gameloop::HeldFrames (), (unsigned long long)zx::handoff::AsksServed ());
 }
