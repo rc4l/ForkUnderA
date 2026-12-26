@@ -2157,6 +2157,8 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 			pByteStream->ReadLong();
 			// [BB] Lump authentication string.
 			pByteStream->ReadString();
+			// [Kaori-Chani] The dictionary id the client writes between the two.
+			pByteStream->ReadLong();
 			// [rc4l] And the identity fields, so this drain still matches what a client sends.
 			for ( size_t i = 0; i < zx::kNonceBytes + zx::kKeyBytes; ++i )
 				pByteStream->ReadByte();
