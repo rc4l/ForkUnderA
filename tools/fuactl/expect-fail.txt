@@ -1,0 +1,8 @@
+# Failures a gate run knows of: `fuactl scenarios ... --expect-fail expect-fail.txt` (run from tools/fuactl).
+# Each line is a scenario and the start of one of its FAIL lines; drop an entry once the run names it as passing.
+
+# Sky viewpoints' sub-unit drifts reach level-3 clients in whole units, about 9 updates a second against UZDoom's 35, until the snapshot carries finer positions.
+netskyfar FAIL MAP01 snap3 player player 0: near x: changed on
+netskyfar FAIL MAP01 snap3 observer player 1: near x: changed on
+netskyfar FAIL MAP01 snap3-ping100 player player 0: near x: changed on
+netskyfar FAIL MAP01 snap3-ping100 observer player 1: near x: changed on

@@ -118,7 +118,8 @@ no Touch marked it (`fua_net_replication`; `fua_net_replication_misses 1` prints
   some scenarios fail (a mode not finished yet) lists them in a file for `--expect-fail FILE`, one
   `scenario FAIL ...` line each, the start of that scenario's FAIL line: a scenario failing only listed lines is not
   run again alone and does not fail the run, any other failing line still does, and an entry that no longer fails
-  is named for dropping. `--quick` keeps each netgame's first config per map (its plain LAN one),
+  is named for dropping. `tools/fuactl/expect-fail.txt` is the list gate runs use (`--expect-fail expect-fail.txt`
+  from tools/fuactl); add a known failure there with its reason, and drop it once it passes. `--quick` keeps each netgame's first config per map (its plain LAN one),
   for a small change's check before the full run before a PR. A set's first client boots beside its server;
   later ones wait for the one before, so each keeps its player number.
 

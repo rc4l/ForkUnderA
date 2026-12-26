@@ -58,3 +58,12 @@ test("expectfail: stale entries are those whose scenario ran and matched nothing
   assert.deepEqual(staleEntries(entries, new Set(["netsync"]), new Set([entries[0]])).map((e) => e.line), [3]);
   assert.deepEqual(staleEntries(entries, new Set(), new Set()), []);
 });
+
+test("expectfail: the repo's gate list parses and names only scenarios that exist", async () => {
+  const fs = await import("node:fs");
+  const url = await import("node:url");
+  const root = url.fileURLToPath(new URL("..", import.meta.url));
+  const entries = parseExpectFail(fs.readFileSync(`${root}expect-fail.txt`, "utf8"));
+  assert.ok(entries.length > 0);
+  for (const e of entries) assert.ok(fs.existsSync(`${root}scenarios/${e.scenario}.mjs`), `${e.scenario} (line ${e.line}) has no scenario`);
+});
