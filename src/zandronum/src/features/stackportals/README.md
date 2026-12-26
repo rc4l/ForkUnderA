@@ -3,7 +3,8 @@
 The stacked sectors' portals: a floor or ceiling that shows another sector through it, displaced by the
 anchor pair's offset (`FPortal`, `portals`), found once a level (`gl_InitPortals`), and the subsectors each
 portal's view covers (`gl_BuildPortalCoverage`). Moved unchanged from GL's `gl/data/gl_portaldata.cpp`; the
-backend's walks of the stacked views read it.
+backend's walks of the stacked views read it. The stacks come from `features/portals`' sector portal table (thing pairs and
+Sector_SetPortal anchors), each portal's offset its displacement.
 
 ## In-engine hooks
 

@@ -63,6 +63,7 @@
 #include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] NoteMapLoaded
 #include "features/sticky/sticky.h"	// [MGOOOOOO] AllLoaded
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the old buckets
+#include "features/portals/portals.h"
 
 // [rc4l] fixed_t has no dedicated FArchive overload, so `arc << <fixed_t>` binds to the QWORD
 // operator and writes 8 bytes now that fixed_t is 64-bit -- level snapshots serialize every
@@ -465,9 +466,17 @@ void P_SerializeWorld (FArchive &arc)
 			<< sec->SecActTarget
 			<< sec->sky
 			<< sec->MoreFlags
-			<< sec->Flags
-			<< sec->FloorSkyBox << sec->CeilingSkyBox
-			<< sec->ZoneNumber
+			<< sec->Flags;
+		// [Doruk-Aksoy] features/portals: each plane's portal slot, where an old save had its own skybox pointers.
+		if (SaveVersion >= kPortalTableSaveVersion)
+			arc << sec->Portals[sector_t::floor] << sec->Portals[sector_t::ceiling];
+		else
+		{
+			TObjPtr<ASkyViewpoint> floorBox, ceilingBox;
+			arc << floorBox << ceilingBox;
+			P_TakeLegacySkyboxes(sec, floorBox, ceilingBox);
+		}
+		arc << sec->ZoneNumber
 			<< sec->secretsector
 			<< sec->interpolations[0]
 			<< sec->interpolations[1]
@@ -644,6 +653,10 @@ void P_SerializeWorld (FArchive &arc)
 	// [Doruk-Aksoy] features/destructible: each health group's own health, from 4554 on.
 	if (SaveVersion >= 4554)
 		zx::destructible::SerializeGroups (arc);
+
+	// [Doruk-Aksoy] features/portals: the tables, from 4583 on; an older save keeps the map's, its sectors' skyboxes taken above.
+	if (SaveVersion >= kPortalTableSaveVersion)
+		P_SerializePortals (arc);
 
 	// [Doruk-Aksoy] A save or a hub return wrote the sides and their decals directly, so the render copy's next scan compares them all.
 	if (arc.IsLoading())

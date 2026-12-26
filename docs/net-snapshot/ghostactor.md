@@ -1198,7 +1198,8 @@ Lookups:
 - `TakeDefaultSkybox`: `SVC2_SETDEFAULTSKYBOX`'s body. It keeps the server's default skybox by net
   id until the map goes, and makes the legacy copy or mirror holding it the default, or the mirror
   as it enters (`ghost_CreateMirror`), which otherwise puts the default back around its spawn.
-- `TakeSectorSkybox`: `SVC2_FUASECTORSKYBOX`'s body. It sets the sector's no-skybox bits and keeps
+- `TakeSectorSkybox`: `SVC2_FUASECTORSKYBOX`'s body. A no-skybox bit puts that plane on the plain sky's
+  portal slot (`features/portals`, slot 1, which a stack keeps out), and it keeps
   each plane's viewpoint by net id until the map goes (`ComputeKeepSkyboxPlane`), pointing the
   plane at the legacy copy or mirror holding it now, or at the mirror as it enters
   (`ComputeSkyboxPlanesOf`); an id of 0 leaves the plane as it is.

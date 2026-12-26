@@ -162,6 +162,7 @@
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] LookScale
 #include "features/gameinfo-movespeed/computation/movespeed_compute.h"   // [Doruk-Aksoy] ComputeTierMove, ComputeTurboThreshold
 #include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] zx::keyinput::OfferEvent
+#include "features/portals/portals.h"
 
 static FRandom pr_dmspawn ("DMSpawn");
 static FRandom pr_pspawn ("PlayerSpawn");
@@ -4390,10 +4391,13 @@ void GAME_ResetMap( bool bRunEnterScripts )
 			pNewActor->STFlags |= STFL_LEVELSPAWNED;
 
 			// [BOF] If the default Skybox, then transfer to new the actor.
-			if (level.DefaultSkybox == pActor)
+			// [Doruk-Aksoy] features/portals: every slot showing it moves, the default's among them.
+			if (pActor->IsKindOf(RUNTIME_CLASS(ASkyViewpoint)))
 			{
-				level.DefaultSkybox = static_cast<ASkyViewpoint *>( pNewActor );
-				bDefaultSkyboxMoved = true;
+				ASkyViewpoint *const pOldBox = static_cast<ASkyViewpoint *>( pActor );
+				if (P_GetDefaultSkybox() == pOldBox)
+					bDefaultSkyboxMoved = true;
+				P_MoveSkybox( pOldBox, static_cast<ASkyViewpoint *>( pNewActor ) );
 			}
 
 			// [BOF] Restore UDMF Variables given on Map Spawn.

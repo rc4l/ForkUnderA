@@ -1,0 +1,66 @@
+# features/portals
+
+The level's portal tables, as UZDoom keeps them since uzdoom@082042818b: what each sector plane and portal
+line shows or leads to, held as data instead of in spawned actors.
+
+- `sectorPortals` (`FSectorPortal`): skyboxes, stacks, linked stacks and Eternity's plane and horizon portals.
+  A sector plane names one by index (`sector_t::Portals[2]`). Slot 0 is the default skybox and slot 1 the
+  plain sky. Those two replace `level.DefaultSkybox` and the `SECF_NO*SKYBOX` bits.
+- `linePortals` (`FLinePortal`): Line_SetPortal and Line_QuickPortal lines, named by `line_t::portalindex`.
+  `line_t::portaltransferred` holds the sector portal a Sector_SetPortal type 5 line copied to a wall.
+
+This is groundwork. The renderer still draws only skyboxes and the two kinds of stack (thing pairs and
+Sector_SetPortal anchors), now read from the table. Linked stacks, plane and horizon portals, and line portals
+are kept but neither drawn nor crossed. Every line portal is capped at visual
+(`kLinePortalTypeSupported`), so later steps raise the cap as they make each type work.
+
+The rules are in `computation/portals_compute`, numbered as UZDoom numbers them: which specials make what,
+UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world.portals` returns.
+
+## What changed against the actor model
+
+- A Sector_SetPortal stack no longer spawns two hidden `StackPoint` actors, so a map reset can't destroy them.
+- A stack takes its alpha from the anchor line's arg 4, as UZDoom does. Before, it took the reference line's.
+- A SkyPicker leaves a stack in place, as UZDoom's does, where before it overwrote it.
+- A destroyed skybox's sectors show the default again (as before), and its slot is reused by the next skybox,
+  so map resets don't grow the table. A map reset moves every slot showing a respawned skybox to the new
+  actor, not only the default.
+- Sector_SetPortal types 3 to 6 and Eternity's translated plane, horizon, two-way, linked and line-to-line
+  portals (`xlat/eternity.txt`) now make table entries. Two-way portals are drawn as plain stacks.
+- UDMF `portal_ceil_*` and `portal_floor_*` (`blocksound`, `disabled`, `nopass`, `norender`, `overlaytype`)
+  set plane flags. Ours start at 16, past `PLANEF_SPRINGPAD`, and only savegames carry them, as part of the
+  plane.
+- Savegames from 4583 store the slots and both tables. An older save's skybox pointers and no-skybox bits are
+  turned into slots on load (`P_TakeLegacySkyboxes`).
+- The level-3 skybox table on the wire is unchanged: `P_SkyboxPlaneOf` reads a plane's slot back as the
+  pointer and bit it replaced.
+
+## In-engine hooks
+
+- `p_setup.cpp`: `P_ClearPortals` in `P_FreeLevelData`, after the thinkers go and before the next level's
+  things spawn. `P_FinalizePortals` after `PO_Init`. Line_SetPortal's line id comes from its arg 1
+  (`P_SetLineID`).
+- `p_spec.cpp` `P_SpawnSpecials`: `P_SetupPortals` (the `*StackLookOnly` pairs), then
+  `P_SpawnSectorSetPortal` and `P_SpawnLinePortal` for each line.
+- `p_sectors.cpp`: `GetSkyBox`, `SetSkyBox`, `GetPortalType`, `SetPortal` and `SetSkyPortal` on the table.
+- `g_shared/a_skies.cpp`: the default skybox (`P_Get/SetDefaultSkybox`), `P_ForgetSkybox` on destroy,
+  SkyCamCompat through `P_CopyPortal`, SkyPicker through `SetSkyBox`, and the old save's `bAlways` and `Mate`
+  read and dropped.
+- `dobject.cpp` (pointer substitution) and `g_game.cpp` (map reset): `P_MoveSkybox`. `dobjgc.cpp`:
+  `P_MarkPortals`.
+- `p_saveg.cpp`, `g_level.cpp`: the slots, `P_SerializePortals`, `P_TakeLegacySkyboxes` and an old save's
+  default skybox.
+- `features/stackportals` `CollectPortalSectors`: the stacks from the table.
+- `features/gamecopy`, `sv_commands.cpp`, `features/net-snapshot/capture.cpp` and `ghostactor.cpp`,
+  `mcp_rpc.cpp` (`world.skybox`, `world.portals`): the default skybox and each plane's slot.
+- `p_udmf.cpp` `ParsePortalPlaneKey`: the UDMF keys.
+- `actionspecials.h`: Line_SetPortalTarget (107, does nothing yet), Line_SetPortal (156) and
+  Line_QuickPortal (301).
+
+## Tests
+
+- `computation/portals_compute_test.cpp`.
+- `tools/fuactl/scenarios/portaltable.mjs`: each portal form in one map, judged by `world.portals`, and a save
+  round trip.
+- The sky and stack scenarios on every renderer, and netskybox, netskyspin, netstackpoints and copykept at
+  level 3.

@@ -112,9 +112,9 @@ static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] SpecialResolveSource
 #include "features/udmf-keys/computation/udmfkeys_compute.h"	// [Doruk-Aksoy] ComputeWalkingCrossRefused
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] reversed gravity
+#include "features/portals/portals.h"	// [Doruk-Aksoy] P_SetupPortals, the portal specials
 
 static FRandom pr_playerinspecialsector ("PlayerInSpecialSector");
-void P_SetupPortals();
 
 
 IMPLEMENT_POINTY_CLASS (DScroller)
@@ -1215,184 +1215,7 @@ void DWallLightTransfer::DoTransfer (short lightlevel, int target, BYTE flags)
 	}
 }
 
-//-----------------------------------------------------------------------------
-//
-// Portals
-//
-//-----------------------------------------------------------------------------
-
-//---------------------------------------------------------------------------
-// Upper stacks go in the top sector. Lower stacks go in the bottom sector.
-
-static void SetupFloorPortal (AStackPoint *point)
-{
-	NActorIterator it (NAME_LowerStackLookOnly, point->tid);
-	sector_t *Sector = point->Sector;
-	Sector->SetSkyBox(sector_t::floor, static_cast<ASkyViewpoint*>(it.Next()));
-	if (Sector->FloorSkyBox != NULL && Sector->FloorSkyBox->bAlways)
-	{
-		Sector->FloorSkyBox->Mate = point;
-		if (Sector->GetAlpha(sector_t::floor) == OPAQUE)
-			Sector->SetAlpha(sector_t::floor, Scale (point->args[0], OPAQUE, 255));
-	}
-}
-
-static void SetupCeilingPortal (AStackPoint *point)
-{
-	NActorIterator it (NAME_UpperStackLookOnly, point->tid);
-	sector_t *Sector = point->Sector;
-	Sector->SetSkyBox(sector_t::ceiling, static_cast<ASkyViewpoint*>(it.Next()));
-	if (Sector->CeilingSkyBox != NULL && Sector->CeilingSkyBox->bAlways)
-	{
-		Sector->CeilingSkyBox->Mate = point;
-		if (Sector->GetAlpha(sector_t::ceiling) == OPAQUE)
-			Sector->SetAlpha(sector_t::ceiling, Scale (point->args[0], OPAQUE, 255));
-	}
-}
-
-static bool SpreadCeilingPortal(AStackPoint *pt, fixed_t alpha, sector_t *sector)
-{
-	bool fail = false;
-	sector->validcount = validcount;
-	for(int i=0; i<sector->linecount; i++)
-	{
-		line_t *line = sector->lines[i];
-		sector_t *backsector = sector == line->frontsector? line->backsector : line->frontsector;
-		if (line->backsector == line->frontsector) continue;
-		if (backsector == NULL) { fail = true; continue; }
-		if (backsector->validcount == validcount) continue;
-		if (backsector->CeilingSkyBox == pt) continue;
-
-		// Check if the backside would map to the same visplane
-		if (backsector->CeilingSkyBox != NULL) { fail = true; continue; }
-		if (backsector->ceilingplane != sector->ceilingplane) { fail = true; continue; }
-		if (backsector->lightlevel != sector->lightlevel) { fail = true; continue; }
-		if (backsector->GetTexture(sector_t::ceiling)		!= sector->GetTexture(sector_t::ceiling)) { fail = true; continue; }
-		if (backsector->GetXOffset(sector_t::ceiling)		!= sector->GetXOffset(sector_t::ceiling)) { fail = true; continue; }
-		if (backsector->GetYOffset(sector_t::ceiling)		!= sector->GetYOffset(sector_t::ceiling)) { fail = true; continue; }
-		if (backsector->GetXScale(sector_t::ceiling)		!= sector->GetXScale(sector_t::ceiling)) { fail = true; continue; }
-		if (backsector->GetYScale(sector_t::ceiling)		!= sector->GetYScale(sector_t::ceiling)) { fail = true; continue; }
-		if (backsector->GetAngle(sector_t::ceiling)		!= sector->GetAngle(sector_t::ceiling)) { fail = true; continue; }
-		if (SpreadCeilingPortal(pt, alpha, backsector)) { fail = true; continue; }
-	}
-	if (!fail) 
-	{
-		sector->SetSkyBox(sector_t::ceiling, pt);
-		sector->SetAlpha(sector_t::ceiling, alpha);
-	}
-	return fail;
-}
-
-void P_SetupPortals()
-{
-	TThinkerIterator<AStackPoint> it;
-	AStackPoint *pt;
-	TArray<AStackPoint *> points;
-
-	while ((pt = it.Next()))
-	{
-		FName nm = pt->GetClass()->TypeName;
-		if (nm == NAME_UpperStackLookOnly)
-		{
-			SetupFloorPortal(pt);
-		}
-		else if (nm == NAME_LowerStackLookOnly)
-		{
-			SetupCeilingPortal(pt);
-		}
-		pt->special1 = 0;
-		points.Push(pt);
-	}
-}
-
-inline void SetPortal(sector_t *sector, int plane, AStackPoint *portal, fixed_t alpha)
-{
-	// plane: 0=floor, 1=ceiling, 2=both
-	if (plane > 0)
-	{
-		if (sector->CeilingSkyBox == NULL || !sector->CeilingSkyBox->bAlways) 
-		{
-			sector->SetSkyBox(sector_t::ceiling, portal);
-			if (sector->GetAlpha(sector_t::ceiling) == OPAQUE)
-				sector->SetAlpha(sector_t::ceiling, alpha);
-		}
-	}
-	if (plane == 2 || plane == 0)
-	{
-		if (sector->FloorSkyBox == NULL || !sector->FloorSkyBox->bAlways) 
-		{
-			sector->SetSkyBox(sector_t::floor, portal);
-		}
-		if (sector->GetAlpha(sector_t::floor) == OPAQUE)
-			sector->SetAlpha(sector_t::floor, alpha);
-	}
-}
-
-void P_SpawnPortal(line_t *line, int sectortag, int plane, int alpha)
-{
-	for (int i=0;i<numlines;i++)
-	{
-		// We must look for the reference line with a linear search unless we want to waste the line ID for it
-		// which is not a good idea.
-		if (lines[i].special == Sector_SetPortal &&
-			lines[i].args[0] == sectortag &&
-			lines[i].args[1] == 0 &&
-			lines[i].args[2] == plane &&
-			lines[i].args[3] == 1)
-		{
-			fixed_t x1 = (line->v1->x + line->v2->x) >> 1;
-			fixed_t y1 = (line->v1->y + line->v2->y) >> 1;
-			fixed_t x2 = (lines[i].v1->x + lines[i].v2->x) >> 1;
-			fixed_t y2 = (lines[i].v1->y + lines[i].v2->y) >> 1;
-			fixed_t alpha = Scale (lines[i].args[4], OPAQUE, 255);
-
-			AStackPoint *anchor = Spawn<AStackPoint>(x1, y1, 0, NO_REPLACE);
-			AStackPoint *reference = Spawn<AStackPoint>(x2, y2, 0, NO_REPLACE);
-
-			reference->Mate = anchor;
-			anchor->Mate = reference;
-
-			// This is so that the renderer can distinguish these portals from
-			// the ones spawned with the '*StackLookOnly' things.
-			reference->flags |= MF_JUSTATTACKED;
-			anchor->flags |= MF_JUSTATTACKED;
-
-			int s;
-			FSectorTagIterator itr(sectortag);
-			while ((s = itr.Next()) >= 0)
-			{
-				SetPortal(&sectors[s], plane, reference, alpha);
-			}
-
-			for (int j=0;j<numlines;j++)
-			{
-				// Check if this portal needs to be copied to other sectors
-				// This must be done here to ensure that it gets done only after the portal is set up
-				if (lines[j].special == Sector_SetPortal &&
-					lines[j].args[1] == 1 &&
-					lines[j].args[2] == plane &&
-					lines[j].args[3] == sectortag)
-				{
-					if (lines[j].args[0] == 0)
-					{
-						SetPortal(lines[j].frontsector, plane, reference, alpha);
-					}
-					else
-					{
-						FSectorTagIterator itr(lines[j].args[0]);
-						while ((s = itr.Next()) >= 0)
-						{
-							SetPortal(&sectors[s], plane, reference, alpha);
-						}
-					}
-				}
-			}
-
-			return;
-		}
-	}
-}
-
+// [Doruk-Aksoy] Portals are set up by features/portals (P_SetupPortals, P_SpawnSectorSetPortal, P_SpawnLinePortal).
 
 //
 // P_SpawnSpecials
@@ -1700,14 +1523,18 @@ void P_SpawnSpecials (void)
 			//	- 0: normal (handled here)
 			//	- 1: copy (handled by the portal they copy)
 			//	- 2: EE-style skybox (handled by the camera object)
+			//	- 3: EE-style flat portal, 4: EE-style horizon portal, 5: copy portal to line, 6: linked portal ([Doruk-Aksoy] features/portals keeps them)
 			//	other values reserved for later use
 			// arg 2 = 0:floor, 1:ceiling, 2:both
 			// arg 3 = 0: anchor, 1: reference line
 			// arg 4 = for the anchor only: alpha
-			if (lines[i].args[1] == 0 && lines[i].args[3] == 0)
-			{
-				P_SpawnPortal(&lines[i], lines[i].args[0], lines[i].args[2], lines[i].args[4]);
-			}
+			P_SpawnSectorSetPortal(&lines[i]);
+			break;
+
+		// [Doruk-Aksoy] features/portals: line portals, kept as data until something draws or crosses them.
+		case Line_SetPortal:
+		case Line_QuickPortal:
+			P_SpawnLinePortal(&lines[i]);
 			break;
 
 		// [Doruk-Aksoy] uzdoom@196a4c0b3: repeatable lifts mark their sectors for MBF's stay-on-lift AI, which cannot see script-run lifts.

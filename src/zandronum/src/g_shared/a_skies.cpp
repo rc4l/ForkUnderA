@@ -39,12 +39,12 @@
 #include "farchive.h"
 // [BB] New #includes.
 #include "network.h"
+#include "version.h"
+#include "features/portals/portals.h"
 
 // arg0 = Visibility*4 for this skybox
 
-IMPLEMENT_POINTY_CLASS (ASkyViewpoint)
-	DECLARE_POINTER(Mate)
-END_POINTERS
+IMPLEMENT_CLASS (ASkyViewpoint)
 
 // If this actor has no TID, make it the default sky box
 void ASkyViewpoint::BeginPlay ()
@@ -53,36 +53,29 @@ void ASkyViewpoint::BeginPlay ()
 
 	// [BB] At this point, the client doesn't know the TID. The server
 	// will inform the client about the default skybox during a full update instead.
-	if (tid == 0 && level.DefaultSkybox == NULL && (NETWORK_InClientModeAndActorNotClientHandled( this ) == false) )
+	if (tid == 0 && P_GetDefaultSkybox() == NULL && (NETWORK_InClientModeAndActorNotClientHandled( this ) == false) )
 	{
-		level.DefaultSkybox = this;
+		P_SetDefaultSkybox(this);	// [Doruk-Aksoy] features/portals: slot 0
 	}
 }
 
 void ASkyViewpoint::Serialize (FArchive &arc)
 {
 	Super::Serialize (arc);
-	arc << bInSkybox << bAlways << Mate;
+	arc << bInSkybox;
+	// [Doruk-Aksoy] features/portals: a stack's pair lived here before its table did, so an old save's is read and dropped.
+	if (SaveVersion < kPortalTableSaveVersion)
+	{
+		bool bAlways;
+		TObjPtr<ASkyViewpoint> Mate;
+		arc << bAlways << Mate;
+	}
 }
 
 void ASkyViewpoint::Destroy ()
 {
-	// remove all sector references to ourselves.
-	for (int i = 0; i <numsectors; i++)
-	{
-		if (sectors[i].FloorSkyBox == this)
-		{
-			sectors[i].SetSkyBox(sector_t::floor, NULL);
-		}
-		if (sectors[i].CeilingSkyBox == this)
-		{
-			sectors[i].SetSkyBox(sector_t::ceiling, NULL);
-		}
-	}
-	if (level.DefaultSkybox == this)
-	{
-		level.DefaultSkybox = NULL;
-	}
+	// [Doruk-Aksoy] features/portals: the sectors showing it show the default again, and its slots are emptied.
+	P_ForgetSkybox(this);
 	Super::Destroy();
 }
 
@@ -120,25 +113,8 @@ void ASkyCamCompat::BeginPlay ()
 				// Then, change the alpha
 				alpha = refline->args[4];
 
-				// Finally, skyboxify all tagged sectors
-				// This involves changing their texture to the sky flat, because while
-				// EE works with any texture for its skybox portals, ZDoom doesn't.
-				FSectorTagIterator it(skybox_id);
-				int secnum;
-				while ((secnum = it.Next()) >= 0)
-				{
-					// plane: 0=floor, 1=ceiling, 2=both
-					if (refline->args[2] == 1 || refline->args[2] == 2)
-					{
-						sectors[secnum].SetSkyBox(sector_t::ceiling, this);
-						sectors[secnum].SetTexture(sector_t::ceiling, skyflatnum, false);
-					}
-					if (refline->args[2] == 0 || refline->args[2] == 2)
-					{
-						sectors[secnum].SetSkyBox(sector_t::floor, this);
-						sectors[secnum].SetTexture(sector_t::floor, skyflatnum, false);
-					}
-				}
+				// [Doruk-Aksoy] features/portals: every tagged sector and the copies of its tag, as upstream's SpawnSkybox; the copy turns each to the sky flat, since our renderer draws a skybox on no other.
+				P_CopyPortal(skybox_id, refline->args[2], P_GetSkyboxPortal(this), OPAQUE, true);
 			}
 		}
 	}
@@ -187,18 +163,11 @@ void ASkyPicker::PostBeginPlay ()
 	}
 	else
 	{
+		// [Doruk-Aksoy] features/portals: no viewpoint is the plain sky's slot, and a stack is left in place, as upstream.
 		if (0 == (args[1] & 2))
-		{
 			Sector->SetSkyBox(sector_t::ceiling, box);
-			if (box == NULL) Sector->MoreFlags |= SECF_NOCEILINGSKYBOX;	// sector should ignore the level's default skybox
-			Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
-		}
 		if (0 == (args[1] & 1))
-		{
 			Sector->SetSkyBox(sector_t::floor, box);
-			if (box == NULL) Sector->MoreFlags |= SECF_NOFLOORSKYBOX;	// sector should ignore the level's default skybox
-			Sector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
-		}
 	}
 	// [BB] The server may not destroy the SkyPicker, otherwise he can't
 	// inform the client about it during a full update.
@@ -217,8 +186,6 @@ void AStackPoint::BeginPlay ()
 {
 	// Skip SkyViewpoint's initialization
 	AActor::BeginPlay ();
-
-	bAlways = true;
 }
 
 //---------------------------------------------------------------------------

@@ -1592,6 +1592,8 @@ add_executable( zdoom WIN32
 	features/dynlights/cycler.cpp
 	features/materials/spriteframe.cpp
 	features/stackportals/stackportals.cpp
+	features/portals/portals.cpp
+	features/portals/computation/portals_compute.cpp
 	features/materials/computation/texcoord_compute.cpp
 	features/materials/computation/materiallayout_compute.cpp
 	features/hwrender/rendererrate.cpp

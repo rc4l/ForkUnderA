@@ -54,6 +54,7 @@
 #include "features/net-snapshot/computation/law_compute.h"
 #include "features/net-snapshot/computation/join_compute.h"
 #include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the table
+#include "features/portals/portals.h"	// [Doruk-Aksoy] P_SkyboxPlaneOf
 #include "g_shared/a_sharedglobal.h"	// [Kaori-Chani] ASkyViewpoint and AStackPoint
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/budget_compute.h"
@@ -7234,10 +7235,13 @@ static void snap_SendSectorSkyboxes(ULONG ulPlayerExtra, ServerCommandFlags flag
 	for (int i = 0; i < numsectors; ++i)
 	{
 		sector_t &sec = sectors[i];
-		const unsigned short ceiling = snap_SkyboxWireID(sec.CeilingSkyBox);
-		const unsigned short floor = snap_SkyboxWireID(sec.FloorSkyBox);
-		const bool noCeiling = (sec.MoreFlags & SECF_NOCEILINGSKYBOX) != 0;
-		const bool noFloor = (sec.MoreFlags & SECF_NOFLOORSKYBOX) != 0;
+		// [Doruk-Aksoy] features/portals: each plane's slot as the pointer and bit it replaced.
+		const SkyboxPlane ceilingPlane = P_SkyboxPlaneOf(&sec, sector_t::ceiling);
+		const SkyboxPlane floorPlane = P_SkyboxPlaneOf(&sec, sector_t::floor);
+		const unsigned short ceiling = snap_SkyboxWireID(ceilingPlane.own);
+		const unsigned short floor = snap_SkyboxWireID(floorPlane.own);
+		const bool noCeiling = ceilingPlane.plain;
+		const bool noFloor = floorPlane.plain;
 		if (ComputeSectorSkyboxSends(ceiling, floor, noCeiling, noFloor))
 			SERVERCOMMANDS_FuaSectorSkybox(&sec, ceiling, floor, noCeiling, noFloor,
 				ulPlayerExtra, flags);
