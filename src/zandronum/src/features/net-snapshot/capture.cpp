@@ -1262,6 +1262,53 @@ int zx::netsnapshot::MissileNeedsAim(const AActor* pSelf, const FState* pState)
 	return ComputeAimNeed(pFlags != NULL, aimMode, pPtr != NULL, ptr);
 }
 
+// [Doruk-Aksoy] Whether any frame a class owns or can reach passes, since a DEHACKED patch's frames are in no class's own list.
+bool zx::netsnapshot::AnyReachableState(const PClass* pType, const std::function<bool(const FState*)>& test)
+{
+	TArray<const FState*> work;
+	TArray<const FStateLabels*> labels;
+	for (const PClass* p = pType; (p != NULL) && (p != RUNTIME_CLASS(AActor)); p = p->ParentClass)
+	{
+		if (p->ActorInfo == NULL)
+			continue;
+		for (int s = 0; s < p->ActorInfo->NumOwnedStates; ++s)
+			work.Push(&p->ActorInfo->OwnedStates[s]);
+	}
+	if ((pType->ActorInfo != NULL) && (pType->ActorInfo->StateList != NULL))
+		labels.Push(pType->ActorInfo->StateList);
+	for (unsigned int l = 0; l < labels.Size(); ++l)
+	{
+		const FStateLabels* const pList = labels[l];
+		for (int k = 0; k < pList->NumLabels; ++k)
+		{
+			if (pList->Labels[k].State != NULL)
+				work.Push(pList->Labels[k].State);
+			if (pList->Labels[k].Children != NULL)
+				labels.Push(pList->Labels[k].Children);
+		}
+	}
+	FActorInfo* const pBase = RUNTIME_CLASS(AActor)->ActorInfo;
+	TMap<const FState*, bool> seen;
+	while (work.Size() > 0)
+	{
+		const FState* pState = NULL;
+		work.Pop(pState);
+		for (; pState != NULL; pState = pState->NextState)
+		{
+			if (pBase->OwnsState(pState) || (seen.CheckKey(pState) != NULL))
+				break;
+			seen[pState] = true;
+			if (test(pState))
+				return true;
+			FState* targets[SNAP_JUMP_TARGETS];
+			const int n = zx::netsnapshot::StateJumpTargets(pState, pType, targets, SNAP_JUMP_TARGETS);
+			for (int t = 0; t < n; ++t)
+				work.Push(targets[t]);
+		}
+	}
+	return false;
+}
+
 bool zx::netsnapshot::ClassSpawns(const PClass* pType)
 {
 	if (pType == NULL)
@@ -1274,14 +1321,7 @@ bool zx::netsnapshot::ClassSpawns(const PClass* pType)
 	}
 	if ((idx != 0) && (g_classSpawns[idx] != 0))
 		return g_classSpawns[idx] == 2;
-	bool bSpawns = false;
-	for (const PClass* p = pType; (p != NULL) && (p != RUNTIME_CLASS(AActor)) && (bSpawns == false); p = p->ParentClass)
-	{
-		if (p->ActorInfo == NULL)
-			continue;
-		for (int s = 0; (s < p->ActorInfo->NumOwnedStates) && (bSpawns == false); ++s)
-			bSpawns = IsSpawnerState(&p->ActorInfo->OwnedStates[s]);
-	}
+	const bool bSpawns = AnyReachableState(pType, [](const FState* pState) { return IsSpawnerState(pState); });
 	if (idx != 0)
 		g_classSpawns[idx] = bSpawns ? 2 : 1;
 	return bSpawns;
@@ -1304,15 +1344,7 @@ bool zx::netsnapshot::ClassMirrorRuns(const PClass* pType)
 	}
 	if ((idx != 0) && (g_classDraws[idx] != 0))
 		return g_classDraws[idx] == 2;
-	bool bDraws = false;
-	for (const PClass* p = pType; (p != NULL) && (p != RUNTIME_CLASS(AActor)) && (bDraws == false);
-		p = p->ParentClass)
-	{
-		if (p->ActorInfo == NULL)
-			continue;
-		for (int s = 0; (s < p->ActorInfo->NumOwnedStates) && (bDraws == false); ++s)
-			bDraws = snap_JumpDrawFrameFast(&p->ActorInfo->OwnedStates[s]);
-	}
+	const bool bDraws = AnyReachableState(pType, snap_JumpDrawFrameFast);
 	if (idx != 0)
 		g_classDraws[idx] = bDraws ? 2 : 1;
 	return bDraws;
@@ -1362,17 +1394,28 @@ static FxExpression* snap_CosConstParam(const FState* pState, int param)
 }
 
 // [Doruk-Aksoy] An action's DECORATE declaration, cached by function, NULL for one not declared on Actor.
+static TMap<uintptr_t, const PSymbolActionFunction*> g_actionDecls;
+
 static const PSymbolActionFunction* snap_ActionDecl(actionf_p func)
 {
-	static TMap<uintptr_t, const PSymbolActionFunction*> s_decls;
 	const uintptr_t key = reinterpret_cast<uintptr_t>(func);
-	const PSymbolActionFunction* const* pHit = s_decls.CheckKey(key);
+	const PSymbolActionFunction* const* pHit = g_actionDecls.CheckKey(key);
 	if (pHit != NULL)
 		return *pHit;
 	const char* const name = FindFunctionName(func);
 	const PSymbolActionFunction* const pDecl = (name != NULL) ? FindGlobalActionFunction(name) : NULL;
-	s_decls[key] = pDecl;
+	g_actionDecls[key] = pDecl;
 	return pDecl;
+}
+
+void zx::netsnapshot::ForgetClassData()
+{
+	g_actionDecls.Clear();
+	g_jdStates.Clear();
+	if (g_classSpawns != NULL)
+		memset(g_classSpawns, 0, SNAP_MAXID);
+	if (g_classDraws != NULL)
+		memset(g_classDraws, 0, SNAP_MAXID);
 }
 
 int zx::netsnapshot::StateJumpTargets(const FState* pState, const PClass* pType, FState** out, int maxOut)
@@ -1409,7 +1452,8 @@ int zx::netsnapshot::StateJumpTargets(const FState* pState, const PClass* pType,
 		FxMultiNameState* const pNamed = (pLabel != NULL) ? pLabel->AsMultiNameState() : NULL;
 		FState* const pTarget = (pNamed != NULL) ? pNamed->FindIn(pType)
 			: ((pLabel != NULL) && pLabel->isConstant()) ? pLabel->EvalExpression(NULL).GetState() : NULL;
-		if (pTarget != NULL)
+		// [Doruk-Aksoy] A_Chase's -1 stands for the monster's own attack states and is no frame.
+		if ((pTarget != NULL) && (pTarget != (FState*)(intptr_t)-1))
 			out[n++] = pTarget;
 	}
 	return n;

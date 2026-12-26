@@ -82,6 +82,10 @@ same actor flags and functions DECORATE uses, so a patch and a DECORATE mod can 
 <td><code>Dropped item</code></td>
 <td>The thing number dropped on death; <code>0</code> drops nothing.</td>
 </tr>
+<tr>
+<td><code>FUA Bits</code></td>
+<td>DECORATE flags by name, <a href="#any-decorate-flag-fua-bits">below</a>. FUA only.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="thing-flags-mbf21-bits">Thing flags (MBF21 Bits)</h3>
@@ -168,6 +172,21 @@ the same state.</p>
 </tr>
 </tbody>
 </table>
+<h3 id="any-decorate-flag-fua-bits">Any DECORATE flag (FUA Bits)</h3>
+<blockquote>
+<p><strong>FUA only.</strong> Other ports skip the line.</p>
+</blockquote>
+<pre><code>Thing 158 (Snowflake)
+FUA Bits = FUA_EFFECT -NOGRAVITY
+
+Thing 159 (Snow spawner)
+FUA Bits = CLIENTSIDEONLY</code></pre>
+<p>The names are added to what the thing's other lines set. Part them with spaces, <code>+</code>, <code>,</code> or
+<code>|</code>. A leading <code>-</code> clears a flag, and <code>Class.FLAG</code> names a flag of that class. They apply
+from left to right.</p>
+<p><a href="decorate/FUA_EFFECT.html"><code>FUA_EFFECT</code></a> sets everything the DECORATE combo sets, <code>NOGRAVITY</code>
+among it, so clear that again for debris that falls. A small patch loaded beside a WAD can mark its blood, gibs and
+snow this way, which keeps them off the network without changing the WAD.</p>
 <h3 id="weapon-fields">Weapon fields</h3>
 <table>
 <thead>
@@ -360,7 +379,7 @@ and the conformance patch that uses every MBF21 field and codepointer.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="boom-mapsets.html"><span>Previous</span>Boom and MBF mapsets</a><span></span></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/MBF21.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#dehacked">DeHackEd</a></li><li class="l3"><a href="#thing-fields">Thing fields</a></li><li class="l3"><a href="#thing-flags-mbf21-bits">Thing flags (MBF21 Bits)</a></li><li class="l3"><a href="#weapon-fields">Weapon fields</a></li><li class="l3"><a href="#frame-fields">Frame fields</a></li><li class="l3"><a href="#codepointers">Codepointers</a></li><li class="l3"><a href="#dehextra-and-dsdhacked">DEHEXTRA and DSDHacked</a></li><li class="l2"><a href="#decorate">DECORATE</a></li><li class="l3"><a href="#flags">Flags</a></li><li class="l3"><a href="#codepointers-1">Codepointers</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#dehacked">DeHackEd</a></li><li class="l3"><a href="#thing-fields">Thing fields</a></li><li class="l3"><a href="#thing-flags-mbf21-bits">Thing flags (MBF21 Bits)</a></li><li class="l3"><a href="#any-decorate-flag-fua-bits">Any DECORATE flag (FUA Bits)</a></li><li class="l3"><a href="#weapon-fields">Weapon fields</a></li><li class="l3"><a href="#frame-fields">Frame fields</a></li><li class="l3"><a href="#codepointers">Codepointers</a></li><li class="l3"><a href="#dehextra-and-dsdhacked">DEHEXTRA and DSDHacked</a></li><li class="l2"><a href="#decorate">DECORATE</a></li><li class="l3"><a href="#flags">Flags</a></li><li class="l3"><a href="#codepointers-1">Codepointers</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="assets/search.js"></script>
 <script src="assets/app.js"></script>

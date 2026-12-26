@@ -44,7 +44,7 @@ test("a listing gives its header's counts, each class's verdict and each row", (
   assert.deepEqual(got.verdicts, { ZxFxSpark: "effect", ZxFxAcs: "actor" });
   assert.deepEqual(got.judged, ["ZxFxSpark", "ZxFxAcs"]);
   assert.deepEqual(got.rows, [{ cls: "ZxFxSpark", kind: "record", x: 1019.5, y: 256, z: 0, frame: "BAL1C" }]);
-  assert.deepEqual(fx.parseEffects("Unknown command"), { listed: false, adopted: 0, verdicts: {}, judged: [], rows: [] });
+  assert.deepEqual(fx.parseEffects("Unknown command"), { listed: false, adopted: 0, live: {}, verdicts: {}, judged: [], rows: [] });
 });
 
 test("MAP01 passes a record at the wall in its Death frame on, and an actor off", () => {
@@ -79,6 +79,18 @@ test("a launch fails adopting none with fua_effects on, or any with it off", () 
   assert.deepEqual(fx.effectFaults("MAP01", fx.parseEffects(listing(rows.map((r) => r.replace("record", "actor")))), false), ["adopted 3 with fua_effects 0"]);
 });
 
+test("MAP19 wants a full pool with every steady effect in it and the burst's classes level, and an empty one with fua_effects 0", () => {
+  const pool = (steady, burst) => fx.parseEffects(["effects: 9 live, 9 peak, 9 adopted, 9 evicted, on", `  ZxFxSteady: effect, 3000 adopted, ${steady} live`,
+    ...burst.map((n, k) => `  ZxFxBurst${k}: effect, 3000 adopted, ${n} live`)].join("\n"));
+  const rest = fx.POOL_CAP - fx.STEADY, each = Math.floor(rest / fx.BURST_CLASSES);
+  const level = Array.from({ length: fx.BURST_CLASSES }, (_, k) => each + (k < rest % fx.BURST_CLASSES ? 1 : 0));
+  assert.ok(fx.STEADY + fx.BURST_CLASSES * fx.BURST_EACH > fx.POOL_CAP);
+  assert.deepEqual(fx.crowdFaults(pool(fx.STEADY, level), true), []);
+  assert.deepEqual(fx.crowdFaults(pool(0, level.map(() => 0)), false), []);
+  assert.deepEqual(fx.crowdFaults(pool(2340, [3000, ...level.slice(1)]), true), ["2340 steady effects are left, not 3000",
+    `the pool holds ${2340 + rest - level[0] + 3000}, not ${fx.POOL_CAP}`, `the burst's classes are left ${[3000, ...level.slice(1)].join(", ")}`]);
+});
+
 test("the two sides agree within NEAR, frames compared but for looping classes", () => {
   const on = [{ cls: "A", x: 100, y: 0, z: 0, frame: "BAL1C" }, { cls: "L", x: 0, y: 0, z: 0, frame: "BAL1A" }];
   const near = [{ cls: "A", x: 100 + fx.NEAR, y: 0, z: 0, frame: "BAL1C" }, { cls: "L", x: 0, y: 0, z: 0, frame: "BAL1B" }];
@@ -94,7 +106,7 @@ test("MAP09 places an effect on the effects' stream, MAP10 a refused one on the 
   assert.match(fx.DECORATE, /ZxFxLookDraws 20518[\s\S]*FRandom\[ZxFxLook\][\s\S]*ZxFxGameDraws 20519[\s\S]*A_Explode[\s\S]*FRandom\[ZxFxGame\]/);
   assert.deepEqual(fx.MAPS.MAP09.draws, { moved: [], held: ["ZxFxLook"] });
   assert.deepEqual(fx.MAPS.MAP10.draws, { moved: ["ZxFxGame"], held: [] });
-  assert.deepEqual(Object.keys(fx.MAPS).filter((m) => fx.MAPS[m].apart), ["MAP08", "MAP09"]);
+  assert.deepEqual(Object.keys(fx.MAPS).filter((m) => fx.MAPS[m].apart), ["MAP08", "MAP09", "MAP19"]);
   assert.ok(fx.MAPS.MAP06.refused.includes("ZxFxRefusedChild"));
   assert.deepEqual(Object.keys(fx.MAPS).filter((m) => fx.MAPS[m].reload), ["MAP06"]);
 });
@@ -183,4 +195,11 @@ test("effectspictures packs its effects, the bare room none, and every box names
   assert.deepEqual(things(pics.buildPk3(false)), [1]);
   const names = new Set(pics.SIDES.map((s) => s.name));
   for (const b of Object.values(pics.BOXES.MAP01)) for (const n of b.pair || []) assert.ok(names.has(n), n);
+});
+
+test("MAP20 spawns a replaced class both ways, an effect in a plain one's place and a plain actor in an effect's", () => {
+  assert.match(fx.DECORATE, /actor ZxFxNewBall : ZxFxOldBall replaces ZxFxOldBall\n\{\n\tFUA_EFFECT/);
+  assert.match(fx.DECORATE, /actor ZxFxNewSpark replaces ZxFxOldSpark\n\{\n\t\+NOINTERACTION\n/);
+  assert.deepEqual(fx.MAPS.MAP20.refused, ["ZxFxSpawnsUnreplaced"]);
+  assert.deepEqual(fx.MAPS.MAP20.stands, ["ZxFxNewSpark"]);
 });

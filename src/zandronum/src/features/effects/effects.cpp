@@ -33,10 +33,12 @@
 #include "features/decals/decals.h"
 #include "features/decorate-uzdoom/clientside.h"
 #include "features/effects/computation/acsscan_compute.h"
+#include "features/effects/computation/scrollcells_compute.h"
 #include "features/gamecopy/actors.h"
 #include "features/gamecopy/computation/serial_compute.h"
 #include "features/mbf21/dehflags.h"
 #include "features/net-session/netrole.h"
+#include "features/net-snapshot/capture.h"
 #include "features/relink-in-place/computation/relink_compute.h"
 #include "features/telemetry/telemetry.h"
 
@@ -93,7 +95,7 @@ namespace {
 // [Doruk-Aksoy] The stream effects draw from, a client stream so never saved, summed or sent.
 FCRandom pr_effects("FuaEffects");
 
-// [Doruk-Aksoy] Past this many records the oldest goes for each new one, as particles are recycled.
+// [Doruk-Aksoy] Past this many records one goes for each new one (Evict), as particles are recycled.
 const int kMaxEffects = 16384;
 
 // [Doruk-Aksoy] A class's verdict, its stand-in actor while a level runs, and the render record its effects start from.
@@ -112,8 +114,12 @@ struct EffectClass
 	zx::gamecopy::ActorRecord look;
 	bool lookTaken = false;
 	unsigned adopted = 0;
+	int live = 0;          // [Doruk-Aksoy] its live records
+	int usual = 0;         // [Doruk-Aksoy] how many it had when the pool was last half empty
+	size_t oldest = 0;     // [Doruk-Aksoy] none of them before this index
 	int material = 0;   // [Doruk-Aksoy] the actor material, one up, its actors start on this level
 	bool joins = false; // [Doruk-Aksoy] its actors join sector lists, so a carrying floor carries its records
+	bool followsPointers = false; // [Doruk-Aksoy] a state's action works on the actor a pointer picks
 	bool rides = false; // [Doruk-Aksoy] a moving sector moves its actors, so its records too
 	UserSpan user = {};  // [Doruk-Aksoy] its user variables' bytes in the object, which each record keeps in g_userBytes
 };
@@ -154,7 +160,6 @@ std::vector<Effect> g_pool;
 std::vector<uint8_t> g_userBytes;   // [Doruk-Aksoy] each record's user variables, its class's span at its userAt
 int g_live = 0;
 size_t g_riders = 0;          // [Doruk-Aksoy] live records whose class rides
-size_t g_oldest = 0;          // [Doruk-Aksoy] no live record before this index
 AActor *g_standIn = NULL;     // [Doruk-Aksoy] the stand-in running a record's action now
 size_t g_running = 0;         // [Doruk-Aksoy] and that record's index
 std::vector<AActor *> g_spawned;   // [Doruk-Aksoy] what that action spawned
@@ -202,6 +207,9 @@ void JudgeState(const FState &s, ClassFacts &facts, FString &detail, EffectClass
 		facts.refusedAction = true;
 		return;
 	}
+	const int pointerArg = ComputePointerArg(name);
+	FxExpression *pointer = pointerArg < 0 ? NULL : StateParams.Get(s.ParameterIndex - 1 + pointerArg);
+	if (pointer != NULL && (!pointer->isConstant() || pointer->EvalExpression(NULL).GetInt() != 0)) c.followsPointers = true;
 	for (const LoopArg &arg : ComputeSoundLoopArgs(name))
 	{
 		FxExpression *x = StateParams.Get(s.ParameterIndex - 1 + arg.index);
@@ -261,6 +269,8 @@ void JudgeState(const FState &s, ClassFacts &facts, FString &detail, EffectClass
 	}
 	FxExpression *x = StateParams.Get(s.ParameterIndex - 1);
 	const PClass *spawned = (x != NULL && x->isConstant()) ? x->EvalExpression(NULL).GetClass() : NULL;
+	// [Doruk-Aksoy] Every spawner spawns what replaces the class it names; a skill's own replacement is not looked up, since a class is judged once for all skills.
+	if (spawned != NULL && spawned->ActorInfo != NULL) spawned = spawned->ActorInfo->GetReplacement(false)->Class;
 	if (spawned == NULL || !(GetDefaultByType(spawned)->fua_flags & FUAF_EFFECT)) facts.spawnsActor = true;
 	else c.spawns.push_back(spawned);
 }
@@ -275,9 +285,9 @@ void Judge(EffectClass &c)
 		const FActorInfo *info = p->ActorInfo;
 		if (info == NULL) continue;
 		if (info->FuaLightAssociations != nullptr) facts.hasLights = true;
-		for (int i = 0; i < info->NumOwnedStates; i++) JudgeState(info->OwnedStates[i], facts, detail, c);
 		if (OwnsSpecialCall(p)) facts.callsSpecial = true;
 	}
+	zx::netsnapshot::AnyReachableState(c.type, [&](const FState *s) { JudgeState(*s, facts, detail, c); return false; });
 	facts.particleTrail = c.defaults->effects != 0;
 	facts.windThrust = !!(c.defaults->flags2 & MF2_WINDTHRUST);
 	facts.shootable = !!(c.defaults->flags & MF_SHOOTABLE);
@@ -424,10 +434,10 @@ void Store(const AActor *a, Effect &e)
 	if (u.size != 0) memcpy(&g_userBytes[e.userAt], reinterpret_cast<const uint8_t *>(a) + u.offset, u.size);
 }
 
-// [Doruk-Aksoy] Whether an effect actor stays one: a TID, a handle (a reference), a master or a tracer could still reach it, or it holds a material its class does not.
+// [Doruk-Aksoy] Whether an effect actor stays one: something names it (ComputeNamed), or it holds a material its class does not.
 bool Kept(AActor *a, const EffectClass &c)
 {
-	return a->tid != 0 || a->fua_handleSlot != 0 || a->master != NULL || a->tracer != NULL || ComputeOwnMaterial(a->fua_material, a->fua_materialSlot, c.material);
+	return ComputeNamed(a->tid != 0, a->fua_handleSlot != 0, a->master != NULL, a->tracer != NULL, c.followsPointers) || ComputeOwnMaterial(a->fua_material, a->fua_materialSlot, c.material);
 }
 
 bool CanAdopt(AActor *a)
@@ -438,24 +448,33 @@ bool CanAdopt(AActor *a)
 	return ComputeAdoptable(fua_effects, zx::net::IsServer(), c.eligible, Kept(a, c));
 }
 
+void Kill(size_t i)
+{
+	if (g_pool[i].dead) return;
+	g_pool[i].dead = true;
+	g_live--;
+	g_pool[i].cls->live--;
+	if (g_pool[i].cls->rides) g_riders--;
+}
+
+// [Doruk-Aksoy] Makes room for one record: the class that grew most since the pool was half empty loses its oldest, so a burst leaves what was there before it.
 void Evict()
 {
-	for (int n = ComputeEvictions(g_live, kMaxEffects); n > 0 && g_oldest < g_pool.size(); g_oldest++)
+	for (int n = ComputeEvictions(g_live, kMaxEffects); n > 0; n--)
 	{
-		if (g_pool[g_oldest].dead) continue;
-		g_pool[g_oldest].dead = true;
-		g_live--;
-		if (g_pool[g_oldest].cls->rides) g_riders--;
+		EffectClass &c = g_classes[ComputeMostLive(g_classes.size(), [](size_t i) { return g_classes[i].live - g_classes[i].usual; })];
+		c.oldest = ComputeNextMatch(c.oldest, g_pool.size(), [&c](size_t i) { return !g_pool[i].dead && g_pool[i].cls == &c; });
+		if (c.oldest == g_pool.size()) return;
+		Kill(c.oldest);
 		g_evicted++;
-		n--;
 	}
 }
 
 // [Doruk-Aksoy] The actor's record joins the pool's end, and the actor goes.
 void Adopt(AActor *a)
 {
-	Evict();
 	EffectClass &c = ClassOf(a->GetClass());
+	Evict();
 	// [Doruk-Aksoy] Its stand-in made here on the game thread, never in the render copy's fill.
 	StandInFor(c);
 	Effect e;
@@ -477,19 +496,12 @@ void Adopt(AActor *a)
 	e.dead = false;
 	g_pool.push_back(e);
 	g_live++;
+	c.live++;
 	if (c.rides) g_riders++;
 	if (g_live > g_peak) g_peak = g_live;
 	c.adopted++;
 	g_adopted++;
 	a->Destroy();
-}
-
-void Kill(size_t i)
-{
-	if (g_pool[i].dead) return;
-	g_pool[i].dead = true;
-	g_live--;
-	if (g_pool[i].cls->rides) g_riders--;
 }
 
 // [Doruk-Aksoy] What an action run on a stand-in spawned loses its pointers to the stand-in, and in the pool's tic an effect of it becomes a record at once, as a fresh thinker ticks in the tic that made it.
@@ -680,13 +692,40 @@ void AddTouch(const Effect &e, const sector_t *s)
 	g_touched.push_back(t);
 }
 
+ScrollCells g_scrollCells;             // [Doruk-Aksoy] where the sectors of g_scrolling lie
+std::vector<int> g_scrolling;          // [Doruk-Aksoy] the sectors whose floor scrolls this tic
+std::vector<int> g_scrollingNow;
+
+// [Doruk-Aksoy] This tic's scrolling floors, marked again only when others scroll than last tic.
+void MarkScrolling()
+{
+	g_scrollingNow.clear();
+	if (level.Scrolls != NULL)
+		for (int i = 0; i < numsectors; i++)
+			if (level.Scrolls[i].ScrollX != 0 || level.Scrolls[i].ScrollY != 0) g_scrollingNow.push_back(i);
+	if (g_scrollingNow == g_scrolling) return;
+	g_scrolling.swap(g_scrollingNow);
+	const int64_t block = int64_t(MAPBLOCKUNITS) << 16;
+	g_scrollCells.Reset(ScrollBox{ bmaporgx.Raw(), bmaporgy.Raw(), bmaporgx.Raw() + block * bmapwidth, bmaporgy.Raw() + block * bmapheight });
+	for (int i : g_scrolling)
+		for (int k = 0; k < sectors[i].linecount; k++)
+		{
+			const fixed_t *box = sectors[i].lines[k]->bbox;
+			g_scrollCells.Mark(ScrollBox{ box[BOXLEFT].Raw(), box[BOXBOTTOM].Raw(), box[BOXRIGHT].Raw(), box[BOXTOP].Raw() });
+		}
+}
+
 // [Doruk-Aksoy] AActor::Tick's carry for record e, over the sectors P_CreateSecNodeList would link its actor into.
 Scroll CarriedScroll(const Effect &e, bool strict)
 {
 	if (level.Scrolls == NULL || !e.cls->joins || (e.flags & (MF_NOCLIP | MF_NOSECTOR))) return Scroll{ 0, 0 };
+	if (g_scrolling.empty()) return Scroll{ 0, 0 };
+	const fixed_t radius = e.cls->defaults->radius;
+	const FSectorScrollValues &own = level.Scrolls[e.Sector - sectors];
+	if (own.ScrollX == 0 && own.ScrollY == 0
+		&& !g_scrollCells.ComputeNear(ScrollBox{ (e.x - radius).Raw(), (e.y - radius).Raw(), (e.x + radius).Raw(), (e.y + radius).Raw() })) return Scroll{ 0, 0 };
 	g_touchedSectors.clear();
 	g_touched.clear();
-	const fixed_t radius = e.cls->defaults->radius;
 	if (ComputeLinesCanStraddle(radius.Raw()))
 	{
 		FBoundingBox box(e.x, e.y, radius);
@@ -993,7 +1032,7 @@ void Compact()
 	}
 	g_pool.resize(kept);
 	g_userBytes.swap(user);
-	g_oldest = 0;
+	for (EffectClass &c : g_classes) c.oldest = 0;
 }
 
 } // namespace
@@ -1031,6 +1070,7 @@ void Tick()
 	const RunScope scope(true);
 	g_ticking = true;
 	const bool frozen = (level.flags2 & LEVEL2_FROZEN) != 0;
+	MarkScrolling();
 	std::vector<QueuedScript> due;
 	due.swap(g_scripts);
 	// [Doruk-Aksoy] By index, since a record an action spawns joins the end and ticks this same pass.
@@ -1048,7 +1088,9 @@ void Tick()
 		if (!g_pool[q.record].dead) Run(q.record, [&q](AActor *a) { P_StartScript(a, NULL, q.script, NULL, q.args, q.argcount, q.flags | ACS_WANTRESULT); });
 	tickNew();
 	g_ticking = false;
-	Compact();
+	if (ComputeCompactDue(g_pool.size(), size_t(g_live))) Compact();
+	if (ComputeHalfEmpty(g_live, kMaxEffects))
+		for (EffectClass &c : g_classes) c.usual = c.live;
 	ZX_COUNT("sim/fxpool_live", "records", g_live);
 }
 
@@ -1062,12 +1104,15 @@ void Drop()
 	g_scripts.clear();
 	g_live = 0;
 	g_riders = 0;
-	g_oldest = 0;
+	g_scrolling.clear();
 	g_spawned.clear();
 	g_standIn = NULL;
 	for (EffectClass &c : g_classes)
 	{
 		c.lookTaken = false;
+		c.live = 0;
+		c.usual = 0;
+		c.oldest = 0;
 		if (c.standIn == NULL) continue;
 		AActor *standIn = c.standIn;
 		c.standIn = NULL;
@@ -1216,7 +1261,7 @@ DIAG_ONLY_CCMD(fua_dev_effects)
 	JudgeLevelOnce();
 	Printf("effects: %d live, %d peak, %u adopted, %u evicted, %s\n", g_live, g_peak, g_adopted, g_evicted, fua_effects ? "on" : "off");
 	for (const EffectClass &c : g_classes)
-		Printf("  %s: %s, %u adopted\n", c.type->TypeName.GetChars(), c.eligible ? "effect" : "actor", c.adopted);
+		Printf("  %s: %s, %u adopted, %d live\n", c.type->TypeName.GetChars(), c.eligible ? "effect" : "actor", c.adopted, c.live);
 	if (argv.argc() < 2 || stricmp(argv[1], "list") != 0) return;
 	for (const Effect &e : g_pool)
 		if (!e.dead) PrintRow(e.cls->type, "record", e.x, e.y, e.z, e.sprite, e.frame);

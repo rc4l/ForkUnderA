@@ -204,6 +204,7 @@
 #include "computation/cvarinfo_compute.h" // [Doruk-Aksoy] CVARINFO's attribute words
 #include "features/id24-sbardef/sbardef.h" // [Doruk-Aksoy] SBARDEF read beside SBARINFO
 #include "features/effects/effects.h" // [Doruk-Aksoy] zx::effects::Forget
+#include "features/net-snapshot/capture.h" // [Doruk-Aksoy] zx::netsnapshot::ForgetClassData
 #include "features/acs-keyinput/keyinput.h" // [Doruk-Aksoy] zx::keyinput::NoteGameHasKeys
 #include "features/defcvars/defcvars.h" // [Doruk-Aksoy] D_GrabCVarDefaults
 EXTERN_CVAR(Bool, hud_althud)
@@ -4011,6 +4012,7 @@ void D_DoomMain (void)
 
 			GC::FullGC();					// perform one final garbage collection before deleting the class data
 			zx::effects::Forget();			// [Doruk-Aksoy] FUA_EFFECT's verdicts, whose classes ClearRuntimeData frees
+			zx::netsnapshot::ForgetClassData();	// [Doruk-Aksoy] the snapshot code's verdicts by class and frame, freed with them
 			DEH_ClearDsdTables();			// [Doruk-Aksoy] DSDHacked's classes and frames, which the next line frees
 			PClass::ClearRuntimeData();		// clear all runtime generated class data
 			restart++;
