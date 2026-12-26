@@ -39,6 +39,7 @@ static SnapPastPlace dt_Place(double x, double y = 0.0, double z = 0.0, bool bLa
 	p.ahead[0] = p.x;
 	p.ahead[1] = p.y;
 	p.ahead[2] = p.z;
+	p.bHangs = false;
 	return p;
 }
 
@@ -159,6 +160,31 @@ TEST(SnapDrawnTic, OnlyATeleportIsDrawnWhereItLands)
 
 // [Kaori-Chani] The slide and the rewind go by one rule, so a shot at a player at 40 units a tic is
 // traced to where each frame of the slide drew them.
+// [Kaori-Chani] One who hangs has their heights the other way up, so none is taken between the two.
+TEST(SnapDrawnTic, OneWhoTurnsOverIsDrawnThereAtOnce)
+{
+	SnapPast p = dt_Run(100, 104, 8.0);
+	EXPECT_FALSE(ComputePastHangs(p));
+	SnapPastPlace hung = dt_Place(40.0, 0.0, -256.0);
+	hung.bHangs = true;
+	hung.ahead[0] = dt_U(48.0);
+	ComputePastNote(p, 105, hung);
+	EXPECT_TRUE(ComputePastHangs(p));
+	EXPECT_TRUE(ComputePastLanded(p, 105));
+	SnapPastPlace at;
+	ASSERT_TRUE(ComputePastAt(p, 104 * SNAP_DRAWN_STEPS + 4, at));
+	EXPECT_EQ(at.z, hung.z);
+	EXPECT_EQ(at.ahead[0], hung.x) << "and no further on";
+	hung.x = dt_U(48.0);
+	ComputePastNote(p, 106, hung);
+	EXPECT_FALSE(ComputePastLanded(p, 106));
+	ComputePastNote(p, 107, dt_Place(56.0));
+	EXPECT_TRUE(ComputePastLanded(p, 107));
+	EXPECT_FALSE(ComputePastHangs(p));
+	ComputePastReset(p);
+	EXPECT_FALSE(ComputePastHangs(p));
+}
+
 TEST(SnapDrawnTic, AFastPlayerIsRewoundToWhereTheirSlideDrewThem)
 {
 	const SnapPast p = dt_Run(100, 110, 40.0);

@@ -31,6 +31,10 @@ struct SnapLeadTold;
 void FindBoxPlanes(AActor * pActor, fixed_t x, fixed_t y, fixed_t z, fixed_t inset,
 	int64_t & floorZ, int64_t & ceilZ, const secplane_t *& pFloor, const secplane_t *& pCeil);
 
+// [Kaori-Chani] How tall a player's record has them where reversed gravity hangs them from a
+// ceiling, SnapLeadTold's `hang`, and 0 for any other.
+fixed_t LeadHang(const APlayerPawn * pBody, WORD misc);
+
 // [Kaori-Chani] A player's places a tic and two on from their record, by `pBody`'s size, which is
 // left as it was; without one, or for one who goes through walls, with nothing in the way.
 SnapLeadPlace LeadPlayer(SnapLeadStill & still, APlayerPawn * pBody, const SnapLeadTold & told);

@@ -6,7 +6,7 @@ import { buildNetSyncWad, serverChanged, AFTER as SYNC_AFTER, CONFIGS as SYNC_CO
 import { buildUnlaggedHitWad, shotOffsets, judgeUnlagged, strafeAt, threadedTics, machineFaults,
   drawnLine, scriptsFor, OFFSET_BAR, ROOM, SHOOTER_X, TARGET_X, SECOND_X, STEP, STEPS, EVERY,
   TARGET, SECOND, JITTER_MS, STRAFE_AIMS, HOP, HOP_EVERY, LINE_Y, judgeBody, sidesAt, spyPresses,
-  watchFaults, fastFaults, gapFaults, FAST, LEG,
+  watchFaults, fastFaults, gapFaults, hungFaults, CEILING, HEIGHT, FAST, LEG,
   TURNS, WALL_FROM, WALL_RUNS, wallFaults, CONFIGS as HIT_CONFIGS }
   from "../scenarios/unlaggedhit.mjs";
 import { buildNetBroadcastWad, judgeBroadcast } from "../scenarios/netbroadcast.mjs";
@@ -40,10 +40,10 @@ test("the netgame scenarios' maps build with the scripts that change them", () =
     ["snap3fast", 3, false], ["snap3fastthreaded", 3, true], ["legacywall", 0, false],
     ["snap3wall", 3, false], ["legacyturns", 0, false], ["snap3turns", 3, false],
     ["legacyturnsjitter", 0, false], ["snap3turnsjitter", 3, false],
-    ["snap3turnsjitterthreaded", 3, true]]);
+    ["legacyhung", 0, false], ["snap3hung", 3, false], ["snap3turnsjitterthreaded", 3, true]]);
   assert.deepEqual(HIT_CONFIGS.filter((c) => c.reported).map((c) => c.name),
     ["legacyjitter", "legacystrafe60", "legacywatching", "legacyfast", "legacywall",
-      "legacyturns", "legacyturnsjitter"]);
+      "legacyturns", "legacyturnsjitter", "legacyhung"]);
   assert.ok(HIT_CONFIGS.every((c) => !!c.gaps === c.name.includes("turnsjitter")
     && (!c.gaps || (c.turns && c.jitter))));
   assert.ok(HIT_CONFIGS.every((c) => !!c.watches === c.name.includes("watching")
@@ -175,6 +175,10 @@ test("unlaggedhit reads the shooter's lines, and holds each machine to its confi
     assert.match(gapFaults({ who: TARGET, drawn })[0],
       /at the target was on a tic drawn ahead, so/);
   }
+  const hungAt = (...zs) => [{ players: zs.map((pz, i) => ({ p: i + 1, pz })) }];
+  assert.deepEqual(hungFaults(hungAt(CEILING - HEIGHT, CEILING - HEIGHT, 0), [1, 2]), []);
+  assert.match(hungFaults(hungAt(CEILING - HEIGHT, 0), [1, 2])[0], /off the ceiling on 1 of 2 /);
+  assert.match(hungFaults([], [1, 2])[0], /on 0 of 0 reads, so the shots tested nothing/);
   assert.equal(threadedTics("game thread: 41 tics on its own thread, 0 frames held"), 41);
   assert.equal(threadedTics("unknown command"), null);
   assert.deepEqual(machineFaults({}, 0, 0), []);

@@ -27,7 +27,7 @@ static const int SNAP_LEAD_STILL = 2;
 static const int SNAP_LEAD_STEPS = 128;
 
 // [Kaori-Chani] A player's record as the wire rounds it, and the height it is drawn at, a standing
-// player's being their floor's.
+// player's being their floor's, turned over (ComputeStandTurn) for one who hangs, `hang` tall.
 struct SnapLeadTold
 {
 	int		tic;
@@ -35,13 +35,16 @@ struct SnapLeadTold
 	fixed_t	z;
 	fixed_t	vel[3];
 	WORD	misc;
+	fixed_t	hang;
 };
 
 // [Kaori-Chani] The guess from the record of `tic`: whether it moved them, and whether they stand
-// on the floor there, which a box `inset` less in radius finds; and the same two tics on.
+// on the floor there, which a box `inset` less in radius finds; and the same two tics on. Heights
+// are the record's `z`'s, turned over where `hang` is.
 struct SnapLeadPlace
 {
 	int		tic;
+	fixed_t	hang;
 	fixed_t	at[3];
 	bool	bMoved;
 	bool	bStands;
@@ -101,6 +104,10 @@ void ComputeLeadAhead(const SnapLeadStill& s, const SnapLeadTold& told, SnapLead
 // its steps, and a quarter of it dead.
 fixed_t ComputeLeadHeight(fixed_t full, WORD misc);
 
+// [Kaori-Chani] The halves of a unit that height is off by at most, half of one of a crouch's steps
+// and nothing standing full, which moves the top of one who hangs `hang` tall.
+double ComputeLeadLoose(fixed_t hang, WORD misc);
+
 // [Kaori-Chani] The steps a way is checked in, and the place along an axis `done` of them on.
 int ComputeLeadSteps(const fixed_t vel[3]);
 fixed_t ComputeLeadAlong(fixed_t from, fixed_t vel, int done, int steps);
@@ -110,8 +117,8 @@ fixed_t ComputeLeadAlong(fixed_t from, fixed_t vel, int done, int steps);
 bool ComputeLeadPasses(fixed_t top, fixed_t bottom, fixed_t height, fixed_t maxStep,
 	bool bReversed, fixed_t& z);
 
-// [Kaori-Chani] The floor and ceiling at a guess, the body's height, and whether that floor is the
-// slope the record stood on.
+// [Kaori-Chani] The floor and ceiling at a guess, each the other turned over for one who hangs, the
+// body's height, and whether that floor is the slope the record stood on.
 struct SnapLeadGround
 {
 	fixed_t	floorZ, ceilingZ;

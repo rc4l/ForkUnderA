@@ -203,6 +203,45 @@ TEST(SnapLead, AnOpeningIsStoodUnderSteppedUpToAndReversedTheOtherWayUp)
 	EXPECT_DOUBLE_EQ(72.0, z);
 }
 
+TEST(SnapLead, ACrouchsStepIsLooseByHalfOfOne)
+{
+	const auto misc = [](int step) { return (WORD)(step << SNAPMISC_CROUCH_SHIFT); };
+	EXPECT_DOUBLE_EQ(0.0, ComputeLeadLoose(ld_U(56.0), 0)) << "standing full";
+	EXPECT_DOUBLE_EQ(0.0, ComputeLeadLoose(0, misc(3))) << "not hanging";
+	EXPECT_DOUBLE_EQ(0.0, ComputeLeadLoose(ld_U(14.0), misc(3) | SNAPMISC_CORPSE));
+	// [Kaori-Chani] A step is a thirtieth of the height, and it is given in halves of a unit.
+	for (int step = 1; step <= 15; ++step)
+	{
+		const fixed_t hang = ComputeLeadHeight(ld_U(60.0), misc(step));
+		EXPECT_NEAR(2.0, ComputeLeadLoose(hang, misc(step)), 0.001) << step;
+	}
+}
+
+// [Kaori-Chani] Their ceiling 200 up is their floor at -200, and falling up to it is down.
+TEST(SnapLead, OneWhoHangsIsGuessedByTheirCeiling)
+{
+	SnapLeadTold t = ld_Told(1, 0.0, 0.0, 8.0, 0.0, 5.0);
+	t.hang = ld_U(56.0);
+	t.z = ld_U(-190.0);
+	EXPECT_EQ(t.hang, ComputeLeadStays(t).hang);
+	SnapLeadPlace out = ComputeLeadFree(t);
+	EXPECT_DOUBLE_EQ(-195.0, ld_D(out.at[2]));
+	EXPECT_EQ(t.hang, out.hang);
+	const SnapLeadGround g = { ld_U(-200.0), ld_U(0.0), ld_U(56.0), false };
+	ComputeLeadLands(t, t.z, g, out);
+	EXPECT_DOUBLE_EQ(-195.0, ld_D(out.at[2]));
+	EXPECT_FALSE(out.bStands);
+	ComputeLeadLands(t, ld_U(-198.0), g, out);
+	EXPECT_DOUBLE_EQ(-200.0, ld_D(out.at[2]));
+	EXPECT_TRUE(out.bStands);
+	t.vel[2] = ld_U(-8.0);
+	ComputeLeadLands(t, ld_U(-200.0), g, out);
+	EXPECT_DOUBLE_EQ(-192.0, ld_D(out.at[2])) << "jumping down from it";
+	EXPECT_FALSE(out.bStands);
+	ComputeLeadLands(t, ld_U(-60.0), g, out);
+	EXPECT_DOUBLE_EQ(-56.0, ld_D(out.at[2])) << "their head on the floor";
+}
+
 TEST(SnapLead, AGuessFallsToTheFloorRisesToTheCeilingAndKeepsToASlope)
 {
 	SnapLeadTold t = ld_Told(1, 0.0, 0.0, 8.0);

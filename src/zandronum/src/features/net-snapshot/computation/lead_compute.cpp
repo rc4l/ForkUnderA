@@ -21,6 +21,12 @@ static bool lead_Same(const fixed_t a[3], const fixed_t b[3])
 	return (a[0] == b[0]) && (a[1] == b[1]) && (a[2] == b[2]);
 }
 
+// [Kaori-Chani] A record's vertical speed away from the ground, which one who hangs has over them.
+static fixed_t lead_Rise(const SnapLeadTold& told)
+{
+	return (told.hang != 0) ? -told.vel[2] : told.vel[2];
+}
+
 void ComputeLeadReset(SnapLeadStill& s)
 {
 	s = SnapLeadStill();
@@ -48,6 +54,7 @@ SnapLeadPlace ComputeLeadStays(const SnapLeadTold& told)
 {
 	SnapLeadPlace out = SnapLeadPlace();
 	out.tic = told.tic;
+	out.hang = told.hang;
 	out.at[0] = told.at[0];
 	out.at[1] = told.at[1];
 	out.at[2] = told.z;
@@ -59,8 +66,9 @@ SnapLeadPlace ComputeLeadStays(const SnapLeadTold& told)
 SnapLeadPlace ComputeLeadFree(const SnapLeadTold& told)
 {
 	SnapLeadPlace out = ComputeLeadStays(told);
+	const fixed_t way[3] = { told.vel[0], told.vel[1], lead_Rise(told) };
 	for (int a = 0; a < 3; ++a)
-		out.at[a] = out.ahead[a] = out.at[a] + told.vel[a];
+		out.at[a] = out.ahead[a] = out.at[a] + way[a];
 	out.bMoved = true;
 	return out;
 }
@@ -77,6 +85,15 @@ fixed_t ComputeLeadHeight(fixed_t full, WORD misc)
 	const double factor = (double)CrouchFromWire(
 		(WORD)((misc & SNAPMISC_CROUCH_MASK) >> SNAPMISC_CROUCH_SHIFT), 65536) / 65536.0;
 	return (fixed_t)((double)full * factor);
+}
+
+double ComputeLeadLoose(fixed_t hang, WORD misc)
+{
+	const int step = (int)((misc & SNAPMISC_CROUCH_MASK) >> SNAPMISC_CROUCH_SHIFT);
+	if ((step == 0) || (misc & SNAPMISC_CORPSE))
+		return 0.0;
+	// [Kaori-Chani] The 15 steps go down to half, so `hang` is 30 less `step` of a full one's 30.
+	return ((double)hang / (double)(60 - 2 * step)) / 32768.0;
 }
 
 int ComputeLeadSteps(const fixed_t vel[3])
@@ -119,13 +136,14 @@ bool ComputeLeadOnSlope(const SnapLeadTold& told, fixed_t planeZ, double tilt)
 void ComputeLeadLands(const SnapLeadTold& told, fixed_t z, const SnapLeadGround& ground,
 	SnapLeadPlace& out)
 {
-	z = ground.bSlope ? ground.floorZ : z + told.vel[2];
+	const fixed_t rise = lead_Rise(told);
+	z = ground.bSlope ? ground.floorZ : z + rise;
 	if (z + ground.height > ground.ceilingZ)
 		z = ground.ceilingZ - ground.height;
 	if (z < ground.floorZ)
 		z = ground.floorZ;
 	out.at[2] = z;
-	out.bStands = (told.vel[2] <= 0) && (z == ground.floorZ);
+	out.bStands = (rise <= 0) && (z == ground.floorZ);
 }
 
 } } // namespace zx::netsnapshot

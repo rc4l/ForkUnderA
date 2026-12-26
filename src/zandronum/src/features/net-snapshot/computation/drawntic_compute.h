@@ -53,13 +53,15 @@ WORD ComputeAheadWord(const SnapAhead& a, int echoTic);
 SnapAhead ComputeAheadOf(int echoTic, WORD word);
 
 // [Kaori-Chani] Where a player stood at a snapshot, as the wire rounds it, whether a teleport
-// brought them there, and where the same record has them a tic later.
+// brought them there, and where the same record has them a tic later; with `bHangs`, both heights
+// are turned over (ComputeStandTurn).
 struct SnapPastPlace
 {
 	fixed_t	x, y, z;
 	fixed_t	height;
 	bool	bLanded;
 	fixed_t	ahead[3];
+	bool	bHangs;
 };
 
 // [Kaori-Chani] A player's places by snapshot tic, a slot another tic holds reading as none.
@@ -74,8 +76,12 @@ struct SnapPast
 void ComputePastReset(SnapPast& p);
 
 // [Kaori-Chani] The place at `tic`, over one noted for it before, whose landing stands, and goes no
-// further on; one older than the newest is left out, as the place would be a later tic's.
+// further on; one older than the newest is left out, as the place would be a later tic's. One who
+// hangs where the newest stood, or the other way, has landed.
 void ComputePastNote(SnapPast& p, int tic, const SnapPastPlace& at);
+
+// [Kaori-Chani] Whether the player hangs at the newest place, so a place looked for is turned over.
+bool ComputePastHangs(const SnapPast& p);
 
 // [Kaori-Chani] Whether a teleport brought the player to their place at `tic`.
 bool ComputePastLanded(const SnapPast& p, int tic);

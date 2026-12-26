@@ -25,6 +25,7 @@
 #include "tarray.h"
 #include "features/reverse-gravity/reversegravity.h"
 #include "features/net-snapshot/computation/lead_compute.h"
+#include "features/net-snapshot/computation/stand_compute.h"	// ComputeStandTurn
 #include "features/net-snapshot/lead.h"
 
 namespace zx { namespace netsnapshot {
@@ -134,7 +135,8 @@ static bool lead_LineOpen(AActor * pBody, line_t * ld, fixed_t maxStep, fixed_t 
 		zx::reversegravity::Reversed(pBody), z);
 }
 
-// [Kaori-Chani] The place's height and whether they stand there, from the floor their box finds.
+// [Kaori-Chani] The place's height and whether they stand there, from the floor their box finds, or
+// the ceiling, turned over, for one who hangs.
 static void lead_Land(AActor * pBody, const SnapLeadTold & told, SnapLeadPlace & out)
 {
 	int64_t floorZ = 0, ceilZ = 0;
@@ -142,22 +144,25 @@ static void lead_Land(AActor * pBody, const SnapLeadTold & told, SnapLeadPlace &
 	const secplane_t * pCeil = NULL;
 	const fixed_t z = pBody->z;
 	FindBoxPlanes(pBody, out.at[0], out.at[1], z, 0, floorZ, ceilZ, pFloor, pCeil);
-	SnapLeadGround ground = { fixed_t::FromRaw(floorZ), fixed_t::FromRaw(ceilZ), pBody->height,
-		false };
-	if ((pFloor != NULL) && (pFloor->c != 0))
+	const bool bHangs = (told.hang != 0);
+	SnapLeadGround ground = { fixed_t::FromRaw(bHangs ? -ceilZ : floorZ),
+		fixed_t::FromRaw(bHangs ? -floorZ : ceilZ), pBody->height, false };
+	const secplane_t * const pGround = bHangs ? pCeil : pFloor;
+	if ((pGround != NULL) && (pGround->c != 0))
 	{
-		const double tilt = (fabs((double)pFloor->a) + fabs((double)pFloor->b))
-			/ fabs((double)pFloor->c);
-		ground.bSlope = ComputeLeadOnSlope(told, pFloor->ZatPoint(told.at[0], told.at[1]), tilt);
+		const double tilt = (fabs((double)pGround->a) + fabs((double)pGround->b))
+			/ fabs((double)pGround->c);
+		const fixed_t there = pGround->ZatPoint(told.at[0], told.at[1]);
+		ground.bSlope = ComputeLeadOnSlope(told, bHangs ? -there : there, tilt);
 	}
-	ComputeLeadLands(told, z, ground, out);
+	ComputeLeadLands(told, ComputeStandTurn(z, told.hang), ground, out);
 }
 
 // [Kaori-Chani] A body of the player's size moved a tic over the map.
 static SnapLeadPlace lead_Go(APlayerPawn * pBody, const SnapLeadTold & told)
 {
 	SnapLeadPlace out = ComputeLeadFree(told);
-	pBody->z = told.z;
+	pBody->z = ComputeStandTurn(told.z, told.hang);
 	const fixed_t maxStep = pBody->GetDefault()->MaxStepHeight;
 	static TArray<line_t *> lines;
 	lead_ListLines(told, pBody->radius, lines);
@@ -182,6 +187,12 @@ static SnapLeadPlace lead_Go(APlayerPawn * pBody, const SnapLeadTold & told)
 	}
 	lead_Land(pBody, told, out);
 	return out;
+}
+
+fixed_t LeadHang(const APlayerPawn * pBody, WORD misc)
+{
+	return ((pBody != NULL) && zx::reversegravity::Reversed(pBody))
+		? ComputeLeadHeight(pBody->FullHeight, misc) : (fixed_t)0;
 }
 
 SnapLeadPlace LeadPlayer(SnapLeadStill & still, APlayerPawn * pBody, const SnapLeadTold & told)

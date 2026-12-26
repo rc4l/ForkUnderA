@@ -585,16 +585,16 @@ static void clent_NotePast(int gameTic)
 		const SnapEntityState& st = g.hist[g.head].state;
 		SnapLeadTold told = { gameTic,
 			{ DequantPos(st.qx), DequantPos(st.qy), DequantPos(st.qz) }, DequantPos(st.qz),
-			{ DequantVel(st.qvx), DequantVel(st.qvy), DequantVel(st.qvz) }, st.misc };
+			{ DequantVel(st.qvx), DequantVel(st.qvy), DequantVel(st.qvz) }, st.misc, 0 };
 		if (g_standFn != NULL)
-			told.z = g_standFn(p + 1, told.at, st.qvz == 0, g.hist[g.head].serverTic);
+			g_standFn(p + 1, told, g.hist[g.head].serverTic);
 		SnapLeadPlace lead = ComputeLeadFree(told);
 		if (g_leadFn != NULL)
 			g_leadFn(p + 1, told, lead);
 		// [Kaori-Chani] The newest noted is under the tic after its snapshot's.
 		const SnapPastPlace at = { lead.at[0], lead.at[1], lead.at[2], 0, past.bHave
 			&& ComputeTeleportSplits(g.haveTeleport, g.teleportTic, past.newest - 1, gameTic),
-			{ lead.ahead[0], lead.ahead[1], lead.ahead[2] } };
+			{ lead.ahead[0], lead.ahead[1], lead.ahead[2] }, lead.hang != 0 };
 		ComputePastNote(past, gameTic + 1, at);
 	}
 }

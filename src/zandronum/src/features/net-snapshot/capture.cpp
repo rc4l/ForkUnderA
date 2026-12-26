@@ -3570,7 +3570,7 @@ static SnapPast g_playerPast[MAXPLAYERS];
 static SnapLeadStill g_leadStill[MAXPLAYERS];
 
 // [Kaori-Chani] A player's place a tic on as a client guesses it from this snapshot, which is what
-// it draws, one standing on a floor at that floor's height.
+// it draws, one standing on a floor or hung from a ceiling at that one's height.
 static void snap_NotePast(const AActor* pActor, const SnapEntityState& state)
 {
 	const player_t* const pPlayer = pActor->player;
@@ -3579,21 +3579,28 @@ static void snap_NotePast(const AActor* pActor, const SnapEntityState& state)
 	const int pl = (int)(pPlayer - players);
 	SnapLeadTold told = { gametic,
 		{ DequantPos(state.qx), DequantPos(state.qy), DequantPos(state.qz) }, 0,
-		{ DequantVel(state.qvx), DequantVel(state.qvy), DequantVel(state.qvz) }, state.misc };
-	told.z = ComputeStandPast(pActor->z, pActor->floorz, state.qvz == 0,
-		(pActor->flags2 & MF2_ONMOBJ) != 0, told.at[2]);
+		{ DequantVel(state.qvx), DequantVel(state.qvy), DequantVel(state.qvz) }, state.misc,
+		LeadHang(pPlayer->mo, state.misc) };
+	const bool bHangs = (told.hang != 0);
+	told.z = ComputeStandPast(ComputeStandTurn(pActor->z, bHangs ? pActor->height : (fixed_t)0),
+		bHangs ? -pActor->ceilingz : pActor->floorz, state.qvz == 0,
+		(pActor->flags2 & MF2_ONMOBJ) != 0, ComputeStandTurn(told.at[2], told.hang),
+		ComputeLeadLoose(told.hang, state.misc));
 	// [Kaori-Chani] Below level 3 no rewind reads it.
 	const SnapLeadPlace lead = (LegacyLevel() >= SNAPLEGACY_EXISTENCE)
 		? LeadPlayer(g_leadStill[pl], pPlayer->mo, told) : ComputeLeadStays(told);
 	const SnapPastPlace at = { lead.at[0], lead.at[1], lead.at[2], pActor->height,
-		TeleportedThisTic(state.id), { lead.ahead[0], lead.ahead[1], lead.ahead[2] } };
+		TeleportedThisTic(state.id), { lead.ahead[0], lead.ahead[1], lead.ahead[2] }, bHangs };
 	ComputePastNote(g_playerPast[pl], gametic + 1, at);
 }
 
 bool zx::netsnapshot::PlayerPastAt(int player, int tic16, const SnapAhead &ahead,
 	SnapPastPlace &out)
 {
-	return ComputePastAt(g_playerPast[player], tic16, out, ahead);
+	if (ComputePastAt(g_playerPast[player], tic16, out, ahead) == false)
+		return false;
+	out.z = ComputeStandTurn(out.z, out.bHangs ? out.height : (fixed_t)0);
+	return true;
 }
 
 void zx::netsnapshot::ForgetPlayerPast(int player)

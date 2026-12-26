@@ -86,7 +86,7 @@ client watches, who has no mirror.
   looks and solidity stay the newest record's, as legacy sets a player's state at once, and
   `ShotWeaponClass` reads the newest too, as a rail's command waits for nothing. A player hanging
   from a ceiling slides from where its feet were at its last height, so a crouch leaves them there,
-  and its own actor is put by them too (`ServerZ`).
+  and its own actor is put by them too (`ghost_PutPlayed`).
 - **A leave** holds the mirror till it has been drawn where its last record told
   (`ghost_HoldPlayedLeave`), neither solid nor shootable: the last tic slides there, not on, or one
   more slides back if that was drawn before the leave came.
@@ -1037,6 +1037,15 @@ floor, is drawn on the floor instead (`ghost_StandHeight`); in the air it keeps 
 - **Shots match.** Both sides' histories for the rewind hold a stander at their floor's height
   (`ComputeStandPast`, `SetStandLookup`). On a moving lift the client's floor is ahead of the
   server's rewound one by the tics above, as it is for a legacy client.
+- **One hung by reversed gravity** (`features/reverse-gravity`) is drawn on this client's ceiling
+  the same way, by the same code: their heights are turned over (`ComputeStandTurn`), so the ceiling
+  is a floor at minus its height and their top is their feet, and back once a height is chosen. All
+  the module keeps of them by a tic is turned over so: the ground, the guess, the records and both
+  histories. Their top is their record's height and its crouch's together, and a crouch is told in
+  fifteenths, so partway through one their record may be off the ceiling by up to a unit more than
+  its rounding (`ComputeLeadLoose`). One crouched past half, as a class's `CrouchScale` may have
+  them, isn't told so far, and both sides leave them where the record says. One who turns over has
+  landed there (`ComputePastNote`), so none is drawn or shot between the two.
 
 Only heights: x and y stay in whole units, so on a slope the steps up and down are as uneven as the
 steps along it.
@@ -1492,6 +1501,7 @@ A standing player's height (`computation/stand_compute.h`), over a `SnapStand` a
 [A standing player's height](#a-standing-players-height) says:
 - `ComputeStandReset`, `ComputeStandLevel`, `ComputeStandKnown`: an empty ground, a record counted
   as level or not, and whether a record is the one the ground was read for.
+- `ComputeStandTurn`: a height turned over for one who hangs, and back.
 - `ComputeStandCarry`: the floor read again at a later tic, what its stander is carried by, and none
   at a drop of 9 units a tic or more, where the server's player is left in the air too.
 - `ComputeStandsOn`, `ComputeStandsOnTop`: whether a record stands on a floor, by its rounding, the
@@ -1539,7 +1549,8 @@ client says it drew (`SnapAhead`):
   `SNAP_AHEAD_TICS` (16) tics from two past the one it answers.
 - `ComputePastReset`, `ComputePastNote`: an empty history, and a tic's place, over an earlier note
   of the same tic, whose landing stands.
-- `ComputePastLanded`: whether a teleport brought the player to a tic's place.
+- `ComputePastLanded`, `ComputePastHangs`: whether a teleport, or turning over, brought the player
+  to a tic's place, and whether they hang at the newest, by which a place looked for is turned over.
 - `ComputePastAt`: the place at a tic in sixteenths (`SNAP_DRAWN_STEPS`), between two snapshots' as
   their slide draws it, however far; a step a teleport made is the later's at once.
 - `ComputeDrawnPlace`: the tic a shown place falls on along that path, within `SNAP_DRAWN_BACK`
@@ -1787,6 +1798,8 @@ The lane `tools/fuactl/scenarios/netplayerheight.mjs` has a player stand between
 a bridge half a unit high and on a slope, climb and go down one, ride a slow, a fast and a sinking
 lift and step off a ledge: an observer must draw them on the floor it has, its steps on a floor and
 a lift even and none going back. A slope's uneven steps, a hover, stairs and a jump it only reports.
+Hung from a ceiling half a unit off a whole one, still and running, they must be on it as closely.
+`tools/fuactl/scenarios/netreversegravity.mjs` hangs one from a waggling ceiling.
 The lane `tools/fuactl/scenarios/netweaponframes.mjs` has the observer watch a player hold fire
 through states of 1, 2, 4 and 7 tics, on a clean and a jittered link: its holds must be off their
 states' lengths by less than half a tic each on average, one at most by 2 or more. It gives how many
@@ -1853,7 +1866,8 @@ The thirteen units are GoogleTest files under the 100% line gate:
   told of a freeze after it ended; a state's end, an age and a span over frozen tics; and the
   exempt.
 - `computation/drawntic_compute_test.cpp`: a place at a tic, between two, over a missed snapshot,
-  past either end and through the wrap; a teleport landing and a far step not; one at 40 units a tic
+  past either end and through the wrap; a teleport landing and a far step not, and one who turns
+  over; one at 40 units a tic
   rewound to where each part of their slide drew them; the tic a drawn place
   falls on, for a runner, one standing, one starting and one just landed; a fill's one tic; the byte
   at each end; a client's drawing told and rewound to within half a step; and who is told apart, a
@@ -1864,7 +1878,8 @@ The thirteen units are GoogleTest files under the 100% line gate:
 - `computation/stand_compute_test.cpp`: a rounded record on a floor and a slope and in the air; a
   ledge stepped off; a floor carrying its stander over one tic and several, and letting go at a fast
   drop; a moving floor met ahead of the record and behind it, a jump's top not; a thing's top; the
-  server's height; and, through the fold, a rider on it at every tic, records late or not.
+  server's height; a ceiling carrying who hangs from it, and both sides at one height there at any
+  crouch; and, through the fold, a rider on a floor at every tic, records late or not.
 - `computation/watchplay_compute_test.cpp`: records played one a tic, at most one left over while
   they come unevenly and none once steady, the same tics as legacy's own buffer; a lost tic between
   its neighbours; a gap run on over, its tic given back by halves or not where two come, a burst and

@@ -10,6 +10,8 @@
 //
 //-----------------------------------------------------------------------------
 
+#include <math.h>
+
 #include "features/net-snapshot/computation/stand_compute.h"
 
 namespace zx { namespace netsnapshot {
@@ -23,6 +25,17 @@ static const double kDrop = 9.0 * 65536.0;
 void ComputeStandReset(SnapStand& s)
 {
 	s = SnapStand();
+}
+
+fixed_t ComputeStandTurn(fixed_t z, fixed_t hang)
+{
+	return (hang != 0) ? -(z + hang) : z;
+}
+
+// [Kaori-Chani] The most a stander's record is off their floor.
+static double stand_Rounds(double loose)
+{
+	return kHalf * (1.0 + loose) + kHair;
 }
 
 fixed_t ComputeStandCarry(SnapStand& s, int tic, fixed_t floorZ)
@@ -52,7 +65,7 @@ fixed_t ComputeStandCarry(SnapStand& s, int tic, fixed_t floorZ)
 	if (s.bStands == false)
 		return 0;
 	s.z = s.z + moved;
-	return moved;
+	return (s.hang != 0) ? -moved : moved;
 }
 
 bool ComputeStandKnown(const SnapStand& s, const fixed_t at[3], int serverTic)
@@ -66,12 +79,12 @@ void ComputeStandLevel(SnapStand& s, bool bLevel)
 	s.level = bLevel ? s.level + 1 : 0;
 }
 
-bool ComputeStandsOn(const SnapStand& s, fixed_t z, fixed_t floorZ, double tilt)
+bool ComputeStandsOn(const SnapStand& s, fixed_t z, fixed_t floorZ, double loose)
 {
 	if (s.level == 0)
 		return false;
 	const double off = (double)z - (double)floorZ;
-	const double rounds = kHalf * (1.0 + tilt) + kHair;
+	const double rounds = stand_Rounds(loose);
 	double low = 0.0, high = 0.0;
 	// [Kaori-Chani] A jump's top is level for one record, so a moving floor's reach takes two.
 	if (s.level > 1)
@@ -122,12 +135,16 @@ fixed_t ComputeStandLag(const SnapStand& s, fixed_t frac)
 {
 	if ((s.bHave == false) || (s.bStands == false))
 		return 0;
-	return (fixed_t)((double)s.rise[0] * (1.0 - (double)frac / 65536.0));
+	const fixed_t lag = (fixed_t)((double)s.rise[0] * (1.0 - (double)frac / 65536.0));
+	return (s.hang != 0) ? -lag : lag;
 }
 
-fixed_t ComputeStandPast(fixed_t z, fixed_t floorZ, bool bLevel, bool bOnThing, fixed_t wireZ)
+fixed_t ComputeStandPast(fixed_t z, fixed_t floorZ, bool bLevel, bool bOnThing, fixed_t wireZ,
+	double loose)
 {
-	return (bLevel && (bOnThing == false) && (z == floorZ)) ? z : wireZ;
+	const double off = fabs((double)z - (double)wireZ);
+	return (bLevel && (bOnThing == false) && (z == floorZ) && (off <= stand_Rounds(loose)))
+		? z : wireZ;
 }
 
 } } // namespace zx::netsnapshot

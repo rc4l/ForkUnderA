@@ -3353,8 +3353,9 @@ static void ghost_KeepShownTold()
 		if (ghost_IsPlayed(pl) && ComputeWatchNewest(g_played.at[pl], r))
 		{
 			told.waits = MAX(r.tic - g_played.at[pl].shown, 0);
-			for (int a = 0; a < 3; ++a)
-				told.at[a] = r.told[a];
+			told.at[0] = r.told[0];
+			told.at[1] = r.told[1];
+			told.at[2] = ComputeStandTurn(r.told[2], r.hang);
 		}
 		ComputeShownTold(g_shownTold[pl], told);
 	}
@@ -3392,7 +3393,11 @@ static unsigned int ghost_ListShown(SnapDrawnEntry* e)
 		if ((pShown == NULL) || (bFrame && (g_commandShown.bHave[p] == false)))
 			continue;
 		const fixed_t stands[3] = { pShown->x, pShown->y, pShown->z };
-		const fixed_t* const at = bFrame ? g_commandShown.at[p] : stands;
+		const fixed_t* const on = bFrame ? g_commandShown.at[p] : stands;
+		// [Kaori-Chani] One who hangs is looked for by their top, as their places are kept.
+		const bool bHangs = ComputePastHangs(ClientPlayerPast(p));
+		const fixed_t at[3] = { on[0], on[1],
+			ComputeStandTurn(on[2], bHangs ? pShown->height : (fixed_t)0) };
 		if (ComputeDrawnPlace(ClientPlayerPast(p), at, e[count], g_played.play.ahead))
 			e[count++].player = p;
 	}
@@ -3465,8 +3470,9 @@ bool zx::netsnapshot::RewindShownPlayers()
 			AActor* const pActor = bodies[k];
 			if ((pActor == NULL) || (pActor->flags & MF_NOBLOCKMAP) || (k && (pActor == bodies[0])))
 				continue;
+			const fixed_t z = ComputeStandTurn(at.z, at.bHangs ? pActor->height : (fixed_t)0);
 			const GhostRewound r = { pActor, { pActor->x, pActor->y, pActor->z },
-				{ at.x, at.y, at.z } };
+				{ at.x, at.y, z } };
 			g_rewound.Push(r);
 			ghost_PutForShot(pActor, r.put);
 		}
@@ -5477,21 +5483,28 @@ static fixed_t ghost_HungHeight(unsigned int id, const SnapGhostPose & pose)
 }
 
 // [Kaori-Chani] The floor a mirror's whole box finds at `at`, 3D floors included, `inset` less in
-// radius, and how far its plane rises a unit along x and y together.
-static fixed_t ghost_StandFloor(AActor * pActor, const fixed_t at[3], fixed_t inset, double & tilt)
+// radius, or its ceiling, turned over as `at` is, for one who hangs `hang` tall; and how far its
+// plane rises a unit along x and y together.
+static fixed_t ghost_StandFloor(AActor * pActor, const fixed_t at[3], fixed_t hang, fixed_t inset,
+	double & tilt)
 {
 	int64_t floorZ = 0, ceilZ = 0;
 	const secplane_t * pFloor = NULL;
 	const secplane_t * pCeil = NULL;
-	FindBoxPlanes(pActor, at[0], at[1], at[2], inset, floorZ, ceilZ, pFloor, pCeil);
+	FindBoxPlanes(pActor, at[0], at[1], ComputeStandTurn(at[2], hang), inset, floorZ, ceilZ,
+		pFloor, pCeil);
+	const secplane_t * const pGround = (hang != 0) ? pCeil : pFloor;
 	tilt = 0.0;
-	if ((pFloor != NULL) && (pFloor->c != 0))
-		tilt = (fabs((double)pFloor->a) + fabs((double)pFloor->b)) / fabs((double)pFloor->c);
-	return fixed_t::FromRaw(floorZ);
+	if ((pGround != NULL) && (pGround->c != 0))
+	{
+		tilt = (fabs((double)pGround->a) + fabs((double)pGround->b))
+			/ fabs((double)pGround->c);
+	}
+	return fixed_t::FromRaw((hang != 0) ? -ceilZ : floorZ);
 }
 
-// [Kaori-Chani] Whether a solid thing under a mirror's box, a bridge or another player, is what its
-// record stands on, which P_FindFloorCeiling doesn't see and no record tells.
+// [Kaori-Chani] Whether a solid thing under a mirror's box, a bridge or another player, or over one
+// who hangs, is what its record stands on, which P_FindFloorCeiling doesn't see and none tells.
 static bool ghost_StandsOnThing(const AActor * pActor, const SnapStand & s, const fixed_t at[3],
 	fixed_t floorZ)
 {
@@ -5503,37 +5516,44 @@ static bool ghost_StandsOnThing(const AActor * pActor, const SnapStand & s, cons
 		if ((th == pActor) || ((th->flags & MF_SOLID) == 0) || (abs(th->x - at[0]) >= reach)
 			|| (abs(th->y - at[1]) >= reach))
 			continue;
-		if (ComputeStandsOnTop(s, at[2], floorZ, th->z + th->height))
+		if (ComputeStandsOnTop(s, at[2], floorZ, (s.hang != 0) ? -th->z : th->z + th->height))
 			return true;
 	}
 	return false;
 }
 
 // [Kaori-Chani] The height to draw a player's record at: the floor's where they stand on this
-// client's own, which carries them and any smoothing between records, else the record's.
+// client's own, or the ceiling's, turned over, where they hang, which carries them and any
+// smoothing between records, else the record's.
 static fixed_t ghost_StandOn(SnapStand & s, AActor * pActor, SnapSmooth * pSmooth,
-	const fixed_t at[3], bool bLevel, int serverTic)
+	const SnapLeadTold & told, int serverTic)
 {
+	const fixed_t at[3] = { told.at[0], told.at[1], ComputeStandTurn(told.at[2], told.hang) };
+	const bool bLevel = (told.vel[2] == 0);
 	double tilt = 0.0;
+	if ((s.hang != 0) != (told.hang != 0))
+		ComputeStandReset(s);
 	if (s.bHave && (s.tic != gametic))
 	{
 		const fixed_t carried = ComputeStandCarry(s, gametic,
-			ghost_StandFloor(pActor, s.at, s.inset, tilt));
+			ghost_StandFloor(pActor, s.at, s.hang, s.inset, tilt));
 		if (pSmooth != NULL)
 			pSmooth->tz = pSmooth->tz + carried;
 	}
 	if (ComputeStandKnown(s, at, serverTic))
 		return s.z;
 	ComputeStandLevel(s, bLevel);
+	s.hang = told.hang;
+	const double loose = ComputeLeadLoose(told.hang, told.misc);
 	fixed_t inset = 0;
-	fixed_t floorZ = ghost_StandFloor(pActor, at, inset, tilt);
-	bool bStands = ComputeStandsOn(s, at[2], floorZ, tilt);
+	fixed_t floorZ = ghost_StandFloor(pActor, at, s.hang, inset, tilt);
+	bool bStands = ComputeStandsOn(s, at[2], floorZ, tilt + loose);
 	if (bLevel && (bStands == false))
 	{
 		// [Kaori-Chani] A rounded place can graze a ledge or a wall the server's box only touches.
 		inset = FRACUNIT;
-		floorZ = ghost_StandFloor(pActor, at, inset, tilt);
-		bStands = ComputeStandsOn(s, at[2], floorZ, tilt);
+		floorZ = ghost_StandFloor(pActor, at, s.hang, inset, tilt);
+		bStands = ComputeStandsOn(s, at[2], floorZ, tilt + loose);
 	}
 	// [Kaori-Chani] Asked too where the last height might be kept, which a thing's top is not at.
 	const bool bOnThing = bLevel && (bStands || (s.at[2] == at[2]))
@@ -5543,27 +5563,30 @@ static fixed_t ghost_StandOn(SnapStand & s, AActor * pActor, SnapSmooth * pSmoot
 }
 
 // [Kaori-Chani] The same by the player's mirror, or the watched one's own pawn, as records come.
-static fixed_t ghost_StandHeight(unsigned int id, const fixed_t at[3], bool bLevel, int serverTic)
+static void ghost_StandHeight(unsigned int id, SnapLeadTold& told, int serverTic)
 {
 	if ((id == 0) || (id > MAXPLAYERS))
-		return at[2];
+		return;
+	told.hang = LeadHang(players[id - 1].mo, told.misc);
+	told.z = ComputeStandTurn(told.at[2], told.hang);
 	AActor * pActor = (g_mirror != NULL) ? (AActor*)g_mirror[id] : NULL;
 	if ((pActor == NULL) && ((int)id - 1 == g_played.watched))
 		pActor = players[id - 1].mo;
 	if (pActor == NULL)
 	{
 		ComputeStandReset(g_stand[id]);
-		return at[2];
+		return;
 	}
-	return ghost_StandOn(g_stand[id], pActor, (g_smooth != NULL) ? &g_smooth[id] : NULL, at,
-		bLevel, serverTic);
+	told.z = ghost_StandOn(g_stand[id], pActor, (g_smooth != NULL) ? &g_smooth[id] : NULL, told,
+		serverTic);
 }
 
 // [Kaori-Chani] Takes a sample's record as a player's ground, ahead of its folds.
 static void ghost_TakeStand(unsigned int id, const SnapGhostPose & pose)
 {
-	const fixed_t at[3] = { pose.x, pose.y, pose.z };
-	ghost_StandHeight(id, at, pose.vz == 0, pose.serverTic);
+	SnapLeadTold told = { pose.serverTic, { pose.x, pose.y, pose.z }, pose.z,
+		{ pose.vx, pose.vy, pose.vz }, pose.misc, 0 };
+	ghost_StandHeight(id, told, pose.serverTic);
 }
 
 // [Kaori-Chani] A player's places a tic and two on from their newest record, kept for the screen,
@@ -5585,13 +5608,19 @@ static void ghost_ForgetStands()
 		ComputeStandReset(g_stand[id]);
 }
 
+// [Kaori-Chani] Whether a player's ground was last read for a height as the wire has it.
+static bool ghost_StandIsFor(const SnapStand& s, fixed_t z)
+{
+	return s.bHave && (s.at[2] == ComputeStandTurn(z, s.hang));
+}
+
 // [Kaori-Chani] What a fold reads of a sample, a standing player's height being their floor's and
 // a hanging one's feet being eased.
 static SnapSmoothIn ghost_SmoothIn(unsigned int id, const SnapGhostPose & pose)
 {
 	SnapSmoothIn in = ComputeSmoothIn(pose, ghost_HungHeight(id, pose));
-	if ((id <= MAXPLAYERS) && g_stand[id].bHave && (g_stand[id].at[2] == pose.z))
-		in.z = g_stand[id].z;
+	if ((id <= MAXPLAYERS) && ghost_StandIsFor(g_stand[id], pose.z))
+		in.z = ComputeStandTurn(g_stand[id].z, g_stand[id].hang);
 	return in;
 }
 
@@ -5789,12 +5818,13 @@ static void ghost_NotePlayer(int pl, int last, unsigned int nowMS)
 		return;
 	ghost_TakeStand(id, pose);
 	const SnapStand& stand = g_stand[id];
-	const bool bStand = stand.bHave && (stand.at[2] == pose.z);
 	SnapWatchRecord r = SnapWatchRecord();
 	r.tic = NewestGameTic();
+	r.hang = LeadHang(players[pl].mo, pose.misc);
+	const bool bStand = ghost_StandIsFor(stand, pose.z) && (stand.hang == r.hang);
 	r.told[0] = pose.x;
 	r.told[1] = pose.y;
-	r.told[2] = bStand ? stand.z : pose.z;
+	r.told[2] = bStand ? stand.z : ComputeStandTurn(pose.z, r.hang);
 	const SnapLeadPlace& lead = g_lead[pl];
 	const bool bLeads = lead.bMoved && (lead.tic == r.tic);
 	for (int a = 0; a < 3; ++a)
@@ -5892,12 +5922,15 @@ void zx::netsnapshot::PlayerMoved(player_t *player)
 	R_ResetViewInterpolation();
 }
 
-// [Kaori-Chani] The height a shown record is drawn at, by the floor under it now.
+// [Kaori-Chani] The height a shown record is drawn at, by the floor under it now, or the ceiling
+// over one who hangs.
 static fixed_t ghost_PlayedHeight(int pl, AActor* pActor, const SnapWatchRecord& r)
 {
 	double tilt = 0.0;
-	const fixed_t floorZ = r.bStands ? ghost_StandFloor(pActor, r.at, r.inset, tilt) : r.at[2];
-	return ComputeWatchHeight(r, floorZ, g_played.play.newest - g_played.at[pl].shown);
+	const fixed_t floorZ = r.bStands ? ghost_StandFloor(pActor, r.at, r.hang, r.inset, tilt)
+		: r.at[2];
+	return ComputeStandTurn(ComputeWatchHeight(r, floorZ,
+		g_played.play.newest - g_played.at[pl].shown), r.hang);
 }
 
 // [Kaori-Chani] A mirror's pose where its player's shown record says, or while a command's move
@@ -5953,9 +5986,11 @@ static bool ghost_PutPlayed(unsigned int pl, APlayerPawn* pPawn)
 	ghost_TakePawnVelocity(pl, pPawn, r.vel);
 	ghost_TakeCrouch(player, pPawn, r.misc);
 	pPawn->angle = r.angle;
-	// [Kaori-Chani] A hanging one's for the height it has till its own tic crouches it.
-	const fixed_t z = zx::reversegravity::ServerZ(pPawn, ghost_PlayedHeight((int)pl, pPawn, r),
-		ghost_CrouchFactor(r.misc));
+	// [Kaori-Chani] One who hangs by their top, as their own tic then crouches them from there; a
+	// corpse, whose height is its class's to say, where the record has it.
+	const bool bByTop = (r.hang != 0) && ((r.misc & SNAPMISC_CORPSE) == 0);
+	const fixed_t z = ghost_PlayedHeight((int)pl, pPawn, r)
+		+ (bByTop ? r.hang - pPawn->height : (fixed_t)0);
 	const bool bWatched = ((int)pl == g_played.watched);
 	if (bWatched && r.bView)
 		CLIENT_ApplyWatchedView(&player, r.view);
@@ -7992,7 +8027,7 @@ static bool ghost_LeftHome(const AActor * pActor, const GhostHeldLeave * pHeld,
 	if ((pHeld != NULL) && (pHeld->homeTic != 0))
 		return pHeld->homeTic != gametic;
 	return (pActor->x == last.told[0]) && (pActor->y == last.told[1])
-		&& (pActor->z == last.told[2]);
+		&& (pActor->z == ComputeStandTurn(last.told[2], last.hang));
 }
 
 // [Kaori-Chani] A played player's leave: their mirror stays till it has been drawn where their last
@@ -8030,7 +8065,7 @@ static bool ghost_HoldPlayedLeave(unsigned int id)
 	// [Kaori-Chani] From a tic's start, so one drawn part of the way on doesn't jump back.
 	const bool bHome = bPast || (pHeld->homeTic != 0) || ((w.shown == w.newest) && bNewTic);
 	const fixed_t want[3] = { bHome ? last.told[0] : r.at[0], bHome ? last.told[1] : r.at[1],
-		bHome ? last.told[2] : ghost_PlayedHeight(pl, pActor, r) };
+		bHome ? ComputeStandTurn(last.told[2], last.hang) : ghost_PlayedHeight(pl, pActor, r) };
 	if (bHome && (pHeld->homeTic == 0))
 		pHeld->homeTic = gametic;
 	fixed_t pos[3] = { pActor->x, pActor->y, pActor->z };
@@ -9398,13 +9433,6 @@ void zx::netsnapshot::GhostFrame()
 		const fixed_t want[3] = { pose.x, pose.y, useZ };
 		fixed_t pos[3] = { pActor->x, pActor->y, pActor->z };
 		fixed_t prev[3] = { pActor->PrevX, pActor->PrevY, pActor->PrevZ };
-		// [Kaori-Chani] A hanging player slides from where its feet were at its last height.
-		const fixed_t hung = bPlayed ? ghost_HungHeight(id, pose) : fixed_t(0);
-		if (hung != 0)
-		{
-			pos[2] += pActor->height - hung;
-			prev[2] += pActor->height - hung;
-		}
 		if (bPlayed)
 			ghost_PlaySlide((int)id - 1, bCreated, bNewTic, want, pos, prev);
 		else
@@ -9872,9 +9900,13 @@ void zx::netsnapshot::GhostFrame()
 			const int crouchPlayer = MirrorPlayerNum(pActor);
 			if ((crouchPlayer >= 0) && (crouchPlayer < MAXPLAYERS))
 			{
-				ghost_TakeCrouch(players[crouchPlayer], ghost_PlayerPawn(crouchPlayer, pActor),
-					pose.misc);
+				const APlayerPawn* const pPawn = ghost_PlayerPawn(crouchPlayer, pActor);
+				ghost_TakeCrouch(players[crouchPlayer], pPawn, pose.misc);
+				const fixed_t was = pActor->height;
 				pActor->height = ghost_PlayerHeight(crouchPlayer, pActor, pose.misc);
+				// [Kaori-Chani] One who hangs slides by their top, which a crouch leaves in place.
+				if (bPlayed && (pActor->PrevZ != pActor->z) && (LeadHang(pPawn, pose.misc) != 0))
+					pActor->PrevZ += was - pActor->height;
 			}
 		}
 		// [Kaori-Chani] Where this visit leaves it, and whether solid, for the far skip to read.

@@ -9,6 +9,8 @@
 // has them standing on this client's own floor, and the height to draw them at
 // then: that floor's, carried by it between records as it moves. Pure:
 // ghostactor.cpp reads the floors, and capture.cpp the server's own height.
+// A player hung by reversed gravity goes through it turned over, their ceiling
+// a floor and their top its feet (ComputeStandTurn).
 //
 //-----------------------------------------------------------------------------
 
@@ -29,6 +31,7 @@ static const int SNAP_STAND_AHEAD = 2;
 struct SnapStand
 {
 	bool			bHave;
+	fixed_t			hang;					// the record's height for one who hangs, else 0
 	int				tic;					// the client's, the floor read at
 	fixed_t			at[3];					// the record's place, its height as the wire rounds it
 	fixed_t			inset;					// what the box was less in radius
@@ -42,16 +45,20 @@ struct SnapStand
 
 void ComputeStandReset(SnapStand& s);
 
-// [Kaori-Chani] The floor read again at a later tic: what a stander is carried by, 0 for no
+// [Kaori-Chani] A place's height as the one who hangs there, `hang` tall, has it from their ground,
+// the world turned over so that their ceiling is a floor; itself for 0, and back by the same call.
+fixed_t ComputeStandTurn(fixed_t z, fixed_t hang);
+
+// [Kaori-Chani] The floor read again at a later tic: what a stander is carried up by, 0 for no
 // stander and for a drop too fast to keep hold of one (PIT_FloorDrop).
 fixed_t ComputeStandCarry(SnapStand& s, int tic, fixed_t floorZ);
 
 // [Kaori-Chani] Whether this record is the one the ground was last read for.
 bool ComputeStandKnown(const SnapStand& s, const fixed_t at[3], int serverTic);
 
-// [Kaori-Chani] Whether a record stands on a floor, `tilt` its rise a unit along x and y together:
-// within the rounding of it or, level for two records, of where it was or will be some tics off.
-bool ComputeStandsOn(const SnapStand& s, fixed_t z, fixed_t floorZ, double tilt);
+// [Kaori-Chani] Whether a record stands on a floor, or where that was or will be some tics off once
+// level for two: within its rounding, and `loose` halves of a unit more, as on a slope.
+bool ComputeStandsOn(const SnapStand& s, fixed_t z, fixed_t floorZ, double loose);
 
 // [Kaori-Chani] Whether a record on that floor stands on a thing's top above it instead.
 bool ComputeStandsOnTop(const SnapStand& s, fixed_t z, fixed_t floorZ, fixed_t top);
@@ -70,8 +77,9 @@ fixed_t ComputeStandTake(SnapStand& s, const fixed_t at[3], int serverTic, int t
 fixed_t ComputeStandLag(const SnapStand& s, fixed_t frac);
 
 // [Kaori-Chani] The height a server rewinds a player to: a stander's own, as its clients draw it,
-// and any other's as the wire rounds it.
-fixed_t ComputeStandPast(fixed_t z, fixed_t floorZ, bool bLevel, bool bOnThing, fixed_t wireZ);
+// and any other's as the wire rounds it, as is one whose clients can't tell they stand by `loose`.
+fixed_t ComputeStandPast(fixed_t z, fixed_t floorZ, bool bLevel, bool bOnThing, fixed_t wireZ,
+	double loose);
 
 } } // namespace zx::netsnapshot
 

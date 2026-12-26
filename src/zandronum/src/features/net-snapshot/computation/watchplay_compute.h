@@ -40,10 +40,12 @@ struct SnapWatchView
 	int		buttons;
 };
 
-// [Kaori-Chani] A player as one server tic left them.
+// [Kaori-Chani] A player as one server tic left them, each height turned over (ComputeStandTurn)
+// for one who hangs, `hang` tall.
 struct SnapWatchRecord
 {
 	int				tic;
+	fixed_t			hang;
 	fixed_t			told[3];		// at this client's floor's height for one who stood on it
 	fixed_t			at[3];			// where they are drawn, a tic on from it (lead_compute.h)
 	bool			bStands;		// there on this client's floor, which `at` is taken from again

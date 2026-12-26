@@ -36,6 +36,9 @@ snapshot (`SetLeadLookup`). They come to one place because nothing goes into it 
 - **The height** moves by the vertical speed, up steps taken, and is kept between the floor and the
   ceiling there. Falling is exact, as the engine moves a body before gravity changes its speed. One
   standing on a slope keeps to it.
+- **One hung by reversed gravity** is guessed with their heights turned over (`SnapLeadTold::hang`,
+  `ComputeStandTurn`), so that they fall up to their ceiling, keep to a sloped one and stand on it
+  by the rules above. Lines are met the right way up, by `ComputeLeadPasses`.
 - **The second tic** is the same guess over again, from where the first came to and at the record's
   velocity still, so a wall or a floor stops it the same. There is none for a corpse, for one left
   on their record or whose record hasn't moved since the last, nor for one a teleport has just
@@ -55,6 +58,8 @@ snapshot (`SetLeadLookup`). They come to one place because nothing goes into it 
 
 ## API
 
+- `LeadHang`: how tall a player's record has them where they hang, which the caller puts in the
+  record told, with its height turned over; 0 for any other.
 - `LeadPlayer`: both guesses over the map, noting the record in the player's `SnapLeadStill`. The
   body passed gives its size, and is put back as it was.
 - `FindBoxPlanes`: the floor and ceiling a body's box finds at a place, and their planes; the
@@ -69,6 +74,8 @@ The arithmetic (`computation/lead_compute.h`), over a `SnapLeadTold`, the record
 - `ComputeLeadGoesOn`, `ComputeLeadAhead`: whether the player of the record last noted has a second
   tic, and that tic, by the guess given.
 - `ComputeLeadHeight`: a player's height by the record's crouch, a corpse's a quarter.
+- `ComputeLeadLoose`: how far off that may be, by half of one of the crouch's steps, which moves the
+  top of one who hangs.
 - `ComputeLeadSteps`, `ComputeLeadAlong`, `ComputeLeadWalk`: the steps a way is checked in, a
   `SNAP_LEAD_STEPS` (128) at most, a place some of them on, and the way, along a wall where one
   stops it.
@@ -89,10 +96,11 @@ alone.
   one lost; the velocity alone; the second tic and who has none; the crouch and the corpse; the
   way's steps, which end at the velocity exactly, a wall met partway, slid along, and a corner;
   openings too low, too high and stepped up to, and reversed; and the height off a ledge, onto a
-  floor, under a ceiling and down a slope.
+  floor, under a ceiling and down a slope, and hung from a ceiling; and a crouch's step.
 - `tools/fuactl/scenarios/unlaggedhit.mjs`: every shot's target within 2 units of where the
   shooter's screen had them, its wall config's run into a wall and back, its turns config's stopping
-  and turning square, on a jittered link too, where some are drawn by the second tic.
+  and turning square, on a jittered link too, where some are drawn by the second tic. Its hung
+  config's are hung from the ceiling.
 - `tools/fuactl/scenarios/netfastplayer.mjs`: nobody drawn in a wall they run at.
 - `tools/fuactl/scenarios/netpawnfollow.mjs`: how far behind the newest snapshot a run is drawn, and
   where a script reads them.

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { PCD } from "../src/acs.mjs";
 import { STAGES, ROOM_X, WIDTH, LENGTH, STEPS, HALF_FLOOR, RISE, LIFTS, READ_TICS, CONFIGS,
   JITTER_MS, DROP, LEDGE, LEDGE_Y, LEAD_TICS, BRIDGE_NUM, BRIDGE_Y, BRIDGE_RISE, DECORATE,
+  HALF_CEILING, HEIGHT,
   stageCode, stageScript, buildHeightMap, buildPlayerHeightPk3, drawnRow, placesOf, median, bends,
   heightFigures, heightFaults, stageFaults, figureText } from "../scenarios/netplayerheight.mjs";
 
@@ -18,7 +19,7 @@ test("the map builds, with each lift's sector, every step and the ledge", () => 
     assert.equal(map.sectors[lifts[name]].id, tag);
     assert.equal(map.sectors[lifts[name]].heightfloor, from);
   }
-  assert.equal(map.sectors.length, 6 + STEPS + 2 + 2);
+  assert.equal(map.sectors.length, 8 + STEPS + 2 + 2);
   assert.ok(buildPlayerHeightPk3().length > 0);
 });
 
@@ -32,6 +33,22 @@ test("the half floor and the slope lie where their stages say", () => {
   assert.equal(heightAt(high, 0), stage("step off").z);
   assert.equal(heightAt(high, 0) - heightAt(low, 0), LEDGE);
   assert.ok(stage("step off").y < LEDGE_Y);
+});
+
+test("whoever hangs starts with their top on the ceiling or under it, and only they do", () => {
+  const ceilingAt = (s, y) => -(s.ceilingplane_b * y + s.ceilingplane_d) / s.ceilingplane_c;
+  const [half, slope] = buildHeightMap().map.sectors.filter((s) => "ceilingplane_c" in s);
+  assert.equal(ceilingAt(half, 256), HALF_CEILING);
+  assert.equal(HALF_CEILING % 1, 0.5, "between two whole units");
+  for (const name of ["hung", "hung run"]) assert.equal(stage(name).z + HEIGHT, HALF_CEILING);
+  const sloped = stage("hung slope");
+  assert.ok(Math.abs(ceilingAt(slope, 301) - HEIGHT - sloped.floor(301)) < 1e-9);
+  assert.ok(Math.abs(sloped.floor(sloped.y) - DROP - sloped.z) < 1e-9);
+  assert.deepEqual(STAGES.filter((s) => s.hangs).map((s) => s.name),
+    ["hung", "hung run", "hung slope"]);
+  // [Kaori-Chani] Each stage sets the flag or clears it, so none keeps the one before's.
+  const [on, off] = [true, false].map((hangs) => stageCode({ ...stage("hung"), hangs }));
+  assert.deepEqual(on.flatMap((v, i) => (v === off[i] ? [] : [[v, off[i]]])), [[1, 0]]);
 });
 
 test("a lift travels through every tic read, and the bridge is under its stage", () => {
@@ -102,7 +119,9 @@ test("a stage is judged by what it names, a few stray reads allowed", () => {
   const all = { ...f, off: 60, uneven: 58, back: 9 };
   assert.deepEqual(heightFaults(stage("step off"), all), ["step off: 9 steps went back"]);
   assert.equal(heightFaults(stage("slope up"), all).length, 2);
-  for (const name of ["hover", "stairs", "jump"])
+  assert.equal(heightFaults(stage("hung"), all).length, 2);
+  assert.equal(heightFaults(stage("hung run"), all).length, 1);
+  for (const name of ["hover", "stairs", "jump", "hung slope"])
     assert.deepEqual(heightFaults(stage(name), all), []);
 });
 

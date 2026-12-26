@@ -124,7 +124,8 @@ void ComputePastNote(SnapPast& p, int tic, const SnapPastPlace& at)
 	else if (tic < p.newest)
 		return;
 	SnapPastPlace& slot = p.at[past_Slot(tic)];
-	const bool bLanded = at.bLanded || (past_Held(p, tic) && slot.bLanded);
+	const bool bTurned = p.bHave && (p.at[past_Slot(p.newest)].bHangs != at.bHangs);
+	const bool bLanded = at.bLanded || bTurned || (past_Held(p, tic) && slot.bLanded);
 	p.bHave = true;
 	p.newest = tic;
 	p.tic[past_Slot(tic)] = tic;
@@ -136,6 +137,11 @@ void ComputePastNote(SnapPast& p, int tic, const SnapPastPlace& at)
 		slot.ahead[1] = slot.y;
 		slot.ahead[2] = slot.z;
 	}
+}
+
+bool ComputePastHangs(const SnapPast& p)
+{
+	return p.bHave && p.at[past_Slot(p.newest)].bHangs;
 }
 
 bool ComputePastLanded(const SnapPast& p, int tic)

@@ -21,6 +21,8 @@
 // run into a wall and back, and one who stops and turns square every few tics.
 // [Kaori-Chani] And that one on a jittered link, whose client draws them ahead while the next
 // snapshot is late: some command must have told of such a tic, or the shots tested nothing.
+// [Kaori-Chani] And both movers hung by reversed gravity from the ceiling, half a unit off a whole
+// one, as they run: a server that has them by their feet's end otherwise is a body's height out.
 //
 // usage:  node scenarios/unlaggedhit.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -63,7 +65,10 @@ export const WALL_SCRIPT = 5, WALL_FROM = 60, WALL_RUNS = [[26, 5], [-25, 4]];
 // where they are in 15 tics, on top of their own strafe.
 export const TURN_SCRIPT = 6, TURNS = [[16, 0, 3], [0, 0, 2], [0, 16, 3], [-16, 0, 3], [0, -16, 3],
   [0, 0, 1]];
-const STRINGS = ["DONTTHRUST"];
+// [Kaori-Chani] The script that hangs both movers from the ceiling, its height and theirs, and the
+// tics they are given to fall up to it.
+export const HANG_SCRIPT = 7, CEILING = 255.5, HEIGHT = 56, HANG_TICS = 70;
+const STRINGS = ["DONTTHRUST", "REVERSEGRAVITY"];
 
 // [Kaori-Chani] SetActorPosition(tid, x + by, y + over, z, 0), then the wait.
 const stepBy = (tid, by, over = 0, every = EVERY) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, tid,
@@ -102,7 +107,10 @@ export const scriptsFor = (tid = FIRST_TID + SECOND_PLAYER) => [
   } },
   { number: TURN_SCRIPT, type: SCRIPT.CLOSED, code: (start) => [
     ...TURNS.flatMap(([east, north, tics]) => fastFor(tics, east, north)),
-    PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] }];
+    PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] },
+  { number: HANG_SCRIPT, type: SCRIPT.CLOSED, code: [
+    ...[1, SECOND_PLAYER].flatMap((p) => [...callFunc(ACSF.SetActorFlag,
+      [FIRST_TID + p, STRINGS.indexOf("REVERSEGRAVITY"), 1]), PCD.DROP]), PCD.TERMINATE] }];
 
 // [rc4l] A long room: the shooter's start facing east at the target's, and the observer's beside
 // the shooter out of the line of fire.
@@ -110,7 +118,8 @@ export const scriptsFor = (tid = FIRST_TID + SECOND_PLAYER) => [
 // each's strafe left is a run away from the shooter.
 export function buildUnlaggedHitWad(scripts = scriptsFor()) {
   const m = new UdmfMap();
-  m.room(0, 0, ...ROOM, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
+  m.room(0, 0, ...ROOM, { heightfloor: 0, heightceiling: Math.floor(CEILING), ceilingplane_a: 0,
+    ceilingplane_b: 0, ceilingplane_c: -1, ceilingplane_d: CEILING, texturefloor: "FLOOR4_8",
     textureceiling: "CEIL3_5", lightlevel: 192 },
   () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: SHOOTER_X, y: LINE_Y, angle: 0, type: 1 });
@@ -366,6 +375,15 @@ export function wallFaults(shots, target) {
     + "shots left, not to the wall, so it tested nothing"];
 }
 
+// [Kaori-Chani] What a hung config's movers didn't do: hang from the ceiling as each shot left.
+export function hungFaults(shots, movers) {
+  const zs = shots.flatMap((s) => (s.players || []).filter((p) => movers.includes(p.p))
+    .map((p) => p.pz));
+  const off = zs.filter((z) => !(Math.abs(z + HEIGHT - CEILING) <= BODY_BAR)).length;
+  return (zs.length && !off) ? [] : [`a mover was off the ceiling on ${off} of ${zs.length} reads, `
+    + "so the shots tested nothing"];
+}
+
 // [Kaori-Chani] What an aim on a jittered link didn't have: a command that told of a tic drawn
 // ahead of its record, by the shooter's fua_csnap_drawn line.
 export function gapFaults({ who, drawn }) {
@@ -432,6 +450,10 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
     [config.turns, TURN_SCRIPT]]) {
     if (on) await cap.exec(sc, `puke ${script}`, { quietMs: 120 });
   }
+  if (config.hung) {
+    await cap.exec(sc, `puke ${HANG_SCRIPT}`, { quietMs: 120 });
+    await cap.waitTics(sc, HANG_TICS);
+  }
   for (const m of [shooter, target, second]) await cap.exec(m.c, "cl_run 1", { quietMs: 40 });
   const aims = [];
   const unwatched = [];
@@ -463,6 +485,9 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   if (config.fast && level3) extra.push(...fastFaults(aims[0].offsets));
   if (config.gaps && level3) extra.push(...aims.flatMap(gapFaults));
   if (config.wall) extra.push(...wallFaults(aims.flatMap((a) => a.server.shots), target.player));
+  if (config.hung) {
+    extra.push(...hungFaults(aims.flatMap((a) => a.server.shots), [target.player, second.player]));
+  }
   if (second.player !== SECOND_PLAYER) {
     extra.push(`the second player is number ${second.player}, whom the script doesn't step`);
   }
@@ -498,6 +523,7 @@ const strafing = { ...seats, sides: true };
 const fast = { ...seats, fast: true, lag: "60", clientCvars: drawnAt(RATES[1]) };
 const wall = { ...seats, wall: true, clientCvars: drawnAt(RATES[1]) };
 const turns = { ...seats, turns: true, clientCvars: drawnAt(RATES[1]) };
+const hung = { ...seats, hung: true, lag: "60", clientCvars: drawnAt(RATES[1]) };
 const gaps = { ...turns, ...LINKS.find(([name]) => name === "jitter")[1], gaps: true };
 export const CONFIGS = [
   ...LINKS.map(([name, link]) => ({ name: `legacy${name}`, ...seats, ...link,
@@ -522,7 +548,8 @@ export const CONFIGS = [
   { name: "legacyfast", ...fast, serverCvars: legacy, reported: true },
   ...[false, true].map((threaded) => ({ name: `snap3fast${threaded ? "threaded" : ""}`,
     ...fast, threaded, serverCvars: level3 })),
-  ...[["wall", wall], ["turns", turns], ["turnsjitter", gaps]].flatMap(([name, c]) => [
+  ...[["wall", wall], ["turns", turns], ["turnsjitter", gaps],
+    ["hung", hung]].flatMap(([name, c]) => [
     { name: `legacy${name}`, ...c, serverCvars: legacy, reported: true },
     { name: `snap3${name}`, ...c, serverCvars: level3 }]),
   { name: "snap3turnsjitterthreaded", ...gaps, threaded: true, serverCvars: level3 },

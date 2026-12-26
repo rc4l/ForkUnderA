@@ -1,6 +1,8 @@
 // [Kaori-Chani] How high an observer draws another player: standing on a floor between two whole
 // units, on a low bridge and on a slope, climbing one, riding lifts and stepping off a ledge, they
 // must be on the floor their own client draws. A hover, stairs and a jump are only reported.
+// Hung by reversed gravity from a ceiling between two whole units, still and running, they must be
+// on it as closely; hung from a sloped one is only reported.
 //
 // usage:  node scenarios/netplayerheight.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -29,14 +31,19 @@ export const DECORATE = actorDef("ZxLowBridge", ["Radius 48", `Height ${BRIDGE_R
   "+ACTLIKEBRIDGE", "+NOGRAVITY"], undefined, BRIDGE_NUM);
 // [Kaori-Chani] The ledge's height over the half floor, and the y it ends at.
 export const LEDGE = 32, LEDGE_Y = 512;
+// [Kaori-Chani] The ceilings hung from, half a unit off a whole one and sloped as RISE is from
+// SLOPED_CEILING at y 0, and the height of who hangs, whose top is on them.
+export const HALF_CEILING = 200.5, SLOPED_CEILING = 200, HEIGHT = 56;
+const STRINGS = ["REVERSEGRAVITY"];
 // [Kaori-Chani] Each room's x, all 256 wide and LENGTH long from y 0.
 export const LENGTH = 1024, WIDTH = 256;
 export const ROOM_X = { flat: 0, half: 512, slope: 1024, lift: 1536, stairs: 2048, fastlift: 2560,
-  downlift: 3072, ledge: 3584 };
+  downlift: 3072, ledge: 3584, hung: 4096, hungslope: 4608 };
 // [Kaori-Chani] The tics after a stage's start that aren't read, and the tics read.
 export const LEAD_TICS = 20, READ_TICS = 60;
 
 const slopeAt = (y) => RISE * y;
+const hungAt = (y) => SLOPED_CEILING + RISE * y - HEIGHT;
 // [Kaori-Chani] A body set on a slope is dropped there, as its box reaches the floor uphill of it.
 export const DROP = 24;
 // [Kaori-Chani] The stages: the room, the y and height they start from, the button held, the way
@@ -61,6 +68,12 @@ export const STAGES = [
     judge: ["back"] },
   { name: "stairs", room: "stairs", y: 64, z: 0, hold: "forward", way: 1 },
   { name: "jump", room: "flat", y: 256, z: FLOOR, hold: "jump" },
+  { name: "hung", room: "hung", y: 256, z: HALF_CEILING - HEIGHT, hangs: true,
+    floor: () => HALF_CEILING - HEIGHT, judge: ["off", "uneven"] },
+  { name: "hung run", room: "hung", y: 64, z: HALF_CEILING - HEIGHT, hangs: true, hold: "forward",
+    floor: () => HALF_CEILING - HEIGHT, judge: ["off"] },
+  { name: "hung slope", room: "hungslope", y: 64, z: hungAt(64) - DROP, hangs: true,
+    hold: "forward", way: 1, floor: hungAt },
 ];
 export const stageScript = (i) => 10 + i;
 
@@ -71,6 +84,8 @@ export function stageCode(stage) {
   return [
     ...push(PLAYER_TID, APROP_GRAVITY, fixed(stage.gravity ?? 1)), PCD.SETACTORPROPERTY,
     ...callFunc(ACSF.SetActorVelocity, [PLAYER_TID, 0, 0, 0, 0, 0]), PCD.DROP,
+    ...callFunc(ACSF.SetActorFlag, [PLAYER_TID, STRINGS.indexOf("REVERSEGRAVITY"),
+      stage.hangs ? 1 : 0]), PCD.DROP,
     ...push(PLAYER_TID, fixed(ROOM_X[stage.room] + WIDTH / 2), fixed(stage.y),
       fixed(lift ? lift.from : stage.z), 0),
     PCD.SETACTORPOSITION, PCD.DROP,
@@ -130,6 +145,10 @@ export function buildHeightMap() {
     floorplane_d: 0 });
   const lifts = Object.fromEntries(Object.entries(LIFTS).map(([name, { tag, from }]) =>
     [name, room(name, { heightfloor: from, id: tag })]));
+  room("hung", { heightceiling: Math.floor(HALF_CEILING), ceilingplane_a: 0, ceilingplane_b: 0,
+    ceilingplane_c: -1, ceilingplane_d: HALF_CEILING });
+  room("hungslope", { heightceiling: SLOPED_CEILING, ceilingplane_a: 0, ceilingplane_b: RISE / k,
+    ceilingplane_c: -1 / k, ceilingplane_d: SLOPED_CEILING / k });
   addStairs(m, ROOM_X.stairs);
   addLedge(m, ROOM_X.ledge);
   m.thing({ x: ROOM_X.half + WIDTH / 2, y: BRIDGE_Y, type: BRIDGE_NUM });
@@ -146,7 +165,7 @@ export function buildPlayerHeightPk3() {
   return pk3([
     { name: "decorate.txt", data: DECORATE },
     { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildHeightMap().map,
-      { behavior: acsScripts([enter, ...scripts], []) })) }]);
+      { behavior: acsScripts([enter, ...scripts], STRINGS) })) }]);
 }
 
 // [Kaori-Chani] What a machine draws a player as: its mirror where it has one, else its pawn.

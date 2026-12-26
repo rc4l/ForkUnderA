@@ -320,7 +320,8 @@ Capture helpers the per-client pass and the client use:
   the tics it says it drew ahead of their records: a
   tic on from each capture, guessed as the client guesses it ([lead.md](lead.md)), so a rewind meets
   what its screen had whatever ran since, a standing player at their own height, as a client draws
-  them on its floor (`ComputeStandPast`); dropped where the player spawns (`UNLAGGED_ResetPlayer`).
+  them on its floor or, hung, its ceiling (`ComputeStandPast`); dropped where the player spawns
+  (`UNLAGGED_ResetPlayer`).
 
 The detour's decisions (`computation/detour_compute.h`):
 - `ComputeDetourRuns`: whether a chain entered at a state passes one whose action a mirror runs

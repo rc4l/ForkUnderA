@@ -15,6 +15,8 @@
 #include <string.h>
 #include <gtest/gtest.h>
 
+#include "features/net-snapshot/format.h"
+#include "features/net-snapshot/computation/lead_compute.h"
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/stand_compute.h"
 
@@ -196,10 +198,66 @@ TEST(SnapshotStand, AThingsTopKeepsNoFloorsHeight)
 TEST(SnapshotStand, AServersStanderIsRewoundToTheirFloor)
 {
 	const fixed_t z = st_U(8.5), wire = st_U(9.0), other = st_U(8.0);
-	EXPECT_EQ(ComputeStandPast(z, z, true, false, wire), z);
-	EXPECT_EQ(ComputeStandPast(z, z, false, false, wire), wire);
-	EXPECT_EQ(ComputeStandPast(z, z, true, true, wire), wire);
-	EXPECT_EQ(ComputeStandPast(z, other, true, false, wire), wire);
+	EXPECT_EQ(ComputeStandPast(z, z, true, false, wire, 0.0), z);
+	EXPECT_EQ(ComputeStandPast(z, z, false, false, wire, 0.0), wire);
+	EXPECT_EQ(ComputeStandPast(z, z, true, true, wire, 0.0), wire);
+	EXPECT_EQ(ComputeStandPast(z, other, true, false, wire, 0.0), wire);
+	const fixed_t far = st_U(9.5);
+	EXPECT_EQ(ComputeStandPast(z, z, true, false, far, 0.0), far) << "no client would tell";
+	EXPECT_EQ(ComputeStandPast(z, z, true, false, far, 1.0), z);
+}
+
+TEST(SnapshotStand, OneWhoHangsIsTurnedOverAndBack)
+{
+	EXPECT_EQ(st_D(ComputeStandTurn(st_U(40.0), 0)), 40.0);
+	EXPECT_EQ(st_D(ComputeStandTurn(st_U(144.5), st_U(56.0))), -200.5);
+	EXPECT_EQ(st_D(ComputeStandTurn(st_U(-200.5), st_U(56.0))), 144.5);
+}
+
+// [Kaori-Chani] Their ceiling is a floor at minus its height, which carries them the other way.
+TEST(SnapshotStand, ACeilingCarriesOneWhoHangs)
+{
+	SnapStand s = st_New();
+	s.hang = st_U(56.0);
+	EXPECT_EQ(st_Take(s, 1, -200.0, -200.5), -200.5);
+	EXPECT_EQ(st_Take(s, 2, -200.0, -200.5), -200.5);
+	EXPECT_EQ(st_D(ComputeStandCarry(s, 3, st_U(-204.5))), 4.0) << "up with a rising one";
+	EXPECT_EQ(st_D(s.z), -204.5);
+	EXPECT_EQ(st_D(ComputeStandLag(s, st_U(0.25))), 3.0) << "and below its place till then";
+	EXPECT_EQ(ComputeStandCarry(s, 4, st_U(-214.5)), fixed_t(0)) << "but not with a fast one";
+	EXPECT_FALSE(s.bStands);
+}
+
+// [Kaori-Chani] Whatever the ceiling's height and the crouch, both sides must come to one height
+// from a record, with a class that crouches lower than the wire tells too.
+TEST(SnapshotStand, BothSidesHangAPlayerFromTheSamePlace)
+{
+	const double full = 56.0;
+	unsigned int hung = 0, reads = 0;
+	for (double ceiling = 200.0; ceiling < 202.0; ceiling += 0.0625)
+	{
+		for (int factor = 65536 / 4; factor <= 65536; factor += 1024)
+		{
+			const WORD misc = (WORD)(QuantCrouch(factor, 65536) << SNAPMISC_CROUCH_SHIFT);
+			const fixed_t hang = ComputeLeadHeight(st_U(full), misc);
+			const double height = full * factor / 65536.0;
+			const fixed_t wire = ComputeStandTurn(st_U(floor(ceiling - height + 0.5)), hang);
+			const double loose = ComputeLeadLoose(hang, misc);
+			const fixed_t server = ComputeStandPast(st_U(-ceiling), st_U(-ceiling), true, false,
+				wire, loose);
+			SnapStand s = st_New();
+			ComputeStandLevel(s, true);
+			const bool bStands = ComputeStandsOn(s, wire, st_U(-ceiling), loose);
+			ASSERT_EQ(server, bStands ? st_U(-ceiling) : wire) << ceiling << " by " << factor;
+			// [Kaori-Chani] A crouch the wire tells as none has no room for what that is off by.
+			const bool bTold = (factor == 65536) || ((misc & SNAPMISC_CROUCH_MASK) != 0);
+			if (bTold && (factor >= 65536 / 2))
+				ASSERT_TRUE(bStands) << ceiling << " by " << factor;
+			hung += bStands ? 1 : 0;
+			++reads;
+		}
+	}
+	EXPECT_LT(hung, reads) << "none crouched past the wire's";
 }
 
 // [Kaori-Chani] A server's player and a client's drawing of them, a tic at a time: the records come

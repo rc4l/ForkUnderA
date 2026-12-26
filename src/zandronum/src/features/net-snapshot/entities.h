@@ -450,12 +450,12 @@ ClentRiddenFn SetRiddenLookup(ClentRiddenFn fn);
 // [Kaori-Chani] Whether the actor at a net id moves through a freeze, asked where one is told.
 typedef bool (*ClentFreezeExemptFn)(unsigned int id, unsigned int classId);
 ClentFreezeExemptFn SetFreezeExemptLookup(ClentFreezeExemptFn fn);
-// [Kaori-Chani] The height a player's record is drawn at, by net id: its place, whether it has no
-// vertical speed, and its server tic.
-typedef fixed_t (*ClentStandFn)(unsigned int id, const fixed_t at[3], bool bLevel, int serverTic);
-ClentStandFn SetStandLookup(ClentStandFn fn);
 struct SnapLeadTold;
 struct SnapLeadPlace;
+// [Kaori-Chani] Puts the height a player's record is drawn at in it, by net id, and how tall it
+// hangs; `serverTic` is the record's own.
+typedef void (*ClentStandFn)(unsigned int id, SnapLeadTold& told, int serverTic);
+ClentStandFn SetStandLookup(ClentStandFn fn);
 // [Kaori-Chani] Where a player's record has them a tic on, and two, by net id; without one by their
 // velocity alone.
 typedef void (*ClentLeadFn)(unsigned int id, const SnapLeadTold& told, SnapLeadPlace& lead);
