@@ -38,7 +38,8 @@ UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world
 ## In-engine hooks
 
 - `p_setup.cpp`: `P_ClearPortals` in `P_FreeLevelData`, after the thinkers go and before the next level's
-  things spawn. `P_FinalizePortals` after `PO_Init`. Line_SetPortal's line id comes from its arg 1
+  things spawn. `P_ClearLinePortals` once the lines load, before the things spawn, so a SkyCamCompat's wall
+  copies stand. `P_FinalizePortals` after `PO_Init`. Line_SetPortal's line id comes from its arg 1
   (`P_SetLineID`).
 - `p_spec.cpp` `P_SpawnSpecials`: `P_SetupPortals` (the `*StackLookOnly` pairs), then
   `P_SpawnSectorSetPortal` and `P_SpawnLinePortal` for each line.

@@ -138,6 +138,12 @@ void P_ForgetSkybox(ASkyViewpoint *box)
 				sectors[i].SetPortal(plane, kDefaultSkyboxSlot);
 		}
 	}
+	// [Doruk-Aksoy] Its wall copies go too, or they would show the next skybox given the emptied slot.
+	for (int i = 0; i < numlines; i++)
+	{
+		const unsigned slot = lines[i].portaltransferred;
+		if (slot < sectorPortals.Size() && sectorPortals[slot].mSkybox == box) lines[i].portaltransferred = UINT_MAX;
+	}
 	for (unsigned i = 0; i < sectorPortals.Size(); i++)
 	{
 		if (sectorPortals[i].mSkybox != box) continue;
@@ -420,9 +426,13 @@ static void portals_SetupStackThing(AStackPoint *point, FName partner, int plane
 	pairings.Push(p);
 }
 
-void P_SetupPortals()
+void P_ClearLinePortals()
 {
 	for (int i = 0; i < numlines; i++) lines[i].portalindex = lines[i].portaltransferred = UINT_MAX;
+}
+
+void P_SetupPortals()
+{
 	TArray<FStackPairing> pairings;
 	TThinkerIterator<AStackPoint> it;
 	AStackPoint *pt;

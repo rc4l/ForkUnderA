@@ -612,6 +612,9 @@ void P_SerializeWorld (FArchive &arc)
 		// [Doruk-Aksoy] features/destructible: the line's health from 4554 on; before, the map's.
 		if (SaveVersion >= 4554)
 			arc << li->health;
+		// [Doruk-Aksoy] features/portals: the line's portal and wall copy, which the map's load would otherwise leave as a fresh start had them.
+		if (SaveVersion >= kPortalTableSaveVersion)
+			arc << li->portalindex << li->portaltransferred;
 
 		for (j = 0; j < 2; j++)
 		{

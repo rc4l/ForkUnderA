@@ -57,6 +57,9 @@ extern TArray<FLinePortal> linePortals;
 // [Doruk-Aksoy] Empties both tables and puts back the default skybox and plain sky slots, before a level's things spawn.
 void P_ClearPortals();
 
+// [Doruk-Aksoy] Every line's portal fields emptied once its lines load, before the things whose SkyCamCompats copy to walls spawn.
+void P_ClearLinePortals();
+
 // [Doruk-Aksoy] The slot for a skybox, NULL the plain sky's, made if it has none.
 unsigned P_GetSkyboxPortal(ASkyViewpoint *box);
 
@@ -96,7 +99,7 @@ void P_SerializePortals(FArchive &arc);
 // [Doruk-Aksoy] Sets portal pnum on every sector tagged sectortag and on the sectors and lines Sector_SetPortal copies name it on, as upstream's MapLoader::CopyPortal; a skybox turns each plane to the sky flat.
 void P_CopyPortal(int sectortag, int plane, unsigned pnum, fixed_t alpha, bool tolines);
 
-// [Doruk-Aksoy] The *StackLookOnly things' stacks and every line's empty portal fields, first thing in P_SpawnSpecials.
+// [Doruk-Aksoy] The *StackLookOnly things' stacks, first thing in P_SpawnSpecials.
 void P_SetupPortals();
 
 // [Doruk-Aksoy] One Sector_SetPortal line's portal at P_SpawnSpecials: an anchor's stack, or an EE plane or horizon.
