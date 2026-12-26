@@ -1659,6 +1659,7 @@ void WalkCameraView(const WalkHooks *hooks)
 	// [Doruk-Aksoy] The seen lists scanned again, so they hold what the camera reached as well.
 	g_seenListsReady = false;
 	zx::modelreach::MarkReached(g_sectorOrder.empty() ? NULL : &g_sectorOrder[0], (int)g_sectorOrder.size());
+	zx::modelreach::BoundReached(g_sectorOrder.empty() ? NULL : &g_sectorOrder[0], (int)g_sectorOrder.size());
 	if (hooks != NULL && hooks->walked != NULL) hooks->walked();
 	HandDecals(hooks);
 }

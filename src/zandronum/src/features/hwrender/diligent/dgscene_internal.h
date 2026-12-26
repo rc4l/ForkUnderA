@@ -447,6 +447,8 @@ bool SwitchPipeline(Diligent::IDeviceContext *ctx, Diligent::IPipelineState *&bo
 void DirtyMaterialSlots();
 // [Doruk-Aksoy] Every slot written again at the next fill, for when the textures behind the slots changed rather than the table.
 void ForceMaterialRefill();
+// [Doruk-Aksoy] The slots holding a material written again at the next fill, once a new texture stands behind it.
+void NoteMaterialChanged(const void *material);
 bool EnsureScenePipeline(FString &err);
 void FlushTextureCache();
 // [rc4l] Drop one material's per-material bindings and the batches' copies, so its next draw binds what it shows now.

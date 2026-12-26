@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 
+#include <cstddef>
+#include <vector>
 #include <cmath>   // [Doruk-Aksoy] std::sqrt, a sky quad's length
 #include "features/fakeflat/fakeflat.h"   // [rc4l] TransferSector, ViewDependent
 #include "features/surfaces/planeuv.h"   // [rc4l] PlaneUVFor
@@ -1089,6 +1091,9 @@ void RecordSpriteSweep(int seen, int noSector, int behind, int offScreen, int pr
 	g_swOffScreen = offScreen; g_swProcessed = processed;
 }
 
+static int g_cameraInView = 0, g_cameraProcessed = 0;
+void RecordCameraSweep(int inView, int processed) { g_cameraInView = inView; g_cameraProcessed = processed; }
+
 // [rc4l] How many particles the backend was handed for the last frame, which standalone takes from the visibility walk.
 DIAG_ONLY_CCMD( fua_particles )
 {
@@ -1102,6 +1107,7 @@ DIAG_ONLY_CCMD( fua_sprite_sweep )
 	Printf( "fua_sprite_sweep: %d actors iterated, %d culled (%d no sector, %d behind, %d off screen),\n",
 		g_swSeen, culled, g_swNoSector, g_swBehind, g_swOffScreen );
 	Printf( "  %d derived, %d sprite pieces in the dynamic stream\n", g_swProcessed, SpritePieceCount() );
+	if (g_cameraInView > 0) Printf( "  last camera texture: %d actors in its cone, %d derived\n", g_cameraInView, g_cameraProcessed );
 }
 
 int SpritePieceCount()
