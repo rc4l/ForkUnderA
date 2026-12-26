@@ -22,6 +22,12 @@ test("a client leaves the barrel at 20, the late joiner reads the server's 10 an
   assert.equal(wantFor(CHECKS.find((c) => c.what === "APROP_MaxStepHeight"), "latejoin"), 40 * 65536);
 });
 
+test("the late joiner holds the server's monster total, a client's own flag change moving none", () => {
+  const total = CHECKS.find((c) => c.what.startsWith("SetActorFlag(far, COUNTKILL)"));
+  assert.deepEqual(["server", "player", "observer", "latejoin"].map((r) => wantFor(total, r)),
+    [1, 0, 0, 1]);
+});
+
 test("each machine is judged against its own answers, DamageActor's -1 on a missing tid, and the sector damage it should see", () => {
   for (const role of ["server", "player", "observer", "latejoin"]) assert.deepEqual(judgeMachine(logsFor(role), { role }), [], role);
   const player = judgeMachine({ ...logsFor("player"), parity: lineFor("server") }, { role: "player" });
