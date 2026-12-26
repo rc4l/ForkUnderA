@@ -54,6 +54,20 @@ TEST(ThreadedTic, ATicStartedWithTicsOwedIsTakenBackAsSoonAsItFinishes)
 	EXPECT_TRUE(ComputeTakeBackDue(true, 12, 11, 1));
 }
 
+// [Doruk-Aksoy] A 20 ms playsim beside 20 ms frames finished just after each frame's top and lost a third of the game's tics to the frame drawn first.
+TEST(ThreadedTic, AFrameTopWaitsForATicAboutToFinishWhileTheGameIsBehind)
+{
+	using zx::gameloop::ComputeTakeBackWaitMs;
+	EXPECT_DOUBLE_EQ(1.5, ComputeTakeBackWaitMs(true, 20.0, 20.5, 20.0));
+	EXPECT_DOUBLE_EQ(10.0, ComputeTakeBackWaitMs(true, 11.0, 20.0, 20.0)) << "up to half a frame";
+	EXPECT_EQ(0, ComputeTakeBackWaitMs(true, 10.5, 20.0, 20.0)) << "a frame drawn first costs less";
+	EXPECT_EQ(0, ComputeTakeBackWaitMs(false, 20.0, 20.5, 20.0)) << "a game that keeps up draws";
+	EXPECT_DOUBLE_EQ(1.0, ComputeTakeBackWaitMs(true, 20.5, 20.0, 20.0)) << "a tic a little late may be about to finish";
+	EXPECT_EQ(0, ComputeTakeBackWaitMs(true, 21.5, 20.0, 20.0)) << "one well past the last one's time may take any time";
+	EXPECT_EQ(0, ComputeTakeBackWaitMs(true, 20.0, 20.5, 1.9)) << "short frames never wait";
+	EXPECT_EQ(0, ComputeTakeBackWaitMs(true, 0.0, 0.0, 20.0)) << "no tic timed yet";
+}
+
 TEST(ThreadedTic, TheTicsNeitherRunInlineNorStartedAreOwed)
 {
 	using zx::gameloop::ComputeOwedAfterStart;

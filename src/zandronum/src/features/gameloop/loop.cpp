@@ -45,6 +45,9 @@ CVAR(Bool, fua_gamethread, true, CVAR_ARCHIVE)
 // [Doruk-Aksoy] Experiment: a client's tics on the game thread too, as fua_gamethread runs single player's.
 CVAR(Bool, fua_client_gamethread, false, CVAR_FUA_DEV_MODE)
 
+// [Doruk-Aksoy] A frame's top waits for a tic about to finish while the game is behind (ComputeTakeBackWaitMs).
+CVAR(Bool, fua_gamethread_wait, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+
 extern bool singletics;
 extern bool advancedemo;
 extern gamestate_t wipegamestate;
@@ -76,6 +79,8 @@ namespace {
 G_TickerPart g_part;    // [rc4l] the tic in flight between its two halves
 int g_startedAt = 0;  // [rc4l] the clock tic it started in, which the take-back and the frame's blend are both counted on
 int64_t g_startedNs = 0;   // [rc4l] when it started, for handoff/show_delay
+std::atomic<int64_t> g_lastTicNs(0);   // [Doruk-Aksoy] the last such tic's time with its render copy scan, for the wait at a frame's top
+int64_t g_drawnFromNs = 0;   // [Doruk-Aksoy] when the last frame beside a tic began to draw
 int g_owed = 0;   // [Doruk-Aksoy] the tics due at its start that neither ran inline nor started, owed to its take-back
 DrainWindow g_drain;   // [Doruk-Aksoy] whether owed tics are caught up at once or held (ComputeDrainOwed)
 int g_threadedTics = 0, g_heldFrames = 0;   // [rc4l] for fua_gamethread_report
@@ -121,7 +126,9 @@ void PlaysimTic(bool drawn)
 // [rc4l] A tic on the game thread, which a frame always draws.
 void Playsim()
 {
+	const int64_t start = zx::telemetry::NowNs ();
 	PlaysimTic (true);
+	g_lastTicNs.store (zx::telemetry::NowNs () - start, std::memory_order_relaxed);
 }
 
 void TickerEnd()
@@ -208,6 +215,25 @@ void CatchUp(int tics)
 	S_UpdateSounds (players[consoleplayer].camera);	// move positional sounds
 }
 
+// [Doruk-Aksoy] A frame drawn beside the tic in flight, timed for the next one's top.
+void DrawBesideTic()
+{
+	g_drawnFromNs = zx::telemetry::NowNs ();
+	D_DisplayBesideTic ();
+}
+
+// [Doruk-Aksoy] Whether the tic in flight has finished, waited for at a frame's top where drawing another frame first would cost the game more.
+bool FinishedAtFrameTop()
+{
+	if (GameThreadDone () || !fua_gamethread_wait) return GameThreadDone ();
+	const int64_t now = zx::telemetry::NowNs ();
+	const bool behind = g_owed > 0 || I_GetTime (false) > g_startedAt;
+	const double wait = ComputeTakeBackWaitMs (behind, (now - g_startedNs) / 1e6, g_lastTicNs.load (std::memory_order_relaxed) / 1e6, (now - g_drawnFromNs) / 1e6);
+	if (wait <= 0) return false;
+	ZX_ZONE ("handoff/takeback_wait");
+	return WaitForGameThread (wait);
+}
+
 } // namespace
 
 void RunTic(bool drawn)
@@ -246,13 +272,13 @@ bool GameThreadFrame()
 	if (TicInFlight ())
 	{
 		ServeAsks ();
-		const bool finished = GameThreadDone ();
+		const bool finished = FinishedAtFrameTop ();
 		const int now = I_GetTime (false);
 		if (!ComputeTakeBackDue (finished, now, g_startedAt, g_owed))
 		{
 			// [rc4l] A frame beside the tic, from the copy and the HUD the handoff recorded, positions held when the tic runs past its boundary.
 			if (ComputeHeldFrame (finished, now, g_startedAt)) { ZX_COUNT ("handoff/held_frames", "frames", 1); g_heldFrames++; }
-			D_DisplayBesideTic ();
+			DrawBesideTic ();
 			return true;
 		}
 		// [Doruk-Aksoy] Its fill waits for the frame's own, after Net_TicsDue reads the clock and any catch-up tic runs: a DnD client paid two 13 ms fills in such a frame, which ran past the next tic's slot and owed a tic again, every other tic inline.
@@ -295,7 +321,7 @@ bool GameThreadFrame()
 			g_threadedTics++;
 			SetGameRunning (true);
 			StartOnGameThread (Playsim);
-			D_DisplayBesideTic ();
+			DrawBesideTic ();
 			return true;
 		}
 		if (g_part.playsim)

@@ -29,6 +29,11 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
   a frame per owed tic or answering the player later and later. `handoff/backlog_tics` and
   `handoff/inline_catchup` count both; `fua_debug_playsim_us` makes every tic's playsim that slow
   (`fuactl scenarios ticoverload`). The inline schedule (`fua_gamethread 0`) still catches up in one frame, as stock does.
+- A tic about to finish at a frame's top (`ComputeTakeBackWaitMs`): the main thread takes a finished tic back only
+  there, so one that just missed it waited out another frame, and a 20 ms playsim ran 25 tics a second at 50 fps and 30
+  at 60. While the game is behind, the frame waits for a tic that the last one's time says will finish within half a
+  frame, and draws first otherwise. Every tic still gets the frame it starts with. `handoff/takeback_wait` times the
+  waits and `fua_gamethread_wait 0` turns them off (`fuactl scenarios takebackwait`).
 - `hud.cpp` `RecordHUD`/`ReplayHUD`: the level's HUD drawn into a capture (`features/draw2d` `BeginCapture2D`) in the
   handoff when a tic has run or the layout changed (`computation/hudrecord_compute`), and replayed by every frame
   GL does not draw; `fua_hud_record 0` draws it live, which `fuactl fixture hudcheck` holds it to.

@@ -37,6 +37,18 @@ inline bool ComputeTakeBackDue(bool finished, int now, int startedAt, int owed)
 	return finished && (now > startedAt || owed > 0);
 }
 
+// [Doruk-Aksoy] How far a tic may run past the last one's time and still be waited for.
+const double kTakeBackWaitSlackMs = 1.0;
+
+// [Doruk-Aksoy] The milliseconds a frame's top waits for the tic in flight instead of drawing another frame first: only with the game behind, and only where the tic should finish within half a frame, since one that just missed a 20 ms frame's top was taken back at the next and a 20 ms playsim ran 25 tics a second.
+inline double ComputeTakeBackWaitMs(bool behind, double elapsedMs, double lastTicMs, double frameMs)
+{
+	const double left = lastTicMs - elapsedMs;
+	if (!behind || lastTicMs <= 0 || left < -kTakeBackWaitSlackMs) return 0;
+	const double wait = (left > 0 ? left : 0) + kTakeBackWaitSlackMs;
+	return wait * 2 <= frameMs ? wait : 0;
+}
+
 // [Doruk-Aksoy] The tics a frame found due that neither ran inline nor started on the game thread, owed to the next take-back.
 inline int ComputeOwedAfterStart(int due, int inlineTics)
 {
