@@ -6,6 +6,7 @@
 // usage:  node scenarios/portaltable.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
+import { acs0, callFunc, callSpecial, ACSF, PCD } from "../src/acs.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 
@@ -19,9 +20,14 @@ export const PORTF_VISIBLE = 1;
 export const PLANEF = { ADDITIVE: 4, NORENDER: 16, NOPASS: 32 };
 export const STACK_DX = 4096;
 export const LINE_STACK_DX = 4096;
-export const TAG = { STACK: 20, COPY: 21, PLANE: 30, HORIZON: 31, EE_SKY: 80 };
+export const TAG = { STACK: 20, COPY: 21, PLANE: 30, HORIZON: 31, EE_SKY: 80, EE_SKY2: 81 };
 export const LINE_ID = { A: 50, B: 51, LONE: 52, QUICK: 60 };
 export const PICKED_TID = 5;
+export const EE_TID = 7;
+// [Doruk-Aksoy] Script 2 removes the EE skybox and spawns another SkyCamCompat, which takes its freed slot for a room no wall copies.
+export const SWAP_SCRIPT = 2;
+const at = (k) => 8192 + 1024 * k;
+const fx = (v) => v * 65536;
 
 // [Doruk-Aksoy] One room per case, 1024 apart along x past the stack pair, each one's sector index kept by name.
 export function buildPortalMap() {
@@ -31,8 +37,7 @@ export function buildPortalMap() {
   s.lower = lower;
   s.upper = upper;
   m.thing({ x: 256, y: 256, angle: 0, type: 1 });
-  // [Doruk-Aksoy] Slot 4 is the reference room and 6-9 the hall, so the last room ends at x 25088, inside the map range.
-  const at = (k) => 8192 + 1024 * k;
+  // [Doruk-Aksoy] Slot 4 is the reference room and 6-9 the hall, so the last room ends at x 26112, inside the map range.
   // [Doruk-Aksoy] A line-made stack: the anchor on A's west wall, the reference on B's, each at its wall's middle.
   s.anchor = m.sector({ ...ROOM, id: TAG.STACK });
   m.wall(at(0), 0, at(0), 512, s.anchor, WALL().side, { special: SPECIAL.Sector_SetPortal, arg0: TAG.STACK, arg1: 0, arg2: 1, arg3: 0, arg4: 128 });
@@ -86,15 +91,26 @@ export function buildPortalMap() {
   m.thing({ x: at(13) + 256, y: 256, angle: 0, type: THING.SkyPicker, arg0: 0 });
   m.room(at(14), 0, at(14) + 512, 512, ROOM, (e) => (e === "west"
     ? { ...WALL(), line: { special: SPECIAL.Sector_SetPortal, arg0: TAG.EE_SKY, arg1: 2, arg2: 1 } } : WALL()));
-  m.thing({ x: at(14) + 256, y: 256, height: 64, angle: 0, type: THING.SkyCamCompat });
-  s.eeSky = m.room(at(15), 0, at(15) + 512, 512, { ...ROOM, id: TAG.EE_SKY }, WALL);
+  m.thing({ x: at(14) + 256, y: 256, height: 64, angle: 0, type: THING.SkyCamCompat, id: EE_TID });
+  // [Doruk-Aksoy] The EE skybox's sector, with a wall copy of it on its south wall.
+  s.eeSky = m.sector({ ...ROOM, id: TAG.EE_SKY });
+  m.wall(at(15), 0, at(15), 512, s.eeSky, WALL().side);
+  m.wall(at(15), 512, at(15) + 512, 512, s.eeSky, WALL().side);
+  m.wall(at(15) + 512, 512, at(15) + 512, 0, s.eeSky, WALL().side);
+  l.eeWallCopy = m.wall(at(15) + 512, 0, at(15), 0, s.eeSky, WALL().side, { special: SPECIAL.Sector_SetPortal, arg0: 0, arg1: 5, arg2: 0, arg3: TAG.EE_SKY });
   // [Doruk-Aksoy] The UDMF portal keys on one room's planes.
   s.keys = m.room(at(16), 0, at(16) + 512, 512, { ...ROOM, portal_floor_nopass: true, portal_ceil_norender: true, portal_ceil_overlaytype: "additive" }, WALL);
+  // [Doruk-Aksoy] Where script 2's SkyCamCompat spawns: its setup line shows it on this room's own ceiling.
+  s.eeSky2 = m.room(at(17), 0, at(17) + 512, 512, { ...ROOM, id: TAG.EE_SKY2 }, (e) => (e === "west"
+    ? { ...WALL(), line: { special: SPECIAL.Sector_SetPortal, arg0: TAG.EE_SKY2, arg1: 2, arg2: 1 } } : WALL()));
   return { map: m, sectors: s, lines: l };
 }
 
+export const BEHAVIOR = acs0([...callSpecial(SPECIAL.Thing_Remove, [EE_TID]),
+  ...callFunc(ACSF.SpawnForced, [0, fx(at(17) + 256), fx(256), fx(64), 0, 0]), PCD.DROP, PCD.TERMINATE], ["SkyCamCompat"], { open: false, number: SWAP_SCRIPT });
+
 export function buildPortalWad() {
-  return wad(mapLumps("MAP01", buildPortalMap().map));
+  return wad(mapLumps("MAP01", buildPortalMap().map, { behavior: BEHAVIOR }));
 }
 
 export const LAYOUT = (() => { const { sectors, lines } = buildPortalMap(); return { sectors, lines }; })();
@@ -156,9 +172,21 @@ export function judgeTables(t) {
   if (t.skybox.anchor?.ceiling !== null || t.skybox.anchor?.noceiling !== 0) faults.push(`world.skybox reads the stack's ceiling as ${JSON.stringify(t.skybox.anchor)}`);
   expectRow("the EE skybox", "eeSky", "ceiling", { type: PORTS.SKYVIEWPOINT, flags: 0 });
   if (row("eeSky", "ceiling")?.skybox?.class !== "SkyCamCompat") faults.push(`the EE skybox's ceiling shows ${JSON.stringify(row("eeSky", "ceiling")?.skybox)}, not the SkyCamCompat`);
+  if (t.lineports.eeWallCopy?.transferred !== slotOf("eeSky", "ceiling")) faults.push(`the EE skybox's wall copy holds slot ${t.lineports.eeWallCopy?.transferred}, not the skybox's ${slotOf("eeSky", "ceiling")}`);
   const keys = t.planes.keys;
   if (!keys || keys.floorflags !== PLANEF.NOPASS || keys.ceilingflags !== (PLANEF.NORENDER | PLANEF.ADDITIVE))
     faults.push(`the UDMF keys' planes read ${JSON.stringify(keys)}, not floor ${PLANEF.NOPASS} and ceiling ${PLANEF.NORENDER | PLANEF.ADDITIVE}`);
+  return faults;
+}
+
+// [Doruk-Aksoy] What is wrong after script 2: the new skybox in the freed slot, and no wall copy left naming it.
+export function judgeSwap(before, t) {
+  const faults = [];
+  const freed = before.planes.eeSky?.ceiling;
+  const taken = t.planes.eeSky2?.ceiling;
+  if (taken !== freed || t.sector[taken]?.skybox?.class !== "SkyCamCompat") faults.push(`the new skybox took slot ${taken} (${JSON.stringify(t.sector[taken]?.skybox)}), not the freed ${freed}`);
+  if (t.planes.eeSky?.ceiling !== 0) faults.push(`the removed skybox's sector names slot ${t.planes.eeSky?.ceiling}, not the default's`);
+  if (t.lineports.eeWallCopy?.transferred !== -1) faults.push(`the removed skybox's wall copy still names slot ${t.lineports.eeWallCopy?.transferred}, now the new skybox's`);
   return faults;
 }
 
@@ -168,16 +196,26 @@ export function tableChanges(before, after) {
   return strip(before) === strip(after) ? [] : ["the loaded save's tables differ from the saved game's"];
 }
 
-export async function judgeLaunch(c, inst, label) {
-  // [Doruk-Aksoy] Past the pickers' first tic.
-  await cap.waitTics(c, 10);
-  const before = await readTables(c);
-  const faults = judgeTables(before);
+// [Doruk-Aksoy] The tables after a save and its load, held to the ones saved.
+async function roundTrip(c, saved) {
   await cap.exec(c, "save fuactl_portaltable.zds", { quietMs: 300 });
   await cap.exec(c, "load fuactl_portaltable.zds", { quietMs: 400 });
   await cap.waitInLevel(c, undefined, { pressThrough: true });
   await cap.waitTics(c, 5);
-  faults.push(...tableChanges(before, await readTables(c)));
+  return tableChanges(saved, await readTables(c));
+}
+
+export async function judgeLaunch(c, inst, label) {
+  // [Doruk-Aksoy] Past the pickers' first tic.
+  await cap.waitTics(c, 10);
+  const first = await readTables(c);
+  const faults = judgeTables(first);
+  faults.push(...(await roundTrip(c, first)).map((f) => `at map start, ${f}`));
+  await cap.exec(c, `puke ${SWAP_SCRIPT}`, { quietMs: 200 });
+  await cap.waitTics(c, 2);
+  const swapped = await readTables(c);
+  faults.push(...judgeSwap(first, swapped));
+  faults.push(...(await roundTrip(c, swapped)).map((f) => `after the swap, ${f}`));
   return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: every portal form lands in the tables as UZDoom's, and a save loads them back`, failed: faults.length ? 1 : 0 };
 }
 

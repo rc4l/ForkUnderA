@@ -4474,6 +4474,8 @@ void P_SetupLevel (const char *lumpname, int position)
 		}
 	}
 
+	P_ClearLinePortals();	// [Doruk-Aksoy] features/portals: before the things spawn, since a SkyCamCompat copies its skybox to walls as it does
+
 	// [JM] Event for early setup before things are spawned and OPEN scripts are executed.
 	GAMEMODE_HandleEvent(GAMEEVENT_LEVEL_INIT, 0, 0, 0, true);
 
