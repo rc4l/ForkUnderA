@@ -841,6 +841,20 @@ def _verify_csnap(rec, zver, csnap_read):
     return (bad, lo, hi)
 
 
+# [Kaori-Chani] A sum as format.h writes one, of whole numbers, `+`, brackets and spaces alone, its
+# brackets worked out from the innermost, and a ValueError for anything else.
+def header_sum(text):
+    import re
+    plain = r'[0-9]+(?:\+[0-9]+)*'
+    left = re.sub(r' *([+()]) *', r'\1', text.strip(' '))
+    while re.fullmatch(plain, left) is None:
+        left, n = re.subn(r'(?<![0-9)])\((' + plain + r')\)(?![0-9(])',
+                          lambda m: str(sum(map(int, m.group(1).split('+')))), left)
+        if n == 0:
+            raise ValueError('not a sum: %r' % text)
+    return sum(map(int, left.split('+')))
+
+
 def verify_header(path, csnap_read=None):
     """Check every constant above, the id encoding included, against
     format.h, and csnap_wire against record.h beside it; csnap_read is the
@@ -1005,10 +1019,11 @@ def verify_header(path, csnap_read=None):
             bad.append('  %s: not in header' % nm)
             continue
         try:
-            if eval(m.group(1)) != want:
+            got = header_sum(m.group(1))
+            if got != want:
                 bad.append('  %s: header %s = %d, decoder %d'
-                           % (nm, m.group(1), eval(m.group(1)), want))
-        except Exception:
+                           % (nm, m.group(1), got, want))
+        except ValueError:
             bad.append('  %s: header %s not evaluable' % (nm, m.group(1)))
 
     # Polyobject entry widths, from the header's sums; the derived ones refer
@@ -1024,10 +1039,11 @@ def verify_header(path, csnap_read=None):
             continue
         expr = m.group(1).replace('SNAPPO_ENTRY_BYTES', str(PO_ENTRY_BYTES))
         try:
-            if eval(expr) != want:
+            got = header_sum(expr)
+            if got != want:
                 bad.append('  %s: header %s = %d, decoder %d'
-                           % (nm, m.group(1), eval(expr), want))
-        except Exception:
+                           % (nm, m.group(1), got, want))
+        except ValueError:
             bad.append('  %s: header %s not evaluable' % (nm, m.group(1)))
     for nm, want in (('SNAPPO_TYPEMASK', PO_TYPEMASK), ('SNAPPO_SPECIAL', PO_SPECIAL),
                      ('SNAPPO_NOINTERP', PO_NOINTERP), ('SNAPPO_BLOCKED', PO_BLOCKED)):
@@ -1044,10 +1060,10 @@ def verify_header(path, csnap_read=None):
         bad.append('  SNAPMV_FLOOR_STAIR_BYTES: not in header')
     else:
         try:
-            if MV_FLOOR_BYTES + eval('0' + m.group(1)) != MV_FLOOR_STAIR_BYTES:
+            if MV_FLOOR_BYTES + header_sum('0' + m.group(1)) != MV_FLOOR_STAIR_BYTES:
                 bad.append('  SNAPMV_FLOOR_STAIR_BYTES: header disagrees with decoder %d'
                            % MV_FLOOR_STAIR_BYTES)
-        except Exception:
+        except ValueError:
             bad.append('  SNAPMV_FLOOR_STAIR_BYTES: header not evaluable')
 
     m = re.search(r'#define SNAPMVF_STAIR\s+(0x[0-9A-Fa-f]+)', src)
