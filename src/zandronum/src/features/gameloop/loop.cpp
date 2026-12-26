@@ -83,7 +83,8 @@ namespace {
 G_TickerPart g_part;    // [rc4l] the tic in flight between its two halves
 int g_startedAt = 0;  // [rc4l] the clock tic it started in, which the take-back and the frame's blend are both counted on
 int64_t g_startedNs = 0;   // [rc4l] when it started, for handoff/show_delay
-std::atomic<int64_t> g_lastTicNs(0);   // [Doruk-Aksoy] the last such tic's time with its render copy scan, for the wait at a frame's top
+TicTimes g_ticTimes;   // [Doruk-Aksoy] whichever thread runs Playsim, the game thread or the main one with no tic in flight
+std::atomic<double> g_expectedTicMs(0);   // [Doruk-Aksoy] what the next tic should take with its render copy scan, for the wait at a frame's top
 int64_t g_drawnFromNs = 0;   // [Doruk-Aksoy] when the last frame beside a tic began to draw
 int g_owed = 0;   // [Doruk-Aksoy] the tics due at its start that neither ran inline nor started, owed to its take-back
 DrainWindow g_drain;   // [Doruk-Aksoy] whether owed tics are caught up at once or held (ComputeDrainOwed)
@@ -134,7 +135,7 @@ void Playsim()
 {
 	const int64_t start = zx::telemetry::NowNs ();
 	PlaysimTic (true);
-	g_lastTicNs.store (zx::telemetry::NowNs () - start, std::memory_order_relaxed);
+	g_expectedTicMs.store (ComputeNextTicMs (g_ticTimes, (zx::telemetry::NowNs () - start) / 1e6), std::memory_order_relaxed);
 }
 
 void TickerEnd()
@@ -255,7 +256,7 @@ bool FinishedAtFrameTop()
 	if (GameThreadDone () || !fua_gamethread_wait) return GameThreadDone ();
 	const int64_t now = zx::telemetry::NowNs ();
 	const bool behind = g_owed > 0 || I_GetTime (false) > g_startedAt;
-	const double wait = ComputeTakeBackWaitMs (behind, (now - g_startedNs) / 1e6, g_lastTicNs.load (std::memory_order_relaxed) / 1e6, (now - g_drawnFromNs) / 1e6);
+	const double wait = ComputeTakeBackWaitMs (behind, (now - g_startedNs) / 1e6, g_expectedTicMs.load (std::memory_order_relaxed), (now - g_drawnFromNs) / 1e6);
 	if (wait <= 0) return false;
 	ZX_ZONE ("handoff/takeback_wait");
 	return WaitForGameThread (wait);

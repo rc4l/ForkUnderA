@@ -58,14 +58,26 @@ TEST(ThreadedTic, ATicStartedWithTicsOwedIsTakenBackAsSoonAsItFinishes)
 TEST(ThreadedTic, AFrameTopWaitsForATicAboutToFinishWhileTheGameIsBehind)
 {
 	using zx::gameloop::ComputeTakeBackWaitMs;
-	EXPECT_DOUBLE_EQ(1.5, ComputeTakeBackWaitMs(true, 20.0, 20.5, 20.0));
-	EXPECT_DOUBLE_EQ(10.0, ComputeTakeBackWaitMs(true, 11.0, 20.0, 20.0)) << "up to half a frame";
-	EXPECT_EQ(0, ComputeTakeBackWaitMs(true, 10.5, 20.0, 20.0)) << "a frame drawn first costs less";
+	EXPECT_DOUBLE_EQ(2.5, ComputeTakeBackWaitMs(true, 20.0, 20.5, 20.0));
+	EXPECT_DOUBLE_EQ(10.0, ComputeTakeBackWaitMs(true, 12.0, 20.0, 20.0)) << "up to half a frame";
+	EXPECT_EQ(0, ComputeTakeBackWaitMs(true, 11.5, 20.0, 20.0)) << "a frame drawn first costs less";
 	EXPECT_EQ(0, ComputeTakeBackWaitMs(false, 20.0, 20.5, 20.0)) << "a game that keeps up draws";
-	EXPECT_DOUBLE_EQ(1.0, ComputeTakeBackWaitMs(true, 20.5, 20.0, 20.0)) << "a tic a little late may be about to finish";
-	EXPECT_EQ(0, ComputeTakeBackWaitMs(true, 21.5, 20.0, 20.0)) << "one well past the last one's time may take any time";
-	EXPECT_EQ(0, ComputeTakeBackWaitMs(true, 20.0, 20.5, 1.9)) << "short frames never wait";
+	EXPECT_DOUBLE_EQ(2.0, ComputeTakeBackWaitMs(true, 21.5, 20.0, 20.0)) << "a tic a little late may be about to finish";
+	EXPECT_EQ(0, ComputeTakeBackWaitMs(true, 22.5, 20.0, 20.0)) << "one well past its expected time may take any time";
+	EXPECT_EQ(0, ComputeTakeBackWaitMs(true, 20.0, 20.5, 3.9)) << "short frames never wait";
 	EXPECT_EQ(0, ComputeTakeBackWaitMs(true, 0.0, 0.0, 20.0)) << "no tic timed yet";
+}
+
+// [Doruk-Aksoy] Told by the last tic, costs that swing every other tic waited for the wrong tics and a Complex Doom fight gained nothing.
+TEST(ThreadedTic, ATicIsExpectedToTakeTheTimeOfTheOneBeforeTheLast)
+{
+	zx::gameloop::TicTimes times;
+	EXPECT_EQ(0, zx::gameloop::ComputeNextTicMs(times, 40.0)) << "one tic tells nothing of the next";
+	for (int i = 0; i < 4; i++)
+	{
+		EXPECT_EQ(40.0, zx::gameloop::ComputeNextTicMs(times, 20.0));
+		EXPECT_EQ(20.0, zx::gameloop::ComputeNextTicMs(times, 40.0));
+	}
 }
 
 TEST(ThreadedTic, TheTicsNeitherRunInlineNorStartedAreOwed)
