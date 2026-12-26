@@ -222,6 +222,8 @@ Report readings, per frame or per window (each feeds a `[snap]` line):
 - `DeathCopiesOwed`, `HeldUnleft`: whether a client holding an id is owed copies of its death, so
   its leave waits, and whether a client holds an id it hasn't been sent a leave for, which keep and
   free the id in `ReleaseNetID`.
+- `RecordTold`, `ViewReaches`: whether a client has acknowledged all of a record, and whether its
+  view reaches one, which a kept last record asks ([ended.md](ended.md)).
 - `AcksAhead`: acks ignored for naming a datagram not yet sent, on the datagram delivery line.
 - `RepairStats`, `AckLossStats`, `MaybeStats`, `PresenceStats`: what repair reverted -- frames,
   entities, movers and property slots -- frames resolved and lost, unconfirmed enters, and enters

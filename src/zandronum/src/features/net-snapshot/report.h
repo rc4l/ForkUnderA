@@ -139,6 +139,7 @@ extern QWORD g_chunkDatagrams;
 extern QWORD g_chunkFrames;
 extern unsigned int g_droppedPackets;
 extern unsigned int g_idsKept;
+extern unsigned int g_endsKept, g_endsUntold, g_endsMost;
 extern unsigned int g_deathLossDropped;
 extern unsigned int g_heldPackets;
 // [Kaori-Chani] The chunk delay's holds, and those its next pump sent.

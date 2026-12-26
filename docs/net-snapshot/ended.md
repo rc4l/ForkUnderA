@@ -11,6 +11,35 @@ bit 12 with neither missile bit (`RecordEnds`, `EndMisc` in [format.md](format.m
 flight, the only actor that burrows, always has one of those. Its state is where the Death began, or
 unknown (`SNAP_STATE_UNKNOWN`) for an actor with no Death to run.
 
+## On the server
+
+`AActor::Destroy`, and `HideOrDestroyIfSafe` where the map resets, ask `KeepEnded`
+([capture.md](capture.md)), which keeps a last record only where a client would miss something
+(`ComputeEndKept`):
+- a flight through its shooter's lag ([missilerun.md](missilerun.md)) that no capture carried; or
+- a Death begun in the same tic and over (`NoteDeath`), with an action that makes something on a
+  client alone: a mark, a client script, or a spawn that is client-side (`snap_ClientMakes`).
+
+Anything else leaves as before. The record is taken as the actor goes, with no pointer to it kept,
+and is at rest where it ended, a flight's spawn age held to one a client draws
+(`ComputeEndSpawnAge`). An actor a script removed, or that met a sky or a horizon line, tells
+its flight and no Death, as does one with no Death state.
+
+`snap_CaptureEnds` puts the kept ones after each sweep's actors. One goes to the clients in the map
+and within `fua_snap_cull_dist` at its first capture (`ViewReaches`), and for the rest, or one that
+joins later (`ForgetEnds`), it is out of the world, so `BuildDelta` sends them neither it nor an
+event. It is resent as any record is, its ages told anew, till every such client has acknowledged it
+(`RecordTold`) and 4 captures more (`SNAP_END_LINGER`), or after 35 in all (`SNAP_END_HOLD`,
+`ComputeEndDrops`). Then its id leaves like any other, and stays taken until it has
+(`ReleaseNetID`). A map change or reset drops them all.
+
+The report's `ended actors` line counts those kept, those dropped with a client untold, and the most
+at once.
+
+**Limits.** A property a script changed that hadn't reached a client yet is at its class's default
+on the mirror. A Death that jumps in its first tic runs from its last jump on. An effect in the last
+zero-tic states of a Death that lasted, past what captures showed, isn't told.
+
 ## On a mirror
 
 A mirror takes an end apart from every other record (`ghost_RunEnd` in
@@ -27,5 +56,9 @@ A mirror takes an end apart from every other record (`ghost_RunEnd` in
 ## Tests
 
 - `computation/ended_compute_test.cpp`: a Death run once an occupant and not in flight, and when its
-  mirror is hidden.
+  mirror is hidden; what is kept, for how long, and a flight's spawn age.
 - `format_test.cpp`: which records are an end.
+- `tools/fuactl/scenarios/unlaggedmissile.mjs`: missiles destroyed as they hit, near and far, also
+  with datagrams lost.
+- `tools/fuactl/scenarios/netseeddeath.mjs`: a monster and a decoration, killed on their spawn tic
+  and after.

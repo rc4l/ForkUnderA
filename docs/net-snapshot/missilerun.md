@@ -51,7 +51,8 @@ Its enter tells its flight: how far back the muzzle is and the tics from there
 ([format.md](format.md), `SNAPGRP_FLIGHT`). Every viewer's new mirror starts at the muzzle and
 closes half the distance to its own path each tic, with its trail, its smoke and its spawn states'
 marks laid from the muzzle on; one that hit already is drawn along the way to its hit for a tic,
-then explodes ([ghostactor.md](ghostactor.md), Missiles run through lag).
+then explodes ([ghostactor.md](ghostactor.md), Missiles run through lag). One destroyed in its extra
+tics, or by a zero-tic Death, is still told of by a last record ([ended.md](ended.md)).
 
 The arithmetic (`computation/missilerun_compute.h`):
 - `ComputeRunPlan`, `ComputeRunPlayerTic`, `ComputeRunPlaneTic`, `ComputeRunStepTic`,

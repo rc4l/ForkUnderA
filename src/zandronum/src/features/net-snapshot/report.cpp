@@ -825,6 +825,12 @@ void zx::netsnapshot::snap_MaybeReport()
 			}
 
 
+			// [Kaori-Chani] The last records kept of actors destroyed unshown (ended.md).
+			if (g_endsKept > 0)
+				snap_Say("[snap] ended actors: %u last records kept, %u dropped untold, at most"
+					" %u at once\n", g_endsKept, g_endsUntold, g_endsMost);
+			g_endsKept = g_endsUntold = g_endsMost = 0;
+
 			if (g_straightSamples > 0)
 			{
 				snap_Say("[snap] straight runs (tics on one heading): missile 1:%u 2-3:%u"

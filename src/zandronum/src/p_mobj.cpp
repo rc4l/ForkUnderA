@@ -1133,6 +1133,9 @@ void AActor::HideOrDestroyIfSafe ()
 		( STFlags & STFL_LEVELSPAWNED ) &&
 		( NETWORK_InClientMode() == false ))
 	{
+		// [Kaori-Chani] features/net-snapshot: its mirrors still run a Death no capture showed.
+		zx::netsnapshot::KeepEnded( this );
+
 		// [BB] Do any actor specific things that are necessary to properly hide this thing.
 		PrepareForHiding();
 
@@ -6257,6 +6260,9 @@ void AActor::Destroy ()
 
 	// [MGOOOOOO] features/hitboxviz: an actor spawned this same tic leaves its box for the tic's frames, while it still stands where it went.
 	zx::hitboxviz::NoteDestroyed( this );
+
+	// [Kaori-Chani] features/net-snapshot: a last record of a flight or Death no capture showed.
+	zx::netsnapshot::KeepEnded( this );
 
 	// [Kaori-Chani] features/net-snapshot: the cosmetic events mark goes with the actor.
 	zx::netsnapshot::ForgetCosmetic( this );

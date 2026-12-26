@@ -377,6 +377,8 @@ void zx::netsnapshot::ResetClient(unsigned int client)
 	// A reconnecting client is a new join, measured again.
 	cl.fillStartMS = 0;
 	cl.fillReported = false;
+	// [Kaori-Chani] And one that is told of no actor destroyed before it came.
+	ForgetEnds(client);
 }
 
 bool zx::netsnapshot::Believes(unsigned int client, unsigned int id)
@@ -2171,6 +2173,20 @@ bool zx::netsnapshot::HeldUnleft(unsigned int id)
 	return false;
 }
 
+bool zx::netsnapshot::RecordTold(unsigned int client, const SnapEntityState& cur)
+{
+	if ((client >= MAXPLAYERS) || (cur.id >= SNAP_MAXID) || (g_clients[client].active == false))
+		return true;
+	const SnapClientState & cl = g_clients[client];
+	return (cl.present[cur.id] != 0) && (cl.leaving[cur.id] == 0)
+		&& (DiffMask(cl.believed[cur.id], cur) == 0);
+}
+
+bool zx::netsnapshot::ViewReaches(const SnapViewpoint& view, const SnapEntityState& cur)
+{
+	return view.valid && (snapcl_ViewDist(view, cur) <= (int)fua_snap_cull_dist);
+}
+
 // Stages pending events up to the share, before the priority passes, and
 // returns the bytes used.
 static unsigned int snapcl_WriteEvents(SnapClientState& cl,
@@ -2425,6 +2441,14 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 	for (unsigned int i = 0; i < worldCount; ++i)
 		pInWorld[world[i].id] = 1;
+	// [Kaori-Chani] A kept record is out of the world of a client it isn't for (ended.md).
+	const unsigned int ends = EndCount();
+	for (unsigned int k = 0; k < ends; ++k)
+	{
+		WORD id = 0;
+		if (EndGoesTo(k, client, id) == false)
+			pInWorld[id] = 0;
+	}
 
 	// ---- departures first ----
 	//
@@ -2831,6 +2855,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		// always sit at the front.
 		const unsigned int i = (cl.scanStart + step) % worldCount;
 		const SnapEntityState& cur = world[i];
+		if ((ends > 0) && (pInWorld[cur.id] == 0))
+			continue;
 
 		// Branches first, ahead of the `mask == 0` exit, which would drop one
 		// on an entity with nothing else to send.
@@ -2983,7 +3009,9 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 			// Appearance suppression: APPEAR withheld while the walk from what
 			// the client holds reaches the server's state.
+			// [Kaori-Chani] Never an end's, whose state is one to run and not to be in (ended.md).
 			if (fua_snap_appear_predict && ((mask & SNAPGRP_APPEAR) != 0)
+				&& (RecordEnds(cur.id <= MAXPLAYERS, cur.misc) == false)
 				&& !(fua_snap_appear_exempt && AppearExempt((WORD)cur.id)))
 			{
 				const WORD apAt = cl.lastAppearFrame[cur.id];

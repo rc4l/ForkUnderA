@@ -7,7 +7,8 @@ import { SPEEDS, FAST, MISSILE_RADIUS, NEAR, LONG, ROWS, PASSES, ROW_GAP, SHOOTE
   SMOKE, DEATH_MARK, DECORATE, SNDINFO, SCRIPTS, CONFIGS, shotDecorate, shotName, soundOf,
   passStates, rowY, rowOf, buildMissileMap, buildMissilePk3, speedOf, placesOf, meeting,
   strafeFaults, shownFaults, mirrorOf, pathOf, drawnFaults, openIn, rowFaults, rowHitFaults,
-  soundsIn, verdict, EARSHOT, SLIDE_PUFFS, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
+  deathFaults, splitFaults, soundsIn, verdict,
+  EARSHOT, SLIDE_PUFFS, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
   SETTLE, AFTER }
   from "../scenarios/unlaggedmissile.mjs";
 
@@ -257,6 +258,18 @@ test("a zero-tic Death's marker stands once, by the hit, on every viewer", () =>
   assert.match(rowFaults(s, row, [...flown, marker(0)], heard)[0], /marker 96 units from the hit/);
   const bare = new Set([soundOf("Bare", v)]);
   assert.deepEqual(rowFaults(s, { ...row, kind: "Bare" }, flown, bare), []);
+  assert.deepEqual(deathFaults(s, row, [marker(96)]), [], "without its marks, trail or sound");
+  assert.equal(deathFaults(s, row, []).length, 1);
+  assert.deepEqual(deathFaults(s, { ...row, kind: "Near" }, []), []);
+});
+
+test("a link that loses datagrams is judged on the zero-tic Deaths alone", () => {
+  assert.deepEqual(splitFaults(["a", "b"], ["b"], undefined), { faults: ["a", "b"], told: [] });
+  assert.deepEqual(splitFaults(["a", "b"], ["b"], true), { faults: ["b"], told: ["a"] });
+  const lossy = CONFIGS.filter((c) => c.lossy);
+  assert.deepEqual(lossy.map((c) => [c.name, c.lag, c.loss, c.rows]),
+    [["snap3ping100loss", "100", "5", true]]);
+  assert.ok(CONFIGS.every((c) => Boolean(c.loss) === Boolean(c.lossy)));
 });
 
 test("a near row is hit within its extra tics and a long one after them", () => {

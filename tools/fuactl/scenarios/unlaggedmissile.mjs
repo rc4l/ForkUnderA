@@ -14,7 +14,8 @@
 // rocket fly a long row as well, whose trail goes on from those tics into the present. No viewer
 // first sees a missile away from its muzzle, nor off the server's path once its slide is done.
 // [Kaori-Chani] A missile the server destroys as it hits is judged the same: one with no Death, and
-// one whose Death is a zero-tic state that spawns a marker the server leaves to each client.
+// one whose Death is a zero-tic state that spawns a marker the server leaves to each client. On a
+// link that loses a datagram in twenty the rows are flown again, for that marker alone.
 // [Kaori-Chani] And one that has passed the target as they step onto its line flies on, for every
 // viewer, along the server's path.
 //
@@ -351,14 +352,25 @@ export function rowFaults(shot, { kind, speed, y }, rows, heard, away = 0) {
   if ((away < EARSHOT) && !heard.has(soundOf(kind, speed))) {
     faults.push(`${name} made no spawn sound`);
   }
-  if (ZERO_DEATHS.includes(kind)) {
-    const at = on(DEATH_MARK), off = Math.max(0, ...at.map((x) => Math.abs(x - way.to)));
-    if (at.length !== 1) faults.push(`${name}'s Death left ${at.length} markers, not 1`);
-    else if (off > speed + TRAIL_SLACK) {
-      faults.push(`${name}'s Death left its marker ${off.toFixed(0)} units from the hit`);
-    }
-  }
-  return faults;
+  return [...faults, ...deathFaults(shot, { kind, speed, y }, rows)];
+}
+
+// [Kaori-Chani] A viewer's row's Death: a zero-tic one's marker once, by the hit; none else's.
+export function deathFaults(shot, { kind, speed, y }, rows) {
+  if (!ZERO_DEATHS.includes(kind)) return [];
+  const name = `the ${kind.toLowerCase()} row of speed ${speed}`;
+  const at = rows.filter((r) => (r.c === DEATH_MARK) && (Math.abs(r.y - y) < ROW_GAP / 2))
+    .map((r) => Math.abs(r.x - shot.end[1]));
+  if (at.length !== 1) return [`${name}'s Death left ${at.length} markers, not 1`];
+  return (at[0] > speed + TRAIL_SLACK)
+    ? [`${name}'s Death left its marker ${at[0].toFixed(0)} units from the hit`] : [];
+}
+
+// [Kaori-Chani] What a pass is judged by, and what it only tells of: all of it judged, but on a
+// link that loses datagrams the zero-tic Deaths' hits and markers alone.
+export function splitFaults(all, deaths, lossy) {
+  return lossy ? { faults: deaths, told: all.filter((f) => !deaths.includes(f)) }
+    : { faults: all, told: [] };
 }
 
 // [Kaori-Chani] The server's part of a row: its shot hit the target, a near one's within the tic it
@@ -415,7 +427,7 @@ async function shootRows(sc, shooter, button, viewers) {
 // [Kaori-Chani] Both passes, the second with a client that joined after the first, and each
 // viewer's faults over the rows it was there for.
 async function judgeRows(set, shooter, target, config) {
-  const sc = set.server.c, faults = [], figures = [];
+  const sc = set.server.c, faults = [], deaths = [], figures = [];
   await reset(set);
   const seen = new Map(set.clients.map((m) => [m, 0]));
   const heard = [await shootRows(sc, shooter, "attack", set.clients)];
@@ -433,6 +445,8 @@ async function judgeRows(set, shooter, target, config) {
   const rows = Array.from({ length: ROWS.length * PASSES }, (_, k) => rowOf(k));
   const hits = rows.map((r) => rowHitFaults(shotOf(r.row), r, target.player));
   faults.push(...hits.flat().map((f) => `the server: ${f}`));
+  deaths.push(...hits.filter((_, k) => ZERO_DEATHS.includes(rows[k].kind)).flat()
+    .map((f) => `the server: ${f}`));
   figures.push(`${hits.filter((h) => !h.length).length} of ${rows.length} rows hit as they should`);
   for (const [m, from] of seen) {
     const actors = await actorRows(m.c, { all: true });
@@ -444,10 +458,13 @@ async function judgeRows(set, shooter, target, config) {
     const drawn = level3 ? drawnFaults(mine.map((r) => shotOf(r.row)),
       (await read(m.c, "drawn")).drawn) : { faults: [], figures: "" };
     faults.push(...[...open, ...drawn.faults].map((f) => `${who(m)}: ${f}`));
+    deaths.push(...mine.flatMap((r) => deathFaults(shotOf(r.row), r, actors))
+      .map((f) => `${who(m)}: ${f}`));
     figures.push(`${who(m)} ${drawn.figures || `had ${open.length} rows' parts missing`}`);
   }
   if (report.cut !== 0) faults.push(`${report.cut} commands were cut short on the rows`);
-  return { faults, figures };
+  const split = splitFaults(faults, deaths, config.lossy);
+  return { faults: split.faults, figures: [...figures, ...split.told.map((f) => `told ${f}`)] };
 }
 
 // [Kaori-Chani] The strafing line, the target set running and the seven shots over and over.
@@ -504,8 +521,10 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
     parts.push(await judgeRows(set, shooter, target, config));
   }
   if (config.hung) await cap.exec(sc, `puke ${HANG_SCRIPT}`, { quietMs: 100 });
-  await armWith(sc, shooter.c, FLIGHTS);
-  parts.push(await judgeStrafe(set, shooter, target, config));
+  if (!config.lossy) {
+    await armWith(sc, shooter.c, FLIGHTS);
+    parts.push(await judgeStrafe(set, shooter, target, config));
+  }
   const threadedNow = await threadedOf(shooter.c);
   const ran = (threadedNow === null) ? null : threadedNow - (threadedWas ?? 0);
   if (config.threaded) await cap.exec(shooter.c, "fua_client_gamethread 0", { quietMs: 100 });
@@ -515,7 +534,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
 }
 
 const seats = { players: 2, observers: 1 };
-const PING = { lag: "100" }, JITTER_MS = 60;
+const PING = { lag: "100" }, JITTER_MS = 60, LOSS_PERCENT = "5";
 const JITTER = { jitter: `${JITTER_MS},${JITTER_MS},0` };
 const legacy = LEGACY_SERVER_CVARS;
 export const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, sv_unlaggedmissiles: 34 };
@@ -523,6 +542,8 @@ export const CONFIGS = [
   { name: "legacyping100", ...seats, ...PING, rows: true, serverCvars: legacy, reported: true },
   { name: "snap3ping100", ...seats, ...PING, rows: true, lateJoin: true, serverCvars: level3 },
   { name: "snap3ping100threaded", ...seats, ...PING, rows: true, threaded: true,
+    serverCvars: level3 },
+  { name: "snap3ping100loss", ...seats, ...PING, loss: LOSS_PERCENT, rows: true, lossy: true,
     serverCvars: level3 },
   { name: "snap3jitter", ...seats, ...PING, ...JITTER, serverCvars: level3 },
   { name: "snap3hung", ...seats, ...PING, hung: true, serverCvars: level3 },
