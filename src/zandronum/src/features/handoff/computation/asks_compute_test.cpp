@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <chrono>
 #include <stdexcept>
 #include <thread>
 
@@ -69,6 +70,26 @@ TEST(Asks, ServeUntilReturnsAtOnceWhenAlreadyDone)
 	Asks asks;
 	asks.ServeUntil([] { return true; });
 	EXPECT_EQ(0u, asks.Served());
+}
+
+// [Doruk-Aksoy] With a deadline it still serves what waits, says when its condition held, and gives up when it does not.
+TEST(Asks, ServeUntilADeadlineServesAsksAndGivesUpWhenItPasses)
+{
+	using clock = std::chrono::steady_clock;
+	Asks asks;
+	int value = 0;
+	std::atomic<bool> done(false);
+	std::thread game([&] {
+		asks.Ask(AddOne, &value);
+		done = true;
+		asks.Wake();
+	});
+	EXPECT_TRUE(asks.ServeUntil([&] { return done.load(); }, clock::now() + std::chrono::seconds(60)));
+	game.join();
+	EXPECT_EQ(1, value);
+	const clock::time_point deadline = clock::now() + std::chrono::milliseconds(5);
+	EXPECT_FALSE(asks.ServeUntil([] { return false; }, deadline));
+	EXPECT_GE(clock::now(), deadline);
 }
 
 // [rc4l] What the call throws comes out of Ask on the asking thread, as an error in an inline tic would.
