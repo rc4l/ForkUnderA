@@ -1048,7 +1048,7 @@ floor, is drawn on the floor instead (`ghost_StandHeight`); in the air it keeps 
   landed there (`ComputePastNote`), so none is drawn or shot between the two.
 
 Only heights: x and y stay in whole units, so on a slope the steps up and down are as uneven as the
-steps along it.
+steps along it ([design.md](design.md), Appendix B11).
 
 ## The missile probe
 

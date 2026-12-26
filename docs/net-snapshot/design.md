@@ -3581,7 +3581,8 @@ over what was drawn, and the tic is given back by drawing the next over two, sin
 only moves the pause, and keeping it had a player drawn ahead on 43% of tics at 20 ms, less evenly
 than before. Simulated so, a player turning 6 degrees a tic changes step by 2.8 units a tic at 60
 ms, against 4.5 before and 3.7 on legacy; by 1.5 at 20 ms, as before and as on legacy, ahead on 1
-tic in 200; and a clean link never draws one ahead. Weapons and sounds stay on real records. So a
+tic in 200. A clean link draws one ahead only where a client's tic comes just before its snapshot:
+on a real LAN, 2 to 6 commands in 200 told of one. Weapons and sounds stay on real records. So a
 tic has two guesses, and a move command tells which it drew: told so, a shot is rewound to 0.4 units
 of the screen 99 times in 100 and 2.1 at most, where a tic is skipped round a square corner, as
 before. Untold it would be up to 14 off, on one tic in seven.
@@ -3697,6 +3698,18 @@ what would reopen it.
   crouches lower than half.
 - **Reopens it:** a mod with a deeper crouch, or the next wire bump, which could take the scale's
   range from the class.
+
+### B11. A player's place in whole units
+
+- **What:** another player's place comes in whole units, so one running on a slope climbs in uneven
+  steps, and one hovering between two units is drawn up to half a unit off. Legacy has neither.
+- **Why it stands:** a position rounds to 1 unit (§3). One standing on a floor, a slope or a lift, or
+  hung from a ceiling, isn't off it, as their height comes from this client's own map
+  ([A standing player's height](ghostactor.md#a-standing-players-height)), and a shot rewinds to the
+  same place on both sides.
+- **Measured** (`netplayerheight`, 2026-12-25): 16 to 38 of 58 steps on a slope uneven, clean or
+  jittered, where legacy had none, and a hover 0.50 off.
+- **Reopens it:** the next wire bump, step 7's, which is to carry a fraction of a unit for players.
 
 ## Appendix C — key existing assets and their fates
 
