@@ -4,6 +4,7 @@
 #include "gtest/gtest.h"
 #include "features/wad-download/computation/downloadplan_compute.h"
 
+using zx::ComputeReservedDeviceName;
 using zx::AssembleSiteOrder;
 using zx::BuildCandidateUrls;
 using zx::DownloadSourceName;
@@ -187,6 +188,14 @@ TEST(IsSafeDownloadName, RejectsWindowsReservedDeviceStemsOnEveryPlatform)
 	// ...but a name that merely starts with one is an ordinary file.
 	EXPECT_TRUE(IsSafeDownloadName("console.wad"));
 	EXPECT_TRUE(IsSafeDownloadName("com10.wad"));
+}
+
+TEST(ComputeReservedDeviceName, KnowsEveryDeviceAndNothingElse)
+{
+	for (const char *name : { "con", "PRN", "aux.txt", "Nul.a.b", "com1", "LPT9", "con .wad" })
+		EXPECT_TRUE(ComputeReservedDeviceName(name)) << name;
+	for (const char *name : { "", " ", ".con", "console", "com", "com0", "com10", "abc1", "lptx" })
+		EXPECT_FALSE(ComputeReservedDeviceName(name)) << name;
 }
 
 TEST(IsSafeDownloadName, RejectsNamesWin32WouldSilentlyRewriteOnCreate)
