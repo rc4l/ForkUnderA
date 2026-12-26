@@ -801,6 +801,23 @@ TEST(ComputeStoppedAhead, AFaceItDoesNotGetThrough)
 	EXPECT_FALSE(ComputeStoppedAhead(f, Wall64(), 20, Asks(SURF_Wall, 32), true));
 }
 
+// [MGOOOOOO] A tunnel, or a dead end it may dig, is entered by anyone; else the deciding side and a bouncer do nothing, and a client holds a server's missile at the face.
+TEST(ComputeEntry, BurrowHoldOrNothing)
+{
+	for (const bool authority : { false, true })
+	{
+		for (const bool bounces : { false, true })
+		{
+			EXPECT_EQ(ComputeEntry(OUT_Tunnel, false, authority, bounces), ENTRY_Burrow);
+			EXPECT_EQ(ComputeEntry(OUT_DeadEnd, true, authority, bounces), ENTRY_Burrow);
+			const Entry stopped = (authority || bounces) ? ENTRY_None : ENTRY_Hold;
+			EXPECT_EQ(ComputeEntry(OUT_DeadEnd, false, authority, bounces), stopped);
+			EXPECT_EQ(ComputeEntry(OUT_Refused, true, authority, bounces), stopped);
+			EXPECT_EQ(ComputeEntry(OUT_NothingSolid, true, authority, bounces), stopped);
+		}
+	}
+}
+
 // [MGOOOOOO] Nothing within its look-ahead (the box touches Wall64's face 0.4 tics on), nothing solid at all, no cells, or a path starting inside the solid (the server's mid-run): no stop.
 TEST(ComputeStoppedAhead, NothingToStopAt)
 {

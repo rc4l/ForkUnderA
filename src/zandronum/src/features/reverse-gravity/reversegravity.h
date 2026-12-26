@@ -8,6 +8,8 @@
 #include "actor.h"
 #include "features/reverse-gravity/computation/reversegravity_compute.h"
 
+class APlayerPawn;
+
 namespace zx { namespace reversegravity {
 
 // [MGOOOOOO] Whether a flagged actor is one the flag acts on, the part of Reversed past the flag's bit.
@@ -54,6 +56,48 @@ inline fixed_t HeightFromFeet(bool reversed, const AActor *mo, fixed_t z, fixed_
 {
 	return fixed_t::FromRaw(ComputeHeightFromFeet(reversed, z.Raw(), mo->height.Raw(), offset.Raw()));
 }
+
+// [MGOOOOOO] ComputeCappedLift for an actor's own vertical speed.
+inline fixed_t CappedLift(const AActor *mo, fixed_t add, fixed_t most)
+{
+	return fixed_t::FromRaw(ComputeCappedLift(Reversed(mo), mo->velz.Raw(), add.Raw(), most.Raw()));
+}
+
+// [MGOOOOOO] ComputeFeetOver for an actor and another.
+inline fixed_t FeetOver(const AActor *mo, const AActor *other)
+{
+	return fixed_t::FromRaw(ComputeFeetOver(Reversed(mo), mo->z.Raw(), mo->height.Raw(), other->z.Raw(), other->height.Raw()));
+}
+
+// [MGOOOOOO] The height a blast reaches an actor from: the bomb's bottom, or its top for a reversed actor, whose ground is over it.
+inline fixed_t BlastZ(const AActor *mo, const AActor *bomb)
+{
+	return HeightFromFeet(Reversed(mo), bomb, bomb->z, 0);
+}
+
+// [MGOOOOOO] ComputeSlabSides for an actor's box at z, a solid 3D floor and the planes found so far.
+inline SlabSides SlabSidesOf(const AActor *mo, fixed_t z, bool steps, fixed_t bottom, fixed_t top, fixed_t floorz, fixed_t ceilingz)
+{
+	return ComputeSlabSides(Reversed(mo), z.Raw(), mo->height.Raw(), mo->MaxStepHeight.Raw(), steps, Planes{ bottom.Raw(), top.Raw() }, Planes{ floorz.Raw(), ceilingz.Raw() });
+}
+
+// [MGOOOOOO] ComputeFeetKeptZ for an actor: the z of a box toHeight tall sharing the feet of one fromHeight tall at z.
+inline fixed_t FeetKeptZ(const AActor *mo, fixed_t z, fixed_t fromHeight, fixed_t toHeight)
+{
+	return fixed_t::FromRaw(ComputeFeetKeptZ(Reversed(mo), z.Raw(), fromHeight.Raw(), toHeight.Raw()));
+}
+
+// [MGOOOOOO] The bottom of what a hit height covers of an actor, counted from its feet: its own z, or hung from its top when reversed.
+inline fixed_t HitZ(const AActor *mo, fixed_t hitHeight)
+{
+	return FeetKeptZ(mo, mo->z, mo->height, hitHeight);
+}
+
+// [MGOOOOOO] Called once an actor's height changed from oldHeight: its feet stay where they were, and where this tic began for the renderer moves with it.
+void KeepFeet(AActor *mo, fixed_t oldHeight);
+
+// [MGOOOOOO] A server's z for a player it holds at a crouch factor, as this machine's body takes it while still at its own height, which its next tic crouches with its feet kept.
+fixed_t ServerZ(const APlayerPawn *mo, fixed_t z, fixed_t crouchfactor);
 
 // [MGOOOOOO] ComputeRestZ for an actor between a floor and a ceiling at these heights.
 inline fixed_t RestZ(bool reversed, const AActor *mo, fixed_t floorz, fixed_t ceilingz)
@@ -126,6 +170,9 @@ int GroundTerrain(AActor *mo);
 
 // [MGOOOOOO] Whether what an actor stands on is a spring pad: its ceiling's plane when reversed, else its floor's.
 bool OnSpringPad(bool reversed, const AActor *mo);
+
+// [MGOOOOOO] The actor shown for a pawn elsewhere, a snapshot client's mirror of a player, takes whether that pawn's gravity is reversed and whether it keeps its sprite.
+void TakeFrom(const AActor *pawn, AActor *shown);
 
 // [MGOOOOOO] A morph's new body takes the old one's gravity, placed with its top where the old top was when reversed.
 void CarryOver(const AActor *from, AActor *to);

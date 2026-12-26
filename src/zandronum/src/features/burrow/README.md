@@ -9,6 +9,10 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   exit is known before it goes in, so a burrow costs one trace and, online, one message. A floor or ceiling's
   impact is where the box first touched the plane, on its flight line (`features/plane-impact`), not where the
   tic's whole move across left it.
+- **Fired point-blank**, a missile that geometry stops where it spawned is only asked whether it would burrow
+  (`WouldBegin`), and goes in on its first tic, when its mover meets the same face: by then the action that fired it
+  has turned it and a server has sent it, so its path is the one it was aimed along and clients hear of the missile
+  before its run.
 - **The trace.** `BuildCells` walks `FPathTraverse` (lines only) along the path seen from above and records one
   cell per sector crossed: its planes, its solid 3D floors, and whether the line was crossed into its back with no
   sector there, which is outside the map. A point behind a wall still maps to a subsector, so outside-ness comes
@@ -99,7 +103,7 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
 - `p_map.cpp`: `PIT_CheckThing`, where two burrowers pass each other.
 - `p_mobj.cpp`: `AActor::Tick` (the run in place of the movers, and no Z movers once buried), `P_XYMovement`'s
   wall branch (before `P_BounceWall`, or after it when the bounce goes first), `P_ZMovement`'s floor and ceiling
-  hits (through `zx::planeimpact::TryBurrow`), `P_CheckMissileSpawn` (fired point-blank into a wall), `P_ExplodeMissile`
+  hits (through `zx::planeimpact::TryBurrow`), `P_CheckMissileSpawn` (`WouldBegin`), `P_ExplodeMissile`
   (`EndForExplosion`), and `AActor::Serialize`.
 - `g_shared/a_fastprojectile.cpp`: the run in place of the sub-steps, none once buried, and the three explode sites.
 - `version.h`: SAVEVER 4569.
@@ -163,3 +167,6 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   every machine), one spent coming out at the far face, a ripper drill down through a floor, one a client joins
   while it digs, and a ripper drill crossing a shootable one in a wall, offline (and through a save) and hosted.
   Before `P_EnterRipState` in the run, MAP02's drill never entered its `Rip` state.
+- `fuactl scenarios netpointblank` (MAP02): a drill fired point-blank into a wall by `A_FireCustomMissile`, straight and
+  turned 20 degrees, drawn in its `Burrow` state where the server's is on the legacy and snapshot netcodes; the turn
+  offline is in `reversegravitypushes`.

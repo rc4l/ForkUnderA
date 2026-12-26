@@ -127,6 +127,12 @@ double ComputeTraceReach(const Flight &f, const Request &r);
 // [MGOOOOOO] A burrow's outcome: nothing solid it touches, refused (a surface it may not pass or a burrow-proof face), no way out in reach, or a tunnel.
 enum Outcome { OUT_NothingSolid, OUT_Refused, OUT_DeadEnd, OUT_Tunnel };
 
+// [MGOOOOOO] What a missile stopped by geometry does about it: nothing (it explodes or bounces), a client's wait at the face for the server's word, or a burrow.
+enum Entry { ENTRY_None, ENTRY_Hold, ENTRY_Burrow };
+
+// [MGOOOOOO] A planned burrow's entry: a tunnel, or a dead end it may dig, begins; else a client holds a server's missile that does not bounce, as it may see the map a moment apart.
+Entry ComputeEntry(Outcome outcome, bool deadEnds, bool authority, bool bounces);
+
 // [MGOOOOOO] The state sub-label a face takes: Wall for a line, Floor for a face under the missile's open side and Ceiling for one over it.
 enum Side { SIDE_Wall = 0, SIDE_Floor = 1, SIDE_Ceiling = 2 };
 

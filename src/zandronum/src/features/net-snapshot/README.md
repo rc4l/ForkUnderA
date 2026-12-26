@@ -69,6 +69,11 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     DSDHacked frames sit in the `DehExtraStates` pool, reached a client as unknown and held their
     last frame: a dead Ghoul kept flying, a Shocktrooper's head kept spinning. Frames past 8190
     (4094 in a cosmetic event) still go unknown.
+  - The deepest named depth (6, or 14 in a cosmetic event) names its class's own frames by the offsets
+    below that class's frame count, and its parents' in turn by the offsets after them, so every frame
+    of the chain has a code and the ones a depth names keep theirs (`ComputeStateCodeForChain`,
+    `ComputeStateCodeOwner`). MM8BDM's classes own their pain 100 parents up, and every other client drew
+    them idle through it (`netplayerlook`).
   - A mirror never counts toward the map's monster and item totals: below level 3 the legacy copy counts,
     where a mirror counting too doubled every map's totals (MAP01 51, a client 102), and at every level the
     server sends the totals to a joiner and at the end of each tic they move (`features/net-replication`),
@@ -616,8 +621,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - **A mirror is as big as the server's actor** at every level: the record's SIZE group carries
     a non-player's radius and height off the class's, which the mirror takes through `SetSize`, so
     its wall clamp and collision read the server's size, not its class's. A player mirror takes
-    its legacy pawn's radius, and its crouch that pawn's standing height (`netacsposition`, which
-    fails at level 2 with `fua_debug_netdrop=232/70` without it).
+    its legacy pawn's radius, its crouch that pawn's standing height (`netacsposition`, which
+    fails at level 2 with `fua_debug_netdrop=232/70` without it), and reversed gravity that pawn's
+    flag (`ghost_TakeReversedGravity`, `netplayerlook`).
   - **A mirror sinks as far as the server's actor** at every level: the record's FLOORCLIP group
     carries every actor's floorclip, which the mirror takes on every take, since no mirror runs
     `P_HitWater` or the sinking actions (`netsmallclip`, whose splash mirror sinks 0 units, not
@@ -1048,6 +1054,11 @@ Each hook is one call from a stock file into the module, listed here as it lands
     any level (`SuppressesLegacySprite`), since a mirror takes its sprite from its state, and is
     suppressed at level 3. The capture lets it go when the entity leaves the state. `GhostFrame`
     draws it before `fua_csnap_recmirror` reads what the mirror draws, so a recording holds it.
+  - A player's picture travels the same way, with `SNAP_STATE_KEPT` for its state, where the player's
+    state only keeps the picture it finds (`"----"`, `"####"`, a `#` frame; `StateKeeps`): MM8BDM's
+    pain sets its picture in a zero-tic state and holds it in shared `"----"` ones, which no record
+    could show. It is kept told past those states, so the next hit in the same pose sends nothing. A
+    mirror draws it while the record's state and its own both keep theirs (`netplayerlook`).
   - So do `A_SpriteOffset`'s offset as two floats, `A_SetViewAngle`, `Pitch` and `Roll`'s view
     angles, and `A_SetSpriteAngle` and `A_SetSpriteRotation`'s angles, each off its class as
     legacy's joiner sends them. The angles go in signed 1/64ths of a degree, 16 bits each, which

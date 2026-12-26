@@ -526,6 +526,13 @@ bool ComputeRunsPass(bool moverBurrows, bool thingBurrows)
 	return moverBurrows && thingBurrows;
 }
 
+Entry ComputeEntry(Outcome outcome, bool deadEnds, bool authority, bool bounces)
+{
+	if (outcome == OUT_Tunnel || (outcome == OUT_DeadEnd && deadEnds))
+		return ENTRY_Burrow;
+	return (authority || bounces) ? ENTRY_None : ENTRY_Hold;
+}
+
 bool ComputeStoppedAhead(const Flight &f, const std::vector<Cell> &cells, double uMax, const Request &r, bool deadEnds)
 {
 	const std::vector<Segment> segs = ComputeSegments(f, cells, -kBack, uMax);

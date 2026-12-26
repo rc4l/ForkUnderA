@@ -18,6 +18,7 @@
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/unwalk_compute.h"	// [Kaori-Chani] SNAPUW_
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] SNAP_WALK_
+#include "features/net-snapshot/computation/statecode_compute.h"	// [MGOOOOOO] StateCodeLayout
 
 // The pump, at the end of every SERVER_Tick: the capture, each client's delta
 // sent as SVC2_SNAPSHOT datagrams, and the statistics (capture.md).
@@ -447,6 +448,10 @@ namespace zx { namespace netsnapshot {
 FState * WalkChain(FState * pFrom, int ticsRemaining, int elapsedTics,
 	int * pFlags, const PClass * pType = NULL, DWORD flags5Xor = 0);
 
+// [MGOOOOOO] A state's code in a layout against a class, and the state a code names (statecode_compute).
+int CodeForState(const StateCodeLayout & layout, const PClass * pType, const FState * pState);
+FState * StateFromCode(const StateCodeLayout & layout, const PClass * pType, unsigned int code);
+
 // Resolves a wire qstate against a class, the one resolver for both ends.
 FState * StateFromQState(const PClass * pType, WORD qstate);
 
@@ -709,6 +714,8 @@ bool SuppressesLegacyLocal(unsigned int client);
 void BranchCensus(int distUnits, int staleTics, int velUnitsPerTic, bool bDeath);
 // [Kaori-Chani] Whether a captured sprite and frame show nothing, the empty sprite TNT1 (B.23).
 bool SpriteFrameEmpty(WORD spriteframe);
+// [MGOOOOOO] Which parts of the picture an actor shows a state leaves as they were, none for no state.
+LookKeeps StateKeeps(const FState *pState);
 void BranchReset();
 void StraightReset();
 

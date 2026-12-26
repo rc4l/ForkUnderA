@@ -40,6 +40,7 @@
 // [BB] New #includes.
 #include "unlagged.h"
 #include "features/sticky/sticky.h"	// [MGOOOOOO] an actor and what rides it are one body
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] HitZ
 #include "features/acs-traces/computation/tracesize_compute.h"	// [Doruk-Aksoy] thick traces
 #include <cmath>
 #include <cstdint>
@@ -71,9 +72,9 @@ struct FTraceInfo
 	bool CheckPlane(const secplane_t &plane);
 	bool CheckSectorPlane (const sector_t *sector, bool checkFloor);
 	bool Check3DFloorPlane(const F3DFloor *ffloor, bool checkBottom);
-	bool PaddedActor(intercept_t *in, fixed_t thingradius, int thingsides, fixed_t thingtopz, fixed_t &frac,
+	bool PaddedActor(intercept_t *in, fixed_t thingradius, int thingsides, fixed_t thingz, fixed_t thingtopz, fixed_t &frac,
 		fixed_t &hitx, fixed_t &hity, fixed_t &hitz, fixed_t &dist, fixed_t &offset, fixed_t &offsetZ);
-	bool PadReaches(fixed_t x, fixed_t y, fixed_t z, const AActor *thing, fixed_t thingtopz);
+	bool PadReaches(fixed_t x, fixed_t y, fixed_t z, const AActor *thing, fixed_t thingz, fixed_t thingtopz);
 };
 
 static bool EditTraceResult (DWORD flags, FTraceResults &res);
@@ -564,14 +565,17 @@ cont:
 
 		// [MGOOOOOO] For attack traces, use the actor's attack extents so it can be shot at a
 		// wider/taller extent than its movement box. Non-attack traces keep the physical box.
-		fixed_t thingtopz = in->d.thing->z + (usePassWidth ? in->d.thing->GetAttackHeight() : in->d.thing->height);
+		// [MGOOOOOO] features/reverse-gravity: the attack height is counted from its feet, a reversed player's top.
+		const fixed_t thingheight = usePassWidth ? in->d.thing->GetAttackHeight() : in->d.thing->height;
+		const fixed_t thingz = zx::reversegravity::HitZ(in->d.thing, thingheight);
+		const fixed_t thingtopz = thingz + thingheight;
 		fixed_t thingradius = usePassWidth ? in->d.thing->GetAttackRadius() : in->d.thing->radius;
 		// [MGOOOOOO] features/hitshape: an attack trace entering through the top or bottom also misses a polygon hit shape's trimmed corners.
 		const int thingsides = usePassWidth ? in->d.thing->GetAttackSides() : zx::hitshape::kHitSidesBox;
 
 		if (padded)
 		{
-			if (!PaddedActor(in, thingradius, thingsides, thingtopz, frac, hitx, hity, hitz, dist, offset, offsetZ))
+			if (!PaddedActor(in, thingradius, thingsides, thingz, thingtopz, frac, hitx, hity, hitz, dist, offset, offsetZ))
 				continue;
 		}
 		else if (hitz > thingtopz)
@@ -594,12 +598,12 @@ cont:
 			if (thingsides > zx::hitshape::kHitSidesBox &&
 				zx::hitshape::ComputeHitGauge((hitx - in->d.thing->x).Raw(), (hity - in->d.thing->y).Raw(), thingsides) > thingradius.Raw()) continue;
 		}
-		else if (hitz < in->d.thing->z)
+		else if (hitz < thingz)
 		{ // trace enters below actor
 			if (Vz <= 0) continue;      // Going down: can't hit
 			
 			// Does it hit the bottom of the actor?
-			dist = FixedDiv(in->d.thing->z - StartZ, Vz);
+			dist = FixedDiv(thingz - StartZ, Vz);
 			if (dist > MaxDist) continue;
 			frac = in->frac = FixedDiv(dist, MaxDist);
 
@@ -695,7 +699,7 @@ cont1:
 }
 
 // [Doruk-Aksoy] features/acs-traces: where a thick trace first touches an actor, false when it misses or is put back to be met further on, the centre line's z having not yet reached it.
-bool FTraceInfo::PaddedActor(intercept_t *in, fixed_t thingradius, int thingsides, fixed_t thingtopz, fixed_t &frac,
+bool FTraceInfo::PaddedActor(intercept_t *in, fixed_t thingradius, int thingsides, fixed_t thingz, fixed_t thingtopz, fixed_t &frac,
 	fixed_t &hitx, fixed_t &hity, fixed_t &hitz, fixed_t &dist, fixed_t &offset, fixed_t &offsetZ)
 {
 	AActor *const thing = in->d.thing;
@@ -704,7 +708,7 @@ bool FTraceInfo::PaddedActor(intercept_t *in, fixed_t thingradius, int thingside
 		double(FixedMul(Vx, MaxDist).Raw()), double(FixedMul(Vy, MaxDist).Raw()), double(FixedMul(Vz, MaxDist).Raw()),
 		double(PadRadius.Raw()), double(PadHeight.Raw()),
 	};
-	const zx::acstraces::PadBox box = { double(thingradius.Raw()), thingsides, double(thing->z.Raw()), double(thingtopz.Raw()) };
+	const zx::acstraces::PadBox box = { double(thingradius.Raw()), thingsides, double(thingz.Raw()), double(thingtopz.Raw()) };
 	const zx::acstraces::PadMeet meet = zx::acstraces::ComputePaddedMeet(trace, box);
 	if (!meet.hit)
 		return false;
@@ -723,13 +727,13 @@ bool FTraceInfo::PaddedActor(intercept_t *in, fixed_t thingradius, int thingside
 	offset = fixed_t::FromRaw(int64_t(meet.gap + 0.5));
 	offsetZ = fixed_t::FromRaw(int64_t(meet.gapZ + 0.5));
 	// [Doruk-Aksoy] Only the pad reaches it, so the beam must see it from the centre line: no hits round a corner or through a ledge.
-	return meet.direct || PadReaches(hitx, hity, hitz, thing, thingtopz);
+	return meet.direct || PadReaches(hitx, hity, hitz, thing, thingz, thingtopz);
 }
 
 // [Doruk-Aksoy] features/acs-traces: whether a line from a point of the centre line reaches the middle of an actor's box, blocked as the trace itself is.
-bool FTraceInfo::PadReaches(fixed_t x, fixed_t y, fixed_t z, const AActor *thing, fixed_t thingtopz)
+bool FTraceInfo::PadReaches(fixed_t x, fixed_t y, fixed_t z, const AActor *thing, fixed_t thingz, fixed_t thingtopz)
 {
-	const fixed_t midz = thing->z + (thingtopz - thing->z) / 2;
+	const fixed_t midz = thingz + (thingtopz - thingz) / 2;
 	const double dx = double((thing->x - x).Raw()), dy = double((thing->y - y).Raw()), dz = double((midz - z).Raw());
 	const double len = std::sqrt(dx * dx + dy * dy + dz * dz);
 	FTraceResults sight;

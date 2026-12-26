@@ -894,4 +894,25 @@ inline int ComputeMsSpawnStay(State spawn, int tics, int cut, State to, int ente
 
 }} // namespace zx::netsnapshot
 
+//*****************************************************************************
+//	KEPT LOOKS
+
+// [MGOOOOOO] The picture an actor shows, and which of its two parts a state leaves as they were ("----" both, "####" the sprite, a '#' frame the frame).
+struct StateLook
+{
+	unsigned short	sprite;
+	unsigned char	frame;
+};
+struct LookKeeps
+{
+	bool	sprite;
+	bool	frame;
+};
+
+// [MGOOOOOO] What a state keeps, from its sprite being "----" or "####" and its frame '#'.
+LookKeeps ComputeLookKeeps(bool keepsBoth, bool keepsSprite, bool keepsFrame);
+
+// [MGOOOOOO] The picture a state shows: its own, with each part it keeps taken from the picture held.
+StateLook ComputeShownLook(const StateLook &own, const LookKeeps &keeps, const StateLook &held);
+
 #endif // __SNAP_ANIM_COMPUTE_H__

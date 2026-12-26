@@ -25,7 +25,7 @@ bool zx::netsnapshot::ComputeSmoothStepPop(int pop, unsigned int id, int localPl
 			&& ((int)id != localPlayer + 1));
 }
 
-SnapSmoothIn zx::netsnapshot::ComputeSmoothIn(const SnapGhostPose& pose)
+SnapSmoothIn zx::netsnapshot::ComputeSmoothIn(const SnapGhostPose& pose, fixed_t hungHeight)
 {
 	SnapSmoothIn in;
 	in.x = pose.x; in.y = pose.y; in.z = pose.z;
@@ -40,6 +40,7 @@ SnapSmoothIn zx::netsnapshot::ComputeSmoothIn(const SnapGhostPose& pose)
 	in.teleportTic = pose.teleportTic;
 	in.teleported = pose.teleported;
 	in.teleportStep = pose.teleportStep;
+	in.hungHeight = hungHeight;
 	return in;
 }
 
@@ -66,7 +67,8 @@ static void smooth_OffCourse(SnapSmoothSplit & cell, const SnapSmoothIn & pose,
 	}
 }
 
-void zx::netsnapshot::ComputeSmooth(SnapSmooth & s, const SnapSmoothIn & pose,
+// [MGOOOOOO] ComputeSmooth on a target whose z is what eases, a hanging body's already its top.
+static void smooth_Frame(SnapSmooth & s, const SnapSmoothIn & pose,
 	const SnapSmoothCfg & cfg, unsigned int nowMS, SnapSmoothStats & st,
 	fixed_t & outX, fixed_t & outY, fixed_t & outZ)
 {
@@ -336,6 +338,20 @@ void zx::netsnapshot::ComputeSmooth(SnapSmooth & s, const SnapSmoothIn & pose,
 	s.extrap = pose.extrapolated;
 	s.extrapFam = bExtrapFam;
 	outX = (fixed_t)nx; outY = (fixed_t)ny; outZ = (fixed_t)nz;
+}
+
+void zx::netsnapshot::ComputeSmooth(SnapSmooth & s, const SnapSmoothIn & pose,
+	const SnapSmoothCfg & cfg, unsigned int nowMS, SnapSmoothStats & st,
+	fixed_t & outX, fixed_t & outY, fixed_t & outZ)
+{
+	SnapSmoothIn feet = pose;
+	feet.z = pose.z + pose.hungHeight;
+	const bool bHung = (pose.hungHeight != 0);
+	if (s.hung != bHung)
+		s.valid = false;
+	smooth_Frame(s, feet, cfg, nowMS, st, outX, outY, outZ);
+	s.hung = bHung;
+	outZ -= feet.hungHeight;
 }
 
 bool zx::netsnapshot::ComputeSmoothCellText(const SnapSmoothStats & st, unsigned int kind,

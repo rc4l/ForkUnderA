@@ -19,6 +19,7 @@
 #include "cl_demo.h"
 #include "sv_commands.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] CappedLift, a whirlwind's lift
 
 // Include all the other Heretic stuff here to reduce compile time
 #include "a_chicken.cpp"

@@ -68,6 +68,9 @@ void Forget(AActor *mo);
 // [MGOOOOOO] After a savegame loaded its fields: a stuck actor joins the end-of-tic pass.
 void Loaded(AActor *mo);
 
+// [MGOOOOOO] After every actor of a savegame loaded: each stick's offset goes with the height its host was saved at.
+void AllLoaded();
+
 // [MGOOOOOO] A_fua_Stick and fua_Stick: sticks mo (any actor but a player's body) to host, where it is or at the given offset (GIVEN_ flags), where this machine decides it; false when refused.
 bool StickTo(AActor *mo, AActor *host, int flags, double x, double y, double z);
 
