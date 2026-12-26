@@ -574,7 +574,9 @@ tallied only under `fua_snap_classcensus` as the dirty census is, which netfastf
   random duration; or a clean walk that landed elsewhere. Its Fast/Slow reasons are never named
   since Fast and Slow states walk scaled. `fua_snap_unwalkable` lists every class, or those
   whose name holds its argument, and `snap_UnwalkWindowEnd` clears the tallies as the report
-  window resets.
+  window resets. `ComputeUnwalkSubTicReason` names a walk that crossed a sub-tic frame for that
+  instead, a stopped walk keeping its own, and `ActorSpedByNetID` tells `AppearDerivable` the
+  server's actor of a net id has sped frames, which the walk's whole tics cannot time.
 
 Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)):
 - `NoteSpawnNetID`: a NetID handed out, counted by what spawned it.

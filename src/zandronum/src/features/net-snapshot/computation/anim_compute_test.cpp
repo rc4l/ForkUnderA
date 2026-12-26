@@ -793,13 +793,13 @@ TEST(SnapshotAnim, PsprEntryRunsReadysOnlyOnAWeaponHeld)
 // [Kaori-Chani] The walk's int states by next, tics, range, Fast and Slow: 1 to 3 loop, 4 ends, 5
 // holds, 6 loops at zero tics, 7 to 9 are random, Fast and Slow, 10 to 12 lead to them, 13 to 5.
 namespace {
-struct AnimWalkInfo { int next, tics, range; bool fast, slow; };
+struct AnimWalkInfo { int next, tics, range; bool fast, slow; int frac; };
 static const AnimWalkInfo animtest_Walks[] = { { 0, 0, 0, false, false },
 	{ 2, 4, 0, false, false }, { 3, 3, 0, false, false }, { 1, 5, 0, false, false },
 	{ 0, 2, 0, false, false }, { 5, -1, 0, false, false }, { 6, 0, 0, false, false },
 	{ 4, 2, 3, false, false }, { 4, 2, 0, true, false }, { 4, 2, 0, false, true },
 	{ 7, 1, 0, false, false }, { 8, 1, 0, false, false }, { 9, 1, 0, false, false },
-	{ 5, 1, 0, false, false } };
+	{ 5, 1, 0, false, false }, { 15, 2, 0, false, false }, { 14, 3, 0, false, false, 0x8000 } };
 struct AnimWalkOps
 {
 	int Next(int s) const { return animtest_Walks[s].next; }
@@ -807,7 +807,7 @@ struct AnimWalkOps
 	int Range(int s) const { return animtest_Walks[s].range; }
 	bool Fast(int s) const { return animtest_Walks[s].fast; }
 	bool Slow(int s) const { return animtest_Walks[s].slow; }
-	int Frac(int) const { return 0; }
+	int Frac(int s) const { return animtest_Walks[s].frac; }
 	int64_t Raw(int s) const { return (int64_t)animtest_Walks[s].tics * 65536; }
 };
 // [Doruk-Aksoy] The walk's states played at speed 2, each lasting half its tics.
@@ -819,11 +819,6 @@ struct AnimHalfWalkOps : AnimWalkOps
 struct AnimSlowSpawnOps : AnimWalkOps
 {
 	int64_t Raw(int s) const { return (s == 1) ? 414843 : (s == 2) ? 32768 : AnimWalkOps::Raw(s); }
-};
-// [Doruk-Aksoy] The walk's states with state 2 lasting half a tic past its 0 whole ones.
-struct AnimFracWalkOps : AnimWalkOps
-{
-	int Frac(int s) const { return (s == 2) ? 0x8000 : 0; }
 };
 // [Kaori-Chani] The same states for the reach, `lands` the one a synced draw takes to any state.
 struct AnimReachOps
@@ -874,9 +869,9 @@ TEST(SnapshotAnim, AWalkLandsWhereItsTicsReach)
 TEST(SnapshotAnim, AWalkCrossingAFractionSaysSo)
 {
 	int flags = -1;
-	EXPECT_EQ(2, ComputeWalkChain(1, 2, 2, false, false, flags, AnimFracWalkOps()));
+	EXPECT_EQ(15, ComputeWalkChain(14, 2, 2, false, false, flags, AnimWalkOps()));
 	EXPECT_EQ(SNAP_WALK_SUBTIC, flags);
-	EXPECT_EQ(1, ComputeWalkChain(1, 2, 1, false, false, flags, AnimFracWalkOps()));
+	EXPECT_EQ(14, ComputeWalkChain(14, 2, 1, false, false, flags, AnimWalkOps()));
 	EXPECT_EQ(0, flags);
 }
 

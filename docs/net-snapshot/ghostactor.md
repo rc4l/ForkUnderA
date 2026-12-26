@@ -417,7 +417,8 @@ entered it on (`ComputeMsRunOnce`): a resync replays the ring from its entry
 (`ComputeMsReplayFrom`), refusing the runs its entries made, and otherwise a run the ring made of
 the state within `ComputeMsRunSlack` tics, under the state's own stay, is refused, counted as
 `runs made already`. Either way a state is not run again at or before the newest server tic it
-ran on while the ring holds it (`ComputeMsRanClock`), so a stale record setting a loop's mirror
+ran on while the ring holds it (`ComputeMsRanClock`), a sub-tic entry's place in that tic telling
+two entries of one tic apart (`ComputeMsRanAtOrAfter`), so a stale record setting a loop's mirror
 back a lap leaves the laps it ran. netmirroronce judges a record landing on a spawning state, one
 landing past
 a zero-tic one and a resync before one, each a lane whose tics the server sets with `A_SetTics`,
