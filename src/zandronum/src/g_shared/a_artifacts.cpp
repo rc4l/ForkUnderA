@@ -1292,29 +1292,35 @@ void APowerSpeed::DoEffect ()
 		}
 	}
 
+	SpawnTrail (Owner, Owner);
+}
+
+// [Kaori-Chani] DoEffect's spawn, apart, as a player drawn by a snapshot mirror leaves its trail.
+AActor *APowerSpeed::SpawnTrail (AActor *Owner, AActor *body)
+{
 	if (P_AproxDistance (Owner->velx, Owner->vely) <= 12*FRACUNIT)
-		return;
+		return NULL;
 	// [BC] Skulltag powerups, such as the turbosphere, require to move at least SOME to
 	// create a speed trail.
 	else if (( Owner->velx == 0 ) &&
 			 ( Owner->vely == 0 ))
 	{
-		return;
+		return NULL;
 	}
 
-	AActor *speedMo = Spawn<APlayerSpeedTrail> (Owner->x, Owner->y, Owner->z, NO_REPLACE);
+	AActor *speedMo = Spawn<APlayerSpeedTrail> (body->x, body->y, body->z, NO_REPLACE);
 	if (speedMo)
 	{
-		speedMo->angle = Owner->angle;
-		speedMo->Translation = Owner->Translation;
+		speedMo->angle = body->angle;
+		speedMo->Translation = body->Translation;
 		speedMo->target = Owner;
-		speedMo->sprite = Owner->sprite;
-		speedMo->frame = Owner->frame;
-		speedMo->floorclip = Owner->floorclip;
+		speedMo->sprite = body->sprite;
+		speedMo->frame = body->frame;
+		speedMo->floorclip = body->floorclip;
 
 		// [BC] Also get the scale from the owner.
-		speedMo->scaleX = Owner->scaleX;
-		speedMo->scaleY = Owner->scaleY;
+		speedMo->scaleX = body->scaleX;
+		speedMo->scaleY = body->scaleY;
 
 		// [BB] If the owner is a player, we also have to take into account the scaling of the skin.
 		// [AK] We'll use P_CheckPlayerSprite for this, which we'll also use to change the sprite
@@ -1322,7 +1328,8 @@ void APowerSpeed::DoEffect ()
 		if ( Owner->player )
 		{
 			int spritenum = speedMo->sprite;
-			P_CheckPlayerSprite( Owner, spritenum, speedMo->scaleX, speedMo->scaleY );
+			P_CheckPlayerSpriteFor( body, Owner->player, spritenum, speedMo->scaleX,
+				speedMo->scaleY );
 			speedMo->sprite = spritenum;
 		}
 
@@ -1332,6 +1339,7 @@ void APowerSpeed::DoEffect ()
 			speedMo->renderflags |= RF_INVISIBLE;
 		}
 	}
+	return speedMo;
 }
 
 // Minotaur (aka Dark Servant) powerup ---------------------------------------

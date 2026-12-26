@@ -79,6 +79,8 @@
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the glow specials
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, TidMatch
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] a client script's own looks
+#include "features/net-snapshot/computation/toldrender_compute.h"	// [Kaori-Chani] SNAP_OWN_*
 
 #define FUNC(a) static int a (line_t *ln, AActor *it, bool backSide, \
 	int arg0, int arg1, int arg2, int arg3, int arg4)
@@ -1772,6 +1774,8 @@ FUNC(LS_Thing_SetTranslation)
 		{
 			ok = true;
 			it->Translation = range==0? it->GetDefault()->Translation : range;
+			// [Kaori-Chani] features/net-snapshot: a client's own on another player.
+			zx::netsnapshot::NoteScriptLook( it, zx::netsnapshot::SNAP_OWN_TRANSLATION );
 
 			// [BC] If we're the server, tell clients to set this thing's translation.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -1785,6 +1789,8 @@ FUNC(LS_Thing_SetTranslation)
 		{
 			ok = true;
 			target->Translation = range==0? target->GetDefault()->Translation : range;
+			// [Kaori-Chani] features/net-snapshot: a client's own on another player.
+			zx::netsnapshot::NoteScriptLook( target, zx::netsnapshot::SNAP_OWN_TRANSLATION );
 
 			// [BC] If we're the server, tell clients to set this thing's translation.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )

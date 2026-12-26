@@ -202,6 +202,15 @@ std::string ComputeSectorSkyboxJson(const SectorSkyboxRow &row)
 		+ (row.noFloor ? "1" : "0") + "}";
 }
 
+std::string ComputeShownFrameJson(double tic, const double at[3], int waits,
+	const double newest[3])
+{
+	const std::string told = (waits < 0) ? "" : ",\"waits\":" + std::to_string(waits)
+		+ ",\"nx\":" + Num(newest[0]) + ",\"ny\":" + Num(newest[1]) + ",\"nz\":" + Num(newest[2]);
+	return "{\"t\":" + Num(tic) + ",\"x\":" + Num(at[0]) + ",\"y\":" + Num(at[1])
+		+ ",\"z\":" + Num(at[2]) + told + "}";
+}
+
 std::string ComputePSpriteLayerJson(const PSpriteLayerRow &row)
 {
 	return "{\"layer\":" + std::to_string(row.layer) + ",\"owner\":" + Quoted(row.owner) + ",\"offset\":" + std::to_string(row.offset)

@@ -450,11 +450,22 @@ ClentRiddenFn SetRiddenLookup(ClentRiddenFn fn);
 // [Kaori-Chani] Whether the actor at a net id moves through a freeze, asked where one is told.
 typedef bool (*ClentFreezeExemptFn)(unsigned int id, unsigned int classId);
 ClentFreezeExemptFn SetFreezeExemptLookup(ClentFreezeExemptFn fn);
+struct SnapLeadTold;
+struct SnapLeadPlace;
+// [Kaori-Chani] Puts the height a player's record is drawn at in it, by net id, and how tall it
+// hangs; `serverTic` is the record's own.
+typedef void (*ClentStandFn)(unsigned int id, SnapLeadTold& told, int serverTic);
+ClentStandFn SetStandLookup(ClentStandFn fn);
+// [Kaori-Chani] Where a player's record has them a tic on, and two, by net id; without one by their
+// velocity alone.
+typedef void (*ClentLeadFn)(unsigned int id, const SnapLeadTold& told, SnapLeadPlace& lead);
+ClentLeadFn SetLeadLookup(ClentLeadFn fn);
 struct SnapFreezeHist;
 // [Kaori-Chani] The tics a time freezer held, as the server's SNAPEV_FREEZE records told them.
 const SnapFreezeHist& ClientFreeze();
 struct SnapPast;
-// [Kaori-Chani] Where a player stood at each snapshot applied, which a drawn place is dated by.
+// [Kaori-Chani] Where each snapshot applied has a player a tic on, under the tic after its own,
+// which a drawn place is dated by.
 const SnapPast& ClientPlayerPast(int player);
 // Samples drawn by the law, without one installed, and where the measured
 // acceleration disagreed with it by over a quarter unit.

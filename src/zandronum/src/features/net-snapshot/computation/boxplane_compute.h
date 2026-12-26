@@ -55,6 +55,10 @@ namespace zx { namespace netsnapshot {
 // reach, none for a path that doesn't move.
 unsigned int ComputePlaneSteps(double speed, double reach);
 
+// [Kaori-Chani] Whether a line's stop, negative for none, lies in tic step k or before it, or
+// within a unit past its end, where the path's rounding may lay the box over the line.
+bool ComputeLineStopsStep(double lineStop, double speed, unsigned int k);
+
 // [Kaori-Chani] The floor (ceiling true: ceiling) a plane clamp holds a pose `along` its path to:
 // the box's at the step it is in, between that step's ends, or the centre's where higher (lower).
 int64_t ComputeClampPlane(const SnapStepPlanes * steps, unsigned int count, double speed,

@@ -298,7 +298,8 @@ void MarkShot (AActor *shooter, const FTraceResults &trace, int source, AActor *
 	Maker::Mark (h, GeneratorOf (decalFrom != NULL ? decalFrom : shooter), request, 0);
 }
 
-void MarkRailEnd (AActor *shooter, const FVector3 &start, const FVector3 &end, const PClass *puffClass)
+void MarkRailEnd (AActor *shooter, const FVector3 &start, const FVector3 &end,
+	const PClass *decalClass)
 {
 	if (shooter == NULL) return;
 	const FVector3 travel = end - start;
@@ -309,7 +310,8 @@ void MarkRailEnd (AActor *shooter, const FVector3 &start, const FVector3 &end, c
 	FTraceResults trace;
 	if (!Trace (x, y, FLOAT2FIXED (start.Z), P_PointInSector (x, y), FLOAT2FIXED (dir.X), FLOAT2FIXED (dir.Y), FLOAT2FIXED (dir.Z),
 		FLOAT2FIXED (ComputeRailRetraceDistance (length)), 0, ML_BLOCKEVERYTHING, shooter, trace)) return;
-	MarkShot (shooter, trace, kSourceRail, puffClass != NULL ? GetDefaultByType (puffClass) : NULL);
+	MarkShot (shooter, trace, kSourceRail,
+		decalClass != NULL ? GetDefaultByType (decalClass) : NULL);
 }
 
 void MarkMissile (AActor *mo, line_t *line, AActor *target, fixed_t velx, fixed_t vely, fixed_t velz)

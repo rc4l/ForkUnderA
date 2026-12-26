@@ -1847,6 +1847,12 @@ DEFINE_PROPERTY(monster, 0, Actor)
 //==========================================================================
 DEFINE_PROPERTY(fua_effect, 0, Actor)
 {
+	SetFuaEffect(defaults);
+}
+
+// [Doruk-Aksoy] What FUA_EFFECT sets, from DECORATE or a DeHackEd "FUA Bits" line.
+void SetFuaEffect(AActor *defaults)
+{
 	defaults->fua_flags |= FUAF_EFFECT;
 	defaults->NetworkFlags |= NETFL_CLIENTSIDEONLY;
 	defaults->flags |= MF_NOBLOCKMAP|MF_NOGRAVITY;

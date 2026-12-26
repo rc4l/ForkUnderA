@@ -429,6 +429,11 @@ fixed_t zx::netsnapshot::ComputeHeldVelocity(fixed_t held, fixed_t wire)
 	return (QuantVel(held) == QuantVel(wire)) ? held : wire;
 }
 
+fixed_t zx::netsnapshot::ComputePawnVelocity(fixed_t held, fixed_t wire)
+{
+	return (QuantVel(wire) == 0) ? wire : ComputeHeldVelocity(held, wire);
+}
+
 // [Kaori-Chani] `f` tics of `span` from a to b, in the raw values, as a record's units are whole.
 static fixed_t sample_Between(fixed_t a, fixed_t b, long long f, long long span)
 {

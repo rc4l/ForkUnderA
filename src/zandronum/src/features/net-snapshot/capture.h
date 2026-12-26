@@ -20,6 +20,8 @@
 #include "features/net-snapshot/computation/anim_compute.h"	// [Kaori-Chani] SNAP_WALK_
 #include "features/net-snapshot/computation/statecode_compute.h"	// [MGOOOOOO] StateCodeLayout
 
+#include <functional>
+
 // The pump, at the end of every SERVER_Tick: the capture, each client's delta
 // sent as SVC2_SNAPSHOT datagrams, and the statistics (capture.md).
 
@@ -347,10 +349,11 @@ struct SnapFreezeHist;
 const SnapFreezeHist& ServerFreeze();
 bool FreezeExempted(unsigned int id);
 
-// [Kaori-Chani] Where a player stood at a tic given in sixteenths, by the snapshots' own places,
-// false where none is held; and a player's places dropped, as they are where one spawns.
+// [Kaori-Chani] Where a client that drew the tics of `ahead` so had a player at a tic given in
+// sixteenths, false where none is held; and a player's places dropped, as where one spawns.
 struct SnapPastPlace;
-bool PlayerPastAt(int player, int tic16, SnapPastPlace &out);
+struct SnapAhead;
+bool PlayerPastAt(int player, int tic16, const SnapAhead &ahead, SnapPastPlace &out);
 void ForgetPlayerPast(int player);
 
 }} // namespace zx::netsnapshot
@@ -421,6 +424,12 @@ void SetFrameCallReader(const FrameCallReader &reader);
 static const int SNAP_JUMP_TARGETS = 16;
 // [Doruk-Aksoy] The states pState's action names in its state-label arguments, as pType finds them, that it may jump to as it runs; fills out (up to maxOut) and returns how many.
 int StateJumpTargets(const FState *pState, const PClass *pType, FState **out, int maxOut);
+
+// [Doruk-Aksoy] Drops what is kept by class, frame and action declaration, all of which a restart frees.
+void ForgetClassData();
+
+// [Doruk-Aksoy] Whether test passes any frame a class owns or can reach, a DEHACKED patch's frames, which no class owns, among them.
+bool AnyReachableState(const PClass *pType, const std::function<bool(const FState *)> &test);
 // [Kaori-Chani] The health HEALTH is a difference from: the class's spawn health at this skill as
 // an unfriendly monster's, which the client computes from the class alone as the server does.
 int HealthBase(const PClass *pType);

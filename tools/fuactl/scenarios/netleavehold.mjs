@@ -2,11 +2,12 @@
 // draws as a glide over the 4 tics, made a spectator by the server and joined again four times:
 // exit 0 when the observer's leave log has it last draw the player, each time it goes, within a
 // unit of where the server last held it, as at level 3 a mirror vanished with the leave's arrival
-// before reaching the step it was gliding to.
+// before reaching the step it was gliding to. And one running back and forth, who must be last
+// drawn where they were told, not a step on from it.
 //
 // usage:  node scenarios/netleavehold.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { AcsScript, acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
+import { ACSF, AcsScript, acsScripts, callFunc, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who, result } from "../src/netacs.mjs";
@@ -17,6 +18,9 @@ import { scaled } from "../src/timeouts.mjs";
 export const START_X = 128, START_Y = 256;
 // [Kaori-Chani] The step and the tics between steps, a series the teleport rule leaves gliding.
 export const STEP = 20, EVERY = 4;
+// [Kaori-Chani] The script that has the player run instead, by velocity, RUN units a tic, RUN_TICS
+// each way.
+export const RUN_SCRIPT = 2, RUN = 16, RUN_TICS = 10;
 // [Kaori-Chani] The leaves, the tics the player steps before each, and how far a drawn x may stand
 // from the server's.
 export const LEAVES = 4, STEP_TICS = 40, TOLERANCE = 1;
@@ -28,15 +32,22 @@ export const LEAVE_COMMAND = "forcespec_idx";
 const ROOM = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8",
   textureceiling: "CEIL3_5", lightlevel: 192 };
 
-// [Kaori-Chani] ENTER: every EVERY tics, SetActorPosition(0, x + STEP, y, z, 0).
+// [Kaori-Chani] ENTER: every EVERY tics, SetActorPosition(0, x + STEP, y, z, 0); or, once the run
+// is puked, each tic SetActorVelocity(0, RUN one way or the other, 0, 0, false, false).
 export function stepScript() {
   const s = new AcsScript();
-  s.label("loop").emit(PCD.DELAYDIRECT, EVERY,
+  s.label("loop").emit(PCD.DELAYDIRECT, EVERY, PCD.PUSHMAPVAR, 0).jump(PCD.IFGOTO, "run").emit(
     PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, 0, PCD.GETACTORX, PCD.PUSHNUMBER, STEP * 65536, PCD.ADD,
     PCD.PUSHNUMBER, 0, PCD.GETACTORY, PCD.PUSHNUMBER, 0, PCD.GETACTORZ, PCD.PUSHNUMBER, 0,
     PCD.SETACTORPOSITION, PCD.DROP);
-  s.jump(PCD.GOTO, "loop");
-  return s.words(0);
+  s.jump(PCD.GOTO, "loop").label("run");
+  for (const by of [RUN, -RUN]) {
+    for (let k = 0; k < RUN_TICS; k++) {
+      s.emit(...callFunc(ACSF.SetActorVelocity, [0, by * 65536, 0, 0, 0, 0]), PCD.DROP,
+        PCD.DELAYDIRECT, 1);
+    }
+  }
+  return s.jump(PCD.GOTO, "run").words(0);
 }
 
 export function buildLeaveHoldMap() {
@@ -48,7 +59,9 @@ export function buildLeaveHoldMap() {
 }
 
 export function buildLeaveHoldPk3() {
-  const behavior = acsScripts([{ code: stepScript(), type: SCRIPT.ENTER, number: 1 }], []);
+  const behavior = acsScripts([{ code: stepScript(), type: SCRIPT.ENTER, number: 1 },
+    { code: [PCD.PUSHNUMBER, 1, PCD.ASSIGNMAPVAR, 0, PCD.TERMINATE], type: SCRIPT.CLOSED,
+      number: RUN_SCRIPT }], []);
   return pk3([{ name: "maps/MAP01.wad",
     data: wad(mapLumps("MAP01", buildLeaveHoldMap(), { behavior })) }]);
 }
@@ -58,7 +71,8 @@ export const LIVE = { sleep: cap.sleep, waitTics: cap.waitTics, joinGame,
   readLog: (m) => readEngineLog(m.inst) };
 
 // [Kaori-Chani] The leave sent between reads in one write, which the bridge answers between two
-// tics: the x and id the server last held the player at, null where a tic split them or none left.
+// tics: the x, its speed and the id the server last held the player at, null where a tic split them
+// or none left.
 export async function leaveHeldAt(sc, player) {
   const [world, before, , after] = await Promise.all([
     sc.rpc("world.actors", { limit: 100000, players: true }), sc.rpc("net.state", {}),
@@ -67,7 +81,7 @@ export async function leaveHeldAt(sc, player) {
   const oneTic = (typeof world?.tic === "number") && (world.tic === before?.gametic)
     && (world.tic === after?.gametic);
   return (oneTic && r && clientPlaying(before, player) && !clientPlaying(after, player))
-    ? { x: r.x, id: r.netid } : null;
+    ? { x: r.x, v: r.vx, id: r.netid } : null;
 }
 
 // [Kaori-Chani] fua_csnap_leavelog's lines ending a mirror: a hold's end, a leave never held, and a
@@ -108,6 +122,13 @@ export function leaveFaults(finals) {
     return [`the player left ${finals.length} times, not ${LEAVES}, so the fixture is invalid`];
   const split = finals.filter((x) => x === null).length;
   return split ? [`a tic split the server's reads around ${split} of ${LEAVES} leaves, so the `
+    + "fixture is invalid"] : [];
+}
+
+// [Kaori-Chani] The leaves of a run at which the player wasn't running, so nothing was tested.
+export function runFaults(finals) {
+  const still = finals.filter((f) => !(Math.abs(f?.v) >= RUN / 2)).length;
+  return still ? [`the player wasn't running at ${still} of ${finals.length} leaves, so the `
     + "fixture is invalid"] : [];
 }
 
@@ -156,7 +177,7 @@ export async function untilSampled(out, playing, sleep, timeoutMs, now = () => D
   return true;
 }
 
-export async function judgeNetplay(set, label, { calls = LIVE } = {}) {
+export async function judgeNetplay(set, label, { calls = LIVE, config = {} } = {}) {
   const sc = set.server.c;
   const mover = set.clients.find((c) => c.role === "player");
   const observers = set.clients.filter((c) => c.role === "observer");
@@ -167,6 +188,7 @@ export async function judgeNetplay(set, label, { calls = LIVE } = {}) {
     logFrom.push(calls.readLog(m).length);
     await m.c.rpc("console.exec", { text: "fua_csnap_leavelog 1" });
   }
+  if (config.runs) await sc.rpc("console.exec", { text: `puke ${RUN_SCRIPT}` });
   await calls.waitTics(sc, STEP_TICS);
   const stop = { done: false };
   const served = [];
@@ -191,7 +213,8 @@ export async function judgeNetplay(set, label, { calls = LIVE } = {}) {
   const settled = await reads;
   const dropped = settled.find((r) => r.status === "rejected");
   if (dropped) throw dropped.reason;
-  const faults = leaveFaults(finals).map((f) => `${who(set.server)}: ${f}`);
+  const faults = [...leaveFaults(finals), ...(config.runs ? runFaults(finals) : [])]
+    .map((f) => `${who(set.server)}: ${f}`);
   const ways = [];
   if (!faults.length) {
     const ids = new Set(finals.map((f) => f.id));
@@ -206,10 +229,10 @@ export async function judgeNetplay(set, label, { calls = LIVE } = {}) {
     + ways.join("; ") : ""}`);
 }
 
-export const CONFIGS = [
-  { name: "snap3", players: 1, observers: 1,
-    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
-];
+const seats = { players: 1, observers: 1,
+  serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } };
+export const CONFIGS = [{ name: "snap3", ...seats },
+  { name: "snap3running", ...seats, runs: true }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netleavehold", wad: buildLeaveHoldPk3(),
   maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

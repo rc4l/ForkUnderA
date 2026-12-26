@@ -303,10 +303,12 @@ Capture helpers the per-client pass and the client use:
   switchable's Active back to its loop, or ACS SetActorState into a state that does the same. The
   capture takes it by id, and the per-client pass sends it as a `SNAPEV_DETOUR` event, beside a
   branch event too, which names only the timed state the chain landed in (the netdetour scenario).
-- `NoteTeleport`, `NoteWarp`, `TeleportedThisTic`: a move the server made in a tic, `P_Teleport`'s
-  always and a script's (`P_MoveThing`, or a warp that clears the interpolation) unless it continues
-  a series (`ComputeTeleportSends`), and the capture's answer per id, which the per-client pass
-  sends as `SNAPEV_TELEPORT` to a client holding the entity inside the cull. `BranchReset` clears
+- `NoteTeleport`, `NoteWarp`, `TeleportedThisTic`: a move the server made in a tic, a teleport's or
+  a spawn's always and a script's (`P_MoveThing`, `fua_SetActorOrigin` asked not to slide, or a warp
+  that clears the interpolation) unless it continues a series (`ComputeTeleportSends`), and the
+  capture's answer per id, which the per-client pass sends as `SNAPEV_TELEPORT` to a client holding
+  the entity inside the cull, or a player at any distance (`ComputeTeleportGoesTo`). Nothing else
+  lands a player's step, so a new way to move one at once must call it. `BranchReset` clears
   them too.
 - `NoteFreezeTic`, `ServerFreeze`: the tics a time freezer held, noted once a tic as
   `DThinker::RunThinkers` comes to the monsters' and missiles' list, by when the players' `DoEffect`
@@ -314,9 +316,12 @@ Capture helpers the per-client pass and the client use:
   from the next tic. Per tic, not per pump, as a pump that catches up runs several.
 - `FreezeExempted`: whether an id's actor moves through a freeze, by `NOTIMEFREEZE` or a player's
   own or teammate's freezer (`ComputeFreezeExempt`), as its last capture saw it.
-- `PlayerPastAt`, `ForgetPlayerPast`: where a player stood at a tic, whole or part way, by the
-  places the captures took, so a rewind meets what a client was sent whatever ran since; dropped
-  where the player spawns (`UNLAGGED_ResetPlayer`).
+- `PlayerPastAt`, `ForgetPlayerPast`: where a client draws a player at a tic, whole or part way, by
+  the tics it says it drew ahead of their records: a
+  tic on from each capture, guessed as the client guesses it ([lead.md](lead.md)), so a rewind meets
+  what its screen had whatever ran since, a standing player at their own height, as a client draws
+  them on its floor or, hung, its ceiling (`ComputeStandPast`); dropped where the player spawns
+  (`UNLAGGED_ResetPlayer`).
 
 The detour's decisions (`computation/detour_compute.h`):
 - `ComputeDetourRuns`: whether a chain entered at a state passes one whose action a mirror runs
@@ -402,8 +407,8 @@ Mirror spawns (the client reads these too):
   `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnDebris`, `A_SpawnProjectile`, `A_SpawnObject`, and
   three that spawn a fixed class a client makes for itself: `A_Tracer`'s smoke and
   `A_BrainScream`'s and `A_BrainExplode`'s rockets) and the client marks a mirror runs as it runs
-  them (a decal, particles, sprite and view offsets), a class with a spawner state anywhere up
-  its chain (cached by class index), and a class whose parameter expression runs a special.
+  them (a decal, particles, sprite and view offsets), a class with a spawner state it owns, inherits
+  or can reach (`AnyReachableState`, cached by class index), and a class whose parameter expression runs a special.
 - `IsWeaponMoveState`: a frame that runs `A_Raise` or `A_Lower`, by which a psprite record is told
   from one past the raise ([ghostactor.md](ghostactor.md)).
 - `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
@@ -454,6 +459,10 @@ Mirror spawns (the client reads these too):
 - `StateJumpTargets`: the states a frame's action names in its state-label arguments (a `{ }` block's
   calls' together), a label looked up on the class it runs for, so the entry walk can follow a jump
   in a first-tic chain; the argument layout is `ComputeStateArgSlots`'s.
+- `AnyReachableState`: whether a test passes any frame a class owns or can reach by its labels, next
+  frames and `StateJumpTargets`, since a DeHackEd patch's frames are in no class's own list.
+- `ForgetClassData`: drops what is cached by class, frame and action declaration, which a
+  `wad_reload` frees.
 - `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
   class and the skill alone, so the client's mirror, whose flags and start health may differ from
   the server's actor, computes the same one.
@@ -854,6 +863,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
   smoke, and `ForgetCosmetic`, `ForgetCarried` and `ReleaseNetID` from `AActor::Destroy`;
   `NoteDetour` at the top of
   `AActor::SetState` while `g_bSnapDetourWatch` is up.
+- `d_main.cpp`: `ForgetClassData` before a restart frees the class data.
+- `features/effects/effects.cpp`: `AnyReachableState` for a `FUA_EFFECT` class's verdict.
 - `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`, and `NoteFreezeTic` before
   `RunThinkers`' `STAT_DEFAULT` list.
 - `g_shared/a_fastprojectile.cpp`: `FastProjectileEffect` in place of `AFastProjectile::Tick`'s
@@ -875,8 +886,11 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
   in the legacy mover commands and the sound sender each one's own sound moved to;
   `po_man.cpp`: `MoverServerStops` alone.
 - `p_linkedsectors.cpp`, `cl_main.cpp`: `TracePlaneWrite` on plane writes.
-- `p_teleport.cpp`: `TeleportFogs` for a teleport's pair, and `NoteTeleport`, which `p_things.cpp`'s
-  `P_MoveThing` calls too; `p_acs.cpp`'s `Warp` and `thingdef_codeptr.cpp`'s `A_Warp`: `NoteWarp`.
+- `p_teleport.cpp`: `TeleportFogs` for a teleport's pair, and `NoteTeleport` in `P_Teleport` and
+  `EV_SilentLineTeleport`; it is called too in `p_things.cpp`'s `P_MoveThing`, `p_mobj.cpp`'s
+  `P_SpawnPlayer` and the mikoportal's wrap, `thingdef_codeptr.cpp`'s `A_Teleport`, `p_acs.cpp`'s
+  `fua_SetActorOrigin` and `sv_main.cpp`'s warp cheat; `p_acs.cpp`'s `Warp` and
+  `thingdef_codeptr.cpp`'s `A_Warp`: `NoteWarp`.
 - `a_pickups.cpp`, `p_things.cpp`, `p_map.cpp`, `invasion.cpp`, `a_morph.cpp`, `a_bossbrain.cpp`,
   `a_dsparil.cpp`, `a_rebels.cpp`, `thingdef_codeptr.cpp`: `ClientEffect` for an effect the clients
   draw, and `CosmeticRouted` where a legacy command would describe a routed copy; `p_things.cpp`

@@ -3569,6 +3569,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz, fixed_t oldceilingz)
 	{
 		mo->z = mo->ceilingz;
 		mo->PrevZ = mo->z;
+		// [Kaori-Chani] features/net-snapshot: a mirror draws the wrap as a jump too.
+		zx::netsnapshot::NoteTeleport(mo, false);
 	}
 
 //
@@ -6902,6 +6904,10 @@ APlayerPawn *P_SpawnPlayer (FPlayerStart *mthing, int playernum, int flags)
 
 	// [Spleen] Reset reconciliation buffer when player gets spawned
 	UNLAGGED_ResetPlayer( p );
+
+	// [Kaori-Chani] features/net-snapshot: a respawn is told with its record too, as the command
+	// that tells it can come after one.
+	zx::netsnapshot::NoteTeleport( mobj, false );
 
 	// [AK] We've spawned now, so we don't need to remember our corpse anymore.
 	p->pCorpse = NULL;

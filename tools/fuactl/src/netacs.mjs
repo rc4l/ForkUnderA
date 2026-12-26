@@ -145,6 +145,26 @@ export function judgeEach(logs, judge) {
 // [Doruk-Aksoy] Every actor row an instance's world.actors lists, with `extra` such as { mirrors: 1 } for a snapshot client's mirrors beside their legacy copies.
 export const actorRows = async (c, extra = {}) => (await c.rpc("world.actors", { limit: 100000, ...extra }))?.actors || [];
 
+// [Kaori-Chani] A machine's replies to `calls`, each [method, args], on each of `tics` tics, as
+// { tic, ms, replies }: the last whole read in each tic, and when the tic's first came back.
+export async function repliesEachTic(c, tics, calls, deps = {}) {
+  const { sleep = cap.sleep, now = Date.now, timeoutMs = 60000 } = deps;
+  const at = new Map();
+  const deadline = now() + timeoutMs;
+  let first = null;
+  while (now() < deadline) {
+    const all = await Promise.all([["sim.tic", {}], ...calls, ["sim.tic", {}]]
+      .map(([method, args]) => c.rpc(method, args)));
+    const from = cap.ticOf(all[0]), to = cap.ticOf(all.at(-1));
+    first ??= from;
+    if (from - first >= tics) break;
+    if (from === to)
+      at.set(from, { ms: at.get(from)?.ms ?? now(), replies: all.slice(1, -1) });
+    await sleep(4);
+  }
+  return [...at].map(([tic, read]) => ({ tic, ...read }));
+}
+
 export function result(label, faults, passed) {
   return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: ${passed}`, failed: faults.length ? 1 : 0 };
 }

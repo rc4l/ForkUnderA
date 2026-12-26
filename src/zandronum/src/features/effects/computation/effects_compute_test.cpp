@@ -196,6 +196,28 @@ TEST(EffectsCompute, AdoptableNeedsEveryCondition)
 	EXPECT_FALSE(ComputeAdoptable(true, false, true, true));
 }
 
+TEST(EffectsCompute, ATracerNamesOnlyAClassThatFollowsPointers)
+{
+	EXPECT_FALSE(ComputeNamed(false, false, false, false, true));
+	EXPECT_FALSE(ComputeNamed(false, false, false, true, false));
+	EXPECT_TRUE(ComputeNamed(false, false, false, true, true));
+	EXPECT_TRUE(ComputeNamed(true, false, false, false, false));
+	EXPECT_TRUE(ComputeNamed(false, true, false, false, false));
+	EXPECT_TRUE(ComputeNamed(false, false, true, false, false));
+}
+
+TEST(EffectsCompute, PointerArgumentsByAction)
+{
+	EXPECT_EQ(ComputePointerArg("A_SetScale"), 2);
+	EXPECT_EQ(ComputePointerArg("a_setangle"), 2);
+	EXPECT_EQ(ComputePointerArg("A_SetPitch"), 2);
+	EXPECT_EQ(ComputePointerArg("A_SetRoll"), 2);
+	EXPECT_EQ(ComputePointerArg("A_ScaleVelocity"), 1);
+	EXPECT_EQ(ComputePointerArg("A_ChangeVelocity"), 4);
+	EXPECT_EQ(ComputePointerArg("A_FadeOut"), -1);
+	EXPECT_EQ(ComputePointerArg(NULL), -1);
+}
+
 TEST(EffectsCompute, DrawsApartWhenEligibleAndUnnamed)
 {
 	EXPECT_TRUE(ComputeDrawsApart(true, false));
@@ -247,6 +269,51 @@ TEST(EffectsCompute, EvictionsMakeRoomForOne)
 	EXPECT_EQ(ComputeEvictions(3, 4), 0);
 	EXPECT_EQ(ComputeEvictions(4, 4), 1);
 	EXPECT_EQ(ComputeEvictions(6, 4), 3);
+}
+
+TEST(EffectsCompute, ThePoolClosesUpOnceOneInEightIsDead)
+{
+	EXPECT_FALSE(ComputeCompactDue(0, 0));
+	EXPECT_FALSE(ComputeCompactDue(8, 8));
+	EXPECT_FALSE(ComputeCompactDue(8, 7));
+	EXPECT_TRUE(ComputeCompactDue(8, 6));
+	EXPECT_TRUE(ComputeCompactDue(3, 0));
+}
+
+TEST(EffectsCompute, HalfEmptyUpToHalfTheCap)
+{
+	EXPECT_TRUE(ComputeHalfEmpty(0, 8));
+	EXPECT_TRUE(ComputeHalfEmpty(4, 8));
+	EXPECT_FALSE(ComputeHalfEmpty(5, 8));
+}
+
+TEST(EffectsCompute, ABurstEvictsItselfNotWhatWasThereBefore)
+{
+	const int cap = 100;
+	const int usual[] = { 40, 0, 0 };
+	int live[] = { 40, 0, 0 };
+	for (int n = 0; n < 1000; n++)
+	{
+		if (ComputeEvictions(live[0] + live[1] + live[2], cap) > 0)
+			live[ComputeMostLive(3, [&](size_t i) { return live[i] - usual[i]; })]--;
+		live[1 + n % 2]++;
+	}
+	EXPECT_EQ(live[0], 40);
+	EXPECT_EQ(live[1] + live[2], 60);
+	EXPECT_NEAR(live[1], live[2], 2);
+}
+
+TEST(EffectsCompute, TheCrowdedClassGivesUpItsOldest)
+{
+	const int live[] = { 3, 9, 9, 1 };
+	const auto count = [&live](size_t i) { return live[i]; };
+	EXPECT_EQ(ComputeMostLive(4, count), 1u);
+	EXPECT_EQ(ComputeMostLive(1, count), 0u);
+	const int cls[] = { 0, 1, 0, 1 };
+	const auto isOne = [&cls](size_t i) { return cls[i] == 1; };
+	EXPECT_EQ(ComputeNextMatch(0, 4, isOne), 1u);
+	EXPECT_EQ(ComputeNextMatch(2, 4, isOne), 3u);
+	EXPECT_EQ(ComputeNextMatch(4, 4, isOne), 4u);
 }
 
 TEST(EffectsCompute, OpeningIsTheHigherFloorAndLowerCeiling)

@@ -173,12 +173,16 @@ int UNLAGGED_DrawnTic( player_t *player, int other )
 
 // [Kaori-Chani] Where a shooter's rewind puts another player: on the tic it drew them, or at its
 // slot, as a legacy client's always is and one who just spawned has nothing else.
-static void unlagged_PlaceAt( const player_t &other, int slotTic, int drawnTic,
+static void unlagged_PlaceAt( const player_t &other, int slotTic, player_t *shooter,
 	TVector3<fixed_t> &pos, fixed_t &height )
 {
+	const int number = static_cast<int>( &other - players );
+	const int drawnTic = UNLAGGED_DrawnTic( shooter, number );
 	zx::netsnapshot::SnapPastPlace at;
-	if (( drawnTic >= 0 )
-		&& zx::netsnapshot::PlayerPastAt( static_cast<int>( &other - players ), drawnTic, at ))
+	if (( drawnTic >= 0 ) && zx::netsnapshot::PlayerPastAt( number, drawnTic,
+		zx::netsnapshot::ComputeDrawnAheadOf(
+			SERVER_GetClient( static_cast<int>( shooter - players ))->drawnTics,
+			UNLAGGED_Gametic( shooter ), number ), at ))
 	{
 		pos[0] = at.x;
 		pos[1] = at.y;
@@ -377,8 +381,8 @@ void UNLAGGED_Reconcile( AActor *actor, bool ownPlace )
 			if (players+i != actor->player)
 			{
 				// [Kaori-Chani] Each on the tic the shooter drew them on, not one for all.
-				unlagged_PlaceAt( players[i], unlaggedGametic,
-					UNLAGGED_DrawnTic( actor->player, i ), reconciledPos[i], reconciledHeight[i] );
+				unlagged_PlaceAt( players[i], unlaggedGametic, actor->player, reconciledPos[i],
+					reconciledHeight[i] );
 				players[i].mo->SetOrigin( reconciledPos[i][0], reconciledPos[i][1],
 					reconciledPos[i][2] );
 
@@ -672,8 +676,8 @@ void UNLAGGED_SpawnDebugActors ( )
 
 				TVector3<fixed_t> pos;
 				fixed_t height;
-				unlagged_PlaceAt( players[ulIdx], unlaggedGametic,
-					UNLAGGED_DrawnTic( &players[ulPlayer], ulIdx ), pos, height );
+				unlagged_PlaceAt( players[ulIdx], unlaggedGametic, &players[ulPlayer], pos,
+					height );
 				pActor->x = pos[0];
 				pActor->y = pos[1];
 				pActor->z = pos[2];

@@ -125,6 +125,7 @@
 #include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] AddTranslationRange
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the cosmetic events route
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] ThingCount's mirror pass
+#include "features/net-snapshot/computation/toldrender_compute.h"   // [Kaori-Chani] SNAP_OWN_*
 #include "features/net-replication/actorstate.h"   // [rc4l] SendThingProperty
 #include "features/net-replication/effects.h"   // [Doruk-Aksoy] PlayLocalSound
 #include "features/warp/warp.h"   // [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
@@ -4825,6 +4826,20 @@ void DLevelScript::SetActorProperty (int tid, int property, int value)
 	}
 }
 
+// [Kaori-Chani] features/net-snapshot: the look a property is, for a client's own writes, or 0.
+static unsigned int ScriptLookOf (int property)
+{
+	switch (property)
+	{
+	case APROP_Alpha:			return zx::netsnapshot::SNAP_OWN_ALPHA;
+	case APROP_RenderStyle:		return zx::netsnapshot::SNAP_OWN_STYLE;
+	case APROP_ScaleX:			return zx::netsnapshot::SNAP_OWN_SCALEX;
+	case APROP_ScaleY:			return zx::netsnapshot::SNAP_OWN_SCALEY;
+	case APROP_StencilColor:	return zx::netsnapshot::SNAP_OWN_STENCIL;
+	default:					return 0;
+	}
+}
+
 void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 {
 	if (actor == NULL)
@@ -5357,6 +5372,9 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		// do nothing.
 		break;
 	}
+
+	// [Kaori-Chani] features/net-snapshot: a client script's own look on another player.
+	zx::netsnapshot::NoteScriptLook( actor, ScriptLookOf( property ));
 }
 
 int DLevelScript::GetActorProperty (int tid, int property)
@@ -7828,7 +7846,15 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		// [Doruk-Aksoy] features/acs-handles: an actor's own named values, never sent anywhere.
 		case ACSF_fua_SetActorOrigin:
-			return zx::acsposition::SetActorOrigin( zx::acshandles::ActorOf( args[0] ), args[1], args[2], args[3], argCount > 4 ? args[4] : 0 );
+		{
+			AActor *const pMoved = zx::acshandles::ActorOf( args[0] );
+			const int moved = zx::acsposition::SetActorOrigin( pMoved, args[1], args[2], args[3],
+				argCount > 4 ? args[4] : 0 );
+			// [Kaori-Chani] features/net-snapshot: one that asks for no slide is drawn as a jump.
+			if ( moved && argCount > 4 && ( args[4] & zx::acsposition::kOriginNoInterp ))
+				zx::netsnapshot::NoteTeleport( pMoved, true );
+			return moved;
+		}
 
 		case ACSF_fua_SetActorSize:
 			return zx::acsposition::SetActorSize( zx::acshandles::ActorOf( args[0] ), args[1], args[2], argCount > 3 && args[3] != 0 );

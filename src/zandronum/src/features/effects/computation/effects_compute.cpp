@@ -30,7 +30,7 @@ const NamedKind kActions[] =
 	{ "A_PlaySound", ActionKind::Plain }, { "A_PlaySoundEx", ActionKind::Plain }, { "A_StartSound", ActionKind::Plain },
 	{ "A_StartSoundIfNotSame", ActionKind::Plain }, { "A_StopSound", ActionKind::Plain }, { "A_StopSoundEx", ActionKind::Plain },
 	{ "A_StopSounds", ActionKind::Plain },
-	{ "A_SpawnItem", ActionKind::Spawner }, { "A_SpawnItemEx", ActionKind::Spawner }, { "A_CustomMissile", ActionKind::Spawner },
+	{ "A_SpawnItem", ActionKind::Spawner }, { "A_SpawnItemEx", ActionKind::Spawner }, { "A_CustomMissile", ActionKind::Spawner }, { "A_SpawnObject", ActionKind::Spawner },
 	{ "A_Countdown", ActionKind::Countdown }, { "A_Die", ActionKind::Die },
 	{ "ACS_NamedExecuteAlways", ActionKind::Script },
 	{ "ACS_NamedExecuteWithResult", ActionKind::Script },
@@ -38,6 +38,13 @@ const NamedKind kActions[] =
 	{ "A_NoGravity", ActionKind::Plain },
 	{ "A_GiveInventory", ActionKind::Token }, { "A_TakeInventory", ActionKind::Token }, { "A_JumpIfInventory", ActionKind::Token },
 	{ "A_CallSpecial", ActionKind::Special },
+};
+
+struct NamedPointer { const char *name; int arg; };
+
+const NamedPointer kPointers[] =
+{
+	{ "A_SetScale", 2 }, { "A_SetAngle", 2 }, { "A_SetPitch", 2 }, { "A_SetRoll", 2 }, { "A_ScaleVelocity", 1 }, { "A_ChangeVelocity", 4 },
 };
 
 struct NamedToken { const char *name; TokenArgs args; };
@@ -151,6 +158,11 @@ std::vector<long> ComputeCompactedIndexes(const std::vector<bool> &dead)
 	return out;
 }
 
+bool ComputeCompactDue(size_t records, size_t live)
+{
+	return (records - live) * 8 > records;
+}
+
 int ComputeSpawnAimArg(const char *name)
 {
 	return name != NULL && SameName(name, "A_CustomMissile") ? 4 : -1;
@@ -159,6 +171,14 @@ int ComputeSpawnAimArg(const char *name)
 bool ComputeSpawnNeedsPointer(bool flagsConstant, int flags)
 {
 	return !flagsConstant || (flags & 3) != 2;
+}
+
+int ComputePointerArg(const char *name)
+{
+	if (name != NULL)
+		for (const NamedPointer &n : kPointers)
+			if (SameName(name, n.name)) return n.arg;
+	return -1;
 }
 
 bool ComputeTokenUsable(bool itemConstant, bool plainInventory, bool ownerConstant, int owner)
@@ -225,6 +245,11 @@ bool ComputeAdoptable(bool enabled, bool server, bool eligible, bool named)
 	return enabled && !server && eligible && !named;
 }
 
+bool ComputeNamed(bool tid, bool handle, bool master, bool tracer, bool followsPointers)
+{
+	return tid || handle || master || (tracer && followsPointers);
+}
+
 bool ComputeDrawsApart(bool eligible, bool named)
 {
 	return eligible && !named;
@@ -258,6 +283,11 @@ void ComputeRefuseSpawners(std::vector<bool> &eligible, const std::vector<std::v
 					changed = true;
 				}
 	}
+}
+
+bool ComputeHalfEmpty(int live, int cap)
+{
+	return live <= cap / 2;
 }
 
 int ComputeEvictions(int live, int cap)

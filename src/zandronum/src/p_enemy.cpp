@@ -1937,7 +1937,8 @@ bool P_LookForPlayers (AActor *actor, INTBOOL allaround, FLookExParams *params)
 	ZxLookOrder	order;
 
 	// [BC] This is handled server-side.
-	if ( NETWORK_InClientMode() )
+	// [Doruk-Aksoy] Except for a CLIENTSIDE actor, which only its client holds.
+	if ( NETWORK_InClientModeAndActorNotClientHandled( actor ))
 	{
 		return ( false );
 	}
@@ -2143,7 +2144,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_Look)
 	AActor *targ;
 
 	// [BC] This is handled server-side.
-	if ( NETWORK_InClientMode() )
+	// [Doruk-Aksoy] A CLIENTSIDE actor has no server copy to look for it, so a client's own snow spawner looks here.
+	if ( NETWORK_InClientModeAndActorNotClientHandled( self ))
 	{
 		// [RH] Andy Baker's stealth monsters
 		if (self->flags & MF_STEALTH)

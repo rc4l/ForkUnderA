@@ -15,6 +15,8 @@
 #include <gtest/gtest.h>
 #include <string>
 
+#include "features/net-snapshot/computation/smooth_compute.h"
+#include "features/net-snapshot/computation/stand_compute.h"
 #include "features/net-snapshot/computation/drawntic_compute.h"
 
 using namespace zx::netsnapshot;
@@ -35,6 +37,11 @@ static SnapPastPlace dt_Place(double x, double y = 0.0, double z = 0.0, bool bLa
 	p.x = dt_U(x); p.y = dt_U(y); p.z = dt_U(z);
 	p.height = dt_U(56.0);
 	p.bLanded = bLanded;
+	p.ahead[0] = p.x;
+	p.ahead[1] = p.y;
+	p.ahead[2] = p.z;
+	p.hang = 0;
+	p.bCorpse = false;
 	return p;
 }
 
@@ -121,7 +128,7 @@ TEST(SnapDrawnTic, AMissedSnapshotIsBridged)
 	EXPECT_DOUBLE_EQ(8.0, e.step);
 }
 
-TEST(SnapDrawnTic, ATeleportOrAFarStepIsDrawnWhereItLands)
+TEST(SnapDrawnTic, OnlyATeleportIsDrawnWhereItLands)
 {
 	SnapPast p = dt_Run(100, 105, 8.0);
 	ComputePastNote(p, 106, dt_Place(50.0, 0.0, 0.0, true));
@@ -132,21 +139,113 @@ TEST(SnapDrawnTic, ATeleportOrAFarStepIsDrawnWhereItLands)
 	ComputePastNote(p, 106, dt_Place(50.0));
 	ASSERT_TRUE(ComputePastAt(p, 105 * 16 + 1, at));
 	EXPECT_DOUBLE_EQ(50.0, dt_D(at.x));
+	EXPECT_TRUE(ComputePastLanded(p, 106));
+	EXPECT_FALSE(ComputePastLanded(p, 105)) << "before the teleport";
+	EXPECT_FALSE(ComputePastLanded(p, 107)) << "a tic not held";
 	ComputePastNote(p, 107, dt_Place(900.0));
-	ASSERT_TRUE(ComputePastAt(p, 106 * 16 + 1, at));
-	EXPECT_DOUBLE_EQ(900.0, dt_D(at.x));
-	// [Kaori-Chani] Far for one tic is a run's over the four or more it was told in.
+	EXPECT_FALSE(ComputePastLanded(p, 107)) << "a far step nothing told as a teleport";
+	EXPECT_FALSE(ComputePastLanded(SnapPast(), 0));
+	ASSERT_TRUE(ComputePastAt(p, 106 * 16 + 8, at));
+	EXPECT_DOUBLE_EQ(475.0, dt_D(at.x)) << "so it is slid, as its mirror is";
 	ComputePastNote(p, 112, dt_Place(1000.0));
 	ASSERT_TRUE(ComputePastAt(p, 107 * 16 + 40, at));
 	EXPECT_DOUBLE_EQ(950.0, dt_D(at.x));
 	// [Kaori-Chani] One just landed has no step to be read along, however they ran before.
 	p = dt_Run(100, 105, 8.0);
-	ComputePastNote(p, 106, dt_Place(500.0));
+	ComputePastNote(p, 106, dt_Place(500.0, 0.0, 0.0, true));
 	const fixed_t drawn[3] = { dt_U(500.0), 0, 0 };
 	SnapDrawnEntry e;
 	ASSERT_TRUE(ComputeDrawnPlace(p, drawn, e));
 	EXPECT_DOUBLE_EQ(106.0, e.tic);
 	EXPECT_DOUBLE_EQ(0.0, e.step);
+}
+
+// [Kaori-Chani] The slide and the rewind go by one rule, so a shot at a player at 40 units a tic is
+// traced to where each frame of the slide drew them.
+// [Kaori-Chani] One who hangs has their heights the other way up, so none is taken between the two.
+TEST(SnapDrawnTic, OneWhoTurnsOverIsDrawnThereAtOnce)
+{
+	SnapPast p = dt_Run(100, 104, 8.0);
+	EXPECT_EQ(fixed_t(0), ComputePastHangAt(p, 104, dt_U(56.0)));
+	SnapPastPlace hung = dt_Place(40.0, 0.0, -256.0);
+	hung.hang = dt_U(56.0);
+	hung.ahead[0] = dt_U(48.0);
+	ComputePastNote(p, 105, hung);
+	EXPECT_EQ(dt_U(30.0), ComputePastHangAt(p, 105, dt_U(30.0))) << "a living one's body's";
+	EXPECT_EQ(fixed_t(0), ComputePastHangAt(p, 104, dt_U(30.0))) << "not yet hung there";
+	EXPECT_EQ(dt_U(30.0), ComputePastHangAt(p, 90, dt_U(30.0))) << "the newest where none is held";
+	EXPECT_TRUE(ComputePastLanded(p, 105));
+	SnapPastPlace at;
+	ASSERT_TRUE(ComputePastAt(p, 104 * SNAP_DRAWN_STEPS + 4, at));
+	EXPECT_EQ(at.z, hung.z);
+	EXPECT_EQ(at.ahead[0], hung.x) << "and no further on";
+	hung.x = dt_U(48.0);
+	ComputePastNote(p, 106, hung);
+	EXPECT_FALSE(ComputePastLanded(p, 106));
+	ComputePastNote(p, 107, dt_Place(56.0));
+	EXPECT_TRUE(ComputePastLanded(p, 107));
+	EXPECT_EQ(fixed_t(0), ComputePastHangAt(p, 107, dt_U(30.0)));
+	ComputePastReset(p);
+	EXPECT_EQ(fixed_t(0), ComputePastHangAt(p, 107, dt_U(30.0)));
+}
+
+// [Kaori-Chani] A record has any corpse a quarter as tall as it stood, 14 of 56, but ice stands the
+// body up again and a class may name a death height, so its place is turned back by the record's.
+TEST(SnapDrawnTic, AHungCorpseIsRewoundToWhereItsRecordHasIt)
+{
+	const double ceiling = 200.0;
+	for (const double body : { 14.0, 56.0, 20.0, 8.0 })
+	{
+		// [Kaori-Chani] They run along the ceiling, die at 105 and slide on, the body's top on it.
+		SnapPast p;
+		p.bHave = false;
+		for (int tic = 100; tic <= 110; ++tic)
+		{
+			const bool bCorpse = (tic >= 105);
+			const double hang = bCorpse ? 14.0 : 56.0, height = bCorpse ? body : 56.0;
+			SnapPastPlace at = dt_Place(8.0 * (tic - 100));
+			at.z = at.ahead[2] = ComputeStandTurn(dt_U(ceiling - height), dt_U(hang));
+			at.height = dt_U(height);
+			at.hang = dt_U(hang);
+			at.bCorpse = bCorpse;
+			ComputePastNote(p, tic, at);
+			EXPECT_FALSE(ComputePastLanded(p, tic)) << body << " at " << tic;
+		}
+		for (int tic = 103; tic <= 110; ++tic)
+		{
+			const double height = (tic >= 105) ? body : 56.0;
+			const fixed_t z = dt_U(ceiling - height);
+			SnapPastPlace put;
+			ASSERT_TRUE(ComputePastAt(p, tic * SNAP_DRAWN_STEPS, put));
+			EXPECT_EQ(z, ComputeStandTurn(put.z, ComputePastHang(put, put.height)))
+				<< body << " at " << tic;
+			// [Kaori-Chani] And a client finds the tic it drew them on, the newest a corpse or not.
+			const fixed_t drawn[3] = { dt_U(8.0 * (tic - 100)), 0,
+				ComputeStandTurn(z, ComputePastHangAt(p, tic, dt_U(height))) };
+			SnapDrawnEntry e = SnapDrawnEntry();
+			ASSERT_TRUE(ComputeDrawnPlace(p, drawn, e));
+			EXPECT_NEAR((double)tic, e.tic, 0.001) << body;
+		}
+	}
+}
+
+TEST(SnapDrawnTic, AFastPlayerIsRewoundToWhereTheirSlideDrewThem)
+{
+	const SnapPast p = dt_Run(100, 110, 40.0);
+	const fixed_t want[3] = { dt_U(400.0), 0, 0 };
+	fixed_t pos[3] = { dt_U(360.0), 0, 0 }, prev[3] = { 0, 0, 0 };
+	ComputeSlideFrame(true, true, want, 1, pos, prev, true);
+	for (int k = 0; k <= 16; ++k)
+	{
+		const fixed_t drawn[3] = { prev[0] + (pos[0] - prev[0]) * k / 16, 0, 0 };
+		EXPECT_DOUBLE_EQ(360.0 + 2.5 * k, dt_D(drawn[0])) << k;
+		SnapDrawnEntry e;
+		ASSERT_TRUE(ComputeDrawnPlace(p, drawn, e));
+		EXPECT_DOUBLE_EQ(109.0 + k / 16.0, e.tic) << k;
+		SnapPastPlace at;
+		ASSERT_TRUE(ComputePastAt(p, 109 * 16 + k, at));
+		EXPECT_DOUBLE_EQ(dt_D(drawn[0]), dt_D(at.x)) << k;
+	}
 }
 
 TEST(SnapDrawnTic, ADrawnPlaceFallsOnItsTic)
@@ -215,10 +314,13 @@ TEST(SnapDrawnTic, TheByteTellsTheSixteenthsBackFromTheEcho)
 		{ 110, 108.96, 17 },	// the nearest sixteenth
 		{ 110, 108.0, 32 },
 		{ 110, 106.5, 56 },
-		{ 110, 94.125, 254 },	// as far as it tells
-		{ 110, 94.0, 254 },
-		{ 110, 20.0, 254 },
-		{ 110, 111.0, 0 },		// drawn on a snapshot past the echo
+		{ 110, 96.125, 222 },	// as far as it tells
+		{ 110, 96.0, 222 },
+		{ 110, 20.0, 222 },
+		{ 110, 110.5, -8 },		// drawn on a snapshot past the echo
+		{ 110, 111.0, -16 },
+		{ 110, 112.0, -32 },
+		{ 110, 112.5, -32 },	// and past what it tells
 	};
 	for (unsigned int k = 0; k < sizeof(c) / sizeof(c[0]); ++k)
 	{
@@ -227,7 +329,7 @@ TEST(SnapDrawnTic, TheByteTellsTheSixteenthsBackFromTheEcho)
 		EXPECT_EQ(c[k].behind, ComputeDrawnBehind(told)) << k;
 	}
 	EXPECT_EQ(0, ComputeDrawnBehind(0));
-	EXPECT_EQ(SNAP_DRAWN_MOST, ComputeDrawnBehind(255));
+	EXPECT_EQ(SNAP_DRAWN_MOST - SNAP_DRAWN_AHEAD, ComputeDrawnBehind(255));
 }
 
 // [Kaori-Chani] Where a tic's first fill drew on snapshot 108 and the echo is 110: later fills draw
@@ -292,7 +394,8 @@ TEST(SnapDrawnTic, TheFillsAreCountedAndPrinted)
 	EXPECT_EQ(std::string("drawn players: 3 commands with one moving, 0.833 tics behind the newest"
 		" snapshot on average | 2 with two or more, 0.375 tics apart on average and 0.500 at most,"
 		" one value 4.00 u off at most | 0 commands told it, with 0.000 players told apart on"
-		" average and 0 at most, 0 past the byte's reach, 0.00 u off at most as told"), text);
+		" average and 0 at most, 0 past the byte's reach, 0 on a tic drawn ahead, 0.00 u off at"
+		" most as told"), text);
 }
 
 // [Kaori-Chani] A runner drawn half a tic back beside one starting from rest, drawn three and a
@@ -383,15 +486,138 @@ TEST(SnapDrawnTic, ACommandPastTheBytesReachIsCounted)
 	const SnapDrawnEntry e[1] = { dt_Drawn(p, 1, 12.0 * 18.0) };
 	EXPECT_DOUBLE_EQ(108.0, e[0].tic);
 	SnapDrawnStats s = SnapDrawnStats();
-	ComputeDrawnCountTold(s, e, 1, 123, ComputeDrawnTell(123, 108.0, e, 1));
-	EXPECT_EQ(0u, s.clamped) << "15 tics";
+	ComputeDrawnCountTold(s, e, 1, 121, ComputeDrawnTell(121, 108.0, e, 1));
+	EXPECT_EQ(0u, s.clamped) << "13 tics";
 	EXPECT_DOUBLE_EQ(0.0, s.toldOffMax);
-	ComputeDrawnCountTold(s, e, 1, 125, ComputeDrawnTell(125, 108.0, e, 1));
+	ComputeDrawnCountTold(s, e, 1, 123, ComputeDrawnTell(123, 108.0, e, 1));
 	EXPECT_EQ(1u, s.clamped);
-	EXPECT_DOUBLE_EQ(12.0 * 1.125, s.toldOffMax) << "15.875 tics told of 17";
-	ComputeDrawnCountTold(s, e, 1, 107, ComputeDrawnTell(107, 108.0, e, 1));
-	EXPECT_EQ(3u, s.told);
-	EXPECT_EQ(2u, s.clamped) << "drawn past the echo";
+	EXPECT_DOUBLE_EQ(12.0 * 1.125, s.toldOffMax) << "13.875 tics told of 15";
+	ComputeDrawnCountTold(s, e, 1, 106, ComputeDrawnTell(106, 108.0, e, 1));
+	EXPECT_EQ(1u, s.clamped) << "drawn two tics past the echo";
+	ComputeDrawnCountTold(s, e, 1, 105, ComputeDrawnTell(105, 108.0, e, 1));
+	EXPECT_EQ(4u, s.told);
+	EXPECT_EQ(2u, s.clamped) << "and three";
+}
+
+TEST(SnapDrawnTic, TheTicsDrawnAheadAreKeptAndTold)
+{
+	SnapAhead a = SnapAhead();
+	EXPECT_FALSE(ComputeAheadIs(a, 0));
+	EXPECT_EQ(0, ComputeAheadWord(a, 100));
+	for (int tic : { 90, 100, 103, 101, 60 })
+		ComputeAheadNote(a, tic);
+	for (int tic = 55; tic < 110; ++tic)
+	{
+		EXPECT_EQ((tic == 90) || (tic == 100) || (tic == 101) || (tic == 103),
+			ComputeAheadIs(a, tic)) << tic;		// 60 is too far back to keep
+	}
+	const WORD word = ComputeAheadWord(a, 102);
+	EXPECT_EQ((1 << 1) | (1 << 3) | (1 << 4) | (1 << 14), word);
+	const SnapAhead told = ComputeAheadOf(102, word);
+	for (int tic = 104; tic > 104 - SNAP_AHEAD_TICS; --tic)
+		EXPECT_EQ(ComputeAheadIs(a, tic), ComputeAheadIs(told, tic)) << tic;
+	ComputeAheadNote(a, 200);
+	EXPECT_TRUE(ComputeAheadIs(a, 200));
+	EXPECT_FALSE(ComputeAheadIs(a, 103)) << "far past the last";
+}
+
+// [Kaori-Chani] A player running 8 a tic whose every record's second guess is a unit north of the
+// next's first, so a place by the wrong one shows.
+static SnapPast dt_Ahead(int from, int to)
+{
+	SnapPast p;
+	p.bHave = false;
+	for (int t = from; t <= to; ++t)
+	{
+		SnapPastPlace at = dt_Place(8.0 * (t - from));
+		at.ahead[0] = at.x + dt_U(8.0);
+		at.ahead[1] = dt_U(4.0);
+		ComputePastNote(p, t, at);
+	}
+	return p;
+}
+
+// [Kaori-Chani] Drawn over a gap: 111 by the record before's second tic, and 112 by its own again.
+// Each frame between is told, and rewound to where it was; told without the word it is not.
+TEST(SnapDrawnTic, AShotAtATicDrawnAheadIsRewoundToTheGuessThatDrewIt)
+{
+	const SnapPast p = dt_Ahead(100, 110);
+	SnapAhead ahead = SnapAhead();
+	SnapPastPlace at;
+	EXPECT_FALSE(ComputePastAt(p, 111 * 16, at, ahead));
+	ComputeAheadNote(ahead, 111);
+	ASSERT_TRUE(ComputePastAt(p, 111 * 16, at, ahead));
+	EXPECT_DOUBLE_EQ(88.0, dt_D(at.x));
+	EXPECT_DOUBLE_EQ(4.0, dt_D(at.y));
+	EXPECT_DOUBLE_EQ(56.0, dt_D(at.height));
+	EXPECT_FALSE(ComputePastAt(p, 111 * 16 + 1, at, ahead));
+	const SnapPast server = dt_Ahead(100, 114);
+	double worst = 0.0;
+	for (int k = 0; k <= 32; ++k)
+	{
+		const bool bLate = (k > 16);
+		const SnapPast client = dt_Ahead(100, bLate ? 112 : 110);
+		const fixed_t drawn[3] = { dt_U(80.0 + k / 2.0), dt_U(bLate ? 8.0 - k / 4.0 : k / 4.0), 0 };
+		SnapDrawnEntry e;
+		ASSERT_TRUE(ComputeDrawnPlace(client, drawn, e, ahead));
+		e.player = 1;
+		EXPECT_NEAR(110.0 + k / 16.0, e.tic, 1e-5) << k;
+		EXPECT_FALSE(e.bOwnTics) << k;
+		const int echo = bLate ? 111 : 109;
+		SnapDrawnTold told = ComputeDrawnTell(echo, e.tic, &e, 1, ahead);
+		EXPECT_EQ(0u, ComputeDrawnOwn(told)) << k;
+		SnapDrawnStats s = SnapDrawnStats();
+		ComputeDrawnCountTold(s, &e, 1, echo, told);
+		EXPECT_LT(s.toldOffMax, 0.01) << k;
+		EXPECT_EQ(((k > 0) && (k < 32)) ? 1u : 0u, s.ahead) << k;
+		const int tic16 = echo * 16 - ComputeDrawnBehind(ComputeDrawnToldOf(told, 1));
+		ASSERT_TRUE(ComputePastAt(server, tic16, at, ComputeDrawnAheadOf(told, echo, 1)));
+		EXPECT_NEAR(dt_D(drawn[0]), dt_D(at.x), 0.01) << k;
+		EXPECT_NEAR(dt_D(drawn[1]), dt_D(at.y), 0.01) << k;
+		told.ahead = 0;
+		ASSERT_TRUE(ComputePastAt(server, tic16, at, ComputeDrawnAheadOf(told, echo, 1)));
+		const double off = fabs(dt_D(drawn[1]) - dt_D(at.y));
+		worst = (off > worst) ? off : worst;
+	}
+	EXPECT_NEAR(4.0, worst, 0.01) << "the word made no difference";
+}
+
+// [Kaori-Chani] One who landed as the others were drawn ahead is where they landed, off the tics
+// the rest share, and is told of by their own; their second tic is no further.
+TEST(SnapDrawnTic, OneWhoLandedOnATicDrawnAheadIsToldByTheirOwnRecords)
+{
+	SnapPast p = dt_Ahead(100, 110);
+	SnapPastPlace land = dt_Place(700.0, 0.0, 0.0, true);
+	land.ahead[0] = dt_U(708.0);
+	ComputePastNote(p, 111, land);
+	SnapAhead ahead = SnapAhead();
+	ComputeAheadNote(ahead, 111);
+	SnapPastPlace at;
+	ASSERT_TRUE(ComputePastAt(p, 111 * 16, at, ahead));
+	EXPECT_DOUBLE_EQ(88.0, dt_D(at.x)) << "where the rest have the tic";
+	const fixed_t drawn[3] = { dt_U(700.0), 0, 0 };
+	SnapDrawnEntry e;
+	ASSERT_TRUE(ComputeDrawnPlace(p, drawn, e, ahead));
+	e.player = 4;
+	EXPECT_TRUE(e.bOwnTics);
+	EXPECT_DOUBLE_EQ(111.0, e.tic);
+	const SnapDrawnTold told = ComputeDrawnTell(110, 111.0, &e, 1, ahead);
+	EXPECT_EQ(told.all, told.own[4]);
+	EXPECT_TRUE(told.bOwnTics[4]);
+	EXPECT_EQ(0u, ComputeDrawnAheadOf(told, 110, 4).bits);
+	EXPECT_NE(0u, ComputeDrawnAheadOf(told, 110, 5).bits);
+	EXPECT_NE(0u, ComputeDrawnAheadOf(told, 110, -1).bits);
+	EXPECT_NE(0u, ComputeDrawnAheadOf(told, 110, SNAP_DRAWN_PLAYERS).bits);
+	ASSERT_TRUE(ComputePastAt(p, 111 * 16, at, ComputeDrawnAheadOf(told, 110, 4)));
+	EXPECT_DOUBLE_EQ(700.0, dt_D(at.x));
+	// [Kaori-Chani] The next tic drawn ahead too: they are there from its start, and no further on.
+	ComputeAheadNote(ahead, 112);
+	ASSERT_TRUE(ComputePastAt(p, 111 * 16 + 1, at, ahead));
+	EXPECT_DOUBLE_EQ(700.0, dt_D(at.x));
+	ASSERT_TRUE(ComputeDrawnPlace(p, drawn, e, ahead));
+	EXPECT_FALSE(e.bOwnTics);
+	EXPECT_DOUBLE_EQ(112.0, e.tic);
+	EXPECT_DOUBLE_EQ(0.0, e.step);
 }
 
 TEST(SnapDrawnTic, AnEntryIsKeptOnceForAPlayerOtherThanTheShooter)

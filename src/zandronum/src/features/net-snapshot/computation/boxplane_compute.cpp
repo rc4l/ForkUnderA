@@ -22,6 +22,11 @@ unsigned int zx::netsnapshot::ComputePlaneSteps(double speed, double reach)
 	return (unsigned int)ceil(reach / speed);
 }
 
+bool zx::netsnapshot::ComputeLineStopsStep(double lineStop, double speed, unsigned int k)
+{
+	return (lineStop >= 0.0) && (lineStop <= (double)k * speed + 1.0);
+}
+
 int64_t zx::netsnapshot::ComputeClampPlane(const SnapStepPlanes * steps, unsigned int count,
 	double speed, double along, bool ceiling, int64_t centre)
 {

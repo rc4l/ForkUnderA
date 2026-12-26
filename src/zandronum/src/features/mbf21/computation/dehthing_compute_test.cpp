@@ -137,3 +137,28 @@ TEST(DehThing, NoStandInForAnotherKindNoMatchOrSeveral)
 	EXPECT_EQ(-1, ComputeDehStandIn(items, DEH_ITEM_NONE, "$GOTCHARM"));
 	EXPECT_EQ(-1, ComputeDehStandIn({}, DEH_ITEM_AMMO, "$GOTFUEL"));
 }
+
+// [Doruk-Aksoy] "FUA Bits" parts its names as "Bits" does, a '-' clearing one and a dot naming its class.
+TEST(DehThing, FlagNamesSetClearAndQualify)
+{
+	const std::vector<DehFlagName> f = ComputeDehFlagNames("CLIENTSIDEONLY+FUA_EFFECT, -SOLID | Inventory.AUTOACTIVATE\r");
+	ASSERT_EQ(4u, f.size());
+	EXPECT_EQ("CLIENTSIDEONLY", f[0].name);
+	EXPECT_TRUE(f[0].set);
+	EXPECT_EQ("", f[0].group);
+	EXPECT_EQ("FUA_EFFECT", f[1].name);
+	EXPECT_EQ("SOLID", f[2].name);
+	EXPECT_FALSE(f[2].set);
+	EXPECT_EQ("Inventory", f[3].group);
+	EXPECT_EQ("AUTOACTIVATE", f[3].name);
+	EXPECT_TRUE(f[3].set);
+}
+
+// [Doruk-Aksoy] Nothing, lone separators, a lone '-' and a class without a flag name no flag.
+TEST(DehThing, FlagNamesSkipWhatNamesNone)
+{
+	EXPECT_TRUE(ComputeDehFlagNames(NULL).empty());
+	EXPECT_TRUE(ComputeDehFlagNames("").empty());
+	EXPECT_TRUE(ComputeDehFlagNames(" ,+| ").empty());
+	EXPECT_TRUE(ComputeDehFlagNames("- Inventory.").empty());
+}

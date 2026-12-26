@@ -2,11 +2,12 @@
 // and of where a machine last drew the player at each.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PCD } from "../src/acs.mjs";
+import { ACSF, PCD } from "../src/acs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { START_X, START_Y, STEP, EVERY, LEAVES, TOLERANCE, CONFIGS, LEAVE_COMMAND, stepScript,
   buildLeaveHoldMap, buildLeaveHoldPk3, leaveHeldAt, leaveEnds, waysText, leaveFaults, drawnFaults,
-  judgeNetplay, untilSampled } from "../scenarios/netleavehold.mjs";
+  judgeNetplay, untilSampled, runFaults, RUN, RUN_SCRIPT, RUN_TICS }
+  from "../scenarios/netleavehold.mjs";
 
 // [Kaori-Chani] teleport_compute.h's SNAP_TELEPORT_SERIES_TICS, within which a script's move
 // glides.
@@ -25,7 +26,12 @@ test("the script steps the player STEP east every EVERY tics, a series that glid
   assert.deepEqual(code.slice(0, 2), [PCD.DELAYDIRECT, EVERY]);
   const set = code.indexOf(PCD.SETACTORPOSITION);
   assert.ok(code.slice(0, set).includes(STEP * 65536) && code.slice(0, set).includes(PCD.ADD));
-  assert.deepEqual(code.slice(-2), [PCD.GOTO, 8]);
+  const run = code.indexOf(PCD.IFGOTO) + 1, back = code.indexOf(PCD.GOTO, set);
+  assert.equal(code[back + 1], 8);
+  assert.equal(code[run], 8 + 4 * (back + 2), "the run comes after the steps");
+  assert.deepEqual(code.slice(-2), [PCD.GOTO, code[run]]);
+  assert.equal(code.filter((w) => w === ACSF.SetActorVelocity).length, 2 * RUN_TICS);
+  assert.ok(START_X + RUN * (RUN_TICS + 11) < 2048 && RUN > 4 * TOLERANCE);
   assert.ok(EVERY <= SERIES_TICS, "a step within the series' tics sends no teleport");
   assert.ok((STEP < 32 * EVERY) && (STEP > 4 * TOLERANCE));
 });
@@ -43,12 +49,12 @@ function leaveBridge(tics, takes = true) {
     }
     if (method === "net.state")
       return { gametic: tic, clients: [{ player: 0, state: "spawned", spectating: !playing }] };
-    return { tic, actors: [{ player: 0, x: 100 + 20 * tic, netid: 1 }] };
+    return { tic, actors: [{ player: 0, x: 100 + 20 * tic, vx: 3, netid: 1 }] };
   } };
 }
 
 test("a leave's x and id are the server's in its own pass, a step short of none", async () => {
-  assert.deepEqual(await leaveHeldAt(leaveBridge([7, 7, 7, 7]), 0), { x: 240, id: 1 });
+  assert.deepEqual(await leaveHeldAt(leaveBridge([7, 7, 7, 7]), 0), { x: 240, v: 3, id: 1 });
   assert.equal(await leaveHeldAt(leaveBridge([7, 8, 8, 8]), 0), null);
   assert.equal(await leaveHeldAt(leaveBridge([7, 7, 8, 8]), 0), null);
   assert.equal(await leaveHeldAt(leaveBridge([7, 7, 7, 8]), 0), null);
@@ -101,8 +107,10 @@ test("a logged end over a unit from where the player left fails, naming its way"
 });
 
 test("level 3 is the judged config, with an observer", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
-  assert.deepEqual(CONFIGS[0].serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 });
+  assert.deepEqual(CONFIGS.map((c) => [c.name, !!c.runs]),
+    [["snap3", false], ["snap3running", true]]);
+  for (const c of CONFIGS)
+    assert.deepEqual(c.serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 });
   assert.ok(CONFIGS.every((c) => (c.players === 1) && (c.observers === 1)));
   assert.equal(LEAVES, 4);
 });
@@ -180,6 +188,15 @@ test("each leave is the server's command, the mover sending only its joins", asy
     Array(LEAVES).fill(["server", `${LEAVE_COMMAND} 0`]));
   assert.equal(w.joins, LEAVES);
   assert.ok(1 + w.joins <= COMMAND_CAP, "the set's own join and the lane's");
+});
+
+test("a run is puked before the first leave, and one who stands then tests nothing", async () => {
+  assert.deepEqual(runFaults([{ v: RUN }, { v: -RUN }]), []);
+  assert.match(runFaults([{ v: RUN }, { v: 0 }, null])[0], /wasn't running at 2 of 3 leaves, so/);
+  const { set, calls, w } = fakeSet();
+  const r = await judgeNetplay(set, "MAP01 snap3running", { calls, config: { runs: true } });
+  assert.deepEqual(w.execs[1], ["server", `puke ${RUN_SCRIPT}`]);
+  assert.match(r.line, /wasn't running at 4 of 4 leaves/);
 });
 
 test("a spectate between the server's read of x and its read of play loses no step", async () => {

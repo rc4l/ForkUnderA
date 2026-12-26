@@ -157,7 +157,9 @@ Truncation's one-sidedness was a diagnostic asset while animation defects were b
 of an error rather than its size; those are found. In 3.3's 32-bit `fixed_t` the rounded domain
 spans the narrow frame at origin 0 exactly, with only the top value clamped. **Velocity rounds the same
 way**, at 1/4 unit: truncating read every negative component up to a step low and gave zero an
-asymmetric band, so a still actor with a tiny negative velocity crossed as -0.25 u/t.
+asymmetric band, so a still actor with a tiny negative velocity crossed as -0.25 u/t. A client takes
+a standing player's height back from its own floor
+([A standing player's height](ghostactor.md#a-standing-players-height)).
 
 **Crouch is a VALUE, four bits, not the direction the legacy path sends.** `MovePlayer` carries a
 boolean and each client integrates `crouchfactor` through `P_CrouchMove`, whose step is gated on a
@@ -165,7 +167,9 @@ local `P_TryMove` - so what got drawn depended on a collision test the client ha
 run. How far a player is crouched decides whether a shot passes over them. Worst round-trip error is
 half a step, ~0.9 units on a 56-unit player, finer than the ~12 tic motion. The client ASSIGNS it
 rather than integrating, which is idempotent at frame rate where `P_CrouchMove` would crouch three
-times too fast.
+times too fast. The player a client watches, who has no mirror, takes it with the pose of their own
+actor. The four bits run from standing to half height, so a deeper crouch is drawn at half
+(Appendix B10).
 
 **Positions are relative to the map's frame**, an origin in whole units and a width per axis that the
 server picks once per map from its extent and SnapJoin carries (`SnapFrame`). The origin is 0 while
@@ -499,9 +503,24 @@ What stays inexact:
   reads as Ready's, and the entry runs twice.
 - A joiner is told no jump made before it came, so it takes the default way past an `A_Jump` or
   `A_JumpIf` in Ready's head, as its own raise does on legacy, before the record puts it right.
-- A player seen first mid-shot: Ready's entry runs as the shot ends, not before it too.
-- A record still on Select, late, after the joiner's own raise is over: it is raised again, and
-  Ready's entry runs a second time.
+- A joiner whose own raise is over before any record of the player's has come: the raise the
+  records then tell runs Ready's entry a second time.
+
+**A raise waits at its top for the record that has the weapon up.** A watcher starts a switch's
+raise when it is told of the switch, and its `A_Raise` used to run Ready once at the top, whatever
+the server's was at. Two weapons had it run twice. One whose Select jumps to a slower raise: the
+client takes no `A_Jump` itself, raises a step past it, and is over with the server still on Select,
+whose records put it back there. And one with a jump in Ready's head that goes back to Ready
+untaken: where the raise was over a tic or more before the record that includes the jump, each of
+those tics ran the entry again, on a clean link too (26 entries in 12 switches). `RaiseWaits` now
+holds the raise at its top until a settled record has the weapon up (`ComputePsprUp`), which runs
+the entry once with the jumps it includes. A shot told first runs the entry before it. Simulated,
+the first went from every switch to none, and the second from 40 to 55% of them at 70 to 105 ms of
+jitter to none; `netweaponswitch` judges both. A raise quicker than the record of a jump in Ready's
+head still ran the entry twice for a watched player, in 11% of switches simulated: their weapon now
+goes only up to the tic they are played at, which leaves none to 70 ms of jitter. Still inexact: a
+raise shorter than the link's jitter, whose record can come before the weapon is held here, takes no
+jump of Ready's head till the next record.
 
 **A jump the server told goes in with the record it belongs to.** A client skips an `A_Jump` its
 weapon runs, so the server tells each one, in a reliable command that comes ahead of its tic's
@@ -1110,8 +1129,8 @@ smoothed from arrival, deliberately: a client's shot should meet its target wher
 drawing an early record later than it arrived would only put that further back. The smoothing still
 draws a player between records, so at level 3 each move command tells the server which tic, to a
 sixteenth, the last frame before it showed the players on (`DrawnTics`), and unlagged rewinds them
-there
-(`UNLAGGED_DrawnTic`) by the places the snapshots held rather than by its own slots. That is one
+there (`UNLAGGED_DrawnTic`) by the places its clients draw them at, a tic on from each snapshot's
+(A18), rather than by its own slots. That is one
 byte for all of them, the tic that suits those moving best, then a count, and the number and byte of
 each player it would put off, as one who starts from rest beside a runner: so every player a shot
 can meet is where the shooter saw them, whoever it was aimed at. Below level 3 a client tells 0 and
@@ -1155,14 +1174,17 @@ while x and y ran on, so it slid along until the death record came and snapped b
 flags choose the planes as the server's `ComputeEndsOnPlane` does, a burrowing one goes through as
 it does past a wall, and the stop is found once a record with the lines'. **The planes are the
 box's** (Phase 6 step 4c): at each step's end, with its bottom where the step began, the mirror's
-own box reads its floor and ceiling as `P_FindFloorCeiling` does (`ghost_BoxPlanes`), as the
+own box reads its floor and ceiling as `P_FindFloorCeiling` does (`FindBoxPlanes`), as the
 server's move finds them before its z moves, so a step-up under the box but not its centre and a
 3D floor stop it too (netovershoot's stepup and ffloor lanes); a slope's struck plane, named as
-plane-impact's `StruckPlane` names it, is read at both of the step's ends. The steps up to the stop
-are kept, and the plane clamps above hold a projectile's pose to the step it is in, or to the
-centre's plane where that is higher (lower for the ceiling), as a plane that moved since the record
-(`ComputeClampPlane`). The cost is a read a tic step a record, up to the stop: the `[snap] extrap
-clamps` line gives the reads, their mean a frame and the most one frame made.
+plane-impact's `StruckPlane` names it, is read at both of the step's ends. In the step a line stops
+it in they are read at the step's start, a unit inside the box, as the server's explodes there
+before its z moves. Read past the line, a raised floor or a lowered ceiling held the mirror at its
+own height, and its explosion too till the death's velocity came (netblockedheight). The steps up
+to the stop are kept, and the plane clamps above hold a projectile's pose to the step it is in, or
+to the centre's plane where that is higher (lower for the ceiling), as a plane that moved since the
+record (`ComputeClampPlane`). The cost is a read a tic step a record, up to the stop: the `[snap]
+extrap clamps` line gives the reads, their mean a frame and the most one frame made.
 
 **Every stop reads the mirror's own flags** (Phase 6 step 3c2). The line, actor and plane stops, the
 floor and ceiling clamps' burrow test and the test that asks burrow for a face ahead
@@ -1321,7 +1343,8 @@ carries an offset, `drawn = target + offset`:
 - **Reset** on mirror creation (including after a hard resync), a level unload, a rebaseline (stream
   epoch), and a map reset (the mover gate's window, which ends in its replay; nothing is smoothed
   inside it).
-- **Scope**: remote players and extrapolated ghosts (`fua_csnap_smooth_entities` 1). Held monsters
+- **Scope**: remote players and extrapolated ghosts (`fua_csnap_smooth_entities` 1), though not a
+  player shown on the played tic, as all are at level 3 (A18). Held monsters
   (2) cost little - relinks 10 to 25 a frame, ghost frame +0.05 ms, no frame-rate loss on Sunder
   MAP01 - and glide through their 2-4 tic gaps.
 - **Outside the smoothing, the renderer slides.** Stock slides every actor across the tic
@@ -1334,7 +1357,8 @@ carries an offset, `drawn = target + offset`:
   mirror, visited one frame in eight, moves on its first visit in a tic, so after a missed tic it
   can step two tics' worth at once, and a fast one then trips the snap below. A mirror never ticks,
   so the ghost frame ends every slide at each tic's start, as the engine's tic does for an actor
-  that ticks. A step past 32 u a tic of its gap (a teleport or respawn) is drawn as it lands.
+  that ticks. A step past 32 u a tic of its gap (a teleport or respawn) is drawn as it lands, but
+  not a played player's (A18), who may run or fall faster: only a move told lands them.
   `nomonsterinterpolation` draws a monster's walking steps (no wire velocity) as they land, as
   stock's `P_Move` does, while a lunge or knockback still slides; a monster knocked back while
   walking slides where stock would draw that tic raw. `cl_capfps` draws every actor at its tic's
@@ -1379,12 +1403,15 @@ pawn runs neither, so a client's level froze by luck of the tic it heard and nev
 record tells tics, not a state, so a mirror walking several knows which were frozen, and no timer:
 nothing reads one, and two freezers would make it ambiguous.
 **A teleport is an event** (`SNAPEV_TELEPORT`, 4c), not the dormant bit,
-which no misc word had room for: `P_Teleport` always sends one, and `SetActorPosition`,
-`Thing_Move` and an `A_Warp` or ACS `Warp` that clears the interpolation send one unless a script
-moved the same actor within `SNAP_TELEPORT_SERIES_TICS` (4) before, a series drawn as motion, as
-an `A_Warp` follower moves. The dated-ahead pair, the smoothing and the slide never draw across
+which no misc word had room for: `P_Teleport`, a silent line teleport, `A_Teleport`, a player's
+spawn, the warp cheat and a mikoportal's wrap always send one, and `SetActorPosition`, `Thing_Move`,
+`fua_SetActorOrigin` asked not to slide and an `A_Warp` or ACS `Warp` that clears the interpolation
+send one unless a script moved the same actor within `SNAP_TELEPORT_SERIES_TICS` (4) before, a
+series drawn as motion, as an `A_Warp` follower moves. The dated-ahead pair, the smoothing and the slide never draw across
 one, whichever of its record and event came last; a warp keeping or copying the interpolation
-glides, as stock draws it, and any other move snaps by distance. If a render delay ever returns,
+glides, as stock draws it, and any other move snaps by distance, but a player's slides, as legacy
+draws every scripted move of one: a floor that jumps under them, a series of far moves, `AddZ` and
+`SetZ`. An event the budget holds past its record slides too. If a render delay ever returns,
 entry and departure must be handled together, or half a solved problem returns.
 
 #### Mirrors and the renderer
@@ -1485,10 +1512,11 @@ flashes - found one at a time by their absence unless enumerated deliberately (�
 `P_CalcHeight` produces their `bob` and `viewz`. Most of what else it evaluates there is inert -
 sector specials reach a `P_DamageMobj` that returns in client mode, `P_MovePlayer` returns immediately
 for a non-console player - but those two fields are real, and `UpdatePlayerExtraData` corrects them
-only for a spied player. Phase 7 deletes their producer with the client-mode layer: a spy camera stops
-reacting to landings and a spied weapon stops bobbing. Neither is derivable from what ships - `bob`
-comes from `player->velx`, accumulated from usercmds that are not replicated, not from the mobj
-velocity VELMISC carries.
+only for a spied player, with that tic's record
+([The players' played tic](ghostactor.md#the-players-played-tic)). Phase 7 deletes their producer
+with the client-mode layer: a spy camera stops reacting to landings and a spied weapon stops
+bobbing. Neither is derivable from what ships - `bob` comes from `player->velx`, accumulated from
+usercmds that are not replicated, not from the mobj velocity VELMISC carries.
 
 **At suppression level 3 a client holds no copy of any captured actor.** Clients spawn no ordinary map
 thing (`P_SpawnMapThing` returns in client mode unless the class is `ALLOWCLIENTSPAWN` or
@@ -1511,7 +1539,7 @@ server's: each client spawns its own, a mirror wherever stock's `Tick` would, at
 its drawn advance, hidden or shown by the client's own `cl_rockettrails`. A mirror's smoke counts
 from its first drawn tic, and its puffs' lifetimes and a grenade puff's offset come from a hash of
 the mirror's id and the tic, so every client makes the same ones. A player's speed trail takes no
-NetID either: legacy never sent it, and each client makes its own player's. Cosmetic classes in
+NetID either: legacy never sent it, and each client makes every player's. Cosmetic classes in
 general are §6.3.
 
 **The contract runs the OTHER way too, and that is easier to miss.** `CLIENT_SpawnPlayer` calls
@@ -3000,10 +3028,11 @@ delivery on the wrong clock, a frame number less a game tic, so delivery is its 
   Phase 6 step 3c2 closed native
   `Tick` effects, a fast projectile's trail and rocket and grenade smoke being each client's own
   (§6.1), or placed them, as the speed trail below.
-- At level 3 no client draws another player's speed trail. The remote pawn is a hidden copy, whose
-  `Tick` returns before `APowerSpeed::DoEffect`, and it is placed, never given velocity. The
-  trail's mirror drew TNT1A before the trail lost its NetID, so nothing visible was lost. Step 6
-  derives it from the pawn's placements.
+- Another player's speed trail is each client's own at every level. At level 3 their pawn is a
+  hidden copy, whose `Tick` returns before `APowerSpeed::DoEffect`, so the mirror leaves the trail,
+  by the pawn's powerup and velocity ([Mirror spawns](ghostactor.md#mirror-spawns)). As on legacy,
+  one who walks leaves theirs on their own screen alone: a trail takes over 12 units a tic, and a
+  client is told a velocity after friction, 11.3 for a walk of 12.5.
 - A mirror draws `A_Jump` from the server tic it puts the step at, so a step a tic off draws
   apart, a misprediction the record corrects; the branches it takes from records alone are rules,
   `A_JumpIf*` (A10) and every `A_Jump` under compat_oldrandom and in demos (A11).
@@ -3504,7 +3533,8 @@ occupant only where a legacy client's copy is destroyed too. A live actor leaves
 item (`DestroyThing` at its pickup, a new spawn at its drop), hidden instead of destroyed (which a
 client destroys) or at a map reset (new actors), and a monster's morph keeps its original's mirror
 where legacy destroys its copy. A player's morph and unmorph replace the legacy client's pawn at
-every level (`SpawnPlayer`), and a script writes to that pawn, never to the player's mirror. A
+every level (`SpawnPlayer`), and a script writes to that pawn: its looks are shown on the player's
+mirror, one made again too, until that pawn goes ([Told looks](ghostactor.md#told-looks)). A
 table of writes by id and generation was read for and dropped (4c, Kaori, 2026-12-18). It reopens
 for a mod needing a client-side look to survive an unmorph: the server brings the original body
 back, but no script type or game event marks an unmorph for a client script to write it again, the
@@ -3519,6 +3549,57 @@ detector finds each on the tic of its `SetState`: 0 tics for all 5,437 branches 
 (Complex Doom MAP05 at level 3, three clients, 300 s). Other short states stay sampled, since full
 fidelity by sampling alone would need about 600 records a frame in a room of about 1,000 visible
 monsters.
+
+### A18. Other players are played by legacy's buffer
+
+Remote players' records wait and are played one a tic, by the rule legacy plays its move commands
+by, all on one shared tic ([The players' played tic](ghostactor.md#the-players-played-tic)). It
+evens out jitter, which is how much a link's delay varies. A steady ping of any size needs no
+evening out. Past about 40 ms of jitter some steps are uneven again, as on legacy: simulated, under
+3% to 40 ms, 9% at 50, 15% at 60 and 25% at 80. Measured at 20 ms (`netpawnfollow`, the runner,
+2026-12-25), a player nobody watches had no uneven steps in two runs, where legacy had 6% in one,
+and at 60 ms 0, 13 and 15%, legacy 2, 5 and 10%. Without the buffer it was 18% and 63%.
+
+**They are drawn a tic on from the record played**, moved by its velocity and stopped at walls and
+floors ([lead.md](lead.md)), as legacy's pawn moves on by its velocity within the tic its command is
+played. Drawn on the record itself they were about a tic further behind the server than on legacy:
+2.1 tics against 1.1 on a clean link, 3.4 to 3.5 against 2.3 to 2.5 at 60 ms. With it a clean link
+has them 0.4 to 0.8 tics behind the server against legacy's 1.3 to 1.4, and 60 ms of jitter 2.3 to
+2.8 against 2.1 to 2.2 (`netpawnfollow` and `netfastplayer`, the runner, 2026-12-25), where a
+session's packets fall in the client's tic moving either by up to a tic. That tic is a guess, which
+the next record puts right over its slide. Over the reference recording's player, 6,274 moving tics
+on a good link, it was 1.25 units off typically, 99% within 3.5 and 13.8 at most, where the record
+itself is 8 off typically and up to 26. Adding the player's input as well halved the typical miss
+but made the steps less even, and a guess that is wrong now and then is less even than one always a
+little short, so it is made every tic and by the velocity alone.
+
+**A gap is run on over by a tic**, two on from the last record, where no record waits at all, as one
+tic in fourteen has it at 60 ms of jitter. Legacy's pawn runs on by its velocity for that tic too,
+but its next command puts it back, so it pauses a tic later: simulated, a player running straight
+stands 6% of tics on legacy, 7% with no tic ahead and none with it. The late record isn't played
+over what was drawn, and the tic is given back by drawing the next over two, since standing for it
+only moves the pause, and keeping it had a player drawn ahead on 43% of tics at 20 ms, less evenly
+than before. Simulated so, a player turning 6 degrees a tic changes step by 2.8 units a tic at 60
+ms, against 4.5 before and 3.7 on legacy; by 1.5 at 20 ms, as before and as on legacy, ahead on 1
+tic in 200. A clean link draws one ahead only where a client's tic comes just before its snapshot:
+on a real LAN, 2 to 6 commands in 200 told of one. Weapons and sounds stay on real records. So a
+tic has two guesses, and a move command tells which it drew: told so, a shot is rewound to 0.4 units
+of the screen 99 times in 100 and 2.1 at most, where a tic is skipped round a square corner, as
+before. Untold it would be up to 14 off, on one tic in seven.
+
+**A hit counts where the player was drawn** (Kaori, 2026-12-25). The server makes the same guess by
+the same function, from the record as the wire rounds it, and rewinds a shot's targets to it, so a
+shot at what the screen showed hits though the player has since stopped or turned: by the figures
+above, where the server had them 1.25 units away typically and at most about 14. `unlaggedhit` holds
+the two sides to 2 units apart on every shot. The exceptions are the tics a door or a lift moves by
+the player, since a client's movers run a tic or two ahead of its records and the two sides guess
+over different maps.
+
+The alternative is one pace for all of them in fractions of a tic, placed as each frame is drawn:
+simulated, 0.2% uneven at 60 ms and a third of a tic less delay on a clean link, but about half a
+tic more delay at 60 ms, nearly a tic more after stalls, and 900 to 1,200 lines (Kaori, 2026-12-25).
+It reopens if testers' `[snap] clock` lines show a mean jitter of 15 ms or more for several of them,
+about what 60 ms of spread reads as there.
 
 ## Appendix B — known limits
 
@@ -3605,6 +3686,30 @@ what would reopen it.
 - **Measured:** netdoorrace's short lane ends open on every client; the flash is not measured.
 - **Reopens it:** a door that crushes or blocks for that datagram, or a mod that tilts a plane as
   its mover ends.
+
+### B10. A crouch below half height
+
+- **What:** a player class whose `Player.CrouchScale` is under 0.5 crouches lower on the server than
+  any other client has them: the mirror, the player's own actor and the view height stop at half.
+- **Why it stands:** the crouch's four bits run from standing to half (`QuantCrouch`). Legacy stops
+  near there too: its client's `MovePlayer` lowers a player until they are at half or under, in
+  steps of a twelfth, so at the usual crouch speed to 0.42 at the lowest.
+- **Measured:** by reading; at most 4.7 units of a 56-unit player over legacy's own. No stock class
+  crouches lower than half.
+- **Reopens it:** a mod with a deeper crouch, or the next wire bump, which could take the scale's
+  range from the class.
+
+### B11. A player's place in whole units
+
+- **What:** another player's place comes in whole units, so one running on a slope climbs in uneven
+  steps, and one hovering between two units is drawn up to half a unit off. Legacy has neither.
+- **Why it stands:** a position rounds to 1 unit (§3). One standing on a floor, a slope or a lift, or
+  hung from a ceiling, isn't off it, as their height comes from this client's own map
+  ([A standing player's height](ghostactor.md#a-standing-players-height)), and a shot rewinds to the
+  same place on both sides.
+- **Measured** (`netplayerheight`, 2026-12-25): 16 to 38 of 58 steps on a slope uneven, clean or
+  jittered, where legacy had none, and a hover 0.50 off.
+- **Reopens it:** the next wire bump, step 7's, which is to carry a fraction of a unit for players.
 
 ## Appendix C — key existing assets and their fates
 

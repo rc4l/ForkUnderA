@@ -53,6 +53,17 @@ struct DehStandIn
 // [Doruk-Aksoy] The index of the one item of `kind` whose pickup message the patch gave a re-skinned item, which then replaces it as DECORATE would; -1 for none or several.
 int ComputeDehStandIn(const std::vector<DehStandIn> &items, DehItemKind kind, const std::string &pickupMessage);
 
+// [Doruk-Aksoy] One DECORATE flag a "FUA Bits" line names, its class before a dot if it gave one, and whether it is set or cleared.
+struct DehFlagName
+{
+	std::string group;
+	std::string name;
+	bool set;
+};
+
+// [Doruk-Aksoy] The flags of a "FUA Bits" line, parted as "Bits" parts its own and cleared by a leading '-'.
+std::vector<DehFlagName> ComputeDehFlagNames(const char *text);
+
 }} // namespace zx::mbf21
 
 #endif

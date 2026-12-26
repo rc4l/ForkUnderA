@@ -20,6 +20,7 @@
 #include "features/net-replication/mapstate.h"
 #include "features/net-replication/playerstate.h"
 #include "features/net-snapshot/ghostactor.h"
+#include "features/net-snapshot/computation/toldrender_compute.h"	// [Kaori-Chani] SNAP_OWN_*
 #include "features/trnslate/trnslate.h"
 
 namespace zx { namespace acsparity {
@@ -231,11 +232,16 @@ void SetTranslation(AActor* activator, int tid, const char* name)
 	if (tid == 0)
 	{
 		trnslate::SetActorTranslation(activator, reset, tnum, local);
+		// [Kaori-Chani] features/net-snapshot: a client's own on another player, as below.
+		zx::netsnapshot::NoteScriptLook(activator, zx::netsnapshot::SNAP_OWN_TRANSLATION);
 		return;
 	}
 	FActorIterator it(tid);
 	while (AActor* actor = it.Next())
+	{
 		trnslate::SetActorTranslation(actor, reset, tnum, local);
+		zx::netsnapshot::NoteScriptLook(actor, zx::netsnapshot::SNAP_OWN_TRANSLATION);
+	}
 }
 
 int FriendlySeeBlocks(AActor* actor)

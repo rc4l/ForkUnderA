@@ -341,7 +341,9 @@ void DThinker::ChangeStatNum (int statnum)
 	// This thinker should already be in a list; verify that.
 	assert(NextThinker != NULL && PrevThinker != NULL);
 	// [Doruk-Aksoy] features/teleport-dests: an exit's place in the search changes with its list.
-	if (IsKindOf(RUNTIME_CLASS(AActor)))
+	// [Kaori-Chani] Not by IsKindOf, which keeps the class it finds: DLighting's constructor calls this
+	// before a strobe, glow or flicker is one, and each stayed a plain Lighting.
+	if (StaticType()->IsDescendantOf(RUNTIME_CLASS(AActor)))
 		zx::teleportdests::NoteChanged(static_cast<AActor *>(this));
 
 	if ((unsigned)statnum > MAX_STATNUM)

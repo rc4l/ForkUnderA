@@ -32,9 +32,13 @@ ACTOR SparkRed
   `NOTELEPORT`, `DONTSPLASH` and `NOTONAUTOMAP`, and marks the class. A `-FLAG` after it takes any of them off again.
   A subclass inherits the mark.
 - Spawn it as usual: `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnItem` or ACS. It is an actor until its first tick, so
-  every spawn rule works unchanged. At that tick it becomes a record, unless it has a TID, a lasting reference (`FUA_NEWREF`; a
-  `FUA_TEMPREF` one has ended by then), a master or a tracer, which something could still reach it by, or an actor material (`features/actormaterials`) other than its class's, which a
+  every spawn rule works unchanged. At that tick it becomes a record, unless it has a TID, a lasting reference
+  (`FUA_NEWREF`; a `FUA_TEMPREF` one has ended by then) or a master, which something could still reach it by, a tracer
+  its class's actions could follow (`A_SetScale`, `A_SetAngle`, `A_SetPitch`, `A_SetRoll`, `A_ScaleVelocity` or
+  `A_ChangeVelocity` on a pointer), or an actor material (`features/actormaterials`) other than its class's, which a
   record, drawn with its class's, could not keep.
+- A DeHackEd patch marks a thing with `FUA Bits = FUA_EFFECT` (`features/mbf21`), and its frames are judged like a
+  DECORATE class's.
 - What a record may run is listed in `computation/effects_compute.cpp` (`kActions`):
   - looks: `A_FadeOut/In/To`, `A_SetScale`, `A_SetRoll`, `A_SetAngle`, `A_SetPitch`, `A_SetRenderStyle`,
     `A_SetTranslucent`;
@@ -50,13 +54,13 @@ ACTOR SparkRed
   - tokens: `A_GiveInventory`, `A_TakeInventory` and `A_JumpIfInventory` of a constant plain `Inventory` class on the
     effect itself, at most four classes, each amount kept in the record;
   - specials: `ThrustThing` and `ThrustThingZ` on itself (a constant TID 0);
-  - spawns: `A_SpawnParticle`, plus `A_SpawnItem`, `A_SpawnItemEx` and `A_CustomMissile` of a constant `FUA_EFFECT` class,
-    the last only aimed along its angle (`CMF_AIMDIRECTION`);
+  - spawns: `A_SpawnParticle`, plus `A_SpawnItem`, `A_SpawnItemEx`, `A_SpawnObject` and `A_CustomMissile` of a constant
+    `FUA_EFFECT` class, the last only aimed along its angle (`CMF_AIMDIRECTION`);
   - endings: `A_Countdown` (Death when `ReactionTime` runs out) and `A_Die`. Both end it as a missile's explosion
     does: it stops, leaves its decal, plays its death sound and enters `Death`.
 - A class stays an actor, with one warning at the first map, when it:
   - calls any other action, or a `{ }` block;
-  - spawns a class that is not `FUA_EFFECT`, or calls `A_CustomMissile` aimed at a pointer, which spawns nothing
+  - spawns a class that is not `FUA_EFFECT` (one a class `replaces` is judged by its replacement), or calls `A_CustomMissile` aimed at a pointer, which spawns nothing
     without one and a record keeps none;
   - spawns an `FUA_EFFECT` class that itself stays an actor;
   - has an argument that runs a line special or a script;
@@ -98,14 +102,18 @@ ACTOR SparkRed
   set; its expressions read them as its actor's would.
 - An effect never activates a line, crossed or struck, whether it is a record or still an actor.
 - Its random numbers come from a stream of its own (`FuaEffects`), so effects never move the game's draws, and a demo
-  plays the same with `fua_effects` on or off. A refused class, and an effect kept an actor by a TID, a lasting reference,
-  a master or a tracer, draws from the game's streams like any actor, since what it does can reach the game.
+  plays the same with `fua_effects` on or off. A refused class, and an effect kept an actor by what names it (above),
+  draws from the game's streams like any actor, since what it does can reach the game.
 
 ## How it works
 
-- `effects.cpp`: the pool (`g_pool`, at most `kMaxEffects`, the oldest recycled), adoption (`TryAdopt`), each record's
+- `effects.cpp`: the pool (`g_pool`), adoption (`TryAdopt`), each record's
   tic (`TickOne`: the interpolation start, the freeze, `Move` and a landed corpse's `Crash`, a NoDelay spawn state, then its tics), and `Take`, its
   render record.
+- The pool holds at most `kMaxEffects`. Past that each new record costs the class that grew most since the pool was last
+  half empty its oldest one (`Evict`), so a burst of gore thins itself and leaves the snow that was falling before it.
+- A resting record looks for a scrolling floor only near one: `MarkScrolling` marks each tic's scrolling sectors in
+  `computation/scrollcells_compute.*`, a grid of 128-unit cells.
 - An action runs on the class's **stand-in**: one real actor per class, parked out of every ticked and saved thinker
   list (`DThinker::Park`), never linked into the world. `Run` loads the record into it, runs the engine's own
   `SetState` or action, and reads it back. It starts on its class's actor material, which every record draws with. A stand-in that destroys itself ends the record instead. Whatever an action
@@ -120,17 +128,18 @@ ACTOR SparkRed
   names the subsector beside it.
 - `perf.ticprof` reports the pool's tic as `fxpool`.
 - Dev tools: `fua_effects 0` keeps every effect an actor, for comparing the two; `fua_dev_effects [list]` reports.
-- Tests: `computation/effects_compute_test.cpp`, `computation/acsscan_compute_test.cpp`; the `effects` scenario (each
+- Tests: `computation/effects_compute_test.cpp`, `computation/acsscan_compute_test.cpp`, `computation/scrollcells_compute_test.cpp`; the `effects` scenario (each
   rule with `fua_effects` on and off, which stream an effect and a refused one draw from, the verdicts after a
-  `wad_reload`, range, sight and sound, a map's cosmetic and refused scripts, gravity and tokens, and a netgame) and `effectspictures` (records drawn as their actors are, on every renderer).
+  `wad_reload`, range, sight and sound, a map's cosmetic and refused scripts, gravity and tokens, a burst past the limit, and a netgame), `fuabits` (a DeHackEd patch's effects) and `effectspictures` (records drawn as their actors are, on every renderer).
 
 ## In-engine hooks
 
-- `thingdef/thingdef_properties.cpp`: the `FUA_EFFECT` property; `actor.h` `FUAF_EFFECT`; `info.h`
+- `thingdef/thingdef_properties.cpp`: the `FUA_EFFECT` property, whose `SetFuaEffect` `d_dehacked.cpp` `PatchThing` calls too; `actor.h` `FUAF_EFFECT`; `info.h`
   `FActorInfo::FuaEffect`, each class's verdict and stand-in.
 - `dthinker.cpp`: `TickThinkers` adopts an effect actor after its `PostBeginPlay`, instead of ticking it.
   `DestroyAllThinkers` and `DestroyMostThinkers` call `Clear`, which judges every class at the first map.
   `DThinker::Park` holds the stand-ins.
+- `features/net-snapshot/capture.cpp` `AnyReachableState`: walks the frames a class owns or can reach, for its verdict.
 - `d_main.cpp` `D_DoomMain`: a restart calls `Forget` before `PClass::ClearRuntimeData` frees the classes.
 - `p_tick.cpp` `P_Ticker`: `Tick` after `DThinker::RunThinkers`.
 - `p_mobj.cpp`:
