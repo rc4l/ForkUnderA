@@ -19,6 +19,11 @@ bool zx::netsnapshot::ComputeTeleportSends(bool bScripted, bool bMovedBefore, in
 	return (bMovedBefore == false) || ((tic - lastMoveTic) > SNAP_TELEPORT_SERIES_TICS);
 }
 
+bool zx::netsnapshot::ComputeTeleportGoesTo(bool bPlayer, double units, int cullUnits)
+{
+	return bPlayer || ((int)units <= cullUnits);
+}
+
 bool zx::netsnapshot::ComputeTeleportReached(bool bHave, int teleportTic, int posTic)
 {
 	return bHave && (posTic >= teleportTic);

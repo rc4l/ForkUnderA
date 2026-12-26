@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Kaori Ishida
 //
 // [Kaori-Chani] Wire tests for the drawn tics in a move command (WriteDrawnTold, ReadDrawnTold):
-// the byte for every player, a count, and a player number and byte for each told apart, over the
-// engine's own BYTESTREAM_s, with a hostile client's entries and a packet cut off.
+// the byte for every player, the tics drawn ahead, a count, and a player number and byte for each
+// told apart, over the engine's own BYTESTREAM_s, with a hostile client's entries and a packet cut
+// off.
 
 #include "doomtype.h"        // BYTE/USHORT and friends (must precede networkshared.h)
 #include "networkshared.h"   // BYTESTREAM_s
@@ -57,6 +58,36 @@ TEST(DrawnTicWire, EachToldApartTakesTwoAndComesBack)
 	for (int p = 0; p < SNAP_DRAWN_PLAYERS; ++p)
 		EXPECT_EQ(t.own[p], got.own[p]) << p;
 	EXPECT_EQ(kAfter, wire.r.ReadByte());
+}
+
+TEST(DrawnTicWire, TicsDrawnAheadTakeTwoBytesMoreAndOnesOwnTicsNone)
+{
+	Wire wire;
+	SnapDrawnTold t = SnapDrawnTold();
+	t.all = 17;
+	t.frame = 32;
+	t.ahead = 0x8005;
+	t.own[1] = 40;
+	t.own[63] = 41;
+	t.bOwnTics[63] = true;
+	WriteDrawnTold(wire.w, t);
+	wire.w.WriteByte(kAfter);
+	EXPECT_EQ((std::vector<BYTE>{ 17, 0xA0, 0x05, 0x80, 2, 1, 40, 0xBF, 41, kAfter }),
+		wire.bytes());
+	wire.openReader();
+	const SnapDrawnTold got = ReadDrawnTold(wire.r, 0);
+	EXPECT_EQ(32, got.frame);
+	EXPECT_EQ(0x8005, got.ahead);
+	EXPECT_EQ(40, got.own[1]);
+	EXPECT_FALSE(got.bOwnTics[1]);
+	EXPECT_EQ(41, got.own[63]);
+	EXPECT_TRUE(got.bOwnTics[63]);
+	EXPECT_EQ(kAfter, wire.r.ReadByte());
+	for (size_t cut = 0; cut < 4; ++cut)
+	{
+		wire.openReader(cut);
+		EXPECT_EQ(0, ReadDrawnTold(wire.r, 0).ahead) << cut;
+	}
 }
 
 TEST(DrawnTicWire, EveryPlayerToldApartFits)

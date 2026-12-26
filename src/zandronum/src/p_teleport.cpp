@@ -698,6 +698,8 @@ bool EV_SilentLineTeleport (line_t *line, int side, AActor *thing, int id, INTBO
 			// ported.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			{
+				// [Kaori-Chani] features/net-snapshot: noted, so a mirror draws it as a jump.
+				zx::netsnapshot::NoteTeleport( thing, false );
 				SERVERCOMMANDS_TeleportThing( thing, false, false, false );
 
 				// [BB] The clients start their reactiontime later on their end. Try to adjust for this.

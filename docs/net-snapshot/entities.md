@@ -105,7 +105,9 @@ Each sink and lookup is an installer hook that returns the one it replaces:
 - `SetLocalSink`: installed by `localpred.cpp`.
 - `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`, `SetAnimatesLookup`, `SetLawGravity` (the
   server's gravity law, `LawAt`), `SetRiddenLookup` (whether something rides a net id's actor),
-  `SetFreezeExemptLookup` (whether that actor moves through a time freeze):
+  `SetFreezeExemptLookup` (whether that actor moves through a time freeze), `SetStandLookup` (the
+  height a player's record is drawn at, and how tall they hang) and `SetLeadLookup` (where it has
+  them a tic and two on, [lead.md](lead.md)), both for `ClientPlayerPast`:
   installed by `ghostactor.cpp`. A `SNAPEV_DETOUR` reaches its sink only for a mirror running the
   state machine, as a branch does, dated a tic before its stamp (`ComputeDetourTic`) as a props set is.
 - `csnap_replay.cpp` clears the sinks for a replay, installs its own animates lookup, and installs
@@ -234,8 +236,9 @@ The table and the stream:
 - `ApplyingServerTic`, `StreamEpoch`: the payload being applied, and the counter bumped wherever
   frame numbering restarts, for a sink ordering its own records.
 - `ClientFreeze`: the tics a time freezer held, as the records told them, emptied with the table.
-- `ClientPlayerPast`: where a player stood at each snapshot applied, noted for every present player
-  after each payload of the newest tic, so a record withheld for want of room reads as standing.
+- `ClientPlayerPast`: where each snapshot applied has a player a tic on, under the tic after its
+  own, and two tics on, noted for every present player after each payload of the newest tic, so a
+  record withheld for want of room reads as standing.
 - `NewestGameTic`, `HaveGameTic`, `ExportBaseline`: the newest game tic, whether this stream has told
   one yet, and every present ghost as an enter block for a recording's baseline. `acsshaders.cpp`
   reads the first two to keep a client's post-process shaders on the server's clock
@@ -335,7 +338,8 @@ Sampling and the clock:
   the trusted model's tic with its arrivals' spread for the looks tic.
 
 Installer hooks: `SetMoverSink`, `SetLocalSink`, `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`,
-`SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, `SetFreezeExemptLookup`, above.
+`SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, `SetFreezeExemptLookup`, `SetStandLookup`,
+`SetLeadLookup`, above.
 
 Report readings (each feeds a `[snap]` line or the replay's):
 - `ClientEventStats`, `EventAgeStats`, `EventCarryStats`, `ClientEventStatsReset`: events applied,
@@ -414,6 +418,8 @@ The sampler (`computation/sample_compute.h`):
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
   keeps its exact one, from the legacy spawn command or at level 3 the enter's remainders, while
   that rounds to the record's quarter-unit step, and otherwise takes the step's.
+- `ComputePawnVelocity`: the same for a remote player's own actor, but none at once where the record
+  has none, as a watched one ticks and would creep on by the eighth of a unit it kept.
 
 Which map a stream belongs to (`computation/join_compute.h`):
 - `ComputeMapStampAhead`: how many map loads a stamp is past the joined map's, -128 to 127 through

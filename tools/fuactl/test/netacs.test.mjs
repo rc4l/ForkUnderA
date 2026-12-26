@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { UdmfMap } from "../src/udmf.mjs";
-import { COPY, START, MORE_TICS, onSnapshots, NET_CONFIGS, startWords, withNetCopies, addPlayerStarts, who, runSteps, netJudge, answerFor, arriveOn, changeMap, judgeEach, result } from "../src/netacs.mjs";
+import { COPY, START, MORE_TICS, onSnapshots, NET_CONFIGS, startWords, withNetCopies, addPlayerStarts, who, runSteps, netJudge, answerFor, arriveOn, changeMap, judgeEach, result, repliesEachTic } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { GS_INTERMISSION } from "../src/capture.mjs";
 
@@ -162,4 +162,27 @@ test("netJudge readies the set with `before` once the level settled, before any 
     { waitTics: async () => order.push(["wait"]), run: async () => { order.push(["run"]); return new Map(); } });
   await judge(set, "M");
   assert.deepEqual(order, [["wait"], ["before", true], ["run"]]);
+});
+
+test("a read a tic keeps each tic's last replies, and none a tic ended in", async () => {
+  // [Kaori-Chani] Each read's tic before and after the call between them.
+  const tics = [[5, 5], [5, 5], [5, 6], [6, 6], [8, 8], [9, 9]];
+  let read = 0, side = 0;
+  const c = { rpc: async (method, args) => {
+    if (method === "sim.tic") return { gametic: tics[read][side++] };
+    return { read, args };
+  } };
+  const sleep = async () => { read++; side = 0; };
+  const got = await repliesEachTic(c, 4, [["world.actors", { players: true }]], { sleep });
+  assert.ok(got.every((r) => r.ms > 0));
+  assert.deepEqual(got.map(({ ms, ...r }) => r), [[5, 1], [6, 3], [8, 4]].map(([tic, n]) => ({ tic,
+    replies: [{ read: n, args: { players: true } }] })));
+});
+
+test("a read a tic gives up at its timeout, and keeps when the tic first answered", async () => {
+  let at = 0;
+  const c = { rpc: async () => ({ gametic: 5 }) };
+  const got = await repliesEachTic(c, 4, [], { sleep: async () => { at += 10; }, now: () => at,
+    timeoutMs: 30 });
+  assert.deepEqual(got, [{ tic: 5, ms: 0, replies: [] }]);
 });

@@ -15,6 +15,7 @@
 #define ZX_NETSNAPSHOT_GHOSTACTOR_H
 
 #include <functional>
+#include <vector>
 
 class AActor;	// declared here so an includer needs no particular header order
 struct PClass;
@@ -28,6 +29,8 @@ struct SnapProps;
 namespace zx { namespace netsnapshot {
 
 struct SnapDrawnTold;	// [Kaori-Chani] computation/drawntic_compute.h
+struct SnapWatchView;	// [Kaori-Chani] computation/watchplay_compute.h
+struct SnapShownFrame;	// [Kaori-Chani] computation/shownlog_compute.h
 
 // [Kaori-Chani] The calls the client census times, each bracketed by a CensusScope at its site:
 // the frame's own phases come from features/framephase, which already measures them.
@@ -149,8 +152,8 @@ AActor* ActorForNetID(unsigned int netID);
 // [Kaori-Chani] The actor this client draws for `player`: at level 3 its mirror, where it has one,
 // else its pawn (player->mo), as levels 1 and 2 keep; NULL for none.
 AActor* DrawnPlayerActor(int player);
-// [Kaori-Chani] What a move command tells the server of the tics the last fill drew the players on,
-// back from the command's own `echoTic`; nothing below level 3 and before a fill.
+// [Kaori-Chani] What a move command tells the server of the tics the last frame shown before it
+// drew the players on, back from the command's own `echoTic`; nothing below level 3 or before one.
 // [Kaori-Chani] And how far before the command that frame was, within the `ownReach` steps the
 // shooter's own places go back.
 SnapDrawnTold DrawnTics(int echoTic, int ownReach);
@@ -166,6 +169,9 @@ int ToldOwnBack();
 // became `tic`, and where it shows each player.
 void NoteShownFrame(int tic, fixed_t frac);
 void NoteShownPlayer(int player, const fixed_t at[3]);
+// [Kaori-Chani] The frames that drew a player since this was last asked of them, oldest first, for
+// the bridge's player.shown; returns how many more there was no room for.
+unsigned int TakeShownFrames(int player, std::vector<SnapShownFrame>& out);
 // [Kaori-Chani] Where the last frame before the newest move command showed a player, and how many
 // tics before the command's own it was drawn; false for one it didn't show.
 bool ShownAtCommand(int player, fixed_t at[3], fixed_t& back);
@@ -327,6 +333,26 @@ void SettlePsprites(player_t *player);
 // [Kaori-Chani] Whether a remote player's records say when its weapon fires, not its ready state.
 bool RecordsFire(const player_t *player);
 
+// [Kaori-Chani] The class a remote player's shot told now came from, by their newest record, which
+// this client's ready weapon may be behind; NULL where the ready one is all there is to go by.
+const PClass *ShotWeaponClass(const player_t *player);
+
+// [Kaori-Chani] Whether a remote player's raise, at its top here, waits there for the record that
+// has the weapon up on the server, which runs Ready's entry.
+bool RaiseWaits(const player_t *player);
+
+// [Kaori-Chani] A client tic's start: the tic every remote player's records are played at goes on,
+// where the client buffers move commands (cl_buffercommands).
+void PlayTic(bool bBuffers);
+// [Kaori-Chani] After it and before the thinkers: at level 3 every played player's own actor is put
+// where this tic shows them, so its scripts read them as legacy's do, whose pawns move first.
+void PlacePlayed();
+// [Kaori-Chani] Keeps a view UpdatePlayerExtraData tells for the watched player's next record;
+// false for a player whose records aren't held, whose view is set as the command has it.
+bool TakeWatchedView(const player_t *player, const SnapWatchView &view);
+// [Kaori-Chani] A teleport or a spawn moved a player: nothing older moves them back.
+void PlayerMoved(player_t *player);
+
 // [Kaori-Chani] A jump the server's weapon or flash took, its states as a record names them, kept
 // for the record that includes its number, or taken at once where no records of that player's come.
 void OnWeaponJump(player_t *player, int position, const PClass *weapon, WORD fromState,
@@ -335,10 +361,18 @@ void OnWeaponJump(player_t *player, int position, const PClass *weapon, WORD fro
 // layer from it, or NULL.
 FState* TakeToldJump(const player_t *player, int position, FState *state);
 
-// [Kaori-Chani] A player's weapon brought up, and each state its layer runs, by which a record that
-// comes mid-raise on a client knows whether Ready's entry has run.
-void NoteWeaponRaise(const player_t *player);
+// [Kaori-Chani] A player's switch told by the server, and by it which waiting records are older.
+void NoteWeaponSwitch(const player_t *player);
+// [Kaori-Chani] A player's weapon brought up in place of `pAway`'s, or none, and each state its
+// layer runs, by which a record that comes mid-raise knows whether Ready's entry has run.
+void NoteWeaponRaise(const player_t *player, const PClass *pAway);
 void NoteWeaponState(const player_t *player, const FState *state);
+
+// [Kaori-Chani] A script wrote a look (SNAP_OWN_*) on an actor, which a client shows on another
+// player's mirror, their pawn being hidden, till the server's own moves.
+void NoteScriptLook(const AActor *pActor, unsigned int look);
+// [Kaori-Chani] A player's new pawn, on which none was written.
+void ForgetScriptLooks(unsigned int player);
 
 // [Kaori-Chani] A player's leaving, whose slot's next player their buttons must not fire for.
 void ForgetPlayerWeapon(unsigned int player);

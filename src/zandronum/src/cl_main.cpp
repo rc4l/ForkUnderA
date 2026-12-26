@@ -189,6 +189,7 @@
 #include "features/net-snapshot/localpred.h"   // [Kaori-Chani] the local block and its census
 #include "features/net-snapshot/entities.h"   // [Kaori-Chani] the map frame and the stamps
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the ghost table
+#include "features/net-snapshot/computation/watchplay_compute.h"   // [Kaori-Chani] SnapWatchView
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverSetServerGate, for SnapMoverGate
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] TracePlaneWrite
 #include "features/net-snapshot/polyobj.h"   // [Kaori-Chani] OwnsPoly, PolyCountSuppressed
@@ -855,6 +856,9 @@ bool CLIENT_UsingCommandBuffers( void )
 //
 void CLIENT_TickCommandBuffers( void )
 {
+	// [Kaori-Chani] features/net-snapshot: the players' records, played by the same rule.
+	zx::netsnapshot::PlayTic( CLIENT_UsingCommandBuffers( ) && ( gamestate == GS_LEVEL ));
+
 	// [AK] This should only work while in a level.
 	if (( CLIENT_UsingCommandBuffers( )) && ( gamestate == GS_LEVEL ))
 	{
@@ -875,6 +879,9 @@ void CLIENT_TickCommandBuffers( void )
 				players[i].mo->PrevAngle = players[i].mo->angle;
 			}
 		}
+
+		// [Kaori-Chani] features/net-snapshot: and where this tic shows those played by records.
+		zx::netsnapshot::PlacePlayed( );
 
 		client_DrainCommandBuffers( g_BufferedMoveCMDs );
 		client_DrainCommandBuffers( g_BufferedExtraDataCMDs );
@@ -4176,6 +4183,8 @@ void ServerCommands::SpawnPlayer::Execute()
 	// now obsolete, so they must be removed.
 	g_BufferedMoveCMDs[ulPlayer].cmds.Clear( );
 	g_BufferedExtraDataCMDs[ulPlayer].cmds.Clear( );
+	// [Kaori-Chani] features/net-snapshot: and so are a client script's looks on their last body.
+	zx::netsnapshot::ForgetScriptLooks( ulPlayer );
 
 	// [BB] Remember if we were already ignoring WeaponSelect commands. If so, the server
 	// told us to ignore them and we need to continue to do so after spawning the player.
@@ -4417,6 +4426,9 @@ void ServerCommands::SpawnPlayer::Execute()
 */
 	// setup gun psprite
 	P_SetupPsprites (pPlayer, false);
+
+	// [Kaori-Chani] features/net-snapshot: no record from before a player's spawn plays.
+	zx::netsnapshot::PlayerMoved( pPlayer );
 
 	// If this console player is looking through this player's eyes, attach the status
 	// bar to this player.
@@ -5124,6 +5136,8 @@ void ServerCommands::SetPlayerPendingWeapon::Execute()
 	}
 
 	player->PendingWeapon = weapon;
+	// [Kaori-Chani] features/net-snapshot: weapon records from before this are old at its raise.
+	zx::netsnapshot::NoteWeaponSwitch( player );
 }
 
 //*****************************************************************************
@@ -5276,10 +5290,26 @@ void ServerCommands::UpdatePlayerPing::Execute()
 //
 void ServerCommands::UpdatePlayerExtraData::Execute()
 {
+	// [Kaori-Chani] features/net-snapshot: a watched player's view waits for their record.
+	const zx::netsnapshot::SnapWatchView view = { pitch, viewZ, bob, roll, waterLevel, buttons };
+	if ( zx::netsnapshot::TakeWatchedView( player, view ))
+		return;
+
 	// [AK] If the command buffers are currently being used, save this command
 	// into the player's buffer to be executed later.
 	if ( g_BufferedExtraDataCMDs[player - players].BufferIfNecessary<ServerCommands::UpdatePlayerExtraData>( *this ))
 		return;
+
+	CLIENT_ApplyWatchedView( player, view );
+}
+
+//*****************************************************************************
+//
+// [Kaori-Chani] features/net-snapshot: what UpdatePlayerExtraData sets, for a view held till the
+// record it goes with is played, too.
+void CLIENT_ApplyWatchedView( player_t *player, const zx::netsnapshot::SnapWatchView &view )
+{
+	int pitch = view.pitch;
 
 	// [BB] If the spectated player uses the GL renderer and we are using software,
 	// the viewangle has to be limited.	We don't care about cl_disallowfullpitch here.
@@ -5297,15 +5327,15 @@ void ServerCommands::UpdatePlayerExtraData::Execute()
 	player->mo->PitchDelta = pitch - player->mo->pitch;
 
 	player->mo->pitch = pitch;
-	player->mo->waterlevel = waterLevel;
+	player->mo->waterlevel = view.waterLevel;
 	// [BB] The attack buttons are now already set in *_MovePlayer, so additionally setting
 	// them here is obsolete. I don't want to change this before 97D2 final though.
-	player->cmd.ucmd.buttons = buttons;
-	player->viewz = viewZ;
-	player->bob = bob;
+	player->cmd.ucmd.buttons = view.buttons;
+	player->viewz = view.viewZ;
+	player->bob = view.bob;
 	// [rc4l] View roll of the player being watched. PrevRoll follows so the camera does not sweep
 	// to the new tilt from a stale one -- the same reasoning as the sprite-orientation handler.
-	player->mo->PrevRoll = player->mo->roll = roll;
+	player->mo->PrevRoll = player->mo->roll = view.roll;
 }
 
 //*****************************************************************************
@@ -6795,6 +6825,9 @@ void ServerCommands::TeleportThing::Execute()
 		// [BB] If the server is teleporting us, don't let our prediction get messed up.
 		if ( actor == players[consoleplayer].mo )
 			CLIENT_AdjustPredictionToServerSideConsolePlayerMove( x, y, z );
+
+		// [Kaori-Chani] features/net-snapshot: a player stays here till a newer record.
+		zx::netsnapshot::PlayerMoved( actor->player );
 	}
 
 	// Reset the thing's new reaction time.
@@ -7620,6 +7653,9 @@ void ServerCommands::WeaponChange::Execute()
 		return;
 	}
 
+	// [Kaori-Chani] features/net-snapshot: and here, where the raise comes at once.
+	zx::netsnapshot::NoteWeaponSwitch( player );
+
 	// Bring the weapon up if necessary.
 	if ( ( player->ReadyWeapon != weapon ) || ( ( player->PendingWeapon != WP_NOCHANGE ) && ( player->PendingWeapon != weapon ) ) )
 		player->PendingWeapon = weapon;
@@ -7648,11 +7684,14 @@ void ServerCommands::WeaponRailgun::Execute()
 	}
 
 	angle_t angle = source->angle + angleOffset;
-	P_DrawRailTrail( source, start, end, color1, color2, maxDiff, flags, spawnClass, angle, duration, sparsity, drift, spiralOffset );
+	// [Kaori-Chani] features/net-snapshot: whose sound and decal, as the ready one may be behind.
+	const PClass *weapon = zx::netsnapshot::ShotWeaponClass( source->player );
+	P_DrawRailTrail( source, start, end, color1, color2, maxDiff, flags, spawnClass, angle,
+		duration, sparsity, drift, spiralOffset, weapon );
 
 	// [rc4l] Ported from zandronum@a8d26c5591fafdaa655603fc42e1198ecf860d5b: a rail this client did not predict marks where it stopped.
 	if ( hitSurface )
-		zx::decals::MarkRailEnd( source, start, end, usePuffDecal ? puffClass : NULL );
+		zx::decals::MarkRailEnd( source, start, end, usePuffDecal ? puffClass : weapon );
 }
 
 //*****************************************************************************

@@ -7616,6 +7616,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Teleport)
 	{
 		ACTION_SET_RESULT(false);	// Jumps should never set the result for inventory state chains!
 
+		// [Kaori-Chani] features/net-snapshot: a move a mirror draws as a jump.
+		zx::netsnapshot::NoteTeleport( ref, false );
+
 		// [rc4l] uzdoom@86b0065c0: fog is now controllable per call -- suppress either end, or
 		// defer to the actor's own TeleFogSourceType/TeleFogDestType from the fog cluster.
 		// [rc4l] uzdoom@1799ae91c: an explicit fog type now points back at the actor that

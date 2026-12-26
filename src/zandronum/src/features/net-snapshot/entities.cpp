@@ -32,6 +32,7 @@
 #include "features/net-snapshot/computation/generation_compute.h"
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
 #include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] players' places
+#include "features/net-snapshot/computation/lead_compute.h"	// [Kaori-Chani] and a tic on
 #include "features/net-snapshot/computation/teleport_compute.h"	// [Kaori-Chani] a place landed at
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
@@ -530,6 +531,26 @@ ClentFreezeExemptFn zx::netsnapshot::SetFreezeExemptLookup(ClentFreezeExemptFn f
 	return was;
 }
 
+// [Kaori-Chani] Installed by ghostactor.cpp; without one each height is the record's.
+static ClentStandFn g_standFn = NULL;
+
+ClentStandFn zx::netsnapshot::SetStandLookup(ClentStandFn fn)
+{
+	const ClentStandFn was = g_standFn;
+	g_standFn = fn;
+	return was;
+}
+
+// [Kaori-Chani] Installed by ghostactor.cpp; without one there is no map to stop at.
+static ClentLeadFn g_leadFn = NULL;
+
+ClentLeadFn zx::netsnapshot::SetLeadLookup(ClentLeadFn fn)
+{
+	const ClentLeadFn was = g_leadFn;
+	g_leadFn = fn;
+	return was;
+}
+
 const SnapFreezeHist& zx::netsnapshot::ClientFreeze()
 {
 	return g_freeze;
@@ -548,8 +569,8 @@ const SnapPast& zx::netsnapshot::ClientPlayerPast(int player)
 	return g_playerPast[player];
 }
 
-// [Kaori-Chani] Each player's place as of the newest snapshot's tic, after each of its payloads, so
-// the one that carries a player's record has the last word.
+// [Kaori-Chani] Each player's place a tic on from the newest snapshot, as it is drawn, after each
+// of its payloads, so the one that carries a player's record has the last word.
 static void clent_NotePast(int gameTic)
 {
 	for (int p = 0; p < MAXPLAYERS; ++p)
@@ -562,14 +583,20 @@ static void clent_NotePast(int gameTic)
 			continue;
 		}
 		const SnapEntityState& st = g.hist[g.head].state;
-		SnapPastPlace at;
-		at.x = DequantPos(st.qx);
-		at.y = DequantPos(st.qy);
-		at.z = DequantPos(st.qz);
-		at.height = 0;
-		at.bLanded = past.bHave
-			&& ComputeTeleportSplits(g.haveTeleport, g.teleportTic, past.newest, gameTic);
-		ComputePastNote(past, gameTic, at);
+		SnapLeadTold told = { gameTic,
+			{ DequantPos(st.qx), DequantPos(st.qy), DequantPos(st.qz) }, DequantPos(st.qz),
+			{ DequantVel(st.qvx), DequantVel(st.qvy), DequantVel(st.qvz) }, st.misc, 0 };
+		if (g_standFn != NULL)
+			g_standFn(p + 1, told, g.hist[g.head].serverTic);
+		SnapLeadPlace lead = ComputeLeadFree(told);
+		if (g_leadFn != NULL)
+			g_leadFn(p + 1, told, lead);
+		// [Kaori-Chani] The newest noted is under the tic after its snapshot's.
+		const SnapPastPlace at = { lead.at[0], lead.at[1], lead.at[2], 0, past.bHave
+			&& ComputeTeleportSplits(g.haveTeleport, g.teleportTic, past.newest - 1, gameTic),
+			{ lead.ahead[0], lead.ahead[1], lead.ahead[2] }, lead.hang,
+			(st.misc & SNAPMISC_CORPSE) != 0 };
+		ComputePastNote(past, gameTic + 1, at);
 	}
 }
 
@@ -3311,6 +3338,9 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 // mirror lands on: the jump, the span and recsSinceRender describe that one alone.
 bool zx::netsnapshot::SampleGhostQuiet(unsigned int id, unsigned int atMS, SnapGhostPose& out)
 {
+	// [Kaori-Chani] No ghosts stand where no snapshot ever came, as on a legacy server.
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID))
+		return false;
 	// The branch is left as the measured sample found it, since SampleExit names that one.
 	const char * pszWas = g_lastBranch;
 	g_sampleQuiet = true;

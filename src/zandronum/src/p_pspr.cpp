@@ -516,6 +516,9 @@ void P_BringUpWeapon (player_t *player)
 	if (( NETWORK_GetState() != NETSTATE_SERVER ) && ( player->ReadyWeapon != NULL ))
 		LastWeaponUsed = player->ReadyWeapon->GetClass();
 
+	// [Kaori-Chani] features/net-snapshot: the weapon put away, whose waiting records go with it.
+	const PClass *const awayType =
+		(player->ReadyWeapon != NULL) ? player->ReadyWeapon->GetClass () : NULL;
 	player->PendingWeapon = WP_NOCHANGE;
 	player->ReadyWeapon = weapon;
 	// [overlay] Drop any overlays left over from the previous weapon before the new one's
@@ -531,7 +534,7 @@ void P_BringUpWeapon (player_t *player)
 	// [MGOOOOOO] uzdoom@599fa7cfd1: cleared before the new weapon's state, so a flash its first frames start (a zero-tic raise into an A_GunFlash Ready) is kept.
 	P_SetPsprite(player, ps_flash, NULL);
 	// [Kaori-Chani] features/net-snapshot: a raise a remote player's record may end.
-	zx::netsnapshot::NoteWeaponRaise (player);
+	zx::netsnapshot::NoteWeaponRaise (player, awayType);
 	P_SetPsprite (player, ps_weapon, newstate);
 	// [rc4l] uzdoom@ee6e87d94: clear the weapon scratch counter when bringing a weapon up.
 	player->mo->SetExt(&ZxActorExt::weaponspecial, 0);
@@ -1384,6 +1387,14 @@ void P_RaiseWeaponStep(AActor *self, int raisespeed)
 		return;
 	}
 	psp->sy = WEAPONTOP;
+	// [Kaori-Chani] A client waits here for the record that has the weapon up, a tic at least in
+	// the state it raises by, as one of none would come straight back.
+	if (zx::netsnapshot::RaiseWaits(player))
+	{
+		if (psp->tics == 0)
+			psp->tics = 1;
+		return;
+	}
 	if (player->ReadyWeapon != NULL)
 	{
 		P_SetPsprite (player, ps_weapon, player->ReadyWeapon->GetReadyState());

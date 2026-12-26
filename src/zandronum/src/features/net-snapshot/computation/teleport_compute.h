@@ -26,6 +26,10 @@ namespace zx { namespace netsnapshot {
 // unless the same actor was moved by one within SNAP_TELEPORT_SERIES_TICS before it.
 bool ComputeTeleportSends(bool bScripted, bool bMovedBefore, int lastMoveTic, int tic);
 
+// [Kaori-Chani] Whether a teleport goes to a client viewing from `units` away: within the cull, and
+// a player's from any distance, as it alone lands them.
+bool ComputeTeleportGoesTo(bool bPlayer, double units, int cullUnits);
+
 // [Kaori-Chani] Whether a position recorded on `posTic` stands at or past the teleport told.
 bool ComputeTeleportReached(bool bHave, int teleportTic, int posTic);
 

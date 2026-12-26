@@ -1117,6 +1117,15 @@ TEST(SnapshotSmooth, AStepPastTheLimitSnapsInsteadOfSliding)
 	ComputeSlideFrame(true, true, pose, 1, pos, prev);
 	EXPECT_EQ(pose[1], prev[1]);
 	EXPECT_EQ(pose[2], prev[2]);
+
+	// [Kaori-Chani] A played player slides over a step of any length.
+	pos[0] = pose[0] - (fixed_t)(400 * U);
+	const fixed_t from = pos[0];
+	ComputeSlideFrame(true, true, pose, 1, pos, prev, true);
+	EXPECT_EQ(pose[0], pos[0]);
+	EXPECT_EQ(from, prev[0]);
+	ComputeSlideFrame(false, true, pose, 1, pos, prev, true);
+	EXPECT_EQ(pose[0], prev[0]) << "but one who landed doesn't";
 }
 
 // [Kaori-Chani] Four frames a tic, records mid-tic: 8 u every tic moves 2 u a frame, and 10 u

@@ -1,0 +1,47 @@
+// [Kaori-Chani] The weapon switch scenario: its guns, its configs and its judge.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readPk3 } from "../src/udmf.mjs";
+import { atLevel3 } from "../src/netplay.mjs";
+import { KEY } from "../scenarios/netweaponraise.mjs";
+import { BRANCH, HEAD, STEP, WAIT_TICS, LOWER_TICS, LANES, DECORATE, JITTER_MS, CONFIGS,
+  switchFaults, buildWeaponSwitchPk3 } from "../scenarios/netweaponswitch.mjs";
+
+const [raise, head] = LANES;
+
+test("the observer runs a gun's Ready entry once a switch", () => {
+  assert.deepEqual(switchFaults(raise, [0, 2], [0, 2]), []);
+  assert.deepEqual(switchFaults(head, [2, 14], [3, 15]), [], "an earlier lane's fault, once");
+  assert.deepEqual(switchFaults(raise, [0, 2], [0, 4]),
+    [`the observer ran ${BRANCH}'s Ready entry 4 times in 2 switches`]);
+  assert.deepEqual(switchFaults(head, [2, 14], [2, 13]),
+    [`the observer ran ${HEAD}'s Ready entry 11 times in 12 switches`]);
+  assert.match(switchFaults(head, [2, 13], [2, 13]).join(), /11 times in 12 .* fixture is invalid/);
+});
+
+test("the branch gun's own raise is a step ahead of the server's, by a wait of it", () => {
+  assert.equal(2 * STEP, 96);
+  const [before, rise] = DECORATE.slice(DECORATE.indexOf("Select:")).split("Rise:\n");
+  assert.equal(before.split(`A_Raise(${STEP})`).length, 2, "one step past the jump");
+  assert.equal(rise.slice(0, rise.indexOf("Fire:")).split(`A_Raise(${STEP})`).length, 3);
+  assert.ok(raise.tics > LOWER_TICS + 2 * WAIT_TICS + 2);
+});
+
+test("Ready's entry alone counts, and the head gun's jump leaves it", () => {
+  assert.equal(DECORATE.split(`fua_SetActorData(${KEY}, `).length, LANES.length + 1);
+  for (const l of LANES) assert.ok(DECORATE.includes(`actor ${l.gun} : Weapon`));
+  assert.match(DECORATE.slice(DECORATE.indexOf(HEAD)),
+    /A_Jump\(256, "Up"\)\s+TNT1 A 1 A_WeaponReady\s+Goto Ready\s+Idle:/);
+});
+
+test("the pk3 holds the map and the guns", () => {
+  assert.deepEqual(readPk3(buildWeaponSwitchPk3()).map((f) => f.name),
+    ["maps/MAP01.wad", "decorate.txt"]);
+});
+
+test("legacy is the control, level 3 judged on a LAN, at 100 ms and jittered", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, atLevel3(c), c.lag ?? "", c.jitter ?? ""]),
+    [["legacy", false, "", ""], ["snap3", true, "", ""], ["snap3ping100", true, "100,100", ""],
+      ["snap3jitter", true, "", `0,${JITTER_MS}`]]);
+  assert.ok(head.switches >= 10, "about half of the switches fail, so every run does");
+});

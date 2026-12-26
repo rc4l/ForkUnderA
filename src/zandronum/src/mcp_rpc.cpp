@@ -57,6 +57,7 @@
 #include "features/change-model/changemodel.h" // [Doruk-Aksoy] SpecText, for world.actors
 #include "features/mcp-bridge/computation/netrpc_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorCount, MirrorAt, MirrorPlayerNum, for world.actors
+#include "features/net-snapshot/computation/shownlog_compute.h"	// [Kaori-Chani] player.shown
 #include "features/sticky/sticky.h"	// [Kaori-Chani] ViewerAlpha, for world.actors
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] HalfTurned, for world.actors
 #include "features/decorate-uzdoom/spritelook.h"	// [Kaori-Chani] ShownStartsOf, for world.actors
@@ -435,6 +436,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			",\"world.thinkers\""
 			// [Kaori-Chani] And the default skybox.
 			",\"world.skybox\""
+			// [Kaori-Chani] And the frames that drew a player.
+			",\"player.shown\""
 			// [MGOOOOOO] And acsprofile's counts, split by caller.
 			",\"perf.acsprofile\""
 			"],\"events\":[\"out\",\"stepped\",\"perf\",\"ticprof\",\"trace\"]}" );
@@ -1523,6 +1526,33 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			row.translation = psp.Translation;
 			row.pawnOwned = psp.pawnOwned;
 			body += ( i ? "," : "" ) + zx::mcp::ComputePSpriteLayerJson( row );
+		}
+		SendOk( id, body + "]}" );
+	}
+	else if ( cmd == "player.shown" )
+	{
+		// [Kaori-Chani] The frames that drew a player (args.player, else the console player) since
+		// this was last asked of them, which starts them being kept: where each showed them, and
+		// their newest snapshot's place and the tics waiting as its tic was played.
+		long who = consoleplayer;
+		GetInt( args, "player", who );
+		if ( !InLevel() || who < 0 || who >= MAXPLAYERS || !playeringame[who] )
+		{
+			SendErr( id, "player.shown: no such player in a level" );
+			return;
+		}
+		std::vector<zx::netsnapshot::SnapShownFrame> frames;
+		const unsigned int lost = zx::netsnapshot::TakeShownFrames( (int)who, frames );
+		std::string body = "{\"lost\":" + I( lost ) + ",\"frames\":[";
+		for ( size_t i = 0; i < frames.size(); i++ )
+		{
+			const zx::netsnapshot::SnapShownFrame &f = frames[i];
+			const double at[3] = { FIXED2DBL( f.at[0] ), FIXED2DBL( f.at[1] ),
+				FIXED2DBL( f.at[2] ) };
+			const double newest[3] = { FIXED2DBL( f.newest[0] ), FIXED2DBL( f.newest[1] ),
+				FIXED2DBL( f.newest[2] ) };
+			body += ( i ? "," : "" ) + zx::mcp::ComputeShownFrameJson(
+				f.tic + FIXED2DBL( f.frac ), at, f.waits, newest );
 		}
 		SendOk( id, body + "]}" );
 	}

@@ -100,6 +100,19 @@ TEST( SnapshotBoxPlanes, TheCentresHoldsPastTheBoxs )
 	EXPECT_EQ( Units( 128 ), ComputeClampPlane( steps, 1, 10.0, 5.0, true, Units( 256 ) ) );
 }
 
+// [Kaori-Chani] A line stops the step it lies in and those after it, and one it lies less than a
+// unit past, and none without a line.
+TEST( SnapshotBoxPlanes, ALineStopsItsStepAndThoseAfter )
+{
+	EXPECT_TRUE( ComputeLineStopsStep( 0.0, 20.0, 1 ) );
+	EXPECT_TRUE( ComputeLineStopsStep( 15.0, 20.0, 1 ) );
+	EXPECT_TRUE( ComputeLineStopsStep( 21.0, 20.0, 1 ) );
+	EXPECT_FALSE( ComputeLineStopsStep( 21.5, 20.0, 1 ) );
+	EXPECT_TRUE( ComputeLineStopsStep( 21.5, 20.0, 2 ) );
+	EXPECT_TRUE( ComputeLineStopsStep( 15.0, 20.0, 2 ) );
+	EXPECT_FALSE( ComputeLineStopsStep( -1.0, 20.0, 1 ) );
+}
+
 // [Kaori-Chani] A frame's reads add to the window's, the worst frame kept, and the next one starts
 // from none.
 TEST( SnapshotBoxPlanes, AFramesReadsAddAndTheWorstIsKept )

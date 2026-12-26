@@ -24,6 +24,7 @@
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
 #include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] ComputeDetourSends
+#include "features/net-snapshot/computation/teleport_compute.h"	// [Kaori-Chani]
 #include "sv_main.h"		// [Kaori-Chani] SERVER_IsValidClient, for the health summary
 
 using namespace zx::netsnapshot;
@@ -2875,7 +2876,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		{
 			const double tdx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
 			const double tdy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
-			if ((int)sqrt(tdx * tdx + tdy * tdy) <= (int)fua_snap_cull_dist)
+			if (ComputeTeleportGoesTo(cur.id <= MAXPLAYERS, sqrt(tdx * tdx + tdy * tdy),
+				(int)fua_snap_cull_dist))
 				QueueEvent(client, (WORD)cur.id, SNAPEV_TELEPORT, cur, frame, gameTic, false);
 		}
 

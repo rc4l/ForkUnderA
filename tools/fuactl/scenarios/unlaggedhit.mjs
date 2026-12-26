@@ -14,6 +14,15 @@
 // the client's own trace to the server's start. A shooter who strafes with and against the target,
 // drawn at 60 and 144 frames a second, has all three; and with unlagged off on either side, or for
 // a shooter a script jumps about, every shot leaves from their body.
+// [Kaori-Chani] A living shooter who watches one mover's view as they shoot the other, on a
+// jittered link, whose watched player is drawn on a tic of their own, has both held to the bar too.
+// [Kaori-Chani] And a target a script runs at FAST units a tic, whose steps pass the slide's old
+// 32, is held to it: the client must slide them and the server rewind them by one rule. So is one
+// run into a wall and back, and one who stops and turns square every few tics.
+// [Kaori-Chani] And that one on a jittered link, whose client draws them ahead while the next
+// snapshot is late: some command must have told of such a tic, or the shots tested nothing.
+// [Kaori-Chani] And both movers hung by reversed gravity from the ceiling, half a unit off a whole
+// one, as they run: a server that has them by their feet's end otherwise is a body's height out.
 //
 // usage:  node scenarios/unlaggedhit.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -46,13 +55,31 @@ export const SECOND_PLAYER = 2, FIRST_TID = 41, STEP_SCRIPT = 2;
 // [Kaori-Chani] The script that jumps the shooter HOP units over and back every HOP_EVERY tics,
 // which no weapon's refire divides, so some shots leave within two commands of a jump.
 export const HOP_SCRIPT = 3, HOP = 96, HOP_EVERY = 5;
-const STRINGS = ["DONTTHRUST"];
+// [Kaori-Chani] The script that runs the target FAST units a tic up and down the line of fire, LEG
+// tics each way about their start.
+export const FAST_SCRIPT = 4, FAST = 40, LEG = 8, FAR_STEP = 32;
+// [Kaori-Chani] The script that puts the target WALL_FROM units short of the far wall and runs them
+// at it and back, [units a tic, tics] each, in 9 tics, which the pistol's 14 meet at every one.
+export const WALL_SCRIPT = 5, WALL_FROM = 60, WALL_RUNS = [[26, 5], [-25, 4]];
+// [Kaori-Chani] And the one that stops them and turns them square, [east, north, tics] each, about
+// where they are in 15 tics, on top of their own strafe.
+export const TURN_SCRIPT = 6, TURNS = [[16, 0, 3], [0, 0, 2], [0, 16, 3], [-16, 0, 3], [0, -16, 3],
+  [0, 0, 1]];
+// [Kaori-Chani] The script that hangs both movers from the ceiling, its height and theirs, and the
+// tics they are given to fall up to it.
+export const HANG_SCRIPT = 7, CEILING = 255.5, HEIGHT = 56, HANG_TICS = 70;
+const STRINGS = ["DONTTHRUST", "REVERSEGRAVITY"];
 
 // [Kaori-Chani] SetActorPosition(tid, x + by, y + over, z, 0), then the wait.
 const stepBy = (tid, by, over = 0, every = EVERY) => [PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, tid,
   PCD.GETACTORX, PCD.PUSHNUMBER, by * 65536, PCD.ADD, PCD.PUSHNUMBER, tid, PCD.GETACTORY,
   PCD.PUSHNUMBER, over * 65536, PCD.ADD, PCD.PUSHNUMBER, tid, PCD.GETACTORZ, PCD.PUSHNUMBER, 0,
   PCD.SETACTORPOSITION, PCD.DROP, PCD.DELAYDIRECT, every];
+
+// [Kaori-Chani] SetActorVelocity(target, speed, north, 0, false, false), then a tic, `tics` times.
+const fastFor = (tics, speed, north = 0) => Array.from({ length: tics }, () => [
+  ...callFunc(ACSF.SetActorVelocity, [FIRST_TID + 1, speed * 65536, north * 65536, 0, 0, 0]),
+  PCD.DROP, PCD.DELAYDIRECT, 1]).flat();
 
 // [Kaori-Chani] Each player's TID as they enter, and no push from a hit, which would have the
 // second player glide between steps; and the steps, without end, by whoever holds `tid`.
@@ -66,7 +93,24 @@ export const scriptsFor = (tid = FIRST_TID + SECOND_PLAYER) => [
     PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] },
   { number: HOP_SCRIPT, type: SCRIPT.CLOSED, code: (start) => [
     ...[HOP, -HOP].flatMap((over) => stepBy(FIRST_TID, 0, over, HOP_EVERY)),
-    PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] }];
+    PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] },
+  { number: FAST_SCRIPT, type: SCRIPT.CLOSED, code: (start) => {
+    const half = fastFor(LEG / 2, FAST);
+    return [...half, ...fastFor(LEG, -FAST), ...fastFor(LEG, FAST),
+      PCD.GOTO, 8 + 4 * (start + half.length), PCD.TERMINATE];
+  } },
+  { number: WALL_SCRIPT, type: SCRIPT.CLOSED, code: (start) => {
+    const put = [FIRST_TID + 1, (ROOM[0] - WALL_FROM) * 65536, LINE_Y * 65536, 0, 0]
+      .flatMap((v) => [PCD.PUSHNUMBER, v]).concat(PCD.SETACTORPOSITION, PCD.DROP);
+    return [...put, ...WALL_RUNS.flatMap(([speed, tics]) => fastFor(tics, speed)),
+      PCD.GOTO, 8 + 4 * (start + put.length), PCD.TERMINATE];
+  } },
+  { number: TURN_SCRIPT, type: SCRIPT.CLOSED, code: (start) => [
+    ...TURNS.flatMap(([east, north, tics]) => fastFor(tics, east, north)),
+    PCD.GOTO, 8 + 4 * start, PCD.TERMINATE] },
+  { number: HANG_SCRIPT, type: SCRIPT.CLOSED, code: [
+    ...[1, SECOND_PLAYER].flatMap((p) => [...callFunc(ACSF.SetActorFlag,
+      [FIRST_TID + p, STRINGS.indexOf("REVERSEGRAVITY"), 1]), PCD.DROP]), PCD.TERMINATE] }];
 
 // [rc4l] A long room: the shooter's start facing east at the target's, and the observer's beside
 // the shooter out of the line of fire.
@@ -74,7 +118,8 @@ export const scriptsFor = (tid = FIRST_TID + SECOND_PLAYER) => [
 // each's strafe left is a run away from the shooter.
 export function buildUnlaggedHitWad(scripts = scriptsFor()) {
   const m = new UdmfMap();
-  m.room(0, 0, ...ROOM, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
+  m.room(0, 0, ...ROOM, { heightfloor: 0, heightceiling: Math.floor(CEILING), ceilingplane_a: 0,
+    ceilingplane_b: 0, ceilingplane_c: -1, ceilingplane_d: CEILING, texturefloor: "FLOOR4_8",
     textureceiling: "CEIL3_5", lightlevel: 192 },
   () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: SHOOTER_X, y: LINE_Y, angle: 0, type: 1 });
@@ -125,6 +170,8 @@ export const AIM_SLACK = 12;
 export const STRAFE_AIMS = [{ who: TARGET, yaw: 0, way: ", strafed with" },
   { who: TARGET, yaw: 0, way: ", strafed against" }];
 export const BODY_AIMS = STRAFE_AIMS.slice(0, 1);
+// [Kaori-Chani] The presses of spynext from watching player `from` to `to`, of `count` in the game.
+export const spyPresses = (from, to, count) => (to - from + count) % count;
 
 const figuresOf = (offsets) => {
   const xs = offsets.map((o) => o.rewound);
@@ -311,6 +358,48 @@ export function machineFaults({ threaded = false, secondMoves = false }, tics, m
   return faults;
 }
 
+// [Kaori-Chani] What a fast config's target didn't do: pass FAR_STEP units a tic, by how far each
+// shot was rewound over how many tics.
+export function fastFaults(offsets) {
+  const speed = median(offsets.filter((o) => o.back >= 0.5).map((o) => o.present / o.back));
+  return (speed > FAR_STEP) ? [] : [`the target ran at ${speed.toFixed(1)} units a tic, not past `
+    + `${FAR_STEP}, so their slide tested nothing`];
+}
+
+// [Kaori-Chani] What a wall config's target didn't do: stand against the far wall, their box's
+// radius off it, as some shot left.
+export function wallFaults(shots, target) {
+  const xs = shots.flatMap((s) => (s.players || []).filter((p) => p.p === target).map((p) => p.px));
+  const most = Math.max(...xs);
+  return (most >= ROOM[0] - 16 - 1) ? [] : [`the target came to ${most.toFixed(1)} at most as the `
+    + "shots left, not to the wall, so it tested nothing"];
+}
+
+// [Kaori-Chani] What a hung config's movers didn't do: hang from the ceiling as each shot left.
+export function hungFaults(shots, movers) {
+  const zs = shots.flatMap((s) => (s.players || []).filter((p) => movers.includes(p.p))
+    .map((p) => p.pz));
+  const off = zs.filter((z) => !(Math.abs(z + HEIGHT - CEILING) <= BODY_BAR)).length;
+  return (zs.length && !off) ? [] : [`a mover was off the ceiling on ${off} of ${zs.length} reads, `
+    + "so the shots tested nothing"];
+}
+
+// [Kaori-Chani] What an aim on a jittered link didn't have: a command that told of a tic drawn
+// ahead of its record, by the shooter's fua_csnap_drawn line.
+export function gapFaults({ who, drawn }) {
+  const m = /(\d+) on a tic drawn ahead/.exec(drawn ?? "");
+  return (Number(m?.[1]) > 0) ? [] : [`no command as the shooter fired at ${who} was on a tic `
+    + "drawn ahead, so no shot tested one"];
+}
+
+// [Kaori-Chani] A level-3 client's own word that it watches `other`: of every player but itself it
+// keeps a mirror, save the one it watches.
+export function watchFaults(rows, other) {
+  const theirs = (rows ?? []).filter((r) => r.player === other.player);
+  if (theirs.length === 0) return [`the shooter's client holds no player ${other.player}`];
+  return theirs.some((r) => r.mirror) ? [`the shooter wasn't watching player ${other.player}`] : [];
+}
+
 // [Kaori-Chani] The line fua_csnap_drawn prints, on how the shooter's fills drew the players.
 export function drawnLine(text) {
   return /drawn players: .*/.exec(String(text ?? ""))?.[0].trim() ?? "";
@@ -352,24 +441,53 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   // [Kaori-Chani] A strafing shooter has the second player rest; one a script jumps, all but it.
   const sides = (way) => [{ c: shooter.c, at: (q) => sidesAt(q, way).shooter },
     { c: target.c, at: (q) => sidesAt(q, way).target }];
-  const strafers = config.hops ? [] : [{ c: target.c, rests: false }];
+  const strafers = (config.hops || config.fast || config.wall) ? []
+    : [{ c: target.c, rests: false }];
   if (config.strafes) strafers.push({ c: second.c, rests: true });
   else if (config.hops) await cap.exec(sc, `puke ${HOP_SCRIPT}`, { quietMs: 120 });
   else if (!config.sides) await cap.exec(sc, `puke ${STEP_SCRIPT}`, { quietMs: 120 });
+  for (const [on, script] of [[config.fast, FAST_SCRIPT], [config.wall, WALL_SCRIPT],
+    [config.turns, TURN_SCRIPT]]) {
+    if (on) await cap.exec(sc, `puke ${script}`, { quietMs: 120 });
+  }
+  if (config.hung) {
+    await cap.exec(sc, `puke ${HANG_SCRIPT}`, { quietMs: 120 });
+    await cap.waitTics(sc, HANG_TICS);
+  }
   for (const m of [shooter, target, second]) await cap.exec(m.c, "cl_run 1", { quietMs: 40 });
   const aims = [];
+  const unwatched = [];
+  let watched = shooter.player;
   for (const aim of config.body ? BODY_AIMS : config.sides ? STRAFE_AIMS : AIMS) {
     const [aimed, other] = (aim.who === TARGET) ? [target, second] : [second, target];
+    if (config.watches) {
+      for (let n = spyPresses(watched, other.player, set.clients.length); n > 0; n--) {
+        await cap.exec(shooter.c, "spynext", { quietMs: 60 });
+      }
+      watched = other.player;
+      await cap.waitTics(sc, 35);
+    }
     if (aims.length && !config.sides) {
       await cap.exec(shooter.c, "turn180", { quietMs: 40 });
       await cap.waitTics(sc, 35);
     }
     aims.push(await fireAt(aim, { sc, shooter, aimed, other, observer, level3,
       strafers: config.sides ? sides(aim.way) : strafers }));
+    if (config.watches && level3) {
+      const rows = (await shooter.c.rpc("world.actors", { players: true, mirrors: true })).actors;
+      unwatched.push(...watchFaults(rows, other));
+    }
   }
   const threadedNow = await threadedOf(shooter.c);
   const ran = (threadedNow === null) ? null : threadedNow - (threadedWas ?? 0);
   const extra = machineFaults(config, ran, aims.reduce((n, a) => n + a.secondMoves, 0));
+  extra.push(...unwatched);
+  if (config.fast && level3) extra.push(...fastFaults(aims[0].offsets));
+  if (config.gaps && level3) extra.push(...aims.flatMap(gapFaults));
+  if (config.wall) extra.push(...wallFaults(aims.flatMap((a) => a.server.shots), target.player));
+  if (config.hung) {
+    extra.push(...hungFaults(aims.flatMap((a) => a.server.shots), [target.player, second.player]));
+  }
   if (second.player !== SECOND_PLAYER) {
     extra.push(`the second player is number ${second.player}, whom the script doesn't step`);
   }
@@ -397,8 +515,16 @@ export const RATES = [60, 144];
 // [Kaori-Chani] And a body config's, off the pistol's 14 tics, which at 60 are 24 frames to the
 // frame, so every shot of a run left at one point between tics, some runs' too near a tic's end.
 export const BODY_RATE = 57;
+// [Kaori-Chani] The jittered link again, for a shooter who watches whoever they don't shoot at.
+const watching = { ...seats, ...LINKS.find(([name]) => name === "jitter")[1], watches: true };
 const drawnAt = (fps) => ({ vid_maxfps: fps, vid_vsync: 0 });
 const strafing = { ...seats, sides: true };
+// [Kaori-Chani] On a LAN a target is drawn where it stands, so a rewind tells nothing of its speed.
+const fast = { ...seats, fast: true, lag: "60", clientCvars: drawnAt(RATES[1]) };
+const wall = { ...seats, wall: true, clientCvars: drawnAt(RATES[1]) };
+const turns = { ...seats, turns: true, clientCvars: drawnAt(RATES[1]) };
+const hung = { ...seats, hung: true, lag: "60", clientCvars: drawnAt(RATES[1]) };
+const gaps = { ...turns, ...LINKS.find(([name]) => name === "jitter")[1], gaps: true };
 export const CONFIGS = [
   ...LINKS.map(([name, link]) => ({ name: `legacy${name}`, ...seats, ...link,
     serverCvars: legacy, reported: name === "jitter" })),
@@ -416,6 +542,17 @@ export const CONFIGS = [
     clientCvars: { ...drawnAt(BODY_RATE), cl_unlagged: 0 } },
   { name: "snap3jumped", ...seats, body: true, hops: true, serverCvars: level3,
     clientCvars: drawnAt(RATES[0]) },
+  { name: "legacywatching", ...watching, serverCvars: legacy, reported: true },
+  ...[false, true].map((threaded) => ({ name: `snap3watching${threaded ? "threaded" : ""}`,
+    ...watching, threaded, serverCvars: level3 })),
+  { name: "legacyfast", ...fast, serverCvars: legacy, reported: true },
+  ...[false, true].map((threaded) => ({ name: `snap3fast${threaded ? "threaded" : ""}`,
+    ...fast, threaded, serverCvars: level3 })),
+  ...[["wall", wall], ["turns", turns], ["turnsjitter", gaps],
+    ["hung", hung]].flatMap(([name, c]) => [
+    { name: `legacy${name}`, ...c, serverCvars: legacy, reported: true },
+    { name: `snap3${name}`, ...c, serverCvars: level3 }]),
+  { name: "snap3turnsjitterthreaded", ...gaps, threaded: true, serverCvars: level3 },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "unlaggedhit", wad: buildUnlaggedHitWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

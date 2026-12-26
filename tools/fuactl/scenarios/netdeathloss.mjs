@@ -177,7 +177,7 @@ export function reportFaults({ dropped, neverSent, cut, held }) {
 
 // [Kaori-Chani] `fua_snap_stats 1` on the server, then until it has written a refresh line past
 // it, giving its log from the command.
-async function serverReport(set) {
+export async function serverReport(set) {
   const inst = set.server.inst, from = readEngineLog(inst).length;
   await cap.exec(set.server.c, "fua_snap_stats 1", { quietMs: 100 });
   const done = () => /\[snap\] refresh:/.test(readEngineLog(inst).slice(from));
