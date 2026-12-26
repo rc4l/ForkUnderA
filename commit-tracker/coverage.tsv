@@ -2721,13 +2721,13 @@ a85a8c1465ea905c0fbbf65b2fa1a3acea1f6146	2016-02-05T15:14:45Z	- changed mirror h
 42287213519d1fc5a659206959a928c0f83cdda0	2016-02-05T22:04:50Z	Enable running when built with Clang's -fsanitize=address	pending		/
 26eb3356226c18b7004c33009a9bdc2db42e5ff1	2016-02-05T22:07:18Z	Quiet a couple GCC warnings	pending		/
 3ad2e4191dd584153905de8c5597e1df2dc5b25c	2016-02-05T22:08:20Z	Remove fudging from the end of (O)WallMost	pending		/
-94b7ef72ca680fcdfa4773e2410f7e9947cd2a56	2016-02-05T22:15:56Z	- more cleanup on portal implementation:	pending		/
+94b7ef72ca680fcdfa4773e2410f7e9947cd2a56	2016-02-05T22:15:56Z	- more cleanup on portal implementation:	adapted	features/portals: line portal table, specials and FinalizePortals, capped at visual until something draws them	50fb6c6f4
 1201ad03665c6c5de31d67bc5e85da9b7e57abf6	2016-02-05T22:16:06Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 cb6504669d1b69172b4fdb69d1a9fe170568288e	2016-02-05T22:34:51Z	Add return statements for DECORATE.	adapted	features/decorate-blocks runs { } blocks on the pre-VM expression tree, no VM: return in a block.	6203da08c
 e88901f4b788b786662efff4d40a0d1717a26445	2016-02-05T22:51:28Z	- added the EE-Extradata parser I wrote for GZDoom so I can use the Vaporware demo map for testing portal stuff.	pending		/
 95f3a9909cb1d361ecea7fa99a229eafc0c067de	2016-02-05T22:51:50Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 ee3c41bf7bc75b4702ccd17d9d724f1bbba5b928	2016-02-05T23:19:38Z	- fixed: The minimum parameter count for an action function is 3, so the DEHSUPP parser needs to take this into account when validating the code pointers.	pending		/
-ed7b7fc0ba1f05c08e47cfff6eccb28249917f47	2016-02-05T23:21:44Z	- fixed: The backlink portal for EE-style definition needs to be done along with the first portal because the code won't find the anchor line itself.	pending		/
+ed7b7fc0ba1f05c08e47cfff6eccb28249917f47	2016-02-05T23:21:44Z	- fixed: The backlink portal for EE-style definition needs to be done along with the first portal because the code won't find the anchor line itself.	adapted	no-file-overlap: upstream's portal.cpp is our features/portals; EE pair backlink made with the first portal (ComputeLinePortalSpawn kEEPair)	50fb6c6f4
 f8e5a0ebf0590546144f2ec943b3e234a5fcde39	2016-02-05T23:41:00Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 25f1dc86d576520dc16c17accc70b1a040f408f7	2016-02-05T23:50:43Z	- removed duplicate function definition.	pending		/
 501af181689f69afb76aa3164853746b1050134a	2016-02-06T00:04:15Z	- added missing include.	pending		/
@@ -2752,7 +2752,7 @@ c978aa32b17be97b06ea789b4b92c96207c8e6c9	2016-02-06T04:18:54Z	Fix FxRandomPick c
 1480fa757913fdf385eb89189707b89533552fd7	2016-02-06T19:11:48Z	Merge pull request #542 from alexey-lysiuk/fix_openal_nonwin	pending		/
 ccf887c9784f0bfb2ecf6c94904ced0a018a3c3b	2016-02-06T19:49:16Z	Fixed wrong type.	pending		/
 63735e4118878a97ddd9c862c040e936b9ab90bb	2016-02-06T19:52:08Z	Turns out this token wasn't needed.	pending		/
-77b9f41dff156cfee8e0dc86b6d7dc4bc710c1da	2016-02-06T20:16:57Z	- added Line_SetPortalTarget action special so that portals can be assigned new targets. Setting the target to 0 disables the portal.cpp. Static linked portals can not be reassigned.	pending		/
+77b9f41dff156cfee8e0dc86b6d7dc4bc710c1da	2016-02-06T20:16:57Z	- added Line_SetPortalTarget action special so that portals can be assigned new targets. Setting the target to 0 disables the portal.cpp. Static linked portals can not be reassigned.	partially-deferred	special 107 declared; retargeting waits for line portals that draw	50fb6c6f4
 e726143c15c96cced72fb116a7d44d0f02f2e5a1	2016-02-06T20:17:19Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 20aa7c75de533866c5659d5af070207acf212975	2016-02-06T23:30:27Z	- added the case '0: switch the portal of to P_ChangePortal.	pending		/
 cbfb24ef3360fa37d4c0dd1dd0a80872cdefac66	2016-02-06T23:51:09Z	Disable -file ""	pending		/
@@ -3702,7 +3702,7 @@ b0a0fb5ff0ca243b5dea77eb6781253ca2eced4e	2016-04-20T03:23:14Z	Merge branch 'mast
 1f32f5a2582e167faa3723d784f323bd47886b1e	2016-04-20T09:39:41Z	- some minor fixing and cleanup on gL portal code.	pending		/
 aa12772e079f37cb48cba3602eaeacb2cabbc3c8	2016-04-20T11:18:53Z	- crash fix and minor optimization.	pending		/
 3532dd9ea1a8feaac0da4110d8d28ba9c8841f87	2016-04-20T11:28:19Z	- fixed coordinate correctness issues with P_CheckFor3DFloor/CeilingHit.	pending		/
-082042818b7608a960f9b76caf1dbb056ebbabd8	2016-04-20T17:20:11Z	- refactored sector portal data so that it does not rely on actors.	pending		/
+082042818b7608a960f9b76caf1dbb056ebbabd8	2016-04-20T17:20:11Z	- refactored sector portal data so that it does not rely on actors.	adapted	features/portals: stack slots hold their displacement, not an actor; skybox slots keep theirs	50fb6c6f4
 e5dc92f998dcc397c509e1a719ce251a5a55e0cd	2016-04-20T17:42:00Z	- some reshuffling of save data so that the actors won't get restored before the sectors.	pending		/
 9c6e7753d807b8e2e81d1f80e8eb2c5dc5cfa71d	2016-04-20T17:56:07Z	Merge branch 'master' of https://github.com/rheit/zdoom	pending		/
 1c7b512cc07002d502911d10b7cb679884859fd3	2016-04-20T18:08:53Z	- GL handling of new portal data organization.	pending		/
