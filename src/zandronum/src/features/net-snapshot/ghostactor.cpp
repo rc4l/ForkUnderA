@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <cstdint>	// [Doruk-Aksoy] int64_t, a lap's 16.16 duration
 #include <algorithm>	// [Kaori-Chani] std::remove_if, for the early calls a later one drops
 #include <functional>
 #include <map>	// [Kaori-Chani] the kept model texts
