@@ -122,7 +122,7 @@ int ComputeDrawnHost(bool selfMirror, bool selfHidden, bool hostMirror, bool hos
 // [MGOOOOOO] What holds a stick: nothing, an actor, a fixed place, a sector's floor or ceiling, or a polyobject.
 enum Anchor { ANCHOR_None = 0, ANCHOR_Actor = 1, ANCHOR_Static = 2, ANCHOR_Plane = 3, ANCHOR_Poly = 4 };
 
-// [MGOOOOOO] A stick's flags: it turns with its host, its plane is a ceiling, its host was lost (wire), a client holds it for the server's word, it enters no Stick state (a script's, or one a joiner hears of), its send waits for the tic's end, a client has not got its host yet, or its pending send tells of a new body for its host.
+// [MGOOOOOO] A stick's flags: it turns with its host, its plane is a ceiling (on the wire, for an actor host, its offset is from the top of one hung by reversed gravity), its host was lost (wire), a client holds it for the server's word, it enters no Stick state (a script's, or one a joiner hears of), its send waits for the tic's end, a client has not got its host yet, or its pending send tells of a new body for its host.
 enum
 {
 	STICK_Turns = 1,

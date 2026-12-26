@@ -8,7 +8,8 @@ or down passes what it would pass moving sideways:
   its shooter (unless `+HITOWNER`), a teammate under `ZADF_SHOOT_THROUGH_ALLIES`, a `+THRUREFLECT` reflector,
   and a thing it rips;
 - a thing below its clip height, where a negative `ProjectilePassHeight` counts under `compat_missileclip`
-  or `sv_autocompat` (features/autocompat).
+  or `sv_autocompat` (features/autocompat), or above one counted down from a reversed player's feet
+  (features/reverse-gravity).
 
 A non-solid MBF bouncer is held to the same rules, and no actor stands on a `+TOUCHY` thing.
 

@@ -128,8 +128,9 @@ rather than the previous frame's:
    mirror takes its legacy pawn's radius instead, which `SetThingSize` keeps, as a player's record
    carries no SIZE. At every level, too, the mirror's floorclip is set to FLOORCLIP's on every take
    (`ghost_TakeFloorClip`), over whatever its sector's `AdjustFloorClip` gave it, players included.
-   A non-player's death entry is taken from misc bits 13-14 (`ghost_TakeDeathEntry`).
-   `ghost_TakeCarried` takes all seven.
+   A non-player's death entry is taken from misc bits 13-14 (`ghost_TakeDeathEntry`), and a
+   player's reversed gravity from its legacy pawn (`ghost_TakeReversedGravity`), as no player
+   record carries it. `ghost_TakeCarried` takes all eight.
 6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
@@ -199,8 +200,8 @@ rather than the previous frame's:
    velocity (`TakeGhostExactVelocity`), which `ComputeHeldVelocity` then keeps; the appearance
    (below), the translation, alpha and render style where the server's moved ([Told
    looks](#told-looks)), effects, the misc bits, a player mirror's crouch (its legacy pawn's
-   standing height, `FullHeight`, by the wire's factor), the property set the wire last named,
-   and the client's own rocket-trail choice.
+   standing height, `FullHeight`, by the wire's factor; a corpse's is that pawn's) and gravity,
+   the property set the wire last named, and the client's own rocket-trail choice.
 9. Sweeps the mirrors whose ghost has left, keeping the legacy copy hidden, calls the hook
    features/sticky installs (`SetMirrorsPosed`), which puts each client's own stuck actor on its
    host's pose as this fill draws it, and moves pending point sounds onto mirrors that now exist.
@@ -501,7 +502,10 @@ that tic runs or as an advance starts at or past it, its replay of the runs late
 `AScriptedMarine::Tick` does. A told exact alpha is kept by
 NetID too, and drawn while the render word's 63rd is the one it rounds to, the 63rd itself
 otherwise ([Told looks](#told-looks)); a told copied sprite is kept likewise, drawn over the state's
-while the pose is in the qstate it names, and before the recorder reads what the mirror draws.
+while the pose is in the qstate it names, and before the recorder reads what the mirror draws. A
+player's kept look (`SNAP_STATE_KEPT`) is drawn while the wire's state and the mirror's own both keep
+the picture they find (`StateKeeps`, by `ComputeLookKeeps`, and `ComputeShownLook`); a wire state that keeps its picture is
+otherwise taken to show what the mirror shows, not the frame its state is written with.
 
 A set writes onto a standing mirror only the fields it moved from the set kept before it
 (`PropsMoved`), the user-variable words aside, so a client script's own scale, stencil or
@@ -1168,7 +1172,10 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   body still settling that becomes ballistic), is drawn on its target and its offset cleared. The
   clear is counted as a snap in the cell of the kind it now is, sized by the offset dropped, with
   its back and off-course counts, so the jumps that mixing two thresholds makes are in the census (a
-  stepped ghost's clear, outside it, is not counted, nor is one inside a map reset).
+  stepped ghost's clear, outside it, is not counted, nor is one inside a map reset). A player hung by
+  reversed gravity is smoothed by its feet, its top (`SnapSmoothIn::hungHeight`), as a crouch moves
+  its z under them, and starts over when it turns; the replay, which holds no gravity flag, smooths
+  its z.
 - `ComputeSmoothStepPop`: whether a stepped ghost is smoothed, by `fua_csnap_smooth_entities`.
 - `ComputeAnchorStart`: the start a mid-tic refill sets so the frame draws the fold's own output,
   called by the mirrors here and by the replay's `anchor` mode ([csnap_replay.md](csnap_replay.md)).

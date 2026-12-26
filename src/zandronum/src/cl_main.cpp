@@ -4578,9 +4578,14 @@ void ServerCommands::MovePlayer::Execute()
 	else
 		player->mo->renderflags &= ~RF_INVISIBLE;
 
+	// [MGOOOOOO] features/reverse-gravity: the server's z is for the crouch this command steps to, not the one the body has now.
+	player->crouchdir = ( flags & PLAYER_CROUCHING ) ? 1 : -1;
+	const fixed_t bodyZ = zx::reversegravity::ServerZ( player->mo, z, fixed_t::FromRaw( zx::reversegravity::ComputeCrouchStep(
+		player->crouchfactor.Raw( ), ( player->mo->CrouchChangeSpeed * player->crouchdir ).Raw( ), player->mo->CrouchScale.Raw( ), FRACUNIT.Raw( ))));
+
 	// Set the player's XYZ position.
 	// [BB] But don't just set the position, but also properly set floorz and ceilingz, etc.
-	CLIENT_MoveThing( player->mo, x, y, z );
+	CLIENT_MoveThing( player->mo, x, y, bodyZ );
 
 	// [AK] Did the server tell us this player is supposed to be on a moving lift? If so, move
 	// them to the floor of whatever sector they're in.
@@ -4611,19 +4616,21 @@ void ServerCommands::MovePlayer::Execute()
 	player->mo->velz = IsMovingZ() ? velz : 0;
 
 	// Is the player crouching?
-	player->crouchdir = ( flags & PLAYER_CROUCHING ) ? 1 : -1;
-
+	// [MGOOOOOO] By P_PlayerThink's own tests: head room is down to its floor for a reversed player, and a class crouches to its CrouchScale.
 	if (( player->crouchdir == 1 ) &&
 		( player->crouchfactor < FRACUNIT ) &&
-		(( player->mo->z + player->mo->height ) < player->mo->ceilingz ))
+		( zx::reversegravity::HeadRoom( zx::reversegravity::Reversed( player->mo ), player->mo, player->mo->z, player->mo->floorz, player->mo->ceilingz ) > player->mo->height ))
 	{
 		P_CrouchMove( player, 1 );
 	}
 	else if (( player->crouchdir == -1 ) &&
-		( player->crouchfactor > FRACUNIT/2 ))
+		( player->crouchfactor > player->mo->CrouchScale ))
 	{
 		P_CrouchMove( player, -1 );
 	}
+	// [MGOOOOOO] features/reverse-gravity: a step refused leaves the server's z for the crouch it kept.
+	if (( flags & PLAYER_ONLIFT ) == 0 )
+		player->mo->z += zx::reversegravity::ServerZ( player->mo, z, player->crouchfactor ) - bodyZ;
 
 	// [BB] Set whether the player is attacking or not.
 	// Check: Is it a good idea to only do this, when the player is visible?

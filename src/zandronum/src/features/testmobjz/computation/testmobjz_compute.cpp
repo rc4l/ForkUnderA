@@ -16,7 +16,8 @@ bool ComputeMissilePassesThing(const FMissileThing &m)
 {
 	if (m.nonShootable || m.ghostPassed || m.shooterSpecies || m.thruReflect) return true;
 	if (m.isShooter ? !m.hitOwner : m.allyPassed) return true;
-	if (m.missileZ > m.thingZ + m.clipHeight) return true;
+	// [MGOOOOOO] Under it too, where a clip height counted down from a reversed player's top leaves its body.
+	if (m.missileZ > m.thingZ + m.clipHeight || m.missileTop < m.thingZ) return true;
 	return m.ripsThrough;
 }
 

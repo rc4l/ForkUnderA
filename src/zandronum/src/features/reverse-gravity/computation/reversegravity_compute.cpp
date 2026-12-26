@@ -41,6 +41,12 @@ int64_t ComputeAddGroundVelZ(bool reversed, int64_t velz, int64_t add)
 	return ComputeGroundVelZ(reversed, ComputeGroundVelZ(reversed, velz) + add);
 }
 
+int64_t ComputeCappedLift(bool reversed, int64_t velz, int64_t add, int64_t most)
+{
+	const int64_t lifted = ComputeGroundVelZ(reversed, velz) + add;
+	return ComputeGroundVelZ(reversed, lifted > most ? most : lifted);
+}
+
 int64_t ComputeGravityVelZ(const GravityIn &in)
 {
 	// [MGOOOOOO] Running off a ledge from rest leaves the box at its old ground, now farther than its new one.
@@ -113,6 +119,11 @@ int64_t ComputeGroundFeetZ(bool reversed, int64_t z, int64_t height)
 	return ComputeGroundZ(reversed, ComputeHeightFromFeet(reversed, z, height, 0));
 }
 
+int64_t ComputeFeetOver(bool reversed, int64_t z, int64_t height, int64_t otherZ, int64_t otherHeight)
+{
+	return ComputeGroundFeetZ(reversed, z, height) - ComputeGroundFeetZ(reversed, otherZ, otherHeight);
+}
+
 int64_t ComputeGroundZ(bool reversed, int64_t z)
 {
 	return reversed ? -z : z;
@@ -151,9 +162,22 @@ SpecialReach ComputeSpecialReach(bool touchesFloor, bool harmInAir, bool inWater
 	return r;
 }
 
-int64_t ComputeCrouchAnchorZ(bool reversed, int64_t z, int64_t oldHeight, int64_t newHeight)
+int64_t ComputeFeetKeptZ(bool reversed, int64_t z, int64_t oldHeight, int64_t newHeight)
 {
 	return reversed ? z + oldHeight - newHeight : z;
+}
+
+int64_t ComputeCrouchedHeight(bool crouches, bool spectating, bool alive, int64_t height, int64_t standing, int64_t crouched)
+{
+	if (crouches)
+		return spectating ? 0 : crouched;
+	return alive ? standing : height;
+}
+
+int64_t ComputeCrouchStep(int64_t factor, int64_t step, int64_t lowest, int64_t standing)
+{
+	const int64_t stepped = factor + step;
+	return stepped < lowest ? lowest : stepped > standing ? standing : stepped;
 }
 
 bool ComputeTakesSurfaceFriction(bool touches, int64_t surfaceFriction, int64_t found, int64_t original)
@@ -164,6 +188,11 @@ bool ComputeTakesSurfaceFriction(bool touches, int64_t surfaceFriction, int64_t 
 bool ComputeHalfTurned(bool reversed, bool keepSprite)
 {
 	return reversed && !keepSprite;
+}
+
+uint32_t ComputeTakenFlags(uint32_t own, uint32_t pawn, bool pawnReversed, uint32_t reverseBit, uint32_t keepSpriteBit)
+{
+	return (own & ~(reverseBit | keepSpriteBit)) | (pawnReversed ? reverseBit : 0) | (pawn & keepSpriteBit);
 }
 
 uint32_t ComputeHalfTurnViewAngle(uint32_t relativeAngle)
@@ -279,6 +308,22 @@ int64_t ComputeUnlaggedGroundZ(bool reversed, bool sectorMoved, int64_t z, int64
 	if (!sectorMoved || !restedOnServerGround || !groundFurtherThen || ComputeGroundVelZ(reversed, velz) < 0)
 		return z;
 	return ComputeRestZ(reversed, height, floorZ, ceilingZ);
+}
+
+SlabSides ComputeSlabSides(bool reversed, int64_t z, int64_t height, int64_t maxStep, bool steps, const Planes &slab, const Planes &found)
+{
+	// [MGOOOOOO] Worked in ground space, where the box stands on the slab's near face and its head meets the far one.
+	const int64_t feet = ComputeGroundFeetZ(reversed, z, height);
+	const int64_t nearFace = ComputeGroundZ(reversed, ComputeHeadOf(reversed, slab.floorZ, slab.ceilingZ));
+	const int64_t farFace = ComputeGroundZ(reversed, ComputeGroundOf(reversed, slab.floorZ, slab.ceilingZ));
+	const int64_t ground = ComputeGroundZ(reversed, ComputeGroundOf(reversed, found.floorZ, found.ceilingZ));
+	const int64_t head = ComputeGroundZ(reversed, ComputeHeadOf(reversed, found.floorZ, found.ceilingZ));
+	const bool stands = nearFace > ground && (nearFace <= feet || (steps && farFace < feet && nearFace < feet + maxStep));
+	const bool over = farFace <= head && farFace > feet + height;
+	SlabSides s;
+	s.floor = reversed ? over : stands;
+	s.ceiling = reversed ? stands : over;
+	return s;
 }
 
 Planes ComputeReversedHeldPlanes(bool consolePlayer, int64_t z, int64_t height, const Planes &box, const Planes &old)

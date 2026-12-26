@@ -24,6 +24,7 @@
 #include "features/crosshair/computation/targetinfo_compute.h"
 #include "features/crosshair/computation/telemeter_compute.h"
 #include "features/fov-interp/fovinterp.h"
+#include "features/reverse-gravity/reversegravity.h"   // [MGOOOOOO] HitZ
 
 #include <cmath>
 #include <string>
@@ -218,8 +219,9 @@ namespace
 	// [MobiusU9B] An actor's shootable box, which only a mod makes bigger than its body.
 	zx::crosshair::SweepBox AttackBox(AActor *actor)
 	{
-		return zx::crosshair::SweepBox{ FIXED2DBL(actor->x), FIXED2DBL(actor->y), FIXED2DBL(actor->z),
-			FIXED2DBL(actor->GetAttackRadius()), FIXED2DBL(actor->GetAttackHeight()), actor->GetAttackSides() };
+		const fixed_t height = actor->GetAttackHeight();
+		return zx::crosshair::SweepBox{ FIXED2DBL(actor->x), FIXED2DBL(actor->y), FIXED2DBL(zx::reversegravity::HitZ(actor, height)),
+			FIXED2DBL(actor->GetAttackRadius()), FIXED2DBL(height), actor->GetAttackSides() };
 	}
 
 	zx::crosshair::SweepActor DescribeForSweep(AActor *actor, AActor *viewer)

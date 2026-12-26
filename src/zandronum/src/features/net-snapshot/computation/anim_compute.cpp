@@ -337,3 +337,13 @@ bool zx::netsnapshot::ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bS
 		return true;
 	return !bNeverFast && bSkillFast;
 }
+
+LookKeeps ComputeLookKeeps(bool keepsBoth, bool keepsSprite, bool keepsFrame)
+{
+	return { keepsBoth || keepsSprite, keepsBoth || keepsFrame };
+}
+
+StateLook ComputeShownLook(const StateLook &own, const LookKeeps &keeps, const StateLook &held)
+{
+	return { keeps.sprite ? held.sprite : own.sprite, keeps.frame ? held.frame : own.frame };
+}

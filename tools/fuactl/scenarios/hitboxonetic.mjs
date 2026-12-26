@@ -61,13 +61,14 @@ const AT = { x: 256, y: 64, z: 0, angle: 90, pitch: 0 };
 export const OVERLAY = ["cl_fua_hitbox 1", "cl_fua_hitbox_self 0", "cl_fua_hitbox_attackbox 0", 'cl_fua_hitbox_color "ff 00 ff"',
   "cl_fua_hitbox_linewidth 3", "r_drawplayersprites 0"];
 
-// [MGOOOOOO] The pixels within 48 of magenta on every channel.
+// [MGOOOOOO] Whether a pixel is within 48 of magenta on every channel, and how many are.
+export function isMagenta(img, x, y) {
+  const [r, g, b] = px(img, x, y);
+  return r >= 207 && g <= 48 && b >= 207;
+}
 export function magentaPixels(img) {
   let n = 0;
-  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
-    const [r, g, b] = px(img, x, y);
-    if (r >= 207 && g <= 48 && b >= 207) n++;
-  }
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) if (isMagenta(img, x, y)) n++;
   return n;
 }
 

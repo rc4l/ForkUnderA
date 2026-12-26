@@ -192,7 +192,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `SNAP_PROPS_STENCIL` (three RGB bytes), `SNAP_PROPS_GRAVITY` (a signed 8.8) and `SNAP_PROPS_MORE`,
   a second flags byte after every first-byte field, whose `SNAP_PROPS2_ALPHA` carries an exact alpha
   in 16 bits, `SNAP_PROPS2_SPRITE` a copied sprite, its frame and the qstate it is drawn in (5
-  bytes), `SNAP_PROPS2_OFFSET` the sprite offset as two floats, `SNAP_PROPS2_VIEW` and
+  bytes), or a player's kept look with `SNAP_STATE_KEPT` for the qstate, `SNAP_PROPS2_OFFSET` the sprite offset as two floats, `SNAP_PROPS2_VIEW` and
   `SNAP_PROPS2_SPRITEANGLES` the three view angles and the two sprite angles in signed 1/64ths of a
   degree, and `SNAP_PROPS2_TEAM` and `SNAP_PROPS2_FRIEND` a non-player's `DesignatedTeam` and
   `FriendPlayer`, a byte each. The second byte's `SNAP_PROPS2_MORE` announces a third after its

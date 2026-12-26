@@ -61,6 +61,7 @@
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] SerializeGroups
 #include "features/net-session/netrole.h"   // [Doruk-Aksoy] zx::net::IsServer
 #include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] NoteMapLoaded
+#include "features/sticky/sticky.h"	// [MGOOOOOO] AllLoaded
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the old buckets
 
 // [rc4l] fixed_t has no dedicated FArchive overload, so `arc << <fixed_t>` binds to the QWORD
@@ -704,6 +705,9 @@ void P_SerializeThinkers (FArchive &arc, bool hubLoad)
 {
 	DImpactDecal::SerializeTime (arc);
 	DThinker::SerializeAll (arc, hubLoad);
+	// [MGOOOOOO] features/sticky: every host is back at the height it was saved at.
+	if (arc.IsLoading ())
+		zx::sticky::AllLoaded ();
 }
 
 //==========================================================================

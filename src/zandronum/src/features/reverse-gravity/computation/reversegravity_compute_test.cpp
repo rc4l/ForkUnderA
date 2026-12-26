@@ -300,12 +300,42 @@ TEST(ComputeSpecialReach, FloorHazardsNeedTheFloor)
 	EXPECT_FALSE(aloft.secret);
 }
 
-// [MGOOOOOO] A crouch keeps the feet upright and the top reversed.
-TEST(ComputeCrouchAnchorZ, FeetOrTopKept)
+// [MGOOOOOO] A box changing height keeps its feet, its z upright and its top reversed, and back again.
+TEST(ComputeFeetKeptZ, FeetOrTopKept)
 {
-	EXPECT_EQ(ComputeCrouchAnchorZ(false, 10 * U, 56 * U, 28 * U), 10 * U);
-	EXPECT_EQ(ComputeCrouchAnchorZ(true, 10 * U, 56 * U, 28 * U), 38 * U);
-	EXPECT_EQ(ComputeCrouchAnchorZ(true, 38 * U, 28 * U, 56 * U), 10 * U);
+	EXPECT_EQ(ComputeFeetKeptZ(false, 10 * U, 56 * U, 28 * U), 10 * U);
+	EXPECT_EQ(ComputeFeetKeptZ(true, 10 * U, 56 * U, 28 * U), 38 * U);
+	EXPECT_EQ(ComputeFeetKeptZ(true, 38 * U, 28 * U, 56 * U), 10 * U);
+}
+
+// [MGOOOOOO] What a hit height covers of a body, lower or taller than it, is upright's mirrored.
+TEST(ComputeFeetKeptZ, AHitHeightIsCountedFromTheFeet)
+{
+	const int64_t z = 40 * U, height = 56 * U;
+	for (int64_t hit : { 28 * U, 56 * U, 96 * U })
+	{
+		EXPECT_EQ(ComputeFeetKeptZ(false, z, height, hit), z);
+		EXPECT_EQ(ComputeFeetKeptZ(true, Mirror(z, height), height, hit), Mirror(z, hit));
+	}
+}
+
+// [MGOOOOOO] A player that can crouch takes the crouched height, or none as a spectator, one that cannot stands, and a dead one keeps what its death left.
+TEST(ComputeCrouchedHeight, CrouchedStandingOrLeftByADeath)
+{
+	EXPECT_EQ(ComputeCrouchedHeight(true, false, true, 40 * U, 56 * U, 28 * U), 28 * U);
+	EXPECT_EQ(ComputeCrouchedHeight(true, true, true, 40 * U, 56 * U, 28 * U), 0);
+	EXPECT_EQ(ComputeCrouchedHeight(false, false, true, 40 * U, 56 * U, 28 * U), 56 * U);
+	EXPECT_EQ(ComputeCrouchedHeight(false, false, false, 14 * U, 56 * U, 28 * U), 14 * U);
+}
+
+// [MGOOOOOO] A crouch steps down to its class's lowest and up to standing, never past either.
+TEST(ComputeCrouchStep, HeldBetweenLowestAndStanding)
+{
+	const int64_t step = U / 12;
+	EXPECT_EQ(ComputeCrouchStep(U, -step, U / 2, U), U - step);
+	EXPECT_EQ(ComputeCrouchStep(U / 2 + 2, -step, U / 2, U), U / 2);
+	EXPECT_EQ(ComputeCrouchStep(U / 2, step, U / 2, U), U / 2 + step);
+	EXPECT_EQ(ComputeCrouchStep(U - 2, step, U / 2, U), U);
 }
 
 // [MGOOOOOO] A surface's friction is taken when touched, its own, and lower than found or the first, as P_GetFriction takes a floor's.
@@ -325,6 +355,15 @@ TEST(ComputeHalfTurned, ReversedUnlessKept)
 	EXPECT_TRUE(ComputeHalfTurned(true, false));
 	EXPECT_FALSE(ComputeHalfTurned(true, true));
 	EXPECT_FALSE(ComputeHalfTurned(false, false));
+}
+
+// [MGOOOOOO] The two bits follow the pawn both ways, a flagged pawn that isn't reversed (a spectator's) gives none, and other bits stay the actor's own.
+TEST(ComputeTakenFlags, TheTwoBitsFollowThePawn)
+{
+	EXPECT_EQ(ComputeTakenFlags(0x10u, 0x1u, true, 0x1u, 0x2u), 0x11u);
+	EXPECT_EQ(ComputeTakenFlags(0x13u, 0x20u, false, 0x1u, 0x2u), 0x10u);
+	EXPECT_EQ(ComputeTakenFlags(0x0u, 0x23u, true, 0x1u, 0x2u), 0x3u);
+	EXPECT_EQ(ComputeTakenFlags(0x1u, 0x1u, false, 0x1u, 0x2u), 0x0u);
 }
 
 // [MGOOOOOO] The other side's rotation: 0 stays 0, 90 degrees round becomes 270, and the back stays the back.
@@ -520,6 +559,56 @@ TEST(ComputeUnlaggedGroundZ, MirroredPullOntoTheGroundAsItStoodThen)
 	// [MGOOOOOO] Reversed, the mirror: under the server's ceiling, which stood higher back then, raised to it unless falling up.
 	EXPECT_EQ(ComputeUnlaggedGroundZ(true, true, kCeiling - 32 * U - h, h, 0, kFloor, kCeiling - 32 * U, kFloor, kCeiling - 16 * U), kCeiling - 16 * U - h);
 	EXPECT_EQ(ComputeUnlaggedGroundZ(true, true, kCeiling - 32 * U - h, h, U, kFloor, kCeiling - 32 * U, kFloor, kCeiling - 16 * U), kCeiling - 32 * U - h);
+}
+
+// [MGOOOOOO] A whirlwind's lift, 5 faster a tic to 12: off the floor upright, off the ceiling (so down) reversed, and a faster rise brought down to the cap.
+TEST(ComputeCappedLift, AwayFromTheGroundToTheCap)
+{
+	for (int64_t v = -20 * U; v <= 20 * U; v += U)
+	{
+		const int64_t up = ComputeCappedLift(false, v, 5 * U, 12 * U);
+		EXPECT_EQ(up, v + 5 * U > 12 * U ? 12 * U : v + 5 * U);
+		EXPECT_EQ(ComputeCappedLift(true, -v, 5 * U, 12 * U), -up);
+	}
+}
+
+// [MGOOOOOO] Upright the plain difference of two bottoms, reversed that of two tops turned over, whatever the other's height.
+TEST(ComputeFeetOver, BottomsUprightTopsReversed)
+{
+	const int64_t h = 56 * U;
+	EXPECT_EQ(ComputeFeetOver(false, 80 * U, h, 16 * U, 8 * U), 64 * U);
+	EXPECT_EQ(ComputeFeetOver(true, Mirror(80 * U, h), h, Mirror(16 * U, 8 * U), 8 * U), 64 * U);
+	EXPECT_EQ(ComputeFeetOver(true, 0, h, 100 * U, 8 * U), 52 * U);
+}
+
+// [MGOOOOOO] Every feet height against every pair of slab faces: upright the engine's own rule, and on the mirror the same slab is the other plane.
+TEST(ComputeSlabSides, TheEnginesRuleAndItsMirror)
+{
+	const int64_t h = 24 * U, step = 16 * U, s = 4 * U;
+	const Planes room{ kFloor, kCeiling };
+	int floors = 0, ceilings = 0;
+	for (int64_t z = -8 * U; z <= 112 * U; z += s)
+	{
+		for (int64_t bottom = -8 * U; bottom <= 136 * U; bottom += s)
+		{
+			for (int64_t top = bottom; top <= 136 * U; top += s)
+			{
+				for (const bool steps : { false, true })
+				{
+					const SlabSides up = ComputeSlabSides(false, z, h, step, steps, Planes{ bottom, top }, room);
+					ASSERT_EQ(up.floor, top > room.floorZ && (top <= z || (steps && bottom < z && top < z + step)));
+					ASSERT_EQ(up.ceiling, bottom <= room.ceilingZ && bottom > z + h);
+					const SlabSides rev = ComputeSlabSides(true, Mirror(z, h), h, step, steps, Planes{ Mirror(top, 0), Mirror(bottom, 0) }, room);
+					ASSERT_EQ(rev.ceiling, up.floor);
+					ASSERT_EQ(rev.floor, up.ceiling);
+					floors += up.floor;
+					ceilings += up.ceiling;
+				}
+			}
+		}
+	}
+	EXPECT_GT(floors, 0);
+	EXPECT_GT(ceilings, 0);
 }
 
 TEST(ComputeReversedHeldPlanes, CeilingHeldAtTheTopFloorKept)

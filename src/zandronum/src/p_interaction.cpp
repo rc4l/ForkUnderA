@@ -92,6 +92,7 @@
 #include "mcp_simtrace.h" // [ForkUnderA] sim tracer anchors (no-op unless FUA_MCP_BRIDGE)
 #include "features/mbf21/computation/damage_groups_compute.h"
 #include "features/damage-taken/damagetaken.h"
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] KeepFeet, GroundVelZ, FeetOver
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/computation/actorstate_compute.h"   // [Doruk-Aksoy] ComputeSettledDeathZ
 #include "computation/playerskin_compute.h"
@@ -544,6 +545,7 @@ void AActor::Die (AActor *source, AActor *inflictor, int dmgflags)
 	flags6 |= MF6_KILLED;
 
 	// [RH] Allow the death height to be overridden using metadata.
+	const fixed_t oldheight = height;
 	fixed_t metaheight = 0;
 	if (DamageType == NAME_Fire)
 	{
@@ -561,6 +563,8 @@ void AActor::Die (AActor *source, AActor *inflictor, int dmgflags)
 	{
 		height >>= 2;
 	}
+	// [MGOOOOOO] features/reverse-gravity: a reversed player's corpse stays on its ceiling.
+	zx::reversegravity::KeepFeet(this, oldheight);
 
 	// [RH] If the thing has a special, execute and remove it
 	//		Note that the thing that killed it is considered
@@ -1602,7 +1606,7 @@ thrust:
 
 			// make fall forwards sometimes
 			if ((damage < 40) && (damage > target->health)
-				 && (target->z - origin->z > 64*FRACUNIT)
+				 && (zx::reversegravity::FeetOver (target, origin) > 64*FRACUNIT)	// [MGOOOOOO] as its own ground has it
 				 && (pr_damagemobj()&1)
 				 // [RH] But only if not too fast and not flying
 				 && thrust < 10*FRACUNIT
@@ -1623,7 +1627,7 @@ thrust:
 				target->vely += FixedMul (10*FRACUNIT, finesine[ang]);
 				if (!(target->flags & MF_NOGRAVITY))
 				{
-					target->velz += 5*FRACUNIT;
+					target->velz += zx::reversegravity::GroundVelZ (zx::reversegravity::Reversed (target), 5*FRACUNIT);	// [MGOOOOOO] off its ground
 				}
 			}
 			else

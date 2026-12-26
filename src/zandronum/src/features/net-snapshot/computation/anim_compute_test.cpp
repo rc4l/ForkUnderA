@@ -1403,3 +1403,28 @@ TEST(SnapshotAnim, OnlyAMovingMissilesReplayIsPlaced)
 	EXPECT_FALSE(ComputeMsReplayPlaced(false, false));
 }
 
+// [MGOOOOOO] "----" keeps both parts whatever its frame letter, "####" the sprite, '#' the frame, and a plain state neither.
+TEST(KeptLook, WhatEachKindOfStateKeeps)
+{
+	const LookKeeps both = ComputeLookKeeps(true, false, false), sprite = ComputeLookKeeps(false, true, false);
+	const LookKeeps frame = ComputeLookKeeps(false, false, true), none = ComputeLookKeeps(false, false, false);
+	EXPECT_TRUE(both.sprite && both.frame);
+	EXPECT_TRUE(sprite.sprite && !sprite.frame);
+	EXPECT_TRUE(!frame.sprite && frame.frame);
+	EXPECT_TRUE(!none.sprite && !none.frame);
+}
+
+// [MGOOOOOO] Each kept part comes from the picture held and the other from the state.
+TEST(KeptLook, TheKeptPartsComeFromTheHeldPicture)
+{
+	const StateLook own = { 1, 0 }, held = { 40, 7 };
+	const auto shown = [&](bool sprite, bool frame) { return ComputeShownLook(own, LookKeeps{ sprite, frame }, held); };
+	EXPECT_EQ(40, shown(true, true).sprite);
+	EXPECT_EQ(7, shown(true, true).frame);
+	EXPECT_EQ(40, shown(true, false).sprite);
+	EXPECT_EQ(0, shown(true, false).frame);
+	EXPECT_EQ(1, shown(false, true).sprite);
+	EXPECT_EQ(7, shown(false, true).frame);
+	EXPECT_EQ(1, shown(false, false).sprite);
+	EXPECT_EQ(0, shown(false, false).frame);
+}
