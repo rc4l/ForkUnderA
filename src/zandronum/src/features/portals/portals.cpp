@@ -138,11 +138,11 @@ void P_ForgetSkybox(ASkyViewpoint *box)
 				sectors[i].SetPortal(plane, kDefaultSkyboxSlot);
 		}
 	}
-	// [Doruk-Aksoy] Its wall copies go too, or they would show the next skybox given the emptied slot.
+	// [Doruk-Aksoy] Its wall copies show the plain sky, or they would show the next skybox given the emptied slot.
 	for (int i = 0; i < numlines; i++)
 	{
 		const unsigned slot = lines[i].portaltransferred;
-		if (slot < sectorPortals.Size() && sectorPortals[slot].mSkybox == box) lines[i].portaltransferred = UINT_MAX;
+		if (slot < sectorPortals.Size() && sectorPortals[slot].mSkybox == box) lines[i].portaltransferred = kPlainSkySlot;
 	}
 	for (unsigned i = 0; i < sectorPortals.Size(); i++)
 	{

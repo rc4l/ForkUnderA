@@ -186,7 +186,7 @@ export function judgeSwap(before, t) {
   const taken = t.planes.eeSky2?.ceiling;
   if (taken !== freed || t.sector[taken]?.skybox?.class !== "SkyCamCompat") faults.push(`the new skybox took slot ${taken} (${JSON.stringify(t.sector[taken]?.skybox)}), not the freed ${freed}`);
   if (t.planes.eeSky?.ceiling !== 0) faults.push(`the removed skybox's sector names slot ${t.planes.eeSky?.ceiling}, not the default's`);
-  if (t.lineports.eeWallCopy?.transferred !== -1) faults.push(`the removed skybox's wall copy still names slot ${t.lineports.eeWallCopy?.transferred}, now the new skybox's`);
+  if (t.lineports.eeWallCopy?.transferred !== 1) faults.push(`the removed skybox's wall copy names slot ${t.lineports.eeWallCopy?.transferred}, not the plain sky's 1`);
   return faults;
 }
 
