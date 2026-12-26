@@ -37,8 +37,36 @@ The report's `ended actors` line counts those kept, those dropped with a client 
 at once.
 
 **Limits.** A property a script changed that hadn't reached a client yet is at its class's default
-on the mirror. A Death that jumps in its first tic runs from its last jump on. An effect in the last
-zero-tic states of a Death that lasted, past what captures showed, isn't told.
+on the mirror. An effect in the last zero-tic states of a Death that lasted, past what captures
+showed, isn't told, nor one before a jump in such a Death's first tic, as its records tell only its
+last branch. A mirror's own range or sight check can go another way than the server's, and the turns
+told after it are then another branch's.
+
+## The way a Death went
+
+A Death may jump, and what it left before the jump is as much its own. So the record names the state
+its Death began in, and tells which way each jump on the way went. `NoteStateEntry` keeps the states
+a Death goes through in the tic it began (at most `SNAP_DETOUR_WALK`), and `KeepEnded` turns them
+into a number (`ComputeEndTurns`, from `ComputeTurnsStart`): each state that names others
+(`EndTurnStates`) is a digit, 0 for going on to the next state, else which of those it went to, in a
+base of one more than it names.
+The first is the lowest, so the ones after the last jump taken cost nothing (`ComputeTurnsAdd`).
+Whether a client makes anything of the Death is asked of every state on the way, not of the last
+branch.
+
+Every jump is told, `A_Jump`'s too, though its draw is synced: a mirror's calls are numbered from
+the Death on, and the server's from the tic's start, so an actor that drew earlier in the tic, or a
+frame a mirror can't run, would put the two out of step. Range and sight checks aren't: each mirror
+makes those itself, as in a Death that lasts.
+
+The number goes where a dying actor's record tells its chain head, which an end has no use for
+(`headQState`, sent for a `headAge` past 0), so the wire is as it was. Where the way can't be told,
+as it is longer, needs more than the 16 bits, or a jump went to a state it doesn't name, a computed
+one, the record starts at the Death's last branch and tells no turns.
+
+`ghost_RunEnd` takes them off in turn (`GhostEndTurns`, `ComputeTurnsTake`): after each state's
+action `AActor::SetState` asks `MirrorTakesTurn`, which enters the state the turn names, and a jump
+the mirror's own action would make there is refused (`MirrorTakesJump`).
 
 ## On a mirror
 
@@ -59,11 +87,14 @@ corpse bit, and its mirror would otherwise stop a player there unseen while the 
 ## Tests
 
 - `computation/ended_compute_test.cpp`: a Death run once an occupant and not in flight, and when its
-  mirror is hidden; what is kept, for how long, and a flight's spawn age.
+  mirror is hidden; what is kept, for how long, and a flight's spawn age; a path's turns, there and
+  back, and the paths that tell none.
 - `format_test.cpp`: which records are an end.
 - `tools/fuactl/scenarios/unlaggedmissile.mjs`: missiles destroyed as they hit, near and far, also
   with datagrams lost.
 - `tools/fuactl/scenarios/netseeddeath.mjs`: a monster and a decoration, killed on their spawn tic
   and after, and past `fua_snap_cull_dist` from every viewer.
+- `tools/fuactl/scenarios/netgoneturns.mjs`: Deaths that jump in their first tic, by a chance, a
+  condition, to a quiet branch and to one of two, each client's markers against the server's way.
 - `tools/fuactl/scenarios/netgonewalk.mjs`: a player walks through where a barrel stood while its
   record is still held for a slow client.

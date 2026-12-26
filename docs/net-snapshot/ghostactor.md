@@ -367,8 +367,9 @@ At or above `fua_csnap_localanim`, the mirror takes the wire's sprite and frame 
 state is resynced when it is promoted to an animating tier.
 
 A record that says its actor ended ([ended.md](ended.md)) sets no state: at any tier `ghost_RunEnd`
-runs the actor's last chain once, through the `Stop` that would destroy the mirror
-(`MirrorOutlivesEnd`, asked by `AActor::SetState`), and holds it still, hidden once it is drawn there.
+runs the actor's last chain once, the way its server's went (`MirrorTakesTurn`), through the `Stop`
+that would destroy the mirror (`MirrorOutlivesEnd`), both asked by `AActor::SetState`, and holds it
+still, hidden once it is drawn there.
 
 ## A time freeze
 
@@ -1788,7 +1789,8 @@ Thirty-one files call this header:
 - `thingdef/thingdef_codeptr.cpp`: `MirrorTakesJump` in `DoJump`, and `DrawnPlayerActor` in the range
   checks' `NoPlayerNear`, which measure a remote player from its mirror at level 3.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, for each state a mirror enters while
-  its spawners run, a jump's included, beside the hidden actor's early return in
+  its spawners run, a jump's included, `MirrorTakesTurn` and `MirrorOutlivesEnd` for one at its
+  actor's end ([ended.md](ended.md)), beside the hidden actor's early return in
   `AActor::Tick`, and `NotePredictedPuff` at a client's return from `P_SpawnPuff`.
 - `cl_pred.cpp`: `CensusScope` around the prediction replay's `P_PlayerThink` and the pawn's `Tick`
   in `client_predict_DoPrediction`.

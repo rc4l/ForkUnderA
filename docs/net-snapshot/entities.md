@@ -298,7 +298,8 @@ Ghost lookups:
   which a blend-flagged mirror's told looks take ([ghostactor.md](ghostactor.md)).
 - `GhostHeadEntry`: the chain head a present ghost's newest APPEAR or branch event told, and the
   server tic it was entered on, as an entry's is the tic before its appearTic (v45), a v47 age
-  byte read less one (`HeadAgeTics`).
+  byte read less one (`HeadAgeTics`); none for an actor's end, whose turns are there instead
+  (`GhostEndTurns`, [ended.md](ended.md)).
 - `GhostPathAt`: a present ghost's place on its recorded path on a record tic, where a mirror's
   step runs its actions ([ghostactor.md](ghostactor.md), c44d16).
 - `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,

@@ -90,7 +90,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   a dying actor's head, the state its branch entered, as a qstate word, and a byte, the tics since,
   sent under `SNAPGRP_HEAD` (`CarriesHead`), not a group, only with an APPEAR past the head, a
   missile's death or a corpse's, up to `SNAP_HEAD_HORIZON` (35) tics (`ComputeHeadAge`), so
-  a record on the head or of the living pays nothing, and one past it 3 bytes, and up
+  a record on the head or of the living pays nothing, and one past it 3 bytes (an actor's end sends
+  the turns its Death took there instead, [ended.md](ended.md)), and up
   to 2 more for the mask's third byte. From v47 the byte is the tics since plus one, so a head
   left on its own tic, a zero-tic death entry the death tic's capture sees past, is told too
   (`HeadAgeTics`); v45's and v46's start at 1. A mirror sets the head on the server's tic from it

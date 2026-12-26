@@ -50,3 +50,98 @@ TEST(SnapshotEnded, AFlightsSpawnAgeStaysOneAClientDraws)
 	EXPECT_EQ(0, ComputeEndSpawnAge(136, 100, false, 35)) << "past the horizon, as any record's";
 	EXPECT_EQ(35, ComputeEndSpawnAge(136, 100, true, 35));
 }
+
+// [Kaori-Chani] Each jump comes back in order, those past the last taken as not taken.
+TEST(SnapshotEnded, TurnsComeBackInOrder)
+{
+	const unsigned int taken[] = { 0, 2, 1, 0, 16, 0 }, named[] = { 1, 3, 1, 2, 16, 5 };
+	SnapEndTurns t;
+	ComputeTurnsStart(t);
+	EXPECT_FALSE(t.bTold);
+	for (int i = 0; i < 6; ++i)
+		ASSERT_TRUE(ComputeTurnsAdd(t, taken[i], named[i]));
+	EXPECT_TRUE(t.bTold);
+	unsigned int value = t.value;
+	for (int i = 0; i < 6; ++i)
+		EXPECT_EQ(taken[i], ComputeTurnsTake(value, named[i])) << i;
+	EXPECT_EQ(0u, ComputeTurnsTake(value, 1));
+}
+
+// [Kaori-Chani] As many as fit in the number, any not taken after them free.
+TEST(SnapshotEnded, OnlyATakenTurnNeedsRoom)
+{
+	SnapEndTurns t;
+	ComputeTurnsStart(t);
+	for (int i = 0; i < 15; ++i)
+		ASSERT_TRUE(ComputeTurnsAdd(t, 1, 1)) << i;
+	EXPECT_EQ(0x7FFFu, t.value);
+	EXPECT_FALSE(ComputeTurnsAdd(t, 1, 1)) << "the number that says none";
+	for (int i = 0; i < 40; ++i)
+		ASSERT_TRUE(ComputeTurnsAdd(t, 0, 1));
+	EXPECT_EQ(0x7FFFu, t.value);
+	EXPECT_FALSE(ComputeTurnsAdd(t, 1, 1));
+}
+
+namespace {
+struct TurnState
+{
+	TurnState*	next;
+	bool		bOwn;
+	TurnState*	named[2];
+};
+struct TurnOps
+{
+	TurnState* next(TurnState* p) const { return p->next; }
+	bool own(TurnState* p) const { return p->bOwn; }
+	int named(TurnState* p, TurnState** out, int) const
+	{
+		int n = 0;
+		while ((n < 2) && (p->named[n] != NULL))
+		{
+			out[n] = p->named[n];
+			++n;
+		}
+		return n;
+	}
+};
+}
+
+// [Kaori-Chani] A path's jumps by the state each named, and none told of a path with no jump.
+TEST(SnapshotEnded, APathTellsItsTurns)
+{
+	TurnState far = { NULL, false, { NULL, NULL } }, near = { NULL, false, { NULL, NULL } };
+	TurnState last = { NULL, false, { &near, &far } };
+	TurnState jumps = { &last, false, { &near, &far } }, head = { &jumps, false, { NULL, NULL } };
+	SnapEndTurns t;
+	TurnState* const taken[] = { &head, &jumps, &far };
+	ASSERT_TRUE(ComputeEndTurns(taken, 3, TurnOps(), t));
+	EXPECT_TRUE(t.bTold);
+	EXPECT_EQ(2u, t.value);
+	TurnState* const second[] = { &head, &jumps, &last, &near };
+	ASSERT_TRUE(ComputeEndTurns(second, 4, TurnOps(), t));
+	EXPECT_EQ(3u, t.value) << "the first not taken, the second to its first state";
+	TurnState* const plain[] = { &near };
+	ASSERT_TRUE(ComputeEndTurns(plain, 1, TurnOps(), t));
+	EXPECT_FALSE(t.bTold);
+}
+
+// [Kaori-Chani] No turns where a mirror couldn't go the same way: an empty path, one that ends
+// short of its Stop, one past what fits, and a jump to a state it doesn't name, unless its own.
+TEST(SnapshotEnded, APathAMirrorCantTakeTellsNone)
+{
+	TurnState other = { NULL, false, { NULL, NULL } }, jump = { &other, false, { &other, NULL } };
+	TurnState odd = { &jump, false, { NULL, NULL } }, loop = { NULL, false, { &loop, NULL } };
+	SnapEndTurns t;
+	TurnState* const unnamed[] = { &odd, &other };
+	EXPECT_FALSE(ComputeEndTurns(unnamed, 0, TurnOps(), t));
+	EXPECT_FALSE(ComputeEndTurns(unnamed, 2, TurnOps(), t));
+	EXPECT_FALSE(ComputeEndTurns(unnamed, 1, TurnOps(), t)) << "short of its Stop";
+	odd.bOwn = true;
+	EXPECT_TRUE(ComputeEndTurns(unnamed, 2, TurnOps(), t));
+	EXPECT_FALSE(t.bTold);
+	TurnState* loops[17];
+	for (int i = 0; i < 17; ++i)
+		loops[i] = &loop;
+	EXPECT_TRUE(ComputeEndTurns(loops, 16, TurnOps(), t));
+	EXPECT_FALSE(ComputeEndTurns(loops, 17, TurnOps(), t)) << "sixteen taken";
+}

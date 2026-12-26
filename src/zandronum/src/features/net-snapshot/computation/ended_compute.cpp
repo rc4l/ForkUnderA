@@ -36,3 +36,27 @@ unsigned char zx::netsnapshot::ComputeEndSpawnAge(int now, int spawnTic, bool bF
 		return (unsigned char)age;
 	return bFlown ? (unsigned char)most : (unsigned char)0;
 }
+
+void zx::netsnapshot::ComputeTurnsStart(SnapEndTurns& t)
+{
+	t.value = 0;
+	t.place = 1;
+	t.bTold = false;
+}
+
+bool zx::netsnapshot::ComputeTurnsAdd(SnapEndTurns& t, unsigned int taken, unsigned int named)
+{
+	t.bTold = true;
+	if ((taken > 0) && ((t.place == 0) || (taken > (SNAP_END_TURNS_MOST - t.value) / t.place)))
+		return false;
+	t.value += taken * t.place;
+	t.place = (t.place > SNAP_END_TURNS_MOST / (named + 1)) ? 0 : t.place * (named + 1);
+	return true;
+}
+
+unsigned int zx::netsnapshot::ComputeTurnsTake(unsigned int& value, unsigned int named)
+{
+	const unsigned int taken = value % (named + 1);
+	value /= named + 1;
+	return taken;
+}

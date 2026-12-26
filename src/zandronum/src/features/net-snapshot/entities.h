@@ -254,6 +254,9 @@ unsigned int GhostLooksHistory(unsigned int id, SnapGhostPose* poses, int* gameT
 // tic it was entered on; false for none (c44d15).
 bool GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic);
 
+// [Kaori-Chani] The turns a present ghost's end told in its head's place, false for none.
+bool GhostEndTurns(unsigned int id, unsigned int& turns);
+
 // [Kaori-Chani] A present ghost's place on its recorded path on record tic `tic`, false for none
 // (ComputeGhostPathAt, c44d16).
 bool GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z);

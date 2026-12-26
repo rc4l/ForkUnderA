@@ -950,6 +950,7 @@ struct SnapEntityState
 	BYTE		spawnAge;
 	// [Kaori-Chani] A dying actor's chain head, the state its branch entered, and the tics since,
 	// from v47 plus one (HeadAgeTics), for a state past it, 0 none, not hashed nor a change (v45).
+	// [Kaori-Chani] On an actor's end, the turns its Death took and 1 instead (ended.md).
 	WORD		headQState;
 	BYTE		headAge;
 	// [Doruk-Aksoy] features/actor-refs: the actor's index (FuaIndexOf), in the tail padding: its top

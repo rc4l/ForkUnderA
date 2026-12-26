@@ -1434,12 +1434,22 @@ bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entry
 	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
 		return false;
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
-	if (s.headQState == SNAP_STATE_UNKNOWN)
+	if ((s.headQState == SNAP_STATE_UNKNOWN) || RecordEnds(id <= MAXPLAYERS, s.state.misc))
 		return false;
 	stateIdx = s.headQState;
 	// [Kaori-Chani] The server tic, a tic before as an entry's is its appearTic's (c44d15).
 	entryTic = s.headTic - 1;
 	return true;
+}
+
+bool zx::netsnapshot::GhostEndTurns(unsigned int id, unsigned int& turns)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return false;
+	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
+	turns = s.headQState;
+	return (s.headQState != SNAP_STATE_UNKNOWN) && RecordEnds(id <= MAXPLAYERS, s.state.misc);
 }
 
 bool zx::netsnapshot::GhostDebug(unsigned int id, SnapGhostDebug& out)

@@ -145,6 +145,10 @@ void NoteDeathEntry( AActor *pMissile, FState *pNext );
 // chain's head: from AActor::Die, and NoteDeathEntry for a missile.
 void NoteDeath( AActor *pActor, FState *pDeath );
 
+// [Kaori-Chani] The states an end's record tells pState's jump among, written to `out`: none for a
+// frame that names none, or whose jump is a range or sight check each mirror makes (ended.md).
+int EndTurnStates( FState *pState, const PClass *pType, FState **out, int maxOut );
+
 // [Kaori-Chani] On a snapshot server, the state an actor entered and the tic, from SetState and its
 // spawn (bSpawn), which a capture once per SERVER_Tick dates its ages from (c44d10).
 void NoteStateEntry( const AActor *pActor, bool bSpawn = false );

@@ -1290,6 +1290,9 @@ static TMap<unsigned int, GhostFlightAt>	g_flights;		// by id, till they get the
 // running one now (ended.md).
 static TMap<unsigned int, unsigned int>		g_endsRan;
 static const AActor*						g_msEnding = NULL;
+// [Kaori-Chani] Its turns still to take, whether its record told any, and whether it met its Stop.
+static unsigned int							g_msTurns = 0;
+static bool									g_msTurnsTold = false, g_msEndOver = false;
 // [Kaori-Chani] Set while a flight's tics are replayed, whose marks are as new as the mirror.
 static bool									g_msFresh = false;
 
@@ -4831,13 +4834,34 @@ static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
 bool zx::netsnapshot::MirrorTakesJump(AActor* pActor, FState* pJump)
 {
 	const bool bMirror = (pActor != NULL) && ((pActor->NetworkFlags & NETFL_MIRROR) != 0);
-	return ComputeMirrorTakesJump(bMirror, bMirror && (MirrorOutlivesEnd(pActor)
-		|| (ghost_StateChainDeadEnds(pActor, pJump) == false)));
+	// [Kaori-Chani] One at its end leaves a jump its record told to MirrorTakesTurn.
+	FState* named[SNAP_JUMP_TARGETS];
+	if (bMirror && (g_msEnding == pActor))
+		return (g_msTurnsTold == false) || (EndTurnStates(pActor->state, pActor->GetClass(), named,
+			SNAP_JUMP_TARGETS) == 0);
+	return ComputeMirrorTakesJump(bMirror, bMirror
+		&& (ghost_StateChainDeadEnds(pActor, pJump) == false));
 }
 
 bool zx::netsnapshot::MirrorOutlivesEnd(const AActor* pActor)
 {
-	return (g_msEnding != NULL) && (g_msEnding == pActor);
+	if ((g_msEnding == NULL) || (g_msEnding != pActor))
+		return false;
+	g_msEndOver = true;
+	return true;
+}
+
+bool zx::netsnapshot::MirrorTakesTurn(AActor* pActor, FState* pState)
+{
+	if ((g_msEnding == NULL) || (g_msEnding != pActor))
+		return false;
+	FState* named[SNAP_JUMP_TARGETS];
+	const int n = (g_msTurnsTold && (g_msEndOver == false))
+		? EndTurnStates(pState, pActor->GetClass(), named, SNAP_JUMP_TARGETS) : 0;
+	const unsigned int taken = (n > 0) ? ComputeTurnsTake(g_msTurns, (unsigned int)n) : 0;
+	if (taken > 0)
+		pActor->SetState(named[taken - 1], true);
+	return g_msEndOver;
 }
 
 // Whether a mirror rests in a final state the wire's state reaches, ahead of
@@ -6528,7 +6552,10 @@ static void ghost_RunEnd(unsigned int id, AActor* pActor, FState* pHead, const S
 	g_msDrawTic = NewestGameTic() - (int)pose.appearAgeTics - 1;
 	g_msDrawId = id;
 	g_msEnding = pActor;
-	// [Kaori-Chani] A chain that rests goes on from there, as the server's did in its time.
+	g_msEndOver = false;
+	g_msTurnsTold = GhostEndTurns(id, g_msTurns);
+	// [Kaori-Chani] A chain that rests goes on from there, as the server's did in its time, as does
+	// one held where the mirror's own jump was left to its turn.
 	FState* p = pHead;
 	for (int step = 0; (step < SNAP_DETOUR_WALK) && (p != NULL); ++step)
 		p = ms_SetStateSpawning(pActor, p, 0, true) ? pActor->state->GetNextState() : NULL;

@@ -1097,6 +1097,9 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 			if (newstate->CallAction(this, this) && (ObjectFlags & OF_EuthanizeMe))
 				return false;
 		}
+		// [Kaori-Chani] features/net-snapshot: a mirror at its actor's end goes the way it went.
+		if (bMirrorRuns && zx::netsnapshot::MirrorTakesTurn (this, newstate))
+			return false;
 		newstate = newstate->GetNextState();
 
 		// [BB] Workaround to break client side infinite loops in DECORATE definitions.
