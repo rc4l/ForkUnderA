@@ -6,6 +6,7 @@
 #ifndef ZX_ASKS_COMPUTE_H
 #define ZX_ASKS_COMPUTE_H
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <exception>
@@ -25,13 +26,14 @@ public:
 	// [rc4l] Serves asks until done() holds, read under the asks' lock, so whoever makes it true calls Wake after.
 	template <typename Done> void ServeUntil(Done done)
 	{
-		std::unique_lock<std::mutex> hold(m_mutex);
-		for (;;)
-		{
-			if (RunTaken(hold)) continue;
-			if (done()) return;
-			m_toServer.wait(hold);
-		}
+		ServeWhile(done, [this](std::unique_lock<std::mutex> &hold) { m_toServer.wait(hold); return true; });
+	}
+	// [Doruk-Aksoy] The same until a deadline at most, an ask already waiting served first; true when done() holds.
+	template <typename Done> bool ServeUntil(Done done, std::chrono::steady_clock::time_point deadline)
+	{
+		return ServeWhile(done, [this, deadline](std::unique_lock<std::mutex> &hold) {
+			return m_toServer.wait_until(hold, deadline) == std::cv_status::no_timeout;
+		});
 	}
 	// [rc4l] Wakes a ServeUntil to read its condition again.
 	void Wake();
@@ -45,6 +47,18 @@ private:
 		bool done;
 		std::exception_ptr error;
 	};
+	// [Doruk-Aksoy] Serves asks until done() holds or wait() says its time is up, read once more after; whether done() holds.
+	template <typename Done, typename Wait> bool ServeWhile(Done done, Wait wait)
+	{
+		std::unique_lock<std::mutex> hold(m_mutex);
+		for (bool more = true;;)
+		{
+			if (RunTaken(hold)) continue;
+			if (done()) return true;
+			if (!more) return false;
+			more = wait(hold);
+		}
+	}
 	// [rc4l] Takes the waiting ask and runs it with the lock let go; false when none waits.
 	bool RunTaken(std::unique_lock<std::mutex> &hold);
 

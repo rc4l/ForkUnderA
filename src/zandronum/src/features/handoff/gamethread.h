@@ -17,6 +17,8 @@ void StartOnGameThread(void (*work)());
 bool GameThreadDone();
 // [rc4l] Waits for the work in flight, for a quit or a restart only, never for a frame.
 void WaitForGameThread();
+// [Doruk-Aksoy] Waits for it a while at most, for a frame's top while the game is behind; whether it finished.
+bool WaitForGameThread(double ms);
 // [rc4l] Whether work was started and not yet taken back with TakeBack.
 bool TicInFlight();
 // [rc4l] Marks the work in flight taken back by the handoff, rethrowing on this thread what the work threw, as an error inline would have.
