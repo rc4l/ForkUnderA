@@ -3590,7 +3590,8 @@ static void snap_NotePast(const AActor* pActor, const SnapEntityState& state)
 	const SnapLeadPlace lead = (LegacyLevel() >= SNAPLEGACY_EXISTENCE)
 		? LeadPlayer(g_leadStill[pl], pPlayer->mo, told) : ComputeLeadStays(told);
 	const SnapPastPlace at = { lead.at[0], lead.at[1], lead.at[2], pActor->height,
-		TeleportedThisTic(state.id), { lead.ahead[0], lead.ahead[1], lead.ahead[2] }, bHangs };
+		TeleportedThisTic(state.id), { lead.ahead[0], lead.ahead[1], lead.ahead[2] }, told.hang,
+		(state.misc & SNAPMISC_CORPSE) != 0 };
 	ComputePastNote(g_playerPast[pl], gametic + 1, at);
 }
 
@@ -3599,7 +3600,7 @@ bool zx::netsnapshot::PlayerPastAt(int player, int tic16, const SnapAhead &ahead
 {
 	if (ComputePastAt(g_playerPast[player], tic16, out, ahead) == false)
 		return false;
-	out.z = ComputeStandTurn(out.z, out.bHangs ? out.height : (fixed_t)0);
+	out.z = ComputeStandTurn(out.z, ComputePastHang(out, out.height));
 	return true;
 }
 

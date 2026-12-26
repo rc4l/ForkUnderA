@@ -1549,8 +1549,11 @@ client says it drew (`SnapAhead`):
   `SNAP_AHEAD_TICS` (16) tics from two past the one it answers.
 - `ComputePastReset`, `ComputePastNote`: an empty history, and a tic's place, over an earlier note
   of the same tic, whose landing stands.
-- `ComputePastLanded`, `ComputePastHangs`: whether a teleport, or turning over, brought the player
-  to a tic's place, and whether they hang at the newest, by which a place looked for is turned over.
+- `ComputePastLanded`: whether a teleport, or turning over, brought the player to a tic's place.
+- `ComputePastHang`, `ComputePastHangAt`: the height the place of one who hangs is turned over and
+  back by, and the same for a place looked for. A living player's is their body's, so their top
+  stays as they crouch. A corpse's is the record's quarter, since ice (`A_FreezeDeath`) stands the
+  body up to its full height again, shootable, and a class may name a death height of its own.
 - `ComputePastAt`: the place at a tic in sixteenths (`SNAP_DRAWN_STEPS`), between two snapshots' as
   their slide draws it, however far; a step a teleport made is the later's at once.
 - `ComputeDrawnPlace`: the tic a shown place falls on along that path, within `SNAP_DRAWN_BACK`
@@ -1874,7 +1877,8 @@ The thirteen units are GoogleTest files under the 100% line gate:
   starter beside a runner, and one who stopped, landed or came into view; and the shooter's own
   place at each step back, one teleported, and the frame's byte at each end; and which tics a
   teleport brought a player to (`ComputePastLanded`); and the tics drawn ahead kept and told, a shot
-  on one rewound to the guess that drew it, and one who landed on one told by their own records.
+  on one rewound to the guess that drew it, and one who landed on one told by their own records;
+  and a hung corpse where its record has it, whatever its body's height, with no landing as it dies.
 - `computation/stand_compute_test.cpp`: a rounded record on a floor and a slope and in the air; a
   ledge stepped off; a floor carrying its stander over one tic and several, and letting go at a fast
   drop; a moving floor met ahead of the record and behind it, a jump's top not; a thing's top; the

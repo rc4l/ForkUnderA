@@ -53,15 +53,16 @@ WORD ComputeAheadWord(const SnapAhead& a, int echoTic);
 SnapAhead ComputeAheadOf(int echoTic, WORD word);
 
 // [Kaori-Chani] Where a player stood at a snapshot, as the wire rounds it, whether a teleport
-// brought them there, and where the same record has them a tic later; with `bHangs`, both heights
-// are turned over (ComputeStandTurn).
+// brought them there, and where the same record has them a tic later; for one who hangs, `hang`
+// tall by the record, both heights are turned over (ComputeStandTurn).
 struct SnapPastPlace
 {
 	fixed_t	x, y, z;
 	fixed_t	height;
 	bool	bLanded;
 	fixed_t	ahead[3];
-	bool	bHangs;
+	fixed_t	hang;		// 0 for one who doesn't
+	bool	bCorpse;
 };
 
 // [Kaori-Chani] A player's places by snapshot tic, a slot another tic holds reading as none.
@@ -80,8 +81,12 @@ void ComputePastReset(SnapPast& p);
 // hangs where the newest stood, or the other way, has landed.
 void ComputePastNote(SnapPast& p, int tic, const SnapPastPlace& at);
 
-// [Kaori-Chani] Whether the player hangs at the newest place, so a place looked for is turned over.
-bool ComputePastHangs(const SnapPast& p);
+// [Kaori-Chani] The height one who hangs is turned over and back by, else 0: `height`, the body's,
+// so their top stays as they crouch, but for a corpse its record's, as its body may have another.
+fixed_t ComputePastHang(const SnapPastPlace& at, fixed_t height);
+
+// [Kaori-Chani] The same by the place held at `tic`, else the newest, for one looked for there.
+fixed_t ComputePastHangAt(const SnapPast& p, int tic, fixed_t height);
 
 // [Kaori-Chani] Whether a teleport brought the player to their place at `tic`.
 bool ComputePastLanded(const SnapPast& p, int tic);

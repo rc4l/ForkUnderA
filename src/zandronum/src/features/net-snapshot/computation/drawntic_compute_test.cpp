@@ -16,6 +16,7 @@
 #include <string>
 
 #include "features/net-snapshot/computation/smooth_compute.h"
+#include "features/net-snapshot/computation/stand_compute.h"
 #include "features/net-snapshot/computation/drawntic_compute.h"
 
 using namespace zx::netsnapshot;
@@ -39,7 +40,8 @@ static SnapPastPlace dt_Place(double x, double y = 0.0, double z = 0.0, bool bLa
 	p.ahead[0] = p.x;
 	p.ahead[1] = p.y;
 	p.ahead[2] = p.z;
-	p.bHangs = false;
+	p.hang = 0;
+	p.bCorpse = false;
 	return p;
 }
 
@@ -164,12 +166,14 @@ TEST(SnapDrawnTic, OnlyATeleportIsDrawnWhereItLands)
 TEST(SnapDrawnTic, OneWhoTurnsOverIsDrawnThereAtOnce)
 {
 	SnapPast p = dt_Run(100, 104, 8.0);
-	EXPECT_FALSE(ComputePastHangs(p));
+	EXPECT_EQ(fixed_t(0), ComputePastHangAt(p, 104, dt_U(56.0)));
 	SnapPastPlace hung = dt_Place(40.0, 0.0, -256.0);
-	hung.bHangs = true;
+	hung.hang = dt_U(56.0);
 	hung.ahead[0] = dt_U(48.0);
 	ComputePastNote(p, 105, hung);
-	EXPECT_TRUE(ComputePastHangs(p));
+	EXPECT_EQ(dt_U(30.0), ComputePastHangAt(p, 105, dt_U(30.0))) << "a living one's body's";
+	EXPECT_EQ(fixed_t(0), ComputePastHangAt(p, 104, dt_U(30.0))) << "not yet hung there";
+	EXPECT_EQ(dt_U(30.0), ComputePastHangAt(p, 90, dt_U(30.0))) << "the newest where none is held";
 	EXPECT_TRUE(ComputePastLanded(p, 105));
 	SnapPastPlace at;
 	ASSERT_TRUE(ComputePastAt(p, 104 * SNAP_DRAWN_STEPS + 4, at));
@@ -180,9 +184,49 @@ TEST(SnapDrawnTic, OneWhoTurnsOverIsDrawnThereAtOnce)
 	EXPECT_FALSE(ComputePastLanded(p, 106));
 	ComputePastNote(p, 107, dt_Place(56.0));
 	EXPECT_TRUE(ComputePastLanded(p, 107));
-	EXPECT_FALSE(ComputePastHangs(p));
+	EXPECT_EQ(fixed_t(0), ComputePastHangAt(p, 107, dt_U(30.0)));
 	ComputePastReset(p);
-	EXPECT_FALSE(ComputePastHangs(p));
+	EXPECT_EQ(fixed_t(0), ComputePastHangAt(p, 107, dt_U(30.0)));
+}
+
+// [Kaori-Chani] A record has any corpse a quarter as tall as it stood, 14 of 56, but ice stands the
+// body up again and a class may name a death height, so its place is turned back by the record's.
+TEST(SnapDrawnTic, AHungCorpseIsRewoundToWhereItsRecordHasIt)
+{
+	const double ceiling = 200.0;
+	for (const double body : { 14.0, 56.0, 20.0, 8.0 })
+	{
+		// [Kaori-Chani] They run along the ceiling, die at 105 and slide on, the body's top on it.
+		SnapPast p;
+		p.bHave = false;
+		for (int tic = 100; tic <= 110; ++tic)
+		{
+			const bool bCorpse = (tic >= 105);
+			const double hang = bCorpse ? 14.0 : 56.0, height = bCorpse ? body : 56.0;
+			SnapPastPlace at = dt_Place(8.0 * (tic - 100));
+			at.z = at.ahead[2] = ComputeStandTurn(dt_U(ceiling - height), dt_U(hang));
+			at.height = dt_U(height);
+			at.hang = dt_U(hang);
+			at.bCorpse = bCorpse;
+			ComputePastNote(p, tic, at);
+			EXPECT_FALSE(ComputePastLanded(p, tic)) << body << " at " << tic;
+		}
+		for (int tic = 103; tic <= 110; ++tic)
+		{
+			const double height = (tic >= 105) ? body : 56.0;
+			const fixed_t z = dt_U(ceiling - height);
+			SnapPastPlace put;
+			ASSERT_TRUE(ComputePastAt(p, tic * SNAP_DRAWN_STEPS, put));
+			EXPECT_EQ(z, ComputeStandTurn(put.z, ComputePastHang(put, put.height)))
+				<< body << " at " << tic;
+			// [Kaori-Chani] And a client finds the tic it drew them on, the newest a corpse or not.
+			const fixed_t drawn[3] = { dt_U(8.0 * (tic - 100)), 0,
+				ComputeStandTurn(z, ComputePastHangAt(p, tic, dt_U(height))) };
+			SnapDrawnEntry e = SnapDrawnEntry();
+			ASSERT_TRUE(ComputeDrawnPlace(p, drawn, e));
+			EXPECT_NEAR((double)tic, e.tic, 0.001) << body;
+		}
+	}
 }
 
 TEST(SnapDrawnTic, AFastPlayerIsRewoundToWhereTheirSlideDrewThem)

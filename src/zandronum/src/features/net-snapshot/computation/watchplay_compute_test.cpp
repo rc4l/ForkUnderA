@@ -531,7 +531,7 @@ static void wp_Note(SnapPast& past, int tic)
 {
 	const SnapWatchRecord r = wp_Record(tic);
 	const SnapPastPlace place = { r.at[0], r.at[1], r.at[2], 0, false,
-		{ r.ahead[0], r.ahead[1], r.ahead[2] }, false };
+		{ r.ahead[0], r.ahead[1], r.ahead[2] }, 0, false };
 	ComputePastNote(past, tic + 1, place);
 }
 

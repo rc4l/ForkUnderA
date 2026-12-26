@@ -594,7 +594,8 @@ static void clent_NotePast(int gameTic)
 		// [Kaori-Chani] The newest noted is under the tic after its snapshot's.
 		const SnapPastPlace at = { lead.at[0], lead.at[1], lead.at[2], 0, past.bHave
 			&& ComputeTeleportSplits(g.haveTeleport, g.teleportTic, past.newest - 1, gameTic),
-			{ lead.ahead[0], lead.ahead[1], lead.ahead[2] }, lead.hang != 0 };
+			{ lead.ahead[0], lead.ahead[1], lead.ahead[2] }, lead.hang,
+			(st.misc & SNAPMISC_CORPSE) != 0 };
 		ComputePastNote(past, gameTic + 1, at);
 	}
 }

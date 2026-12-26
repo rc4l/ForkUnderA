@@ -3394,11 +3394,13 @@ static unsigned int ghost_ListShown(SnapDrawnEntry* e)
 			continue;
 		const fixed_t stands[3] = { pShown->x, pShown->y, pShown->z };
 		const fixed_t* const on = bFrame ? g_commandShown.at[p] : stands;
-		// [Kaori-Chani] One who hangs is looked for by their top, as their places are kept.
-		const bool bHangs = ComputePastHangs(ClientPlayerPast(p));
+		// [Kaori-Chani] One who hangs is looked for turned over as the record they are shown at is,
+		// since on the tic they die the newest may be a corpse's already.
+		const SnapPast& past = ClientPlayerPast(p);
+		const int tic = ghost_IsPlayed(p) ? g_played.at[p].shown + 1 : past.newest;
 		const fixed_t at[3] = { on[0], on[1],
-			ComputeStandTurn(on[2], bHangs ? pShown->height : (fixed_t)0) };
-		if (ComputeDrawnPlace(ClientPlayerPast(p), at, e[count], g_played.play.ahead))
+			ComputeStandTurn(on[2], ComputePastHangAt(past, tic, pShown->height)) };
+		if (ComputeDrawnPlace(past, at, e[count], g_played.play.ahead))
 			e[count++].player = p;
 	}
 	return count;
@@ -3470,7 +3472,7 @@ bool zx::netsnapshot::RewindShownPlayers()
 			AActor* const pActor = bodies[k];
 			if ((pActor == NULL) || (pActor->flags & MF_NOBLOCKMAP) || (k && (pActor == bodies[0])))
 				continue;
-			const fixed_t z = ComputeStandTurn(at.z, at.bHangs ? pActor->height : (fixed_t)0);
+			const fixed_t z = ComputeStandTurn(at.z, ComputePastHang(at, pActor->height));
 			const GhostRewound r = { pActor, { pActor->x, pActor->y, pActor->z },
 				{ at.x, at.y, z } };
 			g_rewound.Push(r);
