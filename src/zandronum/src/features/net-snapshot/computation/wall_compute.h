@@ -116,6 +116,13 @@ void ComputeTraceBox(const SnapWallPath& p, double widen, int64_t box[4]);
 // [Kaori-Chani] The nearer of two stops, a line's, an actor's or a plane's, each negative for none.
 float ComputeNearerStop(float lineStop, float thingStop);
 
+// [Kaori-Chani] How far along a path from its origin a place lies, in map units.
+double ComputePathAlong(const fixed_t origin[3], const fixed_t at[3]);
+
+// [Kaori-Chani] How far along its path a projectile was as the last tic it was drawn in ended,
+// `tics` tics' flight short of `along`, 0 at least: a new stop at an actor counts from there.
+double ComputeThingSince(double along, double speed, int tics);
+
 // [Kaori-Chani] An extrapolated place held at a stop along its path from the origin, its z on the
 // arc at the stop's time; false, the place as it was, short of the stop or with none (below 0).
 bool ComputeStopClamp(float stop, const fixed_t origin[3], const fixed_t vel[3], double accelZ,
@@ -185,9 +192,9 @@ const int kSnapAllyNone = -3;
 bool ComputeMayBurrow(bool bMissile, bool bMirror, bool bWireBurrowing, bool bRunning);
 
 // [Kaori-Chani] What a frame does with a projectile mirror's actors: walk them on a new record or
-// tic, else meet the one it stops at again, or hold where none has an id.
+// tic, else, or while it stands stopped at one, meet that one again, or hold where it has no id.
 enum SnapStopperWalk { SNAPSTOP_WALK, SNAPSTOP_MEET, SNAPSTOP_HOLD };
-SnapStopperWalk ComputeStopperWalk(bool bRecord, bool bNewTic, bool bStopperId);
+SnapStopperWalk ComputeStopperWalk(bool bRecord, bool bNewTic, bool bStopperId, bool bStopped);
 
 // [Kaori-Chani] The cap a full sweep looks to: the pose's, and aheadTics more where stops may be
 // reused.
@@ -224,10 +231,11 @@ bool ComputeBandEntry(double t0, double t1, double oz, double vz, double accelZ,
 	double top, double& t);
 
 // [Kaori-Chani] Where the path first stands in an actor's box, or its polygon of `sides`, at (tx,
-// ty) and in bottom..top: false if it starts inside, never does, or does past reach or `best`.
+// ty) and in bottom..top, from `since` along it on: false if it starts inside, has left it by
+// `since`, never does, or does past reach or `best`.
 bool ComputeThingContact(const SnapWallPath& p, double tx, double ty, double hitRadius, int sides,
 	double bottom, double top, double best, double oz, double vz, double accelZ,
-	SnapWallContact& c);
+	SnapWallContact& c, double since = 0.0);
 
 }} // namespace zx::netsnapshot
 

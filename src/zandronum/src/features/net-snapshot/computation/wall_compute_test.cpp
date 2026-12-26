@@ -757,10 +757,46 @@ TEST(SnapshotWall, AMissileIsBurrowingByItsRunOrAMirrorsWireBit)
 // or held where it has no id.
 TEST(SnapshotWall, AFrameWalksOnARecordOrTicAndElseMeetsTheStopper)
 {
-	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(true, false, true));
-	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(false, true, false));
-	EXPECT_EQ(SNAPSTOP_MEET, ComputeStopperWalk(false, false, true));
-	EXPECT_EQ(SNAPSTOP_HOLD, ComputeStopperWalk(false, false, false));
+	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(true, false, true, false));
+	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(false, true, false, false));
+	EXPECT_EQ(SNAPSTOP_MEET, ComputeStopperWalk(false, false, true, false));
+	EXPECT_EQ(SNAPSTOP_HOLD, ComputeStopperWalk(false, false, false, false));
+}
+
+// [Kaori-Chani] One that stands stopped at an actor meets it again on a new tic or record too, and
+// walks for it only where that one has no id to be met by.
+TEST(SnapshotWall, AStoppedOneMeetsItsStopperOnANewTic)
+{
+	EXPECT_EQ(SNAPSTOP_MEET, ComputeStopperWalk(false, true, true, true));
+	EXPECT_EQ(SNAPSTOP_MEET, ComputeStopperWalk(true, false, true, true));
+	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(false, true, false, true));
+}
+
+// [Kaori-Chani] A new stop counts from where the last tic ended, 7 units a tic: the 16-radius actor
+// at x = 60, entered at 34 and left at 86, is behind from there on, and stops one it stepped onto.
+TEST(SnapshotWall, AnActorAlreadyPassedStopsNothing)
+{
+	const double WU = 65536.0;
+	const fixed_t origin[3] = { (fixed_t)(5 * WU), 0, 0 };
+	const fixed_t at[3] = { (fixed_t)(5 * WU), (fixed_t)(100 * WU), (fixed_t)(9 * WU) };
+	EXPECT_NEAR(100.0, ComputePathAlong(origin, at), 1e-9);
+	EXPECT_NEAR(93.0, ComputeThingSince(100.0, 7.0, 1), 1e-9);
+	EXPECT_NEAR(93.0, ComputeThingSince(100.0, 7.0, 0), 1e-9) << "a second look in one tic";
+	EXPECT_NEAR(79.0, ComputeThingSince(100.0, 7.0, 3), 1e-9) << "drawn three tics ago";
+	EXPECT_EQ(0.0, ComputeThingSince(100.0, 7.0, 5000)) << "never drawn";
+	const SnapWallPath p = walltest_Path();
+	SnapWallContact c;
+	const auto meets = [&](double since) {
+		return ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c, since);
+	};
+	ASSERT_TRUE(meets(30.0));
+	EXPECT_NEAR(34.0, c.s, 1e-9) << "ahead";
+	ASSERT_TRUE(meets(50.0));
+	EXPECT_NEAR(50.0, c.s, 1e-9) << "on it";
+	EXPECT_FALSE(meets(86.0));
+	EXPECT_FALSE(meets(93.0));
+	EXPECT_FALSE(ComputeThingContact(p, 120.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c,
+		101.0)) << "past the reach";
 }
 
 // [Kaori-Chani] A full sweep looks aheadTics past the pose's cap, rounded up to whole ms, where

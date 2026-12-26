@@ -271,8 +271,9 @@ rather than the previous frame's:
    radius), and whether that line's flags or opening stop a body with the mirror's flags and the
    mirror's size (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`); `ghost_WallStop` walks the lines
    once a record and `ghost_LineBlocks` reads their flags, the opening and the railing hack. For a
-   projectile `ghost_ThingScan` walks the box's actors once a tic, and `ghost_StopperAgain` meets
-   the one it stopped at again each frame: `ghost_ThingStop` reads their hit shapes into
+   projectile `ghost_ThingScan` walks the box's actors once a tic, from where it was as the last
+   ended (`ComputePathAlong`, `ComputeThingSince`), and `ghost_StopperAgain` meets the one it
+   stopped at again each frame, a new tic's too while it stands there: `ghost_ThingStop` reads their hit shapes into
    `ComputeThingContact` and, only for one the path meets nearer than the best so far,
    `ghost_ThingStops` their flags and its own into `ComputeThingStops`, with its shooter's allies
    (`ghost_Allies`, `ComputeAlliesPass`), sticky's one body (`SetOneBody`) and an override
@@ -1458,7 +1459,9 @@ The wall clamp (`computation/wall_compute.h`):
   `ComputePlaneStop`: where a tic's step first carries the box onto a plane, by plane-impact's
   `ComputeContactBack` on its gap to the plane at the step's ends. `ComputeStopperWalk`
   (`SnapStopperWalk`): whether a frame walks the actors, on a new record or tic, or meets the one it
-  stops at again.
+  stops at again, as it does throughout while it stands stopped at one.
+- `ComputePathAlong`: how far along a path a place lies. `ComputeThingSince`: how far a projectile
+  was as the last tic it was drawn in ended, the least a new stop at an actor counts from.
 - `ComputeSweepCapMS`: the cap a full sweep looks to, the reuse's lead past the pose's.
   `ComputeCorridorTouches`: whether a path's box, widened, touches a line along it.
   `ComputeCorridorClean`: whether that left nothing near but the solid stop, so the stops may be
@@ -1480,7 +1483,8 @@ The wall clamp (`computation/wall_compute.h`):
 - `ComputeThingContact`: where the path first stands in the actor's box, or its polygon hit shape,
   at a height within the actor's reach (`ComputeBandEntry`: the first time the arc's height lies in
   a band), or nothing nearer than what is already found. A path that starts inside passes, as the
-  server's projectile would have stopped there already.
+  server's projectile would have stopped there already, and so does one that has left it by `since`;
+  one inside it there stops there.
 
 The box planes (`computation/boxplane_compute.h`):
 

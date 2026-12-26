@@ -272,9 +272,10 @@ bool zx::netsnapshot::ComputeMayBurrow(bool bMissile, bool bMirror, bool bWireBu
 	return bMirror ? bWireBurrowing : bRunning;
 }
 
-SnapStopperWalk zx::netsnapshot::ComputeStopperWalk(bool bRecord, bool bNewTic, bool bStopperId)
+SnapStopperWalk zx::netsnapshot::ComputeStopperWalk(bool bRecord, bool bNewTic, bool bStopperId,
+	bool bStopped)
 {
-	if (bRecord || bNewTic)
+	if ((bRecord || bNewTic) && ((bStopped && bStopperId) == false))
 		return SNAPSTOP_WALK;
 	return bStopperId ? SNAPSTOP_MEET : SNAPSTOP_HOLD;
 }
@@ -438,7 +439,7 @@ bool zx::netsnapshot::ComputeBandEntry(double t0, double t1, double oz, double v
 
 bool zx::netsnapshot::ComputeThingContact(const SnapWallPath& p, double tx, double ty,
 	double hitRadius, int sides, double bottom, double top, double best, double oz, double vz,
-	double accelZ, SnapWallContact& c)
+	double accelZ, SnapWallContact& c, double since)
 {
 	// [Kaori-Chani] PIT_CheckThing's blockdist: the hit shape widened by the projectile's radius.
 	const double blockdist = hitRadius + p.r;
@@ -467,11 +468,16 @@ bool zx::netsnapshot::ComputeThingContact(const SnapWallPath& p, double tx, doub
 	// stopped there already, so it is the shooter or something a rule lets through.
 	if (s0 <= 0.0)
 		return false;
+	// [Kaori-Chani] One the projectile had passed by then is behind it, and one that came onto it
+	// there stops it there.
+	if (s1 <= since)
+		return false;
+	const double sFrom = (s0 > since) ? s0 : since;
 	// [Kaori-Chani] The height over the whole crossing, up to the reach, not only at its entry.
 	const double sEnd = (s1 < p.reach) ? s1 : p.reach;
 	double t;
-	if ((s0 > sEnd) || (ComputeBandEntry(s0 / p.speed, sEnd / p.speed, oz, vz, accelZ, bottom, top,
-		t) == false))
+	if ((sFrom > sEnd) || (ComputeBandEntry(sFrom / p.speed, sEnd / p.speed, oz, vz, accelZ,
+		bottom, top, t) == false))
 		return false;
 	const double s = t * p.speed;
 	if ((best >= 0.0) && (s >= best))
@@ -486,14 +492,25 @@ bool zx::netsnapshot::ComputeThingContact(const SnapWallPath& p, double tx, doub
 	return true;
 }
 
+double zx::netsnapshot::ComputePathAlong(const fixed_t origin[3], const fixed_t at[3])
+{
+	const double ex = ((double)at[0] - (double)origin[0]) / 65536.0;
+	const double ey = ((double)at[1] - (double)origin[1]) / 65536.0;
+	return sqrt(ex * ex + ey * ey);
+}
+
+double zx::netsnapshot::ComputeThingSince(double along, double speed, int tics)
+{
+	const double since = along - speed * (double)((tics > 1) ? tics : 1);
+	return (since > 0.0) ? since : 0.0;
+}
+
 bool zx::netsnapshot::ComputeStopClamp(float stop, const fixed_t origin[3], const fixed_t vel[3],
 	double accelZ, fixed_t at[3])
 {
 	if (stop < 0.0f)
 		return false;
-	const double ex = ((double)at[0] - (double)origin[0]) / 65536.0;
-	const double ey = ((double)at[1] - (double)origin[1]) / 65536.0;
-	const double along = sqrt(ex * ex + ey * ey);
+	const double along = ComputePathAlong(origin, at);
 	if (along <= (double)stop)
 		return false;
 	const double vx = (double)vel[0], vy = (double)vel[1];

@@ -1238,7 +1238,10 @@ the same swept box, so one its box grazes beside its centre counts, and the near
 `PIT_CheckThing`'s missile branch would stop at (`ComputeThingStops`) clamps the pose at the first
 point of the crossing where the arc's height lies within the actor's (`ComputeThingContact`,
 `ComputeBandEntry`), not only at its entry. A path that starts inside an actor passes it, since the
-server's missile would have stopped there already. Itself and its shooter are known by pointer or by
+server's missile would have stopped there already. A new stop counts only from where the missile was
+as the last tic ended (`ComputeThingSince`), since the server tries each tic's own stretch alone: an
+actor that crosses the path behind the missile was missed, and doesn't pull it back. One it stands
+stopped at holds it until it moves off the path or a record says otherwise. Itself and its shooter are known by pointer or by
 id, so a hidden legacy copy counts as them. The actors are walked once a tic, as one may move into
 the path between records, and the one it stops at is met again each frame where it stands then, so a
 target coming toward the missile stops it where it is; the nearest of the lines', the actors' and
