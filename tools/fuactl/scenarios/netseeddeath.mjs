@@ -4,7 +4,8 @@
 // when each client's markers match the server's deaths, where at level 3 a mirror first seen as the
 // corpse ran at most the visible state (B.50); the seen lane's death, which a detour runs, guards.
 // [Kaori-Chani] Two more lanes, one for each, kill monsters and decorations whose Death is only the
-// zero-tic states, so the server destroys each as it dies: the same markers, and no body left.
+// zero-tic states, so the server destroys each as it dies: the same markers, and no body left. A
+// last lane kills such ones past fua_snap_cull_dist from every client, which sees no less of them.
 //
 // usage:  node scenarios/netseeddeath.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -29,7 +30,10 @@ export const HOLD_TICS = 70;
 export const LANES = [{ name: "seed", y: 640, script: 1, tid: 40, hold: 0 },
   { name: "seen", y: 448, script: 2, tid: 50, hold: HOLD_TICS },
   { name: "goneseed", y: 832, script: 3, tid: 60, hold: 0, gone: true },
-  { name: "goneseen", y: 960, script: 4, tid: 70, hold: HOLD_TICS, gone: true }];
+  { name: "goneseen", y: 960, script: 4, tid: 70, hold: HOLD_TICS, gone: true },
+  { name: "gonefar", y: 5200, script: 5, tid: 80, hold: HOLD_TICS, gone: true }];
+// [Kaori-Chani] The starts' row, every client's distance from the far lane past fua_snap_cull_dist.
+export const START_Y = 192, CULL_DIST = 4096;
 export const classAt = (lane, k) => (lane.gone ? GONE[k % GONE.length] : IMP);
 // [Kaori-Chani] How far from a lane's row a row is still in it.
 export const LANE_BAND = 64;
@@ -126,10 +130,10 @@ export const SCRIPTS = LANES.map((lane) => ({ number: lane.script, type: SCRIPT.
 
 export function buildSeedMap() {
   const m = new UdmfMap();
-  m.room(0, 0, 1024, 1024, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
+  m.room(0, 0, 1024, 5504, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8",
     textureceiling: "CEIL3_5", lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
-  m.thing({ x: 512, y: 192, angle: 90, type: 1 });
-  addPlayerStarts(m, [[384, 192], [640, 192], [768, 192]]);
+  m.thing({ x: 512, y: START_Y, angle: 90, type: 1 });
+  addPlayerStarts(m, [384, 640, 768].map((x) => [x, START_Y]));
   return m;
 }
 

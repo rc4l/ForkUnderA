@@ -8,9 +8,9 @@ import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { IMP, GONE, HEAD, TAIL, HEADS, SPOT_XS, HOLD_TICS, LANES, LANE_BAND, GAP_TICS, DEATH_TICS,
   DEATH_SPRITE, READ_TICS, PCD_SPAWN, STRINGS, DECORATE, spawnAt, killAt, laneScript, SCRIPTS,
   CONFIGS, buildSeedMap, buildSeedPk3, laneOf, classAt, deathCounts, deathsOf,
-  serverFaults, clientFaults, countsText } from "../scenarios/netseeddeath.mjs";
+  serverFaults, clientFaults, countsText, START_Y, CULL_DIST } from "../scenarios/netseeddeath.mjs";
 
-const [SEED, SEEN, GONESEED, GONESEEN] = LANES;
+const [SEED, SEEN, GONESEED, GONESEEN, GONEFAR] = LANES;
 const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
   to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
 const delaysOf = (code) => code.map((w, i) => (w === PCD.DELAYDIRECT ? code[i + 1] : null))
@@ -18,20 +18,24 @@ const delaysOf = (code) => code.map((w, i) => (w === PCD.DELAYDIRECT ? code[i + 
 const spawnsIn = (code) => code.filter((w, i) => (w === PCD_SPAWN) && (code[i + 1] === PCD.DROP))
   .length;
 
-test("the map holds the starts alone, off both lanes, each lane's spots apart and near", () => {
+test("the starts are off the lanes, each lane's spots apart, the far one's past the cull", () => {
   const things = buildSeedMap().things;
   assert.equal(things.length, 4);
   for (const s of things) {
-    assert.equal(s.angle, 90);
+    assert.deepEqual([s.angle, s.y], [90, START_Y]);
     assert.equal(laneOf(s), null);
     for (const lane of LANES)
-      for (const x of SPOT_XS) assert.ok(Math.hypot(x - s.x, lane.y - s.y) < 1024, "near");
+      for (const x of SPOT_XS) {
+        const away = Math.hypot(x - s.x, lane.y - s.y);
+        assert.ok(lane === GONEFAR ? away > CULL_DIST + 256 : away < 1024, lane.name);
+      }
   }
   for (let k = 1; k < SPOT_XS.length; k++) assert.ok(SPOT_XS[k] - SPOT_XS[k - 1] > 2 * 16);
   const ys = LANES.map((l) => l.y).sort((a, b) => a - b);
   for (let k = 1; k < ys.length; k++) assert.ok(ys[k] - ys[k - 1] >= 2 * LANE_BAND);
   assert.deepEqual(LANES.map((l) => [l.name, l.script, l.hold]), [["seed", 1, 0],
-    ["seen", 2, HOLD_TICS], ["goneseed", 3, 0], ["goneseen", 4, HOLD_TICS]]);
+    ["seen", 2, HOLD_TICS], ["goneseed", 3, 0], ["goneseen", 4, HOLD_TICS],
+    ["gonefar", 5, HOLD_TICS]]);
   for (let k = 1; k < LANES.length; k++)
     assert.ok(LANES[k].tid - LANES[k - 1].tid >= SPOT_XS.length, "the lanes' tids apart");
   assert.ok(buildSeedPk3().toString("latin1").includes("decorate.txt"));
@@ -121,7 +125,7 @@ test("the server must kill every actor in each lane, keep the imps and make no m
   assert.match(serverFaults(serverHas({ goneseed: { left: 1 } }))[0], /goneseed lane still holds/);
   assert.match(serverFaults(serverHas({}, 2))[0], /made 2 markers/);
   assert.deepEqual(deathsOf(serverHas({ goneseen: { left: 1 } })),
-    { seed: N, seen: N, goneseed: N, goneseen: N - 1 });
+    { seed: N, seen: N, goneseed: N, goneseen: N - 1, gonefar: N });
 });
 
 test("a client must show HEADS head markers a death and one tail marker a body, by lane", () => {
@@ -137,8 +141,8 @@ test("a client must show HEADS head markers a death and one tail marker a body, 
     /the seen lane shows 3 ZxSeedTail, not the 4/);
   assert.match(clientFaults(clientHas({}, 1), deaths)[0], /1 markers stand off the lanes/);
   assert.equal(countsText(deaths, [["c", clientHas({ seed: { head: 0 } })]]),
-    "the server's deaths: seed 4, seen 4, goneseed 4, goneseen 4; head/tail markers: "
-    + "c seed 0/4, seen 8/4, goneseed 8/0, goneseen 8/0");
+    "the server's deaths: seed 4, seen 4, goneseed 4, goneseen 4, gonefar 4; "
+    + "head/tail markers: c seed 0/4, seen 8/4, goneseed 8/0, goneseen 8/0, gonefar 8/0");
 });
 
 test("the config is level 3", () => {

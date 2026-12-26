@@ -385,9 +385,8 @@ bool DeathCopiesOwed(unsigned int id, unsigned int frame);
 bool HeldUnleft(unsigned int id);
 
 // [Kaori-Chani] Whether a client has acknowledged all of an entity's record as captured, or is no
-// client to wait for, and whether a view reaches one, within fua_snap_cull_dist (ended.md).
+// client to wait for (ended.md).
 bool RecordTold(unsigned int client, const SnapEntityState& cur);
-bool ViewReaches(const SnapViewpoint& view, const SnapEntityState& cur);
 
 // [Kaori-Chani] Those deaths split by whether the state they named shows a sprite or TNT1, each
 // [never sent, cut short], with both kinds by class id, NULL before the first (B.23).

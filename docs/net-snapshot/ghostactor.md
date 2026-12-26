@@ -166,7 +166,7 @@ twice (netacsqueries). At level 3 the mirror is all there is: it is in the block
 is, where a client's traces and area searches find it, and blocks only inside the collide band,
 `MF_NOCLIP` keeping a far one from blocking or being stood on (`ComputeMirrorLinked`). The wire's
 corpse bit clears its `MF_SHOOTABLE` and `MF_SOLID`, as a server's death does, so a hitscan passes
-a corpse (`ComputeMirrorLifeFlags`).
+a corpse (`ComputeMirrorLifeFlags`), and so does a record of its actor's end ([ended.md](ended.md)).
 When a ghost leaves, the server having removed its actor, the legacy copy goes with it
 (`ComputeLeaveDestroysLegacy`): kept hidden, an exploded rocket outlived the server's for good, since a
 client never explodes a server's missile itself. Inventory is the exception, since a pickup also leaves
@@ -192,7 +192,7 @@ rather than the previous frame's:
    script reads as the player.
 5. Decides solidity against the local player's pawn, before the cull: a mirror whose class is solid
    becomes a blocker inside `fua_csnap_collide_dist`, stops being one past a quarter further out,
-   and never while the wire says corpse. Solid is `MF_NOCLIP` clear. The blockmap link is apart
+   and never while the wire says corpse or that its actor ended. Solid is `MF_NOCLIP` clear. The blockmap link is apart
    from it: a standing mirror is linked as its class is, any other only while solid, and a link
    change unlinks before `MF_NOBLOCKMAP` changes and relinks after, since the flag gates the
    unlink. Health is set too, but for a player's: `HealthBase` plus the

@@ -9366,7 +9366,9 @@ void zx::netsnapshot::GhostFrame()
 			// [Doruk-Aksoy] Below level 3 the hidden legacy copy, which follows this mirror, is the one in the blockmap.
 			const bool mayCollide = ComputeMirrorMayCollide((g_hidLegacy != NULL) && g_hidLegacy[id]);
 			// A corpse, by the wire bit, is never solid.
-			const bool corpse = ((pose.misc & SNAPMISC_CORPSE) != 0);
+			// [Kaori-Chani] Nor one its server destroyed, which no longer stands there (ended.md).
+			const bool corpse = ((pose.misc & SNAPMISC_CORPSE) != 0)
+				|| RecordEnds(id <= MAXPLAYERS, pose.misc);
 			// [Kaori-Chani] Solid is MF_NOCLIP clear, the band's switch, apart from the link.
 			const bool isSolid = ((pActor->flags & MF_NOCLIP) == 0);
 			bool want = false;

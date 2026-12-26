@@ -25,9 +25,9 @@ and is at rest where it ended, a flight's spawn age held to one a client draws
 (`ComputeEndSpawnAge`). An actor a script removed, or that met a sky or a horizon line, tells
 its flight and no Death, as does one with no Death state.
 
-`snap_CaptureEnds` puts the kept ones after each sweep's actors. One goes to the clients in the map
-and within `fua_snap_cull_dist` at its first capture (`ViewReaches`), and for the rest, or one that
-joins later (`ForgetEnds`), it is out of the world, so `BuildDelta` sends them neither it nor an
+`snap_CaptureEnds` puts the kept ones after each sweep's actors. One goes to every client in the map
+at its first capture, however far, as an enter, a missile and a terminal record always do. For one
+that joins later (`ForgetEnds`) it is out of the world, so `BuildDelta` sends them neither it nor an
 event. It is resent as any record is, its ages told anew, till every such client has acknowledged it
 (`RecordTold`) and 4 captures more (`SNAP_END_LINGER`), or after 35 in all (`SNAP_END_HOLD`,
 `ComputeEndDrops`). Then its id leaves like any other, and stays taken until it has
@@ -53,6 +53,9 @@ A mirror takes an end apart from every other record (`ghost_RunEnd` in
 - **Then it is hidden** (`ComputeEndHides`), once the frame is drawn where the actor ended, till its
   leave.
 
+From its end on it is neither solid nor shootable, corpse or not: a decoration's death sets no
+corpse bit, and its mirror would otherwise stop a player there unseen while the record is held.
+
 ## Tests
 
 - `computation/ended_compute_test.cpp`: a Death run once an occupant and not in flight, and when its
@@ -61,4 +64,6 @@ A mirror takes an end apart from every other record (`ghost_RunEnd` in
 - `tools/fuactl/scenarios/unlaggedmissile.mjs`: missiles destroyed as they hit, near and far, also
   with datagrams lost.
 - `tools/fuactl/scenarios/netseeddeath.mjs`: a monster and a decoration, killed on their spawn tic
-  and after.
+  and after, and past `fua_snap_cull_dist` from every viewer.
+- `tools/fuactl/scenarios/netgonewalk.mjs`: a player walks through where a barrel stood while its
+  record is still held for a slow client.

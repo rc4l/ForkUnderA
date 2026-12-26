@@ -2182,11 +2182,6 @@ bool zx::netsnapshot::RecordTold(unsigned int client, const SnapEntityState& cur
 		&& (DiffMask(cl.believed[cur.id], cur) == 0);
 }
 
-bool zx::netsnapshot::ViewReaches(const SnapViewpoint& view, const SnapEntityState& cur)
-{
-	return view.valid && (snapcl_ViewDist(view, cur) <= (int)fua_snap_cull_dist);
-}
-
 // Stages pending events up to the share, before the priority passes, and
 // returns the bytes used.
 static unsigned int snapcl_WriteEvents(SnapClientState& cl,

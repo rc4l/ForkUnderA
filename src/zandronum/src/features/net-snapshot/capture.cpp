@@ -5735,7 +5735,7 @@ unsigned int g_endsKept = 0, g_endsUntold = 0, g_endsMost = 0;
 }} // namespace zx::netsnapshot
 
 // [Kaori-Chani] The last record of an actor destroyed before a capture showed its flight or Death,
-// its tics, and the clients it goes to, those in reach at its first capture (ended.md).
+// its tics, and the clients it goes to, those in the map at its first capture (ended.md).
 namespace {
 struct SnapEndRecord
 {
@@ -5751,13 +5751,27 @@ struct SnapEndRecord
 }
 typedef char snap_assert_end_clients[(MAXPLAYERS <= 64) ? 1 : -1];
 static TArray<SnapEndRecord> g_ends;
+// [Kaori-Chani] By id, whether a last record is kept for it, which the sweep asks of every actor.
+static bool g_endKept[SNAP_MAXID];
 
-static int snap_EndAt(unsigned int id)
+static void snap_DropEnd(unsigned int index)
 {
-	for (unsigned int k = 0; k < g_ends.Size(); ++k)
+	g_endKept[g_ends[index].state.id] = false;
+	g_ends.Delete(index);
+}
+
+static void snap_DropEnds()
+{
+	while (g_ends.Size() > 0)
+		snap_DropEnd(g_ends.Size() - 1);
+}
+
+// [Kaori-Chani] The kept record of an id whose actor is back, dropped.
+static void snap_DropEndOf(unsigned int id)
+{
+	for (unsigned int k = 0; g_endKept[id] && (k < g_ends.Size()); ++k)
 		if (g_ends[k].state.id == id)
-			return (int)k;
-	return -1;
+			snap_DropEnd(k);
 }
 
 // [Kaori-Chani] Whether a state's action makes something on each client that the server doesn't: a
@@ -5837,7 +5851,7 @@ void zx::netsnapshot::KeepEnded(AActor* pActor)
 	const unsigned int id = pActor->NetID;
 	if ((g_idsKeepable == false) || (id < IDList<AActor>::firstDynamicID()) || (id >= SNAP_MAXID)
 		|| (NETWORK_GetState() != NETSTATE_SERVER) || (g_entryNotes[id].pActor != pActor)
-		|| (pActor->player != NULL) || (snap_EndAt(id) >= 0))
+		|| (pActor->player != NULL) || g_endKept[id])
 		return;
 	const SnapEntryNote& n = g_entryNotes[id];
 	const int now = ActorTic(pActor);
@@ -5885,6 +5899,7 @@ void zx::netsnapshot::KeepEnded(AActor* pActor)
 		SummarizeFlagWords(g_flagWords[id], r.state.flagMask, r.state.flagDigest);
 	}
 	g_ends.Push(r);
+	g_endKept[id] = true;
 	++g_endsKept;
 	g_endsMost = (g_ends.Size() > g_endsMost) ? g_ends.Size() : g_endsMost;
 }
@@ -5936,11 +5951,11 @@ static bool snap_EndTold(const SnapEndRecord& r)
 	return true;
 }
 
-static QWORD snap_EndClients(const SnapEndRecord& r)
+static QWORD snap_EndClients()
 {
 	QWORD clients = 0;
 	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
-		if (snap_ClientInMap(i) && ViewReaches(snap_ClientView(i), r.state))
+		if (snap_ClientInMap(i))
 			clients |= (QWORD)1 << i;
 	return clients;
 }
@@ -5953,13 +5968,13 @@ static void snap_CaptureEnds()
 		SnapEndRecord& r = g_ends[k];
 		const WORD id = r.state.id;
 		if (r.captures == 0)
-			r.clients = snap_EndClients(r);
+			r.clients = snap_EndClients();
 		const bool bTold = snap_EndTold(r);
 		r.told = bTold ? r.told + 1 : 0;
 		if ((r.clients == 0) || ComputeEndDrops(r.captures, r.told))
 		{
 			g_endsUntold += bTold ? 0 : 1;
-			g_ends.Delete(k);
+			snap_DropEnd(k);
 			continue;
 		}
 		if ((r.captures++ == 0) && r.bReused)
@@ -5989,7 +6004,7 @@ void zx::netsnapshot::ReleaseNetID(unsigned int netID)
 		|| (netID < IDList<AActor>::firstDynamicID()) || (netID >= SNAP_MAXID))
 		return;
 	const bool bOwed = DeathCopiesOwed(netID, g_snapFrame);
-	if ((bOwed == false) && (snap_EndAt(netID) < 0))
+	if ((bOwed == false) && (g_endKept[netID] == false))
 		return;
 	g_ActorNetIDList.useID((unsigned short)netID, NULL);
 	SnapKeptId kept;
@@ -6008,7 +6023,7 @@ static void snap_ReleaseKeptIds(bool bAll)
 		const SnapKeptId kept = g_keptIds[i];
 		const bool bOurs = (g_ActorNetIDList.generation(kept.id) == kept.gen)
 			&& (g_ActorNetIDList.findPointerByID(kept.id) == NULL);
-		if (bOurs && (bAll == false) && (HeldUnleft(kept.id) || (snap_EndAt(kept.id) >= 0)))
+		if (bOurs && (bAll == false) && (HeldUnleft(kept.id) || g_endKept[kept.id]))
 		{
 			++i;
 			continue;
@@ -6065,9 +6080,7 @@ static void snap_CaptureAndMeasure()
 			if (snap_TakeOccupant(netID, g_ActorNetIDList.generation(netID)))
 				g_reusedIds.Push(netID);
 			// [Kaori-Chani] One hidden till now is back, and its last record none.
-			const int end = (g_ends.Size() > 0) ? snap_EndAt(netID) : -1;
-			if (end >= 0)
-				g_ends.Delete(end);
+			snap_DropEndOf(netID);
 
 			snap_NoteBranch(pActor);
 			snap_TakeDetour(pActor);
@@ -7475,7 +7488,7 @@ void zx::netsnapshot::MapChanged()
 	++g_snapMapStamp;
 	g_mapFrameDue = true;
 	// [Kaori-Chani] Kept ids go back before the thinkers, none kept again until the next map.
-	g_ends.Clear();
+	snap_DropEnds();
 	snap_ReleaseKeptIds(true);
 	g_idsKeepable = false;
 	// An action that threw would have left its actor here; it is not valid now.
@@ -7576,7 +7589,7 @@ void zx::netsnapshot::ResetEnd()
 	g_skyboxTableDue = gametic + 2;
 	++g_snapResetCount;
 	// [Kaori-Chani] Nor is what ended before it told of after.
-	g_ends.Clear();
+	snap_DropEnds();
 	if ((fua_snap_debug_resetsplit > 0) && MoversOn())
 	{
 		g_resetSplitDue = gametic + fua_snap_debug_resetsplit;
