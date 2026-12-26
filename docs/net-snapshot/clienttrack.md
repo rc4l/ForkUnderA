@@ -159,10 +159,26 @@ bandwidth](design.md#5-interest-management-and-bandwidth)).
 - The census structures: `SnapLocalEmitStats`, `SnapWireCensusOut`, `SnapClientHealth`,
   `SnapVisibilityCensus`.
 
+## A slot's memory
+
+A slot's tables, one entry an id or a player (`believed`, `sent` and every table
+`snapcl_EachZeroedTable` names), come to about 13 MB, so only a slot whose client is in the map
+holds them. `BuildDelta` is the one place that takes them, on the slot's first build, and sets
+`active` once they exist: `active` and holding tables are the same thing. `ResetClient` takes none.
+On a slot with tables it clears them, and on one without it resets the plain fields and leaves the
+slot inactive. `ReleaseClient`, on a disconnect, frees them with the storage of `pending`, `events`,
+`believedIds` and `maybeIds`, then resets the slot. `nextSeq` outlives all of it.
+
+Every function here can therefore meet a slot with no tables, a client connected but not yet in the
+map or a slot let go, and answers for it as for a client that holds nothing. An ack for such a slot
+does nothing. `SlotsWithTables` counts the slots holding them, for the report's `client tables`
+line, which is printed with no client on the server too.
+
 ## Public functions
 
 Lifecycle and acks:
-- `ServerInit`, `ResetClient`, `ResetAllClients`, `ForgetMovers`.
+- `ServerInit`, `ResetClient`, `ReleaseClient`, `ResetAllClients`, `ForgetMovers`,
+  `SlotsWithTables`.
 - `OnAck`: the fold and the repair, above.
 - `BuildDelta`: one client's frame, above.
 - `QueueEvent`: queues a branch event for one client; the build calls it for each entity
@@ -319,6 +335,11 @@ unit's lines and branches. `computation/inflight_compute_test.cpp` takes no fram
 not for another, a delta that looks to an older frame, the newer of an enter and a leave deciding, and a
 frame proven lost skipped: all of its lines and branches. All three run in the GoogleTest suite, under the
 100% line gate.
+
+`tools/fuactl/scenarios/netslotmemory.mjs` counts the slots holding tables on a server: none after
+connects refused for their password, one after a join, none after the leave, one after the next
+join, whose client then agrees with the server's world, as does one that comes back over its own slot
+without having left.
 
 The rest needs a server: the `[snap]` report's priority, band, reserve, ack, repair and event lines,
 `fua_snap_debug_loss` and `fua_snap_debug_ackdelay` for loss and reordering, the client's checksum,

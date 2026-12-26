@@ -2202,10 +2202,6 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	g_aClients[lClient].PacketBuffer.Clear();
 	g_aClients[lClient].UnreliablePacketBuffer.Clear();
 
-	// [Kaori-Chani] features/net-snapshot: the slot's snapshot state, which is the reference a
-	// new delta is built against.
-	zx::netsnapshot::ClientConnected( lClient );
-
 	// Who is connecting?
 	// [SB] Only print if sv_printconnectionmessages is enabled.
 	// We still see the player's IP when the "<player> has connected" message is printed once they're in the game.
@@ -2302,6 +2298,9 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 
 	// Client is now connected to the server.
 	g_aClients[lClient].State = CLS_CONNECTED;
+
+	// [Kaori-Chani] features/net-snapshot: the slot's state starts afresh, the attempt accepted.
+	zx::netsnapshot::ClientConnected( lClient );
 
 	// Reset stats, and a couple other things.
 	players[lClient].fragcount = 0;

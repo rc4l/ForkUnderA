@@ -33,10 +33,13 @@ namespace zx { namespace netsnapshot {
 
 void ServerInit();
 
-// Forget everything about a client: on connect, disconnect, map change, or
-// when the client has fallen so far behind that a fresh baseline is cheaper
-// than catching up.
+// Forget everything about a client, on connect and on a map change.
+// [Kaori-Chani] It takes no memory: a slot's first BuildDelta does.
 void ResetClient(unsigned int client);
+// [Kaori-Chani] ResetClient on a disconnect, the slot's memory given back.
+void ReleaseClient(unsigned int client);
+// [Kaori-Chani] How many slots hold that memory.
+unsigned int SlotsWithTables();
 
 // Every slot at once, for map changes.
 void ResetAllClients();

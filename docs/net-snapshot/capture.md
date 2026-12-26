@@ -122,7 +122,9 @@ The pump and the client lifecycle:
 - `ServerBetweenTics`: from `SERVER_Tick`'s wait for the next tic, about once a millisecond, sends
   the chunk datagrams `fua_snap_debug_chunkdelay` held once their time comes.
 - `ClientConnected`, `ClientDisconnected`: per-slot state; both must be wired, since a slot whose
-  state outlives its occupant is delta'd against the previous player's world.
+  state outlives its occupant is delta'd against the previous player's world. The first is called
+  once the server accepts the attempt, and the second gives the slot's memory back
+  ([clienttrack.md](clienttrack.md#a-slots-memory)).
 - `ClientAcknowledged`: an ack of a datagram sequence, folded by the per-client pass.
 - `MapChanged`: before a level loads, forgets presence on both sides, since `IDList::clear` hands
   the old map's ids to the new map's actors.

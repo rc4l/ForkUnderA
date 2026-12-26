@@ -6821,7 +6821,7 @@ void zx::netsnapshot::ClientConnected(unsigned int client)
 void zx::netsnapshot::ClientDisconnected(unsigned int client)
 {
 	ServerInit();
-	ResetClient(client);
+	ReleaseClient(client);
 	snap_CosClientReset(client);
 	if (client < MAXPLAYERS)
 	{
