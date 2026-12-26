@@ -1706,7 +1706,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		double angleDeg = 0;
 		if ( GetFloat( args, "angle", angleDeg ) || GetFloat( args, "yaw", angleDeg ))
 		{
-			mo->angle = (angle_t)( angleDeg * 4294967296.0 / 360.0 );
+			mo->angle = zx::ComputeFloatToAngle( angleDeg * 4294967296.0 / 360.0 );
 			if ( mo->player != NULL )
 			{
 				mo->player->mo->angle = mo->angle;
