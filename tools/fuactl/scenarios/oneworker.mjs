@@ -8,10 +8,10 @@ import { buildTicOverloadWad } from "./ticoverload.mjs";
 // [Doruk-Aksoy] In turn: each step's playsim, what more it takes beside all the workers, how long it runs, whether frames hitch as it starts, the switch, whether its last tics run beside one worker, and the trials it takes.
 export const STEPS = [
   { name: "a hitch with time to spare", playsimUs: 20000, seconds: 5, hitch: true, on: 1, one: false, trials: 0 },
-  { name: "over its budget unless beside one worker", playsimUs: 25000, workersUs: 8000, seconds: 10, on: 1, one: true, trials: 1 },
+  { name: "over its budget unless beside one worker", playsimUs: 25000, workersUs: 8000, seconds: 13, on: 1, one: true, trials: 1 },
   { name: "caught up with no room for the rest", playsimUs: 22000, seconds: 5, on: 1, one: true, trials: 0 },
   { name: "room for the rest", playsimUs: 12000, seconds: 5, on: 1, one: false, trials: 0 },
-  { name: "over its budget beside any workers", playsimUs: 32000, seconds: 10, on: 1, one: false, trials: 1 },
+  { name: "over its budget beside any workers", playsimUs: 32000, seconds: 13, on: 1, one: false, trials: 1 },
   { name: "over its budget with the switch off", playsimUs: 25000, workersUs: 8000, seconds: 5, on: 0, one: false, trials: 0 },
 ];
 // [Doruk-Aksoy] The hitch: render copy fills this slow for this long.

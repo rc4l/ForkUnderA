@@ -33,10 +33,11 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
   workers slow the playsim beside them, enough on a Ryzen 7 2700 to run Chillax MAP13 with Complex Doom at 30 tics a
   second where one worker held 35 (623 and 722 of 725 tics). Two windows of 35 clock tics in a row must each lose
   tics to a playsim over its budget, so neither a hitch, long frames nor a game steadily a tic behind starts it. Then
-  an 80-tic trial swaps between one worker and all of them every four tics, and one worker stays only where its tics
-  took at most 0.9 of the time, start to start; a failed trial waits 10 s before the next, doubling up to 80 s. Swapping
-  matters: a fight's own swings passed a plain before-and-after in up to 32% of 80-tic stretches of Sunder MAP11 with
-  Complex Doom where nothing had changed, and the swaps in up to 1%. The workers come back once the playsim has room
+  a 160-tic trial swaps between one worker and all of them every four tics, and one worker stays only where its tics
+  took at most 0.92 of the time, start to start; a failed trial waits 10 s before the next, doubling up to 80 s.
+  Swapping matters: a fight's own swings passed a plain before-and-after in up to 32% of 80-tic stretches of Sunder
+  MAP11 with Complex Doom where nothing had changed, and the swaps in up to 1%. So does the length: 80 tics left those
+  swings a standard deviation of 0.04 in the result, 160 leave 0.02 to 0.03. The workers come back once the playsim has room
   for their cost (`ComputeRoomForWorkers`), not when the game has caught up, and a switch back that fails soon doubles
   the next wait. The game thread's own `TicPool` keeps its workers. `handoff/one_worker` counts the tics started
   beside one worker, `fua_gamethread_report` prints them with the trials and the last one's result, and

@@ -20,11 +20,11 @@ const int kPaceWindowSlots = 35;
 const int kPaceWindows = 2;
 const int kPaceRetryWindows = 10;
 const int kPaceMaxDoublings = 3;
-// [Doruk-Aksoy] A trial's tics, swapped between one worker and all in blocks this long, since a fight's own swings alone passed kTrialGain in up to 32% of comparisons of the 40 tics before a switch with the 40 after, and in up to 1% of these (Sunder MAP11 with Complex Doom).
-const int kTrialTics = 80;
+// [Doruk-Aksoy] A trial's tics, swapped between one worker and all in blocks this long, which leave a fight's own swings a standard deviation of 0.02 to 0.03 in the result where 80 tics left 0.04 and comparing the 40 tics before a switch with the 40 after far more (Sunder MAP11 with Complex Doom).
+const int kTrialTics = 160;
 const int kTrialBlockTics = 4;
-// [Doruk-Aksoy] The most a trial's tics beside one worker may take of those beside all to keep it, between a Ryzen 7 2700's, which should take about 0.85, and a Ryzen 9 3950X's 0.91 to 0.97, too little for the frames it costs.
-const double kTrialGain = 0.9;
+// [Doruk-Aksoy] The most a trial's tics beside one worker may take of those beside all to keep it, between a Ryzen 7 2700's, which passed 0.9 at 0.89 only on a third and a fourth trial of 80 tics, and a Ryzen 9 3950X's mean of 0.94, too little for the frames it costs.
+const double kTrialGain = 0.92;
 // [Doruk-Aksoy] How far over a slot the trial's tics beside all the workers must run for it to tell anything, since a game that keeps up starts one a slot either way.
 const double kTrialBehind = 1.02;
 

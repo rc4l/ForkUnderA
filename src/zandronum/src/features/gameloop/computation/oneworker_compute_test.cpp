@@ -159,7 +159,7 @@ TEST(OneWorker, TheWorkersComeBackOnlyWithRoomForTheirCost)
 	EXPECT_FALSE(ComputeRoomForWorkers(19.3));
 	EXPECT_TRUE(ComputeRoomForWorkers(19.2));
 	Game g;
-	ASSERT_NE(-1, g.Until(true, 29.6, 3.6, 200));
+	ASSERT_NE(-1, g.Until(true, 29.6, 3.6, 300));
 	// [Doruk-Aksoy] Caught up at one worker, but too costly for the rest.
 	EXPECT_EQ(-1, g.Until(false, 29.6, 4.0, 2000));
 	const int starts = g.Until(false, 22.0, 4.0, 200);
