@@ -83,5 +83,11 @@ through fires on its tic past a jump, by fraction and by speed, and a busy frame
 (frames passed in one tic spawn at their own offsets, on a stock spawner's tic) and `subticcompat.mjs` (stock monsters and
 weapons run tic for tic like a reference build named by `FUACTL_REFERENCE_ENGINE`; skipped without one) and `subticframes.mjs`
 (one held tic drawn at five fractions shows half-tic, sped-up and quarter-tic frames each for its share, and whole-tic frames
-as before; a renderer change, so run on Vulkan, OpenGL, Direct3D 11 and Direct3D 12). Modder pages:
+as before; a renderer change, so run on Vulkan, OpenGL, Direct3D 11 and Direct3D 12). Netplay, at `fua_snap_nolegacy` 3:
+`netsubtic.mjs` (each client's mirrors, by `fua_snap_debug_jumplog`, enter a 0.75-tic chain's and a chain the server's ACS
+plays at 0.8's frames on the server's tics, run 0.25- and 0.75-tic loops' laps on the server's tics, a late joiner's too, and
+move on from a first frame under a tic, each beside a whole-tic twin; and a CLIENTSIDE set is refused on what the server sends)
+and `netsubticweapon.mjs` (the player's own client and an observer show a fractional, a server-sped and a speed-flipping
+weapon's fire frames as often as the server does). On the branch before its snapshot fields, the sped, first-frame and
+late-joined fractional lanes, the refusal and the own client's sped weapon fail. Modder pages:
 `docs/modding/decorate/Frame_timing.html` and `docs/modding/acs/Animation_speed.html`.
