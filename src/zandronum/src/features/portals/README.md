@@ -9,8 +9,9 @@ line shows or leads to, held as data instead of in spawned actors.
 - `linePortals` (`FLinePortal`): Line_SetPortal and Line_QuickPortal lines, named by `line_t::portalindex`.
   `line_t::portaltransferred` holds the sector portal a Sector_SetPortal type 5 line copied to a wall.
 
-This is groundwork. The renderer still draws only skyboxes and the two kinds of stack (thing pairs and
-Sector_SetPortal anchors), now read from the table. Linked stacks, plane and horizon portals, and line portals
+The renderer draws skyboxes and the two kinds of stack (thing pairs and Sector_SetPortal anchors), read from
+the table. A frame draws one view per distinct skybox it sees, up to `fua_dg_skyportal_views` (default 4,
+at most 8); skies past the cap show the first skybox's picture, as every sky did before. Linked stacks, plane and horizon portals, and line portals
 are kept but neither drawn nor crossed. Every line portal is capped at visual
 (`kLinePortalTypeSupported`), so later steps raise the cap as they make each type work.
 
@@ -62,5 +63,6 @@ UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world
 - `computation/portals_compute_test.cpp`.
 - `tools/fuactl/scenarios/portaltable.mjs`: each portal form in one map, judged by `world.portals`, and a save
   round trip.
+- `tools/fuactl/scenarios/skyboxmany.mjs`: two skyboxes in one view, each half judged against UZDoom.
 - The sky and stack scenarios on every renderer, and netskybox, netskyspin, netstackpoints and copykept at
   level 3.

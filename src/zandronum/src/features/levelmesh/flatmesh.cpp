@@ -1060,6 +1060,7 @@ void PrintSkyWalkNotes()
 
 // [rc4l] The record of the viewpoint the visible sky surfaces name; -1 until a walk has produced one.
 int SkyQuadViewpoint() { return ComputeSkyViewpointWinner(g_skyVotes); }
+int SkyQuadViewpoints(int *out, int max) { return ComputeSkyViewpointRanking(g_skyVotes, out, max); }
 
 const MeshVertex *SkyQuadVertices(int &count, int list)
 {
@@ -1103,13 +1104,14 @@ int SpritePieceCount()
 }
 
 // [rc4l] One quad of the wall between heights zb and zt at its two ends into a view's sky list, a list of its own because GL's skybox re-entry clears the dynamic stream with DynClear.
-static void PushSkyQuad(int list, float x1, float y1, float x2, float y2, const float *zb, const float *zt, int skyKey)
+static void PushSkyQuad(int list, float x1, float y1, float x2, float y2, const float *zb, const float *zt, int skyKey, int viewpoint)
 {
 	if (zt[0] <= zb[0] && zt[1] <= zb[1]) return;
 	MeshVertex q[6];
 	MakeWallQuad(q, x1, y1, x2, y2, zb, zt);
 	// [rc4l] Which sky it shows rides in u, which a sky surface is never textured by (ComputeSkyQuadKey).
-	for (int k = 0; k < 6; k++) { q[k].u = (float)skyKey; g_skyVerts[list].Push(q[k]); }
+	// [Doruk-Aksoy] And the skybox it names in v (-1 for none), so each sky surface samples its own skybox's picture.
+	for (int k = 0; k < 6; k++) { q[k].u = (float)skyKey; q[k].v = (float)viewpoint; g_skyVerts[list].Push(q[k]); }
 	g_skyQuadsCaptured++;
 }
 
@@ -1128,7 +1130,7 @@ void AddViewSkyQuad(int list, float x1, float y1, float x2, float y2, const floa
 {
 	if (!fua_mesh_sky || !HasSkyList(list)) return;
 	VoteSkyViewpoint(list, x1, y1, x2, y2, viewpoint);
-	PushSkyQuad(list, x1, y1, x2, y2, zb, zt, skyKey);
+	PushSkyQuad(list, x1, y1, x2, y2, zb, zt, skyKey, viewpoint);
 }
 
 void VoteSkyViewpoint(int list, float x1, float y1, float x2, float y2, int viewpoint)
@@ -1150,7 +1152,7 @@ void AddViewSkyHole(int list, float x1, float y1, float x2, float y2, const floa
 		for (int i = 0; i < kSkyHoleFloats; i++) g_skyHoles.Push(rec[i]);
 		return;
 	}
-	PushSkyQuad(list, x1, y1, x2, y2, zfloor, zceil, 0);
+	PushSkyQuad(list, x1, y1, x2, y2, zfloor, zceil, 0, -1);
 }
 
 

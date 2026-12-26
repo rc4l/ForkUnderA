@@ -20,6 +20,18 @@ bool ComputeSkyPortalLeavesOut(bool skyPortalPass, bool skyboxWalked, float reac
 // [Doruk-Aksoy] Else `viewEye`, the eye a mirror's or a camera's pass is drawn from, when not NULL.
 void ComputePassEye(bool skyPortalPass, const float *player, const float *portal, const float *viewEye, float *out);
 
+// [Doruk-Aksoy] The most skybox pictures a frame renders, each a full world draw.
+enum { kMaxSkyPortalViews = 8 };
+
+// [Doruk-Aksoy] fua_dg_skyportal_views held to 1..kMaxSkyPortalViews.
+int ComputeSkyPortalViewCap(int asked);
+
+// [Doruk-Aksoy] The picture a sky surface naming viewpoint samples: its skybox's among the count drawn, else the first, the frame's main sky, as one past the cap or a plain sky is.
+int ComputeSkyPicture(int viewpoint, const int *drawn, int count);
+
+// [Doruk-Aksoy] The quads ordered by picture, each picture's in their own order: order gets the quad indices, runFirst and runCount each picture's span of order.
+void ComputeSkyPictureRuns(const int *quadPicture, int quads, int pictures, int *order, int *runFirst, int *runCount);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_SKYPORTAL_COMPUTE_H

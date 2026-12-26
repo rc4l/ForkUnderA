@@ -70,3 +70,36 @@ TEST(SkyPortalLeavesOut, NoReachKeepsEverything)
 {
 	EXPECT_FALSE(ComputeSkyPortalLeavesOut(true, false, 0.f, -6400.f, -3264.f, -2240.f, -682.f, kCamX, kCamY));
 }
+
+TEST(SkyPortalViews, TheCapStaysBetweenOneAndTheMost)
+{
+	EXPECT_EQ(1, ComputeSkyPortalViewCap(0));
+	EXPECT_EQ(1, ComputeSkyPortalViewCap(-3));
+	EXPECT_EQ(4, ComputeSkyPortalViewCap(4));
+	EXPECT_EQ((int)kMaxSkyPortalViews, ComputeSkyPortalViewCap(99));
+}
+
+// [Doruk-Aksoy] A sky surface samples its own skybox's picture; one past the cap or a plain sky (-1) takes the frame's main one.
+TEST(SkyPortalViews, EachSkySamplesItsOwnSkyboxOrTheMainOne)
+{
+	const int drawn[3] = { 12, 4, 30 };
+	EXPECT_EQ(0, ComputeSkyPicture(12, drawn, 3));
+	EXPECT_EQ(2, ComputeSkyPicture(30, drawn, 3));
+	EXPECT_EQ(0, ComputeSkyPicture(77, drawn, 3));
+	EXPECT_EQ(0, ComputeSkyPicture(-1, drawn, 3));
+	EXPECT_EQ(0, ComputeSkyPicture(4, drawn, 0));
+}
+
+TEST(SkyPortalViews, QuadsGroupIntoOneRunPerPictureKeepingTheirOrder)
+{
+	const int picture[6] = { 1, 0, 2, 1, 0, 1 };
+	int order[6], first[3], count[3];
+	ComputeSkyPictureRuns(picture, 6, 3, order, first, count);
+	const int wantOrder[6] = { 1, 4, 0, 3, 5, 2 };
+	for (int i = 0; i < 6; i++) EXPECT_EQ(wantOrder[i], order[i]);
+	EXPECT_EQ(0, first[0]); EXPECT_EQ(2, count[0]);
+	EXPECT_EQ(2, first[1]); EXPECT_EQ(3, count[1]);
+	EXPECT_EQ(5, first[2]); EXPECT_EQ(1, count[2]);
+	ComputeSkyPictureRuns(picture, 0, 3, order, first, count);
+	EXPECT_EQ(0, count[1]);
+}
