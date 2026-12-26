@@ -24,7 +24,7 @@ UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world
 - A stack takes its alpha from the anchor line's arg 4, as UZDoom does. Before, it took the reference line's.
 - A SkyPicker leaves a stack in place, as UZDoom's does, where before it overwrote it.
 - A destroyed skybox's sectors show the default again (as before), and its slot is reused by the next skybox,
-  so map resets don't grow the table. A map reset moves every slot showing a respawned skybox to the new
+  so map resets don't grow the table. Its wall copies show the plain sky (slot 1). A map reset moves every slot showing a respawned skybox to the new
   actor, not only the default.
 - Sector_SetPortal types 3 to 6 and Eternity's translated plane, horizon, two-way, linked and line-to-line
   portals (`xlat/eternity.txt`) now make table entries. Two-way portals are drawn as plain stacks.

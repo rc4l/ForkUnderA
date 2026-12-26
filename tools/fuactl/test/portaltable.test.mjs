@@ -96,14 +96,14 @@ function swappedTables() {
   t.sector[8].skybox = { class: "SkyCamCompat", tid: 0 };
   t.planes.eeSky = { ...t.planes.eeSky, ceiling: 0 };
   t.planes.eeSky2 = { ...t.planes.eeSky2, ceiling: 8 };
-  t.lineports.eeWallCopy = { transferred: -1 };
+  t.lineports.eeWallCopy = { transferred: 1 };
   return t;
 }
 
 test("the swap judge wants the freed slot taken and no wall copy naming it", () => {
   assert.deepEqual(judgeSwap(goodTables(), swappedTables()), []);
   const wrong = (edit) => { const t = swappedTables(); edit(t); return judgeSwap(goodTables(), t).join("; "); };
-  assert.match(wrong((t) => { t.lineports.eeWallCopy.transferred = 8; }), /wall copy still names slot 8/);
+  assert.match(wrong((t) => { t.lineports.eeWallCopy.transferred = 8; }), /wall copy names slot 8, not the plain sky/);
   assert.match(wrong((t) => { t.planes.eeSky.ceiling = 8; }), /removed skybox's sector names slot 8/);
   assert.match(wrong((t) => { t.planes.eeSky2.ceiling = 9; }), /new skybox took slot 9 \(undefined\), not the freed 8/);
   assert.match(wrong((t) => { t.sector[8].skybox = null; }), /new skybox took slot 8 \(null\)/);
