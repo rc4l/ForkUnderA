@@ -6,6 +6,8 @@
 #ifndef ZX_SKYPORTAL_COMPUTE_H
 #define ZX_SKYPORTAL_COMPUTE_H
 
+#include <functional>
+
 namespace zx { namespace hwrender {
 
 // [rc4l] Does a box in the map plane lie wholly outside the square `reach` either side of the camera?
@@ -31,6 +33,12 @@ int ComputeSkyPicture(int viewpoint, const int *drawn, int count);
 
 // [Doruk-Aksoy] The quads ordered by picture, each picture's in their own order: order gets the quad indices, runFirst and runCount each picture's span of order.
 void ComputeSkyPictureRuns(const int *quadPicture, int quads, int pictures, int *order, int *runFirst, int *runCount);
+
+// [Doruk-Aksoy] A picture's view can be drawn and sampled only with its colour, its depth and, where the frame binds pictures, its binding.
+bool ComputeSkyViewComplete(bool color, bool depth, bool binding);
+
+// [Doruk-Aksoy] Up to `wanted` of `total` views that usable(i) readies, in order, into slots: one that can't be made is passed over, so the rest still draw.
+int ComputeSkyViewSlots(int total, int wanted, const std::function<bool(int)> &usable, int *slots);
 
 }} // namespace zx::hwrender
 

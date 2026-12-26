@@ -103,3 +103,24 @@ TEST(SkyPortalViews, QuadsGroupIntoOneRunPerPictureKeepingTheirOrder)
 	ComputeSkyPictureRuns(picture, 0, 3, order, first, count);
 	EXPECT_EQ(0, count[1]);
 }
+
+TEST(SkyPortalViews, AViewIsCompleteOnlyWithColourDepthAndBinding)
+{
+	EXPECT_TRUE(ComputeSkyViewComplete(true, true, true));
+	EXPECT_FALSE(ComputeSkyViewComplete(true, false, true));
+	EXPECT_FALSE(ComputeSkyViewComplete(false, true, true));
+	EXPECT_FALSE(ComputeSkyViewComplete(true, true, false));
+}
+
+TEST(SkyPortalViews, AViewThatCantBeMadeIsPassedOverAndTheRestStillDraw)
+{
+	int slots[kMaxSkyPortalViews];
+	int asked = 0;
+	const auto failsOne = [&](int i) { asked++; return i != 1; };
+	EXPECT_EQ(3, ComputeSkyViewSlots(kMaxSkyPortalViews, 3, failsOne, slots));
+	EXPECT_EQ(0, slots[0]); EXPECT_EQ(2, slots[1]); EXPECT_EQ(3, slots[2]);
+	EXPECT_EQ(4, asked);
+	EXPECT_EQ(0, ComputeSkyViewSlots(kMaxSkyPortalViews, 2, [](int) { return false; }, slots));
+	EXPECT_EQ(1, ComputeSkyViewSlots(1, 4, [](int) { return true; }, slots));
+	EXPECT_EQ(0, ComputeSkyViewSlots(4, 0, [](int) { return true; }, slots));
+}

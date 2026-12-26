@@ -50,4 +50,17 @@ void ComputeSkyPictureRuns(const int *quadPicture, int quads, int pictures, int 
 	}
 }
 
+bool ComputeSkyViewComplete(bool color, bool depth, bool binding)
+{
+	return color && depth && binding;
+}
+
+int ComputeSkyViewSlots(int total, int wanted, const std::function<bool(int)> &usable, int *slots)
+{
+	int ready = 0;
+	for (int i = 0; i < total && ready < wanted; i++)
+		if (usable(i)) slots[ready++] = i;
+	return ready;
+}
+
 }} // namespace zx::hwrender
