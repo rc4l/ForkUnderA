@@ -2,7 +2,8 @@
 
 ZDBSP can leave holes in a very detailed map's GL nodes: an area no subsector covers, bounded by
 minisegs without a partner. A floor or ceiling is drawn subsector by subsector, so the sky showed
-through there (a triangle of ZDCMP2's cavern ceiling, sector 7177; that map has five).
+through there (a triangle of ZDCMP2's cavern ceiling, sector 7177; that map has four, two of them
+slivers too thin to see).
 
 UZDoom adds a dummy subsector per hole (`MapLoader::FixHoles`,
 [gzdoom@49bfdbef9f](https://github.com/ZDoom/gzdoom/commit/49bfdbef9f0643e495c80734762822f429586df5)).
