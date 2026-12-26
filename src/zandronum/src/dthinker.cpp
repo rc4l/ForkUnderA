@@ -340,7 +340,8 @@ void DThinker::ChangeStatNum (int statnum)
 	// This thinker should already be in a list; verify that.
 	assert(NextThinker != NULL && PrevThinker != NULL);
 	// [Doruk-Aksoy] features/teleport-dests: an exit's place in the search changes with its list.
-	if (IsKindOf(RUNTIME_CLASS(AActor)))
+	// [Doruk-Aksoy] StaticType, since a base class's constructor comes here and GetClass would keep that base as the object's class for good.
+	if (StaticType()->IsDescendantOf(RUNTIME_CLASS(AActor)))
 		zx::teleportdests::NoteChanged(static_cast<AActor *>(this));
 
 	if ((unsigned)statnum > MAX_STATNUM)

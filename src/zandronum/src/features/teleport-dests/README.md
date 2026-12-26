@@ -18,6 +18,6 @@ much of its tic there. This feature keeps the level's exits in a list instead.
 | `p_teleport.cpp`, `SelectTeleDest` | asks `FirstIn` for a teleport by tag alone |
 | `p_mobj.cpp`, `AActor::StaticSpawn` | `NoteChanged` once the actor exists |
 | `p_mobj.cpp`, `AActor::Destroy` | `NoteChanged` |
-| `dthinker.cpp`, `DThinker::ChangeStatNum` | `NoteChanged` for an actor |
+| `dthinker.cpp`, `DThinker::ChangeStatNum` | `NoteChanged` for an actor, asked by `StaticType` as constructors come here |
 | `dthinker.cpp`, `DThinker::DestroyAllThinkers` | `Forget` |
 | `dthinker.cpp`, `DThinker::SerializeAll` | `Forget` after a load |
