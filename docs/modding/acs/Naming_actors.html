@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naming actors: references, indices, TIDs and net IDs · FUA modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../acs/View_fog.html">View fog in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Intercept.html">Leading a moving target in ACS</a></li><li><a href="../acs/Actor_motion.html">Actor motion in ACS</a></li><li><a href="../acs/Monster_moves.html">Monster moves in ACS</a></li><li><a href="../acs/Naming_actors.html" class="active" aria-current="page">Naming actors: references, indices, TIDs and net IDs</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Key_input.html">Key input in ACS</a></li><li><a href="../acs/User_cvars.html">User cvars read by actors</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — reverse gravity</h2><ul><li><a href="../decorate/REVERSEGRAVITY.html">REVERSEGRAVITY</a></li><li><a href="../decorate/REVERSEGRAVITYKEEPSPRITE.html">REVERSEGRAVITYKEEPSPRITE</a></li></ul></div><div class="nav-group"><h2>DECORATE — effects</h2><ul><li><a href="../decorate/FUA_EFFECT.html">FUA_EFFECT</a></li><li><a href="../decorate/A_ClientsideACSExecute.html">A_ClientsideACSExecute</a></li><li><a href="../decorate/ClientSetup.html">ClientSetup</a></li></ul></div><div class="nav-group"><h2>DECORATE — monster moves</h2><ul><li><a href="../decorate/FUA_RECORDSTATEBITS.html">FUA_RECORDSTATEBITS</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li><li><a href="../decorate/Property_constants.html">Constants in integer properties</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor data</h2><ul><li><a href="../decorate/Actor_data.html">Actor data in DECORATE</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/FUAHEADR.html">FUAHEADR</a></li><li><a href="../lumps/FUASYNC.html">FUASYNC</a></li><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="naming-actors">Naming actors: references, indices, TIDs and net IDs</h1>
+<p>A script can name an actor in several ways, and the numbers look alike. This page says what each one is, which to
+use when, and the mistakes to avoid.</p>
+<p class="callout"><span class="callout-tag">In short</span>An actor's <strong>index is not its net ID</strong>. The index is a number <em>you</em>
+give an actor so your tables and other scripts can find it. The net ID is a number <em>the engine</em> gives an actor so
+the server and its clients can talk about it. Neither is a <strong>reference</strong>, the value you pass to functions.</p>
+<h2 id="the-names">The names at a glance</h2>
+<table>
+<thead><tr><th>Name</th><th>Think of it as</th><th>Chosen by</th><th>Same on server and clients?</th></tr></thead>
+<tbody>
+<tr><td><strong>Reference</strong></td><td>a pointer to one actor, usable wherever a TID goes</td><td>the engine</td><td><strong>No</strong>, each machine has its own</td></tr>
+<tr><td><strong>Index</strong></td><td>a slot number in your own table, one actor per number</td><td>you</td><td>Yes</td></tr>
+<tr><td><strong>TID</strong></td><td>a tag that any number of actors can share</td><td>the mapper, or a script</td><td>Yes</td></tr>
+<tr><td><strong>Net ID</strong></td><td>the engine's own label for an actor it sends to clients</td><td>the engine</td><td>Yes, but it is reused once the actor is gone</td></tr>
+<tr><td><strong>Net reference</strong></td><td>a net ID that also knows when its actor is gone</td><td>the engine</td><td>Yes</td></tr>
+<tr><td><strong>Player number</strong></td><td>the player, whatever body they have now</td><td>the engine</td><td>Yes</td></tr>
+</tbody>
+</table>
+<p>One imp, seen from two machines. The numbers are made up, but the pattern isn't:</p>
+<figure>
+<svg viewBox="0 0 760 292" role="img" aria-label="The same imp on the server and on a client: its index and net ID are the same number on both, its reference is a different number on each." style="display:block;width:100%;height:auto;font-family:var(--sans)">
+<g style="fill:var(--surface);stroke:var(--border)"><rect x="1" y="1" width="280" height="290" rx="12"/><rect x="479" y="1" width="280" height="290" rx="12"/></g>
+<g style="fill:var(--text);font-weight:650;font-size:17px"><text x="24" y="38">On the server</text><text x="502" y="38">On a client</text></g>
+<g style="stroke:var(--border)"><path d="M24 56H258M502 56H736M24 134H258M502 134H736M24 212H258M502 212H736"/></g>
+<g style="fill:var(--muted);font-size:14px"><text x="24" y="84">Index, given by your script</text><text x="502" y="84">Index</text><text x="24" y="162">Net ID, given by the engine</text><text x="502" y="162">Net ID</text><text x="24" y="240">Reference</text><text x="502" y="240">Reference</text></g>
+<g style="fill:var(--text);font-family:var(--mono);font-size:20px"><text x="24" y="113">47</text><text x="502" y="113">47</text><text x="24" y="191">812</text><text x="502" y="191">812</text></g>
+<g style="fill:var(--accent);font-family:var(--mono);font-size:20px"><text x="24" y="269">-1073741861</text><text x="502" y="269">-1073743028</text></g>
+<g style="stroke:var(--muted);stroke-width:2;fill:none"><path d="M281 95H334M426 95H479M281 173H334M426 173H479"/></g>
+<path d="M281 251H322M438 251H479" style="stroke:var(--accent);stroke-width:2;stroke-dasharray:4 5;fill:none"/>
+<g style="font-size:14px;font-weight:600;text-anchor:middle"><text x="380" y="100" style="fill:var(--muted)">same</text><text x="380" y="178" style="fill:var(--muted)">same</text><text x="380" y="256" style="fill:var(--accent)">different</text></g>
+</svg>
+<figcaption>The index and the net ID are separate numbers, each the same on every machine. The reference is not.</figcaption>
+</figure>
+<h2 id="index-or-net-id">Index or net ID?</h2>
+<p>They are easy to mix up because both read the same on the server and its clients. They have nothing else in common:</p>
+<table>
+<thead><tr><th></th><th>Index</th><th>Net ID</th></tr></thead>
+<tbody>
+<tr><td>Who has one</td><td>only actors you gave one with <code>fua_SetActorIndex</code></td><td>every actor the server sends to clients</td></tr>
+<tr><td>Who picks the number</td><td>you, from 1 to 1048575</td><td>the engine, so never build a table on it</td></tr>
+<tr><td>In single player</td><td>works the same</td><td>not useful</td></tr>
+<tr><td>On a client's own effects</td><td>works, for that client</td><td>none</td></tr>
+<tr><td>Read it</td><td><code>ActorIndex( ref )</code></td><td><code>fua_RefNetID( ref )</code>, which gives the safer net reference</td></tr>
+<tr><td>Back to a reference</td><td><code>fua_ActorByIndex( n )</code></td><td><code>fua_NetIDRef( v )</code></td></tr>
+<tr><td>Use it for</td><td>your own tables, and finding an actor from another script</td><td>naming an actor in a message to another machine</td></tr>
+</tbody>
+</table>
+<h2 id="which-one">Which one do I use?</h2>
+<table>
+<thead><tr><th>You want to</th><th>Use</th></tr></thead>
+<tbody>
+<tr><td>Act on an actor you just spawned</td><td><code>FUA_NEWREF</code> as the new TID, and the reference it returns</td></tr>
+<tr><td>Set an effect up once and forget it</td><td><a href="Actor_handles.html#temporary-references"><code>FUA_TEMPREF</code></a></td></tr>
+<tr><td>Remember an actor for later</td><td>its reference, in any variable or array</td></tr>
+<tr><td>Name the actor running the script</td><td><code>ActivatorRef()</code></td></tr>
+<tr><td>Keep a table row per monster, pet or item</td><td>an index: <code>table[ActorIndex( ref ) - FIRST]</code></td></tr>
+<tr><td>Find one special actor from anywhere</td><td>a fixed index: <code>fua_ActorByIndex( IDX_BOSS )</code></td></tr>
+<tr><td>Keep a value or two on an actor</td><td><a href="Actor_data.html">actor data</a>, no index needed</td></tr>
+<tr><td>Reach many actors at once</td><td>a <a href="Actor_queries.html">query</a>, or a TID they share</td></tr>
+<tr><td>Work with things the mapper placed</td><td>the map's TIDs</td></tr>
+<tr><td>Pass an actor to a clientside script</td><td><code>fua_NamedExecuteRefs</code> with the reference</td></tr>
+<tr><td>Send an actor any other way</td><td><code>fua_RefNetID( ref )</code>, read with <code>fua_NetIDRef</code></td></tr>
+<tr><td>Remember a player</td><td>their player number, since a respawn gives them a new body</td></tr>
+</tbody>
+</table>
+<h2 id="index-ranges">Give each kind of actor its own index range</h2>
+<p>Mods used to split TIDs into ranges: monsters from one number, pets from another. The same layout works with
+indices, and large numbers in it are fine. A number such as <code>IDX_PET + 12</code> is still only an index: not a TID, not a net
+ID, not a reference.</p>
+<p>The ranges are needed because <strong>a map has one set of indices, and each number has one holder</strong>. If monsters
+and pets both started at 1, giving a pet index 5 would take it from the monster holding it.</p>
+<pre><code class="language-bcs">#library "fuaslots"
+#import "zcommon.bcs"
+
+enum {
+   MAX_MONSTERS = 100,
+   MAX_PETS = 64,
+
+   IDX_MONSTER = 1,             // 0 means no index
+   IDX_MONSTER_END = IDX_MONSTER + MAX_MONSTERS,
+   IDX_PET = IDX_MONSTER_END,   // starts where the last range ends
+   IDX_PET_END = IDX_PET + MAX_PETS,
+   IDX_BOSS = IDX_PET_END       // a range of one
+};
+
+int hits[MAX_MONSTERS];         // row = index - IDX_MONSTER
+
+// A corpse holds its index until it is removed, so a dead holder counts as a free slot.
+bool Held( int n ) {
+   int holder = fua_ActorByIndex( n );
+   return holder &amp;&amp; GetActorProperty( holder, APROP_Health ) &gt; 0;
+}
+
+script "AddMonster" ( int who ) {
+   int slot = 0;
+   while ( slot &lt; MAX_MONSTERS &amp;&amp; Held( IDX_MONSTER + slot ) )
+      ++slot;
+   if ( slot == MAX_MONSTERS )
+      terminate;
+   fua_SetActorIndex( who, IDX_MONSTER + slot );
+   hits[slot] = 0;   // clear what the slot's last holder left
+   Log( s: "slot ", d: slot );
+}
+
+script "CountHit" ( int who ) {
+   int n = ActorIndex( who );
+   if ( n &lt; IDX_MONSTER || n &gt;= IDX_MONSTER_END ) {   // 0, or another kind of actor
+      Log( s: "not a tracked monster" );
+      terminate;
+   }
+   ++hits[n - IDX_MONSTER];
+   Log( s: "slot ", d: n - IDX_MONSTER, s: " hits ", d: hits[n - IDX_MONSTER] );
+}
+</code></pre>
+<!-- example
+pukename AddMonster 31 => /slot 0/
+pukename AddMonster 32 => /slot 1/
+pukename CountHit 32 => /slot 1 hits 1/
+pukename CountHit 11 => /not a tracked monster/
+pukename Remove 31
+pukename AddMonster 33 => /slot 0/
+pukename CountHit 33 => /slot 0 hits 1/
+-->
+<ul>
+<li><strong>Check the range before using a row.</strong> <code>ActorIndex</code> gives 0 for an actor with none, and a pet's index would
+read past a monster table.</li>
+<li><strong>Clear the row when its slot changes hands.</strong> The index frees itself when an actor is removed, your table doesn't.</li>
+<li><strong>Index only what needs finding.</strong> An actor you hold a reference to needs no index.</li>
+<li><strong>Give client-only actors a range of their own.</strong> On a client, an index the server sends wins over one a clientside script gave.</li>
+</ul>
+<h2 id="zero">Zero means the activator</h2>
+<p>This is the mistake that bites most often. Where a function takes a TID or a reference, 0 is usually <strong>the actor running the
+script</strong>, not nobody. A failed spawn, an index nobody holds and an empty pointer all give 0, so using them unchecked acts on
+the activator:</p>
+<pre><code>// Wrong: if nothing holds IDX_BOSS, this hurts the player who ran the script
+Thing_Damage( fua_ActorByIndex( IDX_BOSS ), 50 );
+
+// Right
+int boss = fua_ActorByIndex( IDX_BOSS );
+if ( boss )
+   Thing_Damage( boss, 50 );
+</code></pre>
+<p>In a larger mod, let helpers return a value that names nobody. <code>FUA_REF_MAX</code> is one: it counts as a reference, and no
+actor ever has it, so every function given it does nothing.</p>
+<pre><code class="language-bcs">#library "fuanoref"
+#import "zcommon.bcs"
+
+#define NOREF FUA_REF_MAX
+
+int ByIndex( int n ) {
+   int ref = fua_ActorByIndex( n );
+   return ref ? ref : NOREF;
+}
+
+script "WhoHolds500" ( void ) {
+   // 0 is the activator, so this reads the player's own health
+   Log( s: "unchecked: health ", d: GetActorProperty( fua_ActorByIndex( 500 ), APROP_Health ) );
+   Log( s: "with NOREF: health ", d: GetActorProperty( ByIndex( 500 ), APROP_Health ) );
+}
+</code></pre>
+<!-- example
+pukename WhoHolds500 => /unchecked: health 100[\s\S]*with NOREF: health 0/
+-->
+<p>A reference whose actor has been removed is safe in the same way: it names nobody, never the activator and never a newer actor.</p>
+<h2 id="online">Naming an actor on another machine</h2>
+<p>The server and each client number their references separately. A reference sent as a plain number names nothing on the
+other machine, or the <strong>wrong actor</strong>. Single player hides this, since there is only one machine.</p>
+<table>
+<thead><tr><th>Sending through</th><th>Send</th><th>On arrival</th></tr></thead>
+<tbody>
+<tr><td><code>fua_NamedExecuteRefs</code></td><td>the reference</td><td>already the client's own reference, or 0</td></tr>
+<tr><td>Any other script call</td><td><code>fua_RefNetID( ref )</code></td><td><code>fua_NetIDRef( v )</code></td></tr>
+<tr><td>A <a href="../lumps/FUASYNC.html">FUASYNC</a> key</td><td><code>fua_RefNetID( ref )</code></td><td><code>fua_NetIDRef( v )</code>, on each read</td></tr>
+<tr><td>Anything, for an indexed actor</td><td>its index</td><td><code>fua_ActorByIndex( n )</code></td></tr>
+<tr><td>Anything, for a player</td><td>the player number</td><td>use it as it is</td></tr>
+</tbody>
+</table>
+<pre><code>// Server: bit 0 of the mask says the first argument is a reference
+fua_NamedExecuteRefs( "Sparkle", 1, monster, 35 );
+
+script "Sparkle" ( int monster, int tics ) clientside
+{
+   if ( !monster )     // this client doesn't have the actor
+      terminate;
+   // ...
+}
+</code></pre>
+<p><strong>Prefer <code>fua_NamedExecuteRefs</code>.</strong> It waits up to a second for an actor still on its way to the client. An index or a
+net reference doesn't wait, so right after a spawn it can read 0 there.</p>
+<p>The server sends each index with its actor, so <code>ActorIndex</code> works in clientside scripts too. A clientside
+script can only give an index to an actor that exists on that client alone.</p>
+<h2 id="mistakes">Common mistakes</h2>
+<table>
+<thead><tr><th>Don't</th><th>Do</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>if ( ref &gt; 0 )</code></td><td><code>if ( ref )</code></td><td>references are negative</td></tr>
+<tr><td><code>if ( x &lt; 0 )</code> for a reference</td><td><code>if ( fua_IsRef( x ) )</code></td><td>a TID can be negative too</td></tr>
+<tr><td><code>GetActorX( index )</code></td><td><code>GetActorX( fua_ActorByIndex( index ) )</code>, checked for 0</td><td>an index passed as a TID is taken for a TID</td></tr>
+<tr><td><code>table[ref]</code></td><td><code>table[ActorIndex( ref ) - FIRST]</code></td><td>a reference is a huge negative number</td></tr>
+<tr><td><code>ref &lt;&lt; 16 | flags</code></td><td>pack the index</td><td>a reference uses all 32 bits</td></tr>
+<tr><td>Treat a held index as alive</td><td>also check its health</td><td>a corpse keeps its index and its reference</td></tr>
+<tr><td>Keep a player's reference for good</td><td>take a new one on respawn</td><td>the old one stays with the old body</td></tr>
+<tr><td>Store a <code>FUA_TEMPREF</code> reference</td><td>use <code>FUA_NEWREF</code></td><td>a temporary one ends before the next tic</td></tr>
+<tr><td>Give every spawn an index</td><td>only what other scripts look up</td><td>the reference already names it</td></tr>
+</tbody>
+</table>
+<h2 id="from-tids">Moving from TID ranges</h2>
+<table>
+<thead><tr><th>With TIDs</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td><code>Thing_ChangeTID( 0, FIRST + n )</code></td><td><code>fua_SetActorIndex( 0, FIRST + n )</code></td></tr>
+<tr><td><code>ActivatorTID() - FIRST</code></td><td><code>ActorIndex( 0 ) - FIRST</code></td></tr>
+<tr><td><code>GetActorX( FIRST + n )</code></td><td><code>GetActorX( ByIndex( FIRST + n ) )</code>, with the <a href="#zero">helper above</a></td></tr>
+<tr><td><code>IsTIDUsed( FIRST + n )</code></td><td><code>fua_ActorByIndex( FIRST + n ) != 0</code></td></tr>
+<tr><td><code>SpawnForced( ..., UniqueTID() )</code></td><td><code>SpawnForced( ..., FUA_NEWREF )</code></td></tr>
+</tbody>
+</table>
+<p>The TIDs are then free for the map's own scripts, so a mod no longer clashes with maps that use the same numbers. Two
+actors can share a TID but not an index: code that tagged a group needs a query or a shared
+<a href="Actor_data.html">data</a> value instead.</p>
+<h2 id="how-long">How long each name lasts</h2>
+<table>
+<thead><tr><th>When</th><th>Reference</th><th>Index</th></tr></thead>
+<tbody>
+<tr><td>The actor dies</td><td>stays with the corpse</td><td>stays with the corpse</td></tr>
+<tr><td>The actor is removed</td><td>names nobody, for good</td><td>free to give again</td></tr>
+<tr><td>A player respawns or morphs</td><td>stays with the old body</td><td>stays with the old body, so give the new one its index</td></tr>
+<tr><td>The next map</td><td>names nobody, except a player's</td><td>gone, except a player's</td></tr>
+<tr><td>Another map of the hub</td><td>works again on return</td><td>works again on return</td></tr>
+<tr><td>A savegame</td><td>kept</td><td>kept</td></tr>
+</tbody>
+</table>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="Actor_handles.html">Actor handles in ACS</a>: every function named here, in full.</li>
+<li><a href="Actor_queries.html">Finding actors in ACS</a>, with <code>FQ_INDEX</code> to search by index range.</li>
+<li><a href="Actor_data.html">Values stored on an actor in ACS</a>.</li>
+<li><a href="../lumps/FUASYNC.html">FUASYNC</a>: actor data sent to clients.</li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Monster_moves.html"><span>Previous</span>Monster moves in ACS</a><a class="pn next" href="../acs/Actor_handles.html"><span>Next</span>Actor handles in ACS</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Naming_actors.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#the-names">The names at a glance</a></li><li class="l2"><a href="#index-or-net-id">Index or net ID?</a></li><li class="l2"><a href="#which-one">Which one do I use?</a></li><li class="l2"><a href="#index-ranges">Give each kind of actor its own index range</a></li><li class="l2"><a href="#zero">Zero means the activator</a></li><li class="l2"><a href="#online">Naming an actor on another machine</a></li><li class="l2"><a href="#mistakes">Common mistakes</a></li><li class="l2"><a href="#from-tids">Moving from TID ranges</a></li><li class="l2"><a href="#how-long">How long each name lasts</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>
