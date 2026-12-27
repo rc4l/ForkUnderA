@@ -258,7 +258,7 @@ fixed_t ComputePawnVelocity(fixed_t held, fixed_t wire);
 // [Kaori-Chani] A ghost's place on its recorded path on record tic `tic`: between the two positions
 // about it, past the newest along its velocity, or there once its flight is over, before the oldest
 // back along that one's (c44d16), and on one side of a teleport told between two. With what was
-// heard, it is at the older one up to the last tic that came whole before the newer.
+// heard, one at rest is at the older one up to the last tic that came whole before the newer.
 bool ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHeard* pHeard, int tic, fixed_t& x,
 	fixed_t& y, fixed_t& z);
 

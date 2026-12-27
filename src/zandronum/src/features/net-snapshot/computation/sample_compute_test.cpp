@@ -1046,11 +1046,11 @@ TEST(SnapshotSample, AFlightThatIsOverIsHeldWhereTheDeathWas)
 
 // [Kaori-Chani] One that stood 40 tics and then moved 128 units, as records from tics 100 and 140
 // tell it, with the frames of `lost` to 139 lost: its x on `tic`.
-static fixed_t sampletest_StoodAt(int tic, int lost, WORD misc)
+static fixed_t sampletest_StoodAt(int tic, int lost, SWORD vx)
 {
 	SnapGhostSample h[CLENT_GHOST_HISTORY];
-	h[0] = sampletest_Record(100, 1000, 0, 0, 0, 0, 0, 0, misc);
-	h[1] = sampletest_Record(140, 2143, 128, 0, 0, 0, 0, 0, misc);
+	h[0] = sampletest_Record(100, 1000, 0, 0, 0, vx, 0, 0, 0);
+	h[1] = sampletest_Record(140, 2143, 128, 0, 0, vx, 0, 0, 0);
 	SnapHeard heard;
 	const SnapDatagramMark first = { 1, true, true };
 	ComputeHeardStart(heard, first, 100);
@@ -1067,7 +1067,7 @@ static fixed_t sampletest_StoodAt(int tic, int lost, WORD misc)
 }
 
 // [Kaori-Chani] A tic that came whole with no new place for an actor says it hadn't moved, so the
-// line to its next one starts at the last such; a missile's server may have withheld it.
+// line to its next one starts at the last such; a mover's record may have waited its turn.
 TEST(SnapshotSample, OneThatStoodStillIsThereUntilATicThatMayHaveMovedIt)
 {
 	EXPECT_EQ(DequantPos(0), sampletest_StoodAt(138, 140, 0)) << "122 aside by the line alone";
@@ -1075,7 +1075,7 @@ TEST(SnapshotSample, OneThatStoodStillIsThereUntilATicThatMayHaveMovedIt)
 	EXPECT_EQ(DequantPos(128), sampletest_StoodAt(140, 140, 0));
 	EXPECT_EQ(DequantPos(0), sampletest_StoodAt(136, 137, 0)) << "the last heard";
 	EXPECT_EQ(DequantPos(32), sampletest_StoodAt(137, 137, 0)) << "over the four not told";
-	EXPECT_EQ(DequantPos(64), sampletest_StoodAt(120, 140, SNAP_MISC_BALLISTIC)) << "in flight";
+	EXPECT_EQ(DequantPos(64), sampletest_StoodAt(120, 140, 1)) << "on its way, at 3.2 a tic";
 }
 
 // [Kaori-Chani] A place between two records a teleport told of splits is the one on its side of it.

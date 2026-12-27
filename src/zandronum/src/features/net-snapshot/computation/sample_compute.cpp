@@ -469,11 +469,11 @@ static fixed_t sample_Between(fixed_t a, fixed_t b, long long f, long long span)
 	return (fixed_t)((long long)a + (((long long)b - (long long)a) * f) / span);
 }
 
-// [Kaori-Chani] The last tic from `from` to before `to` on which an actor surely hadn't moved, as
-// its whole frame told no new place; a missile's can be withheld while a client works it out.
-static int sample_StoodTo(const SnapHeard* pHeard, WORD misc, int from, int to)
+// [Kaori-Chani] The last tic from `from` to before `to` on which one at rest surely hadn't moved,
+// as its whole frame told no new place; a mover's can wait its turn, or be left to the client.
+static int sample_StoodTo(const SnapHeard* pHeard, const SnapGhostPose& was, int from, int to)
 {
-	if ((pHeard == NULL) || IsBallistic(misc))
+	if ((pHeard == NULL) || (was.vx != 0) || (was.vy != 0) || (was.vz != 0))
 		return from;
 	int tic = to - 1;
 	while ((tic > from) && (ComputeHeardWhole(*pHeard, tic) == false))
@@ -507,7 +507,7 @@ bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHea
 				z = side.z;
 				return true;
 			}
-			const int stood = sample_StoodTo(pHeard, s.state.misc, s.posTic, pNew->posTic);
+			const int stood = sample_StoodTo(pHeard, was, s.posTic, pNew->posTic);
 			const long long span = pNew->posTic - stood, f = (tic > stood) ? tic - stood : 0;
 			x = sample_Between(was.x, at.x, f, span);
 			y = sample_Between(was.y, at.y, f, span);
