@@ -1460,6 +1460,15 @@ static bool ms_ParamsSafe(const FState* pState)
 	return IsClientScriptState(pState) || (StateRunsSpecial(pState) == false);
 }
 
+// [Doruk-Aksoy] Counts the A_Jump calls of a frame this mirror refuses, but for a ClientSetup's own, which the server never runs.
+static void ms_SkipDraws(const FState* pState)
+{
+	unsigned int id = 0;
+	int tic = 0;
+	if ((pState->FuaClientSetup == 0) && MirrorDrawTic(g_msSelf, id, tic))
+		SkipJumpDraws(id, tic, pState);
+}
+
 bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 {
 	// [Kaori-Chani] Asked of every state entered, so a resync's replay keeps its place.
@@ -1471,9 +1480,13 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 	const bool bCheck = IsMirrorCheckState(pState);
 	const bool bSpawner = (bCheck == false)
 		&& (IsSpawnerState(pState) || IsJumpDrawState(pState) || bSetter);
-	if ((bSpawner == false) && (bCheck == false))
+	const bool bRuns = bSpawner || bCheck;
+	const bool bOk = bRuns && ComputeMirrorRunsAction(bSpawner, bCheck, ms_ParamsSafe(pState));
+	// [Doruk-Aksoy] One refused as run already was counted by that run.
+	if ((bOk == false) && bOnce)
+		ms_SkipDraws(pState);
+	if (bRuns == false)
 		return false;
-	const bool bOk = ComputeMirrorRunsAction(bSpawner, bCheck, ms_ParamsSafe(pState));
 	// [Kaori-Chani] A run the mirror made already for this state's server tic is refused, counted.
 	if (bOk && (bOnce == false))
 	{

@@ -454,6 +454,11 @@ Mirror spawns (the client reads these too):
   class's mirror a ring. The `A_JumpIf` actions and an inventory or weapon state's `A_Jump`
   (its owner not the actor) still roll. A frame's tests, and whether its parameters run a special,
   are found once a state.
+- `SkipJumpDraws`: a frame a mirror refuses takes the call numbers the server gave it
+  (`ComputeFrameJumpCalls`, `ComputeSkipJumpCalls`), so the next `A_Jump` of the tic draws by the
+  server's number: a plain `A_Jump`'s, a jumping or spawning block's, and each `A_Jump` a block always
+  makes (`FrameCallReader::always`). One under a condition can't be told on a mirror, and isn't
+  counted. `MirrorSpawnAction` asks it, but not for a frame refused as run already.
 - `TracerTic`: `A_Tracer`'s clock, whose one tic in four smokes and, on the server, steers. On a
   snapshot server in no demo it is the game tic the frames carry in place of `level.time`, which
   moves only which tics home, and a mirror's is the tic of the step or record set running it, from

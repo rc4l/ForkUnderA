@@ -1114,7 +1114,7 @@ static void snap_CosInit()
 }
 
 // [Doruk-Aksoy] The installed reader of frames made of several calls, none until a feature installs one.
-static FrameCallReader g_frameCalls = { NULL, NULL, NULL, NULL, NULL, NULL };
+static FrameCallReader g_frameCalls = { NULL, NULL, NULL, NULL, NULL, NULL, NULL };
 
 void zx::netsnapshot::SetFrameCallReader(const FrameCallReader& reader)
 {
@@ -4221,6 +4221,35 @@ static BYTE* g_jdCalls = NULL;
 // [Kaori-Chani] The innermost A_Jump whose parameters are being read, its draw synced or not.
 static zx::netsnapshot::JumpDrawScope* g_jdOpen = NULL;
 
+// [Kaori-Chani] The two made on the first call, no tic seen.
+static void snap_JumpCallsReady()
+{
+	if (g_jdTic != NULL)
+		return;
+	g_jdTic = new int[SNAP_MAXID];
+	g_jdCalls = new BYTE[SNAP_MAXID];
+	memset(g_jdTic, 0xFF, SNAP_MAXID * sizeof(int));
+	memset(g_jdCalls, 0, SNAP_MAXID);
+}
+
+void zx::netsnapshot::SkipJumpDraws(unsigned int id, int tic, const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL) || (id >= SNAP_MAXID)
+		|| (snap_JumpDrawOn() == false))
+		return;
+	snap_CosFindFuncs();
+	const bool bBlock = snap_FrameCalls(pState) > 0;
+	const int calls = ComputeFrameJumpCalls(
+		(bBlock == false) && (g_cosJump != NULL) && (pState->ActionFunc == g_cosJump),
+		bBlock && ((snap_JumpDrawBits(pState) & (JD_FRAME | JD_SPAWNS)) != 0),
+		(bBlock && (g_frameCalls.always != NULL) && (g_cosJump != NULL))
+			? g_frameCalls.always(pState, g_cosJump) : 0);
+	if (calls == 0)
+		return;
+	snap_JumpCallsReady();
+	ComputeSkipJumpCalls(g_jdTic[id], g_jdCalls[id], tic, calls);
+}
+
 zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor* pOwner)
 	: pOuter(g_jdOpen), id(0), tic(0), call(0), rolls(0), bOpen(false), bClosed(false),
 	bMethods((pOuter != NULL) && pOuter->bMethods)
@@ -4260,13 +4289,7 @@ void zx::netsnapshot::JumpDrawScope::Open(const AActor* pSelf, const AActor* pOw
 	}
 	else if (MirrorDrawTic(pSelf, id, tic) == false)
 		return;
-	if (g_jdTic == NULL)
-	{
-		g_jdTic = new int[SNAP_MAXID];
-		g_jdCalls = new BYTE[SNAP_MAXID];
-		memset(g_jdTic, 0xFF, SNAP_MAXID * sizeof(int));
-		memset(g_jdCalls, 0, SNAP_MAXID);
-	}
+	snap_JumpCallsReady();
 	call = ComputeJumpCall(g_jdTic[id], g_jdCalls[id], tic);
 	bOpen = true;
 }
