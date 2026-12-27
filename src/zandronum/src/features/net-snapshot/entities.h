@@ -264,6 +264,10 @@ bool GhostEndTurns(unsigned int id, unsigned int& turns);
 // (ComputeGhostPathAt, c44d16).
 bool GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z);
 
+// [Kaori-Chani] The record tic a present ghost's extrapolated path is counted from, its newest
+// position's moved on by the tics a freezer has held it since, false for none.
+bool GhostPathTic(unsigned int id, int& tic);
+
 // Class id (getActorNetworkIndex) of a present ghost, or 0 if not present.
 unsigned short GhostClassId(unsigned int id);
 

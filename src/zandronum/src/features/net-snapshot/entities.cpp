@@ -1433,10 +1433,22 @@ bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t&
 	sg.head = g_ghosts[id].head;
 	sg.count = g_ghosts[id].count;
 	sg.bFlightOver = clent_FlightOver(g_ghosts[id]);
+	sg.haveTeleport = g_ghosts[id].haveTeleport;
+	sg.teleportTic = g_ghosts[id].teleportTic;
 	// [Kaori-Chani] Past its newest position it stood still on the tics a freezer held it.
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	const int held = clent_FrozenTics(id, s.state.classId, s.posTic - 1, tic - 1);
 	return ComputeGhostPathAt(sg, tic - held, x, y, z);
+}
+
+bool zx::netsnapshot::GhostPathTic(unsigned int id, int& tic)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return false;
+	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
+	tic = s.posTic + clent_FrozenTics(id, s.state.classId, s.posTic - 1, g_newestGameTic - 1);
+	return true;
 }
 
 bool zx::netsnapshot::GhostFlightOver(unsigned int id)

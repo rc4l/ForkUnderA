@@ -651,16 +651,9 @@ struct GhostWallTrace
 	float	accelZ;
 	WORD	capMS;
 	float	stop;
-	// [Kaori-Chani] The lines' stop and the actors', the tic the actors were walked, and the one it
-	// stops at: a mirror's id, else a NetID, 0 for none.
+	// [Kaori-Chani] The lines' stop and the actors', and what the walks over the actors settled.
 	float	lineStop, thingStop;
-	int		thingTic;
-	unsigned int	stopperId;
-	bool	bStopperMirror;
-	// [Kaori-Chani] Whether it stands stopped at that actor, past which its pose has gone, and how
-	// far along the path the stop counts from (ComputeThingSince).
-	bool	bStopped;
-	float	thingSince;
+	SnapThingWalk	things;
 	// [MGOOOOOO] Whether its burrowing class meets a face ahead the server's missile stops at (SetMirrorStopsAhead).
 	bool	stopsAhead;
 	// [Kaori-Chani] Where its box first touches the floor or ceiling under it (ghost_PlaneStop).
@@ -5134,17 +5127,49 @@ static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const 
 	return ComputeThingStops(h);
 }
 
-// [Kaori-Chani] A projectile mirror's path against an actor its trace returns: `best` moves to
-// where the path, from `since` on, enters one the server's missile would stop at; true where the
-// path meets it.
-static bool ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, unsigned int selfId,
-	const AActor * th, const SnapGhostPose & pose, double since, double & best)
+// [Kaori-Chani] A projectile mirror's walk over the actors in its way: its path and the tic it is
+// counted from, the steps it looks at, and the nearest stop, its step 0 for none.
+struct GhostThingWalk
+{
+	SnapWallPath	path;
+	unsigned int	selfId;
+	int				baseTic;
+	int				first, last;
+	double			best;
+	int				hitStep;
+};
+
+// [Kaori-Chani] How far from where it is drawn an actor's place on a tic of the walk may be, in
+// units, past which only this client's own player is, who is predicted ahead.
+#define GHOST_THING_DRIFT	64.0
+
+// [Kaori-Chani] The ghost an actor's place on a tic is read from: its mirror's, a player's, or its
+// NetID's, none of them present for one the records never told of.
+static unsigned int ghost_ThingGhost(const AActor * th)
+{
+	const unsigned int * const pId = g_mirrorIdOf.CheckKey(th);
+	if (pId != NULL)
+		return *pId;
+	if ((th->player != NULL) && (th->player->mo == th))
+		return (unsigned int)(th->player - players) + 1;
+	return (unsigned int)th->NetID;
+}
+
+// [Kaori-Chani] A walk against one actor, each tic's stretch of the path against its place then:
+// `best` moves to where it enters one the server's missile would stop at; true where it meets it.
+static bool ghost_ThingStop(GhostThingWalk & walk, const AActor * pMirror, const AActor * th,
+	const SnapGhostPose & pose, bool bAnywhere)
 {
 	if (th == NULL)
 		return false;
 	const double F = 65536.0;
+	const double speed = walk.path.speed;
 	// [Kaori-Chani] A widened attack box needs a sight check the client can't make, so the body's.
 	const fixed_t hitRadius = th->AttackHitboxEnlarged() ? th->radius : th->GetAttackRadius();
+	if ((bAnywhere == false) && (ComputeThingNear(walk.path, (double)th->x / F, (double)th->y / F,
+		(double)hitRadius / F, speed * (walk.first - 1), speed * walk.last, GHOST_THING_DRIFT)
+		== false))
+		return false;
 	const long long pass = th->projectilepassheight.Raw();
 	const long long attack = (pass > 0) ? th->GetAttackHeight().Raw() : 0;
 	// [Kaori-Chani] The lower of compat_missileclip's two heights, unsure being no stop.
@@ -5155,15 +5180,35 @@ static bool ghost_ThingStop(const SnapWallPath & path, const AActor * pMirror, u
 	const fixed_t clip = fixed_t::FromRaw((clipOn < clipOff) ? clipOn : clipOff);
 	// [MGOOOOOO] features/reverse-gravity: counted from its feet, a reversed player's top.
 	const fixed_t clipZ = zx::reversegravity::HitZ(th, clip);
-	SnapWallContact c;
-	// [Kaori-Chani] The shape before the flags, which cost far more and pass or fail it alike.
-	if (ComputeThingContact(path, (double)th->x / F, (double)th->y / F, (double)hitRadius / F,
-		th->GetAttackSides(), (double)clipZ - (double)pMirror->height, (double)clipZ + (double)clip, best,
-		(double)pose.oz, (double)pose.vz, pose.exAccelZ, c, since) == false)
-		return false;
-	if (ghost_ThingStops(pMirror, selfId, th))
-		best = c.s;
-	return true;
+	const unsigned int ghostId = ghost_ThingGhost(th);
+	for (int k = walk.first; k <= walk.last; ++k)
+	{
+		// [Kaori-Chani] A hit comes in its own tic's frame, so one here without it told of a miss.
+		if ((walk.baseTic + k <= NewestGameTic()) && HeardGameTic(walk.baseTic + k))
+			continue;
+		fixed_t at[3] = { th->x, th->y, th->z };
+		// [Kaori-Chani] One no record tells of stands where it is, so its whole way is one stretch.
+		const bool bTold = GhostPathAt(ghostId, walk.baseTic + k, at[0], at[1], at[2]);
+		const double from = speed * (k - 1), to = speed * (bTold ? k : walk.last);
+		const double z = (double)clipZ + ((double)at[2] - (double)th->z);
+		SnapWallContact c;
+		// [Kaori-Chani] The shape before the flags, which cost far more and pass or fail it alike.
+		if (ComputeThingContact(walk.path, (double)at[0] / F, (double)at[1] / F,
+			(double)hitRadius / F, th->GetAttackSides(), z - (double)pMirror->height,
+			z + (double)clip, walk.best, (double)pose.oz, (double)pose.vz, pose.exAccelZ, c, from,
+			to))
+		{
+			if (ghost_ThingStops(pMirror, walk.selfId, th))
+			{
+				walk.best = c.s;
+				walk.hitStep = bTold ? k : ComputeStepOf(c.s, speed);
+			}
+			return true;
+		}
+		if (bTold == false)
+			break;
+	}
+	return false;
 }
 
 // [Kaori-Chani] What the walks below share: the mirror's path, its body, and whether it is a
@@ -5200,21 +5245,14 @@ static bool ghost_TracePath(const AActor * pActor, const SnapGhostPose & pose, S
 
 // [Kaori-Chani] The blockmap box a path's own box sweeps over a block's length from `from`, which
 // the server's missile finds its lines and actors by, rather than its centre's line.
-static FBoundingBox ghost_SweptBox(const SnapWallPath & path, double from)
+static FBoundingBox ghost_SweptBox(const SnapWallPath & path, double from,
+	double most = (double)MAPBLOCKUNITS)
 {
 	const double F = 65536.0;
 	double left = 0.0, bottom = 0.0, right = 0.0, top = 0.0;
-	ComputeSweptBox(path, from, from + (double)MAPBLOCKUNITS, left, bottom, right, top);
+	ComputeSweptBox(path, from, from + most, left, bottom, right, top);
 	return FBoundingBox((fixed_t)(left * F), (fixed_t)(bottom * F), (fixed_t)(right * F),
 		(fixed_t)(top * F));
-}
-
-// [Kaori-Chani] The id an actor is found by again: a mirror's own, else its NetID, 0 for neither.
-static void ghost_StopperId(const AActor * th, unsigned int & id, bool & bMirror)
-{
-	const unsigned int * const pId = g_mirrorIdOf.CheckKey(th);
-	bMirror = (pId != NULL);
-	id = bMirror ? *pId : (unsigned int)th->NetID;
 }
 
 // How far an extrapolated ghost goes before its box touches a wall, negative
@@ -5466,59 +5504,55 @@ static fixed_t ghost_ClampPlane(const sector_t * pSec, const GhostWallTrace * pT
 		pTraced->planeSpeed, sqrt(ex * ex + ey * ey), ceiling, centre.Raw()));
 }
 
-// [Kaori-Chani] How far a projectile mirror goes before it stops at an actor in its box, swept
-// from `since` on, so one its box grazes counts, negative for none; names the actor it stops at.
-static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose, double since,
-	unsigned int & stopId, bool & bStopMirror)
+// [Kaori-Chani] ComputeThingHold at this client's ping, as the server tells it.
+static int ghost_ThingHold()
 {
-	stopId = 0;
-	bStopMirror = false;
-	SnapWallPath path;
+	return ComputeThingHold((unsigned int)players[consoleplayer].ulPing);
+}
+
+// [Kaori-Chani] How far a projectile mirror goes before it stops at an actor, over the steps its
+// walks haven't settled, `along` of its path drawn at the tic's end; negative for none.
+static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose, double along,
+	SnapThingWalk & things)
+{
+	GhostThingWalk walk;
 	SnapBodyFlags body;
 	bool bProjectile = false, bLines = false;
-	if ((ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) == false)
-		|| (bProjectile == false))
-		return -1.0f;
 	const unsigned int * const pSelfId = g_mirrorIdOf.CheckKey(pActor);
-	const unsigned int selfId = (pSelfId != NULL) ? *pSelfId : 0;
+	walk.selfId = (pSelfId != NULL) ? *pSelfId : 0;
+	if ((ghost_TracePath(pActor, pose, walk.path, body, bProjectile, bLines) == false)
+		|| (bProjectile == false) || (GhostPathTic(walk.selfId, walk.baseTic) == false))
+		return -1.0f;
+	const int newest = NewestGameTic();
+	const double speed = walk.path.speed;
+	walk.best = -1.0;
+	walk.hitStep = 0;
+	walk.last = ComputeThingSteps(things, walk.baseTic, newest, ghost_ThingHold(), along, speed,
+		walk.first);
 	++g_wallTraces;
-	double best = -1.0;
-	// [Kaori-Chani] A block's length at a time, as the lines are walked.
-	for (double from = since; from < path.traceLen; from += (double)MAPBLOCKUNITS)
+	// [Kaori-Chani] This client's own player is drawn ahead of the server, so is met by the records
+	// alone, wherever drawn.
+	const AActor * const pOwn = players[consoleplayer].mo;
+	if ((walk.first <= walk.last) && (pOwn != NULL))
+		g_thingsMet += ghost_ThingStop(walk, pActor, pOwn, pose, true) ? 1u : 0u;
+	// [Kaori-Chani] A block's length at a time, as the lines are walked, an actor's drift wider.
+	SnapWallPath wide = walk.path;
+	wide.r += GHOST_THING_DRIFT;
+	const double end = speed * walk.last;
+	for (double from = speed * (walk.first - 1); (from < end) && (from < walk.path.traceLen);
+		from += (double)MAPBLOCKUNITS)
 	{
-		FBlockThingsIterator it(ghost_SweptBox(path, from));
+		FBlockThingsIterator it(ghost_SweptBox(wide, from, MIN(end - from, (double)MAPBLOCKUNITS)));
 		AActor * th;
 		while ((th = it.Next()) != NULL)
 		{
-			const double was = best;
 			++g_thingsSeen;
-			if (ghost_ThingStop(path, pActor, selfId, th, pose, since, best))
+			if ((th != pOwn) && ghost_ThingStop(walk, pActor, th, pose, false))
 				++g_thingsMet;
-			if (best != was)
-				ghost_StopperId(th, stopId, bStopMirror);
 		}
 	}
-	return (float)best;
-}
-
-// [Kaori-Chani] Where a projectile mirror's path meets the actor it stopped at, as that actor
-// stands now, negative if it no longer does or is gone.
-static float ghost_StopperAgain(const AActor * pActor, const SnapGhostPose & pose, double since,
-	unsigned int stopId, bool bStopMirror)
-{
-	const AActor * const th = bStopMirror
-		? (((g_mirror != NULL) && (stopId < SNAP_MAXID)) ? (AActor*)g_mirror[stopId] : NULL)
-		: g_ActorNetIDList.findPointerByID((unsigned short)stopId);
-	SnapWallPath path;
-	SnapBodyFlags body;
-	bool bProjectile = false, bLines = false;
-	if ((th == NULL) || (ghost_TracePath(pActor, pose, path, body, bProjectile, bLines) == false)
-		|| (bProjectile == false))
-		return -1.0f;
-	const unsigned int * const pSelfId = g_mirrorIdOf.CheckKey(pActor);
-	double best = -1.0;
-	ghost_ThingStop(path, pActor, (pSelfId != NULL) ? *pSelfId : 0, th, pose, since, best);
-	return (float)best;
+	ComputeThingWalked(things, walk.baseTic, newest, gametic, along, speed, walk.hitStep);
+	return (float)walk.best;
 }
 
 // [Kaori-Chani] Whether ghost_ThingScan can find an actor for this pose at all: a path, and a
@@ -9515,8 +9549,7 @@ void zx::netsnapshot::GhostFrame()
 		segs.Mark(kSegTier);
 
 		// [Kaori-Chani] The wall clamp on an extrapolated ghost's pose: its lines and planes swept
-		// once a record, its actors once a tic from where the last ended, and the actor it stops at
-		// met again each frame.
+		// once a record, and its actors once a tic, each met where it stood on that tic.
 		// [MGOOOOOO] With it, once a record, whether a burrowing class's flight meets a face the server's stops at, which the plane clamps below read too.
 		bool bStopsAhead = false;
 		// [Kaori-Chani] Its trace when this frame has one, whose step planes the plane clamps read.
@@ -9619,34 +9652,12 @@ void zx::netsnapshot::GhostFrame()
 			const fixed_t stopFrom[3] = { pose.ox, pose.oy, pose.oz };
 			const fixed_t stopVel[3] = { pose.vx, pose.vy, pose.vz };
 			const double along = ComputePathAlong(stopFrom, stopAt);
-			const SnapStopperWalk walk = ComputeStopperWalk(bRecord, wt.thingTic != gametic,
-				wt.stopperId != 0, wt.bStopped);
-			// [Kaori-Chani] A new record's path is met from its start by the one it stands at.
-			if (bOwn)
-				wt.thingSince = 0.0f;
-			if (walk == SNAPSTOP_MEET)
-				wt.thingStop = ghost_StopperAgain(pActor, pose, (double)wt.thingSince, wt.stopperId,
-					wt.bStopperMirror);
-			if ((walk == SNAPSTOP_WALK) || ((walk == SNAPSTOP_MEET) && (wt.thingStop < 0.0f)))
-			{
-				// [Kaori-Chani] A new stop counts from the last tic's end, as the server's missile
-				// has passed what now stands behind that, and one with no id from where it did.
-				if ((wt.bStopped == false) || (wt.stopperId != 0))
-					wt.thingSince = (float)ComputeThingSince(along, pathSpeed,
-						gametic - wt.thingTic);
-				// [Kaori-Chani] One that can't stop at an actor finds none without tracing for it.
-				if (wt.bThingWalk)
-					wt.thingStop = ghost_ThingScan(pActor, pose, (double)wt.thingSince,
-						wt.stopperId, wt.bStopperMirror);
-				else
-				{
-					wt.thingStop = -1.0f;
-					wt.stopperId = 0;
-					wt.bStopperMirror = false;
-				}
-			}
-			wt.thingTic = gametic;
-			wt.bStopped = (wt.thingStop >= 0.0f) && (along > (double)wt.thingStop);
+			// [Kaori-Chani] One that can't stop at an actor finds none without looking for it.
+			if (wt.bThingWalk == false)
+				wt.thingStop = -1.0f;
+			else if (ComputeThingWalks(wt.things, bOwn, gametic, NewestGameTic(),
+				HeardGameTic(wt.things.hitTic), ghost_ThingHold()))
+				wt.thingStop = ghost_ThingScan(pActor, pose, along, wt.things);
 			segs.Mark(kSegWallThings);
 			wt.stop = ComputeNearerStop(ComputeNearerStop(wt.lineStop, wt.thingStop), wt.planeStop);
 			if (ComputeStopClamp(wt.stop, stopFrom, stopVel, pose.exAccelZ, stopAt))
@@ -12282,7 +12293,8 @@ static bool ghost_PoseAt(const GhostPoseEntry & e, unsigned int renderMS, fixed_
 		&& (pWt->oz == p.oz) && (pWt->vx == p.vx) && (pWt->vy == p.vy) && (pWt->vz == p.vz);
 	if (p.extrapolated && (p.exCapMS > 0) && bTraced)
 	{
-		// [Kaori-Chani] The trace looked as far as its cap, which its actors' scan reached.
+		// [Kaori-Chani] The trace looked as far as its cap, and its actors' walk a tic past the
+		// tic's end.
 		SnapWallPath path;
 		const bool bReach = ComputeWallPath(pWt->vx, pWt->vy, pWt->capMS, pWt->radius, pWt->ox,
 			pWt->oy, path);

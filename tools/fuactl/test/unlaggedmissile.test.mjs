@@ -203,7 +203,6 @@ test("a viewer's missile starts at its muzzle and comes to the server's path", (
   assert.deepEqual(drawnFaults([ended], [mirror(ended, () => 2)]).faults, [], "past its end");
   const held = mirror(s, (k) => Math.max(0, k - 7));
   assert.equal(drawnFaults([s], [held]).faults.length, 1, "held at an actor it had passed");
-  assert.deepEqual(drawnFaults([s], [held], 11 * 180).faults, [], "at the client's own player");
 });
 
 test("a trail covers the way from the muzzle to the hit", () => {

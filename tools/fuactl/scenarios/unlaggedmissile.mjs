@@ -287,9 +287,9 @@ export function pathOf(shot) {
 }
 
 // [Kaori-Chani] One viewer's mirrors against the server's shots: each drawn, first from its muzzle,
-// and on the server's path from SLIDE_TICS on till two tics short of its end or, on the target's
-// own client, of the target `at`: it draws them ahead of the server, where a missile meets them.
-export function drawnFaults(shots, drawn, at = Infinity) {
+// and on the server's path from SLIDE_TICS on till two tics short of its end, one that missed on
+// past the target, on the target's own client too, which draws its player ahead of the server.
+export function drawnFaults(shots, drawn) {
   let missing = 0, partway = 0, worst = 0, off = 0, most = 0, alive = 0;
   for (const s of shots) {
     const d = mirrorOf(s, drawn);
@@ -299,7 +299,7 @@ export function drawnFaults(shots, drawn, at = Infinity) {
     if (Math.abs(from) * v > v + PATH_SLACK) partway++;
     worst = Math.max(worst, Math.abs(from));
     const astray = !path ? [] : d.places.slice(SLIDE_TICS)
-      .filter((p) => path(p[0]) <= Math.min(s.end ? s.end[1] : Infinity, at) - (2 * v))
+      .filter((p) => path(p[0]) <= (s.end ? s.end[1] : Infinity) - (2 * v))
       .map((p) => Math.abs(p[1] - path(p[0])));
     most = Math.max(most, ...astray.map((a) => a / v));
     if (astray.some((a) => a > (PATH_TICS * v) + PATH_SLACK)) off++;
@@ -490,8 +490,7 @@ async function judgeStrafe(set, shooter, target, config) {
     faults.push(...told.faults);
     figures.push(told.figures);
     for (const m of set.clients) {
-      const drawn = drawnFaults(shots, (await read(m.c, "drawn")).drawn,
-        (m === target) ? SHOOTER_X + FAR : Infinity);
+      const drawn = drawnFaults(shots, (await read(m.c, "drawn")).drawn);
       faults.push(...drawn.faults.map((f) => `${who(m)}: ${f}`));
       figures.push(`${who(m)} ${drawn.figures}`);
     }

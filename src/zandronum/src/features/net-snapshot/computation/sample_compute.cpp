@@ -479,6 +479,14 @@ bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixe
 		ComputePoseFromState(s.state, was);
 		if (tic >= s.posTic)
 		{
+			if (ComputeTeleportSplits(g.haveTeleport, g.teleportTic, s.posTic, pNew->posTic))
+			{
+				const SnapGhostPose& side = (tic < g.teleportTic) ? was : at;
+				x = side.x;
+				y = side.y;
+				z = side.z;
+				return true;
+			}
 			const long long span = pNew->posTic - s.posTic, f = tic - s.posTic;
 			x = sample_Between(was.x, at.x, f, span);
 			y = sample_Between(was.y, at.y, f, span);

@@ -238,8 +238,8 @@ rather than the previous frame's:
    `SetMirrorStopsAhead`, says the flight meets a face the server's stops at (refused, too thick, its
    burrows spent, the count read from the hidden copy through `ActorBehindMirror`;
    `ComputeMirrorBurrows`). A projectile's stops too where its path first stands in an actor the
-   server's missile would stop at (`ghost_ThingStop`), the nearest in its swept box, walked once a
-   tic and met again each frame, and where its box first touches the floor or ceiling its box finds
+   server's missile would stop at (`ghost_ThingStop`), each tic's stretch of the path met with
+   where the records have the actor on that tic, and where its box first touches the floor or ceiling its box finds
    at a tic's end, as `P_FindFloorCeiling` finds them, step-ups and 3D floors included
    (`ghost_PlaneStop`, once a record), as #628 ends the server's. A record that only carries on
    along the path, its velocity, straight arc, flags, wire missile bits and size unchanged and its
@@ -271,9 +271,10 @@ rather than the previous frame's:
    radius), and whether that line's flags or opening stop a body with the mirror's flags and the
    mirror's size (`ComputeLineFlagsBlock`, `ComputeOpeningBlocks`); `ghost_WallStop` walks the lines
    once a record and `ghost_LineBlocks` reads their flags, the opening and the railing hack. For a
-   projectile `ghost_ThingScan` walks the box's actors once a tic, from where it was as the last
-   ended (`ComputePathAlong`, `ComputeThingSince`), and `ghost_StopperAgain` meets the one it
-   stopped at again each frame, a new tic's too while it stands there: `ghost_ThingStop` reads their hit shapes into
+   projectile `ghost_ThingScan` walks the box's actors over the tic steps of the path no earlier walk
+   settled (`ComputeThingWalks`, `ComputeThingSteps`), each step against the actor's place on its
+   tic (`GhostPathTic`, `GhostPathAt`), but for a tic whose frame came with no hit
+   (`HeardGameTic`): `ghost_ThingStop` reads their hit shapes into
    `ComputeThingContact` and, only for one the path meets nearer than the best so far,
    `ghost_ThingStops` their flags and its own into `ComputeThingStops`, with its shooter's allies
    (`ghost_Allies`, `ComputeAlliesPass`), sticky's one body (`SetOneBody`) and an override
@@ -869,7 +870,7 @@ part's time 16 times over:
   (the tier and the far skip), `ghost/seg_place_wall` (the wall clamp, itself the sum of
   `ghost/seg_place_wall_keep`, the flag words, their summary and the record's comparison,
   `ghost/seg_place_wall_sweep`, a full sweep or a reuse, `ghost/seg_place_wall_things`, the
-  actors' walk or the stopper met again, and `ghost/seg_place_wall_clamp`, the stop's arithmetic,
+  actors' walk, and `ghost/seg_place_wall_clamp`, the stop's arithmetic,
   all an unextrapolated mirror pays), `ghost/seg_place_smooth` (smoothing),
   `ghost/seg_place_planes` (the plane clamps), `ghost/seg_place_slide` (the slide, the anchored
   start and a higher feature's pose) and `ghost/seg_place_relink`;
@@ -1462,11 +1463,15 @@ The wall clamp (`computation/wall_compute.h`):
   `ComputeStopClamp`: a place past its stop held there on its path, z on the arc at the stop's
   time, for a visit and the frame's pose alike.
   `ComputePlaneStop`: where a tic's step first carries the box onto a plane, by plane-impact's
-  `ComputeContactBack` on its gap to the plane at the step's ends. `ComputeStopperWalk`
-  (`SnapStopperWalk`): whether a frame walks the actors, on a new record or tic, or meets the one it
-  stops at again, as it does throughout while it stands stopped at one.
-- `ComputePathAlong`: how far along a path a place lies. `ComputeThingSince`: how far a projectile
-  was as the last tic it was drawn in ended, the least a new stop at an actor counts from.
+  `ComputeContactBack` on its gap to the plane at the step's ends. `ComputeThingWalks`
+  (`SnapThingWalk`): whether a frame walks the actors, on a new record or tic, or as more tics are
+  told for a stop on one that wasn't; one on a tic whose frame was lost holds for
+  `ComputeThingHold`: the reorder window, the round trip and `SNAP_THINGSTOP_SLACK`.
+  `ComputeStepOf`: the tic step a place along a path is in. `ComputeThingSteps`: the steps a walk
+  looks at, from the first not settled to one past the tic's end. `ComputeThingWalked`: what a walk
+  settles, the steps on told tics short of its stop. `ComputeThingNear`: whether an actor, from where
+  it is drawn, may meet those steps on any of their tics.
+- `ComputePathAlong`: how far along a path a place lies.
 - `ComputeSweepCapMS`: the cap a full sweep looks to, the reuse's lead past the pose's.
   `ComputeCorridorTouches`: whether a path's box, widened, touches a line along it.
   `ComputeCorridorClean`: whether that left nothing near but the solid stop, so the stops may be
@@ -1489,7 +1494,7 @@ The wall clamp (`computation/wall_compute.h`):
   at a height within the actor's reach (`ComputeBandEntry`: the first time the arc's height lies in
   a band), or nothing nearer than what is already found. A path that starts inside passes, as the
   server's projectile would have stopped there already, and so does one that has left it by `since`;
-  one inside it there stops there.
+  one inside it there stops there, and one that meets it only past `until` passes.
 
 The box planes (`computation/boxplane_compute.h`):
 

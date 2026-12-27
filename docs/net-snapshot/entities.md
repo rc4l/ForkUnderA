@@ -310,6 +310,7 @@ Ghost lookups:
   (`GhostEndTurns`, [ended.md](ended.md)).
 - `GhostFlightOver`: whether a death's event ended a present ghost's flight before a record did,
   which the mirror's trail asks, as its flag words are still a missile's.
+- `GhostPathTic`: the record tic that ghost's extrapolated path is counted from.
 - `GhostPathAt`: a present ghost's place on its recorded path on a record tic, where a mirror's
   step runs its actions ([ghostactor.md](ghostactor.md), c44d16).
 - `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,
@@ -429,7 +430,8 @@ The sampler (`computation/sample_compute.h`):
   falls, the curve through them, and whether flight can join them. `ComputeHermite` also draws the
   replay's ballistic reference ([csnap_replay.md](csnap_replay.md)).
 - `ComputeTicBucket`: the tic-gap buckets the interval and jump censuses share.
-- `ComputeGhostPathAt`: a ghost's place on a record tic, between the two positions about it, past
+- `ComputeGhostPathAt`: a ghost's place on a record tic, between the two positions about it (on its
+  own side of a teleport told of between them), past
   the newest along its velocity, or there once its flight is over, and before the oldest back along
   that one's.
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It

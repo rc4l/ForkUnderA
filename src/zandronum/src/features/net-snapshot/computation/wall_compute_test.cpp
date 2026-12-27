@@ -753,37 +753,95 @@ TEST(SnapshotWall, AMissileIsBurrowingByItsRunOrAMirrorsWireBit)
 	EXPECT_FALSE(ComputeMayBurrow(true, false, true, false));
 }
 
-// [Kaori-Chani] A new record or tic walks the actors, and between them the stopper is met again,
-// or held where it has no id.
-TEST(SnapshotWall, AFrameWalksOnARecordOrTicAndElseMeetsTheStopper)
+// [Kaori-Chani] A new record or tic walks the actors, a stop on a tic not told yet is walked again
+// as more are, and one on a tic whose frame was lost holds until its hit's record would have come.
+TEST(SnapshotWall, AFrameWalksTheActorsUntilItsStopIsOnATicLost)
 {
-	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(true, false, true, false));
-	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(false, true, false, false));
-	EXPECT_EQ(SNAPSTOP_MEET, ComputeStopperWalk(false, false, true, false));
-	EXPECT_EQ(SNAPSTOP_HOLD, ComputeStopperWalk(false, false, false, false));
+	SnapThingWalk w = { 100, 104, 102, 500, false };
+	EXPECT_TRUE(ComputeThingWalks(w, true, 500, 102, false, 8)) << "a record";
+	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 102, false, 8)) << "a tic";
+	EXPECT_FALSE(ComputeThingWalks(w, false, 500, 103, false, 8)) << "nothing it would stop at";
+	w.bHit = true;
+	EXPECT_FALSE(ComputeThingWalks(w, false, 500, 102, false, 8));
+	EXPECT_TRUE(ComputeThingWalks(w, false, 500, 103, false, 8)) << "its place then may be told";
+	w.newestTic = 104;
+	EXPECT_FALSE(ComputeThingWalks(w, false, 501, 111, false, 8)) << "it may have stopped there";
+	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 105, true, 8)) << "it came late, with no hit";
+	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 112, false, 8)) << "and no record says so by now";
+	EXPECT_TRUE(ComputeThingWalks(w, true, 501, 105, false, 8));
 }
 
-// [Kaori-Chani] One that stands stopped at an actor meets it again on a new tic or record too, and
-// walks for it only where that one has no id to be met by.
-TEST(SnapshotWall, AStoppedOneMeetsItsStopperOnANewTic)
+// [Kaori-Chani] The reorder window, three tics and the round trip rounded up, a second's at most.
+TEST(SnapshotWall, AStopOnALostTicHoldsForItsResend)
 {
-	EXPECT_EQ(SNAPSTOP_MEET, ComputeStopperWalk(false, true, true, true));
-	EXPECT_EQ(SNAPSTOP_MEET, ComputeStopperWalk(true, false, true, true));
-	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(false, true, false, true));
+	EXPECT_EQ(SNAP_REORDER_WINDOW + SNAP_THINGSTOP_SLACK, ComputeThingHold(0));
+	EXPECT_EQ(SNAP_REORDER_WINDOW + SNAP_THINGSTOP_SLACK + 4, ComputeThingHold(100));
+	EXPECT_EQ(SNAP_REORDER_WINDOW + SNAP_THINGSTOP_SLACK + 35, ComputeThingHold(5000));
 }
 
-// [Kaori-Chani] A new stop counts from where the last tic ended, 7 units a tic: the 16-radius actor
-// at x = 60, entered at 34 and left at 86, is behind from there on, and stops one it stepped onto.
+// [Kaori-Chani] A path counted from tic 100 at 20 units a tic, drawn 70 along: the steps up to the
+// one after the fourth are looked at, but for those settled or too long told.
+TEST(SnapshotWall, AWalkLooksAtTheStepsNotSettled)
+{
+	EXPECT_EQ(0, ComputeStepOf(0.0, 20.0));
+	EXPECT_EQ(1, ComputeStepOf(20.0, 20.0));
+	EXPECT_EQ(4, ComputeStepOf(70.0, 20.0));
+	EXPECT_EQ(0, ComputeStepOf(70.0, 0.0));
+	SnapThingWalk w;
+	memset(&w, 0, sizeof(w));
+	int first = 0;
+	EXPECT_EQ(5, ComputeThingSteps(w, 100, 102, 8, 70.0, 20.0, first));
+	EXPECT_EQ(1, first);
+	w.doneTic = 102;
+	ComputeThingSteps(w, 100, 102, 8, 70.0, 20.0, first);
+	EXPECT_EQ(3, first);
+	ComputeThingSteps(w, 100, 114, 8, 70.0, 20.0, first);
+	EXPECT_EQ(114 - 8 - 100 + 1, first);
+}
+
+// [Kaori-Chani] A walk that stops nowhere settles the steps drawn on tics told, one that stops only
+// those short of it, and none takes back what an earlier one settled.
+TEST(SnapshotWall, AWalkSettlesTheStepsThatToldTicsJudged)
+{
+	SnapThingWalk w;
+	memset(&w, 0, sizeof(w));
+	ComputeThingWalked(w, 100, 102, 500, 70.0, 20.0, 0);
+	EXPECT_FALSE(w.bHit);
+	EXPECT_EQ(102, w.doneTic);
+	EXPECT_EQ(102, w.newestTic);
+	EXPECT_EQ(500, w.walkTic);
+	ComputeThingWalked(w, 100, 110, 501, 70.0, 20.0, 0);
+	EXPECT_EQ(104, w.doneTic) << "the fourth step, as far as it is drawn";
+	ComputeThingWalked(w, 100, 110, 501, 130.0, 20.0, 6);
+	EXPECT_TRUE(w.bHit);
+	EXPECT_EQ(106, w.hitTic);
+	EXPECT_EQ(105, w.doneTic);
+	ComputeThingWalked(w, 100, 101, 502, 130.0, 20.0, 0);
+	EXPECT_EQ(105, w.doneTic);
+}
+
+// [Kaori-Chani] The 10-radius path's stretch from 20 to 40: a 16-radius actor within their corners'
+// reach and the drift of it may meet it, one further off beside, behind or ahead can't.
+TEST(SnapshotWall, AnActorTooFarOffForItsDriftIsNotNear)
+{
+	const SnapWallPath p = walltest_Path();
+	const double far = (26.0 * 1.41421357) + 64.0;
+	EXPECT_TRUE(ComputeThingNear(p, 30.0, far - 1.0, 16.0, 20.0, 40.0, 64.0));
+	EXPECT_FALSE(ComputeThingNear(p, 30.0, far + 1.0, 16.0, 20.0, 40.0, 64.0));
+	EXPECT_FALSE(ComputeThingNear(p, 30.0, -far - 1.0, 16.0, 20.0, 40.0, 64.0));
+	EXPECT_FALSE(ComputeThingNear(p, 19.0 - far, 0.0, 16.0, 20.0, 40.0, 64.0));
+	EXPECT_FALSE(ComputeThingNear(p, 41.0 + far, 0.0, 16.0, 20.0, 40.0, 64.0));
+	EXPECT_TRUE(ComputeThingNear(p, 39.0 + far, 0.0, 16.0, 20.0, 40.0, 64.0));
+}
+
+// [Kaori-Chani] A tic's stretch, from where the last ended to its own end: the 16-radius actor at
+// x = 60, entered at 34 and left at 86, stops one inside it and none past it or short of it.
 TEST(SnapshotWall, AnActorAlreadyPassedStopsNothing)
 {
 	const double WU = 65536.0;
 	const fixed_t origin[3] = { (fixed_t)(5 * WU), 0, 0 };
 	const fixed_t at[3] = { (fixed_t)(5 * WU), (fixed_t)(100 * WU), (fixed_t)(9 * WU) };
 	EXPECT_NEAR(100.0, ComputePathAlong(origin, at), 1e-9);
-	EXPECT_NEAR(93.0, ComputeThingSince(100.0, 7.0, 1), 1e-9);
-	EXPECT_NEAR(93.0, ComputeThingSince(100.0, 7.0, 0), 1e-9) << "a second look in one tic";
-	EXPECT_NEAR(79.0, ComputeThingSince(100.0, 7.0, 3), 1e-9) << "drawn three tics ago";
-	EXPECT_EQ(0.0, ComputeThingSince(100.0, 7.0, 5000)) << "never drawn";
 	const SnapWallPath p = walltest_Path();
 	SnapWallContact c;
 	const auto meets = [&](double since) {
@@ -797,6 +855,10 @@ TEST(SnapshotWall, AnActorAlreadyPassedStopsNothing)
 	EXPECT_FALSE(meets(93.0));
 	EXPECT_FALSE(ComputeThingContact(p, 120.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c,
 		101.0)) << "past the reach";
+	EXPECT_FALSE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c,
+		20.0, 33.0)) << "the next tic's";
+	EXPECT_TRUE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c,
+		20.0, 35.0));
 }
 
 // [Kaori-Chani] A full sweep looks aheadTics past the pose's cap, rounded up to whole ms, where

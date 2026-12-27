@@ -1028,3 +1028,21 @@ TEST(SnapshotSample, AFlightThatIsOverIsHeldWhereTheDeathWas)
 	ASSERT_TRUE(ComputeGhostPathAt(g, 102, x, y, z));
 	EXPECT_EQ(DequantPos(350), x) << "and on its path before";
 }
+
+// [Kaori-Chani] A place between two records a teleport told of splits is the one on its side of it.
+TEST(SnapshotSample, APathIsNotDrawnAcrossATeleport)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	h[0] = sampletest_Record(100, 1000, 300, 0, 32, 0, 0, 0, 0);
+	h[1] = sampletest_Record(104, 1100, 400, 0, 32, 0, 0, 0, 0);
+	SnapSampleGhost g = sampletest_Ghost(h, 1, 2);
+	fixed_t x, y, z;
+	ASSERT_TRUE(ComputeGhostPathAt(g, 102, x, y, z));
+	EXPECT_EQ(DequantPos(350), x);
+	g.haveTeleport = true;
+	g.teleportTic = 103;
+	ASSERT_TRUE(ComputeGhostPathAt(g, 102, x, y, z));
+	EXPECT_EQ(DequantPos(300), x);
+	ASSERT_TRUE(ComputeGhostPathAt(g, 103, x, y, z));
+	EXPECT_EQ(DequantPos(400), x);
+}
