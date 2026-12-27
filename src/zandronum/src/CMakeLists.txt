@@ -1561,6 +1561,8 @@ add_executable( zdoom WIN32
 	features/gamecopy/tintsubject.cpp
 	features/global-header/zx_globalheader.cpp
 	features/menu-focus/zx_focusglow.cpp
+	features/menu-style/browserstyle.cpp
+	features/menu-style/menustyle.cpp
 	features/global-header/computation/globalheader_compute.cpp
 	features/global-header/computation/headerreach_compute.cpp
 	features/panel-menu/panelmenu.cpp

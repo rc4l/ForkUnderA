@@ -110,6 +110,14 @@
 #include "features/wad-download/zx_resolvejob.h"
 #include "features/wad-download/computation/jobstate_compute.h"
 #include "features/net-session/netrole.h"
+#include "features/menu-style/browserstyle.h"
+#include "features/menu-style/menustyle.h"
+
+// [Doruk-Aksoy] The FUABROWS look: the menu's fonts and the colour a string of this kind is drawn in.
+static FFont *UiFont( )								{ return zx::SkinFont( ); }
+static FFont *TitleFont( )							{ return zx::SkinTitleFont( ); }
+static EColorRange Ink( zx::SkinInk ink )			{ return zx::SkinTextColor( ink ); }
+static EColorRange Ink( zx::SkinPart part )			{ return zx::SkinTextColor( part ); }
 
 // [rc4l] The bar above the menu, as features/global-header installs it; no bar until then.
 static int NoBarBottom( void ) { return 0; }
@@ -289,7 +297,7 @@ static int serverbrowser_OriginY( void );
 // logo is an unreadable smudge whatever the colour depth, at two the wordmarks read but a full
 // picture does not, and at four the widest art costs more than it is worth. The assets are built to
 // suit this number, so changing it means regenerating them.
-#define SB_HOST_ART_H		( BigFont->GetHeight( ) * 3 )
+#define SB_HOST_ART_H		( TitleFont( )->GetHeight( ) * 3 )
 
 // Enough air to read the two as a pair rather than as one wide picture.
 #define SB_HOST_ART_GAP		8
@@ -2076,7 +2084,7 @@ static void serverbrowser_Tip( int x, int y, int w, int h, const char *text )
 // [rc4l] The font, for a unit that must not know about fonts. See pathdisplay_compute.h.
 static int serverbrowser_MeasureText( const char *text, void * )
 {
-	return SmallFont->StringWidth( text );
+	return UiFont( )->StringWidth( text );
 }
 
 // The width a tooltip actually wraps at, less the padding its box adds either side. Wrapping a path
@@ -2571,7 +2579,7 @@ static void serverbrowser_DrawCountry( int lServer, int x, int y )
 	// XUN means, and what XIP means once our own lookup also comes up empty.
 	if (( ulIndex == COUNTRY_INDEX_UNKNOWN ) && ( bCodeUsable == false ))
 	{
-		screen->DrawText( SmallFont, CR_DARKGRAY, x, serverbrowser_RowTextY( y, SmallFont->GetHeight( )),
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), x, serverbrowser_RowTextY( y, UiFont( )->GetHeight( )),
 			"?", DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		return;
 	}
@@ -2622,7 +2630,7 @@ static void serverbrowser_DrawCountry( int lServer, int x, int y )
 
 	// No sheet, or a country we could not place: the code still tells the player what they need.
 	if ( bCodeUsable )
-		screen->DrawText( SmallFont, CR_DARKGRAY, x, serverbrowser_RowTextY( y, SmallFont->GetHeight( )),
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), x, serverbrowser_RowTextY( y, UiFont( )->GetHeight( )),
 			pszCode, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 }
 
@@ -2642,14 +2650,14 @@ static FString serverbrowser_ShortVersion( const char *pszVersion )
 	if ( space > 0 )
 		version.Truncate( space );
 
-	if ( SmallFont->StringWidth( version ) <= SB_VERSION_MAX_WIDTH )
+	if ( UiFont( )->StringWidth( version ) <= SB_VERSION_MAX_WIDTH )
 		return version;
 
 	// Still too wide (a fork with a verbose scheme). Leave room for the ellipsis BEFORE cutting, so
 	// the result including "..." fits -- otherwise the marker itself is what overruns into the ping
 	// column, which is exactly the bleed it is meant to prevent.
-	const int ellipsisWidth = SmallFont->StringWidth( "..." );
-	while (( version.Len( ) > 1 ) && ( SmallFont->StringWidth( version ) > SB_VERSION_MAX_WIDTH - ellipsisWidth ))
+	const int ellipsisWidth = UiFont( )->StringWidth( "..." );
+	while (( version.Len( ) > 1 ) && ( UiFont( )->StringWidth( version ) > SB_VERSION_MAX_WIDTH - ellipsisWidth ))
 		version.Truncate( version.Len( ) - 1 );
 
 	version += "...";
@@ -2662,10 +2670,10 @@ static EColorRange serverbrowser_PingColor( int ping )
 {
 	switch ( zx::ComputePingBucket( ping ))
 	{
-	case zx::PingBucket::Good:	return CR_GREEN;
-	case zx::PingBucket::Fair:	return CR_GOLD;
-	case zx::PingBucket::Poor:	return CR_RED;
-	default:					return CR_DARKGRAY;
+	case zx::PingBucket::Good:	return Ink( zx::SkinInk::PingGood );
+	case zx::PingBucket::Fair:	return Ink( zx::SkinInk::PingFair );
+	case zx::PingBucket::Poor:	return Ink( zx::SkinInk::PingPoor );
+	default:					return Ink( zx::SkinInk::PingUnknown );
 	}
 }
 
@@ -2717,7 +2725,7 @@ static FString serverbrowser_PlainName( const char *pszName )
 // [rc4l] The font is a parameter because the panel's title is drawn in BigFont, and measuring a
 // BigFont line against SmallFont's widths says it fits when it does not -- which is how the title
 // came to run out of its column while every SmallFont line beneath it stayed inside one.
-static FString serverbrowser_FitName( const char *pszName, int maxWidth, FFont *font = SmallFont )
+static FString serverbrowser_FitName( const char *pszName, int maxWidth, FFont *font = UiFont( ) )
 {
 	FString name = serverbrowser_PlainName( pszName );
 
@@ -3290,11 +3298,11 @@ public:
 		// There is no clever sizing rule to copy here -- Windows has a default (unbounded) and every
 		// well-behaved app picks a width. A third of the view is ours: wide enough that ordinary one
 		// line tips stay on one line, narrow enough that the box never spans the panel it explains.
-		FBrokenLines *broken = V_BreakLines( SmallFont, SB_VIRT_W / 3, found->text.GetChars( ));
+		FBrokenLines *broken = V_BreakLines( UiFont( ), SB_VIRT_W / 3, found->text.GetChars( ));
 		if ( broken == NULL )
 			return;
 
-		const int lineH = SmallFont->GetHeight( ) + 1;
+		const int lineH = UiFont( )->GetHeight( ) + 1;
 		const int padX = 4;
 		const int padY = 3;
 
@@ -3330,19 +3338,19 @@ public:
 		const int right = serverbrowser_ToScreenX( box.x + box.w );
 		const int bottom = serverbrowser_ToScreenY( box.y + box.h );
 
-		screen->Dim( PalEntry( 18, 19, 26 ), 0.94f, left, top, right - left, bottom - top );
+		zx::DrawSkinTint( zx::SkinTint::TooltipBack, left, top, right - left, bottom - top );
 
 		// A hairline edge, because a dark box on a dark list needs a boundary to read as a box.
-		screen->Dim( PalEntry( 120, 130, 165 ), 0.55f, left, top, right - left, 1 );
-		screen->Dim( PalEntry( 120, 130, 165 ), 0.55f, left, bottom - 1, right - left, 1 );
-		screen->Dim( PalEntry( 120, 130, 165 ), 0.55f, left, top, 1, bottom - top );
-		screen->Dim( PalEntry( 120, 130, 165 ), 0.55f, right - 1, top, 1, bottom - top );
+		zx::DrawSkinTint( zx::SkinTint::TooltipEdge, left, top, right - left, 1 );
+		zx::DrawSkinTint( zx::SkinTint::TooltipEdge, left, bottom - 1, right - left, 1 );
+		zx::DrawSkinTint( zx::SkinTint::TooltipEdge, left, top, 1, bottom - top );
+		zx::DrawSkinTint( zx::SkinTint::TooltipEdge, right - 1, top, 1, bottom - top );
 
 		int y = box.y + padY;
 		for ( int i = 0; i < count; ++i )
 		{
 			// First line white, the rest dimmer: the thing hovered, then what is known about it.
-			screen->DrawText( SmallFont, ( i == 0 ) ? CR_WHITE : CR_GRAY,
+			screen->DrawText( UiFont( ), Ink( ( i == 0 ) ? zx::SkinInk::TipTitle : zx::SkinInk::TipText ),
 				box.x + padX, y, broken[i].Text,
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 			y += lineH;
@@ -3387,11 +3395,11 @@ public:
 			const FString word = text.Mid( start, space - start );
 			const FString candidate = line.IsEmpty( ) ? word : ( line + " " + word );
 
-			if ( line.IsNotEmpty( ) && ( SmallFont->StringWidth( candidate ) > width ))
+			if ( line.IsNotEmpty( ) && ( UiFont( )->StringWidth( candidate ) > width ))
 			{
 				if ( draw )
-					screen->DrawText( SmallFont, colour,
-						bCentre ? ( x + ( width - SmallFont->StringWidth( line )) / 2 ) : x,
+					screen->DrawText( UiFont( ), colour,
+						bCentre ? ( x + ( width - UiFont( )->StringWidth( line )) / 2 ) : x,
 						y + lines * SB_DLG_LINE, line,
 						DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 				++lines;
@@ -3408,8 +3416,8 @@ public:
 		if ( line.IsNotEmpty( ))
 		{
 			if ( draw )
-				screen->DrawText( SmallFont, colour,
-					bCentre ? ( x + ( width - SmallFont->StringWidth( line )) / 2 ) : x,
+				screen->DrawText( UiFont( ), colour,
+					bCentre ? ( x + ( width - UiFont( )->StringWidth( line )) / 2 ) : x,
 					y + lines * SB_DLG_LINE, line,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 			++lines;
@@ -3421,7 +3429,7 @@ public:
 	int DialogWrap( const FString &text, int y, bool draw )
 	{
 		return WrapText( text, SB_DLG_LEFT + SB_DLG_PAD, y, SB_DLG_W - 2 * SB_DLG_PAD,
-			CR_GRAY, true, draw );
+			Ink( zx::SkinInk::Normal ), true, draw );
 	}
 
 	int DialogWrapCount( const FString &text )
@@ -3440,7 +3448,7 @@ public:
 		int total = 0;
 		for ( int i = 0; i < g_Dialog.count; ++i )
 		{
-			widths[i] = MAX( 64, SmallFont->StringWidth( g_Dialog.labels[i] ) + 26 );
+			widths[i] = MAX( 64, UiFont( )->StringWidth( g_Dialog.labels[i] ) + 26 );
 			total += widths[i];
 		}
 		total += SB_DLG_BTN_GAP * ( g_Dialog.count - 1 );
@@ -3480,19 +3488,17 @@ public:
 		// re-drawing the frame at a lower resolution and scaling it back up -- real cost for a box
 		// that is on screen for two seconds. Darkening until the browser reads as "behind glass" says
 		// the same thing (that is not what you are talking to) for one Dim.
-		screen->Dim( PalEntry( 0, 0, 0 ), 0.72f, 0, 0, SCREENWIDTH, SCREENHEIGHT );
+		zx::DrawSkinTint( zx::SkinTint::ShadeDialog, 0, 0, SCREENWIDTH, SCREENHEIGHT );
 
 		const int h = DialogHeight( );
 		const int top = ( SB_VIRT_H - h ) / 2;
 
-		const zx::PanelColor topCol = { 30, 32, 46, 246 };
-		const zx::PanelColor botCol = { 12, 13, 20, 252 };
-		DrawRoundedPanel( SB_DLG_LEFT, top, SB_DLG_W, h, topCol, botCol, 10 );
+		DrawSkinPart( zx::SkinPart::PanelDialog, SB_DLG_LEFT, top, SB_DLG_W, h, 10 );
 
 		int y = top + SB_DLG_PAD;
 
-		screen->DrawText( SmallFont, CR_WHITE,
-			( SB_VIRT_W / 2 ) - ( SmallFont->StringWidth( g_Dialog.title ) / 2 ), y, g_Dialog.title,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Bright ),
+			( SB_VIRT_W / 2 ) - ( UiFont( )->StringWidth( g_Dialog.title ) / 2 ), y, g_Dialog.title,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		y += SB_DLG_LINE + 4;
 
@@ -3502,7 +3508,7 @@ public:
 		if ( g_Dialog.hasInput )
 		{
 			y += 6;
-			screen->DrawText( SmallFont, CR_DARKGRAY, SB_DLG_LEFT + SB_DLG_PAD, y, g_Dialog.inputLabel,
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), SB_DLG_LEFT + SB_DLG_PAD, y, g_Dialog.inputLabel,
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 			y += SB_DLG_LINE;
 
@@ -3527,7 +3533,7 @@ public:
 
 			DrawRoundedButton( bx, by, bw, SB_DLG_BTN_H, g_Dialog.labels[i],
 				bFocused || ( g_DialogHot == i ),
-				bWarn ? ButtonTint::Warn : ButtonTint::Neutral );
+				bWarn ? zx::SkinButton::Warn : zx::SkinButton::Neutral );
 
 			if ( bFocused )
 				FocusAnchor( zx::BrowserFocus::Dialog, bx - 5, by + SB_DLG_BTN_H / 2 );
@@ -3541,9 +3547,7 @@ public:
 		const int fx = SB_DLG_LEFT + SB_DLG_PAD;
 		const int fw = SB_DLG_W - 2 * SB_DLG_PAD;
 
-		const zx::PanelColor topCol = { 14, 14, 22, 235 };
-		const zx::PanelColor botCol = { 34, 34, 48, 220 };
-		DrawRoundedPanel( fx, y, fw, SB_DLG_FIELD_H, topCol, botCol, 5 );
+		DrawSkinPart( zx::SkinPart::FieldDialog, fx, y, fw, SB_DLG_FIELD_H, 5 );
 
 		// MASKED when the caller asked for it. A password typed with other people in the room is the
 		// one string in this browser that must not be legible over a shoulder.
@@ -3556,18 +3560,18 @@ public:
 		else
 			shown = g_DialogInput.text.c_str( );
 
-		const int textY = y + ( SB_DLG_FIELD_H - SmallFont->GetHeight( )) / 2 + 1;
-		screen->DrawText( SmallFont, CR_WHITE, fx + 5, textY, shown,
+		const int textY = y + ( SB_DLG_FIELD_H - UiFont( )->GetHeight( )) / 2 + 1;
+		screen->DrawText( UiFont( ), Ink( zx::SkinPart::FieldDialog ), fx + 5, textY, shown,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 		if (( DMenu::MenuTime / 16 ) % 2 == 0 )
 		{
-			const int caretX = fx + 5 + SmallFont->StringWidth( shown );
+			const int caretX = fx + 5 + UiFont( )->StringWidth( shown );
 			const int cx = serverbrowser_ToScreenX( caretX );
 			const int cw = MAX( 1, serverbrowser_ToScreenX( caretX + 1 ) - cx );
 			const int cy = serverbrowser_ToScreenY( textY );
-			const int ch = serverbrowser_ToScreenY( textY + SmallFont->GetHeight( )) - cy;
-			DimClipped( PalEntry( 235, 235, 245 ), 0.85f, cx, cy, cw, ch );
+			const int ch = serverbrowser_ToScreenY( textY + UiFont( )->GetHeight( )) - cy;
+			DimClipped( zx::SkinTint::FieldCaret, cx, cy, cw, ch );
 		}
 	}
 
@@ -3823,19 +3827,7 @@ public:
 		const int radiusPx = serverbrowser_ToScreenY( 12 ) - serverbrowser_ToScreenY( 0 );
 
 		zx::PanelRect r = zx::ComputePanelRect( screenW, screenH, panelWpx, topPx, bottomPx, radiusPx, radiusPx );
-		const zx::PanelColor topCol = { 26, 28, 40, 236 };
-		const zx::PanelColor botCol = { 8, 9, 15, 248 };
-
-		for ( int row = 0; row < r.h; ++row )
-		{
-			const int inset = zx::ComputeRoundedInset( row, r.h, r.radius );
-			const int rowW = r.w - 2 * inset;
-			if ( rowW <= 0 )
-				continue;
-
-			const zx::PanelColor c = zx::ComputePanelGradient( row, r.h, topCol, botCol );
-			screen->Dim( PalEntry( c.r, c.g, c.b ), c.a / 255.f, r.x + inset, r.y + row, rowW, 1 );
-		}
+		FillSkinPart( zx::SkinPart::PanelMain, r.x, r.y, r.w, r.h, r.radius );
 	}
 
 	//*************************************************************************
@@ -3862,7 +3854,7 @@ public:
 		if ( height <= 0 )
 			return;
 
-		screen->Dim( PalEntry( 120, 140, 180 ), 0.14f, left, top, width, height );
+		zx::DrawSkinTint( zx::SkinTint::ScrollTrack, left, top, width, height );
 
 		// Geometry via computation/scrollbar_compute, which the hit test also uses -- the two working
 		// it out separately is exactly how clicking the bar came to jump somewhere the thumb was not.
@@ -3870,7 +3862,7 @@ public:
 		const int thumbH = zx::ComputeThumbHeight( height, SB_VISIBLE_ROWS, total, minThumb );
 		const int thumbY = top + zx::ComputeThumbTop( height, thumbH, first, total - SB_VISIBLE_ROWS );
 
-		screen->Dim( PalEntry( 170, 190, 230 ), 0.55f, left, thumbY, width, thumbH );
+		zx::DrawSkinTint( zx::SkinTint::ScrollThumb, left, thumbY, width, thumbH );
 	}
 
 	//*************************************************************************
@@ -3911,9 +3903,9 @@ public:
 		DrawListScrollbar( total, window.first );
 
 		// Column headings, dim so they never compete with the data.
-		screen->DrawText( SmallFont, CR_DARKGRAY, SB_COL_NAME, SB_HEADER_Y, "SERVER", DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
-		screen->DrawText( SmallFont, CR_DARKGRAY, SB_COL_PLAYERS, SB_HEADER_Y, "PLRS", DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
-		DrawRightAligned( SmallFont, CR_DARKGRAY, SB_COL_PING, SB_HEADER_Y, "PING" );
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_NAME, SB_HEADER_Y, "SERVER", DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_PLAYERS, SB_HEADER_Y, "PLRS", DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
+		DrawRightAligned( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_PING, SB_HEADER_Y, "PING" );
 
 		for ( int i = 0; i < window.count; i++ )
 		{
@@ -3934,21 +3926,7 @@ public:
 			// be clicking" without claiming anything happened.
 			if ( paint.band != zx::RowBand::None )
 			{
-				PalEntry bar( 150, 170, 215 );
-				float alpha = 0.06f;
-
-				if ( paint.band == zx::RowBand::Live )
-				{
-					bar = PalEntry( 40, 96, 52 );
-					alpha = bSelected ? 0.40f : 0.28f;
-				}
-				else if ( paint.band == zx::RowBand::Selection )
-				{
-					bar = PalEntry( 120, 150, 220 );
-					alpha = 0.28f;
-				}
-
-				DimRow( y, bar, alpha );
+				DimRow( y, zx::ComputeRowTint( false, paint.band == zx::RowBand::Live, bSelected ));
 			}
 
 			// [rc4l] The glow, only when the ARROW KEYS are on the list. The highlight marks what is
@@ -3959,7 +3937,7 @@ public:
 
 			serverbrowser_DrawCountry( lServer, SB_COL_FLAG, y );
 
-			const int ty = serverbrowser_RowTextY( y, SmallFont->GetHeight( ));
+			const int ty = serverbrowser_RowTextY( y, UiFont( )->GetHeight( ));
 
 			// [rc4l] White whether selected or not. CR_UNTRANSLATED is the font's own colour, which for
 			// SmallFont is Doom red -- so every unselected server read as a warning about itself, and
@@ -3973,8 +3951,8 @@ public:
 			const bool bUnjoinable = !zx::VersionRelationCanJoin( BROWSER_GetVersionRelation( lServer ));
 
 			const FString name = serverbrowser_FitName( BROWSER_GetHostName( lServer ), SB_NAME_MAX_WIDTH );
-			screen->DrawText( SmallFont, bUnjoinable ? CR_DARKGRAY
-					: (( paint.label == zx::RowLabel::Live ) ? CR_GREEN : CR_WHITE),
+			screen->DrawText( UiFont( ), Ink( bUnjoinable ? zx::SkinInk::Unjoinable
+					: (( paint.label == zx::RowLabel::Live ) ? zx::SkinInk::Live : zx::SkinInk::Server )),
 				SB_COL_NAME, ty, name, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 			// Humans only -- a row reading 8/8 for seven bots and one person is a lie the player
@@ -3987,14 +3965,14 @@ public:
 
 			// [rc4l] Colour only where it means something, the same way ping does: full is the one
 			// state that changes what you can do about the row, so it is the only one worth marking.
-			const EColorRange playersColor = bUnjoinable ? CR_DARKGRAY
-				: ((( slots > 0 ) && ( humans >= slots )) ? CR_RED : CR_WHITE);
-			screen->DrawText( SmallFont, playersColor, SB_COL_PLAYERS, ty, players, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
+			const EColorRange playersColor = Ink( bUnjoinable ? zx::SkinInk::Unjoinable
+				: ((( slots > 0 ) && ( humans >= slots )) ? zx::SkinInk::Full : zx::SkinInk::Server ));
+			screen->DrawText( UiFont( ), playersColor, SB_COL_PLAYERS, ty, players, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 			const int ping = static_cast<int>( BROWSER_GetPing( lServer ));
 			FString pingText;
 			pingText.Format( "%d", ping );
-			DrawRightAligned( SmallFont, bUnjoinable ? CR_DARKGRAY : serverbrowser_PingColor( ping ),
+			DrawRightAligned( UiFont( ), bUnjoinable ? Ink( zx::SkinInk::Unjoinable ) : serverbrowser_PingColor( ping ),
 				SB_COL_PING, ty, pingText );
 		}
 
@@ -4024,8 +4002,8 @@ public:
 		else
 			text = "No servers found";
 
-		screen->DrawText( SmallFont, phase == zx::BrowserPhase::Loading ? CR_UNTRANSLATED : CR_DARKGRAY,
-			( SB_VIRT_W / 2 ) - ( SmallFont->StringWidth( text ) / 2 ), y, text, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
+		screen->DrawText( UiFont( ), phase == zx::BrowserPhase::Loading ? Ink( zx::SkinInk::Loading ) : Ink( zx::SkinInk::Dim ),
+			( SB_VIRT_W / 2 ) - ( UiFont( )->StringWidth( text ) / 2 ), y, text, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
 
 	//*************************************************************************
@@ -4068,7 +4046,7 @@ public:
 		g_ClipBottomPx = -1;
 	}
 
-	void DimClipped( PalEntry colour, float alpha, int x, int y, int w, int h )
+	void DimClipped( zx::SkinTint tint, int x, int y, int w, int h )
 	{
 		if ( g_ClipTopPx >= 0 )
 		{
@@ -4084,33 +4062,47 @@ public:
 		if (( w <= 0 ) || ( h <= 0 ))
 			return;
 
-		screen->Dim( colour, alpha, x, y, w, h );
+		zx::DrawSkinTint( tint, x, y, w, h );
 	}
 
-	void DrawRoundedPanel( int vx, int vy, int vw, int vh, const zx::PanelColor &topCol,
-		const zx::PanelColor &botCol, int vradius )
+	// [Doruk-Aksoy] One of the style's shapes over a rect of screen pixels, cut to the viewport like DimClipped.
+	void FillSkinPart( zx::SkinPart part, int x, int y, int w, int h, int radius )
 	{
-		const int left = serverbrowser_ToScreenX( vx );
-		const int right = serverbrowser_ToScreenX( vx + vw );
-		const int top = serverbrowser_ToScreenY( vy );
-		const int bottom = serverbrowser_ToScreenY( vy + vh );
-		const int radius = serverbrowser_ToScreenY( vradius ) - serverbrowser_ToScreenY( 0 );
-
-		const int w = right - left;
-		const int h = bottom - top;
 		if (( w <= 0 ) || ( h <= 0 ))
 			return;
 
-		for ( int row = 0; row < h; ++row )
-		{
-			const int inset = zx::ComputeRoundedInset( row, h, radius );
-			const int rowW = w - 2 * inset;
-			if ( rowW <= 0 )
-				continue;
+		const zx::SkinPartLook &look = zx::GetSkinPart( part );
+		zx::DrawRoundedGradient( x, y, w, h, zx::SkinRadius( radius ), look.top, look.bottom, g_ClipTopPx, g_ClipBottomPx );
+	}
 
-			const zx::PanelColor c = zx::ComputePanelGradient( row, h, topCol, botCol );
-			DimClipped( PalEntry( c.r, c.g, c.b ), c.a / 255.f, left + inset, top + row, rowW, 1 );
-		}
+	// [Doruk-Aksoy] The same shape over a rect of virtual units, with its radius in them too.
+	void DrawSkinPart( zx::SkinPart part, int vx, int vy, int vw, int vh, int vradius )
+	{
+		const int left = serverbrowser_ToScreenX( vx );
+		const int top = serverbrowser_ToScreenY( vy );
+		const int radius = serverbrowser_ToScreenY( vradius ) - serverbrowser_ToScreenY( 0 );
+
+		FillSkinPart( part, left, top, serverbrowser_ToScreenX( vx + vw ) - left, serverbrowser_ToScreenY( vy + vh ) - top, radius );
+	}
+
+	// [Doruk-Aksoy] A flat rounded shape in one tint: the dots inside the option pills.
+	void DrawSkinDot( zx::SkinTint tint, int vx, int vy, int size )
+	{
+		const zx::StyleTint &t = zx::GetSkinTint( tint );
+		const zx::PanelColor c = { t.r, t.g, t.b, static_cast<int>( t.a * 255 + 0.5f ) };
+		const int left = serverbrowser_ToScreenX( vx );
+		const int top = serverbrowser_ToScreenY( vy );
+		const int radius = serverbrowser_ToScreenY( size / 2 ) - serverbrowser_ToScreenY( 0 );
+
+		zx::DrawRoundedGradient( left, top, serverbrowser_ToScreenX( vx + size ) - left, serverbrowser_ToScreenY( vy + size ) - top,
+			radius, c, c, g_ClipTopPx, g_ClipBottomPx );
+	}
+
+	// [Doruk-Aksoy] A box over the menu, with everything behind it shaded.
+	void DrawPopupPanel( zx::SkinTint shade, int vx, int vy, int vw, int vh )
+	{
+		zx::DrawSkinTint( shade, 0, 0, screen->GetWidth( ), screen->GetHeight( ));
+		DrawSkinPart( zx::SkinPart::PanelPopup, vx, vy, vw, vh, 8 );
 	}
 
 	// [rc4l] The browser's button, wherever it appears. Same shape as JOIN because it IS the JOIN
@@ -4126,38 +4118,15 @@ public:
 	// A named tint rather than a second bool beside `warn`: two bools at a call site say nothing
 	// about which combinations mean anything, and three of the four here mean nothing at all.
 	// [rc4l] Go is the affirmative one: the button that finishes what you came to do.
-	enum class ButtonTint { Neutral, Warn, Cool, Go };
-
 	void DrawRoundedButton( int vx, int vy, int vw, int vh, const char *label, bool lit,
-		ButtonTint tint = ButtonTint::Neutral )
+		zx::SkinButton button = zx::SkinButton::Neutral, bool held = false )
 	{
-		const int base = lit ? 70 : 45;
+		const zx::SkinPart part = zx::ComputeButtonPart( button, lit, held );
+		DrawSkinPart( part, vx, vy, vw, vh, 4 );
 
-		const bool warn = ( tint == ButtonTint::Warn );
-		const bool cool = ( tint == ButtonTint::Cool );
-		const bool go = ( tint == ButtonTint::Go );
-
-		// Warm pushes red, cool pushes blue, go pushes green, and the untinted one stays grey.
-		const int warmTop = warn ? base + 30 : base;
-		const int warmBot = warn ? base + 15 : base / 2;
-		const int coolTop = cool ? base + 40 : base;
-		const int coolBot = cool ? base + 25 : base / 2;
-		const int greenTop = go ? base + 40 : base;
-		const int greenBot = go ? base + 25 : base / 2;
-
-		const zx::PanelColor topCol = { static_cast<BYTE>( warmTop ), static_cast<BYTE>( greenTop ),
-			static_cast<BYTE>( coolTop ), 220 };
-		const zx::PanelColor botCol = { static_cast<BYTE>( warmBot ), static_cast<BYTE>( greenBot ),
-			static_cast<BYTE>( coolBot ), 235 };
-
-		DrawRoundedPanel( vx, vy, vw, vh, topCol, botCol, 4 );
-
-		const EColorRange textCol = warn ? CR_ORANGE
-			: ( go ? CR_GREEN : ( lit ? CR_WHITE : CR_GRAY ));
-
-		const int textY = vy + ( vh - SmallFont->GetHeight( )) / 2 + 1;
-		screen->DrawText( SmallFont, textCol,
-			vx + ( vw / 2 ) - ( SmallFont->StringWidth( label ) / 2 ), textY, label,
+		const int textY = vy + ( vh - UiFont( )->GetHeight( )) / 2 + 1;
+		screen->DrawText( UiFont( ), Ink( part ),
+			vx + ( vw / 2 ) - ( UiFont( )->StringWidth( label ) / 2 ), textY, label,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
 
@@ -4169,10 +4138,7 @@ public:
 	// what "the detail panel's background" actually means.
 	void DrawDetailBackdrop( int vLeft, int vTop, int vRight, int vBottom )
 	{
-		const zx::PanelColor topCol = { 0, 0, 0, 170 };
-		const zx::PanelColor botCol = { 0, 0, 0, 205 };
-
-		DrawRoundedPanel( vLeft, vTop, vRight - vLeft, vBottom - vTop, topCol, botCol, 8 );
+		DrawSkinPart( zx::SkinPart::PanelDetail, vLeft, vTop, vRight - vLeft, vBottom - vTop, 8 );
 	}
 
 	void DrawDetailPanel( )
@@ -4189,7 +4155,7 @@ public:
 	// copies of a wrong formula is a click that lands one button away from the one under the pointer.
 	int PillW( const char *label, int pad )
 	{
-		return SmallFont->StringWidth( label ) + 2 * pad;
+		return UiFont( )->StringWidth( label ) + 2 * pad;
 	}
 
 	int TabW( int i )		{ return PillW( kTabLabels[i], SB_TAB_PILL_PAD ); }
@@ -4255,26 +4221,12 @@ public:
 		// looking at, they are not another surface to put things on.
 		const int radius = h / 2;
 
-		const int base = bSelected ? 96 : ( bHot ? 62 : 38 );
-		const zx::PanelColor topCol = { static_cast<BYTE>( base ), static_cast<BYTE>( base ),
-			static_cast<BYTE>( base + 24 ), static_cast<BYTE>( bSelected ? 235 : 190 ) };
-		const zx::PanelColor botCol = { static_cast<BYTE>( base / 2 ), static_cast<BYTE>( base / 2 ),
-			static_cast<BYTE>( base / 2 + 18 ), static_cast<BYTE>( bSelected ? 245 : 205 ) };
+		const zx::SkinPart part = zx::ComputeTabPart( bSelected, bHot );
+		FillSkinPart( part, left, top, w, h, radius );
 
-		for ( int row = 0; row < h; ++row )
-		{
-			const int inset = zx::ComputeRoundedInset( row, h, radius );
-			const int rowW = w - 2 * inset;
-			if ( rowW <= 0 )
-				continue;
-
-			const zx::PanelColor c = zx::ComputePanelGradient( row, h, topCol, botCol );
-			screen->Dim( PalEntry( c.r, c.g, c.b ), c.a / 255.f, left + inset, top + row, rowW, 1 );
-		}
-
-		const int textY = vTop + ( vH - SmallFont->GetHeight( )) / 2 + 1;
-		screen->DrawText( SmallFont, bSelected ? CR_WHITE : CR_DARKGRAY,
-			vLeft + ( vW / 2 ) - ( SmallFont->StringWidth( label ) / 2 ), textY,
+		const int textY = vTop + ( vH - UiFont( )->GetHeight( )) / 2 + 1;
+		screen->DrawText( UiFont( ), Ink( part ),
+			vLeft + ( vW / 2 ) - ( UiFont( )->StringWidth( label ) / 2 ), textY,
 			label, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
 
@@ -4558,15 +4510,10 @@ public:
 		// Nothing behind the box is hoverable while it is up. Same rule as the settings boxes.
 		serverbrowser_ClearTips( );
 
-		screen->Dim( 0x000000, 0.62f, 0, 0, screen->GetWidth( ), screen->GetHeight( ));
+		DrawPopupPanel( zx::SkinTint::ShadePopup, ServerBoxLeft( ), ServerBoxTop( ),
+			ServerBoxRight( ) - ServerBoxLeft( ), ServerBoxBottom( ) - ServerBoxTop( ) );
 
-		const zx::PanelColor topCol = { 26, 28, 40, 245 };
-		const zx::PanelColor botCol = { 12, 13, 20, 250 };
-		DrawRoundedPanel( ServerBoxLeft( ), ServerBoxTop( ),
-			ServerBoxRight( ) - ServerBoxLeft( ), ServerBoxBottom( ) - ServerBoxTop( ),
-			topCol, botCol, 8 );
-
-		screen->DrawText( SmallFont, CR_GOLD, SB_HOST_RCOL_LEFT, ServerBoxTop( ) + ServerBoxPad( ),
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), SB_HOST_RCOL_LEFT, ServerBoxTop( ) + ServerBoxPad( ),
 			"SERVER",
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
@@ -6297,8 +6244,8 @@ public:
 
 		for ( unsigned i = 0; i < shown.Len( ); ++i )
 		{
-			const int glyphW = SmallFont->StringWidth( shown.Mid( i, 1 ));
-			const int leftEdge = textX + SmallFont->StringWidth( shown.Left( i ));
+			const int glyphW = UiFont( )->StringWidth( shown.Mid( i, 1 ));
+			const int leftEdge = textX + UiFont( )->StringWidth( shown.Left( i ));
 
 			if ( px < serverbrowser_ToScreenX( leftEdge + glyphW / 2 ))
 				return static_cast<size_t>( i );
@@ -6431,13 +6378,15 @@ public:
 		const int w = MAX( 1, serverbrowser_ToScreenX( vx + 1 ) - x );
 		const int h = bottom - top;
 
+		const zx::StyleTint &rule = zx::GetSkinTint( zx::SkinTint::RuleHeader );
+		const int peak = static_cast<int>( rule.a * 255 + 0.5f );
 		for ( int i = 0; i < h; i++ )
 		{
-			const int a = zx::ComputeSeparatorAlpha( i, h, 130 );
+			const int a = zx::ComputeSeparatorAlpha( i, h, peak );
 			if ( a <= 0 )
 				continue;
 
-			screen->Dim( PalEntry( 150, 170, 215 ), a / 255.f, x, top + i, w, 1 );
+			screen->Dim( PalEntry( rule.r, rule.g, rule.b ), a / 255.f, x, top + i, w, 1 );
 		}
 	}
 
@@ -6637,7 +6586,7 @@ public:
 
 		DrawRoundedButton( SB_HOST_FOOT_LEFT, SB_HOST_RTOGGLE_Y, actW, SB_HOST_RTOGGLE_H,
 			HostActionLabel( ), HostOnButton( ) || g_HostButtonHot,
-			bWarn ? ButtonTint::Warn : ButtonTint::Neutral );
+			bWarn ? zx::SkinButton::Warn : zx::SkinButton::Neutral );
 
 		if (( g_Focus == zx::BrowserFocus::Host ) && HostOnButton( ))
 		{
@@ -6691,8 +6640,8 @@ public:
 		const int thumbH = zx::ComputeThumbHeight( trackH, SB_HOST_RBOT_H, HostContentH( ), 8 );
 		const int thumbTop = zx::ComputeThumbTop( trackH, thumbH, g_HostScroll, HostMaxScroll( ));
 
-		screen->Dim( PalEntry( 40, 42, 58 ), 0.55f, x, trackTop, w, trackH );
-		screen->Dim( PalEntry( 150, 155, 180 ), 0.9f, x, trackTop + thumbTop, w, thumbH );
+		zx::DrawSkinTint( zx::SkinTint::ScrollHostTrack, x, trackTop, w, trackH );
+		zx::DrawSkinTint( zx::SkinTint::ScrollHostThumb, x, trackTop + thumbTop, w, thumbH );
 	}
 	void DrawHostRegionScrollBar( int viewTop, int viewBottom, int contentH, int scroll,
 		int barX = SB_HOST_BAR_X )
@@ -6712,8 +6661,8 @@ public:
 		const int thumbH = zx::ComputeThumbHeight( trackH, viewH, contentH, 8 );
 		const int thumbTop = zx::ComputeThumbTop( trackH, thumbH, scroll, contentH - viewH );
 
-		screen->Dim( PalEntry( 40, 42, 58 ), 0.55f, x, trackTop, w, trackH );
-		screen->Dim( PalEntry( 150, 155, 180 ), 0.9f, x, trackTop + thumbTop, w, thumbH );
+		zx::DrawSkinTint( zx::SkinTint::ScrollHostTrack, x, trackTop, w, trackH );
+		zx::DrawSkinTint( zx::SkinTint::ScrollHostThumb, x, trackTop + thumbTop, w, thumbH );
 	}
 
 	// [rc4l] A click or drag on one of those bars, mapped to a scroll position.
@@ -7151,7 +7100,7 @@ public:
 
 		int labelW = 0;
 		for ( int i = 0; i < 3; ++i )
-			labelW = MAX( labelW, SmallFont->StringWidth( kBuiltIn[i] ));
+			labelW = MAX( labelW, UiFont( )->StringWidth( kBuiltIn[i] ));
 
 		for ( size_t g = 0; g < groups.size( ); ++g )
 		{
@@ -7160,10 +7109,10 @@ public:
 
 			FString label = groups[g].id.c_str( );
 			label.ToUpper( );
-			labelW = MAX( labelW, SmallFont->StringWidth( label ));
+			labelW = MAX( labelW, UiFont( )->StringWidth( label ));
 		}
 
-		return labelW + SmallFont->StringWidth( "  " );
+		return labelW + UiFont( )->StringWidth( "  " );
 	}
 
 	// [rc4l] Where an axis of PILLS starts, which is deliberately not the shared label column.
@@ -7184,7 +7133,7 @@ public:
 		FString label = groupId.c_str( );
 		label.ToUpper( );
 
-		return x + SmallFont->StringWidth( label ) + SmallFont->StringWidth( "  " );
+		return x + UiFont( )->StringWidth( label ) + UiFont( )->StringWidth( "  " );
 	}
 
 	// [rc4l] Where an axis's pills sit, worked out ONCE.
@@ -7205,14 +7154,14 @@ public:
 		HostPillGeom out;
 
 		// Room for the dot and the gaps either side of it, plus the trailing gap after the label.
-		const int pad = SB_HOST_PILL_DOT * 2 + 3 + SmallFont->StringWidth( " " );
+		const int pad = SB_HOST_PILL_DOT * 2 + 3 + UiFont( )->StringWidth( " " );
 
 		out.gap = 4;
 		out.left = HostPillLeft( x, group.id );
 
 		out.widths.reserve( group.choices.size( ));
 		for ( size_t i = 0; i < group.choices.size( ); ++i )
-			out.widths.push_back( SmallFont->StringWidth( group.choices[i].name.c_str( )) + pad );
+			out.widths.push_back( UiFont( )->StringWidth( group.choices[i].name.c_str( )) + pad );
 
 		out.layout = zx::LayoutWadList( out.widths, out.gap, 0,
 			SB_HOST_RCOL_RIGHT - out.left, 0 );
@@ -7317,13 +7266,8 @@ public:
 
 			// The chosen one sits higher than the rest, the same lift the tabs and buttons use for
 			// the same reason: what is true here should be answerable by looking.
-			const int base = bChosen ? ( bLit ? 62 : 48 ) : ( bLit ? 30 : 20 );
-			const zx::PanelColor topCol = { static_cast<BYTE>( base ), static_cast<BYTE>( base ),
-				static_cast<BYTE>( base + 12 ), 225 };
-			const zx::PanelColor botCol = { static_cast<BYTE>( base / 2 ), static_cast<BYTE>( base / 2 ),
-				static_cast<BYTE>( base / 2 + 8 ), 235 };
-
-			DrawRoundedPanel( cell.x, vy, cell.width, SB_CHOICE_H, topCol, botCol, 5 );
+			const zx::SkinPart part = zx::ComputeChoicePart( bChosen, bLit );
+			DrawSkinPart( part, cell.x, vy, cell.width, SB_CHOICE_H, 5 );
 
 			// The marker: a filled ring when chosen, an empty one when not. Drawn at a size measured
 			// over several units rather than one, because a radius derived from a single virtual
@@ -7337,21 +7281,18 @@ public:
 			const int sx = serverbrowser_ToScreenX( dotCx );
 			const int sy = serverbrowser_ToScreenY( dotCy );
 
-			DimClipped( PalEntry( 150, 155, 175 ), 0.9f, sx - outer, sy - outer, outer * 2, outer * 2 );
-			if ( bChosen )
-				DimClipped( PalEntry( 235, 235, 245 ), 1.0f, sx - inner, sy - inner, inner * 2, inner * 2 );
-			else
-				DimClipped( PalEntry( 18, 19, 27 ), 1.0f, sx - inner, sy - inner, inner * 2, inner * 2 );
+			DimClipped( zx::SkinTint::MarkRing, sx - outer, sy - outer, outer * 2, outer * 2 );
+			DimClipped( bChosen ? zx::SkinTint::MarkOn : zx::SkinTint::MarkOff, sx - inner, sy - inner, inner * 2, inner * 2 );
 
 			const int textX = cell.x + 18;
-			const int textY = vy + ( SB_CHOICE_H - SmallFont->GetHeight( )) / 2 + 1;
+			const int textY = vy + ( SB_CHOICE_H - UiFont( )->GetHeight( )) / 2 + 1;
 
 			if ( HostRowFullyVisible( vy, SB_CHOICE_H ))
 			{
 				const EColorRange color = ( cellColors != NULL ) ? cellColors[i]
-					: ( bChosen ? CR_WHITE : CR_GRAY );
+					: Ink( part );
 
-				screen->DrawText( SmallFont, color, textX, textY, labels[i],
+				screen->DrawText( UiFont( ), color, textX, textY, labels[i],
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 			}
 		}
@@ -7370,28 +7311,9 @@ public:
 	void DrawGameplayPill( int px, int py, int pw, int ph, const char *label, bool bOn, bool bHot,
 		bool bLocked )
 	{
-		zx::PanelColor top, bot;
-		if ( bLocked )
-		{
-			// [rc4l] Nearly the panel's own colour, and flat. An unpressable thing has to differ in
-			// KIND from a pressable one, not in brightness, or it just looks like the one you have
-			// not hovered yet.
-			top.r = 26; top.g = 27; top.b = 34; top.a = 120;
-			bot.r = 22; bot.g = 23; bot.b = 30; bot.a = 120;
-		}
-		else if ( bOn )
-		{
-			top.r = 52; top.g = 118; top.b = 66; top.a = 235;
-			bot.r = 34; bot.g = 82;  bot.b = 46; bot.a = 235;
-		}
-		else
-		{
-			const int lift = bHot ? 28 : 0;
-			top.r = 58 + lift; top.g = 62 + lift; top.b = 82 + lift; top.a = 210;
-			bot.r = 40 + lift; bot.g = 44 + lift; bot.b = 60 + lift; bot.a = 210;
-		}
-
-		DrawRoundedPanel( px, py, pw, ph, top, bot, SB_HOST_PILL_RADIUS );
+		// [Doruk-Aksoy] A locked pill differs in kind, flat and nearly the panel's own colour, so it does not look like one nobody has hovered yet.
+		const zx::SkinPart part = zx::ComputeOptionPart( bOn, bHot, bLocked );
+		DrawSkinPart( part, px, py, pw, ph, SB_HOST_PILL_RADIUS );
 
 		// [rc4l] The dot, which is what actually says which pill is on.
 		//
@@ -7407,27 +7329,17 @@ public:
 		{
 			// A soft ring under it, so the lit state reads as a glow rather than as a slightly
 			// different grey. Drawn first and larger, then the dot on top.
-			zx::PanelColor halo;
-			halo.r = 90; halo.g = 235; halo.b = 120; halo.a = 60;
-			DrawRoundedPanel( dotX - 2, dotY - 2, SB_HOST_PILL_DOT + 4, SB_HOST_PILL_DOT + 4,
-				halo, halo, ( SB_HOST_PILL_DOT + 4 ) / 2 );
+			DrawSkinDot( zx::SkinTint::DotHalo, dotX - 2, dotY - 2, SB_HOST_PILL_DOT + 4 );
 		}
 
 		// [rc4l] Locked keeps the green so the choice is still legible, at a quarter of the light.
 		// Held, not lost.
-		zx::PanelColor dot;
-		if ( bOn && bLocked )	{ dot.r = 54;  dot.g = 96;  dot.b = 64;  dot.a = 200; }
-		else if ( bOn )			{ dot.r = 120; dot.g = 255; dot.b = 150; dot.a = 255; }
-		else if ( bLocked )		{ dot.r = 46;  dot.g = 48;  dot.b = 58;  dot.a = 200; }
-		else					{ dot.r = 96;  dot.g = 102; dot.b = 124; dot.a = 220; }
-
-		DrawRoundedPanel( dotX, dotY, SB_HOST_PILL_DOT, SB_HOST_PILL_DOT, dot, dot,
-			SB_HOST_PILL_DOT / 2 );
+		DrawSkinDot( zx::ComputeOptionDot( bOn, bLocked ), dotX, dotY, SB_HOST_PILL_DOT );
 
 		const int textX = dotX + SB_HOST_PILL_DOT + 3;
 
-		screen->DrawText( SmallFont, bLocked ? CR_DARKGRAY : ( bOn ? CR_WHITE : CR_GRAY ),
-			textX, py + ( ph - SmallFont->GetHeight( )) / 2,
+		screen->DrawText( UiFont( ), Ink( part ),
+			textX, py + ( ph - UiFont( )->GetHeight( )) / 2,
 			serverbrowser_FitName( label, ( px + pw ) - textX - 2 ),
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
@@ -7436,7 +7348,7 @@ public:
 	// expression HostPillGeometry measures the gameplay row with, so both come out the same size.
 	int GameplayPillW( const char *label )
 	{
-		return SB_HOST_PILL_DOT * 2 + 3 + SmallFont->StringWidth( label ) + 6;
+		return SB_HOST_PILL_DOT * 2 + 3 + UiFont( )->StringWidth( label ) + 6;
 	}
 
 	// =============================================================================================
@@ -7895,12 +7807,12 @@ public:
 	// actually sit, so centring on it alone leaves every row looking a touch high in its band.
 	int NewRowTextY( int rowY )
 	{
-		return rowY + ( SB_NEW_ROW_H - SmallFont->GetHeight( )) / 2 + 1;
+		return rowY + ( SB_NEW_ROW_H - UiFont( )->GetHeight( )) / 2 + 1;
 	}
 
 	void DrawNewRowText( int x, int rowY, EColorRange col, const char *text )
 	{
-		screen->DrawText( SmallFont, col, x, NewRowTextY( rowY ), text,
+		screen->DrawText( UiFont( ), col, x, NewRowTextY( rowY ), text,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 			TAG_DONE );
 	}
@@ -7922,8 +7834,7 @@ public:
 		if ( !bSel && !bHot )
 			return;
 
-		const int a = bSel ? 70 : 34;
-		screen->Dim( bSel ? 0x5C7CFF : 0xFFFFFF, a / 255.0f,
+		zx::DrawSkinTint( bSel ? zx::SkinTint::FileRowSelected : zx::SkinTint::FileRowHover,
 			serverbrowser_ToScreenX( left ), serverbrowser_ToScreenY( rowY ),
 			serverbrowser_ToScreenX( right ) - serverbrowser_ToScreenX( left ),
 			serverbrowser_ToScreenY( rowY + SB_NEW_ROW_H ) - serverbrowser_ToScreenY( rowY ));
@@ -7959,7 +7870,7 @@ public:
 	// the two cannot overlap if either changes.
 	int NewIwadButtonLeft( )
 	{
-		return SB_HOST_LIST_LEFT + SmallFont->StringWidth( "IWAD" ) + SB_NEW_IWAD_GAP;
+		return SB_HOST_LIST_LEFT + UiFont( )->StringWidth( "IWAD" ) + SB_NEW_IWAD_GAP;
 	}
 
 	void DrawNewIwads( )
@@ -7967,8 +7878,8 @@ public:
 		const std::vector<std::string> &iwads = NewIwads( );
 
 		// Centred against the button beside it rather than sat at the row's top edge.
-		screen->DrawText( SmallFont, CR_GOLD, SB_HOST_LIST_LEFT,
-			SB_NEW_IWAD_TOP + ( SB_NEW_IWAD_H - SmallFont->GetHeight( )) / 2, "IWAD",
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), SB_HOST_LIST_LEFT,
+			SB_NEW_IWAD_TOP + ( SB_NEW_IWAD_H - UiFont( )->GetHeight( )) / 2, "IWAD",
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 		const bool bFocused = ( g_NewFocus == NewFocus::Iwads ) &&
@@ -8121,7 +8032,7 @@ public:
 			// DONE is the affirmative one and wears the green; the rest only ask.
 			DrawRoundedButton( ModalFootLeft( i ), NewBigButtonTop( ), ModalFootW( ),
 				SB_DLG_BTN_H, ModalFootLabel( i ), lit,
-				( i == 0 ) ? ButtonTint::Go : ButtonTint::Neutral );
+				( i == 0 ) ? zx::SkinButton::Go : zx::SkinButton::Neutral );
 
 			if ( bFocused && ( g_ModalFootSel == i ))
 			{
@@ -8602,9 +8513,9 @@ public:
 		// uses for a value somebody has set, and a heading is not one.
 		{
 			const int colW = SB_NEW_WADS_RIGHT - SB_HOST_LIST_LEFT;
-			const int textW = SmallFont->StringWidth( "SETTINGS" );
+			const int textW = UiFont( )->StringWidth( "SETTINGS" );
 
-			screen->DrawText( SmallFont, CR_WHITE, SB_HOST_LIST_LEFT + ( colW - textW ) / 2,
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Bright ), SB_HOST_LIST_LEFT + ( colW - textW ) / 2,
 				SB_NEW_TOOL_HEAD_Y, "SETTINGS",
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 				TAG_DONE );
@@ -9191,7 +9102,7 @@ public:
 
 		for ( size_t i = 0; i < fields.size( ); ++i )
 		{
-			widths.push_back( SmallFont->StringWidth( g_NewFlags[fields[i]].name.c_str( )) + 6 +
+			widths.push_back( UiFont( )->StringWidth( g_NewFlags[fields[i]].name.c_str( )) + 6 +
 				NewNumberBoxW( ));
 		}
 
@@ -9209,7 +9120,7 @@ public:
 			place.field = fields[i];
 			place.x = flow[i].x;
 			place.row = flow[i].row;
-			place.labelW = SmallFont->StringWidth( g_NewFlags[fields[i]].name.c_str( ));
+			place.labelW = UiFont( )->StringWidth( g_NewFlags[fields[i]].name.c_str( ));
 			out.push_back( place );
 		}
 
@@ -9258,7 +9169,7 @@ public:
 		// scrolling for no reason anyone can see.
 		const int ruleX = serverbrowser_ToScreenX( left );
 		const int ruleY = serverbrowser_ToScreenY( top - 5 );
-		screen->Dim( PalEntry( 70, 74, 96 ), 0.7f, ruleX, ruleY,
+		zx::DrawSkinTint( zx::SkinTint::RuleSection, ruleX, ruleY,
 			MAX( 1, serverbrowser_ToScreenX( NewBigContentRight( )) - ruleX ),
 			MAX( 1, serverbrowser_ToScreenY( top - 4 ) - ruleY ));
 
@@ -9267,7 +9178,7 @@ public:
 			const int x = left + plan[i].x;
 			const int y = top + plan[i].row * SB_NEW_PILL_ROW_H;
 
-			screen->DrawText( SmallFont, CR_DARKGRAY, x, y + 2,
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), x, y + 2,
 				g_NewFlags[plan[i].field].name.c_str( ),
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 				TAG_DONE );
@@ -9760,24 +9671,19 @@ public:
 	// use rather than a glyph invented for it.
 	void DrawFieldHeader( int x, int y, int w, int h, const char *label, bool bOpen, bool bHot )
 	{
-		const int lift = bHot ? 24 : 0;
-
-		zx::PanelColor top, bot;
-		top.r = 40 + lift; top.g = 43 + lift; top.b = 58 + lift; top.a = bOpen ? 235 : 200;
-		bot.r = 28 + lift; bot.g = 30 + lift; bot.b = 42 + lift; bot.a = bOpen ? 235 : 200;
-
-		DrawRoundedPanel( x, y, w, h, top, bot, SB_HOST_PILL_RADIUS );
+		const zx::SkinPart part = zx::ComputeFoldPart( bOpen, bHot );
+		DrawSkinPart( part, x, y, w, h, SB_HOST_PILL_RADIUS );
 
 		const char *const caret = bOpen ? "v" : ">";
-		const int caretW = SmallFont->StringWidth( ">" );
-		const int textY = y + ( h - SmallFont->GetHeight( )) / 2;
+		const int caretW = UiFont( )->StringWidth( ">" );
+		const int textY = y + ( h - UiFont( )->GetHeight( )) / 2;
 
-		screen->DrawText( SmallFont, bHot ? CR_WHITE : CR_GRAY, x + 6, textY, caret,
+		screen->DrawText( UiFont( ), bHot ? Ink( zx::SkinInk::Bright ) : Ink( zx::SkinInk::Normal ), x + 6, textY, caret,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 		const int labelX = x + 6 + caretW + 5;
 
-		screen->DrawText( SmallFont, CR_WHITE, labelX, textY,
+		screen->DrawText( UiFont( ), Ink( part ), labelX, textY,
 			serverbrowser_FitName( label, ( x + w ) - labelX - 4 ),
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
@@ -9888,17 +9794,12 @@ public:
 	{
 		serverbrowser_ClearTips( );
 
-		screen->Dim( 0x000000, 0.62f, 0, 0, screen->GetWidth( ), screen->GetHeight( ));
-
-		const zx::PanelColor topCol = { 26, 28, 40, 245 };
-		const zx::PanelColor botCol = { 12, 13, 20, 250 };
-		DrawRoundedPanel( NewSaveBoxLeft( ), NewSaveBoxTop( ), NewSaveBoxW( ), NewSaveBoxH( ),
-			topCol, botCol, 8 );
+		DrawPopupPanel( zx::SkinTint::ShadePopup, NewSaveBoxLeft( ), NewSaveBoxTop( ), NewSaveBoxW( ), NewSaveBoxH( ) );
 
 		const int left = NewSaveBoxLeft( ) + SB_NEW_MODAL_PAD;
 		const int width = NewSaveBoxW( ) - SB_NEW_MODAL_PAD * 2;
 
-		screen->DrawText( SmallFont, CR_GOLD, left, NewSaveBoxTop( ) + SB_NEW_MODAL_PAD,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), left, NewSaveBoxTop( ) + SB_NEW_MODAL_PAD,
 			"SAVE THIS SETUP", DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H,
 			DTA_KeepRatio, true, TAG_DONE );
 
@@ -9917,18 +9818,18 @@ public:
 
 		if ( status[0] != 0 )
 		{
-			FBrokenLines *const lines = V_BreakLines( SmallFont, width, status );
+			FBrokenLines *const lines = V_BreakLines( UiFont( ), width, status );
 
 			int y = NewSaveStatusTop( );
 			for ( int i = 0; lines[i].Width >= 0; ++i )
 			{
-				screen->DrawText( SmallFont,
-					zx::SaveStatusIsWarning( state ) ? CR_RED : CR_DARKGRAY,
+				screen->DrawText( UiFont( ),
+					zx::SaveStatusIsWarning( state ) ? Ink( zx::SkinInk::Bad ) : Ink( zx::SkinInk::Dim ),
 					left, y, lines[i].Text,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 					TAG_DONE );
 
-				y += SmallFont->GetHeight( ) + 1;
+				y += UiFont( )->GetHeight( ) + 1;
 			}
 
 			V_FreeBrokenLines( lines );
@@ -10062,13 +9963,8 @@ public:
 	{
 		serverbrowser_ClearTips( );
 
-		screen->Dim( 0x000000, 0.62f, 0, 0, screen->GetWidth( ), screen->GetHeight( ));
-
-		const zx::PanelColor topCol = { 26, 28, 40, 245 };
-		const zx::PanelColor botCol = { 12, 13, 20, 250 };
-		DrawRoundedPanel( NewBigModalLeft( ), NewBigModalTop( ),
-			NewBigModalRight( ) - NewBigModalLeft( ), NewBigModalBottom( ) - NewBigModalTop( ),
-			topCol, botCol, 8 );
+		DrawPopupPanel( zx::SkinTint::ShadePopup, NewBigModalLeft( ), NewBigModalTop( ),
+			NewBigModalRight( ) - NewBigModalLeft( ), NewBigModalBottom( ) - NewBigModalTop( ) );
 
 		const int left = NewBigContentLeft( );
 		const int right = NewBigContentRight( );
@@ -10081,7 +9977,7 @@ public:
 		heading.Format( "MAP ROTATION  (%d of %d)", NewMapsInCount( ),
 			static_cast<int>( g_NewMaps.size( )));
 
-		screen->DrawText( SmallFont, CR_GOLD, left, NewBigModalTop( ) + SB_NEW_MODAL_PAD, heading,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), left, NewBigModalTop( ) + SB_NEW_MODAL_PAD, heading,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 			TAG_DONE );
 
@@ -10089,7 +9985,7 @@ public:
 		{
 			// [rc4l] Said plainly, because the two reasons are different problems: a resource pack
 			// has no maps and never will, and a file this cannot read is worth knowing about.
-			DrawNewRowText( left, top, CR_DARKGRAY,
+			DrawNewRowText( left, top, Ink( zx::SkinInk::Dim ),
 				"No maps in the IWAD or any of the chosen files" );
 		}
 		else
@@ -10152,8 +10048,8 @@ public:
 			// last row was once the rotation filled the box, and above the buttons it was in the
 			// way of the four that are there now. The heading line is the one place on this box
 			// that is never a row.
-			screen->DrawText( SmallFont, CR_DARKGRAY,
-				NewBigContentRight( ) - SmallFont->StringWidth( foot ),
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ),
+				NewBigContentRight( ) - UiFont( )->StringWidth( foot ),
 				NewBigModalTop( ) + SB_NEW_MODAL_PAD, foot,
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 				TAG_DONE );
@@ -10467,18 +10363,13 @@ public:
 		// rects are what the pointer hits, and last frame's are wherever it was scrolled to then.
 		g_HostSliders.Clear( );
 
-		screen->Dim( 0x000000, 0.62f, 0, 0, screen->GetWidth( ), screen->GetHeight( ));
-
-		const zx::PanelColor topCol = { 26, 28, 40, 245 };
-		const zx::PanelColor botCol = { 12, 13, 20, 250 };
-		DrawRoundedPanel( NewBigModalLeft( ), NewBigModalTop( ),
-			NewBigModalRight( ) - NewBigModalLeft( ), NewBigModalBottom( ) - NewBigModalTop( ),
-			topCol, botCol, 8 );
+		DrawPopupPanel( zx::SkinTint::ShadePopup, NewBigModalLeft( ), NewBigModalTop( ),
+			NewBigModalRight( ) - NewBigModalLeft( ), NewBigModalBottom( ) - NewBigModalTop( ) );
 
 		const int left = NewBigContentLeft( );
 		const int top = NewBigContentTop( );
 
-		screen->DrawText( SmallFont, CR_GOLD, left, NewBigModalTop( ) + SB_NEW_MODAL_PAD,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), left, NewBigModalTop( ) + SB_NEW_MODAL_PAD,
 			BoxTitle( which ), DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H,
 			DTA_KeepRatio, true, TAG_DONE );
 
@@ -10529,7 +10420,7 @@ public:
 				}
 				else
 				{
-					screen->DrawText( SmallFont, CR_GOLD, left, y + 2, item.text,
+					screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), left, y + 2, item.text,
 						DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio,
 						true, TAG_DONE );
 				}
@@ -10560,7 +10451,7 @@ public:
 
 			case BoxItem::Setting:
 			{
-				screen->DrawText( SmallFont, bHot ? CR_WHITE : CR_GRAY, left, y + 2, item.text,
+				screen->DrawText( UiFont( ), bHot ? Ink( zx::SkinInk::Bright ) : Ink( zx::SkinInk::Normal ), left, y + 2, item.text,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 					TAG_DONE );
 
@@ -10815,17 +10706,12 @@ public:
 		// Everything behind it goes quiet, which is what makes it modal rather than another panel --
 		// its tooltips included. See serverbrowser_ClearTips.
 		serverbrowser_ClearTips( );
-		screen->Dim( 0x000000, 0.55f, 0, 0, screen->GetWidth( ), screen->GetHeight( ));
-
-		const zx::PanelColor topCol = { 26, 28, 40, 245 };
-		const zx::PanelColor botCol = { 12, 13, 20, 250 };
-		DrawRoundedPanel( SB_NEW_MODAL_LEFT, SB_NEW_MODAL_TOP, SB_NEW_MODAL_W, NewModalHeight( ),
-			topCol, botCol, 8 );
+		DrawPopupPanel( zx::SkinTint::ShadePicker, SB_NEW_MODAL_LEFT, SB_NEW_MODAL_TOP, SB_NEW_MODAL_W, NewModalHeight( ) );
 
 		const int left = NewModalContentLeft( );
 		const int right = NewModalContentRight( );
 
-		screen->DrawText( SmallFont, CR_GOLD, left, SB_NEW_MODAL_TOP + SB_NEW_MODAL_PAD,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), left, SB_NEW_MODAL_TOP + SB_NEW_MODAL_PAD,
 			"CHOOSE A GAME",
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
@@ -10843,7 +10729,7 @@ public:
 
 		if ( iwads.empty( ))
 		{
-			DrawNewRowText( left, gridTop, CR_DARKGRAY, "None found" );
+			DrawNewRowText( left, gridTop, Ink( zx::SkinInk::Dim ), "None found" );
 		}
 		else
 		{
@@ -10907,11 +10793,11 @@ public:
 
 		int y = NewModalFootTop( );
 
-		screen->DrawText( SmallFont, CR_DARKGRAY, left, y, "Put IWADs here to see them listed:",
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), left, y, "Put IWADs here to see them listed:",
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		y += SB_NEW_LINE;
 
-		screen->DrawText( SmallFont, CR_GRAY, left,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Normal ), left,
 			y, serverbrowser_FitName( NewIwadDropPath( ), right - left ),
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
@@ -10967,13 +10853,13 @@ public:
 			heading.Format( "YOUR WADS  (%d of %d)", static_cast<int>( rows.size( )),
 				static_cast<int>( files.size( )));
 
-		screen->DrawText( SmallFont, CR_WHITE, SB_HOST_LIST_LEFT, SB_NEW_SEARCH_TOP - SB_NEW_LINE - 2,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Bright ), SB_HOST_LIST_LEFT, SB_NEW_SEARCH_TOP - SB_NEW_LINE - 2,
 			heading, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 			TAG_DONE );
 
 		if ( rows.empty( ))
 		{
-			DrawNewRowText( SB_HOST_LIST_LEFT, SB_NEW_WADS_TOP, CR_DARKGRAY,
+			DrawNewRowText( SB_HOST_LIST_LEFT, SB_NEW_WADS_TOP, Ink( zx::SkinInk::Dim ),
 				( state == zx::wadlibrary::ScanState::Running ) ? "Looking through your folders"
 					: "Nothing here matches" );
 			return;
@@ -11026,7 +10912,7 @@ public:
 			if ( rows[row].copies > 1 )
 				right.AppendFormat( "  x%d", rows[row].copies );
 
-			const int rightW = SmallFont->StringWidth( right );
+			const int rightW = UiFont( )->StringWidth( right );
 
 			const FString name = serverbrowser_FitName( file.name.c_str( ),
 				SB_NEW_WADS_RIGHT - SB_HOST_LIST_LEFT - rightW - 10 );
@@ -11038,9 +10924,9 @@ public:
 			const bool bAdded = NewIsAdded( file.path );
 
 			DrawNewRowText( SB_HOST_LIST_LEFT, rowY,
-				bAdded ? CR_GREEN : ( bSel ? CR_WHITE : CR_GRAY ), name );
+				bAdded ? Ink( zx::SkinInk::Good ) : ( bSel ? Ink( zx::SkinInk::Bright ) : Ink( zx::SkinInk::Normal ) ), name );
 
-			screen->DrawText( SmallFont, CR_DARKGRAY, SB_NEW_WADS_RIGHT - rightW,
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), SB_NEW_WADS_RIGHT - rightW,
 				NewRowTextY( rowY ), right,
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		}
@@ -11073,16 +10959,11 @@ public:
 
 	void DrawNewOrderButton( int vx, int rowY, const char *glyph, bool bHot, bool bEnabled = true )
 	{
-		const int base = !bEnabled ? 16 : ( bHot ? 46 : 28 );
-		const zx::PanelColor topCol = { static_cast<BYTE>( base ), static_cast<BYTE>( base ),
-			static_cast<BYTE>( base + 10 ), 220 };
-		const zx::PanelColor botCol = { static_cast<BYTE>( base / 2 ), static_cast<BYTE>( base / 2 ),
-			static_cast<BYTE>( base / 2 + 8 ), 230 };
+		const zx::SkinPart part = zx::ComputeRowButtonPart( bEnabled, bHot );
+		DrawSkinPart( part, vx, rowY + 1, SB_NEW_ORDER_BTN_W, SB_NEW_ROW_H - 2, 3 );
 
-		DrawRoundedPanel( vx, rowY + 1, SB_NEW_ORDER_BTN_W, SB_NEW_ROW_H - 2, topCol, botCol, 3 );
-
-		const int w = SmallFont->StringWidth( glyph );
-		screen->DrawText( SmallFont, bEnabled ? ( bHot ? CR_WHITE : CR_GRAY ) : CR_DARKGRAY,
+		const int w = UiFont( )->StringWidth( glyph );
+		screen->DrawText( UiFont( ), Ink( part ),
 			vx + ( SB_NEW_ORDER_BTN_W - w ) / 2, NewRowTextY( rowY ), glyph,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
@@ -11099,31 +10980,17 @@ public:
 	// fit. The dot is the part that carries the meaning anyway; see DrawGameplayPill.
 	void DrawNewOrderToggle( int vx, int rowY, bool bOn, bool bHot )
 	{
-		const int base = bHot ? 46 : 28;
-		const zx::PanelColor topCol = { static_cast<BYTE>( base ), static_cast<BYTE>( base ),
-			static_cast<BYTE>( base + 10 ), 220 };
-		const zx::PanelColor botCol = { static_cast<BYTE>( base / 2 ), static_cast<BYTE>( base / 2 ),
-			static_cast<BYTE>( base / 2 + 8 ), 230 };
-
-		DrawRoundedPanel( vx, rowY + 1, SB_NEW_ORDER_BTN_W, SB_NEW_ROW_H - 2, topCol, botCol, 3 );
+		DrawSkinPart( zx::ComputeRowButtonPart( true, bHot ), vx, rowY + 1, SB_NEW_ORDER_BTN_W, SB_NEW_ROW_H - 2, 3 );
 
 		const int dotX = vx + ( SB_NEW_ORDER_BTN_W - SB_HOST_PILL_DOT ) / 2;
 		const int dotY = rowY + 1 + ( SB_NEW_ROW_H - 2 - SB_HOST_PILL_DOT ) / 2;
 
 		if ( bOn )
 		{
-			zx::PanelColor halo;
-			halo.r = 90; halo.g = 235; halo.b = 120; halo.a = 60;
-			DrawRoundedPanel( dotX - 2, dotY - 2, SB_HOST_PILL_DOT + 4, SB_HOST_PILL_DOT + 4,
-				halo, halo, ( SB_HOST_PILL_DOT + 4 ) / 2 );
+			DrawSkinDot( zx::SkinTint::DotHalo, dotX - 2, dotY - 2, SB_HOST_PILL_DOT + 4 );
 		}
 
-		zx::PanelColor dot;
-		if ( bOn )	{ dot.r = 120; dot.g = 255; dot.b = 150; dot.a = 255; }
-		else		{ dot.r = 96;  dot.g = 102; dot.b = 124; dot.a = 220; }
-
-		DrawRoundedPanel( dotX, dotY, SB_HOST_PILL_DOT, SB_HOST_PILL_DOT, dot, dot,
-			SB_HOST_PILL_DOT / 2 );
+		DrawSkinDot( zx::ComputeOptionDot( bOn, false ), dotX, dotY, SB_HOST_PILL_DOT );
 	}
 
 	// [rc4l] One row of an ordered list: remove, the numbered name, and the two arrows.
@@ -11163,7 +11030,7 @@ public:
 		// Dim says "on the list but not in play". The state is on the ROW rather than on the button,
 		// because the button says what pressing it would do and those are different things.
 		DrawNewRowText( OrderNameLeft( left ), rowY,
-			bDim ? CR_DARKGRAY : ( bSel ? CR_WHITE : CR_GRAY ), line );
+			bDim ? Ink( zx::SkinInk::Dim ) : ( bSel ? Ink( zx::SkinInk::Bright ) : Ink( zx::SkinInk::Normal ) ), line );
 
 		// [rc4l] Drawn dark at the ends where they cannot go anywhere, rather than hidden. A button
 		// that vanishes on the first and last row makes the row change shape as the selection passes
@@ -11201,14 +11068,14 @@ public:
 		FString heading;
 		heading.Format( "LOAD ORDER  (%d)", static_cast<int>( g_NewOrder.size( )));
 
-		screen->DrawText( SmallFont, CR_GOLD, SB_HOST_RCOL_LEFT, SB_NEW_TOP, heading,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), SB_HOST_RCOL_LEFT, SB_NEW_TOP, heading,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 		if ( g_NewOrder.empty( ))
 		{
 			// [rc4l] "Loading." while the last-played setup is being resolved on a worker, so the
 			// screen is not telling somebody to pick files a moment before it fills itself in.
-			DrawNewRowText( SB_HOST_RCOL_LEFT, SB_NEW_ORDER_TOP, CR_DARKGRAY,
+			DrawNewRowText( SB_HOST_RCOL_LEFT, SB_NEW_ORDER_TOP, Ink( zx::SkinInk::Dim ),
 				NewRestorePending( ) ? LoadingText( ) : "Pick files on the left" );
 			return;
 		}
@@ -11297,7 +11164,7 @@ public:
 	// what a thing IS should not look like two different screens.
 	int CustomDetailTop( )		{ return SB_NEW_TOP + SB_NEW_LINE + 2 + SB_HOST_RCOL_INSET; }
 	int CustomDetailBottom( )	{ return SB_NEW_TOOL_Y - 8; }
-	int CustomDetailLineH( )	{ return SmallFont->GetHeight( ) + 1; }
+	int CustomDetailLineH( )	{ return UiFont( )->GetHeight( ) + 1; }
 	int CustomDetailRows( )		{ return ( CustomDetailBottom( ) - CustomDetailTop( )) / CustomDetailLineH( ); }
 
 	// The buttons across the bottom, in the tool row's own lane.
@@ -11656,7 +11523,7 @@ public:
 	{
 		// Sized to its own label rather than to a number somebody guessed. "CREATE ONE HERE" barely
 		// fitted 110 and the next label would not have.
-		return SmallFont->StringWidth( "CREATE ONE HERE" ) + 28;
+		return UiFont( )->StringWidth( "CREATE ONE HERE" ) + 28;
 	}
 
 	int CustomEmptyBtnLeft( )	{ return ( SB_HOST_LEFT + SB_HOST_RIGHT ) / 2 - CustomEmptyBtnW( ) / 2; }
@@ -11670,8 +11537,8 @@ public:
 		// a screen that failed to load rather than as one nobody has filled in yet.
 		const char *const line = "You have no custom presets";
 
-		screen->DrawText( SmallFont, CR_GRAY,
-			( SB_HOST_LEFT + SB_HOST_RIGHT ) / 2 - SmallFont->StringWidth( line ) / 2,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Normal ),
+			( SB_HOST_LEFT + SB_HOST_RIGHT ) / 2 - UiFont( )->StringWidth( line ) / 2,
 			CustomEmptyTop( ), line,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 			TAG_DONE );
@@ -11682,7 +11549,7 @@ public:
 		// something; a neutral button here would read as one more grey control on an empty screen
 		// rather than as the thing to press.
 		DrawRoundedButton( CustomEmptyBtnLeft( ), CustomEmptyBtnTop( ), CustomEmptyBtnW( ),
-			SB_HOST_BTN_H, "CREATE ONE HERE", g_CustomEmptyHot || bFocus, ButtonTint::Cool );
+			SB_HOST_BTN_H, "CREATE ONE HERE", g_CustomEmptyHot || bFocus, zx::SkinButton::Cool );
 
 		if ( bFocus )
 		{
@@ -11712,17 +11579,17 @@ public:
 		Kind kind;
 		FString text;			// Item: the label
 		FString value;			// Item: right-aligned
-		EColorRange colour;
+		zx::SkinInk colour;
 
 		// [rc4l] What the line says on hover, or empty for the lines that have nothing to add. The
 		// FILES rows use it to say which copy of a file this preset would actually load, which the
 		// bare name they draw cannot: the preset stores a name and an md5, never a path.
 		FString tip;
 
-		DetailLine() : kind(Blank), colour(CR_GRAY) {}
+		DetailLine() : kind(Blank), colour(zx::SkinInk::Normal) {}
 	};
 
-	DetailLine CustomDetailMake( DetailLine::Kind kind, const char *text, EColorRange colour )
+	DetailLine CustomDetailMake( DetailLine::Kind kind, const char *text, zx::SkinInk colour )
 	{
 		DetailLine line;
 		line.kind = kind;
@@ -11733,11 +11600,11 @@ public:
 	}
 
 	void CustomDetailAdd( std::vector<DetailLine> &out, DetailLine::Kind kind, const char *text,
-		EColorRange colour )
+		zx::SkinInk colour )
 	{
 		// Wrapped the way every other block of text in this browser is, so a long filename becomes
 		// two lines rather than running off the panel.
-		FBrokenLines *const lines = V_BreakLines( SmallFont, HostDetailWrapWidth( ), text );
+		FBrokenLines *const lines = V_BreakLines( UiFont( ), HostDetailWrapWidth( ), text );
 
 		for ( int i = 0; lines[i].Width >= 0; ++i )
 			out.push_back( CustomDetailMake( kind, lines[i].Text, colour ));
@@ -11748,12 +11615,12 @@ public:
 	// A label on the left and its value on the right, which is what makes a column of numbers
 	// readable: the eye runs down the right edge rather than hunting along each line.
 	void CustomDetailItem( std::vector<DetailLine> &out, const char *label, const char *value,
-		EColorRange colour, const char *tip = NULL )
+		zx::SkinInk colour, const char *tip = NULL )
 	{
 		DetailLine line;
 		line.kind = DetailLine::Item;
 		line.text = serverbrowser_FitName( label, HostDetailWrapWidth( ) -
-			SmallFont->StringWidth( value ) - 12 );
+			UiFont( )->StringWidth( value ) - 12 );
 		line.value = value;
 		line.colour = colour;
 
@@ -11766,8 +11633,8 @@ public:
 	void CustomDetailSection( std::vector<DetailLine> &out, const char *title )
 	{
 		out.push_back( DetailLine( ));
-		out.push_back( CustomDetailMake( DetailLine::Rule, "", CR_GRAY ));
-		out.push_back( CustomDetailMake( DetailLine::Heading, title, CR_GOLD ));
+		out.push_back( CustomDetailMake( DetailLine::Rule, "", zx::SkinInk::Normal ));
+		out.push_back( CustomDetailMake( DetailLine::Heading, title, zx::SkinInk::Heading ));
 	}
 
 	// [rc4l] The column, built once per preset rather than per look.
@@ -11810,20 +11677,20 @@ public:
 	{
 		std::vector<DetailLine> out;
 
-		CustomDetailAdd( out, DetailLine::Title, entry.name.c_str( ), CR_GOLD );
+		CustomDetailAdd( out, DetailLine::Title, entry.name.c_str( ), zx::SkinInk::Heading );
 
 		{
 			FString line;
 			line.Format( "%s  -  %s", entry.bPvP ? "PvP" : "PvE",
 				entry.gameMode.empty( ) ? "default mode" : entry.gameMode.c_str( ));
-			CustomDetailAdd( out, DetailLine::Subtitle, line.GetChars( ), CR_DARKGRAY );
+			CustomDetailAdd( out, DetailLine::Subtitle, line.GetChars( ), zx::SkinInk::Dim );
 		}
 
 		// The files, in load order, with the IWAD first because that is what a server is told first.
 		CustomDetailSection( out, "FILES" );
 
 		if ( !entry.iwad.empty( ))
-			CustomDetailItem( out, entry.iwad.c_str( ), "IWAD", CR_GRAY );
+			CustomDetailItem( out, entry.iwad.c_str( ), "IWAD", zx::SkinInk::Normal );
 
 		for ( size_t i = 0; i < entry.files.size( ); ++i )
 		{
@@ -11838,17 +11705,17 @@ public:
 			switch ( CustomResolve( entry.files[i].name, entry.files[i].md5, &path ))
 			{
 			case ResolveState::Found:
-				CustomDetailItem( out, entry.files[i].name.c_str( ), "", CR_GRAY,
+				CustomDetailItem( out, entry.files[i].name.c_str( ), "", zx::SkinInk::Normal,
 					serverbrowser_PathTip( zx::PathTipState::Found, path ).GetChars( ));
 				break;
 
 			case ResolveState::Missing:
-				CustomDetailItem( out, entry.files[i].name.c_str( ), "MISSING", CR_ORANGE,
+				CustomDetailItem( out, entry.files[i].name.c_str( ), "MISSING", zx::SkinInk::Warn,
 					serverbrowser_PathTip( zx::PathTipState::Missing, "" ).GetChars( ));
 				break;
 
 			default:
-				CustomDetailItem( out, entry.files[i].name.c_str( ), "...", CR_DARKGRAY,
+				CustomDetailItem( out, entry.files[i].name.c_str( ), "...", zx::SkinInk::Dim,
 					serverbrowser_PathTip( zx::PathTipState::Pending, "" ).GetChars( ));
 				break;
 			}
@@ -11873,7 +11740,7 @@ public:
 				}
 
 				CustomDetailItem( out, entry.cvars[i].first.c_str( ),
-					entry.cvars[i].second.c_str( ), CR_GRAY );
+					entry.cvars[i].second.c_str( ), zx::SkinInk::Normal );
 			}
 		}
 
@@ -11931,7 +11798,7 @@ public:
 				const int rx = serverbrowser_ToScreenX( SB_HOST_RCOL_LEFT );
 				const int ry = serverbrowser_ToScreenY( y + lineH / 2 );
 
-				screen->Dim( PalEntry( 70, 74, 96 ), 0.7f, rx, ry,
+				zx::DrawSkinTint( zx::SkinTint::RuleSection, rx, ry,
 					MAX( 1, serverbrowser_ToScreenX( SB_HOST_RCOL_RIGHT ) - rx ),
 					MAX( 1, serverbrowser_ToScreenY( y + lineH / 2 + 1 ) - ry ));
 				continue;
@@ -11945,8 +11812,8 @@ public:
 					lineH, line.tip.GetChars( ));
 			}
 
-			screen->DrawText( SmallFont,
-				( line.kind == DetailLine::Title ) ? CR_WHITE : line.colour,
+			screen->DrawText( UiFont( ),
+				Ink( ( line.kind == DetailLine::Title ) ? zx::SkinInk::Bright : line.colour ),
 				SB_HOST_RCOL_LEFT, y, line.text.GetChars( ),
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 				TAG_DONE );
@@ -11954,9 +11821,9 @@ public:
 			// The value, against the right edge, so a column of numbers lines up.
 			if (( line.kind == DetailLine::Item ) && line.value.IsNotEmpty( ))
 			{
-				screen->DrawText( SmallFont,
-					( line.colour == CR_ORANGE ) ? CR_ORANGE : CR_WHITE,
-					SB_HOST_RCOL_RIGHT - SmallFont->StringWidth( line.value ), y,
+				screen->DrawText( UiFont( ),
+					Ink( ( line.colour == zx::SkinInk::Warn ) ? zx::SkinInk::Warn : zx::SkinInk::Bright ),
+					SB_HOST_RCOL_RIGHT - UiFont( )->StringWidth( line.value ), y,
 					line.value.GetChars( ),
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 					TAG_DONE );
@@ -12004,13 +11871,8 @@ public:
 
 		serverbrowser_ClearTips( );
 
-		screen->Dim( 0x000000, 0.62f, 0, 0, screen->GetWidth( ), screen->GetHeight( ));
-
-		const zx::PanelColor topCol = { 26, 28, 40, 245 };
-		const zx::PanelColor botCol = { 12, 13, 20, 250 };
-		DrawRoundedPanel( NewBigModalLeft( ), NewBigModalTop( ),
-			NewBigModalRight( ) - NewBigModalLeft( ), NewBigModalBottom( ) - NewBigModalTop( ),
-			topCol, botCol, 8 );
+		DrawPopupPanel( zx::SkinTint::ShadePopup, NewBigModalLeft( ), NewBigModalTop( ),
+			NewBigModalRight( ) - NewBigModalLeft( ), NewBigModalBottom( ) - NewBigModalTop( ) );
 
 		const int left = NewBigContentLeft( );
 		const int top = NewBigContentTop( );
@@ -12020,7 +11882,7 @@ public:
 		heading.Format( "%s  -  MAPS  (%d)", chosen->name.c_str( ),
 			static_cast<int>( chosen->maps.size( )));
 
-		screen->DrawText( SmallFont, CR_GOLD, left, NewBigModalTop( ) + SB_NEW_MODAL_PAD,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), left, NewBigModalTop( ) + SB_NEW_MODAL_PAD,
 			heading.GetChars( ), DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H,
 			DTA_KeepRatio, true, TAG_DONE );
 
@@ -12029,7 +11891,7 @@ public:
 
 		if ( chosen->maps.empty( ))
 		{
-			DrawNewRowText( left, top, CR_DARKGRAY, "This preset names no maps" );
+			DrawNewRowText( left, top, Ink( zx::SkinInk::Dim ), "This preset names no maps" );
 		}
 		else
 		{
@@ -12044,7 +11906,7 @@ public:
 				FString line;
 				line.Format( "%d.  %s", row + 1, chosen->maps[row].c_str( ));
 
-				DrawNewRowText( left, rowY, ( row == 0 ) ? CR_WHITE : CR_GRAY, line );
+				DrawNewRowText( left, rowY, ( row == 0 ) ? Ink( zx::SkinInk::Bright ) : Ink( zx::SkinInk::Normal ), line );
 			}
 
 			DrawHostRegionScrollBar( top, top + visible * SB_NEW_ROW_H,
@@ -12057,7 +11919,7 @@ public:
 			FString foot;
 			foot.Format( "Starts on %s", chosen->maps[0].c_str( ));
 
-			screen->DrawText( SmallFont, CR_DARKGRAY, left, NewBigButtonTop( ) + 4,
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), left, NewBigButtonTop( ) + 4,
 				foot.GetChars( ), DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H,
 				DTA_KeepRatio, true, TAG_DONE );
 		}
@@ -12142,7 +12004,7 @@ public:
 		FString heading;
 		heading.Format( "YOUR PRESETS  (%d)", static_cast<int>( CustomEntries( ).size( )));
 
-		screen->DrawText( SmallFont, CR_GOLD, SB_HOST_LIST_LEFT, SB_NEW_TOP, heading,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), SB_HOST_LIST_LEFT, SB_NEW_TOP, heading,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 			TAG_DONE );
 
@@ -12196,7 +12058,7 @@ public:
 			// orange would accuse the player of missing files the moment the tab opened, and then
 			// take it back a fraction of a second later.
 			DrawNewRowText( SB_HOST_LIST_LEFT, rowY,
-				( bPending || missing.empty( )) ? ( bSel ? CR_WHITE : CR_GRAY ) : CR_ORANGE,
+				( bPending || missing.empty( )) ? ( bSel ? Ink( zx::SkinInk::Bright ) : Ink( zx::SkinInk::Normal ) ) : Ink( zx::SkinInk::Warn ),
 				serverbrowser_FitName( entry.name.c_str( ), 150 ));
 
 			// What it is, on the right of its own row: the mode, and whether it can be played.
@@ -12208,8 +12070,8 @@ public:
 			else
 				note.Format( "%d file(s)", static_cast<int>( entry.files.size( )));
 
-			DrawNewRowText( SB_HOST_LIST_RIGHT - SmallFont->StringWidth( note ) - 4, rowY,
-				bPending ? CR_DARKGRAY : ( missing.empty( ) ? CR_DARKGRAY : CR_ORANGE ), note );
+			DrawNewRowText( SB_HOST_LIST_RIGHT - UiFont( )->StringWidth( note ) - 4, rowY,
+				bPending ? Ink( zx::SkinInk::Dim ) : ( missing.empty( ) ? Ink( zx::SkinInk::Dim ) : Ink( zx::SkinInk::Warn ) ), note );
 		}
 
 		DrawHostRegionScrollBar( CustomListTop( ), CustomListBottom( ),
@@ -13063,7 +12925,7 @@ public:
 		// Green for the same reason DONE wears it in the map box: it is the button that finishes
 		// what the screen is for, and the ones beside it only prepare or save.
 		DrawRoundedButton( NewPlayLeft( ), SB_NEW_BTN_Y, NewPlayWidth( ), SB_HOST_BTN_H,
-			"PLAY NOW!", g_NewButtonHot || bPlayFocus, ButtonTint::Go );
+			"PLAY NOW!", g_NewButtonHot || bPlayFocus, zx::SkinButton::Go );
 
 		if ( bSaveFocus )
 			FocusAnchor( zx::BrowserFocus::Host, NewSaveLeft( ) - 5, SB_NEW_BTN_Y + SB_HOST_BTN_H / 2 );
@@ -13093,9 +12955,9 @@ public:
 		if ( g_NewNotice.IsNotEmpty( ) &&
 			( static_cast<int>( I_MSTime( )) - g_NewNoticeMs < 2500 ))
 		{
-			const int noticeW = SmallFont->StringWidth( g_NewNotice );
+			const int noticeW = UiFont( )->StringWidth( g_NewNotice );
 
-			screen->DrawText( SmallFont, CR_GRAY,
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Normal ),
 				SB_HOST_LEFT + ( SB_HOST_RIGHT - SB_HOST_LEFT - noticeW ) / 2, SB_NEW_NOTICE_Y,
 				g_NewNotice,
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
@@ -13104,7 +12966,7 @@ public:
 
 		if ( zx::wadlibrary::HitCap( ))
 		{
-			screen->DrawText( SmallFont, CR_ORANGE, SB_HOST_LIST_LEFT, SB_NEW_WADS_BOTTOM + 2,
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Warn ), SB_HOST_LIST_LEFT, SB_NEW_WADS_BOTTOM + 2,
 				"Stopped counting: there are more files than this list will hold",
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		}
@@ -14401,9 +14263,7 @@ public:
 		const int w = SB_HOST_RIGHT - SB_HOST_LEFT;
 		const int h = SB_HOST_BOTTOM - SB_HOST_TOP;
 
-		const zx::PanelColor topCol = { 22, 24, 34, 235 };
-		const zx::PanelColor botCol = { 10, 11, 17, 245 };
-		DrawRoundedPanel( SB_HOST_LEFT, SB_HOST_TOP, w, h, topCol, botCol, 8 );
+		DrawSkinPart( zx::SkinPart::PanelHost, SB_HOST_LEFT, SB_HOST_TOP, w, h, 8 );
 
 		if ( g_HostKind == HostKind::New )
 		{
@@ -14491,9 +14351,9 @@ public:
 
 			const bool bBusy = status.IsNotEmpty( );
 			const FString heading = bBusy ? status : FString( "SELECT AN EXPERIENCE TO HOST" );
-			const int headingW = SmallFont->StringWidth( heading );
+			const int headingW = UiFont( )->StringWidth( heading );
 
-			screen->DrawText( SmallFont, bBusy ? CR_GOLD : CR_WHITE,
+			screen->DrawText( UiFont( ), bBusy ? Ink( zx::SkinInk::Heading ) : Ink( zx::SkinInk::Bright ),
 				SB_HOST_LEFT + (( SB_HOST_RIGHT - SB_HOST_LEFT ) - headingW ) / 2,
 				SB_HOST_TOP + SB_HOST_PAD, heading,
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
@@ -14603,17 +14463,13 @@ public:
 
 		if ( bLettering )
 		{
-			screen->DrawText( SmallFont, bFocused ? CR_GOLD : CR_DARKGRAY, x,
-				y + ( SB_HOST_FIELD_H - SmallFont->GetHeight( )) / 2 + 1, g_HostFieldLabels[field],
+			screen->DrawText( UiFont( ), bFocused ? Ink( zx::SkinInk::Heading ) : Ink( zx::SkinInk::Dim ), x,
+				y + ( SB_HOST_FIELD_H - UiFont( )->GetHeight( )) / 2 + 1, g_HostFieldLabels[field],
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		}
 
-		const int base = bFocused ? 30 : (( g_HostFieldHot == field ) ? 22 : 16 );
-		const zx::PanelColor topCol = { static_cast<BYTE>( base ), static_cast<BYTE>( base ),
-			static_cast<BYTE>( base + 10 ), 225 };
-		const zx::PanelColor botCol = { static_cast<BYTE>( base + 18 ), static_cast<BYTE>( base + 18 ),
-			static_cast<BYTE>( base + 30 ), 210 };
-		DrawRoundedPanel( fieldX, y, fieldW, SB_HOST_FIELD_H, topCol, botCol, 5 );
+		const zx::SkinPart part = zx::ComputeFieldPart( bFocused, g_HostFieldHot == field );
+		DrawSkinPart( part, fieldX, y, fieldW, SB_HOST_FIELD_H, 5 );
 
 		if ( bFocused )
 			FocusAnchor( zx::BrowserFocus::Host, x - 5, y + SB_HOST_FIELD_H / 2 );
@@ -14632,7 +14488,7 @@ public:
 		else
 			shown = g_HostFields[field].text.c_str( );
 
-		const int textY = y + ( SB_HOST_FIELD_H - SmallFont->GetHeight( )) / 2 + 1;
+		const int textY = y + ( SB_HOST_FIELD_H - UiFont( )->GetHeight( )) / 2 + 1;
 		const int textX = fieldX + 5;
 
 		// The selection, under the text: a band behind the characters rather than an inversion of
@@ -14649,21 +14505,21 @@ public:
 
 			if ( to > from )
 			{
-				const int selX = textX + SmallFont->StringWidth( shown.Left( from ));
-				const int selW = SmallFont->StringWidth( shown.Mid( from, to - from ));
+				const int selX = textX + UiFont( )->StringWidth( shown.Left( from ));
+				const int selW = UiFont( )->StringWidth( shown.Mid( from, to - from ));
 
 				const int sx = serverbrowser_ToScreenX( selX );
 				const int sw = MAX( 1, serverbrowser_ToScreenX( selX + selW ) - sx );
 				const int sy = serverbrowser_ToScreenY( textY - 1 );
-				const int sh = serverbrowser_ToScreenY( textY + SmallFont->GetHeight( )) - sy;
+				const int sh = serverbrowser_ToScreenY( textY + UiFont( )->GetHeight( )) - sy;
 
-				DimClipped( PalEntry( 70, 95, 165 ), 0.85f, sx, sy, sw, sh );
+				DimClipped( zx::SkinTint::FieldSelection, sx, sy, sw, sh );
 			}
 		}
 
 		if ( bLettering )
 		{
-			screen->DrawText( SmallFont, CR_WHITE, textX, textY, shown,
+			screen->DrawText( UiFont( ), Ink( part ), textX, textY, shown,
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		}
 
@@ -14671,12 +14527,12 @@ public:
 		{
 			const FString upTo = FString( shown.GetChars( )).Left(
 				static_cast<long>( g_HostFields[field].caret ));
-			const int caretX = textX + SmallFont->StringWidth( upTo );
+			const int caretX = textX + UiFont( )->StringWidth( upTo );
 			const int cx = serverbrowser_ToScreenX( caretX );
 			const int cw = MAX( 1, serverbrowser_ToScreenX( caretX + 1 ) - cx );
 			const int cy = serverbrowser_ToScreenY( textY );
-			const int ch = serverbrowser_ToScreenY( textY + SmallFont->GetHeight( )) - cy;
-			screen->Dim( PalEntry( 235, 235, 245 ), 0.85f, cx, cy, cw, ch );
+			const int ch = serverbrowser_ToScreenY( textY + UiFont( )->GetHeight( )) - cy;
+			zx::DrawSkinTint( zx::SkinTint::FieldCaret, cx, cy, cw, ch );
 		}
 	}
 
@@ -14708,7 +14564,7 @@ public:
 		if ( summary.empty( ))
 			return 0;
 
-		FBrokenLines *lines = V_BreakLines( SmallFont, HostDetailWrapWidth( ), summary.c_str( ));
+		FBrokenLines *lines = V_BreakLines( UiFont( ), HostDetailWrapWidth( ), summary.c_str( ));
 		int count = 0;
 		while ( lines[count].Width >= 0 )
 			count++;
@@ -14843,7 +14699,7 @@ public:
 		const std::vector<zx::CatalogueEntry> &entries = zx::CatalogueLoad( );
 
 		if (( g_HostEntrySel < 0 ) || ( g_HostEntrySel >= static_cast<int>( entries.size( ))))
-			return BigFont->GetHeight( ) + 4 + 6 + SB_HOST_LINE + 10;
+			return TitleFont( )->GetHeight( ) + 4 + 6 + SB_HOST_LINE + 10;
 
 		const zx::AddonEntry &a = entries[g_HostEntrySel].addon;
 
@@ -14863,7 +14719,7 @@ public:
 		// Asked the same way the draw asks: whether this selection HAS a picture, not whether any
 		// does. The two must agree or the region scrolls past its own content.
 		const int headH = HostHasArt( entries[g_HostEntrySel] )
-			? SB_HOST_ART_H : BigFont->GetHeight( );
+			? SB_HOST_ART_H : TitleFont( )->GetHeight( );
 
 		int h = headH + 4
 			+ 6								// the rule under the title
@@ -14955,7 +14811,7 @@ public:
 	// the rest: BigFont, centred over the column.
 	void DrawHostDetailTitle( const char *title, int y )
 	{
-		if ( !HostDetailRowVisible( y, BigFont->GetHeight( )))
+		if ( !HostDetailRowVisible( y, TitleFont( )->GetHeight( )))
 			return;
 
 		const int w = SB_HOST_RCOL_RIGHT - SB_HOST_RCOL_LEFT;
@@ -14963,10 +14819,10 @@ public:
 		// Cut to the column, measured in the font it is actually drawn in. "Alpha and Delta Invasion"
 		// is wider than the panel and ran off both ends of it, because centring a line that does not
 		// fit puts half the overflow on each side.
-		const FString fitted = serverbrowser_FitName( title, w, BigFont );
+		const FString fitted = serverbrowser_FitName( title, w, TitleFont( ) );
 
-		screen->DrawText( BigFont, CR_WHITE,
-			SB_HOST_RCOL_LEFT + ( w - BigFont->StringWidth( fitted )) / 2, y, fitted,
+		screen->DrawText( TitleFont( ), Ink( zx::SkinInk::Bright ),
+			SB_HOST_RCOL_LEFT + ( w - TitleFont( )->StringWidth( fitted )) / 2, y, fitted,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
 
@@ -15056,7 +14912,7 @@ public:
 		if (( g_HostEntrySel < 0 ) || ( g_HostEntrySel >= static_cast<int>( entries.size( ))))
 		{
 			DrawHostDetailTitle( "Nothing to host", y );
-			y += BigFont->GetHeight( ) + 4;
+			y += TitleFont( )->GetHeight( ) + 4;
 
 			if ( HostDetailRowVisible( y, 2 ))
 				DrawSeparatorSpan( y, SB_HOST_RCOL_LEFT, SB_HOST_RCOL_RIGHT );
@@ -15069,8 +14925,8 @@ public:
 				// at different alignments read as a layout accident.
 				const char *caption = "No experiences are installed";
 				const int capW = SB_HOST_RCOL_RIGHT - SB_HOST_RCOL_LEFT;
-				screen->DrawText( SmallFont, CR_WHITE,
-					SB_HOST_RCOL_LEFT + ( capW - SmallFont->StringWidth( caption )) / 2, y, caption,
+				screen->DrawText( UiFont( ), Ink( zx::SkinInk::Bright ),
+					SB_HOST_RCOL_LEFT + ( capW - UiFont( )->StringWidth( caption )) / 2, y, caption,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 			}
 			return;
@@ -15121,7 +14977,7 @@ public:
 		else
 		{
 			DrawHostDetailTitle( pick.name.empty( ) ? addon.name.c_str( ) : pick.name.c_str( ), y );
-			y += BigFont->GetHeight( ) + 4;
+			y += TitleFont( )->GetHeight( ) + 4;
 		}
 
 		// [rc4l] A rule under the title as well, so the column reads as three bands -- what it is
@@ -15133,14 +14989,14 @@ public:
 		// Wrapped rather than cut. A summary is a sentence, and truncating one reads as a bug.
 		if ( !addon.summary.empty( ))
 		{
-			FBrokenLines *lines = V_BreakLines( SmallFont, HostDetailWrapWidth( ),
+			FBrokenLines *lines = V_BreakLines( UiFont( ), HostDetailWrapWidth( ),
 				addon.summary.c_str( ));
 
 			for ( int i = 0; lines[i].Width >= 0; ++i )
 			{
 				if ( HostDetailRowVisible( y, SB_HOST_LINE ))
 				{
-					screen->DrawText( SmallFont, CR_WHITE, x, y, lines[i].Text,
+					screen->DrawText( UiFont( ), Ink( zx::SkinInk::Bright ), x, y, lines[i].Text,
 						DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 				}
 				y += SB_HOST_LINE;
@@ -15215,14 +15071,14 @@ public:
 		const int wrapW = SB_HOST_RCOL_RIGHT - SB_HOST_RCOL_LEFT;
 
 		std::vector<int> widths;
-		widths.push_back( SmallFont->StringWidth( HostDetailIwadName( addon )));
+		widths.push_back( UiFont( )->StringWidth( HostDetailIwadName( addon )));
 
 		const std::vector<zx::AddonFileRef> loads = HostSelectedFiles( addon );
 		for ( size_t i = 0; i < loads.size( ); ++i )
-			widths.push_back( SmallFont->StringWidth( loads[i].name.c_str( )));
+			widths.push_back( UiFont( )->StringWidth( loads[i].name.c_str( )));
 
-		const zx::WadListLayout layout = zx::LayoutWadList( widths, SmallFont->StringWidth( ", " ),
-			SmallFont->StringWidth( ", ..." ), wrapW, SB_HOST_WADS_MAXLINES );
+		const zx::WadListLayout layout = zx::LayoutWadList( widths, UiFont( )->StringWidth( ", " ),
+			UiFont( )->StringWidth( ", ..." ), wrapW, SB_HOST_WADS_MAXLINES );
 
 		return MAX( 1, static_cast<int>( layout.lines.size( )));
 	}
@@ -15238,13 +15094,13 @@ public:
 			return y;
 
 		const int wrapW = SB_HOST_RCOL_RIGHT - x;
-		const int sepW = SmallFont->StringWidth( ", " );
-		const int dotsW = SmallFont->StringWidth( ", ..." );
+		const int sepW = UiFont( )->StringWidth( ", " );
+		const int dotsW = UiFont( )->StringWidth( ", ..." );
 
 		std::vector<int> widths;
 		widths.reserve( names.Size( ));
 		for ( unsigned i = 0; i < names.Size( ); ++i )
-			widths.push_back( SmallFont->StringWidth( names[i] ));
+			widths.push_back( UiFont( )->StringWidth( names[i] ));
 
 		// Capped only when something is drawn underneath. With the whole column to itself the list
 		// runs as long as it likes.
@@ -15279,10 +15135,10 @@ public:
 				// forty-character one -- and the layout puts it on a line of its own rather than
 				// losing it. Cutting it is this end's job: without this it ran straight out past the
 				// panel edge and over whatever was beside it.
-				if ( SmallFont->StringWidth( text ) > wrapW )
+				if ( UiFont( )->StringWidth( text ) > wrapW )
 					text = serverbrowser_FitName( text, wrapW );
 
-				screen->DrawText( SmallFont, CR_GRAY, x, y, text,
+				screen->DrawText( UiFont( ), Ink( zx::SkinInk::Normal ), x, y, text,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 			}
 			y += SB_HOST_LINE;
@@ -15308,7 +15164,7 @@ public:
 				summary += zx::FormatByteSize( total ).c_str( );
 			}
 
-			screen->DrawText( SmallFont, CR_DARKGRAY, x, y, summary,
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), x, y, summary,
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		}
 		y += SB_HOST_LINE;
@@ -15340,22 +15196,11 @@ public:
 	// pressable thing, and dimmed when the value is already against that end.
 	void DrawHostSliderStep( int bx, int by, int bw, const char *glyph, bool bEnabled )
 	{
-		zx::PanelColor top, bot;
-		if ( bEnabled )
-		{
-			top.r = 62; top.g = 68; top.b = 90; top.a = 225;
-			bot.r = 44; bot.g = 48; bot.b = 66; bot.a = 225;
-		}
-		else
-		{
-			top.r = 34; top.g = 36; top.b = 46; top.a = 160;
-			bot.r = 28; bot.g = 30; bot.b = 40; bot.a = 160;
-		}
+		const zx::SkinPart part = bEnabled ? zx::SkinPart::StepNormal : zx::SkinPart::StepDisabled;
+		DrawSkinPart( part, bx, by - 1, bw, SB_HOST_GAME_ROW_H, SB_HOST_PILL_RADIUS );
 
-		DrawRoundedPanel( bx, by - 1, bw, SB_HOST_GAME_ROW_H, top, bot, SB_HOST_PILL_RADIUS );
-
-		screen->DrawText( SmallFont, bEnabled ? CR_WHITE : CR_DARKGRAY,
-			bx + ( bw - SmallFont->StringWidth( glyph )) / 2, by, glyph,
+		screen->DrawText( UiFont( ), Ink( part ),
+			bx + ( bw - UiFont( )->StringWidth( glyph )) / 2, by, glyph,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
 
@@ -15393,7 +15238,7 @@ public:
 		{
 			if ( HostDetailRowVisible( y, SB_HOST_LINE ))
 			{
-				screen->DrawText( SmallFont, CR_DARKGRAY, x, y, label,
+				screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), x, y, label,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 			}
 
@@ -15424,7 +15269,7 @@ public:
 
 		if ( bDraw && !bLabelAbove )
 		{
-			screen->DrawText( SmallFont, CR_DARKGRAY, x, y, label,
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), x, y, label,
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		}
 
@@ -15450,11 +15295,11 @@ public:
 		// [rc4l] The VALUE is measured first and the track takes what is left, so a track never runs
 		// under its own readout. Measured against the WIDEST it could say rather than what it says
 		// now, or the track would resize as the value changed and the knob would move twice.
-		const int widest = MAX( SmallFont->StringWidth( "Unlimited" ),
-			SmallFont->StringWidth( valueText ));
+		const int widest = MAX( UiFont( )->StringWidth( "Unlimited" ),
+			UiFont( )->StringWidth( valueText ));
 		const int valueX = rightEdge - widest;
 
-		const int stepW = SmallFont->StringWidth( "-" ) + 8;
+		const int stepW = UiFont( )->StringWidth( "-" ) + 8;
 		const int minusX = rowX;
 		const int plusX = ( valueX - 6 ) - stepW;
 		const int trackX = minusX + stepW + 4;
@@ -15474,11 +15319,11 @@ public:
 			DrawHostSliderStep( minusX, y, stepW, "-", value > minV );
 			DrawHostSliderStep( plusX, y, stepW, "+", value < maxV );
 
-			const int mid = y + SmallFont->GetHeight( ) / 2;
+			const int mid = y + UiFont( )->GetHeight( ) / 2;
 
 			// The track, then the part of it that is filled, then the knob. Three dims rather than a
 			// texture, the same way every other bar in this browser is drawn.
-			screen->Dim( PalEntry( 90, 100, 130 ), 0.55f,
+			zx::DrawSkinTint( zx::SkinTint::SliderTrack,
 				serverbrowser_ToScreenX( trackX ), serverbrowser_ToScreenY( mid ),
 				serverbrowser_ToScreenX( trackX + trackW ) - serverbrowser_ToScreenX( trackX ),
 				MAX( 1, serverbrowser_ToScreenY( mid + 1 ) - serverbrowser_ToScreenY( mid )));
@@ -15486,7 +15331,7 @@ public:
 			const int span = MAX( 1, maxV - minV );
 			const int filled = ( trackW * ( value - minV )) / span;
 
-			screen->Dim( PalEntry( 120, 200, 140 ), 0.85f,
+			zx::DrawSkinTint( zx::SkinTint::SliderFill,
 				serverbrowser_ToScreenX( trackX ), serverbrowser_ToScreenY( mid ),
 				serverbrowser_ToScreenX( trackX + filled ) - serverbrowser_ToScreenX( trackX ),
 				MAX( 1, serverbrowser_ToScreenY( mid + 1 ) - serverbrowser_ToScreenY( mid )));
@@ -15494,7 +15339,7 @@ public:
 			const bool bHot = ( g_HostSliderHot.Compare( id ) == 0 );
 			const int knobX = trackX + filled;
 
-			screen->Dim( bHot ? PalEntry( 235, 240, 255 ) : PalEntry( 190, 205, 235 ), 1.0f,
+			zx::DrawSkinTint( bHot ? zx::SkinTint::SliderKnobHot : zx::SkinTint::SliderKnob,
 				serverbrowser_ToScreenX( knobX - 2 ), serverbrowser_ToScreenY( mid - 3 ),
 				serverbrowser_ToScreenX( knobX + 2 ) - serverbrowser_ToScreenX( knobX - 2 ),
 				serverbrowser_ToScreenY( mid + 4 ) - serverbrowser_ToScreenY( mid - 3 ));
@@ -15505,7 +15350,7 @@ public:
 
 		// [rc4l] Dimmed with the rest of the row when the value cannot move. A white readout beside
 		// two greyed steps and a dead track says the number is live when nothing else on the row does.
-		screen->DrawText( SmallFont, ( minV < maxV ) ? CR_WHITE : CR_DARKGRAY, valueX, y, valueText,
+		screen->DrawText( UiFont( ), ( minV < maxV ) ? Ink( zx::SkinInk::Bright ) : Ink( zx::SkinInk::Dim ), valueX, y, valueText,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
 
@@ -15695,7 +15540,7 @@ public:
 				FString label = groups[g].id.c_str( );
 				label.ToUpper( );
 
-				screen->DrawText( SmallFont, CR_DARKGRAY, x, y, label,
+				screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), x, y, label,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 			}
 
@@ -15826,7 +15671,7 @@ public:
 
 		if ( HostDetailRowVisible( y, SB_HOST_LINE ))
 		{
-			screen->DrawText( SmallFont, CR_GOLD, x, y, "GAMEPLAY",
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), x, y, "GAMEPLAY",
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		}
 		y += SB_HOST_LINE + 2;
@@ -15914,21 +15759,7 @@ public:
 			// hint about what clicking would do.
 			if ( paint.band != zx::RowBand::None )
 			{
-				PalEntry bar( 150, 170, 215 );
-				float alpha = 0.06f;
-
-				if ( paint.band == zx::RowBand::Live )
-				{
-					bar = PalEntry( 40, 96, 52 );
-					alpha = bSel ? 0.55f : 0.4f;
-				}
-				else if ( paint.band == zx::RowBand::Selection )
-				{
-					bar = PalEntry( 60, 70, 96 );
-					alpha = 0.55f;
-				}
-
-				screen->Dim( bar, alpha,
+				zx::DrawSkinTint( zx::ComputeRowTint( true, paint.band == zx::RowBand::Live, bSel ),
 					serverbrowser_ToScreenX( x - 4 ),
 					serverbrowser_ToScreenY( rowY - 1 ),
 					serverbrowser_ToScreenX( SB_HOST_ROW_RIGHT ) -
@@ -15941,12 +15772,12 @@ public:
 
 			// Hover is deliberately not in here. What a row IS -- selected, being served, neither --
 			// is all the label has to say.
-			EColorRange col = CR_GRAY;
+			EColorRange col = Ink( zx::SkinInk::Normal );
 
 			if ( paint.label == zx::RowLabel::Selected )
-				col = CR_WHITE;
+				col = Ink( zx::SkinInk::Bright );
 			else if ( paint.label == zx::RowLabel::Live )
-				col = CR_GREEN;
+				col = Ink( zx::SkinInk::Good );
 
 			// [rc4l] Cut to what is left after the badge, not to the column: "Team Last Man
 			// Standing" is wider than the room before the PvP mark and ran straight under it. The
@@ -15957,16 +15788,16 @@ public:
 
 			if ( bIsVariant )
 			{
-				labelRight -= SmallFont->StringWidth(
+				labelRight -= UiFont( )->StringWidth(
 					zx::DescribeVariantKind( entry.addon.variants[r.variant].kind )) + 6;
 			}
 			else if ( !entry.addon.variants.empty( ))
 			{
-				labelRight -= SmallFont->StringWidth( ">" ) + 6;
+				labelRight -= UiFont( )->StringWidth( ">" ) + 6;
 			}
 			else
 			{
-				labelRight -= SmallFont->StringWidth(
+				labelRight -= UiFont( )->StringWidth(
 					zx::DescribeVariantKind( entry.addon.kind )) + 6;
 			}
 
@@ -15977,7 +15808,7 @@ public:
 			// [rc4l] Centred in the row rather than drawn at its top edge. The highlight bar is
 			// SB_HOST_ENTRY_H tall and the glyphs are shorter, so drawing at rowY sat the text high
 			// inside its own bar.
-			const int textY = rowY + ( SB_HOST_ENTRY_H - SmallFont->GetHeight( )) / 2;
+			const int textY = rowY + ( SB_HOST_ENTRY_H - UiFont( )->GetHeight( )) / 2;
 
 			// [rc4l] A curated experience is drawn in TWO colours: its leading word green, the rest
 			// white. That marks the group these entries belong to without recolouring a whole row,
@@ -16005,13 +15836,13 @@ public:
 				const FString head = label.Left( split );
 				const FString tail = label.Mid( split );
 
-				screen->DrawText( SmallFont, CR_GREEN, labelLeft, textY, head,
+				screen->DrawText( UiFont( ), Ink( zx::SkinInk::Good ), labelLeft, textY, head,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 				if ( tail.IsNotEmpty( ))
 				{
-					screen->DrawText( SmallFont, CR_WHITE,
-						labelLeft + SmallFont->StringWidth( head ), textY, tail,
+					screen->DrawText( UiFont( ), Ink( zx::SkinInk::Bright ),
+						labelLeft + UiFont( )->StringWidth( head ), textY, tail,
 						DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 				}
 			}
@@ -16019,7 +15850,7 @@ public:
 			{
 				// A way of playing is indented, so it reads as belonging to the experience above it
 				// rather than as another experience.
-				screen->DrawText( SmallFont, col, labelLeft, textY, label,
+				screen->DrawText( UiFont( ), col, labelLeft, textY, label,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 			}
 
@@ -16036,8 +15867,8 @@ public:
 					? entry.addon.variants[r.variant].kind : entry.addon.kind;
 				const char *kindText = zx::DescribeVariantKind( kind );
 
-				screen->DrawText( SmallFont, ( kind == zx::VariantKind::PvE ) ? CR_GREEN : CR_ORANGE,
-					SB_HOST_ROW_RIGHT - SmallFont->StringWidth( kindText ) - 4, textY, kindText,
+				screen->DrawText( UiFont( ), ( kind == zx::VariantKind::PvE ) ? Ink( zx::SkinInk::Good ) : Ink( zx::SkinInk::Warn ),
+					SB_HOST_ROW_RIGHT - UiFont( )->StringWidth( kindText ) - 4, textY, kindText,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 				// Only a way of playing carries one. An experience says what it is in its summary,
@@ -16059,8 +15890,8 @@ public:
 				// Grey on every experience that has one, whatever the row's own state. Taking it out
 				// of the label's colour keeps it quiet next to a marked name, which is what it is:
 				// the shape of the row, not something to look at.
-				screen->DrawText( SmallFont, CR_GRAY,
-					SB_HOST_ROW_RIGHT - SmallFont->StringWidth( caret ) - 4, textY, caret,
+				screen->DrawText( UiFont( ), Ink( zx::SkinInk::Normal ),
+					SB_HOST_ROW_RIGHT - UiFont( )->StringWidth( caret ) - 4, textY, caret,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 			}
 
@@ -16106,7 +15937,7 @@ public:
 	{
 		if ( HostRowFullyVisible( y - SB_HOST_LINE, SB_HOST_LINE ))
 		{
-			screen->DrawText( SmallFont, CR_DARKGRAY, x, y - SB_HOST_LINE, "VISIBILITY",
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ), x, y - SB_HOST_LINE, "VISIBILITY",
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		}
 
@@ -16153,12 +15984,12 @@ public:
 		// server was broken while strangers were playing on it.
 		switch ( zx::ComputeJoinableDisplay( reach ))
 		{
-		case zx::ProbeDisplay::Reachable:	visColors[kHostVisGlobal] = CR_GREEN; break;
-		case zx::ProbeDisplay::Unreachable:	visColors[kHostVisGlobal] = CR_DARKRED; break;
-		default:							visColors[kHostVisGlobal] = CR_WHITE; break;
+		case zx::ProbeDisplay::Reachable:	visColors[kHostVisGlobal] = Ink( zx::SkinInk::Good ); break;
+		case zx::ProbeDisplay::Unreachable:	visColors[kHostVisGlobal] = Ink( zx::SkinInk::Unreachable ); break;
+		default:							visColors[kHostVisGlobal] = Ink( zx::SkinInk::Bright ); break;
 		}
 
-		visColors[kHostVisLocal] = ( g_HostAdvertise == false ) ? CR_WHITE : CR_GRAY;
+		visColors[kHostVisLocal] = ( g_HostAdvertise == false ) ? Ink( zx::SkinInk::Bright ) : Ink( zx::SkinInk::Normal );
 
 		DrawChoiceRow( rowX, y, rowW, kHostVisCount, labels,
 			g_HostAdvertise ? kHostVisGlobal : kHostVisLocal,
@@ -16231,9 +16062,9 @@ public:
 		// state everyone is looking for wore the colour of the state before it.
 		if ( HostTextRowVisible( y, SB_HOST_LINE ))
 		{
-			const EColorRange headColour = ( state == zx::HostState::Running ) ? CR_GREEN : CR_GOLD;
+			const EColorRange headColour = ( state == zx::HostState::Running ) ? Ink( zx::SkinInk::Good ) : Ink( zx::SkinInk::Heading );
 
-			screen->DrawText( SmallFont, headColour, x, y, zx::HostStateSummary( state ),
+			screen->DrawText( UiFont( ), headColour, x, y, zx::HostStateSummary( state ),
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		}
 		y += SB_HOST_LINE + 6;
@@ -16244,7 +16075,7 @@ public:
 
 		if ( state == zx::HostState::Failed )
 		{
-			y = DrawWrappedIn( zx::HostReason( ), x, y, wrapW, CR_WHITE );
+			y = DrawWrappedIn( zx::HostReason( ), x, y, wrapW, Ink( zx::SkinInk::Bright ) );
 		}
 		else
 		{
@@ -16273,12 +16104,12 @@ public:
 						HostConfiguredPort( ), HostRunningPort( ), HostConfiguredPort( ));
 
 					y += 4;
-					y = DrawWrappedIn( drift.GetChars( ), x, y, wrapW, CR_ORANGE );
+					y = DrawWrappedIn( drift.GetChars( ), x, y, wrapW, Ink( zx::SkinInk::Warn ) );
 				}
 
 				y += 4;
 				y = DrawWrappedIn( "You are the administrator of this server. Use the console, "
-					"rcon <command>, to run anything on it.", x, y, wrapW, CR_DARKGRAY );
+					"rcon <command>, to run anything on it.", x, y, wrapW, Ink( zx::SkinInk::Dim ) );
 			}
 		}
 
@@ -16319,25 +16150,25 @@ public:
 			zx::HostCurrentConfig( ).port,
 			(( router != NULL ) && ( router[0] != 0 )) ? std::string( router ) : std::string( ));
 
-		EColorRange colour = CR_GOLD;
+		EColorRange colour = Ink( zx::SkinInk::Heading );
 		switch ( zx::HostToneFor( status ))
 		{
-		case zx::HostTone::Good:	colour = CR_GREEN; break;
-		case zx::HostTone::Bad:		colour = CR_ORANGE; break;
-		case zx::HostTone::Info:	colour = CR_DARKGRAY; break;
-		default:					colour = CR_GOLD; break;
+		case zx::HostTone::Good:	colour = Ink( zx::SkinInk::Good ); break;
+		case zx::HostTone::Bad:		colour = Ink( zx::SkinInk::Warn ); break;
+		case zx::HostTone::Info:	colour = Ink( zx::SkinInk::Dim ); break;
+		default:					colour = Ink( zx::SkinInk::Heading ); break;
 		}
 
 		const char *const code = zx::HostStatusCode( status );
 
 		if ( HostTextRowVisible( y, SB_HOST_LINE ))
 		{
-			screen->DrawText( SmallFont, colour, x, y, code,
+			screen->DrawText( UiFont( ), colour, x, y, code,
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 			// Only while the row is actually on screen. A tooltip for a line the mask is hiding is a
 			// hover target over something the player cannot see.
-			serverbrowser_Tip( x, y, SmallFont->StringWidth( code ), SB_HOST_LINE, tip.c_str( ));
+			serverbrowser_Tip( x, y, UiFont( )->StringWidth( code ), SB_HOST_LINE, tip.c_str( ));
 		}
 
 		return y + SB_HOST_LINE;
@@ -16374,11 +16205,11 @@ public:
 			const FString word = text.Mid( start, space - start );
 			const FString candidate = line.IsEmpty( ) ? word : ( line + " " + word );
 
-			if ( line.IsNotEmpty( ) && ( SmallFont->StringWidth( candidate ) > width ))
+			if ( line.IsNotEmpty( ) && ( UiFont( )->StringWidth( candidate ) > width ))
 			{
 				if ( HostTextRowVisible( y, SB_HOST_LINE ))
 				{
-					screen->DrawText( SmallFont, colour, x, y, line,
+					screen->DrawText( UiFont( ), colour, x, y, line,
 						DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 				}
 				y += SB_HOST_LINE;
@@ -16402,7 +16233,7 @@ public:
 		{
 			if ( HostTextRowVisible( y, SB_HOST_LINE ))
 			{
-				screen->DrawText( SmallFont, colour, x, y, line,
+				screen->DrawText( UiFont( ), colour, x, y, line,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 			}
 			y += SB_HOST_LINE;
@@ -16456,24 +16287,10 @@ public:
 
 		// Lighter when it has the keyboard, the same lift the tabs and the buttons use for the same
 		// reason: "what would a key do right now" should be answerable by looking.
-		const int base = bFocused ? 30 : ( bHot ? 22 : 16 );
-		const zx::PanelColor topCol = { static_cast<BYTE>( base ), static_cast<BYTE>( base ),
-			static_cast<BYTE>( base + 10 ), 225 };
-		const zx::PanelColor botCol = { static_cast<BYTE>( base + 18 ), static_cast<BYTE>( base + 18 ),
-			static_cast<BYTE>( base + 30 ), 210 };
+		const zx::SkinPart part = zx::ComputeFieldPart( bFocused, bHot );
+		FillSkinPart( part, left, top, w, h, h / 3 );
 
-		for ( int row = 0; row < h; ++row )
-		{
-			const int inset = zx::ComputeRoundedInset( row, h, h / 3 );
-			const int rowW = w - 2 * inset;
-			if ( rowW <= 0 )
-				continue;
-
-			const zx::PanelColor c = zx::ComputePanelGradient( row, h, topCol, botCol );
-			screen->Dim( PalEntry( c.r, c.g, c.b ), c.a / 255.f, left + inset, top + row, rowW, 1 );
-		}
-
-		const int textY = vy + ( vh - SmallFont->GetHeight( )) / 2 + 1;
+		const int textY = vy + ( vh - UiFont( )->GetHeight( )) / 2 + 1;
 		const int textX = vx + SB_SEARCH_PAD;
 		const int textW = vw - 2 * SB_SEARCH_PAD;
 
@@ -16485,7 +16302,7 @@ public:
 			// it is for.
 			if ( prompt != NULL )
 			{
-				screen->DrawText( SmallFont, CR_DARKGRAY, textX, textY, prompt,
+				screen->DrawText( UiFont( ), Ink( zx::SkinInk::Prompt ), textX, textY, prompt,
 					DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 					TAG_DONE );
 			}
@@ -16506,7 +16323,7 @@ public:
 		// longer than the box, what matters is the end you are typing at.
 		FString shown = full;
 		int first = 0;
-		while (( shown.Len( ) > 0 ) && ( SmallFont->StringWidth( shown ) > textW ))
+		while (( shown.Len( ) > 0 ) && ( UiFont( )->StringWidth( shown ) > textW ))
 		{
 			shown = shown.Mid( 1 );
 			++first;
@@ -16530,19 +16347,19 @@ public:
 
 			if ( to > from )
 			{
-				const int selX = textX + SmallFont->StringWidth( shown.Left( from ));
-				const int selW = SmallFont->StringWidth( shown.Mid( from, to - from ));
+				const int selX = textX + UiFont( )->StringWidth( shown.Left( from ));
+				const int selW = UiFont( )->StringWidth( shown.Mid( from, to - from ));
 
 				const int sx = serverbrowser_ToScreenX( selX );
 				const int sw = MAX( 1, serverbrowser_ToScreenX( selX + selW ) - sx );
 				const int sy = serverbrowser_ToScreenY( textY - 1 );
-				const int sh = serverbrowser_ToScreenY( textY + SmallFont->GetHeight( )) - sy;
+				const int sh = serverbrowser_ToScreenY( textY + UiFont( )->GetHeight( )) - sy;
 
-				screen->Dim( PalEntry( 70, 95, 165 ), 0.85f, sx, sy, sw, sh );
+				zx::DrawSkinTint( zx::SkinTint::FieldSelection, sx, sy, sw, sh );
 			}
 		}
 
-		screen->DrawText( SmallFont, CR_WHITE, textX, textY, shown,
+		screen->DrawText( UiFont( ), Ink( part ), textX, textY, shown,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 		if ( bFocused )
@@ -16551,13 +16368,13 @@ public:
 			if ((( DMenu::MenuTime / 16 ) % 2 ) == 0 )
 			{
 				const FString before = shown.Left( caretChars );
-				const int caretX = textX + SmallFont->StringWidth( before );
+				const int caretX = textX + UiFont( )->StringWidth( before );
 				const int cx = serverbrowser_ToScreenX( caretX );
 				const int cw = MAX( 1, serverbrowser_ToScreenX( caretX + 1 ) - cx );
 				const int cy = serverbrowser_ToScreenY( textY );
-				const int ch = serverbrowser_ToScreenY( textY + SmallFont->GetHeight( )) - cy;
+				const int ch = serverbrowser_ToScreenY( textY + UiFont( )->GetHeight( )) - cy;
 
-				screen->Dim( PalEntry( 235, 235, 245 ), 0.85f, cx, cy, cw, ch );
+				zx::DrawSkinTint( zx::SkinTint::FieldCaret, cx, cy, cw, ch );
 			}
 		}
 	}
@@ -16574,7 +16391,7 @@ public:
 	{
 		// Dim what is behind it rather than hiding it: the list stays visible underneath, which keeps
 		// the sense of place the stock box loses.
-		screen->Dim( PalEntry( 0, 0, 0 ), 0.72f,
+		zx::DrawSkinTint( zx::SkinTint::ShadeDialog,
 			serverbrowser_ToScreenX( SB_PANEL_LEFT ), serverbrowser_ToScreenY( SB_CONTENT_TOP ),
 			serverbrowser_ToScreenX( SB_DETAIL_RIGHT ) - serverbrowser_ToScreenX( SB_PANEL_LEFT ),
 			serverbrowser_ToScreenY( SB_CONTENT_BOTTOM ) - serverbrowser_ToScreenY( SB_CONTENT_TOP ));
@@ -16582,27 +16399,27 @@ public:
 		// Wrapped to the panel, so a server name in the text cannot push a line off the side.
 		const int wrapWidth = SB_DETAIL_RIGHT - SB_PANEL_LEFT - 48;
 		TArray<FBrokenLines *> dummy;
-		FBrokenLines *lines = V_BreakLines( SmallFont, wrapWidth, g_Notice.GetChars( ));
+		FBrokenLines *lines = V_BreakLines( UiFont( ), wrapWidth, g_Notice.GetChars( ));
 		(void)dummy;
 
 		int count = 0;
 		while ( lines[count].Width >= 0 )
 			count++;
 
-		int y = ( SB_VIRT_H / 2 ) - (( count * ( SmallFont->GetHeight( ) + 2 )) / 2 );
+		int y = ( SB_VIRT_H / 2 ) - (( count * ( UiFont( )->GetHeight( ) + 2 )) / 2 );
 		for ( int i = 0; i < count; ++i )
 		{
-			screen->DrawText( SmallFont, CR_WHITE,
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Bright ),
 				(( SB_PANEL_LEFT + SB_DETAIL_RIGHT ) / 2 ) - ( lines[i].Width / 2 ), y,
 				lines[i].Text, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
-			y += SmallFont->GetHeight( ) + 2;
+			y += UiFont( )->GetHeight( ) + 2;
 		}
 		V_FreeBrokenLines( lines );
 
 		y += 6;
 		const char *const dismiss = "press a key";
-		screen->DrawText( SmallFont, CR_DARKGRAY,
-			(( SB_PANEL_LEFT + SB_DETAIL_RIGHT ) / 2 ) - ( SmallFont->StringWidth( dismiss ) / 2 ), y,
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ),
+			(( SB_PANEL_LEFT + SB_DETAIL_RIGHT ) / 2 ) - ( UiFont( )->StringWidth( dismiss ) / 2 ), y,
 			dismiss, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
 
@@ -16919,54 +16736,18 @@ public:
 	// happen" and "the thing I press to stop it".
 	void DrawActionButton( )
 	{
-		const int left = serverbrowser_ToScreenX( SB_BUTTON_LEFT );
-		const int right = serverbrowser_ToScreenX( SB_BUTTON_RIGHT );
-		const int top = serverbrowser_ToScreenY( SB_BUTTON_TOP );
-		const int bottom = serverbrowser_ToScreenY( SB_BUTTON_TOP + SB_BUTTON_H );
-		const int radius = serverbrowser_ToScreenY( 4 ) - serverbrowser_ToScreenY( 0 );
-
-		const int w = right - left;
-		const int h = bottom - top;
-		if (( w <= 0 ) || ( h <= 0 ))
-			return;
-
 		const bool bCancel = serverbrowser_DownloadRunning( );
 
 		// Lighter when the pointer is over it, lighter still while held -- the press feedback a button
 		// needs to feel like one rather than like a label that happens to react.
-		const bool bLit = g_ButtonHot;
-
-		int base = bLit ? 70 : 45;
-		if ( g_ButtonHot && g_ButtonPressed )
-			base = 95;
-
-		const zx::PanelColor topCol = { static_cast<BYTE>( bCancel ? base + 30 : base ),
-			static_cast<BYTE>( base ), static_cast<BYTE>( base ), 220 };
-		const zx::PanelColor botCol = { static_cast<BYTE>( bCancel ? base + 15 : base / 2 ),
-			static_cast<BYTE>( base / 2 ), static_cast<BYTE>( base / 2 ), 235 };
-
-		for ( int row = 0; row < h; ++row )
-		{
-			const int inset = zx::ComputeRoundedInset( row, h, radius );
-			const int rowW = w - 2 * inset;
-			if ( rowW <= 0 )
-				continue;
-
-			const zx::PanelColor c = zx::ComputePanelGradient( row, h, topCol, botCol );
-			screen->Dim( PalEntry( c.r, c.g, c.b ), c.a / 255.f, left + inset, top + row, rowW, 1 );
-		}
+		DrawRoundedButton( SB_BUTTON_LEFT, SB_BUTTON_TOP, SB_BUTTON_RIGHT - SB_BUTTON_LEFT, SB_BUTTON_H,
+			bCancel ? "CANCEL" : "JOIN", g_ButtonHot, bCancel ? zx::SkinButton::Warn : zx::SkinButton::Join, g_ButtonPressed );
 
 		serverbrowser_Tip( SB_BUTTON_LEFT, SB_BUTTON_TOP, SB_BUTTON_RIGHT - SB_BUTTON_LEFT, SB_BUTTON_H, bCancel
 			? "Cancel joining this server\nYou will be asked to confirm"
 			: "Join this server\nAnything missing is downloaded first" );
 
 		FocusAnchor( zx::BrowserFocus::Action, SB_BUTTON_LEFT - 5, SB_BUTTON_TOP + SB_BUTTON_H / 2 );
-
-		const char *const label = bCancel ? "CANCEL" : "JOIN";
-		const int textY = SB_BUTTON_TOP + ( SB_BUTTON_H - SmallFont->GetHeight( )) / 2 + 1;
-		screen->DrawText( SmallFont, bCancel ? CR_ORANGE : CR_WHITE,
-			( SB_BUTTON_LEFT + SB_BUTTON_RIGHT ) / 2 - ( SmallFont->StringWidth( label ) / 2 ),
-			textY, label, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
 
 	//*************************************************************************
@@ -16986,10 +16767,10 @@ public:
 
 			const int x = SB_DETAIL_LEFT + SB_DETAIL_PAD;
 			int y = SB_DETAIL_TOP + SB_DETAIL_PAD;
-			y = DrawWrapped( "That server is no longer listed.", x, y, CR_WHITE );
+			y = DrawWrapped( "That server is no longer listed.", x, y, Ink( zx::SkinInk::Bright ) );
 			y += 3;
 			DrawWrapped( "The download is still running. Stop it, or let it finish and use the file.",
-				x, y, CR_DARKGRAY );
+				x, y, Ink( zx::SkinInk::Dim ) );
 
 			DrawActionButton( );
 			return;
@@ -17008,7 +16789,7 @@ public:
 		// the browser draws: the heading is where a name from a palette mod would be biggest and most
 		// likely to land in an unreadable colour.
 		const FString title = serverbrowser_PlainName( BROWSER_GetHostName( lServer ));
-		y = DrawWrapped( title, x, y, CR_WHITE );
+		y = DrawWrapped( title, x, y, Ink( zx::SkinInk::Bright ) );
 		y += 3;
 
 		FString sub;
@@ -17019,13 +16800,13 @@ public:
 		if (( pszMode != NULL ) && ( pszMode[0] != 0 ))
 			sub << ( sub.IsNotEmpty( ) ? "  -  " : "" ) << pszMode;
 		if ( sub.IsNotEmpty( ))
-			y = DrawWrapped( sub, x, y, CR_GOLD );
+			y = DrawWrapped( sub, x, y, Ink( zx::SkinInk::Heading ) );
 
 		// Trimmed at the first space, as the old VER column did: the server appends its OS and build
 		// number, which is three wrapped lines of noise nobody chose a server on.
 		const char *pszVer = BROWSER_GetVersion( lServer );
 		if (( pszVer != NULL ) && ( pszVer[0] != 0 ))
-			y = DrawWrapped( serverbrowser_ShortVersion( pszVer ), x, y, CR_DARKGRAY );
+			y = DrawWrapped( serverbrowser_ShortVersion( pszVer ), x, y, Ink( zx::SkinInk::Dim ) );
 
 		y += 5;
 		DrawSeparator( y );
@@ -17075,12 +16856,14 @@ public:
 		const int h = MAX( 1, serverbrowser_ToScreenY( vy + 1 ) - top );
 		const int w = right - left;
 
+		const zx::StyleTint &rule = zx::GetSkinTint( zx::SkinTint::RuleHeader );
+		const int peak = static_cast<int>( rule.a * 255 + 0.5f );
 		for ( int i = 0; i < w; i++ )
 		{
-			const int a = zx::ComputeSeparatorAlpha( i, w, 130 );
+			const int a = zx::ComputeSeparatorAlpha( i, w, peak );
 			if ( a <= 0 )
 				continue;
-			screen->Dim( PalEntry( 150, 170, 215 ), a / 255.f, left + i, top, 1, h );
+			screen->Dim( PalEntry( rule.r, rule.g, rule.b ), a / 255.f, left + i, top, 1, h );
 		}
 	}
 
@@ -17103,7 +16886,7 @@ public:
 	// raw virtual coordinates on x/y.
 	void DrawInPanel( EColorRange color, int x, int y, const char *pszText )
 	{
-		screen->DrawText( SmallFont, color, x, y, pszText,
+		screen->DrawText( UiFont( ), color, x, y, pszText,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 			DTA_ClipLeft, serverbrowser_ToScreenX( SB_DETAIL_LEFT + 4 ),
 			DTA_ClipRight, serverbrowser_ToScreenX( SB_DETAIL_RIGHT - 4 ),
@@ -17137,7 +16920,7 @@ public:
 			// instead. Without this the loop emits it whole and leans on the clip, which slices it
 			// mid-glyph and looks like a rendering fault rather than a truncation.
 			FString word = text.Mid( start, space - start );
-			if ( SmallFont->StringWidth( word ) > SB_DETAIL_TEXT_W )
+			if ( UiFont( )->StringWidth( word ) > SB_DETAIL_TEXT_W )
 				word = serverbrowser_FitName( word, SB_DETAIL_TEXT_W );
 
 			FString candidate = line;
@@ -17145,7 +16928,7 @@ public:
 				candidate << " ";
 			candidate << word;
 
-			if ( line.IsNotEmpty( ) && ( SmallFont->StringWidth( candidate ) > SB_DETAIL_TEXT_W ))
+			if ( line.IsNotEmpty( ) && ( UiFont( )->StringWidth( candidate ) > SB_DETAIL_TEXT_W ))
 			{
 				DrawInPanel( color, x, y, line );
 				y += SB_DETAIL_LINE;
@@ -17211,11 +16994,11 @@ public:
 			if ( g_DetailWadSizes[entry] > 0 )
 				size.Format( "(%s)", zx::FormatByteSize( g_DetailWadSizes[entry] ).c_str( ));
 
-			const int sizeW = size.IsNotEmpty( ) ? SmallFont->StringWidth( size ) : 0;
-			const int gap = size.IsNotEmpty( ) ? SmallFont->StringWidth( " " ) : 0;
+			const int sizeW = size.IsNotEmpty( ) ? UiFont( )->StringWidth( size ) : 0;
+			const int gap = size.IsNotEmpty( ) ? UiFont( )->StringWidth( " " ) : 0;
 
 			FString name = g_DetailWads[entry];
-			if ( SmallFont->StringWidth( name ) > ( textW - sizeW - gap ))
+			if ( UiFont( )->StringWidth( name ) > ( textW - sizeW - gap ))
 				name = serverbrowser_FitName( name, textW - sizeW - gap );
 
 			// CR_WHITE, not CR_UNTRANSLATED: untranslated means the font's own colour, and SmallFont's
@@ -17246,10 +17029,10 @@ public:
 				serverbrowser_Tip( x, lineY, textW, SB_DETAIL_LINE, tip );
 			}
 
-			DrawInPanel( CR_WHITE, x, lineY, name );
+			DrawInPanel( Ink( zx::SkinInk::Bright ), x, lineY, name );
 
 			if ( size.IsNotEmpty( ))
-				DrawInPanel( CR_DARKGRAY, x + SmallFont->StringWidth( name ) + gap, lineY, size );
+				DrawInPanel( Ink( zx::SkinInk::Dim ), x + UiFont( )->StringWidth( name ) + gap, lineY, size );
 		}
 
 		if ( bScrolls )
@@ -17282,13 +17065,13 @@ public:
 		// different decisions and this panel should not turn one into the other.
 		if ( BROWSER_HasPlayerData( lServer ) == false )
 		{
-			DrawInPanel( CR_DARKGRAY, x, y, "Player list not reported" );
+			DrawInPanel( Ink( zx::SkinInk::Dim ), x, y, "Player list not reported" );
 			return y + SB_DETAIL_LINE;
 		}
 
 		if ( total <= 0 )
 		{
-			DrawInPanel( CR_DARKGRAY, x, y, "No one playing" );
+			DrawInPanel( Ink( zx::SkinInk::Dim ), x, y, "No one playing" );
 			return y + SB_DETAIL_LINE;
 		}
 
@@ -17326,8 +17109,8 @@ public:
 			else
 				right.Format( "%d", static_cast<int>( BROWSER_GetPlayerFragcount( lServer, entry )));
 
-			const int rightW = SmallFont->StringWidth( right );
-			const int gap = SmallFont->StringWidth( " " );
+			const int rightW = UiFont( )->StringWidth( right );
+			const int gap = UiFont( )->StringWidth( " " );
 
 			// [rc4l] Player names run long and carry colour codes, so this is the server-name row's
 			// problem exactly and gets the server-name row's answer. serverbrowser_FitName colorizes,
@@ -17338,8 +17121,8 @@ public:
 			const FString name = serverbrowser_FitName( BROWSER_GetPlayerName( lServer, entry ),
 				textW - rightW - gap );
 
-			DrawInPanel( ( bBot || bSpec ) ? CR_DARKGRAY : CR_WHITE, x, lineY, name );
-			DrawInPanel( CR_DARKGRAY, x + textW - rightW, lineY, right );
+			DrawInPanel( ( bBot || bSpec ) ? Ink( zx::SkinInk::Dim ) : Ink( zx::SkinInk::Bright ), x, lineY, name );
+			DrawInPanel( Ink( zx::SkinInk::Dim ), x + textW - rightW, lineY, right );
 
 			// The row is not a control, but it is a rectangle, so it can say the things the drawn line
 			// had to drop: the untruncated name, and the ping nothing else has room for.
@@ -17392,13 +17175,13 @@ public:
 		if ( height <= 0 )
 			return;
 
-		screen->Dim( PalEntry( 120, 140, 180 ), 0.14f, left, top, width, height );
+		zx::DrawSkinTint( zx::SkinTint::ScrollTrack, left, top, width, height );
 
 		const int minThumb = serverbrowser_ToScreenY( 6 ) - serverbrowser_ToScreenY( 0 );
 		const int thumbH = zx::ComputeThumbHeight( height, rows, total, minThumb );
 		const int thumbY = top + zx::ComputeThumbTop( height, thumbH, g_PlayerScroll, total - rows );
 
-		screen->Dim( PalEntry( 170, 190, 230 ), 0.55f, left, thumbY, width, thumbH );
+		zx::DrawSkinTint( zx::SkinTint::ScrollThumb, left, thumbY, width, thumbH );
 	}
 
 	//*************************************************************************
@@ -17415,13 +17198,13 @@ public:
 		if ( height <= 0 )
 			return;
 
-		screen->Dim( PalEntry( 120, 140, 180 ), 0.14f, left, top, width, height );
+		zx::DrawSkinTint( zx::SkinTint::ScrollTrack, left, top, width, height );
 
 		const int minThumb = serverbrowser_ToScreenY( 6 ) - serverbrowser_ToScreenY( 0 );
 		const int thumbH = zx::ComputeThumbHeight( height, rows, total, minThumb );
 		const int thumbY = top + zx::ComputeThumbTop( height, thumbH, g_WadScroll, total - rows );
 
-		screen->Dim( PalEntry( 170, 190, 230 ), 0.55f, left, thumbY, width, thumbH );
+		zx::DrawSkinTint( zx::SkinTint::ScrollThumb, left, thumbY, width, thumbH );
 	}
 
 	//*************************************************************************
@@ -17486,23 +17269,8 @@ public:
 
 		// Same oval as the tabs: this switches nothing and is not a surface, it is a thing you press.
 		const int radius = h / 2;
-		const int base = bBusy ? 74 : ( g_RefreshHot ? 62 : 38 );
-
-		const zx::PanelColor topCol = { static_cast<BYTE>( base ), static_cast<BYTE>( base ),
-			static_cast<BYTE>( base + 24 ), 200 };
-		const zx::PanelColor botCol = { static_cast<BYTE>( base / 2 ), static_cast<BYTE>( base / 2 ),
-			static_cast<BYTE>( base / 2 + 18 ), 215 };
-
-		for ( int row = 0; row < h; ++row )
-		{
-			const int inset = zx::ComputeRoundedInset( row, h, radius );
-			const int rowW = w - 2 * inset;
-			if ( rowW <= 0 )
-				continue;
-
-			const zx::PanelColor c = zx::ComputePanelGradient( row, h, topCol, botCol );
-			screen->Dim( PalEntry( c.r, c.g, c.b ), c.a / 255.f, left + inset, top + row, rowW, 1 );
-		}
+		const zx::SkinPart part = zx::ComputeRefreshPart( bBusy, g_RefreshHot );
+		FillSkinPart( part, left, top, w, h, radius );
 
 		// While busy the label says what is happening rather than what to press: the button is not
 		// disabled, and pressing it again while it works is harmless, but it should not be the only
@@ -17519,9 +17287,9 @@ public:
 			countdown.Format( "WAIT %ds", wait );
 
 		const char *const label = bRefused ? countdown.GetChars( ) : ( bBusy ? "CHECKING" : "REFRESH" );
-		const int textW = SmallFont->StringWidth( label );
+		const int textW = UiFont( )->StringWidth( label );
 
-		screen->DrawText( SmallFont, bRefused ? CR_BRICK : ( bBusy ? CR_GOLD : CR_GRAY ),
+		screen->DrawText( UiFont( ), bRefused ? Ink( zx::SkinInk::Refused ) : Ink( part ),
 			SB_REFRESH_X + ( SB_REFRESH_W - textW ) / 2, SB_REFRESH_Y + 3, label,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
@@ -17593,13 +17361,13 @@ public:
 			if ( BROWSER_GetServerRegistryStatus( i, host, port, status ) == false )
 				continue;
 
-			PalEntry colour;
+			zx::SkinTint tone;
 			switch ( zx::RegistryToneFor( status ))
 			{
-			case zx::RegistryTone::Good:	colour = PalEntry( 80, 200, 80 ); break;
-			case zx::RegistryTone::Warn:	colour = PalEntry( 220, 170, 60 ); break;
-			case zx::RegistryTone::Bad:		colour = PalEntry( 200, 60, 60 ); break;
-			default:						colour = PalEntry( 110, 110, 110 ); break;
+			case zx::RegistryTone::Good:	tone = zx::SkinTint::RegistryGood; break;
+			case zx::RegistryTone::Warn:	tone = zx::SkinTint::RegistryWarn; break;
+			case zx::RegistryTone::Bad:		tone = zx::SkinTint::RegistryBad; break;
+			default:						tone = zx::SkinTint::RegistryPending; break;
 			}
 
 			const int left = serverbrowser_ToScreenX( x );
@@ -17607,7 +17375,7 @@ public:
 			const int top = serverbrowser_ToScreenY( SB_REGBAR_Y );
 			const int bottom = serverbrowser_ToScreenY( SB_REGBAR_Y + SB_REGBAR_H );
 
-			screen->Dim( colour, 0.85f, left, top, MAX( right - left, 1 ), MAX( bottom - top, 1 ));
+			zx::DrawSkinTint( tone, left, top, MAX( right - left, 1 ), MAX( bottom - top, 1 ));
 
 			// [rc4l] The hover target is padded either side of the bar itself, which is only a few
 			// pixels wide: a two pixel target is one nobody can hit on purpose.
@@ -17677,8 +17445,8 @@ public:
 		}
 
 		if ( text.IsNotEmpty( ))
-			screen->DrawText( SmallFont, CR_DARKGRAY,
-				( SB_VIRT_W / 2 ) - ( SmallFont->StringWidth( text ) / 2 ), y, text, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Dim ),
+				( SB_VIRT_W / 2 ) - ( UiFont( )->StringWidth( text ) / 2 ), y, text, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
 
 	//*************************************************************************
@@ -17705,14 +17473,14 @@ public:
 	//
 	// [rc4l] One rectangle, any tint. It used to hard-code the selection's blue, which meant the row
 	// for the server you are ON had nowhere to put its green. See 2fc8daa.
-	void DimRow( int y, PalEntry tint, float alpha )
+	void DimRow( int y, zx::SkinTint tint )
 	{
 		const int left = serverbrowser_ToScreenX( SB_PANEL_LEFT + 4 );
 		const int right = serverbrowser_ToScreenX( SB_ROW_RIGHT );
 		const int top = serverbrowser_ToScreenY( y - 2 );
 		const int bottom = serverbrowser_ToScreenY( y - 2 + SB_ROW_HEIGHT );
 
-		screen->Dim( tint, alpha, left, top, right - left, bottom - top );
+		zx::DrawSkinTint( tint, left, top, right - left, bottom - top );
 	}
 
 	//*************************************************************************
@@ -17774,7 +17542,7 @@ public:
 		// flickering between the two every tic while it travelled: travelling is exactly changing x.
 		const int span = serverbrowser_ToScreenX( 100 ) - serverbrowser_ToScreenX( 0 );
 
-		zx::DrawFocusGlow( serverbrowser_ToScreenX( vcx ), serverbrowser_ToScreenY( vcy ), span );
+		zx::DrawFocusGlow( serverbrowser_ToScreenX( vcx ), serverbrowser_ToScreenY( vcy ), span, zx::GetSkinTint( zx::SkinTint::Glow ));
 	}
 
 	//*************************************************************************
@@ -19001,8 +18769,8 @@ public:
 		for ( int i = first; i < static_cast<int>( all.Len( )); ++i )
 		{
 			const FString upTo = all.Mid( first, i - first );
-			const int glyphW = SmallFont->StringWidth( all.Mid( i, 1 ));
-			const int leftEdge = textX + SmallFont->StringWidth( upTo );
+			const int glyphW = UiFont( )->StringWidth( all.Mid( i, 1 ));
+			const int leftEdge = textX + UiFont( )->StringWidth( upTo );
 
 			// The half-way point, so clicking the left of a character puts the caret before it and the
 			// right of it puts the caret after -- which is where the eye says it should go.
