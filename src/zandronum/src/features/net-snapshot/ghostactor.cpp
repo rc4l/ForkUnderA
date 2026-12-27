@@ -11366,6 +11366,14 @@ static void ghost_Report()
 					PropsKept());
 		}
 
+		// [Doruk-Aksoy] features/subtic: what the sub-tic fields took on the wire, printed at zero too so a reader can tell none from no report.
+		{
+			unsigned int records = 0, sets = 0, setBytes = 0;
+			SubTicWireStats(records, sets, setBytes, true);
+			ghost_Print("[snap] sub-tic wire: %u records told a phase and carry (%u B) | %u sets told timing values (%u B)\n",
+				records, records * SNAP_RECORD_SUBTIC_BYTES, sets, setBytes);
+		}
+
 		// Point sounds: on the mirror, moved onto it, or left at the point.
 		if ((g_ptSndOnMirror | g_ptSndAttached | g_ptSndAttachedLate | g_ptSndRefused
 			| g_ptSndEnded | g_ptSndCap | g_ptSndBusy) != 0)

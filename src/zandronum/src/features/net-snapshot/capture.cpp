@@ -111,7 +111,7 @@
 #include "thingdef/thingdef.h"		// cosmetic classes: action functions and their parameters
 #include "thingdef/thingdef_exp.h"
 #include "p_acs.h"					// cosmetic classes: a script's CLIENTSIDE flag
-#include "features/subtic/subtic.h"	// [Doruk-Aksoy] ActorSped, for the appearance walk
+#include "features/subtic/subtic.h"	// [Doruk-Aksoy] ActorStateSped, for the appearance walk
 #include "features/net-snapshot/computation/subticwire_compute.h"	// [Doruk-Aksoy] a record's phase and carry, a set's timing values
 
 using namespace zx::netsnapshot;
@@ -3104,6 +3104,13 @@ struct SnapWalkOps
 	bool Slow(FState * p) const { return p->Slow != 0; }
 	int Frac(FState * p) const { return p->TicFrac; }
 };
+
+// [Doruk-Aksoy] features/subtic: the walk of one actor, whose sped states count as a fraction would.
+struct SnapTimedWalkOps : SnapWalkOps
+{
+	const AActor * actor;
+	int Frac(FState * p) const { return ((p->TicFrac != 0) || zx::subtic::ActorStateSped(actor, p)) ? 1 : 0; }
+};
 }
 
 // [Kaori-Chani] Whether the skill and an actor's flags scale its Fast and Slow states, its flags5
@@ -3127,13 +3134,16 @@ static void snap_WalkScale(const PClass * pType, DWORD flags5Xor, bool & bFast, 
 // raw (GetTics draws on the RNG) and flagging random states.
 // [Kaori-Chani] Fast and Slow states walk scaled as the actor's own flags are at this skill.
 FState * zx::netsnapshot::WalkChain(FState * pFrom, int ticsRemaining, int elapsedTics,
-	int * pFlags, const PClass * pType, DWORD flags5Xor)
+	int * pFlags, const PClass * pType, DWORD flags5Xor, const AActor * pTimed)
 {
 	bool bFast = false, bSlow = false;
 	snap_WalkScale(pType, flags5Xor, bFast, bSlow);
 	int flags = 0;
-	FState * const pLand = ComputeWalkChain(pFrom, ticsRemaining, elapsedTics, bFast, bSlow,
-		flags, SnapWalkOps());
+	SnapTimedWalkOps timed;
+	timed.actor = pTimed;
+	FState * const pLand = (pTimed != NULL)
+		? ComputeWalkChain(pFrom, ticsRemaining, elapsedTics, bFast, bSlow, flags, timed)
+		: ComputeWalkChain(pFrom, ticsRemaining, elapsedTics, bFast, bSlow, flags, SnapWalkOps());
 	if (pFlags != NULL)
 		*pFlags = flags;
 	return pLand;
@@ -3143,7 +3153,7 @@ FState * zx::netsnapshot::WalkChain(FState * pFrom, int ticsRemaining, int elaps
 // state now: derivable only when the walk lands exactly there by a route the
 // client reproduces, with no random, scaled, held or capped step.
 int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics,
-	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason, bool bSped)
+	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason, const AActor * pTimed)
 {
 	// [Kaori-Chani] Each exit names its reason for the unwalkable census.
 	int reasonSink = SNAPUW_NONE;
@@ -3162,10 +3172,6 @@ int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics
 	if ((elapsedTics <= 0) || (elapsedTics > SNAP_APPEAR_MAX_TICS))
 		return SNAP_APPEAR_UNWALKABLE;
 
-	reason = SNAPUW_SUBTIC;
-	if (bSped)
-		return SNAP_APPEAR_UNWALKABLE;
-
 	reason = SNAPUW_STATE;
 	const PClass * const pType = NETWORK_GetClassFromIdentification(classId);
 	if (pType == NULL)
@@ -3175,8 +3181,13 @@ int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics
 	if (pFrom == NULL)
 		return SNAP_APPEAR_UNWALKABLE;
 
+	// [Doruk-Aksoy] features/subtic: a sped state to start from passes its carry on, which whole tics cannot time.
+	reason = SNAPUW_SUBTIC;
+	if (zx::subtic::ActorStateSped(pTimed, pFrom))
+		return SNAP_APPEAR_UNWALKABLE;
+
 	int flags = 0;
-	FState * const pLand = WalkChain(pFrom, (int)wasQTics, elapsedTics, &flags, pType, flags5Xor);
+	FState * const pLand = WalkChain(pFrom, (int)wasQTics, elapsedTics, &flags, pType, flags5Xor, pTimed);
 	reason = ComputeUnwalkSubTicReason(ComputeUnwalkWalkReason(pLand != NULL, (flags & SNAP_WALK_RNG) != 0,
 		false, (flags & SNAP_WALK_HELD) != 0,
 		(flags & SNAP_WALK_CAPPED) != 0), (flags & SNAP_WALK_SUBTIC) != 0);
@@ -3188,9 +3199,9 @@ int zx::netsnapshot::AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics
 	return bThere ? SNAP_APPEAR_DERIVABLE : SNAP_APPEAR_DIVERGED;
 }
 
-bool zx::netsnapshot::ActorSpedByNetID(unsigned int netID)
+const AActor * zx::netsnapshot::TimedActorByNetID(unsigned int netID)
 {
-	return (netID <= 0xFFFF) && zx::subtic::ActorSped(g_ActorNetIDList.findPointerByID((unsigned short)netID));
+	return (netID <= 0xFFFF) ? g_ActorNetIDList.findPointerByID((unsigned short)netID) : NULL;
 }
 
 // This tic's psprite state per player slot, captured once for every client.

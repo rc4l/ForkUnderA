@@ -1672,6 +1672,7 @@ static bool g_viewValid = false;
 static ClentPSpriteFn g_psprSink = NULL;
 static ClentPropsFn g_propsSink = NULL;
 static unsigned int g_propsApplied = 0, g_propsBad = 0;
+static unsigned int g_subTicRecords = 0, g_subTicSets = 0, g_subTicSetBytes = 0;
 static ClentDetourFn g_detourSink = NULL;
 
 ClentDetourFn zx::netsnapshot::SetDetourSink(ClentDetourFn fn)
@@ -1694,6 +1695,15 @@ void zx::netsnapshot::PropsEventStats(unsigned int & applied, unsigned int & bad
 	bad = g_propsBad;
 	if (reset)
 		g_propsApplied = g_propsBad = 0;
+}
+
+void zx::netsnapshot::SubTicWireStats(unsigned int & records, unsigned int & sets, unsigned int & setBytes, bool reset)
+{
+	records = g_subTicRecords;
+	sets = g_subTicSets;
+	setBytes = g_subTicSetBytes;
+	if (reset)
+		g_subTicRecords = g_subTicSets = g_subTicSetBytes = 0;
 }
 
 ClentPSpriteFn zx::netsnapshot::SetPSpriteSink(ClentPSpriteFn fn)
@@ -2047,6 +2057,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		if (g_propsSink != NULL)
 			g_propsSink(id, props, words, timing, g_applyingGameTic - 1);
 		++g_propsApplied;
+		g_subTicSets += (timing.count != 0) ? 1u : 0u;
+		g_subTicSetBytes += timing.count;
 		return;
 	}
 
@@ -2643,6 +2655,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			}
 			ReadRecordSubTic(pData + off, st);
 			off += SNAP_RECORD_SUBTIC_BYTES;
+			++g_subTicRecords;
 		}
 
 		// The length comes from the bytes in hand, not the mask alone.

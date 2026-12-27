@@ -359,6 +359,8 @@ Report readings (each feeds a `[snap]` line or the replay's):
 - `MapStampStale`, `MapStampAhead`, `BeforeJoin`, `SoundIdStats`.
 - `ClientMoverStats`, `ClientLocalStats`, `ClientPSpriteStats`, `PropsEventStats`: records routed to
   each sink, and those with none installed.
+- `SubTicWireStats`: records applied with a phase and carry and property sets with timing values,
+  their bytes, for the client's `[snap] sub-tic wire` line, printed at zero too.
 - `NoteLocalFire`, `NoteLocalTic`, `LocalFireStats`: the player's own shot, from the tic that
   served its missile to its first sight, for the `[snap] own fire` line. A shot is stamped at
   the tic the live pass predicts its fire, and a missile entering near the player carries the

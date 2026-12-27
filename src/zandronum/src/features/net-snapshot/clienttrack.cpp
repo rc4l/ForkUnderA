@@ -2999,10 +2999,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				int why = SNAPUW_NONE;
 				// [Kaori-Chani] The actor's own ALWAYSFAST and NEVERFAST, as FLAGS carries them.
 				const SnapFlagWords * const pWords = CapturedFlagWords(cur.id);
-				// [Doruk-Aksoy] features/subtic: a sped actor's mirror runs its frames by speeds the walk's whole tics cannot time.
+				// [Doruk-Aksoy] features/subtic: the states the actor plays sped, which the walk's whole tics cannot time.
 				const int r = AppearDerivable(cur.classId, was.qstate,
 					was.qtics, dt, cur.qstate, (pWords != NULL) ? pWords->w[SNAPFW_FLAGS5] : 0,
-					&why, ActorSpedByNetID(cur.id));
+					&why, TimedActorByNetID(cur.id));
 				const unsigned int apop = snapcl_AppearPop(cur.id);
 				if (r == SNAP_APPEAR_DERIVABLE)
 				{

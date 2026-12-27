@@ -104,7 +104,7 @@ as before; a renderer change, so run on Vulkan, OpenGL, Direct3D 11 and Direct3D
 plays at 0.8's and a chain its class plays at 2's frames on the server's tics, run 0.25-, 0.5- and 0.75-tic loops' laps on the server's tics, a late joiner's too, and
 move on from a first frame under a tic, each beside a whole-tic twin; and a CLIENTSIDE set is refused on what the server sends)
 and `netsubticweapon.mjs` (the player's own client and an observer show a fractional, a server-sped, a speed-flipping and a
-class-sped weapon's fire frames as often as the server does). With the engine side alone, the refusal and the first frames pass, and
-the sped chain passes but where 5% loss drops what its appearance sends; the 0.75-tic join loop, which needs the server's carry
-and phase, and the own client's sped weapon wait for the snapshot fields. Modder pages:
+class-sped weapon's fire frames as often as the server does), both failing on a build without the snapshot fields, and
+`netsubticcost.mjs` (20 hunting imps send no phase, carry or timing value until the server's ACS speeds a phase they are not in,
+which then grows the stream at most 1.25x with the fields at most 5% of it; it measured 1.44x when any speed sent every APPEAR). Modder pages:
 `docs/modding/decorate/Frame_timing.html` and `docs/modding/acs/Animation_speed.html`.

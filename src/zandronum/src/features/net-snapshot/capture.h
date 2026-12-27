@@ -453,8 +453,9 @@ const SnapVelFrac* EnterVelFrac(unsigned int id);
 
 namespace zx { namespace netsnapshot {
 
+// [Doruk-Aksoy] pTimed, the server's actor where it has one, flags each state it plays sped as SNAP_WALK_SUBTIC (zx::subtic::ActorStateSped).
 FState * WalkChain(FState * pFrom, int ticsRemaining, int elapsedTics,
-	int * pFlags, const PClass * pType = NULL, DWORD flags5Xor = 0);
+	int * pFlags, const PClass * pType = NULL, DWORD flags5Xor = 0, const AActor * pTimed = NULL);
 
 // [MGOOOOOO] A state's code in a layout against a class, and the state a code names (statecode_compute).
 int CodeForState(const StateCodeLayout & layout, const PClass * pType, const FState * pState);
@@ -481,12 +482,12 @@ namespace zx { namespace netsnapshot {
 
 // [Kaori-Chani] flags5Xor is FLAGS's carried difference in the actor's flags5, as WalkChain's, and
 // pReason, when given, takes why the answer is underivable (SNAPUW_) or SNAPUW_NONE.
-// [Doruk-Aksoy] bSped: the actor's frames are sped (ActorSpedByNetID), which the walk's whole tics cannot time.
+// [Doruk-Aksoy] pTimed: the server's actor, whose sped states the walk's whole tics cannot time (TimedActorByNetID).
 int AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics,
-	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason = NULL, bool bSped = false);
+	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason = NULL, const AActor * pTimed = NULL);
 
-// [Doruk-Aksoy] Whether the server's actor of a net id has sped frames (zx::subtic::ActorSped); false for no actor.
-bool ActorSpedByNetID(unsigned int netID);
+// [Doruk-Aksoy] The server's actor of a net id, NULL for none.
+const AActor * TimedActorByNetID(unsigned int netID);
 
 // [Kaori-Chani] One appearance decision of a class, with its SNAPUW_ reason, for the unwalkable
 // census.

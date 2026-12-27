@@ -581,8 +581,10 @@ tallied only under `fua_snap_classcensus` as the dirty census is, which netfastf
   since Fast and Slow states walk scaled. `fua_snap_unwalkable` lists every class, or those
   whose name holds its argument, and `snap_UnwalkWindowEnd` clears the tallies as the report
   window resets. `ComputeUnwalkSubTicReason` names a walk that crossed a sub-tic frame for that
-  instead, a stopped walk keeping its own, and `ActorSpedByNetID` tells `AppearDerivable` the
-  server's actor of a net id has sped frames, which the walk's whole tics cannot time.
+  instead, a stopped walk keeping its own. `TimedActorByNetID` hands `AppearDerivable` the
+  server's actor of a net id, and a state it plays sped (`zx::subtic::ActorStateSped`: its phase
+  now, or its own label's) stops the walk as a fraction would, the one it starts from included;
+  its other states walk as any actor's do, so speeds on a phase it is not in send no APPEAR.
 
 Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)):
 - `NoteSpawnNetID`: a NetID handed out, counted by what spawned it.

@@ -506,6 +506,8 @@ ClentDetourFn SetDetourSink(ClentDetourFn fn);
 // Property events applied, and ones refused for a body that did not hold what its flags
 // claimed; for the client's census line.
 void PropsEventStats(unsigned int & applied, unsigned int & bad, bool reset);
+// [Doruk-Aksoy] features/subtic: records applied with a phase and carry, and property sets with timing values and their bytes.
+void SubTicWireStats(unsigned int & records, unsigned int & sets, unsigned int & setBytes, bool reset);
 
 }} // namespace zx::netsnapshot
 

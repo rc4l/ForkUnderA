@@ -336,14 +336,6 @@ void SetActorCarry(AActor *actor, int carry)
 	}
 }
 
-bool ActorSped(const AActor *actor)
-{
-	if (actor == NULL)
-		return false;
-	const ActorTiming *t = TimingOf(actor);
-	return RuntimeOf(actor->GetClass()).anyFactor || (t != NULL && t->speeds != nullptr);
-}
-
 bool ActorNeedsSubTic(const AActor *actor, const FState *state)
 {
 	return state->TicFrac != 0 || (actor->ObjectFlags & OF_FuaSubTicCarry) || RuntimeOf(actor->GetClass()).anyFactor;
@@ -482,6 +474,23 @@ int64_t ActorStateRaw(const AActor *actor, const FState *state)
 		return raw;
 	ActorTiming t = { 0, PHASE_None, false, 0, seen != NULL ? seen->speeds : nullptr, seen != NULL ? seen->minTics : nullptr };
 	return ComputeScaledDuration(raw, EnterFactor(t, rt, state));
+}
+
+bool ActorStateSped(const AActor *actor, const FState *state)
+{
+	if (actor == NULL || state == NULL)
+		return false;
+	const ClassRuntime &rt = RuntimeOf(actor->GetClass());
+	const ActorTiming *seen = TimingOf(actor);
+	if (!Scaled(rt, seen) || state->NoScale)
+		return false;
+	if (seen != NULL && seen->tracked)
+	{
+		const ActorPhases context = { &rt, seen };
+		if (ActorPhaseFactor(&context, (Phase)seen->phase) != kOne)
+			return true;
+	}
+	return ActorStateRaw(actor, state) != ComputeRawDuration(state->Tics, state->TicFrac);
 }
 
 FrameWalk::FrameWalk(const AActor *a, Start start)
