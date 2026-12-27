@@ -1,0 +1,6 @@
+// The tab bar above every menu, from pictures of the same set.
+bar         { picture "CSBAR" tile  edge 000000 0 }
+pill normal { left "CSPILNL" middle "CSPILNM" right "CSPILNR"  text Teal }
+pill hot    { left "CSPILHL" middle "CSPILHM" right "CSPILHR"  text White }
+pill lit    { left "CSPILLL" middle "CSPILLM" right "CSPILLR"  text White }
+reach { tint false }

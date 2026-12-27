@@ -53,7 +53,8 @@ export async function openLanBrowser(set, hostname, list) {
     await clickLabel(c, text).catch(() => {});
     await cap.sleep(400);
   }
-  return { c, name, texts: (await readMenu(c)).texts };
+  const { texts, images } = await readMenu(c);
+  return { c, name, texts, images };
 }
 
 export async function judgeNetplay(set, label) {

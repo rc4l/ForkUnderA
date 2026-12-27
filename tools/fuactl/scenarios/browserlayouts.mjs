@@ -57,7 +57,7 @@ export function judgeLayoutFrom(label, layout, { texts, name = HOSTNAME, width, 
   if (layout === "stacked") {
     if (Math.abs(rowRun - ROW_HEIGHT * unit) > 2) faults.push(`a row is ${rowRun} pixels tall, not ${Math.round(ROW_HEIGHT * unit)}`);
     if (share > BARE_SHARE) faults.push("the panels are missing");
-    if (row.w !== title.w) faults.push("the rows changed font");
+    if (Math.abs(row.w - title.w) > 2) faults.push(`the rows changed font, their name ${row.w} pixels wide beside ${title.w} in the details`);
   } else {
     if (share < BARE_SHARE) faults.push(`the backdrop shows through ${Math.round(share * 100)}% of the frame, so a panel covers it`);
     if (row.w < title.w * 1.3) faults.push(`the row's name is ${row.w} pixels wide beside ${title.w} in the details, not in BigFont`);

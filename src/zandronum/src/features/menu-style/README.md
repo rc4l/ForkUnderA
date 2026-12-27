@@ -28,6 +28,7 @@ A new colour is one enum value and one table row; the parser and the documented 
 - `tools/fuactl/scenarios/browsericons.mjs`: in-engine, a locked server's row draws its icons and picture, and JOIN its picture and words.
 - `tools/fuactl/scenarios/browserlayouts.mjs`: in-engine, `stacked` and `classic` put the details under a full-width list, with the lump's row height, or
   without panels, in the big font and with the main menu's cursor.
+- `tools/fuactl/scenarios/menusamples.mjs`: in-engine, each sample pack of `docs/modding/lumps/Online_menu_samples.html` draws its pictures and reports nothing.
 - `tools/fuactl/test/browserstyle.test.mjs`: the scenario's judge, and the docs page's defaults held to the C++ tables.
 
 ## In-engine hooks
