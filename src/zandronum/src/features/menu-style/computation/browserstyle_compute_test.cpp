@@ -67,6 +67,134 @@ bool SameLook(const BrowserStyle &a, const BrowserStyle &b)
 	return same;
 }
 
+std::string PartPicture(const BrowserStyle &s, SkinPart part)
+{
+	const StylePicture *p = ComputeSkinPartPicture(s, part);
+	return (p != NULL) ? p->name : "";
+}
+
+std::string TintPicture(const BrowserStyle &s, SkinTint tint)
+{
+	const StylePicture *p = ComputeSkinTintPicture(s, tint);
+	return (p != NULL) ? p->name : "";
+}
+
+TEST(BrowserStyle, AStateBorrowsThePictureOfTheOneItComesFrom)
+{
+	const BrowserStyle one = Apply("button normal { picture B }");
+	EXPECT_EQ("B", PartPicture(one, SkinPart::ButtonNormal));
+	EXPECT_EQ("B", PartPicture(one, SkinPart::ButtonWarnHeld));
+	EXPECT_EQ("B", PartPicture(one, SkinPart::ButtonJoinHeld));
+	EXPECT_EQ("", PartPicture(one, SkinPart::TabNormal));
+
+	const BrowserStyle two = Apply("button normal { picture B } button warnhot { picture W border 3 }");
+	EXPECT_EQ("W", PartPicture(two, SkinPart::ButtonWarnHeld));
+	EXPECT_EQ(3, ComputeSkinPartPicture(two, SkinPart::ButtonWarnHeld)->bottom);
+	EXPECT_EQ("B", PartPicture(two, SkinPart::ButtonWarn));
+
+	// [Doruk-Aksoy] Panels are different surfaces, so none borrows from another.
+	EXPECT_EQ("", PartPicture(Apply("panel main { picture P }"), SkinPart::PanelDetail));
+}
+
+TEST(BrowserStyle, EveryStateOfAKindReachesItsNormalPicture)
+{
+	const BrowserStyle s = Apply("tab normal { picture A } button normal { picture A } refresh normal { picture A } field normal { picture A } choice normal { picture A } "
+		"option normal { picture A } rowbutton normal { picture A } fold normal { picture A } step normal { picture A } strip fill { picture A }");
+	for (int i = static_cast<int>(SkinPart::TabNormal); i < kSkinParts; ++i)
+	{
+		const SkinPart part = static_cast<SkinPart>(i);
+		EXPECT_EQ((part == SkinPart::StripBack) ? "" : "A", PartPicture(s, part)) << i;
+	}
+}
+
+TEST(BrowserStyle, AFlatColourCanBeAPicture)
+{
+	const BrowserStyle s = Apply("row { selected picture SEL border 2 4 2 4 tile hover 112233 0.5 } slider { knob picture K } dot { on picture ON off picture OFF }");
+	EXPECT_EQ("SEL", TintPicture(s, SkinTint::RowSelected));
+	EXPECT_EQ("SEL", TintPicture(s, SkinTint::RowLiveSelected));
+	EXPECT_EQ("", TintPicture(s, SkinTint::RowHover));
+	EXPECT_EQ("K", TintPicture(s, SkinTint::SliderKnobHot));
+	EXPECT_EQ("ON", TintPicture(s, SkinTint::DotLockedOn));
+	EXPECT_EQ("OFF", TintPicture(s, SkinTint::DotLockedOff));
+	EXPECT_EQ("", TintPicture(s, SkinTint::HostRowLiveSelected));
+	const StylePicture &p = *ComputeSkinTintPicture(s, SkinTint::RowSelected);
+	EXPECT_TRUE(p.tile);
+	EXPECT_EQ(2, p.left);
+	EXPECT_EQ(4, p.top);
+	EXPECT_EQ(0x11, s.tints[static_cast<int>(SkinTint::RowHover)].r);
+	EXPECT_EQ("", TintPicture(Apply("slider { knob picture K knob picture none }"), SkinTint::SliderKnob));
+
+	EXPECT_TRUE(ComputeSkinTintTakesPicture(SkinTint::Glow));
+	EXPECT_FALSE(ComputeSkinTintTakesPicture(SkinTint::RuleHeader));
+}
+
+TEST(BrowserStyle, TheBackdropTitleIconsLabelsAndSoundsAreSet)
+{
+	EXPECT_EQ(BackdropFit::Fill, ComputeDefaultBrowserStyle().backdropFit);
+	const BrowserStyle s = Apply("backdrop SKY tile title LOGO icon { locked LOCK pinggood PG } label { join \"Enter\" } sound { move \"my/move\" }");
+	EXPECT_EQ("SKY", s.backdrop);
+	EXPECT_EQ(BackdropFit::Tile, s.backdropFit);
+	EXPECT_EQ("LOGO", s.title);
+	EXPECT_EQ("LOCK", s.icons[static_cast<int>(SkinIcon::Locked)]);
+	EXPECT_EQ("PG", s.icons[static_cast<int>(SkinIcon::PingGood)]);
+	EXPECT_EQ("Enter", s.labels[static_cast<int>(SkinLabel::Join)]);
+	EXPECT_EQ("CANCEL", s.labels[static_cast<int>(SkinLabel::Cancel)]);
+	EXPECT_EQ("my/move", s.sounds[static_cast<int>(SkinSound::Move)]);
+	EXPECT_EQ("menu/invalid", s.sounds[static_cast<int>(SkinSound::Refuse)]);
+
+	EXPECT_EQ(BackdropFit::Stretch, Apply("backdrop SKY stretch").backdropFit);
+	EXPECT_EQ(BackdropFit::Fill, Apply("backdrop SKY tile backdrop SKY fill").backdropFit);
+	EXPECT_EQ("", Apply("backdrop SKY backdrop none").backdrop);
+	EXPECT_STREQ("back", ComputeSkinSoundKey(SkinSound::Back));
+}
+
+TEST(BrowserStyle, EveryLabelHasWordsAndEveryNameIsItsOwn)
+{
+	const BrowserStyle s = ComputeDefaultBrowserStyle();
+	for (int i = 0; i < kSkinLabels; ++i)
+		EXPECT_FALSE(s.labels[i].empty()) << i;
+	EXPECT_EQ("MULTIPLAYER", s.labels[static_cast<int>(SkinLabel::Multiplayer)]);
+	EXPECT_EQ("REPLACE", s.labels[static_cast<int>(SkinLabel::Replace)]);
+	EXPECT_EQ("SERVER", Apply("label { serversettings X }").labels[static_cast<int>(SkinLabel::Server)]);
+}
+
+TEST(BrowserStyle, EveryPictureNameIsListedForChecking)
+{
+	BrowserStyle s = Apply("backdrop A title B icon { locked C } tab lit { picture D } cursor { glow picture E }");
+	std::string found;
+	for (const std::string *name : ComputeSkinPictureNames(s))
+		found += *name;
+	EXPECT_EQ("DECAB", found);
+	EXPECT_EQ(static_cast<std::size_t>(kSkinParts + kSkinTints + kSkinIcons + 2), ComputeSkinPictureNames(s).size());
+}
+
+TEST(BrowserStyle, APictureMistakeIsReported)
+{
+	struct Case { const char *text; const char *message; };
+	const std::initializer_list<Case> cases = {
+		{ "tab lit { picture }", "expected picture name" },
+		{ "tab lit { picture \"\" }", "empty picture name" },
+		{ "tab lit { picture A border x }", "'x' is not a number" },
+		{ "tab lit { picture A border 1 2 }", "expected a number" },
+		{ "tab lit { picture A border -1 }", "a border must be a whole number of pixels from 0 to 1024" },
+		{ "rule { header picture A }", "rule header takes a colour, not a picture" },
+		{ "backdrop { }", "expected picture name" },
+		{ "title { }", "expected picture name" },
+		{ "label { cancel \"\" }", "empty label" },
+		{ "label { cancel \"  \" }", "a label cannot be blank" },
+		{ "label { bogus X }", "unknown key 'bogus' in label" },
+		{ "icon { bogus X }", "unknown key 'bogus' in icon" },
+		{ "sound { bogus X }", "unknown key 'bogus' in sound" },
+	};
+	for (const Case &c : cases)
+	{
+		BrowserStyle s = ComputeDefaultBrowserStyle();
+		StyleLumpError err;
+		EXPECT_FALSE(ComputeApplyBrowserStyle(c.text, s, err)) << c.text;
+		EXPECT_EQ(err.message, c.message) << c.text;
+	}
+}
+
 } // namespace
 
 // ---------------------------------------------------------------- the shipped look, against the arithmetic the menu drew with before the table

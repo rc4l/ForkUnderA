@@ -33,8 +33,8 @@
 </blockquote>
 <h2 id="usage">Usage</h2>
 <p><em>Play Online!</em> opens the online menu: the server list, the details of the selected server, the
-<em>Host Game</em> tab and their dialogs. A <code>FUABROWS</code> lump sets its colours and fonts so it matches the mod's
-own menus. The strip across the bottom of the screen that shows a join or download in progress takes the same look.</p>
+<em>Host Game</em> tab and their dialogs. A <code>FUABROWS</code> lump sets its colours, fonts, pictures, words and sounds so it matches
+the mod's own menus. The strip across the bottom of the screen that shows a join or download in progress takes the same look.</p>
 <p>Every <code>FUABROWS</code> lump is read in load order, each one over the last, so a later mod changes only what it
 names. Keywords ignore case. <code>//</code> and <code>/* */</code> are comments, and semicolons and commas between
 values are optional.</p>
@@ -73,6 +73,10 @@ printed in the console and the menu's own font is used.</li>
 states, such as <code>button hot</code>. Each is a gradient from <code>top</code> to <code>bottom</code>, and those with a label take its colour as
 <code>text</code>.</li>
 <li><code>text</code>: the colours of text that is not a label (<a href="#text">below</a>).</li>
+<li><code>backdrop</code>, <code>title</code>, <code>icon</code>: pictures the menu does not have by itself (<a href="#pictures">below</a>).</li>
+<li><code>label</code>: the words of the tabs, buttons, column titles and headings (<a href="#labels">below</a>).</li>
+<li><code>sound</code>: the sounds of moving (<code>move</code>), choosing (<code>choose</code>), going back (<code>back</code>), closing the menu
+(<code>clear</code>) and being refused (<code>refuse</code>), by their <code>SNDINFO</code> names. An unknown sound is printed in the console and the menu's own is used.</li>
 <li>The other blocks are flat colours: lines, scrollbars, row highlights, marks and the cursor's glow.</li>
 </ul>
 <p>The shapes:</p>
@@ -109,6 +113,48 @@ download is done and waits for the player (<code>ready</code>).</li>
 <li><code>loading</code>: the message while the list is loading. <code>refused</code>: the refresh button's label when it is pressed again too soon.
 <code>unreachable</code>: a hosting choice other players could not reach. These follow nothing.</li>
 </ul>
+<h3 id="pictures">Pictures</h3>
+<p>Any shape can be drawn from the mod's own graphics instead of its gradient. A picture is named as MENUDEF names one: a
+lump such as <code>M_PANEL</code>, or a graphic in a pk3's <code>graphics/</code> folder. A picture that does not exist is
+printed in the console and left out, so the menu draws as it would without it. The name <code>none</code> takes away one an earlier lump set.</p>
+<pre><code>backdrop &quot;M_SPACE&quot; fill
+title    &quot;M_ONLINE&quot;
+
+panel main    { picture &quot;M_PANEL&quot; border 12 }
+panel detail  { picture &quot;M_INSET&quot; border 8 6 8 6 tile }
+button normal { picture &quot;M_BTN&quot;  border 4 }
+button hot    { picture &quot;M_BTNH&quot; border 4 }
+
+row       { selected picture &quot;M_ROWSEL&quot; border 3 }
+scrollbar { track picture &quot;M_SBTRK&quot; border 2  thumb picture &quot;M_SBTHM&quot; border 2 }
+cursor    { glow picture &quot;M_SKULL1&quot; }
+icon      { locked &quot;M_LOCK&quot;  players &quot;M_HEADS&quot;  pinggood &quot;M_PING3&quot;  pingfair &quot;M_PING2&quot;  pingpoor &quot;M_PING1&quot; }
+</code></pre>
+<ul>
+<li><code>picture NAME border N</code>: the outer <code>N</code> pixels of the picture keep their size on every side while its middle
+fills the rest, so one picture fits a shape of any size. Four numbers set the left, top, right and bottom sides. Without
+<code>border</code> the whole picture is stretched. One pixel of a picture is a 400th of the screen's height.</li>
+<li><code>tile</code> after it repeats the middle and the sides instead of stretching them.</li>
+<li>A state without a picture uses the one of the state it comes from: <code>warnheld</code> uses <code>warnhot</code>'s, that uses
+<code>warn</code>'s, and every button ends at <code>button normal</code>. So one picture per kind is enough. Each
+<code>panel</code> is its own, and <code>strip ready</code> uses <code>strip fill</code>'s.</li>
+<li>The text on a shape is still drawn over its picture, in the shape's <code>text</code> colour.</li>
+<li>Flat colours take a picture in place of the colour, as <code>row</code> and <code>scrollbar</code> do above: also
+<code>tooltip back</code>, <code>mark on</code> and <code>off</code>, <code>slider</code>, <code>registry</code> and every
+<code>dot</code> but <code>halo</code>. A tooltip, mark or dot drawn as a picture loses its edge, ring or halo. Lines and shades are always colours.</li>
+<li><code>backdrop</code>: covers the screen behind the menu. <code>fill</code> (the default) keeps its shape and crops what does not
+fit, <code>stretch</code> squeezes it onto the screen and <code>tile</code> repeats it.</li>
+<li><code>title</code>: drawn at the right end of the tab row, at its own size or shrunk to fit there.</li>
+<li><code>cursor glow</code>: a picture takes the place of the glowing orb, centred on the same spot at its own size.</li>
+<li><code>icon</code>: drawn beside a server's row in a 10 by 10 space. <code>locked</code> is before the name of a server that needs a password,
+<code>players</code> before the player count, and <code>pinggood</code>, <code>pingfair</code>, <code>pingpoor</code> or <code>pingunknown</code>
+before the ping. The number stays.</li>
+</ul>
+<h3 id="labels">Labels</h3>
+<pre><code>label { join &quot;Deploy&quot;  noservers &quot;Nobody is out there&quot;  cancel &quot;$MYMOD_CANCEL&quot; }
+</code></pre>
+<p>The keys are in the list <a href="#defaults">below</a>. A label that starts with <code>$</code> is looked up in <code>LANGUAGE</code>. A label
+too long for its button is cut short with dots, and one cannot be blank. Tooltips and the questions in dialogs keep their words.</p>
 <h3 id="defaults">Everything it can set</h3>
 <p>This is the menu's own look, so a lump that copies it changes nothing. Copy the lines to change and leave the others out.</p>
 <pre><code>font SmallFont
@@ -217,6 +263,59 @@ text
     refused Brick
     unreachable DarkRed
 }
+
+label
+{
+    multiplayer &quot;MULTIPLAYER&quot;
+    host &quot;HOST&quot;
+    public &quot;PUBLIC&quot;
+    private &quot;PRIVATE&quot;
+    presets &quot;PRESETS&quot;
+    custom &quot;CUSTOM&quot;
+    new &quot;NEW&quot;
+    server &quot;SERVER&quot;
+    players &quot;PLRS&quot;
+    ping &quot;PING&quot;
+    looking &quot;Looking for servers&quot;
+    noservers &quot;No servers found&quot;
+    join &quot;JOIN&quot;
+    cancel &quot;CANCEL&quot;
+    refresh &quot;REFRESH&quot;
+    checking &quot;CHECKING&quot;
+    pick &quot;SELECT AN EXPERIENCE TO HOST&quot;
+    playnow &quot;PLAY NOW!&quot;
+    stopserver &quot;STOP SERVER&quot;
+    switchserver &quot;SWITCH TO THIS&quot;
+    back &quot;BACK&quot;
+    settings &quot;SETTINGS&quot;
+    copy &quot;COPY TO NEW&quot;
+    create &quot;CREATE ONE HERE&quot;
+    edit &quot;EDIT&quot;
+    delete &quot;DELETE&quot;
+    iwad &quot;IWAD&quot;
+    chooseiwad &quot;CHOOSE A GAME&quot;
+    flags &quot;FLAGS&quot;
+    maps &quot;MAPS&quot;
+    gameplay &quot;GAMEPLAY&quot;
+    serversettings &quot;SERVER&quot;
+    done &quot;DONE&quot;
+    reset &quot;RESET&quot;
+    selectall &quot;SELECT ALL&quot;
+    deselectall &quot;DESELECT ALL&quot;
+    save &quot;SAVE&quot;
+    savesetup &quot;SAVE THIS SETUP&quot;
+    confirm &quot;CONFIRM&quot;
+    replace &quot;REPLACE&quot;
+}
+
+sound
+{
+    move &quot;menu/cursor&quot;
+    choose &quot;menu/choose&quot;
+    back &quot;menu/backup&quot;
+    clear &quot;menu/clear&quot;
+    refuse &quot;menu/invalid&quot;
+}
 </code></pre>
 <h3 id="sample">Sample</h3>
 <p>The lump below is the one the engine's own test loads (<code>tools/fuactl/scenarios/browserstyle.mjs</code>). Save it as
@@ -237,7 +336,7 @@ loads, and the lumps before it still apply.</p>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../gldefs/Post-process_shaders.html"><span>Previous</span>Post-process shaders in GLDEFS</a><a class="pn next" href="../lumps/FUAHEADR.html"><span>Next</span>FUAHEADR</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/FUABROWS.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#text">Text colours</a></li><li class="l3"><a href="#defaults">Everything it can set</a></li><li class="l3"><a href="#sample">Sample</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#text">Text colours</a></li><li class="l3"><a href="#pictures">Pictures</a></li><li class="l3"><a href="#labels">Labels</a></li><li class="l3"><a href="#defaults">Everything it can set</a></li><li class="l3"><a href="#sample">Sample</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>
