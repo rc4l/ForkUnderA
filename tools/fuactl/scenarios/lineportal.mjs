@@ -21,8 +21,8 @@ export function buildLinePortalMap(destEdge) {
   m.room(0, 0, 1024, 1024, YARD, (e) => (e === "north"
     ? { ...WALL, line: { special: SPECIAL.Line_SetPortal, id: PORTAL_ID, arg0: DEST_ID, arg1: PORTAL_ID, arg2: 0, arg3: 0 } } : WALL));
   m.room(4000, 0, 5024, 1024, FAR_ROOM, (e) => (e === destEdge ? { ...FAR_WALL, line: { id: DEST_ID } } : FAR_WALL));
-  // [Doruk-Aksoy] A pillar in the far room, so its sprites are drawn through the portal too.
-  m.thing({ x: 4512, y: 512, angle: 0, type: THING.TechPillar });
+  // [Doruk-Aksoy] A pillar off the far room's centre, drawn through the portal, which a wrong turn would move.
+  m.thing({ x: 4250, y: 760, angle: 0, type: THING.TechPillar });
   m.thing({ x: 512, y: 128, angle: 90, type: 1 });
   return m;
 }
