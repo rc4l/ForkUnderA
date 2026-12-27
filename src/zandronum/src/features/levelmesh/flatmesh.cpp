@@ -535,9 +535,12 @@ static int BakeSectorPlane(subsector_t *sub, sector_t *real, bool ceiling, bool 
 	int ll = gl_ClampLight(ceiling ? src->rc.GetCeilingLight() : src->rc.GetFloorLight());
 	FColormap cm;
 	cm.FromSector(src->rc);
-	const float alpha = ComputePlaneAlpha(src->portals[which] != NULL, FIXED2FLOAT(src->rc.GetAlpha(which)), src->rc.GetReflect(which));
+	// [Doruk-Aksoy] An EE plane or horizon portal is a portal plane too, as UZDoom's ValidatePortal finds one, so it takes the plane's own alpha.
+	const bool portal = src->portals[which] != NULL ||
+		zx::gamecopy::PlaneHorizonOf(src, which).kind != zx::portaltable::PortalHorizonKind::kNone;
+	const float alpha = ComputePlaneAlpha(portal, FIXED2FLOAT(src->rc.GetAlpha(which)), src->rc.GetReflect(which));
 	// [rc4l] GL reflects a plane with no portal stack on it, and a fully reflective one still needs the surface the reflection is painted on.
-	const bool reflects = src->rc.GetReflect(which) > 0 && src->portals[which] == NULL;
+	const bool reflects = src->rc.GetReflect(which) > 0 && !portal;
 	if (real->e != NULL && real->e->rcXFloor.ffloors.Size() != 0)
 	{
 		lightlist_t *light = zx::gamecopy::GetPlaneLight(real, ceiling ? real->rc.ceilingplane : real->rc.floorplane, ceiling);
@@ -711,7 +714,14 @@ static TArray<bool> g_slotNeedsClear;
 // [rc4l] Per walk slot, the ids a visibility walk marked last, so the next clears just those.
 static TArray<TArray<int> > g_slotMarked;
 // [rc4l] One list per view the backend draws, indexed by the kSkyCapture* lists, and the one the walk in progress fills.
-static TArray<TArray<MeshVertex> > g_skyVerts;
+// [Doruk-Aksoy] Each with the walls of the EE plane and horizon portals the walk saw, which features/horizon paints, so both empty together.
+struct SkyCapture
+{
+	TArray<MeshVertex> quads;
+	TArray<SkyHorizonWall> horizons;
+	void Clear() { quads.Clear(); horizons.Clear(); }
+};
+static TArray<SkyCapture> g_skyLists;
 static int g_skyList = kSkyCaptureNone;
 // [rc4l] The player's walk's sky holes this frame, kSkyHoleFloats each, for the scene shader.
 static TArray<float> g_skyHoles;
@@ -750,9 +760,9 @@ void SetStackViewCapacity(int views)
 		g_stackVerts[i].Clear();
 	}
 	const int lists = ComputeSkyCaptureLists(g_stackCapacity);
-	g_skyVerts.Resize(lists);
+	g_skyLists.Resize(lists);
 	g_skyWalks.Resize(lists);
-	for (int i = 0; i < lists; i++) { g_skyVerts[i].Clear(); g_skyWalks[i] = 0; }
+	for (int i = 0; i < lists; i++) { g_skyLists[i].Clear(); g_skyWalks[i] = 0; }
 	g_slotNeedsClear.Resize(g_walkSlots);
 	g_slotMarked.Resize(g_walkSlots);
 	for (int s = 0; s < g_walkSlots; s++) { g_slotNeedsClear[s] = true; g_slotMarked[s].Clear(); }
@@ -766,7 +776,7 @@ int StackViewCapacity() { return g_stackCapacity; }
 int WalkSlots() { return g_walkSlots; }
 
 // [rc4l] Whether a sky list is one this level has.
-static bool HasSkyList(int list) { return list >= 0 && list < (int)g_skyVerts.Size(); }
+static bool HasSkyList(int list) { return list >= 0 && list < (int)g_skyLists.Size(); }
 
 StackWalk::StackWalk(const void *portal) : saved(s_stackWalk) { s_stackWalk = portal; }
 
@@ -944,8 +954,8 @@ static void ForgetFrameWalks()
 	g_stackUsed = 0;
 	g_walkedMirrors.Clear();
 	g_mirrorSheens.Clear();
-	for (int i = 0; i < g_stackCapacity; i++) { g_stackVerts[i].Clear(); g_skyVerts[kSkyCaptureStack + i].Clear(); }
-	g_skyVerts[kSkyCaptureMirror].Clear();
+	for (int i = 0; i < g_stackCapacity; i++) { g_stackVerts[i].Clear(); g_skyLists[kSkyCaptureStack + i].Clear(); }
+	g_skyLists[kSkyCaptureMirror].Clear();
 	g_mirrorPaths.clear();
 	g_stackVis.Resize((unsigned)ComputeStackVisWords(numsubsectors + numsides, g_walkSlots));
 	if (g_stackVis.Size() > 0) memset(&g_stackVis[0], 0, g_stackVis.Size() * sizeof(unsigned int));
@@ -956,11 +966,11 @@ int BeginSkyWalk()
 	g_skyList = ComputeSkyCaptureList(s_mainView, s_sceneNesting, StackWalkSlot(), s_mirrorPath.Size() > 0);
 	if (!HasSkyList(g_skyList)) g_skyList = kSkyCaptureNone;
 	const SkyWalkNote note = { s_mainView, s_sceneNesting, g_skyList,
-		g_skyList == kSkyCaptureNone ? -1 : (int)g_skyVerts[g_skyList].Size() / 6 };
+		g_skyList == kSkyCaptureNone ? -1 : (int)g_skyLists[g_skyList].quads.Size() / 6 };
 	g_walkNotes[g_walkNoteCount++ % 8] = note;
 	if (g_skyList == kSkyCaptureNone) return g_skyList;
 	// [rc4l] Every mirror walk of the frame adds to the mirrors' list, which the player's walk empties.
-	if (g_skyList != kSkyCaptureMirror) g_skyVerts[g_skyList].Clear();
+	if (g_skyList != kSkyCaptureMirror) g_skyLists[g_skyList].Clear();
 	// [rc4l] The player's walk starts the frame, so last frame's stacked views and their skies go with it.
 	if (g_skyList == kSkyCaptureMain) ForgetFrameWalks();
 	g_skyWalks[g_skyList]++;
@@ -1023,11 +1033,11 @@ void BeginPortalViews()
 	for (int i = 0; i < g_stackCapacity; i++)
 	{
 		g_stackVerts[i].Clear();
-		g_skyVerts[kSkyCaptureStack + i].Clear();
+		g_skyLists[kSkyCaptureStack + i].Clear();
 		BeginSlotVisibility(ComputeStackWalkSlot(i));
 	}
 	BeginSlotVisibility(kSkyboxWalkSlot);
-	g_skyVerts[kSkyCaptureMirror].Clear();
+	g_skyLists[kSkyCaptureMirror].Clear();
 	g_mirrorPaths.clear();
 	g_skyboxWalked = false;
 	g_walkedMirrors.Clear();
@@ -1039,7 +1049,7 @@ bool PortalViewsDerived() { return g_portalViewsDerived; }
 
 void ForgetWalks()
 {
-	for (unsigned i = 0; i < g_skyVerts.Size(); i++) g_skyVerts[i].Clear();
+	for (unsigned i = 0; i < g_skyLists.Size(); i++) g_skyLists[i].Clear();
 	ForgetFrameWalks();
 }
 int SkyWalks(int list) { return HasSkyList(list) ? g_skyWalks[list] : 0; }
@@ -1064,8 +1074,8 @@ int SkyQuadViewpoints(int *out, int max) { return ComputeSkyViewpointRanking(g_s
 
 const MeshVertex *SkyQuadVertices(int &count, int list)
 {
-	count = HasSkyList(list) ? (int)g_skyVerts[list].Size() : 0;
-	return count ? &g_skyVerts[list][0] : NULL;
+	count = HasSkyList(list) ? (int)g_skyLists[list].quads.Size() : 0;
+	return count ? &g_skyLists[list].quads[0] : NULL;
 }
 
 // [rc4l] Models are cleared with sprites because they arrive with them, and a stale count reads as a model still there.
@@ -1111,7 +1121,7 @@ static void PushSkyQuad(int list, float x1, float y1, float x2, float y2, const 
 	MakeWallQuad(q, x1, y1, x2, y2, zb, zt);
 	// [rc4l] Which sky it shows rides in u, which a sky surface is never textured by (ComputeSkyQuadKey).
 	// [Doruk-Aksoy] And the skybox it names in v (-1 for none), so each sky surface samples its own skybox's picture.
-	for (int k = 0; k < 6; k++) { q[k].u = (float)skyKey; q[k].v = (float)viewpoint; g_skyVerts[list].Push(q[k]); }
+	for (int k = 0; k < 6; k++) { q[k].u = (float)skyKey; q[k].v = (float)viewpoint; g_skyLists[list].quads.Push(q[k]); }
 	g_skyQuadsCaptured++;
 }
 
@@ -1141,6 +1151,18 @@ void VoteSkyViewpoint(int list, float x1, float y1, float x2, float y2, int view
 
 int WalkSkyList() { return g_skyList; }
 
+void AddViewSkyHorizon(int list, const SkyHorizonWall &w)
+{
+	if (!fua_mesh_sky || !HasSkyList(list)) return;
+	g_skyLists[list].horizons.Push(w);
+}
+
+const SkyHorizonWall *SkyHorizonWalls(int &count, int list)
+{
+	count = HasSkyList(list) ? (int)g_skyLists[list].horizons.Size() : 0;
+	return count ? &g_skyLists[list].horizons[0] : NULL;
+}
+
 void AddViewSkyHole(int list, float x1, float y1, float x2, float y2, const float *zfloor, const float *zceil)
 {
 	if (!fua_mesh_sky || !HasSkyList(list)) return;
@@ -1159,7 +1181,7 @@ void AddViewSkyHole(int list, float x1, float y1, float x2, float y2, const floa
 void BeginViewSky(int list)
 {
 	if (!HasSkyList(list)) return;
-	g_skyVerts[list].Clear();
+	g_skyLists[list].Clear();
 	if (list != kSkyCaptureMain) return;
 	ComputeClearSkyVotes(g_skyVotes);
 	g_skyHoles.Clear();
