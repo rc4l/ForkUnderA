@@ -104,6 +104,9 @@ private:
 	bool			bMethods;
 };
 
+// [Doruk-Aksoy] Counts the A_Jump calls the server numbers for a frame of its actor's that a mirror ran none of, id's on tic, so the mirror's next draw takes the server's number; a block's under a condition can't be told.
+void SkipJumpDraws( unsigned int id, int tic, const FState *pState );
+
 // [Kaori-Chani] rng's roll, by the open synced draw's hash in A_Jump's parameters: rng(mod)'s,
 // rng()'s byte, and Random2's difference of two bytes under mask.
 int JumpDrawRoll( FRandom &rng, int mod );
@@ -441,6 +444,8 @@ struct FrameCallReader
 	bool (*assigns)(const FState *pState);
 	// [Doruk-Aksoy] Whether a block evaluates a line special or script call, its calls' parameters included.
 	bool (*specials)(const FState *pState);
+	// [Doruk-Aksoy] How many calls of func every run of a block makes, those under no condition.
+	int (*always)(const FState *pState, actionf_p func);
 };
 void SetFrameCallReader(const FrameCallReader &reader);
 // [Doruk-Aksoy] The most states one action names that the entry walk follows.

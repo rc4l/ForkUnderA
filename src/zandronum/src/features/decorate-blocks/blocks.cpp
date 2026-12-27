@@ -91,7 +91,12 @@ public:
 	virtual BlockSignal Exec(BlockRun &run) = 0;
 	// [Doruk-Aksoy] Whether it ends in a return as UZDoom's ParseActions reads it: a return, or an if and else that both do.
 	virtual bool EndsWithReturn() const { return false; }
+	// [Doruk-Aksoy] How many calls of func among the block's every run of it makes, none for an if or a loop, whose conditions choose.
+	virtual int CallsAlways(const TArray<FxBlockCall *> &, actionf_p) const { return 0; }
 };
+
+// [Doruk-Aksoy] Whether an expression is itself one of the block's calls, of func, and so always made.
+static bool IsCallOf(const FxExpression *expr, const TArray<FxBlockCall *> &calls, actionf_p func);
 
 // [Doruk-Aksoy] Resolves one expression of a statement in place, a condition as a truth value.
 static bool ResolveIn(FxExpression *&x, FCompileContext &ctx, bool condition = false)
@@ -132,6 +137,17 @@ public:
 		return kBlockNext;
 	}
 	bool EndsWithReturn() const { return items.Size() > 0 && items[items.Size() - 1]->EndsWithReturn(); }
+	int CallsAlways(const TArray<FxBlockCall *> &calls, actionf_p func) const
+	{
+		int n = 0;
+		for (unsigned i = 0; i < items.Size(); i++)
+		{
+			n += items[i]->CallsAlways(calls, func);
+			if (items[i]->EndsWithReturn())
+				break;
+		}
+		return n;
+	}
 };
 
 class ExpressionStatement : public BlockStatement
@@ -146,6 +162,7 @@ public:
 		expr->EvalExpression(run.self);
 		return kBlockNext;
 	}
+	int CallsAlways(const TArray<FxBlockCall *> &calls, actionf_p func) const { return IsCallOf(expr, calls, func); }
 };
 
 class IfStatement : public BlockStatement
@@ -235,6 +252,7 @@ public:
 	bool EndsWithReturn() const { return true; }
 	// [Kaori-Chani] Whether it returns a state none of the block's calls gave, refused on a client.
 	bool ReturnsLabel(const TArray<FxBlockCall *> &calls) const;
+	int CallsAlways(const TArray<FxBlockCall *> &calls, actionf_p func) const { return IsCallOf(expr, calls, func); }
 	// [Doruk-Aksoy] What it gives back, once resolved: nothing, a state, or a value.
 	BlockReturn Kind() const { return expr == nullptr ? kReturnNothing : expr->ValueType == VAL_State ? kReturnState : kReturnValue; }
 };
@@ -304,6 +322,14 @@ public:
 		return ret;
 	}
 };
+
+static bool IsCallOf(const FxExpression *expr, const TArray<FxBlockCall *> &calls, actionf_p func)
+{
+	for (unsigned i = 0; i < calls.Size(); i++)
+		if (static_cast<const FxExpression *>(calls[i]) == expr)
+			return calls[i]->func == func;
+	return false;
+}
 
 bool ReturnStatement::ReturnsLabel(const TArray<FxBlockCall *> &calls) const
 {
@@ -1067,10 +1093,19 @@ static bool BlockRunsSpecial(const FState *state)
 	return false;
 }
 
+// [Doruk-Aksoy] How many calls of func a block's every run makes.
+static int BlockCallsAlways(const FState *state, actionf_p func)
+{
+	if (!IsBlockState(state))
+		return 0;
+	const FxBlock *block = static_cast<const FxBlock *>(StateParams.Get(state->ParameterIndex - 1));
+	return block != nullptr ? block->body->CallsAlways(block->calls, func) : 0;
+}
+
 // [Doruk-Aksoy] The snapshot netcode reads a block's calls through this, as it sits below this feature.
 // [Kaori-Chani] And whether a block does what a mirror refuses, for its synced A_Jump.
 // [Kaori-Chani] And whether one assigns a user variable, as a setter a mirror runs.
 static const bool g_bFrameCallsInstalled = (zx::netsnapshot::SetFrameCallReader({ BlockCallCount,
-	BlockCallState, RunningAction, BlockMirrorRefuses, BlockAssignsUserVar, BlockRunsSpecial }), true);
+	BlockCallState, RunningAction, BlockMirrorRefuses, BlockAssignsUserVar, BlockRunsSpecial, BlockCallsAlways }), true);
 
 }} // namespace zx::decorateblocks
