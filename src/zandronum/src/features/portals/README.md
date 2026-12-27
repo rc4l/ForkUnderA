@@ -82,7 +82,7 @@ UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world
 - `tools/fuactl/scenarios/skyboxwall.mjs`: a wall copying an EE skybox against UZDoom; `skyboxwallsave.mjs` the same
   wall through a save, and against `r_noskyboxes 1`.
 - `tools/fuactl/scenarios/eeplanes.mjs`: an EE plane portal (MAP01) and a horizon portal with a sky origin
-  ceiling (MAP02) on a yard's planes and copied to its wall, against UZDoom.
+  ceiling (MAP02) on a yard's planes and copied to its wall, judged by colour, since UZDoom draws them black.
 - `tools/fuactl/scenarios/portalflags.mjs`: a disabled stack and a norender skybox still drawn, as UZDoom draws them.
 - The sky and stack scenarios on every renderer, and netskybox, netskyspin, netstackpoints and copykept at
   level 3.
