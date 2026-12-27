@@ -6,7 +6,8 @@ import { PCD } from "../src/acs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { CASES, LETTERS, MARK, SAID, SPOTS, DECORATE, className, deathText, spotOf, killCode,
   spawnAt, killAt, HOLD_TICS, GAP_TICS, READ_TICS, PCD_SPAWN, buildGoneTurnsPk3, lettersAt,
-  serverFaults, clientFaults, waysText, CONFIGS } from "../scenarios/netgoneturns.mjs";
+  serverFaults, clientFaults, waysText, CONFIGS, EYE_AT, EYE_RANGE, EYE, EYE_DECORATE,
+  EYE_TID, ALIKE, PLAYER_Y, eyeCode } from "../scenarios/netgoneturns.mjs";
 
 test("each case's Death is all zero-tic states, each marker beside the server's own word", () => {
   assert.equal(deathText(["A", "A_Jump(1, \"Go\")", "Nothing", "Stop", "Go:"]),
@@ -41,7 +42,7 @@ const rowsOf = (prefix, wayOf) => CASES.flatMap((c, i) => Array.from({ length: S
   const { x, y } = spotOf(i, k);
   return [...wayOf(c, k)].map((l) => ({ c: prefix + l, x, y }));
 }).flat());
-const wayOf = (c, k) => c.ways[k % c.ways.length];
+const wayOf = (c, k) => c.ways[k % c.ways.length], shownOf = (c, k) => c.mine ?? wayOf(c, k);
 
 test("the server's Deaths go by a way they can, and by the one a case is for", () => {
   assert.deepEqual(serverFaults(rowsOf(SAID, wayOf)), []);
@@ -55,15 +56,30 @@ test("the server's Deaths go by a way they can, and by the one a case is for", (
 
 test("a client must leave each Death's own markers, once, and no others", () => {
   const said = lettersAt(rowsOf(SAID, wayOf), SAID);
-  assert.deepEqual(clientFaults(rowsOf(MARK, wayOf), said), []);
-  assert.deepEqual(clientFaults(rowsOf(MARK, (c, k) => (c.name === "jump" ? "C" : wayOf(c, k))),
+  assert.deepEqual(clientFaults(rowsOf(MARK, shownOf), said), []);
+  assert.deepEqual(clientFaults(rowsOf(MARK, (c, k) => (c.name === "jump" ? "C" : shownOf(c, k))),
     said), [`the jump case left "C" where the server's went by "AC" at ${SPOTS} of ${SPOTS}`]);
-  assert.match(clientFaults([...rowsOf(MARK, wayOf), rowsOf(MARK, wayOf)[0]], said)[0],
+  assert.match(clientFaults([...rowsOf(MARK, shownOf), rowsOf(MARK, shownOf)[0]], said)[0],
     /left "AAC" where the server's went by "AC" at 1 of/);
-  assert.match(clientFaults([...rowsOf(MARK, wayOf), { c: `${MARK}B`, x: 0, y: -900 }], said)[0],
+  assert.match(clientFaults([...rowsOf(MARK, shownOf), { c: `${MARK}B`, x: 0, y: -900 }], said)[0],
     /1 markers stand off/);
   assert.match(waysText(said), /^jump 24 "AC"; first 8 "", 8 "AB", 8 "AC"; quiet 24 "A"/);
   assert.deepEqual(lettersAt(undefined, MARK).off, 0);
+});
+
+test("a client's eye is in reach of its case's row, and no player of any end is", () => {
+  const c = CASES.findIndex((q) => q.mine), eye = [EYE_AT.x, EYE_AT.y];
+  for (let k = 0; k < SPOTS; k++) {
+    const { x, y } = spotOf(c, k);
+    assert.ok(Math.hypot(x - eye[0], y - eye[1]) < EYE_RANGE - 64);
+    assert.ok(y - PLAYER_Y > EYE_RANGE + 64);
+    assert.ok(Math.hypot(1920, 2048) < ALIKE);
+  }
+  assert.match(EYE_DECORATE, new RegExp(`^Actor ${EYE} \\d+\n{\n  \\+CLIENTSIDEONLY`));
+  assert.deepEqual(eyeCode(40).slice(-2), [PCD.GOTO, 8 + 4 * 40]);
+  assert.ok(eyeCode(0).includes(EYE_TID));
+  assert.ok(clientFaults(rowsOf(MARK, wayOf), lettersAt(rowsOf(SAID, wayOf), SAID)).some((f) =>
+    /the check case left "C"/.test(f)), "one that went the server's way there tests nothing");
 });
 
 test("the configs are level 3, on a LAN and over a lossy link", () => {

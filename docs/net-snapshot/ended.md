@@ -39,8 +39,8 @@ at once.
 **Limits.** A property a script changed that hadn't reached a client yet is at its class's default
 on the mirror. An effect in the last zero-tic states of a Death that lasted, past what captures
 showed, isn't told, nor one before a jump in such a Death's first tic, as its records tell only its
-last branch. A mirror's own range or sight check can go another way than the server's, and the turns
-told after it are then another branch's.
+last branch. Where a mirror's own range or sight check goes another way than the server's, it draws
+the rest of that branch for itself.
 
 ## The way a Death went
 
@@ -48,7 +48,7 @@ A Death may jump, and what it left before the jump is as much its own. So the re
 its Death began in, and tells which way each jump on the way went. `NoteStateEntry` keeps the states
 a Death goes through in the tic it began (at most `SNAP_DETOUR_WALK`), and `KeepEnded` turns them
 into a number (`ComputeEndTurns`, from `ComputeTurnsStart`): each state that names others
-(`EndTurnStates`) is a digit, 0 for going on to the next state, else which of those it went to, in a
+(`StateJumpTargets`) is a digit, 0 for going on to the next state, else which of those it went to, in a
 base of one more than it names.
 The first is the lowest, so the ones after the last jump taken cost nothing (`ComputeTurnsAdd`).
 Whether a client makes anything of the Death is asked of every state on the way, not of the last
@@ -56,8 +56,13 @@ branch.
 
 Every jump is told, `A_Jump`'s too, though its draw is synced: a mirror's calls are numbered from
 the Death on, and the server's from the tic's start, so an actor that drew earlier in the tic, or a
-frame a mirror can't run, would put the two out of step. Range and sight checks aren't: each mirror
-makes those itself, as in a Death that lasts.
+frame a mirror can't run, would put the two out of step.
+
+A range or sight check is told too, though each mirror makes its own (`MirrorsOwnJump`), as who is
+near or in sight is a matter of its own view. If it goes the way the server's did
+(`ComputeTurnTo`), the turns carry on. If not, the mirror is on a branch the server never ran, so
+it drops the turns left and draws for itself from there. So both ends count the same jumps in
+every frame, and no turn is read on another branch.
 
 The number goes where a dying actor's record tells its chain head, which an end has no use for
 (`headQState`, sent for a `headAge` past 0), so the wire is as it was. Where the way can't be told,
@@ -95,6 +100,7 @@ corpse bit, and its mirror would otherwise stop a player there unseen while the 
 - `tools/fuactl/scenarios/netseeddeath.mjs`: a monster and a decoration, killed on their spawn tic
   and after, and past `fua_snap_cull_dist` from every viewer.
 - `tools/fuactl/scenarios/netgoneturns.mjs`: Deaths that jump in their first tic, by a chance, a
-  condition, to a quiet branch and to one of two, each client's markers against the server's way.
+  condition, to a quiet branch and to one of two, each client's markers against the server's way,
+  and by a range check a client's own eye makes go another way, with a jump on each branch after it.
 - `tools/fuactl/scenarios/netgonewalk.mjs`: a player walks through where a barrel stood while its
   record is still held for a slow client.

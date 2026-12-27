@@ -52,8 +52,19 @@ bool ComputeTurnsAdd(SnapEndTurns& t, unsigned int taken, unsigned int named);
 // [Kaori-Chani] The next one off a number, 0 past its last.
 unsigned int ComputeTurnsTake(unsigned int& value, unsigned int named);
 
+// [Kaori-Chani] The way a state went: 0 on to its next, else which of the `n` it names from 1, and
+// one past them for a state it doesn't name.
+template <typename State>
+unsigned int ComputeTurnTo(const State* pTo, const State* pNext, State* const* named, int n)
+{
+	int k = 0;
+	while ((pTo != pNext) && (k < n) && (named[k] != pTo))
+		++k;
+	return (pTo == pNext) ? 0 : (unsigned int)k + 1;
+}
+
 // [Kaori-Chani] A Death's `count` states told as its turns, false where a mirror couldn't go the
-// same way: ops give a state's next, whether a mirror jumps for itself, and the states named.
+// same way: ops give a state's next and the states it names.
 template <typename State, typename Ops>
 bool ComputeEndTurns(State* const* path, unsigned int count, const Ops& ops, SnapEndTurns& t)
 {
@@ -62,19 +73,12 @@ bool ComputeEndTurns(State* const* path, unsigned int count, const Ops& ops, Sna
 	for (unsigned int i = 0; i < count; ++i)
 	{
 		State* const pTo = (i + 1 < count) ? path[i + 1] : NULL;
-		if (ops.own(path[i]))
-			continue;
 		State* named[most];
 		const int n = ops.named(path[i], named, most);
-		int taken = 0;
-		if (pTo != ops.next(path[i]))
-		{
-			while ((taken < n) && (named[taken] != pTo))
-				++taken;
-			if (taken++ == n)
-				return false;
-		}
-		if ((n > 0) && (ComputeTurnsAdd(t, (unsigned int)taken, (unsigned int)n) == false))
+		const unsigned int taken = ComputeTurnTo(pTo, ops.next(path[i]), named, n);
+		if (taken > (unsigned int)n)
+			return false;
+		if ((n > 0) && (ComputeTurnsAdd(t, taken, (unsigned int)n) == false))
 			return false;
 	}
 	return count > 0;

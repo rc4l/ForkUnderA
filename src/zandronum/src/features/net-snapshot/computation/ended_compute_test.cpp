@@ -86,13 +86,11 @@ namespace {
 struct TurnState
 {
 	TurnState*	next;
-	bool		bOwn;
 	TurnState*	named[2];
 };
 struct TurnOps
 {
 	TurnState* next(TurnState* p) const { return p->next; }
-	bool own(TurnState* p) const { return p->bOwn; }
 	int named(TurnState* p, TurnState** out, int) const
 	{
 		int n = 0;
@@ -109,9 +107,9 @@ struct TurnOps
 // [Kaori-Chani] A path's jumps by the state each named, and none told of a path with no jump.
 TEST(SnapshotEnded, APathTellsItsTurns)
 {
-	TurnState far = { NULL, false, { NULL, NULL } }, near = { NULL, false, { NULL, NULL } };
-	TurnState last = { NULL, false, { &near, &far } };
-	TurnState jumps = { &last, false, { &near, &far } }, head = { &jumps, false, { NULL, NULL } };
+	TurnState far = { NULL, { NULL, NULL } }, near = { NULL, { NULL, NULL } };
+	TurnState last = { NULL, { &near, &far } };
+	TurnState jumps = { &last, { &near, &far } }, head = { &jumps, { NULL, NULL } };
 	SnapEndTurns t;
 	TurnState* const taken[] = { &head, &jumps, &far };
 	ASSERT_TRUE(ComputeEndTurns(taken, 3, TurnOps(), t));
@@ -126,22 +124,31 @@ TEST(SnapshotEnded, APathTellsItsTurns)
 }
 
 // [Kaori-Chani] No turns where a mirror couldn't go the same way: an empty path, one that ends
-// short of its Stop, one past what fits, and a jump to a state it doesn't name, unless its own.
+// short of its Stop, one past what fits, and a jump to a state it doesn't name.
 TEST(SnapshotEnded, APathAMirrorCantTakeTellsNone)
 {
-	TurnState other = { NULL, false, { NULL, NULL } }, jump = { &other, false, { &other, NULL } };
-	TurnState odd = { &jump, false, { NULL, NULL } }, loop = { NULL, false, { &loop, NULL } };
+	TurnState other = { NULL, { NULL, NULL } }, jump = { &other, { &other, NULL } };
+	TurnState odd = { &jump, { NULL, NULL } }, loop = { NULL, { &loop, NULL } };
 	SnapEndTurns t;
 	TurnState* const unnamed[] = { &odd, &other };
 	EXPECT_FALSE(ComputeEndTurns(unnamed, 0, TurnOps(), t));
 	EXPECT_FALSE(ComputeEndTurns(unnamed, 2, TurnOps(), t));
 	EXPECT_FALSE(ComputeEndTurns(unnamed, 1, TurnOps(), t)) << "short of its Stop";
-	odd.bOwn = true;
-	EXPECT_TRUE(ComputeEndTurns(unnamed, 2, TurnOps(), t));
-	EXPECT_FALSE(t.bTold);
 	TurnState* loops[17];
 	for (int i = 0; i < 17; ++i)
 		loops[i] = &loop;
 	EXPECT_TRUE(ComputeEndTurns(loops, 16, TurnOps(), t));
 	EXPECT_FALSE(ComputeEndTurns(loops, 17, TurnOps(), t)) << "sixteen taken";
+}
+
+// [Kaori-Chani] The way a state went, one that names its own next state told as going on to it.
+TEST(SnapshotEnded, ATurnIsTheStateItWentTo)
+{
+	int next = 0, near = 0, far = 0, other = 0;
+	int* const named[] = { &near, &far, &next };
+	EXPECT_EQ(0u, ComputeTurnTo(&next, &next, named, 3));
+	EXPECT_EQ(1u, ComputeTurnTo(&near, &next, named, 3));
+	EXPECT_EQ(2u, ComputeTurnTo(&far, &next, named, 3));
+	EXPECT_EQ(4u, ComputeTurnTo(&other, &next, named, 3));
+	EXPECT_EQ(1u, ComputeTurnTo(&near, &next, named, 0));
 }

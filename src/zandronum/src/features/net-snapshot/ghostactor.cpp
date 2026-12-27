@@ -4824,14 +4824,30 @@ static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
 		ms_PushChain(*pRing, pEntry, pActor->state, gametic - (int)owed, tic, true);
 }
 
+// [Kaori-Chani] A check the ending mirror made for itself in pState, which sent it to pTo: gone
+// another way than the server's, the turns left are another branch's, and it draws for itself.
+static void ghost_CheckTurn(const AActor* pActor, FState* pState, FState* pTo)
+{
+	FState* named[SNAP_JUMP_TARGETS];
+	const int n = StateJumpTargets(pState, pActor->GetClass(), named, SNAP_JUMP_TARGETS);
+	g_msTurnsTold = ComputeTurnsTake(g_msTurns, (unsigned int)n)
+		== ComputeTurnTo(pTo, pState->GetNextState(), named, n);
+}
+
 bool zx::netsnapshot::MirrorTakesJump(AActor* pActor, FState* pJump)
 {
 	const bool bMirror = (pActor != NULL) && ((pActor->NetworkFlags & NETFL_MIRROR) != 0);
-	// [Kaori-Chani] One at its end leaves a jump its record told to MirrorTakesTurn.
-	FState* named[SNAP_JUMP_TARGETS];
 	if (bMirror && (g_msEnding == pActor))
-		return (g_msTurnsTold == false) || (EndTurnStates(pActor->state, pActor->GetClass(), named,
-			SNAP_JUMP_TARGETS) == 0);
+	{
+		FState* named[SNAP_JUMP_TARGETS];
+		if (g_msTurnsTold && MirrorsOwnJump(pActor->state))
+			ghost_CheckTurn(pActor, pActor->state, pJump);
+		// [Kaori-Chani] One at its end leaves a jump its record told to MirrorTakesTurn.
+		else if (g_msTurnsTold
+			&& (StateJumpTargets(pActor->state, pActor->GetClass(), named, 1) > 0))
+			return false;
+		return true;
+	}
 	return ComputeMirrorTakesJump(bMirror, bMirror
 		&& (ghost_StateChainDeadEnds(pActor, pJump) == false));
 }
@@ -4848,9 +4864,17 @@ bool zx::netsnapshot::MirrorTakesTurn(AActor* pActor, FState* pState)
 {
 	if ((g_msEnding == NULL) || (g_msEnding != pActor))
 		return false;
+	if (g_msEndOver || (g_msTurnsTold == false))
+		return g_msEndOver;
+	if (MirrorsOwnJump(pState))
+	{
+		// [Kaori-Chani] Its own check, told already where it jumped (MirrorTakesJump).
+		if (pActor->state == pState)
+			ghost_CheckTurn(pActor, pState, pState->GetNextState());
+		return false;
+	}
 	FState* named[SNAP_JUMP_TARGETS];
-	const int n = (g_msTurnsTold && (g_msEndOver == false))
-		? EndTurnStates(pState, pActor->GetClass(), named, SNAP_JUMP_TARGETS) : 0;
+	const int n = StateJumpTargets(pState, pActor->GetClass(), named, SNAP_JUMP_TARGETS);
 	const unsigned int taken = (n > 0) ? ComputeTurnsTake(g_msTurns, (unsigned int)n) : 0;
 	if (taken > 0)
 		pActor->SetState(named[taken - 1], true);

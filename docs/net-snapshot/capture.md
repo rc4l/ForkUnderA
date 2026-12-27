@@ -233,7 +233,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   (`ComputeNotedSince`).
   A state its last note's chain doesn't reach through zero-tic states is a branch's, noted as
   the actor's chain head and its tic until its next spawn (c44d15). It keeps the states of a Death
-  begun in the same tic too (`NoteDeath`), for `EndTurnStates` ([ended.md](ended.md)).
+  begun in the same tic too (`NoteDeath`), for its turns ([ended.md](ended.md)),
+  a range or sight check each mirror makes itself among them (`MirrorsOwnJump`).
 - `NoteRunStarted`, `NoteRunEnded`: a missile run through its shooter's lag
   ([missilerun.md](missilerun.md)) dated as if fired that many tics ago, its muzzle kept for its
   enter's flight (`snap_CaptureFlight`), and the extra tic it died in, its death's entry put on to

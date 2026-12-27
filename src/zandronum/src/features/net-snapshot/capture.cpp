@@ -5846,9 +5846,7 @@ static bool snap_ClientMakes(const AActor* pActor, const FState* pState)
 	return true;
 }
 
-// [Kaori-Chani] Whether a mirror takes a frame's jump itself: a range or sight check, alone or in
-// a { } block it runs, whose parameters it can work out.
-static bool snap_MirrorsOwnJump(FState* pState)
+bool zx::netsnapshot::MirrorsOwnJump(FState* pState)
 {
 	bool bCheck = IsMirrorCheckState(pState);
 	const bool bBlock = (bCheck == false) && (IsSpawnerState(pState) || IsJumpDrawState(pState));
@@ -5858,11 +5856,6 @@ static bool snap_MirrorsOwnJump(FState* pState)
 		bCheck = IsMirrorCheckState(&call);
 	}
 	return bCheck && (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false);
-}
-
-int zx::netsnapshot::EndTurnStates(FState* pState, const PClass* pType, FState** out, int maxOut)
-{
-	return snap_MirrorsOwnJump(pState) ? 0 : StateJumpTargets(pState, pType, out, maxOut);
 }
 
 // [Kaori-Chani] What an ended actor's mirrors run: its Death from its start with the turns it took,
@@ -5879,7 +5872,6 @@ struct SnapTurnOps
 {
 	const PClass*	pType;
 	FState* next(FState* p) const { return p->GetNextState(); }
-	bool own(FState* p) const { return snap_MirrorsOwnJump(p); }
 	int named(FState* p, FState** out, int most) const
 	{
 		return StateJumpTargets(p, pType, out, most);
