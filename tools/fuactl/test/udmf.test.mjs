@@ -990,3 +990,16 @@ test("the voxel translation template draws two columns as the red voxel box and 
   const textmap = lumps[2].data.toString("latin1");
   for (const n of [PLAIN, TRANSLATED]) assert.match(textmap, new RegExp(`type = ${n};`));
 });
+
+test("tiles draw lines only where two differ, solid ones as walls facing the open side", () => {
+  const m = new UdmfMap(), a = m.sector({}), b = m.sector({});
+  // [Doruk-Aksoy] Two tiles of one sector, one of another and a solid one.
+  m.tiles([0, 64, 128], [0, 64, 128], (i, j) => (j === 0 ? a : i === 0 ? b : null), { texturemiddle: "STARTAN2" });
+  assert.equal(m.lines.filter((l) => l.twosided).length, 1);
+  assert.equal(m.lines.length, 9);
+  for (const l of m.lines) {
+    const [p, q] = [m.vertices[l.v1], m.vertices[l.v2]], mx = (p.x + q.x) / 2 + Math.sign(q.y - p.y), my = (p.y + q.y) / 2 - Math.sign(q.x - p.x);
+    assert.equal(m.sides[l.sidefront].sector, my < 64 ? a : b, `${p.x},${p.y} to ${q.x},${q.y}`);
+    assert.ok(mx > 0 && mx < 128 && my > 0 && my < 128 && !(mx > 64 && my > 64), "its front is inside");
+  }
+});

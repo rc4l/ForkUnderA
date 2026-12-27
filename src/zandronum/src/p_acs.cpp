@@ -35,6 +35,7 @@
 ** real way to test it.
 */
 
+#include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include <assert.h>
 #include <vector>
@@ -12617,6 +12618,7 @@ scriptwait:
 			{
 				int line;
 				zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim
+				zx::smartchase::LinesChanged();	// [Doruk-Aksoy] features/smart-chase
 
 				FLineIdIterator itr(STACK(2));
 				while ((line = itr.Next()) >= 0)
@@ -12659,6 +12661,7 @@ scriptwait:
 			{
 				int line;
 				zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim
+				zx::smartchase::LinesChanged();	// [Doruk-Aksoy] features/smart-chase
 
 				FLineIdIterator itr(STACK(2));
 				while ((line = itr.Next()) >= 0)

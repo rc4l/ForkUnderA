@@ -28,6 +28,7 @@
 //-----------------------------------------------------------------------------
 
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
+#include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include "features/effects/effects.h"	// [Doruk-Aksoy] SectorMoved
 #include <stdlib.h>
@@ -611,6 +612,7 @@ bool P_TeleportMove(AActor *thing, fixed_t x, fixed_t y, fixed_t z, bool telefra
 
 	// the move is ok, so link the thing into its new position
 	thing->SetOrigin(x, y, z);
+	thing->FuaRoute = 0;	// [Doruk-Aksoy] features/smart-chase: it looks at the map afresh from here
 	thing->floorz = tmf.floorz;
 	thing->ceilingz = tmf.ceilingz;
 	thing->floorsector = tmf.floorsector;
@@ -1884,6 +1886,8 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	}
 #endif
 
+	tm.middlefloorz = tm.floorz;
+
 	validcount++;
 	spechit.Clear();
 
@@ -2595,7 +2599,9 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 			}
 			// [MGOOOOOO] features/reverse-gravity: a reversed walker's step is down to a lower ceiling.
 			const fixed_t steprise = zx::reversegravity::StepRise(rev, thing, thing->z, tm.floorz, tm.ceilingz);
-			if (steprise > thing->MaxStepHeight)
+			// [Doruk-Aksoy] features/monster-stairs: a monster's step is judged line by line when the level asks, so a ramp's end is none.
+			const bool ramps = steprise > thing->MaxStepHeight && !rev && (thing->flags3 & MF3_ISMONSTER) && !(thing->flags2 & MF2_ONMOBJ) && tm.stepthing == NULL && zx::monsterstairs::Active();
+			if (zx::monsterstairs::ComputeStepBlocked(steprise.Raw(), (tm.middlefloorz - thing->z).Raw(), tm.maxlinedrop.Raw(), thing->MaxStepHeight.Raw(), ramps))
 			{ // too big a step up
 				goto pushline;
 			}
@@ -7474,6 +7480,7 @@ void PIT_CeilingRaise(AActor *thing, FChangePosition *cpos)
 bool P_ChangeSector(sector_t *sector, int crunch, int amt, int floorOrCeil, bool isreset)
 {
 	zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim: a moving floor or ceiling can open a remembered wall
+	zx::smartchase::SectorMoved(sector);	// [Doruk-Aksoy] features/smart-chase
 	FChangePosition cpos;
 	void(*iterator)(AActor *, FChangePosition *);
 	void(*iterator2)(AActor *, FChangePosition *) = NULL;

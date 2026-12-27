@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, clientAgreement, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
+import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, movingDiff, watchMoving, MOST_BEHIND, clientAgreement, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
 
 const actor = (netid, extra = {}) => ({ netid, c: "DoomImp", x: 0, y: 0, z: 0, angle: 90, health: 60, player: -1, ...extra });
 const sector = (i, extra = {}) => ({ i, floor: 0, ceiling: 128, light: 160, color: 16777215, fade: 0, desat: 0, floorTex: "F", ceilingTex: "C", ...extra });
@@ -113,6 +113,33 @@ test("the server's history keeps one sample a tic", async () => {
   const sc = { rpc: async () => ({ tic: Math.floor(tic++ / 2), actors: [] }) };
   const h = await recordServerHistory(sc, { seconds: 0.01, sleep: async () => {}, now: () => (t += 1) });
   assert.deepEqual(h.map((s) => s.tic), [5, 6, 7, 8, 9]);
+});
+
+test("movingDiff holds all of a client's actors against the server at one tic, up to MOST_BEHIND back", () => {
+  const at = (x, y) => [actor(1, { x }), actor(2, { y }), actor(5, { player: 1 })];
+  const history = Array.from({ length: 10 }, (_, k) => ({ tic: 91 + k, actors: at(8 * k, 8 * k) }));
+  const run = (x, y, tic = 100, still = true) => movingDiff(history, { net: { serverTic: tic, consoleplayer: 1 }, actors: [actor(1, { x }), actor(2, { y }), actor(5, { player: 1, x: 900 })], still });
+  for (let back = 0; back <= MOST_BEHIND; back++) assert.deepEqual(run(72 - 8 * back, 72 - 8 * back), []);
+  const past = 72 - 8 * (MOST_BEHIND + 1);
+  assert.deepEqual(run(past, past).map((d) => d.apart), [8, 8]);
+  // [Doruk-Aksoy] One actor a tic behind the other is no agreement, whichever tic it is held against.
+  assert.deepEqual(run(72, 64).map((d) => d.apart), [8]);
+  assert.deepEqual(run(88, 72).map((d) => d.apart), [16]);
+  assert.equal(run(72, 72, 100, false), null);
+  assert.equal(run(72, 72, 101), null);
+  assert.equal(run(0, 0, 91), null);
+});
+
+test("watchMoving reads every client until the time is up and keeps the readings that can be judged", async () => {
+  let clock = 0;
+  const history = Array.from({ length: 10 }, (_, k) => ({ tic: 91 + k, actors: [actor(1, { x: 8 * k })] }));
+  const client = (x, tics) => ({ rpc: async (method) => (method === "net.state" ? { serverTic: tics.shift() ?? 100, consoleplayer: 1 } : x === null ? null : { actors: [actor(1, { x })] }) });
+  const deps = { record: async (sc, { seconds }) => { assert.equal(seconds, 2); return history; }, sleep: async (ms) => { clock += ms; }, now: () => clock };
+  const [near, far, none] = await watchMoving({}, [client(64, [100, 101]), client(80, []), client(null, [])], { seconds: 1, deps });
+  assert.ok(near.length >= 1 && near.every((d) => d.length === 0));
+  assert.equal(near.length, far.length - 1);
+  assert.deepEqual(far[0].map((d) => d.apart), [8]);
+  assert.deepEqual(none[0].map((d) => d.what), ["DoomImp 1 only on the server"]);
 });
 
 test("netdiff sets the client's actors against the server at its heard tic and leaves its own pawn out", async () => {

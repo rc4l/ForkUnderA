@@ -1,14 +1,14 @@
-// [Doruk-Aksoy] monsterstairs.mjs's stock enemies climbing a flight narrower than themselves (MAP05) and lifted off it after a teleport (MAP06), hosted with a player and an observer, sv_fua_monsterstairs turned on once they joined and a third client joining after the climb: exit 0 when every client gets the cvar, never loses an enemy or its health during the climb, never holds one below the steps under it, and holds the server's world exactly once they lie dead where they stopped, and again, a second late joiner too, after a second wave is killed on the steps (each client's worst offset mid-climb is reported, with a flat MAP07 to read it against), on loopback, at 100 ms of ping and with the observer losing a tenth of its packets.
+// [Doruk-Aksoy] monsterstairs.mjs's stock enemies climbing a flight narrower than themselves (MAP05) and a steep ramp (MAP08), and lifted off the flight after a teleport (MAP06), hosted with a player and an observer, sv_fua_monsterstairs turned on once they joined and a third client joining after the climb: exit 0 when every client gets the cvar, never loses an enemy or its health during the climb, never holds one below the steps under it, and holds the server's world exactly once they lie dead where they stopped, and again, a second late joiner too, after a second wave is killed on the steps (each client's worst offset mid-climb is reported, with a flat MAP07 to read it against), on loopback, at 100 ms of ping and with the observer losing a tenth of its packets.
 //
 // usage:  node scenarios/netmonsterstairs.mjs
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { addClient } from "../src/netplay.mjs";
 import { clientAgreement, netdiff } from "../src/netdiff.mjs";
 import * as cap from "../src/capture.mjs";
-import { buildMonsterStairsPk3, COUNTER_CVAR, MAPS as STAIR_MAPS, WAVE_SCRIPT, startOf } from "./monsterstairs.mjs";
+import { buildMonsterStairsPk3, COUNTER_CVAR, floorUnder, heightAt, MAPS as STAIR_MAPS, WAVE_SCRIPT, startOf } from "./monsterstairs.mjs";
 
 // [Doruk-Aksoy] The enemies climbing, lifted off a teleport, and walking a flat floor as the control any offset is set against.
-export const MAPS = ["MAP05", "MAP06", "MAP07"];
+export const MAPS = ["MAP05", "MAP06", "MAP07", "MAP08"];
 
 // [Doruk-Aksoy] Long enough that even the flat control, whose enemies count as arrived at once, is compared all the way to its goals.
 export const MIN_WALK_MS = 6000;
@@ -19,14 +19,14 @@ const SEE_EVERY_OFFSET = { pos: 0, angle: 360, health: 0, height: 0.5 };
 // [Doruk-Aksoy] Each enemy's radius, for the floor under its box.
 export const RADIUS = Object.freeze({ DoomImp: 20, Fatso: 48, Arachnotron: 64 });
 
-// [Doruk-Aksoy] The highest floor under a box spanning y - r to y + r on a north-running map of `floors` ([depth, floor] each), or null when an edge lies within a unit of a step, where rounding decides which side it is on.
+// [Doruk-Aksoy] The floor a box spanning y - r to y + r stands on, on a north-running map of `floors`: the highest of the one under its middle and those at the edges it crosses, or null when it ends within a unit of a step or of a ramp's end, where rounding decides which side it is on.
 export function boxFloor(floors, y, r) {
-  let y0 = 0, best = -Infinity;
-  for (let i = 0; i < floors.length; i++) {
-    const [depth, floor] = floors[i], y1 = y0 + depth;
-    if (i > 0 && floors[i - 1][1] !== floor && (Math.abs(y - r - y0) < 1 || Math.abs(y + r - y0) < 1)) return null;
-    if (y0 < y + r && y1 > y - r) best = Math.max(best, floor);
-    y0 = y1;
+  let edge = 0, best = floorUnder(floors, y);
+  for (let i = 1; i < floors.length; i++) {
+    const south = floors[i - 1], north = floors[i];
+    edge += south[0];
+    if (south[1] !== north[1] && Math.abs(Math.abs(y - edge) - r) < 1) return null;
+    if (Math.abs(y - edge) < r) best = Math.max(best, heightAt(south, south[0]), heightAt(north, 0));
   }
   return best;
 }
@@ -45,7 +45,7 @@ export function sunkVerdict(label, found) {
     : { line: `PASS ${label}: no enemy ever held below the steps under it`, failed: 0 };
 }
 
-// [Doruk-Aksoy] How many of the second wave must stand on the steps before it is killed, and how long to wait for them: MAP06 places them there, MAP05 walks them from the hall.
+// [Doruk-Aksoy] How many of the second wave must stand on the steps before it is killed, unless its map says fewer, and how long to wait for them: MAP06 places them there, MAP05 walks them from the hall.
 export const WAVE_ON_STEPS = 2, WAVE_WAIT_MS = 8000;
 
 // [Doruk-Aksoy] The living enemies standing on the stairs, between the hall's floor and the landing's.
@@ -175,7 +175,7 @@ export async function judgeNetplay(set, label, { map }) {
   await cap.exec(sc, `puke ${WAVE_SCRIPT}`);
   const stairs = floors.some(([, f]) => f !== floors[0][1]);
   for (const until = Date.now() + WAVE_WAIT_MS; stairs && Date.now() < until; await cap.waitTics(sc, 2))
-    if (stairWalkers((await sc.rpc("world.actors", { limit: 100000 }))?.actors || [], floors).length >= WAVE_ON_STEPS) break;
+    if (stairWalkers((await sc.rpc("world.actors", { limit: 100000 }))?.actors || [], floors).length >= (STAIR_MAPS[map].waveOnSteps ?? WAVE_ON_STEPS)) break;
   await cap.exec(sc, "kill monsters");
   await cap.waitTics(sc, 35 * 2);
   const onSteps = stairCorpses((await sc.rpc("world.actors", { limit: 100000 }))?.actors || [], floors);

@@ -727,6 +727,8 @@ enum
 	// [MGOOOOOO] The reverse gravity set (features/reverse-gravity): falling up onto its ceiling, and the sprite left as drawn.
 	FUAF_REVERSEGRAVITY	= 0x00800000,	// gravity pulls it to its ceiling, where it stands, walks and jumps as on a floor
 	FUAF_REVERSEGRAVITYKEEPSPRITE = 0x01000000,	// reversed, its sprite is drawn as it is, for frames already drawn upside down
+	FUAF_SMARTCHASE		= 0x02000000,	// [Doruk-Aksoy] FUA_SMARTCHASE: finds its way to players round walls, with features/smart-chase's maps
+	FUAF_NOSMARTCHASE	= 0x04000000,	// [Doruk-Aksoy] FUA_NOSMARTCHASE: keeps the plain chase even where sv_fua_smartchase 2 gives every monster the maps
 };
 
 // [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: the movement-model flag
@@ -1522,7 +1524,9 @@ public:
 	BYTE			FuaChasePhase;		// [Doruk-Aksoy] features/chase-trim: which call of a far monster's pair this is
 	BYTE			FuaJamWait;			// [Doruk-Aksoy] features/chase-trim: chase calls a jammed walker still waits
 	BYTE			FuaJamCount;		// [Doruk-Aksoy] features/chase-trim: re-plans in a row that failed every direction
-	uint32_t		FuaMemoIndex;		// [Doruk-Aksoy] features/chase-trim: this walker's blocked-direction memo in the pool, 0 for none
+	BYTE			FuaRoute;			// [Doruk-Aksoy] features/smart-chase: chase calls to the next look at the map, or re-plans left without it
+	uint16_t		FuaMemoIndex;		// [Doruk-Aksoy] features/chase-trim: this walker's blocked-direction memo in the pool, 0 for none
+	uint16_t		FuaJam;				// [Doruk-Aksoy] features/smart-chase: what is remembered of it in a jam, in that feature's pool, 0 for none
 	TObjPtr<AActor>	lastenemy;		// Last known enemy -- killough 2/15/98
 	TObjPtr<AActor> LastHeard;		// [RH] Last actor this one heard
 

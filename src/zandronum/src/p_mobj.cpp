@@ -32,6 +32,7 @@
 // The reason should be investigated.
 #include <cstdint>
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
+#include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
 #include "features/actor-motion/actormotion.h"	// [Doruk-Aksoy] Forget
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] NoteState, ActionScope, Forget
@@ -6263,6 +6264,8 @@ void AActor::Destroy ()
 
 	// [Doruk-Aksoy] features/chase-trim: its memo's pool entry goes back with it.
 	zx::chasetrim::ForgetMemo( this );
+	// [Doruk-Aksoy] features/smart-chase: and what it knew of a jam.
+	zx::smartchase::Forget( this );
 
 	// [Doruk-Aksoy] features/actor-motion: and its last walking step.
 	zx::actormotion::Forget( this );

@@ -475,6 +475,7 @@ struct FCheckPosition
 	fixed_t			dropoffz;
 	// [Doruk-Aksoy] The largest floor drop across any one line the box crosses, which tells a staircase from a cliff (features/monster-stairs).
 	fixed_t			maxlinedrop;
+	fixed_t			middlefloorz;	// [Doruk-Aksoy] features/monster-stairs: the floor under the box's middle alone, before its lines raise floorz
 	FTextureID		floorpic;
 	sector_t		*floorsector;
 	FTextureID		ceilingpic;
