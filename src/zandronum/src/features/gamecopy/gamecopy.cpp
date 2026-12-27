@@ -575,6 +575,7 @@ std::vector<ActorCullPoint> &g_cullPoints = g_records.cullPoints;   // [Doruk-Ak
 std::vector<int> &g_wide = g_records.wide;
 std::vector<int> g_firstIn;          // [rc4l] each sector's first record
 std::vector<int> g_skyBoxes;         // [rc4l] each sector's floor and ceiling sky viewpoint records
+std::vector<int> g_slotSkyBoxes;     // [Doruk-Aksoy] each sector portal slot's skybox record for the walls copying it, -1 the plain sky
 int g_defaultSkyBox = -1;
 std::vector<const AActor *> g_skyViewpoints;   // [Doruk-Aksoy] each sector's floor and ceiling sky viewpoints, kept until the sector is noted
 const AActor *g_defaultViewpoint = NULL;   // [Doruk-Aksoy] the level's default one they were looked up under
@@ -995,6 +996,10 @@ void FillSkyBoxes(const std::vector<int> &sectorsTaken)
 	g_skyBoxes.resize(g_skyViewpoints.size());
 	if (!g_skyBoxes.empty()) ComputeIndexRuns(&g_skyViewpoints[0], (int)g_skyViewpoints.size(), RecordIndexOf, &g_skyBoxes[0]);
 	g_defaultSkyBox = RecordIndexOf(standard);
+	// [Doruk-Aksoy] Every portal slot's skybox for the walls copying it, the table being a handful of slots.
+	g_slotSkyBoxes.resize(sectorPortals.Size());
+	for (unsigned i = 0; i < sectorPortals.Size(); i++)
+		g_slotSkyBoxes[i] = zx::portaltable::ComputeCopiedWallSkybox(sectorPortals[i].mType, RecordIndexOf(sectorPortals[i].mSkybox));
 }
 
 // [rc4l] The first member two records hold differently, or NULL.
@@ -1519,6 +1524,11 @@ int SkyBoxOf(const sector_t *sector, int plane)
 	return i >= 0 && i * 2 + 1 < (ptrdiff_t)g_skyBoxes.size() ? g_skyBoxes[i * 2 + plane] : -1;
 }
 
+int WallSkyBoxOf(unsigned slot)
+{
+	return slot < g_slotSkyBoxes.size() ? g_slotSkyBoxes[slot] : -1;
+}
+
 int DefaultSkyBox()
 {
 	return g_defaultSkyBox;
@@ -1579,6 +1589,7 @@ void InitLevel()
 	g_firstIn.clear();
 	g_skyBoxes.clear();
 	g_skyViewpoints.clear();
+	g_slotSkyBoxes.clear();
 	g_defaultSkyBox = -1;
 	g_sources.clear();
 	g_cameras.clear();

@@ -235,4 +235,14 @@ std::string ComputeLinePortalsJson(int index, unsigned portal, unsigned transfer
 	return "{\"index\":" + std::to_string(index) + ",\"portal\":" + Slot(portal) + ",\"transferred\":" + Slot(transferred) + "}";
 }
 
+bool ComputeWallShowsPortal(bool oneSided, int special, unsigned transferred)
+{
+	return oneSided && special != kLineHorizon && transferred != kNoPortalSlot;
+}
+
+int ComputeCopiedWallSkybox(int slotType, int skyboxRecord)
+{
+	return slotType == kPortsSkyViewpoint && skyboxRecord >= 0 ? skyboxRecord : -1;
+}
+
 } }
