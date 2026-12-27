@@ -16,7 +16,9 @@ whose line copies a sector portal (Sector_SetPortal type 5) shows that portal's 
 the plain sky when the slot has none, as UZDoom's SkyLine does. An EE plane or horizon portal (Sector_SetPortal
 types 3 and 4) hides its flat, as UZDoom's zero alpha does, and shows its origin sector's planes carried out to the
 horizon (`features/horizon`): a horizon portal's where they stand, a plane portal's each its height's distance above
-or below the eye, and a sky plane of the origin's as sky. A wall copying one shows it the same way. Plane flags change
+or below the eye, and a sky plane of the origin's as sky. A wall copying one shows it the same way. A stacked view
+shows the stacks on its own plane that it looks into, up to `kStackNestLevels` (4) views deep, each a slot of its own
+painted in its parent's pass; a stack on the other plane inside one is not drawn, as UZDoom's `screen->instack` skips it. Plane flags change
 nothing drawn yet, since UZDoom heeds them on linked portals alone. Linked stacks and line portals
 are kept but neither drawn nor crossed. Every line portal is capped at visual
 (`kLinePortalTypeSupported`), so later steps raise the cap as they make each type work.
@@ -62,6 +64,9 @@ UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world
 - `features/gamecopy`: `portaltransferred` in the line's copy (`fields.h`), and `WallSkyBoxOf`, each slot's skybox.
   `PlaneHorizonOf` and `SlotHorizonOf`: each plane's slot, taken with its sky viewpoints and at `InitLevel`, and
   each slot's EE plane or horizon origin.
+- `features/visibility/viswalk.cpp` `WalkStack`: a stacked view's walk runs the flats pass and walks the stacks it
+  shows (`ComputeStackNests`); `levelmesh/flatmesh.cpp` `StackSlotFor` keys a view by portal and parent and adds up
+  their moves; `hwrender/diligent/dgviewtargets.cpp` renders the last slot first and paints each in its parent's pass.
 - `features/visibility/viswalk.cpp` `DeriveSkyWalls`: a copied wall as one sky wall, and an EE plane or horizon
   portal's walls, as `SkyPlane` and `SkyTop`/`SkyBottom` raise them, into `features/horizon`'s `AddPortalWall`.
   `levelmesh/flatmesh.cpp` `BakeSectorPlane`: such a plane takes its own alpha, as a stack's does. `levelmesh/wallcache.cpp`
@@ -83,6 +88,8 @@ UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world
   wall through a save, and against `r_noskyboxes 1`.
 - `tools/fuactl/scenarios/eeplanes.mjs`: an EE plane portal (MAP01) and a horizon portal with a sky origin
   ceiling (MAP02) on a yard's planes and copied to its wall, judged by colour, since UZDoom draws them black.
+- `tools/fuactl/scenarios/stacknest.mjs`: three rooms stacked in a column, the top one seen through the middle
+  one's ceiling from the bottom one, against UZDoom.
 - `tools/fuactl/scenarios/portalflags.mjs`: a disabled stack and a norender skybox still drawn, as UZDoom draws them.
 - The sky and stack scenarios on every renderer, and netskybox, netskyspin, netstackpoints and copykept at
   level 3.

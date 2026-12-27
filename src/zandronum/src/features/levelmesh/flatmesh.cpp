@@ -748,26 +748,26 @@ void EnterScene() { s_sceneNesting++; }
 void LeaveScene() { if (s_sceneNesting > 0) s_sceneNesting--; }
 
 // [rc4l] The stacked views the player's walk saw this frame, by slot, and the portal whose view GL is walking now.
-static TArray<const void *> g_stackPortals;
+static TArray<StackViewKey> g_stackPortals;
 static TArray<StackViewInfo> g_stackInfo;
 static TArray<TArray<MeshVertex> > g_stackVerts;
 static int g_stackUsed = 0;
-static const void *s_stackWalk = NULL;
+static int s_stackWalk = -1;
 static TArray<unsigned int> g_stackVis;
 // [rc4l] The views the level can show at once and the walk slots each id has with them, set at level load.
 static int g_stackCapacity = 0;
 static int g_walkSlots = kFirstStackWalkSlot;
 
-void SetStackViewCapacity(int views)
+void SetStackViewCapacity(int portals)
 {
-	g_stackCapacity = views > 0 ? views : 0;
+	g_stackCapacity = ComputeStackViewCapacity(portals);
 	g_walkSlots = ComputeWalkSlots(g_stackCapacity);
 	g_stackPortals.Resize(g_stackCapacity);
 	g_stackInfo.Resize(g_stackCapacity);
 	g_stackVerts.Resize(g_stackCapacity);
 	for (int i = 0; i < g_stackCapacity; i++)
 	{
-		g_stackPortals[i] = NULL;
+		g_stackPortals[i] = StackViewKey();
 		g_stackInfo[i] = StackViewInfo();
 		g_stackVerts[i].Clear();
 	}
@@ -790,7 +790,7 @@ int WalkSlots() { return g_walkSlots; }
 // [rc4l] Whether a sky list is one this level has.
 static bool HasSkyList(int list) { return list >= 0 && list < (int)g_skyLists.Size(); }
 
-StackWalk::StackWalk(const void *portal) : saved(s_stackWalk) { s_stackWalk = portal; }
+StackWalk::StackWalk(int slot) : saved(s_stackWalk) { s_stackWalk = slot; }
 
 static bool s_skyboxWalk = false;
 static bool g_skyboxWalked = false;
@@ -855,12 +855,7 @@ void AddMirrorSheen(int line, int lightlevel, const FColormap &cm)
 }
 StackWalk::~StackWalk() { s_stackWalk = saved; }
 
-static int StackWalkSlot()
-{
-	for (int i = 0; i < g_stackUsed; i++)
-		if (g_stackPortals[i] == s_stackWalk) return i;
-	return -1;
-}
+static int StackWalkSlot() { return s_stackWalk < g_stackUsed ? s_stackWalk : -1; }
 
 int StackCaptureSlot() { return ComputeStackCaptureSlot(s_mainView, s_sceneNesting, StackWalkSlot()); }
 
@@ -868,7 +863,7 @@ int StackCaptureSlot() { return ComputeStackCaptureSlot(s_mainView, s_sceneNesti
 static void NoteWalked(int id)
 {
 	if (g_stackVis.Size() == 0) return;
-	const int slot = ComputeWalkSlot(s_skyboxWalk, s_stackWalk != NULL, StackCaptureSlot(), PlayerWalkActive());
+	const int slot = ComputeWalkSlot(s_skyboxWalk, s_stackWalk >= 0, StackCaptureSlot(), PlayerWalkActive());
 	if (slot < 0 || id < 0 || id >= numsubsectors + numsides) return;
 	ComputeMarkStackVisible(&g_stackVis[0], id, slot, g_walkSlots);
 	if (slot == kSkyboxWalkSlot) g_skyboxWalked = true;
@@ -923,23 +918,28 @@ const MeshVertex *StackViewVertices(int slot, int &count)
 }
 
 // [rc4l] The slot of a portal's stacked view, made on its first surface of the frame, or -1 once every slot is taken.
-static int StackSlotFor(const FPortal *portal)
+// [Doruk-Aksoy] Seen through `parent`, its eye moved by that view's move as well.
+static int StackSlotFor(const FPortal *portal, int parent)
 {
 	const int before = g_stackUsed;
-	const int slot = zx::hwrender::ComputeSlotFor<const void *>(g_stackCapacity > 0 ? &g_stackPortals[0] : NULL, g_stackUsed, g_stackCapacity, portal);
+	const StackViewKey key = { portal, parent };
+	const int slot = zx::hwrender::ComputeSlotFor<StackViewKey>(g_stackCapacity > 0 ? &g_stackPortals[0] : NULL, g_stackUsed, g_stackCapacity, key);
 	if (slot >= 0 && slot == before)
 	{
 		StackViewInfo &v = g_stackInfo[slot];
-		v.dx = FIXED2FLOAT(portal->xDisplacement);
-		v.dy = FIXED2FLOAT(portal->yDisplacement);
+		const StackViewInfo outer = parent >= 0 ? g_stackInfo[parent] : StackViewInfo();
+		v.dx = outer.dx + FIXED2FLOAT(portal->xDisplacement);
+		v.dy = outer.dy + FIXED2FLOAT(portal->yDisplacement);
 		v.ceiling = portal->plane == sector_t::ceiling;
+		v.parent = parent;
+		v.depth = parent >= 0 ? outer.depth + 1 : 1;
 	}
 	return slot;
 }
 
-int AddStackWall(const FPortal *portal, float x1, float y1, float x2, float y2, const float *zb, const float *zt)
+int AddStackWall(const FPortal *portal, int parent, float x1, float y1, float x2, float y2, const float *zb, const float *zt)
 {
-	const int slot = StackSlotFor(portal);
+	const int slot = StackSlotFor(portal, parent);
 	if (slot < 0) return slot;
 	MeshVertex q[6];
 	MakeWallQuad(q, x1, y1, x2, y2, zb, zt);
