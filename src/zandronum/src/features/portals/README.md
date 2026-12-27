@@ -11,7 +11,10 @@ line shows or leads to, held as data instead of in spawned actors.
 
 The renderer draws skyboxes and the two kinds of stack (thing pairs and Sector_SetPortal anchors), read from
 the table. A frame draws one view per distinct skybox it sees, up to `fua_dg_skyportal_views` (default 4,
-at most 8); skies past the cap show the first skybox's picture, as every sky did before. A view whose pictures can't be made is skipped and the rest still draw. Linked stacks, plane and horizon portals, and line portals
+at most 8); skies past the cap show the first skybox's picture, as every sky did before. A view whose pictures can't be made is skipped and the rest still draw. A one-sided wall
+whose line copies a sector portal (Sector_SetPortal type 5) shows that portal's skybox in place of its texture, or
+the plain sky when the slot has none, as UZDoom's SkyLine does. Plane flags change nothing drawn yet, since UZDoom heeds
+them on linked portals alone. Linked stacks, plane and horizon portals, and line portals
 are kept but neither drawn nor crossed. Every line portal is capped at visual
 (`kLinePortalTypeSupported`), so later steps raise the cap as they make each type work.
 
@@ -53,6 +56,9 @@ UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world
 - `p_saveg.cpp`, `g_level.cpp`: the slots, `P_SerializePortals`, `P_TakeLegacySkyboxes` and an old save's
   default skybox.
 - `features/stackportals` `CollectPortalSectors`: the stacks from the table.
+- `features/gamecopy`: `portaltransferred` in the line's copy (`fields.h`), and `WallSkyBoxOf`, each slot's skybox.
+- `features/visibility/viswalk.cpp` `DeriveSkyWalls`: a copied wall as one sky wall. `levelmesh/wallcache.cpp`
+  `LineDrawsNoWall` and `surfaces/surfacebuild.cpp` `BuildDerivedWallSpan`: no texture or decals on it.
 - `features/gamecopy`, `sv_commands.cpp`, `features/net-snapshot/capture.cpp` and `ghostactor.cpp`,
   `mcp_rpc.cpp` (`world.skybox`, `world.portals`): the default skybox and each plane's slot.
 - `p_udmf.cpp` `ParsePortalPlaneKey`: the UDMF keys.
@@ -66,5 +72,8 @@ UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world
   round trip.
 - `tools/fuactl/scenarios/skyboxmany.mjs`: two skyboxes in one view (MAP01) and four (MAP02), each judged against UZDoom.
 - `tools/fuactl/scenarios/skyboxmanyfail.mjs`: the same with the first view's depth never made (`fua_dg_skyportal_failview 0`).
+- `tools/fuactl/scenarios/skyboxwall.mjs`: a wall copying an EE skybox against UZDoom; `skyboxwallsave.mjs` the same
+  wall through a save, and against `r_noskyboxes 1`.
+- `tools/fuactl/scenarios/portalflags.mjs`: a disabled stack and a norender skybox still drawn, as UZDoom draws them.
 - The sky and stack scenarios on every renderer, and netskybox, netskyspin, netstackpoints and copykept at
   level 3.

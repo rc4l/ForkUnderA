@@ -444,3 +444,22 @@ TEST(PortalsCompute, SectorPlanesAndLinePortals)
 	EXPECT_EQ(ComputeLinePortalsJson(7, UINT_MAX, 2), "{\"index\":7,\"portal\":-1,\"transferred\":2}");
 	EXPECT_EQ(ComputeLinePortalsJson(7, 0, UINT_MAX), "{\"index\":7,\"portal\":0,\"transferred\":-1}");
 }
+
+// ---- copy to wall ---------------------------------------------------------------
+
+TEST(PortalsCompute, OnlyAOneSidedWallWithACopyShowsThePortal)
+{
+	EXPECT_TRUE(ComputeWallShowsPortal(true, 0, 3));
+	EXPECT_TRUE(ComputeWallShowsPortal(true, 0, kPlainSkySlot));
+	EXPECT_FALSE(ComputeWallShowsPortal(false, 0, 3));
+	EXPECT_FALSE(ComputeWallShowsPortal(true, 0, kNoPortalSlot));
+	EXPECT_FALSE(ComputeWallShowsPortal(true, kLineHorizon, 3));
+}
+
+TEST(PortalsCompute, ACopiedWallShowsAViewpointsSkyboxElseThePlainSky)
+{
+	EXPECT_EQ(ComputeCopiedWallSkybox(kPortsSkyViewpoint, 4), 4);
+	EXPECT_EQ(ComputeCopiedWallSkybox(kPortsSkyViewpoint, -1), -1);
+	EXPECT_EQ(ComputeCopiedWallSkybox(kPortsPortal, 4), -1);
+	EXPECT_EQ(ComputeCopiedWallSkybox(kPortsHorizon, -1), -1);
+}

@@ -224,6 +224,18 @@ std::string ComputeSectorPlanesJson(int index, const unsigned slots[2], const in
 // [Doruk-Aksoy] A line's portal and the sector portal copied to it, -1 for none, as world.portals {line} gives them.
 std::string ComputeLinePortalsJson(int index, unsigned portal, unsigned transferred);
 
+// [Doruk-Aksoy] A line naming no sector portal, UZDoom's portaltransferred default.
+constexpr unsigned kNoPortalSlot = 0xffffffffu;
+
+// [Doruk-Aksoy] Line_Horizon's number, which UZDoom's HWWall::Process takes before any portal copy.
+constexpr int kLineHorizon = 9;
+
+// [Doruk-Aksoy] Whether a wall shows the sector portal copied to its line instead of its texture: one-sided walls only, as HWWall::Process calls SkyLine.
+bool ComputeWallShowsPortal(bool oneSided, int special, unsigned transferred);
+
+// [Doruk-Aksoy] The skybox a copied wall shows: a viewpoint slot's own record, else -1, the plain sky.
+int ComputeCopiedWallSkybox(int slotType, int skyboxRecord);
+
 } }
 
 #endif
