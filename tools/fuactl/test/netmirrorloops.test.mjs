@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { LANES, MARK, PASSES, FREEZE_AT, FREEZE_TICS, ROOM, LANE_X, LOOPING, STRINGS, scriptsOf, CONFIGS, DECORATE, decorateOf, delayOf, wantOf, endLog, ended, marksOf, serverFaults,
-  clientFaults, lostText, buildLoopsPk3 } from "../scenarios/netmirrorloops.mjs";
+  clientFaults, loopDrawFaults, lostText, buildLoopsPk3 } from "../scenarios/netmirrorloops.mjs";
 
 const lane = (name) => LANES.find((l) => l.name === name);
 const marks = (l, n) => Array.from({ length: n }, () => ({ c: MARK, x: LANE_X, y: l.y }));
@@ -35,6 +35,15 @@ test("every loop but the chain's goes back by a jump naming its label, and ends 
   assert.ok(DECORATE.includes("actor NmlFrozen"));
   assert.ok(buildLoopsPk3().toString("latin1").includes("decorate.txt"));
   assert.ok(CONFIGS.every((c) => c.serverCvars.fua_snap_nolegacy === 3));
+});
+
+test("a client's draws are judged where nothing moves its walk, a missed count picking unlike the server", () => {
+  const server = [0, 1, 2].map((call) => ({ id: 7, tic: 20, call, pick: call }));
+  assert.deepEqual(loopDrawFaults(server, server), []);
+  const low = [{ id: 7, tic: 20, call: 0, pick: 2 }];
+  assert.equal(loopDrawFaults(low, server, {}).length, 1);
+  assert.deepEqual(loopDrawFaults(low, server, { lossy: true }), []);
+  assert.deepEqual(loopDrawFaults(low, server, { frozen: FREEZE_TICS }), []);
 });
 
 test("the server passes with every loop ended, and each thing wrong is a fault", () => {

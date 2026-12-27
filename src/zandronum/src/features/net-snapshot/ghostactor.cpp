@@ -2045,11 +2045,22 @@ static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* p
 	return MS_JUMP;
 }
 
-// [Doruk-Aksoy] Runs one frame's action as SetState would on a mirror, its state left as it is, false where the action ended it.
+// [Doruk-Aksoy] The mirror ms_RunFrameAlone runs a frame of, NULL for none.
+static const AActor* g_msAlone = NULL;
+
+bool zx::netsnapshot::MirrorRunsAlone(const AActor* pActor)
+{
+	return (pActor != NULL) && (g_msAlone == pActor);
+}
+
+// [Doruk-Aksoy] Runs one frame's action as SetState would on a mirror, its state left as it is and its jump refused, false where the action ended it.
 static bool ms_RunFrameAlone(AActor* pActor, FState* pState)
 {
+	const AActor* const pWas = g_msAlone;
+	g_msAlone = pActor;
 	if (MirrorSpawnAction(pState))
 		pState->CallAction(pActor, pActor);
+	g_msAlone = pWas;
 	return (pActor->ObjectFlags & OF_EuthanizeMe) == 0;
 }
 
@@ -7293,9 +7304,6 @@ static void ms_RunJumpPath(MsRing& ring, AActor* pActor, const FState* pWire, in
 		path, (int)SNAP_MS_RING);
 	for (int k = 0; k < n; ++k)
 	{
-		// [Doruk-Aksoy] Not a synced draw or a range check, whose action is its jump.
-		if (IsJumpDrawState(path[k]) || IsMirrorCheckState(path[k]))
-			continue;
 		if (ms_SpawnAt(pActor, ring.id, const_cast<FState*>(path[k]), entryTic,
 			MIN<unsigned int>(ageTics, MS_MAXOWED), true) == false)
 			return;
@@ -7558,6 +7566,14 @@ static bool ms_SeedRuns(const MsRing& ring, const AActor* pActor, const FState* 
 		ms_LandsOn(pActor->SpawnState, pWire));
 }
 
+// [Doruk-Aksoy] Keeps the state a record told and its entry tic, a held record keeping the entry its first one told.
+static void ms_NoteTold(MsRing& ring, const FState* pState, int entryTic, bool bHeld)
+{
+	if ((bHeld == false) || (ring.toldState != pState))
+		ring.toldEntry = entryTic;
+	ring.toldState = pState;
+}
+
 // A record sets the mirror's state, a jump running its spawners.
 static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNamed, bool bHard,
 	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, unsigned int toldTics,
@@ -7578,6 +7594,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	const int recTic = gametic - (int)ageTics;
 	const bool bNamedSet = (bHard == false) && bNamed && (pState != NULL)
 		&& (pActor->state != NULL);
+	const bool bHeld = (pState != NULL)
+		&& ComputeAppearAgeHeld((int)(ageTics - toldTics), wireTics, pState->Tics);
 	// [Kaori-Chani] A named record on an unseeded ring first walks the mirror to its entry,
 	// and where that lands on its state, only a set's aging is left (c44d6).
 	if (bNamedSet && (route == SNAPPROBE_ROUTE_RECORD) && (pActor->state != pState)
@@ -7587,6 +7605,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		if (fua_snap_debug_jumplog)
 			ms_VerdictLog(pActor, pState, "walked", ageTics);
 		pRing->bSeed = false;
+		// [Doruk-Aksoy] Landed on the record's own entry tic, as exact as a set's.
+		ms_NoteTold(*pRing, pState, entryTic, bHeld);
 		if ((wireTics != 255) && (pActor->tics > 0))
 		{
 			pActor->tics = (wireTics > 0) ? (int)wireTics : 1;
@@ -7596,8 +7616,6 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	}
 	int verdict = MS_SEED;
 	int matched = -1;
-	const bool bHeld = (pState != NULL)
-		&& ComputeAppearAgeHeld((int)(ageTics - toldTics), wireTics, pState->Tics);
 	if (bHard)
 		++g_msHard;
 	else if (bNamedSet == false)
@@ -7664,10 +7682,7 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
 	else if (((verdict == MS_JUMP) || (verdict == MS_UNDECIDED)) && (pHead == NULL))
 		ms_RunJumpPath(*pRing, pActor, pState, entryTic, ageTics);
-	// [Doruk-Aksoy] A held record keeps the entry its first one told.
-	if ((bHeld == false) || (pRing->toldState != pState))
-		pRing->toldEntry = entryTic;
-	pRing->toldState = pState;
+	ms_NoteTold(*pRing, pState, entryTic, bHeld);
 	pRing->clockTic = setTic;
 	unsigned int aged = ms_SetAtEntry(pActor, pRing->id, pFrom, wantSprite, wantFrame,
 		(pHead != NULL) ? (BYTE)255 : wireTics, setAge, setTic, bRuns ? pRing : NULL,

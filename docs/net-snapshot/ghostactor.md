@@ -460,9 +460,10 @@ where the state is the same one, and these rules make each pass's effects:
   zero-tic jump it is in the next long frame already when the event comes. A frame the mirror ran
   since on its own walk is left out (`ComputeMsRanSince`), as it may reach a 1-tic jump frame a tic
   early, which no slack stops. A jump from elsewhere,
-  such as a pain's, finds no way and runs none. A synced `A_Jump` and a range check on the way are
-  left out, their action being the jump. A jump naming no label, as `A_Chase` into Melee, has no path, so zero-tic frames leading
-  that sequence still run on no mirror.
+  such as a pain's, finds no way and runs none. Every frame on the way runs, a synced `A_Jump`
+  drawing its call, but no jump one takes is followed (`MirrorRunsAlone`), the record's set being
+  where the mirror goes. A jump naming no label, as `A_Chase` into Melee, has no path, so zero-tic
+  frames leading that sequence still run on no mirror.
 - **Frozen tics don't count.** A record's laps and that way are measured in the tics the actor ran
   (`ms_TicsApart`), or a pass a time freezer stops would read as another, and the way back be lost.
   A mirror still wakes a tic early or late, as its client guesses the freeze until told; late, the
@@ -1334,6 +1335,8 @@ Sounds, spawns and respawns:
   calling nothing) or, where a draw moved `FRandom::StaticDrawMark` since the mark, its value;
   the client's `[snap] mirror user writes` line counts them and the sets that checked them over
   the map, cleared at `LevelUnloaded` and not by the report.
+- `MirrorRunsAlone`: whether a mirror is running one frame's action alone (`ms_RunFrameAlone`), whose
+  jump `DoJump` leaves out.
 - `MirrorTakesJump`: whether `DoJump` takes an actor's jump, a mirror's not to a chain that ends.
 - `RespawnBehindMirror`: an item respawn for a copy behind a mirror. The record draws the item, so
   the copy stays hidden and only its sound and fog are made, at the ghost; true when it answered.
@@ -1858,7 +1861,7 @@ Thirty-one files call this header:
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
 - `features/decorate-uzdoom/footsteps.cpp`: `DrawnPlayerActor` in `MakeFootsteps`, for a player's
   speed and floor contact, which at level 3 only the mirror holds.
-- `thingdef/thingdef_codeptr.cpp`: `MirrorTakesJump` in `DoJump`, and `DrawnPlayerActor` in the range
+- `thingdef/thingdef_codeptr.cpp`: `MirrorRunsAlone` and `MirrorTakesJump` in `DoJump`, and `DrawnPlayerActor` in the range
   checks' `NoPlayerNear`, which measure a remote player from its mirror at level 3.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, for each state a mirror enters while
   its spawners run, a jump's included, `MirrorTakesTurn` and `MirrorOutlivesEnd` for one at its

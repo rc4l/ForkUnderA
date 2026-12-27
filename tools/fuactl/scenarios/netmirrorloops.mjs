@@ -8,17 +8,18 @@ import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
 import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { drawsOf, drawFaults } from "./netjumpdraw.mjs";
 
 export const MARK = "NmlMark", TICKET = "NmlTicket", LOOPING = "Looping", ENDING = "Ending";
 export const HURT = 100, PASSES = 20, LEAD_TICS = 105, SETTLE_TICS = 35, MORE = 350;
 // [Doruk-Aksoy] MAP02's time freezer, given to the players when every loop is under way and taken again over 4 seconds later, past the 127 tics a record's age can tell, before it would blink.
 export const FREEZER = "NmlFreezer", FREEZE_AT = 30, FREEZE_TICS = 160;
-export const LANE_X = 256, ROOM = [1024, 2048];
+export const LANE_X = 256, ROOM = [1024, 2304];
 const FX = `A_SpawnItemEx("${MARK}", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION | SXF_CLIENTSIDE)`;
 // [Doruk-Aksoy] The tests a mirror can't make: an inventory's and an expression's.
 const HELD = `A_JumpIfInventory("${TICKET}", 1, "${LOOPING}")`, HALE = `A_JumpIf(health > ${HURT}, "${LOOPING}")`;
 
-// [Doruk-Aksoy] Each lane: its loop's frames after the Looping label, the tics of one pass and the marks each makes; `rest` where the frame after the jump never ends, `closed` where its own Loop does without one.
+// [Doruk-Aksoy] Each lane: its loop's frames after the Looping label, the tics of one pass and the marks each makes, `draws` where its synced draws are judged; `rest` where the frame after the jump never ends, `closed` where its own Loop does without one.
 export const LANES = [
   { name: "frozen", loop: ["BAL1 AAA 4", `BAL1 AAA 0 ${FX}`, `BAL1 A 1 ${HELD}`], lap: 12, marks: 3 },
   { name: "zero", loop: ["BAL1 A 6", `BAL1 A 0 ${FX}`, `BAL1 A 1 ${HELD}`], lap: 6, marks: 1 },
@@ -36,6 +37,9 @@ export const LANES = [
   { name: "quick", loop: ["BAL1 A 3", `BAL1 A 0 ${FX}`, `BAL1 A 0 ${HELD}`], lap: 3, marks: 1 },
   // [Doruk-Aksoy] A random stay, its passes counted down by the ticket each spends, as no script knows their tics; its second may be lost, read as the first the mirror walked into on a stay of its own.
   { name: "random", loop: [`BAL1 A 0 ${FX}`, "BAL1 A random(4, 8)", `BAL1 A 0 A_TakeInventory("${TICKET}", 1)`, `BAL1 A 0 ${HELD}`], lap: 8, marks: 1, spends: true, loses: 1 },
+  // [Doruk-Aksoy] A block that spawns and returns a range check, which jumps to the next frame, no player being that near, and one that spawns and draws a synced A_Jump, ahead of another draw of the same tic past the loop's own jump.
+  { name: "check", loop: ["BAL1 A 6", `BAL1 A 0 { ${FX}; return A_CheckRange(1, 1); }`, `BAL1 A 1 ${HELD}`], lap: 6, marks: 1 },
+  { name: "draw", loop: ["BAL1 A 0 A_Jump(128, 1)", "BAL1 A 6", `BAL1 A 0 { ${FX}; return A_Jump(128, 1); }`, `BAL1 A 1 ${HELD}`], lap: 6, marks: 1, draws: true },
   // [Doruk-Aksoy] The two shapes that worked before, kept as guards against an effect made twice.
   { name: "three", loop: [`BAL1 AAA 4 ${FX}`, `BAL1 A 1 ${HELD}`], lap: 12, marks: 3 },
   { name: "chain", loop: [`BAL1 A 6 ${FX}`, "Loop"], lap: 6, marks: 1, closed: true },
@@ -141,17 +145,24 @@ export function lostText(rows) {
     + `${lost.length ? ` (${lost.map(([name, n]) => `${name} ${n}`).join(", ")})` : ""}`;
 }
 
+// [Doruk-Aksoy] A client's draws against the server's for the lanes that draw, judged where no lag or freeze moves a mirror's walk off the server's tics.
+export const loopDrawFaults = (mirror, server, { lossy = false, frozen = 0 } = {}) => (lossy || frozen ? [] : drawFaults(mirror, server));
+
 export async function judgeNetplay(set, label, { config } = {}) {
-  const frozen = config?.frozen ?? 0, sc = set.server.c, from = readEngineLog(set.server.inst).length;
-  const log = () => readEngineLog(set.server.inst).slice(from);
+  const frozen = config?.frozen ?? 0, sc = set.server.c, machines = [set.server, ...set.clients];
+  for (const m of machines) await cap.exec(m.c, "fua_snap_debug_jumplog 1", { quietMs: 120 });
+  const from = new Map(machines.map((m) => [m, readEngineLog(m.inst).length]));
+  const logOf = (m) => readEngineLog(m.inst).slice(from.get(m)), log = () => logOf(set.server);
   await cap.exec(sc, frozen ? "puke 1; puke 2" : "puke 1", { quietMs: 100 });
   const end = LEAD_TICS + PASSES * Math.max(...LANES.map((l) => l.lap)) + frozen + MORE;
   for (let t = 0; t < end && !LANES.every((l) => ended(log(), l)); t += 5) await cap.waitTics(sc, 5);
   await cap.waitTics(sc, SETTLE_TICS);
   const faults = serverFaults(log(), await actorRows(sc, { all: true })).map((f) => `${who(set.server)}: ${f}`), named = [];
+  const draws = drawsOf(log(), "server");
+  if (!draws.length) faults.push(`${who(set.server)}: it logged no synced draw, so none was judged`);
   for (const m of set.clients) {
     const rows = await actorRows(m.c, { all: true });
-    faults.push(...clientFaults(rows, config).map((f) => `${who(m)}: ${f}`));
+    faults.push(...[...clientFaults(rows, config), ...loopDrawFaults(drawsOf(logOf(m), "mirror"), draws, config)].map((f) => `${who(m)}: ${f}`));
     named.push(`${who(m)} ${lostText(rows)}`);
   }
   const r = result(label, faults, config?.lossy ? "no client makes a pass's effects twice" : `each client makes the effects of all ${PASSES} passes of each loop once${frozen ? `, held ${frozen} tics by a time freezer` : ""}`);
