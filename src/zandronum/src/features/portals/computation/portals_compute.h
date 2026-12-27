@@ -124,6 +124,15 @@ LinePortalUpdate ComputeLinePortalUpdate(const LinePortalState &in, bool hasBack
 // [Doruk-Aksoy] A type demoted to the strongest the engine supports, linked to interactive to teleport to visual, as UZDoom demotes a broken portal; its default flags follow.
 LinePortalState ComputeSupportedLinePortal(const LinePortalState &in, int supportedType);
 
+// [Doruk-Aksoy] What Line_SetPortalTarget makes of a line portal, as UZDoom's ChangePortalLine: a linked one is refused, one without a destination shows nothing, and an interactive one whose destination leads back interactively makes both ends interactive.
+struct LinePortalRetarget
+{
+	bool changed;
+	int flags;
+	bool pairInteractive;	// the destination's portal takes its default flags and kPortfInteractive too
+};
+LinePortalRetarget ComputeLinePortalRetarget(int type, int defFlags, bool hasDestination, bool destinationLeadsBackInteractive);
+
 // [Doruk-Aksoy] What a Sector_SetPortal line does at map setup, from args 1 (type) and 3 (anchor or reference), as UZDoom's SpawnSpecials.
 enum class SectorSetPortalAction
 {
@@ -229,6 +238,9 @@ constexpr int kLineHorizon = 9;
 
 // [Doruk-Aksoy] Whether a wall shows the sector portal copied to its line instead of its texture: one-sided walls only, as HWWall::Process calls SkyLine.
 bool ComputeWallShowsPortal(bool oneSided, int special, unsigned transferred);
+
+// [Doruk-Aksoy] Whether a wall is a line portal's window in place of its texture: the front side of a one-sided line whose portal shows (portalDestination >= 0), as HWWall::Process puts a line-to-line portal before any copy.
+bool ComputeWallShowsLinePortal(bool oneSided, bool frontSide, int portalDestination);
 
 // [Doruk-Aksoy] The skybox a copied wall shows: a viewpoint slot's own record, else -1, the plain sky.
 int ComputeCopiedWallSkybox(int slotType, int skyboxRecord);

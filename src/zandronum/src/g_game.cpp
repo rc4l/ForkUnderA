@@ -3769,6 +3769,9 @@ void GAME_ResetMap( bool bRunEnterScripts )
 		}
 	}
 
+	// [Doruk-Aksoy] features/portals: retargeted line portals lead where the map set them up again.
+	P_ResetLinePortals( );
+
 	for ( ulIdx = 0; ulIdx < (ULONG)numlines; ulIdx++ )
 	{
 		// Reset the line's special.

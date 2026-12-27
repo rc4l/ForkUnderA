@@ -115,6 +115,15 @@ void P_FinalizePortals();
 // [Doruk-Aksoy] A line's portal, NULL for none.
 FLinePortal *P_GetLinePortal(const line_t *line);
 
+// [Doruk-Aksoy] Line_SetPortalTarget on one line, as upstream's ChangePortalLine: its portal now leads to the first other line with id destid (none for 0); false for no portal or a linked one.
+bool P_ChangePortalLine(line_t *line, int destid);
+
+// [Doruk-Aksoy] Every line portal back to the destination and flags map setup gave it, at a map reset.
+void P_ResetLinePortals();
+
+// [Doruk-Aksoy] Line_SetPortalTarget as upstream's ChangePortal: every line with id thisid, or `line` itself for 0; whether any changed.
+bool P_ChangePortal(line_t *line, int thisid, int destid);
+
 // [Doruk-Aksoy] Whether a line portal shows its far side now: a destination and the visible flag.
 bool P_LinePortalShows(const FLinePortal &p);
 

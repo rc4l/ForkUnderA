@@ -61,6 +61,8 @@ ZX_COPY_FIELD(line, special, Shape)
 ZX_COPY_FIELD(line, Alpha, Shape)
 ZX_COPY_FIELD(line, args, Shape)
 ZX_COPY_FIELD(line, portaltransferred, Shape)
+ZX_COPY_FIELD(line, portaldest, Shape)
+ZX_COPY_FIELD(line, portalalign, Shape)
 ZX_COPY_FIELD(vertex, x, Shape)
 ZX_COPY_FIELD(vertex, y, Shape)
 

@@ -28,6 +28,14 @@ using namespace zx::portaltable;
 TArray<FSectorPortal> sectorPortals;
 TArray<FLinePortal> linePortals;
 
+// [Doruk-Aksoy] Each line portal's destination and flags as map setup left them, for a map reset, kept apart from the table so a loaded game's table leaves them be.
+struct LinePortalSetup
+{
+	line_t *destination;
+	int flags;
+};
+static TArray<LinePortalSetup> g_linePortalSetup;
+
 void FSectorPortal::Clear()
 {
 	mType = kPortsSkyViewpoint;
@@ -61,6 +69,7 @@ void P_ClearPortals()
 {
 	sectorPortals.Clear();
 	linePortals.Clear();
+	g_linePortalSetup.Clear();
 	// [Doruk-Aksoy] Slot 0 holds the default skybox once one spawns; slot 1 never holds one.
 	portals_Add();
 	portals_Add();
@@ -180,6 +189,8 @@ void P_MarkPortals()
 	for (unsigned i = 0; i < sectorPortals.Size(); i++) GC::Mark(sectorPortals[i].mSkybox);
 }
 
+static void portals_NoteShown(const FLinePortal &p);
+
 void P_SerializePortals(FArchive &arc)
 {
 	DWORD count = sectorPortals.Size();
@@ -201,6 +212,8 @@ void P_SerializePortals(FArchive &arc)
 		FLinePortal &p = linePortals[i];
 		if (arc.IsLoading()) p.Clear();
 		arc << p.mOrigin << p.mDestination << p.mXDisplacement << p.mYDisplacement << p.mType << p.mFlags << p.mDefFlags << p.mAlign << p.mAngleDiff;
+		// [Doruk-Aksoy] A retargeted portal's line shows what the save says, not what the map set up.
+		if (arc.IsLoading() && p.mOrigin != NULL) portals_NoteShown(p);
 	}
 }
 
@@ -298,6 +311,25 @@ static bool portals_OnPolyobj(const line_t *line)
 	return line->sidedef[0] != NULL && (line->sidedef[0]->Flags & WALLF_POLYOBJ) != 0;
 }
 
+// [Doruk-Aksoy] Upstream's SetPortalRotation: a portal with a destination takes its turn, and unless linked whether a polyobject carries either end.
+static void portals_SetRotation(FLinePortal &p)
+{
+	if (p.mDestination == NULL) return;
+	p.mAngleDiff = P_LinePortalMove(p).angleDiff;
+	if (p.mType == kPorttLinked) return;
+	if (portals_OnPolyobj(p.mOrigin) || portals_OnPolyobj(p.mDestination)) p.mFlags |= kPortfPolyobj;
+	else p.mFlags &= ~kPortfPolyobj;
+}
+
+// [Doruk-Aksoy] The origin line's copy of what its portal shows, which the renderer reads in place of the table, noted for the render copy.
+static void portals_NoteShown(const FLinePortal &p)
+{
+	line_t *line = p.mOrigin;
+	line->portaldest = P_LinePortalShows(p) ? int(p.mDestination - lines) : -1;
+	line->portalalign = p.mAlign;
+	line->NoteChanged();
+}
+
 void P_FinalizePortals()
 {
 	// [Doruk-Aksoy] Upstream's UpdatePortal for every portal first, since each reads its destination's type.
@@ -329,10 +361,60 @@ void P_FinalizePortals()
 		p.mType = s.type;
 		p.mFlags = s.flags;
 		p.mDefFlags = s.defFlags;
-		if (p.mDestination == NULL) continue;
-		p.mAngleDiff = P_LinePortalMove(p).angleDiff;
-		if (portals_OnPolyobj(p.mOrigin) || portals_OnPolyobj(p.mDestination)) p.mFlags |= kPortfPolyobj;
+		portals_SetRotation(p);
+		portals_NoteShown(p);
 	}
+	g_linePortalSetup.Resize(linePortals.Size());
+	for (unsigned i = 0; i < linePortals.Size(); i++)
+	{
+		g_linePortalSetup[i].destination = linePortals[i].mDestination;
+		g_linePortalSetup[i].flags = linePortals[i].mFlags;
+	}
+}
+
+void P_ResetLinePortals()
+{
+	for (unsigned i = 0; i < linePortals.Size() && i < g_linePortalSetup.Size(); i++)
+	{
+		FLinePortal &p = linePortals[i];
+		const LinePortalSetup &setup = g_linePortalSetup[i];
+		if (p.mDestination == setup.destination && p.mFlags == setup.flags) continue;
+		p.mDestination = setup.destination;
+		p.mFlags = setup.flags;
+		portals_SetRotation(p);
+		portals_NoteShown(p);
+	}
+}
+
+bool P_ChangePortalLine(line_t *line, int destid)
+{
+	FLinePortal *p = P_GetLinePortal(line);
+	if (p == NULL) return false;
+	line_t *dst = portals_FindDestination(line, destid, -1);
+	FLinePortal *back = P_GetLinePortal(dst);
+	const LinePortalRetarget r = ComputeLinePortalRetarget(p->mType, p->mDefFlags, dst != NULL,
+		back != NULL && back->mType == kPorttInteractive && back->mDestination == line);
+	if (!r.changed) return false;
+	p->mDestination = dst;
+	p->mFlags = r.flags;
+	if (r.pairInteractive)
+	{
+		back->mFlags = back->mDefFlags | kPortfInteractive;
+		portals_SetRotation(*back);
+	}
+	portals_SetRotation(*p);
+	portals_NoteShown(*p);
+	return true;
+}
+
+bool P_ChangePortal(line_t *line, int thisid, int destid)
+{
+	if (thisid == 0) return line != NULL && P_ChangePortalLine(line, destid);
+	bool changed = false;
+	FLineIdIterator it(thisid);
+	int lineno;
+	while ((lineno = it.Next()) >= 0) changed |= P_ChangePortalLine(&lines[lineno], destid);
+	return changed;
 }
 
 // [Doruk-Aksoy] Upstream's MapLoader::SetPortal: a plane takes pnum only over a skybox, and an opaque plane takes alpha.
@@ -449,7 +531,12 @@ static void portals_SetupStackThing(AStackPoint *point, FName partner, int plane
 
 void P_ClearLinePortals()
 {
-	for (int i = 0; i < numlines; i++) lines[i].portalindex = lines[i].portaltransferred = UINT_MAX;
+	for (int i = 0; i < numlines; i++)
+	{
+		lines[i].portalindex = lines[i].portaltransferred = UINT_MAX;
+		lines[i].portaldest = -1;
+		lines[i].portalalign = kPorgAbsolute;
+	}
 }
 
 void P_SetupPortals()
