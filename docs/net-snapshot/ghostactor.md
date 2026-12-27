@@ -433,7 +433,38 @@ entered it on (`ComputeMsRunOnce`): a resync replays the ring from its entry
 the state within `ComputeMsRunSlack` tics, under the state's own stay, is refused, counted as
 `runs made already`. Either way a state is not run again at or before the newest server tic it
 ran on while the ring holds it (`ComputeMsRanClock`), so a stale record setting a loop's mirror
-back a lap leaves the laps it ran. netmirroronce judges a record landing on a spawning state, one
+back a lap leaves the laps it ran.
+
+A loop may also close by a jump only the server judges, as an `A_JumpIfInventory` back to its own
+label does. A mirror never takes that jump, so each pass reaches it as a record, a branch event
+where the state is the same one, and these rules make each pass's effects:
+- **Its lap counts.** A resync's entry must be under a lap of a loop closed by a jump too
+  (`ms_LapsWithin`, asked only of an entry on another tic than the record's). An entry a record told
+  (`toldEntry`) is exact, so its state's shortest stay counts, and one the mirror walked to takes
+  the longest, as a random stay may put it off: the second pass of a loop with one may so be lost,
+  where the mirror walked into the first. `ms_Lap` walks the default chain alone, and without this
+  each pass within the state's stay and 4 tics of the last read as the last one again and ran
+  nothing. `ms_RunSlack` keeps the run-once slack under such a lap too.
+- **The frames no record shows run.** The server enters the frame naming the jump and leaves it on
+  one tic, with the zero-tic frames before it and those leading the label. Before a jump's set,
+  `ms_RunJumpPath` runs those (`ComputeMsJumpPath`) on the record's entry tic, once as any other
+  action (`ComputeMsRunOnce`), their frames' states never set. The way starts at the state the ring
+  left within 4 tics of that entry (`ComputeMsRingPath`), not where the mirror stands: past a
+  zero-tic jump it is in the next long frame already when the event comes. A jump from elsewhere,
+  such as a pain's, finds no way and runs none. A synced `A_Jump` and a range check on the way are left out, their action being the
+  jump. A jump naming no label, as `A_Chase` into Melee, has no path, so zero-tic frames leading
+  that sequence still run on no mirror.
+- **A rest lets go.** A mirror past the jump may rest in a final frame, where `ComputeTerminalHold`
+  holds it against the same wire state. An event dated at or after the rest, or a lap past the
+  mirror's own entry of that state, is a later pass and takes it back (`ComputeTerminalReentry`).
+  The lap is asked as a 1-tic jump frame puts the rest a tic after the pass began.
+
+Only a frame's newest event is applied, so passes that come together lose all but the last.
+
+netmirrorloops judges these, a lane for each place in the loop a spawner may stand, by the marks a
+client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss.
+
+netmirroronce judges a record landing on a spawning state, one
 landing past
 a zero-tic one and a resync before one, each a lane whose tics the server sets with `A_SetTics`,
 each round's marker spawning a step further out so a client's line names the rounds it missed or
@@ -1401,6 +1432,12 @@ state pointer:
   real states (`ComputeMsReaches`); its behind walk counts no tics left in a state that names no
   jump (`StateJumpTargets`, `ComputeMsBehindTicsLeft`), which the server may have cut short by a
   call a mirror skips (`A_SetTics`).
+- `ComputeMsJumpPath`, `ComputeMsLeadTo`: the frames a server ran in one tic from a state to a
+  record's by a jump one of them names: the zero-tic ones up to the jump's own, then those leading
+  its target, or none where the chain itself lands there. `ComputeMsRingPath`: the same from the
+  newest timed state the ring left within `SNAP_MS_SLACK` of the record's entry.
+- `ComputeMsLappedSlack`: the run-once slack, under the tics since a loop's last pass.
+  `ComputeTerminalReentry`: whether an event lets a mirror go from its rest.
 - `ComputeMsReachesBranching`, `ComputeMsBranchWalk`: the reach that also enters each target of a
   synced `A_Jump` on the way, on the draw's tic, `SNAP_MS_BRANCH_DEPTH` draws deep. A stale wire's
   hard resync keeps a mirror that walked on past the wire's ended state through such a draw

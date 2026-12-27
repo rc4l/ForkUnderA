@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <climits>	// [Doruk-Aksoy] INT_MAX, the end of a stay that never does
 #include <algorithm>	// [Kaori-Chani] std::remove_if, for the early calls a later one drops
 #include <functional>
 #include <map>	// [Kaori-Chani] the kept model texts
@@ -1192,6 +1193,9 @@ struct MsRing : SnapMsRing<const FState*>
 	int				clockTic;		// [Kaori-Chani] its animation's server tic, for draws
 	SnapMsReplay<const FState*>	replay;	// [Kaori-Chani] a resync's entries entered again
 	unsigned int	id;				// [Kaori-Chani] the id it is kept for
+	// [Doruk-Aksoy] The state its last record set and that record's own entry tic, exact where a walk's may be off.
+	const FState*	toldState;
+	int				toldEntry;
 };
 // [Kaori-Chani] Each id's ring, for mirror-run classes, made once and kept at its address.
 static MsRing **							g_msRingOf = NULL;
@@ -1413,6 +1417,18 @@ static bool ms_RunsAhead(const FState* p, const AActor* pActor)
 	return false;
 }
 
+static bool ms_LapsWithin(const PClass* pType, const FState* p, int apart, bool bTold = false);
+
+// [Doruk-Aksoy] ms_RunsOnce's slack for pState, under the lap of a loop only a jump closes, asked only of a run it would refuse.
+static int ms_RunSlack(const MsRing& ring, const FState* pState)
+{
+	const int slack = ComputeMsRunSlack(ms_Shortest(pState));
+	const int ran = ComputeMsRanClock(ring, pState);
+	const bool bLapped = (ran < g_msDrawTic) && (ran >= g_msDrawTic - slack)
+		&& ms_LapsWithin(ring.type, pState, g_msDrawTic - ran);
+	return ComputeMsLappedSlack(slack, ran, g_msDrawTic, bLapped);
+}
+
 // [Kaori-Chani] Whether the mirror a step or a record's set runs takes pState's actions, once for
 // the server tic its draw clock gives (ComputeMsRunOnce); any other run takes them.
 static bool ms_RunsOnce(const FState* pState)
@@ -1424,7 +1440,7 @@ static bool ms_RunsOnce(const FState* pState)
 	if ((pRing == NULL) || (pRing->type != g_msSelf->GetClass()))
 		return true;
 	const bool bRuns = ComputeMsRunOnce(*pRing, pRing->replay, pState, g_msDrawTic,
-		ComputeMsRunSlack(ms_Shortest(pState)));
+		ms_RunSlack(*pRing, pState));
 	// [Kaori-Chani] The decision's line for fua_snap_debug_jumplog, the state with its draw tic.
 	if (fua_snap_debug_jumplog)
 		Printf("[jumpdraw] mirror id %u gametic %d once state %d clock %d runs %d\n", *pId,
@@ -1725,6 +1741,7 @@ static MsRing* ms_Ring(unsigned int id, const AActor* pActor)
 	ring.type = pType;
 	ring.bSeed = true;
 	ring.bFresh = true;
+	ring.toldState = NULL;
 	return &ring;
 }
 
@@ -1943,6 +1960,33 @@ static int ms_Lap(const FState* p)
 	return 0;
 }
 
+namespace {
+// [Doruk-Aksoy] The engine's states with every jump their frames name, for a loop's lap and a jump's path.
+struct MsJumpOps
+{
+	const PClass* pType;
+	const FState* Next(const FState* p) const { return p->GetNextState(); }
+	int Tics(const FState* p) const { return p->Tics; }
+	bool Timed(const FState* p) const { return (p->Tics != 0) || (p->TicRange != 0); }
+	int Targets(const FState* p, const FState** pOut, int max) const
+	{
+		FState* targets[SNAP_MS_BRANCH_TARGETS];
+		const int n = StateJumpTargets(p, pType, targets, MIN(max, SNAP_MS_BRANCH_TARGETS));
+		for (int k = 0; k < n; ++k)
+			pOut[k] = targets[k];
+		return n;
+	}
+};
+}
+
+// [Doruk-Aksoy] Whether p can be entered again within `apart` tics of an entry, by its chain or a jump on it, such as an A_JumpIfInventory closing a loop, which ms_Lap can't see.
+static bool ms_LapsWithin(const PClass* pType, const FState* p, int apart, bool bTold)
+{
+	const MsJumpOps ops = { pType };
+	// [Doruk-Aksoy] Its longest stay for an entry the mirror walked to, as a random one puts it off the server's, and its shortest for one a record told.
+	return (apart > 0) && ComputeMsReachesBranching(p, p->Tics + (bTold ? 0 : p->TicRange), p, apart, ops);
+}
+
 // The note's order, after the terminal hold its callers apply.
 // [Kaori-Chani] A resync writes its entry's place to matched (ComputeMsResyncAt).
 static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* pWire, int recTic,
@@ -1953,8 +1997,11 @@ static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* p
 	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
 	matched = ComputeMsResyncAt(ring, pWire, longest, recTic);
 	// [Kaori-Chani] Only the record's own entry, not one a loop made before (ComputeMsSameRun).
-	if ((matched >= 0) && ComputeMsSameRun(ComputeMsEntryAt(ring, (unsigned int)matched).clock,
-		entryTic, longest, ms_Lap(pWire)))
+	// [Doruk-Aksoy] Nor one a loop closed by a jump made, a lap or more before (netmirrorloops).
+	const int at = (matched >= 0) ? ComputeMsEntryAt(ring, (unsigned int)matched).clock : entryTic;
+	if ((matched >= 0) && ComputeMsSameRun(at, entryTic, longest, ms_Lap(pWire))
+		&& (ms_LapsWithin(pActor->GetClass(), pWire, abs(at - entryTic),
+			(ring.toldState == pWire) && (ring.toldEntry == at)) == false))
 		return MS_RESYNC;
 	matched = -1;
 	if (ms_Reaches(pActor->state, ms_BehindTicsLeft(pActor), pWire, age + SNAP_MS_BEHIND))
@@ -1968,10 +2015,19 @@ static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* p
 	return MS_JUMP;
 }
 
+// [Doruk-Aksoy] Runs one frame's action as SetState would on a mirror, its state left as it is, false where the action ended it.
+static bool ms_RunFrameAlone(AActor* pActor, FState* pState)
+{
+	if (MirrorSpawnAction(pState))
+		pState->CallAction(pActor, pActor);
+	return (pActor->ObjectFlags & OF_EuthanizeMe) == 0;
+}
+
 // [Kaori-Chani] SetState with the mirror's spawners run, owed tics ago: the mirror stands where it
 // was then, unless a step's path placed it there, and its spawns run forward by the rest (c44h).
+// [Doruk-Aksoy] With bAlone, the frame's action alone (ms_RunFrameAlone).
 static bool ms_SetStateSpawning(AActor* pActor, FState* pState, unsigned int owed,
-	bool bOnPath = false)
+	bool bOnPath = false, bool bAlone = false)
 {
 	const fixed_t x = pActor->x, y = pActor->y, z = pActor->z;
 	const int back = bOnPath ? 0 : (int)owed;
@@ -1982,7 +2038,7 @@ static bool ms_SetStateSpawning(AActor* pActor, FState* pState, unsigned int owe
 	g_cosOwedNext = owed;
 	g_bSnapMirrorSpawns = true;
 	g_msSelf = pActor;
-	const bool bAlive = pActor->SetState(pState, true);
+	const bool bAlive = bAlone ? ms_RunFrameAlone(pActor, pState) : pActor->SetState(pState, true);
 	g_msSelf = NULL;
 	g_bSnapMirrorSpawns = false;
 	g_cosOwedNext = owedNext;
@@ -4797,7 +4853,8 @@ static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
 }
 
 // [Doruk-Aksoy] pState entered on server tic `tic`, defined with the advance below.
-static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic, unsigned int owed);
+static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic, unsigned int owed,
+	bool bAlone = false);
 
 // [Doruk-Aksoy] A detour its server copy took within a tic: the mirror goes through the same SetState on that tic, running only its spawners and each once, onto the state the server came back to.
 static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
@@ -4908,6 +4965,19 @@ static bool ghost_HoldsTerminal(const AActor * pActor, const FState * pPrevWire,
 	return ComputeTerminalHold(ghost_RestsAhead(pActor, pWire), (const FState *)pActor->state, pPrevWire, pWire,
 		[](const FState * p) { return (const FState *)p->GetNextState(); },
 		[](const FState * p) { return p->Tics < 0; });
+}
+
+// [Doruk-Aksoy] Whether an event's entry is a pass after the one its mirror walked to its rest from (ComputeTerminalReentry), read from the ring, so false without one.
+static bool ms_ReentersRest(const MsRing* pRing, const AActor* pActor, const FState* pWire,
+	int entryTic)
+{
+	if ((pRing == NULL) || (pRing->count == 0) || (pWire == NULL)
+		|| (ComputeMsEntryAt(*pRing, 0).state != pActor->state))
+		return false;
+	const int at = ComputeMsResyncAt(*pRing, pWire, -1, 0);
+	const int apart = (at >= 0) ? entryTic - ComputeMsEntryAt(*pRing, (unsigned int)at).clock : 0;
+	return ComputeTerminalReentry(ComputeMsEntryAt(*pRing, 0).clock, entryTic,
+		ms_LapsWithin(pActor->GetClass(), pWire, apart));
 }
 
 // [Kaori-Chani] A confirmed tic past every advance's, for one that holds before no action.
@@ -6643,7 +6713,8 @@ static bool ms_PathAt(const AActor* pActor, int stepTic, fixed_t* pAt)
 	return GhostPathAt(*pId, stepTic + 1, pAt[0], pAt[1], pAt[2]);
 }
 
-static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic, unsigned int owed)
+static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic, unsigned int owed,
+	bool bAlone)
 {
 	// [Kaori-Chani] The server tic this step ran on, for a synced A_Jump the mirror reaches.
 	AActor* const pWas = g_msDrawFor;
@@ -6663,7 +6734,7 @@ static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic,
 		&& ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
 	if (bPlaced)
 		ms_PlaceAt(pActor, at[0], at[1], at[2]);
-	const bool bAlive = ms_SetStateSpawning(pActor, pState, owed, bOnPath);
+	const bool bAlive = ms_SetStateSpawning(pActor, pState, owed, bOnPath, bAlone);
 	g_msDrawFor = pWas;
 	g_msDrawTic = wasTic;
 	g_msDrawId = wasId;
@@ -7172,6 +7243,26 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 	}
 }
 
+// [Doruk-Aksoy] A record's jump a frame on the mirror's own way names, such as an A_JumpIfInventory closing a loop: the zero-tic frames the server passed to it that tic, which no record shows, run on that tic before the set.
+static void ms_RunJumpPath(MsRing& ring, AActor* pActor, const FState* pWire, int entryTic,
+	unsigned int ageTics)
+{
+	const MsJumpOps ops = { pActor->GetClass() };
+	const FState* path[SNAP_MS_RING];
+	const int n = ComputeMsRingPath(ring, (pActor->tics < 0) ? INT_MAX : ring.clockTic + pActor->tics,
+		entryTic, pWire, ops, path, (int)SNAP_MS_RING);
+	for (int k = 0; k < n; ++k)
+	{
+		// [Doruk-Aksoy] Not a synced draw or a range check, whose action is its jump.
+		if (IsJumpDrawState(path[k]) || IsMirrorCheckState(path[k]))
+			continue;
+		if (ms_SpawnAt(pActor, ring.id, const_cast<FState*>(path[k]), entryTic,
+			MIN<unsigned int>(ageTics, MS_MAXOWED), true) == false)
+			return;
+		ComputeMsPush(ring, path[k], gametic - (int)ageTics, entryTic, true);
+	}
+}
+
 // [Kaori-Chani] For fua_snap_debug_jumplog, a record's set on a mirror whose words props carry: the
 // setter frames between its state and the set's, which only a behind verdict's walk runs.
 static void ms_UvRecordLog(const AActor* pActor, FState* pTo, int verdict, bool bNamed)
@@ -7525,6 +7616,10 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		ms_UvRecordLog(pActor, pFrom, verdict, bNamedSet);
 	if (verdict == MS_BEHIND)
 		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
+	else if (((verdict == MS_JUMP) || (verdict == MS_UNDECIDED)) && (pHead == NULL))
+		ms_RunJumpPath(*pRing, pActor, pState, entryTic, ageTics);
+	pRing->toldState = pState;
+	pRing->toldEntry = entryTic;
 	pRing->clockTic = setTic;
 	unsigned int aged = ms_SetAtEntry(pActor, pRing->id, pFrom, wantSprite, wantFrame,
 		(pHead != NULL) ? (BYTE)255 : wireTics, setAge, setTic, bRuns ? pRing : NULL,
@@ -10182,7 +10277,10 @@ void zx::netsnapshot::GhostFrame()
 
 				// Not pulled back from a final state the wire's leads to, which
 				// replayed the last transition, an event's included.
-				const bool bHoldTerminal = ghost_HoldsTerminal(pActor, pPrevWire, pWireState);
+				// [Doruk-Aksoy] But let go by an event of a later pass, whose wire state is the same one again.
+				const bool bHoldTerminal = ghost_HoldsTerminal(pActor, pPrevWire, pWireState)
+					&& ((bEvent == false) || (ms_ReentersRest(pRing, pActor, pWireState,
+						NewestGameTic() - (int)pose.appearAgeTics - 1) == false));
 				// [Doruk-Aksoy] A rest the server went back from is left on the wire's state, even on the rest's own frame (a See whose first frame is Spawn's).
 				if (bAgreed && (bHoldTerminal == false) && (pActor->state != pWireState)
 					&& ghost_RestsAhead(pActor, pWireState))

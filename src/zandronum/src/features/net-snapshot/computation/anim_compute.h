@@ -825,6 +825,69 @@ inline bool ComputeMsReachesBranching(State from, int ticsLeft, State to, int bu
 	return ComputeMsBranchWalk(ops.Next(from), ticsLeft, to, budget, ops, SNAP_MS_BRANCH_DEPTH, steps);
 }
 
+// [Doruk-Aksoy] Adds p's zero-tic chain up to `to` to out from place n on, returning the places used, or -1 where a timed state, an end or the room comes first.
+template <typename State, typename Ops>
+inline int ComputeMsLeadTo(State p, State to, const Ops & ops, State * out, int n, int room)
+{
+	for (; p != State(); p = ops.Next(p))
+	{
+		if (p == to)
+			return n;
+		if (ops.Timed(p) || (n >= room))
+			return -1;
+		out[n++] = p;
+	}
+	return -1;
+}
+
+// [Doruk-Aksoy] The frames a server ran in one tic from p to `to` by a jump one of them names (ops.Targets): p's zero-tic chain with the jump's own frame, then the zero-tic frames leading the jump's target; -1 where no jump of the chain lands there or the chain itself does.
+template <typename State, typename Ops>
+inline int ComputeMsJumpPath(State p, State to, const Ops & ops, State * out, int room)
+{
+	int n = 0;
+	for (; (p != State()) && (p != to) && (n < room); p = ops.Next(p))
+	{
+		out[n++] = p;
+		State targets[SNAP_MS_BRANCH_TARGETS];
+		const int named = ops.Targets(p, targets, SNAP_MS_BRANCH_TARGETS);
+		for (int k = 0; k < named; ++k)
+		{
+			const int led = ComputeMsLeadTo(targets[k], to, ops, out, n, room);
+			if (led >= 0)
+				return led;
+		}
+		if (ops.Timed(p))
+			return -1;
+	}
+	return -1;
+}
+
+// [Doruk-Aksoy] ComputeMsJumpPath from the newest timed state the ring left within SNAP_MS_SLACK of entryTic, wherever the mirror walked since; headEnds is the tic the newest entry's stay ends, -1 for no path.
+template <typename State, typename Ops>
+inline int ComputeMsRingPath(const SnapMsRing<State> & ring, int headEnds, int entryTic,
+	typename SnapMsRing<State>::Key to, const Ops & ops, State * out, int room)
+{
+	int leaves = headEnds;
+	for (unsigned int k = 0; (k < ring.count) && (leaves >= entryTic - SNAP_MS_SLACK); ++k)
+	{
+		const SnapMsEntry<State>& e = ComputeMsEntryAt(ring, k);
+		if ((leaves <= entryTic + SNAP_MS_SLACK) && ops.Timed(e.state))
+		{
+			const int n = ComputeMsJumpPath<State>(ops.Next(e.state), to, ops, out, room);
+			if (n > 0)
+				return n;
+		}
+		leaves = e.clock;
+	}
+	return -1;
+}
+
+// [Doruk-Aksoy] The slack of ComputeMsRunOnce for a state last run on ranClock: under the tics since where its loop can come round in them (lapped), as that run was another pass's.
+int ComputeMsLappedSlack(int slack, int ranClock, int clock, bool lapped);
+
+// [Doruk-Aksoy] Whether an event lets a mirror go from a final state it walked to: its entry is no earlier than the rest, or a lap past the mirror's own entry of the state (lapped), as a timed jump frame puts the rest a tic after the pass.
+bool ComputeTerminalReentry(int restTic, int entryTic, bool lapped);
+
 // [Kaori-Chani] The tic a mirror in from, ticsLeft at clock, leaves `to` on its own walk, states
 // between at their scaled tics; -1 past budget tics, an endless or random state, or the steps.
 template <typename State, typename Ops>
