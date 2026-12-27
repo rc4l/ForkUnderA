@@ -94,10 +94,16 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   `world.thinkers {class}` counts the live thinkers of each class by type name (`Strobe` for
   `DStrobe`), `class` keeping that class and its subclasses (`ComputeThinkerCountJson`); it walks
   the thinking lists only, as `FThinkerIterator` does, so `STAT_INFO`'s mirrors aren't counted.
-  `world.skybox` gives the level's default skybox, `level.DefaultSkybox`: null for none, else its
+  `world.skybox` gives the level's default skybox, `features/portals`' slot 0: null for none, else its
   class and tid, marked `mirror` for a snapshot mirror (`ComputeSkyboxJson`). With `args.sector`
   it adds that sector's ceiling and floor skyboxes in the same form, and its `noceiling` and
-  `nofloor` bits, which a `SkyPicker` with no viewpoint sets (`ComputeSectorSkyboxJson`).
+  `nofloor` bits, which a `SkyPicker` with no viewpoint sets (`ComputeSectorSkyboxJson`), each read from
+  the plane's portal slot as the pointer and bit it replaced (`P_SkyboxPlaneOf`).
+  `world.portals` lists `features/portals`' two tables: each sector portal's type, flags, plane, origin and
+  destination sectors, displacement, plane height and skybox (`ComputeSectorPortalJson`), and each line
+  portal's lines, type, flags, default flags, alignment, displacement and angle (`ComputeLinePortalJson`).
+  `args.sector` adds that sector's two slots and plane flags (`planes`), `args.line` that line's portal and
+  the slot a Sector_SetPortal copy gave it (`lineportal`), -1 for none.
   `player.shown {player}` lists the frames that drew a player since it was last asked of them, which
   starts them being kept: each one's client tic with its fraction and the place it showed them at
   (`ComputeShownFrameJson`), and `lost`, the frames past the 4096 kept. For a player whose records

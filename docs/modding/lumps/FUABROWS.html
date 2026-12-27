@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FUABROWS · FUA modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../acs/View_fog.html">View fog in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Intercept.html">Leading a moving target in ACS</a></li><li><a href="../acs/Actor_motion.html">Actor motion in ACS</a></li><li><a href="../acs/Monster_moves.html">Monster moves in ACS</a></li><li><a href="../acs/Naming_actors.html">Naming actors: references, indices, TIDs and net IDs</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Key_input.html">Key input in ACS</a></li><li><a href="../acs/User_cvars.html">User cvars read by actors</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — reverse gravity</h2><ul><li><a href="../decorate/REVERSEGRAVITY.html">REVERSEGRAVITY</a></li><li><a href="../decorate/REVERSEGRAVITYKEEPSPRITE.html">REVERSEGRAVITYKEEPSPRITE</a></li></ul></div><div class="nav-group"><h2>DECORATE — effects</h2><ul><li><a href="../decorate/FUA_EFFECT.html">FUA_EFFECT</a></li><li><a href="../decorate/A_ClientsideACSExecute.html">A_ClientsideACSExecute</a></li><li><a href="../decorate/ClientSetup.html">ClientSetup</a></li></ul></div><div class="nav-group"><h2>DECORATE — monster moves</h2><ul><li><a href="../decorate/FUA_RECORDSTATEBITS.html">FUA_RECORDSTATEBITS</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li><li><a href="../decorate/PainThreshold.html">PainThreshold</a></li><li><a href="../decorate/Property_constants.html">Constants in integer properties</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor data</h2><ul><li><a href="../decorate/Actor_data.html">Actor data in DECORATE</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/FUABROWS.html" class="active" aria-current="page">FUABROWS</a></li><li><a href="../lumps/Online_menu_samples.html">Sample looks for the online menu</a></li><li><a href="../lumps/FUAHEADR.html">FUAHEADR</a></li><li><a href="../lumps/FUASYNC.html">FUASYNC</a></li><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="fuabrows">FUABROWS</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>FUA only.</strong> Other ports ignore the lump, so a mod that carries one still loads everywhere.</p>
+<p><strong>Local to each machine.</strong> The online menu belongs to each player's game, which reads the lump from its own files.</p>
+</blockquote>
+<h2 id="usage">Usage</h2>
+<p><em>Play Online!</em> opens the online menu: the server list, the details of the selected server, the
+<em>Host Game</em> tab and their dialogs. A <code>FUABROWS</code> lump sets its colours, fonts, pictures, words and sounds so it matches
+the mod's own menus. The strip across the bottom of the screen that shows a join or download in progress takes the same look.</p>
+<p>Every <code>FUABROWS</code> lump is read in load order, each one over the last, so a later mod changes only what it
+names. Keywords ignore case. <code>//</code> and <code>/* */</code> are comments, and semicolons and commas between
+values are optional.</p>
+<pre><code>font &quot;SmallFont&quot;
+corners 40
+
+panel main   { top 2A0E08 0.93  bottom 120403 0.97 }
+panel detail { top 000000 0.6   bottom 200804 0.8 }
+
+tab lit      { top A03010 1  bottom 601808 1  text White }
+button join  { top 803018 1  bottom 401008 1  text Gold }
+
+row    { hover FF8040 0.08  selected FF6020 0.35 }
+text   { normal Tan  heading Orange }
+cursor { glow FFB070 1 }
+</code></pre>
+<p>The bar of tabs above the menu has a lump of its own, <a href="FUAHEADR.html">FUAHEADR</a>, which prompts and panel
+menus follow too.</p>
+<h3 id="values">Values</h3>
+<ul>
+<li>A colour is <code>RRGGBB</code> in hexadecimal, with or without a leading <code>#</code>. It can be followed by an
+opacity from <code>0</code> (invisible) to <code>1</code> (solid); without one the opacity stays as it was.</li>
+<li>A text colour is a name from <code>TEXTCOLO</code> (<code>Red</code>, <code>Gold</code>, <code>Dark Gray</code>, a mod's own
+colour). An unknown name is printed in the console and the menu's own colour is used.</li>
+<li>A font is any font the game has loaded, a mod's own from <code>FONTDEFS</code> included.</li>
+</ul>
+<h3 id="keys">Keys</h3>
+<ul>
+<li><code>font</code>: the font of all the menu's text except its titles. It can be at most 12 pixels tall.</li>
+<li><code>titlefont</code>: the font of the titles, at most 20 pixels tall. An unknown font or one that is too tall is
+printed in the console and the menu's own font is used.</li>
+<li><code>layout</code>, <code>listfont</code>, <code>rowheight</code>: how the server list is laid out (<a href="#layouts">below</a>).</li>
+<li><code>corners</code>: how round the corners are, as a whole percentage: <code>100</code> is the menu's own rounding and
+<code>0</code> is square.</li>
+<li><code>panel</code>, <code>tab</code>, <code>button</code>, <code>refresh</code>, <code>field</code>, <code>choice</code>,
+<code>option</code>, <code>rowbutton</code>, <code>fold</code>, <code>step</code>, <code>strip</code>: a shape in one of its
+states, such as <code>button hot</code>. Each is a gradient from <code>top</code> to <code>bottom</code>, and those with a label take its colour as
+<code>text</code>.</li>
+<li><code>text</code>: the colours of text that is not a label (<a href="#text">below</a>).</li>
+<li><code>backdrop</code>, <code>title</code>, <code>icon</code>: pictures the menu does not have by itself (<a href="#pictures">below</a>).</li>
+<li><code>label</code>: the words of the tabs, buttons, column titles and headings (<a href="#labels">below</a>).</li>
+<li><code>sound</code>: the sounds of moving (<code>move</code>), choosing (<code>choose</code>), going back (<code>back</code>), closing the menu
+(<code>clear</code>) and being refused (<code>refuse</code>), by their <code>SNDINFO</code> names. An unknown sound is printed in the console and the menu's own is used.</li>
+<li>The other blocks are flat colours: lines, scrollbars, row highlights, marks and the cursor's glow.</li>
+</ul>
+<p>The shapes:</p>
+<ul>
+<li><code>panel</code>: <code>main</code> is behind the whole server list, <code>host</code> behind the Host Game tab, <code>detail</code>
+behind the selected server, <code>dialog</code> behind a dialog and <code>popup</code> behind a picker.</li>
+<li><code>tab</code>: the menu's own tabs. <em>Hot</em> is under the mouse or the keyboard cursor, <em>lit</em> is the one being shown.</li>
+<li><code>button</code>: <code>warn</code> is a button that gives something up, such as <em>Cancel</em>; <code>go</code> one that
+starts something; <code>cool</code> a secondary one; <code>join</code> the large <em>JOIN</em> button. <em>Held</em> is while it is pressed.</li>
+<li><code>refresh</code>: the refresh button, <code>busy</code> while the lists are being asked.</li>
+<li><code>field</code>: a box that text is typed in, <code>focus</code> while it takes the keyboard.</li>
+<li><code>choice</code> and <code>option</code>: a pill that picks one of several, and one that is on or off. <code>option locked</code> is one the chosen
+game decides.</li>
+<li><code>rowbutton</code>, <code>fold</code>, <code>step</code>: the small buttons in a row of the load order, a section's header that opens and closes, and the two ends of a slider.</li>
+<li><code>strip</code>: the join and download strip: its background (<code>back</code>), its progress (<code>fill</code>) and the whole strip once the
+download is done and waits for the player (<code>ready</code>).</li>
+</ul>
+<h3 id="layouts">Layouts</h3>
+<pre><code>layout stacked
+listfont &quot;BigFont&quot;
+rowheight 22
+</code></pre>
+<p><code>layout</code> picks where the list and the details of the selected server stand:</p>
+<ul>
+<li><code>split</code>: the details beside the list, as the menu has it by itself.</li>
+<li><code>stacked</code>: the list as wide as the menu, so long server names fit, and under it a strip with the server's name and map, its files
+and its players side by side. It shows fewer rows at a time.</li>
+<li><code>classic</code>: the same places in the look of Doom's own menus. The rows are in <code>BigFont</code>, the cursor is the one
+<code>MENUDEF</code> gives the main menu, such as the skull, and there are no panels behind the list and the details. A panel
+comes back when a lump gives <code>panel main</code> or <code>panel detail</code> a colour or a picture of its own, and the glow when one does so for
+<code>cursor glow</code>. It suits a <code>backdrop</code> and a <code>title</code> picture. Without
+the panels dark text can be hard to read, which <code>text { dim Gray }</code> helps.</li>
+</ul>
+<ul>
+<li><code>listfont</code>: the font of the rows of the server list, at most 24 pixels tall. The rows grow to fit it. The column titles and the
+details keep <code>font</code>.</li>
+<li><code>rowheight</code>: how tall a row is, from <code>12</code> to <code>32</code>. A row is never shorter than its text. Without it the
+rows are 16 tall, or as tall as <code>listfont</code> needs. The list scrolls when it has more servers than rows.</li>
+</ul>
+<p>A layout changes the server list only. The tabs, the footer and the Host Game tab keep their places in every one.</p>
+<h3 id="text">Text colours</h3>
+<p>The first seven are used all over the menu. The rest follow one of them until a lump names them:</p>
+<ul>
+<li><code>bright</code>, <code>normal</code>, <code>dim</code>, <code>heading</code>, <code>good</code>, <code>warn</code>, <code>bad</code>.</li>
+<li><code>columns</code>: the column titles; follows <code>dim</code>.</li>
+<li><code>server</code>: a server's name; follows <code>bright</code>.</li>
+<li><code>live</code>: a server with players on it; follows <code>good</code>.</li>
+<li><code>full</code>: a full server; follows <code>bad</code>.</li>
+<li><code>unjoinable</code>: a server that cannot be joined; follows <code>dim</code>.</li>
+<li><code>pinggood</code>: a low ping; follows <code>good</code>.</li>
+<li><code>pingfair</code>: a middling ping; follows <code>heading</code>.</li>
+<li><code>pingpoor</code>: a high ping; follows <code>bad</code>.</li>
+<li><code>pingunknown</code>: a ping not measured yet; follows <code>dim</code>.</li>
+<li><code>prompt</code>: the hint in an empty field; follows <code>dim</code>.</li>
+<li><code>tiptitle</code>: a tooltip's first line; follows <code>bright</code>.</li>
+<li><code>tiptext</code>: the rest of a tooltip; follows <code>normal</code>.</li>
+<li><code>loading</code>: the message while the list is loading. <code>refused</code>: the refresh button's label when it is pressed again too soon.
+<code>unreachable</code>: a hosting choice other players could not reach. These follow nothing.</li>
+</ul>
+<h3 id="pictures">Pictures</h3>
+<p>Any shape can be drawn from the mod's own graphics instead of its gradient. A picture is named as MENUDEF names one: a
+lump such as <code>M_PANEL</code>, or a graphic in a pk3's <code>graphics/</code> folder. A picture that does not exist is
+printed in the console and left out, so the menu draws as it would without it. The name <code>none</code> takes away one an earlier lump set.</p>
+<pre><code>backdrop &quot;M_SPACE&quot; fill
+title    &quot;M_ONLINE&quot;
+
+panel main    { picture &quot;M_PANEL&quot; border 12 }
+panel detail  { picture &quot;M_INSET&quot; border 8 6 8 6 tile }
+button normal { picture &quot;M_BTN&quot;  border 4 }
+button hot    { picture &quot;M_BTNH&quot; border 4 }
+
+row       { selected picture &quot;M_ROWSEL&quot; border 3 }
+scrollbar { track picture &quot;M_SBTRK&quot; border 2  thumb picture &quot;M_SBTHM&quot; border 2 }
+cursor    { glow picture &quot;M_SKULL1&quot; }
+icon      { locked &quot;M_LOCK&quot;  players &quot;M_HEADS&quot;  pinggood &quot;M_PING3&quot;  pingfair &quot;M_PING2&quot;  pingpoor &quot;M_PING1&quot; }
+</code></pre>
+<ul>
+<li><code>picture NAME border N</code>: the outer <code>N</code> pixels of the picture keep their size on every side while its middle
+fills the rest, so one picture fits a shape of any size. Four numbers set the left, top, right and bottom sides. Without
+<code>border</code> the whole picture is stretched. One pixel of a picture is a 400th of the screen's height.</li>
+<li><code>tile</code> after it repeats the middle and the sides instead of stretching them.</li>
+<li>A state without a picture uses the one of the state it comes from: <code>warnheld</code> uses <code>warnhot</code>'s, that uses
+<code>warn</code>'s, and every button ends at <code>button normal</code>. So one picture per kind is enough. Each
+<code>panel</code> is its own, and <code>strip ready</code> uses <code>strip fill</code>'s.</li>
+<li>The text on a shape is still drawn over its picture, in the shape's <code>text</code> colour.</li>
+<li>Flat colours take a picture in place of the colour, as <code>row</code> and <code>scrollbar</code> do above: also
+<code>tooltip back</code>, <code>mark on</code> and <code>off</code>, <code>slider</code>, <code>registry</code> and every
+<code>dot</code> but <code>halo</code>. A tooltip, mark or dot drawn as a picture loses its edge, ring or halo. Lines and shades are always colours.</li>
+<li><code>backdrop</code>: covers the screen behind the menu. <code>fill</code> (the default) keeps its shape and crops what does not
+fit, <code>stretch</code> squeezes it onto the screen and <code>tile</code> repeats it.</li>
+<li><code>title</code>: drawn at the right end of the tab row, at its own size or shrunk to fit there.</li>
+<li><code>cursor glow</code>: a picture takes the place of the glowing orb, centred on the same spot at its own size.</li>
+<li><code>icon</code>: drawn beside a server's row in a 10 by 10 space. <code>locked</code> is before the name of a server that needs a password,
+<code>players</code> before the player count, and <code>pinggood</code>, <code>pingfair</code>, <code>pingpoor</code> or <code>pingunknown</code>
+before the ping. The number stays.</li>
+</ul>
+<h3 id="labels">Labels</h3>
+<pre><code>label { join &quot;Deploy&quot;  noservers &quot;Nobody is out there&quot;  cancel &quot;$MYMOD_CANCEL&quot; }
+</code></pre>
+<p>The keys are in the list <a href="#defaults">below</a>. A label that starts with <code>$</code> is looked up in <code>LANGUAGE</code>. A label
+too long for its button is cut short with dots, and one cannot be blank. Tooltips and the questions in dialogs keep their words.</p>
+<h3 id="defaults">Everything it can set</h3>
+<p>This is the menu's own look, so a lump that copies it changes nothing. Copy the lines to change and leave the others out.</p>
+<pre><code>font SmallFont
+titlefont BigFont
+corners 100
+layout split
+
+panel main         { top 1A1C28 0.925  bottom 08090F 0.973 }
+panel host         { top 161822 0.922  bottom 0A0B11 0.961 }
+panel detail       { top 000000 0.667  bottom 000000 0.804 }
+panel dialog       { top 1E202E 0.965  bottom 0C0D14 0.988 }
+panel popup        { top 1A1C28 0.961  bottom 0C0D14 0.98  }
+
+tab normal         { top 26263E 0.745  bottom 131325 0.804  text DarkGray }
+tab hot            { top 3E3E56 0.745  bottom 1F1F31 0.804  text DarkGray }
+tab lit            { top 606078 0.922  bottom 303042 0.961  text White }
+
+button normal      { top 2D2D2D 0.863  bottom 161616 0.922  text Gray }
+button hot         { top 464646 0.863  bottom 232323 0.922  text White }
+button warn        { top 4B2D2D 0.863  bottom 3C1616 0.922  text Orange }
+button warnhot     { top 644646 0.863  bottom 552323 0.922  text Orange }
+button warnheld    { top 7D5F5F 0.863  bottom 6E2F2F 0.922  text Orange }
+button cool        { top 2D2D55 0.863  bottom 161646 0.922  text Gray }
+button coolhot     { top 46466E 0.863  bottom 23235F 0.922  text White }
+button go          { top 2D552D 0.863  bottom 164616 0.922  text Green }
+button gohot       { top 466E46 0.863  bottom 235F23 0.922  text Green }
+button join        { top 2D2D2D 0.863  bottom 161616 0.922  text White }
+button joinhot     { top 464646 0.863  bottom 232323 0.922  text White }
+button joinheld    { top 5F5F5F 0.863  bottom 2F2F2F 0.922  text White }
+
+refresh normal     { top 26263E 0.784  bottom 131325 0.843  text Gray }
+refresh hot        { top 3E3E56 0.784  bottom 1F1F31 0.843  text Gray }
+refresh busy       { top 4A4A62 0.784  bottom 252537 0.843  text Gold }
+
+field normal       { top 10101A 0.882  bottom 22222E 0.824  text White }
+field hot          { top 161620 0.882  bottom 282834 0.824  text White }
+field focus        { top 1E1E28 0.882  bottom 30303C 0.824  text White }
+field dialog       { top 0E0E16 0.922  bottom 222230 0.863  text White }
+
+choice normal      { top 141420 0.882  bottom 0A0A12 0.922  text Gray }
+choice hot         { top 1E1E2A 0.882  bottom 0F0F17 0.922  text Gray }
+choice lit         { top 30303C 0.882  bottom 181820 0.922  text White }
+choice lithot      { top 3E3E4A 0.882  bottom 1F1F27 0.922  text White }
+
+option normal      { top 3A3E52 0.824  bottom 282C3C 0.824  text Gray }
+option hot         { top 565A6E 0.824  bottom 444858 0.824  text Gray }
+option lit         { top 347642 0.922  bottom 22522E 0.922  text White }
+option locked      { top 1A1B22 0.471  bottom 16171E 0.471  text DarkGray }
+
+rowbutton normal   { top 1C1C26 0.863  bottom 0E0E16 0.902  text Gray }
+rowbutton hot      { top 2E2E38 0.863  bottom 17171F 0.902  text White }
+rowbutton disabled { top 10101A 0.863  bottom 080810 0.902  text DarkGray }
+
+fold normal        { top 282B3A 0.784  bottom 1C1E2A 0.784  text White }
+fold hot           { top 404352 0.784  bottom 343642 0.784  text White }
+fold open          { top 282B3A 0.922  bottom 1C1E2A 0.922  text White }
+fold openhot       { top 404352 0.922  bottom 343642 0.922  text White }
+
+step normal        { top 3E445A 0.882  bottom 2C3042 0.882  text White }
+step disabled      { top 22242E 0.627  bottom 1C1E28 0.627  text DarkGray }
+
+strip back         { top 1A1B26 1      bottom 0C0C13 1     }
+strip fill         { top 46C878 1      bottom 196941 1     }
+strip ready        { top E6B43C 1      bottom 8C5F14 1     }
+
+shade { popup 000000 0.62  picker 000000 0.55  dialog 000000 0.72 }
+tooltip { back 12131A 0.94  edge 7882A5 0.55 }
+rule { header 96AAD7 0.51  section 464A60 0.7 }
+scrollbar { track 788CB4 0.14  thumb AABEE6 0.55  hosttrack 282A3A 0.55  hostthumb 969BB4 0.9 }
+row
+{
+    hover 96AAD7 0.06
+    selected 7896DC 0.28
+    live 286034 0.28
+    liveselected 286034 0.4
+    hostselected 3C4660 0.55
+    hostlive 286034 0.4
+    hostliveselected 286034 0.55
+    filehover FFFFFF 0.133
+    fileselected 5C7CFF 0.275
+}
+typing { caret EBEBF5 0.85  selection 465FA5 0.85 }
+mark { ring 969BAF 0.9  on EBEBF5 1  off 12131B 1 }
+dot
+{
+    on 78FF96 1
+    halo 5AEB78 0.235
+    off 60667C 0.863
+    lockedon 366040 0.784
+    lockedoff 2E303A 0.784
+}
+slider { track 5A6482 0.55  fill 78C88C 0.85  knob BECDEB 1  knobhot EBF0FF 1 }
+registry { good 50C850 0.85  warn DCAA3C 0.85  bad C83C3C 0.85  pending 6E6E6E 0.85 }
+stripline { edge 788CC8 0.75  sheen FFFFFF 0.16  head BEFFD7 0.9 }
+cursor { glow BEE1FF 1 }
+
+text
+{
+    bright White
+    normal Gray
+    dim DarkGray
+    heading Gold
+    good Green
+    warn Orange
+    bad Red
+    loading Untranslated
+    refused Brick
+    unreachable DarkRed
+}
+
+label
+{
+    multiplayer &quot;MULTIPLAYER&quot;
+    host &quot;HOST&quot;
+    public &quot;PUBLIC&quot;
+    private &quot;PRIVATE&quot;
+    presets &quot;PRESETS&quot;
+    custom &quot;CUSTOM&quot;
+    new &quot;NEW&quot;
+    server &quot;SERVER&quot;
+    players &quot;PLRS&quot;
+    ping &quot;PING&quot;
+    looking &quot;Looking for servers&quot;
+    noservers &quot;No servers found&quot;
+    join &quot;JOIN&quot;
+    cancel &quot;CANCEL&quot;
+    refresh &quot;REFRESH&quot;
+    checking &quot;CHECKING&quot;
+    pick &quot;SELECT AN EXPERIENCE TO HOST&quot;
+    playnow &quot;PLAY NOW!&quot;
+    stopserver &quot;STOP SERVER&quot;
+    switchserver &quot;SWITCH TO THIS&quot;
+    back &quot;BACK&quot;
+    settings &quot;SETTINGS&quot;
+    copy &quot;COPY TO NEW&quot;
+    create &quot;CREATE ONE HERE&quot;
+    edit &quot;EDIT&quot;
+    delete &quot;DELETE&quot;
+    iwad &quot;IWAD&quot;
+    chooseiwad &quot;CHOOSE A GAME&quot;
+    flags &quot;FLAGS&quot;
+    maps &quot;MAPS&quot;
+    gameplay &quot;GAMEPLAY&quot;
+    serversettings &quot;SERVER&quot;
+    done &quot;DONE&quot;
+    reset &quot;RESET&quot;
+    selectall &quot;SELECT ALL&quot;
+    deselectall &quot;DESELECT ALL&quot;
+    save &quot;SAVE&quot;
+    savesetup &quot;SAVE THIS SETUP&quot;
+    confirm &quot;CONFIRM&quot;
+    replace &quot;REPLACE&quot;
+}
+
+sound
+{
+    move &quot;menu/cursor&quot;
+    choose &quot;menu/choose&quot;
+    back &quot;menu/backup&quot;
+    clear &quot;menu/clear&quot;
+    refuse &quot;menu/invalid&quot;
+}
+</code></pre>
+<h3 id="sample">Sample</h3>
+<p>For complete looks with their graphics, see <a href="Online_menu_samples.html">Sample looks for the online menu</a>.</p>
+<p>The lump below is the one the engine's own test loads (<code>tools/fuactl/scenarios/browserstyle.mjs</code>). Save it as
+<code>fuabrows.txt</code> in the root of a pk3, or as a lump of a wad, and load it with any IWAD. <em>Play Online!</em> then opens
+a red menu with square corners and a green lit tab. <code>BigFont</code> is too tall for the rows, so the console says so and the text stays in
+<code>SmallFont</code>.</p>
+<pre><code>font BigFont
+corners 0
+panel main { top FF0000 1 bottom FF0000 1 }
+panel host { top FF0000 1 bottom FF0000 1 }
+panel detail { top FF0000 1 bottom FF0000 1 }
+tab lit { top 00FF00 1 bottom 00FF00 1 text Black }
+</code></pre>
+<h3 id="errors">Errors</h3>
+<p>A lump with an error is printed in the console with its line number, and the whole lump is ignored. The game still
+loads, and the lumps before it still apply.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../gldefs/Post-process_shaders.html"><span>Previous</span>Post-process shaders in GLDEFS</a><a class="pn next" href="../lumps/Online_menu_samples.html"><span>Next</span>Sample looks for the online menu</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/FUABROWS.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#layouts">Layouts</a></li><li class="l3"><a href="#text">Text colours</a></li><li class="l3"><a href="#pictures">Pictures</a></li><li class="l3"><a href="#labels">Labels</a></li><li class="l3"><a href="#defaults">Everything it can set</a></li><li class="l3"><a href="#sample">Sample</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

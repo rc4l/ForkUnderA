@@ -4,8 +4,7 @@
 #include "headerstyle_compute.h"
 
 #include <cstddef>
-#include <cstdlib>
-#include <functional>
+#include <string>
 #include <vector>
 
 namespace zx
@@ -18,6 +17,11 @@ namespace
 const int kLabelAir = 6;
 
 const char *const kTabNames[kHeaderTabCount] = { "mainmenu", "online", "continue" };
+
+bool Same(const std::string &a, const char *b)
+{
+	return ComputeStyleWordsMatch(a, b);
+}
 
 PanelColor Rgba(int r, int g, int b, int a)
 {
@@ -34,287 +38,18 @@ HeaderPillLook Pill(PanelColor top, PanelColor bottom, const char *text)
 	return p;
 }
 
-char Lower(char c)
-{
-	return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-bool Same(const std::string &a, const char *b)
-{
-	size_t i = 0;
-	for (; i < a.size() && b[i] != '\0'; ++i)
-	{
-		if (Lower(a[i]) != Lower(b[i]))
-			return false;
-	}
-	return i == a.size() && b[i] == '\0';
-}
-
-int HexDigit(char c)
-{
-	if (c >= '0' && c <= '9')
-		return c - '0';
-	const char l = Lower(c);
-	if (l >= 'a' && l <= 'f')
-		return l - 'a' + 10;
-	return -1;
-}
-
-struct Token
-{
-	std::string text;
-	bool symbol;  // a brace, never a value even when its text matches one
-	int line;
-};
-
-bool IsSpace(char c)
-{
-	return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == ';' || c == ',';
-}
-
-bool StartsComment(const std::string &s, size_t i)
-{
-	return s[i] == '/' && i + 1 < s.size() && (s[i + 1] == '/' || s[i + 1] == '*');
-}
-
-bool Tokenize(const std::string &s, std::vector<Token> &out, HeaderStyleError &err)
-{
-	int line = 1;
-	size_t i = 0;
-	const size_t n = s.size();
-
-	while (i < n)
-	{
-		const char c = s[i];
-		if (IsSpace(c))
-		{
-			line += (c == '\n');
-			++i;
-		}
-		else if (StartsComment(s, i) && s[i + 1] == '/')
-		{
-			while (i < n && s[i] != '\n')
-				++i;
-		}
-		else if (StartsComment(s, i))
-		{
-			const int start = line;
-			i += 2;
-			while (i + 1 < n && !(s[i] == '*' && s[i + 1] == '/'))
-				line += (s[i++] == '\n');
-			if (i + 1 >= n)
-			{
-				err.line = start;
-				err.message = "unterminated comment";
-				return false;
-			}
-			i += 2;
-		}
-		else if (c == '{' || c == '}')
-		{
-			Token t = { std::string(1, c), true, line };
-			out.push_back(t);
-			++i;
-		}
-		else if (c == '"')
-		{
-			const int start = line;
-			size_t j = i + 1;
-			while (j < n && s[j] != '"')
-				line += (s[j++] == '\n');
-			if (j >= n)
-			{
-				err.line = start;
-				err.message = "unterminated string";
-				return false;
-			}
-			Token t = { s.substr(i + 1, j - i - 1), false, start };
-			out.push_back(t);
-			i = j + 1;
-		}
-		else
-		{
-			size_t j = i;
-			while (j < n && !IsSpace(s[j]) && s[j] != '{' && s[j] != '}' && s[j] != '"' && !StartsComment(s, j))
-				++j;
-			Token t = { s.substr(i, j - i), false, line };
-			out.push_back(t);
-			i = j;
-		}
-	}
-	return true;
-}
-
-// [Doruk-Aksoy] A recursive-descent reader over the tokens, writing into one style.
-class Parser
+// [Doruk-Aksoy] FUAHEADR's own keywords, writing into one style.
+class Parser : public StyleLumpReader
 {
 public:
-	Parser(const std::vector<Token> &tokens, HeaderStyle &style, HeaderStyleError &err)
-		: m_Tokens(tokens), m_Pos(0), m_Style(style), m_Err(err) {}
-
-	bool Run()
-	{
-		while (m_Pos < m_Tokens.size())
-		{
-			std::string key;
-			if (!Word(key, "a keyword") || !TopLevel(key))
-				return false;
-		}
-		return true;
-	}
+	Parser(const std::vector<StyleToken> &tokens, HeaderStyle &style, HeaderStyleError &err)
+		: StyleLumpReader(tokens, err), m_Style(style) {}
 
 private:
-	typedef std::function<bool(const std::string &)> KeyHandler;
-
-	int Line() const
-	{
-		return m_Tokens[(m_Pos < m_Tokens.size()) ? m_Pos : m_Tokens.size() - 1].line;
-	}
-
-	bool Fail(const std::string &message)
-	{
-		m_Err.line = Line();
-		m_Err.message = message;
-		return false;
-	}
-
-	// [Doruk-Aksoy] Consumes the next token when it is the word `w`, so a value can take an optional trailing word.
-	bool TakeWord(const char *w)
-	{
-		if (m_Pos >= m_Tokens.size() || m_Tokens[m_Pos].symbol || !Same(m_Tokens[m_Pos].text, w))
-			return false;
-		++m_Pos;
-		return true;
-	}
-
-	bool PeekSymbol(char c) const
-	{
-		return m_Pos < m_Tokens.size() && m_Tokens[m_Pos].symbol && m_Tokens[m_Pos].text[0] == c;
-	}
-
-	// [Doruk-Aksoy] The next token as a value, refusing a brace or the end of the lump.
-	bool Word(std::string &out, const char *what)
-	{
-		if (m_Pos >= m_Tokens.size() || m_Tokens[m_Pos].symbol)
-			return Fail(std::string("expected ") + what);
-		out = m_Tokens[m_Pos++].text;
-		return true;
-	}
-
-	// [Doruk-Aksoy] `{ key value ... }`, each key handed to `handler`, which fails on one it does not know.
-	bool Block(const char *name, const KeyHandler &handler)
-	{
-		if (!PeekSymbol('{'))
-			return Fail(std::string("expected '{' after ") + name);
-		++m_Pos;
-
-		while (!PeekSymbol('}'))
-		{
-			std::string key;
-			if (!Word(key, "a key or '}'"))
-				return false;
-			if (!handler(key))
-				return false;
-		}
-		++m_Pos;
-		return true;
-	}
-
-	bool Unknown(const std::string &key, const char *where)
-	{
-		return Fail("unknown key '" + key + "' in " + where);
-	}
-
-	bool Number(double &out)
-	{
-		std::string text;
-		if (!Word(text, "a number"))
-			return false;
-		char *end = NULL;
-		out = strtod(text.c_str(), &end);
-		if (text.empty() || *end != '\0')
-			return Fail("'" + text + "' is not a number");
-		return true;
-	}
-
-	bool Text(std::string &out, const char *what)
-	{
-		if (!Word(out, what))
-			return false;
-		if (out.empty())
-			return Fail(std::string("empty ") + what);
-		return true;
-	}
-
-	bool Bool(bool &out)
-	{
-		std::string text;
-		if (!Word(text, "true or false"))
-			return false;
-		if (Same(text, "true") || Same(text, "on"))
-			out = true;
-		else if (Same(text, "false") || Same(text, "off"))
-			out = false;
-		else
-			return Fail("'" + text + "' is not true or false");
-		return true;
-	}
-
-	// [Doruk-Aksoy] "RRGGBB" or "#RRGGBB", then an optional alpha from 0 to 1 when `alpha` allows one.
-	bool Color(PanelColor &out, bool alpha)
-	{
-		std::string text;
-		if (!Word(text, "a colour"))
-			return false;
-
-		const size_t skip = (!text.empty() && text[0] == '#') ? 1 : 0;
-		int channels[3] = { 0, 0, 0 };
-		bool ok = (text.size() == skip + 6);
-		for (size_t i = 0; ok && i < 6; ++i)
-		{
-			const int d = HexDigit(text[skip + i]);
-			ok = (d >= 0);
-			channels[i / 2] = channels[i / 2] * 16 + d;
-		}
-		if (!ok)
-			return Fail("'" + text + "' is not a colour, expected RRGGBB");
-
-		out.r = channels[0];
-		out.g = channels[1];
-		out.b = channels[2];
-
-		if (alpha && NextIsNumber())
-		{
-			double a = 0;
-			Number(a);
-			if (!(a >= 0 && a <= 1))
-				return Fail("alpha must be between 0 and 1");
-			out.a = static_cast<int>(a * 255 + 0.5);
-		}
-		return true;
-	}
-
-	bool NextIsNumber() const
-	{
-		if (m_Pos >= m_Tokens.size() || m_Tokens[m_Pos].symbol || m_Tokens[m_Pos].text.empty())
-			return false;
-		char *end = NULL;
-		strtod(m_Tokens[m_Pos].text.c_str(), &end);
-		return *end == '\0';
-	}
-
-	bool TopLevel(const std::string &key)
+	bool TopLevel(const std::string &key) override
 	{
 		if (Same(key, "zoom"))
-		{
-			double z = 0;
-			if (!Number(z))
-				return false;
-			if (!(z >= 50 && z <= 400) || z != static_cast<int>(z))
-				return Fail("zoom must be a whole percentage from 50 to 400");
-			m_Style.zoomPercent = static_cast<int>(z);
-			return true;
-		}
+			return WholeNumber(m_Style.zoomPercent, 50, 400, "zoom must be a whole percentage");
 		if (Same(key, "font"))
 			return Text(m_Style.font, "font name");
 		if (Same(key, "visible"))
@@ -466,10 +201,7 @@ private:
 		});
 	}
 
-	const std::vector<Token> &m_Tokens;
-	size_t m_Pos;
 	HeaderStyle &m_Style;
-	HeaderStyleError &m_Err;
 };
 
 } // namespace
@@ -504,8 +236,8 @@ HeaderStyle ComputeDefaultHeaderStyle()
 
 bool ComputeApplyHeaderStyle(const std::string &text, HeaderStyle &style, HeaderStyleError &err)
 {
-	std::vector<Token> tokens;
-	if (!Tokenize(text, tokens, err))
+	std::vector<StyleToken> tokens;
+	if (!ComputeStyleTokens(text, tokens, err))
 		return false;
 
 	HeaderStyle work = style;
@@ -535,6 +267,36 @@ HeaderMetrics ComputeStyledHeaderMetrics(const HeaderStyle &style, int contentHe
 int ComputeStyledMenuClearance(const HeaderStyle &style, const HeaderMetrics &m)
 {
 	return style.visible ? MenuClearanceY(m) : 0;
+}
+
+namespace
+{
+
+bool SameColor(const PanelColor &a, const PanelColor &b)
+{
+	return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+PanelColor WithAlpha(PanelColor c, int alpha)
+{
+	c.a = alpha;
+	return c;
+}
+
+} // namespace
+
+MenuPanelLook ComputeHeaderPanelLook(const HeaderStyle &style, const MenuPanelLook &shipped)
+{
+	MenuPanelLook look = shipped;
+	look.text = style.lit.text;
+
+	const HeaderStyle defaults = ComputeDefaultHeaderStyle();
+	if (SameColor(style.barTop, defaults.barTop) && SameColor(style.barBottom, defaults.barBottom))
+		return look;
+
+	look.top = WithAlpha(style.barTop, shipped.top.a);
+	look.bottom = WithAlpha(style.barBottom, shipped.bottom.a);
+	return look;
 }
 
 void ComputeHeaderPillColors(const HeaderStyle &style, bool lit, bool raised, ReachTint tint,

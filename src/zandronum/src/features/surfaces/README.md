@@ -172,7 +172,8 @@ LINEDEF with `fracleft` 0 and `fracright` 1 -- not per seg -- so the two edges a
 x offset and that plus the line's texel length. There is no seg-along-line bookkeeping to model.
 Polyobjects, which GL draws per seg, take the whole line too, since the bake makes one quad per side:
 a seg's own share is measured from a split vertex the polyobject's move leaves behind, which baked
-ZDCMP2's split door faces out to that point (`polyobjwall` MAP02).
+ZDCMP2's split door faces out to that point (`polyobjwall` MAP02). A polyobject's walls peg to the sectors of its own lines,
+not to the one its host seg has swung into, or a gate opened under a lintel jumps to the sky beyond it (`polyobjwall` MAP04).
 
 ## And the walk itself: a level's walls built without GL
 

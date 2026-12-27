@@ -1561,6 +1561,8 @@ add_executable( zdoom WIN32
 	features/gamecopy/tintsubject.cpp
 	features/global-header/zx_globalheader.cpp
 	features/menu-focus/zx_focusglow.cpp
+	features/menu-style/browserstyle.cpp
+	features/menu-style/menustyle.cpp
 	features/global-header/computation/globalheader_compute.cpp
 	features/global-header/computation/headerreach_compute.cpp
 	features/panel-menu/panelmenu.cpp
@@ -1576,6 +1578,7 @@ add_executable( zdoom WIN32
 	features/rendersettings/mapoptions.cpp
 	features/rendersettings/computation/mapoptions_compute.cpp
 	features/levelprep/levelprep.cpp
+	features/nodeholes/nodeholes.cpp
 	features/gldefs/gldefs.cpp
 	features/trnslate/trnslate.cpp
 	features/gldefs/glow.cpp
@@ -1592,6 +1595,8 @@ add_executable( zdoom WIN32
 	features/dynlights/cycler.cpp
 	features/materials/spriteframe.cpp
 	features/stackportals/stackportals.cpp
+	features/portals/portals.cpp
+	features/portals/computation/portals_compute.cpp
 	features/materials/computation/texcoord_compute.cpp
 	features/materials/computation/materiallayout_compute.cpp
 	features/hwrender/rendererrate.cpp
@@ -1850,6 +1855,7 @@ add_executable( zdoom WIN32
 	features/crosshair/crosshair.cpp
 	features/corpse-slide/corpseslide.cpp
 	features/tic-pain/ticpain.cpp
+	features/slope-walk/slopewalk.cpp
 	features/monster-stairs/monsterstairs.cpp
 	features/chase-trim/chasetrim.cpp
 	features/swept-missiles/sweptmove.cpp

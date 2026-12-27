@@ -14,6 +14,7 @@
 #include "gi.h"
 #include "menu/menu.h"
 #include "features/panel-menu/computation/panelmenu_compute.h"
+#include "features/menu-style/menustyle.h"
 #include "features/updater/computation/promptpanel_compute.h"
 
 
@@ -103,17 +104,8 @@ void DFUAPanelListMenu::Drawer()
 	const zx::PanelBounds bounds = zx::ComputePanelBounds(sw, sh, panelWpx, topPx, bottomPx);
 
 	zx::PanelRect r = zx::ComputePanelRect(sw, sh, bounds.w, bounds.top, bounds.bottom, 0, 6 * cy);
-	const zx::PanelColor topCol = { 26, 28, 40, 236 };
-	const zx::PanelColor botCol = { 8, 9, 15, 248 };
-	for (int row = 0; row < r.h; ++row)
-	{
-		const int inset = zx::ComputeRoundedInset(row, r.h, r.radius);
-		const int rowW = r.w - 2 * inset;
-		if (rowW <= 0)
-			continue;
-		const zx::PanelColor c = zx::ComputePanelGradient(row, r.h, topCol, botCol);
-		screen->Dim(PalEntry(c.r, c.g, c.b), c.a / 255.f, r.x + inset, r.y + row, rowW, 1);
-	}
+	const zx::MenuPanelLook &look = zx::GetMenuPanelLook();
+	zx::DrawRoundedGradient(r.x, r.y, r.w, r.h, r.radius, look.top, look.bottom);
 
 	Super::Drawer();					// the logo and rows, on top of the panel
 }

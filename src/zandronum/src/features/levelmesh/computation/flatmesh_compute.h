@@ -196,6 +196,8 @@ void ComputeClearSkyVotes(SkyViewpointVotes &votes);
 void ComputeSkyViewpointVote(SkyViewpointVotes &votes, int list, int viewpoint, float length);
 // [Doruk-Aksoy] The skybox of the lowest tier with the most sky, the lower record on a tie; -1 for none.
 int ComputeSkyViewpointWinner(const SkyViewpointVotes &votes);
+// [Doruk-Aksoy] Up to max distinct skyboxes into out in the winner's order, the winner first; how many.
+int ComputeSkyViewpointRanking(const SkyViewpointVotes &votes, int *out, int max);
 
 // [rc4l] The words of a frame's bit set holding, for every id (the subsectors, then the sidedefs), one bit per walk slot (`walkSlots` of them, ComputeWalkSlots): whether that walk drew it.
 int ComputeStackVisWords(int ids, int walkSlots);

@@ -43,6 +43,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include "basictypes.h"
+#include "features/fixed64/computation/angle_float_compute.h"	// [Doruk-Aksoy] ComputeFloatToAngle
 
 #ifndef PI
 #define PI				3.14159265358979323846		// matches value in gcc v2 math.h
@@ -118,7 +119,7 @@ inline double bam2rad(angle_t ang)
 }
 inline angle_t rad2bam(double ang)
 {
-	return angle_t(ang * (double(1<<30) / PI)) << 1;
+	return zx::ComputeFloatToAngle(ang * (double(1<<30) / PI)) << 1;
 }
 
 #endif // __TABLES_H__

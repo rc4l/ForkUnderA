@@ -45,6 +45,7 @@
 #include "features/server-browser/computation/joinresume_compute.h"
 #include "features/server-browser/computation/stableline_compute.h"
 #include "features/server-browser/computation/downloadbar_compute.h"
+#include "features/menu-style/browserstyle.h"
 #include "features/updater/computation/promptpanel_compute.h"
 #include "i_system.h"
 #include "features/wad-download/computation/iwadsubstitute_compute.h"
@@ -622,13 +623,6 @@ bool g_joinInFlight = false;
 // [Doruk-Aksoy] Where the header bar ends, so the download bar sits under it, installed by the header so this feature never includes it.
 int ( *g_NoticeTop )( void ) = NULL;
 
-// [Doruk-Aksoy] The bar's colours: the header's dark strip, a green fill while downloading, gold once ready.
-const PanelColor kStripTop = { 26, 27, 38, 255 };
-const PanelColor kStripBottom = { 12, 12, 19, 255 };
-const PanelColor kFillTop = { 70, 200, 120, 255 };
-const PanelColor kFillBottom = { 25, 105, 65, 255 };
-const PanelColor kReadyTop = { 230, 180, 60, 255 };
-const PanelColor kReadyBottom = { 140, 95, 20, 255 };
 FString g_joiningName;
 bool g_joinFailed = false;
 FString g_joinFailReason;
@@ -843,7 +837,7 @@ static NoticeStrip PlaceStrip( bool atBottom )
 	const int virtW = 640;
 	const int virtH = 400;
 	int bandY = 9;
-	int bandH = SmallFont->GetHeight( ) + 6;
+	int bandH = SkinFont( )->GetHeight( ) + 6;
 	int ignoreX = 0;
 	int ignoreW = virtW;
 	screen->VirtualToRealCoordsInt( ignoreX, bandY, ignoreW, bandH, virtW, virtH, false, true );
@@ -853,37 +847,44 @@ static NoticeStrip PlaceStrip( bool atBottom )
 	return ComputeNoticeStrip(( g_NoticeTop != NULL ) ? g_NoticeTop( ) : 0, bandY, bandH );
 }
 
+// [Doruk-Aksoy] The strip's band or its fill, as the style's picture or its gradient.
+static void DrawStripPart( SkinPart part, int x, const NoticeStrip &strip, int w, float alpha )
+{
+	if ( DrawSkinPartPicture( part, x, strip.top, w, strip.height, alpha ))
+		return;
+
+	const SkinPartLook &look = GetSkinPart( part );
+	for ( int row = 0; row < strip.height; ++row )
+	{
+		const PanelColor c = ComputePanelGradient( row, strip.height, look.top, look.bottom );
+		screen->Dim( PalEntry( c.r, c.g, c.b ), ( c.a / 255.f ) * alpha, x, strip.top + row, w, 1 );
+	}
+}
+
 // [rc4l] One strip: a dark band, a fill to `fraction` with its sheen, a hairline and centred text.
-static void DrawStrip( const NoticeStrip &strip, const char *text, float fraction, const PanelColor &fillTop,
-	const PanelColor &fillBottom, float alpha, EColorRange colour )
+static void DrawStrip( const NoticeStrip &strip, const char *text, float fraction, SkinPart fillPart, float alpha, EColorRange colour )
 {
 	if ( strip.height <= 0 )
 		return;
 
 	const int w = SCREENWIDTH;
-	for ( int row = 0; row < strip.height; ++row )
-	{
-		const PanelColor c = ComputePanelGradient( row, strip.height, kStripTop, kStripBottom );
-		screen->Dim( PalEntry( c.r, c.g, c.b ), 1.f, 0, strip.top + row, w, 1 );
-	}
+	DrawStripPart( SkinPart::StripBack, 0, strip, w, 1.f );
 
 	const DownloadBarFill fill = ComputeDownloadBarFill( w, fraction, I_MSTime( ));
-	for ( int row = 0; ( row < strip.height ) && ( fill.fillW > 0 ); ++row )
-	{
-		const PanelColor c = ComputePanelGradient( row, strip.height, fillTop, fillBottom );
-		screen->Dim( PalEntry( c.r, c.g, c.b ), ( c.a / 255.f ) * alpha, fill.fillX, strip.top + row, fill.fillW, 1 );
-	}
+	if ( fill.fillW > 0 )
+		DrawStripPart( fillPart, fill.fillX, strip, fill.fillW, alpha );
 	if ( fill.sheenW > 0 )
-		screen->Dim( PalEntry( 255, 255, 255 ), 0.16f, fill.sheenX, strip.top, fill.sheenW, strip.height );
+		DrawSkinTint( SkinTint::StripSheen, fill.sheenX, strip.top, fill.sheenW, strip.height );
 	if (( fill.fillW > 0 ) && ( fill.fillX + fill.fillW < w ))
-		screen->Dim( PalEntry( 190, 255, 215 ), 0.9f, fill.fillX + fill.fillW - 2, strip.top, 2, strip.height );
+		DrawSkinTint( SkinTint::StripHead, fill.fillX + fill.fillW - 2, strip.top, 2, strip.height );
 
 	// [rc4l] A bright hairline along the edge facing the screen, as the header bar has.
-	screen->Dim( PalEntry( 120, 140, 200 ), 0.75f, 0, strip.hairline, w, 1 );
+	DrawSkinTint( SkinTint::StripEdge, 0, strip.hairline, w, 1 );
 
-	const int textW = SmallFont->StringWidth( text ) * CleanXfac_1;
-	const int textH = SmallFont->GetHeight( ) * CleanYfac_1;
-	screen->DrawText( SmallFont, colour, ( w - textW ) / 2, strip.top + ( strip.height - textH ) / 2, text,
+	FFont *font = SkinFont( );
+	const int textW = font->StringWidth( text ) * CleanXfac_1;
+	const int textH = font->GetHeight( ) * CleanYfac_1;
+	screen->DrawText( font, colour, ( w - textW ) / 2, strip.top + ( strip.height - textH ) / 2, text,
 		DTA_CleanNoMove_1, true, TAG_DONE );
 }
 
@@ -950,17 +951,17 @@ void DrawJoinReadyNotice( bool afterMenus )
 		: ( waddownload::Progress( file, received, total ) ? ComputeDownloadFraction( received, total ) : 0.f );
 
 	// [rc4l] The text is drawn OPAQUE, and the pulse lives in the band behind it and in the colour.
-	EColorRange colour = CR_WHITE;
+	EColorRange colour = SkinTextColor( SkinInk::Bright );
 	if ( bReady )
-		colour = (( gametic % 46 ) < 23 ) ? CR_GOLD : CR_WHITE;
+		colour = SkinTextColor( (( gametic % 46 ) < 23 ) ? SkinInk::Heading : SkinInk::Bright );
 
-	DrawStrip( PlaceStrip( false ), text, fraction, bReady ? kReadyTop : kFillTop, bReady ? kReadyBottom : kFillBottom,
+	DrawStrip( PlaceStrip( false ), text, fraction, bReady ? SkinPart::StripReady : SkinPart::StripFill,
 		alpha, colour );
 }
 
 void DrawStatusStrip( const char *text, float fraction, bool atBottom )
 {
-	DrawStrip( PlaceStrip( atBottom ), text, fraction, kFillTop, kFillBottom, 1.f, CR_WHITE );
+	DrawStrip( PlaceStrip( atBottom ), text, fraction, SkinPart::StripFill, 1.f, SkinTextColor( SkinInk::Bright ) );
 }
 
 } // namespace zx

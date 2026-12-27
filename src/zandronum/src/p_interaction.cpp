@@ -122,6 +122,9 @@ EXTERN_CVAR (Bool, show_obituaries)
 // the player's max health instead of a hard-coded health of 100.
 CVAR( Bool, blood_fade_usemaxhealth, false, CVAR_ARCHIVE )
 
+// [Doruk-Aksoy] Doom's rule that a weak killing shot from far below throws every other victim toward it, four times as hard; off by default, and only the server reads it.
+CVAR( Bool, sv_fua_forwardfall, false, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING )
+
 // [rc4l] Ported from zandronum@98b9d467a0fa13b34487772e5024e31f58751d54: the Terminator's frag award as a server setting.
 // [TRSR] Adjusts the number of frags gained when fragging the Terminator.
 CUSTOM_CVAR(Int, sv_terminatorfragaward, 10, CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING)
@@ -1626,9 +1629,12 @@ thrust:
 			if ((damage < 40) && (damage > target->health)
 				 && (zx::reversegravity::FeetOver (target, origin) > 64*FRACUNIT)	// [MGOOOOOO] as its own ground has it
 				 && (pr_damagemobj()&1)
+				 && sv_fua_forwardfall	// [Doruk-Aksoy] asked after the random draw, so either setting draws alike
 				 // [RH] But only if not too fast and not flying
 				 && thrust < 10*FRACUNIT
 				 && !(target->flags & MF_NOGRAVITY)
+				 // [Doruk-Aksoy] Ported from uzdoom@460c400315778d3c5a614216c2b498f1afcaad4c: a victim with the flag never falls forward either.
+				 && !(target->flags5 & MF5_NOFORWARDFALL)
 				 && (inflictor == NULL || !(inflictor->flags5 & MF5_NOFORWARDFALL))
 				 )
 			{

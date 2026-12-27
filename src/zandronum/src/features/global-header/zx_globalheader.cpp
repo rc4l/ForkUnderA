@@ -28,6 +28,7 @@
 // The focus orb and the curve it travels along, both shared with the server browser so the marker
 // the player is following does not change shape halfway up the screen.
 #include "features/menu-focus/zx_focusglow.h"
+#include "features/menu-style/menustyle.h"
 #include "features/server-browser/computation/glowtravel_compute.h"
 
 #include "i_system.h"   // I_MSTime: the orb is timed in real milliseconds, not tics
@@ -81,34 +82,9 @@ FFont *TipFont( )
 	return ( g_TipFont != NULL ) ? g_TipFont : SmallFont;
 }
 
-EColorRange FindColor( const std::string &name )
-{
-	return V_FindFontColor( FName( name.c_str( )));
-}
-
 PalEntry ToPal( const PanelColor &c )
 {
 	return PalEntry( static_cast<BYTE>( c.r ), static_cast<BYTE>( c.g ), static_cast<BYTE>( c.b ));
-}
-
-// [Doruk-Aksoy] A picture the style names, or NULL for none or one that is not loaded.
-FTexture *Picture( const std::string &name )
-{
-	if ( name.empty( ))
-		return NULL;
-
-	const FTextureID id = TexMan.CheckForTexture( name.c_str( ), FTexture::TEX_MiscPatch );
-	return id.isValid( ) ? TexMan[id] : NULL;
-}
-
-// [Doruk-Aksoy] A picture stretched over a rect of screen pixels, its own offsets ignored.
-void DrawPicture( FTexture *tex, int x, int y, int w, int h, int alpha = int( FRACUNIT ))
-{
-	if (( tex == NULL ) || ( w <= 0 ) || ( h <= 0 ))
-		return;
-
-	screen->DrawTexture( tex, x, y, DTA_DestWidth, w, DTA_DestHeight, h, DTA_LeftOffset, 0, DTA_TopOffset, 0,
-		DTA_Alpha, alpha, TAG_DONE );
 }
 
 bool IsDisconnectTab( int tab )
@@ -132,7 +108,7 @@ int TallestLabel( )
 	{
 		for ( int d = 0; d < 2; ++d )
 		{
-			FTexture *tex = Picture( ComputeHeaderTabSizingPicture( g_Style, i, d != 0 ));
+			FTexture *tex = FindStylePicture( ComputeHeaderTabSizingPicture( g_Style, i, d != 0 ));
 			if (( tex != NULL ) && ( tex->GetScaledHeight( ) > tallest ))
 				tallest = tex->GetScaledHeight( );
 		}
@@ -287,7 +263,7 @@ void MeasureLabels( int *out )
 {
 	for ( int i = 0; i < TabCount( ); ++i )
 	{
-		FTexture *tex = Picture( ComputeHeaderTabSizingPicture( g_Style, i, IsDisconnectTab( i )));
+		FTexture *tex = FindStylePicture( ComputeHeaderTabSizingPicture( g_Style, i, IsDisconnectTab( i )));
 		out[i] = ( tex != NULL ) ? tex->GetScaledWidth( ) : BarFont( )->StringWidth( TabLabel( i ));
 	}
 }
@@ -369,40 +345,31 @@ void DrawPill( int tab, const HeaderRect &r, const char *label, bool bLit, bool 
 
 	// [Doruk-Aksoy] A pill with pictures draws them in three slices; one without draws the gradient.
 	const HeaderPillLook *art = ComputeHeaderPillPictures( g_Style, bLit, bRaised );
-	FTexture *middle = ( art != NULL ) ? Picture( art->middle ) : NULL;
+	FTexture *middle = ( art != NULL ) ? FindStylePicture( art->middle ) : NULL;
 	if ( middle != NULL )
 	{
-		FTexture *capL = Picture( art->left );
-		FTexture *capR = Picture( art->right );
+		FTexture *capL = FindStylePicture( art->left );
+		FTexture *capR = FindStylePicture( art->right );
 		const HeaderSlices s = ComputeHeaderPillSlices( HeaderRect( left, top, w, h ),
 			capL ? capL->GetScaledWidth( ) : 0, capL ? capL->GetScaledHeight( ) : 0,
 			capR ? capR->GetScaledWidth( ) : 0, capR ? capR->GetScaledHeight( ) : 0 );
 
-		DrawPicture( capL, s.left.x, s.left.y, s.left.w, s.left.h );
-		DrawPicture( middle, s.middle.x, s.middle.y, s.middle.w, s.middle.h );
-		DrawPicture( capR, s.right.x, s.right.y, s.right.w, s.right.h );
+		DrawStylePicture( capL, s.left.x, s.left.y, s.left.w, s.left.h );
+		DrawStylePicture( middle, s.middle.x, s.middle.y, s.middle.w, s.middle.h );
+		DrawStylePicture( capR, s.right.x, s.right.y, s.right.w, s.right.h );
 	}
 	else
 	{
 		PanelColor topCol, botCol;
 		ComputeHeaderPillColors( g_Style, bLit, bRaised, tint, topCol, botCol );
 
-		for ( int row = 0; row < h; ++row )
-		{
-			const int inset = ComputeRoundedInset( row, h, radius );
-			const int rowW = w - 2 * inset;
-			if ( rowW <= 0 )
-				continue;
-
-			const PanelColor c = ComputePanelGradient( row, h, topCol, botCol );
-			screen->Dim( PalEntry( c.r, c.g, c.b ), c.a / 255.f, left + inset, top + row, rowW, 1 );
-		}
+		DrawRoundedGradient( left, top, w, h, radius, topCol, botCol );
 	}
 
 	// [Doruk-Aksoy] A tab picture replaces the label, centred in the box its base picture sized, half faded while the tab cannot be used.
 	const bool bDisconnect = IsDisconnectTab( tab );
-	FTexture *pic = Picture( ComputeHeaderTabPicture( g_Style, tab, bDisconnect, bLit, bRaised ));
-	FTexture *sizing = Picture( ComputeHeaderTabSizingPicture( g_Style, tab, bDisconnect ));
+	FTexture *pic = FindStylePicture( ComputeHeaderTabPicture( g_Style, tab, bDisconnect, bLit, bRaised ));
+	FTexture *sizing = FindStylePicture( ComputeHeaderTabSizingPicture( g_Style, tab, bDisconnect ));
 	if (( pic != NULL ) && ( sizing != NULL ))
 	{
 		const int pw = sizing->GetScaledWidth( );
@@ -411,7 +378,7 @@ void DrawPill( int tab, const HeaderRect &r, const char *label, bool bLit, bool 
 		const int py = r.y + ( r.h - ph ) / 2;
 		int sx, sy, sw, sh;
 		ToScreen( px, py, pw, ph, sx, sy, sw, sh );
-		DrawPicture( pic, sx, sy, sw, sh, bEnabled ? int( FRACUNIT ) : int( FRACUNIT / 2 ));
+		DrawStylePicture( pic, sx, sy, sw, sh, bEnabled ? int( FRACUNIT ) : int( FRACUNIT / 2 ));
 		return;
 	}
 
@@ -420,7 +387,7 @@ void DrawPill( int tab, const HeaderRect &r, const char *label, bool bLit, bool 
 	FFont *font = BarFont( );
 	const int textX = r.x + ( r.w / 2 ) - ( font->StringWidth( label ) / 2 );
 	const int textY = r.y + ( r.h - font->GetHeight( )) / 2 + 1;
-	const EColorRange textCol = FindColor( ComputeHeaderPillTextColor( g_Style, bLit, bRaised, bEnabled ));
+	const EColorRange textCol = FindStyleColor( ComputeHeaderPillTextColor( g_Style, bLit, bRaised, bEnabled ));
 
 	screen->DrawText( font, textCol, textX, textY, label,
 		DTA_VirtualWidth, HeaderVirtW( ), DTA_VirtualHeight, HeaderVirtH( ),
@@ -469,8 +436,8 @@ void DrawTooltip( const char *text )
 	screen->Dim( edge, edgeA, left, top, 1, bottom - top );
 	screen->Dim( edge, edgeA, right - 1, top, 1, bottom - top );
 
-	const EColorRange titleCol = FindColor( g_Style.tipTitle );
-	const EColorRange textCol = FindColor( g_Style.tipText );
+	const EColorRange titleCol = FindStyleColor( g_Style.tipTitle );
+	const EColorRange textCol = FindStyleColor( g_Style.tipText );
 
 	// Same bias as the box it sits in, for the same reason as the pill labels.
 	const int textX = box.x + padX;
@@ -661,16 +628,16 @@ void GlobalHeader_Draw( )
 	const int barH = barBottom - barTop;
 
 	// [Doruk-Aksoy] The bar's picture, tiled at the bar's height or stretched across it, replaces the gradient.
-	FTexture *barPic = Picture( g_Style.barPicture );
+	FTexture *barPic = FindStylePicture( g_Style.barPicture );
 	if (( barPic != NULL ) && g_Style.barTile )
 	{
 		const int tileW = ComputeHeaderTileWidth( barPic->GetScaledWidth( ), barPic->GetScaledHeight( ), barH );
 		for ( int x = 0; x < screen->GetWidth( ); x += tileW )
-			DrawPicture( barPic, x, barTop, tileW, barH );
+			DrawStylePicture( barPic, x, barTop, tileW, barH );
 	}
 	else if ( barPic != NULL )
 	{
-		DrawPicture( barPic, 0, barTop, screen->GetWidth( ), barH );
+		DrawStylePicture( barPic, 0, barTop, screen->GetWidth( ), barH );
 	}
 	else
 	{
@@ -763,71 +730,22 @@ void GlobalHeader_ShiftMenusDown( )
 	}
 }
 
-namespace
-{
-
-// [Doruk-Aksoy] A font the style names, or NULL for SmallFont when it names none or one that is not loaded.
-FFont *LoadStyleFont( const std::string &name )
-{
-	if ( name.empty( ))
-		return NULL;
-
-	FFont *font = V_GetFont( name.c_str( ));
-	if ( font == NULL )
-		Printf( TEXTCOLOR_RED "FUAHEADR: no font named '%s'; the bar uses SmallFont.\n", name.c_str( ));
-	return font;
-}
-
-// [Doruk-Aksoy] A text colour name TEXTCOLO does not know falls back to the shipped one, out loud.
-void CheckStyleColor( std::string &name, const std::string &fallback )
-{
-	if (( FindColor( name ) != CR_UNTRANSLATED ) || ( stricmp( name.c_str( ), "Untranslated" ) == 0 ))
-		return;
-
-	Printf( TEXTCOLOR_RED "FUAHEADR: no text colour named '%s'; using '%s'.\n", name.c_str( ), fallback.c_str( ));
-	name = fallback;
-}
-
-// [Doruk-Aksoy] A picture name no texture answers to is dropped, out loud, so the bar draws what it would without it.
-void CheckStylePicture( std::string &name )
-{
-	if ( name.empty( ) || ( Picture( name ) != NULL ))
-		return;
-
-	Printf( TEXTCOLOR_RED "FUAHEADR: no picture named '%s'; it is not drawn.\n", name.c_str( ));
-	name.clear( );
-}
-
-} // namespace
-
 void GlobalHeader_LoadStyle( )
 {
 	const HeaderStyle defaults = ComputeDefaultHeaderStyle( );
 	HeaderStyle style = defaults;
 
 	// [Doruk-Aksoy] Every FUAHEADR in load order, each over the last, and a malformed one is skipped whole.
-	int lastLump = 0;
-	int lump;
-	while (( lump = Wads.FindLump( "FUAHEADR", &lastLump )) != -1 )
-	{
-		FMemLump data = Wads.ReadLump( lump );
-		const char *mem = static_cast<const char *>( data.GetMem( ));
-		const std::string text = ( mem != NULL ) ? std::string( mem, Wads.LumpLength( lump )) : std::string( );
-
-		HeaderStyleError err;
-		if ( !ComputeApplyHeaderStyle( text, style, err ))
-		{
-			Printf( TEXTCOLOR_RED "%s, line %d: %s; this FUAHEADR is ignored.\n",
-				Wads.GetLumpFullPath( lump ).GetChars( ), err.line, err.message.c_str( ));
-		}
-	}
+	LoadStyleLumps( "FUAHEADR", [&style]( const std::string &text, HeaderStyleError &err ) {
+		return ComputeApplyHeaderStyle( text, style, err );
+	});
 
 	std::string *const names[] = { &style.normal.text, &style.hot.text, &style.lit.text,
 		&style.disabledText, &style.tipTitle, &style.tipText };
 	const std::string *const fallbacks[] = { &defaults.normal.text, &defaults.hot.text, &defaults.lit.text,
 		&defaults.disabledText, &defaults.tipTitle, &defaults.tipText };
 	for ( size_t i = 0; i < ( sizeof names / sizeof names[0] ); ++i )
-		CheckStyleColor( *names[i], *fallbacks[i] );
+		CheckStyleColor( "FUAHEADR", *names[i], *fallbacks[i] );
 
 	std::string *const pictures[] = { &style.barPicture,
 		&style.normal.left, &style.normal.middle, &style.normal.right,
@@ -838,12 +756,13 @@ void GlobalHeader_LoadStyle( )
 		&style.pictures[2].base, &style.pictures[2].hot, &style.pictures[2].lit,
 		&style.disconnectPicture };
 	for ( size_t i = 0; i < ( sizeof pictures / sizeof pictures[0] ); ++i )
-		CheckStylePicture( *pictures[i] );
+		CheckStylePicture( "FUAHEADR", *pictures[i] );
 
-	g_BarFont = LoadStyleFont( style.font );
-	g_TipFont = LoadStyleFont( style.tipFont );
+	g_BarFont = LoadStyleFont( "FUAHEADR", style.font, "SmallFont" );
+	g_TipFont = LoadStyleFont( "FUAHEADR", style.tipFont, "SmallFont" );
 	g_Style = style;
 	g_StyledMetrics = ComputeStyledHeaderMetrics( g_Style, TallestLabel( ));
+	SetMenuPanelLook( ComputeHeaderPanelLook( g_Style, ComputeDefaultMenuPanelLook( )));
 }
 
 void GlobalHeader_AddMenuItems( )

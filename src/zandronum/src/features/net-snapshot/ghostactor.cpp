@@ -53,7 +53,8 @@
 #include "s_sound.h"	// the respawn sound a mirrored item makes at its ghost
 #include "a_pickups.h"	// AInventory::DoRespawn, for the same
 #include "r_renderer.h"	// [Kaori-Chani] StateChanged, for a hidden copy's lights
-#include "g_level.h"	// [Kaori-Chani] level.DefaultSkybox, which a mirror never takes itself
+#include "g_level.h"	// [Kaori-Chani] level.DefaultSkybox, which a mirror never takes itself ([Doruk-Aksoy] now features/portals' slot 0)
+#include "features/portals/portals.h"	// [Doruk-Aksoy] the default skybox and sector skyboxes
 #include "g_shared/a_sharedglobal.h"	// [Kaori-Chani] ASkyViewpoint, the default's class
 #include "g_shared/a_artifacts.h"	// [Kaori-Chani] APowerSpeed, whose trail a mirror leaves
 #include "features/actormaterials/actormaterials.h"	// a mirror's material
@@ -2880,7 +2881,7 @@ unsigned int zx::netsnapshot::SpeedForClass(unsigned int classId)
 static void ghost_TakeSkybox(AActor* pActor)
 {
 	if ((pActor != NULL) && pActor->IsKindOf(RUNTIME_CLASS(ASkyViewpoint)))
-		level.DefaultSkybox = static_cast<ASkyViewpoint*>(pActor);
+		P_SetDefaultSkybox(static_cast<ASkyViewpoint*>(pActor));	// [Doruk-Aksoy] features/portals: slot 0
 }
 
 // [Kaori-Chani] Points one sector plane at `pActor` if it is a sky viewpoint.
@@ -2923,9 +2924,9 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 
 	// [Kaori-Chani] Its BeginPlay runs at tid 0 and net id 0, where a sky viewpoint takes an empty
 	// default skybox, so the default is put back: the server's id says which one it is.
-	ASkyViewpoint* const pDefaultSkybox = level.DefaultSkybox;
+	ASkyViewpoint* const pDefaultSkybox = P_GetDefaultSkybox();
 	AActor* pActor = Spawn(pType, x, y, z, NO_REPLACE);
-	level.DefaultSkybox = pDefaultSkybox;
+	P_SetDefaultSkybox(pDefaultSkybox);
 	if (pActor == NULL)
 		return NULL;
 	// [Doruk-Aksoy] The totals come from the legacy copy or the server's totals each tic they move (features/net-replication), so the mirror's spawn takes its own count back.
@@ -3035,7 +3036,7 @@ void zx::netsnapshot::TakeDefaultSkybox(unsigned int netID)
 	g_defaultSkyboxID = netID;
 	if (netID == 0)
 	{
-		level.DefaultSkybox = NULL;
+		P_SetDefaultSkybox(NULL);
 		return;
 	}
 	// [Kaori-Chani] Its legacy copy where there is one, as stock found it, else a mirror already
@@ -3050,10 +3051,11 @@ void zx::netsnapshot::TakeSectorSkybox(sector_t* pSector, unsigned int ceiling, 
 		return;
 	const int index = (int)(pSector - sectors);
 	// [Kaori-Chani] The bits a SkyPicker with no viewpoint sets, so the sector ignores the default.
+	// [Doruk-Aksoy] features/portals: the plain sky's slot now.
 	if (noCeiling)
-		pSector->MoreFlags |= SECF_NOCEILINGSKYBOX;
+		pSector->SetSkyBox(sector_t::ceiling, NULL);
 	if (noFloor)
-		pSector->MoreFlags |= SECF_NOFLOORSKYBOX;
+		pSector->SetSkyBox(sector_t::floor, NULL);
 	pSector->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 	ComputeKeepSkyboxPlane(g_skyboxPlanes, index, true, (unsigned short)ceiling);
 	ComputeKeepSkyboxPlane(g_skyboxPlanes, index, false, (unsigned short)floor);
