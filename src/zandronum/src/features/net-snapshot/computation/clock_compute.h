@@ -174,6 +174,10 @@ void ComputeHeardTake(SnapHeard& heard, const SnapDatagramMark& mark, int tic);
 // counting as told, so only one in doubt isn't.
 bool ComputeHeardWhole(const SnapHeard& heard, int tic);
 
+// [Kaori-Chani] The newest tic a loss on which is settled, so nothing sent again tells of it now:
+// `hold` tics are told since the first one after it that came whole, however long the cut.
+int ComputeHeardSettled(const SnapHeard& heard, int newestTic, int hold);
+
 // [Kaori-Chani] The newest tic whose frame's last datagram came, or one after it, so nothing more
 // of it is on its way in order.
 int ComputeHeardEnd(const SnapHeard& heard);

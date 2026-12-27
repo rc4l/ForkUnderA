@@ -94,6 +94,8 @@ enum
 
 	// [Kaori-Chani] A kept last record's first capture, which only fua_snap_debug_deathloss reads.
 	SNAPPRI_FIRSTEND = 1 << 4,
+	// [Kaori-Chani] A capture of one that goes to a client again (ComputeEndCopies).
+	SNAPPRI_ENDCOPY = 1 << 5,
 };
 
 // What a record's classification reads: the record, its hints and mask, the

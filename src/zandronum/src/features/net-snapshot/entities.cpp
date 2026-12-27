@@ -35,6 +35,7 @@
 #include "features/net-snapshot/computation/lead_compute.h"	// [Kaori-Chani] and a tic on
 #include "features/net-snapshot/computation/teleport_compute.h"	// [Kaori-Chani] a place landed at
 #include "features/net-snapshot/computation/missilerun_compute.h"	// [Kaori-Chani] flights
+#include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] an actor's end
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -1251,6 +1252,11 @@ bool zx::netsnapshot::HeardGameTic(int tic)
 	return ComputeHeardWhole(g_heard, tic);
 }
 
+int zx::netsnapshot::SettledGameTic(int hold)
+{
+	return ComputeHeardSettled(g_heard, g_newestGameTic, hold);
+}
+
 int zx::netsnapshot::EndedGameTic()
 {
 	return ComputeHeardEnd(g_heard);
@@ -1654,6 +1660,14 @@ static void clent_TakeFlight(SnapGhost& g, const SnapEntityState& st, const Snap
 	g.flight.told[2] = DequantPos(st.qz);
 	for (int a = 0; a < 3; ++a)
 		g.flight.muzzle[a] = g.flight.told[a] + fixed_t::FromRaw(ComputeFlightRaw(frac.from[a]));
+}
+
+// [Kaori-Chani] Dates an end's place by when its actor came to stand there (ComputeEndTic).
+static void clent_DateEnd(SnapGhostSample& h, int heldTic)
+{
+	h.posTic = ComputeEndTic(h.gameTic, h.appearTic, heldTic);
+	const unsigned int backMS = (unsigned int)(h.gameTic - h.posTic) * 1000 / TICRATE;
+	h.posMS -= (backMS < h.posMS) ? backMS : h.posMS;
 }
 
 // [Kaori-Chani] A ghost's target, a monster's from its record or else the shooter from its enter's
@@ -2891,6 +2905,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.hist[0].recordQState = st.qstate;
 			g.hist[0].headQState = (st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN;
 			g.hist[0].headTic = gameTic - HeadAgeTics(st.headAge, g_streamVersion);
+			if (RecordEnds(id <= MAXPLAYERS, st.misc))
+				clent_DateEnd(g.hist[0], g.hist[0].appearTic);
 			// A fresh entity: nothing to difference against yet, and the
 			// previous occupant of this slot is not it.
 			g.accelZ = 0.0;
@@ -3051,6 +3067,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				: g.hist[prevHead].headQState;
 			g.hist[g.head].headTic = (mask & SNAPGRP_APPEAR)
 				? gameTic - HeadAgeTics(st.headAge, g_streamVersion) : g.hist[prevHead].headTic;
+			if ((mask & SNAPGRP_POS) && RecordEnds(id <= MAXPLAYERS, st.misc))
+				clent_DateEnd(g.hist[g.head], g.hist[prevHead].posTic);
 
 			// A group not carried keeps the previous sample's, event overlay
 			// and all.

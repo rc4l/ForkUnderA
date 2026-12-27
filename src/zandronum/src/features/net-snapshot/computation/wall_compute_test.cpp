@@ -758,17 +758,17 @@ TEST(SnapshotWall, AMissileIsBurrowingByItsRunOrAMirrorsWireBit)
 TEST(SnapshotWall, AFrameWalksTheActorsUntilItsStopIsOnATicLost)
 {
 	SnapThingWalk w = { 100, 104, 102, 500, false };
-	EXPECT_TRUE(ComputeThingWalks(w, true, 500, 102, false, 8)) << "a record";
-	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 102, false, 8)) << "a tic";
-	EXPECT_FALSE(ComputeThingWalks(w, false, 500, 103, false, 8)) << "nothing it would stop at";
+	EXPECT_TRUE(ComputeThingWalks(w, true, 500, 102, false, 93)) << "a record";
+	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 102, false, 93)) << "a tic";
+	EXPECT_FALSE(ComputeThingWalks(w, false, 500, 103, false, 94)) << "nothing it would stop at";
 	w.bHit = true;
-	EXPECT_FALSE(ComputeThingWalks(w, false, 500, 102, false, 8));
-	EXPECT_TRUE(ComputeThingWalks(w, false, 500, 103, false, 8)) << "its place then may be told";
+	EXPECT_FALSE(ComputeThingWalks(w, false, 500, 102, false, 93));
+	EXPECT_TRUE(ComputeThingWalks(w, false, 500, 103, false, 94)) << "its place then may be told";
 	w.newestTic = 104;
-	EXPECT_FALSE(ComputeThingWalks(w, false, 501, 111, false, 8)) << "it may have stopped there";
-	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 105, true, 8)) << "it came late, with no hit";
-	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 112, false, 8)) << "and no record says so by now";
-	EXPECT_TRUE(ComputeThingWalks(w, true, 501, 105, false, 8));
+	EXPECT_FALSE(ComputeThingWalks(w, false, 501, 111, false, 103)) << "it may have stopped there";
+	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 105, true, 96)) << "it came late, with no hit";
+	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 112, false, 104)) << "no record says so by now";
+	EXPECT_TRUE(ComputeThingWalks(w, true, 501, 105, false, 96));
 }
 
 // [Kaori-Chani] The reorder window, three tics and the round trip rounded up, a second's at most.
@@ -790,13 +790,13 @@ TEST(SnapshotWall, AWalkLooksAtTheStepsNotSettled)
 	SnapThingWalk w;
 	memset(&w, 0, sizeof(w));
 	int first = 0;
-	EXPECT_EQ(5, ComputeThingSteps(w, 100, 102, 8, 70.0, 20.0, first));
+	EXPECT_EQ(5, ComputeThingSteps(w, 100, 94, 70.0, 20.0, first));
 	EXPECT_EQ(1, first);
 	w.doneTic = 102;
-	ComputeThingSteps(w, 100, 102, 8, 70.0, 20.0, first);
+	ComputeThingSteps(w, 100, 94, 70.0, 20.0, first);
 	EXPECT_EQ(3, first);
-	ComputeThingSteps(w, 100, 114, 8, 70.0, 20.0, first);
-	EXPECT_EQ(114 - 8 - 100 + 1, first);
+	ComputeThingSteps(w, 100, 106, 70.0, 20.0, first);
+	EXPECT_EQ(106 - 100 + 1, first);
 }
 
 // [Kaori-Chani] A walk that stops nowhere settles the steps drawn on tics told, one that stops only

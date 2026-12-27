@@ -438,3 +438,24 @@ TEST(SnapshotHeard, KeepsSixtyFourTicsAndGaps)
 	EXPECT_EQ(kSnapHeardGaps, heard.gapCount);
 	EXPECT_EQ(51u, Doubt(heard, 101, 151).size());
 }
+
+// [Kaori-Chani] A stream whole but for a cut of 30 tics: a loss in it is settled so long after the
+// first tic past the cut, and one before it as ever.
+TEST(SnapshotClock, ALossIsSettledFromTheFirstTicHeardAfterIt)
+{
+	SnapHeard heard;
+	const SnapDatagramMark first = { 1, true, true };
+	ComputeHeardStart(heard, first, 1);
+	for (int tic = 2; tic <= 60; ++tic)
+	{
+		if ((tic >= 21) && (tic <= 50))
+			continue;
+		const SnapDatagramMark mark = { (unsigned int)tic, true, true };
+		ComputeHeardTake(heard, mark, tic);
+	}
+	EXPECT_EQ(11, ComputeHeardSettled(heard, 20, 8));
+	EXPECT_EQ(19, ComputeHeardSettled(heard, 51, 8)) << "the cut's own wait from tic 51 on";
+	EXPECT_EQ(19, ComputeHeardSettled(heard, 58, 8));
+	EXPECT_EQ(50, ComputeHeardSettled(heard, 59, 8));
+	EXPECT_EQ(51, ComputeHeardSettled(heard, 60, 8));
+}

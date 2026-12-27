@@ -28,19 +28,26 @@ its flight and no Death, as does one with no Death state.
 `snap_CaptureEnds` puts the kept ones after each sweep's actors. One goes to every client in the map
 at its first capture, however far, as an enter, a missile and a terminal record always do. For one
 that joins later (`ForgetEnds`) it is out of the world, so `BuildDelta` sends them neither it nor an
-event. It is resent as any record is, its ages told anew, till every such client has acknowledged it
-(`RecordTold`) and 4 captures more (`SNAP_END_LINGER`), or after 35 in all (`SNAP_END_HOLD`,
-`ComputeEndDrops`). Then its id leaves like any other, and stays taken until it has
-(`ReleaseNetID`). A map change or reset drops them all.
+event. It goes out on its first, fourth and seventh captures without a loss waited for, as a death
+event does (`ComputeEndCopies`), its ages told anew, and again at once as any of those is proven
+lost, whatever of it is still in flight (`endAgain` in [clienttrack.md](clienttrack.md)): copies on
+their way would otherwise hide the loss from the diff, till each of them was lost too. A
+client that has acknowledged it (`RecordTold`) is sent no more of it, and it is kept till they all
+have and 4 captures more (`SNAP_END_LINGER`), or after 105 in all (`SNAP_END_HOLD`,
+`ComputeEndDrops`), three seconds, as a link cut for one or so still has to hear of it. Then its id
+leaves like any other, and stays taken until it has (`ReleaseNetID`). A map change or reset drops
+them all.
 
 The report's `ended actors` line counts those kept, those dropped with a client untold, and the most
-at once.
+at once. The lanes that lose datagrams print it: a Death missing on a client with none dropped
+untold is one the client was told of.
 
-**Limits.** A property a script changed that hadn't reached a client yet is at its class's default
-on the mirror. An effect in the last zero-tic states of a Death that lasted, past what captures
-showed, isn't told, nor one before a jump in such a Death's first tic, as its records tell only its
-last branch. Where a mirror's own range or sight check goes another way than the server's, it draws
-the rest of that branch for itself.
+**Limits.** After a cut of over about three seconds such a Death never plays
+([design.md](design.md), Appendix B12). A property a script changed that hadn't reached a client yet
+is at its class's default on the mirror. An effect in the last zero-tic states of a Death that
+lasted, past what captures showed, isn't told, nor one before a jump in such a Death's first tic, as
+its records tell only its last branch. Where a mirror's own range or sight check goes another way
+than the server's, it draws the rest of that branch for itself.
 
 ## The way a Death went
 
@@ -75,6 +82,10 @@ the mirror's own action would make there is refused (`MirrorTakesJump`).
 
 ## On a mirror
 
+Its place is dated by when its state began, on which the actor came to stand there, and not by its
+record's own tic (`ComputeEndTic`): a second copy then moves no date on, which would keep the mirror
+in sight for it, and one that comes late has it there from its hit.
+
 A mirror takes an end apart from every other record (`ghost_RunEnd` in
 [ghostactor.md](ghostactor.md)):
 - **First its way there.** One drawn on its way from its muzzle goes on to the hit, and one it
@@ -89,11 +100,17 @@ A mirror takes an end apart from every other record (`ghost_RunEnd` in
 From its end on it is neither solid nor shootable, corpse or not: a decoration's death sets no
 corpse bit, and its mirror would otherwise stop a player there unseen while the record is held.
 
+A mirror waits at its hit for the record (`ComputeThingHold`), counted from the first tic heard
+after the lost one, so a cut's length is no part of the wait. For cuts up to 1.3 seconds at pings up
+to 250 ms every Death comes and no missile flies on; past that a cut and the wait together outlast
+the 64 tics a client keeps account of (`kSnapHeardTics`).
+
 ## Tests
 
 - `computation/ended_compute_test.cpp`: a Death run once an occupant and not in flight, and when its
-  mirror is hidden; what is kept, for how long, and a flight's spawn age; a path's turns, there and
-  back, and the paths that tell none.
+  mirror is hidden; what is kept, for how long, on which captures it goes out again, what its place
+  is dated, and a flight's spawn age; a cut link's record come in time, by the ack and heard-tic
+  units' own rules; a path's turns, there and back, and the paths that tell none.
 - `format_test.cpp`: which records are an end.
 - `tools/fuactl/scenarios/unlaggedmissile.mjs`: missiles destroyed as they hit, near and far, also
   with datagrams lost, and with only the hit's own lost from a frame cut in several.

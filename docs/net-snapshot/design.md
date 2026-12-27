@@ -1260,7 +1260,9 @@ drawn 122 of them aside two tics before. An actor out of view or past `fua_snap_
 of its moves about every two seconds only, so there the older place can be that late. So a step is
 met with an actor's place only on a tic not told yet, where it is expected, and again as that tic is
 told, so a stop it was wrong about lets go; and on one whose frame, or part of it, was lost, whose
-stop holds until the lost records would have been sent again (`ComputeThingHold`). An event's copies
+stop holds until the lost records would have been sent again (`ComputeThingHold`), counted from the
+first tic that came whole after it (`ComputeHeardSettled`), as nothing is sent again before the link
+is back. An event's copies
 come sooner, but a missile gone in its hit's own tic has none. A step settled is not looked at again
 (`ComputeThingWalked`). An actor no record tells of is met where it stands. Itself and its shooter
 are known by pointer or by id, so a hidden legacy copy counts as them. The actors are walked once a
@@ -3735,6 +3737,18 @@ what would reopen it.
 - **Measured** (`netplayerheight`, 2026-12-25): 16 to 38 of 58 steps on a slope uneven, clean or
   jittered, where legacy had none, and a hover 0.50 off.
 - **Reopens it:** the next wire bump, step 7's, which is to carry a fraction of a unit for players.
+
+### B12. An instant Death after a cut of over three seconds
+
+- **What:** a Death that is over in its actor's last tic, all zero-tic states and then `Stop`, never
+  plays on a client whose link was cut for more than about three seconds around it. Legacy plays it
+  late, once the link is back.
+- **Why it stands:** only the actor's last record tells of it, which the server keeps for 105
+  captures ([ended.md](ended.md)). Kaori accepted this as a rule: the world can change too much in
+  three seconds for the effect to still make sense.
+- **Measured:** every such Death comes for cuts up to 1.3 seconds at 100, 150 and 250 ms (a unit
+  test), and for cuts of 10 and 35 tics at 100 ms (`netlinkcut`). Longer cuts not measured.
+- **Reopens it:** players reporting missing deaths after a stall.
 
 ## Appendix C — key existing assets and their fates
 

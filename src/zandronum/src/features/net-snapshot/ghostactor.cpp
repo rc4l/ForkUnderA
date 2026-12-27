@@ -5569,8 +5569,8 @@ static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose, 
 	walk.best = -1.0;
 	walk.hitStep = 0;
 	walk.hitId = 0;
-	walk.last = ComputeThingSteps(things, walk.baseTic, newest, ghost_ThingHold(), along, speed,
-		walk.first);
+	walk.last = ComputeThingSteps(things, walk.baseTic, SettledGameTic(ghost_ThingHold()), along,
+		speed, walk.first);
 	++g_wallTraces;
 	// [Kaori-Chani] This client's own player is drawn ahead of the server, so is met by the records
 	// alone, wherever drawn.
@@ -9741,7 +9741,7 @@ void zx::netsnapshot::GhostFrame()
 			if (wt.bThingWalk == false)
 				wt.thingStop = -1.0f;
 			else if (ComputeThingWalks(wt.things, bOwn, gametic, NewestGameTic(),
-				HeardGameTic(wt.things.hitTic), ghost_ThingHold()))
+				HeardGameTic(wt.things.hitTic), SettledGameTic(ghost_ThingHold())))
 				wt.thingStop = ghost_ThingScan(pActor, pose, along, wt.things);
 			segs.Mark(kSegWallThings);
 			wt.stop = ComputeNearerStop(ComputeNearerStop(wt.lineStop, wt.thingStop), wt.planeStop);

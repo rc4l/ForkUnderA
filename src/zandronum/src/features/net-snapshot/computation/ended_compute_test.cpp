@@ -3,7 +3,15 @@
 
 #include <gtest/gtest.h>
 
+#include <map>
+#include <set>
+#include <utility>
+
 #include "ended_compute.h"
+#include "ack_compute.h"
+#include "clock_compute.h"
+#include "wall_compute.h"
+#include "doomdef.h"	// [Kaori-Chani] TICRATE
 
 using namespace zx::netsnapshot;
 
@@ -40,6 +48,21 @@ TEST(SnapshotEnded, AKeptRecordGoesOnceToldOrTooOld)
 	EXPECT_TRUE(ComputeEndDrops(9, SNAP_END_LINGER + 1));
 	EXPECT_FALSE(ComputeEndDrops(SNAP_END_HOLD - 1, 0));
 	EXPECT_TRUE(ComputeEndDrops(SNAP_END_HOLD, 0)) << "a client that never acks it";
+}
+
+TEST(SnapshotEnded, AKeptRecordGoesOutAgainOnItsFourthAndSeventhCaptures)
+{
+	for (unsigned int k = 1; k <= SNAP_END_HOLD; ++k)
+		EXPECT_EQ((k == 4) || (k == 7), ComputeEndCopies(k)) << k;
+}
+
+TEST(SnapshotEnded, AnEndsPlaceIsDatedWhereItsStateBegan)
+{
+	EXPECT_EQ(100, ComputeEndTic(100, 100, 88)) << "the first copy";
+	EXPECT_EQ(100, ComputeEndTic(106, 100, 88)) << "one three frames of loss later";
+	EXPECT_EQ(100, ComputeEndTic(106, 100, 100)) << "a second one, which moves nothing";
+	EXPECT_EQ(103, ComputeEndTic(106, 100, 103)) << "a place told since";
+	EXPECT_EQ(106, ComputeEndTic(106, 107, 88));
 }
 
 TEST(SnapshotEnded, AFlightsSpawnAgeStaysOneAClientDraws)
@@ -151,4 +174,75 @@ TEST(SnapshotEnded, ATurnIsTheStateItWentTo)
 	EXPECT_EQ(2u, ComputeTurnTo(&far, &next, named, 3));
 	EXPECT_EQ(4u, ComputeTurnTo(&other, &next, named, 3));
 	EXPECT_EQ(1u, ComputeTurnTo(&near, &next, named, 0));
+}
+
+namespace {
+// [Kaori-Chani] A missile that ends on tic 100 of a stream cut for `cut` tics: the tic told as its
+// record comes, 0 for never, and whether its mirror had flown on by then.
+int CutRun(int cut, int from, int pingMS, bool& bFliesOn)
+{
+	const int hit = 100, oneWay = (pingMS * TICRATE + 1999) / 2000;
+	const int hold = ComputeThingHold((unsigned int)pingMS);
+	SnapHeard heard;
+	const SnapDatagramMark start = { 1, true, true };
+	ComputeHeardStart(heard, start, 1);
+	unsigned int clientSeq = 1, history = 0, ackedSeq = 1, pendingFrom = 2;
+	std::map<int, std::pair<unsigned int, unsigned int> > acks;
+	std::set<int> told;
+	bool bAgain = false;
+	bFliesOn = false;
+	for (int tic = 2; tic < hit + SNAP_END_HOLD + 40; ++tic)
+	{
+		if (acks.count(tic) && (ComputeLinkCut(tic, from, cut, 0) == false))
+		{
+			const unsigned int seq = acks[tic].first;
+			const SnapAckRead rd = ComputeAckRead(true, ackedSeq, seq, (unsigned int)tic);
+			for (; pendingFrom <= seq; ++pendingFrom)
+			{
+				const int verdict = ComputeAckVerdict(seq, acks[tic].second, rd.bCanReadBits,
+					pendingFrom);
+				if (verdict == SNAP_ACK_WAIT)
+					break;
+				if ((verdict != SNAP_ACK_DELIVERED) && told.count((int)pendingFrom))
+					bAgain = true;
+			}
+			ackedSeq = seq;
+		}
+		const unsigned int captures = (tic < hit) ? 0u : (unsigned int)(tic - hit + 1);
+		if ((captures > 0) && (captures <= SNAP_END_HOLD)
+			&& (bAgain || (captures == 1) || ComputeEndCopies(captures)))
+		{
+			told.insert(tic);
+			bAgain = false;
+		}
+		const int came = tic - oneWay;
+		if ((came < 2) || ComputeLinkCut(came, from, cut, 0))
+			continue;
+		const SnapDatagramMark mark = { (unsigned int)came, true, true };
+		ComputeHeardTake(heard, mark, came);
+		ComputeAckFold((unsigned int)came, clientSeq, history);
+		acks[tic + oneWay] = std::make_pair(clientSeq, history);
+		if (told.count(came))
+			return came;
+		bFliesOn = bFliesOn || (hit <= ComputeHeardSettled(heard, came, hold));
+	}
+	return 0;
+}
+}
+
+// [Kaori-Chani] Cuts up to 1.3 seconds, at every tic of them a missile may hit on, at three pings:
+// its record always comes, and before its mirror gives up waiting at the hit.
+TEST(SnapshotEnded, ACutLinkLosesNoDeathAndLetsNoMissileFlyOn)
+{
+	const int pings[] = { 100, 150, 250 };
+	for (int p = 0; p < 3; ++p)
+		for (int cut = 1; cut <= 45; ++cut)
+			for (int before = 0; before < cut; ++before)
+			{
+				bool bFliesOn = false;
+				ASSERT_NE(0, CutRun(cut, 100 - before, pings[p], bFliesOn))
+					<< pings[p] << " ms, " << cut << " tics, the hit " << before << " in";
+				ASSERT_FALSE(bFliesOn)
+					<< pings[p] << " ms, " << cut << " tics, the hit " << before << " in";
+			}
 }

@@ -25,13 +25,22 @@ bool ComputeEndHides(bool bArrives, unsigned int posAheadMS);
 bool ComputeEndKept(bool bCarried, bool bFlown, bool bDiedNow, bool bRuns);
 
 // [Kaori-Chani] The captures a kept record goes on in once every client has it, for the flight to
-// be drawn to its hit before the leave, and the most it is held for one that hasn't.
+// be drawn to its hit before the leave, and the most it is held for one that hasn't, through a cut
+// of over a second.
 #define SNAP_END_LINGER	4
-#define SNAP_END_HOLD	35
+#define SNAP_END_HOLD	105
 
 // [Kaori-Chani] Whether a kept record is done with, made of `captures` with `told` of them since
 // every client it is for had it.
 bool ComputeEndDrops(unsigned int captures, unsigned int told);
+
+// [Kaori-Chani] Whether a kept record's capture, `captures` with it, goes out again to a client not
+// known to have it: a death event's copies on (ComputeEventDelivery), with no loss waited for.
+bool ComputeEndCopies(unsigned int captures);
+
+// [Kaori-Chani] The tic an end's place is dated: that its state began, on which the actor came to
+// stand there, however late the record, but not before `heldTic`, the place's a client has.
+int ComputeEndTic(int gameTic, int beganTic, int heldTic);
 
 // [Kaori-Chani] The spawn age a kept record tells at `now`: as any record's, but held to `most`
 // for one that tells a flight, which a client would otherwise not draw.

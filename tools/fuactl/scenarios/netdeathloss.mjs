@@ -296,7 +296,7 @@ export const endsText = ({ ends, untold }) => (ends === null) ? "no last records
   : `${ends} last records kept, ${untold} of them dropped with a client untold`;
 
 // [Kaori-Chani] The most tics a server keeps a last record (SNAP_END_HOLD), and a few.
-const END_TICS = 40;
+const END_TICS = 110;
 // [Kaori-Chani] A loss lane's report, the server done with its last records: how many it gave up on
 // tells a Death that never came to a client from one that a client left unrun.
 export async function endsReport(set) {

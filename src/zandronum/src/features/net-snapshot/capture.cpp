@@ -6093,7 +6093,8 @@ static void snap_CaptureEnds()
 			g_teleported[id] = 0;
 		g_capture.Push(r.state);
 		g_capturePriority.Push(SNAPPRI_MISSILE | SNAPPRI_TERMINAL
-			| (bFirst ? SNAPPRI_FIRSTEND : 0));
+			| (bFirst ? SNAPPRI_FIRSTEND : 0)
+			| (ComputeEndCopies(r.captures) ? SNAPPRI_ENDCOPY : 0));
 		++k;
 	}
 }

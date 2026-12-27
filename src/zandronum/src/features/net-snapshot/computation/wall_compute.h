@@ -202,21 +202,22 @@ const int kSnapAllyNone = -3;
 // by the wire's burrow bit.
 bool ComputeMayBurrow(bool bMissile, bool bMirror, bool bWireBurrowing, bool bRunning);
 
-// [Kaori-Chani] The tics a stop on a tic whose frame was lost holds, by which its hit's record has
-// been sent again, or it was none: for a ping in milliseconds.
+// [Kaori-Chani] The tics a stop on a tic whose frame was lost holds past the first one heard after
+// it, by which its hit's record has been sent again, or it was none: for a ping in milliseconds.
 int ComputeThingHold(unsigned int pingMS);
 
 // [Kaori-Chani] Whether a frame walks a projectile mirror's actors: on a new record or tic, and as
-// more tics are told, but not for `hold` tics at a stop on one whose frame was lost (not `bHeard`).
+// more tics are told, but not at a stop on one whose frame was lost (not `bHeard`) and that is past
+// `settledTic`, the newest a loss on which is settled (ComputeHeardSettled).
 bool ComputeThingWalks(const SnapThingWalk& w, bool bRecord, int gameTic, int newestTic,
-	bool bHeard, int hold);
+	bool bHeard, int settledTic);
 
 // [Kaori-Chani] The tic step a place `along` a path is in, 0 at its origin.
 int ComputeStepOf(double along, double speed);
 
 // [Kaori-Chani] The tic steps such a walk looks at, from `first` on to the one returned: past those
 // settled, and a step past `along`, which a frame beside the next tic may draw.
-int ComputeThingSteps(const SnapThingWalk& w, int baseTic, int newestTic, int hold, double along,
+int ComputeThingSteps(const SnapThingWalk& w, int baseTic, int settledTic, double along,
 	double speed, int& first);
 
 // [Kaori-Chani] What a walk found, the step it stops in or 0, on a path counted from `baseTic`: the

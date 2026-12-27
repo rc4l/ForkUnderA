@@ -90,7 +90,8 @@ The event applier handles the five types:
 - **Psprite**: to the psprite sink, for a present ghost, with the record's age: how far the newest
   frame is past the one being applied, as the record is its frame's own capture. `HeardGameTic` is
   whether all of a tic's frame came, so a tic with no record can be told from one lost, and
-  `EndedGameTic` the newest tic with no more of its frame on the way.
+  `EndedGameTic` the newest tic with no more of its frame on the way. `SettledGameTic` is the
+  newest a loss on which is settled, nothing sent again to come of it (`ComputeHeardSettled`).
 - **Properties**: to the property sink, for a present ghost; a body that does not hold what its
   flags claimed is refused and counted (`PropsEventStats`). The payload is whole rather than a diff,
   so a client that missed one never holds half a set ([format.md](format.md)).
@@ -407,7 +408,8 @@ The clock model (`computation/clock_compute.h`):
   `ComputeClockTicAt`, `ComputeClockFitTicAt`: readings of the model.
 - `ComputeClockDate`, `ComputeAgeSource`: a tic's date on the fit, and what dates a sample's ages
   (`SNAP_AGE_UNTRUSTED`, `SNAP_AGE_JITTERY`, `SNAP_AGE_MODEL`).
-- `ComputeHeardStart`, `ComputeHeardTake`, `ComputeHeardWhole`, `ComputeHeardEnd` (`SnapHeard`,
+- `ComputeHeardStart`, `ComputeHeardTake`, `ComputeHeardWhole`, `ComputeHeardSettled`,
+  `ComputeHeardEnd` (`SnapHeard`,
   `SnapDatagramMark`): which of the last 64 tics came whole. A datagram number skipped leaves the
   tics it may be of in doubt: from the frame the one before it left unfinished, or else the tic
   after, to the one the next began in the middle of, or else the tic before (`SnapHeardGap`). A

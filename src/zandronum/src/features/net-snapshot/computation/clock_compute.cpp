@@ -324,6 +324,14 @@ bool zx::netsnapshot::ComputeHeardWhole(const SnapHeard& heard, int tic)
 	return (back < 0) || (back >= kSnapHeardTics) || (((heard.whole >> back) & 1ull) != 0);
 }
 
+int zx::netsnapshot::ComputeHeardSettled(const SnapHeard& heard, int newestTic, int hold)
+{
+	int tic = newestTic - hold;
+	while (ComputeHeardWhole(heard, tic) == false)
+		--tic;
+	return tic - 1;
+}
+
 int zx::netsnapshot::ComputeHeardEnd(const SnapHeard& heard)
 {
 	return heard.bLast ? heard.tic : heard.tic - 1;

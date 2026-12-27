@@ -167,6 +167,10 @@ struct SnapClientState
 	// once the pending depth plus a frame has passed.
 	DWORD* unackedMask;
 
+	// [Kaori-Chani] A last record to send again, all of it the client isn't known to have: on a
+	// copy's capture, or once one was lost, whatever of it is still in flight.
+	BYTE* endAgain;
+
 	// Psprite state per player slot, the sent and believed pair as for
 	// entities, never suppressed.
 	SnapPSpriteState* psprSent;
@@ -267,6 +271,7 @@ static void snapcl_EnsureAllocated(SnapClientState& cl)
 		cl.leaving = new BYTE[SNAP_MAXID];
 		cl.leaveFrame = new unsigned int[SNAP_MAXID];
 		cl.unackedMask = new DWORD[SNAP_MAXID];
+		cl.endAgain = new BYTE[SNAP_MAXID];
 		cl.listed = new BYTE[SNAP_MAXID];
 		cl.maybe = new BYTE[SNAP_MAXID];
 		cl.lastSentFrame = new WORD[SNAP_MAXID];
@@ -284,6 +289,7 @@ static void snapcl_EnsureAllocated(SnapClientState& cl)
 		memset(cl.leaving, 0, SNAP_MAXID);
 		memset(cl.leaveFrame, 0, SNAP_MAXID * sizeof(unsigned int));
 		memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(DWORD));
+		memset(cl.endAgain, 0, SNAP_MAXID);
 		memset(cl.listed, 0, SNAP_MAXID);
 		memset(cl.maybe, 0, SNAP_MAXID);
 		memset(cl.lastSentFrame, 0, SNAP_MAXID * sizeof(WORD));
@@ -307,6 +313,7 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 	memset(cl.present, 0, SNAP_MAXID);
 	memset(cl.leaving, 0, SNAP_MAXID);
 	memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(DWORD));
+	memset(cl.endAgain, 0, SNAP_MAXID);
 	memset(cl.listed, 0, SNAP_MAXID);
 	memset(cl.maybe, 0, SNAP_MAXID);
 	cl.maybeIds.Clear();
@@ -1004,6 +1011,10 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 		{
 			const WORD id = pf.records[r].id;
 			cl.sent[id] = cl.believed[id];
+			// [Kaori-Chani] A last record's copies in flight would hide its loss from the diff.
+			if ((pf.records[r].left == false)
+				&& RecordEnds(id <= MAXPLAYERS, pf.records[r].state.misc))
+				cl.endAgain[id] = 1;
 			++g_repairedEntities;
 			if (g_repairMark[id] == 0)
 			{
@@ -3052,6 +3063,15 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			if ((cur.misc & 1) && ((was.misc & 1) == 0))
 				transition = true;
 
+			if (RecordEnds(cur.id <= MAXPLAYERS, cur.misc))
+			{
+				if ((priority != NULL) && (priority[i] & SNAPPRI_ENDCOPY))
+					cl.endAgain[cur.id] = 1;
+				const DWORD owed = cl.endAgain[cur.id] ? DiffMask(cl.believed[cur.id], cur) : 0;
+				cl.endAgain[cur.id] = (owed != 0) ? 1 : 0;
+				mask |= owed;
+			}
+
 			changed = mask;
 
 			// Re-send any group left in doubt by an unacknowledged frame, even
@@ -3439,6 +3459,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				NoteCosmeticRecord(cur.id, n + SNAP_REC_IDBYTES_RAW);
 				s_mask[i] = 0;			// served; do not revisit in the mop-up pass
 				cl.unackedMask[cur.id] |= sentMask;
+				cl.endAgain[cur.id] = 0;
 
 				// The same merge the checksum was stamped from, assigned.
 				cl.sent[cur.id] = willHold;

@@ -279,12 +279,12 @@ int zx::netsnapshot::ComputeThingHold(unsigned int pingMS)
 }
 
 bool zx::netsnapshot::ComputeThingWalks(const SnapThingWalk& w, bool bRecord, int gameTic,
-	int newestTic, bool bHeard, int hold)
+	int newestTic, bool bHeard, int settledTic)
 {
 	if (bRecord)
 		return true;
 	if (w.bHit && (w.hitTic <= w.newestTic))
-		return bHeard || ((newestTic - w.hitTic) >= hold);
+		return bHeard || (w.hitTic <= settledTic);
 	return (gameTic != w.walkTic) || (w.bHit && (newestTic != w.newestTic));
 }
 
@@ -293,14 +293,14 @@ int zx::netsnapshot::ComputeStepOf(double along, double speed)
 	return (speed > 0.0) ? (int)ceil((along / speed) - 1e-6) : 0;
 }
 
-int zx::netsnapshot::ComputeThingSteps(const SnapThingWalk& w, int baseTic, int newestTic,
-	int hold, double along, double speed, int& first)
+int zx::netsnapshot::ComputeThingSteps(const SnapThingWalk& w, int baseTic, int settledTic,
+	double along, double speed, int& first)
 {
 	int from = baseTic;
 	if (w.doneTic > from)
 		from = w.doneTic;
-	if (newestTic - hold > from)
-		from = newestTic - hold;
+	if (settledTic > from)
+		from = settledTic;
 	first = from - baseTic + 1;
 	return ComputeStepOf(along, speed) + 1;
 }

@@ -1472,7 +1472,8 @@ The wall clamp (`computation/wall_compute.h`):
   `ComputeContactBack` on its gap to the plane at the step's ends. `ComputeThingWalks`
   (`SnapThingWalk`): whether a frame walks the actors, on a new record or tic, or as more tics are
   told for a stop on one that wasn't; one on a tic whose frame was lost holds for
-  `ComputeThingHold`: the reorder window, the round trip and `SNAP_THINGSTOP_SLACK`.
+  `ComputeThingHold` past the first tic heard after it: the reorder window, the round trip and
+  `SNAP_THINGSTOP_SLACK`.
   `ComputeStepOf`: the tic step a place along a path is in. `ComputeThingSteps`: the steps a walk
   looks at, from the first not settled to one past the tic's end. `ComputeThingWalked`: what a walk
   settles, the steps on told tics short of its stop. `ComputeThingNear`: whether an actor, from where

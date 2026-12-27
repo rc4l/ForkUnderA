@@ -25,7 +25,8 @@ sequence order: delivered (the acked one, or its bit set), lost (its bit clear a
 in-order fold of what arrived. A delivered datagram folds only the groups it actually wrote. A lost
 one is repaired: every entity, psprite, mover and property slot it carried reverts its `sent` to
 `believed`, whole entity rather than group, so the next delta re-sends it, and each repaired entity
-and psprite is then rebuilt over the datagrams still in flight (`snapcl_RebuildRepaired`):
+and psprite is then rebuilt over the datagrams still in flight (`snapcl_RebuildRepaired`), but an
+actor's last record is marked to go again whole (`endAgain`), whatever of it is in flight:
 `believed` with every pending record for it merged over in order, what the client will hold once
 they land. Nothing is retransmitted as such. The freeze record needs no repair: what a client will
 hold is the newest one still pending, else the newest acknowledged (`snapcl_FreezeTold`), so a lost
@@ -119,12 +120,12 @@ report.
 The classifier is `interest_compute`, a pure unit, with the bands, the age bounds
 (`SNAPCL_AGE_PROMOTE`, `SNAPCL_AGE_FORCE`, `SNAPCL_AGE_COSMETIC`), the distance rings
 (`SNAPCL_DIST_RINGS`, `SNAPCL_DIST_BUCKETS`), the priority hints the capture sets (`SNAPPRI_PLAYER`,
-`SNAPPRI_MISSILE`, `SNAPPRI_HOMING`, `SNAPPRI_TERMINAL`) and the settled scheduler constants.
-`snapcl_Tier` fills `SnapTierIn` from the record, the view and the settings (`fua_snap_entergrade`,
-`fua_snap_missile_dist`, `fua_snap_cull_dist`, the cone), calls `ComputeTier`, and counts the
-terminal sequence it reports (`SnapTierOut`: seen, promoted inside the frame's
-`SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelivery`. The interest cull,
-out of view or past `fua_snap_cull_dist`, exempts a missile, a terminal sequence and a record
+`SNAPPRI_MISSILE`, `SNAPPRI_HOMING`, `SNAPPRI_TERMINAL`, `SNAPPRI_ENDCOPY`) and the settled
+scheduler constants. `snapcl_Tier` fills `SnapTierIn` from the record, the view and the settings
+(`fua_snap_entergrade`, `fua_snap_missile_dist`, `fua_snap_cull_dist`, the cone), calls
+`ComputeTier`, and counts the terminal sequence it reports (`SnapTierOut`: seen, promoted inside the
+frame's `SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelivery`. The interest
+cull, out of view or past `fua_snap_cull_dist`, exempts a missile, a terminal sequence and a record
 carrying HEALTH or TID, which keep their distance band: a wound reaches a client within a tic, as
 the legacy `SendWoundedHealth` sends it below level 3, and a script finds a retagged actor at once.
 

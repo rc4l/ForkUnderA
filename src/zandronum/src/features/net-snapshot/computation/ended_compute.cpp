@@ -4,7 +4,10 @@
 // Description: An actor's end. See ended_compute.h.
 //
 
+#include <algorithm>
+
 #include "features/net-snapshot/computation/ended_compute.h"
+#include "features/net-snapshot/computation/interest_compute.h"
 
 bool zx::netsnapshot::ComputeEndRuns(bool bArrives, bool bRanOne, unsigned int ranGen,
 	unsigned int gen)
@@ -25,6 +28,19 @@ bool zx::netsnapshot::ComputeEndKept(bool bCarried, bool bFlown, bool bDiedNow, 
 bool zx::netsnapshot::ComputeEndDrops(unsigned int captures, unsigned int told)
 {
 	return (told > SNAP_END_LINGER) || (captures >= SNAP_END_HOLD);
+}
+
+bool zx::netsnapshot::ComputeEndCopies(unsigned int captures)
+{
+	unsigned int copies, spacing, deadline;
+	ComputeEventDelivery(true, copies, spacing, deadline);
+	const unsigned int since = captures - 1;
+	return (since > 0) && ((since % spacing) == 0) && ((since / spacing) < copies);
+}
+
+int zx::netsnapshot::ComputeEndTic(int gameTic, int beganTic, int heldTic)
+{
+	return std::min(gameTic, std::max(beganTic, heldTic));
 }
 
 unsigned char zx::netsnapshot::ComputeEndSpawnAge(int now, int spawnTic, bool bFlown, int most)
