@@ -99,4 +99,11 @@ int ComputeClampedSelection( int selected, int total )
 	return selected;
 }
 
+std::string ComputeServerCountText( int shown, int total, bool filtered )
+{
+	const int counted = filtered ? total : shown;
+	const std::string prefix = filtered ? std::to_string( shown ) + " of " : "";
+	return prefix + std::to_string( counted ) + (( counted == 1 ) ? " server" : " servers" );
+}
+
 } // namespace zx
