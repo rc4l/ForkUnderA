@@ -9,7 +9,7 @@ import { SPEEDS, FAST, MISSILE_RADIUS, NEAR, LONG, ROWS, PASSES, ROW_GAP, SHOOTE
   passStates, rowY, rowOf, buildMissileMap, buildMissilePk3, speedOf, placesOf, meeting,
   strafeFaults, shownFaults, mirrorOf, pathOf, drawnFaults, openIn, rowFaults, rowHitFaults,
   deathFaults, splitFaults, soundsIn, verdict,
-  cutOf, PACKET, SPIN_SCRIPT, SPINNERS, lostFaults,
+  cutOf, PACKET, SPIN_SCRIPT, SPINNERS, lostFaults, waitFaults, waitsAt, WAIT_TICS,
   pastFaults, twiceFaults, listsItem, PAST_SLACK, THREAD_PUFFS, END_PUFFS, STEP_SCRIPT, FLIGHTS,
   EARSHOT, SLIDE_PUFFS, puffsOf, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
   SETTLE, AFTER }
@@ -333,6 +333,32 @@ test("a lane that loses snapshots lets only a few flights leave the path", () =>
   assert.match(lostFaults(6, 189)[0], /drew 6 of 189 off the server's path, more than the 5/);
   assert.deepEqual(CONFIGS.filter((c) => c.snaploss).map((c) => [c.name, c.rows, c.lossy]),
     [["snap3ping100snaploss", undefined, undefined]]);
+});
+
+test("a jittered lane tells a missile waiting at the target it just missed from one astray", () => {
+  // [Kaori-Chani] The gate's own: speed 100, the target 24.6 aside as the late tic began, 24 a hit.
+  const s = shot(100, 100, 5, { places: [[101, 100, 0, 36]] }), at = 1888;
+  const place = (y) => target((tic) => y + (10 * (120 - tic)), at);
+  const drawn = (held) => [{ id: 70, name: s.name, from: [0, 0, 36], alive: [125, 2500, 0, 36],
+    places: Array.from({ length: 24 }, (_, k) => {
+      const tic = 101.7 + k, x = 100 * (tic - 100);
+      return [tic, held(k, x), 0, 36];
+    }) }];
+  const wait = drawn((k, x) => ((k === 18) ? 1900 : x));
+  assert.equal(drawnFaults([s], wait).faults.length, 1, "no other lane allows it");
+  const told = drawnFaults([s], wait, place(24.6));
+  assert.deepEqual([told.faults, told.off, told.waited], [[], 0, 1]);
+  assert.match(told.figures, /1 of them waiting at the target they missed/);
+  assert.equal(drawnFaults([s], wait, place(60)).off, 1, "a target well clear explains none");
+  assert.equal(drawnFaults([s], drawn((k, x) => ((k === 12) ? 1300 : x)), place(24.6)).off, 1,
+    "away from the target");
+  assert.equal(drawnFaults([s], drawn((k, x) => ((k === 18) ? 2060 : x)), place(24.6)).off, 1,
+    "ahead of its path, or past them");
+  const long = drawn((k, x) => (((k >= 18) && (k <= 18 + WAIT_TICS)) ? 1900 : x));
+  assert.equal(drawnFaults([s], long, place(24.6)).off, 1, "longer than a late tic");
+  assert.equal(waitsAt([119.7, 1900], 1970, s, () => null), false);
+  assert.deepEqual(waitFaults(5, 189), []);
+  assert.match(waitFaults(6, 189)[0], /had 6 of 189 wait at a target they missed, more than the 5/);
 });
 
 test("a near row is hit within its extra tics and a long one after them", () => {

@@ -324,11 +324,26 @@ export function pathOf(shot) {
   return first ? (tic) => first[1] + ((tic - first[0]) * shot.vel[0]) : null;
 }
 
+// [Kaori-Chani] Whether a place a client drew behind the server's path is a missile waiting at the
+// target: within reach of them, on a tic that one passed their body by under the margin. A late tic
+// may still tell of a hit, so a mirror waits at one it expects, and goes on once told of a miss.
+export function waitsAt([tic, x], pathX, shot, placeAt) {
+  const reach = shot.radius + PLAYER_RADIUS, t = Math.floor(tic);
+  return (x < pathX) && [t - 1, t, t + 1].some((n) => {
+    const at = placeAt(n);
+    return at && (Math.abs(x - at[0]) <= reach + 1)
+      && (Math.abs(at[1] - shot.start[1]) < reach + MARGIN);
+  });
+}
+// [Kaori-Chani] The most of a mirror's tics in a row it may wait so.
+export const WAIT_TICS = 2;
+
 // [Kaori-Chani] One viewer's mirrors against the server's shots: each drawn, first from its muzzle,
 // and on the server's path from SLIDE_TICS on till two tics short of its end, one that missed on
 // past the target, on the target's own client too, which draws its player ahead of the server.
-export function drawnFaults(shots, drawn) {
-  let missing = 0, partway = 0, worst = 0, off = 0, most = 0, alive = 0;
+// [Kaori-Chani] With `placeAt`, the target's place on a tic, those only waiting at them are told.
+export function drawnFaults(shots, drawn, placeAt = null) {
+  let missing = 0, partway = 0, worst = 0, off = 0, most = 0, alive = 0, waited = 0;
   for (const s of shots) {
     const d = mirrorOf(s, drawn);
     if (!d) { missing++; continue; }
@@ -340,9 +355,13 @@ export function drawnFaults(shots, drawn) {
     worst = Math.max(worst, far);
     const astray = !path ? [] : d.places.slice(SLIDE_TICS)
       .filter((p) => path(p[0]) <= (s.end ? s.end[1] : Infinity) - (2 * v))
-      .map((p) => Math.abs(p[1] - path(p[0])));
-    most = Math.max(most, ...astray.map((a) => a / v));
-    if (astray.some((a) => a > (PATH_TICS * v) + PATH_SLACK)) off++;
+      .map((p) => ({ p, by: Math.abs(p[1] - path(p[0])) }));
+    most = Math.max(most, ...astray.map((a) => a.by / v));
+    const strays = astray.filter((a) => a.by > (PATH_TICS * v) + PATH_SLACK);
+    if (!strays.length) continue;
+    if (placeAt && (strays.length <= WAIT_TICS)
+      && strays.every(({ p }) => waitsAt(p, path(p[0]), s, placeAt))) waited++;
+    else off++;
   }
   const faults = [];
   if (missing) faults.push(`it never drew ${missing} of ${shots.length} missiles`);
@@ -354,8 +373,9 @@ export function drawnFaults(shots, drawn) {
     faults.push(`it drew ${off} of ${shots.length} off the server's path, by ${most.toFixed(1)} `
       + "tics of flight at most");
   }
-  return { off, faults, figures: `drew ${alive} of ${shots.length} in flight, first within `
-    + `${worst.toFixed(2)} tics of the muzzle, then within ${most.toFixed(2)} of the path` };
+  return { off, waited, faults, figures: `drew ${alive} of ${shots.length} in flight, first within `
+    + `${worst.toFixed(2)} tics of the muzzle, then within ${most.toFixed(2)} of the path`
+    + (waited ? `, ${waited} of them waiting at the target they missed` : "") };
 }
 
 // [Kaori-Chani] The share of a viewer's flights that may leave the server's path where snapshots
@@ -365,6 +385,12 @@ export function lostFaults(off, shots) {
   const most = Math.floor(LOST_SHARE * shots);
   return (off <= most) ? [] : [`with snapshots lost it drew ${off} of ${shots} off the server's `
     + `path, more than the ${most} two lost in a row may stop`];
+}
+// [Kaori-Chani] And those a late tic may leave waiting at the target, under the same share.
+export function waitFaults(waited, shots) {
+  const most = Math.floor(LOST_SHARE * shots);
+  return (waited <= most) ? [] : [`it had ${waited} of ${shots} wait at a target they missed, `
+    + `more than the ${most} late tics may leave there`];
 }
 
 // [Kaori-Chani] A viewer's missiles that got a second mirror: another of a shot's id and name,
@@ -618,8 +644,10 @@ async function judgeStrafe(set, shooter, target, config) {
     faults.push(...told.faults);
     figures.push(told.figures);
     for (const m of set.clients) {
-      const seenBy = (await read(m.c, "drawn")).drawn, drawn = drawnFaults(shots, seenBy);
-      faults.push(...[...drawn.faults, ...twiceFaults(shots, seenBy)]
+      const seenBy = (await read(m.c, "drawn")).drawn;
+      const drawn = drawnFaults(shots, seenBy, config.jitter ? placeAt : null);
+      faults.push(...[...drawn.faults, ...twiceFaults(shots, seenBy),
+        ...waitFaults(drawn.waited, shots.length)]
         .map((f) => `${who(m)}: ${f}`));
       figures.push(`${who(m)} ${drawn.figures}`);
       lost.push(...lostFaults(drawn.off, shots.length).map((f) => `${who(m)}: ${f}`));
