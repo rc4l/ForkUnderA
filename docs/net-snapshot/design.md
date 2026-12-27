@@ -1255,7 +1255,10 @@ a player whose commands come in bursts stands and then jumps, and a place betwee
 them on a line they never stood on. Where the hit's own frame is lost, the frames about it still say
 where the target stood: one that came whole with no new place for one at rest says it hadn't moved
 (`ComputeGhostPathAt`), so the line to its next place starts at the last such tic; one with a
-velocity stays on the line, as its record may only have waited its turn. A record alone
+velocity stays on the line, as its record may only have waited its turn, from the last record that
+had it there. A hit that pushes its target under half a unit tells a speed and no new place, and
+that speed counted from the place's own tic put a target that had stood 300 tics 75 units away, so
+the missile that hit it flew on to its Death's next copy (`netdeathloss`). A record alone
 can be long ago, and the line from it had a target that stood 40 tics and then jumped 128 units
 drawn 122 of them aside two tics before. An actor out of view or past `fua_snap_cull_dist` is told
 of its moves about every two seconds only, so there the older place can be that late. So a step is

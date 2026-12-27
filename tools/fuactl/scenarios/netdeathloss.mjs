@@ -4,7 +4,8 @@
 // client's markers match the server's deaths (B.23).
 // [Kaori-Chani] A second gunner's rockets hit a target that moves away right after, in a Death that
 // has left again by when the lost record is in: no client's smoke goes on past the hit, nor do its
-// mirrors, waiting there for the record, make any.
+// mirrors, waiting there for the record, make any. Each hit pushes the target too little to change
+// the place it is told at, so the frame after tells its speed alone.
 //
 // usage:  node scenarios/netdeathloss.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -45,6 +46,9 @@ export const MOVE_SCRIPT = 2, ASIDE = 128;
 // [Kaori-Chani] The rocket's Death, past the hit's own frame and over before its lost record is
 // sent again, and the tics between two puffs of smoke.
 export const RUN_DEATH = 8, PUFF_TICS = 4;
+// [Kaori-Chani] Its damage, whose push is a quarter unit a tic: a speed the wire carries (1/4 a
+// step), and a first tic's move that rounds to the same whole unit.
+export const RUN_DAMAGE = 2;
 // [Kaori-Chani] Where a rocket stands as it hits: short of the target's box by under a step.
 export const HIT_X = TARGET_X - TARGET_RADIUS - ROCKET_RADIUS;
 // [Kaori-Chani] Units past there a puff may stand, as a mirror stops at the contact, which can be
@@ -112,7 +116,7 @@ Actor ${ROCKET}
   Radius ${ROCKET_RADIUS}
   Height 8
   Speed ${ROCKET_SPEED}
-  Damage 1
+  Damage (${RUN_DAMAGE})
   +ROCKETTRAIL
   States
   {

@@ -974,8 +974,8 @@ TEST(SnapshotSample, APoseCarriesItsActorsSpawnAge)
 TEST(SnapshotSample, AStepsPlaceIsOnTheRecordedPathForItsTic)
 {
 	SnapGhostSample h[CLENT_GHOST_HISTORY];
-	h[0] = sampletest_Record(4101, 0, 462, 380, 32, -16, 0, 0, 0);
-	h[1] = sampletest_Record(4106, 0, 442, 380, 32, -16, 0, 0, 0);
+	h[0] = sampletest_Record(4101, 0, 462, 380, 32, -16, 0, 0, SNAP_MISC_BALLISTIC);
+	h[1] = sampletest_Record(4106, 0, 442, 380, 32, -16, 0, 0, SNAP_MISC_BALLISTIC);
 	h[2] = h[1];
 	h[2].gameTic = 4108;
 	h[3] = sampletest_Record(4111, 0, 422, 380, 32, 0, 0, 0, 0);
@@ -1076,6 +1076,51 @@ TEST(SnapshotSample, OneThatStoodStillIsThereUntilATicThatMayHaveMovedIt)
 	EXPECT_EQ(DequantPos(0), sampletest_StoodAt(136, 137, 0)) << "the last heard";
 	EXPECT_EQ(DequantPos(32), sampletest_StoodAt(137, 137, 0)) << "over the four not told";
 	EXPECT_EQ(DequantPos(64), sampletest_StoodAt(120, 140, 1)) << "on its way, at 3.2 a tic";
+}
+
+// [Kaori-Chani] One that stood from tic 100 and is pushed on 400, less than the half unit a place
+// takes to change, `misc` its kind; and, for `moved`, stood 128 aside on 403: its x on `tic`.
+static fixed_t sampletest_PushedAt(int tic, WORD misc, bool moved)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	h[0] = sampletest_Record(100, 1000, 0, 0, 0, 0, 0, 0, misc);
+	h[1] = sampletest_Record(400, 9571, 0, 0, 0, 1, 0, 0, misc);
+	h[1].posTic = 100;
+	h[2] = sampletest_Record(403, 9657, 128, 0, 0, 0, 0, 0, misc);
+	const SnapSampleGhost g = sampletest_Ghost(h, moved ? 2 : 1, moved ? 3 : 2);
+	fixed_t x, y, z;
+	EXPECT_TRUE(ComputeGhostPathAt(g, NULL, tic, x, y, z));
+	return x;
+}
+
+// [Kaori-Chani] A speed told with no new place starts from the tic it is told, the place being the
+// same then; but a missile's place is left out where its client works it out from the older one.
+TEST(SnapshotSample, ASpeedToldAloneRunsFromItsOwnTic)
+{
+	EXPECT_EQ(DequantPos(0), sampletest_PushedAt(399, 0, false)) << "74 on by its older place";
+	EXPECT_EQ(DequantPos(0), sampletest_PushedAt(400, 0, false));
+	EXPECT_EQ(DequantVel(1), sampletest_PushedAt(401, 0, false));
+	EXPECT_EQ(DequantPos(0), sampletest_PushedAt(399, 0, true)) << "126 on by the line to 403";
+	EXPECT_EQ(DequantPos(0), sampletest_PushedAt(400, 0, true));
+	EXPECT_EQ(DequantPos(128), sampletest_PushedAt(403, 0, true));
+	EXPECT_EQ(DequantPos(75), sampletest_PushedAt(400, SNAP_MISC_BALLISTIC, false));
+}
+
+// [Kaori-Chani] A late record can bring a place older than the tic the one before it was told on,
+// so that one holds until the tic before.
+TEST(SnapshotSample, AnOlderPlaceBroughtLateLeavesTheOneBeforeItATic)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	h[0] = sampletest_Record(110, 1286, 0, 0, 0, 1, 0, 0, 0);
+	h[0].posTic = 100;
+	h[1] = sampletest_Record(112, 1343, 32, 0, 0, 0, 0, 0, 0);
+	h[1].posTic = 106;
+	const SnapSampleGhost g = sampletest_Ghost(h, 1, 2);
+	fixed_t x, y, z;
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 105, x, y, z));
+	EXPECT_EQ(DequantPos(0), x);
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 106, x, y, z));
+	EXPECT_EQ(DequantPos(32), x);
 }
 
 // [Kaori-Chani] A place between two records a teleport told of splits is the one on its side of it.

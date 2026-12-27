@@ -443,7 +443,9 @@ The sampler (`computation/sample_compute.h`):
   own side of a teleport told of between them; one at rest at the older up to the last tic heard
   whole, as a frame with no new place says it hadn't moved, where a mover's may have waited), past
   the newest along its velocity, or there once its flight is over, and before the oldest back along
-  that one's.
+  that one's. A record with no place in it says its actor was still at the older one, to the whole
+  unit, so a velocity it brings runs from its own tic; a missile's runs from its place's, as its
+  place is left out where its client works it out (`fua_snap_missile_predict`).
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
   keeps its exact one, from the legacy spawn command or at level 3 the enter's remainders, while
   that rounds to the record's quarter-unit step, and otherwise takes the step's.

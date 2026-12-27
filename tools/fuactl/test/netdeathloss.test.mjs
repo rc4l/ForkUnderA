@@ -9,9 +9,9 @@ import { GUNNER, GUNNER_ED, GUNNER_TID, BALL, HEAD, TAIL, HEADS, GUNNER_X, LANE_
   GAP_TICS, TERMINAL_SPACING, DEATH_TICS, ACK_DELAY, READ_TICS, DECORATE, SCRIPTS, CONFIGS,
   buildLossMap, buildLossPk3, inLane, lossCounts, serverFaults, clientFaults, lossReportOf,
   reportFaults, ROCKETEER, ROCKETEER_ED, ROCKET, TARGET, TARGET_ED, PUFF, SPENT, ROCKET_SPEED,
-  RUN_Y,
-  TARGET_X, TARGET_RADIUS, STAY_TICS, ASIDE_TICS, ASIDE, MOVE_SCRIPT, RUN_DEATH, PUFF_TICS, HIT_X,
-  runCounts, runFaults, PAST_SLACK, WAIT_NEAR, endsText } from "../scenarios/netdeathloss.mjs";
+  RUN_Y, TARGET_X, TARGET_RADIUS, STAY_TICS, ASIDE_TICS, ASIDE, MOVE_SCRIPT, RUN_DAMAGE,
+  RUN_DEATH, PUFF_TICS, HIT_X, runCounts, runFaults, PAST_SLACK, WAIT_NEAR, endsText,
+} from "../scenarios/netdeathloss.mjs";
 
 const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
   to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
@@ -90,6 +90,14 @@ test("the second lane's rockets meet a target that steps aside and is back for t
   assert.ok(STAY_TICS + ASIDE_TICS < GAP_TICS, "back before the next rocket");
   assert.ok(STAY_TICS + PUFF_TICS < RUN_DEATH, "a puff due in the Death with the target gone");
   assert.ok((TARGET_X - GUNNER_X) / ROCKET_SPEED < 70, "within the read");
+});
+
+test("a hit tells the target's speed on the frame after, and no new place", () => {
+  assert.ok(section(ROCKET, TARGET).includes(`Damage (${RUN_DAMAGE})`));
+  // [Kaori-Chani] Stock's push at a mass and a kickback of 100, a tic's move and its friction.
+  const push = RUN_DAMAGE / 8;
+  assert.equal(Math.round(push), 0, "the whole unit it is told at");
+  assert.equal(Math.round(push * 0.90625 * 4), 1, "one step of speed");
 });
 
 test("a client fails on smoke past the hit, a Death short, or no smoke to read", () => {
