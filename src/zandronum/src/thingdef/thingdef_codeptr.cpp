@@ -6446,7 +6446,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPainThreshold)
 
 	AActor *mobj = COPY_AAPTR(self, ptr);
 	if (mobj != NULL)
-		mobj->SetExt(&ZxActorExt::PainThreshold, threshold);
+		mobj->PainThreshold = threshold;
 }
 
 

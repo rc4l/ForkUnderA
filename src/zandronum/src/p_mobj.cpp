@@ -131,6 +131,7 @@
 #include "features/bounce/computation/bounce_compute.h" // [Doruk-Aksoy] how bounces end
 #include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
 #include "features/sticky/sticky.h" // [MGOOOOOO] sticky missiles
+#include "features/tic-pain/ticpain.h"	// [Doruk-Aksoy] Forget
 #include "features/plane-impact/planeimpact.h" // [MGOOOOOO] floor and ceiling impacts where the missile first touched
 #include "features/plane-impact/computation/planeimpact_compute.h" // [MGOOOOOO] zx::planeimpact::ComputeEndsOnPlane
 #include "computation/mapangle_compute.h" // [rc4l] ComputeMapThingAngle
@@ -630,7 +631,7 @@ void AActor::Serialize (FArchive &arc)
 	ArcExt(arc, this, &ZxActorExt::DesignatedTeam);
 	ArcExt(arc, this, &ZxActorExt::lastpush);
 	ArcExt(arc, this, &ZxActorExt::lastbump);
-	ArcExt(arc, this, &ZxActorExt::PainThreshold);
+	arc << PainThreshold;
 	ArcExt(arc, this, &ZxActorExt::DamageFactor);
 	ArcExt(arc, this, &ZxActorExt::DamageMultiply);	// [rc4l] uzdoom@99b2cfa14
 	ArcExt(arc, this, &ZxActorExt::TeleFogSourceType);	// [rc4l] uzdoom@30acb7200
@@ -745,7 +746,7 @@ void AActor::Serialize (FArchive &arc)
 	zx::actorrefs::SerializeIndex(arc, this);
 	// [Doruk-Aksoy] features/acs-parity: its own APROP_FriendlySeeBlocks, from 4544 on.
 	if (SaveVersion >= 4544)
-		arc << fua_seeBlocks;
+		ArcExt(arc, this, &ZxActorExt::fua_seeBlocks);
 	// [Doruk-Aksoy] uzdoom@75100d76fb: its own DefThreshold from 4562 on, its class's before.
 	if (SaveVersion >= 4562)
 		ArcExt(arc, this, &ZxActorExt::DefThreshold);
@@ -6268,6 +6269,8 @@ void AActor::Destroy ()
 
 	// [MGOOOOOO] features/sticky: its stick ends, and its host counts it no more.
 	zx::sticky::Forget( this );
+	// [Doruk-Aksoy] features/tic-pain: and the hits it took this tic.
+	zx::ticpain::Forget( this );
 
 	// [BC/BB] Free it's network ID.
 	// [Kaori-Chani] features/net-snapshot: kept a while where a client is owed its death's copies.
@@ -7392,7 +7395,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 	if (mthing->fillcolor)
 		mobj->SetExt(&ZxActorExt::fillcolor, mthing->fillcolor);
 	if (mthing->friendlyseeblocks > 0)
-		mobj->fua_seeBlocks = zx::acsparity::ComputeSeeBlocksStore(mthing->friendlyseeblocks);	// [Doruk-Aksoy] features/udmf-keys
+		mobj->SetExt(&ZxActorExt::fua_seeBlocks, zx::acsparity::ComputeSeeBlocksStore(mthing->friendlyseeblocks));	// [Doruk-Aksoy] features/udmf-keys
 
 	mobj->BeginPlay ();
 	zx::cells::Refresh (mobj);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
@@ -7422,7 +7425,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 	mobj->SavedForWrite().SavedHealth = mobj->health;
 	mobj->SavedForWrite().SavedConversation = mobj->Ext().Conversation;
 	mobj->SavedForWrite().SavedFloatBobPhase = mobj->FloatBobPhase;
-	mobj->SavedForWrite().SavedSeeBlocks = mobj->fua_seeBlocks;
+	mobj->SavedForWrite().SavedSeeBlocks = mobj->Ext().fua_seeBlocks;
 	mobj->SavedForWrite().SavedDiesAtSpawn = spawnHealth.dies;
 
 	// [BB] Potentially adjust the default flags of this actor.
