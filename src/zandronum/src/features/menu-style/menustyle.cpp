@@ -7,6 +7,8 @@
 #include "v_video.h"
 #include "w_wad.h"
 
+#include <cstddef>
+
 namespace zx
 {
 
@@ -59,6 +61,44 @@ FFont *LoadStyleFont( const char *lumpName, const std::string &name, const char 
 	if ( font == NULL )
 		Printf( TEXTCOLOR_RED "%s: no font named '%s'; using %s.\n", lumpName, name.c_str( ), shipped );
 	return font;
+}
+
+FTexture *FindStylePicture( const std::string &name )
+{
+	if ( name.empty( ))
+		return NULL;
+
+	const FTextureID id = TexMan.CheckForTexture( name.c_str( ), FTexture::TEX_MiscPatch );
+	return id.isValid( ) ? TexMan[id] : NULL;
+}
+
+void CheckStylePicture( const char *lumpName, std::string &name )
+{
+	if ( name.empty( ) || ( FindStylePicture( name ) != NULL ))
+		return;
+
+	Printf( TEXTCOLOR_RED "%s: no picture named '%s'; it is not drawn.\n", lumpName, name.c_str( ));
+	name.clear( );
+}
+
+void DrawStylePicture( FTexture *tex, int x, int y, int w, int h, int alpha )
+{
+	if (( tex == NULL ) || ( w <= 0 ) || ( h <= 0 ))
+		return;
+
+	screen->DrawTexture( tex, x, y, DTA_DestWidth, w, DTA_DestHeight, h, DTA_LeftOffset, 0, DTA_TopOffset, 0,
+		DTA_Alpha, alpha, TAG_DONE );
+}
+
+void DrawPictureDraws( FTexture *tex, const std::vector<PictureDraw> &draws, float alpha )
+{
+	for ( size_t i = 0; i < draws.size( ); ++i )
+	{
+		const PictureDraw &d = draws[i];
+		screen->DrawTexture( tex, d.x, d.y, DTA_DestWidthF, d.w, DTA_DestHeightF, d.h, DTA_LeftOffset, 0, DTA_TopOffset, 0,
+			DTA_ClipLeft, d.clipLeft, DTA_ClipRight, d.clipRight, DTA_ClipTop, d.clipTop, DTA_ClipBottom, d.clipBottom,
+			DTA_Alpha, FLOAT2FIXED( alpha ), TAG_DONE );
+	}
 }
 
 void DrawRoundedGradient( int x, int y, int w, int h, int radius, const PanelColor &top, const PanelColor &bottom,

@@ -7,13 +7,17 @@
 #define ZX_MENUSTYLE_H
 
 #include "features/menu-style/computation/menupanel_compute.h"
+#include "features/menu-style/computation/skinpicture_compute.h"
 #include "features/menu-style/computation/stylelump_compute.h"
 
+#include "m_fixed.h"
+#include "textures/textures.h"
 #include "v_font.h"
 #include "v_text.h"
 
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace zx
 {
@@ -28,6 +32,18 @@ void CheckStyleColor( const char *lumpName, std::string &name, const std::string
 
 // [Doruk-Aksoy] The font a lump names, or NULL, out loud, when there is none and `shipped` is used.
 FFont *LoadStyleFont( const char *lumpName, const std::string &name, const char *shipped );
+
+// [Doruk-Aksoy] A picture a lump names as MENUDEF names one, or NULL for no name or one that is not loaded.
+FTexture *FindStylePicture( const std::string &name );
+
+// [Doruk-Aksoy] A picture name no texture answers to is dropped, out loud, so the menu draws what it would without it.
+void CheckStylePicture( const char *lumpName, std::string &name );
+
+// [Doruk-Aksoy] A picture stretched over a rect of screen pixels, its own offsets ignored.
+void DrawStylePicture( FTexture *tex, int x, int y, int w, int h, int alpha = int( FRACUNIT ));
+
+// [Doruk-Aksoy] The pieces of a picture, each cut to its own pixels.
+void DrawPictureDraws( FTexture *tex, const std::vector<PictureDraw> &draws, float alpha = 1.f );
 
 // [Doruk-Aksoy] A rounded vertical gradient in screen pixels, cut to the rows from `clipTop` to `clipBottom` when clipTop is not negative.
 void DrawRoundedGradient( int x, int y, int w, int h, int radius, const PanelColor &top, const PanelColor &bottom,

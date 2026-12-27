@@ -10,6 +10,7 @@
 #include "features/updater/computation/promptpanel_compute.h"
 
 #include <string>
+#include <vector>
 
 namespace zx
 {
@@ -66,9 +67,27 @@ enum class SkinInk
 	Count
 };
 
+// [Doruk-Aksoy] Every short label a lump can reword, in the table's order.
+enum class SkinLabel
+{
+	Multiplayer, Host, Public, Private, Presets, Custom, New, Server, Players, Ping, Looking, NoServers, Join,
+	Cancel, Refresh, Checking, Pick, PlayNow, StopServer, SwitchServer, Back, Settings, Copy, Create, Edit,
+	Delete, Iwad, ChooseIwad, Flags, Maps, Gameplay, ServerSettings, Done, Reset, SelectAll, DeselectAll, Save,
+	SaveSetup, Confirm, Replace,
+	Count
+};
+
+// [Doruk-Aksoy] Every picture drawn beside a server's row, in the table's order.
+enum class SkinIcon { Locked, Players, PingGood, PingFair, PingPoor, PingUnknown, Count };
+
+enum class SkinSound { Move, Choose, Back, Clear, Refuse, Count };
+
 const int kSkinParts = static_cast<int>(SkinPart::Count);
 const int kSkinTints = static_cast<int>(SkinTint::Count);
 const int kSkinInks = static_cast<int>(SkinInk::Count);
+const int kSkinLabels = static_cast<int>(SkinLabel::Count);
+const int kSkinIcons = static_cast<int>(SkinIcon::Count);
+const int kSkinSounds = static_cast<int>(SkinSound::Count);
 
 struct SkinPartLook
 {
@@ -77,7 +96,7 @@ struct SkinPartLook
 	std::string text;
 };
 
-// [Doruk-Aksoy] Everything a FUABROWS lump can change; an empty font means the engine's own, and an empty ink follows another.
+// [Doruk-Aksoy] Everything a FUABROWS lump can change; an empty font means the engine's own, an empty ink follows another, and an unnamed picture is not drawn.
 struct BrowserStyle
 {
 	std::string font;
@@ -87,6 +106,16 @@ struct BrowserStyle
 	SkinPartLook parts[kSkinParts];
 	StyleTint tints[kSkinTints];
 	std::string inks[kSkinInks];
+
+	StylePicture partPictures[kSkinParts];
+	StylePicture tintPictures[kSkinTints];
+	std::string backdrop;
+	BackdropFit backdropFit;
+	std::string title;
+	std::string icons[kSkinIcons];
+
+	std::string labels[kSkinLabels];
+	std::string sounds[kSkinSounds];
 };
 
 // [Doruk-Aksoy] The look the menu shipped with, before any lump.
@@ -100,6 +129,21 @@ const std::string &ComputeSkinInkColor(const BrowserStyle &style, SkinInk ink);
 
 // [Doruk-Aksoy] Whether a part has text of its own, so whether `text` may be set on it.
 bool ComputeSkinPartHasText(SkinPart part);
+
+// [Doruk-Aksoy] The picture drawn in place of a shape's gradient, its own or the one of the state it comes from (hot from normal), or NULL.
+const StylePicture *ComputeSkinPartPicture(const BrowserStyle &style, SkinPart part);
+
+// [Doruk-Aksoy] Whether a flat colour may be drawn as a picture, which lines and shades may not.
+bool ComputeSkinTintTakesPicture(SkinTint tint);
+
+// [Doruk-Aksoy] The same choice for a flat colour.
+const StylePicture *ComputeSkinTintPicture(const BrowserStyle &style, SkinTint tint);
+
+// [Doruk-Aksoy] Every picture name in the style, for checking that each one is loaded.
+std::vector<std::string *> ComputeSkinPictureNames(BrowserStyle &style);
+
+// [Doruk-Aksoy] The names a lump writes sounds by, for a report about one.
+const char *ComputeSkinSoundKey(SkinSound sound);
 
 // [Doruk-Aksoy] A corner radius at the style's `corners` percentage.
 int ComputeStyledRadius(const BrowserStyle &style, int radius);
