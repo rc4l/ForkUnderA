@@ -111,6 +111,35 @@ export async function recordServerHistory(sc, { seconds = 2, sleep = cap.sleep, 
   return history;
 }
 
+// [Doruk-Aksoy] Tics a client may be behind the last one it heard of, since it applies what reached it late over the tics after: 3 at most in 3759 readings at 100 ms ping.
+export const MOST_BEHIND = 5;
+
+// [Doruk-Aksoy] One reading of a client's moving actors against the server's, all of them at the one tic that fits them best; null where the client heard of another tic while it was read or the server was not recorded at one of those it may be at.
+export function movingDiff(history, { net, actors, still }, { tolerance = DEFAULT_TOLERANCE } = {}) {
+  const at = Array.from({ length: MOST_BEHIND + 1 }, (_, back) => history.find((s) => s.tic === net.serverTic - back));
+  if (!still || at.includes(undefined)) return null;
+  const skip = new Set(actors.filter((a) => a.player === net.consoleplayer).map((a) => a.netid));
+  const worst = (diffs) => Math.max(0, ...diffs.map((d) => d.apart ?? Infinity));
+  return at.map((s) => diffActors(s.actors, actors, { tolerance, skip })).reduce((best, d) => (worst(d) < worst(best) ? d : best));
+}
+
+// [Doruk-Aksoy] Every client's readings that could be judged by movingDiff, the clients read over and over while the server is recorded.
+export async function watchMoving(sc, clients, { tolerance = DEFAULT_TOLERANCE, seconds = 40, deps = {} } = {}) {
+  const { record = recordServerHistory, sleep = cap.sleep, now = () => Date.now() } = deps;
+  const until = now() + seconds * 1000;
+  const readings = async (cc) => {
+    const out = [];
+    while (now() < until) {
+      const net = await cc.rpc("net.state", {}), actors = (await cc.rpc("world.actors", { limit: 100000 }))?.actors || [], after = await cc.rpc("net.state", {});
+      out.push({ net, actors, still: net.serverTic === after.serverTic });
+      await sleep(250);
+    }
+    return out;
+  };
+  const [history, ...read] = await Promise.all([record(sc, { seconds: seconds + 1 }), ...clients.map(readings)]);
+  return read.map((list) => list.map((r) => movingDiff(history, r, { tolerance })).filter(Boolean));
+}
+
 // [rc4l] A netdiff verdict as lines: agreed, or each difference.
 export function diffLines(label, diffs, compared) {
   if (!diffs.length) return [`AGREE ${label}: ${compared.actors} actors, ${compared.sectors} sectors, ${compared.sides} sides${compared.lines ? `, ${compared.lines} lines` : ""}`];

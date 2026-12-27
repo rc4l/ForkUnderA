@@ -1389,6 +1389,24 @@ public:
 	//
 	//===========================================================================
 
+	// [Doruk-Aksoy] features/portals: a portal_ceil_ or portal_floor_ key's plane flag, or its overlay type's additive bit, as uzdoom's ParseSector sets them.
+	void ParsePortalPlaneKey(sector_t *sec, FName key)
+	{
+		const char *name = key.GetChars();
+		const int plane = !strnicmp(name, "portal_ceil_", 12) ? sector_t::ceiling : !strnicmp(name, "portal_floor_", 13) ? sector_t::floor : -1;
+		if (plane < 0) return;
+		const char *suffix = name + (plane == sector_t::ceiling ? 12 : 13);
+		const int flag = zx::portaltable::ComputeUdmfPortalPlaneFlag(suffix);
+		if (flag != 0)
+		{
+			sec->ChangeFlags(plane, flag, CheckBool(key) ? flag : 0);
+			return;
+		}
+		if (stricmp(suffix, "overlaytype") != 0) return;
+		const int additive = zx::portaltable::ComputeUdmfPortalOverlayAdditive(CheckString(key));
+		if (additive >= 0) sec->ChangeFlags(plane, PLANEF_ADDITIVE, additive ? PLANEF_ADDITIVE : 0);
+	}
+
 	void ParseSector(sector_t *sec, int index)
 	{
 		int lightcolor = -1;
@@ -1780,6 +1798,8 @@ public:
 					break;
 
 				default:
+					// [Doruk-Aksoy] features/portals: UZDoom's portal_ceil_* and portal_floor_* keys, kept as plane flags.
+					if (namespace_bits & (Zd | Zdt)) ParsePortalPlaneKey(sec, key);
 					break;
 			}
 			if ((namespace_bits & (Zd | Zdt)) && !strnicmp("user_", key.GetChars(), 5))

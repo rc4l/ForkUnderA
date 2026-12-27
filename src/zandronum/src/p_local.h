@@ -475,6 +475,7 @@ struct FCheckPosition
 	fixed_t			dropoffz;
 	// [Doruk-Aksoy] The largest floor drop across any one line the box crosses, which tells a staircase from a cliff (features/monster-stairs).
 	fixed_t			maxlinedrop;
+	fixed_t			middlefloorz;	// [Doruk-Aksoy] features/monster-stairs: the floor under the box's middle alone, before its lines raise floorz
 	FTextureID		floorpic;
 	sector_t		*floorsector;
 	FTextureID		ceilingpic;
@@ -734,7 +735,7 @@ extern FBlockNode**		blocklinks; 	// for thing chains
 //
 void P_TouchSpecialThing (AActor *special, AActor *toucher);
 int  P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags=0);
-bool P_TriggerPainChance (AActor *target, FName mod, bool forcedPain, bool sends);	// [Doruk-Aksoy] features/decorate-methods
+bool P_TriggerPainChance (AActor *target, FName mod, bool forcedPain, bool sends, FName stateType = NAME_None, bool *felt = NULL);	// [Doruk-Aksoy] features/decorate-methods and features/tic-pain
 void P_PoisonMobj (AActor *target, AActor *inflictor, AActor *source, int damage, int duration, int period, FName type);
 bool P_GiveBody (AActor *actor, int num, int max=0);
 void P_StealLife (AActor *self, int amount, int max, bool stealArmor, const PClass *armorbonustype);	// [Doruk-Aksoy] A_Saw and A_CustomPunch

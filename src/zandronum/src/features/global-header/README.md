@@ -10,7 +10,7 @@ Continue. Mods restyle it with `FUAHEADR` lumps (`docs/modding/lumps/FUAHEADR.ht
 - `computation/headerreach_compute`: whether Play Online can reach a server list, and its tint.
 - `computation/menuaction_compute`: the `fua_PlayOnline`, `fua_Continue` and `fua_Disconnect` menu names, when their items show, where the hidden bar's tabs join
   the main menu, the rows that close a hidden item's gap, and the selection past hidden ones.
-- `computation/headerstyle_compute`: the `FUAHEADR` parser, the default look, pill colours, pill slices, bar tiles and the metrics a label needs.
+- `computation/headerstyle_compute`: the `FUAHEADR` parser (on `features/menu-style`'s lump reader), the card look the prompts and panel menus take from it, the default look, pill colours, pill slices, bar tiles and the metrics a label needs.
 - `computation/menuresume_compute`: which section reopening the menus lands on.
 
 ## Tests

@@ -180,12 +180,13 @@ void AAimingCamera::Tick ()
 		}
 		if (MaxPitchChange)
 		{ // Aim camera's pitch; use floats for precision
-			float dx = FIXED2FLOAT(x - tracer->x);
-			float dy = FIXED2FLOAT(y - tracer->y);
-			float dz = FIXED2FLOAT(z - tracer->z - tracer->height/2);
+			const fixedvec3 away = tracer->Vec3To(this);
+			float dx = FIXED2FLOAT(away.x);
+			float dy = FIXED2FLOAT(away.y);
+			float dz = FIXED2FLOAT(away.z - tracer->height/2);
 			float dist = (float)sqrt (dx*dx + dy*dy);
 			float ang = dist != 0.f ? (float)atan2 (dz, dist) : 0;
-			int desiredpitch = (angle_t)(ang * 2147483648.f / PI);
+			int desiredpitch = zx::ComputeFloatToAngle(ang * 2147483648.f / PI);
 			if (abs (desiredpitch - pitch) < MaxPitchChange)
 			{
 				pitch = desiredpitch;

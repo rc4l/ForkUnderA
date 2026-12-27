@@ -28,6 +28,7 @@
 #include "features/horizon/computation/horizon_compute.h"
 #include "features/levelmesh/computation/wallcache_compute.h"   // [rc4l] ComputeIsMirrorWall
 #include "features/surfaces/computation/polywallhost_compute.h"
+#include "features/portals/computation/portals_compute.h"   // [Doruk-Aksoy] ComputeWallShowsPortal
 #include "r_utility.h"   // [Doruk-Aksoy] R_PointInSubsector
 
 // [rc4l] GL's CheckTexturePosition in the derivation, a switch so it stays a measurement: it took dbab04's clamping faults from 75 to 0.
@@ -160,6 +161,14 @@ sector_t *WallBack(const seg_t *seg)
 	return host != NULL ? host : seg->backsector;
 }
 
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWWall::Process realfront/realback: the sectors a side's textures are pegged to, a two-sided polyobject line's own at any height it stands over, which its 3D middle is solid at.
+static const sector_t *AlignSector(const seg_t *seg, bool back)
+{
+	const bool own = ComputePegsToOwnSectors((seg->sidedef->rc.Flags & WALLF_POLYOBJ) != 0, seg->backsector != NULL);
+	const sector_t *s = back ? (own ? seg->backsector : WallBack(seg)) : (own ? seg->frontsector : WallFront(seg));
+	return s != NULL ? &sectors[s->sectornum] : NULL;
+}
+
 bool BuildDerivedWallLights(const seg_t *seg, DerivedWallLight out[3], FColormap &colormap)
 {
 	if (seg == NULL || seg->sidedef == NULL || seg->frontsector == NULL) return false;
@@ -207,8 +216,7 @@ bool BuildDerivedWallLights(const seg_t *seg, DerivedWallLight out[3], FColormap
 // to, and texture Z is the whole of alignment.
 bool WallTextureTopNow(const seg_t *seg, int renderType, float th, float rowOfs, float &texTop)
 {
-	const sector_t *rf = &sectors[WallFront(seg)->sectornum];
-	const sector_t *rb = seg->backsector ? &sectors[WallBack(seg)->sectornum] : NULL;
+	const sector_t *rf = AlignSector(seg, false), *rb = AlignSector(seg, true);
 	const int lineFlags = seg->linedef->rc.flags;
 	const bool twoSidedMid = (renderType == RENDERWALL_M2S || renderType == RENDERWALL_M2SNF);
 
@@ -283,6 +291,8 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 	if (zx::horizon::ComputeIsHorizonLine(seg->linedef->rc.special)) return false;
 	// [rc4l] Nor has a mirror: GLWall::DoMidTexture makes its face RENDERWALL_MIRROR, which the backend's mirror pass draws.
 	if (!mirrorFace && renderType == RENDERWALL_M1S && zx::levelmesh::ComputeIsMirrorWall(seg->linedef->rc.special, true, r_mirrors)) return false;
+	// [Doruk-Aksoy] Nor has a wall copying a sector portal, which HWWall::Process hands to SkyLine.
+	if (renderType == RENDERWALL_M1S && zx::portaltable::ComputeWallShowsPortal(true, seg->linedef->rc.special, seg->linedef->rc.portaltransferred)) return false;
 
 	int texpos = side_t::mid;
 	if (!PartOf(renderType, texpos)) { g_fbSpecial++; g_fellBack++; return false; }
@@ -363,8 +373,7 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 		seg->sidedef->rc.GetTextureYOffset((side_t::ETexpart)texpos)));
 	float texTop = 0.f;
 	if (!WallTextureTopNow(seg, renderType, th, rowOfs, texTop)) { g_fbNoSpan++; g_fellBack++; return false; }
-	const sector_t *rf = &sectors[WallFront(seg)->sectornum];
-	const sector_t *rb = seg->backsector ? &sectors[WallBack(seg)->sectornum] : NULL;
+	const sector_t *rf = AlignSector(seg, false), *rb = AlignSector(seg, true);
 	const int lineFlags = seg->linedef->rc.flags;
 	// Both ends, so a slope stays a slope. Evaluated at the LINE's vertices rather than the seg's,
 	// because that is the span GL draws -- see the fracleft note below.
@@ -391,8 +400,8 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 		const side_t *sd = seg->sidedef;
 		c.hasUpper = NonNullTexture(sd->rc.GetTexture(side_t::top));
 		c.hasLower = NonNullTexture(sd->rc.GetTexture(side_t::bottom));
-		c.frontCeilingSky = rf->rc.GetTexture(sector_t::ceiling) == skyflatnum;
-		c.backCeilingSky = rb->rc.GetTexture(sector_t::ceiling) == skyflatnum;
+		c.frontCeilingSky = WallFront(seg)->rc.GetTexture(sector_t::ceiling) == skyflatnum;
+		c.backCeilingSky = WallBack(seg)->rc.GetTexture(sector_t::ceiling) == skyflatnum;
 		c.wrap = (lineFlags & ML_WRAP_MIDTEX) != 0 || (sd->rc.Flags & WALLF_WRAP_MIDTEX) != 0;
 		// GL clips to planes unless both sides really are the same sector with nothing forcing it.
 		c.clipToPlanes = (rf != rb) || c.wrap || rf->GetHeightSec() != NULL;

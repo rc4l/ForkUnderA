@@ -624,7 +624,7 @@ bool TryBegin(AActor *mo, line_t *line, AActor *target)
 		anchor = AnchorGeometry(mo, a.stuckTo, line, ref, flags);
 	if (mo->fua_flags & FUAF_STICKFACESURFACE)
 	{
-		const double fromX = target != NULL ? Dbl(mo->x - target->x) : 0, fromY = target != NULL ? Dbl(mo->y - target->y) : 0;
+		const double fromX = target != NULL ? Dbl(target->Vec2To(mo).x) : 0, fromY = target != NULL ? Dbl(target->Vec2To(mo).y) : 0;
 		const double dx = line != NULL ? Dbl(line->dx) : 0, dy = line != NULL ? Dbl(line->dy) : 0;
 		const bool front = line == NULL || P_PointOnLineSidePrecise(mo->x, mo->y, line) == 0;
 		mo->angle = Bam(ComputeFaceAngle(a.stuckTo, Radians(mo->angle), dx, dy, front, fromX, fromY));

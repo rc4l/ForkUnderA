@@ -557,7 +557,7 @@ struct FLevelLocals
 	int			airsupply;
 	int			DefaultEnvironment;		// Default sound environment.
 
-	TObjPtr<class ASkyViewpoint> DefaultSkybox;
+	// [Doruk-Aksoy] The default skybox is features/portals' slot 0 (P_GetDefaultSkybox).
 
 	FSectorScrollValues	*Scrolls;		// NULL if no DScrollers in this level
 

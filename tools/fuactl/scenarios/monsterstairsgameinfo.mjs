@@ -6,7 +6,7 @@ import { buildMonsterStairsPk3, VANTAGES, COUNTER, HOLD_TICS, SPAWN_WALKERS } fr
 
 export const GAMEINFO = ["fua_monsterstairs = true"];
 
-export const SIDES = [{ name: "gameinfo", launchCvars: { ...MUTE, sv_fua_monsterstairs: 0 }, commands: SPAWN_WALKERS }];
+export const SIDES = [{ name: "gameinfo", launchCvars: { ...MUTE, sv_nomonsters: 0, sv_fua_monsterstairs: 0 }, commands: SPAWN_WALKERS }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "monsterstairsgameinfo", wad: buildMonsterStairsPk3(["MAP01"], GAMEINFO),
   maps: ["MAP01"], vantages: VANTAGES, counter: COUNTER, sides: SIDES, holdTics: HOLD_TICS }), compareCounter);

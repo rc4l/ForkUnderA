@@ -15,6 +15,8 @@
 #ifndef ZX_FOCUSGLOW_H
 #define ZX_FOCUSGLOW_H
 
+#include "features/menu-style/computation/stylelump_compute.h"
+
 namespace zx
 {
 
@@ -24,6 +26,11 @@ namespace zx
 // span rather than one unit on purpose: the virtual-to-real mapping is fractional, so asking the
 // width of a single virtual pixel rounds to 1 at some x and 2 at others, and the orb visibly changed
 // size as it moved. A hundred units divides that rounding error by a hundred.
+//
+// [Doruk-Aksoy] `tint` is the orb's colour, its opacity scaling the whole orb.
+void DrawFocusGlow(int screenX, int screenY, int scaleSpan, const StyleTint &tint);
+
+// [Doruk-Aksoy] The orb in the colour it shipped with, as the menu tab bar draws it.
 void DrawFocusGlow(int screenX, int screenY, int scaleSpan);
 
 } // namespace zx

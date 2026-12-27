@@ -35,6 +35,7 @@
 ** real way to test it.
 */
 
+#include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include <assert.h>
 #include <vector>
@@ -5318,6 +5319,11 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 		break;
 	}
 
+	// [Doruk-Aksoy] features/tic-pain: kept on the server since only it deals damage.
+	case APROP_FUA_PainThreshold:
+		actor->PainThreshold = value;
+		break;
+
 	// [Doruk-Aksoy] features/thru-bits: sent when it changed, since a client collides its own pawn and missiles too.
 	case APROP_FUA_ThruBits:
 		if ( actor->ThruBits != static_cast<DWORD>( value ))
@@ -5499,6 +5505,7 @@ int DLevelScript::GetActorProperty (int tid, int property)
 	case APROP_FriendlySeeBlocks:	return zx::acsparity::FriendlySeeBlocks(actor);
 	case APROP_WaterDepth:	return zx::acsparity::WaterDepth(actor);
 	case APROP_FUA_ThruBits:	return static_cast<int>(actor->ThruBits);
+	case APROP_FUA_PainThreshold:	return actor->PainThreshold;
 	case APROP_FUA_BounceFactor:	return actor->Ext().bouncefactor.Raw();
 	case APROP_FUA_WallBounceFactor:	return actor->Ext().wallbouncefactor.Raw();
 	case APROP_FUA_BurrowDistance:
@@ -5573,6 +5580,7 @@ int DLevelScript::CheckActorProperty (int tid, int property, int value)
 		case APROP_FUA_HitSides:
 		case APROP_FUA_BounceFactor:
 		case APROP_FUA_WallBounceFactor:
+		case APROP_FUA_PainThreshold:
 		case APROP_RejumpDelay:	// [rc4l] upstream left it out, so CheckActorProperty always said no
 			return (GetActorProperty(tid, property) == value);
 
@@ -12610,6 +12618,7 @@ scriptwait:
 			{
 				int line;
 				zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim
+				zx::smartchase::LinesChanged();	// [Doruk-Aksoy] features/smart-chase
 
 				FLineIdIterator itr(STACK(2));
 				while ((line = itr.Next()) >= 0)
@@ -12652,6 +12661,7 @@ scriptwait:
 			{
 				int line;
 				zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim
+				zx::smartchase::LinesChanged();	// [Doruk-Aksoy] features/smart-chase
 
 				FLineIdIterator itr(STACK(2));
 				while ((line = itr.Next()) >= 0)

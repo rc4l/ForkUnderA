@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+
+#include "features/smart-chase/smartchase.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+
+#include "actor.h"
+#include "d_player.h"
+#include "doomstat.h"
+#include "m_random.h"
+#include "p_enemy.h"
+#include "p_local.h"
+#include "features/chase-trim/chasetrim.h"
+#include "features/net-replication/actorstate.h"
+#include "features/slope-walk/slopewalk.h"
+#include "features/smart-chase/follow.h"
+#include "features/smart-chase/maps.h"
+
+static FRandom pr_smartchase("FuaSmartChase");
+
+// [Doruk-Aksoy] Prints each choice of the monsters with this TID, 0 for none.
+CVAR(Int, fua_dev_smartchase_trace, 0, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] Times each chase call and look and checks each walk, which costs more than what it measures.
+CVAR(Bool, fua_dev_smartchase_times, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+
+namespace zx { namespace smartchase {
+
+const AActor *g_aimed = NULL;
+
+namespace {
+
+// [Doruk-Aksoy] Cells today's walk is checked over for being open all the way, some 1500 units.
+const int kStraightCells = 48;
+// [Doruk-Aksoy] Cells ahead a leg is planned.
+const int kRunCells = 16;
+// [Doruk-Aksoy] Re-plans a monster leaves the map alone after something but a monster refused every way it gave.
+const int kDropReplans = 4;
+// [Doruk-Aksoy] Most chase calls a monster on its own way, by chance or past others in its way, goes before it looks again.
+const int kStrayCalls = 8;
+
+int64_t g_aimX, g_aimY;		// raw offsets the aimed walker wants to cover
+
+// [Doruk-Aksoy] Whether today's walk to the target is open on some layer.
+bool StraightClear(const Look &look, const Cells &target)
+{
+	for (int k = 0; k < look.cells.count; k++)
+		for (int t = 0; t < target.count; t++)
+			if (g_grid.LayerOf(look.cells.at[k]) == g_grid.LayerOf(target.at[t]) && ComputeStraightClear(g_grid, look.group->links, look.cells.at[k], target.at[t], kStraightCells))
+				return true;
+	return false;
+}
+
+// [Doruk-Aksoy] Keeps the cells the target is nearest from, and their distance.
+void KeepNearest(const Group &group, int player, Look &look)
+{
+	const Cells all = look.cells;
+	look.cells.count = 0;
+	look.field = Field{ &group, NULL, kUnreached, 0 };
+	for (int k = 0; k < all.count; k++)
+	{
+		const Field field = FieldAt(group, all.at[k], player);
+		const bool nearer = field.here != kUnreached && (look.cells.count == 0 || field.Before(look.field));
+		if (nearer)
+			look.cells.count = 0;
+		else if (look.cells.count == 0 || field.near != look.field.near || field.here != look.field.here)
+			continue;
+		look.field = field;
+		look.cells.at[look.cells.count++] = all.at[k];
+	}
+}
+
+} // namespace
+
+bool Follows(const AActor *actor)
+{
+	return ComputeFollows(sv_fua_smartchase, (actor->fua_flags & FUAF_SMARTCHASE) != 0, (actor->fua_flags & FUAF_NOSMARTCHASE) != 0);
+}
+
+// [Doruk-Aksoy] Whether the maps speak for this walker now: on its feet, moving, climbing and dropping as they assume, and after a living player's own body.
+bool MapsServe(AActor *actor)
+{
+	AActor *target = actor->target;
+	return (actor->flags3 & MF3_ISMONSTER) && target != NULL && target->player != NULL && target->player->mo == target && target->health > 0 &&
+		!(actor->flags & (MF_FLOAT | MF_NOGRAVITY)) && !(actor->flags2 & MF2_CANTLEAVEFLOORPIC) && actor->Speed != 0 &&
+		actor->MaxStepHeight >= 24 * FRACUNIT && actor->MaxDropOffHeight >= 24 * FRACUNIT &&
+		(actor->z <= actor->floorz || (actor->flags2 & MF2_ONMOBJ) || zx::slopewalk::OnSlope(actor));
+}
+
+// [Doruk-Aksoy] Looks the monster up, noting it as a user of its size's maps; false without a way to its target.
+bool LookUp(AActor *actor, Look &look)
+{
+	const int64_t start = CallNs();
+	g_stats.asks++;
+	const int g = GroupOf(actor);
+	if (g < 0)
+	{
+		g_stats.tooBig++;
+		return false;
+	}
+	Group &group = g_groups[g];
+	look.group = &group;
+	look.apart = false;
+	const Target &aim = TargetOf(group, actor->target);
+	const Cells &target = aim.cells;
+	// [Doruk-Aksoy] A player stands nowhere the maps know for a moment at most, so nobody takes it for being apart.
+	if (target.count == 0)
+	{
+		g_stats.noRoute++;
+		return false;
+	}
+	look.x = Sixteenths(actor->x);
+	look.y = Sixteenths(actor->y);
+	look.cells = CellsOf(group, actor);
+	if (look.cells.count == 0)
+	{
+		g_stats.noCell++;
+		return false;
+	}
+	bool together = false;
+	for (int k = 0; k < look.cells.count; k++)
+	{
+		const int32_t area = group.areas.Of(NodeAt(group, look.cells.at[k]));
+		for (int t = 0; t < target.count; t++)
+			together |= area != 0 && aim.areas[t] == area;
+	}
+	look.apart = !together;
+	if (!together)
+	{
+		g_stats.noRoute++;
+		g_stats.apart++;
+		g_stats.askNs += CallNs() - start;
+		return false;
+	}
+	look.straight = StraightClear(look, target);
+	if (look.straight && !fua_dev_smartchase)
+	{
+		g_stats.routes++;
+		g_stats.askNs += CallNs() - start;
+		return true;
+	}
+	// [Doruk-Aksoy] Only who has a way that bends is noted, since the maps have nothing to say to the others.
+	const Cells all = look.cells;
+	for (int k = 0; k < all.count; k++)
+		group.use.Note(all.at[k], gametic);
+	KeepNearest(group, (int)(actor->target->player - players), look);
+	if (look.field.near == NULL && !group.useFar.Sized())
+		group.useFar.Reset((int)g_grid.Cells());
+	for (int k = 0; k < all.count && look.field.near == NULL; k++)
+		group.useFar.Note(all.at[k], gametic);
+	g_stats.askNs += CallNs() - start;
+	if (look.field.here == kUnreached)
+	{
+		g_stats.noRoute++;
+		return false;
+	}
+	g_stats.routes++;
+	g_stats.nearRoutes += look.field.near != NULL;
+	if (fua_dev_smartchase)
+	{
+		const unsigned dirs = look.Dirs(0);
+		const int turn = ComputeTurnBetween(dirs, ComputeDirToward((actor->target->x - actor->x).Raw(), (actor->target->y - actor->y).Raw()));
+		g_stats.detours += look.field.here * 5 > ComputeStraightCost(g_grid, look.cells.at[0], target.at[0]) * 6;
+		g_stats.turned45 += turn == 1;
+		g_stats.turned90 += turn >= 2 && turn < 8;
+	}
+	return true;
+}
+
+namespace {
+
+DirOrder OrderFor(AActor *actor, const Look &look)
+{
+	const int64_t start = CallNs();
+	const DirOrder order = ComputeDirOrder(look.Dirs(0), look.Dirs(kSlack), (actor->target->x - actor->x).Raw(), (actor->target->y - actor->y).Raw(),
+		actor->movedir, ((uint32_t)pr_smartchase() << 16) | ((uint32_t)pr_smartchase() << 8) | (uint32_t)pr_smartchase());
+	g_stats.askNs += CallNs() - start;
+	return order;
+}
+
+void Trace(AActor *actor, const char *what, const Look &look, const DirOrder &order)
+{
+	if (fua_dev_smartchase_trace == 0 || actor->tid != fua_dev_smartchase_trace)
+		return;
+	FString dirs;
+	for (int k = 0; k < order.count; k++)
+		dirs.AppendFormat("%d", order.dirs[k]);
+	Printf("smartchase tic %d %s: at (%d, %d) dist %d ways %s, going %d for %d, count %d, blocked by %s\n", gametic, what, (int)(actor->x.Raw() >> 16), (int)(actor->y.Raw() >> 16), look.field.here, dirs.GetChars(),
+		actor->movedir, actor->FuaRoute, actor->movecount, actor->BlockingMobj != NULL ? actor->BlockingMobj->GetClass()->TypeName.GetChars() : "none");
+}
+
+uint8_t StrayCalls() { return (uint8_t)(2 + pr_smartchase() % (kStrayCalls - 1)); }
+
+} // namespace
+
+// [Doruk-Aksoy] One ordinary chase step in a direction.
+static Outcome Walk(AActor *actor, int dir)
+{
+	actor->movedir = (SBYTE)dir;
+	if (P_SmartMove(actor))
+		return kMoved;
+	// [Doruk-Aksoy] P_Move clears the direction where a special line was in the way, such as a door still opening.
+	return actor->movedir == DI_NODIR || actor->BlockingMobj != NULL ? kByActor : kByWall;
+}
+
+Outcome WalkTo(AActor *actor, int64_t dx, int64_t dy)
+{
+	g_aimed = actor;
+	g_aimX = FromSixteenths(dx).Raw();
+	g_aimY = FromSixteenths(dy).Raw();
+	const Outcome outcome = Walk(actor, ComputeDirToward(dx, dy));
+	g_aimed = NULL;
+	return outcome;
+}
+
+// [Doruk-Aksoy] One step out of the cell in a direction the map gave, lining up first where the way is narrow, and how long to keep it.
+static Outcome TryDir(AActor *actor, const Look &look, int dir)
+{
+	const Links &links = look.group->links;
+	const int cell = look.CellFor(dir);
+	// [Doruk-Aksoy] A lift that is not there yet is waited for like a monster in the way.
+	const Outcome refused = !g_grid.waits.empty() && (g_grid.waits[(size_t)cell] || g_grid.waits[(size_t)(cell + kDirY[dir] * g_grid.w + kDirX[dir])]) ? kByActor : kByWall;
+	int64_t ex, ey;
+	ComputeExitPoint(g_grid, links, cell, dir, look.x, look.y, ex, ey);
+	const bool there = std::abs(ex - look.x) <= kLinedUp && std::abs(ey - look.y) <= kLinedUp;
+	const bool inside = ComputeCellAt(g_grid, look.x, look.y) == cell - g_grid.LayerOf(cell) * g_grid.PerLayer();
+	if (there || (inside && ComputeRunsOn(g_grid, links, cell, dir, look.x, look.y)))
+	{
+		int calls = 1;
+		if (inside)
+		{
+			const int run = ComputeRun(g_grid, links, cell, dir, look.x, look.y, kRunCells, [&look](int on) { return look.field.Dist(on); });
+			calls = ComputeLegCalls(g_grid, cell, dir, run, look.x, look.y, Sixteenths(actor->Speed) * zx::chasetrim::StepScale());
+		}
+		const Outcome outcome = Walk(actor, dir);
+		if (outcome == kMoved && actor->movedir != DI_NODIR)
+			actor->FuaRoute = (BYTE)calls;
+		return outcome == kByWall ? refused : outcome;
+	}
+	// [Doruk-Aksoy] Straight to the crossing point, else along one axis and then the other.
+	const int64_t dx = FromSixteenths(ex).Raw() - actor->x.Raw(), dy = FromSixteenths(ey).Raw() - actor->y.Raw();
+	const int64_t ways[3][2] = { { dx, dy }, { kDirX[dir] != 0 ? 0 : dx, kDirX[dir] != 0 ? dy : 0 }, { kDirX[dir] != 0 ? dx : 0, kDirX[dir] != 0 ? 0 : dy } };
+	for (const int64_t *way : ways)
+	{
+		if (std::max(std::abs(way[0]), std::abs(way[1])) < FRACUNIT / 16)
+			continue;
+		g_aimed = actor;
+		g_aimX = way[0];
+		g_aimY = way[1];
+		const Outcome outcome = Walk(actor, ComputeDirToward(way[0], way[1]));
+		g_aimed = NULL;
+		g_stats.aims++;
+		g_stats.aimSteps += outcome == kMoved;
+		if (outcome == kMoved && actor->movedir != DI_NODIR)
+			actor->FuaRoute = 1;
+		if (outcome != kByWall)
+			return outcome;
+	}
+	return refused;
+}
+
+namespace {
+
+// [Doruk-Aksoy] What came of a look at the map: a step, a wait for a monster asked to give way, or neither, which leaves it to the plain chase.
+enum Taken { kTaken, kWaits, kRefused };
+
+// [Doruk-Aksoy] Takes the first way of the order that is free, else settles it with those in its way; a monster every way refused though no monster stood there leaves the map alone for a while.
+Taken TakeOne(AActor *actor, const Look &look, const DirOrder &order)
+{
+	bool walls = order.count > 0;
+	AActor *by[8] = {};
+	for (int k = 0; k < order.count; k++)
+	{
+		const Outcome outcome = TryDir(actor, look, order.dirs[k]);
+		if (outcome == kMoved)
+		{
+			zx::netreplication::SendWalkerTurned(actor);
+			return kTaken;
+		}
+		walls &= outcome == kByWall;
+		by[k] = actor->BlockingMobj;
+	}
+	// [Doruk-Aksoy] In a jam a refusal may name nobody though a monster is why.
+	if (walls && actor->FuaJam == 0)
+	{
+		actor->FuaRoute = ComputeRouteDropped(kDropReplans);
+		g_stats.dropped++;
+		Trace(actor, "finds only walls", look, order);
+		return kRefused;
+	}
+	return MeetCrowd(actor, look, order, by) ? kWaits : kRefused;
+}
+
+} // namespace
+
+void BendStep(int speed, fixed_t &deltax, fixed_t &deltay)
+{
+	int64_t x, y;
+	ComputeStepToward(g_aimX, g_aimY, speed, x, y);
+	deltax = fixed_t::FromRaw(x);
+	deltay = fixed_t::FromRaw(y);
+}
+
+// [Doruk-Aksoy] Whether a monster no way led from has nothing new to ask: nothing opened since, its target is the same player, and it is not the one time in 16 it asks anyway.
+static bool StillApart(AActor *actor)
+{
+	const int g = GroupOf(actor);
+	return g >= 0 && actor->target != NULL && actor->target->player != NULL &&
+		actor->FuaRoute == ComputeRouteApart(g_groups[g].Openings(), (int)(actor->target->player - players)) && (pr_smartchase() & 15) != 0;
+}
+
+bool Turn(AActor *actor, fixed_t &deltax, fixed_t &deltay)
+{
+	const bool follows = Follows(actor);
+	if (!follows && !fua_dev_smartchase)
+		return false;
+	if (ComputeIsApart(actor->FuaRoute))
+	{
+		if (StillApart(actor))
+		{
+			g_chase = kChaseNoRoute;
+			g_stats.spared++;
+			return false;
+		}
+	}
+	else if (ComputeRouteStaysDropped(actor->FuaRoute))
+	{
+		Trace(actor, "leaves the map alone", Look(), DirOrder());
+		return false;
+	}
+	actor->FuaRoute = 0;
+	// [Doruk-Aksoy] An offset other than its target's means it flees, strafes or walks to a goal.
+	g_chase = kChaseOther;
+	if (!MapsServe(actor) || deltax != actor->target->x - actor->x || deltay != actor->target->y - actor->y)
+		return false;
+	if (!g_built || g_refused)
+	{
+		g_wanted |= follows;
+		return false;
+	}
+	g_stats.choices++;
+	g_stats.turns += follows;
+	Look look;
+	const bool route = LookUp(actor, look);
+	g_chase = !route ? kChaseNoRoute : look.straight ? kChaseStraight : kChaseRoute;
+	if (!route && follows && look.apart)
+		actor->FuaRoute = ComputeRouteApart(look.group->Openings(), (int)(actor->target->player - players));
+	if (!route || !follows)
+		return false;
+	if (look.straight)
+	{
+		g_stats.straight++;
+		return false;
+	}
+	// [Doruk-Aksoy] Now and then it goes its own way.
+	if ((pr_smartchase() & 7) == 0)
+	{
+		g_stats.leftAlone++;
+		actor->FuaRoute = StrayCalls();
+		Trace(actor, "left to chance", look, DirOrder());
+		return false;
+	}
+	const DirOrder order = OrderFor(actor, look);
+	if (order.count == 0)
+		return false;
+	const int olddir = actor->movedir;
+	const Taken taken = TakeOne(actor, look, order);
+	if (taken != kRefused)
+	{
+		g_stats.followed += taken == kTaken;
+		actor->movecount = pr_smartchase() & 15;
+		Trace(actor, taken == kTaken ? "follows" : "waits", look, order);
+		return true;
+	}
+	g_stats.refused++;
+	actor->movedir = (SBYTE)olddir;
+	Trace(actor, "refused", look, order);
+	if (actor->FuaRoute != 0)
+		return false;
+	actor->FuaRoute = StrayCalls();
+	deltax = kDirX[order.dirs[0]] * 64 * FRACUNIT;
+	deltay = kDirY[order.dirs[0]] * 64 * FRACUNIT;
+	return false;
+}
+
+bool Step(AActor *actor)
+{
+	if (!ComputeOnLeg(actor->FuaRoute))
+		return P_SmartMove(actor);
+	if (!ComputeLegEnds(actor->FuaRoute))
+	{
+		if (P_SmartMove(actor))
+			return true;
+		actor->FuaRoute = 0;
+		return false;
+	}
+	actor->FuaRoute = 0;
+	Look look;
+	if (!g_built || g_refused || !Follows(actor) || !MapsServe(actor) || actor->movedir == DI_NODIR || !LookUp(actor, look))
+		return P_SmartMove(actor);
+	g_stats.legs++;
+	g_chase = look.straight ? kChaseStraight : kChaseRoute;
+	// [Doruk-Aksoy] From here on today's walk gets there, which the re-plan that follows takes.
+	if (look.straight)
+		return false;
+	const DirOrder order = OrderFor(actor, look);
+	if (order.count == 0)
+		return P_SmartMove(actor);
+	const Taken taken = TakeOne(actor, look, order);
+	if (taken != kRefused)
+	{
+		g_stats.legTurns += taken == kTaken;
+		Trace(actor, taken == kTaken ? "turns" : "waits", look, order);
+		return true;
+	}
+	g_stats.legRefused++;
+	Trace(actor, "turn refused", look, order);
+	return false;
+}
+
+}} // namespace zx::smartchase

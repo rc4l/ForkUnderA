@@ -34,6 +34,7 @@
 ** or false if it could not perform the desired action.
 */
 
+#include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include "doomstat.h"
 #include "p_local.h"
@@ -2924,6 +2925,7 @@ FUNC(LS_Line_SetBlocking)
 	}
 
 	zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim
+	zx::smartchase::LinesChanged();	// [Doruk-Aksoy] features/smart-chase
 	FLineIdIterator itr(arg0);
 	int line;
 	while ((line = itr.Next()) >= 0)
@@ -3478,6 +3480,7 @@ FUNC(LS_ClearForceField)
 			{
 				line->flags &= ~(ML_BLOCKING|ML_BLOCKEVERYTHING);
 				zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim
+				zx::smartchase::LinesChanged();	// [Doruk-Aksoy] features/smart-chase
 				line->special = 0;
 				line->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 				line->sidedef[0]->SetTexture(side_t::mid, FNullTextureID());
@@ -3507,6 +3510,7 @@ FUNC(LS_GlassBreak)
 
 	ln->flags &= ~(ML_BLOCKING|ML_BLOCKEVERYTHING);
 	zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim
+	zx::smartchase::LinesChanged();	// [Doruk-Aksoy] features/smart-chase
 
 	// [BC] If we're the server, update this line's blocking.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -4002,7 +4006,7 @@ lnSpecFunc LineSpecials[] =
 	/* 104 */ LS_Ceiling_CrushAndRaiseSilentDist,
 	/* 105 */ LS_Door_WaitRaise,
 	/* 106 */ LS_Door_WaitClose,
-	/* 107 */ LS_NOP,
+	/* 107 */ LS_NOP,		// Line_SetPortalTarget, [Doruk-Aksoy] features/portals
 	/* 108 */ LS_NOP,
 	/* 109 */ LS_Light_ForceLightning,
 	/* 110 */ LS_Light_RaiseByValue,
@@ -4051,7 +4055,7 @@ lnSpecFunc LineSpecials[] =
 	/* 153 */ LS_Team_GivePoints,
 	/* 154 */ LS_Teleport_NoStop,
 	/* 155 */ LS_NOP,
-	/* 156 */ LS_NOP,
+	/* 156 */ LS_NOP,		// Line_SetPortal, set up by features/portals
 	/* 157 */ LS_NOP,		// SetGlobalFogParameter // in GZDoom
 	/* 158 */ LS_NOP,		// FS_Execute
 	/* 159 */ LS_Sector_SetPlaneReflection,
@@ -4183,7 +4187,7 @@ lnSpecFunc LineSpecials[] =
 	/* 284 */ LS_Generic_CrusherDist,
 	/* 285 */ LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP,
 	/* 291 */ LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP, LS_NOP,
-	/* 301 */ LS_NOP
+	/* 301 */ LS_NOP		// Line_QuickPortal, set up by features/portals
 };
 static_assert(countof(LineSpecials) == zx::linespecials::kLineSpecialCount, "one LineSpecials slot a special, 0 to 301");
 

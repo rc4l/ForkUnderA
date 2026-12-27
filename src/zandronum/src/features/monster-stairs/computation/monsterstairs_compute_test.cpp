@@ -65,6 +65,7 @@ TEST(MonsterStairs, AnUnboundedSideMeasuresNothing)
 	EXPECT_EQ(0, ComputeLineFloorDrop(hi, 0));
 	EXPECT_EQ(0, ComputeLineFloorDrop(0, lo));
 	EXPECT_EQ(0, ComputeLineFloorDrop(0, hi));
+	EXPECT_EQ(0, ComputeLineFloorDrop(std::numeric_limits<int32_t>::min(), 40 * UNIT));
 }
 
 // [Doruk-Aksoy] Off, the box's whole spread decides as Doom decided: three 16-high steps under an Imp read as a 32-unit cliff.
@@ -102,6 +103,24 @@ TEST(MonsterStairs, NoLiftOntoALedgeOrWhenStandingOnTop)
 	EXPECT_FALSE(ComputeStairLift(0, 48 * UNIT, DROP + 1, DROP));
 	EXPECT_FALSE(ComputeStairLift(-48 * UNIT, -48 * UNIT, 16 * UNIT, DROP));
 	EXPECT_FALSE(ComputeStairLift(0, -16 * UNIT, 16 * UNIT, DROP));
+}
+
+// [Doruk-Aksoy] A Mancubus meeting the top of a ramp half as high as it is long stands 24 and a bit below it.
+TEST(MonsterStairs, ARampsEndIsNoStepWhenOn)
+{
+	EXPECT_TRUE(ComputeStepBlocked(28 * UNIT, 4 * UNIT, 0, DROP, false));
+	EXPECT_FALSE(ComputeStepBlocked(28 * UNIT, 4 * UNIT, 0, DROP, true));
+	EXPECT_FALSE(ComputeStepBlocked(60 * UNIT, DROP, DROP, DROP, true));
+	EXPECT_FALSE(ComputeStepBlocked(DROP, DROP, DROP, DROP, false));
+}
+
+// [Doruk-Aksoy] A ledge still stops it by its line, and one a fast walker's box has wholly passed by the floor under its middle.
+TEST(MonsterStairs, ALedgeIsStillAStepWhenOn)
+{
+	EXPECT_TRUE(ComputeStepBlocked(64 * UNIT, 0, 64 * UNIT, DROP, true));
+	EXPECT_TRUE(ComputeStepBlocked(64 * UNIT, 64 * UNIT, 0, DROP, true));
+	EXPECT_TRUE(ComputeStepBlocked(DROP + 1, 0, DROP + 1, DROP, true));
+	EXPECT_TRUE(ComputeStepBlocked(DROP + 1, DROP + 1, 0, DROP, true));
 }
 
 // [Doruk-Aksoy] On never blocks more than off: a spread the caller already narrowed (a 3D-midtex bridge zeroes it) wins over a larger line drop.

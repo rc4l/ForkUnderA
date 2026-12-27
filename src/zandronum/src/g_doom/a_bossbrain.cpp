@@ -155,7 +155,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BrainSpit)
 			}
 			else
 			{
-				spit->special2 = (int)((targ->x - self->x) / spit->velx);
+				spit->special2 = (int)(self->Vec2To(targ).x / spit->velx);
 			}
 			// [GZ] Calculates when the projectile will have reached destination
 			spit->special2 += level.maptime;

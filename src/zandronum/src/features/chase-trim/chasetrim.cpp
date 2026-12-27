@@ -63,29 +63,31 @@ MemoEntry *EntryOf(const AActor *actor)
 	return entry.owner == actor ? &entry : NULL;
 }
 
-// [Doruk-Aksoy] The walker's entry, made empty on first use.
-MemoEntry &EntryFor(AActor *actor)
+// [Doruk-Aksoy] The walker's entry, made empty on first use; NULL once 65535 walkers hold one.
+MemoEntry *EntryFor(AActor *actor)
 {
 	if (MemoEntry *entry = EntryOf(actor))
-		return *entry;
+		return entry;
 	uint32_t index;
 	if (!g_freeMemos.empty())
 	{
 		index = g_freeMemos.back();
 		g_freeMemos.pop_back();
 	}
-	else
+	else if (g_memos.size() < UINT16_MAX)
 	{
 		g_memos.emplace_back();
 		index = (uint32_t)g_memos.size();
 	}
+	else
+		return NULL;
 	MemoEntry &entry = g_memos[index - 1];
 	entry.memo = BlockMemo();
 	for (TObjPtr<AActor> &blocker : entry.blockers)
 		blocker = NULL;
 	entry.owner = actor;
-	actor->FuaMemoIndex = index;
-	return entry;
+	actor->FuaMemoIndex = (uint16_t)index;
+	return &entry;
 }
 
 int g_stepScale = 1;
@@ -232,8 +234,11 @@ void Commit(AActor *actor)
 {
 	if ((g_call.things | g_call.walls) == 0 || actor->x.Raw() != g_call.x || actor->y.Raw() != g_call.y || actor->z.Raw() != g_call.z)
 		return;
+	MemoEntry *made = EntryFor(actor);
+	if (made == NULL)
+		return;
 	g_stats.commits++;
-	MemoEntry &entry = EntryFor(actor);
+	MemoEntry &entry = *made;
 	BlockMemo &memo = entry.memo;
 	if (g_call.walls != 0)
 		ComputeMemoRecordLines(memo, g_call.walls, g_call.x, g_call.y, g_call.z, g_worldEpoch, level.maptime);
