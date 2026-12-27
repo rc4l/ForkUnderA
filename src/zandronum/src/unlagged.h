@@ -55,6 +55,8 @@
 #include "doomdef.h"
 #include "p_trace.h"
 
+namespace zx { namespace netsnapshot { struct SnapAhead; } }
+
 void	UNLAGGED_Tick( void );
 int		UNLAGGED_Gametic( player_t *player );
 // [Kaori-Chani] The tic this player's screen drew player number `other` on, or with none the rest,
@@ -69,6 +71,13 @@ void	UNLAGGED_Reconcile( AActor *actor, bool ownPlace = true );
 int		UNLAGGED_NoteCommand( player_t *player );
 void	UNLAGGED_ForgetOwnPast( player_t *player );
 void	UNLAGGED_BodyPlaced( player_t *player );
+// [Kaori-Chani] A missile's extra tics: whether `shooter`'s may have any, and from Begin to End
+// each step's planes and other players, on tic `planeTic` and on `playerTics` in sixteenths.
+bool	UNLAGGED_MayRun( const player_t *shooter );
+void	UNLAGGED_RunBegin( player_t *shooter );
+void	UNLAGGED_RunStep( int planeTic, const int *playerTics,
+			const zx::netsnapshot::SnapAhead *ahead );
+void	UNLAGGED_RunEnd( );
 void	UNLAGGED_SwapSectorUnlaggedStatus( );
 void	UNLAGGED_Restore( AActor *actor );
 void	UNLAGGED_RecordPlayer( player_t *player );

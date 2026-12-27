@@ -29,6 +29,7 @@
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/ack_compute.h"
+#include "features/net-snapshot/computation/clock_compute.h"	// [Kaori-Chani] SnapDatagramMark
 #include "features/net-snapshot/computation/sound_compute.h"
 #include "network/servercommands.h"	// ServerCommands::SoundActor and SoundPoint, below
 #include "features/net-snapshot/apply.h"
@@ -158,7 +159,9 @@ void zx::netsnapshot::OnSnapshot( BYTESTREAM_s * pByteStream )
 	const BYTE resetCount = static_cast<BYTE>( pByteStream->ReadByte( ));
 	const BYTE ackLag = static_cast<BYTE>( pByteStream->ReadByte( ));
 	const WORD reliableLow = static_cast<WORD>( pByteStream->ReadShort( ));
-	const int size = pByteStream->ReadShort( );
+	// [Kaori-Chani] Both bytes cut short read as a size no payload has.
+	const int sizeWord = static_cast<WORD>( pByteStream->ReadShort( ));
+	const int size = sizeWord & SNAP_SIZE_MASK;
 
 	if (( size <= 0 ) || ( size > 8192 ))
 	{
@@ -246,6 +249,9 @@ void zx::netsnapshot::OnSnapshot( BYTESTREAM_s * pByteStream )
 	s_ackHistory );
 	SetDatagramGapBehind( ComputeAckSettled( static_cast<unsigned int>( seq ), ackLag,
 		missingBack ) == false );
+	const SnapDatagramMark mark = { static_cast<unsigned int>( seq ),
+		( sizeWord & SNAP_SIZE_FIRST ) != 0, ( sizeWord & SNAP_SIZE_LAST ) != 0 };
+	SetDatagramMark( mark );
 
 	// The mover sink sorts this payload's records by it.
 	MoverBeginDatagram( resetCount );

@@ -64,6 +64,7 @@
 #include "network_enums.h"
 #include "features/net-protocol/testfaults.h"   // [rc4l] fua_debug_unlagged_ticoffset
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] DrawnTics
+#include "features/net-snapshot/missilelog.h"	// [Kaori-Chani] fua_missile_report
 #include "unlagged.h"	// [Kaori-Chani] UNLAGGED_NoteCommand
 #include "p_acs.h"
 #include "v_video.h"
@@ -325,6 +326,7 @@ static CLIENT_MOVE_COMMAND_s clientcommand_CreateMoveCommand( void )
 	// the shooter's own place, which the server notes as it runs the command.
 	moveCMD.drawnTics = zx::netsnapshot::DrawnTics( CLIENT_GetLatestServerGametic( )
 		+ CLIENT_GetServerGameticOffset( ), UNLAGGED_NoteCommand( &players[consoleplayer] ));
+	zx::netsnapshot::NoteMissileCommand( );
 	moveCMD.cmd = players[consoleplayer].cmd;
 
 	// [BB] If we think that we can't move, don't even try to tell the server that we

@@ -106,6 +106,24 @@ SnapPlayStep ComputePlayNext(const SnapPlay& p, unsigned int ticRate);
 // [Kaori-Chani] One client tic, which leaves nobody more than SNAP_PLAY_BACK behind.
 void ComputePlayTic(SnapPlay& p, int gametic, unsigned int ticRate);
 
+// [Kaori-Chani] The tic a play shows everyone on, as a server's history counts them: a tic on from
+// the played one's, and what the play drew ahead.
+double ComputePlayShown(const SnapPlay& p);
+
+// [Kaori-Chani] Those of the last plays, by the client tic each was made on.
+static const int SNAP_PLAYS_KEPT = 8;
+struct SnapPlayShown
+{
+	bool	bHave[SNAP_PLAYS_KEPT];
+	int		tic[SNAP_PLAYS_KEPT];
+	double	shown[SNAP_PLAYS_KEPT];
+};
+void ComputePlayShownNote(SnapPlayShown& s, int gametic, double shown);
+
+// [Kaori-Chani] The tic a frame showed them on, `frac` through a copy made as client tic `tic` was
+// to start, between the two plays before it; `none` where either isn't kept.
+double ComputePlayShownAt(const SnapPlayShown& s, int tic, fixed_t frac, double none);
+
 void ComputeWatchReset(SnapWatch& w);
 
 // [Kaori-Chani] Takes a player's record of a snapshot, `last` the tic of the one before: with none

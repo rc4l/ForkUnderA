@@ -14,9 +14,10 @@ command in that dispatch, are read in `ghostactor.cpp` ([ghostactor.md](ghostact
 
 `OnSnapshot`, in order:
 1. Reads the header (frame, game tic, datagram sequence, map stamp, reset count, ack lag, newest
-   reliable sequence, payload size), and refuses an implausible or truncated payload without acking
-   it. The bounds are checked here, since `ReadBuffer`'s overflow path leaves the previous packet's
-   bytes in the buffer, which would decode cleanly against the wrong frame.
+   reliable sequence, payload size, with its place in its frame in the size's two top bits), and
+   refuses an implausible or truncated payload without acking it. The bounds are checked here, since
+   `ReadBuffer`'s overflow path leaves the previous packet's bytes in the buffer, which would decode
+   cleanly against the wrong frame.
 2. Passes the reliable sequence to `CLIENT_NoteReliableSequence`, ahead of the map stamp test, so a
    lost reliable tail is requested even from an old map's datagram; not while playing a demo
    (`CLIENTDEMO_IsPlaying`), whose announcements belong to the recorded server, and not before this
@@ -37,7 +38,9 @@ command in that dispatch, are read in `ghostactor.cpp` ([ghostactor.md](ghostact
    (`ComputeAckSettled` on the echoed ack lag; `SetDatagramGapBehind`), which the checksum reads as
    unsettled. It errs cautious: the missing datagram may belong to an unrelated frame, so a few
    settled records read as unsettled.
-6. Applies the payload with `ApplyDelta`, between `MoverBeginDatagram` and `MoverEndDatagram`, and
+6. Hands the decoder the datagram's number and whether it is its frame's first and last
+   (`SetDatagramMark`), by which it knows which tics came whole ([entities.md](entities.md)).
+   Applies the payload with `ApplyDelta`, between `MoverBeginDatagram` and `MoverEndDatagram`, and
    records it if `fua_csnap_record` is running (`RecorderDelta`), with the same bytes and arrival
    time the decoder saw.
 7. Hides the legacy copies of ids that just entered, on the packet clock so that a low frame rate
