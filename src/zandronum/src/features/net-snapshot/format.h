@@ -626,9 +626,9 @@ typedef char snap_assert_props_length_wide[
 #define SNAP_PROPS_USERWORDS_MAX	1200
 typedef char snap_assert_props_userwords[(SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS
 	+ 6 * SNAP_PROPS_USERWORDS_MAX <= 8192) ? 1 : -1];
-// [Doruk-Aksoy] features/subtic: and with an actor's own speeds and minimums at their widest, 4 + 4 a phase each, and the weapon count, so only held weapons ever wait on the room (TimingWeaponRoom).
+// [Doruk-Aksoy] features/subtic: and with an actor's own speeds and minimums at their widest, two masks and 4 a phase each, and the weapon count, so only held weapons ever wait on the room (TimingWeaponRoom).
 typedef char snap_assert_props_timing[(SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS
-	+ 6 * SNAP_PROPS_USERWORDS_MAX + 2 * (4 + 4 * 31) + 1 <= 8192) ? 1 : -1];
+	+ 6 * SNAP_PROPS_USERWORDS_MAX + 2 * (8 + 4 * 31) + 1 <= 8192) ? 1 : -1];
 
 // The largest payload any type carries, which sizes every event buffer; a
 // larger new type goes here as well as in EventBytes.
@@ -2389,10 +2389,11 @@ struct SnapTimingBytes
 	unsigned int	count;
 };
 
-// [Doruk-Aksoy] The phases a timing block's mask covers, zx::subtic's PHASE_Count, and its widest block.
+// [Doruk-Aksoy] The phases a timing block's mask covers, zx::subtic's PHASE_Count, the mask's bit saying a mask of the phases a frame set follows, and the widest block.
 #define SNAP_PROPS_PHASES			31
 #define SNAP_PROPS_PHASEMASK		0x7FFFFFFFu
-#define SNAP_PROPS_PHASEVALUES_MAX	(4 + 4 * SNAP_PROPS_PHASES)
+#define SNAP_PROPS_PHASES_FRAME		0x80000000u
+#define SNAP_PROPS_PHASEVALUES_MAX	(8 + 4 * SNAP_PROPS_PHASES)
 // [Doruk-Aksoy] The held weapons a set tells at most, one's widest entry, and the count byte's bit saying the pawn holds more than were told.
 #define SNAP_PROPS_WEAPONS_MAX		8
 #define SNAP_PROPS_WEAPON_MAX		(3 + 2 * SNAP_PROPS_PHASEVALUES_MAX)
@@ -2400,10 +2401,11 @@ struct SnapTimingBytes
 // [Doruk-Aksoy] What a client takes in one payload, which a set with its words and timing values stays inside.
 #define SNAP_PROPS_PAYLOAD_MAX		8192
 
-// [Doruk-Aksoy] One block of per-phase values: which phases are set, and each set phase's value.
+// [Doruk-Aksoy] One block of per-phase values: which phases are set, those of them a frame set rather than a script, and each set phase's value.
 struct SnapPhaseValues
 {
 	DWORD	set;
+	DWORD	frame;
 	SDWORD	v[SNAP_PROPS_PHASES];
 };
 
@@ -2542,22 +2544,27 @@ inline DWORD PropsBytesHash(const BYTE* p, unsigned int n)
 	return h;
 }
 
-// [Doruk-Aksoy] The bytes a block of per-phase values takes with these phases set, a phase past the range left out.
-inline unsigned int PhaseValuesBytes(DWORD set)
+// [Doruk-Aksoy] The bytes a block of per-phase values takes with these phases set and those of them a frame set, a phase past the range left out.
+inline unsigned int PhaseValuesBytes(DWORD set, DWORD frame = 0)
 {
-	unsigned int n = 4;
+	unsigned int n = ((frame & set & SNAP_PROPS_PHASEMASK) != 0) ? 8 : 4;
 	for (unsigned int k = 0; k < SNAP_PROPS_PHASES; ++k)
 		if ((set & (1u << k)) != 0)
 			n += 4;
 	return n;
 }
 
-// [Doruk-Aksoy] Writes a block of per-phase values, its mask then each set phase's four bytes, returning its bytes.
+// [Doruk-Aksoy] Writes a block of per-phase values, its mask, the frame-set phases' mask where any, then each set phase's four bytes, returning its bytes.
 inline unsigned int WritePhaseValues(BYTE* p, const SnapPhaseValues& v)
 {
 	const DWORD set = v.set & SNAP_PROPS_PHASEMASK;
-	Put32(p, set);
+	const DWORD frame = v.frame & set;
+	Put32(p, set | ((frame != 0) ? SNAP_PROPS_PHASES_FRAME : 0u));
 	unsigned int n = 4;
+	if (frame != 0)
+	{
+		Put32(p + n, frame);	n += 4;
+	}
 	for (unsigned int k = 0; k < SNAP_PROPS_PHASES; ++k)
 	{
 		if ((set & (1u << k)) != 0)
@@ -2568,15 +2575,24 @@ inline unsigned int WritePhaseValues(BYTE* p, const SnapPhaseValues& v)
 	return n;
 }
 
-// [Doruk-Aksoy] A block at n, moving n past it, an unset phase reading as 0; false for one cut short or naming a phase past the range.
+// [Doruk-Aksoy] A block at n, moving n past it, an unset phase reading as 0; false for one cut short, or whose frame-set phases are none or not among its set ones.
 inline bool ReadPhaseValues(const BYTE* p, unsigned int len, unsigned int& n, SnapPhaseValues& v)
 {
 	if ((n + 4) > len)
 		return false;
-	v.set = Read32(p + n);
-	if ((v.set & ~(DWORD)SNAP_PROPS_PHASEMASK) != 0)
-		return false;
+	const DWORD mask = Read32(p + n);
+	v.set = mask & SNAP_PROPS_PHASEMASK;
+	v.frame = 0;
 	n += 4;
+	if (mask & SNAP_PROPS_PHASES_FRAME)
+	{
+		if ((n + 4) > len)
+			return false;
+		v.frame = Read32(p + n);
+		n += 4;
+		if ((v.frame == 0) || ((v.frame & ~v.set) != 0))
+			return false;
+	}
 	for (unsigned int k = 0; k < SNAP_PROPS_PHASES; ++k)
 	{
 		v.v[k] = 0;

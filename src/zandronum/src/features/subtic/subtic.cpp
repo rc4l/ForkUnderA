@@ -61,9 +61,9 @@ struct ActorTiming
 	int32_t runLength;
 	int32_t *speeds;
 	int32_t *minTics;
-	// [Doruk-Aksoy] A script set its own values, which a server sends; the server told its own values, which a set without them clears.
-	bool scripted;
-	bool told;
+	// [Doruk-Aksoy] Speeds' and minimums' phases a frame set last, which a client whose own frame set them keeps over the server's, and those a client holds from its server.
+	uint32_t frameSet[2];
+	uint32_t told[2];
 };
 
 // [Doruk-Aksoy] Each actor's timing that holds any, keyed by the actor, so the actor itself grows by nothing.
@@ -195,7 +195,7 @@ ActorTiming &TimingW(AActor *actor)
 		return *t;
 	actor->ObjectFlags |= OF_FuaSubTicCarry;
 	ActorTiming &n = g_actors[actor];
-	n = ActorTiming{ 0, PHASE_None, false, 0, nullptr, nullptr, false, false };
+	n = ActorTiming{ 0, PHASE_None, false, 0, nullptr, nullptr, { 0, 0 }, { 0, 0 } };
 	return n;
 }
 
@@ -203,7 +203,8 @@ ActorTiming &TimingW(AActor *actor)
 void DropIfIdle(AActor *actor)
 {
 	ActorTiming *t = TimingOf(actor);
-	if (t == NULL || t->carry != 0 || t->speeds != nullptr || t->minTics != nullptr || RuntimeOf(actor->GetClass()).anyFactor)
+	if (t == NULL || t->carry != 0 || t->speeds != nullptr || t->minTics != nullptr || RuntimeOf(actor->GetClass()).anyFactor
+		|| (t->frameSet[0] | t->frameSet[1] | t->told[0] | t->told[1]) != 0)
 		return;
 	g_actors.Remove(actor);
 	actor->ObjectFlags &= ~OF_FuaSubTicCarry;
@@ -381,7 +382,7 @@ void SetActorPhase(AActor *actor, uint8_t phase)
 bool ActorSendsTiming(const AActor *actor)
 {
 	const ActorTiming *t = TimingOf(actor);
-	return t != NULL && t->scripted && (t->speeds != nullptr || t->minTics != nullptr);
+	return t != NULL && (t->speeds != nullptr || t->minTics != nullptr);
 }
 
 const int32_t *ActorOwnSpeeds(const AActor *actor)
@@ -414,16 +415,30 @@ void CopyPhaseValues(int32_t *&own, const int32_t *values)
 
 } // namespace
 
-void SetServerTiming(AActor *actor, const int32_t *speeds, const int32_t *minTics)
+uint32_t ActorFrameSet(const AActor *actor, bool minimums)
+{
+	const ActorTiming *t = TimingOf(actor);
+	return t != NULL ? t->frameSet[minimums ? 1 : 0] : 0u;
+}
+
+void SetServerTiming(AActor *actor, const TimingTold &speeds, const TimingTold &minTics)
 {
 	const ActorTiming *was = TimingOf(actor);
-	if (speeds == nullptr && minTics == nullptr && (was == NULL || !was->told))
+	if ((speeds.set | minTics.set) == 0 && (was == NULL || (was->told[0] | was->told[1]) == 0))
 		return;
 	ActorTiming &t = TimingW(actor);
-	t.told = speeds != nullptr || minTics != nullptr;
-	CopyPhaseValues(t.speeds, speeds);
-	CopyPhaseValues(t.minTics, minTics);
-	if (speeds != nullptr)
+	int32_t *const own[2] = { t.speeds, t.minTics };
+	const TimingTold *const blocks[2] = { &speeds, &minTics };
+	const int32_t neutral[2] = { kOne, kNoOwnMinTics };
+	for (int b = 0; b < 2; b++)
+	{
+		int32_t values[PHASE_Count];
+		for (int p = 0; p < PHASE_Count; p++)
+			values[p] = own[b] != nullptr ? own[b][p] : neutral[b];
+		const bool any = ComputeTakeTold(values, t.told[b], t.frameSet[b], *blocks[b], neutral[b]);
+		CopyPhaseValues(b == 0 ? t.speeds : t.minTics, any ? values : nullptr);
+	}
+	if (t.speeds != nullptr)
 		StartTracking(t, RuntimeOf(actor->GetClass()), actor->state);
 	DropIfIdle(actor);
 }
@@ -698,7 +713,8 @@ bool SetActorSpeed(AActor *actor, const char *phaseName, double speed, bool scri
 	if (phase == PHASE_None || !(speed > 0))
 		return false;
 	ActorTiming &t = TimingW(actor);
-	t.scripted |= scripted;
+	t.frameSet[0] = ComputeFrameSetAfter(t.frameSet[0], phase, scripted);
+	t.told[0] = ComputeToldAfterOwnSet(t.told[0], phase);
 	SetPhaseValues(t.speeds, phase, ComputeFactorFromSpeed(speed), kOne);
 	StartTracking(t, RuntimeOf(actor->GetClass()), actor->state);
 	DropIfIdle(actor);
@@ -710,8 +726,10 @@ bool SetActorMinTics(AActor *actor, const char *phaseName, int32_t fixedTics, bo
 	const Phase phase = ParsePhase(phaseName);
 	if (phase == PHASE_None)
 		return false;
-	TimingW(actor).scripted |= scripted;
-	SetPhaseValues(TimingW(actor).minTics, phase, ComputeOwnMinTicsFromFixed(fixedTics), kNoOwnMinTics);
+	ActorTiming &t = TimingW(actor);
+	t.frameSet[1] = ComputeFrameSetAfter(t.frameSet[1], phase, scripted);
+	t.told[1] = ComputeToldAfterOwnSet(t.told[1], phase);
+	SetPhaseValues(t.minTics, phase, ComputeOwnMinTicsFromFixed(fixedTics), kNoOwnMinTics);
 	DropIfIdle(actor);
 	return true;
 }
@@ -760,16 +778,19 @@ void ForgetActor(AActor *actor)
 void SerializeActor(FArchive &arc, AActor *actor)
 {
 	const ActorTiming *t = TimingOf(actor);
-	ActorTiming saved = t != NULL ? *t : ActorTiming{ 0, PHASE_None, false, 0, nullptr, nullptr, false, false };
+	ActorTiming saved = t != NULL ? *t : ActorTiming{ 0, PHASE_None, false, 0, nullptr, nullptr, { 0, 0 }, { 0, 0 } };
 	BYTE tracked = saved.tracked;
 	arc << saved.carry << saved.phase << tracked << saved.runLength;
 	// [Doruk-Aksoy] Saving reads the live arrays, loading makes new ones into saved.
 	SerializePhaseValues(arc, saved.speeds, kOne, SanitiseFactor);
 	SerializePhaseValues(arc, saved.minTics, kNoOwnMinTics, SanitiseOwnMinTics);
+	// [Doruk-Aksoy] Which phases a frame set, so a map the game returns to still tells a client which values its own frames keep.
+	DWORD frameSet[2] = { saved.frameSet[0], saved.frameSet[1] };
+	arc << frameSet[0] << frameSet[1];
 	if (!arc.IsLoading())
 		return;
 	ForgetActor(actor);
-	if (saved.carry == 0 && !tracked && saved.speeds == nullptr && saved.minTics == nullptr)
+	if (saved.carry == 0 && !tracked && saved.speeds == nullptr && saved.minTics == nullptr && (frameSet[0] | frameSet[1]) == 0)
 		return;
 	ActorTiming &n = TimingW(actor);
 	n.carry = saved.carry > 0 && saved.carry < kOne ? saved.carry : 0;
@@ -778,6 +799,8 @@ void SerializeActor(FArchive &arc, AActor *actor)
 	n.runLength = saved.runLength;
 	n.speeds = saved.speeds;
 	n.minTics = saved.minTics;
+	n.frameSet[0] = frameSet[0] & kAllPhaseBits;
+	n.frameSet[1] = frameSet[1] & kAllPhaseBits;
 }
 
 void BeginLayerTics(player_t *player)

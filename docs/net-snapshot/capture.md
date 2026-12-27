@@ -536,7 +536,9 @@ Which classes' user variables travel, which a mirror holds at 0 unless the props
   `SNAP_PROPS4_MINTICS`, a pawn's `SNAP_PROPS4_WEAPONS`), after the words the set sends, with the
   flags they need, as the sender writes a set; the capture keeps their hashes in the set, so a
   value moving moves the slot, and an actor with values of its own, or a pawn holding a weapon
-  with some, is off its class's. A record of an actor keeping sub-tic timing carries its phase
+  with some, is off its class's. Every own value goes, a frame's as well as a script's, each
+  block marking the phases a frame set last (`ActorFrameSet`), and the held weapons go the ready
+  and pending ones first (`ComputeHeldWeaponOrder`). A record of an actor keeping sub-tic timing carries its phase
   and carry (`ActorTimingNow`, `ComputeWirePhase`, `ComputeWireCarry`, `SNAPGRP_SUBTIC`).
 - `IsSetterState`: a frame that sets a user variable, A_SetUserVar's four or a `{ }` block that
   calls one or assigns one. `MirrorRunsSetter`: such a frame on a mirror of a class whose words

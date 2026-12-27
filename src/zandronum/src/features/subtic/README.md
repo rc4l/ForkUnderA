@@ -8,6 +8,8 @@ exactly as before.
 
 - `computation/subtic_compute.*`: the timing formula (`ComputeFrameTics`), parsing (`ComputeDurationFromTics`,
   `ComputeDurationFromSeconds`), Fast and Slow on a fractional frame, and the weapon ready window's masks.
+- `computation/told_compute.*`: which told values a client takes per phase (`ComputeTakeTold`), and the per-phase marks of a
+  frame's set (`ComputeFrameSetAfter`) and of a told one a client's own set replaces (`ComputeToldAfterOwnSet`).
 - `subtic.*`: the glue. An actor's timing (carry, phase, run and its own speeds) lives in a table keyed by the actor, flagged by
   `OF_FuaSubTicCarry`, so the actor grows by nothing. A weapon layer's is `pspdef_t::ticCarry`, `phase` and `runLength`.
 
@@ -27,7 +29,7 @@ class's own set a phase; a label no line names keeps the phase before it. `A_fua
 actor's own speed (1 clears it), multiplied with its class's; a player's own speeds also reach its weapon's layers, and with a
 weapon class the speed is that weapon's in the actor's inventory, reaching only its layers. ACS sets and reads the same with
 `fua_SetAnimSpeed(phase, speed [, id [, weapon]])` (24120) and `fua_GetAnimSpeed(phase [, id [, weapon]])`
-(24121), the id a tid or an actor reference; a server script's speeds and minimums reach every client with the actor's props set (the wire, below), and a client's script sets only
+(24121), the id a tid or an actor reference; the server's speeds and minimums, a script's or a frame's, reach every client with the actor's props set (the wire, below), and a client's script sets only
 actors it spawned itself (`ScriptSetRefused`, `ComputeAnimSetRefused`), its own player and weapons included. A `fua_NoScale` frame
 keeps its time under every speed. An actor whose class has speeds takes the sub-tic path for every frame, so its phase is
 tracked from spawn.
@@ -83,9 +85,11 @@ Hooks:
   first tic (`ComputeTimedStay`). `features/client-setup/clientsetup.cpp`: a walk's frame is timed by `IsTimed`.
 - The snapshot wire (v53, `features/net-snapshot/computation/subticwire_compute`): `capture.cpp`'s `snap_CaptureActor` gives a
   record its actor's phase and carry (`ActorTimingNow`, `SNAPGRP_SUBTIC`), and `snap_PropsOf` its own speeds and minimums and a pawn's held weapons' as a props
-  set's timing values (`snap_TimingOf`, `PropTimingBytes`, which `clienttrack.cpp`'s `snapcl_WriteProps` sends);
+  set's timing values, each block marking the phases a frame set (`ActorFrameSet`) and the ready and pending weapons first
+  (`snap_TimingOf`, `PropTimingBytes`, which `clienttrack.cpp`'s `snapcl_WriteProps` sends);
   `ghostactor.cpp`'s `ghost_TakeTiming` puts told values on the mirror, the player's pawn and its weapons (`SetServerTiming`,
-  past `ScriptSetRefused`), and `ghost_TakeToldSubTic` a record's phase and carry where a set enters its state (`SetActorPhase`,
+  past `ScriptSetRefused`), keeping a phase the client's own frame set, `ghost_RetakePlayerTiming` puts them on again when the
+  player's pawn or held weapons change, and `ghost_TakeToldSubTic` a record's phase and carry where a set enters its state (`SetActorPhase`,
   `SetActorCarry`).
 
 Scenarios: `tools/fuactl/scenarios/subtictiming.mjs` (exact frame counts),
@@ -103,8 +107,13 @@ as before; a renderer change, so run on Vulkan, OpenGL, Direct3D 11 and Direct3D
 `netsubtic.mjs` (each client's mirrors, by `fua_snap_debug_jumplog`, enter a 0.75-tic chain's, a chain the server's ACS
 plays at 0.8's and a chain its class plays at 2's frames on the server's tics, run 0.25-, 0.5- and 0.75-tic loops' laps on the server's tics, a late joiner's too, and
 move on from a first frame under a tic, each beside a whole-tic twin; and a CLIENTSIDE set is refused on what the server sends)
-and `netsubticweapon.mjs` (the player's own client and an observer show a fractional, a server-sped, a speed-flipping and a
+and `netsubticweapon.mjs` (the player's own client and an observer show a fractional, a server-sped, a speed-flipping (twice, one with a server-set Ready) and a
 class-sped weapon's fire frames as often as the server does), both failing on a build without the snapshot fields, and
 `netsubticcost.mjs` (20 hunting imps send no phase, carry or timing value until the server's ACS speeds a phase they are not in,
-which then grows the stream at most 1.25x with the fields at most 5% of it; it measured 1.44x when any speed sent every APPEAR). Modder pages:
+which then grows the stream at most 1.25x with the fields at most 5% of it; it measured 1.44x when any speed sent every APPEAR), and
+`netsubticsets.mjs` (each client reads a monster's See its own frame set and a Melee the server's ACS set, at the start and back
+in a hub's map, the player's client a gun given in the tic its speed was set and on a respawned body, and each client makes a
+spawned actor's marker from a last frame under a tic as from its whole-tic twin; it fails on a build that sent only a script's
+values, kept no per-phase marks in a save and counted whole tics to a dead end). `netsubticweapon.mjs`'s `rflip` lane is a
+flipping weapon whose Ready the server's ACS sets, so the server tells its frame-set Fire too. Modder pages:
 `docs/modding/decorate/Frame_timing.html` and `docs/modding/acs/Animation_speed.html`.

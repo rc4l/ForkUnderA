@@ -174,10 +174,12 @@ twice a tic draws them the same way.</p>
 <ul>
 <li>Decimal durations, class speeds, <code>fua_NoScale</code>, minimum runs and <code>sv_fua_weaponanimspeed</code> are
 the same on the server and every client.</li>
-<li><code>A_fua_SetAnimSpeed</code> sets the speed on each machine that runs the frame.</li>
-<li>A speed or minimum a server script sets with <code>fua_SetAnimSpeed</code> or <code>fua_SetMinAnimTics</code> is sent
-to every client, with where each actor stands in its current frame, so a client draws it on the server's tics. A
-clientside script sets it on that client alone.</li>
+<li>A speed or minimum the server sets, by a script's <code>fua_SetAnimSpeed</code> or <code>fua_SetMinAnimTics</code>
+or by an actor's own <code>A_fua_SetAnimSpeed</code> frame, is sent to every client, with where each actor stands in its
+current frame, so a client draws it on the server's tics; a late joiner gets it too. A clientside script sets it on that
+client alone.</li>
+<li>Where a client runs the frame itself, as for its own player's weapon, a phase its frame set keeps the client's value
+until the server's script sets that phase, so the server's older value never undoes the client's newer one.</li>
 </ul>
 <h2 id="see-also">See also</h2>
 <ul>

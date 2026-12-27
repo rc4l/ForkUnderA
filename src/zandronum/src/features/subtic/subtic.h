@@ -8,6 +8,7 @@
 
 #include "features/subtic/computation/subtic_compute.h"
 #include "features/subtic/computation/phase_compute.h"
+#include "features/subtic/computation/told_compute.h"
 
 #include <cstdint>
 #include <vector>
@@ -118,7 +119,7 @@ inline void NotePassed(const AActor *actor, const FState *state, int32_t positio
 bool ScriptSetRefused(AActor *actor);
 
 // [Doruk-Aksoy] An actor's own speed for a phase name or "*" (1 clears it), and its own 16.16 speed for a phase; false or 1 for an unknown phase.
-// [Doruk-Aksoy] A script's set (scripted) is one a server sends its clients, a frame's one every machine runs itself.
+// [Doruk-Aksoy] A script's set (scripted) is the server's word to its clients, a frame's one a client whose own frame set it keeps.
 bool SetActorSpeed(AActor *actor, const char *phaseName, double speed, bool scripted = false);
 int32_t ActorSpeedFixed(const AActor *actor, const char *phaseName);
 
@@ -141,15 +142,18 @@ bool ActorTimingNow(const AActor *actor, bool &tracked, uint8_t &phase, int &car
 // [Doruk-Aksoy] Sets the actor's phase as the server told it, PHASE_Count for none tracked yet, its run the nearest label's at or before its frame.
 void SetActorPhase(AActor *actor, uint8_t phase);
 
-// [Doruk-Aksoy] Whether a server sends the actor's own values: a script set them, as a frame's sets run on every machine.
+// [Doruk-Aksoy] Whether a server sends the actor's own values: it has any, a script's or a frame's.
 bool ActorSendsTiming(const AActor *actor);
+
+// [Doruk-Aksoy] The phases of the actor's own speeds, or its minimums, that a frame set last.
+uint32_t ActorFrameSet(const AActor *actor, bool minimums);
 
 // [Doruk-Aksoy] The actor's own speeds and minimums, PHASE_Count values each, NULL for none.
 const int32_t *ActorOwnSpeeds(const AActor *actor);
 const int32_t *ActorOwnMinTics(const AActor *actor);
 
-// [Doruk-Aksoy] Sets the actor's own speeds and minimums to the server's, which no client refusal holds back; none told clears only values the server told.
-void SetServerTiming(AActor *actor, const int32_t *speeds, const int32_t *minTics);
+// [Doruk-Aksoy] Takes the server's speeds and minimums as the actor's own (ComputeTakeTold), which no client refusal holds back: a frame's value stays the client's where its own frame set it, and a phase no longer told clears only where the server told it.
+void SetServerTiming(AActor *actor, const TimingTold &speeds, const TimingTold &minTics);
 
 // [Doruk-Aksoy] Drops the actor's timing, as it is destroyed.
 void ForgetActor(AActor *actor);

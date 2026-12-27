@@ -232,10 +232,13 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   the set; the writer is given the words, and `ReadProps` points at them in place
   (`ReadPropsWords`). After the words, features/subtic's timing values travel the same way
   (`SnapTimingBytes`): `SNAP_PROPS4_SPEEDS` the actor's own speed factors and
-  `SNAP_PROPS4_MINTICS` its own minimums, each a block of a four-byte phase mask (bits 0 to 30)
-  and four bytes for each set phase, 16.16 (`WritePhaseValues`, `ReadPhaseValues`,
+  `SNAP_PROPS4_MINTICS` its own minimums, each a block of a four-byte phase mask (bits 0 to 30),
+  whose bit 31 (`SNAP_PROPS_PHASES_FRAME`) says a second four-byte mask follows naming the set
+  phases a frame set rather than a script (refused when none or not among the set ones), then
+  four bytes for each set phase, 16.16 (`WritePhaseValues`, `ReadPhaseValues`,
   `PhaseValuesBytes`); then `SNAP_PROPS4_WEAPONS`, a pawn's held weapons with values of their own,
-  a count byte whose `SNAP_PROPS_WEAPONS_MORE` says the pawn holds more than were told, then for
+  a count byte whose `SNAP_PROPS_WEAPONS_MORE` says the pawn holds more than were told, the ready
+  and pending weapons first, then for
   each its class's network index in two bytes, a byte naming its blocks and those blocks
   (`WriteTiming`, `ReadTiming`). At most `SNAP_PROPS_WEAPONS_MAX` (8) are told, and only as many
   as `TimingWeaponRoom` leaves past the words and the actor's own blocks, so the widest set still

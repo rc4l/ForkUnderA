@@ -138,3 +138,55 @@ TEST(SnapshotSubTicWire, HeldWeaponsFillTheSetUntilTheCapOrTheRoomThenSayMore)
 	own.more = true;
 	EXPECT_EQ(SNAP_PROPS4_TIMING, ComputeTimingFlags(own)) << "more held than told says weapons";
 }
+
+// [Doruk-Aksoy] A block marks the set phases a frame set, and a told one hands those marks on with its values.
+TEST(SnapshotSubTicWire, ABlockMarksTheFrameSetPhasesAndHandsThemOn)
+{
+	int32_t speeds[PHASE_Count];
+	for (int p = 0; p < PHASE_Count; p++)
+		speeds[p] = kOne;
+	speeds[PHASE_Fire] = kOne * 2;
+	speeds[PHASE_Ready] = kOne / 2;
+	const uint32_t frameSet = (1u << PHASE_Fire) | (1u << PHASE_See);
+	const SnapPhaseValues v = ComputePhaseValuesOf(speeds, kOne, frameSet);
+	EXPECT_EQ(1u << PHASE_Fire, v.frame) << "a frame mark of a neutral phase is dropped";
+	EXPECT_EQ(0u, ComputePhaseValuesOf(speeds, kOne).frame);
+
+	int32_t out[PHASE_Count] = {};
+	SnapPhaseValues told = v;
+	told.frame |= 0x80000000u;
+	const TimingTold block = ComputeToldBlock(told, out);
+	EXPECT_EQ(out, block.values);
+	EXPECT_EQ(v.set, block.set);
+	EXPECT_EQ(1u << PHASE_Fire, block.frame) << "only set phases in range";
+
+	int32_t mins[PHASE_Count];
+	for (int p = 0; p < PHASE_Count; p++)
+		mins[p] = kNoOwnMinTics;
+	mins[PHASE_Hold] = kOne;
+	const SnapWeaponTiming w = ComputeWeaponTimingOf(0x0042, speeds, mins, 1u << PHASE_Ready, 1u << PHASE_Hold);
+	EXPECT_EQ(1u << PHASE_Ready, w.speeds.frame);
+	EXPECT_EQ(1u << PHASE_Hold, w.minTics.frame);
+	EXPECT_EQ(3u + 16u + 12u, ComputeWeaponTimingBytes(w)) << "each block four bytes more for its frame mask";
+	EXPECT_EQ(3u + 12u + 8u, ComputeWeaponTimingBytes(ComputeWeaponTimingOf(0x0042, speeds, mins)));
+}
+
+// [Doruk-Aksoy] The held weapons go ready first, then pending, then the rest in their order, each once.
+TEST(SnapshotSubTicWire, TheHeldWeaponsGoReadyThenPendingThenTheRest)
+{
+	int order[5];
+	ComputeHeldWeaponOrder(5, 3, 1, order);
+	const int both[5] = { 3, 1, 0, 2, 4 };
+	EXPECT_EQ(0, memcmp(both, order, sizeof(order)));
+	ComputeHeldWeaponOrder(5, 2, 2, order);
+	const int same[5] = { 2, 0, 1, 3, 4 };
+	EXPECT_EQ(0, memcmp(same, order, sizeof(order))) << "a ready weapon also pending goes once";
+	ComputeHeldWeaponOrder(5, -1, 4, order);
+	const int pendingOnly[5] = { 4, 0, 1, 2, 3 };
+	EXPECT_EQ(0, memcmp(pendingOnly, order, sizeof(order)));
+	ComputeHeldWeaponOrder(3, 7, -1, order);
+	const int neither[3] = { 0, 1, 2 };
+	EXPECT_EQ(0, memcmp(neither, order, sizeof(neither))) << "a ready index past the count is none";
+	ComputeHeldWeaponOrder(3, -1, 9, order);
+	EXPECT_EQ(0, memcmp(neither, order, sizeof(neither)));
+}

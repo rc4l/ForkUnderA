@@ -112,8 +112,10 @@ such as a Select or Deselect that only moves the weapon, and pair it with a spee
 <h2 id="online">Online</h2>
 <ul>
 <li><strong>Server scripts</strong> set the speed or minimum on the server, and every client gets it with the actor:
-monsters and other actors, a player, and the weapons a player holds (8 held weapons with values of their own at most;
-a ninth reaches clients only once one of those is back to normal).</li>
+monsters and other actors, a player, and the weapons a player holds (8 held weapons with values of their own at most,
+the weapon in hand and the one being raised first; a ninth reaches clients only once one of those is back to normal).
+A speed an actor's own frame sets with <code>A_fua_SetAnimSpeed</code> on the server is sent the same way, and both
+survive a savegame and a return to a hub's map.</li>
 <li><strong>Clientside scripts</strong> set it only on actors that client spawned itself, on that client alone. A set on
 anything the server sends, the client's own player and the weapons it holds included, is refused: the function
 returns false and the console says so once.</li>

@@ -291,6 +291,7 @@ static uint16_t * g_syncCounters = NULL;
 typedef char snap_assert_synckeys_cap[(SNAP_SYNCKEYS == zx::actorsync::kMaxSyncKeys) ? 1 : -1];
 // [Doruk-Aksoy] features/subtic: a timing block's mask covers every phase.
 typedef char snap_assert_timing_phases[(SNAP_PROPS_PHASES == zx::subtic::PHASE_Count) ? 1 : -1];
+typedef char snap_assert_timing_mask[(SNAP_PROPS_PHASEMASK == zx::subtic::kAllPhaseBits) ? 1 : -1];
 
 // [Kaori-Chani] The restated bits and the word order, which fail the build if actor.h or network.h
 // moves either.
@@ -4715,7 +4716,7 @@ static bool snap_UserVarsOff(const AActor * pActor, const AActor * pDef)
 		&& (memcmp((const BYTE *)pActor + first, (const BYTE *)pDef + first, 4 * words) != 0);
 }
 
-// [Doruk-Aksoy] features/subtic: whether an actor has speeds or minimums of its own a script set, or a pawn's held weapon does.
+// [Doruk-Aksoy] features/subtic: whether an actor has speeds or minimums of its own, or a pawn's held weapon does.
 static bool snap_TimingOff(const AActor * pActor)
 {
 	if (zx::subtic::ActorSendsTiming(pActor))
@@ -4741,18 +4742,40 @@ static BYTE snap_TimingOf(const AActor * pActor, unsigned int words, DWORD hash[
 	memset(&t, 0, sizeof(t));
 	if (zx::subtic::ActorSendsTiming(pActor))
 	{
-		t.speeds = ComputePhaseValuesOf(zx::subtic::ActorOwnSpeeds(pActor), zx::subtic::kOne);
-		t.minTics = ComputePhaseValuesOf(zx::subtic::ActorOwnMinTics(pActor), zx::subtic::kNoOwnMinTics);
+		t.speeds = ComputePhaseValuesOf(zx::subtic::ActorOwnSpeeds(pActor), zx::subtic::kOne,
+			zx::subtic::ActorFrameSet(pActor, false));
+		t.minTics = ComputePhaseValuesOf(zx::subtic::ActorOwnMinTics(pActor), zx::subtic::kNoOwnMinTics,
+			zx::subtic::ActorFrameSet(pActor, true));
 	}
-	unsigned int room = TimingWeaponRoom(words, PhaseValuesBytes(t.speeds.set) + PhaseValuesBytes(t.minTics.set));
-	for (AInventory * pItem = (pActor->player != NULL) ? (AInventory *)const_cast<AActor *>(pActor)->Inventory : NULL;
+	unsigned int room = TimingWeaponRoom(words, PhaseValuesBytes(t.speeds.set, t.speeds.frame)
+		+ PhaseValuesBytes(t.minTics.set, t.minTics.frame));
+	// [Doruk-Aksoy] The held weapons with values of their own, the ready and pending ones told first so the one in hand is always right.
+	static TArray<AInventory *> held;
+	static TArray<int> order;
+	held.Clear();
+	int ready = -1, pending = -1;
+	player_t * const pPlayer = pActor->player;
+	for (AInventory * pItem = (pPlayer != NULL) ? (AInventory *)const_cast<AActor *>(pActor)->Inventory : NULL;
 		pItem != NULL; pItem = pItem->Inventory)
 	{
 		if ((pItem->IsKindOf(RUNTIME_CLASS(AWeapon)) == false) || (zx::subtic::ActorSendsTiming(pItem) == false))
 			continue;
+		if (pItem == pPlayer->ReadyWeapon)
+			ready = (int)held.Size();
+		if (pItem == pPlayer->PendingWeapon)
+			pending = (int)held.Size();
+		held.Push(pItem);
+	}
+	order.Resize(held.Size());
+	if (held.Size() != 0)
+		ComputeHeldWeaponOrder((int)held.Size(), ready, pending, &order[0]);
+	for (unsigned int k = 0; k < held.Size(); ++k)
+	{
+		AInventory * const pItem = held[order[k]];
 		const SnapWeaponTiming w = ComputeWeaponTimingOf(
 			(WORD)pItem->GetClass()->getActorNetworkIndex(), zx::subtic::ActorOwnSpeeds(pItem),
-			zx::subtic::ActorOwnMinTics(pItem));
+			zx::subtic::ActorOwnMinTics(pItem), zx::subtic::ActorFrameSet(pItem, false),
+			zx::subtic::ActorFrameSet(pItem, true));
 		if (w.which != 0)
 			ComputeAddHeldWeapon(t, w, room);
 	}

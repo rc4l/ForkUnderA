@@ -540,13 +540,27 @@ static int ghost_PlayerOfId(unsigned int id)
 	return -1;
 }
 
-// [Doruk-Aksoy] features/subtic: told speeds and minimums onto one actor as its own, none told clearing them.
+// [Doruk-Aksoy] features/subtic: told speeds and minimums onto one actor, a frame's kept where the actor's own frame set it, none told clearing the told ones.
 static void ghost_PutTiming(AActor* pTo, const SnapPhaseValues& speeds, const SnapPhaseValues& minTics)
 {
 	int32_t own[2][zx::subtic::PHASE_Count];
-	const bool bSpeeds = ComputeSpeedsFromWire(speeds, own[0]);
-	const bool bMins = ComputeMinTicsFromWire(minTics, own[1]);
-	zx::subtic::SetServerTiming(pTo, bSpeeds ? own[0] : NULL, bMins ? own[1] : NULL);
+	ComputeSpeedsFromWire(speeds, own[0]);
+	ComputeMinTicsFromWire(minTics, own[1]);
+	zx::subtic::SetServerTiming(pTo, ComputeToldBlock(speeds, own[0]), ComputeToldBlock(minTics, own[1]));
+}
+
+// [Doruk-Aksoy] features/subtic: each player's pawn and the held weapons its told timing was last put on, so a pawn or weapon arriving later takes it.
+static AActor* g_timedPawn[MAXPLAYERS];
+static uintptr_t g_timedHeld[MAXPLAYERS];
+
+// [Doruk-Aksoy] features/subtic: a pawn's held weapons, as one word that changes when any comes or goes.
+static uintptr_t ghost_HeldSignature(AActor* pPawn)
+{
+	uintptr_t sig = 0;
+	for (AInventory* pItem = (pPawn != NULL) ? (AInventory*)pPawn->Inventory : NULL; pItem != NULL; pItem = pItem->Inventory)
+		if (pItem->IsKindOf(RUNTIME_CLASS(AWeapon)))
+			sig = (sig * 31u) ^ (uintptr_t)pItem;
+	return sig;
 }
 
 // [Doruk-Aksoy] features/subtic: an id's told timing onto its mirror, and a player's onto its pawn and each weapon it holds, one a full list leaves out cleared.
@@ -566,6 +580,8 @@ static void ghost_TakeTiming(AActor* pMirror, unsigned int id)
 	AActor* const pPawn = (pl >= 0) ? (AActor*)players[pl].mo : NULL;
 	if ((pPawn == NULL) || (pPawn == pMirror))
 		return;
+	g_timedPawn[pl] = pPawn;
+	g_timedHeld[pl] = ghost_HeldSignature(pPawn);
 	ghost_PutTiming(pPawn, t.speeds, t.minTics);
 	for (AInventory* pItem = pPawn->Inventory; pItem != NULL; pItem = pItem->Inventory)
 	{
@@ -575,7 +591,26 @@ static void ghost_TakeTiming(AActor* pMirror, unsigned int id)
 		if (w >= 0)
 			ghost_PutTiming(pItem, t.weapons[w].speeds, t.weapons[w].minTics);
 		else if (t.more == false)
-			zx::subtic::SetServerTiming(pItem, NULL, NULL);
+		{
+			const zx::subtic::TimingTold none = { NULL, 0, 0 };
+			zx::subtic::SetServerTiming(pItem, none, none);
+		}
+	}
+}
+
+// [Doruk-Aksoy] features/subtic: a player's kept timing onto a pawn or held weapon that came after the set did, as after a respawn or a pickup whose command came late.
+static void ghost_RetakePlayerTiming()
+{
+	for (int pl = 0; pl < MAXPLAYERS; ++pl)
+	{
+		AActor* const pPawn = playeringame[pl] ? (AActor*)players[pl].mo : NULL;
+		if ((pPawn == NULL) || ((pPawn == g_timedPawn[pl]) && (ghost_HeldSignature(pPawn) == g_timedHeld[pl])))
+			continue;
+		const unsigned int id = (unsigned int)IDList<AActor>::reservedIDForPlayer(pl);
+		const TArray<BYTE>* const pBytes = g_ghostTiming.CheckKey(id);
+		if ((pBytes == NULL) || (pBytes->Size() == 0))
+			continue;
+		ghost_TakeTiming(NULL, id);
 	}
 }
 
@@ -1861,8 +1896,14 @@ namespace {
 struct MsReachOps
 {
 	AActor* pDrawer;
+	const AActor* pTimed;
 	const FState* Next(const FState* p) const { return p->GetNextState(); }
-	int Tics(const FState* p) const { return p->Tics; }
+	// [Doruk-Aksoy] features/subtic: a state the actor plays sped in its fewest whole tics, so a doubt still reaches.
+	int Tics(const FState* p) const
+	{
+		return ((p->Tics >= 0) && zx::subtic::ActorStateSped(pTimed, p))
+			? (int)(zx::subtic::ActorStateRaw(pTimed, p) >> 16) : p->Tics;
+	}
 	bool Lands(const FState* p, const FState* pTo) const
 	{
 		return (pDrawer != NULL) && ms_DrawReaches(p, pTo, pDrawer);
@@ -1873,10 +1914,11 @@ struct MsReachOps
 // Whether the default chain from pFrom can enter pTo within budget tics, a
 // doubt counting as reachable.
 // [Kaori-Chani] With pDrawer, a synced A_Jump on the way reaches what it may jump to.
+// [Doruk-Aksoy] pTimed, the mirror, times the states it plays sped.
 static bool ms_Reaches(const FState* pFrom, int ticsLeft, const FState* pTo, int budget,
-	AActor* pDrawer = NULL)
+	const AActor* pTimed, AActor* pDrawer = NULL)
 {
-	const MsReachOps ops = { pDrawer };
+	const MsReachOps ops = { pDrawer, pTimed };
 	return ComputeMsReaches(pFrom, ticsLeft, pTo, budget, ops);
 }
 
@@ -1999,16 +2041,16 @@ static int ms_BehindTicsLeft(const AActor* pActor)
 }
 
 // [Kaori-Chani] The tics p's default chain takes to enter it again, 0 where it doesn't come back.
-// [Doruk-Aksoy] features/subtic: summed with their fractions, the fewest whole tics a lap takes.
-static int ms_Lap(const FState* p)
+// [Doruk-Aksoy] features/subtic: summed with their fractions at the actor's speeds, the fewest whole tics a lap takes.
+static int ms_Lap(const AActor* pActor, const FState* p)
 {
-	int64_t lap = (p != NULL) ? zx::subtic::ComputeFastSlowDuration(p->Tics, p->TicFrac, false, false) : 0;
+	int64_t lap = (p != NULL) ? zx::subtic::ActorStateRaw(pActor, p) : 0;
 	const FState* q = (p != NULL) ? p->GetNextState() : NULL;
 	for (unsigned int n = 0; (n < 64) && (q != NULL) && (q->Tics >= 0); ++n)
 	{
 		if (q == p)
 			return zx::subtic::ComputeShortestLap(lap);
-		lap += zx::subtic::ComputeFastSlowDuration(q->Tics, q->TicFrac, false, false);
+		lap += zx::subtic::ActorStateRaw(pActor, q);
 		q = q->GetNextState();
 	}
 	return 0;
@@ -2025,16 +2067,16 @@ static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* p
 	matched = ComputeMsResyncAt(ring, pWire, longest, recTic);
 	// [Kaori-Chani] Only the record's own entry, not one a loop made before (ComputeMsSameRun).
 	if ((matched >= 0) && ComputeMsSameRun(ComputeMsEntryAt(ring, (unsigned int)matched).clock,
-		entryTic, longest, ms_Lap(pWire)))
+		entryTic, longest, ms_Lap(pActor, pWire)))
 		return MS_RESYNC;
 	matched = -1;
-	if (ms_Reaches(pActor->state, ms_BehindTicsLeft(pActor), pWire, age + SNAP_MS_BEHIND))
+	if (ms_Reaches(pActor->state, ms_BehindTicsLeft(pActor), pWire, age + SNAP_MS_BEHIND, pActor))
 		return MS_BEHIND;
 	// [Kaori-Chani] A fresh ring left empty has entered only the state the behind test walked from.
 	if (ring.count == 0)
 		return MS_JUMP;
 	const SnapMsEntry<const FState*>& oldest = ComputeMsOldest(ring);
-	if (ms_Reaches(oldest.state, oldest.state->Tics, pWire, age + SNAP_MS_SLACK))
+	if (ms_Reaches(oldest.state, oldest.state->Tics, pWire, age + SNAP_MS_SLACK, pActor))
 		return MS_UNDECIDED;
 	return MS_JUMP;
 }
@@ -2645,6 +2687,8 @@ void zx::netsnapshot::LevelUnloaded()
 	g_ghostProps.Clear();
 	g_ghostWords.Clear();
 	g_ghostTiming.Clear();
+	memset(g_timedPawn, 0, sizeof(g_timedPawn));
+	memset(g_timedHeld, 0, sizeof(g_timedHeld));
 	g_uvMirrors.Clear();
 	g_heldLeaves.Clear();
 	// [Kaori-Chani] The writes line counts a map, so its counts start again with the next.
@@ -2898,6 +2942,8 @@ void zx::netsnapshot::GhostClearAll()
 	g_ghostProps.Clear();
 	g_ghostWords.Clear();
 	g_ghostTiming.Clear();
+	memset(g_timedPawn, 0, sizeof(g_timedPawn));
+	memset(g_timedHeld, 0, sizeof(g_timedHeld));
 	g_uvMirrors.Clear();
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
@@ -4832,7 +4878,8 @@ static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
 	int guard = 0;
 	while (pState != NULL)
 	{
-		if (pActor->GetTics(pState) != 0)
+		// [Doruk-Aksoy] features/subtic: a frame under a tic is timed too, which SetState enters and runs.
+		if ((pActor->GetTics(pState) != 0) || (pState->TicFrac != 0))
 			return false;					// lands on a real, timed state
 		if (++guard > 64)
 			return false;					// pathological loop; treat as safe
@@ -6251,6 +6298,7 @@ void zx::netsnapshot::GhostFoldApplied(unsigned int nowMS)
 	// [Kaori-Chani] Ahead of the ids, as a snapshot with no record of a player says they stood.
 	g_played.heardTic = gametic;
 	ghost_NotePlayers(nowMS);
+	ghost_RetakePlayerTiming();
 	// [Doruk-Aksoy] features/actor-sync: changed synced keys first, whatever the pose does.
 	unsigned int changedId = 0;
 	while (TakeGhostSyncChange(changedId))
@@ -6461,11 +6509,11 @@ static bool ms_EarlyJump(const MsRing* pRing, AActor* pActor, FState* pWire, uns
 		const int longest = zx::subtic::ComputeLongestStay(pWire->Tics, pWire->TicRange, pWire->TicFrac);
 		bResyncs = ComputeMsResync(*pRing, (const FState*)pWire, longest, gametic - (int)age);
 		bReach = (pActor->state == pWire)
-			|| ms_Reaches(pActor->state, pActor->tics, pWire, budget, pActor);
+			|| ms_Reaches(pActor->state, pActor->tics, pWire, budget, pActor, pActor);
 		for (unsigned int k = 0; (k < pRing->count) && (bReach == false); ++k)
 		{
 			const FState* pFrom = pRing->e[(pRing->head + SNAP_MS_RING - k) % SNAP_MS_RING].state;
-			bReach = (pFrom == pWire) || ms_Reaches(pFrom, pFrom->Tics, pWire, budget, pActor);
+			bReach = (pFrom == pWire) || ms_Reaches(pFrom, pFrom->Tics, pWire, budget, pActor, pActor);
 		}
 	}
 	const bool bRests = ghost_RestsAhead(pActor, pWire);
@@ -6953,10 +7001,10 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 		pPath[n++] = p;
 	if (p != pWire)
 		return;
-	// [Doruk-Aksoy] features/subtic: dated by exact durations, so fractions of a tic between them land on their own tics.
+	// [Doruk-Aksoy] features/subtic: dated by exact durations at the actor's speeds, so fractions of a tic between them land on their own tics.
 	int64_t durations[SNAP_MS_RING];
 	for (unsigned int k = 0; k < n; ++k)
-		durations[k] = zx::subtic::ComputeFastSlowDuration(pPath[k]->Tics, pPath[k]->TicFrac, false, false);
+		durations[k] = zx::subtic::ActorStateRaw(pActor, pPath[k]);
 	zx::subtic::ComputeEntryTicsBack(durations, (int)n, entryTic, at);
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;

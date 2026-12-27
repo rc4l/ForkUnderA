@@ -1,8 +1,9 @@
 // [Doruk-Aksoy] Weapon frames shorter than a tic in a level-3 netgame (features/subtic): exit 0 when the player's own client
 // and an observer watching them each show every frame of a held fire for as many tics' ends as the server does, for a
 // weapon of 0.75- and 1.5-tic frames beside its whole-tic twin (both show each frame for one tic a shot), a weapon the
-// server's ACS plays at 2, read once the speed has had time to reach the clients, and a weapon that sets its Fire to 2
-// and back to 1 on every other shot, and one whose class plays its 2-tic frames at 2.
+// server's ACS plays at 2, read once the speed has had time to reach the clients, a weapon that sets its Fire to 2
+// and back to 1 on every other shot, its twin whose Ready the server's ACS sets, so the server tells its Fire too, and
+// one whose class plays its 2-tic frames at 2.
 //
 // usage:  node scenarios/netsubticweapon.mjs
 import fs from "node:fs";
@@ -17,12 +18,15 @@ import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const LETTERS = "BCDE", PS_WEAPON = 1, FIRST_FRAME = 1;
 // [Doruk-Aksoy] Each weapon's fire, a shot of four frames with their tics (two shots for one whose speed flips), and the
-// speed a server script sets on it.
+// phase and speed a server script sets on it.
 export const WEAPONS = [
   { name: "whole", cls: "ZxSubGunWhole", shots: [{ tics: [1, 1, 1, 1] }] },
   { name: "frac", cls: "ZxSubGunFrac", shots: [{ tics: [0.75, 0.75, 1.5, 1] }] },
-  { name: "sped", cls: "ZxSubGunSped", shots: [{ tics: [1, 1, 1, 1] }], speed: 2 },
+  { name: "sped", cls: "ZxSubGunSped", shots: [{ tics: [1, 1, 1, 1] }], set: { phase: "Fire", speed: 2 } },
   { name: "flip", cls: "ZxSubGunFlip", shots: [{ tics: [1, 1, 1, 1], speed: 2 }, { tics: [1, 1, 1, 1], speed: 1 }] },
+  // [Doruk-Aksoy] The flip with its Ready set by the server's ACS: the server then tells the frame-set Fire too, which the client's own newer flip must outlive.
+  { name: "rflip", cls: "ZxSubGunReadyFlip", shots: [{ tics: [1, 1, 1, 1], speed: 2 }, { tics: [1, 1, 1, 1], speed: 1 }],
+    set: { phase: "Ready", speed: 2 } },
   // [Doruk-Aksoy] 2-tic frames its class plays at 2, which every client knows, so each shows a tic.
   { name: "csped", cls: "ZxSubGunClassSped", shots: [{ tics: [2, 2, 2, 2] }], classSpeed: 2 },
 ];
@@ -62,11 +66,14 @@ ${w.shots.flatMap(shotStates).join("\n")}
 `;
 export const DECORATE = WEAPONS.map(weaponDecorate).join("");
 
+// [Doruk-Aksoy] The speed a server script gives a weapon's Fire, 0 for none.
+export const fireSpeed = (w) => (w.set?.phase === "Fire" ? w.set.speed : 0);
+
 // [Doruk-Aksoy] The frame a held fire shows at each tic's end, the shots repeated: a frame starts on the tic its start
 // falls in or the next, so one shorter than a tic can be passed through and never shown.
 export function ticEndFrames(w, tics) {
   const steps = w.shots.flatMap((shot) => shot.tics.map((t, i) => ({ frame: FIRST_FRAME + i,
-    length: t / (shot.speed || w.speed || w.classSpeed || 1) })));
+    length: t / (shot.speed || fireSpeed(w) || w.classSpeed || 1) })));
   const shown = [];
   let at = 0, k = 0, current = null;
   for (let tic = 0; tic < tics; tic += 1) {
@@ -104,14 +111,16 @@ export function weaponFaults(w, server, clients) {
   });
 }
 
-// [Doruk-Aksoy] Script 5, NET so the player's client can puke it: the activator's sped weapon's Fire set to its speed.
-const sped = WEAPONS.find((w) => w.speed);
+// [Doruk-Aksoy] Scripts from 5 on, NET so the player's client can puke them: each set weapon's phase set to its speed, by its own script.
+const setWeapons = WEAPONS.filter((w) => w.set);
+export const scriptOf = (w) => SPEED_SCRIPT + setWeapons.indexOf(w);
 export const SPEED_LOG = "zxsubw speed";
-export const STRINGS = ["Fire", sped.cls, SPEED_LOG, " "];
-export const SCRIPTS = [{ number: SPEED_SCRIPT, type: SCRIPT.CLOSED, flags: SCRIPTF.NET,
+export const STRINGS = ["Fire", setWeapons[0].cls, SPEED_LOG, " ", ...new Set([...setWeapons.slice(1).map((w) => w.cls),
+  ...setWeapons.map((w) => w.set.phase).filter((p) => p !== "Fire")])];
+export const SCRIPTS = setWeapons.map((w) => ({ number: scriptOf(w), type: SCRIPT.CLOSED, flags: SCRIPTF.NET,
   code: [PCD.BEGINPRINT, PCD.PUSHNUMBER, STRINGS.indexOf(SPEED_LOG), PCD.PRINTSTRING, PCD.PUSHNUMBER, STRINGS.indexOf(" "),
-    PCD.PRINTSTRING, ...callFunc(24120, [STRINGS.indexOf("Fire"), Math.round(sped.speed * 65536), 0, STRINGS.indexOf(sped.cls)]),
-    PCD.PRINTNUMBER, PCD.ENDLOG, PCD.TERMINATE] }];
+    PCD.PRINTSTRING, ...callFunc(24120, [STRINGS.indexOf(w.set.phase), Math.round(w.set.speed * 65536), 0, STRINGS.indexOf(w.cls)]),
+    PCD.PRINTNUMBER, PCD.ENDLOG, PCD.TERMINATE] }));
 export const SPEED_TRIES = 3;
 
 export function buildSubticWeaponPk3() {
@@ -135,11 +144,11 @@ export async function judgeNetplay(set, label) {
     await cap.exec(player.c, `give ${w.cls}`);
     await cap.exec(player.c, `use ${w.cls}`);
     await cap.waitTics(sc, SWITCH_TICS);
-    if (w.speed) {
+    if (w.set) {
       // [Doruk-Aksoy] A client's puke can be lost with its packet, so it is sent again until the server logs the set.
       const heard = cap.listen(sc);
       for (let i = 0; i < SPEED_TRIES && !heard.text().includes(`${SPEED_LOG} 1`); i += 1) {
-        await cap.exec(player.c, `puke ${SPEED_SCRIPT}`);
+        await cap.exec(player.c, `puke ${scriptOf(w)}`);
         await cap.waitTics(sc, 35);
       }
       const took = heard.text().includes(`${SPEED_LOG} 1`);

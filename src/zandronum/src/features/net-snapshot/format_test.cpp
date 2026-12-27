@@ -4458,12 +4458,12 @@ TEST(SnapshotFormat, APropsSetCarriesSpeedsMinimumsAndHeldWeaponsAfterItsWords)
 		EXPECT_EQ((DWORD)bits[k] << 24, PropsMoved(a, c)) << "block " << k;
 	}
 
-	// [Doruk-Aksoy] A block that names a phase past the range, a count past the cap, a weapon's unknown block or no bytes at all is refused.
+	// [Doruk-Aksoy] A frame flag whose mask names unset phases, a count past the cap, a weapon's unknown block or no bytes at all is refused.
 	BYTE bad[1024];
 	memcpy(bad, packed, count);
-	Put32(bad, t.speeds.set | 0x80000000u);
+	Put32(bad, t.speeds.set | SNAP_PROPS_PHASES_FRAME);
 	n = 0;
-	EXPECT_FALSE(ReadTiming(bad, count, flags4, n, r)) << "a phase past the range";
+	EXPECT_FALSE(ReadTiming(bad, count, flags4, n, r)) << "a frame mask of unset phases";
 	memcpy(bad, packed, count);
 	bad[20] = SNAP_PROPS_WEAPONS_MAX + 1;
 	n = 0;
@@ -4500,8 +4500,54 @@ TEST(SnapshotFormat, APropsSetCarriesSpeedsMinimumsAndHeldWeaponsAfterItsWords)
 	EXPECT_EQ(SNAP_PROPS_PHASEMASK, r.speeds.set);
 	EXPECT_EQ(SNAP_PROPS_WEAPONS_MAX, (int)r.weaponCount);
 	EXPECT_EQ(SNAP_PROPS4_SPEEDS | SNAP_PROPS4_MINTICS, (int)r.weapons[0].which);
-	EXPECT_EQ((unsigned int)SNAP_PROPS_PHASEVALUES_MAX, PhaseValuesBytes(0xFFFFFFFFu));
+	EXPECT_EQ((unsigned int)SNAP_PROPS_PHASEVALUES_MAX, PhaseValuesBytes(0xFFFFFFFFu, 0xFFFFFFFFu));
+	EXPECT_EQ((unsigned int)SNAP_PROPS_PHASEVALUES_MAX - 4, PhaseValuesBytes(0xFFFFFFFFu)) << "no frame mask";
 	EXPECT_EQ(0u, PropsBytesHash(packed, 0));
+}
+
+// [Doruk-Aksoy] A block's frame-set phases follow its mask behind bit 31, only where some set phase is one, and a reader refuses a mask of none or of unset phases.
+TEST(SnapshotFormat, ABlocksFrameSetPhasesFollowItsMask)
+{
+	SnapPhaseValues v;
+	memset(&v, 0, sizeof(v));
+	v.set = (1u << 2) | (1u << 9);
+	v.frame = (1u << 9) | (1u << 20);
+	v.v[2] = 65536;
+	v.v[9] = 2 * 65536;
+	EXPECT_EQ(16u, PhaseValuesBytes(v.set, v.frame));
+	EXPECT_EQ(12u, PhaseValuesBytes(v.set, 1u << 20)) << "a frame bit of no set phase takes no mask";
+	BYTE p[64];
+	ASSERT_EQ(16u, WritePhaseValues(p, v));
+	EXPECT_EQ(v.set | SNAP_PROPS_PHASES_FRAME, Read32(p));
+	EXPECT_EQ(1u << 9, Read32(p + 4)) << "only the set phases' frame bits";
+	EXPECT_EQ(65536u, Read32(p + 8));
+	SnapPhaseValues r;
+	unsigned int n = 0;
+	ASSERT_TRUE(ReadPhaseValues(p, 16, n, r));
+	EXPECT_EQ(16u, n);
+	EXPECT_EQ(v.set, r.set);
+	EXPECT_EQ(1u << 9, r.frame);
+	EXPECT_EQ(2 * 65536, r.v[9]);
+	for (unsigned int cut = 0; cut < 16; ++cut)
+	{
+		n = 0;
+		EXPECT_FALSE(ReadPhaseValues(p, cut, n, r)) << "cut at " << cut;
+	}
+	Put32(p + 4, 0);
+	n = 0;
+	EXPECT_FALSE(ReadPhaseValues(p, 16, n, r)) << "a frame mask of none";
+	Put32(p + 4, (1u << 9) | (1u << 3));
+	n = 0;
+	EXPECT_FALSE(ReadPhaseValues(p, 16, n, r)) << "a frame mask past the set phases";
+
+	// [Doruk-Aksoy] With no frame-set phase the block is as before, and a read clears an older frame mask.
+	v.frame = 1u << 20;
+	ASSERT_EQ(12u, WritePhaseValues(p, v));
+	EXPECT_EQ(v.set, Read32(p));
+	r.frame = 0xFFu;
+	n = 0;
+	ASSERT_TRUE(ReadPhaseValues(p, 12, n, r));
+	EXPECT_EQ(0u, r.frame);
 }
 
 // [Doruk-Aksoy] A set carries only the blocks its flags name, in their order, a weapon only its own, and a block it leaves out hashes as none.
@@ -4556,7 +4602,7 @@ TEST(SnapshotFormat, TheHeldWeaponsRoomKeepsAWidestSetInsideOnePayload)
 	EXPECT_LT(TimingWeaponRoom(SNAP_PROPS_USERWORDS_MAX, own), (unsigned int)SNAP_PROPS_WEAPON_MAX)
 		<< "the widest words leave room for no weapon";
 	EXPECT_EQ(0u, TimingWeaponRoom(SNAP_PROPS_USERWORDS_MAX + 10, own));
-	EXPECT_EQ(SNAP_PROPS_PHASES * 4 + 4, SNAP_PROPS_PHASEVALUES_MAX);
+	EXPECT_EQ(SNAP_PROPS_PHASES * 4 + 8, SNAP_PROPS_PHASEVALUES_MAX);
 }
 
 // [Kaori-Chani] An older writer's words, a one-byte count before the marine's sprite, read as this

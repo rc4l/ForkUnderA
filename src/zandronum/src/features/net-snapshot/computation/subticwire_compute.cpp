@@ -35,7 +35,7 @@ bool ComputeCarryOffTold(int carry, BYTE subCarry)
 	return ComputeWireCarry(carry) != subCarry;
 }
 
-SnapPhaseValues ComputePhaseValuesOf(const int32_t *values, int32_t neutral)
+SnapPhaseValues ComputePhaseValuesOf(const int32_t *values, int32_t neutral, uint32_t frameSet)
 {
 	SnapPhaseValues v;
 	memset(&v, 0, sizeof(v));
@@ -46,6 +46,7 @@ SnapPhaseValues ComputePhaseValuesOf(const int32_t *values, int32_t neutral)
 		v.set |= 1u << p;
 		v.v[p] = values[p];
 	}
+	v.frame = v.set & frameSet;
 	return v;
 }
 
@@ -77,20 +78,39 @@ bool ComputeMinTicsFromWire(const SnapPhaseValues &told, int32_t out[PHASE_Count
 	return ValuesFromWire(told, true, out);
 }
 
-SnapWeaponTiming ComputeWeaponTimingOf(WORD classId, const int32_t *speeds, const int32_t *minTics)
+zx::subtic::TimingTold ComputeToldBlock(const SnapPhaseValues &told, const int32_t out[PHASE_Count])
+{
+	const zx::subtic::TimingTold block = { out, told.set & kAllPhaseBits, told.frame & told.set & kAllPhaseBits };
+	return block;
+}
+
+SnapWeaponTiming ComputeWeaponTimingOf(WORD classId, const int32_t *speeds, const int32_t *minTics,
+	uint32_t speedsFrame, uint32_t minTicsFrame)
 {
 	SnapWeaponTiming w;
 	w.classId = classId;
-	w.speeds = ComputePhaseValuesOf(speeds, kOne);
-	w.minTics = ComputePhaseValuesOf(minTics, kNoOwnMinTics);
+	w.speeds = ComputePhaseValuesOf(speeds, kOne, speedsFrame);
+	w.minTics = ComputePhaseValuesOf(minTics, kNoOwnMinTics, minTicsFrame);
 	w.which = (BYTE)((w.speeds.set != 0 ? SNAP_PROPS4_SPEEDS : 0) | (w.minTics.set != 0 ? SNAP_PROPS4_MINTICS : 0));
 	return w;
 }
 
 unsigned int ComputeWeaponTimingBytes(const SnapWeaponTiming &w)
 {
-	return 3 + ((w.which & SNAP_PROPS4_SPEEDS) ? PhaseValuesBytes(w.speeds.set) : 0)
-		+ ((w.which & SNAP_PROPS4_MINTICS) ? PhaseValuesBytes(w.minTics.set) : 0);
+	return 3 + ((w.which & SNAP_PROPS4_SPEEDS) ? PhaseValuesBytes(w.speeds.set, w.speeds.frame) : 0)
+		+ ((w.which & SNAP_PROPS4_MINTICS) ? PhaseValuesBytes(w.minTics.set, w.minTics.frame) : 0);
+}
+
+void ComputeHeldWeaponOrder(int count, int ready, int pending, int order[])
+{
+	int n = 0;
+	if (ready >= 0 && ready < count)
+		order[n++] = ready;
+	if (pending >= 0 && pending < count && pending != ready)
+		order[n++] = pending;
+	for (int i = 0; i < count; i++)
+		if (i != ready && i != pending)
+			order[n++] = i;
 }
 
 bool ComputeAddHeldWeapon(SnapTiming &t, const SnapWeaponTiming &w, unsigned int &room)
