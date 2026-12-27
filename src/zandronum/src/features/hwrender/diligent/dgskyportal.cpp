@@ -11,31 +11,46 @@
 namespace zx { namespace hwrender {
 
 // [rc4l] ZDoom's other skybox is a place, an ASkyViewpoint whose view of the world is the sky, rendered like a mirror into a picture painted first as the frame's background.
-static Diligent::RefCntAutoPtr<Diligent::ITexture>       g_skyPortalColor, g_skyPortalDepth;
-// [rc4l] The normals the skybox view's G-buffer writes and its decal pass reads, at its own scale.
-static Diligent::RefCntAutoPtr<Diligent::ITexture>       g_skyPortalNormal;
+// [Doruk-Aksoy] One picture per skybox the frame sees, up to fua_dg_skyportal_views, the first the frame's main sky.
+struct SkyPortalView
+{
+	Diligent::RefCntAutoPtr<Diligent::ITexture> color, depth;
+	// [rc4l] The normals the skybox view's G-buffer writes and its decal pass reads, at its own scale.
+	Diligent::RefCntAutoPtr<Diligent::ITexture> normal;
+	Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> surfSRB;
+	bool failed = false;   // [Doruk-Aksoy] couldn't be made at this size, so not tried again until it changes
+};
+static SkyPortalView g_skyViews[kMaxSkyPortalViews];
+static int g_skyViewRecords[kMaxSkyPortalViews];
+static int g_skyViewSlots[kMaxSkyPortalViews];   // [Doruk-Aksoy] the view each picture is drawn into
+static int g_skyPortalSRBView = -1;   // [Doruk-Aksoy] the view the main sky's binding samples
+static int g_skyViewCount = 0;   // [Doruk-Aksoy] the pictures this frame drew
 static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_skyPortalPSO;
 static Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> g_skyPortalSRB;
 static int  g_skyPortalW = 0, g_skyPortalH = 0;
 static bool g_skyPortalActive = false;   // [rc4l] this frame's sky is the portal's picture
 static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_skySurfPSO;
-static Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> g_skySurfSRB;
 static Diligent::RefCntAutoPtr<Diligent::IBuffer> g_skySurfVB;
 static unsigned int g_skySurfVBCapacity = 0;
 
-// [rc4l] The one skybox this frame's sky comes from, or NULL for an ordinary sky, since rendering one per sector multiplies a full scene render by the count (docs/tdr-crash-after-map-loads.md).
-static const zx::gamecopy::ActorRecord *CurrentSkyViewpoint()
+// [rc4l] The skyboxes this frame's sky comes from as records into out, none for an ordinary sky, capped since each is a full scene render (docs/tdr-crash-after-map-loads.md).
+static int CurrentSkyViewpoints(int *out, int max)
 {
-	if (!fua_dg_skyportal) return NULL;
-	// [rc4l] The viewpoint the visible sky surfaces name comes first, since the camera sector's shows the right city from the wrong room on a map with several skyboxes.
-	const zx::gamecopy::ActorRecord *fromWalls = zx::gamecopy::Record(zx::levelmesh::SkyQuadViewpoint());
-	if (fromWalls != NULL) return fromWalls;
+	if (!fua_dg_skyportal) return 0;
+	// [rc4l] The viewpoints the visible sky surfaces name come first, since the camera sector's shows the right city from the wrong room on a map with several skyboxes.
+	int ranked[kMaxSkyPortalViews];
+	const int voted = zx::levelmesh::SkyQuadViewpoints(ranked, max);
+	int n = 0;
+	for (int i = 0; i < voted; i++) if (zx::gamecopy::Record(ranked[i]) != NULL) out[n++] = ranked[i];
+	if (n > 0) return n;
 	const zx::gamecopy::ActorRecord *const camera = zx::gamecopy::CameraOf(consoleplayer);
 	sector_t *sec = camera != NULL ? camera->Sector : NULL;
 	// [rc4l] A stacked ceiling's "skybox" is the stack's anchor, as GLWall::SkyPlane knows, and a sky rendered from it is the town seen from a rooftop.
-	const zx::gamecopy::ActorRecord *sb = (sec != NULL && sec->portals[sector_t::ceiling] == NULL) ? zx::gamecopy::Record(zx::gamecopy::SkyBoxOf(sec, sector_t::ceiling)) : NULL;
-	if (sb == NULL) sb = zx::gamecopy::Record(zx::gamecopy::DefaultSkyBox());
-	return sb;
+	int sb = (sec != NULL && sec->portals[sector_t::ceiling] == NULL) ? zx::gamecopy::SkyBoxOf(sec, sector_t::ceiling) : -1;
+	if (zx::gamecopy::Record(sb) == NULL) sb = zx::gamecopy::DefaultSkyBox();
+	if (zx::gamecopy::Record(sb) == NULL) return 0;
+	out[0] = sb;
+	return 1;
 }
 
 // [rc4l] A full-screen triangle built from the vertex index, with no buffer and no input layout.
@@ -223,75 +238,72 @@ Diligent::RefCntAutoPtr<Diligent::IPipelineState> CreateScreenSurfacePSO(const c
 	return pso;
 }
 
-bool EnsureSkyPortalResources()
+// [Doruk-Aksoy] A test's stand-in for running out of memory: this view gets its colour but never its depth.
+CVAR(Int, fua_dg_skyportal_failview, -1, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+
+// [Doruk-Aksoy] View i whole, or released and marked failed when any part of it can't be made.
+static bool MakeSkyPortalView(int i, int w, int h)
+{
+	SkyPortalView &v = g_skyViews[i];
+	if (v.failed) return false;
+	const auto complete = [&] { return ComputeSkyViewComplete(!!v.color, !!v.depth, !g_skySurfPSO || !!v.surfSRB); };
+	if (complete()) return true;
+	const bool made = CreateViewTextures(w, h, "fua sky portal", v.color, v.depth, SceneColorFormat());
+	if (i == fua_dg_skyportal_failview) v.depth.Release();
+	if (made && v.depth)
+	{
+		CreateNormalTarget(w, h, "fua sky portal", v.normal);
+		if (g_skySurfPSO) CreatePictureBinding(g_skySurfPSO, "uSky", v.color, v.surfSRB);
+	}
+	if (complete()) return true;
+	v = SkyPortalView();
+	v.failed = true;
+	return false;
+}
+
+int EnsureSkyPortalResources(int views)
 {
 	auto *dev = GetDevice();
 	auto *swap = GetSwapChain();
-	if (!dev || !swap) return false;
+	if (!dev || !swap) return 0;
 
 	// [rc4l] Full resolution, since a sky portal is a view of a city whose pixels land 1:1 and halved looked softer than GL, with fua_dg_skyportal_scale left to halve it when a map needs the frame time.
 	const int div = ComputeSkyPortalDivisor(fua_dg_skyportal_scale);
 	const int w = FrameWidth() / div, h = FrameHeight() / div;
-	if (w <= 0 || h <= 0) return false;
-	if (!g_skyPortalColor || g_skyPortalW != w || g_skyPortalH != h)
+	if (w <= 0 || h <= 0) return 0;
+	if (g_skyPortalW != w || g_skyPortalH != h)
 	{
-		g_skyPortalColor.Release();
-		g_skyPortalDepth.Release();
-		g_skyPortalNormal.Release();
+		for (int i = 0; i < kMaxSkyPortalViews; i++) g_skyViews[i] = SkyPortalView();
 		g_skyPortalSRB.Release();
-		g_skyPortalPSO.Release();	// [Doruk-Aksoy] its shader holds the divisor
+		g_skyPortalSRBView = -1;
+		g_skyPortalPSO.Release();	// [Doruk-Aksoy] its shader holds the divisor, as the surfaces' does
 		g_skySurfPSO.Release();
-		g_skySurfSRB.Release();
-		if (!CreateViewTextures(w, h, "fua sky portal", g_skyPortalColor, g_skyPortalDepth, SceneColorFormat())) return false;
-		CreateNormalTarget(w, h, "fua sky portal", g_skyPortalNormal);
 		g_skyPortalW = w; g_skyPortalH = h;
 	}
 
 	// [rc4l] Same standing as the dome it replaces: drawn first, never against the depth buffer, into the frame's own targets.
 	if (!g_skyPortalPSO && !CreatePicturePSO("fua sky portal", ComputePictureDivShader(kSkyPortalPS, div).c_str(), Diligent::FILTER_TYPE_LINEAR, swap->GetDesc().DepthBufferFormat, g_skyPortalPSO, SceneColorFormat()))
-		return false;
-	if (!g_skySurfPSO)
+		return 0;
+	// [Doruk-Aksoy] Mutable, so each picture binds its own.
+	if (!g_skySurfPSO) g_skySurfPSO = CreateScreenSurfacePSO("fua sky surface", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE, false, div);
+	// [Doruk-Aksoy] Made as the frame first needs each and kept until the size changes, a view that fails passed over for the next.
+	const int ready = ComputeSkyViewSlots(kMaxSkyPortalViews, views, [&](int i) { return MakeSkyPortalView(i, w, h); }, g_skyViewSlots);
+	if (ready == 0) return 0;
+	if (g_skyPortalSRBView != g_skyViewSlots[0])
 	{
-		g_skySurfPSO = CreateScreenSurfacePSO("fua sky surface", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC, false, div);
-		auto *srv = g_skyPortalColor->GetDefaultView(Diligent::TEXTURE_VIEW_SHADER_RESOURCE);
-		auto *tv = g_skySurfPSO ? g_skySurfPSO->GetStaticVariableByName(Diligent::SHADER_TYPE_PIXEL, "uSky") : NULL;
-		if (tv && srv)
-		{
-			tv->Set(srv);
-			g_skySurfSRB.Release();
-			g_skySurfPSO->CreateShaderResourceBinding(&g_skySurfSRB, true);
-		}
-		else if (g_skySurfPSO)
-		{
-			Printf("vulkan sky surfaces OFF: pipeline missing its texture\n");
-			g_skySurfPSO.Release();
-		}
+		g_skyPortalSRB.Release();
+		g_skyPortalSRBView = -1;
+		if (!CreatePictureBinding(g_skyPortalPSO, "uTex", g_skyViews[g_skyViewSlots[0]].color, g_skyPortalSRB)) return 0;
+		g_skyPortalSRBView = g_skyViewSlots[0];
 	}
-	if (!g_skyPortalSRB && !CreatePictureBinding(g_skyPortalPSO, "uTex", g_skyPortalColor, g_skyPortalSRB)) return false;
-	return true;
+	return ready;
 }
 
-// [rc4l] The world from the skybox viewpoint, rendered before the frame's own world pass, since the world draw derives its visible set once per call and re-entering it loses the map.
-bool RenderSkyPortal(Diligent::IDeviceContext *ctx)
+// [Doruk-Aksoy] One skybox's picture: the world from record sb into view v.
+static void RenderSkyPortalView(Diligent::IDeviceContext *ctx, const zx::gamecopy::ActorRecord *sb, SkyPortalView &v)
 {
-	g_skyPortalActive = false;
-	if (!fua_dg_skyportal) return false;
-	const zx::gamecopy::ActorRecord *sb = CurrentSkyViewpoint();
-	if (sb == NULL) return false;
-	if (!EnsureSkyPortalResources()) return false;
-
-	auto *brtv = FrameRTV();
-	// [rc4l] The world pass's own readable depth buffer, since the frame's is one nothing has written to.
-	Diligent::ITextureView *bdsv = EnsureSceneDepth();
-	if (!bdsv) bdsv = FrameDSV();
-	auto *prtv = g_skyPortalColor->GetDefaultView(Diligent::TEXTURE_VIEW_RENDER_TARGET);
-	auto *pdsv = g_skyPortalDepth->GetDefaultView(Diligent::TEXTURE_VIEW_DEPTH_STENCIL);
-	if (!prtv || !pdsv) return false;
-
 	const fixed_t sx = viewx, sy = viewy, sz = viewz;
 	const angle_t sa = viewangle;
-	float savedMVP[16];
-	for (int i = 0; i < 16; i++) savedMVP[i] = g_mvp[i];
 
 	// [rc4l] The viewpoint interpolated with its own angle added to the camera's, which is how a skybox parallaxes and turns, and only when it has a previous position, since one that never moved lerps from the map's origin.
 	const fixed_t frac = r_TicFrac;
@@ -319,7 +331,7 @@ bool RenderSkyPortal(Diligent::IDeviceContext *ctx)
 	viewx = sx; viewy = sy; viewz = sz; viewangle = sa;
 
 	const float clearCol[4] = { 0.f, 0.f, 0.f, 1.f };
-	BeginPassTargets(ctx, ViewPassTargets(g_skyPortalColor, g_skyPortalDepth, g_skyPortalNormal, true), clearCol);
+	BeginPassTargets(ctx, ViewPassTargets(v.color, v.depth, v.normal, true), clearCol);
 	if (g_cb)
 	{
 		Diligent::MapHelper<float> cb(ctx, g_cb, Diligent::MAP_WRITE, Diligent::MAP_FLAG_DISCARD);
@@ -329,6 +341,34 @@ bool RenderSkyPortal(Diligent::IDeviceContext *ctx)
 	g_pass.inSkyPortal = true;
 	DrawWorld(ctx);
 	g_pass.inSkyPortal = false;
+}
+
+// [rc4l] The world from the skybox viewpoint, rendered before the frame's own world pass, since the world draw derives its visible set once per call and re-entering it loses the map.
+// [Doruk-Aksoy] Once per skybox the frame sees, up to fua_dg_skyportal_views.
+bool RenderSkyPortal(Diligent::IDeviceContext *ctx)
+{
+	g_skyPortalActive = false;
+	g_skyViewCount = 0;
+	if (!fua_dg_skyportal) return false;
+	int records[kMaxSkyPortalViews];
+	const int count = CurrentSkyViewpoints(records, ComputeSkyPortalViewCap(fua_dg_skyportal_views));
+	if (count == 0) return false;
+	const int pictures = EnsureSkyPortalResources(count);
+	if (pictures == 0) return false;
+
+	auto *brtv = FrameRTV();
+	// [rc4l] The world pass's own readable depth buffer, since the frame's is one nothing has written to.
+	Diligent::ITextureView *bdsv = EnsureSceneDepth();
+	if (!bdsv) bdsv = FrameDSV();
+	float savedMVP[16];
+	for (int i = 0; i < 16; i++) savedMVP[i] = g_mvp[i];
+
+	for (int i = 0; i < pictures; i++)
+	{
+		RenderSkyPortalView(ctx, zx::gamecopy::Record(records[i]), g_skyViews[g_skyViewSlots[i]]);
+		g_skyViewRecords[i] = records[i];
+	}
+	g_skyViewCount = pictures;
 
 	// [rc4l] The screen gets back its own target and full viewport, which the frame assumes.
 	for (int k = 0; k < 16; k++) g_mvp[k] = savedMVP[k];
@@ -341,11 +381,11 @@ bool RenderSkyPortal(Diligent::IDeviceContext *ctx)
 		WriteTextureUniforms(&cb[0] + zx::hwrender::kSceneConstantFloats);
 	}
 	// [rc4l] The picture changes hands here, outside the frame's render pass, since a transition asked for mid-pass ends the pass and the world drawn after lands outside it.
-	{
-		Diligent::StateTransitionDesc barrier(g_skyPortalColor, Diligent::RESOURCE_STATE_UNKNOWN,
+	Diligent::StateTransitionDesc barriers[kMaxSkyPortalViews];
+	for (int i = 0; i < pictures; i++)
+		barriers[i] = Diligent::StateTransitionDesc(g_skyViews[g_skyViewSlots[i]].color, Diligent::RESOURCE_STATE_UNKNOWN,
 			Diligent::RESOURCE_STATE_SHADER_RESOURCE, Diligent::STATE_TRANSITION_FLAG_UPDATE_STATE);
-		ctx->TransitionResourceStates(1, &barrier);
-	}
+	ctx->TransitionResourceStates((Diligent::Uint32)pictures, barriers);
 	g_skyPortalActive = true;
 	return true;
 }
@@ -406,7 +446,8 @@ void DrawScreenSurfaceRun(Diligent::IDeviceContext *ctx, Diligent::IShaderResour
 }
 
 // [rc4l] This pass's sky surfaces: GL's own sky quads for the view being drawn, plus the sky halves of the horizon lines, which come from the map.
-static void GatherSkySurfaces(TArray<SceneVertex> &sv)
+// [Doruk-Aksoy] meshVerts, when given, gets how many lead the horizon's.
+static void GatherSkySurfaces(TArray<SceneVertex> &sv, int *meshVerts = NULL)
 {
 	int nverts = 0, nhorizon = 0;
 	const zx::levelmesh::MeshVertex *src = zx::levelmesh::SkyQuadVertices(nverts,
@@ -422,6 +463,7 @@ static void GatherSkySurfaces(TArray<SceneVertex> &sv)
 	SceneVertex *out = sv.Size() > 0 ? &sv[0] : NULL;
 	for (int i = 0; i < nverts; i++) out[i] = ToSceneVertex(src[i], 0);
 	for (int i = 0; i < nhorizon; i++) out[nverts + i] = ToSceneVertex(hsrc[i], 0);
+	if (meshVerts != NULL) *meshVerts = nverts;
 }
 
 // [rc4l] Under a plain sky dome, the same surfaces in depth only, before the world: GL's sky walls reach to 32768 and hide whatever stands behind them, and the dome is already the colour there.
@@ -446,16 +488,49 @@ void DrawSkyOccluders(Diligent::IDeviceContext *ctx)
 	DrawScreenSurfaceRun(ctx, g_skyOccluderSRB, 0, sv.Size());
 }
 
+// [Doruk-Aksoy] The surfaces in sv regrouped into sorted, one run per picture, each mesh quad (6 vertices) by the skybox its v names and the horizon's with the main picture; runFirst and runCount in vertices.
+static void SortSkySurfaces(const TArray<SceneVertex> &sv, int meshVerts, TArray<SceneVertex> &sorted, int *runFirst, int *runCount)
+{
+	static std::vector<int> picture, order;
+	const int quads = meshVerts / 6;
+	const int blocks = quads + ((int)sv.Size() > quads * 6 ? 1 : 0);
+	picture.resize(blocks);
+	order.resize(blocks);
+	for (int q = 0; q < quads; q++) picture[q] = ComputeSkyPicture((int)sv[q * 6].v, g_skyViewRecords, g_skyViewCount);
+	if (blocks > quads) picture[quads] = 0;
+	int blockFirst[kMaxSkyPortalViews], blockCount[kMaxSkyPortalViews];
+	ComputeSkyPictureRuns(blocks > 0 ? &picture[0] : NULL, blocks, g_skyViewCount, blocks > 0 ? &order[0] : NULL, blockFirst, blockCount);
+	sorted.Resize(sv.Size());
+	unsigned at = 0;
+	for (int p = 0; p < g_skyViewCount; p++)
+	{
+		runFirst[p] = (int)at;
+		for (int k = blockFirst[p]; k < blockFirst[p] + blockCount[p]; k++)
+		{
+			const int b = order[k];
+			const unsigned first = (unsigned)(b * 6), count = b < quads ? 6u : sv.Size() - (unsigned)(quads * 6);
+			for (unsigned i = 0; i < count; i++) sorted[at++] = sv[first + i];
+		}
+		runCount[p] = (int)at - runFirst[p];
+	}
+}
+
 // [rc4l] The sky surfaces painted from the portal's picture when this frame's sky is one; false when none drew.
+// [Doruk-Aksoy] Each from its own skybox's picture when the frame drew several.
 bool DrawSkyPortalSurfaces(Diligent::IDeviceContext *ctx)
 {
-	if (!g_skyPortalActive || !g_skySurfPSO || !g_skySurfSRB) return false;
+	if (!g_skyPortalActive || !g_skySurfPSO || g_skyViewCount == 0 || !g_skyViews[g_skyViewSlots[0]].surfSRB) return false;
 
 	// [rc4l] Its own buffer, rebuilt each frame, since GL clears the shared dynamic stream when it re-enters its scene builder for the skybox portal, between the walk that produces these and the draw.
-	static TArray<SceneVertex> sv;
-	GatherSkySurfaces(sv);
-	if (!BindScreenSurfaces(ctx, g_skySurfVB, g_skySurfVBCapacity, sv, g_skySurfPSO, "fua sky surface VB")) return false;
-	DrawScreenSurfaceRun(ctx, g_skySurfSRB, 0, sv.Size());
+	static TArray<SceneVertex> sv, sorted;
+	int meshVerts = 0;
+	GatherSkySurfaces(sv, &meshVerts);
+	int runFirst[kMaxSkyPortalViews] = { 0 }, runCount[kMaxSkyPortalViews] = { (int)sv.Size() };
+	if (g_skyViewCount > 1) SortSkySurfaces(sv, meshVerts, sorted, runFirst, runCount);
+	const TArray<SceneVertex> &draw = g_skyViewCount > 1 ? sorted : sv;
+	if (!BindScreenSurfaces(ctx, g_skySurfVB, g_skySurfVBCapacity, draw, g_skySurfPSO, "fua sky surface VB")) return false;
+	for (int p = 0; p < g_skyViewCount; p++)
+		if (runCount[p] > 0) DrawScreenSurfaceRun(ctx, g_skyViews[g_skyViewSlots[p]].surfSRB, (unsigned)runFirst[p], (unsigned)runCount[p]);
 	return true;
 }
 
@@ -465,9 +540,10 @@ void ReleaseSkyPortal()
 {
 	g_skyPortalSRB.Release();
 	g_skyPortalPSO.Release();
-	g_skyPortalColor.Release();
-	g_skyPortalDepth.Release();
-	g_skyPortalNormal.Release();
+	g_skySurfPSO.Release();
+	for (int i = 0; i < kMaxSkyPortalViews; i++) g_skyViews[i] = SkyPortalView();
+	g_skyViewCount = 0;
+	g_skyPortalSRBView = -1;
 	g_skyPortalW = g_skyPortalH = 0;
 	g_skyOccluderSRB.Release();
 	g_skyOccluderPSO.Release();

@@ -129,6 +129,8 @@ CVAR(Bool, fua_dg_skyportal, true, CVAR_ARCHIVE)
 // [rc4l] The portal's render scale as a DIVISOR of the swapchain: 1 is full, 2 is half. See
 // EnsureSkyPortalResources for why full is the default.
 CVAR(Int, fua_dg_skyportal_scale, 1, CVAR_ARCHIVE)
+// [Doruk-Aksoy] The most skyboxes a frame renders, each a world draw of its own; the skies past it show the frame's main one.
+CVAR(Int, fua_dg_skyportal_views, 4, CVAR_ARCHIVE)
 
 // [rc4l] How far from the portal camera the skybox room is allowed to reach, in map units. Zero
 // disables the test and draws the whole level into the portal, which is what produced the

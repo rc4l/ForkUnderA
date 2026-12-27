@@ -223,18 +223,39 @@ void ComputeSkyViewpointVote(SkyViewpointVotes &votes, int list, int viewpoint, 
 	votes.count++;
 }
 
+// [Doruk-Aksoy] Whether vote i ranks ahead of vote best: the lower tier, then more sky, then the lower record.
+static bool SkyVoteAhead(const SkyViewpointVotes &votes, int i, int best)
+{
+	return votes.tier[i] != votes.tier[best] ? votes.tier[i] < votes.tier[best]
+		: votes.length[i] != votes.length[best] ? votes.length[i] > votes.length[best]
+		: votes.viewpoint[i] < votes.viewpoint[best];
+}
+
+int ComputeSkyViewpointRanking(const SkyViewpointVotes &votes, int *out, int max)
+{
+	bool taken[kMaxSkyVotes] = {};
+	int n = 0;
+	while (n < max)
+	{
+		int best = -1;
+		for (int i = 0; i < votes.count; i++)
+		{
+			if (taken[i]) continue;
+			if (best < 0 || SkyVoteAhead(votes, i, best)) best = i;
+		}
+		if (best < 0) break;
+		// [Doruk-Aksoy] A skybox voted in both tiers ranks once, where its better vote puts it.
+		for (int i = 0; i < votes.count; i++) if (votes.viewpoint[i] == votes.viewpoint[best]) taken[i] = true;
+		out[n++] = votes.viewpoint[best];
+	}
+	return n;
+}
+
 int ComputeSkyViewpointWinner(const SkyViewpointVotes &votes)
 {
-	int best = -1;
-	for (int i = 0; i < votes.count; i++)
-	{
-		if (best < 0) { best = i; continue; }
-		const bool better = votes.tier[i] != votes.tier[best] ? votes.tier[i] < votes.tier[best]
-			: votes.length[i] != votes.length[best] ? votes.length[i] > votes.length[best]
-			: votes.viewpoint[i] < votes.viewpoint[best];
-		if (better) best = i;
-	}
-	return best < 0 ? -1 : votes.viewpoint[best];
+	int winner = -1;
+	ComputeSkyViewpointRanking(votes, &winner, 1);
+	return winner;
 }
 
 int ComputeStackVisWords(int ids, int walkSlots)

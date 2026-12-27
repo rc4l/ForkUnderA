@@ -25,6 +25,44 @@ void ComputePassEye(bool skyPortalPass, const float *player, const float *portal
 	for (int i = 0; i < 3; i++) out[i] = eye[i];
 }
 
+int ComputeSkyPortalViewCap(int asked)
+{
+	return asked < 1 ? 1 : asked > kMaxSkyPortalViews ? (int)kMaxSkyPortalViews : asked;
+}
+
+int ComputeSkyPicture(int viewpoint, const int *drawn, int count)
+{
+	for (int i = 0; i < count; i++) if (drawn[i] == viewpoint) return i;
+	return 0;
+}
+
+void ComputeSkyPictureRuns(const int *quadPicture, int quads, int pictures, int *order, int *runFirst, int *runCount)
+{
+	for (int p = 0; p < pictures; p++) runCount[p] = 0;
+	for (int q = 0; q < quads; q++) runCount[quadPicture[q]]++;
+	int first = 0;
+	for (int p = 0; p < pictures; p++) { runFirst[p] = first; first += runCount[p]; }
+	int filled[kMaxSkyPortalViews] = {};
+	for (int q = 0; q < quads; q++)
+	{
+		const int p = quadPicture[q];
+		order[runFirst[p] + filled[p]++] = q;
+	}
+}
+
+bool ComputeSkyViewComplete(bool color, bool depth, bool binding)
+{
+	return color && depth && binding;
+}
+
+int ComputeSkyViewSlots(int total, int wanted, const std::function<bool(int)> &usable, int *slots)
+{
+	int ready = 0;
+	for (int i = 0; i < total && ready < wanted; i++)
+		if (usable(i)) slots[ready++] = i;
+	return ready;
+}
+
 int ComputeSkyPortalDivisor(int asked)
 {
 	return asked < 1 ? 1 : asked > 4 ? 4 : asked;
