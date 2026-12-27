@@ -115,6 +115,7 @@
 #include "features/actor-refs/computation/actorrefs_compute.h"	// [Doruk-Aksoy] ComputeGivenTid
 #include "features/actor-refs/computation/actorindex_compute.h"	// [Doruk-Aksoy] ComputeIndexOnMirror
 #include "features/subtic/subtic.h"	// [Doruk-Aksoy] SetActorCarry, a record set's carry
+#include "features/net-snapshot/computation/subticwire_compute.h"	// [Doruk-Aksoy] told phase, carry and timing values
 #include "networkshared.h"	// BYTESTREAM_s, for SVC2_SNAPCOSMETIC
 #include "r_data/r_translate.h"	// TRANSLATION, for SVC2_SNAPCOSMETIC
 
@@ -543,8 +544,8 @@ static int ghost_PlayerOfId(unsigned int id)
 static void ghost_PutTiming(AActor* pTo, const SnapPhaseValues& speeds, const SnapPhaseValues& minTics)
 {
 	int32_t own[2][zx::subtic::PHASE_Count];
-	const bool bSpeeds = zx::subtic::ComputeSpeedsFromWire(speeds, own[0]);
-	const bool bMins = zx::subtic::ComputeMinTicsFromWire(minTics, own[1]);
+	const bool bSpeeds = ComputeSpeedsFromWire(speeds, own[0]);
+	const bool bMins = ComputeMinTicsFromWire(minTics, own[1]);
 	zx::subtic::SetServerTiming(pTo, bSpeeds ? own[0] : NULL, bMins ? own[1] : NULL);
 }
 
@@ -570,7 +571,7 @@ static void ghost_TakeTiming(AActor* pMirror, unsigned int id)
 	{
 		if (pItem->IsKindOf(RUNTIME_CLASS(AWeapon)) == false)
 			continue;
-		const int w = zx::subtic::ComputeToldWeapon(t, (WORD)pItem->GetClass()->getActorNetworkIndex());
+		const int w = ComputeToldWeapon(t, (WORD)pItem->GetClass()->getActorNetworkIndex());
 		if (w >= 0)
 			ghost_PutTiming(pItem, t.weapons[w].speeds, t.weapons[w].minTics);
 		else if (t.more == false)
@@ -1343,11 +1344,11 @@ static void ghost_TakeToldSubTic(AActor* pActor, bool bExact)
 	if ((g_toldSubTic.bOn == false) || g_toldSubTic.bTaken)
 		return;
 	g_toldSubTic.bTaken = true;
-	const int carry = (g_toldSubTic.subPhase != 0) ? zx::subtic::ComputeToldCarry(g_toldSubTic.subCarry) : 0;
+	const int carry = (g_toldSubTic.subPhase != 0) ? ComputeToldCarry(g_toldSubTic.subCarry) : 0;
 	if (g_toldSubTic.subPhase != 0)
-		zx::subtic::SetActorPhase(pActor, zx::subtic::ComputeToldPhase(g_toldSubTic.subPhase));
+		zx::subtic::SetActorPhase(pActor, ComputeToldPhase(g_toldSubTic.subPhase));
 	const int now = zx::subtic::ActorCarry(pActor);
-	if ((now != carry) && ((bExact == false) || zx::subtic::ComputeCarryOffTold(now, (BYTE)(carry >> 8))))
+	if ((now != carry) && ((bExact == false) || ComputeCarryOffTold(now, (BYTE)(carry >> 8))))
 		zx::subtic::SetActorCarry(pActor, carry);
 }
 static unsigned int g_msActions = 0, g_msSpawned = 0, g_msOwedTics = 0;

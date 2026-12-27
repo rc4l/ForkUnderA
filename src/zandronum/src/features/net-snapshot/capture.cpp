@@ -112,6 +112,7 @@
 #include "thingdef/thingdef_exp.h"
 #include "p_acs.h"					// cosmetic classes: a script's CLIENTSIDE flag
 #include "features/subtic/subtic.h"	// [Doruk-Aksoy] ActorSped, for the appearance walk
+#include "features/net-snapshot/computation/subticwire_compute.h"	// [Doruk-Aksoy] a record's phase and carry, a set's timing values
 
 using namespace zx::netsnapshot;
 
@@ -640,9 +641,14 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	out.qtics = ((pActor->tics < 0) || (pActor->tics > 254))
 		? (BYTE)255 : (BYTE)pActor->tics;
 	// [Doruk-Aksoy] features/subtic: its phase and carry, none for an actor keeping no timing (v53).
-	out.subPhase = 0;
-	out.subCarry = 0;
-	zx::subtic::ActorWireTiming(pActor, out.subPhase, out.subCarry);
+	{
+		bool tracked = false;
+		uint8_t phase = 0;
+		int carry = 0;
+		const bool timed = zx::subtic::ActorTimingNow(pActor, tracked, phase, carry);
+		out.subPhase = timed ? ComputeWirePhase(tracked, phase) : (BYTE)0;
+		out.subCarry = timed ? ComputeWireCarry(carry) : (BYTE)0;
+	}
 
 	// Which state, not just which frame, as the owning class's depth in the
 	// actor's ancestor chain and the offset in its table.
@@ -4724,8 +4730,8 @@ static BYTE snap_TimingOf(const AActor * pActor, unsigned int words, DWORD hash[
 	memset(&t, 0, sizeof(t));
 	if (zx::subtic::ActorSendsTiming(pActor))
 	{
-		t.speeds = zx::subtic::ComputePhaseValuesOf(zx::subtic::ActorOwnSpeeds(pActor), zx::subtic::kOne);
-		t.minTics = zx::subtic::ComputePhaseValuesOf(zx::subtic::ActorOwnMinTics(pActor), zx::subtic::kNoOwnMinTics);
+		t.speeds = ComputePhaseValuesOf(zx::subtic::ActorOwnSpeeds(pActor), zx::subtic::kOne);
+		t.minTics = ComputePhaseValuesOf(zx::subtic::ActorOwnMinTics(pActor), zx::subtic::kNoOwnMinTics);
 	}
 	unsigned int room = TimingWeaponRoom(words, PhaseValuesBytes(t.speeds.set) + PhaseValuesBytes(t.minTics.set));
 	for (AInventory * pItem = (pActor->player != NULL) ? (AInventory *)const_cast<AActor *>(pActor)->Inventory : NULL;
@@ -4733,13 +4739,13 @@ static BYTE snap_TimingOf(const AActor * pActor, unsigned int words, DWORD hash[
 	{
 		if ((pItem->IsKindOf(RUNTIME_CLASS(AWeapon)) == false) || (zx::subtic::ActorSendsTiming(pItem) == false))
 			continue;
-		const SnapWeaponTiming w = zx::subtic::ComputeWeaponTimingOf(
+		const SnapWeaponTiming w = ComputeWeaponTimingOf(
 			(WORD)pItem->GetClass()->getActorNetworkIndex(), zx::subtic::ActorOwnSpeeds(pItem),
 			zx::subtic::ActorOwnMinTics(pItem));
 		if (w.which != 0)
-			zx::subtic::ComputeAddHeldWeapon(t, w, room);
+			ComputeAddHeldWeapon(t, w, room);
 	}
-	const BYTE flags4 = zx::subtic::ComputeTimingFlags(t);
+	const BYTE flags4 = ComputeTimingFlags(t);
 	g_timingPacked.Resize(2 * SNAP_PROPS_PHASEVALUES_MAX + 1 + SNAP_PROPS_WEAPONS_MAX * SNAP_PROPS_WEAPON_MAX);
 	const unsigned int n = WriteTiming(&g_timingPacked[0], flags4, t);
 	g_timingPacked.Resize(n);

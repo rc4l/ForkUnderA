@@ -81,8 +81,8 @@ Hooks:
   spawn stay counts 16.16 time at its speeds (`ActorStateRaw`). `capture.cpp`: `snap_ChainReaches` walks as far as one tic can
   pass; `PSpriteStay` times a layer's frame at its speeds (`LayerStateFactor`, `ComputeScaledStay`) and keeps a fraction's
   first tic (`ComputeTimedStay`). `features/client-setup/clientsetup.cpp`: a walk's frame is timed by `IsTimed`.
-- The snapshot wire (v53, `computation/wire_compute`): `capture.cpp`'s `snap_CaptureActor` gives a record its actor's phase and
-  carry (`ActorWireTiming`, `SNAPGRP_SUBTIC`), and `snap_PropsOf` its own speeds and minimums and a pawn's held weapons' as a props
+- The snapshot wire (v53, `features/net-snapshot/computation/subticwire_compute`): `capture.cpp`'s `snap_CaptureActor` gives a
+  record its actor's phase and carry (`ActorTimingNow`, `SNAPGRP_SUBTIC`), and `snap_PropsOf` its own speeds and minimums and a pawn's held weapons' as a props
   set's timing values (`snap_TimingOf`, `PropTimingBytes`, which `clienttrack.cpp`'s `snapcl_WriteProps` sends);
   `ghostactor.cpp`'s `ghost_TakeTiming` puts told values on the mirror, the player's pawn and its weapons (`SetServerTiming`,
   past `ScriptSetRefused`), and `ghost_TakeToldSubTic` a record's phase and carry where a set enters its state (`SetActorPhase`,

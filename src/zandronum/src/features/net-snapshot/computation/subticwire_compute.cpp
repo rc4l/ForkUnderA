@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
 
-#include "features/subtic/computation/wire_compute.h"
+#include "features/net-snapshot/computation/subticwire_compute.h"
 #include "features/subtic/computation/subtic_compute.h"
 
 #include <cstring>
 
-namespace zx { namespace subtic {
+namespace zx { namespace netsnapshot {
+
+using namespace zx::subtic;
 
 BYTE ComputeWirePhase(bool tracked, uint8_t phase)
 {
@@ -87,8 +89,8 @@ SnapWeaponTiming ComputeWeaponTimingOf(WORD classId, const int32_t *speeds, cons
 
 unsigned int ComputeWeaponTimingBytes(const SnapWeaponTiming &w)
 {
-	return 3 + ((w.which & SNAP_PROPS4_SPEEDS) ? zx::netsnapshot::PhaseValuesBytes(w.speeds.set) : 0)
-		+ ((w.which & SNAP_PROPS4_MINTICS) ? zx::netsnapshot::PhaseValuesBytes(w.minTics.set) : 0);
+	return 3 + ((w.which & SNAP_PROPS4_SPEEDS) ? PhaseValuesBytes(w.speeds.set) : 0)
+		+ ((w.which & SNAP_PROPS4_MINTICS) ? PhaseValuesBytes(w.minTics.set) : 0);
 }
 
 bool ComputeAddHeldWeapon(SnapTiming &t, const SnapWeaponTiming &w, unsigned int &room)
@@ -118,4 +120,4 @@ int ComputeToldWeapon(const SnapTiming &t, WORD classId)
 	return -1;
 }
 
-}} // namespace zx::subtic
+}} // namespace zx::netsnapshot

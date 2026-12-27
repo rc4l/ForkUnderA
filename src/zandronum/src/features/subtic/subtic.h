@@ -8,7 +8,6 @@
 
 #include "features/subtic/computation/subtic_compute.h"
 #include "features/subtic/computation/phase_compute.h"
-#include "features/subtic/computation/wire_compute.h"
 
 #include <cstdint>
 #include <vector>
@@ -136,10 +135,10 @@ void FreeClass(FActorInfo *info);
 // [Doruk-Aksoy] The actor's carry in 1/65536 tic, 0 for none.
 int ActorCarry(const AActor *actor);
 
-// [Doruk-Aksoy] The actor's phase and carry as a record tells them (ComputeWirePhase, ComputeWireCarry); false for an actor that keeps no timing.
-bool ActorWireTiming(const AActor *actor, uint8_t &subPhase, uint8_t &subCarry);
+// [Doruk-Aksoy] Whether the actor tracks a phase, the phase, and its carry, for a record to tell; false for an actor that keeps no timing.
+bool ActorTimingNow(const AActor *actor, bool &tracked, uint8_t &phase, int &carry);
 
-// [Doruk-Aksoy] Sets the actor's phase as the server told it, kWireUntracked for none tracked yet, its run the nearest label's at or before its frame.
+// [Doruk-Aksoy] Sets the actor's phase as the server told it, PHASE_Count for none tracked yet, its run the nearest label's at or before its frame.
 void SetActorPhase(AActor *actor, uint8_t phase);
 
 // [Doruk-Aksoy] Whether a server sends the actor's own values: a script set them, as a frame's sets run on every machine.

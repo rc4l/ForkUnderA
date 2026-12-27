@@ -483,7 +483,8 @@ Events:
 - `PropsBytesHash`, `PhaseValuesBytes`, `WritePhaseValues`, `ReadPhaseValues`, `WriteTiming`,
   `ReadTiming`, `TimingHashes`, `TimingWeaponRoom`: a set's timing values, a block's hash, size,
   write and read, all of them written and read with where each block ends, their hashes from
-  that, and the room the held weapons may take.
+  that, and the room the held weapons may take. `computation/subticwire_compute.cpp` turns an
+  actor's phase, carry and values into these bytes and back (`ComputeWirePhase`, `ComputeToldCarry`).
 - `WritePropsBody`, `ReadProps`: the property payload, by set flag, the writer moving a body past
   254 bytes up two for the wide length. `PropsCarry` is whether a set names anything in any flags
   byte, an exact alpha alone included, and `PropsMoved` which fields two sets differ in, the second

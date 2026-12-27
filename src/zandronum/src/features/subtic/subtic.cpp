@@ -355,13 +355,14 @@ int ActorCarry(const AActor *actor)
 	return t != NULL ? t->carry : 0;
 }
 
-bool ActorWireTiming(const AActor *actor, uint8_t &subPhase, uint8_t &subCarry)
+bool ActorTimingNow(const AActor *actor, bool &tracked, uint8_t &phase, int &carry)
 {
 	const ActorTiming *t = TimingOf(actor);
 	if (t == NULL)
 		return false;
-	subPhase = ComputeWirePhase(t->tracked, t->phase);
-	subCarry = ComputeWireCarry(t->carry);
+	tracked = t->tracked;
+	phase = t->phase;
+	carry = t->carry;
 	return true;
 }
 

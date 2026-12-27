@@ -3,18 +3,19 @@
 //
 // [Doruk-Aksoy] Sub-tic frame durations on the snapshot wire: a record's phase and carry, and a props set's own speeds, minimums and held weapons', packed and taken back.
 
-#ifndef ZX_SUBTIC_WIRE_COMPUTE_H
-#define ZX_SUBTIC_WIRE_COMPUTE_H
+#ifndef ZX_NETSNAPSHOT_SUBTICWIRE_COMPUTE_H
+#define ZX_NETSNAPSHOT_SUBTICWIRE_COMPUTE_H
 
 #include "features/net-snapshot/format.h"
 #include "features/subtic/computation/phase_compute.h"
+#include "features/subtic/computation/subtic_compute.h"
 
 #include <cstdint>
 
-namespace zx { namespace subtic {
+namespace zx { namespace netsnapshot {
 
 // [Doruk-Aksoy] The phase byte a record tells for an actor that tracks none yet, one past the last phase.
-const uint8_t kWireUntracked = PHASE_Count;
+const uint8_t kWireUntracked = zx::subtic::PHASE_Count;
 
 // [Doruk-Aksoy] A record's phase as its state holds it, the phase plus one (kWireUntracked's for an untracked actor), and its carry in 1/256 tic.
 BYTE ComputeWirePhase(bool tracked, uint8_t phase);
@@ -31,8 +32,8 @@ bool ComputeCarryOffTold(int carry, BYTE subCarry);
 SnapPhaseValues ComputePhaseValuesOf(const int32_t *values, int32_t neutral);
 
 // [Doruk-Aksoy] A told block of speeds or minimums back into per-phase values, each told one sanitised and the rest neutral; false where all come out neutral.
-bool ComputeSpeedsFromWire(const SnapPhaseValues &told, int32_t out[PHASE_Count]);
-bool ComputeMinTicsFromWire(const SnapPhaseValues &told, int32_t out[PHASE_Count]);
+bool ComputeSpeedsFromWire(const SnapPhaseValues &told, int32_t out[zx::subtic::PHASE_Count]);
+bool ComputeMinTicsFromWire(const SnapPhaseValues &told, int32_t out[zx::subtic::PHASE_Count]);
 
 // [Doruk-Aksoy] One held weapon's entry from its own values (NULL for none), which naming the blocks it has, 0 for none.
 SnapWeaponTiming ComputeWeaponTimingOf(WORD classId, const int32_t *speeds, const int32_t *minTics);
@@ -49,6 +50,6 @@ BYTE ComputeTimingFlags(const SnapTiming &t);
 // [Doruk-Aksoy] Where classId stands among t's told weapons, -1 for one not told.
 int ComputeToldWeapon(const SnapTiming &t, WORD classId);
 
-}} // namespace zx::subtic
+}} // namespace zx::netsnapshot
 
 #endif

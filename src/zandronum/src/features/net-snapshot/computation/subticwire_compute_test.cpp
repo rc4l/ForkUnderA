@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
 
-#include "features/subtic/computation/wire_compute.h"
+#include "features/net-snapshot/computation/subticwire_compute.h"
 #include "features/subtic/computation/subtic_compute.h"
 
 #include <gtest/gtest.h>
@@ -9,9 +9,10 @@
 #include <cstring>
 
 using namespace zx::subtic;
+using namespace zx::netsnapshot;
 
 // [Doruk-Aksoy] A record's phase travels plus one, an untracked actor's past the last phase, and comes back the same.
-TEST(SubTicWire, ARecordsPhaseTravelsPlusOneAndComesBack)
+TEST(SnapshotSubTicWire, ARecordsPhaseTravelsPlusOneAndComesBack)
 {
 	EXPECT_EQ(1, ComputeWirePhase(true, PHASE_None));
 	EXPECT_EQ(PHASE_Fire + 1, ComputeWirePhase(true, PHASE_Fire));
@@ -26,7 +27,7 @@ TEST(SubTicWire, ARecordsPhaseTravelsPlusOneAndComesBack)
 }
 
 // [Doruk-Aksoy] A carry travels in 1/256 tic, and a mirror whose exact carry rounds to the told one keeps it.
-TEST(SubTicWire, ACarryTravelsIn256thsAndAnAgreeingMirrorKeepsItsOwn)
+TEST(SnapshotSubTicWire, ACarryTravelsIn256thsAndAnAgreeingMirrorKeepsItsOwn)
 {
 	EXPECT_EQ(0, ComputeWireCarry(0));
 	EXPECT_EQ(0x80, ComputeWireCarry(kOne / 2));
@@ -40,7 +41,7 @@ TEST(SubTicWire, ACarryTravelsIn256thsAndAnAgreeingMirrorKeepsItsOwn)
 }
 
 // [Doruk-Aksoy] A block sets each phase off neutral, none for no values, and a told one comes back sanitised with the rest neutral.
-TEST(SubTicWire, OwnValuesTravelAsTheirOffNeutralPhasesAndComeBackSanitised)
+TEST(SnapshotSubTicWire, OwnValuesTravelAsTheirOffNeutralPhasesAndComeBackSanitised)
 {
 	EXPECT_EQ(0u, ComputePhaseValuesOf(nullptr, kOne).set);
 	int32_t speeds[PHASE_Count];
@@ -79,7 +80,7 @@ TEST(SubTicWire, OwnValuesTravelAsTheirOffNeutralPhasesAndComeBackSanitised)
 }
 
 // [Doruk-Aksoy] A held weapon's entry names the blocks it has, and the set takes entries while the cap and room allow, then says it holds more.
-TEST(SubTicWire, HeldWeaponsFillTheSetUntilTheCapOrTheRoomThenSayMore)
+TEST(SnapshotSubTicWire, HeldWeaponsFillTheSetUntilTheCapOrTheRoomThenSayMore)
 {
 	int32_t speeds[PHASE_Count], mins[PHASE_Count];
 	for (int p = 0; p < PHASE_Count; p++)
