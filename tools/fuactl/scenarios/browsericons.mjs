@@ -15,12 +15,12 @@ import * as cap from "../src/capture.mjs";
 
 export const HOSTNAME = "FUA icons";
 export const WORDS = "Enter";
-export const COLOURS = { lock: [255, 0, 0], players: [0, 255, 0], ping: [255, 255, 0], row: [0, 0, 200], join: [160, 0, 160] };
+export const COLOURS = { lock: [255, 0, 0], heads: [0, 255, 0], ping: [255, 255, 0], row: [0, 0, 200], join: [160, 0, 160] };
 export const PICTURES = Object.fromEntries(Object.entries(COLOURS).map(([k, rgb]) => [`ZX${k.toUpperCase()}`, framed(10, 10, 0, rgb)]));
 
 // [Doruk-Aksoy] Every ping range takes one icon, since the test server's ping is not the point.
 export const STYLE = [
-  "icon { locked ZXLOCK players ZXPLAYERS pinggood ZXPING pingfair ZXPING pingpoor ZXPING pingunknown ZXPING }",
+  "icon { locked ZXLOCK players ZXHEADS pinggood ZXPING pingfair ZXPING pingpoor ZXPING pingunknown ZXPING }",
   "row { selected picture ZXROW border 2 }",
   "button join { picture ZXJOIN border 2 }",
   `label { join "${WORDS}" }`,

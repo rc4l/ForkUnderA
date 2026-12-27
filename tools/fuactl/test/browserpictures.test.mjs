@@ -11,7 +11,7 @@ test("both wads carry their lump and every picture it names", () => {
   for (const s of [pics, icons]) {
     const body = pics.buildBrowserPicturesWad(s.STYLE, s.PICTURES).toString("latin1");
     for (const name of [s.STYLE, "FUABROWS", ...Object.keys(s.PICTURES)]) assert.ok(body.includes(name), name);
-    for (const name of Object.keys(s.PICTURES)) assert.ok(s.STYLE.includes(name), `${name} is used`);
+    for (const name of Object.keys(s.PICTURES)) assert.ok(s.STYLE.includes(name) && name.length <= 8, `${name} is used and fits a lump name`);
   }
 });
 
