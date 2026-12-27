@@ -1884,6 +1884,8 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	}
 #endif
 
+	tm.middlefloorz = tm.floorz;
+
 	validcount++;
 	spechit.Clear();
 
@@ -2595,7 +2597,9 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 			}
 			// [MGOOOOOO] features/reverse-gravity: a reversed walker's step is down to a lower ceiling.
 			const fixed_t steprise = zx::reversegravity::StepRise(rev, thing, thing->z, tm.floorz, tm.ceilingz);
-			if (steprise > thing->MaxStepHeight)
+			// [Doruk-Aksoy] features/monster-stairs: a monster's step is judged line by line when the level asks, so a ramp's end is none.
+			const bool ramps = steprise > thing->MaxStepHeight && !rev && (thing->flags3 & MF3_ISMONSTER) && !(thing->flags2 & MF2_ONMOBJ) && tm.stepthing == NULL && zx::monsterstairs::Active();
+			if (zx::monsterstairs::ComputeStepBlocked(steprise.Raw(), (tm.middlefloorz - thing->z).Raw(), tm.maxlinedrop.Raw(), thing->MaxStepHeight.Raw(), ramps))
 			{ // too big a step up
 				goto pushline;
 			}
