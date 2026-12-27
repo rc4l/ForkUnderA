@@ -48,10 +48,11 @@ test("every named thing but PointLight has the editor number its DECORATE gives 
   }
 });
 
-test("the polyobject anchor and spawn numbers are the common DoomEdNums' $PolyAnchor and $PolySpawn", () => {
+test("the polyobject anchor and spawn and the vertex floor numbers are the common DoomEdNums' own", () => {
   const common = doomEdNums("common.txt");
   assert.equal(ENGINE_THING.PolyAnchor, common.$PolyAnchor);
   assert.equal(ENGINE_THING.PolySpawn, common.$PolySpawn);
+  assert.equal(ENGINE_THING.VertexFloorZ, common.$VertexFloorZ);
 });
 
 test("every named sector type has the number p_lnspec.h's enum gives it", () => {

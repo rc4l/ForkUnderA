@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 
+#include <cstddef>
+#include <vector>
 #include <cmath>   // [Doruk-Aksoy] std::sqrt, a sky quad's length
 #include "features/fakeflat/fakeflat.h"   // [rc4l] TransferSector, ViewDependent
 #include "features/surfaces/planeuv.h"   // [rc4l] PlaneUVFor
@@ -29,6 +31,7 @@
 #include "features/gamecopy/actors.h"   // [Doruk-Aksoy] where a voted skybox stands, for fua_sky_quads
 #include "features/gamecopy/xfloors.h"   // [rc4l] the copied 3D floors and light lists
 #include "r_sky.h"   // skyflatnum
+#include "features/nodeholes/nodeholes.h"   // [Doruk-Aksoy] FillFor
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
 #include "features/fakeflat/fakeflat.h"   // [rc4l] gl_FakeFlat
 #include "c_dispatch.h"   // CCMD, for fua_sprite_sweep
@@ -310,7 +313,7 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		// [rc4l] Cap matches the wall path's staging array; a subsector with more edges than this is
 		// vanishingly rare and is simply left to the GL renderer.
 		static MeshVertex fan[kMaxFanVertices];
-		static MeshVertex tris[kMaxFanVertices * 3];
+		static std::vector<MeshVertex> tris;
 		const int n = (int)sub->numlines;
 		if (n > kMaxFanVertices) return;
 
@@ -324,14 +327,14 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		PlaneUVTransform uvt;
 		zx::surfaces::PlaneUVFor(flat.plane, flat.gltexture, uvt);
 
-		for (int k = 0; k < n; k++)
+		const auto place = [&](MeshVertex &to, float x, float y)
 		{
-			vertex_t *vt = sub->firstline[k].v1;
-			fan[k].x = vt->fx;
-			fan[k].y = vt->fy;
-			fan[k].z = sloped ? (float)(p.ZatPoint(vt->fx, vt->fy) + flat.dz) : zc;
-			ComputePlaneUV(vt->fx, vt->fy, uvt, fan[k].u, fan[k].v);
-		}
+			to.x = x;
+			to.y = y;
+			to.z = sloped ? (float)(p.ZatPoint(x, y) + flat.dz) : zc;
+			ComputePlaneUV(x, y, uvt, to.u, to.v);
+		};
+		for (int k = 0; k < n; k++) place(fan[k], sub->firstline[k].v1->fx, sub->firstline[k].v1->fy);
 
 		const int triVerts = ComputeFanTriangleVertexCount(n);
 		if (triVerts <= 0) return;
@@ -347,15 +350,24 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		// down while the surface is seen from above, and the normal rule culled exactly those. See
 		// GLFlat::ProcessSector, which sets ceiling=true for the pass that draws 3D floor faces from
 		// below and ceiling=false for the pass that draws them from above.
-		int w = 0;
+		tris.clear();
 		for (int t = 0; t < n - 2; t++)
 			for (int c = 0; c < 3; c++)
 			{
 				const int cc = facesDown ? (2 - c) : c;
-				tris[w++] = fan[ComputeFanTriangleVertex(n, t, cc)];
+				tris.push_back(fan[ComputeFanTriangleVertex(n, t, cc)]);
 			}
+		// [Doruk-Aksoy] And the hole the nodes left beside it, whose triangles run the way its edges do.
+		if (const std::vector<zx::nodeholes::HolePoint> *hole = zx::nodeholes::FillFor(subIndex, flat.renderstyle != STYLE_Add && flat.alpha >= 1.f))
+			for (size_t v = 0; v + 2 < hole->size(); v += 3)
+				for (size_t c = 0; c < 3; c++)
+				{
+					const zx::nodeholes::HolePoint &at = (*hole)[v + (facesDown ? 2 - c : c)];
+					tris.push_back(MeshVertex());
+					place(tris.back(), (float)at.x, (float)at.y);
+				}
 
-		if (!MeshStore(slot->range, tris, w)) return;
+		if (!MeshStore(slot->range, &tris[0], (int)tris.size())) return;
 		ZX_COUNT("mesh/flats_rebuilt", "flats", 1);
 		if (liftsNow && slot->liftSlot < 0) slot->liftSlot = ComputeAllocLift(g_lifts);
 		slot->lifts = liftsNow && slot->liftSlot >= 0;
@@ -1090,6 +1102,9 @@ void RecordSpriteSweep(int seen, int noSector, int behind, int offScreen, int pr
 	g_swOffScreen = offScreen; g_swProcessed = processed;
 }
 
+static int g_cameraInView = 0, g_cameraProcessed = 0;
+void RecordCameraSweep(int inView, int processed) { g_cameraInView = inView; g_cameraProcessed = processed; }
+
 // [rc4l] How many particles the backend was handed for the last frame, which standalone takes from the visibility walk.
 DIAG_ONLY_CCMD( fua_particles )
 {
@@ -1103,6 +1118,7 @@ DIAG_ONLY_CCMD( fua_sprite_sweep )
 	Printf( "fua_sprite_sweep: %d actors iterated, %d culled (%d no sector, %d behind, %d off screen),\n",
 		g_swSeen, culled, g_swNoSector, g_swBehind, g_swOffScreen );
 	Printf( "  %d derived, %d sprite pieces in the dynamic stream\n", g_swProcessed, SpritePieceCount() );
+	if (g_cameraInView > 0) Printf( "  last camera texture: %d actors in its cone, %d derived\n", g_cameraInView, g_cameraProcessed );
 }
 
 int SpritePieceCount()
