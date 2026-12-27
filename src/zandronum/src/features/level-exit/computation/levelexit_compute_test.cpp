@@ -229,15 +229,16 @@ TEST(LevelExit, ADamagedRecordIsRefused)
 	EXPECT_FALSE(ComputeReadRecord(version, 64, read));
 	EXPECT_FALSE(ComputeReadRecord(good, 4, read));	// player 4 of a game of 4
 
+	for (const size_t field : { 2, 6 })	// [Doruk-Aksoy] The kind and the source, made -1 in the bytes since their enums cannot hold it.
+		EXPECT_FALSE(ComputeReadRecord(std::string(good).replace(field, 4, 4, '\xff'), 64, read)) << field;
+
 	const auto refuses = [&read](void (*spoil)(Exit &)) {
 		Exit exit = SampleExit();
 		spoil(exit);
 		return !ComputeReadRecord(ComputeSaveRecord(exit), 64, read);
 	};
 	EXPECT_TRUE(refuses([](Exit &e) { e.kind = NUM_KINDS; }));
-	EXPECT_TRUE(refuses([](Exit &e) { e.kind = Kind(-1); }));
 	EXPECT_TRUE(refuses([](Exit &e) { e.source = NUM_SOURCES; }));
-	EXPECT_TRUE(refuses([](Exit &e) { e.source = Source(-1); }));
 	EXPECT_TRUE(refuses([](Exit &e) { e.player = -2; }));
 	EXPECT_TRUE(refuses([](Exit &e) { e.map = ""; }));
 	EXPECT_TRUE(refuses([](Exit &e) { e.kind = KIND_NORMAL; }));	// a name on an exit that takes none
