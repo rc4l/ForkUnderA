@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readWad, readPk3, parseUdmf } from "../src/udmf.mjs";
-import { buildMonsterStairsPk3, behavior, flight, walkerDecorate, MAPS, COUNTER, SIDES, VANTAGES, GOAL, SPAWN_WALKERS, FIGHT_SCRIPT, WAVE_SCRIPT, floorUnder, ENEMY_GOAL_Y, JUDGED_MAPS, START_PEN, startOf } from "../scenarios/monsterstairs.mjs";
+import { buildMonsterStairsPk3, behavior, flight, heightAt, walkerDecorate, MAPS, COUNTER, SIDES, VANTAGES, GOAL, SPAWN_WALKERS, FIGHT_SCRIPT, WAVE_SCRIPT, floorUnder, ENEMY_GOAL_Y, JUDGED_MAPS, START_PEN, startOf } from "../scenarios/monsterstairs.mjs";
 
 const HALL_END_OF_STAIRS = 624;
 import { ACSF, PCD } from "../src/acs.mjs";
@@ -139,13 +139,22 @@ test("the placed map moves each enemy onto the flight by SetActorPosition, in th
 
 // [Doruk-Aksoy] The flat control is the netgame's: the single-player scenario has nothing to learn from a walk with no stairs.
 test("the flat control walks MAP05's enemies the same distance with no stairs, and only the netgame loads it", () => {
-  assert.deepEqual(JUDGED_MAPS, ["MAP01", "MAP02", "MAP03", "MAP04", "MAP05", "MAP06"]);
+  assert.deepEqual(JUDGED_MAPS, ["MAP01", "MAP02", "MAP03", "MAP04", "MAP05", "MAP06", "MAP08"]);
   assert.deepEqual(MAPS.MAP07.enemies, MAPS.MAP05.enemies);
   assert.ok(MAPS.MAP07.floors.every(([, f]) => f === 0));
   const length = (floors) => floors.reduce((y, [d]) => y + d, 0);
   assert.equal(length(MAPS.MAP07.floors), length(MAPS.MAP05.floors));
   assert.equal(length(MAPS.MAP07.floors.slice(0, -1)), length(MAPS.MAP05.floors.slice(0, -1)), "its landing starts where MAP05's does");
   assert.ok(!Object.keys(files(buildMonsterStairsPk3())).includes("maps/MAP07.wad"));
+});
+
+// [Doruk-Aksoy] A ramp as long as MAP05's flight, too steep for any stock enemy wider than an Imp by the old step check and still under the 45 degrees no walker climbs.
+test("the ramp map's floor plane meets the hall and the landing, under 45 degrees", () => {
+  const { floors } = MAPS.MAP08, t = textmap(files(buildMonsterStairsPk3(["MAP08"])), "MAP08"), s = t.sector[1];
+  const at = (y) => -(s.floorplane_d + s.floorplane_b * y) / s.floorplane_c;
+  assert.ok(Math.abs(at(512) + 104) < 1e-6 && Math.abs(at(HALL_END_OF_STAIRS)) < 1e-6);
+  assert.ok(s.floorplane_c > Math.SQRT1_2 && 48 * -s.floorplane_b / s.floorplane_c > 24);
+  assert.deepEqual([heightAt(floors[1], 0), heightAt(floors[1], 56), heightAt(floors[0], 99), floorUnder(floors, 568), floorUnder(floors, 624)], [-104, -52, -104, -52, 0]);
 });
 
 test("each map has its own walker classes, and only MAP04 opts out in MAPINFO", () => {

@@ -461,9 +461,10 @@ bool APathFollower::Interpolate ()
 		{
 			if (args[2] & 1)
 			{ // linear
-				dx = CurrNode->Next->x - CurrNode->x;
-				dy = CurrNode->Next->y - CurrNode->y;
-				dz = CurrNode->Next->z - CurrNode->z;
+				const fixedvec3 step = CurrNode->Vec3To(CurrNode->Next);
+				dx = step.x;
+				dy = step.y;
+				dz = step.z;
 			}
 			else if (Time > 0.f)
 			{ // spline
@@ -500,7 +501,7 @@ bool APathFollower::Interpolate ()
 				float fdz = FIXED2FLOAT(-dz);
 				float dist = (float)sqrt (fdx*fdx + fdy*fdy);
 				float ang = dist != 0.f ? (float)atan2 (fdz, dist) : 0;
-				pitch = fixed_t::FromSignedBits((angle_t)(ang * 2147483648.f / PI));
+				pitch = fixed_t::FromSignedBits(zx::ComputeFloatToAngle(ang * 2147483648.f / PI));
 			}
 		}
 		else
@@ -758,16 +759,17 @@ bool AMovingCamera::Interpolate ()
 
 	if (Super::Interpolate ())
 	{
-		angle = R_PointToAngle2 (x, y, tracer->x, tracer->y);
+		angle = AngleTo(tracer);
 
 		if (args[2] & 4)
 		{ // Also aim camera's pitch; use floats for precision
-			float dx = FIXED2FLOAT(x - tracer->x);
-			float dy = FIXED2FLOAT(y - tracer->y);
-			float dz = FIXED2FLOAT(z - tracer->z - tracer->height/2);
+			const fixedvec3 away = tracer->Vec3To(this);
+			float dx = FIXED2FLOAT(away.x);
+			float dy = FIXED2FLOAT(away.y);
+			float dz = FIXED2FLOAT(away.z - tracer->height/2);
 			float dist = (float)sqrt (dx*dx + dy*dy);
 			float ang = dist != 0.f ? (float)atan2 (dz, dist) : 0;
-			pitch = fixed_t::FromSignedBits((angle_t)(ang * 2147483648.f / PI));
+			pitch = fixed_t::FromSignedBits(zx::ComputeFloatToAngle(ang * 2147483648.f / PI));
 		}
 
 		return true;

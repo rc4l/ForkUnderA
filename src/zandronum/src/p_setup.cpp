@@ -108,6 +108,7 @@
 #include "features/dynlights/dynlight.h"
 #include "features/telemetry/telemetry.h"
 #include "features/music-cache/musiccache.h"   // [Doruk-Aksoy] the level's songs, inflated at its load
+#include "features/smart-chase/smartchase.h"
 #include "features/bspgrid/bspgrid.h"   // [Doruk-Aksoy] where a subsector walk starts
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] the cells' arrays beside the blockmap's lists
 #include "features/net-session/netrole.h"
@@ -118,6 +119,7 @@
 #include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] zx::skydefs::ApplyFlatMaps
 #include "features/map-lookup/computation/maplookup_compute.h"   // [Doruk-Aksoy] ComputeMapPresence
 #include "features/bigmaps/computation/floodfill_compute.h"   // [Doruk-Aksoy] ComputeFloodFill for P_FloodZone
+#include "features/portals/portals.h"
 
 static_assert( zx::mapthings::kMtfSingle == MTF_SINGLE && zx::mapthings::kMtfCooperative == MTF_COOPERATIVE && zx::mapthings::kMtfDeathmatch == MTF_DEATHMATCH, "[Doruk-Aksoy] mapthings_compute's game-type bits are doomdata.h's" );
 
@@ -2120,6 +2122,11 @@ void P_SetLineID (int i, line_t *ld)
 		case Static_Init:
 			if (ld->args[1] == Init_SectorLink) setid = ld->args[0];
 			break;
+
+		// [Doruk-Aksoy] uzdoom@94b7ef72ca: features/portals finds a portal's destination by this id.
+		case Line_SetPortal:
+			setid = ld->args[1]; // 0 = target id, 1 = this id, 2 = plane anchor
+			break;
 		}
 		if (setid != -1)
 		{
@@ -3732,6 +3739,7 @@ void P_FreeLevelData ()
 
 	// [Doruk-Aksoy] Before the nodes go, so no walk starts from a grid of them.
 	zx::bspgrid::ForgetLevel();
+	zx::smartchase::ForgetLevel();	// [Doruk-Aksoy] features/smart-chase
 	// [Doruk-Aksoy] Adapted from uzdoom@d347415aee: interpolations no thinker holds outlive their thinkers until a tic retires them, so they go before the sides and sectors they write to.
 	interpolator.ClearInterpolations();	// [RH] Nothing to interpolate on a fresh level.
 	Renderer->CleanLevelData();
@@ -3739,6 +3747,7 @@ void P_FreeLevelData ()
 	SN_StopAllSequences ();
 	DThinker::DestroyAllThinkers ();
 	tagManager.Clear();
+	P_ClearPortals();	// [Doruk-Aksoy] features/portals: after the thinkers, whose skyboxes let go of their slots, and before the next level's things take slot 0
 	zx::udmfkeys::ClearColorKeys();	// [Doruk-Aksoy] features/udmf-keys: the last level's sector and sidedef colours
 	level.total_monsters = level.total_items = level.total_secrets =
 		level.killed_monsters = level.found_items = level.found_secrets =
@@ -4467,6 +4476,8 @@ void P_SetupLevel (const char *lumpname, int position)
 		}
 	}
 
+	P_ClearLinePortals();	// [Doruk-Aksoy] features/portals: before the things spawn, since a SkyCamCompat copies its skybox to walls as it does
+
 	// [JM] Event for early setup before things are spawned and OPEN scripts are executed.
 	GAMEMODE_HandleEvent(GAMEEVENT_LEVEL_INIT, 0, 0, 0, true);
 
@@ -4541,6 +4552,7 @@ void P_SetupLevel (const char *lumpname, int position)
 	if (reloop) P_LoopSidedefs (false);
 	PO_Init ();	// Initialize the polyobjs
 	times[16].Unclock();
+	P_FinalizePortals();	// [Doruk-Aksoy] features/portals: once polyobjects marked their sides
 	// [Doruk-Aksoy] features/net-replication: the baseline again, once polyobjects marked their sides (WALLF_POLYOBJ), as every client's own load does.
 	zx::destructible::InitHealthGroups ();	// [Doruk-Aksoy] features/destructible: before the baseline, which carries the health
 	zx::netreplication::BeginLevel ();

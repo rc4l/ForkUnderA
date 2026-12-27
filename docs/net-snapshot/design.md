@@ -3751,6 +3751,17 @@ what would reopen it.
   test), and for cuts of 10 and 35 tics at 100 ms (`netlinkcut`). Longer cuts not measured.
 - **Reopens it:** players reporting missing deaths after a stall.
 
+### B13. A projectile after a cut of over a second
+
+- **What:** a projectile flying straight or under gravity pauses in mid-air on a client that hears
+  nothing for more than about a second, until its next place comes. Legacy flies on.
+- **Why it stands:** a client carries one for 50 tics past its last place
+  (`SNAP_BALLISTIC_CARRY_TICS`), so it flies on through two lost updates in a row. The server sends
+  a place every 15 tics, so a cut of about 1 to 1.4 seconds uses that up, depending on when the last
+  one came. Kaori accepted this as fair for an interruption that long.
+- **Measured:** none held over cuts of 30 tics at 100 ms (`netmissilecarry`).
+- **Reopens it:** players reporting pauses on shorter interruptions.
+
 ## Appendix C — key existing assets and their fates
 
 | Asset | Location | Fate |

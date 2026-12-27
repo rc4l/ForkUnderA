@@ -70,3 +70,70 @@ TEST(SkyPortalLeavesOut, NoReachKeepsEverything)
 {
 	EXPECT_FALSE(ComputeSkyPortalLeavesOut(true, false, 0.f, -6400.f, -3264.f, -2240.f, -682.f, kCamX, kCamY));
 }
+
+TEST(SkyPortalViews, TheCapStaysBetweenOneAndTheMost)
+{
+	EXPECT_EQ(1, ComputeSkyPortalViewCap(0));
+	EXPECT_EQ(1, ComputeSkyPortalViewCap(-3));
+	EXPECT_EQ(4, ComputeSkyPortalViewCap(4));
+	EXPECT_EQ((int)kMaxSkyPortalViews, ComputeSkyPortalViewCap(99));
+}
+
+// [Doruk-Aksoy] A sky surface samples its own skybox's picture; one past the cap or a plain sky (-1) takes the frame's main one.
+TEST(SkyPortalViews, EachSkySamplesItsOwnSkyboxOrTheMainOne)
+{
+	const int drawn[3] = { 12, 4, 30 };
+	EXPECT_EQ(0, ComputeSkyPicture(12, drawn, 3));
+	EXPECT_EQ(2, ComputeSkyPicture(30, drawn, 3));
+	EXPECT_EQ(0, ComputeSkyPicture(77, drawn, 3));
+	EXPECT_EQ(0, ComputeSkyPicture(-1, drawn, 3));
+	EXPECT_EQ(0, ComputeSkyPicture(4, drawn, 0));
+}
+
+TEST(SkyPortalViews, QuadsGroupIntoOneRunPerPictureKeepingTheirOrder)
+{
+	const int picture[6] = { 1, 0, 2, 1, 0, 1 };
+	int order[6], first[3], count[3];
+	ComputeSkyPictureRuns(picture, 6, 3, order, first, count);
+	const int wantOrder[6] = { 1, 4, 0, 3, 5, 2 };
+	for (int i = 0; i < 6; i++) EXPECT_EQ(wantOrder[i], order[i]);
+	EXPECT_EQ(0, first[0]); EXPECT_EQ(2, count[0]);
+	EXPECT_EQ(2, first[1]); EXPECT_EQ(3, count[1]);
+	EXPECT_EQ(5, first[2]); EXPECT_EQ(1, count[2]);
+	ComputeSkyPictureRuns(picture, 0, 3, order, first, count);
+	EXPECT_EQ(0, count[1]);
+}
+
+TEST(SkyPortalViews, AViewIsCompleteOnlyWithColourDepthAndBinding)
+{
+	EXPECT_TRUE(ComputeSkyViewComplete(true, true, true));
+	EXPECT_FALSE(ComputeSkyViewComplete(true, false, true));
+	EXPECT_FALSE(ComputeSkyViewComplete(false, true, true));
+	EXPECT_FALSE(ComputeSkyViewComplete(true, true, false));
+}
+
+TEST(SkyPortalViews, AViewThatCantBeMadeIsPassedOverAndTheRestStillDraw)
+{
+	int slots[kMaxSkyPortalViews];
+	int asked = 0;
+	const auto failsOne = [&](int i) { asked++; return i != 1; };
+	EXPECT_EQ(3, ComputeSkyViewSlots(kMaxSkyPortalViews, 3, failsOne, slots));
+	EXPECT_EQ(0, slots[0]); EXPECT_EQ(2, slots[1]); EXPECT_EQ(3, slots[2]);
+	EXPECT_EQ(4, asked);
+	EXPECT_EQ(0, ComputeSkyViewSlots(kMaxSkyPortalViews, 2, [](int) { return false; }, slots));
+	EXPECT_EQ(1, ComputeSkyViewSlots(1, 4, [](int) { return true; }, slots));
+	EXPECT_EQ(0, ComputeSkyViewSlots(4, 0, [](int) { return true; }, slots));
+}
+
+TEST(SkyPortalPicture, ItIsOneToFourTimesSmallerThanTheFrame)
+{
+	EXPECT_EQ(ComputeSkyPortalDivisor(0), 1);
+	EXPECT_EQ(ComputeSkyPortalDivisor(2), 2);
+	EXPECT_EQ(ComputeSkyPortalDivisor(9), 4);
+}
+
+TEST(SkyPortalPicture, EveryPlaceAShaderNamesTheDivisorGetsTheNumber)
+{
+	EXPECT_EQ(ComputePictureDivShader("a / PICTURE_DIV + PICTURE_DIV", 2), "a / 2.0 + 2.0");
+	EXPECT_EQ(ComputePictureDivShader("nothing", 3), "nothing");
+}

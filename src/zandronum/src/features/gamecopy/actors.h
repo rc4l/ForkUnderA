@@ -62,6 +62,8 @@ const int *ReachingActors(int &count);
 int FirstActorIn(const sector_t *sector);
 // [rc4l] The record of the sky viewpoint a sector's floor or ceiling shows, as GetSkyBox finds it, -1 for none.
 int SkyBoxOf(const sector_t *sector, int plane);
+// [Doruk-Aksoy] The record of the skybox a wall copying sector portal slot `slot` shows, -1 for the plain sky.
+int WallSkyBoxOf(unsigned slot);
 // [rc4l] The record of the level's default sky viewpoint, -1 for none.
 int DefaultSkyBox();
 // [rc4l] GetBobOffset for a record, ticfrac of the way through its tic.

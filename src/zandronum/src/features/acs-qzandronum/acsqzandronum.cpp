@@ -100,9 +100,10 @@ int VelIntercept(AActor *mobj, AActor *targ, int speed)
 {
 	if (mobj == NULL || targ == NULL) return 0;
 	InterceptIn in;
-	in.ax = Units(targ->x - mobj->x);
-	in.ay = Units(targ->y - mobj->y);
-	in.az = Units(targ->z + targ->height / 2 - mobj->z);
+	const fixedvec3 to = mobj->Vec3To(targ);
+	in.ax = Units(to.x);
+	in.ay = Units(to.y);
+	in.az = Units(to.z + targ->height / 2);
 	in.vx = Units(targ->velx);
 	in.vy = Units(targ->vely);
 	in.vz = Units(targ->velz);

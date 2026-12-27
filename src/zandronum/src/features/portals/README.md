@@ -1,0 +1,94 @@
+# features/portals
+
+The level's portal tables, as UZDoom keeps them since uzdoom@082042818b: what each sector plane and portal
+line shows or leads to, held as data instead of in spawned actors.
+
+- `sectorPortals` (`FSectorPortal`): skyboxes, stacks, linked stacks and Eternity's plane and horizon portals.
+  A sector plane names one by index (`sector_t::Portals[2]`). Slot 0 is the default skybox and slot 1 the
+  plain sky. Those two replace `level.DefaultSkybox` and the `SECF_NO*SKYBOX` bits.
+- `linePortals` (`FLinePortal`): Line_SetPortal and Line_QuickPortal lines, named by `line_t::portalindex`.
+  `line_t::portaltransferred` holds the sector portal a Sector_SetPortal type 5 line copied to a wall.
+
+The renderer draws skyboxes and the two kinds of stack (thing pairs and Sector_SetPortal anchors), read from
+the table. A frame draws one view per distinct skybox it sees, up to `fua_dg_skyportal_views` (default 4,
+at most 8); skies past the cap show the first skybox's picture, as every sky did before. A view whose pictures can't be made is skipped and the rest still draw. A one-sided wall
+whose line copies a sector portal (Sector_SetPortal type 5) shows that portal's skybox in place of its texture, or
+the plain sky when the slot has none, as UZDoom's SkyLine does. Plane flags change nothing drawn yet, since UZDoom heeds
+them on linked portals alone. Linked stacks, plane and horizon portals, and line portals
+are kept but neither drawn nor crossed. Every line portal is capped at visual
+(`kLinePortalTypeSupported`), so later steps raise the cap as they make each type work.
+
+The rules are in `computation/portals_compute`, numbered as UZDoom numbers them: which specials make what,
+UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world.portals` returns.
+
+## What changed against the actor model
+
+- A Sector_SetPortal stack no longer spawns two hidden `StackPoint` actors, so a map reset can't destroy them.
+- A stack takes its alpha from the anchor line's arg 4, as UZDoom does. Before, it took the reference line's.
+- A SkyPicker leaves a stack in place, as UZDoom's does, where before it overwrote it.
+- A destroyed skybox's sectors show the default again (as before), and its slot is reused by the next skybox,
+  so map resets don't grow the table. Its wall copies show the plain sky (slot 1). A map reset moves every slot showing a respawned skybox to the new
+  actor, not only the default.
+- Sector_SetPortal types 3 to 6 and Eternity's translated plane, horizon, two-way, linked and line-to-line
+  portals (`xlat/eternity.txt`) now make table entries. Two-way portals are drawn as plain stacks.
+- UDMF `portal_ceil_*` and `portal_floor_*` (`blocksound`, `disabled`, `nopass`, `norender`, `overlaytype`)
+  set plane flags. Ours start at 16, past `PLANEF_SPRINGPAD`, and only savegames carry them, as part of the
+  plane.
+- Savegames from 4583 store the slots and both tables. An older save's skybox pointers and no-skybox bits are
+  turned into slots on load (`P_TakeLegacySkyboxes`).
+- The level-3 skybox table on the wire is unchanged: `P_SkyboxPlaneOf` reads a plane's slot back as the
+  pointer and bit it replaced.
+
+## Relative positions
+
+Linked portals will make every distance, angle and offset between two actors go through the portals
+between them. Code that relates two actors calls the `AActor` members in `actor.h`, never
+`P_AproxDistance`, `R_PointToAngle2` or a subtraction of their coordinates:
+
+- `AproxDistance (other)`, `AproxDistance3D (other)`: the distance.
+- `AngleTo (other)`, `AngleTo (other, xofs, yofs)`: the angle, the second to a point offset from it.
+- `Vec2To (other)`, `Vec3To (other)`: the offset to it, as a `fixedvec2` or `fixedvec3`.
+
+Each reads the other actor through `PosRelative (this)`, the one place the portals' offset will be added.
+Until then it is the actor's own position, so each returns exactly what the raw arithmetic did. A
+position that is not an actor's (a spawn point, a trace's start, a vertex) still uses the raw calls;
+linked portals handle those in their own step.
+
+## In-engine hooks
+
+- `p_setup.cpp`: `P_ClearPortals` in `P_FreeLevelData`, after the thinkers go and before the next level's
+  things spawn. `P_ClearLinePortals` once the lines load, before the things spawn, so a SkyCamCompat's wall
+  copies stand. `P_FinalizePortals` after `PO_Init`. Line_SetPortal's line id comes from its arg 1
+  (`P_SetLineID`).
+- `p_spec.cpp` `P_SpawnSpecials`: `P_SetupPortals` (the `*StackLookOnly` pairs), then
+  `P_SpawnSectorSetPortal` and `P_SpawnLinePortal` for each line.
+- `p_sectors.cpp`: `GetSkyBox`, `SetSkyBox`, `GetPortalType`, `SetPortal` and `SetSkyPortal` on the table.
+- `g_shared/a_skies.cpp`: the default skybox (`P_Get/SetDefaultSkybox`), `P_ForgetSkybox` on destroy,
+  SkyCamCompat through `P_CopyPortal`, SkyPicker through `SetSkyBox`, and the old save's `bAlways` and `Mate`
+  read and dropped.
+- `dobject.cpp` (pointer substitution) and `g_game.cpp` (map reset): `P_MoveSkybox`. `dobjgc.cpp`:
+  `P_MarkPortals`.
+- `p_saveg.cpp`, `g_level.cpp`: the slots, `P_SerializePortals`, `P_TakeLegacySkyboxes` and an old save's
+  default skybox.
+- `features/stackportals` `CollectPortalSectors`: the stacks from the table.
+- `features/gamecopy`: `portaltransferred` in the line's copy (`fields.h`), and `WallSkyBoxOf`, each slot's skybox.
+- `features/visibility/viswalk.cpp` `DeriveSkyWalls`: a copied wall as one sky wall. `levelmesh/wallcache.cpp`
+  `LineDrawsNoWall` and `surfaces/surfacebuild.cpp` `BuildDerivedWallSpan`: no texture or decals on it.
+- `features/gamecopy`, `sv_commands.cpp`, `features/net-snapshot/capture.cpp` and `ghostactor.cpp`,
+  `mcp_rpc.cpp` (`world.skybox`, `world.portals`): the default skybox and each plane's slot.
+- `p_udmf.cpp` `ParsePortalPlaneKey`: the UDMF keys.
+- `actionspecials.h`: Line_SetPortalTarget (107, does nothing yet), Line_SetPortal (156) and
+  Line_QuickPortal (301).
+
+## Tests
+
+- `computation/portals_compute_test.cpp`.
+- `tools/fuactl/scenarios/portaltable.mjs`: each portal form in one map, judged by `world.portals`, and a save
+  round trip.
+- `tools/fuactl/scenarios/skyboxmany.mjs`: two skyboxes in one view (MAP01) and four (MAP02), each judged against UZDoom.
+- `tools/fuactl/scenarios/skyboxmanyfail.mjs`: the same with the first view's depth never made (`fua_dg_skyportal_failview 0`).
+- `tools/fuactl/scenarios/skyboxwall.mjs`: a wall copying an EE skybox against UZDoom; `skyboxwallsave.mjs` the same
+  wall through a save, and against `r_noskyboxes 1`.
+- `tools/fuactl/scenarios/portalflags.mjs`: a disabled stack and a norender skybox still drawn, as UZDoom draws them.
+- The sky and stack scenarios on every renderer, and netskybox, netskyspin, netstackpoints and copykept at
+  level 3.

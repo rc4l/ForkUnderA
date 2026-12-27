@@ -156,6 +156,7 @@ void DObject::operator delete (void *mem)
 #include "a_sharedglobal.h"
 #include "dsectoreffect.h"
 #include "farchive.h"
+#include "features/portals/portals.h"
 
 PClass DObject::_StaticType;
 ClassReg DObject::RegistrationInfo =
@@ -620,6 +621,10 @@ size_t DObject::StaticPointerSubstitution (DObject *old, DObject *notOld)
 			changed += players[i].FixPointers (old, notOld);
 	}
 
+	// [Doruk-Aksoy] features/portals: the skyboxes the portal table shows, adapted from uzdoom@082042818b.
+	if (old != NULL && old->IsKindOf(RUNTIME_CLASS(ASkyViewpoint)))
+		changed += P_MoveSkybox(static_cast<ASkyViewpoint *>(old), static_cast<ASkyViewpoint *>(notOld));
+
 	// Go through sectors.
 	if (sectors != NULL)
 	{
@@ -628,8 +633,6 @@ size_t DObject::StaticPointerSubstitution (DObject *old, DObject *notOld)
 #define SECTOR_CHECK(f,t) \
 	if (sectors[i].f.p == static_cast<t *>(old)) { sectors[i].f = static_cast<t *>(notOld); sectors[i].NoteChanged(); changed++; }
 			SECTOR_CHECK( SoundTarget, AActor );
-			SECTOR_CHECK( CeilingSkyBox, ASkyViewpoint );
-			SECTOR_CHECK( FloorSkyBox, ASkyViewpoint );
 			SECTOR_CHECK( SecActTarget, ASectorAction );
 			SECTOR_CHECK( floordata, DSectorEffect );
 			SECTOR_CHECK( ceilingdata, DSectorEffect );

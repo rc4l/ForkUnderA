@@ -58,6 +58,7 @@ CVAR(Bool, fua_mesh_settle, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 #include "features/horizon/computation/horizon_compute.h"
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] a plane's glow
 #include "features/udmf-keys/udmfcolors.h"	// [Doruk-Aksoy] a surface's UDMF colours
+#include "features/portals/computation/portals_compute.h"	// [Doruk-Aksoy] ComputeWallShowsPortal
 
 namespace zx { namespace levelmesh {
 
@@ -331,7 +332,10 @@ static bool StoreWallFan(MeshRange &range, const SeamVertex corners[4], const Se
 
 bool LineDrawsNoWall(const seg_t *seg)
 {
-	return zx::horizon::ComputeIsHorizonLine(seg->linedef->rc.special) || LineIsMirror(seg);
+	// [Doruk-Aksoy] Nor a wall copying a sector portal, which the walk draws as a sky wall instead.
+	const line_t *l = seg->linedef;
+	const bool oneSided = seg->backsector == NULL || !(l->rc.flags & (ML_TWOSIDED | ML_3DMIDTEX));
+	return zx::horizon::ComputeIsHorizonLine(l->rc.special) || LineIsMirror(seg) || zx::portaltable::ComputeWallShowsPortal(oneSided, l->rc.special, l->rc.portaltransferred);
 }
 
 static bool SegOwnsItsSide(int segIndex)

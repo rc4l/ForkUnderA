@@ -15,6 +15,12 @@ namespace zx
 
 void DrawFocusGlow( int screenX, int screenY, int scaleSpan )
 {
+	const StyleTint shipped = { 190, 225, 255, 1.f };
+	DrawFocusGlow( screenX, screenY, scaleSpan, shipped );
+}
+
+void DrawFocusGlow( int screenX, int screenY, int scaleSpan, const StyleTint &tint )
+{
 	// Slow breath, never all the way out: a marker that vanishes is a marker you have to hunt for on
 	// the frame it happens to be invisible.
 	const double phase = ( DMenu::MenuTime % 70 ) / 70.0;
@@ -44,7 +50,7 @@ void DrawFocusGlow( int screenX, int screenY, int scaleSpan )
 			if ( half <= 0 )
 				continue;
 
-			screen->Dim( PalEntry( 190, 225, 255 ), alpha, screenX - half, screenY + dy, half * 2, 1 );
+			screen->Dim( PalEntry( tint.r, tint.g, tint.b ), alpha * tint.a, screenX - half, screenY + dy, half * 2, 1 );
 		}
 	}
 }

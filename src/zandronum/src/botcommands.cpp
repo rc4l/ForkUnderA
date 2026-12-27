@@ -1066,10 +1066,7 @@ static void botcmd_LookForPlayerEnemies( CSkullBot *pBot )
 		{
 			angle_t	Angle;
 
-			Angle = R_PointToAngle2( pBot->GetPlayer( )->mo->x,
-								  pBot->GetPlayer( )->mo->y, 
-								  players[ulIdx].mo->x,
-								  players[ulIdx].mo->y );
+			Angle = pBot->GetPlayer( )->mo->AngleTo(players[ulIdx].mo);
 
 			Angle -= pBot->GetPlayer( )->mo->angle;
 
@@ -1116,10 +1113,7 @@ static void botcmd_GetClosestPlayerEnemy( CSkullBot *pBot )
 		if ( P_CheckSight( pBot->GetPlayer( )->mo, players[ulIdx].mo, SF_SEEPASTBLOCKEVERYTHING ) == false )
 			continue;
 
-		Angle = R_PointToAngle2( pBot->GetPlayer( )->mo->x,
-							  pBot->GetPlayer( )->mo->y, 
-							  players[ulIdx].mo->x,
-							  players[ulIdx].mo->y );
+		Angle = pBot->GetPlayer( )->mo->AngleTo(players[ulIdx].mo);
 
 		Angle -= pBot->GetPlayer( )->mo->angle;
 
@@ -1131,13 +1125,11 @@ static void botcmd_GetClosestPlayerEnemy( CSkullBot *pBot )
 		if ( lClosestPlayer == -1 )
 		{
 			lClosestPlayer = ulIdx;
-			lClosestDistance = (LONG)(P_AproxDistance( pBot->GetPlayer( )->mo->x - players[ulIdx].mo->x, 
-												pBot->GetPlayer( )->mo->y - players[ulIdx].mo->y ));
+			lClosestDistance = (LONG)(pBot->GetPlayer( )->mo->AproxDistance(players[ulIdx].mo));
 			continue;
 		}
 
-		lDistance = (LONG)(P_AproxDistance( pBot->GetPlayer( )->mo->x - players[ulIdx].mo->x, 
-									 pBot->GetPlayer( )->mo->y - players[ulIdx].mo->y ));
+		lDistance = (LONG)(pBot->GetPlayer( )->mo->AproxDistance(players[ulIdx].mo));
 		if ( lDistance < lClosestDistance )
 		{
 			lClosestPlayer = ulIdx;
@@ -1696,8 +1688,7 @@ static void botcmd_GetDistanceToItem( CSkullBot *pBot )
 	AActor *pActor = g_ActorNetIDList.findPointerByID( netID );
 	if ( pActor )
 	{
-		g_iReturnInt = (int)(abs( P_AproxDistance( pActor->x - pBot->GetPlayer( )->mo->x, 
-											 pActor->y - pBot->GetPlayer( )->mo->y ) / FRACUNIT ));
+		g_iReturnInt = (int)(abs( pActor->AproxDistance(pBot->GetPlayer( )->mo) / FRACUNIT ));
 	}
 	else
 		g_iReturnInt = -1;
@@ -1742,10 +1733,7 @@ static void botcmd_IsItemVisible( CSkullBot *pBot )
 		{
 			angle_t	Angle;
 
-			Angle = R_PointToAngle2( pBot->GetPlayer( )->mo->x,
-								  pBot->GetPlayer( )->mo->y, 
-								  pActor->x,
-								  pActor->y );
+			Angle = pBot->GetPlayer( )->mo->AngleTo(pActor);
 
 			Angle -= pBot->GetPlayer( )->mo->angle;
 

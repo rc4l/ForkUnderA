@@ -16,6 +16,7 @@
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
  */
 
+#include <cstdint>
 #include "mystdint.h"
 #include "hqx.h"
 
@@ -32,8 +33,9 @@ HQX_API void HQX_CALLCONV hqxInit(void)
         g = (c & 0x00FF00) >> 8;
         b = c & 0x0000FF;
         y = (uint32_t)(0.299*r + 0.587*g + 0.114*b);
-        u = (uint32_t)(-0.169*r - 0.331*g + 0.5*b) + 128;
-        v = (uint32_t)(0.5*r - 0.419*g - 0.081*b) + 128;
+        // [Doruk-Aksoy] Through a signed int, since a negative one to unsigned is undefined and 0 on ARM64.
+        u = (uint32_t)(int32_t)(-0.169*r - 0.331*g + 0.5*b) + 128;
+        v = (uint32_t)(int32_t)(0.5*r - 0.419*g - 0.081*b) + 128;
         RGBtoYUV[c] = (y << 16) + (u << 8) + v;
     }
 }
