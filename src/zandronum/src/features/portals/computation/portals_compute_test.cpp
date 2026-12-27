@@ -210,17 +210,6 @@ TEST(PortalsCompute, SupportedTypeKeepsWeakerPortals)
 	EXPECT_EQ(kLinePortalTypeSupported, kPorttVisual);
 }
 
-// ---- rotation ---------------------------------------------------------------------
-
-TEST(PortalsCompute, FacingLinesTurnByNothing)
-{
-	// [Doruk-Aksoy] A line east and its destination west face each other, so a crossing keeps its angle.
-	EXPECT_EQ(ComputePortalAngleDiff(0u, 0x80000000u, kPorttVisual), 0u);
-	EXPECT_EQ(ComputePortalAngleDiff(0u, 0u, kPorttTeleport), 0x80000000u);
-	EXPECT_EQ(ComputePortalAngleDiff(0x40000000u, 0u, kPorttInteractive), 0x40000000u);
-	EXPECT_EQ(ComputePortalAngleDiff(0x12345678u, 0x9abcdef0u, kPorttLinked), 0u);
-}
-
 // ---- Sector_SetPortal -------------------------------------------------------------
 
 TEST(PortalsCompute, SectorSetPortalActions)

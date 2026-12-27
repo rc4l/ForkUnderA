@@ -91,12 +91,6 @@ LinePortalState ComputeSupportedLinePortal(const LinePortalState &in, int suppor
 	return s;
 }
 
-uint32_t ComputePortalAngleDiff(uint32_t originAngle, uint32_t destinationAngle, int type)
-{
-	if (type == kPorttLinked) return 0;
-	return destinationAngle - originAngle + 0x80000000u;
-}
-
 SectorSetPortalAction ComputeSectorSetPortalAction(int type, int anchorOrReference)
 {
 	if ((type == 0 || type == 6) && anchorOrReference == 0) return type == 0 ? SectorSetPortalAction::kStack : SectorSetPortalAction::kLinkedStack;

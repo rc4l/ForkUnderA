@@ -124,9 +124,6 @@ LinePortalUpdate ComputeLinePortalUpdate(const LinePortalState &in, bool hasBack
 // [Doruk-Aksoy] A type demoted to the strongest the engine supports, linked to interactive to teleport to visual, as UZDoom demotes a broken portal; its default flags follow.
 LinePortalState ComputeSupportedLinePortal(const LinePortalState &in, int supportedType);
 
-// [Doruk-Aksoy] The angle between two lines in BAM, the destination's less the origin's and a half turn, as SetPortalRotation finds it; linked portals turn by nothing.
-uint32_t ComputePortalAngleDiff(uint32_t originAngle, uint32_t destinationAngle, int type);
-
 // [Doruk-Aksoy] What a Sector_SetPortal line does at map setup, from args 1 (type) and 3 (anchor or reference), as UZDoom's SpawnSpecials.
 enum class SectorSetPortalAction
 {
