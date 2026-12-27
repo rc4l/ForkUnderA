@@ -197,7 +197,8 @@ struct HalfRef
 	const zx::horizon::HorizonWindow *w;
 	const zx::horizon::HorizonPlane *p;
 	bool ceiling;
-	float bottom, top;   // [rc4l] the slice this half paints from this pass's eye
+	float bottom[2], top[2];   // [rc4l] the slice this half paints from this pass's eye, [Doruk-Aksoy] at each end
+	float planeZ;              // [Doruk-Aksoy] where this pass's eye sees the plane (ComputeHorizonPlaneZ)
 };
 
 void EmitHalf(const HalfRef &h, TArray<HorizonVertex> &out)
@@ -210,14 +211,14 @@ void EmitHalf(const HalfRef &h, TArray<HorizonVertex> &out)
 	v.softLight = p.shade.softLight;
 	zx::levelmesh::ComputeUnpackRGB(p.shade.fogColor, v.fogR, v.fogG, v.fogB);
 	v.fogMode = (float)p.shade.fogMode;
-	v.planeZ = p.z; v.floorZ = w.floorZ; v.ceilingZ = w.ceilingZ;
+	v.planeZ = h.planeZ; v.floorZ = w.floorZ; v.ceilingZ = w.ceilingZ;
 	v.half = h.ceiling ? 1.f : 0.f;
 	v.ux = p.uv.ux; v.uy = p.uv.uy; v.u0 = p.uv.u0; v.fogDensity = p.shade.fogDensity;
 	v.vx = p.uv.vx; v.vy = p.uv.vy; v.v0 = p.uv.v0;
 
 	const float xs[4] = { w.x1, w.x1, w.x2, w.x2 };
 	const float ys[4] = { w.y1, w.y1, w.y2, w.y2 };
-	const float zs[4] = { h.bottom, h.top, h.top, h.bottom };
+	const float zs[4] = { h.bottom[0], h.top[0], h.top[1], h.bottom[1] };
 	for (int t = 0; t < 2; t++)
 		for (int k = 0; k < 3; k++)
 		{
@@ -227,24 +228,11 @@ void EmitHalf(const HalfRef &h, TArray<HorizonVertex> &out)
 		}
 }
 
-} // namespace
-
-void DrawHorizonPlanes(Diligent::IDeviceContext *ctx)
+// [Doruk-Aksoy] Each window's halves this pass paints, culled from its own eye.
+void GatherHalves(const zx::horizon::HorizonWindow *windows, int n, const float *mvp, const float eye[3], TArray<HalfRef> &halves)
 {
-	int n = 0;
-	const zx::horizon::HorizonWindow *windows = zx::horizon::HorizonWindows(n);
-	if (windows == NULL || n <= 0 || ctx == NULL) return;
-	if (!EnsureHorizonPipeline()) return;
-
 	float camX = 0.f, camY = 0.f, reach = 0.f;
 	const bool inPortal = SkyPortalReach(camX, camY, reach);
-	// [rc4l] This pass's own eye, read off the matrix it draws with -- the shader reads the same one.
-	const float *mvp = SceneMVP();
-	float eye[3];
-	if (!zx::horizon::ComputeEyeFromViewProjection(mvp, eye)) return;
-
-	static TArray<HalfRef> halves;
-	halves.Clear();
 	for (int i = 0; i < n; i++)
 	{
 		const zx::horizon::HorizonWindow &w = windows[i];
@@ -260,16 +248,38 @@ void DrawHorizonPlanes(Diligent::IDeviceContext *ctx)
 		{
 			const zx::horizon::HorizonPlane &p = half ? w.ceiling : w.floor;
 			if (!p.valid) continue;
+			HalfRef h = { &w, &p, half != 0, { 0.f, 0.f }, { 0.f, 0.f }, 0.f };
 			const zx::horizon::HorizonSpan s =
 				zx::horizon::ComputeHorizonHalfSpan(half != 0, w.floorZ, w.ceilingZ, eye[1]);
-			if (s.top - s.bottom < 0.01f) continue;
+			if (s.top - s.bottom < 0.01f || !zx::horizon::ComputeHorizonHalfEnds(w.zb, w.zt, s, h.bottom, h.top)) continue;
 			const float corners[4][3] = {
-				{ w.x1, s.bottom, w.y1 }, { w.x1, s.top, w.y1 }, { w.x2, s.top, w.y2 }, { w.x2, s.bottom, w.y2 } };
+				{ w.x1, h.bottom[0], w.y1 }, { w.x1, h.top[0], w.y1 }, { w.x2, h.top[1], w.y2 }, { w.x2, h.bottom[1], w.y2 } };
 			if (!zx::horizon::ComputeQuadMayBeVisible(mvp, corners)) continue;
-			HalfRef h = { &w, &p, half != 0, s.bottom, s.top };
+			h.planeZ = zx::horizon::ComputeHorizonPlaneZ(w.fromEye, half != 0, p.z, eye[1]);
 			halves.Push(h);
 		}
 	}
+}
+
+} // namespace
+
+void DrawHorizonPlanes(Diligent::IDeviceContext *ctx, bool mapWindows, int list)
+{
+	int n = 0, np = 0;
+	const zx::horizon::HorizonWindow *windows = mapWindows ? zx::horizon::HorizonWindows(n) : NULL;
+	const zx::horizon::HorizonWindow *portalWindows = zx::horizon::PortalWindows(list, np);
+	if ((windows == NULL && portalWindows == NULL) || ctx == NULL) return;
+	if (!EnsureHorizonPipeline()) return;
+
+	// [rc4l] This pass's own eye, read off the matrix it draws with -- the shader reads the same one.
+	const float *mvp = SceneMVP();
+	float eye[3];
+	if (!zx::horizon::ComputeEyeFromViewProjection(mvp, eye)) return;
+
+	static TArray<HalfRef> halves;
+	halves.Clear();
+	GatherHalves(windows, windows != NULL ? n : 0, mvp, eye, halves);
+	GatherHalves(portalWindows, portalWindows != NULL ? np : 0, mvp, eye, halves);
 	if (halves.Size() == 0) return;
 	// [rc4l] Grouped by material, so each texture is one binding and one draw.
 	std::sort(&halves[0], &halves[0] + halves.Size(),
