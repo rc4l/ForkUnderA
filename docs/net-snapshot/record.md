@@ -132,9 +132,10 @@ Reading: `CsnapOpen`, `CsnapReadRecord`, `CsnapClose`.
 
 ## Settings
 
-Client commands: `fua_csnap_record`, which takes a file name, and `fua_csnap_stoprecord`. A name
-with a path separator in it is refused; the file lands in `M_GetFuaUserPath()/net-snapshot` with the
-module's other writes.
+Client commands: `fua_csnap_record`, which takes a file name, and `fua_csnap_stoprecord`, both
+`UNSAFE_CCMD`, so typed or bound but never run by a script. A name with a path separator in it, or
+a Windows device's (`con`, `nul`, `com1`), is refused; the file lands in
+`M_GetFuaUserPath()/net-snapshot` with the module's other writes.
 
 ## Rules that must hold
 

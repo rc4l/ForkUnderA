@@ -69,14 +69,31 @@ bool HasLoadableExtension(const std::string &lowered)
 	return false;
 }
 
+void PushUnique(std::vector<std::string> &out, const std::string &value)
+{
+	for (size_t i = 0; i < out.size(); ++i)
+	{
+		if (out[i] == value)
+			return;
+	}
+	out.push_back(value);
+}
+
+} // namespace
+
+namespace zx
+{
+
 // Win32 resolves these stems to devices no matter what extension follows, so "con.wad" is not a file.
 // Checked on every platform: the refusal should not depend on which machine the player is on.
-bool IsReservedDeviceStem(const std::string &lowered)
+bool ComputeReservedDeviceName(const std::string &name)
 {
-	std::string stem = lowered;
+	std::string stem = ToLower(name);
 	const size_t dot = stem.find('.');
 	if (dot != std::string::npos)
 		stem = stem.substr(0, dot);
+	// [Kaori-Chani] And the spaces before it, which Win32 drops from a device's name.
+	stem.erase(stem.find_last_not_of(' ') + 1);
 
 	static const char *const kNames[] = { "con", "prn", "aux", "nul" };
 	for (size_t i = 0; i < sizeof kNames / sizeof kNames[0]; ++i)
@@ -92,21 +109,6 @@ bool IsReservedDeviceStem(const std::string &lowered)
 	}
 	return false;
 }
-
-void PushUnique(std::vector<std::string> &out, const std::string &value)
-{
-	for (size_t i = 0; i < out.size(); ++i)
-	{
-		if (out[i] == value)
-			return;
-	}
-	out.push_back(value);
-}
-
-} // namespace
-
-namespace zx
-{
 
 std::vector<std::string> SplitOnWhitespace(const std::string &value)
 {
@@ -202,7 +204,7 @@ bool IsSafeDownloadName(const std::string &name)
 		return false;
 
 	const std::string lowered = ToLower(name);
-	if (IsReservedDeviceStem(lowered))
+	if (ComputeReservedDeviceName(name))
 		return false;
 	if (!HasLoadableExtension(lowered))
 		return false;

@@ -13,6 +13,7 @@
 
 #include <string.h>
 #include <math.h>
+#include <type_traits>
 
 #include "doomdef.h"
 #include "doomstat.h"
@@ -261,44 +262,43 @@ void zx::netsnapshot::ServerInit()
 	g_snapclInitialized = true;
 }
 
+// [Kaori-Chani] Every table that starts at zero, one list for taking, clearing and freeing them.
+template <typename Visit>
+static void snapcl_EachZeroedTable(SnapClientState& cl, Visit visit)
+{
+	visit(cl.present, SNAP_MAXID);
+	visit(cl.leaving, SNAP_MAXID);
+	visit(cl.leaveFrame, SNAP_MAXID);
+	visit(cl.unackedMask, SNAP_MAXID);
+	visit(cl.endAgain, SNAP_MAXID);
+	visit(cl.listed, SNAP_MAXID);
+	visit(cl.maybe, SNAP_MAXID);
+	visit(cl.lastSentFrame, SNAP_MAXID);
+	visit(cl.lastRefreshFrame, SNAP_MAXID);
+	visit(cl.lastPosFrame, SNAP_MAXID);
+	visit(cl.lastAppearFrame, SNAP_MAXID);
+	visit(cl.enterFrame, SNAP_MAXID);
+	visit(cl.wasHeld, SNAP_MAXID);
+	visit(cl.propsTold, SNAP_MAXID);
+	visit(cl.psprSent, MAXPLAYERS);
+	visit(cl.psprBelieved, MAXPLAYERS);
+}
+
+static void snapcl_ZeroTables(SnapClientState& cl)
+{
+	snapcl_EachZeroedTable(cl, [](auto* table, unsigned int count)
+		{ memset(table, 0, count * sizeof(*table)); });
+}
+
 static void snapcl_EnsureAllocated(SnapClientState& cl)
 {
 	if (cl.believed == NULL)
 	{
 		cl.believed = new SnapEntityState[SNAP_MAXID];
 		cl.sent = new SnapEntityState[SNAP_MAXID];
-		cl.present = new BYTE[SNAP_MAXID];
-		cl.leaving = new BYTE[SNAP_MAXID];
-		cl.leaveFrame = new unsigned int[SNAP_MAXID];
-		cl.unackedMask = new DWORD[SNAP_MAXID];
-		cl.endAgain = new BYTE[SNAP_MAXID];
-		cl.listed = new BYTE[SNAP_MAXID];
-		cl.maybe = new BYTE[SNAP_MAXID];
-		cl.lastSentFrame = new WORD[SNAP_MAXID];
-		cl.lastRefreshFrame = new WORD[SNAP_MAXID];
-		cl.lastPosFrame = new WORD[SNAP_MAXID];
-		cl.lastAppearFrame = new WORD[SNAP_MAXID];
-		cl.enterFrame = new WORD[SNAP_MAXID];
-		cl.wasHeld = new BYTE[SNAP_MAXID];
-		cl.propsTold = new BYTE[SNAP_MAXID];
-		cl.psprSent = new SnapPSpriteState[MAXPLAYERS];
-		cl.psprBelieved = new SnapPSpriteState[MAXPLAYERS];
-		memset(cl.psprSent, 0, MAXPLAYERS * sizeof(SnapPSpriteState));
-		memset(cl.psprBelieved, 0, MAXPLAYERS * sizeof(SnapPSpriteState));
-		memset(cl.present, 0, SNAP_MAXID);
-		memset(cl.leaving, 0, SNAP_MAXID);
-		memset(cl.leaveFrame, 0, SNAP_MAXID * sizeof(unsigned int));
-		memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(DWORD));
-		memset(cl.endAgain, 0, SNAP_MAXID);
-		memset(cl.listed, 0, SNAP_MAXID);
-		memset(cl.maybe, 0, SNAP_MAXID);
-		memset(cl.lastSentFrame, 0, SNAP_MAXID * sizeof(WORD));
-		memset(cl.lastRefreshFrame, 0, SNAP_MAXID * sizeof(WORD));
-		memset(cl.lastPosFrame, 0, SNAP_MAXID * sizeof(WORD));
-		memset(cl.lastAppearFrame, 0, SNAP_MAXID * sizeof(WORD));
-		memset(cl.enterFrame, 0, SNAP_MAXID * sizeof(WORD));
-		memset(cl.wasHeld, 0, SNAP_MAXID);
-		memset(cl.propsTold, 0, SNAP_MAXID);
+		snapcl_EachZeroedTable(cl, [](auto*& table, unsigned int count)
+			{ table = new std::remove_reference_t<decltype(*table)>[count]; });
+		snapcl_ZeroTables(cl);
 		memset(cl.bandCursor, 0, sizeof(cl.bandCursor));
 		cl.believedCount = 0;
 		cl.fillStartMS = 0;
@@ -310,26 +310,15 @@ static void snapcl_EnsureAllocated(SnapClientState& cl)
 // re-baseline, whose caller marks what the client may still hold.
 static void snapcl_ForgetWorld(SnapClientState& cl)
 {
-	memset(cl.present, 0, SNAP_MAXID);
-	memset(cl.leaving, 0, SNAP_MAXID);
-	memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(DWORD));
-	memset(cl.endAgain, 0, SNAP_MAXID);
-	memset(cl.listed, 0, SNAP_MAXID);
-	memset(cl.maybe, 0, SNAP_MAXID);
+	// Stale stamps would put a fresh baseline in TIER_OVERDUE, not ENTER, enter
+	// stamps have a map's lifetime (9.2), and a zero psprite is no weapon, so the
+	// first capture after a forget re-sends one without a special case.
+	if (cl.believed != NULL)
+		snapcl_ZeroTables(cl);
 	cl.maybeIds.Clear();
 
 	// Queued events name ids that IDList::clear hands to other actors (9.2).
 	cl.events.Clear();
-
-	// Stale stamps would put a fresh baseline in TIER_OVERDUE, not ENTER.
-	memset(cl.lastSentFrame, 0, SNAP_MAXID * sizeof(WORD));
-	memset(cl.lastRefreshFrame, 0, SNAP_MAXID * sizeof(WORD));
-	memset(cl.lastPosFrame, 0, SNAP_MAXID * sizeof(WORD));
-	memset(cl.lastAppearFrame, 0, SNAP_MAXID * sizeof(WORD));
-	if (cl.wasHeld != NULL)
-		memset(cl.wasHeld, 0, SNAP_MAXID);
-	if (cl.propsTold != NULL)
-		memset(cl.propsTold, 0, SNAP_MAXID);
 
 	cl.freezeBelieved.bTold = false;
 
@@ -341,16 +330,6 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 	cl.propTellCursor = 0;
 	memset(cl.moverBelievedSeq, 0, sizeof(cl.moverBelievedSeq));
 	cl.moverCursor = 0;
-
-	// Zero is weaponClass 0, i.e. "no weapon", so the first capture after a
-	// forget differs for anyone holding one and re-sends without a special case.
-	if (cl.psprSent != NULL)
-		memset(cl.psprSent, 0, MAXPLAYERS * sizeof(SnapPSpriteState));
-	if (cl.psprBelieved != NULL)
-		memset(cl.psprBelieved, 0, MAXPLAYERS * sizeof(SnapPSpriteState));
-
-	// Enter stamps have a map's lifetime too (9.2).
-	memset(cl.enterFrame, 0, SNAP_MAXID * sizeof(WORD));
 
 	cl.believedCount = 0;
 	cl.believedIds.Clear();
@@ -365,8 +344,6 @@ void zx::netsnapshot::ResetClient(unsigned int client)
 		return;
 
 	SnapClientState& cl = g_clients[client];
-	snapcl_EnsureAllocated(cl);
-
 	snapcl_ForgetWorld(cl);
 	cl.lastCosmeticCount = 0;
 	cl.lastAnimrefCount = 0;
@@ -379,13 +356,55 @@ void zx::netsnapshot::ResetClient(unsigned int client)
 	if (cl.nextSeq == 0)
 		cl.nextSeq = 1;
 	cl.scanStart = 0;
-	cl.active = true;
+	// [Kaori-Chani] A slot with no tables waits for its first build to take them.
+	cl.active = (cl.believed != NULL);
 
 	// A reconnecting client is a new join, measured again.
 	cl.fillStartMS = 0;
 	cl.fillReported = false;
 	// [Kaori-Chani] And one that is told of no actor destroyed before it came.
 	ForgetEnds(client);
+}
+
+template <typename T>
+static void snapcl_FreeArray(TArray<T>& array)
+{
+	array.Clear();
+	array.ShrinkToFit();
+}
+
+// [Kaori-Chani] A slot let go: its memory goes back and the rest resets, nextSeq kept as ever.
+void zx::netsnapshot::ReleaseClient(unsigned int client)
+{
+	if (client >= MAXPLAYERS)
+		return;
+
+	SnapClientState& cl = g_clients[client];
+	const auto freeTable = [](auto*& table, unsigned int)
+	{
+		delete[] table;
+		table = NULL;
+	};
+	freeTable(cl.believed, SNAP_MAXID);
+	freeTable(cl.sent, SNAP_MAXID);
+	snapcl_EachZeroedTable(cl, freeTable);
+	snapcl_FreeArray(cl.pending);
+	snapcl_FreeArray(cl.events);
+	snapcl_FreeArray(cl.believedIds);
+	snapcl_FreeArray(cl.maybeIds);
+	ResetClient(client);
+}
+
+// [Kaori-Chani] How many slots hold their tables, for the report.
+unsigned int zx::netsnapshot::SlotsWithTables()
+{
+	unsigned int held = 0;
+	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
+	{
+		if (g_clients[i].believed != NULL)
+			++held;
+	}
+	return held;
 }
 
 bool zx::netsnapshot::Believes(unsigned int client, unsigned int id)
@@ -446,8 +465,7 @@ void zx::netsnapshot::ResetAllClients()
 {
 	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
 	{
-		// Only slots ever used: allocating the per-client tables for every
-		// empty slot at each map change is not worth it.
+		// Only slots in use: one with no tables was reset as it was let go.
 		if (g_clients[i].believed != NULL)
 			ResetClient(i);
 	}
@@ -2351,9 +2369,13 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		return 0;
 
 	SnapClientState& cl = g_clients[client];
+	// [Kaori-Chani] The one place a slot takes its tables, so only a client in the map has them.
 	if (cl.active == false)
+	{
 		ResetClient(client);
-	snapcl_EnsureAllocated(cl);
+		snapcl_EnsureAllocated(cl);
+		cl.active = true;
+	}
 
 	// A client too far behind, by its oldest pending frame, is re-baselined.
 	if ((cl.pending.Size() > 0)
@@ -3734,8 +3756,8 @@ void zx::netsnapshot::AggregateHealth(SnapClientHealth& out)
 	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
 	{
 		const SnapClientState& cl = g_clients[i];
-		// [Kaori-Chani] A slot the server has let go still reads active, since
-		// nothing clears that on a disconnect, and it would skew every average.
+		// [Kaori-Chani] A slot the server has let go is inactive, and one it is letting go would
+		// skew every average.
 		if ((cl.believed == NULL) || (cl.active == false)
 			|| (SERVER_IsValidClient(i) == false))
 			continue;

@@ -59,6 +59,7 @@
 #include "g_shared/a_sharedglobal.h"	// [Kaori-Chani] ASkyViewpoint and AStackPoint
 #include "features/net-snapshot/computation/mover_compute.h"
 #include "features/net-snapshot/computation/budget_compute.h"
+#include "features/net-snapshot/computation/filename_compute.h"	// [Kaori-Chani]
 #include "features/net-snapshot/computation/catchup_compute.h"
 #include "features/net-snapshot/computation/census_compute.h"
 #include "features/net-snapshot/computation/generation_compute.h"
@@ -4629,12 +4630,7 @@ static void snap_SendToClients();
 
 bool zx::netsnapshot::SnapFileNameBad(const char *pszName)
 {
-	if ((pszName == NULL) || (*pszName == '\0'))
-		return true;
-	for (const char *p = pszName; *p != '\0'; ++p)
-		if ((*p == '/') || (*p == '\\') || (*p == ':'))
-			return true;
-	return false;
+	return (pszName == NULL) || ComputeSnapFileNameBad(pszName);
 }
 
 FString zx::netsnapshot::SnapFileFind(const char *pszName)
@@ -7267,7 +7263,7 @@ void zx::netsnapshot::ClientConnected(unsigned int client)
 void zx::netsnapshot::ClientDisconnected(unsigned int client)
 {
 	ServerInit();
-	ResetClient(client);
+	ReleaseClient(client);
 	snap_CosClientReset(client);
 	if (client < MAXPLAYERS)
 	{
@@ -8066,7 +8062,7 @@ void zx::netsnapshot::ServerTick()
 //*****************************************************************************
 //	RECORDING COMMANDS
 
-CCMD(fua_snap_record)
+UNSAFE_CCMD(fua_snap_record)
 {
 	if (NETWORK_GetState() != NETSTATE_SERVER)
 	{
@@ -8096,7 +8092,7 @@ CCMD(fua_snap_record)
 	const char* pszName = argv[1];
 	if (SnapFileNameBad(pszName))
 	{
-		Printf("fua_snap_record: filename must not contain path separators.\n");
+		Printf("fua_snap_record: filename must be a plain name, neither a path nor a device.\n");
 		return;
 	}
 
@@ -8142,7 +8138,7 @@ CCMD(fua_snap_record)
 	Printf("fua_snap_record: recording to '%s'.\n", filename.GetChars());
 }
 
-CCMD(fua_snap_stoprecord)
+UNSAFE_CCMD(fua_snap_stoprecord)
 {
 	if (g_recordFile == NULL)
 	{

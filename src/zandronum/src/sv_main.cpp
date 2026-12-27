@@ -2157,6 +2157,8 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 			pByteStream->ReadLong();
 			// [BB] Lump authentication string.
 			pByteStream->ReadString();
+			// [Kaori-Chani] The dictionary id the client writes between the two.
+			pByteStream->ReadLong();
 			// [rc4l] And the identity fields, so this drain still matches what a client sends.
 			for ( size_t i = 0; i < zx::kNonceBytes + zx::kKeyBytes; ++i )
 				pByteStream->ReadByte();
@@ -2201,10 +2203,6 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	g_aClients[lClient].SavedPackets.Clear();
 	g_aClients[lClient].PacketBuffer.Clear();
 	g_aClients[lClient].UnreliablePacketBuffer.Clear();
-
-	// [Kaori-Chani] features/net-snapshot: the slot's snapshot state, which is the reference a
-	// new delta is built against.
-	zx::netsnapshot::ClientConnected( lClient );
 
 	// Who is connecting?
 	// [SB] Only print if sv_printconnectionmessages is enabled.
@@ -2302,6 +2300,9 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 
 	// Client is now connected to the server.
 	g_aClients[lClient].State = CLS_CONNECTED;
+
+	// [Kaori-Chani] features/net-snapshot: the slot's state starts afresh, the attempt accepted.
+	zx::netsnapshot::ClientConnected( lClient );
 
 	// Reset stats, and a couple other things.
 	players[lClient].fragcount = 0;
