@@ -795,8 +795,10 @@ static int s_mirrorView = -1;
 static std::vector<std::vector<int> > g_mirrorPaths;
 // [rc4l] The line mirrors GL's walk went through since the player's walk began this frame.
 static TArray<int> g_walkedMirrors;
-MirrorWalk::MirrorWalk(int line) : savedView(s_mirrorView)
+static bool s_mirrorIsMirror = false;
+MirrorWalk::MirrorWalk(int line, bool mirror) : savedView(s_mirrorView), savedMirror(s_mirrorIsMirror)
 {
+	s_mirrorIsMirror = mirror;
 	s_mirrorPath.Push(line);
 	// [rc4l] Named once here, on the walk's own thread, so the lanes deriving its sprites only read it.
 	const int depth = (int)s_mirrorPath.Size();
@@ -821,8 +823,10 @@ bool MirrorWalkedThisFrame(int line)
 	for (unsigned i = 0; i < g_walkedMirrors.Size(); i++) if (g_walkedMirrors[i] == line) return true;
 	return false;
 }
+bool MirrorWalkIsMirror() { return s_mirrorIsMirror; }
 MirrorWalk::~MirrorWalk()
 {
+	s_mirrorIsMirror = savedMirror;
 	s_mirrorView = savedView;
 	s_mirrorPath.Resize(s_mirrorPath.Size() - 1);
 }

@@ -6,8 +6,11 @@
 #ifndef ZX_VISWALK_H
 #define ZX_VISWALK_H
 
+#include "features/portals/computation/portaleye_compute.h"
+
 struct subsector_t;
 struct sector_t;
+struct line_t;
 namespace zx { namespace gamecopy { struct ActorRecord; } }
 
 namespace zx { namespace visibility {
@@ -35,6 +38,9 @@ void WalkCameraView(const WalkHooks *hooks);
 // [rc4l] What every walk since the player's last derived WalkView reached (the player's view, a stacked view, a skybox, a mirror), each once: the sectors whose change re-bakes something reached (a subsector's own and render sector, a seg's two sectors, the control sectors of their 3D floors, a fill's model), and the sidedefs.
 const int *SectorsWalkedThisFrame(int &count);
 const int *SidesWalkedThisFrame(int &count);
+
+// [Doruk-Aksoy] What visual line portal `origin` does to an eye now, from the render copy's vertices and planes, as P_LinePortalMove reads the game's; its rc.portaldest must name a line.
+zx::portaltable::PortalMove LinePortalMove(const line_t *origin);
 
 // [rc4l] Forget the level's walk, at level unload.
 void ForgetWalk();

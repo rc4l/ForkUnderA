@@ -107,12 +107,17 @@ void AddMirrorSheen(int line, int lightlevel, const FColormap &cm);
 const MeshPiece *MirrorSheen(int line);
 
 // [rc4l] Marks GL's walk through a line mirror (GLMirrorPortal::DrawContents) by its linedef, so the sprites, models and decals it draws reach that mirror's pass in the backend.
+// [Doruk-Aksoy] A visual line portal's walk (HWLineToLinePortal) is one too, by its origin line, `mirror` false.
 struct MirrorWalk
 {
-	explicit MirrorWalk(int line);
+	explicit MirrorWalk(int line, bool mirror = true);
 	~MirrorWalk();
 	int savedView;
+	bool savedMirror;
 };
+
+// [Doruk-Aksoy] Whether the innermost line view being walked is a mirror rather than a line portal, as UZDoom asks its current portal IsMirror.
+bool MirrorWalkIsMirror();
 
 // [rc4l] A scene entered for as long as it is in scope, as EnterScene and LeaveScene pair.
 struct SceneScope
