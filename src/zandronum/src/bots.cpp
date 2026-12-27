@@ -848,10 +848,7 @@ bool BOTS_IsVisible( AActor *pActor1, AActor *pActor2 )
 	if ( P_CheckSight( pActor1, pActor2, SF_SEEPASTBLOCKEVERYTHING ) == false )
 		return ( false );
 
-	Angle = R_PointToAngle2( pActor1->x,
-					  pActor1->y, 
-					  pActor2->x,
-					  pActor2->y );
+	Angle = pActor1->AngleTo(pActor2);
 
 	Angle -= pActor1->angle;
 

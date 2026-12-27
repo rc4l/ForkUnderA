@@ -1061,7 +1061,7 @@ struct ZxActorExt
 	int weaponspecial = 0;	// [rc4l] uzdoom@ee6e87d94: weapon state, split out of special1.
 	int FixedColormap = -1;		// [BC] Should this actor be drawn with a different colormap? NOFIXEDCOLORMAP, as every spawn sets.
 	// [Doruk-Aksoy] Read only when it deals or takes damage, at the base Actor's values (actor.txt) for a class that sets none.
-	int PainThreshold = 0;
+	int fua_seeBlocks = 0;		// [Doruk-Aksoy] features/acs-parity: APROP_FriendlySeeBlocks a script or the map set, its top bit flipped, or 0 to use its class's
 	int DefThreshold = 100;		// [Doruk-Aksoy] uzdoom@75100d76fb: what a new target resets threshold to, its class's until A_SetChaseThreshold sets its own
 	fixed_t DamageFactor = 65536;
 	fixed_t DamageMultiply = 65536;	// [rc4l] uzdoom@99b2cfa14: scales damage this actor DEALS.
@@ -1120,6 +1120,14 @@ struct ZxActorExt
 	// [Doruk-Aksoy] The block an actor without one reads when its class has none either.
 	static const ZxActorExt &None() { static const ZxActorExt none; return none; }
 };
+
+// [Doruk-Aksoy] Declared here for AActor's relative-position members, as p_local.h and r_utility.h cannot be included here.
+fixed_t P_AproxDistance (fixed_t dx, fixed_t dy);
+angle_t R_PointToAngle2 (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2);
+
+// [Doruk-Aksoy] uzdoom@1e2ce9a622: a position or an offset between two, as AActor's relative-position members give them.
+struct fixedvec2 { fixed_t x, y; };
+struct fixedvec3 { fixed_t x, y, z; };
 
 // Map Object definition.
 class AActor : public DThinker
@@ -1530,7 +1538,7 @@ public:
 	FTextureID		picnum;				// Draw this instead of sprite if valid
 
 	DWORD			fua_handleSlot;			// [Doruk-Aksoy] features/acs-handles: its slot in this machine's handle table, 0 until a script asks
-	int				fua_seeBlocks;			// [Doruk-Aksoy] features/acs-parity: APROP_FriendlySeeBlocks a script set, its top bit flipped, or 0 to use its class's
+	int				PainThreshold;			// [Doruk-Aksoy] features/tic-pain: a tic's whole damage must reach it to hurt, 0 for no threshold; on the actor, as every hit reads it and a script setting it makes no rare-field block
 	int				fua_spawnTic;			// [MGOOOOOO] features/hitboxviz: the gametic it was spawned in, so a box gone within that tic is still drawn
 	int				SpawnTime;				// [Doruk-Aksoy] UZDoom's SpawnTime: level.totaltime when it spawned, what GetAge and GetLevelSpawnTime count from
 
@@ -1672,6 +1680,15 @@ public:
 	// [MGOOOOOO] features/hitshape: changes its attack hitbox's side count, server-authoritative like the extent and needing no relink.
 	void SetHitSides (int hitsides);
 	void AdjustFloorClip ();
+	// [Doruk-Aksoy] uzdoom@1e2ce9a622: where this actor is as other sees it, which linked portals will offset by the portals between them (uzdoom@eafd2519b4).
+	fixedvec3 PosRelative (const AActor *other) const { fixedvec3 ret = { x, y, z }; return ret; }
+	// [Doruk-Aksoy] The distance, angle and offset to another actor, each through PosRelative.
+	fixed_t AproxDistance (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); return P_AproxDistance (x - o.x, y - o.y); }
+	fixed_t AproxDistance3D (const AActor *other) const { return P_AproxDistance (AproxDistance (other), z - other->PosRelative (this).z); }
+	angle_t AngleTo (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); return R_PointToAngle2 (x, y, o.x, o.y); }
+	angle_t AngleTo (const AActor *other, fixed_t oxofs, fixed_t oyofs) const { const fixedvec3 o = other->PosRelative (this); return R_PointToAngle2 (x, y, o.x + oxofs, o.y + oyofs); }
+	fixedvec2 Vec2To (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); fixedvec2 ret = { o.x - x, o.y - y }; return ret; }
+	fixedvec3 Vec3To (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); fixedvec3 ret = { o.x - x, o.y - y, o.z - z }; return ret; }
 	virtual void SetOrigin (fixed_t x, fixed_t y, fixed_t z);
 	bool InStateSequence(FState * newstate, FState * basestate);
 	int GetTics(FState * newstate);

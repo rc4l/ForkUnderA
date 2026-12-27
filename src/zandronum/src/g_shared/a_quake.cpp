@@ -152,8 +152,9 @@ void DEarthquake::Serialize (FArchive &arc)
 // [Doruk-Aksoy] The map distance from a quake's centre, across the map or in three dimensions.
 static double QuakeDistance(const AActor *spot, const AActor *victim, bool threeD)
 {
-	const double dx = FIXED2DBL(victim->x - spot->x), dy = FIXED2DBL(victim->y - spot->y);
-	const double dz = threeD ? FIXED2DBL(victim->z - spot->z) : 0.0;
+	const fixedvec3 d = spot->Vec3To(victim);
+	const double dx = FIXED2DBL(d.x), dy = FIXED2DBL(d.y);
+	const double dz = threeD ? FIXED2DBL(d.z) : 0.0;
 	return sqrt(dx * dx + dy * dy + dz * dz);
 }
 

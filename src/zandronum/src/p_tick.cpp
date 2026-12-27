@@ -49,6 +49,7 @@
 #include "features/net-session/computation/movebuffer_compute.h"
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the client census scope
 #include "features/sticky/sticky.h"   // [MGOOOOOO] the end-of-tic pass
+#include "features/tic-pain/ticpain.h"	// [Doruk-Aksoy] EndOfTic
 #include "features/effects/effects.h"	// [Doruk-Aksoy] FUA_EFFECT records ticked after the thinkers
 #include "features/acs-shaders/acsshaders.h"	// [Doruk-Aksoy] zx::acsshaders::FollowServerClock
 #include "features/acs-keyinput/keyinput.h"	// [Doruk-Aksoy] zx::keyinput::TakeForTic
@@ -447,6 +448,8 @@ void P_Ticker (void)
 			const zx::netsnapshot::CensusScope think( zx::netsnapshot::SNAPCENSUS_THINKERS );
 			DThinker::RunThinkers ();
 		}
+		// [Doruk-Aksoy] features/tic-pain: each actor with a PainThreshold is judged once on all the damage the tic dealt it.
+		zx::ticpain::EndOfTic ();
 		// [Doruk-Aksoy] features/effects: every FUA_EFFECT record's tic, after the thinkers that spawned them.
 		zx::effects::Tick ();
 		// [MGOOOOOO] features/sticky: each stuck actor on its host where every mover left it, whatever order they thought in.

@@ -470,6 +470,7 @@ enum
 	// [Doruk-Aksoy] UZDoom's bouncefactor and wallbouncefactor, which UZDoom's ACS can't reach.
 	APROP_FUA_BounceFactor	= 63,
 	APROP_FUA_WallBounceFactor	= 64,
+	APROP_FUA_PainThreshold	= 65,	// [Doruk-Aksoy] features/tic-pain: the damage a tic must reach to hurt it, kept on the server since only it deals damage
 
 	// [rc4l] Ported from zandronum@f6f2e6ee1991123e36a712985f37df73bf1e1ace: Zandronum's own actor properties, numbered as theirs.
 	APROP_RejumpDelay	= 150,
