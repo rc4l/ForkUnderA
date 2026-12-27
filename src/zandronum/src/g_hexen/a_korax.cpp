@@ -462,7 +462,7 @@ void A_KSpiritSeeker (AActor *actor, angle_t thresh, angle_t turnMax)
 				deltaZ = -15*FRACUNIT;
 			}
 		}
-		dist = (int)(P_AproxDistance (target->x-actor->x, target->y-actor->y));
+		dist = (int)(actor->AproxDistance(target));
 		dist = (int)(dist/actor->Speed);
 		if (dist < 1)
 		{

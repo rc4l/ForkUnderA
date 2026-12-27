@@ -32,7 +32,8 @@ AActor *CheckForShadowBlock(AActor *self, AActor *other, fixed_t x, fixed_t y, f
 	fixed_t vx, vy, vz, dist;
 	if (other != NULL)
 	{
-		const double dx = FIXED2DBL(other->x - self->x), dy = FIXED2DBL(other->y - self->y), dz = FIXED2DBL(other->z - self->z);
+		const fixedvec3 d = self->Vec3To(other);
+		const double dx = FIXED2DBL(d.x), dy = FIXED2DBL(d.y), dz = FIXED2DBL(d.z);
 		const double len = sqrt(dx * dx + dy * dy + dz * dz);
 		if (len <= 0)
 			return NULL;

@@ -17516,11 +17516,8 @@ public:
 		{
 			// [rc4l] With a filter on, the count is of what SURVIVED it -- saying "6 servers" over a
 			// list showing two would be counting something the player cannot see.
-			if ( !g_Search.text.empty( ))
-				text.Format( "%d of %d servers", static_cast<int>( g_SortedServers.Size( )),
-					serverbrowser_CountActive( ));
-			else
-				text.Format( "%d servers", static_cast<int>( g_SortedServers.Size( )));
+			text = zx::ComputeServerCountText( static_cast<int>( g_SortedServers.Size( )),
+				serverbrowser_CountActive( ), !g_Search.text.empty( )).c_str( );
 		}
 		else if ( phase == zx::BrowserPhase::Empty )
 		{

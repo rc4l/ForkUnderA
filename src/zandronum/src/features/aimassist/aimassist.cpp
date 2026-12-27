@@ -43,7 +43,8 @@ bool Aimable(const AActor *mo)
 
 double Dist(const AActor *from, const AActor *to)
 {
-	return std::hypot(FIXED2DBL(to->x - from->x), FIXED2DBL(to->y - from->y));
+	const fixedvec2 d = from->Vec2To(to);
+	return std::hypot(FIXED2DBL(d.x), FIXED2DBL(d.y));
 }
 
 double ViewDeg(const AActor *mo)
@@ -63,7 +64,8 @@ AActor *Pick(AActor *pmo, double range)
 	{
 		if (!Aimable(mo)) continue;
 		found.push_back(mo);
-		scores.push_back(ComputeTargetScore(Dist(pmo, mo), ComputeOffDeg(ViewDeg(pmo), FIXED2DBL(mo->x - pmo->x), FIXED2DBL(mo->y - pmo->y)), range));
+		const fixedvec2 d = pmo->Vec2To(mo);
+		scores.push_back(ComputeTargetScore(Dist(pmo, mo), ComputeOffDeg(ViewDeg(pmo), FIXED2DBL(d.x), FIXED2DBL(d.y)), range));
 	}
 	const std::vector<size_t> order = ComputeTargetOrder(scores);
 	g_target = 0;

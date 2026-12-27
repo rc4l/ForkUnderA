@@ -30,6 +30,7 @@
 
 // [BB] network.h has to be included before stats.h under Linux.
 // The reason should be investigated.
+#include <cstdint>
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
 #include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
@@ -132,6 +133,7 @@
 #include "features/bounce/computation/bounce_compute.h" // [Doruk-Aksoy] how bounces end
 #include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
 #include "features/sticky/sticky.h" // [MGOOOOOO] sticky missiles
+#include "features/tic-pain/ticpain.h"	// [Doruk-Aksoy] Forget
 #include "features/plane-impact/planeimpact.h" // [MGOOOOOO] floor and ceiling impacts where the missile first touched
 #include "features/plane-impact/computation/planeimpact_compute.h" // [MGOOOOOO] zx::planeimpact::ComputeEndsOnPlane
 #include "computation/mapangle_compute.h" // [rc4l] ComputeMapThingAngle
@@ -631,7 +633,7 @@ void AActor::Serialize (FArchive &arc)
 	ArcExt(arc, this, &ZxActorExt::DesignatedTeam);
 	ArcExt(arc, this, &ZxActorExt::lastpush);
 	ArcExt(arc, this, &ZxActorExt::lastbump);
-	ArcExt(arc, this, &ZxActorExt::PainThreshold);
+	arc << PainThreshold;
 	ArcExt(arc, this, &ZxActorExt::DamageFactor);
 	ArcExt(arc, this, &ZxActorExt::DamageMultiply);	// [rc4l] uzdoom@99b2cfa14
 	ArcExt(arc, this, &ZxActorExt::TeleFogSourceType);	// [rc4l] uzdoom@30acb7200
@@ -746,7 +748,7 @@ void AActor::Serialize (FArchive &arc)
 	zx::actorrefs::SerializeIndex(arc, this);
 	// [Doruk-Aksoy] features/acs-parity: its own APROP_FriendlySeeBlocks, from 4544 on.
 	if (SaveVersion >= 4544)
-		arc << fua_seeBlocks;
+		ArcExt(arc, this, &ZxActorExt::fua_seeBlocks);
 	// [Doruk-Aksoy] uzdoom@75100d76fb: its own DefThreshold from 4562 on, its class's before.
 	if (SaveVersion >= 4562)
 		ArcExt(arc, this, &ZxActorExt::DefThreshold);
@@ -2342,7 +2344,7 @@ int P_FaceMobj (AActor *source, AActor *target, angle_t *delta)
 	angle_t angle2;
 
 	angle1 = source->angle;
-	angle2 = R_PointToAngle2 (source->x, source->y, target->x, target->y);
+	angle2 = source->AngleTo(target);
 	if (angle2 > angle1)
 	{
 		diff = angle2 - angle1;
@@ -2465,7 +2467,7 @@ bool P_SeekerMissile (AActor *actor, angle_t thresh, angle_t turnMax, bool preci
 				// 64-bit result for targets >~32k units away, collapsing the tic count to 1 and
 				// slamming velz to the whole Z gap. See features/fixed64/computation/dist_compute.h.
 				actor->velz = zx::ComputeSeekerVelZ (
-					(int64_t)(P_AproxDistance (target->x - actor->x, target->y - actor->y)),
+					(int64_t)(actor->AproxDistance(target)),
 					(int64_t)(speed),
 					(int64_t)((target->z + target->height/2) - (actor->z + actor->height/2)));
 			}
@@ -2476,7 +2478,8 @@ bool P_SeekerMissile (AActor *actor, angle_t thresh, angle_t turnMax, bool preci
 		angle_t pitch = 0;
 		if (!(actor->flags3 & (MF3_FLOORHUGGER|MF3_CEILINGHUGGER)))
 		{ // Need to seek vertically
-			double dist = MAX(1.0, FVector2((double)(target->x - actor->x),(double)( target->y - actor->y)).Length());
+			const fixedvec2 to = actor->Vec2To(target);
+			double dist = MAX(1.0, FVector2((double)to.x, (double)to.y).Length());
 			// Aim at a player's eyes and at the middle of the actor for everything else.
 			fixed_t aimheight = target->height/2;
 			if (target->IsKindOf(RUNTIME_CLASS(APlayerPawn)))
@@ -2887,7 +2890,7 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 						// [rc4l] uzdoom@6bb084998 -- the reflection angle is computed the same way
 						// for every case; MIRRORREFLECT is applied to the VELOCITY further down
 						// instead of by pre-loading `angle` here, which is what broke it.
-						angle = R_PointToAngle2(BlockingMobj->x, BlockingMobj->y, mo->x, mo->y);
+						angle = BlockingMobj->AngleTo(mo);
 
 						// Change angle for deflection/reflection
 						if (mo->AdjustReflectionAngle (BlockingMobj, angle))
@@ -2902,7 +2905,8 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 							AActor *origin = tg ? mo->target : BlockingMobj->target;
 
 							float speed = (float)(mo->Speed);
-							FVector3 velocity(FIXED2FLOAT(origin->x - mo->x), FIXED2FLOAT(origin->y - mo->y),
+							const fixedvec2 back = mo->Vec2To(origin);
+							FVector3 velocity(FIXED2FLOAT(back.x), FIXED2FLOAT(back.y),
 											  FIXED2FLOAT((origin->z + (origin->height / 2)) - mo->z));
 							velocity.Resize(speed);
 							mo->velx = FLOAT2FIXED(velocity.X);
@@ -3677,7 +3681,7 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz, fixed_t oldceilingz)
 	{	// float down towards target if too close
 		if (!(mo->flags & (MF_SKULLFLY | MF_INFLOAT)))
 		{
-			dist = P_AproxDistance (mo->x - mo->target->x, mo->y - mo->target->y);
+			dist = mo->AproxDistance(mo->target);
 			delta = (mo->target->z + (mo->height>>1)) - mo->z;
 			if (delta < 0 && dist < -(delta*3))
 			{
@@ -4618,8 +4622,7 @@ bool AActor::IsOkayToAttack (AActor *link)
 		// to only allow the check to succeed if the enemy was in a ~84� FOV of the player
 		if (flags3 & MF3_SCREENSEEKER)
 		{
-			angle_t angle = R_PointToAngle2(Friend->x, 
-				Friend->y, link->x, link->y) - Friend->angle;
+			angle_t angle = Friend->AngleTo(link) - Friend->angle;
 			angle >>= 24;
 			if (angle>226 || angle<30)
 			{
@@ -6271,6 +6274,8 @@ void AActor::Destroy ()
 
 	// [MGOOOOOO] features/sticky: its stick ends, and its host counts it no more.
 	zx::sticky::Forget( this );
+	// [Doruk-Aksoy] features/tic-pain: and the hits it took this tic.
+	zx::ticpain::Forget( this );
 
 	// [BC/BB] Free it's network ID.
 	// [Kaori-Chani] features/net-snapshot: kept a while where a client is owed its death's copies.
@@ -7395,7 +7400,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 	if (mthing->fillcolor)
 		mobj->SetExt(&ZxActorExt::fillcolor, mthing->fillcolor);
 	if (mthing->friendlyseeblocks > 0)
-		mobj->fua_seeBlocks = zx::acsparity::ComputeSeeBlocksStore(mthing->friendlyseeblocks);	// [Doruk-Aksoy] features/udmf-keys
+		mobj->SetExt(&ZxActorExt::fua_seeBlocks, zx::acsparity::ComputeSeeBlocksStore(mthing->friendlyseeblocks));	// [Doruk-Aksoy] features/udmf-keys
 
 	mobj->BeginPlay ();
 	zx::cells::Refresh (mobj);	// [Doruk-Aksoy] features/blockmap-filter: BeginPlay may resize what it linked
@@ -7425,7 +7430,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 	mobj->SavedForWrite().SavedHealth = mobj->health;
 	mobj->SavedForWrite().SavedConversation = mobj->Ext().Conversation;
 	mobj->SavedForWrite().SavedFloatBobPhase = mobj->FloatBobPhase;
-	mobj->SavedForWrite().SavedSeeBlocks = mobj->fua_seeBlocks;
+	mobj->SavedForWrite().SavedSeeBlocks = mobj->Ext().fua_seeBlocks;
 	mobj->SavedForWrite().SavedDiesAtSpawn = spawnHealth.dies;
 
 	// [BB] Potentially adjust the default flags of this actor.
@@ -8414,7 +8419,8 @@ AActor *P_SpawnMissileXYZ (fixed_t x, fixed_t y, fixed_t z,
 	// missile?
 	// Answer: No, because this way, you can set up sets of parallel missiles.
 
-	FVector3 velocity((double)(dest->x - source->x),(double)( dest->y - source->y),(double)( dest->z - source->z));
+	const fixedvec3 to = source->Vec3To(dest);
+	FVector3 velocity((double)to.x, (double)to.y, (double)to.z);
 	// Floor and ceiling huggers should never have a vertical component to their velocity
 	if (th->flags3 & (MF3_FLOORHUGGER|MF3_CEILINGHUGGER))
 	{
@@ -8478,12 +8484,12 @@ AActor * P_OldSpawnMissile(AActor * source, AActor * owner, AActor * dest, const
 	P_PlaySpawnSound(th, source);
 	th->target = owner;		// record missile's originator
 
-	th->angle = an = R_PointToAngle2 (source->x, source->y, dest->x, dest->y);
+	th->angle = an = source->AngleTo(dest);
 	an >>= ANGLETOFINESHIFT;
 	th->velx = FixedMul (th->Speed, finecosine[an]);
 	th->vely = FixedMul (th->Speed, finesine[an]);
 
-	dist = P_AproxDistance (dest->x - source->x, dest->y - source->y);
+	dist = dest->AproxDistance(source);
 	if (th->Speed) dist = dist / th->Speed;
 
 	if (dist < 1)
@@ -8548,7 +8554,7 @@ AActor *P_SpawnMissileZAimed (AActor *source, fixed_t z, AActor *dest, const PCl
 
 	an = source->angle;
 
-	dist = P_AproxDistance (dest->x - source->x, dest->y - source->y);
+	dist = dest->AproxDistance(source);
 	speed = GetDefaultSpeed (type);
 	dist /= speed;
 	velz = dist != 0 ? (dest->z - source->z)/dist : speed;

@@ -75,8 +75,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_CStaffCheck)
 			// be guarded; it was dereferenced unconditionally.
 			if (linetarget != NULL)
 			{
-				pmo->angle = R_PointToAngle2 (pmo->x, pmo->y, 
-					linetarget->x, linetarget->y);
+				pmo->angle = pmo->AngleTo(linetarget);
 				if (((linetarget->player && (!linetarget->IsTeammate (pmo) || level.teamdamage != 0))|| linetarget->flags3&MF3_ISMONSTER)
 					&& (!(linetarget->flags2&(MF2_DORMANT+MF2_INVULNERABLE))))
 				{
@@ -117,8 +116,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_CStaffCheck)
 			// [rc4l] uzdoom@19ab774dc -- P_LineAttack can clear linetarget.
 			if (linetarget != NULL)
 			{
-				pmo->angle = R_PointToAngle2 (pmo->x, pmo->y, 
-					linetarget->x, linetarget->y);
+				pmo->angle = pmo->AngleTo(linetarget);
 				if ((linetarget->player && (!linetarget->IsTeammate (pmo) || level.teamdamage != 0)) || linetarget->flags3&MF3_ISMONSTER)
 				{
 					// [CW] Clients should not set their own health.
