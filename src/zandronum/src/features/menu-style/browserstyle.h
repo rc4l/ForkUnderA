@@ -26,6 +26,18 @@ EColorRange SkinTextColor( SkinInk ink );
 FFont *SkinFont( );
 FFont *SkinTitleFont( );
 
+// [Doruk-Aksoy] The font of the server list's rows, and whether it is one of its own rather than SkinFont.
+FFont *SkinListFont( );
+bool SkinHasListFont( );
+
+BrowserLayout SkinLayout( );
+
+// [Doruk-Aksoy] The height the style gives the server list's rows, 0 to follow their font.
+int SkinRowHeight( );
+
+// [Doruk-Aksoy] Whether the layout leaves a panel out.
+bool SkinPartHidden( SkinPart part );
+
 // [Doruk-Aksoy] A corner radius as the style rounds it.
 int SkinRadius( int radius );
 

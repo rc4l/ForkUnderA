@@ -1,0 +1,6 @@
+// The tab bar above every menu, in the same colours.
+bar           { top 1A0C06 0.92  bottom 0A0402 0.96  edge C04020 0.8 }
+pill normal   { top 1A0C06 0.7  bottom 0A0402 0.8  text Brown }
+pill hot      { top 4A1808 0.9  bottom 240A04 0.9  text Tan }
+pill lit      { top 8A2410 0.95 bottom 3C0C04 0.95 text White }
+reach { tint false }

@@ -97,6 +97,7 @@
 #include "features/server-browser/computation/colortext_compute.h"
 #include "features/server-browser/computation/serverbrowser_compute.h"
 #include "features/server-browser/computation/joinintent_compute.h"
+#include "features/server-browser/computation/listlayout_compute.h"
 #include "features/server-browser/computation/ownjoin_compute.h"
 #include "features/server-browser/computation/pillgrid_compute.h"
 #include "features/server-browser/computation/wadlist_compute.h"
@@ -115,6 +116,7 @@
 
 // [Doruk-Aksoy] The FUABROWS look: the menu's fonts and the colour a string of this kind is drawn in.
 static FFont *UiFont( )								{ return zx::SkinFont( ); }
+static FFont *ListFont( )							{ return zx::SkinListFont( ); }
 static FFont *TitleFont( )							{ return zx::SkinTitleFont( ); }
 static const char *Words( zx::SkinLabel label )		{ return zx::SkinWords( label ); }
 static EColorRange Ink( zx::SkinInk ink )			{ return zx::SkinTextColor( ink ); }
@@ -193,21 +195,19 @@ static int serverbrowser_OriginY( void );
 // generous to the point of wasting a row and a half of list. At 16 there are still four either side,
 // which reads as comfortable rather than cramped, and the two rows it frees pay for the detail strip
 // with one left over.
-#define SB_ROW_HEIGHT		16
-#define SB_VISIBLE_ROWS		14
+#define SB_LIST_H			224
 
 // [rc4l] The details panel, beside the list rather than under it.
 //
 // Under it was the first attempt and it cost rows, which is the one thing this layout is short of.
 // Beside it costs name-column width instead -- and a name that no longer fits is a name you can still
 // read most of, whereas a row that does not fit is a server you cannot see at all.
-#define SB_ROWS_BOTTOM		( SB_FIRST_ROW_Y + SB_VISIBLE_ROWS * SB_ROW_HEIGHT )
-#define SB_DETAIL_LEFT		SB_X( 418 )
+#define SB_ROWS_BOTTOM		( SB_FIRST_ROW_Y + SB_LIST_H )
 #define SB_DETAIL_RIGHT		SB_X( 596 )
 // Where the list stops. The row highlight and the click hitbox both end here rather than at the
 // panel edge -- otherwise a selected row's band runs on underneath the detail panel and shows through
 // it, and clicking the panel selects whatever row happens to be level with the pointer.
-#define SB_LIST_RIGHT		( SB_DETAIL_LEFT - 8 )
+#define SB_LIST_RIGHT		SB_X( ListLayout( ).listRight )
 
 // [rc4l] The scrollbar track, and where the rows have to stop so they do not run under it. A row
 // highlight drawn to SB_LIST_RIGHT covered the bar on the selected row, so the one row you were
@@ -220,7 +220,15 @@ static int serverbrowser_OriginY( void );
 #define SB_DETAIL_BOTTOM	( SB_ROWS_BOTTOM + 6 )
 #define SB_DETAIL_PAD		10
 #define SB_DETAIL_LINE		11
-#define SB_DETAIL_TEXT_W	( SB_DETAIL_RIGHT - SB_DETAIL_LEFT - 2 * SB_DETAIL_PAD )
+
+// [Doruk-Aksoy] What the FUABROWS layout places; the panel, the header, the footer and the Host tab stay where they are in every one.
+static zx::ListLayout ListLayout( void );
+#define SB_ROW_HEIGHT		ListLayout( ).rowHeight
+#define SB_VISIBLE_ROWS		ListLayout( ).visibleRows
+#define SB_DETAIL_LEFT		SB_X( ListLayout( ).detail.left )
+#define SB_DETAIL_BOX_TOP	SB_Y( ListLayout( ).detail.top )
+#define SB_INFO_LEFT		SB_X( ListLayout( ).info.left )
+#define SB_INFO_W			( ListLayout( ).info.right - ListLayout( ).info.left )
 
 // [rc4l] The action button along the bottom of the detail panel: JOIN, or CANCEL while a download for
 // this join is running. Enter has always joined, but a keyboard-only affordance is not one on a
@@ -248,32 +256,33 @@ static int serverbrowser_OriginY( void );
 // description needs more, and the description is the reason the picker is a panel rather than three
 // buttons -- "Survival" tells you nothing you did not already guess, and "three lives each, spend
 // them and you watch" is the whole answer.
-#define SB_BUTTON_LEFT		( SB_DETAIL_LEFT + SB_DETAIL_PAD )
-#define SB_BUTTON_RIGHT		( SB_DETAIL_RIGHT - SB_DETAIL_PAD )
-#define SB_BUTTON_TOP		( SB_DETAIL_BOTTOM - SB_DETAIL_PAD - SB_BUTTON_H )
+#define SB_BUTTON_LEFT		SB_X( ListLayout( ).button.left )
+#define SB_BUTTON_RIGHT		SB_X( ListLayout( ).button.right )
+#define SB_BUTTON_TOP		SB_Y( ListLayout( ).button.top )
 
 // The WAD list stops above the button rather than under it.
-#define SB_DETAIL_TEXT_BOTTOM	( SB_BUTTON_TOP - 6 )
+#define SB_DETAIL_TEXT_BOTTOM	SB_Y( ListLayout( ).infoBottom )
+#define SB_LISTS_BOTTOM			SB_Y( ListLayout( ).listsBottom )
 
 // [rc4l] How much of the panel the WAD list may take before it gives up and says "+N more". A server
 // running thirty files would otherwise fill the panel and push the flag words out entirely.
-#define SB_WADLIST_MAX_H	88
+#define SB_WADLIST_MAX_H	ListLayout( ).filesMaxHeight
 
 // [rc4l] The WAD list's scrollbar, on the inside edge of the detail panel. Two pixels wide, matching
 // the server list's -- it is a position indicator that happens to be draggable, not a control the eye
 // should be drawn to.
 #define SB_WADBAR_W			2
-#define SB_WADBAR_X			( SB_DETAIL_RIGHT - SB_DETAIL_PAD - SB_WADBAR_W )
+#define SB_WADBAR_X			( SB_X( ListLayout( ).files.right ) - SB_WADBAR_W )
 
 // [rc4l] The player list sits under the WADs and gets whatever is left, up to this. It is capped for
 // the same reason the WAD list is -- a full server would otherwise be thirty-two names long -- but
 // its cap is the smaller of the two on purpose: the files decide whether you CAN join, and the names
 // only decide whether you want to, so when the panel is tight the files keep their room.
-#define SB_PLAYERLIST_MAX_H	56
+#define SB_PLAYERLIST_MAX_H	ListLayout( ).playersMaxHeight
 
 // Its bar shares the WADs' column and width. Two scrollbars on one panel that did not line up would
 // read as two different kinds of control.
-#define SB_PLRBAR_X			SB_WADBAR_X
+#define SB_PLRBAR_X			( SB_X( ListLayout( ).players.right ) - SB_PLRBAR_W )
 #define SB_PLRBAR_W			SB_WADBAR_W
 
 // [rc4l] The hosting panel, which stands where the list and the detail panel would be.
@@ -662,8 +671,8 @@ static int serverbrowser_OriginY( void );
 #define SB_TAB_SEP_Y		( SB_SUBTAB_TOP + SB_SUBTAB_H + SB_SUBTAB_PAD )
 
 // Column x positions (left edge of each), virtual pixels.
-#define SB_COL_FLAG			SB_X( 48 )
-#define SB_COL_NAME			SB_X( 84 )
+#define SB_COL_FLAG			SB_X( ListLayout( ).flagX )
+#define SB_COL_NAME			SB_X( ListLayout( ).nameX )
 
 // [rc4l] Players sits as far right as it can rather than in the middle, and every pixel that buys
 // goes to the name: SB_NAME_MAX_WIDTH is measured from here, so moving this moves that.
@@ -673,8 +682,8 @@ static int serverbrowser_OriginY( void );
 //
 // Ping is right-aligned on SB_COL_PING and grows leftward to at most "999", so the gap left here
 // is measured against its "PING" header rather than against the digits.
-#define SB_COL_PLAYERS		SB_X( 330 )
-#define SB_COL_PING			SB_X( 398 )
+#define SB_COL_PLAYERS		SB_X( ListLayout( ).playersX )
+#define SB_COL_PING			SB_X( ListLayout( ).pingRight )
 
 // [rc4l] Version left the list and lives in the detail strip instead. It is the column a player reads
 // least often and the one they need least urgently -- and the room it freed goes to the name, which
@@ -689,6 +698,22 @@ static int serverbrowser_OriginY( void );
 
 // The flag sheet is a square grid; the scoreboard uses the same constant.
 #define SB_FLAGS_PER_SIDE	16
+
+static zx::ListLayout ListLayout( void )
+{
+	zx::ListLayoutIn in;
+	in.layout = zx::SkinLayout( );
+	in.rowsTop = SB_FIRST_ROW_Y - 2 - SB_Y( 0 );
+	in.rowsBottom = in.rowsTop + SB_LIST_H;
+	in.detailTop = SB_DETAIL_TOP - SB_Y( 0 );
+	in.detailBottom = SB_DETAIL_BOTTOM - SB_Y( 0 );
+	in.rowHeight = zx::SkinRowHeight( );
+	in.fontHeight = ListFont( )->GetHeight( );
+	in.ownFont = zx::SkinHasListFont( );
+	in.countWidth = in.ownFont ? ListFont( )->StringWidth( "64/64" ) : 0;
+	in.pingWidth = in.ownFont ? MAX( ListFont( )->StringWidth( "999" ), UiFont( )->StringWidth( Words( zx::SkinLabel::Ping ))) : 0;
+	return zx::ComputeListLayout( in );
+}
 
 //*****************************************************************************
 //	VARIABLES
@@ -3877,6 +3902,9 @@ public:
 	// belongs to the same interface rather than looking like a different program.
 	void DrawPanel( )
 	{
+		if ( zx::SkinPartHidden( zx::SkinPart::PanelMain ))
+			return;
+
 		const int screenW = screen->GetWidth( ), screenH = screen->GetHeight( );
 
 		const int panelWpx = serverbrowser_ToScreenX( SB_PANEL_RIGHT ) - serverbrowser_ToScreenX( SB_PANEL_LEFT );
@@ -3991,11 +4019,11 @@ public:
 			// selected and stays put while you click around with the mouse; this marks where the
 			// keyboard is, which is a different question and used to have no answer.
 			if ( bSelected )
-				FocusAnchor( zx::BrowserFocus::Rows, SB_PANEL_LEFT + 9, serverbrowser_RowTextY( y, 0 ) + 1 );
+				FocusAnchor( zx::BrowserFocus::Rows, SB_X( ListLayout( ).cursorX ), serverbrowser_RowTextY( y, 0 ) + 1 );
 
 			serverbrowser_DrawCountry( lServer, SB_COL_FLAG, y );
 
-			const int ty = serverbrowser_RowTextY( y, UiFont( )->GetHeight( ));
+			const int ty = serverbrowser_RowTextY( y, ListFont( )->GetHeight( ));
 
 			// [rc4l] White whether selected or not. CR_UNTRANSLATED is the font's own colour, which for
 			// SmallFont is Doom red -- so every unselected server read as a warning about itself, and
@@ -4009,8 +4037,8 @@ public:
 			const bool bUnjoinable = !zx::VersionRelationCanJoin( BROWSER_GetVersionRelation( lServer ));
 
 			const int nameShift = BROWSER_IsPasswordProtected( lServer ) ? DrawRowIcon( zx::SkinIcon::Locked, SB_COL_NAME, y ) : 0;
-			const FString name = serverbrowser_FitName( BROWSER_GetHostName( lServer ), SB_NAME_MAX_WIDTH - nameShift );
-			screen->DrawText( UiFont( ), Ink( bUnjoinable ? zx::SkinInk::Unjoinable
+			const FString name = serverbrowser_FitName( BROWSER_GetHostName( lServer ), SB_NAME_MAX_WIDTH - nameShift, ListFont( ));
+			screen->DrawText( ListFont( ), Ink( bUnjoinable ? zx::SkinInk::Unjoinable
 					: (( paint.label == zx::RowLabel::Live ) ? zx::SkinInk::Live : zx::SkinInk::Server )),
 				SB_COL_NAME + nameShift, ty, name, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
@@ -4027,14 +4055,14 @@ public:
 			const EColorRange playersColor = Ink( bUnjoinable ? zx::SkinInk::Unjoinable
 				: ((( slots > 0 ) && ( humans >= slots )) ? zx::SkinInk::Full : zx::SkinInk::Server ));
 			DrawRowIcon( zx::SkinIcon::Players, SB_COL_PLAYERS - SB_ICON_SIZE - 1, y );
-			screen->DrawText( UiFont( ), playersColor, SB_COL_PLAYERS, ty, players, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
+			screen->DrawText( ListFont( ), playersColor, SB_COL_PLAYERS, ty, players, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 			const int ping = static_cast<int>( BROWSER_GetPing( lServer ));
 			FString pingText;
 			pingText.Format( "%d", ping );
-			DrawRightAligned( UiFont( ), bUnjoinable ? Ink( zx::SkinInk::Unjoinable ) : serverbrowser_PingColor( ping ),
+			DrawRightAligned( ListFont( ), bUnjoinable ? Ink( zx::SkinInk::Unjoinable ) : serverbrowser_PingColor( ping ),
 				SB_COL_PING, ty, pingText );
-			DrawRowIcon( serverbrowser_PingIcon( ping ), SB_COL_PING - UiFont( )->StringWidth( pingText ) - SB_ICON_SIZE - 2, y );
+			DrawRowIcon( serverbrowser_PingIcon( ping ), SB_COL_PING - ListFont( )->StringWidth( pingText ) - SB_ICON_SIZE - 2, y );
 		}
 
 		// [rc4l] There used to be a "querying N more" line under the list here. It went because it was
@@ -4200,9 +4228,17 @@ public:
 		DrawSkinPart( zx::SkinPart::PanelDetail, vLeft, vTop, vRight - vLeft, vBottom - vTop, 8 );
 	}
 
+	// [Doruk-Aksoy] Whether the pointer is level with a column of the details, its padding included.
+	bool PointerInColumn( const zx::LayoutSpan &column )
+	{
+		return ( g_MouseX >= serverbrowser_ToScreenX( SB_X( column.left - SB_DETAIL_PAD )))
+			&& ( g_MouseX < serverbrowser_ToScreenX( SB_X( column.right + SB_DETAIL_PAD )));
+	}
+
 	void DrawDetailPanel( )
 	{
-		DrawDetailBackdrop( SB_DETAIL_LEFT, SB_DETAIL_TOP, SB_DETAIL_RIGHT, SB_DETAIL_BOTTOM );
+		if ( !zx::SkinPartHidden( zx::SkinPart::PanelDetail ))
+			DrawDetailBackdrop( SB_DETAIL_LEFT, SB_DETAIL_BOX_TOP, SB_DETAIL_RIGHT, SB_DETAIL_BOTTOM );
 	}
 
 	//*************************************************************************
@@ -16829,12 +16865,14 @@ public:
 		{
 			DrawDetailPanel( );
 
+			// [Doruk-Aksoy] Across the whole panel, which has nothing else to show.
 			const int x = SB_DETAIL_LEFT + SB_DETAIL_PAD;
-			int y = SB_DETAIL_TOP + SB_DETAIL_PAD;
-			y = DrawWrapped( "That server is no longer listed.", x, y, Ink( zx::SkinInk::Bright ) );
+			const int w = SB_DETAIL_RIGHT - SB_DETAIL_PAD - x;
+			int y = SB_DETAIL_BOX_TOP + SB_DETAIL_PAD;
+			y = DrawWrapped( "That server is no longer listed.", x, y, Ink( zx::SkinInk::Bright ), w );
 			y += 3;
 			DrawWrapped( "The download is still running. Stop it, or let it finish and use the file.",
-				x, y, Ink( zx::SkinInk::Dim ) );
+				x, y, Ink( zx::SkinInk::Dim ), w );
 
 			DrawActionButton( );
 			return;
@@ -16845,8 +16883,9 @@ public:
 		const int lServer = g_SortedServers[g_Selected];
 		serverbrowser_RefreshWadCache( lServer );
 
-		const int x = SB_DETAIL_LEFT + SB_DETAIL_PAD;
-		int y = SB_DETAIL_TOP + SB_DETAIL_PAD;
+		const int x = SB_INFO_LEFT;
+		const int top = SB_DETAIL_BOX_TOP + SB_DETAIL_PAD;
+		int y = top;
 
 		// Title: the server's own name, wrapped rather than clipped -- it is the heading, and half a
 		// name with an ellipsis tells you less than two short lines do. Plain, like every other name
@@ -16871,6 +16910,14 @@ public:
 		const char *pszVer = BROWSER_GetVersion( lServer );
 		if (( pszVer != NULL ) && ( pszVer[0] != 0 ))
 			y = DrawWrapped( serverbrowser_ShortVersion( pszVer ), x, y, Ink( zx::SkinInk::Dim ) );
+
+		if ( ListLayout( ).columns )
+		{
+			DrawWadList( SB_X( ListLayout( ).files.left ), top );
+			DrawPlayerList( SB_X( ListLayout( ).players.left ), top, lServer );
+			DrawActionButton( );
+			return;
+		}
 
 		y += 5;
 		DrawSeparator( y );
@@ -16954,7 +17001,7 @@ public:
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 			DTA_ClipLeft, serverbrowser_ToScreenX( SB_DETAIL_LEFT + 4 ),
 			DTA_ClipRight, serverbrowser_ToScreenX( SB_DETAIL_RIGHT - 4 ),
-			DTA_ClipTop, serverbrowser_ToScreenY( SB_DETAIL_TOP + 4 ),
+			DTA_ClipTop, serverbrowser_ToScreenY( SB_DETAIL_BOX_TOP + 4 ),
 			DTA_ClipBottom, serverbrowser_ToScreenY( SB_DETAIL_BOTTOM - 4 ),
 			TAG_DONE );
 	}
@@ -16962,7 +17009,7 @@ public:
 	//*************************************************************************
 	//
 	// Word-wrapped text inside the detail panel. Returns the y the next line should start at.
-	int DrawWrapped( const char *pszText, int x, int y, EColorRange color )
+	int DrawWrapped( const char *pszText, int x, int y, EColorRange color, int width = SB_INFO_W )
 	{
 		if (( pszText == NULL ) || ( pszText[0] == 0 ))
 			return y;
@@ -16984,15 +17031,15 @@ public:
 			// instead. Without this the loop emits it whole and leans on the clip, which slices it
 			// mid-glyph and looks like a rendering fault rather than a truncation.
 			FString word = text.Mid( start, space - start );
-			if ( UiFont( )->StringWidth( word ) > SB_DETAIL_TEXT_W )
-				word = serverbrowser_FitName( word, SB_DETAIL_TEXT_W );
+			if ( UiFont( )->StringWidth( word ) > width )
+				word = serverbrowser_FitName( word, width );
 
 			FString candidate = line;
 			if ( candidate.IsNotEmpty( ))
 				candidate << " ";
 			candidate << word;
 
-			if ( line.IsNotEmpty( ) && ( UiFont( )->StringWidth( candidate ) > SB_DETAIL_TEXT_W ))
+			if ( line.IsNotEmpty( ) && ( UiFont( )->StringWidth( candidate ) > width ))
 			{
 				DrawInPanel( color, x, y, line );
 				y += SB_DETAIL_LINE;
@@ -17027,8 +17074,8 @@ public:
 	int DrawWadList( int x, int y )
 	{
 		const int total = static_cast<int>( g_DetailWads.Size( ));
-		const int bottom = ( y + SB_WADLIST_MAX_H < SB_DETAIL_TEXT_BOTTOM )
-			? ( y + SB_WADLIST_MAX_H ) : SB_DETAIL_TEXT_BOTTOM;
+		const int bottom = ( y + SB_WADLIST_MAX_H < SB_LISTS_BOTTOM )
+			? ( y + SB_WADLIST_MAX_H ) : SB_LISTS_BOTTOM;
 
 		int rows = ( bottom - y ) / SB_DETAIL_LINE;
 		if ( rows < 1 )
@@ -17045,7 +17092,7 @@ public:
 		g_WadListRows = rows;
 
 		const bool bScrolls = ( total > rows );
-		const int textW = SB_DETAIL_TEXT_W - ( bScrolls ? ( SB_WADBAR_W + 3 ) : 0 );
+		const int textW = SB_WADBAR_X + SB_WADBAR_W - x - ( bScrolls ? ( SB_WADBAR_W + 3 ) : 0 );
 
 		for ( int i = 0; ( i < rows ) && (( g_WadScroll + i ) < total ); i++ )
 		{
@@ -17139,8 +17186,8 @@ public:
 			return y + SB_DETAIL_LINE;
 		}
 
-		const int bottom = ( y + SB_PLAYERLIST_MAX_H < SB_DETAIL_TEXT_BOTTOM )
-			? ( y + SB_PLAYERLIST_MAX_H ) : SB_DETAIL_TEXT_BOTTOM;
+		const int bottom = ( y + SB_PLAYERLIST_MAX_H < SB_LISTS_BOTTOM )
+			? ( y + SB_PLAYERLIST_MAX_H ) : SB_LISTS_BOTTOM;
 
 		int rows = ( bottom - y ) / SB_DETAIL_LINE;
 		if ( rows < 1 )
@@ -17153,7 +17200,7 @@ public:
 		g_PlayerListRows = rows;
 
 		const bool bScrolls = ( total > rows );
-		const int textW = SB_DETAIL_TEXT_W - ( bScrolls ? ( SB_PLRBAR_W + 3 ) : 0 );
+		const int textW = SB_PLRBAR_X + SB_PLRBAR_W - x - ( bScrolls ? ( SB_PLRBAR_W + 3 ) : 0 );
 
 		for ( int i = 0; ( i < rows ) && (( g_PlayerScroll + i ) < total ); i++ )
 		{
@@ -17469,11 +17516,8 @@ public:
 		{
 			// [rc4l] With a filter on, the count is of what SURVIVED it -- saying "6 servers" over a
 			// list showing two would be counting something the player cannot see.
-			if ( !g_Search.text.empty( ))
-				text.Format( "%d of %d servers", static_cast<int>( g_SortedServers.Size( )),
-					serverbrowser_CountActive( ));
-			else
-				text.Format( "%d servers", static_cast<int>( g_SortedServers.Size( )));
+			text = zx::ComputeServerCountText( static_cast<int>( g_SortedServers.Size( )),
+				serverbrowser_CountActive( ), !g_Search.text.empty( )).c_str( );
 		}
 		else if ( phase == zx::BrowserPhase::Empty )
 		{
@@ -18342,8 +18386,7 @@ public:
 				if (( g_WadListRows > 0 ) && ( wadTotal > g_WadListRows ) &&
 					( g_MouseY >= serverbrowser_ToScreenY( g_WadListTop )) &&
 					( g_MouseY < serverbrowser_ToScreenY( g_WadListBottom )) &&
-					( g_MouseX >= serverbrowser_ToScreenX( SB_DETAIL_LEFT )) &&
-					( g_MouseX < serverbrowser_ToScreenX( SB_DETAIL_RIGHT )))
+					PointerInColumn( ListLayout( ).files ))
 				{
 					g_WadScroll = zx::ComputeRestoredScroll( g_WadScroll + step, wadTotal, g_WadListRows );
 					return true;
@@ -18361,8 +18404,7 @@ public:
 					if (( plrTotal > g_PlayerListRows ) &&
 						( g_MouseY >= serverbrowser_ToScreenY( g_PlayerListTop )) &&
 						( g_MouseY < serverbrowser_ToScreenY( g_PlayerListBottom )) &&
-						( g_MouseX >= serverbrowser_ToScreenX( SB_DETAIL_LEFT )) &&
-						( g_MouseX < serverbrowser_ToScreenX( SB_DETAIL_RIGHT )))
+						PointerInColumn( ListLayout( ).players ))
 					{
 						g_PlayerScroll = zx::ComputeRestoredScroll( g_PlayerScroll + step, plrTotal,
 							g_PlayerListRows );

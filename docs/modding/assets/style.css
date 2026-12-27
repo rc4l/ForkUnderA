@@ -179,6 +179,8 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .doc .pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 0 0 20px; }
 .doc figure { margin: 0; }
 .doc figure img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; }
+.doc .sprites { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 20px; margin: 0 0 20px; }
+.doc .sprites img { width: auto; border: 0; border-radius: 0; image-rendering: pixelated; }
 .doc figcaption { margin-top: 6px; font-size: .9em; color: var(--muted); }
 
 /* Code */
