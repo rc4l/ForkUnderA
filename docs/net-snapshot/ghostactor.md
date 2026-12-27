@@ -241,10 +241,14 @@ rather than the previous frame's:
    server's missile would stop at (`ghost_ThingStop`), each tic's stretch of the path met with
    where the records have the actor on that tic, and where its box first touches the floor or ceiling its box finds
    at a tic's end, as `P_FindFloorCeiling` finds them, step-ups and 3D floors included
-   (`ghost_PlaneStop`, once a record), as #628 ends the server's. A record that only carries on
+   (`ghost_PlaneStop`, once a record), as #628 ends the server's. Lines and planes are looked for
+   over the first 18 tics of the carry (`SNAP_SWEEP_FIRST_TICS`), as the next record is due by
+   then, and over the rest once, for a mirror about to pass their end with none
+   (`ghost_SweepRest`); the lines no further than the nearest that blocks.
+   A record that only carries on
    along the path, its velocity, straight arc, flags, wire missile bits and size unchanged and its
    origin whole tics along within `fua_csnap_wallreuse` units on each axis, reuses the stops moved
-   back by the path gone, up to 4 tics, after a full sweep that looked a tic past that lead and
+   back by the path gone, up to 4 tics, after a sweep that looked a tic past that lead and
    found its path widened by the tolerance near no line but the solid one it stops at, so a graze,
    a clipped corner or a step edge always sweeps in full and in open flight the error stays within
    the wire's own rounding; a class that burrows always sweeps. One that can't stop at an actor
@@ -875,7 +879,7 @@ part's time 16 times over:
 - `ghost/seg_place`: the sum of its six parts, each a counter of its own: `ghost/seg_place_tier`
   (the tier and the far skip), `ghost/seg_place_wall` (the wall clamp, itself the sum of
   `ghost/seg_place_wall_keep`, the flag words, their summary and the record's comparison,
-  `ghost/seg_place_wall_sweep`, a full sweep or a reuse, `ghost/seg_place_wall_things`, the
+  `ghost/seg_place_wall_sweep`, a sweep, its rest or a reuse, `ghost/seg_place_wall_things`, the
   actors' walk, and `ghost/seg_place_wall_clamp`, the stop's arithmetic,
   all an unextrapolated mirror pays), `ghost/seg_place_smooth` (smoothing),
   `ghost/seg_place_planes` (the plane clamps), `ghost/seg_place_slide` (the slide, the anchored
@@ -893,7 +897,8 @@ over with them: the corrected parts come to about `ghost/mirrors`, and adding it
 Counts sit beside them: `ghost/far_skips` (`ghost/early_far_skips` of them before the sample),
 `ghost/ring_mirrors` (mirrors with an animation ring), `ghost/relinks` (mirrors moved and linked
 again), `ghost/wall_traced` (mirrors the wall clamp traced), `ghost/wall_sweeps` and
-`ghost/wall_reuses` (records whose stops were swept in full or reused),
+`ghost/wall_reuses` (records whose stops were swept or reused), `ghost/wall_rests` (the sweeps that
+went on for a late record),
 `ghost/wall_things_seen` and `ghost/wall_things_met` (the actors a projectile's scans found in
 their boxes, and those of them its path meets, which alone have their flags read),
 `ghost/touched_ids` (the distinct ids touched since the last run, `TakePassTouched`),
@@ -1463,6 +1468,8 @@ The wall clamp (`computation/wall_compute.h`):
   box already overlaps at the origin, which counts only there.
 - `ComputeSweptBox`: the box the path's box sweeps over a stretch of it, whose lines and actors are
   walked a block's length at a time, as the server's missile finds them by its box.
+  `ComputeSweepFirstMS`: how much of its cap a record's first sweep looks to; `ComputeSweepShort`:
+  whether a mirror now needs the rest. `ComputeStopSearched`: where a sweep that found a stop ends.
   `ComputeTraceBox`: the box a sweep read planes in, its widened path's out to the trace or to the
   last tic step's end, a unit wider, which a later plane move is matched against.
   `ComputeNearerStop`: the nearer of two stops, the lines', the actors' or the planes'.
@@ -1479,7 +1486,7 @@ The wall clamp (`computation/wall_compute.h`):
   settles, the steps on told tics short of its stop. `ComputeThingNear`: whether an actor, from where
   it is drawn, may meet those steps on any of their tics.
 - `ComputePathAlong`: how far along a path a place lies.
-- `ComputeSweepCapMS`: the cap a full sweep looks to, the reuse's lead past the pose's.
+- `ComputeSweepCapMS`: the cap a sweep looks to, the reuse's lead past the pose's.
   `ComputeCorridorTouches`: whether a path's box, widened, touches a line along it.
   `ComputeCorridorClean`: whether that left nothing near but the solid stop, so the stops may be
   reused. `ComputeWallContinues`: the whole tics a record's origin lies along the swept path within

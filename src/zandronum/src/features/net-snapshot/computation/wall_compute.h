@@ -234,6 +234,24 @@ bool ComputeThingNear(const SnapWallPath& p, double tx, double ty, double hitRad
 // reused.
 unsigned int ComputeSweepCapMS(unsigned int capMS, int aheadTics);
 
+// [Kaori-Chani] The tics of a record's path its first sweep looks to: the server's wait for the
+// next record and a little more, so only a mirror whose next one is late needs the rest.
+#define SNAP_SWEEP_FIRST_TICS	18
+
+// [Kaori-Chani] The cap a record's first sweep looks to: those tics of the pose's, or all of it for
+// a mirror already within a tic of their end.
+unsigned int ComputeSweepFirstMS(unsigned int capMS, double along, double speed);
+
+// [Kaori-Chani] Whether a mirror passes the end of what was swept of its cap in the `tics` to its
+// next visit, with no stop before that end, so the rest is swept now.
+bool ComputeSweepShort(unsigned int sweptMS, unsigned int capMS, float stop, double along,
+	double speed, int tics);
+
+// [Kaori-Chani] How far along the path a sweep goes on once a line stops it at `best`: to where its
+// box leaves that line, as one that joins its end may lie in the corridor there.
+double ComputeStopSearched(const SnapWallPath& p, double best, double x1, double y1, double x2,
+	double y2);
+
 // [Kaori-Chani] Whether a path's box, swept to its reach, touches the segment: a line within its
 // half-width of the path, one wholly behind the origin not counted.
 bool ComputeCorridorTouches(const SnapWallPath& p, double x1, double y1, double x2, double y2);

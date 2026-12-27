@@ -336,6 +336,36 @@ unsigned int zx::netsnapshot::ComputeSweepCapMS(unsigned int capMS, int aheadTic
 	return capMS + ((unsigned int)aheadTics * 1000 + TICRATE - 1) / TICRATE;
 }
 
+// [Kaori-Chani] Whether so many tics more take a mirror past the first `sweptMS` of its path.
+static bool wall_NearsEnd(unsigned int sweptMS, double along, double speed, int tics)
+{
+	return along + (speed * (double)tics) > speed * (double)sweptMS * (double)TICRATE / 1000.0;
+}
+
+unsigned int zx::netsnapshot::ComputeSweepFirstMS(unsigned int capMS, double along, double speed)
+{
+	const unsigned int firstMS = SNAP_SWEEP_FIRST_TICS * 1000 / TICRATE;
+	return ((firstMS >= capMS) || wall_NearsEnd(firstMS, along, speed, 1)) ? capMS : firstMS;
+}
+
+bool zx::netsnapshot::ComputeSweepShort(unsigned int sweptMS, unsigned int capMS, float stop,
+	double along, double speed, int tics)
+{
+	if ((sweptMS >= capMS) || (wall_NearsEnd(sweptMS, along, speed, tics) == false))
+		return false;
+	return (stop < 0.0f)
+		|| ((double)stop > speed * (double)sweptMS * (double)TICRATE / 1000.0);
+}
+
+double zx::netsnapshot::ComputeStopSearched(const SnapWallPath& p, double best, double x1,
+	double y1, double x2, double y2)
+{
+	double s0 = 0.0, s1 = 0.0;
+	wall_SweepSpan(p.ox, p.oy, p.dx, p.dy, p.r, x1, y1, x2, y2, s0, s1);
+	const double end = (s1 < p.traceLen) ? s1 : p.traceLen;
+	return (end > best) ? end : best;
+}
+
 bool zx::netsnapshot::ComputeCorridorTouches(const SnapWallPath& p, double x1, double y1,
 	double x2, double y2)
 {

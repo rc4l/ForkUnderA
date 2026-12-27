@@ -966,3 +966,43 @@ TEST(SnapshotWall, AStopClampHoldsAPlacePastItsStopOnThePath)
 	EXPECT_FALSE(ComputeStopClamp(-1.0f, origin, vel, 0.0, none));
 	EXPECT_EQ((fixed_t)(90 * WU), none[1]);
 }
+
+// [Kaori-Chani] A record's first sweep takes 18 tics of a longer cap, or all of it for a mirror
+// already near their end.
+TEST(SnapshotWall, ARecordsFirstSweepLooksOnlyPastTheNextRecord)
+{
+	EXPECT_EQ(514u, ComputeSweepFirstMS(1000, 0.0, 20.0));
+	EXPECT_EQ(514u, ComputeSweepFirstMS(1000, 339.0, 20.0));
+	EXPECT_EQ(1000u, ComputeSweepFirstMS(1000, 341.0, 20.0)) << "within a tic of the end";
+	EXPECT_EQ(100u, ComputeSweepFirstMS(100, 0.0, 20.0)) << "a shorter cap";
+	EXPECT_EQ(514u, ComputeSweepFirstMS(1000, 0.0, 0.0)) << "standing";
+}
+
+// [Kaori-Chani] The rest is swept for a mirror near the end of the first with no stop before it.
+TEST(SnapshotWall, TheRestIsSweptOnlyForAMirrorThatNearsIt)
+{
+	EXPECT_FALSE(ComputeSweepShort(514, 1000, -1.0f, 339.0, 20.0, 1));
+	EXPECT_TRUE(ComputeSweepShort(514, 1000, -1.0f, 341.0, 20.0, 1));
+	EXPECT_TRUE(ComputeSweepShort(514, 1000, -1.0f, 339.0, 20.0, 2)) << "next seen in two tics";
+	EXPECT_FALSE(ComputeSweepShort(514, 1000, 350.0f, 341.0, 20.0, 1)) << "it stops before";
+	EXPECT_TRUE(ComputeSweepShort(514, 1000, 380.0f, 341.0, 20.0, 1)) << "an actor's, past the end";
+	EXPECT_FALSE(ComputeSweepShort(1000, 1000, -1.0f, 690.0, 20.0, 1)) << "nothing left";
+	EXPECT_FALSE(ComputeSweepShort(514, 1000, -1.0f, 0.0, 0.0, 1)) << "standing";
+}
+
+// [Kaori-Chani] Past a wall that stops it a sweep goes on only while its box is on that wall.
+TEST(SnapshotWall, ASweepEndsWhereItsBoxLeavesTheStopsLine)
+{
+	SnapWallPath p;
+	p.ox = p.oy = 0.0;
+	p.dx = 1.0;
+	p.dy = 0.0;
+	p.speed = 20.0;
+	p.r = 10.0;
+	p.reach = 700.0;
+	p.traceLen = 714.0;
+	EXPECT_NEAR(110.0, ComputeStopSearched(p, 90.0, 100.0, 50.0, 100.0, -50.0), 1e-6);
+	EXPECT_NEAR(210.0, ComputeStopSearched(p, 90.0, 100.0, -10.0, 200.0, 0.0), 1e-6) << "slanting";
+	EXPECT_NEAR(714.0, ComputeStopSearched(p, 90.0, 100.0, -9.0, 5000.0, 9.0), 1e-6) << "along it";
+	EXPECT_NEAR(90.0, ComputeStopSearched(p, 90.0, 0.0, 50.0, 10.0, 50.0), 1e-6) << "never on it";
+}
