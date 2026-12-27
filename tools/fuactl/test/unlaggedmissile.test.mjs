@@ -11,7 +11,7 @@ import { SPEEDS, FAST, MISSILE_RADIUS, NEAR, LONG, ROWS, PASSES, ROW_GAP, SHOOTE
   deathFaults, splitFaults, soundsIn, verdict,
   cutOf, PACKET, SPIN_SCRIPT, SPINNERS, lostFaults,
   pastFaults, twiceFaults, listsItem, PAST_SLACK, THREAD_PUFFS, END_PUFFS, STEP_SCRIPT, FLIGHTS,
-  EARSHOT, SLIDE_PUFFS, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
+  EARSHOT, SLIDE_PUFFS, puffsOf, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
   SETTLE, AFTER }
   from "../scenarios/unlaggedmissile.mjs";
 
@@ -285,6 +285,8 @@ test("a sliding missile's puffs may stand 5.4 tics of flight apart, not eight", 
   assert.equal(rowFaults(s, row, wide, heard).length, 1, "on the main loop");
   assert.deepEqual(rowFaults(s, row, wide, heard, 0, THREAD_PUFFS), []);
   assert.equal(rowFaults(s, row, puffs(3, 11), heard, 0, THREAD_PUFFS).length, 1);
+  assert.deepEqual([{}, { threaded: true }, { lossy: true }].map(puffsOf),
+    [SLIDE_PUFFS, THREAD_PUFFS, THREAD_PUFFS]);
   assert.deepEqual(rowFaults(s, row, puffs(3, 14 - END_PUFFS), heard), [], "a Death's tic's");
   assert.match(rowFaults(s, row, puffs(3, 7.5), heard)[0], /it ends 260 units short of the hit/);
 });

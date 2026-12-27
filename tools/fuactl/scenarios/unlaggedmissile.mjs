@@ -95,8 +95,10 @@ export const TRAIL_SLACK = 6;
 // tics its advances count as, up to half a tic long each, a puff a step behind (5.39 worked out).
 export const SLIDE_PUFFS = 5.4;
 // [Kaori-Chani] And on the game thread, where a tic may be run after the clock's own tic has ended
-// and the next before, so that one advance is of two tics or none (6.43 worked out).
+// and the next before, so that one advance is of two tics or none (6.43 worked out). Under loss
+// too, where tics ending a twentieth to a tenth of one early or late leave up to 6.05 (simulated).
 export const THREAD_PUFFS = 6.45;
+export const puffsOf = ({ threaded, lossy }) => (threaded || lossy) ? THREAD_PUFFS : SLIDE_PUFFS;
 // [Kaori-Chani] And from the last puff to the hit: a step behind, its own and three more, then less
 // than one on the tic the Death comes, which leaves no smoke.
 export const END_PUFFS = 6;
@@ -559,7 +561,7 @@ async function judgeRows(set, shooter, target, config) {
     const open = mine.filter((r) => r.kind !== CROSS)
       .flatMap((r) => rowFaults(shotOf(r.row), r, actors,
       heard[Math.floor(r.row / ROWS.length)][set.clients.indexOf(m)],
-      (m === target) ? r.speed * r.tics : 0, config.threaded ? THREAD_PUFFS : SLIDE_PUFFS));
+      (m === target) ? r.speed * r.tics : 0, puffsOf(config)));
     const shots = mine.map((r) => shotOf(r.row));
     const seenBy = level3 ? (await read(m.c, "drawn")).drawn : [];
     const drawn = level3 ? drawnFaults(shots, seenBy) : { faults: [], figures: "" };
