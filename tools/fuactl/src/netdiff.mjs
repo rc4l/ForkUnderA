@@ -111,6 +111,23 @@ export async function recordServerHistory(sc, { seconds = 2, sleep = cap.sleep, 
   return history;
 }
 
+// [Doruk-Aksoy] A client's moving actors against the server's at one tic, the one the client last heard of or the one before where it has yet to apply that, whichever fits all of them better, the client read while the server is recorded; null where either was not recorded or the client heard of another while it was read.
+export async function movingDiff(sc, cc, { tolerance = DEFAULT_TOLERANCE, seconds = 0.5, deps = {} } = {}) {
+  const { record = recordServerHistory, sleep = cap.sleep } = deps;
+  const readClient = async () => {
+    await sleep(seconds * 500);
+    const before = await cc.rpc("net.state", {}), actors = (await cc.rpc("world.actors", { limit: 100000 }))?.actors || [], after = await cc.rpc("net.state", {});
+    return { net: before, actors, still: before.serverTic === after.serverTic };
+  };
+  const [history, client] = await Promise.all([record(sc, { seconds }), readClient()]);
+  const at = [0, 1].map((back) => history.find((s) => s.tic === client.net.serverTic - back));
+  if (at.includes(undefined) || !client.still) return null;
+  const own = client.actors.filter((a) => a.player === client.net.consoleplayer).map((a) => a.netid);
+  const [heard, before] = at.map((s) => diffActors(s.actors, client.actors, { tolerance, skip: new Set(own) }));
+  const worst = (diffs) => Math.max(0, ...diffs.map((d) => d.apart ?? Infinity));
+  return worst(before) < worst(heard) ? before : heard;
+}
+
 // [rc4l] A netdiff verdict as lines: agreed, or each difference.
 export function diffLines(label, diffs, compared) {
   if (!diffs.length) return [`AGREE ${label}: ${compared.actors} actors, ${compared.sectors} sectors, ${compared.sides} sides${compared.lines ? `, ${compared.lines} lines` : ""}`];

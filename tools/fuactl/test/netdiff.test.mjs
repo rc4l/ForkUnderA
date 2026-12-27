@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, clientAgreement, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
+import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, movingDiff, clientAgreement, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
 
 const actor = (netid, extra = {}) => ({ netid, c: "DoomImp", x: 0, y: 0, z: 0, angle: 90, health: 60, player: -1, ...extra });
 const sector = (i, extra = {}) => ({ i, floor: 0, ceiling: 128, light: 160, color: 16777215, fade: 0, desat: 0, floorTex: "F", ceilingTex: "C", ...extra });
@@ -113,6 +113,22 @@ test("the server's history keeps one sample a tic", async () => {
   const sc = { rpc: async () => ({ tic: Math.floor(tic++ / 2), actors: [] }) };
   const h = await recordServerHistory(sc, { seconds: 0.01, sleep: async () => {}, now: () => (t += 1) });
   assert.deepEqual(h.map((s) => s.tic), [5, 6, 7, 8, 9]);
+});
+
+test("movingDiff judges a client only at a tic the server was recorded at and it did not leave while read", async () => {
+  const at = (x, y) => [actor(1, { x }), actor(2, { y }), actor(5, { player: 1 })];
+  const history = [{ tic: 99, actors: at(0, 0) }, { tic: 100, actors: at(8, 8) }, { tic: 102, actors: at(24, 24) }];
+  const run = (tics, x, y) => {
+    const cc = { rpc: async (method) => (method === "net.state" ? { serverTic: tics.shift(), consoleplayer: 1 } : { actors: [actor(1, { x }), actor(2, { y }), actor(5, { player: 1, x: 90 })] }) };
+    return movingDiff({}, cc, { deps: { record: async () => history, sleep: async () => {} } });
+  };
+  assert.deepEqual(await run([100, 100], 8, 8), []);
+  assert.deepEqual(await run([100, 100], 0, 0), []);
+  // [Doruk-Aksoy] One actor a tic behind the other is no agreement, whichever tic it is held against.
+  assert.deepEqual((await run([100, 100], 8, 0)).map((d) => d.apart), [8]);
+  assert.deepEqual((await run([100, 100], 24, 8)).map((d) => d.apart), [16]);
+  assert.equal(await run([102, 102], 24, 24), null);
+  assert.equal(await run([100, 101], 8, 8), null);
 });
 
 test("netdiff sets the client's actors against the server at its heard tic and leaves its own pawn out", async () => {

@@ -13,6 +13,7 @@
 // HEADER FILES ------------------------------------------------------------
 
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
+#include "features/smart-chase/smartchase.h"	// [Doruk-Aksoy]
 #include "doomdef.h"
 #include "p_local.h"
 #include "features/fixed64/computation/fixed64_scale_compute.h"
@@ -1484,6 +1485,7 @@ bool FPolyObj::MovePolyobj (int x, int y, bool force)
 	ClearSubsectorLinks();
 	MarkSidesMoved();
 	RecalcActorFloorCeil(Bounds | oldbounds);
+	zx::smartchase::PolyMoved(Bounds | oldbounds);	// [Doruk-Aksoy] features/smart-chase
 
 	// [BC/BB] Polyobject has moved.
 	bMoved = true;
@@ -1590,6 +1592,7 @@ bool FPolyObj::RotatePolyobj (angle_t angle, bool fromsave)
 	ClearSubsectorLinks();
 	MarkSidesMoved();
 	RecalcActorFloorCeil(Bounds | oldbounds);
+	zx::smartchase::PolyMoved(Bounds | oldbounds);	// [Doruk-Aksoy] features/smart-chase
 
 	// [BC] Polyobject has rotated.
 	bRotated = true;

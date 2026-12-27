@@ -43,6 +43,7 @@
 #include "cl_main.h"
 #include "astar.h"
 #include "botpath.h"
+#include "features/smart-chase/smartchase.h"
 #include "features/telemetry/telemetry.h"
 #include "features/gameloop/computation/tickerpause_compute.h"   // [rc4l] ComputeMenuPausesTicker
 #include "features/net-session/computation/movebuffer_compute.h"
@@ -438,6 +439,7 @@ void P_Ticker (void)
 		// [Kaori-Chani] features/net-snapshot: scripts that waited for their activator's mirror
 		// start here, before the thinkers run and ahead of the tic's end scan.
 		zx::netsnapshot::RunEarlyCalls( );
+		zx::smartchase::Tick ();	// [Doruk-Aksoy] features/smart-chase
 		{
 			ZX_ZONE ("sim/thinkers"); // [rc4l] actors, scripts and lights in features/telemetry, which perf.ticprof reads too
 			// [Kaori-Chani] features/net-snapshot: the thinkers' share of a tic, for the client's

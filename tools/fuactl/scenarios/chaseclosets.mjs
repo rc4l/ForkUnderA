@@ -28,11 +28,12 @@ export const CLOSETS = [
 
 export const cvarOf = (closet) => `zx_closet_${closet.name}`;
 
-// [Doruk-Aksoy] Each row's monsters across the closet, the back row against its far wall, as packed as their radii allow.
+// [Doruk-Aksoy] Each row's monsters across the closet, the back row against its far wall, as packed as their radii allow; or those listed in `at`, by type and place from the middle of its doorway.
 function placeCloset(m, closet, yc) {
-  const x1 = CLOSET_X0 + closet.size, y0 = yc - closet.size / 2, y1 = yc + closet.size / 2;
+  const x1 = CLOSET_X0 + (closet.depth ?? closet.size), y0 = yc - closet.size / 2, y1 = yc + closet.size / 2;
+  for (const [type, x, y] of closet.at ?? []) m.thing({ x: CLOSET_X0 + x, y: yc + y, angle: 0, type, id: closet.tid });
   let x = x1 - 2;
-  for (const row of closet.rows) {
+  for (const row of closet.rows ?? []) {
     const types = Array.isArray(row) ? row : [row];
     const r = Math.max(...types.map((t) => RADIUS[t]));
     x -= r;
@@ -43,18 +44,18 @@ function placeCloset(m, closet, yc) {
   return { x1, y0, y1 };
 }
 
-// [Doruk-Aksoy] The room, a corridor, door and closet per entry of CLOSETS, and the player facing east.
-export function buildClosetsMap() {
+// [Doruk-Aksoy] The room, a corridor, door and closet per closet, and the player facing east.
+export function buildClosetsMap(closets = CLOSETS) {
   const m = new UdmfMap();
   const lit = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
   const tex = { texturemiddle: "STARTAN2" };
-  const H = SPACING * CLOSETS.length;
+  const H = SPACING * closets.length;
   const P = m.sector(lit);
   m.wall(0, 0, 0, H, P, tex); m.wall(0, H, ROOM_X1, H, P, tex); m.wall(ROOM_X1, 0, 0, 0, P, tex);
   // [Doruk-Aksoy] The room's east wall, opened onto each corridor, walked north to south.
   let y = H;
-  CLOSETS.slice().reverse().forEach((closet, ri) => {
-    const yc = SPACING / 2 + (CLOSETS.length - 1 - ri) * SPACING;
+  closets.slice().reverse().forEach((closet, ri) => {
+    const yc = SPACING / 2 + (closets.length - 1 - ri) * SPACING;
     const C = m.sector(lit), D = m.sector({ ...lit, heightceiling: 0, id: TAG.door }), K = m.sector({ ...lit, id: TAG.closet });
     m.wall(ROOM_X1, y, ROOM_X1, yc + HALF_W, P, tex);
     m.opening(ROOM_X1, yc + HALF_W, ROOM_X1, yc - HALF_W, P, C);
@@ -76,25 +77,26 @@ export function buildClosetsMap() {
 // [Doruk-Aksoy] The words of `ThingCountSector(T_NONE, tid, tag)`, left on the stack.
 export const countIn = (tid, tag) => [PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, tag, PCD.THINGCOUNTSECTOR];
 
-// [Doruk-Aksoy] Puked by the player: every door opens, WAKE_TICS later the player's noise wakes every closet (the monsters face away, so sound alone), and COUNT_AFTER_TICS after that each closet's cvar is set to its monsters still in its closet or door.
-export function closetsBehavior() {
-  const count = CLOSETS.flatMap((closet, i) => [PCD.PUSHNUMBER, i, ...countIn(closet.tid, TAG.closet), ...countIn(closet.tid, TAG.door), PCD.ADD,
+// [Doruk-Aksoy] Puked by the player: every door opens, WAKE_TICS later the player's noise wakes every closet (the monsters face away, so sound alone), and `after` tics after that each closet's cvar is set to its monsters still in its closet or door.
+export function closetsBehavior(closets = CLOSETS, after = COUNT_AFTER_TICS) {
+  const count = closets.flatMap((closet, i) => [PCD.PUSHNUMBER, i, ...countIn(closet.tid, TAG.closet), ...countIn(closet.tid, TAG.door), PCD.ADD,
     PCD.CALLFUNC, 2, ACSF.SetCVar, PCD.DROP]);
   return acsScripts([
     { code: [...callSpecial(SPECIAL.Door_Open, [TAG.door, 64, 0]), PCD.DELAYDIRECT, WAKE_TICS, ...callSpecial(SPECIAL.NoiseAlert, [0, 0]),
-      PCD.DELAYDIRECT, COUNT_AFTER_TICS, ...count, PCD.TERMINATE], open: false, number: RUN_SCRIPT },
-  ], CLOSETS.map(cvarOf));
+      PCD.DELAYDIRECT, after, ...count, PCD.TERMINATE], open: false, number: RUN_SCRIPT },
+  ], closets.map(cvarOf));
 }
 
 // [Doruk-Aksoy] The map, its scripts and one CVARINFO counter per closet.
-export function buildClosetsWad() {
-  const cvarinfo = CLOSETS.map((closet) => `server int ${cvarOf(closet)} = -1;\n`).join("");
-  return wad([...mapLumps("MAP01", buildClosetsMap(), { behavior: closetsBehavior() }), { name: "CVARINFO", data: Buffer.from(cvarinfo, "latin1") }]);
+export function buildClosetsWad(closets = CLOSETS, after = COUNT_AFTER_TICS) {
+  const cvarinfo = closets.map((closet) => `server int ${cvarOf(closet)} = -1;\n`).join("");
+  return wad([...mapLumps("MAP01", buildClosetsMap(closets), { behavior: closetsBehavior(closets, after) }), { name: "CVARINFO", data: Buffer.from(cvarinfo, "latin1") }]);
 }
 
 // [Doruk-Aksoy] One counter per closet, read once the count has run; -1 means the count never ran.
-export const COUNTERS = CLOSETS.map((closet) => ({ command: cvarOf(closet), label: `${closet.name} still in their closet after 30 s`,
+export const countersFor = (closets, seconds) => closets.map((closet) => ({ command: cvarOf(closet), label: `${closet.name} still in their closet after ${seconds} s`,
   pattern: `"${cvarOf(closet)}" is "(-?\\d+)"`, ceiling: closet.left, floor: 0 }));
+export const COUNTERS = countersFor(CLOSETS, 30);
 
 export const HOLD_TICS = WAKE_TICS + COUNT_AFTER_TICS + 35;
 export const VANTAGES = [{ name: "room", at: { x: 256, y: (SPACING * CLOSETS.length) / 2, z: 0, angle: 0, pitch: 0 } }];

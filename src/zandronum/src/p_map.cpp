@@ -28,6 +28,7 @@
 //-----------------------------------------------------------------------------
 
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
+#include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include "features/effects/effects.h"	// [Doruk-Aksoy] SectorMoved
 #include <stdlib.h>
@@ -611,6 +612,7 @@ bool P_TeleportMove(AActor *thing, fixed_t x, fixed_t y, fixed_t z, bool telefra
 
 	// the move is ok, so link the thing into its new position
 	thing->SetOrigin(x, y, z);
+	thing->FuaRoute = 0;	// [Doruk-Aksoy] features/smart-chase: it looks at the map afresh from here
 	thing->floorz = tmf.floorz;
 	thing->ceilingz = tmf.ceilingz;
 	thing->floorsector = tmf.floorsector;
@@ -7475,6 +7477,7 @@ void PIT_CeilingRaise(AActor *thing, FChangePosition *cpos)
 bool P_ChangeSector(sector_t *sector, int crunch, int amt, int floorOrCeil, bool isreset)
 {
 	zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim: a moving floor or ceiling can open a remembered wall
+	zx::smartchase::SectorMoved(sector);	// [Doruk-Aksoy] features/smart-chase
 	FChangePosition cpos;
 	void(*iterator)(AActor *, FChangePosition *);
 	void(*iterator2)(AActor *, FChangePosition *) = NULL;

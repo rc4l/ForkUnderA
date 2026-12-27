@@ -66,6 +66,7 @@
 #include "features/look-players/computation/lookorder_compute.h"
 #include "features/telemetry/telemetry.h"
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] LiftOntoStairs
+#include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"
 #include "features/actor-motion/actormotion.h"
 #include "features/mbf21/computation/smartmove_compute.h"
@@ -613,6 +614,13 @@ bool P_Move (AActor *actor)
 	const fixed_t startZ = actor->z;	// [Doruk-Aksoy] features/chase-trim: whether the walker stayed
 	tryx = (origx = actor->x) + (deltax = FixedMul (speed, xspeed[actor->movedir]));
 	tryy = (origy = actor->y) + (deltay = FixedMul (speed, yspeed[actor->movedir]));
+	// [Doruk-Aksoy] features/smart-chase: a step bent or shortened to line up with a narrow gap.
+	const bool bent = zx::smartchase::Bend(actor, speed, deltax, deltay);
+	if (bent)
+	{
+		tryx = origx + deltax;
+		tryy = origy + deltay;
+	}
 
 	// Like P_XYMovement this should do multiple moves if the step size is too large
 
@@ -640,7 +648,7 @@ bool P_Move (AActor *actor)
 		}
 	}
 	// [Doruk-Aksoy] features/chase-trim: a direction this walker knows is still blocked fails without checking again.
-	if (zx::chasetrim::FailKnownBlocked(actor, speed))
+	if (!bent && zx::chasetrim::FailKnownBlocked(actor, speed))
 	{
 		if (nomonsterinterpolation)
 		{
@@ -666,8 +674,8 @@ bool P_Move (AActor *actor)
 	if (try_ok) try_ok = P_TryMove (actor, tryx, tryy, dropoff, NULL, tm);
 
 	// [Doruk-Aksoy] features/chase-trim: a wall is a refusal with no thing, no special line and no jump or float over it.
-	zx::chasetrim::AfterMove(actor, speed, try_ok, tm.hardblocker,
-		!try_ok && tm.hardblocker == NULL && actor->BlockingMobj == NULL && spechit.Size() == 0 &&
+	zx::chasetrim::AfterMove(actor, speed, try_ok, bent ? NULL : tm.hardblocker,
+		!bent && !try_ok && tm.hardblocker == NULL && actor->BlockingMobj == NULL && spechit.Size() == 0 &&
 			!(tm.floatok && (zx::mbf21::CanJump(actor) || (actor->flags & MF_FLOAT))),
 		actor->x == origx && actor->y == origy && actor->z == startZ);
 
@@ -1240,6 +1248,10 @@ void P_NewChaseDir(AActor * actor)
 			}
 	    }
 	}
+
+	// [Doruk-Aksoy] features/smart-chase: a monster whose way to the player bends takes it instead.
+	if (actor->strafecount == 0 && zx::smartchase::Turn(actor, deltax, deltay))
+		return;
 
 	P_DoNewChaseDir(actor, deltax, deltay);
 
@@ -3063,12 +3075,13 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 			// [Doruk-Aksoy] features/chase-trim: a far monster's skipped call or a jammed walker's wait leaves movement out, and a known-failed re-plan is skipped.
 			const zx::chasetrim::FarStep step = zx::chasetrim::ChaseStep(actor);
 			zx::chasetrim::ChaseMove chaseMove(actor, step.scale);
-			if (!step.skip && !zx::chasetrim::JamWaits(actor) &&
-				((--actor->movecount < 0 && rules.randomTurn) || (!P_SmartMove (actor) && rules.turnWhenBlocked)))	// [Doruk-Aksoy] uzdoom@d15f450fe, with CHF_ turns
+			if (!step.skip && !zx::smartchase::Holds(actor) && !zx::chasetrim::JamWaits(actor) &&
+				((--actor->movecount < 0 && rules.randomTurn) || (!zx::smartchase::Step (actor) && rules.turnWhenBlocked)))	// [Doruk-Aksoy] uzdoom@d15f450fe's P_SmartMove, with CHF_ turns, by features/smart-chase's route
 			{
 				if (!zx::chasetrim::SkipJammedReplan(actor))
 					P_NewChaseDir (actor);
 			}
+			zx::smartchase::NoteWalk(actor, oldX, oldY);	// [Doruk-Aksoy] features/smart-chase
 		}
 		
 		// if the move was illegal, reset it 

@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+//
+// [Doruk-Aksoy] Where a walker of one size can step on a level: 32-unit cells linked through the free part of the edges between them, pockets of linked cells for a coarser map, and the areas they join into.
+#ifndef ZX_SMARTCHASE_WALKLINKS_COMPUTE_H
+#define ZX_SMARTCHASE_WALKLINKS_COMPUTE_H
+
+#include <cstdint>
+#include <vector>
+
+namespace zx { namespace smartchase {
+
+// [Doruk-Aksoy] Lengths here are sixteenths of a map unit, so every product stays exact in 64 bits.
+const int kUnit = 16;
+const int kCell = 32 * kUnit;
+
+// [Doruk-Aksoy] The eight directions in dirtype_t's order, east first and turning left; odd ones are diagonal.
+const int kDirX[8] = { 1, 1, 0, -1, -1, -1, 0, 1 };
+const int kDirY[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
+
+// [Doruk-Aksoy] Cells in rows from the south-west, a level with places above one another having its layers one after the other (stories_compute.h).
+struct Grid
+{
+	int32_t x0 = 0, y0 = 0;
+	int w = 0, h = 0, layers = 1;
+	std::vector<uint8_t> active;	// with more layers than one, the cells read on each
+	std::vector<int32_t> twins;		// and the next cell that shows the same place, in a ring
+	std::vector<uint8_t> joined;	// whether any cell of a two by two block has one
+	std::vector<uint8_t> waits;		// while lifts run, the cells on them
+	int PerLayer() const { return w * h; }
+	int Rows() const { return h * layers; }
+	int Cells() const { return w * h * layers; }
+	int LayerOf(int cell) const { return layers == 1 ? 0 : cell / (w * h); }
+	int RowOf(int cell) const { return layers == 1 ? cell / w : cell / w % h; }
+};
+
+struct Wall { int32_t ax, ay, bx, by; };
+
+// [Doruk-Aksoy] Cells i0..i1 by j0..j1, both ends included.
+struct Rect { int i0, j0, i1, j1; };
+
+// [Doruk-Aksoy] Whether P_TestActivateLine lets a monster use a door line: one for monsters alone always, and one players use too only when flagged for monsters or by the old rules for slow doors.
+bool ComputeMonsterUses(bool playerUse, bool monsterUse, bool flagged, bool oldRules);
+
+// [Doruk-Aksoy] What decides whether a line stops a walker, its heights raw 16.16.
+struct LineFacts
+{
+	bool twoSided = false;
+	bool blocks = false;		// its flags stop this walker
+	bool teleports = false;		// a monster crossing it is sent elsewhere
+	bool steep = false;			// a floor beside it slopes more than this walker gets over
+	int64_t floorFront = 0, floorBack = 0, ceilingFront = 0, ceilingBack = 0;
+	bool bar = false;			// a solid middle texture, crossed under or over
+	int64_t barLow = 0, barHigh = 0;
+};
+
+// [Doruk-Aksoy] An edge between two cells: shut, whole, or free in part with where its middle lies.
+const uint8_t kEdgeShut = 254;
+const uint8_t kEdgeWhole = 255;
+
+struct Links
+{
+	std::vector<uint8_t> dirs;			// a bit for each direction a walker can step from the cell
+	std::vector<uint8_t> east, north;	// the cell's east and north edges
+};
+
+// [Doruk-Aksoy] Blocks of two by two cells, each split into up to four pockets of cells linked inside it.
+struct Pockets
+{
+	int w = 0, h = 0;
+	std::vector<uint8_t> of;		// each cell's pocket in its block
+	std::vector<uint32_t> links;	// block * 4 + pocket: four bits a direction, one for each pocket of the block there it leads to
+};
+
+// [Doruk-Aksoy] A grid over the box with a cell to spare on every side and an even number of rows, or an empty one past maxCells.
+Grid ComputeGrid(int64_t minX, int64_t minY, int64_t maxX, int64_t maxY, int64_t maxCells);
+// [Doruk-Aksoy] The cell holding a point, or -1 outside the grid.
+int ComputeCellAt(const Grid &grid, int64_t x, int64_t y);
+// [Doruk-Aksoy] The cells a box touches, clipped to the grid; false when it misses it.
+bool ComputeCellRect(const Grid &grid, int64_t minX, int64_t minY, int64_t maxX, int64_t maxY, Rect &out);
+
+// [Doruk-Aksoy] The walkers one map serves: every one at most this wide and tall, in map units.
+struct SizeGroup { int radius, height; };
+// [Doruk-Aksoy] A radius of 32 would close Doom's 64-wide doors, which a Demon's 30 fits.
+const SizeGroup kSizeGroups[] = { { 31, 64 }, { 48, 64 }, { 64, 64 } };
+const int kGroups = 3;
+// [Doruk-Aksoy] The smallest group a walker fits, or -1, its sizes raw 16.16.
+int ComputeSizeGroup(int64_t radius, int64_t height);
+
+// [Doruk-Aksoy] Whether a ramp stops a walker at its ends: its box meets the end while its middle, whose floor it stands on, is still its radius away and a step or more off in height.
+// [Doruk-Aksoy] The floor's plane by its normal, the radius in map units, and how far the ramp rises and the step raw 16.16, as a ramp that rises no more than a step stops nobody.
+bool ComputeRampStops(int64_t a, int64_t b, int64_t c, int radius, int64_t rise, int64_t step);
+// [Doruk-Aksoy] Whether a walker this tall that climbs and drops at most step cannot cross the line, all raw 16.16.
+bool ComputeLineIsWall(const LineFacts &line, int64_t height, int64_t step);
+
+// [Doruk-Aksoy] Where along x = at (y = at when swapped) a box of this half-width centred there would touch the wall, or false when nowhere.
+bool ComputeWallSpan(const Wall &wall, int64_t at, int64_t radius, bool swapped, int64_t &lo, int64_t &hi);
+
+// [Doruk-Aksoy] A line whose sides' floors differ by no more than a step, with the lower and the higher.
+struct StepLine { Wall line; int32_t low, high; };
+// [Doruk-Aksoy] Two step lines a walker cannot stand across together, and how far each reaches, a little past the walker's radius where the band they share is thinner than a cell and could pass between two edges.
+struct StepPair { Wall a, b; int radius; };
+
+// [Doruk-Aksoy] How far apart two lines are along the farther axis, as boxes measure.
+int64_t ComputeBoxDistance(const Wall &a, const Wall &b);
+// [Doruk-Aksoy] The step lines close enough for one box of this radius whose floors span more than a step, since Doom refuses a walker a place where its box covers both.
+void ComputeStepPairs(const std::vector<StepLine> &lines, int radius, int32_t step, std::vector<StepPair> &out);
+
+// [Doruk-Aksoy] Reads the rect's edges and links on one layer again; walls and pairs hold every one within radius + 2 * kCell of it.
+void ComputeLinks(const Grid &grid, const std::vector<Wall> &walls, const std::vector<StepPair> &pairs, int radius, const Rect &rect, Links &links, int layer = 0);
+// [Doruk-Aksoy] The middle of an edge's free part, in sixteenths from its start.
+int ComputeEdgeCrossing(uint8_t edge);
+
+// [Doruk-Aksoy] The edge a straight step out of a cell crosses, and a whole one for a slant step, which only whole edges allow.
+uint8_t ComputeEdgeOf(const Grid &grid, const Links &links, int cell, int dir);
+// [Doruk-Aksoy] Where a step out of a cell crosses its edge or corner: a shut or partly free edge's stored place, or a whole edge's nearest to where the walker is.
+void ComputeExitPoint(const Grid &grid, const Links &links, int cell, int dir, int64_t x, int64_t y, int64_t &outx, int64_t &outy);
+// [Doruk-Aksoy] The cell a walker stands for: its own, or when nothing leads out of that, as at a wall where its size group does not fit, the one beside it with the nearest way out.
+// [Doruk-Aksoy] Only a way out nearer than reach counts, the walker's and the group's radius together, since both keep their radius from a wall between them; -1 when none is.
+int ComputeStandingCell(const Grid &grid, const Links &links, int64_t x, int64_t y, int64_t reach, int layer = 0);
+// [Doruk-Aksoy] Whether the links allow a step to a cell beside this one, straight there or round the corner.
+bool ComputeStepLinked(const Grid &grid, const Links &links, int from, int to);
+
+// [Doruk-Aksoy] Groups the rect's cells into pockets again, with the links of every block beside them; whether any of those links changed.
+bool ComputePockets(const Grid &grid, const Links &links, const Rect &rect, Pockets &pockets, int layer = 0);
+inline int ComputePocketNode(const Grid &grid, const Pockets &pockets, int cell)
+{
+	return ((cell / grid.w >> 1) * pockets.w + (cell % grid.w >> 1)) * 4 + pockets.of[cell];
+}
+
+}} // namespace zx::smartchase
+
+#endif // ZX_SMARTCHASE_WALKLINKS_COMPUTE_H

@@ -26,6 +26,7 @@ export const SPECIAL = Object.freeze({
   Ceiling_LowerInstant: 193,
   ACS_Execute: 80,
   ACS_ExecuteAlways: 226,
+  Teleport: 70,
   Teleport_NoFog: 71,
   TeleportOther: 76,
   DamageThing: 73,

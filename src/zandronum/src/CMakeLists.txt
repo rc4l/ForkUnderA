@@ -1851,6 +1851,11 @@ add_executable( zdoom WIN32
 	features/corpse-slide/corpseslide.cpp
 	features/monster-stairs/monsterstairs.cpp
 	features/chase-trim/chasetrim.cpp
+	features/smart-chase/crowd.cpp
+	features/smart-chase/follow.cpp
+	features/smart-chase/smartchase.cpp
+	features/smart-chase/tools.cpp
+	features/smart-chase/world.cpp
 	features/swept-missiles/sweptmove.cpp
 	features/blockmap-filter/cellarrays.cpp
 	features/actor-layout/actorprefetch.cpp
