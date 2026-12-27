@@ -1119,6 +1119,10 @@ struct ZxActorExt
 	static const ZxActorExt &None() { static const ZxActorExt none; return none; }
 };
 
+// [Doruk-Aksoy] Declared here for AActor's relative-position members, as p_local.h and r_utility.h cannot be included here.
+fixed_t P_AproxDistance (fixed_t dx, fixed_t dy);
+angle_t R_PointToAngle2 (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2);
+
 // Map Object definition.
 class AActor : public DThinker
 {
@@ -1668,6 +1672,9 @@ public:
 	// [MGOOOOOO] features/hitshape: changes its attack hitbox's side count, server-authoritative like the extent and needing no relink.
 	void SetHitSides (int hitsides);
 	void AdjustFloorClip ();
+	// [Doruk-Aksoy] uzdoom@1e2ce9a622: the distance and angle to another actor, which linked portals will offset by the portals between them (uzdoom@eafd2519b4).
+	fixed_t AproxDistance (const AActor *other) const { return P_AproxDistance (x - other->x, y - other->y); }
+	angle_t AngleTo (const AActor *other) const { return R_PointToAngle2 (x, y, other->x, other->y); }
 	virtual void SetOrigin (fixed_t x, fixed_t y, fixed_t z);
 	bool InStateSequence(FState * newstate, FState * basestate);
 	int GetTics(FState * newstate);

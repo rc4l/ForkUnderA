@@ -2553,10 +2553,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 		// [rc4l] uzdoom@fd354dbe9: CPF_NOTURN keeps the attacker's facing.
 		if (!(flags & CPF_NOTURN))
 		{
-			self->angle = R_PointToAngle2 (self->x,
-											self->y,
-											linetarget->x,
-											linetarget->y);
+			self->angle = self->AngleTo(linetarget);
 		}
 
 		if (flags & CPF_PULLIN) self->flags |= MF_JUSTATTACKED;
@@ -2726,10 +2723,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 
 	if (aim)
 	{
-		self->angle = R_PointToAngle2 (self->x,
-										self->y,
-										self->target->x,
-										self->target->y);
+		self->angle = self->AngleTo(self->target);
 	}
 	self->pitch = P_AimLineAttack (self, self->angle, MISSILERANGE, &linetarget, ANGLE_1*60, 0, aim ? self->target : NULL);
 	if (linetarget == NULL && aim)
@@ -5896,7 +5890,7 @@ bool zx::decorateuzdoom::CheckIfTargetInLOS(AActor *self, angle_t fov, int flags
 	// [FDARI] If actors share team, don't jump
 	if ((flags & JLOSF_ALLYNOJUMP) && self->IsFriend(target)) return false;
 
-	fixed_t distance = P_AproxDistance(target->x - self->x, target->y - self->y);
+	fixed_t distance = self->AproxDistance(target);
 	distance = P_AproxDistance(distance, target->z - self->z);
 
 	if (dist_max && (distance > dist_max)) return false;
@@ -5927,10 +5921,7 @@ bool zx::decorateuzdoom::CheckIfTargetInLOS(AActor *self, angle_t fov, int flags
 
 	if (fov && (fov < ANGLE_MAX))
 	{
-		an = R_PointToAngle2 (viewport->x,
-							  viewport->y,
-							  target->x,
-							  target->y)
+		an = viewport->AngleTo(target)
 			- viewport->angle;
 
 		if (an > (fov / 2) && an < (ANGLE_MAX - (fov / 2)))
@@ -5995,7 +5986,7 @@ bool zx::decorateuzdoom::CheckIfInTargetLOS(AActor *self, angle_t fov, int flags
 
 	if ((flags & JLOSF_DEADNOJUMP) && (target->health <= 0)) return false;
 
-	fixed_t distance = P_AproxDistance(target->x - self->x, target->y - self->y);
+	fixed_t distance = self->AproxDistance(target);
 	distance = P_AproxDistance(distance, target->z - self->z);
 
 	if (dist_max && (distance > dist_max)) return false;
@@ -6016,10 +6007,7 @@ bool zx::decorateuzdoom::CheckIfInTargetLOS(AActor *self, angle_t fov, int flags
 
 	if (fov && (fov < ANGLE_MAX))
 	{
-		an = R_PointToAngle2 (target->x,
-							  target->y,
-							  self->x,
-							  self->y)
+		an = target->AngleTo(self)
 			- target->angle;
 
 		if (an > (fov / 2) && an < (ANGLE_MAX - (fov / 2)))
@@ -6792,7 +6780,7 @@ DEFINE_ACTION_FUNCTION_PARAMS (AActor, A_FaceConsolePlayer) {
 		return;
 
 	// Find the angle between the actor and the console player.
-	Angle = R_PointToAngle2( self->x, self->y, pConsolePlayer->x, pConsolePlayer->y );
+	Angle = self->AngleTo(pConsolePlayer);
 	DeltaAngle = Angle - self->angle;
 
 	if (( MaxTurnAngle == 0 ) || ( DeltaAngle < MaxTurnAngle ) || ( DeltaAngle > ( ANGLE_MAX - MaxTurnAngle + 1 )))
@@ -7867,7 +7855,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_WolfAttack)
 
 
 	// Target can dodge if it can see enemy
-	angle_t angle = R_PointToAngle2(self->target->x, self->target->y, self->x, self->y) - self->target->angle;
+	angle_t angle = self->target->AngleTo(self) - self->target->angle;
 	angle >>= 24;
 	bool dodge = (P_CheckSight(self->target, self) && (angle>226 || angle<30));
 
@@ -8761,7 +8749,7 @@ static AActor *MBF21_FindTracerCheck(AActor *mo, int index, void *param)
 			continue;
 		if (fov > 0)
 		{
-			angle_t an = R_PointToAngle2(mo->x, mo->y, other->x, other->y) - mo->angle;
+			angle_t an = mo->AngleTo(other) - mo->angle;
 			if (an > ANGLE_180)
 				an = 0 - an;
 			if (an > fov / 2)
@@ -8810,7 +8798,7 @@ static bool Mbf21InSight(AActor *self, AActor *other, angle_t fov)
 		return false;
 	if (fov > 0)
 	{
-		angle_t an = R_PointToAngle2(self->x, self->y, other->x, other->y) - self->angle;
+		angle_t an = self->AngleTo(other) - self->angle;
 		if (an > ANGLE_180)
 			an = 0 - an;
 		if (an > fov / 2)
@@ -8983,7 +8971,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponMeleeAttack)
 		S_Sound (self, CHAN_WEAPON, hitsound, 1, ATTN_NORM, true);	// [rc4l] Inform the clients.
 
 	// turn to face the target
-	self->angle = R_PointToAngle2(self->x, self->y, linetarget->x, linetarget->y);
+	self->angle = self->AngleTo(linetarget);
 
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SetThingAngle( self );

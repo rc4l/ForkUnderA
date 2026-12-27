@@ -39,6 +39,13 @@ UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world
 - The level-3 skybox table on the wire is unchanged: `P_SkyboxPlaneOf` reads a plane's slot back as the
   pointer and bit it replaced.
 
+## Relative positions
+
+Linked portals will make every distance and angle between two actors go through the portals between
+them. Code that relates two actors calls `AActor::AproxDistance (other)` and `AActor::AngleTo (other)`
+(`actor.h`), never `P_AproxDistance` or `R_PointToAngle2` on their coordinates, so those portals can be
+added in one place. Both return exactly what the raw call did; there is nothing to offset yet.
+
 ## In-engine hooks
 
 - `p_setup.cpp`: `P_ClearPortals` in `P_FreeLevelData`, after the thinkers go and before the next level's

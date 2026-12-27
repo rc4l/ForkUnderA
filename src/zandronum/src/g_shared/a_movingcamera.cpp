@@ -758,7 +758,7 @@ bool AMovingCamera::Interpolate ()
 
 	if (Super::Interpolate ())
 	{
-		angle = R_PointToAngle2 (x, y, tracer->x, tracer->y);
+		angle = AngleTo(tracer);
 
 		if (args[2] & 4)
 		{ // Also aim camera's pitch; use floats for precision
