@@ -178,8 +178,10 @@ const unsigned int* PresentIds(unsigned int& count);
 int NewestGameTic();
 // [Doruk-Aksoy] Whether a frame of this stream has said what that tic is.
 bool HaveGameTic();
-// [Kaori-Chani] Whether that tic's frame came, true for one too old to say (ComputeWasHeard).
+// [Kaori-Chani] Whether every datagram of that tic's frame came, true for one too old to say
+// (ComputeHeardWhole), and the newest tic with none still on its way in order (ComputeHeardEnd).
 bool HeardGameTic(int tic);
+int EndedGameTic();
 
 // Writes every present ghost as an enter block, a recording's baseline,
 // returning the bytes, with the newest tic seen in `serverTic`.
@@ -667,6 +669,9 @@ void ChecksumStats(unsigned int& checked, unsigned int& failed, unsigned int& fi
 // Whether a loss before the next datagram decoded may be unrepaired
 // (ComputeAckSettled), for that one call.
 void SetDatagramGapBehind(bool gap);
+// [Kaori-Chani] The next datagram's number and its place in its frame, for that one call.
+struct SnapDatagramMark;
+void SetDatagramMark(const SnapDatagramMark& mark);
 
 // Per-group frame stamps: groups a late record left alone, groups taken into
 // the model but held off the drawn sample by a branch event, and leaves,

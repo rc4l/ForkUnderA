@@ -57,7 +57,8 @@ In order:
    record is lost with it wherever the cut put it; at 2 only the datagrams that first tell of an end
    (`SnapChunk::tellsEnd`), so the rest of a frame cut in more than one still comes. The header
    carries the frame, which counts pumps, and the absolute game tic, so a lost frame cannot desync
-   the client's clock.
+   the client's clock. It marks a frame's first and last datagram in the size's top bits
+   (`SNAP_SIZE_FIRST`, `SNAP_SIZE_LAST`), so a client knows which tics a missing one may be of.
 6. The report: `snap_MaybeReport` builds the window's `[snap]` lines into a queue, and
    `snap_DrainOneLine` prints one of them a pump. Both are `report.cpp`, which this file's counters
    feed through `report.h`, so an edit to a report line cannot move the capture loop's own code.

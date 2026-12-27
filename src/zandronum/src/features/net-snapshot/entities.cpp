@@ -203,7 +203,7 @@ static unsigned int clent_GroupCount(DWORD mask)
 static int			g_newestServerTic = 0;
 // The newest game tic beside the newest frame, for elapsed world time.
 static int			g_newestGameTic = 0;
-static unsigned long long g_heardTics = 0;	// [Kaori-Chani] those whose frames came, by age
+static SnapHeard	g_heard = {};	// [Kaori-Chani] which frames came whole, by their datagrams
 static bool			g_haveServerTic = false;
 // Bumped with every g_haveServerTic reset: a new stream, whose frame numbers
 // owe nothing to the last one's.
@@ -745,6 +745,13 @@ void zx::netsnapshot::SetDatagramGapBehind(bool gap)
 	g_datagramGapBehind = gap;
 }
 
+static SnapDatagramMark g_datagramMark = {};
+
+void zx::netsnapshot::SetDatagramMark(const SnapDatagramMark& mark)
+{
+	g_datagramMark = mark;
+}
+
 // Frame-stamp refusals.
 static unsigned int g_stampKept = 0;		// groups skipped by the frame rule
 static unsigned int g_stampHeldBack = 0;	// taken into the model, not drawn
@@ -1241,7 +1248,12 @@ bool zx::netsnapshot::HaveGameTic()
 
 bool zx::netsnapshot::HeardGameTic(int tic)
 {
-	return ComputeWasHeard(g_heardTics, g_newestGameTic, tic);
+	return ComputeHeardWhole(g_heard, tic);
+}
+
+int zx::netsnapshot::EndedGameTic()
+{
+	return ComputeHeardEnd(g_heard);
 }
 
 bool zx::netsnapshot::PresentIds(const unsigned int*& ids, unsigned int& count, int& newestFrame)
@@ -2324,7 +2336,13 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 	{
 		++g_frameSameNumber;
 	}
-	g_heardTics = g_haveServerTic ? ComputeHeardTics(g_heardTics, g_newestGameTic, gameTic) : 1ull;
+	// [Kaori-Chani] One-shot as the gap's flag is, so an offline payload has no number.
+	const SnapDatagramMark mark = g_datagramMark;
+	g_datagramMark = SnapDatagramMark();
+	if (g_haveServerTic)
+		ComputeHeardTake(g_heard, mark, gameTic);
+	else
+		ComputeHeardStart(g_heard, mark, gameTic);
 	if ((g_haveServerTic == false) || (serverTic > g_newestServerTic))
 	{
 		g_newestServerTic = serverTic;

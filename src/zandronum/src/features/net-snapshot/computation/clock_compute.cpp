@@ -211,16 +211,120 @@ bool zx::netsnapshot::ComputeEventBeforeOccupant(int date, int occupantTic)
 	return (int)((unsigned int)date - (unsigned int)occupantTic) < 0;
 }
 
-unsigned long long zx::netsnapshot::ComputeHeardTics(unsigned long long heard, int newest, int tic)
+// [Kaori-Chani] A gap's tics in doubt as bits of `whole`, the two either side of it where no tic
+// lies between.
+static unsigned long long clock_GapTics(const SnapHeardGap& gap, int tic)
 {
-	const int past = tic - newest;
-	if (past > 0)
-		return ((past > 63) ? 0ull : (heard << past)) | 1ull;
-	return heard | ((past > -64) ? (1ull << -past) : 0ull);
+	const int first = (gap.lowTic < gap.highTic) ? gap.lowTic : gap.highTic;
+	const int last = (gap.lowTic < gap.highTic) ? gap.highTic : gap.lowTic;
+	unsigned long long bits = 0;
+	for (int back = 0; back < kSnapHeardTics; ++back)
+	{
+		if ((tic - back >= first) && (tic - back <= last))
+			bits |= 1ull << back;
+	}
+	return bits;
 }
 
-bool zx::netsnapshot::ComputeWasHeard(unsigned long long heard, int newest, int tic)
+// [Kaori-Chani] The tics told whole anew, the gaps too old to matter dropped.
+static void clock_HeardWhole(SnapHeard& heard)
 {
-	const int back = newest - tic;
-	return (back < 0) || (back > 63) || (((heard >> back) & 1ull) != 0);
+	heard.whole = heard.bLast ? ~0ull : ~1ull;
+	unsigned int kept = 0;
+	for (unsigned int k = 0; k < heard.gapCount; ++k)
+	{
+		const SnapHeardGap gap = heard.gaps[k];
+		if (heard.tic - gap.highTic > kSnapHeardTics)
+			continue;
+		heard.whole &= ~clock_GapTics(gap, heard.tic);
+		heard.gaps[kept++] = gap;
+	}
+	heard.gapCount = kept;
+}
+
+// [Kaori-Chani] A gap kept at `at`, in order of number, unless no number is missing in it. A full
+// list takes its two oldest for one, whose tics stay in doubt.
+static void clock_KeepGap(SnapHeard& heard, unsigned int at, const SnapHeardGap& gap)
+{
+	if (gap.high <= gap.low + 1)
+		return;
+	if (heard.gapCount == kSnapHeardGaps)
+	{
+		heard.gaps[1].low = heard.gaps[0].low;
+		heard.gaps[1].lowTic = heard.gaps[0].lowTic;
+		for (unsigned int k = 1; k < heard.gapCount; ++k)
+			heard.gaps[k - 1] = heard.gaps[k];
+		--heard.gapCount;
+		at -= (at > 0) ? 1 : 0;
+	}
+	for (unsigned int k = heard.gapCount; k > at; --k)
+		heard.gaps[k] = heard.gaps[k - 1];
+	heard.gaps[at] = gap;
+	++heard.gapCount;
+}
+
+// [Kaori-Chani] A gap one of whose numbers came late, taken as the one before it and the one after.
+static void clock_SplitGap(SnapHeard& heard, unsigned int at, const SnapDatagramMark& mark, int tic)
+{
+	const SnapHeardGap was = heard.gaps[at];
+	const SnapHeardGap before = { was.low, mark.seq, was.lowTic, mark.bFirst ? tic - 1 : tic };
+	const SnapHeardGap after = { mark.seq, was.high, mark.bLast ? tic + 1 : tic, was.highTic };
+	for (unsigned int k = at + 1; k < heard.gapCount; ++k)
+		heard.gaps[k - 1] = heard.gaps[k];
+	--heard.gapCount;
+	clock_KeepGap(heard, at, after);
+	clock_KeepGap(heard, at, before);
+}
+
+void zx::netsnapshot::ComputeHeardStart(SnapHeard& heard, const SnapDatagramMark& mark, int tic)
+{
+	heard.seq = mark.seq;
+	heard.tic = tic;
+	heard.bLast = mark.bLast || (mark.seq == 0);
+	// [Kaori-Chani] A gap down to number 0 stands for all that went before.
+	const SnapHeardGap before = { 0, mark.seq, tic - kSnapHeardTics,
+		(mark.bFirst || (mark.seq == 0)) ? tic - 1 : tic };
+	heard.gapCount = 1;
+	heard.gaps[0] = before;
+	clock_HeardWhole(heard);
+}
+
+void zx::netsnapshot::ComputeHeardTake(SnapHeard& heard, const SnapDatagramMark& mark, int tic)
+{
+	if (mark.seq == 0)
+	{
+		heard.tic = (tic > heard.tic) ? tic : heard.tic;
+		heard.bLast = true;
+		heard.gapCount = 0;
+	}
+	else if (mark.seq > heard.seq)
+	{
+		const SnapHeardGap gap = { heard.seq, mark.seq, heard.bLast ? heard.tic + 1 : heard.tic,
+			mark.bFirst ? tic - 1 : tic };
+		clock_KeepGap(heard, heard.gapCount, gap);
+		heard.seq = mark.seq;
+		heard.tic = tic;
+		heard.bLast = mark.bLast;
+	}
+	else
+	{
+		unsigned int at = 0;
+		while ((at < heard.gapCount)
+			&& ((mark.seq <= heard.gaps[at].low) || (mark.seq >= heard.gaps[at].high)))
+			++at;
+		if (at < heard.gapCount)
+			clock_SplitGap(heard, at, mark, tic);
+	}
+	clock_HeardWhole(heard);
+}
+
+bool zx::netsnapshot::ComputeHeardWhole(const SnapHeard& heard, int tic)
+{
+	const int back = heard.tic - tic;
+	return (back < 0) || (back >= kSnapHeardTics) || (((heard.whole >> back) & 1ull) != 0);
+}
+
+int zx::netsnapshot::ComputeHeardEnd(const SnapHeard& heard)
+{
+	return heard.bLast ? heard.tic : heard.tic - 1;
 }

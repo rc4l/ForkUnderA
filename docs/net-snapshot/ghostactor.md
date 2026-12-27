@@ -273,7 +273,7 @@ rather than the previous frame's:
    once a record and `ghost_LineBlocks` reads their flags, the opening and the railing hack. For a
    projectile `ghost_ThingScan` walks the box's actors over the tic steps of the path no earlier walk
    settled (`ComputeThingWalks`, `ComputeThingSteps`), each step against the actor's place on its
-   tic (`GhostPathTic`, `GhostPathAt`), but for a tic whose frame came with no hit
+   tic (`GhostPathTic`, `GhostPathAt`), but for a tic whose whole frame came with no hit
    (`HeardGameTic`): `ghost_ThingStop` reads their hit shapes into
    `ComputeThingContact` and, only for one the path meets nearer than the best so far,
    `ghost_ThingStops` their flags and its own into `ComputeThingStops`, with its shooter's allies
@@ -754,10 +754,11 @@ settled record included already. Where no records of that player's come, the pla
 predicts among them, it takes the jump at once, as the legacy command did.
 
 `ghost_SettleLayers` carries the weapon's layer to its record:
-- First through the tics before it whose frames are missing (`ghost_PsprAdvance`, `HeardGameTic`):
-  a state that ran out in one is stepped on with the last told buttons, as the server's was. The
-  records settled, the same goes up to the newest frame. Where the server stood still that step is
-  a tic early, and a record on the state it left is let go.
+- First through the tics before it whose frames, or part of them, are missing (`ghost_PsprAdvance`,
+  `HeardGameTic`), but for the newest while more of it may come (`EndedGameTic`): a state that ran
+  out in one is stepped on with the last told buttons, as the server's was. The records settled, the
+  same goes up to the newest frame. Where the server stood still that step is a tic early, and a
+  record on the state it left is let go.
 - Then through the jumps the record includes (`ghost_PsprJumps`), each by going on to the state that
   jumped as to a record's: `P_SetPsprite` asks `TakeToldJump` after each action, and the jump is
   taken there. A state a missing frame's step ran already, or one in a loop the layer runs by

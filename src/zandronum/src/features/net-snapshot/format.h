@@ -1131,6 +1131,12 @@ inline void ExtrapLaw(const SnapEntityState& s, double vz0, double tics,
 // window for the server's fold and repair and the client's checksum.
 #define SNAP_REORDER_WINDOW		8
 
+// [Kaori-Chani] The datagram header's payload size, whose two top bits mark its frame's first and
+// last datagram, so a client knows which tics a missing one may be of (v52).
+#define SNAP_SIZE_MASK			0x3FFF
+#define SNAP_SIZE_FIRST			0x4000
+#define SNAP_SIZE_LAST			0x8000
+
 // misc bit 0, a corpse, which a mirror cannot derive since it never runs the
 // A_NoBlocking that clears MF_SOLID.
 #define SNAPMISC_CORPSE		(1 << 0)

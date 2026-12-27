@@ -3040,6 +3040,7 @@ struct SnapDatagramHeader
 	BYTE	resetCount;
 	BYTE	ackLag;
 	WORD	reliable;
+	WORD	place;		// [Kaori-Chani] SNAP_SIZE_FIRST and SNAP_SIZE_LAST, with the size
 };
 struct SnapHeldDatagram
 {
@@ -3068,7 +3069,7 @@ static void snap_SendDatagram(unsigned int client, const SnapDatagramHeader& h,
 	command.addByte(h.resetCount);
 	command.addByte(h.ackLag);
 	command.addShort((int)h.reliable);
-	command.addShort((int)length);
+	command.addShort((int)(length | h.place));
 	command.addBuffer(payload, length);
 	command.setUnreliable(true);
 	command.sendCommandToOneClient(client);
@@ -6817,6 +6818,8 @@ static void snap_SendToClients()
 			// The newest reliable packet sent, low 16 bits: the client requests
 			// a lost tail from it instead of waiting for later reliable traffic.
 			h.reliable = (WORD)(SERVER_GetClient(i)->SavedPackets.NextSequence() - 1);
+			h.place = (WORD)(((c == 0) ? SNAP_SIZE_FIRST : 0)
+				| ((c + 1 == g_chunks.Size()) ? SNAP_SIZE_LAST : 0));
 
 			// The hold-back reproducer keeps the datagram as built and sends it
 			// later; its cosmetic events go alone below.

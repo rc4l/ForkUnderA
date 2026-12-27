@@ -577,6 +577,8 @@ Cosmetic events:
   bump. A new fixed-length event type is a break; a new self-describing type or mover class is not.
   Raise `ZSNAP_VERSION_MIN` when an older stream would be misread rather than skipped, and
   re-record the `.zsnap` and `.csnap` fixtures.
+- **The datagram's size has 14 bits.** `SNAP_SIZE_MASK` holds any payload `OnSnapshot` takes, and
+  the two bits above it mark its frame's first and last datagram (within v52).
 - **No engine headers.** Engine values the format restates (effect bits, `TRANSLATION_SHIFT`,
   translation table count) are asserted against the engine where they are captured.
 - `SNAP_BALLISTIC_MAX_TICS` must stay under the client's missile extrapolation cap; that is asserted

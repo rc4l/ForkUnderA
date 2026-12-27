@@ -132,13 +132,51 @@ unsigned int ComputeEventAgeBucket(int age);
 // enter that began its id's occupancy is, by signed difference.
 bool ComputeEventBeforeOccupant(int date, int occupantTic);
 
-// [Kaori-Chani] The game tics whose frames came, bit k for `newest` less k, with `tic`'s taken,
-// which becomes the newest where it is later.
-unsigned long long ComputeHeardTics(unsigned long long heard, int newest, int tic);
+// [Kaori-Chani] The gaps in the datagram numbers kept, and the tics back a frame is told of.
+const unsigned int kSnapHeardGaps = 64;
+const int kSnapHeardTics = 64;
 
-// [Kaori-Chani] Whether a tic's frame came, one past the 64 kept or later than the newest counting
-// as heard, so only a frame known missing isn't.
-bool ComputeWasHeard(unsigned long long heard, int newest, int tic);
+// [Kaori-Chani] A datagram's number, 0 for a caller with none, and whether it is its frame's first
+// and last.
+struct SnapDatagramMark
+{
+	unsigned int	seq;
+	bool			bFirst, bLast;
+};
+
+// [Kaori-Chani] Numbers missing between two that came, and the first and last tic they may be of.
+struct SnapHeardGap
+{
+	unsigned int	low, high;
+	int				lowTic, highTic;
+};
+
+// [Kaori-Chani] What came of a stream's frames: the newest datagram, its tic and whether it ended
+// its frame, the gaps, and the tics told whole, bit k for `tic` less k.
+struct SnapHeard
+{
+	unsigned int		seq;
+	int					tic;
+	bool				bLast;
+	unsigned int		gapCount;
+	SnapHeardGap		gaps[kSnapHeardGaps];
+	unsigned long long	whole;
+};
+
+// [Kaori-Chani] A stream from its first datagram on, whose earlier tics aren't told.
+void ComputeHeardStart(SnapHeard& heard, const SnapDatagramMark& mark, int tic);
+
+// [Kaori-Chani] One more datagram of `tic`'s: a number skipped leaves the tics it may be of in
+// doubt, and a late one settles them. One with no number is a whole frame, nothing missing.
+void ComputeHeardTake(SnapHeard& heard, const SnapDatagramMark& mark, int tic);
+
+// [Kaori-Chani] Whether all of a tic's frame came, one past the tics kept or later than the newest
+// counting as told, so only one in doubt isn't.
+bool ComputeHeardWhole(const SnapHeard& heard, int tic);
+
+// [Kaori-Chani] The newest tic whose frame's last datagram came, or one after it, so nothing more
+// of it is on its way in order.
+int ComputeHeardEnd(const SnapHeard& heard);
 
 }} // namespace zx::netsnapshot
 

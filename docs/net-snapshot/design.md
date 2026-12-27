@@ -1247,17 +1247,18 @@ be another tic's place: half a tic late, a target running across stops a sixth o
 missed it. This client's own player is met by the records alone too, since it is drawn ahead of
 them.
 
-A tic whose frame came needs no such test: the server's hit comes in its own tic's frame, so a frame
-without one told of a miss (`HeardGameTic`). It matters, as a player whose commands come in bursts
-stands and then jumps, and a place between two records puts them on a line they never stood on. So a
-step is met with an actor's place only on a tic not told yet, where it is expected, and again as
-that tic is told, so a stop it was wrong about lets go; and on one whose frame was lost, whose
-stop holds until the lost records would have been sent again (`ComputeThingHold`). An event's copies
-come sooner, but a missile gone in its hit's own tic has none. A step settled is not
-looked at again (`ComputeThingWalked`). An actor no record tells of is met where it stands. Itself and its shooter are known by pointer
-or by id, so a hidden legacy copy counts as them. The actors are walked once a tic, as one may move
-into the path between records; the nearest of the lines', the actors' and
-the planes' stops clamps (`ComputeNearerStop`).
+A tic whose whole frame came needs no such test: the server's hit comes in its own tic's frame, so a
+frame without one told of a miss (`HeardGameTic`). Whole counts: a busy server cuts a frame into
+several datagrams, and with only the hit's lost, the rest of them say nothing of it. It matters, as
+a player whose commands come in bursts stands and then jumps, and a place between two records puts
+them on a line they never stood on. So a step is met with an actor's place only on a tic not told
+yet, where it is expected, and again as that tic is told, so a stop it was wrong about lets go; and
+on one whose frame, or part of it, was lost, whose stop holds until the lost records would have been
+sent again (`ComputeThingHold`). An event's copies come sooner, but a missile gone in its hit's own
+tic has none. A step settled is not looked at again (`ComputeThingWalked`). An actor no record tells
+of is met where it stands. Itself and its shooter are known by pointer or by id, so a hidden legacy
+copy counts as them. The actors are walked once a tic, as one may move into the path between
+records; the nearest of the lines', the actors' and the planes' stops clamps (`ComputeNearerStop`).
 
 The server's passes are followed. Two missiles both burrowing pass, a mirror's run read from its
 misc word's burrow bit, as the run itself never reaches the client at level 3. One body passes by
@@ -3810,8 +3811,8 @@ tooling should refuse a mismatch rather than warn.
 Neither recorder is affected by the datagram sequence of §4: the `.zsnap` captures the world diff
 below the per-client pass, and the `.csnap` records the payload with the frame number it already
 carried. `SVC2_SNAPSHOT`'s header grew the game tic, the sequence, the map stamp, the reset count,
-the ack lag and the newest reliable sequence (§4), and has no version handshake, so server and
-client must be built together.
+the ack lag, the newest reliable sequence (§4) and the datagram's place in its frame, and has no
+version handshake, so server and client must be built together.
 
 `.csnap` is the client-side counterpart (§9.4), currently `CSNAP_VERSION` 20, and carries payloads
 with arrival times, a per-frame marker with the render clock and player pose (64-bit from v17), the

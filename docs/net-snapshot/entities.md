@@ -89,7 +89,8 @@ The event applier handles the five types:
   their 16-bit field.
 - **Psprite**: to the psprite sink, for a present ghost, with the record's age: how far the newest
   frame is past the one being applied, as the record is its frame's own capture. `HeardGameTic` is
-  whether a tic's frame came, so a tic with no record can be told from a frame lost.
+  whether all of a tic's frame came, so a tic with no record can be told from one lost, and
+  `EndedGameTic` the newest tic with no more of its frame on the way.
 - **Properties**: to the property sink, for a present ghost; a body that does not hold what its
   flags claimed is refused and counted (`PropsEventStats`). The payload is whole rather than a diff,
   so a client that missed one never holds half a set ([format.md](format.md)).
@@ -240,7 +241,8 @@ configuration line (`ReportCvars`) for the next payload.
 The table and the stream:
 - `ClientReset`: clears the table, the stream version and the clock model. `ForgetWorld`: the same
   at level teardown, and drops the join, without allocating a table that does not exist.
-- `ApplyDelta`, `SetStreamVersion`, `SetDatagramGapBehind`: above.
+- `ApplyDelta`, `SetStreamVersion`, `SetDatagramGapBehind`: above. `SetDatagramMark`: the next
+  payload's datagram number and its place in its frame, none for a recording's.
 - `ApplyingServerTic`, `StreamEpoch`: the payload being applied, and the counter bumped wherever
   frame numbering restarts, for a sink ordering its own records.
 - `ClientFreeze`: the tics a time freezer held, as the records told them, emptied with the table.
@@ -405,7 +407,12 @@ The clock model (`computation/clock_compute.h`):
   `ComputeClockTicAt`, `ComputeClockFitTicAt`: readings of the model.
 - `ComputeClockDate`, `ComputeAgeSource`: a tic's date on the fit, and what dates a sample's ages
   (`SNAP_AGE_UNTRUSTED`, `SNAP_AGE_JITTERY`, `SNAP_AGE_MODEL`).
-- `ComputeHeardTics`, `ComputeWasHeard`: the last 64 game tics whose frames came, a bit each.
+- `ComputeHeardStart`, `ComputeHeardTake`, `ComputeHeardWhole`, `ComputeHeardEnd` (`SnapHeard`,
+  `SnapDatagramMark`): which of the last 64 tics came whole. A datagram number skipped leaves the
+  tics it may be of in doubt: from the frame the one before it left unfinished, or else the tic
+  after, to the one the next began in the middle of, or else the tic before (`SnapHeardGap`). A
+  late datagram splits its gap and so settles its own tic. The newest tic is in doubt until its
+  frame's last datagram comes, and a tic between two numbers in a row had no frame, so it is told.
 - `ComputeEventAge`, `ComputeEventAgeBucket`: a branch event's age, the newest frame's game tic
   less the event's, and its bucket in `[snap] event age`.
 - `ComputeEventBeforeOccupant`: whether an event's date falls before its ghost's occupancy, by a

@@ -4231,12 +4231,14 @@ static void ghost_PsprRound(player_t& player, const PClass* pType, BYTE buttons)
 		ghost_PsprFire(player, pType, pEntry, bFire == false);
 }
 
-// [Kaori-Chani] Carries the weapon's layer through the tics up to `to` whose frames are missing.
-// A frame that came with no record says its state is still the one the layer has.
+// [Kaori-Chani] Carries the weapon's layer through the tics up to `to` whose frames, or part of
+// them, are missing. One that came whole with no record says the layer's state is still its own.
 static void ghost_PsprAdvance(unsigned int pl, int to)
 {
 	GhostPsprTrack& t = g_psprTrack[pl];
 	player_t& player = players[pl];
+	// [Kaori-Chani] The newest frame isn't missing while the rest of it is still coming.
+	to = MIN(to, EndedGameTic());
 	t.bPassing = true;
 	for (int tic = MAX(t.at + 1, to - SNAP_PSPR_MAXAGE); tic <= to; ++tic)
 	{
@@ -5207,7 +5209,7 @@ static bool ghost_ThingStop(GhostThingWalk & walk, const AActor * pMirror, const
 	const unsigned int ghostId = ghost_ThingGhost(th);
 	for (int k = walk.first; k <= walk.last; ++k)
 	{
-		// [Kaori-Chani] A hit comes in its own tic's frame, so one here without it told of a miss.
+		// [Kaori-Chani] A hit comes in its own tic's frame, so one here whole told of a miss.
 		if ((walk.baseTic + k <= NewestGameTic()) && HeardGameTic(walk.baseTic + k))
 			continue;
 		fixed_t at[3] = { th->x, th->y, th->z };
