@@ -63,9 +63,10 @@ colour). An unknown name is printed in the console and the menu's own colour is 
 </ul>
 <h3 id="keys">Keys</h3>
 <ul>
-<li><code>font</code>: the font of all the menu's text except its titles. The rows have a fixed height, so it can be at most 12 pixels tall.</li>
+<li><code>font</code>: the font of all the menu's text except its titles. It can be at most 12 pixels tall.</li>
 <li><code>titlefont</code>: the font of the titles, at most 20 pixels tall. An unknown font or one that is too tall is
 printed in the console and the menu's own font is used.</li>
+<li><code>layout</code>, <code>listfont</code>, <code>rowheight</code>: how the server list is laid out (<a href="#layouts">below</a>).</li>
 <li><code>corners</code>: how round the corners are, as a whole percentage: <code>100</code> is the menu's own rounding and
 <code>0</code> is square.</li>
 <li><code>panel</code>, <code>tab</code>, <code>button</code>, <code>refresh</code>, <code>field</code>, <code>choice</code>,
@@ -94,6 +95,29 @@ game decides.</li>
 <li><code>strip</code>: the join and download strip: its background (<code>back</code>), its progress (<code>fill</code>) and the whole strip once the
 download is done and waits for the player (<code>ready</code>).</li>
 </ul>
+<h3 id="layouts">Layouts</h3>
+<pre><code>layout stacked
+listfont &quot;BigFont&quot;
+rowheight 22
+</code></pre>
+<p><code>layout</code> picks where the list and the details of the selected server stand:</p>
+<ul>
+<li><code>split</code>: the details beside the list, as the menu has it by itself.</li>
+<li><code>stacked</code>: the list as wide as the menu, so long server names fit, and under it a strip with the server's name and map, its files
+and its players side by side. It shows fewer rows at a time.</li>
+<li><code>classic</code>: the same places in the look of Doom's own menus. The rows are in <code>BigFont</code>, the cursor is the one
+<code>MENUDEF</code> gives the main menu, such as the skull, and there are no panels behind the list and the details. A panel
+comes back when a lump gives <code>panel main</code> or <code>panel detail</code> a colour or a picture of its own, and the glow when one does so for
+<code>cursor glow</code>. It suits a <code>backdrop</code> and a <code>title</code> picture. Without
+the panels dark text can be hard to read, which <code>text { dim Gray }</code> helps.</li>
+</ul>
+<ul>
+<li><code>listfont</code>: the font of the rows of the server list, at most 24 pixels tall. The rows grow to fit it. The column titles and the
+details keep <code>font</code>.</li>
+<li><code>rowheight</code>: how tall a row is, from <code>12</code> to <code>32</code>. A row is never shorter than its text. Without it the
+rows are 16 tall, or as tall as <code>listfont</code> needs. The list scrolls when it has more servers than rows.</li>
+</ul>
+<p>A layout changes the server list only. The tabs, the footer and the Host Game tab keep their places in every one.</p>
 <h3 id="text">Text colours</h3>
 <p>The first seven are used all over the menu. The rest follow one of them until a lump names them:</p>
 <ul>
@@ -160,6 +184,7 @@ too long for its button is cut short with dots, and one cannot be blank. Tooltip
 <pre><code>font SmallFont
 titlefont BigFont
 corners 100
+layout split
 
 panel main         { top 1A1C28 0.925  bottom 08090F 0.973 }
 panel host         { top 161822 0.922  bottom 0A0B11 0.961 }
@@ -336,7 +361,7 @@ loads, and the lumps before it still apply.</p>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../gldefs/Post-process_shaders.html"><span>Previous</span>Post-process shaders in GLDEFS</a><a class="pn next" href="../lumps/FUAHEADR.html"><span>Next</span>FUAHEADR</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/FUABROWS.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#text">Text colours</a></li><li class="l3"><a href="#pictures">Pictures</a></li><li class="l3"><a href="#labels">Labels</a></li><li class="l3"><a href="#defaults">Everything it can set</a></li><li class="l3"><a href="#sample">Sample</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#values">Values</a></li><li class="l3"><a href="#keys">Keys</a></li><li class="l3"><a href="#layouts">Layouts</a></li><li class="l3"><a href="#text">Text colours</a></li><li class="l3"><a href="#pictures">Pictures</a></li><li class="l3"><a href="#labels">Labels</a></li><li class="l3"><a href="#defaults">Everything it can set</a></li><li class="l3"><a href="#sample">Sample</a></li><li class="l3"><a href="#errors">Errors</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

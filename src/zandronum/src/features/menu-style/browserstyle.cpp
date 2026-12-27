@@ -7,6 +7,7 @@
 #include "c_console.h"
 #include "c_cvars.h"
 #include "gstrings.h"
+#include "menu/menu.h"
 #include "s_sound.h"
 #include "v_video.h"
 
@@ -27,10 +28,12 @@ const char kLumpName[] = "FUABROWS";
 // [Doruk-Aksoy] The tallest text and title fonts the menu's rows and boxes hold, in its 640x400 units.
 const int kTextFontLimit = 12;
 const int kTitleFontLimit = 20;
+const int kListFontLimit = 24;
 
 BrowserStyle g_Style = ComputeDefaultBrowserStyle( );
 FFont *g_Font = NULL;
 FFont *g_TitleFont = NULL;
+FFont *g_ListFont = NULL;
 
 // [Doruk-Aksoy] The colour names looked up once per load, since the menu asks for them on every string it draws.
 EColorRange g_PartText[kSkinParts];
@@ -62,6 +65,17 @@ void CheckSound( std::string &name, const std::string &shipped )
 
 	Printf( TEXTCOLOR_RED "%s: no sound named '%s'; using '%s'.\n", kLumpName, name.c_str( ), shipped.c_str( ));
 	name = shipped;
+}
+
+// [Doruk-Aksoy] The cursor MENUDEF gives the main menu, so a mod's own or another game's comes along.
+FTexture *MainMenuCursor( )
+{
+	FMenuDescriptor **desc = MenuDescriptors.CheckKey( NAME_Mainmenu );
+	if (( desc == NULL ) || (( *desc )->mType != MDESC_ListMenu ))
+		return NULL;
+
+	const FTextureID selector = static_cast<FListMenuDescriptor *>( *desc )->mSelector;
+	return selector.isValid( ) ? TexMan( selector ) : NULL;
 }
 
 bool DrawPicture( const StylePicture *picture, int x, int y, int w, int h, float alpha, int clipTop, int clipBottom )
@@ -108,6 +122,7 @@ void BrowserStyle_Load( )
 
 	g_Font = LoadFont( style.font, kTextFontLimit, SmallFont, "SmallFont" );
 	g_TitleFont = LoadFont( style.titleFont, kTitleFontLimit, BigFont, "BigFont" );
+	g_ListFont = LoadFont( ComputeListFontName( style ), kListFontLimit, SmallFont, "the menu's own" );
 	g_Style = style;
 }
 
@@ -139,6 +154,31 @@ FFont *SkinFont( )
 FFont *SkinTitleFont( )
 {
 	return ( g_TitleFont != NULL ) ? g_TitleFont : BigFont;
+}
+
+FFont *SkinListFont( )
+{
+	return ( g_ListFont != NULL ) ? g_ListFont : SkinFont( );
+}
+
+bool SkinHasListFont( )
+{
+	return g_ListFont != NULL;
+}
+
+BrowserLayout SkinLayout( )
+{
+	return g_Style.layout;
+}
+
+int SkinRowHeight( )
+{
+	return g_Style.rowHeight;
+}
+
+bool SkinPartHidden( SkinPart part )
+{
+	return ComputeSkinPartHidden( g_Style, part );
 }
 
 int SkinRadius( int radius )
@@ -192,6 +232,9 @@ FTexture *SkinIconPicture( SkinIcon icon )
 
 FTexture *SkinCursorPicture( )
 {
+	if ( ComputeSkinTakesMenuCursor( g_Style ))
+		return MainMenuCursor( );
+
 	const StylePicture *picture = ComputeSkinTintPicture( g_Style, SkinTint::Glow );
 	return ( picture != NULL ) ? FindStylePicture( picture->name ) : NULL;
 }
