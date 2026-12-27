@@ -63,4 +63,18 @@ int ComputeSkyViewSlots(int total, int wanted, const std::function<bool(int)> &u
 	return ready;
 }
 
+int ComputeSkyPortalDivisor(int asked)
+{
+	return asked < 1 ? 1 : asked > 4 ? 4 : asked;
+}
+
+std::string ComputePictureDivShader(const char *shader, int divisor)
+{
+	static const std::string token = "PICTURE_DIV";
+	const std::string number = std::to_string(divisor) + ".0";
+	std::string out = shader;
+	for (size_t at = out.find(token); at != std::string::npos; at = out.find(token, at + number.size())) out.replace(at, token.size(), number);
+	return out;
+}
+
 }} // namespace zx::hwrender

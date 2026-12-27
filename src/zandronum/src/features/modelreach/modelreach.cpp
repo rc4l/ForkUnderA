@@ -9,6 +9,7 @@
 #include "p_local.h"     // [Doruk-Aksoy] the blockmap
 #include "r_defs.h"
 #include "r_state.h"     // [Doruk-Aksoy] lines and sectors
+#include "r_utility.h"   // [Doruk-Aksoy] R_PointInSubsector
 
 #include <algorithm>
 #include <cstddef>
@@ -160,6 +161,40 @@ bool Reached(const sector_t *sector)
 {
 	const ptrdiff_t i = sector != NULL ? sector - sectors : -1;
 	return i >= 0 && i < (ptrdiff_t)g_stamps.size() && g_stamps[i] == g_stamp;
+}
+
+// [Doruk-Aksoy] Each sector's box from its lines, made once a level.
+static const std::vector<Box> &SectorBoxes()
+{
+	static std::vector<Box> boxes;
+	static int madeFor = 0;
+	if (madeFor == zx::gamecopy::CopyLevel() && boxes.size() == (size_t)numsectors) return boxes;
+	madeFor = zx::gamecopy::CopyLevel();
+	boxes.assign(numsectors, ComputeEmptyBox());
+	const auto point = [](const vertex_t *v) { const double x = FIXED2DBL(v->x), y = FIXED2DBL(v->y); return Box{ x, y, x, y }; };
+	for (int i = 0; i < numsectors; i++)
+		for (int l = 0; l < sectors[i].linecount; l++)
+		{
+			ComputeGrowBox(boxes[i], point(sectors[i].lines[l]->v1));
+			ComputeGrowBox(boxes[i], point(sectors[i].lines[l]->v2));
+		}
+	return boxes;
+}
+
+static Box g_bounds = ComputeEmptyBox();   // [Doruk-Aksoy] what the last bounded view reached lies in
+
+void BoundReached(sector_t *const *list, int count)
+{
+	const std::vector<Box> &boxes = SectorBoxes();
+	g_bounds = ComputeEmptyBox();
+	for (int i = 0; i < count; i++) ComputeGrowBox(g_bounds, boxes[list[i] - sectors]);
+}
+
+bool ActorReached(const zx::gamecopy::ActorRecord &r)
+{
+	if (Reached(r.Sector) || FootprintReached(zx::gamecopy::IndexOf(&r))) return true;
+	return ComputeBoxNear(g_bounds, FIXED2DBL(r.x), FIXED2DBL(r.y), FIXED2DBL(r.radius)) &&
+		ComputeCornerReached(r.x, r.y, r.radius, [](fixed_t x, fixed_t y) { return Reached(R_PointInSubsector(x, y)->sector); });
 }
 
 void EachWideMissed(void (*actor)(int record))

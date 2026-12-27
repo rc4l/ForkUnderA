@@ -4,6 +4,7 @@
 // [rc4l] The skybox portal: the world rendered from a sky viewpoint into the picture that is the sky, the pipelines that paint a picture over a target or onto surfaces by screen position, and the sky surfaces and occluders cut from the world.
 
 #include "features/hwrender/diligent/dgsky_internal.h"
+#include <string>
 #include <vector>
 #include "features/gamecopy/players.h"   // [rc4l] the sky viewpoints as the render copy holds them
 
@@ -68,7 +69,8 @@ static const char *kSkyPortalPS =
 	"layout(location = 0) in vec2 vUV;\n"
 	"layout(binding = 1) uniform texture2D uTex; uniform sampler uTex_sampler;\n"
 	"layout(location = 0) out vec4 outColor;\n"
-	"void main() { outColor = vec4(texture(sampler2D(uTex, uTex_sampler), vUV).rgb, 1.0); }\n";
+	// [Doruk-Aksoy] By screen position as the sky surfaces sample it (kScreenSurfPS), since under dynamic resolution only the picture's top left holds this frame's sky.
+	"void main() { outColor = vec4(texture(sampler2D(uTex, uTex_sampler), gl_FragCoord.xy / (PICTURE_DIV * vec2(textureSize(sampler2D(uTex, uTex_sampler), 0)))).rgb, 1.0); }\n";
 
 const char *PictureVS() { return kSkyPortalVS; }
 
@@ -146,8 +148,9 @@ static const char *kScreenSurfPS =
 	"layout(location = 0) out vec4 outColor;\n"
 	"void main() {\n"
 	FUA_MIRROR_CLIP_GLSL("vWorld")
-	// [rc4l] Sampled by screen fraction against the sky picture's own size, since a texel fetch or uScreen is wrong whenever the picture is not the window's size (a side-by-side window, a mirror's constants, fua_dg_skyportal_scale).
-	"    vec2 uv = gl_FragCoord.xy / vec2(textureSize(sampler2D(uSky, uSky_sampler), 0));\n"
+	// [rc4l] Sampled by screen fraction against the sky picture's own size, since a texel fetch or uScreen is wrong whenever the picture is not the window's size (a side-by-side window, a mirror's constants).
+	// [Doruk-Aksoy] PICTURE_DIV is how many times smaller than the frame it is drawn (fua_dg_skyportal_scale).
+	"    vec2 uv = gl_FragCoord.xy / (PICTURE_DIV * vec2(textureSize(sampler2D(uSky, uSky_sampler), 0)));\n"
 	"    outColor = vec4(texture(sampler2D(uSky, uSky_sampler), uv).rgb, 1.0);\n"
 	"}\n";
 
@@ -162,17 +165,17 @@ static const char *kScreenSurfDepthPS =
 
 // [rc4l] The pipeline for such surfaces: texType says whether uSky is one fixed picture (the sky) or one per binding (each stacked view).
 Diligent::RefCntAutoPtr<Diligent::IPipelineState> CreateScreenSurfacePSO(const char *name,
-	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly)
+	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly, int pictureDiv)
 {
 	Diligent::RefCntAutoPtr<Diligent::IPipelineState> pso;
 	auto *dev = GetDevice();
 	auto *swap = GetSwapChain();
 	if (!dev || !swap || !g_cb) return pso;
 	const auto &sd = swap->GetDesc();
-	const char *ps = depthOnly ? kScreenSurfDepthPS : kScreenSurfPS;
+	const std::string ps = ComputePictureDivShader(depthOnly ? kScreenSurfDepthPS : kScreenSurfPS, pictureDiv);
 	Diligent::RefCntAutoPtr<Diligent::IShader> svs, sps;
 	svs = CompileShader(Diligent::SHADER_TYPE_VERTEX, name, kScreenSurfVS);
-	sps = CompileShader(Diligent::SHADER_TYPE_PIXEL, name, ps);
+	sps = CompileShader(Diligent::SHADER_TYPE_PIXEL, name, ps.c_str());
 	if (!svs || !sps) return pso;
 
 	Diligent::ShaderResourceVariableDesc surfVars[] = {
@@ -265,9 +268,7 @@ int EnsureSkyPortalResources(int views)
 	if (!dev || !swap) return 0;
 
 	// [rc4l] Full resolution, since a sky portal is a view of a city whose pixels land 1:1 and halved looked softer than GL, with fua_dg_skyportal_scale left to halve it when a map needs the frame time.
-	int div = fua_dg_skyportal_scale;
-	if (div < 1) div = 1;
-	if (div > 4) div = 4;
+	const int div = ComputeSkyPortalDivisor(fua_dg_skyportal_scale);
 	const int w = FrameWidth() / div, h = FrameHeight() / div;
 	if (w <= 0 || h <= 0) return 0;
 	if (g_skyPortalW != w || g_skyPortalH != h)
@@ -275,14 +276,16 @@ int EnsureSkyPortalResources(int views)
 		for (int i = 0; i < kMaxSkyPortalViews; i++) g_skyViews[i] = SkyPortalView();
 		g_skyPortalSRB.Release();
 		g_skyPortalSRBView = -1;
+		g_skyPortalPSO.Release();	// [Doruk-Aksoy] its shader holds the divisor, as the surfaces' does
+		g_skySurfPSO.Release();
 		g_skyPortalW = w; g_skyPortalH = h;
 	}
 
 	// [rc4l] Same standing as the dome it replaces: drawn first, never against the depth buffer, into the frame's own targets.
-	if (!g_skyPortalPSO && !CreatePicturePSO("fua sky portal", kSkyPortalPS, Diligent::FILTER_TYPE_LINEAR, swap->GetDesc().DepthBufferFormat, g_skyPortalPSO, SceneColorFormat()))
+	if (!g_skyPortalPSO && !CreatePicturePSO("fua sky portal", ComputePictureDivShader(kSkyPortalPS, div).c_str(), Diligent::FILTER_TYPE_LINEAR, swap->GetDesc().DepthBufferFormat, g_skyPortalPSO, SceneColorFormat()))
 		return 0;
 	// [Doruk-Aksoy] Mutable, so each picture binds its own.
-	if (!g_skySurfPSO) g_skySurfPSO = CreateScreenSurfacePSO("fua sky surface", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE);
+	if (!g_skySurfPSO) g_skySurfPSO = CreateScreenSurfacePSO("fua sky surface", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE, false, div);
 	// [Doruk-Aksoy] Made as the frame first needs each and kept until the size changes, a view that fails passed over for the next.
 	const int ready = ComputeSkyViewSlots(kMaxSkyPortalViews, views, [&](int i) { return MakeSkyPortalView(i, w, h); }, g_skyViewSlots);
 	if (ready == 0) return 0;

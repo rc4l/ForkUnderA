@@ -7,6 +7,7 @@
 #define ZX_SKYPORTAL_COMPUTE_H
 
 #include <functional>
+#include <string>
 
 namespace zx { namespace hwrender {
 
@@ -39,6 +40,12 @@ bool ComputeSkyViewComplete(bool color, bool depth, bool binding);
 
 // [Doruk-Aksoy] Up to `wanted` of `total` views that usable(i) readies, in order, into slots: one that can't be made is passed over, so the rest still draw.
 int ComputeSkyViewSlots(int total, int wanted, const std::function<bool(int)> &usable, int *slots);
+
+// [Doruk-Aksoy] What a side of the sky picture is of the frame's (fua_dg_skyportal_scale), 1 to 4 times smaller.
+int ComputeSkyPortalDivisor(int asked);
+
+// [Doruk-Aksoy] A shader reading a picture that divisor smaller than the frame by screen position, its PICTURE_DIV made the number.
+std::string ComputePictureDivShader(const char *shader, int divisor);
 
 }} // namespace zx::hwrender
 
