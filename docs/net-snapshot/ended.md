@@ -121,3 +121,8 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
   and by a range check a client's own eye makes go another way, with a jump on each branch after it.
 - `tools/fuactl/scenarios/netgonewalk.mjs`: a player walks through where a barrel stood while its
   record is still held for a slow client.
+- `tools/fuactl/scenarios/netlastframes.mjs`: the instant frames that end a Death or a Spawn that
+  lasted, on five kinds of actor, with and without a jump, and none for one a script removed. It
+  fails, by the first of the limits above.
+- `tools/fuactl/scenarios/netfirstframes.mjs`: the effects before a jump in the first tic of a Death
+  that lasts. It fails, by the second.
