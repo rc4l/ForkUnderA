@@ -576,6 +576,8 @@ std::vector<int> &g_wide = g_records.wide;
 std::vector<int> g_firstIn;          // [rc4l] each sector's first record
 std::vector<int> g_skyBoxes;         // [rc4l] each sector's floor and ceiling sky viewpoint records
 std::vector<int> g_slotSkyBoxes;     // [Doruk-Aksoy] each sector portal slot's skybox record for the walls copying it, -1 the plain sky
+std::vector<unsigned> g_planeSlots;   // [Doruk-Aksoy] each sector's floor and ceiling portal slots, taken with its sky viewpoints
+std::vector<PortalHorizon> g_slotHorizons;   // [Doruk-Aksoy] each sector portal slot as an EE plane or horizon portal
 int g_defaultSkyBox = -1;
 std::vector<const AActor *> g_skyViewpoints;   // [Doruk-Aksoy] each sector's floor and ceiling sky viewpoints, kept until the sector is noted
 const AActor *g_defaultViewpoint = NULL;   // [Doruk-Aksoy] the level's default one they were looked up under
@@ -975,7 +977,23 @@ int RecordIndexOf(const AActor *a);
 // [Doruk-Aksoy] Sector i's sky viewpoints looked up again.
 void TakeSkyViewpoints(int i)
 {
-	for (int pos = 0; pos < 2; pos++) g_skyViewpoints[i * 2 + pos] = sectors[i].GetSkyBox(pos);
+	for (int pos = 0; pos < 2; pos++)
+	{
+		g_skyViewpoints[i * 2 + pos] = sectors[i].GetSkyBox(pos);
+		g_planeSlots[i * 2 + pos] = sectors[i].Portals[pos];
+	}
+}
+
+// [Doruk-Aksoy] Every sector portal slot as an EE plane or horizon portal.
+void TakeSlotHorizons()
+{
+	g_slotHorizons.resize(sectorPortals.Size());
+	for (unsigned i = 0; i < sectorPortals.Size(); i++)
+	{
+		const int origin = (int)ComputeIndexIn(sectorPortals[i].mOrigin, sectors, numsectors);
+		g_slotHorizons[i].kind = zx::portaltable::ComputePortalHorizonKind(sectorPortals[i].mType, origin);
+		g_slotHorizons[i].origin = origin;
+	}
 }
 
 // [rc4l] Each sector's sky viewpoints and the level's default one, as records.
@@ -985,6 +1003,7 @@ void FillSkyBoxes(const std::vector<int> &sectorsTaken)
 	const AActor *const standard = P_GetDefaultSkybox();
 	const bool whole = g_sectorsNoted.log.whole || g_skyViewpoints.size() != (size_t)numsectors * 2 || standard != g_defaultViewpoint;
 	g_skyViewpoints.resize((size_t)numsectors * 2);
+	g_planeSlots.resize(g_skyViewpoints.size());
 	if (whole) for (int i = 0; i < numsectors; i++) TakeSkyViewpoints(i);
 	else
 	{
@@ -1000,6 +1019,7 @@ void FillSkyBoxes(const std::vector<int> &sectorsTaken)
 	g_slotSkyBoxes.resize(sectorPortals.Size());
 	for (unsigned i = 0; i < sectorPortals.Size(); i++)
 		g_slotSkyBoxes[i] = zx::portaltable::ComputeCopiedWallSkybox(sectorPortals[i].mType, RecordIndexOf(sectorPortals[i].mSkybox));
+	TakeSlotHorizons();
 }
 
 // [rc4l] The first member two records hold differently, or NULL.
@@ -1529,6 +1549,19 @@ int WallSkyBoxOf(unsigned slot)
 	return slot < g_slotSkyBoxes.size() ? g_slotSkyBoxes[slot] : -1;
 }
 
+PortalHorizon SlotHorizonOf(unsigned slot)
+{
+	if (slot < g_slotHorizons.size()) return g_slotHorizons[slot];
+	const PortalHorizon none = { zx::portaltable::PortalHorizonKind::kNone, -1 };
+	return none;
+}
+
+PortalHorizon PlaneHorizonOf(const sector_t *sector, int plane)
+{
+	const ptrdiff_t i = ComputeIndexIn(sector, sectors, numsectors);
+	return SlotHorizonOf(i >= 0 && i * 2 + 1 < (ptrdiff_t)g_planeSlots.size() ? g_planeSlots[i * 2 + plane] : zx::portaltable::kNoPortalSlot);
+}
+
 int DefaultSkyBox()
 {
 	return g_defaultSkyBox;
@@ -1590,6 +1623,11 @@ void InitLevel()
 	g_skyBoxes.clear();
 	g_skyViewpoints.clear();
 	g_slotSkyBoxes.clear();
+	// [Doruk-Aksoy] The portal slots map setup gave, so a flat baked before the first fill already gives way to its horizon.
+	g_planeSlots.resize((size_t)numsectors * 2);
+	for (int i = 0; i < numsectors; i++)
+		for (int pos = 0; pos < 2; pos++) g_planeSlots[i * 2 + pos] = sectors[i].Portals[pos];
+	TakeSlotHorizons();
 	g_defaultSkyBox = -1;
 	g_sources.clear();
 	g_cameras.clear();
@@ -1621,6 +1659,7 @@ void ForgetLevel()
 	InitLights();
 	g_firstIn.clear();
 	g_skyViewpoints.clear();
+	g_planeSlots.clear();
 }
 
 void FillMap()
@@ -1718,7 +1757,8 @@ void CheckKept()
 	if (lists > 0) PrescanMissed("subsector light lists, count", lists);
 	int skies = g_defaultSkyBox != RecordIndexOf(P_GetDefaultSkybox()) ? 1 : 0;
 	for (int i = 0; i < numsectors; i++)
-		for (int pos = 0; pos < 2; pos++) if (g_skyViewpoints[i * 2 + pos] != sectors[i].GetSkyBox(pos)) skies++;
+		for (int pos = 0; pos < 2; pos++)
+			if (g_skyViewpoints[i * 2 + pos] != sectors[i].GetSkyBox(pos) || g_planeSlots[i * 2 + pos] != sectors[i].Portals[pos]) skies++;
 	if (skies > 0) PrescanMissed("sky boxes, count", skies);
 }
 

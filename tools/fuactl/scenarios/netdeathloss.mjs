@@ -2,6 +2,9 @@
 // client-side marker, then a two-tic visible state that spawns another and ends the ball, each
 // death's first copy lost with its frame and its leave cutting the later copies: exit 0 when each
 // client's markers match the server's deaths (B.23).
+// [Kaori-Chani] A second gunner's rockets hit a target that moves away right after, in a Death that
+// has left again by when the lost record is in: no client's smoke goes on past the hit, nor do its
+// mirrors, waiting there for the record, make any.
 //
 // usage:  node scenarios/netdeathloss.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -32,18 +35,37 @@ export const READ_TICS = (VOLLEY - 1) * GAP_TICS + 70 + 35;
 // [Kaori-Chani] The tics a report may take to print, ten seconds.
 export const REPORT_TICS = 350;
 
-const fire = `    TROO F 1 A_SpawnProjectile("${BALL}", 32, 0, 0, CMF_AIMDIRECTION)\n`
+// [Kaori-Chani] The second lane: its gunner, rocket and target, the rocket's speed, the target's
+// place and size, the tics after a hit it stands there and then stands aside, and the smoke.
+export const ROCKETEER = "ZxRunGunner", ROCKETEER_ED = 20534;
+export const ROCKET = "ZxRunRocket", TARGET = "ZxRunTarget", TARGET_ED = 20535;
+export const PUFF = "ZxRunPuff", SPENT = "ZxRunSpent", ROCKET_SPEED = 20, ROCKET_RADIUS = 6;
+export const RUN_Y = 800, TARGET_X = 768, TARGET_RADIUS = 20, STAY_TICS = 2, ASIDE_TICS = 20;
+export const MOVE_SCRIPT = 2, ASIDE = 128;
+// [Kaori-Chani] The rocket's Death, past the hit's own frame and over before its lost record is
+// sent again, and the tics between two puffs of smoke.
+export const RUN_DEATH = 8, PUFF_TICS = 4;
+// [Kaori-Chani] Where a rocket stands as it hits: short of the target's box by under a step.
+export const HIT_X = TARGET_X - TARGET_RADIUS - ROCKET_RADIUS;
+// [Kaori-Chani] Units past there a puff may stand, as a mirror stops at the contact, which can be
+// past the server's last step, and the wire rounds both.
+export const PAST_SLACK = 9;
+// [Kaori-Chani] How near to there a puff is of a mirror waiting: one of a tic it flew stands that
+// tic's advance behind its start, so two of the least that smokes (ComputeTicsFlown).
+export const WAIT_NEAR = (2 * ROCKET_SPEED) / 8;
+
+const firing = (cls) => `    TROO F 1 A_SpawnProjectile("${cls}", 32, 0, 0, CMF_AIMDIRECTION)\n`
   + `    TROO A ${GAP_TICS - 1}\n`;
 // [Kaori-Chani] A client-side spawn of a client-side class, which the server skips, so a marker
 // can't reach a client as a cosmetic event and only its mirror's Death makes one.
 const marker = (cls) => `A_SpawnItemEx("${cls}", 0, 0, 0, 0, 0, 0, 0, `
   + "SXF_NOCHECKPOSITION | SXF_CLIENTSIDE)";
-const lasting = (name) => `Actor ${name}\n{\n  +CLIENTSIDEONLY\n  +NOINTERACTION\n  States\n  {\n`
+const lasting = (name, over = "") => `Actor ${name}${over}\n{\n`
+  + `  +CLIENTSIDEONLY\n  +NOINTERACTION\n  States\n  {\n`
   + "  Spawn:\n    TNT1 A 3000\n    Stop\n  }\n}\n";
 
-// [Kaori-Chani] The ball flies one looping state and does no damage.
-export const DECORATE = `
-Actor ${GUNNER} ${GUNNER_ED}
+const gunner = (cls, ed, shot) => `
+Actor ${cls} ${ed}
 {
   Monster
   Radius 16
@@ -56,11 +78,13 @@ Actor ${GUNNER} ${GUNNER_ED}
     TROO A 2 A_Look
     Loop
   See:
-${fire.repeat(VOLLEY)}    TROO A -1
+${firing(shot).repeat(VOLLEY)}    TROO A -1
     Stop
   }
 }
-
+`;
+// [Kaori-Chani] The ball flies one looping state and does no damage.
+export const DECORATE = `${gunner(GUNNER, GUNNER_ED, BALL)}
 Actor ${BALL}
 {
   Projectile
@@ -80,12 +104,60 @@ ${`    TNT1 A 0 ${marker(HEAD)}\n`.repeat(HEADS)}    MISL B ${DEATH_TICS} ${mark
 }
 
 ${lasting(HEAD)}
-${lasting(TAIL)}`;
+${lasting(TAIL)}
+${gunner(ROCKETEER, ROCKETEER_ED, ROCKET)}
+Actor ${ROCKET}
+{
+  Projectile
+  Radius ${ROCKET_RADIUS}
+  Height 8
+  Speed ${ROCKET_SPEED}
+  Damage 1
+  +ROCKETTRAIL
+  States
+  {
+  Spawn:
+    MISL A 1
+    Loop
+  Death:
+    MISL B ${RUN_DEATH} ${marker(SPENT)}
+    Stop
+  }
+}
 
-// [Kaori-Chani] Puked on the server: the gunner wakes, sees a player and fires its volley.
+Actor ${TARGET} ${TARGET_ED}
+{
+  Radius ${TARGET_RADIUS}
+  Height 56
+  Health 100000
+  PainChance 256
+  +SOLID
+  +SHOOTABLE
+  +NOBLOOD
+  States
+  {
+  Spawn:
+    BAR1 A -1
+    Stop
+  Pain:
+    BAR1 A 1 ACS_ExecuteAlways(${MOVE_SCRIPT}, 0)
+    Goto Spawn
+  }
+}
+
+${lasting(PUFF, " replaces RocketSmokeTrail")}
+${lasting(SPENT)}`;
+
+const put = (y) => [0, TARGET_X * 65536, y * 65536, 0, 0]
+  .flatMap((v) => [PCD.PUSHNUMBER, v]).concat(PCD.SETACTORPOSITION, PCD.DROP);
+
+// [Kaori-Chani] Puked on the server: each gunner wakes, sees a player and fires its volley; and the
+// one the hit target runs, which stands it aside and back again before the next.
 export const SCRIPTS = [
   { number: 1, type: SCRIPT.CLOSED,
     code: [...callSpecial(SPECIAL.Thing_Activate, [GUNNER_TID]), PCD.TERMINATE] },
+  { number: MOVE_SCRIPT, type: SCRIPT.CLOSED, code: [PCD.DELAYDIRECT, STAY_TICS,
+    ...put(RUN_Y + ASIDE), PCD.DELAYDIRECT, ASIDE_TICS, ...put(RUN_Y), PCD.TERMINATE] },
 ];
 
 export function buildLossMap() {
@@ -95,6 +167,8 @@ export function buildLossMap() {
   m.thing({ x: 448, y: 512, angle: 90, type: 1 });
   addPlayerStarts(m, [[640, 512], [832, 512], [1280, 512]]);
   m.thing({ x: GUNNER_X, y: LANE_Y, angle: 0, type: GUNNER_ED, id: GUNNER_TID, dormant: true });
+  m.thing({ x: GUNNER_X, y: RUN_Y, angle: 0, type: ROCKETEER_ED, id: GUNNER_TID, dormant: true });
+  m.thing({ x: TARGET_X, y: RUN_Y, angle: 180, type: TARGET_ED });
   return m;
 }
 
@@ -122,6 +196,36 @@ export function lossCounts(rows) {
   return counts;
 }
 
+// [Kaori-Chani] A client's second lane: its rockets still there, its Deaths by the target, how far
+// past the hit its smoke goes, its puffs before there, and those a waiting mirror made.
+export function runCounts(rows) {
+  const of = (cls) => (rows || []).filter((r) => (r.c === cls)
+    && (Math.abs(r.y - RUN_Y) < LANE_BAND)).map((r) => r.x);
+  const puffs = of(PUFF);
+  return { rockets: of(ROCKET).length, spent: of(SPENT).length,
+    puffs: puffs.filter((x) => x <= HIT_X - WAIT_NEAR).length,
+    waiting: puffs.filter((x) => (x > HIT_X - WAIT_NEAR) && (x <= HIT_X + PAST_SLACK)).length,
+    past: puffs.filter((x) => x > HIT_X + PAST_SLACK).length,
+    most: Math.max(0, ...puffs.map((x) => x - HIT_X)) };
+}
+
+// [Kaori-Chani] Its faults: a Death short, no smoke on the way to be read, or smoke past the hit or
+// made waiting there.
+export function runFaults({ rockets, spent, puffs, waiting, past, most }) {
+  const faults = [], flight = (HIT_X - GUNNER_X) / ROCKET_SPEED;
+  if (rockets) faults.push(`${rockets} rockets still stand at the read`);
+  if (spent !== VOLLEY) faults.push(`it shows ${spent} of the ${VOLLEY} rockets' Deaths`);
+  if (puffs < (VOLLEY * flight) / (2 * PUFF_TICS)) {
+    faults.push(`it shows only ${puffs} puffs of smoke on the rockets' way`);
+  }
+  if (waiting) faults.push(`its rockets made ${waiting} puffs of smoke waiting at the hit`);
+  if (past) {
+    faults.push(`${past} puffs of smoke stand past where the rockets hit, ${most.toFixed(0)} `
+      + "units at most");
+  }
+  return faults;
+}
+
 // [Kaori-Chani] The server's faults: a ball still flying or dying at the read, or a marker, which
 // only a client makes.
 export function serverFaults({ balls, head, tail, off }) {
@@ -147,15 +251,17 @@ export function clientFaults({ head, tail, off }) {
 }
 
 // [Kaori-Chani] A server report's datagrams fua_snap_debug_deathloss dropped, its deaths cut at
-// their leave, never sent or with later copies cut, and the leaves their copies held, each null
-// without its line.
+// their leave, never sent or with later copies cut, the leaves their copies held, and the last
+// records kept and of those dropped with a client untold, each null without its line.
 export function lossReportOf(text) {
   const s = String(text ?? "");
   const drop = s.match(/deathloss \d+ \((\d+) dropped\)/);
   const cut = s.match(/deaths dropped: (\d+) NEVER SENT, (\d+) with later copies cut/);
   const held = s.match(/leaves held for copies (\d+)/);
+  const ends = s.match(/ended actors: (\d+) last records kept, (\d+) dropped untold/);
   return { dropped: drop ? Number(drop[1]) : null, neverSent: cut ? Number(cut[1]) : null,
-    cut: cut ? Number(cut[2]) : null, held: held ? Number(held[1]) : null };
+    cut: cut ? Number(cut[2]) : null, held: held ? Number(held[1]) : null,
+    ends: ends ? Number(ends[1]) : null, untold: ends ? Number(ends[2]) : null };
 }
 
 // [Kaori-Chani] The report's faults at level 3: too few frames dropped, or deaths reaching their
@@ -185,6 +291,20 @@ export async function serverReport(set) {
   return readEngineLog(inst).slice(from);
 }
 
+// [Kaori-Chani] What a report says of the last records, the server printing no line for none kept.
+export const endsText = ({ ends, untold }) => (ends === null) ? "no last records reported"
+  : `${ends} last records kept, ${untold} of them dropped with a client untold`;
+
+// [Kaori-Chani] The most tics a server keeps a last record (SNAP_END_HOLD), and a few.
+const END_TICS = 110;
+// [Kaori-Chani] A loss lane's report, the server done with its last records: how many it gave up on
+// tells a Death that never came to a client from one that a client left unrun.
+export async function endsReport(set) {
+  await cap.waitTics(set.server.c, END_TICS);
+  const report = lossReportOf(await serverReport(set));
+  return { ...report, text: endsText(report) };
+}
+
 export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   await cap.exec(sc, "fua_snap_debug_deathloss 1", { quietMs: 100 });
@@ -200,14 +320,18 @@ export async function judgeNetplay(set, label) {
   faults.push(...reportFaults(report).map((f) => `${who(set.server)}: ${f}`));
   const named = [];
   for (const m of set.clients) {
-    const counts = lossCounts(await actorRows(m.c, { all: true }));
+    const rows = await actorRows(m.c, { all: true });
+    const counts = lossCounts(rows), run = runCounts(rows);
     faults.push(...clientFaults(counts).map((f) => `${who(m)}: ${f}`));
-    named.push(`${who(m)} ${counts.head}/${counts.tail}`);
+    faults.push(...runFaults(run).map((f) => `${who(m)}: ${f}`));
+    named.push(`${who(m)} ${counts.head}/${counts.tail}, ${run.puffs} puffs, `
+      + `${run.waiting} waiting, ${run.past} past`);
   }
   const reportText = `; the server dropped ${report.dropped} datagrams, and at their `
-    + `leave cut ${report.cut} deaths' later copies and held ${report.held ?? 0} for them`;
+    + `leave cut ${report.cut} deaths' later copies and held ${report.held ?? 0} for them; `
+    + endsText(report);
   const r = result(label, faults, `each client's markers match the volley's ${VOLLEY} deaths, `
-    + `${HEADS} ${HEAD} and one ${TAIL} a death`);
+    + `${HEADS} ${HEAD} and one ${TAIL} a death, and no rocket smokes past its hit`);
   return { ...r, line: `${r.line}; head/tail markers: ${named.join(", ")}${reportText}` };
 }
 

@@ -246,8 +246,9 @@ int ComputeMsDepartureCut(int departure, int floorTic, int headTics);
 int ComputeMsToldFloor(int floorTic, bool bTold, int toldTic);
 
 // [Kaori-Chani] The tics a new mirror replays from its actor's spawn before its frame's advance,
-// those past the frame's, none past SNAP_MS_CATCHUP or for a ring not fresh (c44d7).
-int ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics);
+// those past the frame's, none past `most` or for a ring not fresh (c44d7).
+int ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics,
+	int most = SNAP_MS_CATCHUP);
 
 // [Kaori-Chani] Whether a spawn replay's steps can be placed where the mirror was on their tics: a
 // missile still moving, back along its velocity, as no other's places are known (c44d12).

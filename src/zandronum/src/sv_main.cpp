@@ -2345,6 +2345,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// should be able to go back is the gametic they connected with.
 	g_aClients[lClient].lLastServerGametic = gametic;
 	g_aClients[lClient].drawnTics = zx::netsnapshot::SnapDrawnTold( );
+	g_aClients[lClient].lCommandWaited = 0;
 
 	// [AK] Clear any recent command gametics from the client.
 	g_aClients[lClient].recentMoveCMDs.clear();
@@ -6214,7 +6215,7 @@ static bool server_ClientMove( BYTESTREAM_s *pByteStream, bool bSentBackup )
 	return result;
 }
 
-ClientMoveCommand::ClientMoveCommand ( BYTESTREAM_s *pByteStream )
+ClientMoveCommand::ClientMoveCommand ( BYTESTREAM_s *pByteStream ) : arrivedTic ( gametic )
 {
 	ticcmd_t *pCmd = &moveCmd.cmd;
 
@@ -6303,6 +6304,7 @@ bool ClientMoveCommand::process( const ULONG clientIndex ) const
 		client->drawnTics = moveCmd.drawnTics;
 	// [Kaori-Chani] The frame's is this very command's, whatever tic it answers.
 	client->drawnTics.frame = moveCmd.drawnTics.frame;
+	client->lCommandWaited = gametic - arrivedTic;
 
 	// If the client is attacking, he always sends the name of the weapon he's using.
 	if ( cmd->ucmd.buttons & BT_ATTACK )

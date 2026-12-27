@@ -1163,7 +1163,7 @@ void P_StartConversation (AActor *npc, AActor *pc, bool facetalker, bool saveang
 		// [Doruk-Aksoy] uzdoom: a +DONTFACETALKER speaker keeps its angle through a conversation (features/decorate-uzdoom).
 		if (!(npc->flags8 & MF8_DONTFACETALKER))
 			A_FaceTarget (npc);
-		pc->angle = R_PointToAngle2 (pc->x, pc->y, npc->x, npc->y);
+		pc->angle = pc->AngleTo(npc);
 	}
 	if ((npc->flags & MF_FRIENDLY) || (npc->flags4 & MF4_NOHATEPLAYERS))
 	{

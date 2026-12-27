@@ -25,7 +25,8 @@ sequence order: delivered (the acked one, or its bit set), lost (its bit clear a
 in-order fold of what arrived. A delivered datagram folds only the groups it actually wrote. A lost
 one is repaired: every entity, psprite, mover and property slot it carried reverts its `sent` to
 `believed`, whole entity rather than group, so the next delta re-sends it, and each repaired entity
-and psprite is then rebuilt over the datagrams still in flight (`snapcl_RebuildRepaired`):
+and psprite is then rebuilt over the datagrams still in flight (`snapcl_RebuildRepaired`), but an
+actor's last record is marked to go again whole (`endAgain`), whatever of it is in flight:
 `believed` with every pending record for it merged over in order, what the client will hold once
 they land. Nothing is retransmitted as such. The freeze record needs no repair: what a client will
 hold is the newest one still pending, else the newest acknowledged (`snapcl_FreezeTold`), so a lost
@@ -119,12 +120,12 @@ report.
 The classifier is `interest_compute`, a pure unit, with the bands, the age bounds
 (`SNAPCL_AGE_PROMOTE`, `SNAPCL_AGE_FORCE`, `SNAPCL_AGE_COSMETIC`), the distance rings
 (`SNAPCL_DIST_RINGS`, `SNAPCL_DIST_BUCKETS`), the priority hints the capture sets (`SNAPPRI_PLAYER`,
-`SNAPPRI_MISSILE`, `SNAPPRI_HOMING`, `SNAPPRI_TERMINAL`) and the settled scheduler constants.
-`snapcl_Tier` fills `SnapTierIn` from the record, the view and the settings (`fua_snap_entergrade`,
-`fua_snap_missile_dist`, `fua_snap_cull_dist`, the cone), calls `ComputeTier`, and counts the
-terminal sequence it reports (`SnapTierOut`: seen, promoted inside the frame's
-`SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelivery`. The interest cull,
-out of view or past `fua_snap_cull_dist`, exempts a missile, a terminal sequence and a record
+`SNAPPRI_MISSILE`, `SNAPPRI_HOMING`, `SNAPPRI_TERMINAL`, `SNAPPRI_ENDCOPY`) and the settled
+scheduler constants. `snapcl_Tier` fills `SnapTierIn` from the record, the view and the settings
+(`fua_snap_entergrade`, `fua_snap_missile_dist`, `fua_snap_cull_dist`, the cone), calls
+`ComputeTier`, and counts the terminal sequence it reports (`SnapTierOut`: seen, promoted inside the
+frame's `SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelivery`. The interest
+cull, out of view or past `fua_snap_cull_dist`, exempts a missile, a terminal sequence and a record
 carrying HEALTH or TID, which keep their distance band: a wound reaches a client within a tic, as
 the legacy `SendWoundedHealth` sends it below level 3, and a script finds a retagged actor at once.
 
@@ -151,7 +152,9 @@ bandwidth](design.md#5-interest-management-and-bandwidth)).
   `nextSeq`, which starts at 1 and is never rewound.
 - `SnapPendingFrame`: one datagram in flight, with its `seq`, its frame and the rows it carried
   (`SnapSentEntity`, `SnapSentPSprite`, `SnapSentMover`, `SnapSentProps`, `SnapToldFreeze`).
-- `SnapPendingEvent`: one branch event queued for one client.
+- `SnapPendingEvent`: one branch event queued for one client. One marked terminal, a death or a
+  flight's end, goes out as `SNAPEV_BRANCHDIED`, every copy, so a client that lost the hit's record
+  knows the flight is over ([entities.md](entities.md)).
 - `SnapChunk`, `SnapViewpoint`: one datagram's slice of the payload, marked when it carries a
   death's first copy (`fua_snap_debug_deathloss`), and where the client looks.
 - `SnapEmitRec`: one staged record or event, before layout; `s_bounds` and `s_cuts` hold the
@@ -205,6 +208,7 @@ The ack reading (`computation/ack_compute.h`):
   declares lost, inside the history or past it, which it then refuses.
 - `ComputeAckFold`: the client's ack state after a datagram arrives, the newest sequence and the
   history behind it.
+- `ComputeLinkCut`: whether a lane's cut link (`fua_snap_debug_cut`) is down on a tic.
 - `ComputeLostMaskAdvance`, `ComputeLostMaskMark`, `ComputeSetAfterLost`: the server's record of the
   datagrams it declared lost, and the bits a later ack sets for them.
 
@@ -222,6 +226,8 @@ Report readings, per frame or per window (each feeds a `[snap]` line):
 - `DeathCopiesOwed`, `HeldUnleft`: whether a client holding an id is owed copies of its death, so
   its leave waits, and whether a client holds an id it hasn't been sent a leave for, which keep and
   free the id in `ReleaseNetID`.
+- `RecordTold`: whether a client has acknowledged all of a record, which a kept last record asks
+  ([ended.md](ended.md)).
 - `AcksAhead`: acks ignored for naming a datagram not yet sent, on the datagram delivery line.
 - `RepairStats`, `AckLossStats`, `MaybeStats`, `PresenceStats`: what repair reverted -- frames,
   entities, movers and property slots -- frames resolved and lost, unconfirmed enters, and enters

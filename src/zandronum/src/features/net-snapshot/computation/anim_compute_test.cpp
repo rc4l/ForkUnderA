@@ -1432,6 +1432,7 @@ TEST(SnapshotAnim, ANewMirrorReplaysFromItsActorsSpawn)
 	EXPECT_EQ(3, ComputeMsSpawnReplay(true, 5, 2));
 	EXPECT_EQ(0, ComputeMsSpawnReplay(true, 2, 2)) << "spawned in the frame";
 	EXPECT_EQ(0, ComputeMsSpawnReplay(true, 0, 2)) << "on time";
+	EXPECT_EQ(28, ComputeMsSpawnReplay(true, 30, 2, 35)) << "a missile run through lag";
 	EXPECT_EQ(SNAP_MS_CATCHUP, ComputeMsSpawnReplay(true, 2 + SNAP_MS_CATCHUP, 2));
 	EXPECT_EQ(0, ComputeMsSpawnReplay(true, 3 + SNAP_MS_CATCHUP, 2)) << "past the reach";
 	EXPECT_EQ(0, ComputeMsSpawnReplay(false, 5, 2)) << "not fresh";

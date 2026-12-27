@@ -93,6 +93,24 @@ export class UdmfMap {
     return s;
   }
 
+  // [Doruk-Aksoy] A floor plan in tiles between the xs and the ys: pick(i, j) gives a tile's sector or null for solid, and lines go only where two tiles differ, every side styled by side; outside(i, j) gives the sectors past the edges, solid unless told.
+  tiles(xs, ys, pick, side = {}, outside = () => null) {
+    const at = (i, j) => (i < 0 || j < 0 || i >= xs.length - 1 || j >= ys.length - 1 ? outside(i, j) : pick(i, j));
+    // [Doruk-Aksoy] A wall's texture goes above and below an opening.
+    const step = side.texturemiddle ? { texturetop: side.texturemiddle, texturebottom: side.texturemiddle } : side;
+    // [Doruk-Aksoy] The line's right is `right` when walked from a to b.
+    const between = (right, left, a, b) => {
+      if (right === left) return;
+      if (right === null) this.wall(...b, ...a, left, side);
+      else if (left === null) this.wall(...a, ...b, right, side);
+      else this.opening(...a, ...b, right, left, step, step);
+    };
+    for (let i = 0; i < xs.length; i++)
+      for (let j = 0; j < ys.length - 1; j++) between(at(i, j), at(i - 1, j), [xs[i], ys[j]], [xs[i], ys[j + 1]]);
+    for (let j = 0; j < ys.length; j++)
+      for (let i = 0; i < xs.length - 1; i++) between(at(i, j - 1), at(i, j), [xs[i], ys[j]], [xs[i + 1], ys[j]]);
+  }
+
   // [rc4l] A square of self-referencing lines, both sides in one new sector, the trick that hides a sector inside another; GL draws what it encloses as the surrounding sector.
   selfRef(x0, y0, x1, y1, sectorProps) {
     const s = this.sector(sectorProps);

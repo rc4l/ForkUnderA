@@ -79,7 +79,7 @@ node src/cli.mjs netplay --quit     # stops the set by its tokens
 `compareNetplay` (template.mjs) builds the scenario's map and, for each of its `configs`
 (`{ name, players, observers, lag, loss, serverCvars, clientCvars, broadcast }`), brings up a set and hands it
 to `judgeNetplay(set, label, { wadPath, config })`. The models: `netsync` (scripted changes, a kill, a late
-joiner), `unlaggedhit` (rewound hits), `netbroadcast` (what an observer sees of another's actions),
+joiner), `unlaggedhit` (rewound hits), `unlaggedmissile` (missiles run through lag), `netbroadcast` (what an observer sees of another's actions),
 `waddownload` (fetching a missing wad, two clients at once), `lanbrowse` (a LAN listing joined) and
 `netmapstate` (every family only a server writes of a sector and a line, and a wall's offset, scale and flags, each on a wall of its own so a late joiner gets them by the commands that write a side past its setters), `netstall` (ping measured through a
 server tick stalled by `fua_debug_server_stall_ms`) and `farhitscan` (a pistol at 400 monsters 6,400+ units away, each

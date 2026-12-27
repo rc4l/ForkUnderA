@@ -49,10 +49,21 @@ export const MAPS = {
   // [MGOOOOOO] A drill that may burrow only 32 is refused by the 64 wall, and no copy goes into it though its class burrows walls.
   MAP12: { title: "Too thick a wall", spawn: [["ZXNetDrillShort", 300, 128, 64]], traced: true,
     bound: (d) => d.x - 505, ends: [(d) => d.x > 490 && d.x < 505, "at the wall's face"] },
+  // [Kaori-Chani] MAP07 with an outer wall the drill can't burrow 280 past the way out: a mirror
+  // whose last record left it inside the first wall must not stop there for the second.
+  MAP13: { title: "Flies out at a near wall", build: narrowEast,
+    spawn: [["ZXNetDrill", 496, 128, 64]], flyingOut: true,
+    ends: [(d) => d.x > 840 && d.x < 864, "at the narrow east room's far wall"] },
 };
 
 // [MGOOOOOO] The maps read every tic.
 export const TRACED = Object.keys(MAPS).filter((map) => MAPS[map].traced);
+
+// [Kaori-Chani] The usual two rooms, the east one only to x 864.
+function narrowEast(m) {
+  m.room(0, 0, 512, 256, ROOM, () => ({ side: WALL }));
+  m.room(576, 0, 864, 256, ROOM, () => ({ side: WALL }));
+}
 
 // [MGOOOOOO] One room to x 1024 with a block 128 high from x 384 to 512.
 function blockRoom(m) {

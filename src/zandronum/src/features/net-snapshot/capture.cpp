@@ -51,6 +51,7 @@
 #include <cstdint>	// [Doruk-Aksoy] uintptr_t, the action declaration cache's key
 #include "p_effect.h"
 #include "features/net-snapshot/format.h"
+#include "features/net-snapshot/computation/ack_compute.h"	// [Kaori-Chani] a cut link
 #include "features/net-snapshot/computation/law_compute.h"
 #include "features/net-snapshot/computation/join_compute.h"
 #include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the table
@@ -97,6 +98,9 @@
 #include "s_sndseq.h"	// [Kaori-Chani] SN_CheckSequence, for the probe below
 #include "network/netcommand.h"
 #include "features/net-snapshot/capture.h"
+#include "features/net-snapshot/computation/missilerun_compute.h"	// [Kaori-Chani] a flight's tics
+#include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] an actor's end
+#include "features/net-snapshot/missilerun.h"	// [Kaori-Chani] ActorTic
 #include "features/net-snapshot/report.h"	// the report this file keeps the counters for
 #include "m_misc.h"	// M_GetFuaUserPath, the folder the module writes in
 #include "cmdlib.h"	// CreatePath, which makes it
@@ -280,6 +284,17 @@ static BYTE* g_prevPresent = NULL;
 // them, outside SnapEntityState as the shooter is.
 static SnapVelFrac * g_velFracAtId = NULL;
 static BYTE * g_hasVelFrac = NULL;
+
+// [Kaori-Chani] A missile run through its shooter's lag: its muzzle, the tic it stands as fired in
+// and the one it died in, -1 while it flies; compared, not dereferenced.
+struct SnapFlightAt
+{
+	const AActor*	pActor;
+	fixed_t			muzzle[3];
+	int				fired;
+	int				ended;
+};
+static SnapFlightAt g_flightAt[SNAP_MAXID];
 
 // [Kaori-Chani] Each id's flag words at the last capture, which FLAGS writes.
 static SnapFlagWords * g_flagWords = NULL;
@@ -494,8 +509,30 @@ struct SnapEntryNote
 	// it did, NULL for none since its spawn (c44d15).
 	const FState*	pHead;
 	int				headTic;
+	// [Kaori-Chani] The tic it entered its Death, -1 while it hasn't (NoteDeath).
+	int				deathTic;
+	// [Kaori-Chani] Where g_deathPaths holds the states of that Death, -1 for none.
+	int				path;
 };
 static SnapEntryNote g_entryNotes[SNAP_MAXID];
+// [Kaori-Chani] The states each Death begun in this gametic went through, for the record of one
+// that is over in it (KeepEnded); past the most it only counts them.
+struct SnapDeathPath
+{
+	const AActor*	pActor;
+	unsigned int	count;
+	FState*			states[SNAP_DETOUR_WALK];
+};
+static TArray<SnapDeathPath> g_deathPaths;
+static int g_deathPathsTic = -1;
+
+static SnapDeathPath* snap_DeathPath(const SnapEntryNote& n)
+{
+	return ((n.path >= 0) && (g_deathPathsTic == gametic)
+		&& ((unsigned int)n.path < g_deathPaths.Size())
+		&& (g_deathPaths[n.path].pActor == n.pActor)) ? &g_deathPaths[n.path] : NULL;
+}
+
 // [Kaori-Chani] Set once a snapshot server's capture starts, so SetState elsewhere tests one bool.
 static bool g_bNoteEntries = false;
 
@@ -506,21 +543,104 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 	if ((g_bNoteEntries == false) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID))
 		return;
 	SnapEntryNote& n = g_entryNotes[pActor->NetID];
+	// [Kaori-Chani] A missile's extra tic is the one it stands for (missilerun.h).
+	const int now = ActorTic(pActor);
 	if (bSpawn || (n.pActor != pActor))
 	{
 		n.pActor = pActor;
-		n.spawnTic = bSpawn ? gametic : -1;
+		n.spawnTic = bSpawn ? now : -1;
 		n.pHead = NULL;
+		n.deathTic = -1;
+		n.path = -1;
+		g_flightAt[pActor->NetID].pActor = NULL;
 	}
 	// [Kaori-Chani] A state its last one's chain doesn't reach is a branch's, the head (c44d15).
 	else if ((n.pState != NULL) && (snap_ChainReaches(const_cast<FState*>(n.pState),
 		pActor->state) == false))
 	{
 		n.pHead = pActor->state;
-		n.headTic = gametic;
+		n.headTic = now;
 	}
 	n.pState = pActor->state;
-	n.tic = gametic;
+	n.tic = now;
+	if (n.path < 0)
+		return;
+	SnapDeathPath* const pPath = snap_DeathPath(n);
+	if (pPath == NULL)
+		n.path = -1;
+	else if (pPath->count++ < SNAP_DETOUR_WALK)
+		pPath->states[pPath->count - 1] = pActor->state;
+}
+
+void zx::netsnapshot::NoteDeath( AActor *pActor, FState *pDeath )
+{
+	if ((g_bNoteEntries == false) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID)
+		|| (g_entryNotes[pActor->NetID].pActor != pActor))
+		return;
+	SnapEntryNote& n = g_entryNotes[pActor->NetID];
+	n.pHead = pDeath;
+	n.headTic = ActorTic(pActor);
+	n.deathTic = (pDeath != NULL) ? n.headTic : -1;
+	n.path = -1;
+	if (pDeath == NULL)
+		return;
+	if (g_deathPathsTic != gametic)
+		g_deathPaths.Clear();
+	g_deathPathsTic = gametic;
+	n.path = (int)g_deathPaths.Reserve(1);
+	g_deathPaths[n.path].pActor = pActor;
+	g_deathPaths[n.path].count = 0;
+}
+
+void zx::netsnapshot::NoteRunStarted( const AActor *pMissile, const fixed_t muzzle[3], int tics )
+{
+	if ((g_bNoteEntries == false) || (pMissile->NetID == 0) || (pMissile->NetID >= SNAP_MAXID))
+		return;
+	SnapEntryNote& n = g_entryNotes[pMissile->NetID];
+	if (n.pActor != pMissile)
+		return;
+	n.tic -= tics;
+	n.headTic -= tics;
+	n.spawnTic -= (n.spawnTic >= 0) ? tics : 0;
+	SnapFlightAt& f = g_flightAt[pMissile->NetID];
+	f.pActor = pMissile;
+	for (int a = 0; a < 3; ++a)
+		f.muzzle[a] = muzzle[a];
+	f.fired = ComputeRunFiredTic(gametic, tics);
+	f.ended = -1;
+}
+
+void zx::netsnapshot::NoteRunEnded( const AActor *pMissile, int step, int later )
+{
+	if ((pMissile->NetID >= SNAP_MAXID) || (g_flightAt[pMissile->NetID].pActor != pMissile))
+		return;
+	SnapFlightAt& f = g_flightAt[pMissile->NetID];
+	f.ended = f.fired + step - 1;
+	SnapEntryNote& n = g_entryNotes[pMissile->NetID];
+	n.tic += later;
+	n.headTic += later;
+}
+
+// [Kaori-Chani] The way a missile's enter tells from its muzzle to where it is, none told past the
+// horizon a spawn age is sent to; one that died the way to where it did.
+static void snap_CaptureFlight(const AActor* pActor, SnapVelFrac& to)
+{
+	SnapFlightAt& f = g_flightAt[pActor->NetID];
+	to.tics = 0;
+	to.from[0] = to.from[1] = to.from[2] = 0;
+	if (f.pActor != pActor)
+		return;
+	// [Kaori-Chani] A capture runs as the next tic starts, so the last one run is gametic's before,
+	// unless it is of an actor destroyed in gametic's (KeepEnded).
+	const int last = MAX(gametic - 1, f.ended);
+	if ((f.ended < 0) && ((pActor->flags & MF_MISSILE) == 0))
+		f.ended = last;
+	to.tics = (BYTE)ComputeFlightTics(f.fired, last, f.ended, SNAP_SPAWNAGE_HORIZON - 1);
+	if (to.tics == 0)
+		return;
+	const fixed_t at[3] = { pActor->x, pActor->y, pActor->z };
+	for (int a = 0; a < 3; ++a)
+		to.from[a] = ComputeFlightQuant((long long)f.muzzle[a] - (long long)at[a]);
 }
 
 // [Kaori-Chani] The tics a time freezer held, and each captured id's actor's exemption from it.
@@ -723,9 +843,10 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 		vf.v[0] = QuantVelFrac(pActor->velx);
 		vf.v[1] = QuantVelFrac(pActor->vely);
 		vf.v[2] = QuantVelFrac(pActor->velz);
-		g_hasVelFrac[out.id] = ((pActor->flags & MF_MISSILE)
+		snap_CaptureFlight(pActor, vf);
+		g_hasVelFrac[out.id] = ((vf.tics != 0) || ((pActor->flags & MF_MISSILE)
 			&& SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE)
-			&& ((vf.v[0] != 0) || (vf.v[1] != 0) || (vf.v[2] != 0))) ? 1 : 0;
+			&& ((vf.v[0] != 0) || (vf.v[1] != 0) || (vf.v[2] != 0)))) ? 1 : 0;
 	}
 
 	if (out.effects != 0)
@@ -1407,16 +1528,6 @@ static const PSymbolActionFunction* snap_ActionDecl(actionf_p func)
 	const PSymbolActionFunction* const pDecl = (name != NULL) ? FindGlobalActionFunction(name) : NULL;
 	g_actionDecls[key] = pDecl;
 	return pDecl;
-}
-
-void zx::netsnapshot::ForgetClassData()
-{
-	g_actionDecls.Clear();
-	g_jdStates.Clear();
-	if (g_classSpawns != NULL)
-		memset(g_classSpawns, 0, SNAP_MAXID);
-	if (g_classDraws != NULL)
-		memset(g_classDraws, 0, SNAP_MAXID);
 }
 
 int zx::netsnapshot::StateJumpTargets(const FState* pState, const PClass* pType, FState** out, int maxOut)
@@ -2882,7 +2993,20 @@ CVAR(Int, fua_snap_debug_ackdelay, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)	// fr
 CVAR(Int, fua_snap_debug_loss, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)		// percent dropped
 // [Kaori-Chani] Drops every datagram of a client frame carrying a death's first copy, its records
 // lost with it, the reproducer for a lost death whose leave cuts its later copies (B.23).
-CVAR(Bool, fua_snap_debug_deathloss, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] At 2 only the datagrams that first tell of an end, by a death or a last record, so
+// the rest of a frame cut in more than one still comes.
+CVAR(Int, fua_snap_debug_deathloss, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+#define SNAP_DEATHLOSS_DATAGRAM		2
+// [Kaori-Chani] Cuts the link for so many of the level's tics, from this one on and again each so
+// many after (0 once): every snapshot sent and every ack come meanwhile is lost.
+CVAR(Int, fua_snap_debug_cut, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_snap_debug_cutfrom, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_snap_debug_cutevery, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+static bool snap_LinkCut()
+{
+	return ComputeLinkCut(level.time, fua_snap_debug_cutfrom, fua_snap_debug_cut,
+		fua_snap_debug_cutevery);
+}
 // Tics to delay DestroyAllSectorMovers after a map reset (0 off), a second
 // reset inside the delay restarting it.
 CVAR(Int, fua_snap_debug_resetsplit, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
@@ -2902,6 +3026,7 @@ static TArray<SnapDelayedAck> g_delayedAcks[MAXPLAYERS];
 namespace zx { namespace netsnapshot {
 unsigned int g_droppedPackets = 0;
 unsigned int g_deathLossDropped = 0;	// [Kaori-Chani] fua_snap_debug_deathloss's datagrams
+unsigned int g_cutDropped = 0;	// [Kaori-Chani] and fua_snap_debug_cut's
 }} // namespace zx::netsnapshot
 
 // Percent of snapshot datagrams held back and sent fua_snap_debug_holdbackgap
@@ -2928,6 +3053,7 @@ struct SnapDatagramHeader
 	BYTE	resetCount;
 	BYTE	ackLag;
 	WORD	reliable;
+	WORD	place;		// [Kaori-Chani] SNAP_SIZE_FIRST and SNAP_SIZE_LAST, with the size
 };
 struct SnapHeldDatagram
 {
@@ -2956,7 +3082,7 @@ static void snap_SendDatagram(unsigned int client, const SnapDatagramHeader& h,
 	command.addByte(h.resetCount);
 	command.addByte(h.ackLag);
 	command.addShort((int)h.reliable);
-	command.addShort((int)length);
+	command.addShort((int)(length | h.place));
 	command.addBuffer(payload, length);
 	command.setUnreliable(true);
 	command.sendCommandToOneClient(client);
@@ -4042,6 +4168,23 @@ static int snap_ClassUserVarReads(const PClass* pType)
 // at, 1 not, 2 they do.
 static BYTE g_uvTravel[SNAP_MAXID];
 
+void zx::netsnapshot::ForgetClassData()
+{
+	g_actionDecls.Clear();
+	g_jdStates.Clear();
+	if (g_classSpawns != NULL)
+		memset(g_classSpawns, 0, SNAP_MAXID);
+	if (g_classDraws != NULL)
+		memset(g_classDraws, 0, SNAP_MAXID);
+	// [Kaori-Chani] And what is kept by a parameter's class, or by network index.
+	g_cosSpecialOwners.Clear();
+	g_cosOwnersBuilt = false;
+	g_uvReadOwners.Clear();
+	g_uvReadOwnersBuilt = false;
+	memset(g_uvTravel, 0, sizeof(g_uvTravel));
+	ForgetMirrorClassData();
+}
+
 bool zx::netsnapshot::UserVarWords(const PClass* pType, unsigned int& first, unsigned int& words)
 {
 	first = words = 0;
@@ -4111,7 +4254,7 @@ void zx::netsnapshot::JumpDrawScope::Open(const AActor* pSelf, const AActor* pOw
 			|| ((unsigned int)pSelf->NetID >= SNAP_MAXID))
 			return;
 		id = (unsigned int)pSelf->NetID;
-		tic = gametic;
+		tic = ActorTic(pSelf);
 	}
 	else if (MirrorDrawTic(pSelf, id, tic) == false)
 		return;
@@ -4201,7 +4344,7 @@ int zx::netsnapshot::TracerTic(const AActor* pSelf, int levelTime)
 	// [Kaori-Chani] The level clock's line names the actor's own net id, which a mirror may lack.
 	const unsigned int netid = (pSelf->NetID > 0) ? (unsigned int)pSelf->NetID : 0;
 	if (NETWORK_GetState() == NETSTATE_SERVER)
-		return snap_GateOn() ? snap_TracerLog("server", netid, gametic)
+		return snap_GateOn() ? snap_TracerLog("server", netid, ActorTic(pSelf))
 			: snap_TracerLog("level", netid, levelTime);
 	unsigned int id = 0;
 	int tic = 0;
@@ -5357,6 +5500,7 @@ void zx::netsnapshot::PropForget()
 	memset(g_fadeTrack, 0, sizeof(g_fadeTrack));
 	memset(g_ageTrack, 0, sizeof(g_ageTrack));
 	memset(g_entryNotes, 0, sizeof(g_entryNotes));
+	memset(g_flightAt, 0, sizeof(g_flightAt));
 	g_propMemberValues.Clear();
 	g_propMarkedIds.Clear();
 	g_propLive = 0;
@@ -5640,23 +5784,339 @@ static TArray<SnapKeptId> g_keptIds;
 static bool g_idsKeepable = false;
 namespace zx { namespace netsnapshot {
 unsigned int g_idsKept = 0;		// [Kaori-Chani] kept while a death's copies went
+// [Kaori-Chani] Last records kept, those dropped with a client still untold, the most at once.
+unsigned int g_endsKept = 0, g_endsUntold = 0, g_endsMost = 0;
 }} // namespace zx::netsnapshot
+
+// [Kaori-Chani] The last record of an actor destroyed before a capture showed its flight or Death,
+// its tics, and the clients it goes to, those in the map at its first capture (ended.md).
+namespace {
+struct SnapEndRecord
+{
+	SnapEntityState	state;
+	int				entryTic;
+	int				spawnTic;
+	bool			bFlown;
+	bool			bReused;	// the last capture had another actor on its id
+	unsigned int	captures;
+	unsigned int	told;		// captures since every client had it
+	QWORD			clients;
+};
+}
+typedef char snap_assert_end_clients[(MAXPLAYERS <= 64) ? 1 : -1];
+static TArray<SnapEndRecord> g_ends;
+// [Kaori-Chani] By id, whether a last record is kept for it, which the sweep asks of every actor.
+static bool g_endKept[SNAP_MAXID];
+
+static void snap_DropEnd(unsigned int index)
+{
+	g_endKept[g_ends[index].state.id] = false;
+	g_ends.Delete(index);
+}
+
+static void snap_DropEnds()
+{
+	while (g_ends.Size() > 0)
+		snap_DropEnd(g_ends.Size() - 1);
+}
+
+// [Kaori-Chani] The kept record of an id whose actor is back, dropped.
+static void snap_DropEndOf(unsigned int id)
+{
+	for (unsigned int k = 0; g_endKept[id] && (k < g_ends.Size()); ++k)
+		if (g_ends[k].state.id == id)
+			snap_DropEnd(k);
+}
+
+// [Kaori-Chani] Whether a state's action makes something on each client that the server doesn't: a
+// mark, a client script, or a spawn only a client makes, a computed one counting.
+static bool snap_ClientMakes(const AActor* pActor, const FState* pState)
+{
+	for (int i = 0; i < snap_FrameCalls(pState); ++i)
+	{
+		const FState call = g_frameCalls.call(pState, i);
+		if (snap_ClientMakes(pActor, &call))
+			return true;
+	}
+	if ((snap_FrameCalls(pState) > 0) || (IsSpawnerState(pState) == false))
+		return false;
+	for (unsigned int i = 0; i < countof(g_cosSpawners); ++i)
+	{
+		const SnapCosSpawner& sp = g_cosSpawners[i];
+		if (sp.func != pState->ActionFunc)
+			continue;
+		if (sp.fixedClass != NULL)
+			return true;
+		if (sp.flagsParam >= 0)
+		{
+			FxExpression* const pFlags = snap_CosConstParam(pState, sp.flagsParam);
+			if ((pFlags == NULL) || (pFlags->EvalExpression(NULL).GetInt() & sp.clientBit))
+				return true;
+		}
+		FxExpression* const pClass = snap_CosConstParam(pState, sp.classParam);
+		if (pClass == NULL)
+			return true;
+		// [Kaori-Chani] A server isn't to spawn what a client does.
+		const PClass* const pSpawn = pClass->EvalExpression(NULL).GetClass();
+		return (pSpawn != NULL) && NETWORK_ShouldActorNotBeSpawned(pActor, pSpawn);
+	}
+	return true;
+}
+
+bool zx::netsnapshot::MirrorsOwnJump(FState* pState)
+{
+	bool bCheck = IsMirrorCheckState(pState);
+	const bool bBlock = (bCheck == false) && (IsSpawnerState(pState) || IsJumpDrawState(pState));
+	for (int i = 0; bBlock && (bCheck == false) && (i < snap_FrameCalls(pState)); ++i)
+	{
+		const FState call = g_frameCalls.call(pState, i);
+		bCheck = IsMirrorCheckState(&call);
+	}
+	return bCheck && (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false);
+}
+
+// [Kaori-Chani] What an ended actor's mirrors run: its Death from its start with the turns it took,
+// or from its last branch where those can't be told, and whether that makes anything on a client.
+namespace {
+struct SnapEndRun
+{
+	FState*			pHead;
+	int				tic;
+	SnapEndTurns	turns;
+	bool			bMakes;
+};
+struct SnapTurnOps
+{
+	const PClass*	pType;
+	FState* next(FState* p) const { return p->GetNextState(); }
+	int named(FState* p, FState** out, int most) const
+	{
+		return StateJumpTargets(p, pType, out, most);
+	}
+};
+}
+
+static void snap_EndRun(const AActor* pActor, const SnapEntryNote& n, SnapEndRun& run)
+{
+	SnapTurnOps ops;
+	ops.pType = pActor->GetClass();
+	const SnapDeathPath* const pPath = snap_DeathPath(n);
+	const bool bPath = (pPath != NULL) && (pPath->count <= SNAP_DETOUR_WALK)
+		&& ComputeEndTurns(pPath->states, pPath->count, ops, run.turns);
+	run.pHead = bPath ? pPath->states[0] : const_cast<FState*>(n.pHead);
+	run.tic = bPath ? n.deathTic : n.headTic;
+	run.turns.bTold = bPath && run.turns.bTold;
+	run.bMakes = false;
+	if (ClassSpawns(pActor->GetClass()) == false)
+		return;
+	const FState* p = run.pHead;
+	for (unsigned int k = 0; (run.bMakes == false) && (k < SNAP_DETOUR_WALK) && (p != NULL); ++k)
+	{
+		run.bMakes = snap_ClientMakes(pActor, p);
+		p = (bPath == false) ? p->GetNextState() : (k + 1 < pPath->count) ? pPath->states[k + 1]
+			: NULL;
+	}
+}
+
+// [Doruk-Aksoy] Spectating, a pickup and a hide where the map resets are leaves
+// (ComputeCensusAbsence).
+static SnapCensusAbsence snap_Absence(AActor* pActor)
+{
+	return ComputeCensusAbsence((pActor->player != NULL) && pActor->player->bSpectating,
+		pActor->IsKindOf(RUNTIME_CLASS(AInventory))
+			&& (static_cast<AInventory *>(pActor)->Owner != NULL),
+		(pActor->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED) != 0,
+		// [Kaori-Chani] And a map thing each client spawns itself.
+		((pActor->STFlags & STFL_LEVELSPAWNED) != 0)
+			&& ((pActor->NetworkFlags & NETFL_ALLOWCLIENTSPAWN) != 0));
+}
+
+// [Kaori-Chani] An id's new occupant since the last capture, whose state is forgotten first.
+static bool snap_TakeOccupant(WORD id, BYTE gen)
+{
+	const bool bNew = ComputeOccupantChanged(g_prevPresent[id] != 0, g_capturedGen[id], gen);
+	if (bNew)
+	{
+		g_prevPresent[id] = 0;
+		snap_ForgetOccupant(id);
+	}
+	g_capturedGen[id] = gen;
+	return bNew;
+}
+
+void zx::netsnapshot::KeepEnded(AActor* pActor)
+{
+	const unsigned int id = pActor->NetID;
+	if ((g_idsKeepable == false) || (id < IDList<AActor>::firstDynamicID()) || (id >= SNAP_MAXID)
+		|| (NETWORK_GetState() != NETSTATE_SERVER) || (g_entryNotes[id].pActor != pActor)
+		|| (pActor->player != NULL) || g_endKept[id])
+		return;
+	const SnapEntryNote& n = g_entryNotes[id];
+	const int now = ActorTic(pActor);
+	// [Kaori-Chani] One removed by a script, on a sky or a horizon line is still in a state, and
+	// one that ran out of its own with no Death noted has none to run.
+	const bool bDied = (pActor->state == NULL) && (n.deathTic >= 0) && (n.pHead != NULL);
+	const bool bDiedNow = bDied && (n.deathTic == now);
+	const bool bFlown = (g_flightAt[id].pActor == pActor);
+	if ((bDiedNow == false) && (bFlown == false))
+		return;
+	const bool bCarried = (g_carriedByNetID != NULL) && (g_carriedByNetID[id] == pActor);
+	if ((SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE) == false)
+		|| (snap_Absence(pActor) != SNAPCENSUS_PRESENT))
+		return;
+	SnapEndRun run;
+	snap_EndRun(pActor, n, run);
+	if (ComputeEndKept(bCarried, bFlown, bDiedNow, run.bMakes) == false)
+		return;
+
+	SnapEndRecord r;
+	r.bReused = snap_TakeOccupant((WORD)id, g_ActorNetIDList.generation((unsigned short)id));
+	r.entryTic = bDied ? run.tic : now;
+	r.bFlown = bFlown;
+	r.captures = r.told = 0;
+	r.clients = 0;
+	if (bFlown && (g_flightAt[id].ended < 0))
+		g_flightAt[id].ended = now;
+	// [Kaori-Chani] Captured at rest, in the state its Death began in or none.
+	FState* const pWas = pActor->state;
+	const fixed_t vel[3] = { pActor->velx, pActor->vely, pActor->velz };
+	pActor->state = bDied ? run.pHead : NULL;
+	pActor->velx = pActor->vely = pActor->velz = 0;
+	snap_CaptureActor(pActor, r.state);
+	pActor->state = pWas;
+	pActor->velx = vel[0];
+	pActor->vely = vel[1];
+	pActor->velz = vel[2];
+	r.spawnTic = g_ageTrack[id].spawnTic;
+	r.state.qtics = 255;
+	// [Kaori-Chani] An end has no head to tell, so its turns go there, sent for an age past 0.
+	const bool bTurns = bDied && run.turns.bTold;
+	r.state.headAge = bTurns ? 1 : 0;
+	r.state.headQState = bTurns ? (WORD)run.turns.value : (WORD)SNAP_STATE_UNKNOWN;
+	r.state.misc = EndMisc(r.state.misc, bDied);
+	// [Kaori-Chani] A missile no more, as one whose Death lasts is by its first capture.
+	if ((pActor->flags & MF_MISSILE) && (g_flagWords != NULL))
+	{
+		g_flagWords[id].w[SNAPFW_FLAGS] ^= (DWORD)MF_MISSILE & ComputeFlagCarried(SNAPFW_FLAGS);
+		SummarizeFlagWords(g_flagWords[id], r.state.flagMask, r.state.flagDigest);
+	}
+	g_ends.Push(r);
+	g_endKept[id] = true;
+	++g_endsKept;
+	g_endsMost = (g_ends.Size() > g_endsMost) ? g_ends.Size() : g_endsMost;
+}
+
+unsigned int zx::netsnapshot::EndCount()
+{
+	return g_ends.Size();
+}
+
+bool zx::netsnapshot::EndGoesTo(unsigned int index, unsigned int client, WORD& id)
+{
+	id = g_ends[index].state.id;
+	return ((g_ends[index].clients >> client) & 1) != 0;
+}
+
+void zx::netsnapshot::ForgetEnds(unsigned int client)
+{
+	for (unsigned int k = 0; k < g_ends.Size(); ++k)
+		g_ends[k].clients &= ~((QWORD)1 << client);
+}
+
+// [Kaori-Chani] Where a client looks from, so near and in front wins the budget.
+static SnapViewpoint snap_ClientView(unsigned int client)
+{
+	SnapViewpoint view;
+	view.valid = false;
+	view.x = view.y = view.z = 0;
+	view.angle = 0;
+	const AActor* pCamera = players[client].camera;
+	if (pCamera == NULL)
+		pCamera = players[client].mo;
+	if (pCamera != NULL)
+	{
+		view.valid = true;
+		view.x = pCamera->x;
+		view.y = pCamera->y;
+		view.z = pCamera->z;
+		view.angle = pCamera->angle;
+	}
+	return view;
+}
+
+// [Kaori-Chani] Whether every client a kept record is for has it, and those it is for.
+static bool snap_EndTold(const SnapEndRecord& r)
+{
+	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
+		if (((r.clients >> i) & 1) && snap_ClientInMap(i) && (RecordTold(i, r.state) == false))
+			return false;
+	return true;
+}
+
+static QWORD snap_EndClients()
+{
+	QWORD clients = 0;
+	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
+		if (snap_ClientInMap(i))
+			clients |= (QWORD)1 << i;
+	return clients;
+}
+
+// [Kaori-Chani] The kept records join the capture, those done with gone from it.
+static void snap_CaptureEnds()
+{
+	for (unsigned int k = 0; k < g_ends.Size(); )
+	{
+		SnapEndRecord& r = g_ends[k];
+		const WORD id = r.state.id;
+		if (r.captures == 0)
+			r.clients = snap_EndClients();
+		const bool bTold = snap_EndTold(r);
+		r.told = bTold ? r.told + 1 : 0;
+		if ((r.clients == 0) || ComputeEndDrops(r.captures, r.told))
+		{
+			g_endsUntold += bTold ? 0 : 1;
+			snap_DropEnd(k);
+			continue;
+		}
+		const bool bFirst = (r.captures++ == 0);
+		if (bFirst && r.bReused)
+			g_reusedIds.Push(id);
+		r.state.appearAge = AppearAgeSent(gametic, r.entryTic + 1, r.state.qtics);
+		r.state.spawnAge = ComputeEndSpawnAge(gametic, r.spawnTic, r.bFlown,
+			SNAP_SPAWNAGE_HORIZON);
+		// [Kaori-Chani] The marks its actor's last capture left are no news of it.
+		if (g_branchedTic != NULL)
+			g_branchedTic[id] = 0;
+		if (g_detourQ != NULL)
+			g_detourQ[id] = SNAP_STATE_UNKNOWN;
+		if (g_teleActor != NULL)
+			g_teleported[id] = 0;
+		g_capture.Push(r.state);
+		g_capturePriority.Push(SNAPPRI_MISSILE | SNAPPRI_TERMINAL
+			| (bFirst ? SNAPPRI_FIRSTEND : 0)
+			| (ComputeEndCopies(r.captures) ? SNAPPRI_ENDCOPY : 0));
+		++k;
+	}
+}
 
 void zx::netsnapshot::ReleaseNetID(unsigned int netID)
 {
 	g_ActorNetIDList.freeID((unsigned short)netID);
-	// [Kaori-Chani] A dynamic id a client is still owed death copies for stays taken, its occupant
-	// gone, so neither the id nor its generation is reused until every client's leave for it goes.
+	// [Kaori-Chani] A dynamic id a client is owed death copies for, or a last record is kept for,
+	// stays taken, its generation too, its occupant gone, until every client's leave for it goes.
 	if ((NETWORK_GetState() != NETSTATE_SERVER) || (g_idsKeepable == false)
-		|| (netID < IDList<AActor>::firstDynamicID()) || (netID >= SNAP_MAXID)
-		|| (DeathCopiesOwed(netID, g_snapFrame) == false))
+		|| (netID < IDList<AActor>::firstDynamicID()) || (netID >= SNAP_MAXID))
+		return;
+	const bool bOwed = DeathCopiesOwed(netID, g_snapFrame);
+	if ((bOwed == false) && (g_endKept[netID] == false))
 		return;
 	g_ActorNetIDList.useID((unsigned short)netID, NULL);
 	SnapKeptId kept;
 	kept.id = (WORD)netID;
 	kept.gen = g_ActorNetIDList.generation((unsigned short)netID);
 	g_keptIds.Push(kept);
-	++g_idsKept;
+	g_idsKept += bOwed ? 1 : 0;
 }
 
 // [Kaori-Chani] Frees each kept id no client holds unleft, or all of them, dropping one whose
@@ -5668,7 +6128,7 @@ static void snap_ReleaseKeptIds(bool bAll)
 		const SnapKeptId kept = g_keptIds[i];
 		const bool bOurs = (g_ActorNetIDList.generation(kept.id) == kept.gen)
 			&& (g_ActorNetIDList.findPointerByID(kept.id) == NULL);
-		if (bOurs && (bAll == false) && HeldUnleft(kept.id))
+		if (bOurs && (bAll == false) && (HeldUnleft(kept.id) || g_endKept[kept.id]))
 		{
 			++i;
 			continue;
@@ -5711,14 +6171,7 @@ static void snap_CaptureAndMeasure()
 			if (pActor->NetID == 0)
 				continue;
 
-			// [Doruk-Aksoy] Spectating, a pickup and a hide where the map resets are leaves (ComputeCensusAbsence).
-			const SnapCensusAbsence absence = ComputeCensusAbsence(
-				(pActor->player != NULL) && pActor->player->bSpectating,
-				pActor->IsKindOf(RUNTIME_CLASS(AInventory)) && (static_cast<AInventory *>(pActor)->Owner != NULL),
-				(pActor->STFlags & STFL_HIDDEN_INSTEAD_OF_DESTROYED) != 0,
-				// [Kaori-Chani] And a map thing each client spawns itself.
-				((pActor->STFlags & STFL_LEVELSPAWNED) != 0)
-					&& ((pActor->NetworkFlags & NETFL_ALLOWCLIENTSPAWN) != 0));
+			const SnapCensusAbsence absence = snap_Absence(pActor);
 			if (absence == SNAPCENSUS_OWNED)
 				++g_ownedSkipped;
 			if (absence != SNAPCENSUS_PRESENT)
@@ -5729,14 +6182,10 @@ static void snap_CaptureAndMeasure()
 			// [Kaori-Chani] A new occupant on an id present at the last capture enters, the id's
 			// state forgotten first (ComputeOccupantChanged, B.11).
 			const WORD netID = (WORD)pActor->NetID;
-			const BYTE gen = g_ActorNetIDList.generation(netID);
-			if (ComputeOccupantChanged(g_prevPresent[netID] != 0, g_capturedGen[netID], gen))
-			{
-				g_prevPresent[netID] = 0;
-				snap_ForgetOccupant(netID);
+			if (snap_TakeOccupant(netID, g_ActorNetIDList.generation(netID)))
 				g_reusedIds.Push(netID);
-			}
-			g_capturedGen[netID] = gen;
+			// [Kaori-Chani] One hidden till now is back, and its last record none.
+			snap_DropEndOf(netID);
 
 			snap_NoteBranch(pActor);
 			snap_TakeDetour(pActor);
@@ -5793,6 +6242,7 @@ static void snap_CaptureAndMeasure()
 			snap_PropCapture(pActor);
 		}
 	}
+	snap_CaptureEnds();
 	// [Kaori-Chani] One pass a tic, so the bracket costs nothing beside it.
 	const tictime_raw_t sweepStart = TIC_GetRawCounter();
 	snap_PropSweepEnd();
@@ -6316,22 +6766,7 @@ static void snap_SendToClients()
 		if (snap_ClientInMap(i) == false)
 			continue;
 
-		// Where this client is looking, so near-and-in-front wins the budget.
-		SnapViewpoint view;
-		view.valid = false;
-		view.x = view.y = view.z = 0;
-		view.angle = 0;
-		{
-			const AActor* pCamera = (players[i].camera != NULL) ? players[i].camera : players[i].mo;
-			if (pCamera != NULL)
-			{
-				view.valid = true;
-				view.x = pCamera->x;
-				view.y = pCamera->y;
-				view.z = pCamera->z;
-				view.angle = pCamera->angle;
-			}
-		}
+		const SnapViewpoint view = snap_ClientView(i);
 
 		// Sequences are allocated by the builder, one per chunk, and only when a
 		// payload is actually produced.
@@ -6363,7 +6798,8 @@ static void snap_SendToClients()
 		// [Kaori-Chani] The whole frame, so a death's record in another chunk is lost with it.
 		bool bDeathLoss = false;
 		for (unsigned int c = 0; c < g_chunks.Size(); ++c)
-			bDeathLoss = bDeathLoss || (fua_snap_debug_deathloss && g_chunks[c].firstDeath);
+			bDeathLoss = bDeathLoss || ((fua_snap_debug_deathloss != 0) && g_chunks[c].firstDeath);
+		const bool bEndLoss = (fua_snap_debug_deathloss == SNAP_DEATHLOSS_DATAGRAM);
 
 		// One unreliable datagram per chunk, the loss injector rolling for
 		// each, and a dropped one counted as if it left (capture.md).
@@ -6371,7 +6807,12 @@ static void snap_SendToClients()
 		{
 			const SnapChunk& ch = g_chunks[c];
 			snap_ReleaseHeldDatagrams(i, ch.seq);
-			if (bDeathLoss)
+			if (snap_LinkCut())
+			{
+				++g_cutDropped;
+				continue;
+			}
+			if (bEndLoss ? ch.tellsEnd : bDeathLoss)
 			{
 				++g_deathLossDropped;
 				continue;
@@ -6396,6 +6837,8 @@ static void snap_SendToClients()
 			// The newest reliable packet sent, low 16 bits: the client requests
 			// a lost tail from it instead of waiting for later reliable traffic.
 			h.reliable = (WORD)(SERVER_GetClient(i)->SavedPackets.NextSequence() - 1);
+			h.place = (WORD)(((c == 0) ? SNAP_SIZE_FIRST : 0)
+				| ((c + 1 == g_chunks.Size()) ? SNAP_SIZE_LAST : 0));
 
 			// The hold-back reproducer keeps the datagram as built and sends it
 			// later; its cosmetic events go alone below.
@@ -6483,6 +6926,8 @@ static void snap_SendToClients()
 
 void zx::netsnapshot::ClientAcknowledged(unsigned int client, unsigned int seq, unsigned int history)
 {
+	if (snap_LinkCut())
+		return;
 	if ((fua_snap_debug_ackdelay > 0) && (client < MAXPLAYERS))
 	{
 		SnapDelayedAck held;
@@ -6629,6 +7074,7 @@ void zx::netsnapshot::NoteDeathEntry( AActor *pMissile, FState *pNext )
 		return;
 	FName burrowEnd[] = { NAME_Burrow, NAME_DeadEnd };
 	SnapDeathEntryAt & at = g_deathEntryAt[pMissile->NetID];
+	NoteDeath(pMissile, pNext);
 	at.pActor = pMissile;
 	at.entry = (BYTE)ComputeDeathEntry(pNext == pMissile->FindState(NAME_Death),
 		pNext == pMissile->FindState(NAME_Death, NAME_Extreme),
@@ -7157,6 +7603,7 @@ void zx::netsnapshot::MapChanged()
 	++g_snapMapStamp;
 	g_mapFrameDue = true;
 	// [Kaori-Chani] Kept ids go back before the thinkers, none kept again until the next map.
+	snap_DropEnds();
 	snap_ReleaseKeptIds(true);
 	g_idsKeepable = false;
 	// An action that threw would have left its actor here; it is not valid now.
@@ -7259,6 +7706,8 @@ void zx::netsnapshot::ResetEnd()
 	// [Kaori-Chani] Two tics on, once the reset's new SkyPickers have run their first tic.
 	g_skyboxTableDue = gametic + 2;
 	++g_snapResetCount;
+	// [Kaori-Chani] Nor is what ended before it told of after.
+	snap_DropEnds();
 	if ((fua_snap_debug_resetsplit > 0) && MoversOn())
 	{
 		g_resetSplitDue = gametic + fua_snap_debug_resetsplit;

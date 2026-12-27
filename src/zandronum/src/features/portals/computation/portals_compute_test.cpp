@@ -496,3 +496,12 @@ TEST(PortalsCompute, ACopiedWallShowsAViewpointsSkyboxElseThePlainSky)
 	EXPECT_EQ(ComputeCopiedWallSkybox(kPortsPortal, 4), -1);
 	EXPECT_EQ(ComputeCopiedWallSkybox(kPortsHorizon, -1), -1);
 }
+
+TEST(PortalsCompute, AnEEPlaneOrHorizonSlotWithAnOriginIsDrawnAsAHorizon)
+{
+	EXPECT_EQ(ComputePortalHorizonKind(kPortsHorizon, 3), PortalHorizonKind::kAtHeight);
+	EXPECT_EQ(ComputePortalHorizonKind(kPortsPlane, 0), PortalHorizonKind::kFromEye);
+	EXPECT_EQ(ComputePortalHorizonKind(kPortsPlane, -1), PortalHorizonKind::kNone);
+	EXPECT_EQ(ComputePortalHorizonKind(kPortsSkyViewpoint, 3), PortalHorizonKind::kNone);
+	EXPECT_EQ(ComputePortalHorizonKind(kPortsPortal, 3), PortalHorizonKind::kNone);
+}

@@ -1,7 +1,7 @@
-// [Doruk-Aksoy] Walkers an Imp and a Mancubus wide, and a stock Imp, Mancubus and Arachnotron, sent to a goal beyond a flight of 16-deep, 16-high steps, under sv_fua_monsterstairs: exit 0 when every one climbs it, the walkers descend it, none walks off a 64-high ledge, and none climbs it on a map whose MAPINFO says fua_nomonsterstairs.
+// [Doruk-Aksoy] Walkers an Imp and a Mancubus wide, and a stock Imp, Mancubus and Arachnotron, sent to a goal beyond a flight of 16-deep, 16-high steps, under sv_fua_monsterstairs: exit 0 when every one climbs it, the walkers descend it, none walks off a 64-high ledge, none climbs it on a map whose MAPINFO says fua_nomonsterstairs, and the stock enemies climb a 43-degree ramp.
 //
 // usage:  node scenarios/monsterstairs.mjs [port]
-import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
+import { UdmfMap, wad, mapLumps, pk3, float } from "../src/udmf.mjs";
 import { AcsScript, acsScripts, addToCVar, callFunc, callSpecial, ACSF, PCD } from "../src/acs.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareCounter, MUTE } from "../src/template.mjs";
@@ -13,10 +13,19 @@ const RISE = 16, DEPTH = 16;  // [Doruk-Aksoy] Narrower than either walker, so t
 const LEDGE = 64;
 const SECTOR = { heightceiling: 384, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 
-// [Doruk-Aksoy] A north-running hall of `floors`, each [depth, floor], its sectors joined by two-sided lines with both sides of every step textured, each step's edge cut into lines `segment` long.
+// [Doruk-Aksoy] How high a floor of `floors` ([depth, floor], or [depth, floor, to] for a ramp) is `at` units past its south end.
+export const heightAt = ([depth, floor, to = floor], at) => floor + (to - floor) * at / depth;
+
+// [Doruk-Aksoy] The plane of a floor going from `floor` to `to` over the `depth` north of y0.
+function rampPlane(y0, [depth, floor, to]) {
+  const g = (to - floor) / depth, n = Math.hypot(g, 1);
+  return { floorplane_a: float(0), floorplane_b: float(-g / n), floorplane_c: float(1 / n), floorplane_d: float((g * y0 - floor) / n) };
+}
+
+// [Doruk-Aksoy] A north-running hall of `floors`, each [depth, floor] or a ramp's [depth, floor, to], its sectors joined by two-sided lines with both sides of every step textured, each step's edge cut into lines `segment` long.
 export function hall(m, floors, segment = WIDTH) {
   let y = 0;
-  const rows = floors.map(([depth, floor]) => { const r = { y0: y, y1: y + depth, s: m.sector({ ...SECTOR, heightfloor: floor }) }; y += depth; return r; });
+  const rows = floors.map((f) => { const [depth, floor, to] = f, r = { y0: y, y1: y + depth, s: m.sector({ ...SECTOR, heightfloor: floor, ...(to === undefined ? {} : rampPlane(y, f)) }) }; y += depth; return r; });
   const wall = { texturemiddle: "STARTAN2" }, step = { texturebottom: "STEP1" };
   rows.forEach((r, i) => {
     m.wall(0, r.y0, 0, r.y1, r.s, wall);
@@ -47,6 +56,8 @@ export const MAPS = {
   MAP06: { floors: flight(-128), enemies: ["Arachnotron", "Fatso", "Arachnotron"], placed: [500, 540, 588], title: "Placed" },
   // [Doruk-Aksoy] MAP05's walk with no stairs, for a netgame to set the offsets stairs cause against those any walk has (netmonsterstairs.mjs only).
   MAP07: { floors: [[HALL, 0], [LANDING - HALL + 112, 0], [LANDING, 0]], enemies: ["DoomImp", "Fatso", "Arachnotron"], title: "Flat control", control: true },
+  // [Doruk-Aksoy] MAP05's walk up a ramp as long as its flight, whose top edge an Arachnotron's box meets 59 above its feet, which leaves the slope so soon that two are seldom on it together.
+  MAP08: { floors: [[HALL, -104], [112, -104, 0], [LANDING, 0]], enemies: ["DoomImp", "Fatso", "Arachnotron"], title: "Ramp", waveOnSteps: 1 },
 };
 
 // [Doruk-Aksoy] The maps the single-player scenario judges: every one but the netgame's control.
@@ -141,7 +152,7 @@ const spawnAll = (count, tid) => Array.from({ length: count }, (_, i) =>
 // [Doruk-Aksoy] The floor of the step under y.
 export function floorUnder(floors, y) {
   let y0 = 0;
-  for (const [depth, floor] of floors) { if (y < y0 + depth) return floor; y0 += depth; }
+  for (const f of floors) { if (y < y0 + f[0]) return heightAt(f, y - y0); y0 += f[0]; }
   return floors.at(-1)[1];
 }
 
@@ -207,7 +218,7 @@ export const HOLD_TICS = 525;
 // [Doruk-Aksoy] The walkers come in by `puke 1` once the level is up, so a `--cvar` the run adds is set before they move.
 export const SPAWN_WALKERS = ["puke 1"];
 
-export const SIDES = [{ name: "stairs", launchCvars: { ...MUTE, sv_fua_monsterstairs: 1 }, commands: SPAWN_WALKERS }];
+export const SIDES = [{ name: "stairs", launchCvars: { ...MUTE, sv_nomonsters: 0, sv_fua_monsterstairs: 1 }, commands: SPAWN_WALKERS }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "monsterstairs", wad: buildMonsterStairsPk3(JUDGED_MAPS), maps: JUDGED_MAPS,
   vantages: VANTAGES, counter: COUNTER, sides: SIDES, holdTics: HOLD_TICS }), compareCounter);

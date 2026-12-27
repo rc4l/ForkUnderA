@@ -245,6 +245,17 @@ bool ComputeWallShowsLinePortal(bool oneSided, bool frontSide, int portalDestina
 // [Doruk-Aksoy] The skybox a copied wall shows: a viewpoint slot's own record, else -1, the plain sky.
 int ComputeCopiedWallSkybox(int slotType, int skyboxRecord);
 
+// [Doruk-Aksoy] How a slot is drawn as HWEEHorizonPortal draws an EE plane or horizon portal: not so, its origin's planes where they stand, or each its height's distance from the eye.
+enum class PortalHorizonKind
+{
+	kNone,
+	kAtHeight,	// a horizon portal (PORTS_HORIZON)
+	kFromEye,	// a plane portal (PORTS_PLANE)
+};
+
+// [Doruk-Aksoy] A slot of type slotType with origin sector origin (-1 for none) as an EE horizon, none without an origin to draw.
+PortalHorizonKind ComputePortalHorizonKind(int slotType, int origin);
+
 } }
 
 #endif

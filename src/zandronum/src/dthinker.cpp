@@ -49,6 +49,7 @@
 #include "features/telemetry/telemetry.h"
 #include "features/gamecopy/actorlists.h"   // [rc4l] NoteActorLists; [Doruk-Aksoy] NoteThinkerLists, NoteThinkerAdded, NoteThinkerRemoved
 #include "features/gamecopy/computation/thinkerorder_compute.h"   // [Doruk-Aksoy] ComputeListBucket
+#include "features/net-snapshot/missilerun.h"	// [Kaori-Chani] RunMissileTics
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] a thinker's first tick, either side
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the next thinker's hot lines fetched while one ticks
 #include "features/sticky/sticky.h"   // [MGOOOOOO] stuck actors placed before the scripts' list
@@ -551,6 +552,8 @@ int DThinker::TickThinkers (FThinkerList *list, FThinkerList *dest)
 			zx::acshandles::AtFirstTick(node);
 			// [Doruk-Aksoy] features/client-setup: a single player or client-made actor's ClientSetup walk, with all its spawner set.
 			zx::clientsetup::AtFirstTick(node);
+			// [Kaori-Chani] features/net-snapshot: a player's missile's extra tics.
+			zx::netsnapshot::RunMissileTics(node);
 		}
 		else if (dest != NULL)
 		{

@@ -358,6 +358,29 @@ TEST(ModelReachCorner, ABodyPokingIntoAReachedPlaceCounts)
 	EXPECT_FALSE(ComputeCornerReached(200., 0., 0., east));
 }
 
+TEST(ModelReachBox, SectorBoxesReadTheCopyNotTheEndsATicIsMoving)
+{
+	struct End { long long x, y; };
+	struct Vertex { long long x, y; End rc; };
+	struct Line { const Vertex *v1, *v2; };
+	struct Sector { int linecount; const Line *const *lines; };
+	const long long unit = 65536, moved = 9000 * unit;
+	const Vertex a = { moved, moved, { -64 * unit, 0 } }, b = { moved, moved, { 128 * unit, 32 * unit + unit / 2 } }, c = { moved, moved, { 0, -16 * unit } };
+	const Line ab = { &a, &b }, bc = { &b, &c };
+	const Line *const both[] = { &ab, &bc };
+	const Sector sectors[] = { { 2, both }, { 0, nullptr }, { 1, both + 1 } };
+	std::vector<Box> boxes(7, Box{ 1., 1., 2., 2. });
+	ComputeSectorBoxes(sectors, 3, boxes);
+	ASSERT_EQ(3u, boxes.size());
+	EXPECT_EQ(-64., boxes[0].left);
+	EXPECT_EQ(-16., boxes[0].bottom);
+	EXPECT_EQ(128., boxes[0].right);
+	EXPECT_EQ(32.5, boxes[0].top);
+	EXPECT_FALSE(ComputeBoxNear(boxes[1], 0., 0., 64.));
+	EXPECT_EQ(0., boxes[2].left);
+	EXPECT_EQ(128., boxes[2].right);
+}
+
 TEST(ModelReachBox, GrowsFromNothingAndMeetsWhatTouchesIt)
 {
 	Box b = ComputeEmptyBox();

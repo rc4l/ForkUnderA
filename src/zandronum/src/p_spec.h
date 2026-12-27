@@ -575,6 +575,7 @@ public:
 	void Serialize (FArchive &arc);
 	void Tick ();
 
+	EPlatType GetType () const { return m_Type; }	// [Doruk-Aksoy] features/smart-chase
 	bool IsLift() const { return m_Type == platDownWaitUpStay || m_Type == platDownWaitUpStayStone; }
 
 	// [BC] Create this object for this new client entering the game.
