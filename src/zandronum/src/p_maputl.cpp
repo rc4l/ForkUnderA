@@ -1660,7 +1660,7 @@ static AActor *RoughBlockCheck (AActor *mo, int index, void *param)
 			{
 				continue;
 			}
-			if (info->fov > 0 && !zx::decoratemethods::ComputeInFov(R_PointToAngle2(mo->x, mo->y, link->Me->x, link->Me->y) * (360. / 4294967296.), yaw, info->fov))
+			if (info->fov > 0 && !zx::decoratemethods::ComputeInFov(mo->AngleTo(link->Me) * (360. / 4294967296.), yaw, info->fov))
 			{
 				continue;
 			}
