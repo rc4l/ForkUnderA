@@ -6624,8 +6624,9 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double
 			fixed_t dx, dy;
 			double boxradius;
 
-			dx = abs(thing->x - bombspot->x);
-			dy = abs(thing->y - bombspot->y);
+			const fixedvec2 away = bombspot->Vec2To(thing);
+			dx = abs(away.x);
+			dy = abs(away.y);
 			// [MGOOOOOO] Splash damage uses the actor's attack extents (ProjectilePassRadius/Height)
 			// so a widened/narrowed attack box also governs its exposure to explosions.
 			boxradius = double(thing->GetAttackRadius());
@@ -6761,10 +6762,11 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double
 								( bombsource == NULL ) || ( bombsource->player == NULL ) || ( thing->player == NULL );
 
 							double circular[3];
+							const fixedvec2 push = bombspot->Vec2To(thing);
 							if ( rules.circularThrust )
 							{
 								// [Doruk-Aksoy] uzdoom's RADF_CIRCULARTHRUST: one push from the blast's centre to the thing's, lift included.
-								if ( zx::decorateuzdoom::ComputeCircularThrust( double(thing->x - bombspot->x), double(thing->y - bombspot->y),
+								if ( zx::decorateuzdoom::ComputeCircularThrust( double(push.x), double(push.y),
 									double((thing->z + (thing->height >> 1)) - (bombspot->z + (bombspot->height >> 1))), thrust * (double)FRACUNIT, circular ) )
 								{
 									thing->velx += fixed_t(circular[0]);
@@ -6776,8 +6778,8 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double
 							// [BB] Potentially use the horizontal thrust of old ZDoom versions.
 							else if ( zacompatflags & ZACOMPATF_OLD_EXPLOSION_THRUST )
 							{
-								thing->velx = origvelx + static_cast<fixed_t>(double((thing->x - bombspot->x)) * double(thrust));
-								thing->vely = origvely + static_cast<fixed_t>(double((thing->y - bombspot->y)) * double(thrust));
+								thing->velx = origvelx + static_cast<fixed_t>(double(push.x) * double(thrust));
+								thing->vely = origvely + static_cast<fixed_t>(double(push.y) * double(thrust));
 							}
 							else
 							{
@@ -6803,8 +6805,9 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double
 			// [RH] Old code just for barrels
 			fixed_t dx, dy, dist;
 
-			dx = abs(thing->x - bombspot->x);
-			dy = abs(thing->y - bombspot->y);
+			const fixedvec2 away = bombspot->Vec2To(thing);
+			dx = abs(away.x);
+			dy = abs(away.y);
 
 			dist = BlastSpread(thing, dx, dy);
 			// [MGOOOOOO] Use the attack radius (ProjectilePassRadius) for splash exposure parity.

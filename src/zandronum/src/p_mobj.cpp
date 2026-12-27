@@ -2476,7 +2476,8 @@ bool P_SeekerMissile (AActor *actor, angle_t thresh, angle_t turnMax, bool preci
 		angle_t pitch = 0;
 		if (!(actor->flags3 & (MF3_FLOORHUGGER|MF3_CEILINGHUGGER)))
 		{ // Need to seek vertically
-			double dist = MAX(1.0, FVector2((double)(target->x - actor->x),(double)( target->y - actor->y)).Length());
+			const fixedvec2 to = actor->Vec2To(target);
+			double dist = MAX(1.0, FVector2((double)to.x, (double)to.y).Length());
 			// Aim at a player's eyes and at the middle of the actor for everything else.
 			fixed_t aimheight = target->height/2;
 			if (target->IsKindOf(RUNTIME_CLASS(APlayerPawn)))
@@ -2902,7 +2903,8 @@ fixed_t P_XYMovement (AActor *mo, fixed_t scrollx, fixed_t scrolly)
 							AActor *origin = tg ? mo->target : BlockingMobj->target;
 
 							float speed = (float)(mo->Speed);
-							FVector3 velocity(FIXED2FLOAT(origin->x - mo->x), FIXED2FLOAT(origin->y - mo->y),
+							const fixedvec2 back = mo->Vec2To(origin);
+							FVector3 velocity(FIXED2FLOAT(back.x), FIXED2FLOAT(back.y),
 											  FIXED2FLOAT((origin->z + (origin->height / 2)) - mo->z));
 							velocity.Resize(speed);
 							mo->velx = FLOAT2FIXED(velocity.X);
@@ -8411,7 +8413,8 @@ AActor *P_SpawnMissileXYZ (fixed_t x, fixed_t y, fixed_t z,
 	// missile?
 	// Answer: No, because this way, you can set up sets of parallel missiles.
 
-	FVector3 velocity((double)(dest->x - source->x),(double)( dest->y - source->y),(double)( dest->z - source->z));
+	const fixedvec3 to = source->Vec3To(dest);
+	FVector3 velocity((double)to.x, (double)to.y, (double)to.z);
 	// Floor and ceiling huggers should never have a vertical component to their velocity
 	if (th->flags3 & (MF3_FLOORHUGGER|MF3_CEILINGHUGGER))
 	{

@@ -1112,13 +1112,15 @@ void P_NewChaseDir(AActor * actor)
 
 	if ((actor->flags5&MF5_CHASEGOAL || actor->goal == actor->target) && actor->goal!=NULL)
 	{
-		deltax = actor->goal->x - actor->x;
-		deltay = actor->goal->y - actor->y;
+		const fixedvec2 to = actor->Vec2To(actor->goal);
+		deltax = to.x;
+		deltay = to.y;
 	}
 	else if (actor->target != NULL)
 	{
-		deltax = actor->target->x - actor->x;
-		deltay = actor->target->y - actor->y;
+		const fixedvec2 to = actor->Vec2To(actor->target);
+		deltax = to.x;
+		deltay = to.y;
 
 		if (!(actor->flags6 & MF6_NOFEAR))
 		{
@@ -1310,8 +1312,9 @@ void P_RandomChaseDir (AActor *actor)
 			if ((pr_newchasedir() & 1 || !P_CheckSight (actor, player))
 				&& player->player && ( player->player->bSpectating == false ) )
 			{
-				deltax = player->x - actor->x;
-				deltay = player->y - actor->y;
+				const fixedvec2 to = actor->Vec2To(player);
+				deltax = to.x;
+				deltay = to.y;
 
 				if (deltax>128*FRACUNIT)
 					d[1]= DI_EAST;
@@ -3445,8 +3448,9 @@ void A_Face (AActor *self, AActor *other, angle_t max_turn, angle_t max_pitch, a
 	{
 		// [DH] Don't need to do proper fixed->double conversion, since the
 		// result is only used in a ratio.
-		double dist_x = (double)(other->x - self->x);
-		double dist_y = (double)(other->y - self->y);
+		const fixedvec2 d = self->Vec2To(other);
+		double dist_x = (double)d.x;
+		double dist_y = (double)d.y;
 		// Positioning ala missile spawning, 32 units above foot level
 		fixed_t source_z = self->z + 32*FRACUNIT + self->GetBobOffset();
 		fixed_t target_z = other->z + 32*FRACUNIT + other->GetBobOffset();
@@ -3613,17 +3617,15 @@ DEFINE_ACTION_FUNCTION(AActor, A_MonsterRail)
 	if (linetarget == NULL)
 	{
 		// We probably won't hit the target, but aim at it anyway so we don't look stupid.
-		FVector2 xydiff((double)(self->target->x - self->x),(double)( self->target->y - self->y));
+		const fixedvec2 d = self->Vec2To(self->target);
+		FVector2 xydiff((double)d.x, (double)d.y);
 		double zdiff = (double)((double)((self->target->z + (self->target->height>>1)) -
 						(self->z + (self->height>>1) - self->floorclip)));
 		self->pitch = int(atan2(zdiff, xydiff.Length()) * ANGLE_180 / -M_PI);
 	}
 
 	// Let the aim trail behind the player
-	self->angle = R_PointToAngle2 (self->x,
-									self->y,
-									self->target->x - self->target->velx * 3,
-									self->target->y - self->target->vely * 3);
+	self->angle = self->AngleTo(self->target, -(self->target->velx * 3), -(self->target->vely * 3));
 
 	// [Doruk-Aksoy] uzdoom@5b98eade's shadow check from where P_RailAttack fires (features/decorate-uzdoom/shadowaim).
 	fixed_t shadowPenalty;
