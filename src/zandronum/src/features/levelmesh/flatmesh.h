@@ -191,6 +191,8 @@ void ClearSprites();
 // [rc4l] What the per-frame actor sweep actually looked at, so "narrow the sweep" can be argued from
 // a number rather than from the shape of the loop. Reported by fua_sprite_sweep.
 void RecordSpriteSweep(int seen, int noSector, int behind, int offScreen, int processed);
+// [Doruk-Aksoy] And what a camera texture's view derived, apart from the player's: the last one drawn.
+void RecordCameraSweep(int inView, int processed);
 int SpritePieceCount();
 
 // [rc4l] A vertical quad from (x1, y1) to (x2, y2), as six triangle-list vertices in fan order.

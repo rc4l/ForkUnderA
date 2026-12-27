@@ -447,6 +447,8 @@ bool SwitchPipeline(Diligent::IDeviceContext *ctx, Diligent::IPipelineState *&bo
 void DirtyMaterialSlots();
 // [Doruk-Aksoy] Every slot written again at the next fill, for when the textures behind the slots changed rather than the table.
 void ForceMaterialRefill();
+// [Doruk-Aksoy] The slots holding a material written again at the next fill, once a new texture stands behind it.
+void NoteMaterialChanged(const void *material);
 bool EnsureScenePipeline(FString &err);
 void FlushTextureCache();
 // [rc4l] Drop one material's per-material bindings and the batches' copies, so its next draw binds what it shows now.
@@ -679,8 +681,9 @@ const char *PictureVS();
 bool CreatePicturesPSO(const char *name, const char *ps, Diligent::FILTER_TYPE filter, Diligent::TEXTURE_FORMAT dsvFormat,
 	const char *const *pictures, int count, Diligent::RefCntAutoPtr<Diligent::IPipelineState> &pso,
 	Diligent::TEXTURE_FORMAT rtvFormat = Diligent::TEX_FORMAT_UNKNOWN);
+// [Doruk-Aksoy] pictureDiv is how many times smaller than the frame the pictures it paints with are.
 Diligent::RefCntAutoPtr<Diligent::IPipelineState> CreateScreenSurfacePSO(const char *name,
-	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly = false);
+	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly = false, int pictureDiv = 1);
 bool BindScreenSurfaces(Diligent::IDeviceContext *ctx, Diligent::RefCntAutoPtr<Diligent::IBuffer> &vb,
 	unsigned int &capacity, const TArray<SceneVertex> &sv, Diligent::IPipelineState *pso, const char *name);
 void DrawScreenSurfaceRun(Diligent::IDeviceContext *ctx, Diligent::IShaderResourceBinding *srb, unsigned int first, unsigned int count);

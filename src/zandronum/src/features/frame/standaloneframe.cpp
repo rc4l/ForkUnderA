@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <cstdint>   // [Doruk-Aksoy] uintptr_t
+#include <cstddef>
 #include <vector>
 
 // [rc4l] Standalone walks the player's view without GL for its sky surfaces, the automap and the cull, as GL's walk serves GL; about 0.04 ms on wdiex02.
@@ -139,11 +140,24 @@ void SweepView()
 	}
 }
 
+// [Doruk-Aksoy] The kept actors a camera texture's walk reached, as a mirror's view takes them, since one behind the walls the camera faces costs a sprite a frame and shows nothing.
+void KeepReached()
+{
+	static std::vector<unsigned char> reached;
+	reached.resize(g_swept.size());
+	const auto ask = [](int lo, int hi, int) { for (int i = lo; i < hi; i++) reached[i] = zx::modelreach::ActorReached(*g_swept[i]); };
+	zx::jobs::Pool().ParallelChunks((int)g_swept.size(), kSweepChunk, ask);
+	size_t kept = 0;
+	for (size_t i = 0; i < g_swept.size(); i++) if (reached[i]) g_swept[kept++] = g_swept[i];
+	g_swept.resize(kept);
+}
+
 // [rc4l] The actors the frustum may hold, derived; taken from the thinker list, which is where they live, rather than found by a walk.
 // [Doruk-Aksoy] `swept` when SweepView ran before the walks, and `ticBuilt` when the tic stream was made beside them.
 void SweepActors(bool ticStream, bool newTic, bool swept, bool ticBuilt)
 {
 	if (!swept) SweepView();
+	if (fua_vis_walk && !zx::levelmesh::PlayerWalkActive()) KeepReached();
 	const int *const verdicts = g_verdicts;
 	const int count = g_sweepCount;
 	// [Doruk-Aksoy] The tic stream made when it is stale, and every frame shared out between it and the frame's.
@@ -158,6 +172,11 @@ void SweepActors(bool ticStream, bool newTic, bool swept, bool ticBuilt)
 		zx::sprites::SplitFrameSprites(kept, (int)g_swept.size());
 	}
 	else if (!g_swept.empty()) zx::sprites::BuildSprites(&g_swept[0], (int)g_swept.size());
+	if (!zx::levelmesh::PlayerWalkActive())
+	{
+		zx::levelmesh::RecordCameraSweep(verdicts[kSweepKept], (int)g_swept.size());
+		return;
+	}
 	zx::levelmesh::RecordSpriteSweep(count, verdicts[kSweepNoSector], verdicts[kSweepBehind], verdicts[kSweepOffScreen], verdicts[kSweepKept]);
 }
 

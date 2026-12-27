@@ -1576,6 +1576,7 @@ add_executable( zdoom WIN32
 	features/rendersettings/mapoptions.cpp
 	features/rendersettings/computation/mapoptions_compute.cpp
 	features/levelprep/levelprep.cpp
+	features/nodeholes/nodeholes.cpp
 	features/gldefs/gldefs.cpp
 	features/trnslate/trnslate.cpp
 	features/gldefs/glow.cpp
@@ -1849,6 +1850,7 @@ add_executable( zdoom WIN32
 	features/speedometer/speedometer.cpp
 	features/crosshair/crosshair.cpp
 	features/corpse-slide/corpseslide.cpp
+	features/slope-walk/slopewalk.cpp
 	features/monster-stairs/monsterstairs.cpp
 	features/chase-trim/chasetrim.cpp
 	features/swept-missiles/sweptmove.cpp

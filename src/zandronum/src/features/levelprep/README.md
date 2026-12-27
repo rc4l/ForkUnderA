@@ -7,6 +7,7 @@ A loaded level readied for the renderer, moved from GL's `gl/data/gl_setup.cpp` 
 
 - map sections (`SetMapSections`), which the walks are confined to;
 - each sector's subsectors and the "hacked" flag spread across subsectors that render another sector;
+- the holes the map's nodes left (`features/nodeholes`), found first;
 - transparent door hacks (`PrepareTransparentDoors`);
 - each vertex's sectors and height list (`InitVertexData`), which seamless walls split at;
 - each sidedef's segs in order along it (`PrepareSegs`);

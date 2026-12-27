@@ -8,6 +8,8 @@
 
 struct sector_t;
 
+namespace zx { namespace gamecopy { struct ActorRecord; } }
+
 namespace zx { namespace modelreach {
 
 // [Doruk-Aksoy] Finds the copy's wide actors and the sectors under each, once per fill; the main thread calls it before any walk reads them.
@@ -28,6 +30,12 @@ bool FootprintReached(int record);
 
 // [Doruk-Aksoy] Whether the last mark holds a sector.
 bool Reached(const sector_t *sector);
+
+// [Doruk-Aksoy] Bounds a view's reached sectors, which ActorReached asks first, so an actor far from all of them costs no lookup of the map.
+void BoundReached(sector_t *const *sectors, int count);
+
+// [Doruk-Aksoy] Whether an actor stands in a sector the last mark holds, or its body or a wide one's footprint reaches into one, inside the last bounds.
+bool ActorReached(const zx::gamecopy::ActorRecord &r);
 
 // [Doruk-Aksoy] Hands `actor` each wide record whose own sector the last mark misses and whose footprint it holds, the actors a walk that offers each reached sector's actors left out.
 void EachWideMissed(void (*actor)(int record));

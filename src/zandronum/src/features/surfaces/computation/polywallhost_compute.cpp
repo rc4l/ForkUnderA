@@ -19,4 +19,9 @@ void ComputePolyWallProbe(float ax, float ay, float bx, float by, float &px, flo
 	py += dx / len * kPolyWallProbeInset;
 }
 
+bool ComputePegsToOwnSectors(bool polyobject, bool twoSided)
+{
+	return polyobject && twoSided;
+}
+
 }} // namespace zx::surfaces

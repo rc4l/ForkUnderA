@@ -345,3 +345,34 @@ TEST(ModelReachLastFootprint, EqualIdsKeepTheirOrder)
 	EXPECT_EQ(1, sorted[2].index);
 	EXPECT_EQ(0, ComputeLastFootprintOf(&sorted[0], 3, 5, 0, 7));
 }
+
+TEST(ModelReachCorner, ABodyPokingIntoAReachedPlaceCounts)
+{
+	// [Doruk-Aksoy] Everything east of 100 is reached, then everything north of it.
+	const auto east = [](double x, double) { return x > 100.; };
+	const auto north = [](double, double y) { return y > 100.; };
+	EXPECT_TRUE(ComputeCornerReached(90., 0., 16., east));
+	EXPECT_FALSE(ComputeCornerReached(80., 0., 16., east));
+	EXPECT_TRUE(ComputeCornerReached(0., 90., 16., north));
+	EXPECT_FALSE(ComputeCornerReached(0., 80., 16., north));
+	EXPECT_FALSE(ComputeCornerReached(200., 0., 0., east));
+}
+
+TEST(ModelReachBox, GrowsFromNothingAndMeetsWhatTouchesIt)
+{
+	Box b = ComputeEmptyBox();
+	EXPECT_FALSE(ComputeBoxNear(b, 0., 0., 64.));
+	ComputeGrowBox(b, ComputeEmptyBox());
+	EXPECT_FALSE(ComputeBoxNear(b, 0., 0., 64.));
+	ComputeGrowBox(b, { 0., 0., 100., 50. });
+	ComputeGrowBox(b, { -20., 10., 40., 90. });
+	EXPECT_EQ(-20., b.left);
+	EXPECT_EQ(0., b.bottom);
+	EXPECT_EQ(100., b.right);
+	EXPECT_EQ(90., b.top);
+	EXPECT_TRUE(ComputeBoxNear(b, 110., 40., 16.));
+	EXPECT_FALSE(ComputeBoxNear(b, 120., 40., 16.));
+	EXPECT_FALSE(ComputeBoxNear(b, -40., 40., 16.));
+	EXPECT_FALSE(ComputeBoxNear(b, 40., -20., 16.));
+	EXPECT_FALSE(ComputeBoxNear(b, 40., 110., 16.));
+}
