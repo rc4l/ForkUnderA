@@ -161,6 +161,29 @@ int ComputeWalkSlots(int stackViews);
 // [rc4l] The walk slot a stacked view's walk marks, -1 for a view no slot took.
 int ComputeStackWalkSlot(int stackSlot);
 
+// [Doruk-Aksoy] How many stacked views deep a view seen through stacked views goes, the player's own being the first.
+enum { kStackNestLevels = 4 };
+
+// [Doruk-Aksoy] The stacked views a level with `portals` stacked-sector portals can show at once, each portal once on every level.
+int ComputeStackViewCapacity(int portals);
+
+// [Doruk-Aksoy] How many stacked-view pictures to hold: one per portal made ahead so no view in sight waits on one, more as nested views use them (`used` of `capacity`), never fewer than `held`.
+int ComputeStackPicturesWanted(int capacity, int used, int held);
+
+// [Doruk-Aksoy] A stacked view's slot key: its portal, and the slot of the stacked view it is seen through, -1 for the player's view.
+struct StackViewKey
+{
+	const void *portal;
+	int parent;
+	bool operator==(const StackViewKey &o) const { return portal == o.portal && parent == o.parent; }
+};
+
+// [Doruk-Aksoy] Whether a walk through a stacked view of plane walkPlane (-1 for none) `depth` levels deep makes a view of a stack on `plane`, as HWWall::SkyPlane skips the other plane's inside a stack (screen->instack).
+bool ComputeStackNests(int walkPlane, int plane, int depth);
+
+// [Doruk-Aksoy] Whether a pass paints a stacked view seen through `parent` (-1 for the player's view): the player's pass its own, a stacked view's pass (passSlot) those seen through it.
+bool ComputeStackPaintedInPass(int parent, bool mainView, int passSlot);
+
 // [rc4l] The sky-surface lists a GL scene walk can fill: the player's view, a camera texture's, every mirror walk's together, one per stacked view from kSkyCaptureStack, or none.
 enum { kSkyCaptureNone = -1, kSkyCaptureMain = 0, kSkyCaptureCamera = 1, kSkyCaptureMirror = 2, kSkyCaptureStack = 3 };
 
