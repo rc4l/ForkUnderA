@@ -1018,24 +1018,30 @@ TEST(SnapshotAnim, ARingsPathStartsAtTheStateItLeftOnTheEntry)
 {
 	int out[8];
 	const AnimLoopOps loop = { 4, 1, 0 };
+	const auto raw = [](int from, int to) { return to - from; };
 	SnapMsRing<int> ring;
 	ring.head = ring.count = 0;
-	EXPECT_EQ(-1, ComputeMsRingPath(ring, 104, 104, 1, loop, out, 8)) << "an empty ring";
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 104, 104, 1, loop, raw, out, 8)) << "an empty ring";
 	ComputeMsPush(ring, 1, 100, 100, true);
-	ASSERT_EQ(3, ComputeMsRingPath(ring, 104, 104, 1, loop, out, 8)) << "standing in it";
+	ASSERT_EQ(3, ComputeMsRingPath(ring, 104, 104, 1, loop, raw, out, 8)) << "standing in it";
 	EXPECT_EQ(2, out[0]);
-	EXPECT_EQ(3, ComputeMsRingPath(ring, 108, 104, 1, loop, out, 8)) << "its stay the slack long";
-	EXPECT_EQ(-1, ComputeMsRingPath(ring, 109, 104, 1, loop, out, 8)) << "its stay past the slack";
-	EXPECT_EQ(3, ComputeMsRingPath(ring, 100, 104, 1, loop, out, 8)) << "its stay the slack short";
-	EXPECT_EQ(-1, ComputeMsRingPath(ring, 99, 104, 1, loop, out, 8)) << "left long before";
+	EXPECT_EQ(3, ComputeMsRingPath(ring, 108, 104, 1, loop, raw, out, 8)) << "its stay the slack long";
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 109, 104, 1, loop, raw, out, 8)) << "its stay past the slack";
+	EXPECT_EQ(3, ComputeMsRingPath(ring, 100, 104, 1, loop, raw, out, 8)) << "its stay the slack short";
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 99, 104, 1, loop, raw, out, 8)) << "left long before";
 	ComputeMsPush(ring, 2, 104, 104, true);
 	ComputeMsPush(ring, 3, 104, 104, true);
 	ComputeMsPush(ring, 4, 104, 104, true);
 	ComputeMsPush(ring, 5, 105, 105, true);
-	EXPECT_EQ(3, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, loop, out, 8)) << "walked on to a rest";
-	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 112, 1, loop, out, 8)) << "left a lap before";
+	EXPECT_EQ(0, ComputeMsRingPath(ring, 0x7fffffff, 105, 1, loop, raw, out, 8)) << "ran each a tic before the entry, on its own walk";
+	ring.e[(ring.head + SNAP_MS_RING - 2) % SNAP_MS_RING].ran = false;
+	ASSERT_EQ(1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, loop, raw, out, 8)) << "walked on to a rest past one it did not run";
+	EXPECT_EQ(3, out[0]);
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 112, 1, loop, raw, out, 8)) << "left a lap before";
+	const auto thawed = [](int from, int to) { return to - from - (((from <= 105) && (to > 105)) ? 160 : 0); };
+	EXPECT_EQ(1, ComputeMsRingPath(ring, 0x7fffffff, 264, 1, loop, thawed, out, 8)) << "left as a freezer stopped it";
 	const AnimLoopOps none = { -1, 0, 0 };
-	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, none, out, 8)) << "no jump on the way";
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, none, raw, out, 8)) << "no jump on the way";
 }
 
 // [Doruk-Aksoy] A run within the slack is another pass's only where its loop comes round in the tics since.

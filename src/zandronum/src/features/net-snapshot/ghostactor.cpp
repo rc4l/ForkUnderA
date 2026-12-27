@@ -1197,6 +1197,8 @@ struct MsRing : SnapMsRing<const FState*>
 	// [Doruk-Aksoy] The state its last record set and that record's own entry tic, exact where a walk's may be off.
 	const FState*	toldState;
 	int				toldEntry;
+	// [Doruk-Aksoy] The entry tic of the newest record ms_Classify called an entry of its own, no resync.
+	int				passTic;
 };
 // [Kaori-Chani] Each id's ring, for mirror-run classes, made once and kept at its address.
 static MsRing **							g_msRingOf = NULL;
@@ -1419,13 +1421,15 @@ static bool ms_RunsAhead(const FState* p, const AActor* pActor)
 }
 
 static bool ms_LapsWithin(const PClass* pType, const FState* p, int apart, bool bTold = false);
+static int ms_TicsApart(const AActor* pActor, int from, int to);
 
-// [Doruk-Aksoy] ms_RunsOnce's slack for pState, under the lap of a loop only a jump closes, asked only of a run it would refuse.
+// [Doruk-Aksoy] ms_RunsOnce's slack for pState, under the lap of a loop only a jump closes, asked only of a run it would refuse from before the pass a record told or on its entry's tic, as on one pass the full slack stops a second run.
 static int ms_RunSlack(const MsRing& ring, const FState* pState)
 {
 	const int slack = ComputeMsRunSlack(ms_Shortest(pState));
 	const int ran = ComputeMsRanClock(ring, pState);
-	const bool bLapped = (ran < g_msDrawTic) && (ran >= g_msDrawTic - slack)
+	const bool bLapped = (ran <= ring.passTic) && (g_msDrawTic >= ring.passTic)
+		&& (ran < g_msDrawTic) && (ran >= g_msDrawTic - slack)
 		&& ms_LapsWithin(ring.type, pState, g_msDrawTic - ran);
 	return ComputeMsLappedSlack(slack, ran, g_msDrawTic, bLapped);
 }
@@ -1743,6 +1747,7 @@ static MsRing* ms_Ring(unsigned int id, const AActor* pActor)
 	ring.bSeed = true;
 	ring.bFresh = true;
 	ring.toldState = NULL;
+	ring.passTic = INT_MIN;
 	return &ring;
 }
 
@@ -1988,21 +1993,32 @@ static bool ms_LapsWithin(const PClass* pType, const FState* p, int apart, bool 
 	return (apart > 0) && ComputeMsReachesBranching(p, p->Tics + (bTold ? 0 : p->TicRange), p, apart, ops);
 }
 
+// [Doruk-Aksoy] Whether a record's entry of pWire on entryTic is another pass than the ring's own on `at`, which counts its shortest stay where a record told it.
+static bool ms_AnotherPass(const MsRing& ring, const AActor* pActor, const FState* pWire, int at,
+	int entryTic)
+{
+	return ms_LapsWithin(pActor->GetClass(), pWire,
+		ms_TicsApart(pActor, MIN(at, entryTic), MAX(at, entryTic)),
+		(ring.toldState == pWire) && (ring.toldEntry == at));
+}
+
 // The note's order, after the terminal hold its callers apply.
 // [Kaori-Chani] A resync writes its entry's place to matched (ComputeMsResyncAt).
+// [Doruk-Aksoy] bHeld is a record whose age is capped (ComputeAppearAgeHeld), always the pass the ring holds.
 static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* pWire, int recTic,
-	int entryTic, int age, int& matched)
+	int entryTic, int age, bool bHeld, int& matched)
 {
 	if (ComputeMsRecordSeeded(ring.bSeed, ring.bFresh, ring.seedTic == gametic))
 		return MS_SEED;
 	const int longest = (pWire->Tics < 0) ? -1 : (pWire->Tics + pWire->TicRange);
-	matched = ComputeMsResyncAt(ring, pWire, longest, recTic);
+	matched = ComputeMsResyncAt(ring, pWire, bHeld ? -1 : longest, recTic);
+	if (bHeld && ((matched >= 0) || (ring.toldState == pWire)))
+		return MS_RESYNC;
 	// [Kaori-Chani] Only the record's own entry, not one a loop made before (ComputeMsSameRun).
 	// [Doruk-Aksoy] Nor one a loop closed by a jump made, a lap or more before (netmirrorloops).
 	const int at = (matched >= 0) ? ComputeMsEntryAt(ring, (unsigned int)matched).clock : entryTic;
 	if ((matched >= 0) && ComputeMsSameRun(at, entryTic, longest, ms_Lap(pWire))
-		&& (ms_LapsWithin(pActor->GetClass(), pWire, abs(at - entryTic),
-			(ring.toldState == pWire) && (ring.toldEntry == at)) == false))
+		&& (ms_AnotherPass(ring, pActor, pWire, at, entryTic) == false))
 		return MS_RESYNC;
 	matched = -1;
 	if (ms_Reaches(pActor->state, ms_BehindTicsLeft(pActor), pWire, age + SNAP_MS_BEHIND))
@@ -4969,17 +4985,18 @@ static bool ghost_HoldsTerminal(const AActor * pActor, const FState * pPrevWire,
 		[](const FState * p) { return p->Tics < 0; });
 }
 
-// [Doruk-Aksoy] Whether an event's entry is a pass after the one its mirror walked to its rest from (ComputeTerminalReentry), read from the ring, so false without one.
+// [Doruk-Aksoy] Whether an event's entry is a pass after the one its mirror walked to its rest from (ComputeTerminalReentry), read from the ring, so false without one and for a capped age, whose entry isn't known.
 static bool ms_ReentersRest(const MsRing* pRing, const AActor* pActor, const FState* pWire,
-	int entryTic)
+	int entryTic, int toldAge, BYTE stampedTics)
 {
-	if ((pRing == NULL) || (pRing->count == 0) || (pWire == NULL)
+	if ((pWire == NULL) || ComputeAppearAgeHeld(toldAge, stampedTics, pWire->Tics)
+		|| (pRing == NULL) || (pRing->count == 0)
 		|| (ComputeMsEntryAt(*pRing, 0).state != pActor->state))
 		return false;
 	const int at = ComputeMsResyncAt(*pRing, pWire, -1, 0);
-	const int apart = (at >= 0) ? entryTic - ComputeMsEntryAt(*pRing, (unsigned int)at).clock : 0;
+	const int clock = (at >= 0) ? ComputeMsEntryAt(*pRing, (unsigned int)at).clock : entryTic;
 	return ComputeTerminalReentry(ComputeMsEntryAt(*pRing, 0).clock, entryTic,
-		ms_LapsWithin(pActor->GetClass(), pWire, apart));
+		(clock < entryTic) && ms_AnotherPass(*pRing, pActor, pWire, clock, entryTic));
 }
 
 // [Kaori-Chani] A confirmed tic past every advance's, for one that holds before no action.
@@ -6805,6 +6822,13 @@ static bool ghost_FreezeOver(const AActor* pActor, int from, int to)
 	return (pId == NULL) || (ghost_ClassFreezeExempt(*pId, pActor->GetClass()) == false);
 }
 
+// [Doruk-Aksoy] The server tics from one to another less those a freezer held this mirror, `from` past `to` as they stand.
+static int ms_TicsApart(const AActor* pActor, int from, int to)
+{
+	return ((from < to) && ghost_FreezeOver(pActor, from, to))
+		? to - from - ComputeFreezeCount(ClientFreeze(), from, to) : to - from;
+}
+
 static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold, int confirmed,
 	int floorTic)
 {
@@ -7252,7 +7276,8 @@ static void ms_RunJumpPath(MsRing& ring, AActor* pActor, const FState* pWire, in
 	const MsJumpOps ops = { pActor->GetClass() };
 	const FState* path[SNAP_MS_RING];
 	const int n = ComputeMsRingPath(ring, (pActor->tics < 0) ? INT_MAX : ring.clockTic + pActor->tics,
-		entryTic, pWire, ops, path, (int)SNAP_MS_RING);
+		entryTic, pWire, ops, [pActor](int from, int to) { return ms_TicsApart(pActor, from, to); },
+		path, (int)SNAP_MS_RING);
 	for (int k = 0; k < n; ++k)
 	{
 		// [Doruk-Aksoy] Not a synced draw or a range check, whose action is its jump.
@@ -7558,13 +7583,17 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	}
 	int verdict = MS_SEED;
 	int matched = -1;
+	const bool bHeld = (pState != NULL)
+		&& ComputeAppearAgeHeld((int)(ageTics - toldTics), wireTics, pState->Tics);
 	if (bHard)
 		++g_msHard;
 	else if (bNamedSet == false)
 		++g_msUnnamed;
 	else
 	{
-		verdict = ms_Classify(*pRing, pActor, pState, recTic, entryTic, (int)ageTics, matched);
+		verdict = ms_Classify(*pRing, pActor, pState, recTic, entryTic, (int)ageTics, bHeld, matched);
+		if ((verdict != MS_SEED) && (verdict != MS_RESYNC))
+			pRing->passTic = entryTic;
 		// [Kaori-Chani] A seed into its death chain is the death it is, run from the chain's entry
 		// through the ring as a jump's, or its death spawns would never run (B.48, B.50).
 		if ((verdict == MS_SEED) && ComputeMsSeedDies(ms_DeathChainEntry(pActor, pState) != NULL,
@@ -7598,7 +7627,9 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		&& ms_SeedRuns(*pRing, pActor, pState, ageTics);
 	// [Kaori-Chani] Every verdict but a seed's runs the record's state once on arrival, a resync
 	// replaying the ring from its entry so the runs it made are not made again.
-	const bool bRuns = (verdict != MS_SEED) || bSeedRuns;
+	// [Doruk-Aksoy] But not a held pass the ring no longer has, which ran when it was told.
+	const bool bRuns = ((verdict != MS_SEED) || bSeedRuns)
+		&& ((verdict != MS_RESYNC) || (matched >= 0));
 	ComputeMsReplayFrom(*pRing, (verdict == MS_RESYNC) ? matched : -1, pRing->replay);
 	// [Kaori-Chani] A jump to a later state of a death chain is set at the chain's head on the tic
 	// the server left for it, its departure, and aged on through the chain (c44d7).
@@ -7620,8 +7651,10 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
 	else if (((verdict == MS_JUMP) || (verdict == MS_UNDECIDED)) && (pHead == NULL))
 		ms_RunJumpPath(*pRing, pActor, pState, entryTic, ageTics);
+	// [Doruk-Aksoy] A held record keeps the entry its first one told.
+	if ((bHeld == false) || (pRing->toldState != pState))
+		pRing->toldEntry = entryTic;
 	pRing->toldState = pState;
-	pRing->toldEntry = entryTic;
 	pRing->clockTic = setTic;
 	unsigned int aged = ms_SetAtEntry(pActor, pRing->id, pFrom, wantSprite, wantFrame,
 		(pHead != NULL) ? (BYTE)255 : wireTics, setAge, setTic, bRuns ? pRing : NULL,
@@ -10282,7 +10315,8 @@ void zx::netsnapshot::GhostFrame()
 				// [Doruk-Aksoy] But let go by an event of a later pass, whose wire state is the same one again.
 				const bool bHoldTerminal = ghost_HoldsTerminal(pActor, pPrevWire, pWireState)
 					&& ((bEvent == false) || (ms_ReentersRest(pRing, pActor, pWireState,
-						NewestGameTic() - (int)pose.appearAgeTics - 1) == false));
+						NewestGameTic() - (int)pose.appearAgeTics - 1,
+						(int)(pose.appearAgeTics - pose.appearToldTics), pose.tics) == false));
 				// [Doruk-Aksoy] A rest the server went back from is left on the wire's state, even on the rest's own frame (a See whose first frame is Spawn's).
 				if (bAgreed && (bHoldTerminal == false) && (pActor->state != pWireState)
 					&& ghost_RestsAhead(pActor, pWireState))

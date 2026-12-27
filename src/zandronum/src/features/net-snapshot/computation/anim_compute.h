@@ -862,20 +862,40 @@ inline int ComputeMsJumpPath(State p, State to, const Ops & ops, State * out, in
 	return -1;
 }
 
-// [Doruk-Aksoy] ComputeMsJumpPath from the newest timed state the ring left within SNAP_MS_SLACK of entryTic, wherever the mirror walked since; headEnds is the tic the newest entry's stay ends, -1 for no path.
-template <typename State, typename Ops>
+// [Doruk-Aksoy] Whether the ring ran state in any of its `newest` newest entries.
+template <typename State>
+inline bool ComputeMsRanSince(const SnapMsRing<State> & ring, unsigned int newest,
+	typename SnapMsRing<State>::Key state)
+{
+	for (unsigned int k = 0; k < newest; ++k)
+	{
+		const SnapMsEntry<State>& e = ComputeMsEntryAt(ring, k);
+		if ((e.state == state) && e.ran)
+			return true;
+	}
+	return false;
+}
+
+// [Doruk-Aksoy] ComputeMsJumpPath from the newest timed state the ring left within SNAP_MS_SLACK of entryTic, wherever the mirror walked since, less the frames it ran since on that walk; headEnds is the tic the newest entry's stay ends, apart(from, to) the tics between two less any the actor was frozen, and -1 is no path.
+template <typename State, typename Ops, typename Apart>
 inline int ComputeMsRingPath(const SnapMsRing<State> & ring, int headEnds, int entryTic,
-	typename SnapMsRing<State>::Key to, const Ops & ops, State * out, int room)
+	typename SnapMsRing<State>::Key to, const Ops & ops, const Apart & apart, State * out, int room)
 {
 	int leaves = headEnds;
-	for (unsigned int k = 0; (k < ring.count) && (leaves >= entryTic - SNAP_MS_SLACK); ++k)
+	for (unsigned int k = 0; (k < ring.count) && (apart(leaves, entryTic) <= SNAP_MS_SLACK); ++k)
 	{
 		const SnapMsEntry<State>& e = ComputeMsEntryAt(ring, k);
 		if ((leaves <= entryTic + SNAP_MS_SLACK) && ops.Timed(e.state))
 		{
 			const int n = ComputeMsJumpPath<State>(ops.Next(e.state), to, ops, out, room);
 			if (n > 0)
-				return n;
+			{
+				int kept = 0;
+				for (int i = 0; i < n; ++i)
+					if (ComputeMsRanSince(ring, k, out[i]) == false)
+						out[kept++] = out[i];
+				return kept;
+			}
 		}
 		leaves = e.clock;
 	}

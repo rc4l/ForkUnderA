@@ -444,25 +444,40 @@ where the state is the same one, and these rules make each pass's effects:
   the longest, as a random stay may put it off: the second pass of a loop with one may so be lost,
   where the mirror walked into the first. `ms_Lap` walks the default chain alone, and without this
   each pass within the state's stay and 4 tics of the last read as the last one again and ran
-  nothing. `ms_RunSlack` keeps the run-once slack under such a lap too.
+  nothing. Once a record is called an entry of its own, no resync, `ms_RunSlack` keeps the run-once slack under the
+  lap too, for runs made before that pass or on its entry's tic alone (`passTic`): on one pass the
+  full slack is what stops a second run where the mirror walked in early.
+- **A capped age is the same pass.** A record's age stops at 127 tics, or lower to keep its tics
+  under the sentinel (`AppearAgeSent`), so a short state a freezer or `A_SetTics` holds longer names
+  a later entry in each record. Such a record is a resync of the pass the ring holds, or runs nothing
+  where the ring has lost it (`ComputeAppearAgeHeld`). A state whose own stay reaches the cap is left
+  out, as its next pass looks the same.
 - **The frames no record shows run.** The server enters the frame naming the jump and leaves it on
   one tic, with the zero-tic frames before it and those leading the label. Before a jump's set,
   `ms_RunJumpPath` runs those (`ComputeMsJumpPath`) on the record's entry tic, once as any other
   action (`ComputeMsRunOnce`), their frames' states never set. The way starts at the state the ring
   left within 4 tics of that entry (`ComputeMsRingPath`), not where the mirror stands: past a
-  zero-tic jump it is in the next long frame already when the event comes. A jump from elsewhere,
-  such as a pain's, finds no way and runs none. A synced `A_Jump` and a range check on the way are left out, their action being the
-  jump. A jump naming no label, as `A_Chase` into Melee, has no path, so zero-tic frames leading
+  zero-tic jump it is in the next long frame already when the event comes. A frame the mirror ran
+  since on its own walk is left out (`ComputeMsRanSince`), as it may reach a 1-tic jump frame a tic
+  early, which no slack stops. A jump from elsewhere,
+  such as a pain's, finds no way and runs none. A synced `A_Jump` and a range check on the way are
+  left out, their action being the jump. A jump naming no label, as `A_Chase` into Melee, has no path, so zero-tic frames leading
   that sequence still run on no mirror.
+- **Frozen tics don't count.** A record's laps and that way are measured in the tics the actor ran
+  (`ms_TicsApart`), or a pass a time freezer stops would read as another, and the way back be lost.
+  A mirror still wakes a tic early or late, as its client guesses the freeze until told; late, the
+  next record may set it past a 1-tic frame that never runs.
 - **A rest lets go.** A mirror past the jump may rest in a final frame, where `ComputeTerminalHold`
   holds it against the same wire state. An event dated at or after the rest, or a lap past the
   mirror's own entry of that state, is a later pass and takes it back (`ComputeTerminalReentry`).
-  The lap is asked as a 1-tic jump frame puts the rest a tic after the pass began.
+  The lap is asked as a 1-tic jump frame puts the rest a tic after the pass began, by the same test
+  the record's verdict takes (`ms_AnotherPass`).
 
 Only a frame's newest event is applied, so passes that come together lose all but the last.
 
 netmirrorloops judges these, a lane for each place in the loop a spawner may stand, by the marks a
-client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss.
+client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. Its
+MAP02 stops every loop for 160 tics with a time freezer, past the age a record can tell.
 
 netmirroronce judges a record landing on a spawning state, one
 landing past

@@ -3,7 +3,7 @@
 //
 // usage:  node scenarios/netmirrorloops.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acsScripts, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
+import { acsScripts, AcsScript, callFunc, ACSF, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
@@ -11,7 +11,9 @@ import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const MARK = "NmlMark", TICKET = "NmlTicket", LOOPING = "Looping", ENDING = "Ending";
 export const HURT = 100, PASSES = 20, LEAD_TICS = 105, SETTLE_TICS = 35, MORE = 350;
-export const LANE_X = 256, ROOM = [1024, 1792];
+// [Doruk-Aksoy] MAP02's time freezer, given to the players when every loop is under way and taken again over 4 seconds later, past the 127 tics a record's age can tell, before it would blink.
+export const FREEZER = "NmlFreezer", FREEZE_AT = 30, FREEZE_TICS = 160;
+export const LANE_X = 256, ROOM = [1024, 2048];
 const FX = `A_SpawnItemEx("${MARK}", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION | SXF_CLIENTSIDE)`;
 // [Doruk-Aksoy] The tests a mirror can't make: an inventory's and an expression's.
 const HELD = `A_JumpIfInventory("${TICKET}", 1, "${LOOPING}")`, HALE = `A_JumpIf(health > ${HURT}, "${LOOPING}")`;
@@ -23,7 +25,8 @@ export const LANES = [
   { name: "lead", loop: [`BAL1 A 0 ${FX}`, "BAL1 A 6", `BAL1 A 1 ${HELD}`], lap: 6, marks: 1 },
   { name: "drawn", loop: [`BAL1 A 6 ${FX}`, `BAL1 A 1 ${HELD}`], lap: 6, marks: 1 },
   { name: "long", loop: [`BAL1 A 12 ${FX}`, `BAL1 A 1 ${HALE}`], lap: 12, marks: 1 },
-  { name: "ticks", loop: [`BAL1 AAA 1 ${FX}`, `BAL1 A 1 ${HELD}`], lap: 3, marks: 3 },
+  // [Doruk-Aksoy] Off a freeze its mirror may wake a tic late, as the client guesses the freeze until told, and the next pass's record then sets it past one frame of one tic.
+  { name: "ticks", loop: [`BAL1 AAA 1 ${FX}`, `BAL1 A 1 ${HELD}`], lap: 3, marks: 3, wakes: 1 },
   { name: "second", loop: ["BAL1 A 4", `BAL1 A 4 ${FX}`, `BAL1 A 1 ${HELD}`], lap: 8, marks: 1 },
   { name: "instant", loop: [`BAL1 A 6 ${FX}`, `BAL1 A 0 ${HELD}`], lap: 6, marks: 1 },
   { name: "block", loop: ["BAL1 A 6", `BAL1 A 1 { ${FX}; return ${HELD}; }`], lap: 6, marks: 1 },
@@ -40,8 +43,8 @@ export const LANES = [
 
 export const startScript = (lane) => `NmlStart_${lane.name}`, endScript = (lane) => `NmlEnd_${lane.name}`;
 export const endLog = (lane) => `nml end ${lane.name};`;
-// [Doruk-Aksoy] The tics a lane's script waits before making its loop's test fail, inside its last pass whether the script first runs on the tic the loop began or the next, so that pass ends whole.
-export const delayOf = (lane) => lane.lap * PASSES - 2;
+// [Doruk-Aksoy] The tics a lane's script waits before making its loop's test fail, `frozen` of them stopped by the freezer, inside its last pass whether the script first runs on the tic the loop began or the next, so that pass ends whole.
+export const delayOf = (lane, frozen = 0) => lane.lap * PASSES - 2 + frozen;
 export const wantOf = (lane) => lane.marks * PASSES;
 
 export const decorateOf = (l) => `actor ${l.actor}
@@ -67,6 +70,10 @@ export const DECORATE = `actor ${TICKET} : Inventory
 {
   Inventory.MaxAmount ${PASSES}
 }
+actor ${FREEZER} : PowerTimeFreezer
+{
+  Powerup.Duration ${8 * FREEZE_TICS}
+}
 actor ${MARK}
 {
   +NOINTERACTION
@@ -79,17 +86,25 @@ actor ${MARK}
 }
 ${LANES.map(decorateOf).join("")}`;
 
-export const STRINGS = [ENDING, TICKET, ...LANES.map((l) => l.actor), ...LANES.map(endLog)];
+export const STRINGS = [ENDING, TICKET, ...LANES.map((l) => l.actor), ...LANES.map(endLog), FREEZER];
 const FAIL = [PCD.PUSHNUMBER, 1, PCD.TAGSTRING, PCD.PUSHNUMBER, 1, PCD.TAKEINVENTORY,
   PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, HURT, PCD.SETACTORPROPERTY];
 const LEAVE = [PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, 0, PCD.TAGSTRING, PCD.PUSHNUMBER, 0, PCD.SETACTORSTATE, PCD.DROP];
 const endLine = (l) => [PCD.BEGINPRINT, PCD.PUSHNUMBER, 2 + LANES.length + l.k, PCD.PRINTSTRING, PCD.ENDLOG, PCD.TERMINATE];
-export const SCRIPTS = [
+// [Doruk-Aksoy] With no activator every player takes the freezer, whose InitEffect stops the level at once on an even tic alone, so the lanes stop for just FREEZE_TICS.
+const freezer = (op) => [PCD.PUSHNUMBER, 2 + 2 * LANES.length, PCD.TAGSTRING, PCD.PUSHNUMBER, 1, op];
+const freezeScript = (at) => new AcsScript()
+  .emit(PCD.DELAYDIRECT, LEAD_TICS + FREEZE_AT)
+  .label("wait").emit(PCD.TIMER, PCD.PUSHNUMBER, 2, PCD.MODULUS).jump(PCD.IFNOTGOTO, "even").emit(PCD.DELAYDIRECT, 1).jump(PCD.GOTO, "wait")
+  .label("even").emit(...freezer(PCD.GIVEINVENTORY), PCD.DELAYDIRECT, FREEZE_TICS, ...freezer(PCD.TAKEINVENTORY), PCD.TERMINATE)
+  .words(at);
+export const scriptsOf = (frozen = 0) => [
   { number: 1, type: SCRIPT.CLOSED, code: [...LANES.flatMap((l) => [
     ...callFunc(ACSF.SpawnForced, [2 + l.k, LANE_X * 65536, l.y * 65536, 32 * 65536, 0, 0]), PCD.DROP]), PCD.TERMINATE] },
   // [Doruk-Aksoy] Each lane's test fails from then on, its ticket gone and its health down, or its own Loop is left, and the pass it is in ends before the line.
   ...LANES.map((l) => (l.spends ? { name: endScript(l), type: SCRIPT.CLOSED, code: endLine(l) }
-    : { name: startScript(l), type: SCRIPT.CLOSED, code: [PCD.DELAYDIRECT, delayOf(l), ...(l.closed ? LEAVE : FAIL), PCD.DELAYDIRECT, SETTLE_TICS, ...endLine(l)] })),
+    : { name: startScript(l), type: SCRIPT.CLOSED, code: [PCD.DELAYDIRECT, delayOf(l, frozen), ...(l.closed ? LEAVE : FAIL), PCD.DELAYDIRECT, SETTLE_TICS, ...endLine(l)] })),
+  ...(frozen ? [{ number: 2, type: SCRIPT.CLOSED, code: freezeScript }] : []),
 ];
 
 export function buildLoopsPk3() {
@@ -98,8 +113,8 @@ export function buildLoopsPk3() {
     () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: 768, y: 768, angle: 180, type: 1 });
   addPlayerStarts(m, [[768, 896], [768, 1024], [768, 1152]]);
-  return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior: acsScripts(SCRIPTS, STRINGS) })) },
-    { name: "decorate.txt", data: DECORATE }]);
+  const map = (name, frozen) => ({ name: `maps/${name}.wad`, data: wad(mapLumps(name, m, { behavior: acsScripts(scriptsOf(frozen), STRINGS) })) });
+  return pk3([map("MAP01"), map("MAP02", FREEZE_TICS), { name: "decorate.txt", data: DECORATE }]);
 }
 
 // [Doruk-Aksoy] Whether a console shows a lane's end, and a lane's marks on one machine.
@@ -113,10 +128,10 @@ export function serverFaults(log, rows) {
     ...(made ? [`it made ${made} ${MARK}, which only a client makes`] : [])];
 }
 
-// [Doruk-Aksoy] A client's faults: a lane whose marks aren't the server's passes', give or take the pass it `loses`; `lossy` where datagrams are late or lost, which may lose a pass, counted, but never make one twice.
-export const clientFaults = (rows, lossy = false) => LANES.flatMap((l) => {
+// [Doruk-Aksoy] A client's faults: a lane whose marks aren't the server's passes', give or take the pass it `loses`, and the mark it loses as a freeze ends (`wakes`) where the config has one; `lossy` where datagrams are late or lost, which may lose a pass, counted, but never make one twice.
+export const clientFaults = (rows, { lossy = false, frozen = 0 } = {}) => LANES.flatMap((l) => {
   const made = marksOf(rows, l), want = wantOf(l);
-  return made > want || (!lossy && made < want - (l.loses ?? 0)) ? [`its ${l.name} loop made ${made} of ${want} marks`] : [];
+  return made > want || (!lossy && made < want - (l.loses ?? 0) - (frozen ? l.wakes ?? 0 : 0)) ? [`its ${l.name} loop made ${made} of ${want} marks`] : [];
 });
 
 // [Doruk-Aksoy] The marks a client lost of all the lanes', and the lanes that lost them.
@@ -127,27 +142,28 @@ export function lostText(rows) {
 }
 
 export async function judgeNetplay(set, label, { config } = {}) {
-  const sc = set.server.c, from = readEngineLog(set.server.inst).length;
+  const frozen = config?.frozen ?? 0, sc = set.server.c, from = readEngineLog(set.server.inst).length;
   const log = () => readEngineLog(set.server.inst).slice(from);
-  await cap.exec(sc, "puke 1", { quietMs: 100 });
-  const end = LEAD_TICS + PASSES * Math.max(...LANES.map((l) => l.lap)) + MORE;
+  await cap.exec(sc, frozen ? "puke 1; puke 2" : "puke 1", { quietMs: 100 });
+  const end = LEAD_TICS + PASSES * Math.max(...LANES.map((l) => l.lap)) + frozen + MORE;
   for (let t = 0; t < end && !LANES.every((l) => ended(log(), l)); t += 5) await cap.waitTics(sc, 5);
   await cap.waitTics(sc, SETTLE_TICS);
   const faults = serverFaults(log(), await actorRows(sc, { all: true })).map((f) => `${who(set.server)}: ${f}`), named = [];
   for (const m of set.clients) {
     const rows = await actorRows(m.c, { all: true });
-    faults.push(...clientFaults(rows, config?.lossy).map((f) => `${who(m)}: ${f}`));
+    faults.push(...clientFaults(rows, config).map((f) => `${who(m)}: ${f}`));
     named.push(`${who(m)} ${lostText(rows)}`);
   }
-  const r = result(label, faults, config?.lossy ? "no client makes a pass's effects twice" : `each client makes the effects of all ${PASSES} passes of each loop once`);
+  const r = result(label, faults, config?.lossy ? "no client makes a pass's effects twice" : `each client makes the effects of all ${PASSES} passes of each loop once${frozen ? `, held ${frozen} tics by a time freezer` : ""}`);
   return { ...r, line: `${r.line}; ${named.join("; ")}` };
 }
 
 const SNAP3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
 export const CONFIGS = [
-  { name: "snap3", players: 1, observers: 1, serverCvars: SNAP3 },
-  { name: "snap3lag", players: 1, observers: 1, lag: "100", lossy: true, serverCvars: SNAP3 },
-  { name: "snap3loss5", players: 1, observers: 1, lag: "100", loss: "5", lossy: true, serverCvars: SNAP3 },
+  { name: "snap3", players: 1, observers: 1, maps: ["MAP01"], serverCvars: SNAP3 },
+  { name: "snap3freeze", players: 1, observers: 1, maps: ["MAP02"], frozen: FREEZE_TICS, serverCvars: SNAP3 },
+  { name: "snap3lag", maps: ["MAP01"], players: 1, observers: 1, lag: "100", lossy: true, serverCvars: SNAP3 },
+  { name: "snap3loss5", maps: ["MAP01"], players: 1, observers: 1, lag: "100", loss: "5", lossy: true, serverCvars: SNAP3 },
 ];
 
-runScenarioIfMain(import.meta.url, () => ({ name: "netmirrorloops", wad: buildLoopsPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);
+runScenarioIfMain(import.meta.url, () => ({ name: "netmirrorloops", wad: buildLoopsPk3(), maps: ["MAP01", "MAP02"], configs: CONFIGS, judgeNetplay }), compareNetplay);
