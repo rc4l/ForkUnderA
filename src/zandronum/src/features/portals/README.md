@@ -14,9 +14,15 @@ the table. A frame draws one view per distinct skybox it sees, up to `fua_dg_sky
 at most 8); skies past the cap show the first skybox's picture, as every sky did before. A view whose pictures can't be made is skipped and the rest still draw. A one-sided wall
 whose line copies a sector portal (Sector_SetPortal type 5) shows that portal's skybox in place of its texture, or
 the plain sky when the slot has none, as UZDoom's SkyLine does. Plane flags change nothing drawn yet, since UZDoom heeds
-them on linked portals alone. Linked stacks, plane and horizon portals, and line portals
-are kept but neither drawn nor crossed. Every line portal is capped at visual
-(`kLinePortalTypeSupported`), so later steps raise the cap as they make each type work.
+them on linked portals alone. Linked stacks and plane and horizon portals are kept but neither drawn nor crossed.
+
+A visual line portal (Line_SetPortal type 0, Line_QuickPortal) on a one-sided line shows its far side in place
+of its wall, as UZDoom's HWLineToLinePortal does: the walk moves the eye through it (`WalkLinePortal`) and the
+backend renders that eye's view into a picture, clipped to the destination line, which the line's face samples at
+the same screen position (`RenderPortalNode`). Mirrors and portals seen through it nest to `r_mirror_recursions`,
+past which the face is black, and the view fog's centre moves through it with the eye. Nothing crosses it: every
+line portal is capped at visual (`kLinePortalTypeSupported`), so later steps raise the cap as they make each type
+work. Line_SetPortalTarget points one at another line, or at none, when its wall shows again.
 
 The rules are in `computation/portals_compute`, numbered as UZDoom numbers them: which specials make what,
 UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world.portals` returns.
@@ -69,14 +75,21 @@ The turn comes from the two lines' directions in doubles (exact for parallel and
 - `p_saveg.cpp`, `g_level.cpp`: the slots, `P_SerializePortals`, `P_TakeLegacySkyboxes` and an old save's
   default skybox.
 - `features/stackportals` `CollectPortalSectors`: the stacks from the table.
-- `features/gamecopy`: `portaltransferred` in the line's copy (`fields.h`), and `WallSkyBoxOf`, each slot's skybox.
+- `features/gamecopy`: `portaltransferred`, `portaldest` and `portalalign` in the line's copy (`fields.h`), and
+  `WallSkyBoxOf`, each slot's skybox. The renderer reads a line portal's destination from `portaldest`, never the table.
+- `features/visibility/viswalk.cpp` `DeriveSkyWalls`: a line portal's window, and `WalkLinePortal` its view's walk
+  (`LinePortalMove`, the eye from the render copy). `features/levelmesh/flatmesh.cpp` `MirrorWalk`: a portal's view
+  filed by its origin line, not a mirror (`MirrorWalkIsMirror`), so `features/sprites` shows what hides in mirrors.
+  `features/hwrender/diligent/dgviews.cpp`: `CollectLinePortals`, `RenderPortalNode`, `DrawPortalSurface`.
 - `features/visibility/viswalk.cpp` `DeriveSkyWalls`: a copied wall as one sky wall. `levelmesh/wallcache.cpp`
-  `LineDrawsNoWall` and `surfaces/surfacebuild.cpp` `BuildDerivedWallSpan`: no texture or decals on it.
+  `LineDrawsNoWall` and `surfaces/surfacebuild.cpp` `BuildDerivedWallSpan`: no texture or decals on it, nor on a
+  line portal's window (`ComputeWallShowsLinePortal`).
 - `features/gamecopy`, `sv_commands.cpp`, `features/net-snapshot/capture.cpp` and `ghostactor.cpp`,
   `mcp_rpc.cpp` (`world.skybox`, `world.portals`): the default skybox and each plane's slot.
 - `p_udmf.cpp` `ParsePortalPlaneKey`: the UDMF keys.
-- `actionspecials.h`: Line_SetPortalTarget (107, does nothing yet), Line_SetPortal (156) and
-  Line_QuickPortal (301).
+- `actionspecials.h`: Line_SetPortalTarget (107), Line_SetPortal (156) and Line_QuickPortal (301).
+- `p_lnspec.cpp` `LS_Line_SetPortalTarget`: `P_ChangePortal`. `g_game.cpp` `GAME_ResetMap`: `P_ResetLinePortals`, each
+  portal back to where map setup left it.
 
 ## Tests
 
