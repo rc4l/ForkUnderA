@@ -264,6 +264,68 @@ const COUNT_ZERO_CANVAS = `window.fuaZeroCanvas = 0;
     Object.defineProperty(HTMLCanvasElement.prototype, k, { configurable: true, get: d.get, set(v) { if (this.id === 'canvas' && !Number(v)) window.fuaZeroCanvas++; d.set.call(this, v); } });
   }`;
 
+// [rc4l] The pop-up's checks have no commercial IWAD to give it, so to their page Freedoom's own bytes are the listed version of doom2.wad.
+const FREEDOOM_COUNTS = `{
+    const real = window.fetch.bind(window);
+    window.fetch = async (url, options) => {
+      const res = await real(url, options);
+      if (!String(url).endsWith('data/iwads.json')) return res;
+      const lists = await res.json();
+      const bytes = await (await real('data/freedoom2.wad')).arrayBuffer();
+      const sum = await crypto.subtle.digest('SHA-256', bytes);
+      lists.versions['doom2.wad'] = [[...new Uint8Array(sum)].map((b) => b.toString(16).padStart(2, '0')).join('')];
+      return new Response(JSON.stringify(lists));
+    };
+  }`;
+
+// [rc4l] Page code for the pop-up: until(f) waits for f to hold, its text and buttons, a file given as if chosen, and what the engine started on.
+const POPUP = `const box = document.getElementById('iwad');
+    const until = async (f) => { for (let i = 0; i < 600 && !f(); i++) ${pause(100)} return f(); };
+    const of = (s) => (box.querySelector(s) || {}).textContent || '';
+    const press = (text) => [...box.querySelectorAll('button')].find((b) => b.textContent === text).click();
+    const give = (bytes, name) => {
+      const held = new DataTransfer();
+      held.items.add(new File([bytes], name));
+      const input = box.querySelector('input');
+      input.files = held.files;
+      input.dispatchEvent(new Event('change'));
+    };
+    const started = async () => { await until(() => window.Module && Module.fuaCommand); ${pause(2000)} return { hidden: box.hidden, doom2: Module.FS.analyzePath('/doom2.wad').exists }; };`;
+
+// [rc4l] Why the pop-up went wrong, or '': what it asked for, another version let through, the right one not turning the button green, or the engine starting without it.
+export function iwadTaken({ title, first, refused, still, ready, hidden, doom2 }) {
+  if (title !== 'This game recommends doom2.wad') return `it said "${title}"`;
+  if (first !== 'Play with Freedoom!') return `its button read "${first}" with nothing added`;
+  if (refused !== 'doom2.wad is an incompatible version.' || still !== first) return `another version gave "${refused}" and the button "${still}"`;
+  if (ready !== 'Play Now!') return `its button read "${ready}" with the right file added`;
+  return iwadKept({ hidden, doom2 });
+}
+
+// [rc4l] Why a visit after the file was added went wrong, or '': the pop-up up again, or the engine without the file.
+export function iwadKept({ hidden, doom2 }) {
+  if (!hidden) return 'the pop-up was up once the engine had started';
+  return doom2 ? '' : 'the engine started without the file';
+}
+
+// [rc4l] Why a page that lets no Freedoom stand in went wrong, or '': its words, or a button that could be pressed with nothing added.
+export function fileNeeded({ title, button, off }) {
+  if (title !== 'This game needs doom2.wad') return `it said "${title}"`;
+  return off && button === 'Play Now!' ? '' : `its button read "${button}" and was ${off ? 'off' : 'on'}`;
+}
+
+// [rc4l] Why playing Freedoom from the pop-up went wrong, or '': the pop-up staying up, or the engine given a file no one added.
+export function freedoomPlayed({ hidden, doom2 }) {
+  if (!hidden) return 'the pop-up was up once the engine had started';
+  return doom2 ? 'the engine had a doom2.wad nobody added' : '';
+}
+
+// [rc4l] Why the player's folder did not feed a download, or '': the mod in it not copied to the engine from there, or a finished download not saved in it.
+export function folderUsed({ said, files }) {
+  if (!/Downloading mymod\.wad from your folder/.test(said)) return 'the download did not look in the folder first';
+  if (!/Downloaded mymod\.wad/.test(said)) return 'the mod in the folder did not reach the engine';
+  return files.includes('fetched.pk3') ? '' : `the folder held ${files.join(', ')} after a download`;
+}
+
 export const CHECKS = [
   // [rc4l] Judged from the engine's screenshot, which the page downloads from the canvas just after a frame, since a browser's WebGPU reads nothing back at once; headless Chrome on Linux composites no WebGPU canvas into a screenshot of the page.
   {
@@ -548,6 +610,76 @@ export const CHECKS = [
     name: 'wad_reload reloads the page onto the new set and map',
     evaluate: inPage(`${pause(2000)} Module.fuaCommand('wad_reload /freedoom2.wad map=MAP02'); return 'reloading';`),
     until: '^\\[log\\] map02 - ',
+  },
+  // [rc4l] A page that names a commercial game it does not carry started Freedoom without a word, even for a player who had added the file.
+  {
+    name: 'a page that needs the file does not start without it',
+    query: '?iwad=doom2.wad&freedoom=0',
+    evaluate: `(async () => { ${POPUP} await until(() => !box.hidden); return { title: of('h1'), button: of('.play'), off: box.querySelector('.play').disabled }; })()`,
+    until: EVAL,
+    expect: fileNeeded,
+  },
+  {
+    name: 'a game the page lacks plays Freedoom when the player asks for it',
+    query: '?iwad=doom2.wad&map=MAP01',
+    evaluate: `(async () => { ${POPUP} await until(() => !box.hidden); press('Play with Freedoom!'); return started(); })()`,
+    until: EVAL,
+    expect: freedoomPlayed,
+  },
+  {
+    name: 'a game the page lacks starts on the right version of its file and on no other',
+    query: '?iwad=doom2.wad&map=MAP01',
+    init: FREEDOOM_COUNTS,
+    evaluate: `(async () => {
+      ${POPUP}
+      await until(() => !box.hidden);
+      const title = of('h1'), first = of('.play');
+      give('IWAD of another version', 'doom2.wad');
+      await until(() => of('.notice'));
+      const refused = of('.notice'), still = of('.play');
+      give(await (await fetch('data/freedoom2.wad')).arrayBuffer(), 'DOOM2.WAD');
+      await until(() => box.querySelector('.play.ready'));
+      const ready = of('.play');
+      press('Play Now!');
+      return { title, first, refused, still, ready, ...await started() };
+    })()`,
+    until: EVAL,
+    expect: iwadTaken,
+  },
+  {
+    name: 'the next visit starts on the file added before, with no pop-up',
+    query: '?iwad=doom2.wad&map=MAP01',
+    init: FREEDOOM_COUNTS,
+    evaluate: `(async () => { ${POPUP} return started(); })()`,
+    until: EVAL,
+    expect: iwadKept,
+  },
+  // [rc4l] Chrome's private file system gives a real folder handle, so only the picker's own window is stood in for.
+  {
+    name: 'a folder given to the page feeds the engine\'s downloads and keeps them',
+    query: '?iwad=tnt.wad&map=MAP01',
+    init: `window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('My Games', { create: true });`,
+    evaluate: `(async () => {
+      ${POPUP}
+      const dir = await showDirectoryPicker();
+      const out = await (await dir.getFileHandle('mymod.wad', { create: true })).createWritable();
+      await out.write(new TextEncoder().encode('PWAD\\0\\0\\0\\0\\x0c\\0\\0\\0'));
+      await out.close();
+      await until(() => !box.hidden);
+      press('Use a folder');
+      await until(() => box.querySelector('.zone.folder'));
+      press('Play with Freedoom!');
+      await started();
+      ${CONSOLE_AFTER}
+      const said = await consoleAfter('fua_download mymod.wad', 3000);
+      Module.FS.writeFile('/fetched.pk3', 'PK');
+      await Module.fuaFolder.save('/fetched.pk3');
+      const files = [];
+      for await (const f of dir.values()) files.push(f.name);
+      return { said, files };
+    })()`,
+    until: EVAL,
+    expect: folderUsed,
   },
   // [rc4l] A browser's OpenAL reports a finished sound's whole length, often a sample short, so the channel took it for cut off and played it again: Doom 2's rocket blast after every BFG ball, its doors, the shotgun's cock; Freedoom's brain cube is one such sound.
   {

@@ -15,12 +15,19 @@ files are downloaded, and at startup for IWADs at their top level.
   passed over as it is anywhere else.
 - The picker: Windows' folder dialog, `NSOpenPanel` on macOS, zenity or kdialog on Linux, none in a browser
   (the menu entry is hidden there).
+- In a browser the page asks for the folder instead (`web/folder.js`, Chrome and Edge). Its reads are asynchronous, so it
+  is not indexed: a download tries it before any site, its copy judged by MD5 as a mirror's is, and a finished download
+  is saved in it, never over a file already there.
 
 ## Files
 
 - `zx_wadfolders.{h,cpp}`: the list, the index worker, the console commands and the menu's items.
 - `zx_folderpicker.h`, and one file per platform CMake picks (`FUA_FOLDERPICKER_SOURCES`): `zx_folderpicker_win32.cpp`,
   `zx_folderpicker_mac.mm`, `zx_folderpicker_linux.cpp`, `zx_folderpicker_web.cpp`.
+- `zx_pagefolder.h`: the folder given to the browser page, `zx_pagefolder_web.cpp` in a browser and
+  `zx_pagefolder_none.cpp` everywhere else (`FUA_PAGEFOLDER_SOURCES`).
+- `computation/pagefolder_compute.{h,cpp}`: that folder as a download's source; `computation/pagefolder_compute_test.cpp`,
+  its tests.
 - `computation/wadfolders_compute.{h,cpp}`: folder normalizing, the list's add and remove, the index, the
   walk over an injected lister, the refresh rule; `computation/wadfolders_compute_test.cpp`, their tests.
 
@@ -30,7 +37,8 @@ files are downloaded, and at startup for IWADs at their top level.
 - `d_iwad.cpp`: `IdentifyVersion` checks each folder's top for IWADs; `FindIWAD` registers them.
 - `features/wad-download/zx_wadsearch.cpp`: `FindAllFilesInEngineSearchPaths` and
   `FindAllIwadsInEngineSearchPaths` add the index's copies after the search paths'.
-- `features/wad-download/zx_waddownload.cpp`: `PlanVerifiedCopy` calls `PrepareLookup` first.
+- `features/wad-download/zx_waddownload.cpp`: `PlanVerifiedCopy` calls `PrepareLookup` first; `FetchOne` tries the page's
+  folder before the sites and hands it what it downloads.
 - `features/server-browser/zx_joinserver.cpp`: the join's IWAD lookup calls `PrepareLookup` first.
 - `features/wad-library/zx_wadlibrary.cpp`: the folders are library roots too.
 - `win32/zdoom.rc`, `win32/resource.h`, `win32/i_system.cpp`: the welcome dialog's button, which restarts

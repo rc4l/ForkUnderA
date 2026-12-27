@@ -44,3 +44,23 @@ test('a restart hands its arguments to the next load once', () => {
   FuaWads.keepRestartArgs('["-x"]', broken);
   assert.equal(FuaWads.takeRestartArgs(broken), null);
 });
+
+// [rc4l] Chrome aborts a transaction that fills the disk as it commits, and a put that only heard errors never settled.
+test('a file is kept and read back, and one the disk has no room for is refused', async () => {
+  const kept = new Map();
+  let end = 'oncomplete';
+  const store = { get: (name) => ({ result: kept.get(name) }), put: (f) => { kept.set(f.name, f); return {}; } };
+  globalThis.indexedDB = {
+    open() {
+      const req = { result: { transaction() { const tx = { error: new Error('QuotaExceededError'), objectStore: () => store }; setTimeout(() => tx[end]()); return tx; } } };
+      setTimeout(() => req.onsuccess());
+      return req;
+    },
+  };
+  try {
+    await FuaWads.put({ name: 'doom2.wad' });
+    assert.deepEqual(await FuaWads.get('doom2.wad'), { name: 'doom2.wad' });
+    end = 'onabort';
+    await assert.rejects(FuaWads.put({ name: 'big.wad' }), /QuotaExceededError/);
+  } finally { delete globalThis.indexedDB; }
+});

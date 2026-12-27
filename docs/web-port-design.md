@@ -181,7 +181,7 @@ Paths are relative to `src/zandronum/src/` unless noted. The order is deliberate
   - create the canvas;
   - finish the WebGPU device and IDBFS steps (2f, 9c);
   - start the module.
-- **12b.** File panel: pick an IWAD and PWADs, keep them in IndexedDB, and list them on the next visit.
+- **12b.** File panel: pick an IWAD and PWADs, keep them in IndexedDB, and list them on the next visit. A link that names a commercial IWAD asks the player for it in a pop-up (`tools/web/README.md`).
 - **12c.** Data:
   - The engine pk3s (`fua_core`, `brightmaps.pk3`, `skulltag_actors.pk3`, about 2 MB, from the `wadsrc` targets) and Freedoom are fetched or preloaded into the file system.
   - Freedoom's licence is shown, and `doom2.wad` is never bundled.
