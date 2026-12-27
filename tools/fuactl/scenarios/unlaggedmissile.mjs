@@ -35,7 +35,7 @@ import * as cap from "../src/capture.mjs";
 import { actorRows, who } from "../src/netacs.mjs";
 import { addClient, atLevel3, LEGACY_SERVER_CVARS, readEngineLog,
   SNAP_SERVER_CVARS } from "../src/netplay.mjs";
-import { lossReportOf, serverReport } from "./netdeathloss.mjs";
+import { endsReport, serverReport } from "./netdeathloss.mjs";
 import { silentWav } from "./netmusic.mjs";
 import { machineFaults, threadedOf } from "./unlaggedhit.mjs";
 
@@ -529,6 +529,8 @@ async function judgeRows(set, shooter, target, config) {
   }
   if (config.deathloss) {
     await cap.exec(sc, `fua_snap_debug_deathloss ${config.deathloss}`, { quietMs: 100 });
+  }
+  if (config.lossy) {
     await serverReport(set);
     await cap.exec(sc, "fua_snap_stats 600", { quietMs: 100 });
   }
@@ -568,8 +570,9 @@ async function judgeRows(set, shooter, target, config) {
     figures.push(`${who(m)} ${drawn.figures || `had ${open.length} rows' parts missing`}`);
   }
   if (report.cut !== 0) faults.push(`${report.cut} commands were cut short on the rows`);
-  if (config.deathloss) {
-    const { dropped } = lossReportOf(await serverReport(set));
+  if (config.lossy) {
+    const { dropped, text } = await endsReport(set);
+    figures.push(text);
     if (config.split) {
       await cap.waitTics(sc, 35);
       const cut = cutOf(readEngineLog(set.server.inst));
@@ -578,8 +581,8 @@ async function judgeRows(set, shooter, target, config) {
     }
     await cap.exec(sc, "fua_snap_stats 0", { quietMs: 100 });
     // [Kaori-Chani] A long row's hit is an event of its own, one each at the least.
-    const least = rows.filter((r) => r.kind === "Long").length;
-    figures.push(`${dropped} datagrams dropped`);
+    const least = config.deathloss ? rows.filter((r) => r.kind === "Long").length : 0;
+    if (config.deathloss) figures.push(`${dropped} datagrams dropped`);
     if (!(dropped >= least)) always.push(`the cvar dropped ${dropped} datagrams, not ${least}`);
   }
   const split = splitFaults(faults, always, config.lossy);

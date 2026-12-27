@@ -207,6 +207,7 @@ The ack reading (`computation/ack_compute.h`):
   declares lost, inside the history or past it, which it then refuses.
 - `ComputeAckFold`: the client's ack state after a datagram arrives, the newest sequence and the
   history behind it.
+- `ComputeLinkCut`: whether a lane's cut link (`fua_snap_debug_cut`) is down on a tic.
 - `ComputeLostMaskAdvance`, `ComputeLostMaskMark`, `ComputeSetAfterLost`: the server's record of the
   datagrams it declared lost, and the bits a later ack sets for them.
 

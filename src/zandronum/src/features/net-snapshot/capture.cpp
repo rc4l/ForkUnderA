@@ -51,6 +51,7 @@
 #include <cstdint>	// [Doruk-Aksoy] uintptr_t, the action declaration cache's key
 #include "p_effect.h"
 #include "features/net-snapshot/format.h"
+#include "features/net-snapshot/computation/ack_compute.h"	// [Kaori-Chani] a cut link
 #include "features/net-snapshot/computation/law_compute.h"
 #include "features/net-snapshot/computation/join_compute.h"
 #include "features/net-snapshot/computation/skybox_compute.h"	// [Kaori-Chani] the table
@@ -2995,6 +2996,16 @@ CVAR(Int, fua_snap_debug_loss, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)		// perce
 // the rest of a frame cut in more than one still comes.
 CVAR(Int, fua_snap_debug_deathloss, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 #define SNAP_DEATHLOSS_DATAGRAM		2
+// [Kaori-Chani] Cuts the link for so many of the level's tics, from this one on and again each so
+// many after (0 once): every snapshot sent and every ack come meanwhile is lost.
+CVAR(Int, fua_snap_debug_cut, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_snap_debug_cutfrom, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_snap_debug_cutevery, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+static bool snap_LinkCut()
+{
+	return ComputeLinkCut(level.time, fua_snap_debug_cutfrom, fua_snap_debug_cut,
+		fua_snap_debug_cutevery);
+}
 // Tics to delay DestroyAllSectorMovers after a map reset (0 off), a second
 // reset inside the delay restarting it.
 CVAR(Int, fua_snap_debug_resetsplit, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
@@ -3014,6 +3025,7 @@ static TArray<SnapDelayedAck> g_delayedAcks[MAXPLAYERS];
 namespace zx { namespace netsnapshot {
 unsigned int g_droppedPackets = 0;
 unsigned int g_deathLossDropped = 0;	// [Kaori-Chani] fua_snap_debug_deathloss's datagrams
+unsigned int g_cutDropped = 0;	// [Kaori-Chani] and fua_snap_debug_cut's
 }} // namespace zx::netsnapshot
 
 // Percent of snapshot datagrams held back and sent fua_snap_debug_holdbackgap
@@ -6793,6 +6805,11 @@ static void snap_SendToClients()
 		{
 			const SnapChunk& ch = g_chunks[c];
 			snap_ReleaseHeldDatagrams(i, ch.seq);
+			if (snap_LinkCut())
+			{
+				++g_cutDropped;
+				continue;
+			}
 			if (bEndLoss ? ch.tellsEnd : bDeathLoss)
 			{
 				++g_deathLossDropped;
@@ -6907,6 +6924,8 @@ static void snap_SendToClients()
 
 void zx::netsnapshot::ClientAcknowledged(unsigned int client, unsigned int seq, unsigned int history)
 {
+	if (snap_LinkCut())
+		return;
 	if ((fua_snap_debug_ackdelay > 0) && (client < MAXPLAYERS))
 	{
 		SnapDelayedAck held;

@@ -251,15 +251,17 @@ export function clientFaults({ head, tail, off }) {
 }
 
 // [Kaori-Chani] A server report's datagrams fua_snap_debug_deathloss dropped, its deaths cut at
-// their leave, never sent or with later copies cut, and the leaves their copies held, each null
-// without its line.
+// their leave, never sent or with later copies cut, the leaves their copies held, and the last
+// records kept and of those dropped with a client untold, each null without its line.
 export function lossReportOf(text) {
   const s = String(text ?? "");
   const drop = s.match(/deathloss \d+ \((\d+) dropped\)/);
   const cut = s.match(/deaths dropped: (\d+) NEVER SENT, (\d+) with later copies cut/);
   const held = s.match(/leaves held for copies (\d+)/);
+  const ends = s.match(/ended actors: (\d+) last records kept, (\d+) dropped untold/);
   return { dropped: drop ? Number(drop[1]) : null, neverSent: cut ? Number(cut[1]) : null,
-    cut: cut ? Number(cut[2]) : null, held: held ? Number(held[1]) : null };
+    cut: cut ? Number(cut[2]) : null, held: held ? Number(held[1]) : null,
+    ends: ends ? Number(ends[1]) : null, untold: ends ? Number(ends[2]) : null };
 }
 
 // [Kaori-Chani] The report's faults at level 3: too few frames dropped, or deaths reaching their
@@ -289,6 +291,20 @@ export async function serverReport(set) {
   return readEngineLog(inst).slice(from);
 }
 
+// [Kaori-Chani] What a report says of the last records, the server printing no line for none kept.
+export const endsText = ({ ends, untold }) => (ends === null) ? "no last records reported"
+  : `${ends} last records kept, ${untold} of them dropped with a client untold`;
+
+// [Kaori-Chani] The most tics a server keeps a last record (SNAP_END_HOLD), and a few.
+const END_TICS = 40;
+// [Kaori-Chani] A loss lane's report, the server done with its last records: how many it gave up on
+// tells a Death that never came to a client from one that a client left unrun.
+export async function endsReport(set) {
+  await cap.waitTics(set.server.c, END_TICS);
+  const report = lossReportOf(await serverReport(set));
+  return { ...report, text: endsText(report) };
+}
+
 export async function judgeNetplay(set, label) {
   const sc = set.server.c;
   await cap.exec(sc, "fua_snap_debug_deathloss 1", { quietMs: 100 });
@@ -312,7 +328,8 @@ export async function judgeNetplay(set, label) {
       + `${run.waiting} waiting, ${run.past} past`);
   }
   const reportText = `; the server dropped ${report.dropped} datagrams, and at their `
-    + `leave cut ${report.cut} deaths' later copies and held ${report.held ?? 0} for them`;
+    + `leave cut ${report.cut} deaths' later copies and held ${report.held ?? 0} for them; `
+    + endsText(report);
   const r = result(label, faults, `each client's markers match the volley's ${VOLLEY} deaths, `
     + `${HEADS} ${HEAD} and one ${TAIL} a death, and no rocket smokes past its hit`);
   return { ...r, line: `${r.line}; head/tail markers: ${named.join(", ")}${reportText}` };

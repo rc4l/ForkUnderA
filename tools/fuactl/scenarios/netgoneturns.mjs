@@ -12,6 +12,7 @@ import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { endsReport, serverReport } from "./netdeathloss.mjs";
 
 // [Kaori-Chani] A range that reaches everyone, and one that reaches a client's eye from anywhere in
 // its row but no player.
@@ -193,8 +194,12 @@ export function clientFaults(rows, said) {
 export const waysText = ({ at }) => CASES.map(({ name, ways }, c) => `${name} ` + ways.map((w) =>
   `${at[c].filter((s) => s === w).length} "${w}"`).join(", ")).join("; ");
 
-export async function judgeNetplay(set, label) {
+export async function judgeNetplay(set, label, { config = {} } = {}) {
   const sc = set.server.c;
+  if (config.loss) {
+    await serverReport(set);
+    await cap.exec(sc, "fua_snap_stats 600", { quietMs: 100 });
+  }
   await cap.exec(sc, `puke ${SCRIPT_NUMBER}`, { quietMs: 100 });
   await cap.waitTics(sc, READ_TICS);
   const rows = await actorRows(sc, { all: true }), said = lettersAt(rows, SAID);
@@ -203,8 +208,10 @@ export async function judgeNetplay(set, label) {
     faults.push(...clientFaults(await actorRows(m.c, { all: true }), said)
       .map((f) => `${who(m)}: ${f}`));
   }
+  const told = config.loss ? `; ${(await endsReport(set)).text}` : "";
+  if (config.loss) await cap.exec(sc, "fua_snap_stats 0", { quietMs: 100 });
   const r = result(label, faults, "each client's markers follow the way each Death went");
-  return { ...r, line: `${r.line}; the server's: ${waysText(said)}` };
+  return { ...r, line: `${r.line}; the server's: ${waysText(said)}${told}` };
 }
 
 const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };

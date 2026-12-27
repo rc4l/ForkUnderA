@@ -11,7 +11,7 @@ import { GUNNER, GUNNER_ED, GUNNER_TID, BALL, HEAD, TAIL, HEADS, GUNNER_X, LANE_
   reportFaults, ROCKETEER, ROCKETEER_ED, ROCKET, TARGET, TARGET_ED, PUFF, SPENT, ROCKET_SPEED,
   RUN_Y,
   TARGET_X, TARGET_RADIUS, STAY_TICS, ASIDE_TICS, ASIDE, MOVE_SCRIPT, RUN_DEATH, PUFF_TICS, HIT_X,
-  runCounts, runFaults, PAST_SLACK, WAIT_NEAR } from "../scenarios/netdeathloss.mjs";
+  runCounts, runFaults, PAST_SLACK, WAIT_NEAR, endsText } from "../scenarios/netdeathloss.mjs";
 
 const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
   to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
@@ -142,11 +142,17 @@ test("the report's drops, cuts and held leaves are read from their lines", () =>
   const text = "[snap] event deaths: 8 sent, 0 spaced copies, 0 EXPIRED unsent | at their entity's "
     + "leave, deaths dropped: 0 NEVER SENT, 2 with later copies cut | leaves held for copies 6 "
     + "(42 frames), ids kept 4\n[snap] refresh: 1.0 Hz | inject ackdelay 4, loss 0% (0 dropped), "
-    + "holdback 0% (0 held), deathloss 1 (8 dropped)\n";
-  assert.deepEqual(lossReportOf(text), { dropped: 8, neverSent: 0, cut: 2, held: 6 });
+    + "holdback 0% (0 held), deathloss 1 (8 dropped)\n[snap] ended actors: 5 last records kept, "
+    + "1 dropped untold, at most 2 at once\n";
+  assert.deepEqual(lossReportOf(text), { dropped: 8, neverSent: 0, cut: 2, held: 6,
+    ends: 5, untold: 1 });
   assert.deepEqual(lossReportOf(text.replace(/ \| leaves held[^\n]*/, "")),
-    { dropped: 8, neverSent: 0, cut: 2, held: null });
-  assert.deepEqual(lossReportOf(""), { dropped: null, neverSent: null, cut: null, held: null });
+    { dropped: 8, neverSent: 0, cut: 2, held: null, ends: 5, untold: 1 });
+  assert.deepEqual(lossReportOf(""), { dropped: null, neverSent: null, cut: null, held: null,
+    ends: null, untold: null });
+  assert.equal(endsText(lossReportOf(text)), "5 last records kept, 1 of them dropped with a client "
+    + "untold");
+  assert.equal(endsText(lossReportOf("")), "no last records reported");
 });
 
 test("the report fails a volley whose loss, or leave with copies to go, went untested", () => {

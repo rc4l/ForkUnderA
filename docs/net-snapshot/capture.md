@@ -764,9 +764,11 @@ differs from those of the sectors it drives, and prints a signed delta per write
 
 Reproducers: `fua_snap_debug_ackdelay` holds each client's acks N frames, `fua_snap_debug_loss`
 drops N% of snapshot datagrams, `fua_snap_debug_deathloss` drops each client frame carrying a
-death's first copy (B.23), or at 2 only the datagrams that tell of it, `fua_snap_debug_holdback`
-holds N% of them back and sends each `fua_snap_debug_holdbackgap` datagrams
-later (1 to 64; 12 by default, past the reorder window and
+death's first copy (B.23), or at 2 only the datagrams that tell of it, `fua_snap_debug_cut` loses
+every snapshot and ack for N tics of the level's from tic `fua_snap_debug_cutfrom` on, and again
+each `fua_snap_debug_cutevery` tics after, the cosmetic events still going,
+`fua_snap_debug_holdback` holds N% of them back and sends each `fua_snap_debug_holdbackgap`
+datagrams later (1 to 64; 12 by default, past the reorder window and
 inside the ack history, a datagram arriving after it was declared lost; past 32, beyond the
 history), and `fua_snap_debug_resetsplit` delays a reset's `DestroyAllSectorMovers` by N tics.
 `fua_snap_debug_chunkdelay` holds each client's chunk datagrams 0 to N ms after its pump, drawn each
