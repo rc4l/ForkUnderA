@@ -293,6 +293,8 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 	if (!mirrorFace && renderType == RENDERWALL_M1S && zx::levelmesh::ComputeIsMirrorWall(seg->linedef->rc.special, true, r_mirrors)) return false;
 	// [Doruk-Aksoy] Nor has a wall copying a sector portal, which HWWall::Process hands to SkyLine.
 	if (renderType == RENDERWALL_M1S && zx::portaltable::ComputeWallShowsPortal(true, seg->linedef->rc.special, seg->linedef->rc.portaltransferred)) return false;
+	// [Doruk-Aksoy] Nor has a line portal's window, which the portal pass draws.
+	if (renderType == RENDERWALL_M1S && zx::portaltable::ComputeWallShowsLinePortal(true, seg->sidedef == seg->linedef->sidedef[0], seg->linedef->rc.portaldest)) return false;
 
 	int texpos = side_t::mid;
 	if (!PartOf(renderType, texpos)) { g_fbSpecial++; g_fellBack++; return false; }

@@ -332,10 +332,11 @@ static bool StoreWallFan(MeshRange &range, const SeamVertex corners[4], const Se
 
 bool LineDrawsNoWall(const seg_t *seg)
 {
-	// [Doruk-Aksoy] Nor a wall copying a sector portal, which the walk draws as a sky wall instead.
+	// [Doruk-Aksoy] Nor a wall copying a sector portal, which the walk draws as a sky wall instead, nor a line portal's window.
 	const line_t *l = seg->linedef;
 	const bool oneSided = seg->backsector == NULL || !(l->rc.flags & (ML_TWOSIDED | ML_3DMIDTEX));
-	return zx::horizon::ComputeIsHorizonLine(l->rc.special) || LineIsMirror(seg) || zx::portaltable::ComputeWallShowsPortal(oneSided, l->rc.special, l->rc.portaltransferred);
+	return zx::horizon::ComputeIsHorizonLine(l->rc.special) || LineIsMirror(seg) || zx::portaltable::ComputeWallShowsPortal(oneSided, l->rc.special, l->rc.portaltransferred) ||
+		zx::portaltable::ComputeWallShowsLinePortal(oneSided, seg->sidedef == l->sidedef[0], l->rc.portaldest);
 }
 
 static bool SegOwnsItsSide(int segIndex)
