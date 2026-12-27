@@ -404,8 +404,7 @@ void ReportCvars();
 // is off, and at most fua_snap_maxcatchuptics while it is on (computation/catchup_compute.h).
 unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 
-// Mirror spawns: the nine spawner actions, and a class owning a parameter
-// expression that runs a special.
+// Mirror spawns: the nine spawner actions.
 // [Doruk-Aksoy] Also true for an action that marks only the client's world or look (A_SprayDecal, A_SpriteOffset, A_SetView*), which a mirror runs the same way.
 // [Doruk-Aksoy] And for A_ClientsideACSExecute unless bScripts is false, as each client's own player code already runs a remote player's weapon frames.
 bool IsSpawnerState(const FState *pState, bool bScripts = true);
@@ -417,7 +416,8 @@ bool IsClientScriptState(const FState *pState);
 bool IsMirrorCheckState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's action is A_Die, which kills only on the server, so a mirror never walks on past it alive.
 bool IsServerDeathState(const FState *pState);
-bool OwnsSpecialExpression(const PClass *pType);
+// [Doruk-Aksoy] Whether running a frame evaluates a line special or script call, in its action's parameters or anywhere in its { } block, found once a state.
+bool StateRunsSpecial(const FState *pState);
 // A spawner state on the class or an ancestor, cached by class index.
 bool ClassSpawns(const PClass *pType);
 // [Kaori-Chani] Or a frame a mirror may draw A_Jump in (IsJumpDrawState), for its ring.
@@ -439,6 +439,8 @@ struct FrameCallReader
 	bool (*refuses)(const FState *pState);
 	// [Kaori-Chani] Whether a block assigns a user variable, as a setter a mirror runs.
 	bool (*assigns)(const FState *pState);
+	// [Doruk-Aksoy] Whether a block evaluates a line special or script call, its calls' parameters included.
+	bool (*specials)(const FState *pState);
 };
 void SetFrameCallReader(const FrameCallReader &reader);
 // [Doruk-Aksoy] The most states one action names that the entry walk follows.

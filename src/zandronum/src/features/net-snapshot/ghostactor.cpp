@@ -1298,7 +1298,6 @@ static GhostFlightAt* ghost_FlightOf(unsigned int id, const AActor* pMirror)
 	GhostFlightAt* const pFlight = (g_flights.CountUsed() > 0) ? g_flights.CheckKey(id) : NULL;
 	return ((pFlight != NULL) && (pFlight->pMirror == pMirror)) ? pFlight : NULL;
 }
-static TMap<const FState*, bool>			g_msStateOk;	// a spawner whose owner runs no special
 static TMap<const PClass*, unsigned int>	g_msByClass;	// spawned this window
 static int									g_msSetOwed = -1;	// ghost_SetStateSafe spawns, owed this
 static unsigned int g_msActions = 0, g_msSpawned = 0, g_msOwedTics = 0;
@@ -1434,8 +1433,12 @@ static bool ms_RunsOnce(const FState* pState)
 	return bRuns;
 }
 
-// The state's owner, not the mirror's class: a goto can reach another class's
-// states, whose parameter expressions that class owns.
+// [Doruk-Aksoy] Whether a mirror may work a frame's parameters out: they run no special, or the frame is a CLIENTSIDE script's.
+static bool ms_ParamsSafe(const FState* pState)
+{
+	return IsClientScriptState(pState) || (StateRunsSpecial(pState) == false);
+}
+
 bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 {
 	// [Kaori-Chani] Asked of every state entered, so a resync's replay keeps its place.
@@ -1449,11 +1452,7 @@ bool zx::netsnapshot::MirrorSpawnAction(const FState* pState)
 		&& (IsSpawnerState(pState) || IsJumpDrawState(pState) || bSetter);
 	if ((bSpawner == false) && (bCheck == false))
 		return false;
-	const bool* pKnown = g_msStateOk.CheckKey(pState);
-	const bool bSafe = (pKnown != NULL) ? *pKnown
-		: (g_msStateOk[pState] = IsClientScriptState(pState)
-			|| (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false));
-	const bool bOk = ComputeMirrorRunsAction(bSpawner, bCheck, bSafe);
+	const bool bOk = ComputeMirrorRunsAction(bSpawner, bCheck, ms_ParamsSafe(pState));
 	// [Kaori-Chani] A run the mirror made already for this state's server tic is refused, counted.
 	if (bOk && (bOnce == false))
 	{
@@ -2513,7 +2512,6 @@ void zx::netsnapshot::CosmeticCountsReset()
 
 void zx::netsnapshot::ForgetMirrorClassData()
 {
-	g_msStateOk.Clear();
 	g_cosByClass.Clear();
 	g_msByClass.Clear();
 	g_tgtNoneByClass.Clear();
@@ -3957,8 +3955,7 @@ struct GhostPsprTics
 // and the layer's owner owning it, as the local advance would.
 static void ghost_PsprSpawn(player_t& player, int position, FState* pState)
 {
-	if ((IsSpawnerState(pState, false) == false)
-		|| OwnsSpecialExpression(FState::StaticFindStateOwner(pState)))
+	if ((IsSpawnerState(pState, false) == false) || StateRunsSpecial(pState))
 		return;
 	const pspdef_t* const pPsp = player.psprites.Find(position);
 	AActor* const pOwner = ((pPsp != NULL) && pPsp->pawnOwned) ? static_cast<AActor*>(player.mo)
@@ -7275,8 +7272,7 @@ static bool ms_EntryScripts(const PClass* pType, FState* pEntry, const FState* p
 // [Doruk-Aksoy] features/client-setup: a mirror's ClientSetup action, a spawner, client mark or CLIENTSIDE script whose parameters run nothing of the server's.
 static bool ms_SetupRuns(const FState* pState)
 {
-	return ComputeMirrorRunsAction(IsSpawnerState(pState), false, IsClientScriptState(pState)
-		|| (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false));
+	return ComputeMirrorRunsAction(IsSpawnerState(pState), false, ms_ParamsSafe(pState));
 }
 
 // [Doruk-Aksoy] features/client-setup: each mirror made since the last run runs its ClientSetup walk once, its first record's values taken.

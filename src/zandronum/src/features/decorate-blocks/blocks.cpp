@@ -42,6 +42,7 @@ struct BlockParse
 	TArray<ReturnStatement *> returns;
 	int loops = 0;	// [Doruk-Aksoy] how many loops the statement being parsed sits in
 	int gated = 0;	// [Kaori-Chani] the line specials it gates, which a mirror refuses
+	unsigned firstParam = StateParams.Size();	// [Doruk-Aksoy] where the parameters of the calls it makes start
 	// [Kaori-Chani] The assignment the parse made last, and the block's flag that one of them
 	// writes a user variable, set as it resolves and owned by the block.
 	FxBlockAssign *lastAssign = nullptr;
@@ -570,6 +571,7 @@ public:
 	TArray<FxBlockCall *> calls;
 	TArray<ReturnStatement *> returns;
 	int gated = 0;	// [Kaori-Chani] as BlockParse counts them
+	unsigned firstParam = 0;	// [Doruk-Aksoy] as BlockParse holds it
 	bool *assignsUser = nullptr;	// [Kaori-Chani] as BlockParse holds it, owned here
 	bool warned;
 
@@ -822,6 +824,7 @@ static void SetBlockAction(SequenceStatement *body, const BlockParse &parse, con
 	block->calls = parse.calls;
 	block->returns = parse.returns;
 	block->gated = parse.gated;
+	block->firstParam = parse.firstParam;
 	block->assignsUser = parse.assignsUser;
 	const int index = StateParams.Reserve(1, cls);
 	StateParams.Set(index, block);
@@ -1051,10 +1054,23 @@ static bool BlockAssignsUserVar(const FState *state)
 	return (block != nullptr) && (block->assignsUser != nullptr) && *block->assignsUser;
 }
 
+// [Doruk-Aksoy] Whether a block evaluates a special, in its own entry or its calls' parameters before it, whichever class declares the call.
+static bool BlockRunsSpecial(const FState *state)
+{
+	if (!IsBlockState(state))
+		return false;
+	const unsigned own = state->ParameterIndex - 1;
+	const FxBlock *block = static_cast<const FxBlock *>(StateParams.Get(own));
+	for (unsigned i = block != nullptr ? block->firstParam : own; i <= own; i++)
+		if (StateParams.SpecialCallOwner(i) != nullptr)
+			return true;
+	return false;
+}
+
 // [Doruk-Aksoy] The snapshot netcode reads a block's calls through this, as it sits below this feature.
 // [Kaori-Chani] And whether a block does what a mirror refuses, for its synced A_Jump.
 // [Kaori-Chani] And whether one assigns a user variable, as a setter a mirror runs.
 static const bool g_bFrameCallsInstalled = (zx::netsnapshot::SetFrameCallReader({ BlockCallCount,
-	BlockCallState, RunningAction, BlockMirrorRefuses, BlockAssignsUserVar }), true);
+	BlockCallState, RunningAction, BlockMirrorRefuses, BlockAssignsUserVar, BlockRunsSpecial }), true);
 
 }} // namespace zx::decorateblocks
