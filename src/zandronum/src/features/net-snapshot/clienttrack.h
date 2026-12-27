@@ -213,6 +213,7 @@ struct SnapChunk
 	unsigned int	length;
 	unsigned int	seq;		// its own delivery sequence; see OnAck
 	bool			firstDeath;	// [Kaori-Chani] it carries a death's first copy
+	bool			tellsEnd;	// [Kaori-Chani] or that actor's record, or a last record's first
 };
 
 namespace zx { namespace netsnapshot {

@@ -114,4 +114,5 @@ is `CMF_BADPITCH`'s, and its two `SXF_` ones are UZDoom's.
 - `tools/fuactl/scenarios/unlaggedmissile.mjs`: missiles of seven speeds at a strafing target, one
   hung from a ceiling and near and far marks, against what the shooter saw and what each client
   drew; ones the server destroys as they hit, with no Death or a zero-tic one's marker; and ones
-  whose target steps onto their line once they have passed.
+  whose target steps onto their line once they have passed. Also with each frame cut in several
+  datagrams and only a hit's own lost.

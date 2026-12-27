@@ -18,7 +18,8 @@
 // one whose Death is a zero-tic state that spawns a marker the server leaves to each client. On a
 // link that loses a datagram in twenty the rows are flown again, for that marker and for none drawn
 // past its hit.
-// [Kaori-Chani] And once with each hit's own datagram lost, which one that flew on would show.
+// [Kaori-Chani] And once with each hit's own frame lost, which one that flew on would show, and
+// once with frames cut in two or more and only the datagrams that tell of the hit lost.
 // [Kaori-Chani] And one that has passed the target as they step onto its line flies on, for every
 // viewer, along the server's path.
 //
@@ -30,7 +31,8 @@ import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { parseConsoleJson } from "../src/telemetry.mjs";
 import * as cap from "../src/capture.mjs";
 import { actorRows, who } from "../src/netacs.mjs";
-import { addClient, atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, atLevel3, LEGACY_SERVER_CVARS, readEngineLog,
+  SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { lossReportOf, serverReport } from "./netdeathloss.mjs";
 import { silentWav } from "./netmusic.mjs";
 import { machineFaults, threadedOf } from "./unlaggedhit.mjs";
@@ -71,7 +73,10 @@ export const HANG_TICS = 70;
 export const STRAFE_SCRIPT = 2, HANG_SCRIPT = 3, ROW_SCRIPT = 100;
 // [Kaori-Chani] The scripts that step a row's target onto its line, by row from the first.
 export const STEP_SCRIPT = 200;
-const STRINGS = ["DONTTHRUST", "REVERSEGRAVITY"];
+// [Kaori-Chani] And the one that sets actors circling by the rows' west wall, each with a record a
+// tic, so with packets of at most PACKET bytes a tic's frame is cut in two or more.
+export const SPIN_SCRIPT = 4, SPINNERS = 64, SPINNER = "ZxSpinner", PACKET = 600;
+const STRINGS = ["DONTTHRUST", "REVERSEGRAVITY", SPINNER];
 
 // [Kaori-Chani] Units inside or outside a meeting's edge that a shot isn't judged in, past the
 // half tic of the target's run a whole number of tics rounds off.
@@ -142,12 +147,16 @@ export const passStates = (pass) => ROWS.map((r, k) => `    TNT1 A ${SETTLE} ACS
   + shoots(afterOf(r.kind), shotName(r.kind, r.speed)))
   .join("");
 
+const SPIN = `Actor ${SPINNER}\n{\n  +NOGRAVITY\n  +NOBLOCKMAP\n  Radius 1\n  Height 1\n  States\n`
+  + "  {\n  Spawn:\n    MISL A 0 A_SetAngle(angle + 40)\n"
+  + "    MISL A 1 A_ChangeVelocity(2, 0, 0, CVF_RELATIVE | CVF_REPLACE)\n    Loop\n  }\n}\n";
+
 export const DECORATE = [
   ...SPEEDS.map((s) => shotDecorate("Fly", s)), ...ROWS.map((r) => shotDecorate(r.kind, r.speed)),
   lasting(MARK), lasting(TRAIL), lasting(DEATH_MARK), lasting(SMOKE, " replaces RocketSmokeTrail"),
   weapon(FLIGHTS, `${SPEEDS.map((s) => shoots(SHOT_GAP, shotName("Fly", s))).join("")}`
     + "    TNT1 A 0 A_ReFire\n"),
-  weapon(ROWGUN, passStates(0), passStates(1))].join("\n");
+  weapon(ROWGUN, passStates(0), passStates(1)), SPIN].join("\n");
 
 const SOUND_SECONDS = 1;
 // [Kaori-Chani] Each row's missile has a sound and a lump of its own, as sounds that share a lump
@@ -175,6 +184,9 @@ export const SCRIPTS = [
     return [...set, ...runFor(LEG, RUN), ...runFor(LEG, -RUN),
       PCD.GOTO, 8 + 4 * (start + set.length), PCD.TERMINATE];
   } },
+  { number: SPIN_SCRIPT, type: SCRIPT.CLOSED, code: [...Array.from({ length: SPINNERS }, (_, k) => [
+    ...callFunc(ACSF.SpawnForced, [STRINGS.indexOf(SPINNER), (24 + (16 * (k % 3))) * 65536,
+      (ROW_Y + (24 * k)) * 65536, 40 * 65536, 0, 0]), PCD.DROP]).flat(), PCD.TERMINATE] },
   { number: HANG_SCRIPT, type: SCRIPT.CLOSED, code: [...callFunc(ACSF.SetActorFlag,
     [TARGET, STRINGS.indexOf("REVERSEGRAVITY"), 1]), PCD.DROP, PCD.TERMINATE] },
   ...Array.from({ length: ROWS.length * PASSES }, (_, k) => {
@@ -444,6 +456,14 @@ export function rowHitFaults(shot, { kind, speed, tics }, target) {
 export const soundsIn = (text) => ROWS.map((r) => soundOf(r.kind, r.speed))
   .filter((n) => String(text).split(/\r?\n/).some((l) => l.startsWith(`${n} at (`)));
 
+// [Kaori-Chani] The datagrams a frame was cut in over a server's last report, null without its
+// line, and the least that show the rows' frames were cut.
+export const cutOf = (text) => {
+  const all = [...String(text).matchAll(/\[snap\] chunking: ([\d.]+) chunks\/frame/g)];
+  return all.length ? Number(all.at(-1)[1]) : null;
+};
+export const CUT = 1.9;
+
 const read = async (c, what) =>
   parseConsoleJson(await cap.exec(c, `fua_missile_report ${what}`, cap.SLOW_COMMAND));
 const reset = async (set) => {
@@ -490,8 +510,12 @@ async function shootRows(sc, shooter, button, viewers) {
 async function judgeRows(set, shooter, target, config) {
   const sc = set.server.c, faults = [], always = [], figures = [];
   await reset(set);
+  if (config.split) {
+    await cap.exec(sc, `puke ${SPIN_SCRIPT}`, { quietMs: 100 });
+    await cap.waitTics(sc, 35);
+  }
   if (config.deathloss) {
-    await cap.exec(sc, "fua_snap_debug_deathloss 1", { quietMs: 100 });
+    await cap.exec(sc, `fua_snap_debug_deathloss ${config.deathloss}`, { quietMs: 100 });
     await serverReport(set);
     await cap.exec(sc, "fua_snap_stats 600", { quietMs: 100 });
   }
@@ -533,6 +557,12 @@ async function judgeRows(set, shooter, target, config) {
   if (report.cut !== 0) faults.push(`${report.cut} commands were cut short on the rows`);
   if (config.deathloss) {
     const { dropped } = lossReportOf(await serverReport(set));
+    if (config.split) {
+      await cap.waitTics(sc, 35);
+      const cut = cutOf(readEngineLog(set.server.inst));
+      figures.push(`${cut} datagrams a frame`);
+      if (!(cut >= CUT)) always.push(`the server cut a frame in ${cut} datagrams, not ${CUT}`);
+    }
     await cap.exec(sc, "fua_snap_stats 0", { quietMs: 100 });
     // [Kaori-Chani] A long row's hit is an event of its own, one each at the least.
     const least = rows.filter((r) => r.kind === "Long").length;
@@ -625,8 +655,10 @@ export const CONFIGS = [
     serverCvars: level3 },
   { name: "snap3ping100loss", ...seats, ...PING, loss: LOSS_PERCENT, rows: true, lossy: true,
     serverCvars: level3 },
-  { name: "snap3ping100deathloss", ...seats, ...PING, rows: true, lossy: true, deathloss: true,
+  { name: "snap3ping100deathloss", ...seats, ...PING, rows: true, lossy: true, deathloss: 1,
     serverCvars: level3 },
+  { name: "snap3ping100splitloss", ...seats, ...PING, rows: true, lossy: true, deathloss: 2,
+    split: true, serverCvars: { ...level3, sv_maxpacketsize: PACKET } },
   { name: "snap3jitter", ...seats, ...PING, ...JITTER, serverCvars: level3 },
   { name: "snap3hung", ...seats, ...PING, hung: true, serverCvars: level3 },
 ];

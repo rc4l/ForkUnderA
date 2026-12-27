@@ -9,6 +9,7 @@ import { SPEEDS, FAST, MISSILE_RADIUS, NEAR, LONG, ROWS, PASSES, ROW_GAP, SHOOTE
   passStates, rowY, rowOf, buildMissileMap, buildMissilePk3, speedOf, placesOf, meeting,
   strafeFaults, shownFaults, mirrorOf, pathOf, drawnFaults, openIn, rowFaults, rowHitFaults,
   deathFaults, splitFaults, soundsIn, verdict,
+  cutOf, PACKET, SPIN_SCRIPT, SPINNERS,
   pastFaults, twiceFaults, listsItem, PAST_SLACK, THREAD_PUFFS, END_PUFFS, STEP_SCRIPT, FLIGHTS,
   EARSHOT, SLIDE_PUFFS, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
   SETTLE, AFTER }
@@ -307,8 +308,19 @@ test("a link that loses datagrams is judged on what no loss excuses alone", () =
   const lossy = CONFIGS.filter((c) => c.lossy);
   assert.deepEqual(lossy.map((c) => [c.name, c.lag, c.loss, c.rows, c.deathloss]),
     [["snap3ping100loss", "100", "5", true, undefined],
-      ["snap3ping100deathloss", "100", undefined, true, true]]);
+      ["snap3ping100deathloss", "100", undefined, true, 1],
+      ["snap3ping100splitloss", "100", undefined, true, 2]]);
+  assert.deepEqual(lossy.filter((c) => c.split).map((c) => c.serverCvars.sv_maxpacketsize),
+    [PACKET]);
   assert.ok(CONFIGS.every((c) => Boolean(c.loss || c.deathloss) === Boolean(c.lossy)));
+});
+
+test("a split lane's frames are cut by its actors, and its report says in how many", () => {
+  const spin = SCRIPTS.find((s) => s.number === SPIN_SCRIPT).code;
+  assert.equal(spin.filter((v) => v === PCD.DROP).length, SPINNERS);
+  const line = (n) => `[snap] chunking: ${n} chunks/frame, 70 chunks vs 70 launched\n`;
+  assert.equal(cutOf(`x\n${line("1.00")}${line("2.06")}`), 2.06);
+  assert.equal(cutOf("[snap] refresh: 35.0 Hz"), null);
 });
 
 test("a near row is hit within its extra tics and a long one after them", () => {

@@ -54,8 +54,10 @@ In order:
    one is counted as sent, since to the server a drop must look like a datagram that left and never
    arrived. `fua_snap_debug_deathloss` drops in the same way every datagram of a client frame whose
    chunk carries a death's first copy (`SnapChunk::firstDeath`), the whole frame so the death's
-   record is lost with it wherever the cut put it. The header carries the frame, which counts
-   pumps, and the absolute game tic, so a lost frame cannot desync the client's clock.
+   record is lost with it wherever the cut put it; at 2 only the datagrams that first tell of an end
+   (`SnapChunk::tellsEnd`), so the rest of a frame cut in more than one still comes. The header
+   carries the frame, which counts pumps, and the absolute game tic, so a lost frame cannot desync
+   the client's clock.
 6. The report: `snap_MaybeReport` builds the window's `[snap]` lines into a queue, and
    `snap_DrainOneLine` prints one of them a pump. Both are `report.cpp`, which this file's counters
    feed through `report.h`, so an edit to a report line cannot move the capture loop's own code.
@@ -760,8 +762,9 @@ differs from those of the sectors it drives, and prints a signed delta per write
 
 Reproducers: `fua_snap_debug_ackdelay` holds each client's acks N frames, `fua_snap_debug_loss`
 drops N% of snapshot datagrams, `fua_snap_debug_deathloss` drops each client frame carrying a
-death's first copy (B.23), `fua_snap_debug_holdback` holds N% of them back and sends each
-`fua_snap_debug_holdbackgap` datagrams later (1 to 64; 12 by default, past the reorder window and
+death's first copy (B.23), or at 2 only the datagrams that tell of it, `fua_snap_debug_holdback`
+holds N% of them back and sends each `fua_snap_debug_holdbackgap` datagrams
+later (1 to 64; 12 by default, past the reorder window and
 inside the ack history, a datagram arriving after it was declared lost; past 32, beyond the
 history), and `fua_snap_debug_resetsplit` delays a reset's `DestroyAllSectorMovers` by N tics.
 `fua_snap_debug_chunkdelay` holds each client's chunk datagrams 0 to N ms after its pump, drawn each

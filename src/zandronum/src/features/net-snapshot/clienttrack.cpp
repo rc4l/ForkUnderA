@@ -1733,12 +1733,23 @@ struct SnapEmitRec
 	BYTE			bytes[SNAP_MAX_EMIT_BYTES];
 	unsigned int	wideAt;		// [Kaori-Chani] past `bytes`, a props set's in g_prefixWide
 	bool			firstDeath;	// [Kaori-Chani] a death's first copy, which marks its chunk
+	bool			firstEnd;	// [Kaori-Chani] a kept last record's first sending
 	// The census needs the record's final payload offset to know which chunk
 	// it landed in, so that is taken at layout too.
 	unsigned int	censusTier;
 	DWORD			censusMask;
 	SnapEntityState	censusState;
 };
+
+// [Kaori-Chani] Whether a record first tells of an end: a death's first copy, that actor's own
+// record beside it, or a kept last record's first, which only fua_snap_debug_deathloss asks.
+static bool snapcl_TellsEnd(const SnapEmitRec& er, const TArray<WORD>& died)
+{
+	bool bDied = er.firstDeath || er.firstEnd;
+	for (unsigned int k = 0; (er.kind == SNAPEMIT_ENTITY) && (k < died.Size()); ++k)
+		bDied = bDied || (died[k] == er.id);
+	return bDied;
+}
 
 // Everything emitted ahead of the ranked entity records, in order, as
 // descriptors for the layout to write.
@@ -1811,6 +1822,7 @@ static SnapEmitRec & snapcl_PushPrefix(const BYTE * p, unsigned int n,
 	er.censusMask = 0;
 	er.wideAt = 0;
 	er.firstDeath = false;
+	er.firstEnd = false;
 	if (n > SNAP_MAX_EMIT_BYTES)
 	{
 		er.wideAt = g_prefixWide.Reserve(n);
@@ -3409,6 +3421,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				er.kind = SNAPEMIT_ENTITY;
 				er.len = (WORD)n;
 				er.firstDeath = false;
+				er.firstEnd = (priority != NULL) && ((priority[i] & SNAPPRI_FIRSTEND) != 0);
 				er.census = true;
 				er.censusTier = t;
 				er.censusMask = mask;
@@ -3565,6 +3578,15 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	s_cuts.Resize(s_emit.Size());
 	s_cuts.Resize(ComputeChunkCuts(&s_bounds[0], s_bounds.Size(), chunkBytes, &s_cuts[0]));
 
+	// [Kaori-Chani] The ids whose death's first copy this frame carries, all of them in the prefix.
+	static TArray<WORD> s_died;
+	s_died.Clear();
+	for (unsigned int e = 0; e < g_prefixRecs.Size(); ++e)
+	{
+		if (g_prefixRecs[e].firstDeath)
+			s_died.Push(g_prefixRecs[e].id);
+	}
+
 	// ---- encode: lay the records into the payload, chunk by chunk ----
 	//
 	// Each pending row goes to the chunk being written, whose range is taken
@@ -3587,6 +3609,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		ch.offset = out.Size();
 		ch.seq = pf.seq;
 		ch.firstDeath = false;
+		ch.tellsEnd = false;
 
 		// The id base restarts here alone, so a chunk decodes on its own.
 		SnapIdCursor ids;
@@ -3606,6 +3629,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				out.Push(pBytes[b]);
 			if (er.firstDeath)
 				ch.firstDeath = true;
+			if (snapcl_TellsEnd(er, s_died))
+				ch.tellsEnd = true;
 			if (er.kind == SNAPEMIT_ENTITY)
 			{
 				er.sent.offset = recOffset;

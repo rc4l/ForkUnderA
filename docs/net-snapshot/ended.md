@@ -96,7 +96,7 @@ corpse bit, and its mirror would otherwise stop a player there unseen while the 
   back, and the paths that tell none.
 - `format_test.cpp`: which records are an end.
 - `tools/fuactl/scenarios/unlaggedmissile.mjs`: missiles destroyed as they hit, near and far, also
-  with datagrams lost.
+  with datagrams lost, and with only the hit's own lost from a frame cut in several.
 - `tools/fuactl/scenarios/netseeddeath.mjs`: a monster and a decoration, killed on their spawn tic
   and after, and past `fua_snap_cull_dist` from every viewer.
 - `tools/fuactl/scenarios/netgoneturns.mjs`: Deaths that jump in their first tic, by a chance, a

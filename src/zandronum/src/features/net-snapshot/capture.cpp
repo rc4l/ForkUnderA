@@ -2991,7 +2991,10 @@ CVAR(Int, fua_snap_debug_ackdelay, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)	// fr
 CVAR(Int, fua_snap_debug_loss, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)		// percent dropped
 // [Kaori-Chani] Drops every datagram of a client frame carrying a death's first copy, its records
 // lost with it, the reproducer for a lost death whose leave cuts its later copies (B.23).
-CVAR(Bool, fua_snap_debug_deathloss, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] At 2 only the datagrams that first tell of an end, by a death or a last record, so
+// the rest of a frame cut in more than one still comes.
+CVAR(Int, fua_snap_debug_deathloss, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+#define SNAP_DEATHLOSS_DATAGRAM		2
 // Tics to delay DestroyAllSectorMovers after a map reset (0 off), a second
 // reset inside the delay restarting it.
 CVAR(Int, fua_snap_debug_resetsplit, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
@@ -6062,7 +6065,8 @@ static void snap_CaptureEnds()
 			snap_DropEnd(k);
 			continue;
 		}
-		if ((r.captures++ == 0) && r.bReused)
+		const bool bFirst = (r.captures++ == 0);
+		if (bFirst && r.bReused)
 			g_reusedIds.Push(id);
 		r.state.appearAge = AppearAgeSent(gametic, r.entryTic + 1, r.state.qtics);
 		r.state.spawnAge = ComputeEndSpawnAge(gametic, r.spawnTic, r.bFlown,
@@ -6075,7 +6079,8 @@ static void snap_CaptureEnds()
 		if (g_teleActor != NULL)
 			g_teleported[id] = 0;
 		g_capture.Push(r.state);
-		g_capturePriority.Push(SNAPPRI_MISSILE | SNAPPRI_TERMINAL);
+		g_capturePriority.Push(SNAPPRI_MISSILE | SNAPPRI_TERMINAL
+			| (bFirst ? SNAPPRI_FIRSTEND : 0));
 		++k;
 	}
 }
@@ -6778,7 +6783,8 @@ static void snap_SendToClients()
 		// [Kaori-Chani] The whole frame, so a death's record in another chunk is lost with it.
 		bool bDeathLoss = false;
 		for (unsigned int c = 0; c < g_chunks.Size(); ++c)
-			bDeathLoss = bDeathLoss || (fua_snap_debug_deathloss && g_chunks[c].firstDeath);
+			bDeathLoss = bDeathLoss || ((fua_snap_debug_deathloss != 0) && g_chunks[c].firstDeath);
+		const bool bEndLoss = (fua_snap_debug_deathloss == SNAP_DEATHLOSS_DATAGRAM);
 
 		// One unreliable datagram per chunk, the loss injector rolling for
 		// each, and a dropped one counted as if it left (capture.md).
@@ -6786,7 +6792,7 @@ static void snap_SendToClients()
 		{
 			const SnapChunk& ch = g_chunks[c];
 			snap_ReleaseHeldDatagrams(i, ch.seq);
-			if (bDeathLoss)
+			if (bEndLoss ? ch.tellsEnd : bDeathLoss)
 			{
 				++g_deathLossDropped;
 				continue;

@@ -91,6 +91,9 @@ enum
 	// A projectile playing out its death states, whose records are appearance
 	// only and so must not be withheld as cosmetic.
 	SNAPPRI_TERMINAL = 1 << 3,
+
+	// [Kaori-Chani] A kept last record's first capture, which only fua_snap_debug_deathloss reads.
+	SNAPPRI_FIRSTEND = 1 << 4,
 };
 
 // What a record's classification reads: the record, its hints and mask, the

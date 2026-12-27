@@ -60,7 +60,7 @@ EXTERN_CVAR(Int, fua_snap_cosmetic_events)
 EXTERN_CVAR(Int, fua_snap_debug_ackdelay)
 EXTERN_CVAR(Int, fua_snap_debug_holdback)
 EXTERN_CVAR(Int, fua_snap_debug_loss)
-EXTERN_CVAR(Bool, fua_snap_debug_deathloss)
+EXTERN_CVAR(Int, fua_snap_debug_deathloss)
 EXTERN_CVAR(Int, fua_snap_debug_chunkdelay)
 EXTERN_CVAR(Int, fua_snap_entergrade)
 EXTERN_CVAR(Int, fua_snap_missile_predict)
@@ -1164,7 +1164,7 @@ void zx::netsnapshot::snap_MaybeReport()
 				resendRecs, resendB,
 				(int)fua_snap_debug_ackdelay, (int)fua_snap_debug_loss, g_droppedPackets,
 				(int)fua_snap_debug_holdback, g_heldPackets,
-				fua_snap_debug_deathloss ? 1 : 0, g_deathLossDropped,
+				(int)fua_snap_debug_deathloss, g_deathLossDropped,
 				(int)fua_snap_debug_chunkdelay, g_chunkHoldsMade, g_chunkHoldsLate);
 
 			// Per-band refresh, the exit criterion's quantity: records the band
