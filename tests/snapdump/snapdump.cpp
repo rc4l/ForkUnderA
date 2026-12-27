@@ -488,6 +488,17 @@ static void dump_Walk(const SnapFrame& fIn, const BYTE* pData, unsigned int size
 				(unsigned int)pData[off + 2]);
 			off += SNAP_RECORD_HEAD_BYTES;
 		}
+		// [Doruk-Aksoy] An APPEAR's phase and carry, as sent (v53).
+		if ((fullMask & SNAPGRP_SUBTIC) != 0)
+		{
+			if (off + SNAP_RECORD_SUBTIC_BYTES > size)
+			{
+				fprintf(g_out, "\n");
+				return dump_Error("subtic", off);
+			}
+			fprintf(g_out, " phase=%u carry=%u", (unsigned int)pData[off], (unsigned int)pData[off + 1]);
+			off += SNAP_RECORD_SUBTIC_BYTES;
+		}
 
 		unsigned int need = 0;
 		if (!GroupBytesRead(f, mask, pData + off, size - off, need))

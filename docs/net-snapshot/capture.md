@@ -532,6 +532,12 @@ Which classes' user variables travel, which a mirror holds at 0 unless the props
   from the actor again where the set is written; a set past `SNAP_PROPS_USERWORDS_MAX` is counted
   as truncated, and `UserWordCaptureStats` gives the most words a captured actor held since the
   report, for the `[snap] user words` line.
+- `PropTimingBytes`: an actor's features/subtic timing values packed now (`SNAP_PROPS4_SPEEDS`,
+  `SNAP_PROPS4_MINTICS`, a pawn's `SNAP_PROPS4_WEAPONS`), after the words the set sends, with the
+  flags they need, as the sender writes a set; the capture keeps their hashes in the set, so a
+  value moving moves the slot, and an actor with values of its own, or a pawn holding a weapon
+  with some, is off its class's. A record of an actor keeping sub-tic timing carries its phase
+  and carry (`ActorWireTiming`, `SNAPGRP_SUBTIC`).
 - `IsSetterState`: a frame that sets a user variable, A_SetUserVar's four or a `{ }` block that
   calls one or assigns one. `MirrorRunsSetter`: such a frame on a mirror of a class whose words
   props carry, which the mirror runs (`MirrorSpawnAction`, a block's `CallRunsOn`) and holds under

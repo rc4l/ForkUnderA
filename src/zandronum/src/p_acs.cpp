@@ -7780,8 +7780,8 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			if ( set && zx::subtic::ScriptSetRefused( target ) )
 				return 0;
 			if ( minimum )
-				return set ? zx::subtic::SetActorMinTics( target, phase, args[1] ) : zx::subtic::ActorMinTicsFixed( target, phase );
-			return set ? zx::subtic::SetActorSpeed( target, phase, FIXED2DBL( args[1] ) ) : zx::subtic::ActorSpeedFixed( target, phase );
+				return set ? zx::subtic::SetActorMinTics( target, phase, args[1], true ) : zx::subtic::ActorMinTicsFixed( target, phase );
+			return set ? zx::subtic::SetActorSpeed( target, phase, FIXED2DBL( args[1] ), true ) : zx::subtic::ActorSpeedFixed( target, phase );
 		}
 
 		case ACSF_fua_GetActorMotion:

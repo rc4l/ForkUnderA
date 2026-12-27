@@ -177,6 +177,8 @@ static void sampletest_Held(SnapGhostSample* h, SnapSampleGhost& g)
 	h[1] = sampletest_Record(104, 1100, 10, 20, 30, 0, 0, 0, 0);
 	h[1].appearTic = 101;
 	h[1].appearToldTic = 102;
+	h[1].state.subPhase = 5;
+	h[1].state.subCarry = 0x80;
 	g = sampletest_Ghost(h, 1, 2);
 	g.enterMS = 1200;
 }
@@ -203,6 +205,8 @@ TEST(SnapshotSample, ABsentBeforeItsEnterButItsAgesAreStamped)
 	EXPECT_EQ(5u, p.eventSeq);
 	EXPECT_EQ(3, p.tics);
 	EXPECT_EQ(12, p.stateIdx);
+	EXPECT_EQ(5, p.subPhase) << "the newest state's phase and carry, as its tics";
+	EXPECT_EQ(0x80, p.subCarry);
 	EXPECT_FALSE(p.dated);
 
 	g.bDated = true;

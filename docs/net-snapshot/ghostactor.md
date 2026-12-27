@@ -592,7 +592,14 @@ write, and the told set then checks them by the rule in `uvreapply_compute`: the
 game tic (`ComputeUvLogAdd`, emptied by `ComputeUvLogClear` for a new mirror), the set held until
 the mirror's actions have run through its tic (`ComputeUvHolds`) and put on before an action past
 that tic runs or as an advance starts at or past it, its replay of the runs later than its tic
-(`ComputeUvReplay`), and a setter skipped at or before it (`ComputeUvRuns`). A told marine sprite
+(`ComputeUvReplay`), and a setter skipped at or before it (`ComputeUvRuns`). Told timing values
+(features/subtic) are kept by NetID as their bytes and put on the mirror as its own speeds and
+minimums, which no client refusal holds back, a set without them clearing them; a player's go on
+its pawn too, which has no mirror on its own client, and each held weapon a set names takes its
+own, one a list without MORE leaves out losing them. A record's told phase and carry
+(`SNAPGRP_SUBTIC`) go on the mirror where a set enters the record's state, before the aging walks on
+from them, and on a mirror that agreed with the record on its state only where its own carry rounds
+off the told one; a record telling none leaves no carry. A told marine sprite
 (`SNAP_PROPS4_MARINE`) is kept by NetID and drawn over the spawn sprite each frame, as
 `AScriptedMarine::Tick` does. A told exact alpha is kept by
 NetID too, and drawn while the render word's 63rd is the one it rounds to, the 63rd itself

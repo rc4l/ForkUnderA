@@ -27,7 +27,7 @@ class's own set a phase; a label no line names keeps the phase before it. `A_fua
 actor's own speed (1 clears it), multiplied with its class's; a player's own speeds also reach its weapon's layers, and with a
 weapon class the speed is that weapon's in the actor's inventory, reaching only its layers. ACS sets and reads the same with
 `fua_SetAnimSpeed(phase, speed [, id [, weapon]])` (24120) and `fua_GetAnimSpeed(phase [, id [, weapon]])`
-(24121), the id a tid or an actor reference; a server script's speed is not sent to clients yet, and a client's script sets only
+(24121), the id a tid or an actor reference; a server script's speeds and minimums reach every client with the actor's props set (the wire, below), and a client's script sets only
 actors it spawned itself (`ScriptSetRefused`, `ComputeAnimSetRefused`), its own player and weapons included. A `fua_NoScale` frame
 keeps its time under every speed. An actor whose class has speeds takes the sub-tic path for every frame, so its phase is
 tracked from spawn.
@@ -81,6 +81,12 @@ Hooks:
   spawn stay counts 16.16 time at its speeds (`ActorStateRaw`). `capture.cpp`: `snap_ChainReaches` walks as far as one tic can
   pass; `PSpriteStay` times a layer's frame at its speeds (`LayerStateFactor`, `ComputeScaledStay`) and keeps a fraction's
   first tic (`ComputeTimedStay`). `features/client-setup/clientsetup.cpp`: a walk's frame is timed by `IsTimed`.
+- The snapshot wire (v53, `computation/wire_compute`): `capture.cpp`'s `snap_CaptureActor` gives a record its actor's phase and
+  carry (`ActorWireTiming`, `SNAPGRP_SUBTIC`), and `snap_PropsOf` its own speeds and minimums and a pawn's held weapons' as a props
+  set's timing values (`snap_TimingOf`, `PropTimingBytes`, which `clienttrack.cpp`'s `snapcl_WriteProps` sends);
+  `ghostactor.cpp`'s `ghost_TakeTiming` puts told values on the mirror, the player's pawn and its weapons (`SetServerTiming`,
+  past `ScriptSetRefused`), and `ghost_TakeToldSubTic` a record's phase and carry where a set enters its state (`SetActorPhase`,
+  `SetActorCarry`).
 
 Scenarios: `tools/fuactl/scenarios/subtictiming.mjs` (exact frame counts),
 `subticweapon.mjs` (shots at four speeds, the minimum runs and an author's half-tic loop) and `subticphase.mjs` (class and own

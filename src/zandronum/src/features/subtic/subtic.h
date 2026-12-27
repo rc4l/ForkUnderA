@@ -8,6 +8,7 @@
 
 #include "features/subtic/computation/subtic_compute.h"
 #include "features/subtic/computation/phase_compute.h"
+#include "features/subtic/computation/wire_compute.h"
 
 #include <cstdint>
 #include <vector>
@@ -118,11 +119,12 @@ inline void NotePassed(const AActor *actor, const FState *state, int32_t positio
 bool ScriptSetRefused(AActor *actor);
 
 // [Doruk-Aksoy] An actor's own speed for a phase name or "*" (1 clears it), and its own 16.16 speed for a phase; false or 1 for an unknown phase.
-bool SetActorSpeed(AActor *actor, const char *phaseName, double speed);
+// [Doruk-Aksoy] A script's set (scripted) is one a server sends its clients, a frame's one every machine runs itself.
+bool SetActorSpeed(AActor *actor, const char *phaseName, double speed, bool scripted = false);
 int32_t ActorSpeedFixed(const AActor *actor, const char *phaseName);
 
 // [Doruk-Aksoy] An actor's own minimum run for a phase name or "*" in fixed tics (negative clears it), and the minimum a phase is held to; false or -1 for an unknown phase.
-bool SetActorMinTics(AActor *actor, const char *phaseName, int32_t fixedTics);
+bool SetActorMinTics(AActor *actor, const char *phaseName, int32_t fixedTics, bool scripted = false);
 int32_t ActorMinTicsFixed(const AActor *actor, const char *phaseName);
 
 // [Doruk-Aksoy] Frees the class's label table and resolved values, as its labels change.
@@ -133,6 +135,22 @@ void FreeClass(FActorInfo *info);
 
 // [Doruk-Aksoy] The actor's carry in 1/65536 tic, 0 for none.
 int ActorCarry(const AActor *actor);
+
+// [Doruk-Aksoy] The actor's phase and carry as a record tells them (ComputeWirePhase, ComputeWireCarry); false for an actor that keeps no timing.
+bool ActorWireTiming(const AActor *actor, uint8_t &subPhase, uint8_t &subCarry);
+
+// [Doruk-Aksoy] Sets the actor's phase as the server told it, kWireUntracked for none tracked yet, its run the nearest label's at or before its frame.
+void SetActorPhase(AActor *actor, uint8_t phase);
+
+// [Doruk-Aksoy] Whether a server sends the actor's own values: a script set them, as a frame's sets run on every machine.
+bool ActorSendsTiming(const AActor *actor);
+
+// [Doruk-Aksoy] The actor's own speeds and minimums, PHASE_Count values each, NULL for none.
+const int32_t *ActorOwnSpeeds(const AActor *actor);
+const int32_t *ActorOwnMinTics(const AActor *actor);
+
+// [Doruk-Aksoy] Sets the actor's own speeds and minimums to the server's, which no client refusal holds back; none told clears only values the server told.
+void SetServerTiming(AActor *actor, const int32_t *speeds, const int32_t *minTics);
 
 // [Doruk-Aksoy] Drops the actor's timing, as it is destroyed.
 void ForgetActor(AActor *actor);

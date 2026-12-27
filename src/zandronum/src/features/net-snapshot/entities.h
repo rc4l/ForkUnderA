@@ -486,8 +486,9 @@ ClentAnimatesFn SetAnimatesLookup(ClentAnimatesFn fn);
 // An entity's properties off its class defaults, for the mirror that draws them.
 // [Kaori-Chani] With its user-variable words in place, and the last game tic whose actions they
 // hold, the one before the snapshot's, as a mirror's clock counts.
+// [Doruk-Aksoy] And its timing values' bytes in place (features/subtic).
 typedef void (*ClentPropsFn)(unsigned int id, const SnapProps & props, const SnapUserWords & words,
-	int gameTic);
+	const SnapTimingBytes & timing, int gameTic);
 
 // A remote player's psprite record (state on the event bit) for player_t.
 // [Kaori-Chani] `ageTics` is how far the newest frame is past the one the record came in.

@@ -61,6 +61,9 @@ struct ActorTiming
 	int32_t runLength;
 	int32_t *speeds;
 	int32_t *minTics;
+	// [Doruk-Aksoy] A script set its own values, which a server sends; the server told its own values, which a set without them clears.
+	bool scripted;
+	bool told;
 };
 
 // [Doruk-Aksoy] Each actor's timing that holds any, keyed by the actor, so the actor itself grows by nothing.
@@ -192,7 +195,7 @@ ActorTiming &TimingW(AActor *actor)
 		return *t;
 	actor->ObjectFlags |= OF_FuaSubTicCarry;
 	ActorTiming &n = g_actors[actor];
-	n = ActorTiming{ 0, PHASE_None, false, 0, nullptr, nullptr };
+	n = ActorTiming{ 0, PHASE_None, false, 0, nullptr, nullptr, false, false };
 	return n;
 }
 
@@ -350,6 +353,86 @@ int ActorCarry(const AActor *actor)
 {
 	const ActorTiming *t = TimingOf(actor);
 	return t != NULL ? t->carry : 0;
+}
+
+bool ActorWireTiming(const AActor *actor, uint8_t &subPhase, uint8_t &subCarry)
+{
+	const ActorTiming *t = TimingOf(actor);
+	if (t == NULL)
+		return false;
+	subPhase = ComputeWirePhase(t->tracked, t->phase);
+	subCarry = ComputeWireCarry(t->carry);
+	return true;
+}
+
+void SetActorPhase(AActor *actor, uint8_t phase)
+{
+	if (phase >= PHASE_Count)
+	{
+		if (ActorTiming *t = TimingOf(actor))
+		{
+			t->tracked = false;
+			t->phase = PHASE_None;
+			t->runLength = 0;
+			DropIfIdle(actor);
+		}
+		return;
+	}
+	ActorTiming &t = TimingW(actor);
+	t.tracked = false;
+	StartTracking(t, RuntimeOf(actor->GetClass()), actor->state);
+	t.phase = phase;
+	DropIfIdle(actor);
+}
+
+bool ActorSendsTiming(const AActor *actor)
+{
+	const ActorTiming *t = TimingOf(actor);
+	return t != NULL && t->scripted && (t->speeds != nullptr || t->minTics != nullptr);
+}
+
+const int32_t *ActorOwnSpeeds(const AActor *actor)
+{
+	const ActorTiming *t = TimingOf(actor);
+	return t != NULL ? t->speeds : nullptr;
+}
+
+const int32_t *ActorOwnMinTics(const AActor *actor)
+{
+	const ActorTiming *t = TimingOf(actor);
+	return t != NULL ? t->minTics : nullptr;
+}
+
+namespace {
+
+// [Doruk-Aksoy] Replaces one of an actor's own per-phase arrays with a copy of values, NULL for none.
+void CopyPhaseValues(int32_t *&own, const int32_t *values)
+{
+	if (values == nullptr)
+	{
+		delete[] own;
+		own = nullptr;
+		return;
+	}
+	if (own == nullptr)
+		own = new int32_t[PHASE_Count];
+	memcpy(own, values, sizeof(int32_t) * PHASE_Count);
+}
+
+} // namespace
+
+void SetServerTiming(AActor *actor, const int32_t *speeds, const int32_t *minTics)
+{
+	const ActorTiming *was = TimingOf(actor);
+	if (speeds == nullptr && minTics == nullptr && (was == NULL || !was->told))
+		return;
+	ActorTiming &t = TimingW(actor);
+	t.told = speeds != nullptr || minTics != nullptr;
+	CopyPhaseValues(t.speeds, speeds);
+	CopyPhaseValues(t.minTics, minTics);
+	if (speeds != nullptr)
+		StartTracking(t, RuntimeOf(actor->GetClass()), actor->state);
+	DropIfIdle(actor);
 }
 
 namespace {
@@ -599,23 +682,25 @@ bool ScriptSetRefused(AActor *actor)
 	return true;
 }
 
-bool SetActorSpeed(AActor *actor, const char *phaseName, double speed)
+bool SetActorSpeed(AActor *actor, const char *phaseName, double speed, bool scripted)
 {
 	const Phase phase = ParsePhase(phaseName);
 	if (phase == PHASE_None || !(speed > 0))
 		return false;
 	ActorTiming &t = TimingW(actor);
+	t.scripted |= scripted;
 	SetPhaseValues(t.speeds, phase, ComputeFactorFromSpeed(speed), kOne);
 	StartTracking(t, RuntimeOf(actor->GetClass()), actor->state);
 	DropIfIdle(actor);
 	return true;
 }
 
-bool SetActorMinTics(AActor *actor, const char *phaseName, int32_t fixedTics)
+bool SetActorMinTics(AActor *actor, const char *phaseName, int32_t fixedTics, bool scripted)
 {
 	const Phase phase = ParsePhase(phaseName);
 	if (phase == PHASE_None)
 		return false;
+	TimingW(actor).scripted |= scripted;
 	SetPhaseValues(TimingW(actor).minTics, phase, ComputeOwnMinTicsFromFixed(fixedTics), kNoOwnMinTics);
 	DropIfIdle(actor);
 	return true;
@@ -665,7 +750,7 @@ void ForgetActor(AActor *actor)
 void SerializeActor(FArchive &arc, AActor *actor)
 {
 	const ActorTiming *t = TimingOf(actor);
-	ActorTiming saved = t != NULL ? *t : ActorTiming{ 0, PHASE_None, false, 0, nullptr, nullptr };
+	ActorTiming saved = t != NULL ? *t : ActorTiming{ 0, PHASE_None, false, 0, nullptr, nullptr, false, false };
 	BYTE tracked = saved.tracked;
 	arc << saved.carry << saved.phase << tracked << saved.runLength;
 	// [Doruk-Aksoy] Saving reads the live arrays, loading makes new ones into saved.

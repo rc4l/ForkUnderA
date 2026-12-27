@@ -705,6 +705,9 @@ void PropStats(unsigned int & live, unsigned int & changes, unsigned int & overf
 // [Kaori-Chani] An id's user-variable words off its class's, read from the actor now and packed
 // as they travel, valid until the next call; false for an id whose actor has gone.
 bool PropUserWords(WORD netID, struct SnapUserWords & out);
+
+// [Doruk-Aksoy] features/subtic: an entity's timing values packed now, after `words` user-variable words, with the flags they need, for a set being sent; false for an id with no actor.
+bool PropTimingBytes(WORD netID, unsigned int words, struct SnapTimingBytes & out, BYTE & flags4);
 // [Kaori-Chani] The most words off its class's a captured actor held since the last report.
 void UserWordCaptureStats(unsigned int & largest, bool reset);
 

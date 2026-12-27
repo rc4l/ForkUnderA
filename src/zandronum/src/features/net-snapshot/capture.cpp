@@ -288,6 +288,8 @@ static SnapFlagWords * g_flagWords = NULL;
 // occupant and a map, made when an actor first has a synced key set.
 static uint16_t * g_syncCounters = NULL;
 typedef char snap_assert_synckeys_cap[(SNAP_SYNCKEYS == zx::actorsync::kMaxSyncKeys) ? 1 : -1];
+// [Doruk-Aksoy] features/subtic: a timing block's mask covers every phase.
+typedef char snap_assert_timing_phases[(SNAP_PROPS_PHASES == zx::subtic::PHASE_Count) ? 1 : -1];
 
 // [Kaori-Chani] The restated bits and the word order, which fail the build if actor.h or network.h
 // moves either.
@@ -637,6 +639,10 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 	// enough that its own duration substitutes.
 	out.qtics = ((pActor->tics < 0) || (pActor->tics > 254))
 		? (BYTE)255 : (BYTE)pActor->tics;
+	// [Doruk-Aksoy] features/subtic: its phase and carry, none for an actor keeping no timing (v53).
+	out.subPhase = 0;
+	out.subCarry = 0;
+	zx::subtic::ActorWireTiming(pActor, out.subPhase, out.subCarry);
 
 	// Which state, not just which frame, as the owning class's depth in the
 	// actor's ancestor chain and the offset in its table.
@@ -4692,6 +4698,75 @@ static bool snap_UserVarsOff(const AActor * pActor, const AActor * pDef)
 		&& (memcmp((const BYTE *)pActor + first, (const BYTE *)pDef + first, 4 * words) != 0);
 }
 
+// [Doruk-Aksoy] features/subtic: whether an actor has speeds or minimums of its own a script set, or a pawn's held weapon does.
+static bool snap_TimingOff(const AActor * pActor)
+{
+	if (zx::subtic::ActorSendsTiming(pActor))
+		return true;
+	if (pActor->player == NULL)
+		return false;
+	// [Doruk-Aksoy] TObjPtr reads only through a non-const pointer, which clears a destroyed one.
+	for (AInventory * pItem = const_cast<AActor *>(pActor)->Inventory; pItem != NULL; pItem = pItem->Inventory)
+		if (pItem->IsKindOf(RUNTIME_CLASS(AWeapon)) && zx::subtic::ActorSendsTiming(pItem))
+			return true;
+	return false;
+}
+
+// [Doruk-Aksoy] features/subtic: an actor's timing values packed as they travel, its own then a pawn's held weapons' as many as the room past `words` user-variable words allows; gives the flags and each block's hash.
+static TArray<BYTE> g_timingPacked;
+static BYTE snap_TimingOf(const AActor * pActor, unsigned int words, DWORD hash[3])
+{
+	hash[0] = hash[1] = hash[2] = 0;
+	g_timingPacked.Clear();
+	if (snap_TimingOff(pActor) == false)
+		return 0;
+	SnapTiming t;
+	memset(&t, 0, sizeof(t));
+	if (zx::subtic::ActorSendsTiming(pActor))
+	{
+		t.speeds = zx::subtic::ComputePhaseValuesOf(zx::subtic::ActorOwnSpeeds(pActor), zx::subtic::kOne);
+		t.minTics = zx::subtic::ComputePhaseValuesOf(zx::subtic::ActorOwnMinTics(pActor), zx::subtic::kNoOwnMinTics);
+	}
+	unsigned int room = TimingWeaponRoom(words, PhaseValuesBytes(t.speeds.set) + PhaseValuesBytes(t.minTics.set));
+	for (AInventory * pItem = (pActor->player != NULL) ? (AInventory *)const_cast<AActor *>(pActor)->Inventory : NULL;
+		pItem != NULL; pItem = pItem->Inventory)
+	{
+		if ((pItem->IsKindOf(RUNTIME_CLASS(AWeapon)) == false) || (zx::subtic::ActorSendsTiming(pItem) == false))
+			continue;
+		const SnapWeaponTiming w = zx::subtic::ComputeWeaponTimingOf(
+			(WORD)pItem->GetClass()->getActorNetworkIndex(), zx::subtic::ActorOwnSpeeds(pItem),
+			zx::subtic::ActorOwnMinTics(pItem));
+		if (w.which != 0)
+			zx::subtic::ComputeAddHeldWeapon(t, w, room);
+	}
+	const BYTE flags4 = zx::subtic::ComputeTimingFlags(t);
+	g_timingPacked.Resize(2 * SNAP_PROPS_PHASEVALUES_MAX + 1 + SNAP_PROPS_WEAPONS_MAX * SNAP_PROPS_WEAPON_MAX);
+	const unsigned int n = WriteTiming(&g_timingPacked[0], flags4, t);
+	g_timingPacked.Resize(n);
+	unsigned int at = 0, ends[3];
+	SnapTiming back;
+	if (ReadTiming(&g_timingPacked[0], n, flags4, at, back, ends))
+		TimingHashes(&g_timingPacked[0], ends, flags4, hash);
+	return flags4;
+}
+
+bool zx::netsnapshot::PropTimingBytes(WORD netID, unsigned int words, SnapTimingBytes & out,
+	BYTE & flags4)
+{
+	out.p = NULL;
+	out.count = 0;
+	flags4 = 0;
+	const AActor * const pActor = ((netID != 0) && (netID < SNAP_MAXID))
+		? g_ActorNetIDList.findPointerByID(netID) : NULL;
+	if (pActor == NULL)
+		return false;
+	DWORD hash[3];
+	flags4 = snap_TimingOf(pActor, words, hash);
+	out.count = g_timingPacked.Size();
+	out.p = (out.count != 0) ? &g_timingPacked[0] : NULL;
+	return true;
+}
+
 // [Kaori-Chani] Whether anything is off the class defaults at all, answered from the fields
 // rather than by building the record, which is what the common entity costs.
 static bool snap_PropsOffDefaults(const AActor * pActor)
@@ -4718,7 +4793,7 @@ static bool snap_PropsOffDefaults(const AActor * pActor)
 		|| snap_SpeciesOff(pActor, pDef) || (snap_ShooterOff(pActor) != 0)
 		|| (pActor->Ext().UserLights.Size() != 0) || (pActor->ThruBits != pDef->ThruBits)
 		|| snap_TagOff(pActor, pDef) || snap_VisibleOff(pActor, pDef)
-		|| snap_UserVarsOff(pActor, pDef);
+		|| snap_UserVarsOff(pActor, pDef) || snap_TimingOff(pActor);
 }
 
 // [Kaori-Chani] One attached light as it travels, false for a name or a field it can't carry.
@@ -5025,6 +5100,9 @@ static SnapProps snap_PropsOf(const AActor * pActor)
 		p.uvCount = (WORD)uvCount;
 		p.uvHash = UserWordsHash(&g_uvPacked[0], uvCount);
 	}
+	// [Doruk-Aksoy] features/subtic: its own speeds and minimums and a pawn's held weapons', kept as their bytes and hashes, as the sender packs them again.
+	p.flags4 |= snap_TimingOf(pActor, uvCount, p.timingHash);
+	p.timingBytes = (WORD)g_timingPacked.Size();
 	return p;
 }
 
@@ -5034,11 +5112,15 @@ static DWORD snap_PropMarkOf(const SnapProps & props)
 	// [Kaori-Chani] Less its args, which move the mark only through SetThingArguments' mark.
 	SnapProps rest = props;
 	rest.flags &= (BYTE)~SNAP_PROPS_ARGS;
-	BYTE body[SNAP_MAX_EVENT_BYTES + 4];
+	BYTE body[SNAP_MAX_EVENT_BYTES + 17];
 	const unsigned int n = WritePropsBody(body, rest);
 	// [Kaori-Chani] And the words' hash, as a body written here carries none of the words.
 	Put32(body + n, rest.uvHash);
-	return (DWORD)ComputePropMark(body, n + 4);
+	// [Doruk-Aksoy] And the timing blocks' hashes, with their flags the body leaves off.
+	for (unsigned int b = 0; b < 3; ++b)
+		Put32(body + n + 4 + 4 * b, rest.timingHash[b]);
+	body[n + 16] = (BYTE)(rest.flags4 & SNAP_PROPS4_TIMING);
+	return (DWORD)ComputePropMark(body, n + 17);
 }
 
 // The one path that needs a free slot, which runs for an entity entering the table rather
@@ -5170,10 +5252,14 @@ static void snap_PropNoteSend(const AActor * pActor, const SnapProps & live, boo
 		empty.classId = (unsigned short)g_propSendsByClass.Size();
 		g_propSendsByClass.Push(empty);
 	}
-	BYTE body[SNAP_MAX_EVENT_BYTES];
 	// [Kaori-Chani] And the words the sender adds, which a body written here leaves out.
 	const unsigned int words = (live.flags4 & SNAP_PROPS4_USERWORDS) ? 6u * live.uvCount : 0u;
-	ComputePropSendNote(g_propSendsByClass[at], taken, moved, WritePropsBody(body, live) + words);
+	// [Doruk-Aksoy] With the timing bytes the snap_PropsOf just before packed for this actor.
+	static TArray<BYTE> body;
+	body.Resize(SNAP_MAX_EVENT_BYTES + g_timingPacked.Size());
+	const SnapTimingBytes timing = { (g_timingPacked.Size() != 0) ? &g_timingPacked[0] : NULL,
+		g_timingPacked.Size() };
+	ComputePropSendNote(g_propSendsByClass[at], taken, moved, WritePropsBody(&body[0], live, NULL, &timing) + words);
 }
 
 // One captured entity, from the sweep. A slot is kept while the entity lives, since a set
@@ -5429,11 +5515,11 @@ static const char * const g_propBitNames[SNAPPROPCENSUS_BITS] = { "scale", "roll
 	"uniforms", "args", "stencil", "gravity", NULL, "alpha", "sprite", "offset", "view",
 	"sprite angles", "team", "friend player", NULL, "species", "shooter", "lights", "thru bits",
 	"tag", "visible rotation", NULL, NULL, "members", NULL, "marine sprite", "user variables",
-	NULL, NULL, NULL, NULL };
+	"anim speeds", "min anim tics", "held weapons' timing", NULL };
 // [Kaori-Chani] A field added to any byte needs its name above.
 typedef char snap_assert_prop_census_names[((SNAP_PROPS_GRAVITY == 0x40)
 	&& (SNAP_PROPS2_KNOWN == 0x7F) && (SNAP_PROPS3_KNOWN == 0x3F)
-	&& (SNAP_PROPS4_KNOWN == 0x0D)) ? 1 : -1];
+	&& (SNAP_PROPS4_KNOWN == 0x7D)) ? 1 : -1];
 
 // [Kaori-Chani] The named bits counted off 0, as "name count" pairs, or "none".
 static FString snap_PropBitList(const unsigned int * byBit)

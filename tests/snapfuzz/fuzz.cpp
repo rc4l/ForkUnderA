@@ -310,6 +310,13 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 				return;
 			off += SNAP_RECORD_HEAD_BYTES;
 		}
+		// [Doruk-Aksoy] A phase and carry, which ApplyDelta refuses off an APPEAR (v53).
+		if (fullMask & SNAPGRP_SUBTIC)
+		{
+			if (((mask & SNAPGRP_APPEAR) == 0) || (off + SNAP_RECORD_SUBTIC_BYTES > size))
+				return;
+			off += SNAP_RECORD_SUBTIC_BYTES;
+		}
 		unsigned int need = 0;
 		if (!GroupBytesRead(g_frame, mask, pData + off, size - off, need))
 			return;

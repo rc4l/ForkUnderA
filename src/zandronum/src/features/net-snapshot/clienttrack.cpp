@@ -1765,8 +1765,15 @@ static unsigned int snapcl_WriteProps(WORD netID, SnapProps & props, unsigned in
 	if ((props.flags4 & SNAP_PROPS4_USERWORDS) && (PropUserWords(netID, w) == false))
 		return 0;
 	words = (props.flags4 & SNAP_PROPS4_USERWORDS) ? w.count : 0u;
-	s_propBuf.Resize(SNAP_MAX_EVENT_BYTES + 6 * w.count);
-	return WritePropsBody(&s_propBuf[0], props, &w);
+	// [Doruk-Aksoy] features/subtic: and its timing values, packed after the words that go.
+	SnapTimingBytes t = { NULL, 0 };
+	BYTE timing = 0;
+	if ((props.flags4 & SNAP_PROPS4_TIMING) && (PropTimingBytes(netID, words, t, timing) == false))
+		return 0;
+	// [Doruk-Aksoy] Flagged as the bytes are now, a change since the capture going with the next set.
+	props.flags4 = (BYTE)((props.flags4 & ~SNAP_PROPS4_TIMING) | timing);
+	s_propBuf.Resize(SNAP_MAX_EVENT_BYTES + 6 * w.count + t.count);
+	return WritePropsBody(&s_propBuf[0], props, &w, &t);
 }
 
 // [Kaori-Chani] Whether a set of `n` bytes waits for the next frame: past what this one has left,

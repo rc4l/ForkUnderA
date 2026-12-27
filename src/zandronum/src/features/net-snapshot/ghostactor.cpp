@@ -187,6 +187,8 @@ static TObjPtr<AActor>* g_mirror = NULL;
 static TMap<unsigned int, SnapProps> g_ghostProps;
 // [Kaori-Chani] And each id's user-variable words as last told, packed as they travel.
 static TMap<unsigned int, TArray<BYTE> > g_ghostWords;
+// [Doruk-Aksoy] features/subtic: and each id's timing values as last told, packed as they travel.
+static TMap<unsigned int, TArray<BYTE> > g_ghostTiming;
 // [Kaori-Chani] A mirror's write of a user variable, kept to go again over a later told set: by
 // its re-run where it has one, else by the value it wrote.
 struct UvRun
@@ -528,6 +530,54 @@ static void ghost_ApplyPropsTo(AActor * pMirror, const SnapProps & props,
 		g_mirrorLights(pMirror, props);
 }
 
+// [Doruk-Aksoy] features/subtic: the player whose pawn holds a props id, -1 for an id no player's.
+static int ghost_PlayerOfId(unsigned int id)
+{
+	for (int p = 0; (id < IDList<AActor>::firstDynamicID()) && (p < MAXPLAYERS); ++p)
+		if (playeringame[p] && ((unsigned int)IDList<AActor>::reservedIDForPlayer(p) == id))
+			return p;
+	return -1;
+}
+
+// [Doruk-Aksoy] features/subtic: told speeds and minimums onto one actor as its own, none told clearing them.
+static void ghost_PutTiming(AActor* pTo, const SnapPhaseValues& speeds, const SnapPhaseValues& minTics)
+{
+	int32_t own[2][zx::subtic::PHASE_Count];
+	const bool bSpeeds = zx::subtic::ComputeSpeedsFromWire(speeds, own[0]);
+	const bool bMins = zx::subtic::ComputeMinTicsFromWire(minTics, own[1]);
+	zx::subtic::SetServerTiming(pTo, bSpeeds ? own[0] : NULL, bMins ? own[1] : NULL);
+}
+
+// [Doruk-Aksoy] features/subtic: an id's told timing onto its mirror, and a player's onto its pawn and each weapon it holds, one a full list leaves out cleared.
+static void ghost_TakeTiming(AActor* pMirror, unsigned int id)
+{
+	SnapTiming t;
+	memset(&t, 0, sizeof(t));
+	const SnapProps* const pProps = g_ghostProps.CheckKey(id);
+	const TArray<BYTE>* const pBytes = g_ghostTiming.CheckKey(id);
+	unsigned int n = 0;
+	if ((pProps != NULL) && (pBytes != NULL) && (pBytes->Size() != 0)
+		&& (ReadTiming(&(*pBytes)[0], pBytes->Size(), pProps->flags4, n, t) == false))
+		memset(&t, 0, sizeof(t));
+	if (pMirror != NULL)
+		ghost_PutTiming(pMirror, t.speeds, t.minTics);
+	const int pl = ghost_PlayerOfId(id);
+	AActor* const pPawn = (pl >= 0) ? (AActor*)players[pl].mo : NULL;
+	if ((pPawn == NULL) || (pPawn == pMirror))
+		return;
+	ghost_PutTiming(pPawn, t.speeds, t.minTics);
+	for (AInventory* pItem = pPawn->Inventory; pItem != NULL; pItem = pItem->Inventory)
+	{
+		if (pItem->IsKindOf(RUNTIME_CLASS(AWeapon)) == false)
+			continue;
+		const int w = zx::subtic::ComputeToldWeapon(t, (WORD)pItem->GetClass()->getActorNetworkIndex());
+		if (w >= 0)
+			ghost_PutTiming(pItem, t.weapons[w].speeds, t.weapons[w].minTics);
+		else if (t.more == false)
+			zx::subtic::SetServerTiming(pItem, NULL, NULL);
+	}
+}
+
 static void ghost_UvReach(AActor* pMirror, unsigned int id, int tic);
 static int ghost_UvTic(const AActor* pMirror, unsigned int id, const char** ppFrom = NULL);
 static int ghost_UvDone(const AActor* pMirror, unsigned int id);
@@ -536,7 +586,7 @@ static void ghost_UvSetLog(unsigned int id, int gameTic, bool bOlder);
 // From the event: kept for this id, and onto its mirror where one stands.
 // [Kaori-Chani] Its user-variable words kept with the game tic they were true at.
 static void ghost_ApplyProps(unsigned int id, const SnapProps & props, const SnapUserWords & words,
-	int gameTic)
+	const SnapTimingBytes & timing, int gameTic)
 {
 	// [Kaori-Chani] Against the set kept before it, or none told for an id first told now.
 	const SnapProps * const pWas = g_ghostProps.CheckKey(id);
@@ -570,6 +620,14 @@ static void ghost_ApplyProps(unsigned int id, const SnapProps & props, const Sna
 		told.frame = props.frame;
 		told.state = props.spriteState;
 		g_ghostMarine[id] = (props.flags4 & SNAP_PROPS4_MARINE) ? props.marineSprite : (WORD)0;
+	}
+	// [Doruk-Aksoy] features/subtic: its timing values kept and put on its mirror, and on a player's pawn, which has no mirror on its own client.
+	{
+		TArray<BYTE> & told = g_ghostTiming[id];
+		told.Resize(timing.count);
+		if (timing.count != 0)
+			memcpy(&told[0], timing.p, timing.count);
+		ghost_TakeTiming(((g_mirror != NULL) && (id < SNAP_MAXID)) ? (AActor*)g_mirror[id] : NULL, id);
 	}
 	if ((g_mirror != NULL) && (id < SNAP_MAXID) && (g_mirror[id] != NULL))
 	{
@@ -1268,6 +1326,30 @@ static TMap<unsigned int, GhostTrail>		g_trails;		// by id, fast projectiles and
 static TMap<const FState*, bool>			g_msStateOk;	// a spawner whose owner runs no special
 static TMap<const PClass*, unsigned int>	g_msByClass;	// spawned this window
 static int									g_msSetOwed = -1;	// ghost_SetStateSafe spawns, owed this
+// [Doruk-Aksoy] features/subtic: the phase and carry of the record being handled (subPhase 0 for none told), whether a set took them, and the state its set enters.
+struct GhostToldSubTic
+{
+	bool			bOn;
+	bool			bTaken;
+	BYTE			subPhase;
+	BYTE			subCarry;
+	const FState*	pState;
+};
+static GhostToldSubTic						g_toldSubTic = { false, false, 0, 0, NULL };
+
+// [Doruk-Aksoy] features/subtic: the record's told phase and carry onto a mirror on its state, a record telling none leaving no carry; bExact keeps a carry the wire's rounding agrees with.
+static void ghost_TakeToldSubTic(AActor* pActor, bool bExact)
+{
+	if ((g_toldSubTic.bOn == false) || g_toldSubTic.bTaken)
+		return;
+	g_toldSubTic.bTaken = true;
+	const int carry = (g_toldSubTic.subPhase != 0) ? zx::subtic::ComputeToldCarry(g_toldSubTic.subCarry) : 0;
+	if (g_toldSubTic.subPhase != 0)
+		zx::subtic::SetActorPhase(pActor, zx::subtic::ComputeToldPhase(g_toldSubTic.subPhase));
+	const int now = zx::subtic::ActorCarry(pActor);
+	if ((now != carry) && ((bExact == false) || zx::subtic::ComputeCarryOffTold(now, (BYTE)(carry >> 8))))
+		zx::subtic::SetActorCarry(pActor, carry);
+}
 static unsigned int g_msActions = 0, g_msSpawned = 0, g_msOwedTics = 0;
 static unsigned int g_msJump = 0, g_msResync = 0, g_msHold = 0, g_msSeed = 0;
 static unsigned int g_msBehind = 0, g_msUndecided = 0, g_msHard = 0, g_msUnnamed = 0;
@@ -2561,6 +2643,7 @@ void zx::netsnapshot::LevelUnloaded()
 	// dress the mirror that takes one.
 	g_ghostProps.Clear();
 	g_ghostWords.Clear();
+	g_ghostTiming.Clear();
 	g_uvMirrors.Clear();
 	g_heldLeaves.Clear();
 	// [Kaori-Chani] The writes line counts a map, so its counts start again with the next.
@@ -2813,6 +2896,7 @@ void zx::netsnapshot::GhostClearAll()
 	// would dress whatever takes it.
 	g_ghostProps.Clear();
 	g_ghostWords.Clear();
+	g_ghostTiming.Clear();
 	g_uvMirrors.Clear();
 	memset(g_ghostAlpha, 0, sizeof(g_ghostAlpha));
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
@@ -2988,6 +3072,7 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 		{
 			ghost_ApplyPropsTo(pActor, *pProps);
 			ghost_TakeUserVars(pActor, id);
+			ghost_TakeTiming(pActor, id);
 			++g_propsToMirror;
 		}
 	}
@@ -6236,11 +6321,17 @@ static unsigned int ghost_SetStateSafe(AActor* pActor, FState* pState, WORD want
 	if ((pState != NULL) && (ghost_StateChainDeadEnds(pActor, pState) == false))
 	{
 		const zx::subtic::PassedReport passed(pActor);
+		// [Doruk-Aksoy] features/subtic: the record's state entered from no carry, as the server rests in it, a walk's carry passing it through; the told one follows.
+		if (g_toldSubTic.bOn && (g_toldSubTic.bTaken == false) && (pState == g_toldSubTic.pState))
+			zx::subtic::SetActorCarry(pActor, 0);
 		// [Kaori-Chani] A record's state runs its actions where ms_RecordSet owes them.
 		if (g_msSetOwed >= 0)
 			ms_SetStateSpawning(pActor, pState, (unsigned int)g_msSetOwed);
 		else
 			pActor->SetState(pState, true);
+		// [Doruk-Aksoy] features/subtic: the server's phase and carry on its state, before the aging walks on from them.
+		if (pActor->state == pState)
+			ghost_TakeToldSubTic(pActor, false);
 		if (pAgeRing != NULL)
 			ms_PushChain(*pAgeRing, pState, pActor->state, pushTic, pAgeRing->clockTic, true, &passed.List());
 
@@ -7158,6 +7249,7 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	int route)
 {
 	g_msToldTic = NewestGameTic() - (int)toldTics - 1;
+	g_toldSubTic.pState = pState;
 	// [Kaori-Chani] The tic the server entered the state, its appearance's frame less one as a
 	// frame is stamped past the tic it ran.
 	const int entryTic = NewestGameTic() - (int)ageTics - 1;
@@ -7181,6 +7273,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		if (fua_snap_debug_jumplog)
 			ms_VerdictLog(pActor, pState, "walked", ageTics);
 		pRing->bSeed = false;
+		if (pActor->state == pState)
+			ghost_TakeToldSubTic(pActor, false);
 		if ((wireTics != 255) && (pActor->tics > 0))
 		{
 			pActor->tics = (wireTics > 0) ? (int)wireTics : 1;
@@ -7251,7 +7345,7 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	if (verdict == MS_BEHIND)
 		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
 	pRing->clockTic = setTic;
-	// [Doruk-Aksoy] features/subtic: a seed's or hard set's carry is the mirror's own spawn's, off the server's run, so it enters from none until the server's carry is sent.
+	// [Doruk-Aksoy] features/subtic: a seed's carry is the mirror's own spawn's, off the server's run, so it enters from none and takes the told carry once in.
 	if (verdict == MS_SEED)
 		zx::subtic::SetActorCarry(pActor, 0);
 	unsigned int aged = ms_SetAtEntry(pActor, pRing->id, pFrom, wantSprite, wantFrame,
@@ -7992,6 +8086,7 @@ static void ghost_ForgetTold(unsigned int id)
 {
 	g_ghostProps.Remove(id);
 	g_ghostWords.Remove(id);
+	g_ghostTiming.Remove(id);
 	g_uvMirrors.Remove(id);
 	g_ghostAlpha[id] = 0;
 	g_ghostSprite[id].held = 0;
@@ -9711,6 +9806,12 @@ void zx::netsnapshot::GhostFrame()
 			const bool bEvent = (g_mirrorEventSeq[id] != pose.eventSeq);
 			g_mirrorEventSeq[id] = pose.eventSeq;
 
+			// [Doruk-Aksoy] features/subtic: the record's phase and carry, for a set below to put on the mirror.
+			g_toldSubTic.bOn = true;
+			g_toldSubTic.bTaken = false;
+			g_toldSubTic.pState = NULL;
+			g_toldSubTic.subPhase = pose.subPhase;
+			g_toldSubTic.subCarry = pose.subCarry;
 			if ((pose.stateIdx != g_mirrorSyncedState[id]) || promotedToNear
 				|| bEvent)
 			{
@@ -9831,6 +9932,9 @@ void zx::netsnapshot::GhostFrame()
 						wantSprite, wantFrame, pose.tics, pose.appearAgeTics,
 						pose.appearToldTics, SNAPPROBE_ROUTE_RECORD);
 				}
+				// [Doruk-Aksoy] features/subtic: a mirror agreeing on the record's state, with no set, keeps its own carry unless the told one is off it.
+				if (pActor->state == pWireState)
+					ghost_TakeToldSubTic(pActor, true);
 			}
 
 			// A stale wire and a disagreeing mirror take the wire's frame, once
@@ -9859,6 +9963,7 @@ void zx::netsnapshot::GhostFrame()
 						pose.appearToldTics, SNAPPROBE_ROUTE_HARD);
 				g_mirrorSyncedState[id] = pose.stateIdx;
 			}
+			g_toldSubTic.bOn = false;
 			// [Kaori-Chani] A set aged the state to its told tic, so it owes only the clock's tics
 			// past the walk, the fade's tic and the held list with it, the ring's clock unmoved.
 			if ((pRing != NULL) && (pRing->clockTic != walkWas) && (g_hot != NULL))

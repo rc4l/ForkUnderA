@@ -111,8 +111,9 @@ such as a Select or Deselect that only moves the weapon, and pair it with a spee
 (<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>).</p>
 <h2 id="online">Online</h2>
 <ul>
-<li><strong>Server scripts</strong> set the speed on the server; it is not sent to clients yet, so they draw the
-actor at its class's speed.</li>
+<li><strong>Server scripts</strong> set the speed or minimum on the server, and every client gets it with the actor:
+monsters and other actors, a player, and the weapons a player holds (8 held weapons with values of their own at most;
+a ninth reaches clients only once one of those is back to normal).</li>
 <li><strong>Clientside scripts</strong> set it only on actors that client spawned itself, on that client alone. A set on
 anything the server sends, the client's own player and the weapons it holds included, is refused: the function
 returns false and the console says so once.</li>

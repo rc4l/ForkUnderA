@@ -892,7 +892,7 @@ TEST(SnapshotFormat, TheRecordSizeConstantsAgreeWithTheFrames)
 			+ RecordMaskBytes((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER))
 			+ EnterHeadBytes(FORMATTEST_FRAMES[fi], true)
 			+ SNAP_ENTER_VELFRAC_BYTES + SNAP_ENTER_SPAWNAGE_BYTES + SNAP_RECORD_HEAD_BYTES
-			+ GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
+			+ SNAP_RECORD_SUBTIC_BYTES + GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
 		EXPECT_LE(worst, (unsigned int)SNAP_MAX_RECORD_BYTES) << "frame " << fi;
 		EXPECT_EQ(RecordBytesMax(FORMATTEST_FRAMES[fi]), worst) << "frame " << fi;
 	}
@@ -990,7 +990,8 @@ TEST(SnapshotFormat, ABitPastTheSecondMaskByteTakesTheThird)
 	EXPECT_EQ(2, ReadRecordMask(b[0], b + 1, 2, ZSNAP_VERSION, got));
 	EXPECT_EQ(fade, got) << "EXT2 itself is not left in the mask";
 	EXPECT_EQ(SNAPMASK_TRUNCATED, ReadRecordMask(b[0], b + 1, 1, ZSNAP_VERSION, got));
-	const BYTE unknown[2] = { (BYTE)(SNAPGRP_EXT2 >> 8), 0x80 };
+	// [Doruk-Aksoy] Bit 6, phase 6c's, the one this build does not know; once 6c is in, the third byte has none.
+	const BYTE unknown[2] = { (BYTE)(SNAPGRP_EXT2 >> 8), 0x40 };
 	EXPECT_EQ(SNAPMASK_UNKNOWN, ReadRecordMask(b[0], unknown, 2, ZSNAP_VERSION, got));
 
 	// [Kaori-Chani] A v40 enter's bit 6 is EXACTVEL, with no third byte to read.
@@ -1842,6 +1843,8 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	SetFuaIndex(e, SNAP_FUAINDEX_LIMIT - 1);
 	e.syncSet = 0xFF;
 	e.syncNonzero = 0xFF;
+	e.subPhase = 31;
+	e.subCarry = 0xC0;
 	const DWORD masks[] = { (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), SNAPGRP_POS, 0,
 		(DWORD)(SNAPGRP_FLAGS | SNAPGRP_VELMISC), (DWORD)(SNAPGRP_FLAGS | SNAPGRP_SIZE),
 		(DWORD)(SNAPGRP_SIZE | SNAPGRP_FLOORCLIP), (DWORD)(SNAPGRP_ENTER | SNAPGRP_VELMISC),
@@ -1862,7 +1865,8 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	EXPECT_EQ((unsigned int)SNAP_MAX_RECORD_BYTES_NARROW - SNAP_IDGAP_MAXBYTES,
 		RecordBodyBytes(f, (DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), e, 1, &frac))
 		<< "every flag word set, a wide APPEAR, HEALTH and TID, SIZE, FLOORCLIP, TARGET, FADE, "
-		"a wide index, SYNCKEYS, the velocity remainders, the spawn age and the head: the worst case";
+		"a wide index, SYNCKEYS, the velocity remainders, the spawn age, the head and the sub-tic "
+		"timing: the worst case";
 }
 
 // [Kaori-Chani] Map units as a fixed_t, whose constructor takes the raw value.
@@ -2294,6 +2298,8 @@ TEST(SnapshotFormat, AVelocityIsItsStepAndRemainder)
 TEST(SnapshotFormat, ACsnapsPayloadsAreReadAtTheWireItsVersionRecorded)
 {
 	EXPECT_EQ((unsigned int)ZSNAP_VERSION, CsnapStreamVersion(CSNAP_VERSION));
+	EXPECT_EQ(52u, CsnapStreamVersion(36));
+	EXPECT_EQ(51u, CsnapStreamVersion(35));
 	EXPECT_EQ(40u, CsnapStreamVersion(24));
 	EXPECT_EQ(39u, CsnapStreamVersion(23));
 	EXPECT_EQ(38u, CsnapStreamVersion(22));
@@ -3309,7 +3315,8 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	a.tagLen = SNAP_PROPS_TAG_MAX;
 	memset(a.tag, 't', SNAP_PROPS_TAG_MAX);
 	a.visible[3] = -32768;
-	a.flags4 = SNAP_PROPS4_KNOWN;
+	// [Doruk-Aksoy] Less the timing values, which travel apart from the envelope as the words do.
+	a.flags4 = SNAP_PROPS4_KNOWN & ~SNAP_PROPS4_TIMING;
 	a.memberSet = 0xFF;
 	a.members[7] = -5;
 	a.marineSprite = 0x0456;
@@ -3333,7 +3340,7 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(0x80000006u, b.thruBits);
 	EXPECT_EQ(SNAP_PROPS_TAG_MAX, b.tagLen);
 	EXPECT_EQ(-32768, b.visible[3]);
-	EXPECT_EQ(SNAP_PROPS4_KNOWN, b.flags4);
+	EXPECT_EQ(SNAP_PROPS4_KNOWN & ~SNAP_PROPS4_TIMING, b.flags4);
 	EXPECT_EQ(0xFF, b.memberSet);
 	EXPECT_EQ(-5, b.members[7]);
 	EXPECT_EQ(0, b.uvCount) << "no words given, none written";
@@ -4348,6 +4355,210 @@ TEST(SnapshotFormat, APropsSetTakesWordsToItsCap)
 	EXPECT_LE(n + SNAP_IDGAP_MAXBYTES, 8192u) << "inside one payload a client takes";
 }
 
+// [Doruk-Aksoy] A held weapon's own values for the timing tests: a speed in phase 21 and, where asked, a minimum in phase 22.
+static SnapWeaponTiming formattest_Weapon(WORD classId, bool bMinimum)
+{
+	SnapWeaponTiming w;
+	memset(&w, 0, sizeof(w));
+	w.classId = classId;
+	w.which = (BYTE)(SNAP_PROPS4_SPEEDS | (bMinimum ? SNAP_PROPS4_MINTICS : 0));
+	w.speeds.set = 1u << 21;
+	w.speeds.v[21] = 32768;
+	w.minTics.set = bMinimum ? (1u << 22) : 0u;
+	w.minTics.v[22] = bMinimum ? 98304 : 0;
+	return w;
+}
+
+// [Doruk-Aksoy] features/subtic: a set carries an actor's own speeds and minimums, each a phase mask then each set phase's value, and a pawn's held weapons' after them, all after the words, travelling apart as the words do.
+TEST(SnapshotFormat, APropsSetCarriesSpeedsMinimumsAndHeldWeaponsAfterItsWords)
+{
+	SnapTiming t;
+	memset(&t, 0, sizeof(t));
+	t.which = SNAP_PROPS4_SPEEDS | SNAP_PROPS4_MINTICS;
+	t.speeds.set = (1u << 4) | (1u << 30);
+	t.speeds.v[4] = 87381;
+	t.speeds.v[30] = -1;
+	t.minTics.set = 1u << 0;
+	t.minTics.v[0] = 0;
+	t.weaponCount = 2;
+	t.more = true;
+	t.weapons[0] = formattest_Weapon(0x0123, false);
+	t.weapons[1] = formattest_Weapon(0x7FFF, true);
+	const BYTE flags4 = SNAP_PROPS4_TIMING;
+	BYTE packed[1024];
+	const unsigned int count = WriteTiming(packed, flags4, t);
+	ASSERT_EQ(PhaseValuesBytes(t.speeds.set) + PhaseValuesBytes(t.minTics.set) + 1
+		+ (3 + PhaseValuesBytes(1u << 21)) + (3 + 2 * PhaseValuesBytes(1u << 21)), count);
+	EXPECT_EQ(12u, PhaseValuesBytes(t.speeds.set)) << "a mask, then four bytes a set phase";
+	EXPECT_EQ(t.speeds.set, Read32(packed));
+	EXPECT_EQ(87381u, Read32(packed + 4)) << "phase 4's value first, in phase order";
+	EXPECT_EQ(0xFFFFFFFFu, Read32(packed + 8));
+	EXPECT_EQ(2 | SNAP_PROPS_WEAPONS_MORE, (int)packed[12 + 8]) << "the count, and more held than told";
+
+	unsigned int n = 0, ends[3];
+	SnapTiming r;
+	ASSERT_TRUE(ReadTiming(packed, count, flags4, n, r, ends));
+	EXPECT_EQ(count, n);
+	EXPECT_EQ(12u, ends[0]);
+	EXPECT_EQ(20u, ends[1]);
+	EXPECT_EQ(count, ends[2]);
+	EXPECT_EQ(t.which, r.which);
+	EXPECT_EQ(t.speeds.set, r.speeds.set);
+	EXPECT_EQ(87381, r.speeds.v[4]);
+	EXPECT_EQ(-1, r.speeds.v[30]);
+	EXPECT_EQ(0, r.speeds.v[5]) << "an unset phase reads as 0";
+	EXPECT_EQ(1u, r.minTics.set);
+	EXPECT_EQ(2, (int)r.weaponCount);
+	EXPECT_TRUE(r.more);
+	EXPECT_EQ(0x0123, r.weapons[0].classId);
+	EXPECT_EQ(SNAP_PROPS4_SPEEDS, (int)r.weapons[0].which);
+	EXPECT_EQ(32768, r.weapons[0].speeds.v[21]);
+	EXPECT_EQ(0x7FFF, r.weapons[1].classId);
+	EXPECT_EQ(98304, r.weapons[1].minTics.v[22]);
+
+	// [Doruk-Aksoy] In a set, after the words, which the set's hashes stand for.
+	BYTE words[6];
+	Put16(words, 3);
+	Put32(words + 2, 7);
+	const SnapUserWords w = { words, 1 };
+	const SnapTimingBytes tb = { packed, count };
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	a.flags4 = SNAP_PROPS4_USERWORDS | flags4;
+	a.uvCount = 1;
+	a.uvHash = UserWordsHash(words, 1);
+	TimingHashes(packed, ends, flags4, a.timingHash);
+	a.timingBytes = (WORD)count;
+	BYTE body[SNAP_MAX_EVENT_BYTES + 1024];
+	const unsigned int bodyBytes = WritePropsBody(body, a, &w, &tb);
+	ASSERT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 1 + 2 + 6) + count, bodyBytes);
+	EXPECT_EQ(SNAP_PROPS4_USERWORDS | SNAP_PROPS4_TIMING, (int)body[5]);
+	EXPECT_EQ(0, memcmp(packed, body + 14, count)) << "the timing bytes as packed, after the words";
+	SnapUserWords rw = { NULL, 0 };
+	SnapTimingBytes rt = { NULL, 99 };
+	memset(&b, 0xEE, sizeof(b));
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b, &rw, &rt));
+	EXPECT_EQ(a.flags4, b.flags4);
+	EXPECT_EQ(body + 14, rt.p) << "the timing bytes read where they lie";
+	EXPECT_EQ(count, rt.count);
+	EXPECT_EQ(a.timingBytes, b.timingBytes);
+	EXPECT_EQ(0u, PropsMoved(a, b));
+	EXPECT_NE(0u, b.timingHash[0]);
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b)) << "cut at " << cut;
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b)) << "a reader may leave the bytes where they lie";
+	EXPECT_EQ(a.timingHash[2], b.timingHash[2]);
+
+	// [Doruk-Aksoy] Each block moves its own bit.
+	static const BYTE bits[3] = { SNAP_PROPS4_SPEEDS, SNAP_PROPS4_MINTICS, SNAP_PROPS4_WEAPONS };
+	for (unsigned int k = 0; k < 3; ++k)
+	{
+		SnapProps c = a;
+		c.timingHash[k] ^= 1;
+		EXPECT_EQ((DWORD)bits[k] << 24, PropsMoved(a, c)) << "block " << k;
+	}
+
+	// [Doruk-Aksoy] A block that names a phase past the range, a count past the cap, a weapon's unknown block or no bytes at all is refused.
+	BYTE bad[1024];
+	memcpy(bad, packed, count);
+	Put32(bad, t.speeds.set | 0x80000000u);
+	n = 0;
+	EXPECT_FALSE(ReadTiming(bad, count, flags4, n, r)) << "a phase past the range";
+	memcpy(bad, packed, count);
+	bad[20] = SNAP_PROPS_WEAPONS_MAX + 1;
+	n = 0;
+	EXPECT_FALSE(ReadTiming(bad, count, flags4, n, r)) << "a count past the cap";
+	memcpy(bad, packed, count);
+	bad[23] = 0x01;
+	n = 0;
+	EXPECT_FALSE(ReadTiming(bad, count, flags4, n, r)) << "a weapon's unknown block";
+	for (unsigned int cut = 0; cut < count; ++cut)
+	{
+		n = 0;
+		EXPECT_FALSE(ReadTiming(packed, cut, flags4, n, r)) << "cut at " << cut;
+	}
+	// [Doruk-Aksoy] A timing flag with no bytes to back it is dropped, and with it each MORE that only it needed.
+	a.flags4 = SNAP_PROPS4_SPEEDS;
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1), WritePropsBody(body, a))
+		<< "no bytes given, no flag written";
+	const SnapTimingBytes none = { packed, 0 };
+	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1), WritePropsBody(body, a, NULL, &none));
+	a.flags4 = SNAP_PROPS4_SPEEDS | SNAP_PROPS4_MARINE;
+	ASSERT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 1 + 2), WritePropsBody(body, a));
+	EXPECT_EQ(SNAP_PROPS4_MARINE, (int)body[5]) << "the other flags of the byte stay";
+
+	// [Doruk-Aksoy] The writer caps the weapons it tells, and each block names only phases in range.
+	t.weaponCount = SNAP_PROPS_WEAPONS_MAX + 3;
+	for (unsigned int k = 0; k < SNAP_PROPS_WEAPONS_MAX; ++k)
+		t.weapons[k] = formattest_Weapon((WORD)k, false);
+	t.weapons[0].which = 0xFF;
+	t.speeds.set = 0xFFFFFFFFu;
+	const unsigned int capped = WriteTiming(packed, flags4, t);
+	n = 0;
+	ASSERT_TRUE(ReadTiming(packed, capped, flags4, n, r));
+	EXPECT_EQ(capped, n);
+	EXPECT_EQ(SNAP_PROPS_PHASEMASK, r.speeds.set);
+	EXPECT_EQ(SNAP_PROPS_WEAPONS_MAX, (int)r.weaponCount);
+	EXPECT_EQ(SNAP_PROPS4_SPEEDS | SNAP_PROPS4_MINTICS, (int)r.weapons[0].which);
+	EXPECT_EQ((unsigned int)SNAP_PROPS_PHASEVALUES_MAX, PhaseValuesBytes(0xFFFFFFFFu));
+	EXPECT_EQ(0u, PropsBytesHash(packed, 0));
+}
+
+// [Doruk-Aksoy] A set carries only the blocks its flags name, in their order, a weapon only its own, and a block it leaves out hashes as none.
+TEST(SnapshotFormat, ATimingSetCarriesOnlyTheBlocksItsFlagsName)
+{
+	SnapTiming t;
+	memset(&t, 0, sizeof(t));
+	t.minTics.set = 1u << 3;
+	t.minTics.v[3] = 65536;
+	t.weaponCount = 1;
+	t.weapons[0] = formattest_Weapon(0x0042, true);
+	t.weapons[0].which = SNAP_PROPS4_MINTICS;
+	const BYTE flags4 = SNAP_PROPS4_MINTICS | SNAP_PROPS4_WEAPONS;
+	BYTE packed[256];
+	const unsigned int count = WriteTiming(packed, flags4, t);
+	ASSERT_EQ(8u + 1 + 3 + 8, count) << "the minimums, then one weapon of its minimums alone";
+	EXPECT_EQ(1, (int)packed[8]) << "no more held than told";
+	unsigned int n = 0, ends[3];
+	SnapTiming r;
+	ASSERT_TRUE(ReadTiming(packed, count, flags4, n, r, ends));
+	EXPECT_EQ(0u, ends[0]) << "no speeds";
+	EXPECT_EQ(8u, ends[1]);
+	EXPECT_EQ(SNAP_PROPS4_MINTICS, (int)r.which);
+	EXPECT_FALSE(r.more);
+	EXPECT_EQ(SNAP_PROPS4_MINTICS, (int)r.weapons[0].which);
+	EXPECT_EQ(0u, r.weapons[0].speeds.set);
+	EXPECT_EQ(98304, r.weapons[0].minTics.v[22]);
+	DWORD hash[3];
+	TimingHashes(packed, ends, flags4, hash);
+	EXPECT_EQ(0u, hash[0]) << "a block left out hashes as none";
+	EXPECT_NE(0u, hash[1]);
+	EXPECT_NE(0u, hash[2]);
+
+	t.speeds.set = 1u << 0;
+	t.speeds.v[0] = 2 * 65536;
+	const unsigned int speedsOnly = WriteTiming(packed, SNAP_PROPS4_SPEEDS, t);
+	ASSERT_EQ(8u, speedsOnly) << "only the speeds, the minimums and weapons left out";
+	n = 0;
+	ASSERT_TRUE(ReadTiming(packed, speedsOnly, SNAP_PROPS4_SPEEDS, n, r));
+	EXPECT_EQ(speedsOnly, n);
+	EXPECT_EQ(0u, r.minTics.set);
+	EXPECT_EQ(0, (int)r.weaponCount);
+}
+
+// [Doruk-Aksoy] The held weapons' room shrinks with the words a set carries and its own blocks, and is none past a payload.
+TEST(SnapshotFormat, TheHeldWeaponsRoomKeepsAWidestSetInsideOnePayload)
+{
+	const unsigned int own = 2 * SNAP_PROPS_PHASEVALUES_MAX;
+	EXPECT_EQ((unsigned int)(SNAP_PROPS_PAYLOAD_MAX - SNAP_EVENT_HEADER_MAX - SNAP_EVBYTES_PROPS - 1),
+		TimingWeaponRoom(0, 0));
+	EXPECT_EQ(TimingWeaponRoom(0, 0) - 60 - own, TimingWeaponRoom(10, own));
+	EXPECT_LT(TimingWeaponRoom(SNAP_PROPS_USERWORDS_MAX, own), (unsigned int)SNAP_PROPS_WEAPON_MAX)
+		<< "the widest words leave room for no weapon";
+	EXPECT_EQ(0u, TimingWeaponRoom(SNAP_PROPS_USERWORDS_MAX + 10, own));
+	EXPECT_EQ(SNAP_PROPS_PHASES * 4 + 4, SNAP_PROPS_PHASEVALUES_MAX);
+}
+
 // [Kaori-Chani] An older writer's words, a one-byte count before the marine's sprite, read as this
 // build's own.
 TEST(SnapshotFormat, AnOlderWritersUserVariablesReadAsWords)
@@ -4567,6 +4778,49 @@ TEST(SnapshotFormat, ADyingActorsAppearCarriesItsHeadAndNoOtherRecordDoes)
 	e.headAge = 0;
 	EXPECT_EQ(1 + GroupBytesFor(f, mask, e), WriteRecordBody(rec, f, mask, 0, e))
 		<< "on time or on the head, none";
+}
+
+// [Doruk-Aksoy] An APPEAR of an actor with timing carries its phase and carry in the third mask byte's bit 7 after the head, which no other record and no stream before v53 carries.
+TEST(SnapshotFormat, AnAppearCarriesItsPhaseAndCarryAfterTheHeadAndNoOtherRecordDoes)
+{
+	const SnapFrame& f = FORMATTEST_NARROW;
+	SnapEntityState e;
+	memset(&e, 0, sizeof(e));
+	e.qstate = 21;
+	e.qtics = 3;
+	e.headQState = 17;
+	e.headAge = 5;
+	e.subPhase = 4 + 1;
+	e.subCarry = 0xC0;
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const DWORD mask = SNAPGRP_POS | SNAPGRP_APPEAR;
+	const unsigned int n = WriteRecordBody(rec, f, mask, 0, e);
+	EXPECT_EQ(RecordBodyBytes(f, mask, e, 0), n);
+	EXPECT_EQ(3 + SNAP_RECORD_HEAD_BYTES + SNAP_RECORD_SUBTIC_BYTES + GroupBytesFor(f, mask, e), n);
+	DWORD got = 0;
+	ASSERT_EQ(2, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION, got));
+	EXPECT_EQ((DWORD)SNAPGRP_SUBTIC, got & SNAPGRP_SUBTIC);
+	EXPECT_EQ(4, (int)rec[3 + SNAP_RECORD_HEAD_BYTES]) << "the phase itself on the wire";
+	EXPECT_EQ(0xC0, (int)rec[4 + SNAP_RECORD_HEAD_BYTES]);
+	SnapEntityState r;
+	memset(&r, 0, sizeof(r));
+	ReadRecordSubTic(rec + 3 + SNAP_RECORD_HEAD_BYTES, r);
+	EXPECT_EQ(5, (int)r.subPhase);
+	EXPECT_EQ(0xC0, (int)r.subCarry);
+	EXPECT_TRUE(CarriesSubTic(mask, e));
+	EXPECT_EQ(SNAPMASK_UNKNOWN, ReadRecordMask(rec[0], rec + 1, n - 1, ZSNAP_VERSION_SUBTIC - 1,
+		got)) << "no older writer set it";
+	EXPECT_EQ(1 + GroupBytesFor(f, SNAPGRP_POS, e), WriteRecordBody(rec, f, SNAPGRP_POS, 0, e))
+		<< "off an APPEAR, none";
+	EXPECT_FALSE(CarriesSubTic(SNAPGRP_POS, e));
+	e.headAge = 0;
+	const unsigned int m = WriteRecordBody(rec, f, mask, 0, e);
+	EXPECT_EQ(3 + SNAP_RECORD_SUBTIC_BYTES + GroupBytesFor(f, mask, e), m) << "without a head";
+	EXPECT_EQ(4, (int)rec[3]);
+	e.subPhase = 0;
+	EXPECT_EQ(1 + GroupBytesFor(f, mask, e), WriteRecordBody(rec, f, mask, 0, e))
+		<< "an actor without timing, none";
+	EXPECT_FALSE(CarriesSubTic(mask, e));
 }
 
 // [Kaori-Chani] A branch past its chain's head goes as SNAPEV_BRANCHHEAD, an age byte after the tic
