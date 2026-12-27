@@ -228,7 +228,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4580: the level saves everyone's view fog and each player's own (features/view-fog, guarded in SerializeLevelViewFog).
 // [Doruk-Aksoy] 4581: a script's tracers save their size and their hits' offsets (features/acs-traces, kTracerSizeSaveVersion).
 // [Doruk-Aksoy] 4582: a script saves what its last spawning call made, for fua_LastSpawned (features/actor-refs, kSpawnListSaveVersion).
-#define SAVEVER 4582
+// [Doruk-Aksoy] 4583: sectors save their portal slots and the level its portal tables, in place of skybox pointers and the default skybox (features/portals, kPortalTableSaveVersion).
+#define SAVEVER 4583
 
 
 #define SAVEVERSTRINGIFY2(x) #x

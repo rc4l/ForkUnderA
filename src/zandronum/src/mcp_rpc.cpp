@@ -83,6 +83,7 @@
 #include "features/decorate-uzdoom/mugshot.h"	// [Doruk-Aksoy] LastLocalMugShotState for player.camera
 #include "features/fov-interp/fovinterp.h"	// [Doruk-Aksoy] the view's FOV for player.camera
 #include "features/rendersettings/rendersettings.h"	// [Doruk-Aksoy] glset's bright fog, for sim.tic
+#include "features/portals/portals.h"	// [Doruk-Aksoy] world.skybox reads the portal table
 
 extern fixed_t forwardmove[4], sidemove[4];	// [Doruk-Aksoy] g_game.cpp's moves, for sim.tic
 
@@ -436,6 +437,8 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			",\"world.thinkers\""
 			// [Kaori-Chani] And the default skybox.
 			",\"world.skybox\""
+			// [Doruk-Aksoy] And the sector and line portal tables.
+			",\"world.portals\""
 			// [Kaori-Chani] And the frames that drew a player.
 			",\"player.shown\""
 			// [MGOOOOOO] And acsprofile's counts, split by caller.
@@ -1390,7 +1393,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 	{
 		// [Kaori-Chani] The level's default skybox, and with args.sector that sector's skyboxes and
 		// bits, so a scenario can hold a client's to the server's.
-		const ASkyViewpoint *box = InLevel() ? (ASkyViewpoint *)level.DefaultSkybox : NULL;
+		const ASkyViewpoint *box = InLevel() ? P_GetDefaultSkybox() : NULL;
 		std::string body = "{\"tic\":" + I( gametic ) + ",\"default\":"
 			+ ComputeSkyboxJson( SkyboxRowOf( box ));
 		long sectorIndex = -1;
@@ -1404,11 +1407,79 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			sector_t &sec = sectors[sectorIndex];
 			SectorSkyboxRow row;
 			row.index = (int)sectorIndex;
-			row.ceiling = SkyboxRowOf( sec.CeilingSkyBox );
-			row.floor = SkyboxRowOf( sec.FloorSkyBox );
-			row.noCeiling = ( sec.MoreFlags & SECF_NOCEILINGSKYBOX ) != 0;
-			row.noFloor = ( sec.MoreFlags & SECF_NOFLOORSKYBOX ) != 0;
+			// [Doruk-Aksoy] features/portals: each plane's slot as the pointer and bit it replaced.
+			const SkyboxPlane ceiling = P_SkyboxPlaneOf( &sec, sector_t::ceiling );
+			const SkyboxPlane floor = P_SkyboxPlaneOf( &sec, sector_t::floor );
+			row.ceiling = SkyboxRowOf( ceiling.own );
+			row.floor = SkyboxRowOf( floor.own );
+			row.noCeiling = ceiling.plain;
+			row.noFloor = floor.plain;
 			body += ",\"sector\":" + ComputeSectorSkyboxJson( row );
+		}
+		SendOk( id, body + "}" );
+	}
+	else if ( cmd == "world.portals" )
+	{
+		// [Doruk-Aksoy] features/portals' two tables, and with args.sector a sector's slots and plane flags, with args.line a line's portal and copied slot.
+		if ( !InLevel() )
+		{
+			SendErr( id, "world.portals: no level" );
+			return;
+		}
+		std::string body = "{\"tic\":" + I( gametic ) + ",\"sector\":[";
+		for ( unsigned i = 0; i < sectorPortals.Size(); i++ )
+		{
+			FSectorPortal &p = sectorPortals[i];
+			zx::portaltable::SectorPortalRow row;
+			row.index = (int)i;
+			row.type = p.mType;
+			row.flags = p.mFlags;
+			row.plane = p.mPlane;
+			row.origin = p.mOrigin != NULL ? (int)( p.mOrigin - sectors ) : -1;
+			row.destination = p.mDestination != NULL ? (int)( p.mDestination - sectors ) : -1;
+			row.dx = FIXED2DBL( p.mXDisplacement );
+			row.dy = FIXED2DBL( p.mYDisplacement );
+			row.planeZ = FIXED2DBL( p.mPlaneZ );
+			row.skybox = ComputeSkyboxJson( SkyboxRowOf( p.mSkybox ));
+			body += ( i ? "," : "" ) + zx::portaltable::ComputeSectorPortalJson( row );
+		}
+		body += "],\"line\":[";
+		for ( unsigned i = 0; i < linePortals.Size(); i++ )
+		{
+			const FLinePortal &p = linePortals[i];
+			zx::portaltable::LinePortalRow row;
+			row.index = (int)i;
+			row.origin = p.mOrigin != NULL ? (int)( p.mOrigin - lines ) : -1;
+			row.destination = p.mDestination != NULL ? (int)( p.mDestination - lines ) : -1;
+			row.type = p.mType;
+			row.flags = p.mFlags;
+			row.defFlags = p.mDefFlags;
+			row.align = p.mAlign;
+			row.dx = FIXED2DBL( p.mXDisplacement );
+			row.dy = FIXED2DBL( p.mYDisplacement );
+			row.angle = ANGLE2DBL( p.mAngleDiff );
+			body += ( i ? "," : "" ) + zx::portaltable::ComputeLinePortalJson( row );
+		}
+		body += "]";
+		long index = -1;
+		if ( GetInt( args, "sector", index ))
+		{
+			if (( index < 0 ) || ( index >= numsectors ))
+			{
+				SendErr( id, "world.portals: args.sector is not a sector of this level" );
+				return;
+			}
+			const int flags[2] = { sectors[index].GetFlags( sector_t::floor ), sectors[index].GetFlags( sector_t::ceiling ) };
+			body += ",\"planes\":" + zx::portaltable::ComputeSectorPlanesJson( (int)index, sectors[index].Portals, flags );
+		}
+		if ( GetInt( args, "line", index ))
+		{
+			if (( index < 0 ) || ( index >= numlines ))
+			{
+				SendErr( id, "world.portals: args.line is not a line of this level" );
+				return;
+			}
+			body += ",\"lineportal\":" + zx::portaltable::ComputeLinePortalsJson( (int)index, lines[index].portalindex, lines[index].portaltransferred );
 		}
 		SendOk( id, body + "}" );
 	}

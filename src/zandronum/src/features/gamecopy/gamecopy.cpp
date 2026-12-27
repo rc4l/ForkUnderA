@@ -40,6 +40,7 @@
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] GhostFrame, MirrorPlayerNum, GhostsOn
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
 #include "features/handoff/seam.h"
+#include "features/portals/portals.h"   // [Doruk-Aksoy] P_GetDefaultSkybox
 #include "features/telemetry/telemetry.h"
 
 #include "c_cvars.h"
@@ -980,7 +981,7 @@ void TakeSkyViewpoints(int i)
 // [Doruk-Aksoy] The viewpoints looked up again only of the sectors noted since the last fill and those it took, every write of one noting its sector, and of all when the default moved, where reading every sector was up to half a millisecond of a tic.
 void FillSkyBoxes(const std::vector<int> &sectorsTaken)
 {
-	const AActor *const standard = level.DefaultSkybox;
+	const AActor *const standard = P_GetDefaultSkybox();
 	const bool whole = g_sectorsNoted.log.whole || g_skyViewpoints.size() != (size_t)numsectors * 2 || standard != g_defaultViewpoint;
 	g_skyViewpoints.resize((size_t)numsectors * 2);
 	if (whole) for (int i = 0; i < numsectors; i++) TakeSkyViewpoints(i);
@@ -1704,7 +1705,7 @@ void CheckKept()
 {
 	const int lists = LightListsMissed();
 	if (lists > 0) PrescanMissed("subsector light lists, count", lists);
-	int skies = g_defaultSkyBox != RecordIndexOf(level.DefaultSkybox) ? 1 : 0;
+	int skies = g_defaultSkyBox != RecordIndexOf(P_GetDefaultSkybox()) ? 1 : 0;
 	for (int i = 0; i < numsectors; i++)
 		for (int pos = 0; pos < 2; pos++) if (g_skyViewpoints[i * 2 + pos] != sectors[i].GetSkyBox(pos)) skies++;
 	if (skies > 0) PrescanMissed("sky boxes, count", skies);
