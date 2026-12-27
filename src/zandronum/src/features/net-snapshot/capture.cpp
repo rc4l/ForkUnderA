@@ -967,7 +967,6 @@ static bool				g_cosReady = false;
 static BYTE				g_cosStamp = 0;
 static TArray<actionf_p> g_cosSafe;					// cosmetic action functions
 static TMap<const PClass*, bool> g_cosSpecialOwners;	// own a parameter expression that runs a special
-static bool				g_cosOwnersBuilt = false;
 static bool				g_cosFuncsFound = false;
 namespace zx { namespace netsnapshot {
 double			g_cosClassifyMS = 0.0;		// the last full pass
@@ -1088,7 +1087,6 @@ static void snap_CosBuildOwners()
 		if (pOwner != NULL)
 			g_cosSpecialOwners[pOwner] = true;
 	}
-	g_cosOwnersBuilt = true;
 }
 
 static void snap_CosInit()
@@ -1117,7 +1115,7 @@ static void snap_CosInit()
 }
 
 // [Doruk-Aksoy] The installed reader of frames made of several calls, none until a feature installs one.
-static FrameCallReader g_frameCalls = { NULL, NULL, NULL, NULL, NULL };
+static FrameCallReader g_frameCalls = { NULL, NULL, NULL, NULL, NULL, NULL, NULL };
 
 void zx::netsnapshot::SetFrameCallReader(const FrameCallReader& reader)
 {
@@ -1213,7 +1211,7 @@ static bool snap_JumpDrawFrame(const FState* pState)
 }
 
 // [Kaori-Chani] By state, what its frame tests found, once: JD_KNOWN, JD_FRAME where a mirror may
-// draw A_Jump, JD_SPAWNS, JD_SPECIAL where its owner runs a special, JD_METHOD for a method call.
+// draw A_Jump, JD_SPAWNS, JD_SPECIAL where it runs a special, JD_METHOD for a method call.
 enum { JD_KNOWN = 1, JD_FRAME = 2, JD_SPAWNS = 4, JD_SPECIAL = 8, JD_METHOD = 16 };
 static TMap<const FState*, BYTE> g_jdStates;
 static bool snap_StateCallsMethod(const FState* pState);
@@ -1228,9 +1226,7 @@ static BYTE snap_JumpDrawBits(const FState* pState)
 		bits |= JD_FRAME;
 	if (zx::netsnapshot::IsSpawnerState(pState))
 		bits |= JD_SPAWNS;
-	// [Kaori-Chani] The owner's search walks every class, so a state makes it once.
-	if ((bits & JD_FRAME)
-		&& zx::netsnapshot::OwnsSpecialExpression(FState::StaticFindStateOwner(pState)))
+	if ((bits & JD_FRAME) && zx::netsnapshot::StateRunsSpecial(pState))
 		bits |= JD_SPECIAL;
 	if ((bits & (JD_FRAME | JD_SPAWNS)) && snap_StateCallsMethod(pState))
 		bits |= JD_METHOD;
@@ -1502,13 +1498,6 @@ const SnapVelFrac* zx::netsnapshot::EnterVelFrac(unsigned int id)
 		? &g_velFracAtId[id] : NULL;
 }
 
-bool zx::netsnapshot::OwnsSpecialExpression(const PClass* pType)
-{
-	if (g_cosOwnersBuilt == false)
-		snap_CosBuildOwners();
-	return (pType != NULL) && (g_cosSpecialOwners.CheckKey(pType) != NULL);
-}
-
 // A state parameter that is a constant, or NULL.
 static FxExpression* snap_CosConstParam(const FState* pState, int param)
 {
@@ -1531,6 +1520,43 @@ static const PSymbolActionFunction* snap_ActionDecl(actionf_p func)
 	return pDecl;
 }
 
+// [Doruk-Aksoy] The arguments given to a variadic action, as its first slot counts them, 0 for one that is not.
+static int snap_GivenArgs(const FState* pState, const char* letters)
+{
+	FxExpression* const pCount = ComputeArgsVariadic(letters) ? snap_CosConstParam(pState, 0) : NULL;
+	return (pCount != NULL) ? pCount->EvalExpression(NULL).GetInt() : 0;
+}
+
+// [Doruk-Aksoy] Whether any parameter of a frame's one action passes, each asked by its place in StateParams.
+template <typename Test> static bool snap_AnyActionParam(const FState* pState, const Test& test)
+{
+	const PSymbolActionFunction* const pDecl = snap_ActionDecl(pState->ActionFunc);
+	if ((pDecl == NULL) || (pState->ParameterIndex <= 0))
+		return false;
+	const char* const letters = pDecl->Arguments.GetChars();
+	const int count = ComputeArgSlotCount(letters, snap_GivenArgs(pState, letters));
+	for (int i = 0; i < count; ++i)
+		if (test((unsigned int)(pState->ParameterIndex - 1 + i)))
+			return true;
+	return false;
+}
+
+// [Doruk-Aksoy] By state, whether running it runs a special.
+static TMap<const FState*, bool> g_specialStates;
+
+bool zx::netsnapshot::StateRunsSpecial(const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL))
+		return false;
+	const bool* const pKnown = g_specialStates.CheckKey(pState);
+	if (pKnown != NULL)
+		return *pKnown;
+	const bool bRuns = ((g_frameCalls.specials != NULL) && g_frameCalls.specials(pState))
+		|| snap_AnyActionParam(pState, [](unsigned int i) { return StateParams.SpecialCallOwner(i) != NULL; });
+	g_specialStates[pState] = bRuns;
+	return bRuns;
+}
+
 int zx::netsnapshot::StateJumpTargets(const FState* pState, const PClass* pType, FState** out, int maxOut)
 {
 	if ((pState == NULL) || (pState->ActionFunc == NULL) || (out == NULL) || (maxOut <= 0))
@@ -1550,14 +1576,8 @@ int zx::netsnapshot::StateJumpTargets(const FState* pState, const PClass* pType,
 	if ((pDecl == NULL) || (pState->ParameterIndex <= 0))
 		return 0;
 	const char* const letters = pDecl->Arguments.GetChars();
-	int given = 0;
-	if (ComputeArgsVariadic(letters))
-	{
-		FxExpression* const pCount = snap_CosConstParam(pState, 0);
-		given = (pCount != NULL) ? pCount->EvalExpression(NULL).GetInt() : 0;
-	}
 	int slots[SNAP_JUMP_TARGETS];
-	const int count = ComputeStateArgSlots(letters, given, slots, SNAP_JUMP_TARGETS);
+	const int count = ComputeStateArgSlots(letters, snap_GivenArgs(pState, letters), slots, SNAP_JUMP_TARGETS);
 	int n = 0;
 	for (int k = 0; (k < count) && (n < maxOut); ++k)
 	{
@@ -4042,14 +4062,6 @@ template <typename T> static T* snap_CensusWindow(T*& p)
 static TMap<const PClass*, bool> g_uvReadOwners;
 static bool g_uvReadOwnersBuilt = false;
 
-// [Kaori-Chani] How many parameters an action takes, 0 for one with none or no DECORATE name.
-static unsigned int snap_ActionArgCount(actionf_p func)
-{
-	const char* pName = FindFunctionName(func);
-	const PSymbolActionFunction* pAfd = (pName != NULL) ? FindGlobalActionFunction(pName) : NULL;
-	return (pAfd != NULL) ? pAfd->Arguments.Len() : 0;
-}
-
 // [Kaori-Chani] Whether a state a mirror runs passes a user variable's value to its action, or in a
 // { } block to a call a mirror runs.
 static bool snap_StateReadsUserVar(const FState* pState)
@@ -4068,12 +4080,7 @@ static bool snap_StateReadsUserVar(const FState* pState)
 		}
 		return false;
 	}
-	const unsigned int first = pState->ParameterIndex - 1;
-	const unsigned int count = snap_ActionArgCount(pState->ActionFunc);
-	for (unsigned int i = 0; i < count; ++i)
-		if (StateParams.ReadsUserVar(first + i))
-			return true;
-	return false;
+	return snap_AnyActionParam(pState, [](unsigned int i) { return StateParams.ReadsUserVar(i); });
 }
 
 // [Kaori-Chani] Whether a frame's expressions read what callsMethod marks (a method, a pointer,
@@ -4094,12 +4101,7 @@ static bool snap_StateCallsMethod(const FState* pState)
 		}
 		return false;
 	}
-	const unsigned int first = pState->ParameterIndex - 1;
-	const unsigned int count = snap_ActionArgCount(pState->ActionFunc);
-	for (unsigned int i = 0; i < count; ++i)
-		if (StateParams.CallsMethod(first + i))
-			return true;
-	return false;
+	return snap_AnyActionParam(pState, [](unsigned int i) { return StateParams.CallsMethod(i); });
 }
 
 // [Kaori-Chani] Whether a class declares user variables, which extend it past its native class.
@@ -4173,13 +4175,13 @@ void zx::netsnapshot::ForgetClassData()
 {
 	g_actionDecls.Clear();
 	g_jdStates.Clear();
+	g_specialStates.Clear();
 	if (g_classSpawns != NULL)
 		memset(g_classSpawns, 0, SNAP_MAXID);
 	if (g_classDraws != NULL)
 		memset(g_classDraws, 0, SNAP_MAXID);
 	// [Kaori-Chani] And what is kept by a parameter's class, or by network index.
 	g_cosSpecialOwners.Clear();
-	g_cosOwnersBuilt = false;
 	g_uvReadOwners.Clear();
 	g_uvReadOwnersBuilt = false;
 	memset(g_uvTravel, 0, sizeof(g_uvTravel));
@@ -4220,6 +4222,35 @@ static BYTE* g_jdCalls = NULL;
 // [Kaori-Chani] The innermost A_Jump whose parameters are being read, its draw synced or not.
 static zx::netsnapshot::JumpDrawScope* g_jdOpen = NULL;
 
+// [Kaori-Chani] The two made on the first call, no tic seen.
+static void snap_JumpCallsReady()
+{
+	if (g_jdTic != NULL)
+		return;
+	g_jdTic = new int[SNAP_MAXID];
+	g_jdCalls = new BYTE[SNAP_MAXID];
+	memset(g_jdTic, 0xFF, SNAP_MAXID * sizeof(int));
+	memset(g_jdCalls, 0, SNAP_MAXID);
+}
+
+void zx::netsnapshot::SkipJumpDraws(unsigned int id, int tic, const FState* pState)
+{
+	if ((pState == NULL) || (pState->ActionFunc == NULL) || (id >= SNAP_MAXID)
+		|| (snap_JumpDrawOn() == false))
+		return;
+	snap_CosFindFuncs();
+	const bool bBlock = snap_FrameCalls(pState) > 0;
+	const int calls = ComputeFrameJumpCalls(
+		(bBlock == false) && (g_cosJump != NULL) && (pState->ActionFunc == g_cosJump),
+		bBlock && ((snap_JumpDrawBits(pState) & (JD_FRAME | JD_SPAWNS)) != 0),
+		(bBlock && (g_frameCalls.always != NULL) && (g_cosJump != NULL))
+			? g_frameCalls.always(pState, g_cosJump) : 0);
+	if (calls == 0)
+		return;
+	snap_JumpCallsReady();
+	ComputeSkipJumpCalls(g_jdTic[id], g_jdCalls[id], tic, calls);
+}
+
 zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor* pOwner)
 	: pOuter(g_jdOpen), id(0), tic(0), call(0), rolls(0), bOpen(false), bClosed(false),
 	bMethods((pOuter != NULL) && pOuter->bMethods)
@@ -4259,13 +4290,7 @@ void zx::netsnapshot::JumpDrawScope::Open(const AActor* pSelf, const AActor* pOw
 	}
 	else if (MirrorDrawTic(pSelf, id, tic) == false)
 		return;
-	if (g_jdTic == NULL)
-	{
-		g_jdTic = new int[SNAP_MAXID];
-		g_jdCalls = new BYTE[SNAP_MAXID];
-		memset(g_jdTic, 0xFF, SNAP_MAXID * sizeof(int));
-		memset(g_jdCalls, 0, SNAP_MAXID);
-	}
+	snap_JumpCallsReady();
 	call = ComputeJumpCall(g_jdTic[id], g_jdCalls[id], tic);
 	bOpen = true;
 }
@@ -5868,7 +5893,7 @@ bool zx::netsnapshot::MirrorsOwnJump(FState* pState)
 		const FState call = g_frameCalls.call(pState, i);
 		bCheck = IsMirrorCheckState(&call);
 	}
-	return bCheck && (OwnsSpecialExpression(FState::StaticFindStateOwner(pState)) == false);
+	return bCheck && (StateRunsSpecial(pState) == false);
 }
 
 // [Kaori-Chani] What an ended actor's mirrors run: its Death from its start with the turns it took,

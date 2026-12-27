@@ -418,16 +418,18 @@ The property slots:
     start one and again to read it.
 
 Mirror spawns (the client reads these too):
-- `IsSpawnerState`, `ClassSpawns`, `OwnsSpecialExpression`: the nine spawner actions (`A_SpawnItem`,
+- `IsSpawnerState`, `ClassSpawns`, `StateRunsSpecial`: the nine spawner actions (`A_SpawnItem`,
   `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnDebris`, `A_SpawnProjectile`, `A_SpawnObject`, and
   three that spawn a fixed class a client makes for itself: `A_Tracer`'s smoke and
   `A_BrainScream`'s and `A_BrainExplode`'s rockets) and the client marks a mirror runs as it runs
   them (a decal, particles, sprite and view offsets), a class with a spawner state it owns, inherits
-  or can reach (`AnyReachableState`, cached by class index), and a class whose parameter expression runs a special.
+  or can reach (`AnyReachableState`, cached by class index), and a frame whose own parameters, or
+  anything in its `{ }` block, run a special or a script, which a mirror refuses while it runs the
+  class's other frames (cached by state).
 - `IsWeaponMoveState`: a frame that runs `A_Raise` or `A_Lower`, by which a psprite record is told
   from one past the raise ([ghostactor.md](ghostactor.md)).
 - `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
-  in a class whose parameter expression runs a special, working its name and arguments out as a
+  where its parameters run a special, working its name and arguments out as a
   legacy client's copy did.
 - `MirrorRunsCall`: one call of a `{ }` block a mirror runs, made there only when a mirror runs it
   in a frame of its own (a spawner, a client mark, `A_ClientsideACSExecute`, `A_Jump` or a range
@@ -452,8 +454,13 @@ Mirror spawns (the client reads these too):
   comes from `MirrorDrawTic`, and it draws the same branch. A spawning block of that kind still
   runs on a mirror, its `A_Jump` numbered but never jumping (A12). `ClassMirrorRuns` gives such a
   class's mirror a ring. The `A_JumpIf` actions and an inventory or weapon state's `A_Jump`
-  (its owner not the actor) still roll. A frame's tests, and whether its owner's parameters run a
-  special, are found once a state, as the owner's search walks every class.
+  (its owner not the actor) still roll. A frame's tests, and whether its parameters run a special,
+  are found once a state.
+- `SkipJumpDraws`: a frame a mirror refuses takes the call numbers the server gave it
+  (`ComputeFrameJumpCalls`, `ComputeSkipJumpCalls`), so the next `A_Jump` of the tic draws by the
+  server's number: a plain `A_Jump`'s, a jumping or spawning block's, and each `A_Jump` a block always
+  makes (`FrameCallReader::always`). One under a condition can't be told on a mirror, and isn't
+  counted. `MirrorSpawnAction` asks it, but not for a frame refused as run already.
 - `TracerTic`: `A_Tracer`'s clock, whose one tic in four smokes and, on the server, steers. On a
   snapshot server in no demo it is the game tic the frames carry in place of `level.time`, which
   moves only which tics home, and a mirror's is the tic of the step or record set running it, from

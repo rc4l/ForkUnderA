@@ -656,7 +656,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     between records runs its `CLIENTSIDE` script once; the action itself does nothing for a name
     that is not `CLIENTSIDE`. A computed name, and an argument that calls a special or `CallACS`,
     are worked out on the mirror with its own values, as a legacy client's copy worked them out
-    (`IsClientScriptState`, which `MirrorSpawnAction` lets past `OwnsSpecialExpression`). The
+    (`IsClientScriptState`, which `MirrorSpawnAction` lets past `StateRunsSpecial`). Any other
+    frame whose own arguments run one is refused, while its class's other frames run
+    (`netframespecials`). The
     script's activator is the legacy copy behind the mirror where there is one
     (`ActorBehindMirror`), else the mirror, as a stand-in
     `ACSScriptExecute` resolves it. A remote player's psprite frames skip it

@@ -101,4 +101,13 @@ int ComputeStateArgSlots(const char *letters, int given, int *out, int maxOut)
 	return n;
 }
 
+int ComputeArgSlotCount(const char *letters, int given)
+{
+	if (letters == NULL)
+		return 0;
+	if (ComputeArgsVariadic(letters) == false)
+		return (int)strlen(letters);
+	return 1 + ((given > 0) ? given : 0);
+}
+
 }} // namespace zx::netsnapshot
