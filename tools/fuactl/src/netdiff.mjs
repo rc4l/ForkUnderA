@@ -92,7 +92,8 @@ export function diffMap(server, client, { tolerance = DEFAULT_TOLERANCE } = {}) 
   const sl = server.lines || [], cl = client.lines || [];
   for (let i = 0; i < Math.min(sl.length, cl.length); i++) {
     const a = sl[i], b = cl[i];
-    const fields = ["alpha", "flags"].filter((f) => a[f] !== b[f]).map((f) => `${f} ${a[f]}/${b[f]}`);
+    // [Doruk-Aksoy] And where its portal leads, none from an engine older than it.
+    const fields = ["alpha", "flags", "portal"].filter((f) => a[f] !== b[f]).map((f) => `${f} ${a[f]}/${b[f]}`);
     if (fields.length) out.push({ kind: "line", i: a.i, what: `line ${a.i}: ${fields.join(", ")} (server/client)` });
   }
   return out;

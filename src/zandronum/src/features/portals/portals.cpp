@@ -372,7 +372,7 @@ void P_FinalizePortals()
 	}
 }
 
-void P_ResetLinePortals()
+void P_ResetLinePortals(LinePortalRetargeted retargeted)
 {
 	for (unsigned i = 0; i < linePortals.Size() && i < g_linePortalSetup.Size(); i++)
 	{
@@ -383,14 +383,19 @@ void P_ResetLinePortals()
 		p.mFlags = setup.flags;
 		portals_SetRotation(p);
 		portals_NoteShown(p);
+		retargeted(p.mOrigin);
 	}
 }
 
 bool P_ChangePortalLine(line_t *line, int destid)
 {
+	return P_SetLinePortalDestination(line, portals_FindDestination(line, destid, -1));
+}
+
+bool P_SetLinePortalDestination(line_t *line, line_t *dst)
+{
 	FLinePortal *p = P_GetLinePortal(line);
 	if (p == NULL) return false;
-	line_t *dst = portals_FindDestination(line, destid, -1);
 	FLinePortal *back = P_GetLinePortal(dst);
 	const LinePortalRetarget r = ComputeLinePortalRetarget(p->mType, p->mDefFlags, dst != NULL,
 		back != NULL && back->mType == kPorttInteractive && back->mDestination == line);
@@ -407,13 +412,27 @@ bool P_ChangePortalLine(line_t *line, int destid)
 	return true;
 }
 
-bool P_ChangePortal(line_t *line, int thisid, int destid)
+int P_LinePortalDestination(const line_t *line)
 {
-	if (thisid == 0) return line != NULL && P_ChangePortalLine(line, destid);
+	const FLinePortal *p = P_GetLinePortal(line);
+	return p != NULL && p->mDestination != NULL ? int(p->mDestination - lines) : -1;
+}
+
+// [Doruk-Aksoy] One line's retarget, told to the caller when it changed.
+static bool portals_ChangeAndTell(line_t *line, int destid, LinePortalRetargeted retargeted)
+{
+	if (!P_ChangePortalLine(line, destid)) return false;
+	retargeted(line);
+	return true;
+}
+
+bool P_ChangePortal(line_t *line, int thisid, int destid, LinePortalRetargeted retargeted)
+{
+	if (thisid == 0) return line != NULL && portals_ChangeAndTell(line, destid, retargeted);
 	bool changed = false;
 	FLineIdIterator it(thisid);
 	int lineno;
-	while ((lineno = it.Next()) >= 0) changed |= P_ChangePortalLine(&lines[lineno], destid);
+	while ((lineno = it.Next()) >= 0) changed |= portals_ChangeAndTell(&lines[lineno], destid, retargeted);
 	return changed;
 }
 

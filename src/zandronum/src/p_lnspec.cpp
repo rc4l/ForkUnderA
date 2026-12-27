@@ -2899,7 +2899,7 @@ FUNC(LS_Line_SetTextureScale)
 FUNC(LS_Line_SetPortalTarget)
 // Line_SetPortalTarget (thisid, destid)
 {
-	return P_ChangePortal (ln, arg0, arg1);
+	return P_ChangePortal (ln, arg0, arg1, zx::netreplication::TouchRetargetedLine);
 }
 
 FUNC(LS_Line_SetBlocking)

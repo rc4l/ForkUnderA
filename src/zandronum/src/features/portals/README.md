@@ -22,7 +22,10 @@ backend renders that eye's view into a picture, clipped to the destination line,
 the same screen position (`RenderPortalNode`). Mirrors and portals seen through it nest to `r_mirror_recursions`,
 past which the face is black, and the view fog's centre moves through it with the eye. Nothing crosses it: every
 line portal is capped at visual (`kLinePortalTypeSupported`), so later steps raise the cap as they make each type
-work. Line_SetPortalTarget points one at another line, or at none, when its wall shows again.
+work. Line_SetPortalTarget points one at another line, or at none, when its wall shows again. A server sends each
+retarget as its own line family (`kLinePortalTarget`, `SVC2_FUASETLINEPORTALTARGET`), a late joiner included, and the
+client applies it with `P_SetLinePortalDestination`, so `P_LinePortalMove` gives where a portal leads now on every
+machine, a polyobject's moved line included, since it reads both lines' vertices each call.
 
 The rules are in `computation/portals_compute`, numbered as UZDoom numbers them: which specials make what,
 UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world.portals` returns.
@@ -89,11 +92,14 @@ The turn comes from the two lines' directions in doubles (exact for parallel and
 - `p_udmf.cpp` `ParsePortalPlaneKey`: the UDMF keys.
 - `actionspecials.h`: Line_SetPortalTarget (107), Line_SetPortal (156) and Line_QuickPortal (301).
 - `p_lnspec.cpp` `LS_Line_SetPortalTarget`: `P_ChangePortal`. `g_game.cpp` `GAME_ResetMap`: `P_ResetLinePortals`, each
-  portal back to where map setup left it.
+  portal back to where map setup left it. Both tell `zx::netreplication::TouchRetargetedLine` of each line they changed.
+- `features/net-replication` `mapstate.cpp`: `P_LinePortalDestination`, the family a server sends. `cl_main.cpp`
+  `FuaSetLinePortalTarget::Execute`: `P_SetLinePortalDestination`. `mcp_rpc.cpp` `world.linestate`: each line's `portal`.
 
 ## Tests
 
 - `computation/portals_compute_test.cpp`.
+- `portaltarget_wire_nettest.cpp`: the retarget's wire command.
 - `tools/fuactl/scenarios/portaltable.mjs`: each portal form in one map, judged by `world.portals`, and a save
   round trip.
 - `tools/fuactl/scenarios/skyboxmany.mjs`: two skyboxes in one view (MAP01) and four (MAP02), each judged against UZDoom.
