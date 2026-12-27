@@ -85,6 +85,7 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"	// [Doruk-Aksoy] FUA_EFFECT records' countdowns and deaths
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Start
+#include "features/level-exit/levelexit.h"
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] TidMatch
 
 static FRandom pr_checkmissilerange ("CheckMissileRange");
@@ -4066,11 +4067,13 @@ DEFINE_ACTION_FUNCTION(AActor, A_BossDeath)
 				ml.tag = short(sa->Args[0]);
 				line_t line;
 				P_TranslateLineDef(&line, &ml);
+				zx::levelexit::OriginScope exitScope(zx::levelexit::BY_BOSS, line.special);	// [Doruk-Aksoy] features/level-exit
 				P_ExecuteSpecial(line.special, NULL, self, false,
 					line.args[0], line.args[1], line.args[2], line.args[3], line.args[4]);
 			}
 			else
 			{
+				zx::levelexit::OriginScope exitScope(zx::levelexit::BY_BOSS, sa->Action);	// [Doruk-Aksoy] features/level-exit
 				P_ExecuteSpecial(sa->Action, NULL, self, false,
 					sa->Args[0], sa->Args[1], sa->Args[2], sa->Args[3], sa->Args[4]);
 			}
@@ -4162,7 +4165,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BossDeath)
 	if ((deathmatch || teamgame || alwaysapplydmflags) && (dmflags & DF_NO_EXIT))
 		return;
 
-	G_ExitLevel (0, false);
+	zx::levelexit::RequestNormalExit (zx::levelexit::BY_BOSS, self);	// [Doruk-Aksoy] features/level-exit
 }
 
 //----------------------------------------------------------------------------

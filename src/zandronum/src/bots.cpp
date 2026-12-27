@@ -92,6 +92,7 @@
 #include "chat.h"
 #include "scoreboard.h"
 #include "features/handoff/gamethread.h"
+#include "features/level-exit/levelexit.h"
 
 //*****************************************************************************
 //	VARIABLES
@@ -624,6 +625,7 @@ void BOTS_RemoveBot( ULONG ulPlayerIdx, bool bExitMsg )
 	TEAM_CancelAssistsOfPlayer ( ulPlayerIdx );
 
 	playeringame[ulPlayerIdx] = false;
+	zx::levelexit::PlayerLeft( int( ulPlayerIdx ));	// [Doruk-Aksoy] features/level-exit
 	
 	// [BB] Run the disconnect scripts now that the bot is leaving the game.
 	if (( players[ulPlayerIdx].bSpectating == false ) ||

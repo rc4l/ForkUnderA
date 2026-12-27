@@ -513,6 +513,9 @@ void FMapInfoParser::ParseGameInfo()
 		// [TRSR] Allows the triggering of GAMEEVENT_DOMINATION_CONTEST.
 		GAMEINFOKEY_BOOL(bAllowDominationContestScripts, "allowdominationcontestscripts")
 
+		// [Doruk-Aksoy] features/level-exit: GAMEEVENT_FUA_LEVELEXIT before the exits a map asks for.
+		GAMEINFOKEY_BOOL(bFuaLevelExitEvents, "fua_levelexitevents")
+
 		else
 		{
 			// [rc4l] Classify known-but-unhandled UZDoom gameinfo keys with provenance; genuinely

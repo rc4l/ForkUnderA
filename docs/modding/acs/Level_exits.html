@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Level exits in ACS · FUA modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../acs/View_fog.html">View fog in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Intercept.html">Leading a moving target in ACS</a></li><li><a href="../acs/Actor_motion.html">Actor motion in ACS</a></li><li><a href="../acs/Monster_moves.html">Monster moves in ACS</a></li><li><a href="../acs/Naming_actors.html">Naming actors: references, indices, TIDs and net IDs</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/Level_exits.html" class="active" aria-current="page">Level exits in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Key_input.html">Key input in ACS</a></li><li><a href="../acs/User_cvars.html">User cvars read by actors</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — reverse gravity</h2><ul><li><a href="../decorate/REVERSEGRAVITY.html">REVERSEGRAVITY</a></li><li><a href="../decorate/REVERSEGRAVITYKEEPSPRITE.html">REVERSEGRAVITYKEEPSPRITE</a></li></ul></div><div class="nav-group"><h2>DECORATE — effects</h2><ul><li><a href="../decorate/FUA_EFFECT.html">FUA_EFFECT</a></li><li><a href="../decorate/A_ClientsideACSExecute.html">A_ClientsideACSExecute</a></li><li><a href="../decorate/ClientSetup.html">ClientSetup</a></li></ul></div><div class="nav-group"><h2>DECORATE — monster moves</h2><ul><li><a href="../decorate/FUA_RECORDSTATEBITS.html">FUA_RECORDSTATEBITS</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li><li><a href="../decorate/Property_constants.html">Constants in integer properties</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor data</h2><ul><li><a href="../decorate/Actor_data.html">Actor data in DECORATE</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/FUABROWS.html">FUABROWS</a></li><li><a href="../lumps/FUAHEADR.html">FUAHEADR</a></li><li><a href="../lumps/FUASYNC.html">FUASYNC</a></li><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="level-exits-in-acs">Level exits in ACS</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>FUA behaviour.</strong> The event and its functions exist only on FUA, and only fire with this in
+<a href="../lumps/MAPINFO.html#gameinfo"><code>MAPINFO</code></a>; without it every exit works as it always has:</p>
+</blockquote>
+<pre><code>gameinfo { fua_levelexitevents = true }
+</code></pre>
+<table>
+<thead>
+<tr><th>Number</th><th>Function</th><th>Returns</th></tr>
+</thead>
+<tbody>
+<tr><td>24220</td><td><code>fua_ResumeLevelExit()</code></td><td>true when the held exit was carried out</td></tr>
+<tr><td>24221</td><td><code>fua_LevelExitInfo(int prop)</code></td><td>one of the <a href="#properties">facts about the exit</a></td></tr>
+<tr><td>24222</td><td><code>fua_LevelExitMap()</code></td><td>the lump name of the map the exit leads to, <code>""</code> for none</td></tr>
+</tbody>
+</table>
+<h2 id="usage">Usage</h2>
+<p>A mod with its own end of a level (a vote, a scoreboard, rewards) can stop a map's exit, run its sequence, and then
+carry the exit out as the map asked for it. It works on maps the mod did not make, whether a line, a script, a dead boss or a
+damage floor ends the level.</p>
+<p>Every <code>event</code> script gets <code>GAMEEVENT_FUA_LEVELEXIT</code> (1000) before the exit happens. Its activator is
+whoever set the exit off: a player for a line or a floor, usually the monster for a boss death, and nobody for many scripts.</p>
+<table>
+<thead>
+<tr><th>Second argument, the kind</th><th>Value</th><th>Where the exit goes</th></tr>
+</thead>
+<tbody>
+<tr><td><code>LEVELEXIT_NORMAL</code></td><td>0</td><td>the next map</td></tr>
+<tr><td><code>LEVELEXIT_SECRET</code></td><td>1</td><td>the secret map</td></tr>
+<tr><td><code>LEVELEXIT_MAP</code></td><td>2</td><td>a map the exit names (<code>Teleport_NewMap</code>, <code>ChangeLevel</code>)</td></tr>
+<tr><td><code>LEVELEXIT_ENDGAME</code></td><td>3</td><td>the end of the game (<code>Teleport_EndGame</code>, <code>ChangeLevel("")</code>)</td></tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr><th>Third argument, the source</th><th>Value</th><th>What asked for it</th></tr>
+</thead>
+<tbody>
+<tr><td><code>LEVELEXIT_BY_LINE</code></td><td>0</td><td>a line whose own special is an exit</td></tr>
+<tr><td><code>LEVELEXIT_BY_SCRIPT</code></td><td>1</td><td>an exit special or <code>ChangeLevel</code> run any other way, a script that a line started included</td></tr>
+<tr><td><code>LEVELEXIT_BY_BOSS</code></td><td>2</td><td>a boss death: <code>A_BossDeath</code>, its MAPINFO special actions, <code>A_BrainDie</code></td></tr>
+<tr><td><code>LEVELEXIT_BY_SECTOR</code></td><td>3</td><td>a damage floor that ends the level, or an MBF21 death exit</td></tr>
+<tr><td><code>LEVELEXIT_BY_INVASION</code></td><td>4</td><td>the last invasion wave was cleared</td></tr>
+</tbody>
+</table>
+<h3 id="answers">The script's answer</h3>
+<p>The script answers with <code>SetResultValue</code>, before its first <code>Delay</code>:</p>
+<table>
+<thead>
+<tr><th>Answer</th><th>Value</th><th>Effect</th></tr>
+</thead>
+<tbody>
+<tr><td><code>LEVELEXIT_ALLOW</code></td><td>1</td><td>The level ends now. The default, and what any other value means.</td></tr>
+<tr><td><code>LEVELEXIT_HOLD</code></td><td>0</td><td>The level goes on and the exit is remembered, in place of one held before. A one-time line stays usable, its switch popping back.</td></tr>
+<tr><td><code>LEVELEXIT_DENY</code></td><td>-1</td><td>The level goes on and the exit is dropped, its line still usable. One held before stays held.</td></tr>
+</tbody>
+</table>
+<h3 id="resuming">Resuming</h3>
+<ul>
+<li><strong><code>fua_ResumeLevelExit()</code> carries out the held exit</strong> to the map, position, flags and skill it had, and
+fires no event. It returns false when nothing is held, inside the event, in an <code>unloading</code> script, once the level is
+already ending, during survival's countdown for a normal or secret exit, and on a client.</li>
+<li><strong>The next map is worked out at the resume,</strong> so an exit follows a map rotation changed with
+<code>SetNextMapPosition</code> while it was held. <code>fua_LevelExitMap()</code> works it out at the call.</li>
+<li><strong>A held exit is saved in savegames,</strong> with the script waiting to resume it.</li>
+<li><strong>It is forgotten when the level ends any other way,</strong> another map loads, or the map resets, as survival's
+restart does.</li>
+</ul>
+<h3 id="properties">Facts about the exit</h3>
+<p><code>fua_LevelExitInfo</code> describes the exit being decided during the event, and the held one at any other time.</p>
+<table>
+<thead>
+<tr><th>Property</th><th>Value</th><th>Returns</th><th>With no exit</th></tr>
+</thead>
+<tbody>
+<tr><td><code>LEI_HELD</code></td><td>0</td><td>1 when an exit is held, during the event too</td><td>0</td></tr>
+<tr><td><code>LEI_KIND</code></td><td>1</td><td>the kind</td><td>-1</td></tr>
+<tr><td><code>LEI_SOURCE</code></td><td>2</td><td>the source</td><td>-1</td></tr>
+<tr><td><code>LEI_POSITION</code></td><td>3</td><td>the player start position in the next map</td><td>0</td></tr>
+<tr><td><code>LEI_FLAGS</code></td><td>4</td><td>the <code>CHANGELEVEL_</code> flags</td><td>0</td></tr>
+<tr><td><code>LEI_SKILL</code></td><td>5</td><td>the skill <code>ChangeLevel</code> asked for, -1 for no change</td><td>-1</td></tr>
+<tr><td><code>LEI_LINE</code></td><td>6</td><td>a line's index, as <code>fua_LineInfo</code> takes it</td><td>-1</td></tr>
+<tr><td><code>LEI_PLAYER</code></td><td>7</td><td>the number of the player who set it off, -1 once they left</td><td>-1</td></tr>
+</tbody>
+</table>
+<h2 id="floor-exits">Damage floors and death exits</h2>
+<p>Some maps end by killing the player: a damage floor that ends the level once the player is nearly dead (Doom's sector 11), and
+MBF21's death exits, which kill everyone. A held death exit kills nobody until it is resumed.</p>
+<p>The server setting <code>sv_fua_nodeathexits</code> (off by default) makes them plain exits: a touch asks for the exit and
+nobody is hurt. It works with or without <code>fua_levelexitevents</code>. Their source stays <code>LEVELEXIT_BY_SECTOR</code>; a
+mod that has every player use the exit can count these floors like lines while the setting is on:</p>
+<pre><code>bool everyoneCanUse = source == LEVELEXIT_BY_LINE ||
+   ( source == LEVELEXIT_BY_SECTOR &amp;&amp; GetCVar( "sv_fua_nodeathexits" ) );
+</code></pre>
+<h2 id="never">Exits that never fire it</h2>
+<ul>
+<li><strong>An admin's or a vote's map change</strong> (<code>map</code>, <code>changemap</code>, <code>nextmap</code>,
+<code>nextsecret</code>) always works at once, and forgets a held exit.</li>
+<li><strong>The game's own limits</strong> (time, frags, points, wins, duels) and a gamemode change by
+<code>SetCurrentGamemode</code> do too.</li>
+<li><strong>An exit from the event itself or from an <code>unloading</code> script</strong> is carried out at once, with no
+second event.</li>
+</ul>
+<h2 id="online">Online</h2>
+<p>The server decides. On a client the functions report no exit and <code>fua_ResumeLevelExit</code> does nothing. Nobody is told
+that a player exited the level until it really ends.</p>
+<h2 id="examples">Examples</h2>
+<p>A scoreboard shown for ten seconds before any exit. Further exits asked for meanwhile are refused:</p>
+<pre><code class="language-bcs">#library &quot;fuaexit&quot;
+#import &quot;zcommon.bcs&quot;
+
+bool ending;
+
+script &quot;Level Exit&quot; ( int type, int kind, int source ) event {
+   if ( type != GAMEEVENT_FUA_LEVELEXIT ) {
+      terminate;
+   }
+   if ( ending ) {
+      SetResultValue( LEVELEXIT_DENY );
+      terminate;
+   }
+   ending = true;
+   SetResultValue( LEVELEXIT_HOLD );
+   ACS_NamedExecuteAlways( &quot;Show Scoreboard&quot;, 0 );
+}
+
+script &quot;Show Scoreboard&quot; ( void ) {
+   PrintBold( s: &quot;Next: &quot;, s: fua_LevelExitMap( ) );
+   Delay( 10 * 35 );
+   fua_ResumeLevelExit( );
+}
+</code></pre>
+<!-- example: compile -->
+<h2 id="best-practices">Best practices</h2>
+<ul>
+<li><strong>Check the type first.</strong> An <code>event</code> script gets every event, and one that answers 0 to types it does not
+know would hold every exit, so the map could never end.</li>
+<li><strong>Ask for repeated use only of lines.</strong> A line can be used by each player in turn. A script or a boss death asks once,
+so go ahead at its first request.</li>
+<li><strong>Always resume.</strong> A held exit nobody resumes leaves the map without an end, short of <code>changemap</code>.</li>
+<li><strong>The map's scripts keep running while an exit is held.</strong> One that expects the level to end after
+<code>Exit_Normal(0)</code> runs on to its next line, and one that calls it in a loop asks again and again. Answer those with
+<code>LEVELEXIT_DENY</code>.</li>
+<li><strong>A floor asks again every tic</strong> while a player stands on it.</li>
+<li><strong>Your own exits fire the event too.</strong> Use <code>fua_ResumeLevelExit()</code>, or remember that your sequence is over and
+answer <code>LEVELEXIT_ALLOW</code>.</li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Random_streams.html"><span>Previous</span>Named random streams in ACS</a><a class="pn next" href="../acs/HudMessage_layers.html"><span>Next</span>HudMessage layers</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Level_exits.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#answers">The script's answer</a></li><li class="l3"><a href="#resuming">Resuming</a></li><li class="l3"><a href="#properties">Facts about the exit</a></li><li class="l2"><a href="#floor-exits">Damage floors and death exits</a></li><li class="l2"><a href="#never">Exits that never fire it</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#best-practices">Best practices</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

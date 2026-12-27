@@ -38,6 +38,9 @@ Netcode: damage stays server-side. Clients take a sector's own damage as a featu
 `SVC2_SETSECTORDAMAGE`) for the damage tint, which read the special's by our table and missed scripted damage before; clients run
 `Init_Damage` too, so the family's baseline is the map they load.
 
+Floors that end the level ask `features/level-exit`, which runs a mod's event first and, with `sv_fua_nodeathexits` on, makes them plain
+exits that hurt nobody.
+
 - `computation/sectordamage_compute.*`: the specials' table, the old buckets, the damage tic, the suit's leak and the tint's value.
 - `sectordamage_wire_nettest.cpp`: `SVC2_SETSECTORDAMAGE`'s bytes.
 
