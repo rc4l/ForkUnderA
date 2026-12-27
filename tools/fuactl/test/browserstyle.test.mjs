@@ -10,7 +10,7 @@ const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, 
 
 const LOG = "Script error, \"x.wad:FUABROWS\" line 2: unknown tab 'bogus', expected one of normal, hot, lit; this FUABROWS is ignored\n"
   + "FUABROWS: font 'BigFont' is 16 tall and the menu holds 12; using SmallFont\n";
-const good = { panel: 0.8, tabPixels: 900, blue: 0, texts: [{ text: "BROWSE" }], prompt: 0.1, card: 0.1, log: LOG };
+const good = { panel: 0.8, tabPixels: 900, blue: 0, texts: [{ text: "MULTIPLAYER" }], prompt: 0.1, card: 0.1, log: LOG };
 
 test("the wad carries both styles, the bar's and the menu", () => {
   const body = buildBrowserStyleWad().toString("latin1");
@@ -37,7 +37,7 @@ test("the lumps' colours and both reports pass", () => {
 test("a build without the lump, or a broken lump that lands, fails", () => {
   const r = judgeBrowserStyleFrom("x", { panel: 0, tabPixels: 0, blue: 0.8, texts: [], prompt: 0, card: 0, log: "" });
   assert.equal(r.failed, 1);
-  for (const f of ["red covers 0.0%", "the lit tab drew 0 green pixels", "blue panel was drawn", 'no "BROWSE" tab', "the link prompt drew 0.0%",
+  for (const f of ["red covers 0.0%", "the lit tab drew 0 green pixels", "blue panel was drawn", 'no "MULTIPLAYER" tab', "the link prompt drew 0.0%",
     "the panel menu drew 0.0%", "the malformed FUABROWS was not reported", "the font too tall for the rows was not reported"]) assert.ok(r.line.includes(f), f);
 });
 

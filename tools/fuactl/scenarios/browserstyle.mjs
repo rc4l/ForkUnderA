@@ -63,7 +63,7 @@ export function judgeBrowserStyleFrom(label, { panel, tabPixels, blue, texts, pr
   if (panel < MIN_PANEL) faults.push(`the lump's red covers ${pct(panel)} of the online menu's frame, not ${pct(MIN_PANEL)}`);
   if (tabPixels < MIN_TAB_PIXELS) faults.push(`the lit tab drew ${tabPixels} green pixels`);
   if (blue > 0.01) faults.push("the malformed lump's blue panel was drawn");
-  if (!texts.some((t) => t.text.trim() === "BROWSE")) faults.push('no "BROWSE" tab');
+  if (!texts.some((t) => t.text.trim() === "MULTIPLAYER")) faults.push('no "MULTIPLAYER" tab');
   if (prompt < MIN_CARD) faults.push(`the link prompt drew ${pct(prompt)} of the frame in the tab bar's colour`);
   if (card < MIN_CARD) faults.push(`the panel menu drew ${pct(card)} of the frame in the tab bar's colour`);
   if (!/unknown tab 'bogus', expected one of normal, hot, lit; this FUABROWS is ignored/.test(log)) faults.push("the malformed FUABROWS was not reported");

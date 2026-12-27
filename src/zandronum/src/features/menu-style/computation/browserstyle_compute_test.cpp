@@ -4,6 +4,7 @@
 #include "gtest/gtest.h"
 #include "features/menu-style/computation/browserstyle_compute.h"
 
+#include <cstddef>
 #include <initializer_list>
 #include <string>
 
