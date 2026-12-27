@@ -2,12 +2,14 @@
 // judged by, and what it makes of a viewer's drawn missiles, trails and sounds.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { PCD } from "../src/acs.mjs";
 import { SPEEDS, FAST, MISSILE_RADIUS, NEAR, LONG, ROWS, PASSES, ROW_GAP, SHOOTER_X, LINE_Y, FAR,
   RUN, LEG, SHOT_GAP, CYCLES, ROOM, CEILING, HEIGHT, ROW_SCRIPT, MARGIN, SLIDE_TICS, MARK, TRAIL,
   SMOKE, DEATH_MARK, DECORATE, SNDINFO, SCRIPTS, CONFIGS, shotDecorate, shotName, soundOf,
   passStates, rowY, rowOf, buildMissileMap, buildMissilePk3, speedOf, placesOf, meeting,
   strafeFaults, shownFaults, mirrorOf, pathOf, drawnFaults, openIn, rowFaults, rowHitFaults,
   deathFaults, splitFaults, soundsIn, verdict,
+  pastFaults, twiceFaults, listsItem, PAST_SLACK, THREAD_PUFFS, END_PUFFS, STEP_SCRIPT, FLIGHTS,
   EARSHOT, SLIDE_PUFFS, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
   SETTLE, AFTER }
   from "../scenarios/unlaggedmissile.mjs";
@@ -51,7 +53,8 @@ test("a pass puts the players on each row and shoots it, near ones and long ones
   }
   const numbers = SCRIPTS.map((s) => s.number);
   assert.equal(new Set(numbers).size, numbers.length);
-  assert.equal(numbers.filter((n) => n >= ROW_SCRIPT).length, ROWS.length * PASSES);
+  assert.equal(numbers.filter((n) => (n >= ROW_SCRIPT) && (n < STEP_SCRIPT)).length,
+    ROWS.length * PASSES);
 });
 
 test("a target steps onto the line once the missile has passed, with flight left to draw", () => {
@@ -64,8 +67,12 @@ test("a target steps onto the line once the missile has passed, with flight left
     assert.ok((tics * speed) - reach > (8 + SECOND) * speed, "ahead of a viewer's records");
     assert.ok(SHOOTER_X + (speed * (CROSS_TICS + 4 + 8 + 2)) < ROOM[0], "flight left after it");
   }
-  const code = SCRIPTS.find((s) => s.number === ROW_SCRIPT + ROWS.indexOf(crosses[0])).code;
-  assert.ok(code.includes(SETTLE + CROSS_TICS), "the script waits for the shot and the tics on");
+  const row = ROWS.indexOf(crosses[0]), code = (n) => SCRIPTS.find((s) => s.number === n).code;
+  assert.ok(!code(ROW_SCRIPT + row).includes(PCD.DELAYDIRECT));
+  assert.deepEqual(code(STEP_SCRIPT + row).slice(0, 2), [PCD.DELAYDIRECT, CROSS_TICS]);
+  assert.match(passStates(0), new RegExp(`ExecuteAlways\\(${STEP_SCRIPT + row}, 0\\)\\n.*Cross40`),
+    "the step is timed from the shot");
+  assert.equal(new Set(SCRIPTS.map((s) => s.number)).size, SCRIPTS.length);
 });
 
 test("a row's missile dies in a timed state, a zero-tic one with a marker, or none", () => {
@@ -196,6 +203,8 @@ test("a viewer's missile starts at its muzzle and comes to the server's path", (
   assert.match(drawnFaults([s], []).faults[0], /never drew 1 of 1/);
   assert.match(drawnFaults([s], [{ ...good, from: [720, 0, 36] }]).faults[0],
     /first drew 1 of 1 away from the muzzle, 4.0 tics/);
+  const gone = { ...good, places: [], dead: [112, 2160, 0, 36], from: [720, 0, 36] };
+  assert.deepEqual(drawnFaults([s], [gone]).faults, [], "at its hit in its first tic");
   const late = drawnFaults([s], [mirror(s, () => 2)]);
   assert.match(late.faults[0], /off the server's path, by 2.0 tics/);
   assert.equal(drawnFaults([s], [mirror(s, (k) => (k < SLIDE_TICS ? 2 : 0))]).faults.length, 0);
@@ -203,6 +212,30 @@ test("a viewer's missile starts at its muzzle and comes to the server's path", (
   assert.deepEqual(drawnFaults([ended], [mirror(ended, () => 2)]).faults, [], "past its end");
   const held = mirror(s, (k) => Math.max(0, k - 7));
   assert.equal(drawnFaults([s], [held]).faults.length, 1, "held at an actor it had passed");
+});
+
+test("a missile drawn past its hit is a fault, one within a radius of it none", () => {
+  const s = shot(40, 100, 5, { end: [103, 120, 0, 36] }), at = (...xs) => [{ ...mirror(s, () => 0),
+    places: xs.map((x, k) => [103 + k, x, 0, 36]) }];
+  assert.deepEqual(pastFaults([s], at(80, 120, 120 + PAST_SLACK)), []);
+  assert.match(pastFaults([s], at(80, 160, 121))[0], /1 of 1 past their hit, by 40 units at most/);
+  assert.deepEqual(pastFaults([s], []), [], "never drawn, which is another fault");
+  assert.deepEqual(pastFaults([{ ...s, end: null }], at(500)), []);
+});
+
+test("a shot's second mirror is a fault, the next shot's of its id none", () => {
+  const s = shot(40, 100), next = shot(40, 300);
+  const one = mirror(s, () => 0), two = mirror(next, () => 0);
+  assert.deepEqual(twiceFaults([s, next], [one, two]), []);
+  assert.deepEqual(twiceFaults([s], [one, { ...one, name: "ZxFly20" }, { ...one, id: 9 }]), []);
+  const back = { ...one, places: [], dead: [112, 480, 0, 36] };
+  assert.match(twiceFaults([s, next], [one, back, two])[0], /drew 1 of 2 with a second mirror/);
+});
+
+test("a gun is there once the client's own list names it", () => {
+  assert.ok(listsItem("Fist #1 (1/1)\r\nZxFlights #7 (1/1)\r\n", FLIGHTS));
+  assert.ok(!listsItem("Fist #1 (1/1)\nZxFlightsToo #7 (1/1)", FLIGHTS));
+  assert.ok(!listsItem(undefined, FLIGHTS));
 });
 
 test("a trail covers the way from the muzzle to the hit", () => {
@@ -244,6 +277,12 @@ test("a sliding missile's puffs may stand 5.4 tics of flight apart, not eight", 
   const puffs = (...at) => [...own, ...at.map((t) => ({ c: SMOKE, x: t * v, y: row.y }))];
   assert.deepEqual(rowFaults(s, row, puffs(3, 3 + SLIDE_PUFFS, 12), heard), []);
   assert.match(rowFaults(s, row, puffs(3, 11), heard)[0], /smoke: it has a gap of 320 units/);
+  const wide = puffs(3, 3 + THREAD_PUFFS, 12);
+  assert.equal(rowFaults(s, row, wide, heard).length, 1, "on the main loop");
+  assert.deepEqual(rowFaults(s, row, wide, heard, 0, THREAD_PUFFS), []);
+  assert.equal(rowFaults(s, row, puffs(3, 11), heard, 0, THREAD_PUFFS).length, 1);
+  assert.deepEqual(rowFaults(s, row, puffs(3, 14 - END_PUFFS), heard), [], "a Death's tic's");
+  assert.match(rowFaults(s, row, puffs(3, 7.5), heard)[0], /it ends 260 units short of the hit/);
 });
 
 test("a zero-tic Death's marker stands once, by the hit, on every viewer", () => {
@@ -262,13 +301,14 @@ test("a zero-tic Death's marker stands once, by the hit, on every viewer", () =>
   assert.deepEqual(deathFaults(s, { ...row, kind: "Near" }, []), []);
 });
 
-test("a link that loses datagrams is judged on the zero-tic Deaths alone", () => {
+test("a link that loses datagrams is judged on what no loss excuses alone", () => {
   assert.deepEqual(splitFaults(["a", "b"], ["b"], undefined), { faults: ["a", "b"], told: [] });
   assert.deepEqual(splitFaults(["a", "b"], ["b"], true), { faults: ["b"], told: ["a"] });
   const lossy = CONFIGS.filter((c) => c.lossy);
-  assert.deepEqual(lossy.map((c) => [c.name, c.lag, c.loss, c.rows]),
-    [["snap3ping100loss", "100", "5", true]]);
-  assert.ok(CONFIGS.every((c) => Boolean(c.loss) === Boolean(c.lossy)));
+  assert.deepEqual(lossy.map((c) => [c.name, c.lag, c.loss, c.rows, c.deathloss]),
+    [["snap3ping100loss", "100", "5", true, undefined],
+      ["snap3ping100deathloss", "100", undefined, true, true]]);
+  assert.ok(CONFIGS.every((c) => Boolean(c.loss || c.deathloss) === Boolean(c.lossy)));
 });
 
 test("a near row is hit within its extra tics and a long one after them", () => {

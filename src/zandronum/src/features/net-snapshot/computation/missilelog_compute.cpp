@@ -44,6 +44,14 @@ void ComputeMissileEnded(SnapMissileLog& log, int id, int hit, const SnapMissile
 	}
 }
 
+void ComputeMissileFrame(SnapMissileLog& log, int tic)
+{
+	if (tic == log.frameTic)
+		return;
+	log.frameBefore = log.frameTic;
+	log.frameTic = tic;
+}
+
 void ComputeMissileDrawn(SnapMissileLog& log, int id, const std::string& name, int tic,
 	const double from[3], const SnapMissileAt& place, bool alive)
 {
@@ -51,7 +59,7 @@ void ComputeMissileDrawn(SnapMissileLog& log, int id, const std::string& name, i
 	for (size_t k = log.drawn.size(); (k-- > 0) && (pDrawn == NULL); )
 	{
 		SnapMissileDrawn& d = log.drawn[k];
-		if ((d.id == id) && (d.name == name) && (tic - d.last <= 1))
+		if ((d.id == id) && (d.name == name) && (d.last >= log.frameBefore))
 			pDrawn = &d;
 	}
 	if (pDrawn == NULL)

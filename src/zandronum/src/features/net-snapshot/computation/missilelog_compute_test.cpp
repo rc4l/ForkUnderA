@@ -63,13 +63,21 @@ TEST(MissileLog, KeepsSoManyShotsAndPlaces)
 	EXPECT_TRUE(log.shots[1].places.empty()) << "one that ended flies no further";
 }
 
+// [Kaori-Chani] A frame that draws one mirror.
+static void ml_Draw(SnapMissileLog& log, int id, const char* name, int tic, const double from[3],
+	const SnapMissileAt& place, bool alive)
+{
+	ComputeMissileFrame(log, tic);
+	ComputeMissileDrawn(log, id, name, tic, from, place, alive);
+}
+
 TEST(MissileLog, AMirrorKeepsAPlaceATic)
 {
 	SnapMissileLog log;
 	const double from[3] = { 1, 2, 3 }, later[3] = { 7, 7, 7 };
-	ComputeMissileDrawn(log, 70, "Shot", 100, from, ml_Place(90.1, 10), true);
-	ComputeMissileDrawn(log, 70, "Shot", 100, later, ml_Place(90.4, 12), true);
-	ComputeMissileDrawn(log, 70, "Shot", 101, later, ml_Place(91.4, 30), true);
+	ml_Draw(log, 70, "Shot", 100, from, ml_Place(90.1, 10), true);
+	ml_Draw(log, 70, "Shot", 100, later, ml_Place(90.4, 12), true);
+	ml_Draw(log, 70, "Shot", 101, later, ml_Place(91.4, 30), true);
 	ASSERT_EQ(1u, log.drawn.size());
 	const SnapMissileDrawn& m = log.drawn[0];
 	EXPECT_EQ(1, m.from[0]) << "where the first frame set out from";
@@ -77,8 +85,8 @@ TEST(MissileLog, AMirrorKeepsAPlaceATic)
 	EXPECT_EQ(12, m.places[0].at[0]) << "the tic's last frame";
 	EXPECT_EQ(100, m.first);
 	EXPECT_EQ(101, m.last);
-	ComputeMissileDrawn(log, 70, "Shot", 102, later, ml_Place(92, 40), false);
-	ComputeMissileDrawn(log, 70, "Shot", 103, later, ml_Place(93, 41), false);
+	ml_Draw(log, 70, "Shot", 102, later, ml_Place(92, 40), false);
+	ml_Draw(log, 70, "Shot", 103, later, ml_Place(93, 41), false);
 	EXPECT_EQ(40, log.drawn[0].firstDead.at[0]) << "the first dead frame's";
 	EXPECT_EQ(30, log.drawn[0].lastAlive.at[0]);
 	EXPECT_EQ(103, log.drawn[0].last);
@@ -88,13 +96,33 @@ TEST(MissileLog, AnotherMissileOfTheIdStartsOver)
 {
 	SnapMissileLog log;
 	const double from[3] = { 0, 0, 0 };
-	ComputeMissileDrawn(log, 70, "Shot", 100, from, ml_Place(90, 10), true);
-	ComputeMissileDrawn(log, 70, "Other", 101, from, ml_Place(91, 10), true);
-	ComputeMissileDrawn(log, 70, "Other", 104, from, ml_Place(94, 10), true);
+	ml_Draw(log, 70, "Shot", 100, from, ml_Place(90, 10), true);
+	ml_Draw(log, 70, "Other", 101, from, ml_Place(91, 10), true);
+	ComputeMissileFrame(log, 103);
+	ml_Draw(log, 70, "Other", 104, from, ml_Place(94, 10), true);
 	EXPECT_EQ(3u, log.drawn.size());
 	for (int k = 0; k < (int)SNAP_MISSILES_KEPT + 5; ++k)
-		ComputeMissileDrawn(log, 1000 + k, "Shot", 100, from, ml_Place(90, 10), true);
+		ml_Draw(log, 1000 + k, "Shot", 100, from, ml_Place(90, 10), true);
 	EXPECT_EQ(SNAP_MISSILES_KEPT, log.drawn.size());
+}
+
+// [Kaori-Chani] A client that skips tics draws one missile on, and one its frames left out is
+// another when it is back.
+TEST(MissileLog, ATicSkippedIsNoTicWithoutIt)
+{
+	SnapMissileLog log;
+	const double from[3] = { 0, 0, 0 };
+	ml_Draw(log, 70, "Shot", 100, from, ml_Place(90, 10), true);
+	ml_Draw(log, 70, "Shot", 103, from, ml_Place(93, 40), true);
+	ASSERT_EQ(1u, log.drawn.size());
+	EXPECT_EQ(2u, log.drawn[0].places.size());
+	ml_Draw(log, 71, "Shot", 105, from, ml_Place(95, 10), true);
+	ml_Draw(log, 70, "Shot", 105, from, ml_Place(95, 60), true);
+	EXPECT_EQ(2u, log.drawn.size()) << "drawn by a later mirror's turn in the same frame";
+	ml_Draw(log, 71, "Shot", 106, from, ml_Place(96, 20), true);
+	ml_Draw(log, 71, "Shot", 107, from, ml_Place(97, 30), true);
+	ml_Draw(log, 70, "Shot", 107, from, ml_Place(97, 80), true);
+	EXPECT_EQ(3u, log.drawn.size()) << "106 was drawn without it";
 }
 
 TEST(MissileLog, PastItsPlacesOnlyTheLastIsKept)
@@ -104,8 +132,8 @@ TEST(MissileLog, PastItsPlacesOnlyTheLastIsKept)
 	const int tics = (int)SNAP_MISSILE_PLACES + 3;
 	for (int k = 0; k < tics; ++k)
 	{
-		ComputeMissileDrawn(log, 70, "Shot", 100 + k, from, ml_Place(k, 10 * k), true);
-		ComputeMissileDrawn(log, 70, "Shot", 100 + k, from, ml_Place(k, (10 * k) + 1), true);
+		ml_Draw(log, 70, "Shot", 100 + k, from, ml_Place(k, 10 * k), true);
+		ml_Draw(log, 70, "Shot", 100 + k, from, ml_Place(k, (10 * k) + 1), true);
 	}
 	const SnapMissileDrawn& m = log.drawn[0];
 	ASSERT_EQ(SNAP_MISSILE_PLACES, m.places.size());

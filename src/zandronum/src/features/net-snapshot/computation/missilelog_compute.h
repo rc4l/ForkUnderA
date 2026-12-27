@@ -87,6 +87,9 @@ struct SnapMissileLog
 	std::vector<std::pair<int, std::map<int, std::vector<double> > > > tics;
 	std::vector<SnapMissileDrawn> drawn;
 	std::vector<SnapMissileCommand> commands;
+	// [Kaori-Chani] The client tic last drawn, and the one drawn before it.
+	int frameTic = -1;
+	int frameBefore = -1;
 };
 
 // [Kaori-Chani] Adds a shot, and whether there was room.
@@ -98,8 +101,11 @@ void ComputeMissileFlew(SnapMissileShot& shot, const SnapMissileAt& place);
 // [Kaori-Chani] The end of the newest shot of net id `id` still flying, at a player or none.
 void ComputeMissileEnded(SnapMissileLog& log, int id, int hit, const SnapMissileAt& end);
 
-// [Kaori-Chani] A mirror as a frame of client tic `tic` drew it, at `from`: a tic's later frame
-// in place of its earlier, and a mirror not drawn the tic before as another missile of its id.
+// [Kaori-Chani] A frame of client tic `tic` begins, before the mirrors it draws.
+void ComputeMissileFrame(SnapMissileLog& log, int tic);
+
+// [Kaori-Chani] A mirror as a frame of client tic `tic` drew it, at `from`: a tic's later frame in
+// place of its earlier, and another missile of its id once a tic was drawn without it.
 void ComputeMissileDrawn(SnapMissileLog& log, int id, const std::string& name, int tic,
 	const double from[3], const SnapMissileAt& place, bool alive);
 

@@ -38,6 +38,9 @@ void NoteMissileTic();
 // [Kaori-Chani] A client's command as it is made, once DrawnTics has taken its last frame.
 void NoteMissileCommand();
 
+// [Kaori-Chani] A client's frame begins, before any NoteMissileDrawn of it.
+void NoteMissileFrame();
+
 // [Kaori-Chani] A client's mirror of a missile as a frame draws it, `frac` of the way through its
 // tic, on `tic` of the server's game.
 void NoteMissileDrawn(unsigned int id, const AActor* pMirror, double tic, double frac);

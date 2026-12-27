@@ -139,6 +139,12 @@ void NoteMissileCommand()
 	g_log.commands.push_back(c);
 }
 
+void NoteMissileFrame()
+{
+	if (g_bOn)
+		ComputeMissileFrame(g_log, gametic);
+}
+
 void NoteMissileDrawn(unsigned int id, const AActor* pMirror, double tic, double frac)
 {
 	if ((pMirror->GetDefault()->flags & MF_MISSILE) == 0)

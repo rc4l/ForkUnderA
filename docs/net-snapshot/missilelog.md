@@ -36,14 +36,16 @@ kept.
 - `NoteMissileCut`: a command held to its shooter's ping ([missilerun.md](missilerun.md)), for `cut`.
 - `NoteMissileTic`: a server's tic beginning.
 - `NoteMissileCommand`: a client's command, once `DrawnTics` has taken its last frame.
+- `NoteMissileFrame`: a client's frame beginning, before its mirrors.
 - `NoteMissileDrawn`: a client's mirror, a frame at a time, on the newest record's game tic and
   its age past it, or less what the pose is short of it, which `shots` counts by too.
 
 The arithmetic (`computation/missilelog_compute.h`), over a `SnapMissileLog`:
 - `ComputeMissileFired`, `ComputeMissileFlew`, `ComputeMissileEnded`: a shot added, its place a tic
   on, and its end, which is the newest flying one's of its id, as ids are used again.
-- `ComputeMissileDrawn`: a mirror's frame, the last of a tic kept, and one not drawn the tic before
-  taken for another missile of its id.
+- `ComputeMissileDrawn`: a mirror's frame, the last of a tic kept, and one that a tic was drawn
+  without (`ComputeMissileFrame`) taken for another missile of its id. A client that skips a tic
+  draws the same one on.
 - `ComputeMissileShotsJson`, `ComputeMissileTicsJson`, `ComputeMissileDrawnJson`,
   `ComputeMissileCommandsJson`: the four parts.
 

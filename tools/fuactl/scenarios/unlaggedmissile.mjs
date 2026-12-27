@@ -12,10 +12,13 @@
 // its states spawn and its trail, from the muzzle to the hit, with no gap, the sound only of those
 // within earshot of the muzzle. Fast projectiles and a
 // rocket fly a long row as well, whose trail goes on from those tics into the present. No viewer
-// first sees a missile away from its muzzle, nor off the server's path once its slide is done.
+// first sees a missile away from its muzzle, nor off the server's path once its slide is done, nor
+// past where it hit.
 // [Kaori-Chani] A missile the server destroys as it hits is judged the same: one with no Death, and
 // one whose Death is a zero-tic state that spawns a marker the server leaves to each client. On a
-// link that loses a datagram in twenty the rows are flown again, for that marker alone.
+// link that loses a datagram in twenty the rows are flown again, for that marker and for none drawn
+// past its hit.
+// [Kaori-Chani] And once with each hit's own datagram lost, which one that flew on would show.
 // [Kaori-Chani] And one that has passed the target as they step onto its line flies on, for every
 // viewer, along the server's path.
 //
@@ -28,6 +31,7 @@ import { parseConsoleJson } from "../src/telemetry.mjs";
 import * as cap from "../src/capture.mjs";
 import { actorRows, who } from "../src/netacs.mjs";
 import { addClient, atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { lossReportOf, serverReport } from "./netdeathloss.mjs";
 import { silentWav } from "./netmusic.mjs";
 import { machineFaults, threadedOf } from "./unlaggedhit.mjs";
 
@@ -65,6 +69,8 @@ export const FIRST_TID = 41, SHOOTER = FIRST_TID, TARGET = FIRST_TID + 1;
 // [Kaori-Chani] And the tics it has to fall up there before its run, which stops it falling.
 export const HANG_TICS = 70;
 export const STRAFE_SCRIPT = 2, HANG_SCRIPT = 3, ROW_SCRIPT = 100;
+// [Kaori-Chani] The scripts that step a row's target onto its line, by row from the first.
+export const STEP_SCRIPT = 200;
 const STRINGS = ["DONTTHRUST", "REVERSEGRAVITY"];
 
 // [Kaori-Chani] Units inside or outside a meeting's edge that a shot isn't judged in, past the
@@ -81,6 +87,15 @@ export const TRAIL_SLACK = 6;
 // [Kaori-Chani] The tics of flight between two puffs at most while a missile slides: four of the
 // tics its advances count as, up to half a tic long each, a puff a step behind (5.39 worked out).
 export const SLIDE_PUFFS = 5.4;
+// [Kaori-Chani] And on the game thread, where a tic may be run after the clock's own tic has ended
+// and the next before, so that one advance is of two tics or none (6.43 worked out).
+export const THREAD_PUFFS = 6.45;
+// [Kaori-Chani] And from the last puff to the hit: a step behind, its own and three more, then less
+// than one on the tic the Death comes, which leaves no smoke.
+export const END_PUFFS = 6;
+// [Kaori-Chani] Units past the server's place at its hit a mirror may be drawn: its last whole step
+// ends within a radius of the contact a mirror stops at, and the wire rounds both.
+export const PAST_SLACK = MISSILE_RADIUS + 1;
 // [Kaori-Chani] How far off a sound at the default distances ends, S_CLIPPING_DIST, past which
 // level 3 doesn't send it.
 export const EARSHOT = 1200;
@@ -119,9 +134,11 @@ const weapon = (name, fire, alt = "") => `Actor ${name} : Weapon\n{\n  +WEAPON.N
   + `${alt && `  AltFire:\n${alt}    Goto Ready\n`}  }\n}\n`;
 const shoots = (tics, name) => `    TNT1 A ${tics} A_FireCustomMissile("${name}", 0, 0)\n`;
 export const FLIGHTS = "ZxFlights", ROWGUN = "ZxRowGun";
-// [Kaori-Chani] A pass's states: each row's script puts both players on it, then its shot.
+// [Kaori-Chani] A pass's states: each row's script puts both players on it, then its shot, with
+// which a crossing target's step is timed, as lost commands put the shot off.
 export const passStates = (pass) => ROWS.map((r, k) => `    TNT1 A ${SETTLE} ACS_ExecuteAlways(`
-  + `${ROW_SCRIPT + (pass * ROWS.length) + k}, 0)\n`
+  + `${ROW_SCRIPT + (pass * ROWS.length) + k}, 0)\n` + ((r.kind !== CROSS) ? ""
+    : `    TNT1 A 0 ACS_ExecuteAlways(${STEP_SCRIPT + (pass * ROWS.length) + k}, 0)\n`)
   + shoots(afterOf(r.kind), shotName(r.kind, r.speed)))
   .join("");
 
@@ -162,11 +179,13 @@ export const SCRIPTS = [
     [TARGET, STRINGS.indexOf("REVERSEGRAVITY"), 1]), PCD.DROP, PCD.TERMINATE] },
   ...Array.from({ length: ROWS.length * PASSES }, (_, k) => {
     const { kind, speed, tics, y } = rowOf(k), x = SHOOTER_X + (speed * tics);
-    const stand = (kind !== CROSS) ? put(TARGET, x, y) : [...put(TARGET, x, y + ASIDE),
-      PCD.DELAYDIRECT, SETTLE + CROSS_TICS, ...put(TARGET, x, y)];
-    return { number: ROW_SCRIPT + k, type: SCRIPT.CLOSED,
-      code: [...put(SHOOTER, SHOOTER_X, y), ...stand, PCD.TERMINATE] };
-  })];
+    return { number: ROW_SCRIPT + k, type: SCRIPT.CLOSED, code: [...put(SHOOTER, SHOOTER_X, y),
+      ...put(TARGET, x, (kind === CROSS) ? y + ASIDE : y), PCD.TERMINATE] };
+  }),
+  ...Array.from({ length: ROWS.length * PASSES }, (_, k) => rowOf(k))
+    .filter((r) => r.kind === CROSS).map(({ speed, tics, row, y }) => ({
+      number: STEP_SCRIPT + row, type: SCRIPT.CLOSED, code: [PCD.DELAYDIRECT, CROSS_TICS,
+        ...put(TARGET, SHOOTER_X + (speed * tics), y), PCD.TERMINATE] }))];
 
 // [Kaori-Chani] One room: the two players' starts on the strafing line, the viewers' behind the
 // rows' west end, within earshot of every shot and out of every line of fire.
@@ -273,10 +292,13 @@ export function shownFaults(shots, commands, placeAt, target) {
   return { faults, figures };
 }
 
+// [Kaori-Chani] The tics before a shot's own its mirror may be drawn on, as a jittered client's
+// clock runs ahead of its records.
+export const EARLY = 3;
 // [Kaori-Chani] The mirror a client drew of a server's missile: the first of its id and name drawn
 // on a tic from the shot's on.
 export const mirrorOf = (shot, drawn) => (drawn ?? []).filter((d) => (d.id === shot.id)
-  && (d.name === shot.name) && ((d.places[0] ?? d.dead)?.[0] >= shot.tic - 1))
+  && (d.name === shot.name) && ((d.places[0] ?? d.dead)?.[0] >= shot.tic - EARLY))
   .sort((a, b) => (a.places[0] ?? a.dead)[0] - (b.places[0] ?? b.dead)[0])[0] ?? null;
 
 // [Kaori-Chani] Where the server's missile was along its flight as a tic began, a fraction between
@@ -296,8 +318,10 @@ export function drawnFaults(shots, drawn) {
     if (!d) { missing++; continue; }
     const v = s.vel[0], from = (d.from[0] - s.start[0]) / v, path = pathOf(s);
     if (d.alive) alive++;
-    if (Math.abs(from) * v > v + PATH_SLACK) partway++;
-    worst = Math.max(worst, Math.abs(from));
+    // [Kaori-Chani] One that had hit by its first frame covers its whole way in that tic.
+    const far = d.places.length ? Math.abs(from) : 0;
+    if (far * v > v + PATH_SLACK) partway++;
+    worst = Math.max(worst, far);
     const astray = !path ? [] : d.places.slice(SLIDE_TICS)
       .filter((p) => path(p[0]) <= (s.end ? s.end[1] : Infinity) - (2 * v))
       .map((p) => Math.abs(p[1] - path(p[0])));
@@ -318,22 +342,45 @@ export function drawnFaults(shots, drawn) {
     + `${worst.toFixed(2)} tics of the muzzle, then within ${most.toFixed(2)} of the path` };
 }
 
+// [Kaori-Chani] A viewer's missiles that got a second mirror: another of a shot's id and name,
+// before the next shot of both.
+export function twiceFaults(shots, drawn) {
+  const begun = (d) => (d.places[0] ?? d.dead)[0];
+  const twice = shots.filter((s) => {
+    const next = Math.min(Infinity, ...shots.filter((o) => (o.id === s.id) && (o.name === s.name)
+      && (o.tic > s.tic)).map((o) => o.tic));
+    return (drawn ?? []).filter((d) => (d.id === s.id) && (d.name === s.name)
+      && (begun(d) >= s.tic - EARLY) && (begun(d) < next - EARLY)).length > 1;
+  });
+  return twice.length ? [`it drew ${twice.length} of ${shots.length} with a second mirror`] : [];
+}
+
+// [Kaori-Chani] One viewer's missiles drawn past their hit on a target that stands still, whom a
+// client has where the server does, so nothing excuses it.
+export function pastFaults(shots, drawn) {
+  const past = shots.filter((s) => s.end).map((s) => Math.max(...(mirrorOf(s, drawn)?.places ?? [])
+    .map((p) => p[1] - s.end[1]))).filter((far) => far > PAST_SLACK);
+  return past.length ? [`it drew ${past.length} of ${shots.length} past their hit, by `
+    + `${Math.max(...past).toFixed(0)} units at most`] : [];
+}
+
 // [Kaori-Chani] What a line of `xs` leaves open between a muzzle and a hit, its places `step`
-// apart: its start, its end or one past `gap` between; null when it covers the way.
-export function openIn(xs, { from, to, step, slack = TRAIL_SLACK, gap: least = step }) {
+// apart: its start, its end past `last` or one past `gap` between; null when it covers the way.
+export function openIn(xs, { from, to, step, slack = TRAIL_SLACK, gap: least = step,
+  last = step + slack }) {
   const s = [...xs].sort((a, b) => a - b), most = step + slack;
   if (!s.length) return "there is none";
   if (s[0] > from + most) return `it starts ${(s[0] - from).toFixed(0)} units from the muzzle`;
-  if (s.at(-1) < to - most) return `it ends ${(to - s.at(-1)).toFixed(0)} units short of the hit`;
+  if (s.at(-1) < to - last) return `it ends ${(to - s.at(-1)).toFixed(0)} units short of the hit`;
   const gap = Math.max(0, ...s.slice(1).map((x, i) => x - s[i]));
   return (gap > least + slack) ? `it has a gap of ${gap.toFixed(0)} units` : null;
 }
 
 // [Kaori-Chani] One viewer's row: the marks its spawn state makes, one a tic from its first, its
 // trail, eight a tic or a puff every fourth, its spawn sound, and a zero-tic Death's marker, once
-// and within a tic's flight of the hit; `rows` the viewer's actors, `away` how far it stood from
-// the muzzle.
-export function rowFaults(shot, { kind, speed, y }, rows, heard, away = 0) {
+// and within a tic's flight of the hit. `rows` are the viewer's actors, `away` how far it stood
+// from the muzzle, `puffs` the tics' flight between two puffs at most.
+export function rowFaults(shot, { kind, speed, y }, rows, heard, away = 0, puffs = SLIDE_PUFFS) {
   const on = (cls) => rows.filter((r) => (r.c === cls) && (Math.abs(r.y - y) < ROW_GAP / 2))
     .map((r) => r.x);
   const way = { from: shot.start[0], to: shot.end[1] }, long = way.to - way.from;
@@ -341,12 +388,13 @@ export function rowFaults(shot, { kind, speed, y }, rows, heard, away = 0) {
   const lines = [["marks", MARK, speed, TRAIL_SLACK, 2 * speed]];
   if (speed >= FAST) lines.push(["trail", TRAIL, speed / 8, TRAIL_SLACK]);
   else {
-    lines.push(["smoke", SMOKE, speed * 4, speed + TRAIL_SLACK, (SLIDE_PUFFS - 1) * speed]);
+    lines.push(["smoke", SMOKE, speed * 4, speed + TRAIL_SLACK, (puffs - 1) * speed,
+      END_PUFFS * speed]);
   }
   const name = `the ${kind.toLowerCase()} row of speed ${speed}`;
   const faults = lines.filter(([, , step]) => long > step).flatMap(([what, cls, step, slack,
-    gap]) => {
-    const open = openIn(on(cls), { ...way, step, slack, gap });
+    gap, last]) => {
+    const open = openIn(on(cls), { ...way, step, slack, gap, last });
     return open ? [`${name}'s ${what}: ${open}`] : [];
   });
   if ((away < EARSHOT) && !heard.has(soundOf(kind, speed))) {
@@ -367,9 +415,10 @@ export function deathFaults(shot, { kind, speed, y }, rows) {
 }
 
 // [Kaori-Chani] What a pass is judged by, and what it only tells of: all of it judged, but on a
-// link that loses datagrams the zero-tic Deaths' hits and markers alone.
-export function splitFaults(all, deaths, lossy) {
-  return lossy ? { faults: deaths, told: all.filter((f) => !deaths.includes(f)) }
+// link that loses datagrams `always` alone, the zero-tic Deaths' hits and markers and what is
+// drawn past a hit.
+export function splitFaults(all, always, lossy) {
+  return lossy ? { faults: always, told: all.filter((f) => !always.includes(f)) }
     : { faults: all, told: [] };
 }
 
@@ -402,9 +451,21 @@ const reset = async (set) => {
     await cap.exec(m.c, "fua_missile_report reset", { quietMs: 100 });
   }
 };
+// [Kaori-Chani] Whether a printinv lists an item.
+export const listsItem = (text, name) => String(text).split(/\r?\n/)
+  .some((l) => l.trim().startsWith(`${name} #`));
+// [Kaori-Chani] Switches to a gun once its client has it, as a use of one still on its way does
+// nothing: false if it never came.
 const armWith = async (sc, c, name) => {
-  await cap.exec(c, `use ${name}`, { quietMs: 60 });
-  await cap.waitTics(sc, 60);
+  for (let tries = 0; tries < 30; tries++) {
+    if (listsItem(await cap.exec(c, "printinv", { quietMs: 100 }), name)) {
+      await cap.exec(c, `use ${name}`, { quietMs: 60 });
+      await cap.waitTics(sc, 60);
+      return true;
+    }
+    await cap.waitTics(sc, 10);
+  }
+  return false;
 };
 
 // [Kaori-Chani] A pass over the rows, its button tapped, each viewer's sounds listed throughout.
@@ -427,8 +488,13 @@ async function shootRows(sc, shooter, button, viewers) {
 // [Kaori-Chani] Both passes, the second with a client that joined after the first, and each
 // viewer's faults over the rows it was there for.
 async function judgeRows(set, shooter, target, config) {
-  const sc = set.server.c, faults = [], deaths = [], figures = [];
+  const sc = set.server.c, faults = [], always = [], figures = [];
   await reset(set);
+  if (config.deathloss) {
+    await cap.exec(sc, "fua_snap_debug_deathloss 1", { quietMs: 100 });
+    await serverReport(set);
+    await cap.exec(sc, "fua_snap_stats 600", { quietMs: 100 });
+  }
   const seen = new Map(set.clients.map((m) => [m, 0]));
   const heard = [await shootRows(sc, shooter, "attack", set.clients)];
   if (config.lateJoin) {
@@ -445,7 +511,7 @@ async function judgeRows(set, shooter, target, config) {
   const rows = Array.from({ length: ROWS.length * PASSES }, (_, k) => rowOf(k));
   const hits = rows.map((r) => rowHitFaults(shotOf(r.row), r, target.player));
   faults.push(...hits.flat().map((f) => `the server: ${f}`));
-  deaths.push(...hits.filter((_, k) => ZERO_DEATHS.includes(rows[k].kind)).flat()
+  always.push(...hits.filter((_, k) => ZERO_DEATHS.includes(rows[k].kind)).flat()
     .map((f) => `the server: ${f}`));
   figures.push(`${hits.filter((h) => !h.length).length} of ${rows.length} rows hit as they should`);
   for (const [m, from] of seen) {
@@ -454,16 +520,26 @@ async function judgeRows(set, shooter, target, config) {
     const open = mine.filter((r) => r.kind !== CROSS)
       .flatMap((r) => rowFaults(shotOf(r.row), r, actors,
       heard[Math.floor(r.row / ROWS.length)][set.clients.indexOf(m)],
-      (m === target) ? r.speed * r.tics : 0));
-    const drawn = level3 ? drawnFaults(mine.map((r) => shotOf(r.row)),
-      (await read(m.c, "drawn")).drawn) : { faults: [], figures: "" };
-    faults.push(...[...open, ...drawn.faults].map((f) => `${who(m)}: ${f}`));
-    deaths.push(...mine.flatMap((r) => deathFaults(shotOf(r.row), r, actors))
+      (m === target) ? r.speed * r.tics : 0, config.threaded ? THREAD_PUFFS : SLIDE_PUFFS));
+    const shots = mine.map((r) => shotOf(r.row));
+    const seenBy = level3 ? (await read(m.c, "drawn")).drawn : [];
+    const drawn = level3 ? drawnFaults(shots, seenBy) : { faults: [], figures: "" };
+    const seldom = [...pastFaults(shots, seenBy), ...twiceFaults(shots, seenBy)];
+    faults.push(...[...open, ...drawn.faults, ...seldom].map((f) => `${who(m)}: ${f}`));
+    always.push(...[...mine.flatMap((r) => deathFaults(shotOf(r.row), r, actors)), ...seldom]
       .map((f) => `${who(m)}: ${f}`));
     figures.push(`${who(m)} ${drawn.figures || `had ${open.length} rows' parts missing`}`);
   }
   if (report.cut !== 0) faults.push(`${report.cut} commands were cut short on the rows`);
-  const split = splitFaults(faults, deaths, config.lossy);
+  if (config.deathloss) {
+    const { dropped } = lossReportOf(await serverReport(set));
+    await cap.exec(sc, "fua_snap_stats 0", { quietMs: 100 });
+    // [Kaori-Chani] A long row's hit is an event of its own, one each at the least.
+    const least = rows.filter((r) => r.kind === "Long").length;
+    figures.push(`${dropped} datagrams dropped`);
+    if (!(dropped >= least)) always.push(`the cvar dropped ${dropped} datagrams, not ${least}`);
+  }
+  const split = splitFaults(faults, always, config.lossy);
   return { faults: split.faults, figures: [...figures, ...split.told.map((f) => `told ${f}`)] };
 }
 
@@ -490,8 +566,9 @@ async function judgeStrafe(set, shooter, target, config) {
     faults.push(...told.faults);
     figures.push(told.figures);
     for (const m of set.clients) {
-      const drawn = drawnFaults(shots, (await read(m.c, "drawn")).drawn);
-      faults.push(...drawn.faults.map((f) => `${who(m)}: ${f}`));
+      const seenBy = (await read(m.c, "drawn")).drawn, drawn = drawnFaults(shots, seenBy);
+      faults.push(...[...drawn.faults, ...twiceFaults(shots, seenBy)]
+        .map((f) => `${who(m)}: ${f}`));
       figures.push(`${who(m)} ${drawn.figures}`);
     }
   }
@@ -514,14 +591,18 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   const threadedWas = await threadedOf(shooter.c);
   if (config.threaded) await cap.exec(shooter.c, "fua_client_gamethread 1", { quietMs: 100 });
   for (const name of [ROWGUN, FLIGHTS]) await cap.exec(shooter.c, `give ${name}`, { quietMs: 60 });
-  const parts = [];
+  const parts = [], arm = async (name) => {
+    if (!await armWith(sc, shooter.c, name)) {
+      parts.push({ faults: [`the shooter never got its ${name}`], figures: [] });
+    }
+  };
   if (config.rows) {
-    await armWith(sc, shooter.c, ROWGUN);
+    await arm(ROWGUN);
     parts.push(await judgeRows(set, shooter, target, config));
   }
   if (config.hung) await cap.exec(sc, `puke ${HANG_SCRIPT}`, { quietMs: 100 });
   if (!config.lossy) {
-    await armWith(sc, shooter.c, FLIGHTS);
+    await arm(FLIGHTS);
     parts.push(await judgeStrafe(set, shooter, target, config));
   }
   const threadedNow = await threadedOf(shooter.c);
@@ -543,6 +624,8 @@ export const CONFIGS = [
   { name: "snap3ping100threaded", ...seats, ...PING, rows: true, threaded: true,
     serverCvars: level3 },
   { name: "snap3ping100loss", ...seats, ...PING, loss: LOSS_PERCENT, rows: true, lossy: true,
+    serverCvars: level3 },
+  { name: "snap3ping100deathloss", ...seats, ...PING, rows: true, lossy: true, deathloss: true,
     serverCvars: level3 },
   { name: "snap3jitter", ...seats, ...PING, ...JITTER, serverCvars: level3 },
   { name: "snap3hung", ...seats, ...PING, hung: true, serverCvars: level3 },
