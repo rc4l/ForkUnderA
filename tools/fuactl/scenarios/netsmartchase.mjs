@@ -2,14 +2,14 @@
 //
 // usage:  node scenarios/netsmartchase.mjs
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { movingDiff } from "../src/netdiff.mjs";
+import { watchMoving } from "../src/netdiff.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 import { buildLanesWad, ROOM, RUN_SCRIPT } from "./smartchase.mjs";
 
 const SEE_EVERY_OFFSET = { pos: 0, angle: 360, health: 0, height: 0.5 };
 // [Doruk-Aksoy] Units a walker may be off where both sides were read at one tic, less than one step, the fewest such readings that judge a client, and how long they are watched.
-export const MAX_APART = 8, FEWEST_ROUNDS = 10, WATCH_MS = 40000;
+export const MAX_APART = 8, FEWEST_ROUNDS = 10, WATCH_SECONDS = 40;
 // [Doruk-Aksoy] Walkers that must have reached the room for the walk to count as smart: 58 to 62 do, and 33 or 34 by the plain chase.
 export const MOST_PLAIN = 48;
 
@@ -45,18 +45,14 @@ async function wake(sc, player) {
 }
 
 export async function judgeNetplay(set, label, { config }) {
-  const sc = set.server.c, rounds = new Map(set.clients.map((c) => [c, []])), lines = [];
+  const sc = set.server.c, lines = [];
   let failed = 0;
   for (const c of set.clients) await cap.exec(c.c, "god", { quietMs: 120 });
   if (!await wake(sc, set.clients.find((c) => c.role === "player").c)) return { lines: [`FAIL ${label}: the player's noise never woke the walkers`], failed: 1 };
   for (const c of set.clients) await c.c.rpc("net.bandwidth", { op: "reset" });
-  for (const until = Date.now() + WATCH_MS; Date.now() < until;)
-    for (const c of set.clients) {
-      const diffs = await movingDiff(sc, c.c, { tolerance: SEE_EVERY_OFFSET });
-      if (diffs) rounds.get(c).push(diffs);
-    }
-  for (const c of set.clients) {
-    const v = walkVerdict(`${label} ${c.role} player ${c.player}`, rounds.get(c));
+  const rounds = await watchMoving(sc, set.clients.map((c) => c.c), { tolerance: SEE_EVERY_OFFSET, seconds: WATCH_SECONDS });
+  for (const [k, c] of set.clients.entries()) {
+    const v = walkVerdict(`${label} ${c.role} player ${c.player}`, rounds[k]);
     const got = await c.c.rpc("net.bandwidth", { top: 1 });
     lines.push(v.line, `     ${label} ${c.role} received ${(got.bytes_per_s / 1024).toFixed(1)} kB/s`);
     failed += v.failed;
