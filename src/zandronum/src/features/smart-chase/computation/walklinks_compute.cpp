@@ -64,8 +64,6 @@ void MergeSpans(std::vector<Span> &spans)
 // [Doruk-Aksoy] The edges after cells from..to of one axis, along rows lo..hi of the other.
 void ReadEdges(const Grid &grid, const std::vector<Wall> &walls, const std::vector<StepPair> &pairs, int radius, bool swapped, int from, int to, int lo, int hi, int layer, std::vector<uint8_t> &out)
 {
-	if (from > to)
-		return;
 	const int64_t across = swapped ? grid.y0 : grid.x0, along = swapped ? grid.x0 : grid.y0;
 	std::vector<std::vector<Span> > lines((size_t)(to - from + 1));
 	// [Doruk-Aksoy] Every edge line a wall this far widened may touch.

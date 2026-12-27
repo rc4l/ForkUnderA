@@ -380,6 +380,14 @@ TEST(SmartChaseWalkLinks, AWalkerAtAWallStandsForTheCellBeside)
 	EXPECT_EQ(-1, stand(-200, 400, 20));
 }
 
+// [Doruk-Aksoy] The spare cells round the level are too tight for this one, and there are no neighbours past them.
+TEST(SmartChaseWalkLinks, AWalkerAtTheGridsEdgeStandsForNoCell)
+{
+	const Level level(640, 640, {}, 40);
+	EXPECT_EQ(-1, ComputeStandingCell(level.grid, level.links, level.grid.x0 + kUnit, level.grid.y0 + kUnit, kCell));
+	EXPECT_EQ(-1, ComputeStandingCell(level.grid, level.links, level.grid.x0 - kUnit, level.grid.y0 + kUnit, kCell));
+}
+
 TEST(SmartChaseWalkLinks, AWalkerNeverStandsForACellAcrossAWall)
 {
 	// [Doruk-Aksoy] A radius of 20 stands in a passage 44 wide where 31 does not fit, beside open ground past the wall.
