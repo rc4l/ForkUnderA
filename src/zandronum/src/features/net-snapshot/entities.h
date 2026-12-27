@@ -698,7 +698,7 @@ unsigned int BeforeJoin(bool reset);
 
 // fua_csnap_missile_extrap's default: how far past its newest sample a
 // ballistic ghost is carried before it freezes.
-#define CLENT_MISSILE_EXTRAP_MAX_MS	1000
+#define CLENT_MISSILE_EXTRAP_MAX_MS	1429
 
 namespace zx { namespace netsnapshot {
 

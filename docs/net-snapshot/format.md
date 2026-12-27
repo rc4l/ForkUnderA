@@ -581,9 +581,10 @@ Cosmetic events:
   the two bits above it mark its frame's first and last datagram (within v52).
 - **No engine headers.** Engine values the format restates (effect bits, `TRANSLATION_SHIFT`,
   translation table count) are asserted against the engine where they are captured.
-- **A lost refresh doesn't stop a missile.** The server sends a straight flight's place again the
-  tic after `SNAP_BALLISTIC_MAX_TICS`, so a client carries one over two of those waits and five tics
-  more (`SNAP_BALLISTIC_CARRY_TICS`); that its default cap is as long is asserted in `entities.cpp`.
+- **Two lost refreshes don't stop a missile.** The server sends a straight flight's place again the
+  tic after `SNAP_BALLISTIC_MAX_TICS`, so a client carries one over three of those waits and five
+  tics more (`SNAP_BALLISTIC_CARRY_TICS`); that its default cap is as long is asserted in
+  `entities.cpp`.
 
 ## Engine hooks
 

@@ -3319,7 +3319,7 @@ radius, the terminal promotion cap and gate, the death-event copies, the animref
 measurement), the two nolegacy player gates, the client's mover apply and non-block, the sampler's
 velocity exit (100 ms), the animation resync (1000 ms), the hide-legacy and player-mirror switches,
 and `snap_extrap` 0 with the ms extrapolation path it selected. `SNAP_BALLISTIC_CARRY_TICS`,
-two of the server's waits and a little more, is bound to `CLENT_MISSILE_EXTRAP_MAX_MS` at compile
+three of the server's waits and a little more, is bound to `CLENT_MISSILE_EXTRAP_MAX_MS` at compile
 time, and an archived `fua_csnap_missile_extrap` below it is raised on read. The three tunes tested
 off their defaults now default to the tested value.
 
