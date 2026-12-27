@@ -82,6 +82,9 @@ enum class SkinIcon { Locked, Players, PingGood, PingFair, PingPoor, PingUnknown
 
 enum class SkinSound { Move, Choose, Back, Clear, Refuse, Count };
 
+// [Doruk-Aksoy] Where the server list and the selected server's details stand; classic also leaves out the panels and takes the main menu's cursor.
+enum class BrowserLayout { Split, Stacked, Classic };
+
 const int kSkinParts = static_cast<int>(SkinPart::Count);
 const int kSkinTints = static_cast<int>(SkinTint::Count);
 const int kSkinInks = static_cast<int>(SkinInk::Count);
@@ -102,6 +105,10 @@ struct BrowserStyle
 	std::string font;
 	std::string titleFont;
 	int cornerPercent;
+
+	BrowserLayout layout;
+	std::string listFont;  // the server list's rows, empty for the layout's own
+	int rowHeight;         // 0 to follow the rows' font
 
 	SkinPartLook parts[kSkinParts];
 	StyleTint tints[kSkinTints];
@@ -144,6 +151,15 @@ std::vector<std::string *> ComputeSkinPictureNames(BrowserStyle &style);
 
 // [Doruk-Aksoy] The names a lump writes sounds by, for a report about one.
 const char *ComputeSkinSoundKey(SkinSound sound);
+
+// [Doruk-Aksoy] The font of the server list's rows, the layout's own when the style names none; empty means the menu's text font.
+std::string ComputeListFontName(const BrowserStyle &style);
+
+// [Doruk-Aksoy] Whether the layout leaves a panel out, which it does until a lump gives the panel a colour or a picture.
+bool ComputeSkinPartHidden(const BrowserStyle &style, SkinPart part);
+
+// [Doruk-Aksoy] Whether the layout's cursor is the main menu's, which it is until a lump gives the glow a colour or a picture.
+bool ComputeSkinTakesMenuCursor(const BrowserStyle &style);
 
 // [Doruk-Aksoy] A corner radius at the style's `corners` percentage.
 int ComputeStyledRadius(const BrowserStyle &style, int radius);

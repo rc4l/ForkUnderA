@@ -306,6 +306,18 @@ const SkinTint kPlainTints[] = {
 	SkinTint::FieldCaret, SkinTint::FieldSelection, SkinTint::MarkRing, SkinTint::DotHalo, SkinTint::StripEdge, SkinTint::StripSheen, SkinTint::StripHead,
 };
 
+// [Doruk-Aksoy] The layouts' names, in BrowserLayout's order.
+const char *const kLayouts[] = { "split", "stacked", "classic" };
+
+// [Doruk-Aksoy] Rows no smaller than a flag and no taller than leaves a few of them on the screen.
+const int kMinRowHeight = 12;
+const int kMaxRowHeight = 32;
+
+bool SameColor(const PanelColor &a, const PanelColor &b)
+{
+	return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
 class Parser : public StyleLumpReader
 {
 public:
@@ -321,6 +333,12 @@ private:
 			return Text(m_Style.titleFont, "font name");
 		if (ComputeStyleWordsMatch(key, "corners"))
 			return WholeNumber(m_Style.cornerPercent, 0, 100, "corners must be a whole percentage");
+		if (ComputeStyleWordsMatch(key, "layout"))
+			return Layout();
+		if (ComputeStyleWordsMatch(key, "listfont"))
+			return Text(m_Style.listFont, "font name");
+		if (ComputeStyleWordsMatch(key, "rowheight"))
+			return WholeNumber(m_Style.rowHeight, kMinRowHeight, kMaxRowHeight, "rowheight must be a whole number");
 		if (ComputeStyleWordsMatch(key, "text"))
 			return InkBlock();
 		if (ComputeStyleWordsMatch(key, "backdrop"))
@@ -338,6 +356,21 @@ private:
 		if (HasTintBlock(key))
 			return TintBlock(key);
 		return Fail("unknown keyword '" + key + "'");
+	}
+
+	bool Layout()
+	{
+		std::string name;
+		if (!Word(name, "a layout"))
+			return false;
+		for (int i = 0; i < static_cast<int>(sizeof(kLayouts) / sizeof(kLayouts[0])); ++i)
+		{
+			if (!ComputeStyleWordsMatch(name, kLayouts[i]))
+				continue;
+			m_Style.layout = static_cast<BrowserLayout>(i);
+			return true;
+		}
+		return Fail("unknown layout '" + name + "', expected split, stacked or classic");
 	}
 
 	// [Doruk-Aksoy] `backdrop NAME [fill | stretch | tile]`.
@@ -481,6 +514,8 @@ BrowserStyle ComputeDefaultBrowserStyle()
 {
 	BrowserStyle s;
 	s.cornerPercent = 100;
+	s.layout = BrowserLayout::Split;
+	s.rowHeight = 0;
 	s.backdropFit = BackdropFit::Fill;
 
 	for (int i = 0; i < kSkinParts; ++i)
@@ -576,6 +611,28 @@ std::vector<std::string *> ComputeSkinPictureNames(BrowserStyle &style)
 const char *ComputeSkinSoundKey(SkinSound sound)
 {
 	return kSounds[static_cast<int>(sound)].key;
+}
+
+std::string ComputeListFontName(const BrowserStyle &style)
+{
+	return (style.listFont.empty() && style.layout == BrowserLayout::Classic) ? "BigFont" : style.listFont;
+}
+
+bool ComputeSkinPartHidden(const BrowserStyle &style, SkinPart part)
+{
+	if (style.layout != BrowserLayout::Classic || (part != SkinPart::PanelMain && part != SkinPart::PanelDetail))
+		return false;
+	const SkinPartLook &look = style.parts[static_cast<int>(part)];
+	const PartRow &shipped = kParts[static_cast<int>(part)];
+	return ComputeSkinPartPicture(style, part) == NULL && SameColor(look.top, shipped.top) && SameColor(look.bottom, shipped.bottom);
+}
+
+bool ComputeSkinTakesMenuCursor(const BrowserStyle &style)
+{
+	const int glow = static_cast<int>(SkinTint::Glow);
+	const StyleTint &own = style.tints[glow], &shipped = kTints[glow].tint;
+	return style.layout == BrowserLayout::Classic && ComputeSkinTintPicture(style, SkinTint::Glow) == NULL
+		&& own.r == shipped.r && own.g == shipped.g && own.b == shipped.b && own.a == shipped.a;
 }
 
 int ComputeStyledRadius(const BrowserStyle &style, int radius)
