@@ -97,6 +97,7 @@
 #include "features/server-browser/computation/colortext_compute.h"
 #include "features/server-browser/computation/serverbrowser_compute.h"
 #include "features/server-browser/computation/joinintent_compute.h"
+#include "features/server-browser/computation/listlayout_compute.h"
 #include "features/server-browser/computation/ownjoin_compute.h"
 #include "features/server-browser/computation/pillgrid_compute.h"
 #include "features/server-browser/computation/wadlist_compute.h"
@@ -115,7 +116,9 @@
 
 // [Doruk-Aksoy] The FUABROWS look: the menu's fonts and the colour a string of this kind is drawn in.
 static FFont *UiFont( )								{ return zx::SkinFont( ); }
+static FFont *ListFont( )							{ return zx::SkinListFont( ); }
 static FFont *TitleFont( )							{ return zx::SkinTitleFont( ); }
+static const char *Words( zx::SkinLabel label )		{ return zx::SkinWords( label ); }
 static EColorRange Ink( zx::SkinInk ink )			{ return zx::SkinTextColor( ink ); }
 static EColorRange Ink( zx::SkinPart part )			{ return zx::SkinTextColor( part ); }
 
@@ -192,21 +195,19 @@ static int serverbrowser_OriginY( void );
 // generous to the point of wasting a row and a half of list. At 16 there are still four either side,
 // which reads as comfortable rather than cramped, and the two rows it frees pay for the detail strip
 // with one left over.
-#define SB_ROW_HEIGHT		16
-#define SB_VISIBLE_ROWS		14
+#define SB_LIST_H			224
 
 // [rc4l] The details panel, beside the list rather than under it.
 //
 // Under it was the first attempt and it cost rows, which is the one thing this layout is short of.
 // Beside it costs name-column width instead -- and a name that no longer fits is a name you can still
 // read most of, whereas a row that does not fit is a server you cannot see at all.
-#define SB_ROWS_BOTTOM		( SB_FIRST_ROW_Y + SB_VISIBLE_ROWS * SB_ROW_HEIGHT )
-#define SB_DETAIL_LEFT		SB_X( 418 )
+#define SB_ROWS_BOTTOM		( SB_FIRST_ROW_Y + SB_LIST_H )
 #define SB_DETAIL_RIGHT		SB_X( 596 )
 // Where the list stops. The row highlight and the click hitbox both end here rather than at the
 // panel edge -- otherwise a selected row's band runs on underneath the detail panel and shows through
 // it, and clicking the panel selects whatever row happens to be level with the pointer.
-#define SB_LIST_RIGHT		( SB_DETAIL_LEFT - 8 )
+#define SB_LIST_RIGHT		SB_X( ListLayout( ).listRight )
 
 // [rc4l] The scrollbar track, and where the rows have to stop so they do not run under it. A row
 // highlight drawn to SB_LIST_RIGHT covered the bar on the selected row, so the one row you were
@@ -219,7 +220,15 @@ static int serverbrowser_OriginY( void );
 #define SB_DETAIL_BOTTOM	( SB_ROWS_BOTTOM + 6 )
 #define SB_DETAIL_PAD		10
 #define SB_DETAIL_LINE		11
-#define SB_DETAIL_TEXT_W	( SB_DETAIL_RIGHT - SB_DETAIL_LEFT - 2 * SB_DETAIL_PAD )
+
+// [Doruk-Aksoy] What the FUABROWS layout places; the panel, the header, the footer and the Host tab stay where they are in every one.
+static zx::ListLayout ListLayout( void );
+#define SB_ROW_HEIGHT		ListLayout( ).rowHeight
+#define SB_VISIBLE_ROWS		ListLayout( ).visibleRows
+#define SB_DETAIL_LEFT		SB_X( ListLayout( ).detail.left )
+#define SB_DETAIL_BOX_TOP	SB_Y( ListLayout( ).detail.top )
+#define SB_INFO_LEFT		SB_X( ListLayout( ).info.left )
+#define SB_INFO_W			( ListLayout( ).info.right - ListLayout( ).info.left )
 
 // [rc4l] The action button along the bottom of the detail panel: JOIN, or CANCEL while a download for
 // this join is running. Enter has always joined, but a keyboard-only affordance is not one on a
@@ -247,32 +256,33 @@ static int serverbrowser_OriginY( void );
 // description needs more, and the description is the reason the picker is a panel rather than three
 // buttons -- "Survival" tells you nothing you did not already guess, and "three lives each, spend
 // them and you watch" is the whole answer.
-#define SB_BUTTON_LEFT		( SB_DETAIL_LEFT + SB_DETAIL_PAD )
-#define SB_BUTTON_RIGHT		( SB_DETAIL_RIGHT - SB_DETAIL_PAD )
-#define SB_BUTTON_TOP		( SB_DETAIL_BOTTOM - SB_DETAIL_PAD - SB_BUTTON_H )
+#define SB_BUTTON_LEFT		SB_X( ListLayout( ).button.left )
+#define SB_BUTTON_RIGHT		SB_X( ListLayout( ).button.right )
+#define SB_BUTTON_TOP		SB_Y( ListLayout( ).button.top )
 
 // The WAD list stops above the button rather than under it.
-#define SB_DETAIL_TEXT_BOTTOM	( SB_BUTTON_TOP - 6 )
+#define SB_DETAIL_TEXT_BOTTOM	SB_Y( ListLayout( ).infoBottom )
+#define SB_LISTS_BOTTOM			SB_Y( ListLayout( ).listsBottom )
 
 // [rc4l] How much of the panel the WAD list may take before it gives up and says "+N more". A server
 // running thirty files would otherwise fill the panel and push the flag words out entirely.
-#define SB_WADLIST_MAX_H	88
+#define SB_WADLIST_MAX_H	ListLayout( ).filesMaxHeight
 
 // [rc4l] The WAD list's scrollbar, on the inside edge of the detail panel. Two pixels wide, matching
 // the server list's -- it is a position indicator that happens to be draggable, not a control the eye
 // should be drawn to.
 #define SB_WADBAR_W			2
-#define SB_WADBAR_X			( SB_DETAIL_RIGHT - SB_DETAIL_PAD - SB_WADBAR_W )
+#define SB_WADBAR_X			( SB_X( ListLayout( ).files.right ) - SB_WADBAR_W )
 
 // [rc4l] The player list sits under the WADs and gets whatever is left, up to this. It is capped for
 // the same reason the WAD list is -- a full server would otherwise be thirty-two names long -- but
 // its cap is the smaller of the two on purpose: the files decide whether you CAN join, and the names
 // only decide whether you want to, so when the panel is tight the files keep their room.
-#define SB_PLAYERLIST_MAX_H	56
+#define SB_PLAYERLIST_MAX_H	ListLayout( ).playersMaxHeight
 
 // Its bar shares the WADs' column and width. Two scrollbars on one panel that did not line up would
 // read as two different kinds of control.
-#define SB_PLRBAR_X			SB_WADBAR_X
+#define SB_PLRBAR_X			( SB_X( ListLayout( ).players.right ) - SB_PLRBAR_W )
 #define SB_PLRBAR_W			SB_WADBAR_W
 
 // [rc4l] The hosting panel, which stands where the list and the detail panel would be.
@@ -661,8 +671,8 @@ static int serverbrowser_OriginY( void );
 #define SB_TAB_SEP_Y		( SB_SUBTAB_TOP + SB_SUBTAB_H + SB_SUBTAB_PAD )
 
 // Column x positions (left edge of each), virtual pixels.
-#define SB_COL_FLAG			SB_X( 48 )
-#define SB_COL_NAME			SB_X( 84 )
+#define SB_COL_FLAG			SB_X( ListLayout( ).flagX )
+#define SB_COL_NAME			SB_X( ListLayout( ).nameX )
 
 // [rc4l] Players sits as far right as it can rather than in the middle, and every pixel that buys
 // goes to the name: SB_NAME_MAX_WIDTH is measured from here, so moving this moves that.
@@ -672,8 +682,8 @@ static int serverbrowser_OriginY( void );
 //
 // Ping is right-aligned on SB_COL_PING and grows leftward to at most "999", so the gap left here
 // is measured against its "PING" header rather than against the digits.
-#define SB_COL_PLAYERS		SB_X( 330 )
-#define SB_COL_PING			SB_X( 398 )
+#define SB_COL_PLAYERS		SB_X( ListLayout( ).playersX )
+#define SB_COL_PING			SB_X( ListLayout( ).pingRight )
 
 // [rc4l] Version left the list and lives in the detail strip instead. It is the column a player reads
 // least often and the one they need least urgently -- and the room it freed goes to the name, which
@@ -683,8 +693,27 @@ static int serverbrowser_OriginY( void );
 // Name gets whatever is left before the players column, less a gap.
 #define SB_NAME_MAX_WIDTH	( SB_COL_PLAYERS - SB_COL_NAME - 12 )
 
+// [Doruk-Aksoy] The square a row's icon is fitted in, which the gap before the player count holds.
+#define SB_ICON_SIZE		10
+
 // The flag sheet is a square grid; the scoreboard uses the same constant.
 #define SB_FLAGS_PER_SIDE	16
+
+static zx::ListLayout ListLayout( void )
+{
+	zx::ListLayoutIn in;
+	in.layout = zx::SkinLayout( );
+	in.rowsTop = SB_FIRST_ROW_Y - 2 - SB_Y( 0 );
+	in.rowsBottom = in.rowsTop + SB_LIST_H;
+	in.detailTop = SB_DETAIL_TOP - SB_Y( 0 );
+	in.detailBottom = SB_DETAIL_BOTTOM - SB_Y( 0 );
+	in.rowHeight = zx::SkinRowHeight( );
+	in.fontHeight = ListFont( )->GetHeight( );
+	in.ownFont = zx::SkinHasListFont( );
+	in.countWidth = in.ownFont ? ListFont( )->StringWidth( "64/64" ) : 0;
+	in.pingWidth = in.ownFont ? MAX( ListFont( )->StringWidth( "999" ), UiFont( )->StringWidth( Words( zx::SkinLabel::Ping ))) : 0;
+	return zx::ComputeListLayout( in );
+}
 
 //*****************************************************************************
 //	VARIABLES
@@ -881,9 +910,9 @@ const int kHostKindCount = 3;
 
 // [rc4l] The row labels, at file scope because three things have to agree about them: what is
 // drawn, what is clicked, and the widths both of those are measured from.
-const char *const kTabLabels[kTabCount] = { "MULTIPLAYER", "HOST" };
-const char *const kSubTabLabels[kBrowseCount] = { "PUBLIC", "PRIVATE" };
-const char *const kHostSubTabLabels[kHostKindCount] = { "PRESETS", "CUSTOM", "NEW" };
+const zx::SkinLabel kTabLabels[kTabCount] = { zx::SkinLabel::Multiplayer, zx::SkinLabel::Host };
+const zx::SkinLabel kSubTabLabels[kBrowseCount] = { zx::SkinLabel::Public, zx::SkinLabel::Private };
+const zx::SkinLabel kHostSubTabLabels[kHostKindCount] = { zx::SkinLabel::Presets, zx::SkinLabel::Custom, zx::SkinLabel::New };
 
 // [rc4l] Browse, and Init decides again on every visit. This used to be "the tab you left on is the
 // tab you come back to", which sounds considerate and is not: the player who ended their last visit
@@ -2677,6 +2706,18 @@ static EColorRange serverbrowser_PingColor( int ping )
 	}
 }
 
+// [Doruk-Aksoy] The same four ranges as a picture.
+static zx::SkinIcon serverbrowser_PingIcon( int ping )
+{
+	switch ( zx::ComputePingBucket( ping ))
+	{
+	case zx::PingBucket::Good:	return zx::SkinIcon::PingGood;
+	case zx::PingBucket::Fair:	return zx::SkinIcon::PingFair;
+	case zx::PingBucket::Poor:	return zx::SkinIcon::PingPoor;
+	default:					return zx::SkinIcon::PingUnknown;
+	}
+}
+
 //*****************************************************************************
 //
 // [rc4l] Truncate to fit, measuring the COLOURED string.
@@ -3155,7 +3196,9 @@ public:
 		g_Tips.Clear( );
 		g_FocusGlowValid = false;
 
+		zx::DrawSkinBackdrop( );
 		DrawPanel( );
+		DrawTitlePicture( );
 
 		if ( parts & zx::kPartTabs )
 			DrawTabs( );
@@ -3234,7 +3277,44 @@ public:
 			g_GlowAt = zx::GlowTravelPoint( g_GlowTravel );
 		}
 
-		DrawFocusGlow( g_GlowAt.x, g_GlowAt.y );
+		// [Doruk-Aksoy] A cursor picture stands where the glow does, centred, at its own size.
+		FTexture *cursor = zx::SkinCursorPicture( );
+		if ( cursor != NULL )
+			DrawMenuPicture( cursor, g_GlowAt.x - cursor->GetScaledWidth( ) / 2, g_GlowAt.y - cursor->GetScaledHeight( ) / 2, cursor->GetScaledWidth( ), cursor->GetScaledHeight( ));
+		else
+			DrawFocusGlow( g_GlowAt.x, g_GlowAt.y );
+	}
+
+	// [Doruk-Aksoy] A picture over a rect of virtual units.
+	void DrawMenuPicture( FTexture *tex, int vx, int vy, int vw, int vh )
+	{
+		const int left = serverbrowser_ToScreenX( vx );
+		const int top = serverbrowser_ToScreenY( vy );
+		zx::DrawStylePicture( tex, left, top, serverbrowser_ToScreenX( vx + vw ) - left, serverbrowser_ToScreenY( vy + vh ) - top );
+	}
+
+	// [Doruk-Aksoy] The title picture, at the right end of the tab row, where no control ever is.
+	void DrawTitlePicture( )
+	{
+		FTexture *tex = zx::SkinTitlePicture( );
+		if ( tex == NULL )
+			return;
+
+		const zx::PictureRect r = zx::ComputeFittedPicture( tex->GetScaledWidth( ), tex->GetScaledHeight( ),
+			SB_DETAIL_RIGHT - TabLeft( kTabCount ), SB_TAB_H + 2 * SB_TAB_PAD - 4 );
+		DrawMenuPicture( tex, SB_DETAIL_RIGHT - r.w, SB_TAB_TOP + ( SB_TAB_H - r.h ) / 2, r.w, r.h );
+	}
+
+	// [Doruk-Aksoy] A row's icon in a box of SB_ICON_SIZE, or how much room it takes: none when the style names no picture for it.
+	int DrawRowIcon( zx::SkinIcon icon, int vx, int rowY )
+	{
+		FTexture *tex = zx::SkinIconPicture( icon );
+		if ( tex == NULL )
+			return 0;
+
+		const zx::PictureRect r = zx::ComputeFittedPicture( tex->GetScaledWidth( ), tex->GetScaledHeight( ), SB_ICON_SIZE, SB_ICON_SIZE );
+		DrawMenuPicture( tex, vx + ( SB_ICON_SIZE - r.w ) / 2, serverbrowser_RowMidY( rowY ) - r.h / 2, r.w, r.h );
+		return SB_ICON_SIZE + 2;
 	}
 
 	// [rc4l] Whether ANY control on this screen currently has the pointer held.
@@ -3341,10 +3421,13 @@ public:
 		zx::DrawSkinTint( zx::SkinTint::TooltipBack, left, top, right - left, bottom - top );
 
 		// A hairline edge, because a dark box on a dark list needs a boundary to read as a box.
-		zx::DrawSkinTint( zx::SkinTint::TooltipEdge, left, top, right - left, 1 );
-		zx::DrawSkinTint( zx::SkinTint::TooltipEdge, left, bottom - 1, right - left, 1 );
-		zx::DrawSkinTint( zx::SkinTint::TooltipEdge, left, top, 1, bottom - top );
-		zx::DrawSkinTint( zx::SkinTint::TooltipEdge, right - 1, top, 1, bottom - top );
+		if ( !zx::SkinTintHasPicture( zx::SkinTint::TooltipBack ))
+		{
+			zx::DrawSkinTint( zx::SkinTint::TooltipEdge, left, top, right - left, 1 );
+			zx::DrawSkinTint( zx::SkinTint::TooltipEdge, left, bottom - 1, right - left, 1 );
+			zx::DrawSkinTint( zx::SkinTint::TooltipEdge, left, top, 1, bottom - top );
+			zx::DrawSkinTint( zx::SkinTint::TooltipEdge, right - 1, top, 1, bottom - top );
+		}
 
 		int y = box.y + padY;
 		for ( int i = 0; i < count; ++i )
@@ -3612,7 +3695,7 @@ public:
 
 		SetFocus( zx::BrowserFocus::Dialog );
 
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Choose );
 	}
 
 	// [rc4l] The same dialog with nothing to decide: something went wrong and the player has to be
@@ -3643,7 +3726,7 @@ public:
 
 		SetFocus( zx::BrowserFocus::Dialog );
 
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Refuse );
 	}
 
 	// [rc4l] What a dialog's answer MEANS, in one place, so the three input routes cannot come to
@@ -3819,6 +3902,9 @@ public:
 	// belongs to the same interface rather than looking like a different program.
 	void DrawPanel( )
 	{
+		if ( zx::SkinPartHidden( zx::SkinPart::PanelMain ))
+			return;
+
 		const int screenW = screen->GetWidth( ), screenH = screen->GetHeight( );
 
 		const int panelWpx = serverbrowser_ToScreenX( SB_PANEL_RIGHT ) - serverbrowser_ToScreenX( SB_PANEL_LEFT );
@@ -3903,9 +3989,9 @@ public:
 		DrawListScrollbar( total, window.first );
 
 		// Column headings, dim so they never compete with the data.
-		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_NAME, SB_HEADER_Y, "SERVER", DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
-		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_PLAYERS, SB_HEADER_Y, "PLRS", DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
-		DrawRightAligned( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_PING, SB_HEADER_Y, "PING" );
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_NAME, SB_HEADER_Y, Words( zx::SkinLabel::Server ), DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
+		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_PLAYERS, SB_HEADER_Y, Words( zx::SkinLabel::Players ), DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
+		DrawRightAligned( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_PING, SB_HEADER_Y, Words( zx::SkinLabel::Ping ) );
 
 		for ( int i = 0; i < window.count; i++ )
 		{
@@ -3933,11 +4019,11 @@ public:
 			// selected and stays put while you click around with the mouse; this marks where the
 			// keyboard is, which is a different question and used to have no answer.
 			if ( bSelected )
-				FocusAnchor( zx::BrowserFocus::Rows, SB_PANEL_LEFT + 9, serverbrowser_RowTextY( y, 0 ) + 1 );
+				FocusAnchor( zx::BrowserFocus::Rows, SB_X( ListLayout( ).cursorX ), serverbrowser_RowTextY( y, 0 ) + 1 );
 
 			serverbrowser_DrawCountry( lServer, SB_COL_FLAG, y );
 
-			const int ty = serverbrowser_RowTextY( y, UiFont( )->GetHeight( ));
+			const int ty = serverbrowser_RowTextY( y, ListFont( )->GetHeight( ));
 
 			// [rc4l] White whether selected or not. CR_UNTRANSLATED is the font's own colour, which for
 			// SmallFont is Doom red -- so every unselected server read as a warning about itself, and
@@ -3950,10 +4036,11 @@ public:
 			// glance rather than requiring the version column to be compared against your own build.
 			const bool bUnjoinable = !zx::VersionRelationCanJoin( BROWSER_GetVersionRelation( lServer ));
 
-			const FString name = serverbrowser_FitName( BROWSER_GetHostName( lServer ), SB_NAME_MAX_WIDTH );
-			screen->DrawText( UiFont( ), Ink( bUnjoinable ? zx::SkinInk::Unjoinable
+			const int nameShift = BROWSER_IsPasswordProtected( lServer ) ? DrawRowIcon( zx::SkinIcon::Locked, SB_COL_NAME, y ) : 0;
+			const FString name = serverbrowser_FitName( BROWSER_GetHostName( lServer ), SB_NAME_MAX_WIDTH - nameShift, ListFont( ));
+			screen->DrawText( ListFont( ), Ink( bUnjoinable ? zx::SkinInk::Unjoinable
 					: (( paint.label == zx::RowLabel::Live ) ? zx::SkinInk::Live : zx::SkinInk::Server )),
-				SB_COL_NAME, ty, name, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
+				SB_COL_NAME + nameShift, ty, name, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 			// Humans only -- a row reading 8/8 for seven bots and one person is a lie the player
 			// only discovers after joining.
@@ -3967,13 +4054,15 @@ public:
 			// state that changes what you can do about the row, so it is the only one worth marking.
 			const EColorRange playersColor = Ink( bUnjoinable ? zx::SkinInk::Unjoinable
 				: ((( slots > 0 ) && ( humans >= slots )) ? zx::SkinInk::Full : zx::SkinInk::Server ));
-			screen->DrawText( UiFont( ), playersColor, SB_COL_PLAYERS, ty, players, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
+			DrawRowIcon( zx::SkinIcon::Players, SB_COL_PLAYERS - SB_ICON_SIZE - 1, y );
+			screen->DrawText( ListFont( ), playersColor, SB_COL_PLAYERS, ty, players, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 			const int ping = static_cast<int>( BROWSER_GetPing( lServer ));
 			FString pingText;
 			pingText.Format( "%d", ping );
-			DrawRightAligned( UiFont( ), bUnjoinable ? Ink( zx::SkinInk::Unjoinable ) : serverbrowser_PingColor( ping ),
+			DrawRightAligned( ListFont( ), bUnjoinable ? Ink( zx::SkinInk::Unjoinable ) : serverbrowser_PingColor( ping ),
 				SB_COL_PING, ty, pingText );
+			DrawRowIcon( serverbrowser_PingIcon( ping ), SB_COL_PING - ListFont( )->StringWidth( pingText ) - SB_ICON_SIZE - 2, y );
 		}
 
 		// [rc4l] There used to be a "querying N more" line under the list here. It went because it was
@@ -3992,7 +4081,7 @@ public:
 		FString text;
 
 		if ( phase == zx::BrowserPhase::Loading )
-			text.Format( "%s  Looking for servers", Spinner( ));
+			text.Format( "%s  %s", Spinner( ), Words( zx::SkinLabel::Looking ) );
 		else if ( !g_Search.text.empty( ))
 		{
 			// There may be plenty of servers -- just none matching what was typed. Saying "no servers
@@ -4000,7 +4089,7 @@ public:
 			text.Format( "No servers match \"%s\"", g_Search.text.c_str( ));
 		}
 		else
-			text = "No servers found";
+			text = Words( zx::SkinLabel::NoServers );
 
 		screen->DrawText( UiFont( ), phase == zx::BrowserPhase::Loading ? Ink( zx::SkinInk::Loading ) : Ink( zx::SkinInk::Dim ),
 			( SB_VIRT_W / 2 ) - ( UiFont( )->StringWidth( text ) / 2 ), y, text, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
@@ -4048,27 +4137,16 @@ public:
 
 	void DimClipped( zx::SkinTint tint, int x, int y, int w, int h )
 	{
-		if ( g_ClipTopPx >= 0 )
-		{
-			const int top = MAX( y, g_ClipTopPx );
-			const int bottom = MIN( y + h, g_ClipBottomPx );
-			if ( bottom <= top )
-				return;
-
-			y = top;
-			h = bottom - top;
-		}
-
-		if (( w <= 0 ) || ( h <= 0 ))
-			return;
-
-		zx::DrawSkinTint( tint, x, y, w, h );
+		zx::DrawSkinTint( tint, x, y, w, h, 1.f, g_ClipTopPx, g_ClipBottomPx );
 	}
 
 	// [Doruk-Aksoy] One of the style's shapes over a rect of screen pixels, cut to the viewport like DimClipped.
 	void FillSkinPart( zx::SkinPart part, int x, int y, int w, int h, int radius )
 	{
 		if (( w <= 0 ) || ( h <= 0 ))
+			return;
+
+		if ( zx::DrawSkinPartPicture( part, x, y, w, h, 1.f, g_ClipTopPx, g_ClipBottomPx ))
 			return;
 
 		const zx::SkinPartLook &look = zx::GetSkinPart( part );
@@ -4088,10 +4166,16 @@ public:
 	// [Doruk-Aksoy] A flat rounded shape in one tint: the dots inside the option pills.
 	void DrawSkinDot( zx::SkinTint tint, int vx, int vy, int size )
 	{
-		const zx::StyleTint &t = zx::GetSkinTint( tint );
-		const zx::PanelColor c = { t.r, t.g, t.b, static_cast<int>( t.a * 255 + 0.5f ) };
 		const int left = serverbrowser_ToScreenX( vx );
 		const int top = serverbrowser_ToScreenY( vy );
+		if ( zx::SkinTintHasPicture( tint ))
+		{
+			DimClipped( tint, left, top, serverbrowser_ToScreenX( vx + size ) - left, serverbrowser_ToScreenY( vy + size ) - top );
+			return;
+		}
+
+		const zx::StyleTint &t = zx::GetSkinTint( tint );
+		const zx::PanelColor c = { t.r, t.g, t.b, static_cast<int>( t.a * 255 + 0.5f ) };
 		const int radius = serverbrowser_ToScreenY( size / 2 ) - serverbrowser_ToScreenY( 0 );
 
 		zx::DrawRoundedGradient( left, top, serverbrowser_ToScreenX( vx + size ) - left, serverbrowser_ToScreenY( vy + size ) - top,
@@ -4124,9 +4208,12 @@ public:
 		const zx::SkinPart part = zx::ComputeButtonPart( button, lit, held );
 		DrawSkinPart( part, vx, vy, vw, vh, 4 );
 
+		// [Doruk-Aksoy] A lump may word a button longer than it is wide.
+		const FString fitted = serverbrowser_FitName( label, vw );
+
 		const int textY = vy + ( vh - UiFont( )->GetHeight( )) / 2 + 1;
 		screen->DrawText( UiFont( ), Ink( part ),
-			vx + ( vw / 2 ) - ( UiFont( )->StringWidth( label ) / 2 ), textY, label,
+			vx + ( vw / 2 ) - ( UiFont( )->StringWidth( fitted ) / 2 ), textY, fitted,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 	}
 
@@ -4141,9 +4228,17 @@ public:
 		DrawSkinPart( zx::SkinPart::PanelDetail, vLeft, vTop, vRight - vLeft, vBottom - vTop, 8 );
 	}
 
+	// [Doruk-Aksoy] Whether the pointer is level with a column of the details, its padding included.
+	bool PointerInColumn( const zx::LayoutSpan &column )
+	{
+		return ( g_MouseX >= serverbrowser_ToScreenX( SB_X( column.left - SB_DETAIL_PAD )))
+			&& ( g_MouseX < serverbrowser_ToScreenX( SB_X( column.right + SB_DETAIL_PAD )));
+	}
+
 	void DrawDetailPanel( )
 	{
-		DrawDetailBackdrop( SB_DETAIL_LEFT, SB_DETAIL_TOP, SB_DETAIL_RIGHT, SB_DETAIL_BOTTOM );
+		if ( !zx::SkinPartHidden( zx::SkinPart::PanelDetail ))
+			DrawDetailBackdrop( SB_DETAIL_LEFT, SB_DETAIL_BOX_TOP, SB_DETAIL_RIGHT, SB_DETAIL_BOTTOM );
 	}
 
 	//*************************************************************************
@@ -4158,7 +4253,7 @@ public:
 		return UiFont( )->StringWidth( label ) + 2 * pad;
 	}
 
-	int TabW( int i )		{ return PillW( kTabLabels[i], SB_TAB_PILL_PAD ); }
+	int TabW( int i )		{ return PillW( Words( kTabLabels[i] ), SB_TAB_PILL_PAD ); }
 
 	// [rc4l] The second row belongs to whichever tab is selected, so everything about it -- how many
 	// pills, what they say, which one is lit -- is asked of the tab rather than assumed to be the
@@ -4171,7 +4266,7 @@ public:
 
 	const char *SubTabLabel( int i )
 	{
-		return ( g_Tab == BrowserTab::Browse ) ? kSubTabLabels[i] : kHostSubTabLabels[i];
+		return ( g_Tab == BrowserTab::Browse ) ? Words( kSubTabLabels[i] ) : Words( kHostSubTabLabels[i] );
 	}
 
 	int SubTabIndex( )
@@ -4292,7 +4387,7 @@ public:
 			const int vW = TabW( i );
 			const bool bSelected = ( static_cast<int>( g_Tab ) == i );
 
-			DrawPill( vLeft, SB_TAB_TOP, vW, SB_TAB_H, kTabLabels[i], bSelected, ( g_TabHot == i ));
+			DrawPill( vLeft, SB_TAB_TOP, vW, SB_TAB_H, Words( kTabLabels[i] ), bSelected, ( g_TabHot == i ));
 
 			if ( bSelected )
 				FocusAnchor( zx::BrowserFocus::Tabs, vLeft - 5, SB_TAB_TOP + SB_TAB_H / 2 );
@@ -4514,7 +4609,7 @@ public:
 			ServerBoxRight( ) - ServerBoxLeft( ), ServerBoxBottom( ) - ServerBoxTop( ) );
 
 		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), SB_HOST_RCOL_LEFT, ServerBoxTop( ) + ServerBoxPad( ),
-			"SERVER",
+			Words( zx::SkinLabel::ServerSettings ),
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 		// [rc4l] Parked at the box's edge first and overwritten by whichever control is focused, for
@@ -4537,7 +4632,7 @@ public:
 			( g_Focus == zx::BrowserFocus::Host );
 
 		DrawRoundedButton( ServerDoneLeft( ), SB_HOST_RTOGGLE_Y, ServerDoneW( ), SB_HOST_RTOGGLE_H,
-			"DONE", bDone || g_HostButtonHot );
+			Words( zx::SkinLabel::Done ), bDone || g_HostButtonHot );
 
 		if ( bDone )
 		{
@@ -4874,14 +4969,14 @@ public:
 			zx::ReachProbeRelease( );
 
 			if ( zx::HostStart( config ) == false )
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Refuse );
 
 			return;
 		}
 
 		// [rc4l] Nothing selected, which the list no longer allows: every row is an entry and one is
 		// always current. Reached only if the catalogue is empty, and then there is nothing to host.
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Refuse );
 	}
 
 	// [rc4l] How many people other than us are on the server we are connected to.
@@ -4966,7 +5061,7 @@ public:
 		// The panel stays put rather than putting up a modal, the same as the join: the transfer runs
 		// for minutes and a box you cannot dismiss without cancelling is a worse way to spend them
 		// than a progress line under a list you can still read.
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Choose );
 		return true;
 	}
 
@@ -5040,7 +5135,7 @@ public:
 		{
 			// BACK: clear the failure so the form returns, with what was typed still in it.
 			zx::HostForget( );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/backup", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Back );
 			return;
 		}
 
@@ -5067,7 +5162,7 @@ public:
 			}
 
 			zx::HostStop( );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/backup", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Back );
 			return;
 		}
 
@@ -5303,7 +5398,7 @@ public:
 						g_HostVariantId = entries[rows[next].entry].addon.variants[rows[next].variant].id.c_str( );
 
 					RevealHostCatalogueRow( next );
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 			}
 			return;
@@ -5321,7 +5416,7 @@ public:
 			{
 				g_HostFocus = zx::HostLeftOfTheForm( HostFormHasList( ));
 				RevealHostFocus( );
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 				return;
 			}
 
@@ -5342,7 +5437,7 @@ public:
 			if ( at != g_HostVisCursor )
 			{
 				g_HostVisCursor = at;
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 			return;
 		}
@@ -5385,7 +5480,7 @@ public:
 		RevealHostFocus( );
 
 		if ( bMoved )
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	// Kept for the two callers that think in steps rather than keys.
@@ -5575,7 +5670,7 @@ public:
 			if ( to.index != from )
 			{
 				g_HostPillCursor = to.index;
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 
 			return true;
@@ -5660,7 +5755,7 @@ public:
 			const int at2 = HostPillCursorFor( row, pick.index, static_cast<int>( choices.size( )));
 
 			HostSetRemixWanted( groups[g].id, choices[at2].id );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Choose );
 			return true;
 		}
 
@@ -5689,7 +5784,7 @@ public:
 				if ( now != s.value )
 				{
 					HostSliderSet( s.id, now );
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return;
 			}
@@ -5731,7 +5826,7 @@ public:
 			if ( to != from )
 			{
 				g_HostPillCursor = to;
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 			return;
 		}
@@ -5811,7 +5906,7 @@ public:
 					// Silent at the ends, so a press that changed nothing does not sound like one
 					// that did.
 					if ( now != was )
-						S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+						zx::PlaySkinSound( zx::SkinSound::Move );
 
 					return true;
 				}
@@ -5845,7 +5940,7 @@ public:
 			if ( now != s.value )
 			{
 				HostSliderSet( s.id, now );
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 
 			if ( type == MOUSE_Release )
@@ -6103,7 +6198,7 @@ public:
 						g_HostOnEntryRow = !HostEntryIsOpen( r.entry );
 					}
 
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
@@ -6141,7 +6236,7 @@ public:
 				// reason they are separate.
 				HostSetRemixWanted( row.group, row.id );
 				FocusHostGameplayRow( false, row.group );
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Choose );
 			}
 
 			return true;
@@ -6493,11 +6588,11 @@ public:
 	{
 		switch ( HostActionNow( ))
 		{
-		case HostAction::Cancel:	return "CANCEL";
-		case HostAction::Stop:		return "STOP SERVER";
-		case HostAction::Switch:	return "SWITCH TO THIS";
-		case HostAction::Back:		return "BACK";
-		default:					return "PLAY NOW!";
+		case HostAction::Cancel:	return Words( zx::SkinLabel::Cancel );
+		case HostAction::Stop:		return Words( zx::SkinLabel::StopServer );
+		case HostAction::Switch:	return Words( zx::SkinLabel::SwitchServer );
+		case HostAction::Back:		return Words( zx::SkinLabel::Back );
+		default:					return Words( zx::SkinLabel::PlayNow );
 		}
 	}
 
@@ -6527,7 +6622,7 @@ public:
 		if ( bWanted != g_HostAdvertise )
 		{
 			g_HostAdvertise = bWanted;
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Choose );
 		}
 	}
 
@@ -6537,7 +6632,7 @@ public:
 	{
 		g_HostShowSettings = !g_HostShowSettings;
 		ClampHostFocus( );
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	// [rc4l] Whatever the action button means right now, done.
@@ -6603,7 +6698,7 @@ public:
 		// [rc4l] DrawRoundedButton, which IS the JOIN and START drawing. A button that merely
 		// resembled them would drift apart from them the first time either was touched.
 		DrawRoundedButton( SB_HOST_TOGGLE_X, SB_HOST_RTOGGLE_Y, SB_HOST_FOOT_HALF, SB_HOST_RTOGGLE_H,
-			g_HostShowSettings ? "BACK" : "SETTINGS", HostOnToggle( ) || g_HostOnSettingsToggle );
+			g_HostShowSettings ? Words( zx::SkinLabel::Back ) : Words( zx::SkinLabel::Settings ), HostOnToggle( ) || g_HostOnSettingsToggle );
 
 		// [rc4l] And the glow, which it never had -- it had no keyboard to mark until the toggle
 		// became a focus slot, so arrowing onto it lit nothing and the marker stayed on the button
@@ -7281,8 +7376,13 @@ public:
 			const int sx = serverbrowser_ToScreenX( dotCx );
 			const int sy = serverbrowser_ToScreenY( dotCy );
 
-			DimClipped( zx::SkinTint::MarkRing, sx - outer, sy - outer, outer * 2, outer * 2 );
-			DimClipped( bChosen ? zx::SkinTint::MarkOn : zx::SkinTint::MarkOff, sx - inner, sy - inner, inner * 2, inner * 2 );
+			// [Doruk-Aksoy] A picture is the whole mark, ring included.
+			const zx::SkinTint mark = bChosen ? zx::SkinTint::MarkOn : zx::SkinTint::MarkOff;
+			const bool bPicture = zx::SkinTintHasPicture( mark );
+			if ( !bPicture )
+				DimClipped( zx::SkinTint::MarkRing, sx - outer, sy - outer, outer * 2, outer * 2 );
+			const int half = bPicture ? outer : inner;
+			DimClipped( mark, sx - half, sy - half, half * 2, half * 2 );
 
 			const int textX = cell.x + 18;
 			const int textY = vy + ( SB_CHOICE_H - UiFont( )->GetHeight( )) / 2 + 1;
@@ -7325,7 +7425,7 @@ public:
 
 		// No halo while the axis is locked. The glow is what says "this is live", and a locked axis
 		// is precisely what is not.
-		if ( bOn && !bLocked )
+		if ( bOn && !bLocked && !zx::SkinTintHasPicture( zx::SkinTint::DotOn ))
 		{
 			// A soft ring under it, so the lit state reads as a glow rather than as a slightly
 			// different grey. Drawn first and larger, then the dot on top.
@@ -7566,7 +7666,7 @@ public:
 			g_NewOrderSel = static_cast<int>( result.index );
 			g_NewOrderRevealSel = true;
 			NewSay( "Added" );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Choose );
 			break;
 
 		case zx::AddVerdict::AlreadyThere:
@@ -7676,7 +7776,7 @@ public:
 		if ( iwads.empty( ))
 		{
 			NewSay( "No IWAD to run on" );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Refuse );
 			return;
 		}
 
@@ -7766,7 +7866,7 @@ public:
 		if ( zx::HostStart( config ) == false )
 		{
 			NewSay( "Could not start the server" );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Refuse );
 		}
 	}
 
@@ -7781,7 +7881,7 @@ public:
 		// The row being moved must stay visible: it is the one thing the player is watching, and it
 		// crosses the edge of the view exactly when they are moving it there.
 		g_NewOrderRevealSel = true;
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	void NewRemoveSelected( )
@@ -7792,7 +7892,7 @@ public:
 		g_NewOrderSel = static_cast<int>(
 			zx::RemoveFromLoadOrder( g_NewOrder, static_cast<size_t>( g_NewOrderSel )));
 		g_NewOrderRevealSel = true;
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	// One row of either list. Returns the row's top edge, so the hit test and the draw agree by
@@ -7870,7 +7970,7 @@ public:
 	// the two cannot overlap if either changes.
 	int NewIwadButtonLeft( )
 	{
-		return SB_HOST_LIST_LEFT + UiFont( )->StringWidth( "IWAD" ) + SB_NEW_IWAD_GAP;
+		return SB_HOST_LIST_LEFT + UiFont( )->StringWidth( Words( zx::SkinLabel::Iwad ) ) + SB_NEW_IWAD_GAP;
 	}
 
 	void DrawNewIwads( )
@@ -7879,7 +7979,7 @@ public:
 
 		// Centred against the button beside it rather than sat at the row's top edge.
 		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), SB_HOST_LIST_LEFT,
-			SB_NEW_IWAD_TOP + ( SB_NEW_IWAD_H - UiFont( )->GetHeight( )) / 2, "IWAD",
+			SB_NEW_IWAD_TOP + ( SB_NEW_IWAD_H - UiFont( )->GetHeight( )) / 2, Words( zx::SkinLabel::Iwad ),
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 		const bool bFocused = ( g_NewFocus == NewFocus::Iwads ) &&
@@ -7911,8 +8011,8 @@ public:
 
 	const char *NewToolLabel( int i )
 	{
-		static const char *const kLabels[SB_NEW_TOOL_COUNT] = { "FLAGS", "MAPS", "GAMEPLAY", "SERVER" };
-		return kLabels[i];
+		static const zx::SkinLabel kLabels[SB_NEW_TOOL_COUNT] = { zx::SkinLabel::Flags, zx::SkinLabel::Maps, zx::SkinLabel::Gameplay, zx::SkinLabel::ServerSettings };
+		return Words( kLabels[i] );
 	}
 
 	int NewToolLeft( int i )
@@ -8072,7 +8172,7 @@ public:
 				g_NewMapFocus = MapsFocus::Footer;
 				g_ModalFootSel = i;
 				ModalFootPress( i );
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Choose );
 			}
 
 			return true;
@@ -8497,7 +8597,7 @@ public:
 
 		g_NewFlagEditing = -1;
 		g_NewSettingEditing = "";
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	void DrawNewTools( )
@@ -8513,10 +8613,10 @@ public:
 		// uses for a value somebody has set, and a heading is not one.
 		{
 			const int colW = SB_NEW_WADS_RIGHT - SB_HOST_LIST_LEFT;
-			const int textW = UiFont( )->StringWidth( "SETTINGS" );
+			const int textW = UiFont( )->StringWidth( Words( zx::SkinLabel::Settings ) );
 
 			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Bright ), SB_HOST_LIST_LEFT + ( colW - textW ) / 2,
-				SB_NEW_TOOL_HEAD_Y, "SETTINGS",
+				SB_NEW_TOOL_HEAD_Y, Words( zx::SkinLabel::Settings ),
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 				TAG_DONE );
 		}
@@ -8823,11 +8923,11 @@ public:
 	{
 		if ( g_NewModal == NewModal::Maps )
 		{
-			static const char *const kMaps[] = { "DONE", "SELECT ALL", "DESELECT ALL", "RESET" };
-			return kMaps[zx::ComputeClampedSelection( i, 4 )];
+			static const zx::SkinLabel kMaps[] = { zx::SkinLabel::Done, zx::SkinLabel::SelectAll, zx::SkinLabel::DeselectAll, zx::SkinLabel::Reset };
+			return Words( kMaps[zx::ComputeClampedSelection( i, 4 )] );
 		}
 
-		return ( i == 1 ) ? "RESET" : "DONE";
+		return ( i == 1 ) ? Words( zx::SkinLabel::Reset ) : Words( zx::SkinLabel::Done );
 	}
 
 	const char *ModalFootTip( int i )
@@ -9062,7 +9162,7 @@ public:
 			return;
 
 		g_NewFlagCollapsed[field] = !g_NewFlagCollapsed[field];
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	// The LMS fields, and only when the mode uses them.
@@ -9393,7 +9493,7 @@ public:
 			BoxAddHeading( items, row, "MODE" );
 			BoxAddModes( items, row );
 
-			BoxAddHeading( items, row, "SETTINGS" );
+			BoxAddHeading( items, row, Words( zx::SkinLabel::Settings ) );
 			BoxAddSettings( items, row, NewGameplayRows( ));
 
 			// The mode's own flags, when it has any. They are the same switches the FLAGS box draws,
@@ -9410,9 +9510,9 @@ public:
 	const char *BoxTitle( NewModal which )
 	{
 		if ( which == NewModal::Gameplay )
-			return "GAMEPLAY";
+			return Words( zx::SkinLabel::Gameplay );
 
-		return "FLAGS";
+		return Words( zx::SkinLabel::Flags );
 	}
 
 	// Each box keeps its own place, so closing one and opening it again lands where it was left.
@@ -9589,7 +9689,7 @@ public:
 				if ( now != was )
 				{
 					HostSliderSet( SettingSliderId( at.setting ), now );
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 
 				return true;
@@ -9608,7 +9708,7 @@ public:
 				if ( next != g_ModalFootSel )
 				{
 					g_ModalFootSel = next;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
@@ -9626,7 +9726,7 @@ public:
 				BoxRevealSel( );
 			}
 
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 			return true;
 		}
 
@@ -9646,7 +9746,7 @@ public:
 			{
 				g_NewMapFocus = MapsFocus::Footer;
 				g_ModalFootSel = to.index;
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 				return true;
 			}
 		}
@@ -9654,7 +9754,7 @@ public:
 		if ( moved != g_NewBoxSel )
 		{
 			g_NewBoxSel = moved;
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 		}
 
 		BoxRevealSel( );
@@ -9742,7 +9842,7 @@ public:
 		g_NewSaveBtnSel = 0;
 		g_NewSaveBtnHot = -1;
 
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	// [rc4l] Confirm, which is either the question or the answer. See customsave_compute.
@@ -9754,14 +9854,14 @@ public:
 		{
 			// The first press on a taken name asks. Nothing is written.
 			g_NewSaveAsked = true;
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Refuse );
 			return;
 		}
 
 		if (( state != zx::SaveState::Ready ) && ( state != zx::SaveState::Replace ))
 		{
 			// Empty, unusable, or nothing to save. The line under the box already says which.
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Refuse );
 			return;
 		}
 
@@ -9774,12 +9874,12 @@ public:
 
 			NewSay( "Saved to CUSTOM" );
 			g_NewModal = NewModal::None;
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Choose );
 		}
 		else
 		{
 			NewSay( "Could not write that preset" );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Refuse );
 		}
 	}
 
@@ -9800,7 +9900,7 @@ public:
 		const int width = NewSaveBoxW( ) - SB_NEW_MODAL_PAD * 2;
 
 		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), left, NewSaveBoxTop( ) + SB_NEW_MODAL_PAD,
-			"SAVE THIS SETUP", DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H,
+			Words( zx::SkinLabel::SaveSetup ), DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H,
 			DTA_KeepRatio, true, TAG_DONE );
 
 		DrawTextField( left, NewSaveFieldTop( ), width, SB_NEW_SEARCH_H, g_NewSaveName, true, true,
@@ -9836,11 +9936,11 @@ public:
 		}
 
 		DrawRoundedButton( NewSaveConfirmLeft( ), NewSaveBtnTop( ), NewSaveBtnW( ), SB_DLG_BTN_H,
-			( state == zx::SaveState::Replace ) ? "REPLACE" : "CONFIRM",
+			( state == zx::SaveState::Replace ) ? Words( zx::SkinLabel::Replace ) : Words( zx::SkinLabel::Confirm ),
 			( g_NewSaveBtnHot == 0 ) || ( g_NewSaveBtnSel == 0 ));
 
 		DrawRoundedButton( NewSaveCancelLeft( ), NewSaveBtnTop( ), NewSaveBtnW( ), SB_DLG_BTN_H,
-			"CANCEL", ( g_NewSaveBtnHot == 1 ) || ( g_NewSaveBtnSel == 1 ));
+			Words( zx::SkinLabel::Cancel ), ( g_NewSaveBtnHot == 1 ) || ( g_NewSaveBtnSel == 1 ));
 
 		FocusAnchor( zx::BrowserFocus::Host,
 			(( g_NewSaveBtnSel == 0 ) ? NewSaveConfirmLeft( ) : NewSaveCancelLeft( )) - 5,
@@ -10066,7 +10166,7 @@ public:
 			return;
 
 		g_NewMaps[row].bIn = !g_NewMaps[row].bIn;
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	void NewMapMove( int row, int step )
@@ -10084,7 +10184,7 @@ public:
 
 		g_NewMapSel = to;
 		g_NewMapRevealSel = true;
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	bool NewMapsModalMouse( int type, int x, int y )
@@ -10134,7 +10234,7 @@ public:
 					g_NewMapFocus = MapsFocus::Footer;
 					g_ModalFootSel = i;
 					ModalFootPress( i );
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Choose );
 				}
 
 				return true;
@@ -10252,7 +10352,7 @@ public:
 					g_NewMapRevealSel = true;
 				}
 
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 				return true;
 			}
 
@@ -10264,7 +10364,7 @@ public:
 				if ( next != g_ModalFootSel )
 				{
 					g_ModalFootSel = next;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
@@ -10312,7 +10412,7 @@ public:
 				g_NewMapBtnSel = 0;
 			}
 
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 			return true;
 		}
 
@@ -10324,7 +10424,7 @@ public:
 			if ( next != g_NewMapBtnSel )
 			{
 				g_NewMapBtnSel = next;
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 
 			return true;
@@ -10688,7 +10788,7 @@ public:
 	// and a button you can see and cannot press is what two copies produce.
 	int NewModalConfirmW( )
 	{
-		return MAX( 80, GameplayPillW( "CONFIRM" ));
+		return MAX( 80, GameplayPillW( Words( zx::SkinLabel::Confirm ) ));
 	}
 
 	int NewModalConfirmLeft( )
@@ -10712,14 +10812,14 @@ public:
 		const int right = NewModalContentRight( );
 
 		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), left, SB_NEW_MODAL_TOP + SB_NEW_MODAL_PAD,
-			"CHOOSE A GAME",
+			Words( zx::SkinLabel::ChooseIwad ),
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
 		// REFRESH shares the title's line, where there is room and nothing else wants to be.
 		{
-			const int w = PillW( "REFRESH", SB_NEW_PILL_PAD );
+			const int w = PillW( Words( zx::SkinLabel::Refresh ), SB_NEW_PILL_PAD );
 			DrawRoundedButton( right - w, SB_NEW_MODAL_TOP + SB_NEW_MODAL_PAD - 2, w, SB_NEW_PILL_H,
-				"REFRESH", g_NewIwadRefreshHot );
+				Words( zx::SkinLabel::Refresh ), g_NewIwadRefreshHot );
 
 			serverbrowser_Tip( right - w, SB_NEW_MODAL_TOP + SB_NEW_MODAL_PAD - 2, w, SB_NEW_PILL_H,
 				"Look again, for a file you have just put there" );
@@ -10808,7 +10908,7 @@ public:
 		// [rc4l] CONFIRM does exactly what clicking a pill does. It is here because a modal with no
 		// way to say yes reads as unfinished even when every click in it already means yes.
 		DrawRoundedButton( NewModalConfirmLeft( ), NewModalButtonTop( ), NewModalConfirmW( ),
-			SB_DLG_BTN_H, "CONFIRM", g_NewIwadConfirmHot );
+			SB_DLG_BTN_H, Words( zx::SkinLabel::Confirm ), g_NewIwadConfirmHot );
 	}
 
 	void DrawNewSearch( )
@@ -10985,7 +11085,7 @@ public:
 		const int dotX = vx + ( SB_NEW_ORDER_BTN_W - SB_HOST_PILL_DOT ) / 2;
 		const int dotY = rowY + 1 + ( SB_NEW_ROW_H - 2 - SB_HOST_PILL_DOT ) / 2;
 
-		if ( bOn )
+		if ( bOn && !zx::SkinTintHasPicture( zx::SkinTint::DotOn ))
 		{
 			DrawSkinDot( zx::SkinTint::DotHalo, dotX - 2, dotY - 2, SB_HOST_PILL_DOT + 4 );
 		}
@@ -11523,7 +11623,7 @@ public:
 	{
 		// Sized to its own label rather than to a number somebody guessed. "CREATE ONE HERE" barely
 		// fitted 110 and the next label would not have.
-		return UiFont( )->StringWidth( "CREATE ONE HERE" ) + 28;
+		return UiFont( )->StringWidth( Words( zx::SkinLabel::Create ) ) + 28;
 	}
 
 	int CustomEmptyBtnLeft( )	{ return ( SB_HOST_LEFT + SB_HOST_RIGHT ) / 2 - CustomEmptyBtnW( ) / 2; }
@@ -11549,7 +11649,7 @@ public:
 		// something; a neutral button here would read as one more grey control on an empty screen
 		// rather than as the thing to press.
 		DrawRoundedButton( CustomEmptyBtnLeft( ), CustomEmptyBtnTop( ), CustomEmptyBtnW( ),
-			SB_HOST_BTN_H, "CREATE ONE HERE", g_CustomEmptyHot || bFocus, zx::SkinButton::Cool );
+			SB_HOST_BTN_H, Words( zx::SkinLabel::Create ), g_CustomEmptyHot || bFocus, zx::SkinButton::Cool );
 
 		if ( bFocus )
 		{
@@ -11735,7 +11835,7 @@ public:
 
 				if ( !bAny )
 				{
-					CustomDetailSection( out, "FLAGS" );
+					CustomDetailSection( out, Words( zx::SkinLabel::Flags ) );
 					bAny = true;
 				}
 
@@ -11924,7 +12024,7 @@ public:
 				DTA_KeepRatio, true, TAG_DONE );
 		}
 
-		DrawRoundedButton( NewBigButtonLeft( ), NewBigButtonTop( ), 80, SB_DLG_BTN_H, "DONE",
+		DrawRoundedButton( NewBigButtonLeft( ), NewBigButtonTop( ), 80, SB_DLG_BTN_H, Words( zx::SkinLabel::Done ),
 			g_CustomMapsDoneHot );
 
 		// The orb comes into the box with the keyboard, the same as every other modal here: DONE is
@@ -11964,7 +12064,7 @@ public:
 				if ( type == MOUSE_Release )
 				{
 					g_CustomMapsOpen = false;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Choose );
 				}
 
 				return true;
@@ -12097,7 +12197,7 @@ public:
 		// [rc4l] SERVER sits beside PLAY NOW rather than at the end, because it is about the thing
 		// PLAY NOW is about -- EDIT and DELETE act on the preset as a file, and reading left to
 		// right the pair that starts a server should not be split by them.
-		const char *kLabels[4] = { "PLAY NOW!", "SERVER", "EDIT", "DELETE" };
+		const char *kLabels[4] = { Words( zx::SkinLabel::PlayNow ), Words( zx::SkinLabel::ServerSettings ), Words( zx::SkinLabel::Edit ), Words( zx::SkinLabel::Delete ) };
 
 		// [rc4l] EDIT says it is working while the worker checks the files. The press used to freeze
 		// the menu instead, which is the same wait with nothing to read.
@@ -12173,7 +12273,7 @@ public:
 				if ( type == MOUSE_Release )
 				{
 					SelectSubTabIndex( static_cast<int>( HostKind::New ));
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Choose );
 				}
 
 				return true;
@@ -12227,7 +12327,7 @@ public:
 					SetFocus( zx::BrowserFocus::Host );
 					g_CustomMapsOpen = true;
 					g_CustomMapsScroll = 0;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 
 				return true;
@@ -12328,7 +12428,7 @@ public:
 		const zx::CustomEntry *const chosen = CustomSelected( );
 		if ( chosen == NULL )
 		{
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Refuse );
 			return;
 		}
 
@@ -12367,7 +12467,7 @@ public:
 			if ( key == zx::NavKey::Up )
 			{
 				SetFocus( zx::BrowserFocus::SubTabs );
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 
 			return true;
@@ -12391,7 +12491,7 @@ public:
 					// [rc4l] The same way out this screen's top row needs, for the same reason the
 					// NEW tab's IWAD row needs it: the tabs are up there and nothing else is.
 					SetFocus( zx::BrowserFocus::SubTabs );
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 					return true;
 				}
 			}
@@ -12420,7 +12520,7 @@ public:
 				g_CustomFocus = CustomFocus::List;
 			}
 
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 			return true;
 		}
 
@@ -12433,7 +12533,7 @@ public:
 				if (( key == zx::NavKey::Right ) && ( CustomSelected( ) != NULL ))
 				{
 					g_CustomFocus = CustomFocus::Maps;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
@@ -12443,7 +12543,7 @@ public:
 				if ( key == zx::NavKey::Left )
 				{
 					g_CustomFocus = CustomFocus::List;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
@@ -12456,7 +12556,7 @@ public:
 				if ( next != g_CustomBtnSel )
 				{
 					g_CustomBtnSel = next;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 			}
 			return true;
@@ -12500,7 +12600,7 @@ public:
 		g_CustomEditWanted = true;
 
 		// Answered now, so the press is not silent while the worker gets to it.
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	// What the worker found, applied. Empty path means no copy on this disk matches.
@@ -12528,7 +12628,7 @@ public:
 
 		SelectSubTabIndex( static_cast<int>( HostKind::New ));
 		g_NewFocus = NewFocus::Wads;
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Choose );
 	}
 
 	// [rc4l] The gamemode the panel is showing, as the engine's own enum.
@@ -12669,7 +12769,7 @@ public:
 
 		SelectSubTabIndex( static_cast<int>( HostKind::New ));
 		g_NewFocus = NewFocus::Wads;
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Choose );
 	}
 
 	void CustomAskDelete( )
@@ -12746,7 +12846,7 @@ public:
 			g_CustomDownloading = chosen->name.c_str( );
 			zx::SetPendingResume( serverbrowser_CustomDownloadResume, chosen->name.c_str( ));
 
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Choose );
 			return;
 		}
 
@@ -12919,13 +13019,13 @@ public:
 		const bool bPlayFocus = ( g_NewFocus == NewFocus::Buttons ) && ( g_NewButtonSel == kNewButtonPlay ) &&
 			( g_Focus == zx::BrowserFocus::Host ) && ( g_NewModal == NewModal::None );
 
-		DrawRoundedButton( NewSaveLeft( ), SB_NEW_BTN_Y, NewSaveWidth( ), SB_HOST_BTN_H, "SAVE",
+		DrawRoundedButton( NewSaveLeft( ), SB_NEW_BTN_Y, NewSaveWidth( ), SB_HOST_BTN_H, Words( zx::SkinLabel::Save ),
 			g_NewSaveHot || bSaveFocus );
 
 		// Green for the same reason DONE wears it in the map box: it is the button that finishes
 		// what the screen is for, and the ones beside it only prepare or save.
 		DrawRoundedButton( NewPlayLeft( ), SB_NEW_BTN_Y, NewPlayWidth( ), SB_HOST_BTN_H,
-			"PLAY NOW!", g_NewButtonHot || bPlayFocus, zx::SkinButton::Go );
+			Words( zx::SkinLabel::PlayNow ), g_NewButtonHot || bPlayFocus, zx::SkinButton::Go );
 
 		if ( bSaveFocus )
 			FocusAnchor( zx::BrowserFocus::Host, NewSaveLeft( ) - 5, SB_NEW_BTN_Y + SB_HOST_BTN_H / 2 );
@@ -13021,7 +13121,7 @@ public:
 		// Opening it should show what is already chosen, wherever in the grid that has ended up.
 		g_NewIwadRevealSel = true;
 		g_DraggingIwadBar = false;
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	// `bTake` is whether the cursor in the modal becomes the choice. Escape and a click outside say
@@ -13032,7 +13132,7 @@ public:
 		{
 			g_NewIwadSel = g_NewIwadModalSel;
 			g_NewIwadChosen = true;
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Choose );
 		}
 
 		g_NewModal = NewModal::None;
@@ -13076,7 +13176,7 @@ public:
 
 		// REFRESH, on the title's line.
 		{
-			const int w = PillW( "REFRESH", SB_NEW_PILL_PAD );
+			const int w = PillW( Words( zx::SkinLabel::Refresh ), SB_NEW_PILL_PAD );
 			const int by = SB_NEW_MODAL_TOP + SB_NEW_MODAL_PAD - 2;
 
 			if (( x >= serverbrowser_ToScreenX( right - w )) &&
@@ -13088,7 +13188,7 @@ public:
 				if ( type == MOUSE_Release )
 				{
 					++g_NewIwadEpoch;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
@@ -13173,13 +13273,13 @@ public:
 
 			g_NewFlagEditing = -1;
 			NewFlagValueChanged( item.field );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 			break;
 		}
 
 		case BoxItem::Mode:
 			NewSetGameMode( static_cast<GAMEMODE_e>( item.bit ));
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Choose );
 			break;
 
 		case BoxItem::Setting:
@@ -13189,7 +13289,7 @@ public:
 			if ( item.setting.kind == zx::VarKind::Toggle )
 			{
 				SettingSet( item.setting, SettingIsOn( item.setting ) ? "0" : "1" );
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 			else
 			{
@@ -13491,7 +13591,7 @@ public:
 					if ( bAgain )
 						NewAddSelected( );
 					else
-						S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+						zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
@@ -13543,7 +13643,7 @@ public:
 					g_NewOrderSel = orderRow;
 					g_NewFocus = NewFocus::Order;
 					SetFocus( zx::BrowserFocus::Host );
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
@@ -13575,7 +13675,7 @@ public:
 			g_NewButtonSel = kNewButtonPlay;
 		}
 
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	bool NewNavigate( zx::NavKey key )
@@ -13631,7 +13731,7 @@ public:
 			{
 				g_NewIwadModalSel = next;
 				g_NewIwadRevealSel = true;
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 
 			return true;
@@ -13663,7 +13763,7 @@ public:
 					// then not leave -- with the tabs above it unreachable, there was no way back to
 					// PRESETS or CUSTOM without a mouse.
 					SetFocus( zx::BrowserFocus::SubTabs );
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 					return true;
 				}
 			}
@@ -13754,7 +13854,7 @@ public:
 				}
 			}
 
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 			return true;
 		}
 
@@ -13767,12 +13867,12 @@ public:
 				if ( g_NewOrderBtnSel > 0 )
 				{
 					g_NewOrderBtnSel--;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 					return true;
 				}
 
 				g_NewFocus = NewFocus::Wads;
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 			else if ( g_NewFocus == NewFocus::Tools )
 			{
@@ -13783,7 +13883,7 @@ public:
 				if ( next != g_NewToolSel )
 				{
 					g_NewToolSel = next;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 			}
 			else if ( g_NewFocus == NewFocus::Buttons )
@@ -13800,7 +13900,7 @@ public:
 				else
 					g_NewButtonSel--;
 
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 			return true;
 
@@ -13816,12 +13916,12 @@ public:
 				{
 					g_NewFocus = NewFocus::Buttons;
 					g_NewButtonSel = kNewButtonPlay;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				else if ( move.sel != g_NewToolSel )
 				{
 					g_NewToolSel = move.sel;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
@@ -13842,7 +13942,7 @@ public:
 				if ( g_NewOrderBtnSel < 2 )
 				{
 					g_NewOrderBtnSel++;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
@@ -13852,7 +13952,7 @@ public:
 				if ( g_NewButtonSel < kNewButtonCount - 1 )
 				{
 					g_NewButtonSel++;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
@@ -13900,7 +14000,7 @@ public:
 			g_CustomFocus = kOrder[( at + ( bBack ? count - 1 : 1 )) % count];
 
 			M_ReleaseMenuButtons( );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 			return true;
 		}
 
@@ -13921,7 +14021,7 @@ public:
 			// [rc4l] Out of the screen, to the sub-tab row above it. Swallowed, this box was the top
 			// of CUSTOM and had no way back to the tabs at all.
 			SetFocus( zx::BrowserFocus::SubTabs );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 			return true;
 
 		case FieldKey::Handled:
@@ -13983,7 +14083,7 @@ public:
 			// A key that changes which region owns the keyboard must not leave the old one latched;
 			// the same rule the hosting panel's own halves follow.
 			M_ReleaseMenuButtons( );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 			return true;
 		}
 
@@ -14007,7 +14107,7 @@ public:
 				if ( ev->subtype == EV_GUI_KeyDown )
 				{
 					g_NewSaveBtnSel = ( g_NewSaveBtnSel == 0 ) ? 1 : 0;
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 
 				return true;
@@ -14350,7 +14450,7 @@ public:
 				? zx::waddownload::StatusLine( ) : FString( );
 
 			const bool bBusy = status.IsNotEmpty( );
-			const FString heading = bBusy ? status : FString( "SELECT AN EXPERIENCE TO HOST" );
+			const FString heading = bBusy ? status : FString( Words( zx::SkinLabel::Pick ) );
 			const int headingW = UiFont( )->StringWidth( heading );
 
 			screen->DrawText( UiFont( ), bBusy ? Ink( zx::SkinInk::Heading ) : Ink( zx::SkinInk::Bright ),
@@ -15671,7 +15771,7 @@ public:
 
 		if ( HostDetailRowVisible( y, SB_HOST_LINE ))
 		{
-			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), x, y, "GAMEPLAY",
+			screen->DrawText( UiFont( ), Ink( zx::SkinInk::Heading ), x, y, Words( zx::SkinLabel::Gameplay ),
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		}
 		y += SB_HOST_LINE + 2;
@@ -15919,7 +16019,7 @@ public:
 		const int w = SB_HOST_RCOL_RIGHT - x;
 		const bool bOn = ( g_HostFocus.slot == zx::HostSlot::Copy );
 
-		DrawRoundedButton( x, y, w, HostCopyH( ), "COPY TO NEW", bOn || g_HostCopyHot );
+		DrawRoundedButton( x, y, w, HostCopyH( ), Words( zx::SkinLabel::Copy ), bOn || g_HostCopyHot );
 
 		if ( bOn && ( g_Focus == zx::BrowserFocus::Host ))
 			FocusAnchor( zx::BrowserFocus::Host, x - 5, y + HostCopyH( ) / 2 );
@@ -16453,7 +16553,7 @@ public:
 		// Rebuild first, then let the clamp in DrawRows deal with a remembered position that no
 		// longer fits: servers come and go between visits, so the spot we saved may be past the end.
 		serverbrowser_RebuildList( );
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	// [rc4l] The same for the hosting row. Nothing to save or restore between the two: PRESETS keeps
@@ -16474,7 +16574,7 @@ public:
 		if (( kind != HostKind::Presets ) && ( g_Focus == zx::BrowserFocus::Host ))
 			SetFocus( zx::BrowserFocus::SubTabs );
 
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	// Whichever row is showing, told to go to one of its pills.
@@ -16528,7 +16628,7 @@ public:
 		if ( tab == BrowserTab::Browse )
 			serverbrowser_RebuildList( );
 
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Move );
 	}
 
 	// [rc4l] Committing to the selected server. One implementation, reached from the keyboard and from
@@ -16606,7 +16706,7 @@ public:
 		if (( g_Selected < 0 ) || ( g_Selected >= total ))
 			return;
 
-		S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+		zx::PlaySkinSound( zx::SkinSound::Choose );
 		BROWSER_SetSelectedServer( g_SortedServers[g_Selected] );
 		// [rc4l] fua_ variant: resolves the server's WADs locally and joins through the validated
 		// reload, instead of `restart -connect` tearing the game down first.
@@ -16630,7 +16730,7 @@ public:
 			ShowDialog( DialogAction::CancelDownload, "Cancel join?",
 				"Any download in progress stops. What has arrived so far is kept.",
 				"YES", 'y', "NO", 'n' );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Choose );
 			return;
 		}
 
@@ -16684,8 +16784,8 @@ public:
 			case zx::JoinIntent::ConfirmStopHosting:
 				ShowDialog( DialogAction::StopHostingAndJoin, "Stop your server?",
 					"Joining another server closes the one you are running. Anyone playing on it will "
-					"be disconnected.", "JOIN", 'j', "CANCEL", 'c' );
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+					"be disconnected.", Words( zx::SkinLabel::Join ), 'j', Words( zx::SkinLabel::Cancel ), 'c' );
+				zx::PlaySkinSound( zx::SkinSound::Choose );
 				return;
 
 			case zx::JoinIntent::Join:
@@ -16708,7 +16808,7 @@ public:
 				// No server name in the body. The row is selected, its name is in the detail panel behind
 			// this, and repeating it here only pushes the field further from the question.
 			ShowDialog( DialogAction::JoinPassword, "This server needs a password", NULL,
-					"JOIN", 0, "CANCEL", 0, true, "Password", true );
+					Words( zx::SkinLabel::Join ), 0, Words( zx::SkinLabel::Cancel ), 0, true, "Password", true );
 				return;
 			}
 		}
@@ -16741,7 +16841,7 @@ public:
 		// Lighter when the pointer is over it, lighter still while held -- the press feedback a button
 		// needs to feel like one rather than like a label that happens to react.
 		DrawRoundedButton( SB_BUTTON_LEFT, SB_BUTTON_TOP, SB_BUTTON_RIGHT - SB_BUTTON_LEFT, SB_BUTTON_H,
-			bCancel ? "CANCEL" : "JOIN", g_ButtonHot, bCancel ? zx::SkinButton::Warn : zx::SkinButton::Join, g_ButtonPressed );
+			bCancel ? Words( zx::SkinLabel::Cancel ) : Words( zx::SkinLabel::Join ), g_ButtonHot, bCancel ? zx::SkinButton::Warn : zx::SkinButton::Join, g_ButtonPressed );
 
 		serverbrowser_Tip( SB_BUTTON_LEFT, SB_BUTTON_TOP, SB_BUTTON_RIGHT - SB_BUTTON_LEFT, SB_BUTTON_H, bCancel
 			? "Cancel joining this server\nYou will be asked to confirm"
@@ -16765,12 +16865,14 @@ public:
 		{
 			DrawDetailPanel( );
 
+			// [Doruk-Aksoy] Across the whole panel, which has nothing else to show.
 			const int x = SB_DETAIL_LEFT + SB_DETAIL_PAD;
-			int y = SB_DETAIL_TOP + SB_DETAIL_PAD;
-			y = DrawWrapped( "That server is no longer listed.", x, y, Ink( zx::SkinInk::Bright ) );
+			const int w = SB_DETAIL_RIGHT - SB_DETAIL_PAD - x;
+			int y = SB_DETAIL_BOX_TOP + SB_DETAIL_PAD;
+			y = DrawWrapped( "That server is no longer listed.", x, y, Ink( zx::SkinInk::Bright ), w );
 			y += 3;
 			DrawWrapped( "The download is still running. Stop it, or let it finish and use the file.",
-				x, y, Ink( zx::SkinInk::Dim ) );
+				x, y, Ink( zx::SkinInk::Dim ), w );
 
 			DrawActionButton( );
 			return;
@@ -16781,8 +16883,9 @@ public:
 		const int lServer = g_SortedServers[g_Selected];
 		serverbrowser_RefreshWadCache( lServer );
 
-		const int x = SB_DETAIL_LEFT + SB_DETAIL_PAD;
-		int y = SB_DETAIL_TOP + SB_DETAIL_PAD;
+		const int x = SB_INFO_LEFT;
+		const int top = SB_DETAIL_BOX_TOP + SB_DETAIL_PAD;
+		int y = top;
 
 		// Title: the server's own name, wrapped rather than clipped -- it is the heading, and half a
 		// name with an ellipsis tells you less than two short lines do. Plain, like every other name
@@ -16807,6 +16910,14 @@ public:
 		const char *pszVer = BROWSER_GetVersion( lServer );
 		if (( pszVer != NULL ) && ( pszVer[0] != 0 ))
 			y = DrawWrapped( serverbrowser_ShortVersion( pszVer ), x, y, Ink( zx::SkinInk::Dim ) );
+
+		if ( ListLayout( ).columns )
+		{
+			DrawWadList( SB_X( ListLayout( ).files.left ), top );
+			DrawPlayerList( SB_X( ListLayout( ).players.left ), top, lServer );
+			DrawActionButton( );
+			return;
+		}
 
 		y += 5;
 		DrawSeparator( y );
@@ -16890,7 +17001,7 @@ public:
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true,
 			DTA_ClipLeft, serverbrowser_ToScreenX( SB_DETAIL_LEFT + 4 ),
 			DTA_ClipRight, serverbrowser_ToScreenX( SB_DETAIL_RIGHT - 4 ),
-			DTA_ClipTop, serverbrowser_ToScreenY( SB_DETAIL_TOP + 4 ),
+			DTA_ClipTop, serverbrowser_ToScreenY( SB_DETAIL_BOX_TOP + 4 ),
 			DTA_ClipBottom, serverbrowser_ToScreenY( SB_DETAIL_BOTTOM - 4 ),
 			TAG_DONE );
 	}
@@ -16898,7 +17009,7 @@ public:
 	//*************************************************************************
 	//
 	// Word-wrapped text inside the detail panel. Returns the y the next line should start at.
-	int DrawWrapped( const char *pszText, int x, int y, EColorRange color )
+	int DrawWrapped( const char *pszText, int x, int y, EColorRange color, int width = SB_INFO_W )
 	{
 		if (( pszText == NULL ) || ( pszText[0] == 0 ))
 			return y;
@@ -16920,15 +17031,15 @@ public:
 			// instead. Without this the loop emits it whole and leans on the clip, which slices it
 			// mid-glyph and looks like a rendering fault rather than a truncation.
 			FString word = text.Mid( start, space - start );
-			if ( UiFont( )->StringWidth( word ) > SB_DETAIL_TEXT_W )
-				word = serverbrowser_FitName( word, SB_DETAIL_TEXT_W );
+			if ( UiFont( )->StringWidth( word ) > width )
+				word = serverbrowser_FitName( word, width );
 
 			FString candidate = line;
 			if ( candidate.IsNotEmpty( ))
 				candidate << " ";
 			candidate << word;
 
-			if ( line.IsNotEmpty( ) && ( UiFont( )->StringWidth( candidate ) > SB_DETAIL_TEXT_W ))
+			if ( line.IsNotEmpty( ) && ( UiFont( )->StringWidth( candidate ) > width ))
 			{
 				DrawInPanel( color, x, y, line );
 				y += SB_DETAIL_LINE;
@@ -16963,8 +17074,8 @@ public:
 	int DrawWadList( int x, int y )
 	{
 		const int total = static_cast<int>( g_DetailWads.Size( ));
-		const int bottom = ( y + SB_WADLIST_MAX_H < SB_DETAIL_TEXT_BOTTOM )
-			? ( y + SB_WADLIST_MAX_H ) : SB_DETAIL_TEXT_BOTTOM;
+		const int bottom = ( y + SB_WADLIST_MAX_H < SB_LISTS_BOTTOM )
+			? ( y + SB_WADLIST_MAX_H ) : SB_LISTS_BOTTOM;
 
 		int rows = ( bottom - y ) / SB_DETAIL_LINE;
 		if ( rows < 1 )
@@ -16981,7 +17092,7 @@ public:
 		g_WadListRows = rows;
 
 		const bool bScrolls = ( total > rows );
-		const int textW = SB_DETAIL_TEXT_W - ( bScrolls ? ( SB_WADBAR_W + 3 ) : 0 );
+		const int textW = SB_WADBAR_X + SB_WADBAR_W - x - ( bScrolls ? ( SB_WADBAR_W + 3 ) : 0 );
 
 		for ( int i = 0; ( i < rows ) && (( g_WadScroll + i ) < total ); i++ )
 		{
@@ -17075,8 +17186,8 @@ public:
 			return y + SB_DETAIL_LINE;
 		}
 
-		const int bottom = ( y + SB_PLAYERLIST_MAX_H < SB_DETAIL_TEXT_BOTTOM )
-			? ( y + SB_PLAYERLIST_MAX_H ) : SB_DETAIL_TEXT_BOTTOM;
+		const int bottom = ( y + SB_PLAYERLIST_MAX_H < SB_LISTS_BOTTOM )
+			? ( y + SB_PLAYERLIST_MAX_H ) : SB_LISTS_BOTTOM;
 
 		int rows = ( bottom - y ) / SB_DETAIL_LINE;
 		if ( rows < 1 )
@@ -17089,7 +17200,7 @@ public:
 		g_PlayerListRows = rows;
 
 		const bool bScrolls = ( total > rows );
-		const int textW = SB_DETAIL_TEXT_W - ( bScrolls ? ( SB_PLRBAR_W + 3 ) : 0 );
+		const int textW = SB_PLRBAR_X + SB_PLRBAR_W - x - ( bScrolls ? ( SB_PLRBAR_W + 3 ) : 0 );
 
 		for ( int i = 0; ( i < rows ) && (( g_PlayerScroll + i ) < total ); i++ )
 		{
@@ -17232,7 +17343,7 @@ public:
 			// Refused, and it says so: the label becomes the countdown (see DrawRefreshButton), so
 			// the press is visibly declined rather than visibly ignored.
 			g_RefreshRefused = true;
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Refuse );
 			return;
 		}
 
@@ -17286,7 +17397,7 @@ public:
 		if ( bRefused )
 			countdown.Format( "WAIT %ds", wait );
 
-		const char *const label = bRefused ? countdown.GetChars( ) : ( bBusy ? "CHECKING" : "REFRESH" );
+		const char *const label = bRefused ? countdown.GetChars( ) : ( bBusy ? Words( zx::SkinLabel::Checking ) : Words( zx::SkinLabel::Refresh ) );
 		const int textW = UiFont( )->StringWidth( label );
 
 		screen->DrawText( UiFont( ), bRefused ? Ink( zx::SkinInk::Refused ) : Ink( part ),
@@ -17405,11 +17516,8 @@ public:
 		{
 			// [rc4l] With a filter on, the count is of what SURVIVED it -- saying "6 servers" over a
 			// list showing two would be counting something the player cannot see.
-			if ( !g_Search.text.empty( ))
-				text.Format( "%d of %d servers", static_cast<int>( g_SortedServers.Size( )),
-					serverbrowser_CountActive( ));
-			else
-				text.Format( "%d servers", static_cast<int>( g_SortedServers.Size( )));
+			text = zx::ComputeServerCountText( static_cast<int>( g_SortedServers.Size( )),
+				serverbrowser_CountActive( ), !g_Search.text.empty( )).c_str( );
 		}
 		else if ( phase == zx::BrowserPhase::Empty )
 		{
@@ -17944,7 +18052,7 @@ public:
 					SetFocus( zx::BrowserFocus::Rows );
 
 					BROWSER_RecheckServer( static_cast<ULONG>( g_SortedServers[row] ));
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Choose );
 					return true;
 				}
 
@@ -18278,8 +18386,7 @@ public:
 				if (( g_WadListRows > 0 ) && ( wadTotal > g_WadListRows ) &&
 					( g_MouseY >= serverbrowser_ToScreenY( g_WadListTop )) &&
 					( g_MouseY < serverbrowser_ToScreenY( g_WadListBottom )) &&
-					( g_MouseX >= serverbrowser_ToScreenX( SB_DETAIL_LEFT )) &&
-					( g_MouseX < serverbrowser_ToScreenX( SB_DETAIL_RIGHT )))
+					PointerInColumn( ListLayout( ).files ))
 				{
 					g_WadScroll = zx::ComputeRestoredScroll( g_WadScroll + step, wadTotal, g_WadListRows );
 					return true;
@@ -18297,8 +18404,7 @@ public:
 					if (( plrTotal > g_PlayerListRows ) &&
 						( g_MouseY >= serverbrowser_ToScreenY( g_PlayerListTop )) &&
 						( g_MouseY < serverbrowser_ToScreenY( g_PlayerListBottom )) &&
-						( g_MouseX >= serverbrowser_ToScreenX( SB_DETAIL_LEFT )) &&
-						( g_MouseX < serverbrowser_ToScreenX( SB_DETAIL_RIGHT )))
+						PointerInColumn( ListLayout( ).players ))
 					{
 						g_PlayerScroll = zx::ComputeRestoredScroll( g_PlayerScroll + step, plrTotal,
 							g_PlayerListRows );
@@ -18666,7 +18772,7 @@ public:
 			M_ReleaseMenuButtons( );
 			g_HostFocus = zx::HostLeftOfTheForm( HostFormHasList( ));
 			RevealHostFocus( );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 			return true;
 
 		case FieldKey::Right:
@@ -18710,7 +18816,7 @@ public:
 			if ( static_cast<int>( g_SortedServers.Size( )) > 0 )
 			{
 				SetFocus( zx::BrowserFocus::Rows );
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 			return true;
 
@@ -18955,7 +19061,7 @@ public:
 				g_HostOnEntryRow = true;
 			}
 
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 			return true;
 		}
 
@@ -19028,7 +19134,7 @@ public:
 				g_Selected = ( g_Selected >= total - 1 ) ? 0 : g_Selected + 1;
 
 			g_RevealSelection = true;
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 			return true;
 		}
 
@@ -19042,7 +19148,7 @@ public:
 				g_RevealSelection = true;
 			}
 
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Move );
 		}
 
 		return true;
@@ -19085,13 +19191,13 @@ public:
 			case MKEY_Left:
 			case MKEY_Up:
 				g_Dialog.focus = zx::ComputeDialogFocus( g_Dialog.focus, g_Dialog.count, zx::DialogKey::Left );
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 				break;
 
 			case MKEY_Right:
 			case MKEY_Down:
 				g_Dialog.focus = zx::ComputeDialogFocus( g_Dialog.focus, g_Dialog.count, zx::DialogKey::Right );
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 				break;
 
 			case MKEY_Enter:
@@ -19159,7 +19265,7 @@ public:
 			{
 				// The one button there is.
 				SelectSubTabIndex( static_cast<int>( HostKind::New ));
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Choose );
 				return true;
 			}
 
@@ -19171,7 +19277,7 @@ public:
 				// keyboard with it.
 				g_CustomMapsOpen = true;
 				g_CustomMapsScroll = 0;
-				S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+				zx::PlaySkinSound( zx::SkinSound::Move );
 			}
 			else
 				CustomPlay( );		// on a row, Enter is what the row is for
@@ -19323,7 +19429,7 @@ public:
 		// step-at-a-time behaviour survives exactly where there is a step to take.
 		case MKEY_Back:
 			M_ClearMenus( );
-			S_Sound( CHAN_VOICE | CHAN_UI, "menu/clear", snd_menuvolume, ATTN_NONE );
+			zx::PlaySkinSound( zx::SkinSound::Clear );
 			return true;
 
 		// [rc4l] Enter acts on whatever has focus. On the tabs that is the tab -- which is already
@@ -19358,7 +19464,7 @@ public:
 					{
 						HostToggleEntryOpen( g_HostEntrySel );
 						g_HostOnEntryRow = false; // cursor drops to the default variant, as the click does
-						S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+						zx::PlaySkinSound( zx::SkinSound::Move );
 					}
 					else
 						PressHostAction( );		// the list's enter is "host this one"
@@ -19394,7 +19500,7 @@ public:
 				const bool bAllowed = ( RefreshWaitSeconds( ) == 0 );
 				PressRefresh( );
 				if ( bAllowed )
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Choose );
 				return true;
 			}
 
@@ -19412,7 +19518,7 @@ public:
 				if ( total > 0 )
 				{
 					SetFocus( zx::BrowserFocus::Rows );
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 					return true;
 				}
 
@@ -19437,7 +19543,7 @@ public:
 				if (( g_Selected >= 0 ) && ( g_Selected < total ))
 				{
 					SetFocus( zx::BrowserFocus::Action );
-					S_Sound( CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE );
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				}
 				return true;
 			}
