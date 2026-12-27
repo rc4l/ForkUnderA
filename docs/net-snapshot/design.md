@@ -1251,14 +1251,20 @@ A tic whose whole frame came needs no such test: the server's hit comes in its o
 frame without one told of a miss (`HeardGameTic`). Whole counts: a busy server cuts a frame into
 several datagrams, and with only the hit's lost, the rest of them say nothing of it. It matters, as
 a player whose commands come in bursts stands and then jumps, and a place between two records puts
-them on a line they never stood on. So a step is met with an actor's place only on a tic not told
-yet, where it is expected, and again as that tic is told, so a stop it was wrong about lets go; and
-on one whose frame, or part of it, was lost, whose stop holds until the lost records would have been
-sent again (`ComputeThingHold`). An event's copies come sooner, but a missile gone in its hit's own
-tic has none. A step settled is not looked at again (`ComputeThingWalked`). An actor no record tells
-of is met where it stands. Itself and its shooter are known by pointer or by id, so a hidden legacy
-copy counts as them. The actors are walked once a tic, as one may move into the path between
-records; the nearest of the lines', the actors' and the planes' stops clamps (`ComputeNearerStop`).
+them on a line they never stood on. Where the hit's own frame is lost, the frames about it still say
+where the target stood: one that came whole with no new place for it says it hadn't moved
+(`ComputeGhostPathAt`), so the line to its next place starts at the last such tic. A record alone
+can be long ago, and the line from it had a target that stood 40 tics and then jumped 128 units
+drawn 122 of them aside two tics before. An actor out of view or past `fua_snap_cull_dist` is told
+of its moves about every two seconds only, so there the older place can be that late. So a step is
+met with an actor's place only on a tic not told yet, where it is expected, and again as that tic is
+told, so a stop it was wrong about lets go; and on one whose frame, or part of it, was lost, whose
+stop holds until the lost records would have been sent again (`ComputeThingHold`). An event's copies
+come sooner, but a missile gone in its hit's own tic has none. A step settled is not looked at again
+(`ComputeThingWalked`). An actor no record tells of is met where it stands. Itself and its shooter
+are known by pointer or by id, so a hidden legacy copy counts as them. The actors are walked once a
+tic, as one may move into the path between records; the nearest of the lines', the actors' and the
+planes' stops clamps (`ComputeNearerStop`).
 
 The server's passes are followed. Two missiles both burrowing pass, a mirror's run read from its
 misc word's burrow bit, as the run itself never reaches the client at level 3. One body passes by

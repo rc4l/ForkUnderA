@@ -981,22 +981,22 @@ TEST(SnapshotSample, AStepsPlaceIsOnTheRecordedPathForItsTic)
 	h[3] = sampletest_Record(4111, 0, 422, 380, 32, 0, 0, 0, 0);
 	const SnapSampleGhost g = sampletest_Ghost(h, 3, 4);
 	fixed_t x, y, z;
-	ASSERT_TRUE(ComputeGhostPathAt(g, 4109, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 4109, x, y, z));
 	EXPECT_EQ(DequantPos(430), x);
 	EXPECT_EQ(DequantPos(380), y);
 	EXPECT_EQ(DequantPos(32), z);
-	ASSERT_TRUE(ComputeGhostPathAt(g, 4103, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 4103, x, y, z));
 	EXPECT_EQ(DequantPos(454), x) << "between the older two";
-	ASSERT_TRUE(ComputeGhostPathAt(g, 4114, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 4114, x, y, z));
 	EXPECT_EQ(DequantPos(422), x) << "stopped at its death";
-	ASSERT_TRUE(ComputeGhostPathAt(g, 4098, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 4098, x, y, z));
 	EXPECT_EQ(DequantPos(474), x) << "back along the oldest's -4 a tic";
 	const SnapSampleGhost one = sampletest_Ghost(h, 1, 1);
-	ASSERT_TRUE(ComputeGhostPathAt(one, 4108, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(one, NULL, 4108, x, y, z));
 	EXPECT_EQ(DequantPos(434), x) << "a new mirror's seed alone, on along it";
-	ASSERT_TRUE(ComputeGhostPathAt(one, 4103, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(one, NULL, 4103, x, y, z));
 	EXPECT_EQ(DequantPos(454), x) << "and back, as its spawn replay's steps run";
-	EXPECT_FALSE(ComputeGhostPathAt(sampletest_Ghost(h, 0, 0), 4108, x, y, z));
+	EXPECT_FALSE(ComputeGhostPathAt(sampletest_Ghost(h, 0, 0), NULL, 4108, x, y, z));
 }
 
 // [Kaori-Chani] A death told on its velocity's tic or after ends a missile's flight, an older one
@@ -1027,7 +1027,7 @@ TEST(SnapshotSample, AFlightThatIsOverIsHeldWhereTheDeathWas)
 	EXPECT_LT(DequantPos(480), p.x);
 	EXPECT_EQ(h[1].state.effects, p.effects);
 	fixed_t x, y, z;
-	ASSERT_TRUE(ComputeGhostPathAt(g, 106, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 106, x, y, z));
 	EXPECT_EQ(DequantPos(450), x);
 
 	g.bFlightOver = true;
@@ -1038,10 +1038,44 @@ TEST(SnapshotSample, AFlightThatIsOverIsHeldWhereTheDeathWas)
 	EXPECT_EQ(SNAPMISC_FLOORCLIP, p.misc) << "its other bits kept";
 	EXPECT_EQ(PackEffects(SNAP_FX_VISIBILITYPULSE), p.effects);
 	EXPECT_TRUE(MissileFlagged(h[1].state.misc)) << "the ghost's own state is left";
-	ASSERT_TRUE(ComputeGhostPathAt(g, 106, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 106, x, y, z));
 	EXPECT_EQ(DequantPos(400), x) << "there from then on";
-	ASSERT_TRUE(ComputeGhostPathAt(g, 102, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 102, x, y, z));
 	EXPECT_EQ(DequantPos(350), x) << "and on its path before";
+}
+
+// [Kaori-Chani] One that stood 40 tics and then moved 128 units, as records from tics 100 and 140
+// tell it, with the frames of `lost` to 139 lost: its x on `tic`.
+static fixed_t sampletest_StoodAt(int tic, int lost, WORD misc)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	h[0] = sampletest_Record(100, 1000, 0, 0, 0, 0, 0, 0, misc);
+	h[1] = sampletest_Record(140, 2143, 128, 0, 0, 0, 0, 0, misc);
+	SnapHeard heard;
+	const SnapDatagramMark first = { 1, true, true };
+	ComputeHeardStart(heard, first, 100);
+	for (int t = 101; t <= 140; ++t)
+	{
+		const SnapDatagramMark mark = { (unsigned int)(t - 99), true, true };
+		if ((t < lost) || (t == 140))
+			ComputeHeardTake(heard, mark, t);
+	}
+	const SnapSampleGhost g = sampletest_Ghost(h, 1, 2);
+	fixed_t x, y, z;
+	EXPECT_TRUE(ComputeGhostPathAt(g, &heard, tic, x, y, z));
+	return x;
+}
+
+// [Kaori-Chani] A tic that came whole with no new place for an actor says it hadn't moved, so the
+// line to its next one starts at the last such; a missile's server may have withheld it.
+TEST(SnapshotSample, OneThatStoodStillIsThereUntilATicThatMayHaveMovedIt)
+{
+	EXPECT_EQ(DequantPos(0), sampletest_StoodAt(138, 140, 0)) << "122 aside by the line alone";
+	EXPECT_EQ(DequantPos(0), sampletest_StoodAt(139, 140, 0));
+	EXPECT_EQ(DequantPos(128), sampletest_StoodAt(140, 140, 0));
+	EXPECT_EQ(DequantPos(0), sampletest_StoodAt(136, 137, 0)) << "the last heard";
+	EXPECT_EQ(DequantPos(32), sampletest_StoodAt(137, 137, 0)) << "over the four not told";
+	EXPECT_EQ(DequantPos(64), sampletest_StoodAt(120, 140, SNAP_MISC_BALLISTIC)) << "in flight";
 }
 
 // [Kaori-Chani] A place between two records a teleport told of splits is the one on its side of it.
@@ -1052,12 +1086,12 @@ TEST(SnapshotSample, APathIsNotDrawnAcrossATeleport)
 	h[1] = sampletest_Record(104, 1100, 400, 0, 32, 0, 0, 0, 0);
 	SnapSampleGhost g = sampletest_Ghost(h, 1, 2);
 	fixed_t x, y, z;
-	ASSERT_TRUE(ComputeGhostPathAt(g, 102, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 102, x, y, z));
 	EXPECT_EQ(DequantPos(350), x);
 	g.haveTeleport = true;
 	g.teleportTic = 103;
-	ASSERT_TRUE(ComputeGhostPathAt(g, 102, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 102, x, y, z));
 	EXPECT_EQ(DequantPos(300), x);
-	ASSERT_TRUE(ComputeGhostPathAt(g, 103, x, y, z));
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 103, x, y, z));
 	EXPECT_EQ(DequantPos(400), x);
 }

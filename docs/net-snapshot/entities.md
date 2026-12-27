@@ -438,7 +438,8 @@ The sampler (`computation/sample_compute.h`):
   replay's ballistic reference ([csnap_replay.md](csnap_replay.md)).
 - `ComputeTicBucket`: the tic-gap buckets the interval and jump censuses share.
 - `ComputeGhostPathAt`: a ghost's place on a record tic, between the two positions about it (on its
-  own side of a teleport told of between them), past
+  own side of a teleport told of between them; at the older up to the last tic heard whole, as a
+  frame with no new place says the actor hadn't moved, bar a missile's, which may be withheld), past
   the newest along its velocity, or there once its flight is over, and before the oldest back along
   that one's.
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
