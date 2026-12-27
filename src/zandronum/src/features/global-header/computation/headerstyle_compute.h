@@ -8,6 +8,8 @@
 
 #include "features/global-header/computation/globalheader_compute.h"
 #include "features/global-header/computation/headerreach_compute.h"
+#include "features/menu-style/computation/menupanel_compute.h"
+#include "features/menu-style/computation/stylelump_compute.h"
 #include "features/updater/computation/promptpanel_compute.h"
 
 #include <string>
@@ -74,14 +76,7 @@ struct HeaderStyle
 // [Doruk-Aksoy] The look the bar shipped with, before any lump.
 HeaderStyle ComputeDefaultHeaderStyle();
 
-// [Doruk-Aksoy] Where a lump stopped parsing, with the 1-based line it stopped on.
-struct HeaderStyleError
-{
-	int line;
-	std::string message;
-
-	HeaderStyleError() : line(0) {}
-};
+typedef StyleLumpError HeaderStyleError;
 
 // [Doruk-Aksoy] Applies one lump onto `style`, leaving it untouched and filling `err` when the lump is malformed.
 bool ComputeApplyHeaderStyle(const std::string &text, HeaderStyle &style, HeaderStyleError &err);
@@ -91,6 +86,9 @@ HeaderMetrics ComputeStyledHeaderMetrics(const HeaderStyle &style, int contentHe
 
 // [Doruk-Aksoy] How far the menus move down to clear the bar, none when the style hides it.
 int ComputeStyledMenuClearance(const HeaderStyle &style, const HeaderMetrics &m);
+
+// [Doruk-Aksoy] What the prompts and panel menus draw in: the bar's colours at the panels' own opacity once a lump changes them, and the lit pill's text colour.
+MenuPanelLook ComputeHeaderPanelLook(const HeaderStyle &style, const MenuPanelLook &shipped);
 
 // [Doruk-Aksoy] A pill's gradient: lit wins over raised (hover or keyboard), and a reach tint recolours it.
 void ComputeHeaderPillColors(const HeaderStyle &style, bool lit, bool raised, ReachTint tint,

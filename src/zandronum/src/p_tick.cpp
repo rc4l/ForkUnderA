@@ -43,11 +43,13 @@
 #include "cl_main.h"
 #include "astar.h"
 #include "botpath.h"
+#include "features/smart-chase/smartchase.h"
 #include "features/telemetry/telemetry.h"
 #include "features/gameloop/computation/tickerpause_compute.h"   // [rc4l] ComputeMenuPausesTicker
 #include "features/net-session/computation/movebuffer_compute.h"
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the client census scope
 #include "features/sticky/sticky.h"   // [MGOOOOOO] the end-of-tic pass
+#include "features/tic-pain/ticpain.h"	// [Doruk-Aksoy] EndOfTic
 #include "features/effects/effects.h"	// [Doruk-Aksoy] FUA_EFFECT records ticked after the thinkers
 #include "features/acs-shaders/acsshaders.h"	// [Doruk-Aksoy] zx::acsshaders::FollowServerClock
 #include "features/acs-keyinput/keyinput.h"	// [Doruk-Aksoy] zx::keyinput::TakeForTic
@@ -438,6 +440,7 @@ void P_Ticker (void)
 		// [Kaori-Chani] features/net-snapshot: scripts that waited for their activator's mirror
 		// start here, before the thinkers run and ahead of the tic's end scan.
 		zx::netsnapshot::RunEarlyCalls( );
+		zx::smartchase::Tick ();	// [Doruk-Aksoy] features/smart-chase
 		{
 			ZX_ZONE ("sim/thinkers"); // [rc4l] actors, scripts and lights in features/telemetry, which perf.ticprof reads too
 			// [Kaori-Chani] features/net-snapshot: the thinkers' share of a tic, for the client's
@@ -445,6 +448,8 @@ void P_Ticker (void)
 			const zx::netsnapshot::CensusScope think( zx::netsnapshot::SNAPCENSUS_THINKERS );
 			DThinker::RunThinkers ();
 		}
+		// [Doruk-Aksoy] features/tic-pain: each actor with a PainThreshold is judged once on all the damage the tic dealt it.
+		zx::ticpain::EndOfTic ();
 		// [Doruk-Aksoy] features/effects: every FUA_EFFECT record's tic, after the thinkers that spawned them.
 		zx::effects::Tick ();
 		// [MGOOOOOO] features/sticky: each stuck actor on its host where every mover left it, whatever order they thought in.

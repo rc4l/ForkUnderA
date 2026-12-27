@@ -542,6 +542,27 @@ TEST(FlatMeshCompute, TheFramesSkyboxIsTheOneWithTheMostSkyWhateverTheOrder)
 	EXPECT_EQ(3, ComputeSkyViewpointWinner(a));   // [Doruk-Aksoy] 300 each: the lower record
 }
 
+// [Doruk-Aksoy] Several skyboxes a frame: each drawn once, in the winner's order, as many as the cap allows.
+TEST(FlatMeshCompute, AFramesSkyboxesRankInTheWinnersOrderEachOnce)
+{
+	SkyViewpointVotes v;
+	ComputeClearSkyVotes(v);
+	int out[4] = { -2, -2, -2, -2 };
+	EXPECT_EQ(0, ComputeSkyViewpointRanking(v, out, 4));
+	ComputeSkyViewpointVote(v, kSkyCaptureStack, 5, 9000.f);
+	ComputeSkyViewpointVote(v, kSkyCaptureMain, 3, 100.f);
+	ComputeSkyViewpointVote(v, kSkyCaptureMain, 8, 400.f);
+	ComputeSkyViewpointVote(v, kSkyCaptureMain, 1, 100.f);
+	ComputeSkyViewpointVote(v, kSkyCaptureStack, 8, 50.f);
+	ASSERT_EQ(4, ComputeSkyViewpointRanking(v, out, 4));
+	EXPECT_EQ(8, out[0]);
+	EXPECT_EQ(1, out[1]);   // [Doruk-Aksoy] 100 each: the lower record
+	EXPECT_EQ(3, out[2]);
+	EXPECT_EQ(5, out[3]);   // [Doruk-Aksoy] a stacked view's only after the player's, and 8's stacked vote not again
+	EXPECT_EQ(2, ComputeSkyViewpointRanking(v, out, 2));
+	EXPECT_EQ(ComputeSkyViewpointWinner(v), out[0]);
+}
+
 TEST(FlatMeshCompute, ThePlayersSkyOutranksAStackedViewsAndOtherListsDoNotCount)
 {
 	SkyViewpointVotes v;

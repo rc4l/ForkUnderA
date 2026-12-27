@@ -42,3 +42,12 @@ TEST(PolyWallProbe, WallOfNoLengthGivesItsMiddle)
 	EXPECT_FLOAT_EQ(8.f, px);
 	EXPECT_FLOAT_EQ(8.f, py);
 }
+
+// [Doruk-Aksoy] ZDCMP2's dig site gate (polyobjects 117 and 118), whose texture jumped 144 units up as it slid over the gatehouse.
+TEST(PolyWallPegging, OnlyATwoSidedPolyobjectLineKeepsItsOwnSectors)
+{
+	EXPECT_TRUE(ComputePegsToOwnSectors(true, true));
+	EXPECT_FALSE(ComputePegsToOwnSectors(true, false));
+	EXPECT_FALSE(ComputePegsToOwnSectors(false, true));
+	EXPECT_FALSE(ComputePegsToOwnSectors(false, false));
+}

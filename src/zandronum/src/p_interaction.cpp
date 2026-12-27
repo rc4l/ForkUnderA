@@ -100,6 +100,7 @@
 #include "computation/inventoryselect_compute.h"	// [rc4l] ComputeSelectsInventory, ComputeInventoryBarTics
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Forget
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] Hates
+#include "features/tic-pain/ticpain.h"	// [Doruk-Aksoy] Waits, NoteHit
 
 // [BC] Ugh.
 void SERVERCONSOLE_UpdatePlayerInfo( LONG lPlayer, ULONG ulUpdateFlags );
@@ -121,6 +122,9 @@ EXTERN_CVAR (Bool, show_obituaries)
 // [AK] If true, the intensity of the blood on the screen takes into account
 // the player's max health instead of a hard-coded health of 100.
 CVAR( Bool, blood_fade_usemaxhealth, false, CVAR_ARCHIVE )
+
+// [Doruk-Aksoy] Doom's rule that a weak killing shot from far below throws every other victim toward it, four times as hard; off by default, and only the server reads it.
+CVAR( Bool, sv_fua_forwardfall, false, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING )
 
 // [rc4l] Ported from zandronum@98b9d467a0fa13b34487772e5024e31f58751d54: the Terminator's frag award as a server setting.
 // [TRSR] Adjusts the number of frags gained when fragging the Terminator.
@@ -1194,8 +1198,22 @@ static inline bool isFakePain(AActor *target, AActor *inflictor, int damage)
 	return ((target->flags7 & MF7_ALLOWPAIN && damage > 0) || ((inflictor != NULL) && (inflictor->flags7 & MF7_CAUSEPAIN)));
 }
 
-// [Doruk-Aksoy] uzdoom@a8e7a7c9c9 TriggerPainChance as a script calls it: whether the target flinched, its pain state sent when sends says.
-bool P_TriggerPainChance (AActor *target, FName mod, bool forcedPain, bool sends)
+// [Doruk-Aksoy] Whether a hit may hurt its target at all. DMG_NO_PAIN is the per-hit form of +NOPAIN: a ripper with +RIPPERNOPAIN passes it for its rips only, so its last explosion can still hurt.
+static inline bool MayFeelPain(AActor *target, AActor *inflictor, int flags)
+{
+	return !(flags & DMG_NO_PAIN) &&
+		!(target->flags5 & MF5_NOPAIN) && (inflictor == NULL || !(inflictor->flags5 & MF5_PAINLESS)) &&
+		(target->player != NULL || !G_SkillProperty(SKILLP_NoPain)) && !(target->flags & MF_SKULLFLY);
+}
+
+// [Doruk-Aksoy] The damage type a hit's pain state is looked up by: its inflictor's PainType when it has one.
+static inline FName PainStateType(AActor *inflictor, FName mod)
+{
+	return (inflictor && inflictor->Cls().PainType != NAME_None) ? FName(inflictor->Cls().PainType) : mod;
+}
+
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9 TriggerPainChance as a script calls it: whether the target flinched, its pain state (stateType's when given) sent when sends says, felt set when the chance came up and it was not electrocuted instead.
+bool P_TriggerPainChance (AActor *target, FName mod, bool forcedPain, bool sends, FName stateType, bool *felt)
 {
 	if (target == NULL || (target->flags5 & MF5_NOPAIN) || target->health < 1)
 		return false;
@@ -1220,7 +1238,9 @@ bool P_TriggerPainChance (AActor *target, FName mod, bool forcedPain, bool sends
 			target->Howl();
 		return false;
 	}
-	FState *painstate = target->FindState(NAME_Pain, mod);
+	if (felt != NULL)
+		*felt = true;
+	FState *painstate = target->FindState(NAME_Pain, (mod == NAME_Electric || stateType == NAME_None) ? mod : stateType);
 	if (painstate != NULL)
 	{
 		flinched = true;
@@ -1256,6 +1276,7 @@ static int P_DamageMobjNow (AActor *target, AActor *inflictor, AActor *source, i
 	FState * woundstate = NULL;
 	PainChanceList * pc = NULL;
 	bool justhit = false;
+	bool mayHurt = false;	// [Doruk-Aksoy] Declared up here so no goto below jumps its initialisation.
 	// [BC]
 	LONG	lOldTargetHealth;
 	// [MobiusU9B] What this roll cost a player, for fua_damagetaken; declared up here so no goto below jumps its initialisation.
@@ -1589,7 +1610,7 @@ thrust:
 			}
 			else
 			{
-				ang = R_PointToAngle2 (origin->x, origin->y, target->x, target->y);
+				ang = origin->AngleTo(target);
 			}
 
 			// Calculate this as float to avoid overflows so that the
@@ -1611,9 +1632,12 @@ thrust:
 			if ((damage < 40) && (damage > target->health)
 				 && (zx::reversegravity::FeetOver (target, origin) > 64*FRACUNIT)	// [MGOOOOOO] as its own ground has it
 				 && (pr_damagemobj()&1)
+				 && sv_fua_forwardfall	// [Doruk-Aksoy] asked after the random draw, so either setting draws alike
 				 // [RH] But only if not too fast and not flying
 				 && thrust < 10*FRACUNIT
 				 && !(target->flags & MF_NOGRAVITY)
+				 // [Doruk-Aksoy] Ported from uzdoom@460c400315778d3c5a614216c2b498f1afcaad4c: a victim with the flag never falls forward either.
+				 && !(target->flags5 & MF5_NOFORWARDFALL)
 				 && (inflictor == NULL || !(inflictor->flags5 & MF5_NOFORWARDFALL))
 				 )
 			{
@@ -2016,11 +2040,8 @@ fakepain: // [rc4l] uzdoom pain cluster: skip everything above, but still obey t
 	// filter chain above now leaves `damage` at the value the pain chance should see, so there is
 	// nothing left to swap back in or to return separately.
 
-	// [MGOOOOOO] DMG_NO_PAIN is the per-hit form of +NOPAIN: a ripper with +RIPPERNOPAIN passes it
-	// for its rips only, so the projectile's terminal explosion can still make the victim flinch.
-	if (!(flags & DMG_NO_PAIN) &&
-		!(target->flags5 & MF5_NOPAIN) && (inflictor == NULL || !(inflictor->flags5 & MF5_PAINLESS)) &&
-		(target->player != NULL || !G_SkillProperty(SKILLP_NoPain)) && !(target->flags & MF_SKULLFLY))
+	mayHurt = MayFeelPain(target, inflictor, flags);
+	if (mayHurt)
 	{
 		pc = target->GetClass()->ActorInfo->PainChances;
 		painchance = target->PainChance;
@@ -2033,10 +2054,8 @@ fakepain: // [rc4l] uzdoom pain cluster: skip everything above, but still obey t
 			}
 		}
 
-		// [rc4l] uzdoom@f161c0c50 briefly let fakedPain reach the pain chance below the
-		// threshold; uzdoom@d45d45583 took that back eight minutes later so PainThreshold is
-		// honoured again. This is the settled form -- do not reintroduce the || fakedPain.
-		if (((damage >= target->Ext().PainThreshold && pr_damagemobj() < painchance) ||
+		// [Doruk-Aksoy] features/tic-pain: a target with a PainThreshold runs its pain chance once as the tic ends, so only +FORCEPAIN hurts it here.
+		if (((!zx::ticpain::Waits(target) && pr_damagemobj() < painchance) ||
 			(inflictor != NULL && (inflictor->flags6 & MF6_FORCEPAIN))) &&
 			( NETWORK_InClientMode() == false ))
 		{
@@ -2068,7 +2087,7 @@ dopain:
 			else
 			{
 				justhit = true;
-				FState *painstate = target->FindState(NAME_Pain, ((inflictor && inflictor->Cls().PainType != NAME_None) ? FName(inflictor->Cls().PainType) : mod));
+				FState *painstate = target->FindState(NAME_Pain, PainStateType(inflictor, mod));
 				if (painstate != NULL)
 				{
 					// If we are the server, tell clients about the state change.
@@ -2135,8 +2154,13 @@ dopain:
 	}
 
 	// killough 11/98: Don't attack a friend, unless hit by that friend.
-	if (justhit && (target->target == source || !target->target || !target->IsFriend(target->target)))
+	const bool fightsBack = target->target == source || !target->target || !target->IsFriend(target->target);
+	if (justhit && fightsBack)
 		target->flags |= MF_JUSTHIT;    // fight back!
+
+	// [Doruk-Aksoy] features/tic-pain: judged with the rest of the tic's damage as the tic ends.
+	if (zx::ticpain::Waits(target))
+		zx::ticpain::NoteHit(target, { damage, mod, PainStateType(inflictor, mod), mayHurt, justhit, fightsBack });
 
 	// [rc4l] uzdoom pain cluster: report the verdict the early return would have given. An
 	// invulnerable victim still says -1 even though it flinched; otherwise hand back the damage

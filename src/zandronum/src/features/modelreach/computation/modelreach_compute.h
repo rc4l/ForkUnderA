@@ -73,6 +73,13 @@ struct Box
 	double left, bottom, right, top;
 };
 
+// [Doruk-Aksoy] A box holding nothing, which any point or box grows, and one grown to hold another, an empty one adding nothing.
+Box ComputeEmptyBox();
+void ComputeGrowBox(Box &b, const Box &other);
+
+// [Doruk-Aksoy] Whether the square `radius` around a point meets a box, never an empty one.
+bool ComputeBoxNear(const Box &b, double x, double y, double radius);
+
 // [Doruk-Aksoy] The square `reach` around an actor wherever it stands between its last tic's spot and this one's.
 Box ComputeFootprintBox(double prevX, double prevY, double x, double y, double reach);
 
@@ -95,6 +102,12 @@ void ComputeFootprintSectors(const FootLine *lines, int count, const Box &b, int
 
 // [Doruk-Aksoy] Whether any of the sectors carries this walk's stamp.
 bool ComputeAnyReached(const int *sectors, int count, const unsigned *stamps, int stampCount, unsigned stamp);
+
+// [Doruk-Aksoy] Whether reachedAt(x, y) holds at a corner of the square `radius` around an actor, whose body then stands partly in a place a walk reached though its centre does not.
+template <class T, class At> bool ComputeCornerReached(T x, T y, T radius, At reachedAt)
+{
+	return radius > T(0) && (reachedAt(x - radius, y - radius) || reachedAt(x + radius, y - radius) || reachedAt(x - radius, y + radius) || reachedAt(x + radius, y + radius));
+}
 
 }} // namespace zx::modelreach
 

@@ -22,10 +22,15 @@ export const SPECIAL = Object.freeze({
   Line_SetTextureOffset: 53,
   Line_SetBlocking: 55,
   Line_SetTextureScale: 56,
+  Sector_SetPortal: 57,
+  Line_SetPortalTarget: 107,
+  Line_SetPortal: 156,
+  Line_QuickPortal: 301,
   Plat_PerpetualRaise: 60,
   Ceiling_LowerInstant: 193,
   ACS_Execute: 80,
   ACS_ExecuteAlways: 226,
+  Teleport: 70,
   Teleport_NoFog: 71,
   TeleportOther: 76,
   DamageThing: 73,
@@ -59,6 +64,8 @@ export const SPECIAL = Object.freeze({
   Sector_SetFloorPanning: 187,
   Sector_SetRotation: 185,
   Sector_Set3DFloor: 160,
+  ThrustThing: 72,
+  Thing_Hate: 177,
   Plane_Align: 181,
   Line_Mirror: 182,
   Transfer_Heights: 209,
@@ -109,6 +116,8 @@ export const THING = Object.freeze({
   RocketBox: 2046,
   DoomImp: 3001,
   Demon: 3002,
+  Revenant: 66,
+  HateTarget: 9076,
   Zombieman: 3004,
   SpringPadZone: 5068,
   MapSpot: 9001,
@@ -117,6 +126,7 @@ export const THING = Object.freeze({
   LowerStackLookOnly: 9078,
   SkyViewpoint: 9080,
   SkyPicker: 9081,
+  SkyCamCompat: 9083,
   PointLight: 9800,
   AmbientSound: 14065,
 });
@@ -129,6 +139,7 @@ export const SECTOR_TYPE = Object.freeze({
 
 // [rc4l] Things the engine handles itself rather than through DECORATE, checked against p_local.h's PO_ enum.
 export const ENGINE_THING = Object.freeze({
+  VertexFloorZ: 1504,
   PolyAnchor: 9300,
   PolySpawn: 9301,
 });

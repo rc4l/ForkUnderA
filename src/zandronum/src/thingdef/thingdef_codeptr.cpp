@@ -1202,7 +1202,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInsideMeleeRange)
 // [Doruk-Aksoy] UZDoom's CheckIfCloser: the exact distance across the ground (Distance2D), not P_AproxDistance's up to 12% over; no target is never closer.
 static bool IsCloser(AActor *self, AActor *target, fixed_t dist, bool noz)
 {
-	return target != NULL && zx::decorateuzdoom::ComputeCloserThan(FIXED2DBL(self->x-target->x), FIXED2DBL(self->y-target->y),
+	return target != NULL && zx::decorateuzdoom::ComputeCloserThan(FIXED2DBL(target->Vec2To(self).x), FIXED2DBL(target->Vec2To(self).y),
 		FIXED2DBL(self->z), FIXED2DBL(self->z + self->height), FIXED2DBL(target->z), FIXED2DBL(target->z + target->height), FIXED2DBL(dist), noz);
 }
 
@@ -2567,10 +2567,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 		// [rc4l] uzdoom@fd354dbe9: CPF_NOTURN keeps the attacker's facing.
 		if (!(flags & CPF_NOTURN))
 		{
-			self->angle = R_PointToAngle2 (self->x,
-											self->y,
-											linetarget->x,
-											linetarget->y);
+			self->angle = self->AngleTo(linetarget);
 		}
 
 		if (flags & CPF_PULLIN) self->flags |= MF_JUSTATTACKED;
@@ -2740,16 +2737,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 
 	if (aim)
 	{
-		self->angle = R_PointToAngle2 (self->x,
-										self->y,
-										self->target->x,
-										self->target->y);
+		self->angle = self->AngleTo(self->target);
 	}
 	self->pitch = P_AimLineAttack (self, self->angle, MISSILERANGE, &linetarget, ANGLE_1*60, 0, aim ? self->target : NULL);
 	if (linetarget == NULL && aim)
 	{
 		// We probably won't hit the target, but aim at it anyway so we don't look stupid.
-		FVector2 xydiff((double)(self->target->x - self->x),(double)( self->target->y - self->y));
+		const fixedvec2 to = self->Vec2To(self->target);
+		FVector2 xydiff((double)to.x, (double)to.y);
 		double zdiff = (double)((double)((self->target->z + (self->target->height>>1)) -
 						(self->z + (self->height>>1) - self->floorclip)));
 		self->pitch = int(atan2(zdiff, xydiff.Length()) * ANGLE_180 / -M_PI);
@@ -2757,9 +2752,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 	// Let the aim trail behind the player
 	if (aim)
 	{
-		saved_angle = self->angle = R_PointToAngle2 (self->x, self->y,
-										self->target->x - FixedMul(self->target->velx, VelEffect),
-										self->target->y - FixedMul(self->target->vely, VelEffect));
+		saved_angle = self->angle = self->AngleTo(self->target, -FixedMul(self->target->velx, VelEffect), -FixedMul(self->target->vely, VelEffect));
 
 		if (aim == CRF_AIMDIRECT)
 		{
@@ -2770,9 +2763,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 			self->y += Spawnofs_XY * finesine[self->angle >> ANGLETOFINESHIFT];
 			zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the rail fires
 			Spawnofs_XY = 0;
-			self->angle = R_PointToAngle2 (self->x, self->y,
-											self->target->x - FixedMul(self->target->velx, VelEffect),
-											self->target->y - FixedMul(self->target->vely, VelEffect));
+			self->angle = self->AngleTo(self->target, -FixedMul(self->target->velx, VelEffect), -FixedMul(self->target->vely, VelEffect));
 		}
 
 		// [Doruk-Aksoy] uzdoom@5b98eade's shadow check from where the rail fires; the angle is restored afterwards, not set to the spread (uzdoom@671291227e).
@@ -4733,8 +4724,9 @@ static bool DoCheckSightOrRange(AActor *self, AActor *camera, double range, bool
 		return false;
 	}
 	// Check distance first, since it's cheaper than checking sight.
-	double dx = (double)(self->x - camera->x);
-	double dy = (double)(self->y - camera->y);
+	const fixedvec2 fromcam = camera->Vec2To(self);
+	double dx = (double)fromcam.x;
+	double dy = (double)fromcam.y;
 	double dz;
 	fixed_t eyez = zx::reversegravity::SightZ (camera);	// same eye height as P_CheckSight
 	if (eyez > self->z + self->height)
@@ -4819,8 +4811,9 @@ static bool DoCheckRange(AActor *self, AActor *camera, double range, bool twodi)
 		return false;
 	}
 	// Check distance first, since it's cheaper than checking sight.
-	double dx = (double)(self->x - camera->x);
-	double dy = (double)(self->y - camera->y);
+	const fixedvec2 fromcam = camera->Vec2To(self);
+	double dx = (double)fromcam.x;
+	double dy = (double)fromcam.y;
 	double dz;
 	fixed_t eyez = zx::reversegravity::SightZ (camera);	// same eye height as P_CheckSight
 	if (twodi){	// [rc4l] two_dimension: measure the horizontal distance only, ignoring height.
@@ -5927,8 +5920,7 @@ bool zx::decorateuzdoom::CheckIfTargetInLOS(AActor *self, angle_t fov, int flags
 	// [FDARI] If actors share team, don't jump
 	if ((flags & JLOSF_ALLYNOJUMP) && self->IsFriend(target)) return false;
 
-	fixed_t distance = P_AproxDistance(target->x - self->x, target->y - self->y);
-	distance = P_AproxDistance(distance, target->z - self->z);
+	fixed_t distance = self->AproxDistance3D(target);
 
 	if (dist_max && (distance > dist_max)) return false;
 
@@ -5958,10 +5950,7 @@ bool zx::decorateuzdoom::CheckIfTargetInLOS(AActor *self, angle_t fov, int flags
 
 	if (fov && (fov < ANGLE_MAX))
 	{
-		an = R_PointToAngle2 (viewport->x,
-							  viewport->y,
-							  target->x,
-							  target->y)
+		an = viewport->AngleTo(target)
 			- viewport->angle;
 
 		if (an > (fov / 2) && an < (ANGLE_MAX - (fov / 2)))
@@ -6026,8 +6015,7 @@ bool zx::decorateuzdoom::CheckIfInTargetLOS(AActor *self, angle_t fov, int flags
 
 	if ((flags & JLOSF_DEADNOJUMP) && (target->health <= 0)) return false;
 
-	fixed_t distance = P_AproxDistance(target->x - self->x, target->y - self->y);
-	distance = P_AproxDistance(distance, target->z - self->z);
+	fixed_t distance = self->AproxDistance3D(target);
 
 	if (dist_max && (distance > dist_max)) return false;
 
@@ -6047,10 +6035,7 @@ bool zx::decorateuzdoom::CheckIfInTargetLOS(AActor *self, angle_t fov, int flags
 
 	if (fov && (fov < ANGLE_MAX))
 	{
-		an = R_PointToAngle2 (target->x,
-							  target->y,
-							  self->x,
-							  self->y)
+		an = target->AngleTo(self)
 			- target->angle;
 
 		if (an > (fov / 2) && an < (ANGLE_MAX - (fov / 2)))
@@ -6477,7 +6462,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPainThreshold)
 
 	AActor *mobj = COPY_AAPTR(self, ptr);
 	if (mobj != NULL)
-		mobj->SetExt(&ZxActorExt::PainThreshold, threshold);
+		mobj->PainThreshold = threshold;
 }
 
 
@@ -6823,7 +6808,7 @@ DEFINE_ACTION_FUNCTION_PARAMS (AActor, A_FaceConsolePlayer) {
 		return;
 
 	// Find the angle between the actor and the console player.
-	Angle = R_PointToAngle2( self->x, self->y, pConsolePlayer->x, pConsolePlayer->y );
+	Angle = self->AngleTo(pConsolePlayer);
 	DeltaAngle = Angle - self->angle;
 
 	if (( MaxTurnAngle == 0 ) || ( DeltaAngle < MaxTurnAngle ) || ( DeltaAngle > ( ANGLE_MAX - MaxTurnAngle + 1 )))
@@ -7898,13 +7883,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_WolfAttack)
 
 
 	// Target can dodge if it can see enemy
-	angle_t angle = R_PointToAngle2(self->target->x, self->target->y, self->x, self->y) - self->target->angle;
+	angle_t angle = self->target->AngleTo(self) - self->target->angle;
 	angle >>= 24;
 	bool dodge = (P_CheckSight(self->target, self) && (angle>226 || angle<30));
 
 	// Distance check is simplistic
-	fixed_t dx = abs (self->x - self->target->x);
-	fixed_t dy = abs (self->y - self->target->y);
+	const fixedvec2 to = self->Vec2To(self->target);
+	fixed_t dx = abs (to.x);
+	fixed_t dy = abs (to.y);
 	fixed_t dz;
 	fixed_t dist = dx > dy ? dx : dy;
 
@@ -8792,7 +8778,7 @@ static AActor *MBF21_FindTracerCheck(AActor *mo, int index, void *param)
 			continue;
 		if (fov > 0)
 		{
-			angle_t an = R_PointToAngle2(mo->x, mo->y, other->x, other->y) - mo->angle;
+			angle_t an = mo->AngleTo(other) - mo->angle;
 			if (an > ANGLE_180)
 				an = 0 - an;
 			if (an > fov / 2)
@@ -8841,7 +8827,7 @@ static bool Mbf21InSight(AActor *self, AActor *other, angle_t fov)
 		return false;
 	if (fov > 0)
 	{
-		angle_t an = R_PointToAngle2(self->x, self->y, other->x, other->y) - self->angle;
+		angle_t an = self->AngleTo(other) - self->angle;
 		if (an > ANGLE_180)
 			an = 0 - an;
 		if (an > fov / 2)
@@ -9014,7 +9000,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponMeleeAttack)
 		S_Sound (self, CHAN_WEAPON, hitsound, 1, ATTN_NORM, true);	// [rc4l] Inform the clients.
 
 	// turn to face the target
-	self->angle = R_PointToAngle2(self->x, self->y, linetarget->x, linetarget->y);
+	self->angle = self->AngleTo(linetarget);
 
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SetThingAngle( self );

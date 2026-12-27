@@ -53,7 +53,7 @@ test("during the climb a client fails on an enemy missing or hurt differently, a
 });
 
 test("it hosts the stock enemies' maps with the cvar off at launch, a player and an observer in each config", () => {
-  assert.deepEqual(MAPS, ["MAP05", "MAP06", "MAP07"]);
+  assert.deepEqual(MAPS, ["MAP05", "MAP06", "MAP07", "MAP08"]);
   assert.ok(STAIR_MAPS.MAP07.control, "the flat walk every offset is set against");
   for (const m of MAPS) assert.ok(STAIR_MAPS[m].enemies, m);
   assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "ping100", "lossy-observer"]);
@@ -72,6 +72,12 @@ test("the floor under a box is the highest step it covers, and none when an edge
   assert.equal(boxFloor(floors, 900, 64), 0, "on the landing");
   assert.equal(boxFloor(floors, 496, 64), null, "its north edge on the 560 step");
   assert.equal(boxFloor(STAIR_MAPS.MAP07.floors, 512, 64), 0, "a flat line between equal floors decides nothing");
+  // [Doruk-Aksoy] On the ramp's middle, at its top edge once the box meets it, and undecided where it only just does.
+  const ramp = STAIR_MAPS.MAP08.floors;
+  assert.equal(boxFloor(ramp, 568, 20), -52);
+  assert.equal(boxFloor(ramp, 568, 64), 0);
+  assert.equal(boxFloor(ramp, 520, 64), 8 * 104 / 112 - 104);
+  assert.equal(boxFloor(ramp, 560, 64), null);
   assert.deepEqual(RADIUS, { DoomImp: 20, Fatso: 48, Arachnotron: 64 });
 });
 

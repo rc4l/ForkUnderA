@@ -17,6 +17,7 @@ using zx::ComputeClampedSelection;
 using zx::ComputeRestoredScroll;
 using zx::ComputePingBucket;
 using zx::ComputeRowWindow;
+using zx::ComputeServerCountText;
 using zx::ComputeSpinnerFrame;
 using zx::PingBucket;
 using zx::RowWindow;
@@ -168,6 +169,28 @@ TEST( ClampedSelection, TracksAListChangingUnderIt )
 	EXPECT_EQ( ComputeClampedSelection( 5, 0 ), -1 );   // list emptied -> nothing selected
 	EXPECT_EQ( ComputeClampedSelection( -1, 0 ), -1 );
 	EXPECT_EQ( ComputeClampedSelection( 0, -2 ), -1 );  // nonsense total
+}
+
+// ---- Server count text -----------------------------------------------------
+
+TEST( ServerCountText, OnlyOneServerIsSingular )
+{
+	EXPECT_EQ( ComputeServerCountText( 0, 0, false ), "0 servers" );
+	EXPECT_EQ( ComputeServerCountText( 1, 1, false ), "1 server" );
+	EXPECT_EQ( ComputeServerCountText( 2, 2, false ), "2 servers" );
+	EXPECT_EQ( ComputeServerCountText( 11, 11, false ), "11 servers" );
+}
+
+TEST( ServerCountText, AFilteredCountAgreesWithTheTotal )
+{
+	EXPECT_EQ( ComputeServerCountText( 1, 1, true ), "1 of 1 server" );
+	EXPECT_EQ( ComputeServerCountText( 1, 5, true ), "1 of 5 servers" );
+	EXPECT_EQ( ComputeServerCountText( 2, 5, true ), "2 of 5 servers" );
+}
+
+TEST( ServerCountText, AnUnfilteredCountIgnoresTheTotal )
+{
+	EXPECT_EQ( ComputeServerCountText( 1, 5, false ), "1 server" );
 }
 
 // ---------------------------------------------------------- restoring a scroll position
