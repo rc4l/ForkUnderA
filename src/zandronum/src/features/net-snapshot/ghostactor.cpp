@@ -5530,6 +5530,17 @@ static fixed_t ghost_ClampPlane(const sector_t * pSec, const GhostWallTrace * pT
 		pTraced->planeSpeed, sqrt(ex * ex + ey * ey), ceiling, centre.Raw()));
 }
 
+// [Kaori-Chani] The same plane where a frame draws a pose whose tic's end was held to its own.
+static fixed_t ghost_PlaneAt(const GhostWallTrace * pTraced, unsigned int id, const fixed_t at[3],
+	bool ceiling)
+{
+	SnapGhostPose here;
+	here.x = at[0];
+	here.y = at[1];
+	here.z = at[2];
+	return ghost_ClampPlane(P_PointInSector(at[0], at[1]), pTraced, id, here, ceiling);
+}
+
 // [Kaori-Chani] ComputeThingHold at this client's ping, as the server tells it.
 static int ghost_ThingHold()
 {
@@ -5804,16 +5815,49 @@ static void ghost_FoldCopy(SnapSmooth & copy, unsigned int id, const SnapGhostPo
 		outX, outY, outZ);
 }
 
+// [Kaori-Chani] A pose past where its path stops, `stop` along it, held there.
+static bool ghost_HoldAtStop(SnapGhostPose & pose, float stop)
+{
+	fixed_t at[3] = { pose.x, pose.y, pose.z };
+	const fixed_t from[3] = { pose.ox, pose.oy, pose.oz };
+	const fixed_t vel[3] = { pose.vx, pose.vy, pose.vz };
+	if (ComputeStopClamp(stop, from, vel, pose.exAccelZ, at) == false)
+		return false;
+	pose.x = at[0];
+	pose.y = at[1];
+	pose.z = at[2];
+	return true;
+}
+
+// [Kaori-Chani] Whether a trace is of a pose's own record, so its stop is that pose's.
+static bool ghost_TraceIsOf(const GhostWallTrace & wt, const SnapGhostPose & pose)
+{
+	return (wt.capMS > 0) && (wt.ox == pose.ox) && (wt.oy == pose.oy) && (wt.oz == pose.oz)
+		&& (wt.vx == pose.vx) && (wt.vy == pose.vy) && (wt.vz == pose.vz);
+}
+
+// [Kaori-Chani] The model at a frame's own moment, held at the stop the tic's trace found, if any,
+// as the tic's end is, or a mirror waiting there would start each tic past it.
+static bool ghost_SampleFrame(unsigned int id, unsigned int renderMS,
+	const GhostWallTrace * pTraced, SnapGhostPose & atFrame)
+{
+	if (SampleGhostQuiet(id, renderMS, atFrame) == false)
+		return false;
+	if ((pTraced != NULL) && atFrame.extrapolated && ghost_TraceIsOf(*pTraced, atFrame))
+		ghost_HoldAtStop(atFrame, pTraced->stop);
+	return true;
+}
+
 // [Kaori-Chani] fua_csnap_heldcheck: the frame's fold from a second sample, as before, and the
 // tic's end folded on from each chain; true where the mirror would be drawn elsewhere.
 static bool ghost_HeldDiffers(const SnapSmooth & carried, const SnapSmooth & kept,
 	unsigned int id, const SnapGhostPose & pose, unsigned int renderMS, unsigned int tickEndMS,
-	const fixed_t here[3])
+	const GhostWallTrace * pTraced, const fixed_t here[3])
 {
 	SnapSmooth chain = carried;
 	SnapGhostPose atFrame;
 	fixed_t was[3] = { pose.x, pose.y, pose.z };
-	const bool bSampled = SampleGhostQuiet(id, renderMS, atFrame);
+	const bool bSampled = ghost_SampleFrame(id, renderMS, pTraced, atFrame);
 	if (bSampled)
 		ghost_FoldCopy(chain, id, atFrame, renderMS, was[0], was[1], was[2]);
 	SnapSmooth endWas = chain, endNow = kept;
@@ -9674,10 +9718,9 @@ void zx::netsnapshot::GhostFrame()
 			segs.Mark(kSegWallSweep);
 			bStopsAhead = wt.stopsAhead;
 			pTraced = &wt;
-			fixed_t stopAt[3] = { pose.x, pose.y, pose.z };
-			const fixed_t stopFrom[3] = { pose.ox, pose.oy, pose.oz };
-			const fixed_t stopVel[3] = { pose.vx, pose.vy, pose.vz };
-			const double along = ComputePathAlong(stopFrom, stopAt);
+			const fixed_t pathFrom[3] = { pose.ox, pose.oy, pose.oz };
+			const fixed_t pathAt[3] = { pose.x, pose.y, pose.z };
+			const double along = ComputePathAlong(pathFrom, pathAt);
 			// [Kaori-Chani] One that can't stop at an actor finds none without looking for it.
 			if (wt.bThingWalk == false)
 				wt.thingStop = -1.0f;
@@ -9686,13 +9729,8 @@ void zx::netsnapshot::GhostFrame()
 				wt.thingStop = ghost_ThingScan(pActor, pose, along, wt.things);
 			segs.Mark(kSegWallThings);
 			wt.stop = ComputeNearerStop(ComputeNearerStop(wt.lineStop, wt.thingStop), wt.planeStop);
-			if (ComputeStopClamp(wt.stop, stopFrom, stopVel, pose.exAccelZ, stopAt))
-			{
-				pose.x = stopAt[0];
-				pose.y = stopAt[1];
-				pose.z = stopAt[2];
+			if (ghost_HoldAtStop(pose, wt.stop))
 				++g_wallClamped;
-			}
 		}
 		segs.Mark(kSegWall);
 		// [Kaori-Chani] Its kind and what the frame pose takes of this visit, its counts by kind.
@@ -9726,11 +9764,12 @@ void zx::netsnapshot::GhostFrame()
 				if (fua_csnap_heldcheck)
 				{
 					++g_heldChecks;
-					if (ghost_HeldDiffers(carried, chain, id, pose, renderMS, tickEndMS, hereNow))
+					if (ghost_HeldDiffers(carried, chain, id, pose, renderMS, tickEndMS, pTraced,
+						hereNow))
 						++g_heldDiffs;
 				}
 			}
-			else if (SampleGhostQuiet(id, renderMS, atFrame))
+			else if (ghost_SampleFrame(id, renderMS, pTraced, atFrame))
 			{
 				ghost_FoldCopy(chain, id, atFrame, renderMS,
 					hereNow[0], hereNow[1], hereNow[2]);
@@ -9769,7 +9808,10 @@ void zx::netsnapshot::GhostFrame()
 		{
 			const fixed_t floorZ = ghost_ClampPlane(pPlaneSec, pTraced, id, pose, false);
 			if ((pose.z < pActor->z) && (useZ < floorZ))
+			{
 				useZ = floorZ;
+				hereNow[2] = MAX(hereNow[2], ghost_PlaneAt(pTraced, id, hereNow, false));
+			}
 			poseFloor = floorZ;
 			poseBits |= GHOST_POSEV_FLOOR;
 		}
@@ -9780,6 +9822,8 @@ void zx::netsnapshot::GhostFrame()
 			if ((pose.z > pActor->z) && (useZ + pActor->height > ceilZ))
 			{
 				useZ = ceilZ - pActor->height;
+				hereNow[2] = MIN(hereNow[2],
+					ghost_PlaneAt(pTraced, id, hereNow, true) - pActor->height);
 				++g_ceilClamped;
 			}
 			poseCeil = ceilZ - pActor->height;
@@ -12315,8 +12359,7 @@ static bool ghost_PoseAt(const GhostPoseEntry & e, unsigned int renderMS, fixed_
 	if (SampleGhostPosed(e.id, renderMS, e.in, p) == false)
 		return false;
 	const GhostWallTrace * const pWt = (g_wallTrace != NULL) ? &g_wallTrace[e.id] : NULL;
-	const bool bTraced = (pWt != NULL) && (pWt->capMS > 0) && (pWt->ox == p.ox) && (pWt->oy == p.oy)
-		&& (pWt->oz == p.oz) && (pWt->vx == p.vx) && (pWt->vy == p.vy) && (pWt->vz == p.vz);
+	const bool bTraced = (pWt != NULL) && ghost_TraceIsOf(*pWt, p);
 	if (p.extrapolated && (p.exCapMS > 0) && bTraced)
 	{
 		// [Kaori-Chani] The trace looked as far as its cap, and its actors' walk a tic past the
@@ -12327,16 +12370,8 @@ static bool ghost_PoseAt(const GhostPoseEntry & e, unsigned int renderMS, fixed_
 		const bool bStopNearer = (pWt->stop >= 0.0f)
 			&& ((bReach == false) || ((double)pWt->stop <= path.reach));
 		const float stop = bStopNearer ? pWt->stop : (bReach ? (float)path.reach : -1.0f);
-		fixed_t stopAt[3] = { p.x, p.y, p.z };
-		const fixed_t stopFrom[3] = { p.ox, p.oy, p.oz };
-		const fixed_t stopVel[3] = { p.vx, p.vy, p.vz };
-		if (ComputeStopClamp(stop, stopFrom, stopVel, p.exAccelZ, stopAt))
-		{
-			p.x = stopAt[0];
-			p.y = stopAt[1];
-			p.z = stopAt[2];
+		if (ghost_HoldAtStop(p, stop))
 			c.heldReach += bStopNearer ? 0u : 1u;
-		}
 	}
 	else if (p.extrapolated && (p.exCapMS > 0))
 	{

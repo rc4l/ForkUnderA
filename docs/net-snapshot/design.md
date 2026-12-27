@@ -1357,7 +1357,7 @@ carries an offset, `drawn = target + offset`:
   animation is at. An alpha held still where Tick would move it, as on a frozen level, drops the
   anchor, and the render word carries the live alpha again.
 - **Order**: sampler, wall clamp on the model, offset, then the floor and ceiling clamps on the drawn
-  position.
+  position, for the frame's own moment as for the tic's end.
 - **Reset** on mirror creation (including after a hard resync), a level unload, a rebaseline (stream
   epoch), and a map reset (the mover gate's window, which ends in its replay; nothing is smoothed
   inside it).

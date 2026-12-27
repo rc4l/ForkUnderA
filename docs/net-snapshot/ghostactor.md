@@ -309,7 +309,11 @@ its frames draw; any other read of `I_GetTimeFrac` inside that fill still sees t
 it leaves is what the frame's own folds are taken from. A held exit's pose is the same at any moment
 once its ghost has entered (`ComputeHeldSampleKeeps`), so its fold at the frame's moment reuses the
 tic's end sample instead of sampling again, and the clock line's age counts no longer include those
-second samples. `fua_csnap_heldcheck` (dev mode, off) samples again anyway and counts the mirrors
+second samples. The frame's own sample is held at the stop the tic's trace found, as the tic's end
+is (`ghost_SampleFrame`, `ghost_HoldAtStop`), and where the end was held to a floor or a ceiling,
+to that plane where the frame draws it (`ghost_PlaneAt`); else a mirror waiting at its stop would
+start each tic as far past it as it would have flown and slide back.
+`fua_csnap_heldcheck` (dev mode, off) samples again anyway and counts the mirrors
 whose two folds, at the frame's moment or on to the tic's end, would draw them elsewhere, in the
 `[snap] held frames` line; it should read 0.
 
