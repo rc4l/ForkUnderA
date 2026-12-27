@@ -11,7 +11,7 @@ import { GUNNER, GUNNER_ED, GUNNER_TID, BALL, HEAD, TAIL, HEADS, GUNNER_X, LANE_
   reportFaults, ROCKETEER, ROCKETEER_ED, ROCKET, TARGET, TARGET_ED, PUFF, SPENT, ROCKET_SPEED,
   RUN_Y,
   TARGET_X, TARGET_RADIUS, STAY_TICS, ASIDE_TICS, ASIDE, MOVE_SCRIPT, RUN_DEATH, PUFF_TICS, HIT_X,
-  runCounts, runFaults } from "../scenarios/netdeathloss.mjs";
+  runCounts, runFaults, PAST_SLACK, WAIT_NEAR } from "../scenarios/netdeathloss.mjs";
 
 const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
   to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
@@ -96,8 +96,13 @@ test("a client fails on smoke past the hit, a Death short, or no smoke to read",
   const puffs = Array.from({ length: 24 }, (_, k) => ({ c: PUFF, x: 200 + (20 * k), y: RUN_Y }));
   const spent = Array.from({ length: VOLLEY }, () => ({ c: SPENT, x: HIT_X, y: RUN_Y }));
   const rows = [...puffs, ...spent, { c: PUFF, x: 1400, y: LANE_Y }];
-  assert.deepEqual(runCounts(rows), { rockets: 0, spent: VOLLEY, puffs: 24, past: 0, most: 0 });
+  assert.deepEqual(runCounts(rows), { rockets: 0, spent: VOLLEY, puffs: 24, waiting: 0,
+    past: 0, most: 0 });
   assert.deepEqual(runFaults(runCounts(rows)), []);
+  const waits = [HIT_X - WAIT_NEAR, HIT_X, HIT_X + PAST_SLACK]
+    .map((x) => ({ c: PUFF, x, y: RUN_Y }));
+  assert.deepEqual(runFaults(runCounts([...rows, ...waits])),
+    ["its rockets made 2 puffs of smoke waiting at the hit"]);
   const on = [...rows, { c: PUFF, x: HIT_X + 60, y: RUN_Y }];
   assert.match(runFaults(runCounts(on)).join(), /^1 puffs of smoke stand past .* 60 units/);
   assert.match(runFaults(runCounts(rows.slice(0, -2))).join(), /3 of the 4 rockets' Deaths/);

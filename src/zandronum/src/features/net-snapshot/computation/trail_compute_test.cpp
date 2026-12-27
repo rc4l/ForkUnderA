@@ -127,6 +127,22 @@ TEST(SnapshotTrail, SmokesByStocksRules)
 	EXPECT_FALSE(ComputeSmokes(4, true, true, true, false));
 }
 
+// [Kaori-Chani] The tic that brings a mirror to its stop still smokes, as the server's did on it,
+// and those after it, drawn in the same frame or not, don't.
+TEST(SnapshotTrail, OneWaitingAtItsStopFliesNoTic)
+{
+	EXPECT_EQ(0, ComputeTicsFlown(true, false, 0.0, 2.5, 1));
+	EXPECT_EQ(0, ComputeTicsFlown(true, false, 2.5, 2.5, 3)) << "a correction dying out";
+	EXPECT_EQ(1, ComputeTicsFlown(true, false, 2.6, 2.5, 3));
+	EXPECT_EQ(1, ComputeTicsFlown(true, false, 22.5, 2.5, 3));
+	EXPECT_EQ(2, ComputeTicsFlown(true, false, 22.6, 2.5, 3));
+	EXPECT_EQ(3, ComputeTicsFlown(true, false, 500.0, 2.5, 3));
+	EXPECT_EQ(3, ComputeTicsFlown(true, false, 0.0, 0.0, 3));
+	EXPECT_EQ(3, ComputeTicsFlown(false, true, 0.0, 2.5, 3)) << "one that stands of itself smokes";
+	EXPECT_EQ(0, ComputeTicsFlown(true, true, 19.0, 2.5, 3)) << "a stop that a new record slid";
+	EXPECT_EQ(1, ComputeTicsFlown(true, true, 20.0, 2.5, 3)) << "one that flew on to the next";
+}
+
 // [Kaori-Chani] A correction is an advance past its tics' travel and a tic more; a standing actor's
 // none is never one, whatever its speed.
 TEST(SnapshotTrail, CorrectionIsPastATicMoreOfTravel)

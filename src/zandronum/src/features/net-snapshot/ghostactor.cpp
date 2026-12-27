@@ -706,6 +706,7 @@ struct GhostPoseVisit
 #define GHOST_POSEV_POSED	1	// neither sliding nor placed by a higher feature
 #define GHOST_POSEV_FLOOR	2
 #define GHOST_POSEV_CEIL	4
+#define GHOST_POSEV_HELD	8	// [Kaori-Chani] its tic's end held at its path's stop
 static GhostPoseVisit * g_poseVisit = NULL;
 // [Kaori-Chani] One mirror a frame's pose places, as the fill left it, with its last frame's pose
 // and drawn place for the measure.
@@ -1264,6 +1265,7 @@ struct GhostTrail
 	// [Kaori-Chani] Whether it flew then, and which way it went.
 	bool			bFlew;
 	double			went[2];
+	bool			bHeld;		// [Kaori-Chani] at its path's stop then
 };
 static TMap<unsigned int, GhostTrail>		g_trails;		// by id, fast projectiles and smoke
 
@@ -8049,6 +8051,8 @@ static void ghost_DeriveSmoke(unsigned int id, AActor* pMirror, const AActor* pL
 	GhostTrail& trail, const fixed_t from[3], int elapsed, int period, bool bRocket,
 	const GhostFlightAt* pFlight)
 {
+	const bool bWaited = trail.bHeld;
+	trail.bHeld = (g_poseVisit != NULL) && ((g_poseVisit[id].bits & GHOST_POSEV_HELD) != 0);
 	bool bNoInteraction = false, bNoTimeFreeze = false, bUnmorphed = false;
 	ghost_SmokeFlags(id, pMirror, pLegacy, bNoInteraction, bNoTimeFreeze, bUnmorphed);
 	if (ComputeSmokes(period, bNoInteraction, (level.flags2 & LEVEL2_FROZEN) != 0, bNoTimeFreeze,
@@ -8064,7 +8068,9 @@ static void ghost_DeriveSmoke(unsigned int id, AActor* pMirror, const AActor* pL
 	// [Kaori-Chani] A correction, by the fast trail's bound, runs the count but places no puff.
 	if (ComputeTrailCorrection(length, step, elapsed, most))
 		return;
-	for (int t = 0; t < run.tics; ++t)
+	// [Kaori-Chani] Nor does a tic spent waiting at its stop.
+	const int flown = ComputeTicsFlown(trail.bHeld, bWaited, length, step, run.tics);
+	for (int t = 0; t < flown; ++t)
 	{
 		if ((run.due & (1u << t)) == 0)
 			continue;
@@ -8072,7 +8078,7 @@ static void ghost_DeriveSmoke(unsigned int id, AActor* pMirror, const AActor* pL
 		double start[3], vel[3], at[3];
 		for (int a = 0; a < 3; ++a)
 		{
-			vel[a] = advance[a] / (double)run.tics;
+			vel[a] = advance[a] / (double)flown;
 			start[a] = (double)from[a] + (vel[a] * (double)t);
 		}
 		// [Kaori-Chani] The hash gives every client the same puffs, though the spawn still takes
@@ -8135,6 +8141,7 @@ static void ghost_DeriveTrail(unsigned int id, AActor* pMirror)
 	if (bKnown == false)
 	{
 		trail.smoke = 0;
+		trail.bHeld = false;
 		return;
 	}
 
@@ -9622,6 +9629,7 @@ void zx::netsnapshot::GhostFrame()
 		// once a record, and its actors once a tic, each met where it stood on that tic.
 		// [MGOOOOOO] With it, once a record, whether a burrowing class's flight meets a face the server's stops at, which the plane clamps below read too.
 		bool bStopsAhead = false;
+		bool bAtStop = false;
 		// [Kaori-Chani] Its trace when this frame has one, whose step planes the plane clamps read.
 		const GhostWallTrace * pTraced = NULL;
 		if (pose.extrapolated && (pose.exCapMS > 0) && (g_wallTrace != NULL))
@@ -9729,14 +9737,14 @@ void zx::netsnapshot::GhostFrame()
 				wt.thingStop = ghost_ThingScan(pActor, pose, along, wt.things);
 			segs.Mark(kSegWallThings);
 			wt.stop = ComputeNearerStop(ComputeNearerStop(wt.lineStop, wt.thingStop), wt.planeStop);
-			if (ghost_HoldAtStop(pose, wt.stop))
-				++g_wallClamped;
+			bAtStop = ghost_HoldAtStop(pose, wt.stop);
+			g_wallClamped += bAtStop ? 1u : 0u;
 		}
 		segs.Mark(kSegWall);
 		// [Kaori-Chani] Its kind and what the frame pose takes of this visit, its counts by kind.
 		const int poseKind = ghost_PoseKind(pActor, pose.misc);
 		SnapPoseCounts & poseCounts = g_poseCounts[poseKind];
-		BYTE poseBits = 0;
+		BYTE poseBits = bAtStop ? GHOST_POSEV_HELD : 0;
 		fixed_t poseFloor = 0, poseCeil = 0;
 		bool bStuck = false;
 

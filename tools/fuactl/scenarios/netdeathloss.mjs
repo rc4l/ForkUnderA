@@ -3,7 +3,8 @@
 // death's first copy lost with its frame and its leave cutting the later copies: exit 0 when each
 // client's markers match the server's deaths (B.23).
 // [Kaori-Chani] A second gunner's rockets hit a target that moves away right after, in a Death that
-// has left again by when the lost record is in: no client's smoke goes on past the hit.
+// has left again by when the lost record is in: no client's smoke goes on past the hit, nor do its
+// mirrors, waiting there for the record, make any.
 //
 // usage:  node scenarios/netdeathloss.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -46,6 +47,12 @@ export const MOVE_SCRIPT = 2, ASIDE = 128;
 export const RUN_DEATH = 8, PUFF_TICS = 4;
 // [Kaori-Chani] Where a rocket stands as it hits: short of the target's box by under a step.
 export const HIT_X = TARGET_X - TARGET_RADIUS - ROCKET_RADIUS;
+// [Kaori-Chani] Units past there a puff may stand, as a mirror stops at the contact, which can be
+// past the server's last step, and the wire rounds both.
+export const PAST_SLACK = 9;
+// [Kaori-Chani] How near to there a puff is of a mirror waiting: one of a tic it flew stands that
+// tic's advance behind its start, so two of the least that smokes (ComputeTicsFlown).
+export const WAIT_NEAR = (2 * ROCKET_SPEED) / 8;
 
 const firing = (cls) => `    TROO F 1 A_SpawnProjectile("${cls}", 32, 0, 0, CMF_AIMDIRECTION)\n`
   + `    TROO A ${GAP_TICS - 1}\n`;
@@ -189,25 +196,29 @@ export function lossCounts(rows) {
   return counts;
 }
 
-// [Kaori-Chani] A client's second lane: its rockets still there, its Deaths by the target, and how
-// far past the hit its smoke goes, its puffs before there counted.
+// [Kaori-Chani] A client's second lane: its rockets still there, its Deaths by the target, how far
+// past the hit its smoke goes, its puffs before there, and those a waiting mirror made.
 export function runCounts(rows) {
   const of = (cls) => (rows || []).filter((r) => (r.c === cls)
     && (Math.abs(r.y - RUN_Y) < LANE_BAND)).map((r) => r.x);
   const puffs = of(PUFF);
   return { rockets: of(ROCKET).length, spent: of(SPENT).length,
-    puffs: puffs.filter((x) => x <= HIT_X).length, past: puffs.filter((x) => x > HIT_X).length,
+    puffs: puffs.filter((x) => x <= HIT_X - WAIT_NEAR).length,
+    waiting: puffs.filter((x) => (x > HIT_X - WAIT_NEAR) && (x <= HIT_X + PAST_SLACK)).length,
+    past: puffs.filter((x) => x > HIT_X + PAST_SLACK).length,
     most: Math.max(0, ...puffs.map((x) => x - HIT_X)) };
 }
 
-// [Kaori-Chani] Its faults: a Death short, no smoke on the way to be read, or smoke past the hit.
-export function runFaults({ rockets, spent, puffs, past, most }) {
+// [Kaori-Chani] Its faults: a Death short, no smoke on the way to be read, or smoke past the hit or
+// made waiting there.
+export function runFaults({ rockets, spent, puffs, waiting, past, most }) {
   const faults = [], flight = (HIT_X - GUNNER_X) / ROCKET_SPEED;
   if (rockets) faults.push(`${rockets} rockets still stand at the read`);
   if (spent !== VOLLEY) faults.push(`it shows ${spent} of the ${VOLLEY} rockets' Deaths`);
   if (puffs < (VOLLEY * flight) / (2 * PUFF_TICS)) {
     faults.push(`it shows only ${puffs} puffs of smoke on the rockets' way`);
   }
+  if (waiting) faults.push(`its rockets made ${waiting} puffs of smoke waiting at the hit`);
   if (past) {
     faults.push(`${past} puffs of smoke stand past where the rockets hit, ${most.toFixed(0)} `
       + "units at most");
@@ -297,7 +308,8 @@ export async function judgeNetplay(set, label) {
     const counts = lossCounts(rows), run = runCounts(rows);
     faults.push(...clientFaults(counts).map((f) => `${who(m)}: ${f}`));
     faults.push(...runFaults(run).map((f) => `${who(m)}: ${f}`));
-    named.push(`${who(m)} ${counts.head}/${counts.tail}, ${run.puffs} puffs, ${run.past} past`);
+    named.push(`${who(m)} ${counts.head}/${counts.tail}, ${run.puffs} puffs, `
+      + `${run.waiting} waiting, ${run.past} past`);
   }
   const reportText = `; the server dropped ${report.dropped} datagrams, and at their `
     + `leave cut ${report.cut} deaths' later copies and held ${report.held ?? 0} for them`;

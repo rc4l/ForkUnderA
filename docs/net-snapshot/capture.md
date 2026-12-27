@@ -633,8 +633,9 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
   snapshot on or off, makes no rocket or grenade smoke in `AActor::Tick`, which each client makes
   for itself by its own `cl_rockettrails`. Before, the server's smoke reached a client as mirrors
   carrying the server's `RF_INVISIBLE`. The unit's `ComputeSmokePeriod`, `ComputeSmokes`,
-  `ComputeSmokeTics` (its `SnapSmokeTics`), `ComputeSmokeJitter`, `ComputeRocketSmokeAt` and
-  `ComputeGrenadeSmokeAt` are the mirror's (ghostactor.md, Mirror spawns).
+  `ComputeTicsFlown`, `ComputeSmokeTics` (its `SnapSmokeTics`), `ComputeSmokeJitter`,
+  `ComputeRocketSmokeAt` and `ComputeGrenadeSmokeAt` are the mirror's (ghostactor.md, Mirror
+  spawns).
 - `ComputeCosRow` (`computation/cosmetic_compute.h`): a class's row, by its flags and verdict.
   Only `+CLIENTSIDEONLY` or `+NONETID` routes it; an unflagged class keeps its NetID however
   inert the classifier finds it.

@@ -563,8 +563,9 @@ A rocket's or grenade's smoke comes from `AActor::Tick`, and a server makes none
 - **Alone:** only a mirror with no legacy copy, or a hidden one, which doesn't tick, so below
   level 3 too. A copy that ticks makes its own.
 - **Corrections:** an advance the fast trail's bound calls a correction (`ComputeTrailCorrection`)
-  runs the count but places no puff. The count starts at the mirror's first drawn tic, and is kept
-  in the trail's entry, going with it.
+  runs the count but places no puff, as does a tic spent waiting at the path's stop
+  (`ComputeTicsFlown`), where the server's missile is gone. The count starts at the mirror's first
+  drawn tic, and is kept in the trail's entry, going with it.
 - **Particle trails,** bit 1, need nothing here: `RegisterMirrorEffects` puts each mirror carrying
   effects into `P_RunEffects`.
 

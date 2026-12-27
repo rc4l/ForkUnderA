@@ -56,6 +56,11 @@ int ComputeSmokePeriod(bool rocket, bool grenade);
 // unmorphed body, or frozen time without NOTIMEFREEZE.
 bool ComputeSmokes(int period, bool noInteraction, bool frozen, bool noTimeFreeze, bool unmorphed);
 
+// [Kaori-Chani] How many of an advance's `tics` a mirror flew in, the rest spent waiting at its
+// path's stop where `held` there: a tic's step or less is none, nor is less than a whole tic for
+// one that `waited` before it too, which a new record slid. Only those flown smoke.
+int ComputeTicsFlown(bool held, bool waited, double length, double step, int tics);
+
 // [Kaori-Chani] A smoke counter run over a drawn advance's tics, `most` of them: the count after,
 // the tics run, and a bit for each, the first lowest, on which stock's Tick would spawn.
 struct SnapSmokeTics
