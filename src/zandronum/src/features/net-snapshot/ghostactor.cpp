@@ -5165,6 +5165,7 @@ struct GhostThingWalk
 	int				first, last;
 	double			best;
 	int				hitStep;
+	unsigned int	hitId;
 };
 
 // [Kaori-Chani] How far from where it is drawn an actor's place on a tic of the walk may be, in
@@ -5230,6 +5231,7 @@ static bool ghost_ThingStop(GhostThingWalk & walk, const AActor * pMirror, const
 			{
 				walk.best = c.s;
 				walk.hitStep = bTold ? k : ComputeStepOf(c.s, speed);
+				walk.hitId = ghostId;
 			}
 			return true;
 		}
@@ -5566,6 +5568,7 @@ static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose, 
 	const double speed = walk.path.speed;
 	walk.best = -1.0;
 	walk.hitStep = 0;
+	walk.hitId = 0;
 	walk.last = ComputeThingSteps(things, walk.baseTic, newest, ghost_ThingHold(), along, speed,
 		walk.first);
 	++g_wallTraces;
@@ -5574,6 +5577,10 @@ static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose, 
 	const AActor * const pOwn = players[consoleplayer].mo;
 	if ((walk.first <= walk.last) && (pOwn != NULL))
 		g_thingsMet += ghost_ThingStop(walk, pActor, pOwn, pose, true) ? 1u : 0u;
+	// [Kaori-Chani] So is the one it stopped at, which may be drawn past there by now.
+	const AActor * const pMet = things.bHit ? MirrorForNetID(things.hitId, false) : NULL;
+	if ((walk.first <= walk.last) && (pMet != NULL) && (pMet != pOwn))
+		g_thingsMet += ghost_ThingStop(walk, pActor, pMet, pose, true) ? 1u : 0u;
 	// [Kaori-Chani] A block's length at a time, as the lines are walked, an actor's drift wider.
 	SnapWallPath wide = walk.path;
 	wide.r += GHOST_THING_DRIFT;
@@ -5586,11 +5593,12 @@ static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose, 
 		while ((th = it.Next()) != NULL)
 		{
 			++g_thingsSeen;
-			if ((th != pOwn) && ghost_ThingStop(walk, pActor, th, pose, false))
+			if ((th != pOwn) && (th != pMet) && ghost_ThingStop(walk, pActor, th, pose, false))
 				++g_thingsMet;
 		}
 	}
 	ComputeThingWalked(things, walk.baseTic, newest, gametic, along, speed, walk.hitStep);
+	things.hitId = walk.hitId;
 	return (float)walk.best;
 }
 

@@ -184,6 +184,7 @@ struct SnapThingWalk
 	int				newestTic;		// the newest tic told as it was walked
 	int				walkTic;		// and the client's own
 	bool			bHit;
+	unsigned int	hitId;			// the ghost of the actor it stops at, 0 for none
 };
 
 namespace zx { namespace netsnapshot {

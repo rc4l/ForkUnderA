@@ -1245,7 +1245,8 @@ does the mirror's walk (`ghost_ThingScan`): it goes over the path a tic step at 
 actor where the records have it on that step's tic (`GhostPathAt`), not where it is drawn, which can
 be another tic's place: half a tic late, a target running across stops a sixth of the missiles that
 missed it. This client's own player is met by the records alone too, since it is drawn ahead of
-them.
+them, and so is the actor a waiting missile stopped at: the wait goes on past the hit's own moment,
+by which a target that jumped aside is drawn too far off to be looked for there.
 
 A tic whose whole frame came needs no such test: the server's hit comes in its own tic's frame, so a
 frame without one told of a miss (`HeardGameTic`). Whole counts: a busy server cuts a frame into
