@@ -20,7 +20,7 @@ export function styleTables(src) {
 
 // [Doruk-Aksoy] The shipped look as a lump: what a mod copies and edits.
 export function listing({ parts, tints, inks, labels, sounds }) {
-  const out = ["font SmallFont", "titlefont BigFont", "corners 100"];
+  const out = ["font SmallFont", "titlefont BigFont", "corners 100", "layout split"];
   let last = "";
   for (const p of parts) {
     if (p.kind !== last) out.push("");
