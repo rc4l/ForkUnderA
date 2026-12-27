@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stalePacks, readSite } from "./samplepacks.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SITE = path.resolve(HERE, "../../../docs/modding");
@@ -171,14 +172,18 @@ export function buildSite(files, read) {
 
 // [Doruk-Aksoy] `fuactl docs`: exit 1 when a page or the search index isn't what the articles make, or a link leads nowhere; `write` rebuilds them first.
 export function runDocs({ write = false } = {}, { dir = SITE, list = () => listPages(dir), read = (p) => fs.readFileSync(path.join(dir, p), "utf8"),
-  writeFile = (p, t) => fs.writeFileSync(path.join(dir, p), t) } = {}) {
-  const files = list();
+  readBytes = readSite(dir), writeFile = (p, t) => fs.writeFileSync(path.join(dir, p), t) } = {}) {
+  let files = list();
+  // [Doruk-Aksoy] The sample packs come first, since a page links to each.
+  const packs = stalePacks(files, readBytes);
+  if (write && packs.size) { for (const [p, data] of packs) writeFile(p, data); files = list(); }
   const { out, problems } = buildSite(files, read);
   const stale = [...out].filter(([p, t]) => !files.includes(p) || read(p).replace(/\r\n/g, "\n") !== t).map(([p]) => p);
+  const old = [...stale, ...packs.keys()];
   if (write) for (const p of stale) writeFile(p, out.get(p));
   const lines = problems.map((p) => `FAIL docs: ${p}`);
-  if (!write && stale.length) lines.push(`FAIL docs: ${stale.length} stale (${stale.slice(0, 5).join(", ")}${stale.length > 5 ? ", ..." : ""}); run fuactl docs --write`);
+  if (!write && old.length) lines.push(`FAIL docs: ${old.length} stale (${old.slice(0, 5).join(", ")}${old.length > 5 ? ", ..." : ""}); run fuactl docs --write`);
   const pages = out.size - 1;
-  if (!lines.length) lines.push(`PASS docs: ${pages} pages${write ? `, ${stale.length} rewritten` : " current"}, every link and anchor found`);
-  return { lines, code: problems.length || (!write && stale.length) ? 1 : 0 };
+  if (!lines.length) lines.push(`PASS docs: ${pages} pages${write ? `, ${old.length} rewritten` : " current"}, every link and anchor found`);
+  return { lines, code: problems.length || (!write && old.length) ? 1 : 0 };
 }

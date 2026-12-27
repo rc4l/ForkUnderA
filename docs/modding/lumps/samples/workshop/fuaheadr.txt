@@ -1,0 +1,6 @@
+// The tab bar above every menu, from the same textures.
+bar         { picture "BROWNHUG" tile  edge 000000 0.8 }
+pill normal { middle "STEP4"  text Tan }
+pill hot    { text White }
+pill lit    { middle "STEP5"  text White }
+reach { tint false }

@@ -1,0 +1,40 @@
+// A ship's console, drawn from the pictures in graphics/. Repaint those to make it yours.
+layout stacked
+rowheight 18
+backdrop "CSBACK" tile
+title "CSTITLE"
+corners 0
+
+// The corners are cut, so `border` keeps them whole while the middle stretches.
+panel main     { picture "CSPANEL" border 8 }
+panel host     { picture "CSINSET" border 5 }
+panel detail   { picture "CSINSET" border 5 }
+panel dialog   { picture "CSPANEL" border 8 }
+panel popup    { picture "CSPANEL" border 8 }
+
+// A state without a picture borrows its base state's, so two or three are enough for all of them.
+tab normal     { picture "CSTAB" border 4   text Teal }
+tab hot        { picture "CSTABH" border 4  text White }
+tab lit        { picture "CSTABL" border 4  text White }
+button normal  { picture "CSBTN" border 5   text Cyan }
+button hot     { picture "CSBTNH" border 5  text White }
+button warn    { picture "CSWARN" border 5 }
+button warnhot { picture "CSWARNH" border 5 }
+button join    { picture "CSWARN" border 5   text Gold }
+button joinhot { picture "CSWARNH" border 5  text White }
+refresh normal { picture "CSBTN" border 5   text Cyan }
+refresh hot    { picture "CSBTNH" border 5  text White }
+field normal   { picture "CSINSET" border 5 }
+
+row       { hover picture "CSROWH"  selected picture "CSROW" border 4 }
+scrollbar { track picture "CSTRACK"  thumb picture "CSTHUMB" border 0 1 0 1 }
+rule      { header 1F6F8C 0.8 }
+cursor    { glow picture "CSCURSOR" }
+icon
+{
+	locked "CSLOCK"  players "CSHEADS"
+	pinggood "CSPING3"  pingfair "CSPING2"  pingpoor "CSPING1"  pingunknown "CSPING0"
+}
+text  { heading Cyan  columns Teal  dim Teal }
+label { join "ENGAGE"  refresh "SCAN"  checking "SCANNING"  looking "Scanning for signals"  noservers "No signal" }
+sound { choose "switches/normbutn" }

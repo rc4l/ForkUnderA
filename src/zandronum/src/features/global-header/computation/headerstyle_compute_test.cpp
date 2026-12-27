@@ -555,3 +555,29 @@ TEST(HeaderStyle, AHiddenBarMovesNoMenuDown)
 
 	EXPECT_EQ(Reject("visible maybe").message, "'maybe' is not true or false");
 }
+
+// ---------------------------------------------------------------- the prompts and panel menus
+
+TEST(HeaderStyle, PanelsKeepTheirOwnColoursUntilTheBarsChange)
+{
+	const zx::MenuPanelLook shipped = zx::ComputeDefaultMenuPanelLook();
+
+	const zx::MenuPanelLook look = zx::ComputeHeaderPanelLook(Apply("zoom 200 bar { edge FF0000 }"), shipped);
+	ExpectColor(look.top, 26, 28, 40, 236);
+	ExpectColor(look.bottom, 8, 9, 15, 248);
+	EXPECT_EQ(look.text, "White");
+}
+
+TEST(HeaderStyle, PanelsTakeTheBarsColoursAtTheirOwnOpacityAndTheLitPillsText)
+{
+	const zx::MenuPanelLook shipped = zx::ComputeDefaultMenuPanelLook();
+
+	zx::MenuPanelLook look = zx::ComputeHeaderPanelLook(Apply("bar { top 102030 0 bottom 405060 0.1 } pill lit { text Gold }"), shipped);
+	ExpectColor(look.top, 16, 32, 48, 236);
+	ExpectColor(look.bottom, 64, 80, 96, 248);
+	EXPECT_EQ(look.text, "Gold");
+
+	look = zx::ComputeHeaderPanelLook(Apply("bar { bottom 405060 }"), shipped);
+	ExpectColor(look.top, 26, 27, 38, 236);
+	ExpectColor(look.bottom, 64, 80, 96, 248);
+}
