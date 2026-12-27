@@ -50,7 +50,8 @@ export function lineIndexOf(map, id) {
 }
 
 const inArena = (a) => a.x > ARENA.x0 && a.x < ARENA.x1 && a.y > ARENA.y0 && a.y < ARENA.y1;
-const fighter = (a) => a.c === "DoomImp" || a.c === "ZombieMan";
+// [Doruk-Aksoy] world.actors names the zombieman "Zombieman", so classes are matched whatever their case.
+const fighter = (a) => ["doomimp", "zombieman"].includes(String(a.c).toLowerCase());
 
 // [Doruk-Aksoy] What is wrong with the arena between two reads of world.actors: none there, none moved or none wounded.
 export function judgeArena(before, after) {

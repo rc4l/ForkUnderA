@@ -20,6 +20,7 @@ test("the arena passes once a monster moved and one was wounded or killed", () =
   const before = [imp(1, 9300, 1500), imp(2, 9500, 1500), { netid: 3, c: "DoomPlayer", x: 512, y: 128, health: 100 }];
   assert.deepEqual(judgeArena(before, [imp(1, 9300, 1400), imp(2, 9500, 1500, 30)]).faults, []);
   assert.equal(judgeArena(before, [imp(1, 9300, 1400)]).wounded, 1);
+  assert.equal(judgeArena([...before, { netid: 4, c: "Zombieman", x: 9400, y: 700, health: 20 }], before).count, 3);
   assert.deepEqual(judgeArena(before, before).faults, ["no arena monster moved", "no arena monster was wounded"]);
 });
 
