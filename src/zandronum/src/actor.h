@@ -1059,7 +1059,7 @@ struct ZxActorExt
 	int weaponspecial = 0;	// [rc4l] uzdoom@ee6e87d94: weapon state, split out of special1.
 	int FixedColormap = -1;		// [BC] Should this actor be drawn with a different colormap? NOFIXEDCOLORMAP, as every spawn sets.
 	// [Doruk-Aksoy] Read only when it deals or takes damage, at the base Actor's values (actor.txt) for a class that sets none.
-	int PainThreshold = 0;
+	int fua_seeBlocks = 0;		// [Doruk-Aksoy] features/acs-parity: APROP_FriendlySeeBlocks a script or the map set, its top bit flipped, or 0 to use its class's
 	int DefThreshold = 100;		// [Doruk-Aksoy] uzdoom@75100d76fb: what a new target resets threshold to, its class's until A_SetChaseThreshold sets its own
 	fixed_t DamageFactor = 65536;
 	fixed_t DamageMultiply = 65536;	// [rc4l] uzdoom@99b2cfa14: scales damage this actor DEALS.
@@ -1534,7 +1534,7 @@ public:
 	FTextureID		picnum;				// Draw this instead of sprite if valid
 
 	DWORD			fua_handleSlot;			// [Doruk-Aksoy] features/acs-handles: its slot in this machine's handle table, 0 until a script asks
-	int				fua_seeBlocks;			// [Doruk-Aksoy] features/acs-parity: APROP_FriendlySeeBlocks a script set, its top bit flipped, or 0 to use its class's
+	int				PainThreshold;			// [Doruk-Aksoy] features/tic-pain: a tic's whole damage must reach it to hurt, 0 for no threshold; on the actor, as every hit reads it and a script setting it makes no rare-field block
 	int				fua_spawnTic;			// [MGOOOOOO] features/hitboxviz: the gametic it was spawned in, so a box gone within that tic is still drawn
 	int				SpawnTime;				// [Doruk-Aksoy] UZDoom's SpawnTime: level.totaltime when it spawned, what GetAge and GetLevelSpawnTime count from
 

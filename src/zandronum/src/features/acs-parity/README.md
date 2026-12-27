@@ -52,7 +52,7 @@ reference: [`docs/modding/acs/UZDoom_functions.html`](../../../../../docs/moddin
 - `SetTranslation` names a translation as `features/trnslate` does, `""` giving the class's back, as UZDoom's
   `AActor::SetTranslation` does; it goes through `trnslate::SetActorTranslation`, which the server sends and a
   clientside script keeps on its own machine. A tid acts on every actor with it, 0 on the activator.
-- `APROP_FriendlySeeBlocks` is an actor's own value over its class's: kept in `AActor::fua_seeBlocks` with its
+- `APROP_FriendlySeeBlocks` is an actor's own value over its class's: kept in `ZxActorExt::fua_seeBlocks` with its
   top bit flipped (`ComputeSeeBlocksStore`), so 0 means none and every value but `INT32_MIN` reads back, and
   saved from SAVEVER 4544. `decorateuzdoom::FriendlySeeBlocks` reads it through `FriendlySeeBlocks`, and the
   look's search takes at most `kMaxFriendlySeeBlocks` (128) blocks (`ComputeSeeBlocksSearch`).
@@ -111,7 +111,7 @@ its reason in `.claude/notes/acs-older-parity.md`. The maths sits in `computatio
 - `p_acs.h`: `APROP_MaxStepHeight`, `APROP_MaxDropOffHeight`, `APROP_DamageType`, `APROP_FriendlySeeBlocks`,
   `APROP_WaterDepth`.
 - `p_acs.cpp`: `GetTeamScore`, `TeamScoreNow` and `SetTeamScoreOf`, which `ChangeTeamScore` and `SetTeamScore` share.
-- `actor.h`, `p_mobj.cpp`: `AActor::fua_seeBlocks` and its save; `version.h`: SAVEVER 4544.
+- `actor.h`, `p_mobj.cpp`: `ZxActorExt::fua_seeBlocks` and its save; `version.h`: SAVEVER 4544.
 - `p_enemy.cpp`: `P_LookForEnemies`' search capped by `ComputeSeeBlocksSearch`.
 - `d_netinfo.cpp`, `d_player.h`, `namedef.h`: the `fviewbob` cvar, `userinfo_t::GetFViewBob` and its name;
   `p_mobj.cpp` `P_ZMovement` and `p_user.cpp` `P_CalcHeight`: its two gates; `p_acs.h`: `PLAYERINFO_FVIEWBOB`.
