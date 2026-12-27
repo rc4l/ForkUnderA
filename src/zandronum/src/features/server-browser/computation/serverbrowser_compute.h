@@ -10,6 +10,8 @@
 #ifndef ZX_SERVERBROWSER_COMPUTE_H
 #define ZX_SERVERBROWSER_COMPUTE_H
 
+#include <string>
+
 namespace zx
 {
 
@@ -75,6 +77,9 @@ int ComputeRestoredScroll( int remembered, int total, int perPage );
 
 // Keep a selection valid as the list grows and shrinks under it. Returns -1 for an empty list.
 int ComputeClampedSelection( int selected, int total );
+
+// [Doruk-Aksoy] The footer's server count, where "server" agrees with the number right before it.
+std::string ComputeServerCountText( int shown, int total, bool filtered );
 
 } // namespace zx
 

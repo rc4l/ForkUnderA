@@ -42,11 +42,14 @@ test("a build without the lump, or a broken lump that lands, fails", () => {
 });
 
 test("the page lists every key at its default, and its sample is the scenario's lump", () => {
-  const { parts, tints, inks } = styleTables(SRC);
+  const tables = styleTables(SRC);
+  const { parts, tints, inks, labels, sounds, icons } = tables;
   assert.equal(parts.length, (SRC.match(/^\t\{ "\w+", "\w+", \{ \d+, \d+, \d+, \d+ \}/gm) ?? []).length);
   assert.ok(parts.length > 40 && tints.length > 40 && inks.length > 20, `${parts.length} ${tints.length} ${inks.length}`);
-  assert.ok(PAGE.includes(`<pre><code>${esc(listing({ parts, tints, inks }))}</code></pre>`), "defaults");
+  assert.ok(PAGE.includes(`<pre><code>${esc(listing(tables))}</code></pre>`), "defaults");
   assert.ok(PAGE.includes(`<pre><code>${esc(STYLE)}\n</code></pre>`), "sample");
+  assert.ok(labels.length > 35 && sounds.length === 5 && icons.length === 6, `${labels.length} ${sounds.length} ${icons.length}`);
+  for (const i of icons) assert.ok(PAGE.includes(`<code>${i.key}</code>`), i.key);
   for (const i of inks.filter((k) => !k.color)) assert.ok(PAGE.includes(`<li><code>${i.key}</code>: `) && PAGE.includes(`follows <code>${i.follows}</code>`), i.key);
 });
 

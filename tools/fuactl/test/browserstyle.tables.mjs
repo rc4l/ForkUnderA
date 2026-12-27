@@ -13,12 +13,14 @@ export function styleTables(src) {
     .map((m) => ({ block: m[1], key: m[2], value: `${hex(m.slice(3, 6))} ${alpha(m[6])}` }));
   const inks = [...src.matchAll(/\{ "(\w+)", (?:"(\w+)"|NULL), SkinInk::(\w+) \}/g)]
     .map((m) => ({ key: m[1], color: m[2], follows: m[3].toLowerCase() }));
-  return { parts, tints, inks };
+  // [Doruk-Aksoy] The two tables of plain names: a label's words and a sound.
+  const names = (table) => [...src.slice(src.indexOf(`NameRow ${table}[]`)).split("\n};")[0].matchAll(/\{ "(\w+)", "([^"]*)" \}/g)].map((m) => ({ key: m[1], value: m[2] }));
+  return { parts, tints, inks, labels: names("kLabels"), sounds: names("kSounds"), icons: names("kIcons") };
 }
 
 // [Doruk-Aksoy] The shipped look as a lump: what a mod copies and edits.
-export function listing({ parts, tints, inks }) {
-  const out = ["font SmallFont", "titlefont BigFont", "corners 100"];
+export function listing({ parts, tints, inks, labels, sounds }) {
+  const out = ["font SmallFont", "titlefont BigFont", "corners 100", "layout split"];
   let last = "";
   for (const p of parts) {
     if (p.kind !== last) out.push("");
@@ -31,7 +33,10 @@ export function listing({ parts, tints, inks }) {
     const lines = own.map((t) => `${t.key} ${t.value}`);
     out.push(lines.join("  ").length < 90 ? `${block} { ${lines.join("  ")} }` : `${block}\n{\n${lines.map((l) => `    ${l}`).join("\n")}\n}`);
   }
-  out.push("", "text", "{", ...inks.filter((i) => i.color).map((i) => `    ${i.key} ${i.color}`), "}");
+  const block = (name, rows) => out.push("", name, "{", ...rows.map((r) => `    ${r}`), "}");
+  block("text", inks.filter((i) => i.color).map((i) => `${i.key} ${i.color}`));
+  block("label", labels.map((l) => `${l.key} "${l.value}"`));
+  block("sound", sounds.map((s) => `${s.key} "${s.value}"`));
   return out.join("\n") + "\n";
 }
 

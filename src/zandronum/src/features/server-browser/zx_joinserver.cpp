@@ -847,28 +847,32 @@ static NoticeStrip PlaceStrip( bool atBottom )
 	return ComputeNoticeStrip(( g_NoticeTop != NULL ) ? g_NoticeTop( ) : 0, bandY, bandH );
 }
 
+// [Doruk-Aksoy] The strip's band or its fill, as the style's picture or its gradient.
+static void DrawStripPart( SkinPart part, int x, const NoticeStrip &strip, int w, float alpha )
+{
+	if ( DrawSkinPartPicture( part, x, strip.top, w, strip.height, alpha ))
+		return;
+
+	const SkinPartLook &look = GetSkinPart( part );
+	for ( int row = 0; row < strip.height; ++row )
+	{
+		const PanelColor c = ComputePanelGradient( row, strip.height, look.top, look.bottom );
+		screen->Dim( PalEntry( c.r, c.g, c.b ), ( c.a / 255.f ) * alpha, x, strip.top + row, w, 1 );
+	}
+}
+
 // [rc4l] One strip: a dark band, a fill to `fraction` with its sheen, a hairline and centred text.
 static void DrawStrip( const NoticeStrip &strip, const char *text, float fraction, SkinPart fillPart, float alpha, EColorRange colour )
 {
 	if ( strip.height <= 0 )
 		return;
 
-	const SkinPartLook &back = GetSkinPart( SkinPart::StripBack );
-	const SkinPartLook &bar = GetSkinPart( fillPart );
-
 	const int w = SCREENWIDTH;
-	for ( int row = 0; row < strip.height; ++row )
-	{
-		const PanelColor c = ComputePanelGradient( row, strip.height, back.top, back.bottom );
-		screen->Dim( PalEntry( c.r, c.g, c.b ), 1.f, 0, strip.top + row, w, 1 );
-	}
+	DrawStripPart( SkinPart::StripBack, 0, strip, w, 1.f );
 
 	const DownloadBarFill fill = ComputeDownloadBarFill( w, fraction, I_MSTime( ));
-	for ( int row = 0; ( row < strip.height ) && ( fill.fillW > 0 ); ++row )
-	{
-		const PanelColor c = ComputePanelGradient( row, strip.height, bar.top, bar.bottom );
-		screen->Dim( PalEntry( c.r, c.g, c.b ), ( c.a / 255.f ) * alpha, fill.fillX, strip.top + row, fill.fillW, 1 );
-	}
+	if ( fill.fillW > 0 )
+		DrawStripPart( fillPart, fill.fillX, strip, fill.fillW, alpha );
 	if ( fill.sheenW > 0 )
 		DrawSkinTint( SkinTint::StripSheen, fill.sheenX, strip.top, fill.sheenW, strip.height );
 	if (( fill.fillW > 0 ) && ( fill.fillX + fill.fillW < w ))

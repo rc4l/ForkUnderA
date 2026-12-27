@@ -4,6 +4,7 @@
 #include "features/menu-style/computation/browserstyle_compute.h"
 
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -174,6 +175,149 @@ static_assert(sizeof kTints / sizeof kTints[0] == kSkinTints, "every SkinTint ha
 static_assert(sizeof kInks / sizeof kInks[0] == kSkinInks, "every SkinInk has one row, in order");
 
 // [Doruk-Aksoy] FUABROWS's own keywords, writing into one style.
+// [Doruk-Aksoy] A name in a lump and what it is before one: a label's words or a sound.
+struct NameRow
+{
+	const char *key;
+	const char *shipped;
+};
+
+const NameRow kLabels[] = {
+	{ "multiplayer", "MULTIPLAYER" },
+	{ "host", "HOST" },
+	{ "public", "PUBLIC" },
+	{ "private", "PRIVATE" },
+	{ "presets", "PRESETS" },
+	{ "custom", "CUSTOM" },
+	{ "new", "NEW" },
+	{ "server", "SERVER" },
+	{ "players", "PLRS" },
+	{ "ping", "PING" },
+	{ "looking", "Looking for servers" },
+	{ "noservers", "No servers found" },
+	{ "join", "JOIN" },
+	{ "cancel", "CANCEL" },
+	{ "refresh", "REFRESH" },
+	{ "checking", "CHECKING" },
+	{ "pick", "SELECT AN EXPERIENCE TO HOST" },
+	{ "playnow", "PLAY NOW!" },
+	{ "stopserver", "STOP SERVER" },
+	{ "switchserver", "SWITCH TO THIS" },
+	{ "back", "BACK" },
+	{ "settings", "SETTINGS" },
+	{ "copy", "COPY TO NEW" },
+	{ "create", "CREATE ONE HERE" },
+	{ "edit", "EDIT" },
+	{ "delete", "DELETE" },
+	{ "iwad", "IWAD" },
+	{ "chooseiwad", "CHOOSE A GAME" },
+	{ "flags", "FLAGS" },
+	{ "maps", "MAPS" },
+	{ "gameplay", "GAMEPLAY" },
+	{ "serversettings", "SERVER" },
+	{ "done", "DONE" },
+	{ "reset", "RESET" },
+	{ "selectall", "SELECT ALL" },
+	{ "deselectall", "DESELECT ALL" },
+	{ "save", "SAVE" },
+	{ "savesetup", "SAVE THIS SETUP" },
+	{ "confirm", "CONFIRM" },
+	{ "replace", "REPLACE" },
+};
+static_assert(sizeof(kLabels) / sizeof(kLabels[0]) == static_cast<std::size_t>(kSkinLabels), "a label without its row");
+
+const NameRow kIcons[] = {
+	{ "locked", "" },
+	{ "players", "" },
+	{ "pinggood", "" },
+	{ "pingfair", "" },
+	{ "pingpoor", "" },
+	{ "pingunknown", "" },
+};
+static_assert(sizeof(kIcons) / sizeof(kIcons[0]) == static_cast<std::size_t>(kSkinIcons), "an icon without its row");
+
+const NameRow kSounds[] = {
+	{ "move", "menu/cursor" },
+	{ "choose", "menu/choose" },
+	{ "back", "menu/backup" },
+	{ "clear", "menu/clear" },
+	{ "refuse", "menu/invalid" },
+};
+static_assert(sizeof(kSounds) / sizeof(kSounds[0]) == static_cast<std::size_t>(kSkinSounds), "a sound without its row");
+
+// [Doruk-Aksoy] Which state's picture a state without one borrows; a shape not listed borrows none.
+struct PartBase
+{
+	SkinPart part;
+	SkinPart base;
+};
+
+const PartBase kPartBases[] = {
+	{ SkinPart::TabHot, SkinPart::TabNormal },
+	{ SkinPart::TabLit, SkinPart::TabNormal },
+	{ SkinPart::ButtonHot, SkinPart::ButtonNormal },
+	{ SkinPart::ButtonWarn, SkinPart::ButtonNormal },
+	{ SkinPart::ButtonWarnHot, SkinPart::ButtonWarn },
+	{ SkinPart::ButtonWarnHeld, SkinPart::ButtonWarnHot },
+	{ SkinPart::ButtonCool, SkinPart::ButtonNormal },
+	{ SkinPart::ButtonCoolHot, SkinPart::ButtonCool },
+	{ SkinPart::ButtonGo, SkinPart::ButtonNormal },
+	{ SkinPart::ButtonGoHot, SkinPart::ButtonGo },
+	{ SkinPart::ButtonJoin, SkinPart::ButtonNormal },
+	{ SkinPart::ButtonJoinHot, SkinPart::ButtonJoin },
+	{ SkinPart::ButtonJoinHeld, SkinPart::ButtonJoinHot },
+	{ SkinPart::RefreshHot, SkinPart::RefreshNormal },
+	{ SkinPart::RefreshBusy, SkinPart::RefreshNormal },
+	{ SkinPart::FieldHot, SkinPart::FieldNormal },
+	{ SkinPart::FieldFocus, SkinPart::FieldNormal },
+	{ SkinPart::FieldDialog, SkinPart::FieldNormal },
+	{ SkinPart::ChoiceHot, SkinPart::ChoiceNormal },
+	{ SkinPart::ChoiceLit, SkinPart::ChoiceNormal },
+	{ SkinPart::ChoiceLitHot, SkinPart::ChoiceLit },
+	{ SkinPart::OptionHot, SkinPart::OptionNormal },
+	{ SkinPart::OptionLit, SkinPart::OptionNormal },
+	{ SkinPart::OptionLocked, SkinPart::OptionNormal },
+	{ SkinPart::RowButtonHot, SkinPart::RowButtonNormal },
+	{ SkinPart::RowButtonDisabled, SkinPart::RowButtonNormal },
+	{ SkinPart::FoldHot, SkinPart::FoldNormal },
+	{ SkinPart::FoldOpen, SkinPart::FoldNormal },
+	{ SkinPart::FoldOpenHot, SkinPart::FoldOpen },
+	{ SkinPart::StepDisabled, SkinPart::StepNormal },
+	{ SkinPart::StripReady, SkinPart::StripFill },
+};
+
+struct TintBase
+{
+	SkinTint tint;
+	SkinTint base;
+};
+
+const TintBase kTintBases[] = {
+	{ SkinTint::RowLiveSelected, SkinTint::RowSelected },
+	{ SkinTint::HostRowLiveSelected, SkinTint::HostRowSelected },
+	{ SkinTint::DotLockedOn, SkinTint::DotOn },
+	{ SkinTint::DotLockedOff, SkinTint::DotOff },
+	{ SkinTint::SliderKnobHot, SkinTint::SliderKnob },
+};
+
+// [Doruk-Aksoy] The flat colours drawn as lines, shades or part of something else, which take no picture.
+const SkinTint kPlainTints[] = {
+	SkinTint::ShadePopup, SkinTint::ShadePicker, SkinTint::ShadeDialog, SkinTint::TooltipEdge, SkinTint::RuleHeader, SkinTint::RuleSection,
+	SkinTint::FieldCaret, SkinTint::FieldSelection, SkinTint::MarkRing, SkinTint::DotHalo, SkinTint::StripEdge, SkinTint::StripSheen, SkinTint::StripHead,
+};
+
+// [Doruk-Aksoy] The layouts' names, in BrowserLayout's order.
+const char *const kLayouts[] = { "split", "stacked", "classic" };
+
+// [Doruk-Aksoy] Rows no smaller than a flag and no taller than leaves a few of them on the screen.
+const int kMinRowHeight = 12;
+const int kMaxRowHeight = 32;
+
+bool SameColor(const PanelColor &a, const PanelColor &b)
+{
+	return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
 class Parser : public StyleLumpReader
 {
 public:
@@ -189,13 +333,84 @@ private:
 			return Text(m_Style.titleFont, "font name");
 		if (ComputeStyleWordsMatch(key, "corners"))
 			return WholeNumber(m_Style.cornerPercent, 0, 100, "corners must be a whole percentage");
+		if (ComputeStyleWordsMatch(key, "layout"))
+			return Layout();
+		if (ComputeStyleWordsMatch(key, "listfont"))
+			return Text(m_Style.listFont, "font name");
+		if (ComputeStyleWordsMatch(key, "rowheight"))
+			return WholeNumber(m_Style.rowHeight, kMinRowHeight, kMaxRowHeight, "rowheight must be a whole number");
 		if (ComputeStyleWordsMatch(key, "text"))
 			return InkBlock();
+		if (ComputeStyleWordsMatch(key, "backdrop"))
+			return Backdrop();
+		if (ComputeStyleWordsMatch(key, "title"))
+			return PictureName(m_Style.title);
+		if (ComputeStyleWordsMatch(key, "label"))
+			return NameBlock("label", kLabels, kSkinLabels, [this](int i) { return Label(m_Style.labels[i]); });
+		if (ComputeStyleWordsMatch(key, "icon"))
+			return NameBlock("icon", kIcons, kSkinIcons, [this](int i) { return PictureName(m_Style.icons[i]); });
+		if (ComputeStyleWordsMatch(key, "sound"))
+			return NameBlock("sound", kSounds, kSkinSounds, [this](int i) { return Text(m_Style.sounds[i], "sound name"); });
 		if (HasPartKind(key))
 			return PartBlock(key);
 		if (HasTintBlock(key))
 			return TintBlock(key);
 		return Fail("unknown keyword '" + key + "'");
+	}
+
+	bool Layout()
+	{
+		std::string name;
+		if (!Word(name, "a layout"))
+			return false;
+		for (int i = 0; i < static_cast<int>(sizeof(kLayouts) / sizeof(kLayouts[0])); ++i)
+		{
+			if (!ComputeStyleWordsMatch(name, kLayouts[i]))
+				continue;
+			m_Style.layout = static_cast<BrowserLayout>(i);
+			return true;
+		}
+		return Fail("unknown layout '" + name + "', expected split, stacked or classic");
+	}
+
+	// [Doruk-Aksoy] `backdrop NAME [fill | stretch | tile]`.
+	bool Backdrop()
+	{
+		if (!PictureName(m_Style.backdrop))
+			return false;
+		m_Style.backdropFit = BackdropFit::Fill;
+		if (TakeWord("stretch"))
+			m_Style.backdropFit = BackdropFit::Stretch;
+		else if (TakeWord("tile"))
+			m_Style.backdropFit = BackdropFit::Tile;
+		else
+			TakeWord("fill");
+		return true;
+	}
+
+	// [Doruk-Aksoy] A label's words, never blank, since a button nobody can read hides what it does.
+	bool Label(std::string &out)
+	{
+		std::string text;
+		if (!Text(text, "label"))
+			return false;
+		if (text.find_first_not_of(" \t") == std::string::npos)
+			return Fail("a label cannot be blank");
+		out = text;
+		return true;
+	}
+
+	// [Doruk-Aksoy] A block whose keys are a table's names, each handed on by its place in it.
+	bool NameBlock(const char *name, const NameRow *rows, int count, const std::function<bool(int)> &value)
+	{
+		return Block(name, [this, name, rows, count, &value](const std::string &key) {
+			for (int i = 0; i < count; ++i)
+			{
+				if (ComputeStyleWordsMatch(key, rows[i].key))
+					return value(i);
+			}
+			return Unknown(key, name);
+		});
 	}
 
 	static bool HasPartKind(const std::string &key)
@@ -251,8 +466,19 @@ private:
 				return Color(look.bottom, true);
 			if (ComputeStyleWordsMatch(key, "text") && ComputeSkinPartHasText(static_cast<SkinPart>(part)))
 				return Text(look.text, "colour name");
+			if (ComputeStyleWordsMatch(key, "picture"))
+				return Picture(m_Style.partPictures[part]);
 			return Unknown(key, where);
 		});
+	}
+
+	bool TintOrPicture(int tint, const std::string &where)
+	{
+		if (!TakeWord("picture"))
+			return Tint(m_Style.tints[tint]);
+		if (!ComputeSkinTintTakesPicture(static_cast<SkinTint>(tint)))
+			return Fail(where + " takes a colour, not a picture");
+		return Picture(m_Style.tintPictures[tint]);
 	}
 
 	bool TintBlock(const std::string &block)
@@ -261,7 +487,7 @@ private:
 			for (int i = 0; i < kSkinTints; ++i)
 			{
 				if (ComputeStyleWordsMatch(block, kTints[i].block) && ComputeStyleWordsMatch(key, kTints[i].key))
-					return Tint(m_Style.tints[i]);
+					return TintOrPicture(i, block + " " + key);
 			}
 			return Unknown(key, block);
 		});
@@ -288,6 +514,9 @@ BrowserStyle ComputeDefaultBrowserStyle()
 {
 	BrowserStyle s;
 	s.cornerPercent = 100;
+	s.layout = BrowserLayout::Split;
+	s.rowHeight = 0;
+	s.backdropFit = BackdropFit::Fill;
 
 	for (int i = 0; i < kSkinParts; ++i)
 	{
@@ -299,6 +528,10 @@ BrowserStyle ComputeDefaultBrowserStyle()
 		s.tints[i] = kTints[i].tint;
 	for (int i = 0; i < kSkinInks; ++i)
 		s.inks[i] = (kInks[i].color != NULL) ? kInks[i].color : "";
+	for (int i = 0; i < kSkinLabels; ++i)
+		s.labels[i] = kLabels[i].shipped;
+	for (int i = 0; i < kSkinSounds; ++i)
+		s.sounds[i] = kSounds[i].shipped;
 	return s;
 }
 
@@ -326,6 +559,80 @@ const std::string &ComputeSkinInkColor(const BrowserStyle &style, SkinInk ink)
 bool ComputeSkinPartHasText(SkinPart part)
 {
 	return kParts[static_cast<int>(part)].text != NULL;
+}
+
+const StylePicture *ComputeSkinPartPicture(const BrowserStyle &style, SkinPart part)
+{
+	// [Doruk-Aksoy] Every base is listed before what borrows from it, so one walk from the end follows the whole chain.
+	for (std::size_t i = sizeof(kPartBases) / sizeof(kPartBases[0]); i-- > 0;)
+	{
+		if (kPartBases[i].part == part && style.partPictures[static_cast<int>(part)].name.empty())
+			part = kPartBases[i].base;
+	}
+	const StylePicture &own = style.partPictures[static_cast<int>(part)];
+	return own.name.empty() ? NULL : &own;
+}
+
+bool ComputeSkinTintTakesPicture(SkinTint tint)
+{
+	for (const SkinTint plain : kPlainTints)
+	{
+		if (plain == tint)
+			return false;
+	}
+	return true;
+}
+
+const StylePicture *ComputeSkinTintPicture(const BrowserStyle &style, SkinTint tint)
+{
+	for (const TintBase &row : kTintBases)
+	{
+		if (row.tint == tint && style.tintPictures[static_cast<int>(tint)].name.empty())
+			return ComputeSkinTintPicture(style, row.base);
+	}
+	const StylePicture &own = style.tintPictures[static_cast<int>(tint)];
+	return own.name.empty() ? NULL : &own;
+}
+
+std::vector<std::string *> ComputeSkinPictureNames(BrowserStyle &style)
+{
+	std::vector<std::string *> out;
+	for (StylePicture &p : style.partPictures)
+		out.push_back(&p.name);
+	for (StylePicture &p : style.tintPictures)
+		out.push_back(&p.name);
+	for (std::string &name : style.icons)
+		out.push_back(&name);
+	out.push_back(&style.backdrop);
+	out.push_back(&style.title);
+	return out;
+}
+
+const char *ComputeSkinSoundKey(SkinSound sound)
+{
+	return kSounds[static_cast<int>(sound)].key;
+}
+
+std::string ComputeListFontName(const BrowserStyle &style)
+{
+	return (style.listFont.empty() && style.layout == BrowserLayout::Classic) ? "BigFont" : style.listFont;
+}
+
+bool ComputeSkinPartHidden(const BrowserStyle &style, SkinPart part)
+{
+	if (style.layout != BrowserLayout::Classic || (part != SkinPart::PanelMain && part != SkinPart::PanelDetail))
+		return false;
+	const SkinPartLook &look = style.parts[static_cast<int>(part)];
+	const PartRow &shipped = kParts[static_cast<int>(part)];
+	return ComputeSkinPartPicture(style, part) == NULL && SameColor(look.top, shipped.top) && SameColor(look.bottom, shipped.bottom);
+}
+
+bool ComputeSkinTakesMenuCursor(const BrowserStyle &style)
+{
+	const int glow = static_cast<int>(SkinTint::Glow);
+	const StyleTint &own = style.tints[glow], &shipped = kTints[glow].tint;
+	return style.layout == BrowserLayout::Classic && ComputeSkinTintPicture(style, SkinTint::Glow) == NULL
+		&& own.r == shipped.r && own.g == shipped.g && own.b == shipped.b && own.a == shipped.a;
 }
 
 int ComputeStyledRadius(const BrowserStyle &style, int radius)
