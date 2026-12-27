@@ -49,6 +49,7 @@
 #include "v_palette.h"                                      // [rc4l] PalEntry for the prompt panel
 #include "features/updater/computation/openurl_compute.h"   // [rc4l] zx::IsOpenableURL scheme gate
 #include "features/message-box/computation/messagebox_compute.h"   // [Doruk-Aksoy] the pointer on a Yes/No prompt
+#include "features/menu-style/menustyle.h"   // [Doruk-Aksoy] the card behind the link prompt
 #include "features/updater/computation/promptpanel_compute.h" // [rc4l] rounded panel geometry/gradient
 #include "features/updater/computation/release_url_compute.h" // [rc4l] OS-correct download URL
 #include "features/mainloop/mainloop.h"   // [rc4l] Quit, which a stepped loop finishes later
@@ -829,27 +830,19 @@ void DOpenURLMenu::Drawer()
 
 	zx::PanelRect r = zx::ComputePanelRect(screenW, screenH, panelWpx,
 		contentTopPx, contentBottomPx, padYv * cy, 6 * cy);
-	const zx::PanelColor topCol = { 26, 28, 40, 236 };
-	const zx::PanelColor botCol = { 8, 9, 15, 248 };
-	for (int row = 0; row < r.h; ++row)
-	{
-		int inset = zx::ComputeRoundedInset(row, r.h, r.radius);
-		int rowW = r.w - 2 * inset;
-		if (rowW <= 0)
-			continue;
-		zx::PanelColor c = zx::ComputePanelGradient(row, r.h, topCol, botCol);
-		screen->Dim(PalEntry(c.r, c.g, c.b), c.a / 255.f, r.x + inset, r.y + row, rowW, 1);
-	}
+	const zx::MenuPanelLook &look = zx::GetMenuPanelLook();
+	const int textColor = zx::FindStyleColor(look.text);
+	zx::DrawRoundedGradient(r.x, r.y, r.w, r.h, r.radius, look.top, look.bottom);
 
 	// --- text: caption (white), the URL (gold, distinct) and the footer note (white) ---------------
 	int y = blockTop;
-	DrawBlock(mCaptionLines, CR_WHITE, y, fh);
+	DrawBlock(mCaptionLines, textColor, y, fh);
 	y += fh;                                               // gap
 	DrawBlock(mLinkLines, CR_GOLD, y, fh);
 	if (nFoot > 0)
 	{
 		y += fh;                                           // gap
-		DrawBlock(mFooterLines, CR_WHITE, y, fh);
+		DrawBlock(mFooterLines, textColor, y, fh);
 	}
 
 	// --- Yes / No + blinking selection cursor (same as DMessageBoxMenu::Drawer) ---------------------
