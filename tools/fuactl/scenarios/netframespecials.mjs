@@ -14,7 +14,7 @@ export const MARK = "NfsMark", WEAPON = "NfsGun";
 // [Doruk-Aksoy] The gun's entries by button: the client-side casing each spawns and the server's own spawn that counts its presses. Another client fires Fire itself, and has a Reload from its records alone.
 export const PRESSES = [{ button: "attack", casing: "NfsCasing", shot: "NfsShot" }, { button: "reload", casing: "NfsClip", shot: "NfsReload" }];
 const [FIRE, RELOAD] = PRESSES;
-export const ROUNDS = 8, ROUND_TICS = 6, LEAD_TICS = 105, STEP = 8;
+export const ROUNDS = 16, ROUND_TICS = 6, LEAD_TICS = 105, STEP = 8;
 export const SHOTS = 5, PRESS_TICS = 4, SHOT_GAP = 35, SETTLE_TICS = 35, MORE = 350;
 export const LANE_X = 256, ROOM = [1024, 1920];
 

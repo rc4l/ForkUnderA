@@ -44,7 +44,7 @@ test("the server passes with every lane run, and each thing missing is a fault",
 test("a client passes with each frame's marks, and a lost, extra or script-run one is a fault", () => {
   assert.deepEqual(clientFaults("", good(), serverLog), []);
   const lost = good().filter((r) => r.y !== lane("missile").y);
-  assert.deepEqual(clientFaults("", lost, serverLog), ["its missile lane's marks stand at none, not 1/2/3/4/5/6/7/8"]);
+  assert.deepEqual(clientFaults("", lost, serverLog), [`its missile lane's marks stand at none, not ${lane("missile").want.join("/")}`]);
   assert.deepEqual(clientFaults("", [...good(), ...marks("gated", [1])], serverLog), ["its gated lane's marks stand at 1, not none"]);
   assert.deepEqual(clientFaults(`${LOG[ROLL]}2`, good().filter((r) => r.c !== "NfsClip"), serverLog),
     [`it ran the server's ${ROLL} for 2`, `it holds 0 NfsClip of ${SHOTS} reload entries`]);
