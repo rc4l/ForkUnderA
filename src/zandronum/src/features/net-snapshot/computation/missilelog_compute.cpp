@@ -9,6 +9,7 @@
 //
 //-----------------------------------------------------------------------------
 
+#include <math.h>
 #include <stdio.h>
 
 #include "features/net-snapshot/computation/missilelog_compute.h"
@@ -44,37 +45,50 @@ void ComputeMissileEnded(SnapMissileLog& log, int id, int hit, const SnapMissile
 	}
 }
 
-void ComputeMissileFrame(SnapMissileLog& log, int tic)
+// [Kaori-Chani] The kept mirror that is this actor, by its body till it has its serial, else NULL.
+static SnapMissileDrawn* ml_Kept(SnapMissileLog& log, const SnapMissileMirror& mirror)
 {
-	if (tic == log.frameTic)
-		return;
-	log.frameBefore = log.frameTic;
-	log.frameTic = tic;
+	for (size_t k = log.drawn.size(); k-- > 0; )
+	{
+		SnapMissileMirror& kept = log.drawn[k].mirror;
+		if ((kept.serial != 0) ? (kept.serial == mirror.serial) : (kept.body == mirror.body))
+		{
+			kept.serial = mirror.serial;
+			return &log.drawn[k];
+		}
+	}
+	return NULL;
 }
 
-void ComputeMissileDrawn(SnapMissileLog& log, int id, const std::string& name, int tic,
+static double ml_Apart(const double a[3], const double b[3])
+{
+	return sqrt(((a[0] - b[0]) * (a[0] - b[0])) + ((a[1] - b[1]) * (a[1] - b[1]))
+		+ ((a[2] - b[2]) * (a[2] - b[2])));
+}
+
+void ComputeMissileDrawn(SnapMissileLog& log, const SnapMissileMirror& mirror, int tic,
 	const double from[3], const SnapMissileAt& place, bool alive)
 {
-	SnapMissileDrawn* pDrawn = NULL;
-	for (size_t k = log.drawn.size(); (k-- > 0) && (pDrawn == NULL); )
-	{
-		SnapMissileDrawn& d = log.drawn[k];
-		if ((d.id == id) && (d.name == name) && (d.last >= log.frameBefore))
-			pDrawn = &d;
-	}
+	SnapMissileDrawn* pDrawn = ml_Kept(log, mirror);
+	SnapMissileAt drawn;
+	drawn.tic = place.tic;
+	for (int a = 0; a < 3; ++a)
+		drawn.at[a] = from[a];
 	if (pDrawn == NULL)
 	{
 		if (log.drawn.size() >= SNAP_MISSILES_KEPT)
 			return;
 		log.drawn.push_back(SnapMissileDrawn());
 		pDrawn = &log.drawn.back();
-		pDrawn->id = id;
-		pDrawn->name = name;
+		pDrawn->mirror = mirror;
 		pDrawn->first = tic;
 		pDrawn->last = tic - 1;
+		pDrawn->furthest = drawn;
 		for (int a = 0; a < 3; ++a)
 			pDrawn->from[a] = from[a];
 	}
+	if (ml_Apart(from, pDrawn->from) > ml_Apart(pDrawn->furthest.at, pDrawn->from))
+		pDrawn->furthest = drawn;
 	const bool bNewTic = (pDrawn->last != tic);
 	pDrawn->last = tic;
 	if (pDrawn->dead)
@@ -175,9 +189,10 @@ std::string ComputeMissileDrawnJson(const SnapMissileLog& log)
 	for (size_t k = 0; k < log.drawn.size(); ++k)
 	{
 		const SnapMissileDrawn& m = log.drawn[k];
-		s += std::string(k ? "," : "") + "{\"id\":" + std::to_string(m.id) + ",\"name\":\"" + m.name
-			+ "\",\"first\":" + std::to_string(m.first) + ",\"last\":" + std::to_string(m.last)
-			+ ",\"from\":" + ml_Three(m.from) + ",\"places\":" + ml_Places(m.places) + ",\"alive\":"
+		s += std::string(k ? "," : "") + "{\"id\":" + std::to_string(m.mirror.id) + ",\"name\":\""
+			+ m.mirror.name + "\",\"first\":" + std::to_string(m.first) + ",\"last\":"
+			+ std::to_string(m.last) + ",\"from\":" + ml_Three(m.from) + ",\"furthest\":"
+			+ ml_At(m.furthest) + ",\"places\":" + ml_Places(m.places) + ",\"alive\":"
 			+ (m.alive ? ml_At(m.lastAlive) : "null") + ",\"dead\":"
 			+ (m.dead ? ml_At(m.firstDead) : "null") + "}";
 	}

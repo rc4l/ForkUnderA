@@ -378,11 +378,13 @@ export function twiceFaults(shots, drawn) {
   return twice.length ? [`it drew ${twice.length} of ${shots.length} with a second mirror`] : [];
 }
 
-// [Kaori-Chani] One viewer's missiles drawn past their hit on a target that stands still, whom a
-// client has where the server does, so nothing excuses it.
+// [Kaori-Chani] One viewer's missiles drawn past their hit, by any frame or at a tic's end, on a
+// target that stands still, whom a client has where the server does, so nothing excuses it.
 export function pastFaults(shots, drawn) {
-  const past = shots.filter((s) => s.end).map((s) => Math.max(...(mirrorOf(s, drawn)?.places ?? [])
-    .map((p) => p[1] - s.end[1]))).filter((far) => far > PAST_SLACK);
+  const past = shots.filter((s) => s.end).map((s) => {
+    const d = mirrorOf(s, drawn);
+    return d ? Math.max(...[d.furthest, ...d.places].map((p) => p[1] - s.end[1])) : 0;
+  }).filter((far) => far > PAST_SLACK);
   return past.length ? [`it drew ${past.length} of ${shots.length} past their hit, by `
     + `${Math.max(...past).toFixed(0)} units at most`] : [];
 }

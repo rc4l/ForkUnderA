@@ -63,21 +63,24 @@ TEST(MissileLog, KeepsSoManyShotsAndPlaces)
 	EXPECT_TRUE(log.shots[1].places.empty()) << "one that ended flies no further";
 }
 
-// [Kaori-Chani] A frame that draws one mirror.
-static void ml_Draw(SnapMissileLog& log, int id, const char* name, int tic, const double from[3],
-	const SnapMissileAt& place, bool alive)
+static SnapMissileMirror ml_Mirror(int id, unsigned int serial, const void* body = NULL)
 {
-	ComputeMissileFrame(log, tic);
-	ComputeMissileDrawn(log, id, name, tic, from, place, alive);
+	SnapMissileMirror m;
+	m.id = id;
+	m.name = "Shot";
+	m.serial = serial;
+	m.body = body;
+	return m;
 }
 
 TEST(MissileLog, AMirrorKeepsAPlaceATic)
 {
 	SnapMissileLog log;
 	const double from[3] = { 1, 2, 3 }, later[3] = { 7, 7, 7 };
-	ml_Draw(log, 70, "Shot", 100, from, ml_Place(90.1, 10), true);
-	ml_Draw(log, 70, "Shot", 100, later, ml_Place(90.4, 12), true);
-	ml_Draw(log, 70, "Shot", 101, later, ml_Place(91.4, 30), true);
+	const SnapMissileMirror shot = ml_Mirror(70, 5);
+	ComputeMissileDrawn(log, shot, 100, from, ml_Place(90.1, 10), true);
+	ComputeMissileDrawn(log, shot, 100, later, ml_Place(90.4, 12), true);
+	ComputeMissileDrawn(log, shot, 101, later, ml_Place(91.4, 30), true);
 	ASSERT_EQ(1u, log.drawn.size());
 	const SnapMissileDrawn& m = log.drawn[0];
 	EXPECT_EQ(1, m.from[0]) << "where the first frame set out from";
@@ -85,44 +88,51 @@ TEST(MissileLog, AMirrorKeepsAPlaceATic)
 	EXPECT_EQ(12, m.places[0].at[0]) << "the tic's last frame";
 	EXPECT_EQ(100, m.first);
 	EXPECT_EQ(101, m.last);
-	ml_Draw(log, 70, "Shot", 102, later, ml_Place(92, 40), false);
-	ml_Draw(log, 70, "Shot", 103, later, ml_Place(93, 41), false);
+	ComputeMissileDrawn(log, shot, 102, later, ml_Place(92, 40), false);
+	ComputeMissileDrawn(log, shot, 103, later, ml_Place(93, 41), false);
 	EXPECT_EQ(40, log.drawn[0].firstDead.at[0]) << "the first dead frame's";
 	EXPECT_EQ(30, log.drawn[0].lastAlive.at[0]);
 	EXPECT_EQ(103, log.drawn[0].last);
 }
 
-TEST(MissileLog, AnotherMissileOfTheIdStartsOver)
+// [Kaori-Chani] The frame that makes a mirror comes before its serial, which its body stands for
+// till then; a client that skips tics, or a mirror some frames, still draws the same one on.
+TEST(MissileLog, AMirrorIsTheActorItself)
 {
 	SnapMissileLog log;
 	const double from[3] = { 0, 0, 0 };
-	ml_Draw(log, 70, "Shot", 100, from, ml_Place(90, 10), true);
-	ml_Draw(log, 70, "Other", 101, from, ml_Place(91, 10), true);
-	ComputeMissileFrame(log, 103);
-	ml_Draw(log, 70, "Other", 104, from, ml_Place(94, 10), true);
-	EXPECT_EQ(3u, log.drawn.size());
-	for (int k = 0; k < (int)SNAP_MISSILES_KEPT + 5; ++k)
-		ml_Draw(log, 1000 + k, "Shot", 100, from, ml_Place(90, 10), true);
+	const int bodies[2] = { 0, 0 };
+	ComputeMissileDrawn(log, ml_Mirror(70, 0, &bodies[0]), 100, from, ml_Place(90, 10), true);
+	ComputeMissileDrawn(log, ml_Mirror(70, 5, &bodies[0]), 101, from, ml_Place(91, 20), true);
+	ComputeMissileDrawn(log, ml_Mirror(71, 6, &bodies[1]), 104, from, ml_Place(94, 10), true);
+	ComputeMissileDrawn(log, ml_Mirror(70, 5, &bodies[0]), 109, from, ml_Place(99, 60), true);
+	ASSERT_EQ(2u, log.drawn.size());
+	EXPECT_EQ(3u, log.drawn[0].places.size());
+	ComputeMissileDrawn(log, ml_Mirror(70, 0, &bodies[0]), 110, from, ml_Place(100, 70), true);
+	ASSERT_EQ(3u, log.drawn.size()) << "remade in the same memory, so with no serial yet";
+	EXPECT_EQ(5u, log.drawn[0].mirror.serial);
+	ComputeMissileDrawn(log, ml_Mirror(70, 0, &bodies[1]), 110, from, ml_Place(100, 70), true);
+	EXPECT_EQ(4u, log.drawn.size());
+	for (unsigned int k = 0; k < SNAP_MISSILES_KEPT + 5; ++k)
+		ComputeMissileDrawn(log, ml_Mirror(9, 100 + k), 100, from, ml_Place(90, 10), true);
 	EXPECT_EQ(SNAP_MISSILES_KEPT, log.drawn.size());
 }
 
-// [Kaori-Chani] A client that skips tics draws one missile on, and one its frames left out is
-// another when it is back.
-TEST(MissileLog, ATicSkippedIsNoTicWithoutIt)
+// [Kaori-Chani] A frame may draw a mirror past its tic's end, alive or dead.
+TEST(MissileLog, KeepsTheFurthestAFrameDrewIt)
 {
 	SnapMissileLog log;
-	const double from[3] = { 0, 0, 0 };
-	ml_Draw(log, 70, "Shot", 100, from, ml_Place(90, 10), true);
-	ml_Draw(log, 70, "Shot", 103, from, ml_Place(93, 40), true);
-	ASSERT_EQ(1u, log.drawn.size());
-	EXPECT_EQ(2u, log.drawn[0].places.size());
-	ml_Draw(log, 71, "Shot", 105, from, ml_Place(95, 10), true);
-	ml_Draw(log, 70, "Shot", 105, from, ml_Place(95, 60), true);
-	EXPECT_EQ(2u, log.drawn.size()) << "drawn by a later mirror's turn in the same frame";
-	ml_Draw(log, 71, "Shot", 106, from, ml_Place(96, 20), true);
-	ml_Draw(log, 71, "Shot", 107, from, ml_Place(97, 30), true);
-	ml_Draw(log, 70, "Shot", 107, from, ml_Place(97, 80), true);
-	EXPECT_EQ(3u, log.drawn.size()) << "106 was drawn without it";
+	const double at[4][3] = { { 10, 0, 0 }, { 70, 0, 0 }, { 40, 0, 0 }, { 90, 5, 0 } };
+	const SnapMissileMirror shot = ml_Mirror(70, 5);
+	ComputeMissileDrawn(log, shot, 100, at[0], ml_Place(90, 30), true);
+	EXPECT_EQ(10, log.drawn[0].furthest.at[0]) << "the first frame's own";
+	ComputeMissileDrawn(log, shot, 101, at[1], ml_Place(91, 30), true);
+	ComputeMissileDrawn(log, shot, 102, at[2], ml_Place(92, 30), true);
+	EXPECT_EQ(70, log.drawn[0].furthest.at[0]);
+	EXPECT_EQ(91, log.drawn[0].furthest.tic);
+	ComputeMissileDrawn(log, shot, 103, at[3], ml_Place(93, 30), false);
+	ComputeMissileDrawn(log, shot, 104, at[2], ml_Place(94, 30), false);
+	EXPECT_EQ(90, log.drawn[0].furthest.at[0]) << "and dead, too";
 }
 
 TEST(MissileLog, PastItsPlacesOnlyTheLastIsKept)
@@ -132,8 +142,8 @@ TEST(MissileLog, PastItsPlacesOnlyTheLastIsKept)
 	const int tics = (int)SNAP_MISSILE_PLACES + 3;
 	for (int k = 0; k < tics; ++k)
 	{
-		ml_Draw(log, 70, "Shot", 100 + k, from, ml_Place(k, 10 * k), true);
-		ml_Draw(log, 70, "Shot", 100 + k, from, ml_Place(k, (10 * k) + 1), true);
+		ComputeMissileDrawn(log, ml_Mirror(70, 5), 100 + k, from, ml_Place(k, 10 * k), true);
+		ComputeMissileDrawn(log, ml_Mirror(70, 5), 100 + k, from, ml_Place(k, (10 * k) + 1), true);
 	}
 	const SnapMissileDrawn& m = log.drawn[0];
 	ASSERT_EQ(SNAP_MISSILE_PLACES, m.places.size());
@@ -183,12 +193,15 @@ TEST(MissileLog, WritesItsParts)
 	EXPECT_EQ("{\"commands\":[[400,0.50,{\"1\":[1.50,1.50,1.50],\"2\":[2.00,2.00,2.00]}],"
 		"[0,0.00,{}]]}", ComputeMissileCommandsJson(log));
 
-	const double from[3] = { 0, 0, 0 };
-	ComputeMissileDrawn(log, 70, "Shot", 100, from, ml_Place(90, 10), true);
-	ComputeMissileDrawn(log, 71, "Shot", 100, from, ml_Place(90, 11), false);
+	const double from[3] = { 0, 0, 0 }, further[3] = { 12, 0, 0 };
+	ComputeMissileDrawn(log, ml_Mirror(70, 5), 100, from, ml_Place(90, 10), true);
+	ComputeMissileDrawn(log, ml_Mirror(70, 5), 100, further, ml_Place(90, 10), true);
+	ComputeMissileDrawn(log, ml_Mirror(71, 6), 100, from, ml_Place(90, 11), false);
 	EXPECT_EQ("{\"drawn\":[{\"id\":70,\"name\":\"Shot\",\"first\":100,\"last\":100,"
-		"\"from\":[0.00,0.00,0.00],\"places\":[[90.00,10.00,0.00,0.00]],"
+		"\"from\":[0.00,0.00,0.00],\"furthest\":[90.00,12.00,0.00,0.00],"
+		"\"places\":[[90.00,10.00,0.00,0.00]],"
 		"\"alive\":[90.00,10.00,0.00,0.00],\"dead\":null},{\"id\":71,\"name\":\"Shot\","
-		"\"first\":100,\"last\":100,\"from\":[0.00,0.00,0.00],\"places\":[],\"alive\":null,"
+		"\"first\":100,\"last\":100,\"from\":[0.00,0.00,0.00],"
+		"\"furthest\":[90.00,0.00,0.00,0.00],\"places\":[],\"alive\":null,"
 		"\"dead\":[90.00,11.00,0.00,0.00]}]}", ComputeMissileDrawnJson(log));
 }

@@ -183,7 +183,7 @@ const mirror = (s, lag, extra = {}) => {
   const v = s.vel[0], tics = Array.from({ length: 12 }, (_, k) => s.tic + 3 + k);
   return { id: s.id, name: s.name, first: 900, last: 912, from: [s.start[0], 0, 36],
     places: tics.map((t, k) => [t, pathOf(s)(t) - (lag(k) * v), 0, 36]),
-    alive: [0, 0, 0, 0], dead: null, ...extra };
+    furthest: [tics[0], s.start[0], 0, 36], alive: [0, 0, 0, 0], dead: null, ...extra };
 };
 
 test("a drawn missile is the server's by its id, name and tic", () => {
@@ -220,6 +220,9 @@ test("a missile drawn past its hit is a fault, one within a radius of it none", 
     places: xs.map((x, k) => [103 + k, x, 0, 36]) }];
   assert.deepEqual(pastFaults([s], at(80, 120, 120 + PAST_SLACK)), []);
   assert.match(pastFaults([s], at(80, 160, 121))[0], /1 of 1 past their hit, by 40 units at most/);
+  const [held] = at(80, 120);
+  assert.match(pastFaults([s], [{ ...held, furthest: [104, 600, 0, 36] }])[0], /by 480 units/,
+    "a frame's own place, whatever the tics' ends");
   assert.deepEqual(pastFaults([s], []), [], "never drawn, which is another fault");
   assert.deepEqual(pastFaults([{ ...s, end: null }], at(500)), []);
 });

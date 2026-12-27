@@ -139,12 +139,6 @@ void NoteMissileCommand()
 	g_log.commands.push_back(c);
 }
 
-void NoteMissileFrame()
-{
-	if (g_bOn)
-		ComputeMissileFrame(g_log, gametic);
-}
-
 void NoteMissileDrawn(unsigned int id, const AActor* pMirror, double tic, double frac)
 {
 	if ((pMirror->GetDefault()->flags & MF_MISSILE) == 0)
@@ -154,8 +148,12 @@ void NoteMissileDrawn(unsigned int id, const AActor* pMirror, double tic, double
 		FIXED2DBL(pMirror->PrevZ) };
 	for (int a = 0; a < 3; ++a)
 		from[a] += (end.at[a] - from[a]) * frac;
-	ComputeMissileDrawn(g_log, (int)id, pMirror->GetClass()->TypeName.GetChars(), gametic, from,
-		end, (pMirror->flags & MF_MISSILE) != 0);
+	SnapMissileMirror mirror;
+	mirror.id = (int)id;
+	mirror.name = pMirror->GetClass()->TypeName.GetChars();
+	mirror.serial = pMirror->rcSerial;
+	mirror.body = pMirror;
+	ComputeMissileDrawn(g_log, mirror, gametic, from, end, (pMirror->flags & MF_MISSILE) != 0);
 }
 
 // [Kaori-Chani] The log started over.

@@ -9124,7 +9124,6 @@ void zx::netsnapshot::GhostFrame()
 	g_ghostRunStamp = inputStamp;
 
 	ghost_Init();
-	NoteMissileFrame();
 
 	// Everything is sampled at now on the deltas' clock, once a frame.
 	const unsigned int renderMS = NowMS();

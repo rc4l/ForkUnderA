@@ -20,7 +20,8 @@ Each part is one line of JSON.
   snapshot calls by the same number. `tics 1` prints player 1's alone.
 - `drawn`, on a client: each mirror of a missile, the client tic it was first drawn in and the place
   its first frame drew it at, its place in each of its first 24 tics with the server's tic it was
-  drawn on, and its last alive and first dead.
+  drawn on, its last alive and first dead, and `furthest`, the place furthest from that first one
+  that any frame drew it at, which can be past its tics' own places.
 - `commands`, on a client: each move command's client tic, how many tics before it the last frame
   was drawn, and where that frame showed every other player. A shot's `command` finds its own.
 
@@ -36,16 +37,15 @@ kept.
 - `NoteMissileCut`: a command held to its shooter's ping ([missilerun.md](missilerun.md)), for `cut`.
 - `NoteMissileTic`: a server's tic beginning.
 - `NoteMissileCommand`: a client's command, once `DrawnTics` has taken its last frame.
-- `NoteMissileFrame`: a client's frame beginning, before its mirrors.
 - `NoteMissileDrawn`: a client's mirror, a frame at a time, on the newest record's game tic and
   its age past it, or less what the pose is short of it, which `shots` counts by too.
 
 The arithmetic (`computation/missilelog_compute.h`), over a `SnapMissileLog`:
 - `ComputeMissileFired`, `ComputeMissileFlew`, `ComputeMissileEnded`: a shot added, its place a tic
   on, and its end, which is the newest flying one's of its id, as ids are used again.
-- `ComputeMissileDrawn`: a mirror's frame, the last of a tic kept, and one that a tic was drawn
-  without (`ComputeMissileFrame`) taken for another missile of its id. A client that skips a tic
-  draws the same one on.
+- `ComputeMissileDrawn`: a mirror's frame, the last of a tic kept. A mirror is the actor itself, by
+  its `rcSerial`, or by its body till its first frame gives it one (`SnapMissileMirror`), so one the
+  far cull skips for a tic is still the same and one remade isn't.
 - `ComputeMissileShotsJson`, `ComputeMissileTicsJson`, `ComputeMissileDrawnJson`,
   `ComputeMissileCommandsJson`: the four parts.
 

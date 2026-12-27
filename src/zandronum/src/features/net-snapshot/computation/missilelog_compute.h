@@ -53,12 +53,21 @@ struct SnapMissileShot
 	SnapMissileAt end;
 };
 
-// [Kaori-Chani] A client's mirror of a missile: the tic its first frame ran in and the place that
-// frame drew it at, the places drawn, a tic each, the last alive and the first dead.
-struct SnapMissileDrawn
+// [Kaori-Chani] A mirror as a frame has it: its net id and class, and the actor itself by its
+// serial, 0 till its first frame is copied, and by its body, compared and never read.
+struct SnapMissileMirror
 {
 	int id = 0;
 	std::string name;
+	unsigned int serial = 0;
+	const void* body = nullptr;
+};
+
+// [Kaori-Chani] A client's mirror of a missile: its first frame's tic and drawn place, each tic's
+// end, the last alive and the first dead, and the drawn place furthest from the first.
+struct SnapMissileDrawn
+{
+	SnapMissileMirror mirror;
 	int first = 0;
 	int last = 0;
 	double from[3] = { 0, 0, 0 };
@@ -67,6 +76,7 @@ struct SnapMissileDrawn
 	SnapMissileAt lastAlive;
 	bool dead = false;
 	SnapMissileAt firstDead;
+	SnapMissileAt furthest;
 };
 
 // [Kaori-Chani] A client's command: its tic, how many tics before it the last frame was drawn, and
@@ -87,9 +97,6 @@ struct SnapMissileLog
 	std::vector<std::pair<int, std::map<int, std::vector<double> > > > tics;
 	std::vector<SnapMissileDrawn> drawn;
 	std::vector<SnapMissileCommand> commands;
-	// [Kaori-Chani] The client tic last drawn, and the one drawn before it.
-	int frameTic = -1;
-	int frameBefore = -1;
 };
 
 // [Kaori-Chani] Adds a shot, and whether there was room.
@@ -101,12 +108,9 @@ void ComputeMissileFlew(SnapMissileShot& shot, const SnapMissileAt& place);
 // [Kaori-Chani] The end of the newest shot of net id `id` still flying, at a player or none.
 void ComputeMissileEnded(SnapMissileLog& log, int id, int hit, const SnapMissileAt& end);
 
-// [Kaori-Chani] A frame of client tic `tic` begins, before the mirrors it draws.
-void ComputeMissileFrame(SnapMissileLog& log, int tic);
-
-// [Kaori-Chani] A mirror as a frame of client tic `tic` drew it, at `from`: a tic's later frame in
-// place of its earlier, and another missile of its id once a tic was drawn without it.
-void ComputeMissileDrawn(SnapMissileLog& log, int id, const std::string& name, int tic,
+// [Kaori-Chani] A mirror as a frame of client tic `tic` drew it, at `from`, on its way to the tic's
+// end at `place`, a later frame's in place of an earlier's; another actor is another mirror.
+void ComputeMissileDrawn(SnapMissileLog& log, const SnapMissileMirror& mirror, int tic,
 	const double from[3], const SnapMissileAt& place, bool alive);
 
 // [Kaori-Chani] The report's parts as JSON: a server's shots and its players' places, or only
