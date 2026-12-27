@@ -534,6 +534,21 @@ TEST(SnapshotSample, ABallisticMissileRunsToItsCap)
 	EXPECT_FIXED_NEAR((40 + 10.0 * tc) * SNAPTEST_FU, p.x);
 }
 
+// [Kaori-Chani] The server sends a missile's place again the tic after its wait, so a client that
+// lost one is carried to the next, whatever an older archived setting says.
+TEST(SnapshotSample, AMissileIsCarriedPastOneLostRefresh)
+{
+	const unsigned int refresh = SNAP_BALLISTIC_MAX_TICS + 1;
+	const unsigned int least = ComputeMissileCapMS(500);
+	EXPECT_EQ(1000u, least);
+	EXPECT_GT(least * TICRATE, 2 * refresh * 1000);
+	EXPECT_EQ(least, ComputeMissileCapMS(1));
+	EXPECT_EQ(least, ComputeMissileCapMS(1000));
+	EXPECT_EQ(1500u, ComputeMissileCapMS(1500));
+	EXPECT_EQ(0u, ComputeMissileCapMS(0)) << "off";
+	EXPECT_EQ(0u, ComputeMissileCapMS(-1));
+}
+
 // [Kaori-Chani] No lookup, then one that does not answer, take the measured acceleration.
 TEST(SnapshotSample, GravityFallsBackToTheMeasuredAcceleration)
 {

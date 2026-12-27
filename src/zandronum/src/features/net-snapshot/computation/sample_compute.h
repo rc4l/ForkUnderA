@@ -199,6 +199,10 @@ struct SnapSampleOut
 
 namespace zx { namespace netsnapshot {
 
+// [Kaori-Chani] How long in ms a ballistic missile is carried past its newest record: the setting,
+// at least SNAP_BALLISTIC_CARRY_TICS, or 0 for one that turns it off.
+unsigned int ComputeMissileCapMS(int settingMS);
+
 // [Kaori-Chani] Whether a ghost's flight is over: a death told on `diedTic`, no older than the
 // tic of the velocity it holds, and that velocity still a missile's.
 bool ComputeFlightOver(bool bDied, int diedTic, int velTic, WORD misc);

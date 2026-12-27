@@ -9,7 +9,7 @@ import { SPEEDS, FAST, MISSILE_RADIUS, NEAR, LONG, ROWS, PASSES, ROW_GAP, SHOOTE
   passStates, rowY, rowOf, buildMissileMap, buildMissilePk3, speedOf, placesOf, meeting,
   strafeFaults, shownFaults, mirrorOf, pathOf, drawnFaults, openIn, rowFaults, rowHitFaults,
   deathFaults, splitFaults, soundsIn, verdict,
-  cutOf, PACKET, SPIN_SCRIPT, SPINNERS,
+  cutOf, PACKET, SPIN_SCRIPT, SPINNERS, lostFaults,
   pastFaults, twiceFaults, listsItem, PAST_SLACK, THREAD_PUFFS, END_PUFFS, STEP_SCRIPT, FLIGHTS,
   EARSHOT, SLIDE_PUFFS, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
   SETTLE, AFTER }
@@ -321,6 +321,13 @@ test("a split lane's frames are cut by its actors, and its report says in how ma
   const line = (n) => `[snap] chunking: ${n} chunks/frame, 70 chunks vs 70 launched\n`;
   assert.equal(cutOf(`x\n${line("1.00")}${line("2.06")}`), 2.06);
   assert.equal(cutOf("[snap] refresh: 35.0 Hz"), null);
+});
+
+test("a lane that loses snapshots lets only a few flights leave the path", () => {
+  assert.deepEqual(lostFaults(5, 189), []);
+  assert.match(lostFaults(6, 189)[0], /drew 6 of 189 off the server's path, more than the 5/);
+  assert.deepEqual(CONFIGS.filter((c) => c.snaploss).map((c) => [c.name, c.rows, c.lossy]),
+    [["snap3ping100snaploss", undefined, undefined]]);
 });
 
 test("a near row is hit within its extra tics and a long one after them", () => {

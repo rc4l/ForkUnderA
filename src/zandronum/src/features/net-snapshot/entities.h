@@ -696,12 +696,12 @@ unsigned int BeforeJoin(bool reset);
 
 // fua_csnap_missile_extrap's default: how far past its newest sample a
 // ballistic ghost is carried before it freezes.
-#define CLENT_MISSILE_EXTRAP_MAX_MS	500
+#define CLENT_MISSILE_EXTRAP_MAX_MS	1000
 
 namespace zx { namespace netsnapshot {
 
-// The missile cap the sampler uses: fua_csnap_missile_extrap, raised to the
-// server's bridge if set below it; 0 is off.
+// The missile cap the sampler uses: fua_csnap_missile_extrap, raised to
+// SNAP_BALLISTIC_CARRY_TICS if set below it (ComputeMissileCapMS); 0 is off.
 unsigned int MissileCapMS();
 
 // ---- server clock model (design doc section 8) ----

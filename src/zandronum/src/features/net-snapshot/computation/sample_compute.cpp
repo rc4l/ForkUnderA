@@ -101,6 +101,14 @@ void zx::netsnapshot::ComputeFlightEnds(SnapEntityState& st)
 	st.effects &= (BYTE)~PackEffects(SNAP_FX_ROCKET | SNAP_FX_GRENADE);
 }
 
+unsigned int zx::netsnapshot::ComputeMissileCapMS(int settingMS)
+{
+	const int leastMS = (SNAP_BALLISTIC_CARRY_TICS * 1000 + TICRATE - 1) / TICRATE;
+	if (settingMS <= 0)
+		return 0;
+	return (unsigned int)((settingMS < leastMS) ? leastMS : settingMS);
+}
+
 SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const SnapSampleContext& c,
 	unsigned int renderMS, SnapGhostPose& out)
 {

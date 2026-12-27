@@ -3216,18 +3216,14 @@ CVAR(Int, fua_csnap_age_maxjitter, 50, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 
 // The extrapvel exit's horizon, about 3.5 tics, past the usual record gap.
 
-// The server's ballistic bridge stays under the client's default cap, a lower
-// archived value raised on read.
+// [Kaori-Chani] The default carries a missile as far as the least does, to which a lower archived
+// value is raised on read.
 typedef char clent_assert_missile_cap[
-	(CLENT_MISSILE_EXTRAP_MAX_MS * TICRATE >= SNAP_BALLISTIC_MAX_TICS * 1000) ? 1 : -1];
+	(CLENT_MISSILE_EXTRAP_MAX_MS * TICRATE >= SNAP_BALLISTIC_CARRY_TICS * 1000) ? 1 : -1];
 
 unsigned int zx::netsnapshot::MissileCapMS()
 {
-	if (fua_csnap_missile_extrap <= 0)
-		return 0;
-	const unsigned int bridgeMS = (SNAP_BALLISTIC_MAX_TICS * 1000 + TICRATE - 1) / TICRATE;
-	const unsigned int capMS = (unsigned int)(int)fua_csnap_missile_extrap;
-	return (capMS < bridgeMS) ? bridgeMS : capMS;
+	return ComputeMissileCapMS(fua_csnap_missile_extrap);
 }
 
 // Keep the biggest few jumps of the window, largest first.

@@ -20,6 +20,8 @@
 // past its hit.
 // [Kaori-Chani] And once with each hit's own frame lost, which one that flew on would show, and
 // once with frames cut in two or more and only the datagrams that tell of the hit lost.
+// [Kaori-Chani] And with a snapshot in twenty lost and nothing else, the strafing line's missiles
+// fly on past any one lost refresh.
 // [Kaori-Chani] And one that has passed the target as they step onto its line flies on, for every
 // viewer, along the server's path.
 //
@@ -350,8 +352,17 @@ export function drawnFaults(shots, drawn) {
     faults.push(`it drew ${off} of ${shots.length} off the server's path, by ${most.toFixed(1)} `
       + "tics of flight at most");
   }
-  return { faults, figures: `drew ${alive} of ${shots.length} in flight, first within `
+  return { off, faults, figures: `drew ${alive} of ${shots.length} in flight, first within `
     + `${worst.toFixed(2)} tics of the muzzle, then within ${most.toFixed(2)} of the path` };
+}
+
+// [Kaori-Chani] The share of a viewer's flights that may leave the server's path where snapshots
+// are lost: a refresh lost stops none, but it and its resending do, about one of 189.
+export const LOST_SHARE = 0.03;
+export function lostFaults(off, shots) {
+  const most = Math.floor(LOST_SHARE * shots);
+  return (off <= most) ? [] : [`with snapshots lost it drew ${off} of ${shots} off the server's `
+    + `path, more than the ${most} two lost in a row may stop`];
 }
 
 // [Kaori-Chani] A viewer's missiles that got a second mirror: another of a shot's id and name,
@@ -575,14 +586,18 @@ async function judgeRows(set, shooter, target, config) {
 
 // [Kaori-Chani] The strafing line, the target set running and the seven shots over and over.
 async function judgeStrafe(set, shooter, target, config) {
-  const sc = set.server.c, faults = [], figures = [];
+  const sc = set.server.c, faults = [], figures = [], lost = [];
   await cap.exec(sc, `puke ${STRAFE_SCRIPT}`, { quietMs: 100 });
   await cap.waitTics(sc, HANG_TICS + 35);
   await reset(set);
+  if (config.snaploss) {
+    await cap.exec(sc, `fua_snap_debug_loss ${config.snaploss}`, { quietMs: 100 });
+  }
   await cap.exec(shooter.c, "+attack", { quietMs: 40 });
   await cap.waitTics(sc, CYCLES * SPEEDS.length * SHOT_GAP, { timeoutMs: 90000 });
   await cap.exec(shooter.c, "-attack", { quietMs: 40 });
   await cap.waitTics(sc, (FAR / Math.min(...SPEEDS)) + 60);
+  if (config.snaploss) await cap.exec(sc, "fua_snap_debug_loss 0", { quietMs: 100 });
   const report = await read(sc, "shots");
   const placeAt = placesOf(await read(sc, `tics ${target.player}`), target.player);
   const level3 = atLevel3(config);
@@ -600,7 +615,12 @@ async function judgeStrafe(set, shooter, target, config) {
       faults.push(...[...drawn.faults, ...twiceFaults(shots, seenBy)]
         .map((f) => `${who(m)}: ${f}`));
       figures.push(`${who(m)} ${drawn.figures}`);
+      lost.push(...lostFaults(drawn.off, shots.length).map((f) => `${who(m)}: ${f}`));
     }
+  }
+  if (config.snaploss) {
+    if (shots.length < CYCLES * SPEEDS.length / 2) lost.push(`only ${shots.length} shots flew`);
+    return { faults: lost, figures: [...figures, ...faults.map((f) => `told ${f}`)] };
   }
   return { faults, figures };
 }
@@ -659,6 +679,7 @@ export const CONFIGS = [
     serverCvars: level3 },
   { name: "snap3ping100splitloss", ...seats, ...PING, rows: true, lossy: true, deathloss: 2,
     split: true, serverCvars: { ...level3, sv_maxpacketsize: PACKET } },
+  { name: "snap3ping100snaploss", ...seats, ...PING, snaploss: 5, serverCvars: level3 },
   { name: "snap3jitter", ...seats, ...PING, ...JITTER, serverCvars: level3 },
   { name: "snap3hung", ...seats, ...PING, hung: true, serverCvars: level3 },
 ];

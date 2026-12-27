@@ -336,7 +336,7 @@ Ghost lookups:
   ([ghostactor.md](ghostactor.md)); false for a missile that wasn't run through any lag.
 
 Sampling and the clock:
-- `SampleGhost`, `MissileCapMS` (`fua_csnap_missile_extrap`, raised to the server's bridge), and
+- `SampleGhost`, `MissileCapMS` (`fua_csnap_missile_extrap`, by `ComputeMissileCapMS`), and
   `SampleExit`, the exit the last sample took, for the replay's reports.
 - `SampleGhostQuiet`: the same sample without the census, for a pose other than the one a mirror is
   set to.
@@ -455,9 +455,9 @@ Which map a stream belongs to (`computation/join_compute.h`):
 
 ## Settings
 
-Client only, all archived: `fua_csnap_missile_extrap` (500 ms; 0 off; a value below the server's
-ballistic bridge is raised to it), `fua_csnap_age_servertime` (on), `fua_csnap_age_maxjitter` (50
-ms; 0 never falls back to arrival).
+Client only, all archived: `fua_csnap_missile_extrap` (1000 ms; 0 off; a lower value is raised to
+the 35 tics of `SNAP_BALLISTIC_CARRY_TICS`, so an archived 500 is too), `fua_csnap_age_servertime`
+(on), `fua_csnap_age_maxjitter` (50 ms; 0 never falls back to arrival).
 
 ## Rules that must hold
 
