@@ -1134,7 +1134,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusDamageSelf)
 		return;
 
 	AActor *victim = self->target;
-	const double dx = FIXED2DBL(victim->x - self->x), dy = FIXED2DBL(victim->y - self->y), dz = FIXED2DBL(victim->z - self->z);
+	const fixedvec3 d = self->Vec3To(victim);
+	const double dx = FIXED2DBL(d.x), dy = FIXED2DBL(d.y), dz = FIXED2DBL(d.z);
 	const RadiusDamageSelfSteps steps = ComputeRadiusDamageSelf(damage, sqrt(dx*dx + dy*dy + dz*dz), FIXED2DBL(distance));
 	if (!steps.inRange)
 		return;

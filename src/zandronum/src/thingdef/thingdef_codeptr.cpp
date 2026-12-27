@@ -1201,7 +1201,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInsideMeleeRange)
 // [Doruk-Aksoy] UZDoom's CheckIfCloser: the exact distance across the ground (Distance2D), not P_AproxDistance's up to 12% over; no target is never closer.
 static bool IsCloser(AActor *self, AActor *target, fixed_t dist, bool noz)
 {
-	return target != NULL && zx::decorateuzdoom::ComputeCloserThan(FIXED2DBL(self->x-target->x), FIXED2DBL(self->y-target->y),
+	return target != NULL && zx::decorateuzdoom::ComputeCloserThan(FIXED2DBL(target->Vec2To(self).x), FIXED2DBL(target->Vec2To(self).y),
 		FIXED2DBL(self->z), FIXED2DBL(self->z + self->height), FIXED2DBL(target->z), FIXED2DBL(target->z + target->height), FIXED2DBL(dist), noz);
 }
 
@@ -2729,7 +2729,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 	if (linetarget == NULL && aim)
 	{
 		// We probably won't hit the target, but aim at it anyway so we don't look stupid.
-		FVector2 xydiff((double)(self->target->x - self->x),(double)( self->target->y - self->y));
+		const fixedvec2 to = self->Vec2To(self->target);
+		FVector2 xydiff((double)to.x, (double)to.y);
 		double zdiff = (double)((double)((self->target->z + (self->target->height>>1)) -
 						(self->z + (self->height>>1) - self->floorclip)));
 		self->pitch = int(atan2(zdiff, xydiff.Length()) * ANGLE_180 / -M_PI);
@@ -2737,9 +2738,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 	// Let the aim trail behind the player
 	if (aim)
 	{
-		saved_angle = self->angle = R_PointToAngle2 (self->x, self->y,
-										self->target->x - FixedMul(self->target->velx, VelEffect),
-										self->target->y - FixedMul(self->target->vely, VelEffect));
+		saved_angle = self->angle = self->AngleTo(self->target, -FixedMul(self->target->velx, VelEffect), -FixedMul(self->target->vely, VelEffect));
 
 		if (aim == CRF_AIMDIRECT)
 		{
@@ -2750,9 +2749,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 			self->y += Spawnofs_XY * finesine[self->angle >> ANGLETOFINESHIFT];
 			zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the rail fires
 			Spawnofs_XY = 0;
-			self->angle = R_PointToAngle2 (self->x, self->y,
-											self->target->x - FixedMul(self->target->velx, VelEffect),
-											self->target->y - FixedMul(self->target->vely, VelEffect));
+			self->angle = self->AngleTo(self->target, -FixedMul(self->target->velx, VelEffect), -FixedMul(self->target->vely, VelEffect));
 		}
 
 		// [Doruk-Aksoy] uzdoom@5b98eade's shadow check from where the rail fires; the angle is restored afterwards, not set to the spread (uzdoom@671291227e).
@@ -4696,8 +4693,9 @@ static bool DoCheckSightOrRange(AActor *self, AActor *camera, double range, bool
 		return false;
 	}
 	// Check distance first, since it's cheaper than checking sight.
-	double dx = (double)(self->x - camera->x);
-	double dy = (double)(self->y - camera->y);
+	const fixedvec2 fromcam = camera->Vec2To(self);
+	double dx = (double)fromcam.x;
+	double dy = (double)fromcam.y;
 	double dz;
 	fixed_t eyez = zx::reversegravity::SightZ (camera);	// same eye height as P_CheckSight
 	if (eyez > self->z + self->height)
@@ -4782,8 +4780,9 @@ static bool DoCheckRange(AActor *self, AActor *camera, double range, bool twodi)
 		return false;
 	}
 	// Check distance first, since it's cheaper than checking sight.
-	double dx = (double)(self->x - camera->x);
-	double dy = (double)(self->y - camera->y);
+	const fixedvec2 fromcam = camera->Vec2To(self);
+	double dx = (double)fromcam.x;
+	double dy = (double)fromcam.y;
 	double dz;
 	fixed_t eyez = zx::reversegravity::SightZ (camera);	// same eye height as P_CheckSight
 	if (twodi){	// [rc4l] two_dimension: measure the horizontal distance only, ignoring height.
@@ -5890,8 +5889,7 @@ bool zx::decorateuzdoom::CheckIfTargetInLOS(AActor *self, angle_t fov, int flags
 	// [FDARI] If actors share team, don't jump
 	if ((flags & JLOSF_ALLYNOJUMP) && self->IsFriend(target)) return false;
 
-	fixed_t distance = self->AproxDistance(target);
-	distance = P_AproxDistance(distance, target->z - self->z);
+	fixed_t distance = self->AproxDistance3D(target);
 
 	if (dist_max && (distance > dist_max)) return false;
 
@@ -5986,8 +5984,7 @@ bool zx::decorateuzdoom::CheckIfInTargetLOS(AActor *self, angle_t fov, int flags
 
 	if ((flags & JLOSF_DEADNOJUMP) && (target->health <= 0)) return false;
 
-	fixed_t distance = self->AproxDistance(target);
-	distance = P_AproxDistance(distance, target->z - self->z);
+	fixed_t distance = self->AproxDistance3D(target);
 
 	if (dist_max && (distance > dist_max)) return false;
 
@@ -7860,8 +7857,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_WolfAttack)
 	bool dodge = (P_CheckSight(self->target, self) && (angle>226 || angle<30));
 
 	// Distance check is simplistic
-	fixed_t dx = abs (self->x - self->target->x);
-	fixed_t dy = abs (self->y - self->target->y);
+	const fixedvec2 to = self->Vec2To(self->target);
+	fixed_t dx = abs (to.x);
+	fixed_t dy = abs (to.y);
 	fixed_t dz;
 	fixed_t dist = dx > dy ? dx : dy;
 

@@ -160,8 +160,9 @@ ExpVal GetDistance(AActor *self, const QueryArgs &a)
 	AActor *target = COPY_AAPTR(self, a.Int(1));
 	if (target == NULL || target == self)
 		return FloatVal(0);
-	return FloatVal(ComputeGetDistance(FIXED2DBL(target->x - self->x), FIXED2DBL(target->y - self->y),
-		FIXED2DBL(target->z - self->z), FIXED2DBL(self->height), FIXED2DBL(target->height), a.Int(0) != 0));
+	const fixedvec3 d = self->Vec3To(target);
+	return FloatVal(ComputeGetDistance(FIXED2DBL(d.x), FIXED2DBL(d.y),
+		FIXED2DBL(d.z), FIXED2DBL(self->height), FIXED2DBL(target->height), a.Int(0) != 0));
 }
 
 ExpVal GetAngle(AActor *self, const QueryArgs &a)

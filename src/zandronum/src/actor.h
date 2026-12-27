@@ -1123,6 +1123,10 @@ struct ZxActorExt
 fixed_t P_AproxDistance (fixed_t dx, fixed_t dy);
 angle_t R_PointToAngle2 (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2);
 
+// [Doruk-Aksoy] uzdoom@1e2ce9a622: a position or an offset between two, as AActor's relative-position members give them.
+struct fixedvec2 { fixed_t x, y; };
+struct fixedvec3 { fixed_t x, y, z; };
+
 // Map Object definition.
 class AActor : public DThinker
 {
@@ -1672,9 +1676,15 @@ public:
 	// [MGOOOOOO] features/hitshape: changes its attack hitbox's side count, server-authoritative like the extent and needing no relink.
 	void SetHitSides (int hitsides);
 	void AdjustFloorClip ();
-	// [Doruk-Aksoy] uzdoom@1e2ce9a622: the distance and angle to another actor, which linked portals will offset by the portals between them (uzdoom@eafd2519b4).
-	fixed_t AproxDistance (const AActor *other) const { return P_AproxDistance (x - other->x, y - other->y); }
-	angle_t AngleTo (const AActor *other) const { return R_PointToAngle2 (x, y, other->x, other->y); }
+	// [Doruk-Aksoy] uzdoom@1e2ce9a622: where this actor is as other sees it, which linked portals will offset by the portals between them (uzdoom@eafd2519b4).
+	fixedvec3 PosRelative (const AActor *other) const { fixedvec3 ret = { x, y, z }; return ret; }
+	// [Doruk-Aksoy] The distance, angle and offset to another actor, each through PosRelative.
+	fixed_t AproxDistance (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); return P_AproxDistance (x - o.x, y - o.y); }
+	fixed_t AproxDistance3D (const AActor *other) const { return P_AproxDistance (AproxDistance (other), z - other->PosRelative (this).z); }
+	angle_t AngleTo (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); return R_PointToAngle2 (x, y, o.x, o.y); }
+	angle_t AngleTo (const AActor *other, fixed_t oxofs, fixed_t oyofs) const { const fixedvec3 o = other->PosRelative (this); return R_PointToAngle2 (x, y, o.x + oxofs, o.y + oyofs); }
+	fixedvec2 Vec2To (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); fixedvec2 ret = { o.x - x, o.y - y }; return ret; }
+	fixedvec3 Vec3To (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); fixedvec3 ret = { o.x - x, o.y - y, o.z - z }; return ret; }
 	virtual void SetOrigin (fixed_t x, fixed_t y, fixed_t z);
 	bool InStateSequence(FState * newstate, FState * basestate);
 	int GetTics(FState * newstate);

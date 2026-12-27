@@ -41,10 +41,18 @@ UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world
 
 ## Relative positions
 
-Linked portals will make every distance and angle between two actors go through the portals between
-them. Code that relates two actors calls `AActor::AproxDistance (other)` and `AActor::AngleTo (other)`
-(`actor.h`), never `P_AproxDistance` or `R_PointToAngle2` on their coordinates, so those portals can be
-added in one place. Both return exactly what the raw call did; there is nothing to offset yet.
+Linked portals will make every distance, angle and offset between two actors go through the portals
+between them. Code that relates two actors calls the `AActor` members in `actor.h`, never
+`P_AproxDistance`, `R_PointToAngle2` or a subtraction of their coordinates:
+
+- `AproxDistance (other)`, `AproxDistance3D (other)`: the distance.
+- `AngleTo (other)`, `AngleTo (other, xofs, yofs)`: the angle, the second to a point offset from it.
+- `Vec2To (other)`, `Vec3To (other)`: the offset to it, as a `fixedvec2` or `fixedvec3`.
+
+Each reads the other actor through `PosRelative (this)`, the one place the portals' offset will be added.
+Until then it is the actor's own position, so each returns exactly what the raw arithmetic did. A
+position that is not an actor's (a spawn point, a trace's start, a vertex) still uses the raw calls;
+linked portals handle those in their own step.
 
 ## In-engine hooks
 
