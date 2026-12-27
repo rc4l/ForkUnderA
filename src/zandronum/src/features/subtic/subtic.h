@@ -25,7 +25,7 @@ class player_t;
 namespace zx { namespace subtic {
 
 // [Doruk-Aksoy] The first SAVEVER whose actors and weapon layers save their carry, phase and run.
-const int kSubTicSaveVersion = 4583;
+const int kSubTicSaveVersion = 4584;
 
 // [Doruk-Aksoy] Whether whole tics alone cannot time state for this actor: its phase now is sped, or so is the phase of state's own label.
 bool ActorStateSped(const AActor *actor, const FState *state);

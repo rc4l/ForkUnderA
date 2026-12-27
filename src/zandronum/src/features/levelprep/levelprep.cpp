@@ -63,6 +63,7 @@
 #include "features/levelmesh/flatmesh.h"   // [rc4l] SetStackViewCapacity
 #include "features/dynlights/dynlight.h"   // [rc4l] ADynamicLight
 #include "features/materials/material.h"   // [rc4l] FMaterial::FlushAll
+#include "features/nodeholes/nodeholes.h"   // [Doruk-Aksoy] FindHoles, ForgetHoles
 #include "features/bigmaps/computation/floodfill_compute.h"   // [Doruk-Aksoy] ComputeFloodFill for DoSetMapSection
 
 void InitGLRMapinfoData();
@@ -690,6 +691,7 @@ void PrepareLevel()
 	}
 
 	PrepareSegs();
+	zx::nodeholes::FindHoles();
 	PrepareSectorData();
 	InitVertexData();
 	int *checkmap = new int[numvertexes];
@@ -738,6 +740,7 @@ void PrepareLevel()
 
 void CleanLevel()
 {
+	zx::nodeholes::ForgetHoles();
 	// Dynamic lights must be destroyed before the sector information here is deleted.
 	TThinkerIterator<ADynamicLight> it(STAT_DLIGHT);
 	AActor * mo=it.Next();

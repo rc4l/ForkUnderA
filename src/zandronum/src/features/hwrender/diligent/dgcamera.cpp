@@ -85,7 +85,7 @@ static CameraTarget *GetCameraTarget(const void *material, int w, int h)
 	c->dsv = c->depth->GetDefaultView(Diligent::TEXTURE_VIEW_DEPTH_STENCIL);
 	g_cameraTargets.Push(c);
 	// [rc4l] Its material may already sit in the bindless array, or in a binding of its own, as white, made before this first render.
-	ForceMaterialRefill();
+	NoteMaterialChanged(material);
 	ForgetMaterialSRBs(material);
 	return c;
 }

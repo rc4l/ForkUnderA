@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 namespace zx { namespace modelreach {
 
@@ -112,6 +113,25 @@ int ComputeLastFootprintOf(const FootprintId *sorted, int count, int cursor, uns
 	const FootprintId *const end = sorted + count;
 	const FootprintId *const at = std::lower_bound(sorted, end, id, [](const FootprintId &f, unsigned v) { return f.id < v; });
 	return at != end && at->id == id ? at->index : -1;
+}
+
+Box ComputeEmptyBox()
+{
+	const double most = std::numeric_limits<double>::max();
+	return { most, most, -most, -most };
+}
+
+void ComputeGrowBox(Box &b, const Box &other)
+{
+	b.left = std::min(b.left, other.left);
+	b.bottom = std::min(b.bottom, other.bottom);
+	b.right = std::max(b.right, other.right);
+	b.top = std::max(b.top, other.top);
+}
+
+bool ComputeBoxNear(const Box &b, double x, double y, double radius)
+{
+	return x + radius >= b.left && x - radius <= b.right && y + radius >= b.bottom && y - radius <= b.top;
 }
 
 Box ComputeFootprintBox(double prevX, double prevY, double x, double y, double reach)

@@ -134,8 +134,9 @@ The pump and the client lifecycle:
   every client.
 - `SendSectorSkyboxes`: the sector skybox table to a joining client, from `sv_main.cpp`'s full
   update after `SERVERCOMMANDS_SetDefaultSkybox`: one `SERVERCOMMANDS_FuaSectorSkybox` for each
-  sector whose ceiling or floor names a sky viewpoint, or whose no-skybox bits are set, with
-  each viewpoint as its net id and a stack point as 0, since a client spawns its own. It is sent
+  sector whose ceiling or floor names a sky viewpoint, or shows the plain sky (its no-skybox bit), each
+  read from the plane's `features/portals` slot (`P_SkyboxPlaneOf`), with each viewpoint as its net id and
+  a stack as 0, since a client sets up its own. It is sent
   only under the gate with the legacy existence commands off, the level-3 client that holds no
   legacy `ASkyPicker`.
 - `ComputeSkyboxWireID`, `ComputeSectorSkyboxSends` (`computation/skybox_compute.h`): a plane's

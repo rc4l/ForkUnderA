@@ -192,3 +192,14 @@ scene render per frame is the shape that produced the TDR in `tdr-crash-after-ma
 Measured at `-4523,-468,-490` facing `270,-9`, in the sky band: peak brightness went from 215 to
 **228, which is GL's 228 exactly**. The half-res version was clipping the skyline's highlights,
 which is what softness looks like in numbers.
+
+## Several skyboxes a frame (features/portals, PR 2)
+
+The frame used to render one skybox, the one whose sky walls showed the most sky, and painted
+every sky surface from it, so a second skybox in view showed the first one's room. Now each
+distinct skybox the visible sky surfaces name gets a picture of its own, ranked as the single
+winner was (`ComputeSkyViewpointRanking`), up to `fua_dg_skyportal_views` (4 by default, at most
+8). Each sky quad carries the skybox it names in its `v`, and the sky surfaces draw in one run per
+picture. The first picture is still the background and the main sky: a skybox past the cap, a
+plain-sky quad and the horizon lines' sky sample it, as everything did before. Each picture is a
+full world draw, so the cap is what keeps a map with many skyboxes from the TDR's shape.

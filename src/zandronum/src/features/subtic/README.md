@@ -65,10 +65,10 @@ Hooks:
 - `thingdef/thingdef_codeptr.cpp`, `wadsrc/static/actors/actor.txt`: `A_fua_SetAnimSpeed` and `A_fua_SetMinAnimTics`.
 - `p_acs.cpp`, `features/acs-argcount`: `fua_SetAnimSpeed`, `fua_GetAnimSpeed`, `fua_SetMinAnimTics` and `fua_GetMinAnimTics`; a client's set asks `ScriptSetRefused` first.
 - `d_dehacked.cpp`: a DEHACKED `Duration` clears the fraction.
-- `p_mobj.cpp`: `AActor::SetState` (and its `NotePassed` of each frame it enters, for a `PassedReport`), the spawn frame in `P_SpawnMobj`, `AActor::Destroy` and `AActor::Serialize` (from save 4583:
+- `p_mobj.cpp`: `AActor::SetState` (and its `NotePassed` of each frame it enters, for a `PassedReport`), the spawn frame in `P_SpawnMobj`, `AActor::Destroy` and `AActor::Serialize` (from save 4584:
   carry, phase, run, own speeds and own minimums).
 - `p_pspr.cpp`: `P_SetPsprite` (carry, phase, factor, each frame entered onto the timeline), `P_MovePsprites` (the ready window,
-  clearing the timelines), `P_BringUpWeapon` (a raised weapon's layers start without a carry) and the layer's save (from 4583).
+  clearing the timelines), `P_BringUpWeapon` (a raised weapon's layers start without a carry) and the layer's save (from 4584).
 - `p_pspr.h`: `pspdef_t::ticCarry`, `pspdef_t::phase`, `pspdef_t::runLength` and `pspdef_t::timeline`.
 - `features/sprites/pspritebuild.cpp`: `BuildLayers` draws each layer as `ShownLayer` gives it at the frame's fraction.
 - `features/draw2d/record.cpp`: `fua_2d_list PREFIX` lists the draws whose texture starts with PREFIX, for the frames scenario.

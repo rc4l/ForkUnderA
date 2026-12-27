@@ -40,6 +40,7 @@
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] GhostFrame, MirrorPlayerNum, GhostsOn
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
 #include "features/handoff/seam.h"
+#include "features/portals/portals.h"   // [Doruk-Aksoy] P_GetDefaultSkybox
 #include "features/telemetry/telemetry.h"
 
 #include "c_cvars.h"
@@ -574,6 +575,7 @@ std::vector<ActorCullPoint> &g_cullPoints = g_records.cullPoints;   // [Doruk-Ak
 std::vector<int> &g_wide = g_records.wide;
 std::vector<int> g_firstIn;          // [rc4l] each sector's first record
 std::vector<int> g_skyBoxes;         // [rc4l] each sector's floor and ceiling sky viewpoint records
+std::vector<int> g_slotSkyBoxes;     // [Doruk-Aksoy] each sector portal slot's skybox record for the walls copying it, -1 the plain sky
 int g_defaultSkyBox = -1;
 std::vector<const AActor *> g_skyViewpoints;   // [Doruk-Aksoy] each sector's floor and ceiling sky viewpoints, kept until the sector is noted
 const AActor *g_defaultViewpoint = NULL;   // [Doruk-Aksoy] the level's default one they were looked up under
@@ -980,7 +982,7 @@ void TakeSkyViewpoints(int i)
 // [Doruk-Aksoy] The viewpoints looked up again only of the sectors noted since the last fill and those it took, every write of one noting its sector, and of all when the default moved, where reading every sector was up to half a millisecond of a tic.
 void FillSkyBoxes(const std::vector<int> &sectorsTaken)
 {
-	const AActor *const standard = level.DefaultSkybox;
+	const AActor *const standard = P_GetDefaultSkybox();
 	const bool whole = g_sectorsNoted.log.whole || g_skyViewpoints.size() != (size_t)numsectors * 2 || standard != g_defaultViewpoint;
 	g_skyViewpoints.resize((size_t)numsectors * 2);
 	if (whole) for (int i = 0; i < numsectors; i++) TakeSkyViewpoints(i);
@@ -994,6 +996,10 @@ void FillSkyBoxes(const std::vector<int> &sectorsTaken)
 	g_skyBoxes.resize(g_skyViewpoints.size());
 	if (!g_skyBoxes.empty()) ComputeIndexRuns(&g_skyViewpoints[0], (int)g_skyViewpoints.size(), RecordIndexOf, &g_skyBoxes[0]);
 	g_defaultSkyBox = RecordIndexOf(standard);
+	// [Doruk-Aksoy] Every portal slot's skybox for the walls copying it, the table being a handful of slots.
+	g_slotSkyBoxes.resize(sectorPortals.Size());
+	for (unsigned i = 0; i < sectorPortals.Size(); i++)
+		g_slotSkyBoxes[i] = zx::portaltable::ComputeCopiedWallSkybox(sectorPortals[i].mType, RecordIndexOf(sectorPortals[i].mSkybox));
 }
 
 // [rc4l] The first member two records hold differently, or NULL.
@@ -1518,6 +1524,11 @@ int SkyBoxOf(const sector_t *sector, int plane)
 	return i >= 0 && i * 2 + 1 < (ptrdiff_t)g_skyBoxes.size() ? g_skyBoxes[i * 2 + plane] : -1;
 }
 
+int WallSkyBoxOf(unsigned slot)
+{
+	return slot < g_slotSkyBoxes.size() ? g_slotSkyBoxes[slot] : -1;
+}
+
 int DefaultSkyBox()
 {
 	return g_defaultSkyBox;
@@ -1578,6 +1589,7 @@ void InitLevel()
 	g_firstIn.clear();
 	g_skyBoxes.clear();
 	g_skyViewpoints.clear();
+	g_slotSkyBoxes.clear();
 	g_defaultSkyBox = -1;
 	g_sources.clear();
 	g_cameras.clear();
@@ -1704,7 +1716,7 @@ void CheckKept()
 {
 	const int lists = LightListsMissed();
 	if (lists > 0) PrescanMissed("subsector light lists, count", lists);
-	int skies = g_defaultSkyBox != RecordIndexOf(level.DefaultSkybox) ? 1 : 0;
+	int skies = g_defaultSkyBox != RecordIndexOf(P_GetDefaultSkybox()) ? 1 : 0;
 	for (int i = 0; i < numsectors; i++)
 		for (int pos = 0; pos < 2; pos++) if (g_skyViewpoints[i * 2 + pos] != sectors[i].GetSkyBox(pos)) skies++;
 	if (skies > 0) PrescanMissed("sky boxes, count", skies);

@@ -165,6 +165,8 @@ void Enable();
 int WalkSkyList();
 int SkyQuadsCaptured();   // [rc4l] Since the level loaded, for fua_sky_quads.
 int SkyQuadViewpoint();
+// [Doruk-Aksoy] Up to max of the frame's skyboxes, SkyQuadViewpoint's first; how many.
+int SkyQuadViewpoints(int *out, int max);
 // [rc4l] A GL walk starting at this portal depth, for the main view or a camera texture; returns the kSkyCapture* list it fills.
 int BeginSkyWalk();
 // [rc4l] A view's sky: start kSkyCapture* list `list` afresh (the player's with its skybox and holes), then add each sky wall, with the skybox it names (NULL for a plain sky), and each sky hole, an untextured one-sided wall's span its full-screen sky shows through.
