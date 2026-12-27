@@ -1,0 +1,24 @@
+// Panels and buttons from wall textures, so the mod ships no pictures of its own.
+// They are in Doom II and Freedoom: Phase 2; name other textures for another game.
+backdrop "INTERPIC"
+title "M_DOOM"
+corners 0
+
+panel main     { picture "BROWNHUG" border 8 tile }
+panel detail   { picture "COMPSPAN" border 6 tile }
+panel host     { picture "COMPSPAN" border 6 tile }
+panel dialog   { picture "BROWNHUG" border 8 tile }
+panel popup    { picture "BROWNHUG" border 8 tile }
+
+tab normal     { picture "STEP4" border 2  text Tan }
+tab lit        { picture "STEP5" border 2  text White }
+button normal  { picture "METAL2" border 3 tile  text Gold }
+button hot     { text White }
+button join    { picture "SILVER2" border 4  text Red }
+button joinhot { text Gold }
+refresh normal { picture "METAL2" border 3 tile  text Gold }
+
+row       { selected 902010 0.6 }
+scrollbar { track 000000 0.6  thumb picture "STEP4" border 2 }
+cursor    { glow picture "M_SKULL1" }
+text      { dim Gray }

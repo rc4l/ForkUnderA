@@ -50,7 +50,8 @@ void ExpectTint(const StyleTint &t, int r, int g, int b, float a, const std::str
 
 bool SameLook(const BrowserStyle &a, const BrowserStyle &b)
 {
-	bool same = a.font == b.font && a.titleFont == b.titleFont && a.cornerPercent == b.cornerPercent;
+	bool same = a.font == b.font && a.titleFont == b.titleFont && a.cornerPercent == b.cornerPercent
+		&& a.layout == b.layout && a.listFont == b.listFont && a.rowHeight == b.rowHeight;
 	for (int i = 0; i < kSkinParts; ++i)
 	{
 		const SkinPartLook &x = a.parts[i], &y = b.parts[i];
@@ -383,6 +384,10 @@ TEST(BrowserStyle, EachMistakeIsReportedAndChangesNothing)
 		{ "font X bogus", "unknown keyword 'bogus'" },
 		{ "corners 101", "corners must be a whole percentage from 0 to 100" },
 		{ "tab", "expected a state" },
+		{ "layout", "expected a layout" },
+		{ "layout wide", "unknown layout 'wide', expected split, stacked or classic" },
+		{ "rowheight 11", "rowheight must be a whole number from 12 to 32" },
+		{ "rowheight 33", "rowheight must be a whole number from 12 to 32" },
 		{ "tab held { }", "unknown tab 'held', expected one of normal, hot, lit" },
 		{ "tab lit { glow 1 }", "unknown key 'glow' in tab lit" },
 		{ "tab lit { top red }", "'red' is not a colour, expected RRGGBB" },
@@ -423,4 +428,50 @@ TEST(BrowserStyle, AFontFitsUpToTheLimitOrTheGamesOwnHeight)
 	EXPECT_FALSE(ComputeStyleFontFits(13, 12, 8));
 	EXPECT_TRUE(ComputeStyleFontFits(14, 12, 14));
 	EXPECT_FALSE(ComputeStyleFontFits(15, 12, 14));
+}
+
+TEST(BrowserStyle, ALayoutIsNamedWithItsRows)
+{
+	EXPECT_EQ(ComputeDefaultBrowserStyle().layout, BrowserLayout::Split);
+	const BrowserStyle s = Apply("Layout Stacked listfont ConFont rowheight 20");
+	EXPECT_EQ(s.layout, BrowserLayout::Stacked);
+	EXPECT_EQ(s.listFont, "ConFont");
+	EXPECT_EQ(s.rowHeight, 20);
+	EXPECT_EQ(Apply("layout classic layout split").layout, BrowserLayout::Split);
+}
+
+TEST(BrowserStyle, ClassicRowsAreInTheBigFontUntilOneIsNamed)
+{
+	EXPECT_EQ(ComputeListFontName(ComputeDefaultBrowserStyle()), "");
+	EXPECT_EQ(ComputeListFontName(Apply("layout stacked")), "");
+	EXPECT_EQ(ComputeListFontName(Apply("layout classic")), "BigFont");
+	EXPECT_EQ(ComputeListFontName(Apply("listfont ConFont layout classic")), "ConFont");
+}
+
+TEST(BrowserStyle, ClassicLeavesOutTheListsPanelsUntilOneIsStyled)
+{
+	EXPECT_FALSE(ComputeSkinPartHidden(ComputeDefaultBrowserStyle(), SkinPart::PanelMain));
+	EXPECT_FALSE(ComputeSkinPartHidden(Apply("layout stacked"), SkinPart::PanelDetail));
+
+	const BrowserStyle classic = Apply("layout classic");
+	EXPECT_TRUE(ComputeSkinPartHidden(classic, SkinPart::PanelMain));
+	EXPECT_TRUE(ComputeSkinPartHidden(classic, SkinPart::PanelDetail));
+	EXPECT_FALSE(ComputeSkinPartHidden(classic, SkinPart::PanelHost));
+	EXPECT_FALSE(ComputeSkinPartHidden(classic, SkinPart::PanelDialog));
+
+	for (const char *own : { "top 200000", "top 1A1C29", "top 1A1D28", "top 1A1C28 0.5", "bottom 200000", "picture M_BACK" })
+	{
+		const BrowserStyle s = Apply((std::string("panel main { ") + own + " } layout classic").c_str());
+		EXPECT_FALSE(ComputeSkinPartHidden(s, SkinPart::PanelMain)) << own;
+		EXPECT_TRUE(ComputeSkinPartHidden(s, SkinPart::PanelDetail)) << own;
+	}
+}
+
+TEST(BrowserStyle, ClassicTakesTheMainMenusCursorUntilTheGlowIsStyled)
+{
+	EXPECT_FALSE(ComputeSkinTakesMenuCursor(ComputeDefaultBrowserStyle()));
+	EXPECT_FALSE(ComputeSkinTakesMenuCursor(Apply("layout stacked")));
+	EXPECT_TRUE(ComputeSkinTakesMenuCursor(Apply("layout classic")));
+	for (const char *own : { "FF0000", "BEFF00", "BEE100", "BEE1FF 0.5", "picture M_CURSOR" })
+		EXPECT_FALSE(ComputeSkinTakesMenuCursor(Apply((std::string("layout classic cursor { glow ") + own + " }").c_str()))) << own;
 }
