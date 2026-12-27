@@ -89,6 +89,26 @@ int zx::netsnapshot::ComputeAheadPose(const SnapSampleGhost& g, const SnapClockM
 	return SNAP_AHEAD_FIRST;
 }
 
+bool zx::netsnapshot::ComputeFlightOver(bool bDied, int diedTic, int velTic, WORD misc)
+{
+	return bDied && (diedTic >= velTic) && MissileFlagged(misc);
+}
+
+void zx::netsnapshot::ComputeFlightEnds(SnapEntityState& st)
+{
+	st.misc &= (WORD)~(SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING);
+	st.qvx = st.qvy = st.qvz = 0;
+	st.effects &= (BYTE)~PackEffects(SNAP_FX_ROCKET | SNAP_FX_GRENADE);
+}
+
+unsigned int zx::netsnapshot::ComputeMissileCapMS(int settingMS)
+{
+	const int leastMS = (SNAP_BALLISTIC_CARRY_TICS * 1000 + TICRATE - 1) / TICRATE;
+	if (settingMS <= 0)
+		return 0;
+	return (unsigned int)((settingMS < leastMS) ? leastMS : settingMS);
+}
+
 SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const SnapSampleContext& c,
 	unsigned int renderMS, SnapGhostPose& out)
 {
@@ -96,7 +116,15 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 		false, false, false };
 
 	// The newest state, extrapolated where motion is predictable.
-	const SnapEntityState& newest = g.hist[g.head].state;
+	// [Kaori-Chani] Or as a death ended it, the ghost's own state left as the server's checksum has
+	// it.
+	SnapEntityState ended;
+	if (g.bFlightOver)
+	{
+		ended = g.hist[g.head].state;
+		ComputeFlightEnds(ended);
+	}
+	const SnapEntityState& newest = g.bFlightOver ? ended : g.hist[g.head].state;
 	const unsigned int newestMS = g.hist[g.head].wallMS;
 	// The ages' origins, dated by the clock model when on and trusted, a date
 	// past renderMS holding the ghost there.
@@ -139,6 +167,7 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	if (c.bHaveServerTic && (c.newestGameTic > g.spawnTic))
 		out.spawnAgeTics = (unsigned int)(c.newestGameTic - g.spawnTic);
 	out.serverTic = g.hist[g.head].serverTic;
+	out.gameTic = g.hist[g.head].gameTic;
 	out.posGapTics = 1;
 	if (g.count >= 2)
 	{
@@ -440,8 +469,20 @@ static fixed_t sample_Between(fixed_t a, fixed_t b, long long f, long long span)
 	return (fixed_t)((long long)a + (((long long)b - (long long)a) * f) / span);
 }
 
-bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixed_t& x,
-	fixed_t& y, fixed_t& z)
+// [Kaori-Chani] The last tic from `from` to before `to` on which one at rest surely hadn't moved,
+// as its whole frame told no new place; a mover's can wait its turn, or be left to the client.
+static int sample_StoodTo(const SnapHeard* pHeard, const SnapGhostPose& was, int from, int to)
+{
+	if ((pHeard == NULL) || (was.vx != 0) || (was.vy != 0) || (was.vz != 0))
+		return from;
+	int tic = to - 1;
+	while ((tic > from) && (ComputeHeardWhole(*pHeard, tic) == false))
+		--tic;
+	return tic;
+}
+
+bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHeard* pHeard,
+	int tic, fixed_t& x, fixed_t& y, fixed_t& z)
 {
 	if (g.count == 0)
 		return false;
@@ -458,7 +499,16 @@ bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixe
 		ComputePoseFromState(s.state, was);
 		if (tic >= s.posTic)
 		{
-			const long long span = pNew->posTic - s.posTic, f = tic - s.posTic;
+			if (ComputeTeleportSplits(g.haveTeleport, g.teleportTic, s.posTic, pNew->posTic))
+			{
+				const SnapGhostPose& side = (tic < g.teleportTic) ? was : at;
+				x = side.x;
+				y = side.y;
+				z = side.z;
+				return true;
+			}
+			const int stood = sample_StoodTo(pHeard, was, s.posTic, pNew->posTic);
+			const long long span = pNew->posTic - stood, f = (tic > stood) ? tic - stood : 0;
 			x = sample_Between(was.x, at.x, f, span);
 			y = sample_Between(was.y, at.y, f, span);
 			z = sample_Between(was.z, at.z, f, span);
@@ -467,7 +517,9 @@ bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixe
 		pNew = &s;
 		at = was;
 	}
-	const long long d = (long long)tic - pNew->posTic;
+	long long d = (long long)tic - pNew->posTic;
+	if (g.bFlightOver && (d > 0))
+		d = 0;
 	x = (fixed_t)((long long)at.x + (long long)at.vx * d);
 	y = (fixed_t)((long long)at.y + (long long)at.vy * d);
 	z = (fixed_t)((long long)at.z + (long long)at.vz * d);

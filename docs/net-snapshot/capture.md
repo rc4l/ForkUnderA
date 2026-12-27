@@ -54,8 +54,11 @@ In order:
    one is counted as sent, since to the server a drop must look like a datagram that left and never
    arrived. `fua_snap_debug_deathloss` drops in the same way every datagram of a client frame whose
    chunk carries a death's first copy (`SnapChunk::firstDeath`), the whole frame so the death's
-   record is lost with it wherever the cut put it. The header carries the frame, which counts
-   pumps, and the absolute game tic, so a lost frame cannot desync the client's clock.
+   record is lost with it wherever the cut put it; at 2 only the datagrams that first tell of an end
+   (`SnapChunk::tellsEnd`), so the rest of a frame cut in more than one still comes. The header
+   carries the frame, which counts pumps, and the absolute game tic, so a lost frame cannot desync
+   the client's clock. It marks a frame's first and last datagram in the size's top bits
+   (`SNAP_SIZE_FIRST`, `SNAP_SIZE_LAST`), so a client knows which tics a missing one may be of.
 6. The report: `snap_MaybeReport` builds the window's `[snap]` lines into a queue, and
    `snap_DrainOneLine` prints one of them a pump. Both are `report.cpp`, which this file's counters
    feed through `report.h`, so an edit to a report line cannot move the capture loop's own code.
@@ -192,9 +195,12 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   (`SNAPLEGACY_MOTION` 1, `SNAPLEGACY_ANIM` 2, `SNAPLEGACY_EXISTENCE` 3) for an actor. False unless
   deltas are going out; then true for a routed cosmetic at any level, and otherwise only when
   `fua_snap_nolegacy` is at least the class, and never for a player or an actor without a NetID.
+- `KeepEnded`, `NoteDeath`, `EndCount`, `EndGoesTo`, `ForgetEnds`: the last record of an actor
+  destroyed before a capture showed its flight or Death, the Death an actor enters, and which
+  clients are sent which ([ended.md](ended.md)).
 - `ReleaseNetID`: `AActor::Destroy`'s free of a net id, which on the server keeps a dynamic id
-  taken, its occupant gone, while a client is owed copies of its death (`DeathCopiesOwed`), and
-  frees it after the pump in which no client still holds it unleft (`HeldUnleft`), or at the map's
+  taken, its occupant gone, while a client is owed copies of its death (`DeathCopiesOwed`) or a last
+  record is kept for it, and frees it after the pump in which no client still holds it unleft (`HeldUnleft`), or at the map's
   end; the kept ids count on the `event deaths` line (B.23).
 - `SuppressesLegacyAnim`, `ForgetCarried`: the animation class's answer for an actor's own frame,
   state, death, corpse, respawn and explosion, except for an actor no capture has carried yet below
@@ -232,7 +238,13 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   too: a note since its last capture, on the state held then and now, is a re-entry
   (`ComputeNotedSince`).
   A state its last note's chain doesn't reach through zero-tic states is a branch's, noted as
-  the actor's chain head and its tic until its next spawn (c44d15).
+  the actor's chain head and its tic until its next spawn (c44d15). It keeps the states of a Death
+  begun in the same tic too (`NoteDeath`), for its turns ([ended.md](ended.md)),
+  a range or sight check each mirror makes itself among them (`MirrorsOwnJump`).
+- `NoteRunStarted`, `NoteRunEnded`: a missile run through its shooter's lag
+  ([missilerun.md](missilerun.md)) dated as if fired that many tics ago, its muzzle kept for its
+  enter's flight (`snap_CaptureFlight`), and the extra tic it died in, its death's entry put on to
+  the present. `ActorTic` dates what it enters within those tics.
 - `NoteDeathEntry`: on the server, the death entry `P_ExplodeMissile` takes for a missile
   (`ComputeDeathEntry`: Death, Death.Extreme, Crash or the burrow's dead end), kept by id with the
   actor, so a later occupant reads none; the capture puts it in a non-player's misc bits 13-14.
@@ -464,8 +476,8 @@ Mirror spawns (the client reads these too):
   in a first-tic chain; the argument layout is `ComputeStateArgSlots`'s.
 - `AnyReachableState`: whether a test passes any frame a class owns or can reach by its labels, next
   frames and `StateJumpTargets`, since a DeHackEd patch's frames are in no class's own list.
-- `ForgetClassData`: drops what is cached by class, frame and action declaration, which a
-  `wad_reload` frees.
+- `ForgetClassData`: drops what is cached by class, frame, parameter owner and action declaration,
+  which a `wad_reload` frees, and the mirrors' own (`ForgetMirrorClassData`).
 - `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
   class and the skill alone, so the client's mirror, whose flags and start health may differ from
   the server's actor, computes the same one.
@@ -481,8 +493,9 @@ Mirror spawns (the client reads these too):
   (`SNAP_PROPS3_SHOOTER`), as does a species off the class's (`SNAP_PROPS3_SPECIES`).
 - `EnterVelFrac`: a missile's velocity remainders (`QuantVelFrac`) the capture holds for its
   enter, where `SuppressesLegacy` stops its spawn at existence, which sent the exact velocity, and
-  only when one is nonzero; NULL otherwise. The per-client emitter attaches them to every enter it
-  writes for the id, a late joiner's and a re-sent one's too, from the newest capture.
+  only when one is nonzero, or it has a flight to tell; NULL otherwise. The per-client emitter
+  attaches them to every enter it writes for the id, a late joiner's and a re-sent one's too, from
+  the newest capture.
 
 The module's own files:
 - `SnapFilePath`, `SnapFileFind`, `SnapFileNameBad`: a name resolved inside
@@ -624,8 +637,9 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
   snapshot on or off, makes no rocket or grenade smoke in `AActor::Tick`, which each client makes
   for itself by its own `cl_rockettrails`. Before, the server's smoke reached a client as mirrors
   carrying the server's `RF_INVISIBLE`. The unit's `ComputeSmokePeriod`, `ComputeSmokes`,
-  `ComputeSmokeTics` (its `SnapSmokeTics`), `ComputeSmokeJitter`, `ComputeRocketSmokeAt` and
-  `ComputeGrenadeSmokeAt` are the mirror's (ghostactor.md, Mirror spawns).
+  `ComputeTicsFlown`, `ComputeSmokeTics` (its `SnapSmokeTics`), `ComputeSmokeJitter`,
+  `ComputeRocketSmokeAt` and `ComputeGrenadeSmokeAt` are the mirror's (ghostactor.md, Mirror
+  spawns).
 - `ComputeCosRow` (`computation/cosmetic_compute.h`): a class's row, by its flags and verdict.
   Only `+CLIENTSIDEONLY` or `+NONETID` routes it; an unflagged class keeps its NetID however
   inert the classifier finds it.
@@ -754,8 +768,11 @@ differs from those of the sectors it drives, and prints a signed delta per write
 
 Reproducers: `fua_snap_debug_ackdelay` holds each client's acks N frames, `fua_snap_debug_loss`
 drops N% of snapshot datagrams, `fua_snap_debug_deathloss` drops each client frame carrying a
-death's first copy (B.23), `fua_snap_debug_holdback` holds N% of them back and sends each
-`fua_snap_debug_holdbackgap` datagrams later (1 to 64; 12 by default, past the reorder window and
+death's first copy (B.23), or at 2 only the datagrams that tell of it, `fua_snap_debug_cut` loses
+every snapshot and ack for N tics of the level's from tic `fua_snap_debug_cutfrom` on, and again
+each `fua_snap_debug_cutevery` tics after, the cosmetic events still going,
+`fua_snap_debug_holdback` holds N% of them back and sends each `fua_snap_debug_holdbackgap`
+datagrams later (1 to 64; 12 by default, past the reorder window and
 inside the ack history, a datagram arriving after it was declared lost; past 32, beyond the
 history), and `fua_snap_debug_resetsplit` delays a reset's `DestroyAllSectorMovers` by N tics.
 `fua_snap_debug_chunkdelay` holds each client's chunk datagrams 0 to N ms after its pump, drawn each
@@ -864,9 +881,11 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
   `NoteMirrorUserWrite` after it.
 - `p_mobj.cpp`: spawns (`NoteCosmeticSpawn`, `NoteSpawnNetID`, `NoteCosmeticNetID`), blood, splatter
   and puffs, routed-cosmetic tests, `ClientEffect`, `MakesSmokeTrails` before `AActor::Tick`'s
-  smoke, and `ForgetCosmetic`, `ForgetCarried` and `ReleaseNetID` from `AActor::Destroy`;
+  smoke, and `KeepEnded`, `ForgetCosmetic`, `ForgetCarried` and `ReleaseNetID` from
+  `AActor::Destroy`;
   `NoteDetour` at the top of
   `AActor::SetState` while `g_bSnapDetourWatch` is up.
+- `p_interaction.cpp`: `NoteDeath` before `AActor::Die` enters the Death it chose.
 - `d_main.cpp`: `ForgetClassData` before a restart frees the class data.
 - `features/effects/effects.cpp`: `AnyReachableState` for a `FUA_EFFECT` class's verdict.
 - `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`, and `NoteFreezeTic` before

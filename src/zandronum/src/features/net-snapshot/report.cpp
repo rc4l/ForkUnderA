@@ -60,7 +60,8 @@ EXTERN_CVAR(Int, fua_snap_cosmetic_events)
 EXTERN_CVAR(Int, fua_snap_debug_ackdelay)
 EXTERN_CVAR(Int, fua_snap_debug_holdback)
 EXTERN_CVAR(Int, fua_snap_debug_loss)
-EXTERN_CVAR(Bool, fua_snap_debug_deathloss)
+EXTERN_CVAR(Int, fua_snap_debug_deathloss)
+EXTERN_CVAR(Int, fua_snap_debug_cut)
 EXTERN_CVAR(Int, fua_snap_debug_chunkdelay)
 EXTERN_CVAR(Int, fua_snap_entergrade)
 EXTERN_CVAR(Int, fua_snap_missile_predict)
@@ -851,6 +852,12 @@ void zx::netsnapshot::snap_MaybeReport()
 			(double)(QWORD)g_stats.enters / (double)g_stats.frames);
 	}
 
+	// [Kaori-Chani] The last records kept of actors destroyed unshown (ended.md).
+	if ((g_endsKept > 0) || (g_endsUntold > 0))
+		snap_Say("[snap] ended actors: %u last records kept, %u dropped untold, at most %u at"
+			" once\n", g_endsKept, g_endsUntold, g_endsMost);
+	g_endsKept = g_endsUntold = g_endsMost = 0;
+
 	// Where the pump's time went, by phase, `sim` being a tic count, not ms.
 	if (g_phaseFrames != 0)
 	{
@@ -1156,13 +1163,15 @@ void zx::netsnapshot::snap_MaybeReport()
 				"%.1f rec/frame, %.0f%% fresh) | resend %.1f rec/f (%.0f B/f) "
 				// Injected loss and delay; observed loss: datagram delivery.
 				"| inject ackdelay %d, loss %d%% (%u dropped), holdback %d%% (%u held), "
-				"deathloss %d (%u dropped), chunkdelay %d ms (%u held, %u at the next pump)\n",
+				"deathloss %d (%u dropped), chunkdelay %d ms (%u held, %u at the next pump), "
+				"cut %d (%u dropped)\n",
 				rate, (contested > 0.0) ? contested : 0.0, emittedRecs, freshShare,
 				resendRecs, resendB,
 				(int)fua_snap_debug_ackdelay, (int)fua_snap_debug_loss, g_droppedPackets,
 				(int)fua_snap_debug_holdback, g_heldPackets,
-				fua_snap_debug_deathloss ? 1 : 0, g_deathLossDropped,
-				(int)fua_snap_debug_chunkdelay, g_chunkHoldsMade, g_chunkHoldsLate);
+				(int)fua_snap_debug_deathloss, g_deathLossDropped,
+				(int)fua_snap_debug_chunkdelay, g_chunkHoldsMade, g_chunkHoldsLate,
+				(int)fua_snap_debug_cut, g_cutDropped);
 
 			// Per-band refresh, the exit criterion's quantity: records the band
 			// sent over entities ranked into it.
@@ -1670,6 +1679,7 @@ void zx::netsnapshot::snap_MaybeReport()
 		g_resCappedAccum = g_resDrainedAccum = 0;
 		g_droppedPackets = 0;
 		g_deathLossDropped = 0;
+		g_cutDropped = 0;
 		g_heldPackets = 0;
 		g_chunkHoldsMade = 0;
 		g_chunkHoldsLate = 0;

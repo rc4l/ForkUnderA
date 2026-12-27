@@ -94,6 +94,7 @@
 #include "features/damage-taken/damagetaken.h"
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] KeepFeet, GroundVelZ, FeetOver
 #include "features/net-replication/actorstate.h"
+#include "features/net-snapshot/capture.h"	// [Kaori-Chani] NoteDeath
 #include "features/net-replication/computation/actorstate_compute.h"   // [Doruk-Aksoy] ComputeSettledDeathZ
 #include "computation/playerskin_compute.h"
 #include "computation/inventoryselect_compute.h"	// [rc4l] ComputeSelectsInventory, ComputeInventoryBarTics
@@ -958,6 +959,8 @@ void AActor::Die (AActor *source, AActor *inflictor, int dmgflags)
 
 	if (diestate != NULL)
 	{
+		// [Kaori-Chani] features/net-snapshot: the Death its mirrors run where it is over at once.
+		zx::netsnapshot::NoteDeath (this, diestate);
 		SetState (diestate);
 
 		if (tics > 1)

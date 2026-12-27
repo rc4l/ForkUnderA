@@ -87,10 +87,10 @@ int zx::netsnapshot::ComputeMsToldFloor(int floorTic, bool bTold, int toldTic)
 	return bTold ? toldTic : floorTic;
 }
 
-int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics)
+int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics, int most)
 {
 	const int replay = spawnAgeTics - frameTics;
-	return (fresh && (replay > 0) && (replay <= SNAP_MS_CATCHUP)) ? replay : 0;
+	return (fresh && (replay > 0) && (replay <= most)) ? replay : 0;
 }
 
 bool zx::netsnapshot::ComputeMsReplayPlaced(bool bMissile, bool bMoving)

@@ -141,9 +141,22 @@ void NoteMemberCleared( const AActor *pActor, int member );
 // carries to its mirror.
 void NoteDeathEntry( AActor *pMissile, FState *pNext );
 
+// [Kaori-Chani] On the server, the Death an actor is about to enter, NULL for none, which is its
+// chain's head: from AActor::Die, and NoteDeathEntry for a missile.
+void NoteDeath( AActor *pActor, FState *pDeath );
+
+// [Kaori-Chani] Whether a mirror takes a frame's jump itself: a range or sight check, alone or in
+// a { } block it runs, whose parameters it can work out (ended.md).
+bool MirrorsOwnJump( FState *pState );
+
 // [Kaori-Chani] On a snapshot server, the state an actor entered and the tic, from SetState and its
 // spawn (bSpawn), which a capture once per SERVER_Tick dates its ages from (c44d10).
 void NoteStateEntry( const AActor *pActor, bool bSpawn = false );
+
+// [Kaori-Chani] A player's missile about to run `tics` extra tics from `muzzle`, as if fired that
+// long ago, and the extra tic it died in, its death put `later` tics on (missilerun.h).
+void NoteRunStarted( const AActor *pMissile, const fixed_t muzzle[3], int tics );
+void NoteRunEnded( const AActor *pMissile, int step, int later );
 
 // [Kaori-Chani] A fade's alpha, sent every tic and held by the render word's 63rds, unmarked.
 void ForgetAlphaMark( const AActor *pActor );
@@ -266,6 +279,14 @@ void ForgetCarried(const AActor *pActor);	// [Doruk-Aksoy] AActor::Destroy: its 
 // [Kaori-Chani] AActor::Destroy: frees a net id, kept taken while a client is owed its death's
 // copies (B.23).
 void ReleaseNetID(unsigned int netID);
+// [Kaori-Chani] AActor::Destroy, and a hide where the map resets: keeps a last record of an actor
+// whose flight or Death no capture showed, for its mirrors to draw and run (ended.md).
+void KeepEnded(AActor *pActor);
+// [Kaori-Chani] The kept records in this capture: how many, one's id and whether a client is sent
+// it, and a client whose world begins anew, which is sent none.
+unsigned int EndCount();
+bool EndGoesTo(unsigned int index, unsigned int client, WORD &id);
+void ForgetEnds(unsigned int client);
 // A map thing the server spawned, counted for layer 1 (P_SpawnThings).
 void NoteMapThing(AActor *pActor);
 // DLevelScript::DoSpawn, whose Spawn has no spawner, marking the actor after.
