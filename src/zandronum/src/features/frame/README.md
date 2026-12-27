@@ -33,6 +33,8 @@ ring of columns) fails on a build that culls with the last frame's.
 A camera texture's view is a scene of its own, as GL's `RenderViewpoint` is. Its pass draws straight from the dynamic
 stream, so the view clears the stream and fills it alone, with the camera's own walk's particles and decals
 (`WalkCameraView`) and the actors its sweep keeps (`levelmesh::CameraCapture`), before the player's view clears it again.
+Of those it draws only the ones in or poking into a sector its walk reached (`KeepReached`), since a cone runs on through
+every wall: a security screen in ZDCMP2 derived some 2,500 sprites a frame it never showed (`cameracull`).
 `BeginRecordViewpoint` marks the viewpoint's own map section for every view, as GL's `ProcessScene` does. The
 `cameraactors` scenario (a camera aimed at columns and a particle fountain in a room the player never sees) fails on a
 build whose camera picture draws the player's last frame instead.

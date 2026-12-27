@@ -124,3 +124,16 @@ TEST(SkyPortalViews, AViewThatCantBeMadeIsPassedOverAndTheRestStillDraw)
 	EXPECT_EQ(1, ComputeSkyViewSlots(1, 4, [](int) { return true; }, slots));
 	EXPECT_EQ(0, ComputeSkyViewSlots(4, 0, [](int) { return true; }, slots));
 }
+
+TEST(SkyPortalPicture, ItIsOneToFourTimesSmallerThanTheFrame)
+{
+	EXPECT_EQ(ComputeSkyPortalDivisor(0), 1);
+	EXPECT_EQ(ComputeSkyPortalDivisor(2), 2);
+	EXPECT_EQ(ComputeSkyPortalDivisor(9), 4);
+}
+
+TEST(SkyPortalPicture, EveryPlaceAShaderNamesTheDivisorGetsTheNumber)
+{
+	EXPECT_EQ(ComputePictureDivShader("a / PICTURE_DIV + PICTURE_DIV", 2), "a / 2.0 + 2.0");
+	EXPECT_EQ(ComputePictureDivShader("nothing", 3), "nothing");
+}

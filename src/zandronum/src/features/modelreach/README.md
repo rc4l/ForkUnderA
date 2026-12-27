@@ -39,4 +39,5 @@ from a room of its own, in GL and Vulkan.
 - `features/frame/standaloneframe.cpp`: `PrepareWide` before the walks, the frustum test padded by
   `modelReach`, and the walks' sectors marked before the sweep.
 - `features/sprites/spritebuild.cpp` `SubjectOf`: a reached footprint stands in for the centre's map section.
+- `features/frame/standaloneframe.cpp` `KeepReached`: `ActorReached` picks a camera texture's actors.
 - `features/visibility/viswalk.cpp` `PortalSprites`: the view's sectors marked, and its missed wide actors handed out.
