@@ -43,7 +43,71 @@
 <tr><td>24222</td><td><code>fua_LevelExitMap()</code></td><td>the lump name of the map the exit leads to, <code>""</code> for none</td></tr>
 </tbody>
 </table>
-<h2 id="usage">Usage</h2>
+<h2 id="first-script">Your first exit script</h2>
+<p>This builds a small mod that reports every exit and lets it happen. Start here even if you want a vote or a scoreboard: once
+you see the exits of a map in the console, holding one is a single line more.</p>
+<p><strong>1. Lay out the mod.</strong> Make a <code>.pk3</code> (a zip file) holding these. The source is not needed to play, but
+players and other modders will thank you for it:</p>
+<pre><code>exitlog.pk3
+   MAPINFO.txt
+   LOADACS.txt
+   acs/fuaexlog.o
+   acs_source/fuaexlog.bcs
+</code></pre>
+<p><strong>2. Turn the event on</strong> in <code>MAPINFO.txt</code>. If your mod already has a <code>gameinfo</code> block, add the
+line to it:</p>
+<pre><code>gameinfo
+{
+   fua_levelexitevents = true
+}
+</code></pre>
+<p><strong>3. Load the script on every map</strong> by naming the library in <code>LOADACS.txt</code>, without its extension:</p>
+<pre><code>fuaexlog
+</code></pre>
+<p><strong>4. Write the script</strong> as <code>acs_source/fuaexlog.bcs</code>. An <code>event</code> script runs by itself for
+everything the game reports, so its first job is to skip what is not an exit:</p>
+<pre><code class="language-bcs">#library &quot;fuaexlog&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Exit Log&quot; ( int type, int kind, int source ) event {
+   if ( type != GAMEEVENT_FUA_LEVELEXIT ) {
+      terminate;
+   }
+   Log( s: &quot;exit of kind &quot;, d: kind, s: &quot; from source &quot;, d: source,
+      s: &quot;, line &quot;, d: fua_LevelExitInfo( LEI_LINE ),
+      s: &quot;, player &quot;, d: fua_LevelExitInfo( LEI_PLAYER ),
+      s: &quot;, to &quot;, s: fua_LevelExitMap( ) );
+}
+</code></pre>
+<!-- example: compile -->
+<p><strong>5. Compile it</strong> with zt-bcc, whose <code>lib</code> folder holds <code>zcommon.bcs</code>:</p>
+<pre><code>zt-bcc -target fua -i lib acs_source/fuaexlog.bcs acs/fuaexlog.o
+</code></pre>
+<p><strong>6. Play a map to its exit.</strong> The console shows a line such as <code>exit of kind 0 from source 0, line 337, player 0,
+to MAP02</code>, and the level ends as always, since the script gave no answer. Compare the numbers with the
+<a href="#kinds">two tables below</a>. Then add <code>SetResultValue( LEVELEXIT_HOLD );</code> after the <code>Log</code>: the switch
+clicks, the level goes on, and you have held your first exit. <code>changemap</code> in the console gets you out.</p>
+<h2 id="order">What happens, in order</h2>
+<p>Knowing the order answers most questions about what a script can do, and when:</p>
+<ol>
+<li><strong>The map asks to exit.</strong> A player uses a switch or crosses a line, a script calls <code>Exit_Normal</code>, a boss dies,
+or a player stands on an exit floor.</li>
+<li><strong>The game's own rules come first.</strong> <code>sv_noexit</code>, <code>sv_killallmonsters</code> and survival's countdown can
+refuse a line, a floor or an exit special. The event does not run then, so your script never sees an exit the server forbids.</li>
+<li><strong>Every <code>event</code> script runs, at once,</strong> before anything else in the game moves on. During it
+<code>fua_LevelExitInfo</code> and <code>fua_LevelExitMap</code> describe this exit, and the script's activator is whoever caused it.</li>
+<li><strong>The answer is read</strong> as soon as the scripts end or reach their first <code>Delay</code>. What a script does after a
+<code>Delay</code> cannot change it any more.</li>
+<li><strong>Allowed:</strong> go to step 7. <strong>Refused:</strong> it is as if nobody had touched the line, whose switch does not even
+click. <strong>Held:</strong> the exit is put aside, a switch clicks and pops back up, and the game goes on: monsters fight, players
+can die, join and leave, and other exits can be asked for.</li>
+<li><strong>A script calls <code>fua_ResumeLevelExit()</code></strong> seconds or minutes later. No event runs and no rule is checked again.</li>
+<li><strong>The level ends.</strong> &ldquo;<em>Player</em> exited the level.&rdquo; is printed in a netgame, an MBF21 death exit kills everyone now, the next
+map is looked up, <code>unloading</code> scripts run, and the intermission starts.</li>
+</ol>
+<p>Only one exit is held at a time. Holding another replaces it, so whoever answers <code>LEVELEXIT_HOLD</code> last decides where
+the level goes; answer <code>LEVELEXIT_DENY</code> to keep the first.</p>
+<h2 id="kinds">What the event tells you</h2>
 <p>A mod with its own end of a level (a vote, a scoreboard, rewards) can stop a map's exit, run its sequence, and then
 carry the exit out as the map asked for it. It works on maps the mod did not make, whether a line, a script, a dead boss or a
 damage floor ends the level.</p>
@@ -134,7 +198,9 @@ second event.</li>
 <p>The server decides. On a client the functions report no exit and <code>fua_ResumeLevelExit</code> does nothing. Nobody is told
 that a player exited the level until it really ends.</p>
 <h2 id="examples">Examples</h2>
-<p>A scoreboard shown for ten seconds before any exit. Further exits asked for meanwhile are refused:</p>
+<p>Each is a whole library. Build it into a mod as in <a href="#first-script">your first exit script</a>.</p>
+<h3 id="example-scoreboard">A scoreboard before every exit</h3>
+<p>Shown for ten seconds, whatever ends the level. Further exits asked for meanwhile are refused:</p>
 <pre><code class="language-bcs">#library &quot;fuaexit&quot;
 #import &quot;zcommon.bcs&quot;
 
@@ -160,6 +226,152 @@ script &quot;Show Scoreboard&quot; ( void ) {
 }
 </code></pre>
 <!-- example: compile -->
+<h3 id="example-vote">Everyone has to use the exit</h3>
+<p>Each player uses the exit to say they are ready. The level ends when all of them have, or 30 seconds after the first. Put it
+in a mod like the one above, with <code>fuavote</code> in <code>LOADACS.txt</code>:</p>
+<pre><code class="language-bcs">#library &quot;fuavote&quot;
+#import &quot;zcommon.bcs&quot;
+
+enum {
+   VOTE_SLOTS = 64,
+   VOTE_SECONDS = 30
+};
+
+bool ready[ VOTE_SLOTS ];
+bool voting;
+
+bool Plays( int player ) {
+   return PlayerInGame( player ) &amp;&amp; !PlayerIsSpectator( player );
+}
+
+int CountPlayers( bool onlyReady ) {
+   int count = 0;
+   for ( int i = 0; i &lt; VOTE_SLOTS; i++ ) {
+      if ( Plays( i ) &amp;&amp; ( ready[ i ] || !onlyReady ) ) {
+         count++;
+      }
+   }
+   return count;
+}
+
+script &quot;Vote Event&quot; ( int type, int kind, int source ) event {
+   if ( type != GAMEEVENT_FUA_LEVELEXIT ) {
+      terminate;
+   }
+   bool repeatable = source == LEVELEXIT_BY_LINE ||
+      ( source == LEVELEXIT_BY_SECTOR &amp;&amp; GetCVar( &quot;sv_fua_nodeathexits&quot; ) );
+   int player = fua_LevelExitInfo( LEI_PLAYER );
+   if ( !repeatable || player &lt; 0 ) {
+      terminate;
+   }
+   if ( ready[ player ] ) {
+      SetResultValue( LEVELEXIT_DENY );
+      terminate;
+   }
+   ready[ player ] = true;
+   SetResultValue( LEVELEXIT_HOLD );
+   if ( !voting ) {
+      voting = true;
+      ACS_NamedExecuteAlways( &quot;Vote Count&quot;, 0 );
+   }
+}
+
+script &quot;Vote Count&quot; ( void ) {
+   int left = VOTE_SECONDS * 35;
+   while ( left &gt; 0 &amp;&amp; CountPlayers( true ) &lt; CountPlayers( false ) ) {
+      if ( left % 35 == 0 ) {
+         PrintBold( d: CountPlayers( true ), s: &quot; of &quot;, d: CountPlayers( false ),
+            s: &quot; players ready for &quot;, s: fua_LevelExitMap( ), s: &quot;, &quot;, d: left / 35, s: &quot; seconds&quot; );
+      }
+      Delay( 1 );
+      left--;
+   }
+   fua_ResumeLevelExit( );
+}
+
+script &quot;Vote Left&quot; ( int player ) disconnect {
+   ready[ player ] = false;
+}
+</code></pre>
+<!-- example: compile -->
+<p>How it works:</p>
+<ul>
+<li><strong>Exits nobody can repeat go ahead.</strong> A script or a boss death asks once, so there is nothing for the other players
+to use. The event ends without an answer, which allows it, even while a vote runs.</li>
+<li><strong>A player's second use is refused,</strong> not held, so it changes nothing. That also covers a floor, which asks 35
+times a second.</li>
+<li><strong>Each first use holds the exit again.</strong> When players use different exits, the last one wins. To let the first
+one win, answer <code>LEVELEXIT_DENY</code> when <code>voting</code> is already set, after marking the player ready.</li>
+<li><strong>Nothing has to be reset for the next map:</strong> the library's variables start anew there.</li>
+<li><strong>Alone, the first use ends the level at once,</strong> one of one player being ready.</li>
+</ul>
+<h3 id="example-kills">No exit before half the monsters are dead</h3>
+<p>Refusing is enough here, so nothing is held and no second script is needed. Only lines are refused: a player who cannot use a
+script's or a boss's exit again would be stuck.</p>
+<pre><code class="language-bcs">#library &quot;fuahalf&quot;
+#import &quot;zcommon.bcs&quot;
+
+enum { NEED_PERCENT = 50 };
+
+script &quot;Kill Check&quot; ( int type, int kind, int source ) event {
+   if ( type != GAMEEVENT_FUA_LEVELEXIT || source != LEVELEXIT_BY_LINE ) {
+      terminate;
+   }
+   int total = GetLevelInfo( LEVELINFO_TOTAL_MONSTERS );
+   int need = ( total * NEED_PERCENT + 99 ) / 100 - GetLevelInfo( LEVELINFO_KILLED_MONSTERS );
+   if ( need &gt; 0 ) {
+      SetResultValue( LEVELEXIT_DENY );
+      Print( s: &quot;Kill &quot;, d: need, s: &quot; more to leave.&quot; );
+   }
+}
+</code></pre>
+<!-- example: compile -->
+<p><code>Print</code> reaches only the player at the exit, who is the script's activator. Keep the share well under 100: many maps have
+monsters nobody can reach.</p>
+<h3 id="example-own">Changing where an exit goes, or how</h3>
+<p>An event script may end the level itself. The map's exit is then settled and no second event runs. This one makes every map a
+skill level harder than the one before:</p>
+<pre><code class="language-bcs">#library &quot;fuahard&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Harder&quot; ( int type, int kind, int source ) event {
+   if ( type != GAMEEVENT_FUA_LEVELEXIT || kind == LEVELEXIT_ENDGAME || GameSkill( ) &gt;= SKILL_VERY_HARD ) {
+      terminate;
+   }
+   ChangeLevel( fua_LevelExitMap( ), fua_LevelExitInfo( LEI_POSITION ),
+      fua_LevelExitInfo( LEI_FLAGS ), GameSkill( ) + 1 );
+}
+</code></pre>
+<!-- example: compile -->
+<p>Pass a map name of your own in place of <code>fua_LevelExitMap( )</code> to send players elsewhere, such as a shop between
+levels. Because this is your exit and not the map's, a netgame prints no &ldquo;exited the level&rdquo; message.</p>
+<h2 id="testing">Testing your mod</h2>
+<ul>
+<li><strong>Use the map's real exits.</strong> <code>nextmap</code>, <code>changemap</code> and <code>map</code> never fire the event. Fly to
+the exit with <code>noclip</code>, or start the map with <code>-warp</code>.</li>
+<li><strong>Try each source.</strong> In Doom II, MAP01's switch is a line, MAP30's boss brain is a boss death, and Doom's E1M8 ends on
+an exit floor. A map whose script calls <code>Exit_Normal</code> covers the last.</li>
+<li><strong>Load a save made while an exit is held,</strong> if your sequence lasts more than a moment. The script and the exit both
+come back.</li>
+<li><strong>Test with two players.</strong> Host a game and join it from a second copy: have both use the exit, have one leave during
+the wait, and have one join during it.</li>
+<li><strong>Keep the log script loaded beside your own</strong> while you work. It gives no answer, so it changes nothing.</li>
+</ul>
+<h2 id="troubleshooting">When it does not work</h2>
+<table>
+<thead>
+<tr><th>What you see</th><th>Likely cause</th></tr>
+</thead>
+<tbody>
+<tr><td>The event never fires</td><td><code>fua_levelexitevents</code> is missing or outside the <code>gameinfo</code> block, the library is not in <code>LOADACS.txt</code>, or the server's rules refused the exit first.</td></tr>
+<tr><td>The level ends although the script holds the exit</td><td><code>SetResultValue</code> comes after a <code>Delay</code>, or another mod's <code>event</code> script answers later. All of them share one result, and the last to set it wins.</td></tr>
+<tr><td>No exit works any more</td><td>The script answers 0 to every event instead of checking <code>type</code>, or nothing resumes the held exit. <code>changemap</code> still works.</td></tr>
+<tr><td>The sequence starts over again and again</td><td>A floor or a looping map script keeps asking. Remember that your sequence is running and answer <code>LEVELEXIT_DENY</code>.</td></tr>
+<tr><td><code>fua_ResumeLevelExit</code> returns false</td><td>Nothing is held: the exit was allowed or refused, the level or the round has changed since, or the script runs on a client.</td></tr>
+<tr><td>Other players cannot take part</td><td>The exit came from a script or a boss. Go ahead at the first request for every source a player cannot use again.</td></tr>
+<tr><td>Everybody dies when the exit is resumed</td><td>It was an MBF21 death exit, which kills all players as the level ends. The server can turn that off with <code>sv_fua_nodeathexits</code>.</td></tr>
+</tbody>
+</table>
 <h2 id="best-practices">Best practices</h2>
 <ul>
 <li><strong>Check the type first.</strong> An <code>event</code> script gets every event, and one that answers 0 to types it does not
@@ -178,7 +390,7 @@ answer <code>LEVELEXIT_ALLOW</code>.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Random_streams.html"><span>Previous</span>Named random streams in ACS</a><a class="pn next" href="../acs/HudMessage_layers.html"><span>Next</span>HudMessage layers</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Level_exits.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#answers">The script's answer</a></li><li class="l3"><a href="#resuming">Resuming</a></li><li class="l3"><a href="#properties">Facts about the exit</a></li><li class="l2"><a href="#floor-exits">Damage floors and death exits</a></li><li class="l2"><a href="#never">Exits that never fire it</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#best-practices">Best practices</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#first-script">Your first exit script</a></li><li class="l2"><a href="#order">What happens, in order</a></li><li class="l2"><a href="#kinds">What the event tells you</a></li><li class="l3"><a href="#answers">The script's answer</a></li><li class="l3"><a href="#resuming">Resuming</a></li><li class="l3"><a href="#properties">Facts about the exit</a></li><li class="l2"><a href="#floor-exits">Damage floors and death exits</a></li><li class="l2"><a href="#never">Exits that never fire it</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#example-scoreboard">A scoreboard before every exit</a></li><li class="l3"><a href="#example-vote">Everyone has to use the exit</a></li><li class="l3"><a href="#example-kills">No exit before half the monsters are dead</a></li><li class="l3"><a href="#example-own">Changing where an exit goes, or how</a></li><li class="l2"><a href="#testing">Testing your mod</a></li><li class="l2"><a href="#troubleshooting">When it does not work</a></li><li class="l2"><a href="#best-practices">Best practices</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

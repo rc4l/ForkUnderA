@@ -83,7 +83,7 @@ void Commit(const Exit exit)
 	const Hold<bool> committing(g_committing, true);
 	const bool inGame = exit.player >= 0 && playeringame[exit.player];
 	// [BC] Shown any time we're not in single player mode, since it's nice to know who exits the map in cooperative too.
-	if (ComputeAnnounces(exit, NETWORK_GetState() == NETSTATE_SINGLE, gameaction == ga_completed, inGame))
+	if (ComputeAnnounces(exit, zx::net::IsSinglePlayer(), gameaction == ga_completed, inGame))
 		NETWORK_Printf("%s exited the level.\n", players[exit.player].userinfo.GetName());	// [K6/BB] The server lets the clients know.
 	if (exit.killPlayers)
 		KillEveryone();

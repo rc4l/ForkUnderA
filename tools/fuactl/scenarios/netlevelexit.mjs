@@ -11,7 +11,7 @@ import { addClient, readEngineLog } from "../src/netplay.mjs";
 import { arriveOn, onSnapshots, result, who } from "../src/netacs.mjs";
 import { readWorld } from "../src/netdiff.mjs";
 import * as cap from "../src/capture.mjs";
-import { ANSWER, DECORATE, KIND, SOURCE, mapinfo, reports, reportFaults, resumes } from "./levelexit.mjs";
+import { ANSWER, DECORATE, guideLibrary, KIND, logPrints, SOURCE, mapinfo, reports, reportFaults, resumes } from "./levelexit.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const EXIT_NORMAL = 243, DEATHMATCH_START = 11;
@@ -32,12 +32,12 @@ export function buildNetMap(exits) {
 // [Doruk-Aksoy] The exit switch's line and side in that map.
 export const exitLine = (m) => m.lines.findIndex((l) => l.special === EXIT_NORMAL);
 
-export function buildNetLevelExitPk3() {
-  const lib = fs.readFileSync(fileURLToPath(new URL("../fixtures/levelexit/lexit.o", import.meta.url)));
+const fixture = () => ({ name: "lexit", data: fs.readFileSync(fileURLToPath(new URL("../fixtures/levelexit/lexit.o", import.meta.url))) });
+export function buildNetLevelExitPk3(library = fixture()) {
   return pk3([
     ...["MAP01", "MAP02", "MAP03", "MAP04", "MAP05"].map((name) => ({ name: `maps/${name}.wad`, data: wad(mapLumps(name, buildNetMap(name === "MAP01"))) })),
     { name: "decorate.txt", data: DECORATE }, { name: "mapinfo.txt", data: mapinfo(true) },
-    { name: "acs/lexit.o", data: lib }, { name: "LOADACS.txt", data: "lexit\n" },
+    { name: `acs/${library.name}.o`, data: library.data }, { name: "LOADACS.txt", data: `${library.name}\n` },
   ]);
 }
 
@@ -175,7 +175,34 @@ export async function judgeSurvival(set) {
   return [...faults, ...await allArrive(set, "MAP02", "the new round's exit")];
 }
 
+// [Doruk-Aksoy] The guide's vote with two players: one is not enough however often, both are, and one who leaves is no longer waited for.
+export async function judgeVote(set) {
+  const faults = [];
+  const [one, two] = set.clients;
+  const sc = set.server.c;
+  const prints = [];
+  for (const m of set.clients) prints.push([m, await logPrints(m.c)]);
+  for (const n of [1, 2]) {
+    await use(set, one);
+    await cap.waitTics(sc, 60);
+    faults.push(...await whereFaults(set, "MAP01", `after player 1's use ${n}`));
+  }
+  for (const [m, read] of prints) if (!/1 of 2 players ready for MAP02/.test(read())) faults.push(`${who(m)} was not told that 1 of 2 players is ready`);
+  await use(set, two);
+  faults.push(...await allArrive(set, "MAP02", "both players' votes"));
+  await cap.exec(sc, "changemap MAP01", { quietMs: 300 });
+  faults.push(...await allArrive(set, "MAP01", "back to MAP01"));
+  await use(set, one);
+  await cap.waitTics(sc, 60);
+  faults.push(...await whereFaults(set, "MAP01", "with player 2 still to vote"));
+  await cap.exec(two.c, "disconnect", cap.SLOW_COMMAND);
+  set.clients = [one];
+  try { faults.push(...await allArrive(set, "MAP02", "the vote after player 2 left")); } finally { set.clients.push(two); }
+  return faults;
+}
+
 const JUDGES = {
+  vote: [judgeVote, "the guide's vote waited for both players, took no second vote from one, and stopped waiting for a player who left"],
   held: [judgeHeld, "held exits kept everyone on MAP01 with the switch back up and no message, the brain's death and a late joiner included, and the resume took all to MAP02 with one message"],
   overridden: [judgeOverridden, "changemap and nextmap ended the level at once with nothing held after, and an exit whose player left resumed without naming them"],
   timelimit: [judgeTimeLimit, "the time limit ended the level while an exit was held"],
@@ -196,4 +223,9 @@ export const CONFIGS = onSnapshots([
   { name: "survival", players: 1, serverCvars: { ...LEVEL3, survival: 1, sv_survivalcountdowntime: COUNTDOWN } },
 ]);
 
-runScenarioIfMain(import.meta.url, () => ({ name: "netlevelexit", wad: buildNetLevelExitPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);
+// [Doruk-Aksoy] The guide's vote example in place of the fixture, left out when no zt-bcc is found to compile it.
+export function voteConfigs(library = guideLibrary("fuavote")) {
+  return library ? onSnapshots([{ name: "vote", players: 2, serverCvars: LEVEL3, wad: buildNetLevelExitPk3(library) }]) : [];
+}
+
+runScenarioIfMain(import.meta.url, () => ({ name: "netlevelexit", wad: buildNetLevelExitPk3(), maps: ["MAP01"], configs: [...CONFIGS, ...voteConfigs()], judgeNetplay }), compareNetplay);

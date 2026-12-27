@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The netlevelexit scenario's maps, configs and message reading.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BRAIN_TID, buildNetLevelExitPk3, buildNetMap, CONFIGS, exitLine, exitMessages, useFaults } from "../scenarios/netlevelexit.mjs";
+import { BRAIN_TID, buildNetLevelExitPk3, buildNetMap, CONFIGS, exitLine, exitMessages, useFaults, voteConfigs } from "../scenarios/netlevelexit.mjs";
 
 test("only MAP01 has the one-time exit switch and the brain", () => {
   const first = buildNetMap(true), next = buildNetMap(false);
@@ -15,6 +15,13 @@ test("only MAP01 has the one-time exit switch and the brain", () => {
 
 test("every config runs on snapshot level 3 alone", () => {
   for (const c of CONFIGS) assert.deepEqual([c.serverCvars.fua_snap, c.serverCvars.fua_snap_send, c.serverCvars.fua_snap_nolegacy], [1, 1, 3], c.name);
+});
+
+test("the vote config carries its own library, and is left out without one", () => {
+  const [c] = voteConfigs({ name: "fuavote", data: Buffer.from("x") });
+  assert.ok(c.wad.includes("fuavote.o"));
+  assert.equal(c.serverCvars.fua_snap_nolegacy, 3);
+  assert.deepEqual(voteConfigs(null), []);
 });
 
 test("the names that exited are read from a log", () => {

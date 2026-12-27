@@ -12,6 +12,7 @@ import { attach } from "../src/session.mjs";
 import { waitForFile } from "../src/fixtures.mjs";
 import { readWorld } from "../src/netdiff.mjs";
 import { tempDir } from "../src/tempdir.mjs";
+import { DOCS, bccPaths, compileBcs, docExamples } from "../src/docexamples.mjs";
 import { readEngineLog } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 
@@ -120,18 +121,28 @@ export const mapinfo = (key) => `${key ? "gameinfo\n{\n\tfua_levelexitevents = t
 }
 `).join("")}`;
 
-// [Doruk-Aksoy] `key` sets GAMEINFO's fua_levelexitevents, `events` loads the library with the event script.
-export function buildLevelExitPk3({ key = true, events = true } = {}) {
+// [Doruk-Aksoy] The map the guide's examples run on: a use switch, and two imps for the one that counts kills.
+export const GUIDE_ROOMS = [ROOMS[0], { name: "imp", boss: 3001 }, { name: "imp", boss: 3001 }];
+
+// [Doruk-Aksoy] An example of docs/modding/acs/Level_exits.html compiled as { name, data }, or null when no zt-bcc is found.
+export function guideLibrary(name, paths = bccPaths(), compile = compileBcs) {
+  if (!fs.existsSync(paths.exe)) return null;
+  const example = docExamples(fs.readFileSync(path.join(DOCS, "Level_exits.html"), "utf8")).find((e) => e.library === name);
+  return { name, data: compile(example.code, name, tempDir("fua-exitguide-"), paths) };
+}
+
+// [Doruk-Aksoy] `key` sets GAMEINFO's fua_levelexitevents, `library` ({ name, data }) is the event script loaded, null for none, over `rooms`.
+export function buildLevelExitPk3({ key = true, library = { name: "lexit", data: fixture() }, rooms = ROOMS } = {}) {
   const next = buildNext();
   return pk3([
-    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildRooms(ROOMS).map)) },
+    { name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildRooms(rooms).map)) },
     { name: "maps/MAP02.wad", data: wad(mapLumps("MAP02", next)) },
     { name: "maps/MAP03.wad", data: wad(mapLumps("MAP03", next)) },
     { name: "maps/MAP04.wad", data: wad(doomMapLumps("MAP04", buildRooms(DOOM_ROOMS).map)) },
     { name: "maps/MAP05.wad", data: wad(hexenMapLumps("MAP05", buildRooms(HEXEN_ROOMS).map)) },
     { name: "decorate.txt", data: DECORATE },
     { name: "mapinfo.txt", data: mapinfo(key) },
-    ...(events ? [{ name: "acs/lexit.o", data: fixture() }, { name: "LOADACS.txt", data: "lexit\n" }] : []),
+    ...(library ? [{ name: `acs/${library.name}.o`, data: library.data }, { name: "LOADACS.txt", data: `${library.name}\n` }] : []),
   ]);
 }
 
@@ -165,11 +176,14 @@ const exec = (c, text, quietMs = 60) => cap.exec(c, text, { quietMs });
 const say = (c, text) => cap.exec(c, text, { quietMs: 250 });
 const mapOf = async (c) => (await c.rpc("sim.tic").catch(() => ({})))?.map;
 
-// [Doruk-Aksoy] Starts `map` afresh, with the event script answering `answer` from here on.
-async function start(c, map, answer) {
+async function enter(c, map) {
   await cap.exec(c, `map ${map}`, cap.SLOW_COMMAND);
   await cap.waitInLevel(c);
   await cap.waitTics(c, 5);
+}
+// [Doruk-Aksoy] Starts `map` afresh, with the event script answering `answer` from here on.
+async function start(c, map, answer) {
+  await enter(c, map);
   await exec(c, `puke 10 ${answer}`);
   await cap.waitTics(c, 2);
 }
@@ -365,7 +379,7 @@ export async function judgePlain(c, { events }) {
   const at = (name) => ROOMS.findIndex((r) => r.name === name);
   for (const [name, map] of [["use", "MAP02"], ["walk", "MAP03"], ["shoot", "MAP03"], ["bossflag", "MAP02"], ["bossaction", "MAP03"], ["brain", "MAP02"], ["damagefloor", "MAP02"], ["deathexit", "MAP02"], ["deathsecret", "MAP03"]]) {
     if (events) await start(c, "MAP01", ANSWER.HOLD);
-    else { await cap.exec(c, "map MAP01", cap.SLOW_COMMAND); await cap.waitInLevel(c); await cap.waitTics(c, 5); }
+    else await enter(c, "MAP01");
     // [Doruk-Aksoy] No fixture script runs without the library, so only what needs none is done there.
     if (!events && ["kill"].includes(ROOMS[at(name)].act)) continue;
     const text = await act(c, ROOMS, at(name), { leave: false });
@@ -404,6 +418,58 @@ async function judgeLoad(c, file, what) {
     ...arrivalFaults(`${what}, resumed by the script that waited`, await arrived(c, "MAP02"), { map: "MAP02", ...STAND[1] })];
 }
 
+// [Doruk-Aksoy] Every log in a folder, since the engine adds the date to the name it is given.
+export const readLogs = (dir) => fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), "latin1")).join("");
+
+// [Doruk-Aksoy] Starts the engine's own log, the only text a mid-screen Print reaches, and returns a reader of it.
+export async function logPrints(c) {
+  const dir = tempDir("fua-exitprints-");
+  await cap.exec(c, `logfile "${path.join(dir, "log").replaceAll("\\", "/")}"`, cap.SLOW_COMMAND);
+  return () => readLogs(dir);
+}
+
+// [Doruk-Aksoy] Each example of the guide, alone in an engine on MAP01: what using the exit switch does with it.
+const useExit = (c) => act(c, GUIDE_ROOMS, 0, { leave: false });
+async function reaches(c, map, seconds) {
+  const deadline = Date.now() + seconds * 1000;
+  while ((await mapOf(c)) !== map && Date.now() < deadline) await cap.sleep(100);
+  return (await mapOf(c)) === map;
+}
+const stays = async (c, tics, what) => { await cap.waitTics(c, tics); const at = await mapOf(c); return at === "MAP01" ? [] : [`${what}: the level is ${at}`]; };
+const ends = async (c, seconds, what) => ((await reaches(c, "MAP02", seconds)) ? [] : [`${what}: MAP02 not reached in ${seconds} s`]);
+const says = (text, want, what) => (want.test(text) ? [] : [`${what}: the console does not say ${want}`]);
+export const GUIDE = {
+  async fuaexlog(c) {
+    const line = buildRooms(GUIDE_ROOMS).lines[0];
+    return [...says(await useExit(c), new RegExp(`exit of kind 0 from source 0, line ${line}, player 0, to MAP02`), "the log"), ...await ends(c, 10, "a logged exit")];
+  },
+  async fuaexit(c) {
+    await useExit(c);
+    const faults = await stays(c, 70, "under the scoreboard");
+    await useExit(c);
+    return [...faults, ...await stays(c, 105, "after a second use"), ...await ends(c, 15, "after ten seconds")];
+  },
+  async fuavote(c) { await useExit(c); return ends(c, 5, "a lone player's vote"); },
+  async fuahalf(c) {
+    const prints = await logPrints(c);
+    await useExit(c);
+    const faults = [...says(prints(), /Kill 1 more to leave/, "the refusal"), ...await stays(c, 35, "with every monster alive")];
+    await cap.exec(c, "kill monsters", cap.SLOW_COMMAND);
+    await cap.waitTics(c, 40);
+    await useExit(c);
+    return [...faults, ...await ends(c, 10, "with the monsters dead")];
+  },
+  async fuahard(c) {
+    const skill = async () => Number(/"?skill"? is "?(\d+)/.exec(await say(c, "skill"))?.[1]);
+    const before = await skill();
+    await useExit(c);
+    const faults = await ends(c, 10, "the harder exit");
+    await cap.waitInLevel(c);
+    const after = await skill();
+    return after === before + 1 ? faults : [...faults, `the next map has skill ${after} after ${before}`];
+  },
+};
+
 // [Doruk-Aksoy] What an engine that could not go on was doing: its state, and its console's last lines.
 async function lastWords(c, inst, readLog) {
   if (!inst) return "";
@@ -414,23 +480,23 @@ async function lastWords(c, inst, readLog) {
 }
 
 // [Doruk-Aksoy] The launches, which --config picks from.
-export const RUNS = ["events", "answers", "floors", "save", "restart", "keyoff", "noscript"].map((name) => ({ name }));
+export const RUNS = ["events", "answers", "floors", "save", "restart", "keyoff", "noscript", "guide"].map((name) => ({ name }));
 
 // [Doruk-Aksoy] Every launch and what it judges, each its own PASS or FAIL line; the save's fresh launch follows the one that made it.
 export async function compareLevelExit({ port = 7797, engine, configs = RUNS } = {}, deps = {}) {
-  const { launch = launchInstance, stop = stopInstance, connect = attach, readLog = readEngineLog } = deps;
+  const { launch = launchInstance, stop = stopInstance, connect = attach, readLog = readEngineLog, guide = guideLibrary } = deps;
   const dir = tempDir("fua-levelexit-");
   const lines = [];
   let failed = 0, held = null;
-  const run = async (name, passed, pk3Data, judge) => {
-    if (!configs.some((r) => r.name === name)) return;
+  const wanted = (name) => configs.some((r) => r.name === name);
+  const run = async (name, passed, pk3Data, judge, at = port) => {
     // [Doruk-Aksoy] Named for what it holds, since a save loads only beside files of the names it was made with.
     const file = path.join(dir, `levelexit-${pk3Data.length}.pk3`);
     fs.writeFileSync(file, pk3Data);
     let faults;
     let c = null, inst = null;
     try {
-      inst = await launch({ engine, port, iwad: FREEDOOM2, map: "MAP01", extraArgs: ["-file", file], cvars: { ...MUTE, sv_nomonsters: 0, fua_render_in_background: 1 } });
+      inst = await launch({ engine, port: at, iwad: FREEDOOM2, map: "MAP01", extraArgs: ["-file", file], cvars: { ...MUTE, sv_nomonsters: 0, fua_render_in_background: 1 } });
       c = await connect(inst);
       await cap.waitInLevel(c);
       faults = await judge(c);
@@ -439,13 +505,25 @@ export async function compareLevelExit({ port = 7797, engine, configs = RUNS } =
     lines.push(faults.length ? `FAIL ${name}: ${faults.join("; ")}` : `PASS ${name}: ${passed}`);
   };
   const on = buildLevelExitPk3();
-  await run("events", `${ROOMS.length + DOOM_ROOMS.length + HEXEN_ROOMS.length} rooms on three map formats and ${SCRIPTED.length} scripted exits each fired the event as they should and were held`, on, judgeEvents);
-  await run("answers", "held exits resumed as asked for, refused ones left their lines, and a handler's own exit, changemap and a changed rotation went where they should", on, judgeAnswers);
-  await run("floors", "a death exit killed only as it happened, and sv_fua_nodeathexits made floor exits hurt nobody", on, judgeFloors);
-  await run("save", "a held exit came back with its waiting script, and a save without one held nothing", on, async (c) => { const r = await judgeSave(c, dir); held = r.held; return r.faults; });
-  if (held) await run("restart", "the held exit came back in a fresh launch", on, (c) => judgeLoad(c, held, "loaded in a fresh launch"));
-  await run("keyoff", "without the key no exit fired the event and each ended the level", buildLevelExitPk3({ key: false }), (c) => judgePlain(c, { events: true }));
-  await run("noscript", "with the key and no event script each exit ended the level", buildLevelExitPk3({ events: false }), (c) => judgePlain(c, { events: false }));
+  if (wanted("events")) await run("events", `${ROOMS.length + DOOM_ROOMS.length + HEXEN_ROOMS.length} rooms on three map formats and ${SCRIPTED.length} scripted exits each fired the event as they should and were held`, on, judgeEvents);
+  if (wanted("answers")) await run("answers", "held exits resumed as asked for, refused ones left their lines, and a handler's own exit, changemap and a changed rotation went where they should", on, judgeAnswers);
+  if (wanted("floors")) await run("floors", "a death exit killed only as it happened, and sv_fua_nodeathexits made floor exits hurt nobody", on, judgeFloors);
+  if (wanted("save")) await run("save", "a held exit came back with its waiting script, and a save without one held nothing", on, async (c) => { const r = await judgeSave(c, dir); held = r.held; return r.faults; });
+  if (held && wanted("restart")) await run("restart", "the held exit came back in a fresh launch", on, (c) => judgeLoad(c, held, "loaded in a fresh launch"));
+  if (wanted("keyoff")) await run("keyoff", "without the key no exit fired the event and each ended the level", buildLevelExitPk3({ key: false }), (c) => judgePlain(c, { events: true }));
+  if (wanted("noscript")) await run("noscript", "with the key and no event script each exit ended the level", buildLevelExitPk3({ library: null }), (c) => judgePlain(c, { events: false }));
+  if (wanted("guide")) {
+    // [Doruk-Aksoy] Two engines at a time, each example in one of its own, since two event scripts would answer the same exit.
+    const names = Object.keys(GUIDE);
+    const lane = async (at) => {
+      for (let name = names.shift(); name; name = names.shift()) {
+        const library = guide(name);
+        if (!library) lines.push(`SKIP guide ${name}: no zt-bcc (set FUACTL_BCC)`);
+        else await run(`guide ${name}`, "the example does what the page says", buildLevelExitPk3({ library, rooms: GUIDE_ROOMS }), async (c) => { await enter(c, "MAP01"); return GUIDE[library.name](c); }, at);
+      }
+    };
+    await Promise.all([lane(port), lane(port + 1)]);
+  }
   return { lines, failed };
 }
 compareLevelExit.judgedAlone = true;

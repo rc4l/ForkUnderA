@@ -35,7 +35,7 @@ whose result lets it go, holds it, or refuses it. A held exit waits for `fua_Res
 
 - `LevelExit.*` unit tests.
 - `fuactl scenarios levelexit`: every kind and source on UDMF, Doom and Hexen maps, holding, resuming, refusing, saving, the flag, and
-  the key off.
+  the key off. Its `guide` part runs each example of `docs/modding/acs/Level_exits.html` alone, so a changed example is tested there.
 - `fuactl scenarios netlevelexit`: the same online at snapshot level 3, with a late joiner, a player who leaves, admin map
-  changes, the time limit and a survival restart.
+  changes, the time limit and a survival restart, and the guide's vote with two players (`vote`).
 - `fixtures/levelexit/lexit.bcs` is their library; compile it with `zt-bcc -target fua` after a change.
