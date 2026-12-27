@@ -307,4 +307,39 @@ bool StyleLumpReader::Tint(StyleTint &out)
 	return true;
 }
 
+bool StyleLumpReader::PictureName(std::string &out)
+{
+	std::string name;
+	if (!Text(name, "picture name"))
+		return false;
+	out = ComputeStyleWordsMatch(name, "none") ? std::string() : name;
+	return true;
+}
+
+bool StyleLumpReader::Border(StylePicture &out)
+{
+	const char *const what = "a border must be a whole number of pixels";
+	if (!WholeNumber(out.left, 0, 1024, what))
+		return false;
+	out.top = out.right = out.bottom = out.left;
+	if (!NextIsNumber())
+		return true;
+	return WholeNumber(out.top, 0, 1024, what) && WholeNumber(out.right, 0, 1024, what) && WholeNumber(out.bottom, 0, 1024, what);
+}
+
+bool StyleLumpReader::Picture(StylePicture &out)
+{
+	StylePicture p;
+	if (!PictureName(p.name))
+		return false;
+	if (TakeWord("border") && !Border(p))
+		return false;
+	if (TakeWord("tile"))
+		p.tile = true;
+	else
+		TakeWord("stretch");
+	out = p;
+	return true;
+}
+
 } // namespace zx

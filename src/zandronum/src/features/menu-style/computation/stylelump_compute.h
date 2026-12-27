@@ -6,6 +6,7 @@
 #ifndef ZX_STYLELUMP_COMPUTE_H
 #define ZX_STYLELUMP_COMPUTE_H
 
+#include "features/menu-style/computation/skinpicture_compute.h"
 #include "features/updater/computation/promptpanel_compute.h"
 
 #include <cstddef>
@@ -86,11 +87,18 @@ protected:
 	// [Doruk-Aksoy] The same colour and alpha, keeping the alpha as it was written.
 	bool Tint(StyleTint &out);
 
+	// [Doruk-Aksoy] `"NAME" [border N | border LEFT TOP RIGHT BOTTOM] [tile | stretch]`, replacing the whole picture; the name `none` takes it away.
+	bool Picture(StylePicture &out);
+
+	// [Doruk-Aksoy] A picture with nothing after its name, or `none`.
+	bool PictureName(std::string &out);
+
 private:
 	int Line() const;
 	bool PeekSymbol(char c) const;
 	bool NextIsNumber() const;
 	bool Channels(int (&out)[3]);
+	bool Border(StylePicture &out);
 	bool OptionalAlpha(double &out, bool &given);
 
 	const std::vector<StyleToken> &m_Tokens;
