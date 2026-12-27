@@ -1315,6 +1315,7 @@ struct LineState
 	int			special;
 	fixed_t		Alpha;
 	int			args[5];
+	unsigned	portaltransferred;	// [Doruk-Aksoy] features/portals: the sector portal its wall shows
 };
 
 struct line_t

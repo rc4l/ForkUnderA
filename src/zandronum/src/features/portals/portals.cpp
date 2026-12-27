@@ -142,7 +142,7 @@ void P_ForgetSkybox(ASkyViewpoint *box)
 	for (int i = 0; i < numlines; i++)
 	{
 		const unsigned slot = lines[i].portaltransferred;
-		if (slot < sectorPortals.Size() && sectorPortals[slot].mSkybox == box) lines[i].portaltransferred = kPlainSkySlot;
+		if (slot < sectorPortals.Size() && sectorPortals[slot].mSkybox == box) { lines[i].portaltransferred = kPlainSkySlot; lines[i].NoteChanged(); }
 	}
 	for (unsigned i = 0; i < sectorPortals.Size(); i++)
 	{
@@ -355,12 +355,13 @@ void P_CopyPortal(int sectortag, int plane, unsigned pnum, fixed_t alpha, bool t
 		}
 		if (tolines && ComputeCopiesPortalToLine(line.special, line.args, sectortag))
 		{
-			if (line.args[0] == 0) line.portaltransferred = pnum;
+			// [Doruk-Aksoy] Noted, since a SkyCamCompat a script spawns copies to walls mid-level.
+			if (line.args[0] == 0) { line.portaltransferred = pnum; line.NoteChanged(); }
 			else
 			{
 				FLineIdIterator itr(line.args[0]);
 				int l;
-				while ((l = itr.Next()) >= 0) lines[l].portaltransferred = pnum;
+				while ((l = itr.Next()) >= 0) { lines[l].portaltransferred = pnum; lines[l].NoteChanged(); }
 			}
 		}
 	}

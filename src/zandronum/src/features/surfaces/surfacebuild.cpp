@@ -28,6 +28,7 @@
 #include "features/horizon/computation/horizon_compute.h"
 #include "features/levelmesh/computation/wallcache_compute.h"   // [rc4l] ComputeIsMirrorWall
 #include "features/surfaces/computation/polywallhost_compute.h"
+#include "features/portals/computation/portals_compute.h"   // [Doruk-Aksoy] ComputeWallShowsPortal
 #include "r_utility.h"   // [Doruk-Aksoy] R_PointInSubsector
 
 // [rc4l] GL's CheckTexturePosition in the derivation, a switch so it stays a measurement: it took dbab04's clamping faults from 75 to 0.
@@ -290,6 +291,8 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 	if (zx::horizon::ComputeIsHorizonLine(seg->linedef->rc.special)) return false;
 	// [rc4l] Nor has a mirror: GLWall::DoMidTexture makes its face RENDERWALL_MIRROR, which the backend's mirror pass draws.
 	if (!mirrorFace && renderType == RENDERWALL_M1S && zx::levelmesh::ComputeIsMirrorWall(seg->linedef->rc.special, true, r_mirrors)) return false;
+	// [Doruk-Aksoy] Nor has a wall copying a sector portal, which HWWall::Process hands to SkyLine.
+	if (renderType == RENDERWALL_M1S && zx::portaltable::ComputeWallShowsPortal(true, seg->linedef->rc.special, seg->linedef->rc.portaltransferred)) return false;
 
 	int texpos = side_t::mid;
 	if (!PartOf(renderType, texpos)) { g_fbSpecial++; g_fellBack++; return false; }

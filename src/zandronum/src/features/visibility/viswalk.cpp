@@ -57,6 +57,7 @@
 #include "features/fakeflat/fakeflat.h"   // [rc4l] gl_FakeFlat
 #include "features/stackportals/stackportals.h"   // [rc4l] FPortal, portals, gl_BuildPortalCoverage
 #include "features/rendersettings/rendersettings.h"   // [rc4l] the render settings it reads
+#include "features/portals/computation/portals_compute.h"   // [Doruk-Aksoy] ComputeWallShowsPortal, a wall copying a sector portal
 
 #include <string.h>
 #include <algorithm>
@@ -291,6 +292,18 @@ SkyEvent &PushSkyEvent(std::vector<SkyEvent> &out, int kind, float x1, float y1,
 	return e;
 }
 
+// [Doruk-Aksoy] A sky wall in sector's fog and sky showing the copy's skybox record `skybox`, or the plain sky where it can't be drawn.
+void PushSkyWall(sector_t *sector, int skybox, float x1, float y1, float x2, float y2, const float *zb, const float *zt, int special, std::vector<SkyEvent> &out)
+{
+	// [rc4l] Never one being walked already, which GL marks with MF_JUSTHIT on the live actor.
+	if (r_noskyboxes || skybox < 0 || g_spec.viewRecord == skybox || WalkingSkybox(skybox)) skybox = -1;
+	SkyEvent &e = PushSkyEvent(out, SkyEvent::kSkyWall, x1, y1, x2, y2, zb, zt);
+	e.skybox = skybox;
+	e.special = special;
+	e.fade = sector->rc.ColorMap != NULL ? sector->rc.ColorMap->Fade.d & 0xffffff : 0;
+	e.sky = sector->sky;
+}
+
 // [rc4l] GLWall::SkyPlane: a stacked plane's wall into its view, a sky's into the walk's sky list with the skybox it names, and either's line into its portal.
 void SkyPlane(sector_t *sector, int plane, float x1, float y1, float x2, float y2, const zx::surfaces::SkyWallQuad &q, int special, std::vector<SkyEvent> &out)
 {
@@ -302,14 +315,7 @@ void SkyPlane(sector_t *sector, int plane, float x1, float y1, float x2, float y
 		return;
 	}
 	if (sector->rc.GetTexture(plane) != skyflatnum) return;
-	// [rc4l] The copy's record of the skybox, and never one being walked already, which GL marks with MF_JUSTHIT on the live actor.
-	int skybox = zx::gamecopy::SkyBoxOf(sector, plane);
-	if (r_noskyboxes || skybox < 0 || g_spec.viewRecord == skybox || WalkingSkybox(skybox)) skybox = -1;
-	SkyEvent &e = PushSkyEvent(out, SkyEvent::kSkyWall, x1, y1, x2, y2, q.zbottom, q.ztop);
-	e.skybox = skybox;
-	e.special = special;
-	e.fade = sector->rc.ColorMap != NULL ? sector->rc.ColorMap->Fade.d & 0xffffff : 0;
-	e.sky = sector->sky;
+	PushSkyWall(sector, zx::gamecopy::SkyBoxOf(sector, plane), x1, y1, x2, y2, q.zbottom, q.ztop, special, out);
 }
 
 // [rc4l] The fade of the first sky the player's walk met, whose portal GL makes first and so draws last, leaving its fog on the sky.
@@ -403,11 +409,14 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 	// [rc4l] SkyPlane makes something only of a sky or a stacked plane, so a plane that is neither raises nothing, and with neither, no hole and no mirror the seg is done.
 	const bool ceilingOut = fs->rc.GetTexture(sector_t::ceiling) == skyflatnum || fs->portals[sector_t::ceiling] != NULL;
 	const bool floorOut = fs->rc.GetTexture(sector_t::floor) == skyflatnum || fs->portals[sector_t::floor] != NULL;
+	// [Doruk-Aksoy] A wall copying a sector portal shows it in place of its texture, as HWWall::Process calls SkyLine.
+	const unsigned copiedSlot = seg->linedef->rc.portaltransferred;
+	const bool copied = zx::portaltable::ComputeWallShowsPortal(oneSided, special, copiedSlot);
 	// [rc4l] An untextured one-sided wall is a hole GL's sky fills.
-	const bool hole = oneSided && special != Line_Horizon && !HasTexture(seg->sidedef, side_t::mid);
+	const bool hole = oneSided && special != Line_Horizon && !copied && !HasTexture(seg->sidedef, side_t::mid);
 	// [rc4l] The player's walk and a mirror's, whose mirrors GL's portals recurse into.
-	const bool mirror = oneSided && special == Line_Mirror && !hole && (g_spec.player || g_spec.mirror != NULL) && r_mirrors;
-	if (!ceilingOut && !floorOut && !hole && !mirror) return;
+	const bool mirror = oneSided && special == Line_Mirror && !hole && !copied && (g_spec.player || g_spec.mirror != NULL) && r_mirrors;
+	if (!ceilingOut && !floorOut && !hole && !mirror && !copied) return;
 
 	vertex_t *v1, *v2;
 	if (seg->sidedef->rc.Flags & WALLF_POLYOBJ) { v1 = seg->v1; v2 = seg->v2; }
@@ -440,6 +449,7 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 				fs->rc.GetTexture(sector_t::ceiling) == skyflatnum, fs->rc.GetTexture(sector_t::floor) == skyflatnum, q);
 			for (int i = 0; i < n; i++) SkyPlane(fs, q[i].ceiling ? sector_t::ceiling : sector_t::floor, x1, y1, x2, y2, q[i], special, out);
 		}
+		else if (copied) PushSkyWall(fs, zx::gamecopy::WallSkyBoxOf(copiedSlot), x1, y1, x2, y2, zfloor, zceil, special, out);
 		else if (hole) PushSkyEvent(out, SkyEvent::kSkyHole, x1, y1, x2, y2, zfloor, zceil);
 		else if (mirror) NoteMirror(seg, fs, sub, x1, y1, x2, y2, zfloor, zceil, out);
 		return;
@@ -630,13 +640,14 @@ bool BoxVisible(const ClipRanges &clip, const fixed_t *bbox)
 	return ComputeBoxVisible(clip, g_viewx, g_viewy, box);
 }
 
-// [rc4l] Whether DeriveSkyWalls makes anything of this seg seen from front sector `fs`: a sky or stacked plane on that side, an untextured one-sided wall, or the player's mirror.
+// [rc4l] Whether DeriveSkyWalls makes anything of this seg seen from front sector `fs`: a sky or stacked plane on that side, an untextured or portal-copying one-sided wall, or the player's mirror.
 bool SkyWallsPossible(seg_t *seg, sector_t *fs)
 {
 	if (fs->rc.GetTexture(sector_t::ceiling) == skyflatnum || fs->portals[sector_t::ceiling] != NULL ||
 		fs->rc.GetTexture(sector_t::floor) == skyflatnum || fs->portals[sector_t::floor] != NULL) return true;
 	const int special = seg->linedef->rc.special;
 	const bool oneSided = special == Line_Horizon || !seg->backsector || !(seg->linedef->rc.flags & (ML_TWOSIDED | ML_3DMIDTEX));
+	if (zx::portaltable::ComputeWallShowsPortal(oneSided, special, seg->linedef->rc.portaltransferred)) return true;
 	if (!oneSided || special == Line_Horizon) return false;
 	return !HasTexture(seg->sidedef, side_t::mid) || (special == Line_Mirror && (g_spec.player || g_spec.mirror != NULL) && r_mirrors);
 }
