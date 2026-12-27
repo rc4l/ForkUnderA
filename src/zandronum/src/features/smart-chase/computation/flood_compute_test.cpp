@@ -198,6 +198,24 @@ TEST(SmartChaseFlood, EndsOnceEveryWantedNodeIsSettled)
 	EXPECT_EQ(all.dist, some.dist);
 }
 
+// [Doruk-Aksoy] The close and wide maps ask for the cells monsters stand on, in the same way.
+TEST(SmartChaseFlood, AWindowEndsOnceEveryWantedCellIsSettled)
+{
+	const Level level(1600, 1600, Baffle());
+	const int middle = level.Cell(800, 800), near = level.Cell(900, 800);
+	const CellWindow window(level.grid, level.links, middle, 100);
+	const std::vector<int> sources = { window.NodeOf(middle) };
+	Flood all, some;
+	all.Start(window.Size(), sources, {});
+	RunAll(all, window);
+	some.Start(window.Size(), sources, { window.NodeOf(near) });
+	RunAll(some, window);
+	EXPECT_LT(some.Settled() * 3, all.Settled());
+	EXPECT_TRUE(some.Final(window.NodeOf(near)));
+	EXPECT_EQ(all.dist[(size_t)window.NodeOf(near)], some.dist[(size_t)window.NodeOf(near)]);
+	EXPECT_EQ(ComputeNearDirs(window, all.dist, near, 0), ComputeNearDirs(window, some.dist, near, 0));
+}
+
 TEST(SmartChaseFlood, ALimitEndsItSoonAfterAndWhatItSettledIsFinal)
 {
 	const Level level(3200, 640, {});
