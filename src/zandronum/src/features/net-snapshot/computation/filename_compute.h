@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kaori Ishida
 //
-// [Kaori-Chani] Which names the module's files may take, apart from the folder they land in.
+// Filename: filename_compute.h
+//
+// Description: Which names the module's files may take, apart from the folder they land in.
+//
 
 #ifndef ZX_FILENAME_COMPUTE_H
 #define ZX_FILENAME_COMPUTE_H
