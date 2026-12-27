@@ -109,6 +109,7 @@
 #include "features/view-fog/computation/viewfog_compute.h"	// [Doruk-Aksoy] FuaSetViewFog's FogWire
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
 #include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] SendPlayerBody
+#include "features/portals/portals.h"	// [Doruk-Aksoy] P_GetDefaultSkybox
 
 CVAR (Bool, sv_showwarnings, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 
@@ -6488,7 +6489,7 @@ void SERVERCOMMANDS_SyncCVarToAdmins( const FBaseCVar &CVar )
 void SERVERCOMMANDS_SetDefaultSkybox( ULONG ulPlayerExtra, ServerCommandFlags flags )
 {
 	NetCommand command( SVC2_SETDEFAULTSKYBOX );
-	command.addShort( ( level.DefaultSkybox != NULL ) ? level.DefaultSkybox->NetID : 0 );
+	command.addShort( ( P_GetDefaultSkybox() != NULL ) ? P_GetDefaultSkybox()->NetID : 0 );	// [Doruk-Aksoy] features/portals: slot 0
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
  //*****************************************************************************

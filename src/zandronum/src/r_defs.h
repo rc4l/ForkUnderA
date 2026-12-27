@@ -394,6 +394,7 @@ FArchive &operator<< (FArchive &arc, secplane_t &plane);
 
 
 #include "p_3dfloors.h"
+#include "features/portals/computation/portals_compute.h"
 struct subsector_t;
 struct sector_t;
 struct side_t;
@@ -407,6 +408,13 @@ enum
 	PLANEF_BLOCKED		= 2,	// can not be moved anymore.
 	PLANEF_ADDITIVE		= 4,	// rendered additive
 	PLANEF_SPRINGPAD		= 8,	// [BC] Floor bounces actors up at the same velocity they landed on it with.	
+	// [Doruk-Aksoy] features/portals: UZDoom's portal plane flags past our own four, kept from UDMF and read by nothing yet.
+	PLANEF_NORENDER		= zx::portaltable::kPlanefNoRender,
+	PLANEF_NOPASS		= zx::portaltable::kPlanefNoPass,
+	PLANEF_BLOCKSOUND	= zx::portaltable::kPlanefBlockSound,
+	PLANEF_DISABLED		= zx::portaltable::kPlanefDisabled,
+	PLANEF_OBSTRUCTED	= zx::portaltable::kPlanefObstructed,
+	PLANEF_LINKED		= zx::portaltable::kPlanefLinked,
 };
 
 // Internal sector flags
@@ -421,8 +429,8 @@ enum
 	SECF_UNDERWATERMASK	= 32+64,
 	SECF_DRAWN			= 128,	// sector has been drawn at least once
 	SECF_HIDDEN			= 256,	// Do not draw on textured automap
-	SECF_NOFLOORSKYBOX	= 512,	// force use of regular sky 
-	SECF_NOCEILINGSKYBOX	= 1024,	// force use of regular sky 
+	SECF_NOFLOORSKYBOX	= 512,	// [Doruk-Aksoy] a save before features/portals' table: the floor ignored the default skybox
+	SECF_NOCEILINGSKYBOX	= 1024,	// [Doruk-Aksoy] the same for the ceiling
 	SECF_RETURNZONE		= 2048,	// [BC] Flags should be immediately returned if they're dropped within this sector (lava sectors, unreachable sectors, etc.).
 	SECF_LIFT			= 4096,	// [Doruk-Aksoy] uzdoom@196a4c0b3: a repeatable lift line tags this sector, for MBF monster AI
 	SECF_NOSKYWALLS		= 8192,	// [Doruk-Aksoy] features/udmf-keys: UDMF noskywalls, no sky walls on lines into this sector (UZDoom's SECMF_NOSKYWALLS)
@@ -714,9 +722,16 @@ struct sector_t : SectorReads<sector_t>
 	DInterpolation *SetInterpolation(int position, bool attach);
 	void StopInterpolation(int position);
 
+	// [Doruk-Aksoy] features/portals: the skybox a plane shows, its slot's viewpoint, NULL for the plain sky or a slot of another type.
 	ASkyViewpoint *GetSkyBox(int which);
-	// [Doruk-Aksoy] Every write of a sector's own sky box goes through this, which notes it.
+	// [Doruk-Aksoy] Shows box (NULL the plain sky) on a plane that shows a skybox now, leaving a stack or other portal there.
 	void SetSkyBox(int which, ASkyViewpoint *box);
+	// [Doruk-Aksoy] The plane's portal slot's type (features/portals' SectorPortalType).
+	int GetPortalType(int which) const;
+	// [Doruk-Aksoy] Every write of a plane's portal slot goes through this, which notes it for features/gamecopy.
+	void SetPortal(int which, unsigned index);
+	// [Doruk-Aksoy] SetPortal only over a skybox, as upstream's SetPortal and SkyPicker leave a stack in place; whether it was set.
+	bool SetSkyPortal(int which, unsigned index);
 
 	enum
 	{
@@ -957,9 +972,8 @@ struct sector_t : SectorReads<sector_t>
 	// occurs, SecActTarget's TriggerAction method is called.
 	TObjPtr<ASectorAction> SecActTarget;
 
-	// [RH] The sky box to render for this sector. NULL means use a
-	// regular sky.
-	TObjPtr<ASkyViewpoint> FloorSkyBox, CeilingSkyBox;
+	// [Doruk-Aksoy] features/portals: each plane's slot in sectorPortals, 0 the default skybox, 1 the plain sky; the renderer's stack views are `portals` below.
+	unsigned Portals[2];
 
 	short						secretsector;		//jff 2/16/98 remembers if sector WAS secret (automap)
 	int							sectornum;			// for comparing sector copies
@@ -973,7 +987,7 @@ struct sector_t : SectorReads<sector_t>
 	fixed_t						transdoorheight;	// for transparent door hacks
 	int							subsectorcount;		// list of subsectors
 	subsector_t **				subsectors;
-	FPortal *					portals[2];			// floor and ceiling portals
+	FPortal *					portals[2];			// floor and ceiling stack views the renderer builds from `Portals` (gl_InitPortals)
 	FLightNode *			lighthead;
 
 	enum
@@ -1322,6 +1336,8 @@ struct line_t
 	int 		validcount;	// if == validcount, already checked
 	int			locknumber;	// [Dusk] lock number for special
 	BYTE		automapstyle;	// [Doruk-Aksoy] features/line-specials: UZDoom's AutomapLineStyle, 0 its kind's colour
+	unsigned	portalindex;		// [Doruk-Aksoy] features/portals: its slot in linePortals, UINT_MAX none
+	unsigned	portaltransferred;	// [Doruk-Aksoy] the sector portal Sector_SetPortal type 5 copied to it, UINT_MAX none
 	int			health;		// [Doruk-Aksoy] features/destructible: UZDoom's, 0 not destructible
 	int			healthgroup;	// [Doruk-Aksoy] the health group it shares, 0 none
 	// [BC] Have any of this line's textures been changed during the course of the level?

@@ -93,5 +93,5 @@ keeps its own size. At full scale every pass draws into the frame as before.
 - `fua_dg_dynres_force` pins a scale. fuactl's driven launches start with `vid_fua_dynres 0` so a
   measurement or a comparison is never made at a scale the load chose.
 - Scenarios `dynresgrid` (the light grid at half scale), `dynreshud` (the status bar and border
-  pixel for pixel, the view window), `dynresmirror`, `dynressky`, `dynresstack` and
+  pixel for pixel, the view window), `dynresmirror`, `dynressky`, `dynresskyhole`, `dynresstack` and
   `decalresize`'s half-scale step.

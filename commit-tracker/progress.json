@@ -2,13 +2,13 @@
   "goal": "GZDoom 2.1.1",
   "goal_date": "2016-02-23",
   "goal_sha": "1f09341d2b8020d5da2c1add45c2708bf40248cf",
-  "done": 1796,
+  "done": 1799,
   "total": 2980,
-  "pct": 60.3,
+  "pct": 60.4,
   "ported": 958,
-  "adapted": 234,
+  "adapted": 236,
   "skip": 589,
   "deferred": 14,
-  "partially-deferred": 1,
-  "generated": "2026-12-24"
+  "partially-deferred": 2,
+  "generated": "2026-12-26"
 }

@@ -16,6 +16,7 @@
 #include "p_local.h"
 #include "features/chase-trim/chasetrim.h"
 #include "features/net-replication/actorstate.h"
+#include "features/slope-walk/slopewalk.h"
 #include "features/smart-chase/follow.h"
 #include "features/smart-chase/maps.h"
 
@@ -86,7 +87,7 @@ bool MapsServe(AActor *actor)
 	return (actor->flags3 & MF3_ISMONSTER) && target != NULL && target->player != NULL && target->player->mo == target && target->health > 0 &&
 		!(actor->flags & (MF_FLOAT | MF_NOGRAVITY)) && !(actor->flags2 & MF2_CANTLEAVEFLOORPIC) && actor->Speed != 0 &&
 		actor->MaxStepHeight >= 24 * FRACUNIT && actor->MaxDropOffHeight >= 24 * FRACUNIT &&
-		(actor->z <= actor->floorz || (actor->flags2 & MF2_ONMOBJ));
+		(actor->z <= actor->floorz || (actor->flags2 & MF2_ONMOBJ) || zx::slopewalk::OnSlope(actor));
 }
 
 // [Doruk-Aksoy] Looks the monster up, noting it as a user of its size's maps; false without a way to its target.

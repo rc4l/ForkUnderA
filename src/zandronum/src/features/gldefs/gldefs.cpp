@@ -429,11 +429,11 @@ static void gl_ParseLight(FScanner &sc, LightBlock block, ELightType lightType, 
 			floatVal = gl_ParseFloat(sc);
 			// [Doruk-Aksoy] A pulse light's interval is seconds; a random flicker light's is a fraction of a turn, as its chance is.
 			if (block == LightBlock::Pulse) defaults->SetAngle(xs_RoundToUInt(floatVal * TICRATE / 180. * ANGLE_180));
-			else defaults->SetAngle((angle_t)(floatVal * ANGLE_MAX));
+			else defaults->SetAngle(zx::ComputeFloatToAngle(floatVal * ANGLE_MAX));
 			break;
 		case LightTag::Chance:
 			floatVal = gl_ParseFloat(sc);
-			defaults->SetAngle((angle_t)(floatVal * ANGLE_MAX));
+			defaults->SetAngle(zx::ComputeFloatToAngle(floatVal * ANGLE_MAX));
 			break;
 		case LightTag::Scale:
 			floatVal = gl_ParseFloat(sc);

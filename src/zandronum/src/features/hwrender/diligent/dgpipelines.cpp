@@ -729,6 +729,11 @@ int MaterialSlotCount() { return (int)g_matSlotTable.Size(); }
 // Force the array to be built again, for telling a stale fill from a wrong index.
 void DirtyMaterialSlots() { g_matSlotsDirty = true; }
 void ForceMaterialRefill() { g_forceFill = true; g_matSlotsDirty = true; }
+void NoteMaterialChanged(const void *material)
+{
+	for (unsigned i = 0; i < g_matSlotTable.Size(); i++)
+		if (g_matSlotTable[i].material == material) NoteSlotChanged((int)i);
+}
 
 // [rc4l] ONE binding per pipeline, which is the whole point.
 //
@@ -832,7 +837,8 @@ static bool FillMaterialArraySRB(Diligent::IShaderResourceBinding *srb, Diligent
 		// image has not been uploaded on the frame the array happens to be built. Filled once and
 		// cached, that fallback is permanent, so a white answer for a live material asks for the
 		// array to be built again, with a bound on the retries.
-		if (live && obj == white)
+		// [Doruk-Aksoy] A camera texture no view has drawn yet is white too, but its first drawing changes its slot (NoteMaterialChanged), so asking again only refilled the whole array for its first 120 frames.
+		if (live && obj == white && !zx::materials::MaterialIsCanvas(g_matSlotTable[i].material))
 		{
 			g_stats.matSlotsWhite++;
 			g_whiteSlots.push_back((int)i);

@@ -70,3 +70,16 @@ TEST(SkyPortalLeavesOut, NoReachKeepsEverything)
 {
 	EXPECT_FALSE(ComputeSkyPortalLeavesOut(true, false, 0.f, -6400.f, -3264.f, -2240.f, -682.f, kCamX, kCamY));
 }
+
+TEST(SkyPortalPicture, ItIsOneToFourTimesSmallerThanTheFrame)
+{
+	EXPECT_EQ(ComputeSkyPortalDivisor(0), 1);
+	EXPECT_EQ(ComputeSkyPortalDivisor(2), 2);
+	EXPECT_EQ(ComputeSkyPortalDivisor(9), 4);
+}
+
+TEST(SkyPortalPicture, EveryPlaceAShaderNamesTheDivisorGetsTheNumber)
+{
+	EXPECT_EQ(ComputePictureDivShader("a / PICTURE_DIV + PICTURE_DIV", 2), "a / 2.0 + 2.0");
+	EXPECT_EQ(ComputePictureDivShader("nothing", 3), "nothing");
+}

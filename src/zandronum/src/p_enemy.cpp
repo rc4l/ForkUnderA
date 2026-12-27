@@ -68,6 +68,7 @@
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] LiftOntoStairs
 #include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"
+#include "features/slope-walk/slopewalk.h"	// [Doruk-Aksoy] OnSlope
 #include "features/actor-motion/actormotion.h"
 #include "features/mbf21/computation/smartmove_compute.h"
 #include "features/mbf21/computation/bossdeath_compute.h"	// [Doruk-Aksoy] A_BossDeath's MBF21 boss flags
@@ -572,7 +573,8 @@ bool P_Move (AActor *actor)
 	// it difficult to thrust them vertically in a reasonable manner.
 	// [GZ] Let jumping actors jump.
 	if (!((actor->flags & MF_NOGRAVITY) || zx::mbf21::CanJump(actor))
-		&& actor->z > actor->floorz && !(actor->flags2 & MF2_ONMOBJ))
+		&& actor->z > actor->floorz && !(actor->flags2 & MF2_ONMOBJ)
+		&& !zx::slopewalk::OnSlope(actor))	// [Doruk-Aksoy] features/slope-walk: one that drifted off a slope still walks it
 	{
 		return false;
 	}
@@ -703,9 +705,14 @@ bool P_Move (AActor *actor)
 	// actually walking down a step.
 	if (try_ok &&
 		!((actor->flags & MF_NOGRAVITY) || zx::mbf21::CanJump(actor))
-		&& actor->z > actor->floorz && !(actor->flags2 & MF2_ONMOBJ))
+		&& !(actor->flags2 & MF2_ONMOBJ))
 	{
-		if (actor->z <= actor->floorz + actor->MaxStepHeight)
+		// [Doruk-Aksoy] Ported from uzdoom@c42b51d5eb64f1bab098a8ff4c6760d21cff49f4: a walker is never left below the slope or step it climbed.
+		if (actor->z < actor->floorz)
+		{
+			actor->z = actor->floorz;
+		}
+		else if (actor->z > actor->floorz && actor->z <= actor->floorz + actor->MaxStepHeight)
 		{
 			fixed_t savedz = actor->z;
 			actor->z = actor->floorz;

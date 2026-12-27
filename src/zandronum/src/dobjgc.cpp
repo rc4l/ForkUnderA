@@ -75,6 +75,7 @@
 #include "v_video.h"
 #include "menu/menu.h"
 #include "intermission/intermission.h"
+#include "features/portals/portals.h"
 
 // MACROS ------------------------------------------------------------------
 
@@ -308,7 +309,7 @@ static void MarkRoot()
 	DThinker::MarkRoots();
 	FCanvasTextureInfo::Mark();
 	Mark(DACSThinker::ActiveThinker);
-	Mark(level.DefaultSkybox);
+	P_MarkPortals();	// [Doruk-Aksoy] features/portals: the default skybox and every other skybox a sector plane shows
 	// Mark dead bodies.
 	for (i = 0; i < BODYQUESIZE; ++i)
 	{
@@ -645,8 +646,6 @@ size_t DSectorMarker::PropagateMark()
 		{
 			sector_t *sec = &sectors[SecNum + i];
 			GC::Mark(sec->SoundTarget);
-			GC::Mark(sec->CeilingSkyBox);
-			GC::Mark(sec->FloorSkyBox);
 			GC::Mark(sec->SecActTarget);
 			GC::Mark(sec->floordata);
 			GC::Mark(sec->ceilingdata);
