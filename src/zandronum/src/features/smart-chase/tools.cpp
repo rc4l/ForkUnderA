@@ -44,10 +44,10 @@ void NoteWalk(AActor *actor, fixed_t oldx, fixed_t oldy)
 		g_stats.callNs[g_chase] += NowNs() - g_callStart;
 		g_callStart = 0;
 	}
-	if (!fua_dev_smartchase_times || !g_built || g_refused || (oldx == actor->x && oldy == actor->y) || (actor->flags & (MF_FLOAT | MF_NOGRAVITY)))
+	if (!fua_dev_smartchase_times || !g_built || g_refused || (oldx == actor->x && oldy == actor->y))
 		return;
 	const int g = GroupOf(actor);
-	if (g < 0)
+	if (g < 0 || g_groups[g].reading != kRead)
 		return;
 	const Links &links = g_groups[g].links;
 	int from = ComputeCellAt(g_grid, Sixteenths(oldx), Sixteenths(oldy)), to = ComputeCellAt(g_grid, Sixteenths(actor->x), Sixteenths(actor->y));
@@ -130,19 +130,19 @@ struct Walker
 // [Doruk-Aksoy] Walks monsters along their routes to the players, or with spots to that many monsters' own places whoever is awake, and says how many steps the engine would refuse.
 static void WalkRoutes(int most, int spots)
 {
-	static const char *const kinds[kGroups] = { "Demon", "Fatso", "Arachnotron" };
+	static const char *const kinds[kGroups] = { "Demon", "Fatso", "Arachnotron", "Cyberdemon", "SpiderMastermind", "Cacodemon" };
 	RereadWorld();
 	uint32_t seed = 777;
 	for (int g = 0; g < kGroups; g++)
 	{
 		Group &group = g_groups[g];
 		const PClass *kind = PClass::FindClass(kinds[g]);
-		if ((group.far.dist.empty() && spots == 0) || kind == NULL)
+		if (group.reading != kRead || (group.far.dist.empty() && spots == 0) || kind == NULL)
 			continue;
 		std::vector<AActor *> monsters;
 		TThinkerIterator<AActor> it;
 		while (AActor *actor = it.Next())
-			if ((actor->flags3 & MF3_ISMONSTER) && actor->health > 0 && (spots > 0 || (actor->target != NULL && actor->target->player != NULL)) && !(actor->flags & MF_FLOAT) && GroupOf(actor) == g)
+			if ((actor->flags3 & MF3_ISMONSTER) && actor->health > 0 && (spots > 0 || (actor->target != NULL && actor->target->player != NULL)) && GroupOf(actor) == g)
 				monsters.push_back(actor);
 		if (monsters.empty())
 			continue;
@@ -237,7 +237,7 @@ static void WalkRoutes(int most, int spots)
 			}
 		}
 		walker.mo->Destroy();
-		Printf("routes radius %d: %d monsters, %d asked, %d on a linked cell, %d with a route, %d arrive clean, %d start refused, steps %d refused %d (%.3f%%)\n", kSizeGroups[g].radius,
+		Printf("routes radius %d height %d%s: %d monsters, %d asked, %d on a linked cell, %d with a route, %d arrive clean, %d start refused, steps %d refused %d (%.3f%%)\n", kSizeGroups[g].radius, kSizeGroups[g].height, kSizeGroups[g].flies ? " flying" : "",
 			(int)monsters.size(), asked, linked, routes, arrived, noStart, steps, refused, steps > 0 ? 100.0 * refused / steps : 0.0);
 	}
 }
@@ -265,6 +265,8 @@ static void CheckRereads(int count)
 			continue;
 		for (int g = 0; g < kGroups; g++)
 		{
+			if (g_groups[g].reading != kRead)
+				continue;
 			Links links;
 			Pockets pockets;
 			ReadWhole(g, links, pockets);
@@ -293,6 +295,10 @@ static void PrintStats()
 		s.tickMostNs / 1e6, s.settled / tics, (double)s.refreshTics / std::max<int64_t>(1, s.refreshes), (int)s.mostTics, (int)s.tasks, (int)s.skipped);
 	Printf("  of it: starting %.3f ms a tic, most %.2f; rereading %.3f, most %.2f, %d rects; areas %.3f, most %.2f; seeding %.3f, most %.2f\n", s.startNs / 1e6 / tics, s.startMostNs / 1e6,
 		s.rereadNs / 1e6 / tics, s.rereadMostNs / 1e6, (int)s.rereads, s.areaNs / 1e6 / tics, s.areaMostNs / 1e6, s.seedNs / 1e6 / tics, s.seedMostNs / 1e6);
+	Printf("  sizes read while the level runs: %.3f ms a tic, most %.2f; looks by monsters penned in %d, by others before their size was read %d\n", s.sizeNs / 1e6 / tics, s.sizeMostNs / 1e6, (int)s.penned, (int)s.unread);
+	for (int g = 0; g < kGroups; g++)
+		if (g_groups[g].reading == kRead)
+			Printf("  size radius %d height %d%s: %d by %d cells, %d layers, read in %.1f ms over %d tics\n", kSizeGroups[g].radius, kSizeGroups[g].height, kSizeGroups[g].flies ? " flying" : "", g_grid.w, g_grid.h, g_grid.layers, g_groups[g].readMs, g_groups[g].readTics);
 	auto cells = [&s](int kind) { return (double)s.cells[kind] / std::max<int64_t>(1, s.built[kind]); };
 	Printf("  maps kept %d; close %d of %.0f cells, wide %d of %.0f, the level's %d of %.0f\n", (int)s.kept, (int)s.built[2], cells(2), (int)s.built[1], cells(1), (int)s.built[0], cells(0));
 	Printf("  re-plans without a look, for want of any way, %.1f a tic\n", s.spared / tics);
@@ -319,6 +325,11 @@ static void PrintStats()
 static void Dump(const char *path, int g)
 {
 	const Group &group = g_groups[g];
+	if (group.reading != kRead)
+	{
+		Printf("smartchase: that size is not read\n");
+		return;
+	}
 	FILE *f = fopen(path, "wb");
 	if (f == NULL)
 	{

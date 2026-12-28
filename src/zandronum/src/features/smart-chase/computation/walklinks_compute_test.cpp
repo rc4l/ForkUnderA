@@ -358,13 +358,44 @@ TEST(SmartChaseWalkLinks, PocketsKeepAWallInsideABlockApart)
 
 TEST(SmartChaseWalkLinks, SizeGroups)
 {
-	EXPECT_EQ(0, ComputeSizeGroup(20 * kFrac, 56 * kFrac));
-	EXPECT_EQ(0, ComputeSizeGroup(31 * kFrac, 64 * kFrac));
-	EXPECT_EQ(1, ComputeSizeGroup(31 * kFrac + 1, 64 * kFrac));
-	EXPECT_EQ(1, ComputeSizeGroup(48 * kFrac, 64 * kFrac));
-	EXPECT_EQ(2, ComputeSizeGroup(64 * kFrac, 64 * kFrac));
-	EXPECT_EQ(-1, ComputeSizeGroup(40 * kFrac, 110 * kFrac));
-	EXPECT_EQ(-1, ComputeSizeGroup(128 * kFrac, 100 * kFrac));
+	auto walker = [](int64_t radius, int64_t height) { return ComputeSizeGroup(radius, height, false); };
+	EXPECT_EQ(0, walker(20 * kFrac, 56 * kFrac));
+	EXPECT_EQ(0, walker(31 * kFrac, 64 * kFrac));
+	EXPECT_EQ(1, walker(31 * kFrac + 1, 64 * kFrac));
+	EXPECT_EQ(1, walker(48 * kFrac, 64 * kFrac));
+	EXPECT_EQ(2, walker(64 * kFrac, 64 * kFrac));
+	// [Doruk-Aksoy] A tall one, a Cyberdemon and a Spider Mastermind.
+	EXPECT_EQ(3, walker(20 * kFrac, 80 * kFrac));
+	EXPECT_EQ(3, walker(40 * kFrac, 110 * kFrac));
+	EXPECT_EQ(4, walker(128 * kFrac, 100 * kFrac));
+	EXPECT_EQ(-1, walker(129 * kFrac, 100 * kFrac));
+	EXPECT_EQ(-1, walker(40 * kFrac, 110 * kFrac + 1));
+}
+
+TEST(SmartChaseWalkLinks, FlyersHaveASizeOfTheirOwn)
+{
+	EXPECT_EQ(5, ComputeSizeGroup(31 * kFrac, 56 * kFrac, true));
+	EXPECT_EQ(5, ComputeSizeGroup(16 * kFrac, 56 * kFrac, true));
+	EXPECT_EQ(-1, ComputeSizeGroup(32 * kFrac, 56 * kFrac, true));
+	EXPECT_EQ(-1, ComputeSizeGroup(31 * kFrac, 65 * kFrac, true));
+}
+
+TEST(SmartChaseWalkLinks, AFlyerNeedsOnlyRoomBetweenFloorAndCeiling)
+{
+	LineFacts ledge = Open();
+	ledge.ceilingFront = ledge.ceilingBack = 1024 * kFrac;
+	ledge.floorBack = 900 * kFrac;
+	EXPECT_TRUE(ComputeLineIsWall(ledge, 64 * kFrac, 24 * kFrac));
+	EXPECT_FALSE(ComputeLineIsWall(ledge, 64 * kFrac, kAnyStep));
+	ledge.floorBack = 961 * kFrac;
+	EXPECT_TRUE(ComputeLineIsWall(ledge, 64 * kFrac, kAnyStep));
+	// [Doruk-Aksoy] Over a middle texture as well as under it.
+	LineFacts bar = Open();
+	bar.bar = true;
+	bar.barHigh = 64 * kFrac;
+	EXPECT_FALSE(ComputeLineIsWall(bar, 64 * kFrac, kAnyStep));
+	bar.barHigh = 65 * kFrac;
+	EXPECT_TRUE(ComputeLineIsWall(bar, 64 * kFrac, kAnyStep));
 }
 
 TEST(SmartChaseWalkLinks, AWalkerAtAWallStandsForTheCellBeside)
@@ -378,6 +409,58 @@ TEST(SmartChaseWalkLinks, AWalkerAtAWallStandsForTheCellBeside)
 	EXPECT_EQ(level.Cell(513, 400), stand(500, 400, 20));
 	EXPECT_EQ(-1, stand(-40, 400, 20));
 	EXPECT_EQ(-1, stand(-200, 400, 20));
+}
+
+// [Doruk-Aksoy] A player at a wall is several cells from where the widest size fits, and still never past a wall.
+TEST(SmartChaseWalkLinks, AWideSizeStandsSeveralCellsFromAWall)
+{
+	const Level level(1920, 960, { Units(960, 0, 960, 960) }, 128);
+	auto stand = [&](int x, int y, int radius) { return ComputeStandingCell(level.grid, level.links, x * kUnit, y * kUnit, (radius + 128) * kUnit); };
+	for (int x = 16; x < 1920; x += 7)
+	{
+		for (int y = 16; y < 945; y += 31)
+		{
+			if (std::abs(x - 960) < 16)
+				continue;
+			const int cell = stand(x, y, 16);
+			ASSERT_NE(-1, cell) << x << ' ' << y;
+			ASSERT_NE(0, level.links.dirs[(size_t)cell]);
+			ASSERT_EQ(level.Area(x < 960 ? 480 : 1440, 480), level.areas.Of(ComputePocketNode(level.grid, level.pockets, cell))) << x << ' ' << y;
+		}
+	}
+	EXPECT_EQ(-1, stand(2300, 480, 16));
+}
+
+// [Doruk-Aksoy] A window on a level, which goes on past it, with a monster in its middle.
+TEST(SmartChaseWalkLinks, PennedInByLinesRoundIt)
+{
+	const Grid grid = ComputeGrid(0, 0, 1920 * kUnit, 1920 * kUnit, 1 << 20);
+	auto cell = [&](int x, int y) { return ComputeCellAt(grid, x * kUnit, y * kUnit); };
+	Rect rect;
+	auto penned = [&](const std::vector<Wall> &walls, int radius, int most) {
+		Links links;
+		ComputeLinks(grid, walls, {}, radius * kUnit, Whole(grid), links);
+		return ComputePenned(grid, links, cell(960, 960), most, rect);
+	};
+	std::vector<Wall> pen = { Units(760, 760, 1160, 760), Units(1160, 760, 1160, 1160), Units(1160, 1160, 760, 1160), Units(760, 1160, 760, 760) };
+	ASSERT_TRUE(penned(pen, 47, 101));
+	// [Doruk-Aksoy] Its middle keeps to 153 units of the pen's, ten cells by ten.
+	EXPECT_EQ(cell(810, 810), rect.j0 * grid.w + rect.i0);
+	EXPECT_EQ(cell(1110, 1110), rect.j1 * grid.w + rect.i1);
+	EXPECT_FALSE(penned(pen, 47, 100));
+	EXPECT_FALSE(penned({}, 47, 100000));
+	// [Doruk-Aksoy] A gap of 100 in one side lets this one out and not a wider one.
+	pen[1] = Units(1160, 760, 1160, 1060);
+	EXPECT_FALSE(penned(pen, 47, 100000));
+	EXPECT_TRUE(penned(pen, 60, 100000));
+}
+
+TEST(SmartChaseWalkLinks, NearAnyEdgeOfTheGridNobodyIsPenned)
+{
+	const Level level(640, 640, {}, 20);
+	Rect rect;
+	for (const std::pair<int, int> &at : { std::make_pair(25, 320), std::make_pair(320, 25), std::make_pair(615, 320), std::make_pair(320, 615) })
+		EXPECT_FALSE(ComputePenned(level.grid, level.links, level.Cell(at.first, at.second), 1 << 20, rect));
 }
 
 // [Doruk-Aksoy] The spare cells round the level are too tight for this one, and there are no neighbours past them.

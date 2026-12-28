@@ -31,26 +31,34 @@ export const tagOf = (lane) => 10 + lane;
 export const cvarOf = (lane) => `zx_lane_${lane.name}`;
 const DOOR = { special: SPECIAL.Door_Raise ?? 12, arg0: 0, arg1: 64, arg2: 150, playeruse: true, monsteractivate: true, repeatspecial: true };
 
-export function buildLanesMap() {
-  const m = new UdmfMap(), H = SPACE * LANES.length, tex = { texturemiddle: "STARTAN2" };
-  const lit = { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
+// [Doruk-Aksoy] What buildLanesMap and buildLanesWad build unless told otherwise: the lanes with their walkers by kind, how many of each, where they stand, how high the ceiling is, and what the script does after some tics.
+const SPEC = { lanes: LANES, walkers: WALKERS, perKind: PER_KIND, space: SPACE, length: LANE_LENGTH, width: LANE_WIDTH, ceiling: 128,
+  place: (lane, kind, c, i) => [(lane.from ?? 1000) + 60 + c * 130 + (kind === 48 ? 20 : 0), -165 + i * 110], later: [] };
+
+export function buildLanesMap(spec = {}) {
+  const { lanes, perKind, space, length, width, ceiling, place } = { ...SPEC, ...spec };
+  const m = new UdmfMap(), H = space * lanes.length, half = width / 2, tex = { texturemiddle: "STARTAN2" };
+  const lit = { heightfloor: 0, heightceiling: ceiling, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
   const R = m.sector(lit);
   m.wall(0, 0, 0, H, R, tex); m.wall(0, H, ROOM, H, R, tex); m.wall(ROOM, 0, 0, 0, R, tex);
   let y = H;
-  for (let k = LANES.length - 1; k >= 0; k--) {
-    const lane = LANES[k], yc = SPACE * k + SPACE / 2, y0 = yc - HALF, y1 = yc + HALF, x1 = ROOM + LANE_LENGTH, S = m.sector({ ...lit, id: tagOf(k) });
+  for (let k = lanes.length - 1; k >= 0; k--) {
+    const lane = lanes[k], yc = space * k + space / 2, y0 = yc - half, y1 = yc + half, x1 = ROOM + length, S = m.sector({ ...lit, id: tagOf(k) });
     m.wall(ROOM, y, ROOM, y1, R, tex);
     m.opening(ROOM, y1, ROOM, y0, R, S);
     y = y0;
     m.wall(ROOM, y1, x1, y1, S, tex); m.wall(x1, y1, x1, y0, S, tex); m.wall(x1, y0, ROOM, y0, S, tex);
-    for (const [ax, ay, bx, by] of lane.walls || []) m.opening(ROOM + ax, yc + ay, ROOM + bx, yc + by, S, S, {}, {}, { blocking: true });
-    if (lane.door) {
-      const [ax, ay, bx, by] = lane.door, D = m.sector({ ...lit, heightceiling: 0 });
-      const corners = [[ax, ay], [bx, ay], [bx, by], [ax, by]].map(([x, h]) => [ROOM + x, yc + h]);
-      corners.forEach((p, i) => m.opening(...p, ...corners[(i + 1) % 4], S, D, { texturetop: "BIGDOOR2" }, {}, i % 2 ? DOOR : { blocking: true }));
+    for (const [ax, ay, bx, by, props] of lane.walls || []) m.opening(ROOM + ax, yc + ay, ROOM + bx, yc + by, S, S, {}, {}, props ?? { blocking: true });
+    // [Doruk-Aksoy] Sectors inside the lane with a floor and ceiling of their own, whose north and south sides block unless it says open.
+    for (const { box: [ax, ay, bx, by], sector, line, open } of [...(lane.door ? [{ box: lane.door, sector: { heightceiling: 0 }, line: DOOR }] : []), ...(lane.parts || [])]) {
+      const D = m.sector({ ...lit, ...sector }), corners = [[ax, ay], [bx, ay], [bx, by], [ax, by]].map(([x, h]) => [ROOM + x, yc + h]);
+      corners.forEach((p, i) => m.opening(...p, ...corners[(i + 1) % 4], S, D, { texturetop: "BIGDOOR2" }, {}, i % 2 ? line ?? {} : open ? {} : { blocking: true }));
     }
-    lane.kinds.forEach((r, c) => {
-      for (let i = 0; i < PER_KIND; i++) m.thing({ x: ROOM + (lane.from ?? 1000) + 60 + c * 130 + (r === 48 ? 20 : 0), y: yc - 165 + i * 110, angle: 0, type: 20000 + r, id: tidOf(k, c, i) });
+    lane.kinds.forEach((kind, c) => {
+      for (let i = 0; i < perKind; i++) {
+        const [x, dy] = place(lane, kind, c, i);
+        m.thing({ x: ROOM + x, y: yc + dy, angle: 0, type: 20000 + kind, id: tidOf(k, c, i) });
+      }
     });
   }
   m.wall(ROOM, y, ROOM, 0, R, tex);
@@ -60,15 +68,15 @@ export function buildLanesMap() {
   return m;
 }
 
-export const decorate = (flag, attacks = false) => Object.entries(WALKERS).map(([r, { speed, tics }]) => `Actor ZxWalk${r} ${20000 + Number(r)}
+export const decorate = (flag, attacks = false, walkers = WALKERS) => Object.entries(walkers).map(([kind, { radius = kind, height = 56, speed, tics, flags }]) => `Actor ZxWalk${kind} ${20000 + Number(kind)}
 {
   Monster
   Health 1000
-  Radius ${r}
-  Height 56
+  Radius ${radius}
+  Height ${height}
   Speed ${speed}
   ${flag}
-  States
+${flags ? `  ${flags}\n` : ""}  States
   {
   Spawn:
     TROO A 10 A_Look
@@ -83,24 +91,34 @@ ${attacks ? `  Missile:
 }
 `).join("");
 
-// [Doruk-Aksoy] The player's noise wakes every walker, and COUNT_AFTER_TICS later each lane's cvar is set to its walkers still in the lane.
-export function lanesBehavior() {
-  const count = LANES.flatMap((lane, k) => [PCD.PUSHNUMBER, k, PCD.PUSHNUMBER, 0, ...lane.kinds.flatMap((_, c) => Array.from({ length: PER_KIND }, (_v, i) =>
+// [Doruk-Aksoy] The player's noise wakes every walker, and COUNT_AFTER_TICS later each lane's cvar is set to its walkers still in the lane; later holds specials run on the way, as [tics, special, args].
+export function lanesBehavior(spec = {}) {
+  const { lanes, perKind, later } = { ...SPEC, ...spec };
+  const count = lanes.flatMap((lane, k) => [PCD.PUSHNUMBER, k, PCD.PUSHNUMBER, 0, ...lane.kinds.flatMap((_, c) => Array.from({ length: perKind }, (_v, i) =>
     [PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, tidOf(k, c, i), PCD.PUSHNUMBER, tagOf(k), PCD.THINGCOUNTSECTOR, PCD.ADD])).flat(), PCD.CALLFUNC, 2, ACSF.SetCVar, PCD.DROP]);
-  return acsScripts([{ code: [...callSpecial(SPECIAL.NoiseAlert, [0, 0]), PCD.DELAYDIRECT, COUNT_AFTER_TICS, ...count, PCD.TERMINATE], open: false, number: RUN_SCRIPT },
+  let now = 0;
+  const steps = later.flatMap(([at, special, args]) => { const wait = at - now; now = at; return [PCD.DELAYDIRECT, wait, ...callSpecial(special, args)]; });
+  return acsScripts([{ code: [...callSpecial(SPECIAL.NoiseAlert, [0, 0]), ...steps, PCD.DELAYDIRECT, COUNT_AFTER_TICS - now, ...count, PCD.TERMINATE], open: false, number: RUN_SCRIPT },
     { code: (at) => new AcsScript().emit(PCD.PUSHNUMBER, 0, PCD.GETACTORX, PCD.PUSHNUMBER, ROOM << 16, PCD.LT).jump(PCD.IFGOTO, "room")
-      .emit(...addToCVar(LANES.length, 1), PCD.TERMINATE).label("room").emit(...addToCVar(LANES.length + 1, 1), PCD.TERMINATE).words(at), open: false, number: ATTACK_SCRIPT }], [...LANES.map(cvarOf), ...ATTACK_CVARS]);
+      .emit(...addToCVar(lanes.length, 1), PCD.TERMINATE).label("room").emit(...addToCVar(lanes.length + 1, 1), PCD.TERMINATE).words(at), open: false, number: ATTACK_SCRIPT }], [...lanes.map(cvarOf), ...ATTACK_CVARS]);
 }
 
-// [Doruk-Aksoy] The lanes on each of the maps, with a MAPINFO lump when one is given.
+// [Doruk-Aksoy] One map of lanes as wad lumps, its script with it.
+export const lanesMapLumps = (map, spec = {}) => mapLumps(map, buildLanesMap(spec), { behavior: lanesBehavior(spec) });
+// [Doruk-Aksoy] What the lanes' maps need besides themselves: the walkers and a cvar for each lane, with a MAPINFO lump when one is given.
+export function lanesDefinitions(flag, { lanes = LANES, walkers = WALKERS, attacks = false, mapinfo = null } = {}) {
+  const cvarinfo = lanes.map((lane) => `server int ${cvarOf(lane)} = -1;\n`).join("") + ATTACK_CVARS.map((v) => `server int ${v} = 0;\n`).join("");
+  return [...(mapinfo ? [{ name: "MAPINFO", data: Buffer.from(mapinfo, "latin1") }] : []), { name: "DECORATE", data: Buffer.from(decorate(flag, attacks, walkers), "latin1") },
+    { name: "CVARINFO", data: Buffer.from(cvarinfo, "latin1") }];
+}
+// [Doruk-Aksoy] The lanes on each of the maps.
 export function buildLanesWad(flag = "+FUA_SMARTCHASE", { attacks = false, maps = ["MAP01"], mapinfo = null } = {}) {
-  const cvarinfo = LANES.map((lane) => `server int ${cvarOf(lane)} = -1;\n`).join("") + `${ATTACK_CVARS.map((v) => `server int ${v} = 0;\n`).join("")}`;
-  return wad([...maps.flatMap((map) => mapLumps(map, buildLanesMap(), { behavior: lanesBehavior() })), ...(mapinfo ? [{ name: "MAPINFO", data: Buffer.from(mapinfo, "latin1") }] : []), { name: "DECORATE", data: Buffer.from(decorate(flag, attacks), "latin1") },
-    { name: "CVARINFO", data: Buffer.from(cvarinfo, "latin1") }]);
+  return wad([...maps.flatMap((map) => lanesMapLumps(map)), ...lanesDefinitions(flag, { attacks, mapinfo })]);
 }
 
-export const COUNTERS = LANES.map((lane) => ({ command: cvarOf(lane), label: `${lane.name} walkers still out after 90 s`,
-  pattern: `"${cvarOf(lane)}" is "(-?\\d+)"`, ceiling: lane.left, floor: 0 }));
+export const laneCounter = (lane) => ({ command: cvarOf(lane), label: `${lane.name} walkers still out after 90 s`,
+  pattern: `"${cvarOf(lane)}" is "(-?\\d+)"`, ceiling: lane.left, floor: lane.stay ?? 0 });
+export const COUNTERS = LANES.map(laneCounter);
 export const VANTAGES = [{ name: "room", at: { x: 256, y: (SPACE * LANES.length) / 2, z: 0, angle: 0, pitch: 0 } }];
 // [Doruk-Aksoy] Monsters on and notarget toggled off, as the launch sets both, and the clock at six times real time.
 export const SIDES = [{ name: "lanes", launchCvars: { ...MUTE, sv_nomonsters: 0, sv_fua_smartchase: 1, i_timescale: 6 }, commands: ["notarget", `puke ${RUN_SCRIPT}`] }];

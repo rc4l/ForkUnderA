@@ -72,17 +72,39 @@ map MAP07 "The old way"
 <li>No way leads to that player, such as from a closet that opens only by a teleport line. Those closets empty as they
 always did.</li>
 <li>The straight way is open.</li>
-<li>It flies, or its <code>Speed</code> is 0 at that moment. A turret that calls <code>A_Chase</code> with
+<li>Its <code>Speed</code> is 0 at that moment. A turret that calls <code>A_Chase</code> with
 <code>CHF_DONTMOVE</code> never moves, with or without the flag.</li>
-<li>Its <code>Radius</code> or <code>Height</code> is over 64, or its <code>MaxStepHeight</code> or
-<code>MaxDropOffHeight</code> is under 24.</li>
+<li>It is larger than the sizes below.</li>
+<li>It walks and its <code>MaxStepHeight</code> or <code>MaxDropOffHeight</code> is under 24.</li>
+<li>It has only one of <code>+FLOAT</code> and <code>+NOGRAVITY</code>.</li>
+<li>It is over 64 tall, or over 64 in <code>Radius</code>, and shut in: on a pedestal, or by lines that block monsters, with
+less than some 400 by 400 units to walk about in. Once a script takes the lines away, or a floor near it moves, it is
+asked again.</li>
 </ul>
+<h2 id="sizes">Sizes</h2>
+<p>A way is found for the smallest of these sizes the monster fits, so one a little too narrow for that size is not
+used, even where the monster itself would just get through.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr><th>Monster</th><th><code>Radius</code> up to</th><th><code>Height</code> up to</th><th>Such as</th></tr>
+</thead>
+<tbody>
+<tr><td>Walks</td><td>31</td><td>64</td><td>Imp, Demon, Baron of Hell</td></tr>
+<tr><td>Walks</td><td>48</td><td>64</td><td>Mancubus</td></tr>
+<tr><td>Walks</td><td>64</td><td>64</td><td>Arachnotron</td></tr>
+<tr><td>Walks</td><td>47</td><td>110</td><td>Cyberdemon</td></tr>
+<tr><td>Walks</td><td>128</td><td>110</td><td>Spider Mastermind</td></tr>
+<tr><td>Flies (<code>+FLOAT</code> and <code>+NOGRAVITY</code>)</td><td>31</td><td>64</td><td>Cacodemon, Pain Elemental, Lost Soul</td></tr>
+</tbody>
+</table></div>
+<p>A flyer goes over ledges and through windows a walker cannot, wherever there are 64 units between floor and ceiling.
+<code>blockfloaters</code> lines stop it, and <code>blocklandmonsters</code> lines do not.</p>
 <p>Notes:</p>
 <ul>
 <li>Monsters in each other's way settle who goes first: the one nearer the player asks, and the other steps aside if it
 has room.</li>
 <li>More monsters reach the player than before, so a map can play harder with <code>sv_fua_smartchase 2</code>.</li>
-<li>It learns two ways from the players, once one of them has gone there: over a bridge made of actors, and through a
+<li>A monster that walks learns two ways from the players, once one of them has gone there: over a bridge made of actors, and through a
 teleport line that monsters may use too. Until then it knows neither. A line that sends only players, or one the monster does not
 fit through, is never followed.</li>
 <li>It runs on the server alone. Clients need nothing and receive nothing more.</li>
@@ -104,7 +126,7 @@ ramps, on the way to a player too</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../decorate/FUA_RECORDSTATEBITS.html"><span>Previous</span>FUA_RECORDSTATEBITS</a><a class="pn next" href="../decorate/Attack_hitbox.html"><span>Next</span>Attack hitbox</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/decorate/FUA_SMARTCHASE.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#when-it-does-nothing">When it does nothing</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#when-it-does-nothing">When it does nothing</a></li><li class="l2"><a href="#sizes">Sizes</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>
