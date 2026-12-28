@@ -145,6 +145,7 @@ struct PassContext
 	int   lineMirror = -1;           // [rc4l] the line mirror whose reflection is being drawn, the one pass that shows its viewer, or -1
 	int   mirrorView = -1;           // [rc4l] the mirror view (MirrorViewOf) whose walk's sprites, models and decals this pass draws, or -1
 	int   stackSlot = -1;            // [rc4l] the stacked view being rendered, or -1
+	int   skyView = -1;              // [Doruk-Aksoy] the skybox record whose walk's sprites, models and decals this pass draws, or -1
 	float skyCamX = 0.f, skyCamY = 0.f, skyCamZ = 0.f;   // [rc4l] where the skybox camera stood, for the reach test in the world draw
 	bool  hasViewEye = false;        // [Doruk-Aksoy] a mirror or camera pass drawn from viewEye rather than the player's eye
 	float viewEye[3] = { 0.f, 0.f, 0.f };   // [Doruk-Aksoy] that eye in map units, which its fog and light are measured from
@@ -253,6 +254,7 @@ struct DynRun
 	bool         hud;          // [rc4l] a HUD model's surface, whose blended pipelines write depth
 	int          mirrorView;   // [rc4l] the mirror view whose walk alone drew it (MirrorCaptureView), or -1 for the frame's
 	int          stackSlot;    // [rc4l] drawn only in this stacked view, whose walk took it, or -1 for every other pass
+	int          skyView;      // [Doruk-Aksoy] drawn only in this skybox's picture (its record), whose walk took it, or -1 for every other pass
 	int          onMirror;     // [rc4l] a decal on this line mirror's face, drawn over its surface by DrawMirrorFaceDecals, or -1
 	float        cx, cy, cz;   // centroid, for the merged sort
 	float        lo, hi;       // [rc4l] its height span, which sides of a translucent plane it is on

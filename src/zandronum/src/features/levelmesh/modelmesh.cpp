@@ -200,11 +200,14 @@ static void NoteLast(const MeshPiece &mp, const void *material)
 	g_lastMaterial = material;
 }
 
-ModelPlacing ModelPlacingNow()
+// [Doruk-Aksoy] The capture's views now, `active` saying whether it takes the surface.
+static ModelPlacing PlacingNow(bool active)
 {
-	const ModelPlacing at = { fua_mesh_models && DynamicCaptureActive(), MirrorCaptureView(), StackCaptureSlot() };
+	const ModelPlacing at = { active, MirrorCaptureView(), StackCaptureSlot(), SkyboxCaptureView() };
 	return at;
 }
+
+ModelPlacing ModelPlacingNow() { return PlacingNow(fua_mesh_models && DynamicCaptureActive()); }
 
 void ModelSurfacePiece(const MeshPiece &look, const ModelPlacing &at, const void *material, int translation, int matrixIndex, MeshPiece &out)
 {
@@ -213,6 +216,7 @@ void ModelSurfacePiece(const MeshPiece &look, const ModelPlacing &at, const void
 	out.material = material;
 	out.mirrorView = at.mirrorView;
 	out.stackSlot = at.stackSlot;
+	out.skyView = at.skyView;
 	out.translation = translation;
 	out.modelMatrix = matrixIndex;
 }
@@ -237,7 +241,7 @@ void EmitGpuModelSurface(const FModelGeometry *geometry, unsigned base1, unsigne
 {
 	if (!ModelCaptureActive() || material == NULL || indexCount == 0) return;
 	MeshPiece mp;
-	const ModelPlacing at = { true, MirrorCaptureView(), StackCaptureSlot() };
+	const ModelPlacing at = PlacingNow(true);
 	ModelSurfacePiece(g_look, at, material, translation, g_look.modelMatrix, mp);
 	NoteLast(mp, mp.material);
 	if (g_matrixIndex < 0) g_matrixIndex = DynAddMatrix(g_matrix);
@@ -253,7 +257,7 @@ void EmitModelSurface(const MeshVertex *tris, unsigned int indexCount, const voi
 	if (!ModelCaptureActive() || material == NULL || indexCount == 0) return;
 	NoteBounds(tris, indexCount);
 	MeshPiece mp;
-	const ModelPlacing at = { true, MirrorCaptureView(), StackCaptureSlot() };
+	const ModelPlacing at = PlacingNow(true);
 	ModelSurfacePiece(g_look, at, material, translation, g_look.modelMatrix, mp);
 	NoteLast(mp, mp.material);
 	if (g_matrixIndex < 0) g_matrixIndex = DynAddMatrix(g_matrix);

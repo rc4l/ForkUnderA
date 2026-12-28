@@ -493,9 +493,10 @@ void ComputeMirrorSteps(const std::vector<std::vector<int> > &paths, int lineCou
 	}
 }
 
-bool ComputeDrawsDynamicPiece(int pieceMirrorView, int pieceStackSlot, int pieceOnMirror, int drawingMirrorView, int drawingStackSlot, int drawingMirrorFace)
+bool ComputeDrawsDynamicPiece(int pieceMirrorView, int pieceStackSlot, int pieceOnMirror, int drawingMirrorView, int drawingStackSlot, int drawingMirrorFace,
+	int pieceSkyView, int drawingSkyView)
 {
-	return pieceMirrorView == drawingMirrorView && pieceStackSlot == drawingStackSlot && pieceOnMirror == drawingMirrorFace;
+	return pieceMirrorView == drawingMirrorView && pieceStackSlot == drawingStackSlot && pieceOnMirror == drawingMirrorFace && pieceSkyView == drawingSkyView;
 }
 
 bool ComputeRendersMirror(bool walked, bool unwalked, bool onScreen)
@@ -508,9 +509,14 @@ bool ComputeOwnsFrameCapture(bool mainView, int sceneNesting)
 	return ComputeSkyCaptureList(mainView, sceneNesting, -1) == kSkyCaptureMain;
 }
 
-bool ComputeCapturesDynamic(bool playerWalk, bool cameraView, int stackSlot, int mirrorView)
+bool ComputeCapturesDynamic(bool playerWalk, bool cameraView, int stackSlot, int mirrorView, int skyView)
 {
-	return playerWalk || cameraView || stackSlot >= 0 || mirrorView >= 0;
+	return playerWalk || cameraView || stackSlot >= 0 || mirrorView >= 0 || skyView >= 0;
+}
+
+int ComputeOutsideSkyboxCapture(int skyView, int tag)
+{
+	return skyView >= 0 ? -1 : tag;
 }
 
 FlatChange ComputeFlatChange(bool stored, const FlatStamp &baked, const FlatStamp &now, bool scrolled)
