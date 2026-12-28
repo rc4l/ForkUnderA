@@ -38,13 +38,13 @@ const mapOf = async (c) => ((await c.rpc("sim.tic").catch(() => ({}))) || {}).ma
 
 export async function judgeNetplay(set, label, { config }) {
   const sc = set.server.c;
-  await cap.exec(sc, `puke ${SCRIPT}`, { quietMs: 300 });
+  if (!config.gap) await cap.exec(sc, `puke ${SCRIPT}`, { quietMs: 300 });
   await cap.waitTics(sc, 35).catch(() => {});
   const heldMap = await mapOf(sc);
   let client = null;
   let trouble = null;
   try {
-    client = await addClient(set, { via: "browser", lag: config.lag ? Number(config.lag) : 0 });
+    client = await addClient(set, { via: config.gap ? "launch" : "browser", lag: config.lag ? Number(config.lag) : 0 });
   } catch (e) {
     trouble = e.message;
   }
@@ -65,6 +65,8 @@ export async function judgeNetplay(set, label, { config }) {
 export const CONFIGS = [
   { name: "lan", players: 0, observers: 0 },
   { name: "ping100", players: 0, observers: 0, lag: "100" },
+  // [Doruk-Aksoy] The server's map command run as the joiner's snapshot request arrives, before the new game it starts, which left that joiner on MAP01 unheard.
+  { name: "gap", players: 0, observers: 0, gap: true, serverCvars: { fua_debug_map_on_join: "MAP02" } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netjoinmapchange", wad: buildNetJoinMapChangeWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

@@ -228,7 +228,7 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			const unsigned int vf = (CarriesVelFrac(mask, pFrac) ? SNAP_ENTER_VELFRAC_BYTES : 0)
 				+ (CarriesSpawnAge(mask, e) ? SNAP_ENTER_SPAWNAGE_BYTES : 0)
 				+ (CarriesFlight(mask, pFrac) ? SNAP_ENTER_FLIGHT_BYTES : 0)
-				+ (CarriesHead(mask, e) ? SNAP_RECORD_HEAD_BYTES : 0);
+				+ (CarriesHead(mask, e) ? HeadBytes(e.headAge) : 0);
 			// [Kaori-Chani] The mask's bytes, an enter's second and third among them, then the
 			// classId's target bit and APPEAR's wide flag past them.
 			const unsigned int mb = RecordMaskBytes(mask);

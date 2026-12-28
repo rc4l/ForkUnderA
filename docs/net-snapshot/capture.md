@@ -261,7 +261,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   (`ComputeNotedSpawnTic`).
   A dying actor's head, a missile's death or a corpse's, it stamps once the actor has left it,
   on the head's own tic too, as the head's qstate and age plus one, within a second
-  (`ComputeHeadAge`, v45, v47).
+  (`ComputeHeadAge`, v45, v47); one whose first tic took a jump past a client effect tells where its
+  Death began and the turns from there instead (v53, [ended.md](ended.md)).
   The capture sets a non-player's `SNAPMISC_RIDDEN` from its `StuckCount`.
 - `SuppressesLegacySprite`: `SERVERCOMMANDS_SetThingSpriteFrame`'s test, the same answer; a send
   to everyone marks a non-player's id at any level, since a level-2 mirror draws from its state too.

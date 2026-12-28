@@ -96,6 +96,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   left on its own tic, a zero-tic death entry the death tic's capture sees past, is told too
   (`HeadAgeTics`); v45's and v46's start at 1. A mirror sets the head on the server's tic from it
   ([ghostactor.md](ghostactor.md)). A reader that meets the bit off an APPEAR stops.
+  From v53 the byte's top bit (`SNAP_HEAD_WAY`, `HeadTellsWay`) says the head is where a Death began,
+  with the turns it took to its last branch in 2 bytes after it ([ended.md](ended.md)). `HeadBytes`
+  gives a head's bytes and `ReadHead` reads one, 0 where it is cut.
 - HEALTH, after RENDER, is the actor's health less its class base (`HealthBase`, the class's
   spawn health at the skill), clamped into 31 bits by `QuantHealth`. **A reader tells 2 bytes
   from 4 by the low bit of HEALTH's first byte** (`SNAP_HEALTH_WIDE_FLAG`): clear, it is a
@@ -187,7 +190,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   weapon's entries modulo `SNAP_PSPR_ENTRIES`, 64), `SNAPEV_PSPRITEJUMPED` (fixed length, v49: that
   byte whatever is held, then the number of the last jump told), `SNAPEV_BRANCHDIED` (fixed length,
   v52: a branch of an actor whose death or flight's end the server saw, in `SNAPEV_BRANCHHEAD`'s
-  bytes, its head age 0 for no head), and the self-describing
+  bytes, its head age 0 for no head), `SNAPEV_BRANCHWAY` (fixed length, v53: a death's branch whose
+  head tells its way, `SNAPEV_BRANCHDIED`'s bytes and the turns last), and the self-describing
   `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR`, `SNAPEV_TELEPORT` and, from v48, `SNAPEV_FREEZE`
   (types 16-31 carry their own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or from v39
   `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`, `SnapLocalState`,
@@ -342,6 +346,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     its enter's spawn age (`ZSNAP_VERSION_FLIGHT`), and event type 7 is `SNAPEV_BRANCHDIED`, a
     death's branch. An older reader refuses both, so the version moves; an older stream has
     neither, so the oldest readable version stays.
+  - v53: a chain head's age byte takes a top bit, `SNAP_HEAD_WAY`, with a Death's turns after it
+    (`ZSNAP_VERSION_WAY`), and event type 8 is `SNAPEV_BRANCHWAY`. An older reader would misalign, so
+    the version moves; an older stream has neither, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -453,7 +460,8 @@ Events:
   one's three, 0 where the buffer cuts it, and the body length they give.
 - `WriteEventBody`, `ReadEvent`: a branch event, with the game tic it was observed on, aged
   where its state's `appearAge` is past 0. `EventIsBranch`: any of the branch types. A death's
-  (`SNAPEV_BRANCHDIED`) stays one whatever its age and head, 4 bytes over an on-time branch.
+  (`SNAPEV_BRANCHDIED`) stays one whatever its age and head, 4 bytes over an on-time branch, and one
+  whose head tells a way is `SNAPEV_BRANCHWAY`, 2 more. `EventIsDeath`: either of the two.
   `WriteEventBody` also writes a detour (`SNAPEV_DETOUR`, `SNAP_EVBYTES_DETOUR`): its length byte,
   the tic, and the zero-tic state its `SetState` entered; `ReadDetour` reads the body behind the
   length, false when short. Self-describing, so it moved no version.

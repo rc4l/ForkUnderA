@@ -53,6 +53,11 @@ unsigned char zx::netsnapshot::ComputeEndSpawnAge(int now, int spawnTic, bool bF
 	return bFlown ? (unsigned char)most : (unsigned char)0;
 }
 
+bool zx::netsnapshot::ComputeWayRuns(bool bSeed, bool bRanOne, int ranTic, int tic)
+{
+	return (bSeed == false) && ((bRanOne == false) || (tic > ranTic));
+}
+
 void zx::netsnapshot::ComputeTurnsStart(SnapEndTurns& t)
 {
 	t.value = 0;

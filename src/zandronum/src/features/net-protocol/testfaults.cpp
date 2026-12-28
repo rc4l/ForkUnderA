@@ -6,6 +6,7 @@
 #include "features/net-protocol/computation/testfaults_compute.h"
 
 #include "c_cvars.h"
+#include "c_dispatch.h"   // [Doruk-Aksoy] C_DoCommand
 #include "doomdef.h"   // [rc4l] TICRATE
 #include "i_system.h"   // [rc4l] I_Sleep
 #include "network_enums.h"   // [rc4l] SVC_EXTENDEDCOMMAND
@@ -22,6 +23,9 @@ CVAR(Int, fua_debug_unlagged_ticoffset, 0, CVAR_FUA_DEV_MODE)
 
 // [rc4l] A server's tick stalls this many ms once a second, so a scenario sees what a slow tick does to ping and to its clients.
 CVAR(Int, fua_debug_server_stall_ms, 0, CVAR_FUA_DEV_MODE)
+
+// [Doruk-Aksoy] The map a server changes to as the next snapshot request arrives, once, so a join lands in the gap before the new game every time.
+CVAR(String, fua_debug_map_on_join, "", CVAR_FUA_DEV_MODE)
 
 namespace zx { namespace netprotocol {
 
@@ -44,6 +48,16 @@ bool DropReceivedPacketForTest()
 void StallServerForTest(int tic)
 {
 	if (const int ms = ComputeServerStallMs(tic, TICRATE, fua_debug_server_stall_ms)) I_Sleep(ms);
+}
+
+void ChangeMapForTest()
+{
+	const FString map = *fua_debug_map_on_join;
+	if (map.IsEmpty()) return;
+	fua_debug_map_on_join = "";
+	FString command;
+	command.Format("map %s", map.GetChars());
+	C_DoCommand(command);
 }
 
 int ReportedServerTic(int held)
