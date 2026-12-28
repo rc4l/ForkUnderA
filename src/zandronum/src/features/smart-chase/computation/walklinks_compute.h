@@ -58,10 +58,21 @@ struct LineFacts
 const uint8_t kEdgeShut = 254;
 const uint8_t kEdgeWhole = 255;
 
+// [Doruk-Aksoy] A way the lines do not show, from one cell to another, as ways_compute.h learns them, and what walking it costs.
+struct Jump { int to, from, cost; };
+const int kMostJump = 250;
+// [Doruk-Aksoy] All of them, with the cells they lead to and those cells' blocks marked; every list empty without any.
+struct Jumps
+{
+	std::vector<Jump> list;
+	std::vector<uint8_t> cells, blocks;
+};
+
 struct Links
 {
 	std::vector<uint8_t> dirs;			// a bit for each direction a walker can step from the cell
 	std::vector<uint8_t> east, north;	// the cell's east and north edges
+	Jumps jumps;						// which only the floods follow
 };
 
 // [Doruk-Aksoy] Blocks of two by two cells, each split into up to four pockets of cells linked inside it.

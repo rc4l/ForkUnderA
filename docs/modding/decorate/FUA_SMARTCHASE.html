@@ -69,7 +69,9 @@ always did.</li>
 <li>Monsters in each other's way settle who goes first: the one nearer the player asks, and the other steps aside if it
 has room.</li>
 <li>More monsters reach the player than before, so a map can play harder with <code>sv_fua_smartchase 2</code>.</li>
-<li>Bridges made of actors are not seen.</li>
+<li>It learns two ways from the players, once one of them has gone there: over a bridge made of actors, and through a
+teleport line that monsters may use too. Until then it knows neither. A line that sends only players, or one the monster does not
+fit through, is never followed.</li>
 <li>It runs on the server alone. Clients need nothing and receive nothing more.</li>
 </ul>
 <h2 id="examples">Examples</h2>

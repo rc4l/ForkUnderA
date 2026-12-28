@@ -9,6 +9,7 @@
 
 class AActor;
 class FBoundingBox;
+struct line_t;
 struct sector_t;
 
 namespace zx { namespace smartchase {
@@ -23,6 +24,8 @@ void SectorMoved(const sector_t *sector);
 void PolyMoved(const FBoundingBox &area);
 // [Doruk-Aksoy] Some line's blocking changed.
 void LinesChanged();
+// [Doruk-Aksoy] An actor activated a line, and when a player was sent elsewhere by one that sends monsters too, those may follow.
+void PlayerCrossed(const line_t *line, const AActor *actor);
 
 // [Doruk-Aksoy] A re-plan towards an offset: true when the map chose the direction and the monster took it, else the plain chase picks one, towards the map's way where that was blocked.
 bool Turn(AActor *actor, fixed_t &deltax, fixed_t &deltay);

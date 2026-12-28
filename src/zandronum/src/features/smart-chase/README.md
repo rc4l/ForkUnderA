@@ -107,6 +107,30 @@ Standing still saved no time either: with Complex Doom it cost 0.8 ms a tic more
   target's asks again only once a way opened or a player came to an area it was not in lately (`Group::Openings`), its
   target is another player or it teleported, else at one re-plan in 16.
 
+## Ways learnt from the players
+
+Two things the level's lines do not show join the maps once a player went that way (`ways.cpp`, `ways_compute.h`):
+bridges made of actors, and teleport lines that send monsters too.
+
+- **Noticing:** the server keeps where each player walked, a place every 12 units (`Trail`). A walk from one place the maps
+  know to another is news when the player stood on something they do not show in between, or when they do not link the two.
+  A teleport line is news when a player crossed it, it still works and monsters may use it (`PlayerCrossed`).
+- **Trying it:** a follower's own body, as wide as its size group and touching nobody, is tried along the walk with the
+  engine's position check, 48 places a tic, up to 24 units to a side of the player's (`TryWays`). Only the places it
+  could stand at, 24 units up or down at the most from one to the next, become a way, and a refused walk is left alone for 30 seconds. A
+  bridge leads both ways, a teleport line one. Pads are often as wide as one monster, so the smallest size also tries
+  narrower and lower bodies, and a way serves the monsters up to the body that fitted (`kBodies`).
+- **In the maps:** a way is one more step of the floods, from its end to its beginning (`Jumps`), so every monster that
+  gets somewhere sooner by it goes there. Each size keeps the newest 32.
+- **On it:** a monster steps from place to place, past others along one axis, and waits where it cannot. At a teleport line
+  it crosses wherever it stands, once nobody stands where it leads. One left behind it in a dead end is sent from there. A landing
+  spot taken for 5 seconds rests the way for 10, and the plain chase has its walkers (`ComputeWaitsForLanding`).
+- **Checking a level:** `fua_dev_smartchase_do lines` tries every teleport line monsters share and says what stops them.
+- **Off again:** a way that found only walls 12 times running is dropped, and so is one whose line sends monsters nowhere any more.
+- **A player on a bridge** stands, for the maps, at the last place they knew.
+
+A closet nobody came out of has no such way, so it empties by the plain chase as before.
+
 ## What moves
 
 Everything that moves is read again at the next refresh, only round where it moved.
@@ -129,6 +153,7 @@ All are dev-mode tools left out of public builds.
 - `fua_dev_smartchase` builds the maps for every monster and counts what they would tell it, turning only followers.
 - `fua_dev_smartchase_trace <tid>` prints each choice of the monsters with that TID, and what they ask of each other.
 - `fua_dev_smartchase_crowd 0` turns right of way off.
+- `fua_dev_smartchase_ways 0` learns no ways from the players.
 - `fua_dev_smartchase_budget`, `_refresh`, `_players` and `_early` set the cells a tic may settle, the tics between two
   refreshes, the players to build for, and whether a map ends once every monster using it is reached.
 - `fua_dev_smartchase_times` times each chase call and look and checks each walk for `stats`; it costs more than what it
@@ -143,6 +168,7 @@ All are dev-mode tools left out of public builds.
 - `p_setup.cpp`, `P_FreeLevelData`: `ForgetLevel`.
 - `p_map.cpp`, `P_ChangeSector`: `SectorMoved`, which marks the sectors its 3D floors are in too.
 - `po_man.cpp`, where a polyobject moved or turned: `PolyMoved`.
+- `p_spec.cpp`, `P_ActivateLine`: `PlayerCrossed`.
 - `p_spec.h`: `DPlat::GetType`.
 - `p_lnspec.cpp` and `p_acs.cpp`, where a line's blocking changes: `LinesChanged`.
 - `p_enemy.cpp`: `Turn` in `P_NewChaseDir`, `Holds` and `Step` for `P_SmartMove` in `A_DoChase`, `Bend` in `P_Move`, and `NoteWalk`.
@@ -154,11 +180,11 @@ All are dev-mode tools left out of public builds.
 ## Files
 
 `smartchase.cpp` builds the maps, `world.cpp` reads doors, 3D floors and lifts for it, `follow.cpp` turns monsters by
-them, `crowd.cpp` settles them with each other, `follow.h` holds what those two share, `tools.cpp` holds the dev tools and `maps.h` what they share.
+them, `ways.cpp` learns ways from the players, `crowd.cpp` settles them with each other, `follow.h` holds what those two share, `tools.cpp` holds the dev tools and `maps.h` what they share.
 
 ## Not read
 
-- Bridges made of actors.
+- Bridges made of actors no player walked over yet.
 - Middle textures scrolled up or down by a script, and bridges made of them over a deeper floor.
 - Slopes along a line: its heights are those at its middle.
 - 3D floors moved as lifts: read where they stand at each refresh, without linking their stops.
