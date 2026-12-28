@@ -1266,9 +1266,6 @@ void CLIENT_RequestSnapshot( void )
 	g_LocalBuffer.ByteStream.WriteByte( CLCC_REQUESTSNAPSHOT );
 	CLIENTCOMMANDS_SendAllUserInfo();
 
-	// [TP] Send video resolution for ACS scripting support.
-	CLIENTCOMMANDS_SetVideoResolution();
-
 	// Make sure all players are gone from the level.
 	CLIENT_ClearAllPlayers();
 

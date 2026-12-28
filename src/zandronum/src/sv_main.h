@@ -547,9 +547,6 @@ struct CLIENT_s
 	// [Kaori-Chani] The tics that command waited in the server's buffer.
 	int				lCommandWaited;
 
-	// [TP] The size of this client's screen, for ACS.
-	WORD			ScreenWidth;
-	WORD			ScreenHeight;
 
 	FString GetAccountName( void ) const;
 	void UpdateCommRules( void );

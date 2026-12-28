@@ -217,6 +217,9 @@ mesh, uploads, screenshots and runs the benchmark in the order they actually req
 
 Requires a level the backend has drawn, which bakes the mesh (`zx::levelmesh::Enable`), so it has geometry to hand over.
 
+After a `wait` these run inside a tic, on the game thread in single player, so they queue themselves for the handoff
+(`RunReported` in `dgdiag.cpp`): the device context is the main thread's; scenario `waitedshot`.
+
 Outside a level, after `endgame` or a demo's end, the bench, `fua_diligent_scale` and the shot refuse
 (`computation/scenedraw_compute`), since the game copy still points into the freed level; scenario `scenenolevel`.
 

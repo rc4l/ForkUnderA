@@ -2353,8 +2353,6 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	g_aClients[lClient].numConsistentMoveCmdArrivals = 0;
 	g_aClients[lClient].skinName = "";
 	g_aClients[lClient].commRules.clear( );
-	g_aClients[lClient].ScreenWidth = 0;
-	g_aClients[lClient].ScreenHeight = 0;
 	g_aClients[lClient].ulClientGameTic = 0;
 	// [CK] Since the client is not up to date at all, the farthest the client
 	// should be able to go back is the gametic they connected with.
@@ -5628,17 +5626,9 @@ bool SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 		return false;
 
 	case CLC_SETVIDEORESOLUTION:
-		// [TP] Client informs us of his video resolution.
-		{
-			// [TP] If the client is flooding the server with commands, the client is
-			// kicked and we don't need to handle the command.
-			if ( server_CheckForClientMinorCommandFlood ( g_lCurrentClient ) == true )
-				return ( true );
-
-			CLIENT_s *client = SERVER_GetClient( SERVER_GetCurrentClient() );
-			client->ScreenWidth = pByteStream->ReadShort();
-			client->ScreenHeight = pByteStream->ReadShort();
-		}
+		// [Doruk-Aksoy] An older client's screen size, read past and never counted as a flood, since it came with every frame of a resize and the server has no use for it.
+		pByteStream->ReadShort();
+		pByteStream->ReadShort();
 		return false;
 
 	// [TP] Client sets a CVar over RCON.

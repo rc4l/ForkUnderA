@@ -985,6 +985,7 @@ void RefreshBindless()
 // See the CCMD: drop everything keyed on an FMaterial address and let it all be made again.
 void FlushTextureCache()
 {
+	ZX_SEAM_UNTIMED("render/flush_textures", Main);   // [Doruk-Aksoy] features/handoff: a frame may be drawing with what this frees
 	// [rc4l] The engine's pixels changed (hqresize, hires), so the atlas's copies of them go too.
 	ResetAtlas();
 	ReleaseBatchSRBs();
@@ -2337,6 +2338,7 @@ bool EnsureScenePipeline(FString &err)
 // [rc4l] What the last dynamic pass actually drew, split by blend mode.
 void SlotReport(int n, FString &out)
 {
+	ZX_SEAM_UNTIMED("render/slot_report", Main);   // [Doruk-Aksoy] features/handoff: it makes the texture of a slot that has none yet
 	out.Format("slots %u, batches %u" "\n", g_matSlotTable.Size(), g_scene.batches.Size());
 	for (int i = 0; i < n && (unsigned)i < g_scene.batches.Size(); i++)
 	{

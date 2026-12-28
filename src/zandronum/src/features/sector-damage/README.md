@@ -26,8 +26,11 @@ sparing either and `+FORCESECTORDAMAGE` hurting a monster anywhere. A `+NOSECTOR
 UZDoom's skips it too. A monster's checks run only when it is shootable, and its 3D floor loop only in a sector that has 3D floors.
 
 A special is an int in UZDoom's numbers (uzdoom@057cc0678): Boom's silent bits at 0x2000 and 0x4000 (kept, unused), MBF21's death at
-0x8000 and kill-monsters at 0x10000, so a UDMF map in ZDoom's namespace reads as in UZDoom, where 0x2000 killed. The low byte's named
-damage wins over the bits beside it, as UZDoom's InitSectorSpecial sets it last.
+0x8000 and kill-monsters at 0x10000, so a UDMF map in ZDoom's namespace reads as in UZDoom, where 0x2000 killed. On a UDMF map
+the low byte's named damage wins over the bits beside it, as UZDoom's InitSectorSpecial sets it last. On a binary map (Doom, Boom and
+Hexen formats) a special with any bit but the secret's is a generalized one and its low byte names no damage, as in Boom and Zandronum,
+where UZDoom reads the low byte there too (`ComputeNamedSpecial`). Void Jumps gives every sector 0x84b, friction's bit over
+`dDamage_End`, and its players start with 1 health, so the low byte ended its level on the first tic.
 
 UZDoom reads a map's special as a short. In ZDoom's numbers (UDMF's zdoom namespace, Hexen-format maps) we do too, so 0x10000 is
 dropped and 0x8000 and up also kill monsters by the sign. Into the Doom translator we read it unsigned, where UZDoom's sign spilled past
@@ -61,5 +64,7 @@ exits that hurt nobody.
 
 - `fuactl scenarios sectordamage`: the player set down in each damaging sector for 64 tics, and probes in `hurtmonsters` sectors,
   end with the health UZDoom's do (`--uzdoom` gives UZDoom's). The build before had no interval, no keys, no monsters and no Mode Full.
+- `fuactl scenarios binarysectors`: Hexen- and Doom-format maps whose floors are generalized specials over a named one's number hurt by
+  their bits alone, plain ones by their name, and the player is still in the level at the end.
 - `fuactl scenarios netsectordamage`: every client and a late joiner hold the damage the server's script set;
   `--side lan --cvar fua_debug_netdrop=232/98` leaves the family unsent and fails.
