@@ -211,13 +211,17 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			const WORD target = (bEnter && (kind == 0)) ? (WORD)(1 + FuzzRand(r) % 4000) : 0;
 			const DWORD mask = groups | (bEnter ? SNAPGRP_ENTER : 0);
 			// [Kaori-Chani] Remainders on about half the enters, which VELMISC lets through.
-			SnapVelFrac frac;
-			FuzzFill(r, &frac, sizeof(frac));
+			SnapVelFrac frac = SnapVelFrac();
+			FuzzFill(r, frac.v, sizeof(frac.v));
 			const SnapVelFrac* const pFrac = (bEnter && (FuzzRand(r) & 1)) ? &frac : NULL;
 			// [Kaori-Chani] Drawn apart, the shooter's generation first, as two draws in one call's
 			// arguments are taken in an order each compiler picks, and the reference must not move.
 			const BYTE shooterGen = (BYTE)FuzzRand(r);
 			const WORD classId = (WORD)(FuzzRand(r) & SNAP_CLASS_MASK);
+			// [Kaori-Chani] A flight on half of those, by a drawn bit (v52).
+			for (unsigned int k = 0; k < 3; ++k)
+				frac.from[k] = frac.v[2 - k];
+			frac.tics = (BYTE)((frac.v[0] & 1) ? (1 + (frac.v[1] & 31)) : 0);
 			n = WriteRecordBody(rec, f, mask, classId, e, NULL, target, &fw, pFrac, shooterGen, &sv);
 			// [Kaori-Chani] The enter's class and shooter, each with its generation (v46).
 			const unsigned int head = bEnter ? EnterHeadBytes(f, target != 0) : 0u;
@@ -225,6 +229,7 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			// follow.
 			const unsigned int vf = (CarriesVelFrac(mask, pFrac) ? SNAP_ENTER_VELFRAC_BYTES : 0)
 				+ (CarriesSpawnAge(mask, e) ? SNAP_ENTER_SPAWNAGE_BYTES : 0)
+				+ (CarriesFlight(mask, pFrac) ? SNAP_ENTER_FLIGHT_BYTES : 0)
 				+ (CarriesHead(mask, e) ? SNAP_RECORD_HEAD_BYTES : 0)
 				+ (CarriesSubTic(mask, e) ? SNAP_RECORD_SUBTIC_BYTES : 0);
 			// [Kaori-Chani] The mask's bytes, an enter's second and third among them, then the
@@ -286,7 +291,9 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			// [Kaori-Chani] About half on time, the rest aged (v43), and half past a head (v45).
 			e.appearAge = (FuzzRand(r) & 1) ? e.appearAge : (BYTE)0;
 			e.headAge = (FuzzRand(r) & 1) ? e.headAge : (BYTE)0;
-			n = WriteEventBody(rec, f, SNAPEV_BRANCH, e, FuzzRand(r));
+			// [Kaori-Chani] And a quarter of them a death's (v52).
+			const BYTE type = (FuzzRand(r) & 3) ? (BYTE)SNAPEV_BRANCH : (BYTE)SNAPEV_BRANCHDIED;
+			n = WriteEventBody(rec, f, type, e, FuzzRand(r));
 		}
 		else if (kind == 6)
 		{

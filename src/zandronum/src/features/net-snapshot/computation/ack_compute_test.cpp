@@ -422,3 +422,16 @@ TEST(SnapshotAck, AHeldDatagramIsEitherDroppedOrLandsWithoutSettingABit)
 		}
 	}
 }
+
+// [Kaori-Chani] A cut from its first tic to its last, once or over again.
+TEST(SnapshotAck, ALinkIsCutForItsTics)
+{
+	EXPECT_FALSE(ComputeLinkCut(99, 100, 10, 0));
+	EXPECT_TRUE(ComputeLinkCut(100, 100, 10, 0));
+	EXPECT_TRUE(ComputeLinkCut(109, 100, 10, 0));
+	EXPECT_FALSE(ComputeLinkCut(110, 100, 10, 0));
+	EXPECT_FALSE(ComputeLinkCut(205, 100, 10, 0));
+	EXPECT_TRUE(ComputeLinkCut(205, 100, 10, 105));
+	EXPECT_FALSE(ComputeLinkCut(215, 100, 10, 105));
+	EXPECT_FALSE(ComputeLinkCut(100, 100, 0, 0)) << "off";
+}

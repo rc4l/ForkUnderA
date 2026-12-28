@@ -629,6 +629,10 @@ static bool MirrorStopsAhead(AActor *mirror, const fixed_t pos[3], const fixed_t
 	std::vector<Cell> cells;
 	std::vector<Crossing> crossings;
 	BuildCells(pos[0], pos[1], P_PointInSector(pos[0], pos[1]), f, uMax, cells, crossings);
+	// [Kaori-Chani] A flight that first meets a one-sided line from behind starts outside the map,
+	// mid-burrow, whatever sector its point falls in.
+	if (crossings.size() > 1 && crossings[1].from != 0 && crossings[1].line->backsector == NULL)
+		cells[0] = CellOf(NULL, 0);
 	return ComputeStoppedAhead(f, cells, uMax, r, (mirror->fua_flags & FUAF_BURROWDEADENDS) != 0);
 }
 

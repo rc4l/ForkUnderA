@@ -83,7 +83,8 @@ can go into it and come out the far side, instead of exploding or bouncing. Modd
   follow it through, unless the face ahead is one the server's stops at: net-snapshot asks once a record
   (`SetMirrorStopsAhead`, `MirrorStopsAhead`, `ComputeStoppedAhead`) whether the flight from the open meets, within the
   extrapolation's cap, a face refused, too thick without `+BURROWDEADENDS`, or with its burrows spent (the hidden legacy
-  copy's count below level 3; a mirror at level 3 counts none).
+  copy's count below level 3; a mirror at level 3 counts none). A mirror placed inside a wall, mid-burrow, isn't in the
+  open, so a face past the way out doesn't stop it there.
 
 ## Files
 

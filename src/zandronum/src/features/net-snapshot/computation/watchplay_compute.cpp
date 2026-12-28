@@ -83,6 +83,28 @@ void ComputePlayTic(SnapPlay& p, int gametic, unsigned int ticRate)
 		ComputeAheadNote(p.ahead, p.played + 2);
 }
 
+double ComputePlayShown(const SnapPlay& p)
+{
+	return (double)(p.played + 1) + ((double)p.lead / (double)SNAP_PLAY_AHEAD);
+}
+
+void ComputePlayShownNote(SnapPlayShown& s, int gametic, double shown)
+{
+	const int k = gametic & (SNAP_PLAYS_KEPT - 1);
+	s.bHave[k] = true;
+	s.tic[k] = gametic;
+	s.shown[k] = shown;
+}
+
+double ComputePlayShownAt(const SnapPlayShown& s, int tic, fixed_t frac, double none)
+{
+	const int now = (tic - 1) & (SNAP_PLAYS_KEPT - 1), was = (tic - 2) & (SNAP_PLAYS_KEPT - 1);
+	if ((s.bHave[now] == false) || (s.tic[now] != tic - 1) || (s.bHave[was] == false)
+		|| (s.tic[was] != tic - 2))
+		return none;
+	return s.shown[was] + ((s.shown[now] - s.shown[was]) * ((double)frac / 65536.0));
+}
+
 void ComputeWatchReset(SnapWatch& w)
 {
 	w = SnapWatch();

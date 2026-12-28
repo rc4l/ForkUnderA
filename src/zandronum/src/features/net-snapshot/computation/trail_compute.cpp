@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kaori Ishida
 
 #include "trail_compute.h"
+#include <algorithm>
 #include <cmath>
 
 namespace zx { namespace netsnapshot {
@@ -17,14 +18,14 @@ double ComputeTrailStep(double velX, double velY, double speed)
 	return ((along > 0.0) ? along : std::fabs(speed)) / 8.0;
 }
 
-bool ComputeTrailCorrection(double length, double step, int elapsedTics)
+bool ComputeTrailCorrection(double length, double step, int elapsedTics, int most)
 {
-	const int tics = (elapsedTics < 1) ? 1 : (elapsedTics > 8) ? 8 : elapsedTics;
+	const int tics = std::min(std::max(elapsedTics, 1), most);
 	return length > step * 8.0 * (double)(tics + 1);
 }
 
 SnapTrailPoints ComputeTrailPoints(bool flying, double length, double step, double carry,
-	int elapsedTics)
+	int elapsedTics, int most)
 {
 	SnapTrailPoints out = { 0, 0.0, 0.0 };
 	if (!flying || !(step > 0.0))
@@ -37,7 +38,7 @@ SnapTrailPoints ComputeTrailPoints(bool flying, double length, double step, doub
 		out.carry = carry;
 		return out;
 	}
-	if (ComputeTrailCorrection(length, step, elapsedTics))
+	if (ComputeTrailCorrection(length, step, elapsedTics, most))
 		return out;
 	const double first = step - carry;
 	if (first > length)
@@ -69,9 +70,18 @@ bool ComputeSmokes(int period, bool noInteraction, bool frozen, bool noTimeFreez
 	return (period > 0) && !noInteraction && !unmorphed && !(frozen && !noTimeFreeze);
 }
 
-SnapSmokeTics ComputeSmokeTics(int counter, int period, int elapsedTics)
+int ComputeTicsFlown(bool held, bool waited, double length, double step, int tics)
 {
-	SnapSmokeTics out = { counter, (elapsedTics < 1) ? 1 : (elapsedTics > 8) ? 8 : elapsedTics, 0 };
+	if ((held == false) || (step <= 0.0))
+		return tics;
+	// [Kaori-Chani] A tic is eight steps.
+	const double steps = length / step;
+	return std::min(tics, (int)(waited ? floor(steps / 8.0) : ceil((steps - 1.0) / 8.0)));
+}
+
+SnapSmokeTics ComputeSmokeTics(int counter, int period, int elapsedTics, int most)
+{
+	SnapSmokeTics out = { counter, std::min(std::max(elapsedTics, 1), most), 0 };
 	if (period <= 0)
 		return out;
 	// [Kaori-Chani] A count out of range, as from a cadence that changed, starts over.

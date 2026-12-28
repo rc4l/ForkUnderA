@@ -82,13 +82,14 @@ static void fuzz_Finding(const char* tag, const char* what)
 // is visible.
 enum
 {
-	R_RECORD, R_LEAVE, R_ENTER, R_TARGET, R_VELFRAC, R_GROUPS, R_APPEARWIDE, R_BRANCH,
+	R_RECORD, R_LEAVE, R_ENTER, R_TARGET, R_VELFRAC, R_FLIGHT, R_GROUPS, R_APPEARWIDE, R_BRANCH,
 	R_PSPRITE, R_LOCAL, R_SKIP, R_MOVERHDR, R_MOVERBODY, R_POLY, R_COSGENERIC, R_COSBLOOD,
 	R_ZSNAPOPEN, R_ZSNAPRECORD, R_CSNAPOPEN, R_CSNAPRECORD, R_WIDEFRAME, R_COUNT
 };
 static const char* const g_reachName[R_COUNT] =
 {
-	"records", "leaves", "enters", "targets", "velocity remainders", "groups", "wide appear",
+	"records", "leaves", "enters", "targets", "velocity remainders", "flights", "groups",
+	"wide appear",
 	"branch",
 	"psprite", "local", "skipped", "mover header", "mover body", "poly",
 	"cosmetic generic", "cosmetic blood", "zsnap open", "zsnap record", "csnap open",
@@ -301,6 +302,16 @@ static void fuzz_Walk(const BYTE* pData, unsigned int size, unsigned int version
 				if (off + SNAP_ENTER_SPAWNAGE_BYTES > size)
 					return;
 				off += SNAP_ENTER_SPAWNAGE_BYTES;
+			}
+			// [Kaori-Chani] A flight, which ApplyDelta refuses without the remainders (v52).
+			if (fullMask & SNAPGRP_FLIGHT)
+			{
+				SnapVelFrac flown;
+				if (((fullMask & SNAPGRP_EXACTVEL) == 0)
+					|| !ReadFlight(pData + off, size - off, flown))
+					return;
+				off += SNAP_ENTER_FLIGHT_BYTES;
+				++g_reach[R_FLIGHT];
 			}
 		}
 		// [Kaori-Chani] A head, which ApplyDelta refuses off an APPEAR (v45).

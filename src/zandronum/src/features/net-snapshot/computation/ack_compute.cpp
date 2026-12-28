@@ -151,3 +151,9 @@ unsigned int zx::netsnapshot::ComputeSetAfterLost(unsigned int mask, unsigned in
 		++n;
 	return n;
 }
+
+bool zx::netsnapshot::ComputeLinkCut(int tic, int from, int length, int every)
+{
+	const int since = tic - from;
+	return (since >= 0) && (((every > 0) ? (since % every) : since) < length);
+}

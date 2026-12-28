@@ -176,6 +176,16 @@ void AddViewSkyQuad(int list, float x1, float y1, float x2, float y2, const floa
 // [Doruk-Aksoy] Counts a sky wall naming viewpoint toward the frame's skybox without adding its quad, for a horizon line whose sky features/horizon builds.
 void VoteSkyViewpoint(int list, float x1, float y1, float x2, float y2, int viewpoint);
 void AddViewSkyHole(int list, float x1, float y1, float x2, float y2, const float *zfloor, const float *zceil);
+// [Doruk-Aksoy] A wall a view's walk saw an EE plane or horizon portal through, which features/horizon paints with its origin sector's planes.
+struct SkyHorizonWall
+{
+	float x1, y1, x2, y2;
+	float zb[2], zt[2];
+	int origin;      // [Doruk-Aksoy] the portal's origin sector
+	bool fromEye;    // [Doruk-Aksoy] a plane portal, whose planes keep their distance from the eye
+};
+void AddViewSkyHorizon(int list, const SkyHorizonWall &w);
+const SkyHorizonWall *SkyHorizonWalls(int &count, int list);
 // [rc4l] Drop everything GL's walks captured, at level unload, since a backend frame before the next level's first walk would otherwise draw the old level's sky from its freed SkyViewpoint.
 void ForgetWalks();
 // [rc4l] A walk outside GL (features/visibility) into walk slot `slot` (kMainWalkSlot, a stacked view's, kSkyboxWalkSlot): start the slot afresh, then mark each subsector or sidedef id it reaches.

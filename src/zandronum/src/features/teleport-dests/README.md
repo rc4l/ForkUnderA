@@ -18,6 +18,11 @@ much of its tic there. This feature keeps the level's exits in a list instead.
 | `p_teleport.cpp`, `SelectTeleDest` | asks `FirstIn` for a teleport by tag alone |
 | `p_mobj.cpp`, `AActor::StaticSpawn` | `NoteChanged` once the actor exists |
 | `p_mobj.cpp`, `AActor::Destroy` | `NoteChanged` |
-| `dthinker.cpp`, `DThinker::ChangeStatNum` | `NoteChanged` for an actor |
+| `dthinker.cpp`, `DThinker::ChangeStatNum` | `NoteChanged` for an actor, asked by `StaticType` |
 | `dthinker.cpp`, `DThinker::DestroyAllThinkers` | `Forget` |
 | `dthinker.cpp`, `DThinker::SerializeAll` | `Forget` after a load |
+
+Constructors come to `ChangeStatNum`, before their thinker is the class it will be, so the hook asks
+by `StaticType`. `IsKindOf` would keep the class it finds then: `DLighting`'s constructor comes
+there, and its strobes, glows and flickers each stayed a plain `Lighting`, which clients weren't
+sent.

@@ -124,6 +124,7 @@
 #include "features/sound-overlap/computation/sound_overlap_compute.h"   // [Doruk-Aksoy] A_StartSound's flags as a channel
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorAimRef
+#include "features/net-snapshot/missilerun.h"	// [Kaori-Chani] ShotOptions
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/decorate-blocks/blocks.h"	// [Doruk-Aksoy] a { } block's jumps
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a { } block's native field writes
@@ -985,6 +986,8 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 	if (jumpto == NULL) return;
 	// [Doruk-Aksoy] uzdoom@62afe5f0a9: a call in a { } block hands its jump to the block, which takes it only when returned.
 	if (zx::decorateblocks::CaptureJump(self, CallingState, jumpto, clientUpdateFlags.GetValue())) return;
+	// [Doruk-Aksoy] A snapshot mirror running a frame a jump passed takes its effects and not its jump, the record's set being where it goes.
+	if (zx::netsnapshot::MirrorRunsAlone(self)) return;
 
 	// [overlay] The psprite layer whose state action is currently running (0 = not a psprite
 	// action), and its node. Used to route the jump to the executing layer below.
@@ -1202,7 +1205,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfTargetInsideMeleeRange)
 // [Doruk-Aksoy] UZDoom's CheckIfCloser: the exact distance across the ground (Distance2D), not P_AproxDistance's up to 12% over; no target is never closer.
 static bool IsCloser(AActor *self, AActor *target, fixed_t dist, bool noz)
 {
-	return target != NULL && zx::decorateuzdoom::ComputeCloserThan(FIXED2DBL(self->x-target->x), FIXED2DBL(self->y-target->y),
+	return target != NULL && zx::decorateuzdoom::ComputeCloserThan(FIXED2DBL(target->Vec2To(self).x), FIXED2DBL(target->Vec2To(self).y),
 		FIXED2DBL(self->z), FIXED2DBL(self->z + self->height), FIXED2DBL(target->z), FIXED2DBL(target->z + target->height), FIXED2DBL(dist), noz);
 }
 
@@ -1537,7 +1540,11 @@ enum CM_Flags
 	// [rc4l] Selects A_CustomMissile's historic inverted pitch arithmetic. A_CustomMissile forces
 	// this on; A_SpawnProjectile leaves it off and gets upstream's corrected form. See
 	// features/spawnprojectile/computation/spawnprojectile_compute.h for the derivation.
-	CMF_BADPITCH = 256
+	CMF_BADPITCH = 256,
+
+	// [Kaori-Chani] A player's missile run on past its death, or not at all (missilerun.h).
+	CMF_UNLAGDEATH = 512,
+	CMF_NOUNLAGGED = 4096
 };
 
 // [rc4l] The compute unit mirrors these flags; keep the two definitions from drifting apart.
@@ -1557,6 +1564,8 @@ static_assert( CMF_BADPITCH == zx::ZX_CMF_BADPITCH, "CMF_BADPITCH mismatch" );
 static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHeight, fixed_t Spawnofs_XY,
 								angle_t Angle, int flags, angle_t pitch, int ptr )
 {
+	const zx::netsnapshot::ShotOptions shot( !!( flags & CMF_NOUNLAGGED ),
+		!!( flags & CMF_UNLAGDEATH ));
 	int aimmode = flags & CMF_AIMMODE;
 
 	AActor * targ;
@@ -2332,6 +2341,9 @@ enum
 	FPF_AIMATANGLE			= 1,
 	FPF_TRANSFERTRANSLATION	= 2,
 	FPF_NOAUTOAIM			= 4,
+	// [Kaori-Chani] As CMF_NOUNLAGGED and CMF_UNLAGDEATH.
+	FPF_NOUNLAGGED			= 8,
+	FPF_UNLAGDEATH			= 16,
 };
 
 //==========================================================================
@@ -2423,6 +2435,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireCustomMissile)
 
 	// [rc4l] Deprecated upstream in favour of A_FireProjectile, kept because the existing mod corpus
 	// calls it. Negates pitch to match upstream's deprecated wrapper (A_FireProjectile(..., -pitch)).
+	const zx::netsnapshot::ShotOptions shot( !!( Flags & FPF_NOUNLAGGED ),
+		!!( Flags & FPF_UNLAGDEATH ));
 	ZX_FireProjectile( self, ti, Angle, UseAmmo, SpawnOfs_XY, SpawnHeight,
 					   Flags & FPF_AIMATANGLE, -fixed_t::FromSignedBits(pitch),
 					   Flags & FPF_NOAUTOAIM, Flags & FPF_TRANSFERTRANSLATION,
@@ -2448,6 +2462,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireProjectile)
 	ACTION_PARAM_INT(flags, 5);
 	ACTION_PARAM_ANGLE(pitch, 6);
 
+	const zx::netsnapshot::ShotOptions shot( !!( flags & FPF_NOUNLAGGED ),
+		!!( flags & FPF_UNLAGDEATH ));
 	ZX_FireProjectile( self, ti, Angle, UseAmmo, SpawnOfs_XY, SpawnHeight,
 					   flags & FPF_AIMATANGLE, fixed_t::FromSignedBits(pitch),
 					   flags & FPF_NOAUTOAIM, flags & FPF_TRANSFERTRANSLATION,
@@ -2554,10 +2570,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 		// [rc4l] uzdoom@fd354dbe9: CPF_NOTURN keeps the attacker's facing.
 		if (!(flags & CPF_NOTURN))
 		{
-			self->angle = R_PointToAngle2 (self->x,
-											self->y,
-											linetarget->x,
-											linetarget->y);
+			self->angle = self->AngleTo(linetarget);
 		}
 
 		if (flags & CPF_PULLIN) self->flags |= MF_JUSTATTACKED;
@@ -2727,16 +2740,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 
 	if (aim)
 	{
-		self->angle = R_PointToAngle2 (self->x,
-										self->y,
-										self->target->x,
-										self->target->y);
+		self->angle = self->AngleTo(self->target);
 	}
 	self->pitch = P_AimLineAttack (self, self->angle, MISSILERANGE, &linetarget, ANGLE_1*60, 0, aim ? self->target : NULL);
 	if (linetarget == NULL && aim)
 	{
 		// We probably won't hit the target, but aim at it anyway so we don't look stupid.
-		FVector2 xydiff((double)(self->target->x - self->x),(double)( self->target->y - self->y));
+		const fixedvec2 to = self->Vec2To(self->target);
+		FVector2 xydiff((double)to.x, (double)to.y);
 		double zdiff = (double)((double)((self->target->z + (self->target->height>>1)) -
 						(self->z + (self->height>>1) - self->floorclip)));
 		self->pitch = int(atan2(zdiff, xydiff.Length()) * ANGLE_180 / -M_PI);
@@ -2744,9 +2755,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 	// Let the aim trail behind the player
 	if (aim)
 	{
-		saved_angle = self->angle = R_PointToAngle2 (self->x, self->y,
-										self->target->x - FixedMul(self->target->velx, VelEffect),
-										self->target->y - FixedMul(self->target->vely, VelEffect));
+		saved_angle = self->angle = self->AngleTo(self->target, -FixedMul(self->target->velx, VelEffect), -FixedMul(self->target->vely, VelEffect));
 
 		if (aim == CRF_AIMDIRECT)
 		{
@@ -2757,9 +2766,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 			self->y += Spawnofs_XY * finesine[self->angle >> ANGLETOFINESHIFT];
 			zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the rail fires
 			Spawnofs_XY = 0;
-			self->angle = R_PointToAngle2 (self->x, self->y,
-											self->target->x - FixedMul(self->target->velx, VelEffect),
-											self->target->y - FixedMul(self->target->vely, VelEffect));
+			self->angle = self->AngleTo(self->target, -FixedMul(self->target->velx, VelEffect), -FixedMul(self->target->vely, VelEffect));
 		}
 
 		// [Doruk-Aksoy] uzdoom@5b98eade's shadow check from where the rail fires; the angle is restored afterwards, not set to the spread (uzdoom@671291227e).
@@ -3242,6 +3249,9 @@ enum SIX_Flags
 	SIXF_ISTARGET				= 0x04000000,	// [Doruk-Aksoy] uzdoom@62afe5f0a9: the spawner points at what it spawned
 	SIXF_ISMASTER				= 0x08000000,
 	SIXF_ISTRACER				= 0x10000000,
+	// [Kaori-Chani] As CMF_NOUNLAGGED and CMF_UNLAGDEATH.
+	SIXF_NOUNLAGGED				= 0x20000000,
+	SIXF_UNLAGDEATH				= 0x40000000,
 };
 
 // [BB] Changed return value to bool (returns false if the actor already was destroyed).
@@ -3566,6 +3576,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 	if ( NETWORK_ShouldActorNotBeSpawned ( self, missile, !!( flags & SIXF_CLIENTSIDE ) ) )
 		return;
 
+	const zx::netsnapshot::ShotOptions shot( !!( flags & SIXF_NOUNLAGGED ),
+		!!( flags & SIXF_UNLAGDEATH ));
 	AActor *mo = Spawn(missile, x, y, zx::reversegravity::SpawnZ (self, self->GetBobOffset() + zofs, missile), ALLOW_REPLACE);	// [MGOOOOOO] hung under a reversed caller's top
 	bool res = InitSpawnedItem(self, mo, flags);
 	ACTION_SET_RESULT(res);	// for an inventory item's use state
@@ -3590,6 +3602,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 			mo->velz = zvel;
 		}
 		mo->angle = Angle;
+		// [Kaori-Chani] A player's missile, nothing having checked that it fits.
+		zx::netsnapshot::PlanMissileRun(mo);
 
 		// [BB] If we're the server and the spawn was not blocked, tell clients to spawn the item
 		if ( res && (NETWORK_GetState( ) == NETSTATE_SERVER) )
@@ -3636,14 +3650,22 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 // Throws a grenade (like Hexen's fighter flechette)
 //
 //===========================================================================
+// [Kaori-Chani] A_ThrowGrenade's flags, as CMF_NOUNLAGGED and CMF_UNLAGDEATH.
+enum
+{
+	TGR_NOUNLAGGED	= 1,
+	TGR_UNLAGDEATH	= 2,
+};
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ThrowGrenade)
 {
-	ACTION_PARAM_START(5);
+	ACTION_PARAM_START(6);
 	ACTION_PARAM_CLASS(missile, 0);
 	ACTION_PARAM_FIXED(zheight, 1);
 	ACTION_PARAM_FIXED(xyvel, 2);
 	ACTION_PARAM_FIXED(zvel, 3);
 	ACTION_PARAM_BOOL(useammo, 4);
+	ACTION_PARAM_INT(flags, 5);
 
 	if (missile == NULL) return;
 
@@ -3663,6 +3685,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ThrowGrenade)
 			return;
 	}
 
+	const zx::netsnapshot::ShotOptions shot( !!( flags & TGR_NOUNLAGGED ),
+		!!( flags & TGR_UNLAGDEATH ));
 	AActor * bo;
 
 	bo = Spawn(missile, self->x, self->y, 
@@ -4743,8 +4767,9 @@ static bool DoCheckSightOrRange(AActor *self, AActor *camera, double range, bool
 		return false;
 	}
 	// Check distance first, since it's cheaper than checking sight.
-	double dx = (double)(self->x - camera->x);
-	double dy = (double)(self->y - camera->y);
+	const fixedvec2 fromcam = camera->Vec2To(self);
+	double dx = (double)fromcam.x;
+	double dy = (double)fromcam.y;
 	double dz;
 	fixed_t eyez = zx::reversegravity::SightZ (camera);	// same eye height as P_CheckSight
 	if (eyez > self->z + self->height)
@@ -4829,8 +4854,9 @@ static bool DoCheckRange(AActor *self, AActor *camera, double range, bool twodi)
 		return false;
 	}
 	// Check distance first, since it's cheaper than checking sight.
-	double dx = (double)(self->x - camera->x);
-	double dy = (double)(self->y - camera->y);
+	const fixedvec2 fromcam = camera->Vec2To(self);
+	double dx = (double)fromcam.x;
+	double dy = (double)fromcam.y;
 	double dz;
 	fixed_t eyez = zx::reversegravity::SightZ (camera);	// same eye height as P_CheckSight
 	if (twodi){	// [rc4l] two_dimension: measure the horizontal distance only, ignoring height.
@@ -5937,8 +5963,7 @@ bool zx::decorateuzdoom::CheckIfTargetInLOS(AActor *self, angle_t fov, int flags
 	// [FDARI] If actors share team, don't jump
 	if ((flags & JLOSF_ALLYNOJUMP) && self->IsFriend(target)) return false;
 
-	fixed_t distance = P_AproxDistance(target->x - self->x, target->y - self->y);
-	distance = P_AproxDistance(distance, target->z - self->z);
+	fixed_t distance = self->AproxDistance3D(target);
 
 	if (dist_max && (distance > dist_max)) return false;
 
@@ -5968,10 +5993,7 @@ bool zx::decorateuzdoom::CheckIfTargetInLOS(AActor *self, angle_t fov, int flags
 
 	if (fov && (fov < ANGLE_MAX))
 	{
-		an = R_PointToAngle2 (viewport->x,
-							  viewport->y,
-							  target->x,
-							  target->y)
+		an = viewport->AngleTo(target)
 			- viewport->angle;
 
 		if (an > (fov / 2) && an < (ANGLE_MAX - (fov / 2)))
@@ -6036,8 +6058,7 @@ bool zx::decorateuzdoom::CheckIfInTargetLOS(AActor *self, angle_t fov, int flags
 
 	if ((flags & JLOSF_DEADNOJUMP) && (target->health <= 0)) return false;
 
-	fixed_t distance = P_AproxDistance(target->x - self->x, target->y - self->y);
-	distance = P_AproxDistance(distance, target->z - self->z);
+	fixed_t distance = self->AproxDistance3D(target);
 
 	if (dist_max && (distance > dist_max)) return false;
 
@@ -6057,10 +6078,7 @@ bool zx::decorateuzdoom::CheckIfInTargetLOS(AActor *self, angle_t fov, int flags
 
 	if (fov && (fov < ANGLE_MAX))
 	{
-		an = R_PointToAngle2 (target->x,
-							  target->y,
-							  self->x,
-							  self->y)
+		an = target->AngleTo(self)
 			- target->angle;
 
 		if (an > (fov / 2) && an < (ANGLE_MAX - (fov / 2)))
@@ -6487,7 +6505,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPainThreshold)
 
 	AActor *mobj = COPY_AAPTR(self, ptr);
 	if (mobj != NULL)
-		mobj->SetExt(&ZxActorExt::PainThreshold, threshold);
+		mobj->PainThreshold = threshold;
 }
 
 
@@ -6833,7 +6851,7 @@ DEFINE_ACTION_FUNCTION_PARAMS (AActor, A_FaceConsolePlayer) {
 		return;
 
 	// Find the angle between the actor and the console player.
-	Angle = R_PointToAngle2( self->x, self->y, pConsolePlayer->x, pConsolePlayer->y );
+	Angle = self->AngleTo(pConsolePlayer);
 	DeltaAngle = Angle - self->angle;
 
 	if (( MaxTurnAngle == 0 ) || ( DeltaAngle < MaxTurnAngle ) || ( DeltaAngle > ( ANGLE_MAX - MaxTurnAngle + 1 )))
@@ -7908,13 +7926,14 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_WolfAttack)
 
 
 	// Target can dodge if it can see enemy
-	angle_t angle = R_PointToAngle2(self->target->x, self->target->y, self->x, self->y) - self->target->angle;
+	angle_t angle = self->target->AngleTo(self) - self->target->angle;
 	angle >>= 24;
 	bool dodge = (P_CheckSight(self->target, self) && (angle>226 || angle<30));
 
 	// Distance check is simplistic
-	fixed_t dx = abs (self->x - self->target->x);
-	fixed_t dy = abs (self->y - self->target->y);
+	const fixedvec2 to = self->Vec2To(self->target);
+	fixed_t dx = abs (to.x);
+	fixed_t dy = abs (to.y);
 	fixed_t dz;
 	fixed_t dist = dx > dy ? dx : dy;
 
@@ -8802,7 +8821,7 @@ static AActor *MBF21_FindTracerCheck(AActor *mo, int index, void *param)
 			continue;
 		if (fov > 0)
 		{
-			angle_t an = R_PointToAngle2(mo->x, mo->y, other->x, other->y) - mo->angle;
+			angle_t an = mo->AngleTo(other) - mo->angle;
 			if (an > ANGLE_180)
 				an = 0 - an;
 			if (an > fov / 2)
@@ -8851,7 +8870,7 @@ static bool Mbf21InSight(AActor *self, AActor *other, angle_t fov)
 		return false;
 	if (fov > 0)
 	{
-		angle_t an = R_PointToAngle2(self->x, self->y, other->x, other->y) - self->angle;
+		angle_t an = self->AngleTo(other) - self->angle;
 		if (an > ANGLE_180)
 			an = 0 - an;
 		if (an > fov / 2)
@@ -9024,7 +9043,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponMeleeAttack)
 		S_Sound (self, CHAN_WEAPON, hitsound, 1, ATTN_NORM, true);	// [rc4l] Inform the clients.
 
 	// turn to face the target
-	self->angle = R_PointToAngle2(self->x, self->y, linetarget->x, linetarget->y);
+	self->angle = self->AngleTo(linetarget);
 
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SetThingAngle( self );

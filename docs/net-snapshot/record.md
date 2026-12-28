@@ -84,7 +84,7 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
   entries and its last jump's number.
 - v34: wire v50 payloads, whose third mask byte may carry an actor index (`SNAPGRP_FUAINDEX`).
 - v35: wire v51 payloads, whose third mask byte may carry synced keys (`SNAPGRP_SYNCKEYS`).
-- v36: phase 6c's wire v52 payloads.
+- v36: wire v52 payloads, whose enters may carry a missile's flight (`SNAPGRP_FLIGHT`).
 - v37: wire v53 payloads, whose records may carry a phase and carry (`SNAPGRP_SUBTIC`) and whose
   property sets may carry speeds, minimums and held weapons' (features/subtic).
 
@@ -134,9 +134,10 @@ Reading: `CsnapOpen`, `CsnapReadRecord`, `CsnapClose`.
 
 ## Settings
 
-Client commands: `fua_csnap_record`, which takes a file name, and `fua_csnap_stoprecord`. A name
-with a path separator in it is refused; the file lands in `M_GetFuaUserPath()/net-snapshot` with the
-module's other writes.
+Client commands: `fua_csnap_record`, which takes a file name, and `fua_csnap_stoprecord`, both
+`UNSAFE_CCMD`, so typed or bound but never run by a script. A name with a path separator in it, or
+a Windows device's (`con`, `nul`, `com1`), is refused; the file lands in
+`M_GetFuaUserPath()/net-snapshot` with the module's other writes.
 
 ## Rules that must hold
 

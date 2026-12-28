@@ -117,7 +117,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Tracer2)
 		return;
 
 	// change angle
-	exact = R_PointToAngle2 (self->x, self->y, dest->x, dest->y);
+	exact = self->AngleTo(dest);
 
 	self->angle = ComputeTracerTurn(self->angle, exact, traceang);
 
@@ -128,7 +128,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Tracer2)
 	if (!(self->flags3 & (MF3_FLOORHUGGER|MF3_CEILINGHUGGER)))
 	{
 		// change slope
-		dist = P_AproxDistance (dest->x - self->x, dest->y - self->y);
+		dist = self->AproxDistance(dest);
 		dist /= self->Speed;
 
 		if (dist < 1)

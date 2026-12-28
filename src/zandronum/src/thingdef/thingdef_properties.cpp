@@ -557,7 +557,7 @@ DEFINE_PROPERTY(painthreshold, I, Actor)
 {
 	PROP_INT_PARM(id, 0);
 
-	defaults->ExtW().PainThreshold = id;
+	defaults->PainThreshold = id;
 }
 
 //==========================================================================

@@ -358,6 +358,8 @@ static FFlagDef ActorFlagDefs[]=
 	// [MGOOOOOO] The reverse gravity set (features/reverse-gravity).
 	DEFINE_FLAG(FUAF, REVERSEGRAVITY, AActor, fua_flags),
 	DEFINE_FLAG(FUAF, REVERSEGRAVITYKEEPSPRITE, AActor, fua_flags),
+	DEFINE_FLAG2(FUAF_SMARTCHASE, FUA_SMARTCHASE, AActor, fua_flags),	// [Doruk-Aksoy] features/smart-chase
+	DEFINE_FLAG2(FUAF_NOSMARTCHASE, FUA_NOSMARTCHASE, AActor, fua_flags),
 
 	// [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: movement-model flags.
 	// Inert unless the pawn sets Player.MvType 1 -- see features/quake-movement/README.md.

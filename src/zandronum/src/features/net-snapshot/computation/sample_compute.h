@@ -80,6 +80,8 @@ struct SnapGhostPose
 
 	// The tic this state was captured on, for comparing two records.
 	int			serverTic;
+	// [Kaori-Chani] And the record's game tic, which the server's own reports count by.
+	int			gameTic;
 	// Game tics between the newest position and the one before, at least 1.
 	unsigned int posGapTics;
 	// [Kaori-Chani] The last teleport told, whether the newest position reached it, and whether the
@@ -136,6 +138,9 @@ struct SnapSampleGhost
 	// [Kaori-Chani] The last teleport told and its game tic, which no pose is drawn across.
 	bool			haveTeleport;
 	int				teleportTic;
+	// [Kaori-Chani] A death event newer than its velocity ended its flight, so it is held where
+	// that said.
+	bool			bFlightOver;
 };
 
 // What every ghost in a frame shares.
@@ -196,6 +201,16 @@ struct SnapSampleOut
 
 namespace zx { namespace netsnapshot {
 
+// [Kaori-Chani] How long in ms a ballistic missile is carried past its newest record: the setting,
+// at least SNAP_BALLISTIC_CARRY_TICS, or 0 for one that turns it off.
+unsigned int ComputeMissileCapMS(int settingMS);
+
+// [Kaori-Chani] Whether a ghost's flight is over: a death told on `diedTic`, no older than the
+// tic of the velocity it holds, and that velocity still a missile's.
+bool ComputeFlightOver(bool bDied, int diedTic, int velTic, WORD misc);
+// [Kaori-Chani] And its state as such a death left it: no missile, still, with no smoke of its own.
+void ComputeFlightEnds(SnapEntityState& st);
+
 // The newest state's pose, unextrapolated.
 void ComputePoseFromState(const SnapEntityState& st, SnapGhostPose& out);
 
@@ -243,8 +258,11 @@ fixed_t ComputeHeldVelocity(fixed_t held, fixed_t wire);
 fixed_t ComputePawnVelocity(fixed_t held, fixed_t wire);
 
 // [Kaori-Chani] A ghost's place on its recorded path on record tic `tic`: between the two positions
-// about it, past the newest along its velocity, before the oldest back along that one's (c44d16).
-bool ComputeGhostPathAt(const SnapSampleGhost& g, int tic, fixed_t& x, fixed_t& y, fixed_t& z);
+// about it, past the newest along its velocity, or there once its flight is over, before the oldest
+// back along that one's (c44d16), and on one side of a teleport told between two. With what was
+// heard, one at rest is at the older one up to the last tic that came whole before the newer.
+bool ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHeard* pHeard, int tic, fixed_t& x,
+	fixed_t& y, fixed_t& z);
 
 }} // namespace zx::netsnapshot
 

@@ -60,3 +60,15 @@ unsigned int zx::netsnapshot::ComputeJumpCall( int & slotTic, unsigned char & sl
 		++slotCalls;
 	return call;
 }
+
+int zx::netsnapshot::ComputeFrameJumpCalls( bool bJump, bool bBlockNumbered, int blockJumps )
+{
+	return bJump ? 1 : ( ( bBlockNumbered ? 1 : 0 ) + blockJumps );
+}
+
+void zx::netsnapshot::ComputeSkipJumpCalls( int & slotTic, unsigned char & slotCalls, int tic,
+	int calls )
+{
+	for ( int k = 0; k < calls; ++k )
+		ComputeJumpCall( slotTic, slotCalls, tic );
+}

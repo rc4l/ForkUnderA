@@ -178,8 +178,12 @@ const unsigned int* PresentIds(unsigned int& count);
 int NewestGameTic();
 // [Doruk-Aksoy] Whether a frame of this stream has said what that tic is.
 bool HaveGameTic();
-// [Kaori-Chani] Whether that tic's frame came, true for one too old to say (ComputeWasHeard).
+// [Kaori-Chani] Whether every datagram of that tic's frame came, true for one too old to say
+// (ComputeHeardWhole), and the newest tic with none still on its way in order (ComputeHeardEnd).
 bool HeardGameTic(int tic);
+// [Kaori-Chani] The newest tic a loss on which is settled after `hold` tics (ComputeHeardSettled).
+int SettledGameTic(int hold);
+int EndedGameTic();
 
 // Writes every present ghost as an enter block, a recording's baseline,
 // returning the bytes, with the newest tic seen in `serverTic`.
@@ -254,9 +258,19 @@ unsigned int GhostLooksHistory(unsigned int id, SnapGhostPose* poses, int* gameT
 // tic it was entered on; false for none (c44d15).
 bool GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic);
 
+// [Kaori-Chani] Whether a death event ended a present ghost's flight before a record did.
+bool GhostFlightOver(unsigned int id);
+
+// [Kaori-Chani] The turns a present ghost's end told in its head's place, false for none.
+bool GhostEndTurns(unsigned int id, unsigned int& turns);
+
 // [Kaori-Chani] A present ghost's place on its recorded path on record tic `tic`, false for none
 // (ComputeGhostPathAt, c44d16).
 bool GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z);
+
+// [Kaori-Chani] The record tic a present ghost's extrapolated path is counted from, its newest
+// position's moved on by the tics a freezer has held it since, false for none.
+bool GhostPathTic(unsigned int id, int& tic);
 
 // Class id (getActorNetworkIndex) of a present ghost, or 0 if not present.
 unsigned short GhostClassId(unsigned int id);
@@ -281,6 +295,19 @@ bool GhostFade(unsigned int id, SnapFade& out);
 // [Kaori-Chani] The exact velocity the ghost's enter carried, once, false when it carried none or
 // the mirror has taken it.
 bool TakeGhostExactVelocity(unsigned int id, fixed_t& vx, fixed_t& vy, fixed_t& vz);
+
+// [Kaori-Chani] A missile its server ran through its shooter's lag, as its enter told: its muzzle,
+// where the enter had it, the tics it flew between and the tic the first of them began.
+struct SnapGhostFlight
+{
+	fixed_t	muzzle[3];
+	fixed_t	told[3];
+	int		tics;
+	int		origin;
+	bool	bEnded;		// it had died by its enter
+};
+// [Kaori-Chani] That, once, for a mirror just made; false for an id whose enter told none.
+bool TakeGhostFlight(unsigned int id, SnapGhostFlight& out);
 
 // How many present ghosts carry a nonzero effects byte.
 unsigned int GhostsWithEffects();
@@ -647,6 +674,9 @@ void ChecksumStats(unsigned int& checked, unsigned int& failed, unsigned int& fi
 // Whether a loss before the next datagram decoded may be unrepaired
 // (ComputeAckSettled), for that one call.
 void SetDatagramGapBehind(bool gap);
+// [Kaori-Chani] The next datagram's number and its place in its frame, for that one call.
+struct SnapDatagramMark;
+void SetDatagramMark(const SnapDatagramMark& mark);
 
 // Per-group frame stamps: groups a late record left alone, groups taken into
 // the model but held off the drawn sample by a branch event, and leaves,
@@ -671,12 +701,12 @@ unsigned int BeforeJoin(bool reset);
 
 // fua_csnap_missile_extrap's default: how far past its newest sample a
 // ballistic ghost is carried before it freezes.
-#define CLENT_MISSILE_EXTRAP_MAX_MS	500
+#define CLENT_MISSILE_EXTRAP_MAX_MS	1429
 
 namespace zx { namespace netsnapshot {
 
-// The missile cap the sampler uses: fua_csnap_missile_extrap, raised to the
-// server's bridge if set below it; 0 is off.
+// The missile cap the sampler uses: fua_csnap_missile_extrap, raised to
+// SNAP_BALLISTIC_CARRY_TICS if set below it (ComputeMissileCapMS); 0 is off.
 unsigned int MissileCapMS();
 
 // ---- server clock model (design doc section 8) ----

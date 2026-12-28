@@ -957,7 +957,8 @@ DEV_MODE_CCMD(fua_csnap_analyze)
 	// The CSV is written into the module's folder, so it takes a name, as the recorders do.
 	if (bCsv && SnapFileNameBad(pszCsvPath))
 	{
-		Printf("fua_csnap_analyze: the csv filename must not contain path separators.\n");
+		Printf("fua_csnap_analyze: the csv filename must be a plain name, "
+			"neither a path nor a device.\n");
 		return;
 	}
 	int traceId = -1;

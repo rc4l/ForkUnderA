@@ -89,7 +89,9 @@ The event applier handles the five types:
   their 16-bit field.
 - **Psprite**: to the psprite sink, for a present ghost, with the record's age: how far the newest
   frame is past the one being applied, as the record is its frame's own capture. `HeardGameTic` is
-  whether a tic's frame came, so a tic with no record can be told from a frame lost.
+  whether all of a tic's frame came, so a tic with no record can be told from one lost, and
+  `EndedGameTic` the newest tic with no more of its frame on the way. `SettledGameTic` is the
+  newest a loss on which is settled, nothing sent again to come of it (`ComputeHeardSettled`).
 - **Properties**: to the property sink, for a present ghost; a body that does not hold what its
   flags claimed is refused and counted (`PropsEventStats`). The payload is whole rather than a diff,
   so a client that missed one never holds half a set ([format.md](format.md)).
@@ -142,6 +144,14 @@ its enter arrived. The exits, in order:
 5. **heldnew**, **heldmove**, **held**: everything else is drawn at its newest record. A ghost with
    one sample cannot have a velocity; one whose last two positions differ froze mid-stride, which
    the census counts apart.
+
+**A death's event ends a missile's flight.** An event sets a state, a place and a tic, and leaves
+the missile bits and the velocity to records, so a ghost whose hit's record was lost flew on from
+the hit until the group was sent again, after most Deaths are over. `SNAPEV_BRANCHDIED` is marked on
+the ghost beside its state, which stays the server's for the checksum, and `clent_FlightOver` asks
+`ComputeFlightOver`: until a velocity newer than the death, or an enter, the sampler and
+`GhostPathAt` have it at the event's place, no missile, still and with no smoke of its own
+(`ComputeFlightEnds`). A charging monster that slams ends the same way.
 
 **A time freezer's tics are no part of an age.** `SNAPEV_FREEZE` tells which tics one held
 (`ClientFreeze`), and a position's and a record's dates move on by those since (`clent_ThawedFrom`,
@@ -232,7 +242,8 @@ configuration line (`ReportCvars`) for the next payload.
 The table and the stream:
 - `ClientReset`: clears the table, the stream version and the clock model. `ForgetWorld`: the same
   at level teardown, and drops the join, without allocating a table that does not exist.
-- `ApplyDelta`, `SetStreamVersion`, `SetDatagramGapBehind`: above.
+- `ApplyDelta`, `SetStreamVersion`, `SetDatagramGapBehind`: above. `SetDatagramMark`: the next
+  payload's datagram number and its place in its frame, none for a recording's.
 - `ApplyingServerTic`, `StreamEpoch`: the payload being applied, and the counter bumped wherever
   frame numbering restarts, for a sink ordering its own records.
 - `ClientFreeze`: the tics a time freezer held, as the records told them, emptied with the table.
@@ -298,7 +309,11 @@ Ghost lookups:
   which a blend-flagged mirror's told looks take ([ghostactor.md](ghostactor.md)).
 - `GhostHeadEntry`: the chain head a present ghost's newest APPEAR or branch event told, and the
   server tic it was entered on, as an entry's is the tic before its appearTic (v45), a v47 age
-  byte read less one (`HeadAgeTics`).
+  byte read less one (`HeadAgeTics`); none for an actor's end, whose turns are there instead
+  (`GhostEndTurns`, [ended.md](ended.md)).
+- `GhostFlightOver`: whether a death's event ended a present ghost's flight before a record did,
+  which the mirror's trail asks, as its flag words are still a missile's.
+- `GhostPathTic`: the record tic that ghost's extrapolated path is counted from.
 - `GhostPathAt`: a present ghost's place on its recorded path on a record tic, where a mirror's
   step runs its actions ([ghostactor.md](ghostactor.md), c44d16).
 - `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,
@@ -317,9 +332,12 @@ Ghost lookups:
   false for none, which the mirror steps its alpha from ([ghostactor.md](ghostactor.md)).
 - `TakeGhostExactVelocity`: the exact velocity the enter's remainders gave, once. A client
   recording's baseline writes the remainders again on each axis whose step still holds it.
+- `TakeGhostFlight`: once, a missile's flight as its enter told it, from its muzzle to where the
+  enter had it, with the tic it was fired on, which a new mirror is drawn along
+  ([ghostactor.md](ghostactor.md)); false for a missile that wasn't run through any lag.
 
 Sampling and the clock:
-- `SampleGhost`, `MissileCapMS` (`fua_csnap_missile_extrap`, raised to the server's bridge), and
+- `SampleGhost`, `MissileCapMS` (`fua_csnap_missile_extrap`, by `ComputeMissileCapMS`), and
   `SampleExit`, the exit the last sample took, for the replay's reports.
 - `SampleGhostQuiet`: the same sample without the census, for a pose other than the one a mirror is
   set to.
@@ -392,7 +410,13 @@ The clock model (`computation/clock_compute.h`):
   `ComputeClockTicAt`, `ComputeClockFitTicAt`: readings of the model.
 - `ComputeClockDate`, `ComputeAgeSource`: a tic's date on the fit, and what dates a sample's ages
   (`SNAP_AGE_UNTRUSTED`, `SNAP_AGE_JITTERY`, `SNAP_AGE_MODEL`).
-- `ComputeHeardTics`, `ComputeWasHeard`: the last 64 game tics whose frames came, a bit each.
+- `ComputeHeardStart`, `ComputeHeardTake`, `ComputeHeardWhole`, `ComputeHeardSettled`,
+  `ComputeHeardEnd` (`SnapHeard`,
+  `SnapDatagramMark`): which of the last 64 tics came whole. A datagram number skipped leaves the
+  tics it may be of in doubt: from the frame the one before it left unfinished, or else the tic
+  after, to the one the next began in the middle of, or else the tic before (`SnapHeardGap`). A
+  late datagram splits its gap and so settles its own tic. The newest tic is in doubt until its
+  frame's last datagram comes, and a tic between two numbers in a row had no frame, so it is told.
 - `ComputeEventAge`, `ComputeEventAgeBucket`: a branch event's age, the newest frame's game tic
   less the event's, and its bucket in `[snap] event age`.
 - `ComputeEventBeforeOccupant`: whether an event's date falls before its ghost's occupancy, by a
@@ -409,14 +433,19 @@ The generations (`computation/generation_compute.h`):
 The sampler (`computation/sample_compute.h`):
 - `ComputeSample`: a ghost's pose at a render time and the exit that drew it (`SNAP_SAMPLE_ABSENT`
   to `SNAP_SAMPLE_HELD`). `ComputePoseFromState`: the newest state's pose, unextrapolated.
+- `ComputeFlightOver`: whether a death told ended the flight a ghost's velocity has it on.
+  `ComputeFlightEnds`: a state as that death left it, which `ComputeSample` draws from.
 - `ComputeAheadPose`: the dated-ahead exit's pose between two records, or why it held
   (`SNAP_AHEAD_INTERP`, `SNAP_AHEAD_JUMP`, `SNAP_AHEAD_FIRST`); a pair across a teleport told holds.
 - `ComputeAheadFraction`, `ComputeHermite`, `ComputeFlightJoins`: how far between two records now
   falls, the curve through them, and whether flight can join them. `ComputeHermite` also draws the
   replay's ballistic reference ([csnap_replay.md](csnap_replay.md)).
 - `ComputeTicBucket`: the tic-gap buckets the interval and jump censuses share.
-- `ComputeGhostPathAt`: a ghost's place on a record tic, between the two positions about it, past
-  the newest along its velocity, and before the oldest back along that one's.
+- `ComputeGhostPathAt`: a ghost's place on a record tic, between the two positions about it (on its
+  own side of a teleport told of between them; one at rest at the older up to the last tic heard
+  whole, as a frame with no new place says it hadn't moved, where a mover's may have waited), past
+  the newest along its velocity, or there once its flight is over, and before the oldest back along
+  that one's.
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
   keeps its exact one, from the legacy spawn command or at level 3 the enter's remainders, while
   that rounds to the record's quarter-unit step, and otherwise takes the step's.
@@ -431,9 +460,9 @@ Which map a stream belongs to (`computation/join_compute.h`):
 
 ## Settings
 
-Client only, all archived: `fua_csnap_missile_extrap` (500 ms; 0 off; a value below the server's
-ballistic bridge is raised to it), `fua_csnap_age_servertime` (on), `fua_csnap_age_maxjitter` (50
-ms; 0 never falls back to arrival).
+Client only, all archived: `fua_csnap_missile_extrap` (1429 ms; 0 off; a lower value is raised to
+the 50 tics of `SNAP_BALLISTIC_CARRY_TICS`, so an archived 1000 is too), `fua_csnap_age_servertime`
+(on), `fua_csnap_age_maxjitter` (50 ms; 0 never falls back to arrival).
 
 ## Rules that must hold
 

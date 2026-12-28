@@ -54,6 +54,8 @@ Three rules:
 - `fua_viewtrace` (`features/frame/viewtrace.cpp`).
 - `fua_diligent_shot` (`features/hwrender/diligent/dgdiag.cpp`).
 - `fua_simtrace` (`mcp_simtrace.cpp`).
+- `fua_snap_record` and `fua_snap_stoprecord` (`features/net-snapshot/capture.cpp`).
+- `fua_csnap_record` and `fua_csnap_stoprecord` (`features/net-snapshot/record.cpp`).
 
 **Their own extension**
 

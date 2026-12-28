@@ -15,6 +15,8 @@
 #include <gtest/gtest.h>
 
 #include <math.h>
+#include <string.h>
+#include <vector>
 
 using namespace zx::netsnapshot;
 
@@ -292,32 +294,168 @@ TEST(SnapshotEventAge, BucketsAtTheReportsEdges)
 	EXPECT_EQ(4u, ComputeEventAgeBucket(12));
 }
 
-// [Kaori-Chani] The tics whose frames came: only one known missing isn't heard, and a late frame
-// fills its own in.
-TEST(SnapshotHeardTics, OnlyAFrameKnownMissingIsNotHeard)
+// [Kaori-Chani] A datagram's mark: "f" its frame's first, "l" its last, "fl" the only one.
+static SnapDatagramMark Mark(unsigned int seq, const char* place = "fl")
 {
-	unsigned long long heard = 1ull;
-	heard = ComputeHeardTics(heard, 100, 101);
-	heard = ComputeHeardTics(heard, 101, 104);
-	EXPECT_TRUE(ComputeWasHeard(heard, 104, 100));
-	EXPECT_TRUE(ComputeWasHeard(heard, 104, 101));
-	EXPECT_FALSE(ComputeWasHeard(heard, 104, 102));
-	EXPECT_FALSE(ComputeWasHeard(heard, 104, 103));
-	EXPECT_TRUE(ComputeWasHeard(heard, 104, 104));
-	EXPECT_TRUE(ComputeWasHeard(heard, 104, 105)) << "not due yet";
-	heard = ComputeHeardTics(heard, 104, 102);
-	EXPECT_TRUE(ComputeWasHeard(heard, 104, 102)) << "late";
-	EXPECT_FALSE(ComputeWasHeard(heard, 104, 103));
-	EXPECT_EQ(heard, ComputeHeardTics(heard, 104, 104)) << "twice";
+	SnapDatagramMark mark = { seq, strchr(place, 'f') != NULL, strchr(place, 'l') != NULL };
+	return mark;
 }
 
-TEST(SnapshotHeardTics, KeepsSixtyFourTics)
+// [Kaori-Chani] The tics of [from, to] not told whole.
+static std::vector<int> Doubt(const SnapHeard& heard, int from, int to)
 {
-	const unsigned long long far = ComputeHeardTics(1ull, 0, 63);
-	EXPECT_TRUE(ComputeWasHeard(far, 63, 0)) << "the oldest kept";
-	EXPECT_FALSE(ComputeWasHeard(far, 63, 1));
-	EXPECT_EQ(1ull, ComputeHeardTics(~0ull, 0, 64)) << "a jump past them all";
-	EXPECT_TRUE(ComputeWasHeard(1ull, 64, 0)) << "too old to say";
-	EXPECT_EQ(1ull | (1ull << 63), ComputeHeardTics(1ull, 63, 0));
-	EXPECT_EQ(1ull, ComputeHeardTics(1ull, 64, 0)) << "too old to keep";
+	std::vector<int> tics;
+	for (int tic = from; tic <= to; ++tic)
+	{
+		if (ComputeHeardWhole(heard, tic) == false)
+			tics.push_back(tic);
+	}
+	return tics;
+}
+
+typedef std::vector<int> Tics;
+
+// [Kaori-Chani] Frames of one datagram: a lost one's tic alone is in doubt, till it comes late, and
+// a tic the server sent nothing for isn't.
+TEST(SnapshotHeard, OnlyALostFramesTicsAreInDoubt)
+{
+	SnapHeard heard;
+	ComputeHeardStart(heard, Mark(10), 100);
+	EXPECT_EQ(Tics({ 98, 99 }), Doubt(heard, 98, 101)) << "before the stream, and not due yet";
+	ComputeHeardTake(heard, Mark(11), 101);
+	ComputeHeardTake(heard, Mark(12), 103);
+	EXPECT_EQ(Tics(), Doubt(heard, 100, 104)) << "no number skipped, so 102 had no frame";
+	ComputeHeardTake(heard, Mark(15), 106);
+	EXPECT_EQ(Tics({ 104, 105 }), Doubt(heard, 100, 107));
+	ComputeHeardTake(heard, Mark(14), 105);
+	EXPECT_EQ(Tics({ 104 }), Doubt(heard, 100, 107)) << "late";
+	ComputeHeardTake(heard, Mark(14), 105);
+	EXPECT_EQ(Tics({ 104 }), Doubt(heard, 100, 107)) << "twice";
+	ComputeHeardTake(heard, Mark(17), 108);
+	ComputeHeardTake(heard, Mark(13), 104);
+	EXPECT_EQ(Tics({ 107 }), Doubt(heard, 100, 108)) << "an older gap closed, not the newer";
+	EXPECT_EQ(2u, heard.gapCount) << "with what went before the stream";
+	EXPECT_EQ(108, ComputeHeardEnd(heard));
+}
+
+// [Kaori-Chani] A cut frame is told whole only once all of it came, whichever part is lost.
+TEST(SnapshotHeard, ACutFrameIsInDoubtWithoutAnyOfItsDatagrams)
+{
+	for (int lost = 0; lost < 3; ++lost)
+	{
+		static const char* const place[3] = { "f", "", "l" };
+		SnapHeard heard;
+		ComputeHeardStart(heard, Mark(1), 50);
+		for (int k = 0; k < 3; ++k)
+		{
+			if (k != lost)
+				ComputeHeardTake(heard, Mark(2 + k, place[k]), 51);
+			if (k < 2)
+			{
+				EXPECT_FALSE(ComputeHeardWhole(heard, 51) && (heard.tic == 51)) << lost << k;
+			}
+		}
+		EXPECT_EQ((lost == 2) ? 50 : 51, ComputeHeardEnd(heard)) << "more may be on its way";
+		ComputeHeardTake(heard, Mark(5), 52);
+		EXPECT_EQ(Tics({ 51 }), Doubt(heard, 50, 52)) << lost;
+		EXPECT_EQ(52, ComputeHeardEnd(heard));
+		ComputeHeardTake(heard, Mark(2 + lost, place[lost]), 51);
+		EXPECT_EQ(Tics(), Doubt(heard, 50, 52)) << lost;
+	}
+}
+
+// [Kaori-Chani] A gap over the ends of two cut frames leaves both in doubt, each settled by its
+// own.
+TEST(SnapshotHeard, AGapAcrossTwoFramesIsSettledByEach)
+{
+	SnapHeard heard;
+	ComputeHeardStart(heard, Mark(1, "f"), 50);
+	EXPECT_EQ(Tics({ 50 }), Doubt(heard, 50, 51));
+	EXPECT_EQ(49, ComputeHeardEnd(heard));
+	ComputeHeardTake(heard, Mark(5, "l"), 52);
+	EXPECT_EQ(Tics({ 50, 51, 52 }), Doubt(heard, 50, 52));
+	ComputeHeardTake(heard, Mark(2, "l"), 50);
+	EXPECT_EQ(Tics({ 51, 52 }), Doubt(heard, 50, 52));
+	ComputeHeardTake(heard, Mark(4, "f"), 52);
+	EXPECT_EQ(Tics({ 51 }), Doubt(heard, 50, 52));
+	ComputeHeardTake(heard, Mark(3), 51);
+	EXPECT_EQ(Tics(), Doubt(heard, 50, 52));
+}
+
+// [Kaori-Chani] A first datagram that isn't its frame's first leaves that frame in doubt, and one
+// missing with no tic between its neighbours leaves both theirs.
+TEST(SnapshotHeard, WhatCannotBePlacedStaysInDoubt)
+{
+	SnapHeard heard;
+	ComputeHeardStart(heard, Mark(7, "l"), 50);
+	EXPECT_EQ(Tics({ 49, 50 }), Doubt(heard, 49, 50));
+	ComputeHeardTake(heard, Mark(6, "f"), 50);
+	EXPECT_EQ(Tics({ 49 }), Doubt(heard, 49, 50));
+	ComputeHeardTake(heard, Mark(9), 51);
+	EXPECT_EQ(Tics({ 49, 50, 51 }), Doubt(heard, 49, 51));
+}
+
+// [Kaori-Chani] A recording's payload has no number, so nothing is known missing.
+TEST(SnapshotHeard, APayloadWithNoNumberIsAWholeFrame)
+{
+	SnapHeard heard;
+	ComputeHeardStart(heard, SnapDatagramMark(), 50);
+	EXPECT_EQ(Tics({ 49 }), Doubt(heard, 49, 50));
+	ComputeHeardTake(heard, SnapDatagramMark(), 53);
+	ComputeHeardTake(heard, SnapDatagramMark(), 52);
+	EXPECT_EQ(Tics(), Doubt(heard, 50, 53));
+	EXPECT_EQ(53, ComputeHeardEnd(heard));
+}
+
+// [Kaori-Chani] 64 tics are told of and as many gaps kept, two taken for one past them, which
+// leaves no lost tic told.
+TEST(SnapshotHeard, KeepsSixtyFourTicsAndGaps)
+{
+	SnapHeard heard;
+	ComputeHeardStart(heard, Mark(1), 0);
+	ComputeHeardTake(heard, Mark(3), 2);
+	ComputeHeardTake(heard, Mark(4), 64);
+	EXPECT_FALSE(ComputeHeardWhole(heard, 1)) << "the oldest kept";
+	ComputeHeardTake(heard, Mark(5), 65);
+	EXPECT_TRUE(ComputeHeardWhole(heard, 1)) << "too old to say";
+	ComputeHeardTake(heard, Mark(6), 67);
+	EXPECT_EQ(0u, heard.gapCount) << "and its gap is dropped";
+
+	// [Kaori-Chani] Cut frames of four with every other datagram lost: two gaps a tic.
+	ComputeHeardStart(heard, Mark(1), 100);
+	for (int tic = 101; tic < 150; ++tic)
+	{
+		const unsigned int seq = 2 + ((tic - 101) * 4);
+		ComputeHeardTake(heard, Mark(seq + 1, ""), tic);
+		ComputeHeardTake(heard, Mark(seq + 3, "l"), tic);
+	}
+	EXPECT_EQ(kSnapHeardGaps, heard.gapCount);
+	EXPECT_EQ(49u, Doubt(heard, 101, 149).size());
+	// [Kaori-Chani] A late one splits a gap of a full list, whose tics stay in doubt.
+	const unsigned int seq = 2 + (48 * 4);
+	ComputeHeardTake(heard, Mark(seq + 9, ""), 151);
+	ComputeHeardTake(heard, Mark(seq + 6, ""), 150);
+	EXPECT_EQ(kSnapHeardGaps, heard.gapCount);
+	EXPECT_EQ(51u, Doubt(heard, 101, 151).size());
+}
+
+// [Kaori-Chani] A stream whole but for a cut of 30 tics: a loss in it is settled so long after the
+// first tic past the cut, and one before it as ever.
+TEST(SnapshotClock, ALossIsSettledFromTheFirstTicHeardAfterIt)
+{
+	SnapHeard heard;
+	const SnapDatagramMark first = { 1, true, true };
+	ComputeHeardStart(heard, first, 1);
+	for (int tic = 2; tic <= 60; ++tic)
+	{
+		if ((tic >= 21) && (tic <= 50))
+			continue;
+		const SnapDatagramMark mark = { (unsigned int)tic, true, true };
+		ComputeHeardTake(heard, mark, tic);
+	}
+	EXPECT_EQ(11, ComputeHeardSettled(heard, 20, 8));
+	EXPECT_EQ(19, ComputeHeardSettled(heard, 51, 8)) << "the cut's own wait from tic 51 on";
+	EXPECT_EQ(19, ComputeHeardSettled(heard, 58, 8));
+	EXPECT_EQ(50, ComputeHeardSettled(heard, 59, 8));
+	EXPECT_EQ(51, ComputeHeardSettled(heard, 60, 8));
 }

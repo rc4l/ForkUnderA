@@ -163,21 +163,14 @@ bool Reached(const sector_t *sector)
 	return i >= 0 && i < (ptrdiff_t)g_stamps.size() && g_stamps[i] == g_stamp;
 }
 
-// [Doruk-Aksoy] Each sector's box from its lines, made once a level.
+// [Doruk-Aksoy] Each sector's box, made once a level by the first view that asks, which a tic may be running beside.
 static const std::vector<Box> &SectorBoxes()
 {
 	static std::vector<Box> boxes;
 	static int madeFor = 0;
 	if (madeFor == zx::gamecopy::CopyLevel() && boxes.size() == (size_t)numsectors) return boxes;
 	madeFor = zx::gamecopy::CopyLevel();
-	boxes.assign(numsectors, ComputeEmptyBox());
-	const auto point = [](const vertex_t *v) { const double x = FIXED2DBL(v->x), y = FIXED2DBL(v->y); return Box{ x, y, x, y }; };
-	for (int i = 0; i < numsectors; i++)
-		for (int l = 0; l < sectors[i].linecount; l++)
-		{
-			ComputeGrowBox(boxes[i], point(sectors[i].lines[l]->v1));
-			ComputeGrowBox(boxes[i], point(sectors[i].lines[l]->v2));
-		}
+	ComputeSectorBoxes(sectors, numsectors, boxes);
 	return boxes;
 }
 

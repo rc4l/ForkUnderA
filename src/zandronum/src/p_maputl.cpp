@@ -1656,11 +1656,11 @@ static AActor *RoughBlockCheck (AActor *mo, int index, void *param)
 				continue;
 			}
 			// [Doruk-Aksoy] uzdoom@a8e7a7c9c9: frontonly keeps one side of the searcher's frontline, fov an arc of its facing.
-			if (info->frontonly && !zx::decoratemethods::ComputeRoughFrontKeeps(FIXED2DBL(link->Me->x - mo->x), FIXED2DBL(link->Me->y - mo->y), yaw))
+			if (info->frontonly && !zx::decoratemethods::ComputeRoughFrontKeeps(FIXED2DBL(mo->Vec2To(link->Me).x), FIXED2DBL(mo->Vec2To(link->Me).y), yaw))
 			{
 				continue;
 			}
-			if (info->fov > 0 && !zx::decoratemethods::ComputeInFov(R_PointToAngle2(mo->x, mo->y, link->Me->x, link->Me->y) * (360. / 4294967296.), yaw, info->fov))
+			if (info->fov > 0 && !zx::decoratemethods::ComputeInFov(mo->AngleTo(link->Me) * (360. / 4294967296.), yaw, info->fov))
 			{
 				continue;
 			}
