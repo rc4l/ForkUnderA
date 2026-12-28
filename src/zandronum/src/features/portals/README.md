@@ -26,6 +26,19 @@ are kept but neither drawn nor crossed. Every line portal is capped at visual
 The rules are in `computation/portals_compute`, numbered as UZDoom numbers them: which specials make what,
 UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world.portals` returns.
 
+## Through a line portal
+
+`computation/portaleye_compute` moves an eye, or any point and facing, through a line portal as UZDoom's
+`P_TranslatePortalXY`, `Angle` and `Z` do: turned about the origin line's first vertex, put at the destination
+line's second vertex, and raised by the floors' or ceilings' difference for a floor- or ceiling-aligned portal.
+
+- `P_LinePortalShows (portal)`: whether it shows its far side, a destination and the visible flag.
+- `P_LinePortalMove (portal)`: its `PortalMove` now, the rise read from both lines' planes as they stand.
+- `ComputePortalEye (move, pose)`: the pose on the far side; `ComputeInFrontOfLine` tells the side it is seen from.
+
+The turn comes from the two lines' directions in doubles (exact for parallel and square lines), and is also what
+`mAngleDiff` holds.
+
 ## What changed against the actor model
 
 - A Sector_SetPortal stack no longer spawns two hidden `StackPoint` actors, so a map reset can't destroy them.

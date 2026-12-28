@@ -59,7 +59,7 @@ CVAR(Bool, fua_dg_blendwalk, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 EXTERN_CVAR(Int, fua_dg_gpuview)
 
 // [Doruk-Aksoy] One of the frame's flat planes: its height, footprint, and the view whose walk captured it.
-struct FlatPlaneInfo { float h; zx::hwrender::FlatFootprint area; int mirrorView, stackSlot; };
+struct FlatPlaneInfo { float h; zx::hwrender::FlatFootprint area; int mirrorView, stackSlot, skyView; };
 
 // [Doruk-Aksoy] The frame's flat planes, and a flag for each piece that is one; only FUAMODEL's FlatSurface models are looked at, so a mod naming none pays a flag test a piece.
 static void FindFlatPlanes(const zx::levelmesh::MeshVertex *src, const zx::levelmesh::MeshPiece *pieces, int npieces,
@@ -85,7 +85,7 @@ static void FindFlatPlanes(const zx::levelmesh::MeshVertex *src, const zx::level
 			pl.area.minY = std::min(pl.area.minY, v[k].y); pl.area.maxY = std::max(pl.area.maxY, v[k].y);
 		}
 		if (k < p.range.count || !ComputeIsFlatPlane(p.flatSurface, p.solid, p.blendMode, p.hud, lo, hi)) continue;
-		pl.h = (lo + hi) * 0.5f; pl.mirrorView = p.mirrorView; pl.stackSlot = p.stackSlot;
+		pl.h = (lo + hi) * 0.5f; pl.mirrorView = p.mirrorView; pl.stackSlot = p.stackSlot; pl.skyView = p.skyView;
 		planes.push_back(pl);
 		isPlane[i] = 1;
 	}
@@ -134,7 +134,7 @@ static bool SplitAtFlatPlanes(const zx::levelmesh::MeshVertex *src, int nverts, 
 		heights.clear();
 		grid.Query(area, [&](int k) {
 			const FlatPlaneInfo &pl = planes[k];
-			if (pl.mirrorView == p.mirrorView && pl.stackSlot == p.stackSlot && ComputeStraddlesHeight(lo, hi, pl.h)) heights.push_back(pl.h);
+			if (pl.mirrorView == p.mirrorView && pl.stackSlot == p.stackSlot && pl.skyView == p.skyView && ComputeStraddlesHeight(lo, hi, pl.h)) heights.push_back(pl.h);
 		});
 		if (heights.empty()) continue;
 		quads.clear();
@@ -370,7 +370,7 @@ static void LayTicRun(const zx::levelmesh::MeshPiece &p, int k, unsigned j, cons
 	DynRun &r = g_tic.runs[j];
 	r.material = p.material; r.first = j * 6; r.count = 6; r.blend = p.blendMode;
 	r.translation = p.translation; r.depthBias = p.depthBias; r.redAlpha = p.redToAlpha; r.solid = p.solid;
-	r.flatPlane = false; r.hud = p.hud; r.mirrorView = p.mirrorView; r.stackSlot = p.stackSlot; r.onMirror = p.onMirror;
+	r.flatPlane = false; r.hud = p.hud; r.mirrorView = p.mirrorView; r.stackSlot = p.stackSlot; r.skyView = p.skyView; r.onMirror = p.onMirror;
 	r.cx = p.sortX; r.cy = p.sortY; r.cz = p.sortZ;
 	r.lo = r.hi = 0.f; r.minX = r.maxX = r.minZ = r.maxZ = 0.f;
 	r.atlasPage = atlased != NULL ? atlased->page : -1; r.general = -1;
@@ -857,6 +857,7 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 					r.hud = p.hud;
 					r.mirrorView = p.mirrorView;
 					r.stackSlot = p.stackSlot;
+					r.skyView = p.skyView;
 					r.onMirror = p.onMirror;
 					r.cx = p.sortX; r.cy = p.sortY; r.cz = p.sortZ;
 					r.lo = 1e30f; r.hi = -1e30f;
@@ -996,7 +997,7 @@ void DrawSolidDyn(Diligent::IDeviceContext *ctx)
 	for (unsigned i = 0; i < g_scene.dynRuns.Size(); i++)
 	{
 		const DynRun &r = g_scene.dynRuns[i];
-		if (r.count == 0 || r.hidden || !r.solid || r.blend != 0 || !zx::levelmesh::ComputeDrawsDynamicPiece(r.mirrorView, r.stackSlot, r.onMirror, g_pass.mirrorView, g_pass.stackSlot, -1)) continue;
+		if (r.count == 0 || r.hidden || !r.solid || r.blend != 0 || !zx::levelmesh::ComputeDrawsDynamicPiece(r.mirrorView, r.stackSlot, r.onMirror, g_pass.mirrorView, g_pass.stackSlot, -1, r.skyView, g_pass.skyView)) continue;
 		if (!zx::hwrender::ComputePassDrawsRun(i, g_scene.dynTicRuns, g_pass.inCameraPass)) continue;
 		if (SkyPortalLeavesOut(r.minX, r.maxX, r.minZ, r.maxZ)) continue;
 		if (g_pass.inCameraPass && i < g_scene.dynTicRuns) g_cameraTicDraws++;
@@ -1035,7 +1036,7 @@ void DrawMirrorFaceDecals(Diligent::IDeviceContext *ctx, int line)
 	for (unsigned i = 0; i < g_scene.dynRuns.Size(); i++)
 	{
 		const DynRun &r = g_scene.dynRuns[i];
-		if (r.count == 0 || r.hidden || !zx::levelmesh::ComputeDrawsDynamicPiece(r.mirrorView, r.stackSlot, r.onMirror, -1, -1, line)) continue;
+		if (r.count == 0 || r.hidden || !zx::levelmesh::ComputeDrawsDynamicPiece(r.mirrorView, r.stackSlot, r.onMirror, -1, -1, line, r.skyView, -1)) continue;
 		const int pipeline = ComputeDynamicPipeline(r.blend, r.redAlpha, r.depthBias, r.hud);
 		Diligent::IPipelineState *pso = g_pso.world[pipeline].RawPtr();
 		if (!pso) continue;
@@ -1125,7 +1126,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		for (unsigned i = 0; i < g_scene.dynRuns.Size(); i++)
 		{
 			const DynRun &r = g_scene.dynRuns[i];
-			if (r.count == 0 || r.hidden || !zx::levelmesh::ComputeDrawsDynamicPiece(r.mirrorView, r.stackSlot, r.onMirror, g_pass.mirrorView, g_pass.stackSlot, -1)) continue;
+			if (r.count == 0 || r.hidden || !zx::levelmesh::ComputeDrawsDynamicPiece(r.mirrorView, r.stackSlot, r.onMirror, g_pass.mirrorView, g_pass.stackSlot, -1, r.skyView, g_pass.skyView)) continue;
 			if (!zx::hwrender::ComputePassDrawsRun(i, g_scene.dynTicRuns, g_pass.inCameraPass)) continue;
 			if (SkyPortalLeavesOut(r.minX, r.maxX, r.minZ, r.maxZ)) continue;
 			if (g_pass.inCameraPass && i < g_scene.dynTicRuns) g_cameraTicDraws++;
