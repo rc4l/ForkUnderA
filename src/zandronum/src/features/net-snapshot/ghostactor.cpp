@@ -8656,9 +8656,12 @@ static void ghost_FlightReplay(AActor* pActor, const GhostFlightAt& flight, MsRi
 		&& (pRing->seedTic == gametic), (int)pose.spawnAgeTics, animTics, SNAP_SPAWNAGE_HORIZON);
 	if (steps <= 0)
 		return;
+	// [Doruk-Aksoy] features/subtic: the flight's spawn stay times each state at the mirror's speeds, as the seed replay's does.
+	MsSpawnOps spawnOps;
+	spawnOps.pActor = pActor;
 	pActor->tics = flight.bDied ? createdTics : ComputeMsSpawnStay(pActor->state, createdTics,
 		((pActor->GetDefault()->flags4 & MF4_RANDOMIZE) != 0) ? SNAP_MS_SPAWN_CUT : 0, pWire,
-		(int)pose.spawnAgeTics - (int)pose.appearAgeTics - 1, MsWalkOps());
+		(int)pose.spawnAgeTics - (int)pose.appearAgeTics - 1, spawnOps);
 	pRing->clockTic = flight.bDied ? flight.told.origin - 1 : clock - steps;
 	// [Kaori-Chani] A dead one's actions read the missile it was.
 	const ActorFlags flags = pActor->flags;
