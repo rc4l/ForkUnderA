@@ -36,6 +36,7 @@
 #include "features/net-snapshot/computation/teleport_compute.h"	// [Kaori-Chani] a place landed at
 #include "features/net-snapshot/computation/missilerun_compute.h"	// [Kaori-Chani] flights
 #include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] an actor's end
+#include "features/net-snapshot/computation/entryage_compute.h"	// [Kaori-Chani] a head's second
 #include "features/net-snapshot/computation/interest_compute.h"	// ComputeEventDelivery
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
@@ -1507,6 +1508,29 @@ bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entry
 	// [Kaori-Chani] The server tic, a tic before as an entry's is its appearTic's (c44d15).
 	entryTic = s.headTic - 1;
 	return true;
+}
+
+bool zx::netsnapshot::GhostStateEntry(unsigned int id, WORD& stateIdx, int& entryTic)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return false;
+	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
+	if (RecordEnds(id <= MAXPLAYERS, s.state.misc))
+		return false;
+	stateIdx = s.state.qstate;
+	entryTic = s.appearTic - 1;
+	return true;
+}
+
+bool zx::netsnapshot::GhostDied(unsigned int id, int tic)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+		return false;
+	const SnapGhost& g = g_ghosts[id];
+	return ((g.hist[g.head].state.misc & SNAPMISC_CORPSE) != 0)
+		|| (g.haveDied && (g.diedTic > tic) && (g.diedTic <= tic + SNAP_HEAD_HORIZON));
 }
 
 bool zx::netsnapshot::GhostEndTurns(unsigned int id, unsigned int& turns)

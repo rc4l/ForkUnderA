@@ -45,8 +45,7 @@ untold is one the client was told of.
 
 **Limits.** After a cut of over about three seconds such a Death never plays
 ([design.md](design.md), Appendix B12). A property a script changed that hadn't reached a client yet
-is at its class's default on the mirror. An effect before a jump in the first tic of a Death that
-lasts isn't told, as its records tell only its last branch. Where a mirror's own range or sight
+is at its class's default on the mirror. Where a mirror's own range or sight
 check goes another way than the server's, it draws the rest of that branch for itself.
 
 ## The way a Death went
@@ -124,6 +123,33 @@ it is taken only once due.
 **Limits.** An item picked up within a lost datagram of its `Stop` makes its last effects. One that
 its own last frame removes before the `Stop`, by a special and not by running out, makes none.
 
+## A Death that lasts, and jumped in its first tic
+
+Its records tell the state it stands in and the head of its last branch, not what it ran before the
+jump, and a mirror starts at that branch. So the mirror works the way out: every way from the
+Death's start through instant frames and the states they name (`ComputeMsWays` in
+[ghostactor.md](ghostactor.md)), less those that branched last to another head than the one told,
+and less those an `A_Jump`'s synced draw rules out. The frames all that are left share are run on
+the tic the server ran them, each alone (`ms_RunPath`), their jumps not followed, and the mirror is
+then set where the record has it. One way gives all its effects. Two that nothing tells apart, as by
+an `A_JumpIf` whose branches jump on to one label, give what both make.
+
+It is asked in two places:
+- **A detour** (`ms_DetourFrom`), which tells where a Death from outside the actor's tick began: a
+  monster's or a barrel's. The way goes to the state a record or branch event told of the same tic
+  (`GhostStateEntry`), or to the head, so an `A_JumpIf` the server took isn't walked past, and a
+  chain that would end but for a jump isn't refused. With neither told, its `SetState` finds its own
+  way.
+- **A record's jump** into a Death (`ms_RunDeathPath`): a missile's, which dies on its own tic, one
+  the client first sees dying, and a monster's or a barrel's whose detour was lost with its
+  datagram. It begins at the Death the explosion told, else any of the class's (`ms_DeathEntries`),
+  by a jump only for one told dead (`GhostDied`), which a barrel, never a corpse, isn't. A standing
+  one's record reads as seeded, and is its Death told up to 35 tics after it began, or 4 for one the
+  client only now sees (`ComputeMsSeedDies`).
+
+**Limits.** Where the first record of the Death to come is of a state past the first timed one, the
+branch runs from its head down its own chain, so frames an `A_JumpIf` passed along it still run.
+
 ## On a mirror
 
 Its place is dated by when its state began, on which the actor came to stand there, and not by its
@@ -171,4 +197,4 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
 - `tools/fuactl/scenarios/netlastcull.mjs`: three hundred removed at once near their `Stop`, whose
   effects no client makes, and the snapshot bytes that telling of them takes.
 - `tools/fuactl/scenarios/netfirstframes.mjs`: the effects before a jump in the first tic of a Death
-  that lasts. It fails, by the limit above.
+  that lasts, by a jump taken or not, to one of two, and by ways a client can and can't tell apart.

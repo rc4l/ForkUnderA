@@ -12,7 +12,7 @@ test("each Death's first tic ends in a timed frame, every jump to a label it has
     for (const [, to] of death.join(" ").matchAll(/"(\w+)"|Goto (\w+)/g))
       if (to) assert.ok(text.includes(`  ${to}:\n`), to);
     assert.equal(text.match(new RegExp(`${MARK}T`, "g")).length,
-      death.filter((w) => w.startsWith("Rest ")).length);
+      death.filter((w) => /^(Rest|Only) /.test(w)).length);
   }
   assert.ok(deathText(DEATHS.find((d) => d.name === "meeting")).includes("    Goto Big\n  Go:\n"));
   assert.equal(CASES.length, KINDS.length * DEATHS.length);

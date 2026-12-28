@@ -92,6 +92,7 @@
 #include "features/net-snapshot/computation/stand_compute.h"	// [Kaori-Chani] standing players
 #include "features/net-snapshot/computation/missilerun_compute.h"	// [Kaori-Chani] flights
 #include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] an actor's end
+#include "features/net-snapshot/computation/entryage_compute.h"	// [Kaori-Chani] a head's second
 #include "features/net-snapshot/computation/watchplay_compute.h"	// [Kaori-Chani] who is watched
 #include "features/net-snapshot/computation/shownlog_compute.h"	// [Kaori-Chani] frames shown
 #include "features/net-snapshot/computation/lead_compute.h"	// [Kaori-Chani] players a tic on
@@ -4951,6 +4952,10 @@ static void ghost_TakeDetour(unsigned int id, WORD qstate, int tic)
 	g_detours.Push(detour);
 }
 
+// [Kaori-Chani] The state a detour's SetState goes on from, defined with the jump's path below.
+static FState* ms_DetourFrom(MsRing& ring, AActor* pActor, FState* pEntry, int tic,
+	unsigned int owed);
+
 // [Doruk-Aksoy] A detour its server copy took within a tic: the mirror goes through the same SetState on that tic, running only its spawners and each once, onto the state the server came back to.
 static void ghost_RunDetour(const GhostDetour& detour)
 {
@@ -4959,15 +4964,18 @@ static void ghost_RunDetour(const GhostDetour& detour)
 	if ((pActor == NULL) || (g_mirrorGen[id] != detour.gen))
 		return;
 	FState* const pEntry = ghost_StateFromIndex(pActor, detour.qstate);
-	if ((pEntry == NULL) || ghost_StateChainDeadEnds(pActor, pEntry))
+	if (pEntry == NULL)
 		return;
 	MsRing* const pRing = ms_Ring(id, pActor);
 	// [Doruk-Aksoy] Owed the tics the mirror's clock stands past it, as an advance's step entered that long ago is.
 	const unsigned int owed = ms_Owed(detour.tic);
-	if (ms_SpawnAt(pActor, id, pEntry, detour.tic, owed) == false)
+	FState* const pFrom = (pRing != NULL)
+		? ms_DetourFrom(*pRing, pActor, pEntry, detour.tic, owed) : pEntry;
+	if ((pFrom == NULL) || ghost_StateChainDeadEnds(pActor, pFrom)
+		|| (ms_SpawnAt(pActor, id, pFrom, detour.tic, owed) == false))
 		return;
 	if (pRing != NULL)
-		ms_PushChain(*pRing, pEntry, pActor->state, gametic - (int)owed, detour.tic, true);
+		ms_PushChain(*pRing, pFrom, pActor->state, gametic - (int)owed, detour.tic, true);
 }
 
 // [Kaori-Chani] The detours told since the last frame, in the order they came.
@@ -7456,22 +7464,151 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 	}
 }
 
-// [Doruk-Aksoy] A record's jump a frame on the mirror's own way names, such as an A_JumpIfInventory closing a loop: the zero-tic frames the server passed to it that tic, which no record shows, run on that tic before the set.
-static void ms_RunJumpPath(MsRing& ring, AActor* pActor, const FState* pWire, int entryTic,
+namespace {
+// [Kaori-Chani] The engine's states for ComputeMsWays: every state a frame names, and an A_Jump's
+// draw as its server made it for this mirror's actor on the tic.
+struct MsWayOps
+{
+	AActor* pActor;
+	unsigned int id;
+	int tic;
+	const FState* Next(const FState* p) const { return p->GetNextState(); }
+	bool Timed(const FState* p) const { return (p->Tics != 0) || (p->TicRange != 0); }
+	int Targets(const FState* p, const FState** pOut, int max) const
+	{
+		FState* targets[SNAP_MS_WAY_TARGETS];
+		const int n = StateJumpTargets(p, pActor->GetClass(), targets,
+			MIN(max, SNAP_MS_WAY_TARGETS));
+		for (int k = 0; k < n; ++k)
+			pOut[k] = targets[k];
+		return n;
+	}
+	bool Draw(const FState* p, int& call, const FState*& pOut) const
+	{
+		FState* pTo = NULL;
+		const bool bTold = JumpDrawTells(p, pActor, id, tic, call, pTo);
+		pOut = pTo;
+		return bTold;
+	}
+	// [Kaori-Chani] A jump on along its own chain is no branch to the server (NoteStateEntry).
+	bool Follows(const FState* p, const FState* pTo) const
+	{
+		return ms_LandsOn(p->GetNextState(), pTo);
+	}
+};
+}
+
+// [Kaori-Chani] The head told of a mirror's branch taken on server tic `tic`, NULL for none.
+static const FState* ms_HeadOn(const AActor* pActor, int tic)
+{
+	int toldTic = 0;
+	const FState* const pHead = ms_WireHead(pActor, toldTic);
+	return (toldTic == tic) ? pHead : NULL;
+}
+
+// [Kaori-Chani] Runs the frames the server passed on server tic `tic`, each alone, false where one
+// ended the mirror.
+static bool ms_RunPath(MsRing& ring, AActor* pActor, const FState* const* path, int n, int tic,
 	unsigned int ageTics)
 {
-	const MsJumpOps ops = { pActor->GetClass() };
-	const FState* path[SNAP_MS_RING];
-	const int n = ComputeMsRingPath(ring, (pActor->tics < 0) ? INT_MAX : ring.clockTic + pActor->tics,
-		entryTic, pWire, ops, [pActor](int from, int to) { return ms_TicsApart(pActor, from, to); },
-		path, (int)SNAP_MS_RING);
 	for (int k = 0; k < n; ++k)
 	{
-		if (ms_SpawnAt(pActor, ring.id, const_cast<FState*>(path[k]), entryTic,
-			ms_Owed(entryTic), true) == false)
-			return;
-		ComputeMsPush(ring, path[k], gametic - (int)ageTics, entryTic, true);
+		if (ms_SpawnAt(pActor, ring.id, const_cast<FState*>(path[k]), tic, ms_Owed(tic), true)
+			== false)
+			return false;
+		ComputeMsPush(ring, path[k], gametic - (int)ageTics, tic, true);
 	}
+	return true;
+}
+
+// [Doruk-Aksoy] A record's jump a frame on the mirror's own way names, such as an A_JumpIfInventory closing a loop: the zero-tic frames the server passed to it that tic, which no record shows, run on that tic before the set; whether there is such a way.
+static bool ms_RunJumpPath(MsRing& ring, AActor* pActor, const FState* pWire, int entryTic,
+	unsigned int ageTics)
+{
+	const MsWayOps ops = { pActor, ring.id, entryTic };
+	const FState* path[SNAP_MS_WAY];
+	const int n = ComputeMsRingPath(ring,
+		(pActor->tics < 0) ? INT_MAX : ring.clockTic + pActor->tics,
+		entryTic, pWire, ms_HeadOn(pActor, entryTic), ops,
+		[pActor](int from, int to) { return ms_TicsApart(pActor, from, to); }, path);
+	ms_RunPath(ring, pActor, path, n, entryTic, ageTics);
+	return n >= 0;
+}
+
+// [Kaori-Chani] The Deaths a mirror's actor may have entered: the one its explosion told, else
+// Death with, for any but a missile, those of a damage type or an extreme one.
+static int ms_DeathEntries(AActor* pActor, const FState** pOut, int max)
+{
+	const FState* const pTold = ms_ToldEntry(pActor);
+	pOut[0] = (pTold != NULL) ? pTold : pActor->FindState(NAME_Death);
+	int n = 1;
+	FActorInfo* const pInfo = pActor->GetClass()->ActorInfo;
+	if ((pTold != NULL) || (pActor->GetDefault()->flags & MF_MISSILE) || (pInfo == NULL)
+		|| (pInfo->StateList == NULL))
+		return n;
+	const FStateLabel* const pDeath = pInfo->StateList->FindLabel(NAME_Death);
+	for (int k = 0; (pDeath != NULL) && (pDeath->Children != NULL)
+		&& (k < pDeath->Children->NumLabels) && (n < max); ++k)
+		pOut[n++] = pDeath->Children->Labels[k].State;
+	return n;
+}
+
+// [Kaori-Chani] The ways a dead actor went from its Death's start to pLand on server tic `tic`, a
+// missile's by a jump and one not told dead, as a barrel, by none; false for a mirror in its Death.
+static bool ms_DeathWays(unsigned int id, AActor* pActor, const FState* pLand, int tic,
+	SnapMsWays<const FState*>& ways)
+{
+	const FState* const pHead = ms_HeadOn(pActor, tic);
+	const bool bShot = (pActor->GetDefault()->flags & MF_MISSILE) != 0;
+	const bool bTold = (pHead != NULL) || GhostDied(id, tic)
+		|| (bShot && ((pActor->flags & MF_MISSILE) == 0));
+	if (bShot && (bTold == false))
+		return false;
+	const FState* entries[SNAP_JUMP_TARGETS];
+	const int n = ms_DeathEntries(pActor, entries, SNAP_JUMP_TARGETS);
+	const MsJumpOps within = { pActor->GetClass() };
+	for (int k = 0; k < n; ++k)
+	{
+		int steps = 0;
+		if (ComputeMsBranchWalk(entries[k], 0, (const FState*)pActor->state, SNAP_HEAD_HORIZON,
+			within, SNAP_MS_BRANCH_DEPTH, steps))
+			return false;
+	}
+	const MsWayOps ops = { pActor, id, tic };
+	return ComputeMsWays(entries, n, pLand, pHead, ops, ways)
+		&& (ways.bJumps ? bTold : (bShot == false));
+}
+
+// [Kaori-Chani] A record's jump into a Death that jumped in its first tic: the frames the server
+// passed there on its way to pLand, run before the set; whether there is such a way.
+static bool ms_RunDeathPath(MsRing& ring, AActor* pActor, const FState* pLand, int tic,
+	unsigned int ageTics)
+{
+	SnapMsWays<const FState*> ways;
+	if (ms_DeathWays(ring.id, pActor, pLand, tic, ways) == false)
+		return false;
+	ms_RunPath(ring, pActor, ways.shared, ways.n, tic, ageTics);
+	return true;
+}
+
+// [Kaori-Chani] Where a detour went by a jump to the state a record told for its tic, or to that
+// Death's last branch, the frames all ways there share are run and it goes on from there.
+static FState* ms_DetourFrom(MsRing& ring, AActor* pActor, FState* pEntry, int tic,
+	unsigned int owed)
+{
+	WORD idx = SNAP_STATE_UNKNOWN;
+	int entryTic = 0;
+	const FState* const pHead = ms_HeadOn(pActor, tic);
+	const FState* const pLand = (GhostStateEntry(ring.id, idx, entryTic) && (entryTic == tic))
+		? ghost_StateFromIndex(pActor, idx) : pHead;
+	const FState* const pFrom = pEntry;
+	const MsWayOps ops = { pActor, ring.id, tic };
+	SnapMsWays<const FState*> ways;
+	if ((pLand == NULL) || (ComputeMsWays(&pFrom, 1, pLand, pHead, ops, ways) == false)
+		|| (ways.bJumps == false))
+		return pEntry;
+	return ms_RunPath(ring, pActor, ways.shared, ways.n, tic, owed)
+		? const_cast<FState*>(pLand) : NULL;
 }
 
 // [Kaori-Chani] For fua_snap_debug_jumplog, a record's set on a mirror whose words props carry: the
@@ -7790,8 +7927,12 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 			pRing->passTic = entryTic;
 		// [Kaori-Chani] A seed into its death chain is the death it is, run from the chain's entry
 		// through the ring as a jump's, or its death spawns would never run (B.48, B.50).
-		if ((verdict == MS_SEED) && ComputeMsSeedDies(ms_DeathChainEntry(pActor, pState) != NULL,
-			ms_DeathChainEntry(pActor, pActor->state) != NULL, (int)ageTics))
+		// [Kaori-Chani] As is one into a state a jump in the Death's first tic led to, or a barrel's
+		// or monster's whose detour was lost, which stood still, so its ring seeds.
+		SnapMsWays<const FState*> ways;
+		if ((verdict == MS_SEED) && ComputeMsSeedDies((ms_DeathChainEntry(pActor, pState) != NULL)
+			|| ms_DeathWays(pRing->id, pActor, pState, entryTic, ways),
+			ms_DeathChainEntry(pActor, pActor->state) != NULL, (int)ageTics, pRing->bFresh))
 			verdict = MS_JUMP;
 		if (verdict == MS_SEED)
 			++g_msSeed;
@@ -7835,16 +7976,19 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	const int setTic = ComputeMsDepartureTic(entryTic, chainTics) + cut;
 	const unsigned int setAge = ageTics + (unsigned int)(chainTics - cut);
 	g_msSetOwed = bRuns ? (int)ms_Owed(setTic) : -1;
-	// [Kaori-Chani] A jump into a death chain runs from the entry, so the spawners of the zero-tic
-	// states before the named state run as the server's did.
-	FState* const pFrom = (pHead != NULL) ? pHead
-		: ((verdict == MS_JUMP) ? ms_DeathEntry(pActor, pState) : pState);
-	if (fua_snap_debug_jumplog)
-		ms_UvRecordLog(pActor, pFrom, verdict, bNamedSet);
 	if (verdict == MS_BEHIND)
 		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
-	else if (((verdict == MS_JUMP) || (verdict == MS_UNDECIDED)) && (pHead == NULL))
-		ms_RunJumpPath(*pRing, pActor, pState, entryTic, ageTics);
+	// [Kaori-Chani] Up to where the set enters, a Death's last branch or the record's state.
+	const FState* const pLand = (pHead != NULL) ? pHead : pState;
+	const bool bLed = (((verdict == MS_JUMP) || (verdict == MS_UNDECIDED))
+			&& ms_RunJumpPath(*pRing, pActor, pLand, setTic, setAge))
+		|| ((verdict == MS_JUMP) && ms_RunDeathPath(*pRing, pActor, pLand, setTic, setAge));
+	// [Kaori-Chani] A jump into a death chain with no such way runs from the entry, so the spawners
+	// of the zero-tic states before the named state run as the server's did.
+	FState* const pFrom = (pHead != NULL) ? pHead
+		: (((verdict == MS_JUMP) && (bLed == false)) ? ms_DeathEntry(pActor, pState) : pState);
+	if (fua_snap_debug_jumplog)
+		ms_UvRecordLog(pActor, pFrom, verdict, bNamedSet);
 	ms_NoteTold(*pRing, pState, entryTic, bHeld);
 	pRing->clockTic = setTic;
 	unsigned int aged = ms_SetAtEntry(pActor, pRing->id, pFrom, wantSprite, wantFrame,

@@ -265,6 +265,14 @@ unsigned int GhostLooksHistory(unsigned int id, SnapGhostPose* poses, int* gameT
 // tic it was entered on; false for none (c44d15).
 bool GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic);
 
+// [Kaori-Chani] The state a present ghost's newest record or branch event told, and the server tic
+// it was entered on; false for none, or an actor's end.
+bool GhostStateEntry(unsigned int id, WORD& stateIdx, int& entryTic);
+
+// [Kaori-Chani] Whether a present ghost's actor is told dead: a corpse, or one whose death event is
+// of server tic `tic` or within a second after it.
+bool GhostDied(unsigned int id, int tic);
+
 // [Kaori-Chani] Whether a death event ended a present ghost's flight before a record did.
 bool GhostFlightOver(unsigned int id);
 

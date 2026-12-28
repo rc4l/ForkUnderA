@@ -4285,6 +4285,37 @@ void zx::netsnapshot::SkipJumpDraws(unsigned int id, int tic, const FState* pSta
 	ComputeSkipJumpCalls(g_jdTic[id], g_jdCalls[id], tic, calls);
 }
 
+bool zx::netsnapshot::JumpDrawTells(const FState* pState, AActor* pActor, unsigned int id, int tic,
+	int& call, FState*& pTo)
+{
+	pTo = NULL;
+	if ((call < 0) || (pState->ActionFunc == NULL) || (id >= SNAP_MAXID)
+		|| (snap_JumpDrawOn() == false))
+		return false;
+	snap_CosFindFuncs();
+	// [Kaori-Chani] A block's calls may stand under a condition, so none after it has a number.
+	if (snap_FrameCalls(pState) > 0)
+	{
+		call = ((snap_JumpDrawBits(pState) & (JD_FRAME | JD_SPAWNS)) != 0) ? -1 : call;
+		return false;
+	}
+	if ((g_cosJump == NULL) || (pState->ActionFunc != g_cosJump))
+		return false;
+	const unsigned int made = ((g_jdTic != NULL) && (g_jdTic[id] == tic)) ? g_jdCalls[id] : 0;
+	const unsigned int at = made + (unsigned int)call++;
+	FxExpression* const pCount = snap_CosConstParam(pState, 0);
+	FxExpression* const pChance = snap_CosConstParam(pState, 1);
+	if ((IsJumpDrawState(pState) == false) || (snap_JumpDrawBits(pState) & JD_SPECIAL)
+		|| (pCount == NULL) || (pChance == NULL))
+		return false;
+	const int pick = ComputeJumpPick(pCount->EvalExpression(NULL).GetInt(),
+		pChance->EvalExpression(NULL).GetInt(), ComputeJumpDraw(id, tic, at, 0),
+		ComputeJumpDraw(id, tic, at, 1));
+	if (pick >= 2)
+		pTo = EvalExpressionState(pState->ParameterIndex - 1 + pick, pActor);
+	return true;
+}
+
 zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor* pOwner)
 	: pOuter(g_jdOpen), id(0), tic(0), call(0), rolls(0), bOpen(false), bClosed(false),
 	bMethods((pOuter != NULL) && pOuter->bMethods)

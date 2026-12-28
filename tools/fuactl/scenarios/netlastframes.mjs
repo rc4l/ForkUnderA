@@ -61,7 +61,7 @@ export const READ_TICS = SPOTS * GAP + CLIMB + STAY + SLOW + FREEZE_TICS + SETTL
 export const WHEN = 4, WHERE = 2;
 
 // [Kaori-Chani] The rest takes the cases, so another lane has its own (netfirstframes.mjs).
-const spawns = (cls, flags) => `A_SpawnItemEx("${cls}", 0, 0, 0, 0, 0, 1, 0, ${flags})`;
+export const spawns = (cls, flags) => `A_SpawnItemEx("${cls}", 0, 0, 0, 0, 0, 1, 0, ${flags})`;
 export const said = (l) => `    TNT1 A 0 ${spawns(SAID + l, "SXF_NOCHECKPOSITION")}\n`;
 export const mark = (l) => spawns(MARK + l, "SXF_NOCHECKPOSITION | SXF_CLIENTSIDE");
 export const endText = (words) => words.map((w) => {

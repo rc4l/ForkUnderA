@@ -315,6 +315,10 @@ Ghost lookups:
   server tic it was entered on, as an entry's is the tic before its appearTic (v45), a v47 age
   byte read less one (`HeadAgeTics`); none for an actor's end, whose turns are there instead
   (`GhostEndTurns`, [ended.md](ended.md)).
+- `GhostStateEntry`: the state its newest record or branch event told, and the server tic it was
+  entered on, dated as the head is; none for an actor's end.
+- `GhostDied`: whether it is told dead, as a corpse or by a death event of a tic or the second
+  after, which a record's jump into a Death asks ([ended.md](ended.md)).
 - `GhostFlightOver`: whether a death's event ended a present ghost's flight before a record did,
   which the mirror's trail asks, as its flag words are still a missile's.
 - `GhostPathTic`: the record tic that ghost's extrapolated path is counted from.

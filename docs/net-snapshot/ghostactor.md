@@ -464,16 +464,18 @@ where the state is the same one, and these rules make each pass's effects:
   out, as its next pass looks the same.
 - **The frames no record shows run.** The server enters the frame naming the jump and leaves it on
   one tic, with the zero-tic frames before it and those leading the label. Before a jump's set,
-  `ms_RunJumpPath` runs those (`ComputeMsJumpPath`) on the record's entry tic, once as any other
-  action (`ComputeMsRunOnce`), their frames' states never set. The way starts at the state the ring
-  left within 4 tics of that entry (`ComputeMsRingPath`), not where the mirror stands: past a
-  zero-tic jump it is in the next long frame already when the event comes. A frame the mirror ran
-  since on its own walk is left out (`ComputeMsRanSince`), as it may reach a 1-tic jump frame a tic
-  early, which no slack stops. A jump from elsewhere,
-  such as a pain's, finds no way and runs none. Every frame on the way runs, a synced `A_Jump`
-  drawing its call, but no jump one takes is followed (`MirrorRunsAlone`), the record's set being
-  where the mirror goes. A jump naming no label, as `A_Chase` into Melee, has no path, so zero-tic
-  frames leading that sequence still run on no mirror.
+  `ms_RunJumpPath` runs those (`ComputeMsWays`) on the record's entry tic, once as any other action
+  (`ComputeMsRunOnce`), their frames' states never set. The way starts at the state the ring left
+  within 4 tics of that entry (`ComputeMsRingPath`), not where the mirror stands: past a zero-tic
+  jump it is in the next long frame already when the event comes. A frame the mirror ran since on
+  its own walk is left out (`ComputeMsRanSince`), as it may reach a 1-tic jump frame a tic early,
+  which no slack stops. A jump from elsewhere, such as a pain's, finds no way and runs none. Every
+  frame on the way runs, a synced `A_Jump` drawing its call, but no jump one takes is followed
+  (`MirrorRunsAlone`), the record's set being where the mirror goes. Where more than one way leads
+  there, the head the record tells picks those that branched to it, then each `A_Jump`'s synced
+  draw, told ahead (`JumpDrawTells`), and only the frames all that are left share are run. A jump
+  naming no label, as `A_Chase` into Melee, has no path, so zero-tic frames leading that sequence
+  still run on no mirror.
 - **Frozen tics don't count.** A record's laps and that way are measured in the tics the actor ran
   (`ms_TicsApart`), or a pass a time freezer stops would read as another, and the way back be lost.
   A mirror still wakes a tic early or late, as its client guesses the freeze until told; late, the
@@ -1463,10 +1465,14 @@ state pointer:
   real states (`ComputeMsReaches`); its behind walk counts no tics left in a state that names no
   jump (`StateJumpTargets`, `ComputeMsBehindTicsLeft`), which the server may have cut short by a
   call a mirror skips (`A_SetTics`).
-- `ComputeMsJumpPath`, `ComputeMsLeadTo`: the frames a server ran in one tic from a state to a
-  record's by a jump one of them names: the zero-tic ones up to the jump's own, then those leading
-  its target, or none where the chain itself lands there. `ComputeMsRingPath`: the same from the
-  newest timed state the ring left within `SNAP_MS_SLACK` of the record's entry.
+- `ComputeMsWays`: every way a server can have gone in one tic from a state to a record's, by the
+  chain and the jumps its frames name (`StateJumpTargets`), and the frames all of them ran, in order
+  (`SnapMsWays`): the zero-tic ones, a jump's own frame, and those leading its target
+  (`SnapMsWayWalk`). A way whose last branch isn't the head told, or that a synced draw rules out,
+  is none, but draws that rule out every way are put aside. One of over `SNAP_MS_WAY` (64) frames,
+  or more ways than `SNAP_MS_WAY_STEPS` finds, gives all of them up. `ComputeMsRingPath`: the same
+  for a jump, from the newest timed state the ring left within `SNAP_MS_SLACK` of the record's
+  entry.
 - `ComputeMsLappedSlack`: the run-once slack, under the tics since a loop's last pass.
   `ComputeTerminalReentry`: whether an event lets a mirror go from its rest.
 - `ComputeMsReachesBranching`, `ComputeMsBranchWalk`: the reach that also enters each target of a
