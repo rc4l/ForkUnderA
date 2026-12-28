@@ -25,7 +25,7 @@ RECORD_FIELD = re.compile(r'^\s*ZX_(ACTOR|PLAYER|LEVEL|DECAL|FLATDECAL)_(FIELD|D
 SEAM = re.compile(r'ZX_SEAM(?:_UNTIMED)?\s*\(\s*"([^"]+)"\s*,\s*(\w+)\s*\)')
 EXTERN = re.compile(r'^[ \t]*extern[ \t]+((?:[\w:<>]+[ \t*&]+)+)([^;(){}]+);', re.M)
 CODE = ('.cpp', '.h', '.c', '.mm')
-HANDOFF_CALL = re.compile(r'\bzx::handoff::(QueuedForHandoff|QueuedBesideTic|RunOrQueue|AskMainFor|AskMain|QueuePrint|QueueUI)\s*\(')
+HANDOFF_CALL = re.compile(r'\bzx::handoff::(QueuedForHandoff|QueuedBesideTic|RunOrQueueFor|RunOrQueue|AskMainFor|AskMain|QueuePrint|QueueUI)\s*\(')
 DOC_BEGIN = '<!-- boundary:begin (python3 tools/boundary_tripwire.py --doc writes this section) -->'
 DOC_END = '<!-- boundary:end -->'
 
