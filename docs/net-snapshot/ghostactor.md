@@ -338,6 +338,12 @@ every frame's pass was full (`ComputeAnimDue`, `PassTouchedRecord`); the rest ke
 which the tic's run catches up, so a packet's pass steps only the mirrors it brought something new.
 `fua_csnap_packetanim` (dev mode, off) advances every visit, as before. Each id's ring sits in a
 dense slot (`ms_RingOf`), kept at its address, and a ring an id lets go is reused.
+
+A mirror whose actor is held still (`features/actor-hold`) runs none of this: `ghost_HoldStep` stands it in
+the record's state on the tics told, a late joiner's from its first frame. Once released it walks on
+from there to the mirror clock, not to the record's tic, running the tics between when its own walk
+would leave the record's state and when the server does (`ComputeReleasedRun`); the clock may lead
+the newest record by a few tics, and a mirror set to the record would trail those never held.
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
 of two tics each hold the tic's parity, which would otherwise lock one phase out.

@@ -137,6 +137,10 @@ prediction withholds position while the client's own extrapolation stays within
 bridged by the law ([Interest management and
 bandwidth](design.md#5-interest-management-and-bandwidth)).
 
+Neither withholds APPEAR for an actor held still (`features/actor-hold`, `FUAF_HELD` in its FLAGS words):
+the client's walk would run on from the state it holds, so it is told every state change during a
+hold, and the state again as one begins and ends (`HoldEdgeOf`, `ComputeHoldOwesState`).
+
 ## Data structures
 
 - `freezeBelieved`, in each `SnapClientState`: the newest freeze record its client acknowledged.
