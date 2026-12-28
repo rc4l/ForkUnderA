@@ -46,9 +46,12 @@ export const MOVE_SCRIPT = 2, ASIDE = 128;
 // [Kaori-Chani] The rocket's Death, past the hit's own frame and over before its lost record is
 // sent again, and the tics between two puffs of smoke.
 export const RUN_DEATH = 8, PUFF_TICS = 4;
-// [Kaori-Chani] Its damage, whose push is a quarter unit a tic: a speed the wire carries (1/4 a
-// step), and a first tic's move that rounds to the same whole unit.
-export const RUN_DAMAGE = 2;
+// [Kaori-Chani] Its damage and the target's mass, whose push is just under half a unit a tic: a
+// speed the wire tells as half a unit, and a first tic's move that rounds to the same whole one.
+export const RUN_DAMAGE = 2, TARGET_MASS = 51;
+// [Kaori-Chani] The tics the target stands before the first shot: run over so long, its speed puts
+// it past all a rocket flies until its Death's next copy; nearer, a rocket could still stop at it.
+export const STOOD_TICS = 210;
 // [Kaori-Chani] Where a rocket stands as it hits: short of the target's box by under a step.
 export const HIT_X = TARGET_X - TARGET_RADIUS - ROCKET_RADIUS;
 // [Kaori-Chani] Units past there a puff may stand, as a mirror stops at the contact, which can be
@@ -134,6 +137,7 @@ Actor ${TARGET} ${TARGET_ED}
   Radius ${TARGET_RADIUS}
   Height 56
   Health 100000
+  Mass ${TARGET_MASS}
   PainChance 256
   +SOLID
   +SHOOTABLE
@@ -315,6 +319,7 @@ export async function judgeNetplay(set, label) {
   await cap.exec(sc, `fua_snap_debug_ackdelay ${ACK_DELAY}`, { quietMs: 100 });
   await serverReport(set);
   await cap.exec(sc, "fua_snap_stats 60", { quietMs: 100 });
+  await cap.waitTics(sc, STOOD_TICS);
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.waitTics(sc, READ_TICS);
   const report = lossReportOf(await serverReport(set));
