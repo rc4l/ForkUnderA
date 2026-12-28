@@ -26,6 +26,9 @@ and is at rest where it ended, a flight's spawn age held to one a client draws
 (`ComputeEndSpawnAge`). An actor a script removed, or that met a sky or a horizon line, tells
 its flight and no Death, as does one with no Death state.
 
+`NoteDeath` first notes an actor that has none yet: one a server's first map placed, at rest since
+before the first capture, as states are noted only as they are entered from then on.
+
 `snap_CaptureEnds` puts the kept ones after each sweep's actors. One goes to every client in the map
 at its first capture, however far, as an enter, a missile and a terminal record always do. For one
 that joins later (`ForgetEnds`) it is out of the world, so `BuildDelta` sends them neither it nor an

@@ -628,10 +628,12 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 
 void zx::netsnapshot::NoteDeath( AActor *pActor, FState *pDeath )
 {
-	if ((g_bNoteEntries == false) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID)
-		|| (g_entryNotes[pActor->NetID].pActor != pActor))
+	if ((g_bNoteEntries == false) || (pActor->NetID == 0) || (pActor->NetID >= SNAP_MAXID))
 		return;
 	SnapEntryNote& n = g_entryNotes[pActor->NetID];
+	// [Kaori-Chani] One at rest since before the server's first capture has no note yet.
+	if (n.pActor != pActor)
+		NoteStateEntry(pActor, false);
 	n.pHead = pDeath;
 	n.headTic = ActorTic(pActor);
 	n.deathTic = (pDeath != NULL) ? n.headTic : -1;
