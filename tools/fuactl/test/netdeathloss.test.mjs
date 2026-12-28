@@ -99,9 +99,9 @@ test("a hit tells the target's speed on the frame after, and no new place", () =
   assert.ok(section(TARGET, PUFF).includes(`Mass ${TARGET_MASS}`));
   const push = (RUN_DAMAGE / 8) * (100 / TARGET_MASS);
   assert.equal(Math.round(push), 0, "the whole unit it is told at");
-  const told = Math.round(push * 0.90625 * 4) / 4;
-  assert.equal(told, 0.5);
-  assert.ok(told * STOOD_TICS > 4 * ROCKET_SPEED, "past where a rocket gets to in the wait");
+  const told = [push, push * 0.90625].map((v) => Math.round(v * 4) / 4);
+  assert.deepEqual(told, [0.5, 0.25], "a change, so the frame after the lost one tells it");
+  assert.ok(told[1] * STOOD_TICS > 4 * ROCKET_SPEED, "past where a rocket gets to in the wait");
 });
 
 test("a client fails on smoke past the hit, a Death short, or no smoke to read", () => {

@@ -46,12 +46,13 @@ export const MOVE_SCRIPT = 2, ASIDE = 128;
 // [Kaori-Chani] The rocket's Death, past the hit's own frame and over before its lost record is
 // sent again, and the tics between two puffs of smoke.
 export const RUN_DEATH = 8, PUFF_TICS = 4;
-// [Kaori-Chani] Its damage and the target's mass, whose push is just under half a unit a tic: a
-// speed the wire tells as half a unit, and a first tic's move that rounds to the same whole one.
-export const RUN_DAMAGE = 2, TARGET_MASS = 51;
+// [Kaori-Chani] Its damage and the target's mass, whose push is 0.39 units a tic: told as half a
+// unit in the hit's lost frame and, slowed, as a quarter in the next, so it is sent again, and the
+// first tic's move rounds to the same whole unit. A push told alike in both waits for the loss.
+export const RUN_DAMAGE = 2, TARGET_MASS = 64;
 // [Kaori-Chani] The tics the target stands before the first shot: run over so long, its speed puts
 // it past all a rocket flies until its Death's next copy; nearer, a rocket could still stop at it.
-export const STOOD_TICS = 210;
+export const STOOD_TICS = 350;
 // [Kaori-Chani] Where a rocket stands as it hits: short of the target's box by under a step.
 export const HIT_X = TARGET_X - TARGET_RADIUS - ROCKET_RADIUS;
 // [Kaori-Chani] Units past there a puff may stand, as a mirror stops at the contact, which can be
