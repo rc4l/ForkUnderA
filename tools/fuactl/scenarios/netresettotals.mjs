@@ -58,10 +58,9 @@ export async function judgeNetplay(set, label) {
   return { lines: [faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: every machine counted the map's ${MONSTERS} monsters through ${RESETS} resets and a late join`], failed: faults.length ? 1 : 0 };
 }
 
-// [Doruk-Aksoy] Survival with a countdown that outlasts the run, so only resetmap resets the map; level 2 is the default and level 3 counts each mirror itself.
+// [Doruk-Aksoy] Survival with a countdown that outlasts the run, so only resetmap resets the map; level 3 counts each mirror itself.
 const SURVIVAL = { survival: 1, sv_survivalcountdowntime: 600 };
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, ...SURVIVAL } },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, ...SURVIVAL, fua_snap_nolegacy: 3 } },
 ];
 

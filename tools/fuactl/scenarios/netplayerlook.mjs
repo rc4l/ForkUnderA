@@ -93,6 +93,6 @@ export async function judgeNetplay(set, label) {
     : `PASS ${label}: the server, the observer and the late joiner drew the inherited pose and the kept picture, and the player turned over only on the ceiling`], failed: faults.length ? 1 : 0 };
 }
 
-export const CONFIGS = onSnapshots([{ name: "snap2", players: 1, observers: 1 }, { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: { fua_snap_nolegacy: 3 } }]);
+export const CONFIGS = onSnapshots([{ name: "snap3", players: 1, observers: 1 }, { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: { fua_snap_nolegacy: 3 } }]);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netplayerlook", wad: buildPlayerLookPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

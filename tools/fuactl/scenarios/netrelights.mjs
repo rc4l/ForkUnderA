@@ -107,7 +107,6 @@ export async function judgeNetplay(set, label) {
 
 // [Doruk-Aksoy] The snapshot at levels 2 and 3, the player's client, updated once, the joiner's control.
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 0, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 0,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

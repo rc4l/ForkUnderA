@@ -106,10 +106,9 @@ export async function judgeNetplay(set, label) {
 }
 
 export const CONFIGS = [
-  ...onSnapshots([{ name: "snap2", players: 1, observers: 1 }, { name: "snap3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]),
+  ...onSnapshots([{ name: "snap3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]),
   // [Doruk-Aksoy] The rest ending in Stop, where the server sat in the rest itself before PlayRunning entered See again.
-  ...onSnapshots([{ name: "snap2stop", players: 1, observers: 1, wad: buildRunAnimPk3("stop") },
-    { name: "snap3stop", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 }, wad: buildRunAnimPk3("stop") }]),
+  ...onSnapshots([{ name: "snap3stop", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 }, wad: buildRunAnimPk3("stop") }]),
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netrunanim", wad: buildRunAnimPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

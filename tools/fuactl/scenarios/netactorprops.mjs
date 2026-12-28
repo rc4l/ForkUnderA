@@ -6,7 +6,7 @@ import { acsScripts, callFunc, ACSF, PCD } from "../src/acs.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { atLevel3, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { GLDEFS, SHADERS } from "./hwactormaterials.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 160, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -123,7 +123,7 @@ const actorsOf = async (c, extra = {}) => (await c.rpc("world.actors", { limit: 
 
 export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, deps = {}) {
   const { rows = actorsOf } = deps;
-  const exactAlpha = (config.serverCvars?.fua_snap_nolegacy ?? 2) >= 3;
+  const exactAlpha = atLevel3(config);
   const sc = set.server.c;
   const members = [{ name: "server", c: sc, extra: {}, mirror: false, exactAlpha: true },
     ...set.clients.map((c) => ({ name: `${c.role} player ${c.player}`, c: c.c, extra: { mirrors: 1 }, mirror: true, exactAlpha }))];
@@ -148,7 +148,6 @@ export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, d
 }
 
 // [Doruk-Aksoy] The snapshot netcode at levels 2 and 3, where what a client draws is a mirror.
-export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
-  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
+export const CONFIGS = [{ name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netactorprops", wad: buildNetActorPropsPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

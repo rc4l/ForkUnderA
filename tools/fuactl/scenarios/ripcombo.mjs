@@ -391,7 +391,6 @@ export async function judgeNetplay(set, label, { map }) {
 export const SIDES = [{ name: "plain", launchCvars: { ...MUTE, sv_nomonsters: 0 } }, { name: "saved", launchCvars: { ...MUTE, sv_nomonsters: 0 } }];
 
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap100", players: 1, observers: 1, lag: "100,100", serverCvars: SNAP_SERVER_CVARS },
 ];

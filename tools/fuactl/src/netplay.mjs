@@ -11,14 +11,17 @@ import { crashedError, apiArgs } from "./play.mjs";
 
 export const NETPLAY_BRIDGE_PORT = 7820;
 export const NETPLAY_GAME_PORT = 10820;
-// [Doruk-Aksoy] The server cvars that run the snapshot netcode in place of the legacy commands, until they are the engine's defaults.
-export const SNAP_SERVER_CVARS = { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 2 };
+// [Doruk-Aksoy] The server cvars every netgame runs under unless its own say otherwise: snapshot level 3, where the engine's default is still 2.
+export const SNAP_SERVER_CVARS = { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 3 };
 // [Doruk-Aksoy] The server cvars that run the legacy commands alone, the snapshot netcode off.
 export const LEGACY_SERVER_CVARS = { fua_snap: 0, fua_snap_send: 0, fua_snap_nolegacy: 0 };
 // [Kaori-Chani] Whether a config's server runs snapshot level 3, its level a string under --matrix,
 // which lays it on a legacy config too, whose snapshot stays off.
-export const atLevel3 = (config) => Number(config?.serverCvars?.fua_snap_nolegacy) === 3
-  && Number(config.serverCvars.fua_snap ?? 1) !== 0;
+// [Doruk-Aksoy] One that names no level runs at SNAP_SERVER_CVARS' own.
+export const atLevel3 = (config) => {
+  const cvars = { ...SNAP_SERVER_CVARS, ...(config?.serverCvars || {}) };
+  return Number(cvars.fua_snap_nolegacy) === 3 && Number(cvars.fua_snap) !== 0;
+};
 
 // [Doruk-Aksoy] The game port a netgame on bridge port `port` hosts on, 3000 above it as the defaults are, so sets on different bridge ports never share one.
 export function gamePortFor(port) {
@@ -299,7 +302,7 @@ export async function launchNetplay(opts = {}, deps = {}) {
   let first = null;
   try {
     // [rc4l] Announcing through its cvar, so a caller's sv_broadcast 0 still turns it off.
-    const inst = await launch({ port: basePort, iwad, map, extraArgs: serverArgs({ files, gamePort, broadcast, cheats }), cvars: { ...(broadcast ? { sv_broadcast: 1 } : {}), ...cvars } });
+    const inst = await launch({ port: basePort, iwad, map, extraArgs: serverArgs({ files, gamePort, broadcast, cheats }), cvars: { ...SNAP_SERVER_CVARS, ...(broadcast ? { sv_broadcast: 1 } : {}), ...cvars } });
     set.server = { inst, c: null, role: "server" };
     // [Doruk-Aksoy] The first client boots beside the server, where it waited for the server to be up; the rest still wait for the one before, so each keeps its player number.
     if (specs.length) first = await launch(clientLaunch(set, 0, specs[0]));

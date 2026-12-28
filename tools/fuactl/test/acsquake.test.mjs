@@ -109,8 +109,8 @@ test("script 7 spawns a barrel and quakes on it in one tic, with the stock sound
     + "world/quake at (4.0, 5.0, 6.0), channel 2\n"
     + "plats/pt1_mid at (0.0, 0.0, 0.0), channel 1\n3 sounds playing\n"), 2);
   assert.equal(quakeChannels(""), 0);
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "ping100", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 2, 3]);
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "ping100"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3, 3]);
 });
 
 test("the DECORATE actor calls A_QuakeEx with every newer parameter, and its quake is held to them", () => {

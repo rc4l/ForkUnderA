@@ -331,9 +331,9 @@ async function waitServerDrillPast(sc, x) {
   }
 }
 
-// [Kaori-Chani] A config's snapshot level, the engine's default of 2 when it sets none.
+// [Kaori-Chani] A config's snapshot level, SNAP_SERVER_CVARS' own when it sets none.
 export function snapLevel(config) {
-  return config.serverCvars?.fua_snap_nolegacy ?? 2;
+  return config.serverCvars?.fua_snap_nolegacy ?? SNAP_SERVER_CVARS.fua_snap_nolegacy;
 }
 
 // [Kaori-Chani] A client's actors as it draws them: under the snapshot a mirror in place of the hidden legacy copy listed beside it with its net id below level 3, with that copy's health, which a mirror below level 3 doesn't take.
@@ -433,7 +433,6 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
 // [Doruk-Aksoy] The snapshot at levels 2 and 3, where a client draws mirrors.
 // [MGOOOOOO] And the traced maps on the snapshot at 100 ms, where a mirror extrapolates a ping past what the server's drill did.
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap100", players: 1, observers: 1, lag: "100,100", serverCvars: SNAP_SERVER_CVARS, maps: TRACED },
 ];

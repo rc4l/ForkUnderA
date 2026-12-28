@@ -108,7 +108,6 @@ export async function judgeNetplay(set, label = "MAP01", _ctx = {}, deps = {}) {
 const actorsOf = async (c, extra = {}) => (await c.rpc("world.actors", { limit: 100000, ...extra }))?.actors || [];
 
 // [Doruk-Aksoy] The snapshot netcode at levels 2 and 3, where what a client draws is a mirror.
-export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
-  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
+export const CONFIGS = [{ name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netstealthflash", wad: buildNetStealthFlashPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

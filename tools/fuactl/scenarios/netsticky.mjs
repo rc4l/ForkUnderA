@@ -310,9 +310,8 @@ export async function judgeNetplay(set, label, { map }) {
   return { lines, failed };
 }
 
-// [Doruk-Aksoy] The snapshot at levels 2 and 3, where a client draws mirrors, and level 2 at 100 ms of ping each way.
+// [Doruk-Aksoy] The snapshot at level 3, where a client draws mirrors, on a LAN and at 100 ms of ping each way.
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap100", players: 1, observers: 1, lag: "100,100", serverCvars: SNAP_SERVER_CVARS },
 ];

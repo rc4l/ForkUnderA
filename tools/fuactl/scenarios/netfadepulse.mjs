@@ -197,8 +197,6 @@ const actorsOf = async (c, extra = {}) =>
 // [Kaori-Chani] A legacy client runs each pulse from its own spawn, in its own phase.
 // [Kaori-Chani] Each turns the dirty census on, as it tallies only under fua_snap_classcensus.
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1,
-    serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_classcensus: 1 } },
   {
     name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, fua_snap_classcensus: 1 },

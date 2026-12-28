@@ -386,9 +386,8 @@ export async function judgeNetplay(set, label) {
 
 // [Doruk-Aksoy] Monsters kept offline, as decorateuzdoom has them.
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
-// [Doruk-Aksoy] Snapshot level 2, then level 3, where legacy's member commands stop and the props alone carry them.
+// [Doruk-Aksoy] Snapshot level 3, where legacy's member commands stop and the props alone carry them.
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 

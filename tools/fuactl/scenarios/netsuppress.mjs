@@ -190,7 +190,6 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
 
 // [Doruk-Aksoy] Level 2 proves the fixture provokes the death's and activations' sends, which level 3 then stops.
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

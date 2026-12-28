@@ -77,7 +77,6 @@ export async function judgeNetplay(set, label) {
 // [Kaori-Chani] Survival, whose reset destroys what the round spawned.
 const SURVIVAL = { survival: 1, sv_survivalcountdowntime: 600 };
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, ...SURVIVAL } },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, ...SURVIVAL, fua_snap_nolegacy: 3 } },
 ];

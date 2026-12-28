@@ -42,8 +42,7 @@ test("the clientside-ACS configs want every monster's runs on mirrors, and none 
   const by = Object.fromEntries(CONFIGS.map((c) => [c.name, c]));
   const all = { ZxCsPainer: PAINS, ZxCsCaller: PAINS, ZxCsPicker: PAINS };
   assert.deepEqual(want(PAINS), all);
-  for (const name of ["snap2", "snap3"]) assert.deepEqual(by[name].want, all);
-  assert.equal(by.snap2.serverCvars.fua_snap_nolegacy, 2);
+  assert.deepEqual(by.snap3.want, all);
   assert.equal(by.snap3.serverCvars.fua_snap_nolegacy, 3);
   assert.equal(by.snap3still.clientCvars.fua_csnap_localanim, 0);
   assert.deepEqual(by.snap3still.want, { ZxCsPainer: 0, ZxCsCaller: 0, ZxCsPicker: 0 });

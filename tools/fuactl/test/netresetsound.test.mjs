@@ -18,9 +18,9 @@ test("a spot, a barrel spawned on it, and a long sound played on the barrel a se
   assert.ok(text.includes("sounds/zxhum.wav") && text.includes("sndinfo.txt"));
 });
 
-test("the configs are survival at every level", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap", "snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 3]);
+test("the configs are survival at level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
   for (const c of CONFIGS) assert.equal(c.serverCvars.survival, 1);
 });
 

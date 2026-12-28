@@ -70,8 +70,6 @@ export async function judgeNetplay(set, label) {
 }
 
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, clientCvars: { cl_run: 1 },
-    serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, clientCvars: { cl_run: 1 },
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

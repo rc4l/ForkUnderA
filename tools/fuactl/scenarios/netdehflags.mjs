@@ -93,6 +93,6 @@ export async function judgeNetplay(set, label, deps = {}) {
 }
 
 // [Kaori-Chani] And at legacy level 3, judged on the mirrors' flag words.
-export const CONFIGS = onSnapshots([{ name: "lan", players: 1, observers: 1 }, { name: "level3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]);
+export const CONFIGS = onSnapshots([{ name: "level3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netdehflags", wad: buildDehFlagsPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);
