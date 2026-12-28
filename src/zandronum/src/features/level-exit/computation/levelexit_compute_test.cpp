@@ -177,12 +177,12 @@ TEST(LevelExit, PlainFloorExitsHurtNobody)
 	floor = ComputeFloorExit(kExitSecret, 0, true);
 	EXPECT_TRUE(floor.exits && !floor.killPlayers && !floor.hurts);
 	EXPECT_EQ(floor.kind, KIND_SECRET);
-	const SectorDamage end = ComputeSpecialDamage(kEnd);
+	const SectorDamage end = ComputeSpecialDamage(kEnd, false);
 	floor = ComputeFloorExit(end.flags, end.amount, true);
 	EXPECT_TRUE(floor.exits && !floor.killPlayers && !floor.hurts);
 	EXPECT_EQ(floor.kind, KIND_NORMAL);
 	EXPECT_FALSE(ComputeFloorExit(kEndLevel, 0, true).exits);
-	const SectorDamage nukage = ComputeSpecialDamage(kNukage);
+	const SectorDamage nukage = ComputeSpecialDamage(kNukage, false);
 	floor = ComputeFloorExit(nukage.flags, nukage.amount, true);
 	EXPECT_TRUE(!floor.exits && floor.hurts);
 }

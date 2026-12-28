@@ -15,11 +15,17 @@ SectorDamage Make(int amount, int interval, int leak, int type, unsigned flags =
 
 } // namespace
 
-SectorDamage ComputeSpecialDamage(int special)
+int ComputeNamedSpecial(int special, bool udmf)
 {
 	special &= ~kSecretMask;
-	// [Doruk-Aksoy] UZDoom's InitSectorSpecial: the low byte's named damage wins over any Boom or MBF21 bits beside it, Boom's silent ones included.
-	switch (special & 0xff)
+	if (udmf)
+		return special & 0xff;
+	return special >= 0 && special <= 0xff ? special : 0;
+}
+
+SectorDamage ComputeSpecialDamage(int special, bool udmf)
+{
+	switch (ComputeNamedSpecial(special, udmf))
 	{
 	case kHeal:					return Make(-1, 32, 0, kTypeNone, kHealUncapped);
 	case kInstantDeath:			return Make(999, 1, 256, kTypeInstantDeath);
@@ -35,7 +41,7 @@ SectorDamage ComputeSpecialDamage(int special)
 	case kLavaWimpy:
 	case kEastLavaDamage:		return Make(5, 16, 256, kTypeFire, kTerrainFx);
 	case kLavaHefty:			return Make(8, 16, 256, kTypeFire, kTerrainFx);
-	default:					break;	// [Doruk-Aksoy] no named damage, so the bits beside it decide, none at all for 255 or under
+	default:					break;	// [Doruk-Aksoy] no named damage, so the generalized bits decide, none at all for 255 or under
 	}
 	if (special & kDeathMask)
 	{
