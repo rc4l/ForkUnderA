@@ -109,15 +109,19 @@ const int64_t kAnyStep = INT64_MAX;
 // [Doruk-Aksoy] Where along x = at (y = at when swapped) a box of this half-width centred there would touch the wall, or false when nowhere.
 bool ComputeWallSpan(const Wall &wall, int64_t at, int64_t radius, bool swapped, int64_t &lo, int64_t &hi);
 
-// [Doruk-Aksoy] A line whose sides' floors differ by no more than a step, with the lower and the higher.
+// [Doruk-Aksoy] A line that stops nobody alone but may with another: for a walker its lower and its higher floor, for a flyer its lower ceiling and its higher floor.
 struct StepLine { Wall line; int32_t low, high; };
+// [Doruk-Aksoy] Those two in sixteenths, or false for a line that is the same on both sides.
+bool ComputeStep(const LineFacts &line, bool flies, int32_t &low, int32_t &high);
+// [Doruk-Aksoy] How far the higher may lie over the lower: a walker's step, or for a flyer its own height under it.
+int32_t ComputeStepSpan(const SizeGroup &size);
 // [Doruk-Aksoy] Two step lines a walker cannot stand across together, and how far each reaches, a little past the walker's radius where the band they share is thinner than a cell and could pass between two edges.
 struct StepPair { Wall a, b; int radius; };
 
 // [Doruk-Aksoy] How far apart two lines are along the farther axis, as boxes measure.
 int64_t ComputeBoxDistance(const Wall &a, const Wall &b);
-// [Doruk-Aksoy] The step lines close enough for one box of this radius whose floors span more than a step, since Doom refuses a walker a place where its box covers both.
-void ComputeStepPairs(const std::vector<StepLine> &lines, int radius, int32_t step, std::vector<StepPair> &out);
+// [Doruk-Aksoy] The step lines close enough for one box of this radius that together span more than ComputeStepSpan, since Doom refuses a monster a place where its box covers both.
+void ComputeStepPairs(const std::vector<StepLine> &lines, int radius, int32_t span, std::vector<StepPair> &out);
 
 // [Doruk-Aksoy] Reads the rect's edges and links on one layer again; walls and pairs hold every one within radius + 2 * kCell of it.
 void ComputeLinks(const Grid &grid, const std::vector<Wall> &walls, const std::vector<StepPair> &pairs, int radius, const Rect &rect, Links &links, int layer = 0);

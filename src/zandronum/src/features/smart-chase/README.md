@@ -88,7 +88,8 @@ Standing still saved no time either: with Complex Doom it cost 0.8 ms a tic more
 - **Sizes** (`kSizeGroups`): walkers of radius 31, 48 and 64, all 64 tall, those of 47 and 128, both 110 tall, for bosses,
   and flyers of 31 by 64. A monster too large for all has no map. See "Sizes on demand".
 - **Flyers:** a line stops one only where there is less than its height between floor and ceiling, or where it blocks monsters
-  or flyers. Steps, drops and slopes count for nothing, and the engine floats it up or down to an opening's height itself.
+  or flyers, and two lines together where one's floor and the other's ceiling leave less. Steps, drops and slopes count for
+  nothing, and the engine floats it up or down to an opening's height itself.
   Over 3D floors a flyer goes by the walkers' layers, so a way that leads only through the air between two stories is not known.
 - **Pockets:** each 2 by 2 block is split into the parts of it that connect inside, which is the level's
   coarse map. It never joins two places a wall parts.

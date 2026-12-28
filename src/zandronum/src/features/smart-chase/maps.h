@@ -53,7 +53,7 @@ struct NearMap : Spread
 // [Doruk-Aksoy] One player's maps: the ground around it spread at every refresh, and all of the window now and then for those further off.
 struct PlayerMaps { NearMap close, wide; };
 
-// [Doruk-Aksoy] What a line is to a walker, and the floors on its sides when it is a step.
+// [Doruk-Aksoy] What a line is to a walker, and what ComputeStep tells of it when it is a step.
 struct LineState
 {
 	enum Kind { OPEN, WALL, STEP } kind;

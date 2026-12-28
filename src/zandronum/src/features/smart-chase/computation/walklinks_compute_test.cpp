@@ -35,10 +35,10 @@ struct Level
 	Areas areas;
 	int count = 0;
 
-	Level(int w, int h, const std::vector<Wall> &inner, int radius, const std::vector<StepLine> &steps = {})
+	Level(int w, int h, const std::vector<Wall> &inner, int radius, const std::vector<StepLine> &steps = {}, int32_t span = 24 * kUnit)
 	{
 		std::vector<StepPair> pairs;
-		ComputeStepPairs(steps, radius * kUnit, 24 * kUnit, pairs);
+		ComputeStepPairs(steps, radius * kUnit, span, pairs);
 		grid = ComputeGrid(0, 0, w * kUnit, h * kUnit, 1 << 20);
 		walls = { Units(0, 0, w, 0), Units(w, 0, w, h), Units(w, h, 0, h), Units(0, h, 0, 0) };
 		walls.insert(walls.end(), inner.begin(), inner.end());
@@ -605,6 +605,43 @@ TEST(SmartChaseWalkLinks, DiagonalStairsStopWideWalkersToo)
 		const Level level(1000, 400, {}, 31, steps);
 		EXPECT_NE(level.Area(50, 350), level.Area(900, 50)) << depth;
 	}
+}
+
+TEST(SmartChaseWalkLinks, WhatALineSpans)
+{
+	int32_t low = 0, high = 0;
+	LineFacts line = Open();
+	EXPECT_FALSE(ComputeStep(line, false, low, high));
+	EXPECT_FALSE(ComputeStep(line, true, low, high));
+	line.ceilingBack = 80 * kFrac;
+	EXPECT_FALSE(ComputeStep(line, false, low, high));
+	EXPECT_TRUE(ComputeStep(line, true, low, high));
+	EXPECT_EQ(80 * kUnit, low);
+	EXPECT_EQ(0, high);
+	line.floorFront = 16 * kFrac;
+	line.floorBack = -8 * kFrac;
+	EXPECT_TRUE(ComputeStep(line, false, low, high));
+	EXPECT_EQ(-8 * kUnit, low);
+	EXPECT_EQ(16 * kUnit, high);
+	EXPECT_TRUE(ComputeStep(line, true, low, high));
+	EXPECT_EQ(80 * kUnit, low);
+	EXPECT_EQ(24 * kUnit, ComputeStepSpan(kSizeGroups[0]));
+	EXPECT_EQ(-64 * kUnit, ComputeStepSpan(kSizeGroups[5]));
+}
+
+TEST(SmartChaseWalkLinks, AHighFloorAndALowCeilingStopAFlyerTogether)
+{
+	// [Doruk-Aksoy] The floor rises to 64 under a ceiling of 128, which this far on comes down to 100 where the floor is low again.
+	for (int apart = 16; apart <= 96; apart += 16)
+	{
+		const std::vector<StepLine> lines = { { Units(500, 0, 500, 400), 128 * kUnit, 64 * kUnit }, { Units(500 + apart, 0, 500 + apart, 400), 100 * kUnit, 0 } };
+		const Level level(1000, 400, {}, 31, lines, ComputeStepSpan(kSizeGroups[5]));
+		EXPECT_EQ(apart >= 62, level.Area(100, 200) == level.Area(900, 200)) << apart;
+	}
+	// [Doruk-Aksoy] With 64 left between the two it fits.
+	const std::vector<StepLine> room = { { Units(500, 0, 500, 400), 128 * kUnit, 36 * kUnit }, { Units(516, 0, 516, 400), 100 * kUnit, 0 } };
+	const Level level(1000, 400, {}, 31, room, ComputeStepSpan(kSizeGroups[5]));
+	EXPECT_EQ(level.Area(100, 200), level.Area(900, 200));
 }
 
 TEST(SmartChaseWalkLinks, MonsterUsesDoors)

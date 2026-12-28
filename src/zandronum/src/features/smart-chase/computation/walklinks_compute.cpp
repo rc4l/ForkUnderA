@@ -231,7 +231,19 @@ int64_t ComputeBoxDistance(const Wall &a, const Wall &b)
 	return best;
 }
 
-void ComputeStepPairs(const std::vector<StepLine> &lines, int radius, int32_t step, std::vector<StepPair> &out)
+bool ComputeStep(const LineFacts &line, bool flies, int32_t &low, int32_t &high)
+{
+	low = (int32_t)(std::min(flies ? line.ceilingFront : line.floorFront, flies ? line.ceilingBack : line.floorBack) / (65536 / kUnit));
+	high = (int32_t)(std::max(line.floorFront, line.floorBack) / (65536 / kUnit));
+	return line.floorFront != line.floorBack || (flies && line.ceilingFront != line.ceilingBack);
+}
+
+int32_t ComputeStepSpan(const SizeGroup &size)
+{
+	return (size.flies ? -size.height : 24) * kUnit;
+}
+
+void ComputeStepPairs(const std::vector<StepLine> &lines, int radius, int32_t span, std::vector<StepPair> &out)
 {
 	std::vector<std::pair<int32_t, int>> order;
 	for (size_t k = 0; k < lines.size(); k++)
@@ -244,7 +256,7 @@ void ComputeStepPairs(const std::vector<StepLine> &lines, int radius, int32_t st
 		for (size_t n = m + 1; n < order.size() && order[n].first < right; n++)
 		{
 			const StepLine &b = lines[(size_t)order[n].second];
-			if (std::max(a.high, b.high) - std::min(a.low, b.low) <= step)
+			if (std::max(a.high, b.high) - std::min(a.low, b.low) <= span)
 				continue;
 			const int64_t shared = 2 * radius - ComputeBoxDistance(a.line, b.line);
 			if (shared > 0)

@@ -119,7 +119,7 @@ struct LineList
 	void ReadLinks(const Grid &grid, int g, int layer, const Rect &rect, Links &links) const
 	{
 		std::vector<StepPair> pairs;
-		ComputeStepPairs(steps, kSizeGroups[g].radius * kUnit, 24 * kUnit, pairs);
+		ComputeStepPairs(steps, kSizeGroups[g].radius * kUnit, ComputeStepSpan(kSizeGroups[g]), pairs);
 		ComputeLinks(grid, walls, pairs, kSizeGroups[g].radius * kUnit, rect, links, layer);
 	}
 	// [Doruk-Aksoy] Whether any pocket's links changed.

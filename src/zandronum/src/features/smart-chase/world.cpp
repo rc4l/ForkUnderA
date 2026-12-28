@@ -164,10 +164,11 @@ LineState StateBetween(const line_t &line, const SizeGroup &size, int front, int
 	}
 	if (ComputeLineIsWall(facts, (int64_t)size.height << 16, size.flies ? kAnyStep : (int64_t)24 << 16))
 		return LineState{ LineState::WALL, 0, 0 };
+	int32_t low, high;
 	// [Doruk-Aksoy] With features/monster-stairs on, a walker is judged line by line and no two steps stop it together.
-	if (size.flies || facts.floorFront == facts.floorBack || zx::monsterstairs::Active())
+	if (!ComputeStep(facts, size.flies, low, high) || (!size.flies && zx::monsterstairs::Active()))
 		return LineState{ LineState::OPEN, 0, 0 };
-	return LineState{ LineState::STEP, (int32_t)(std::min(facts.floorFront, facts.floorBack) >> 12), (int32_t)(std::max(facts.floorFront, facts.floorBack) >> 12) };
+	return LineState{ LineState::STEP, low, high };
 }
 
 // [Doruk-Aksoy] Spreads the level's 3D floors over layers and gives the grid those.
