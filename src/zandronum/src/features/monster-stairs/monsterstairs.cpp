@@ -21,6 +21,26 @@ static zx::net::SyncedCVar SyncMonsterStairs(sv_fua_monsterstairs);
 
 namespace zx { namespace monsterstairs {
 
+namespace {
+
+// [Doruk-Aksoy] What the failed walk ran into, which a position check clears though P_Move still opens doors by it and features/smart-chase settles who gives way by it.
+struct KeepBlockers
+{
+	AActor *const actor;
+	AActor *const thing;
+	line_t *const line;
+	const TArray<line_t *> specials;
+	explicit KeepBlockers(AActor *mo) : actor(mo), thing(mo->BlockingMobj), line(mo->BlockingLine), specials(spechit) {}
+	~KeepBlockers()
+	{
+		actor->BlockingMobj = thing;
+		actor->BlockingLine = line;
+		spechit = specials;
+	}
+};
+
+} // namespace
+
 bool Active()
 {
 	const Setting map = level.info != NULL ? level.info->fua_monsterStairs : Setting::Unset;
@@ -32,6 +52,7 @@ bool LiftOntoStairs(AActor *actor)
 	// [Doruk-Aksoy] A spawn or teleport reads only the floor at its centre, so a walker wider than the steps can sit below the ones its box covers, where every move is too big a step up.
 	if ((actor->flags & (MF_NOGRAVITY | MF_FLOAT | MF_NOCLIP)) || (actor->flags2 & MF2_ONMOBJ) || actor->z > actor->floorz || !Active())
 		return false;
+	const KeepBlockers keep(actor);
 	FCheckPosition tm;
 	if (!P_CheckPosition(actor, actor->x, actor->y, tm) ||
 		!ComputeStairLift(actor->z.Raw(), tm.floorz.Raw(), tm.maxlinedrop.Raw(), actor->MaxStepHeight.Raw()))
