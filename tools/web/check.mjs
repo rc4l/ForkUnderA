@@ -668,10 +668,10 @@ export const CHECKS = [
     until: EVAL,
     expect: iwadKept,
   },
-  // [rc4l] The registry asked is this machine, where none runs, so the check reaches no real one.
+  // [rc4l] Nothing answers at its address, and the registry asked to pass the join on lists no such server.
   {
     name: 'a page made for an experience loads its files and says why its server could not be joined',
-    query: '?args=' + encodeURIComponent('+set cl_fua_serverregistry_list 127.0.0.1'),
+    query: '?',
     init: madeFor({ name: 'Test Link', connect: '127.0.0.1:10666', iwad: 'freedoom2.wad', freedoom: true, files: [{ name: 'link.wad', url: 'data:application/octet-stream;base64,UFdBRAAAAAAMAAAA', size: 12 }] }),
     evaluate: `(async () => {
       const text = () => document.getElementById('console').textContent;
