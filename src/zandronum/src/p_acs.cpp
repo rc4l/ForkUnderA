@@ -13803,18 +13803,9 @@ scriptwait:
 
 		case PCD_GETSCREENWIDTH:
 			// [BC] The server doesn't have a screen.
-			// [TP] But the server knows the clients' resolutions and can use that instead.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			{
-				if ( activator && activator->player )
-				{
-					CLIENT_s *client = SERVER_GetClient( activator->player - players );
-					PushToStack( client ? client->ScreenWidth : 0 );
-				}
-				else
-				{
-					PushToStack( 0 );
-				}
+				PushToStack( 0 );
 			}
 			else
 			{
@@ -13824,18 +13815,9 @@ scriptwait:
 
 		case PCD_GETSCREENHEIGHT:
 			// [BC] The server doesn't have a screen.
-			// [TP] But the server knows the clients' resolutions and can use that instead.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			{
-				if ( activator && activator->player )
-				{
-					CLIENT_s *client = SERVER_GetClient( activator->player - players );
-					PushToStack( client ? client->ScreenHeight : 0 );
-				}
-				else
-				{
-					PushToStack( 0 );
-				}
+				PushToStack( 0 );
 			}
 			else
 			{

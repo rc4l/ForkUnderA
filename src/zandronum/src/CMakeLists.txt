@@ -1553,6 +1553,7 @@ add_executable( zdoom WIN32
 	features/zmusic/music_config.cpp
 	features/zmusic/soundfonts.cpp
 	features/iwad-registry/zx_iwadregistry.cpp
+	features/startup/zx_startup.cpp
 	${ONLINE_SOURCES}
 	features/net/zx_offline.cpp
 	# [rc4l] Wad hashing and the search of the player's own folders, which an offline build needs too.

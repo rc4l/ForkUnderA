@@ -19,6 +19,7 @@
 #include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeActorLightWords
 #include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] DrainTakenSectors, the sectors whose light table entries are read again
 #include "features/hwrender/diligent/dgscene_internal.h"
+#include "features/handoff/seam.h"   // [Doruk-Aksoy] ZX_SEAM_UNTIMED
 #include "features/decals/decals.h"   // [rc4l] SurfaceRefusesMarks, the G-buffer's no-marks bit
 #include "features/level-patch/spareslots.h"   // [Doruk-Aksoy] kSpareSides
 #include "r_state.h"   // [rc4l] sides, numsides, numsubsectors
@@ -699,6 +700,7 @@ void ForgetBatchSRBs()
 
 bool SceneUpload(FString &report)
 {
+	ZX_SEAM_UNTIMED("render/upload", Main);   // [Doruk-Aksoy] features/handoff: the level's buffers go up on the main thread's context
 	FString err;
 	// [rc4l] Size the backend's client area to the engine's screen BEFORE the window exists, so the
 	// 2D layer maps 1:1 and a GL/Vulkan screenshot pair is directly comparable. A 624x361 client area

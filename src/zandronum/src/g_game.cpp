@@ -27,6 +27,7 @@
 
 #include <string.h>
 #include <errno.h>
+#include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] ComputeNamedSpecial
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] ResetHealth
 #include "features/gamecopy/level.h"   // [rc4l] the level as the copy holds it
 #include "features/gamecopy/players.h"   // [rc4l] the console player as the copy holds it
@@ -4500,7 +4501,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 		{
 			if (mo->flags & MF_COUNTKILL)
 			{
-				if ((mo->Sector->special & 0xff) == 75) // 75 = dDamage_End, [Doruk-Aksoy] beside any Boom or MBF21 bits
+				if (zx::sectordamage::ComputeNamedSpecial (mo->Sector->special, P_UdmfSectorSpecials ()) == zx::sectordamage::kEnd)
 				{
 					mo->ClearCounters();
 				}

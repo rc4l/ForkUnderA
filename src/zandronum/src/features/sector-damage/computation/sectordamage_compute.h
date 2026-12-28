@@ -55,8 +55,11 @@ struct SectorDamage
 const int kTelefragDamage = 1000000;	// doomdef.h's TELEFRAG_DAMAGE
 const int kDefaultInterval = 32;
 
+// [Doruk-Aksoy] The named special (65 to 255) a sector's special asks for, 0 or a lower number for none: UZDoom's low byte whatever bits sit beside it on a UDMF map, and Zandronum's and Boom's rule on a binary one, where any bit but the secret's makes the special a generalized one.
+int ComputeNamedSpecial(int special, bool udmf);
+
 // [Doruk-Aksoy] A special's damage with our numbers, so existing maps play as before; all zero where it does none.
-SectorDamage ComputeSpecialDamage(int special);
+SectorDamage ComputeSpecialDamage(int special, bool udmf);
 
 struct Buckets
 {

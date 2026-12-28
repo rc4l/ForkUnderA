@@ -533,6 +533,11 @@ bool P_SameSectorDamage (const sectordamage_t &a, const sectordamage_t &b)
 	return a.amount == b.amount && a.type == b.type && a.interval == b.interval && a.leak == b.leak && a.flags == b.flags;
 }
 
+bool P_UdmfSectorSpecials ()
+{
+	return level.maptype == MAPTYPE_UDMF;
+}
+
 // [Doruk-Aksoy] features/sector-damage's table names the specials by number; these keep it in step with p_lnspec.h.
 static_assert(zx::sectordamage::kStrobeHurt == dLight_Strobe_Hurt && zx::sectordamage::kHellslime == dDamage_Hellslime
 	&& zx::sectordamage::kNukage == dDamage_Nukage && zx::sectordamage::kEnd == dDamage_End && zx::sectordamage::kSuperHellslime == dDamage_SuperHellslime
@@ -656,7 +661,7 @@ void P_ActorInSpecialSector (AActor *victim, sector_t *sector)
 		const int protection = SuitProtection (victim);
 		if (!(sector->damage.flags & zx::sectordamage::kOverridesSpecial))
 		{
-			const zx::sectordamage::SectorDamage special = zx::sectordamage::ComputeSpecialDamage (sector->special);
+			const zx::sectordamage::SectorDamage special = zx::sectordamage::ComputeSpecialDamage (sector->special, P_UdmfSectorSpecials ());
 			ApplySectorDamage (victim, special, SpecialDamageType (special.type), protection);
 		}
 		if (sector->damage.amount != 0)
