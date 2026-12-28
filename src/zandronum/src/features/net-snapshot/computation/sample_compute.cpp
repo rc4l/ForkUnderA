@@ -109,6 +109,27 @@ unsigned int zx::netsnapshot::ComputeMissileCapMS(int settingMS)
 	return (unsigned int)((settingMS < leastMS) ? leastMS : settingMS);
 }
 
+unsigned int zx::netsnapshot::ComputeVelocityCapMS(bool bHoming, bool bTurns,
+	unsigned int missileCapMS)
+{
+	if ((bHoming == false) || (missileCapMS <= CLENT_VELEXTRAP_MS))
+		return CLENT_VELEXTRAP_MS;
+	return (bTurns && (missileCapMS > CLENT_TURNEXTRAP_MS)) ? CLENT_TURNEXTRAP_MS : missileCapMS;
+}
+
+bool zx::netsnapshot::ComputeHeadingTurns(const SnapSampleGhost& g)
+{
+	if (g.count < 2)
+		return false;
+	const unsigned int back = (g.count < CLENT_GHOST_HISTORY) ? g.count : CLENT_GHOST_HISTORY;
+	const SnapEntityState& a = g.hist[g.head].state;
+	const SnapEntityState& b = g.hist[(g.head + CLENT_GHOST_HISTORY - (back - 1))
+		& CLENT_GHOST_HISTORY_MASK].state;
+	const double ax = a.qvx, ay = a.qvy, az = a.qvz, bx = b.qvx, by = b.qvy, bz = b.qvz;
+	const double lengths = sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz));
+	return (lengths > 0.0) && ((ax * bx + ay * by + az * bz) < lengths * CLENT_TURN_COS);
+}
+
 SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const SnapSampleContext& c,
 	unsigned int renderMS, SnapGhostPose& out)
 {
@@ -298,12 +319,13 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 		return o;
 	}
 
-	// A ghost with a missile bit and a wire velocity is carried along it for at
-	// most CLENT_VELEXTRAP_MS from its newest record, and a body is held.
+	// A ghost with a missile bit and a wire velocity is carried along it from its
+	// newest record up to its cap (ComputeVelocityCapMS), and a body is held.
 	if (g.bOther && ((newest.qvx | newest.qvy | newest.qvz) != 0)
 		&& MissileFlagged(newest.misc))
 	{
-		const unsigned int capMS = CLENT_VELEXTRAP_MS;
+		const unsigned int capMS = ComputeVelocityCapMS(g.bHoming,
+			g.bHoming && ComputeHeadingTurns(g), c.missileCapMS);
 		unsigned int dtMS = ageMS;
 		if (dtMS > capMS)
 		{
@@ -314,7 +336,8 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 
 		// The measured acceleration, only while moving in Z, so a ghost
 		// sliding on a floor is not pulled into it.
-		const double useAccel = (newest.qvz != 0) ? g.accelZ : 0.0;
+		// [Kaori-Chani] A homing one's is its last turn, not a fall, so it flies straight on.
+		const double useAccel = ((newest.qvz != 0) && (g.bHoming == false)) ? g.accelZ : 0.0;
 		double ex, ey, ez;
 		ExtrapBallistic(newest, tics, ex, ey, ez, useAccel);
 		ComputePoseFromState(newest, out);

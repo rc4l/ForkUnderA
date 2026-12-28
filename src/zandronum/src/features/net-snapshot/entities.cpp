@@ -538,6 +538,16 @@ ClentRiddenFn zx::netsnapshot::SetRiddenLookup(ClentRiddenFn fn)
 	return was;
 }
 
+// [Kaori-Chani] As above.
+static ClentHomingFn g_homing = NULL;
+
+ClentHomingFn zx::netsnapshot::SetHomingLookup(ClentHomingFn fn)
+{
+	const ClentHomingFn was = g_homing;
+	g_homing = fn;
+	return was;
+}
+
 // [Kaori-Chani] Installed by ghostactor.cpp; without one nothing is exempt.
 static ClentFreezeExemptFn g_freezeExemptFn = NULL;
 static SnapFreezeHist g_freeze = { false, 0, 0, { 0 } };
@@ -3360,6 +3370,7 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	sg.bFlightOver = clent_FlightOver(g);
 	sg.bOther = (clent_Population(id) == CLENT_POP_OTHER);
 	sg.bRidden = (pPosed == NULL) && (g_ridden != NULL) && g_ridden(id);
+	sg.bHoming = IsSteering(newest.misc) && (g_homing != NULL) && g_homing(newest.classId);
 	sg.newestAt = g.hist[g.head].wallMS;
 	sg.posAt = g.hist[g.head].posMS;
 	sg.bDated = clent_DateAges(g.hist[g.head].gameTic, g.hist[g.head].posTic, renderMS,

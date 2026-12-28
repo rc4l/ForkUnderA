@@ -1,8 +1,10 @@
-// [Kaori-Chani] Homing missiles after a moving target while the link is cut, a measurement and no
-// check: for cuts of 3, 6, 10 and 30 tics at 100 ms, and for 5% loss, on level 3 and on legacy, the
-// tics each client held a missile still and how far it jumped as it went on.
-// [Kaori-Chani] A client carries a homing missile 100 ms past its newest record and then holds it
-// (CLENT_VELEXTRAP_MS). Exit 1 only when there was nothing to measure.
+// [Kaori-Chani] Homing missiles after a moving target while the link is cut: for cuts of 3, 6, 10
+// and 30 tics at 100 ms, and for 5% loss, on level 3 and on legacy, the tics each client held a
+// missile still and how far it jumped as it went on.
+// [Kaori-Chani] A client carries a homing missile on its last heading, 65 tics past its newest
+// record, or 15 where it was turning (ComputeVelocityCapMS), as these mostly do, circling a target
+// they can't hit. Exit 1 where a cut of CARRIED tics or fewer held one at level 3 for over
+// HOLD_MOST, or there was nothing to measure; how far they jump is only told.
 //
 // usage:  node scenarios/nethomingcut.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -18,6 +20,10 @@ export const TARGET_SPEED = 6, LEG = 50;
 // [Kaori-Chani] The cuts measured, how many of each, the tics from one to the next, and the tics
 // before the first, after the last, and of a run with loss alone.
 export const CUTS = [3, 6, 10, 30], TIMES = 4, EVERY = 70, LEAD = 35, AFTER = 35, LOSS_TICS = 420;
+
+// [Kaori-Chani] The longest cut the shorter carry covers, and the tics a late frame may show one
+// still.
+export const CARRIED = 10, HOLD_MOST = 3;
 
 const legs = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([x, y]) => `    BAL1 A ${LEG} `
   + `A_ChangeVelocity(${x * TARGET_SPEED}, ${y * TARGET_SPEED}, 0, CVF_REPLACE)\n`).join("");
@@ -78,9 +84,9 @@ export function buildHomingPk3() {
 
 // [Kaori-Chani] What a client's reads show of its missiles, each read { tic, places } with a place
 // by id: the tics read, those one stood still, the longest it did, and past its own speed the units
-// it moved as it went on, the most and on average.
+// it moved as it went on, the most and on average, and the most in any read, held first or not.
 export function heldIn(reads) {
-  const at = new Map(), out = { tics: 0, held: 0, holds: 0, longest: 0, jumps: [] };
+  const at = new Map(), out = { tics: 0, held: 0, holds: 0, longest: 0, jumps: [], most: 0 };
   for (const { tic, places } of reads) {
     for (const [id, p] of places) {
       const was = at.get(id);
@@ -88,6 +94,7 @@ export function heldIn(reads) {
       if (!was) continue;
       const n = tic - was.tic, moved = Math.hypot(...p.map((v, a) => v - was.p[a]));
       out.tics += n;
+      out.most = Math.max(out.most, moved - (SPEED * n));
       if (moved < 0.1 * SPEED * n) {
         out.held += n;
         out.holds += was.still ? 0 : 1;
@@ -99,12 +106,16 @@ export function heldIn(reads) {
   return out;
 }
 
-export function heldText({ tics, held, holds, longest, jumps }) {
+export function heldText({ tics, held, holds, longest, jumps, most }) {
   if (!tics) return "no missile read";
   const mean = jumps.reduce((a, b) => a + b, 0) / (jumps.length || 1);
   return `${held} of ${tics} tics held in ${holds} holds, ${longest} the longest, jumping `
-    + `${mean.toFixed(0)} units on average and ${Math.max(0, ...jumps).toFixed(0)} the most`;
+    + `${mean.toFixed(0)} units on average and ${Math.max(0, ...jumps).toFixed(0)} the most, `
+    + `${most.toFixed(0)} the most in any read`;
 }
+
+// [Kaori-Chani] Whether a client carried its missiles on through a cut, or it was longer than that.
+export const carriedOn = (cut, { longest }) => (cut > CARRIED) || (longest <= HOLD_MOST);
 
 const placesOf = (reply) => new Map((reply?.actors || []).filter((r) => r.c === HOMING)
   .map((r) => [r.netid, [r.x, r.y, r.z]]));
@@ -134,7 +145,7 @@ async function cutLink(set, cut, at, level3) {
 }
 
 export async function judgeNetplay(set, label, { config = {} } = {}) {
-  const sc = set.server.c, level3 = config.serverCvars.fua_snap !== 0, lines = [];
+  const sc = set.server.c, level3 = config.serverCvars.fua_snap !== 0, lines = [], held = [];
   let measured = true;
   await cap.waitTics(sc, 70);
   const runs = config.loss ? [null] : CUTS;
@@ -146,13 +157,18 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
     const each = reads.map((r) => heldIn(r.map(({ tic, replies }) => ({ tic,
       places: placesOf(replies[0]) }))));
     measured = measured && each.every((h) => h.tics > 0);
+    if (cut && level3) each.forEach((h, k) => {
+      if (!carriedOn(cut, h)) held.push(`${who(set.clients[k])} held one ${h.longest} tics `
+        + `in a cut of ${cut}`);
+    });
     lines.push(`${cut ? `${TIMES} cuts of ${cut} tics` : `${config.loss}% loss`}: `
       + set.clients.map((m, k) => `${who(m)} ${heldText(each[k])}`).join("; "));
   }
   const flying = (await actorRows(sc)).filter((r) => r.c === HOMING).length;
   if (flying !== SHOTS) lines.push(`${flying} of ${SHOTS} missiles still fly on the server`);
-  const ok = measured && (flying === SHOTS);
-  return { line: `${ok ? "PASS" : "FAIL"} ${label}: ${lines.join("\n  ")}`, failed: ok ? 0 : 1 };
+  const ok = measured && (flying === SHOTS) && !held.length;
+  return { line: `${ok ? "PASS" : "FAIL"} ${label}: ${[...held, ...lines].join("\n  ")}`,
+    failed: ok ? 0 : 1 };
 }
 
 const both = { players: 1, observers: 1, lag: "100" };

@@ -3768,7 +3768,10 @@ what would reopen it.
 - **Why it stands:** a client carries one for 65 tics past its last place
   (`SNAP_BALLISTIC_CARRY_TICS`), so it flies on through two lost updates in a row, however a cut
   fell on them. The server sends a place every 15 tics, so a cut of about 1 to 1.8 seconds uses that
-  up, depending on when the last one came. Kaori accepted this as fair for one that long.
+  up, depending on when the last one came. Kaori accepted this as fair for one that long. A homing
+  one is carried as long on its last heading, or 15 tics where it was turning
+  (`ComputeVelocityCapMS`), so after a cut it jumps by what it turned meanwhile, which no client can
+  know (`nethomingcut`).
 - **Measured:** at 50 tics, cuts of 30 at 100 ms held four missiles a frame each in most runs
   (`netmissilecarry`), their places 49 tics old with every snapshot after the cut in: a send lost
   near a cut's end starts the 15 tics over. At 65 not measured yet.

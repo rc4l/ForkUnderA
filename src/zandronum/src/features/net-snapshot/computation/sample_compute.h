@@ -28,6 +28,10 @@
 
 // Settled sampler parameters.
 #define CLENT_VELEXTRAP_MS		100		// a wire velocity is carried this far past its position
+// [Kaori-Chani] A homing missile whose heading turned by over 8 degrees across the records kept,
+// whose cosine this is, is carried 15 tics, as one circling its target would fly off its circle.
+#define CLENT_TURNEXTRAP_MS		429
+#define CLENT_TURN_COS			0.99027
 
 // Sampled pose of a ghost at a render time: the newest state, plus
 // extrapolation where the server flagged the motion predictable.
@@ -129,6 +133,7 @@ struct SnapSampleGhost
 	int				velZTic;			// the game tic of the velocity the law runs from
 	bool			bOther;				// neither the local player nor a remote one
 	bool			bRidden;			// [Kaori-Chani] something rides it, as a stuck drill
+	bool			bHoming;			// [Kaori-Chani] a missile no gravity pulls, which may turn
 	int				spawnTic;			// [Kaori-Chani] the game tic its actor spawned on
 	unsigned int	newestAt;			// the newest record's age origin
 	unsigned int	posAt;				// its position's
@@ -192,7 +197,7 @@ struct SnapSampleOut
 	bool			bCapped;		// a ballistic sample held at the missile cap
 	int				law;			// SNAP_LAW_*
 	double			lawG;			// the law's gravity, under SNAP_LAW_USED
-	bool			bVelCapped;		// the extrapvel exit held at CLENT_VELEXTRAP_MS
+	bool			bVelCapped;		// the extrapvel exit held at its cap
 	bool			bVelCell;		// it kept x/y to their record's rounding cell
 	bool			bVelCellEdge;	// and reached the cell's edge
 };
@@ -202,6 +207,11 @@ namespace zx { namespace netsnapshot {
 // [Kaori-Chani] How long in ms a ballistic missile is carried past its newest record: the setting,
 // at least SNAP_BALLISTIC_CARRY_TICS, or 0 for one that turns it off.
 unsigned int ComputeMissileCapMS(int settingMS);
+// [Kaori-Chani] And one not flagged ballistic: a homing missile as long, on its last heading, one
+// that turns CLENT_TURNEXTRAP_MS, and any other, as a monster's charge, CLENT_VELEXTRAP_MS.
+unsigned int ComputeVelocityCapMS(bool bHoming, bool bTurns, unsigned int missileCapMS);
+// [Kaori-Chani] Whether a ghost's heading turned from its oldest kept record to its newest.
+bool ComputeHeadingTurns(const SnapSampleGhost& g);
 
 // [Kaori-Chani] Whether a ghost's flight is over: a death told on `diedTic`, no older than the
 // tic of the velocity it holds, and that velocity still a missile's.

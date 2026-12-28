@@ -107,6 +107,7 @@ Each sink and lookup is an installer hook that returns the one it replaces:
 - `SetLocalSink`: installed by `localpred.cpp`.
 - `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`, `SetAnimatesLookup`, `SetLawGravity` (the
   server's gravity law, `LawAt`), `SetRiddenLookup` (whether something rides a net id's actor),
+  `SetHomingLookup` (whether a class is a missile no gravity pulls),
   `SetFreezeExemptLookup` (whether that actor moves through a time freeze), `SetStandLookup` (the
   height a player's record is drawn at, and how tall they hang) and `SetLeadLookup` (where it has
   them a tic and two on, [lead.md](lead.md)), both for `ClientPlayerPast`:
@@ -132,9 +133,12 @@ its enter arrived. The exits, in order:
    gravity law when the hook answers and by the measured acceleration otherwise (`ExtrapLaw`,
    `ExtrapBallistic`, the same code the server's suppression predicts with).
 3. **extrapvel**: a non-player ghost with a missile bit and a wire velocity (a missile not yet
-   proven, or a monster's charge) is carried for at most `CLENT_VELEXTRAP_MS`; when the newest
-   record lacks x and y, they run on from the record that carried them, clamped to its rounding
-   cell. A body (no missile bit) falls through.
+   proven or one that turns, or a monster's charge) is carried for at most `CLENT_VELEXTRAP_MS`, but
+   a missile no gravity pulls (`SetHomingLookup`), as a homing one, as long as a ballistic one
+   (`ComputeVelocityCapMS`), straight on along its last heading. One whose heading turned across the
+   records kept (`ComputeHeadingTurns`) is carried `CLENT_TURNEXTRAP_MS`, as one circling its target
+   would fly off its circle. When the newest record lacks x and y, they run on from the record that
+   carried them, clamped to its rounding cell. A body (no missile bit) falls through.
 4. **carried**: a non-player ghost with a wire velocity whose last three positions lie within a
    quantum of one line at one speed (`ComputeSteadyRate`), such as a thing a conveyor pushes, runs
    on at that rate for at most `CLENT_VELEXTRAP_MS`, so it does not stall and jump with each record.
@@ -365,8 +369,8 @@ Sampling and the clock:
   the trusted model's tic with its arrivals' spread for the looks tic.
 
 Installer hooks: `SetMoverSink`, `SetLocalSink`, `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`,
-`SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, `SetFreezeExemptLookup`, `SetStandLookup`,
-`SetLeadLookup`, above.
+`SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, `SetHomingLookup`,
+`SetFreezeExemptLookup`, `SetStandLookup`, `SetLeadLookup`, above.
 
 Report readings (each feeds a `[snap]` line or the replay's):
 - `ClientEventStats`, `EventAgeStats`, `EventCarryStats`, `ClientEventStatsReset`: events applied,

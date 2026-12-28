@@ -5249,6 +5249,17 @@ static bool ghost_Ridden(unsigned int id)
 	return (pActor != NULL) && (pActor->Ext().StuckCount > 0);
 }
 
+// [Kaori-Chani] Whether a class's record may be a homing missile's (SetHomingLookup), told from a
+// monster's charge, which has the same bit, and from one that falls.
+static bool ghost_Homing(unsigned int classId)
+{
+	const PClass* const pType = NETWORK_GetClassFromIdentification((WORD)classId);
+	if ((pType == NULL) || (pType->ActorInfo == NULL))
+		return false;
+	const AActor* const pDefault = GetDefaultByType(pType);
+	return (pDefault->flags & MF_MISSILE) && (pDefault->flags & MF_NOGRAVITY);
+}
+
 // [Kaori-Chani] Whether a class or an ancestor overrides SpecialMissileHit.
 static bool ghost_OverridesMissileHit(const PClass * pType)
 {
@@ -9621,6 +9632,7 @@ void zx::netsnapshot::GhostFrame()
 	{
 		SetLawGravity(LawAt);
 		SetRiddenLookup(ghost_Ridden);
+		SetHomingLookup(ghost_Homing);
 		SetFreezeExemptLookup(ghost_FreezeExempt);
 		SetStandLookup(ghost_StandHeight);
 		SetLeadLookup(ghost_LeadRecord);

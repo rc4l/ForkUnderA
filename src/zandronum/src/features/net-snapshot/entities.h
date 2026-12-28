@@ -490,6 +490,9 @@ ClentLawGravityFn SetLawGravity(ClentLawGravityFn fn);
 // [Kaori-Chani] Whether something rides the actor at a net id, so its sample isn't carried on.
 typedef bool (*ClentRiddenFn)(unsigned int id);
 ClentRiddenFn SetRiddenLookup(ClentRiddenFn fn);
+// [Kaori-Chani] Whether a class is a missile no gravity pulls, carried on past a turn's record.
+typedef bool (*ClentHomingFn)(unsigned int classId);
+ClentHomingFn SetHomingLookup(ClentHomingFn fn);
 // [Kaori-Chani] Whether the actor at a net id moves through a freeze, asked where one is told.
 typedef bool (*ClentFreezeExemptFn)(unsigned int id, unsigned int classId);
 ClentFreezeExemptFn SetFreezeExemptLookup(ClentFreezeExemptFn fn);
