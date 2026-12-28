@@ -8,7 +8,10 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { GUNNER, GUNNER_ED, GUNNER_TID, BALL, HEAD, TAIL, HEADS, GUNNER_X, LANE_Y, VOLLEY,
   GAP_TICS, TERMINAL_SPACING, DEATH_TICS, ACK_DELAY, READ_TICS, DECORATE, SCRIPTS, CONFIGS,
   buildLossMap, buildLossPk3, inLane, lossCounts, serverFaults, clientFaults, lossReportOf,
-  reportFaults } from "../scenarios/netdeathloss.mjs";
+  reportFaults, ROCKETEER, ROCKETEER_ED, ROCKET, TARGET, TARGET_ED, PUFF, SPENT, ROCKET_SPEED,
+  RUN_Y,
+  TARGET_X, TARGET_RADIUS, STAY_TICS, ASIDE_TICS, ASIDE, MOVE_SCRIPT, RUN_DEATH, PUFF_TICS, HIT_X,
+  runCounts, runFaults, PAST_SLACK, WAIT_NEAR, endsText } from "../scenarios/netdeathloss.mjs";
 
 const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
   to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
@@ -61,17 +64,52 @@ test("a marker is a client-side spawn of a client-side class, so no cosmetic eve
       assert.ok(actor.includes("+NOINTERACTION"), cls);
     }
     const spawns = DECORATE.match(/A_SpawnItemEx\([^)]*\)/g);
-    assert.equal(spawns.length, HEADS + 1);
+    assert.equal(spawns.length, HEADS + 2, "the ball's and the rocket's");
     for (const s of spawns) assert.ok(s.includes("SXF_CLIENTSIDE"), s);
   });
 
 test("the script wakes the gunner", () => {
-  assert.equal(SCRIPTS.length, 1);
+  assert.deepEqual(SCRIPTS.map((s) => s.number), [1, MOVE_SCRIPT]);
   assert.equal(SCRIPTS[0].number, 1);
   assert.equal(SCRIPTS[0].type, SCRIPT.CLOSED);
   assert.ok(SCRIPTS[0].code.includes(SPECIAL.Thing_Activate));
   assert.ok(SCRIPTS[0].code.includes(GUNNER_TID));
   assert.equal(SCRIPTS[0].code.at(-1), PCD.TERMINATE);
+});
+
+test("the second lane's rockets meet a target that steps aside and is back for the next", () => {
+  const things = buildLossMap().things;
+  const at = (type) => things.filter((t) => t.type === type).map((t) => [t.x, t.y]);
+  assert.deepEqual(at(ROCKETEER_ED), [[GUNNER_X, RUN_Y]]);
+  assert.deepEqual(at(TARGET_ED), [[TARGET_X, RUN_Y]]);
+  assert.equal(things.find((t) => t.type === ROCKETEER_ED).id, GUNNER_TID, "woken by one puke");
+  assert.ok(section(ROCKET, TARGET).includes("+ROCKETTRAIL"));
+  assert.ok(section(ROCKETEER, ROCKET).includes(`A_SpawnProjectile("${ROCKET}"`));
+  assert.ok(section(TARGET, PUFF).includes(`ACS_ExecuteAlways(${MOVE_SCRIPT}, 0)`));
+  assert.ok(ASIDE > TARGET_RADIUS * 2, "clear of the line of fire");
+  assert.ok(STAY_TICS + ASIDE_TICS < GAP_TICS, "back before the next rocket");
+  assert.ok(STAY_TICS + PUFF_TICS < RUN_DEATH, "a puff due in the Death with the target gone");
+  assert.ok((TARGET_X - GUNNER_X) / ROCKET_SPEED < 70, "within the read");
+});
+
+test("a client fails on smoke past the hit, a Death short, or no smoke to read", () => {
+  const puffs = Array.from({ length: 24 }, (_, k) => ({ c: PUFF, x: 200 + (20 * k), y: RUN_Y }));
+  const spent = Array.from({ length: VOLLEY }, () => ({ c: SPENT, x: HIT_X, y: RUN_Y }));
+  const rows = [...puffs, ...spent, { c: PUFF, x: 1400, y: LANE_Y }];
+  assert.deepEqual(runCounts(rows), { rockets: 0, spent: VOLLEY, puffs: 24, waiting: 0,
+    past: 0, most: 0 });
+  assert.deepEqual(runFaults(runCounts(rows)), []);
+  const waits = [HIT_X - WAIT_NEAR, HIT_X, HIT_X + PAST_SLACK]
+    .map((x) => ({ c: PUFF, x, y: RUN_Y }));
+  assert.deepEqual(runFaults(runCounts([...rows, ...waits])),
+    ["its rockets made 2 puffs of smoke waiting at the hit"]);
+  const on = [...rows, { c: PUFF, x: HIT_X + 60, y: RUN_Y }];
+  assert.match(runFaults(runCounts(on)).join(), /^1 puffs of smoke stand past .* 60 units/);
+  assert.match(runFaults(runCounts(rows.slice(0, -2))).join(), /3 of the 4 rockets' Deaths/);
+  assert.match(runFaults(runCounts(spent)).join(), /only 0 puffs/);
+  assert.match(runFaults(runCounts([...rows, { c: ROCKET, x: 500, y: RUN_Y }])).join(),
+    /1 rockets/);
+  assert.equal(runFaults(runCounts(null)).length, 2);
 });
 
 test("the read waits out the volley and its flight, and the ack delay outlasts the death", () => {
@@ -104,11 +142,17 @@ test("the report's drops, cuts and held leaves are read from their lines", () =>
   const text = "[snap] event deaths: 8 sent, 0 spaced copies, 0 EXPIRED unsent | at their entity's "
     + "leave, deaths dropped: 0 NEVER SENT, 2 with later copies cut | leaves held for copies 6 "
     + "(42 frames), ids kept 4\n[snap] refresh: 1.0 Hz | inject ackdelay 4, loss 0% (0 dropped), "
-    + "holdback 0% (0 held), deathloss 1 (8 dropped)\n";
-  assert.deepEqual(lossReportOf(text), { dropped: 8, neverSent: 0, cut: 2, held: 6 });
+    + "holdback 0% (0 held), deathloss 1 (8 dropped)\n[snap] ended actors: 5 last records kept, "
+    + "1 dropped untold, at most 2 at once\n";
+  assert.deepEqual(lossReportOf(text), { dropped: 8, neverSent: 0, cut: 2, held: 6,
+    ends: 5, untold: 1 });
   assert.deepEqual(lossReportOf(text.replace(/ \| leaves held[^\n]*/, "")),
-    { dropped: 8, neverSent: 0, cut: 2, held: null });
-  assert.deepEqual(lossReportOf(""), { dropped: null, neverSent: null, cut: null, held: null });
+    { dropped: 8, neverSent: 0, cut: 2, held: null, ends: 5, untold: 1 });
+  assert.deepEqual(lossReportOf(""), { dropped: null, neverSent: null, cut: null, held: null,
+    ends: null, untold: null });
+  assert.equal(endsText(lossReportOf(text)), "5 last records kept, 1 of them dropped with a client "
+    + "untold");
+  assert.equal(endsText(lossReportOf("")), "no last records reported");
 });
 
 test("the report fails a volley whose loss, or leave with copies to go, went untested", () => {

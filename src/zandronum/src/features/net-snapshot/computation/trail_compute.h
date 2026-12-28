@@ -29,14 +29,20 @@ struct SnapTrailPoints
 	double carry;
 };
 
+// [Kaori-Chani] The most tics a drawn advance is taken as, and one of a mirror sliding from its
+// missile's muzzle, a bit each in SnapSmokeTics.
+static const int SNAP_TRAIL_TICS = 8;
+static const int SNAP_FLIGHT_TICS = 32;
+
 // [Kaori-Chani] The spawns step apart along an advance, carry past the last one, where an advance
 // longer than one tic more than the elapsed tics' travel is a correction and spawns none.
 SnapTrailPoints ComputeTrailPoints(bool flying, double length, double step, double carry,
-	int elapsedTics);
+	int elapsedTics, int most = SNAP_TRAIL_TICS);
 
 // [Kaori-Chani] Whether an advance is a correction, not travel: past its tics' travel at eight
 // steps a tic and one tic more, where neither the trail nor the smoke places anything.
-bool ComputeTrailCorrection(double length, double step, int elapsedTics);
+bool ComputeTrailCorrection(double length, double step, int elapsedTics,
+	int most = SNAP_TRAIL_TICS);
 
 // [Kaori-Chani] Whether a machine makes rocket and grenade smoke in its actors' Tick: never a
 // server, as each client makes its own, hidden or shown by its own cl_rockettrails.
@@ -50,7 +56,12 @@ int ComputeSmokePeriod(bool rocket, bool grenade);
 // unmorphed body, or frozen time without NOTIMEFREEZE.
 bool ComputeSmokes(int period, bool noInteraction, bool frozen, bool noTimeFreeze, bool unmorphed);
 
-// [Kaori-Chani] A smoke counter run over a drawn advance's tics, at most eight: the count after,
+// [Kaori-Chani] How many of an advance's `tics` a mirror flew in, the rest spent waiting at its
+// path's stop where `held` there: a tic's step or less is none, nor is less than a whole tic for
+// one that `waited` before it too, which a new record slid. Only those flown smoke.
+int ComputeTicsFlown(bool held, bool waited, double length, double step, int tics);
+
+// [Kaori-Chani] A smoke counter run over a drawn advance's tics, `most` of them: the count after,
 // the tics run, and a bit for each, the first lowest, on which stock's Tick would spawn.
 struct SnapSmokeTics
 {
@@ -58,7 +69,8 @@ struct SnapSmokeTics
 	int tics;
 	unsigned int due;
 };
-SnapSmokeTics ComputeSmokeTics(int counter, int period, int elapsedTics);
+SnapSmokeTics ComputeSmokeTics(int counter, int period, int elapsedTics,
+	int most = SNAP_TRAIL_TICS);
 
 // [Kaori-Chani] A stand-in for stock's 0-255 smoke draws, from the mirror's id, the tic and which
 // draw, so every client makes the same puffs.

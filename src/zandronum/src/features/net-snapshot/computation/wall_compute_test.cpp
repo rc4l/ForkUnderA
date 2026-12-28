@@ -753,14 +753,112 @@ TEST(SnapshotWall, AMissileIsBurrowingByItsRunOrAMirrorsWireBit)
 	EXPECT_FALSE(ComputeMayBurrow(true, false, true, false));
 }
 
-// [Kaori-Chani] A new record or tic walks the actors, and between them the stopper is met again,
-// or held where it has no id.
-TEST(SnapshotWall, AFrameWalksOnARecordOrTicAndElseMeetsTheStopper)
+// [Kaori-Chani] A new record or tic walks the actors, a stop on a tic not told yet is walked again
+// as more are, and one on a tic whose frame was lost holds until its hit's record would have come.
+TEST(SnapshotWall, AFrameWalksTheActorsUntilItsStopIsOnATicLost)
 {
-	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(true, false, true));
-	EXPECT_EQ(SNAPSTOP_WALK, ComputeStopperWalk(false, true, false));
-	EXPECT_EQ(SNAPSTOP_MEET, ComputeStopperWalk(false, false, true));
-	EXPECT_EQ(SNAPSTOP_HOLD, ComputeStopperWalk(false, false, false));
+	SnapThingWalk w = { 100, 104, 102, 500, false };
+	EXPECT_TRUE(ComputeThingWalks(w, true, 500, 102, false, 93)) << "a record";
+	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 102, false, 93)) << "a tic";
+	EXPECT_FALSE(ComputeThingWalks(w, false, 500, 103, false, 94)) << "nothing it would stop at";
+	w.bHit = true;
+	EXPECT_FALSE(ComputeThingWalks(w, false, 500, 102, false, 93));
+	EXPECT_TRUE(ComputeThingWalks(w, false, 500, 103, false, 94)) << "its place then may be told";
+	w.newestTic = 104;
+	EXPECT_FALSE(ComputeThingWalks(w, false, 501, 111, false, 103)) << "it may have stopped there";
+	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 105, true, 96)) << "it came late, with no hit";
+	EXPECT_TRUE(ComputeThingWalks(w, false, 501, 112, false, 104)) << "no record says so by now";
+	EXPECT_TRUE(ComputeThingWalks(w, true, 501, 105, false, 96));
+}
+
+// [Kaori-Chani] The reorder window, three tics and the round trip rounded up, a second's at most.
+TEST(SnapshotWall, AStopOnALostTicHoldsForItsResend)
+{
+	EXPECT_EQ(SNAP_REORDER_WINDOW + SNAP_THINGSTOP_SLACK, ComputeThingHold(0));
+	EXPECT_EQ(SNAP_REORDER_WINDOW + SNAP_THINGSTOP_SLACK + 4, ComputeThingHold(100));
+	EXPECT_EQ(SNAP_REORDER_WINDOW + SNAP_THINGSTOP_SLACK + 35, ComputeThingHold(5000));
+}
+
+// [Kaori-Chani] A path counted from tic 100 at 20 units a tic, drawn 70 along: the steps up to the
+// one after the fourth are looked at, but for those settled or too long told.
+TEST(SnapshotWall, AWalkLooksAtTheStepsNotSettled)
+{
+	EXPECT_EQ(0, ComputeStepOf(0.0, 20.0));
+	EXPECT_EQ(1, ComputeStepOf(20.0, 20.0));
+	EXPECT_EQ(4, ComputeStepOf(70.0, 20.0));
+	EXPECT_EQ(0, ComputeStepOf(70.0, 0.0));
+	SnapThingWalk w;
+	memset(&w, 0, sizeof(w));
+	int first = 0;
+	EXPECT_EQ(5, ComputeThingSteps(w, 100, 94, 70.0, 20.0, first));
+	EXPECT_EQ(1, first);
+	w.doneTic = 102;
+	ComputeThingSteps(w, 100, 94, 70.0, 20.0, first);
+	EXPECT_EQ(3, first);
+	ComputeThingSteps(w, 100, 106, 70.0, 20.0, first);
+	EXPECT_EQ(106 - 100 + 1, first);
+}
+
+// [Kaori-Chani] A walk that stops nowhere settles the steps drawn on tics told, one that stops only
+// those short of it, and none takes back what an earlier one settled.
+TEST(SnapshotWall, AWalkSettlesTheStepsThatToldTicsJudged)
+{
+	SnapThingWalk w;
+	memset(&w, 0, sizeof(w));
+	ComputeThingWalked(w, 100, 102, 500, 70.0, 20.0, 0);
+	EXPECT_FALSE(w.bHit);
+	EXPECT_EQ(102, w.doneTic);
+	EXPECT_EQ(102, w.newestTic);
+	EXPECT_EQ(500, w.walkTic);
+	ComputeThingWalked(w, 100, 110, 501, 70.0, 20.0, 0);
+	EXPECT_EQ(104, w.doneTic) << "the fourth step, as far as it is drawn";
+	ComputeThingWalked(w, 100, 110, 501, 130.0, 20.0, 6);
+	EXPECT_TRUE(w.bHit);
+	EXPECT_EQ(106, w.hitTic);
+	EXPECT_EQ(105, w.doneTic);
+	ComputeThingWalked(w, 100, 101, 502, 130.0, 20.0, 0);
+	EXPECT_EQ(105, w.doneTic);
+}
+
+// [Kaori-Chani] The 10-radius path's stretch from 20 to 40: a 16-radius actor within their corners'
+// reach and the drift of it may meet it, one further off beside, behind or ahead can't.
+TEST(SnapshotWall, AnActorTooFarOffForItsDriftIsNotNear)
+{
+	const SnapWallPath p = walltest_Path();
+	const double far = (26.0 * 1.41421357) + 64.0;
+	EXPECT_TRUE(ComputeThingNear(p, 30.0, far - 1.0, 16.0, 20.0, 40.0, 64.0));
+	EXPECT_FALSE(ComputeThingNear(p, 30.0, far + 1.0, 16.0, 20.0, 40.0, 64.0));
+	EXPECT_FALSE(ComputeThingNear(p, 30.0, -far - 1.0, 16.0, 20.0, 40.0, 64.0));
+	EXPECT_FALSE(ComputeThingNear(p, 19.0 - far, 0.0, 16.0, 20.0, 40.0, 64.0));
+	EXPECT_FALSE(ComputeThingNear(p, 41.0 + far, 0.0, 16.0, 20.0, 40.0, 64.0));
+	EXPECT_TRUE(ComputeThingNear(p, 39.0 + far, 0.0, 16.0, 20.0, 40.0, 64.0));
+}
+
+// [Kaori-Chani] A tic's stretch, from where the last ended to its own end: the 16-radius actor at
+// x = 60, entered at 34 and left at 86, stops one inside it and none past it or short of it.
+TEST(SnapshotWall, AnActorAlreadyPassedStopsNothing)
+{
+	const double WU = 65536.0;
+	const fixed_t origin[3] = { (fixed_t)(5 * WU), 0, 0 };
+	const fixed_t at[3] = { (fixed_t)(5 * WU), (fixed_t)(100 * WU), (fixed_t)(9 * WU) };
+	EXPECT_NEAR(100.0, ComputePathAlong(origin, at), 1e-9);
+	const SnapWallPath p = walltest_Path();
+	SnapWallContact c;
+	const auto meets = [&](double since) {
+		return ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c, since);
+	};
+	ASSERT_TRUE(meets(30.0));
+	EXPECT_NEAR(34.0, c.s, 1e-9) << "ahead";
+	ASSERT_TRUE(meets(50.0));
+	EXPECT_NEAR(50.0, c.s, 1e-9) << "on it";
+	EXPECT_FALSE(meets(86.0));
+	EXPECT_FALSE(meets(93.0));
+	EXPECT_FALSE(ComputeThingContact(p, 120.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c,
+		101.0)) << "past the reach";
+	EXPECT_FALSE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c,
+		20.0, 33.0)) << "the next tic's";
+	EXPECT_TRUE(ComputeThingContact(p, 60.0, 0.0, 16.0, 4, 0.0, 56.0, -1.0, 8.0, 0.0, 0.0, c,
+		20.0, 35.0));
 }
 
 // [Kaori-Chani] A full sweep looks aheadTics past the pose's cap, rounded up to whole ms, where
@@ -867,4 +965,44 @@ TEST(SnapshotWall, AStopClampHoldsAPlacePastItsStopOnThePath)
 	fixed_t none[3] = { (fixed_t)(130 * WU), (fixed_t)(90 * WU), (fixed_t)(20 * WU) };
 	EXPECT_FALSE(ComputeStopClamp(-1.0f, origin, vel, 0.0, none));
 	EXPECT_EQ((fixed_t)(90 * WU), none[1]);
+}
+
+// [Kaori-Chani] A record's first sweep takes 18 tics of a longer cap, or all of it for a mirror
+// already near their end.
+TEST(SnapshotWall, ARecordsFirstSweepLooksOnlyPastTheNextRecord)
+{
+	EXPECT_EQ(514u, ComputeSweepFirstMS(1000, 0.0, 20.0));
+	EXPECT_EQ(514u, ComputeSweepFirstMS(1000, 339.0, 20.0));
+	EXPECT_EQ(1000u, ComputeSweepFirstMS(1000, 341.0, 20.0)) << "within a tic of the end";
+	EXPECT_EQ(100u, ComputeSweepFirstMS(100, 0.0, 20.0)) << "a shorter cap";
+	EXPECT_EQ(514u, ComputeSweepFirstMS(1000, 0.0, 0.0)) << "standing";
+}
+
+// [Kaori-Chani] The rest is swept for a mirror near the end of the first with no stop before it.
+TEST(SnapshotWall, TheRestIsSweptOnlyForAMirrorThatNearsIt)
+{
+	EXPECT_FALSE(ComputeSweepShort(514, 1000, -1.0f, 339.0, 20.0, 1));
+	EXPECT_TRUE(ComputeSweepShort(514, 1000, -1.0f, 341.0, 20.0, 1));
+	EXPECT_TRUE(ComputeSweepShort(514, 1000, -1.0f, 339.0, 20.0, 2)) << "next seen in two tics";
+	EXPECT_FALSE(ComputeSweepShort(514, 1000, 350.0f, 341.0, 20.0, 1)) << "it stops before";
+	EXPECT_TRUE(ComputeSweepShort(514, 1000, 380.0f, 341.0, 20.0, 1)) << "an actor's, past the end";
+	EXPECT_FALSE(ComputeSweepShort(1000, 1000, -1.0f, 690.0, 20.0, 1)) << "nothing left";
+	EXPECT_FALSE(ComputeSweepShort(514, 1000, -1.0f, 0.0, 0.0, 1)) << "standing";
+}
+
+// [Kaori-Chani] Past a wall that stops it a sweep goes on only while its box is on that wall.
+TEST(SnapshotWall, ASweepEndsWhereItsBoxLeavesTheStopsLine)
+{
+	SnapWallPath p;
+	p.ox = p.oy = 0.0;
+	p.dx = 1.0;
+	p.dy = 0.0;
+	p.speed = 20.0;
+	p.r = 10.0;
+	p.reach = 700.0;
+	p.traceLen = 714.0;
+	EXPECT_NEAR(110.0, ComputeStopSearched(p, 90.0, 100.0, 50.0, 100.0, -50.0), 1e-6);
+	EXPECT_NEAR(210.0, ComputeStopSearched(p, 90.0, 100.0, -10.0, 200.0, 0.0), 1e-6) << "slanting";
+	EXPECT_NEAR(714.0, ComputeStopSearched(p, 90.0, 100.0, -9.0, 5000.0, 9.0), 1e-6) << "along it";
+	EXPECT_NEAR(90.0, ComputeStopSearched(p, 90.0, 0.0, 50.0, 10.0, 50.0), 1e-6) << "never on it";
 }

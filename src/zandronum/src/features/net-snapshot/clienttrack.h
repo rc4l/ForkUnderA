@@ -33,10 +33,13 @@ namespace zx { namespace netsnapshot {
 
 void ServerInit();
 
-// Forget everything about a client: on connect, disconnect, map change, or
-// when the client has fallen so far behind that a fresh baseline is cheaper
-// than catching up.
+// Forget everything about a client, on connect and on a map change.
+// [Kaori-Chani] It takes no memory: a slot's first BuildDelta does.
 void ResetClient(unsigned int client);
+// [Kaori-Chani] ResetClient on a disconnect, the slot's memory given back.
+void ReleaseClient(unsigned int client);
+// [Kaori-Chani] How many slots hold that memory.
+unsigned int SlotsWithTables();
 
 // Every slot at once, for map changes.
 void ResetAllClients();
@@ -213,6 +216,7 @@ struct SnapChunk
 	unsigned int	length;
 	unsigned int	seq;		// its own delivery sequence; see OnAck
 	bool			firstDeath;	// [Kaori-Chani] it carries a death's first copy
+	bool			tellsEnd;	// [Kaori-Chani] or that actor's record, or a last record's first
 };
 
 namespace zx { namespace netsnapshot {
@@ -383,6 +387,10 @@ bool DeathCopiesOwed(unsigned int id, unsigned int frame);
 
 // [Kaori-Chani] Whether a client holds an id whose leave it hasn't been sent yet.
 bool HeldUnleft(unsigned int id);
+
+// [Kaori-Chani] Whether a client has acknowledged all of an entity's record as captured, or is no
+// client to wait for (ended.md).
+bool RecordTold(unsigned int client, const SnapEntityState& cur);
 
 // [Kaori-Chani] Those deaths split by whether the state they named shows a sprite or TNT1, each
 // [never sent, cut short], with both kinds by class id, NULL before the first (B.23).

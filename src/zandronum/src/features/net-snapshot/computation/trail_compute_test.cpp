@@ -127,6 +127,22 @@ TEST(SnapshotTrail, SmokesByStocksRules)
 	EXPECT_FALSE(ComputeSmokes(4, true, true, true, false));
 }
 
+// [Kaori-Chani] The tic that brings a mirror to its stop still smokes, as the server's did on it,
+// and those after it, drawn in the same frame or not, don't.
+TEST(SnapshotTrail, OneWaitingAtItsStopFliesNoTic)
+{
+	EXPECT_EQ(0, ComputeTicsFlown(true, false, 0.0, 2.5, 1));
+	EXPECT_EQ(0, ComputeTicsFlown(true, false, 2.5, 2.5, 3)) << "a correction dying out";
+	EXPECT_EQ(1, ComputeTicsFlown(true, false, 2.6, 2.5, 3));
+	EXPECT_EQ(1, ComputeTicsFlown(true, false, 22.5, 2.5, 3));
+	EXPECT_EQ(2, ComputeTicsFlown(true, false, 22.6, 2.5, 3));
+	EXPECT_EQ(3, ComputeTicsFlown(true, false, 500.0, 2.5, 3));
+	EXPECT_EQ(3, ComputeTicsFlown(true, false, 0.0, 0.0, 3));
+	EXPECT_EQ(3, ComputeTicsFlown(false, true, 0.0, 2.5, 3)) << "one that stands of itself smokes";
+	EXPECT_EQ(0, ComputeTicsFlown(true, true, 19.0, 2.5, 3)) << "a stop that a new record slid";
+	EXPECT_EQ(1, ComputeTicsFlown(true, true, 20.0, 2.5, 3)) << "one that flew on to the next";
+}
+
 // [Kaori-Chani] A correction is an advance past its tics' travel and a tic more; a standing actor's
 // none is never one, whatever its speed.
 TEST(SnapshotTrail, CorrectionIsPastATicMoreOfTravel)
@@ -164,6 +180,8 @@ TEST(SnapshotTrail, SmokeOverSeveralTicsMarksEach)
 	EXPECT_EQ((1u << 1) | (1u << 5), s.due);
 	EXPECT_EQ(0xFFu, ComputeSmokeTics(0, 1, 20).due);
 	EXPECT_EQ(8, ComputeSmokeTics(0, 1, 20).tics);
+	EXPECT_EQ(20, ComputeSmokeTics(0, 1, 20, SNAP_FLIGHT_TICS).tics) << "one that slides";
+	EXPECT_EQ(0xFFFFFFFFu, ComputeSmokeTics(0, 1, 40, SNAP_FLIGHT_TICS).due);
 	EXPECT_EQ(1, ComputeSmokeTics(0, 4, 0).tics);
 	const SnapSmokeTics none = ComputeSmokeTics(3, 0, 4);
 	EXPECT_EQ(3, none.counter);
@@ -218,4 +236,14 @@ TEST(SnapshotTrail, GrenadeSmokeIsTwoRadiiBackAndUp)
 	ComputeGrenadeSmokeAt(start, north, 5.0 * F, 8.0 * F, 3, 255, at);
 	EXPECT_NEAR(100.0 * F + 3072.0, at[0], 1e-6);
 	EXPECT_NEAR(40.0 * F + 261120.0, at[1], 1e-6);
+}
+
+// [Kaori-Chani] An advance as long as twelve tics' travel is a correction of a mirror on its path,
+// and a slide's from its muzzle where that many are allowed.
+TEST(SnapshotTrail, ASlidesAdvanceIsNoCorrection)
+{
+	EXPECT_TRUE(ComputeTrailCorrection(1200.0, 100.0 / 8.0, 12));
+	EXPECT_FALSE(ComputeTrailCorrection(1200.0, 100.0 / 8.0, 12, SNAP_FLIGHT_TICS));
+	EXPECT_EQ(0u, ComputeTrailPoints(true, 1200.0, 100.0 / 8.0, 0.0, 12).count);
+	EXPECT_EQ(96u, ComputeTrailPoints(true, 1200.0, 100.0 / 8.0, 0.0, 12, SNAP_FLIGHT_TICS).count);
 }

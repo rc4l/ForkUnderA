@@ -28,6 +28,8 @@ const int CMF_ABSOLUTEPITCH = 16;
 const int CMF_OFFSETPITCH = 32;
 const int CMF_SAVEPITCH = 64;
 const int CMF_ABSOLUTEANGLE = 128;
+const int CMF_UNLAGDEATH = 512;	// [Kaori-Chani] Q-Zandronum's name: run on past its death
+const int CMF_NOUNLAGGED = 4096;	// [Kaori-Chani] and not run at all (sv_unlaggedmissiles)
 
 // Flags for A_CustomBulletAttack
 const int CBAF_AIMFACING = 1;
@@ -84,6 +86,12 @@ const int SXF_TRANSFERROLL = 33554432;	// [rc4l] uzdoom@0f4bca860
 const int SXF_ISTARGET = 67108864;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
 const int SXF_ISMASTER = 134217728;
 const int SXF_ISTRACER = 268435456;
+const int SXF_NOUNLAGGED = 536870912;	// [Kaori-Chani] as CMF_'s, for a missile
+const int SXF_UNLAGDEATH = 1073741824;
+
+// [Kaori-Chani] Flags for A_ThrowGrenade, as CMF_'s
+const int TGR_NOUNLAGGED = 1;
+const int TGR_UNLAGDEATH = 2;
 
 // Flags for A_QuakeEx	// [rc4l] uzdoom@7050d0322
 enum
@@ -434,7 +442,9 @@ enum
 {
 	FPF_AIMATANGLE = 1,
 	FPF_TRANSFERTRANSLATION = 2,
-	FPF_NOAUTOAIM = 4
+	FPF_NOAUTOAIM = 4,
+	FPF_NOUNLAGGED = 8,	// [Kaori-Chani] as CMF_'s
+	FPF_UNLAGDEATH = 16
 };
 
 // sound attenuation values

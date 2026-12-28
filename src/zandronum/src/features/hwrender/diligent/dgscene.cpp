@@ -1250,7 +1250,7 @@ static void PrepareFrame(Diligent::IDeviceContext *ctx);
 
 // [rc4l] The decal pass, in dgdecals.cpp. Runs between the world and the sprites.
 void DrawDeferredDecals(Diligent::IDeviceContext *ctx);
-void DrawHorizonPlanes(Diligent::IDeviceContext *ctx);
+void DrawHorizonPlanes(Diligent::IDeviceContext *ctx, bool mapWindows, int list);
 
 // [rc4l] Keep the readable depth buffer matched to the swapchain, recreating it when the size
 // changes. Returns NULL if it cannot be made, and every caller then falls back to the swapchain's
@@ -1897,7 +1897,8 @@ void DrawWorld(Diligent::IDeviceContext *ctx)
 	DrawSolidDyn(ctx);
 
 	// [rc4l] Horizon lines, painted with the planes they open onto -- see features/horizon; built for the player's eye, so a stacked view takes none.
-	if (g_pass.stackSlot < 0) DrawHorizonPlanes(ctx);
+	// [Doruk-Aksoy] With the EE plane and horizon portals the pass's own sky list holds.
+	DrawHorizonPlanes(ctx, g_pass.stackSlot < 0, zx::levelmesh::ComputeSkyDrawList(g_pass.inCameraPass, g_pass.stackSlot));
 
 	// [rc4l] ...and the sky as geometry, before the blend pass because it is opaque.
 	DrawSkySurfaces(ctx);

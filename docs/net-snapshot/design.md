@@ -1144,7 +1144,9 @@ shooter where they stand, and with unlagged off, by the server's setting or the 
 this is done. A client traces its own shot from and against the same places
 (`RewindShownPlayers`), so the puffs and decals it predicts are the server's. Unlagged rewinds only
 players and sector planes
-(`UNLAGGED_Reconcile`), the planes always by that slot, so this does not reach monsters.
+(`UNLAGGED_Reconcile`), the planes always by that slot, so this does not reach monsters. A missile
+is run through the tics from there to now as it is fired, where `sv_unlaggedmissiles` allows it
+([missilerun.md](missilerun.md)).
 
 **Motion without velocity stays stepped.** 84-90% of held-moving ghosts carry no wire velocity -
 walkers moving by `P_TryMove`, warps, orbiting effects. Position-derived velocity (the retired
@@ -1236,11 +1238,37 @@ the same swept box, so one its box grazes beside its centre counts, and the near
 `PIT_CheckThing`'s missile branch would stop at (`ComputeThingStops`) clamps the pose at the first
 point of the crossing where the arc's height lies within the actor's (`ComputeThingContact`,
 `ComputeBandEntry`), not only at its entry. A path that starts inside an actor passes it, since the
-server's missile would have stopped there already. Itself and its shooter are known by pointer or by
-id, so a hidden legacy copy counts as them. The actors are walked once a tic, as one may move into
-the path between records, and the one it stops at is met again each frame where it stands then, so a
-target coming toward the missile stops it where it is; the nearest of the lines', the actors' and
-the planes' stops clamps (`ComputeNearerStop`).
+server's missile would have stopped there already.
+
+The server tries each tic's own stretch of the way, against where the actor stands on that tic. So
+does the mirror's walk (`ghost_ThingScan`): it goes over the path a tic step at a time, and meets an
+actor where the records have it on that step's tic (`GhostPathAt`), not where it is drawn, which can
+be another tic's place: half a tic late, a target running across stops a sixth of the missiles that
+missed it. This client's own player is met by the records alone too, since it is drawn ahead of
+them, and so is the actor a waiting missile stopped at: the wait goes on past the hit's own moment,
+by which a target that jumped aside is drawn too far off to be looked for there.
+
+A tic whose whole frame came needs no such test: the server's hit comes in its own tic's frame, so a
+frame without one told of a miss (`HeardGameTic`). Whole counts: a busy server cuts a frame into
+several datagrams, and with only the hit's lost, the rest of them say nothing of it. It matters, as
+a player whose commands come in bursts stands and then jumps, and a place between two records puts
+them on a line they never stood on. Where the hit's own frame is lost, the frames about it still say
+where the target stood: one that came whole with no new place for one at rest says it hadn't moved
+(`ComputeGhostPathAt`), so the line to its next place starts at the last such tic; one with a
+velocity stays on the line, as its record may only have waited its turn. A record alone
+can be long ago, and the line from it had a target that stood 40 tics and then jumped 128 units
+drawn 122 of them aside two tics before. An actor out of view or past `fua_snap_cull_dist` is told
+of its moves about every two seconds only, so there the older place can be that late. So a step is
+met with an actor's place only on a tic not told yet, where it is expected, and again as that tic is
+told, so a stop it was wrong about lets go; and on one whose frame, or part of it, was lost, whose
+stop holds until the lost records would have been sent again (`ComputeThingHold`), counted from the
+first tic that came whole after it (`ComputeHeardSettled`), as nothing is sent again before the link
+is back. An event's copies
+come sooner, but a missile gone in its hit's own tic has none. A step settled is not looked at again
+(`ComputeThingWalked`). An actor no record tells of is met where it stands. Itself and its shooter
+are known by pointer or by id, so a hidden legacy copy counts as them. The actors are walked once a
+tic, as one may move into the path between records; the nearest of the lines', the actors' and the
+planes' stops clamps (`ComputeNearerStop`).
 
 The server's passes are followed. Two missiles both burrowing pass, a mirror's run read from its
 misc word's burrow bit, as the run itself never reaches the client at level 3. One body passes by
@@ -1339,7 +1367,7 @@ carries an offset, `drawn = target + offset`:
   animation is at. An alpha held still where Tick would move it, as on a frozen level, drops the
   anchor, and the render word carries the live alpha again.
 - **Order**: sampler, wall clamp on the model, offset, then the floor and ceiling clamps on the drawn
-  position.
+  position, for the frame's own moment as for the tic's end.
 - **Reset** on mirror creation (including after a hard resync), a level unload, a rebaseline (stream
   epoch), and a map reset (the mover gate's window, which ends in its replay; nothing is smoothed
   inside it).
@@ -3290,10 +3318,10 @@ radius, the terminal promotion cap and gate, the death-event copies, the animref
 0, or the far tier reports no samples and appearance suppression loses its only unbiased
 measurement), the two nolegacy player gates, the client's mover apply and non-block, the sampler's
 velocity exit (100 ms), the animation resync (1000 ms), the hide-legacy and player-mirror switches,
-and `snap_extrap` 0 with the ms extrapolation path it selected. `SNAP_BALLISTIC_MAX_TICS` is bound
-to `CLENT_MISSILE_EXTRAP_MAX_MS` at compile time, and an archived `fua_csnap_missile_extrap` below
-the bridge is raised on read. The three tunes tested off their defaults now default to the tested
-value.
+and `snap_extrap` 0 with the ms extrapolation path it selected. `SNAP_BALLISTIC_CARRY_TICS`,
+three of the server's waits and a little more, is bound to `CLENT_MISSILE_EXTRAP_MAX_MS` at compile
+time, and an archived `fua_csnap_missile_extrap` below it is raised on read. The three tunes tested
+off their defaults now default to the tested value.
 
 **Removed.** Diagnostics whose question closed: the capture wire-cost compression, the chunk
 size override, the overdraw probe, the Phase 5 thinker census and mover load, the plat and plane-draw
@@ -3711,6 +3739,29 @@ what would reopen it.
   jittered, where legacy had none, and a hover 0.50 off.
 - **Reopens it:** the next wire bump, step 7's, which is to carry a fraction of a unit for players.
 
+### B12. An instant Death after a cut of over three seconds
+
+- **What:** a Death that is over in its actor's last tic, all zero-tic states and then `Stop`, never
+  plays on a client whose link was cut for more than about three seconds around it. Legacy plays it
+  late, once the link is back.
+- **Why it stands:** only the actor's last record tells of it, which the server keeps for 105
+  captures ([ended.md](ended.md)). Kaori accepted this as a rule: the world can change too much in
+  three seconds for the effect to still make sense.
+- **Measured:** every such Death comes for cuts up to 1.3 seconds at 100, 150 and 250 ms (a unit
+  test), and for cuts of 10 and 35 tics at 100 ms (`netlinkcut`). Longer cuts not measured.
+- **Reopens it:** players reporting missing deaths after a stall.
+
+### B13. A projectile after a cut of over a second
+
+- **What:** a projectile flying straight or under gravity pauses in mid-air on a client that hears
+  nothing for more than about a second, until its next place comes. Legacy flies on.
+- **Why it stands:** a client carries one for 50 tics past its last place
+  (`SNAP_BALLISTIC_CARRY_TICS`), so it flies on through two lost updates in a row. The server sends
+  a place every 15 tics, so a cut of about 1 to 1.4 seconds uses that up, depending on when the last
+  one came. Kaori accepted this as fair for an interruption that long.
+- **Measured:** none held over cuts of 30 tics at 100 ms (`netmissilecarry`).
+- **Reopens it:** players reporting pauses on shorter interruptions.
+
 ## Appendix C — key existing assets and their fates
 
 | Asset | Location | Fate |
@@ -3793,8 +3844,8 @@ tooling should refuse a mismatch rather than warn.
 Neither recorder is affected by the datagram sequence of §4: the `.zsnap` captures the world diff
 below the per-client pass, and the `.csnap` records the payload with the frame number it already
 carried. `SVC2_SNAPSHOT`'s header grew the game tic, the sequence, the map stamp, the reset count,
-the ack lag and the newest reliable sequence (§4), and has no version handshake, so server and
-client must be built together.
+the ack lag, the newest reliable sequence (§4) and the datagram's place in its frame, and has no
+version handshake, so server and client must be built together.
 
 `.csnap` is the client-side counterpart (§9.4), currently `CSNAP_VERSION` 20, and carries payloads
 with arrival times, a per-frame marker with the render clock and player pose (64-bit from v17), the

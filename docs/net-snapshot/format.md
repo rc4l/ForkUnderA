@@ -33,7 +33,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   the decoded ghost. `misc` carries the corpse, invisible, floorclip and waterlevel bits, the two
   missile bits, `MF_FRIENDLY` (bit 7, only where the legacy flag commands are suppressed), the
   4-bit checksum (bits 8-11) and the crouch value (bits 12-15), so every bit is in use. On a
-  non-player, which has no crouch, bit 12 is `SNAPMISC_BURROWING`: a missile in a burrow run, and
+  non-player, which has no crouch, bit 12 is `SNAPMISC_BURROWING`: a missile in a burrow run or,
+  with neither missile bit, its actor's end (`RecordEnds`, `EndMisc`, [ended.md](ended.md)), and
   bits 13-14 (`SNAPMISC_DEATHENTRY_MASK`) the death entry its explosion took (`SnapDeathEntry`),
   Death being 0, and bit 15 (`SNAPMISC_RIDDEN`, within v42) whether something rides it, a
   sticky host's `StuckCount`, which a client's own count misses for a stick that came before
@@ -47,12 +48,13 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   bit 13, `SNAPGRP_EXT2` bit 14 (within v41, a third mask byte follows) and `SNAPGRP_TARGET` bit
   15 (within v40), all eight (`SNAPGRP_EXTKNOWN`). The third byte holds `SNAPGRP_EXACTVEL` at bit
   16, `SNAPGRP_FADE` at bit 17, `SNAPGRP_SPAWNAGE` at bit 18, `SNAPGRP_HEAD` at bit 19 and
-  `SNAPGRP_FUAINDEX` at bit 20, `SNAPGRP_SYNCKEYS` at bit 21 (`SNAPGRP_EXT2KNOWN`). Each
+  `SNAPGRP_FUAINDEX` at bit 20, `SNAPGRP_SYNCKEYS` at bit 21 and `SNAPGRP_FLIGHT` at bit 22
+  (`SNAPGRP_EXT2KNOWN`). Each
   byte past the first is written only for a bit in it or past it, so only an enter or a
   health, TID, flags, floorclip, size, target, fade, index or synced key change, or a head, pays one. A reader
   refuses bit 15 in an older stream, which never set it (`ZSNAP_VERSION_TARGET`), bit 19
   before v45 (`ZSNAP_VERSION_HEAD`), bit 20 before v50 (`ZSNAP_VERSION_FUAINDEX`), bit 21
-  before v51 (`ZSNAP_VERSION_SYNCKEYS`), and reads an older
+  before v51 (`ZSNAP_VERSION_SYNCKEYS`), bit 22 before v52 (`ZSNAP_VERSION_FLIGHT`), and reads an older
   stream's bit 14 as `SNAPGRP_EXACTVEL` itself, with no third byte
   (`ZSNAP_VERSION_MASKEXT2`). `SNAPGRP_EXACTVEL` is not a group: like ENTER it marks
   bytes in the enter's header, and it is set only with ENTER and VELMISC.
@@ -78,11 +80,18 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   nothing. A new
   mirror replays its actor's life from it ([ghostactor.md](ghostactor.md)). A reader that meets
   the bit off an enter stops.
+- An enter's flight (within v52) follows the spawn age: a missile its server ran through its
+  shooter's lag ([missilerun.md](missilerun.md)) tells how far back its muzzle is, three signed
+  16-bit words in half units, and a byte, the tics it flew from there, to where it died if it has.
+  It is sent under `SNAPGRP_FLIGHT` (`CarriesFlight`), not a group, only with EXACTVEL, whose
+  remainders may then all be 0, and within the spawn age's horizon. A reader that meets the bit
+  without EXACTVEL stops.
 - A record's chain head (within v45) follows an enter's bytes, or the mask on any other record:
   a dying actor's head, the state its branch entered, as a qstate word, and a byte, the tics since,
   sent under `SNAPGRP_HEAD` (`CarriesHead`), not a group, only with an APPEAR past the head, a
   missile's death or a corpse's, up to `SNAP_HEAD_HORIZON` (35) tics (`ComputeHeadAge`), so
-  a record on the head or of the living pays nothing, and one past it 3 bytes, and up
+  a record on the head or of the living pays nothing, and one past it 3 bytes (an actor's end sends
+  the turns its Death took there instead, [ended.md](ended.md)), and up
   to 2 more for the mask's third byte. From v47 the byte is the tics since plus one, so a head
   left on its own tic, a zero-tic death entry the death tic's capture sees past, is told too
   (`HeadAgeTics`); v45's and v46's start at 1. A mirror sets the head on the server's tic from it
@@ -163,7 +172,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   the wide form, often enough in some scenes that it is a real path. Within v42 the wide form's
   low 7 bits are the record's age (`SNAP_APPEAR_AGE_MASK`): the tics since the server entered
   the state, 0 for a record sent on the tic it changed, at most 127 and at most 254 less
-  qtics (`TicAge`, `AppearAgeSent`), so a late record goes wide
+  qtics (`TicAge`, `AppearAgeSent`; at a cap `ComputeAppearAgeHeld` says so), so a late record goes wide
   and an on-time one is written as before; v41's wide first byte was the flag alone, so an
   older stream reads 0. The server sends qtics as it is at the snapshot, and the reader adds
   the age back (`StampAppearTics`), so qtics is the state's tics at its entry either way.
@@ -176,7 +185,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `SNAPEV_PSPRITEHELD` (fixed length, v49: a psprite record with an attack button down, a byte after
   the layers holding the `SNAP_PSPR_ATTACK` and `SNAP_PSPR_ALTATTACK` bits and, above them, the
   weapon's entries modulo `SNAP_PSPR_ENTRIES`, 64), `SNAPEV_PSPRITEJUMPED` (fixed length, v49: that
-  byte whatever is held, then the number of the last jump told), and the self-describing
+  byte whatever is held, then the number of the last jump told), `SNAPEV_BRANCHDIED` (fixed length,
+  v52: a branch of an actor whose death or flight's end the server saw, in `SNAPEV_BRANCHHEAD`'s
+  bytes, its head age 0 for no head), and the self-describing
   `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR`, `SNAPEV_TELEPORT` and, from v48, `SNAPEV_FREEZE`
   (types 16-31 carry their own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or from v39
   `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`, `SnapLocalState`,
@@ -327,6 +338,10 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   - v51: the third mask byte's bit 5 is `SNAPGRP_SYNCKEYS`, an actor's synced keys after FUAINDEX
     (`ZSNAP_VERSION_SYNCKEYS`). An older reader refuses the bit, so the version moves; an older
     stream has none, so the oldest readable version stays.
+  - v52: the third mask byte's bit 6 is `SNAPGRP_FLIGHT`, a missile's flight from its muzzle after
+    its enter's spawn age (`ZSNAP_VERSION_FLIGHT`), and event type 7 is `SNAPEV_BRANCHDIED`, a
+    death's branch. An older reader refuses both, so the version moves; an older stream has
+    neither, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -413,7 +428,8 @@ Entity records:
 - `WriteRecordBody`, `WriteRecord`: a body (mask, `classId` on an enter, shooter NetID behind
   `SNAP_CLASS_TARGET`, velocity remainders, groups), or a whole record with its id for one-pass
   producers. The writer sets or clears `SNAPGRP_EXACTVEL` itself, by `CarriesVelFrac`, and
-  `RecordBodyBytes` counts by the same rule; `ReadVelFrac` reads the remainders, and
+  `RecordBodyBytes` counts by the same rule; `ReadVelFrac` reads the remainders, `ReadFlight` a
+  flight, which `CarriesFlight` rules, and
   `EnterHeadBytes` sizes an enter's class and shooter with their generations.
 - `IdGapBytes`, `PutIdGap`, `ReadIdGap`, `IdCursorReset`, `RecordIdBytes`, `WriteRecordId`,
   `ReadRecordId`: the id encoding (raw first id, then varint gaps mod 2^16).
@@ -436,7 +452,8 @@ Events:
 - `EventLengthLead`, `EventLengthOf`: the bytes a self-describing length takes, one or a wide
   one's three, 0 where the buffer cuts it, and the body length they give.
 - `WriteEventBody`, `ReadEvent`: a branch event, with the game tic it was observed on, aged
-  where its state's `appearAge` is past 0. `EventIsBranch`: either branch type.
+  where its state's `appearAge` is past 0. `EventIsBranch`: any of the branch types. A death's
+  (`SNAPEV_BRANCHDIED`) stays one whatever its age and head, 4 bytes over an on-time branch.
   `WriteEventBody` also writes a detour (`SNAPEV_DETOUR`, `SNAP_EVBYTES_DETOUR`): its length byte,
   the tic, and the zero-tic state its `SetState` entered; `ReadDetour` reads the body behind the
   length, false when short. Self-describing, so it moved no version.
@@ -560,10 +577,14 @@ Cosmetic events:
   bump. A new fixed-length event type is a break; a new self-describing type or mover class is not.
   Raise `ZSNAP_VERSION_MIN` when an older stream would be misread rather than skipped, and
   re-record the `.zsnap` and `.csnap` fixtures.
+- **The datagram's size has 14 bits.** `SNAP_SIZE_MASK` holds any payload `OnSnapshot` takes, and
+  the two bits above it mark its frame's first and last datagram (within v52).
 - **No engine headers.** Engine values the format restates (effect bits, `TRANSLATION_SHIFT`,
   translation table count) are asserted against the engine where they are captured.
-- `SNAP_BALLISTIC_MAX_TICS` must stay under the client's missile extrapolation cap; that is asserted
-  in `entities.cpp`.
+- **Two lost refreshes don't stop a missile.** The server sends a straight flight's place again the
+  tic after `SNAP_BALLISTIC_MAX_TICS`, so a client carries one over three of those waits and five
+  tics more (`SNAP_BALLISTIC_CARRY_TICS`); that its default cap is as long is asserted in
+  `entities.cpp`.
 
 ## Engine hooks
 

@@ -82,7 +82,8 @@ static void RescanIfNeeded()
 }
 
 // [rc4l] One plane, by DoHorizon's light rule and GLHorizonPortal::DrawContents's shading.
-static void BuildPlane(sector_t *sec, int which, HorizonPlane &out)
+// [Doruk-Aksoy] bands false for an EE portal's, which HWEEHorizonPortal lights by the sector alone.
+static void BuildPlane(sector_t *sec, int which, HorizonPlane &out, bool bands = true)
 {
 	GLSectorPlane sp;
 	sp.GetFromCopy(sec, which);
@@ -108,7 +109,7 @@ static void BuildPlane(sector_t *sec, int which, HorizonPlane &out)
 	int lightlevel = gl_ClampLight(ceiling ? sec->rc.GetCeilingLight() : sec->rc.GetFloorLight());
 	FColormap cm;
 	cm.FromSector(sec->rc);
-	if (sec->e != NULL && sec->e->rcXFloor.ffloors.Size())
+	if (bands && sec->e != NULL && sec->e->rcXFloor.ffloors.Size())
 	{
 		lightlist_t *light = zx::gamecopy::GetPlaneLight(sec, ceiling ? sec->rc.ceilingplane : sec->rc.floorplane, ceiling);
 		if (!(sec->rc.GetFlags(which) & PLANEF_ABSLIGHTING)) lightlevel = gl_ClampLight(*light->p_lightlevel);
@@ -145,12 +146,84 @@ void UpdateHorizons()
 		const HorizonSpan span = ComputeHorizonWindowSpan(w.floorZ, w.ceilingZ, floorSky, ceilingSky);
 		w.bottom = span.bottom;
 		w.top = span.top;
+		w.zb[0] = w.zb[1] = w.floorZ;
+		w.zt[0] = w.zt[1] = w.ceilingZ;
+		w.fromEye = false;
 		w.floor.valid = w.ceiling.valid = false;
 		if (halves.floorPlane) BuildPlane(sec, sector_t::floor, w.floor);
 		if (halves.ceilingPlane) BuildPlane(sec, sector_t::ceiling, w.ceiling);
 		w.skyAbove = halves.skyAbove;
 		g_windows.Push(w);
 	}
+}
+
+static bool PlaneIsSky(const sector_t &sec, int which) { return sec.rc.GetTexture(which) == skyflatnum; }
+
+void AddPortalWall(int list, const zx::levelmesh::SkyHorizonWall &wall, int skyKey, float eyeZ)
+{
+	if ((unsigned)wall.origin >= (unsigned)numsectors) return;
+	const sector_t &origin = sectors[wall.origin];
+	const bool sky[2] = { PlaneIsSky(origin, sector_t::floor), PlaneIsSky(origin, sector_t::ceiling) };
+	const float floorZ = wall.zb[0] < wall.zb[1] ? wall.zb[0] : wall.zb[1];
+	const float ceilingZ = wall.zt[0] > wall.zt[1] ? wall.zt[0] : wall.zt[1];
+	// [Doruk-Aksoy] HWEEHorizonPortal draws the origin's sky first, which its planes then cover, so a sky plane's half is sky.
+	for (int half = 0; half < 2; half++)
+	{
+		if (!sky[half]) continue;
+		float b[2], t[2];
+		if (ComputeHorizonHalfEnds(wall.zb, wall.zt, ComputeHorizonHalfSpan(half != 0, floorZ, ceilingZ, eyeZ), b, t))
+			zx::levelmesh::AddViewSkyQuad(list, wall.x1, wall.y1, wall.x2, wall.y2, b, t, -1, skyKey);
+	}
+	if (!sky[0] || !sky[1]) zx::levelmesh::AddViewSkyHorizon(list, wall);
+}
+
+// [Doruk-Aksoy] An origin's planes, built once a call however many walls open onto it.
+struct OriginPlanes
+{
+	int origin;
+	HorizonPlane floor, ceiling;
+};
+
+static TArray<HorizonWindow> g_portalWindows;
+static TArray<OriginPlanes>  g_origins;
+
+static const OriginPlanes &PlanesOf(int origin)
+{
+	for (unsigned i = 0; i < g_origins.Size(); i++) if (g_origins[i].origin == origin) return g_origins[i];
+	OriginPlanes o;
+	o.origin = origin;
+	o.floor.valid = o.ceiling.valid = false;
+	sector_t *sec = &sectors[origin];
+	if (!PlaneIsSky(*sec, sector_t::floor)) BuildPlane(sec, sector_t::floor, o.floor, false);
+	if (!PlaneIsSky(*sec, sector_t::ceiling)) BuildPlane(sec, sector_t::ceiling, o.ceiling, false);
+	g_origins.Push(o);
+	return g_origins[g_origins.Size() - 1];
+}
+
+const HorizonWindow *PortalWindows(int list, int &count)
+{
+	g_portalWindows.Clear();
+	g_origins.Clear();
+	int n = 0;
+	const zx::levelmesh::SkyHorizonWall *walls = zx::levelmesh::SkyHorizonWalls(n, list);
+	for (int i = 0; i < n; i++)
+	{
+		const zx::levelmesh::SkyHorizonWall &wall = walls[i];
+		if ((unsigned)wall.origin >= (unsigned)numsectors) continue;
+		const OriginPlanes &planes = PlanesOf(wall.origin);
+		HorizonWindow w;
+		w.x1 = wall.x1; w.y1 = wall.y1; w.x2 = wall.x2; w.y2 = wall.y2;
+		for (int k = 0; k < 2; k++) { w.zb[k] = wall.zb[k]; w.zt[k] = wall.zt[k]; }
+		w.floorZ = w.bottom = wall.zb[0] < wall.zb[1] ? wall.zb[0] : wall.zb[1];
+		w.ceilingZ = w.top = wall.zt[0] > wall.zt[1] ? wall.zt[0] : wall.zt[1];
+		w.floor = planes.floor;
+		w.ceiling = planes.ceiling;
+		w.skyAbove = false;
+		w.fromEye = wall.fromEye;
+		g_portalWindows.Push(w);
+	}
+	count = (int)g_portalWindows.Size();
+	return count ? &g_portalWindows[0] : NULL;
 }
 
 }} // namespace zx::horizon

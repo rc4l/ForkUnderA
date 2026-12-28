@@ -67,18 +67,22 @@ struct StackViewInfo
 {
 	float dx = 0.f, dy = 0.f;
 	bool ceiling = false;
+	int parent = -1;   // [Doruk-Aksoy] the slot of the stacked view it is seen through, -1 for the player's view
+	int depth = 1;     // [Doruk-Aksoy] how many stacked views deep it is
 };
 
 // [rc4l] The same wall from a visibility walk (features/visibility); returns the portal's slot, or -1 once every slot is taken.
-int AddStackWall(const FPortal *portal, float x1, float y1, float x2, float y2, const float *zb, const float *zt);
+// [Doruk-Aksoy] Seen through stacked view `parent`, or -1 from the player's view.
+int AddStackWall(const FPortal *portal, int parent, float x1, float y1, float x2, float y2, const float *zb, const float *zt);
 // [rc4l] Start the frame's stacked views, their sky surfaces, the stacked views' and skyboxes' walk bits and the line mirrors walked afresh, for walks outside GL.
 void BeginPortalViews();
 // [rc4l] Whether this frame's walks have derived them.
 bool PortalViewsDerived();
 // [rc4l] A line mirror's sheen light, kept with its linedef.
 struct MirrorSheenShade { int line; MeshPiece shade; };
-// [rc4l] At level load: how many stacked views the level can show at once, one per sector-stack portal it has, which sizes the walk bits, the sky lists and the views' slots.
-void SetStackViewCapacity(int views);
+// [rc4l] At level load: how many stacked views the level can show at once, which sizes the walk bits, the sky lists and the views' slots.
+// [Doruk-Aksoy] Given its sector-stack portals, each with a view on every nesting level (ComputeStackViewCapacity).
+void SetStackViewCapacity(int portals);
 int StackViewCapacity();
 // [rc4l] The walk slots each id has this level (ComputeWalkSlots), the stride the walk bits are read by.
 int WalkSlots();
@@ -134,9 +138,9 @@ bool SkyboxWalked();
 // [rc4l] Marks GL's walk through a stacked view (GLSectorStackPortal::DrawContents), so its sky quads fill that view's list.
 struct StackWalk
 {
-	explicit StackWalk(const void *portal);
+	explicit StackWalk(int slot);
 	~StackWalk();
-	const void *saved;
+	int saved;
 };
 
 // [rc4l] A fullbright texture draws at light 255 and white light, as GLFlat::Process and DrawFloodedPlane both decide it.
