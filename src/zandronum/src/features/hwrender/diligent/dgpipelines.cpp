@@ -985,6 +985,7 @@ void RefreshBindless()
 // See the CCMD: drop everything keyed on an FMaterial address and let it all be made again.
 void FlushTextureCache()
 {
+	ZX_SEAM_UNTIMED("render/flush_textures", Main);   // [Doruk-Aksoy] features/handoff: a frame may be drawing with what this frees
 	// [rc4l] The engine's pixels changed (hqresize, hires), so the atlas's copies of them go too.
 	ResetAtlas();
 	ReleaseBatchSRBs();

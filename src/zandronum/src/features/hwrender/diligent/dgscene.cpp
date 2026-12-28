@@ -35,6 +35,7 @@
 #ifdef FUA_DILIGENT
 
 #include "features/hwrender/diligent/dgscene_internal.h"
+#include "features/handoff/seam.h"   // [Doruk-Aksoy] ZX_SEAM_UNTIMED
 #include "features/gamecopy/level.h"   // [Doruk-Aksoy] the level clock fire skies step by
 #include "features/id24-skydefs/skydefs.h"   // [Doruk-Aksoy] StepFires
 #include "features/telemetry/telemetry.h"
@@ -1387,6 +1388,7 @@ Diligent::ITextureView *SceneDepthSRV()
 
 void DrawSceneOnce(bool present, bool pump)
 {
+	ZX_SEAM_UNTIMED("render/scene", Main);   // [Doruk-Aksoy] features/handoff: the immediate context is the main thread's, never a tic's
 	ZX_ZONE("draw/scene");   // [rc4l] the backend frame, every pass
 	const zx::framephase::Scope backendPhase(zx::framephase::kPhaseBackend);
 	auto *ctx = GetContext();

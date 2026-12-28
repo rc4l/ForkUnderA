@@ -20,7 +20,8 @@ sends out goes through a queue. This folder is the low layer any feature may use
 - `effects.cpp`: what a tic on its own thread does to the main thread's state, queued in order and done in the
   handoff after it: prints (`QueuePrint`) and UI effects (`QueueUI`). A function that acts on the main thread's
   state queues itself in one line, `if (QueuedForHandoff ({ ... })) return;` (`QueuedBesideTic` for a frame beside a
-  tic), and a single action runs or queues with `RunOrQueue`; the generated list below names every file that does.
+  tic), and a single action runs or queues with `RunOrQueue`, or `RunOrQueueFor` with a lambda that owns what it needs
+  (`computation/uieffect_compute`); the generated list below names every file that does.
   `Deferred<T>` does the same for values a tic makes for a store the frame reads: the projected decals' marks and
   forgotten owners (`features/levelmesh/projdecals.cpp`, whose marks load their pictures) and the hitbox overlay's
   blasts and one-tic actors' boxes (`features/hitboxviz`); `wad/read` makes any lump read from the game thread a violation.
@@ -120,7 +121,10 @@ Seams:
 - `net/receive` (Main), `network.cpp`
 - `net/send` (Main), `network.cpp`
 - `net/server_tick` (Main), `sv_main.cpp`
+- `render/flush_textures` (Main), `features/hwrender/diligent/dgpipelines.cpp`
 - `render/pairasks` (Main), `features/hwrender/diligent/dgpipelines.cpp`
+- `render/scene` (Main), `features/hwrender/diligent/dgscene.cpp`
+- `render/upload` (Main), `features/hwrender/diligent/dgupload.cpp`
 - `sky/map` (Main), `r_sky.cpp`
 - `sound/channels` (GameData), `s_sound.cpp`
 - `sound/deferred` (Handoff), `s_sound.cpp`
@@ -142,4 +146,5 @@ Handed to the handoff, by helper:
 - `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `features/view-fog/viewfog.cpp`, `s_sound.cpp`
 - `QueuedForHandoff`: `am_map.cpp`, `c_console.cpp`, `features/music-cache/musiccache.cpp`, `menu/menu.cpp`, `r_data/r_translate.cpp`, `r_sky.cpp`, `r_utility.cpp`, `s_sound.cpp`
 - `RunOrQueue`: `features/actormaterials/actormaterials.cpp`, `features/wad-folders/zx_wadfolders.cpp`, `p_conversation.cpp`, `p_user.cpp`
+- `RunOrQueueFor`: `c_cmds.cpp`, `features/hwrender/diligent/dgdiag.cpp`
 <!-- boundary:end -->
