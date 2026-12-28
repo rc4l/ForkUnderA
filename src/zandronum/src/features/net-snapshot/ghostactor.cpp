@@ -12647,20 +12647,21 @@ static void ghost_PauseLog(const GhostPoseEntry & e, unsigned int renderMS, cons
 	const fixed_t seen[3])
 {
 	SnapGhostPose p;
+	fixed_t recordX = 0;
 	int placeTic = 0;
-	if ((GhostPathTic(e.id, placeTic) == false)
+	if ((GhostNewestPos(e.id, recordX, placeTic) == false)
 		|| (SampleGhostPosed(e.id, renderMS, e.in, p) == false))
 		return;
 	const GhostWallTrace * const pWt = (g_wallTrace != NULL) ? &g_wallTrace[e.id] : NULL;
 	Printf("pauselog: id %u kind %d drawn still at tic %d: place from tic %d, newest %d, %d at the"
 		" fill, %s, cap %u ms, trace %s, stop %.1f, bits %d, drawn %.2f %.2f, pose %.2f %.2f,"
-		" record %.2f %.2f\n",
+		" record x %.2f\n",
 		e.id, (int)e.kind, gametic, placeTic, NewestGameTic(), g_poseFillNewest,
 		p.extrapolated ? "extrapolated" : "held", p.exCapMS,
 		((pWt != NULL) && ghost_TraceIsOf(*pWt, p)) ? "its own" : "another's",
 		(pWt != NULL) ? (double)pWt->stop : -1.0, (int)e.bits, ghost_LogUnits(seen[0]),
-		ghost_LogUnits(seen[1]), ghost_LogUnits(at[0]), ghost_LogUnits(at[1]), ghost_LogUnits(p.ox),
-		ghost_LogUnits(p.oy));
+		ghost_LogUnits(seen[1]), ghost_LogUnits(at[0]), ghost_LogUnits(at[1]),
+		ghost_LogUnits(recordX));
 }
 
 void zx::netsnapshot::GhostPoseFrame(GhostPoseDrawnFn drawn, GhostPoseWriteFn write)

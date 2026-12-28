@@ -1404,24 +1404,25 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   settings within a recording, not recordings with each other. `ComputeSmoothCellText` gives one
   cell as a `[snap] smoothing by kind` line's text, an empty cell none.
 - `ComputeSmooth`: one frame for one ghost. It folds a target change into the offset only when a
-  record or event arrives, decays the offset at the actor's speed over the newest record's tic gap,
-  retains the part inside the rounding cell for extrapolated ghosts, and snaps above the threshold.
-  It is not the engine's tic interpolation: a record lands at any point in a tic, since packets are
-  read on every pass of the main loop, while `r_TicFrac` assumes the move happened at the tic's
-  start. On a stepped ghost the decay is interpolation between its two newest records, one record
-  gap behind (a tic when records come every tic, 2 to 4 for a walker), where stock slides over one
-  tic. It takes the target after the wall clamp; the floor and ceiling clamps see its result. Angle
-  is not smoothed. An extrapolated ghost takes the missile threshold if it is a ballistic missile,
-  else the body's. At a threshold of 0 an extrapolated ghost is drawn on its target and every
-  correction is still counted, as a snap, so the census compares smoothing off with it on. A ghost
-  still owing an offset when its threshold becomes 0, whether by a change of setting or of kind (a
-  body still settling that becomes ballistic), is drawn on its target and its offset cleared. The
-  clear is counted as a snap in the cell of the kind it now is, sized by the offset dropped, with
-  its back and off-course counts, so the jumps that mixing two thresholds makes are in the census (a
-  stepped ghost's clear, outside it, is not counted, nor is one inside a map reset). A player hung by
-  reversed gravity is smoothed by its feet, its top (`SnapSmoothIn::hungHeight`), as a crouch moves
-  its z under them, and starts over when it turns; the replay, which holds no gravity flag, smooths
-  its z.
+  record or event arrives, decays the offset at the actor's speed over the newest record's tic
+  gap, retains the part inside the rounding cell for extrapolated ghosts, and snaps above the
+  threshold. It is not the engine's tic interpolation: a record lands at any point in a tic, since
+  packets are read on every pass of the main loop, while `r_TicFrac` assumes the move happened at
+  the tic's start. On a stepped ghost the decay is interpolation between its two newest records,
+  one record gap behind (a tic when records come every tic, 2 to 4 for a walker), where stock
+  slides over one tic. It takes the target after the wall clamp; the floor and ceiling clamps see
+  its result. Angle is not smoothed. An extrapolated ghost takes the missile threshold if it is a
+  ballistic missile, else the body's. At a threshold of 0 an extrapolated ghost is drawn on its
+  target and every correction is still counted, as a snap, so the census compares smoothing off
+  with it on. A ghost still owing an offset when its threshold becomes 0, whether by a change of
+  setting or of kind (a body still settling that becomes ballistic), is drawn on its target and
+  its offset cleared. The clear is counted as a snap in the cell of the kind it now is, sized by
+  the offset dropped, with its back and off-course counts, so the jumps that mixing two thresholds
+  makes are in the census (a stepped ghost's clear, outside it, is not counted, nor is one inside
+  a map reset). A player hung by reversed gravity is smoothed by its feet, its top
+  (`SnapSmoothIn::hungHeight`), as a crouch moves its z under them, and starts over when it turns;
+  the replay, which holds no gravity flag, smooths its z. A flight's end lands as the flight would
+  have, not eased back from past what it hit.
 - `ComputeSmoothStepPop`: whether a stepped ghost is smoothed, by `fua_csnap_smooth_entities`.
 - `ComputeAnchorStart`: the start a mid-tic refill sets so the frame draws the fold's own output,
   called by the mirrors here and by the replay's `anchor` mode ([csnap_replay.md](csnap_replay.md)).
