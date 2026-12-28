@@ -215,6 +215,9 @@ namespace zx { namespace netsnapshot {
 void CosmeticEvents(BYTESTREAM_s *pByteStream);
 // Clears the stats line's event counts, for fua_snap_fuzz to drop its own.
 void CosmeticCountsReset();
+// [Kaori-Chani] Drops what the mirrors keep by class or frame, the reports' counts among it, as
+// ForgetClassData does the rest.
+void ForgetMirrorClassData();
 // Spawn: a copy run forward by its age passes the rest on to what it spawns.
 void CosmeticSpawn(AActor *pActor);
 // TickThinkers, before the first Tick: run the copy forward by its age.
@@ -234,6 +237,14 @@ namespace zx { namespace netsnapshot {
 bool MirrorSpawnAction(const FState *pState);
 // [Doruk-Aksoy] Whether DoJump takes pActor's jump to pJump: a mirror's not to a chain that ends.
 bool MirrorTakesJump(AActor *pActor, FState *pJump);
+// [Doruk-Aksoy] Whether pActor is a mirror running one frame's action alone, whose jump DoJump then leaves out, its state and tics as they were.
+bool MirrorRunsAlone(const AActor *pActor);
+// [Kaori-Chani] At a Stop, whether pActor is a mirror running its actor's last chain, which is over
+// there and which it outlives.
+bool MirrorOutlivesEnd(const AActor *pActor);
+// [Kaori-Chani] After pState's action, takes the turn such a mirror's record told there; true once
+// its chain is over, so SetState goes no further.
+bool MirrorTakesTurn(AActor *pActor, FState *pState);
 
 // [Kaori-Chani] The server id and tic of the mirror's advance step that runs a synced A_Jump, false
 // outside one.

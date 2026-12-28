@@ -45,6 +45,26 @@ HorizonSpan ComputeHorizonHalfSpan(bool ceilingHalf, float floorZ, float ceiling
 	return s;
 }
 
+bool ComputeHorizonHalfEnds(const float zb[2], const float zt[2], const HorizonSpan &half, float bottom[2], float top[2])
+{
+	bool any = false;
+	for (int k = 0; k < 2; k++)
+	{
+		bottom[k] = zb[k] > half.bottom ? zb[k] : half.bottom;
+		top[k] = zt[k] < half.top ? zt[k] : half.top;
+		if (top[k] > bottom[k]) any = true;
+		else top[k] = bottom[k];
+	}
+	return any;
+}
+
+float ComputeHorizonPlaneZ(bool fromEye, bool ceiling, float texZ, float eyeZ)
+{
+	if (!fromEye) return texZ;
+	const float d = fabsf(texZ);
+	return ceiling ? eyeZ + d : eyeZ - d;
+}
+
 float ComputeHorizonSkyBottom(bool floorPlane, float windowBottom, float floorZ, float ceilingZ, float eyeZ)
 {
 	return floorPlane ? ComputeHorizonSplit(eyeZ, floorZ, ceilingZ) : windowBottom;

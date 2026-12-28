@@ -13,6 +13,7 @@
 
 #include <string.h>
 #include <math.h>
+#include <type_traits>
 
 #include "doomdef.h"
 #include "doomstat.h"
@@ -167,6 +168,10 @@ struct SnapClientState
 	// once the pending depth plus a frame has passed.
 	DWORD* unackedMask;
 
+	// [Kaori-Chani] A last record to send again, all of it the client isn't known to have: on a
+	// copy's capture, or once one was lost, whatever of it is still in flight.
+	BYTE* endAgain;
+
 	// Psprite state per player slot, the sent and believed pair as for
 	// entities, never suppressed.
 	SnapPSpriteState* psprSent;
@@ -257,42 +262,43 @@ void zx::netsnapshot::ServerInit()
 	g_snapclInitialized = true;
 }
 
+// [Kaori-Chani] Every table that starts at zero, one list for taking, clearing and freeing them.
+template <typename Visit>
+static void snapcl_EachZeroedTable(SnapClientState& cl, Visit visit)
+{
+	visit(cl.present, SNAP_MAXID);
+	visit(cl.leaving, SNAP_MAXID);
+	visit(cl.leaveFrame, SNAP_MAXID);
+	visit(cl.unackedMask, SNAP_MAXID);
+	visit(cl.endAgain, SNAP_MAXID);
+	visit(cl.listed, SNAP_MAXID);
+	visit(cl.maybe, SNAP_MAXID);
+	visit(cl.lastSentFrame, SNAP_MAXID);
+	visit(cl.lastRefreshFrame, SNAP_MAXID);
+	visit(cl.lastPosFrame, SNAP_MAXID);
+	visit(cl.lastAppearFrame, SNAP_MAXID);
+	visit(cl.enterFrame, SNAP_MAXID);
+	visit(cl.wasHeld, SNAP_MAXID);
+	visit(cl.propsTold, SNAP_MAXID);
+	visit(cl.psprSent, MAXPLAYERS);
+	visit(cl.psprBelieved, MAXPLAYERS);
+}
+
+static void snapcl_ZeroTables(SnapClientState& cl)
+{
+	snapcl_EachZeroedTable(cl, [](auto* table, unsigned int count)
+		{ memset(table, 0, count * sizeof(*table)); });
+}
+
 static void snapcl_EnsureAllocated(SnapClientState& cl)
 {
 	if (cl.believed == NULL)
 	{
 		cl.believed = new SnapEntityState[SNAP_MAXID];
 		cl.sent = new SnapEntityState[SNAP_MAXID];
-		cl.present = new BYTE[SNAP_MAXID];
-		cl.leaving = new BYTE[SNAP_MAXID];
-		cl.leaveFrame = new unsigned int[SNAP_MAXID];
-		cl.unackedMask = new DWORD[SNAP_MAXID];
-		cl.listed = new BYTE[SNAP_MAXID];
-		cl.maybe = new BYTE[SNAP_MAXID];
-		cl.lastSentFrame = new WORD[SNAP_MAXID];
-		cl.lastRefreshFrame = new WORD[SNAP_MAXID];
-		cl.lastPosFrame = new WORD[SNAP_MAXID];
-		cl.lastAppearFrame = new WORD[SNAP_MAXID];
-		cl.enterFrame = new WORD[SNAP_MAXID];
-		cl.wasHeld = new BYTE[SNAP_MAXID];
-		cl.propsTold = new BYTE[SNAP_MAXID];
-		cl.psprSent = new SnapPSpriteState[MAXPLAYERS];
-		cl.psprBelieved = new SnapPSpriteState[MAXPLAYERS];
-		memset(cl.psprSent, 0, MAXPLAYERS * sizeof(SnapPSpriteState));
-		memset(cl.psprBelieved, 0, MAXPLAYERS * sizeof(SnapPSpriteState));
-		memset(cl.present, 0, SNAP_MAXID);
-		memset(cl.leaving, 0, SNAP_MAXID);
-		memset(cl.leaveFrame, 0, SNAP_MAXID * sizeof(unsigned int));
-		memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(DWORD));
-		memset(cl.listed, 0, SNAP_MAXID);
-		memset(cl.maybe, 0, SNAP_MAXID);
-		memset(cl.lastSentFrame, 0, SNAP_MAXID * sizeof(WORD));
-		memset(cl.lastRefreshFrame, 0, SNAP_MAXID * sizeof(WORD));
-		memset(cl.lastPosFrame, 0, SNAP_MAXID * sizeof(WORD));
-		memset(cl.lastAppearFrame, 0, SNAP_MAXID * sizeof(WORD));
-		memset(cl.enterFrame, 0, SNAP_MAXID * sizeof(WORD));
-		memset(cl.wasHeld, 0, SNAP_MAXID);
-		memset(cl.propsTold, 0, SNAP_MAXID);
+		snapcl_EachZeroedTable(cl, [](auto*& table, unsigned int count)
+			{ table = new std::remove_reference_t<decltype(*table)>[count]; });
+		snapcl_ZeroTables(cl);
 		memset(cl.bandCursor, 0, sizeof(cl.bandCursor));
 		cl.believedCount = 0;
 		cl.fillStartMS = 0;
@@ -304,25 +310,15 @@ static void snapcl_EnsureAllocated(SnapClientState& cl)
 // re-baseline, whose caller marks what the client may still hold.
 static void snapcl_ForgetWorld(SnapClientState& cl)
 {
-	memset(cl.present, 0, SNAP_MAXID);
-	memset(cl.leaving, 0, SNAP_MAXID);
-	memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(DWORD));
-	memset(cl.listed, 0, SNAP_MAXID);
-	memset(cl.maybe, 0, SNAP_MAXID);
+	// Stale stamps would put a fresh baseline in TIER_OVERDUE, not ENTER, enter
+	// stamps have a map's lifetime (9.2), and a zero psprite is no weapon, so the
+	// first capture after a forget re-sends one without a special case.
+	if (cl.believed != NULL)
+		snapcl_ZeroTables(cl);
 	cl.maybeIds.Clear();
 
 	// Queued events name ids that IDList::clear hands to other actors (9.2).
 	cl.events.Clear();
-
-	// Stale stamps would put a fresh baseline in TIER_OVERDUE, not ENTER.
-	memset(cl.lastSentFrame, 0, SNAP_MAXID * sizeof(WORD));
-	memset(cl.lastRefreshFrame, 0, SNAP_MAXID * sizeof(WORD));
-	memset(cl.lastPosFrame, 0, SNAP_MAXID * sizeof(WORD));
-	memset(cl.lastAppearFrame, 0, SNAP_MAXID * sizeof(WORD));
-	if (cl.wasHeld != NULL)
-		memset(cl.wasHeld, 0, SNAP_MAXID);
-	if (cl.propsTold != NULL)
-		memset(cl.propsTold, 0, SNAP_MAXID);
 
 	cl.freezeBelieved.bTold = false;
 
@@ -334,16 +330,6 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 	cl.propTellCursor = 0;
 	memset(cl.moverBelievedSeq, 0, sizeof(cl.moverBelievedSeq));
 	cl.moverCursor = 0;
-
-	// Zero is weaponClass 0, i.e. "no weapon", so the first capture after a
-	// forget differs for anyone holding one and re-sends without a special case.
-	if (cl.psprSent != NULL)
-		memset(cl.psprSent, 0, MAXPLAYERS * sizeof(SnapPSpriteState));
-	if (cl.psprBelieved != NULL)
-		memset(cl.psprBelieved, 0, MAXPLAYERS * sizeof(SnapPSpriteState));
-
-	// Enter stamps have a map's lifetime too (9.2).
-	memset(cl.enterFrame, 0, SNAP_MAXID * sizeof(WORD));
 
 	cl.believedCount = 0;
 	cl.believedIds.Clear();
@@ -358,8 +344,6 @@ void zx::netsnapshot::ResetClient(unsigned int client)
 		return;
 
 	SnapClientState& cl = g_clients[client];
-	snapcl_EnsureAllocated(cl);
-
 	snapcl_ForgetWorld(cl);
 	cl.lastCosmeticCount = 0;
 	cl.lastAnimrefCount = 0;
@@ -372,11 +356,55 @@ void zx::netsnapshot::ResetClient(unsigned int client)
 	if (cl.nextSeq == 0)
 		cl.nextSeq = 1;
 	cl.scanStart = 0;
-	cl.active = true;
+	// [Kaori-Chani] A slot with no tables waits for its first build to take them.
+	cl.active = (cl.believed != NULL);
 
 	// A reconnecting client is a new join, measured again.
 	cl.fillStartMS = 0;
 	cl.fillReported = false;
+	// [Kaori-Chani] And one that is told of no actor destroyed before it came.
+	ForgetEnds(client);
+}
+
+template <typename T>
+static void snapcl_FreeArray(TArray<T>& array)
+{
+	array.Clear();
+	array.ShrinkToFit();
+}
+
+// [Kaori-Chani] A slot let go: its memory goes back and the rest resets, nextSeq kept as ever.
+void zx::netsnapshot::ReleaseClient(unsigned int client)
+{
+	if (client >= MAXPLAYERS)
+		return;
+
+	SnapClientState& cl = g_clients[client];
+	const auto freeTable = [](auto*& table, unsigned int)
+	{
+		delete[] table;
+		table = NULL;
+	};
+	freeTable(cl.believed, SNAP_MAXID);
+	freeTable(cl.sent, SNAP_MAXID);
+	snapcl_EachZeroedTable(cl, freeTable);
+	snapcl_FreeArray(cl.pending);
+	snapcl_FreeArray(cl.events);
+	snapcl_FreeArray(cl.believedIds);
+	snapcl_FreeArray(cl.maybeIds);
+	ResetClient(client);
+}
+
+// [Kaori-Chani] How many slots hold their tables, for the report.
+unsigned int zx::netsnapshot::SlotsWithTables()
+{
+	unsigned int held = 0;
+	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
+	{
+		if (g_clients[i].believed != NULL)
+			++held;
+	}
+	return held;
 }
 
 bool zx::netsnapshot::Believes(unsigned int client, unsigned int id)
@@ -437,8 +465,7 @@ void zx::netsnapshot::ResetAllClients()
 {
 	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
 	{
-		// Only slots ever used: allocating the per-client tables for every
-		// empty slot at each map change is not worth it.
+		// Only slots in use: one with no tables was reset as it was let go.
 		if (g_clients[i].believed != NULL)
 			ResetClient(i);
 	}
@@ -1002,6 +1029,10 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 		{
 			const WORD id = pf.records[r].id;
 			cl.sent[id] = cl.believed[id];
+			// [Kaori-Chani] A last record's copies in flight would hide its loss from the diff.
+			if ((pf.records[r].left == false)
+				&& RecordEnds(id <= MAXPLAYERS, pf.records[r].state.misc))
+				cl.endAgain[id] = 1;
 			++g_repairedEntities;
 			if (g_repairMark[id] == 0)
 			{
@@ -1731,12 +1762,23 @@ struct SnapEmitRec
 	BYTE			bytes[SNAP_MAX_EMIT_BYTES];
 	unsigned int	wideAt;		// [Kaori-Chani] past `bytes`, a props set's in g_prefixWide
 	bool			firstDeath;	// [Kaori-Chani] a death's first copy, which marks its chunk
+	bool			firstEnd;	// [Kaori-Chani] a kept last record's first sending
 	// The census needs the record's final payload offset to know which chunk
 	// it landed in, so that is taken at layout too.
 	unsigned int	censusTier;
 	DWORD			censusMask;
 	SnapEntityState	censusState;
 };
+
+// [Kaori-Chani] Whether a record first tells of an end: a death's first copy, that actor's own
+// record beside it, or a kept last record's first, which only fua_snap_debug_deathloss asks.
+static bool snapcl_TellsEnd(const SnapEmitRec& er, const TArray<WORD>& died)
+{
+	bool bDied = er.firstDeath || er.firstEnd;
+	for (unsigned int k = 0; (er.kind == SNAPEMIT_ENTITY) && (k < died.Size()); ++k)
+		bDied = bDied || (died[k] == er.id);
+	return bDied;
+}
 
 // Everything emitted ahead of the ranked entity records, in order, as
 // descriptors for the layout to write.
@@ -1809,6 +1851,7 @@ static SnapEmitRec & snapcl_PushPrefix(const BYTE * p, unsigned int n,
 	er.censusMask = 0;
 	er.wideAt = 0;
 	er.firstDeath = false;
+	er.firstEnd = false;
 	if (n > SNAP_MAX_EMIT_BYTES)
 	{
 		er.wideAt = g_prefixWide.Reserve(n);
@@ -2171,6 +2214,15 @@ bool zx::netsnapshot::HeldUnleft(unsigned int id)
 	return false;
 }
 
+bool zx::netsnapshot::RecordTold(unsigned int client, const SnapEntityState& cur)
+{
+	if ((client >= MAXPLAYERS) || (cur.id >= SNAP_MAXID) || (g_clients[client].active == false))
+		return true;
+	const SnapClientState & cl = g_clients[client];
+	return (cl.present[cur.id] != 0) && (cl.leaving[cur.id] == 0)
+		&& (DiffMask(cl.believed[cur.id], cur) == 0);
+}
+
 // Stages pending events up to the share, before the priority passes, and
 // returns the bytes used.
 static unsigned int snapcl_WriteEvents(SnapClientState& cl,
@@ -2235,8 +2287,12 @@ static unsigned int snapcl_WriteEvents(SnapClientState& cl,
 
 		// queuedGameTic is when the branch was OBSERVED, which is what the
 		// client needs, not when this copy leaves.
+		// [Kaori-Chani] A death's branch says it is one, so a client that lost its record ends the
+		// flight there.
+		const BYTE type = (bTerminal && (ev.type == SNAPEV_BRANCH)) ? (BYTE)SNAPEV_BRANCHDIED
+			: ev.type;
 		const unsigned int n = WriteEventBody(rec, ServerMapFrame(),
-			ev.type, ev.state, ev.queuedGameTic);
+			type, ev.state, ev.queuedGameTic);
 
 		if ((spent + n) > share)
 		{
@@ -2313,9 +2369,13 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		return 0;
 
 	SnapClientState& cl = g_clients[client];
+	// [Kaori-Chani] The one place a slot takes its tables, so only a client in the map has them.
 	if (cl.active == false)
+	{
 		ResetClient(client);
-	snapcl_EnsureAllocated(cl);
+		snapcl_EnsureAllocated(cl);
+		cl.active = true;
+	}
 
 	// A client too far behind, by its oldest pending frame, is re-baselined.
 	if ((cl.pending.Size() > 0)
@@ -2425,6 +2485,14 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 	for (unsigned int i = 0; i < worldCount; ++i)
 		pInWorld[world[i].id] = 1;
+	// [Kaori-Chani] A kept record is out of the world of a client it isn't for (ended.md).
+	const unsigned int ends = EndCount();
+	for (unsigned int k = 0; k < ends; ++k)
+	{
+		WORD id = 0;
+		if (EndGoesTo(k, client, id) == false)
+			pInWorld[id] = 0;
+	}
 
 	// ---- departures first ----
 	//
@@ -2831,6 +2899,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		// always sit at the front.
 		const unsigned int i = (cl.scanStart + step) % worldCount;
 		const SnapEntityState& cur = world[i];
+		if ((ends > 0) && (pInWorld[cur.id] == 0))
+			continue;
 
 		// Branches first, ahead of the `mask == 0` exit, which would drop one
 		// on an entity with nothing else to send.
@@ -2983,7 +3053,9 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 			// Appearance suppression: APPEAR withheld while the walk from what
 			// the client holds reaches the server's state.
+			// [Kaori-Chani] Never an end's, whose state is one to run and not to be in (ended.md).
 			if (fua_snap_appear_predict && ((mask & SNAPGRP_APPEAR) != 0)
+				&& (RecordEnds(cur.id <= MAXPLAYERS, cur.misc) == false)
 				&& !(fua_snap_appear_exempt && AppearExempt((WORD)cur.id)))
 			{
 				const WORD apAt = cl.lastAppearFrame[cur.id];
@@ -3012,6 +3084,15 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			// The corpse bit newly set: a death, the one branch promoted.
 			if ((cur.misc & 1) && ((was.misc & 1) == 0))
 				transition = true;
+
+			if (RecordEnds(cur.id <= MAXPLAYERS, cur.misc))
+			{
+				if ((priority != NULL) && (priority[i] & SNAPPRI_ENDCOPY))
+					cl.endAgain[cur.id] = 1;
+				const DWORD owed = cl.endAgain[cur.id] ? DiffMask(cl.believed[cur.id], cur) : 0;
+				cl.endAgain[cur.id] = (owed != 0) ? 1 : 0;
+				mask |= owed;
+			}
 
 			changed = mask;
 
@@ -3382,6 +3463,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				er.kind = SNAPEMIT_ENTITY;
 				er.len = (WORD)n;
 				er.firstDeath = false;
+				er.firstEnd = (priority != NULL) && ((priority[i] & SNAPPRI_FIRSTEND) != 0);
 				er.census = true;
 				er.censusTier = t;
 				er.censusMask = mask;
@@ -3399,6 +3481,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				NoteCosmeticRecord(cur.id, n + SNAP_REC_IDBYTES_RAW);
 				s_mask[i] = 0;			// served; do not revisit in the mop-up pass
 				cl.unackedMask[cur.id] |= sentMask;
+				cl.endAgain[cur.id] = 0;
 
 				// The same merge the checksum was stamped from, assigned.
 				cl.sent[cur.id] = willHold;
@@ -3538,6 +3621,15 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	s_cuts.Resize(s_emit.Size());
 	s_cuts.Resize(ComputeChunkCuts(&s_bounds[0], s_bounds.Size(), chunkBytes, &s_cuts[0]));
 
+	// [Kaori-Chani] The ids whose death's first copy this frame carries, all of them in the prefix.
+	static TArray<WORD> s_died;
+	s_died.Clear();
+	for (unsigned int e = 0; e < g_prefixRecs.Size(); ++e)
+	{
+		if (g_prefixRecs[e].firstDeath)
+			s_died.Push(g_prefixRecs[e].id);
+	}
+
 	// ---- encode: lay the records into the payload, chunk by chunk ----
 	//
 	// Each pending row goes to the chunk being written, whose range is taken
@@ -3560,6 +3652,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		ch.offset = out.Size();
 		ch.seq = pf.seq;
 		ch.firstDeath = false;
+		ch.tellsEnd = false;
 
 		// The id base restarts here alone, so a chunk decodes on its own.
 		SnapIdCursor ids;
@@ -3579,6 +3672,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				out.Push(pBytes[b]);
 			if (er.firstDeath)
 				ch.firstDeath = true;
+			if (snapcl_TellsEnd(er, s_died))
+				ch.tellsEnd = true;
 			if (er.kind == SNAPEMIT_ENTITY)
 			{
 				er.sent.offset = recOffset;
@@ -3661,8 +3756,8 @@ void zx::netsnapshot::AggregateHealth(SnapClientHealth& out)
 	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
 	{
 		const SnapClientState& cl = g_clients[i];
-		// [Kaori-Chani] A slot the server has let go still reads active, since
-		// nothing clears that on a disconnect, and it would skew every average.
+		// [Kaori-Chani] A slot the server has let go is inactive, and one it is letting go would
+		// skew every average.
 		if ((cl.believed == NULL) || (cl.active == false)
 			|| (SERVER_IsValidClient(i) == false))
 			continue;

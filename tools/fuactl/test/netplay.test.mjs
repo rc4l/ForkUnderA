@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import dgram from "node:dgram";
 import assert from "node:assert/strict";
-import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS, serverArgs, clientArgs, clientLaunch, clientCvars, envClientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, joinFromConsole, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
+import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS, serverArgs, clientArgs, clientLaunch, clientCvars, envClientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, joinFromConsole, connectRefused, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] A server that found its game port taken binds the next one up, so its clients would join whichever engine holds the asked one.
 test("a server that bound another game port than it was asked for stops the set, and a game port follows its bridge port", async () => {
@@ -395,4 +395,22 @@ test("FUACTL_CLIENT_CVARS reaches every client before a scenario's own cvars, an
   assert.equal(clientCvars({}, env).fua_client_gamethread, "1");
   assert.equal(clientCvars({ cvars: { fua_client_gamethread: 0 } }, env).fua_client_gamethread, 0, "the scenario's own value wins");
   assert.throws(() => envClientCvars({ FUACTL_CLIENT_CVARS: "=1" }), /k=v pairs/);
+});
+
+// [Kaori-Chani] A client that is refused by a server: each connect waits for its own refusal, and one that never comes ends the tries.
+test("connectRefused counts a client's refusals and stops at the first that never comes", async () => {
+  const set = { basePort: 7840, gamePort: 10840, iwad: "x.wad", files: [], clientCvars: { a: 1 }, clients: [] };
+  const typed = [], launched = [];
+  let log = "", refuses = 2;
+  const deps = { launch: async (opts) => { launched.push(opts); return { log: "l" }; }, connect: async () => ({ close() {} }), sleep: async () => {}, readLog: () => log, timeoutMs: 400,
+    exec: async (_c, text) => { typed.push(text); if (typed.length <= refuses) log += "Incorrect password.\n"; } };
+  assert.equal(await connectRefused(set, "Incorrect password.", { tries: 2, cvars: { cl_password: "no" } }, deps), 2);
+  assert.deepEqual(typed, ["connect 127.0.0.1:10840", "connect 127.0.0.1:10840"]);
+  assert.equal(launched[0].cvars.cl_password, "no");
+  assert.equal(launched[0].connect, undefined, "it joins from the console, not its command line");
+  assert.equal(set.clients[0].role, "refused");
+  typed.length = 0; log = ""; refuses = 1;
+  assert.equal(await connectRefused(set, "Incorrect password.", { tries: 3 }, deps), 1);
+  assert.equal(launched[1].port, 7842);
+  assert.equal(launched[1].cvars.a, 1);
 });

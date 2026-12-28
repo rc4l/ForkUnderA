@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FLOOR_TAG, CEIL_TAG, WAGGLE, MAX_MOVE, STRINGS, PREFIX, SLACK_TICS, SLACK_GAP, FLAKE_TICS, buildNetReverseGravityWad, buildScripts, measureScript, waggleScript, readingIn, judgeReadings, keptPace, STALL_MS, BURST_TICS, CONFIGS, GRAVITY, TAKE, FLOOR_GO, FLIP, CEIL_GO, MEASURE, MEASURE_HERE } from "../scenarios/netreversegravity.mjs";
+import { FLOOR_TAG, CEIL_TAG, WAGGLE, MAX_MOVE, STRINGS, PREFIX, SLACK_TICS, SLACK_GAP, FLAKE_TICS, SNAP_OFF_TICS, buildNetReverseGravityWad, buildScripts, measureScript, waggleScript, readingIn, judgeReadings, keptPace, STALL_MS, BURST_TICS, CONFIGS, GRAVITY, TAKE, FLOOR_GO, FLIP, CEIL_GO, MEASURE, MEASURE_HERE } from "../scenarios/netreversegravity.mjs";
 import { readWad } from "../src/udmf.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { PCD } from "../src/acs.mjs";
@@ -71,6 +71,18 @@ test("the observer and the late joiner are held to the observer's upright rider"
   assert.deepEqual(judgeReadings({ ...lagging, "observer ride": { flag: 1, off: 140, worst: 8 + SLACK_GAP } }), []);
   assert.equal(judgeReadings({ ...lagging, "observer ride": { flag: 1, off: 140, worst: 8.5 + SLACK_GAP } }).length, 1);
   assert.equal(judgeReadings({ ...lagging, "observer ride": { flag: 1, off: 141 + SLACK_TICS, worst: 8 } }).length, 1);
+});
+
+test("at level 3 the observer and the late joiner have a limit of their own", () => {
+  const off = (tics) => ({ flag: 1, off: tics, worst: 6 });
+  for (const upright of [exact(0), { flag: 0, off: 69, worst: 8 }]) {
+    const r = { ...allExact(), "observer upright": upright };
+    const held = { ...r, "observer ride": off(SNAP_OFF_TICS), "late ride": off(SNAP_OFF_TICS) };
+    assert.deepEqual(judgeReadings(held, true), []);
+    assert.deepEqual(judgeReadings({ ...r, "late ride": off(SNAP_OFF_TICS + 1) }, true),
+      ["late ride held the player off its ceiling 25 tics, past 24, by up to 6.00"]);
+    assert.equal(judgeReadings({ ...r, "observer ride": off(61) }, true).length, 1);
+  }
 });
 
 test("the snapshot netcode runs at the low gravity a 100 ms replay cannot recover from, legacy at Doom's own", () => {

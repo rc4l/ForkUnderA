@@ -961,6 +961,107 @@ TEST(SnapshotAnim, ABranchingReachStopsAtItsDepthAndSteps)
 	EXPECT_EQ(1, wide.Targets(2, out, 1)) << "the targets kept under the room";
 }
 
+// [Doruk-Aksoy] A frozen monster's loop as DECORATE writes it: 1's 4 tics, zero-tic 2 and 3, and 4, whose jump names 1 or falls to 5; 10 is a zero-tic frame leading 1, and 20 loops on itself at zero tics.
+namespace {
+struct AnimLoopOps
+{
+	int jumpAt, target, target2;
+	int Next(int s) const { return ((s >= 1) && (s <= 4)) ? s + 1 : ((s == 10) ? 1 : ((s == 20) ? 20 : 0)); }
+	int Tics(int s) const { return (s == 1) ? 4 : (((s == 4) || (s == 5)) ? 1 : 0); }
+	bool Timed(int s) const { return Tics(s) != 0; }
+	int Targets(int s, int *out, int max) const
+	{
+		int n = 0;
+		if ((s == jumpAt) && (n < max)) out[n++] = target;
+		if ((s == jumpAt) && (target2 != 0) && (n < max)) out[n++] = target2;
+		return n;
+	}
+};
+}
+
+// [Doruk-Aksoy] A loop closed by a jump has a lap, the jump taken on its frame's entry, so an entry a lap back is another visit.
+TEST(SnapshotAnim, ALoopClosedByAJumpReachesItselfInItsLap)
+{
+	const AnimLoopOps loop = { 4, 1, 0 };
+	EXPECT_FALSE(ComputeMsReachesBranching(1, loop.Tics(1), 1, 3, loop)) << "under a lap";
+	EXPECT_TRUE(ComputeMsReachesBranching(1, loop.Tics(1), 1, 4, loop)) << "the jump's own tic is not stood";
+	const AnimLoopOps none = { -1, 0, 0 };
+	EXPECT_FALSE(ComputeMsReachesBranching(1, none.Tics(1), 1, 40, none)) << "no jump, no lap";
+}
+
+// [Doruk-Aksoy] A jump's path is every frame its server ran that tic: the zero-tic ones before it, its own, and those leading its target.
+TEST(SnapshotAnim, AJumpsPathIsTheFramesItsServerRanThatTic)
+{
+	int out[8];
+	const AnimLoopOps loop = { 4, 1, 0 };
+	ASSERT_EQ(3, ComputeMsJumpPath(2, 1, loop, out, 8));
+	EXPECT_EQ(2, out[0]);
+	EXPECT_EQ(3, out[1]);
+	EXPECT_EQ(4, out[2]) << "the jump's own frame, which a block may spawn in";
+	const AnimLoopOps led = { 4, 5, 10 };
+	ASSERT_EQ(4, ComputeMsJumpPath(2, 1, led, out, 8)) << "its second target, the first landing elsewhere";
+	EXPECT_EQ(10, out[3]) << "the zero-tic frame leading the target";
+	EXPECT_EQ(-1, ComputeMsJumpPath(1, 1, loop, out, 8)) << "already there";
+	EXPECT_EQ(-1, ComputeMsJumpPath(2, 5, loop, out, 8)) << "a timed jump frame ends the tic";
+	EXPECT_EQ(-1, ComputeMsJumpPath(3, 4, loop, out, 8)) << "the chain itself lands there";
+	EXPECT_EQ(-1, ComputeMsJumpPath(5, 1, loop, out, 8)) << "a timed frame naming no jump";
+	EXPECT_EQ(-1, ComputeMsJumpPath(0, 1, loop, out, 8)) << "no state";
+	EXPECT_EQ(-1, ComputeMsJumpPath(20, 1, loop, out, 8)) << "a zero-tic loop ends at the room";
+	EXPECT_EQ(-1, ComputeMsJumpPath(2, 1, led, out, 3)) << "no room for the leading frame";
+	const AnimLoopOps ends = { 4, 5, 0 };
+	EXPECT_EQ(-1, ComputeMsLeadTo(5, 1, ends, out, 0, 8)) << "a timed frame before it";
+	EXPECT_EQ(-1, ComputeMsLeadTo(0, 1, ends, out, 0, 8)) << "a chain's end before it";
+}
+
+// [Doruk-Aksoy] A jump's path starts at the state the ring left on the record's entry, though the mirror walked on into a long frame since, or stands in it still.
+TEST(SnapshotAnim, ARingsPathStartsAtTheStateItLeftOnTheEntry)
+{
+	int out[8];
+	const AnimLoopOps loop = { 4, 1, 0 };
+	const auto raw = [](int from, int to) { return to - from; };
+	SnapMsRing<int> ring;
+	ring.head = ring.count = 0;
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 104, 104, 1, loop, raw, out, 8)) << "an empty ring";
+	ComputeMsPush(ring, 1, 100, 100, true);
+	ASSERT_EQ(3, ComputeMsRingPath(ring, 104, 104, 1, loop, raw, out, 8)) << "standing in it";
+	EXPECT_EQ(2, out[0]);
+	EXPECT_EQ(3, ComputeMsRingPath(ring, 108, 104, 1, loop, raw, out, 8)) << "its stay the slack long";
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 109, 104, 1, loop, raw, out, 8)) << "its stay past the slack";
+	EXPECT_EQ(3, ComputeMsRingPath(ring, 100, 104, 1, loop, raw, out, 8)) << "its stay the slack short";
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 99, 104, 1, loop, raw, out, 8)) << "left long before";
+	ComputeMsPush(ring, 2, 104, 104, true);
+	ComputeMsPush(ring, 3, 104, 104, true);
+	ComputeMsPush(ring, 4, 104, 104, true);
+	ComputeMsPush(ring, 5, 105, 105, true);
+	EXPECT_EQ(0, ComputeMsRingPath(ring, 0x7fffffff, 105, 1, loop, raw, out, 8)) << "ran each a tic before the entry, on its own walk";
+	ring.e[(ring.head + SNAP_MS_RING - 2) % SNAP_MS_RING].ran = false;
+	ASSERT_EQ(1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, loop, raw, out, 8)) << "walked on to a rest past one it did not run";
+	EXPECT_EQ(3, out[0]);
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 112, 1, loop, raw, out, 8)) << "left a lap before";
+	const auto thawed = [](int from, int to) { return to - from - (((from <= 105) && (to > 105)) ? 160 : 0); };
+	EXPECT_EQ(1, ComputeMsRingPath(ring, 0x7fffffff, 264, 1, loop, thawed, out, 8)) << "left as a freezer stopped it";
+	const AnimLoopOps none = { -1, 0, 0 };
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, none, raw, out, 8)) << "no jump on the way";
+}
+
+// [Doruk-Aksoy] A run within the slack is another pass's only where its loop comes round in the tics since.
+TEST(SnapshotAnim, ALoopsLapCutsTheRunSlack)
+{
+	EXPECT_EQ(2, ComputeMsLappedSlack(4, 97, 100, true)) << "a pass 3 tics back runs";
+	EXPECT_EQ(4, ComputeMsLappedSlack(4, 97, 100, false)) << "no lap that short";
+	EXPECT_EQ(4, ComputeMsLappedSlack(4, 95, 100, true)) << "past the slack already";
+	EXPECT_EQ(4, ComputeMsLappedSlack(4, 100, 100, true)) << "the same tic is the same run";
+	EXPECT_EQ(4, ComputeMsLappedSlack(4, SNAP_MS_NORUN, 100, true)) << "never run";
+}
+
+// [Doruk-Aksoy] A rest holds against its own pass's event, dated before it, and lets go for a later pass's.
+TEST(SnapshotAnim, ARestLetsGoForALaterPass)
+{
+	EXPECT_FALSE(ComputeTerminalReentry(107, 100, false)) << "the pass that led to the rest";
+	EXPECT_TRUE(ComputeTerminalReentry(106, 106, false)) << "entered as the mirror came to rest";
+	EXPECT_TRUE(ComputeTerminalReentry(107, 106, true)) << "a tic before the rest, a lap after the pass";
+}
+
 // [Kaori-Chani] A state naming no jump counts no tics left, so a record A_SetTics brought early
 // is behind, where a state the mirror may leave by its own draw keeps its tics (c44d2).
 TEST(SnapshotAnim, ABehindTestCountsNoTicsLeftInAStateNamingNoJump)
@@ -1432,6 +1533,7 @@ TEST(SnapshotAnim, ANewMirrorReplaysFromItsActorsSpawn)
 	EXPECT_EQ(3, ComputeMsSpawnReplay(true, 5, 2));
 	EXPECT_EQ(0, ComputeMsSpawnReplay(true, 2, 2)) << "spawned in the frame";
 	EXPECT_EQ(0, ComputeMsSpawnReplay(true, 0, 2)) << "on time";
+	EXPECT_EQ(28, ComputeMsSpawnReplay(true, 30, 2, 35)) << "a missile run through lag";
 	EXPECT_EQ(SNAP_MS_CATCHUP, ComputeMsSpawnReplay(true, 2 + SNAP_MS_CATCHUP, 2));
 	EXPECT_EQ(0, ComputeMsSpawnReplay(true, 3 + SNAP_MS_CATCHUP, 2)) << "past the reach";
 	EXPECT_EQ(0, ComputeMsSpawnReplay(false, 5, 2)) << "not fresh";

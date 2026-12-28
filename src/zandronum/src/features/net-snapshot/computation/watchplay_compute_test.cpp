@@ -634,3 +634,25 @@ TEST(SnapshotWatchPlay, AStandersHeightIsTheFloorsUnlessItDropsAway)
 	EXPECT_EQ((unit * 40).Raw(), ComputeWatchHeight(r, unit * 40, 2).Raw());
 	EXPECT_EQ((unit * 64).Raw(), ComputeWatchHeight(r, unit * 37, 2).Raw());
 }
+
+TEST(SnapshotWatchPlay, AFrameShowsATicBetweenItsTwoPlays)
+{
+	SnapPlay p = SnapPlay();
+	p.played = 500;
+	EXPECT_DOUBLE_EQ(501.0, ComputePlayShown(p)) << "each place drawn is a tic on from its record";
+	p.lead = 1;
+	EXPECT_DOUBLE_EQ(501.5, ComputePlayShown(p));
+
+	SnapPlayShown s = SnapPlayShown();
+	const fixed_t half = fixed_t::FromRaw(32768), whole = fixed_t::FromRaw(65536);
+	EXPECT_DOUBLE_EQ(-1.0, ComputePlayShownAt(s, 72, half, -1.0)) << "no play yet";
+	ComputePlayShownNote(s, 70, 501.0);
+	EXPECT_DOUBLE_EQ(-1.0, ComputePlayShownAt(s, 72, half, -1.0));
+	ComputePlayShownNote(s, 71, 502.0);
+	EXPECT_DOUBLE_EQ(501.5, ComputePlayShownAt(s, 72, half, -1.0));
+	EXPECT_DOUBLE_EQ(502.0, ComputePlayShownAt(s, 72, whole, -1.0));
+	EXPECT_DOUBLE_EQ(-1.0, ComputePlayShownAt(s, 73, half, -1.0)) << "drawn past the last play";
+	ComputePlayShownNote(s, 79, 510.0);
+	EXPECT_DOUBLE_EQ(-1.0, ComputePlayShownAt(s, 72, half, -1.0)) << "its play's slot is another's";
+	EXPECT_DOUBLE_EQ(-1.0, ComputePlayShownAt(s, 80, half, -1.0));
+}

@@ -218,6 +218,20 @@ TEST(StateArgSlots, NoLettersOrNoRoomGiveNone)
 	EXPECT_EQ(0, ComputeStateArgSlots("", 0, out, 2));
 }
 
+using zx::netsnapshot::ComputeArgSlotCount;
+
+TEST(ArgSlotCount, AFixedListFillsOneSlotALetterAndAVariadicOneItsCountAndArguments)
+{
+	EXPECT_EQ(2, ComputeArgSlotCount("XL", 0));
+	EXPECT_EQ(2, ComputeArgSlotCount("XL", 9)) << "a fixed list ignores the given count";
+	EXPECT_EQ(3, ComputeArgSlotCount("XL+", 2)) << "a chance and one label";
+	EXPECT_EQ(5, ComputeArgSlotCount("XL+", 4)) << "a chance and three labels";
+	EXPECT_EQ(1, ComputeArgSlotCount("XL+", 0)) << "the count slot alone";
+	EXPECT_EQ(1, ComputeArgSlotCount("XL+", -1));
+	EXPECT_EQ(0, ComputeArgSlotCount("", 3));
+	EXPECT_EQ(0, ComputeArgSlotCount(NULL, 3));
+}
+
 using zx::netsnapshot::ComputeEntryFollowsJumps;
 
 TEST(EntryFollowsJumps, ACopyAlwaysAndAMirrorOnlyWhereNoLegacyFrameGoes)

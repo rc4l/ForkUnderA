@@ -270,7 +270,7 @@ void zx::netsnapshot::RecorderMapJoined()
 		clrec_WriteMap();
 }
 
-CCMD(fua_csnap_record)
+UNSAFE_CCMD(fua_csnap_record)
 {
 	if (argv.argc() < 2)
 	{
@@ -282,7 +282,7 @@ CCMD(fua_csnap_record)
 
 	if (SnapFileNameBad(argv[1]))
 	{
-		Printf("fua_csnap_record: filename must not contain path separators.\n");
+		Printf("fua_csnap_record: filename must be a plain name, neither a path nor a device.\n");
 		return;
 	}
 
@@ -347,7 +347,7 @@ CCMD(fua_csnap_record)
 	Printf("fua_csnap_record: recording to %s\n", path.GetChars());
 }
 
-CCMD(fua_csnap_stoprecord)
+UNSAFE_CCMD(fua_csnap_stoprecord)
 {
 	if (RecorderActive() == false)
 	{

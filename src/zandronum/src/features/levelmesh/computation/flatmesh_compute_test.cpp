@@ -1213,3 +1213,55 @@ TEST(FlatMeshCompute, ATwoSidedMiddleAtAlphaZeroIsNotDrawn)
 	EXPECT_FALSE(ComputeMidTextureBlend(0.f, false, true).drawn);   // [Doruk-Aksoy] see-through texels draw only inside the alpha block too
 	EXPECT_TRUE(ComputeMidTextureBlend(2.f / 255.f, true, false).drawn);
 }
+
+// [Doruk-Aksoy] A column of stacked rooms needs a slot for each room seen through another, so each portal gets one on every level.
+TEST(FlatMeshCompute, EachStackedPortalHasASlotOnEveryNestingLevel)
+{
+	EXPECT_EQ(0, ComputeStackViewCapacity(0));
+	EXPECT_EQ(0, ComputeStackViewCapacity(-2));
+	EXPECT_EQ(3 * kStackNestLevels, ComputeStackViewCapacity(3));
+}
+
+// [Doruk-Aksoy] UZDoom nests a ceiling stack inside a ceiling stack but never the other plane's (screen->instack), and ours stops at kStackNestLevels.
+TEST(FlatMeshCompute, AStackNestsOnlyOnItsOwnPlaneAndOnlySoDeep)
+{
+	EXPECT_FALSE(ComputeStackNests(-1, 1, 1));
+	EXPECT_TRUE(ComputeStackNests(1, 1, 1));
+	EXPECT_TRUE(ComputeStackNests(0, 0, kStackNestLevels - 1));
+	EXPECT_FALSE(ComputeStackNests(1, 0, 1));
+	EXPECT_FALSE(ComputeStackNests(0, 1, 1));
+	EXPECT_FALSE(ComputeStackNests(1, 1, kStackNestLevels));
+}
+
+// [Doruk-Aksoy] Two views of one portal through different parents are different slots.
+TEST(FlatMeshCompute, AStackedViewIsKeyedByItsPortalAndItsParent)
+{
+	int a = 0, b = 0;
+	const StackViewKey k = { &a, -1 };
+	const StackViewKey same = { &a, -1 }, nested = { &a, 0 }, other = { &b, -1 };
+	EXPECT_TRUE(k == same);
+	EXPECT_FALSE(k == nested);
+	EXPECT_FALSE(k == other);
+}
+
+// [Doruk-Aksoy] The player's pass paints the views it sees, and a stacked view's pass the views seen through it alone.
+TEST(FlatMeshCompute, APassPaintsOnlyTheStackedViewsSeenThroughIt)
+{
+	EXPECT_TRUE(ComputeStackPaintedInPass(-1, true, -1));
+	EXPECT_FALSE(ComputeStackPaintedInPass(0, true, -1));
+	EXPECT_TRUE(ComputeStackPaintedInPass(2, false, 2));
+	EXPECT_FALSE(ComputeStackPaintedInPass(1, false, 2));
+	EXPECT_FALSE(ComputeStackPaintedInPass(-1, false, 2));
+	EXPECT_FALSE(ComputeStackPaintedInPass(-1, false, -1));
+}
+
+// [Doruk-Aksoy] Four times the pictures up front would cost a full screen each, so only the first level's are made ahead.
+TEST(FlatMeshCompute, StackedViewPicturesGrowOnlyAsNestedViewsUseThem)
+{
+	EXPECT_EQ(3, ComputeStackPicturesWanted(3 * kStackNestLevels, 0, 0));
+	EXPECT_EQ(3, ComputeStackPicturesWanted(3 * kStackNestLevels, 2, 0));
+	EXPECT_EQ(5, ComputeStackPicturesWanted(3 * kStackNestLevels, 5, 0));
+	EXPECT_EQ(3 * kStackNestLevels, ComputeStackPicturesWanted(3 * kStackNestLevels, 99, 0));
+	EXPECT_EQ(7, ComputeStackPicturesWanted(3 * kStackNestLevels, 4, 7));
+	EXPECT_EQ(0, ComputeStackPicturesWanted(0, 0, 0));
+}
