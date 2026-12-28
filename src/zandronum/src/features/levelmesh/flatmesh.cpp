@@ -798,6 +798,11 @@ SkyboxWalk::SkyboxWalk() : saved(s_skyboxWalk) { s_skyboxWalk = true; }
 SkyboxWalk::~SkyboxWalk() { s_skyboxWalk = saved; }
 bool SkyboxWalked() { return g_skyboxWalked; }
 
+static int s_skyboxCapture = -1;
+SkyboxCapture::SkyboxCapture(int record) : saved(s_skyboxCapture) { s_skyboxCapture = record; }
+SkyboxCapture::~SkyboxCapture() { s_skyboxCapture = saved; }
+int SkyboxCaptureView() { return s_skyboxCapture; }
+
 // [rc4l] The line mirrors the walk in progress looks through, outermost first, and the id of the view they make.
 static TArray<int> s_mirrorPath;
 static int s_mirrorView = -1;
@@ -857,7 +862,7 @@ StackWalk::~StackWalk() { s_stackWalk = saved; }
 
 static int StackWalkSlot() { return s_stackWalk < g_stackUsed ? s_stackWalk : -1; }
 
-int StackCaptureSlot() { return ComputeStackCaptureSlot(s_mainView, s_sceneNesting, StackWalkSlot()); }
+int StackCaptureSlot() { return ComputeOutsideSkyboxCapture(s_skyboxCapture, ComputeStackCaptureSlot(s_mainView, s_sceneNesting, StackWalkSlot())); }
 
 // [rc4l] Marks an id for the walk in progress: a skybox's, a stacked view's, or the player's own, which a sky hole lets through what it drew.
 static void NoteWalked(int id)
@@ -1222,13 +1227,13 @@ bool PlayerWalkActive()
 	return ComputeOwnsFrameCapture(s_mainView, s_sceneNesting);
 }
 
-int MirrorCaptureView() { return ComputeMirrorCaptures((int)s_mirrorPath.Size(), s_mainView, s_sceneNesting) ? s_mirrorView : -1; }
+int MirrorCaptureView() { return ComputeOutsideSkyboxCapture(s_skyboxCapture, ComputeMirrorCaptures((int)s_mirrorPath.Size(), s_mainView, s_sceneNesting) ? s_mirrorView : -1); }
 
 static bool s_cameraCapture = false;
 CameraCapture::CameraCapture(bool on) : saved(s_cameraCapture) { s_cameraCapture = on; }
 CameraCapture::~CameraCapture() { s_cameraCapture = saved; }
 
-bool DynamicCaptureActive() { return ComputeCapturesDynamic(PlayerWalkActive(), s_cameraCapture, StackCaptureSlot(), MirrorCaptureView()); }
+bool DynamicCaptureActive() { return ComputeCapturesDynamic(PlayerWalkActive(), s_cameraCapture, StackCaptureSlot(), MirrorCaptureView(), s_skyboxCapture); }
 
 
 void RegisterDecal(const MeshVertex *quad, const void *material, int translation,
@@ -1253,6 +1258,7 @@ void RegisterDecal(const MeshVertex *quad, const void *material, int translation
 	mp.material = material;
 	mp.mirrorView = MirrorCaptureView();
 	mp.stackSlot = StackCaptureSlot();
+	mp.skyView = s_skyboxCapture;
 	mp.onMirror = onMirror;
 	// [rc4l] A decal takes its dynamic light from the CPU, and its NORMAL is what says so.
 	//
