@@ -27,8 +27,10 @@ export function buildWaitedShotWad() {
 
 // [Doruk-Aksoy] Twenty shots, as many as the crash needed at most two of.
 export const SHOTS = 20;
-// [Doruk-Aksoy] What each other command that touches the device prints once it has run.
+// [Doruk-Aksoy] What each other command that touches the device or a lump prints once it has run, the texture being one the map never shows so its lump is still unread.
 export const OTHERS = [
+  { command: "fua_dg_texalpha SW1GARG", printed: /SW1GARG: \d+x\d+, alpha/ },
+  { command: "fua_dg_slots 4", printed: /slots \d+, batches \d+/ },
   { command: "fua_diligent_bench 5", printed: /Diligent: \d+ frames/ },
   { command: "fua_diligent_scale 2", printed: /Diligent scale probe: / },
   { command: "fua_dg_flushtextures", printed: /texture cache and every binding dropped/ },
@@ -52,7 +54,7 @@ export function readShot(file) {
   } catch { return { file, valid: false, sum: 0 }; }
 }
 
-// [Doruk-Aksoy] What is wrong with a run: a crash first, then each shot's file and its one report, the pictures all alike, and any seam of the renderer entered by another thread.
+// [Doruk-Aksoy] What is wrong with a run: a crash first, then each shot's file and its one report, the pictures all alike, and any seam of the renderer or the archives entered by another thread.
 export function judgeShots({ crashed, out, shots, seams, others = [] }) {
   if (crashed) return ["the engine crashed"];
   const faults = [];
@@ -66,7 +68,7 @@ export function judgeShots({ crashed, out, shots, seams, others = [] }) {
   const refused = /FAILED: .*/.exec(out);
   if (refused) faults.push(`a command printed "${refused[0]}"`);
   if (!seams.found) faults.push("fua_seams listed nothing");
-  faults.push(...seams.sites.filter((s) => s.startsWith("render/")).map((s) => `drew off the main thread: ${s}`));
+  faults.push(...seams.sites.filter((s) => /^(render|wad)\//.test(s)).map((s) => `ran off the main thread: ${s}`));
   return faults;
 }
 
@@ -132,7 +134,7 @@ export async function judgeLaunch(c, inst, label) {
   if (!faults.length) faults.push(...await shootOutsideTics(c));
   if (!faults.length) faults.push(...await shootBefore(c, inst, "map MAP01", async () => { await cap.sleep(1500); await cap.waitInLevel(c); await cap.waitTics(c, 35); }));
   if (!faults.length) faults.push(...await shootBefore(c, inst, "quit", async () => { if (!await exited(inst.proc, 15000)) throw new Error("quit after a shot left the engine running"); }));
-  return result(label, faults, `${SHOTS} waited shots, the bench, the scale probe, the texture flush and the upload ran on the main thread, a shot with no wait and one from a key still act, and a shot before a map change and a quit landed`);
+  return result(label, faults, `${SHOTS} waited shots, ${OTHERS.length} other commands ran on the main thread, a shot with no wait and one from a key still act, and a shot before a map change and a quit landed`);
 }
 
 export async function judgeNetplay(set, label) {

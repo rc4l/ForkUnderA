@@ -13,7 +13,7 @@ const DIRTY = parseSeamReport("render/scene  main  80 entries  2 violations\n2 v
 const SHOT = (n, sum = n) => ({ file: `C:/t/${n}.png`, valid: true, sum });
 const RUN = {
   crashed: false, shots: [SHOT(1), SHOT(2)], seams: CLEAN, others: OTHERS,
-  out: "wrote C:/t/1.png (4x4)\nwrote C:/t/2.png (4x4)\nDiligent: 5 frames, GPU n/a (no timestamp queries)\nDiligent scale probe: 12 tris/copy\ntexture cache and every binding dropped; they rebuild next frame\nuploaded 24 verts\n",
+  out: "wrote C:/t/1.png (4x4)\nwrote C:/t/2.png (4x4)\nSW1GARG: 64x128, alpha 0 in 0.0%\nslots 9, batches 6\nDiligent: 5 frames, GPU n/a (no timestamp queries)\nDiligent scale probe: 12 tris/copy\ntexture cache and every binding dropped; they rebuild next frame\nuploaded 24 verts\n",
 };
 
 test("each command in the line waits first, and a shot's path is quoted", () => {
@@ -39,9 +39,10 @@ test("another command that prints nothing, or refuses, fails", () => {
   assert.deepEqual(judgeShots({ ...RUN, out: `${RUN.out}FAILED: not in a level\n` }), ['a command printed "FAILED: not in a level"']);
 });
 
-test("a renderer seam entered by the game thread fails, another feature's does not", () => {
-  assert.match(judgeShots({ ...RUN, seams: DIRTY })[0], /drew off the main thread: render\/scene in DrawSceneOnce:1391 by the game thread/);
-  assert.deepEqual(judgeShots({ ...RUN, seams: { ...CLEAN, sites: ["wad/read in X:1 by the game thread"] } }), []);
+test("a renderer or archive seam entered by the game thread fails, another feature's does not", () => {
+  assert.match(judgeShots({ ...RUN, seams: DIRTY })[0], /ran off the main thread: render\/scene in DrawSceneOnce:1391 by the game thread/);
+  assert.deepEqual(judgeShots({ ...RUN, seams: { ...CLEAN, sites: ["sound/channels in X:1 by the main thread"] } }), []);
+  assert.match(judgeShots({ ...RUN, seams: { ...CLEAN, sites: ["wad/read in X:1 by the game thread"] } })[0], /ran off the main thread: wad\/read/);
   assert.deepEqual(judgeShots({ ...RUN, seams: parseSeamReport("") }), ["fua_seams listed nothing"]);
 });
 

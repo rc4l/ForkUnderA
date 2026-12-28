@@ -604,9 +604,7 @@ DIAG_ONLY_CCMD( fua_dg_flushtextures )
 DIAG_ONLY_CCMD( fua_dg_slots )
 {
 	const int n = ( argv.argc( ) > 1 ) ? atoi( argv[1] ) : 12;
-	FString report;
-	zx::hwrender::SlotReport( n, report );
-	Printf( "%s" "\n", report.GetChars( ) );
+	RunReported( [n]( FString &report ) { zx::hwrender::SlotReport( n, report ); return true; } );
 }
 
 DIAG_ONLY_CCMD( fua_dg_srbcost )

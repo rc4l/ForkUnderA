@@ -2338,6 +2338,7 @@ bool EnsureScenePipeline(FString &err)
 // [rc4l] What the last dynamic pass actually drew, split by blend mode.
 void SlotReport(int n, FString &out)
 {
+	ZX_SEAM_UNTIMED("render/slot_report", Main);   // [Doruk-Aksoy] features/handoff: it makes the texture of a slot that has none yet
 	out.Format("slots %u, batches %u" "\n", g_matSlotTable.Size(), g_scene.batches.Size());
 	for (int i = 0; i < n && (unsigned)i < g_scene.batches.Size(); i++)
 	{

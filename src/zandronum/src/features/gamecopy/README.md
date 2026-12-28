@@ -233,6 +233,7 @@ Seams:
 - `render/flush_textures` (Main), `features/hwrender/diligent/dgpipelines.cpp`
 - `render/pairasks` (Main), `features/hwrender/diligent/dgpipelines.cpp`
 - `render/scene` (Main), `features/hwrender/diligent/dgscene.cpp`
+- `render/slot_report` (Main), `features/hwrender/diligent/dgpipelines.cpp`
 - `render/upload` (Main), `features/hwrender/diligent/dgupload.cpp`
 - `sky/map` (Main), `r_sky.cpp`
 - `sound/channels` (GameData), `s_sound.cpp`
@@ -255,5 +256,5 @@ Handed to the handoff, by helper:
 - `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `features/view-fog/viewfog.cpp`, `s_sound.cpp`
 - `QueuedForHandoff`: `am_map.cpp`, `c_console.cpp`, `features/music-cache/musiccache.cpp`, `menu/menu.cpp`, `r_data/r_translate.cpp`, `r_sky.cpp`, `r_utility.cpp`, `s_sound.cpp`
 - `RunOrQueue`: `features/actormaterials/actormaterials.cpp`, `features/wad-folders/zx_wadfolders.cpp`, `p_conversation.cpp`, `p_user.cpp`
-- `RunOrQueueFor`: `c_cmds.cpp`, `features/hwrender/diligent/dgdiag.cpp`
+- `RunOrQueueFor`: `c_cmds.cpp`, `features/hwrender/diligent/dgdiag.cpp`, `features/hwrender/diligent/dgtexture.cpp`
 <!-- boundary:end -->
