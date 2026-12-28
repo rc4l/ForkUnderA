@@ -160,10 +160,33 @@ already behaves the way each would ask for.</p>
 <tr><td><code>correctprintbold</code></td><td><code>= true</code></td><td>ACS <code>PrintBold</code> uses the bold message colour.</td></tr>
 <tr><td><code>fua_monsterstairs</code></td><td><code>= true</code></td><td><strong>FUA only.</strong> The game's default for <a href="#gameplay-and-environment"><code>fua_monsterstairs</code></a>.</td></tr>
 <tr><td><code>fua_duplicateclasses</code> (<strong>new</strong>)</td><td><code>= &quot;last&quot;</code></td><td><strong>FUA only.</strong> Which of two DECORATE classes of one name keeps the name: <code>&quot;first&quot;</code>, the default, as UZDoom, the later one renamed <code>name@file</code>; or <code>&quot;last&quot;</code>, as Zandronum, the later one taking it. Read before DECORATE, so every player loading the mod agrees. <a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a>.</td></tr>
+<tr><td><code>fua_eventscript</code> (<strong>new</strong>)</td><td><code>= &quot;<em>script</em>&quot;, &quot;<em>event</em>&quot;, ...</code></td><td><strong>FUA only.</strong> The events one ACS <code>EVENT</code> script handles. The engine never starts it for any other. See <a href="#event-scripts">Event scripts</a>.</td></tr>
 <tr><td><code>fua_partialtranslations</code> (<strong>new</strong>)</td><td><code>= true</code></td><td><strong>FUA only.</strong> A translation recolours a true-colour picture (PNG, JPEG, TGA and the like) only where it changes the palette colour the picture's pixels match. Those pixels take the translated colour, scaled by their own brightness so their shading stays; every other pixel keeps the picture's own colour. A player's colour then changes only the suit, and the rest of the sprite no longer depends on the loaded PLAYPAL. Doom-format pictures and composited textures are translated as before. Every renderer draws it.</td></tr>
 <tr><td><code>fua_translationpalette</code> (<strong>new</strong>)</td><td><code>= "<em>lump</em>"</code></td><td><strong>FUA only.</strong> With <code>fua_partialtranslations</code> on, the palette lump (its first 768 bytes) a translated true-colour picture's pixels are matched against, in place of the loaded PLAYPAL. Which pixels a translation recolours then depends only on the picture, the translation and this palette, so a map pack that loads its own PLAYPAL no longer changes them. A pixel changes when the translation changes its entry's colour; it takes the translated colour scaled by its own brightness over the entry's. The world, the HUD and Doom-format pictures keep the loaded palette, and ranges and <code>%</code> desaturations still take their colours from it. A name that is no lump of 768 bytes or more prints an error and the loaded palette is used.</td></tr>
 </tbody>
 </table></div>
+<h3 id="event-scripts">Event scripts</h3>
+<p>Without a list, every <code>EVENT</code> script starts for every event, even one it returns from at once. A hit on an actor with
+<code>+USEDAMAGEEVENTSCRIPT</code> is two events, <code>GAMEEVENT_ACTOR_DAMAGED_PREMOD</code> before armour and
+<code>GAMEEVENT_ACTOR_DAMAGED</code> after it, so a script that handles one of them runs twice as often as it needs to.
+<code>fua_eventscript</code> names the events a script handles:</p>
+<pre><code>gameinfo
+{
+	fua_eventscript = &quot;My Event Handler&quot;, &quot;GAMEEVENT_ACTOR_DAMAGED&quot;, &quot;GAMEEVENT_ROUND_ABORTED&quot;
+	fua_eventscript = &quot;12&quot;, &quot;GAMEEVENT_CHAT&quot;
+}
+</code></pre>
+<ul>
+<li>The first value is the script's name in any case, or its number. The rest are events, spelled as in ACS. Quote them all, the
+number too: an engine without this key stops loading at a bare number.</li>
+<li>Write one line for each script. A second line for the same script replaces the first.</li>
+<li>A list holds for its own script alone. Scripts without one, such as another mod's, still start for every event.</li>
+<li>An event that no loaded script handles costs almost nothing, so list every <code>EVENT</code> script you have.</li>
+<li>An event name the engine does not know is a console warning, and the rest of the line counts. A line without an event stops the
+game from loading. A script that is not loaded is no error.</li>
+<li><code>ACS_Execute</code> and its relatives start the script whatever its list says.</li>
+</ul>
+<p>Zandronum, and versions of this engine before the key, skip the line, so a mod can add it for everyone.</p>
 <h2 id="top-level-blocks">Top-level blocks</h2>
 <p>These need the new format.</p>
 <div class="table-wrap"><table>
@@ -241,7 +264,7 @@ DamageType FuaDocsFrost
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../lumps/FUASYNC.html"><span>Previous</span>FUASYNC</a><a class="pn next" href="../lumps/TRNSLATE.html"><span>Next</span>TRNSLATE</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/MAPINFO.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#the-two-formats">The two formats</a></li><li class="l3"><a href="#errors">Errors</a></li><li class="l2"><a href="#intermissions-and-text-screens">Intermissions and text screens</a></li><li class="l2"><a href="#level-flow-scripts-and-precaching">Level flow, scripts and precaching</a></li><li class="l2"><a href="#gameplay-and-environment">Gameplay and environment</a></li><li class="l2"><a href="#compatibility-flags">Compatibility flags</a></li><li class="l2"><a href="#skills">Skills</a></li><li class="l2"><a href="#gameinfo">GAMEINFO</a></li><li class="l2"><a href="#top-level-blocks">Top-level blocks</a></li><li class="l2"><a href="#accepted-and-ignored">Accepted and ignored</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#the-two-formats">The two formats</a></li><li class="l3"><a href="#errors">Errors</a></li><li class="l2"><a href="#intermissions-and-text-screens">Intermissions and text screens</a></li><li class="l2"><a href="#level-flow-scripts-and-precaching">Level flow, scripts and precaching</a></li><li class="l2"><a href="#gameplay-and-environment">Gameplay and environment</a></li><li class="l2"><a href="#compatibility-flags">Compatibility flags</a></li><li class="l2"><a href="#skills">Skills</a></li><li class="l2"><a href="#gameinfo">GAMEINFO</a></li><li class="l3"><a href="#event-scripts">Event scripts</a></li><li class="l2"><a href="#top-level-blocks">Top-level blocks</a></li><li class="l2"><a href="#accepted-and-ignored">Accepted and ignored</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>
