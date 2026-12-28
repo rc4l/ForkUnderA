@@ -3461,6 +3461,13 @@ inline BYTE AppearAgeSent(int now, int stateTic, BYTE qtics)
 	return ((qtics != 255) && (qtics + age > 254)) ? (BYTE)(254 - qtics) : age;
 }
 
+// [Doruk-Aksoy] Whether a told age may stand for a longer one, at either cap of AppearAgeSent (stampedTics is the qtics StampAppearTics leaves), and so give one pass a later entry each time; not a state whose own stay reaches the cap, whose next pass looks the same.
+inline bool ComputeAppearAgeHeld(int age, int stampedTics, int stateTics)
+{
+	return (stateTics < SNAP_APPEAR_AGE_MASK)
+		&& ((age >= SNAP_APPEAR_AGE_MASK) || (stampedTics == 254));
+}
+
 // [Kaori-Chani] A late APPEAR's tics as at the tic its age stamps, which an on-time record carries,
 // so a reader ages them from its entry as it does every record's (v42).
 inline void StampAppearTics(SnapEntityState& st, DWORD mask)
