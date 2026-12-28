@@ -300,6 +300,8 @@ Ghost lookups:
   a sound addressed to it.
 - `GhostLeftTic`: the game tic of the snapshot an id last left by, which dates the last frames its
   mirror runs ([ended.md](ended.md)).
+- `GhostLastOver`: the tic its walk was over on where no record told the stay, by the frames that
+  still had it (`ComputeLastOver`).
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.

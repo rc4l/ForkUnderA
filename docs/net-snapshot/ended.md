@@ -91,7 +91,11 @@ in the last timed state, as its own `Stop` would destroy it.
 state runs once, on the tic it was due and where the actor was on it, so a leave that was late or
 held changes neither. The tic comes from the last record where that told of the state the mirror is
 in, as a stay `A_SetTics` set may have come once the walk was past it, and else from the walk; both
-leave out the tics a freezer held. A mirror an end was told of has run it (`ComputeEndRuns`) and
+leave out the tics a freezer held. The walk's is held against what came of the frames since, as the
+record of a stay a script stretched may be lost: the actor was there in each frame heard whole, so
+its walk was over by the first one in doubt from the walk's end on, or else by the leave
+(`ComputeLastOver`, `GhostLastOver`). A death's copies hold its leave, so one within their deadline
+says nothing. A mirror an end was told of has run it (`ComputeEndRuns`) and
 runs nothing more.
 
 **With a jump in them**, or where a script's branch led into them, the server tells the way they

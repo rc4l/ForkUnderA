@@ -10,6 +10,8 @@
 
 #include <stddef.h>		// NULL
 
+#include "features/net-snapshot/computation/clock_compute.h"
+
 namespace zx { namespace netsnapshot {
 
 // [Kaori-Chani] Whether a mirror runs its actor's last chain on this visit: not while it is still
@@ -38,6 +40,11 @@ bool ComputeLastRuns(int overTic, int newestTic, bool bItem);
 
 // [Kaori-Chani] The tic a last frame due on `tic` is dated: not one past the leave's.
 int ComputeLastTic(int tic, int newestTic);
+
+// [Kaori-Chani] The tic an actor's walk was over on, where the walk alone says `overTic` and its
+// plain leave came the tic after `newestTic`: it was there in every frame heard whole, so it is the
+// first one in doubt from then on, or the leave's; a death's copies may have held it to `heldTic`.
+int ComputeLastOver(const SnapHeard& heard, int overTic, int newestTic, int heldTic);
 
 // [Kaori-Chani] A state's shortest stay, as a fast or a slow monster has it.
 int ComputeStayLeast(int tics, bool bFast, bool bSlow);

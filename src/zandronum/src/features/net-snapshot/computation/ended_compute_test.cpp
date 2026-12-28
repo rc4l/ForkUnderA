@@ -144,6 +144,36 @@ TEST(SnapshotEnded, ALeaveIsAnEndWhenItsFramesWereDue)
 	EXPECT_GT(SNAP_LAST_WITHIN - SNAP_LAST_EARLY, 20);
 }
 
+// [Kaori-Chani] A script may stretch the last stay in a record that is lost, so the walk alone
+// dates the end too early; a leave lost and sent again is as late, and its tic is one in doubt.
+TEST(SnapshotEnded, AWalksEndIsNoEarlierThanTheFramesThatStillHadTheActor)
+{
+	const auto stream = [](int from, int to, const std::set<int>& lost)
+	{
+		SnapHeard heard = {};
+		unsigned int seq = 1;
+		for (int tic = from; tic <= to; ++tic, ++seq)
+		{
+			const SnapDatagramMark mark = { seq, true, true };
+			if (tic == from)
+				ComputeHeardStart(heard, mark, tic);
+			else if (lost.count(tic) == 0)
+				ComputeHeardTake(heard, mark, tic);
+		}
+		return heard;
+	};
+	const SnapHeard clean = stream(1, 200, {});
+	EXPECT_EQ(199, ComputeLastOver(clean, 190, 199, 0)) << "there till the leave";
+	EXPECT_EQ(199, ComputeLastOver(clean, 199, 199, 0)) << "due as it left";
+	EXPECT_EQ(205, ComputeLastOver(clean, 205, 199, 0)) << "due later: removed, or cut short";
+	EXPECT_EQ(199, ComputeLastOver(clean, 20, 199, 0)) << "past the tics kept";
+	EXPECT_EQ(190, ComputeLastOver(clean, 190, 199, 200)) << "a death's copies held the leave";
+	EXPECT_EQ(199, ComputeLastOver(clean, 190, 199, 199));
+	EXPECT_EQ(190, ComputeLastOver(stream(1, 200, { 191 }), 190, 199, 0)) << "the leave was lost";
+	EXPECT_EQ(194, ComputeLastOver(stream(1, 200, { 180, 195, 197 }), 190, 199, 0));
+	EXPECT_EQ(199, ComputeLastOver(stream(1, 200, { 180 }), 190, 199, 0)) << "lost before it";
+}
+
 TEST(SnapshotEnded, AFastOrSlowMonstersStayIsItsOwn)
 {
 	EXPECT_EQ(7, ComputeStayLeast(7, false, false));

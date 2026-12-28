@@ -7041,8 +7041,9 @@ static void ms_RunLast(unsigned int id, bool bReplaced)
 	// [Kaori-Chani] By its last record where that told of this state and its stay, as one A_SetTics
 	// set may have come with the walk past it.
 	SnapGhostPose pose;
-	if ((bReplaced == false) && SampleGhostLeft(id, NowMS(), pose) && (pose.tics != 255)
-		&& (ghost_StateFromIndex(pActor, pose.stateIdx) == pActor->state))
+	const bool bTold = (bReplaced == false) && SampleGhostLeft(id, NowMS(), pose)
+		&& (pose.tics != 255) && (ghost_StateFromIndex(pActor, pose.stateIdx) == pActor->state);
+	if (bTold)
 		from = ghost_FrozenLeaves(id, pActor, pose.appearToldTics, ComputeRecordLeaves(
 			NewestGameTic() - (int)pose.appearAgeTics - 1, pose.tics, -1));
 	const int newest = GhostLeftTic(id) - 1;
@@ -7054,11 +7055,15 @@ static void ms_RunLast(unsigned int id, bool bReplaced)
 		path.Push(p);
 		at.Push(from + tic);
 	});
+	// [Kaori-Chani] Untold, the walk's end is held against the frames that still had the actor.
+	const int late = (bTold || bReplaced || (left < 0)) ? 0
+		: (GhostLastOver(id, from + left) - (from + left));
 	const bool bRuns = (left >= 0)
 		&& ComputeLastRuns(from + left, newest, pActor->IsKindOf(RUNTIME_CLASS(AInventory)));
 	if (fua_snap_debug_jumplog)
-		Printf("[jumpdraw] mirror id %u gametic %d leaves newest %d over %d frames %u runs %d\n",
-			id, gametic, newest, from + left, path.Size(), bRuns ? 1 : 0);
+		Printf("[jumpdraw] mirror id %u gametic %d leaves newest %d over %d late %d frames %u"
+			" runs %d\n",
+			id, gametic, newest, from + left, late, path.Size(), bRuns ? 1 : 0);
 	if (bRuns == false)
 		return;
 	g_endsRan[id] = g_mirrorGen[id];
@@ -7066,7 +7071,7 @@ static void ms_RunLast(unsigned int id, bool bReplaced)
 	g_msLastReplaced = bReplaced;
 	for (unsigned int k = 0; k < path.Size(); ++k)
 	{
-		const int tic = ComputeLastTic(at[k], newest);
+		const int tic = ComputeLastTic(at[k] + late, newest);
 		const unsigned int owed = MIN<unsigned int>(NewestGameTic() - 1 - tic, MS_MAXOWED);
 		if (ms_SpawnAt(pActor, id, path[k], tic, owed, true) == false)
 			break;

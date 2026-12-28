@@ -30,6 +30,19 @@ bool zx::netsnapshot::ComputeLastRuns(int overTic, int newestTic, bool bItem)
 	return overTic <= newestTic + (bItem ? 0 : SNAP_LAST_EARLY);
 }
 
+int zx::netsnapshot::ComputeLastOver(const SnapHeard& heard, int overTic, int newestTic,
+	int heldTic)
+{
+	if ((overTic >= newestTic) || (newestTic < heldTic))
+		return overTic;
+	for (int told = std::max(overTic + 1, newestTic - kSnapHeardTics); told <= newestTic; ++told)
+	{
+		if (ComputeHeardWhole(heard, told) == false)
+			return told - 1;
+	}
+	return newestTic;
+}
+
 int zx::netsnapshot::ComputeLastTic(int tic, int newestTic)
 {
 	return std::min(tic, newestTic);

@@ -212,6 +212,10 @@ bool LeftWithin(unsigned int id, unsigned int withinMS);
 // [Kaori-Chani] The game tic of the snapshot an id last left by.
 int GhostLeftTic(unsigned int id);
 
+// [Kaori-Chani] The tic an id's walk was over on, where the walk alone says `overTic`, by the
+// frames that still had it before it left (ComputeLastOver).
+int GhostLastOver(unsigned int id, int overTic);
+
 // Where a recently departed id last was, for the positional fallback that
 // keeps a late sound audible instead of dropping it.
 bool DepartedOrigin(unsigned int id, unsigned int withinMS,

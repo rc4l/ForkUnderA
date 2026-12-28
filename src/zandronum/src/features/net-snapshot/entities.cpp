@@ -36,6 +36,7 @@
 #include "features/net-snapshot/computation/teleport_compute.h"	// [Kaori-Chani] a place landed at
 #include "features/net-snapshot/computation/missilerun_compute.h"	// [Kaori-Chani] flights
 #include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] an actor's end
+#include "features/net-snapshot/computation/interest_compute.h"	// ComputeEventDelivery
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -1349,6 +1350,17 @@ bool zx::netsnapshot::LeftWithin(unsigned int id, unsigned int withinMS)
 int zx::netsnapshot::GhostLeftTic(unsigned int id)
 {
 	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].leftTic : 0;
+}
+
+int zx::netsnapshot::GhostLastOver(unsigned int id, int overTic)
+{
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID))
+		return overTic;
+	const SnapGhost& g = g_ghosts[id];
+	unsigned int copies, spacing, deadline;
+	ComputeEventDelivery(true, copies, spacing, deadline);
+	return ComputeLastOver(g_heard, overTic, g.leftTic - 1,
+		g.haveDied ? (g.diedTic + (int)deadline) : 0);
 }
 
 // The last position of an id that left within `withinMS` of arrival time, not
