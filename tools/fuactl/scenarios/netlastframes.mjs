@@ -6,7 +6,7 @@
 // client makes, one only the server has says what ran; both rise a unit a tic, so their heights
 // give when each was made, against one made in the timed frame before.
 //
-// usage:  node scenarios/netlastframes.mjs
+// usage:  [FUA_LASTLOG=1] node scenarios/netlastframes.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { ACSF, acsScripts, callFunc, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
@@ -192,8 +192,8 @@ export function clientFaults(rows, server, cases = CASES) {
   const { at, off } = marksAt(rows, MARK, cases), faults = [];
   for (const [c, { name, shown, far }] of cases.entries()) {
     const wrong = new Map();
-    const add = (key) => wrong.set(key, (wrong.get(key) ?? 0) + 1);
     for (const [k, saids] of server.at[c].entries()) {
+      const add = (key) => wrong.set(key, [...(wrong.get(key) ?? []), k]);
       const made = lettersOf(at[c][k]), ran = shown ?? lettersOf(saids);
       const n = timedOf(at[c][k]).length;
       if (!far && (n !== 1)) add(`${n} for the timed frame`);
@@ -201,7 +201,8 @@ export function clientFaults(rows, server, cases = CASES) {
       const worst = Math.max(0, ...lateness(at[c][k], saids).map(Math.abs));
       if (worst > WHEN) add(`one over ${WHEN} tics early or late`);
     }
-    for (const [key, n] of wrong) faults.push(`the ${name} case left ${key} at ${n} of ${SPOTS}`);
+    for (const [key, on] of wrong) faults.push(`the ${name} case left ${key} at ${on.length} of `
+      + `${SPOTS}${on.length < SPOTS ? ` (spot ${on.join(", ")})` : ""}`);
   }
   if (off) faults.push(`${off} markers stand off the spots`);
   return faults;
@@ -216,6 +217,20 @@ export function lateText(rows, server, cases = CASES) {
     + `${Math.max(...all).toFixed(0)} tics late` : "none timed";
 }
 
+// [Kaori-Chani] FUA_LASTLOG=1 has each client log its mirrors' verdicts and record its stream, each
+// file named by its role and the time, to tell a Death that never came from one it didn't run.
+const LOGS = process.env.FUA_LASTLOG === "1";
+async function logClients(set) {
+  const at = Date.now(), files = [];
+  for (const m of LOGS ? set.clients : []) {
+    await cap.exec(m.c, "fua_snap_debug_jumplog 1", { quietMs: 100 });
+    const text = String(await cap.exec(m.c, `fua_csnap_record lastframes-${m.role}-${at}`,
+      { quietMs: 300 }));
+    files.push(/writing (.+?)\s*$/m.exec(text)?.[1] ?? `${who(m)} recorded nothing`);
+  }
+  return files;
+}
+
 export async function judgeFrames(set, label, config, cases, passed) {
   const sc = set.server.c;
   await addClient(set, { role: "latejoin", lag: config.late ?? 0, loss: config.loss ?? 0 });
@@ -224,6 +239,7 @@ export async function judgeFrames(set, label, config, cases, passed) {
     await serverReport(set);
     await cap.exec(sc, "fua_snap_stats 600", { quietMs: 100 });
   }
+  const files = await logClients(set);
   await cap.exec(sc, `puke ${config.freeze ? 4 : 1}`, { quietMs: 100 });
   await cap.waitTics(sc, READ_TICS);
   const rows = await actorRows(sc, { all: true }), server = marksAt(rows, SAID, cases);
@@ -233,10 +249,13 @@ export async function judgeFrames(set, label, config, cases, passed) {
     faults.push(...clientFaults(own, server, cases).map((f) => `${who(m)}: ${f}`));
     times.push(`${who(m)} ${lateText(own, server, cases)}`);
   }
+  for (const m of files.length ? set.clients : [])
+    await cap.exec(m.c, "fua_csnap_stoprecord", { quietMs: 300 });
   const told = config.loss ? `; ${(await endsReport(set)).text}` : "";
   if (config.loss) await cap.exec(sc, "fua_snap_stats 0", { quietMs: 100 });
   const r = result(label, faults, passed);
-  return { ...r, line: `${r.line}; ${times.join("; ")}${told}` };
+  return { ...r, line: `${r.line}; ${times.join("; ")}${told}`
+    + `${files.map((f) => `; ${f}`).join("")}` };
 }
 export const judgeNetplay = (set, label, { config = {} } = {}) => judgeFrames(set, label, config,
   CASES, `each client made the last effects of ${CASES.length * SPOTS} actors once, and none of a `

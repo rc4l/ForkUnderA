@@ -82,7 +82,7 @@ test("a client must make each actor's own markers once, there and then, and no o
   assert.deepEqual(clientFaults(twice, server),
     [`the trail case left "AABB" where the server ran "AB" at 10 of ${SPOTS}`]);
   assert.match(clientFaults(rowsOf(MARK, wayOf).slice(1), server)[0],
-    /the monster case left 0 for the timed frame at 1 of/);
+    /the monster case left 0 for the timed frame at 1 of 10 \(spot 0\)/);
   assert.deepEqual(clientFaults(rowsOf(MARK, wayOf).filter((r) => (r.c !== `${MARK}T`)
     || (r.y < spotOf(at("monster far"), 0).y)), server), [], "a far one's timed frame");
   assert.match(clientFaults([...rowsOf(MARK, wayOf), { c: `${MARK}A`, x: 120, y: 128 }],
