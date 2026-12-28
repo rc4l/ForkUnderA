@@ -77,8 +77,6 @@
 #include "features/handoff/computation/lumpcache_compute.h"
 #include <atomic>
 
-// [TP] New includes.
-#include "cl_commands.h"
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 
@@ -1506,10 +1504,6 @@ void V_RecalcVideoModeState (int width, int height, int bits)
 
 	// [AK] Reset the virtual screen if the screen size changed.
 	C_UpdateVirtualScreen();
-
-	// [TP] Inform the server of our new resolution.
-	if ( NETWORK_GetState() == NETSTATE_CLIENT )
-		CLIENTCOMMANDS_SetVideoResolution();
 }
 
 bool V_DoModeSetup (int width, int height, int bits)

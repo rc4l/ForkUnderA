@@ -102,5 +102,8 @@ What a client does with what arrives from its server.
   browser.
 - `cl_main.cpp` `MapNew::Execute` (`NoteMapNew`), `CLIENT_AttemptConnection` (`ConnectFlags`), and
   `EndSnapshot::Execute` and `CLIENT_QuitNetworkGame` (`ForgetRejoin`).
+- A client never tells its server its screen size: ACS `GetScreenWidth` and `GetScreenHeight` are 0 in a script the server runs, and a
+  CLIENTSIDE script's own screen. Zandronum sent it from every frame of a resize, and 100 in ten seconds is a command flood, which bans;
+  the server reads past an older client's `CLC_SETVIDEORESOLUTION` (`tools/fuactl/scenarios/netresize.mjs`).
 - `cl_main.cpp` `CLIENT_MoveThing` (the floor read again from the lines when blocked, then `ComputeServerHeldFloorZ`) and
   `CLIENT_SpawnThing` (`ComputeServerHeldFloorZ` after the 3D-floor pass).
