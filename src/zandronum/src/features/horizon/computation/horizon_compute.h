@@ -44,6 +44,12 @@ float ComputeHorizonSplit(float eyeZ, float floorZ, float ceilingZ);
 // [rc4l] The slice one half paints for an eye at eyeZ -- floor..split or split..ceiling, empty when the eye leaves none.
 HorizonSpan ComputeHorizonHalfSpan(bool ceilingHalf, float floorZ, float ceilingZ, float eyeZ);
 
+// [Doruk-Aksoy] Each end of a window with sloped ends cut to one half's slice; false when neither end leaves any, an end it empties collapsing onto its bottom.
+bool ComputeHorizonHalfEnds(const float zb[2], const float zt[2], const HorizonSpan &half, float bottom[2], float top[2]);
+
+// [Doruk-Aksoy] The height an EE portal's origin plane is drawn at: its own, or a plane portal's that far above (ceiling) or below (floor) the eye, as HWEEHorizonPortal sets Texheight.
+float ComputeHorizonPlaneZ(bool fromEye, bool ceiling, float texZ, float eyeZ);
+
 // [rc4l] Where a window's sky quad starts for an eye at eyeZ: the split when a floor plane paints below it, as DoHorizon starts SkyPlane at viewz, else the window's own bottom.
 float ComputeHorizonSkyBottom(bool floorPlane, float windowBottom, float floorZ, float ceilingZ, float eyeZ);
 

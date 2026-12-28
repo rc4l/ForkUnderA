@@ -29,6 +29,12 @@ int ComputeJumpPick(int count, int maxchance, unsigned int chanceDraw, unsigned 
 // both ends count one actor's A_Jump calls.
 unsigned int ComputeJumpCall(int & slotTic, unsigned char & slotCalls, int tic);
 
+// [Doruk-Aksoy] The calls a frame's run numbers on the server: one for an A_Jump of its own, or a { } block's, where it is numbered, and each A_Jump it makes.
+int ComputeFrameJumpCalls(bool bJump, bool bBlockNumbered, int blockJumps);
+
+// [Doruk-Aksoy] Counts `calls` calls of tic that a mirror refused, so its next draw takes the server's number.
+void ComputeSkipJumpCalls(int & slotTic, unsigned char & slotCalls, int tic, int calls);
+
 // [Kaori-Chani] A random() among a synced A_Jump's parameters: the roll-th of its call's rolls, of
 // 0 to mod - 1 under a salt of its own, so it draws apart from the jump's two draws.
 unsigned int ComputeJumpRoll(unsigned int id, int tic, unsigned int call, unsigned int roll,

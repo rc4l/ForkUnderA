@@ -123,6 +123,7 @@
 #include "features/sound-overlap/computation/sound_overlap_compute.h"   // [Doruk-Aksoy] A_StartSound's flags as a channel
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorAimRef
+#include "features/net-snapshot/missilerun.h"	// [Kaori-Chani] ShotOptions
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/decorate-blocks/blocks.h"	// [Doruk-Aksoy] a { } block's jumps
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a { } block's native field writes
@@ -984,6 +985,8 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 	if (jumpto == NULL) return;
 	// [Doruk-Aksoy] uzdoom@62afe5f0a9: a call in a { } block hands its jump to the block, which takes it only when returned.
 	if (zx::decorateblocks::CaptureJump(self, CallingState, jumpto, clientUpdateFlags.GetValue())) return;
+	// [Doruk-Aksoy] A snapshot mirror running a frame a jump passed takes its effects and not its jump, the record's set being where it goes.
+	if (zx::netsnapshot::MirrorRunsAlone(self)) return;
 
 	// [overlay] The psprite layer whose state action is currently running (0 = not a psprite
 	// action), and its node. Used to route the jump to the executing layer below.
@@ -1536,7 +1539,11 @@ enum CM_Flags
 	// [rc4l] Selects A_CustomMissile's historic inverted pitch arithmetic. A_CustomMissile forces
 	// this on; A_SpawnProjectile leaves it off and gets upstream's corrected form. See
 	// features/spawnprojectile/computation/spawnprojectile_compute.h for the derivation.
-	CMF_BADPITCH = 256
+	CMF_BADPITCH = 256,
+
+	// [Kaori-Chani] A player's missile run on past its death, or not at all (missilerun.h).
+	CMF_UNLAGDEATH = 512,
+	CMF_NOUNLAGGED = 4096
 };
 
 // [rc4l] The compute unit mirrors these flags; keep the two definitions from drifting apart.
@@ -1556,6 +1563,8 @@ static_assert( CMF_BADPITCH == zx::ZX_CMF_BADPITCH, "CMF_BADPITCH mismatch" );
 static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHeight, fixed_t Spawnofs_XY,
 								angle_t Angle, int flags, angle_t pitch, int ptr )
 {
+	const zx::netsnapshot::ShotOptions shot( !!( flags & CMF_NOUNLAGGED ),
+		!!( flags & CMF_UNLAGDEATH ));
 	int aimmode = flags & CMF_AIMMODE;
 
 	AActor * targ;
@@ -2331,6 +2340,9 @@ enum
 	FPF_AIMATANGLE			= 1,
 	FPF_TRANSFERTRANSLATION	= 2,
 	FPF_NOAUTOAIM			= 4,
+	// [Kaori-Chani] As CMF_NOUNLAGGED and CMF_UNLAGDEATH.
+	FPF_NOUNLAGGED			= 8,
+	FPF_UNLAGDEATH			= 16,
 };
 
 //==========================================================================
@@ -2422,6 +2434,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireCustomMissile)
 
 	// [rc4l] Deprecated upstream in favour of A_FireProjectile, kept because the existing mod corpus
 	// calls it. Negates pitch to match upstream's deprecated wrapper (A_FireProjectile(..., -pitch)).
+	const zx::netsnapshot::ShotOptions shot( !!( Flags & FPF_NOUNLAGGED ),
+		!!( Flags & FPF_UNLAGDEATH ));
 	ZX_FireProjectile( self, ti, Angle, UseAmmo, SpawnOfs_XY, SpawnHeight,
 					   Flags & FPF_AIMATANGLE, -fixed_t::FromSignedBits(pitch),
 					   Flags & FPF_NOAUTOAIM, Flags & FPF_TRANSFERTRANSLATION,
@@ -2447,6 +2461,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireProjectile)
 	ACTION_PARAM_INT(flags, 5);
 	ACTION_PARAM_ANGLE(pitch, 6);
 
+	const zx::netsnapshot::ShotOptions shot( !!( flags & FPF_NOUNLAGGED ),
+		!!( flags & FPF_UNLAGDEATH ));
 	ZX_FireProjectile( self, ti, Angle, UseAmmo, SpawnOfs_XY, SpawnHeight,
 					   flags & FPF_AIMATANGLE, fixed_t::FromSignedBits(pitch),
 					   flags & FPF_NOAUTOAIM, flags & FPF_TRANSFERTRANSLATION,
@@ -3232,6 +3248,9 @@ enum SIX_Flags
 	SIXF_ISTARGET				= 0x04000000,	// [Doruk-Aksoy] uzdoom@62afe5f0a9: the spawner points at what it spawned
 	SIXF_ISMASTER				= 0x08000000,
 	SIXF_ISTRACER				= 0x10000000,
+	// [Kaori-Chani] As CMF_NOUNLAGGED and CMF_UNLAGDEATH.
+	SIXF_NOUNLAGGED				= 0x20000000,
+	SIXF_UNLAGDEATH				= 0x40000000,
 };
 
 // [BB] Changed return value to bool (returns false if the actor already was destroyed).
@@ -3556,6 +3575,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 	if ( NETWORK_ShouldActorNotBeSpawned ( self, missile, !!( flags & SIXF_CLIENTSIDE ) ) )
 		return;
 
+	const zx::netsnapshot::ShotOptions shot( !!( flags & SIXF_NOUNLAGGED ),
+		!!( flags & SIXF_UNLAGDEATH ));
 	AActor *mo = Spawn(missile, x, y, zx::reversegravity::SpawnZ (self, self->GetBobOffset() + zofs, missile), ALLOW_REPLACE);	// [MGOOOOOO] hung under a reversed caller's top
 	bool res = InitSpawnedItem(self, mo, flags);
 	ACTION_SET_RESULT(res);	// for an inventory item's use state
@@ -3580,6 +3601,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 			mo->velz = zvel;
 		}
 		mo->angle = Angle;
+		// [Kaori-Chani] A player's missile, nothing having checked that it fits.
+		zx::netsnapshot::PlanMissileRun(mo);
 
 		// [BB] If we're the server and the spawn was not blocked, tell clients to spawn the item
 		if ( res && (NETWORK_GetState( ) == NETSTATE_SERVER) )
@@ -3626,14 +3649,22 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 // Throws a grenade (like Hexen's fighter flechette)
 //
 //===========================================================================
+// [Kaori-Chani] A_ThrowGrenade's flags, as CMF_NOUNLAGGED and CMF_UNLAGDEATH.
+enum
+{
+	TGR_NOUNLAGGED	= 1,
+	TGR_UNLAGDEATH	= 2,
+};
+
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ThrowGrenade)
 {
-	ACTION_PARAM_START(5);
+	ACTION_PARAM_START(6);
 	ACTION_PARAM_CLASS(missile, 0);
 	ACTION_PARAM_FIXED(zheight, 1);
 	ACTION_PARAM_FIXED(xyvel, 2);
 	ACTION_PARAM_FIXED(zvel, 3);
 	ACTION_PARAM_BOOL(useammo, 4);
+	ACTION_PARAM_INT(flags, 5);
 
 	if (missile == NULL) return;
 
@@ -3653,6 +3684,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ThrowGrenade)
 			return;
 	}
 
+	const zx::netsnapshot::ShotOptions shot( !!( flags & TGR_NOUNLAGGED ),
+		!!( flags & TGR_UNLAGDEATH ));
 	AActor * bo;
 
 	bo = Spawn(missile, self->x, self->y, 

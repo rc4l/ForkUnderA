@@ -326,6 +326,8 @@ public:
 class ClientMoveCommand : public ClientCommand
 {
 	CLIENT_MOVE_COMMAND_s moveCmd;
+	// [Kaori-Chani] The tic it came in on, for the tics it waits here (missilerun.h).
+	const int arrivedTic;
 
 public:
 	ClientMoveCommand ( BYTESTREAM_s *pByteStream );
@@ -539,6 +541,8 @@ struct CLIENT_s
 	// [Kaori-Chani] And how far behind it that client drew each of the others, as the last command
 	// taken told; nothing where it hasn't.
 	zx::netsnapshot::SnapDrawnTold	drawnTics;
+	// [Kaori-Chani] The tics that command waited in the server's buffer.
+	int				lCommandWaited;
 
 	// [TP] The size of this client's screen, for ACS.
 	WORD			ScreenWidth;

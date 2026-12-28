@@ -160,6 +160,28 @@ int ComputeStackWalkSlot(int stackSlot)
 	return stackSlot >= 0 ? kFirstStackWalkSlot + stackSlot : -1;
 }
 
+int ComputeStackViewCapacity(int portals)
+{
+	return portals > 0 ? portals * kStackNestLevels : 0;
+}
+
+int ComputeStackPicturesWanted(int capacity, int used, int held)
+{
+	int want = capacity / kStackNestLevels;
+	if (used > want) want = used < capacity ? used : capacity;
+	return held > want ? held : want;
+}
+
+bool ComputeStackNests(int walkPlane, int plane, int depth)
+{
+	return walkPlane >= 0 && plane == walkPlane && depth < kStackNestLevels;
+}
+
+bool ComputeStackPaintedInPass(int parent, bool mainView, int passSlot)
+{
+	return mainView ? parent < 0 : passSlot >= 0 && parent == passSlot;
+}
+
 int ComputeSkyCaptureLists(int stackViews)
 {
 	return kSkyCaptureStack + (stackViews > 0 ? stackViews : 0);

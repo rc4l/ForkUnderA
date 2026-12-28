@@ -105,6 +105,8 @@
 #include "features/net-session/netrole.h"
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the snapshot path's server side
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] a mirror's own spawns
+#include "features/net-snapshot/missilerun.h"	// [Kaori-Chani] MissileLaunch
+#include "features/net-snapshot/missilelog.h"   // [Kaori-Chani] fua_missile_report
 #include "features/net-replication/actorstate.h"   // [rc4l] SendFloorClip, SendPuff, SendBlockedStop
 #include "cooperative.h"
 #include "invasion.h"
@@ -1003,6 +1005,9 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 	{
 		if (newstate == NULL)
 		{
+			// [Kaori-Chani] features/net-snapshot: a mirror runs its actor's Death through Stop.
+			if (zx::netsnapshot::MirrorOutlivesEnd (this))
+				return false;
 			state = NULL;
 			zx::moverecord::Forget (this);	// [Doruk-Aksoy] features/move-record: a hidden actor's move ends too
 
@@ -1095,6 +1100,9 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 			if (newstate->CallAction(this, this) && (ObjectFlags & OF_EuthanizeMe))
 				return false;
 		}
+		// [Kaori-Chani] features/net-snapshot: a mirror at its actor's end goes the way it went.
+		if (bMirrorRuns && zx::netsnapshot::MirrorTakesTurn (this, newstate))
+			return false;
 		newstate = newstate->GetNextState();
 
 		// [BB] Workaround to break client side infinite loops in DECORATE definitions.
@@ -1131,6 +1139,9 @@ void AActor::HideOrDestroyIfSafe ()
 		( STFlags & STFL_LEVELSPAWNED ) &&
 		( NETWORK_InClientMode() == false ))
 	{
+		// [Kaori-Chani] features/net-snapshot: its mirrors still run a Death no capture showed.
+		zx::netsnapshot::KeepEnded( this );
+
 		// [BB] Do any actor specific things that are necessary to properly hide this thing.
 		PrepareForHiding();
 
@@ -2044,6 +2055,7 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 	// [MGOOOOOO] features/sticky: a missile that sticks to what it struck lives on there instead, and one already stuck lets go as it explodes.
 	if (zx::sticky::TryBegin (mo, line, target))
 		return;
+	zx::netsnapshot::NoteMissileEnded (mo, target);
 	// [rc4l] features/decals: how it was moving, for an angled mark, before the velocity is thrown away.
 	const fixed_t fuaVelX = mo->velx, fuaVelY = mo->vely, fuaVelZ = mo->velz;
 
@@ -6256,6 +6268,9 @@ void AActor::Destroy ()
 	// [MGOOOOOO] features/hitboxviz: an actor spawned this same tic leaves its box for the tic's frames, while it still stands where it went.
 	zx::hitboxviz::NoteDestroyed( this );
 
+	// [Kaori-Chani] features/net-snapshot: a last record of a flight or Death no capture showed.
+	zx::netsnapshot::KeepEnded( this );
+
 	// [Kaori-Chani] features/net-snapshot: the cosmetic events mark goes with the actor.
 	zx::netsnapshot::ForgetCosmetic( this );
 
@@ -8244,6 +8259,9 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 		zx::cells::Refresh (th);	// [Doruk-Aksoy] features/blockmap-filter: moved without relinking
 	}
 
+	zx::netsnapshot::NoteMissileFired (th);
+	// [Kaori-Chani] A player's missile leaves among the others as its shooter's screen had them.
+	const zx::netsnapshot::MissileLaunch launch (th);
 	FCheckPosition tm(!!(th->flags2 & MF2_RIP));
 
 	// killough 8/12/98: for non-missile objects (e.g. grenades)

@@ -164,6 +164,24 @@ export async function addClient(set, spec = {}, deps = {}) {
   return client;
 }
 
+// [Kaori-Chani] A client of the set that types connect `tries` times and is refused each time: how many refusals its log gave, each a line holding `refusal`, stopping at the first that never came.
+export async function connectRefused(set, refusal, { tries = 1, cvars = set.clientCvars || {} } = {}, deps = {}) {
+  const { launch = launchInstance, connect = attach, exec = cap.exec, sleep = cap.sleep, readLog = readEngineLog, timeoutMs = scaled(30000) } = deps;
+  const client = { inst: null, c: null, role: "refused", player: -1 };
+  set.clients.push(client);
+  client.inst = await launch(clientLaunch(set, set.clients.length - 1, { via: "console", cvars }));
+  client.c = await connect(client.inst);
+  const refusals = () => readLog(client.inst).split(refusal).length - 1;
+  for (let i = 1; i <= tries; i++) {
+    await exec(client.c, `connect 127.0.0.1:${set.gamePort}`);
+    for (let left = timeoutMs; refusals() < i; left -= 200) {
+      if (left <= 0) return i - 1;
+      await sleep(200);
+    }
+  }
+  return tries;
+}
+
 // [Doruk-Aksoy] Whether a client's own net.state says it is in and playing: a test acting before then acted on its spectator body, which the server's word of the join then replaced (a look lost to a pitch-0 pawn); a build with no spectating field is taken at its connection.
 export function clientSeesItselfPlaying(mine) {
   return mine?.connection === "active" && mine?.spectating !== true;
