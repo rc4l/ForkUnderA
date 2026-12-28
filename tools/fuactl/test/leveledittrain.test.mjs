@@ -30,6 +30,8 @@ test("a view that eases after the car is told from one that steps with it", () =
   const trace = (steps) => ["us,x,y", ...steps.reduce((rows, d) => [...rows, [0, rows.at(-1)[1] + d, 0]], [[0, 0, 0]]).map((r) => r.join(","))].join("\n");
   assert.deepEqual(judgeView(trace(Array(12).fill([0, 14]).flat())), []);
   assert.match(judgeView(trace(Array(12).fill([7, 14]).flat())).join(), /part of a tic's way in 12 frames/);
+  assert.deepEqual(judgeView(trace([...Array(12).fill([0, 14]).flat(), 0, 13.4])), []);
+  assert.match(judgeView(trace([...Array(12).fill([0, 14]).flat(), 13.3, 0.7])).join(), /part of a tic's way in 1 frames/);
   assert.match(judgeView(trace([0, 0, 0])).join(), /in only 0 of/);
   assert.match(judgeView("us,deg\n0,0").join(), /no x and y/);
 });

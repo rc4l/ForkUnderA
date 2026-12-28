@@ -50,13 +50,14 @@ export function judgeRide(stands, runs) {
   return faults;
 }
 
-// [Doruk-Aksoy] How far the view got from the places the car stood at, tic by tic: on board it steps with the car, so between two frames it moves by a whole tic's way or not at all.
+// [Doruk-Aksoy] How far the view got from the places the car stood at, tic by tic: on board it steps with the car, so between two frames it moves by a whole tic's way, up to BEND less for a seat off the middle in a bend, or not at all.
+const BEND = 1;
 export function judgeView(csv) {
   const [head, ...rows] = csv.trim().split(/\r?\n/).map((l) => l.split(","));
   const x = head.indexOf("x"), y = head.indexOf("y");
   if (x < 0 || y < 0) return [`the view trace has no x and y in ${head.join(" ")}`];
   const steps = rows.slice(1).map((r, i) => Math.hypot(r[x] - rows[i][x], r[y] - rows[i][y]));
-  const part = steps.filter((d) => d > 0.05 && d < MOST - 0.5).length, whole = steps.filter((d) => d >= MOST - 0.5).length;
+  const part = steps.filter((d) => d > 0.05 && d < MOST - BEND).length, whole = steps.filter((d) => d >= MOST - BEND).length;
   if (whole < 5) return [`the view moved a tic's way in only ${whole} of ${steps.length} frames`];
   return part ? [`the view moved part of a tic's way in ${part} frames, ${whole} times all of it`] : [];
 }
