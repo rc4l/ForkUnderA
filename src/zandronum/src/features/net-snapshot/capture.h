@@ -419,6 +419,8 @@ bool IsClientScriptState(const FState *pState);
 bool IsMirrorCheckState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's action is A_Die, which kills only on the server, so a mirror never walks on past it alive.
 bool IsServerDeathState(const FState *pState);
+// [Kaori-Chani] The stay a frame of A_SetTics with a constant sets, -1 for any other's.
+int StateSetsStay(const FState *pState);
 // [Doruk-Aksoy] Whether running a frame evaluates a line special or script call, in its action's parameters or anywhere in its { } block, found once a state.
 bool StateRunsSpecial(const FState *pState);
 // A spawner state on the class or an ancestor, cached by class index.

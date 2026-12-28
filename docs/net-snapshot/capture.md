@@ -351,8 +351,8 @@ The detour's decisions (`computation/detour_compute.h`):
 - `ComputeDetourApplies`: whether a mirror runs a detour event, not a copy of the last it ran.
 - `ComputeDetourTic`: the server tic a detour ran on, a tic before its 16-bit stamp widened against
   the newest tic, as a snapshot stamped G holds the server's actions through G-1.
-- `ComputeDetourOwed`: the tics a mirror's clock stands past a detour's, which its run is owed,
-  capped at `MS_MAXOWED`.
+- `ComputeStepOwed`: the tics the mirrors' clock stands past a detour's or any step's, which what it
+  spawns is owed, capped at `MS_MAXOWED`.
 - `StraightReset`: clears the straightness tracker.
 - `PSpriteCapture`, `PlayerReservedId`, `LocalCapture`: the psprite capture, a player's reserved id,
   and one client's local block (`SNAPLOCAL_CAP_OK` or the refusal: `SNAPLOCAL_CAP_NOPAWN`,
@@ -437,6 +437,7 @@ Mirror spawns (the client reads these too):
   in a frame of its own (a spawner, a client mark, `A_ClientsideACSExecute`, `A_Jump` or a range
   check);
   `blocks.cpp` skips any other, its result left true as a legacy copy's gated action leaves it.
+- `StateSetsStay`: the stay a frame's constant `A_SetTics` sets, for a mirror's last frames.
 - `IsJumpDrawState`, `JumpDrawStates`, `JumpDrawScope`, `ClassMirrorRuns`: `A_Jump`'s synced
   draw (`ComputeJumpDraw`, `ComputeJumpPick`, `ComputeJumpCall` and `ComputeJumpRoll`, in
   `computation/jumpdraw_compute.h`). On a snapshot server, not under compat_oldrandom and in no

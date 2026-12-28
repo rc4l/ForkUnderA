@@ -1034,6 +1034,7 @@ static actionf_p g_cosAcsNamed[2] = { NULL, NULL };	// ACS_NamedExecute(Always)
 static actionf_p g_cosCustomMissile = NULL;
 static actionf_p g_cosSpawnProjectile = NULL;
 static actionf_p g_cosJump = NULL;	// [Kaori-Chani] A_Jump, for its synced draw
+static actionf_p g_cosSetTics = NULL;	// [Kaori-Chani] A_SetTics, for the stay it sets
 // [Doruk-Aksoy] Actions that mark the client's own world or only change how an actor is drawn or viewed, nothing in play, which a mirror runs as it runs a spawner's.
 static const char* const g_cosClientMarkNames[] = { "A_SprayDecal", "A_SpawnParticle", "A_SpriteOffset", "A_SetViewAngle", "A_SetViewPitch", "A_SetViewRoll", "A_SetSpriteAngle", "A_SetSpriteRotation", "A_SetVisibleRotation" };
 static actionf_p g_cosClientMarks[countof(g_cosClientMarkNames)];
@@ -1079,6 +1080,8 @@ static void snap_CosFindFuncs()
 		AFuncDesc* pDesc = FindFunction(g_cosMirrorCheckNames[i]);
 		g_cosMirrorChecks[i] = (pDesc != NULL) ? pDesc->Function : NULL;
 	}
+	AFuncDesc* pSetTics = FindFunction("A_SetTics");
+	g_cosSetTics = (pSetTics != NULL) ? pSetTics->Function : NULL;
 	AFuncDesc* pClientScript = FindFunction("A_ClientsideACSExecute");
 	g_cosClientScript = (pClientScript != NULL) ? pClientScript->Function : NULL;
 	AFuncDesc* pDie = FindFunction("A_Die");
@@ -1521,6 +1524,15 @@ static FxExpression* snap_CosConstParam(const FState* pState, int param)
 {
 	FxExpression* pExpr = StateParams.Get(pState->ParameterIndex - 1 + param);
 	return ((pExpr != NULL) && pExpr->isConstant()) ? pExpr : NULL;
+}
+
+int zx::netsnapshot::StateSetsStay(const FState* pState)
+{
+	snap_CosFindFuncs();
+	if ((pState == NULL) || (g_cosSetTics == NULL) || (pState->ActionFunc != g_cosSetTics))
+		return -1;
+	FxExpression* const pTics = snap_CosConstParam(pState, 0);
+	return (pTics != NULL) ? pTics->EvalExpression(NULL).GetInt() : -1;
 }
 
 // [Doruk-Aksoy] An action's DECORATE declaration, cached by function, NULL for one not declared on Actor.

@@ -97,6 +97,8 @@ test("a marker is as late as it is further from T than the server's own", () => 
   assert.ok(clientFaults(rowsOf(MARK, wayOf, -WHEN - 1), server).length > 0);
   assert.deepEqual(lateness([["A", 280], ["T", 300]], [["A", 292], ["T", 300]]), [12]);
   assert.deepEqual(lateness([["A", 280]], [["A", 292], ["T", 300]]), []);
+  assert.deepEqual(lateness([["A", 280], ["T", 281]], [["A", 292], ["T", 300]], [["T", 300]],
+    [["T", 300]]), [12], "a far one's by its near one");
   assert.match(lateText(rowsOf(MARK, wayOf, 2), server), /^\d+ timed, 2 to 2 tics late$/);
   assert.equal(lateText([], server), "none timed");
 });

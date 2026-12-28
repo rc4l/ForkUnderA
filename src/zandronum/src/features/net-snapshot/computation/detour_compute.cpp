@@ -31,10 +31,10 @@ int zx::netsnapshot::ComputeDetourTic(int newestGameTic, unsigned short stamp)
 	return newestGameTic - (int)(short)(unsigned short)((unsigned short)newestGameTic - stamp) - 1;
 }
 
-unsigned int zx::netsnapshot::ComputeDetourOwed(int clockTic, int detourTic, unsigned int maxOwed)
+unsigned int zx::netsnapshot::ComputeStepOwed(int clockTic, int stepTic, unsigned int maxOwed)
 {
-	if (clockTic <= detourTic)
+	if (clockTic <= stepTic)
 		return 0;
-	const unsigned int owed = (unsigned int)(clockTic - detourTic);
+	const unsigned int owed = (unsigned int)(clockTic - stepTic);
 	return (owed < maxOwed) ? owed : maxOwed;
 }

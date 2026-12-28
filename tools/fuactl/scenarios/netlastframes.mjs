@@ -178,11 +178,20 @@ export function serverFaults(rows, cases = CASES) {
   return faults;
 }
 
-// [Kaori-Chani] The tics later than the server's each marker of a spot was made, both told from T.
-export const lateness = (marks, saids) => marks.filter(([l]) => l !== TIMED).flatMap(([l, z]) => {
-  const own = saids.find(([s]) => s === l), t = timedOf(marks)[0], ts = timedOf(saids)[0];
-  return (own && t && ts) ? [(t[1] - z) - (ts[1] - own[1])] : [];
-});
+// [Kaori-Chani] The tics later than the server's each marker of a spot was made, both told from
+// the T of `by` and `bySaids`, its own unless told.
+export const lateness = (marks, saids, by = marks, bySaids = saids) => {
+  const t = timedOf(by)[0], ts = timedOf(bySaids)[0];
+  return marks.filter(([l]) => l !== TIMED).flatMap(([l, z]) => {
+    const own = saids.find(([s]) => s === l);
+    return (own && t && ts) ? [(t[1] - z) - (ts[1] - own[1])] : [];
+  });
+};
+// [Kaori-Chani] The case whose T times a case's markers: a far one's is its kind's near one, as a
+// far Death's first record can be told long after its timed frame.
+const timedBy = (c, cases) => (cases[c].far ? cases.findIndex((o) => o.name === cases[c].kind) : c);
+const latenessAt = (at, said, c, k, cases) => lateness(at[c][k], said[c][k],
+  at[timedBy(c, cases)][k], said[timedBy(c, cases)][k]);
 
 // [Kaori-Chani] A client's faults: each case's spots whose markers aren't the server's, by which
 // it was and what they showed, those without one for the timed frame, and those made early or late.
@@ -196,7 +205,7 @@ export function clientFaults(rows, server, cases = CASES) {
       const n = timedOf(at[c][k]).length;
       if (n !== 1) add(`${n} for the timed frame`);
       if (made !== ran) add(`"${made}" where the server ran "${ran}"`);
-      const worst = Math.max(0, ...lateness(at[c][k], saids).map(Math.abs));
+      const worst = Math.max(0, ...latenessAt(at, server.at, c, k, cases).map(Math.abs));
       if (worst > WHEN) add(`one over ${WHEN} tics early or late`);
     }
     for (const [key, on] of wrong) faults.push(`the ${name} case left ${key} at ${on.length} of `
@@ -210,7 +219,7 @@ export function clientFaults(rows, server, cases = CASES) {
 // timed.
 export function lateText(rows, server, cases = CASES) {
   const { at } = marksAt(rows, MARK, cases);
-  const all = at.flatMap((ks, c) => ks.flatMap((s, k) => lateness(s, server.at[c][k])));
+  const all = at.flatMap((ks, c) => ks.flatMap((_, k) => latenessAt(at, server.at, c, k, cases)));
   return all.length ? `${all.length} timed, ${Math.min(...all).toFixed(0)} to `
     + `${Math.max(...all).toFixed(0)} tics late` : "none timed";
 }

@@ -98,8 +98,9 @@ since came whole, the actor stayed on until the leave that came. If one is in do
 either, and the server sends either again only once an ack shows the loss (`ComputeAckSettled`): a
 leave that comes sooner than that is the first, so the stay was stretched, and one that comes later
 was sent again, as a stay would have been, so the actor left on the tic in doubt. A death's copies
-hold its leave, so one within their deadline says nothing. A mirror an end was told of has run it
-(`ComputeEndRuns`) and runs nothing more.
+hold its leave, so one within their deadline says nothing. A stay a constant `A_SetTics` on the
+frame sets is known without a record, so the walk takes it from the frame itself (`StateSetsStay`).
+A mirror an end was told of has run it (`ComputeEndRuns`) and runs nothing more.
 
 **With a jump in them**, or where a script's branch led into them, the server tells the way they
 went by a last record, as of a Death over in its tic: `NoteStateEntry` keeps the states an actor

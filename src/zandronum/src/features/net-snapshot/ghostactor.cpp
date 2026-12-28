@@ -942,6 +942,16 @@ static int g_smTicCounted = -1;
 static BYTE * g_mirrorEventSeq = NULL;
 // [Doruk-Aksoy] Each id's last detour run, its server tic plus one, 0 for none.
 static int* g_detourRan = NULL;
+// [Kaori-Chani] A detour told since the last frame, for the mirror its id had, which this frame
+// runs once its own tics have gone.
+struct GhostDetour
+{
+	unsigned int	id;
+	unsigned int	gen;
+	int				tic;
+	WORD			qstate;
+};
+static TArray<GhostDetour> g_detours;
 
 static WORD g_ghostFrames = 0;
 // [Kaori-Chani] The tic mirrors advance to (ComputeMirrorClock), and the gametic it was taken on.
@@ -1194,6 +1204,13 @@ static void cos_Owe(AActor* pActor, unsigned int age)
 bool g_bSnapMirrorSpawns = false;
 
 static const unsigned int MS_MAXOWED = 8;	// as the per-frame advance's clamp
+
+// [Kaori-Chani] What a step on server tic `tic` spawns is owed: by the mirrors' clock, as the
+// newest snapshot's tic halts and leaps where datagrams are lost or late.
+static unsigned int ms_Owed(int tic)
+{
+	return ComputeStepOwed(g_mirrorClock, tic, MS_MAXOWED);
+}
 
 // The ring (SnapMsRing) and what the mirror needs beside it.
 struct MsRing : SnapMsRing<const FState*>
@@ -2760,6 +2777,7 @@ void zx::netsnapshot::LevelUnloaded()
 		 memset(g_mirrorEventSeq, 0, SNAP_MAXID);
 	if (g_detourRan != NULL)
 		memset(g_detourRan, 0, SNAP_MAXID * sizeof(int));
+	g_detours.Clear();
 	
 	if (g_mirrorSyncedState != NULL)
 		memset(g_mirrorSyncedState, 0, SNAP_MAXID * sizeof(WORD));
@@ -4915,13 +4933,11 @@ static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
 static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic, unsigned int owed,
 	bool bAlone = false);
 
-// [Doruk-Aksoy] A detour its server copy took within a tic: the mirror goes through the same SetState on that tic, running only its spawners and each once, onto the state the server came back to.
-static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
+// [Kaori-Chani] Keeps a detour told of a mirror for the frame, as a packet is read before the
+// frame's own tics, which would age what it spawns past the server's.
+static void ghost_TakeDetour(unsigned int id, WORD qstate, int tic)
 {
-	if (id >= SNAP_MAXID)
-		return;
-	AActor* const pActor = MirrorForNetID(id, false);
-	if (pActor == NULL)
+	if ((id >= SNAP_MAXID) || (MirrorForNetID(id, false) == NULL))
 		return;
 	if (g_detourRan == NULL)
 	{
@@ -4931,16 +4947,35 @@ static void ghost_RunDetour(unsigned int id, WORD qstate, int tic)
 	if (ComputeDetourApplies(tic, g_detourRan[id] != 0, g_detourRan[id] - 1) == false)
 		return;
 	g_detourRan[id] = tic + 1;
-	FState* const pEntry = ghost_StateFromIndex(pActor, qstate);
+	const GhostDetour detour = { id, g_mirrorGen[id], tic, qstate };
+	g_detours.Push(detour);
+}
+
+// [Doruk-Aksoy] A detour its server copy took within a tic: the mirror goes through the same SetState on that tic, running only its spawners and each once, onto the state the server came back to.
+static void ghost_RunDetour(const GhostDetour& detour)
+{
+	const unsigned int id = detour.id;
+	AActor* const pActor = MirrorForNetID(id, false);
+	if ((pActor == NULL) || (g_mirrorGen[id] != detour.gen))
+		return;
+	FState* const pEntry = ghost_StateFromIndex(pActor, detour.qstate);
 	if ((pEntry == NULL) || ghost_StateChainDeadEnds(pActor, pEntry))
 		return;
 	MsRing* const pRing = ms_Ring(id, pActor);
 	// [Doruk-Aksoy] Owed the tics the mirror's clock stands past it, as an advance's step entered that long ago is.
-	const unsigned int owed = (pRing != NULL) ? ComputeDetourOwed(pRing->clockTic, tic, MS_MAXOWED) : 0;
-	if (ms_SpawnAt(pActor, id, pEntry, tic, owed) == false)
+	const unsigned int owed = ms_Owed(detour.tic);
+	if (ms_SpawnAt(pActor, id, pEntry, detour.tic, owed) == false)
 		return;
 	if (pRing != NULL)
-		ms_PushChain(*pRing, pEntry, pActor->state, gametic - (int)owed, tic, true);
+		ms_PushChain(*pRing, pEntry, pActor->state, gametic - (int)owed, detour.tic, true);
+}
+
+// [Kaori-Chani] The detours told since the last frame, in the order they came.
+static void ghost_RunDetours()
+{
+	for (unsigned int k = 0; k < g_detours.Size(); ++k)
+		ghost_RunDetour(g_detours[k]);
+	g_detours.Clear();
 }
 
 // [Kaori-Chani] A check the ending mirror made for itself in pState, which sent it to pTo: gone
@@ -6843,7 +6878,7 @@ static void ghost_RunEnd(unsigned int id, AActor* pActor, FState* pHead, const S
 	// [Kaori-Chani] A mirror that stood in the state before runs its last frames as old as they
 	// are; a Death it only now sees begin is as new as the run.
 	const bool bLasted = (pWas != NULL) && (pWas->GetNextState() == pHead);
-	const unsigned int owed = bLasted ? MIN<unsigned int>(pose.appearAgeTics, MS_MAXOWED) : 0;
+	const unsigned int owed = bLasted ? ms_Owed(g_msDrawTic) : 0;
 	// [Kaori-Chani] A chain that rests goes on from there, as the server's did in its time, as does
 	// one held where the mirror's own jump was left to its turn.
 	FState* p = pHead;
@@ -6957,10 +6992,9 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 			pRing->clockTic = clock + i;
 			return tics - i;
 		}
-		// Entered at this step of the advance, so owed the steps after it.
+		// Entered at this step of the advance.
 		const int behind = g_msFresh ? 0 : tics - 1 - i;
-		// [Kaori-Chani] Capped as a record's set is, as a record's aging can run past a frame's 8.
-		const unsigned int owed = MIN<unsigned int>((unsigned int)behind, MS_MAXOWED);
+		const unsigned int owed = g_msFresh ? 0 : ms_Owed(clock + i + 1);
 		// [Kaori-Chani] Ahead of a jump the server made, the states change and spawn nothing.
 		if (bHeld)
 		{
@@ -7046,6 +7080,10 @@ static void ms_RunLast(unsigned int id, bool bReplaced)
 	if (bTold)
 		from = ghost_FrozenLeaves(id, pActor, pose.appearToldTics, ComputeRecordLeaves(
 			NewestGameTic() - (int)pose.appearAgeTics - 1, pose.tics, -1));
+	// [Kaori-Chani] Untold, by the stay its frame sets, whose A_SetTics a mirror doesn't run.
+	else if ((StateSetsStay(pActor->state) > 0) && (pRing->count > 0)
+		&& (pRing->e[pRing->head].state == pActor->state))
+		from = ms_LeavesOn(pActor, pRing->e[pRing->head].clock, StateSetsStay(pActor->state));
 	const int newest = GhostLeftTic(id) - 1;
 	const MsLastOps ops = { pActor };
 	TArray<FState*> path;
@@ -7072,8 +7110,7 @@ static void ms_RunLast(unsigned int id, bool bReplaced)
 	for (unsigned int k = 0; k < path.Size(); ++k)
 	{
 		const int tic = ComputeLastTic(at[k] + late, newest);
-		const unsigned int owed = MIN<unsigned int>(NewestGameTic() - 1 - tic, MS_MAXOWED);
-		if (ms_SpawnAt(pActor, id, path[k], tic, owed, true) == false)
+		if (ms_SpawnAt(pActor, id, path[k], tic, ms_Owed(tic), true) == false)
 			break;
 	}
 	g_msLast = NULL;
@@ -7409,8 +7446,7 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int
 		g_msDrawFor = pActor;
 		g_msDrawTic = at[k];
 		g_msDrawId = ring.id;
-		const bool bAlive = ms_SetStateSpawning(pActor, pPath[k],
-			MIN<unsigned int>((unsigned int)behind, MS_MAXOWED));
+		const bool bAlive = ms_SetStateSpawning(pActor, pPath[k], ms_Owed(at[k]));
 		g_msDrawFor = pWas;
 		g_msDrawTic = wasTic;
 		g_msDrawId = wasId;
@@ -7432,7 +7468,7 @@ static void ms_RunJumpPath(MsRing& ring, AActor* pActor, const FState* pWire, in
 	for (int k = 0; k < n; ++k)
 	{
 		if (ms_SpawnAt(pActor, ring.id, const_cast<FState*>(path[k]), entryTic,
-			MIN<unsigned int>(ageTics, MS_MAXOWED), true) == false)
+			ms_Owed(entryTic), true) == false)
 			return;
 		ComputeMsPush(ring, path[k], gametic - (int)ageTics, entryTic, true);
 	}
@@ -7798,7 +7834,7 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		ComputeMsDepartureTic(entryTic, chainTics));
 	const int setTic = ComputeMsDepartureTic(entryTic, chainTics) + cut;
 	const unsigned int setAge = ageTics + (unsigned int)(chainTics - cut);
-	g_msSetOwed = bRuns ? (int)MIN<unsigned int>(setAge, MS_MAXOWED) : -1;
+	g_msSetOwed = bRuns ? (int)ms_Owed(setTic) : -1;
 	// [Kaori-Chani] A jump into a death chain runs from the entry, so the spawners of the zero-tic
 	// states before the named state run as the server's did.
 	FState* const pFrom = (pHead != NULL) ? pHead
@@ -9447,7 +9483,7 @@ void zx::netsnapshot::GhostFrame()
 		SetAnimatesLookup(ghost_MirrorAnimates);
 		SetPSpriteSink(ghost_TakePSprite);
 		SetPropsSink(ghost_ApplyProps);
-		SetDetourSink(ghost_RunDetour);
+		SetDetourSink(ghost_TakeDetour);
 		s_hooksInstalled = true;
 	}
 
@@ -9662,6 +9698,7 @@ void zx::netsnapshot::GhostFrame()
 	g_mirrorFrameTics = gametic - g_mirrorClockGametic;
 	g_mirrorClockGametic = gametic;
 	ghost_TakeFreeze();
+	ghost_RunDetours();
 
 	g_playerGhostSeen = g_playerGhostExcluded = 0;
 	if (g_heldLeaves.CountUsed() > 0)

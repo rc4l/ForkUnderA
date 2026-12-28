@@ -2979,8 +2979,10 @@ so no version moved); the mirror goes through the same `SetState` with its spawn
 that lands somewhere new also goes out as a branch, which names only the landed state. The detour is
 dated as a props set is, a tic before its stamp (`ComputeDetourTic`): the mirror runs it on that tic,
 its spawners once each for it (`ms_RunsOnce`), where its recorded path had it then or stepped back by
-the tics its clock has passed (`ComputeDetourOwed`), and pushes its chain into the ring on that tic,
-so a late copy runs nothing twice and the branch's record reads the landed state as a resync.
+the tics its clock has passed (`ComputeStepOwed`), and pushes its chain into the ring on that tic,
+so a late copy runs nothing twice and the branch's record reads the landed state as a resync. It
+runs as the frame takes the mirrors, not as its packet is read: the frame's own tics come between,
+and would age what it spawned past the server's by as many (netlastframes).
 
 ### 9.3 Open
 

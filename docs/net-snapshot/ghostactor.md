@@ -185,7 +185,9 @@ rather than the previous frame's:
    `SetDetourSink`)
    and the local player's reserved id every frame.
 2. With snapshot traffic off (`GhostsOn`), clears every mirror and returns.
-3. Resets every ghost's smoothing when the stream epoch moves or a map reset window opens or closes.
+3. Resets every ghost's smoothing when the stream epoch moves or a map reset window opens or closes,
+   and, once the mirrors' clock has moved, runs the detours told since the last frame
+   (`SNAPEV_DETOUR`), each owed the tics that clock stands past it.
 4. For each present ghost: creates its mirror if it has none and a client script has not hidden its
    id (`GhostHiddenByScript`), and resolves the shooter, or a monster's target, as the mirror's
    `target` until one succeeds: its mirror first, but a monster's player as the pawn, which a
@@ -430,8 +432,11 @@ behind, undecidable or a jump. A resync's entry (`ComputeMsResyncAt`, read by it
 server tic, and under a lap of the state's own loop, the tics its default chain takes to enter
 it again (`ComputeMsSameRun`), as a loop's earlier entry of it is another visit.
 Every verdict but a seed runs the new state's spawners on arrival,
-and those of the states the record's age walks it into, owed the record's age up to 8 tics, with
-the mirror placed where it was then; a mirror behind first enters the default chain's states it
+and those of the states the record's age walks it into, with the mirror placed where it was then.
+What any step spawns is owed the tics the mirrors' clock stands past the step's, up to 8
+(`ComputeStepOwed`), and not the newest snapshot's, whose tic halts and leaps where datagrams are
+lost or late, so an actor's effects would come out some tics older or younger than each other
+(netlastframes at 5% loss); a mirror behind first enters the default chain's states it
 had yet to reach (`ms_RunBetween`). A mirror runs a state's actions once for the server tic it
 entered it on (`ComputeMsRunOnce`): a resync replays the ring from its entry
 (`ComputeMsReplayFrom`), refusing the runs its entries made, and otherwise a run the ring made of
