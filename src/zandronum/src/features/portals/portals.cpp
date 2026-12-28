@@ -272,9 +272,40 @@ FLinePortal *P_GetLinePortal(const line_t *line)
 	return line != NULL && line->portalindex < linePortals.Size() ? &linePortals[line->portalindex] : NULL;
 }
 
+bool P_LinePortalShows(const FLinePortal &p)
+{
+	return ComputeLinePortalShows(p.mFlags, p.mDestination != NULL);
+}
+
+static PortalLineEnds portals_Ends(const line_t *line)
+{
+	const PortalLineEnds e = { FIXED2DBL(line->v1->x), FIXED2DBL(line->v1->y), FIXED2DBL(line->v2->x), FIXED2DBL(line->v2->y) };
+	return e;
+}
+
+PortalMove P_LinePortalMove(const FLinePortal &p)
+{
+	// [Doruk-Aksoy] A portal without a destination keeps what it carries on its own line, so nothing reads a null one.
+	const line_t *src = p.mOrigin, *dst = p.mDestination != NULL ? p.mDestination : p.mOrigin;
+	const double dz = ComputePortalZShift(p.mAlign,
+		FIXED2DBL(src->frontsector->floorplane.ZatPoint(src->v1)), FIXED2DBL(src->frontsector->ceilingplane.ZatPoint(src->v1)),
+		FIXED2DBL(dst->frontsector->floorplane.ZatPoint(dst->v2)), FIXED2DBL(dst->frontsector->ceilingplane.ZatPoint(dst->v2)));
+	return ComputePortalMove(portals_Ends(src), portals_Ends(dst), p.mType == kPorttLinked, dz);
+}
+
 static bool portals_OnPolyobj(const line_t *line)
 {
 	return line->sidedef[0] != NULL && (line->sidedef[0]->Flags & WALLF_POLYOBJ) != 0;
+}
+
+// [Doruk-Aksoy] Upstream's SetPortalRotation: a portal with a destination takes its turn, and unless linked whether a polyobject carries either end.
+static void portals_SetRotation(FLinePortal &p)
+{
+	if (p.mDestination == NULL) return;
+	p.mAngleDiff = P_LinePortalMove(p).angleDiff;
+	if (p.mType == kPorttLinked) return;
+	if (portals_OnPolyobj(p.mOrigin) || portals_OnPolyobj(p.mDestination)) p.mFlags |= kPortfPolyobj;
+	else p.mFlags &= ~kPortfPolyobj;
 }
 
 void P_FinalizePortals()
@@ -308,10 +339,7 @@ void P_FinalizePortals()
 		p.mType = s.type;
 		p.mFlags = s.flags;
 		p.mDefFlags = s.defFlags;
-		if (p.mDestination == NULL) continue;
-		p.mAngleDiff = ComputePortalAngleDiff(R_PointToAngle2(0, 0, p.mOrigin->dx, p.mOrigin->dy),
-			R_PointToAngle2(0, 0, p.mDestination->dx, p.mDestination->dy), p.mType);
-		if (portals_OnPolyobj(p.mOrigin) || portals_OnPolyobj(p.mDestination)) p.mFlags |= kPortfPolyobj;
+		portals_SetRotation(p);
 	}
 }
 
