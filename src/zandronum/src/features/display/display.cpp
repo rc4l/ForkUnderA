@@ -42,9 +42,9 @@ void ScreenColors::GetFlash(PalEntry &rgb, int &amount) const
 	amount = flash.a;
 }
 
-void CurrentGammaRamp(unsigned short ramp[768])
+GammaCurve CurrentGammaCurve()
 {
-	ComputeGammaRamp(Gamma, vid_contrast, vid_brightness, ramp);
+	return ComputeGammaCurve(Gamma, vid_contrast, vid_brightness);
 }
 
 }} // namespace zx::display

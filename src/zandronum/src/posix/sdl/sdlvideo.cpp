@@ -321,7 +321,6 @@ SDLFB::SDLFB (void *, int width, int height, int, int, bool fullscreen, bool wit
 {
 	Screen = NULL;
 	m_Lock=0;
-	m_supportsGamma = false;
 	UpdatePending = false;
 
 	// [rc4l] Window/taskbar title names OUR build. It used to read "ZANDRONUM 3.2.1 (260731-0646)"
@@ -376,16 +375,10 @@ SDLFB::SDLFB (void *, int width, int height, int, int, bool fullscreen, bool wit
 		SetAppIcon(Screen);
 	}
 	s_engineWindow = Screen;
-
-	m_supportsGamma = 0 == SDL_GetWindowGammaRamp(Screen, m_origGamma[0], m_origGamma[1], m_origGamma[2]);
 }
 
 SDLFB::~SDLFB ()
 {
-	if (m_supportsGamma && Screen != NULL)
-	{
-		SDL_SetWindowGammaRamp(Screen, m_origGamma[0], m_origGamma[1], m_origGamma[2]);
-	}
 	DropWindow();
 }
 
@@ -420,11 +413,6 @@ bool SDLFB::CanUpdate ()
 		return false;
 	}
 	return true;
-}
-
-void SDLFB::SetGammaTable(WORD *tbl)
-{
-	if (Screen != NULL) SDL_SetWindowGammaRamp(Screen, &tbl[0], &tbl[256], &tbl[512]);
 }
 
 bool SDLFB::Lock(bool buffered)
