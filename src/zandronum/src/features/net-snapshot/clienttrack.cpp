@@ -17,7 +17,7 @@
 
 #include "doomdef.h"
 #include "doomstat.h"
-#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] held actors
+#include "features/net-snapshot/computation/heldactor_compute.h"	// [Doruk-Aksoy] held actors
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/capture.h"		// BranchedThisTic / BranchCensus
 #include "features/net-snapshot/computation/ack_compute.h"
@@ -3055,7 +3055,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			// [Doruk-Aksoy] features/actor-hold: a client runs a state on by itself, so it is told the state as a hold begins and ends, and every change while one lasts.
 			const SnapFlagWords * const pHeldWords = CapturedFlagWords(cur.id);
 			const bool bHeld = (pHeldWords != NULL) && ((pHeldWords->w[SNAPFW_FUAFLAGS] & FUAF_HELD) != 0);
-			const bool bHoldOwed = zx::actorhold::ComputeHoldOwesState(HoldEdgeOf(cur.id), cl.lastAppearFrame[cur.id]);
+			const bool bHoldOwed = ComputeHoldOwesState(HoldEdgeOf(cur.id), cl.lastAppearFrame[cur.id]);
 			if (bHoldOwed)
 				mask |= SNAPGRP_APPEAR;
 

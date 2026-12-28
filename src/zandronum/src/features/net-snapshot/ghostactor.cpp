@@ -42,7 +42,7 @@
 #include "r_utility.h"	// [Kaori-Chani] r_NoInterpolate, which forces the frac to 1
 #include "i_tictime.h"
 #include "p_effect.h"	// [Kaori-Chani] P_RegisterEffectActor, for the mirrors
-#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] held actors
+#include "features/net-snapshot/computation/heldactor_compute.h"	// [Doruk-Aksoy] held actors
 #include "features/framephase/framephase.h"	// [Kaori-Chani] the phase names telemetry totals
 #include "features/handoff/gamethread.h"	// [Kaori-Chani] TakeBackFill, a take-back's fill
 #include "features/telemetry/telemetry.h"	// [Kaori-Chani] the ghost frame's zones and counts
@@ -7719,7 +7719,7 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 static bool ghost_HoldStep(unsigned int id, AActor* pActor, FState* pWireState, const SnapGhostPose& pose,
 	MsRing* pRing, WORD wantSprite, BYTE wantFrame, int& animTics)
 {
-	const bool bHeld = zx::actorhold::Held(pActor);
+	const bool bHeld = (pActor->fua_flags & FUAF_HELD) != 0;
 	if ((bHeld == false) && (g_wasHeld[id] == 0))
 		return false;
 	g_wasHeld[id] = bHeld ? 1 : 0;
@@ -7732,7 +7732,7 @@ static bool ghost_HoldStep(unsigned int id, AActor* pActor, FState* pWireState, 
 			ms_RecordSet(pRing, pActor, pWireState, true, false, wantSprite, wantFrame, pose.tics, 0, 0,
 				SNAPPROBE_ROUTE_RECORD);
 		if ((pActor->state == pWireState) && (pose.tics != 255))
-			pActor->tics = zx::actorhold::ComputeMirrorHoldTics(pose.tics, pWireState->GetTics());
+			pActor->tics = ComputeMirrorHoldTics(pose.tics, pWireState->GetTics());
 		if (pRing != NULL)
 			pRing->clockTic += animTics;
 	}
@@ -7741,7 +7741,7 @@ static bool ghost_HoldStep(unsigned int id, AActor* pActor, FState* pWireState, 
 		const int leaves = ghost_FrozenLeaves(id, pActor, pose.appearToldTics,
 			ComputeRecordLeaves(NewestGameTic() - (int)pose.appearAgeTics - 1, pose.tics, -1));
 		const int walked = ms_MirrorLeaves(pActor, pWireState, pose.appearAgeTics);
-		const int run = zx::actorhold::ComputeReleasedRun(walked, leaves);
+		const int run = ComputeReleasedRun(walked, leaves);
 		// [Doruk-Aksoy] One whose walk doesn't lead to the record's state is set by the record, as any mirror.
 		if (run < 0)
 			return false;

@@ -7,7 +7,6 @@
 #include "info.h"
 #include "network.h"
 #include "r_state.h"
-#include "sv_commands.h"
 #include "r_data/sprites.h"
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/effects.h"
@@ -78,8 +77,7 @@ bool EndCharge(AActor *actor)
 	actor->flags &= ~MF_SKULLFLY;
 	actor->velx = actor->vely = actor->velz = 0;
 	netreplication::SendThingFlags(actor, FLAGSET_FLAGS);
-	if (NETWORK_GetState() == NETSTATE_SERVER)
-		SERVERCOMMANDS_MoveThing(actor, CM_VELX | CM_VELY | CM_VELZ);
+	netreplication::SendUnstuck(actor);	// [Doruk-Aksoy] its place and whole velocity
 	return true;
 }
 

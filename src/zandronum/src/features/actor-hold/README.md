@@ -46,6 +46,6 @@ the pose as a told sprite, so nothing is added to the wire. A client runs states
 
 ## Tests
 
-- `computation/hold_compute_test.cpp`.
+- `computation/hold_compute_test.cpp`, and `net-snapshot/computation/heldactor_compute_test.cpp` for the online side.
 - `tools/fuactl/scenarios/actorhold.mjs` alone and `netactorhold.mjs` on a snapshot server, both on
   `fixtures/actorhold/holdt.bcs`.

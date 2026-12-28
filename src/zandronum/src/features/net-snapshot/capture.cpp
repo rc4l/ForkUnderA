@@ -50,7 +50,7 @@
 #include "tarray.h"
 #include <cstdint>	// [Doruk-Aksoy] uintptr_t, the action declaration cache's key
 #include "p_effect.h"
-#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] Held
+#include "features/net-snapshot/computation/heldactor_compute.h"	// [Doruk-Aksoy] held actors
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/ack_compute.h"	// [Kaori-Chani] a cut link
 #include "features/net-snapshot/computation/law_compute.h"
@@ -699,11 +699,11 @@ static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 	const SnapEntryNote& n = g_entryNotes[out.id];
 	const bool bNewState = (t.pActor != pActor) || (t.qstate != out.qstate);
 	// [Doruk-Aksoy] features/actor-hold: each client owes the state again once a hold begins or ends (ComputeHoldOwesState).
-	const bool bHeld = zx::actorhold::Held(pActor);
+	const bool bHeld = (pActor->fua_flags & FUAF_HELD) != 0;
 	if (t.pActor != pActor)
 		t.holdEdge = 0;
 	else if (t.held != bHeld)
-		t.holdEdge = zx::actorhold::ComputeHoldEdge(g_snapFrame + 1);
+		t.holdEdge = ComputeHoldEdge(g_snapFrame + 1);
 	t.held = bHeld;
 	if (t.pActor != pActor)
 	{
@@ -713,7 +713,7 @@ static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 	}
 	t.qstate = out.qstate;
 	ComputeEntryStep(t.entry, bNewState, pActor->tics, gametic);
-	const int age = zx::actorhold::ComputeUnheldAge(ComputeStampedAge(snap_Noted(pActor), n.tic,
+	const int age = ComputeUnheldAge(ComputeStampedAge(snap_Noted(pActor), n.tic,
 		t.entry, pActor->tics, gametic), (n.pActor == pActor) ? n.held : 0, bHeld);
 	out.appearAge = AppearAgeSent(gametic, gametic - age, out.qtics);
 	out.spawnAge = SpawnAgeSent(gametic, t.spawnTic);
