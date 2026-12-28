@@ -726,6 +726,7 @@ struct GhostPoseEntry
 	bool			bHaveLast;
 	fixed_t			lastPose[3], lastDrawn[3];
 	bool			bWrite;		// a held leave the frame poses, one not sliding
+	bool			bLogged;	// [Kaori-Chani] fua_csnap_pauselog told of it since the fill
 };
 // [Kaori-Chani] The fill's pose list and the one before, which last places carry over from, with
 // the fill each id was last listed at and its place in that list.
@@ -737,6 +738,11 @@ static unsigned int * g_poseAt = NULL;
 static SnapPoseCounts g_poseCounts[SNAP_POSE_KINDS];
 static unsigned int g_poseFramesWin = 0, g_poseMeasuredWin = 0;
 static QWORD g_poseRawWin = 0;
+// [Kaori-Chani] The newest game tic heard as the last fill was taken, whether a newer one has come
+// since, and the window's fills and those one came after.
+static int g_poseFillNewest = 0;
+static bool g_bPoseFillLate = false;
+static unsigned int g_poseFillsWin = 0, g_poseLateWin = 0;
 
 // [Kaori-Chani] Both pass lists emptied, as a reset, a map change or a cleared table leaves them,
 // and the frame pose's lists with them.
@@ -873,6 +879,10 @@ static TMap<unsigned int, GhostHeldLeave> g_heldLeaves;
 // [Kaori-Chani] A line in the log for each mirror whose ghost leaves or which is dropped: the way,
 // where its newest record stood, and how a hold began and ended (dev mode, B.21).
 CVAR(Bool, fua_csnap_leavelog, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+
+// [Kaori-Chani] A line in the log for each mirror drawn still on a frame its pose moved, once a
+// fill, and each missile held at the end of its carry, with what each was placed by (dev mode).
+CVAR(Bool, fua_csnap_pauselog, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 
 // [Kaori-Chani] A fixed-point x in units, for the log.
 static double ghost_LogUnits(fixed_t v)
@@ -11478,6 +11488,10 @@ static void ghost_Report()
 			ghost_Print("[snap] frame pose: %u frames, %.1f mirrors a frame, %.3f ms a frame\n",
 				g_poseFramesWin, (double)g_poseMeasuredWin / (double)g_poseFramesWin,
 				ghost_RawToMS(g_poseRawWin) / (double)g_poseFramesWin);
+		if (g_poseFillsWin > 0)
+			ghost_Print("[snap] late snapshots: %u of %u fills had a newer one before the next\n",
+				g_poseLateWin, g_poseFillsWin);
+		g_poseFillsWin = g_poseLateWin = 0;
 		for (unsigned int k = 0; k < SNAP_POSE_KINDS; ++k)
 		{
 			char szPose[400];
@@ -12534,6 +12548,7 @@ static void ghost_PoseListAdd(unsigned int id, bool bLeft, const TArray<GhostPos
 	GhostPosedIn(id, bLeft, e.in);
 	e.bHaveLast = false;
 	e.bWrite = bWrite;
+	e.bLogged = false;
 	const unsigned int at = g_poseAt[id];
 	if ((g_poseStamp[id] == g_poseGen - 1) && (at < was.Size()) && (was[at].id == id))
 	{
@@ -12558,6 +12573,9 @@ void zx::netsnapshot::GhostFillTaken()
 	g_poseCur ^= 1;
 	TArray<GhostPoseEntry> & list = g_poseLists[g_poseCur];
 	list.Clear();
+	++g_poseFillsWin;
+	g_poseFillNewest = NewestGameTic();
+	g_bPoseFillLate = false;
 	++g_poseGen;
 	// [Kaori-Chani] The drifting list as the fill leaves it, less a host something rides, whose
 	// riders a higher feature holds to the fill's place; only measured, so only with the stats on.
@@ -12623,6 +12641,28 @@ static bool ghost_PoseAt(const GhostPoseEntry & e, unsigned int renderMS, fixed_
 	return true;
 }
 
+// [Kaori-Chani] fua_csnap_pauselog's line for a mirror drawn still on a frame its pose moved: its
+// record, the fill's news, how it is posed now and where the two stand.
+static void ghost_PauseLog(const GhostPoseEntry & e, unsigned int renderMS, const fixed_t at[3],
+	const fixed_t seen[3])
+{
+	SnapGhostPose p;
+	int placeTic = 0;
+	if ((GhostPathTic(e.id, placeTic) == false)
+		|| (SampleGhostPosed(e.id, renderMS, e.in, p) == false))
+		return;
+	const GhostWallTrace * const pWt = (g_wallTrace != NULL) ? &g_wallTrace[e.id] : NULL;
+	Printf("pauselog: id %u kind %d drawn still at tic %d: place from tic %d, newest %d, %d at the"
+		" fill, %s, cap %u ms, trace %s, stop %.1f, bits %d, drawn %.2f %.2f, pose %.2f %.2f,"
+		" record %.2f %.2f\n",
+		e.id, (int)e.kind, gametic, placeTic, NewestGameTic(), g_poseFillNewest,
+		p.extrapolated ? "extrapolated" : "held", p.exCapMS,
+		((pWt != NULL) && ghost_TraceIsOf(*pWt, p)) ? "its own" : "another's",
+		(pWt != NULL) ? (double)pWt->stop : -1.0, (int)e.bits, ghost_LogUnits(seen[0]),
+		ghost_LogUnits(seen[1]), ghost_LogUnits(at[0]), ghost_LogUnits(at[1]), ghost_LogUnits(p.ox),
+		ghost_LogUnits(p.oy));
+}
+
 void zx::netsnapshot::GhostPoseFrame(GhostPoseDrawnFn drawn, GhostPoseWriteFn write)
 {
 	TArray<GhostPoseEntry> & list = g_poseLists[g_poseCur];
@@ -12635,6 +12675,11 @@ void zx::netsnapshot::GhostPoseFrame(GhostPoseDrawnFn drawn, GhostPoseWriteFn wr
 	// [Kaori-Chani] The measure runs with the stats on, and reads what the frame then draws.
 	const bool bMeasure = (fua_snap_stats > 0) && (drawn != NULL);
 	unsigned int measured = 0, posed = 0;
+	if ((g_bPoseFillLate == false) && (NewestGameTic() > g_poseFillNewest))
+	{
+		g_bPoseFillLate = true;
+		++g_poseLateWin;
+	}
 	for (unsigned int k = 0; k < list.Size(); ++k)
 	{
 		GhostPoseEntry & e = list[k];
@@ -12663,7 +12708,14 @@ void zx::netsnapshot::GhostPoseFrame(GhostPoseDrawnFn drawn, GhostPoseWriteFn wr
 			e.bHaveLast = false;
 			continue;
 		}
-		ComputePoseCount(c, ComputePoseMeasure(e.bHaveLast, at, e.lastPose, seen, e.lastDrawn));
+		const SnapPoseMeasure measure = ComputePoseMeasure(e.bHaveLast, at, e.lastPose, seen,
+			e.lastDrawn);
+		ComputePoseCount(c, measure);
+		if (fua_csnap_pauselog && measure.bStill && (e.bLogged == false))
+		{
+			e.bLogged = true;
+			ghost_PauseLog(e, renderMS, at, seen);
+		}
 		for (unsigned int a = 0; a < 3; ++a)
 		{
 			e.lastPose[a] = at[a];

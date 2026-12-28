@@ -1092,7 +1092,8 @@ place's distance from its pose, beside the fill's own counts by kind: its visits
 sample failed, and those anchored, of which the blend gave up in a tic's last sixteenth
 (`ComputeAnchorStart`), and the frames it held at a trace's reach or at an untraced record, and the
 records the last fill didn't hold for the measure or the write. The `[snap] frame pose` lines give
-them (`ComputePoseCellText`), after the frames, the mirrors a frame and the time a frame;
+them (`ComputePoseCellText`), after the frames, the mirrors a frame and the time a frame, and a
+`[snap] late snapshots` line the fills a newer snapshot came after before the next;
 `ghost/frame_pose` times it and `ghost/frame_posed` counts the leaves it posed.
 
 ## A standing player's height
@@ -1721,7 +1722,9 @@ over its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in
 recording; 0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
 `fua_csnap_missileprobe` (off; the missile probe), `fua_csnap_leavelog` (off; a log line for each
 mirror whose ghost leaves, held or not, and each one dropped, with its newest record and how a hold
-ended), `fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_csnap_wallreuse`
+ended), `fua_csnap_pauselog` (off; a log line for each mirror drawn still on a frame its pose moved,
+once a fill, and for each missile held at its carry's end, with what each was placed by),
+`fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_csnap_wallreuse`
 (1 unit, up to 8, that a record may stray from the path last swept and reuse its stops; 0 sweeps
 every record in full), `fua_csnap_heldcheck` (off; held frames checked against a second sample),
 `fua_csnap_fullpass` (off; every packet pass run in full), `fua_csnap_passcheck` (off; each packet
@@ -1729,7 +1732,8 @@ pass checked against a full one), `fua_csnap_packetanim` (off; animation advance
 `fua_csnap_planelocal` (on; a plane move walks again only the traces whose sweep read planes where
 it moved; off, every trace on any move).
 Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe`,
-`fua_csnap_leavelog`, `fua_csnap_noskip`, `fua_csnap_wallreuse`, `fua_csnap_heldcheck`,
+`fua_csnap_leavelog`, `fua_csnap_pauselog`, `fua_csnap_noskip`, `fua_csnap_wallreuse`,
+`fua_csnap_heldcheck`,
 `fua_csnap_fullpass`, `fua_csnap_passcheck`, `fua_csnap_packetanim` and `fua_csnap_planelocal` are
 dev-mode tools; the rest set how the game looks, which is a player's choice
 on any server. Stock's `nomonsterinterpolation` draws a walking

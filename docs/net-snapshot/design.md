@@ -3762,7 +3762,9 @@ what would reopen it.
   (`SNAP_BALLISTIC_CARRY_TICS`), so it flies on through two lost updates in a row. The server sends
   a place every 15 tics, so a cut of about 1 to 1.4 seconds uses that up, depending on when the last
   one came. Kaori accepted this as fair for an interruption that long.
-- **Measured:** none held over cuts of 30 tics at 100 ms (`netmissilecarry`).
+- **Measured:** over cuts of 30 tics at 100 ms, 4 or 5 frames of about 7,200 held in most runs,
+  under a tic at a time (`netmissilecarry`): the last place was 1,442 to 1,452 ms old there, and two
+  lost updates account for 45 tics, 1,286 ms, of it. Where the rest comes from isn't known yet.
 - **Reopens it:** players reporting pauses on shorter interruptions.
 
 ## Appendix C — key existing assets and their fates

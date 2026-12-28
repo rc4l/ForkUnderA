@@ -204,6 +204,7 @@ static unsigned int clent_GroupCount(DWORD mask)
 static int			g_newestServerTic = 0;
 // The newest game tic beside the newest frame, for elapsed world time.
 static int			g_newestGameTic = 0;
+static unsigned int	g_newestMS = 0;	// [Kaori-Chani] when it came, which fua_csnap_pauselog tells
 static SnapHeard	g_heard = {};	// [Kaori-Chani] which frames came whole, by their datagrams
 static bool			g_haveServerTic = false;
 // Bumped with every g_haveServerTic reset: a new stream, whose frame numbers
@@ -2361,6 +2362,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 	{
 		g_newestServerTic = serverTic;
 		g_newestGameTic = gameTic;
+		g_newestMS = wallMS;
 		g_haveServerTic = true;
 	}
 	clent_ClockFeed(gameTic, wallMS);
@@ -3232,6 +3234,8 @@ CVAR(Bool, fua_csnap_age_servertime, true, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 // in the replays. 0 never falls back.
 CVAR(Int, fua_csnap_age_maxjitter, 50, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 
+EXTERN_CVAR(Bool, fua_csnap_pauselog)
+
 // The extrapvel exit's horizon, about 3.5 tics, past the usual record gap.
 
 // [Kaori-Chani] The default carries a missile as far as the least does, to which a lower archived
@@ -3377,6 +3381,18 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 		if (o.bCapped)
 		{
 			samp_Tally(g_misExtrapCapped);	// frozen at the cap: this is a visible halt
+			// [Kaori-Chani] What its age is made of: its place's tic against the newest heard, the
+			// date it is counted from, and when its place really came.
+			if (fua_csnap_pauselog && (g_sampleQuiet == false))
+			{
+				const SnapGhostSample& s = g.hist[g.head];
+				Printf("pauselog: id %u held at its carry's end: place from tic %d, record %d,"
+					" newest %d, age %d ms %s, place came %d ms ago, newest snapshot %d ms ago,"
+					" cap %u ms\n",
+					id, s.posTic, s.gameTic, g_newestGameTic, (int)(renderMS - sg.posAt),
+					sg.bDated ? "by the clock" : "by arrival", (int)(renderMS - s.posMS),
+					(int)(renderMS - g_newestMS), c.missileCapMS);
+			}
 
 			if (g_viewValid)
 			{
