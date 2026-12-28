@@ -24,6 +24,7 @@
 #include "cl_demo.h"
 #include "sv_commands.h"
 #include "deathmatch.h"
+#include "features/level-exit/levelexit.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh for the files below
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] A_Tracer2's turn

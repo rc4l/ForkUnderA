@@ -18,6 +18,7 @@
 #include "c_console.h"
 #include "c_dispatch.h"
 #include "c_cvars.h"
+#include "m_argv.h"
 
 #include "sdlvideo.h"
 #include "sdlhost.h"   // [rc4l] CaptureFrameLater
@@ -337,6 +338,9 @@ SDLFB::SDLFB (void *, int width, int height, int, int, bool fullscreen, bool wit
 		else
 			mysnprintf(caption, countof(caption), FUA_NAME " %s (experimental %s)", tag, GetGitHash());
 	}
+	// [rc4l] A link's page is named for what it opened, not for the build.
+	if (const char *link = Args->CheckValue("-joinlink"))
+		mysnprintf(caption, countof(caption), "%s", link);
 
 	// [rc4l] video-scale: the OS window is the CLIENT size; the render size (width/height above) may
 	// be smaller when internal-resolution scaling is on. For fullscreen FULLSCREEN_DESKTOP ignores

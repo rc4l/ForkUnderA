@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageTrimmed, splashReady, CHECKS, LIGHT_VANTAGES, LIT_FLOOR, blankGame, browserOptions, lightTableSends, checkUrl, configuredOnce, crashOffered, crosshairCentred, destroyedAsReleased, dynresFollows, everyFormatPlayed, frameLimited, gpuError, gridMatches, heardAtDistance, heldOnce, judge, marked, notIn, playedOnce, reportSent, saveLoads, savePicture, selectChecks, soakHeld, soundStarts, stoppedOffered, storedQuietly, threadedWithSound } from '../check.mjs';
 import { selftestPassed } from '../check.mjs';
+import { fileNeeded, folderUsed, freedoomPlayed, iwadKept, iwadTaken, linkFailed } from '../check.mjs';
 import { encodePNG } from '../../fuactl/src/pngcore.mjs';
 import { BOXES as POINTLIGHT_BOXES } from '../../fuactl/scenarios/pointlight.mjs';
 
@@ -343,4 +344,49 @@ test('every check uses only options the runner reads', () => {
 test('a run with no match says when the page hung', () => {
   assert.equal(judge({ until: 'x' }, null).reason, 'no line matched /x/');
   assert.match(judge({ until: 'x' }, null, null, ['[hung] the page stopped answering']).reason, /the page stopped answering/);
+});
+
+test('the pop-up takes the right version of the file and no other', () => {
+  const good = { title: 'This game recommends doom2.wad', first: 'Play with Freedoom!', refused: 'doom2.wad is an incompatible version.', still: 'Play with Freedoom!', ready: 'Play Now!', hidden: true, doom2: true };
+  assert.equal(iwadTaken(good), '');
+  assert.equal(iwadTaken({ ...good, title: '' }), 'it said ""');
+  assert.equal(iwadTaken({ ...good, first: 'Play Now!' }), 'its button read "Play Now!" with nothing added');
+  assert.equal(iwadTaken({ ...good, still: 'Play Now!' }), 'another version gave "doom2.wad is an incompatible version." and the button "Play Now!"');
+  assert.equal(iwadTaken({ ...good, refused: '' }), 'another version gave "" and the button "Play with Freedoom!"');
+  assert.equal(iwadTaken({ ...good, ready: 'Play with Freedoom!' }), 'its button read "Play with Freedoom!" with the right file added');
+  assert.equal(iwadTaken({ ...good, doom2: false }), 'the engine started without the file');
+});
+
+test('a file added before starts the game with no pop-up', () => {
+  assert.equal(iwadKept({ hidden: true, doom2: true }), '');
+  assert.equal(iwadKept({ hidden: false, doom2: true }), 'the pop-up was up once the engine had started');
+  assert.equal(iwadKept({ hidden: true, doom2: false }), 'the engine started without the file');
+});
+
+test('a page plays Freedoom only where it lets it stand in', () => {
+  const needs = { title: 'This game needs doom2.wad', button: 'Play Now!', off: true };
+  assert.equal(fileNeeded(needs), '');
+  assert.equal(fileNeeded({ ...needs, title: 'This game recommends doom2.wad' }), 'it said "This game recommends doom2.wad"');
+  assert.equal(fileNeeded({ ...needs, off: false }), 'its button read "Play Now!" and was on');
+  assert.equal(fileNeeded({ ...needs, button: 'Play' }), 'its button read "Play" and was off');
+  assert.equal(freedoomPlayed({ hidden: true, doom2: false }), '');
+  assert.equal(freedoomPlayed({ hidden: false, doom2: false }), 'the pop-up was up once the engine had started');
+  assert.equal(freedoomPlayed({ hidden: true, doom2: true }), 'the engine had a doom2.wad nobody added');
+});
+
+test("the player's folder feeds a download and keeps one", () => {
+  const said = 'Downloading mymod.wad from your folder (source 1 of 9)\nDownloaded mymod.wad.\n';
+  assert.equal(folderUsed({ said, files: ['mymod.wad', 'fetched.pk3'] }), '');
+  assert.equal(folderUsed({ said, files: ['mymod.wad'] }), 'the folder held mymod.wad after a download');
+  assert.equal(folderUsed({ said: 'Downloaded mymod.wad.', files: [] }), 'the download did not look in the folder first');
+  assert.equal(folderUsed({ said: said.split('\n')[0], files: [] }), 'the mod in the folder did not reach the engine');
+});
+
+test('a link to a server that is not there names its experience, loads its file and says why it failed', () => {
+  const link = { title: 'Test Link', shown: 'Test Link', loaded: true, said: 'The server did not answer.' };
+  assert.equal(linkFailed(link), '');
+  assert.equal(linkFailed({ ...link, title: 'ForkUnderA' }), 'the page was titled "ForkUnderA" and showed "Test Link"');
+  assert.equal(linkFailed({ ...link, shown: '' }), 'the page was titled "Test Link" and showed ""');
+  assert.equal(linkFailed({ ...link, loaded: false }), "the engine did not load the experience's file");
+  assert.equal(linkFailed({ ...link, said: undefined }), 'the engine never said why the join failed');
 });

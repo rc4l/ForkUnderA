@@ -129,6 +129,8 @@ BEGIN_ENUM( GAMEEVENT_e )
 	ENUM_ELEMENT ( GAMEEVENT_DOMINATION_CONTEST ),
 	// [rc4l] Ported from zandronum@96f065639407d151b0b82031f636c49cbbe03e3c: a player about to join, 20 as theirs, whose result of zero queues them.
 	ENUM_ELEMENT ( GAMEEVENT_PLAYERJOINS ),
+	// [Doruk-Aksoy] features/level-exit: before an exit the map asks for, its result letting it go, holding it or refusing it.
+	ENUM_ELEMENT2 ( GAMEEVENT_FUA_LEVELEXIT, 1000 ),
 }
 END_ENUM( GAMEEVENT_e )
 

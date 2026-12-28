@@ -36,6 +36,11 @@ What a client does with what arrives from its server.
   every client used to come back spectating (`netmapchange`). The server's own rules (join password, teams, join
   queue) still decide.
 
+- `-connect` with `-joinlink <name>` is a link's join (a browser page made for one experience, `tools/web/README.md`): the join
+  screen and a failure name it, a failed one opens the server browser on the reason, and one that lands spectating asks to
+  play at once (`ComputeAsksToPlay`, `NoteLinkJoinStarted` in `features/server-browser`), which puts the player in line when the
+  game can't take them yet. `cl_startasspectator 0` only leaves such a player watching.
+
 - An actor the server places stands on the floor under its box, but never above the height the server gave it
   (`ComputeServerHeldFloorZ`). When the box floor read above that height (a position a fraction of a unit off put the box
   over one more step), the client fell back to the floor under the actor's centre, and gravity dropped it there: on

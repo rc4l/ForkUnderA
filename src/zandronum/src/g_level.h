@@ -637,6 +637,8 @@ void G_DeferedInitNew (FGameStartup *gs);
 
 void G_ExitLevel (int position, bool keepFacing);
 void G_SecretExitLevel (int position);
+bool G_IsUnloading();	// [Doruk-Aksoy] features/level-exit
+FString G_ResolveExitMap(const char *levelname, level_info_t *&nextinfo);	// [Doruk-Aksoy] features/level-exit
 const char *G_GetExitMap();
 const char *G_GetSecretExitMap();
 

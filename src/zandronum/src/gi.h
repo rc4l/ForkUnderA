@@ -197,6 +197,9 @@ struct gameinfo_t
 	// [TRSR] Allows the triggering of GAMEEVENT_DOMINATION_CONTEST.
 	bool bAllowDominationContestScripts;
 
+	// [Doruk-Aksoy] features/level-exit: the mod answers GAMEEVENT_FUA_LEVELEXIT; off, no exit fires it.
+	bool bFuaLevelExitEvents;
+
 	// [AK] A list of all custom data for players, particularly used by custom columns.
 	TMap<FName, PlayerData> CustomPlayerData;
 

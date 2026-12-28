@@ -45,7 +45,9 @@
 #include "features/net/zx_httpfile.h"
 #include "features/wad-download/zx_filehash.h"
 #include "features/wad-download/zx_wadsearch.h"
+#include "features/wad-folders/zx_pagefolder.h"
 #include "features/wad-folders/zx_wadfolders.h"
+#include "features/wad-folders/computation/pagefolder_compute.h"
 #include "features/wad-download/zx_waddownload.h"
 #include "features/wad-download/computation/downloadplan_compute.h"
 #include "features/wad-download/computation/fileresolve_compute.h"
@@ -407,12 +409,17 @@ bool FetchOne(const Job &job, const zx::waddownload::WantedFile &wanted)
 		return false;
 	}
 
-	const std::vector<std::string> urls = zx::BuildCandidateUrls(job.sites, wanted.name);
+	std::vector<std::string> urls = zx::BuildCandidateUrls(job.sites, wanted.name);
 	if (urls.empty())
 	{
 		Say(std::string("No download sites configured for ") + wanted.name + ".");
 		return false;
 	}
+
+	// [rc4l] The folder a player gave the browser page comes before any site, and its copy is judged as a mirror's is.
+	const std::string folderSource = zx::wadfolders::PageFolderSource(wanted.name);
+	if (!folderSource.empty())
+		urls.insert(urls.begin(), folderSource);
 
 	// Written under a .part name and renamed only on success, so a half-finished file is never
 	// visible to the WAD search under a name the engine would try to load.
@@ -438,6 +445,7 @@ bool FetchOne(const Job &job, const zx::waddownload::WantedFile &wanted)
 	std::string contentMd5;
 
 	bool got = false;
+	bool fromFolder = false;
 	int busyWaits = 0;
 	for (size_t i = 0; i < urls.size() && !got; ++i)
 	{
@@ -466,10 +474,12 @@ bool FetchOne(const Job &job, const zx::waddownload::WantedFile &wanted)
 			g_total = -1;
 		}
 
+		fromFolder = !zx::ComputePageFolderName(urls[i]).empty();
 		zx::HttpFileResult r = zx::HttpFileResult::NetworkError;
 		for (;;)
 		{
-			r = zx::HttpGetToFile(urls[i].c_str(), partPath.c_str(), job.maxBytes, OnProgress, NULL);
+			r = fromFolder ? zx::wadfolders::CopyFromPageFolder(urls[i], partPath.c_str(), OnProgress, NULL)
+				: zx::HttpGetToFile(urls[i].c_str(), partPath.c_str(), job.maxBytes, OnProgress, NULL);
 			if (r != zx::HttpFileResult::Busy)
 				break;
 
@@ -591,6 +601,9 @@ bool FetchOne(const Job &job, const zx::waddownload::WantedFile &wanted)
 	// Versions accumulate instead of overwriting, which is the point and also the cost. For someone
 	// iterating on a map this is a new build every few minutes, so the archive has to be bounded.
 	PruneStore(job.dir, job.storeCapBytes);
+
+	if (!fromFolder)
+		zx::wadfolders::SaveToPageFolder(finalPath);
 
 	Say(std::string("Downloaded ") + wanted.name + ".");
 	return true;

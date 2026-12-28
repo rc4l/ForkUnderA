@@ -1,4 +1,4 @@
-// [rc4l] The page's half of the browser build, wired together: the WebGPU device (gpu.js), the data (data.js), the player's home (home.js) and WADs (wads.js), crashes (crashreport.js), and main run once the device and the data are ready.
+// [rc4l] The page's half of the browser build, wired together: the WebGPU device (gpu.js), the data (data.js), the player's home (home.js), WADs (wads.js) and folder (folder.js), the pop-up for a game the page lacks (iwad.js), crashes (crashreport.js), an experience's own page (experience.js), and main run once the device and the data are ready.
 'use strict';
 
 (function () {
@@ -125,6 +125,16 @@
     }, 'image/png');
   }
 
+  // [rc4l] The experience this page was made for (experience.js), which a restart onto other arguments leaves, and the files either still loads.
+  const restartArgs = FuaWads.takeRestartArgs();
+  const made = FuaExperience.read(document);
+  const experience = restartArgs ? null : made;
+  const linked = FuaExperience.filesFor(made, restartArgs);
+  if (experience) {
+    document.title = experience.name;
+    document.getElementById('experience-name').textContent = experience.name;
+  }
+
   let deviceReady, runtimeReady;
   const device = new Promise((r) => (deviceReady = r));
   const runtime = new Promise((r) => (runtimeReady = r));
@@ -153,16 +163,20 @@
     preRun: [() => {
       const FS = Module.FS;
       Module.addRunDependency('fua-data');
-      const loading = FuaData.fetchAll({ FS, onProgress: (name, fraction) => setStatus('Loading ' + name, fraction) });
+      const loading = FuaData.fetchAll({ FS, more: linked, onProgress: (name, fraction) => setStatus((linked.some((f) => f.name === name) ? 'Downloading ' : 'Loading ') + name, fraction) });
       Promise.all([loading, FuaHome.mount(FS, Module.IDBFS || FS.filesystems.IDBFS, log), FuaWads.load(FS).then((a) => { wadArgs = a; })])
         .then(() => Module.removeRunDependency('fua-data'))
         .catch((e) => fail(String(e.message || e)));
     }],
   };
-  // [rc4l] -iwad and -file for the player's own WADs, which the panel chose, unless a restart handed this load the engine's own arguments.
+  // [rc4l] -iwad and -file for the player's own WADs, which the panel chose, unless a restart handed this load the engine's own arguments or the page was made for an experience.
   let wadArgs = [];
-  Module.fuaRestartArgs = FuaWads.takeRestartArgs();
+  Module.fuaRestartArgs = restartArgs;
   FuaWads.panel(restart);
+
+  // [rc4l] The game this page asks for when it does not carry it, the player asked for their copy (iwaddialog.js), and the folder they may have given the page.
+  const folder = FuaFolder.folder();
+  const iwad = FuaIwadDialog.begin({ status: statusEl, box: document.getElementById('iwad'), folder, store: FuaWads, restartArgs, experience, log });
 
   FuaGpu.makeDevice(navigator.gpu).then(({ device: d, adapter }) => {
     crashes.setAdapter(adapter);
@@ -171,13 +185,17 @@
     Module.fuaGpuLedger = FuaGpu.track(d);
     Module.preinitializedWebGPUDevice = d;
     deviceReady();
-  }).catch((e) => fail(String(e.message || e)));
+  }).catch(async (e) => { if (!(await iwad.stuck)) fail(String(e.message || e)); });
 
-  // [rc4l] --splash-ms in fua.css is the animation's length, kept beside its timings; the engine's start blocks the page, so it waits for the animation.
+  // [rc4l] --splash-ms in fua.css is the animation's length, kept beside its timings; the engine's start blocks the page, so it waits for the animation, except after a pop-up, which leaves it standing still.
   const splashLength = parseFloat(getComputedStyle(statusEl).getPropertyValue('--splash-ms')) || 0;
-  const splash = FuaSplash.played(FuaSplash.holdMs(performance.now(), splashLength, matchMedia('(prefers-reduced-motion: reduce)').matches));
+  const splash = iwad.answered.then(({ popped }) => FuaSplash.played(FuaSplash.holdMs(performance.now(), splashLength, popped || matchMedia('(prefers-reduced-motion: reduce)').matches)));
 
-  Promise.all([device, runtime, splash]).then(() => {
+  let answer = null;
+  Promise.all([iwad.answered, device, runtime, splash]).then(([given]) => {
+    answer = given.answer;
+    for (const f of answer ? answer.files : []) Module.FS.writeFile('/' + f.name, new Uint8Array(f.data));
+    if (folder.ready) Module.fuaFolder = FuaFolder.forEngine(folder, Module.FS, log);
     setStatus('Launching FUA...', 1);
     statusEl.classList.add('launching');
     return FuaSplash.painted();
@@ -194,7 +212,7 @@
     saveHome = FuaHome.keeper({ FS: Module.FS, log, writeConfig: () => { if (running && !Module.fuaWriteConfig()) log('The config could not be written.'); }, onSaving: (p) => { Module.fuaSaving = p; } });
     canvas.focus();
     running = true;
-    Module.callMain(Module.fuaRestartArgs || wadArgs);
+    Module.callMain(FuaIwad.startArgs(restartArgs || (experience ? FuaExperience.argsFor(experience) : wadArgs), answer));
   });
 
   document.getElementById('page-tools').hidden = !FuaSplash.toolsShown(location.search);
