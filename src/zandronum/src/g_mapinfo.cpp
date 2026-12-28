@@ -314,6 +314,7 @@ void level_info_t::Reset()
 	RedirectCVAR = 0;
 	RedirectCVARMap = "";
 	fua_monsterStairs = zx::monsterstairs::Setting::Unset;	// [Doruk-Aksoy] features/monster-stairs
+	fua_smartChase = zx::smartchase::Who::Unset;	// [Doruk-Aksoy] features/smart-chase
 	EnterPic = "";
 	ExitPic = "";
 	EnterAnim = "";	// [Doruk-Aksoy]
@@ -1465,6 +1466,15 @@ DEFINE_MAP_OPTION(fua_monsterstairs, false)
 DEFINE_MAP_OPTION(fua_nomonsterstairs, false)
 {
 	info->fua_monsterStairs = zx::monsterstairs::Setting::Off;
+}
+
+// [Doruk-Aksoy] Who follows the flow maps on this map, whatever GAMEINFO and sv_fua_smartchase say (features/smart-chase).
+DEFINE_MAP_OPTION(fua_smartchase, true)
+{
+	parse.ParseAssign();
+	parse.sc.MustGetNumber();
+	if (!zx::smartchase::ComputeWhoFromKey(parse.sc.Number, info->fua_smartChase))
+		parse.sc.ScriptError("fua_smartchase is 0, 1 or 2, not %d", parse.sc.Number);
 }
 
 DEFINE_MAP_OPTION(sndseq, true)
@@ -2664,6 +2674,7 @@ void G_ParseMapInfo (FString basemapinfo)
 	ClearMapinfo();
 	atterm(ClearMapinfo);
 	zx::monsterstairs::ResetGameInfo();	// [Doruk-Aksoy] GAMEINFO's choice is read again below, never inherited from the last wad set
+	gameinfo.fua_smartChase = zx::smartchase::Who::Unset;	// [Doruk-Aksoy] likewise read again below
 	gameinfo.fua_duplicateClasses = zx::decorateuzdoom::kDuplicateFirstWins;	// [Doruk-Aksoy] likewise read again below
 	gameinfo.fua_partialTranslations = false;	// [Doruk-Aksoy] likewise read again below
 	gameinfo.fua_translationPalette = "";	// [Doruk-Aksoy] likewise read again below

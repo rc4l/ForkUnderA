@@ -128,7 +128,7 @@ void FindWay(AActor *actor, Group &group, int player, Look &look)
 
 bool Follows(const AActor *actor)
 {
-	return ComputeFollows(sv_fua_smartchase, (actor->fua_flags & FUAF_SMARTCHASE) != 0, (actor->fua_flags & FUAF_NOSMARTCHASE) != 0);
+	return ComputeFollows(Setting(), (actor->fua_flags & FUAF_SMARTCHASE) != 0, (actor->fua_flags & FUAF_NOSMARTCHASE) != 0);
 }
 
 // [Doruk-Aksoy] Whether the maps speak for this walker now: on its feet, moving, climbing and dropping as they assume, and after a living player's own body.

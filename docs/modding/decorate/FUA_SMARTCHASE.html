@@ -51,6 +51,19 @@ are, and it still goes its own way now and then. Its frames need nothing new, si
 <tr><td><code>2</code></td><td>Every monster but those with <code>+FUA_NOSMARTCHASE</code>.</td></tr>
 </tbody>
 </table></div>
+<p>A map or a mod can choose for itself with <a href="../lumps/MAPINFO.html#gameplay-and-environment"><code>fua_smartchase</code></a>
+in MAPINFO, and the same three numbers. The map's own choice comes first, then the <code>gameinfo</code> block's, then
+the server's:</p>
+<pre><code>gameinfo
+{
+	fua_smartchase = 2	// every map of this mod
+}
+
+map MAP07 "The old way"
+{
+	fua_smartchase = 0	// but not this one
+}
+</code></pre>
 <p>Give <code>+FUA_NOSMARTCHASE</code> to a monster that must stay as simple as it is, whatever the server asks for.</p>
 <h2 id="when-it-does-nothing">When it does nothing</h2>
 <p>The monster chases as it always did while any of these holds:</p>

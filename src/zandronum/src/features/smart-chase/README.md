@@ -9,6 +9,12 @@ chase that only ever tries the way straight at its target.
 | 1 (default) | monsters with `+FUA_SMARTCHASE` |
 | 2 | every monster but those with `+FUA_NOSMARTCHASE` |
 
+A map or a mod can choose for itself, and the first of these that says something decides (`ComputeSetting`):
+
+1. The map's MAPINFO: `fua_smartchase = 0`, `1` or `2`. A `defaultmap` block gives it to every map after it.
+2. MAPINFO's `gameinfo` block, with the same key, for every map of the mod that does not choose.
+3. The server cvar, for maps and mods that say nothing.
+
 Without a follower no map is made. Nothing is sent to clients: the maps live on the server, and a monster reaches
 clients by its position as before.
 
@@ -174,6 +180,7 @@ All are dev-mode tools left out of public builds.
 - `p_enemy.cpp`: `Turn` in `P_NewChaseDir`, `Holds` and `Step` for `P_SmartMove` in `A_DoChase`, `Bend` in `P_Move`, and `NoteWalk`.
 - `p_map.cpp`, `P_TeleportMove`: clears `FuaRoute`.
 - `p_mobj.cpp`, `AActor::Destroy`: `Forget`.
+- `g_level.h` / `g_mapinfo.cpp`: `level_info_t::fua_smartChase` and its map option; `gi.h` / `gi.cpp`: `gameinfo_t::fua_smartChase` and its key.
 - `actor.h`: `FUAF_SMARTCHASE`, `FUAF_NOSMARTCHASE`, `FuaRoute` and `FuaJam` (beside the chase counters, the memo index of `features/chase-trim`
   cut to 16 bits for it).
 

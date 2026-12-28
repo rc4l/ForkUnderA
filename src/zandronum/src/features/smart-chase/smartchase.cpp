@@ -15,6 +15,7 @@
 #include "doomdata.h"
 #include "doomstat.h"
 #include "g_level.h"
+#include "gi.h"
 #include "info.h"
 #include "m_bbox.h"
 #include "p_local.h"
@@ -25,7 +26,7 @@
 #include "features/smart-chase/maps.h"
 #include "features/telemetry/telemetry.h"
 
-// [Doruk-Aksoy] Who follows the flow maps: 0 nobody, 1 monsters with +FUA_SMARTCHASE, 2 every monster but those with +FUA_NOSMARTCHASE.
+// [Doruk-Aksoy] Who follows the flow maps where neither the map nor the mod says: 0 nobody, 1 monsters with +FUA_SMARTCHASE, 2 every monster but those with +FUA_NOSMARTCHASE.
 CVAR(Int, sv_fua_smartchase, 1, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING)
 
 // [Doruk-Aksoy] Builds the flow maps for every monster and counts what they would tell it, turning only those that follow them.
@@ -47,6 +48,11 @@ bool g_built = false, g_refused = false, g_wanted = false;
 Stats g_stats;
 ChaseKind g_chase = kChaseOther;
 int g_mapsDone = 0, g_linksRead = 0;
+
+int Setting()
+{
+	return ComputeSetting(level.info != NULL ? level.info->fua_smartChase : Who::Unset, gameinfo.fua_smartChase, sv_fua_smartchase);
+}
 
 namespace {
 
@@ -660,8 +666,8 @@ void RunAreas(int &budget)
 // [Doruk-Aksoy] Whether some kind of monster loaded follows maps, so they are read with the level and not when the first one wakes.
 bool AnyKindFollows()
 {
-	if (sv_fua_smartchase != 1)
-		return sv_fua_smartchase > 1;
+	if (Setting() != 1)
+		return Setting() > 1;
 	for (unsigned i = 0; i < PClass::m_Types.Size(); i++)
 	{
 		const PClass *type = PClass::m_Types[i];
@@ -676,7 +682,7 @@ bool AnyKindFollows()
 void Tick()
 {
 	g_stats.tics++;
-	if ((sv_fua_smartchase <= 0 && !fua_dev_smartchase) || zx::net::InClientMode())
+	if ((Setting() <= 0 && !fua_dev_smartchase) || zx::net::InClientMode())
 	{
 		if (g_built || g_checked)
 			ForgetLevel();

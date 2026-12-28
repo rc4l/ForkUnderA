@@ -92,9 +92,10 @@ export function lanesBehavior() {
       .emit(...addToCVar(LANES.length, 1), PCD.TERMINATE).label("room").emit(...addToCVar(LANES.length + 1, 1), PCD.TERMINATE).words(at), open: false, number: ATTACK_SCRIPT }], [...LANES.map(cvarOf), ...ATTACK_CVARS]);
 }
 
-export function buildLanesWad(flag = "+FUA_SMARTCHASE", { attacks = false } = {}) {
+// [Doruk-Aksoy] The lanes on each of the maps, with a MAPINFO lump when one is given.
+export function buildLanesWad(flag = "+FUA_SMARTCHASE", { attacks = false, maps = ["MAP01"], mapinfo = null } = {}) {
   const cvarinfo = LANES.map((lane) => `server int ${cvarOf(lane)} = -1;\n`).join("") + `${ATTACK_CVARS.map((v) => `server int ${v} = 0;\n`).join("")}`;
-  return wad([...mapLumps("MAP01", buildLanesMap(), { behavior: lanesBehavior() }), { name: "DECORATE", data: Buffer.from(decorate(flag, attacks), "latin1") },
+  return wad([...maps.flatMap((map) => mapLumps(map, buildLanesMap(), { behavior: lanesBehavior() })), ...(mapinfo ? [{ name: "MAPINFO", data: Buffer.from(mapinfo, "latin1") }] : []), { name: "DECORATE", data: Buffer.from(decorate(flag, attacks), "latin1") },
     { name: "CVARINFO", data: Buffer.from(cvarinfo, "latin1") }]);
 }
 

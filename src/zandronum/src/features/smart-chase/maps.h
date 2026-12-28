@@ -24,7 +24,6 @@
 #include "features/smart-chase/computation/walklinks_compute.h"
 #include "features/smart-chase/computation/ways_compute.h"
 
-EXTERN_CVAR(Int, sv_fua_smartchase)
 EXTERN_CVAR(Bool, fua_dev_smartchase)
 EXTERN_CVAR(Bool, fua_dev_smartchase_times)
 
@@ -96,6 +95,9 @@ struct Stats
 	// [Doruk-Aksoy] By kind of chase call: how many, how many of them could fire, and the time their movement took.
 	int64_t calls[kChaseKinds], ready[kChaseKinds], callNs[kChaseKinds];
 };
+
+// [Doruk-Aksoy] Who follows the maps on this level, counted as sv_fua_smartchase does.
+int Setting();
 
 extern Grid g_grid;
 extern Group g_groups[kGroups];

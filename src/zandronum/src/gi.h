@@ -52,6 +52,7 @@
 
 #include "gametype.h"
 #include "features/monster-stairs/computation/monsterstairs_compute.h"   // [Doruk-Aksoy] gameinfo_t::fua_monsterStairs
+#include "features/smart-chase/computation/setting_compute.h"   // [Doruk-Aksoy] gameinfo_t::fua_smartChase
 #include "features/decorate-uzdoom/computation/duplicateclass_compute.h"	// [Doruk-Aksoy] gameinfo_t::fua_duplicateClasses
 
 extern const char *GameNames[17];
@@ -118,6 +119,7 @@ struct gameinfo_t
 	bool hidepartimes;	// [ZandroX] uzdoom@a2f8b7d0d: hide par times on the intermission
 	bool dontcrunchcorpses;	// [ZandroX] uzdoom@388f09f78: crushers don't gib corpses
 	zx::monsterstairs::Setting fua_monsterStairs;	// [Doruk-Aksoy] fua_monsterstairs, Unset unless GAMEINFO chose (features/monster-stairs)
+	zx::smartchase::Who fua_smartChase;	// [Doruk-Aksoy] fua_smartchase, Unset unless GAMEINFO chose (features/smart-chase)
 	zx::decorateuzdoom::DuplicateClasses fua_duplicateClasses;	// [Doruk-Aksoy] fua_duplicateclasses, UZDoom's first-wins unless GAMEINFO chose (features/decorate-uzdoom)
 	bool fua_partialTranslations;	// [Doruk-Aksoy] fua_partialtranslations: a translation recolours only the pixels it changes on a true-colour picture (features/materials).
 	FString fua_translationPalette;	// [Doruk-Aksoy] fua_translationpalette: the palette lump a partial translation matches true-colour pictures against, empty for the loaded one (features/materials).
