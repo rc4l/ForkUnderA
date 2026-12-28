@@ -162,6 +162,7 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"   // [Doruk-Aksoy] IsStandIn, whose scripts run at once
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef
+#include "features/level-exit/levelexit.h"
 #include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] fua_NamedExecuteRefs, fua_RefNetID, fua_NetIDRef
 #include "features/actor-refs/computation/netrefs_compute.h"	// [Doruk-Aksoy] their numbers
 #include <cstddef>
@@ -6263,10 +6264,16 @@ enum EACSFunctions
 	ACSF_fua_NetIDRef,					// (int netref)
 	// [Doruk-Aksoy] features/actor-refs: SetPointer on any actor, the activator left alone.
 	ACSF_fua_SetPointer,				// (int ref, int aaptr, int targetRef [, int ptrflags])
+	// [Doruk-Aksoy] features/level-exit: the exit an event held, carried out and described.
+	ACSF_fua_ResumeLevelExit = 24220,	// ()
+	ACSF_fua_LevelExitInfo,				// (int prop)
+	ACSF_fua_LevelExitMap,				// ()
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
+static_assert(ACSF_fua_ResumeLevelExit == zx::levelexit::kResumeLevelExit && ACSF_fua_LevelExitInfo == zx::levelexit::kLevelExitInfo
+	&& ACSF_fua_LevelExitMap == zx::levelexit::kLevelExitMap, "the fua_ level exit functions keep their numbers");
 static_assert(ACSF_fua_ActivatorRef == 24145 && ACSF_fua_IsRef == 24146 && ACSF_fua_LastSpawned == 24147 && ACSF_fua_LastSpawnedCount == 24148
 	&& ACSF_fua_SetActorIndex == 24154 && ACSF_fua_ActorIndex == 24155 && ACSF_fua_ActorByIndex == 24156 && ACSF_fua_SetPointer == 24160, "the actor-refs functions keep their numbers");
 static_assert(ACSF_fua_NamedExecuteRefs == zx::actorrefs::kNamedExecuteRefs && ACSF_fua_RefNetID == zx::actorrefs::kRefNetID
@@ -7750,6 +7757,16 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_fua_SetViewFogMode:
 		case ACSF_fua_ClearViewFog:
 			return zx::viewfog::CallViewFogFunction( activator, funcIndex, args, argCount );
+
+		// [Doruk-Aksoy] features/level-exit
+		case ACSF_fua_ResumeLevelExit:
+			return zx::levelexit::Resume( );
+
+		case ACSF_fua_LevelExitInfo:
+			return zx::levelexit::Info( args[0] );
+
+		case ACSF_fua_LevelExitMap:
+			return ACS_PushAndReturnDynamicString( zx::levelexit::NextMap( ));
 
 		case ACSF_fua_SetActorMaterial:
 		case ACSF_fua_SetActorUniform1f:
@@ -13874,7 +13891,7 @@ scriptwait:
 			{
 				// [AK] Always disable the CHANGELEVEL_HIDENAME bit here, in case it's enabled.
 				// This is only used for the SetCurrentGameMode ACS function.
-				G_ChangeLevel(FBehavior::StaticLookupString(STACK(4)), STACK(3), STACK(2) & ~CHANGELEVEL_HIDENAME, STACK(1));
+				zx::levelexit::ChangeLevel(activator, FBehavior::StaticLookupString(STACK(4)), STACK(3), STACK(2) & ~CHANGELEVEL_HIDENAME, STACK(1));	// [Doruk-Aksoy] features/level-exit
 				sp -= 4;
 			}
 			break;

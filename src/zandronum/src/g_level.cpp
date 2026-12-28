@@ -131,6 +131,7 @@
 #include "features/mapinfo-per-level-finale/computation/exittext_compute.h"   // [rc4l] ComputeExitTextKeys, ComputeFinaleSource
 #include "features/savegame-snapshots/computation/snapnames_compute.h"   // [Doruk-Aksoy] ComputeSnapshotNamesAreStrings
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] NewLevel
+#include "features/level-exit/levelexit.h"
 #include "features/portals/portals.h"
 
 void STAT_StartNewGame(const char *lev);
@@ -749,6 +750,30 @@ extern int		NoWipe;		// [RH] Don't wipe when travelling in hubs
 static int		changeflags;
 static bool		unloading;
 
+// [Doruk-Aksoy] features/level-exit: whether an UNLOADING script is running.
+bool G_IsUnloading()
+{
+	return unloading;
+}
+
+// [Doruk-Aksoy] features/level-exit: the map a level name leads to, its warptrans link and level redirect followed, with that map's info when it has one.
+FString G_ResolveExitMap(const char *levelname, level_info_t *&nextinfo)
+{
+	nextinfo = NULL;
+	if (strncmp(levelname, "enDSeQ", 6) == 0)
+		return levelname;
+	// [rc4l] uzdoom@50a829720: a warptrans link is resolved before the level is looked up, and a name no level has is kept as given.
+	FString reallevelname = levelname;
+	CheckWarpTransMap(reallevelname, true);
+	nextinfo = FindLevelInfo (reallevelname, false);
+	if (nextinfo == NULL)
+		return levelname;
+	level_info_t *nextredir = nextinfo->CheckLevelRedirect();
+	if (nextredir != NULL)
+		nextinfo = nextredir;
+	return nextinfo->MapName;
+}
+
 //==========================================================================
 //
 // [RH] The position parameter to these next three functions should
@@ -772,6 +797,7 @@ void G_ChangeLevel(const char *levelname, int position, int flags, int nextSkill
 	{
 		return;
 	}
+	zx::levelexit::Clear();	// [Doruk-Aksoy] features/level-exit: this exit settles the held one, whoever asked for it
 
 	if (levelname == NULL || *levelname == 0)
 	{
@@ -790,31 +816,9 @@ void G_ChangeLevel(const char *levelname, int position, int flags, int nextSkill
 				nextlevel.Format("enDSeQ%04x", int(gameinfo.DefaultEndSequence));
 		}
 	}
-	else if (strncmp(levelname, "enDSeQ", 6) != 0)
-	{
-		// [rc4l] uzdoom@50a829720: resolve a warptrans link (Hexen-style "&wt@nn") BEFORE looking
-		// the level up, and fall back to the name as given when no info is found rather than
-		// dereferencing a null nextinfo.
-		FString reallevelname = levelname;
-		CheckWarpTransMap(reallevelname, true);
-		nextinfo = FindLevelInfo (reallevelname, false);
-		if (nextinfo != NULL)
-		{
-			level_info_t *nextredir = nextinfo->CheckLevelRedirect();
-			if (nextredir != NULL)
-			{
-				nextinfo = nextredir;
-			}
-			nextlevel = nextinfo->MapName;
-		}
-		else
-		{
-			nextlevel = levelname;
-		}
-	}
 	else
 	{
-		nextlevel = levelname;
+		nextlevel = G_ResolveExitMap(levelname, nextinfo);
 	}
 
 	if (nextSkill != -1)
@@ -1199,6 +1203,7 @@ void SERVERCONSOLE_UpdatePlayerInfo( LONG lPlayer, ULONG ulUpdateFlags );
 void G_DoLoadLevel (int position, bool autosave)
 {
 	ZX_ZONE("load/level");   // [rc4l] a level load, whole
+	zx::levelexit::Clear();	// [Doruk-Aksoy] features/level-exit
 	static int lastposition = 0;
 	gamestate_t oldgs = gamestate;
 	unsigned int i;

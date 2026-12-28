@@ -42,7 +42,7 @@ void AProgLevelEnder::Tick ()
 		{
 			special1 = 255;
 			special2 = 1;
-			G_ExitLevel (0, false);
+			zx::levelexit::RequestNormalExit (zx::levelexit::BY_BOSS, Owner);	// [Doruk-Aksoy] features/level-exit
 		}
 	}
 	else
