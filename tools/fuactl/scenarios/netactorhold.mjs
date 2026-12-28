@@ -9,8 +9,10 @@ import * as cap from "../src/capture.mjs";
 import { ANSWERS, CELLS, HOLD, buildPk3, readSaid } from "./actorhold.mjs";
 
 const TIC_MS = 1000 / 35;
-// [Doruk-Aksoy] The most a client's picture may lead the server's, as its mirrors' clock runs up to 4 tics past the newest snapshot, the most it may trail, and how finely that is searched.
-const MAX_LEAD_MS = 200, MAX_LAG_MS = 900, LAG_STEP_MS = 5;
+// [Doruk-Aksoy] The most a client's picture may lead the server's, as its mirrors' clock runs up to 4 tics past the newest snapshot, the most it may trail, under half of the clocks' 20 tic round so no other round fits, and how finely that is searched.
+const MAX_LEAD_MS = 200, MAX_LAG_MS = 250, LAG_STEP_MS = 5;
+// [Doruk-Aksoy] The samples at the end of a phase that are right even where loss brought a change late.
+const SETTLED = 35;
 export const STARTS = [[256, 256], [128, 128], [384, 128], [128, 384]];
 export const DRAWN = ["ruler", "long", "shorter", "forever", "walker", "shooter", "posed", "pain", "killed", "caco", "demon", "latepain", "nopain", "keeps", "state", "soul", "sleeper", "wound", "reheld"];
 export const LATE = ["long", "demon", "walker"];
@@ -33,17 +35,19 @@ function shownAt(server, ms) {
   return server[lo];
 }
 
-// [Doruk-Aksoy] How many of a client's samples draw each class otherwise than the server did `lag` ms before.
-export function offAt(server, client, classes, lag) {
+// [Doruk-Aksoy] Whether a client's sample of a class is what the server showed `lag` ms before, give or take the `jitter` tics by which any mirror's clock may be off its server's.
+const agrees = (server, s, cls, lag, jitter) => Array.from({ length: 2 * jitter + 1 }, (_, i) => (i - jitter) * TIC_MS).some((by) => shownAt(server, s.ms - lag + by)?.sprite[cls] === s.sprite[cls]);
+
+// [Doruk-Aksoy] How many of a client's samples draw each class otherwise than the server did `lag` ms before, within `jitter` tics.
+export function offAt(server, client, classes, lag, jitter = 0) {
   const off = Object.fromEntries(classes.map((c) => [c, 0]));
   for (const s of client) {
-    const was = shownAt(server, s.ms - lag);
-    if (was) for (const c of classes) if (s.sprite[c] !== was.sprite[c]) off[c]++;
+    if (shownAt(server, s.ms - lag)) for (const c of classes) if (!agrees(server, s, c, lag, jitter)) off[c]++;
   }
   return off;
 }
 
-// [Doruk-Aksoy] The one lag that fits a client's whole picture best, and what is off at it.
+// [Doruk-Aksoy] The one lag that fits a client's whole picture best to the tic, so no tolerance hides an actor a little off the others, and what is off at it.
 export function bestLag(server, client, classes) {
   let best = null;
   for (let lag = -MAX_LEAD_MS; lag <= MAX_LAG_MS; lag += LAG_STEP_MS) {
@@ -54,18 +58,24 @@ export function bestLag(server, client, classes) {
 }
 
 // [Doruk-Aksoy] A client's first few samples that draw a class otherwise, for a fault to name.
-export function firstOff(server, client, cls, lag, most = 6) {
-  return client.map((s, i) => [i, s.sprite[cls], shownAt(server, s.ms - lag)?.sprite]).filter(([, got, was]) => was && got !== was[cls])
+export function firstOff(server, client, cls, lag, jitter, most = 6) {
+  return client.map((s, i) => [i, s.sprite[cls], agrees(server, s, cls, lag, jitter) ? null : shownAt(server, s.ms - lag)?.sprite]).filter(([, , was]) => was)
     .slice(0, most).map(([i, got, was]) => `${i}: ${got} for ${was[cls]}`).join(", ");
 }
 
-// [Doruk-Aksoy] A client's faults over a phase: an actor drawn otherwise than the server's for more than `slack` samples, or not at all.
-export function drawnFaults(server, client, names, slack) {
+// [Doruk-Aksoy] A client's faults over a phase: an actor drawn otherwise than the server's for more than `slack` samples, for more than `late` where loss may bring a change late but never at the phase's end, or not at all.
+export function drawnFaults(server, client, names, { slack, late = slack, jitter = 1 }) {
   const classes = names.map(classOf);
   const missing = names.filter((n) => !client.some((s) => s.sprite[classOf(n)]));
   if (missing.length) return { lag: null, faults: [`it never drew the ${missing.join(", ")}`] };
-  const { lag, off } = bestLag(server, client, classes);
-  return { lag, faults: names.filter((n) => off[classOf(n)] > slack).map((n) => `it drew the ${n} actor otherwise than the server did for ${off[classOf(n)]} of ${client.length} tics (${firstOff(server, client, classOf(n), lag)})`) };
+  const { lag } = bestLag(server, client, classes), off = offAt(server, client, classes, lag, jitter), end = offAt(server, client.slice(-SETTLED), classes, lag, jitter);
+  return { lag, faults: names.filter((n) => off[classOf(n)] > late || end[classOf(n)] > slack).map((n) => `it drew the ${n} actor otherwise than the server did for ${off[classOf(n)]} of ${client.length} tics (${firstOff(server, client, classOf(n), lag, jitter)})`) };
+}
+
+// [Doruk-Aksoy] A machine's samples from the tic the server's holds began on, that on which the script spawned the faller, all of them if it never did.
+export function sinceHeld(server, samples) {
+  const began = server.find((s) => s.sprite.ZxHoldFaller);
+  return began ? samples.filter((s) => s.ms >= began.ms) : samples;
 }
 
 // [Doruk-Aksoy] The longest run of samples a class kept one sprite and one spot for.
@@ -82,12 +92,12 @@ export function longestRest(samples, cls) {
 
 const record = async (machines, tics) => Promise.all(machines.map(async (m) => samplesOf(await repliesEachTic(m.c, tics, [["world.actors", { limit: 100000, all: true }]]))));
 
-export async function judgeNetplay(set, label, { config } = {}) {
-  const sc = set.server.c, slack = config?.slack ?? 4, faults = [], lags = [];
+export async function judgeNetplay(set, label, { config }) {
+  const sc = set.server.c, { slack, late = slack, jitter } = config, faults = [], lags = [];
   await cap.waitTics(sc, 35);
   const judge = (machines, all, names) => {
     machines.slice(1).forEach((m, i) => {
-      const { lag, faults: off } = drawnFaults(all[0], all[i + 1], names, slack);
+      const { lag, faults: off } = drawnFaults(all[0], sinceHeld(all[0], all[i + 1]), names, { slack, late, jitter });
       lags.push(`${who(m)} ${lag} ms behind`);
       faults.push(...off.map((f) => `${who(m)}: ${f}`));
     });
@@ -105,7 +115,7 @@ export async function judgeNetplay(set, label, { config } = {}) {
   judge(machines, all, DRAWN);
   machines.forEach((m, i) => {
     const rest = longestRest(all[i], classOf("walker"));
-    if (rest < HOLD - slack || rest > HOLD + 2 * slack) faults.push(`${who(m)}: the walker rested ${rest} tics, not ${HOLD}`);
+    if (rest < HOLD - late || rest > HOLD + 2 * late) faults.push(`${who(m)}: the walker rested ${rest} tics, not ${HOLD}`);
     const balls = all[i].at(-1).balls;
     if (balls !== 4) faults.push(`${who(m)}: it holds ${balls} shots, not one of each attack held and two of the actor sent on`);
   });
@@ -139,9 +149,9 @@ export async function judgeNetplay(set, label, { config } = {}) {
 
 const NET = { fua_snap_nolegacy: 3, sv_nomonsters: 0 };
 export const CONFIGS = onSnapshots([
-  { name: "snap3", players: 1, observers: 1, serverCvars: NET },
-  { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: NET, slack: 5 },
-  { name: "snap3loss5", players: 1, observers: 1, lag: "100,100", loss: "5,5", serverCvars: NET, slack: 14 },
+  { name: "snap3", players: 1, observers: 1, serverCvars: NET, slack: 4, jitter: 1 },
+  { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: NET, slack: 5, jitter: 2 },
+  { name: "snap3loss5", players: 1, observers: 1, lag: "100,100", loss: "5,5", serverCvars: NET, slack: 5, late: 28, jitter: 2 },
 ]);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netactorhold", wad: buildPk3(STARTS), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

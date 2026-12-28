@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DRAWN, bestLag, drawnFaults, longestRest, offAt, samplesOf } from "../scenarios/netactorhold.mjs";
+import { DRAWN, bestLag, drawnFaults, longestRest, offAt, samplesOf, sinceHeld } from "../scenarios/netactorhold.mjs";
 
 const TIC = 1000 / 35;
 // [Doruk-Aksoy] A machine's samples of a class that changes picture every five tics, held for `held` tics from tic 20.
@@ -19,7 +19,7 @@ test("a client that trails the server by one lag is found at it with nothing off
   const got = bestLag(play(), play({ ms: 100 }), ["ZxHold0", "ZxHold1"]);
   assert.equal(got.total, 0);
   assert.ok(Math.abs(got.lag - 100) <= TIC);
-  assert.deepEqual(drawnFaults(play(), play({ ms: 100 }), ["ruler", "long"], 0).faults, []);
+  assert.deepEqual(drawnFaults(play(), play({ ms: 100 }), ["ruler", "long"], { slack: 0 }).faults, []);
 });
 
 test("samples from before the server's first count for nothing", () => {
@@ -27,13 +27,13 @@ test("samples from before the server's first count for nothing", () => {
 });
 
 test("a client that ran a held actor on is told off for it, the ruler not", () => {
-  const { faults } = drawnFaults(play(), play({ ms: 60, held: 0 }), ["ruler", "long"], 4);
+  const { faults } = drawnFaults(play(), play({ ms: 60, held: 0 }), ["ruler", "long"], { slack: 4 });
   assert.equal(faults.length, 1);
   assert.match(faults[0], /the long actor otherwise/);
 });
 
 test("an actor a client never drew is named", () => {
-  assert.match(drawnFaults(play(), play(), ["ruler", "demon"], 4).faults[0], /never drew the demon/);
+  assert.match(drawnFaults(play(), play(), ["ruler", "demon"], { slack: 4 }).faults[0], /never drew the demon/);
 });
 
 test("the longest rest is the hold and what was left of its frame", () => {
@@ -50,5 +50,26 @@ test("a client whose mirrors lead the server's sample is found at a lag below no
 });
 
 test("a fault names the first samples off and what the server showed", () => {
-  assert.match(drawnFaults(play(), play({ held: 0 }), ["ruler", "long"], 4).faults[0], /tics \(\d+: POSSB for POSSA, \d+: /);
+  assert.match(drawnFaults(play(), play({ held: 0 }), ["ruler", "long"], { slack: 4 }).faults[0], /tics \(\d+: POSSB for POSSA, \d+: /);
+});
+
+test("a tic of jitter passes, a hold two tics too long or short does not", () => {
+  const off = (by) => drawnFaults(play(), play({ held: 30 + by }), ["ruler", "long"], { slack: 4 }).faults.length;
+  assert.deepEqual([-2, -1, 0, 1, 2].map(off), [1, 0, 0, 0, 1]);
+});
+
+test("samples count from the tic the holds began on", () => {
+  const server = play();
+  server.slice(20).forEach((s) => { s.sprite.ZxHoldFaller = "POSSA"; });
+  assert.equal(sinceHeld(server, play()).length, 80);
+  assert.equal(sinceHeld(play(), play()).length, 100);
+});
+
+test("a hold told late passes where loss allows it, not without, and never one still wrong at the end", () => {
+  const late = play().map((s, i) => (i >= 25 && i < 40 ? { ...s, sprite: { ...s.sprite, ZxHold1: "POSSD" } } : s));
+  const lossy = { slack: 5, late: 28, jitter: 2 };
+  assert.equal(drawnFaults(play(), late, ["ruler", "long"], lossy).faults.length, 0);
+  assert.equal(drawnFaults(play(), late, ["ruler", "long"], { slack: 5, jitter: 2 }).faults.length, 1);
+  const wrong = play().map((s, i) => (i >= 85 ? { ...s, sprite: { ...s.sprite, ZxHold1: "TNT1A" } } : s));
+  assert.equal(drawnFaults(play(), wrong, ["ruler", "long"], lossy).faults.length, 1);
 });
