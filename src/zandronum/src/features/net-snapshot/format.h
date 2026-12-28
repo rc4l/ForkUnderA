@@ -524,6 +524,9 @@ enum
 	// ends the flight a client draws: BRANCHHEAD's bytes, its head age 0 for no head (v52).
 	SNAPEV_BRANCHDIED = 7,
 
+	// [Doruk-Aksoy] A death's branch whose head is where the Death began: BRANCHDIED's bytes, then the turns it took to its last branch (v53).
+	SNAPEV_BRANCHWAY = 8,
+
 	// Types 0-15 have a fixed length, an unknown one stopping the parse, and
 	// 16-31 carry a length byte, so a reader skips one it does not know.
 	SNAPEV_SELFDESC = 0x10,
@@ -560,7 +563,7 @@ typedef char snap_assert_selfdesc_range[
 	&& (SNAPEV_BRANCH < SNAPEV_SELFDESC) && (SNAPEV_PSPRITE < SNAPEV_SELFDESC)
 	&& (SNAPEV_LOCAL < SNAPEV_SELFDESC) && (SNAPEV_BRANCHAGED < SNAPEV_SELFDESC)
 	&& (SNAPEV_BRANCHHEAD < SNAPEV_SELFDESC) && (SNAPEV_BRANCHDIED < SNAPEV_SELFDESC)
-	&& (SNAPEV_PSPRITEHELD < SNAPEV_SELFDESC)
+	&& (SNAPEV_BRANCHWAY < SNAPEV_SELFDESC) && (SNAPEV_PSPRITEHELD < SNAPEV_SELFDESC)
 	&& (SNAPEV_PSPRITEJUMPED < SNAPEV_SELFDESC)) ? 1 : -1];
 
 // An event's header is its variable-width id plus the mask byte, so only the
@@ -574,6 +577,7 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_EVBYTES_BRANCHAGED	12	// [Kaori-Chani] And the age, after the tic (v43).
 #define SNAP_EVBYTES_BRANCHHEAD	15	// [Kaori-Chani] And the head's qstate and age, last (v45).
 #define SNAP_EVBYTES_BRANCHDIED	15	// [Kaori-Chani] The same bytes, whatever they hold (v52).
+#define SNAP_EVBYTES_BRANCHWAY	17	// [Doruk-Aksoy] And the way's turns, last (v53).
 #define SNAP_EVBYTES_PSPRITE	8	// weapon class 2 + 2 x (qstate 2 + qtics 1)
 #define SNAP_EVBYTES_PSPRITEHELD	9	// [Kaori-Chani] And the buttons and entries, last (v49).
 #define SNAP_EVBYTES_PSPRITEJUMPED	10	// [Kaori-Chani] And the last jump's number (v49).
@@ -644,6 +648,7 @@ typedef char snap_assert_props_userwords[(SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_P
 typedef char snap_assert_evbytes_max[
 	((SNAP_EVBYTES_BRANCHHEAD + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_BRANCHDIED == SNAP_EVBYTES_BRANCHHEAD)
+	&& (SNAP_EVBYTES_BRANCHWAY + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_PSPRITEHELD <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_PSPRITEJUMPED <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_LOCAL + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
@@ -693,6 +698,13 @@ inline unsigned int EventLengthOf(const BYTE* p, unsigned int lead)
 	return (lead == 3) ? ((unsigned int)p[1] | ((unsigned int)p[2] << 8)) : (unsigned int)p[0];
 }
 
+// [Doruk-Aksoy] Whether an event's type is a death's branch, its way told (v53) or not.
+inline bool EventIsDeath(BYTE type)
+{
+	return ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED)
+		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHWAY);
+}
+
 // [Kaori-Chani] Whether an event's type is a branch: on time, aged, past its head (v45), or a
 // death's (v52).
 inline bool EventIsBranch(BYTE type)
@@ -700,7 +712,7 @@ inline bool EventIsBranch(BYTE type)
 	return ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCH)
 		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED)
 		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD)
-		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED);
+		|| EventIsDeath(type);
 }
 
 // [Kaori-Chani] Whether an event's type is a psprite record, with a button down, a jump or neither.
@@ -723,6 +735,7 @@ inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
 	case SNAPEV_BRANCHAGED:	return SNAP_EVBYTES_BRANCHAGED + extra;
 	case SNAPEV_BRANCHHEAD:	return SNAP_EVBYTES_BRANCHHEAD + extra;
 	case SNAPEV_BRANCHDIED:	return SNAP_EVBYTES_BRANCHDIED + extra;
+	case SNAPEV_BRANCHWAY:	return SNAP_EVBYTES_BRANCHWAY + extra;
 	case SNAPEV_PSPRITE:	return SNAP_EVBYTES_PSPRITE;
 	case SNAPEV_PSPRITEHELD:	return SNAP_EVBYTES_PSPRITEHELD;
 	case SNAPEV_PSPRITEJUMPED:	return SNAP_EVBYTES_PSPRITEJUMPED;
@@ -902,6 +915,8 @@ struct SnapEntityState
 	// (QuantPosIn); the origin applies only on the wire.
 	SDWORD	qx, qy, qz;
 	SWORD	qvx, qvy, qvz;
+	// [Doruk-Aksoy] The turns a lasting Death took from its head, read only with SNAP_HEAD_WAY in headAge, in padding (v53).
+	WORD	wayTurns;
 	DWORD	renderstate;	// RENDER STATE PACKING, above
 
 	// Tics remaining in the current state (255: unknown or infinite), the phase
@@ -1327,12 +1342,12 @@ inline void StartEnter(SnapEntityState& held, WORD id, WORD classId)
 // the server's capture pass, the client's decoder and the offline drivers.
 
 // The worst narrow-frame record: id 3, mask 3 (an enter's third byte), classId 2 and its
-// generation 1, target 3, the velocity remainders 6, the spawn age 1, the flight 7, the head 3, and
-// 148 for the groups (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4,
+// generation 1, target 3, the velocity remainders 6, the spawn age 1, the flight 7, the head 5
+// with a Death's way, and 148 for the groups (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4,
 // FLAGS 58, SIZE 4, FLOORCLIP 2, TARGET 3, FADE 9, FUAINDEX 4, SYNCKEYS 34).
-#define SNAP_MAX_RECORD_BYTES_NARROW	177
+#define SNAP_MAX_RECORD_BYTES_NARROW	179
 typedef char snap_assert_max_record[
-	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 3 + 3 + 3 + 6 + 1 + 7 + 3 + 148)) ? 1
+	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 3 + 3 + 3 + 6 + 1 + 7 + 5 + 148)) ? 1
 	: -1];
 typedef char snap_assert_max_flags[((SNAP_GRPB_FLAGS == 58) && (SNAP_GRPB_SIZE == 4)
 	&& (SNAP_GRPB_FLOORCLIP == 2) && (SNAP_GRPB_TARGET == 2) && (SNAP_GRPB_FADE == 9)
@@ -1388,6 +1403,12 @@ struct SnapVelFrac
 #define SNAP_ENTER_FLIGHT_BYTES	7
 // [Kaori-Chani] A record's chain head, qstate 2 and age 1, after an enter's bytes (v45).
 #define SNAP_RECORD_HEAD_BYTES	3
+// [Doruk-Aksoy] The head age's top bit, for a head where a Death began, and the turns after it to its last branch (v53).
+#define SNAP_HEAD_WAY	0x80
+#define SNAP_RECORD_WAY_BYTES	2
+namespace zx { namespace netsnapshot {
+inline bool HeadTellsWay(BYTE headAge) { return (headAge & SNAP_HEAD_WAY) != 0; }
+}} // namespace zx::netsnapshot
 
 // The widest thing one emit descriptor holds: the per-client emitter keeps
 // entity records and events in one list, and an event can be the longer.
@@ -2114,13 +2135,15 @@ inline void MergeGroups(SnapEntityState& dst, const SnapFrame& f,
 // [Kaori-Chani] A branch whose state's appearAge is past 0 goes as SNAPEV_BRANCHAGED (v43), and
 // one with a head as SNAPEV_BRANCHHEAD, its age byte whatever it holds (v45). A death's stays
 // SNAPEV_BRANCHDIED (v52).
+// [Doruk-Aksoy] And one whose head tells a Death's way as SNAPEV_BRANCHWAY (v53).
 inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 	const SnapEntityState& e, unsigned int tic)
 {
-	const bool died = (type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED;
+	const bool way = EventIsBranch(type) && HeadTellsWay(e.headAge);
+	const bool died = way || EventIsDeath(type);
 	const bool headed = EventIsBranch(type) && (died || (e.headAge != 0));
 	const bool aged = EventIsBranch(type) && ((e.appearAge != 0) || headed);
-	p[0] = (BYTE)(SNAPGRP_EVENT | (died ? SNAPEV_BRANCHDIED : (headed ? SNAPEV_BRANCHHEAD
+	p[0] = (BYTE)(SNAPGRP_EVENT | (way ? SNAPEV_BRANCHWAY : died ? SNAPEV_BRANCHDIED : (headed ? SNAPEV_BRANCHHEAD
 		: (aged ? SNAPEV_BRANCHAGED : (type & SNAPEV_TYPEMASK)))));
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	if (EventIsBranch(type))
@@ -2137,6 +2160,10 @@ inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 		{
 			Put16(p + n, (e.headAge != 0) ? e.headQState : (WORD)SNAP_STATE_UNKNOWN);	n += 2;
 			p[n++] = e.headAge;
+		}
+		if (way)
+		{
+			Put16(p + n, e.wayTurns);	n += 2;
 		}
 	}
 	else if ((type & SNAPEV_TYPEMASK) == SNAPEV_DETOUR)
@@ -3186,7 +3213,7 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 		tic = Read16(p);		p += 2;
 		// [Kaori-Chani] The tics its state was entered before `tic`, 0 on time (v43).
 		const bool headed = ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD)
-			|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED);
+			|| EventIsDeath(type);
 		e.appearAge = (headed || ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED)) ? *p++ : (BYTE)0;
 		e.qstate = Read16(p);	p += 2;
 		e.qtics = p[0];				p += 1;
@@ -3196,6 +3223,10 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 		// [Kaori-Chani] Its chain's head, none for an event that carries none (v45).
 		e.headQState = headed ? Read16(p) : (WORD)SNAP_STATE_UNKNOWN;
 		e.headAge = headed ? p[2] : (BYTE)0;
+		// [Doruk-Aksoy] The bit is the type's to say, so a head and its turns come together or not at all (v53).
+		const bool way = ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHWAY);
+		e.headAge = (BYTE)((e.headAge & ~SNAP_HEAD_WAY) | (way ? SNAP_HEAD_WAY : 0));
+		e.wayTurns = way ? Read16(p + SNAP_RECORD_HEAD_BYTES) : (WORD)0;
 	}
 	return tic;
 }
@@ -3227,6 +3258,8 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 #define ZSNAP_VERSION_SYNCKEYS	51
 // [Kaori-Chani] The stream version whose third mask byte may carry SNAPGRP_FLIGHT.
 #define ZSNAP_VERSION_FLIGHT	52
+// [Doruk-Aksoy] The stream version whose head may tell a Death's way (SNAP_HEAD_WAY).
+#define ZSNAP_VERSION_WAY	53
 // [Kaori-Chani] What ReadRecordMask returns for a mask it cannot take, which ends the payload.
 #define SNAPMASK_TRUNCATED	(-1)
 #define SNAPMASK_UNKNOWN	(-2)
@@ -3243,7 +3276,8 @@ inline void FrameTakeVersion(SnapFrame& f, unsigned int version)
 // the byte less one from v47, so 1 is its own tic, and 0 for none.
 inline int HeadAgeTics(BYTE wire, unsigned int version)
 {
-	return ((version >= ZSNAP_VERSION_HEADTIC) && (wire != 0)) ? (int)wire - 1 : (int)wire;
+	const int age = (version >= ZSNAP_VERSION_WAY) ? (int)(wire & ~SNAP_HEAD_WAY) : (int)wire;
+	return ((version >= ZSNAP_VERSION_HEADTIC) && (age != 0)) ? age - 1 : age;
 }
 
 // [Kaori-Chani] A record's mask bytes, the second for a bit past the first and the third for a bit
@@ -3341,6 +3375,26 @@ inline bool CarriesHead(DWORD mask, const SnapEntityState& e)
 	return ((mask & SNAPGRP_APPEAR) != 0) && (e.headAge != 0);
 }
 
+// [Doruk-Aksoy] The bytes a record's head takes by its age byte, its way's turns among them (v53).
+inline unsigned int HeadBytes(BYTE headAge)
+{
+	return SNAP_RECORD_HEAD_BYTES + (HeadTellsWay(headAge) ? SNAP_RECORD_WAY_BYTES : 0u);
+}
+
+// [Doruk-Aksoy] Reads a record's head from a stream of `version` and returns its bytes, 0 when fewer are left.
+inline unsigned int ReadHead(const BYTE* p, unsigned int avail, unsigned int version, SnapEntityState& e)
+{
+	if (avail < SNAP_RECORD_HEAD_BYTES)
+		return 0;
+	const unsigned int n = (version >= ZSNAP_VERSION_WAY) ? HeadBytes(p[2]) : (unsigned int)SNAP_RECORD_HEAD_BYTES;
+	if (avail < n)
+		return 0;
+	e.headQState = Read16(p);
+	e.headAge = p[2];
+	e.wayTurns = (n > SNAP_RECORD_HEAD_BYTES) ? Read16(p + SNAP_RECORD_HEAD_BYTES) : (WORD)0;
+	return n;
+}
+
 // Writes a record body, mask, classId on an enter, then the groups: SNAPGRP_ALL
 // with the classId enters, mask 0 is a leave, and a nonzero `targetId` on an
 // enter follows the class.
@@ -3390,6 +3444,10 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 	{
 		Put16(p + n, e.headQState); n += 2;
 		p[n++] = e.headAge;
+		if (HeadTellsWay(e.headAge))
+		{
+			Put16(p + n, e.wayTurns); n += 2;
+		}
 	}
 	n += WriteGroups(p + n, f, e, mask, pHeld, pFlags, pSync);
 	return n;
@@ -3430,7 +3488,7 @@ inline unsigned int RecordBodyBytes(const SnapFrame& f, DWORD mask, const SnapEn
 			+ (aged ? (unsigned int)SNAP_ENTER_SPAWNAGE_BYTES : 0u)
 			+ (flown ? (unsigned int)SNAP_ENTER_FLIGHT_BYTES : 0u);
 	if (headed)
-		n += SNAP_RECORD_HEAD_BYTES;
+		n += HeadBytes(e.headAge);
 	return n + GroupBytesFor(f, mask, e);
 }
 
@@ -4207,7 +4265,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		52
+#define ZSNAP_VERSION		53
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

@@ -114,6 +114,8 @@ struct SnapGhostSample
 	// appearTic is, SNAP_STATE_UNKNOWN for none (c44d15).
 	WORD			headQState;
 	int				headTic;
+	// [Doruk-Aksoy] The turns a Death took from that head to its last branch, 0 where none are told (v53).
+	WORD			wayTurns;
 };
 
 // The ghost as the sampler reads it: its history ring, the fields beside it,
