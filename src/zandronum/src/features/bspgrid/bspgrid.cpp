@@ -3,6 +3,7 @@
 
 #include "features/bspgrid/bspgrid.h"
 #include "features/bspgrid/computation/bspgrid_compute.h"
+#include "features/level-patch/levelpatch.h"
 #include "features/telemetry/telemetry.h"
 
 #include "r_defs.h"
@@ -13,6 +14,7 @@
 #include "c_console.h"
 
 #include <algorithm>
+#include <utility>
 #include <climits>
 #include <vector>
 #include <cstddef>
@@ -34,27 +36,29 @@ struct TreeGrid
 	subsector_t *subs = nullptr;
 	StartGrid grid;
 	std::vector<GridNode> walk;
+	std::vector<int> place;   // [Doruk-Aksoy] each of the tree's nodes in `walk`
+	StartLists starts;        // [Doruk-Aksoy] made at the first Patch
 };
 
 TreeGrid g_game, g_render;
+
+// [Doruk-Aksoy] A node as the grid reads it.
+GridNode ConvertNode(const node_t *tree, const node_t &n, const subsector_t *subs)
+{
+	GridNode out = { n.x.Raw(), n.y.Raw(), n.dx.Raw(), n.dy.Raw(), { 0, 0 } };
+	for (int k = 0; k < 2; k++)
+	{
+		const size_t child = (size_t)n.children[k];
+		out.child[k] = (child & 1) ? -1 - int((const subsector_t *)(child - 1) - subs) : int((const node_t *)child - tree);
+	}
+	return out;
+}
 
 // [Doruk-Aksoy] A tree's nodes as the grid reads them, each child a node's index or -1 - a subsector's.
 void Convert(const node_t *tree, int count, const subsector_t *subs, std::vector<GridNode> &out)
 {
 	out.resize(count);
-	for (int i = 0; i < count; i++)
-	{
-		const node_t &n = tree[i];
-		out[i].x = n.x.Raw();
-		out[i].y = n.y.Raw();
-		out[i].dx = n.dx.Raw();
-		out[i].dy = n.dy.Raw();
-		for (int k = 0; k < 2; k++)
-		{
-			const size_t child = (size_t)n.children[k];
-			out[i].child[k] = (child & 1) ? -1 - int((const subsector_t *)(child - 1) - subs) : int((const node_t *)child - tree);
-		}
-	}
+	for (int i = 0; i < count; i++) out[i] = ConvertNode(tree, tree[i], subs);
 }
 
 void Build(const node_t *tree, int count, subsector_t *subs, int64_t minX, int64_t minY, int64_t maxX, int64_t maxY, TreeGrid &out)
@@ -62,9 +66,9 @@ void Build(const node_t *tree, int count, subsector_t *subs, int64_t minX, int64
 	std::vector<GridNode> converted;
 	Convert(tree, count, subs, converted);
 	ComputeStartGrid(converted, count - 1, minX, minY, maxX, maxY, kMinShift, kMaxCells, out.grid);
-	std::vector<int> newIndex;
-	ComputePreorder(converted, count - 1, out.walk, newIndex);
-	ComputeRenumberGrid(out.grid, newIndex);
+	ComputePreorder(converted, count - 1, out.walk, out.place);
+	ComputeRenumberGrid(out.grid, out.place);
+	out.starts = StartLists();
 	out.tree = tree;
 	out.count = count;
 	out.subs = subs;
@@ -108,6 +112,40 @@ void ForgetLevel()
 {
 	g_game = TreeGrid();
 	g_render = TreeGrid();
+}
+
+void Patch(const leveledit::LevelPatch &patch)
+{
+	ZX_ZONE("leveledit/bspgrid");
+	if (g_render.tree == nodes && g_game.tree != nodes) g_game = std::move(g_render);
+	g_render = TreeGrid();
+	if (g_game.tree != nodes || g_game.count != numnodes)
+	{
+		BuildForLevel();
+		return;
+	}
+	if (g_game.starts.atNode.empty()) ComputeStartLists(g_game.grid, numnodes, numsubsectors, g_game.starts);
+	const auto placed = [](int node) { return node >= 0 ? g_game.place[(size_t)node] : node; };
+	for (int i : patch.nodes)
+	{
+		GridNode n = ConvertNode(nodes, nodes[i], subsectors);
+		for (int &child : n.child) child = placed(child);
+		g_game.walk[(size_t)placed(i)] = n;
+	}
+	std::vector<ReplacedPart> round;
+	for (size_t p = 0; p < patch.parts.size(); p++)
+	{
+		const leveledit::TreePart &part = patch.parts[p];
+		ReplacedPart made = { {}, part.leaves, placed(part.root) };
+		for (int i : part.nodes) made.nodes.push_back(placed(i));
+		// [Doruk-Aksoy] Those that only moved no longer hold the cells they started.
+		for (int i : part.keptNodes) made.nodes.push_back(placed(i));
+		made.subs.insert(made.subs.end(), part.keptLeaves.begin(), part.keptLeaves.end());
+		round.push_back(made);
+		if (p + 1 < patch.parts.size() && patch.parts[p + 1].round == part.round) continue;
+		ComputeRestart(g_game.grid, g_game.starts, round);
+		round.clear();
+	}
 }
 
 subsector_t *GameSubsector(fixed_t x, fixed_t y)

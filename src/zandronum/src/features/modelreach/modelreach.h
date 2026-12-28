@@ -8,6 +8,8 @@
 
 struct sector_t;
 
+namespace zx { namespace leveledit { struct LevelPatch; } }
+
 namespace zx { namespace gamecopy { struct ActorRecord; } }
 
 namespace zx { namespace modelreach {
@@ -33,6 +35,9 @@ bool Reached(const sector_t *sector);
 
 // [Doruk-Aksoy] Bounds a view's reached sectors, which ActorReached asks first, so an actor far from all of them costs no lookup of the map.
 void BoundReached(sector_t *const *sectors, int count);
+
+// [Doruk-Aksoy] The sectors a change of the map's shape touched are where the copy has them now.
+void PatchLevel(const leveledit::LevelPatch &patch);
 
 // [Doruk-Aksoy] Whether an actor stands in a sector the last mark holds, or its body or a wide one's footprint reaches into one, inside the last bounds.
 bool ActorReached(const zx::gamecopy::ActorRecord &r);

@@ -8,6 +8,8 @@
 
 #include <vector>
 
+namespace zx { namespace leveledit { struct LevelPatch; } }
+
 namespace zx { namespace gamecopy {
 
 enum SeenKind { kSeenSubsector, kSeenSector, kSeenLine, kSeenKinds };
@@ -33,6 +35,8 @@ int SeenMissed();
 void NoteSubsectorsLoaded();
 // [rc4l] A new level's bits, taken from the live map.
 void InitSeen();
+// [Doruk-Aksoy] features/level-edit: the live bits of what a change made or put elsewhere.
+void PatchSeen(const leveledit::LevelPatch &patch);
 
 }} // namespace zx::gamecopy
 

@@ -47,6 +47,9 @@ void SectorMoved(sector_t *sector, int floorOrCeil, int amount, int moveAmount);
 // [Doruk-Aksoy] From DThinker::DestroyAllThinkers and DestroyMostThinkers: every record and stand-in goes with the level.
 void Clear();
 
+// [Doruk-Aksoy] features/level-edit: the level's subsectors were made again, so each effect finds its own.
+void GeometryChanged();
+
 // [Doruk-Aksoy] From D_DoomMain's restart, before the class data is freed: every verdict forgotten, so the next level judges the new classes.
 void Forget();
 

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 
+#include <algorithm>
 #include <cstddef>
+#include <unordered_map>
 #include <vector>
 #include <cmath>   // [Doruk-Aksoy] std::sqrt, a sky quad's length
 #include "features/fakeflat/fakeflat.h"   // [rc4l] TransferSector, ViewDependent
@@ -13,9 +15,13 @@
 #include "features/levelmesh/modelmesh.h"
 #include "features/levelmesh/fakeplanes.h"   // [rc4l] GL's missing-texture fills, baked as fake planes
 #include "features/levelmesh/wallcache.h"
+#include "features/jobs/jobs.h"
+#include "features/level-edit/levelfollow.h"
+#include "features/level-patch/levelpatch.h"
 #include "features/levelmesh/computation/wallcache_compute.h"   // [rc4l] ComputeScrollInRange    // [rc4l] RebakeTransferSegs, for a view area change
 #include "features/levelmesh/computation/wallbatch_compute.h"
 #include "features/levelmesh/computation/flatmesh_compute.h"
+#include "features/levelmesh/computation/meshmove_compute.h"   // [Doruk-Aksoy] the flats of what a change moved whole
 #include "features/levelmesh/computation/lift_compute.h"   // [Doruk-Aksoy] the lift table flats and walls share
 #include "features/hwrender/computation/slot_compute.h"
 #include "features/levelmesh/computation/packedcolor_compute.h"
@@ -102,6 +108,8 @@ struct FlatKey
 	bool scrolled;   // [rc4l] the piece carries a scroll from the offsets in stamp, which are the ones its vertices were baked with
 	bool lifts;      // [Doruk-Aksoy] its vertices were baked on a plane the scene shader lifts them from by its lift table entry
 	int liftSlot;    // [Doruk-Aksoy] its entry in the lift table, -1 before it first needs one
+	int fan = 0;     // [Doruk-Aksoy] the corners its vertices fan out, 0 when they fill a hole beside it too
+	const F3DFloor *rover = NULL;   // [Doruk-Aksoy] the 3D floor whose face it is, perhaps gone since
 };
 static TArray<FlatKey> g_flats;
 
@@ -119,6 +127,13 @@ LiftTable &LevelLifts() { return g_lifts; }
 // A subsector holds a handful of planes -- its own floor and ceiling plus two per 3D floor above it
 // -- so a head index per subsector and a chain through the slots turns the walk into a few steps.
 static TArray<int> g_flatHead;
+// [Doruk-Aksoy] Slots of subsectors a change of the geometry took away, their ranges kept for the next flat of the same plane, slots with nothing, and the subsectors owed a bake.
+static std::vector<int> g_looseFlats, g_emptyFlats, g_owedFlats;
+// [Doruk-Aksoy] The subsectors whose flats only went along with a change, and by subsector the last sweep that baked or moved its flats.
+static std::vector<int> g_movedFlats, g_flatSweep;
+static int g_flatSweeps = 0;
+// [Doruk-Aksoy] How many loose slots are kept from change to change.
+static const size_t kLooseFlats = 1024;
 
 // [rc4l] How many registrations are 3D-floor planes rather than a subsector's own floor or ceiling.
 // Zero would mean the planes never reach the capture at all, which is a different problem from them
@@ -152,6 +167,10 @@ void ClearFlats()
 	// flats were duplicated on every toggle -- including every time a test harness set gl_wallmesh 1.
 	for (unsigned i = 0; i < g_flats.Size(); i++) { MeshRetireRange(g_flats[i].range); ComputeFreeLift(g_lifts, g_flats[i].liftSlot); }
 	g_flats.Clear();
+	g_looseFlats.clear();
+	g_emptyFlats.clear();
+	g_owedFlats.clear();
+	g_movedFlats.clear();
 	// The chains point into the table that was just emptied.
 	for (unsigned i = 0; i < g_flatHead.Size(); i++) g_flatHead[i] = -1;
 }
@@ -197,9 +216,34 @@ struct FlatSource
 	int           mirrorSector = -1;   // [rc4l] see MeshPiece::mirrorSector
 	bool          mirrorCeiling = false;
 	bool          fake = false;        // [rc4l] see FlatKey::fake
+	const F3DFloor *rover = NULL;      // [Doruk-Aksoy] see FlatKey::rover
 	SectorLightRef lightFrom;          // [rc4l] the sector plane that lights it, for the sector light table, or sector -1
 	zx::udmfkeys::SurfaceColors colors = { 0xffffffu, 0xffffffu, 0u };   // [Doruk-Aksoy] its UDMF material colours, none by default
 };
+
+// [Doruk-Aksoy] A slot for a new flat: a loose one of its plane, whose range and batch it takes over, else an empty one, else another.
+static int TakeFlatSlot(const FlatKey &k)
+{
+	for (size_t i = g_looseFlats.size(); i-- > 0;)
+	{
+		const int at = g_looseFlats[i];
+		FlatKey &loose = g_flats[at];
+		if (loose.model != k.model || loose.whichPlane != k.whichPlane || loose.ceiling != k.ceiling) continue;
+		g_looseFlats[i] = g_looseFlats.back();
+		g_looseFlats.pop_back();
+		const MeshRange range = loose.range;
+		const int lift = loose.liftSlot;
+		loose = k;
+		loose.range = range;
+		loose.liftSlot = lift;
+		return at;
+	}
+	if (g_emptyFlats.empty()) return (int)g_flats.Push(k);
+	const int at = g_emptyFlats.back();
+	g_emptyFlats.pop_back();
+	g_flats[at] = k;
+	return at;
+}
 
 static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 {
@@ -240,10 +284,11 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		k.fake = flat.fake;
 		k.lifts = false;
 		k.liftSlot = -1;
-		const unsigned pushed = g_flats.Push(k);
-		g_flatHead[subIndex] = (int)pushed;
+		const int pushed = TakeFlatSlot(k);
+		g_flatHead[subIndex] = pushed;
 		slot = &g_flats[pushed];
 	}
+	slot->rover = flat.rover;
 
 
 	// [rc4l] Has anything this flat is made of actually changed?
@@ -350,13 +395,8 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		// down while the surface is seen from above, and the normal rule culled exactly those. See
 		// GLFlat::ProcessSector, which sets ceiling=true for the pass that draws 3D floor faces from
 		// below and ceiling=false for the pass that draws them from above.
-		tris.clear();
-		for (int t = 0; t < n - 2; t++)
-			for (int c = 0; c < 3; c++)
-			{
-				const int cc = facesDown ? (2 - c) : c;
-				tris.push_back(fan[ComputeFanTriangleVertex(n, t, cc)]);
-			}
+		tris.resize((size_t)triVerts);
+		ComputeFanTriangles(fan, n, facesDown, &tris[0]);
 		// [Doruk-Aksoy] And the hole the nodes left beside it, whose triangles run the way its edges do.
 		if (const std::vector<zx::nodeholes::HolePoint> *hole = zx::nodeholes::FillFor(subIndex, flat.renderstyle != STYLE_Add && flat.alpha >= 1.f))
 			for (size_t v = 0; v + 2 < hole->size(); v += 3)
@@ -368,6 +408,7 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 				}
 
 		if (!MeshStore(slot->range, &tris[0], (int)tris.size())) return;
+		slot->fan = (int)tris.size() == triVerts ? n : 0;
 		ZX_COUNT("mesh/flats_rebuilt", "flats", 1);
 		if (liftsNow && slot->liftSlot < 0) slot->liftSlot = ComputeAllocLift(g_lifts);
 		slot->lifts = liftsNow && slot->liftSlot >= 0;
@@ -440,6 +481,7 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 	mp.scrollV = scrollV;
 	CaptureSurfaceColors(flat.colors, mp.tint);
 	mp.liftSlot = slot->lifts ? slot->liftSlot : -1;
+	mp.linkId = subIndex;
 	MeshRegisterPiece(mp);
 
 	// [rc4l] Stamped only now, since an earlier stamp would claim a surface that never made it in, keeping the baked offsets unless they were baked again just now.
@@ -466,12 +508,13 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 // [rc4l] planeFrom, when given, is where the plane itself is read (a height transfer's gl_FakeFlat copy), model staying the flat's key.
 static void BakeOnePlane(subsector_t *sub, sector_t *model, int whichPlane, bool ceiling,
 	int lightlevel, FColormap cm, float alpha, ERenderStyle style, bool reflects = false, bool fake = false, sector_t *planeFrom = NULL,
-	const SectorLightRef &lightFrom = SectorLightRef())
+	const SectorLightRef &lightFrom = SectorLightRef(), const F3DFloor *rover = NULL)
 {
 	if (model == NULL || sub == NULL) return;
 	sector_t *from = planeFrom != NULL ? planeFrom : model;
 	FlatSource f;
 	f.plane.GetFromCopy(from, whichPlane);
+	if (rover != NULL) leveledit::PlaceOnFloor(*rover, model, f.plane.xoffs, f.plane.yoffs, f.plane.angle);   // [Doruk-Aksoy] a 3D floor carried with its sector
 	// The sky is not a surface: GLFlat::Process returns before making one, and the sky pass draws it.
 	if (f.plane.texture == skyflatnum) return;
 	f.gltexture = zx::materials::MaterialForTextureId(f.plane.texture);
@@ -492,6 +535,7 @@ static void BakeOnePlane(subsector_t *sub, sector_t *model, int whichPlane, bool
 	f.mMeshModel = model;
 	f.mMeshWhichPlane = whichPlane;
 	f.fake = fake;
+	f.rover = rover;
 	// [Doruk-Aksoy] features/udmf-keys: uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWFlat's FlatColor and AddColor, the plane's slot of the sector it is read from (a 3D floor face's model, a transfer's copy).
 	const unsigned color = zx::udmfkeys::ComputeSpecialColor(zx::udmfkeys::SectorSpecialColor(from, whichPlane));
 	f.colors = { color, color, zx::udmfkeys::ComputeAdditiveColor(zx::udmfkeys::SectorAdditiveColor(from, whichPlane)) };
@@ -534,7 +578,7 @@ static void Bake3DFace(subsector_t *sub, sector_t *real, F3DFloor *rover, bool t
 		cm.fogDensity = real->rc.FogDensity;   // [Doruk-Aksoy] a 3D floor's colormap keeps the fog density of the sector it is in, as UZDoom's
 	}
 
-	BakeOnePlane(sub, pr.model, pr.isceiling, ceiling, lightlevel, cm, alpha, style);
+	BakeOnePlane(sub, pr.model, pr.isceiling, ceiling, lightlevel, cm, alpha, style, false, false, NULL, SectorLightRef(), rover);
 }
 
 // [rc4l] A sector's own floor or ceiling as ProcessSector lights it, laid over sub: the sector's own subsector, or with fake another one GL's missing-texture fill covers with it.
@@ -675,6 +719,191 @@ void RefreshFakePlanes(const TArray<int> &movedSectors, const TArray<int> &chang
 	TArray<int> changed;
 	RecomputeFakePlanesFor(changed, movedSectors, changedSides);
 	RebakeChangedFills(changed);
+}
+
+// [Doruk-Aksoy] A plane as the flats that went along take it: where its texture lies now, or no use for one that slopes, shows another sector's planes or has a 3D floor that is gone.
+struct MovedPlane
+{
+	bool ok = false;
+	const void *material = NULL;
+	long long xoffs = 0, yoffs = 0, xscale = 0, yscale = 0;
+	angle_t angle = 0;
+	PlaneUVAffine uv = {};
+};
+
+static MovedPlane MovedPlaneOf(const FlatKey &k, const sector_t *real)
+{
+	MovedPlane p;
+	sector_t *const model = const_cast<sector_t *>(k.model);
+	if (model == NULL || zx::fakeflat::ViewDependent(model)) return p;
+	GLSectorPlane plane;
+	plane.GetFromCopy(model, k.whichPlane);
+	if (k.rover != NULL)
+	{
+		const TArray<F3DFloor *> &ff = real->e->rcXFloor.ffloors;
+		unsigned i = 0;
+		while (i < ff.Size() && ff[i] != k.rover) i++;
+		if (i == ff.Size()) return p;
+		leveledit::PlaceOnFloor(*k.rover, model, plane.xoffs, plane.yoffs, plane.angle);
+	}
+	p.material = plane.texture == skyflatnum ? NULL : zx::materials::MaterialForTextureId(plane.texture);
+	if (p.material == NULL || (plane.plane.a | plane.plane.b) != 0) return p;
+	PlaneUVTransform t;
+	zx::surfaces::PlaneUVFor(plane, p.material, t);
+	p.uv = ComputePlaneUVAffine(t);
+	p.xoffs = plane.xoffs.Raw(); p.yoffs = plane.yoffs.Raw();
+	p.xscale = plane.xscale.Raw(); p.yscale = plane.yscale.Raw();
+	p.angle = plane.angle;
+	p.ok = true;
+	return p;
+}
+
+struct MovedPlaneKey
+{
+	const sector_t *model;
+	const F3DFloor *rover;
+	int whichPlane;
+	bool operator==(const MovedPlaneKey &k) const { return model == k.model && rover == k.rover && whichPlane == k.whichPlane; }
+};
+struct MovedPlaneHash
+{
+	size_t operator()(const MovedPlaneKey &k) const { return (((size_t)k.model >> 4) * 31 + ((size_t)k.rover >> 4)) * 2 + (size_t)k.whichPlane; }
+};
+typedef std::unordered_map<MovedPlaneKey, MovedPlane, MovedPlaneHash> MovedPlanes;
+
+// [Doruk-Aksoy] A flat to put where its subsector went.
+struct FlatMove { int flat, sub; const MovedPlane *plane; };
+
+// [Doruk-Aksoy] A subsector's flats added to those PlaceFlats puts where it went; false, with none added, when one needs a bake.
+static bool MoveFlats(int subIndex, MovedPlanes &planes, std::vector<FlatMove> &moves)
+{
+	const subsector_t &sub = subsectors[subIndex];
+	if ((unsigned)subIndex >= g_flatHead.Size()) return false;
+	const sector_t *const real = sub.render_sector != NULL ? sub.render_sector : sub.sector;
+	const int n = (int)sub.numlines;
+	if (n < 3 || n > kMaxFanVertices || real->e == NULL) return false;
+	const size_t first = moves.size();
+	for (int i = g_flatHead[subIndex]; i >= 0; i = g_flats[i].next)
+	{
+		const FlatKey &k = g_flats[i];
+		if (!k.stamped) continue;
+		const auto found = planes.emplace(MovedPlaneKey{ k.model, k.rover, k.whichPlane }, MovedPlane());
+		if (found.second) found.first->second = MovedPlaneOf(k, real);
+		const MovedPlane &p = found.first->second;
+		if (!p.ok || k.fan != n || k.scrolled || k.stamp.material != p.material || k.stamp.xscale != p.xscale || k.stamp.yscale != p.yscale)
+		{
+			moves.resize(first);
+			return false;
+		}
+		moves.push_back({ i, subIndex, &p });
+	}
+	for (size_t i = first; i < moves.size(); i++)
+	{
+		FlatKey &k = g_flats[moves[i].flat];
+		k.stamp.xoffs = moves[i].plane->xoffs;
+		k.stamp.yoffs = moves[i].plane->yoffs;
+		k.stamp.angle = moves[i].plane->angle;
+		MeshMoveRange(k.range);
+	}
+	return true;
+}
+
+// [Doruk-Aksoy] The corners of the flats that moved and what of their textures lies there, on every idle lane since no two share a vertex.
+static void PlaceFlats(const std::vector<FlatMove> &moves)
+{
+	auto place = [&moves](int lo, int hi, int)
+	{
+		for (int i = lo; i < hi; i++)
+		{
+			const FlatKey &k = g_flats[moves[i].flat];
+			const PlaneUVAffine &uv = moves[i].plane->uv;
+			const subsector_t &sub = subsectors[moves[i].sub];
+			const int n = (int)sub.numlines, used = ComputeFanTriangleVertexCount(n);
+			MeshVertex corners[kMaxFanVertices];
+			MeshVertex *const out = MeshRangeVertices(k.range);
+			for (int c = 0; c < n; c++)
+			{
+				const vertex_t &v = *sub.firstline[c].v1;
+				corners[c].Set(v.fx, out[0].z, v.fy, uv.u0 + uv.ux * v.fx + uv.uy * v.fy, uv.v0 + uv.vx * v.fx + uv.vy * v.fy);
+			}
+			ComputeFanTriangles(corners, n, ComputeFlatWindingReversed(k.ceiling), out);
+			for (unsigned v = (unsigned)used; v < k.range.count; v++) out[v] = out[used - 1];
+		}
+	};
+	zx::jobs::ParallelChunksHere((int)moves.size(), 64, place);
+	ZX_COUNT("mesh/flats_moved", "flats", (double)moves.size());
+}
+
+bool SectorFlatsFresh(int sector)
+{
+	const sector_t &s = sectors[sector];
+	int fakes = 0;
+	FakeSubsModelledOn(sector, fakes);
+	if (fakes > 0 || (s.e != NULL && s.e->XFloor.attached.Size() > 0)) return false;
+	for (int i = 0; i < s.subsectorcount; i++)
+	{
+		const size_t sub = (size_t)(s.subsectors[i] - subsectors);
+		if (sub >= g_flatSweep.size() || g_flatSweep[sub] != g_flatSweeps) return false;
+	}
+	return true;
+}
+
+void PatchFlats(const leveledit::LevelPatch &patch)
+{
+	PatchFakePlanes(patch);
+	g_movedFlats.insert(g_movedFlats.end(), patch.carried.begin(), patch.carried.end());
+	for (int sub : patch.subsectors)
+	{
+		if ((unsigned)sub >= g_flatHead.Size()) continue;
+		for (int i = g_flatHead[sub], next; i >= 0; i = next)
+		{
+			next = g_flats[i].next;
+			g_flats[i].next = -1;
+			g_flats[i].stamped = false;
+			g_looseFlats.push_back(i);
+		}
+		g_flatHead[sub] = -1;
+	}
+	g_owedFlats.insert(g_owedFlats.end(), patch.subsectors.begin(), patch.subsectors.end());
+}
+
+void BakePatchedFlats()
+{
+	{ ZX_ZONE("mesh/patched_fills"); TArray<int> none; RefreshFakePlanes(none, none); }
+	ZX_ZONE("mesh/patched_flats");
+	std::sort(g_owedFlats.begin(), g_owedFlats.end());
+	g_owedFlats.erase(std::unique(g_owedFlats.begin(), g_owedFlats.end()), g_owedFlats.end());
+	g_flatSweep.resize((size_t)numsubsectors, 0);
+	g_flatSweeps++;
+	for (int sub : g_owedFlats) { BakeFlatsForSubsector(&subsectors[sub]); g_flatSweep[(size_t)sub] = g_flatSweeps; }
+	g_owedFlats.clear();
+	MovedPlanes planes;
+	static std::vector<FlatMove> moves;
+	moves.clear();
+	for (int sub : g_movedFlats)
+	{
+		if (g_flatSweep[(size_t)sub] == g_flatSweeps) continue;
+		g_flatSweep[(size_t)sub] = g_flatSweeps;
+		if (MoveFlats(sub, planes, moves)) continue;
+		for (int i = (unsigned)sub < g_flatHead.Size() ? g_flatHead[sub] : -1; i >= 0; i = g_flats[i].next) if (!g_flats[i].fake) g_flats[i].stamped = false;
+		SquashFakeFlats(sub);
+		BakeFlatsForSubsector(&subsectors[sub]);
+	}
+	g_movedFlats.clear();
+	PlaceFlats(moves);
+	// [Doruk-Aksoy] What no flat took draws nothing, and the oldest past the few kept give their ranges back.
+	const size_t extra = g_looseFlats.size() > kLooseFlats ? g_looseFlats.size() - kLooseFlats : 0;
+	for (size_t i = 0; i < g_looseFlats.size(); i++)
+	{
+		FlatKey &k = g_flats[g_looseFlats[i]];
+		if (i >= extra) { if (MeshFindPiece(k.range.offset) != NULL && MeshFindPiece(k.range.offset)->range.count > 0) MeshSquash(k.range); continue; }
+		MeshRetireRange(k.range);
+		ComputeFreeLift(g_lifts, k.liftSlot);
+		k.range.count = 0;
+		k.liftSlot = -1;
+		g_emptyFlats.push_back(g_looseFlats[i]);
+	}
+	g_looseFlats.erase(g_looseFlats.begin(), g_looseFlats.begin() + extra);
 }
 
 void RefreshAllFakePlanes()

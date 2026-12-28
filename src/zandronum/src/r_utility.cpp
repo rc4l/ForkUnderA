@@ -75,6 +75,7 @@
 #include "cl_demo.h"
 #include "g_game.h"
 #include "features/bspgrid/bspgrid.h"   // [Doruk-Aksoy] where a subsector walk starts
+#include "features/level-edit/levelpush.h"   // [Doruk-Aksoy] RideOf, how far a moved sector carried the camera
 #include "features/frame/computation/frameclock_compute.h"   // [Doruk-Aksoy] ComputePinnedTicFrac
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [Doruk-Aksoy] the view angles
 #include "features/viewsetup/viewsetup.h"   // [Doruk-Aksoy] the main view a +CAMFOLLOWSPLAYER camera takes
@@ -105,6 +106,7 @@ struct InterpolationViewer
 	int oviewpitch, nviewpitch;
 	angle_t oviewangle, nviewangle;
 	zx::viewsetup::ViewAngleSet oviewoffset, nviewoffset;	// [Doruk-Aksoy] the camera's view angles (A_SetViewAngle and the rest)
+	zx::leveledit::Ride ride;	// [Doruk-Aksoy] features/level-edit: how far moved sectors had carried the camera
 };
 
 // PRIVATE DATA DECLARATIONS -----------------------------------------------
@@ -887,6 +889,12 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 		iview->oviewangle = iview->nviewangle;
 		iview->oviewoffset = iview->nviewoffset;
 	}
+	// [Doruk-Aksoy] features/level-edit: the sector the camera rides on is drawn where it is now, so the view goes along at once.
+	const zx::leveledit::Ride ride = zx::leveledit::RideOf(cam->id);
+	iview->oviewx += ride.x - iview->ride.x;
+	iview->oviewy += ride.y - iview->ride.y;
+	iview->oviewangle += ride.angle - iview->ride.angle;
+	iview->ride = ride;
 
 	// [BB] consoleplayer should be able to toggle the chase cam.
 	// [AK] Don't use the chase cam if they're in free spectate mode.

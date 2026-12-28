@@ -23,22 +23,42 @@ std::vector<std::vector<SightLineEntry> > SightCells;
 bool SightBuilt = false;
 bool SightFits = false;
 
-// [Doruk-Aksoy] Every cell's static lines, in the blockmap's order, as `make` copies each.
+// [Doruk-Aksoy] A cell's static lines, in the blockmap's order, as `make` copies each.
+template <class Entry, class Make>
+void BuildCell(std::vector<Entry> &out, size_t cell, Make make)
+{
+	out.clear();
+	for (const int *list = blockmaplump + blockmap[cell] + 1; *list != -1; list++)
+		out.push_back(make(&lines[*list]));
+}
+
 template <class Entry, class Make>
 void BuildFromBlockmap(std::vector<std::vector<Entry> > &out, Make make)
 {
 	out.assign(Cells.size(), std::vector<Entry>());
-	for (size_t cell = 0; cell < out.size(); cell++)
-		for (const int *list = blockmaplump + blockmap[cell] + 1; *list != -1; list++)
-			out[cell].push_back(make(&lines[*list]));
+	for (size_t cell = 0; cell < out.size(); cell++) BuildCell(out[cell], cell, make);
+}
+
+LineEntry MakeLineEntry(line_t *ld)
+{
+	const LineEntry e = { ld->bbox[BOXLEFT].Raw(), ld->bbox[BOXRIGHT].Raw(), ld->bbox[BOXBOTTOM].Raw(), ld->bbox[BOXTOP].Raw(), (void *)ld };
+	return e;
+}
+
+SightLineEntry MakeSightEntry(line_t *ld)
+{
+	const SightLineEntry e = { (int32_t)ld->v1->x.Raw(), (int32_t)ld->v1->y.Raw(), (int32_t)ld->v2->x.Raw(), (int32_t)ld->v2->y.Raw(), (int32_t)(ld - lines) };
+	return e;
+}
+
+bool SightLineFits(const line_t &ld)
+{
+	return ComputeSightLineFits(ld.v1->x.Raw(), ld.v1->y.Raw(), ld.v2->x.Raw(), ld.v2->y.Raw(), ld.dx.Raw(), ld.dy.Raw());
 }
 
 void BuildLines()
 {
-	BuildFromBlockmap(LineCells, [](line_t *ld) {
-		const LineEntry e = { ld->bbox[BOXLEFT].Raw(), ld->bbox[BOXRIGHT].Raw(), ld->bbox[BOXBOTTOM].Raw(), ld->bbox[BOXTOP].Raw(), (void *)ld };
-		return e;
-	});
+	BuildFromBlockmap(LineCells, MakeLineEntry);
 	LinesBuilt = true;
 }
 
@@ -90,16 +110,22 @@ void BuildStaticLines()
 	{
 		SightFits = true;
 		for (int i = 0; i < numlines && SightFits; i++)
-			SightFits = ComputeSightLineFits(lines[i].v1->x.Raw(), lines[i].v1->y.Raw(), lines[i].v2->x.Raw(), lines[i].v2->y.Raw(), lines[i].dx.Raw(), lines[i].dy.Raw());
-		if (SightFits)
-		{
-			BuildFromBlockmap(SightCells, [](line_t *ld) {
-				const SightLineEntry e = { (int32_t)ld->v1->x.Raw(), (int32_t)ld->v1->y.Raw(), (int32_t)ld->v2->x.Raw(), (int32_t)ld->v2->y.Raw(), (int32_t)(ld - lines) };
-				return e;
-			});
-		}
+			SightFits = SightLineFits(lines[i]);
+		if (SightFits) BuildFromBlockmap(SightCells, MakeSightEntry);
 		SightBuilt = true;
 	}
+}
+
+void PatchStaticLines(const std::vector<int> &cells)
+{
+	for (int cell : cells)
+	{
+		if (LinesBuilt) BuildCell(LineCells[cell], cell, MakeLineEntry);
+		if (!SightBuilt || !SightFits) continue;
+		for (const int *list = blockmaplump + blockmap[cell] + 1; *list != -1; list++) SightFits = SightFits && SightLineFits(lines[*list]);
+		BuildCell(SightCells[cell], cell, MakeSightEntry);
+	}
+	Epoch++;
 }
 
 bool SightReady()

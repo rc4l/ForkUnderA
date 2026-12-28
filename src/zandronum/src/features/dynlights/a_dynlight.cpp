@@ -766,6 +766,26 @@ void ADynamicLight::UnlinkLight ()
 			}
 		}
 	}
+	DropLinks();
+}
+
+// [Doruk-Aksoy] features/level-edit: into the subsectors as they were made again, and out of every side, subsector and sector with its owner still holding it.
+void ADynamicLight::MakeLinks()
+{
+	subsector = R_PointInSubsector(x, y);
+	m_subsectorAt = zx::dynlights::LightSpot{ x.Raw(), y.Raw(), subsector };
+	LinkLight();
+}
+
+bool ADynamicLight::TouchesAny(const std::vector<char> &subsectorMarks) const
+{
+	for (const FLightNode *node = touching_subsectors; node != NULL; node = node->nextTarget)
+		if (subsectorMarks[static_cast<const subsector_t *>(node->targ) - subsectors]) return true;
+	return false;
+}
+
+void ADynamicLight::DropLinks()
+{
 	while (touching_sides) touching_sides = DeleteLightNode(touching_sides);
 	while (touching_subsectors) touching_subsectors = DeleteLightNode(touching_subsectors);
 	while (touching_sector) touching_sector = DeleteLightNode(touching_sector);

@@ -116,7 +116,7 @@ bool ComputeIsFillCandidate(bool hasSideAndLine, bool twoSided, bool horizonLine
 }
 
 std::vector<FakePlane> ComputeFakePlanes(bool upper, const std::vector<MissingEntry> &entries, const FillSeg *segs, const int *first,
-	const int *count, int numSubs, std::vector<FloodCheck> *checks)
+	const int *count, int numSubs, std::vector<FloodCheck> *checks, std::vector<int> *visited)
 {
 	if (checks != nullptr) checks->clear();
 	std::vector<FakePlane> planes;
@@ -135,6 +135,7 @@ std::vector<FakePlane> ComputeFakePlanes(bool upper, const std::vector<MissingEn
 		for (int s : filled)
 			for (int k = bySubStart[(size_t)s]; k < bySubStart[(size_t)s + 1]; k++) done[(size_t)bySub[(size_t)k]] = 1;
 	}
+	if (visited != nullptr) visited->swap(seen);
 	return planes;
 }
 

@@ -51,6 +51,8 @@
 #include "am_map.h"
 #include "c_dispatch.h"
 #include "i_system.h"
+#include "features/level-patch/spareslots.h"   // [Doruk-Aksoy] the slots kept free for lines and sectors added in play
+#include "features/level-edit/leveledit.h"   // [Doruk-Aksoy] Serialize
 #include "p_setup.h"
 #include "p_local.h"
 #include "r_sky.h"
@@ -2434,6 +2436,7 @@ void G_SerializeLevel (FArchive &arc, bool hubLoad)
 	if ( NETWORK_GetState( ) != NETSTATE_SERVER )
 		Renderer->StartSerialize(arc);
 	gl_SerializeGlobals(arc);
+	zx::leveledit::Serialize(arc);	// [Doruk-Aksoy] first, so everything after it finds the lines and sectors a script added
 
 	arc << level.flags
 		<< level.flags2
@@ -2497,7 +2500,7 @@ void G_SerializeLevel (FArchive &arc, bool hubLoad)
 		}
 		if (t)
 		{
-			level.Scrolls = new FSectorScrollValues[numsectors];
+			level.Scrolls = new FSectorScrollValues[numsectors + zx::leveledit::kSpareSectors]();	// [Doruk-Aksoy] features/level-edit: room for sectors added in play
 			memset (level.Scrolls, 0, sizeof(level.Scrolls)*numsectors);
 		}
 	}
@@ -2965,7 +2968,7 @@ void FLevelLocals::AddScroller (DScroller *scroller, int secnum)
 	}
 	if (Scrolls == NULL)
 	{
-		Scrolls = new FSectorScrollValues[numsectors];
+		Scrolls = new FSectorScrollValues[numsectors + zx::leveledit::kSpareSectors]();
 		memset (Scrolls, 0, sizeof(*Scrolls)*numsectors);
 	}
 }

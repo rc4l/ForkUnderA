@@ -1693,6 +1693,12 @@ add_executable( zdoom WIN32
 	features/acs-player-fields/playerfields.cpp
 	features/acs-queries/acsqueries.cpp
 	features/acs-traces/acstraces.cpp
+	features/level-geometry/levelgeometry.cpp
+	features/level-edit/leveledit.cpp
+	features/level-edit/levelfollow.cpp
+	features/level-edit/levelpush.cpp
+	features/level-edit/leveltake.cpp
+	features/level-edit/leveltree.cpp
 	features/acs-random/acsrandom.cpp
 	features/acs-qzandronum/acsqzandronum.cpp
 	features/acs-intercept/acsintercept.cpp
@@ -1808,6 +1814,7 @@ add_executable( zdoom WIN32
 	features/levelmesh/computation/decalproject_compute.cpp
 	features/levelmesh/computation/walldecal_compute.cpp
 	features/levelmesh/computation/wallcache_compute.cpp
+	features/levelmesh/computation/meshmove_compute.cpp
 	features/surfaces/computation/wallgeom_compute.cpp
 	features/surfaces/computation/wallbands_compute.cpp
 	features/surfaces/computation/ffblocks_compute.cpp
@@ -1840,6 +1847,7 @@ add_executable( zdoom WIN32
 	features/hwrender/computation/planemirror_compute.cpp
 	features/hwrender/computation/skyportal_compute.cpp
 	features/hwrender/computation/batch_compute.cpp
+	features/hwrender/computation/spareslots_compute.cpp
 	features/hwrender/computation/spriteatlas_compute.cpp
 	features/hwrender/computation/growbuffer_compute.cpp
 	features/hwrender/computation/backendview_compute.cpp

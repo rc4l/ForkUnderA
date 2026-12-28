@@ -4,6 +4,7 @@
 #include "features/gamecopy/seen.h"
 #include "features/gamecopy/computation/seenmerge_compute.h"   // [Doruk-Aksoy] the sector and line bits a fill keeps
 #include "features/handoff/seam.h"
+#include "features/level-patch/levelpatch.h"
 
 #include "doomdata.h"
 #include "r_defs.h"
@@ -144,6 +145,17 @@ void NoteSubsectorsLoaded() { g_subsectorsLoaded = true; }
 void InitSeen()
 {
 	TakeLive();
+}
+
+void PatchSeen(const leveledit::LevelPatch &patch)
+{
+	const std::vector<int> *const changed[kSeenKinds] = { &patch.subsectors, &patch.madeSectors, &patch.lines };
+	for (int k = 0; k < kSeenKinds; k++)
+	{
+		if (g_bits[k].empty()) continue;
+		g_bits[k].resize(CountOf(SeenKind(k)), 0);
+		for (int i : *changed[k]) g_bits[k][i] = LiveSeen(SeenKind(k), i);
+	}
 }
 
 }} // namespace zx::gamecopy

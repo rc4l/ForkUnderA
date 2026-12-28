@@ -1,0 +1,56 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { WANT, judge, judgeLaunch, buildPk3 } from "../scenarios/leveledit.mjs";
+import { buildNetPk3, judgeLogs } from "../scenarios/netleveledit.mjs";
+import { buildMap, buildPk3 as buildPicturePk3 } from "../scenarios/leveleditpictures.mjs";
+import * as made from "../scenarios/leveledit3dfloor.mjs";
+import { SIDES, BOXES, VANTAGES } from "../scenarios/leveleditwhole.mjs";
+
+const said = (n) => WANT[n].map(([what, value]) => `GEO ${what} ${value}`).join("\n");
+
+test("each script's values are judged one by one", () => {
+  for (const n of Object.keys(WANT)) assert.deepEqual(judge(n, said(n)), []);
+  assert.match(judge(921, said(921).replace("sectors 3", "sectors 2")).join(), /921 sectors is sectors 2, not 3/);
+  assert.match(judge(922, undefined).join(), /said 0 values/);
+});
+
+test("a launch saves and loads between the scripts", async () => {
+  const ran = [];
+  const fakes = { exec: async (c, text) => { ran.push(text); return said(Number(text.split(" ")[1])  || 921); }, waitTics: async () => {}, waitInLevel: async () => {} };
+  const good = await judgeLaunch({}, {}, "MAP01 vk", {}, fakes);
+  assert.equal(good.failed, 0);
+  assert.match(good.line, /^PASS/);
+  assert.deepEqual(ran.map((t) => t.split(" ")[0]), ["puke", "save", "load", "puke", "puke", "puke", "save", "load", "puke"]);
+  const bad = await judgeLaunch({}, {}, "MAP01 vk", {}, { ...fakes, exec: async () => "" });
+  assert.equal(bad.failed, 1);
+});
+
+test("a netgame's machines are judged on refusing", () => {
+  assert.deepEqual(judgeLogs({ net: said(923) }), []);
+  assert.match(judgeLogs({ net: said(923).replace("split -1", "split 9") }).join(), /923 split is split 9, not -1/);
+  assert.ok(buildNetPk3().includes("acs/edit.o"));
+});
+
+test("the maps load the scripts, and the built one has the split wall and the added sector", () => {
+  assert.ok(buildPk3().includes("acs/edit.o"));
+  assert.ok(buildPicturePk3(true).includes("acs/edit.o"));
+  assert.equal(buildMap(true).lines.length - buildMap(false).lines.length, 17);
+  assert.equal(buildMap(true).sectors.length - buildMap(false).sectors.length, 3);
+});
+
+test("the 3D floor made of nothing is judged by its own values", async () => {
+  const saidThere = (n) => made.WANT[n].map(([what, value]) => `GEO ${what} ${value}`).join("\n");
+  const launch = (exec) => made.judgeLaunch({}, {}, "MAP01 vk", {}, { exec, waitTics: async () => {}, waitInLevel: async () => {} });
+  const good = await launch(async (c, text) => saidThere(Number(text.split(" ")[1]) || 941));
+  assert.equal(good.failed, 0, good.line);
+  const bad = await launch(async (c, text) => saidThere(Number(text.split(" ")[1]) || 941).replace("riderz 120", "riderz 0"));
+  assert.match(bad.line, /941 riderz is riderz 0, not 120/);
+  assert.ok(made.buildPk3().includes("acs/edit.o"));
+});
+
+test("the whole map's picture is compared against the patched one, and both against the plain map", () => {
+  const names = SIDES.map((s) => s.name);
+  for (const { pair = [] } of Object.values(BOXES.MAP01)) for (const side of pair) assert.ok(names.includes(side));
+  assert.equal(SIDES.find((s) => s.name === "plain").commands, undefined);
+  assert.equal(new Set(VANTAGES.map((v) => v.name)).size, VANTAGES.length);
+});

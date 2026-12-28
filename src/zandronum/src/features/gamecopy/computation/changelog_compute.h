@@ -18,6 +18,8 @@ struct ChangeLog
 };
 // [Doruk-Aksoy] A log over count items with nothing noted, or one that must be compared whole.
 void ComputeLogReset(ChangeLog &log, int count, bool whole);
+// [Doruk-Aksoy] Room for count items in a log that had fewer, what is noted staying so.
+void ComputeLogGrow(ChangeLog &log, int count);
 // [Doruk-Aksoy] Item index noted, once.
 void ComputeLogNote(ChangeLog &log, int index);
 // [Doruk-Aksoy] Nothing noted any more, once what was noted has been taken.

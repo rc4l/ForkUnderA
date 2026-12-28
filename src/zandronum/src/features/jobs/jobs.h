@@ -29,6 +29,13 @@ template <class F> void ParallelForHere(int count, F &f)
 	else for (int i = 0; i < count; i++) f(i, 0);
 }
 
+// [Doruk-Aksoy] f(lo, hi, lane) over [0, count) in chunks of at most chunk items on PoolHere's threads, or all at once on a thread with no pool.
+template <class F> void ParallelChunksHere(int count, int chunk, F &f)
+{
+	if (JobPool *pool = PoolHere()) pool->ParallelChunks(count, chunk, f);
+	else if (count > 0) f(0, count, 0);
+}
+
 }} // namespace zx::jobs
 
 #endif // ZX_JOBS_H

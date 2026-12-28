@@ -7,6 +7,8 @@
 
 #include "basictypes.h"
 
+#include <vector>
+
 class AActor;
 class FBoundingBox;
 struct line_t;
@@ -22,6 +24,10 @@ void ForgetLevel();
 void SectorMoved(const sector_t *sector);
 // [Doruk-Aksoy] A polyobject moved or turned within this box, both its places in it.
 void PolyMoved(const FBoundingBox &area);
+// [Doruk-Aksoy] Lines moved within this box, both their places in it.
+void WallsMoved(const std::vector<int> &moved, const FBoundingBox &area);
+// [Doruk-Aksoy] Lines, sectors or 3D floors are about to come or go, so the maps are made anew once no more did for a second.
+void LevelRemade();
 // [Doruk-Aksoy] Some line's blocking changed.
 void LinesChanged();
 // [Doruk-Aksoy] An actor activated a line, and when a player was sent elsewhere by one that sends monsters too, those may follow.

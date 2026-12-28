@@ -36,6 +36,19 @@ struct Grid
 
 struct Wall { int32_t ax, ay, bx, by; };
 
+// [Doruk-Aksoy] A box in sixteenths, empty at first.
+struct Area
+{
+	int64_t minX = INT64_MAX, minY = INT64_MAX, maxX = INT64_MIN, maxY = INT64_MIN;
+	void Grow(const Area &other);
+	Area Wider(int64_t by) const { return Area{ minX - by, minY - by, maxX + by, maxY + by }; }
+	bool Meets(const Area &other) const { return minX <= other.maxX && other.minX <= maxX && minY <= other.maxY && other.minY <= maxY; }
+};
+// [Doruk-Aksoy] Adds a box to some that lie apart, as one with every one it meets, so they lie apart after it too.
+void ComputeAreaAdded(std::vector<Area> &areas, Area area);
+// [Doruk-Aksoy] Whether a box lies on the grid.
+bool ComputeOnGrid(const Grid &grid, const Area &area);
+
 // [Doruk-Aksoy] Cells i0..i1 by j0..j1, both ends included.
 struct Rect { int i0, j0, i1, j1; };
 

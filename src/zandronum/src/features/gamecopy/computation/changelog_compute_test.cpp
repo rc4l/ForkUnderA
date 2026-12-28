@@ -108,6 +108,21 @@ TEST(ChangeLogCompute, AnAddressFindsItsItem)
 	EXPECT_EQ(ComputeIndexIn(first, first, 16, 0), -1);
 }
 
+// [Doruk-Aksoy] A log with room for more items keeps what it has noted and takes notes of the new ones.
+TEST(ChangeLogCompute, AGrownLogKeepsItsNotes)
+{
+	ChangeLog log;
+	ComputeLogReset(log, 3, false);
+	ComputeLogNote(log, 1);
+	ComputeLogGrow(log, 5);
+	ComputeLogNote(log, 1);
+	ComputeLogNote(log, 4);
+	EXPECT_EQ(log.list, (std::vector<int>{ 1, 4 }));
+	EXPECT_FALSE(log.whole);
+	ComputeLogGrow(log, 2);
+	EXPECT_EQ(log.noted.size(), 5u) << "never smaller";
+}
+
 // [Doruk-Aksoy] Slices cover every item in turn and start over, the last one short.
 TEST(ChangeLogCompute, SlicesWalkTheItemsAndWrap)
 {

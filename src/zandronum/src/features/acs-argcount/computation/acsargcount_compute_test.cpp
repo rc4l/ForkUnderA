@@ -103,6 +103,14 @@ TEST(AcsArgCount, UZDoomParityFunctionsNeedUZDoomsMinimum)
 	EXPECT_EQ(Needed(401), 2);   // [Doruk-Aksoy] SetFogDensity
 }
 
+// [Doruk-Aksoy] features/level-geometry: every index, coordinate and property is needed, the wall kind, room and climb are not.
+TEST(AcsArgCount, GeometryFunctionsNeedTheirArguments)
+{
+	const int needs[] = { 1, 2, 3, 4, 2, 2, 1, 1, 3, 2, 4, 1, 1, 2, 2, 5, 3, 0, 0, 0, 2, 3, 1 };
+	for (int i = 0; i < 23; i++)
+		EXPECT_EQ(Needed(24170 + i), needs[i]) << 24170 + i;
+}
+
 // [Doruk-Aksoy] features/acs-handles: each handle function reads its handle, and fua_HandlePointer its pointer too.
 TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 {

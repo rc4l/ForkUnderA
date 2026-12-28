@@ -33,5 +33,20 @@ int ComputeWalk(const std::vector<GridNode> &nodes, int from, int64_t x, int64_t
 void ComputePreorder(const std::vector<GridNode> &nodes, int root, std::vector<GridNode> &out, std::vector<int> &newIndex);
 // [Doruk-Aksoy] A grid's node starts and root renumbered by newIndex; subsector starts stay.
 void ComputeRenumberGrid(StartGrid &grid, const std::vector<int> &newIndex);
+
+// [Doruk-Aksoy] Which cells start at each node and at each subsector, as lists linked through the cells, each ending in -1.
+struct StartLists
+{
+	std::vector<int> atNode, atSub, next;
+};
+void ComputeStartLists(const StartGrid &grid, int nodes, int subs, StartLists &out);
+// [Doruk-Aksoy] A part of the tree made anew: the nodes and subsectors it was made of, and the start that took its place.
+struct ReplacedPart
+{
+	std::vector<int> nodes, subs;
+	int to;
+};
+// [Doruk-Aksoy] Has every cell that starts in one of the parts, which lie apart, start at what took that part's place, whose number another part may have had.
+void ComputeRestart(StartGrid &grid, StartLists &lists, const std::vector<ReplacedPart> &parts);
 }} // namespace zx::bspgrid
 #endif // ZX_BSPGRID_COMPUTE_H

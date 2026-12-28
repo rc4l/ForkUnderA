@@ -268,6 +268,7 @@ private:
 	int MarkLoop (DWORD firstseg, int loopnum);
 	void AddSegToBBox (fixed_t bbox[4], const FPrivSeg *seg);
 	int CreateNode (DWORD set, unsigned int count, fixed_t bbox[4]);
+	int Depth = 0;		// [Doruk-Aksoy] how many nodes the one being made is under
 	int CreateSubsector (DWORD set, fixed_t bbox[4]);
 	void CreateSubsectorsForReal ();
 	bool CheckSubsector (DWORD set, node_t &node, DWORD &splitseg);

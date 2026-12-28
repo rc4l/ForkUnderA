@@ -594,6 +594,41 @@ special
 	-24158:fua_RefNetID(1),
 	-24159:fua_NetIDRef(1),
 	-24160:fua_SetPointer(3,4),
+	-24170:fua_ActorSector(1),
+	-24171:fua_PointSector(2),
+	-24172:fua_PointLocation(3),
+	-24173:fua_SectorPlaneZ(4),
+	-24174:fua_SectorLine(2),
+	-24175:fua_SectorVertex(2),
+	-24176:fua_VertexX(1),
+	-24177:fua_VertexY(1),
+	-24178:fua_NearestLine(3,6),
+	-24179:fua_ActorNearestLine(2,3),
+	-24180:fua_LineFromPoint(4),
+	-24181:fua_SectorInPlay(1,2),
+	-24182:fua_LevelCount(1),
+	-24183:fua_TaggedSector(2),
+	-24184:fua_LineWithId(2),
+	-24185:fua_PointFits(5),
+	-24186:fua_FindSpot(3),
+	-24187:fua_SpotX(0),
+	-24188:fua_SpotY(0),
+	-24189:fua_SpotZ(0),
+	-24190:fua_SectorNeighbour(2),
+	-24191:fua_FindLines(3,4),
+	-24192:fua_FoundLine(1),
+	-24193:fua_MoveVertex(3),
+	-24194:fua_MoveLine(3),
+	-24195:fua_MoveSector(3),
+	-24196:fua_RotateSector(2,6),
+	-24197:fua_SplitLine(2),
+	-24198:fua_AddSector(5,6),
+	-24199:fua_ResetVertex(1),
+	-24200:fua_VertexLine(2),
+	-24201:fua_RemoveVertex(1),
+	-24202:fua_RemoveSector(1),
+	-24203:fua_Add3DFloor(2,5),
+	-24204:fua_Remove3DFloor(2),
 	-24220:fua_ResumeLevelExit(0),
 	-24221:fua_LevelExitInfo(1),
 	-24222:fua_LevelExitMap(0),
@@ -1866,6 +1901,10 @@ special
 #define LI_Y1 13
 #define LI_X2 14
 #define LI_Y2 15
+#define LI_V1 16
+#define LI_V2 17
+#define LI_LENGTH 18
+#define LI_ANGLE 19
 #define SI_FLOOR 0
 #define SI_CEILING 1
 #define SI_LIGHT 2
@@ -1873,6 +1912,42 @@ special
 #define SI_TAG 4
 #define SI_FLAGS 5
 #define SI_DAMAGE 6
+#define SI_LINECOUNT 7
+#define SI_VERTEXCOUNT 8
+#define SI_CENTREX 9
+#define SI_CENTREY 10
+#define SI_MINX 11
+#define SI_MINY 12
+#define SI_MAXX 13
+#define SI_MAXY 14
+#define SI_AREA 15
+#define SI_INPLAY 16
+#define SI_CLIMB 17
+#define FUA_PLAY_NONE 0
+#define FUA_PLAY_JOINED 1
+#define FUA_PLAY_REACHED 2
+#define FUA_POINT_VOID 0
+#define FUA_POINT_OPEN 1
+#define FUA_POINT_BELOWFLOOR 2
+#define FUA_POINT_ABOVECEILING 3
+#define FUA_POINT_IN3DFLOOR 4
+#define FUA_POINT_INPOLYOBJ 5
+#define FUA_WALL_BLOCKING 0
+#define FUA_WALL_ONESIDED 1
+#define FUA_WALL_ANY 2
+#define FUA_FLOOR_SOLID 1
+#define FUA_FLOOR_SWIM 2
+#define FUA_FLOOR_PASS 3
+#define FUA_FLOOR_INSIDES 4
+#define FUA_FLOOR_SIGHT 16
+#define FUA_FLOOR_SHOTS 32
+#define FUA_NEAR_DISTANCE 0
+#define FUA_NEAR_X 1
+#define FUA_NEAR_Y 2
+#define FUA_NEAR_SIDE 3
+#define FUA_COUNT_SECTORS 0
+#define FUA_COUNT_LINES 1
+#define FUA_COUNT_VERTICES 2
 #define SPROP_TYPE_UNKNOWN 0
 #define SPROP_TYPE_INT 1
 #define SPROP_TYPE_BOOL 2

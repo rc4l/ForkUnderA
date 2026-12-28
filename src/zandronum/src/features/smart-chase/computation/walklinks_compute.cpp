@@ -134,6 +134,36 @@ int ComputeCellAt(const Grid &grid, int64_t x, int64_t y)
 	return i < 0 || j < 0 || i >= grid.w || j >= grid.h ? -1 : (int)(j * grid.w + i);
 }
 
+void Area::Grow(const Area &other)
+{
+	minX = std::min(minX, other.minX);
+	minY = std::min(minY, other.minY);
+	maxX = std::max(maxX, other.maxX);
+	maxY = std::max(maxY, other.maxY);
+}
+
+void ComputeAreaAdded(std::vector<Area> &areas, Area area)
+{
+	for (size_t i = 0; i < areas.size();)
+	{
+		if (!areas[i].Meets(area))
+		{
+			i++;
+			continue;
+		}
+		// [Doruk-Aksoy] It is larger now, so those passed before may meet it.
+		area.Grow(areas[i]);
+		areas.erase(areas.begin() + i);
+		i = 0;
+	}
+	areas.push_back(area);
+}
+
+bool ComputeOnGrid(const Grid &grid, const Area &area)
+{
+	return area.minX >= grid.x0 && area.minY >= grid.y0 && area.maxX <= grid.x0 + (int64_t)grid.w * kCell && area.maxY <= grid.y0 + (int64_t)grid.h * kCell;
+}
+
 bool ComputeCellRect(const Grid &grid, int64_t minX, int64_t minY, int64_t maxX, int64_t maxY, Rect &out)
 {
 	out.i0 = (int)std::max<int64_t>(0, FloorDiv(minX - grid.x0, kCell));

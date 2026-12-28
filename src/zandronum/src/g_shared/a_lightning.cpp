@@ -2,6 +2,7 @@
 #include "doomstat.h"
 #include "p_lnspec.h"
 #include "statnums.h"
+#include <climits>
 #include "m_random.h"
 #include "templates.h"
 #include "s_sound.h"
@@ -13,6 +14,7 @@
 // [BC] New #includes.
 #include "network.h"
 #include "sv_commands.h"
+#include "features/level-patch/spareslots.h"   // [Doruk-Aksoy] the slots kept free for lines and sectors added in play
 
 static FRandom pr_lightning ("Lightning");
 
@@ -26,8 +28,8 @@ DLightningThinker::DLightningThinker ()
 	LightningFlashCount = 0;
 	NextLightningFlash = ((pr_lightning()&15)+5)*35; // don't flash at level start
 
-	LightningLightLevels = new short[numsectors];
-	clearbufshort(LightningLightLevels, numsectors, SHRT_MAX);
+	LightningLightLevels = new short[numsectors + zx::leveledit::kSpareSectors];	// [Doruk-Aksoy] features/level-edit: room for sectors added in play
+	clearbufshort(LightningLightLevels, numsectors + zx::leveledit::kSpareSectors, SHRT_MAX);
 }
 
 DLightningThinker::~DLightningThinker ()
@@ -54,7 +56,8 @@ void DLightningThinker::Serialize (FArchive &arc)
 		{
 			delete[] LightningLightLevels;
 		}
-		LightningLightLevels = new short[numsectors];
+		LightningLightLevels = new short[numsectors + zx::leveledit::kSpareSectors];
+		clearbufshort(LightningLightLevels, numsectors + zx::leveledit::kSpareSectors, SHRT_MAX);
 	}
 	lights = LightningLightLevels;
 	for (i = numsectors; i > 0; ++lights, --i)

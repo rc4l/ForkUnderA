@@ -132,6 +132,39 @@ TEST(WalkSlices, LeafCountsSumEachSubtreeFromTheRoot)
 	EXPECT_EQ(5, leaves[3]);
 }
 
+// [Doruk-Aksoy] A subtree made anew under a tree's child gives the links and counts the whole tree does, whatever its spare nodes hold.
+TEST(WalkSlices, PatchedLinksAndCountsAreTheWholeTrees)
+{
+	// [Doruk-Aksoy] Root 4 over nodes 1 and 3; node 1 held subsectors 0 and 1, and now node 0 and subsector 1.
+	const CoverageNode was[5] = { { { ~0, ~1 } }, { { ~0, ~1 } }, { { ~7, ~8 } }, { { ~2, ~3 } }, { { 1, 3 } } };
+	const CoverageNode now[5] = { { { ~5, ~6 } }, { { 0, ~1 } }, { { ~7, ~8 } }, { { ~2, ~3 } }, { { 1, 3 } } };
+	std::vector<int> leaves, whole, nodeUp = { -1, 8, -1, 9, -1 }, subUp = { 2, 3, 6, 7, -1, -1, -1, -1, -1 };
+	ComputeLeafCounts(was, 5, leaves);
+	EXPECT_EQ(4, leaves[4]);
+	ComputePatchedLinks(now, 1, 8, nodeUp, subUp, leaves);
+	EXPECT_EQ(0, leaves[4]);
+	EXPECT_EQ(2, leaves[3]) << "beside the change, kept";
+	ComputeMissingLeafCounts(now, 5, leaves);
+	ComputeLeafCounts(now, 5, whole);
+	EXPECT_EQ(whole[4], leaves[4]);
+	EXPECT_EQ(whole[1], leaves[1]);
+	EXPECT_EQ(whole[0], leaves[0]);
+	EXPECT_EQ(5, leaves[4]);
+	EXPECT_EQ((std::vector<int>{ 2, 8, -1, 9, -1 }), nodeUp);
+	EXPECT_EQ(3, subUp[1]);
+	EXPECT_EQ(0, subUp[5]);
+	EXPECT_EQ(1, subUp[6]);
+
+	// [Doruk-Aksoy] A part that is one subsector, and counts that lack nothing.
+	const CoverageNode less[5] = { { { ~5, ~6 } }, { { ~4, ~1 } }, { { ~7, ~8 } }, { { ~2, ~3 } }, { { 1, 3 } } };
+	ComputePatchedLinks(less, ~4, 2, nodeUp, subUp, leaves);
+	ComputeMissingLeafCounts(less, 5, leaves);
+	ComputeMissingLeafCounts(less, 5, leaves);
+	EXPECT_EQ(2, subUp[4]);
+	EXPECT_EQ(2, leaves[1]);
+	EXPECT_EQ(4, leaves[4]);
+}
+
 TEST(WalkSlices, LeakySegsAreThoseWithAnEndPastABoxAbove)
 {
 	// [rc4l] Root node 1: child 0 is node 0, child 1 subsector 2; node 0 holds subsectors 0 and 1.

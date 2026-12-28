@@ -2,10 +2,12 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/frame/levelrenderer.h"
+#include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] what each part of a change costs
 #include "features/hwrender/backendonly.h"
 #include "features/viewsetup/computation/viewsetup_compute.h"  // [rc4l] ComputeMaxViewPitch
 #include "features/levelmesh/wallcache.h"                      // [rc4l] AllocForLevel, FreeLevel
 #include "features/gamecopy/gamecopy.h"                         // [rc4l] InitLevel, ForgetLevel
+#include "features/modelreach/modelreach.h"
 #include "features/gamecopy/actors.h"                           // [rc4l] the camera texture's viewpoint record
 #include "features/levelmesh/staticmesh.h"                     // [rc4l] MeshInitForLevel, MeshFreeLevel
 #include "features/visibility/viswalk.h"                       // [rc4l] ForgetWalk
@@ -86,6 +88,34 @@ void FLevelRenderer::CleanLevelData()
 	zx::levelmesh::MeshFreeLevel();
 	zx::levelprep::CleanLevel();
 }
+
+// [Doruk-Aksoy] features/level-edit: CleanLevelData but for the dynamic lights, which outlive the change.
+void FLevelRenderer::ForgetGeometry()
+{
+	zx::gamecopy::ForgetLevel();
+	zx::levelmesh::FreeLevel();
+	zx::visibility::ForgetWalk();
+	zx::levelmesh::MeshFreeLevel();
+	zx::levelprep::ForgetGeometry();
+}
+
+void FLevelRenderer::PrepareGeometry()
+{
+	PreprocessLevel();
+}
+
+bool FLevelRenderer::PatchGeometry(zx::leveledit::LevelPatch &patch)
+{
+	{
+		ZX_ZONE("leveledit/prep");
+		if (!zx::levelprep::PatchLevel(patch)) return false;
+	}
+	{ ZX_ZONE("leveledit/copy"); zx::gamecopy::PatchLevel(patch); zx::modelreach::PatchLevel(patch); }
+	{ ZX_ZONE("leveledit/mesh"); zx::levelmesh::PatchLevel(patch); }
+	zx::visibility::PatchWalk(patch);
+	return true;
+}
+
 bool FLevelRenderer::RequireGLNodes() { return true; }
 
 int FLevelRenderer::GetMaxViewPitch(bool down)

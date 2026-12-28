@@ -1,0 +1,370 @@
+// fuactl scenarios leveledit, leveleditpictures: the map's walls and sectors moved, split and added by scripts, on the scenarios' template maps.
+// Build: zt-bcc -target fua -i <zt-bcc>/lib edit.bcs edit.o
+#library "edit"
+#import "zcommon.bcs"
+
+void Say( str what, int value ) {
+   Log( s: "GEO ", s: what, s: " ", d: value );
+}
+
+int Whole( fixed value ) {
+   return ( value + 0.5 ) >> 16;
+}
+
+int Tagged( int tag ) {
+   return fua_TaggedSector( tag, 0 );
+}
+
+// A place as x * 10000 + y, in whole units.
+int Place( int tid ) {
+   return Whole( GetActorX( tid ) ) * 10000 + Whole( GetActorY( tid ) );
+}
+
+int Corner( int vertex ) {
+   return Whole( fua_VertexX( vertex ) ) * 10000 + Whole( fua_VertexY( vertex ) );
+}
+
+// What the map is after script 920, asked again after a save and a load.
+void State( void ) {
+   Say( "sectors", fua_LevelCount( FUA_COUNT_SECTORS ) );
+   Say( "lines", fua_LevelCount( FUA_COUNT_LINES ) );
+   Say( "lastvertex", Corner( fua_LevelCount( FUA_COUNT_VERTICES ) - 1 ) );
+   Say( "behindwall", fua_PointSector( 48.0, 512.0 ) );
+   Say( "beforewall", fua_PointSector( 110.0, 512.0 ) );
+   Say( "newfloor", Whole( fua_SectorPlaneZ( Tagged( 9 ), 0, 700.0, 700.0 ) ) );
+   Say( "platform", Whole( fua_SectorInfo( Tagged( 3 ), SI_CENTREX ) ) );
+   Say( "rider", Place( 41 ) );
+   Say( "lifted", Whole( GetActorZ( 42 ) ) );
+}
+
+script 920 ( void ) {
+   Say( "seen", CheckSight( 44, 45, 0 ) );
+   // A vertex put in the west wall and pushed 96 units into the hall, past the barrel beside it.
+   int wall = fua_LineWithId( 20, 0 );
+   int middle = fua_SplitLine( wall, 0.5 );
+   Say( "split", Corner( middle ) );
+   Say( "parts", fua_LineInfo( wall, LI_LENGTH ) >> 16 );
+   Say( "pushed", fua_MoveVertex( middle, 96.0, 512.0 ) );
+   Say( "wanted", Corner( middle ) );
+   Say( "ends", fua_VertexLine( middle, 0 ) == wall && fua_VertexLine( middle, 1 ) >= 0 && fua_VertexLine( middle, 2 ) == -1 );
+   Say( "same", fua_PointSector( 48.0, 512.0 ) );
+   Delay( 1 );
+   Say( "parts", fua_LineInfo( wall, LI_LENGTH ) >> 16 );
+   Say( "ids", fua_LineWithId( 20, 1 ) >= 0 && fua_LineWithId( 20, 2 ) == -1 );
+   Say( "clear", GetActorX( 40 ) > 96.0 && fua_ActorSector( 40 ) == 0 );
+   Say( "inwall", fua_PointFits( 100.0, 512.0, 0.0, 16.0, 56.0 ) );
+
+   // The wall now stands between two barrels, where one is seen from the other before and a trace north runs into it 120 units on.
+   Say( "seen", CheckSight( 44, 45, 0 ) );
+   int t = fua_TracerCreate();
+   fua_LineTrace( t, fua_GetActorHandle( 44 ), 0.25, 2048.0, 0.0, 0, 16.0 );
+   Say( "traced", Whole( fua_TraceResult( t, TR_Distance ) ) );
+   fua_TracerFree( t );
+
+   // A platform moved, then turned, with the barrel on it.
+   int platform = Tagged( 3 );
+   Say( "moved", fua_MoveSector( platform, 64.0, 0.0 ) );
+   Delay( 1 );
+   Say( "rider", Place( 41 ) );
+   Say( "ridez", GetActorZ( 41 ) >> 16 );
+   Say( "ridden", fua_ActorSector( 41 ) == platform );
+   Say( "turned", fua_RotateSector( platform, 0.25 ) );
+   Delay( 1 );
+   Say( "rider", Place( 41 ) );
+   Say( "facing", GetActorAngle( 41 ) );
+
+   // What doesn't fit is refused.
+   Say( "through", fua_MoveSector( platform, -600.0, 0.0 ) );
+   Say( "over", fua_MoveSector( platform, 0.0, 2000.0 ) );
+   Say( "badvertex", fua_MoveVertex( 9999, 0.0, 0.0 ) );
+   Say( "badline", fua_SplitLine( wall, 0.0 ) );
+   Say( "nosector", fua_MoveSector( 9999, 8.0, 0.0 ) );
+   Say( "inwalls", fua_AddSector( 100.0, 512.0, 64.0, 6, 9 ) );
+   Say( "toofar", fua_AddSector( -32100.0, 512.0, 64.0, 6, 9 ) );
+   Say( "twocorners", fua_AddSector( 700.0, 700.0, 64.0, 2, 9 ) );
+
+   // A six-sided sector under a barrel, raised by its tag as any other, that stops another barrel.
+   Say( "added", fua_AddSector( 700.0, 700.0, 64.0, 6, 9 ) );
+   Delay( 1 );
+   Say( "inside", fua_ActorSector( 42 ) == Tagged( 9 ) );
+   Say( "sides", fua_SectorInfo( Tagged( 9 ), SI_LINECOUNT ) );
+   Say( "sideid", fua_LineWithId( 9, 5 ) >= 0 && fua_LineWithId( 9, 6 ) == -1 );
+   Floor_RaiseByValue( 9, 256, 48 );
+   Delay( 10 );
+   Say( "lifted", Whole( GetActorZ( 42 ) ) );
+   SetActorVelocity( 43, 12.0, 0.0, 0.0, false, false );
+   Delay( 35 );
+   Say( "stopped", GetActorX( 43 ) > 560.0 && GetActorX( 43 ) < 636.0 );
+   State();
+   Say( "done", 1 );
+}
+
+script 921 ( void ) {
+   State();
+   Say( "done", 1 );
+}
+
+script 922 ( void ) {
+   Say( "reset", fua_ResetVertex( -1 ) );
+   Delay( 1 );
+   Say( "behindwall", fua_PointSector( 48.0, 512.0 ) );
+   Say( "platform", Whole( fua_SectorInfo( Tagged( 3 ), SI_CENTREX ) ) );
+   Say( "rows", fua_MoveLine( fua_LineWithId( 23, 0 ), 128.0, 0.0 ) );
+   Delay( 1 );
+   Say( "wider", fua_PointSector( 1100.0, 512.0 ) );
+   Say( "done", 1 );
+}
+
+// What script 924 leaves, asked again after a save and a load.
+void Left( void ) {
+   Say( "sectors", fua_LevelCount( FUA_COUNT_SECTORS ) );
+   Say( "lines", fua_LevelCount( FUA_COUNT_LINES ) );
+   Say( "gone", fua_PointSector( 700.0, 700.0 ) );
+   Say( "whole", fua_LineInfo( fua_LineWithId( 20, 0 ), LI_LENGTH ) >> 16 );
+   Say( "pillar", Whole( fua_SectorInfo( Tagged( 12 ), SI_CENTREX ) ) );
+   Say( "corners", fua_SectorInfo( Tagged( 12 ), SI_LINECOUNT ) );
+}
+
+// What was added taken away again, its places given to what comes next, and a wall pushing a row of monsters.
+script 924 ( void ) {
+   int wall = fua_LineWithId( 20, 0 ), middle = fua_LineInfo( wall, LI_V2 );
+   Say( "corner", fua_RemoveVertex( fua_LineInfo( wall, LI_V1 ) ) );
+   Say( "joined", fua_RemoveVertex( middle ) );
+   Say( "again", fua_RemoveVertex( middle ) );
+   Delay( 1 );
+   Say( "whole", fua_LineInfo( wall, LI_LENGTH ) >> 16 );
+   Say( "ids", fua_LineWithId( 20, 0 ) == wall && fua_LineWithId( 20, 1 ) == -1 );
+   Say( "mapsown", fua_RemoveSector( Tagged( 3 ) ) );
+   Say( "removed", fua_RemoveSector( Tagged( 9 ) ) );
+   Delay( 1 );
+   Say( "tagged", Tagged( 9 ) );
+   Say( "under", fua_ActorSector( 42 ) );
+   Delay( 20 );
+   Say( "fell", Whole( GetActorZ( 42 ) ) );
+
+   // One in another keeps that there until it goes itself, in the same tic even.
+   Say( "reused", fua_AddSector( 800.0, 300.0, 48.0, 6, 10 ) );
+   Say( "within", fua_AddSector( 800.0, 300.0, 16.0, 4, 11 ) );
+   Delay( 1 );
+   Say( "ids", fua_LineWithId( 10, 5 ) >= 0 && fua_LineWithId( 11, 3 ) >= 0 && fua_LineWithId( 11, 4 ) == -1 );
+   int outer = Tagged( 10 );
+   Say( "holds", fua_RemoveSector( outer ) );
+   Say( "inner", fua_RemoveSector( Tagged( 11 ) ) );
+   Say( "outer", fua_RemoveSector( outer ) );
+   Say( "pillar", fua_AddSector( 860.0, 300.0, 40.0, 5, 12 ) );
+   Delay( 1 );
+
+   // The east wall comes 60 units in: past the middle of one imp, which pushes the other on, and into a medikit.
+   SpawnForced( "DoomImp", 1120.0, 512.0, 0.0, 50 );
+   SpawnForced( "DoomImp", 1078.0, 512.0, 0.0, 51 );
+   SpawnForced( "Medikit", 1120.0, 700.0, 0.0, 52 );
+   Thing_Deactivate( 50 );
+   Thing_Deactivate( 51 );
+   Say( "closing", fua_MoveLine( fua_LineWithId( 23, 0 ), -60.0, 0.0 ) );
+   Delay( 1 );
+   Say( "first", Place( 50 ) );
+   Say( "second", Place( 51 ) );
+   Say( "item", Place( 52 ) );
+   Left();
+   Say( "done", 1 );
+}
+
+script 925 ( void ) {
+   Left();
+   Say( "outer", fua_RemoveSector( Tagged( 12 ) ) );
+   Say( "split", Corner( fua_SplitLine( fua_LineWithId( 20, 0 ), 0.25 ) ) );
+   Delay( 1 );
+   Say( "ids", fua_LineWithId( 20, 1 ) >= 0 && fua_LineWithId( 12, 0 ) == -1 );
+   Say( "lines", fua_LevelCount( FUA_COUNT_LINES ) );
+   Say( "done", 1 );
+}
+
+// netleveledit: a netgame's server and clients all say no, and the map stays as it was.
+void Refused( void ) {
+   int wall = fua_LineWithId( 20, 0 ), corner = fua_LineInfo( wall, LI_V1 );
+   Say( "split", fua_SplitLine( wall, 0.5 ) );
+   Say( "vertex", fua_MoveVertex( corner, 8.0, 8.0 ) );
+   Say( "line", fua_MoveLine( wall, 8.0, 0.0 ) );
+   Say( "sector", fua_MoveSector( Tagged( 3 ), 8.0, 0.0 ) );
+   Say( "turn", fua_RotateSector( Tagged( 3 ), 0.25 ) );
+   Say( "add", fua_AddSector( 700.0, 700.0, 64.0, 6, 9 ) );
+   Say( "reset", fua_ResetVertex( -1 ) );
+   Say( "ends", fua_VertexLine( corner, 0 ) == wall );
+   Say( "unsplit", fua_RemoveVertex( corner ) );
+   Say( "remove", fua_RemoveSector( Tagged( 3 ) ) );
+}
+
+void Kept( void ) {
+   Say( "sectors", fua_LevelCount( FUA_COUNT_SECTORS ) );
+   Say( "lines", fua_LevelCount( FUA_COUNT_LINES ) );
+   Say( "corner", Corner( fua_LineInfo( fua_LineWithId( 20, 0 ), LI_V1 ) ) );
+}
+
+script 923 ( void ) net {
+   Refused();
+   Delay( 2 );
+   Kept();
+}
+
+script 1923 ( void ) clientside {
+   Refused();
+   Delay( 2 );
+   Kept();
+}
+
+// leveleditpictures: the plain map made into the one built in that shape.
+// Moves a sector's planes to two heights at once; the ceiling goes first when it has to make way.
+void Shape( int tag, int floor, int ceiling ) {
+   Ceiling_MoveToValue( tag, 32000, ceiling < 0 ? -ceiling : ceiling, ceiling < 0 );
+   Floor_MoveToValue( tag, 32000, floor < 0 ? -floor : floor, floor < 0 );
+}
+
+// The slab made by script 940, what stands on it and under it, and the shelf's own.
+void Floors( void ) {
+   int slab = Tagged( 51 );
+   fixed x = fua_SectorInfo( slab, SI_CENTREX );
+   Say( "slab", Whole( x ) );
+   Say( "rider", Place( 41 ) );
+   Say( "riderz", Whole( GetActorZ( 41 ) ) );
+   Say( "under", fua_PointFits( x, 512.0, 0.0, 10.0, 56.0 ) );
+   Say( "in", fua_PointFits( x, 512.0, 90.0, 10.0, 56.0 ) );
+   Say( "beside", fua_PointFits( x - 100.0, 512.0, 90.0, 10.0, 56.0 ) );
+   Say( "shelf", fua_PointFits( 660.0, 660.0, 20.0, 8.0, 40.0 ) );
+   Say( "inshelf", fua_PointFits( 704.0, 704.0, 20.0, 8.0, 40.0 ) );
+   Say( "onshelf", Whole( GetActorZ( 43 ) ) );
+}
+
+// A 3D floor made of nothing: a control sector outside the map and a sector in the hall to show it in, moved with a barrel on it.
+script 940 ( void ) {
+   int control = fua_AddSector( -512.0, 512.0, 64.0, 4, 50 ), slab = fua_AddSector( 300.0, 512.0, 64.0, 4, 51, 0.125 ), inner = fua_AddSector( 704.0, 704.0, 24.0, 4, 52 );
+   Say( "made", control > 0 && slab > 0 && inner > 0 );
+   Delay( 1 );
+   Say( "outside", fua_PointSector( -512.0, 512.0 ) == control );
+   Say( "void", fua_PointSector( -400.0, 512.0 ) );
+   Say( "onesided", fua_LineInfo( fua_SectorLine( control, 0 ), LI_BACKSECTOR ) );
+   Shape( 50, 64, 80 );
+   Delay( 2 );
+   Say( "badkind", fua_Add3DFloor( slab, control, FUA_FLOOR_INSIDES ) );
+   Say( "itself", fua_Add3DFloor( slab, slab ) );
+   Say( "shown", fua_Add3DFloor( slab, control ) );
+   Say( "again", fua_Add3DFloor( slab, control ) );
+   Delay( 1 );
+   Say( "in", fua_PointFits( 300.0, 512.0, 40.0, 10.0, 56.0 ) );
+   Say( "on", fua_PointFits( 300.0, 512.0, 80.0, 10.0, 56.0 ) );
+   SetActorPosition( 41, 300.0, 512.0, 80.0, false );
+   SetActorPosition( 43, 704.0, 704.0, 48.0, false );
+   Delay( 10 );
+   Say( "held", Whole( GetActorZ( 41 ) ) );
+   for ( int t = 0; t < 50; ++t ) {
+      fua_MoveSector( slab, 2.0, 0.0 );
+      Delay( 1 );
+   }
+   Say( "stayed", Place( 42 ) );
+   FloorAndCeiling_RaiseByValue( 50, 16, 40 );
+   Delay( 25 );
+   Floors();
+   Say( "done", 1 );
+}
+
+script 941 ( void ) {
+   Floors();
+   Say( "done", 1 );
+}
+
+// Taken away again, the map's own shelf too, whose copy in the sector added there stays.
+script 942 ( void ) {
+   int control = Tagged( 50 ), slab = Tagged( 51 );
+   Say( "gone", fua_Remove3DFloor( slab, control ) );
+   Say( "again", fua_Remove3DFloor( slab, control ) );
+   Say( "shelfgone", fua_Remove3DFloor( Tagged( 60 ), Tagged( 61 ) ) );
+   Delay( 50 );
+   Floors();
+   Say( "back", fua_Add3DFloor( slab, control, FUA_FLOOR_PASS ) );
+   Delay( 1 );
+   Say( "passes", fua_PointFits( fua_SectorInfo( slab, SI_CENTREX ), 512.0, 90.0, 10.0, 56.0 ) );
+   Say( "removed", fua_RemoveSector( control ) );
+   Say( "shows", fua_Remove3DFloor( slab, control ) );
+   Delay( 1 );
+   Say( "outside", fua_PointSector( -512.0, 512.0 ) );
+   Say( "done", 1 );
+}
+
+script 943 ( void ) {
+   Floors();
+   Say( "outside", fua_PointSector( -512.0, 512.0 ) );
+   Say( "done", 1 );
+}
+
+void Turn( int tag, fixed x, fixed dx, fixed dy ) {
+   fua_RotateSector( Tagged( tag ), 0.125, x, -640.0 );
+   fua_MoveSector( Tagged( tag ), dx, dy );
+}
+
+script 930 ( void ) {
+   // Cut 352 units along, so a texture that started anew would show.
+   fua_MoveVertex( fua_SplitLine( fua_LineWithId( 20, 0 ), 0.34375 ), 96.0, 512.0 );
+   fua_MoveSector( Tagged( 3 ), 24.0, 40.0 );
+   fua_RotateSector( Tagged( 4 ), 0.25 );
+   fua_MoveLine( fua_LineWithId( 22, 0 ), 0.0, -64.0 );
+   fua_AddSector( 704.0, 704.0, 64.0, 6, 9 );
+   fua_MoveSector( Tagged( 6 ), 48.0, 32.0 );
+   // What goes along: a 3D floor, a slope, the sectors inside, and all of it home again.
+   Turn( 30, 192.0, 24.0, -16.0 );
+   Turn( 31, 448.0, -16.0, 24.0 );
+   Turn( 32, 704.0, 16.0, 16.0 );
+   fua_MoveSector( Tagged( 33 ), 16.0, 8.0 );
+   Delay( 1 );
+   fua_RotateSector( Tagged( 33 ), 0.02 );
+   for ( int i = 0; i < fua_SectorInfo( Tagged( 33 ), SI_VERTEXCOUNT ); ++i ) {
+      fua_ResetVertex( fua_SectorVertex( Tagged( 33 ), i ) );
+   }
+   // Two that go again and leave nothing to see.
+   int back = fua_SplitLine( fua_LineWithId( 23, 0 ), 0.3 ), pit = fua_AddSector( 800.0, 200.0, 48.0, 5, 13 );
+   // A slab over the pool's water, with a control sector of its own in the void.
+   int slab = fua_AddSector( 1600.0, 420.0, 48.0, 6, 14 ), control = fua_AddSector( 2100.0, 300.0, 32.0, 4, 15 );
+   Delay( 1 );
+   Shape( 15, 16, 32 );
+   ChangeFloor( 15, "FLAT20" );
+   ChangeCeiling( 15, "FLAT20" );
+   SetLineTexture( 15, SIDE_FRONT, TEXTURE_MIDDLE, "METAL" );
+   Delay( 2 );
+   fua_Add3DFloor( slab, control );
+   Floor_RaiseByValue( 9, 2048, 48 );
+   Floor_RaiseByValue( 13, 2048, 24 );
+   Delay( 1 );
+   fua_RemoveVertex( back );
+   fua_RemoveSector( pit );
+}
+
+int g_seed = 7;
+
+int Pick( int count ) {
+   g_seed = g_seed * 1103515245 + 12345;
+   return ( ( g_seed >> 16 ) & 0x7fff ) % count;
+}
+
+// leveleditwhole: a real map's vertices nudged, walls split and pillars raised all over it, some of them taken away again.
+script 931 ( void ) {
+   static int spots[20] = { -100, -192, 1440, 960, 1600, -950, 448, -250, 896, 660, 1552, -230, 1100, 460, -144, -960, 2016, -40, 672, -560 };
+   int corners[10];
+   int count = fua_LevelCount( FUA_COUNT_VERTICES ), lines = fua_LevelCount( FUA_COUNT_LINES );
+   for ( int t = 0; t < 10; ++t ) {
+      for ( int i = 0; i < 60; ++i ) {
+         int vertex = Pick( count );
+         fixed dx = ( Pick( 25 ) - 12 ) * 1.0, dy = ( Pick( 25 ) - 12 ) * 1.0;
+         fua_MoveVertex( vertex, fua_VertexX( vertex ) + dx, fua_VertexY( vertex ) + dy );
+      }
+      corners[t] = fua_SplitLine( Pick( lines ), 0.5 );
+      fixed x = ( Pick( 25 ) - 12 ) * 1.0, y = ( Pick( 25 ) - 12 ) * 1.0;
+      fua_MoveVertex( corners[t], fua_VertexX( corners[t] ) + x, fua_VertexY( corners[t] ) + y );
+      fua_AddSector( spots[t * 2] * 1.0, spots[t * 2 + 1] * 1.0, 20.0, 3 + t % 6, 500 + t );
+      if ( t > 0 ) {
+         Floor_RaiseByValue( 499 + t, 2048, 24 + 4 * t );
+      }
+      if ( t > 4 && t % 2 ) {
+         fua_RemoveSector( Tagged( 495 + t ) );
+         fua_RemoveVertex( corners[t - 4] );
+      }
+      Delay( 1 );
+   }
+}

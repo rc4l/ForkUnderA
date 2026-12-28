@@ -149,6 +149,8 @@
 #include "features/acs-fields/acsfields.h"   // [Doruk-Aksoy] field access by name, fua_ 24030-24031
 #include "features/acs-queries/acsqueries.h"   // [Doruk-Aksoy] actor queries, fua_ 24040-24048
 #include "features/acs-traces/acstraces.h"   // [Doruk-Aksoy] line traces, fua_ 24050-24061
+#include "features/level-geometry/levelgeometry.h"   // [Doruk-Aksoy] sectors, lines and vertices, fua_ 24170-24192
+#include "features/level-edit/leveledit.h"   // [Doruk-Aksoy] moving, splitting and adding them, fua_ 24193-24200
 #include "features/acs-random/acsrandom.h"   // [Doruk-Aksoy] named random streams, fua_ 24070-24072
 #include "features/acs-random/computation/random_compute.h"
 #include "features/hudmsg-layers/hudlayers.h"   // [Doruk-Aksoy] the HudMessage layer a type names
@@ -2141,6 +2143,18 @@ FBehavior *FBehavior::StaticLoadModule (int lumpnum, FileReader *fr, int len)
 	}
 
 	return new FBehavior (lumpnum, fr, len);
+}
+
+bool FBehavior::StaticCallsAny (int first, int last)
+{
+	for (unsigned int i = 0; i < StaticModules.Size(); ++i)
+	{
+		if (zx::leveledit::ComputeCallsAny (StaticModules[i]->Data, StaticModules[i]->DataSize, DLevelScript::PCD_CALLFUNC, first, last))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 bool FBehavior::StaticCheckAllGood ()
@@ -6264,6 +6278,43 @@ enum EACSFunctions
 	ACSF_fua_NetIDRef,					// (int netref)
 	// [Doruk-Aksoy] features/actor-refs: SetPointer on any actor, the activator left alone.
 	ACSF_fua_SetPointer,				// (int ref, int aaptr, int targetRef [, int ptrflags])
+	// [Doruk-Aksoy] features/level-geometry: the map's sectors, lines and vertices, by index.
+	ACSF_fua_ActorSector = 24170,		// (int tid)
+	ACSF_fua_PointSector,				// (fixed x, fixed y)
+	ACSF_fua_PointLocation,				// (fixed x, fixed y, fixed z)
+	ACSF_fua_SectorPlaneZ,				// (int sector, int plane, fixed x, fixed y)
+	ACSF_fua_SectorLine,				// (int sector, int i)
+	ACSF_fua_SectorVertex,				// (int sector, int i)
+	ACSF_fua_VertexX,					// (int vertex)
+	ACSF_fua_VertexY,					// (int vertex)
+	ACSF_fua_NearestLine,				// (fixed x, fixed y, fixed maxdist [, int kind [, fixed z, fixed height]])
+	ACSF_fua_ActorNearestLine,			// (int tid, fixed maxdist [, int kind])
+	ACSF_fua_LineFromPoint,				// (int line, fixed x, fixed y, int prop)
+	ACSF_fua_SectorInPlay,				// (int sector [, fixed climb])
+	ACSF_fua_LevelCount,				// (int kind)
+	ACSF_fua_TaggedSector,				// (int tag, int i)
+	ACSF_fua_LineWithId,				// (int id, int i)
+	ACSF_fua_PointFits,					// (fixed x, fixed y, fixed z, fixed radius, fixed height)
+	ACSF_fua_FindSpot,					// (int sector, fixed radius, fixed height)
+	ACSF_fua_SpotX,						// ()
+	ACSF_fua_SpotY,						// ()
+	ACSF_fua_SpotZ,						// ()
+	ACSF_fua_SectorNeighbour,			// (int sector, int i)
+	ACSF_fua_FindLines,					// (fixed x, fixed y, fixed radius [, int kind])
+	ACSF_fua_FoundLine,					// (int i)
+	// [Doruk-Aksoy] features/level-edit: changes to the map's geometry, made at the end of the tic.
+	ACSF_fua_MoveVertex,				// (int vertex, fixed x, fixed y)
+	ACSF_fua_MoveLine,					// (int line, fixed dx, fixed dy)
+	ACSF_fua_MoveSector,				// (int sector, fixed dx, fixed dy)
+	ACSF_fua_RotateSector,				// (int sector, fixed angle [, fixed x, fixed y [, fixed dx, fixed dy]])
+	ACSF_fua_SplitLine,					// (int line, fixed fraction)
+	ACSF_fua_AddSector,					// (fixed x, fixed y, fixed radius, int corners, int tag [, fixed angle])
+	ACSF_fua_ResetVertex,				// (int vertex)
+	ACSF_fua_VertexLine,				// (int vertex, int i)
+	ACSF_fua_RemoveVertex,				// (int vertex)
+	ACSF_fua_RemoveSector,				// (int sector)
+	ACSF_fua_Add3DFloor,				// (int sector, int control [, int kind, int flags, int alpha])
+	ACSF_fua_Remove3DFloor,				// (int sector, int control)
 	// [Doruk-Aksoy] features/level-exit: the exit an event held, carried out and described.
 	ACSF_fua_ResumeLevelExit = 24220,	// ()
 	ACSF_fua_LevelExitInfo,				// (int prop)
@@ -6272,6 +6323,10 @@ enum EACSFunctions
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
 static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its number");
+static_assert(ACSF_fua_ActorSector == zx::levelgeometry::kActorSector && ACSF_fua_NearestLine == zx::levelgeometry::kNearestLine
+	&& ACSF_fua_SectorInPlay == zx::levelgeometry::kSectorInPlay && ACSF_fua_LineWithId == zx::levelgeometry::kLineWithId
+	&& ACSF_fua_FindSpot == zx::levelgeometry::kFindSpot && ACSF_fua_FoundLine == zx::levelgeometry::kFoundLine, "the level geometry functions keep their numbers");
+static_assert(ACSF_fua_MoveVertex == zx::leveledit::kMoveVertex && ACSF_fua_SplitLine == zx::leveledit::kSplitLine && ACSF_fua_Remove3DFloor == zx::leveledit::kRemoveFloor, "the level edit functions keep their numbers");
 static_assert(ACSF_fua_ResumeLevelExit == zx::levelexit::kResumeLevelExit && ACSF_fua_LevelExitInfo == zx::levelexit::kLevelExitInfo
 	&& ACSF_fua_LevelExitMap == zx::levelexit::kLevelExitMap, "the fua_ level exit functions keep their numbers");
 static_assert(ACSF_fua_ActivatorRef == 24145 && ACSF_fua_IsRef == 24146 && ACSF_fua_LastSpawned == 24147 && ACSF_fua_LastSpawnedCount == 24148
@@ -8111,6 +8166,107 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_SectorInfo:
 			return zx::acstraces::SectorInfo( args[0], args[1] );
+
+		// [Doruk-Aksoy] features/level-geometry: tid 0 is the activator.
+		case ACSF_fua_ActorSector:
+			return zx::levelgeometry::ActorSector( SingleActorFromTID( args[0], activator ) );
+
+		case ACSF_fua_PointSector:
+			return zx::levelgeometry::PointSector( args[0], args[1] );
+
+		case ACSF_fua_PointLocation:
+			return zx::levelgeometry::PointLocation( args[0], args[1], args[2] );
+
+		case ACSF_fua_SectorPlaneZ:
+			return zx::levelgeometry::SectorPlaneZ( args[0], args[1], args[2], args[3] );
+
+		case ACSF_fua_SectorLine:
+			return zx::levelgeometry::SectorLine( args[0], args[1] );
+
+		case ACSF_fua_SectorVertex:
+			return zx::levelgeometry::SectorVertex( args[0], args[1] );
+
+		case ACSF_fua_VertexX:
+		case ACSF_fua_VertexY:
+			return zx::levelgeometry::VertexCoordinate( args[0], funcIndex == ACSF_fua_VertexY );
+
+		case ACSF_fua_NearestLine:
+			return zx::levelgeometry::NearestLine( args[0], args[1], args[2], argCount > 3 ? args[3] : 0, argCount > 4, argCount > 4 ? args[4] : 0, argCount > 5 ? args[5] : 0 );
+
+		case ACSF_fua_ActorNearestLine:
+			return zx::levelgeometry::ActorNearestLine( SingleActorFromTID( args[0], activator ), args[1], argCount > 2 ? args[2] : 0 );
+
+		case ACSF_fua_LineFromPoint:
+			return zx::levelgeometry::LineFromPoint( args[0], args[1], args[2], args[3] );
+
+		case ACSF_fua_SectorInPlay:
+			return zx::levelgeometry::SectorInPlay( args[0], argCount > 1 ? args[1] : zx::levelgeometry::ComputeUnitsToAcs( zx::levelgeometry::kPlayerClimb ) );
+
+		case ACSF_fua_LevelCount:
+			return zx::levelgeometry::LevelCount( args[0] );
+
+		case ACSF_fua_TaggedSector:
+			return zx::levelgeometry::TaggedSector( args[0], args[1] );
+
+		case ACSF_fua_LineWithId:
+			return zx::levelgeometry::LineWithId( args[0], args[1] );
+
+		case ACSF_fua_PointFits:
+			return zx::levelgeometry::PointFits( args[0], args[1], args[2], args[3], args[4] );
+
+		case ACSF_fua_FindSpot:
+			return zx::levelgeometry::FindSpot( args[0], args[1], args[2] );
+
+		case ACSF_fua_SpotX:
+		case ACSF_fua_SpotY:
+		case ACSF_fua_SpotZ:
+			return zx::levelgeometry::SpotCoordinate( funcIndex - ACSF_fua_SpotX );
+
+		case ACSF_fua_SectorNeighbour:
+			return zx::levelgeometry::SectorNeighbour( args[0], args[1] );
+
+		case ACSF_fua_FindLines:
+			return zx::levelgeometry::FindLines( args[0], args[1], args[2], argCount > 3 ? args[3] : 0 );
+
+		case ACSF_fua_FoundLine:
+			return zx::levelgeometry::FoundLine( args[0] );
+
+		// [Doruk-Aksoy] features/level-edit.
+		case ACSF_fua_MoveVertex:
+			return zx::leveledit::MoveVertex( args[0], args[1], args[2] );
+
+		case ACSF_fua_MoveLine:
+			return zx::leveledit::MoveLine( args[0], args[1], args[2] );
+
+		case ACSF_fua_MoveSector:
+			return zx::leveledit::MoveSector( args[0], args[1], args[2] );
+
+		case ACSF_fua_RotateSector:
+			return zx::leveledit::RotateSector( args[0], args[1], argCount > 3, argCount > 3 ? args[2] : 0, argCount > 3 ? args[3] : 0, argCount > 5 ? args[4] : 0, argCount > 5 ? args[5] : 0 );
+
+		case ACSF_fua_SplitLine:
+			return zx::leveledit::SplitLine( args[0], args[1] );
+
+		case ACSF_fua_AddSector:
+			return zx::leveledit::AddSector( args[0], args[1], args[2], args[3], args[4], argCount > 5 ? args[5] : 0 );
+
+		case ACSF_fua_ResetVertex:
+			return zx::leveledit::ResetVertex( args[0] );
+
+		case ACSF_fua_VertexLine:
+			return zx::leveledit::VertexLine( args[0], args[1] );
+
+		case ACSF_fua_RemoveVertex:
+			return zx::leveledit::RemoveVertex( args[0] );
+
+		case ACSF_fua_RemoveSector:
+			return zx::leveledit::RemoveSector( args[0] );
+
+		case ACSF_fua_Add3DFloor:
+			return zx::leveledit::Add3DFloor( args[0], args[1], argCount > 2 ? args[2] : 1, argCount > 3 ? args[3] : 0, argCount > 4 ? args[4] : 255 );
+
+		case ACSF_fua_Remove3DFloor:
+			return zx::leveledit::Remove3DFloor( args[0], args[1] );
 
 		// [Doruk-Aksoy] features/acs-traces: a thick trace's radius and half-height, the height the radius when left out.
 		case ACSF_fua_TracerSize:

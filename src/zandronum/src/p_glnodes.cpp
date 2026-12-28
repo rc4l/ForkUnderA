@@ -1412,6 +1412,18 @@ static bool PointOnLine (int x, int y, int x1, int y1, int dx, int dy)
 //
 //==========================================================================
 
+// [Doruk-Aksoy] Whether all of a subsector lies on one line, split from P_SetRenderSector for features/level-edit.
+bool P_SubsectorDegenerate (const subsector_t *ss)
+{
+	const seg_t *const seg = ss->firstline;
+	for (DWORD j = 2; j < ss->numlines; j++)
+	{
+		if (!PointOnLine((int)(seg[j].v1->x),(int)( seg[j].v1->y),(int)( seg->v1->x),(int)( seg->v1->y),(int)( seg->v2->x-seg->v1->x),(int)( seg->v2->y-seg->v1->y)))
+			return false;
+	}
+	return true;
+}
+
 void P_SetRenderSector()
 {
 	int 				i;
@@ -1493,16 +1505,8 @@ void P_SetRenderSector()
 
 		// Check for one-dimensional subsectors. These should be ignored when
 		// being processed for automap drawing etc.
-		ss->flags |= SSECF_DEGENERATE;
-		for(j=2; j<ss->numlines; j++)
-		{
-			if (!PointOnLine((int)(seg[j].v1->x),(int)( seg[j].v1->y),(int)( seg->v1->x),(int)( seg->v1->y),(int)( seg->v2->x-seg->v1->x),(int)( seg->v2->y-seg->v1->y)))
-			{
-				// Not on the same line
-				ss->flags &= ~SSECF_DEGENERATE;
-				break;
-			}
-		}
+		if (P_SubsectorDegenerate (ss)) ss->flags |= SSECF_DEGENERATE;
+		else ss->flags &= ~SSECF_DEGENERATE;
 
 		seg = ss->firstline;
 		for(j=0; j<ss->numlines; j++)

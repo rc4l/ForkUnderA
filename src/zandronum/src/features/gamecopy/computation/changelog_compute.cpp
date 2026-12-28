@@ -14,6 +14,11 @@ void ComputeLogReset(ChangeLog &log, int count, bool whole)
 	log.whole = whole;
 }
 
+void ComputeLogGrow(ChangeLog &log, int count)
+{
+	if (count > (int)log.noted.size()) log.noted.resize(count, 0);
+}
+
 void ComputeLogNote(ChangeLog &log, int index)
 {
 	if (index < 0 || index >= (int)log.noted.size())

@@ -142,6 +142,14 @@ void ResetDecalSides()
 	ComputeLogReset(g_decalSides, 0, true);
 }
 
+void GrowDecalSides()
+{
+	if (!g_decalSides.whole) ComputeLogGrow(g_decalSides, numsides);
+	if (g_count.empty()) return;
+	g_first.resize(numsides, 0);
+	g_count.resize(numsides, 0);
+}
+
 int DecalSidesMissed()
 {
 	int missed = 0;

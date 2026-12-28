@@ -56,12 +56,13 @@ struct SurfaceKey
 	int          litSector, litKind, litSideLight, litContrast;
 	unsigned int litFlags;   // [rc4l] its side's absolute and kept-in-fog flags and its noFog, one bit each
 	int          liftSlot;   // [Doruk-Aksoy] the lift table entry its record names, -1 for none
+	int          linkId;     // [Doruk-Aksoy] the subsector or side its record names it by to the light lists and the walk, -1 for none
 
 	SurfaceKey()
 		: material(0), baseTex(0), rangeOffset(0), rangeCount(0), blendMode(0), translation(0),
 		  alpha(1.f), colorR(1.f), colorG(1.f), colorB(1.f), softLight(-1.f), fogDensity(0.f),
 		  fogColor(0), fogMode(0), normX(0.f), normY(0.f), normZ(0.f), scrollU(0.f), scrollV(0.f),
-		  litSector(-1), litKind(0), litSideLight(0), litContrast(0), litFlags(0), liftSlot(-1) {}
+		  litSector(-1), litKind(0), litSideLight(0), litContrast(0), litFlags(0), liftSlot(-1), linkId(-1) {}
 };
 
 // [rc4l] The three answers, ordered by how much work they cost.
@@ -91,10 +92,14 @@ enum RepaintCause
 	kRepaintNormal   = 8,
 	kRepaintScroll   = 16,
 	kRepaintLift     = 32,   // [Doruk-Aksoy] it took or gave up a lift table entry
+	kRepaintLink     = 64,   // [Doruk-Aksoy] features/level-edit gave its place another subsector or side
 };
 
 // [rc4l] The RepaintCause bits for every kind of field that differs between was and now, 0 when none does.
 unsigned ComputeRepaintCauses(const SurfaceKey &was, const SurfaceKey &now);
+
+// [Doruk-Aksoy] Whether a repaint may wait a frame or two: a late light is not seen, but a surface named by a subsector or lift entry that has gone to another place vanishes, or takes that place's lights or height.
+bool ComputeRepaintWaits(unsigned causes);
 
 }} // namespace zx::surfaces
 

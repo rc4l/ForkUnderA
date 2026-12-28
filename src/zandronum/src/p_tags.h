@@ -67,6 +67,8 @@ public:
 	void AddSectorTag(int sector, int tag);
 	void AddLineID(int line, int tag);
 	void RemoveSectorTags(int sect);
+	void RemoveLineIDs(int line);	// [Doruk-Aksoy] features/level-edit, as HashTags then takes it over
+	void CopyLineIDs(int from, int to);
 
 	void DumpTags();
 };

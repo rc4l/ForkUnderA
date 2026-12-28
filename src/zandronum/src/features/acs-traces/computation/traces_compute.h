@@ -172,7 +172,13 @@ enum LineProp
 	kLiY1,
 	kLiX2,
 	kLiY2,
+	// [Doruk-Aksoy] features/level-geometry works out the ones from here on.
+	kLiV1,
+	kLiV2,
+	kLiLength,
+	kLiAngle,
 	kLiPropCount,
+	kLiOwnCount = kLiV1,
 };
 
 // [Doruk-Aksoy] The SI_ properties fua_SectorInfo reads.
@@ -185,7 +191,20 @@ enum SectorProp
 	kSiTag,
 	kSiFlags,
 	kSiDamage,
+	// [Doruk-Aksoy] features/level-geometry works out the ones from here on.
+	kSiLineCount,
+	kSiVertexCount,
+	kSiCentreX,
+	kSiCentreY,
+	kSiMinX,
+	kSiMinY,
+	kSiMaxX,
+	kSiMaxY,
+	kSiArea,
+	kSiInPlay,
+	kSiClimb,
 	kSiPropCount,
+	kSiOwnCount = kSiLineCount,
 };
 
 // [Doruk-Aksoy] The engine's actor, line and trace flag values the masks are built from; the glue checks each against the engine.

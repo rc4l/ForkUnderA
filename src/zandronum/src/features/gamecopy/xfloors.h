@@ -16,6 +16,8 @@ namespace zx { namespace gamecopy {
 void InitXFloors();
 // [rc4l] The level is going: no sector is listed, so nothing reads a freed sector's 3D floors.
 void ForgetXFloors();
+// [Doruk-Aksoy] The sectors a change of the level made or gave 3D floors or took them from, listed if they weren't and copied.
+void PatchXFloors(const std::vector<int> &changed);
 // [rc4l] Copies each such sector's 3D floors and light list into rcXFloor, bumping its rcShape where they changed; between tics, after the sectors' own copy.
 // [Doruk-Aksoy] Only those reading one of the `count` sectors given, or all for none (NULL); `missed`, when given, gets each other one that changed.
 void FillXFloors(const int *changedSectors, int count, std::vector<int> *missed);

@@ -63,7 +63,9 @@
 #include <algorithm>
 #include <atomic>
 #include <map>
+#include <unordered_set>
 #include <vector>
+#include "features/level-patch/levelpatch.h"
 #include "features/telemetry/telemetry.h"
 
 // [rc4l] Slices the player's walk is split into by view angle and run on the job pool: -1 is one a lane, 1 walks it on the main thread alone.
@@ -906,6 +908,7 @@ bool EnterBox(ClipWalk &w, node_t *bsp, int side)
 	}
 	for (int i = g_leakStart[b]; i < g_leakStart[b + 1]; i++)
 	{
+		if (g_leakSegs[i] < 0) continue;   // [Doruk-Aksoy] a seg a change of the geometry took away
 		seg_t *seg = segs + g_leakSegs[i];
 		const unsigned startAngle = ClipAngle(w, seg->v2), endAngle = ClipAngle(w, seg->v1);
 		if (startAngle - endAngle < 0x80000000u || !w.slice->clip.SafeCheckRange(startAngle, endAngle)) continue;
@@ -1094,6 +1097,16 @@ void PreparePolyobjs()
 	}
 }
 
+void TakeCoverageNode(int i)
+{
+	for (int c = 0; c < 2; c++)
+	{
+		void *child = nodes[i].children[c];
+		g_coverageNodes[i].child[c] = ((size_t)child & 1)
+			? ~int((subsector_t *)((BYTE *)child - 1) - subsectors) : int((node_t *)child - nodes);
+	}
+}
+
 // [rc4l] The per-level arrays sized and the BSP's coverage nodes, leaf counts and subsector sectors worked out, once a level.
 void EnsureLevelArrays()
 {
@@ -1101,13 +1114,7 @@ void EnsureLevelArrays()
 	if (!memcmp(now, g_arraysFor, sizeof(now)) && (int)g_subSector.size() == numsubsectors) return;
 	memcpy(g_arraysFor, now, sizeof(now));
 	g_coverageNodes.resize(numnodes);
-	for (int i = 0; i < numnodes; i++)
-		for (int c = 0; c < 2; c++)
-		{
-			void *child = nodes[i].children[c];
-			g_coverageNodes[i].child[c] = ((size_t)child & 1)
-				? ~int((subsector_t *)((BYTE *)child - 1) - subsectors) : int((node_t *)child - nodes);
-		}
+	for (int i = 0; i < numnodes; i++) TakeCoverageNode(i);
 	ComputeLeafCounts(numnodes ? &g_coverageNodes[0] : NULL, numnodes, g_leaves);
 	g_nodeUp.assign(numnodes, -1);
 	g_subUp.assign(numsubsectors, -1);
@@ -1794,6 +1801,51 @@ const int *SidesWalkedThisFrame(int &count)
 	MakeSeenLists();
 	count = (int)g_seenSides.size();
 	return count ? &g_seenSides[0] : NULL;
+}
+
+void PatchWalk(const leveledit::LevelPatch &patch)
+{
+	const int now[6] = { numsubsectors, numsides, numlines, numsectors, numnodes, numvertexes };
+	if (g_subSector.empty()) return;
+	if (now[0] != g_arraysFor[0] || now[4] != g_arraysFor[4] || now[5] != g_arraysFor[5]) { g_arraysFor[0] = -1; return; }
+	ZX_ZONE("leveledit/walk");
+	for (int i : patch.nodes) TakeCoverageNode(i);
+	// [Doruk-Aksoy] A part that a later round replaced has nothing of its own left; one of the same round may just have had its number.
+	std::unordered_set<int> replaced;
+	for (size_t end = patch.parts.size(), first; end > 0; end = first)
+	{
+		for (first = end - 1; first > 0 && patch.parts[first - 1].round == patch.parts[end - 1].round;) first--;
+		for (size_t p = first; p < end; p++)
+		{
+			const leveledit::TreePart &part = patch.parts[p];
+			if (replaced.count(part.root) == 0) ComputePatchedLinks(&g_coverageNodes[0], part.root, part.up, g_nodeUp, g_subUp, g_leaves);
+		}
+		for (size_t p = first; p < end; p++)
+		{
+			replaced.insert(patch.parts[p].nodes.begin(), patch.parts[p].nodes.end());
+			for (int leaf : patch.parts[p].leaves) replaced.insert(~leaf);
+			replaced.insert(patch.parts[p].keptNodes.begin(), patch.parts[p].keptNodes.end());
+			for (int leaf : patch.parts[p].keptLeaves) replaced.insert(~leaf);
+		}
+	}
+	ComputeMissingLeafCounts(&g_coverageNodes[0], numnodes, g_leaves);
+	// [Doruk-Aksoy] A changed node's boxes are made round what is under it, so none of the new segs reaches past one.
+	if (!g_leakSegs.empty())
+	{
+		const std::unordered_set<int> changed(patch.segs.begin(), patch.segs.end());
+		for (int &seg : g_leakSegs) if (changed.count(seg) != 0) seg = -1;
+	}
+	for (int i : patch.subsectors) g_subSector[i] = subsectors[i].sector ? subsectors[i].sector->sectornum : 0;
+	g_lastTransfer = NULL;
+	if (now[1] != g_arraysFor[1]) { g_sideWalked.Resize(numsides, 0); g_sideSeen.Resize(numsides, 0); }
+	if (now[2] != g_arraysFor[2]) g_lineFirst.Resize(numlines, 0);
+	if (now[3] != g_arraysFor[3]) { g_sectorWalked.assign(numsectors, 0); g_sectorSeen.Resize(numsectors, 0); }
+	if (!patch.madeSectors.empty())
+	{
+		g_transferSectors.clear();
+		for (int i = 0; i < numsectors; i++) if (sectors[i].heightsec != NULL) g_transferSectors.push_back(&sectors[i]);
+	}
+	memcpy(g_arraysFor, now, sizeof(now));
 }
 
 void ForgetWalk()

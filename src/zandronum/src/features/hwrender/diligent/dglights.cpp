@@ -227,10 +227,8 @@ static unsigned g_walkNodesFor = ~0u;
 
 static void TakeWalkNodes()
 {
-	if (g_walkNodesFor == zx::levelmesh::LevelGeneration()) return;
-	g_walkNodesFor = zx::levelmesh::LevelGeneration();
-	g_walkNodes.resize(numnodes > 0 ? (size_t)numnodes : 0);
-	for (int n = 0; n < numnodes; n++)
+	const auto take = [](int n)
+	{
 		for (int side = 0; side < 2; side++)
 		{
 			zx::levelmesh::WalkNode &w = g_walkNodes[n];
@@ -238,6 +236,18 @@ static void TakeWalkNodes()
 			void *child = nodes[n].children[side];
 			w.child[side] = ((size_t)child & 1) != 0 ? -1 - int((subsector_t *)((char *)child - 1) - subsectors) : int((node_t *)child - nodes);
 		}
+	};
+	// [Doruk-Aksoy] Only those features/level-edit changed, once the level's are held.
+	static std::vector<int> changed;
+	const bool known = zx::levelmesh::TakeChangedNodes(changed);
+	if (known && g_walkNodesFor == (unsigned)zx::levelmesh::LevelGeneration() && g_walkNodes.size() == (size_t)numnodes)
+	{
+		for (int n : changed) take(n);
+		return;
+	}
+	g_walkNodesFor = zx::levelmesh::LevelGeneration();
+	g_walkNodes.resize(numnodes > 0 ? (size_t)numnodes : 0);
+	for (int n = 0; n < numnodes; n++) take(n);
 }
 
 // [Doruk-Aksoy] Each light by slot as a wide model's list reads it (its buffer place -1 when it is not drawn), a mark per slot for the gather, and each record's list in the light buffer, its first word -1 for none.
