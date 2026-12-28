@@ -1055,7 +1055,8 @@ TEST(SnapshotAnim, AJumpsWayIsTheFramesItsServerRanThatTic)
 }
 
 // [Kaori-Chani] A Death's first tic: 1 names 3, else 2 follows; both lead to 4, whose jump lands on
-// 5, timed. 100 up is a zero-tic chain with no end, and 60 to 80 one whose frames each name two.
+// 5, timed. 100 up is a zero-tic chain with no end, 60 to 80 one whose frames each name two, and
+// 40 a zero-tic frame that follows itself.
 namespace {
 struct AnimDeathOps
 {
@@ -1063,7 +1064,9 @@ struct AnimDeathOps
 	int drawn2;		// [Kaori-Chani] 2's as well
 	int Next(int s) const
 	{
-		return (s == 1) ? 2 : (((s == 2) || (s == 3)) ? 4 : ((s >= 60) ? s + 1 : 0));
+		if ((s == 2) || (s == 3))
+			return 4;
+		return (s == 1) ? 2 : ((s >= 60) ? s + 1 : ((s == 40) ? s : 0));
 	}
 	bool Timed(int s) const { return (s == 5) || (s == 6); }
 	int Targets(int s, int * out, int) const
@@ -1130,13 +1133,15 @@ TEST(SnapshotAnim, WaysTooLongOrTooManyAreNone)
 {
 	SnapMsWays<int> w;
 	const AnimDeathOps ops = { -1, -1 };
-	const int endless = 100, forks = 60;
+	const int endless = 100, forks = 60, loops = 40;
 	EXPECT_FALSE(ComputeMsWays(&endless, 1, 5, 0, ops, w));
 	EXPECT_TRUE(w.bLost);
 	EXPECT_TRUE(ComputeMsWays(&endless, 1, 100 + SNAP_MS_WAY, 0, ops, w)) << "the longest one";
 	EXPECT_EQ(SNAP_MS_WAY, w.n);
 	EXPECT_FALSE(ComputeMsWays(&forks, 1, 80, 0, ops, w)) << "three ways on at each of 20 frames";
 	EXPECT_TRUE(w.bLost);
+	EXPECT_FALSE(ComputeMsWays(&loops, 1, 5, 0, ops, w));
+	EXPECT_FALSE(w.bLost) << "a loop is no way, not one given up on";
 }
 
 // [Doruk-Aksoy] A jump's path starts at the state the ring left on the record's entry, though the mirror walked on into a long frame since, or stands in it still.
