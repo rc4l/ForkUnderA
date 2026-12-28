@@ -42,6 +42,7 @@
 #include "r_utility.h"	// [Kaori-Chani] r_NoInterpolate, which forces the frac to 1
 #include "i_tictime.h"
 #include "p_effect.h"	// [Kaori-Chani] P_RegisterEffectActor, for the mirrors
+#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] held actors
 #include "features/framephase/framephase.h"	// [Kaori-Chani] the phase names telemetry totals
 #include "features/handoff/gamethread.h"	// [Kaori-Chani] TakeBackFill, a take-back's fill
 #include "features/telemetry/telemetry.h"	// [Kaori-Chani] the ghost frame's zones and counts
@@ -240,6 +241,10 @@ struct SnapGhostSprite
 };
 }
 static SnapGhostSprite g_ghostSprite[SNAP_MAXID];
+// [Doruk-Aksoy] Whether a mirror wears its told sprite, which its state's picture replaces once it is told no more.
+static BYTE g_toldWorn[SNAP_MAXID];
+// [Doruk-Aksoy] features/actor-hold: whether each mirror was held when last drawn.
+static BYTE g_wasHeld[SNAP_MAXID];
 // [Kaori-Chani] Each id's told scripted-marine sprite override, 0 for none.
 static WORD g_ghostMarine[SNAP_MAXID];
 // [Kaori-Chani] A blend-flagged mirror's looks as last shown, its next tic's starts, the roll and
@@ -7710,6 +7715,45 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		ComputeMsPush(*pRing, pActor->state, gametic, pRing->clockTic, bRuns);
 }
 
+// [Doruk-Aksoy] features/actor-hold: a held mirror stands in the record's state on its tics left, and one just released walks on from there to the mirrors' clock; true while it stands, animTics being this frame's to run once released.
+static bool ghost_HoldStep(unsigned int id, AActor* pActor, FState* pWireState, const SnapGhostPose& pose,
+	MsRing* pRing, WORD wantSprite, BYTE wantFrame, int& animTics)
+{
+	const bool bHeld = zx::actorhold::Held(pActor);
+	if ((bHeld == false) && (g_wasHeld[id] == 0))
+		return false;
+	g_wasHeld[id] = bHeld ? 1 : 0;
+	if (pWireState == NULL)
+		return bHeld;
+	if (bHeld)
+	{
+		// [Doruk-Aksoy] Entered as at the newest tic, so its aging runs it no further.
+		if ((pActor->state != pWireState) || (g_mirrorEventSeq[id] != pose.eventSeq))
+			ms_RecordSet(pRing, pActor, pWireState, true, false, wantSprite, wantFrame, pose.tics, 0, 0,
+				SNAPPROBE_ROUTE_RECORD);
+		if ((pActor->state == pWireState) && (pose.tics != 255))
+			pActor->tics = zx::actorhold::ComputeMirrorHoldTics(pose.tics, pWireState->GetTics());
+		if (pRing != NULL)
+			pRing->clockTic += animTics;
+	}
+	else
+	{
+		const int leaves = ghost_FrozenLeaves(id, pActor, pose.appearToldTics,
+			ComputeRecordLeaves(NewestGameTic() - (int)pose.appearAgeTics - 1, pose.tics, -1));
+		const int walked = ms_MirrorLeaves(pActor, pWireState, pose.appearAgeTics);
+		const int run = zx::actorhold::ComputeReleasedRun(walked, leaves);
+		// [Doruk-Aksoy] One whose walk doesn't lead to the record's state is set by the record, as any mirror.
+		if (run < 0)
+			return false;
+		animTics = run;
+		if (pRing != NULL)
+			pRing->clockTic = g_mirrorClock - run;
+	}
+	g_mirrorEventSeq[id] = pose.eventSeq;
+	g_mirrorSyncedState[id] = pose.stateIdx;
+	return bHeld;
+}
+
 //*****************************************************************************
 //	PER-FRAME SYNC
 
@@ -8571,6 +8615,8 @@ static void ghost_ForgetTold(unsigned int id)
 	g_ghostAlpha[id] = 0;
 	g_ghostSprite[id].held = 0;
 	g_ghostMarine[id] = 0;
+	g_toldWorn[id] = 0;
+	g_wasHeld[id] = 0;
 }
 
 // [Kaori-Chani] Destroys a mirror whose ghost left, and its legacy copy and everything kept by its
@@ -10260,12 +10306,15 @@ void zx::netsnapshot::GhostFrame()
 			if (bCreated && (bEnds == false))
 				ms_RunEntryScripts(id, pActor, pWireState, pose.tics, pose.appearAgeTics,
 					pRing);
+			// [Doruk-Aksoy] features/actor-hold: a held mirror is set and run by nothing below, a late joiner's from its first frame.
+			const bool bStands = (bArrives == false) && (bEnds == false)
+				&& ghost_HoldStep(id, pActor, pWireState, pose, pRing, wantSprite, wantFrame, animTics);
 			// [Kaori-Chani] A new mirror whose actor spawned earlier replays from its spawn,
 			// each step's actions on its tic, as a stall's late tracer's gates (c44d7).
-			if (bCreated && (pRing != NULL) && (pFlight != NULL))
+			if (bCreated && (bStands == false) && (pRing != NULL) && (pFlight != NULL))
 				ghost_FlightReplay(pActor, *pFlight, pRing, createdTics, pWireState, pose,
 					animTics);
-			const int replay = (bCreated && (pRing != NULL) && (pFlight == NULL))
+			const int replay = (bCreated && (bStands == false) && (pRing != NULL) && (pFlight == NULL))
 				? ComputeMsSpawnReplay(pRing->bFresh && (pRing->seedTic == gametic),
 					(int)pose.spawnAgeTics, animTics) : 0;
 			// [Kaori-Chani] Each step where the path had the mirror, back along its seed record's
@@ -10290,7 +10339,7 @@ void zx::netsnapshot::GhostFrame()
 			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
 			// holds back the owed tics' spawners, which the server ran none of.
 			// [Kaori-Chani] As does the end of a flight that hit, whose tics the replay ran.
-			const bool bHold = (pose.stateIdx != g_mirrorSyncedState[id]) && (animTics > 0)
+			const bool bHold = (bStands == false) && (pose.stateIdx != g_mirrorSyncedState[id]) && (animTics > 0)
 				&& (bArrives == false)
 				&& (ms_EarlyJump(pRing, pActor, pWireState, pose.appearAgeTics, animTics, earlyCase)
 					|| ((pFlight != NULL) && pFlight->bDied));
@@ -10312,7 +10361,7 @@ void zx::netsnapshot::GhostFrame()
 				? departure + ms_DepartureCut(pActor, pChainHead, pWireState, departure) - 1
 				: NewestGameTic() - 1;
 			const int held = bArrives ? animTics
-				: ghost_AdvanceAnim(pActor, animTics, pRing, bHold, confirmed);
+				: (bStands ? 0 : ghost_AdvanceAnim(pActor, animTics, pRing, bHold, confirmed));
 			// [Kaori-Chani] The tics it held are owed to the next frame's advance.
 			if ((held > 0) && (g_hot != NULL))
 				g_hot[id].animTic = (WORD)(g_mirrorClock - held);
@@ -10327,7 +10376,7 @@ void zx::netsnapshot::GhostFrame()
 			if (bArrives == false)
 				g_mirrorEventSeq[id] = pose.eventSeq;
 
-			if ((bArrives == false) && (bEnds == false)
+			if ((bArrives == false) && (bEnds == false) && (bStands == false)
 				&& ((pose.stateIdx != g_mirrorSyncedState[id]) || promotedToNear || bEvent))
 			{
 				const FState * const pPrevWire = ghost_StateFromIndex(pActor, g_mirrorSyncedState[id]);
@@ -10456,7 +10505,7 @@ void zx::netsnapshot::GhostFrame()
 			// A stale wire and a disagreeing mirror take the wire's frame, once
 			// per wire frame (g_mirrorHardFrame).
 			if ((pose.ageMS > (unsigned int)GHOST_ANIM_RESYNC_MS) && (bArrives == false)
-				&& (bEnds == false)
+				&& (bEnds == false) && (bStands == false)
 				&& (pose.stateIdx != g_mirrorHardFrame[id])
 				&& ((pActor->sprite != wantSprite) || (pActor->frame != wantFrame)))
 			{
@@ -10518,6 +10567,19 @@ void zx::netsnapshot::GhostFrame()
 		{
 			pActor->sprite = told.sprite;
 			pActor->frame = told.frame;
+			g_toldWorn[id] = 1;
+		}
+		else if (g_toldWorn[id] != 0)
+		{
+			// [Doruk-Aksoy] Told no more, it goes back to its own state's picture, the parts that state keeps aside.
+			g_toldWorn[id] = 0;
+			if (pActor->state != NULL)
+			{
+				const StateLook look = ComputeShownLook({ (WORD)pActor->state->sprite, (BYTE)pActor->state->GetFrame() },
+					StateKeeps(pActor->state), { (WORD)pActor->sprite, (BYTE)pActor->frame });
+				pActor->sprite = look.sprite;
+				pActor->frame = look.frame;
+			}
 		}
 		// [Kaori-Chani] A scripted marine's override over its spawn sprite, by
 		// AScriptedMarine::Tick's rule, which a mirror is never told otherwise.

@@ -66,6 +66,7 @@
 #include "features/decorate-uzdoom/computation/exactvalue_compute.h"   // [Doruk-Aksoy] ExactValue
 #include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight
 #include "features/burrow/computation/burrow_compute.h"   // [MGOOOOOO] zx::burrow::BurrowRun
+#include "features/actor-hold/computation/hold_compute.h"   // [Doruk-Aksoy] HoldRun
 
 struct subsector_t;
 //
@@ -729,6 +730,7 @@ enum
 	FUAF_REVERSEGRAVITYKEEPSPRITE = 0x01000000,	// reversed, its sprite is drawn as it is, for frames already drawn upside down
 	FUAF_SMARTCHASE		= 0x02000000,	// [Doruk-Aksoy] FUA_SMARTCHASE: finds its way to players round walls, with features/smart-chase's maps
 	FUAF_NOSMARTCHASE	= 0x04000000,	// [Doruk-Aksoy] FUA_NOSMARTCHASE: keeps the plain chase even where sv_fua_smartchase 2 gives every monster the maps
+	FUAF_HELD			= 0x08000000,	// [Doruk-Aksoy] features/actor-hold: its state clock stands still, set by fua_HoldActor alone and by no flag name
 };
 
 // [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: the movement-model flag
@@ -1114,6 +1116,7 @@ struct ZxActorExt
 	// [rc4l] uzdoom@30acb7200: per-actor teleport fog, NULL spawning nothing.
 	const PClass *TeleFogSourceType = nullptr;
 	const PClass *TeleFogDestType = nullptr;
+	zx::actorhold::HoldRun FuaHold;	// [Doruk-Aksoy] features/actor-hold: a held actor's tics left and what it owes once released.
 
 	ZxActorExt() { PoisonDamageType = NAME_None; PoisonDamageTypeReceived = NAME_None; fua_MaterialName = NAME_None; BurrowEntryTexture.SetNull(); BurrowExitTexture.SetNull(); }
 

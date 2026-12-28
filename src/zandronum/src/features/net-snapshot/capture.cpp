@@ -50,6 +50,7 @@
 #include "tarray.h"
 #include <cstdint>	// [Doruk-Aksoy] uintptr_t, the action declaration cache's key
 #include "p_effect.h"
+#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] Held
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/ack_compute.h"	// [Kaori-Chani] a cut link
 #include "features/net-snapshot/computation/law_compute.h"
@@ -487,6 +488,8 @@ static WORD snap_MonsterTarget(AActor * pActor)
 // [Kaori-Chani] Each id's pulse or stealth fade track, the anchor its word and FADE group carry.
 static SnapFadeTrack g_fadeTrack[SNAP_MAXID];
 
+static unsigned int	g_snapFrame = 0;
+
 // [Kaori-Chani] Each id's actor, its state and that state's entry, and the tic it spawned on, for
 // APPEAR's and an enter's ages (v42).
 struct SnapAgeTrack
@@ -495,6 +498,9 @@ struct SnapAgeTrack
 	WORD			qstate;
 	SnapEntryTrack	entry;
 	int				spawnTic;
+	// [Doruk-Aksoy] features/actor-hold: whether the last capture found it held, and the one that found that changed.
+	bool			held;
+	WORD			holdEdge;
 };
 static SnapAgeTrack g_ageTrack[SNAP_MAXID];
 
@@ -514,6 +520,8 @@ struct SnapEntryNote
 	int				deathTic;
 	// [Kaori-Chani] Where g_deathPaths holds the states of that Death, -1 for none.
 	int				path;
+	// [Doruk-Aksoy] The tics it was held in the state (NoteHeldTic).
+	int				held;
 };
 static SnapEntryNote g_entryNotes[SNAP_MAXID];
 // [Kaori-Chani] The states each Death begun in this gametic went through, for the record of one
@@ -564,6 +572,7 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 	}
 	n.pState = pActor->state;
 	n.tic = now;
+	n.held = 0;
 	if (n.path < 0)
 		return;
 	SnapDeathPath* const pPath = snap_DeathPath(n);
@@ -571,6 +580,17 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 		n.path = -1;
 	else if (pPath->count++ < SNAP_DETOUR_WALK)
 		pPath->states[pPath->count - 1] = pActor->state;
+}
+
+void zx::netsnapshot::NoteHeldTic( const AActor *pActor )
+{
+	if (g_bNoteEntries && (pActor->NetID < SNAP_MAXID) && (g_entryNotes[pActor->NetID].pActor == pActor))
+		++g_entryNotes[pActor->NetID].held;
+}
+
+WORD zx::netsnapshot::HoldEdgeOf( unsigned int id )
+{
+	return (id < SNAP_MAXID) ? g_ageTrack[id].holdEdge : (WORD)0;
 }
 
 void zx::netsnapshot::NoteDeath( AActor *pActor, FState *pDeath )
@@ -678,6 +698,13 @@ static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 	SnapAgeTrack& t = g_ageTrack[out.id];
 	const SnapEntryNote& n = g_entryNotes[out.id];
 	const bool bNewState = (t.pActor != pActor) || (t.qstate != out.qstate);
+	// [Doruk-Aksoy] features/actor-hold: each client owes the state again once a hold begins or ends (ComputeHoldOwesState).
+	const bool bHeld = zx::actorhold::Held(pActor);
+	if (t.pActor != pActor)
+		t.holdEdge = 0;
+	else if (t.held != bHeld)
+		t.holdEdge = zx::actorhold::ComputeHoldEdge(g_snapFrame + 1);
+	t.held = bHeld;
 	if (t.pActor != pActor)
 	{
 		t.pActor = pActor;
@@ -686,8 +713,9 @@ static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 	}
 	t.qstate = out.qstate;
 	ComputeEntryStep(t.entry, bNewState, pActor->tics, gametic);
-	out.appearAge = AppearAgeSent(gametic, gametic - ComputeStampedAge(snap_Noted(pActor), n.tic,
-		t.entry, pActor->tics, gametic), out.qtics);
+	const int age = zx::actorhold::ComputeUnheldAge(ComputeStampedAge(snap_Noted(pActor), n.tic,
+		t.entry, pActor->tics, gametic), (n.pActor == pActor) ? n.held : 0, bHeld);
+	out.appearAge = AppearAgeSent(gametic, gametic - age, out.qtics);
 	out.spawnAge = SpawnAgeSent(gametic, t.spawnTic);
 	// [Kaori-Chani] A dying actor's chain head once left, a missile's death or a corpse's (c44d15).
 	const bool bDying = ((pActor->flags & MF_CORPSE) != 0)
@@ -926,7 +954,6 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 
 static bool				g_snapInitialized = false;
 static SnapEntityState* g_prevState = NULL;		// indexed by NetID
-static unsigned int	g_snapFrame = 0;
 // Map loads on this server, on every SVC2_SNAPSHOT and SnapJoin, compared
 // serially; a client accepts only its joined map's stamp.
 namespace zx { namespace netsnapshot {

@@ -17,6 +17,7 @@
 
 #include "doomdef.h"
 #include "doomstat.h"
+#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] held actors
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/capture.h"		// BranchedThisTic / BranchCensus
 #include "features/net-snapshot/computation/ack_compute.h"
@@ -3051,10 +3052,17 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				}
 			}
 
+			// [Doruk-Aksoy] features/actor-hold: a client runs a state on by itself, so it is told the state as a hold begins and ends, and every change while one lasts.
+			const SnapFlagWords * const pHeldWords = CapturedFlagWords(cur.id);
+			const bool bHeld = (pHeldWords != NULL) && ((pHeldWords->w[SNAPFW_FUAFLAGS] & FUAF_HELD) != 0);
+			const bool bHoldOwed = zx::actorhold::ComputeHoldOwesState(HoldEdgeOf(cur.id), cl.lastAppearFrame[cur.id]);
+			if (bHoldOwed)
+				mask |= SNAPGRP_APPEAR;
+
 			// Appearance suppression: APPEAR withheld while the walk from what
 			// the client holds reaches the server's state.
 			// [Kaori-Chani] Never an end's, whose state is one to run and not to be in (ended.md).
-			if (fua_snap_appear_predict && ((mask & SNAPGRP_APPEAR) != 0)
+			if (fua_snap_appear_predict && ((mask & SNAPGRP_APPEAR) != 0) && (bHeld == false) && (bHoldOwed == false)
 				&& (RecordEnds(cur.id <= MAXPLAYERS, cur.misc) == false)
 				&& !(fua_snap_appear_exempt && AppearExempt((WORD)cur.id)))
 			{

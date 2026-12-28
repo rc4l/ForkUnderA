@@ -1698,6 +1698,7 @@ add_executable( zdoom WIN32
 	features/acs-intercept/acsintercept.cpp
 	features/actor-motion/actormotion.cpp
 	features/move-record/moverecord.cpp
+	features/actor-hold/actorhold.cpp
 	features/client-setup/clientsetup.cpp
 	features/actor-sync/actorsync.cpp
 	features/hud-hidden/hudhidden.cpp

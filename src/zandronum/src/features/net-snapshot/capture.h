@@ -277,6 +277,10 @@ void NoteFirstTickDone(DThinker *pThinker);  // after the first Tick
 void NoteScriptStart(AActor *pActivator, bool bClientSide);
 void NoteScriptStopped(AActor *pActivator);
 void NoteScriptChange(AActor *pActor);
+// [Doruk-Aksoy] features/actor-hold: a tic an actor's hold kept its state clock from running, no part of the state's age.
+void NoteHeldTic(const AActor *pActor);
+// [Doruk-Aksoy] The capture an id's hold last began or ended on, as a frame's low word, 0 for none since it came.
+WORD HoldEdgeOf(unsigned int id);
 void ForgetCosmetic(AActor *pActor);     // AActor::Destroy
 void ForgetCarried(const AActor *pActor);	// [Doruk-Aksoy] AActor::Destroy: its id's carried mark goes with it
 // [Kaori-Chani] AActor::Destroy: frees a net id, kept taken while a client is owed its death's
