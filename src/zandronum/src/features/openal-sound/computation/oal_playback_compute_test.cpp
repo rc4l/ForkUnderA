@@ -105,16 +105,16 @@ TEST(ComputeSourceCount, TheDeviceCapsTheChannels)
 
 TEST(ComputeStreamGrows, APlayingStreamGrowsToItsFullSet)
 {
-	EXPECT_TRUE(ComputeStreamGrows(true, ZX_STREAM_START_BUFFERS, ZX_BROWSER_STREAM_BUFFERS));
-	EXPECT_TRUE(ComputeStreamGrows(true, ZX_BROWSER_STREAM_BUFFERS - 1, ZX_BROWSER_STREAM_BUFFERS));
-	EXPECT_FALSE(ComputeStreamGrows(true, ZX_BROWSER_STREAM_BUFFERS, ZX_BROWSER_STREAM_BUFFERS));
+	EXPECT_TRUE(ComputeStreamGrows(true, ZX_STREAM_START_BUFFERS, ZX_STREAM_MOST_BUFFERS));
+	EXPECT_TRUE(ComputeStreamGrows(true, ZX_STREAM_MOST_BUFFERS - 1, ZX_STREAM_MOST_BUFFERS));
+	EXPECT_FALSE(ComputeStreamGrows(true, ZX_STREAM_MOST_BUFFERS, ZX_STREAM_MOST_BUFFERS));
 }
 
 // [rc4l] A desktop stream starts with all it has, and a paused or stopped one waits.
 TEST(ComputeStreamGrows, ADesktopOrPausedStreamStaysAsItIs)
 {
 	EXPECT_FALSE(ComputeStreamGrows(true, ZX_STREAM_START_BUFFERS, ZX_STREAM_START_BUFFERS));
-	EXPECT_FALSE(ComputeStreamGrows(false, ZX_STREAM_START_BUFFERS, ZX_BROWSER_STREAM_BUFFERS));
+	EXPECT_FALSE(ComputeStreamGrows(false, ZX_STREAM_START_BUFFERS, ZX_STREAM_MOST_BUFFERS));
 }
 
 // [rc4l] Doom 2's rocket explosion (14475 samples at 11025 Hz) ended at offset 14474 in a browser, short of its length, so the channel took it for evicted and the BFG's blast played twice.

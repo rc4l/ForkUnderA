@@ -121,6 +121,7 @@ static void ZX_ReplayAudioFill(short *out, int frames)
 // [rc4l] Pure format/sizing and playback math live in dependency-free, unit-tested units.
 #include "features/openal-sound/computation/oal_format_compute.h"
 #include "features/openal-sound/computation/oal_playback_compute.h"
+#include "features/openal-sound/streambuffers.h"
 #include "features/openal-sound/computation/oal_voice_compute.h"   // [Doruk-Aksoy] the lowest voice kept through a run of starts
 #include "features/openal-sound/computation/oal_menu_compute.h"
 #include "features/openal-sound/computation/oal_pan_compute.h"
@@ -555,12 +556,8 @@ class OpenALSoundStream : public SoundStream
     ALenum Format;
     ALsizei FrameSize;
 
-#ifdef __EMSCRIPTEN__
-    static const int BufferCount = ZX_BROWSER_STREAM_BUFFERS;
-#else
-    static const int BufferCount = ZX_STREAM_START_BUFFERS;
-#endif
-    ALuint Buffers[BufferCount];
+    const int BufferCount = StreamBuffers();
+    ALuint Buffers[ZX_STREAM_MOST_BUFFERS];
     int UsedBuffers;   // [rc4l] how many of them the queue has had, or all once the song has no more
     ALuint Source;
 
