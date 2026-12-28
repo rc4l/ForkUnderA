@@ -29,7 +29,6 @@ struct PcmStream
 	std::vector<unsigned char> bytes;
 	unsigned int rate = 0;
 	unsigned int channels = 0;
-	// [rc4l] 0 where the format cannot say without decoding all of it, as MP3 cannot.
 	uint64_t frames = 0;
 	uint64_t position = 0;
 

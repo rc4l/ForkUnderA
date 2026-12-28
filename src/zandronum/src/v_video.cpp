@@ -78,7 +78,6 @@
 #include <atomic>
 
 // [TP] New includes.
-#include "cl_commands.h"
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 
@@ -1448,7 +1447,7 @@ CCMD(clean)
 // V_SetResolution
 //
 // [rc4l] video-scale: the mode-derived 2D scaling state (Clean facs, DisplayWidth/Height, view
-// recompute, network notify). Factored out of V_DoModeSetup so a live render-target resize (the
+// recompute). Factored out of V_DoModeSetup so a live render-target resize (the
 // scale knob changing the render resolution without recreating the window) recomputes exactly the
 // same state a full mode-set does -- mirroring upstream's V_OutputResized, which resizes the render
 // target in place instead of tearing the window down. See features/video-scale.
@@ -1506,10 +1505,6 @@ void V_RecalcVideoModeState (int width, int height, int bits)
 
 	// [AK] Reset the virtual screen if the screen size changed.
 	C_UpdateVirtualScreen();
-
-	// [TP] Inform the server of our new resolution.
-	if ( NETWORK_GetState() == NETSTATE_CLIENT )
-		CLIENTCOMMANDS_SetVideoResolution();
 }
 
 bool V_DoModeSetup (int width, int height, int bits)

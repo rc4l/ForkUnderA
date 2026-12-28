@@ -3,7 +3,9 @@
 
 #include "features/net-client/netclient.h"
 #include "features/net-client/computation/parseclock_compute.h"
+#include "features/net-client/computation/resolution_compute.h"
 
+#include "doomdef.h"   // [rc4l] TICRATE
 #include "i_system.h"   // [Doruk-Aksoy] I_MSTime
 
 #include <atomic>
@@ -13,6 +15,8 @@ std::atomic<unsigned> g_parsed(0);   // [Doruk-Aksoy] read by the tic's end scan
 std::atomic<unsigned> g_mapWrites(0);   // [Doruk-Aksoy] noted by a parse or a linked sector's write, read by the scan on the game thread
 bool g_fromSocket = false;      // [Doruk-Aksoy] whether a datagram off the socket is being parsed
 unsigned g_arrivalMS = 0;       // [Doruk-Aksoy] and when it arrived
+zx::netclient::ResolutionReport g_resolution;
+const int kResolutionSettleTics = TICRATE / 2;
 }
 
 namespace zx { namespace netclient {
@@ -31,5 +35,8 @@ SocketParseScope::SocketParseScope(unsigned arrivalMS)
 SocketParseScope::~SocketParseScope() { g_fromSocket = false; }
 
 unsigned ParseClockMS() { return ComputeParseClockMS(g_fromSocket, g_arrivalMS, I_MSTime()); }
+
+void NoteResolutionSent(int width, int height) { ComputeNoteResolutionSent(g_resolution, width, height); }
+bool ResolutionSettled(int width, int height) { return ComputeResolutionSettled(g_resolution, width, height, kResolutionSettleTics); }
 
 }} // namespace zx::netclient

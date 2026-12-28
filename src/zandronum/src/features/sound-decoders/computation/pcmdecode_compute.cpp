@@ -116,6 +116,8 @@ void *OpenMp3(PcmStream &stream)
 	}
 	stream.rate = mp3->sampleRate;
 	stream.channels = mp3->channels;
+	// [rc4l] Counted from the frame headers when no tag says, since a song of no known length loops on its first buffer.
+	stream.frames = drmp3_get_pcm_frame_count(mp3);
 	return mp3;
 }
 

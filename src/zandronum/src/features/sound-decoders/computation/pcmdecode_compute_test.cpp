@@ -204,9 +204,9 @@ TEST(PcmDecode, ReadsMp3WithAndWithoutATag)
 		EXPECT_EQ(stream.format, PcmFormat::Mp3);
 		EXPECT_EQ(stream.rate, 11025u);
 		EXPECT_EQ(stream.channels, 1u);
-		EXPECT_EQ(stream.frames, 0u);
 		const size_t first = ReadAll(stream).size();
 		EXPECT_GT(first, 1000u);
+		EXPECT_EQ(stream.frames, first);
 		ASSERT_TRUE(zx::ComputePcmSeek(stream, 0, true));
 		EXPECT_EQ(ReadAll(stream).size(), first);
 	}
