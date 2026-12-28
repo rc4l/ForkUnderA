@@ -152,6 +152,7 @@ struct SnapGhost
 	BYTE			generation;
 	int				occupantTic;
 	WORD			occupancy;
+	int				leftTic;		// [Kaori-Chani] the game tic of the snapshot it last left by
 	// [Kaori-Chani] The generation each reference above was sent with, and the chosen one's.
 	BYTE			enterTargetGen, toldShooterGen, stateTargetGen, targetGen;
 };
@@ -1345,6 +1346,11 @@ bool zx::netsnapshot::LeftWithin(unsigned int id, unsigned int withinMS)
 	return (now >= g_leftAtMS[id]) && ((now - g_leftAtMS[id]) <= withinMS);
 }
 
+int zx::netsnapshot::GhostLeftTic(unsigned int id)
+{
+	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].leftTic : 0;
+}
+
 // The last position of an id that left within `withinMS` of arrival time, not
 // gated on `present`, which is the question.
 bool zx::netsnapshot::DepartedOrigin(unsigned int id, unsigned int withinMS,
@@ -1441,10 +1447,11 @@ unsigned int zx::netsnapshot::GhostLooksHistory(unsigned int id, SnapGhostPose* 
 	return n;
 }
 
-bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z)
+bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z,
+	bool bLeft)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == bLeft))
 		return false;
 	SnapSampleGhost sg;
 	memset(&sg, 0, sizeof(sg));
@@ -2294,6 +2301,7 @@ static void clent_Leave(SnapGhost& g, unsigned int id, int serverTic, unsigned i
 	clent_StampGroups(g, SNAPGRP_ALL, serverTic);
 	g.hiddenByScript = ComputeMirrorHidden(g.hiddenByScript, SNAPHIDE_LEFT, true);
 	g.present = false;
+	g.leftTic = g_newestGameTic;
 	// Ids recycle, and the next occupant inherits none.
 	g.accelZ = 0.0;
 	g.accelPending = 0.0;

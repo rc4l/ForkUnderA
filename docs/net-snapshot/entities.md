@@ -298,6 +298,8 @@ Ghost lookups:
   `MirrorIsDead` reads for the searches.
 - `LeftWithin`, `DepartedOrigin`: whether an id left recently by arrival time, and where it was, for
   a sound addressed to it.
+- `GhostLeftTic`: the game tic of the snapshot an id last left by, which dates the last frames its
+  mirror runs ([ended.md](ended.md)).
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.
@@ -315,7 +317,8 @@ Ghost lookups:
   which the mirror's trail asks, as its flag words are still a missile's.
 - `GhostPathTic`: the record tic that ghost's extrapolated path is counted from.
 - `GhostPathAt`: a present ghost's place on its recorded path on a record tic, where a mirror's
-  step runs its actions ([ghostactor.md](ghostactor.md), c44d16).
+  step runs its actions ([ghostactor.md](ghostactor.md), c44d16), or one's that left, for its last
+  frames.
 - `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,
   else the shooter NetID the enter carried, kept after the leave, or the one a property set told
   since, which stands until a set leaves it out or another occupant enters (`ComputeGhostShooter`).

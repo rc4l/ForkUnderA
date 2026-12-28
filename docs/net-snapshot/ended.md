@@ -18,7 +18,8 @@ unknown (`SNAP_STATE_UNKNOWN`) for an actor with no Death to run.
 (`ComputeEndKept`):
 - a flight through its shooter's lag ([missilerun.md](missilerun.md)) that no capture carried; or
 - a Death begun in the same tic and over (`NoteDeath`), with an action that makes something on a
-  client alone: a mark, a client script, or a spawn that is client-side (`snap_ClientMakes`).
+  client alone: a mark, a client script, or a spawn that is client-side (`snap_ClientMakes`); or
+- last frames a client can't work out, or would take to have run (below).
 
 Anything else leaves as before. The record is taken as the actor goes, with no pointer to it kept,
 and is at rest where it ended, a flight's spawn age held to one a client draws
@@ -44,10 +45,9 @@ untold is one the client was told of.
 
 **Limits.** After a cut of over about three seconds such a Death never plays
 ([design.md](design.md), Appendix B12). A property a script changed that hadn't reached a client yet
-is at its class's default on the mirror. An effect in the last zero-tic states of a Death that
-lasted, past what captures showed, isn't told, nor one before a jump in such a Death's first tic, as
-its records tell only its last branch. Where a mirror's own range or sight check goes another way
-than the server's, it draws the rest of that branch for itself.
+is at its class's default on the mirror. An effect before a jump in the first tic of a Death that
+lasts isn't told, as its records tell only its last branch. Where a mirror's own range or sight
+check goes another way than the server's, it draws the rest of that branch for itself.
 
 ## The way a Death went
 
@@ -80,6 +80,42 @@ one, the record starts at the Death's last branch and tells no turns.
 action `AActor::SetState` asks `MirrorTakesTurn`, which enters the state the turn names, and a jump
 the mirror's own action would make there is refused (`MirrorTakesJump`).
 
+## The last frames of one that lasted
+
+A Death or a Spawn may last, and end in zero-tic states and then `Stop`. The server runs those and
+destroys the actor in one tic, so again no capture holds it in them, and each client's mirror stops
+in the last timed state, as its own `Stop` would destroy it.
+
+**With no jump in them** the client needs no telling. `ms_RunLast` in
+[ghostactor.md](ghostactor.md) runs what the mirror's walk had left, as its plain leave comes. Each
+state runs once, on the tic it was due and where the actor was on it, so a leave that was late or
+held changes neither. The tic comes from the last record where that told of the state the mirror is
+in, as a stay `A_SetTics` set may have come once the walk was past it, and else from the walk; both
+leave out the tics a freezer held. A mirror an end was told of has run it (`ComputeEndRuns`) and
+runs nothing more.
+
+**With a jump in them**, or where a script's branch led into them, the server tells the way they
+went by a last record, as of a Death over in its tic: `NoteStateEntry` keeps the states an actor
+enters from the first of the tic, where `ComputeLastFound` says that they can reach a `Stop`, that
+a client makes something of them, and that there is such a jump (`ComputeLastNoted`). What it finds
+is kept by class and state, so an actor in any other state costs a lookup at most. A mirror that
+stood in the state before runs them as old as they are, where a Death it only now sees begin is as
+new as the run.
+
+**A removed actor** leaves the same way as one that ran out. A client tells the two apart by the tic
+its frames were due (`ComputeLastRuns`): not yet due, it was removed. But a leave can come late,
+after a lost datagram or behind a death's copies, and a stay a script cut short may have been told
+in the datagram lost. So a client also takes one that was due up to 12 tics later
+(`SNAP_LAST_EARLY`) for one that ran out, dated by the leave (`ComputeLastTic`), and the server
+tells of each one removed with 35 tics or fewer to go (`SNAP_LAST_WITHIN`, `ComputeLastLeft`, a fast
+or slow monster's stays by `ComputeStayLeast`), by a last record with nothing to run. It does so
+only where a client would make something, so one removed earlier, one that would rest or loop, and
+one with no such effect cost nothing. An item is as likely picked up, which is a plain leave too, so
+it is taken only once due.
+
+**Limits.** An item picked up within a lost datagram of its `Stop` makes its last effects. One that
+its own last frame removes before the `Stop`, by a special and not by running out, makes none.
+
 ## On a mirror
 
 Its place is dated by when its state began, on which the actor came to stand there, and not by its
@@ -107,7 +143,8 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
 
 ## Tests
 
-- `computation/ended_compute_test.cpp`: a Death run once an occupant and not in flight, and when its
+- `computation/ended_compute_test.cpp`: which last frames are noted, how far off a `Stop` is and
+  which leaves run them; a Death run once an occupant and not in flight, and when its
   mirror is hidden; what is kept, for how long, on which captures it goes out again, what its place
   is dated, and a flight's spawn age; a cut link's record come in time, by the ack and heard-tic
   units' own rules; a path's turns, there and back, and the paths that tell none.
@@ -122,7 +159,8 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
 - `tools/fuactl/scenarios/netgonewalk.mjs`: a player walks through where a barrel stood while its
   record is still held for a slow client.
 - `tools/fuactl/scenarios/netlastframes.mjs`: the instant frames that end a Death or a Spawn that
-  lasted, on five kinds of actor, with and without a jump, and none for one a script removed. It
-  fails, by the first of the limits above.
+  lasted, on five kinds of actor, with and without a jump, and none for one a script removed.
+- `tools/fuactl/scenarios/netlastcull.mjs`: three hundred removed at once near their `Stop`, whose
+  effects no client makes, and the snapshot bytes that telling of them takes.
 - `tools/fuactl/scenarios/netfirstframes.mjs`: the effects before a jump in the first tic of a Death
-  that lasts. It fails, by the second.
+  that lasts. It fails, by the limit above.

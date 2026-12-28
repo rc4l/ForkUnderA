@@ -380,6 +380,11 @@ runs the actor's last chain once, the way its server's went (`MirrorTakesTurn`),
 that would destroy the mirror (`MirrorOutlivesEnd`), both asked by `AActor::SetState`, and holds it
 still, hidden once it is drawn there.
 
+A walk stops in the last timed state of a chain that ends in `Stop`, the tic it was due kept on the
+ring. `ms_RunLast` runs the frames after it as the actor's plain leave comes, before a leave is held
+or its id is another actor's, and none in a map reset or below level 3, where the hidden legacy copy
+runs its own ([ended.md](ended.md)). `fua_snap_debug_jumplog` logs each leave it looks at.
+
 ## A time freeze
 
 The server tells which tics a time freezer held its actors on (`SNAPEV_FREEZE`), and everything a

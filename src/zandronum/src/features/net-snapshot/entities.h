@@ -209,6 +209,9 @@ bool GhostCorpse(unsigned int id);
 // dropped entity from one never held.
 bool LeftWithin(unsigned int id, unsigned int withinMS);
 
+// [Kaori-Chani] The game tic of the snapshot an id last left by.
+int GhostLeftTic(unsigned int id);
+
 // Where a recently departed id last was, for the positional fallback that
 // keeps a late sound audible instead of dropping it.
 bool DepartedOrigin(unsigned int id, unsigned int withinMS,
@@ -265,8 +268,9 @@ bool GhostFlightOver(unsigned int id);
 bool GhostEndTurns(unsigned int id, unsigned int& turns);
 
 // [Kaori-Chani] A present ghost's place on its recorded path on record tic `tic`, false for none
-// (ComputeGhostPathAt, c44d16).
-bool GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z);
+// (ComputeGhostPathAt, c44d16). And with bLeft one that left, till its id is another's.
+bool GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z,
+	bool bLeft = false);
 
 // [Kaori-Chani] The record tic a present ghost's extrapolated path is counted from, its newest
 // position's moved on by the tics a freezer has held it since, false for none.

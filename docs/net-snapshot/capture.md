@@ -196,8 +196,9 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   deltas are going out; then true for a routed cosmetic at any level, and otherwise only when
   `fua_snap_nolegacy` is at least the class, and never for a player or an actor without a NetID.
 - `KeepEnded`, `NoteDeath`, `EndCount`, `EndGoesTo`, `ForgetEnds`: the last record of an actor
-  destroyed before a capture showed its flight or Death, the Death an actor enters, and which
-  clients are sent which ([ended.md](ended.md)).
+  destroyed before a capture showed its flight, its Death or the way its last frames jumped, or
+  removed near its `Stop`, the Death an actor enters, and which clients are sent which
+  ([ended.md](ended.md)).
 - `ReleaseNetID`: `AActor::Destroy`'s free of a net id, which on the server keeps a dynamic id
   taken, its occupant gone, while a client is owed copies of its death (`DeathCopiesOwed`) or a last
   record is kept for it, and frees it after the pump in which no client still holds it unleft (`HeldUnleft`), or at the map's
@@ -239,8 +240,9 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   (`ComputeNotedSince`).
   A state its last note's chain doesn't reach through zero-tic states is a branch's, noted as
   the actor's chain head and its tic until its next spawn (c44d15). It keeps the states of a Death
-  begun in the same tic too (`NoteDeath`), for its turns ([ended.md](ended.md)),
-  a range or sight check each mirror makes itself among them (`MirrorsOwnJump`).
+  begun in the same tic too (`NoteDeath`), or of zero-tic states that may jump on their way to a
+  `Stop`, for its turns ([ended.md](ended.md)), a range or sight check each mirror makes itself
+  among them (`MirrorsOwnJump`).
 - `NoteRunStarted`, `NoteRunEnded`: a missile run through its shooter's lag
   ([missilerun.md](missilerun.md)) dated as if fired that many tics ago, its muzzle kept for its
   enter's flight (`snap_CaptureFlight`), and the extra tic it died in, its death's entry put on to

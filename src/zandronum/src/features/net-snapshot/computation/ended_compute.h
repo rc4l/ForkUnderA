@@ -22,7 +22,87 @@ bool ComputeEndHides(bool bArrives, unsigned int posAheadMS);
 
 // [Kaori-Chani] Whether a server keeps a last record of an actor it destroys: where a flight no
 // capture carried would go untold, or a Death begun this tic and over, that its mirrors would run.
-bool ComputeEndKept(bool bCarried, bool bFlown, bool bDiedNow, bool bRuns);
+// [Kaori-Chani] Or where a client left to itself would miss the last frames or make ones that never
+// ran, `bTells` for those and for that Death alike.
+bool ComputeEndKept(bool bCarried, bool bFlown, bool bTells, bool bRuns);
+
+// [Kaori-Chani] A client runs an actor's last frames, the instant ones up to its Stop, as its plain
+// leave comes; a server tells of one removed with this many tics or fewer to go, a leave's longest
+// wait, and a client takes one that left this many tics early for one whose stay was cut short.
+#define SNAP_LAST_WITHIN	35
+#define SNAP_LAST_EARLY		12
+
+// [Kaori-Chani] Whether a leave heard with the newest tic at `newestTic` is of an actor that ran
+// out on `overTic`: an item is as likely picked up, so it must have been due.
+bool ComputeLastRuns(int overTic, int newestTic, bool bItem);
+
+// [Kaori-Chani] The tic a last frame due on `tic` is dated: not one past the leave's.
+int ComputeLastTic(int tic, int newestTic);
+
+// [Kaori-Chani] A state's shortest stay, as a fast or a slow monster has it.
+int ComputeStayLeast(int tics, bool bFast, bool bSlow);
+
+// [Kaori-Chani] What the instant frames an actor may enter from one, by each jump on them, hold.
+#define SNAPLAST_STOPS	1u
+#define SNAPLAST_MAKES	2u
+#define SNAPLAST_JUMPS	4u
+
+// [Kaori-Chani] Whether a server notes the way through them, as a client can't work it out: with a
+// jump on it, or a branch that led there.
+bool ComputeLastNoted(unsigned int found, bool bBranched);
+
+// [Kaori-Chani] SNAPLAST_* of the instant frames from `pFrom`, itself one: ops give a state's next,
+// those it names, whether it is instant, and whether a client makes something of it.
+template <typename State, typename Ops>
+unsigned int ComputeLastFound(State* pFrom, const Ops& ops)
+{
+	const int most = 64, targets = 16;
+	State* seen[most];
+	State* named[targets];
+	int count = 0;
+	unsigned int found = 0;
+	const auto add = [&](State* p)
+	{
+		int k = 0;
+		while ((k < count) && (seen[k] != p))
+			++k;
+		if ((k == count) && (count < most) && ops.instant(p))
+			seen[count++] = p;
+	};
+	add(pFrom);
+	for (int i = 0; i < count; ++i)
+	{
+		State* const pNext = ops.next(seen[i]);
+		const int n = ops.named(seen[i], named, targets);
+		found |= (ops.makes(seen[i]) ? SNAPLAST_MAKES : 0u) | ((n > 0) ? SNAPLAST_JUMPS : 0u)
+			| ((pNext == NULL) ? SNAPLAST_STOPS : 0u);
+		if (pNext != NULL)
+			add(pNext);
+		for (int k = 0; k < n; ++k)
+			if (named[k] != NULL)
+				add(named[k]);
+	}
+	return found;
+}
+
+// [Kaori-Chani] The tics from now to the Stop an actor in `p` for `left` more runs to, each state
+// on the way visited with the tics to it; -1 past `most`, where it rests, or where a state on it is
+// one a client can't pass (ops.stops), a jump or a server's own.
+template <typename State, typename Ops, typename Visit>
+int ComputeLastLeft(State* p, int left, int most, const Ops& ops, Visit visit)
+{
+	int at = left;
+	int walked = 0;
+	for (State* q = ops.next(p); (at >= 0) && (q != NULL); q = ops.next(q))
+	{
+		const int stay = ops.tics(q);
+		if ((++walked > 64) || (at > most) || (stay < 0) || ops.stops(q))
+			return -1;
+		visit(q, at);
+		at += stay;
+	}
+	return (at <= most) ? at : -1;
+}
 
 // [Kaori-Chani] The captures a kept record goes on in once every client has it, for the flight to
 // be drawn to its hit before the leave, and the most it is held for one that hasn't, through a cut
