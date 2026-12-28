@@ -48,6 +48,7 @@
 #include "version.h"
 #include "c_console.h"
 #include "c_dispatch.h"
+#include "features/handoff/effects.h"   // [Doruk-Aksoy] RunOrQueueFor
 #include "features/continue/zx_continue.h"
 
 #include "i_system.h"
@@ -186,13 +187,19 @@ static void zx_NoteDeliberateQuit()
 	zx::Continue_NoteQuit();
 }
 
+// [Doruk-Aksoy] Leaves the program, in the handoff when a tic on its own thread asks (quit after a wait), since exit tears down the renderer the main thread draws with.
+static void QuitDeliberately ()
+{
+	zx::handoff::RunOrQueueFor ([] { if (!insave) { zx_NoteDeliberateQuit (); exit (0); } });
+}
+
 CCMD (quit)
 {
 	// [BC] This function may not be used by ConsoleCommand.
 	if ( ACS_IsCalledFromConsoleCommand( ))
 		return;
 
-	if (!insave) { zx_NoteDeliberateQuit(); exit (0); }
+	QuitDeliberately ();
 }
 
 CCMD (exit)
@@ -201,7 +208,7 @@ CCMD (exit)
 	if ( ACS_IsCalledFromConsoleCommand( ))
 		return;
 
-	if (!insave) { zx_NoteDeliberateQuit(); exit (0); }
+	QuitDeliberately ();
 }
 
 /*
