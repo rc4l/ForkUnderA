@@ -34,10 +34,6 @@ public:
 // [Doruk-Aksoy] Now on the parse's clock (ComputeParseClockMS): the arrival of the datagram being parsed, else I_MSTime.
 unsigned ParseClockMS();
 
-// [rc4l] The screen size a command just told the server, and whether another has settled since that it must be told, asked once a tic.
-void NoteResolutionSent(int width, int height);
-bool ResolutionSettled(int width, int height);
-
 }} // namespace zx::netclient
 
 #endif // ZX_NETCLIENT_H

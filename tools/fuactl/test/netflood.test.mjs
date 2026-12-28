@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { judgeClients, judgeBans, GAPS, SETTLE_TICS, CHANGES, COMMANDS, COMMAND_GAP, SIZES, SIZE_GAP, BAN_FILE, CONFIGS } from "../scenarios/netflood.mjs";
+import { judgeClients, judgeBans, GAPS, SETTLE_TICS, CHANGES, COMMANDS, COMMAND_GAP, BAN_FILE, CONFIGS } from "../scenarios/netflood.mjs";
 
 test("the flood's changes fall in the 7-tic window and the steady ones outside every window", () => {
   assert.ok(GAPS.flood <= 7);
@@ -26,12 +26,6 @@ test("the command flood passes the 8-a-minute rule and keeps its bans apart", ()
   const command = CONFIGS.find((c) => c.name === "command");
   assert.deepEqual(command.serverCvars, { sv_banfile: BAN_FILE });
   assert.ok(!BAN_FILE.includes("\\") && BAN_FILE.endsWith(".txt"));
-});
-
-test("the drag passes the 100-in-ten-seconds rule, every size its own", () => {
-  assert.ok(SIZES.length > 100);
-  assert.ok(100 * (SIZE_GAP + 1) < 10 * 35);
-  assert.equal(new Set(SIZES).size, SIZES.length);
 });
 
 test("a ban list naming 127.0.0.1 fails, any other passes", () => {

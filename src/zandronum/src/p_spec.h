@@ -251,6 +251,8 @@ void 	P_PlayerInSpecialSector (player_t *player, sector_t * sector=NULL);
 void P_ActorInSpecialSector (AActor *victim, sector_t *sector = NULL);
 void P_SetSectorDamage (sector_t *sec, int amount, FName type, int interval, int leak);
 bool P_SameSectorDamage (const sectordamage_t &a, const sectordamage_t &b);
+// [Doruk-Aksoy] features/sector-damage: whether this map's sector specials follow UZDoom's rule for UDMF, for ComputeNamedSpecial and ComputeSpecialDamage.
+bool P_UdmfSectorSpecials ();
 void	P_PlayerOnSpecialFlat (player_t *player, int floorType);
 // [Doruk-Aksoy] uzdoom@34dc20451: a TERRAIN flat's damage on any actor, and whether a sector damages an actor at all.
 void	P_ActorOnSpecialFlat (AActor *victim, int floorType);

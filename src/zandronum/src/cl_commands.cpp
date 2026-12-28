@@ -70,8 +70,6 @@
 #include "v_video.h"
 // [MGOOOOOO] Predicate for when the full 32-bit button set must be transmitted.
 #include "features/jumpifinput/computation/jumpifinput_compute.h"
-#include "features/net-client/netclient.h"   // [rc4l] NoteResolutionSent
-#include "features/handoff/snapshot.h"   // [rc4l] TicScreenWidth, TicScreenHeight
 #include "computation/acsuserinfo_compute.h"   // [rc4l] ComputeSendsUserinfoCvar
 
 //*****************************************************************************
@@ -903,19 +901,6 @@ void CLIENTCOMMANDS_SetWantHideInfo( const int info, const bool value )
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( CLC_SETWANTHIDEINFO );
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( info );
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( value );
-}
-
-//*****************************************************************************
-// [TP]
-void CLIENTCOMMANDS_SetVideoResolution()
-{
-	// [rc4l] Sent from a tic, so the size is the one the handoff took before it.
-	const int width = zx::handoff::TicScreenWidth( );
-	const int height = zx::handoff::TicScreenHeight( );
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( CLC_SETVIDEORESOLUTION );
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteShort( width );
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteShort( height );
-	zx::netclient::NoteResolutionSent( width, height );
 }
 
 //*****************************************************************************

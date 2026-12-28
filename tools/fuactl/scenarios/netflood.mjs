@@ -1,6 +1,5 @@
 // [rc4l] The server's flood rule for userinfo changes (zandronum@227ae3070e3f, ComputeTimeInstancesFlood): exit 0 when a client changing its gender three times in a few tics is kicked, and one changing it a second and more apart is not.
 // [Doruk-Aksoy] And its command flood rule from this machine: a client asking to spectate past 8 times a minute is kicked, not banned, so 127.0.0.1 stays off the ban list and the observer beside it stays in.
-// [rc4l] And its small command rule: a client dragging its window through 300 sizes stays in, since it tells the server only the size it settles on (ComputeResolutionSettled).
 //
 // usage:  node scenarios/netflood.mjs
 import fs from "node:fs";
@@ -21,13 +20,6 @@ export const GAPS = { flood: 3, steady: 60 };
 // [Doruk-Aksoy] Ten commands under the command flood rule (8 in 60 s): spectate, which a client sends every time, a spectator's too, where it holds back a join for 3 s.
 export const COMMANDS = Array(10).fill("spectate");
 export const COMMAND_GAP = 4;
-// [rc4l] A drag well past the 100 small commands in ten seconds a server allows, so a client that skips some frames still passes it.
-export const SIZES = Array.from({ length: 300 }, (_, i) => `vid_setsize ${640 + i} 480`);
-export const SIZE_GAP = 1;
-// [rc4l] Half again the drag's own tics, so a client running behind the server has finished it before it is judged.
-export const DRAG_TICS = SIZES.length * (SIZE_GAP + 1) * 1.5;
-// [rc4l] One line for the client to run by itself, since a command at a time waits for each one's answer and is slower than a drag.
-export const DRAG = SIZES.join(`;wait ${SIZE_GAP};`);
 // [Doruk-Aksoy] Where the command config's server keeps its bans, so an old build's ban of 127.0.0.1 never reaches the ban list every other local netgame reads.
 export const BAN_FILE = path.join(os.tmpdir(), `fua-netflood-bans-${process.pid}.txt`).replace(/\\/g, "/");
 
@@ -55,19 +47,15 @@ export function judgeClients(clients, renamer, observer, wantKicked) {
 export async function judgeNetplay(set, label, { config }) {
   const renamer = set.clients.find((c) => c.role === "player");
   const observer = set.clients.find((c) => c.role === "observer");
-  const command = config.name === "command", drag = config.name === "drag", wantKicked = config.name === "flood" || command;
+  const command = config.name === "command";
   await cap.waitTics(set.server.c, SETTLE_TICS);
-  if (drag) {
-    await cap.send(renamer.c, DRAG);
-    await cap.waitTics(set.server.c, DRAG_TICS);
-  }
-  for (const change of command ? COMMANDS : drag ? [] : CHANGES) {
+  for (const change of command ? COMMANDS : CHANGES) {
     await cap.exec(renamer.c, change).catch(() => {});
     await cap.waitTics(set.server.c, command ? COMMAND_GAP : GAPS[config.name]);
   }
   await cap.waitTics(set.server.c, 35);
   const clients = (await set.server.c.rpc("net.state", {}))?.clients;
-  const faults = judgeClients(clients, renamer.player, observer.player, wantKicked);
+  const faults = judgeClients(clients, renamer.player, observer.player, config.name !== "steady");
   if (command) {
     faults.push(...judgeBans(await cap.exec(set.server.c, "viewbanlist")));
     // [Doruk-Aksoy] An old build's ban lifted, its file gone, so nothing after this run is refused.
@@ -75,15 +63,14 @@ export async function judgeNetplay(set, label, { config }) {
     fs.rmSync(BAN_FILE, { force: true });
   }
   // [rc4l] A kicked client sits in its full console, which can leave the set's later checks without an answer, on old builds too.
-  if (wantKicked) { renamer.c.close(); renamer.c = null; }
-  return { lines: [faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: player ${renamer.player} ${wantKicked ? "kicked" : "kept"}${command ? ", 127.0.0.1 not banned" : ""}`], failed: faults.length ? 1 : 0 };
+  if (config.name !== "steady") { renamer.c.close(); renamer.c = null; }
+  return { lines: [faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: player ${renamer.player} ${config.name === "steady" ? "kept" : "kicked"}${command ? ", 127.0.0.1 not banned" : ""}`], failed: faults.length ? 1 : 0 };
 }
 
 export const CONFIGS = [
   { name: "flood", players: 1, observers: 1 },
   { name: "steady", players: 1, observers: 1 },
   { name: "command", players: 1, observers: 1, serverCvars: { sv_banfile: BAN_FILE } },
-  { name: "drag", players: 1, observers: 1 },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netflood", wad: buildNetFloodPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

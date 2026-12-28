@@ -170,7 +170,6 @@
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] ZX_COUNT of the packets that took no fill
 #include "features/net-client/computation/movedrain_compute.h"   // [rc4l] the move buffers' drain
 #include "features/handoff/seam.h"   // [rc4l] ZX_SEAM, where the netcode runs
-#include "features/handoff/snapshot.h"   // [rc4l] TicScreenWidth, TicScreenHeight
 #include "features/sound-amplify/computation/sound_amplify_compute.h"   // [Doruk-Aksoy] a sound command's volume byte
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"   // [Doruk-Aksoy] A_SoundPitch's and startTime's wire values
 #include "features/acs-setmusicvolume/computation/musicvolume_compute.h"   // [Doruk-Aksoy] FuaSetMusicVolume's factor
@@ -839,10 +838,6 @@ void CLIENT_Tick( void )
 
 	case CTS_ACTIVE:
 
-		// [rc4l] The server learns a new screen size once it settles, not each frame of a window being dragged.
-		if ( zx::netclient::ResolutionSettled( zx::handoff::TicScreenWidth( ), zx::handoff::TicScreenHeight( )))
-			CLIENTCOMMANDS_SetVideoResolution( );
-
 		// [AK] Execute any buffered commands, if possible.
 		CLIENT_TickCommandBuffers( );
 		break;
@@ -1270,9 +1265,6 @@ void CLIENT_RequestSnapshot( void )
 	// Send them a message to get data from the server, along with our userinfo.
 	g_LocalBuffer.ByteStream.WriteByte( CLCC_REQUESTSNAPSHOT );
 	CLIENTCOMMANDS_SendAllUserInfo();
-
-	// [TP] Send video resolution for ACS scripting support.
-	CLIENTCOMMANDS_SetVideoResolution();
 
 	// Make sure all players are gone from the level.
 	CLIENT_ClearAllPlayers();

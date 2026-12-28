@@ -41,9 +41,6 @@ What a client does with what arrives from its server.
   play at once (`ComputeAsksToPlay`, `NoteLinkJoinStarted` in `features/server-browser`), which puts the player in line when the
   game can't take them yet. `cl_startasspectator 0` only leaves such a player watching.
 
-- The server hears of a new screen size once it has held for half a second (`ComputeResolutionSettled`). A window being
-  dragged used to send one each frame, and the server bans a client for ten minutes at 100 small commands in ten seconds.
-
 - An actor the server places stands on the floor under its box, but never above the height the server gave it
   (`ComputeServerHeldFloorZ`). When the box floor read above that height (a position a fraction of a unit off put the box
   over one more step), the client fell back to the floor under the actor's centre, and gravity dropped it there: on
@@ -77,12 +74,11 @@ What a client does with what arrives from its server.
   with its `_test.cpp`.
 - `computation/serverfloor_compute.{h,cpp}` (`ComputeServerHeldFloorZ`, `ComputeRereadFloorFromLines`) with its `_test.cpp`.
 - `computation/parseclock_compute.{h,cpp}` (`ComputeParseClockMS`) with its `_test.cpp`.
-- `computation/resolution_compute.{h,cpp}` (`ComputeResolutionSettled`) with its `_test.cpp`.
 - `computation/netgraph_compute.{h,cpp}` (where `cl_netgraph`'s graphs, gridlines, points and legends land, from
   Zandronum 3.3; `cl_statistics.cpp`'s `NetGraph::Draw` only draws them) with its `_test.cpp`.
 - `computation/movedrain_compute.{h,cpp}` (`ComputeConsistentArrivals`, `ComputeMoveDrainOrder` on the server's own
   `ComputeRunsSecondMoveCmd`, `ComputeTickSavesPrevPosition`) with its `_test.cpp`.
-- `netclient.{h,cpp}` (the packets applied, the screen size last sent) and `rejoin.{h,cpp}` (the map command's reconnect).
+- `netclient.{h,cpp}` (the packets applied) and `rejoin.{h,cpp}` (the map command's reconnect).
 
 ## In-engine hooks
 
@@ -92,8 +88,6 @@ What a client does with what arrives from its server.
   drains each kind by `ComputeMoveDrainOrder`, from `CLIENT_Tick` and from `g_game.cpp` `G_Ticker` after a playback's
   packet; `p_mobj.cpp` `AActor::Tick` leaves a buffered player's previous position to that drain
   (`tools/fuactl/scenarios/netmovebuffer.mjs`, `tools/fuactl/scenarios/clientdemo.mjs`).
-- `cl_main.cpp` `CLIENT_Tick` sends a settled screen size (`ResolutionSettled`), and `cl_commands.cpp`
-  `CLIENTCOMMANDS_SetVideoResolution` notes every size sent (`NoteResolutionSent`).
 - `stats.cpp` `FStat::PrintStat` draws the net graph above the stats while `nettraffic` is one
   (`CLIENTSTATISTICS_DrawNetGraph`, `tools/fuactl/scenarios/netgraph.mjs`).
 - `cl_main.cpp` `CLIENT_ParsePacket` is the seam `net/parse`, owned by the main thread, and counts the packet
@@ -108,5 +102,8 @@ What a client does with what arrives from its server.
   browser.
 - `cl_main.cpp` `MapNew::Execute` (`NoteMapNew`), `CLIENT_AttemptConnection` (`ConnectFlags`), and
   `EndSnapshot::Execute` and `CLIENT_QuitNetworkGame` (`ForgetRejoin`).
+- A client never tells its server its screen size: ACS `GetScreenWidth` and `GetScreenHeight` are 0 in a script the server runs, and a
+  CLIENTSIDE script's own screen. Zandronum sent it from every frame of a resize, and 100 in ten seconds is a command flood, which bans;
+  the server reads past an older client's `CLC_SETVIDEORESOLUTION` (`tools/fuactl/scenarios/netresize.mjs`).
 - `cl_main.cpp` `CLIENT_MoveThing` (the floor read again from the lines when blocked, then `ComputeServerHeldFloorZ`) and
   `CLIENT_SpawnThing` (`ComputeServerHeldFloorZ` after the 3D-floor pass).

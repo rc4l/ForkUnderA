@@ -84,6 +84,7 @@
 #include "features/port-mapping/zx_portmap.h" // [rc4l] and giving back any port we asked for
 #include "features/server-browser/zx_joinserver.h" // [rc4l] a failed join lands in the browser
 #include "features/speedometer/speedometer.h" // [MobiusU9B] on-screen speed readout
+#include "features/startup/zx_startup.h"   // [Doruk-Aksoy] the startup window kept answering
 #include "s_sound.h"
 #include "v_video.h"
 #include "intermission/intermission.h"
@@ -3273,8 +3274,22 @@ static void D_ReportTicWaitPath (const char *path)
 	Printf ("tic wait: %s\n", path);
 }
 
+// [Doruk-Aksoy] The console's text in the new game window until the first map is loaded, since that window hides the startup one.
+static void D_ShowStartupConsole ()
+{
+	const gamestate_t realstate = gamestate, realwipe = wipegamestate;
+	const constate_e realconsole = ConsoleState;
+	gamestate = GS_FULLCONSOLE;
+	ConsoleState = c_down;
+	D_Display ();
+	gamestate = realstate;
+	wipegamestate = realwipe;
+	ConsoleState = realconsole;
+}
+
 void D_DoomMain (void)
 {
+	zx::startup::Begin();   // [Doruk-Aksoy] the startup window is up from here until V_Init2 takes it over
 	zx::handoff::NoteMainThread();   // [rc4l] before any seam, so their thread checks know which thread is main
 	int p;
 	const char *v;
@@ -3537,6 +3552,7 @@ void D_DoomMain (void)
 			I_Init ();
 			// [Kaori-Chani] The time base is up, so the first wait has somewhere to report to.
 			TIC_WaitPathReport = D_ReportTicWaitPath;
+			Printf ("I_CreateRenderer: Start the graphics device.\n");
 			I_CreateRenderer();
 		}
 
@@ -3822,8 +3838,13 @@ void D_DoomMain (void)
 					throw CNoRunExit();
 				}
 
+				Printf ("V_Init2: Open the game window.\n");
+				zx::startup::End ();
 				V_Init2();
 				UpdateJoystickMenu(NULL);
+				if (autostart)
+					Printf ("G_InitNew: Load the first map.\n");
+				D_ShowStartupConsole ();
 
 				v = Args->CheckValue ("-loadgame");
 				if (v)

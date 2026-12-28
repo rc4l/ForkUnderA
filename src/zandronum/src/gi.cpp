@@ -400,6 +400,13 @@ void FMapInfoParser::ParseGameInfo()
 				sc.MustGetToken(TK_True);
 			gameinfo.fua_monsterStairs = zx::monsterstairs::ComputeSettingFromBool(on);
 		}
+		// [Doruk-Aksoy] A mod's choice for every map that does not make its own (features/smart-chase).
+		else if(nextKey.CompareNoCase("fua_smartchase") == 0)
+		{
+			sc.MustGetToken(TK_IntConst);
+			if (!zx::smartchase::ComputeWhoFromKey(sc.Number, gameinfo.fua_smartChase))
+				sc.ScriptError("fua_smartchase is 0, 1 or 2, not %d", sc.Number);
+		}
 		// [Doruk-Aksoy] Which of two DECORATE classes of one name keeps it, read before DECORATE so every machine loading the mod agrees (features/decorate-uzdoom).
 		else if(nextKey.CompareNoCase("fua_duplicateclasses") == 0)
 		{

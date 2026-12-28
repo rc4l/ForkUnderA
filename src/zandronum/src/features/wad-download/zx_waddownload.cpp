@@ -42,6 +42,7 @@
 // [rc4l] kDefaultDownloadSites, generated from the repo-root waddownloadsites.txt.
 #include "zx_waddownload_lists.h"
 
+#include "features/fileio/computation/diskfile_compute.h"
 #include "features/net/zx_httpfile.h"
 #include "features/wad-download/zx_filehash.h"
 #include "features/wad-download/zx_wadsearch.h"
@@ -236,31 +237,11 @@ bool SleepUnlessCancelled(int totalMs)
 // See computation/wadstore_compute.h for why files are filed under their digest. Everything here is
 // confined to OUR download folder: a player's own WADs are read and never moved, renamed or deleted.
 
-// 64-bit stat, because a resource pack can exceed what the 32-bit one reports.
-#ifdef _WIN32
-  typedef struct _stat64 zx_stat_t;
-  #define zx_stat _stat64
-#else
-  typedef struct stat zx_stat_t;
-  #define zx_stat stat
-#endif
-
-bool StatFile(const std::string &path, long long &outSize, long long &outMtime)
-{
-	zx_stat_t info;
-	if (zx_stat(path.c_str(), &info) != 0)
-		return false;
-
-	outSize = static_cast<long long>(info.st_size);
-	outMtime = static_cast<long long>(info.st_mtime);
-	return true;
-}
-
 bool FileExists(const std::string &path)
 {
 	long long size = 0;
 	long long mtime = 0;
-	return StatFile(path, size, mtime);
+	return zx::ComputeFileStamp(path, size, mtime);
 }
 
 // Move the file currently under `name` into the store, keyed by ITS digest -- unless it is already
@@ -336,7 +317,7 @@ void PruneStore(const std::string &dir, long long capBytes)
 			const std::string path = oneDir + "/" + I_FindName(&fileEntry);
 			long long size = 0;
 			long long mtime = 0;
-			if (!StatFile(path, size, mtime))
+			if (!zx::ComputeFileStamp(path, size, mtime))
 				continue;
 
 			entries.push_back(zx::StoreEntry(size, mtime));

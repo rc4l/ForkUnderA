@@ -69,6 +69,7 @@
 #include "r_data/voxels.h"
 #include "features/fua-caching/fua_caching.h"
 #include "features/fua-caching/computation/spritetier_compute.h"
+#include "features/colornames/computation/colornames_compute.h"
 #include "features/draw2d/record.h"
 #include "features/hwrender/computation/rendererrate_compute.h"
 #include "features/hwrender/backendonly.h"                         // [rc4l] BackendApiName, for the backend line's name
@@ -77,7 +78,6 @@
 #include "features/handoff/computation/lumpcache_compute.h"
 #include <atomic>
 
-// [TP] New includes.
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 
 
@@ -559,19 +559,15 @@ normal:
 //
 //==========================================================================
 
-// [MGOOOOOO] The X11R6RGB text, read on the main thread and kept, its lump number published last so a tic that sees it finds the text and its file and length already set.
-static FString RgbTable;
+// [MGOOOOOO] The X11R6RGB names, read on the main thread and kept, its lump number published last so a tic that sees it finds the names and their file and length already set.
+static zx::ColorNames RgbNames;
 static int RgbTableFile = -1;
 static int RgbTableLength = -1;
 static std::atomic<int> RgbTableLump (-1);
 
 FString V_GetColorStringByName (const char *name)
 {
-	char *rgbEnd;
-	char *rgb, *endp;
 	int rgblump;
-	int c[3], step;
-	size_t namelen;
 
 	if (Wads.GetNumLumps()==0) return FString();
 
@@ -590,72 +586,15 @@ FString V_GetColorStringByName (const char *name)
 	{
 		zx::handoff::AskMainFor ([&] {
 			FMemLump lump = Wads.ReadLump (rgblump);
-			RgbTable = FString ((const char *)lump.GetMem (), length);
+			// [Doruk-Aksoy] Into an index, since reading the whole table for each name took a launch 0.2 s.
+			if (!zx::ComputeColorNames (std::string ((const char *)lump.GetMem (), length), RgbNames))
+				Printf ("X11R6RGB lump is corrupt\n");
 			RgbTableFile = file;
 			RgbTableLength = length;
 			RgbTableLump.store (rgblump, std::memory_order_release);
 		});
 	}
-	rgb = (char *)RgbTable.GetChars();
-	rgbEnd = rgb + RgbTableLength;
-	step = 0;
-	namelen = strlen (name);
-
-	while (rgb < rgbEnd)
-	{
-		// Skip white space
-		if (*rgb <= ' ')
-		{
-			do
-			{
-				rgb++;
-			} while (rgb < rgbEnd && *rgb <= ' ');
-		}
-		else if (step == 0 && *rgb == '!')
-		{ // skip comment lines
-			do
-			{
-				rgb++;
-			} while (rgb < rgbEnd && *rgb != '\n');
-		}
-		else if (step < 3)
-		{ // collect RGB values
-			c[step++] = strtoul (rgb, &endp, 10);
-			if (endp == rgb)
-			{
-				break;
-			}
-			rgb = endp;
-		}
-		else
-		{ // Check color name
-			endp = rgb;
-			// Find the end of the line
-			while (endp < rgbEnd && *endp != '\n')
-				endp++;
-			// Back up over any whitespace
-			while (endp > rgb && *endp <= ' ')
-				endp--;
-			if (endp == rgb)
-			{
-				break;
-			}
-			size_t checklen = ++endp - rgb;
-			if (checklen == namelen && strnicmp (rgb, name, checklen) == 0)
-			{
-				FString descr;
-				descr.Format ("#%02x%02x%02x", c[0], c[1], c[2]);
-				return descr;
-			}
-			rgb = endp;
-			step = 0;
-		}
-	}
-	if (rgb < rgbEnd)
-	{
-		Printf ("X11R6RGB lump is corrupt\n");
-	}
-	return FString();
+	return FString (zx::ComputeColorByName (RgbNames, name).c_str ());
 }
 
 //==========================================================================
@@ -1447,7 +1386,7 @@ CCMD(clean)
 // V_SetResolution
 //
 // [rc4l] video-scale: the mode-derived 2D scaling state (Clean facs, DisplayWidth/Height, view
-// recompute). Factored out of V_DoModeSetup so a live render-target resize (the
+// recompute, network notify). Factored out of V_DoModeSetup so a live render-target resize (the
 // scale knob changing the render resolution without recreating the window) recomputes exactly the
 // same state a full mode-set does -- mirroring upstream's V_OutputResized, which resizes the render
 // target in place instead of tearing the window down. See features/video-scale.
