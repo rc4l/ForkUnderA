@@ -53,17 +53,23 @@ const inArena = (a) => a.x > ARENA.x0 && a.x < ARENA.x1 && a.y > ARENA.y0 && a.y
 // [Doruk-Aksoy] world.actors names the zombieman "Zombieman", so classes are matched whatever their case.
 const fighter = (a) => ["doomimp", "zombieman"].includes(String(a.c).toLowerCase());
 
-// [Doruk-Aksoy] What is wrong with the arena between two reads of world.actors: none there, none moved or none wounded.
-export function judgeArena(before, after) {
+// [Doruk-Aksoy] The arena's fighters as the map places them, unhurt.
+export function placedFighters(map) {
+  const kinds = { [THING.Zombieman]: { c: "zombieman", health: 20 }, [THING.DoomImp]: { c: "doomimp", health: 60 } };
+  return map.things.filter((t) => kinds[t.type] && inArena(t)).map((t) => ({ ...kinds[t.type], x: t.x, y: t.y }));
+}
+
+// [Doruk-Aksoy] What is wrong with the arena against how the map placed it, which holds however late a busy machine first looks: none there, none moved or none wounded.
+export function judgeArena(placed, actors) {
   const faults = [];
-  const was = new Map(before.filter((a) => fighter(a) && inArena(a)).map((a) => [a.netid, a]));
-  if (was.size === 0) faults.push("no imp or zombieman stands in the arena");
-  const now = after.filter((a) => was.has(a.netid));
-  const moved = now.filter((a) => Math.hypot(a.x - was.get(a.netid).x, a.y - was.get(a.netid).y) >= 16).length;
-  const wounded = [...was.keys()].filter((id) => { const a = now.find((n) => n.netid === id); return !a || a.health < was.get(id).health; }).length;
+  const now = actors.filter((a) => fighter(a) && inArena(a)).map((a) => ({ ...a, c: String(a.c).toLowerCase() }));
+  if (now.length === 0) faults.push("no imp or zombieman stands in the arena");
+  const starts = (a) => placed.filter((p) => p.c === a.c);
+  const moved = now.filter((a) => starts(a).every((p) => Math.hypot(a.x - p.x, a.y - p.y) >= 16)).length;
+  const wounded = now.filter((a) => starts(a).some((p) => a.health < p.health)).length;
   if (moved === 0) faults.push("no arena monster moved");
   if (wounded === 0) faults.push("no arena monster was wounded");
-  return { faults, moved, wounded, count: was.size };
+  return { faults, moved, wounded, count: now.length };
 }
 
 // [Doruk-Aksoy] Offline launches leave monsters out unless asked.
@@ -77,9 +83,8 @@ export async function judgeLaunch(c, inst, label) {
   const row = ((await c.rpc("world.linestate", { first: portal, count: 1 }))?.lines || [])[0];
   if (row?.portal !== dest) faults.push(`line ${portal}'s portal leads to ${row?.portal}, not the arena's wall ${dest}`);
   const read = async () => (await c.rpc("world.actors", { limit: 100000 }))?.actors || [];
-  const before = await read();
   await cap.waitTics(c, 35 * 6);
-  const arena = judgeArena(before, await read());
+  const arena = judgeArena(placedFighters(map), await read());
   faults.push(...arena.faults);
   return { line: faults.length ? `FAIL ${label}: ${faults.join("; ")}`
     : `PASS ${label}: the portal leads to line ${dest}; of ${arena.count} arena monsters ${arena.moved} moved and ${arena.wounded} were wounded`, failed: faults.length ? 1 : 0 };
