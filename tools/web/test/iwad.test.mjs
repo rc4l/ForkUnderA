@@ -61,8 +61,11 @@ test('the address names the game, or after a restart the engine does', () => {
   assert.equal(askedFor('', null), '');
   assert.equal(askedFor('?iwad=doom2.wad', ['-iwad', 'freedoom2.wad', '-iwad', 'doom2.wad']), 'freedoom2.wad');
   assert.equal(askedFor('?iwad=doom2.wad', ['+map', 'MAP01']), '');
+  assert.equal(askedFor('?iwad=tnt.wad', null, { iwad: 'DOOM2' }), 'doom2.wad');
   assert.ok(freedoomAllowed('?iwad=doom2.wad'));
   assert.ok(!freedoomAllowed('?iwad=doom2.wad&freedoom=0'));
+  assert.ok(freedoomAllowed('?freedoom=0', { freedoom: true }));
+  assert.ok(!freedoomAllowed('', { freedoom: false }));
 });
 
 test('a player is asked only for a commercial game the page lacks', () => {

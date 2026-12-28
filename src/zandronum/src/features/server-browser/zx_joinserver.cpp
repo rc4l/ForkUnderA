@@ -42,6 +42,7 @@
 #include "features/server-browser/computation/joinplan_compute.h"
 #include "features/server-browser/computation/joinrecheck_compute.h"
 #include "features/server-browser/computation/joinsilence_compute.h"
+#include "features/server-browser/computation/joinlink_compute.h"
 #include "features/server-browser/computation/joinresume_compute.h"
 #include "features/server-browser/computation/stableline_compute.h"
 #include "features/server-browser/computation/downloadbar_compute.h"
@@ -620,6 +621,9 @@ static void StepJoinRecheck()
 // than something the player typed.
 bool g_joinInFlight = false;
 
+// [rc4l] The join in flight came from a link, so it asks to play once it lands.
+bool g_joinFromLink = false;
+
 // [Doruk-Aksoy] Where the header bar ends, so the download bar sits under it, installed by the header so this feature never includes it.
 int ( *g_NoticeTop )( void ) = NULL;
 
@@ -649,9 +653,16 @@ void HoldJoinResume()
 void NoteJoinStarted( const char *serverName )
 {
 	g_joinInFlight = true;
+	g_joinFromLink = false;
 	g_joiningName = ( serverName != NULL ) ? serverName : "";
 	g_joinFailed = false;
 	g_joinFailReason = "";
+}
+
+void NoteLinkJoinStarted( const char *name )
+{
+	NoteJoinStarted( name );
+	g_joinFromLink = true;
 }
 
 void NoteJoinSucceeded()
@@ -725,7 +736,12 @@ void JoinTick()
 
 	// Connected and playing -- whatever happens from here is not a failed join.
 	if ( g_joinInFlight && ( CLIENT_GetConnectionState( ) == CTS_ACTIVE ))
+	{
 		NoteJoinSucceeded( );
+		// [rc4l] The server lets the player in or puts them in line, as it does for the join command.
+		if ( ComputeAsksToPlay( g_joinFromLink, players[consoleplayer].bSpectating ))
+			PLAYER_JoinGameFromSpectators( 'y' );
+	}
 
 	if ( !g_joinFailed )
 		return;

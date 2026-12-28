@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageTrimmed, splashReady, CHECKS, LIGHT_VANTAGES, LIT_FLOOR, blankGame, browserOptions, lightTableSends, checkUrl, configuredOnce, crashOffered, crosshairCentred, destroyedAsReleased, dynresFollows, everyFormatPlayed, frameLimited, gpuError, gridMatches, heardAtDistance, heldOnce, judge, marked, notIn, playedOnce, reportSent, saveLoads, savePicture, selectChecks, soakHeld, soundStarts, stoppedOffered, storedQuietly, threadedWithSound } from '../check.mjs';
 import { selftestPassed } from '../check.mjs';
-import { fileNeeded, folderUsed, freedoomPlayed, iwadKept, iwadTaken } from '../check.mjs';
+import { fileNeeded, folderUsed, freedoomPlayed, iwadKept, iwadTaken, linkFailed } from '../check.mjs';
 import { encodePNG } from '../../fuactl/src/pngcore.mjs';
 import { BOXES as POINTLIGHT_BOXES } from '../../fuactl/scenarios/pointlight.mjs';
 
@@ -380,4 +380,13 @@ test("the player's folder feeds a download and keeps one", () => {
   assert.equal(folderUsed({ said, files: ['mymod.wad'] }), 'the folder held mymod.wad after a download');
   assert.equal(folderUsed({ said: 'Downloaded mymod.wad.', files: [] }), 'the download did not look in the folder first');
   assert.equal(folderUsed({ said: said.split('\n')[0], files: [] }), 'the mod in the folder did not reach the engine');
+});
+
+test('a link to a server that is not there names its experience, loads its file and says why it failed', () => {
+  const link = { title: 'Test Link', shown: 'Test Link', loaded: true, said: 'The server did not answer.' };
+  assert.equal(linkFailed(link), '');
+  assert.equal(linkFailed({ ...link, title: 'ForkUnderA' }), 'the page was titled "ForkUnderA" and showed "Test Link"');
+  assert.equal(linkFailed({ ...link, shown: '' }), 'the page was titled "Test Link" and showed ""');
+  assert.equal(linkFailed({ ...link, loaded: false }), "the engine did not load the experience's file");
+  assert.equal(linkFailed({ ...link, said: undefined }), 'the engine never said why the join failed');
 });

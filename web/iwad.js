@@ -20,14 +20,14 @@
     return at < 0 ? '' : bareName(args[at + 1]);
   }
 
-  // [rc4l] The IWAD this load asks for: a restart's own, or the address's.
-  function askedFor(search, restartArgs) {
-    return restartArgs ? iwadOf(restartArgs) : bareName(new URLSearchParams(search).get('iwad'));
+  // [rc4l] The IWAD this load asks for: a restart's own, the experience's the page was made for (experience.js), or the address's.
+  function askedFor(search, restartArgs, experience) {
+    return restartArgs ? iwadOf(restartArgs) : bareName(experience ? experience.iwad : new URLSearchParams(search).get('iwad'));
   }
 
-  // [rc4l] Whether the page lets Freedoom stand in, which ?freedoom=0 forbids.
-  function freedoomAllowed(search) {
-    return new URLSearchParams(search).get('freedoom') !== '0';
+  // [rc4l] Whether the page lets Freedoom stand in, which ?freedoom=0 forbids and an experience says for itself.
+  function freedoomAllowed(search, experience) {
+    return experience ? experience.freedoom : new URLSearchParams(search).get('freedoom') !== '0';
   }
 
   // [rc4l] What the player has to add for the game asked for, or null when the page carries it or it is a free one; standIn is the Freedoom that can play instead, where the page carries that.

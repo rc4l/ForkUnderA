@@ -2,13 +2,13 @@
 'use strict';
 
 (function (root) {
-  // [rc4l] Every file data/files.json lists, read in pieces so onProgress(name, fraction) can follow the whole download.
-  async function fetchAll({ FS, fetch = (url) => root.fetch(url), onProgress = () => {} }) {
-    const list = await (await fetch('data/files.json')).json();
+  // [rc4l] Every file data/files.json lists, and more ({ name, size, url }), read in pieces so onProgress(name, fraction) can follow the whole download.
+  async function fetchAll({ FS, fetch = (url) => root.fetch(url), onProgress = () => {}, more = [] }) {
+    const list = [...await (await fetch('data/files.json')).json(), ...more];
     const total = list.reduce((n, f) => n + f.size, 0) || 1;
     let done = 0;
     for (const f of list) {
-      const res = await fetch('data/' + f.name);
+      const res = await fetch(f.url || 'data/' + f.name);
       if (!res.ok) throw new Error('Could not fetch ' + f.name + ' (' + res.status + ')');
       const reader = res.body.getReader();
       const bytes = new Uint8Array(f.size);

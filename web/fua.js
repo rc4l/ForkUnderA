@@ -1,4 +1,4 @@
-// [rc4l] The page's half of the browser build, wired together: the WebGPU device (gpu.js), the data (data.js), the player's home (home.js), WADs (wads.js) and folder (folder.js), the pop-up for a game the page lacks (iwad.js), crashes (crashreport.js), and main run once the device and the data are ready.
+// [rc4l] The page's half of the browser build, wired together: the WebGPU device (gpu.js), the data (data.js), the player's home (home.js), WADs (wads.js) and folder (folder.js), the pop-up for a game the page lacks (iwad.js), crashes (crashreport.js), an experience's own page (experience.js), and main run once the device and the data are ready.
 'use strict';
 
 (function () {
@@ -125,6 +125,16 @@
     }, 'image/png');
   }
 
+  // [rc4l] The experience this page was made for (experience.js), which a restart onto other arguments leaves, and the files either still loads.
+  const restartArgs = FuaWads.takeRestartArgs();
+  const made = FuaExperience.read(document);
+  const experience = restartArgs ? null : made;
+  const linked = FuaExperience.filesFor(made, restartArgs);
+  if (experience) {
+    document.title = experience.name;
+    document.getElementById('experience-name').textContent = experience.name;
+  }
+
   let deviceReady, runtimeReady;
   const device = new Promise((r) => (deviceReady = r));
   const runtime = new Promise((r) => (runtimeReady = r));
@@ -153,20 +163,20 @@
     preRun: [() => {
       const FS = Module.FS;
       Module.addRunDependency('fua-data');
-      const loading = FuaData.fetchAll({ FS, onProgress: (name, fraction) => setStatus('Loading ' + name, fraction) });
+      const loading = FuaData.fetchAll({ FS, more: linked, onProgress: (name, fraction) => setStatus((linked.some((f) => f.name === name) ? 'Downloading ' : 'Loading ') + name, fraction) });
       Promise.all([loading, FuaHome.mount(FS, Module.IDBFS || FS.filesystems.IDBFS, log), FuaWads.load(FS).then((a) => { wadArgs = a; })])
         .then(() => Module.removeRunDependency('fua-data'))
         .catch((e) => fail(String(e.message || e)));
     }],
   };
-  // [rc4l] -iwad and -file for the player's own WADs, which the panel chose, unless a restart handed this load the engine's own arguments.
+  // [rc4l] -iwad and -file for the player's own WADs, which the panel chose, unless a restart handed this load the engine's own arguments or the page was made for an experience.
   let wadArgs = [];
-  Module.fuaRestartArgs = FuaWads.takeRestartArgs();
+  Module.fuaRestartArgs = restartArgs;
   FuaWads.panel(restart);
 
   // [rc4l] The game this page asks for when it does not carry it, the player asked for their copy (iwaddialog.js), and the folder they may have given the page.
   const folder = FuaFolder.folder();
-  const iwad = FuaIwadDialog.begin({ status: statusEl, box: document.getElementById('iwad'), folder, store: FuaWads, restartArgs: Module.fuaRestartArgs, log });
+  const iwad = FuaIwadDialog.begin({ status: statusEl, box: document.getElementById('iwad'), folder, store: FuaWads, restartArgs, experience, log });
 
   FuaGpu.makeDevice(navigator.gpu).then(({ device: d, adapter }) => {
     crashes.setAdapter(adapter);
@@ -202,7 +212,7 @@
     saveHome = FuaHome.keeper({ FS: Module.FS, log, writeConfig: () => { if (running && !Module.fuaWriteConfig()) log('The config could not be written.'); }, onSaving: (p) => { Module.fuaSaving = p; } });
     canvas.focus();
     running = true;
-    Module.callMain(FuaIwad.startArgs(Module.fuaRestartArgs || wadArgs, answer));
+    Module.callMain(FuaIwad.startArgs(restartArgs || (experience ? FuaExperience.argsFor(experience) : wadArgs), answer));
   });
 
   document.getElementById('page-tools').hidden = !FuaSplash.toolsShown(location.search);
