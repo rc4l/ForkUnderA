@@ -106,17 +106,17 @@
   }
 
   // [rc4l] What the page is asked for and does not carry, from the engine's lists as staged (tools/web/stage.mjs), or null.
-  async function lacking(restartArgs) {
-    const asked = root.FuaIwad.askedFor(location.search, restartArgs);
+  async function lacking(restartArgs, experience) {
+    const asked = root.FuaIwad.askedFor(location.search, restartArgs, experience);
     if (!asked) return null;
     const [lists, carried] = await Promise.all(['data/iwads.json', 'data/files.json'].map(async (url) => (await fetch(url)).json()));
-    const wanted = root.FuaIwad.need(asked, lists, carried.map((f) => f.name), root.FuaIwad.freedoomAllowed(location.search));
+    const wanted = root.FuaIwad.need(asked, lists, carried.map((f) => f.name), root.FuaIwad.freedoomAllowed(location.search, experience));
     return wanted && { ...wanted, versions: lists.versions };
   }
 
   // [rc4l] The page's start: stuck is whether this browser was told it cannot run the game, and answered what to start on (iwad.js's answer, or null for the page's own arguments) and whether anything popped up on the way.
-  function begin({ status, box, folder, store, restartArgs, log }) {
-    const wanting = lacking(restartArgs).catch((e) => { log('The game asked for could not be looked up: ' + (e.message || e)); return null; });
+  function begin({ status, box, folder, store, restartArgs, experience, log }) {
+    const wanting = lacking(restartArgs, experience).catch((e) => { log('The game asked for could not be looked up: ' + (e.message || e)); return null; });
     const unable = wanting.then((wanted) => wanted && root.FuaIwad.cannotRun(navigator));
     async function answer() {
       const [wanted, cannot] = await Promise.all([wanting, unable, folder.recall()]);

@@ -23,6 +23,19 @@ test('every listed file is written at the root, with the whole download followed
   assert.deepEqual(progress, [['a.pk3', 0.5], ['a.pk3', 0.75], ['b.wad', 1]]);
 });
 
+test('files from elsewhere follow the page\'s own, from their own addresses, in the same download', async () => {
+  const written = {}, progress = [];
+  const page = fakeFetch({ 'a.pk3': [[1, 2]] }), elsewhere = fakeFetch({ 'map.wad': [[3, 4]] });
+  await FuaData.fetchAll({
+    FS: { writeFile: (p, bytes) => { written[p] = [...bytes]; } },
+    fetch: (url) => (url === '/wads/map.wad' ? elsewhere('data/map.wad') : page(url)),
+    more: [{ name: 'map.wad', url: '/wads/map.wad', size: 2 }],
+    onProgress: (n, f) => progress.push([n, f]),
+  });
+  assert.deepEqual(written, { '/a.pk3': [1, 2], '/map.wad': [3, 4] });
+  assert.deepEqual(progress, [['a.pk3', 0.5], ['map.wad', 1]]);
+});
+
 test('a file the server lacks stops the load and names it', async () => {
   const fetch = fakeFetch({ 'a.pk3': [[1]] });
   const missing = async (url) => (url === 'data/files.json' ? { json: async () => [{ name: 'gone.wad', size: 1 }] } : fetch(url));

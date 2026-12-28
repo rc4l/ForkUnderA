@@ -319,6 +319,20 @@ export function freedoomPlayed({ hidden, doom2 }) {
   return doom2 ? 'the engine had a doom2.wad nobody added' : '';
 }
 
+// [rc4l] Writes an experience (web/experience.js) into the page before its scripts run, as a site made for one does.
+const madeFor = (experience) => `new MutationObserver((_, watch) => {
+    if (!document.body) return;
+    watch.disconnect();
+    document.body.prepend(Object.assign(document.createElement('script'), { type: 'application/json', id: 'experience', textContent: ${JSON.stringify(JSON.stringify(experience))} }));
+  }).observe(document, { childList: true, subtree: true });`;
+
+// [rc4l] Why a link to a server that is not there went wrong, or '': the page not named for its experience, its file not loaded, or no word of why the join failed.
+export function linkFailed({ title, shown, loaded, said }) {
+  if (title !== 'Test Link' || shown !== 'Test Link') return `the page was titled "${title}" and showed "${shown}"`;
+  if (!loaded) return 'the engine did not load the experience\'s file';
+  return said ? '' : 'the engine never said why the join failed';
+}
+
 // [rc4l] Why the player's folder did not feed a download, or '': the mod in it not copied to the engine from there, or a finished download not saved in it.
 export function folderUsed({ said, files }) {
   if (!/Downloading mymod\.wad from your folder/.test(said)) return 'the download did not look in the folder first';
@@ -653,6 +667,19 @@ export const CHECKS = [
     evaluate: `(async () => { ${POPUP} return started(); })()`,
     until: EVAL,
     expect: iwadKept,
+  },
+  // [rc4l] The registry asked is this machine, where none runs, so the check reaches no real one.
+  {
+    name: 'a page made for an experience loads its files and says why its server could not be joined',
+    query: '?args=' + encodeURIComponent('+set cl_fua_serverregistry_list 127.0.0.1'),
+    init: madeFor({ name: 'Test Link', connect: '127.0.0.1:10666', iwad: 'freedoom2.wad', freedoom: true, files: [{ name: 'link.wad', url: 'data:application/octet-stream;base64,UFdBRAAAAAAMAAAA', size: 12 }] }),
+    evaluate: `(async () => {
+      const text = () => document.getElementById('console').textContent;
+      for (let i = 0; i < 400 && !/Test Link: \\S/.test(text()); i++) ${pause(100)}
+      return { title: document.title, shown: document.getElementById('experience-name').textContent, loaded: /adding .*link\\.wad/.test(text()), said: (/Test Link: (.*)/.exec(text()) || [])[1] };
+    })()`,
+    until: EVAL,
+    expect: linkFailed,
   },
   // [rc4l] Chrome's private file system gives a real folder handle, so only the picker's own window is stood in for.
   {

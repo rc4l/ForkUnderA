@@ -35,13 +35,16 @@ canvas { display: block; width: 100%; height: 100%; outline: none; background: #
 @media (prefers-reduced-motion: reduce) {
   #splash img, #splash::before, #wordmark span, #wordmark span + span, #wordmark span:last-child, #wordmark::after { animation: none; transform: none; }
 }
+/* [rc4l] What a link opened, over the progress of its downloads. */
+#experience-name { margin: 0; padding: 0 16px; color: #f1f2f4; font-size: 20px; font-weight: 650; text-align: center; overflow-wrap: anywhere; }
+#experience-name:empty { display: none; }
 #progress { width: min(360px, 80vw); accent-color: var(--accent); }
 #progress[hidden], #again[hidden] { display: none; }
 #again { background: var(--panel); color: var(--fg); border: 1px solid #2a2f37; border-radius: 4px; padding: 6px 14px; cursor: pointer; }
 /* [rc4l] The pop-up for a game the page does not carry (iwaddialog.js), on the loading screen in place of its progress. */
 #status.asking { gap: 14px; padding: 16px 24px; overflow: auto; justify-content: safe center; color-scheme: dark; }
 #status.asking #splash { --splash: 112px; flex: none; }
-#status.asking :is(#status-text, #progress) { display: none; }
+#status.asking :is(#experience-name, #status-text, #progress) { display: none; }
 #iwad { flex: none; width: 100%; max-width: 540px; padding: 28px; display: flex; flex-direction: column; gap: 20px; background: var(--panel); border: 1px solid #323844; border-radius: 10px; color: #c3c8d0; font-size: 16px; line-height: 1.5; outline: none; }
 #iwad[hidden] { display: none; }
 #iwad h1 { margin: 0; color: #f1f2f4; font-size: 24px; line-height: 1.25; font-weight: 650; text-wrap: balance; }

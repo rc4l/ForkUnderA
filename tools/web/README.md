@@ -36,6 +36,22 @@ A link can name a game the player has to bring, since a commercial IWAD is never
 
 `stage.mjs` writes those three lists into `data/iwads.json`.
 
+### A page made for one experience
+
+A site can write an experience into its copy of `index.html`, and the page then starts straight into that server (`web/experience.js`). [forkundera-game-server](https://github.com/rc4l/forkundera-game-server) makes these pages for its `/play/` links:
+
+```html
+<script type="application/json" id="experience">
+{ "name": "Rocket Jumping Extreme", "connect": "203.0.113.5:10666", "iwad": "doom2.wad", "freedoom": true,
+  "files": [{ "name": "rjumpextreme.wad", "url": "/wads/rjumpextreme.wad", "size": 5242880 }] }
+</script>
+```
+
+- `files` are in the order the server loads them, and are served from the page's own origin.
+- `iwad` is asked for as above, with `freedoom` in place of `&freedoom=0`.
+- The engine is started with `-connect` and `-joinlink <name>`. A link's player arrives spectating and asks to join at once, so a game that can't take them yet puts them in line. A join that fails opens the server browser on the reason.
+- The page's own files can sit in another folder, named by a `<base href>`.
+
 ## serve.mjs
 
 ```bash
