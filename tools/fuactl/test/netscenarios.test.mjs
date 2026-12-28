@@ -517,6 +517,7 @@ test("netjoinmapchange puts the change in MAP01's closed script and fails a join
   assert.equal(behavior.readInt32LE(behavior.readInt32LE(4) + 4), SCRIPT, "a closed script only puke runs");
   assert.ok(behavior.toString("latin1").includes("map MAP02"));
   assert.ok(CONFIGS.every((c) => c.players === 0 && c.observers === 0) && CONFIGS.some((c) => c.lag));
+  assert.deepEqual(CONFIGS.filter((c) => c.gap).map((c) => c.serverCvars), [{ fua_debug_map_on_join: "MAP02" }]);
   const good = { heldMap: "MAP01", serverMap: "MAP02", clientMap: "MAP02", playing: true, trouble: null };
   assert.deepEqual(judgeJoin(good), []);
   assert.deepEqual(judgeJoin({ ...good, trouble: "Level authentication failed.", clientMap: "MAP01", playing: false }),
