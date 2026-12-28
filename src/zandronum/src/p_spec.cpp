@@ -113,6 +113,7 @@ static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21
 #include "features/udmf-keys/computation/udmfkeys_compute.h"	// [Doruk-Aksoy] ComputeWalkingCrossRefused
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] reversed gravity
 #include "features/portals/portals.h"	// [Doruk-Aksoy] P_SetupPortals, the portal specials
+#include "features/smart-chase/smartchase.h"	// [Doruk-Aksoy] PlayerCrossed
 
 static FRandom pr_playerinspecialsector ("PlayerInSpecialSector");
 
@@ -333,6 +334,7 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 
 	if (buttonSuccess)
 	{
+		zx::smartchase::PlayerCrossed(line, mo);	// [Doruk-Aksoy] features/smart-chase
 		// [rc4l] uzdoom@0276760a2: SPAC_Push counts too -- a switch triggered by bumping into it
 		// changed its special but never swapped its texture, so it kept looking unpressed.
 		if (activationType == SPAC_Use || activationType == SPAC_Impact || activationType == SPAC_Push)

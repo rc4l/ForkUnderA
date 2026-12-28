@@ -24,6 +24,8 @@ struct Look
 	Field field;
 	bool straight;		// today's walk is open all the way to the target, and the field is not looked up then
 	bool apart = false;	// no way at all leads there
+	Way *way = NULL;	// one learnt from a player that it is at and that leads there sooner than the map from here
+	int wayAt = 0;		// and the place on it
 	int64_t x, y;		// sixteenths
 	unsigned Dirs(int slack) const
 	{
