@@ -452,6 +452,13 @@ void SetFrameCallReader(const FrameCallReader &reader);
 static const int SNAP_JUMP_TARGETS = 16;
 // [Doruk-Aksoy] The states pState's action names in its state-label arguments, as pType finds them, that it may jump to as it runs; fills out (up to maxOut) and returns how many.
 int StateJumpTargets(const FState *pState, const PClass *pType, FState **out, int maxOut);
+// [Kaori-Chani] A class's states as ended_compute.h's turns read them, alike on both ends.
+struct SnapTurnOps
+{
+	const PClass*	pType;
+	FState* next(FState* p) const;
+	int named(FState* p, FState** out, int most) const;
+};
 
 // [Doruk-Aksoy] Drops what is kept by class, frame and action declaration, all of which a restart frees.
 void ForgetClassData();
