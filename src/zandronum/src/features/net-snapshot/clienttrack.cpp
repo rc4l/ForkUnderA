@@ -129,6 +129,7 @@ struct SnapPendingEvent
 	// A death (ComputeEventTerminal), emitted first on the terminal copies and
 	// spacing.
 	bool			bTerminal;
+	bool			bFar;		// [Kaori-Chani] past the cull, so on the last pass
 	bool			bLeaveHeld;	// [Kaori-Chani] it has held its id's leave, counted once
 };
 
@@ -2085,7 +2086,8 @@ void zx::netsnapshot::ServerLocalStats(SnapLocalEmitStats & out, bool reset)
 
 // Queues a branch for one client, the caller having culled by distance.
 void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
-	const SnapEntityState& st, unsigned int frame, unsigned int gameTic, bool bTerminal)
+	const SnapEntityState& st, unsigned int frame, unsigned int gameTic, bool bTerminal,
+	bool bFar)
 {
 	if (client >= MAXPLAYERS)
 		return;
@@ -2108,6 +2110,7 @@ void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
 			cl.events[i].queuedGameTic = gameTic;
 			cl.events[i].sends = 0;
 			cl.events[i].bTerminal = bTerminal;
+			cl.events[i].bFar = bFar;
 			cl.events[i].bLeaveHeld = false;
 			return;
 		}
@@ -2127,6 +2130,7 @@ void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
 	ev.queuedGameTic = gameTic;
 	ev.sentFrame = 0;
 	ev.bTerminal = bTerminal;
+	ev.bFar = bFar;
 	ev.bLeaveHeld = false;
 	cl.events.Push(ev);
 	++g_evQueued;
@@ -2266,15 +2270,16 @@ static unsigned int snapcl_WriteEvents(SnapClientState& cl,
 		g_evQueueMax = cl.events.Size();
 	BYTE rec[SNAP_MAX_EVENT_BYTES];
 
-	// Two passes, deaths first, since in a burst the share stops the loop and
-	// the queue's order is scrambled (9.2).
+	// Deaths first, since in a burst the share stops the loop and the queue's
+	// order is scrambled (9.2).
+	// [Kaori-Chani] And far ones last (ComputeEventPass).
 	bool bShareStopped = false;
-	for (int pass = 0; (pass < 2) && (bShareStopped == false); ++pass)
+	for (unsigned int pass = 0; (pass < SNAPCL_EVENT_PASSES) && (bShareStopped == false); ++pass)
 	for (unsigned int i = 0; i < cl.events.Size(); ++i)
 	{
 		SnapPendingEvent& ev = cl.events[i];
 		const bool bTerminal = ev.bTerminal;
-		if (bTerminal != (pass == 0))
+		if (ComputeEventPass(bTerminal, ev.bFar) != pass)
 			continue;			// counted on the pass that owns it, not twice
 		++g_evVisits;
 		unsigned int copies, spacing, deadline;
@@ -2296,7 +2301,7 @@ static unsigned int snapcl_WriteEvents(SnapClientState& cl,
 
 		if ((spent + n) > share)
 		{
-			// The eligible remainder over the whole array, which two passes
+			// The eligible remainder over the whole array, which the passes
 			// leave scattered.
 			for (unsigned int k = 0; k < cl.events.Size(); ++k)
 			{
@@ -2923,10 +2928,12 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 			// Queued on entity state's radius for an entity the client already
 			// believes in, since it could not apply one otherwise.
-			if ((cl.present[cur.id] != 0) && (dist <= (int)fua_snap_cull_dist))
+			// [Kaori-Chani] A death at any distance (ComputeEventSends).
+			if ((cl.present[cur.id] != 0)
+				&& ComputeEventSends(dist, (int)fua_snap_cull_dist, bTerminal))
 			{
 				QueueEvent(client, (WORD)cur.id, SNAPEV_BRANCH, cur,
-					frame, gameTic, bTerminal);
+					frame, gameTic, bTerminal, dist > (int)fua_snap_cull_dist);
 			}
 		}
 

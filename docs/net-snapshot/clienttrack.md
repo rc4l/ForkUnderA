@@ -93,7 +93,9 @@ that never arrived.
    `SNAPCL_EVENT_TERMINAL_SPACING` frames apart. Not retried on loss, since the ack history proves
    a loss only after `SNAP_REORDER_WINDOW`, when a death's sequence has ended, and not reliable,
    whose backlog grows without bound for a stalled client: a stale flinch is worth nothing, and the
-   entity's next record supersedes it. Deaths go in a pass of their own first.
+   entity's next record supersedes it. Deaths go in a pass of their own first, and those past
+   `fua_snap_cull_dist`, which no other branch goes beyond, in one of their own last
+   (`ComputeEventSends`, `ComputeEventPass`).
 9. **Entity updates**: each dirty entity is placed in a band, then the bands are drained until
    `fua_snap_maxbytes` is spent, in four passes: the refresh bands on their own quotas; overdue
    through missile in strict order, with overdue, top and enter capped together at half the budget,
@@ -205,6 +207,8 @@ The scoring (`computation/interest_compute.h`):
   `SNAPCL_TIER_ANIMREFRESH` for one owing only appearance.
 - `ComputeEventTerminal`: whether a branch is of a death, a corpse's, a projectile's or anything
   else killed, as a barrel is.
+- `ComputeEventSends`, `ComputeEventPass`: whether a branch goes to a client by its distance, and
+  the pass over the queue it goes on (`SNAPCL_EVENT_PASSES`).
 - `ComputeEventDelivery`: a branch event's copies, spacing and deadline (`SNAPCL_EVENT_DEADLINE`,
   `SNAPCL_EVENT_COPIES`, `SNAPCL_EVENT_TERMINAL_COPIES`, `SNAPCL_EVENT_TERMINAL_SPACING`).
 - `ComputeLeaveHeld`: whether a queued event holds its id's leave, a death with copies still to go

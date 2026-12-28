@@ -186,17 +186,15 @@ export const lateness = (marks, saids) => marks.filter(([l]) => l !== TIMED).fla
 
 // [Kaori-Chani] A client's faults: each case's spots whose markers aren't the server's, by which
 // it was and what they showed, those without one for the timed frame, and those made early or late.
-// [Kaori-Chani] A far one's timed frame isn't judged: past fua_snap_cull_dist a Death comes as a
-// record with no event, which a mirror reads as its first and runs none of.
 export function clientFaults(rows, server, cases = CASES) {
   const { at, off } = marksAt(rows, MARK, cases), faults = [];
-  for (const [c, { name, shown, far }] of cases.entries()) {
+  for (const [c, { name, shown }] of cases.entries()) {
     const wrong = new Map();
     for (const [k, saids] of server.at[c].entries()) {
       const add = (key) => wrong.set(key, [...(wrong.get(key) ?? []), k]);
       const made = lettersOf(at[c][k]), ran = shown ?? lettersOf(saids);
       const n = timedOf(at[c][k]).length;
-      if (!far && (n !== 1)) add(`${n} for the timed frame`);
+      if (n !== 1) add(`${n} for the timed frame`);
       if (made !== ran) add(`"${made}" where the server ran "${ran}"`);
       const worst = Math.max(0, ...lateness(at[c][k], saids).map(Math.abs));
       if (worst > WHEN) add(`one over ${WHEN} tics early or late`);

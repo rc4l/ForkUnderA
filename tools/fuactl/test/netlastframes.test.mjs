@@ -84,7 +84,8 @@ test("a client must make each actor's own markers once, there and then, and no o
   assert.match(clientFaults(rowsOf(MARK, wayOf).slice(1), server)[0],
     /the monster case left 0 for the timed frame at 1 of 10 \(spot 0\)/);
   assert.deepEqual(clientFaults(rowsOf(MARK, wayOf).filter((r) => (r.c !== `${MARK}T`)
-    || (r.y < spotOf(at("monster far"), 0).y)), server), [], "a far one's timed frame");
+    || (r.y < spotOf(at("monster far"), 0).y)), server), ["monster", "barrel", "shot"].map((k) =>
+    `the ${k} far case left 0 for the timed frame at 10 of ${SPOTS}`), "a far one's timed frame");
   assert.match(clientFaults([...rowsOf(MARK, wayOf), { c: `${MARK}A`, x: 120, y: 128 }],
     server)[0], /1 markers stand off/);
 });

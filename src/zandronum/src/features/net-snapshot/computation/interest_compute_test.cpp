@@ -355,6 +355,18 @@ TEST(SnapshotInterest, ADeathsBranchIsACorpsesAProjectilesOrAKilledActors)
 	EXPECT_FALSE(ComputeEventTerminal(false, SNAPPRI_PLAYER | SNAPPRI_MISSILE | SNAPPRI_HOMING));
 }
 
+// [Kaori-Chani] A death past the cull is told too, after everything nearer.
+TEST(SnapshotInterest, AFarDeathIsToldLastAndAFarBranchNotAtAll)
+{
+	EXPECT_TRUE(ComputeEventSends(4096, 4096, false));
+	EXPECT_FALSE(ComputeEventSends(4097, 4096, false));
+	EXPECT_TRUE(ComputeEventSends(4097, 4096, true));
+	EXPECT_EQ(0u, ComputeEventPass(true, false));
+	EXPECT_EQ(1u, ComputeEventPass(false, false));
+	EXPECT_EQ(2u, ComputeEventPass(true, true));
+	EXPECT_LT(ComputeEventPass(true, true), (unsigned int)SNAPCL_EVENT_PASSES);
+}
+
 TEST(SnapshotInterest, EventDeliveryTakesItsCopiesSpacingAndDeadline)
 {
 	static const struct { bool bTerminal; unsigned int c, s, d; } cases[] =

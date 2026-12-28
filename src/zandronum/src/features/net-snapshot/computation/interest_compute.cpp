@@ -258,6 +258,16 @@ bool zx::netsnapshot::ComputeEventTerminal(bool bCorpse, unsigned int pri)
 	return bCorpse || ((pri & (SNAPPRI_TERMINAL | SNAPPRI_KILLED)) != 0);
 }
 
+bool zx::netsnapshot::ComputeEventSends(int dist, int cullDist, bool bTerminal)
+{
+	return bTerminal || (dist <= cullDist);
+}
+
+unsigned int zx::netsnapshot::ComputeEventPass(bool bTerminal, bool bFar)
+{
+	return bFar ? (SNAPCL_EVENT_PASSES - 1) : (bTerminal ? 0 : 1);
+}
+
 void zx::netsnapshot::ComputeEventDelivery(bool bTerminal, unsigned int& copies,
 	unsigned int& spacing, unsigned int& deadline)
 {

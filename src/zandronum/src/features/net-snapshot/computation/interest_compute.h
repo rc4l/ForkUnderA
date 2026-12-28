@@ -153,6 +153,15 @@ unsigned int ComputeTier(const SnapTierIn& in, SnapTierOut& out);
 // [Kaori-Chani] Whether a branch is of a death: a corpse's, a projectile's or anything else killed.
 bool ComputeEventTerminal(bool bCorpse, unsigned int pri);
 
+// [Kaori-Chani] Whether a client is told of a branch: inside the cull, and a death at any distance,
+// as its first frame's effects would be lost with it.
+bool ComputeEventSends(int dist, int cullDist, bool bTerminal);
+
+// [Kaori-Chani] The pass over the queue an event goes out on: near deaths, the rest, then far
+// deaths, which so take only what of the share the others leave.
+#define SNAPCL_EVENT_PASSES	3
+unsigned int ComputeEventPass(bool bTerminal, bool bFar);
+
 // A branch event's copies, the frames between them and its deadline:
 // terminal events on SNAPCL_EVENT_TERMINAL_COPIES and _SPACING, the rest on
 // SNAPCL_EVENT_COPIES one frame apart.

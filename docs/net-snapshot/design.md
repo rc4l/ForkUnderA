@@ -936,6 +936,10 @@ Of rocket deaths whose first frame was lost, never recovered: 28% with one copy,
 three - each as independent loss predicts at 31-42% - so 2.3% of rockets against 8.8%, for ~15 bytes
 a copy on deaths only. Without loss every copy is caught as a duplicate. An event whose entity's
 leave is going out is dropped: the client walks leaves ahead of events, so it would be an orphan.
+A death goes at any distance, where other branches stop at `fua_snap_cull_dist`
+(`ComputeEventSends`): told by its record alone it ran none of its first frame's effects, and under
+loss could miss its last. Those past the cull go after everything else in the queue
+(`ComputeEventPass`), so a crowd dying far off delays no nearer event.
 **A copy must be dropped as a duplicate**: no event sequence is on the wire, and a second application
 bumps the resync counter, lifting the hold on a death that has played out. An event matching the
 last one the ghost applied (tic and state) is skipped and counted; matching the ghost's newest record
