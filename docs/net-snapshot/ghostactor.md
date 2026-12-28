@@ -246,7 +246,11 @@ rather than the previous frame's:
    (`ghost_PlaneStop`, once a record), as #628 ends the server's. Lines and planes are looked for
    over the first 18 tics of the carry (`SNAP_SWEEP_FIRST_TICS`), as the next record is due by
    then, and over the rest once, for a mirror about to pass their end with none
-   (`ghost_SweepRest`); the lines no further than the nearest that blocks.
+   (`ghost_SweepRest`); the lines no further than the nearest that blocks. A homing missile that
+   turns is met along its curve: the lines, the planes and the actors are looked for leg by leg
+   (`turn_compute`, [entities.md](entities.md)), up to the first leg it stops on, and its stops are
+   never reused, as each record turns it again. Whether a burrowing one's flight meets a face ahead
+   is still asked of its straight path.
    A record that only carries on
    along the path, its velocity, straight arc, flags, wire missile bits and size unchanged and its
    origin whole tics along within `fua_csnap_wallreuse` units on each axis, reuses the stops moved

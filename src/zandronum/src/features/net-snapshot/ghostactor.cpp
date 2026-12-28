@@ -85,6 +85,7 @@
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
+#include "features/net-snapshot/computation/turn_compute.h"
 #include "features/net-snapshot/computation/boxplane_compute.h"	// [Kaori-Chani] the box's planes
 #include "features/net-snapshot/computation/segtime_compute.h"	// [Kaori-Chani] the parts' times
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
@@ -654,6 +655,8 @@ struct GhostWallTrace
 {
 	fixed_t	ox, oy, oz, vx, vy, vz;
 	float	accelZ;
+	// [Kaori-Chani] The path's turn a tic, 0 for a straight one (turn_compute).
+	double	turn;
 	WORD	capMS;
 	float	stop;
 	// [Kaori-Chani] The lines' stop and the actors', and what the walks over the actors settled.
@@ -5350,7 +5353,10 @@ static bool ghost_ThingStops(const AActor * pMirror, unsigned int selfId, const 
 // counted from, the steps it looks at, and the nearest stop, its step 0 for none.
 struct GhostThingWalk
 {
+	// [Kaori-Chani] The path, or the leg of a turning one it is on, begun as far back as the whole.
 	SnapWallPath	path;
+	SnapWallPath	whole;
+	double			turn;
 	unsigned int	selfId;
 	int				baseTic;
 	int				first, last;
@@ -5411,6 +5417,11 @@ static bool ghost_ThingStop(GhostThingWalk & walk, const AActor * pMirror, const
 		const bool bTold = GhostPathAt(ghostId, walk.baseTic + k, at[0], at[1], at[2]);
 		const double from = speed * (k - 1), to = speed * (bTold ? k : walk.last);
 		const double z = (double)clipZ + ((double)at[2] - (double)th->z);
+		// [Kaori-Chani] One a turning path starts inside is passed on every leg, as the contact
+		// passes a straight one's.
+		if ((walk.turn != 0.0) && ComputeStartsInside(walk.whole, (double)at[0] / F,
+			(double)at[1] / F, (double)hitRadius / F))
+			continue;
 		SnapWallContact c;
 		// [Kaori-Chani] The shape before the flags, which cost far more and pass or fail it alike.
 		if (ComputeThingContact(walk.path, (double)at[0] / F, (double)at[1] / F,
@@ -5487,63 +5498,75 @@ static float ghost_WallStop(AActor * pActor, const SnapGhostPose & pose, bool bS
 {
 	const double F = 65536.0;
 	bClean = false;
-	SnapWallPath path;
+	SnapWallPath whole;
 	SnapBodyFlags body;
 	bool bProjectile = false, bLines = false;
-	if ((ghost_TracePath(pActor, pose, path, body, bProjectile, bLines, bStopsAhead) == false)
+	if ((ghost_TracePath(pActor, pose, whole, body, bProjectile, bLines, bStopsAhead) == false)
 		|| (bLines == false))
 		return -1.0f;
 	++g_wallTraces;
 	DWORD w[SNAP_FLAGWORDS];
 	ghost_StopWords(pActor, w);
 	double best = -1.0;
-	SnapWallPath wide = path;
-	wide.r += widen;
-	wide.traceLen = wide.reach + wide.r * 1.41421356;
-	const SnapWallPath & walked = (widen > 0.0) ? wide : path;
 	const line_t * pStop = NULL;
 	const line_t * pFirst = NULL;
 	bool bOther = false;
-	// [Kaori-Chani] A block's length at a time, so a slanting path walks the cells along it, not
-	// its whole bounding square; a line met twice only repeats its test.
-	// [Kaori-Chani] And no further than the nearest that blocks, or, where the stops may be reused,
-	// than the box is on that one.
-	double until = walked.traceLen;
-	for (double from = start; from < until; from += (double)MAPBLOCKUNITS)
+	// [Kaori-Chani] A turning path leg by leg, up to the first a line stops it on; the next record
+	// turns it again, so its stops are never reused.
+	if (pose.exTurn != 0.0)
+		widen = 0.0;
+	SnapLegWalk legs = ComputeLegsOf(whole, pose.exTurn);
+	SnapPathLeg leg;
+	while ((best < 0.0) && ComputeNextLeg(legs, leg))
 	{
-		FBlockLinesIterator it(ghost_SweptBox(walked, from));
-		line_t * ld;
-		while ((ld = it.Next()) != NULL)
+		const SnapWallPath & path = leg.path;
+		SnapWallPath wide = path;
+		wide.r += widen;
+		wide.traceLen = wide.reach + wide.r * 1.41421356;
+		const SnapWallPath & walked = (widen > 0.0) ? wide : path;
+		const double legStart = MAX(start - leg.from, 0.0);
+		const double legZ = (double)pose.oz + (double)pose.vz * (double)leg.fromTic;
+		// [Kaori-Chani] A block's length at a time, so a slanting path walks the cells along it,
+		// not its whole bounding square; a line met twice only repeats its test.
+		// [Kaori-Chani] And no further than the nearest that blocks, or, where the stops may be
+		// reused, than the box is on that one.
+		double until = walked.traceLen;
+		for (double from = legStart; from < until; from += (double)MAPBLOCKUNITS)
 		{
-			if ((widen > 0.0) && ComputeCorridorTouches(wide, (double)ld->v1->x / F,
-				(double)ld->v1->y / F, (double)(ld->v1->x + ld->dx) / F,
-				(double)(ld->v1->y + ld->dy) / F))
+			FBlockLinesIterator it(ghost_SweptBox(walked, from));
+			line_t * ld;
+			while ((ld = it.Next()) != NULL)
 			{
-				if (pFirst == NULL)
-					pFirst = ld;
-				else if (ld != pFirst)
-					bOther = true;
-			}
-			SnapWallContact c;
-			if ((ComputeWallContact(path, (double)ld->v1->x / F, (double)ld->v1->y / F,
-				(double)ld->dx / F, (double)ld->dy / F, best, (double)pose.oz, (double)pose.vz,
-				pose.exAccelZ, c) == false) || (c.s < start))
-				continue;
-			if (ghost_LineBlocks(pActor, w[SNAPFW_BOUNCEFLAGS], body, bProjectile, ld,
-				(fixed_t)(c.px * F), (fixed_t)(c.py * F), (fixed_t)(c.cx * F), (fixed_t)(c.cy * F),
-				c.z))
-			{
-				best = c.s;
-				pStop = ld;
-				until = (widen > 0.0) ? ComputeStopSearched(wide, best, (double)ld->v1->x / F,
+				if ((widen > 0.0) && ComputeCorridorTouches(wide, (double)ld->v1->x / F,
 					(double)ld->v1->y / F, (double)(ld->v1->x + ld->dx) / F,
-					(double)(ld->v1->y + ld->dy) / F) : best;
+					(double)(ld->v1->y + ld->dy) / F))
+				{
+					if (pFirst == NULL)
+						pFirst = ld;
+					else if (ld != pFirst)
+						bOther = true;
+				}
+				SnapWallContact c;
+				if ((ComputeWallContact(path, (double)ld->v1->x / F, (double)ld->v1->y / F,
+					(double)ld->dx / F, (double)ld->dy / F, best, legZ, (double)pose.vz,
+					pose.exAccelZ, c) == false) || (c.s < legStart))
+					continue;
+				if (ghost_LineBlocks(pActor, w[SNAPFW_BOUNCEFLAGS], body, bProjectile, ld,
+					(fixed_t)(c.px * F), (fixed_t)(c.py * F), (fixed_t)(c.cx * F),
+					(fixed_t)(c.cy * F), c.z))
+				{
+					best = c.s;
+					pStop = ld;
+					until = (widen > 0.0) ? ComputeStopSearched(wide, best, (double)ld->v1->x / F,
+						(double)ld->v1->y / F, (double)(ld->v1->x + ld->dx) / F,
+						(double)(ld->v1->y + ld->dy) / F) : best;
+				}
 			}
 		}
 	}
 	bClean = (widen > 0.0) && ComputeCorridorClean((pFirst == NULL) ? 0 : (bOther ? 2 : 1),
 		pFirst == pStop, (pStop != NULL) && (pStop->backsector == NULL));
-	return (float)best;
+	return (best < 0.0) ? -1.0f : (float)(leg.from + best);
 }
 
 // [Kaori-Chani] How far a projectile mirror goes before its box touches the floor or ceiling it
@@ -5588,10 +5611,13 @@ static float ghost_PlaneStop(AActor * pActor, const SnapGhostPose & pose, bool b
 	{
 		// [Kaori-Chani] The step's ends on the arc the wall clamp draws, in raw fixed units.
 		const double t0 = (double)(k - 1), t1 = (double)k;
-		const fixed_t x0 = fixed_t::FromRaw((int64_t)(ox + vx * t0));
-		const fixed_t y0 = fixed_t::FromRaw((int64_t)(oy + vy * t0));
-		const fixed_t x1 = fixed_t::FromRaw((int64_t)(ox + vx * t1));
-		const fixed_t y1 = fixed_t::FromRaw((int64_t)(oy + vy * t1));
+		double ax = 0.0, ay = 0.0, bx = 0.0, by = 0.0;
+		ComputeTurnedBy(vx, vy, pose.exTurn, t0, ax, ay);
+		ComputeTurnedBy(vx, vy, pose.exTurn, t1, bx, by);
+		const fixed_t x0 = fixed_t::FromRaw((int64_t)(ox + ax));
+		const fixed_t y0 = fixed_t::FromRaw((int64_t)(oy + ay));
+		const fixed_t x1 = fixed_t::FromRaw((int64_t)(ox + bx));
+		const fixed_t y1 = fixed_t::FromRaw((int64_t)(oy + by));
 		const int64_t z0 = (int64_t)(oz + vz * t0 + 0.5 * a * t0 * t0);
 		const int64_t z1 = (int64_t)(oz + vz * t1 + 0.5 * a * t1 * t1);
 		// [Kaori-Chani] The box's planes at the step's end, its bottom where the step began, as the
@@ -5707,18 +5733,19 @@ static void ghost_TraceBox(const AActor * pActor, const SnapGhostPose & swept, d
 	bool bBurrows, int64_t box[4])
 {
 	SnapWallPath path;
-	if (bBurrows)
+	box[0] = box[1] = bBurrows ? INT64_MIN : INT64_MAX;
+	box[2] = box[3] = bBurrows ? INT64_MAX : INT64_MIN;
+	if (bBurrows || (ComputeWallPath(swept.vx, swept.vy, swept.exCapMS, pActor->radius, swept.ox,
+		swept.oy, path) == false))
+		return;
+	SnapLegWalk legs = ComputeLegsOf(path, swept.exTurn);
+	SnapPathLeg leg;
+	while (ComputeNextLeg(legs, leg))
 	{
-		box[0] = box[1] = INT64_MIN;
-		box[2] = box[3] = INT64_MAX;
-	}
-	else if (ComputeWallPath(swept.vx, swept.vy, swept.exCapMS, pActor->radius, swept.ox,
-		swept.oy, path))
-		ComputeTraceBox(path, widen, box);
-	else
-	{
-		box[0] = box[1] = INT64_MAX;
-		box[2] = box[3] = INT64_MIN;
+		int64_t one[4];
+		ComputeTraceBox(leg.path, widen, one);
+		for (int k = 0; k < 4; ++k)
+			box[k] = ((k < 2) == (one[k] < box[k])) ? one[k] : box[k];
 	}
 }
 
@@ -5757,8 +5784,14 @@ static fixed_t ghost_ClampPlane(const sector_t * pSec, const GhostWallTrace * pT
 		return centre;
 	const double ex = ((double)pose.x - (double)pTraced->ox) / 65536.0;
 	const double ey = ((double)pose.y - (double)pTraced->oy) / 65536.0;
+	double along = sqrt(ex * ex + ey * ey);
+	SnapWallPath path;
+	if ((pTraced->turn != 0.0) && ComputeWallPath(pTraced->vx, pTraced->vy, pTraced->sweptMS,
+		pTraced->radius, pTraced->ox, pTraced->oy, path))
+		along = ComputeTurnedAlong(path, pTraced->turn, (double)pose.x / 65536.0,
+			(double)pose.y / 65536.0);
 	return fixed_t::FromRaw(ComputeClampPlane(&g_stepPlanes[id][0], pTraced->planeSteps,
-		pTraced->planeSpeed, sqrt(ex * ex + ey * ey), ceiling, centre.Raw()));
+		pTraced->planeSpeed, along, ceiling, centre.Raw()));
 }
 
 // [Kaori-Chani] The same plane where a frame draws a pose whose tic's end was held to its own.
@@ -5788,40 +5821,55 @@ static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose, 
 	bool bProjectile = false, bLines = false;
 	const unsigned int * const pSelfId = g_mirrorIdOf.CheckKey(pActor);
 	walk.selfId = (pSelfId != NULL) ? *pSelfId : 0;
-	if ((ghost_TracePath(pActor, pose, walk.path, body, bProjectile, bLines) == false)
+	if ((ghost_TracePath(pActor, pose, walk.whole, body, bProjectile, bLines) == false)
 		|| (bProjectile == false) || (GhostPathTic(walk.selfId, walk.baseTic) == false))
 		return -1.0f;
 	const int newest = NewestGameTic();
-	const double speed = walk.path.speed;
+	const double speed = walk.whole.speed;
+	walk.turn = pose.exTurn;
 	walk.best = -1.0;
 	walk.hitStep = 0;
 	walk.hitId = 0;
-	walk.last = ComputeThingSteps(things, walk.baseTic, SettledGameTic(ghost_ThingHold()), along,
-		speed, walk.first);
+	int first = 0;
+	const int last = ComputeThingSteps(things, walk.baseTic, SettledGameTic(ghost_ThingHold()),
+		along, speed, first);
 	++g_wallTraces;
 	// [Kaori-Chani] This client's own player is drawn ahead of the server, so is met by the records
 	// alone, wherever drawn.
 	const AActor * const pOwn = players[consoleplayer].mo;
-	if ((walk.first <= walk.last) && (pOwn != NULL))
-		g_thingsMet += ghost_ThingStop(walk, pActor, pOwn, pose, true) ? 1u : 0u;
 	// [Kaori-Chani] So is the one it stopped at, which may be drawn past there by now.
 	const AActor * const pMet = things.bHit ? MirrorForNetID(things.hitId, false) : NULL;
-	if ((walk.first <= walk.last) && (pMet != NULL) && (pMet != pOwn))
-		g_thingsMet += ghost_ThingStop(walk, pActor, pMet, pose, true) ? 1u : 0u;
-	// [Kaori-Chani] A block's length at a time, as the lines are walked, an actor's drift wider.
-	SnapWallPath wide = walk.path;
-	wide.r += GHOST_THING_DRIFT;
-	const double end = speed * walk.last;
-	for (double from = speed * (walk.first - 1); (from < end) && (from < walk.path.traceLen);
-		from += (double)MAPBLOCKUNITS)
+	// [Kaori-Chani] A turning path leg by leg, up to the first an actor stops it on.
+	SnapLegWalk legs = ComputeLegsOf(walk.whole, walk.turn);
+	SnapPathLeg leg;
+	while ((walk.best < 0.0) && ComputeNextLeg(legs, leg))
 	{
-		FBlockThingsIterator it(ghost_SweptBox(wide, from, MIN(end - from, (double)MAPBLOCKUNITS)));
-		AActor * th;
-		while ((th = it.Next()) != NULL)
+		walk.path = ComputeLegBack(leg);
+		walk.first = MAX(first, leg.fromTic + 1);
+		walk.last = MIN(last, leg.toTic);
+		if (walk.first > walk.last)
+			continue;
+		if (pOwn != NULL)
+			g_thingsMet += ghost_ThingStop(walk, pActor, pOwn, pose, true) ? 1u : 0u;
+		if ((pMet != NULL) && (pMet != pOwn))
+			g_thingsMet += ghost_ThingStop(walk, pActor, pMet, pose, true) ? 1u : 0u;
+		// [Kaori-Chani] A block's length at a time, as the lines are walked, an actor's drift
+		// wider.
+		SnapWallPath wide = walk.path;
+		wide.r += GHOST_THING_DRIFT;
+		const double end = speed * walk.last;
+		for (double from = speed * (walk.first - 1); (from < end) && (from < walk.path.traceLen);
+			from += (double)MAPBLOCKUNITS)
 		{
-			++g_thingsSeen;
-			if ((th != pOwn) && (th != pMet) && ghost_ThingStop(walk, pActor, th, pose, false))
-				++g_thingsMet;
+			FBlockThingsIterator it(ghost_SweptBox(wide, from,
+				MIN(end - from, (double)MAPBLOCKUNITS)));
+			AActor * th;
+			while ((th = it.Next()) != NULL)
+			{
+				++g_thingsSeen;
+				if ((th != pOwn) && (th != pMet) && ghost_ThingStop(walk, pActor, th, pose, false))
+					++g_thingsMet;
+			}
 		}
 	}
 	ComputeThingWalked(things, walk.baseTic, newest, gametic, along, speed, walk.hitStep);
@@ -6052,13 +6100,28 @@ static void ghost_FoldCopy(SnapSmooth & copy, unsigned int id, const SnapGhostPo
 		outX, outY, outZ);
 }
 
+// [Kaori-Chani] A pose's speed along its path, in units a tic.
+static double ghost_PathSpeed(const SnapGhostPose & pose)
+{
+	return sqrt((double)pose.vx * (double)pose.vx + (double)pose.vy * (double)pose.vy) / 65536.0;
+}
+
 // [Kaori-Chani] A pose past where its path stops, `stop` along it, held there.
 static bool ghost_HoldAtStop(SnapGhostPose & pose, float stop)
 {
 	fixed_t at[3] = { pose.x, pose.y, pose.z };
 	const fixed_t from[3] = { pose.ox, pose.oy, pose.oz };
 	const fixed_t vel[3] = { pose.vx, pose.vy, pose.vz };
-	if (ComputeStopClamp(stop, from, vel, pose.exAccelZ, at) == false)
+	if (pose.exTurn != 0.0)
+	{
+		const double speed = ghost_PathSpeed(pose);
+		if (ComputeTurnedClamp(stop, from, vel, pose.exTurn, speed * pose.exTics, at) == false)
+			return false;
+		// [Kaori-Chani] Its heading as it was there, not still turning.
+		pose.angle += ComputeTurnedAngle(pose.exTurn, (double)stop / speed - pose.exTics);
+		pose.exTics = (double)stop / speed;
+	}
+	else if (ComputeStopClamp(stop, from, vel, pose.exAccelZ, at) == false)
 		return false;
 	pose.x = at[0];
 	pose.y = at[1];
@@ -6070,7 +6133,8 @@ static bool ghost_HoldAtStop(SnapGhostPose & pose, float stop)
 static bool ghost_TraceIsOf(const GhostWallTrace & wt, const SnapGhostPose & pose)
 {
 	return (wt.capMS > 0) && (wt.ox == pose.ox) && (wt.oy == pose.oy) && (wt.oz == pose.oz)
-		&& (wt.vx == pose.vx) && (wt.vy == pose.vy) && (wt.vz == pose.vz);
+		&& (wt.vx == pose.vx) && (wt.vy == pose.vy) && (wt.vz == pose.vz)
+		&& (wt.turn == pose.exTurn);
 }
 
 // [Kaori-Chani] The model at a frame's own moment, held at the stop the tic's trace found, if any,
@@ -10240,7 +10304,8 @@ void zx::netsnapshot::GhostFrame()
 			const bool bMisBits = MissileFlagged(pose.misc);
 			const bool bOwn = (wt.ox != pose.ox) || (wt.oy != pose.oy) || (wt.oz != pose.oz)
 				|| (wt.vx != pose.vx) || (wt.vy != pose.vy) || (wt.vz != pose.vz)
-				|| (wt.accelZ != accel) || (wt.capMS != (WORD)pose.exCapMS)
+				|| (wt.accelZ != accel) || (wt.turn != pose.exTurn)
+				|| (wt.capMS != (WORD)pose.exCapMS)
 				|| (wt.flagMask != flagMask) || (wt.flagDigest != flagDigest)
 				|| (wt.bMisBits != bMisBits);
 			// [Kaori-Chani] So is a plane or polyobject moved since it was walked, unless every one
@@ -10261,6 +10326,7 @@ void zx::netsnapshot::GhostFrame()
 			// arc straight, moves the stops back by the tics it went (ComputeWallContinues).
 			const bool bSame = (bMoved == false) && (wt.vx == pose.vx) && (wt.vy == pose.vy)
 				&& (wt.vz == pose.vz) && (accel == 0.0f) && (wt.accelZ == accel)
+				&& (wt.turn == 0.0) && (pose.exTurn == 0.0)
 				&& (wt.capMS == (WORD)pose.exCapMS) && (wt.flagMask == flagMask)
 				&& (wt.flagDigest == flagDigest) && (wt.bMisBits == bMisBits)
 				&& (wt.radius == pActor->radius);
@@ -10269,11 +10335,11 @@ void zx::netsnapshot::GhostFrame()
 			const int64_t vel[3] = { pose.vx.Raw(), pose.vy.Raw(), pose.vz.Raw() };
 			const int ahead = bOwn ? ComputeWallContinues(was, now, vel, bSame, wt.aheadLeft,
 				(int64_t)wallTol * 65536) : 0;
-			const double pathSpeed = sqrt((double)pose.vx * (double)pose.vx
-				+ (double)pose.vy * (double)pose.vy) / 65536.0;
+			const double pathSpeed = ghost_PathSpeed(pose);
 			const fixed_t pathFrom[3] = { pose.ox, pose.oy, pose.oz };
 			const fixed_t pathAt[3] = { pose.x, pose.y, pose.z };
-			const double along = ComputePathAlong(pathFrom, pathAt);
+			const double along = (pose.exTurn != 0.0) ? pathSpeed * pose.exTics
+				: ComputePathAlong(pathFrom, pathAt);
 			float lineStop = 0.0f, planeStop = 0.0f;
 			if ((ahead > 0) && ComputeStopShift(wt.lineStop, pathSpeed * ahead, lineStop)
 				&& ComputeStopShift(wt.planeStop, pathSpeed * ahead, planeStop))
@@ -10298,6 +10364,7 @@ void zx::netsnapshot::GhostFrame()
 				wt.ox = pose.ox; wt.oy = pose.oy; wt.oz = pose.oz;
 				wt.vx = pose.vx; wt.vy = pose.vy; wt.vz = pose.vz;
 				wt.accelZ = accel;
+				wt.turn = pose.exTurn;
 				wt.capMS = (WORD)pose.exCapMS;
 				wt.bMisBits = bMisBits;
 				wt.radius = pActor->radius;

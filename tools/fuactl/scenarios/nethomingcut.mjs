@@ -1,10 +1,10 @@
 // [Kaori-Chani] Homing missiles after a moving target while the link is cut: for cuts of 3, 6, 10
 // and 30 tics at 100 ms, and for 5% loss, on level 3 and on legacy, the tics each client held a
-// missile still and how far it jumped as it went on.
-// [Kaori-Chani] A client carries a homing missile on its last heading, 65 tics past its newest
-// record, or 15 where it was turning (ComputeVelocityCapMS), as these mostly do, circling a target
-// they can't hit. Exit 1 where a cut of CARRIED tics or fewer held one at level 3 for over
-// HOLD_MOST, or there was nothing to measure; how far they jump is only told.
+// missile still and how far it jumped once told where it was.
+// [Kaori-Chani] A client carries a homing missile along its turn for 65 tics past its newest record
+// (turn_compute), as these mostly turn, circling a target they can't hit. Exit 1 where a cut held
+// one at level 3 for over HOLD_MOST, or there was nothing to measure; how far they jump, typically
+// and at most, is only told.
 //
 // usage:  node scenarios/nethomingcut.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -21,9 +21,8 @@ export const TARGET_SPEED = 6, LEG = 50;
 // before the first, after the last, and of a run with loss alone.
 export const CUTS = [3, 6, 10, 30], TIMES = 4, EVERY = 70, LEAD = 35, AFTER = 35, LOSS_TICS = 420;
 
-// [Kaori-Chani] The longest cut the shorter carry covers, and the tics a late frame may show one
-// still.
-export const CARRIED = 10, HOLD_MOST = 3;
+// [Kaori-Chani] The tics a late frame may show one still.
+export const HOLD_MOST = 3;
 
 const legs = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([x, y]) => `    BAL1 A ${LEG} `
   + `A_ChangeVelocity(${x * TARGET_SPEED}, ${y * TARGET_SPEED}, 0, CVF_REPLACE)\n`).join("");
@@ -83,39 +82,42 @@ export function buildHomingPk3() {
 }
 
 // [Kaori-Chani] What a client's reads show of its missiles, each read { tic, places } with a place
-// by id: the tics read, those one stood still, the longest it did, and past its own speed the units
-// it moved as it went on, the most and on average, and the most in any read, held first or not.
+// by id: the tics read, those one stood still and the longest it did, and each missile's jump in
+// each cut: the furthest a step took it from where its last one's motion would have.
 export function heldIn(reads) {
-  const at = new Map(), out = { tics: 0, held: 0, holds: 0, longest: 0, jumps: [], most: 0 };
+  const at = new Map(), jumps = new Map(), out = { tics: 0, held: 0, holds: 0, longest: 0 };
   for (const { tic, places } of reads) {
+    const cut = Math.floor((tic - reads[0].tic - LEAD) / EVERY);
     for (const [id, p] of places) {
       const was = at.get(id);
       at.set(id, { tic, p, still: 0 });
       if (!was) continue;
-      const n = tic - was.tic, moved = Math.hypot(...p.map((v, a) => v - was.p[a]));
+      const n = tic - was.tic, step = p.map((v, a) => v - was.p[a]);
       out.tics += n;
-      out.most = Math.max(out.most, moved - (SPEED * n));
-      if (moved < 0.1 * SPEED * n) {
+      at.get(id).each = step.map((v) => v / n);
+      if (Math.hypot(...step) < 0.1 * SPEED * n) {
         out.held += n;
         out.holds += was.still ? 0 : 1;
         at.get(id).still = was.still + n;
         out.longest = Math.max(out.longest, was.still + n);
-      } else if (was.still) out.jumps.push(Math.max(0, moved - (SPEED * n)));
+      }
+      if (!was.each || cut < 0) continue;
+      const key = `${id} ${cut}`, off = Math.hypot(...step.map((v, a) => v - (was.each[a] * n)));
+      jumps.set(key, Math.max(jumps.get(key) || 0, off));
     }
   }
-  return out;
+  return { ...out, jumps: [...jumps.values()].sort((a, b) => a - b) };
 }
 
-export function heldText({ tics, held, holds, longest, jumps, most }) {
+export function heldText({ tics, held, holds, longest, jumps }) {
   if (!tics) return "no missile read";
-  const mean = jumps.reduce((a, b) => a + b, 0) / (jumps.length || 1);
+  const typical = jumps[jumps.length >> 1] || 0, most = jumps[jumps.length - 1] || 0;
   return `${held} of ${tics} tics held in ${holds} holds, ${longest} the longest, jumping `
-    + `${mean.toFixed(0)} units on average and ${Math.max(0, ...jumps).toFixed(0)} the most, `
-    + `${most.toFixed(0)} the most in any read`;
+    + `${typical.toFixed(0)} units typically and ${most.toFixed(0)} at most`;
 }
 
-// [Kaori-Chani] Whether a client carried its missiles on through a cut, or it was longer than that.
-export const carriedOn = (cut, { longest }) => (cut > CARRIED) || (longest <= HOLD_MOST);
+// [Kaori-Chani] Whether a client carried its missiles on through a cut.
+export const carriedOn = ({ longest }) => longest <= HOLD_MOST;
 
 const placesOf = (reply) => new Map((reply?.actors || []).filter((r) => r.c === HOMING)
   .map((r) => [r.netid, [r.x, r.y, r.z]]));
@@ -158,7 +160,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
       places: placesOf(replies[0]) }))));
     measured = measured && each.every((h) => h.tics > 0);
     if (cut && level3) each.forEach((h, k) => {
-      if (!carriedOn(cut, h)) held.push(`${who(set.clients[k])} held one ${h.longest} tics `
+      if (!carriedOn(h)) held.push(`${who(set.clients[k])} held one ${h.longest} tics `
         + `in a cut of ${cut}`);
     });
     lines.push(`${cut ? `${TIMES} cuts of ${cut} tics` : `${config.loss}% loss`}: `

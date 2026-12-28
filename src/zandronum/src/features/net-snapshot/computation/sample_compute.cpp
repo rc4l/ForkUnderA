@@ -12,6 +12,7 @@
 #include <math.h>
 
 #include "features/net-snapshot/computation/sample_compute.h"
+#include "features/net-snapshot/computation/turn_compute.h"
 #include "features/net-snapshot/computation/teleport_compute.h"
 
 using namespace zx::netsnapshot;
@@ -109,25 +110,9 @@ unsigned int zx::netsnapshot::ComputeMissileCapMS(int settingMS)
 	return (unsigned int)((settingMS < leastMS) ? leastMS : settingMS);
 }
 
-unsigned int zx::netsnapshot::ComputeVelocityCapMS(bool bHoming, bool bTurns,
-	unsigned int missileCapMS)
+unsigned int zx::netsnapshot::ComputeVelocityCapMS(bool bHoming, unsigned int missileCapMS)
 {
-	if ((bHoming == false) || (missileCapMS <= CLENT_VELEXTRAP_MS))
-		return CLENT_VELEXTRAP_MS;
-	return (bTurns && (missileCapMS > CLENT_TURNEXTRAP_MS)) ? CLENT_TURNEXTRAP_MS : missileCapMS;
-}
-
-bool zx::netsnapshot::ComputeHeadingTurns(const SnapSampleGhost& g)
-{
-	if (g.count < 2)
-		return false;
-	const unsigned int back = (g.count < CLENT_GHOST_HISTORY) ? g.count : CLENT_GHOST_HISTORY;
-	const SnapEntityState& a = g.hist[g.head].state;
-	const SnapEntityState& b = g.hist[(g.head + CLENT_GHOST_HISTORY - (back - 1))
-		& CLENT_GHOST_HISTORY_MASK].state;
-	const double ax = a.qvx, ay = a.qvy, az = a.qvz, bx = b.qvx, by = b.qvy, bz = b.qvz;
-	const double lengths = sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz));
-	return (lengths > 0.0) && ((ax * bx + ay * by + az * bz) < lengths * CLENT_TURN_COS);
+	return (bHoming && (missileCapMS > CLENT_VELEXTRAP_MS)) ? missileCapMS : CLENT_VELEXTRAP_MS;
 }
 
 SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const SnapSampleContext& c,
@@ -168,6 +153,7 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	out.extrapolated = false;
 	out.dated = bDated;
 	out.exCapMS = 0;
+	out.exTurn = out.exTics = 0.0;
 
 	// How stale this ghost is, which local animation is judged by.
 	out.ageMS = (renderMS > newestAt) ? (renderMS - newestAt) : 0;
@@ -324,8 +310,7 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	if (g.bOther && ((newest.qvx | newest.qvy | newest.qvz) != 0)
 		&& MissileFlagged(newest.misc))
 	{
-		const unsigned int capMS = ComputeVelocityCapMS(g.bHoming,
-			g.bHoming && ComputeHeadingTurns(g), c.missileCapMS);
+		const unsigned int capMS = ComputeVelocityCapMS(g.bHoming, c.missileCapMS);
 		unsigned int dtMS = ageMS;
 		if (dtMS > capMS)
 		{
@@ -336,7 +321,7 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 
 		// The measured acceleration, only while moving in Z, so a ghost
 		// sliding on a floor is not pulled into it.
-		// [Kaori-Chani] A homing one's is its last turn, not a fall, so it flies straight on.
+		// [Kaori-Chani] A homing one's is its last turn, not a fall, so its z goes straight on.
 		const double useAccel = ((newest.qvz != 0) && (g.bHoming == false)) ? g.accelZ : 0.0;
 		double ex, ey, ez;
 		ExtrapBallistic(newest, tics, ex, ey, ez, useAccel);
@@ -351,6 +336,18 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 			out.oz = DequantPos(newest.qz);
 			out.exAccelZ = useAccel;
 			out.exCapMS = capMS;
+			// [Kaori-Chani] A turning one's along its turn, its heading with it.
+			if (g.turn != 0.0)
+			{
+				double tx = 0.0, ty = 0.0;
+				ComputeTurnedBy((double)DequantVel(newest.qvx), (double)DequantVel(newest.qvy),
+					g.turn, tics, tx, ty);
+				out.x = out.ox + (fixed_t)tx;
+				out.y = out.oy + (fixed_t)ty;
+				out.angle += ComputeTurnedAngle(g.turn, tics);
+				out.exTurn = g.turn;
+				out.exTics = tics;
+			}
 		}
 		else
 		{

@@ -13,6 +13,7 @@
 //-----------------------------------------------------------------------------
 
 #include "sample_compute.h"
+#include "features/net-snapshot/computation/turn_compute.h"
 #include <gtest/gtest.h>
 
 #include <math.h>
@@ -70,6 +71,7 @@ static SnapSampleGhost sampletest_Ghost(const SnapGhostSample* hist, unsigned in
 	g.bOther = true;
 	g.bRidden = false;
 	g.bHoming = false;
+	g.turn = 0.0;
 	g.spawnTic = 0;
 	g.newestAt = hist[head].wallMS;
 	g.posAt = hist[head].posMS;
@@ -424,7 +426,7 @@ TEST(SnapshotSample, TheWireVelocityRunStopsAtItsCap)
 
 // [Kaori-Chani] A homing missile goes on straight as far as a ballistic one, its last turn's change
 // of z no fall, and with that turned off stops where any other does.
-TEST(SnapshotSample, AHomingMissileIsCarriedOnItsLastHeading)
+TEST(SnapshotSample, AHomingMissileIsCarriedAsFarAsABallisticOne)
 {
 	SnapGhostSample h[CLENT_GHOST_HISTORY];
 	SnapSampleGhost g;
@@ -447,55 +449,42 @@ TEST(SnapshotSample, AHomingMissileIsCarriedOnItsLastHeading)
 	EXPECT_TRUE(o.bVelCapped);
 	EXPECT_FIXED_NEAR((100 + 2.0 * t) * SNAPTEST_FU, p.x);
 
-	EXPECT_EQ(500u, ComputeVelocityCapMS(true, false, 500));
-	EXPECT_EQ((unsigned int)CLENT_TURNEXTRAP_MS, ComputeVelocityCapMS(true, true, 500));
-	EXPECT_EQ(300u, ComputeVelocityCapMS(true, true, 300)) << "never past the setting";
-	EXPECT_EQ((unsigned int)CLENT_VELEXTRAP_MS, ComputeVelocityCapMS(true, true, 0)) << "off";
-	EXPECT_EQ((unsigned int)CLENT_VELEXTRAP_MS, ComputeVelocityCapMS(false, true, 500))
+	EXPECT_EQ(500u, ComputeVelocityCapMS(true, 500));
+	EXPECT_EQ((unsigned int)CLENT_VELEXTRAP_MS, ComputeVelocityCapMS(true, 0)) << "off";
+	EXPECT_EQ((unsigned int)CLENT_VELEXTRAP_MS, ComputeVelocityCapMS(false, 500))
 		<< "a charge";
 }
 
-// [Kaori-Chani] One told turning flies on for less, by its heading at the oldest record kept: 10
-// degrees are a turn, 6 are not, and neither is a change of speed or a first record.
-TEST(SnapshotSample, AHomingMissileThatTurnsIsCarriedLess)
+// [Kaori-Chani] One told turning goes on along its turn, its angle with it, for as long, and tells
+// the wall clamp both; one with x and y of an older record is held to their cell, unturned.
+TEST(SnapshotSample, AHomingMissileThatTurnsIsCarriedAlongItsTurn)
 {
 	SnapGhostSample h[CLENT_GHOST_HISTORY];
 	SnapSampleGhost g;
 	sampletest_Vel(h, g);
-	EXPECT_FALSE(ComputeHeadingTurns(g)) << "from a stand";
-	const auto told = [&](unsigned int k, int qvx, int qvy, int qvz)
-	{
-		h[k].state.qvx = (SWORD)qvx;
-		h[k].state.qvy = (SWORD)qvy;
-		h[k].state.qvz = (SWORD)qvz;
-	};
-	told(0, 100, 0, 0);
-	told(1, 98, 17, 0);
-	EXPECT_TRUE(ComputeHeadingTurns(g));
-	told(1, 99, 10, 0);
-	EXPECT_FALSE(ComputeHeadingTurns(g));
-	told(1, 50, 0, 0);
-	EXPECT_FALSE(ComputeHeadingTurns(g));
-	told(1, 98, 0, -17);
-	EXPECT_TRUE(ComputeHeadingTurns(g)) << "up or down too";
-
 	g.bHoming = true;
 	const SnapSampleContext c = sampletest_Context();
 	SnapGhostPose p;
-	const SnapSampleOut o = ComputeSample(g, c, 1100 + 1000, p);
-	EXPECT_TRUE(o.bVelCapped);
-	EXPECT_EQ((unsigned int)CLENT_TURNEXTRAP_MS, p.exCapMS);
+	ComputeSample(g, c, 1100 + 400, p);
+	const angle_t told = p.angle;
+	EXPECT_EQ(0.0, p.exTurn);
 
-	h[2] = h[3] = h[1];
-	told(0, 98, 17, 0);
-	told(1, 100, 0, 0);
-	told(2, 100, 0, 0);
-	told(3, 100, 0, 0);
-	g.count = CLENT_GHOST_HISTORY;
-	g.head = 0;
-	EXPECT_TRUE(ComputeHeadingTurns(g)) << "a full ring's oldest is the next after its head";
-	g.count = 1;
-	EXPECT_FALSE(ComputeHeadingTurns(g));
+	g.turn = 0.1;
+	const SnapSampleOut o = ComputeSample(g, c, 1100 + 400, p);
+	EXPECT_FALSE(o.bVelCapped);
+	EXPECT_EQ(500u, p.exCapMS);
+	EXPECT_EQ(0.1, p.exTurn);
+	EXPECT_DOUBLE_EQ(400.0 * TICRATE / 1000.0, p.exTics);
+	EXPECT_EQ(ComputeTurnedAngle(0.1, p.exTics), p.angle - told);
+	double x = 0.0, y = 0.0;
+	ComputeTurnedBy((double)p.vx, (double)p.vy, 0.1, p.exTics, x, y);
+	EXPECT_FIXED_NEAR((double)p.ox + x, p.x);
+	EXPECT_FIXED_NEAR((double)p.oy + y, p.y);
+
+	h[g.head].posMS = h[g.head].wallMS - 1;
+	EXPECT_TRUE(ComputeSample(g, c, 1100 + 400, p).bVelCell);
+	EXPECT_EQ(0.0, p.exTurn);
+	EXPECT_EQ(told, p.angle);
 }
 
 // [Kaori-Chani] x/y older than the record: run on from them over their own clock, within half a

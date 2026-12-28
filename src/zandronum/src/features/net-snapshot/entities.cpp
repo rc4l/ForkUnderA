@@ -25,6 +25,7 @@
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/clock_compute.h"
 #include "features/net-snapshot/computation/join_compute.h"
+#include "features/net-snapshot/computation/turn_compute.h"
 #include "features/net-snapshot/computation/ownfire_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"	// [Kaori-Chani] ComputeMirrorHidden
 #include "features/net-snapshot/computation/census_compute.h"
@@ -81,6 +82,8 @@ struct SnapGhost
 	SWORD			velZSample;		// quantised velz when it was last applied
 	int				velZTic;		// its GAME tic: the law runs from it
 	bool			haveVelZ;
+	// [Kaori-Chani] Its heading's last turns, which a homing missile is carried along.
+	SnapTurnLog		turns;
 	SnapGhostSample	hist[CLENT_GHOST_HISTORY];
 	unsigned int	head;		// index of the newest sample
 	unsigned int	count;		// valid samples, up to CLENT_GHOST_HISTORY
@@ -2867,6 +2870,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				// Applied, so the law and the measurement run from it.
 				if ((shown & SNAPGRP_VELMISC) && (gameTic > g.velZTic))
 				{
+					ComputeTurnTake(g.turns, h.state.qvx, h.state.qvy, gameTic);
 					g.velZSample = h.state.qvz;
 					g.velZTic = gameTic;
 					g.haveVelZ = true;
@@ -2982,6 +2986,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.accelZ = 0.0;
 			g.accelPending = 0.0;
 			g.haveAccel = false;
+			memset(&g.turns, 0, sizeof(g.turns));
+			ComputeTurnTake(g.turns, g.hist[0].state.qvx, g.hist[0].state.qvy, gameTic);
 			g.velZSample = g.hist[0].state.qvz;
 			g.velZTic = gameTic;
 			g.haveVelZ = true;
@@ -3217,6 +3223,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 						if (bGravPop) ++g_gravUnconfirmed;
 					}
 				}
+				ComputeTurnTake(g.turns, vs.qvx, vs.qvy, gameTic);
 				g.velZSample = vs.qvz;
 				g.velZTic = gameTic;
 				g.haveVelZ = true;
@@ -3366,6 +3373,17 @@ static bool clent_PosedLaw(unsigned int classId, fixed_t x, fixed_t y, double& g
 	return true;
 }
 
+// [Kaori-Chani] A homing ghost's turn a tic as its newest record leaves it, the tics a freezer held
+// it on since its last turn left out.
+static double clent_Turn(const SnapGhost& g, unsigned int id)
+{
+	const SnapGhostSample& s = g.hist[g.head];
+	if (g.turns.count == 0)
+		return 0.0;
+	return ComputeTurnRate(g.turns, s.gameTic - clent_FrozenTics(id, s.state.classId,
+		g.turns.tic[g.turns.head] - 1, s.gameTic - 1));
+}
+
 static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostPose& out,
 	int* pExit = NULL, const SnapPosedIn* pPosed = NULL)
 {
@@ -3387,6 +3405,7 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	sg.bOther = (clent_Population(id) == CLENT_POP_OTHER);
 	sg.bRidden = (pPosed == NULL) && (g_ridden != NULL) && g_ridden(id);
 	sg.bHoming = IsSteering(newest.misc) && (g_homing != NULL) && g_homing(newest.classId);
+	sg.turn = sg.bHoming ? clent_Turn(g, id) : 0.0;
 	sg.newestAt = g.hist[g.head].wallMS;
 	sg.posAt = g.hist[g.head].posMS;
 	sg.bDated = clent_DateAges(g.hist[g.head].gameTic, g.hist[g.head].posTic, renderMS,
