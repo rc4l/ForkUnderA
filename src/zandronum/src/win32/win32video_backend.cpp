@@ -595,10 +595,6 @@ Win32BackendFrameBuffer::Win32BackendFrameBuffer(void *hMonitor, int width, int 
 
 		I_RestoreWindowedPos();
 	}
-
-	HDC hDC = GetDC(Window);
-	m_supportsGamma = !!GetDeviceGammaRamp(hDC, (void *)m_origGamma);
-	ReleaseDC(Window, hDC);
 }
 
 //==========================================================================
@@ -618,12 +614,6 @@ bool Win32BackendFrameBuffer::ClientSize(int &w, int &h) const
 
 Win32BackendFrameBuffer::~Win32BackendFrameBuffer()
 {
-	if (m_supportsGamma)
-	{
-		HDC hDC = GetDC(Window);
-		SetDeviceGammaRamp(hDC, (void *)m_origGamma);
-		ReleaseDC(Window, hDC);
-	}
 	I_SaveWindowedPos();
 
 	static_cast<Win32BackendVideo *>(Video)->SetFullscreen(m_displayDeviceName, 0,0,0,0);
@@ -676,19 +666,6 @@ bool Win32BackendFrameBuffer::CanUpdate()
 	// a benchmark. See the cvar's note in s_sound.cpp.
 	if (!AppActive && !fua_render_in_background) return false;
 	return true;
-}
-
-//==========================================================================
-//
-//
-//
-//==========================================================================
-
-void Win32BackendFrameBuffer::SetGammaTable(WORD *tbl)
-{
-	HDC hDC = GetDC(Window);
-	SetDeviceGammaRamp(hDC, (void *)tbl);
-	ReleaseDC(Window, hDC);
 }
 
 //==========================================================================
