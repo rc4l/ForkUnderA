@@ -35,8 +35,9 @@ struct PocketGraph
 	static const bool kKeepsWays = false;
 	const Grid &grid;
 	const Pockets &pockets;
+	const Jumps *jumps;		// NULL without any, or for who asks what the lines alone link
 	bool plain;		// one layer and no lift running
-	PocketGraph(const Grid &g, const Pockets &p) : grid(g), pockets(p), plain(g.twins.empty() && g.waits.empty()) {}
+	PocketGraph(const Grid &g, const Pockets &p, const Jumps *j = nullptr) : grid(g), pockets(p), jumps(j != nullptr && !j->list.empty() ? j : nullptr), plain(g.twins.empty() && g.waits.empty()) {}
 	int Size() const { return (int)pockets.links.size(); }
 	// [Doruk-Aksoy] Every cell of a pocket.
 	template <class F> void EachCell(int node, F take) const
@@ -72,8 +73,12 @@ struct PocketGraph
 				for (int twin = grid.twins[(size_t)cell]; twin != cell; twin = grid.twins[(size_t)twin])
 					reach(ComputePocketNode(grid, pockets, twin), 0);
 			});
+		if (jumps != nullptr && jumps->blocks[(size_t)(node >> 2)])
+			for (const Jump &jump : jumps->list)
+				if (ComputePocketNode(grid, pockets, jump.to) == node)
+					reach(ComputePocketNode(grid, pockets, jump.from), jump.cost);
 	}
-	template <class F> void Each(int node, unsigned, F reach) const { Each(node, [&reach](int to, int cost) { reach(to, cost, 0); }); }
+	template <class F> void Each(int node, unsigned, F reach) const { Each(node, [&reach](int to, int cost) { reach(to, cost, 0u); }); }
 };
 
 // [Doruk-Aksoy] The cells within reach of a middle one, numbered from the window's corner in rows of a power of two.
@@ -88,13 +93,14 @@ struct CellWindow
 	int first;		// the grid cell of its corner on the lowest layer
 	int ahead[8];	// from a node to the next one each way
 	bool plain;		// one layer and no lift running, so every step costs the same wherever it is
+	const Jumps *jumps;		// NULL without any
 	CellWindow(const Grid &g, const Links &l, int middle, int reach);
 	// [Doruk-Aksoy] The window on every layer, one after the other.
 	int Size() const { return (h << shift) * grid.layers; }
 	// [Doruk-Aksoy] A grid cell's number in the window, or -1 outside it.
 	int NodeOf(int cell) const;
 	int WaitBetween(int from, int to) const { return !grid.waits.empty() && grid.waits[(size_t)from] != grid.waits[(size_t)to] ? kLiftWait : 0; }
-	// [Doruk-Aksoy] Every step from a node that was reached by these ways, a bit each.
+	// [Doruk-Aksoy] Every step from a node that was reached by these ways, a bit each, with the bit of its own way.
 	template <class F> void Each(int node, unsigned by, F reach) const
 	{
 		const int layer = grid.layers == 1 ? 0 : node / (h << shift), inLayer = node - layer * (h << shift);
@@ -112,11 +118,16 @@ struct CellWindow
 		for (; dirs != 0; dirs &= dirs - 1)
 		{
 			const int d = kOnward.lowest[dirs];
-			reach(node + ahead[d], ((d & 1) ? kDiagonal : kStraight) + (plain ? 0 : WaitBetween(cell, cell + kDirY[d] * grid.w + kDirX[d])), d);
+			reach(node + ahead[d], ((d & 1) ? kDiagonal : kStraight) + (plain ? 0 : WaitBetween(cell, cell + kDirY[d] * grid.w + kDirX[d])), 1u << d);
 		}
 		if (!grid.twins.empty())
 			for (int twin = grid.twins[(size_t)cell]; twin != cell; twin = grid.twins[(size_t)twin])
-				reach(inLayer + grid.LayerOf(twin) * (h << shift), 0, 0);
+				reach(inLayer + grid.LayerOf(twin) * (h << shift), 0, 1u);
+		if (jumps != nullptr && jumps->cells[(size_t)cell])
+			for (const Jump &jump : jumps->list)
+				if (jump.to == cell && NodeOf(jump.from) >= 0)
+					// [Doruk-Aksoy] Whoever comes by a jump goes on every way.
+					reach(NodeOf(jump.from), jump.cost, 0xffu);
 	}
 };
 
@@ -188,18 +199,18 @@ public:
 				reached.resize(reached.size() * 2 + kMostReached);
 				list = reached.data();
 			}
-			graph.Each(node, G::kKeepsWays ? by[node] : 0xffu, [&](int there, int cost, int way) {
+			graph.Each(node, G::kKeepsWays ? by[node] : 0xffu, [&](int there, int cost, unsigned way) {
 				const unsigned distance = now + (unsigned)cost, was = to[there];
 				if (distance >= was)
 				{
 					// [Doruk-Aksoy] Two shortest ways to it each go on their own way.
 					if (G::kKeepsWays && distance == was)
-						by[there] |= (uint8_t)(1u << way);
+						by[there] |= (uint8_t)way;
 					return;
 				}
 				to[there] = (uint16_t)distance;
 				if (G::kKeepsWays)
-					by[there] = (uint8_t)(1u << way);
+					by[there] = (uint8_t)way;
 				list[used] = Reached{ there, heads[distance & (kBuckets - 1)] };
 				heads[distance & (kBuckets - 1)] = used++;
 				open++;
@@ -216,9 +227,10 @@ public:
 	int Settled() const { return settled; }
 
 private:
-	static const unsigned kBuckets = 64;
-	// [Doruk-Aksoy] More than eight ways to four pockets each and the twins of a pocket's four cells on every other layer.
-	static const int kMostReached = 64;
+	// [Doruk-Aksoy] More than any step or jump costs.
+	static const unsigned kBuckets = 256;
+	// [Doruk-Aksoy] More than eight ways to four pockets each, the twins of a pocket's four cells on every other layer, and every jump there may be (kMostWays).
+	static const int kMostReached = 128;
 
 	int heads[kBuckets];			// each bucket's last one queued, -1 for none
 	std::vector<uint8_t> ways;		// the directions of the last steps of a node's shortest ways, a bit each
