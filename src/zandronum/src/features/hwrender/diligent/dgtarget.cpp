@@ -7,6 +7,7 @@
 #include "features/hwrender/diligent/dggputimer.h"   // [rc4l] LastGpuPassMs
 #include "features/hwrender/backendonly.h"   // [rc4l] BackendOnly
 #include "features/hwrender/computation/texfilter_compute.h"
+#include "features/display/display.h"   // [Doruk-Aksoy] CurrentGammaCurve
 #include "features/dynres/dynres.h"
 #include "features/dynres/computation/dynres_compute.h"
 #include "features/levelmesh/wallcache.h"   // [rc4l] LevelGeneration
@@ -29,6 +30,9 @@ int g_frameW = 0, g_frameH = 0;
 unsigned int g_frameGen = 0;   // [rc4l] bumped each time the target is made, whose contents start undefined
 Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_blitPSO;
 Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> g_blitSRB;
+Diligent::RefCntAutoPtr<Diligent::IBuffer> g_gammaCB;
+// [Doruk-Aksoy] The present pass drawn into a picture of its own, for a test to read what the window is shown.
+Diligent::RefCntAutoPtr<Diligent::ITexture> g_presented;
 // [Doruk-Aksoy] A 16-bit frame copied to 8 bits for what reads it as bytes (fua_clip's recorder), made only while one does.
 Diligent::RefCntAutoPtr<Diligent::ITexture> g_frame8;
 Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_frame8PSO;
@@ -60,9 +64,11 @@ const char *kBlitPS =
 	"void main() { outColor = vec4(texture(sampler2D(uTex, uTex_sampler), vUV).rgb, 1.0); }\n";
 
 // [Doruk-Aksoy] The frame onto the window: a GL window shows its row 0 at the bottom, so there the frame, laid out as Vulkan's, is read upside down.
+// [Doruk-Aksoy] Gamma, contrast and brightness go on here (zx::display::GammaCurve), after what a screenshot or a recording reads; the exact test on uGamma.x keeps the default picture's levels untouched.
 const char *kPresentPS =
 	"#version 450\n"
 	"layout(location = 0) in vec2 vUV;\n"
+	"layout(binding = 0) uniform Gamma { vec4 uGamma; };\n"
 	"layout(binding = 1) uniform texture2D uTex; uniform sampler uTex_sampler;\n"
 	"layout(location = 0) out vec4 outColor;\n"
 	"void main() {\n"
@@ -71,7 +77,9 @@ const char *kPresentPS =
 	"#else\n"
 	"    vec2 uv = vUV;\n"
 	"#endif\n"
-	"    outColor = vec4(texture(sampler2D(uTex, uTex_sampler), uv).rgb, 1.0);\n"
+	"    vec3 v = clamp(texture(sampler2D(uTex, uTex_sampler), uv).rgb, vec3(0.0), vec3(1.0)) * uGamma.y + uGamma.z;\n"
+	"    if (uGamma.x != 1.0) v = pow(max(v, vec3(0.0)), vec3(uGamma.x));\n"
+	"    outColor = vec4(v + uGamma.w, 1.0);\n"
 	"}\n";
 
 // [rc4l] The size a frame is drawn at: the screen's in a launch without GL, else the window's.
@@ -137,14 +145,42 @@ int FrameHeight()
 	return FrameOffscreen() ? g_frameH : (int)GetSwapChain()->GetDesc().Height;
 }
 
-void FinishFrame(Diligent::IDeviceContext *ctx)
+// [Doruk-Aksoy] The present pass's pipeline, its gamma constants and its binding of the frame.
+static bool EnsurePresentPass()
 {
-	if (!FrameOffscreen()) return;
-	// [rc4l] Linear, as GL's scale blit is.
+	if (!g_gammaCB)
+	{
+		Diligent::BufferDesc cbd;
+		cbd.Name = "fua gamma constants";
+		cbd.Size = sizeof(float) * 4;
+		cbd.Usage = Diligent::USAGE_DYNAMIC;
+		cbd.BindFlags = Diligent::BIND_UNIFORM_BUFFER;
+		cbd.CPUAccessFlags = Diligent::CPU_ACCESS_WRITE;
+		CreateDeviceBuffer(cbd, nullptr, &g_gammaCB);
+		if (!g_gammaCB) return false;
+	}
+	if (!g_blitPSO)
+	{
+		// [rc4l] Linear, as GL's scale blit is.
+		if (!CreatePicturePSO("fua frame blit", kPresentPS, Diligent::FILTER_TYPE_LINEAR, Diligent::TEX_FORMAT_UNKNOWN, g_blitPSO)) return false;
+		if (auto *v = g_blitPSO->GetStaticVariableByName(Diligent::SHADER_TYPE_PIXEL, "Gamma")) v->Set(g_gammaCB);
+	}
+	return g_blitSRB || CreatePictureBinding(g_blitPSO, "uTex", g_frameColor, g_blitSRB);
+}
+
+// [Doruk-Aksoy] The frame drawn into rtv as the window is shown it.
+static bool DrawPresentPass(Diligent::IDeviceContext *ctx, Diligent::ITextureView *rtv)
+{
+	if (!FrameOffscreen() || !EnsurePresentPass()) return false;
 	const auto &sd = GetSwapChain()->GetDesc();
-	if (!g_blitPSO && !CreatePicturePSO("fua frame blit", kPresentPS, Diligent::FILTER_TYPE_LINEAR, Diligent::TEX_FORMAT_UNKNOWN, g_blitPSO)) return;
-	if (!g_blitSRB && !CreatePictureBinding(g_blitPSO, "uTex", g_frameColor, g_blitSRB)) return;
-	Diligent::ITextureView *rtv = GetSwapChain()->GetCurrentBackBufferRTV();
+	{
+		const zx::display::GammaCurve curve = zx::display::CurrentGammaCurve();
+		Diligent::MapHelper<float> cb(ctx, g_gammaCB, Diligent::MAP_WRITE, Diligent::MAP_FLAG_DISCARD);
+		cb[0] = curve.invGamma;
+		cb[1] = curve.contrast;
+		cb[2] = curve.offset;
+		cb[3] = curve.brightness;
+	}
 	ctx->SetRenderTargets(1, &rtv, NULL, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 	ctx->SetViewports(1, NULL, sd.Width, sd.Height);
 	ctx->SetPipelineState(g_blitPSO);
@@ -152,6 +188,20 @@ void FinishFrame(Diligent::IDeviceContext *ctx)
 	Diligent::DrawAttribs draw;
 	draw.NumVertices = 3;
 	ctx->Draw(draw);
+	return true;
+}
+
+void FinishFrame(Diligent::IDeviceContext *ctx)
+{
+	DrawPresentPass(ctx, GetSwapChain()->GetCurrentBackBufferRTV());
+}
+
+Diligent::ITexture *PresentedFrame(Diligent::IDeviceContext *ctx)
+{
+	const auto &sd = GetSwapChain()->GetDesc();
+	if ((!g_presented || g_presented->GetDesc().Width != sd.Width || g_presented->GetDesc().Height != sd.Height) &&
+		!CreateColorTarget((int)sd.Width, (int)sd.Height, "fua presented frame", g_presented)) return NULL;
+	return DrawPresentPass(ctx, g_presented->GetDefaultView(Diligent::TEXTURE_VIEW_RENDER_TARGET)) ? g_presented.RawPtr() : NULL;
 }
 
 unsigned int FrameGeneration() { return g_frameGen; }
@@ -289,6 +339,8 @@ void ReleaseFrameTarget()
 	g_frameW = g_frameH = 0;
 	g_blitSRB.Release();
 	g_blitPSO.Release();
+	g_gammaCB.Release();
+	g_presented.Release();
 	g_sceneColor.Release();
 	g_sceneW = g_sceneH = 0;
 	for (int k = 0; k < 2; k++) { g_upscaleSRB[k].Release(); g_upscalePSO[k].Release(); }
