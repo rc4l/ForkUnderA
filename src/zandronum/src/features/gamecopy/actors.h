@@ -8,6 +8,7 @@
 
 #include "actor.h"
 #include "features/gamecopy/computation/cullpoint_compute.h"
+#include "features/portals/computation/portals_compute.h"   // [Doruk-Aksoy] PortalHorizonKind
 
 namespace zx { namespace gamecopy {
 
@@ -64,6 +65,14 @@ int FirstActorIn(const sector_t *sector);
 int SkyBoxOf(const sector_t *sector, int plane);
 // [Doruk-Aksoy] The record of the skybox a wall copying sector portal slot `slot` shows, -1 for the plain sky.
 int WallSkyBoxOf(unsigned slot);
+// [Doruk-Aksoy] The EE plane or horizon portal a plane or a slot opens onto: how it is drawn, and its origin sector's index.
+struct PortalHorizon
+{
+	zx::portaltable::PortalHorizonKind kind;
+	int origin;
+};
+PortalHorizon PlaneHorizonOf(const sector_t *sector, int plane);
+PortalHorizon SlotHorizonOf(unsigned slot);
 // [rc4l] The record of the level's default sky viewpoint, -1 for none.
 int DefaultSkyBox();
 // [rc4l] GetBobOffset for a record, ticfrac of the way through its tic.

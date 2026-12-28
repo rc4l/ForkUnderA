@@ -24,7 +24,7 @@ from collections import defaultdict
 import snap_payload
 from csnap2 import CSNAP_EXPECT  # [Doruk-Aksoy] One list of the versions read.
 from snap_payload import (G_POS, G_POSZ, DELTA, FRAME, RESET, MIRROR, MAP, EV_MOVER,
-                          EV_BRANCH, EV_BRANCHAGED, EV_BRANCHHEAD, EV_LOCAL)
+                          EV_BRANCHES, EV_LOCAL)
 
 
 def count(path):
@@ -71,7 +71,7 @@ def count(path):
                 f[1] += 1
                 if rec.kind == 'event':
                     et = rec.evtype & 0x1F
-                    if et in (EV_BRANCH, EV_BRANCHAGED, EV_BRANCHHEAD, EV_LOCAL):
+                    if et in EV_BRANCHES + (EV_LOCAL,):
                         f[5 if et == EV_LOCAL else 4] += 1
                         f[7] += nx + ny
                         f[8] += nx + ny + nz

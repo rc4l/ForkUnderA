@@ -397,9 +397,9 @@ void P_SpawnSectorSetPortal(line_t *line)
 	case SectorSetPortalAction::kPlane:
 	case SectorSetPortalAction::kHorizon:
 	{
-		// [Doruk-Aksoy] Kept, not drawn: upstream's zero alpha would hide planes nothing draws a portal on yet, so they stay as they are.
+		// [Doruk-Aksoy] Upstream's zero alpha, so the flat gives way to the horizon features/horizon draws in its place.
 		const int type = line->args[1] == 3 ? kPortsPlane : kPortsHorizon;
-		P_CopyPortal(line->args[0], line->args[2], P_GetPortal(type, line->args[2], line->frontsector, NULL, 0, 0), OPAQUE, true);
+		P_CopyPortal(line->args[0], line->args[2], P_GetPortal(type, line->args[2], line->frontsector, NULL, 0, 0), 0, true);
 		break;
 	}
 	case SectorSetPortalAction::kNone:

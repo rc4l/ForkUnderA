@@ -243,7 +243,7 @@ DEV_MODE_CCMD(fua_snap_verify)
 	// own and holds the separators the argument may not.
 	if (SnapFileNameBad(argv[1]))
 	{
-		Printf("fua_snap_verify: filename must not contain path separators.\n");
+		Printf("fua_snap_verify: filename must be a plain name, neither a path nor a device.\n");
 		return;
 	}
 	const FString found = SnapFileFind(argv[1]);

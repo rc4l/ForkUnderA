@@ -245,4 +245,11 @@ int ComputeCopiedWallSkybox(int slotType, int skyboxRecord)
 	return slotType == kPortsSkyViewpoint && skyboxRecord >= 0 ? skyboxRecord : -1;
 }
 
+PortalHorizonKind ComputePortalHorizonKind(int slotType, int origin)
+{
+	if (origin < 0) return PortalHorizonKind::kNone;
+	if (slotType == kPortsHorizon) return PortalHorizonKind::kAtHeight;
+	return slotType == kPortsPlane ? PortalHorizonKind::kFromEye : PortalHorizonKind::kNone;
+}
+
 } }

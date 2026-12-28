@@ -26,6 +26,6 @@ test("a quiet room with the two starts and no monster, hosted in snapshot mode o
   assert.equal(text.split("type = 2;").length - 1, 1);
   assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "ping100"]);
   for (const c of CONFIGS) assert.deepEqual([c.players, c.observers], [1, 1]);
-  for (const c of CONFIGS) assert.deepEqual(c.serverCvars, { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 2 }, "the snapshot netcode, whose datagrams name the newest reliable sequence");
+  for (const c of CONFIGS) assert.deepEqual(c.serverCvars, { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 3 }, "the snapshot netcode, whose datagrams name the newest reliable sequence");
   assert.deepEqual(CONFIGS.map((c) => c.lag), [undefined, "100"]);
 });

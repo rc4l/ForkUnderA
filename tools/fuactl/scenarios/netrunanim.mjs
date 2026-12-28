@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] A walking player whose class runs See once into Spawn's final frame, as ZDoom Wars' classes do, PlayRunning entering See again on the server each pass: exit 0 when every client draws the player cycling its run frames while it walks, as the server does, on snapshot levels 2 and 3.
+// [Doruk-Aksoy] A walking player whose class runs See once into Spawn's final frame, as ZDoom Wars' classes do, PlayRunning entering See again on the server each pass: exit 0 when every client draws the player cycling its run frames while it walks, as the server does, on snapshot level 3.
 //
 // usage:  node scenarios/netrunanim.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -106,10 +106,9 @@ export async function judgeNetplay(set, label) {
 }
 
 export const CONFIGS = [
-  ...onSnapshots([{ name: "snap2", players: 1, observers: 1 }, { name: "snap3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]),
+  ...onSnapshots([{ name: "snap3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]),
   // [Doruk-Aksoy] The rest ending in Stop, where the server sat in the rest itself before PlayRunning entered See again.
-  ...onSnapshots([{ name: "snap2stop", players: 1, observers: 1, wad: buildRunAnimPk3("stop") },
-    { name: "snap3stop", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 }, wad: buildRunAnimPk3("stop") }]),
+  ...onSnapshots([{ name: "snap3stop", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 }, wad: buildRunAnimPk3("stop") }]),
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netrunanim", wad: buildRunAnimPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

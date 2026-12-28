@@ -91,11 +91,6 @@ struct Timed
 	}
 };
 
-Wall WallOf(const line_t &line)
-{
-	return Wall{ (int32_t)Sixteenths(line.v1->x), (int32_t)Sixteenths(line.v1->y), (int32_t)Sixteenths(line.v2->x), (int32_t)Sixteenths(line.v2->y) };
-}
-
 // [Doruk-Aksoy] The walls and steps some lines are, and the rect of links they decide read again.
 struct LineList
 {
@@ -306,8 +301,15 @@ const Target &TargetOf(const Group &group, const AActor *actor)
 	target.z = actor->z;
 	target.tic = gametic;
 	target.cells = CellsOf(group, actor);
+	KeepLastKnown((int)(&group - g_groups), actor, target.cells);
+	target.served.clear();
 	for (int k = 0; k < target.cells.count; k++)
+	{
 		target.areas[k] = group.areas.Of(NodeAt(group, target.cells.at[k]));
+		if (target.areas[k] != 0)
+			target.served.push_back(target.areas[k]);
+	}
+	AddFeeding(group, target.served);
 	return target;
 }
 
@@ -368,6 +370,7 @@ void SourceCells(const Group &group, std::vector<Cells> &cells)
 		if (!IsChased(p))
 			continue;
 		cells[(size_t)p] = CellsOf(group, players[p].mo);
+		KeepLastKnown((int)(&group - g_groups), players[p].mo, cells[(size_t)p]);
 		count++;
 	}
 	const int want = std::min<int>(fua_dev_smartchase_players, MAXPLAYERS) - count;
@@ -521,6 +524,7 @@ bool StartTask(const Task &task)
 				sources.push_back(NodeAt(group, from.at[k]));
 				addArea(sources.back());
 			}
+		AddFeeding(group, areas);
 		for (const Used &at : used)
 			if (reached(at))
 				wanted.push_back(at.node);
@@ -550,6 +554,7 @@ bool StartTask(const Task &task)
 		if (inside >= 0)
 			sources.push_back(inside);
 	}
+	AddFeeding(group, areas);
 	if (group.nears.empty())
 		group.nears.resize(MAXPLAYERS);
 	PlayerMaps &maps = group.nears[(size_t)task.player];
@@ -618,7 +623,7 @@ void RunTasks(int budget)
 			g_started = true;
 		}
 		if (task.kind == kLevelMap)
-			FloodOf(task).Run(PocketGraph(g_grid, group.pockets), budget);
+			FloodOf(task).Run(PocketGraph(g_grid, group.pockets, &group.links.jumps), budget);
 		else
 			FloodOf(task).Run(CellWindow(g_grid, group.links, g_sources[task.group][(size_t)task.player].at[0], kNearCells), budget);
 		if (!FloodOf(task).Done())
@@ -704,6 +709,7 @@ void Tick()
 	}
 	int budget = std::max<int>(2, fua_dev_smartchase_budget);
 	RunAreas(budget);
+	WatchTrails();
 	// [Doruk-Aksoy] Once no numbering can change under what it keeps for this tic.
 	if (starts)
 		WatchPlayers();
@@ -717,6 +723,7 @@ void ForgetLevel()
 		group = Group();
 	ForgetWorld();
 	ForgetCrowd();
+	ForgetWays();
 	g_moved.clear();
 	g_dirty.clear();
 	g_dirtyList.clear();

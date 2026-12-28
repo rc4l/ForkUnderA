@@ -23,6 +23,8 @@ upstream (added) pitch sign.
 | `FPF_AIMATANGLE`         | 1 | offset the shot by `angle` instead of aiming straight ahead |
 | `FPF_TRANSFERTRANSLATION`| 2 | projectile inherits the shooter's `Translation` (replicated in MP via `SERVERCOMMANDS_SetThingTranslation`) |
 | `FPF_NOAUTOAIM`          | 4 | keep the exact pitch — maps to `P_SpawnPlayerMissile`'s `nofreeaim` |
+| `FPF_NOUNLAGGED`         | 8 | FUA's: not run through its shooter's lag (`docs/net-snapshot/missilerun.md`) |
+| `FPF_UNLAGDEATH`         | 16 | FUA's: run on past its death there |
 
 ## In-engine hooks
 

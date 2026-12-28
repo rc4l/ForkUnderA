@@ -87,10 +87,10 @@ int zx::netsnapshot::ComputeMsToldFloor(int floorTic, bool bTold, int toldTic)
 	return bTold ? toldTic : floorTic;
 }
 
-int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics)
+int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics, int most)
 {
 	const int replay = spawnAgeTics - frameTics;
-	return (fresh && (replay > 0) && (replay <= SNAP_MS_CATCHUP)) ? replay : 0;
+	return (fresh && (replay > 0) && (replay <= most)) ? replay : 0;
 }
 
 bool zx::netsnapshot::ComputeMsReplayPlaced(bool bMissile, bool bMoving)
@@ -116,6 +116,16 @@ bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest, int
 		return true;
 	const int apart = (clock > recClock) ? clock - recClock : recClock - clock;
 	return (apart <= longest + SNAP_MS_SLACK) && ((lap <= 0) || (apart < lap));
+}
+
+int zx::netsnapshot::ComputeMsLappedSlack(int slack, int ranClock, int clock, bool lapped)
+{
+	return (lapped && (ranClock < clock) && (ranClock >= clock - slack)) ? clock - ranClock - 1 : slack;
+}
+
+bool zx::netsnapshot::ComputeTerminalReentry(int restTic, int entryTic, bool lapped)
+{
+	return (entryTic >= restTic) || lapped;
 }
 
 int zx::netsnapshot::ComputeMsBehindTicsLeft(bool bJumps, int ticsLeft)

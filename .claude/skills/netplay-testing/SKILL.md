@@ -27,7 +27,7 @@ node src/cli.mjs netplay --quit     # stops the set by its tokens
   ports above it, all bound to `127.0.0.1` so no firewall prompt appears. Each client joins as a player and
   the command returns once the server holds every one spawned (`net.state`). It is recorded in
   `.netplay-session.json` for the other commands.
-- `--cvar` reaches the clients alone and `--server-cvar` the server, as a scenario config's `clientCvars` and `serverCvars` do; the snapshot netcode is the server's `fua_snap 1`, `fua_snap_send 1`, `fua_snap_nolegacy 3` until those are the defaults.
+- `--cvar` reaches the clients alone and `--server-cvar` the server, as a scenario config's `clientCvars` and `serverCvars` do; every hosted server runs the snapshot netcode at level 3 (`SNAP_SERVER_CVARS`: `fua_snap 1`, `fua_snap_send 1`, `fua_snap_nolegacy 3`) unless `--server-cvar` or the config says otherwise, and a scenario run plays only its level 3 configs unless `--config` names others.
 - `--lag` and `--loss` are per client, comma-separated: `fua_net_fakeping` adds that many ms to the client's
   round trip (half each way) and `fua_net_fakeloss` drops that percent of its packets each way
   (`features/net-transport`). `--jitter` (`fua_net_fakejitter`) holds each packet up to that many ms more, in
@@ -79,7 +79,7 @@ node src/cli.mjs netplay --quit     # stops the set by its tokens
 `compareNetplay` (template.mjs) builds the scenario's map and, for each of its `configs`
 (`{ name, players, observers, lag, loss, serverCvars, clientCvars, broadcast }`), brings up a set and hands it
 to `judgeNetplay(set, label, { wadPath, config })`. The models: `netsync` (scripted changes, a kill, a late
-joiner), `unlaggedhit` (rewound hits), `netbroadcast` (what an observer sees of another's actions),
+joiner), `unlaggedhit` (rewound hits), `unlaggedmissile` (missiles run through lag), `netbroadcast` (what an observer sees of another's actions),
 `waddownload` (fetching a missing wad, two clients at once), `lanbrowse` (a LAN listing joined) and
 `netmapstate` (every family only a server writes of a sector and a line, and a wall's offset, scale and flags, each on a wall of its own so a late joiner gets them by the commands that write a side past its setters), `netstall` (ping measured through a
 server tick stalled by `fua_debug_server_stall_ms`) and `farhitscan` (a pistol at 400 monsters 6,400+ units away, each

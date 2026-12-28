@@ -5,7 +5,7 @@ import { buildContinueDisconnectWad, judgeReturn, judgeRefused, buildRefusedWad,
 test("the netgame's map is a room of its own with player starts", () => {
   const bytes = buildContinueDisconnectWad().toString("latin1");
   assert.ok(bytes.includes("MAP01") && bytes.includes("TEXTMAP"));
-  assert.deepEqual(CONFIGS, [{ name: "lan", players: 1, serverCvars: { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 2 } }]);
+  assert.deepEqual(CONFIGS, [{ name: "lan", players: 1, serverCvars: { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 3 } }]);
 });
 
 test("a client back where the saved game was left passes", () => {

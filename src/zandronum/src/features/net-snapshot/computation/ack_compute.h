@@ -95,6 +95,10 @@ unsigned int ComputeLostMaskAdvance(unsigned int mask, bool bHaveAck, unsigned i
 unsigned int ComputeLostMaskMark(unsigned int mask, unsigned int seq, unsigned int lostSeq);
 unsigned int ComputeSetAfterLost(unsigned int mask, unsigned int history);
 
+// [Kaori-Chani] Whether a lane's cut link is down on a tic: `length` tics from `from` on, and again
+// each `every` tics after, or once for an `every` of 0.
+bool ComputeLinkCut(int tic, int from, int length, int every);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_ACK_COMPUTE_H__

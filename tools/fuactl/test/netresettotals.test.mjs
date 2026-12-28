@@ -7,7 +7,7 @@ test("the map holds its monsters as deaf imps and zombiemen apart from the playe
   assert.equal((text.match(/type = 3004;/g) || []).length + (text.match(/type = 3001;/g) || []).length, MONSTERS);
   assert.equal((text.match(/ambush = true;/g) || []).length, MONSTERS);
   assert.equal((text.match(/type = 3001;/g) || []).length, KILLED);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 3]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
 });
 
 test("a machine is named when its total is not the server's, and the server when it is not the map's", () => {

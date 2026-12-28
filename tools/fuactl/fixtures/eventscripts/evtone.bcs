@@ -1,0 +1,111 @@
+// [Doruk-Aksoy] What scenarios/eventscripts.mjs and neteventscripts.mjs run: a library of typed scripts that log each start, whose event scripts act by g_mode, and the scripts that set a test off.
+// [Doruk-Aksoy] Compile with zt-bcc after a change: zt-bcc evtone.bcs evtone.o
+#library "evtone"
+#import "zcommon.bcs"
+
+#define MODE_LOG 0
+#define MODE_POINTERS 1
+#define MODE_NESTED 2
+#define MODE_HALF 3
+#define MODE_ZERO 4
+#define MODE_REMOVE 5
+#define MODE_MORPH 6
+
+global int 45:g_mode;
+global int 46:g_delay;
+
+function int PointerTID( int pointer ) {
+   return SetActivator( 0, pointer ) ? ActivatorTID() : -1;
+}
+
+function void Pointers( str tag, str name ) {
+   int target = PointerTID( AAPTR_DAMAGE_TARGET );
+   int source = PointerTID( AAPTR_DAMAGE_SOURCE );
+   int inflictor = PointerTID( AAPTR_DAMAGE_INFLICTOR );
+   SetActivator( 0, AAPTR_DAMAGE_TARGET );
+   Log( s: "zxptr ", s: tag, s: " ", s: name, s: " ", d: target, s: " ", d: source, s: " ", d: inflictor );
+}
+
+function void Started( str name, int type, int first ) {
+   Log( s: "zxev ", s: name, s: " ", d: type, s: " ", d: first, s: " ", d: ActivatorTID() );
+}
+
+function bool IsDamage( int type ) {
+   return type == GAMEEVENT_ACTOR_DAMAGED || type == GAMEEVENT_ACTOR_DAMAGED_PREMOD;
+}
+
+script "ZxOneNamed" ( int type, int first, int second ) event {
+   Started( "onenamed", type, first );
+   if ( ! IsDamage( type ) ) {
+      terminate;
+   }
+   if ( g_mode == MODE_POINTERS ) {
+      Pointers( "now", "onenamed" );
+      Delay( g_delay );
+      Pointers( "later", "onenamed" );
+   }
+   else if ( type == GAMEEVENT_ACTOR_DAMAGED && ActivatorTID() == 10 ) {
+      switch ( g_mode ) {
+      case MODE_NESTED: DamageActor( 11, 0, 21, 0, 7, "ZxInner" ); break;
+      case MODE_REMOVE: Thing_Remove( 10 ); break;
+      }
+   }
+   else if ( type == GAMEEVENT_ACTOR_DAMAGED && g_mode == MODE_MORPH ) {
+      MorphActor( 0, "", "", 350, 0, "TeleportFog", "TeleportFog" );
+   }
+}
+
+script 40 ( int type, int first, int second ) event {
+   Started( "one40", type, first );
+   if ( IsDamage( type ) && ( g_mode == MODE_NESTED || g_mode == MODE_REMOVE || g_mode == MODE_MORPH ) ) {
+      Pointers( "after", "one40" );
+   }
+   if ( type == GAMEEVENT_ACTOR_DAMAGED ) {
+      switch ( g_mode ) {
+      case MODE_HALF: SetResultValue( first / 2 ); break;
+      case MODE_ZERO: SetResultValue( 0 ); break;
+      }
+   }
+}
+
+script "ZxOneKill" ( void ) kill { Log( s: "zxkill one ", d: ActivatorTID() ); }
+script "ZxOneEnter" ( void ) enter { Log( s: "zxenter onenamed" ); }
+script 41 ( void ) enter { Log( s: "zxenter one41" ); }
+script "ZxOneOpen" ( void ) open { Log( s: "zxopen onenamed" ); }
+script 42 ( void ) open { Log( s: "zxopen one42" ); }
+
+script 1 ( int mode, int tics ) { g_mode = mode; g_delay = tics; }
+
+script 2 ( int target, int by, int damage ) {
+   int dealt = DamageActor( target, 0, by, 0, damage, "ZxOuter" );
+   Log( s: "zxdealt ", d: dealt );
+}
+
+// [Doruk-Aksoy] A missile 30 from spot 20, so a hit has three different actors.
+script 3 ( void ) { SpawnProjectile( 20, "ZXEventShot", 0, 160, 0, 0, 30 ); }
+
+script 4 ( int target ) { GiveActorInventory( target, "GreenArmor", 1 ); }
+
+script 5 ( int target ) {
+   Log( s: "zxstate ", d: GetActorProperty( target, APROP_HEALTH ), s: " ", d: CheckActorInventory( target, "BasicArmor" ) );
+}
+
+script 6 ( int by, int type ) {
+   SetActivator( by );
+   ACS_NamedExecuteAlways( "ZxOneNamed", 0, type, 5, 0 );
+}
+
+script 7 ( void ) { SpawnForced( "ZXEventSpawned", 0.0, 128.0, 0.0, 13, 0 ); }
+
+script 8 ( int tid ) { Thing_ChangeTID( 0, tid ); }
+
+// [Doruk-Aksoy] So many hits a tic on a target, for what an event costs.
+script 9 ( int tics, int hits, int target ) {
+   for ( int i = 0; i < tics; ++i ) {
+      for ( int j = 0; j < hits; ++j ) {
+         DamageActor( target, 0, 20, 0, 1, "ZxOuter" );
+      }
+      Delay( 1 );
+   }
+   Log( s: "zxhits done" );
+}

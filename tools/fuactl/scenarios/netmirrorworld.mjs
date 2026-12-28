@@ -1002,10 +1002,10 @@ export const serverEvents = (config) =>
 // [Kaori-Chani] A client's own fua_snap_stats, its config's or a --matrix run's, which parts D
 // and I change for their windows and give back after.
 export const clientStats = (config) => Number(config.clientCvars.fua_snap_stats ?? 0);
-// [Kaori-Chani] Level 3, where the barrels are mirrors, level 2, where legacy copies hold ids, all
-// with cosmetic events on, and level 3 with them off, the old route kept as the A/B.
+// [Kaori-Chani] Level 3, where the barrels are mirrors, with cosmetic events on, and with them off,
+// the old route kept as the A/B.
 export const CONFIGS = [config("level3-lan", 3),
-  config("level3-ping100", 3, { lag: "100", agree: 0.75 }), config("level2-lan", 2),
+  config("level3-ping100", 3, { lag: "100", agree: 0.75 }),
   config("level3-events0", 3, { events: 0 })];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netmirrorworld", wad: buildNetMirrorWorldPk3(),

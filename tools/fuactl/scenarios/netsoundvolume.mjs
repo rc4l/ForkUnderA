@@ -80,7 +80,6 @@ export async function judgeNetplay(set, label, { config }) {
 // [Kaori-Chani] snap3 runs level 3, where the late joiner's full update replays the loop before
 // the emitter's mirror enters.
 export const CONFIGS = [
-  { name: "lan", players: 1, clientCvars: MUTED },
   { name: "snap3", players: 1, clientCvars: MUTED,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

@@ -17,6 +17,7 @@
 #include "doomtype.h"						// BYTE and friends, before networkshared.h
 #include "networkshared.h"					// BYTESTREAM_s
 #include "features/net-snapshot/computation/budget_compute.h"	// SNAP_PACKET_OVERHEAD
+#include "features/net-snapshot/format.h"	// SNAP_SIZE_MASK
 #include "wire_nettest.h"					// zx::nettest::Wire
 
 #include <gtest/gtest.h>
@@ -105,6 +106,24 @@ TEST(SnapDatagramWireBytes, TheHeaderRoundTripsEveryResetCountAByteHolds)
 		EXPECT_EQ(wire.r.ReadByte(), 9);
 		EXPECT_EQ((WORD)wire.r.ReadShort(), 4321u);
 		EXPECT_EQ((WORD)wire.r.ReadShort(), 1400u);
+	}
+}
+
+// [Kaori-Chani] The size's two top bits are free of any size OnSnapshot takes, and come back beside
+// it with the short's sign.
+TEST(SnapDatagramWireBytes, TheSizeCarriesItsPlaceInTheFrame)
+{
+	EXPECT_EQ(0, 8192 & ~SNAP_SIZE_MASK);
+	const int places[] = { 0, SNAP_SIZE_FIRST, SNAP_SIZE_LAST, SNAP_SIZE_FIRST | SNAP_SIZE_LAST };
+	for (int place : places)
+	{
+		Wire wire;
+		WriteDatagramHeader(wire, 0, 0, 0, 0, 0, 0, 0, 1400 | place);
+		wire.openReader();
+		wire.r.pbStream += 17;
+		const int word = (WORD)wire.r.ReadShort();
+		EXPECT_EQ(1400, word & SNAP_SIZE_MASK);
+		EXPECT_EQ(place, word & ~SNAP_SIZE_MASK);
 	}
 }
 

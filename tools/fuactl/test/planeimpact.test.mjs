@@ -78,5 +78,5 @@ test("the wad holds each map, its spots at the lanes' heights over the floor, an
 });
 
 test("the hosted config is the snapshot", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c), c.players]), [["snap", 2, 1]]);
+  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c), c.players]), [["snap", 3, 1]]);
 });

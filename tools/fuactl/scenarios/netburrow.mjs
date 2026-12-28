@@ -49,10 +49,21 @@ export const MAPS = {
   // [MGOOOOOO] A drill that may burrow only 32 is refused by the 64 wall, and no copy goes into it though its class burrows walls.
   MAP12: { title: "Too thick a wall", spawn: [["ZXNetDrillShort", 300, 128, 64]], traced: true,
     bound: (d) => d.x - 505, ends: [(d) => d.x > 490 && d.x < 505, "at the wall's face"] },
+  // [Kaori-Chani] MAP07 with an outer wall the drill can't burrow 280 past the way out: a mirror
+  // whose last record left it inside the first wall must not stop there for the second.
+  MAP13: { title: "Flies out at a near wall", build: narrowEast,
+    spawn: [["ZXNetDrill", 496, 128, 64]], flyingOut: true,
+    ends: [(d) => d.x > 840 && d.x < 864, "at the narrow east room's far wall"] },
 };
 
 // [MGOOOOOO] The maps read every tic.
 export const TRACED = Object.keys(MAPS).filter((map) => MAPS[map].traced);
+
+// [Kaori-Chani] The usual two rooms, the east one only to x 864.
+function narrowEast(m) {
+  m.room(0, 0, 512, 256, ROOM, () => ({ side: WALL }));
+  m.room(576, 0, 864, 256, ROOM, () => ({ side: WALL }));
+}
 
 // [MGOOOOOO] One room to x 1024 with a block 128 high from x 384 to 512.
 function blockRoom(m) {
@@ -331,9 +342,9 @@ async function waitServerDrillPast(sc, x) {
   }
 }
 
-// [Kaori-Chani] A config's snapshot level, the engine's default of 2 when it sets none.
+// [Kaori-Chani] A config's snapshot level, SNAP_SERVER_CVARS' own when it sets none.
 export function snapLevel(config) {
-  return config.serverCvars?.fua_snap_nolegacy ?? 2;
+  return config.serverCvars?.fua_snap_nolegacy ?? SNAP_SERVER_CVARS.fua_snap_nolegacy;
 }
 
 // [Kaori-Chani] A client's actors as it draws them: under the snapshot a mirror in place of the hidden legacy copy listed beside it with its net id below level 3, with that copy's health, which a mirror below level 3 doesn't take.
@@ -430,10 +441,9 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
   return { lines, failed };
 }
 
-// [Doruk-Aksoy] The snapshot at levels 2 and 3, where a client draws mirrors.
+// [Doruk-Aksoy] The snapshot at level 3, where a client draws mirrors.
 // [MGOOOOOO] And the traced maps on the snapshot at 100 ms, where a mirror extrapolates a ping past what the server's drill did.
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap100", players: 1, observers: 1, lag: "100,100", serverCvars: SNAP_SERVER_CVARS, maps: TRACED },
 ];

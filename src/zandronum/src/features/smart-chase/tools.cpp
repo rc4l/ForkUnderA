@@ -76,7 +76,9 @@ struct Walker
 	bool Stands(int64_t x, int64_t y, fixed_t &floor, bool first)
 	{
 		FCheckPosition tm;
-		mo->z = floor;
+		const fixed_t was = floor;
+		if (StandsAt(mo, x, y, height, floor, first, tm))
+			return true;
 		if (!P_CheckPosition(mo, FromSixteenths(x), FromSixteenths(y), tm))
 		{
 			const line_t *line = mo->BlockingLine;
@@ -86,14 +88,8 @@ struct Walker
 					line->flags, line->backsector != NULL ? "two-sided" : "one-sided");
 			return false;
 		}
-		const fixed_t top = std::max(tm.ceilingz, tm.ceilingsector != NULL ? CeilingAt(tm.ceilingsector, FromSixteenths(x), FromSixteenths(y)) : tm.ceilingz);
-		if (top - tm.floorz < height || tm.floorz - tm.dropoffz > 24 * FRACUNIT || (!first && tm.floorz - floor > 24 * FRACUNIT))
-		{
-			snprintf(why, sizeof why, "floor %d (from %d) drop %d ceiling %d at (%d, %d)", (int)(tm.floorz.Raw() >> 16), (int)(floor.Raw() >> 16), (int)(tm.dropoffz.Raw() >> 16), (int)(top.Raw() >> 16), (int)(x / kUnit), (int)(y / kUnit));
-			return false;
-		}
-		floor = tm.floorz;
-		return true;
+		snprintf(why, sizeof why, "floor %d (from %d) drop %d ceiling %d at (%d, %d)", (int)(tm.floorz.Raw() >> 16), (int)(was.Raw() >> 16), (int)(tm.dropoffz.Raw() >> 16), (int)(tm.ceilingz.Raw() >> 16), (int)(x / kUnit), (int)(y / kUnit));
+		return false;
 	}
 	bool Line(int64_t &x, int64_t &y, int64_t tox, int64_t toy, fixed_t &floor)
 	{
@@ -308,6 +304,10 @@ static void PrintStats()
 	Printf("  legs ended %.1f a tic: turned %.1f%%, refused %.1f%%; steps lining up %d, refused %d; routes dropped %d\n", s.legs / tics, 100.0 * s.legTurns / std::max<int64_t>(1, s.legs),
 		100.0 * s.legRefused / std::max<int64_t>(1, s.legs), (int)s.aimSteps, (int)(s.aims - s.aimSteps), (int)s.dropped);
 	Printf("  crowd: calls held %.1f a tic; asked to give way %d, steps given %d, no room %d\n", s.held / tics, (int)s.asked, (int)s.yields, (int)s.yieldRefused);
+	int ways = 0;
+	for (const Group &group : g_groups)
+		ways += (int)group.ways.size();
+	Printf("  ways: %d known; walks that were news %d, learnt %d, dropped %d; steps along them %d, waits %d, refused %d\n", ways, (int)s.found, (int)s.learnt, (int)s.lost, (int)s.waySteps, (int)s.wayWaits, (int)s.wayRefused);
 	static const char *const kinds[kChaseKinds] = { "walking", "no route", "straight", "route", "held" };
 	for (int k = 0; k < kChaseKinds; k++)
 		Printf("  calls %-8s %7.1f a tic, %6.0f ns each, %.3f ms a tic, %.1f%% ready to fire\n", kinds[k], s.calls[k] / tics, (double)s.callNs[k] / std::max<int64_t>(1, s.calls[k]), s.callNs[k] / 1e6 / tics,
@@ -348,7 +348,7 @@ static void Dump(const char *path, int g)
 	Printf("smartchase: wrote %s\n", path);
 }
 
-// [Doruk-Aksoy] stats, reset, walk [count] [spots], check [floors] and dump <file> [group], for judging the maps before anything follows them.
+// [Doruk-Aksoy] stats, reset, walk [count] [spots], check [floors], lines and dump <file> [group], for judging the maps before anything follows them.
 DIAG_ONLY_CCMD(fua_dev_smartchase_do)
 {
 	const bool stats = argv.argc() < 2 || stricmp(argv[1], "stats") == 0;
@@ -372,6 +372,13 @@ DIAG_ONLY_CCMD(fua_dev_smartchase_do)
 		WalkRoutes(argv.argc() > 2 ? atoi(argv[2]) : 200, argv.argc() > 3 ? atoi(argv[3]) : 0);
 	else if (stricmp(what, "check") == 0)
 		CheckRereads(argv.argc() > 2 ? std::max(1, atoi(argv[2])) : 300);
+	else if (stricmp(what, "lines") == 0)
+	{
+		TThinkerIterator<AActor> it;
+		while (AActor *actor = it.Next())
+			if ((actor->flags3 & MF3_ISMONSTER) && actor->health > 0 && !(actor->flags & MF_FLOAT))
+				return TryLines(actor);
+	}
 	else if (stricmp(what, "dump") == 0 && argv.argc() > 2)
 		Dump(argv[2], argv.argc() > 3 ? std::max(0, std::min(kGroups - 1, atoi(argv[3]))) : 0);
 	else

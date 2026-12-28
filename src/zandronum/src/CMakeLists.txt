@@ -1862,6 +1862,7 @@ add_executable( zdoom WIN32
 	features/crosshair/crosshair.cpp
 	features/corpse-slide/corpseslide.cpp
 	features/tic-pain/ticpain.cpp
+	features/event-scripts/eventscripts.cpp
 	features/slope-walk/slopewalk.cpp
 	features/monster-stairs/monsterstairs.cpp
 	features/chase-trim/chasetrim.cpp
@@ -1869,6 +1870,7 @@ add_executable( zdoom WIN32
 	features/smart-chase/follow.cpp
 	features/smart-chase/smartchase.cpp
 	features/smart-chase/tools.cpp
+	features/smart-chase/ways.cpp
 	features/smart-chase/world.cpp
 	features/swept-missiles/sweptmove.cpp
 	features/blockmap-filter/cellarrays.cpp
@@ -2281,6 +2283,8 @@ add_library( netsnapshot_layers OBJECT
 	features/net-snapshot/ghostactor.cpp
 	features/net-snapshot/localpred.cpp
 	features/net-snapshot/lead.cpp
+	features/net-snapshot/missilelog.cpp
+	features/net-snapshot/missilerun.cpp
 	features/net-snapshot/movers.cpp
 	features/net-snapshot/polyobj.cpp
 	features/net-snapshot/record.cpp

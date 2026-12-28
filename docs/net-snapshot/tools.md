@@ -1,6 +1,6 @@
 # tools: the offline readers and the anchor comparison
 
-Covers: tools/snapshot/csnap2.py, tools/snapshot/snap_payload.py, tools/snapshot/zsnap_info.py, tools/snapshot/wide_count.py, tools/snapshot/presence_diff.py, tools/snapshot/snap_anchor_compare.py, tools/snapshot/snap_anchor_compare_test.py, tools/snapshot/doccheck.py, tools/snapshot/modmap.py, tools/snapshot/ghostinput_check.py, tools/snapshot/ghostinput_check_test.py
+Covers: tools/snapshot/csnap2.py, tools/snapshot/snap_payload.py, tools/snapshot/snap_payload_test.py, tools/snapshot/zsnap_info.py, tools/snapshot/wide_count.py, tools/snapshot/presence_diff.py, tools/snapshot/snap_anchor_compare.py, tools/snapshot/snap_anchor_compare_test.py, tools/snapshot/doccheck.py, tools/snapshot/modmap.py, tools/snapshot/ghostinput_check.py, tools/snapshot/ghostinput_check_test.py
 
 ## Responsibility
 
@@ -36,7 +36,10 @@ record's x, y and z the same way.
 `verify_header` checks each restated constant against a `format.h`, the id encoding and the frame's
 widths included, and names any that differ; both containers' scripts expose it as `--verify`. A
 file that is not `format.h`, a recording above all, is refused before anything is compared, so a
-wrong path never reads as a layout mismatch. It reads `record.h` beside the header too:
+wrong path never reads as a layout mismatch. The widths the header writes as sums are added up by
+`header_sum`, which takes whole numbers, `+`, brackets and spaces and refuses anything else, so a
+width that is no sum is named rather than run (`snap_payload_test.py`). It reads
+`record.h` beside the header too:
 `csnap_wire` must give each container version from `CSNAP_VERSION_MIN` to `CSNAP_VERSION` the wire
 `CsnapStreamVersion` gives it, the newest's being `ZSNAP_VERSION`, and `csnap2.py` passes the
 versions it reads (`CSNAP_EXPECT`), which must be that range. `snap_payload.py --verify` runs it

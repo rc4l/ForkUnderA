@@ -14,7 +14,7 @@ import { buildNetMirrorWorldPk3, rowsOf, judgeA, judgeB, judgeC, judgeD, judgeE,
   judgeNServer, N_SPOT, N_TRACE, N_SHIFT }
   from "../scenarios/netmirrorworld.mjs";
 
-test("netmirrorworld's map carries its scripts, and it runs level 3 against level 2", () => {
+test("netmirrorworld's map carries its scripts, and it runs level 3", () => {
   const files = readPk3(buildNetMirrorWorldPk3());
   assert.deepEqual(files.map((f) => f.name), ["maps/MAP01.wad", "decorate.txt"]);
   assert.match(String(files[1].data), /SeeSound "weapons\/pistol"/);
@@ -50,12 +50,12 @@ test("netmirrorworld's map carries its scripts, and it runs level 3 against leve
     /actor MwTrail\n\{\n  \+CLIENTSIDEONLY\n  \+NOINTERACTION\n  \+MISSILE/);
   const lumps = readWad(files[0].data).map((l) => l.name);
   assert.deepEqual(lumps, ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
-  assert.deepEqual(CONFIGS.map(serverLevel), [3, 3, 2, 3]);
+  assert.deepEqual(CONFIGS.map(serverLevel), [3, 3, 3]);
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_cosmetic_events),
-    [undefined, undefined, undefined, 0]);
-  assert.deepEqual(CONFIGS.map(serverEvents), [2, 2, 2, 0]);
+    [undefined, undefined, 0]);
+  assert.deepEqual(CONFIGS.map(serverEvents), [2, 2, 0]);
   assert.deepEqual(CONFIGS.map((c) => c.name),
-    ["level3-lan", "level3-ping100", "level2-lan", "level3-events0"]);
+    ["level3-lan", "level3-ping100", "level3-events0"]);
   assert.ok(CONFIGS.every((c) => !("level" in c) && !("events" in c)));
   assert.ok(CONFIGS.every((c) => c.clientCvars.cl_clientsidepuffs === 1));
 });
@@ -175,15 +175,13 @@ test("netmirrorworld's part I fails on the server when a tracer went or none smo
 
 test("netmirrorworld judges part D by what the server runs under a --matrix setting", () => {
   const laid = withEverySideCvars({ configs: CONFIGS },
-    { fua_snap_nolegacy: "3", fua_snap_cosmetic_events: "0" }).configs;
-  const own2 = laid.find((c) => c.name === "level2-lan");
-  assert.equal(serverLevel(CONFIGS.find((c) => c.name === "level2-lan")), 2);
-  assert.equal(serverLevel(own2), 3);
-  assert.deepEqual(CONFIGS.map(clientStats), [0, 0, 0, 0]);
+    { fua_snap_nolegacy: "2", fua_snap_cosmetic_events: "0" }).configs;
+  const lan = laid.find((c) => c.name === "level3-lan");
+  assert.deepEqual(CONFIGS.map(clientStats), [0, 0, 0]);
   const stats = withEverySideCvars({ configs: CONFIGS }, { fua_snap_stats: "5" }).configs;
-  assert.deepEqual(stats.map(clientStats), [5, 5, 5, 5], "parts D and I give a matrix's back");
-  assert.equal(serverEvents(own2), 0);
-  assert.deepEqual(laid.map(serverLevel), [3, 3, 3, 3]);
+  assert.deepEqual(stats.map(clientStats), [5, 5, 5], "parts D and I give a matrix's back");
+  assert.equal(serverEvents(lan), 0);
+  assert.deepEqual(laid.map(serverLevel), [2, 2, 2]);
 });
 
 test("netmirrorworld's barrels sit in part C's area, those read later clear of the lane's fire",
