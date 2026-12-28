@@ -200,10 +200,11 @@ export async function moveTo(c, at) {
 }
 
 // [rc4l] A Vulkan swapchain capture, retried while it comes back 1x1 from a window not yet sized; null if it never arrives.
-export async function captureVulkan(c, file) {
+// [Doruk-Aksoy] `presented` takes it as the window shows it, with gamma, contrast and brightness, rather than as a screenshot does.
+export async function captureVulkan(c, file, { presented = false } = {}) {
   for (let attempt = 0; attempt < 4; attempt++) {
     try { fs.rmSync(file, { force: true }); } catch { /* fine */ }
-    await exec(c, `fua_diligent_shot ${file}`);
+    await exec(c, `fua_diligent_shot ${file}${presented ? " presented" : ""}`);
     if (await waitForPng(file, { pollMs: 250 }) && pngIsUsable(file)) return file;
     await sleep(250);
   }

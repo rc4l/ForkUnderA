@@ -8,6 +8,7 @@
 #include "features/hwrender/computation/readback_compute.h"
 #include "features/hwrender/computation/scenedraw_compute.h"   // [Doruk-Aksoy] ComputeSceneDrawRefusal
 #include "features/hwrender/computation/levelsetup_compute.h"   // [Doruk-Aksoy] ComputeLevelShown
+#include <algorithm>   // [Doruk-Aksoy] std::swap_ranges
 #include <functional>
 #include <vector>
 #include "features/hwrender/backendonly.h"   // [rc4l] BackendOnly
@@ -472,7 +473,21 @@ void PollLaterReadbacks()
 	}
 }
 
-bool SceneScreenshot(const char *path, FString &report)
+// [Doruk-Aksoy] The frame just drawn as the window is shown it, gamma and all, as top-down RGB the caller deletes; NULL with the reason in report.
+static unsigned char *ReadPresentedFrame(int &w, int &h, int &format, bool &bgra, FString &report)
+{
+	Diligent::ITexture *shown = PresentedFrame(GetContext());
+	if (shown == NULL) { report = "the present pass could not be drawn"; return NULL; }
+	unsigned char *rgb = ReadTextureRGB(shown, w, h, format, bgra, report);
+	if (rgb != NULL && DeviceTraits().rowsFromBottom)
+	{
+		const int pitch = w * 3;
+		for (int y = 0; y < h / 2; y++) std::swap_ranges(rgb + y * pitch, rgb + (y + 1) * pitch, rgb + (h - 1 - y) * pitch);
+	}
+	return rgb;
+}
+
+bool SceneScreenshot(const char *path, FString &report, bool presented)
 {
 	if (!SceneDrawAllowed(report)) return false;
 
@@ -489,7 +504,7 @@ bool SceneScreenshot(const char *path, FString &report)
 	DrawSceneOnce(false);
 	int w = 0, h = 0, format = 0;
 	bool bgra = false;
-	BYTE *rgb = ReadBackBuffer(w, h, format, bgra, report);
+	BYTE *rgb = presented ? ReadPresentedFrame(w, h, format, bgra, report) : ReadBackBuffer(w, h, format, bgra, report);
 	if (rgb == NULL) return false;
 
 	FILE *f = fopen(path, "wb");
@@ -522,11 +537,12 @@ DIAG_ONLY_CCMD( fua_diligent_scene )
 }
 
 // [rc4l] Unsafe, since it writes wherever it is told (features/command-safety).
+// [Doruk-Aksoy] "presented" after the path takes the picture as the window shows it, with gamma, contrast and brightness.
 UNSAFE_CCMD( fua_diligent_shot )
 {
 	const char *path = ( argv.argc( ) > 1 ) ? argv[1] : "fua_vk.png";
 	FString report;
-	const bool ok = zx::hwrender::SceneScreenshot( path, report );
+	const bool ok = zx::hwrender::SceneScreenshot( path, report, argv.argc( ) > 2 && stricmp( argv[2], "presented" ) == 0 );
 	Printf( "%s%s\n", ok ? "" : "FAILED: ", report.GetChars( ) );
 }
 

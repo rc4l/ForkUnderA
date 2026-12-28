@@ -133,10 +133,6 @@ public:
 protected:
 
 	bool CanUpdate();
-	void SetGammaTable(WORD * tbl);
-
-	WORD m_origGamma[768];
-	BOOL m_supportsGamma;
 	bool m_Fullscreen;
 	int m_Width, m_Height, m_Bits, m_RefreshHz;
 	int m_Lock;

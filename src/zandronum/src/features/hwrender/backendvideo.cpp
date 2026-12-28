@@ -28,7 +28,7 @@
 #if defined(FUA_DILIGENT)
 #ifdef _WIN32
 #include "win32video_backend.h"
-// [rc4l] Each platform's frame buffer: the window, the modes and the gamma ramp.
+// [rc4l] Each platform's frame buffer: the window and the modes.
 typedef Win32BackendFrameBuffer BackendFrameBufferBase;
 #else
 #include "backendfb.h"   // [rc4l] posix/sdl's or posix/cocoa's, whichever backend the build uses
@@ -145,7 +145,7 @@ void BeginBackendOnly()
 
 #if defined(FUA_DILIGENT)
 
-// [rc4l] The platform's frame buffer without its context: the window, the modes and the gamma ramp, and nothing GL.
+// [rc4l] The platform's frame buffer without its context: the window and the modes, and nothing GL.
 class DiligentFrameBuffer : public BackendFrameBufferBase
 {
 	DECLARE_CLASS(DiligentFrameBuffer, BackendFrameBufferBase)
@@ -157,7 +157,6 @@ public:
 		mColors.Load();
 		zx::viewsetup::ForgetCamera();
 		zx::materials::GenerateGlobalBrightmap();
-		DoSetGamma();
 		Accel2D = true;
 		if (!zx::hwrender::OpenBackendOutput(width, height)) I_FatalError("-vulkan: the Vulkan backend could not start.");
 		// [rc4l] What gl_LoadExtensions reads from GL, from the device instead.
@@ -182,9 +181,8 @@ public:
 		FollowClientSize();
 	}
 
-	bool SetGamma(float) { DoSetGamma(); return true; }
-	bool SetBrightness(float) { DoSetGamma(); return true; }
-	bool SetContrast(float) { DoSetGamma(); return true; }
+	// [Doruk-Aksoy] The present shader applies Gamma to this window alone (dgtarget.cpp FinishFrame); the monitor's own ramp is never set.
+	bool SetGamma(float) { return true; }
 
 	// [rc4l] The palette, its brightness and the flash are features/display's, as GL's frame buffer keeps them.
 	void UpdatePalette() { mColors.UpdateBrightness(); }
@@ -285,14 +283,6 @@ private:
 			zx::ResizeScreenInPlace(this, wantW, wantH);
 		mClientW = cw;
 		mClientH = ch;
-	}
-
-	void DoSetGamma()
-	{
-		if (!m_supportsGamma) return;
-		WORD ramp[768];
-		zx::display::CurrentGammaRamp(ramp);
-		SetGammaTable(ramp);
 	}
 
 	zx::display::ScreenColors mColors;
