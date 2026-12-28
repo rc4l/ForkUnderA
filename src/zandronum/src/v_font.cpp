@@ -107,6 +107,7 @@ The FON2 header is followed by variable length data:
 #include "features/handoff/computation/namelist_compute.h"   // [MGOOOOOO] TicMissingFonts
 #include <string>
 #include <vector>
+#include "features/startup/zx_startup.h"   // [Doruk-Aksoy] Beat
 #include "features/truecolorfont/computation/truecolorfont_compute.h"
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] a font's colour tables made on the pool
@@ -2292,11 +2293,13 @@ void V_InitCustomFonts()
 	bool donttranslate;
 	char cursor = '_';
 
+	unsigned fonts = 0;
 	while ((llump = Wads.FindLump ("FONTDEFS", &lastlump)) != -1)
 	{
 		sc.OpenLumpNum(llump);
 		while (sc.GetString())
 		{
+			zx::startup::Beat ("Loading fonts", fonts++);
 			memset (lumplist, 0, sizeof(lumplist));
 			memset (notranslate, 0, sizeof(notranslate));
 			namebuffer = sc.String;

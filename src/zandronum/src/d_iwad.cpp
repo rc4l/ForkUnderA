@@ -469,6 +469,10 @@ void FIWadManager::RegisterIWADsIn(const char *dir)
 		if (!FileExists(path))
 			continue;
 
+		// [Doruk-Aksoy] One stored before and unchanged is not opened again, since every folder is asked at every launch.
+		if (zx::IwadIsRegistered(path.GetChars()))
+			continue;
+
 		// Still has to BE one, the name list being what to look for rather than what a file is.
 		if (ScanIWAD(path) == -1)
 			continue;
