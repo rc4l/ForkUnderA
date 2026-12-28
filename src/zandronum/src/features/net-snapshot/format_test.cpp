@@ -892,7 +892,7 @@ TEST(SnapshotFormat, TheRecordSizeConstantsAgreeWithTheFrames)
 			+ RecordMaskBytes((DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER))
 			+ EnterHeadBytes(FORMATTEST_FRAMES[fi], true)
 			+ SNAP_ENTER_VELFRAC_BYTES + SNAP_ENTER_SPAWNAGE_BYTES + SNAP_ENTER_FLIGHT_BYTES
-			+ SNAP_RECORD_HEAD_BYTES + GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
+			+ HeadBytes(SNAP_HEAD_WAY) + GroupBytes(FORMATTEST_FRAMES[fi], SNAPGRP_ALL);
 		EXPECT_LE(worst, (unsigned int)SNAP_MAX_RECORD_BYTES) << "frame " << fi;
 		EXPECT_EQ(RecordBytesMax(FORMATTEST_FRAMES[fi]), worst) << "frame " << fi;
 	}
@@ -1855,7 +1855,7 @@ TEST(SnapshotFormat, ARecordsExactSizeIsWhatTheWriterWrites)
 	e.fadeAlpha = 0x8000;
 	e.spawnAge = 9;
 	e.headQState = 0x0123;
-	e.headAge = 7;
+	e.headAge = 7 | SNAP_HEAD_WAY;
 	SetFuaIndex(e, SNAP_FUAINDEX_LIMIT - 1);
 	e.syncSet = 0xFF;
 	e.syncNonzero = 0xFF;
@@ -4699,6 +4699,62 @@ TEST(SnapshotFormat, ADeathsBranchSaysItIsOneWithOrWithoutAHead)
 		EXPECT_EQ(age ? 17 : SNAP_STATE_UNKNOWN, (int)r.headQState);
 	}
 	EXPECT_TRUE(EventIsBranch(SNAPEV_BRANCHDIED));
+}
+
+// [Doruk-Aksoy] A head that tells a Death's way carries its turns after its age in a record and in an event of its own type, 2 bytes more, and any other head costs what it did.
+TEST(SnapshotFormat, AHeadThatTellsADeathsWayCarriesItsTurnsLast)
+{
+	const SnapFrame& f = FORMATTEST_NARROW;
+	SnapEntityState e, r;
+	memset(&e, 0, sizeof(e));
+	e.qstate = 21;
+	e.qtics = 3;
+	e.headQState = 17;
+	e.headAge = 5 | SNAP_HEAD_WAY;
+	e.wayTurns = 0x0203;
+	BYTE rec[SNAP_MAX_RECORD_BYTES];
+	const DWORD mask = SNAPGRP_POS | SNAPGRP_APPEAR;
+	const unsigned int n = WriteRecordBody(rec, f, mask, 0, e);
+	EXPECT_EQ(RecordBodyBytes(f, mask, e, 0), n);
+	EXPECT_EQ(3u + SNAP_RECORD_HEAD_BYTES + SNAP_RECORD_WAY_BYTES + GroupBytesFor(f, mask, e), n);
+	memset(&r, 0xAA, sizeof(r));
+	EXPECT_EQ(5u, ReadHead(rec + 3, 5, ZSNAP_VERSION, r));
+	EXPECT_EQ(17, (int)r.headQState);
+	EXPECT_EQ(5 | SNAP_HEAD_WAY, (int)r.headAge);
+	EXPECT_EQ(0x0203, (int)r.wayTurns);
+	EXPECT_EQ(0u, ReadHead(rec + 3, 4, ZSNAP_VERSION, r)) << "the turns cut off";
+	EXPECT_EQ(0u, ReadHead(rec + 3, 2, ZSNAP_VERSION, r));
+	EXPECT_EQ(3u, ReadHead(rec + 3, 5, ZSNAP_VERSION_WAY - 1, r)) << "no older writer sent any";
+	EXPECT_EQ(0, (int)r.wayTurns);
+	EXPECT_EQ(4, HeadAgeTics(e.headAge, ZSNAP_VERSION));
+
+	BYTE buf[SNAP_MAX_EVENT_BYTES];
+	const BYTE types[2] = { SNAPEV_BRANCH, SNAPEV_BRANCHDIED };
+	for (unsigned int k = 0; k < 2; ++k)
+	{
+		EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_BRANCHWAY),
+			WriteEventBody(buf, f, types[k], e, 580));
+		EXPECT_EQ(SNAPGRP_EVENT | SNAPEV_BRANCHWAY, (int)buf[0]);
+		EXPECT_EQ((unsigned int)SNAP_EVBYTES_BRANCHWAY, EventBytes(f, buf[0]));
+		memset(&r, 0xAA, sizeof(r));
+		EXPECT_EQ(580, (int)ReadEvent(buf + SNAP_EVENT_MASK_BYTES, f, buf[0], r));
+		EXPECT_EQ(17, (int)r.headQState);
+		EXPECT_EQ(5 | SNAP_HEAD_WAY, (int)r.headAge);
+		EXPECT_EQ(0x0203, (int)r.wayTurns);
+	}
+	EXPECT_TRUE(EventIsBranch(SNAPEV_BRANCHWAY));
+	EXPECT_TRUE(EventIsDeath(SNAPEV_BRANCHWAY));
+	EXPECT_TRUE(EventIsDeath(SNAPEV_BRANCHDIED));
+	EXPECT_FALSE(EventIsDeath(SNAPEV_BRANCH));
+
+	e.headAge = 5;
+	EXPECT_EQ(3u + SNAP_RECORD_HEAD_BYTES + GroupBytesFor(f, mask, e), WriteRecordBody(rec, f, mask, 0, e));
+	WriteEventBody(buf, f, SNAPEV_BRANCHDIED, e, 581);
+	EXPECT_EQ(SNAPGRP_EVENT | SNAPEV_BRANCHDIED, (int)buf[0]);
+	memset(&r, 0xAA, sizeof(r));
+	ReadEvent(buf + SNAP_EVENT_MASK_BYTES, f, buf[0], r);
+	EXPECT_EQ(5, (int)r.headAge);
+	EXPECT_EQ(0, (int)r.wayTurns);
 }
 
 // [Kaori-Chani] A head's age byte from v47 is its tics since plus one, so 1 is a head left on its

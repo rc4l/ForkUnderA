@@ -2,32 +2,14 @@
 'use strict';
 
 (function (root) {
-  const DB = 'fua-wads', STORE = 'files', CHOICE = 'fua-wad-choice', DIR = '/wads';
+  const { database } = typeof require === 'function' ? require('./db.js') : root.FuaDb;
+  const STORE = 'files', CHOICE = 'fua-wad-choice', DIR = '/wads';
 
-  function open() {
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB, 1);
-      req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'name' });
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  }
-
-  function run(mode, body) {
-    return open().then((db) => new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
-      const result = body(tx.objectStore(STORE));
-      tx.oncomplete = () => resolve(result && result.result !== undefined ? result.result : undefined);
-      tx.onerror = () => reject(tx.error);
-      // [rc4l] A full disk aborts the transaction as it commits, with no error event before it.
-      tx.onabort = () => reject(tx.error);
-    }));
-  }
-
-  const all = () => run('readonly', (s) => s.getAll());
-  const get = (name) => run('readonly', (s) => s.get(name));
-  const put = (file) => run('readwrite', (s) => s.put(file));
-  const remove = (name) => run('readwrite', (s) => s.delete(name));
+  const run = database('fua-wads', { [STORE]: { keyPath: 'name' } });
+  const all = () => run(STORE, 'readonly', (s) => s.getAll());
+  const get = (name) => run(STORE, 'readonly', (s) => s.get(name));
+  const put = (file) => run(STORE, 'readwrite', (s) => s.put(file));
+  const remove = (name) => run(STORE, 'readwrite', (s) => s.delete(name));
 
   // [rc4l] An IWAD by its header (IWAD) or its extension (.iwad, .ipk3), since only an IWAD can be the game.
   function isIwad(name, bytes) {

@@ -514,6 +514,9 @@ struct SnapEntryNote
 	int				deathTic;
 	// [Kaori-Chani] Where g_deathPaths holds the states of that Death, -1 for none.
 	int				path;
+	// [Doruk-Aksoy] Where that Death began and its turns from there, NULL where its last branch tells all a client makes (snap_SettleDeathPaths).
+	FState*			pWay;
+	WORD			wayTurns;
 };
 static SnapEntryNote g_entryNotes[SNAP_MAXID];
 // [Kaori-Chani] The states each Death begun in this gametic went through, for the record of one
@@ -521,11 +524,17 @@ static SnapEntryNote g_entryNotes[SNAP_MAXID];
 struct SnapDeathPath
 {
 	const AActor*	pActor;
+	WORD			id;
 	unsigned int	count;
-	FState*			states[SNAP_DETOUR_WALK];
+	// [Doruk-Aksoy] Those its first tic entered, and whether it has branched since, whose branch is the one told.
+	unsigned int	first;
+	bool			bLeft;
+	FState*			states[SNAP_DEATH_WALK];
 };
 static TArray<SnapDeathPath> g_deathPaths;
 static int g_deathPathsTic = -1;
+// [Doruk-Aksoy] Whether any of them is still to be settled.
+static bool g_bDeathPathsDue = false;
 
 static SnapDeathPath* snap_DeathPath(const SnapEntryNote& n)
 {
@@ -538,6 +547,7 @@ static SnapDeathPath* snap_DeathPath(const SnapEntryNote& n)
 static bool g_bNoteEntries = false;
 
 static bool snap_ChainReaches(FState* pFrom, FState* pTo);
+static void snap_SettleDeathPaths();
 
 void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 {
@@ -546,6 +556,7 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 	SnapEntryNote& n = g_entryNotes[pActor->NetID];
 	// [Kaori-Chani] A missile's extra tic is the one it stands for (missilerun.h).
 	const int now = ActorTic(pActor);
+	bool bBranched = false;
 	if (bSpawn || (n.pActor != pActor))
 	{
 		n.pActor = pActor;
@@ -553,6 +564,7 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 		n.pHead = NULL;
 		n.deathTic = -1;
 		n.path = -1;
+		n.pWay = NULL;
 		g_flightAt[pActor->NetID].pActor = NULL;
 	}
 	// [Kaori-Chani] A state its last one's chain doesn't reach is a branch's, the head (c44d15).
@@ -561,6 +573,8 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 	{
 		n.pHead = pActor->state;
 		n.headTic = now;
+		n.pWay = NULL;
+		bBranched = true;
 	}
 	n.pState = pActor->state;
 	n.tic = now;
@@ -568,9 +582,17 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 		return;
 	SnapDeathPath* const pPath = snap_DeathPath(n);
 	if (pPath == NULL)
-		n.path = -1;
-	else if (pPath->count++ < SNAP_DETOUR_WALK)
+	{
+		// [Doruk-Aksoy] A later tic's plain advance leaves it for the capture to settle, a branch takes its place.
+		n.path = bBranched ? -1 : n.path;
+		return;
+	}
+	if (pPath->count++ < SNAP_DEATH_WALK)
 		pPath->states[pPath->count - 1] = pActor->state;
+	if (now == n.deathTic)
+		pPath->first = pPath->count;
+	else
+		pPath->bLeft = pPath->bLeft || bBranched;
 }
 
 void zx::netsnapshot::NoteDeath( AActor *pActor, FState *pDeath )
@@ -583,14 +605,23 @@ void zx::netsnapshot::NoteDeath( AActor *pActor, FState *pDeath )
 	n.headTic = ActorTic(pActor);
 	n.deathTic = (pDeath != NULL) ? n.headTic : -1;
 	n.path = -1;
+	n.pWay = NULL;
 	if (pDeath == NULL)
 		return;
 	if (g_deathPathsTic != gametic)
+	{
+		// [Doruk-Aksoy] A tic no capture came after settles its own before they go.
+		snap_SettleDeathPaths();
 		g_deathPaths.Clear();
+	}
 	g_deathPathsTic = gametic;
 	n.path = (int)g_deathPaths.Reserve(1);
-	g_deathPaths[n.path].pActor = pActor;
-	g_deathPaths[n.path].count = 0;
+	SnapDeathPath& path = g_deathPaths[n.path];
+	path.pActor = pActor;
+	path.id = (WORD)pActor->NetID;
+	path.count = path.first = 0;
+	path.bLeft = false;
+	g_bDeathPathsDue = true;
 }
 
 void zx::netsnapshot::NoteRunStarted( const AActor *pMissile, const fixed_t muzzle[3], int tics )
@@ -693,11 +724,20 @@ static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 	const bool bDying = ((pActor->flags & MF_CORPSE) != 0)
 		|| ((g_deathEntryAt != NULL) && (g_deathEntryAt[out.id].pActor == pActor));
 	const bool bHead = (n.pActor == pActor) && (n.pHead != NULL);
-	out.headAge = (BYTE)ComputeHeadAge(bDying, bHead, bHead && (n.pHead == pActor->state),
+	// [Doruk-Aksoy] One whose way is told, a decoration's too, names where it began, though it still holds its last branch.
+	const bool bWay = bHead && (n.pWay != NULL);
+	out.headAge = (BYTE)ComputeHeadAge(bDying || bWay, bHead,
+		bHead && (bWay == false) && (n.pHead == pActor->state),
 		bHead ? n.headTic : gametic, gametic);
 	out.headQState = (out.headAge != 0) ? QStateForState(pActor->GetClass(),
-		const_cast<FState*>(n.pHead))
+		bWay ? n.pWay : const_cast<FState*>(n.pHead))
 		: (WORD)SNAP_STATE_UNKNOWN;
+	out.wayTurns = 0;
+	if (bWay && (out.headAge != 0))
+	{
+		out.headAge |= SNAP_HEAD_WAY;
+		out.wayTurns = n.wayTurns;
+	}
 }
 // [Kaori-Chani] The wire's kinds and alpha ceiling are fade_compute.h's.
 typedef char snap_assert_fade_wire[((SNAP_FADE_KIND_MAX == kSnapFadeStealth)
@@ -3846,7 +3886,10 @@ static void snap_TakeDetour(AActor* pActor)
 	if (g_detourActor == NULL)
 		return;
 	const unsigned int id = pActor->NetID;
-	g_detourQ[id] = (g_detourActor[id] == pActor)
+	// [Doruk-Aksoy] A Death's whose way its record tells runs by that alone, as a detour's walk makes its own jumps.
+	const bool bTold = (g_entryNotes[id].pActor == pActor) && (g_entryNotes[id].pWay != NULL)
+		&& (g_entryNotes[id].pWay == g_detourState[id]);
+	g_detourQ[id] = ((g_detourActor[id] == pActor) && (bTold == false))
 		? QStateForState(pActor->GetClass(), g_detourState[id]) : (WORD)SNAP_STATE_UNKNOWN;
 	g_detourActor[id] = NULL;
 }
@@ -5896,6 +5939,16 @@ bool zx::netsnapshot::MirrorsOwnJump(FState* pState)
 	return bCheck && (StateRunsSpecial(pState) == false);
 }
 
+FState* zx::netsnapshot::SnapTurnOps::next(FState* p) const
+{
+	return p->GetNextState();
+}
+
+int zx::netsnapshot::SnapTurnOps::named(FState* p, FState** out, int most) const
+{
+	return StateJumpTargets(p, pType, out, most);
+}
+
 // [Kaori-Chani] What an ended actor's mirrors run: its Death from its start with the turns it took,
 // or from its last branch where those can't be told, and whether that makes anything on a client.
 namespace {
@@ -5906,15 +5959,36 @@ struct SnapEndRun
 	SnapEndTurns	turns;
 	bool			bMakes;
 };
-struct SnapTurnOps
+}
+
+// [Doruk-Aksoy] Each Death begun since the last call whose client effects its last branch leaves out keeps where it began and its turns, for its records (ended.md).
+static void snap_SettleDeathPaths()
 {
-	const PClass*	pType;
-	FState* next(FState* p) const { return p->GetNextState(); }
-	int named(FState* p, FState** out, int most) const
+	if (g_bDeathPathsDue == false)
+		return;
+	g_bDeathPathsDue = false;
+	for (unsigned int k = 0; k < g_deathPaths.Size(); ++k)
 	{
-		return StateJumpTargets(p, pType, out, most);
+		const SnapDeathPath& path = g_deathPaths[k];
+		SnapEntryNote& n = g_entryNotes[path.id];
+		const AActor* const pActor = g_ActorNetIDList.findPointerByID(path.id);
+		if ((pActor == NULL) || (pActor != path.pActor) || (n.pActor != pActor)
+			|| (n.path != (int)k))
+			continue;
+		n.path = (g_deathPathsTic == gametic) ? n.path : -1;
+		if (path.bLeft || (path.first > SNAP_DEATH_WALK) || (path.first == 0)
+			|| (ClassSpawns(pActor->GetClass()) == false)
+			|| (QStateForState(pActor->GetClass(), path.states[0]) == SNAP_STATE_UNKNOWN))
+			continue;
+		SnapTurnOps ops;
+		ops.pType = pActor->GetClass();
+		SnapEndTurns turns;
+		if (ComputeWayTold(path.states, path.first, ops,
+			[pActor](const FState* p) { return snap_ClientMakes(pActor, p); }, turns) == false)
+			continue;
+		n.pWay = path.states[0];
+		n.wayTurns = (WORD)turns.value;
 	}
-};
 }
 
 static void snap_EndRun(const AActor* pActor, const SnapEntryNote& n, SnapEndRun& run)
@@ -5922,7 +5996,7 @@ static void snap_EndRun(const AActor* pActor, const SnapEntryNote& n, SnapEndRun
 	SnapTurnOps ops;
 	ops.pType = pActor->GetClass();
 	const SnapDeathPath* const pPath = snap_DeathPath(n);
-	const bool bPath = (pPath != NULL) && (pPath->count <= SNAP_DETOUR_WALK)
+	const bool bPath = (pPath != NULL) && (pPath->count <= SNAP_DEATH_WALK)
 		&& ComputeEndTurns(pPath->states, pPath->count, ops, run.turns);
 	run.pHead = bPath ? pPath->states[0] : const_cast<FState*>(n.pHead);
 	run.tic = bPath ? n.deathTic : n.headTic;
@@ -5931,7 +6005,7 @@ static void snap_EndRun(const AActor* pActor, const SnapEntryNote& n, SnapEndRun
 	if (ClassSpawns(pActor->GetClass()) == false)
 		return;
 	const FState* p = run.pHead;
-	for (unsigned int k = 0; (run.bMakes == false) && (k < SNAP_DETOUR_WALK) && (p != NULL); ++k)
+	for (unsigned int k = 0; (run.bMakes == false) && (k < SNAP_DEATH_WALK) && (p != NULL); ++k)
 	{
 		run.bMakes = snap_ClientMakes(pActor, p);
 		p = (bPath == false) ? p->GetNextState() : (k + 1 < pPath->count) ? pPath->states[k + 1]
@@ -6177,6 +6251,7 @@ static void snap_CaptureAndMeasure()
 	g_liveMonsters = 0;
 	g_ownedSkipped = 0;
 	g_capEffectsActors = 0;
+	snap_SettleDeathPaths();
 	{
 		TThinkerIterator<AActor> iterator;
 		// [Kaori-Chani] The step moves into the header because the body's continues would
