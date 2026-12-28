@@ -7055,15 +7055,15 @@ static void ms_RunLast(unsigned int id, bool bReplaced)
 		path.Push(p);
 		at.Push(from + tic);
 	});
-	// [Kaori-Chani] Untold, the walk's end is held against the frames that still had the actor.
+	// [Kaori-Chani] Untold, the walk's end is held against the frames heard since.
 	const int late = (bTold || bReplaced || (left < 0)) ? 0
 		: (GhostLastOver(id, from + left) - (from + left));
 	const bool bRuns = (left >= 0)
 		&& ComputeLastRuns(from + left, newest, pActor->IsKindOf(RUNTIME_CLASS(AInventory)));
 	if (fua_snap_debug_jumplog)
-		Printf("[jumpdraw] mirror id %u gametic %d leaves newest %d over %d late %d frames %u"
-			" runs %d\n",
-			id, gametic, newest, from + left, late, path.Size(), bRuns ? 1 : 0);
+		Printf("[jumpdraw] mirror id %u gametic %d leaves newest %d told %d over %d late %d"
+			" frames %u runs %d\n",
+			id, gametic, newest, bTold ? 1 : 0, from + left, late, path.Size(), bRuns ? 1 : 0);
 	if (bRuns == false)
 		return;
 	g_endsRan[id] = g_mirrorGen[id];

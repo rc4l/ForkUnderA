@@ -213,7 +213,7 @@ bool LeftWithin(unsigned int id, unsigned int withinMS);
 int GhostLeftTic(unsigned int id);
 
 // [Kaori-Chani] The tic an id's walk was over on, where the walk alone says `overTic`, by the
-// frames that still had it before it left (ComputeLastOver).
+// frames heard before it left (ComputeLastOver).
 int GhostLastOver(unsigned int id, int overTic);
 
 // Where a recently departed id last was, for the positional fallback that

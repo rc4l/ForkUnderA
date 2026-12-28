@@ -144,34 +144,43 @@ TEST(SnapshotEnded, ALeaveIsAnEndWhenItsFramesWereDue)
 	EXPECT_GT(SNAP_LAST_WITHIN - SNAP_LAST_EARLY, 20);
 }
 
-// [Kaori-Chani] A script may stretch the last stay in a record that is lost, so the walk alone
-// dates the end too early; a leave lost and sent again is as late, and its tic is one in doubt.
-TEST(SnapshotEnded, AWalksEndIsNoEarlierThanTheFramesThatStillHadTheActor)
+// [Kaori-Chani] A script may stretch the last stay, told as a client's walk would be past it, and
+// that record be lost; a leave lost on that tic comes again, but only once the server knows it.
+TEST(SnapshotEnded, AWalksEndWaitsForALeaveTooSoonToBeOneSentAgain)
 {
-	const auto stream = [](int from, int to, const std::set<int>& lost)
+	const unsigned int lag = 5;
+	const auto stream = [lag](int to, const std::set<int>& lost)
 	{
 		SnapHeard heard = {};
-		unsigned int seq = 1;
-		for (int tic = from; tic <= to; ++tic, ++seq)
+		for (int tic = 1; tic <= to; ++tic)
 		{
-			const SnapDatagramMark mark = { seq, true, true };
-			if (tic == from)
+			const SnapDatagramMark mark = { (unsigned int)tic, true, true, lag };
+			if (tic == 1)
 				ComputeHeardStart(heard, mark, tic);
 			else if (lost.count(tic) == 0)
 				ComputeHeardTake(heard, mark, tic);
 		}
 		return heard;
 	};
-	const SnapHeard clean = stream(1, 200, {});
+	const SnapHeard clean = stream(200, {});
 	EXPECT_EQ(199, ComputeLastOver(clean, 190, 199, 0)) << "there till the leave";
 	EXPECT_EQ(199, ComputeLastOver(clean, 199, 199, 0)) << "due as it left";
 	EXPECT_EQ(205, ComputeLastOver(clean, 205, 199, 0)) << "due later: removed, or cut short";
 	EXPECT_EQ(199, ComputeLastOver(clean, 20, 199, 0)) << "past the tics kept";
 	EXPECT_EQ(190, ComputeLastOver(clean, 190, 199, 200)) << "a death's copies held the leave";
 	EXPECT_EQ(199, ComputeLastOver(clean, 190, 199, 199));
-	EXPECT_EQ(190, ComputeLastOver(stream(1, 200, { 191 }), 190, 199, 0)) << "the leave was lost";
-	EXPECT_EQ(194, ComputeLastOver(stream(1, 200, { 180, 195, 197 }), 190, 199, 0));
-	EXPECT_EQ(199, ComputeLastOver(stream(1, 200, { 180 }), 190, 199, 0)) << "lost before it";
+	const int again = (int)lag + SNAP_REORDER_WINDOW;
+	EXPECT_EQ(199, ComputeLastOver(stream(200, { 191 }), 190, 199, 0))
+		<< "too soon for a leave sent again";
+	EXPECT_EQ(189 + again, ComputeLastOver(stream(190 + again, { 191 }), 190, 189 + again, 0));
+	EXPECT_EQ(190, ComputeLastOver(stream(191 + again, { 191 }), 190, 190 + again, 0))
+		<< "the leave was lost";
+	EXPECT_EQ(190 + again, ComputeLastOver(stream(191 + again, { 192 }), 190, 190 + again, 0));
+	EXPECT_EQ(191, ComputeLastOver(stream(192 + again, { 192 }), 190, 191 + again, 0))
+		<< "a walk a tic early";
+	SnapHeard unknown = stream(191 + again, { 191 });
+	unknown.lag = SNAP_ACK_LAG_NONE;
+	EXPECT_EQ(190 + again, ComputeLastOver(unknown, 190, 190 + again, 0)) << "none acked yet";
 }
 
 TEST(SnapshotEnded, AFastOrSlowMonstersStayIsItsOwn)

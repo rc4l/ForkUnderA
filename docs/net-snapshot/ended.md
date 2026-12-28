@@ -86,17 +86,20 @@ A Death or a Spawn may last, and end in zero-tic states and then `Stop`. The ser
 destroys the actor in one tic, so again no capture holds it in them, and each client's mirror stops
 in the last timed state, as its own `Stop` would destroy it.
 
-**With no jump in them** the client needs no telling. `ms_RunLast` in
-[ghostactor.md](ghostactor.md) runs what the mirror's walk had left, as its plain leave comes. Each
-state runs once, on the tic it was due and where the actor was on it, so a leave that was late or
-held changes neither. The tic comes from the last record where that told of the state the mirror is
-in, as a stay `A_SetTics` set may have come once the walk was past it, and else from the walk; both
-leave out the tics a freezer held. The walk's is held against what came of the frames since, as the
-record of a stay a script stretched may be lost: the actor was there in each frame heard whole, so
-its walk was over by the first one in doubt from the walk's end on, or else by the leave
-(`ComputeLastOver`, `GhostLastOver`). A death's copies hold its leave, so one within their deadline
-says nothing. A mirror an end was told of has run it (`ComputeEndRuns`) and
-runs nothing more.
+**With no jump in them** the client needs no telling. `ms_RunLast` in [ghostactor.md](ghostactor.md)
+runs what the mirror's walk had left, as its plain leave comes. Each state runs once, on the tic it
+was due and where the actor was on it, so a leave that was late or held changes neither. The tic
+comes from the last record where that told of the state the mirror is in, as a stay `A_SetTics` set
+may have come once the walk was past it, and else from the walk; both leave out the tics a freezer
+held. The walk's is held against what came of the frames since (`ComputeLastOver`, `GhostLastOver`).
+The server tells of a stay a script stretched only as a client's walk would be past it, so the frame
+after the walk's end would have told either that or the leave, and neither came. If every frame
+since came whole, the actor stayed on until the leave that came. If one is in doubt it may have had
+either, and the server sends either again only once an ack shows the loss (`ComputeAckSettled`): a
+leave that comes sooner than that is the first, so the stay was stretched, and one that comes later
+was sent again, as a stay would have been, so the actor left on the tic in doubt. A death's copies
+hold its leave, so one within their deadline says nothing. A mirror an end was told of has run it
+(`ComputeEndRuns`) and runs nothing more.
 
 **With a jump in them**, or where a script's branch led into them, the server tells the way they
 went by a last record, as of a Death over in its tic: `NoteStateEntry` keeps the states an actor

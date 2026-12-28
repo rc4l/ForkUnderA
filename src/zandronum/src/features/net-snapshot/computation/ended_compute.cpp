@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "features/net-snapshot/computation/ended_compute.h"
+#include "features/net-snapshot/computation/ack_compute.h"
 #include "features/net-snapshot/computation/interest_compute.h"
 
 bool zx::netsnapshot::ComputeEndRuns(bool bArrives, bool bRanOne, unsigned int ranGen,
@@ -37,7 +38,8 @@ int zx::netsnapshot::ComputeLastOver(const SnapHeard& heard, int overTic, int ne
 		return overTic;
 	for (int told = std::max(overTic + 1, newestTic - kSnapHeardTics); told <= newestTic; ++told)
 	{
-		if (ComputeHeardWhole(heard, told) == false)
+		if ((ComputeHeardWhole(heard, told) == false)
+			&& ComputeAckSettled(heard.seq, heard.lag, (unsigned int)(newestTic + 1 - told)))
 			return told - 1;
 	}
 	return newestTic;
