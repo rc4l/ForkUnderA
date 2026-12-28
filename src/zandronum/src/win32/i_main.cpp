@@ -1150,6 +1150,8 @@ int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE nothing, LPSTR cmdline, int n
 	int helperCode = 0;
 	if (zx::hwrender::RunAsGLHelper(helperCode)) ExitProcess((UINT)helperCode);
 
+	I_StartCPUClock ();   // [Doruk-Aksoy] CalculateCPUSpeed reads it once the engine is up
+
 	g_hInst = hInstance;
 
 	InitCommonControls ();			// Load some needed controls and be pretty under XP
