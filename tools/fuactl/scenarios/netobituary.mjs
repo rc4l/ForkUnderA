@@ -131,9 +131,8 @@ export async function judgeNetplay(set, label) {
     + "view turned to it");
 }
 
-// [Doruk-Aksoy] Levels 2 and 3, where a client holds a mirror, at level 2 beside the hidden legacy copy.
+// [Doruk-Aksoy] Level 3, where a client holds a mirror alone.
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

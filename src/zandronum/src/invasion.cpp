@@ -78,6 +78,7 @@
 #include "gamemode.h"
 #include "farchive.h"
 #include "st_hud.h"
+#include "features/level-exit/levelexit.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
 
 //*****************************************************************************
@@ -716,7 +717,7 @@ void INVASION_Tick( void )
 				( NETWORK_InClientMode() == false ))
 			{
 				if ( static_cast<LONG>( g_CurrentWave ) == wavelimit )
-					G_ExitLevel( 0, false );
+					zx::levelexit::RequestNormalExit( zx::levelexit::BY_INVASION, NULL );	// [Doruk-Aksoy] features/level-exit
 				else
 				{
 					// FIGHT!

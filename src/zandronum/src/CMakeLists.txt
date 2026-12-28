@@ -813,6 +813,12 @@ elseif( APPLE )
 else()
 	set( FUA_FOLDERPICKER_SOURCES features/wad-folders/zx_folderpicker_linux.cpp )
 endif()
+# [rc4l] The folder a player gives the browser page, which a desktop build has none of.
+if( EMSCRIPTEN )
+	set( FUA_PAGEFOLDER_SOURCES features/wad-folders/zx_pagefolder_web.cpp )
+else()
+	set( FUA_PAGEFOLDER_SOURCES features/wad-folders/zx_pagefolder_none.cpp )
+endif()
 # [rc4l] features/jobs' thread priority: one file per platform behind threadpriority.h, as the telemetry probe's.
 if( WIN32 )
 	set( FUA_THREADPRIORITY_SOURCES features/jobs/threadpriority_win32.cpp )
@@ -1555,6 +1561,7 @@ add_executable( zdoom WIN32
 	# [rc4l] The player's WAD folders and the OS folder picker that adds them.
 	features/wad-folders/zx_wadfolders.cpp
 	${FUA_FOLDERPICKER_SOURCES}
+	${FUA_PAGEFOLDER_SOURCES}
 	# [rc4l] Generated, and listed so the custom command above runs for this target, offline builds included, whose wad search reads it.
 	${CMAKE_CURRENT_BINARY_DIR}/zx_waddownload_lists.h
 	features/damage-tint/damagetint.cpp
@@ -1855,7 +1862,9 @@ add_executable( zdoom WIN32
 	features/speedometer/speedometer.cpp
 	features/crosshair/crosshair.cpp
 	features/corpse-slide/corpseslide.cpp
+	features/level-exit/levelexit.cpp
 	features/tic-pain/ticpain.cpp
+	features/event-scripts/eventscripts.cpp
 	features/slope-walk/slopewalk.cpp
 	features/monster-stairs/monsterstairs.cpp
 	features/chase-trim/chasetrim.cpp

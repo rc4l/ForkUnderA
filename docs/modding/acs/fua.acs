@@ -598,6 +598,9 @@ special
 	-24158:fua_RefNetID(1),
 	-24159:fua_NetIDRef(1),
 	-24160:fua_SetPointer(3,4),
+	-24220:fua_ResumeLevelExit(0),
+	-24221:fua_LevelExitInfo(1),
+	-24222:fua_LevelExitMap(0),
 	-100000:__EndOfList__(1),
 	-24012:fua_Vec(1,8),
 	-207:Floor(1),
@@ -1638,6 +1641,27 @@ special
 #define GAMEEVENT_DOMINATION_PRECONTROL 18
 #define GAMEEVENT_DOMINATION_CONTEST 19
 #define GAMEEVENT_PLAYERJOINS 20
+#define GAMEEVENT_FUA_LEVELEXIT 1000
+#define LEVELEXIT_NORMAL 0
+#define LEVELEXIT_SECRET 1
+#define LEVELEXIT_MAP 2
+#define LEVELEXIT_ENDGAME 3
+#define LEVELEXIT_BY_LINE 0
+#define LEVELEXIT_BY_SCRIPT 1
+#define LEVELEXIT_BY_BOSS 2
+#define LEVELEXIT_BY_SECTOR 3
+#define LEVELEXIT_BY_INVASION 4
+#define LEVELEXIT_DENY -1
+#define LEVELEXIT_HOLD 0
+#define LEVELEXIT_ALLOW 1
+#define LEI_HELD 0
+#define LEI_KIND 1
+#define LEI_SOURCE 2
+#define LEI_POSITION 3
+#define LEI_FLAGS 4
+#define LEI_SKILL 5
+#define LEI_LINE 6
+#define LEI_PLAYER 7
 #define DB_ORDER_ASC 0
 #define DB_ORDER_DESC 1
 #define TM_SECOND 0

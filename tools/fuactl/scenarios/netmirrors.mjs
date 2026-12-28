@@ -59,11 +59,10 @@ export async function judgeNetplay(set, label, { config }) {
   return { lines, failed };
 }
 
-// [Doruk-Aksoy] Level 3, where a mirror is all a client holds, and level 2, the default, where a legacy copy holds each id too.
+// [Doruk-Aksoy] Level 3, where a mirror is all a client holds; --matrix lays level 2, where a legacy copy holds each id too, over it.
 export const CONFIGS = [
   { name: "level3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
-  { name: "level2", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
 ];
 
 // [Kaori-Chani] The level the server runs, read from its cvars after a --matrix run has laid its

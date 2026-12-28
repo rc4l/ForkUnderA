@@ -25,6 +25,33 @@ A player's page is the game, the Discord link, and the Source and License links 
 
 `web_compile.sh` first builds OpenSSL for wasm into `build-web-deps/openssl/` (`openssl.sh`, once, for the player's identity), then the `web` preset into `build-web/`, and stages the page, module and data into `dist-web/`. OpenSSL's build needs a make: on Windows, install emsdk's MinGW once (`./emsdk install mingw-7.1.0-64bit`) and pass `MAKE=/path/to/emsdk/mingw/7.1.0_64bit/bin/mingw32-make.exe`. The page plays online over WebRTC (`src/zandronum/src/features/net-webrtc`). `ZX_WITH_SYMBOLS=1` keeps function names in the wasm for readable crash stacks, `JOBS=N` caps the compile, and `ZX_KEEP_GOING=1` reports every compile error at once. `web_run.sh` builds when anything changed, serves `dist-web/` and opens the browser at it, with the query on the address (such as `map=MAP01`).
 
+### A game the page doesn't carry
+
+A link can name a game the player has to bring, since a commercial IWAD is never served: `?iwad=doom2.wad&map=MAP01`. The page then asks for the file in a pop-up (`web/iwad.js` decides, `web/iwaddialog.js` draws).
+- It recommends the file and offers Freedoom, where `config/iwadsubstitutes.txt` names a stand-in that the page carries. `&freedoom=0` turns Freedoom off, for a page that plays that game's own levels.
+- Only the versions in `config/iwadversions.txt` count, by SHA-256. A game with no line there is taken by its file name.
+- The file stays in the browser, so the next visit starts on it with no pop-up. In Chrome and Edge the player can give a folder instead (`web/folder.js`), which the engine's downloads also look in first and are saved to.
+- Nothing is asked for a free IWAD (`config/iwadallowlist.txt`) or one staged with the page (`--wads`).
+- A phone or tablet is first told it isn't supported yet, and can go on.
+
+`stage.mjs` writes those three lists into `data/iwads.json`.
+
+### A page made for one experience
+
+A site can write an experience into its copy of `index.html`, and the page then starts straight into that server (`web/experience.js`). [forkundera-game-server](https://github.com/rc4l/forkundera-game-server) makes these pages for its `/play/` links:
+
+```html
+<script type="application/json" id="experience">
+{ "name": "Rocket Jumping Extreme", "connect": "203.0.113.5:10666", "iwad": "doom2.wad", "freedoom": true,
+  "files": [{ "name": "rjumpextreme.wad", "url": "/wads/rjumpextreme.wad", "size": 5242880 }] }
+</script>
+```
+
+- `files` are in the order the server loads them, and are served from the page's own origin.
+- `iwad` is asked for as above, with `freedoom` in place of `&freedoom=0`.
+- The engine is started with `-connect` and `-joinlink <name>`. A link's player arrives spectating and asks to join at once, so a game that can't take them yet puts them in line. A join that fails opens the server browser on the reason.
+- The page's own files can sit in another folder, named by a `<base href>`.
+
 ## serve.mjs
 
 ```bash

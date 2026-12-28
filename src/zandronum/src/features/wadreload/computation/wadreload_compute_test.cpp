@@ -82,9 +82,9 @@ TEST(ReloadArgv, DropsOldIwadAndFileAppendsNewSetKeepingOtherArgs)
 }
 
 // [Doruk-Aksoy] A client launched with +connect ran it again after Continue's restart, and its restored game froze as a disconnected client.
-TEST(ReloadArgv, DropsConnectInBothFormsAndTheIwadOnlyWhenItChanges)
+TEST(ReloadArgv, DropsConnectInItsFormsAndTheIwadOnlyWhenItChanges)
 {
-	const std::vector<std::string> argv = { "forkundera", "-iwad", "freedoom2.wad", "-file", "map.wad", "+set", "snd_sfxvolume", "0", "+connect", "127.0.0.1:10840", "-connect", "127.0.0.1:10840" };
+	const std::vector<std::string> argv = { "forkundera", "-iwad", "freedoom2.wad", "-file", "map.wad", "+set", "snd_sfxvolume", "0", "+connect", "127.0.0.1:10840", "-connect", "127.0.0.1:10840", "-joinlink", "Rocket Jumping" };
 	const std::vector<std::string> kept = { "forkundera", "-iwad", "freedoom2.wad", "+set", "snd_sfxvolume", "0" };
 	EXPECT_EQ(ComputeReloadArgv(argv, ComputeReloadDroppedSwitches(false), {}), kept);
 	const std::vector<std::string> noIwad = { "forkundera", "+set", "snd_sfxvolume", "0" };

@@ -161,6 +161,7 @@
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] SendTo, the lights DECORATE attached by id
 #include "features/change-model/changemodel.h"   // [Doruk-Aksoy] SendTo, the models A_ChangeModel changed
 #include "features/net-webrtc/zx_webrtc.h"   // [rc4l] HandleOffer and IsPeer, for browser players
+#include "features/level-exit/levelexit.h"
 #include "features/net-webrtc/computation/webrtcpolicy_compute.h"   // [rc4l] ComputeClientPacketSize
 
 //*****************************************************************************
@@ -3557,6 +3558,7 @@ void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, L
 	g_aClients[ulClient].State = CLS_FREE;
 	g_aClients[ulClient].ulLastGameTic = 0;
 	playeringame[ulClient] = false;
+	zx::levelexit::PlayerLeft( int( ulClient ));	// [Doruk-Aksoy] features/level-exit
 
 	// Run the disconnect scripts now that the player is leaving.
 	// [AK] Only do this if the client is already spawned.

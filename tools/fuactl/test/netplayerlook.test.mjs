@@ -4,9 +4,9 @@ import { CLASS, SLOTS, FRAMES, LOOK_TICS, CONFIGS, decorate, buildScripts, build
 
 const looks = (frames, turned = false) => Array.from({ length: LOOK_TICS / 2 }, (_, i) => ({ frame: frames[i % frames.length], turned }));
 
-test("the configs are the snapshot at level 2 on a LAN and level 3 at 100 ms, each with an observer", () => {
+test("the configs are the snapshot at level 3 on a LAN and at 100 ms, each with an observer", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers, c.lag, c.serverCvars.fua_snap_nolegacy]),
-    [["snap2", 1, 1, undefined, 2], ["snap3ping100", 1, 1, "100,100", 3]]);
+    [["snap3", 1, 1, undefined, 3], ["snap3ping100", 1, 1, "100,100", 3]]);
 });
 
 // [MGOOOOOO] The shared states must sit past the six parents a record's depth names, and the kept picture be set in no time, or the scenario tests what always worked.

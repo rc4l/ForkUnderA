@@ -87,7 +87,7 @@ std::vector<std::string> ComputeReloadArgv(const std::vector<std::string> &argv,
 
 std::vector<std::string> ComputeReloadDroppedSwitches(bool changingIwad)
 {
-	std::vector<std::string> out = { "-file", "-playdemo", "-timedemo", "-record", "-loadgame", "-connect", "+connect" };
+	std::vector<std::string> out = { "-file", "-playdemo", "-timedemo", "-record", "-loadgame", "-connect", "+connect", "-joinlink" };
 	if (changingIwad)
 		out.push_back("-iwad");
 	return out;

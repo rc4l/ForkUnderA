@@ -1,0 +1,69 @@
+// [Doruk-Aksoy] What scenarios/levelexit.mjs and netlevelexit.mjs run: an event script that logs each GAMEEVENT_FUA_LEVELEXIT and answers with g_answer, and scripts to exit, describe, resume and wait.
+// [Doruk-Aksoy] Compile with zt-bcc after a change: zt-bcc lexit.bcs lexit.o
+#library "lexit"
+#import "zcommon.bcs"
+
+#define ANSWER_CHANGELEVEL 2
+
+global int 40:g_answer;
+
+function void Report( str tag ) {
+   Log( s: tag, s: " kind ", d: fua_LevelExitInfo( LEI_KIND ), s: " source ", d: fua_LevelExitInfo( LEI_SOURCE ), s: " held ", d: fua_LevelExitInfo( LEI_HELD ),
+      s: " position ", d: fua_LevelExitInfo( LEI_POSITION ), s: " flags ", d: fua_LevelExitInfo( LEI_FLAGS ), s: " skill ", d: fua_LevelExitInfo( LEI_SKILL ),
+      s: " line ", d: fua_LevelExitInfo( LEI_LINE ), s: " player ", d: fua_LevelExitInfo( LEI_PLAYER ), s: " tid ", d: ActivatorTID(), s: " map <", s: fua_LevelExitMap(), s: ">" );
+}
+
+script "ZxLevelExit" ( int type, int kind, int source ) event {
+   if ( type != GAMEEVENT_FUA_LEVELEXIT ) {
+      terminate;
+   }
+   if ( kind != fua_LevelExitInfo( LEI_KIND ) || source != fua_LevelExitInfo( LEI_SOURCE ) || fua_ResumeLevelExit() ) {
+      Log( s: "zxwrong ", d: kind, s: " ", d: source );
+   }
+   Report( "zxexit" );
+   if ( g_answer == ANSWER_CHANGELEVEL ) {
+      SetResultValue( LEVELEXIT_HOLD );
+      ChangeLevel( "MAP03", 1, 0, -1 );
+      terminate;
+   }
+   SetResultValue( g_answer );
+}
+
+script "ZxUnload" ( void ) unloading {
+   Log( s: "zxunload held ", d: fua_LevelExitInfo( LEI_HELD ), s: " resumed ", d: fua_ResumeLevelExit() );
+}
+
+script 10 ( int answer ) { g_answer = answer; }
+
+script 11 ( void ) { Report( "zxinfo" ); }
+
+script 12 ( void ) { Log( s: "zxresume ", d: fua_ResumeLevelExit() ); }
+
+script 13 ( int how ) {
+   switch ( how ) {
+   case 1: Exit_Normal( 1 ); break;
+   case 2: Exit_Secret( 1 ); break;
+   case 3: Teleport_NewMap( 3, 1, 1 ); break;
+   case 4: Teleport_EndGame(); break;
+   case 5: ChangeLevel( "MAP03", 1, CHANGELEVEL_KEEPFACING, 1 ); break;
+   case 6: ChangeLevel( "", 0, 0, -1 ); break;
+   }
+   Log( s: "zxran on ", d: how );
+}
+
+script 14 ( int tid ) { Thing_Damage( tid, 100000, 0 ); }
+
+script 15 ( void ) { SetResultValue( Exit_Normal( 0 ) ); }
+
+script 16 ( int tics ) {
+   Delay( tics );
+   Log( s: "zxresume ", d: fua_ResumeLevelExit() );
+}
+
+script 17 ( int position ) { SetNextMapPosition( position, true ); }
+
+script 18 ( void ) {
+   Log( s: "zxhere skill ", d: GameSkill(), s: " health ", d: GetActorProperty( 0, APROP_HEALTH ), s: " angle ", d: GetActorAngle( 0 ) >> 8, s: " x ", d: GetActorX( 0 ) >> 16 );
+}
+
+script 19 ( int health ) { SetActorProperty( 0, APROP_HEALTH, health ); }

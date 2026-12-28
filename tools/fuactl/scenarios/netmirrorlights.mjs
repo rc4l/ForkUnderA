@@ -86,10 +86,8 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
     + `${SETTLER}, before r_lights 0 and after r_lights 1`);
 }
 
-// [Doruk-Aksoy] Levels 2 and 3, where a client holds mirrors, at level 2 beside the hidden legacy
-// copies.
+// [Doruk-Aksoy] Level 3, where a client holds mirrors alone.
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

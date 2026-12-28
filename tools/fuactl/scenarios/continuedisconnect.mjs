@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { addClient, readEngineLog } from "../src/netplay.mjs";
+import { addClient, readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { stopInstance } from "../src/launch.mjs";
 import { withAttached } from "../src/session.mjs";
 import * as cap from "../src/capture.mjs";
@@ -107,8 +107,6 @@ export async function judgeNetplay(set, label, { iwad }) {
   };
 }
 
-// [Doruk-Aksoy] On the snapshot netcode with legacy spawns and per-actor commands still sent beside it (level 2), which a netgame runs once its server turns it on.
-export const SNAPSHOT_NETCODE = { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 2 };
-export const CONFIGS = [{ name: "lan", players: 1, serverCvars: SNAPSHOT_NETCODE }];
+export const CONFIGS = [{ name: "lan", players: 1, serverCvars: SNAP_SERVER_CVARS }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "continuedisconnect", wad: buildContinueDisconnectWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);
