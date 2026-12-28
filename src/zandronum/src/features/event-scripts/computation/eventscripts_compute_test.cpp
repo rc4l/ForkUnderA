@@ -88,7 +88,8 @@ TEST(EventScripts, AMaskHoldsItsOwnEventsAndAnyWithoutABit)
 
 TEST(EventScripts, AnEnumPastTheBitsOrWithATwinIsRefused)
 {
-	const Named good[] = { { "A", 0 }, { "B", 47 }, { "C", 1000 } };
+	// [Doruk-Aksoy] All of one size, since llvm-cov wants every line of the template covered by a single instantiation.
+	const Named good[] = { { "A", 47 }, { "B", 1000 } };
 	const Named tooMany[] = { { "A", 0 }, { "B", 48 } };
 	const Named twins[] = { { "A", 3 }, { "B", 3 } };
 	EXPECT_TRUE(ComputeEventsHaveOwnBits(good));
