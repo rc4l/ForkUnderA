@@ -84,6 +84,12 @@ CUSTOM_CVAR(Int, r_mirror_recursions, 4, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 	if (self<0) self=0;
 	if (self>10) self=10;
 }
+// [Doruk-Aksoy] uzdoom@f07d43943a60b1fcf10d1af6c14d40be2ff63222 r_portal_recursions: how many line portals deep a view goes, UZDoom's default and range.
+CUSTOM_CVAR(Int, r_portal_recursions, 4, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
+{
+	if (self<0) self=0;
+	if (self>16) self=16;
+}
 bool gl_plane_reflection_i;	// This is needed in a header that cannot include the CVAR stuff...
 CUSTOM_CVAR(Bool, gl_plane_reflection, true, CVAR_GLOBALCONFIG|CVAR_ARCHIVE)
 {

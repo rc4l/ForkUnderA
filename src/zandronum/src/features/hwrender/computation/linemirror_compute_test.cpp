@@ -34,6 +34,15 @@ TEST(LineMirror, ANegativeTurnWrapsAndAnEyeBehindSeesNothing)
 	EXPECT_FALSE(ComputeMirrorEye(1.f, 0.f, 0.f, 0.f, 0.f, 0u, rx, ry, a));
 }
 
+// [Doruk-Aksoy] Each kind stops at its own limit, whatever the other's is.
+TEST(LineMirror, APortalAndAMirrorEachStopAtTheirOwnLimit)
+{
+	EXPECT_TRUE(ComputeLineViewDrawn(true, 2, 0, 2));
+	EXPECT_FALSE(ComputeLineViewDrawn(true, 3, 10, 2));
+	EXPECT_TRUE(ComputeLineViewDrawn(false, 3, 3, 0));
+	EXPECT_FALSE(ComputeLineViewDrawn(false, 4, 3, 16));
+}
+
 // [rc4l] GL draws mirrors to r_mirror_recursions deep and clears the next; with 0 even the first is cleared.
 TEST(LineMirror, EachFaceRecordsItsNormalAndItsLine)
 {

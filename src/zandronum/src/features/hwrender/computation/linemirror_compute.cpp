@@ -29,6 +29,11 @@ bool ComputeMirrorLevelDrawn(int level, int recursions)
 	return level <= recursions;
 }
 
+bool ComputeLineViewDrawn(bool portal, int level, int mirrorRecursions, int portalRecursions)
+{
+	return ComputeMirrorLevelDrawn(level, portal ? portalRecursions : mirrorRecursions);
+}
+
 void ComputeMirrorPlaneRecords(const float *faceVerts, unsigned mirrors, const int *lines, float *out)
 {
 	for (unsigned i = 0; i < mirrors; i++)

@@ -239,8 +239,11 @@ constexpr int kLineHorizon = 9;
 // [Doruk-Aksoy] Whether a wall shows the sector portal copied to its line instead of its texture: one-sided walls only, as HWWall::Process calls SkyLine.
 bool ComputeWallShowsPortal(bool oneSided, int special, unsigned transferred);
 
-// [Doruk-Aksoy] Whether a wall is a line portal's window in place of its texture: the front side of a one-sided line whose portal shows (portalDestination >= 0), as HWWall::Process puts a line-to-line portal before any copy.
-bool ComputeWallShowsLinePortal(bool oneSided, bool frontSide, int portalDestination);
+// [Doruk-Aksoy] Whether a wall is a line portal's window: the front side of a line whose portal shows (portalDestination >= 0), one-sided or two, as HWWall::Process puts a line-to-line portal before any copy and after a horizon.
+bool ComputeWallShowsLinePortal(int special, bool frontSide, int portalDestination);
+
+// [Doruk-Aksoy] Whether a line portal's window stands between its wall and the destination's front sector, which HWDrawInfo::WorkerThread takes as the back of a one-sided line when neither is sloped.
+bool ComputeWindowTakesFarSector(bool twoSided, bool frontSloped, bool farSloped);
 
 // [Doruk-Aksoy] The skybox a copied wall shows: a viewpoint slot's own record, else -1, the plain sky.
 int ComputeCopiedWallSkybox(int slotType, int skyboxRecord);

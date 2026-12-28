@@ -16,6 +16,9 @@ bool ComputeMirrorEye(float nx, float ny, float d, float px, float py, unsigned 
 // [rc4l] Whether GL draws a mirror `level` deep (1 for the one the player sees) under r_mirror_recursions, rather than clearing it black.
 bool ComputeMirrorLevelDrawn(int level, int recursions);
 
+// [Doruk-Aksoy] Whether a view through a line `level` deep is drawn, a line portal's under r_portal_recursions and a mirror's under r_mirror_recursions, the two counted together as UZDoom's renderdepth counts them.
+bool ComputeLineViewDrawn(bool portal, int level, int mirrorRecursions, int portalRecursions);
+
 // [rc4l] The floats a mirror face takes in the traced structure's vertices (six vertices of position and normal) and in its plane records (normal and line).
 enum { kMirrorFaceFloats = 36, kMirrorPlaneFloats = 4 };
 

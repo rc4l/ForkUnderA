@@ -20,18 +20,21 @@
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] the texture shaders' fua_Uniform values
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] the fua_Material rows
 #include "features/visibility/viswalk.h"   // [Doruk-Aksoy] LinePortalMove, a line portal's eye from the copy
+#include "features/surfaces/surfacebuild.h"   // [Doruk-Aksoy] BuildPortalWindow
 #include "features/portals/computation/portaleye_compute.h"
 #include "features/view-fog/computation/viewfog_compute.h"
 
 #include <algorithm>
 #include <climits>
 #include <cstddef>
+#include <cstring>
 #include <vector>
 
 EXTERN_CVAR(Bool, r_lights_checkside)
 
 EXTERN_CVAR(Float, r_mask_sprite_threshold)
 EXTERN_CVAR(Int, r_mirror_recursions)
+EXTERN_CVAR(Int, r_portal_recursions)
 
 namespace zx { namespace hwrender {
 
@@ -67,11 +70,12 @@ struct MirrorSurface
 };
 static TArray<MirrorSurface> g_mirrors;
 static TArray<float> g_mirrorVerts;
-// [Doruk-Aksoy] Each one-sided line with a visual portal (features/portals), drawn as its far side whenever its copy names a destination, its face's vertices as a mirror's are laid out.
+// [Doruk-Aksoy] Each line with a visual portal (features/portals), drawn as its far side whenever its window stands open, its face's vertices as a mirror's are laid out.
 struct PortalSurface
 {
 	float corners[4][3];
 	int line;
+	bool open;   // [Doruk-Aksoy] it names a destination and its window is not shut, by RefreshPortalFaces
 };
 static TArray<PortalSurface> g_portalSurfaces;
 static TArray<float> g_portalVerts;
@@ -400,7 +404,7 @@ static void PushFaceVerts(const float corners[4][3], float nx, float ny, TArray<
 		}
 }
 
-// [Doruk-Aksoy] The one-sided lines with a visual portal, set up once a level whatever they show now, since Line_SetPortalTarget can give one a destination later.
+// [Doruk-Aksoy] The lines with a visual portal, listed once a level whatever they show now, since Line_SetPortalTarget can give one a destination later.
 static void CollectLinePortals()
 {
 	g_portalSurfaces.Clear();
@@ -409,18 +413,36 @@ static void CollectLinePortals()
 	for (int i = 0; lines != NULL && i < numlines; i++)
 	{
 		const line_t *ln = &lines[i];
-		const bool oneSided = ln->sidedef[1] == NULL || !(ln->flags & (ML_TWOSIDED | ML_3DMIDTEX));
-		if (ln->portalindex == UINT_MAX || !oneSided || ln->frontsector == NULL) continue;
-		const float dx = FIXED2FLOAT(ln->v2->x - ln->v1->x), dy = FIXED2FLOAT(ln->v2->y - ln->v1->y);
-		const float len = sqrtf(dx * dx + dy * dy);
-		if (len < 0.001f) continue;
-		PortalSurface s;
-		LineFace(ln, s.corners);
+		if (ln->portalindex == UINT_MAX || ln->sidedef[0] == NULL || ln->frontsector == NULL) continue;
+		PortalSurface s = {};
 		s.line = i;
-		PushFaceVerts(s.corners, dy / len, -dx / len, g_portalVerts);
 		g_portalSurfaces.Push(s);
 	}
 	if (g_portalSurfaces.Size() > 0) zx::hwrender::DgReport("vulkan: %d line portal surface(s)\n", (int)g_portalSurfaces.Size());
+}
+
+// [Doruk-Aksoy] Every portal's window as its sectors and vertices stand now, a moving floor's or a polyobject's too, the buffer rewritten only when one changed; true while any is open.
+static bool RefreshPortalFaces(Diligent::IDeviceContext *ctx)
+{
+	static TArray<float> verts;
+	verts.Clear();
+	bool any = false;
+	for (unsigned i = 0; i < g_portalSurfaces.Size(); i++)
+	{
+		PortalSurface &s = g_portalSurfaces[i];
+		const int seg = zx::levelmesh::SideOwnerSeg(int(lines[s.line].sidedef[0] - sides));
+		s.open = seg >= 0 && zx::surfaces::BuildPortalWindow(&segs[seg], s.corners);
+		if (!s.open) memset(s.corners, 0, sizeof(s.corners));
+		any |= s.open;
+		const float dx = s.corners[2][0] - s.corners[1][0], dy = s.corners[2][2] - s.corners[1][2];
+		const float len = sqrtf(dx * dx + dy * dy);
+		PushFaceVerts(s.corners, len > 0.f ? dy / len : 0.f, len > 0.f ? -dx / len : 0.f, verts);
+	}
+	const size_t bytes = verts.Size() * sizeof(float);
+	if (verts.Size() == g_portalVerts.Size() && (bytes == 0 || memcmp(&verts[0], &g_portalVerts[0], bytes) == 0)) return any;
+	g_portalVerts = verts;
+	if (g_portalVB) SendToBuffer(ctx, g_portalVB, 0, bytes, &g_portalVerts[0]);
+	return any;
 }
 
 void CollectMirrors()
@@ -786,8 +808,8 @@ static void BindTracedSprites()
 			v->Set(g_spriteRecords->GetDefaultView(Diligent::BUFFER_VIEW_SHADER_RESOURCE));
 }
 
-// [rc4l] The deepest picture level, one past r_mirror_recursions' ceiling of 10, whose mirrors are cleared.
-static const int kMirrorLevels = 12;
+// [Doruk-Aksoy] One more than the deepest picture level, itself one past r_portal_recursions' ceiling of 16, whose views are cleared.
+static const int kMirrorLevels = 18;
 static void ReleaseMirrorLevels();
 
 // [rc4l] A binding of the mirror pipeline that paints from picture `color`, with GL's sheen texture beside it.
@@ -1043,6 +1065,9 @@ static bool EnsurePortalResources()
 		pci.GraphicsPipeline.RasterizerDesc.CullMode = Diligent::CULL_MODE_NONE;
 		pci.GraphicsPipeline.DepthStencilDesc.DepthEnable = true;
 		pci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = true;
+		// [Doruk-Aksoy] Pushed back as far as a decal is pulled forward, so a two-sided line's own middle texture stands in front of its window.
+		pci.GraphicsPipeline.RasterizerDesc.DepthBias = 128;
+		pci.GraphicsPipeline.RasterizerDesc.SlopeScaledDepthBias = 1.f;
 		pci.GraphicsPipeline.InputLayout.LayoutElements = layout;
 		pci.GraphicsPipeline.InputLayout.NumElements = 2;
 		pci.PSODesc.ResourceLayout.DefaultVariableType = Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC;
@@ -1060,7 +1085,7 @@ static bool EnsurePortalResources()
 		Diligent::BufferDesc bd;
 		bd.Name = "fua portal VB";
 		bd.Size = (Diligent::Uint64)g_portalVerts.Size() * sizeof(float);
-		bd.Usage = Diligent::USAGE_IMMUTABLE;
+		bd.Usage = Diligent::USAGE_DEFAULT;
 		bd.BindFlags = Diligent::BIND_VERTEX_BUFFER;
 		Diligent::BufferData bdata;
 		bdata.pData = &g_portalVerts[0];
@@ -1291,7 +1316,7 @@ static int NodeLine(const MirrorNode &n)
 static bool PortalEye(const PortalSurface &s, const MirrorEye &eye, MirrorEye &out)
 {
 	const line_t *ln = &lines[s.line];
-	if (ln->rc.portaldest < 0) return false;
+	if (!s.open || ln->rc.portaldest < 0) return false;
 	const zx::portaltable::PortalLineEnds ends = { FIXED2DBL(ln->v1->rc.x), FIXED2DBL(ln->v1->rc.y), FIXED2DBL(ln->v2->rc.x), FIXED2DBL(ln->v2->rc.y) };
 	if (!zx::portaltable::ComputeInFrontOfLine(ends, FIXED2DBL(eye.x), FIXED2DBL(eye.y))) return false;
 	const zx::portaltable::PortalPose from = { FIXED2DBL(eye.x), FIXED2DBL(eye.y), FIXED2DBL(eye.z), eye.angle };
@@ -1327,7 +1352,7 @@ static void RenderChildViews(Diligent::IDeviceContext *ctx, const MirrorEye &eye
 	}
 }
 
-// [Doruk-Aksoy] A picture past r_mirror_recursions, black as GLPortal::ClearScreen leaves it.
+// [Doruk-Aksoy] A picture past its kind's limit (ComputeLineViewDrawn), black as GLPortal::ClearScreen leaves it.
 static void ClearPicture(Diligent::IDeviceContext *ctx, MirrorPicture *pic)
 {
 	auto *rtv = pic->color->GetDefaultView(Diligent::TEXTURE_VIEW_RENDER_TARGET);
@@ -1383,14 +1408,16 @@ static void RenderPortalNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	const int node = (int)g_mirrorNodes.Size();
 	const MirrorNode n = { i, parent, level, viewer, moved, srb, true };
 	g_mirrorNodes.Push(n);
-	if (!zx::hwrender::ComputeMirrorLevelDrawn(level, r_mirror_recursions)) { ClearPicture(ctx, pic); return; }
+	if (!zx::hwrender::ComputeLineViewDrawn(true, level, r_mirror_recursions, r_portal_recursions)) { ClearPicture(ctx, pic); return; }
 	RenderChildViews(ctx, moved, level, node, -1);
 	// [Doruk-Aksoy] The destination's own plane, whose front is the far side.
 	const float x1 = FIXED2FLOAT(dest->v1->rc.x), y1 = FIXED2FLOAT(dest->v1->rc.y);
 	const float dx = FIXED2FLOAT(dest->v2->rc.x) - x1, dy = FIXED2FLOAT(dest->v2->rc.y) - y1;
 	const float len = sqrtf(dx * dx + dy * dy);
 	const float nx = len > 0.f ? dy / len : 0.f, ny = len > 0.f ? -dx / len : 0.f;
-	DrawLineView(ctx, node, pic, moved, nx, ny, nx * x1 + ny * y1);
+	// [Doruk-Aksoy] A two-sided destination's near side faces this eye on the plane itself, where UZDoom's ClipSeg leaves it out, so the plane moves a hair past any texture it carries.
+	const float inset = dest->sidedef[1] != NULL && zx::surfaces::SideHasTexture(dest->sidedef[1]) ? 1.f / 64.f : 0.f;
+	DrawLineView(ctx, node, pic, moved, nx, ny, nx * x1 + ny * y1 + inset);
 }
 
 // [rc4l] Mirror i's reflection of `viewer` into picture `slot` of level `level`, the mirrors it shows drawn a level deeper first, so its pass paints them before its sprites as GL draws a mirror portal before the translucent pass; a mirror past r_mirror_recursions is GLPortal::ClearScreen's black.
@@ -1406,7 +1433,7 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	const int node = (int)g_mirrorNodes.Size();
 	const MirrorNode n = { i, parent, level, viewer, reflected, pic->srb };
 	g_mirrorNodes.Push(n);
-	if (!zx::hwrender::ComputeMirrorLevelDrawn(level, r_mirror_recursions)) { ClearPicture(ctx, pic); return; }
+	if (!zx::hwrender::ComputeLineViewDrawn(false, level, r_mirror_recursions, r_portal_recursions)) { ClearPicture(ctx, pic); return; }
 	RenderChildViews(ctx, reflected, level, node, (int)i);
 	DrawLineView(ctx, node, pic, reflected, m.nx, m.ny, m.d);
 }
@@ -1426,9 +1453,8 @@ void RenderMirrors(Diligent::IDeviceContext *ctx)
 	if (!fua_dg_mirrors_on) return;
 	// [rc4l] GL draws a mirror's wall instead of its reflection with r_mirrors off, and the bake follows it (ComputeIsMirrorWall).
 	const bool mirrors = r_mirrors && g_mirrors.Size() > 0;
-	// [Doruk-Aksoy] Line portals whatever r_mirrors says, as UZDoom draws them, while any names a destination.
-	bool portals = false;
-	for (unsigned i = 0; i < g_portalSurfaces.Size() && !portals; i++) portals = lines[g_portalSurfaces[i].line].rc.portaldest >= 0;
+	// [Doruk-Aksoy] Line portals whatever r_mirrors says, as UZDoom draws them, while any window is open.
+	bool portals = g_portalSurfaces.Size() > 0 && RefreshPortalFaces(ctx);
 	if (!mirrors && !portals) return;
 	// [rc4l] Also when a sprite's material came after the traced array was filled, so a ray meeting it samples it rather than white.
 	if (!g_mirrorPSO || !g_mirrorSRB || (g_mirrors.Size() > 0 && !g_mirrorVB) || MirrorMaterialsStale())

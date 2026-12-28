@@ -245,9 +245,14 @@ bool ComputeWallShowsPortal(bool oneSided, int special, unsigned transferred)
 	return oneSided && special != kLineHorizon && transferred != kNoPortalSlot;
 }
 
-bool ComputeWallShowsLinePortal(bool oneSided, bool frontSide, int portalDestination)
+bool ComputeWallShowsLinePortal(int special, bool frontSide, int portalDestination)
 {
-	return oneSided && frontSide && portalDestination >= 0;
+	return special != kLineHorizon && frontSide && portalDestination >= 0;
+}
+
+bool ComputeWindowTakesFarSector(bool twoSided, bool frontSloped, bool farSloped)
+{
+	return !twoSided && !frontSloped && !farSloped;
 }
 
 int ComputeCopiedWallSkybox(int slotType, int skyboxRecord)

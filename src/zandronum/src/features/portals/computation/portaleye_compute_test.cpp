@@ -140,6 +140,35 @@ TEST(PortalEye, FrontSide)
 	EXPECT_FALSE(ComputeInFrontOfLine(kWestWall, 0, 300));
 }
 
+// [Doruk-Aksoy] A destination along y = 0 facing south, so the far side is y < 0 and the moved eye stands north of it.
+static const PortalLineEnds kFarLine = { 0, 0, 128, 0 };
+
+// [Doruk-Aksoy] On the destination or behind it is hidden, with an end on it siding with the other, so a wall meeting the destination from the eye's side never blocks the view.
+TEST(PortalEye, HidesWhatLiesOnOrBehindTheDestination)
+{
+	EXPECT_TRUE(ComputePortalHidesLine({ 0, 0, 128, 0 }, kFarLine, 64, 100));
+	EXPECT_TRUE(ComputePortalHidesLine({ 128, 0, 256, 0 }, kFarLine, 64, 100));
+	EXPECT_TRUE(ComputePortalHidesLine({ 0, 20, 128, 40 }, kFarLine, 64, 100));
+	EXPECT_TRUE(ComputePortalHidesLine({ 0, 0, 64, 40 }, kFarLine, 64, 100));
+	EXPECT_TRUE(ComputePortalHidesLine({ 64, 40, 128, 0 }, kFarLine, 64, 100));
+	EXPECT_FALSE(ComputePortalHidesLine({ 0, -20, 128, -40 }, kFarLine, 64, 100));
+	EXPECT_FALSE(ComputePortalHidesLine({ 0, 0, 0, -128 }, kFarLine, 64, 100));
+	EXPECT_FALSE(ComputePortalHidesLine({ 128, -128, 128, 0 }, kFarLine, 64, 100));
+}
+
+// [Doruk-Aksoy] A line across the destination's straight is hidden only when the whole destination lies on its other side from the eye.
+TEST(PortalEye, HidesACrossingLineByWhereTheEyeStands)
+{
+	const PortalLineEnds beside = { 200, 50, 200, -50 };
+	EXPECT_FALSE(ComputePortalHidesLine(beside, kFarLine, 64, 100));
+	EXPECT_TRUE(ComputePortalHidesLine(beside, kFarLine, 300, 100));
+	EXPECT_FALSE(ComputePortalHidesLine({ 64, 50, 64, -50 }, kFarLine, 300, 100));
+	const PortalLineEnds atItsEnd = { 128, 50, 128, -50 }, atItsStart = { 0, 50, 0, -50 };
+	EXPECT_TRUE(ComputePortalHidesLine(atItsEnd, kFarLine, 300, 100));
+	EXPECT_FALSE(ComputePortalHidesLine(atItsEnd, kFarLine, 64, 100));
+	EXPECT_TRUE(ComputePortalHidesLine(atItsStart, kFarLine, -100, 100));
+}
+
 // [Doruk-Aksoy] Only a portal with a destination and the visible flag shows its far side.
 TEST(PortalEye, Shows)
 {

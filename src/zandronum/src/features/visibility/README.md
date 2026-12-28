@@ -24,6 +24,8 @@ Each frame the player's walk also makes:
   mirror, giving the reflection's sprites; then each mirror that reflection shows, from its own reflected
   eye, to `r_mirror_recursions` as GL's portals recurse, every reflection its own view
   (`zx::levelmesh::MirrorWalk`, named by its mirrors from the player outward) with its own sprites;
+- the line portals: the same from the eye moved through each window (`WalkLinePortal`), to `r_portal_recursions`
+  (`features/portals`);
 - the particles in each subsector reached, handed to `features/sprites` as GL's walk hands them over;
 - the sidedefs carrying decals each view saw (the player's, a stacked view's, a mirror's), handed over
   from inside that view so `features/levelmesh` glues their decals into its pass;

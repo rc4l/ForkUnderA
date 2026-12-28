@@ -45,6 +45,9 @@ PortalPose ComputePortalEye(const PortalMove &move, const PortalPose &eye);
 // [Doruk-Aksoy] Whether a point stands strictly in front of a line (side 0), the side a line portal is seen from.
 bool ComputeInFrontOfLine(const PortalLineEnds &line, double x, double y);
 
+// [Doruk-Aksoy] Whether a line can't be seen through a portal from the far eye (viewX, viewY), as P_ClipLineToPortal: on the destination line or behind it, an end on it siding with the other end, and one crossing it hidden when the destination lies across it from the eye.
+bool ComputePortalHidesLine(const PortalLineEnds &line, const PortalLineEnds &destination, double viewX, double viewY);
+
 // [Doruk-Aksoy] Whether a line portal shows its far side: a destination and the visible flag, as UZDoom's isVisualPortal.
 bool ComputeLinePortalShows(int flags, bool hasDestination);
 

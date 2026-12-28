@@ -21,16 +21,33 @@ shows the stacks on its own plane that it looks into, up to `kStackNestLevels` (
 painted in its parent's pass; a stack on the other plane inside one is not drawn, as UZDoom's `screen->instack` skips it. Plane flags change
 nothing drawn yet, since UZDoom heeds them on linked portals alone. Linked stacks are kept but neither drawn nor crossed.
 
-A visual line portal (Line_SetPortal type 0, Line_QuickPortal) on a one-sided line shows its far side in place
-of its wall, as UZDoom's HWLineToLinePortal does: the walk moves the eye through it (`WalkLinePortal`) and the
-backend renders that eye's view into a picture, clipped to the destination line, which the line's face samples at
-the same screen position (`RenderPortalNode`). Mirrors and portals seen through it nest to `r_mirror_recursions`,
-past which the face is black, and the view fog's centre moves through it with the eye. Nothing crosses it: every
+A visual line portal (Line_SetPortal type 0, Line_QuickPortal) shows its far side from its line's front, as
+UZDoom's HWLineToLinePortal does: the walk moves the eye through it (`WalkLinePortal`) and the
+backend renders that eye's view into a picture, clipped to the destination line, which the line's window samples at
+the same screen position (`RenderPortalNode`). Portals nest to `r_portal_recursions` (default 4, at most 16) and
+mirrors to `r_mirror_recursions`, counted together, where UZDoom's one `r_portal_recursions` limits both; past its limit a
+window is black. The view fog's centre moves through it with the eye. The player's view and those through mirrors and
+other line portals show it; a stacked view, a skybox and a camera texture do not. Nothing crosses it: every
 line portal is capped at visual (`kLinePortalTypeSupported`), so later steps raise the cap as they make each type
 work. Line_SetPortalTarget points one at another line, or at none, when its wall shows again. A server sends each
 retarget as its own line family (`kLinePortalTarget`, `SVC2_FUASETLINEPORTALTARGET`), a late joiner included, and the
 client applies it with `P_SetLinePortalDestination`, so `P_LinePortalMove` gives where a portal leads now on every
 machine, a polyobject's moved line included, since it reads both lines' vertices each call.
+
+A window (`BuildPortalWindow`, worked out each frame, so a moving sector's or a polyobject's stays right) fills the gap
+between its line's two sides, the wall above and below it drawn as on any two-sided line:
+
+- On a two-sided line the back is the sector behind it. The line's own middle texture hangs in front of the window, and
+  the back's 3D floor faces and fog sheet are left out.
+- On a one-sided line the back is the destination's front sector (`PortalFarSector`), so a shorter far room shows the
+  wall's upper and lower textures, and that sector's move bakes the wall again (`g_windowWalls`). With a slope on either
+  side the window is the whole wall. A floor- or ceiling-aligned portal raises the far heights to meet its own, where
+  UZDoom returns early and draws nothing.
+- Through a portal to a two-sided line, what lies on or behind the destination line is left out as UZDoom's
+  `P_ClipLineToPortal` does (`ComputePortalHidesLine`), so its near side never blocks the view.
+
+Portal lines that continue each other are a view each, as UZDoom draws visual ones: it groups only linked portals
+(`GroupLinePortals`), whose destinations can't change.
 
 The rules are in `computation/portals_compute`, numbered as UZDoom numbers them: which specials make what,
 UpdatePortal's demotions, skybox slots, old saves, UDMF keys and the rows `world.portals` returns.

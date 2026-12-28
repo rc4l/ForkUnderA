@@ -480,13 +480,21 @@ TEST(PortalsCompute, OnlyAOneSidedWallWithACopyShowsThePortal)
 	EXPECT_FALSE(ComputeWallShowsPortal(true, kLineHorizon, 3));
 }
 
-TEST(PortalsCompute, OnlyAOneSidedPortalsFrontShowsItsFarSide)
+TEST(PortalsCompute, OnlyALinePortalsFrontShowsItsFarSideAndNeverAHorizon)
 {
-	EXPECT_TRUE(ComputeWallShowsLinePortal(true, true, 0));
-	EXPECT_TRUE(ComputeWallShowsLinePortal(true, true, 12));
-	EXPECT_FALSE(ComputeWallShowsLinePortal(true, true, -1));
-	EXPECT_FALSE(ComputeWallShowsLinePortal(true, false, 12));
-	EXPECT_FALSE(ComputeWallShowsLinePortal(false, true, 12));
+	EXPECT_TRUE(ComputeWallShowsLinePortal(0, true, 0));
+	EXPECT_TRUE(ComputeWallShowsLinePortal(156, true, 12));
+	EXPECT_FALSE(ComputeWallShowsLinePortal(156, true, -1));
+	EXPECT_FALSE(ComputeWallShowsLinePortal(156, false, 12));
+	EXPECT_FALSE(ComputeWallShowsLinePortal(kLineHorizon, true, 12));
+}
+
+TEST(PortalsCompute, OnlyALevelOneSidedWindowTakesTheFarSectorAsItsBack)
+{
+	EXPECT_TRUE(ComputeWindowTakesFarSector(false, false, false));
+	EXPECT_FALSE(ComputeWindowTakesFarSector(true, false, false));
+	EXPECT_FALSE(ComputeWindowTakesFarSector(false, true, false));
+	EXPECT_FALSE(ComputeWindowTakesFarSector(false, false, true));
 }
 
 TEST(PortalsCompute, ACopiedWallShowsAViewpointsSkyboxElseThePlainSky)

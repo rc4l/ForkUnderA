@@ -16,7 +16,7 @@
 #include "features/visibility/computation/coverage_compute.h"
 #include "features/hwrender/computation/skylook_compute.h"   // [rc4l] ComputeSkyQuadKey, which sky a sky wall shows
 #include "features/visibility/computation/mirrorview_compute.h"
-#include "features/hwrender/computation/linemirror_compute.h"   // [rc4l] ComputeMirrorLevelDrawn, how deep mirrors recurse
+#include "features/hwrender/computation/linemirror_compute.h"   // [rc4l] ComputeLineViewDrawn, how deep mirrors and line portals recurse
 #include "features/visibility/computation/walkslices_compute.h"
 #include "features/jobs/jobs.h"   // [rc4l] the pool a sliced walk runs on
 #include "features/jobs/computation/sharedarray_compute.h"   // [rc4l] the marks a walk's lanes share
@@ -27,6 +27,7 @@
 #include "features/levelmesh/staticmesh.h"
 #include "features/levelmesh/fakeplanes.h"   // [rc4l] FakePlanesFor, a fill's model sector
 #include "features/levelmesh/computation/flatmesh_compute.h"   // [rc4l] the walk slots, the sky lists and a sky hole's size
+#include "features/surfaces/surfacebuild.h"   // [Doruk-Aksoy] IsPortalWindow, a line portal's wall
 #include "features/surfaces/computation/skywall_compute.h"
 #include "features/surfaces/computation/wallgeom_compute.h"   // [rc4l] where a pinched wall ends, as SetWallCoordinates moves it
 #include "features/materials/materials.h"     // [rc4l] whether a one-sided wall has a texture, as GL asks
@@ -75,6 +76,7 @@ EXTERN_CVAR(Bool, r_noskyboxes)
 EXTERN_CVAR(Bool, r_mirrors)
 EXTERN_CVAR(Bool, r_mirror_envmap)
 EXTERN_CVAR(Int, r_mirror_recursions)
+EXTERN_CVAR(Int, r_portal_recursions)
 
 namespace zx { namespace visibility {
 
@@ -106,6 +108,7 @@ struct WalkSpec
 	void (*particles)(subsector_t *sub, sector_t *sector);   // [rc4l] where each subsector reached goes for its particles, or NULL
 	const PortalView *stack;          // [Doruk-Aksoy] a stacked view's walk that looks for the stacks it shows, or NULL
 	int stackDepth;                   // [Doruk-Aksoy] and how many stacked views deep that view is
+	bool throughPortal;               // [Doruk-Aksoy] `mirror` is a line portal's destination, whose lines are clipped as UZDoom clips a portal's
 };
 
 WalkSpec g_spec;
@@ -124,6 +127,16 @@ bool BehindLine(fixed_t x, fixed_t y, const line_t *line)
 	const fixed_t x1 = line->v1->rc.x, y1 = line->v1->rc.y;
 	return DMulScale32(y - y1, line->v2->rc.x - x1, x1 - x, line->v2->rc.y - y1) > 0;
 }
+// [Doruk-Aksoy] A line's two ends from the copy, as the portal rules take them.
+zx::portaltable::PortalLineEnds LineEnds(const line_t *line)
+{
+	const zx::portaltable::PortalLineEnds ends = { FIXED2DBL(line->v1->rc.x), FIXED2DBL(line->v1->rc.y), FIXED2DBL(line->v2->rc.x), FIXED2DBL(line->v2->rc.y) };
+	return ends;
+}
+
+// [Doruk-Aksoy] Whether this walk goes on through the line portal at seg: the player's and those that recurse into mirrors.
+bool WalksThroughWindow(const seg_t *seg) { return (g_spec.player || g_spec.mirror != NULL) && zx::surfaces::IsPortalWindow(seg); }
+
 // [rc4l] The skyboxes whose walks are in progress, never entered again from inside, kept here rather than as GL's MF_JUSTHIT on the live actor.
 std::vector<int> g_walkingSkyboxes;
 bool WalkingSkybox(int record) { return std::find(g_walkingSkyboxes.begin(), g_walkingSkyboxes.end(), record) != g_walkingSkyboxes.end(); }
@@ -449,7 +462,9 @@ void NoteMirror(seg_t *seg, sector_t *fs, subsector_t *sub, float x1, float y1, 
 void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, std::vector<SkyEvent> &out)
 {
 	const int special = seg->linedef->rc.special;
-	const bool oneSided = special == Line_Horizon || !bs || !(seg->linedef->rc.flags & (ML_TWOSIDED | ML_3DMIDTEX));
+	// [Doruk-Aksoy] A line portal's window comes first, as HWWall::Process puts it before any copy, and with a back sector it is two-sided whatever its line's flags say.
+	const bool lineportal = WalksThroughWindow(seg);
+	const bool oneSided = special == Line_Horizon || !bs || (!(seg->linedef->rc.flags & (ML_TWOSIDED | ML_3DMIDTEX)) && !lineportal);
 	// [rc4l] SkyPlane makes something only of a sky or a stacked plane, so a plane that is neither raises nothing, and with neither, no hole and no mirror the seg is done.
 	// [Doruk-Aksoy] An EE plane or horizon portal goes out as a sky does.
 	const bool ceilingHorizon = IsHorizon(zx::gamecopy::PlaneHorizonOf(fs, sector_t::ceiling));
@@ -457,9 +472,6 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 	const bool ceilingOut = fs->rc.GetTexture(sector_t::ceiling) == skyflatnum || fs->portals[sector_t::ceiling] != NULL || ceilingHorizon;
 	const bool floorOut = fs->rc.GetTexture(sector_t::floor) == skyflatnum || fs->portals[sector_t::floor] != NULL || floorHorizon;
 	// [Doruk-Aksoy] A wall copying a sector portal shows it in place of its texture, as HWWall::Process calls SkyLine.
-	// [Doruk-Aksoy] A line portal's window comes first, as HWWall::Process puts it before any copy, in the walks that recurse into mirrors.
-	const bool lineportal = zx::portaltable::ComputeWallShowsLinePortal(oneSided, seg->sidedef == seg->linedef->sidedef[0], seg->linedef->rc.portaldest) &&
-		(g_spec.player || g_spec.mirror != NULL);
 	const unsigned copiedSlot = seg->linedef->rc.portaltransferred;
 	const bool copied = !lineportal && zx::portaltable::ComputeWallShowsPortal(oneSided, special, copiedSlot);
 	// [rc4l] An untextured one-sided wall is a hole GL's sky fills.
@@ -565,10 +577,20 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 		b.samePortal = !floorHorizon && fs->portals[sector_t::floor] == bs->portals[sector_t::floor];
 		if (zx::surfaces::ComputeSkyBottom(b, q)) SkyPlane(fs, sector_t::floor, x1, y1, x2, y2, q, special, out);
 	}
+	if (lineportal) PushSkyEvent(out, SkyEvent::kLinePortal, x1, y1, x2, y2, zfloor, zceil).mirror = seg->linedef;
 }
 
 // [rc4l] GLMirrorPortal::ClipSeg and ClipSubsector: in a mirror's walk, whatever lies wholly behind the mirror.
 bool BehindMirror(const vertex_t *v) { return BehindLine(v->rc.x, v->rc.y, g_spec.mirror); }
+
+// [Doruk-Aksoy] Whether the walk through a mirror or a line portal leaves seg out: wholly behind the line, and through a portal also what ComputePortalHidesLine hides, since a two-sided destination has a near side.
+bool HiddenByLine(const seg_t *seg)
+{
+	if (g_spec.mirror == NULL) return false;
+	if (BehindMirror(seg->v1) && BehindMirror(seg->v2)) return true;
+	return g_spec.throughPortal && seg->linedef != NULL &&
+		zx::portaltable::ComputePortalHidesLine(LineEnds(seg->linedef), LineEnds(g_spec.mirror), FIXED2DBL(viewx), FIXED2DBL(viewy));
+}
 
 bool SubsectorBehindMirror(subsector_t *sub)
 {
@@ -707,8 +729,7 @@ bool SkyWallsPossible(seg_t *seg, sector_t *fs)
 	const int special = seg->linedef->rc.special;
 	const bool oneSided = special == Line_Horizon || !seg->backsector || !(seg->linedef->rc.flags & (ML_TWOSIDED | ML_3DMIDTEX));
 	if (zx::portaltable::ComputeWallShowsPortal(oneSided, special, seg->linedef->rc.portaltransferred)) return true;
-	if (zx::portaltable::ComputeWallShowsLinePortal(oneSided, seg->sidedef == seg->linedef->sidedef[0], seg->linedef->rc.portaldest) &&
-		(g_spec.player || g_spec.mirror != NULL)) return true;
+	if (WalksThroughWindow(seg)) return true;
 	if (!oneSided || special == Line_Horizon) return false;
 	return !HasTexture(seg->sidedef, side_t::mid) || (special == Line_Mirror && (g_spec.player || g_spec.mirror != NULL) && r_mirrors);
 }
@@ -728,7 +749,7 @@ void NoteLineSeg(int line, unsigned long long key, bool direct)
 // [rc4l] AddLine: whether the slice sees the seg, what a seen one hides, and what seeing it marks; `polyPass` is the polyobjects' own BSP, the level's segs leaving a polyobject's sides to it as GL's DoSubsector does.
 void ClipSeg(ClipWalk &w, seg_t *seg, bool polyPass, subsector_t *sub, sector_t *front, int rank, int pos, bool &drawn)
 {
-	if (g_spec.mirror != NULL && BehindMirror(seg->v1) && BehindMirror(seg->v2)) return;
+	if (HiddenByLine(seg)) return;
 	const unsigned startAngle = ClipAngle(w, seg->v2);
 	const unsigned endAngle = ClipAngle(w, seg->v1);
 	Slice &slice = *w.slice;
@@ -754,6 +775,8 @@ void ClipSeg(ClipWalk &w, seg_t *seg, bool polyPass, subsector_t *sub, sector_t 
 		g_sideSeen.Store(side, g_seenFrame);
 		SeeSector(seg->frontsector);
 		SeeSector(seg->backsector);
+		// [Doruk-Aksoy] The far sector cuts a one-sided window, so its move bakes this wall again.
+		if (zx::surfaces::IsPortalWindow(seg)) SeeSector(lines[seg->linedef->rc.portaldest].frontsector);
 	}
 	if (w.direct && g_spec.slot >= 0) zx::levelmesh::NoteSlotVisible(g_spec.slot, numsubsectors + side);
 	const bool polyobj = (seg->sidedef->rc.Flags & WALLF_POLYOBJ) != 0;
@@ -778,7 +801,8 @@ void ClipSeg(ClipWalk &w, seg_t *seg, bool polyPass, subsector_t *sub, sector_t 
 		if (LineCloses(seg->sidedef, front, back)) slice.clip.SafeAddClipRange(startAngle, endAngle);
 	}
 	// [rc4l] A two-sided line inside one sector with no middle texture shows nothing, and GL leaves it unmapped.
-	if (seg->backsector != NULL && !polyobj && front->sectornum == seg->backsector->sectornum && !HasTexture(seg->sidedef, side_t::mid)) return;
+	// [Doruk-Aksoy] Unless it is a line portal's window.
+	if (seg->backsector != NULL && !polyobj && front->sectornum == seg->backsector->sectornum && !HasTexture(seg->sidedef, side_t::mid) && !zx::surfaces::IsPortalWindow(seg)) return;
 	// [rc4l] The automap reveals what the player has seen.
 	SetSeen(zx::gamecopy::kSeenLine, int(seg->linedef - lines), w.direct, slice.mapLines);   // [rc4l] which the automap, saves and bots read
 	if (!g_deriving) return;
@@ -1627,15 +1651,16 @@ void WalkStack(const PortalView &p, const WalkHooks *hooks, long long seenX, lon
 void WalkLinePortal(const PortalView &p, const WalkHooks *hooks, long long eyeX, long long eyeY, int depth);
 void WalkMirror(const PortalView &p, const WalkHooks *hooks, long long eyeX, long long eyeY, int depth);
 
-// [Doruk-Aksoy] The mirrors and line portals a view shows, last met first, each `depth` views deep from the eye at (ex, ey), to r_mirror_recursions as GL's portals recurse.
+// [Doruk-Aksoy] The mirrors and line portals a view shows, last met first, each `depth` views deep from the eye at (ex, ey), each kind to its own limit (ComputeLineViewDrawn).
 void WalkLineViews(const std::vector<PortalView> &seen, const WalkHooks *hooks, long long ex, long long ey, int depth)
 {
-	if (!zx::hwrender::ComputeMirrorLevelDrawn(depth, r_mirror_recursions)) return;
 	for (size_t i = seen.size(); i-- > 0; )
 	{
-		if (seen[i].lines.empty()) continue;
-		if (seen[i].mirror != NULL) WalkMirror(seen[i], hooks, ex, ey, depth);
-		else if (seen[i].lineportal != NULL) WalkLinePortal(seen[i], hooks, ex, ey, depth);
+		const bool portal = seen[i].lineportal != NULL;
+		if (seen[i].lines.empty() || (!portal && seen[i].mirror == NULL)) continue;
+		if (!zx::hwrender::ComputeLineViewDrawn(portal, depth, r_mirror_recursions, r_portal_recursions)) continue;
+		if (portal) WalkLinePortal(seen[i], hooks, ex, ey, depth);
+		else WalkMirror(seen[i], hooks, ex, ey, depth);
 	}
 }
 
@@ -1678,7 +1703,7 @@ void WalkMirror(const PortalView &p, const WalkHooks *hooks, long long eyeX, lon
 			HandDecals(hooks);
 			zx::viewsetup::TurnView(sa);
 		}
-		// [rc4l] Each mirror it shows a reflection deeper, inside this one's view, to r_mirror_recursions as GL's portals recurse.
+		// [rc4l] Each mirror and line portal it shows a view deeper, inside this one's.
 		WalkLineViews(seen, hooks, ex, ey, depth + 1);
 	}
 	WalkSeenSkyboxes(seen, hooks, ex, ey);
@@ -1707,7 +1732,7 @@ void WalkLinePortal(const PortalView &p, const WalkHooks *hooks, long long eyeX,
 	MarkMapSectionBit(R_PointInSubsector(viewx, viewy)->mapsection);
 	ComputeSeedPortal(g_clip, eyeX, eyeY, &p.lines[0], int(p.lines.size() / 4), move.angleDiff, viewangle, zx::viewsetup::CurrentView().frustumAngle);
 	std::vector<PortalView> seen;
-	WalkSpec spec = { -1, zx::levelmesh::kSkyCaptureMirror, false, -1, &seen, NULL, NULL, dest };
+	WalkSpec spec = { -1, zx::levelmesh::kSkyCaptureMirror, false, -1, &seen, NULL, NULL, dest, NULL, NULL, 0, true };
 	Walk(spec);
 	const long long ex = viewx.Raw(), ey = viewy.Raw();
 	{
@@ -1735,13 +1760,11 @@ zx::portaltable::PortalMove LinePortalMove(const line_t *origin)
 {
 	const line_t *dest = &lines[origin->rc.portaldest];
 	const vertex_t *a = origin->v1, *b = dest->v2;
-	const zx::portaltable::PortalLineEnds from = { FIXED2DBL(origin->v1->rc.x), FIXED2DBL(origin->v1->rc.y), FIXED2DBL(origin->v2->rc.x), FIXED2DBL(origin->v2->rc.y) };
-	const zx::portaltable::PortalLineEnds to = { FIXED2DBL(dest->v1->rc.x), FIXED2DBL(dest->v1->rc.y), FIXED2DBL(dest->v2->rc.x), FIXED2DBL(dest->v2->rc.y) };
 	const sector_t *fs = origin->frontsector, *ds = dest->frontsector;
 	const double dz = zx::portaltable::ComputePortalZShift(origin->rc.portalalign,
 		FIXED2DBL(fs->rc.floorplane.ZatPoint(a->rc.x, a->rc.y)), FIXED2DBL(fs->rc.ceilingplane.ZatPoint(a->rc.x, a->rc.y)),
 		FIXED2DBL(ds->rc.floorplane.ZatPoint(b->rc.x, b->rc.y)), FIXED2DBL(ds->rc.ceilingplane.ZatPoint(b->rc.x, b->rc.y)));
-	return zx::portaltable::ComputePortalMove(from, to, false, dz);
+	return zx::portaltable::ComputePortalMove(LineEnds(origin), LineEnds(dest), false, dz);
 }
 
 void WalkView(bool publish, bool derive, const WalkHooks *hooks)
