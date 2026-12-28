@@ -27,7 +27,7 @@ node src/cli.mjs netplay --quit     # stops the set by its tokens
   ports above it, all bound to `127.0.0.1` so no firewall prompt appears. Each client joins as a player and
   the command returns once the server holds every one spawned (`net.state`). It is recorded in
   `.netplay-session.json` for the other commands.
-- `--cvar` reaches the clients alone and `--server-cvar` the server, as a scenario config's `clientCvars` and `serverCvars` do; the snapshot netcode is the server's `fua_snap 1`, `fua_snap_send 1`, `fua_snap_nolegacy 3` until those are the defaults.
+- `--cvar` reaches the clients alone and `--server-cvar` the server, as a scenario config's `clientCvars` and `serverCvars` do; every hosted server runs the snapshot netcode at level 3 (`SNAP_SERVER_CVARS`: `fua_snap 1`, `fua_snap_send 1`, `fua_snap_nolegacy 3`) unless `--server-cvar` or the config says otherwise, and a scenario run plays only its level 3 configs unless `--config` names others.
 - `--lag` and `--loss` are per client, comma-separated: `fua_net_fakeping` adds that many ms to the client's
   round trip (half each way) and `fua_net_fakeloss` drops that percent of its packets each way
   (`features/net-transport`). `--jitter` (`fua_net_fakejitter`) holds each packet up to that many ms more, in

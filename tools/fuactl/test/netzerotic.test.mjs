@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { KINDS, SPARK, SWITCH_TID, CONFIGS, MIN_SPARKS, decoration, decorate, buildMap, buildZeroTicPk3, sparksOf, sparkFaults } from "../scenarios/netzerotic.mjs";
 
-test("the configs are the snapshot at levels 2 and 3, then level 3 at 100 ms", () => {
+test("the configs are the snapshot at level 3, on a LAN and at 100 ms", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers, c.lag || ""]),
-    [["snap2", 1, 1, ""], ["snap3", 1, 1, ""], ["snap3ping100", 1, 1, "100,100"]]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 3, 3]);
+    [["snap3", 1, 1, ""], ["snap3ping100", 1, 1, "100,100"]]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3, 3]);
 });
 
 // [Doruk-Aksoy] The stalled pair's first frame must be zero tics on the loop's own frame, or the scenario tests the controls twice.

@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SKYBOX_ANGLE, SKYBOX_X, CONFIGS, buildMap, buildSkyboxPk3, skyboxRows, judgeRows } from "../scenarios/netskyspin.mjs";
 
-test("the configs are the snapshot at levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers]), [["snap2", 1, 1], ["snap3", 1, 1]]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 3]);
+test("the configs are the snapshot at level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.players, c.observers]), [["snap3", 1, 1]]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
 });
 
 // [Doruk-Aksoy] Past the far cull, where a mirror is not posed each frame.

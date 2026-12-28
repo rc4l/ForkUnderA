@@ -169,7 +169,7 @@ export function clientFaults(rows) {
   return faults;
 }
 
-export const CONFIGS = onSnapshots([{ name: "snap", players: 1, observers: 0 }, { name: "snap3", players: 1, observers: 0, serverCvars: { fua_snap_nolegacy: 3 } }]);
+export const CONFIGS = onSnapshots([{ name: "snap3", players: 1, observers: 0, serverCvars: { fua_snap_nolegacy: 3 } }]);
 
 // [Doruk-Aksoy] Script 1 on the server, judged by its log, then each client's view of the two missile monsters a second later.
 export async function judgeNetplay(set, label, _ctx, deps = {}) {

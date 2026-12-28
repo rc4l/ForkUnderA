@@ -1,4 +1,4 @@
-// [MGOOOOOO] How a player looks to everybody else, hosted with an observer and a late joiner: exit 0 when each draws a player held in a pose its class inherits from 101 parents up, and in one whose shared states only keep the picture its class set in no time, as MM8BDM's pain does both, in those frames, and draws it turned over while +REVERSEGRAVITY hangs it from the ceiling and upright before and after, on snapshot levels 2 and 3.
+// [MGOOOOOO] How a player looks to everybody else, hosted with an observer and a late joiner: exit 0 when each draws a player held in a pose its class inherits from 101 parents up, and in one whose shared states only keep the picture its class set in no time, as MM8BDM's pain does both, in those frames, and draws it turned over while +REVERSEGRAVITY hangs it from the ceiling and upright before and after, on snapshot level 3.
 //
 // usage:  node scenarios/netplayerlook.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -93,6 +93,6 @@ export async function judgeNetplay(set, label) {
     : `PASS ${label}: the server, the observer and the late joiner drew the inherited pose and the kept picture, and the player turned over only on the ceiling`], failed: faults.length ? 1 : 0 };
 }
 
-export const CONFIGS = onSnapshots([{ name: "snap2", players: 1, observers: 1 }, { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: { fua_snap_nolegacy: 3 } }]);
+export const CONFIGS = onSnapshots([{ name: "snap3", players: 1, observers: 1 }, { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: { fua_snap_nolegacy: 3 } }]);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netplayerlook", wad: buildPlayerLookPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

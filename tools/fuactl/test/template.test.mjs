@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, directRunPick, compareCounter, compareEachLaunch, compareNetplay, compareOfflineAndOnline, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, pickAdjust, pickMissing, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
+import { directRunArgs, directRunPick, level3Configs, compareCounter, compareEachLaunch, compareNetplay, compareOfflineAndOnline, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, pickAdjust, pickMissing, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_SETTLE_TICS } from "../src/uzdoomvantage.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
@@ -212,6 +212,17 @@ test("a suite run's --map and --config cut each scenario to the ones it has and 
   assert.deepEqual(pickAdjust({ configs: ["level3-lan"] }, () => ({ skip: "why" }))(net), { skip: "why" });
   assert.deepEqual(pickAdjust({ configs: ["level3-lan"] }, (o, c) => ({ ...o, configs: [ping, lan].map((x) => ({ ...x, api: c })) }))(net, "opengl").configs, [{ ...lan, api: "opengl" }], "over what the run adjusted");
   assert.deepEqual(quickAdjust(pickAdjust({ configs: ["level3-ping100"] }))(net, Object.assign(async () => {}, { netgame: true })).configs, [ping], "--quick keeps what --config left");
+});
+
+test("a run that names no config leaves out those under level 3, and one with none at level 3 is skipped", () => {
+  const legacy = { name: "legacy", serverCvars: { fua_snap: 0 } }, two = { name: "two", serverCvars: { fua_snap_nolegacy: 2 } }, plain = { name: "lan" };
+  const mixed = { name: "x", maps: ["MAP01"], configs: [legacy, two, plain] }, old = { name: "y", maps: ["MAP01"], configs: [legacy, two] };
+  assert.deepEqual(level3Configs(mixed.configs), [plain]);
+  assert.deepEqual(directRunPick(mixed).configs, [plain]);
+  assert.deepEqual(directRunPick(mixed, { configs: ["legacy", "two"] }).configs, [legacy, two], "named, they run");
+  assert.throws(() => directRunPick(old), /no config at snapshot level 3: name one of legacy, two with --config/);
+  assert.deepEqual(pickAdjust({})(old), { skip: "it has no config at snapshot level 3 (legacy, two)" });
+  assert.deepEqual(pickAdjust({ configs: ["two"] })(old).configs, [two]);
 });
 
 test("a suite run refuses the --map and --config names none of its scenarios has", () => {

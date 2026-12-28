@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import dgram from "node:dgram";
 import assert from "node:assert/strict";
-import { serverArgs, clientArgs, clientLaunch, clientCvars, envClientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, joinFromConsole, connectRefused, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
+import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS, serverArgs, clientArgs, clientLaunch, clientCvars, envClientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, joinFromConsole, connectRefused, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] A server that found its game port taken binds the next one up, so its clients would join whichever engine holds the asked one.
 test("a server that bound another game port than it was asked for stops the set, and a game port follows its bridge port", async () => {
@@ -127,6 +127,17 @@ function fakes({ failOn = -1 } = {}) {
   const deps = { launch, connect, exec, waitInLevel: async () => {}, sleep: async () => {}, stop: async (i) => stopped.push(i.port), portFree: async () => true, timeoutMs: 1000 };
   return { deps, launched, execs, stopped, closed, rpcs, answerAfter: (n) => { browserAnswersAfter = n; } };
 }
+
+test("a server runs snapshot level 3 unless its own cvars say otherwise, and a client is given no level", async () => {
+  const f = fakes();
+  await launchNetplay({ players: 1, basePort: 7900, gamePort: 10950 }, f.deps);
+  assert.deepEqual(f.launched[0].opts.cvars, SNAP_SERVER_CVARS);
+  assert.equal(SNAP_SERVER_CVARS.fua_snap_nolegacy, 3);
+  assert.equal(f.launched[1].opts.cvars.fua_snap_nolegacy, undefined);
+  const legacy = fakes();
+  await launchNetplay({ players: 1, basePort: 7900, gamePort: 10950, cvars: { ...LEGACY_SERVER_CVARS, sv_cheats: 0 } }, legacy.deps);
+  assert.deepEqual(legacy.launched[0].opts.cvars, { ...LEGACY_SERVER_CVARS, sv_cheats: 0 });
+});
 
 test("a set boots its first client beside the server in the map, then each later client once the one before joined, each with its own ping", async () => {
   const f = fakes();

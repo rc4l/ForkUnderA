@@ -73,8 +73,8 @@ test("the judge reads each client's mirror before the hit and through the window
   assert.match(lines[2], /^FAIL MAP01 observer player 1: never flashed, peak 0; read 0, 0/);
 });
 
-test("the configs are the snapshot netcode at levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["snap", 1, 2], ["snap3", 1, 3]]);
+test("the configs are the snapshot netcode at level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap, c.serverCvars.fua_snap_nolegacy]), [["snap3", 1, 3]]);
 });
 
 // [Doruk-Aksoy] A client is read through its mirror, not the hidden legacy copy that never ticks, so one holding no mirror fails.
