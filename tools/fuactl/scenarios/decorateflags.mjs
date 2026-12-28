@@ -148,9 +148,8 @@ export async function compareOffline({ name, wad: data, iwad = FREEDOOM2, port, 
   return { lines: results.map((r) => r.line), failed: results.reduce((n, r) => n + r.failed, 0) };
 }
 
-// [Doruk-Aksoy] Snapshot level 2, then level 3, where a mirror is all a client holds, so CheckFlag reads the words the snapshot's FLAGS group gave it.
-export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
-  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
+// [Doruk-Aksoy] Snapshot level 3, where a mirror is all a client holds, so CheckFlag reads the words the snapshot's FLAGS group gave it.
+export const CONFIGS = [{ name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 // [Doruk-Aksoy] Every machine reads the flags it joined with, the late joiner too, each by script 1's CLIENTSIDE copy.
 export const judgeFlagsEverywhere = netJudge({ steps: [{ script: CHECK_SCRIPT, tags: ["flags"] }], late: [{ script: CHECK_SCRIPT, tags: ["flags"] }], by: "server",

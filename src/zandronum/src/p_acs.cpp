@@ -35,6 +35,7 @@
 ** real way to test it.
 */
 
+#include "features/event-scripts/eventscripts.h"
 #include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include <assert.h>
@@ -341,7 +342,7 @@ struct CallReturn
 };
 
 static DLevelScript *P_GetScriptGoing (AActor *who, line_t *where, int num, const ScriptPtr *code, FBehavior *module,
-	const int *args, int argcount, int flags);
+	const int *args, int argcount, int flags, zx::eventscripts::DamageEvent *damageEvent = NULL);
 
 
 struct FBehavior::ArrayInfo
@@ -2162,6 +2163,7 @@ void FBehavior::StaticUnloadModules ()
 		delete StaticModules[i];
 	}
 	StaticModules.Clear ();
+	zx::eventscripts::ForgetEventScripts ();	// [Doruk-Aksoy]
 }
 
 FBehavior *FBehavior::StaticGetModule (int lib)
@@ -2514,6 +2516,7 @@ FBehavior::FBehavior (int lumpnum, FileReader * fr, int len)
 	}
 
 	LoadScriptsDirectory ();
+	IndexTypedScripts ();
 
 	if (Format == ACS_Old)
 	{
@@ -3115,6 +3118,22 @@ void FBehavior::LoadScriptsDirectory ()
 	}
 }
 
+// [Doruk-Aksoy] features/event-scripts: lists the scripts of each type, once their order is final.
+void FBehavior::IndexTypedScripts ()
+{
+	std::vector<int> types;
+	types.reserve (NumScripts);
+	for (int i = 0; i < NumScripts; ++i)
+	{
+		types.push_back (Scripts[i].Type);
+	}
+	TypedScripts = zx::eventscripts::ComputeTypedScripts (types, SCRIPT_Kill + 1);
+	for (int index : zx::eventscripts::ComputeScriptsOfType (TypedScripts, SCRIPT_Event))
+	{
+		Scripts[index].fua_events = zx::eventscripts::NoteEventScript (Scripts[index].Number);
+	}
+}
+
 int STACK_ARGS FBehavior::SortScripts (const void *a, const void *b)
 {
 	ScriptPtr *ptr1 = (ScriptPtr *)a;
@@ -3447,7 +3466,7 @@ const char *FBehavior::LookupString (DWORD index) const
 	}
 }
 
-void FBehavior::StaticStartTypedScripts (WORD type, AActor *activator, bool always, int arg1, bool runNow, bool onlyClientSideScripts, int arg2, int arg3) // [BB] Added arg2+arg3
+void FBehavior::StaticStartTypedScripts (WORD type, AActor *activator, bool always, int arg1, bool runNow, bool onlyClientSideScripts, int arg2, int arg3, zx::eventscripts::DamageEvent *damageEvent) // [BB] Added arg2+arg3
 {
 	static const char *const TypeNames[] =
 	{
@@ -3470,20 +3489,24 @@ void FBehavior::StaticStartTypedScripts (WORD type, AActor *activator, bool alwa
 		type < countof(TypeNames) ? TypeNames[type] : TypeNames[SCRIPT_Lightning - 1]);
 	for (unsigned int i = 0; i < StaticModules.Size(); ++i)
 	{
-		StaticModules[i]->StartTypedScripts (type, activator, always, arg1, runNow, onlyClientSideScripts, arg2, arg3); // [BB] Added arg2+arg3
+		StaticModules[i]->StartTypedScripts (type, activator, always, arg1, runNow, onlyClientSideScripts, arg2, arg3, damageEvent); // [BB] Added arg2+arg3
 	}
 }
 
-void FBehavior::StartTypedScripts (WORD type, AActor *activator, bool always, int arg1, bool runNow, bool onlyClientSideScripts, int arg2, int arg3) // [BB] Added arg2+arg3
+void FBehavior::StartTypedScripts (WORD type, AActor *activator, bool always, int arg1, bool runNow, bool onlyClientSideScripts, int arg2, int arg3, zx::eventscripts::DamageEvent *damageEvent) // [BB] Added arg2+arg3
 {
 	const ScriptPtr *ptr;
-	int i;
 
-	for (i = 0; i < NumScripts; ++i)
+	for (int index : zx::eventscripts::ComputeScriptsOfType (TypedScripts, type))
 	{
-		ptr = &Scripts[i];
-		if (ptr->Type == type)
+		ptr = &Scripts[index];
+		// [Doruk-Aksoy] features/event-scripts: a script MAPINFO lists starts for its own events alone.
+		if (type != SCRIPT_Event || zx::eventscripts::ComputeHandlesEvent (ptr->fua_events, arg1))
 		{
+			// [Doruk-Aksoy] features/event-scripts: read again for each script, since the last one may have removed or morphed it.
+			if ( damageEvent != NULL )
+				activator = damageEvent->target;
+
 			// [BB] This is not a client side script, so skip it if onlyClientSideScripts is true.
 			if ( onlyClientSideScripts && !ACS_IsScriptClientSide( ptr ) )
 			{
@@ -3504,7 +3527,7 @@ void FBehavior::StartTypedScripts (WORD type, AActor *activator, bool always, in
 				continue;
 			}
 			DLevelScript *runningScript = P_GetScriptGoing (activator, NULL, ptr->Number,
-				ptr, this, arg, 3, always ? ACS_ALWAYS : 0);
+				ptr, this, arg, 3, always ? ACS_ALWAYS : 0, damageEvent);
 			if (runNow)
 			{
 				runningScript->RunScript ();
@@ -3529,19 +3552,7 @@ int FBehavior::StaticCountTypedScripts( WORD type )
 
 int FBehavior::CountTypedScripts( WORD type )
 {
-	const ScriptPtr *ptr;
-	int i;
-	int	iCount;
-
-	iCount = 0;
-	for (i = 0; i < NumScripts; ++i)
-	{
-		ptr = &Scripts[i];
-		if (ptr->Type == type)
-			iCount++;
-	}
-
-	return ( iCount );
+	return zx::eventscripts::ComputeScriptsOfType (TypedScripts, type).size();
 }
 
 // [TP]
@@ -14283,7 +14294,7 @@ bool DLevelScript::IsCallableFunction (int ref, int argcount)
 }
 
 static DLevelScript *P_GetScriptGoing (AActor *who, line_t *where, int num, const ScriptPtr *code, FBehavior *module,
-	const int *args, int argcount, int flags)
+	const int *args, int argcount, int flags, zx::eventscripts::DamageEvent *damageEvent)
 {
 	DACSThinker *controller = DACSThinker::ActiveThinker;
 	DLevelScript **running;
@@ -14298,11 +14309,11 @@ static DLevelScript *P_GetScriptGoing (AActor *who, line_t *where, int num, cons
 		return NULL;
 	}
 
-	return new DLevelScript (who, where, num, code, module, args, argcount, flags);
+	return new DLevelScript (who, where, num, code, module, args, argcount, flags, damageEvent);
 }
 
 DLevelScript::DLevelScript (AActor *who, line_t *where, int num, const ScriptPtr *code, FBehavior *module,
-	const int *args, int argcount, int flags)
+	const int *args, int argcount, int flags, zx::eventscripts::DamageEvent *damageEvent)
 	: activeBehavior (module)
 {
 	if (DACSThinker::ActiveThinker == NULL)
@@ -14334,10 +14345,18 @@ DLevelScript::DLevelScript (AActor *who, line_t *where, int num, const ScriptPtr
 	static const FString smallFontName ("SmallFont");
 	activefontname = smallFontName;
 
+	// [Doruk-Aksoy] features/event-scripts: a damage event's script takes the event's actors.
+	if ( damageEvent != NULL )
+	{
+		pDamageTarget = damageEvent->target;
+		pDamageSource = damageEvent->source;
+		pDamageInflictor = damageEvent->inflictor;
+	}
 	// [AK] Check if this is an event script triggered by GAMEEVENT_ACTOR_DAMAGED or
 	// GAMEEVENT_ACTOR_DAMAGED_PREMOD. This is where we initialize the script's target,
-	// source, and inflictor pointers by using the temporary activator's own pointers.
-	if (( NETWORK_InClientMode( ) == false ) && ( who != NULL ) &&
+	// source, and inflictor pointers by using the activator's own pointers.
+	// [Doruk-Aksoy] Only one started by hand, such as with ACS_Execute, gets here.
+	else if (( NETWORK_InClientMode( ) == false ) && ( who != NULL ) &&
 		( code->Type == SCRIPT_Event ) && ( args[0] == GAMEEVENT_ACTOR_DAMAGED || args[0] == GAMEEVENT_ACTOR_DAMAGED_PREMOD ))
 	{
 		pDamageTarget = who->target;

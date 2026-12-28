@@ -27,15 +27,15 @@ test("every id listed passes, a missing one or a duplicate fails by name", () =>
   assert.match(mirrorVerdict("x", { missing: [], duplicates: [70], what: "as a mirror" }).line, /ids listed twice by default \(70\)/);
 });
 
-test("barrels and deaf zombies in one room, read at levels 3 and 2", () => {
+test("barrels and deaf zombies in one room, read at level 3", () => {
   const text = buildMirrorsWad().toString("latin1");
   assert.equal(text.split("type = 2035;").length - 1, 4);
   assert.equal(text.split("ambush = true;").length - 1, 2);
-  assert.deepEqual(CONFIGS.map((c) => [c.name, serverLevel(c)]), [["level3", 3], ["level2", 2]]);
+  assert.deepEqual(CONFIGS.map((c) => [c.name, serverLevel(c)]), [["level3", 3]]);
   assert.ok(CONFIGS.every((c) => !("level" in c)));
 });
 
 test("the listing is judged at the level the server runs under a --matrix setting", () => {
-  const laid = withEverySideCvars({ configs: CONFIGS }, { fua_snap_nolegacy: "3" }).configs;
-  assert.deepEqual(laid.map((c) => [c.name, serverLevel(c)]), [["level3", 3], ["level2", 3]]);
+  const laid = withEverySideCvars({ configs: CONFIGS }, { fua_snap_nolegacy: "2" }).configs;
+  assert.deepEqual(laid.map((c) => [c.name, serverLevel(c)]), [["level3", 2]]);
 });

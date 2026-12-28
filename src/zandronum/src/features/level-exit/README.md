@@ -25,7 +25,7 @@ whose result lets it go, holds it, or refuses it. A held exit waits for `fua_Res
 
 ## Hooks
 
-- `gamemode.h` (the event's number), `gi.h`/`gi.cpp` (the key), `g_level.h`/`g_level.cpp` (`G_IsUnloading`, `G_ResolveExitMap`, the clears),
+- `gamemode_enums.h` (the event's number), `gi.h`/`gi.cpp` (the key), `g_level.h`/`g_level.cpp` (`G_IsUnloading`, `G_ResolveExitMap`, the clears),
   `g_game.cpp` (the savegame chunk, the map reset), `p_spec.cpp` (the line's scope and repeat, the message, the floors),
   `p_lnspec.cpp` (the four exit specials), `p_enemy.cpp` (`A_BossDeath`), `g_doom/a_bossbrain.cpp`, `g_strife/a_entityboss.cpp`,
   `g_strife/a_programmer.cpp`, `invasion.cpp`, `sv_main.cpp` and `bots.cpp` (a player who left), `p_acs.cpp` (`ChangeLevel` and the

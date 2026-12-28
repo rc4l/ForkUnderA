@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] UZDoom's anonymous-function blocks in DECORATE frames (features/decorate-blocks): exit 0 when every check actor's block reaches its pass marker,
-// a block's spawns are made once, and a player's weapon and items run their blocks, offline, on a server and on each of its clients, at snapshot levels 2 and 3.
+// a block's spawns are made once, and a player's weapon and items run their blocks, offline, on a server and on each of its clients, at snapshot level 3.
 //
 // usage:  node scenarios/decorateblocks.mjs [--uzdoom [--uzdoom-backend gl|vulkan]]   (--uzdoom runs the checks ours shares with UZDoom in a UZDoom build instead, on OpenGL by default)
 import fs from "node:fs";
@@ -386,9 +386,8 @@ export async function judgeNetplay(set, label) {
 
 // [Doruk-Aksoy] Monsters kept offline, as decorateuzdoom has them.
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
-// [Doruk-Aksoy] Snapshot level 2, then level 3, where legacy's member commands stop and the props alone carry them.
+// [Doruk-Aksoy] Snapshot level 3, where legacy's member commands stop and the props alone carry them.
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 

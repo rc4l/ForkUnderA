@@ -63,6 +63,8 @@
 // to go into a separate header for technical reasons.
 #include "gamemode_enums.h"
 
+namespace zx { namespace eventscripts { class DamageEvent; } }	// [Doruk-Aksoy] features/event-scripts
+
 #define GAMETYPE_MASK ( GMF_COOPERATIVE | GMF_DEATHMATCH | GMF_TEAMGAME )
 #define EARNTYPE_MASK ( GMF_PLAYERSEARNKILLS | GMF_PLAYERSEARNFRAGS | GMF_PLAYERSEARNPOINTS | GMF_PLAYERSEARNWINS )
 
@@ -101,35 +103,6 @@ typedef enum
 	GAMESTATE_INPROGRESS,
 	GAMESTATE_INRESULTSEQUENCE
 } GAMESTATE_e;
-
-//*****************************************************************************
-typedef enum
-{
-	GAMEEVENT_PLAYERFRAGS = 0,
-	GAMEEVENT_MEDALS,
-	GAMEEVENT_CAPTURES,
-	GAMEEVENT_TOUCHES,	// When the player touches a flag (or skull)
-	GAMEEVENT_RETURNS,	// When the flag returns to it's stand (or skull)
-	GAMEEVENT_ROUND_STARTS,
-	GAMEEVENT_ROUND_ENDS,
-	GAMEEVENT_ROUND_ABORTED,
-	GAMEEVENT_CHAT,
-	GAMEEVENT_PLAYERCONNECT,
-	GAMEEVENT_ACTOR_SPAWNED,
-	GAMEEVENT_ACTOR_DAMAGED,
-	GAMEEVENT_ACTOR_DAMAGED_PREMOD,
-	GAMEEVENT_DOMINATION_CONTROL,
-	GAMEEVENT_DOMINATION_POINT,
-	GAMEEVENT_PLAYERLEAVESSERVER,
-	GAMEEVENT_LEVEL_INIT,
-	GAMEEVENT_JOINQUEUECHANGED,
-	GAMEEVENT_DOMINATION_PRECONTROL,
-	GAMEEVENT_DOMINATION_CONTEST,
-	// [rc4l] Ported from zandronum@96f065639407d151b0b82031f636c49cbbe03e3c: a player about to join, 20 as theirs, whose result of zero queues them.
-	GAMEEVENT_PLAYERJOINS,
-	// [Doruk-Aksoy] features/level-exit: before an exit the map asks for, its result letting it go, holding it or refusing it.
-	GAMEEVENT_FUA_LEVELEXIT = 1000,
-} GAMEEVENT_e;
 
 //*****************************************************************************
 typedef enum
@@ -245,7 +218,7 @@ bool		GAMEMODE_IsSpectatorAllowedSpecial ( const int Special );
 bool		GAMEMODE_IsHandledSpecial ( AActor *Activator, int Special );
 GAMESTATE_e	GAMEMODE_GetState ( void );
 void		GAMEMODE_SetState ( GAMESTATE_e GameState );
-LONG		GAMEMODE_HandleEvent ( const GAMEEVENT_e Event, AActor *pActivator = NULL, const int DataOne = 0, const int DataTwo = 0, const bool bRunNow = false, const int OverrideResult = 1 );
+LONG		GAMEMODE_HandleEvent ( const GAMEEVENT_e Event, AActor *pActivator = NULL, const int DataOne = 0, const int DataTwo = 0, const bool bRunNow = false, const int OverrideResult = 1, zx::eventscripts::DamageEvent *pDamageEvent = NULL );
 void		GAMEMODE_HandleSpawnEvent( AActor *actor );
 bool		GAMEMODE_HandleDamageEvent ( AActor *target, AActor *inflictor, AActor *source, int &damage, FName mod, bool bBeforeArmor = false );
 // [rc4l] Ported from zandronum@96f065639407d151b0b82031f636c49cbbe03e3c: GAMEEVENT_PLAYERJOINS for player joining team, false when its result is zero.

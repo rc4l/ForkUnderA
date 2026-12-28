@@ -109,7 +109,8 @@ const boss = (name, ednum, flags, death) => `actor ${name} ${ednum}
 export const DECORATE = [boss("ZxFlagBoss", 20601, "+E2M8BOSS", "A_BossDeath"), boss("ZxActionBoss", 20602, "", "A_BossDeath"), boss("ZxBrain", 20603, "", "A_BrainDie")].join("");
 
 const fixture = () => fs.readFileSync(fileURLToPath(new URL("../fixtures/levelexit/lexit.o", import.meta.url)));
-export const mapinfo = (key) => `${key ? "gameinfo\n{\n\tfua_levelexitevents = true\n}\n" : ""}${["MAP01", "MAP02", "MAP03", "MAP04", "MAP05"].map((name, i) => `map ${name} "${name}"
+// [Doruk-Aksoy] `script` is an event script fua_eventscript lists for exits alone.
+export const mapinfo = (key, script = null) => `${key ? `gameinfo\n{\n\tfua_levelexitevents = true\n${script ? `\tfua_eventscript = "${script}", "GAMEEVENT_FUA_LEVELEXIT"\n` : ""}}\n` : ""}${["MAP01", "MAP02", "MAP03", "MAP04", "MAP05"].map((name, i) => `map ${name} "${name}"
 {
 	levelnum = ${i + 1}
 	next = "MAP02"
@@ -141,7 +142,7 @@ export function buildLevelExitPk3({ key = true, library = { name: "lexit", data:
     { name: "maps/MAP04.wad", data: wad(doomMapLumps("MAP04", buildRooms(DOOM_ROOMS).map)) },
     { name: "maps/MAP05.wad", data: wad(hexenMapLumps("MAP05", buildRooms(HEXEN_ROOMS).map)) },
     { name: "decorate.txt", data: DECORATE },
-    { name: "mapinfo.txt", data: mapinfo(key) },
+    { name: "mapinfo.txt", data: mapinfo(key, library && library.name === "lexit" ? "ZxLevelExit" : null) },
     ...(library ? [{ name: `acs/${library.name}.o`, data: library.data }, { name: "LOADACS.txt", data: `${library.name}\n` }] : []),
   ]);
 }

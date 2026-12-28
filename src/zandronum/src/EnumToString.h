@@ -50,7 +50,8 @@
     typedef struct { const char * desc; int type;} EnumDesc_t;
     #define ENUM_ELEMENT( element ) { #element, (int)(element) }
     #define ENUM_ELEMENT2( element, val ) { #element, val }
-    #define BEGIN_ENUM( ENUM_NAME ) EnumDesc_t gs_##ENUM_NAME [] =
+    // [Doruk-Aksoy] constexpr, so that a static_assert can read an enum's entries.
+    #define BEGIN_ENUM( ENUM_NAME ) static constexpr EnumDesc_t gs_##ENUM_NAME [] =
     #define END_ENUM( ENUM_NAME ) ; \
 			const char* GetString##ENUM_NAME(enum tag##ENUM_NAME index) \
 			{ \

@@ -363,7 +363,7 @@ the wait, and have one join during it.</li>
 <tr><th>What you see</th><th>Likely cause</th></tr>
 </thead>
 <tbody>
-<tr><td>The event never fires</td><td><code>fua_levelexitevents</code> is missing or outside the <code>gameinfo</code> block, the library is not in <code>LOADACS.txt</code>, or the server's rules refused the exit first.</td></tr>
+<tr><td>The event never fires</td><td><code>fua_levelexitevents</code> is missing or outside the <code>gameinfo</code> block, the library is not in <code>LOADACS.txt</code>, the script's <code>fua_eventscript</code> line does not list <code>GAMEEVENT_FUA_LEVELEXIT</code>, or the server's rules refused the exit first.</td></tr>
 <tr><td>The level ends although the script holds the exit</td><td><code>SetResultValue</code> comes after a <code>Delay</code>, or another mod's <code>event</code> script answers later. All of them share one result, and the last to set it wins.</td></tr>
 <tr><td>No exit works any more</td><td>The script answers 0 to every event instead of checking <code>type</code>, or nothing resumes the held exit. <code>changemap</code> still works.</td></tr>
 <tr><td>The sequence starts over again and again</td><td>A floor or a looping map script keeps asking. Remember that your sequence is running and answer <code>LEVELEXIT_DENY</code>.</td></tr>
@@ -376,6 +376,9 @@ the wait, and have one join during it.</li>
 <ul>
 <li><strong>Check the type first.</strong> An <code>event</code> script gets every event, and one that answers 0 to types it does not
 know would hold every exit, so the map could never end.</li>
+<li><strong>List the script's events.</strong> With <code>fua_eventscript = &quot;My Exit Script&quot;, &quot;GAMEEVENT_FUA_LEVELEXIT&quot;</code>
+in the same <code>gameinfo</code> block, the engine starts the script for exits alone instead of for every event. See
+<a href="../lumps/MAPINFO.html#event-scripts">Event scripts</a>.</li>
 <li><strong>Ask for repeated use only of lines.</strong> A line can be used by each player in turn. A script or a boss death asks once,
 so go ahead at its first request.</li>
 <li><strong>Always resume.</strong> A held exit nobody resumes leaves the map without an end, short of <code>changemap</code>.</li>

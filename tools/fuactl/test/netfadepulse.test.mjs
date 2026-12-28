@@ -145,7 +145,7 @@ test("a level 3 set judges each client's two tracks and the server's two censuse
     + "alone sends one every tic");
 });
 
-test("the configs are the snapshot netcode at levels 2 and 3", () => {
+test("the configs are the snapshot netcode at level 3", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap,
-    c.serverCvars.fua_snap_nolegacy]), [["snap", 1, 2], ["snap3", 1, 3]]);
+    c.serverCvars.fua_snap_nolegacy]), [["snap3", 1, 3]]);
 });

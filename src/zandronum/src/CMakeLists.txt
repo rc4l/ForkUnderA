@@ -1856,6 +1856,7 @@ add_executable( zdoom WIN32
 	features/corpse-slide/corpseslide.cpp
 	features/level-exit/levelexit.cpp
 	features/tic-pain/ticpain.cpp
+	features/event-scripts/eventscripts.cpp
 	features/slope-walk/slopewalk.cpp
 	features/monster-stairs/monsterstairs.cpp
 	features/chase-trim/chasetrim.cpp

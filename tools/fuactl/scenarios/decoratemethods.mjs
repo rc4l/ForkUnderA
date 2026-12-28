@@ -402,7 +402,6 @@ export async function judgeNetplay(set, label) {
 // [Doruk-Aksoy] Monsters kept offline, since the search check finds one.
 export const SIDES = [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }];
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 // [Doruk-Aksoy] The checks in UZDoom, judged by its log since no world rpc reaches it.

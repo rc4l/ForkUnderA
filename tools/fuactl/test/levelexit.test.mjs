@@ -31,6 +31,8 @@ test("every kind and source the engine can report in single player has a room", 
 
 test("the pk3 holds the key and the library only when asked for", () => {
   assert.match(mapinfo(true), /fua_levelexitevents = true/);
+  assert.doesNotMatch(mapinfo(true), /fua_eventscript/);
+  assert.match(mapinfo(true, "ZxLevelExit"), /^gameinfo\n\{\n\tfua_levelexitevents = true\n\tfua_eventscript = "ZxLevelExit", "GAMEEVENT_FUA_LEVELEXIT"\n\}\nmap MAP01/);
   assert.doesNotMatch(mapinfo(false), /gameinfo/);
   assert.ok(buildLevelExitPk3().includes("LOADACS.txt"));
   assert.ok(!buildLevelExitPk3({ library: null }).includes("LOADACS.txt"));
