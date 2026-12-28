@@ -299,9 +299,10 @@ int EnsureSkyPortalResources(int views)
 	return ready;
 }
 
-// [Doruk-Aksoy] One skybox's picture: the world from record sb into view v.
-static void RenderSkyPortalView(Diligent::IDeviceContext *ctx, const zx::gamecopy::ActorRecord *sb, SkyPortalView &v)
+// [Doruk-Aksoy] One skybox's picture: the world from record `record` into view v.
+static void RenderSkyPortalView(Diligent::IDeviceContext *ctx, int record, SkyPortalView &v)
 {
+	const zx::gamecopy::ActorRecord *const sb = zx::gamecopy::Record(record);
 	const fixed_t sx = viewx, sy = viewy, sz = viewz;
 	const angle_t sa = viewangle;
 
@@ -339,7 +340,10 @@ static void RenderSkyPortalView(Diligent::IDeviceContext *ctx, const zx::gamecop
 		WriteTextureUniforms(&cb[0] + zx::hwrender::kSceneConstantFloats);
 	}
 	g_pass.inSkyPortal = true;
+	// [Doruk-Aksoy] The actors this skybox's walk built, or with no skybox walked the frame's, as before the walk drew any.
+	g_pass.skyView = zx::levelmesh::SkyboxWalked() ? record : -1;
 	DrawWorld(ctx);
+	g_pass.skyView = -1;
 	g_pass.inSkyPortal = false;
 }
 
@@ -365,7 +369,7 @@ bool RenderSkyPortal(Diligent::IDeviceContext *ctx)
 
 	for (int i = 0; i < pictures; i++)
 	{
-		RenderSkyPortalView(ctx, zx::gamecopy::Record(records[i]), g_skyViews[g_skyViewSlots[i]]);
+		RenderSkyPortalView(ctx, records[i], g_skyViews[g_skyViewSlots[i]]);
 		g_skyViewRecords[i] = records[i];
 	}
 	g_skyViewCount = pictures;
