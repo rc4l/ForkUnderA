@@ -347,3 +347,51 @@ TEST(HorizonCompute, TheSkyStartsWhereTheFloorHalfStops)
 	EXPECT_FLOAT_EQ(floorHalf.top, ComputeHorizonSkyBottom(true, -200.f, -200.f, 256.f, 59.f));   // [rc4l] one shared edge, so no gap and no overlap
 	EXPECT_FLOAT_EQ(-32768.f, ComputeHorizonSkyBottom(false, -32768.f, -200.f, 256.f, 59.f)); // [rc4l] a sky floor has no plane to stop at
 }
+
+// ---- EE plane and horizon portals ----------------------------------------------
+
+TEST(HorizonCompute, AHalfCutsEachEndOfASlopedWindowToItsSlice)
+{
+	const float zb[2] = { 0.f, 64.f }, zt[2] = { 32768.f, 32768.f };
+	const HorizonSpan ceiling = { 40.f, 32768.f };
+	float b[2], t[2];
+	ASSERT_TRUE(ComputeHorizonHalfEnds(zb, zt, ceiling, b, t));
+	EXPECT_FLOAT_EQ(b[0], 40.f);
+	EXPECT_FLOAT_EQ(b[1], 64.f);
+	EXPECT_FLOAT_EQ(t[0], 32768.f);
+	EXPECT_FLOAT_EQ(t[1], 32768.f);
+}
+
+TEST(HorizonCompute, AnEndTheHalfEmptiesCollapsesOntoItsBottom)
+{
+	const float zb[2] = { 0.f, 64.f }, zt[2] = { 128.f, 128.f };
+	const HorizonSpan floor = { 0.f, 40.f };
+	float b[2], t[2];
+	ASSERT_TRUE(ComputeHorizonHalfEnds(zb, zt, floor, b, t));
+	EXPECT_FLOAT_EQ(b[0], 0.f);
+	EXPECT_FLOAT_EQ(t[0], 40.f);
+	EXPECT_FLOAT_EQ(b[1], 64.f);
+	EXPECT_FLOAT_EQ(t[1], 64.f);
+}
+
+TEST(HorizonCompute, AHalfOutsideTheWindowLeavesNothing)
+{
+	const float zb[2] = { 256.f, 256.f }, zt[2] = { 32768.f, 32768.f };
+	const HorizonSpan floor = { 256.f, 256.f };
+	float b[2], t[2];
+	EXPECT_FALSE(ComputeHorizonHalfEnds(zb, zt, floor, b, t));
+}
+
+TEST(HorizonCompute, AHorizonPortalsPlaneStaysWhereItIs)
+{
+	EXPECT_FLOAT_EQ(ComputeHorizonPlaneZ(false, true, 96.f, 41.f), 96.f);
+	EXPECT_FLOAT_EQ(ComputeHorizonPlaneZ(false, false, -64.f, 41.f), -64.f);
+}
+
+TEST(HorizonCompute, APlanePortalsPlaneKeepsItsDistanceFromTheEye)
+{
+	EXPECT_FLOAT_EQ(ComputeHorizonPlaneZ(true, true, 96.f, 41.f), 137.f);
+	EXPECT_FLOAT_EQ(ComputeHorizonPlaneZ(true, true, -96.f, 41.f), 137.f);
+	EXPECT_FLOAT_EQ(ComputeHorizonPlaneZ(true, false, 48.f, 41.f), -7.f);
+	EXPECT_FLOAT_EQ(ComputeHorizonPlaneZ(true, false, -48.f, 41.f), -7.f);
+}

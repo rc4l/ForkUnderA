@@ -87,6 +87,22 @@ TEST( SnapshotJumpDraw, CallsCountWithinATic )
 	EXPECT_EQ( 255u, ComputeJumpCall( tic, calls, 11 ) );
 }
 
+// [Doruk-Aksoy] A refused frame takes the numbers the server gave it, so the draw after it has the server's own.
+TEST( SnapshotJumpDraw, ARefusedFrameTakesItsCallNumbers )
+{
+	EXPECT_EQ( 1, ComputeFrameJumpCalls( true, false, 0 ) ) << "an A_Jump of its own";
+	EXPECT_EQ( 1, ComputeFrameJumpCalls( false, true, 0 ) ) << "a spawning block";
+	EXPECT_EQ( 2, ComputeFrameJumpCalls( false, true, 1 ) ) << "a block and the A_Jump in it";
+	EXPECT_EQ( 1, ComputeFrameJumpCalls( false, false, 1 ) ) << "an A_Jump in a block not numbered";
+	EXPECT_EQ( 0, ComputeFrameJumpCalls( false, false, 0 ) ) << "any other frame";
+	int tic = -1;
+	unsigned char calls = 0;
+	ComputeSkipJumpCalls( tic, calls, 10, 2 );
+	EXPECT_EQ( 2u, ComputeJumpCall( tic, calls, 10 ) );
+	ComputeSkipJumpCalls( tic, calls, 11, 0 );
+	EXPECT_EQ( 10, tic ) << "none counted leaves the slot";
+}
+
 // [Kaori-Chani] A parameter's roll is the same on every machine, inside its range, moved by each
 // input, and 0 for no range.
 TEST( SnapshotJumpDraw, AParametersRollIsSharedAndInRange )

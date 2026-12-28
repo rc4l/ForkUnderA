@@ -656,7 +656,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     between records runs its `CLIENTSIDE` script once; the action itself does nothing for a name
     that is not `CLIENTSIDE`. A computed name, and an argument that calls a special or `CallACS`,
     are worked out on the mirror with its own values, as a legacy client's copy worked them out
-    (`IsClientScriptState`, which `MirrorSpawnAction` lets past `OwnsSpecialExpression`). The
+    (`IsClientScriptState`, which `MirrorSpawnAction` lets past `StateRunsSpecial`). Any other
+    frame whose own arguments run one is refused, while its class's other frames run
+    (`netframespecials`). The
     script's activator is the legacy copy behind the mirror where there is one
     (`ActorBehindMirror`), else the mirror, as a stand-in
     `ACSScriptExecute` resolves it. A remote player's psprite frames skip it
@@ -1200,7 +1202,8 @@ platform's video folder, which is right for a video clip and wrong for a recordi
 Moving these to the clips folder instead is a one-line change of the base in `SnapFilePath`.
 
 A command that writes takes a **name**, never a path: `SnapFileNameBad` refuses an argument
-with a separator in it, and `SnapFilePath` puts the file in the folder. The readers --
+with a separator in it or a Windows device's name, and `SnapFilePath` puts the file in the
+folder. The readers --
 `fua_snap_verify` and `fua_csnap_analyze` -- resolve a bare name through `SnapFileFind`, which
 takes the folder's copy when there is one and the name as given otherwise, so a recording made
 before the move still opens; `fua_snap_verify` still refuses a path, as it always has, and

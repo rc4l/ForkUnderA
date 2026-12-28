@@ -104,6 +104,9 @@ private:
 	bool			bMethods;
 };
 
+// [Doruk-Aksoy] Counts the A_Jump calls the server numbers for a frame of its actor's that a mirror ran none of, id's on tic, so the mirror's next draw takes the server's number; a block's under a condition can't be told.
+void SkipJumpDraws( unsigned int id, int tic, const FState *pState );
+
 // [Kaori-Chani] rng's roll, by the open synced draw's hash in A_Jump's parameters: rng(mod)'s,
 // rng()'s byte, and Random2's difference of two bytes under mask.
 int JumpDrawRoll( FRandom &rng, int mod );
@@ -141,9 +144,22 @@ void NoteMemberCleared( const AActor *pActor, int member );
 // carries to its mirror.
 void NoteDeathEntry( AActor *pMissile, FState *pNext );
 
+// [Kaori-Chani] On the server, the Death an actor is about to enter, NULL for none, which is its
+// chain's head: from AActor::Die, and NoteDeathEntry for a missile.
+void NoteDeath( AActor *pActor, FState *pDeath );
+
+// [Kaori-Chani] Whether a mirror takes a frame's jump itself: a range or sight check, alone or in
+// a { } block it runs, whose parameters it can work out (ended.md).
+bool MirrorsOwnJump( FState *pState );
+
 // [Kaori-Chani] On a snapshot server, the state an actor entered and the tic, from SetState and its
 // spawn (bSpawn), which a capture once per SERVER_Tick dates its ages from (c44d10).
 void NoteStateEntry( const AActor *pActor, bool bSpawn = false );
+
+// [Kaori-Chani] A player's missile about to run `tics` extra tics from `muzzle`, as if fired that
+// long ago, and the extra tic it died in, its death put `later` tics on (missilerun.h).
+void NoteRunStarted( const AActor *pMissile, const fixed_t muzzle[3], int tics );
+void NoteRunEnded( const AActor *pMissile, int step, int later );
 
 // [Kaori-Chani] A fade's alpha, sent every tic and held by the render word's 63rds, unmarked.
 void ForgetAlphaMark( const AActor *pActor );
@@ -266,6 +282,14 @@ void ForgetCarried(const AActor *pActor);	// [Doruk-Aksoy] AActor::Destroy: its 
 // [Kaori-Chani] AActor::Destroy: frees a net id, kept taken while a client is owed its death's
 // copies (B.23).
 void ReleaseNetID(unsigned int netID);
+// [Kaori-Chani] AActor::Destroy, and a hide where the map resets: keeps a last record of an actor
+// whose flight or Death no capture showed, for its mirrors to draw and run (ended.md).
+void KeepEnded(AActor *pActor);
+// [Kaori-Chani] The kept records in this capture: how many, one's id and whether a client is sent
+// it, and a client whose world begins anew, which is sent none.
+unsigned int EndCount();
+bool EndGoesTo(unsigned int index, unsigned int client, WORD &id);
+void ForgetEnds(unsigned int client);
 // A map thing the server spawned, counted for layer 1 (P_SpawnThings).
 void NoteMapThing(AActor *pActor);
 // DLevelScript::DoSpawn, whose Spawn has no spawner, marking the actor after.
@@ -383,8 +407,7 @@ void ReportCvars();
 // is off, and at most fua_snap_maxcatchuptics while it is on (computation/catchup_compute.h).
 unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 
-// Mirror spawns: the nine spawner actions, and a class owning a parameter
-// expression that runs a special.
+// Mirror spawns: the nine spawner actions.
 // [Doruk-Aksoy] Also true for an action that marks only the client's world or look (A_SprayDecal, A_SpriteOffset, A_SetView*), which a mirror runs the same way.
 // [Doruk-Aksoy] And for A_ClientsideACSExecute unless bScripts is false, as each client's own player code already runs a remote player's weapon frames.
 bool IsSpawnerState(const FState *pState, bool bScripts = true);
@@ -396,7 +419,8 @@ bool IsClientScriptState(const FState *pState);
 bool IsMirrorCheckState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's action is A_Die, which kills only on the server, so a mirror never walks on past it alive.
 bool IsServerDeathState(const FState *pState);
-bool OwnsSpecialExpression(const PClass *pType);
+// [Doruk-Aksoy] Whether running a frame evaluates a line special or script call, in its action's parameters or anywhere in its { } block, found once a state.
+bool StateRunsSpecial(const FState *pState);
 // A spawner state on the class or an ancestor, cached by class index.
 bool ClassSpawns(const PClass *pType);
 // [Kaori-Chani] Or a frame a mirror may draw A_Jump in (IsJumpDrawState), for its ring.
@@ -418,6 +442,10 @@ struct FrameCallReader
 	bool (*refuses)(const FState *pState);
 	// [Kaori-Chani] Whether a block assigns a user variable, as a setter a mirror runs.
 	bool (*assigns)(const FState *pState);
+	// [Doruk-Aksoy] Whether a block evaluates a line special or script call, its calls' parameters included.
+	bool (*specials)(const FState *pState);
+	// [Doruk-Aksoy] How many calls of func every run of a block makes, those under no condition.
+	int (*always)(const FState *pState, actionf_p func);
 };
 void SetFrameCallReader(const FrameCallReader &reader);
 // [Doruk-Aksoy] The most states one action names that the entry walk follows.

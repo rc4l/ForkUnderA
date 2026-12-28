@@ -68,6 +68,8 @@ COLUMNS = [
         ('lead.cpp', [MODULE + '/lead.h', MODULE + '/lead.cpp']),
         ('movers.cpp', [MODULE + '/movers.h', MODULE + '/movers.cpp']),
         ('polyobj.cpp', [MODULE + '/polyobj.h', MODULE + '/polyobj.cpp']),
+        ('missilelog.cpp', [MODULE + '/missilelog.h', MODULE + '/missilelog.cpp']),
+        ('missilerun.cpp', [MODULE + '/missilerun.h', MODULE + '/missilerun.cpp']),
     ]),
     ('compute', 'Computation', 'pure, tested apart from the game', [
         (s + '.cpp', comp(s)) for s in (
@@ -78,12 +80,13 @@ COLUMNS = [
             'flags_compute', 'shot_compute', 'ownfire_compute', 'cosmetic_compute',
             'missileprobe_compute', 'census_compute', 'skybox_compute', 'trail_compute',
             'legacy_compute', 'modeltext_compute', 'dirtycls_compute', 'unwalk_compute',
-            'jumpdraw_compute', 'statecode_compute', 'clientscript_compute',
+            'jumpdraw_compute', 'statecode_compute', 'clientscript_compute', 'filename_compute',
             'toldrender_compute', 'fade_compute', 'entryage_compute', 'uvreapply_compute',
             'boxplane_compute', 'teleport_compute', 'mirrorcheck_compute', 'detour_compute',
             'generation_compute', 'segtime_compute', 'freeze_compute',
             'drawntic_compute', 'stand_compute', 'watchplay_compute',
-            'shownlog_compute', 'lead_compute')
+            'shownlog_compute', 'lead_compute', 'missilelog_compute',
+            'missilerun_compute', 'ended_compute')
     ] + [
         # [Doruk-Aksoy] Header-only: a template over clienttrack's pending frames.
         ('inflight_compute.h', [COMP + '/inflight_compute.h']),

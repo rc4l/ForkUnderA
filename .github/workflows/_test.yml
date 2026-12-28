@@ -148,6 +148,7 @@ jobs:
         run: |
           set -euo pipefail
           hdr=src/zandronum/src/features/net-snapshot/format.h
+          python3 tools/snapshot/snap_payload_test.py
           python3 tools/snapshot/csnap2.py --verify "$hdr"
           out="$(python3 tools/snapshot/wide_count.py \
             src/zandronum/src/features/net-snapshot/testdata/ref-wide.csnap)"

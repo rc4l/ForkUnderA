@@ -34,6 +34,7 @@
 ** or false if it could not perform the desired action.
 */
 
+#include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include "doomstat.h"
 #include "p_local.h"
@@ -2907,6 +2908,7 @@ FUNC(LS_Line_SetBlocking)
 	}
 
 	zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim
+	zx::smartchase::LinesChanged();	// [Doruk-Aksoy] features/smart-chase
 	FLineIdIterator itr(arg0);
 	int line;
 	while ((line = itr.Next()) >= 0)
@@ -3461,6 +3463,7 @@ FUNC(LS_ClearForceField)
 			{
 				line->flags &= ~(ML_BLOCKING|ML_BLOCKEVERYTHING);
 				zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim
+				zx::smartchase::LinesChanged();	// [Doruk-Aksoy] features/smart-chase
 				line->special = 0;
 				line->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 				line->sidedef[0]->SetTexture(side_t::mid, FNullTextureID());
@@ -3490,6 +3493,7 @@ FUNC(LS_GlassBreak)
 
 	ln->flags &= ~(ML_BLOCKING|ML_BLOCKEVERYTHING);
 	zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim
+	zx::smartchase::LinesChanged();	// [Doruk-Aksoy] features/smart-chase
 
 	// [BC] If we're the server, update this line's blocking.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )

@@ -1,0 +1,24 @@
+// The server list as Doom's own menus look: big letters, the skull and no panels.
+// Every picture is from the game itself: Doom II, Freedoom or a wad that replaces them.
+layout classic
+backdrop "INTERPIC"
+title "M_DOOM"
+corners 0
+
+tab normal     { top 1A0C06 0.7  bottom 0A0402 0.8  text Brown }
+tab hot        { top 4A1808 0.8  bottom 240A04 0.9  text Tan }
+tab lit        { top 8A2410 0.9  bottom 3C0C04 0.95 text White }
+button normal  { top 3A1408 0.9  bottom 1A0804 0.95 text Tan }
+button hot     { top 7A2410 0.9  bottom 3A1006 0.95 text White }
+button join    { top 8A2410 0.9  bottom 3C0C04 0.95 text White }
+button joinhot { top C03414 0.95 bottom 5A1408 0.95 text Gold }
+refresh normal { top 3A1408 0.9  bottom 1A0804 0.95 text Tan }
+refresh hot    { top 7A2410 0.9  bottom 3A1006 0.95 text White }
+refresh busy   { top 7A2410 0.9  bottom 3A1006 0.95 text Gold }
+field normal   { top 0A0402 0.8  bottom 1A0C06 0.8 }
+
+row       { hover FF6020 0.1  selected 000000 0.45 }
+rule      { header C04020 0.7 }
+scrollbar { track 000000 0.5  thumb C04020 0.9 }
+text      { dim Gray  columns Red  heading Gold  prompt Brown }
+label     { join "KNEE DEEP IN IT"  looking "Listening for marines"  noservers "Nobody is out there" }

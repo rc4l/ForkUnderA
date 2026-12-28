@@ -65,6 +65,7 @@
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] PlayerPastAt
 #include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] the told tic
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] RewindShownPlayers
+#include "features/net-snapshot/missilelog.h"	// [Kaori-Chani] fua_missile_report
 
 CVAR(Flag, sv_nounlagged, zadmflags, ZADF_NOUNLAGGED);
 CVAR( Bool, sv_unlagged_debugactors, false, 0 )
@@ -85,6 +86,22 @@ fixed_t reconcilledZ;
 // whether it is unlagged that moves a body, whose places a shot leaves standing.
 static zx::netsnapshot::SnapOwnPast ownPast[MAXPLAYERS];
 static bool movingBodies = false;
+
+// [Kaori-Chani] Whether it is a missile's extra tics the game is reconciled for, which shifts only
+// the sectors whose planes the slots have moving, and the player each step puts back, if any.
+static bool missileRun = false;
+static AActor *runBody[MAXPLAYERS];
+static TArray<int> movedSectors;
+// [Kaori-Chani] By sector, the tics its planes' last move is still in a slot for.
+static TArray<BYTE> movedLeft;
+
+// [Kaori-Chani] Calls `shift` with each sector a reconciliation shifts.
+template<typename F> static void unlagged_EachShifted( F shift )
+{
+	const int count = missileRun ? static_cast<int>( movedSectors.Size( )) : numsectors;
+	for ( int i = 0; i < count; ++i )
+		shift( sectors[missileRun ? movedSectors[i] : i] );
+}
 
 // [Kaori-Chani] A client's own shooter while its shot is traced, apart from reconciledGame, by
 // which planes and scripts read a rewind of the server's.
@@ -113,6 +130,7 @@ void UNLAGGED_Tick( void )
 		if ( PLAYER_IsValidPlayerWithMo( ulIdx ) )
 			UNLAGGED_RecordPlayer( &players[ulIdx] );
 	}
+	zx::netsnapshot::NoteMissileTic( );
 }
 
 //Figure out which tic to use for reconciliation
@@ -443,11 +461,114 @@ void UNLAGGED_SwapSectorUnlaggedStatus( )
 	if ( reconciledGame == false )
 		return;
 
-	for (int i = 0; i < numsectors; ++i)
+	unlagged_EachShifted( []( sector_t &sector )
 	{
-		swapvalues ( sectors[i].floorplane.d, sectors[i].floorplane.restoreD );
-		swapvalues ( sectors[i].ceilingplane.d, sectors[i].ceilingplane.restoreD );
+		swapvalues ( sector.floorplane.d, sector.floorplane.restoreD );
+		swapvalues ( sector.ceilingplane.d, sector.ceilingplane.restoreD );
+	} );
+}
+
+bool UNLAGGED_MayRun( const player_t *shooter )
+{
+	return ( NETWORK_GetState( ) == NETSTATE_SERVER ) && (( zadmflags & ZADF_NOUNLAGGED ) == 0 )
+		&& ( reconciledGame == false ) && ( reconciliationBlockers == 0 )
+		&& ( shooter->mo != NULL ) && ( shooter->bIsBot == false )
+		&& (( shooter->userinfo.GetClientFlags( ) & CLIENTFLAGS_UNLAGGED ) != 0 );
+}
+
+// [Kaori-Chani] Every player starts where they stand, the shooter staying there throughout.
+void UNLAGGED_RunBegin( player_t *shooter )
+{
+	reconciledGame = true;
+	missileRun = true;
+	reconciledPlayer = shooter;
+	unlagged_EachShifted( []( sector_t &sector )
+	{
+		sector.floorplane.restoreD = sector.floorplane.d;
+		sector.ceilingplane.restoreD = sector.ceilingplane.d;
+	} );
+
+	for ( int i = 0; i < MAXPLAYERS; ++i )
+	{
+		runBody[i] = NULL;
+		if (( PLAYER_IsValidPlayerWithMo( i ) == false ) || players[i].bSpectating )
+			continue;
+		AActor *const body = players[i].mo;
+		players[i].restorePos[0] = reconciledPos[i][0] = body->x;
+		players[i].restorePos[1] = reconciledPos[i][1] = body->y;
+		players[i].restorePos[2] = reconciledPos[i][2] = body->z;
+		players[i].restoreFloorZ = body->floorz;
+		players[i].restoreCeilingZ = body->ceilingz;
+		players[i].restoreHeight = reconciledHeight[i] = body->height;
+		if ( players + i != shooter )
+			runBody[i] = body;
+		else
+			reconcilledZ = body->z;
 	}
+	// [Kaori-Chani] A hitscan shot fired within is traced in the world as the run has it.
+	UNLAGGED_AddReconciliationBlocker( );
+}
+
+// [Kaori-Chani] Where a player stood on a drawn tic, else at the slot of it, as one who just
+// spawned.
+static void unlagged_RunPlace( int number, int tic16, const zx::netsnapshot::SnapAhead &ahead,
+	TVector3<fixed_t> &pos, fixed_t &height )
+{
+	zx::netsnapshot::SnapPastPlace at;
+	if ( zx::netsnapshot::PlayerPastAt( number, tic16, ahead, at ))
+	{
+		pos[0] = at.x;
+		pos[1] = at.y;
+		pos[2] = at.z;
+		height = at.height;
+		return;
+	}
+	const int slot = MAX( tic16 / zx::netsnapshot::SNAP_DRAWN_STEPS, 0 ) % UNLAGGEDTICS;
+	pos = players[number].unlaggedPos[slot];
+	height = players[number].unlaggedHeight[slot];
+}
+
+void UNLAGGED_RunStep( int planeTic, const int *playerTics,
+	const zx::netsnapshot::SnapAhead *ahead )
+{
+	const int slot = MAX( planeTic, 0 ) % UNLAGGEDTICS;
+	unlagged_EachShifted( [slot]( sector_t &sector )
+	{
+		sector.floorplane.d = sector.floorplane.unlaggedD[slot];
+		sector.ceilingplane.d = sector.ceilingplane.unlaggedD[slot];
+	} );
+
+	movingBodies = true;
+	for ( int i = 0; i < MAXPLAYERS; ++i )
+	{
+		if ( runBody[i] == NULL )
+			continue;
+		AActor *const body = players[i].mo;
+		// [Kaori-Chani] One the missile sent elsewhere or killed stays as it left them.
+		if (( body != runBody[i] ) || ( body->x != reconciledPos[i][0] )
+			|| ( body->y != reconciledPos[i][1] ) || ( body->z != reconciledPos[i][2] )
+			|| ( body->height != reconciledHeight[i] ))
+		{
+			runBody[i] = NULL;
+			continue;
+		}
+		TVector3<fixed_t> pos;
+		fixed_t height;
+		unlagged_RunPlace( i, playerTics[i], ahead[i], pos, height );
+		if (( pos[0] != body->x ) || ( pos[1] != body->y ) || ( pos[2] != body->z ))
+			body->SetOrigin( pos[0], pos[1], pos[2] );
+		body->height = height;
+		reconciledPos[i] = pos;
+		reconciledHeight[i] = height;
+	}
+	movingBodies = false;
+}
+
+void UNLAGGED_RunEnd( )
+{
+	UNLAGGED_RemoveReconciliationBlocker( );
+	UNLAGGED_Restore( reconciledPlayer->mo );
+	missileRun = false;
 }
 
 // Restore everything that has been shifted
@@ -465,11 +586,11 @@ void UNLAGGED_Restore( AActor *actor )
 		return;
 
 	//restore the sectors
-	for (int i = 0; i < numsectors; ++i)
+	unlagged_EachShifted( []( sector_t &sector )
 	{
-		sectors[i].floorplane.d = sectors[i].floorplane.restoreD;
-		sectors[i].ceilingplane.d = sectors[i].ceilingplane.restoreD;
-	}
+		sector.floorplane.d = sector.floorplane.restoreD;
+		sector.ceilingplane.d = sector.ceilingplane.restoreD;
+	} );
 
 	//restore the players
 	movingBodies = true;
@@ -569,12 +690,32 @@ void UNLAGGED_RecordSectors( )
 	//find the index
 	const int unlaggedIndex = gametic % UNLAGGEDTICS;
 
+	// [Kaori-Chani] And which stand elsewhere in any slot, all of a new map's to begin with.
+	static int lastIndex = 0;
+	if ( movedLeft.Size( ) != static_cast<unsigned int>( numsectors ))
+	{
+		movedLeft.Resize( numsectors );
+		for ( int i = 0; i < numsectors; ++i )
+			movedLeft[i] = UNLAGGEDTICS;
+	}
+	movedSectors.Clear( );
+
 	//record the sectors
 	for (int i = 0; i < numsectors; ++i)
 	{
-		sectors[i].floorplane.unlaggedD[unlaggedIndex] = sectors[i].floorplane.d;
-		sectors[i].ceilingplane.unlaggedD[unlaggedIndex] = sectors[i].ceilingplane.d;
+		secplane_t &floor = sectors[i].floorplane, &ceiling = sectors[i].ceilingplane;
+		if (( floor.d != floor.unlaggedD[lastIndex] )
+			|| ( ceiling.d != ceiling.unlaggedD[lastIndex] ))
+			movedLeft[i] = UNLAGGEDTICS;
+		if ( movedLeft[i] > 0 )
+		{
+			--movedLeft[i];
+			movedSectors.Push( i );
+		}
+		floor.unlaggedD[unlaggedIndex] = floor.d;
+		ceiling.unlaggedD[unlaggedIndex] = ceiling.d;
 	}
+	lastIndex = unlaggedIndex;
 }
 
 bool UNLAGGED_DrawRailClientside ( AActor *attacker )

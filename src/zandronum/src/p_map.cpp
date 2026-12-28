@@ -28,6 +28,7 @@
 //-----------------------------------------------------------------------------
 
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
+#include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include "features/effects/effects.h"	// [Doruk-Aksoy] SectorMoved
 #include <stdlib.h>
@@ -611,6 +612,7 @@ bool P_TeleportMove(AActor *thing, fixed_t x, fixed_t y, fixed_t z, bool telefra
 
 	// the move is ok, so link the thing into its new position
 	thing->SetOrigin(x, y, z);
+	thing->FuaRoute = 0;	// [Doruk-Aksoy] features/smart-chase: it looks at the map afresh from here
 	thing->floorz = tmf.floorz;
 	thing->ceilingz = tmf.ceilingz;
 	thing->floorsector = tmf.floorsector;
@@ -1224,7 +1226,7 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 		else
 		{
 			fixed_t newdist = P_AproxDistance(thing->x - tm.x, thing->y - tm.y);
-			fixed_t olddist = P_AproxDistance(thing->x - tm.thing->x, thing->y - tm.thing->y);
+			fixed_t olddist = thing->AproxDistance(tm.thing);
 
 			if (newdist > olddist)
 			{
@@ -1884,6 +1886,8 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	}
 #endif
 
+	tm.middlefloorz = tm.floorz;
+
 	validcount++;
 	spechit.Clear();
 
@@ -2342,7 +2346,7 @@ void P_FakeZMovement(AActor *mo)
 	{ // float down towards target if too close
 		if (!(mo->flags & MF_SKULLFLY) && !(mo->flags & MF_INFLOAT))
 		{
-			fixed_t dist = P_AproxDistance(mo->x - mo->target->x, mo->y - mo->target->y);
+			fixed_t dist = mo->AproxDistance(mo->target);
 			fixed_t delta = (mo->target->z + (mo->height >> 1)) - mo->z;
 			if (delta < 0 && dist < -(delta * 3))
 				mo->z -= mo->FloatSpeed;
@@ -2595,7 +2599,9 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 			}
 			// [MGOOOOOO] features/reverse-gravity: a reversed walker's step is down to a lower ceiling.
 			const fixed_t steprise = zx::reversegravity::StepRise(rev, thing, thing->z, tm.floorz, tm.ceilingz);
-			if (steprise > thing->MaxStepHeight)
+			// [Doruk-Aksoy] features/monster-stairs: a monster's step is judged line by line when the level asks, so a ramp's end is none.
+			const bool ramps = steprise > thing->MaxStepHeight && !rev && (thing->flags3 & MF3_ISMONSTER) && !(thing->flags2 & MF2_ONMOBJ) && tm.stepthing == NULL && zx::monsterstairs::Active();
+			if (zx::monsterstairs::ComputeStepBlocked(steprise.Raw(), (tm.middlefloorz - thing->z).Raw(), tm.maxlinedrop.Raw(), thing->MaxStepHeight.Raw(), ramps))
 			{ // too big a step up
 				goto pushline;
 			}
@@ -5498,7 +5504,7 @@ void P_TraceBleed(int damage, AActor *target, AActor *missile)
 	{
 		double aim;
 
-		aim = atan((double)missile->velz / (double)P_AproxDistance(missile->x - target->x, missile->y - target->y));
+		aim = atan((double)missile->velz / (double)missile->AproxDistance(target));
 		pitch = -(int)(aim * ANGLE_180 / PI);
 	}
 	else
@@ -5506,7 +5512,7 @@ void P_TraceBleed(int damage, AActor *target, AActor *missile)
 		pitch = 0;
 	}
 	P_TraceBleed(damage, target->x, target->y, target->z + target->height / 2,
-		target, R_PointToAngle2(missile->x, missile->y, target->x, target->y),
+		target, missile->AngleTo(target),
 		pitch);
 }
 
@@ -6624,8 +6630,9 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double
 			fixed_t dx, dy;
 			double boxradius;
 
-			dx = abs(thing->x - bombspot->x);
-			dy = abs(thing->y - bombspot->y);
+			const fixedvec2 away = bombspot->Vec2To(thing);
+			dx = abs(away.x);
+			dy = abs(away.y);
 			// [MGOOOOOO] Splash damage uses the actor's attack extents (ProjectilePassRadius/Height)
 			// so a widened/narrowed attack box also governs its exposure to explosions.
 			boxradius = double(thing->GetAttackRadius());
@@ -6761,10 +6768,11 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double
 								( bombsource == NULL ) || ( bombsource->player == NULL ) || ( thing->player == NULL );
 
 							double circular[3];
+							const fixedvec2 push = bombspot->Vec2To(thing);
 							if ( rules.circularThrust )
 							{
 								// [Doruk-Aksoy] uzdoom's RADF_CIRCULARTHRUST: one push from the blast's centre to the thing's, lift included.
-								if ( zx::decorateuzdoom::ComputeCircularThrust( double(thing->x - bombspot->x), double(thing->y - bombspot->y),
+								if ( zx::decorateuzdoom::ComputeCircularThrust( double(push.x), double(push.y),
 									double((thing->z + (thing->height >> 1)) - (bombspot->z + (bombspot->height >> 1))), thrust * (double)FRACUNIT, circular ) )
 								{
 									thing->velx += fixed_t(circular[0]);
@@ -6776,12 +6784,12 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double
 							// [BB] Potentially use the horizontal thrust of old ZDoom versions.
 							else if ( zacompatflags & ZACOMPATF_OLD_EXPLOSION_THRUST )
 							{
-								thing->velx = origvelx + static_cast<fixed_t>(double((thing->x - bombspot->x)) * double(thrust));
-								thing->vely = origvely + static_cast<fixed_t>(double((thing->y - bombspot->y)) * double(thrust));
+								thing->velx = origvelx + static_cast<fixed_t>(double(push.x) * double(thrust));
+								thing->vely = origvely + static_cast<fixed_t>(double(push.y) * double(thrust));
 							}
 							else
 							{
-								angle_t ang = R_PointToAngle2(bombspot->x, bombspot->y, thing->x, thing->y) >> ANGLETOFINESHIFT;
+								angle_t ang = bombspot->AngleTo(thing) >> ANGLETOFINESHIFT;
 								thing->velx += fixed_t(double(finecosine[ang]) * double(thrust));
 								thing->vely += fixed_t(double(finesine[ang]) * double(thrust));
 							}
@@ -6803,8 +6811,9 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double
 			// [RH] Old code just for barrels
 			fixed_t dx, dy, dist;
 
-			dx = abs(thing->x - bombspot->x);
-			dy = abs(thing->y - bombspot->y);
+			const fixedvec2 away = bombspot->Vec2To(thing);
+			dx = abs(away.x);
+			dy = abs(away.y);
 
 			dist = BlastSpread(thing, dx, dy);
 			// [MGOOOOOO] Use the attack radius (ProjectilePassRadius) for splash exposure parity.
@@ -7471,6 +7480,7 @@ void PIT_CeilingRaise(AActor *thing, FChangePosition *cpos)
 bool P_ChangeSector(sector_t *sector, int crunch, int amt, int floorOrCeil, bool isreset)
 {
 	zx::chasetrim::WorldChanged();	// [Doruk-Aksoy] features/chase-trim: a moving floor or ceiling can open a remembered wall
+	zx::smartchase::SectorMoved(sector);	// [Doruk-Aksoy] features/smart-chase
 	FChangePosition cpos;
 	void(*iterator)(AActor *, FChangePosition *);
 	void(*iterator2)(AActor *, FChangePosition *) = NULL;

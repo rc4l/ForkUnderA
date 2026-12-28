@@ -44,7 +44,7 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
 - **Rare fields** (`ZxActorExt` in `actor.h`, 800 bytes): Strife's conversation, accuracy, stamina and tag; team, score
   and invasion fields; poison; ripper levels and ledger; the decal generator, start health, respawn count, fill colour,
   weapon special and fixed colormap; the dynamic lights and `fua_Material` name; DamageFactor, DamageMultiply,
-  PainThreshold and DefThreshold, which only dealing or taking damage reads; meleethreshold, maxtargetrange,
+  and DefThreshold, which only dealing or taking damage reads; `fua_seeBlocks`; meleethreshold, maxtargetrange,
   lastpush, lastbump, the five actor sounds and the two teleport fogs, which the access trace saw read under once in 70
   tics an actor (`report2-all.md`'s most, a missile's SeeSound) and push and bump times never. The trace counts the
   engine's reads only, not a DECORATE expression's or ACS's at the native's offset: Mass moved too and came back, as DnD
@@ -77,7 +77,8 @@ Fields most actors never use live outside it, so every actor is smaller: 1,576 b
   `movedir` and `BounceFlags`, which moves no hot field, and the rest run with no gap between them. The actor was
   960 bytes, 15 lines; the twelve fields the rare block took after it make it 896, 14 lines, with the hot lines unchanged.
   A_FastChase's strafe count later went to the rare block too, so `features/actor-refs`' `fua_index` takes its four
-  bytes and the actor stays 896.
+  bytes and the actor stays 896. PainThreshold, which scripts set per monster, came back to the actor in `fua_seeBlocks`'
+  place (`features/tic-pain`).
 - **Chase-trim's memo** (88 bytes): a jammed walker's blocked directions and blockers live in a pool in
   `features/chase-trim`, found by `FuaMemoIndex`; see that README.
 

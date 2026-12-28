@@ -2158,6 +2158,8 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 			pByteStream->ReadLong();
 			// [BB] Lump authentication string.
 			pByteStream->ReadString();
+			// [Kaori-Chani] The dictionary id the client writes between the two.
+			pByteStream->ReadLong();
 			// [rc4l] And the identity fields, so this drain still matches what a client sends.
 			for ( size_t i = 0; i < zx::kNonceBytes + zx::kKeyBytes; ++i )
 				pByteStream->ReadByte();
@@ -2202,10 +2204,6 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	g_aClients[lClient].SavedPackets.Clear();
 	g_aClients[lClient].PacketBuffer.Clear();
 	g_aClients[lClient].UnreliablePacketBuffer.Clear();
-
-	// [Kaori-Chani] features/net-snapshot: the slot's snapshot state, which is the reference a
-	// new delta is built against.
-	zx::netsnapshot::ClientConnected( lClient );
 
 	// Who is connecting?
 	// [SB] Only print if sv_printconnectionmessages is enabled.
@@ -2304,6 +2302,9 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// Client is now connected to the server.
 	g_aClients[lClient].State = CLS_CONNECTED;
 
+	// [Kaori-Chani] features/net-snapshot: the slot's state starts afresh, the attempt accepted.
+	zx::netsnapshot::ClientConnected( lClient );
+
 	// Reset stats, and a couple other things.
 	players[lClient].fragcount = 0;
 	players[lClient].killcount = 0;
@@ -2346,6 +2347,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// should be able to go back is the gametic they connected with.
 	g_aClients[lClient].lLastServerGametic = gametic;
 	g_aClients[lClient].drawnTics = zx::netsnapshot::SnapDrawnTold( );
+	g_aClients[lClient].lCommandWaited = 0;
 
 	// [AK] Clear any recent command gametics from the client.
 	g_aClients[lClient].recentMoveCMDs.clear();
@@ -6216,7 +6218,7 @@ static bool server_ClientMove( BYTESTREAM_s *pByteStream, bool bSentBackup )
 	return result;
 }
 
-ClientMoveCommand::ClientMoveCommand ( BYTESTREAM_s *pByteStream )
+ClientMoveCommand::ClientMoveCommand ( BYTESTREAM_s *pByteStream ) : arrivedTic ( gametic )
 {
 	ticcmd_t *pCmd = &moveCmd.cmd;
 
@@ -6305,6 +6307,7 @@ bool ClientMoveCommand::process( const ULONG clientIndex ) const
 		client->drawnTics = moveCmd.drawnTics;
 	// [Kaori-Chani] The frame's is this very command's, whatever tic it answers.
 	client->drawnTics.frame = moveCmd.drawnTics.frame;
+	client->lCommandWaited = gametic - arrivedTic;
 
 	// If the client is attacking, he always sends the name of the weapon he's using.
 	if ( cmd->ucmd.buttons & BT_ATTACK )

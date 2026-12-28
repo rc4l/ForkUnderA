@@ -246,12 +246,12 @@ void SetTranslation(AActor* activator, int tid, const char* name)
 
 int FriendlySeeBlocks(AActor* actor)
 {
-	return ComputeSeeBlocksRead(actor->fua_seeBlocks, actor->GetClass()->Meta.GetMetaInt(AMETA_FriendlySeeBlocks, 10));
+	return ComputeSeeBlocksRead(actor->Ext().fua_seeBlocks, actor->GetClass()->Meta.GetMetaInt(AMETA_FriendlySeeBlocks, 10));
 }
 
 void SetFriendlySeeBlocks(AActor* actor, int32_t blocks)
 {
-	actor->fua_seeBlocks = ComputeSeeBlocksStore(blocks);
+	actor->SetExt(&ZxActorExt::fua_seeBlocks, ComputeSeeBlocksStore(blocks));
 }
 
 const char* SoundClassOf(AActor* actor)

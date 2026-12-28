@@ -19,7 +19,8 @@ Here an actor's reach comes from its models, and `RenderRadius` can only widen i
 - `modelreach.cpp`: once per fill, the sectors under each wide actor the copy's take noted (`WideActors`), kept for an actor that
   has not moved, found among the last fill's by sorted actor id with a cursor for records that kept their order
   (`ComputeLastFootprintOf`); the sectors a walk reached (`MarkReached`), and the wide actors a walk that offers each
-  reached sector's actors left out (`EachWideMissed`).
+  reached sector's actors left out (`EachWideMissed`); each sector's box, which bounds a camera texture's view
+  (`BoundReached`), measured from the copy's line ends, since the first such view may be drawn beside a tic.
 
 Every model is built once when MODELDEF loads, to measure it, and let go again; the first draw builds it as
 before. The reach is per sprite, the largest of every class's model and VOXELDEF voxel on it, whatever

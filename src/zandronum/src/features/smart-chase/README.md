@@ -1,0 +1,164 @@
+# smart-chase
+
+Flow maps that lead walking monsters to the players round walls, through doors and narrow gaps, in place of a
+chase that only ever tries the way straight at its target.
+
+| `sv_fua_smartchase` | Who follows the maps |
+|---|---|
+| 0 | nobody |
+| 1 (default) | monsters with `+FUA_SMARTCHASE` |
+| 2 | every monster but those with `+FUA_NOSMARTCHASE` |
+
+Without a follower no map is made. Nothing is sent to clients: the maps live on the server, and a monster reaches
+clients by its position as before.
+
+## How a monster follows a map
+
+`Turn` runs where the plain chase would pick a direction, and `Step` on each chase call's movement.
+
+- **When the plain chase stays:** the target is no living player, the monster flees, strafes or walks to a goal,
+  flies, stands still (`Speed` 0 at that moment) or climbs less than 24 units, no size group fits it, no route
+  leads to the target, or the plain walk is open all the way there (`ComputeStraightClear`).
+- **Direction:** those that get closer, the plain chase's own picks first where the map agrees, then the others from
+  a random one on, turning right round last (`ComputeDirOrder`). One re-plan in eight goes the plain way instead, for
+  a few calls.
+- **Legs:** a direction is kept while the map still leads that way (`ComputeRun`). Where it ends the monster looks
+  again and turns, leaving `movecount` alone, so it attacks at the plain chase's pace. Where the plain walk has become
+  open by then, it goes back to that.
+- **Narrow gaps:** where only part of an edge is free, it walks to the crossing point first, by a step bent at most an
+  eighth of a turn or shorter than usual, never longer than its `Speed` (`Bend` in `P_Move`).
+- **Blocked:** when every way is taken by others, see the next section; else the plain chase picks among all eight, for a
+  few calls. When something else refused them all, the map is wrong there and is left alone for four re-plans.
+
+Its draws come from a random stream of its own, `FuaSmartChase`.
+
+## Crowds
+
+`MeetCrowd` (`crowd.cpp`) runs when other monsters took every way the map gave. It deals only with others on a route
+to a living player, within 384 units of its target it does nothing, and a monster without a route never comes here, so
+teleport closets empty as before.
+
+- **Who goes first:** the nearer by the map, else the one with less far to go to its next crossing, else the lower
+  number in the pool, so two always agree (`ComputeGoesFirst`). One that does not go first is left to the plain chase.
+- **Right of way:** one that goes first, refused three times running by the same monster and held up for a second, asks it
+  to give way. That one shifts along an axis, by the shortest way that clears the place asked for and no further
+  (`ComputeShift`, `ComputeRoomTo`), never through that place, then stands until the other is past, two seconds at the most. Whoever is in the way of
+  its shift is asked in turn, four deep, and one that finds no room says so, which sends the asker another way.
+- **Waiting for it:** the asker stands still for up to 20 tics, and moves again as soon as any of those in its way moves,
+  dies or goes, a new map gives it another way, it is hurt or pushed, or its target changes or comes near
+  (`ComputeStillWaits`).
+- **Attacks go on:** only movement stops, and `movecount` keeps going round.
+
+What is known of a monster in a jam lives in a pool, `FuaJam` its place there: from its first refusal until it is a cell
+away or gone. Nobody holds a pointer that outlives the actor (`Noted`). Draws come from `FuaSmartCrowd`.
+
+Six packed closets of mixed monsters over 16 runs, so 96 doors. One run says little: the same rules left 3 to 160 in all.
+
+| | Left inside after 60 s | Doors still jammed |
+|---|---|---|
+| The plain chase, no maps | 10.9 | 51 |
+| Maps alone | 13.6 | 43 |
+| Right of way | 6.1 to 8.4 in five such sets | 27 to 37 |
+| With stuck monsters standing still behind others too, since removed | 9.4 to 11.0 in three such sets | 30 to 39 |
+
+Standing still saved no time either: with Complex Doom it cost 0.8 ms a tic more than right of way alone.
+
+## How a map is made
+
+- **Cells:** the level is a flat grid of 32-unit cells. A cell stores one byte: the directions of the
+  eight a walker can leave it by.
+- **Edges, not cell middles:** a step between two cells is open when some part of their shared edge is
+  free once every wall is widened by the walker's radius. The middle of that part is kept as the place to
+  cross, so a door barely wider than the monster is found wherever it falls on the grid.
+- **Walls:** a line is one when it is one-sided, blocks monsters, sends them elsewhere (a teleport line
+  leaves the area by definition), has a floor steeper than 45 degrees beside it, ends a ramp
+  this size cannot get past (`ComputeRampStops`, unless `features/monster-stairs` is on), rises more than 24 units, or
+  leaves too little headroom. A door that
+  monsters open counts by the height it opens to. A solid middle texture (`3dmidtex`) is one unless the walker
+  fits under it or can climb it.
+- **Steep stairs:** Doom refuses a walker a place where its box spans more than 24 units of floor, so two
+  steps too close together for its width are a wall where it would cover both (`ComputeStepPairs`), unless
+  `features/monster-stairs` is on.
+- **Three sizes:** radius 31, 48 and 64, all 64 tall (`kSizeGroups`). A bigger or taller monster has no
+  map. Only sizes some monster asked about lately are built.
+- **Pockets:** each 2 by 2 block is split into the parts of it that connect inside, which is the level's
+  coarse map. It never joins two places a wall parts.
+- **Close calls:** no way that fits is ever missed, but a pinch inside a single cell can pass for one when it is up to some 8
+  units too narrow to a side (`AreasMatchABruteSearch`). A monster led there finds only walls and leaves the map alone for a
+  while.
+- **Areas:** parts of the level linked to one another share a number, so a monster in a closed teleport
+  closet is known to have no way to a player without any search. When something moves, places it links are joined
+  at once (`Areas::Reread`), and a new numbering in what the maps leave of the budget (`Areas::Run`) finds the ones
+  it parted. Until then a monster cut off costs a search that finds nothing.
+- **Three maps:** round each player a close one over cells, some 1300 units' walk out, and a wide one 4096 units out; and
+  one of the whole level over pockets. The two wider ones are built only while some monster is on none of the closer ones.
+
+`Tick` spreads a refresh over tics by a budget of cells, and a finished map replaces the old one.
+
+## What keeps it cheap
+
+- **Close often, wide seldom:** the close map is made anew at every refresh, 8 tics at the least, and the others at every
+  fourth, or the second when a monster stands where they know nothing. An old one still leads to where the close one begins.
+- **Nothing twice:** a map whose player stands where it did, over links that did not change, is kept (`StillGood`), so
+  standing still costs nothing.
+- **Going on only onward:** a cell with all eight ways open spreads on only in the directions it was reached by (`Onward`),
+  since other cells reach the rest as soon. The distances are the same as with all eight.
+- **Only for those who need it:** a monster that walks straight at its target is not noted, and one whose area is not its
+  target's asks again only once a way opened or a player came to an area it was not in lately (`Group::Openings`), its
+  target is another player or it teleported, else at one re-plan in 16.
+
+## What moves
+
+Everything that moves is read again at the next refresh, only round where it moved.
+
+- **3D floors:** a solid one makes another story of its sector. Stories lie on up to four layers of the grid
+  (`kMaxLayers`), each showing one story of every sector, spread so that places a walker can step between share a layer
+  (`ComputeLayers`). Past the first, a layer is read only within three cells of where it differs. Cells that show one
+  place on several layers are joined at no cost (`Grid::twins`), and a monster looks at all of them. A 3D floor keeps
+  its layer while it moves. A level without any has one layer and pays nothing.
+- **Polyobjects:** their lines are walls where they stand, those with two sides when the room they were drawn in stops a
+  walker there (`ComputeOver`). Monsters cannot open them.
+- **Lifts:** while a platform that comes back runs, each line of it is judged at the stop nearest to the floor beside
+  it, so both stops are linked. Stepping on and off costs `kLiftWait` each, and a monster it is not there for waits
+  as it does for another in its way. A platform that stays where it goes, and one not running, is read as it stands.
+
+## Tools
+
+All are dev-mode tools left out of public builds.
+
+- `fua_dev_smartchase` builds the maps for every monster and counts what they would tell it, turning only followers.
+- `fua_dev_smartchase_trace <tid>` prints each choice of the monsters with that TID, and what they ask of each other.
+- `fua_dev_smartchase_crowd 0` turns right of way off.
+- `fua_dev_smartchase_budget`, `_refresh`, `_players` and `_early` set the cells a tic may settle, the tics between two
+  refreshes, the players to build for, and whether a map ends once every monster using it is reached.
+- `fua_dev_smartchase_times` times each chase call and look and checks each walk for `stats`; it costs more than what it
+  measures, so it is off when a total is taken.
+- `fua_dev_smartchase_do stats | reset | walk [count] [spots] | check [floors] | dump <file> [group]`: costs and
+  answers, a walk of the routes to the players (or to random monsters' places) with the engine's own position
+  check, links read again after random floors move against a full reading, and the distances for a picture.
+
+## In-engine hooks
+
+- `p_tick.cpp`, `P_Ticker`: `Tick`, before the thinkers.
+- `p_setup.cpp`, `P_FreeLevelData`: `ForgetLevel`.
+- `p_map.cpp`, `P_ChangeSector`: `SectorMoved`, which marks the sectors its 3D floors are in too.
+- `po_man.cpp`, where a polyobject moved or turned: `PolyMoved`.
+- `p_spec.h`: `DPlat::GetType`.
+- `p_lnspec.cpp` and `p_acs.cpp`, where a line's blocking changes: `LinesChanged`.
+- `p_enemy.cpp`: `Turn` in `P_NewChaseDir`, `Holds` and `Step` for `P_SmartMove` in `A_DoChase`, `Bend` in `P_Move`, and `NoteWalk`.
+- `p_map.cpp`, `P_TeleportMove`: clears `FuaRoute`.
+- `p_mobj.cpp`, `AActor::Destroy`: `Forget`.
+- `actor.h`: `FUAF_SMARTCHASE`, `FUAF_NOSMARTCHASE`, `FuaRoute` and `FuaJam` (beside the chase counters, the memo index of `features/chase-trim`
+  cut to 16 bits for it).
+
+## Files
+
+`smartchase.cpp` builds the maps, `world.cpp` reads doors, 3D floors and lifts for it, `follow.cpp` turns monsters by
+them, `crowd.cpp` settles them with each other, `follow.h` holds what those two share, `tools.cpp` holds the dev tools and `maps.h` what they share.
+
+## Not read
+
+- Bridges made of actors.
+- Middle textures scrolled up or down by a script, and bridges made of them over a deeper floor.
+- Slopes along a line: its heights are those at its middle.
+- 3D floors moved as lifts: read where they stand at each refresh, without linking their stops.

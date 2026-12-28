@@ -29,9 +29,10 @@ int ALoreShot::DoSpecialDamage (AActor *victim, int damage, FName damagetype)
 	
 	if (victim != NULL && target != NULL && !(victim->flags7 & MF7_DONTTHRUST))
 	{
-		thrust.X = float(target->x - victim->x);
-		thrust.Y = float(target->y - victim->y);
-		thrust.Z = float(target->z - victim->z);
+		const fixedvec3 d = victim->Vec3To(target);
+		thrust.X = float(d.x);
+		thrust.Y = float(d.y);
+		thrust.Z = float(d.z);
 	
 		thrust.MakeUnit();
 		thrust *= float((255*50*FRACUNIT) / (victim->Mass ? victim->Mass : 1));

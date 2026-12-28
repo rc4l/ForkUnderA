@@ -5,7 +5,7 @@ import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { AcsScript, acsScripts, callFunc, callSpecial, ACSF, PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { addClient, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
@@ -100,9 +100,13 @@ export const SLACK_GAP = MAX_MOVE;
 
 // [MGOOOOOO] Tics any client may stand the player off a swinging ground, upright or flipped, as the player's own client once did upright in code no hook changes.
 export const FLAKE_TICS = 2;
+// [Kaori-Chani] Tics off its ceiling a level-3 observer or late joiner may hold the flipped player,
+// whatever the observer's upright rider did: they read 0 to 12 under load, and 61 to 70 before 6b.
+export const SNAP_OFF_TICS = 24;
 
 // [MGOOOOOO] What is wrong with the readings: the server must hold the rider on its ground every tic upright, at rest and riding, the player's client too but for FLAKE_TICS on a moving ground, and the observer and the late joiner the flipped rider at rest on its ceiling, and riding no further off it than the observer held the upright rider off the floor, or FLAKE_TICS where that was never off.
-export function judgeReadings(r) {
+// [Kaori-Chani] At level 3 those two are held to SNAP_OFF_TICS alone, and their worst gap is told.
+export function judgeReadings(r, level3 = false) {
   const faults = [];
   const need = (name, flag) => {
     const got = r[name];
@@ -119,6 +123,13 @@ export function judgeReadings(r) {
   for (const name of ["observer ride", "late ride"]) {
     const got = need(name, 1);
     if (!got || !upright) continue;
+    if (level3) {
+      if (got.off > SNAP_OFF_TICS) {
+        faults.push(`${name} held the player off its ceiling ${got.off} tics, past `
+          + `${SNAP_OFF_TICS}, by up to ${got.worst.toFixed(2)}`);
+      }
+      continue;
+    }
     const offLimit = upright.off === 0 ? FLAKE_TICS : upright.off + SLACK_TICS;
     const worstLimit = upright.off === 0 ? Infinity : upright.worst + SLACK_GAP;
     if (got.off > offLimit || got.worst > worstLimit) {
@@ -185,7 +196,7 @@ async function measure(sc, player, machines, ticks, ceiling) {
   }
 }
 
-export async function judgeNetplay(set, label) {
+export async function judgeNetplay(set, label, { config = {} } = {}) {
   const sc = set.server.c;
   const [player, observer] = set.clients;
   const all = (phase) => [{ prefix: `server ${phase}` }, { c: player.c, prefix: `player ${phase}` }, { c: observer.c, prefix: `observer ${phase}` }];
@@ -203,7 +214,7 @@ export async function judgeNetplay(set, label) {
   await cap.waitTics(sc, 35);
   const joined = await measure(sc, player, [{ c: late.c, prefix: "late ride" }], RIDE_TICS, true);
   const readings = { ...upright, ...rest, ...ride, ...joined };
-  const faults = judgeReadings(readings);
+  const faults = judgeReadings(readings, atLevel3(config));
   const seen = (name) => (readings[name] ? `${readings[name].off} (by ${readings[name].worst.toFixed(2)})` : "nothing");
   return { lines: [faults.length ? `FAIL ${label}: ${faults.join("; ")}`
     : `PASS ${label}: the server held the player on its ground every tic, on the waggling floor and flipped under the waggling ceiling; tics off upright, then flipped: the player's client ${seen("player upright")}, ${seen("player ride")}; the observer ${seen("observer upright")}, ${seen("observer ride")}; the late joiner ${seen("late ride")}`], failed: faults.length ? 1 : 0 };
