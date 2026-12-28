@@ -20,6 +20,7 @@
 #include "deathmatch.h"
 #include "team.h"
 #include "unlagged.h"
+#include "features/level-exit/levelexit.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect, TracerTic
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh for the files below
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] A_BFGSpray's flags

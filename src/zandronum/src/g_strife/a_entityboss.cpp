@@ -16,7 +16,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_SubEntityDeath)
 {
 	if (CheckBossDeath (self))
 	{
-		G_ExitLevel (0, false);
+		zx::levelexit::RequestNormalExit (zx::levelexit::BY_BOSS, self);	// [Doruk-Aksoy] features/level-exit
 	}
 }
 

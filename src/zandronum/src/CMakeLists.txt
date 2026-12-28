@@ -1854,6 +1854,7 @@ add_executable( zdoom WIN32
 	features/speedometer/speedometer.cpp
 	features/crosshair/crosshair.cpp
 	features/corpse-slide/corpseslide.cpp
+	features/level-exit/levelexit.cpp
 	features/tic-pain/ticpain.cpp
 	features/event-scripts/eventscripts.cpp
 	features/slope-walk/slopewalk.cpp
