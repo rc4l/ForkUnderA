@@ -22,7 +22,7 @@ float sim + ZScript + FGameTexture, which would break deterministic netplay.
 
 ## Current state (done, committed, verified)
 
-- **`computation/` units at 100% coverage**: `matrix`, `gammaramp`, `vertexconvert`,
+- **`computation/` units at 100% coverage**: `matrix`, `vertexconvert`,
   `frustum`, `vertexformat`, `batch`, `renderstate`, `quad`.
 - **`irenderbackend.h`** — the backend-agnostic seam; **`gl_backend.cpp`** — Core-profile GL
   implementation; **`renderer2d.cpp`** — 2D draw path; **`shaders.h`** — GLSL 330 base shaders.
@@ -245,8 +245,8 @@ them dilutes it:
 - **Display gamma not restored on abrupt exit** (affects Windows *and* macOS). Root cause is known
   and recorded: restore only happens in the framebuffer destructor via `atexit`, so it never runs on
   signal death; `sdl/i_main.cpp:245` also wraps `cc_install_handlers` in `#if !defined(__APPLE__)`,
-  so macOS has no crash handler at all. `gammaramp_compute` (built + tested) is ready when we return
-  to it.
+  so macOS has no crash handler at all. Fixed since: gamma is applied by the present shader and the
+  display's own is never set (`features/display`).
 - Borderless / windowed-fullscreen option (tri-state video mode).
 - Deleting the dead Windows D3D9/DDraw path (`fb_d3d9.cpp`, `fb_ddraw.cpp`), unreachable since
   `vid_renderer` is pinned to 1.

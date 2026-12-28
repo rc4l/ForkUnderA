@@ -140,7 +140,6 @@ export async function judgeNetplay(set, label) {
 const SURVIVAL = { survival: 1, sv_survivalcountdowntime: 600,
   compat_resetglobalvarsonmapreset: 1 };
 export const CONFIGS = [
-  { name: "snap", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, ...SURVIVAL } },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, ...SURVIVAL, fua_snap_nolegacy: 3 } },
 ];

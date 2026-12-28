@@ -8,7 +8,6 @@ import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { who, result, NET_CONFIGS, addPlayerStarts } from "../src/netacs.mjs";
 import { buildQuakeWad, quakeEx, FULL, BARREL, QF, STRINGS } from "./acsquake.mjs";
 import * as cap from "../src/capture.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [Doruk-Aksoy] Script 6's quake: script 1's arguments on the far barrel, ten seconds long so every client still holds it when judged.
 export const NET_QUAKE = { ...FULL, duration: 350, flags: QF.WAVE | QF.THREE_D };
@@ -84,8 +83,7 @@ export async function judgeNetplay(set, label, opts, deps = {}) {
   return { ...r, lines: [r.line, note] };
 }
 
-// [Kaori-Chani] And level 3, where the same-tic barrel is a mirror the command can beat.
-export const CONFIGS = [...NET_CONFIGS, { name: "snap3", players: 1, observers: 1,
-  serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
+// [Kaori-Chani] At level 3, where the same-tic barrel is a mirror the command can beat.
+export const CONFIGS = NET_CONFIGS;
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netacsquake", wad: buildNetQuakeWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

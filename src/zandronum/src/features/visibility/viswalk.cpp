@@ -1514,8 +1514,12 @@ void PortalSprites(void (*sprite)(const zx::gamecopy::ActorRecord &thing), line_
 	g_viewMirrored = false;
 }
 
+// [Doruk-Aksoy] The skyboxes whose actors this frame's walks have built, each once however many views look into it, since its picture is one.
+std::vector<int> g_skyboxActorsBuilt;
+
 // [rc4l] GLSkyboxPortal::DrawContents's walk: from the viewpoint where this frame finds it, turned as it has turned, the clipper opened only where its sky walls were seen from (seenX, seenY), into the skybox walk slot.
-void WalkSkybox(const PortalView &p, long long seenX, long long seenY)
+// [Doruk-Aksoy] Then its actors to `sprite` from the viewpoint, inside its own map section, for its picture alone, as GL's DrawContents processes its walk's sprites.
+void WalkSkybox(const PortalView &p, const WalkHooks *hooks, long long seenX, long long seenY)
 {
 	const zx::gamecopy::ActorRecord *const origin = zx::gamecopy::Record(p.skybox);
 	if (origin == NULL) return;
@@ -1541,6 +1545,15 @@ void WalkSkybox(const PortalView &p, long long seenX, long long seenY)
 		MarkMapSectionBit(R_PointInSubsector(viewx, viewy)->mapsection);
 		const WalkSpec spec = { zx::levelmesh::kSkyboxWalkSlot, zx::levelmesh::kSkyCaptureNone, false, p.skybox, NULL, NULL, NULL };
 		Walk(spec);
+		if (hooks != NULL && hooks->sprite != NULL && std::find(g_skyboxActorsBuilt.begin(), g_skyboxActorsBuilt.end(), p.skybox) == g_skyboxActorsBuilt.end())
+		{
+			g_skyboxActorsBuilt.push_back(p.skybox);
+			const zx::levelmesh::SkyboxCapture capture(p.skybox);
+			// [Doruk-Aksoy] Billboarded to the viewpoint's turned view, as the sky picture is drawn.
+			zx::viewsetup::TurnView(viewangle);
+			PortalSprites(hooks->sprite, NULL, false);
+			zx::viewsetup::TurnView(sa);
+		}
 	}
 	g_walkingSkyboxes.pop_back();
 	viewx = sx; viewy = sy; viewz = sz;
@@ -1604,7 +1617,7 @@ void WalkStack(const PortalView &p, const WalkHooks *hooks, long long seenX, lon
 	}
 	const long long ex = viewx.Raw(), ey = viewy.Raw();
 	for (size_t i = skyboxes.size(); i-- > 0; )
-		if (!skyboxes[i].lines.empty() && skyboxes[i].stack == NULL) WalkSkybox(skyboxes[i], ex, ey);
+		if (!skyboxes[i].lines.empty() && skyboxes[i].stack == NULL) WalkSkybox(skyboxes[i], hooks, ex, ey);
 	for (size_t i = skyboxes.size(); i-- > 0; )
 		if (!skyboxes[i].lines.empty() && skyboxes[i].stack != NULL && skyboxes[i].slot >= 0) WalkStack(skyboxes[i], hooks, ex, ey, depth + 1);
 	viewx = sx;
@@ -1627,10 +1640,10 @@ void WalkLineViews(const std::vector<PortalView> &seen, const WalkHooks *hooks, 
 }
 
 // [Doruk-Aksoy] The skyboxes a view looks into, from the eye at (ex, ey).
-void WalkSeenSkyboxes(const std::vector<PortalView> &seen, long long ex, long long ey)
+void WalkSeenSkyboxes(const std::vector<PortalView> &seen, const WalkHooks *hooks, long long ex, long long ey)
 {
 	for (size_t i = seen.size(); i-- > 0; )
-		if (!seen[i].lines.empty() && seen[i].mirror == NULL && seen[i].lineportal == NULL) WalkSkybox(seen[i], ex, ey);
+		if (!seen[i].lines.empty() && seen[i].mirror == NULL && seen[i].lineportal == NULL) WalkSkybox(seen[i], hooks, ex, ey);
 }
 
 // [rc4l] GLMirrorPortal::DrawContents's walk, `depth` mirrors deep: from the eye at (eyeX, eyeY) reflected in the line, turned to match, the frustum and the mirror's own span blocked and nothing behind it walked; then its actors to `sprite`, the skyboxes it looks into, and each mirror it shows walked in turn to r_mirror_recursions.
@@ -1668,7 +1681,7 @@ void WalkMirror(const PortalView &p, const WalkHooks *hooks, long long eyeX, lon
 		// [rc4l] Each mirror it shows a reflection deeper, inside this one's view, to r_mirror_recursions as GL's portals recurse.
 		WalkLineViews(seen, hooks, ex, ey, depth + 1);
 	}
-	WalkSeenSkyboxes(seen, ex, ey);
+	WalkSeenSkyboxes(seen, hooks, ex, ey);
 	viewx = sx;
 	viewy = sy;
 	viewangle = sa;
@@ -1709,7 +1722,7 @@ void WalkLinePortal(const PortalView &p, const WalkHooks *hooks, long long eyeX,
 		}
 		WalkLineViews(seen, hooks, ex, ey, depth + 1);
 	}
-	WalkSeenSkyboxes(seen, ex, ey);
+	WalkSeenSkyboxes(seen, hooks, ex, ey);
 	viewx = sx;
 	viewy = sy;
 	viewz = sz;
@@ -1833,6 +1846,7 @@ void WalkPortalViews(const WalkHooks *hooks)
 	clock.Clock();
 	// [rc4l] Last made first, as GLPortal::EndFrame pops them; GL renders only a portal with lines.
 	const std::vector<PortalView> portals(g_playerPortals);
+	g_skyboxActorsBuilt.clear();
 	for (size_t i = portals.size(); i-- > 0; )
 	{
 		if (portals[i].lines.empty()) continue;
@@ -1847,7 +1861,7 @@ void WalkPortalViews(const WalkHooks *hooks)
 			zx::levelmesh::AddWalkedMirror(int(portals[i].lineportal - lines));
 			WalkLinePortal(portals[i], hooks, g_playerX, g_playerY, 1);
 		}
-		else WalkSkybox(portals[i], g_playerX, g_playerY);
+		else WalkSkybox(portals[i], hooks, g_playerX, g_playerY);
 	}
 	clock.Unclock();
 	g_portalWalkMs += clock.TimeMS();

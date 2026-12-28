@@ -253,6 +253,8 @@ unsigned int FrameGeneration();
 int FrameWidth();
 int FrameHeight();
 void FinishFrame(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] The frame as FinishFrame draws it to the window, gamma and all, in a picture of its own (upside down where rows count from the bottom); NULL when it cannot be drawn.
+Diligent::ITexture *PresentedFrame(Diligent::IDeviceContext *ctx);
 void ReleaseFrameTarget();
 // [rc4l] features/dynres: the frame's scene scale, asked once a frame before its first 3D pass; mayScale false holds full scale.
 // [Doruk-Aksoy] separate draws the 3D into the scene target at full scale too, for features/postprocess.

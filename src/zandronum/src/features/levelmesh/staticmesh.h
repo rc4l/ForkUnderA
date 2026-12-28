@@ -133,6 +133,7 @@ struct MeshPiece
 	bool          cpuLight;
 	int           mirrorView;   // [rc4l] the mirror view whose walk alone drew it (MirrorCaptureView), or -1 for the frame's
 	int           stackSlot;    // [rc4l] the stacked view whose walk alone drew it (ComputeStackCaptureSlot), or -1 for the frame's
+	int           skyView;      // [Doruk-Aksoy] the skybox (its record) whose walk alone drew it (SkyboxCaptureView), or -1 for the frame's
 	int           onMirror;     // [rc4l] the line mirror whose face a decal is stuck to, drawn over that mirror's surface, or -1
 	int           linkId;       // [rc4l] numsubsectors plus the sidedef a wall was baked from, the id GL's light links name it by, or -1 to place it by geometry (PieceStackId)
 	// [rc4l] Where a level surface's light comes from when the sector light table reproduces it exactly (CaptureLevelShadingFrom), sector -1 for a surface shaded only as baked.
@@ -240,6 +241,7 @@ struct MeshPiece
 		sectorLitNoFog = false;
 		mirrorView = -1;
 		stackSlot = -1;
+		skyView = -1;
 		onMirror = -1;
 		linkId = -1;
 		plain = false;

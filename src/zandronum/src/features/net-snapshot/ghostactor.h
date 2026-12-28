@@ -237,6 +237,8 @@ namespace zx { namespace netsnapshot {
 bool MirrorSpawnAction(const FState *pState);
 // [Doruk-Aksoy] Whether DoJump takes pActor's jump to pJump: a mirror's not to a chain that ends.
 bool MirrorTakesJump(AActor *pActor, FState *pJump);
+// [Doruk-Aksoy] Whether pActor is a mirror running one frame's action alone, whose jump DoJump then leaves out, its state and tics as they were.
+bool MirrorRunsAlone(const AActor *pActor);
 // [Kaori-Chani] At a Stop, whether pActor is a mirror running its actor's last chain, which is over
 // there and which it outlives.
 bool MirrorOutlivesEnd(const AActor *pActor);

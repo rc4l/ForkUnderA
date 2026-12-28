@@ -34,6 +34,7 @@
 
 #include <stdlib.h>
 #include "features/decorate-uzdoom/uservars.h"
+#include "features/event-scripts/eventscripts.h"
 #include "features/handoff/seam.h"   // [rc4l] gc seams
 #include <string.h>
 
@@ -620,6 +621,9 @@ size_t DObject::StaticPointerSubstitution (DObject *old, DObject *notOld)
 		if (playeringame[i])
 			changed += players[i].FixPointers (old, notOld);
 	}
+
+	// [Doruk-Aksoy] features/event-scripts: the damage events whose scripts are starting.
+	changed += zx::eventscripts::SubstitutePointers(old, notOld);
 
 	// [Doruk-Aksoy] features/portals: the skyboxes the portal table shows, adapted from uzdoom@082042818b.
 	if (old != NULL && old->IsKindOf(RUNTIME_CLASS(ASkyViewpoint)))

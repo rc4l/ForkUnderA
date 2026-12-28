@@ -4,8 +4,8 @@ import fs from "node:fs";
 import { CONFIGS, MAPS, TRACED, snapLevel, drawnRows, drillLag, burrowSends, judgeSends, offPath, judgeTrace, judgeServer, worstOf, LINE_UNITS, FACE_UNITS } from "../scenarios/netburrow.mjs";
 import { commandNames, ENUMS } from "../src/netcap.mjs";
 
-test("the configs are the snapshot at levels 2 and 3, and the traced maps on the snapshot at 100 ms", () => {
-  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c)]), [["snap", 2], ["snap3", 3], ["snap100", 2]]);
+test("the configs are the snapshot at level 3, and the traced maps on the snapshot at 100 ms", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, snapLevel(c)]), [["snap3", 3], ["snap100", 3]]);
   assert.deepEqual(CONFIGS.find((c) => c.name === "snap100").maps, TRACED);
   assert.deepEqual(TRACED, ["MAP08", "MAP09", "MAP10", "MAP11", "MAP12"]);
 });
@@ -53,9 +53,9 @@ test("a traced map's server drill must rest where its map says", () => {
   assert.equal(MAPS.MAP11.bound({ z: 120 }), 7);
 });
 
-// [Kaori-Chani] A config with no cvars runs the engine's default, the snapshot at level 2.
-test("a config with no cvars is the snapshot at level 2", () => {
-  assert.equal(snapLevel({ name: "lan" }), 2);
+// [Kaori-Chani] A config with no cvars runs what every netgame does, the snapshot at level 3.
+test("a config with no cvars is the snapshot at level 3", () => {
+  assert.equal(snapLevel({ name: "lan" }), 3);
 });
 
 test("a client is read through its mirrors, a legacy row kept only where none shares its id", () => {

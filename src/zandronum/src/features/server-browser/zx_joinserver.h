@@ -68,6 +68,9 @@ void SetNoticeTop( int ( *top )( void ) );
 // the same way and all landed in the same place.
 void NoteJoinStarted( const char *serverName );
 
+// [rc4l] The same for a connect a link started (-joinlink), which also asks to play once it lands.
+void NoteLinkJoinStarted( const char *name );
+
 // The connect worked. Nothing after this counts as a failed join, so quitting normally later does
 // not reopen the browser.
 void NoteJoinSucceeded();

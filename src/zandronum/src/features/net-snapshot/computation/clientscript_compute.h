@@ -75,6 +75,9 @@ bool ComputeArgsVariadic(const char *letters);
 // [Doruk-Aksoy] The parameter slots holding state labels ('l' or 'L'): one a letter, or for a variadic list the given count after the count slot, its last letter repeating; fills out (up to maxOut) and returns how many.
 int ComputeStateArgSlots(const char *letters, int given, int *out, int maxOut);
 
+// [Doruk-Aksoy] How many parameter slots an action's frame fills: one a letter, or for a variadic list its count slot and the given arguments.
+int ComputeArgSlotCount(const char *letters, int given);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_CLIENTSCRIPT_COMPUTE_H__

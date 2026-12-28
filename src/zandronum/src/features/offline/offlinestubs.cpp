@@ -76,6 +76,7 @@ bool IsServerBrowserOpen( ) { return false; }
 bool ConsumeJoinReady( ) { return false; }
 void JoinTick( ) {}
 void NoteJoinFailed( const char * ) {}
+void NoteLinkJoinStarted( const char * ) {}
 void DrawJoinReadyNotice( bool ) {}
 void SetLeavingLocalGameListener( void ( * )( void ) ) {}
 

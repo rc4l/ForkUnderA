@@ -102,7 +102,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BrainDie)
 		} while (count != 0);
 	}
 
-	G_ExitLevel (0, false);
+	zx::levelexit::RequestNormalExit (zx::levelexit::BY_BOSS, self);	// [Doruk-Aksoy] features/level-exit
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BrainSpit)

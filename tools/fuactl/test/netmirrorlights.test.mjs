@@ -25,10 +25,9 @@ test("the cycler changes state every 3 tics and the settler keeps its second fra
   assert.ok(text.includes("decorate.txt") && text.includes("gldefs.txt"));
 });
 
-test("the configs run levels 2 and 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap", "snap3"]);
-  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 2);
-  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
+test("the configs run level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
+  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 3);
 });
 
 test("lightsAt counts the drawn dynamic lights on a spot only, not dormant ones", () => {

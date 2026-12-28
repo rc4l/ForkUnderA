@@ -4043,6 +4043,7 @@ UNSAFE_CCMD(restart)
 	Args->RemoveArgs("-oldsprites");
 	// [BB]
 	Args->RemoveArgs("-connect");
+	Args->RemoveArgs("-joinlink");
 
 	if (argv.argc() > 1)
 	{

@@ -4564,6 +4564,17 @@ TEST(SnapshotFormat, AnAppearAgeKeepsItsTicsUnderTheSentinel)
 	EXPECT_EQ(254, (int)st.qtics) << "its stay at its stamped entry, unclamped";
 }
 
+// [Doruk-Aksoy] A frozen monster's age stops at a cap, so its records name a later entry each time for one pass, where a long state's own next pass looks the same and must not count.
+TEST(SnapshotFormat, AnAppearAgeAtACapIsHeldButForAStateAsLongItself)
+{
+	EXPECT_FALSE(ComputeAppearAgeHeld(126, 130, 4));
+	EXPECT_TRUE(ComputeAppearAgeHeld(127, 131, 4)) << "the byte's cap";
+	EXPECT_TRUE(ComputeAppearAgeHeld(4, 254, 4)) << "held under the sentinel";
+	EXPECT_TRUE(ComputeAppearAgeHeld(127, 255, -1)) << "a rest's";
+	EXPECT_FALSE(ComputeAppearAgeHeld(0, 254, 300)) << "a 300-tic state's own";
+	EXPECT_FALSE(ComputeAppearAgeHeld(127, 200, 127));
+}
+
 // [Kaori-Chani] A branch observed on its state's entry goes as SNAPEV_BRANCH, a late one as
 // SNAPEV_BRANCHAGED with its age a byte after the tic, and each reads back its own age (v43).
 TEST(SnapshotFormat, ALateBranchEventCarriesItsAgeAndAnOnTimeOneNoByte)

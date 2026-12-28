@@ -60,7 +60,7 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
 }
 
 export const CONFIGS = [
-  ...onSnapshots([{ name: "snap2", players: 1, observers: 1 }, { name: "snap3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]),
+  ...onSnapshots([{ name: "snap3", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 } }]),
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netdropstop", wad: buildDropStopPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

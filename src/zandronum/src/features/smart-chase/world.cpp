@@ -46,22 +46,6 @@ bool MonstersOpen(const line_t &line)
 		(level.flags2 & LEVEL2_LAXMONSTERACTIVATION) && !(line.flags & ML_SECRET) && line.args[1] < 64);
 }
 
-bool SendsMonsters(const line_t &line)
-{
-	switch (line.special)
-	{
-	case Teleport:
-	case Teleport_NoFog:
-	case Teleport_NoStop:
-	case Teleport_Line:
-	case Teleport_ZombieChanger:
-		return (line.activation & (SPAC_MCross | SPAC_AnyCross)) != 0 ||
-			((line.activation & SPAC_Cross) && ((line.flags & ML_MONSTERSCANACTIVATE) || (level.flags2 & LEVEL2_LAXMONSTERACTIVATION)));
-	default:
-		return false;
-	}
-}
-
 // [Doruk-Aksoy] Lifts that go back to where they came from, which both their stops are linked for.
 bool ComesBack(DPlat::EPlatType type)
 {
@@ -246,6 +230,37 @@ void ReadLayers()
 }
 
 } // namespace
+
+bool SendsMonsters(const line_t &line)
+{
+	switch (line.special)
+	{
+	case Teleport:
+	case Teleport_NoFog:
+	case Teleport_NoStop:
+	case Teleport_Line:
+	case Teleport_ZombieChanger:
+		return (line.activation & (SPAC_MCross | SPAC_AnyCross)) != 0 ||
+			((line.activation & SPAC_Cross) && ((line.flags & ML_MONSTERSCANACTIVATE) || (level.flags2 & LEVEL2_LAXMONSTERACTIVATION)));
+	default:
+		return false;
+	}
+}
+
+bool StandsAt(AActor *walker, int64_t x, int64_t y, fixed_t height, fixed_t &floor, bool first, FCheckPosition &tm)
+{
+	walker->z = floor;
+	if (!P_CheckPosition(walker, FromSixteenths(x), FromSixteenths(y), tm))
+		return false;
+	// [Doruk-Aksoy] The check leaves an actor's top to who moves there.
+	if (tm.stepthing != NULL)
+		tm.floorz = std::max(tm.floorz, tm.stepthing->z + tm.stepthing->height);
+	const fixed_t ceiling = tm.ceilingsector != NULL ? std::max(tm.ceilingz, CeilingAt(tm.ceilingsector, FromSixteenths(x), FromSixteenths(y))) : tm.ceilingz;
+	if (ceiling - tm.floorz < height || tm.floorz - tm.dropoffz > 24 * FRACUNIT || (!first && abs(tm.floorz - floor) > 24 * FRACUNIT))
+		return false;
+	floor = tm.floorz;
+	return true;
+}
 
 fixed_t CeilingAt(const sector_t *sector, fixed_t x, fixed_t y)
 {

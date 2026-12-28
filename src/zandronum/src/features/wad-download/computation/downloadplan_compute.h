@@ -54,6 +54,9 @@ std::string UrlEscapeFileName(const std::string &name);
 // a .exe, a .dll, a .bat or a .cfg.
 bool IsSafeDownloadName(const std::string &name);
 
+// [Kaori-Chani] Whether Windows opens a device for `name`, whatever its case or extension.
+bool ComputeReservedDeviceName(const std::string &name);
+
 // Full URLs to try for `filename`, in order. For each site, three spellings of the name are tried --
 // as the server spelled it, all-lowercase, all-uppercase -- because mirrors are case-sensitive web
 // servers and the same WAD is filed under all three across the ecosystem. Spellings that coincide are

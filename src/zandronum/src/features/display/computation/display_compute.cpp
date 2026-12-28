@@ -3,31 +3,24 @@
 
 #include "features/display/computation/display_compute.h"
 
-#include <math.h>
-
 namespace zx { namespace display {
 
 namespace {
 
-// [rc4l] NaN reads as `lo`: a level below black after contrast is NaN under gamma's pow, and casting NaN to a ramp entry is undefined.
-template<class T> T Clamp(T v, T lo, T hi) { return v > lo ? (v > hi ? hi : v) : lo; }
+// [Doruk-Aksoy] NaN, which a console can put in a cvar, reads as `lo`, so the shader never gets one.
+float Clamp(float v, float lo, float hi) { return v > lo ? (v > hi ? hi : v) : lo; }
 
 } // namespace
 
-void ComputeGammaRamp(float gamma, float contrast, float brightness, unsigned short ramp[768])
+GammaCurve ComputeGammaCurve(float gamma, float contrast, float brightness)
 {
-	gamma = Clamp(gamma, 0.1f, 4.f);
-	contrast = Clamp(contrast, 0.1f, 3.f);
-	brightness = Clamp(brightness, -0.8f, 0.8f);
-	const double invgamma = 1 / gamma;
-	const double norm = pow(255., invgamma - 1);
-	for (int i = 0; i < 256; i++)
-	{
-		double val = i * contrast - (contrast - 1) * 127;
-		if (gamma != 1) val = pow(val, invgamma) / norm;
-		val += brightness * 128;
-		ramp[i] = ramp[i + 256] = ramp[i + 512] = (unsigned short)Clamp<double>(val * 256, 0, 0xffff);
-	}
+	GammaCurve curve;
+	curve.invGamma = 1.f / Clamp(gamma, 0.1f, 4.f);
+	curve.contrast = Clamp(contrast, 0.1f, 3.f);
+	// [Doruk-Aksoy] Contrast turns about level 127 of 255 and full brightness adds 128, as the ramp's entries had it.
+	curve.offset = (1.f - curve.contrast) * 127.f / 255.f;
+	curve.brightness = Clamp(brightness, -0.8f, 0.8f) * 128.f / 255.f;
+	return curve;
 }
 
 int ComputePaletteBrightness(const unsigned *argb, int count)

@@ -15,5 +15,5 @@ test("the pk3 bases its status bar on Strife's, carries LOG5 and calls SendToCom
   for (const name of ["maps/MAP01.wad", "sbarinfo.txt", "base Strife;", "log5.txt", LOG_TEXT, "Communicator"]) assert.ok(text.includes(name), name);
   const at = LOG_SCRIPT.indexOf(SPECIAL.SendToCommunicator);
   assert.deepEqual(LOG_SCRIPT.slice(at - 9, at + 1).filter((_, i) => i % 2 === 1), [5, 0, 0, 0, SPECIAL.SendToCommunicator]);
-  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 2);
+  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 3);
 });

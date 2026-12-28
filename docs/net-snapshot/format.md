@@ -172,7 +172,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   the wide form, often enough in some scenes that it is a real path. Within v42 the wide form's
   low 7 bits are the record's age (`SNAP_APPEAR_AGE_MASK`): the tics since the server entered
   the state, 0 for a record sent on the tic it changed, at most 127 and at most 254 less
-  qtics (`TicAge`, `AppearAgeSent`), so a late record goes wide
+  qtics (`TicAge`, `AppearAgeSent`; at a cap `ComputeAppearAgeHeld` says so), so a late record goes wide
   and an on-time one is written as before; v41's wide first byte was the flag alone, so an
   older stream reads 0. The server sends qtics as it is at the snapshot, and the reader adds
   the age back (`StampAppearTics`), so qtics is the state's tics at its entry either way.

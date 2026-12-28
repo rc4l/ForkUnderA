@@ -1,6 +1,6 @@
 // [Doruk-Aksoy] fua_GetActorMotion (features/actor-motion): exit 0 when, sampled every tic for WINDOW tics, a wandering monster's motion adds up to where it walked
 // and its total matches the path it took while GetActorVelX reads 0, a gliding thing's motion is exactly its velocity with y read back from the channel array,
-// and a monster stopped in a still frame reads 0 once its last step's interval has passed; offline and on the server at snapshot level 2.
+// and a monster stopped in a still frame reads 0 once its last step's interval has passed; offline and on the server at snapshot level 3.
 //
 // usage:  node scenarios/actormotion.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";

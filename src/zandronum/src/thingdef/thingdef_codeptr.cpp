@@ -985,6 +985,8 @@ static void DoJump(AActor * self, FState * CallingState, FState *jumpto, StateCa
 	if (jumpto == NULL) return;
 	// [Doruk-Aksoy] uzdoom@62afe5f0a9: a call in a { } block hands its jump to the block, which takes it only when returned.
 	if (zx::decorateblocks::CaptureJump(self, CallingState, jumpto, clientUpdateFlags.GetValue())) return;
+	// [Doruk-Aksoy] A snapshot mirror running a frame a jump passed takes its effects and not its jump, the record's set being where it goes.
+	if (zx::netsnapshot::MirrorRunsAlone(self)) return;
 
 	// [overlay] The psprite layer whose state action is currently running (0 = not a psprite
 	// action), and its node. Used to route the jump to the executing layer below.

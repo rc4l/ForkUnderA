@@ -1,6 +1,6 @@
 # capture: the server's snapshot tick
 
-Covers: src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute.h, src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute.cpp, src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/unwalk_compute.h, src/zandronum/src/features/net-snapshot/computation/unwalk_compute.cpp, src/zandronum/src/features/net-snapshot/computation/unwalk_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute.h, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute.cpp, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.h, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/fade_compute.h, src/zandronum/src/features/net-snapshot/computation/fade_compute.cpp, src/zandronum/src/features/net-snapshot/computation/fade_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/entryage_compute.h, src/zandronum/src/features/net-snapshot/computation/entryage_compute.cpp, src/zandronum/src/features/net-snapshot/computation/entryage_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/detour_compute.h, src/zandronum/src/features/net-snapshot/computation/detour_compute.cpp, src/zandronum/src/features/net-snapshot/computation/detour_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/computation/filename_compute.h, src/zandronum/src/features/net-snapshot/computation/filename_compute.cpp, src/zandronum/src/features/net-snapshot/computation/filename_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute.h, src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute.cpp, src/zandronum/src/features/net-snapshot/computation/jumpdraw_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/unwalk_compute.h, src/zandronum/src/features/net-snapshot/computation/unwalk_compute.cpp, src/zandronum/src/features/net-snapshot/computation/unwalk_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute.h, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute.cpp, src/zandronum/src/features/net-snapshot/computation/dirtycls_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute.h, src/zandronum/src/features/net-snapshot/computation/proptell_compute.cpp, src/zandronum/src/features/net-snapshot/computation/proptell_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.h, src/zandronum/src/features/net-snapshot/computation/propcensus_compute.cpp, src/zandronum/src/features/net-snapshot/computation/propcensus_compute_test.cpp, src/zandronum/src/features/net-snapshot/capture.h, src/zandronum/src/features/net-snapshot/capture.cpp, src/zandronum/src/features/net-snapshot/report.h, src/zandronum/src/features/net-snapshot/report.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute.h, src/zandronum/src/features/net-snapshot/computation/budget_compute.cpp, src/zandronum/src/features/net-snapshot/computation/budget_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute.h, src/zandronum/src/features/net-snapshot/computation/law_compute.cpp, src/zandronum/src/features/net-snapshot/computation/law_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute.h, src/zandronum/src/features/net-snapshot/computation/catchup_compute.cpp, src/zandronum/src/features/net-snapshot/computation/catchup_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.h, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/cosmetic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute.h, src/zandronum/src/features/net-snapshot/computation/flags_compute.cpp, src/zandronum/src/features/net-snapshot/computation/flags_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute.h, src/zandronum/src/features/net-snapshot/computation/skybox_compute.cpp, src/zandronum/src/features/net-snapshot/computation/skybox_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.h, src/zandronum/src/features/net-snapshot/computation/modeltext_compute.cpp, src/zandronum/src/features/net-snapshot/computation/modeltext_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute.h, src/zandronum/src/features/net-snapshot/computation/trail_compute.cpp, src/zandronum/src/features/net-snapshot/computation/trail_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute.h, src/zandronum/src/features/net-snapshot/computation/legacy_compute.cpp, src/zandronum/src/features/net-snapshot/computation/legacy_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/fade_compute.h, src/zandronum/src/features/net-snapshot/computation/fade_compute.cpp, src/zandronum/src/features/net-snapshot/computation/fade_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/entryage_compute.h, src/zandronum/src/features/net-snapshot/computation/entryage_compute.cpp, src/zandronum/src/features/net-snapshot/computation/entryage_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/detour_compute.h, src/zandronum/src/features/net-snapshot/computation/detour_compute.cpp, src/zandronum/src/features/net-snapshot/computation/detour_compute_test.cpp
 
 ## Responsibility
 
@@ -125,7 +125,9 @@ The pump and the client lifecycle:
 - `ServerBetweenTics`: from `SERVER_Tick`'s wait for the next tic, about once a millisecond, sends
   the chunk datagrams `fua_snap_debug_chunkdelay` held once their time comes.
 - `ClientConnected`, `ClientDisconnected`: per-slot state; both must be wired, since a slot whose
-  state outlives its occupant is delta'd against the previous player's world.
+  state outlives its occupant is delta'd against the previous player's world. The first is called
+  once the server accepts the attempt, and the second gives the slot's memory back
+  ([clienttrack.md](clienttrack.md#a-slots-memory)).
 - `ClientAcknowledged`: an ack of a datagram sequence, folded by the per-client pass.
 - `MapChanged`: before a level loads, forgets presence on both sides, since `IDList::clear` hands
   the old map's ids to the new map's actors.
@@ -416,16 +418,18 @@ The property slots:
     start one and again to read it.
 
 Mirror spawns (the client reads these too):
-- `IsSpawnerState`, `ClassSpawns`, `OwnsSpecialExpression`: the nine spawner actions (`A_SpawnItem`,
+- `IsSpawnerState`, `ClassSpawns`, `StateRunsSpecial`: the nine spawner actions (`A_SpawnItem`,
   `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnDebris`, `A_SpawnProjectile`, `A_SpawnObject`, and
   three that spawn a fixed class a client makes for itself: `A_Tracer`'s smoke and
   `A_BrainScream`'s and `A_BrainExplode`'s rockets) and the client marks a mirror runs as it runs
   them (a decal, particles, sprite and view offsets), a class with a spawner state it owns, inherits
-  or can reach (`AnyReachableState`, cached by class index), and a class whose parameter expression runs a special.
+  or can reach (`AnyReachableState`, cached by class index), and a frame whose own parameters, or
+  anything in its `{ }` block, run a special or a script, which a mirror refuses while it runs the
+  class's other frames (cached by state).
 - `IsWeaponMoveState`: a frame that runs `A_Raise` or `A_Lower`, by which a psprite record is told
   from one past the raise ([ghostactor.md](ghostactor.md)).
 - `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
-  in a class whose parameter expression runs a special, working its name and arguments out as a
+  where its parameters run a special, working its name and arguments out as a
   legacy client's copy did.
 - `MirrorRunsCall`: one call of a `{ }` block a mirror runs, made there only when a mirror runs it
   in a frame of its own (a spawner, a client mark, `A_ClientsideACSExecute`, `A_Jump` or a range
@@ -450,8 +454,13 @@ Mirror spawns (the client reads these too):
   comes from `MirrorDrawTic`, and it draws the same branch. A spawning block of that kind still
   runs on a mirror, its `A_Jump` numbered but never jumping (A12). `ClassMirrorRuns` gives such a
   class's mirror a ring. The `A_JumpIf` actions and an inventory or weapon state's `A_Jump`
-  (its owner not the actor) still roll. A frame's tests, and whether its owner's parameters run a
-  special, are found once a state, as the owner's search walks every class.
+  (its owner not the actor) still roll. A frame's tests, and whether its parameters run a special,
+  are found once a state.
+- `SkipJumpDraws`: a frame a mirror refuses takes the call numbers the server gave it
+  (`ComputeFrameJumpCalls`, `ComputeSkipJumpCalls`), so the next `A_Jump` of the tic draws by the
+  server's number: a plain `A_Jump`'s, a jumping or spawning block's, and each `A_Jump` a block always
+  makes (`FrameCallReader::always`). One under a condition can't be told on a mirror, and isn't
+  counted. `MirrorSpawnAction` asks it, but not for a frame refused as run already.
 - `TracerTic`: `A_Tracer`'s clock, whose one tic in four smokes and, on the server, steers. On a
   snapshot server in no demo it is the game tic the frames carry in place of `level.time`, which
   moves only which tics home, and a mirror's is the tic of the step or record set running it, from
@@ -498,7 +507,8 @@ Mirror spawns (the client reads these too):
 The module's own files:
 - `SnapFilePath`, `SnapFileFind`, `SnapFileNameBad`: a name resolved inside
   `M_GetFuaUserPath()/net-snapshot`, a name found there for a reader, and the check that refuses a
-  path separator before anything is resolved ([tools.md](tools.md)).
+  path separator or a Windows device's name (`ComputeSnapFileNameBad`,
+  `computation/filename_compute.h`) before anything is resolved ([tools.md](tools.md)).
 
 The byte budgets (`computation/budget_compute.h`):
 - `ComputePacketRoom`: the largest snapshot command one datagram may carry at a packet size, its
@@ -752,8 +762,8 @@ Reports and tools: `fua_snap_stats` (report every N seconds, 0 off: the server's
 alone, the console saying once where it goes, or that no log file is open or `msg` above 0 drops it;
 a client's own to its console), `fua_snap_cosmetics` with an optional filter (the classified
 cosmetic set), `fua_snap_record` with a file name and `fua_snap_stoprecord` (the `.zsnap` recorder,
-server only), `fua_snap_planedump` (no argument, all, or a sector index), `fua_snap_sectorcheck`
-with a tag, `fua_snap_soundcount`, `fua_snap_polycheck`, `fua_csnap_planetrace` (client only; a
+server only, both `UNSAFE_CCMD`, so typed or bound but never run by a script), `fua_snap_planedump`
+(no argument, all, or a sector index), `fua_snap_sectorcheck` with a tag, `fua_snap_soundcount`, `fua_snap_polycheck`, `fua_csnap_planetrace` (client only; a
 sector index, -1 for every write) and `fua_snap_linkcensus` (the link graph at each join).
 `fua_snap_planedump` walks `sectors[]` by index, since a linked lift is driven from a control sector
 that is not the one on screen; run it on the server and each client at the same moment and diff the
@@ -953,6 +963,7 @@ the server's rule, which leaves a spawn to clients only inside a networked proje
 with the gate on, the step as an eighth of the xy velocity or else of the speed, and the mirror's
 spawns: eight to a tic's advance, as many however frames split it, a short advance only carrying,
 none when not flying, none for a jump past the travel, and a carry out of range starting over.
+`computation/filename_compute_test.cpp` takes a plain name, an empty one, a path and a device's.
 `computation/fade_compute_test.cpp` takes the kind and direction, the pulse against a copy of
 Tick's loop from ten starts either way over 400 tics and over an hour by its period, the stealth
 fade either way from seven starts and three floors past its clamp, a rise landing on opaque, a

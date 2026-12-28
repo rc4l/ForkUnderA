@@ -1791,6 +1791,7 @@ OptionMenu GameplayOptions
 	Option "Check ammo for weapon switch",	"sv_dontcheckammo", "NoYes"
 	Option "Icon's death kills its spawns",	"sv_killbossmonst", "YesNo"
 	Option "End sector counts for kill %",	"sv_nocountendmonst", "NoYes"
+	Option "Exit floors hurt players",	"sv_fua_nodeathexits", "NoYes" // [Doruk-Aksoy] features/level-exit
 	// [TP] Zandronum dmflags
 	Option "Allow player identification",	"sv_noidentifytarget", "NoYes"
 	Option "Allow actor identification",	"sv_fua_noidentifyactors", "NoYes" // [MobiusU9B]

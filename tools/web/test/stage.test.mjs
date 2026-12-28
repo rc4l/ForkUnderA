@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { engineData, headCommit, manifest, pinSource, stage } from '../stage.mjs';
+import { engineData, headCommit, iwadLists, manifest, pinSource, stage } from '../stage.mjs';
 import { scratch } from './scratch.mjs';
 
 test('the engine data is every pk3 in the build directory, in name order', () => {
@@ -32,6 +32,21 @@ test('staging copies the module, the page and the data, with Freedoom and its li
   assert.equal(fs.readFileSync(path.join(out, 'data', 'freedoom-license.txt'), 'utf8'), 'bsd');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, 'data', 'files.json'), 'utf8')),
     [{ name: 'fua_core_k.pk3', size: 4 }, { name: 'freedoom2.wad', size: 4 }]);
+  const iwads = JSON.parse(fs.readFileSync(path.join(out, 'data', 'iwads.json'), 'utf8'));
+  assert.ok(iwads.free.includes('freedoom2.wad') && !iwads.free.includes('doom2.wad'));
+  assert.equal(iwads.standIns['doom2.wad'], 'freedoom2.wad');
+  assert.ok(iwads.versions['doom2.wad'].length > 0);
+});
+
+test('the lists of IWADs are read past their comments, and a version is a SHA-256', () => {
+  const config = scratch();
+  const sum = 'ab'.repeat(32), other = 'cd'.repeat(32);
+  fs.writeFileSync(path.join(config, 'iwadallowlist.txt'), `# name | sum\r\nfree.wad | ${sum} | 1\r\nfree.wad  | ${other} | 2\r\n\r\nother.wad | - | none\r\n`);
+  fs.writeFileSync(path.join(config, 'iwadsubstitutes.txt'), '# a b\ngame.wad   free.wad   The Game\n');
+  fs.writeFileSync(path.join(config, 'iwadversions.txt'), `# x\ngame.wad | ${sum} | 1.0\ngame.wad | ${other} | 1.1\n`);
+  assert.deepEqual(iwadLists(config), { free: ['free.wad', 'other.wad'], standIns: { 'game.wad': 'free.wad' }, versions: { 'game.wad': [sum, other] } });
+  fs.writeFileSync(path.join(config, 'iwadversions.txt'), 'game.wad | abc | short\n');
+  assert.throws(() => iwadLists(config), /game\.wad needs a SHA-256, not "abc"/);
 });
 
 test('staging without a build says to build first', () => {

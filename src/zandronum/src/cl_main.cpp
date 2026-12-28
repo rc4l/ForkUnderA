@@ -756,6 +756,10 @@ void CLIENT_Construct( void )
 
 		CLIENT_ClearAllPlayers();
 
+		// [rc4l] A link's connect fails back into the server browser and asks to play when it lands.
+		if ( const char *pszLink = Args->CheckValue( "-joinlink" ))
+			zx::NoteLinkJoinStarted( pszLink );
+
 		// If we've elected to record a demo, begin that process now.
 		pszDemoName = Args->CheckValue( "-record" );
 		if ( pszDemoName )

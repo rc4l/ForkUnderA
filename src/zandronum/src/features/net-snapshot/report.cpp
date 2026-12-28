@@ -1057,6 +1057,9 @@ void zx::netsnapshot::snap_MaybeReport()
 	g_pumpGapWorstTics = 0;
 	g_reportSkipped = 0;
 
+	// [Kaori-Chani] Printed with no client too, as a slot let go must hold none.
+	snap_Say("[snap] client tables: %u slots hold them\n", SlotsWithTables());
+
 	if (g_sentPackets != 0)
 	{
 		snap_Say("[snap] sent %u packets, %.1f kB (%.1f kB/s)\n",

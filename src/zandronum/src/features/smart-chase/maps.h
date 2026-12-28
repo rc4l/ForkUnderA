@@ -10,16 +10,19 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "actor.h"
 #include "c_cvars.h"
+#include "p_local.h"
 #include "r_defs.h"
 #include "features/smart-chase/computation/areas_compute.h"
 #include "features/smart-chase/computation/flood_compute.h"
 #include "features/smart-chase/computation/follow_compute.h"
 #include "features/smart-chase/computation/stories_compute.h"
 #include "features/smart-chase/computation/walklinks_compute.h"
+#include "features/smart-chase/computation/ways_compute.h"
 
 EXTERN_CVAR(Int, sv_fua_smartchase)
 EXTERN_CVAR(Bool, fua_dev_smartchase)
@@ -68,6 +71,7 @@ struct Group
 	NodeUse use, useFar;			// by cell, of the monsters with a way to their target and of those no near map serves
 	Spread far;						// empty while nobody needs it
 	std::vector<PlayerMaps> nears;	// by player
+	std::vector<Way> ways;			// learnt from the players
 	unsigned entered = 0;			// goes up when a player comes to another area
 	// [Doruk-Aksoy] Another number whenever a monster that had no way may have one.
 	unsigned Openings() const { return entered + areas.Joined(); }
@@ -87,6 +91,8 @@ struct Stats
 	int64_t asks, askNs, turns, leftAlone, straight, followed, refused, dropped, legs, legTurns, legRefused, aims, aimSteps;
 	// [Doruk-Aksoy] The crowd: chase calls spent waiting or giving way, monsters asked to give way, and the steps they gave.
 	int64_t held, asked, yields, yieldRefused;
+	// [Doruk-Aksoy] Ways: walks of the players' that were news, those a walker got along, those dropped since, and steps along them and refused there.
+	int64_t found, learnt, lost, waySteps, wayWaits, wayRefused;
 	// [Doruk-Aksoy] By kind of chase call: how many, how many of them could fire, and the time their movement took.
 	int64_t calls[kChaseKinds], ready[kChaseKinds], callNs[kChaseKinds];
 };
@@ -121,6 +127,10 @@ inline void NoteCall(const AActor *) {}
 // [Doruk-Aksoy] Raw 16.16 to sixteenths of a unit.
 inline int64_t Sixteenths(fixed_t v) { return (int64_t)v.Raw() >> 12; }
 inline fixed_t FromSixteenths(int64_t v) { return fixed_t::FromRaw(v << 12); }
+inline Wall WallOf(const line_t &line)
+{
+	return Wall{ (int32_t)Sixteenths(line.v1->x), (int32_t)Sixteenths(line.v1->y), (int32_t)Sixteenths(line.v2->x), (int32_t)Sixteenths(line.v2->y) };
+}
 
 inline int GroupOf(const AActor *actor) { return ComputeSizeGroup(actor->radius.Raw(), actor->height.Raw()); }
 inline int NodeAt(const Group &group, int cell) { return ComputePocketNode(g_grid, group.pockets, cell); }
@@ -139,6 +149,7 @@ struct Target
 	int tic = -1;
 	Cells cells;
 	int32_t areas[kMaxLayers];
+	std::vector<int32_t> served;	// those and every area a way leads from into them
 };
 const Target &TargetOf(const Group &group, const AActor *actor);
 // [Doruk-Aksoy] The first of them, or -1.
@@ -165,10 +176,34 @@ Field FieldAt(const Group &group, int cell, int player);
 // [Doruk-Aksoy] crowd.cpp's memory of who waits goes with the level.
 void ForgetCrowd();
 
+// [Doruk-Aksoy] ways.cpp, what the players' walks tell the maps.
+// [Doruk-Aksoy] Notes where every player walks and which of it is news.
+void WatchTrails();
+// [Doruk-Aksoy] Goes on trying the ways found for this size of walker, with this one's body for the engine's checks.
+void TryWays(AActor *walker, int g);
+void DropWay(int g, const Way *way);
+#ifdef FUA_DIAGNOSTICS
+// [Doruk-Aksoy] Tries every teleport line players and monsters share with this body and prints how many could be ways.
+void TryLines(AActor *walker);
+#endif
+// [Doruk-Aksoy] While a player stands on what the maps do not show, the last cell they knew stands for it.
+void KeepLastKnown(int g, const AActor *player, Cells &cells);
+// [Doruk-Aksoy] Whether the maps show the floor an actor stands on.
+bool OnMap(const Group &group, const Cells &cells, const AActor *actor);
+// [Doruk-Aksoy] Adds the areas the ways lead from into these.
+void AddFeeding(const Group &group, std::vector<int32_t> &areas);
+void ForgetWays();
+// [Doruk-Aksoy] The points a walker of this size crosses a teleport line by, before and behind it, from where it stands.
+std::pair<WayPoint, WayPoint> CrossingFrom(int g, int line, const WayPoint &from);
+
 // [Doruk-Aksoy] world.cpp, the level as a walker finds it: doors, 3D floors by layer, and lifts.
 void ReadWorld();
 void ForgetWorld();
 LineState StateOf(const line_t &line, const SizeGroup &size, int layer);
+// [Doruk-Aksoy] Whether a monster that crosses the line is sent elsewhere.
+bool SendsMonsters(const line_t &line);
+// [Doruk-Aksoy] Whether the engine lets a walker of its radius and this height stand at a place in sixteenths, stepping there from floor, or put there first; floor becomes the place's, an actor's top it can walk on included.
+bool StandsAt(AActor *walker, int64_t x, int64_t y, fixed_t height, fixed_t &floor, bool first, FCheckPosition &tm);
 // [Doruk-Aksoy] A sector's ceiling, or where it goes when it is a door monsters open.
 fixed_t CeilingAt(const sector_t *sector, fixed_t x, fixed_t y);
 // [Doruk-Aksoy] The floor a layer shows of the sector there.

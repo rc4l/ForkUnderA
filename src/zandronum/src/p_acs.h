@@ -35,6 +35,7 @@
 #ifndef __P_ACS_H__
 #define __P_ACS_H__
 
+#include <cstdint>
 #include "dobject.h"
 #include "dthinker.h"
 #include "doomtype.h"
@@ -50,12 +51,14 @@
 #include "features/acs-queries/computation/queries_compute.h"
 #include "features/acs-traces/computation/traces_compute.h"
 #include "features/actor-refs/spawnlist.h"
+#include "features/event-scripts/computation/eventscripts_compute.h"
 
 #define LOCAL_SIZE				20
 #define NUM_MAPVARS				128
 
 class FFont;
 class FileReader;
+namespace zx { namespace eventscripts { class DamageEvent; } }
 
 
 enum
@@ -290,6 +293,7 @@ struct ScriptPtr
 	WORD VarCount;
 	WORD Flags;
 	ACSLocalArrays LocalArrays;
+	uint64_t fua_events = zx::eventscripts::kAllEvents;	// [Doruk-Aksoy] features/event-scripts: the events an EVENT script handles
 
 	ACSProfileInfo ProfileData;
 };
@@ -512,7 +516,7 @@ public:
 	BYTE *FindChunk (DWORD id) const;
 	BYTE *NextChunk (BYTE *chunk) const;
 	const ScriptPtr *FindScript (int number) const;
-	void StartTypedScripts (WORD type, AActor *activator, bool always, int arg1, bool runNow, bool onlyClientSideScripts=false, int arg2=0, int arg3=0); // [BB] Added arg2+arg3
+	void StartTypedScripts (WORD type, AActor *activator, bool always, int arg1, bool runNow, bool onlyClientSideScripts=false, int arg2=0, int arg3=0, zx::eventscripts::DamageEvent *damageEvent=NULL); // [BB] Added arg2+arg3
 	int CountTypedScripts( WORD type );
 	DWORD PC2Ofs (int *pc) const { return (DWORD)((BYTE *)pc - Data); }
 	int *Ofs2PC (DWORD ofs) const {	return (int *)(Data + ofs); }
@@ -555,7 +559,7 @@ public:
 
 	static const ScriptPtr *StaticFindScript (int script, FBehavior *&module);
 	static const char *StaticLookupString (DWORD index);
-	static void StaticStartTypedScripts (WORD type, AActor *activator, bool always, int arg1=0, bool runNow=false, bool onlyClientSideScripts=false, int arg2=0, int arg3=0); // [BB] Added arg2+arg3
+	static void StaticStartTypedScripts (WORD type, AActor *activator, bool always, int arg1=0, bool runNow=false, bool onlyClientSideScripts=false, int arg2=0, int arg3=0, zx::eventscripts::DamageEvent *damageEvent=NULL); // [BB] Added arg2+arg3
 	static void StaticStopMyScripts (AActor *actor);
 	static int StaticCountTypedScripts( WORD type );
 
@@ -578,6 +582,7 @@ private:
 	BYTE *Chunks;
 	ScriptPtr *Scripts;
 	int NumScripts;
+	zx::eventscripts::TypedScripts TypedScripts;	// [Doruk-Aksoy] features/event-scripts: which of Scripts have each type
 	ScriptFunction *Functions;
 	ACSProfileInfo *FunctionProfileData;
 	int NumFunctions;
@@ -596,6 +601,7 @@ private:
 	static TArray<FBehavior *> StaticModules;
 
 	void LoadScriptsDirectory ();
+	void IndexTypedScripts ();
 
 	static int STACK_ARGS SortScripts (const void *a, const void *b);
 	void UnencryptStrings ();
@@ -1104,7 +1110,7 @@ public:
 	};
 
 	DLevelScript (AActor *who, line_t *where, int num, const ScriptPtr *code, FBehavior *module,
-		const int *args, int argcount, int flags);
+		const int *args, int argcount, int flags, zx::eventscripts::DamageEvent *damageEvent=NULL);
 	~DLevelScript ();
 
 	void Serialize (FArchive &arc);

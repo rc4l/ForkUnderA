@@ -62,7 +62,7 @@ test("the motion judge fails short logs, a short walk, a glider off its velocity
 
 test("the motion config judges only the server on snapshots", async () => {
   assert.deepEqual(CONFIGS.map((c) => c.name), ["snap"]);
-  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 2);
+  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 3);
   const server = { role: "server", c: {} }, player = { role: "player", c: {} };
   let asked, am = walk();
   const run = async (set, steps, opts) => { asked = { steps, opts }; return new Map([[server, { am }], [player, { am: "" }]]); };

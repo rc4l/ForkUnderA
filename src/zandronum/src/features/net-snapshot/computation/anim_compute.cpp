@@ -118,6 +118,16 @@ bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest, int
 	return (apart <= longest + SNAP_MS_SLACK) && ((lap <= 0) || (apart < lap));
 }
 
+int zx::netsnapshot::ComputeMsLappedSlack(int slack, int ranClock, int clock, bool lapped)
+{
+	return (lapped && (ranClock < clock) && (ranClock >= clock - slack)) ? clock - ranClock - 1 : slack;
+}
+
+bool zx::netsnapshot::ComputeTerminalReentry(int restTic, int entryTic, bool lapped)
+{
+	return (entryTic >= restTic) || lapped;
+}
+
 int zx::netsnapshot::ComputeMsBehindTicsLeft(bool bJumps, int ticsLeft)
 {
 	return bJumps ? ticsLeft : 0;

@@ -57,6 +57,7 @@
 // [AK] New #includes.
 #include "campaign.h"
 #include "c_cvars.h"
+#include "features/event-scripts/eventscripts.h"
 #include "features/monster-stairs/monsterstairs.h"	// [Doruk-Aksoy] ResetGameInfo
 #include "computation/musicspec_compute.h"	// [rc4l] ComputeMusicSpec
 #include "features/acs-handles/acshandles.h"	// [Doruk-Aksoy] ReleaseParked
@@ -2666,6 +2667,7 @@ void G_ParseMapInfo (FString basemapinfo)
 	gameinfo.fua_duplicateClasses = zx::decorateuzdoom::kDuplicateFirstWins;	// [Doruk-Aksoy] likewise read again below
 	gameinfo.fua_partialTranslations = false;	// [Doruk-Aksoy] likewise read again below
 	gameinfo.fua_translationPalette = "";	// [Doruk-Aksoy] likewise read again below
+	zx::eventscripts::ResetGameInfo();	// [Doruk-Aksoy] likewise read again below
 	GI_ResetMoveSpeeds();
 
 	// Parse the default MAPINFO for the current game. This lump *MUST* come from zdoom.pk3.

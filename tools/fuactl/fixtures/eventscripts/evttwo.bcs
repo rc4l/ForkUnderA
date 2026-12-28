@@ -1,0 +1,37 @@
+// [Doruk-Aksoy] The second library of scenarios/eventscripts.mjs and neteventscripts.mjs, loaded after evtone, its scripts logging in the same form.
+// [Doruk-Aksoy] Compile with zt-bcc after a change: zt-bcc evttwo.bcs evttwo.o
+#library "evttwo"
+#import "zcommon.bcs"
+
+#define MODE_NESTED 2
+#define MODE_REMOVE 5
+#define MODE_MORPH 6
+
+global int 45:g_mode;
+
+function int PointerTID( int pointer ) {
+   return SetActivator( 0, pointer ) ? ActivatorTID() : -1;
+}
+
+function void Handle( str name, int type, int first ) {
+   Log( s: "zxev ", s: name, s: " ", d: type, s: " ", d: first, s: " ", d: ActivatorTID() );
+   if ( ( type == GAMEEVENT_ACTOR_DAMAGED || type == GAMEEVENT_ACTOR_DAMAGED_PREMOD ) &&
+      ( g_mode == MODE_NESTED || g_mode == MODE_REMOVE || g_mode == MODE_MORPH ) ) {
+      int target = PointerTID( AAPTR_DAMAGE_TARGET );
+      int source = PointerTID( AAPTR_DAMAGE_SOURCE );
+      int inflictor = PointerTID( AAPTR_DAMAGE_INFLICTOR );
+      SetActivator( 0, AAPTR_DAMAGE_TARGET );
+      Log( s: "zxptr after ", s: name, s: " ", d: target, s: " ", d: source, s: " ", d: inflictor );
+   }
+}
+
+script "ZxTwoNamed" ( int type, int first, int second ) event { Handle( "twonamed", type, first ); }
+script 50 ( int type, int first, int second ) event { Handle( "two50", type, first ); }
+
+script 52 ( int type, int first, int second ) event clientside {
+   Log( s: "zxcs ", d: type, s: " ", d: first, s: " ", d: ActivatorTID(), s: " class ", s: GetActorClass( 0 ) );
+}
+
+script 51 ( void ) kill { Log( s: "zxkill two ", d: ActivatorTID() ); }
+script "ZxTwoEnter" ( void ) enter { Log( s: "zxenter two" ); }
+script "ZxTwoOpen" ( void ) open { Log( s: "zxopen two" ); }

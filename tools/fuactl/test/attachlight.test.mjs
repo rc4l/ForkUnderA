@@ -27,7 +27,7 @@ test("the script sends every station to Change, and the config is the snapshot",
   assert.equal(CHANGE_SCRIPT.filter((op) => op === 334).length, STATIONS.length);
   for (const s of STATIONS.keys()) assert.ok(CHANGE_SCRIPT.includes(FIRST_TID + s));
   assert.deepEqual(CONFIGS.map((c) => c.name), ["snap"]);
-  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 2);
+  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 3);
 });
 
 test("a station keeps its lights unless its change says otherwise", () => {
