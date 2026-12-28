@@ -460,8 +460,8 @@ Which map a stream belongs to (`computation/join_compute.h`):
 
 ## Settings
 
-Client only, all archived: `fua_csnap_missile_extrap` (1429 ms; 0 off; a lower value is raised to
-the 50 tics of `SNAP_BALLISTIC_CARRY_TICS`, so an archived 1000 is too), `fua_csnap_age_servertime`
+Client only, all archived: `fua_csnap_missile_extrap` (1858 ms; 0 off; a lower value is raised to
+the 65 tics of `SNAP_BALLISTIC_CARRY_TICS`, so an archived 1429 is too), `fua_csnap_age_servertime`
 (on), `fua_csnap_age_maxjitter` (50 ms; 0 never falls back to arrival).
 
 ## Rules that must hold

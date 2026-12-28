@@ -535,16 +535,17 @@ TEST(SnapshotSample, ABallisticMissileRunsToItsCap)
 }
 
 // [Kaori-Chani] The server sends a missile's place again the tic after its wait, so a client that
-// lost two in a row is carried to the next, whatever an older archived setting says.
+// lost two in a row is carried to the next, however a cut fell on them (a wait before it, 30 tics
+// of it, and a wait after a send it lost last), whatever an older archived setting says.
 TEST(SnapshotSample, AMissileIsCarriedPastTwoLostRefreshes)
 {
 	const unsigned int refresh = SNAP_BALLISTIC_MAX_TICS + 1;
 	const unsigned int least = ComputeMissileCapMS(500);
-	EXPECT_EQ(1429u, least);
-	EXPECT_GT(least * TICRATE, 3 * refresh * 1000);
+	EXPECT_EQ(1858u, least);
+	EXPECT_GT(least * TICRATE, (SNAP_BALLISTIC_MAX_TICS + 2 * refresh + refresh) * 1000);
 	EXPECT_EQ(least, ComputeMissileCapMS(1));
-	EXPECT_EQ(least, ComputeMissileCapMS(1000));
-	EXPECT_EQ(1500u, ComputeMissileCapMS(1500));
+	EXPECT_EQ(least, ComputeMissileCapMS(1429));
+	EXPECT_EQ(1900u, ComputeMissileCapMS(1900));
 	EXPECT_EQ(0u, ComputeMissileCapMS(0)) << "off";
 	EXPECT_EQ(0u, ComputeMissileCapMS(-1));
 }

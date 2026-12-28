@@ -3322,7 +3322,7 @@ radius, the terminal promotion cap and gate, the death-event copies, the animref
 measurement), the two nolegacy player gates, the client's mover apply and non-block, the sampler's
 velocity exit (100 ms), the animation resync (1000 ms), the hide-legacy and player-mirror switches,
 and `snap_extrap` 0 with the ms extrapolation path it selected. `SNAP_BALLISTIC_CARRY_TICS`,
-three of the server's waits and a little more, is bound to `CLENT_MISSILE_EXTRAP_MAX_MS` at compile
+four of the server's waits and a little more, is bound to `CLENT_MISSILE_EXTRAP_MAX_MS` at compile
 time, and an archived `fua_csnap_missile_extrap` below it is raised on read. The three tunes tested
 off their defaults now default to the tested value.
 
@@ -3758,13 +3758,13 @@ what would reopen it.
 
 - **What:** a projectile flying straight or under gravity pauses in mid-air on a client that hears
   nothing for more than about a second, until its next place comes. Legacy flies on.
-- **Why it stands:** a client carries one for 50 tics past its last place
-  (`SNAP_BALLISTIC_CARRY_TICS`), so it flies on through two lost updates in a row. The server sends
-  a place every 15 tics, so a cut of about 1 to 1.4 seconds uses that up, depending on when the last
-  one came. Kaori accepted this as fair for an interruption that long.
-- **Measured:** over cuts of 30 tics at 100 ms, 4 or 5 frames of about 7,200 held in most runs,
-  under a tic at a time (`netmissilecarry`): the last place was 1,442 to 1,452 ms old there, and two
-  lost updates account for 45 tics, 1,286 ms, of it. Where the rest comes from isn't known yet.
+- **Why it stands:** a client carries one for 65 tics past its last place
+  (`SNAP_BALLISTIC_CARRY_TICS`), so it flies on through two lost updates in a row, however a cut
+  fell on them. The server sends a place every 15 tics, so a cut of about 1 to 1.8 seconds uses that
+  up, depending on when the last one came. Kaori accepted this as fair for one that long.
+- **Measured:** at 50 tics, cuts of 30 at 100 ms held four missiles a frame each in most runs
+  (`netmissilecarry`), their places 49 tics old with every snapshot after the cut in: a send lost
+  near a cut's end starts the 15 tics over. At 65 not measured yet.
 - **Reopens it:** players reporting pauses on shorter interruptions.
 
 ## Appendix C — key existing assets and their fates

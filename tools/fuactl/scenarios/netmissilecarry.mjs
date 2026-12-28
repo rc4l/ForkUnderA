@@ -1,8 +1,9 @@
 // [Kaori-Chani] A missile flies on through two lost place updates in a row: exit 0 when, at level 3
 // and 100 ms, no client held one in mid-air for want of a newer place over cuts of 30 tics.
 // [Kaori-Chani] The server sends a straight missile's place every 15 tics, so a cut of 30 loses two
-// of each one's. The missiles leave 4 tics apart, all still flying after the last cut, and a client
-// counts the frames it holds one at the end of its carry ("FROZEN at cap").
+// of each one's, and a send lost near its end puts the next off by up to 14 more. The missiles
+// leave 4 tics apart, all still flying after the last cut, and a client counts the frames it holds
+// one at the end of its carry ("FROZEN at cap").
 //
 // usage:  node scenarios/netmissilecarry.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";

@@ -582,9 +582,9 @@ Cosmetic events:
 - **No engine headers.** Engine values the format restates (effect bits, `TRANSLATION_SHIFT`,
   translation table count) are asserted against the engine where they are captured.
 - **Two lost refreshes don't stop a missile.** The server sends a straight flight's place again the
-  tic after `SNAP_BALLISTIC_MAX_TICS`, so a client carries one over three of those waits and five
-  tics more (`SNAP_BALLISTIC_CARRY_TICS`); that its default cap is as long is asserted in
-  `entities.cpp`.
+  tic after `SNAP_BALLISTIC_MAX_TICS`, so a client carries one over four of those waits and five
+  tics more (`SNAP_BALLISTIC_CARRY_TICS`): two lost take three, and a cut can start the beat over;
+  that its default cap is as long is asserted in `entities.cpp`.
 
 ## Engine hooks
 
