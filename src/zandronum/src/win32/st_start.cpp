@@ -53,6 +53,7 @@
 #include "s_sound.h"
 #include "m_argv.h"
 #include "d_main.h"
+#include "features/startup/zx_startup.h"
 
 // MACROS ------------------------------------------------------------------
 
@@ -364,6 +365,7 @@ void FBasicStartupScreen::Progress()
 		CurPos++;
 		SendMessage (ProgressBar, PBM_SETPOS, CurPos, 0);
 	}
+	zx::startup::Beat ("Loading textures", CurPos, MaxPos);
 }
 
 //==========================================================================

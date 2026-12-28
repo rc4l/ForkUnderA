@@ -106,6 +106,7 @@
 #include "campaign.h"
 #include "serverconsole/serverconsole.h"
 #include "features/fatallog/fatallog.h"
+#include "features/startup/computation/startup_compute.h"   // [Doruk-Aksoy] ComputeSecondsPerCycle
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 #include "features/acs-keyinput/uicursor.h"   // [Doruk-Aksoy] a script UI mode's pointer
 #include <cstddef>
@@ -672,46 +673,31 @@ void SetLanguageIDs()
 //
 //==========================================================================
 
+static LARGE_INTEGER CPUClockStart;
+static cycle_t CPUClockCycles;
+
+void I_StartCPUClock()
+{
+	CheckCPUID (&CPU);   // [Doruk-Aksoy] a 32-bit rdtsc() asks it first
+	QueryPerformanceCounter (&CPUClockStart);
+	CPUClockCycles.Reset ();
+	CPUClockCycles.Clock ();
+}
+
 void CalculateCPUSpeed()
 {
-	LARGE_INTEGER freq;
+	LARGE_INTEGER freq, now;
 
 	QueryPerformanceFrequency (&freq);
 
 	if (freq.QuadPart != 0 && CPU.bRDTSC)
 	{
-		LARGE_INTEGER count1, count2;
-		cycle_t ClockCalibration;
-		DWORD min_diff;
+		// [Doruk-Aksoy] Counted since the program started, which is long past 55 ms by now, where this used to stop the launch for them.
+		do { QueryPerformanceCounter (&now); }
+		while (zx::startup::ComputeClockTicksLeft (now.QuadPart - CPUClockStart.QuadPart, freq.QuadPart) > 0);
+		CPUClockCycles.Unclock ();
 
-		ClockCalibration.Reset();
-
-		// Count cycles for at least 55 milliseconds.
-        // The performance counter may be very low resolution compared to CPU
-        // speeds today, so the longer we count, the more accurate our estimate.
-        // On the other hand, we don't want to count too long, because we don't
-        // want the user to notice us spend time here, since most users will
-        // probably never use the performance statistics.
-        min_diff = freq.LowPart * 11 / 200;
-
-		// Minimize the chance of task switching during the testing by going very
-		// high priority. This is another reason to avoid timing for too long.
-		SetPriorityClass(GetCurrentProcess(), REALTIME_PRIORITY_CLASS);
-		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-
-		// Make sure we start timing on a counter boundary.
-		QueryPerformanceCounter(&count1);
-		do { QueryPerformanceCounter(&count2); } while (count1.QuadPart == count2.QuadPart);
-
-		// Do the timing loop.
-		ClockCalibration.Clock();
-		do { QueryPerformanceCounter(&count1); } while ((count1.QuadPart - count2.QuadPart) < min_diff);
-		ClockCalibration.Unclock();
-
-		SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
-		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
-
-		PerfToSec = double(count1.QuadPart - count2.QuadPart) / (double(ClockCalibration.GetRawCounter()) * freq.QuadPart);
+		PerfToSec = zx::startup::ComputeSecondsPerCycle (now.QuadPart - CPUClockStart.QuadPart, freq.QuadPart, CPUClockCycles.GetRawCounter ());
 		PerfToMillisec = PerfToSec * 1000.0;
 	}
 
@@ -731,8 +717,7 @@ void I_Init()
 	CalculateCPUSpeed();
 	DumpCPUInfo(&CPU);
 
-	// [BB] CalculateCPUSpeed() messes with the priority, so I think it's a good place
-	// to set the server priority afterwards.
+	// [BB] Set the server priority.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 	{
 		SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);

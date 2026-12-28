@@ -25,6 +25,9 @@ std::string IwadRegistryRoot( void );
 // every IWAD the engine touches without keeping a list of what has been done.
 std::string RegisterIwad( const char *path );
 
+// [Doruk-Aksoy] Whether this very file was stored by an earlier call or launch and has not changed since, answered without reading it.
+bool IwadIsRegistered( const char *path );
+
 } // namespace zx
 
 #endif // ZX_IWADREGISTRY_H
