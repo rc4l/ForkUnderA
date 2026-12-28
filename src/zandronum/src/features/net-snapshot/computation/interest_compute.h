@@ -96,6 +96,8 @@ enum
 	SNAPPRI_FIRSTEND = 1 << 4,
 	// [Kaori-Chani] A capture of one that goes to a client again (ComputeEndCopies).
 	SNAPPRI_ENDCOPY = 1 << 5,
+	// [Kaori-Chani] One that was killed, as a barrel is, which leaves no corpse to tell it by.
+	SNAPPRI_KILLED = 1 << 6,
 };
 
 // What a record's classification reads: the record, its hints and mask, the
@@ -147,6 +149,9 @@ unsigned int ComputeRefreshBand(DWORD mask);
 
 // The band a dirty record goes in.
 unsigned int ComputeTier(const SnapTierIn& in, SnapTierOut& out);
+
+// [Kaori-Chani] Whether a branch is of a death: a corpse's, a projectile's or anything else killed.
+bool ComputeEventTerminal(bool bCorpse, unsigned int pri);
 
 // A branch event's copies, the frames between them and its deadline:
 // terminal events on SNAPCL_EVENT_TERMINAL_COPIES and _SPACING, the rest on

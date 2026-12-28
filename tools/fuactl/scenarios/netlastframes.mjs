@@ -269,6 +269,9 @@ export const CONFIGS = [
     serverCvars: { ...level3, survival: 1, sv_survivalcountdowntime: 600 } },
   { name: "snap3ping100", ...both, lag: "100", late: 100, serverCvars: level3 },
   { name: "snap3ping100loss", ...both, lag: "100", late: 100, loss: "5", serverCvars: level3 },
+  // [Kaori-Chani] Each Death's first copy lost, with whatever went beside it.
+  { name: "snap3ping100deathloss", ...both, lag: "100", late: 100,
+    serverCvars: { ...level3, fua_snap_debug_deathloss: 1 } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netlastframes", wad: buildFramesPk3(),

@@ -926,8 +926,9 @@ dropping a burst is correct. The ack history proves a frame lost only once it is
 inside a 14-17 tic death, the next after the leave. At 33-37% loss 9 of 102 rockets never showed
 their explosion - the death record and its event share a frame, and the one repair was lost too.
 
-**A death gets spaced copies.** Terminal events - `SNAPPRI_TERMINAL` or the corpse bit, the
-scheduler's definition, since the corpse bit alone missed every missile - go first, with
+**A death gets spaced copies.** Terminal events - the corpse bit, `SNAPPRI_TERMINAL` for a missile
+or `SNAPPRI_KILLED` for a barrel and whatever else dies and leaves no corpse
+(`ComputeEventTerminal`) - go first, with
 `SNAPCL_EVENT_TERMINAL_COPIES` (3) spaced `SNAPCL_EVENT_TERMINAL_SPACING` (3) frames apart under a
 deadline of 4 + (copies - 1) x spacing, the last copy at +6. Spaced, because burst loss takes
 consecutive frames together; blind, because they need neither the return path nor a short round trip.

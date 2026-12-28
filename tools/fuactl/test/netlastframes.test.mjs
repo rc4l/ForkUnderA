@@ -104,6 +104,7 @@ test("the configs: level 3 clean, frozen, with a map that resets, over a link", 
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.lag, c.loss]), [["snap3", undefined, undefined],
     ["snap3freeze", undefined, undefined],
     ["snap3reset", undefined, undefined], ["snap3ping100", "100", undefined],
-    ["snap3ping100loss", "100", "5"]]);
+    ["snap3ping100loss", "100", "5"], ["snap3ping100deathloss", "100", undefined]]);
+  assert.equal(CONFIGS.at(-1).serverCvars.fua_snap_debug_deathloss, 1);
   for (const c of CONFIGS) assert.equal(c.serverCvars.fua_snap_nolegacy, 3);
 });

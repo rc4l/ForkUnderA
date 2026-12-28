@@ -126,8 +126,8 @@ struct SnapPendingEvent
 	// The game tic it was observed on, which goes on the wire (9.2).
 	unsigned int	queuedGameTic;
 	unsigned int	sentFrame;		// frame the last copy went out on
-	// A death (SNAPPRI_TERMINAL or the corpse bit), emitted first on the
-	// terminal copies and spacing.
+	// A death (ComputeEventTerminal), emitted first on the terminal copies and
+	// spacing.
 	bool			bTerminal;
 	bool			bLeaveHeld;	// [Kaori-Chani] it has held its id's leave, counted once
 };
@@ -2915,10 +2915,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			int vel = (int)(DequantVel(cur.qvx) >> FRACBITS); if (vel < 0) vel = -vel;
 			int vy = (int)(DequantVel(cur.qvy) >> FRACBITS); if (vy < 0) vy = -vy;
 
-			// One definition of terminal, the scheduler's: the corpse bit alone
-			// misses every exploding missile.
-			const bool bTerminal = ((cur.misc & SNAPMISC_CORPSE) != 0)
-				|| ((priority != NULL) && (priority[i] & SNAPPRI_TERMINAL));
+			// The corpse bit alone misses every exploding missile.
+			// [Kaori-Chani] And every barrel.
+			const bool bTerminal = ComputeEventTerminal((cur.misc & SNAPMISC_CORPSE) != 0,
+				(priority != NULL) ? priority[i] : 0);
 			BranchCensus(dist, stale, vel + vy, bTerminal);
 
 			// Queued on entity state's radius for an entity the client already

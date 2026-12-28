@@ -253,6 +253,11 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 	return (tier > SNAPCL_TIER_DISTLAST) ? SNAPCL_TIER_DISTLAST : tier;
 }
 
+bool zx::netsnapshot::ComputeEventTerminal(bool bCorpse, unsigned int pri)
+{
+	return bCorpse || ((pri & (SNAPPRI_TERMINAL | SNAPPRI_KILLED)) != 0);
+}
+
 void zx::netsnapshot::ComputeEventDelivery(bool bTerminal, unsigned int& copies,
 	unsigned int& spacing, unsigned int& deadline)
 {

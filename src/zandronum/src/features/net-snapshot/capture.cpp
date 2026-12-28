@@ -6314,6 +6314,8 @@ static void snap_CaptureAndMeasure()
 			if ((pActor->NetID < SNAP_MAXID) && (g_terminalSeq != NULL)
 				&& g_terminalSeq[pActor->NetID])
 				pri |= SNAPPRI_TERMINAL;
+			if (pActor->flags6 & MF6_KILLED)
+				pri |= SNAPPRI_KILLED;
 
 			if (pActor->flags & (MF_MISSILE | MF_SKULLFLY))
 			{

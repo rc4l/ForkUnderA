@@ -32,5 +32,6 @@ test("where a record can't tell two ways apart, a client makes what both of them
   assert.deepEqual(clientFaults(rows(MARK, (c, k) => c.shown ?? went(c, k)), server, CASES), []);
   assert.ok(clientFaults(rows(MARK, went), server, CASES).every((f) => /alike case/.test(f)));
   assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3", "snap3ping100",
-    "snap3ping100loss"]);
+    "snap3ping100loss",
+    "snap3ping100deathloss"]);
 });

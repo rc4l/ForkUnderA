@@ -120,14 +120,15 @@ report.
 The classifier is `interest_compute`, a pure unit, with the bands, the age bounds
 (`SNAPCL_AGE_PROMOTE`, `SNAPCL_AGE_FORCE`, `SNAPCL_AGE_COSMETIC`), the distance rings
 (`SNAPCL_DIST_RINGS`, `SNAPCL_DIST_BUCKETS`), the priority hints the capture sets (`SNAPPRI_PLAYER`,
-`SNAPPRI_MISSILE`, `SNAPPRI_HOMING`, `SNAPPRI_TERMINAL`, `SNAPPRI_ENDCOPY`) and the settled
-scheduler constants. `snapcl_Tier` fills `SnapTierIn` from the record, the view and the settings
-(`fua_snap_entergrade`, `fua_snap_missile_dist`, `fua_snap_cull_dist`, the cone), calls
+`SNAPPRI_MISSILE`, `SNAPPRI_HOMING`, `SNAPPRI_TERMINAL`, `SNAPPRI_ENDCOPY`, `SNAPPRI_KILLED`) and
+the settled scheduler constants. `snapcl_Tier` fills `SnapTierIn` from the record, the view and the
+settings (`fua_snap_entergrade`, `fua_snap_missile_dist`, `fua_snap_cull_dist`, the cone), calls
 `ComputeTier`, and counts the terminal sequence it reports (`SnapTierOut`: seen, promoted inside the
-frame's `SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelivery`. The interest
-cull, out of view or past `fua_snap_cull_dist`, exempts a missile, a terminal sequence and a record
-carrying HEALTH or TID, which keep their distance band: a wound reaches a client within a tic, as
-the legacy `SendWoundedHealth` sends it below level 3, and a script finds a retagged actor at once.
+frame's `SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelivery`, a death told by
+`ComputeEventTerminal`. The interest cull, out of view or past `fua_snap_cull_dist`, exempts a
+missile, a terminal sequence and a record carrying HEALTH or TID, which keep their distance band: a
+wound reaches a client within a tic, as the legacy `SendWoundedHealth` sends it below level 3, and a
+script finds a retagged actor at once.
 
 Two suppressions shrink records rather than move them: appearance suppression withholds APPEAR when
 `AppearDerivable` says the client gets there itself (`fua_snap_appear_predict`, with one id in
@@ -202,6 +203,8 @@ The scoring (`computation/interest_compute.h`):
   band a dirty record goes in, and the census observations beside it.
 - `ComputeRefreshBand`: `SNAPCL_TIER_REFRESH` for a held record owing position,
   `SNAPCL_TIER_ANIMREFRESH` for one owing only appearance.
+- `ComputeEventTerminal`: whether a branch is of a death, a corpse's, a projectile's or anything
+  else killed, as a barrel is.
 - `ComputeEventDelivery`: a branch event's copies, spacing and deadline (`SNAPCL_EVENT_DEADLINE`,
   `SNAPCL_EVENT_COPIES`, `SNAPCL_EVENT_TERMINAL_COPIES`, `SNAPCL_EVENT_TERMINAL_SPACING`).
 - `ComputeLeaveHeld`: whether a queued event holds its id's leave, a death with copies still to go

@@ -345,6 +345,16 @@ TEST(SnapshotInterest, EachGroupHasItsRefreshBand)
 	EXPECT_EQ(SNAPCL_TIER_ANIMREFRESH, ComputeRefreshBand(SNAPGRP_APPEAR));
 }
 
+// [Kaori-Chani] A barrel is killed and leaves no corpse; its death goes as often as a monster's.
+TEST(SnapshotInterest, ADeathsBranchIsACorpsesAProjectilesOrAKilledActors)
+{
+	EXPECT_TRUE(ComputeEventTerminal(true, 0));
+	EXPECT_TRUE(ComputeEventTerminal(false, SNAPPRI_TERMINAL));
+	EXPECT_TRUE(ComputeEventTerminal(false, SNAPPRI_KILLED));
+	EXPECT_FALSE(ComputeEventTerminal(false, 0));
+	EXPECT_FALSE(ComputeEventTerminal(false, SNAPPRI_PLAYER | SNAPPRI_MISSILE | SNAPPRI_HOMING));
+}
+
 TEST(SnapshotInterest, EventDeliveryTakesItsCopiesSpacingAndDeadline)
 {
 	static const struct { bool bTerminal; unsigned int c, s, d; } cases[] =
