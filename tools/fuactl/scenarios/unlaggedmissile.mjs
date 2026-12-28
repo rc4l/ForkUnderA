@@ -91,14 +91,11 @@ export const SHOWN_BAR = 2;
 export const SLIDE_TICS = 8, PATH_TICS = 0.5, PATH_SLACK = 8;
 // [Kaori-Chani] Units a mark or a puff may stand past where its step leaves it.
 export const TRAIL_SLACK = 6;
-// [Kaori-Chani] The tics of flight between two puffs at most while a missile slides: four of the
-// tics its advances count as, up to half a tic long each, a puff a step behind (5.39 worked out).
-export const SLIDE_PUFFS = 5.4;
-// [Kaori-Chani] And on the game thread, where a tic may be run after the clock's own tic has ended
-// and the next before, so that one advance is of two tics or none (6.43 worked out). Under loss
-// too, where tics ending a twentieth to a tenth of one early or late leave up to 6.05 (simulated).
-export const THREAD_PUFFS = 6.45;
-export const puffsOf = ({ threaded, lossy }) => (threaded || lossy) ? THREAD_PUFFS : SLIDE_PUFFS;
+// [Kaori-Chani] The tics of flight between two puffs at most while a missile slides, a puff every
+// fourth: 5.39 on an even clock, up to 6.05 where a client's tic ends a twentieth to a tenth of one
+// early or late, as on any link, and 6.43 on the game thread, where one advance may be of two tics
+// or none; a puff left out makes it eight or more.
+export const SLIDE_PUFFS = 6.45;
 // [Kaori-Chani] And from the last puff to the hit: a step behind, its own and three more, then less
 // than one on the tic the Death comes, which leaves no smoke.
 export const END_PUFFS = 6;
@@ -432,8 +429,8 @@ export function openIn(xs, { from, to, step, slack = TRAIL_SLACK, gap: least = s
 // [Kaori-Chani] One viewer's row: the marks its spawn state makes, one a tic from its first, its
 // trail, eight a tic or a puff every fourth, its spawn sound, and a zero-tic Death's marker, once
 // and within a tic's flight of the hit. `rows` are the viewer's actors, `away` how far it stood
-// from the muzzle, `puffs` the tics' flight between two puffs at most.
-export function rowFaults(shot, { kind, speed, y }, rows, heard, away = 0, puffs = SLIDE_PUFFS) {
+// from the muzzle.
+export function rowFaults(shot, { kind, speed, y }, rows, heard, away = 0) {
   const on = (cls) => rows.filter((r) => (r.c === cls) && (Math.abs(r.y - y) < ROW_GAP / 2))
     .map((r) => r.x);
   const way = { from: shot.start[0], to: shot.end[1] }, long = way.to - way.from;
@@ -441,7 +438,7 @@ export function rowFaults(shot, { kind, speed, y }, rows, heard, away = 0, puffs
   const lines = [["marks", MARK, speed, TRAIL_SLACK, 2 * speed]];
   if (speed >= FAST) lines.push(["trail", TRAIL, speed / 8, TRAIL_SLACK]);
   else {
-    lines.push(["smoke", SMOKE, speed * 4, speed + TRAIL_SLACK, (puffs - 1) * speed,
+    lines.push(["smoke", SMOKE, speed * 4, speed + TRAIL_SLACK, (SLIDE_PUFFS - 1) * speed,
       END_PUFFS * speed]);
   }
   const name = `the ${kind.toLowerCase()} row of speed ${speed}`;
@@ -587,7 +584,7 @@ async function judgeRows(set, shooter, target, config) {
     const open = mine.filter((r) => r.kind !== CROSS)
       .flatMap((r) => rowFaults(shotOf(r.row), r, actors,
       heard[Math.floor(r.row / ROWS.length)][set.clients.indexOf(m)],
-      (m === target) ? r.speed * r.tics : 0, puffsOf(config)));
+      (m === target) ? r.speed * r.tics : 0));
     const shots = mine.map((r) => shotOf(r.row));
     const seenBy = level3 ? (await read(m.c, "drawn")).drawn : [];
     const drawn = level3 ? drawnFaults(shots, seenBy) : { faults: [], figures: "" };
@@ -617,11 +614,15 @@ async function judgeRows(set, shooter, target, config) {
   return { faults: split.faults, figures: [...figures, ...split.told.map((f) => `told ${f}`)] };
 }
 
-// [Kaori-Chani] The strafing line, the target set running and the seven shots over and over.
-async function judgeStrafe(set, shooter, target, config) {
+// [Kaori-Chani] Whether the strafing line fails only for speeds it had nothing to judge at, which
+// another round of shots can put right and a wrong hit or miss can't be put right by.
+export const strafeVoid = (faults) => (faults.length > 0)
+  && faults.every((f) => f.includes(" tested nothing: "));
+
+// [Kaori-Chani] A round of the strafing line, the seven shots over and over: the shots, the
+// target's places, and the faults and figures of what each client drew.
+async function strafeRound(set, shooter, target, config) {
   const sc = set.server.c, faults = [], figures = [], lost = [];
-  await cap.exec(sc, `puke ${STRAFE_SCRIPT}`, { quietMs: 100 });
-  await cap.waitTics(sc, HANG_TICS + 35);
   await reset(set);
   if (config.snaploss) {
     await cap.exec(sc, `fua_snap_debug_loss ${config.snaploss}`, { quietMs: 100 });
@@ -633,13 +634,9 @@ async function judgeStrafe(set, shooter, target, config) {
   if (config.snaploss) await cap.exec(sc, "fua_snap_debug_loss 0", { quietMs: 100 });
   const report = await read(sc, "shots");
   const placeAt = placesOf(await read(sc, `tics ${target.player}`), target.player);
-  const level3 = atLevel3(config);
   const shots = report.shots.filter((s) => s.drawn[target.player] !== undefined);
-  const hits = strafeFaults(shots, placeAt, target.player);
-  faults.push(...hits.faults);
-  figures.push(hits.figures);
   if (report.cut !== 0) faults.push(`${report.cut} commands were cut short as the target ran`);
-  if (level3) {
+  if (atLevel3(config)) {
     const told = shownFaults(shots, await read(shooter.c, "commands"), placeAt, target.player);
     faults.push(...told.faults);
     figures.push(told.figures);
@@ -653,9 +650,29 @@ async function judgeStrafe(set, shooter, target, config) {
       lost.push(...lostFaults(drawn.off, shots.length).map((f) => `${who(m)}: ${f}`));
     }
   }
+  if (shots.length < CYCLES * SPEEDS.length / 2) lost.push(`only ${shots.length} shots flew`);
+  return { shots, placeAt, faults, figures, lost };
+}
+
+// [Kaori-Chani] The strafing line, the target set running, with a second round where the first had
+// nothing to judge at a speed, as each has but a few clear hits; both rounds' shots count.
+async function judgeStrafe(set, shooter, target, config) {
+  const sc = set.server.c;
+  await cap.exec(sc, `puke ${STRAFE_SCRIPT}`, { quietMs: 100 });
+  await cap.waitTics(sc, HANG_TICS + 35);
+  const rounds = [await strafeRound(set, shooter, target, config)];
+  const judged = () => strafeFaults(rounds.flatMap((r) => r.shots), (tic) => rounds
+    .reduce((at, r) => at ?? r.placeAt(tic), null), target.player);
+  let hits = judged();
+  if (!config.snaploss && strafeVoid(hits.faults)) {
+    rounds.push(await strafeRound(set, shooter, target, config));
+    hits = judged();
+  }
+  const faults = [...hits.faults, ...rounds.flatMap((r) => r.faults)];
+  const figures = [...(rounds.length > 1 ? ["two rounds of shots"] : []), hits.figures,
+    ...rounds.flatMap((r) => r.figures)];
   if (config.snaploss) {
-    if (shots.length < CYCLES * SPEEDS.length / 2) lost.push(`only ${shots.length} shots flew`);
-    return { faults: lost, figures: [...figures, ...faults.map((f) => `told ${f}`)] };
+    return { faults: rounds[0].lost, figures: [...figures, ...faults.map((f) => `told ${f}`)] };
   }
   return { faults, figures };
 }
