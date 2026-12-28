@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] UZDoom's anonymous-function blocks in DECORATE frames (features/decorate-blocks): exit 0 when every check actor's block reaches its pass marker,
-// a block's spawns are made once, and a player's weapon and items run their blocks, offline, on a server and on each of its clients, at snapshot levels 2 and 3.
+// a block's spawns are made once, and a player's weapon and items run their blocks, offline, on a server and on each of its clients, at snapshot level 3.
 //
 // usage:  node scenarios/decorateblocks.mjs [--uzdoom [--uzdoom-backend gl|vulkan]]   (--uzdoom runs the checks ours shares with UZDoom in a UZDoom build instead, on OpenGL by default)
 import fs from "node:fs";

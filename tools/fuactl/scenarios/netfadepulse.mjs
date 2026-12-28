@@ -193,7 +193,7 @@ export async function judgeNetplay(set, label = "MAP01", _opts = {}, deps = {}) 
 const actorsOf = async (c, extra = {}) =>
   (await c.rpc("world.actors", { limit: 100000, ...extra }))?.actors || [];
 
-// [Kaori-Chani] The snapshot netcode at levels 2 and 3, where what a client draws is a mirror.
+// [Kaori-Chani] The snapshot netcode at level 3, where what a client draws is a mirror.
 // [Kaori-Chani] A legacy client runs each pulse from its own spawn, in its own phase.
 // [Kaori-Chani] Each turns the dirty census on, as it tallies only under fua_snap_classcensus.
 export const CONFIGS = [

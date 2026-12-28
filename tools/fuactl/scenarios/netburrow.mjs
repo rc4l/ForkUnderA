@@ -441,7 +441,7 @@ export async function judgeNetplay(set, label, { map, config = {} }) {
   return { lines, failed };
 }
 
-// [Doruk-Aksoy] The snapshot at levels 2 and 3, where a client draws mirrors.
+// [Doruk-Aksoy] The snapshot at level 3, where a client draws mirrors.
 // [MGOOOOOO] And the traced maps on the snapshot at 100 ms, where a mirror extrapolates a ping past what the server's drill did.
 export const CONFIGS = [
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },

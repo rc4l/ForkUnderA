@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] A walking player whose class runs See once into Spawn's final frame, as ZDoom Wars' classes do, PlayRunning entering See again on the server each pass: exit 0 when every client draws the player cycling its run frames while it walks, as the server does, on snapshot levels 2 and 3.
+// [Doruk-Aksoy] A walking player whose class runs See once into Spawn's final frame, as ZDoom Wars' classes do, PlayRunning entering See again on the server each pass: exit 0 when every client draws the player cycling its run frames while it walks, as the server does, on snapshot level 3.
 //
 // usage:  node scenarios/netrunanim.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";

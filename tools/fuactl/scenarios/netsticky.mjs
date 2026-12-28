@@ -1,4 +1,4 @@
-// [MGOOOOOO] A server's sticky missiles (features/sticky) on a walker, on the player's own body as they walk, on a walker before a client joins, on a host the server kills, let go by A_fua_Unstick, on a lift's riser the server raises, and each client's own rider on a fast walker, hosted with a player and an observer on the snapshot netcode at levels 2 and 3 and at 100 ms: exit 0 when every client's copy keeps the server's offset from its own copy of the host, rests where the server's does, and shows its state.
+// [MGOOOOOO] A server's sticky missiles (features/sticky) on a walker, on the player's own body as they walk, on a walker before a client joins, on a host the server kills, let go by A_fua_Unstick, on a lift's riser the server raises, and each client's own rider on a fast walker, hosted with a player and an observer on the snapshot netcode at level 3 and at 100 ms: exit 0 when every client's copy keeps the server's offset from its own copy of the host, rests where the server's does, and shows its state.
 //
 // usage:  node scenarios/netsticky.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";

@@ -147,7 +147,7 @@ export async function judgeNetplay(set, label = "MAP01", { config = {} } = {}, d
   return { lines, failed: lines.filter((l) => l.startsWith("FAIL")).length };
 }
 
-// [Doruk-Aksoy] The snapshot netcode at levels 2 and 3, where what a client draws is a mirror.
+// [Doruk-Aksoy] The snapshot netcode at level 3, where what a client draws is a mirror.
 export const CONFIGS = [{ name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netactorprops", wad: buildNetActorPropsPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] A_ClientsideACSExecute on snapshot mirrors: exit 0 when each networked monster's Pain frame runs its CLIENTSIDE script once a pain on every client and never on the server,
-// [Doruk-Aksoy] offline and at snapshot levels 2 and 3, the activator being the monster, whether its argument calls a script or its name is worked out as it runs; a mirror that
+// [Doruk-Aksoy] offline and at snapshot level 3, the activator being the monster, whether its argument calls a script or its name is worked out as it runs; a mirror that
 // [Doruk-Aksoy] does not animate runs nothing; and the server's classifier keeps a +CLIENTSIDEONLY class calling a CLIENTSIDE script cosmetic and makes one calling a server script networked.
 //
 // usage:  node scenarios/netclientsideacs.mjs

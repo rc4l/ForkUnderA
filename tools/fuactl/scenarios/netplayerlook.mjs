@@ -1,4 +1,4 @@
-// [MGOOOOOO] How a player looks to everybody else, hosted with an observer and a late joiner: exit 0 when each draws a player held in a pose its class inherits from 101 parents up, and in one whose shared states only keep the picture its class set in no time, as MM8BDM's pain does both, in those frames, and draws it turned over while +REVERSEGRAVITY hangs it from the ceiling and upright before and after, on snapshot levels 2 and 3.
+// [MGOOOOOO] How a player looks to everybody else, hosted with an observer and a late joiner: exit 0 when each draws a player held in a pose its class inherits from 101 parents up, and in one whose shared states only keep the picture its class set in no time, as MM8BDM's pain does both, in those frames, and draws it turned over while +REVERSEGRAVITY hangs it from the ceiling and upright before and after, on snapshot level 3.
 //
 // usage:  node scenarios/netplayerlook.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
