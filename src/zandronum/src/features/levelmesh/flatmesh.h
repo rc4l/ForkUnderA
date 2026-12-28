@@ -135,6 +135,16 @@ struct SkyboxWalk
 // [rc4l] Whether a skybox walk marked anything since the player's walk began this frame.
 bool SkyboxWalked();
 
+// [Doruk-Aksoy] Marks the actors a skybox's walk reached being built, so their pieces are that skybox's picture's alone (SkyboxCaptureView).
+struct SkyboxCapture
+{
+	explicit SkyboxCapture(int record);
+	~SkyboxCapture();
+	int saved;
+};
+// [Doruk-Aksoy] The skybox record whose actors are being built, or -1.
+int SkyboxCaptureView();
+
 // [rc4l] Marks GL's walk through a stacked view (GLSectorStackPortal::DrawContents), so its sky quads fill that view's list.
 struct StackWalk
 {

@@ -8,9 +8,11 @@
 #include "features/hwrender/computation/readback_compute.h"
 #include "features/hwrender/computation/scenedraw_compute.h"   // [Doruk-Aksoy] ComputeSceneDrawRefusal
 #include "features/hwrender/computation/levelsetup_compute.h"   // [Doruk-Aksoy] ComputeLevelShown
+#include <algorithm>   // [Doruk-Aksoy] std::swap_ranges
 #include <functional>
 #include <vector>
 #include "features/hwrender/backendonly.h"   // [rc4l] BackendOnly
+#include "features/handoff/effects.h"   // [Doruk-Aksoy] RunOrQueueFor
 
 namespace zx { namespace hwrender {
 
@@ -472,7 +474,21 @@ void PollLaterReadbacks()
 	}
 }
 
-bool SceneScreenshot(const char *path, FString &report)
+// [Doruk-Aksoy] The frame just drawn as the window is shown it, gamma and all, as top-down RGB the caller deletes; NULL with the reason in report.
+static unsigned char *ReadPresentedFrame(int &w, int &h, int &format, bool &bgra, FString &report)
+{
+	Diligent::ITexture *shown = PresentedFrame(GetContext());
+	if (shown == NULL) { report = "the present pass could not be drawn"; return NULL; }
+	unsigned char *rgb = ReadTextureRGB(shown, w, h, format, bgra, report);
+	if (rgb != NULL && DeviceTraits().rowsFromBottom)
+	{
+		const int pitch = w * 3;
+		for (int y = 0; y < h / 2; y++) std::swap_ranges(rgb + y * pitch, rgb + (y + 1) * pitch, rgb + (h - 1 - y) * pitch);
+	}
+	return rgb;
+}
+
+bool SceneScreenshot(const char *path, FString &report, bool presented)
 {
 	if (!SceneDrawAllowed(report)) return false;
 
@@ -489,7 +505,7 @@ bool SceneScreenshot(const char *path, FString &report)
 	DrawSceneOnce(false);
 	int w = 0, h = 0, format = 0;
 	bool bgra = false;
-	BYTE *rgb = ReadBackBuffer(w, h, format, bgra, report);
+	BYTE *rgb = presented ? ReadPresentedFrame(w, h, format, bgra, report) : ReadBackBuffer(w, h, format, bgra, report);
 	if (rgb == NULL) return false;
 
 	FILE *f = fopen(path, "wb");
@@ -514,28 +530,35 @@ bool SceneScreenshot(const char *path, FString &report)
 
 }} // namespace zx::hwrender
 
+// [Doruk-Aksoy] A command's work( report ) on the backend and its report printed, in the handoff when a tic on its own thread runs it (after a wait), since the device context is the main thread's.
+template <typename F> static void RunReported( F work )
+{
+	zx::handoff::RunOrQueueFor( [work]
+	{
+		FString report;
+		const bool ok = work( report );
+		Printf( "%s%s\n", ok ? "" : "FAILED: ", report.GetChars( ) );
+	} );
+}
+
 DIAG_ONLY_CCMD( fua_diligent_scene )
 {
-	FString report;
-	const bool ok = zx::hwrender::SceneUpload( report );
-	Printf( "%s%s\n", ok ? "" : "FAILED: ", report.GetChars( ) );
+	RunReported( []( FString &report ) { return zx::hwrender::SceneUpload( report ); } );
 }
 
 // [rc4l] Unsafe, since it writes wherever it is told (features/command-safety).
+// [Doruk-Aksoy] "presented" after the path takes the picture as the window shows it, with gamma, contrast and brightness.
 UNSAFE_CCMD( fua_diligent_shot )
 {
-	const char *path = ( argv.argc( ) > 1 ) ? argv[1] : "fua_vk.png";
-	FString report;
-	const bool ok = zx::hwrender::SceneScreenshot( path, report );
-	Printf( "%s%s\n", ok ? "" : "FAILED: ", report.GetChars( ) );
+	const FString path = ( argv.argc( ) > 1 ) ? argv[1] : "fua_vk.png";
+	const bool presented = argv.argc( ) > 2 && stricmp( argv[2], "presented" ) == 0;
+	RunReported( [path, presented]( FString &report ) { return zx::hwrender::SceneScreenshot( path, report, presented ); } );
 }
 
 DIAG_ONLY_CCMD( fua_diligent_bench )
 {
 	const int n = ( argv.argc( ) > 1 ) ? atoi( argv[1] ) : 300;
-	FString report;
-	const bool ok = zx::hwrender::SceneBench( n, report );
-	Printf( "%s%s\n", ok ? "" : "FAILED: ", report.GetChars( ) );
+	RunReported( [n]( FString &report ) { return zx::hwrender::SceneBench( n, report ); } );
 }
 
 DIAG_ONLY_CCMD( fua_dg_dynstats )
@@ -570,16 +593,18 @@ DIAG_ONLY_CCMD( fua_dg_dynstats )
 // repairs the frame, the fault is WHEN the cache was filled, not what the array or the vertices say.
 DIAG_ONLY_CCMD( fua_dg_flushtextures )
 {
-	zx::hwrender::FlushTextureCache( );
-	Printf( "texture cache and every binding dropped; they rebuild next frame\n" );
+	RunReported( []( FString &report )
+	{
+		zx::hwrender::FlushTextureCache( );
+		report = "texture cache and every binding dropped; they rebuild next frame";
+		return true;
+	} );
 }
 
 DIAG_ONLY_CCMD( fua_dg_slots )
 {
 	const int n = ( argv.argc( ) > 1 ) ? atoi( argv[1] ) : 12;
-	FString report;
-	zx::hwrender::SlotReport( n, report );
-	Printf( "%s" "\n", report.GetChars( ) );
+	RunReported( [n]( FString &report ) { zx::hwrender::SlotReport( n, report ); return true; } );
 }
 
 DIAG_ONLY_CCMD( fua_dg_srbcost )
@@ -600,7 +625,5 @@ DIAG_ONLY_CCMD( fua_dg_srbcost )
 DIAG_ONLY_CCMD( fua_diligent_scale )
 {
 	const int n = ( argv.argc( ) > 1 ) ? atoi( argv[1] ) : 60;
-	FString report;
-	const bool ok = zx::hwrender::SceneScale( n, report );
-	Printf( "%s%s\n", ok ? "" : "FAILED: ", report.GetChars( ) );
+	RunReported( [n]( FString &report ) { return zx::hwrender::SceneScale( n, report ); } );
 }

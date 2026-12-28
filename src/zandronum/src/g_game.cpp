@@ -27,6 +27,7 @@
 
 #include <string.h>
 #include <errno.h>
+#include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] ComputeNamedSpecial
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] ResetHealth
 #include "features/gamecopy/level.h"   // [rc4l] the level as the copy holds it
 #include "features/gamecopy/players.h"   // [rc4l] the console player as the copy holds it
@@ -162,6 +163,7 @@
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] LookScale
 #include "features/gameinfo-movespeed/computation/movespeed_compute.h"   // [Doruk-Aksoy] ComputeTierMove, ComputeTurboThreshold
 #include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] zx::keyinput::OfferEvent
+#include "features/level-exit/levelexit.h"
 #include "features/portals/portals.h"
 
 static FRandom pr_dmspawn ("DMSpawn");
@@ -3617,6 +3619,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 	zx::acsshaders::ResetLevelShaders( );
 	zx::viewfog::ResetLevelViewFog( );
 	zx::actormaterials::ResetRound( );
+	zx::levelexit::Clear( );	// [Doruk-Aksoy] features/level-exit: the scripts waiting to resume the held exit go with the reset
 
 	// [BB] We are going to reset the map now, so any request for a reset is fulfilled.
 	g_bResetMap = false;
@@ -4498,7 +4501,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 		{
 			if (mo->flags & MF_COUNTKILL)
 			{
-				if ((mo->Sector->special & 0xff) == 75) // 75 = dDamage_End, [Doruk-Aksoy] beside any Boom or MBF21 bits
+				if (zx::sectordamage::ComputeNamedSpecial (mo->Sector->special, P_UdmfSectorSpecials ()) == zx::sectordamage::kEnd)
 				{
 					mo->ClearCounters();
 				}
@@ -5039,6 +5042,7 @@ void G_DoLoadGame ()
 	zx::acshandles::FinishLoad ();	// [Doruk-Aksoy] the slots no actor claimed
 
 	P_ReadACSVars(png);
+	zx::levelexit::ReadHeld (png);	// [Doruk-Aksoy] features/level-exit: after G_InitNew, whose level load forgets the held exit
 
 	// [BC] Read the invasion state, etc.
 	if ( invasion )
@@ -5332,6 +5336,7 @@ void G_DoSaveGame (bool okForQuicksave, FString filename, const char *descriptio
 	zx::acsqueries::WriteIds (stdfile);	// [Doruk-Aksoy] features/acs-queries
 
 	P_WriteACSVars(stdfile);
+	zx::levelexit::WriteHeld (stdfile);	// [Doruk-Aksoy] features/level-exit
 
 	// [BC] Write the invasion state, etc.
 	if ( invasion )

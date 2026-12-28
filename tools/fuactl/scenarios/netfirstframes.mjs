@@ -32,10 +32,10 @@ export const DEATHS = [
   // [Kaori-Chani] Two ways only A_Jump's draw tells apart, which a client draws too.
   { name: "drawn", death: ["A", "A_Jump(128, \"Go\")", "B", "A_Jump(256, \"Big\")", "Stop", "Go:",
     "C", "A_Jump(256, \"Big\")", "Stop", "Big:", "Rest D", "Stop"], ways: ["AB", "AC"] },
-  // [Kaori-Chani] Two ways nothing tells apart: a client makes what both of them make.
+  // [Kaori-Chani] Two ways only the turns a record tells part.
   { name: "alike", death: ["A", "A_JumpIf(random(0, 1) == 0, \"Go\")", "B", "A_Jump(256, \"Big\")",
     "Stop", "Go:", "C", "A_Jump(256, \"Big\")", "Stop", "Big:", "Rest D", "Stop"],
-    ways: ["AB", "AC"], shown: "A" },
+    ways: ["AB", "AC"] },
 ];
 // [Kaori-Chani] A second, so a client slow to draw still sees each dying.
 export const REST = 35;

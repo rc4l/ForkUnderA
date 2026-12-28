@@ -16,10 +16,12 @@ ENGINE_SRC="$ROOT/src/zandronum/src"
 # Flight 1: GLU is gone (gluPerspective -> glFrustum; gluScaleImage -> imageresize_compute).
 # Patterns require call syntax '(' so prose mentions in comments stay legal.
 PATTERN='glu[A-Z][A-Za-z]*\('
+# [Doruk-Aksoy] The monitor's gamma ramp: it is the whole desktop's, and setting it from several engines likely crashed Windows' compositor (features/display).
+PATTERN="$PATTERN"'|[SG]etDeviceGammaRamp[[:space:]]*\(|SDL_Set(Window)?(GammaRamp|Brightness)[[:space:]]*\(|CGSetDisplayTransferBy[A-Za-z]*[[:space:]]*\('
 
 # Comment lines are legal (grep output is file:line:content, so anchor past the prefix).
 hits=$(grep -rnE "$PATTERN" "$ENGINE_SRC" \
-    --include='*.cpp' --include='*.h' --include='*.c' 2>/dev/null \
+    --include='*.cpp' --include='*.h' --include='*.c' --include='*.mm' --include='*.m' 2>/dev/null \
     | grep -vE ':[0-9]+:[[:space:]]*(//|\*|/\*)' )
 
 if [ -n "$hits" ]; then

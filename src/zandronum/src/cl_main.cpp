@@ -755,6 +755,10 @@ void CLIENT_Construct( void )
 
 		CLIENT_ClearAllPlayers();
 
+		// [rc4l] A link's connect fails back into the server browser and asks to play when it lands.
+		if ( const char *pszLink = Args->CheckValue( "-joinlink" ))
+			zx::NoteLinkJoinStarted( pszLink );
+
 		// If we've elected to record a demo, begin that process now.
 		pszDemoName = Args->CheckValue( "-record" );
 		if ( pszDemoName )
@@ -1261,9 +1265,6 @@ void CLIENT_RequestSnapshot( void )
 	// Send them a message to get data from the server, along with our userinfo.
 	g_LocalBuffer.ByteStream.WriteByte( CLCC_REQUESTSNAPSHOT );
 	CLIENTCOMMANDS_SendAllUserInfo();
-
-	// [TP] Send video resolution for ACS scripting support.
-	CLIENTCOMMANDS_SetVideoResolution();
 
 	// Make sure all players are gone from the level.
 	CLIENT_ClearAllPlayers();

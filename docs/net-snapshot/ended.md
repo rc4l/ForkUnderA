@@ -1,4 +1,4 @@
-# ended: an actor's end, told by a last record
+# ended: an actor's end, told by a last record, and the way a Death went
 
 Covers: src/zandronum/src/features/net-snapshot/computation/ended_compute.h, src/zandronum/src/features/net-snapshot/computation/ended_compute.cpp, src/zandronum/src/features/net-snapshot/computation/ended_compute_test.cpp
 
@@ -45,14 +45,16 @@ untold is one the client was told of.
 
 **Limits.** After a cut of over about three seconds such a Death never plays
 ([design.md](design.md), Appendix B12). A property a script changed that hadn't reached a client yet
-is at its class's default on the mirror. Where a mirror's own range or sight
+is at its class's default on the mirror. A lasting Death's way past `SNAP_DEATH_WALK` (256) states,
+past 16 bits of turns or by a jump its state doesn't name isn't told, nor one before a jump in a
+later tic of it, and the mirror works out what it can of those. Where a mirror's own range or sight
 check goes another way than the server's, it draws the rest of that branch for itself.
 
 ## The way a Death went
 
 A Death may jump, and what it left before the jump is as much its own. So the record names the state
 its Death began in, and tells which way each jump on the way went. `NoteStateEntry` keeps the states
-a Death goes through in the tic it began (at most `SNAP_DETOUR_WALK`), and `KeepEnded` turns them
+a Death goes through in the tic it began (at most `SNAP_DEATH_WALK`), and `KeepEnded` turns them
 into a number (`ComputeEndTurns`, from `ComputeTurnsStart`): each state that names others
 (`StateJumpTargets`) is a digit, 0 for going on to the next state, else which of those it went to, in a
 base of one more than it names.
@@ -78,6 +80,34 @@ one, the record starts at the Death's last branch and tells no turns.
 `ghost_RunEnd` takes them off in turn (`GhostEndTurns`, `ComputeTurnsTake`): after each state's
 action `AActor::SetState` asks `MirrorTakesTurn`, which enters the state the turn names, and a jump
 the mirror's own action would make there is refused (`MirrorTakesJump`).
+
+### A Death that lasts
+
+Its records name the last branch it took, from which a mirror runs. What stood ahead of that
+branch's jump, as where a mod's Deaths share one explosion routine that jumps back, would be lost,
+so its records tell the way there too, where it had a client effect on it.
+
+- **On the server.** `NoteStateEntry` keeps the states as above, those of the first tic counted
+  apart. Before a capture's sweep, or as a later tic's first Death takes their place,
+  `snap_SettleDeathPaths` asks `ComputeWayTold`: whether a jump was taken, each can be told
+  (`ComputePathTurns`, an end's rule too), and a state ahead of the last one taken makes something
+  on a client alone (`snap_ClientMakes`). Then the actor's head (`headQState`) is where its Death
+  began, a decoration's too, `SNAP_HEAD_WAY` is set in its age and the turns follow (`wayTurns`), in
+  its records and its branch event (`SNAPEV_BRANCHWAY`), 2 bytes over a head. Any other Death's
+  bytes are as they were. A branch in a later tic is told in its place, as before.
+- **No detour with it.** A Death from outside its actor's tick is a detour too
+  ([capture.md](capture.md)), which walks its chain by the mirror's own jumps, so one whose way is
+  told sends none.
+- **On a mirror.** `ComputeWayWalk` takes the turns off from the head, to the states on the way and
+  the first of the last branch, which stands for the head from there on (`ms_WireHead`), and
+  no entry's default chain does. The record's set first runs each state on the way, its action alone on
+  the tic the Death began (`ms_RunWay`), then the last branch as before, with no jump of the
+  mirror's own until it rests, as the server took none.
+- **Once.** A way runs once for the tic its Death began (`ComputeWayRuns`), so an actor raised and
+  killed again runs its new one, and never with a seed: one who joins later sees no old corpse's or
+  crater's effects. A state entered twice in the tic runs once, as on any step.
+
+A range or sight check on the way goes as the server's did, since the state the Death rests in does.
 
 ## The last frames of one that lasted
 
@@ -123,11 +153,11 @@ it is taken only once due.
 **Limits.** An item picked up within a lost datagram of its `Stop` makes its last effects. One that
 its own last frame removes before the `Stop`, by a special and not by running out, makes none.
 
-## A Death that lasts, and jumped in its first tic
+## A Death that lasts, whose way isn't told
 
-Its records tell the state it stands in and the head of its last branch, not what it ran before the
-jump, and a mirror starts at that branch. So the mirror works the way out: every way from the
-Death's start through instant frames and the states they name (`ComputeMsWays` in
+Where no way is told, its records tell the state it stands in and the head of its last branch, not
+what it ran before the jump, and a mirror starts at that branch. So the mirror works the way out:
+every way from the Death's start through instant frames and the states they name (`ComputeMsWays` in
 [ghostactor.md](ghostactor.md)), less those that branched last to another head than the one told,
 and less those an `A_Jump`'s synced draw rules out. The frames all that are left share are run on
 the tic the server ran them, each alone (`ms_RunPath`), their jumps not followed, and the mirror is
@@ -181,8 +211,9 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
   which leaves run them; a Death run once an occupant and not in flight, and when its
   mirror is hidden; what is kept, for how long, on which captures it goes out again, what its place
   is dated, and a flight's spawn age; a cut link's record come in time, by the ack and heard-tic
-  units' own rules; a path's turns, there and back, and the paths that tell none.
-- `format_test.cpp`: which records are an end.
+  units' own rules; a path's turns, there and back, and the paths that tell none; which lasting
+  Deaths tell their way, the walk of it, and that it runs once.
+- `format_test.cpp`: which records are an end, and a head that tells a way.
 - `tools/fuactl/scenarios/unlaggedmissile.mjs`: missiles destroyed as they hit, near and far, also
   with datagrams lost, and with only the hit's own lost from a frame cut in several.
 - `tools/fuactl/scenarios/netseeddeath.mjs`: a monster and a decoration, killed on their spawn tic
@@ -190,6 +221,9 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
 - `tools/fuactl/scenarios/netgoneturns.mjs`: Deaths that jump in their first tic, by a chance, a
   condition, to a quiet branch and to one of two, each client's markers against the server's way,
   and by a range check a client's own eye makes go another way, with a jump on each branch after it.
+- `tools/fuactl/scenarios/netdeathway.mjs`: Deaths that last after a jump in their first tic, a
+  missile's, a decoration's and a monster's: each client's markers against the server's way, once and
+  in order, and none for one that joins later.
 - `tools/fuactl/scenarios/netgonewalk.mjs`: a player walks through where a barrel stood while its
   record is still held for a slow client.
 - `tools/fuactl/scenarios/netlastframes.mjs`: the instant frames that end a Death or a Spawn that
@@ -197,4 +231,4 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
 - `tools/fuactl/scenarios/netlastcull.mjs`: three hundred removed at once near their `Stop`, whose
   effects no client makes, and the snapshot bytes that telling of them takes.
 - `tools/fuactl/scenarios/netfirstframes.mjs`: the effects before a jump in the first tic of a Death
-  that lasts, by a jump taken or not, to one of two, and by ways a client can and can't tell apart.
+  that lasts, by a jump taken or not, to one of two, and by ways only its turns tell apart.

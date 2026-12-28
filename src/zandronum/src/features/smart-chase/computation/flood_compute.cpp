@@ -25,7 +25,7 @@ Onward::Onward()
 
 const Onward kOnward;
 
-CellWindow::CellWindow(const Grid &g, const Links &l, int middleCell, int reach) : grid(g), links(l), middle(middleCell), plain(g.waits.empty() && g.twins.empty())
+CellWindow::CellWindow(const Grid &g, const Links &l, int middleCell, int reach) : grid(g), links(l), middle(middleCell), plain(g.waits.empty() && g.twins.empty()), jumps(l.jumps.list.empty() ? nullptr : &l.jumps)
 {
 	const int i = middle % g.w, j = g.RowOf(middle);
 	rect = Rect{ std::max(0, i - reach), std::max(0, j - reach), std::min(g.w - 1, i + reach), std::min(g.h - 1, j + reach) };

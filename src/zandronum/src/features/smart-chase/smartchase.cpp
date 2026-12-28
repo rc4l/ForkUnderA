@@ -15,6 +15,7 @@
 #include "doomdata.h"
 #include "doomstat.h"
 #include "g_level.h"
+#include "gi.h"
 #include "info.h"
 #include "m_bbox.h"
 #include "p_local.h"
@@ -25,7 +26,7 @@
 #include "features/smart-chase/maps.h"
 #include "features/telemetry/telemetry.h"
 
-// [Doruk-Aksoy] Who follows the flow maps: 0 nobody, 1 monsters with +FUA_SMARTCHASE, 2 every monster but those with +FUA_NOSMARTCHASE.
+// [Doruk-Aksoy] Who follows the flow maps where neither the map nor the mod says: 0 nobody, 1 monsters with +FUA_SMARTCHASE, 2 every monster but those with +FUA_NOSMARTCHASE.
 CVAR(Int, sv_fua_smartchase, 1, CVAR_ARCHIVE | CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING)
 
 // [Doruk-Aksoy] Builds the flow maps for every monster and counts what they would tell it, turning only those that follow them.
@@ -48,6 +49,11 @@ Stats g_stats;
 ChaseKind g_chase = kChaseOther;
 int g_mapsDone = 0, g_linksRead = 0;
 
+int Setting()
+{
+	return ComputeSetting(level.info != NULL ? level.info->fua_smartChase : Who::Unset, gameinfo.fua_smartChase, sv_fua_smartchase);
+}
+
 namespace {
 
 size_t LineOn(int layer, int line) { return (size_t)layer * numlines + line; }
@@ -60,6 +66,13 @@ const unsigned kClose = 40 * kStraight;
 const int kWideAge = 4, kWideLeast = 2;
 // [Doruk-Aksoy] Tics a monster's cell counts as used after a choice, more than its longest walk between two.
 const int kUseTics = 105;
+// [Doruk-Aksoy] Lines and cells a tic reads of a size a monster asked for while the level runs, and the least rows at once.
+const int kReadLines = 6000, kReadCells = 24000, kReadRows = 16;
+// [Doruk-Aksoy] Tics after the last monster needed a size until it is let go, unless one of that size lives.
+const int kKeepTics = 60 * TICRATE;
+// [Doruk-Aksoy] How many cells round a boss are read to see whether it is penned in, how many it needs to walk about in not to be, and the pens remembered.
+const int kPenReach = 16, kPenCells = 150;
+const size_t kMostPens = 64;
 enum MapKind { kLevelMap, kWideMap, kCloseMap };
 struct Task { int group, player; MapKind kind; };
 
@@ -91,11 +104,6 @@ struct Timed
 	}
 };
 
-Wall WallOf(const line_t &line)
-{
-	return Wall{ (int32_t)Sixteenths(line.v1->x), (int32_t)Sixteenths(line.v1->y), (int32_t)Sixteenths(line.v2->x), (int32_t)Sixteenths(line.v2->y) };
-}
-
 // [Doruk-Aksoy] The walls and steps some lines are, and the rect of links they decide read again.
 struct LineList
 {
@@ -108,15 +116,201 @@ struct LineList
 		else if (state.kind == LineState::STEP)
 			steps.push_back(StepLine{ WallOf(line), state.low, state.high });
 	}
+	void ReadLinks(const Grid &grid, int g, int layer, const Rect &rect, Links &links) const
+	{
+		std::vector<StepPair> pairs;
+		ComputeStepPairs(steps, kSizeGroups[g].radius * kUnit, ComputeStepSpan(kSizeGroups[g]), pairs);
+		ComputeLinks(grid, walls, pairs, kSizeGroups[g].radius * kUnit, rect, links, layer);
+	}
 	// [Doruk-Aksoy] Whether any pocket's links changed.
 	bool Read(int g, int layer, const Rect &rect, Links &links, Pockets &pockets) const
 	{
-		std::vector<StepPair> pairs;
-		ComputeStepPairs(steps, kSizeGroups[g].radius * kUnit, 24 * kUnit, pairs);
-		ComputeLinks(g_grid, walls, pairs, kSizeGroups[g].radius * kUnit, rect, links, layer);
+		ReadLinks(g_grid, g, layer, rect, links);
 		return ComputePockets(g_grid, links, rect, pockets, layer);
 	}
 };
+
+// [Doruk-Aksoy] A box in sixteenths.
+struct Box
+{
+	int64_t minX = INT64_MAX, minY = INT64_MAX, maxX = INT64_MIN, maxY = INT64_MIN;
+	void Add(const FBoundingBox &box)
+	{
+		minX = std::min(minX, Sixteenths(box.Left()));
+		minY = std::min(minY, Sixteenths(box.Bottom()));
+		maxX = std::max(maxX, Sixteenths(box.Right()));
+		maxY = std::max(maxY, Sixteenths(box.Top()));
+	}
+	void Add(const line_t &line) { Add(FBoundingBox(line.bbox[BOXLEFT], line.bbox[BOXBOTTOM], line.bbox[BOXRIGHT], line.bbox[BOXTOP])); }
+	bool Meets(const Box &other) const { return minX <= other.maxX && other.minX <= maxX && minY <= other.maxY && other.minY <= maxY; }
+	Box Wider(int64_t by) const
+	{
+		Box box;
+		box.minX = minX - by;
+		box.minY = minY - by;
+		box.maxX = maxX + by;
+		box.maxY = maxY + by;
+		return box;
+	}
+	FBoundingBox Raw() const { return FBoundingBox(FromSixteenths(minX), FromSixteenths(minY), FromSixteenths(maxX), FromSixteenths(maxY)); }
+};
+// [Doruk-Aksoy] The box of a grid's rect of cells.
+Box BoxOf(const Grid &grid, const Rect &rect)
+{
+	Box box;
+	box.minX = grid.x0 + (int64_t)rect.i0 * kCell;
+	box.minY = grid.y0 + (int64_t)rect.j0 * kCell;
+	box.maxX = grid.x0 + (int64_t)(rect.i1 + 1) * kCell;
+	box.maxY = grid.y0 + (int64_t)(rect.j1 + 1) * kCell;
+	return box;
+}
+
+// [Doruk-Aksoy] Where bosses of a size cannot get out of, until something near moves.
+struct Pen { int g; unsigned layers; Box box; };
+std::vector<Pen> g_pens;
+
+unsigned LayersAt(const AActor *actor) { return g_grid.layers == 1 ? 1 : LayersOf(actor); }
+
+// [Doruk-Aksoy] Whether a boss has nowhere to go: its size fits nowhere near it, or only on so few cells that the plain chase does as well, as on a pedestal or behind lines that block monsters.
+bool Penned(const AActor *actor, int g)
+{
+	const int64_t x = Sixteenths(actor->x), y = Sixteenths(actor->y), radius = kSizeGroups[g].radius * kUnit;
+	const unsigned layers = LayersAt(actor);
+	Box here;
+	here.minX = here.maxX = x;
+	here.minY = here.maxY = y;
+	for (const Pen &pen : g_pens)
+		if (pen.g == g && pen.layers == layers && pen.box.Meets(here))
+			return true;
+	int layer = 0;
+	while (layer < g_grid.layers - 1 && !(layers >> layer & 1))
+		layer++;
+	const Box window = here.Wider(kPenReach * kCell);
+	const Grid grid = ComputeGrid(window.minX, window.minY, window.maxX, window.maxY, kMaxCells);
+	LineList list;
+	FBlockLinesIterator it(window.Wider(radius + 3 * kCell).Raw());
+	while (const line_t *line = it.Next())
+		list.Add(*line, StateOf(*line, kSizeGroups[g], layer));
+	Links links;
+	list.ReadLinks(grid, g, 0, Rect{ 0, 0, grid.w - 1, grid.h - 1 }, links);
+	const int cell = ComputeStandingCell(grid, links, x, y, 2 * radius);
+	Pen pen = { g, layers, here };
+	if (cell >= 0)
+	{
+		Rect rect;
+		if (!ComputePenned(grid, links, cell, kPenCells, rect))
+			return false;
+		const Box cells = BoxOf(grid, rect);
+		pen.box.minX = std::min(x, cells.minX);
+		pen.box.minY = std::min(y, cells.minY);
+		pen.box.maxX = std::max(x, cells.maxX);
+		pen.box.maxY = std::max(y, cells.maxY);
+	}
+	if (g_pens.size() == kMostPens)
+		g_pens.erase(g_pens.begin());
+	g_pens.push_back(pen);
+	return true;
+}
+
+// [Doruk-Aksoy] Something moved in a box, or with NULL anywhere: a boss in a pen that may have opened asks again.
+void OpenPens(const Box *moved)
+{
+	for (size_t k = 0; k < g_pens.size();)
+	{
+		const Pen &pen = g_pens[k];
+		if (moved != NULL && !moved->Meets(pen.box.Wider(kSizeGroups[pen.g].radius * kUnit + 2 * kCell)))
+		{
+			k++;
+			continue;
+		}
+		g_groups[pen.g].entered++;
+		g_pens.erase(g_pens.begin() + (ptrdiff_t)k);
+	}
+}
+
+// [Doruk-Aksoy] Whether a living monster would follow the maps once awake.
+bool MayFollow(const AActor *actor)
+{
+	return (actor->flags3 & MF3_ISMONSTER) && actor->health > 0 && actor->Speed != 0 && (Follows(actor) || fua_dev_smartchase);
+}
+
+void ReadLines(int g, int from, int to)
+{
+	for (int layer = 0; layer < g_grid.layers; layer++)
+		for (int i = from; i < to; i++)
+			g_groups[g].lines[LineOn(layer, i)] = StateOf(lines[i], kSizeGroups[g], layer);
+}
+
+// [Doruk-Aksoy] The last step of a reading, after which monsters that asked before ask again.
+void ReadDone(int g, double ms)
+{
+	Group &group = g_groups[g];
+	group.areas.Build(PocketGraph(g_grid, group.pockets));
+	group.use.Reset((int)g_grid.Cells());
+	group.reading = kRead;
+	group.readMs = ms;
+	group.asked = gametic;
+	group.entered++;
+	g_linksRead++;
+}
+
+// [Doruk-Aksoy] A size read in full at once, as the level starts.
+void ReadSize(int g)
+{
+	const int64_t start = NowNs();
+	Group &group = g_groups[g];
+	group.lines.resize((size_t)numlines * g_grid.layers);
+	ReadLines(g, 0, numlines);
+	for (int layer = 0; layer < g_grid.layers; layer++)
+	{
+		LineList list;
+		for (int i = 0; i < numlines; i++)
+			list.Add(lines[i], group.lines[LineOn(layer, i)]);
+		list.Read(g, layer, Rect{ 0, 0, g_grid.w - 1, g_grid.h - 1 }, group.links, group.pockets);
+	}
+	ReadDone(g, (NowNs() - start) / 1e6);
+}
+
+// [Doruk-Aksoy] The sizes of the monsters the level has, but none for bosses that are all penned in; the smallest always, as it learns the players' ways from the start.
+void ReadSizes()
+{
+	bool needed[kGroups] = { true };
+	TThinkerIterator<AActor> it;
+	while (const AActor *actor = it.Next())
+	{
+		const int g = MayFollow(actor) ? GroupOf(actor) : -1;
+		if (g >= 0 && !needed[g])
+			needed[g] = !kSizeGroups[g].boss || !Penned(actor, g);
+	}
+	for (int g = 0; g < kGroups; g++)
+		if (needed[g])
+			ReadSize(g);
+}
+
+// [Doruk-Aksoy] Lets a size go that nobody needed for long, so nothing that moves is read for it any more.
+void LetSizesGo()
+{
+	auto idle = [](int g) { return g_groups[g].reading == kRead && gametic - g_groups[g].asked > kKeepTics; };
+	bool any = false;
+	for (int g = 1; g < kGroups; g++)
+		any |= idle(g);
+	if (!any)
+		return;
+	TThinkerIterator<AActor> it;
+	while (const AActor *actor = it.Next())
+	{
+		const int g = MayFollow(actor) ? GroupOf(actor) : -1;
+		if (g >= 0)
+			g_groups[g].asked = gametic;
+	}
+	for (int g = 1; g < kGroups; g++)
+	{
+		if (!idle(g))
+			continue;
+		g_groups[g] = Group();
+		ForgetWays(g);
+	}
+}
 
 void BuildLevel()
 {
@@ -138,47 +332,59 @@ void BuildLevel()
 	g_dirty.assign((size_t)numsectors, 0);
 	g_stairs = zx::monsterstairs::Active();
 	ReadWorld();
-	const Rect whole = { 0, 0, g_grid.w - 1, g_grid.h - 1 };
 	g_refreshStart = gametic - fua_dev_smartchase_refresh;
-	for (int g = 0; g < kGroups; g++)
-	{
-		const int64_t start = NowNs();
-		Group &group = g_groups[g];
-		group.lines.resize((size_t)numlines * g_grid.layers);
-		for (int layer = 0; layer < g_grid.layers; layer++)
-		{
-			LineList list;
-			for (int i = 0; i < numlines; i++)
-			{
-				LineState &state = group.lines[LineOn(layer, i)];
-				state = StateOf(lines[i], kSizeGroups[g], layer);
-				list.Add(lines[i], state);
-			}
-			list.Read(g, layer, whole, group.links, group.pockets);
-		}
-		const int areas = group.areas.Build(PocketGraph(g_grid, group.pockets));
-		group.use.Reset((int)g_grid.Cells());
-		if (fua_dev_smartchase)
-			Printf("smartchase: radius %d, %d by %d cells, %d layers, %d areas, %.1f ms\n", kSizeGroups[g].radius, g_grid.w, g_grid.h, g_grid.layers, areas, (NowNs() - start) / 1e6);
-	}
+	ReadSizes();
 }
 
-// [Doruk-Aksoy] A box in sixteenths.
-struct Box
-{
-	int64_t minX = INT64_MAX, minY = INT64_MAX, maxX = INT64_MIN, maxY = INT64_MIN;
-	void Add(const FBoundingBox &box)
-	{
-		minX = std::min(minX, Sixteenths(box.Left()));
-		minY = std::min(minY, Sixteenths(box.Bottom()));
-		maxX = std::max(maxX, Sixteenths(box.Right()));
-		maxY = std::max(maxY, Sixteenths(box.Top()));
-	}
-	void Add(const line_t &line) { Add(FBoundingBox(line.bbox[BOXLEFT], line.bbox[BOXBOTTOM], line.bbox[BOXRIGHT], line.bbox[BOXTOP])); }
-	bool Meets(const Box &other) const { return minX <= other.maxX && other.minX <= maxX && minY <= other.maxY && other.minY <= maxY; }
-};
-
 std::vector<Box> g_moved;		// where polyobjects were and are
+
+// [Doruk-Aksoy] A rect of cells read on one layer, from the lines round it in the states they were last found in; whether any pocket's links changed.
+bool ReadRect(int g, int layer, const Rect &rect)
+{
+	Group &group = g_groups[g];
+	LineList list;
+	FBlockLinesIterator it(BoxOf(g_grid, rect).Wider(kSizeGroups[g].radius * kUnit + 3 * kCell).Raw());
+	while (const line_t *line = it.Next())
+		list.Add(*line, group.lines[LineOn(layer, (int)(line - lines))]);
+	return list.Read(g, layer, rect, group.links, group.pockets);
+}
+
+int64_t g_spentNs = 0;		// on the size being read
+
+// [Doruk-Aksoy] Goes on reading the sizes monsters asked for, one after another, so that no tic pays for a whole one.
+void ReadOn()
+{
+	int g = 0;
+	while (g < kGroups && (g_groups[g].reading == kUnread || g_groups[g].reading == kRead))
+		g++;
+	if (g == kGroups)
+		return;
+	Timed timed(g_stats.sizeNs, g_stats.sizeMostNs);
+	Group &group = g_groups[g];
+	const int64_t start = NowNs();
+	if (group.readTics++ == 0)
+		g_spentNs = 0;
+	if (group.reading == kReadingLines)
+	{
+		const int to = std::min(numlines, group.readTo + std::max(1, kReadLines / g_grid.layers));
+		ReadLines(g, group.readTo, to);
+		group.readTo = to;
+		if (to == numlines)
+		{
+			group.reading = kReadingCells;
+			group.readTo = 0;
+		}
+	}
+	else
+	{
+		const int layer = group.readTo / g_grid.h, row = group.readTo % g_grid.h, rows = std::min(g_grid.h - row, std::max(kReadRows, kReadCells / g_grid.w));
+		ReadRect(g, layer, Rect{ 0, row, g_grid.w - 1, row + rows - 1 });
+		group.readTo += rows;
+	}
+	g_spentNs += NowNs() - start;
+	if (group.reading == kReadingCells && group.readTo == g_grid.Rows())
+		ReadDone(g, g_spentNs / 1e6);
+}
 
 // [Doruk-Aksoy] The links near a box read again on one layer, from the lines as they are and the states they were last found in.
 void RereadBox(const Box &box, int g, int layer)
@@ -187,7 +393,7 @@ void RereadBox(const Box &box, int g, int layer)
 	// [Doruk-Aksoy] A pair of steps reaches at most half a cell past the radius.
 	const int64_t reach = kSizeGroups[g].radius * kUnit + kCell;
 	Rect rect;
-	if (!ComputeCellRect(g_grid, box.minX - reach, box.minY - reach, box.maxX + reach, box.maxY + reach, rect))
+	if (group.reading < kReadingCells || !ComputeCellRect(g_grid, box.minX - reach, box.minY - reach, box.maxX + reach, box.maxY + reach, rect))
 		return;
 	bool read = layer == 0;
 	for (int j = rect.j0; j <= rect.j1 && !read; j++)
@@ -195,12 +401,7 @@ void RereadBox(const Box &box, int g, int layer)
 			read = g_grid.active[(size_t)(layer * g_grid.PerLayer() + j * g_grid.w + i)] != 0;
 	if (!read)
 		return;
-	const int64_t around = 2 * reach + 2 * kCell;
-	LineList list;
-	FBlockLinesIterator it(FBoundingBox(FromSixteenths(box.minX - around), FromSixteenths(box.minY - around), FromSixteenths(box.maxX + around), FromSixteenths(box.maxY + around)));
-	while (const line_t *line = it.Next())
-		list.Add(*line, group.lines[LineOn(layer, (int)(line - lines))]);
-	if (list.Read(g, layer, rect, group.links, group.pockets))
+	if (ReadRect(g, layer, rect) && group.reading == kRead)
 		group.areas.Reread(PocketGraph(g_grid, group.pockets), rect, layer);
 	g_linksRead++;
 	g_stats.rereads++;
@@ -210,6 +411,8 @@ void RereadBox(const Box &box, int g, int layer)
 void RereadLines(const std::vector<int> &changed, int g)
 {
 	Group &group = g_groups[g];
+	if (group.reading == kUnread)
+		return;
 	for (int layer = 0; layer < g_grid.layers; layer++)
 	{
 		Box box;
@@ -237,6 +440,7 @@ void RereadWorld()
 	std::vector<int> list;
 	if (g_allLines)
 	{
+		OpenPens(NULL);
 		for (int i = 0; i < numlines; i++)
 			list.push_back(i);
 		for (int g = 0; g < kGroups; g++)
@@ -244,13 +448,16 @@ void RereadWorld()
 	}
 	if (!g_moved.empty())
 		for (int g = 0; g < kGroups; g++)
-			for (int layer = 0; layer < g_grid.layers; layer++)
+			for (int layer = 0; layer < g_grid.layers && g_groups[g].reading != kUnread; layer++)
 				for (int i : PolyLines())
 					g_groups[g].lines[LineOn(layer, i)] = StateOf(lines[i], kSizeGroups[g], layer);
 	for (const Box &box : g_moved)
+	{
+		OpenPens(&box);
 		for (int g = 0; g < kGroups; g++)
 			for (int layer = 0; layer < g_grid.layers; layer++)
 				RereadBox(box, g, layer);
+	}
 	g_moved.clear();
 	// [Doruk-Aksoy] Sector by sector, so two far apart do not read everything between them again.
 	for (int s : g_dirtyList)
@@ -260,8 +467,13 @@ void RereadWorld()
 		if (g_allLines)
 			continue;
 		list.clear();
+		Box box;
 		for (int i = 0; i < sectors[s].linecount; i++)
+		{
 			list.push_back((int)(sectors[s].lines[i] - lines));
+			box.Add(*sectors[s].lines[i]);
+		}
+		OpenPens(&box);
 		for (int g = 0; g < kGroups; g++)
 			RereadLines(list, g);
 	}
@@ -280,11 +492,28 @@ void ReadWhole(int g, Links &links, Pockets &pockets)
 	}
 }
 
+Served Serve(const AActor *actor, int g)
+{
+	Group &group = g_groups[g];
+	group.asked = gametic;
+	if (group.reading == kRead)
+		return kServed;
+	if (group.reading == kUnread)
+	{
+		if (kSizeGroups[g].boss && Penned(actor, g))
+			return kPenned;
+		group.reading = kReadingLines;
+		group.readTo = group.readTics = 0;
+		group.lines.assign((size_t)numlines * g_grid.layers, LineState());
+	}
+	return kSoon;
+}
+
 Cells CellsOf(const Group &group, const AActor *actor)
 {
 	const int64_t x = Sixteenths(actor->x), y = Sixteenths(actor->y), reach = Sixteenths(actor->radius) + kSizeGroups[&group - g_groups].radius * kUnit;
 	Cells cells;
-	const unsigned layers = g_grid.layers == 1 ? 1 : LayersOf(actor);
+	const unsigned layers = LayersAt(actor);
 	for (int layer = 0; layer < g_grid.layers; layer++)
 	{
 		const int cell = layers >> layer & 1 ? ComputeStandingCell(g_grid, group.links, x, y, reach, layer) : -1;
@@ -306,8 +535,15 @@ const Target &TargetOf(const Group &group, const AActor *actor)
 	target.z = actor->z;
 	target.tic = gametic;
 	target.cells = CellsOf(group, actor);
+	KeepLastKnown((int)(&group - g_groups), actor, target.cells);
+	target.served.clear();
 	for (int k = 0; k < target.cells.count; k++)
+	{
 		target.areas[k] = group.areas.Of(NodeAt(group, target.cells.at[k]));
+		if (target.areas[k] != 0)
+			target.served.push_back(target.areas[k]);
+	}
+	AddFeeding(group, target.served);
 	return target;
 }
 
@@ -368,6 +604,7 @@ void SourceCells(const Group &group, std::vector<Cells> &cells)
 		if (!IsChased(p))
 			continue;
 		cells[(size_t)p] = CellsOf(group, players[p].mo);
+		KeepLastKnown((int)(&group - g_groups), players[p].mo, cells[(size_t)p]);
 		count++;
 	}
 	const int want = std::min<int>(fua_dev_smartchase_players, MAXPLAYERS) - count;
@@ -377,7 +614,7 @@ void SourceCells(const Group &group, std::vector<Cells> &cells)
 	std::vector<Cells> spots;
 	TThinkerIterator<AActor> it;
 	while (AActor *actor = it.Next())
-		if ((actor->flags3 & MF3_ISMONSTER) && actor->health > 0 && ComputeSizeGroup(actor->radius.Raw(), actor->height.Raw()) == (int)(&group - g_groups))
+		if ((actor->flags3 & MF3_ISMONSTER) && actor->health > 0 && GroupOf(actor) == (int)(&group - g_groups))
 			spots.push_back(CellsOf(group, actor));
 	g_standInNs += NowNs() - began;
 	for (int k = 0, p = 0; k < want && !spots.empty(); p++)
@@ -415,6 +652,8 @@ void WatchPlayers()
 			continue;
 		for (int g = 0; g < kGroups; g++)
 		{
+			if (g_groups[g].reading != kRead)
+				continue;
 			const Target &target = TargetOf(g_groups[g], players[p].mo);
 			// [Doruk-Aksoy] Too close to a wall for a size is no other area.
 			if (target.cells.count > 0 && seen[g][p].Enter(target.areas[0], gametic, kUseTics))
@@ -443,6 +682,7 @@ void StartRefresh()
 	for (int s : RunningLifts())
 		SectorMoved(&sectors[s]);
 	RereadWorld();
+	LetSizesGo();
 	g_tasks.clear();
 	g_task = 0;
 	g_started = false;
@@ -521,6 +761,7 @@ bool StartTask(const Task &task)
 				sources.push_back(NodeAt(group, from.at[k]));
 				addArea(sources.back());
 			}
+		AddFeeding(group, areas);
 		for (const Used &at : used)
 			if (reached(at))
 				wanted.push_back(at.node);
@@ -550,6 +791,7 @@ bool StartTask(const Task &task)
 		if (inside >= 0)
 			sources.push_back(inside);
 	}
+	AddFeeding(group, areas);
 	if (group.nears.empty())
 		group.nears.resize(MAXPLAYERS);
 	PlayerMaps &maps = group.nears[(size_t)task.player];
@@ -618,7 +860,7 @@ void RunTasks(int budget)
 			g_started = true;
 		}
 		if (task.kind == kLevelMap)
-			FloodOf(task).Run(PocketGraph(g_grid, group.pockets), budget);
+			FloodOf(task).Run(PocketGraph(g_grid, group.pockets, &group.links.jumps), budget);
 		else
 			FloodOf(task).Run(CellWindow(g_grid, group.links, g_sources[task.group][(size_t)task.player].at[0], kNearCells), budget);
 		if (!FloodOf(task).Done())
@@ -655,8 +897,8 @@ void RunAreas(int &budget)
 // [Doruk-Aksoy] Whether some kind of monster loaded follows maps, so they are read with the level and not when the first one wakes.
 bool AnyKindFollows()
 {
-	if (sv_fua_smartchase != 1)
-		return sv_fua_smartchase > 1;
+	if (Setting() != 1)
+		return Setting() > 1;
 	for (unsigned i = 0; i < PClass::m_Types.Size(); i++)
 	{
 		const PClass *type = PClass::m_Types[i];
@@ -671,7 +913,7 @@ bool AnyKindFollows()
 void Tick()
 {
 	g_stats.tics++;
-	if ((sv_fua_smartchase <= 0 && !fua_dev_smartchase) || zx::net::InClientMode())
+	if ((Setting() <= 0 && !fua_dev_smartchase) || zx::net::InClientMode())
 	{
 		if (g_built || g_checked)
 			ForgetLevel();
@@ -702,8 +944,10 @@ void Tick()
 		}
 		StartRefresh();
 	}
+	ReadOn();
 	int budget = std::max<int>(2, fua_dev_smartchase_budget);
 	RunAreas(budget);
+	WatchTrails();
 	// [Doruk-Aksoy] Once no numbering can change under what it keeps for this tic.
 	if (starts)
 		WatchPlayers();
@@ -717,7 +961,9 @@ void ForgetLevel()
 		group = Group();
 	ForgetWorld();
 	ForgetCrowd();
+	ForgetWays();
 	g_moved.clear();
+	g_pens.clear();
 	g_dirty.clear();
 	g_dirtyList.clear();
 	g_tasks.clear();

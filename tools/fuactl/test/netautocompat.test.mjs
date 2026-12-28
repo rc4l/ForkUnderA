@@ -29,5 +29,5 @@ test("the settled read waits for a named cvar to reach the wanted value", async 
 
 test("every config runs the missile hall on the snapshot netcode", () => {
   assert.deepEqual(MAPS, ["MAP02"]);
-  for (const c of CONFIGS) assert.equal(c.serverCvars.fua_snap_nolegacy, 2);
+  for (const c of CONFIGS) assert.equal(c.serverCvars.fua_snap_nolegacy, 3);
 });

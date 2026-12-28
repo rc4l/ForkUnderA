@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url';
 // [rc4l] The loading screen's logo, the app icon's one copy rather than a second in web/.
 const LOGO = fileURLToPath(new URL('../../src/zandronum/wadsrc/static/fua_appicon.png', import.meta.url));
 
+// [rc4l] The engine's own lists of IWADs, which the page's pop-up reads too.
+const CONFIG = fileURLToPath(new URL('../../config', import.meta.url));
+
 // [rc4l] The page's Source link as index.html writes it, which a stage points at the commit it was built from.
 const SOURCE = 'https://github.com/rc4l/ForkUnderA/tree/';
 
@@ -25,6 +28,25 @@ export function headCommit(root) {
 // [rc4l] The engine's own data in a build directory: every pk3 its wadsrc targets wrote there.
 export function engineData(buildDir) {
   return fs.readdirSync(buildDir).filter((f) => f.toLowerCase().endsWith('.pk3')).sort().map((f) => path.join(buildDir, f));
+}
+
+// [rc4l] The rows of a list in config/, each split at sep, its comments and blank lines left out.
+function rows(file, sep) {
+  return fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.trim() && !l.startsWith('#')).map((l) => l.trim().split(sep));
+}
+
+// [rc4l] iwads.json: the games the page never asks for (config/iwadallowlist.txt), the Freedoom that stands in for each one it does (config/iwadsubstitutes.txt), and the versions it takes from a player (config/iwadversions.txt).
+export function iwadLists(configDir) {
+  const versions = {};
+  for (const [name, sum] of rows(path.join(configDir, 'iwadversions.txt'), /\s*\|\s*/)) {
+    if (!/^[0-9a-f]{64}$/.test(sum)) throw new Error(`iwadversions.txt: ${name} needs a SHA-256, not "${sum}"`);
+    (versions[name] ??= []).push(sum);
+  }
+  return {
+    free: [...new Set(rows(path.join(configDir, 'iwadallowlist.txt'), /\s*\|\s*/).map(([name]) => name))],
+    standIns: Object.fromEntries(rows(path.join(configDir, 'iwadsubstitutes.txt'), /\s+/).map(([name, instead]) => [name, instead])),
+    versions,
+  };
 }
 
 // [rc4l] files.json: each data file's name and size, which the page fetches in order and writes at the file system's root.
@@ -49,6 +71,7 @@ export function stage({ buildDir, outDir, pageDir, freedoomDir, module = 'forkun
   for (const f of files) fs.copyFileSync(f, path.join(data, path.basename(f)));
   fs.copyFileSync(path.join(freedoomDir, 'License.txt'), path.join(data, 'freedoom-license.txt'));
   fs.writeFileSync(path.join(data, 'files.json'), JSON.stringify(manifest(files), null, 1));
+  fs.writeFileSync(path.join(data, 'iwads.json'), JSON.stringify(iwadLists(CONFIG), null, 1));
   return files.map((f) => path.basename(f));
 }
 

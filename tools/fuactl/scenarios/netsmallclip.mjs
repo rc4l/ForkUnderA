@@ -114,8 +114,7 @@ export async function judgeNetplay(set, label = "MAP01", _ctx = {}, deps = {}) {
   return { lines, failed };
 }
 
-// [Doruk-Aksoy] The snapshot netcode at levels 2 and 3, where the splash a client draws is a mirror.
-export const CONFIGS = [{ name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
-  { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
+// [Doruk-Aksoy] The snapshot netcode at level 3, where the splash a client draws is a mirror.
+export const CONFIGS = [{ name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netsmallclip", wad: buildNetSmallClipPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

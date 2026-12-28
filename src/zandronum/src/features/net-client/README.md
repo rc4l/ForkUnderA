@@ -36,6 +36,11 @@ What a client does with what arrives from its server.
   every client used to come back spectating (`netmapchange`). The server's own rules (join password, teams, join
   queue) still decide.
 
+- `-connect` with `-joinlink <name>` is a link's join (a browser page made for one experience, `tools/web/README.md`): the join
+  screen and a failure name it, a failed one opens the server browser on the reason, and one that lands spectating asks to
+  play at once (`ComputeAsksToPlay`, `NoteLinkJoinStarted` in `features/server-browser`), which puts the player in line when the
+  game can't take them yet. `cl_startasspectator 0` only leaves such a player watching.
+
 - An actor the server places stands on the floor under its box, but never above the height the server gave it
   (`ComputeServerHeldFloorZ`). When the box floor read above that height (a position a fraction of a unit off put the box
   over one more step), the client fell back to the floor under the actor's centre, and gravity dropped it there: on
@@ -97,5 +102,8 @@ What a client does with what arrives from its server.
   browser.
 - `cl_main.cpp` `MapNew::Execute` (`NoteMapNew`), `CLIENT_AttemptConnection` (`ConnectFlags`), and
   `EndSnapshot::Execute` and `CLIENT_QuitNetworkGame` (`ForgetRejoin`).
+- A client never tells its server its screen size: ACS `GetScreenWidth` and `GetScreenHeight` are 0 in a script the server runs, and a
+  CLIENTSIDE script's own screen. Zandronum sent it from every frame of a resize, and 100 in ten seconds is a command flood, which bans;
+  the server reads past an older client's `CLC_SETVIDEORESOLUTION` (`tools/fuactl/scenarios/netresize.mjs`).
 - `cl_main.cpp` `CLIENT_MoveThing` (the floor read again from the lines when blocked, then `ComputeServerHeldFloorZ`) and
   `CLIENT_SpawnThing` (`ComputeServerHeldFloorZ` after the 3D-floor pass).

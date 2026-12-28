@@ -103,4 +103,35 @@ BEGIN_ENUM( GAMEMODE_e )
 }
 END_ENUM( GAMEMODE_e )
 
+//*****************************************************************************
+// [Doruk-Aksoy] Here for their names, which MAPINFO's fua_eventscript lists; gamemode.cpp checks that each has a bit in an event mask.
+BEGIN_ENUM( GAMEEVENT_e )
+{
+	ENUM_ELEMENT2 ( GAMEEVENT_PLAYERFRAGS, 0 ),
+	ENUM_ELEMENT ( GAMEEVENT_MEDALS ),
+	ENUM_ELEMENT ( GAMEEVENT_CAPTURES ),
+	ENUM_ELEMENT ( GAMEEVENT_TOUCHES ),	// When the player touches a flag (or skull)
+	ENUM_ELEMENT ( GAMEEVENT_RETURNS ),	// When the flag returns to it's stand (or skull)
+	ENUM_ELEMENT ( GAMEEVENT_ROUND_STARTS ),
+	ENUM_ELEMENT ( GAMEEVENT_ROUND_ENDS ),
+	ENUM_ELEMENT ( GAMEEVENT_ROUND_ABORTED ),
+	ENUM_ELEMENT ( GAMEEVENT_CHAT ),
+	ENUM_ELEMENT ( GAMEEVENT_PLAYERCONNECT ),
+	ENUM_ELEMENT ( GAMEEVENT_ACTOR_SPAWNED ),
+	ENUM_ELEMENT ( GAMEEVENT_ACTOR_DAMAGED ),
+	ENUM_ELEMENT ( GAMEEVENT_ACTOR_DAMAGED_PREMOD ),
+	ENUM_ELEMENT ( GAMEEVENT_DOMINATION_CONTROL ),
+	ENUM_ELEMENT ( GAMEEVENT_DOMINATION_POINT ),
+	ENUM_ELEMENT ( GAMEEVENT_PLAYERLEAVESSERVER ),
+	ENUM_ELEMENT ( GAMEEVENT_LEVEL_INIT ),
+	ENUM_ELEMENT ( GAMEEVENT_JOINQUEUECHANGED ),
+	ENUM_ELEMENT ( GAMEEVENT_DOMINATION_PRECONTROL ),
+	ENUM_ELEMENT ( GAMEEVENT_DOMINATION_CONTEST ),
+	// [rc4l] Ported from zandronum@96f065639407d151b0b82031f636c49cbbe03e3c: a player about to join, 20 as theirs, whose result of zero queues them.
+	ENUM_ELEMENT ( GAMEEVENT_PLAYERJOINS ),
+	// [Doruk-Aksoy] features/level-exit: before an exit the map asks for, its result letting it go, holding it or refusing it.
+	ENUM_ELEMENT2 ( GAMEEVENT_FUA_LEVELEXIT, 1000 ),
+}
+END_ENUM( GAMEEVENT_e )
+
 #endif // ( !defined(__GAMEMODE_ENUMS_H__) || defined(GENERATE_ENUM_STRINGS) )

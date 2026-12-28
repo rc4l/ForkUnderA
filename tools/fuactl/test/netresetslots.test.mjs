@@ -27,14 +27,13 @@ test("two untouched glowing actors, the server's scripts and the clientside one"
     assert.ok(text.includes(lump), lump);
 });
 
-test("the configs are survival at levels 2 and 3, resetting ACS globals at a map reset", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap", "snap3"]);
+test("the configs are survival at level 3, resetting ACS globals at a map reset", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
   for (const c of CONFIGS) {
     assert.equal(c.serverCvars.survival, 1);
     assert.equal(c.serverCvars.compat_resetglobalvarsonmapreset, 1);
   }
-  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 2);
-  assert.equal(CONFIGS[1].serverCvars.fua_snap_nolegacy, 3);
+  assert.equal(CONFIGS[0].serverCvars.fua_snap_nolegacy, 3);
 });
 
 test("handleFaults wants the first actor's handle after the reset to be its own", () => {

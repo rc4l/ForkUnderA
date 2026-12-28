@@ -12,6 +12,9 @@
 
 #include "features/net-snapshot/computation/clock_compute.h"
 
+// [Doruk-Aksoy] The most states of a Death's first tic that are kept and told, as a mod's explosion of many effects takes over 80.
+#define SNAP_DEATH_WALK	256
+
 namespace zx { namespace netsnapshot {
 
 // [Kaori-Chani] Whether a mirror runs its actor's last chain on this visit: not while it is still
@@ -160,14 +163,15 @@ unsigned int ComputeTurnTo(const State* pTo, const State* pNext, State* const* n
 	return (pTo == pNext) ? 0 : (unsigned int)k + 1;
 }
 
-// [Kaori-Chani] A Death's `count` states told as its turns, false where a mirror couldn't go the
-// same way: ops give a state's next and the states it names.
+// [Doruk-Aksoy] How each of a path's first `steps` states was left, told as turns, `last` the index past the last jump taken (0 for none), false where a mirror couldn't go the same way.
 template <typename State, typename Ops>
-bool ComputeEndTurns(State* const* path, unsigned int count, const Ops& ops, SnapEndTurns& t)
+bool ComputePathTurns(State* const* path, unsigned int steps, unsigned int count, const Ops& ops,
+	SnapEndTurns& t, unsigned int& last)
 {
 	const int most = 16;
 	ComputeTurnsStart(t);
-	for (unsigned int i = 0; i < count; ++i)
+	last = 0;
+	for (unsigned int i = 0; i < steps; ++i)
 	{
 		State* const pTo = (i + 1 < count) ? path[i + 1] : NULL;
 		State* named[most];
@@ -177,9 +181,54 @@ bool ComputeEndTurns(State* const* path, unsigned int count, const Ops& ops, Sna
 			return false;
 		if ((n > 0) && (ComputeTurnsAdd(t, taken, (unsigned int)n) == false))
 			return false;
+		last = (taken > 0) ? i + 1 : last;
 	}
-	return count > 0;
+	return true;
 }
+
+// [Kaori-Chani] A Death's `count` states told as its turns, false where a mirror couldn't go the
+// same way: ops give a state's next and the states it names.
+template <typename State, typename Ops>
+bool ComputeEndTurns(State* const* path, unsigned int count, const Ops& ops, SnapEndTurns& t)
+{
+	unsigned int last = 0;
+	return ComputePathTurns(path, count, count, ops, t, last) && (count > 0);
+}
+
+// [Doruk-Aksoy] Whether a Death that rests in the last of its first tic's `count` states tells its way there: `makes` finds a client effect ahead of its last branch, which its records name alone.
+template <typename State, typename Ops, typename Makes>
+bool ComputeWayTold(State* const* path, unsigned int count, const Ops& ops, Makes makes,
+	SnapEndTurns& t)
+{
+	unsigned int last = 0;
+	if ((count < 2) || (ComputePathTurns(path, count - 1, count, ops, t, last) == false))
+		return false;
+	bool bMakes = false;
+	for (unsigned int i = 0; (i < last) && (bMakes == false); ++i)
+		bMakes = makes(path[i]);
+	return bMakes;
+}
+
+// [Doruk-Aksoy] The states a told way passes from `head` before its last branch, into `out`, and that branch's first, NULL where `most` states don't reach it.
+template <typename State, typename Ops>
+State* ComputeWayWalk(State* head, unsigned int turns, const Ops& ops, State** out,
+	unsigned int most, unsigned int& n)
+{
+	const int widest = 16;
+	State* p = head;
+	for (n = 0; (turns != 0) && (p != NULL) && (n < most); )
+	{
+		State* named[widest];
+		const int k = ops.named(p, named, widest);
+		const unsigned int taken = (k > 0) ? ComputeTurnsTake(turns, (unsigned int)k) : 0;
+		out[n++] = p;
+		p = (taken > 0) ? named[taken - 1] : ops.next(p);
+	}
+	return (turns == 0) ? p : NULL;
+}
+
+// [Doruk-Aksoy] Whether a mirror runs a told way with a record's set: once for the tic its Death began, and never for a seed, whose Death is over or old.
+bool ComputeWayRuns(bool bSeed, bool bRanOne, int ranTic, int tic);
 
 }} // namespace zx::netsnapshot
 

@@ -44,6 +44,7 @@
 #include "g_level.h"
 #include "c_cvars.h"
 #include "features/gameinfo-movespeed/computation/movespeed_compute.h"
+#include "features/event-scripts/eventscripts.h"
 
 gameinfo_t gameinfo;
 
@@ -399,12 +400,24 @@ void FMapInfoParser::ParseGameInfo()
 				sc.MustGetToken(TK_True);
 			gameinfo.fua_monsterStairs = zx::monsterstairs::ComputeSettingFromBool(on);
 		}
+		// [Doruk-Aksoy] A mod's choice for every map that does not make its own (features/smart-chase).
+		else if(nextKey.CompareNoCase("fua_smartchase") == 0)
+		{
+			sc.MustGetToken(TK_IntConst);
+			if (!zx::smartchase::ComputeWhoFromKey(sc.Number, gameinfo.fua_smartChase))
+				sc.ScriptError("fua_smartchase is 0, 1 or 2, not %d", sc.Number);
+		}
 		// [Doruk-Aksoy] Which of two DECORATE classes of one name keeps it, read before DECORATE so every machine loading the mod agrees (features/decorate-uzdoom).
 		else if(nextKey.CompareNoCase("fua_duplicateclasses") == 0)
 		{
 			sc.MustGetToken(TK_StringConst);
 			if (!zx::decorateuzdoom::ComputeDuplicateClassesFromText(sc.String, &gameinfo.fua_duplicateClasses))
 				sc.ScriptError("fua_duplicateclasses is \"first\" or \"last\", not \"%s\"", sc.String);
+		}
+		// [Doruk-Aksoy] The events one EVENT script handles, so that the others never start it (features/event-scripts).
+		else if(nextKey.CompareNoCase("fua_eventscript") == 0)
+		{
+			zx::eventscripts::ParseGameInfoLine(sc);
 		}
 		// [AK] Adds or removes a set of custom data that will be used by a custom column.
 		else if (( nextKey.CompareNoCase( "addcustomdata" ) == 0 ) || ( nextKey.CompareNoCase( "removecustomdata" ) == 0 ))
@@ -512,6 +525,9 @@ void FMapInfoParser::ParseGameInfo()
 
 		// [TRSR] Allows the triggering of GAMEEVENT_DOMINATION_CONTEST.
 		GAMEINFOKEY_BOOL(bAllowDominationContestScripts, "allowdominationcontestscripts")
+
+		// [Doruk-Aksoy] features/level-exit: GAMEEVENT_FUA_LEVELEXIT before the exits a map asks for.
+		GAMEINFOKEY_BOOL(bFuaLevelExitEvents, "fua_levelexitevents")
 
 		else
 		{

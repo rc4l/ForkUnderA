@@ -151,8 +151,9 @@ its enter arrived. The exits, in order:
 
 **A death's event ends a missile's flight.** An event sets a state, a place and a tic, and leaves
 the missile bits and the velocity to records, so a ghost whose hit's record was lost flew on from
-the hit until the group was sent again, after most Deaths are over. `SNAPEV_BRANCHDIED` is marked on
-the ghost beside its state, which stays the server's for the checksum, and `clent_FlightOver` asks
+the hit until the group was sent again, after most Deaths are over. `SNAPEV_BRANCHDIED`, or
+`SNAPEV_BRANCHWAY` where its head tells a way ([ended.md](ended.md)), is marked on the ghost beside
+its state, which stays the server's for the checksum, and `clent_FlightOver` asks
 `ComputeFlightOver`: until a velocity newer than the death, or an enter, the sampler and
 `GhostPathAt` have it at the event's place, no missile, still and with no smoke of its own
 (`ComputeFlightEnds`). A charging monster that slams ends the same way.
@@ -323,6 +324,8 @@ Ghost lookups:
   entered on, dated as the head is; none for an actor's end.
 - `GhostDied`: whether it is told dead, as a corpse or by a death event of a tic or the second
   after, which a record's jump into a Death asks ([ended.md](ended.md)).
+- `GhostWayTurns`: the turns a lasting Death took from that head to its last branch, false where none
+  are told ([ended.md](ended.md)).
 - `GhostFlightOver`: whether a death's event ended a present ghost's flight before a record did,
   which the mirror's trail asks, as its flag words are still a missile's.
 - `GhostPathTic`: the record tic that ghost's extrapolated path is counted from.

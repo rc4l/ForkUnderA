@@ -10,10 +10,16 @@
 #include "v_text.h"
 #include "version.h"
 
+#include "features/fileio/computation/diskfile_compute.h"
+#include "features/fileio/computation/readfile_compute.h"
 #include "features/iwad-registry/computation/iwadregistry_compute.h"
 #include "features/wad-download/zx_filehash.h"
 
+#include <cstddef>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string>
+#include <vector>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -69,6 +75,49 @@ bool CopyFileBytes( const char *from, const char *to )
 		remove( to );
 
 	return bOk;
+}
+
+// [Doruk-Aksoy] The path from the disk's root, so a copy found as "./doom2.wad" is not taken for another folder's next launch.
+std::string AbsolutePath( const char *path )
+{
+#ifdef _WIN32
+	char *full = _fullpath( NULL, path, 0 );
+#else
+	char *full = realpath( path, NULL );
+#endif
+	const std::string out( full != NULL ? full : path );
+	free( full );
+	return out;
+}
+
+// [Doruk-Aksoy] More copies than anyone keeps, so a list that only ever grew stays small.
+const size_t kMaxRecords = 256;
+
+// [Doruk-Aksoy] What the store's list says, read once a launch.
+std::vector<zx::IwadRecord> &Records( const std::string &root )
+{
+	static std::vector<zx::IwadRecord> records = zx::ComputeIwadRecords( zx::ComputeFileText(( root + "/iwads/known.txt" ).c_str( )));
+	return records;
+}
+
+// [Doruk-Aksoy] The leaf keeps the file's own name, since the engine knows IWADs partly by it.
+std::string LeafOf( const char *path )
+{
+	FString leaf = path;
+	FixPathSeperator( leaf );
+	const long slash = leaf.LastIndexOf( '/' );
+	return std::string(( slash >= 0 ) ? leaf.Mid( slash + 1 ).GetChars( ) : leaf.GetChars( ));
+}
+
+// [Doruk-Aksoy] The stored copy the list names for this file, or "" when the file is new, changed, or its copy is gone.
+std::string RecordedCopy( const std::string &root, const char *path )
+{
+	long long size = 0, mtime = 0;
+	if ( root.empty( ) || !zx::ComputeFileStamp( path, size, mtime ))
+		return std::string( );
+	const std::string digest = zx::ComputeIwadRecordedDigest( Records( root ), AbsolutePath( path ), size, mtime );
+	const std::string stored = zx::IwadStorePath( root, digest, LeafOf( path ));
+	return ( !stored.empty( ) && FileExists( stored.c_str( ))) ? stored : std::string( );
 }
 
 } // namespace
@@ -149,34 +198,44 @@ std::string RegisterIwad( const char *path )
 	if ( root.empty( ))
 		return std::string( );
 
+	const std::string recorded = RecordedCopy( root, path );
+	if ( !recorded.empty( ))
+		return recorded;
+
+	// [Doruk-Aksoy] The stamp before the bytes, so a file changed while it was read is read again next time.
+	zx::IwadRecord record = { AbsolutePath( path ), 0, 0, std::string( ) };
+	if ( !ComputeFileStamp( path, record.size, record.mtime ))
+		return std::string( );
+
+	Printf( "IWADs: reading %s, new or changed since the last launch.\n", path );
 	char hex[80];
 	if ( !Sha256OfFile( path, hex, sizeof( hex )))
 		return std::string( );
 
-	// The leaf keeps the file's own name, everything before it being where this copy happened to
-	// come from rather than anything about what it is.
-	FString leaf = path;
-	FixPathSeperator( leaf );
-	const long slash = leaf.LastIndexOf( '/' );
-	if ( slash >= 0 )
-		leaf = leaf.Mid( slash + 1 );
-
-	const std::string dest = IwadStorePath( root, hex, std::string( leaf.GetChars( )));
+	const std::string dest = IwadStorePath( root, hex, LeafOf( path ));
 	if ( dest.empty( ))
 		return std::string( );
 
-	// Already registered, and since the destination IS the digest this is the whole check, with no
-	// list to keep and nothing to go stale if a player empties the folder by hand.
-	if ( FileExists( dest.c_str( )))
-		return dest;
+	// Already registered when the destination is there, since it IS the digest.
+	if ( !FileExists( dest.c_str( )))
+	{
+		const std::string dir = IwadStoreDir( root, hex );
+		CreatePath( dir.c_str( ));
 
-	const std::string dir = IwadStoreDir( root, hex );
-	CreatePath( dir.c_str( ));
+		if ( !CopyFileBytes( path, dest.c_str( )))
+			return std::string( );
+	}
 
-	if ( !CopyFileBytes( path, dest.c_str( )))
-		return std::string( );
-
+	// [Doruk-Aksoy] A list that cannot be saved only costs the next launch this read again.
+	record.digest = hex;
+	ComputeIwadRecordAdd( Records( root ), record, kMaxRecords );
+	ComputeWriteWholeFile( root + "/iwads/known.txt", ComputeIwadRecordsText( Records( root )));
 	return dest;
+}
+
+bool IwadIsRegistered( const char *path )
+{
+	return ( path != NULL ) && !RecordedCopy( IwadRegistryRoot( ), path ).empty( );
 }
 
 } // namespace zx

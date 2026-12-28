@@ -42,10 +42,13 @@
 // [rc4l] kDefaultDownloadSites, generated from the repo-root waddownloadsites.txt.
 #include "zx_waddownload_lists.h"
 
+#include "features/fileio/computation/diskfile_compute.h"
 #include "features/net/zx_httpfile.h"
 #include "features/wad-download/zx_filehash.h"
 #include "features/wad-download/zx_wadsearch.h"
+#include "features/wad-folders/zx_pagefolder.h"
 #include "features/wad-folders/zx_wadfolders.h"
+#include "features/wad-folders/computation/pagefolder_compute.h"
 #include "features/wad-download/zx_waddownload.h"
 #include "features/wad-download/computation/downloadplan_compute.h"
 #include "features/wad-download/computation/fileresolve_compute.h"
@@ -234,31 +237,11 @@ bool SleepUnlessCancelled(int totalMs)
 // See computation/wadstore_compute.h for why files are filed under their digest. Everything here is
 // confined to OUR download folder: a player's own WADs are read and never moved, renamed or deleted.
 
-// 64-bit stat, because a resource pack can exceed what the 32-bit one reports.
-#ifdef _WIN32
-  typedef struct _stat64 zx_stat_t;
-  #define zx_stat _stat64
-#else
-  typedef struct stat zx_stat_t;
-  #define zx_stat stat
-#endif
-
-bool StatFile(const std::string &path, long long &outSize, long long &outMtime)
-{
-	zx_stat_t info;
-	if (zx_stat(path.c_str(), &info) != 0)
-		return false;
-
-	outSize = static_cast<long long>(info.st_size);
-	outMtime = static_cast<long long>(info.st_mtime);
-	return true;
-}
-
 bool FileExists(const std::string &path)
 {
 	long long size = 0;
 	long long mtime = 0;
-	return StatFile(path, size, mtime);
+	return zx::ComputeFileStamp(path, size, mtime);
 }
 
 // Move the file currently under `name` into the store, keyed by ITS digest -- unless it is already
@@ -334,7 +317,7 @@ void PruneStore(const std::string &dir, long long capBytes)
 			const std::string path = oneDir + "/" + I_FindName(&fileEntry);
 			long long size = 0;
 			long long mtime = 0;
-			if (!StatFile(path, size, mtime))
+			if (!zx::ComputeFileStamp(path, size, mtime))
 				continue;
 
 			entries.push_back(zx::StoreEntry(size, mtime));
@@ -407,12 +390,17 @@ bool FetchOne(const Job &job, const zx::waddownload::WantedFile &wanted)
 		return false;
 	}
 
-	const std::vector<std::string> urls = zx::BuildCandidateUrls(job.sites, wanted.name);
+	std::vector<std::string> urls = zx::BuildCandidateUrls(job.sites, wanted.name);
 	if (urls.empty())
 	{
 		Say(std::string("No download sites configured for ") + wanted.name + ".");
 		return false;
 	}
+
+	// [rc4l] The folder a player gave the browser page comes before any site, and its copy is judged as a mirror's is.
+	const std::string folderSource = zx::wadfolders::PageFolderSource(wanted.name);
+	if (!folderSource.empty())
+		urls.insert(urls.begin(), folderSource);
 
 	// Written under a .part name and renamed only on success, so a half-finished file is never
 	// visible to the WAD search under a name the engine would try to load.
@@ -438,6 +426,7 @@ bool FetchOne(const Job &job, const zx::waddownload::WantedFile &wanted)
 	std::string contentMd5;
 
 	bool got = false;
+	bool fromFolder = false;
 	int busyWaits = 0;
 	for (size_t i = 0; i < urls.size() && !got; ++i)
 	{
@@ -466,10 +455,12 @@ bool FetchOne(const Job &job, const zx::waddownload::WantedFile &wanted)
 			g_total = -1;
 		}
 
+		fromFolder = !zx::ComputePageFolderName(urls[i]).empty();
 		zx::HttpFileResult r = zx::HttpFileResult::NetworkError;
 		for (;;)
 		{
-			r = zx::HttpGetToFile(urls[i].c_str(), partPath.c_str(), job.maxBytes, OnProgress, NULL);
+			r = fromFolder ? zx::wadfolders::CopyFromPageFolder(urls[i], partPath.c_str(), OnProgress, NULL)
+				: zx::HttpGetToFile(urls[i].c_str(), partPath.c_str(), job.maxBytes, OnProgress, NULL);
 			if (r != zx::HttpFileResult::Busy)
 				break;
 
@@ -591,6 +582,9 @@ bool FetchOne(const Job &job, const zx::waddownload::WantedFile &wanted)
 	// Versions accumulate instead of overwriting, which is the point and also the cost. For someone
 	// iterating on a map this is a new build every few minutes, so the archive has to be bounded.
 	PruneStore(job.dir, job.storeCapBytes);
+
+	if (!fromFolder)
+		zx::wadfolders::SaveToPageFolder(finalPath);
 
 	Say(std::string("Downloaded ") + wanted.name + ".");
 	return true;

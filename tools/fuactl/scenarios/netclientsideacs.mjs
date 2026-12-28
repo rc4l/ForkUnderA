@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] A_ClientsideACSExecute on snapshot mirrors: exit 0 when each networked monster's Pain frame runs its CLIENTSIDE script once a pain on every client and never on the server,
-// [Doruk-Aksoy] offline and at snapshot levels 2 and 3, the activator being the monster, whether its argument calls a script or its name is worked out as it runs; a mirror that
+// [Doruk-Aksoy] offline and at snapshot level 3, the activator being the monster, whether its argument calls a script or its name is worked out as it runs; a mirror that
 // [Doruk-Aksoy] does not animate runs nothing; and the server's classifier keeps a +CLIENTSIDEONLY class calling a CLIENTSIDE script cosmetic and makes one calling a server script networked.
 //
 // usage:  node scenarios/netclientsideacs.mjs
@@ -265,7 +265,6 @@ const RAN = `each client ran every monster's script ${PAINS} times, the server n
 const probes = (n, copies = n) => () => probeWant(n, 1, copies);
 export const CONFIGS = [
   ...onSnapshots([
-    { name: "snap2", players: 1, observers: 1, snapshot: true, clientCvars: ARMED, want: want(PAINS), probes: probes(1), passed: `${RAN}; the glow classes classified` },
     { name: "snap3", players: 1, observers: 1, snapshot: true, serverCvars: { fua_snap_nolegacy: 3 }, clientCvars: ARMED, want: want(PAINS), probes: probes(1), passed: `${RAN}; the glow classes classified` },
     // [Doruk-Aksoy] Every mirror in a tier that does not animate, as a far one is.
     { name: "snap3still", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 3 }, clientCvars: { ...ARMED, fua_csnap_localanim: 0 }, want: want(0), probes: probes(0, 1), passed: "a mirror that does not animate ran no script; a cosmetic copy, which ticks, ran its own" },

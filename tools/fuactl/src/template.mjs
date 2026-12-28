@@ -15,7 +15,7 @@ import { scaled } from "./timeouts.mjs";
 import { decodePNG, boxDiff } from "./pngcore.mjs";
 import { runSoak } from "./telemetry.mjs";
 import { uzdoomVantageFrames, OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_SETTLE_TICS, ComputeUzdoomCvars, ComputeUzdoomCommands } from "./uzdoomvantage.mjs";
-import { launchNetplay, closeNetplay, seamViolations, fillMisses, replicationMisses, setCrash, gamePortFor, assertGamePort, readEngineLog } from "./netplay.mjs";
+import { atLevel3, launchNetplay, closeNetplay, seamViolations, fillMisses, replicationMisses, setCrash, gamePortFor, assertGamePort, readEngineLog } from "./netplay.mjs";
 
 // [rc4l] The repo's own Freedoom 2, found from this file so the harness runs from any checkout.
 export const FREEDOOM2 = fileURLToPath(new URL("../../freedoom/freedoom2.wad", import.meta.url));
@@ -269,6 +269,7 @@ export function pickAdjust({ maps = null, configs = null }, adjust = (o) => o) {
     const kept = { maps: maps && maps.filter((m) => have.maps.includes(m)), configs: configs && configs.filter((c) => have.configs.includes(c)) };
     if (kept.maps?.length === 0) return { skip: `it has no map ${maps.join(", ")}` };
     if (kept.configs?.length === 0) return { skip: `it has no config ${configs.join(", ")}` };
+    if (!configs && a.configs?.length && !level3Configs(a.configs).length) return { skip: `it has no config at snapshot level 3 (${have.configs.join(", ")})` };
     return directRunPick(a, kept);
   };
 }
@@ -632,6 +633,9 @@ export function directRunArgs(argv) {
   return out;
 }
 
+// [Doruk-Aksoy] The netgame configs a run that names none plays, those at snapshot level 3, an older level or the legacy commands running only when --config names them.
+export const level3Configs = (configs) => configs.filter(atLevel3);
+
 // [MGOOOOOO] A scenario's options cut to the maps and configs a direct run names, failing on a name the scenario does not have.
 export function directRunPick(opts, { maps = null, configs = null } = {}) {
   const unknown = (asked, have, what) => {
@@ -641,6 +645,10 @@ export function directRunPick(opts, { maps = null, configs = null } = {}) {
   const out = { ...opts };
   if (maps) { unknown(maps, opts.maps || [], "map"); out.maps = opts.maps.filter((m) => maps.includes(m)); }
   if (configs) { const names = (opts.configs || []).map((c) => c.name); unknown(configs, names, "config"); out.configs = opts.configs.filter((c) => configs.includes(c.name)); }
+  else if (opts.configs?.length) {
+    out.configs = level3Configs(opts.configs);
+    if (!out.configs.length) throw new Error(`no config at snapshot level 3: name one of ${opts.configs.map((c) => c.name).join(", ")} with --config`);
+  }
   return out;
 }
 
@@ -758,6 +766,7 @@ export function holdWaitMs(tics) {
 // [rc4l] One Vulkan launch per map, standing at each vantage with the sim running, then counter.command's number judged by judgeCounter: for a fault no paused frame can show, such as a one-frame flash the engine counts; the launch takes the first side of ours' cvars.
 // [Doruk-Aksoy] `holdTics` is how long it stands at each vantage, longer for something that takes the level a while, such as monsters crossing it.
 // [rc4l] `counter` may be a list, each judged from its own command's answer.
+// [Doruk-Aksoy] It may also be a function giving a map's counter or list, for maps held to different limits.
 export async function compareCounter({ name, wad, maps, vantages, counter, sides = [], iwad = FREEDOOM2, port = 7796, size = [1280, 720], holdTics = 35 }) {
   return eachVulkanLaunch({ name, wad, maps, iwad, port, size, side: sides.find((s) => !s.uzdoom) }, async (c, map) => {
     for (const v of vantages) {
@@ -767,7 +776,7 @@ export async function compareCounter({ name, wad, maps, vantages, counter, sides
       await cap.waitTics(c, holdTics, { timeoutMs: scaled(holdWaitMs(holdTics)) });
     }
     const judged = [];
-    for (const k of [counter].flat()) judged.push(judgeCounter(map, await cap.exec(c, k.command, { quietMs: 400 }), k));
+    for (const k of [typeof counter === "function" ? counter(map) : counter].flat()) judged.push(judgeCounter(map, await cap.exec(c, k.command, { quietMs: 400 }), k));
     return { lines: judged.map((r) => r.line), failed: judged.reduce((n, r) => n + r.failed, 0) };
   });
 }

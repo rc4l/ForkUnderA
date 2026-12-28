@@ -30,12 +30,57 @@ canvas { display: block; width: 100%; height: 100%; outline: none; background: #
 @keyframes fua-chunk-in { from { opacity: 0; translate: 0 0.35em; scale: 0.85; } to { opacity: 1; translate: none; scale: none; } }
 @keyframes fua-chunk-join { to { transform: none; } }
 @keyframes fua-shine { 0% { background-position: 120% 0; } 30%, 100% { background-position: -20% 0; } }
+/* [rc4l] Once a pop-up has been up the loading screen stands still, so the player who answered it does not sit through the animation. */
+#status.still #splash img, #status.still #splash::before, #status.still #wordmark span, #status.still #wordmark::after { animation: none; transform: none; }
 @media (prefers-reduced-motion: reduce) {
   #splash img, #splash::before, #wordmark span, #wordmark span + span, #wordmark span:last-child, #wordmark::after { animation: none; transform: none; }
 }
+/* [rc4l] What a link opened, over the progress of its downloads. */
+#experience-name { margin: 0; padding: 0 16px; color: #f1f2f4; font-size: 20px; font-weight: 650; text-align: center; overflow-wrap: anywhere; }
+#experience-name:empty { display: none; }
 #progress { width: min(360px, 80vw); accent-color: var(--accent); }
 #progress[hidden], #again[hidden] { display: none; }
 #again { background: var(--panel); color: var(--fg); border: 1px solid #2a2f37; border-radius: 4px; padding: 6px 14px; cursor: pointer; }
+/* [rc4l] The pop-up for a game the page does not carry (iwaddialog.js), on the loading screen in place of its progress. */
+#status.asking { gap: 14px; padding: 16px 24px; overflow: auto; justify-content: safe center; color-scheme: dark; }
+#status.asking #splash { --splash: 112px; flex: none; }
+#status.asking :is(#experience-name, #status-text, #progress) { display: none; }
+#iwad { flex: none; width: 100%; max-width: 540px; padding: 28px; display: flex; flex-direction: column; gap: 20px; background: var(--panel); border: 1px solid #323844; border-radius: 10px; color: #c3c8d0; font-size: 16px; line-height: 1.5; outline: none; }
+#iwad[hidden] { display: none; }
+#iwad h1 { margin: 0; color: #f1f2f4; font-size: 24px; line-height: 1.25; font-weight: 650; text-wrap: balance; }
+#iwad p { margin: 0; text-wrap: pretty; }
+#iwad .words { display: flex; flex-direction: column; gap: 8px; }
+#iwad .notice { padding: 14px 16px; border-radius: 8px; background: #33240f; color: #ffdcab; line-height: 1.45; overflow-wrap: anywhere; }
+#iwad .zone { min-height: 190px; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; border: 2px dashed #596273; border-radius: 8px; background: #101317; text-align: center; overflow-wrap: anywhere; }
+#iwad .zone.folder { border: 2px solid #434b58; }
+#iwad .zone.done { border: 2px solid #2f7d45; }
+#iwad .zone.over { border: 2px solid #b32bff; background: rgba(154, 34, 230, 0.2); }
+#iwad .zone strong { display: block; color: #f1f2f4; font-size: 18px; font-weight: 600; }
+#iwad .zone svg { color: #d6a6ff; }
+#iwad .zone.done svg { color: #4cc46b; }
+#iwad .list { display: flex; flex-direction: column; gap: 10px; }
+#iwad .list > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 8px 18px; border-radius: 8px; background: #101317; color: #f1f2f4; font-size: 17px; font-weight: 600; }
+#iwad .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+#iwad button { min-height: 44px; padding: 0 20px; border: 1px solid #434b58; border-radius: 7px; background: #262b33; color: #f1f2f4; font: 600 16px/1.2 system-ui, sans-serif; cursor: pointer; }
+#iwad button.main { border-color: #9a22e6; background: #9a22e6; color: #fff; }
+#iwad button.play { width: 100%; min-height: 52px; font-size: 18px; font-weight: 650; color: #fff; }
+#iwad button.play.ready { border-color: #1a7f37; background: #1a7f37; }
+#iwad button.play.freedoom { border-color: #c2570c; background: #c2570c; }
+#iwad button.play.wait { border-color: #2b3038; background: #1b1f25; color: #7d8693; cursor: default; }
+#iwad button:focus-visible { outline: 3px solid #d6a6ff; outline-offset: 2px; }
+#iwad .touch button { width: 100%; min-height: 50px; font-size: 17px; }
+body.dropping::after { content: ""; position: fixed; inset: 0; border: 4px solid #b32bff; pointer-events: none; }
+@media (max-width: 480px) {
+  #status.asking { padding: 16px; }
+  #iwad { padding: 22px; }
+}
+@media (max-height: 480px) {
+  #status.asking { padding: 8px 24px; }
+  #status.asking #splash { --splash: 72px; }
+  #iwad { max-width: 620px; flex-flow: row wrap; gap: 14px; padding: 18px 22px; }
+  #iwad > * { flex: 1 1 100%; }
+  #iwad > .touch, #iwad > .touch + .play { flex: 1 1 0; }
+}
 #error { position: absolute; inset: 16px; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: auto; background: var(--panel); border-left: 4px solid var(--accent); }
 #error[hidden], #report[hidden] { display: none; }
 #error-text { margin: 0; white-space: pre-wrap; }

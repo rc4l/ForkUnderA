@@ -21,7 +21,7 @@ test("each Death's first tic ends in a timed frame, every jump to a label it has
   assert.ok(buildFirstFramesPk3().length > 0);
 });
 
-test("where a record can't tell two ways apart, a client makes what both of them do", () => {
+test("a client makes what each Death's own way does, and no other's", () => {
   const rows = (prefix, way) => CASES.flatMap((c, i) => Array.from({ length: SPOTS }, (_, k) => {
     const { x, y } = spotOf(i, k, CASES);
     return ["T", ...way(c, k)].map((l) => ({ c: prefix + l, x, y, z: 100 }));
@@ -29,8 +29,10 @@ test("where a record can't tell two ways apart, a client makes what both of them
   const went = (c, k) => c.ways[k % c.ways.length];
   const saids = rows(SAID, went), server = marksAt(saids, SAID, CASES);
   assert.deepEqual(serverFaults(saids, CASES), []);
-  assert.deepEqual(clientFaults(rows(MARK, (c, k) => c.shown ?? went(c, k)), server, CASES), []);
-  assert.ok(clientFaults(rows(MARK, went), server, CASES).every((f) => /alike case/.test(f)));
+  assert.deepEqual(clientFaults(rows(MARK, went), server, CASES), []);
+  const other = (c, k) => (/alike/.test(c.name) ? "A" : went(c, k));
+  const faults = clientFaults(rows(MARK, other), server, CASES);
+  assert.ok((faults.length > 0) && faults.every((f) => /alike case/.test(f)));
   assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3", "snap3ping100",
     "snap3ping100loss",
     "snap3ping100deathloss"]);

@@ -39,3 +39,16 @@ TEST(ComputeLevelAuthVerdict, AnIdentityThatFailsIsRefusedFirst)
 	EXPECT_EQ(ComputeLevelAuthVerdict(false, "MAP01", "MAP01", true), LevelAuthVerdict::RejectIdentity);
 	EXPECT_EQ(ComputeLevelAuthVerdict(false, "VR", "map01", false), LevelAuthVerdict::RejectIdentity);
 }
+
+TEST(ComputeJoinWaitsForNewMap, OnlyAJoinerWithItsLevelAcceptedWaits)
+{
+	EXPECT_TRUE(ComputeJoinWaitsForNewMap(true, false, true));
+	EXPECT_TRUE(ComputeJoinWaitsForNewMap(false, true, true));
+	EXPECT_FALSE(ComputeJoinWaitsForNewMap(false, false, true));
+}
+
+TEST(ComputeJoinWaitsForNewMap, NothingWaitsWithNoNewGamePending)
+{
+	EXPECT_FALSE(ComputeJoinWaitsForNewMap(true, false, false));
+	EXPECT_FALSE(ComputeJoinWaitsForNewMap(false, true, false));
+}

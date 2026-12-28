@@ -839,11 +839,11 @@ TEST(FlatMeshCompute, OnlyThePlayersOutermostSceneOwnsTheFramesCapture)
 // [Doruk-Aksoy] A camera texture's view captures its own sprites, as the player's walk and a stacked view's or mirror's do, and no other walk captures.
 TEST(FlatMeshCompute, ACameraViewCapturesAsThePlayersWalkDoes)
 {
-	EXPECT_TRUE(ComputeCapturesDynamic(true, false, -1, -1));
-	EXPECT_TRUE(ComputeCapturesDynamic(false, true, -1, -1));
-	EXPECT_TRUE(ComputeCapturesDynamic(false, false, 0, -1));
-	EXPECT_TRUE(ComputeCapturesDynamic(false, false, -1, 0));
-	EXPECT_FALSE(ComputeCapturesDynamic(false, false, -1, -1));
+	EXPECT_TRUE(ComputeCapturesDynamic(true, false, -1, -1, -1));
+	EXPECT_TRUE(ComputeCapturesDynamic(false, true, -1, -1, -1));
+	EXPECT_TRUE(ComputeCapturesDynamic(false, false, 0, -1, -1));
+	EXPECT_TRUE(ComputeCapturesDynamic(false, false, -1, 0, -1));
+	EXPECT_FALSE(ComputeCapturesDynamic(false, false, -1, -1, -1));
 }
 
 // [rc4l] WDI04's corner room: subsector 3796 has the nodebuilder's sector 385 and render sector 164, and only 164's floor is where GL draws it.
@@ -857,25 +857,44 @@ TEST(FlatMeshCompute, AFlatIsDrawnWithItsRenderSector)
 // [rc4l] A stacked view or a mirror draws the sprites its own walk took, as GL's does, and the frame's other passes never draw them.
 TEST(FlatMeshCompute, ASpriteIsDrawnOnlyInThePassWhoseWalkTookIt)
 {
-	EXPECT_TRUE(ComputeDrawsDynamicPiece(-1, -1, -1, -1, -1, -1));
-	EXPECT_TRUE(ComputeDrawsDynamicPiece(-1, 1, -1, -1, 1, -1));
-	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, 1, -1, -1, -1, -1));   // [rc4l] the player's view
-	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, 1, -1, -1, 0, -1));    // [rc4l] the other stacked view
-	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, -1, -1, 0, -1));   // [rc4l] the player's walk's sprites are not this view's
-	EXPECT_TRUE(ComputeDrawsDynamicPiece(5776, -1, -1, 5776, -1, -1));
-	EXPECT_FALSE(ComputeDrawsDynamicPiece(5776, -1, -1, -1, -1, -1));    // [rc4l] the player's view never shows the viewer
-	EXPECT_FALSE(ComputeDrawsDynamicPiece(5765, -1, -1, 5776, -1, -1));  // [rc4l] WDI07: another mirror's viewer, faced to its camera
-	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, -1, 5776, -1, -1));    // [rc4l] the mirror draws its own walk's room, not the player's
+	EXPECT_TRUE(ComputeDrawsDynamicPiece(-1, -1, -1, -1, -1, -1, -1, -1));
+	EXPECT_TRUE(ComputeDrawsDynamicPiece(-1, 1, -1, -1, 1, -1, -1, -1));
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, 1, -1, -1, -1, -1, -1, -1));   // [rc4l] the player's view
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, 1, -1, -1, 0, -1, -1, -1));    // [rc4l] the other stacked view
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, -1, -1, 0, -1, -1, -1));   // [rc4l] the player's walk's sprites are not this view's
+	EXPECT_TRUE(ComputeDrawsDynamicPiece(5776, -1, -1, 5776, -1, -1, -1, -1));
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(5776, -1, -1, -1, -1, -1, -1, -1));    // [rc4l] the player's view never shows the viewer
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(5765, -1, -1, 5776, -1, -1, -1, -1));  // [rc4l] WDI07: another mirror's viewer, faced to its camera
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, -1, 5776, -1, -1, -1, -1));    // [rc4l] the mirror draws its own walk's room, not the player's
 }
 
 // [rc4l] A decal on a mirror's face waits for the pass over that mirror's surface, which draws nothing else, as RenderMirrorSurface follows the sheen with DoDrawDecals.
 TEST(FlatMeshCompute, AMirrorsDecalIsDrawnOnlyOverItsSurface)
 {
-	EXPECT_TRUE(ComputeDrawsDynamicPiece(-1, -1, 12, -1, -1, 12));
-	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, 12, -1, -1, -1));   // [rc4l] the player's world pass, which the surface would cover
-	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, 12, -1, -1, 13));   // [rc4l] another mirror's surface
-	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, -1, -1, -1, 12));   // [rc4l] a sprite is the world's
-	EXPECT_FALSE(ComputeDrawsDynamicPiece(12, -1, 12, -1, -1, 12));   // [rc4l] one the reflection's own walk took
+	EXPECT_TRUE(ComputeDrawsDynamicPiece(-1, -1, 12, -1, -1, 12, -1, -1));
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, 12, -1, -1, -1, -1, -1));   // [rc4l] the player's world pass, which the surface would cover
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, 12, -1, -1, 13, -1, -1));   // [rc4l] another mirror's surface
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, -1, -1, -1, 12, -1, -1));   // [rc4l] a sprite is the world's
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(12, -1, 12, -1, -1, 12, -1, -1));   // [rc4l] one the reflection's own walk took
+}
+
+// [Doruk-Aksoy] fua-skybox-bugtest MAP02: the Cacodemon in the skybox room is drawn in that skybox's picture alone, and the player's walk's sprites are not.
+TEST(FlatMeshCompute, ASkyboxsActorIsDrawnOnlyInItsPicture)
+{
+	EXPECT_TRUE(ComputeDrawsDynamicPiece(-1, -1, -1, -1, -1, -1, 7, 7));
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, -1, -1, -1, -1, 7, -1));   // [Doruk-Aksoy] the player's world pass
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, -1, -1, -1, -1, 7, 9));    // [Doruk-Aksoy] another skybox's picture
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, -1, -1, -1, -1, -1, 7));   // [Doruk-Aksoy] the player's walk's actor
+	EXPECT_FALSE(ComputeDrawsDynamicPiece(-1, -1, -1, -1, 0, -1, 7, -1));    // [Doruk-Aksoy] a stacked view's pass
+}
+
+// [Doruk-Aksoy] A skybox's walk captures its actors, as the other views' walks do, and while it does no mirror view or stacked slot claims them.
+TEST(FlatMeshCompute, ASkyboxsActorsBelongToItsPictureWhereverItWasEntered)
+{
+	EXPECT_TRUE(ComputeCapturesDynamic(false, false, -1, -1, 0));
+	EXPECT_EQ(-1, ComputeOutsideSkyboxCapture(3, 5776));   // [Doruk-Aksoy] entered from inside a mirror's view
+	EXPECT_EQ(-1, ComputeOutsideSkyboxCapture(0, 2));      // [Doruk-Aksoy] entered from a stacked view
+	EXPECT_EQ(5776, ComputeOutsideSkyboxCapture(-1, 5776));
 }
 
 // [rc4l] The same subsector 3796: a plane modelled on 164 or 385 is its own and goes in GL's solid pass, one modelled on a 3D floor's control sector is masked.

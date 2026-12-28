@@ -46,22 +46,6 @@ bool MonstersOpen(const line_t &line)
 		(level.flags2 & LEVEL2_LAXMONSTERACTIVATION) && !(line.flags & ML_SECRET) && line.args[1] < 64);
 }
 
-bool SendsMonsters(const line_t &line)
-{
-	switch (line.special)
-	{
-	case Teleport:
-	case Teleport_NoFog:
-	case Teleport_NoStop:
-	case Teleport_Line:
-	case Teleport_ZombieChanger:
-		return (line.activation & (SPAC_MCross | SPAC_AnyCross)) != 0 ||
-			((line.activation & SPAC_Cross) && ((line.flags & ML_MONSTERSCANACTIVATE) || (level.flags2 & LEVEL2_LAXMONSTERACTIVATION)));
-	default:
-		return false;
-	}
-}
-
 // [Doruk-Aksoy] Lifts that go back to where they came from, which both their stops are linked for.
 bool ComesBack(DPlat::EPlatType type)
 {
@@ -153,12 +137,12 @@ LineState StateBetween(const line_t &line, const SizeGroup &size, int front, int
 {
 	LineFacts facts;
 	facts.twoSided = line.backsector != NULL && line.frontsector != NULL;
-	facts.blocks = (line.flags & (ML_BLOCKING | ML_BLOCKEVERYTHING | ML_BLOCKMONSTERS | ML_BLOCKLANDMONSTERS)) != 0;
+	facts.blocks = (line.flags & (ML_BLOCKING | ML_BLOCKEVERYTHING | ML_BLOCKMONSTERS | (size.flies ? ML_BLOCK_FLOATERS : ML_BLOCKLANDMONSTERS))) != 0;
 	facts.teleports = SendsMonsters(line);
 	if (facts.twoSided)
 	{
 		// [Doruk-Aksoy] A line drawn across one floor is no end of it.
-		facts.steep = !(GroundOf(line.frontsector, front) == GroundOf(line.backsector, back)) && (TooSteep(line.frontsector, front, size.radius) || TooSteep(line.backsector, back, size.radius));
+		facts.steep = !size.flies && !(GroundOf(line.frontsector, front) == GroundOf(line.backsector, back)) && (TooSteep(line.frontsector, front, size.radius) || TooSteep(line.backsector, back, size.radius));
 		const fixed_t x = line.v1->x + line.dx / 2, y = line.v1->y + line.dy / 2;
 		Story a = StandOn(line.frontsector, front, x, y, line.backsector), b = StandOn(line.backsector, back, x, y, line.frontsector);
 		if (g_isPoly[(size_t)(&line - lines)])
@@ -178,12 +162,13 @@ LineState StateBetween(const line_t &line, const SizeGroup &size, int front, int
 			facts.barHigh = high.Raw();
 		}
 	}
-	if (ComputeLineIsWall(facts, (int64_t)size.height << 16, (int64_t)24 << 16))
+	if (ComputeLineIsWall(facts, (int64_t)size.height << 16, size.flies ? kAnyStep : (int64_t)24 << 16))
 		return LineState{ LineState::WALL, 0, 0 };
+	int32_t low, high;
 	// [Doruk-Aksoy] With features/monster-stairs on, a walker is judged line by line and no two steps stop it together.
-	if (facts.floorFront == facts.floorBack || zx::monsterstairs::Active())
+	if (!ComputeStep(facts, size.flies, low, high) || (!size.flies && zx::monsterstairs::Active()))
 		return LineState{ LineState::OPEN, 0, 0 };
-	return LineState{ LineState::STEP, (int32_t)(std::min(facts.floorFront, facts.floorBack) >> 12), (int32_t)(std::max(facts.floorFront, facts.floorBack) >> 12) };
+	return LineState{ LineState::STEP, low, high };
 }
 
 // [Doruk-Aksoy] Spreads the level's 3D floors over layers and gives the grid those.
@@ -246,6 +231,37 @@ void ReadLayers()
 }
 
 } // namespace
+
+bool SendsMonsters(const line_t &line)
+{
+	switch (line.special)
+	{
+	case Teleport:
+	case Teleport_NoFog:
+	case Teleport_NoStop:
+	case Teleport_Line:
+	case Teleport_ZombieChanger:
+		return (line.activation & (SPAC_MCross | SPAC_AnyCross)) != 0 ||
+			((line.activation & SPAC_Cross) && ((line.flags & ML_MONSTERSCANACTIVATE) || (level.flags2 & LEVEL2_LAXMONSTERACTIVATION)));
+	default:
+		return false;
+	}
+}
+
+bool StandsAt(AActor *walker, int64_t x, int64_t y, fixed_t height, fixed_t &floor, bool first, FCheckPosition &tm)
+{
+	walker->z = floor;
+	if (!P_CheckPosition(walker, FromSixteenths(x), FromSixteenths(y), tm))
+		return false;
+	// [Doruk-Aksoy] The check leaves an actor's top to who moves there.
+	if (tm.stepthing != NULL)
+		tm.floorz = std::max(tm.floorz, tm.stepthing->z + tm.stepthing->height);
+	const fixed_t ceiling = tm.ceilingsector != NULL ? std::max(tm.ceilingz, CeilingAt(tm.ceilingsector, FromSixteenths(x), FromSixteenths(y))) : tm.ceilingz;
+	if (ceiling - tm.floorz < height || (!Flies(walker) && (tm.floorz - tm.dropoffz > 24 * FRACUNIT || (!first && abs(tm.floorz - floor) > 24 * FRACUNIT))))
+		return false;
+	floor = tm.floorz;
+	return true;
+}
 
 fixed_t CeilingAt(const sector_t *sector, fixed_t x, fixed_t y)
 {

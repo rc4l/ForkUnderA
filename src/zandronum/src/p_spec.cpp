@@ -112,7 +112,9 @@ static_assert(zx::mbf21::kPlatDownWaitUpStay == Plat_DownWaitUpStay && zx::mbf21
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] SpecialResolveSource
 #include "features/udmf-keys/computation/udmfkeys_compute.h"	// [Doruk-Aksoy] ComputeWalkingCrossRefused
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] reversed gravity
+#include "features/level-exit/levelexit.h"
 #include "features/portals/portals.h"	// [Doruk-Aksoy] P_SetupPortals, the portal specials
+#include "features/smart-chase/smartchase.h"	// [Doruk-Aksoy] PlayerCrossed
 
 static FRandom pr_playerinspecialsector ("PlayerInSpecialSector");
 
@@ -260,19 +262,7 @@ bool CheckIfExitIsGood (AActor *self, level_info_t *info)
 	{
 		return false;
 	}
-	// [BC] Instead of displaying this message in deathmatch only, display it any
-	// time we're not in single player mode (it can be annoying when people exit
-	// the map in cooperative, and it's nice to know who's doing it).
-	if ( ( NETWORK_GetState( ) != NETSTATE_SINGLE ) && gameaction != ga_completed)
-	{
-		// [BB] It's possible, that a monster exits the level, so self->player can be 0.
-		// [TP] A voodoo doll may also exit.
-		if (( self->player != NULL ) && ( self->player->mo == self ))
-		{
-			// [K6/BB] The server should let the clients know who exited the level.
-			NETWORK_Printf ("%s exited the level.\n", self->player->userinfo.GetName());
-		}
-	}
+	// [Doruk-Aksoy] features/level-exit: the "exited the level." message is printed as the exit happens.
 	return true;
 }
 
@@ -316,6 +306,8 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	// for the sectors to be in their actual (and not their unlagged) position.
 	UNLAGGED_SwapSectorUnlaggedStatus ( );
 
+	// [Doruk-Aksoy] features/level-exit: an exit special learns it is this line's, and the line whether its exit was held.
+	zx::levelexit::OriginScope exitScope(zx::levelexit::BY_LINE, line->special, int(line - lines));
 	buttonSuccess = P_ExecuteSpecial(line->special,
 					line, mo, side == 1, line->args[0],
 					line->args[1], line->args[2],
@@ -325,6 +317,8 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	UNLAGGED_SwapSectorUnlaggedStatus ( );
 
 	special = line->special;
+	// [Doruk-Aksoy] features/level-exit: a held exit leaves its line usable, the switch popping back.
+	repeat = zx::levelexit::ComputeLineRepeats(!!repeat, exitScope.answer);
 	if (!repeat && buttonSuccess)
 	{ // clear the special on non-retriggerable lines
 		line->special = 0;
@@ -333,6 +327,7 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 
 	if (buttonSuccess)
 	{
+		zx::smartchase::PlayerCrossed(line, mo);	// [Doruk-Aksoy] features/smart-chase
 		// [rc4l] uzdoom@0276760a2: SPAC_Push counts too -- a switch triggered by bumping into it
 		// changed its special but never swapped its texture, so it kept looking unpressed.
 		if (activationType == SPAC_Use || activationType == SPAC_Impact || activationType == SPAC_Push)
@@ -346,6 +341,7 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	}
 	// some old WADs use this method to create walls that change the texture when shot.
 	else if (activationType == SPAC_Impact &&					// only for shootable triggers
+		exitScope.answer != zx::levelexit::ANSWER_DENY &&		// [Doruk-Aksoy] features/level-exit: a refused exit keeps its line
 		(level.flags2 & LEVEL2_DUMMYSWITCHES) &&				// this is only a compatibility setting for an old hack!
 		!repeat &&												// only non-repeatable triggers
 		(special<Generic_Floor || special>Generic_Crusher) &&	// not for Boom's generalized linedefs
@@ -537,6 +533,11 @@ bool P_SameSectorDamage (const sectordamage_t &a, const sectordamage_t &b)
 	return a.amount == b.amount && a.type == b.type && a.interval == b.interval && a.leak == b.leak && a.flags == b.flags;
 }
 
+bool P_UdmfSectorSpecials ()
+{
+	return level.maptype == MAPTYPE_UDMF;
+}
+
 // [Doruk-Aksoy] features/sector-damage's table names the specials by number; these keep it in step with p_lnspec.h.
 static_assert(zx::sectordamage::kStrobeHurt == dLight_Strobe_Hurt && zx::sectordamage::kHellslime == dDamage_Hellslime
 	&& zx::sectordamage::kNukage == dDamage_Nukage && zx::sectordamage::kEnd == dDamage_End && zx::sectordamage::kSuperHellslime == dDamage_SuperHellslime
@@ -577,35 +578,17 @@ namespace
 		return protection;
 	}
 
-	// [Doruk-Aksoy] MBF21's death exit: everyone in the game killed, then the exit if the rules allow it (CheckIfExitIsGood kills the activator otherwise).
-	void DeathExit (player_t *player, bool secret)
-	{
-		const bool bExitIsGood = CheckIfExitIsGood (player->mo, NULL);
-		for (int i = 0; i < MAXPLAYERS; ++i)
-		{
-			if (playeringame[i] && players[i].mo != NULL && players[i].bSpectating == false)
-				P_DamageMobj (players[i].mo, NULL, NULL, TELEFRAG_DAMAGE, NAME_InstantDeath);
-		}
-		if (bExitIsGood)
-		{
-			if (secret)
-				G_SecretExitLevel (0);
-			else
-				G_ExitLevel (0, false);
-		}
-	}
-
 	// [Doruk-Aksoy] One layer of a sector's damage on a victim, UZDoom's P_ActorInSpecialSector with our special's numbers.
 	void ApplySectorDamage (AActor *victim, const zx::sectordamage::SectorDamage &d, FName type, int protection)
 	{
 		using namespace zx::sectordamage;
 		player_t *player = victim->player;
-		if (d.flags & (kExitNormal | kExitSecret))
-		{
-			if (player != NULL)
-				DeathExit (player, (d.flags & kExitSecret) != 0);
+		// [Doruk-Aksoy] features/level-exit: MBF21's death exits, and with sv_fua_nodeathexits every floor that ends the level.
+		const zx::levelexit::FloorExit exit = zx::levelexit::FloorExitOf (d.flags, d.amount);
+		if (exit.exits && player != NULL)
+			zx::levelexit::RunFloorExit (player->mo, exit.kind, exit.killPlayers);
+		if (!exit.hurts)
 			return;
-		}
 		if (d.amount > 0)
 		{
 			if (player != NULL && (d.flags & kEndGodMode))
@@ -632,9 +615,9 @@ namespace
 						P_HitFloor (victim);
 				}
 			}
-			// [BB] Checked every tic, CheckIfExitIsGood killing the player where exiting is forbidden (E1M8's floor).
-			if (player != NULL && (d.flags & kEndLevel) && player->health <= 10 && CheckIfExitIsGood (victim, NULL))
-				G_ExitLevel (0, false);
+			// [BB] Checked every tic, the exit rules killing the player where exiting is forbidden (E1M8's floor).
+			if (player != NULL && (d.flags & kEndLevel) && player->health <= 10)
+				zx::levelexit::RunFloorExit (victim, zx::levelexit::KIND_NORMAL, false);
 		}
 		else if (d.amount < 0 && ComputeDamageTic (level.time, d.interval))
 		{
@@ -678,7 +661,7 @@ void P_ActorInSpecialSector (AActor *victim, sector_t *sector)
 		const int protection = SuitProtection (victim);
 		if (!(sector->damage.flags & zx::sectordamage::kOverridesSpecial))
 		{
-			const zx::sectordamage::SectorDamage special = zx::sectordamage::ComputeSpecialDamage (sector->special);
+			const zx::sectordamage::SectorDamage special = zx::sectordamage::ComputeSpecialDamage (sector->special, P_UdmfSectorSpecials ());
 			ApplySectorDamage (victim, special, SpecialDamageType (special.type), protection);
 		}
 		if (sector->damage.amount != 0)

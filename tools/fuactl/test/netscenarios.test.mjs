@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { PCD } from "../src/acs.mjs";
 import { readWad, readPk3 } from "../src/udmf.mjs";
 import { buildNetSyncWad, serverChanged, AFTER as SYNC_AFTER, CONFIGS as SYNC_CONFIGS } from "../scenarios/netsync.mjs";
@@ -100,6 +101,21 @@ const aimAt = (who, extra = {}) => ({ who, yaw: who === TARGET ? 0 : 180,
 const both = (target = {}, second = {}, rest = {}) =>
   judgeUnlagged("x", { aims: [aimAt(TARGET, target), aimAt(SECOND, second)], ...rest });
 
+// [Doruk-Aksoy] The scenarios of the legacy commands' own features, which level 3 has no use for.
+const LEGACY_ONLY = ["netmovebuffer.mjs", "netmoveprecision.mjs"];
+
+test("every scenario with a netgame runs one at snapshot level 3, but for the legacy commands' own", async () => {
+  const { level3Configs, scenarioOptions, templateScenarioFiles } = await import("../src/template.mjs");
+  const dir = new URL("../scenarios/", import.meta.url), without = [];
+  for (const f of templateScenarioFiles(fileURLToPath(dir))) {
+    const url = new URL(f, dir).href;
+    await import(url);
+    const configs = scenarioOptions(url)?.()?.configs || [];
+    if (configs.length && !level3Configs(configs).length) without.push(f);
+  }
+  assert.deepEqual(without.sort(), LEGACY_ONLY);
+});
+
 test("unlaggedhit judges as level 3 what runs it, under the gate's --matrix too", async () => {
   const { CONFIGS } = await import("../scenarios/unlaggedhit.mjs");
   const { atLevel3 } = await import("../src/netplay.mjs");
@@ -110,7 +126,7 @@ test("unlaggedhit judges as level 3 what runs it, under the gate's --matrix too"
   }
   assert.equal(atLevel3({ serverCvars: { fua_snap_nolegacy: "2" } }), false);
   assert.equal(atLevel3({ serverCvars: { fua_snap_nolegacy: 3 } }), true, "the default is on");
-  assert.equal(atLevel3({}), false);
+  assert.equal(atLevel3({}), true, "a config that names no level runs at the shared one");
 });
 
 test("unlaggedhit passes close shots on both sides and fails each thing that breaks it", () => {
@@ -501,6 +517,7 @@ test("netjoinmapchange puts the change in MAP01's closed script and fails a join
   assert.equal(behavior.readInt32LE(behavior.readInt32LE(4) + 4), SCRIPT, "a closed script only puke runs");
   assert.ok(behavior.toString("latin1").includes("map MAP02"));
   assert.ok(CONFIGS.every((c) => c.players === 0 && c.observers === 0) && CONFIGS.some((c) => c.lag));
+  assert.deepEqual(CONFIGS.filter((c) => c.gap).map((c) => c.serverCvars), [{ fua_debug_map_on_join: "MAP02" }]);
   const good = { heldMap: "MAP01", serverMap: "MAP02", clientMap: "MAP02", playing: true, trouble: null };
   assert.deepEqual(judgeJoin(good), []);
   assert.deepEqual(judgeJoin({ ...good, trouble: "Level authentication failed.", clientMap: "MAP01", playing: false }),

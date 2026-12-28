@@ -741,9 +741,8 @@ export function runInUzdoom({ dir = tempDir("decorateweapons-uz-"), run = runUzd
 }
 
 export const SIDES = [{ name: "vk" }];
-// [Doruk-Aksoy] A player who fires and an observer at the default snapshot level 2, then at level 3, where the client holds the CameraFOV step's camera only as a mirror.
-export const CONFIGS = [{ name: "lan", players: 1, observers: 1 },
-  { name: "snap3", players: 1, observers: 1,
+// [Doruk-Aksoy] A player who fires and an observer at snapshot level 3, where the client holds the CameraFOV step's camera only as a mirror.
+export const CONFIGS = [{ name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 if (process.argv.includes("--uzdoom") && isMain(import.meta.url)) {

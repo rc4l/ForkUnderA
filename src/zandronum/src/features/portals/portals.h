@@ -11,6 +11,7 @@
 #include "tables.h"
 #include "tarray.h"
 #include "features/portals/computation/portals_compute.h"
+#include "features/portals/computation/portaleye_compute.h"
 
 // [Doruk-Aksoy] The first SAVEVER with the tables in place of skybox pointers.
 constexpr int kPortalTableSaveVersion = 4583;
@@ -113,5 +114,11 @@ void P_FinalizePortals();
 
 // [Doruk-Aksoy] A line's portal, NULL for none.
 FLinePortal *P_GetLinePortal(const line_t *line);
+
+// [Doruk-Aksoy] Whether a line portal shows its far side now: a destination and the visible flag.
+bool P_LinePortalShows(const FLinePortal &p);
+
+// [Doruk-Aksoy] What a line portal does to an eye or point now (ComputePortalEye applies it), its rise read from both lines' planes as they stand, as P_TranslatePortalZ reads them each time.
+zx::portaltable::PortalMove P_LinePortalMove(const FLinePortal &p);
 
 #endif

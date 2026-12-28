@@ -90,16 +90,9 @@ CUSTOM_CVAR (Float, Gamma, 1.f, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 	}
 }
 
-// [Doruk-Aksoy] Brightness and contrast fold into the same gamma ramp (zx::display::CurrentGammaRamp), so a change sets it again as Gamma's does.
-CUSTOM_CVAR (Float, vid_brightness, 0.f, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
-{
-	if (screen != NULL) screen->SetGamma(Gamma);
-}
-
-CUSTOM_CVAR (Float, vid_contrast, 1.f, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
-{
-	if (screen != NULL) screen->SetGamma(Gamma);
-}
+// [Doruk-Aksoy] Every present reads these with Gamma (zx::display::CurrentGammaCurve), so a change needs nothing set.
+CVAR (Float, vid_brightness, 0.f, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
+CVAR (Float, vid_contrast, 1.f, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 
 CCMD (bumpgamma)
 {

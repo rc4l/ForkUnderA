@@ -38,7 +38,8 @@ A spawn, teleport, `summon` or ACS `SetActorPosition` reads only the floor under
 move is then too big a step up (`P_TryMove`'s `MaxStepHeight` check): it can turn and attack but never walk again.
 With the setting on, a walk that fails calls `LiftOntoStairs`, which stands the walker on the highest floor under its
 box when every line there rises no more than `MaxStepHeight` (`ComputeStairLift`), the room above allows it and no
-thing is in the way. It runs only after a failed move, so a walk that succeeds pays nothing for it.
+thing is in the way. It runs only after a failed move, so a walk that succeeds pays nothing for it. Its position check
+would clear the lines and the monster the walk ran into, so `KeepBlockers` puts them back: `P_Move` opens doors by them.
 
 ## Choosing it
 
@@ -78,6 +79,7 @@ judge stairs as the server does. MAPINFO and GAMEINFO come from the same wads on
 Scenarios `monsterstairs` (thin stairs up and down, a real ledge, a map that opts out, stock enemies, stock enemies
 teleported onto the flight, and stock enemies up a 43-degree ramp, under the cvar) and
 `monsterstairsgameinfo` (a mod's GAMEINFO turning it on with the cvar off).
+`smartchasestairs` runs `smartchase`'s lanes with the cvar on: monsters still open doors and get out of each other's way.
 `netmonsterstairs` hosts the stock enemies with a player and an observer on loopback, at 100 ms and with 10% loss:
 every client gets the cvar, no client holds an enemy below its steps, and every corpse, a wave killed on the steps
 too, lies where the server holds it for every client and two late joiners, with a flat MAP07 as the control.

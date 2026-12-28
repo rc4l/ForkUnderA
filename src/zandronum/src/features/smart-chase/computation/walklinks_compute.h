@@ -58,10 +58,21 @@ struct LineFacts
 const uint8_t kEdgeShut = 254;
 const uint8_t kEdgeWhole = 255;
 
+// [Doruk-Aksoy] A way the lines do not show, from one cell to another, as ways_compute.h learns them, and what walking it costs.
+struct Jump { int to, from, cost; };
+const int kMostJump = 250;
+// [Doruk-Aksoy] All of them, with the cells they lead to and those cells' blocks marked; every list empty without any.
+struct Jumps
+{
+	std::vector<Jump> list;
+	std::vector<uint8_t> cells, blocks;
+};
+
 struct Links
 {
 	std::vector<uint8_t> dirs;			// a bit for each direction a walker can step from the cell
 	std::vector<uint8_t> east, north;	// the cell's east and north edges
+	Jumps jumps;						// which only the floods follow
 };
 
 // [Doruk-Aksoy] Blocks of two by two cells, each split into up to four pockets of cells linked inside it.
@@ -79,32 +90,38 @@ int ComputeCellAt(const Grid &grid, int64_t x, int64_t y);
 // [Doruk-Aksoy] The cells a box touches, clipped to the grid; false when it misses it.
 bool ComputeCellRect(const Grid &grid, int64_t minX, int64_t minY, int64_t maxX, int64_t maxY, Rect &out);
 
-// [Doruk-Aksoy] The walkers one map serves: every one at most this wide and tall, in map units.
-struct SizeGroup { int radius, height; };
-// [Doruk-Aksoy] A radius of 32 would close Doom's 64-wide doors, which a Demon's 30 fits.
-const SizeGroup kSizeGroups[] = { { 31, 64 }, { 48, 64 }, { 64, 64 } };
-const int kGroups = 3;
-// [Doruk-Aksoy] The smallest group a walker fits, or -1, its sizes raw 16.16.
-int ComputeSizeGroup(int64_t radius, int64_t height);
+// [Doruk-Aksoy] The monsters one map serves: every one at most this wide and tall, in map units, whether they fly, and whether one is first looked at for being penned in, as mappers do with bosses.
+struct SizeGroup { int radius, height; bool flies, boss; };
+// [Doruk-Aksoy] A radius of 32 would close Doom's 64-wide doors, which a Demon's 30 fits, and one of 48 the 96-wide halls a Cyberdemon's 40 fits.
+const SizeGroup kSizeGroups[] = { { 31, 64, false, false }, { 48, 64, false, false }, { 64, 64, false, false }, { 47, 110, false, true }, { 128, 110, false, true }, { 31, 64, true, false } };
+const int kGroups = 6;
+// [Doruk-Aksoy] The first group a monster fits, or -1, its sizes raw 16.16.
+int ComputeSizeGroup(int64_t radius, int64_t height, bool flies);
 
 // [Doruk-Aksoy] Whether a ramp stops a walker at its ends: its box meets the end while its middle, whose floor it stands on, is still its radius away and a step or more off in height.
 // [Doruk-Aksoy] The floor's plane by its normal, the radius in map units, and how far the ramp rises and the step raw 16.16, as a ramp that rises no more than a step stops nobody.
 bool ComputeRampStops(int64_t a, int64_t b, int64_t c, int radius, int64_t rise, int64_t step);
 // [Doruk-Aksoy] Whether a walker this tall that climbs and drops at most step cannot cross the line, all raw 16.16.
 bool ComputeLineIsWall(const LineFacts &line, int64_t height, int64_t step);
+// [Doruk-Aksoy] A flyer's step, more than any two floors are apart.
+const int64_t kAnyStep = INT64_MAX;
 
 // [Doruk-Aksoy] Where along x = at (y = at when swapped) a box of this half-width centred there would touch the wall, or false when nowhere.
 bool ComputeWallSpan(const Wall &wall, int64_t at, int64_t radius, bool swapped, int64_t &lo, int64_t &hi);
 
-// [Doruk-Aksoy] A line whose sides' floors differ by no more than a step, with the lower and the higher.
+// [Doruk-Aksoy] A line that stops nobody alone but may with another: for a walker its lower and its higher floor, for a flyer its lower ceiling and its higher floor.
 struct StepLine { Wall line; int32_t low, high; };
+// [Doruk-Aksoy] Those two in sixteenths, or false for a line that is the same on both sides.
+bool ComputeStep(const LineFacts &line, bool flies, int32_t &low, int32_t &high);
+// [Doruk-Aksoy] How far the higher may lie over the lower: a walker's step, or for a flyer its own height under it.
+int32_t ComputeStepSpan(const SizeGroup &size);
 // [Doruk-Aksoy] Two step lines a walker cannot stand across together, and how far each reaches, a little past the walker's radius where the band they share is thinner than a cell and could pass between two edges.
 struct StepPair { Wall a, b; int radius; };
 
 // [Doruk-Aksoy] How far apart two lines are along the farther axis, as boxes measure.
 int64_t ComputeBoxDistance(const Wall &a, const Wall &b);
-// [Doruk-Aksoy] The step lines close enough for one box of this radius whose floors span more than a step, since Doom refuses a walker a place where its box covers both.
-void ComputeStepPairs(const std::vector<StepLine> &lines, int radius, int32_t step, std::vector<StepPair> &out);
+// [Doruk-Aksoy] The step lines close enough for one box of this radius that together span more than ComputeStepSpan, since Doom refuses a monster a place where its box covers both.
+void ComputeStepPairs(const std::vector<StepLine> &lines, int radius, int32_t span, std::vector<StepPair> &out);
 
 // [Doruk-Aksoy] Reads the rect's edges and links on one layer again; walls and pairs hold every one within radius + 2 * kCell of it.
 void ComputeLinks(const Grid &grid, const std::vector<Wall> &walls, const std::vector<StepPair> &pairs, int radius, const Rect &rect, Links &links, int layer = 0);
@@ -115,9 +132,11 @@ int ComputeEdgeCrossing(uint8_t edge);
 uint8_t ComputeEdgeOf(const Grid &grid, const Links &links, int cell, int dir);
 // [Doruk-Aksoy] Where a step out of a cell crosses its edge or corner: a shut or partly free edge's stored place, or a whole edge's nearest to where the walker is.
 void ComputeExitPoint(const Grid &grid, const Links &links, int cell, int dir, int64_t x, int64_t y, int64_t &outx, int64_t &outy);
-// [Doruk-Aksoy] The cell a walker stands for: its own, or when nothing leads out of that, as at a wall where its size group does not fit, the one beside it with the nearest way out.
+// [Doruk-Aksoy] The cell a walker stands for: its own, or when nothing leads out of that, as at a wall where its size group does not fit, the one with the nearest way out in the first ring of cells round it that has any.
 // [Doruk-Aksoy] Only a way out nearer than reach counts, the walker's and the group's radius together, since both keep their radius from a wall between them; -1 when none is.
 int ComputeStandingCell(const Grid &grid, const Links &links, int64_t x, int64_t y, int64_t reach, int layer = 0);
+// [Doruk-Aksoy] Whether a walker is shut in: every cell it can reach from this one, fewer than most, lies short of the grid's edge; out is the rect they take.
+bool ComputePenned(const Grid &grid, const Links &links, int cell, int most, Rect &out);
 // [Doruk-Aksoy] Whether the links allow a step to a cell beside this one, straight there or round the corner.
 bool ComputeStepLinked(const Grid &grid, const Links &links, int from, int to);
 

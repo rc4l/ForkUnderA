@@ -81,6 +81,7 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, TidMatch
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] a client script's own looks
+#include "features/level-exit/levelexit.h"
 #include "features/net-snapshot/computation/toldrender_compute.h"	// [Kaori-Chani] SNAP_OWN_*
 
 #define FUNC(a) static int a (line_t *ln, AActor *it, bool backSide, \
@@ -894,23 +895,13 @@ FUNC(LS_Generic_Lift)
 FUNC(LS_Exit_Normal)
 // Exit_Normal (position)
 {
-	if (CheckIfExitIsGood (it, FindLevelInfo(G_GetExitMap())))
-	{
-		G_ExitLevel (arg0, false);
-		return true;
-	}
-	return false;
+	return zx::levelexit::RunExitSpecial (zx::levelexit::KIND_NORMAL, it, FindLevelInfo(G_GetExitMap()), arg0);
 }
 
 FUNC(LS_Exit_Secret)
 // Exit_Secret (position)
 {
-	if (CheckIfExitIsGood (it, FindLevelInfo(G_GetSecretExitMap())))
-	{
-		G_SecretExitLevel (arg0);
-		return true;
-	}
-	return false;
+	return zx::levelexit::RunExitSpecial (zx::levelexit::KIND_SECRET, it, FindLevelInfo(G_GetSecretExitMap()), arg0);
 }
 
 FUNC(LS_Teleport_NewMap)
@@ -920,11 +911,8 @@ FUNC(LS_Teleport_NewMap)
 	{
 		level_info_t *info = FindLevelByNum (arg0);
 
-		if (info && CheckIfExitIsGood (it, info))
-		{
-			G_ChangeLevel(info->MapName, arg1, arg2 ? CHANGELEVEL_KEEPFACING : 0);
-			return true;
-		}
+		if (info != NULL)
+			return zx::levelexit::RunExitSpecial (zx::levelexit::KIND_MAP, it, info, arg1, arg2 ? CHANGELEVEL_KEEPFACING : 0, info->MapName);
 	}
 	return false;
 }
@@ -986,12 +974,7 @@ FUNC(LS_TeleportInSector)
 FUNC(LS_Teleport_EndGame)
 // Teleport_EndGame ()
 {
-	if (!backSide && CheckIfExitIsGood (it, NULL))
-	{
-		G_ChangeLevel(NULL, 0, 0);
-		return true;
-	}
-	return false;
+	return !backSide && zx::levelexit::RunExitSpecial (zx::levelexit::KIND_ENDGAME, it, NULL, 0);
 }
 
 FUNC(LS_Teleport_Line)

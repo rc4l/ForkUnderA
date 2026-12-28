@@ -1553,6 +1553,16 @@ bool zx::netsnapshot::GhostEndTurns(unsigned int id, unsigned int& turns)
 	return (s.headQState != SNAP_STATE_UNKNOWN) && RecordEnds(id <= MAXPLAYERS, s.state.misc);
 }
 
+bool zx::netsnapshot::GhostWayTurns(unsigned int id, unsigned int& turns)
+{
+	WORD head = SNAP_STATE_UNKNOWN;
+	int tic = 0;
+	if (GhostHeadEntry(id, head, tic) == false)
+		return false;
+	turns = g_ghosts[id].hist[g_ghosts[id].head].wayTurns;
+	return turns != 0;
+}
+
 bool zx::netsnapshot::GhostDebug(unsigned int id, SnapGhostDebug& out)
 {
 	clent_Init();
@@ -2250,7 +2260,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	// [Kaori-Chani] Its state's entry, the age a late one carries before its tic (v43).
 	const int stateAt = evAt - (int)probe.appearAge;
 	// [Kaori-Chani] A death ends its flight there, whatever of its state a newer record has told.
-	if (((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED)
+	if (EventIsDeath(type)
 		&& ((g.haveDied == false) || (evAt > g.diedTic)))
 	{
 		g.diedTic = evAt;
@@ -2327,6 +2337,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		g.hist[g.head].headQState = (probe.headAge != 0) ? probe.headQState
 			: (WORD)SNAP_STATE_UNKNOWN;
 		g.hist[g.head].headTic = evAt - HeadAgeTics(probe.headAge, g_streamVersion);
+		g.hist[g.head].wayTurns = probe.wayTurns;
 	}
 	++g.eventSeq;
 	g.lastEventTic = evAt;
@@ -2665,14 +2676,16 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				}
 				if (fullMask & SNAPGRP_HEAD)
 				{
-					if (off + SNAP_RECORD_HEAD_BYTES > size)
+					SnapEntityState skipped;
+					const unsigned int headBytes = ReadHead(pData + off, size - off, g_streamVersion, skipped);
+					if (headBytes == 0)
 					{
 						clent_SetError(pszError, errorLen, errors, "truncated head for id %u", id,
 							0);
 						++errors;
 						return errors;
 					}
-					off += SNAP_RECORD_HEAD_BYTES;
+					off += headBytes;
 				}
 				unsigned int skip = 0;
 				if (!GroupBytesRead(g_mapFrame, mask, pData + off, size - off, skip))
@@ -2781,17 +2794,17 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		// [Kaori-Chani] A head is this record's own, none where it carries none (v45).
 		st.headQState = SNAP_STATE_UNKNOWN;
 		st.headAge = 0;
+		st.wayTurns = 0;
 		if (fullMask & SNAPGRP_HEAD)
 		{
-			if (off + SNAP_RECORD_HEAD_BYTES > size)
+			const unsigned int headBytes = ReadHead(pData + off, size - off, g_streamVersion, st);
+			if (headBytes == 0)
 			{
 				clent_SetError(pszError, errorLen, errors, "truncated head for id %u", id, 0);
 				++errors;
 				return errors;
 			}
-			st.headQState = Read16(pData + off);
-			st.headAge = pData[off + 2];
-			off += SNAP_RECORD_HEAD_BYTES;
+			off += headBytes;
 		}
 
 		// The length comes from the bytes in hand, not the mask alone.
@@ -2961,6 +2974,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.hist[0].recordQState = st.qstate;
 			g.hist[0].headQState = (st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN;
 			g.hist[0].headTic = gameTic - HeadAgeTics(st.headAge, g_streamVersion);
+			g.hist[0].wayTurns = st.wayTurns;
 			if (RecordEnds(id <= MAXPLAYERS, st.misc))
 				clent_DateEnd(g.hist[0], g.hist[0].appearTic);
 			// A fresh entity: nothing to difference against yet, and the
@@ -3123,6 +3137,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				: g.hist[prevHead].headQState;
 			g.hist[g.head].headTic = (mask & SNAPGRP_APPEAR)
 				? gameTic - HeadAgeTics(st.headAge, g_streamVersion) : g.hist[prevHead].headTic;
+			g.hist[g.head].wayTurns = (mask & SNAPGRP_APPEAR) ? st.wayTurns
+				: g.hist[prevHead].wayTurns;
 			if ((mask & SNAPGRP_POS) && RecordEnds(id <= MAXPLAYERS, st.misc))
 				clent_DateEnd(g.hist[g.head], g.hist[prevHead].posTic);
 

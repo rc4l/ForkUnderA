@@ -7,13 +7,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <utility>
 
 #include "actor.h"
 #include "d_player.h"
 #include "doomstat.h"
+#include "m_bbox.h"
 #include "m_random.h"
 #include "p_enemy.h"
 #include "p_local.h"
+#include "r_state.h"
 #include "features/chase-trim/chasetrim.h"
 #include "features/net-replication/actorstate.h"
 #include "features/slope-walk/slopewalk.h"
@@ -73,20 +76,70 @@ void KeepNearest(const Group &group, int player, Look &look)
 	}
 }
 
+// [Doruk-Aksoy] How near a way's places a monster takes it, and what two kinds of map may differ by.
+const int64_t kWayReach = 48 * kUnit;
+const int kKindSlack = 20;
+
+// [Doruk-Aksoy] Whether a monster is behind a teleport line, and how far from it.
+bool BehindLine(const AActor *actor, int line) { return P_PointOnLineSidePrecise(actor->x, actor->y, &lines[line]) != 0; }
+int64_t FromLine(const AActor *actor, int line)
+{
+	const int32_t x = (int32_t)Sixteenths(actor->x), y = (int32_t)Sixteenths(actor->y);
+	return ComputeBoxDistance(WallOf(lines[line]), Wall{ x, y, x, y });
+}
+
+// [Doruk-Aksoy] The place on a teleport way: before its line wherever that is, and behind it in a dead end, as where it leads was taken when it crossed.
+int PlaceAtLine(const AActor *actor, int g, const Way &way, const Look &look)
+{
+	const WayPoint here = { look.x, look.y, Sixteenths(actor->z) };
+	if (BehindLine(actor, way.line))
+		return look.field.here == kUnreached && std::abs(here.z - way.path[0].z) <= 24 * kUnit && FromLine(actor, way.line) <= kWayReach ? 0 : -1;
+	return ComputeWayPlace({ CrossingFrom(g, way.line, WayPoint{ here.x, here.y, way.path[0].z }).first }, here.x, here.y, here.z, kWayReach, 24 * kUnit);
+}
+
+// [Doruk-Aksoy] Finds the way the monster is at that leads to the target sooner than the map does, noting where the ways near it end so the maps reach there.
+void FindWay(AActor *actor, Group &group, int player, Look &look)
+{
+	int least = kUnreached;
+	for (Way &way : group.ways)
+	{
+		if (actor->radius > way.wide * FRACUNIT || actor->height > way.tall * FRACUNIT || gametic < way.hold.until)
+			continue;
+		const int at = way.line < 0 ? ComputeWayPlace(way.path, look.x, look.y, Sixteenths(actor->z), kWayReach, 24 * kUnit) : PlaceAtLine(actor, (int)(&group - g_groups), way, look);
+		// [Doruk-Aksoy] At a walk's end the map goes on.
+		if (at < 0 || (way.line < 0 && at == (int)way.path.size() - 1))
+			continue;
+		group.use.Note(way.to, gametic);
+		const Field field = FieldAt(group, way.to, player);
+		if (field.near == NULL && group.useFar.Sized())
+			group.useFar.Note(way.to, gametic);
+		if (field.here == kUnreached)
+			continue;
+		const int total = field.here + ComputeWayCost(way.path, (size_t)at);
+		if (total >= least || (look.field.here != kUnreached && total > look.field.here + (field.kind == look.field.kind ? 0 : kKindSlack)))
+			continue;
+		least = total;
+		look.way = &way;
+		look.wayAt = at;
+	}
+}
+
 } // namespace
 
 bool Follows(const AActor *actor)
 {
-	return ComputeFollows(sv_fua_smartchase, (actor->fua_flags & FUAF_SMARTCHASE) != 0, (actor->fua_flags & FUAF_NOSMARTCHASE) != 0);
+	return ComputeFollows(Setting(), (actor->fua_flags & FUAF_SMARTCHASE) != 0, (actor->fua_flags & FUAF_NOSMARTCHASE) != 0);
 }
 
-// [Doruk-Aksoy] Whether the maps speak for this walker now: on its feet, moving, climbing and dropping as they assume, and after a living player's own body.
 bool MapsServe(AActor *actor)
 {
 	AActor *target = actor->target;
-	return (actor->flags3 & MF3_ISMONSTER) && target != NULL && target->player != NULL && target->player->mo == target && target->health > 0 &&
-		!(actor->flags & (MF_FLOAT | MF_NOGRAVITY)) && !(actor->flags2 & MF2_CANTLEAVEFLOORPIC) && actor->Speed != 0 &&
-		actor->MaxStepHeight >= 24 * FRACUNIT && actor->MaxDropOffHeight >= 24 * FRACUNIT &&
+	if (!(actor->flags3 & MF3_ISMONSTER) || target == NULL || target->player == NULL || target->player->mo != target || target->health <= 0 ||
+		(actor->flags & MF_SKULLFLY) || (actor->flags2 & MF2_CANTLEAVEFLOORPIC) || actor->Speed == 0)
+		return false;
+	if (actor->flags & (MF_FLOAT | MF_NOGRAVITY))
+		return Flies(actor);
+	return actor->MaxStepHeight >= 24 * FRACUNIT && actor->MaxDropOffHeight >= 24 * FRACUNIT &&
 		(actor->z <= actor->floorz || (actor->flags2 & MF2_ONMOBJ) || zx::slopewalk::OnSlope(actor));
 }
 
@@ -103,7 +156,13 @@ bool LookUp(AActor *actor, Look &look)
 	}
 	Group &group = g_groups[g];
 	look.group = &group;
-	look.apart = false;
+	const Served served = Serve(actor, g);
+	look.apart = served == kPenned;
+	if (served != kServed)
+	{
+		(look.apart ? g_stats.penned : g_stats.unread)++;
+		return false;
+	}
 	const Target &aim = TargetOf(group, actor->target);
 	const Cells &target = aim.cells;
 	// [Doruk-Aksoy] A player stands nowhere the maps know for a moment at most, so nobody takes it for being apart.
@@ -115,6 +174,18 @@ bool LookUp(AActor *actor, Look &look)
 	look.x = Sixteenths(actor->x);
 	look.y = Sixteenths(actor->y);
 	look.cells = CellsOf(group, actor);
+	const int player = (int)(actor->target->player - players);
+	// [Doruk-Aksoy] On a way over what the maps do not show, only the way tells it anything.
+	if (!group.ways.empty() && !OnMap(group, look.cells, actor))
+	{
+		look.cells.count = 0;
+		look.straight = false;
+		look.field = Field{ &group, NULL, kUnreached, 0 };
+		FindWay(actor, group, player, look);
+		g_stats.noCell += look.way == NULL;
+		g_stats.routes += look.way != NULL;
+		return look.way != NULL;
+	}
 	if (look.cells.count == 0)
 	{
 		g_stats.noCell++;
@@ -124,12 +195,22 @@ bool LookUp(AActor *actor, Look &look)
 	for (int k = 0; k < look.cells.count; k++)
 	{
 		const int32_t area = group.areas.Of(NodeAt(group, look.cells.at[k]));
-		for (int t = 0; t < target.count; t++)
-			together |= area != 0 && aim.areas[t] == area;
+		together |= std::find(aim.served.begin(), aim.served.end(), area) != aim.served.end();
 	}
 	look.apart = !together;
 	if (!together)
 	{
+		if (!group.ways.empty())
+		{
+			look.straight = false;
+			look.field = Field{ &group, NULL, kUnreached, 0 };
+			FindWay(actor, group, player, look);
+			if (look.way != NULL)
+			{
+				g_stats.routes++;
+				return true;
+			}
+		}
 		g_stats.noRoute++;
 		g_stats.apart++;
 		g_stats.askNs += CallNs() - start;
@@ -146,20 +227,22 @@ bool LookUp(AActor *actor, Look &look)
 	const Cells all = look.cells;
 	for (int k = 0; k < all.count; k++)
 		group.use.Note(all.at[k], gametic);
-	KeepNearest(group, (int)(actor->target->player - players), look);
+	KeepNearest(group, player, look);
 	if (look.field.near == NULL && !group.useFar.Sized())
 		group.useFar.Reset((int)g_grid.Cells());
 	for (int k = 0; k < all.count && look.field.near == NULL; k++)
 		group.useFar.Note(all.at[k], gametic);
+	if (!group.ways.empty())
+		FindWay(actor, group, player, look);
 	g_stats.askNs += CallNs() - start;
-	if (look.field.here == kUnreached)
+	if (look.field.here == kUnreached && look.way == NULL)
 	{
 		g_stats.noRoute++;
 		return false;
 	}
 	g_stats.routes++;
 	g_stats.nearRoutes += look.field.near != NULL;
-	if (fua_dev_smartchase)
+	if (fua_dev_smartchase && look.cells.count > 0)
 	{
 		const unsigned dirs = look.Dirs(0);
 		const int turn = ComputeTurnBetween(dirs, ComputeDirToward((actor->target->x - actor->x).Raw(), (actor->target->y - actor->y).Raw()));
@@ -294,6 +377,100 @@ Taken TakeOne(AActor *actor, const Look &look, const DirOrder &order)
 	return MeetCrowd(actor, look, order, by) ? kWaits : kRefused;
 }
 
+// [Doruk-Aksoy] Refusals by walls in a row after which a way is gone.
+const int kWayRefusals = 12;
+
+// [Doruk-Aksoy] Whether somebody stands where a line would send a walker, which then leaves it behind the line.
+bool LandingTaken(const AActor *actor, const WayPoint &land)
+{
+	const fixed_t x = FromSixteenths(land.x), y = FromSixteenths(land.y), z = FromSixteenths(land.z);
+	FBlockThingsIterator it(FBoundingBox(x, y, actor->radius));
+	while (const AActor *other = it.Next())
+	{
+		const fixed_t reach = actor->radius + other->radius;
+		if (other != actor && (other->flags & MF_SOLID) && abs(other->x - x) < reach && abs(other->y - y) < reach && other->z < z + actor->height && other->z + other->height > z)
+			return true;
+	}
+	return false;
+}
+
+// [Doruk-Aksoy] A step along the learnt way it is at, waiting behind others there, since beside it there may be nothing to stand on.
+Taken TakeWay(AActor *actor, const Look &look)
+{
+	Way &way = *look.way;
+	const int g = (int)(look.group - g_groups);
+	// [Doruk-Aksoy] A line that sends monsters nowhere any more is no way.
+	if (way.line >= 0 && !SendsMonsters(lines[way.line]))
+	{
+		DropWay(g, &way);
+		return kRefused;
+	}
+	const WayPoint here = { look.x, look.y, Sixteenths(actor->z) };
+	WayPoint to, nearer;
+	bool held = false;
+	const int64_t stride = Sixteenths(actor->Speed) * zx::chasetrim::StepScale();
+	if (way.line >= 0)
+	{
+		const std::pair<WayPoint, WayPoint> sides = CrossingFrom(g, way.line, here);
+		to = sides.second;
+		nearer = sides.first;
+		const bool behind = BehindLine(actor, way.line);
+		if (behind || FromLine(actor, way.line) <= stride)
+		{
+			const bool taken = LandingTaken(actor, way.land);
+			held = ComputeWaitsForLanding(way.hold, taken, gametic);
+			// [Doruk-Aksoy] Its landing spot has been taken for long, so the plain chase has the walkers for a while.
+			if (taken && !held)
+				return kRefused;
+		}
+		// [Doruk-Aksoy] Behind it others may keep it from stepping back to cross it again, so the line takes it from there.
+		if (behind && !held)
+		{
+			const fixed_t x = actor->x, y = actor->y;
+			P_ActivateLine(&lines[way.line], actor, 0, SPAC_MCross);
+			return actor->x != x || actor->y != y ? kTaken : kRefused;
+		}
+	}
+	else
+	{
+		to = way.path[(size_t)ComputeWayNext(way.path, look.wayAt, here.x, here.y, stride)];
+		nearer = way.path[(size_t)look.wayAt];
+	}
+	const int64_t dx = to.x - here.x, dy = to.y - here.y;
+	Outcome outcome = held ? kByActor : WalkTo(actor, dx, dy);
+	if (outcome == kByWall && (nearer.x != here.x || nearer.y != here.y))
+		outcome = WalkTo(actor, nearer.x - here.x, nearer.y - here.y);
+	// [Doruk-Aksoy] Past another walker along one axis where that goes on, else now and then any way the plain chase finds, which steps off nothing either.
+	if (outcome == kByActor && !held && dx != 0 && dy != 0)
+	{
+		const bool alongX = std::abs(dx) > std::abs(dy);
+		outcome = WalkTo(actor, alongX ? dx : 0, alongX ? 0 : dy);
+		if (outcome != kMoved)
+			outcome = WalkTo(actor, alongX ? 0 : dx, alongX ? dy : 0) == kMoved ? kMoved : kByActor;
+	}
+	if (outcome == kMoved)
+	{
+		way.refused = 0;
+		g_stats.waySteps++;
+		if (actor->movedir != DI_NODIR)
+			actor->FuaRoute = 1;
+		zx::netreplication::SendWalkerTurned(actor);
+		return kTaken;
+	}
+	if (outcome == kByActor)
+	{
+		g_stats.wayWaits++;
+		if (held || (pr_smartchase() & 3) != 0)
+			return kWaits;
+		actor->FuaRoute = 2 + (pr_smartchase() & 1);
+		return kRefused;
+	}
+	g_stats.wayRefused++;
+	if (++way.refused >= kWayRefusals)
+		DropWay(g, &way);
+	return kRefused;
+}
+
 } // namespace
 
 void BendStep(int speed, fixed_t &deltax, fixed_t &deltay)
@@ -343,6 +520,8 @@ bool Turn(AActor *actor, fixed_t &deltax, fixed_t &deltay)
 	}
 	g_stats.choices++;
 	g_stats.turns += follows;
+	if (follows && GroupOf(actor) >= 0)
+		TryWays(actor, GroupOf(actor));
 	Look look;
 	const bool route = LookUp(actor, look);
 	g_chase = !route ? kChaseNoRoute : look.straight ? kChaseStraight : kChaseRoute;
@@ -354,6 +533,18 @@ bool Turn(AActor *actor, fixed_t &deltax, fixed_t &deltay)
 	{
 		g_stats.straight++;
 		return false;
+	}
+	if (look.way != NULL)
+	{
+		const int olddir = actor->movedir;
+		if (TakeWay(actor, look) == kRefused)
+		{
+			actor->movedir = (SBYTE)olddir;
+			return false;
+		}
+		g_stats.followed++;
+		actor->movecount = pr_smartchase() & 15;
+		return true;
 	}
 	// [Doruk-Aksoy] Now and then it goes its own way.
 	if ((pr_smartchase() & 7) == 0)
@@ -406,6 +597,8 @@ bool Step(AActor *actor)
 	// [Doruk-Aksoy] From here on today's walk gets there, which the re-plan that follows takes.
 	if (look.straight)
 		return false;
+	if (look.way != NULL)
+		return TakeWay(actor, look) != kRefused;
 	const DirOrder order = OrderFor(actor, look);
 	if (order.count == 0)
 		return P_SmartMove(actor);

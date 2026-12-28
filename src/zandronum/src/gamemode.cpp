@@ -67,9 +67,13 @@
 #include "possession.h"
 #include "p_lnspec.h"
 #include "p_acs.h"
+#include "m_random.h"
 #include "gi.h"
 #include "features/restart-reparse/computation/gamemodetable_compute.h"
 #include "computation/playerjoins_compute.h"   // [rc4l] ComputePlayerJoinsEventTeam
+#include "features/event-scripts/computation/eventscripts_compute.h"
+#include "features/event-scripts/eventscripts.h"
+#include "features/net-session/netrole.h"   // [Doruk-Aksoy] zx::net::InClientMode
 
 //*****************************************************************************
 //	CONSOLE VARIABLES
@@ -134,6 +138,8 @@ static	GAMEMODE_s				g_GameModes[NUM_GAMEMODES];
 // Our current game mode.
 static	GAMEMODE_e				g_CurrentGameMode;
 
+extern FRandom pr_spawnmobj;
+
 // [AK] The result value of the current event being executed.
 static	LONG					g_lEventResult = 1;
 
@@ -141,6 +147,8 @@ static	LONG					g_lEventResult = 1;
 #define GENERATE_ENUM_STRINGS  // Start string generation
 #include "gamemode_enums.h"
 #undef GENERATE_ENUM_STRINGS   // Stop string generation
+
+static_assert( zx::eventscripts::ComputeEventsHaveOwnBits( gs_GAMEEVENT_e ), "an event has no bit of its own in a script's event mask (features/event-scripts)" );
 
 //*****************************************************************************
 //	FUNCTIONS
@@ -1264,11 +1272,15 @@ void GAMEMODE_SetState( GAMESTATE_e GameState )
 
 //*****************************************************************************
 //
-LONG GAMEMODE_HandleEvent ( const GAMEEVENT_e Event, AActor *pActivator, const int DataOne, const int DataTwo, const bool bRunNow, const int OverrideResult )
+LONG GAMEMODE_HandleEvent ( const GAMEEVENT_e Event, AActor *pActivator, const int DataOne, const int DataTwo, const bool bRunNow, const int OverrideResult, zx::eventscripts::DamageEvent *pDamageEvent )
 {
 	// [BB] Clients don't start scripts.
 	if ( NETWORK_InClientMode() )
 		return 1;
+
+	// [Doruk-Aksoy] features/event-scripts: an event no loaded script handles has the result it was given.
+	if ( zx::eventscripts::AnyScriptHandles( Event ) == false )
+		return OverrideResult;
 
 	// [AK] Remember the old event's result value, in case we need to
 	// handle nested event calls (i.e. an event that's triggered in
@@ -1280,7 +1292,7 @@ LONG GAMEMODE_HandleEvent ( const GAMEEVENT_e Event, AActor *pActivator, const i
 	// The first argument is the type, e.g. GAMEEVENT_PLAYERFRAGS,
 	// the second and third are specific to the event, e.g. the second is the number of the fragged player.
 	// The third argument will be zero if it isn't used in the script.
-	FBehavior::StaticStartTypedScripts( SCRIPT_Event, pActivator, true, Event, bRunNow, false, DataOne, DataTwo );
+	FBehavior::StaticStartTypedScripts( SCRIPT_Event, pActivator, true, Event, bRunNow, false, DataOne, DataTwo, pDamageEvent );
 
 	// [AK] Get the result value of the event, then reset it back to the old value.
 	LONG lResult = GAMEMODE_GetEventResult( );
@@ -1294,7 +1306,8 @@ LONG GAMEMODE_HandleEvent ( const GAMEEVENT_e Event, AActor *pActivator, const i
 //
 void GAMEMODE_HandleSpawnEvent ( AActor *actor )
 {
-	if ( actor == nullptr )
+	// [Doruk-Aksoy] features/event-scripts: most games handle no spawns, so nothing else is asked of the actor.
+	if (( actor == nullptr ) || ( zx::eventscripts::AnyScriptHandles( GAMEEVENT_ACTOR_SPAWNED ) == false ))
 		return;
 
 	// [AK] We shouldn't need to execute this for players since we already have
@@ -1349,20 +1362,16 @@ bool GAMEMODE_HandleDamageEvent ( AActor *target, AActor *inflictor, AActor *sou
 	const GAMEEVENT_e DamageEvent = bBeforeArmor ? GAMEEVENT_ACTOR_DAMAGED_PREMOD : GAMEEVENT_ACTOR_DAMAGED;
 	const int originalDamage = damage;
 
-	// [AK] We somehow need to pass all the actor pointers into the script itself. A simple way
-	// to do this is temporarily spawn a temporary actor and change its actor pointers to the target,
-	// source, and inflictor. We can then use these to initialize the AAPTR_DAMAGE_TARGET,
-	// AAPTR_DAMAGE_SOURCE, and AAPTR_DAMAGE_INFLICTOR pointers of the script.
-	AActor *temp = Spawn( "MapSpot", target->x, target->y, target->z, NO_REPLACE );
+	// [Doruk-Aksoy] features/event-scripts: the draw of the MapSpot each event used to spawn, without which older demos part.
+	pr_spawnmobj( );
 
-	temp->target = target;
-	temp->master = source;
-	temp->tracer = inflictor;
+	// [Doruk-Aksoy] features/event-scripts: with no script to start, as on a client, the damage stays as it is.
+	if ( zx::net::InClientMode( ) || ( zx::eventscripts::AnyScriptHandles( DamageEvent ) == false ))
+		return true;
 
-	damage = GAMEMODE_HandleEvent( DamageEvent, temp, damage, GlobalACSStrings.AddString( mod ), true, damage );
-
-	// [AK] Destroy the temporary actor after executing all event scripts.
-	temp->Destroy( );
+	// [Doruk-Aksoy] features/event-scripts: each script takes AAPTR_DAMAGE_TARGET, AAPTR_DAMAGE_SOURCE and AAPTR_DAMAGE_INFLICTOR from here.
+	zx::eventscripts::DamageEvent actors( target, source, inflictor );
+	damage = GAMEMODE_HandleEvent( DamageEvent, target, damage, GlobalACSStrings.AddString( mod ), true, damage, &actors );
 
 	// [AK] If the new damage is zero, that means the target shouldn't take damage in P_DamageMobj.
 	// Allow P_DamageMobj to execute anyways if the original damage was zero (i.e. NODAMAGE flag).

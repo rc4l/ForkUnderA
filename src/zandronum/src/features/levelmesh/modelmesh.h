@@ -57,8 +57,8 @@ unsigned long long GpuModelStorage();
 // [Doruk-Aksoy] A surface whose corners were refused, counted for fua_models as CaptureModelSurface counts its own.
 void ModelSurfaceSkipped();
 
-// [Doruk-Aksoy] What a model surface's piece takes from the capture, read once on the main thread so lanes may build pieces: whether the capture takes models at all, and the walk's mirror view and stack slot.
-struct ModelPlacing { bool active; int mirrorView, stackSlot; };
+// [Doruk-Aksoy] What a model surface's piece takes from the capture, read once on the main thread so lanes may build pieces: whether the capture takes models at all, and the walk's mirror view, stack slot and skybox.
+struct ModelPlacing { bool active; int mirrorView, stackSlot, skyView; };
 ModelPlacing ModelPlacingNow();
 
 // [Doruk-Aksoy] A surface's piece as EmitModelSurface appends it, from any thread; its range is the caller's.

@@ -1,0 +1,5 @@
+# <filename> | <sha256> | <what it is>   -- the versions of a commercial IWAD the browser page takes from a player; see tools/web/README.md
+doom.wad     | 6fdf361847b46228cfebd9f3af09cd844282ac75f3edbb61ca4cb27103ce2e7f | The Ultimate Doom 1.9
+doom2.wad    | 10d67824b11025ddd9198e8cfc87ca335ee6e2d3e63af4180fa9b8a471893255 | Doom II 1.9
+tnt.wad      | c0a9c29d023af2737953663d0e03177d9b7b7b64146c158dcc2a07f9ec18f353 | Final Doom: TNT Evilution
+plutonia.wad | a83b00c636fa3308286e76b1b3153fc14507caf994b0450770421260b08efed8 | Final Doom: The Plutonia Experiment

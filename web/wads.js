@@ -19,10 +19,13 @@
       const result = body(tx.objectStore(STORE));
       tx.oncomplete = () => resolve(result && result.result !== undefined ? result.result : undefined);
       tx.onerror = () => reject(tx.error);
+      // [rc4l] A full disk aborts the transaction as it commits, with no error event before it.
+      tx.onabort = () => reject(tx.error);
     }));
   }
 
   const all = () => run('readonly', (s) => s.getAll());
+  const get = (name) => run('readonly', (s) => s.get(name));
   const put = (file) => run('readwrite', (s) => s.put(file));
   const remove = (name) => run('readwrite', (s) => s.delete(name));
 
@@ -134,7 +137,7 @@
     } catch { return null; }
   }
 
-  const api = { load, panel, isIwad, argsFor, picked, without, keepRestartArgs, takeRestartArgs };
+  const api = { get, put, load, panel, isIwad, argsFor, picked, without, keepRestartArgs, takeRestartArgs };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.FuaWads = api;
 })(typeof window !== 'undefined' ? window : globalThis);

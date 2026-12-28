@@ -112,7 +112,8 @@ export async function post(c, evtype, subtype, data1, data2 = 0, tics = 3) {
 
 const key = (c, type, k) => post(c, type, 0, k);
 
-async function tap(c, k) {
+// [Doruk-Aksoy] A key pressed and let go.
+export async function tap(c, k) {
   await key(c, EV_KEYDOWN, k);
   await key(c, EV_KEYUP, k);
 }
