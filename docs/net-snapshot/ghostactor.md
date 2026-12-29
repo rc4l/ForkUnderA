@@ -347,7 +347,8 @@ dense slot (`ms_RingOf`), kept at its address, and a ring an id lets go is reuse
 
 A mirror whose actor is held still (`features/actor-hold`) runs none of this: `ghost_HoldStep` stands it in
 the record's state on the tics told, a late joiner's from its first frame, until its flag words or a
-death told after them (`GhostHeld`) say otherwise. Once released it walks on
+death told after them (`GhostHeld`) say otherwise. Held or let go, it takes the
+phase and carry told in the record's state too (`ghost_TakeToldSubTic`). Once released it walks on
 from there to the mirror clock, not to the record's tic, running the tics between when its own walk
 would leave the record's state and when the server does (`ComputeReleasedRun`). One told late, as the
 release's first record was lost, may find the server further round the same loop: back in the mirror's
