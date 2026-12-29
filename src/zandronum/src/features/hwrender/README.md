@@ -228,8 +228,14 @@ integers rather than walking the rule.
 Distance alone cannot place a draw against a long or tall translucent wall, whose centre may be farther than what
 stands behind it: a corpse behind the foot of a waterfall was painted over the water. With a translucent wall in the
 pass, `ComputeWallOrder` then puts what a wall covers before it and what covers the wall after it, by the side of its
-line as `HWDrawList::SortWallIntoWall` and `SortSpriteIntoWall` do. Nothing is split: of two walls crossing like an X one
-goes by its centre, and so does a sprite standing across one. Scenario `wallorder`.
+line as `HWDrawList::SortWallIntoWall` and `SortSpriteIntoWall` do. Of two walls crossing like an X one goes by its
+centre, where UZDoom would split it. Scenario `wallorder`.
+
+A sprite standing across such a wall is cut where the wall meets it, the part beyond drawn before the wall and the near
+part after. `ComputeSpritePiece` makes each piece a copy of the sprite's own 36 words with its edges and texture
+coordinates moved, written behind the frame's words for that pass, so it batches as the sprite would. Any upright sprite
+is cut, camera-facing ones too, which UZDoom leaves whole; one that leans (an XY billboard, a rolled or flat sprite) goes
+by its centre in both. `fua_dg_blendcuts 0` cuts none, to measure against. Scenario `spritecuts`.
 
 Distance has nearly every such pair right (all but 2 in a hall of a hundred pools and six hundred sprites), so only a
 draw on the wrong side of a wall moves, with what must stay before it. Regrouping the whole list by its walls instead

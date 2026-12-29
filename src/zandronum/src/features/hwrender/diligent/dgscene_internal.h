@@ -261,6 +261,7 @@ struct DynRun
 	float        cx, cy, cz;   // centroid, for the merged sort
 	float        lo, hi;       // [rc4l] its height span, which sides of a translucent plane it is on
 	float        minX, maxX, minZ, maxZ;   // [Doruk-Aksoy] its footprint on the map (SceneVertex x and z), which flat planes are ordered over
+	float        lineX, lineY; // [Doruk-Aksoy] half the way from its left edge to its right when it stands upright (ComputeSpriteLine), which a translucent wall can cut, or 0
 	int          sortWho;      // [Doruk-Aksoy] its piece's actor, whose record order breaks a tie at one distance, or -1
 	int          ticPiece;     // [Doruk-Aksoy] the tic stream's piece it draws, or -1 for the frame's
 	bool         hidden;       // [Doruk-Aksoy] left out this frame (its tic piece hidden, or fua_dg_gpuview)

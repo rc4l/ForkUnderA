@@ -382,10 +382,10 @@ void EnsureDynamicRecords()
 	zx::levelmesh::DynMatrices(matrices);
 	zx::levelmesh::DynTicPieces(ticCount);
 	zx::levelmesh::DynTicVertices(ticVertices);
-	// [Doruk-Aksoy] The frame's pieces and as many moved copies of tic pieces take records; the words hold the tic region, the frame's and those copies, behind a twelve-word step.
+	// [Doruk-Aksoy] The frame's pieces and as many moved copies of tic pieces take records; the words hold the tic region, the frame's and those copies, behind a twelve-word step, then the pieces of sprites a pass cuts, behind another.
 	const unsigned int dynamic = (unsigned int)(count + ticCount);
 	if (dynamic > g_scene.dynPeak) g_scene.dynPeak = dynamic;
-	const unsigned int words = zx::hwrender::ComputeDynWordsBound(dynamic + (unsigned int)ticCount, (unsigned int)(vertices + 2 * ticVertices), (unsigned int)matrices) + 12;
+	const unsigned int words = zx::hwrender::ComputeDynWordsBound(dynamic + (unsigned int)ticCount, (unsigned int)(vertices + 2 * ticVertices), (unsigned int)matrices) + 24 + zx::hwrender::kSpritePiecesMax * zx::hwrender::kSpriteWords;
 	if (words > g_scene.dynWordsPeak) g_scene.dynWordsPeak = words;
 	auto *ctx = GetContext();
 	if (!g_scene.pieceBuf || ctx == NULL) return;

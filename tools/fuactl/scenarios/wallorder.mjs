@@ -5,21 +5,21 @@ import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain } from "../src/template.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 
-const POOL_TAG = 9;
+export const POOL_TAG = 9;
 // [Doruk-Aksoy] Two still, unlit pillars, a sprite of one frame each.
 const PILLARS = [30, 48];
-const ROOM = { heightfloor: 0, heightceiling: 384, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
+export const ROOM = { heightfloor: 0, heightceiling: 384, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 
-function hall() {
+export function hall() {
   const m = new UdmfMap();
   const room = m.room(0, 0, 1024, 1024, ROOM, () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: 96, y: 64, angle: 90, type: 1 });
   return { m, room };
 }
 
-const pillars = (m, spots) => spots.forEach(([x, y], i) => m.thing({ x, y, angle: 0, type: PILLARS[i % 2] }));
+export const pillars = (m, spots) => spots.forEach(([x, y], i) => m.thing({ x, y, angle: 0, type: PILLARS[i % 2] }));
 
-function water(m) {
+export function water(m) {
   m.room(2000, 2000, 2064, 2064, { ...ROOM, heightceiling: 352 }, (edge) => ({ side: { texturemiddle: "COMPBLUE" },
     ...(edge === "south" ? { line: { special: SPECIAL.Sector_Set3DFloor, arg0: POOL_TAG, arg1: 2, arg3: 155 } } : {}) }));
 }
@@ -43,7 +43,7 @@ export function slantWater() {
 }
 
 // [Doruk-Aksoy] Three half clear panes across the hall, one behind another, with a pillar by an end before each and behind the last.
-export function panes() {
+export function panes(spots = [[920, 260], [140, 340], [940, 460], [180, 560], [900, 660], [260, 760]]) {
   const m = new UdmfMap();
   const ys = [0, 300, 500, 700, 1024];
   const rooms = ys.slice(1).map(() => m.sector(ROOM));
@@ -56,7 +56,7 @@ export function panes() {
   m.wall(1024, 0, 0, 0, rooms[0], side);
   m.wall(0, 1024, 1024, 1024, rooms[3], side);
   m.thing({ x: 96, y: 64, angle: 90, type: 1 });
-  pillars(m, [[920, 260], [140, 340], [940, 460], [180, 560], [900, 660], [260, 760]]);
+  pillars(m, spots);
   return m;
 }
 
