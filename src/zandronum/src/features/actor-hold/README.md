@@ -24,7 +24,7 @@ picture of another state meanwhile. Asked for by DnD (stuns). For modders:
 
 ## Online
 
-Snapshot level 3 only (`fua_snap_nolegacy 3`): below it a mirror takes no flag words, so it runs on.
+Snapshot level 3 only (`fua_snap_nolegacy 3`, the default): below it a mirror takes no flag words, so it runs on.
 
 The server decides; a client's call on its actor returns 0. The flag crosses in the snapshot's FLAGS group and
 the pose as a told sprite, so nothing is added to the wire. A client runs states on by itself, so:

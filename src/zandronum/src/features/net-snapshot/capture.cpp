@@ -7093,8 +7093,7 @@ void zx::netsnapshot::NoteUnreliablePacket(unsigned int payloadBytes, unsigned i
 }
 
 // [Kaori-Chani] No gameplay client gets serverinfo without CVAR_MOD, so the server sends this.
-// [Doruk-Aksoy] 2 until the snapshot carries what 3 drops
-CUSTOM_CVAR(Int, fua_snap_nolegacy, 2, CVAR_NOSETBYACS | CVAR_SERVERINFO)
+CUSTOM_CVAR(Int, fua_snap_nolegacy, 3, CVAR_NOSETBYACS | CVAR_SERVERINFO)
 {
 	if (NETWORK_GetState() == NETSTATE_SERVER)
 		SERVERCOMMANDS_SetCVar(self);

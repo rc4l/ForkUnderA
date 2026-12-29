@@ -120,7 +120,7 @@ state isn't entered, so no action runs and no sound plays, and the actor's own f
 <code>"Pain.Fire"</code> falls back to <code>"Pain"</code>.</p>
 <p><code>fua_GetStateSprite</code> and <code>fua_GetStateFrame</code> give the same frame without holding anything.</p>
 <h2 id="online">Online</h2>
-<p>Online, holds need the snapshot netcode at level 3 (<code>fua_snap_nolegacy 3</code> on the server). At lower levels
+<p>Online, holds need the snapshot netcode at level 3 (<code>fua_snap_nolegacy 3</code>, the default). At lower levels
 the server still holds the actor, but clients draw it animating.</p>
 <p>The server decides, and every client draws the same frame for the whole hold, players who join during it included.
 On a client <code>fua_GetActorHold</code> reads -1 for any actor the server holds.</p>
