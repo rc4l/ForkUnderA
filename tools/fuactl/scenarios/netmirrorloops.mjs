@@ -14,7 +14,9 @@ export const MARK = "NmlMark", TICKET = "NmlTicket", LOOPING = "Looping", ENDING
 export const HURT = 100, PASSES = 20, LEAD_TICS = 105, SETTLE_TICS = 35, MORE = 350;
 // [Doruk-Aksoy] MAP02's time freezer, given to the players when every loop is under way and taken again over 4 seconds later, past the 127 tics a record's age can tell, before it would blink.
 export const FREEZER = "NmlFreezer", FREEZE_AT = 30, FREEZE_TICS = 160;
-export const LANE_X = 256, ROOM = [1024, 2304];
+export const LANE_X = 256, ROOM = [1024, 2432];
+// [Doruk-Aksoy] Each frame of a slow client burned this long in microseconds, so it reads two server tics before one fill and a pass's first frame of one tic is over by then.
+export const SLOW_US = 50000;
 const FX = `A_SpawnItemEx("${MARK}", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION | SXF_CLIENTSIDE)`;
 // [Doruk-Aksoy] The tests a mirror can't make: an inventory's and an expression's.
 const HELD = `A_JumpIfInventory("${TICKET}", 1, "${LOOPING}")`, HALE = `A_JumpIf(health > ${HURT}, "${LOOPING}")`;
@@ -43,6 +45,8 @@ export const LANES = [
   // [Doruk-Aksoy] The two shapes that worked before, kept as guards against an effect made twice.
   { name: "three", loop: [`BAL1 AAA 4 ${FX}`, `BAL1 A 1 ${HELD}`], lap: 12, marks: 3 },
   { name: "chain", loop: [`BAL1 A 6 ${FX}`, "Loop"], lap: 6, marks: 1, closed: true },
+  // [Doruk-Aksoy] A first frame of one tic with a look of its own, so the record past it changes the mirror's look, as the ticks lane's never does.
+  { name: "looks", loop: [`BAL1 A 1 ${FX}`, "BAL1 B 2", `BAL1 A 1 ${HELD}`], lap: 3, marks: 1, wakes: 1 },
 ].map((l, k) => ({ ...l, actor: `Nml${l.name[0].toUpperCase()}${l.name.slice(1)}`, y: 128 + 128 * k, k }));
 
 export const startScript = (lane) => `NmlStart_${lane.name}`, endScript = (lane) => `NmlEnd_${lane.name}`;
@@ -151,6 +155,8 @@ export const loopDrawFaults = (mirror, server, { lossy = false, frozen = 0 } = {
 export async function judgeNetplay(set, label, { config } = {}) {
   const frozen = config?.frozen ?? 0, sc = set.server.c, machines = [set.server, ...set.clients];
   for (const m of machines) await cap.exec(m.c, "fua_snap_debug_jumplog 1", { quietMs: 120 });
+  // [Doruk-Aksoy] Once in the game, as a slow client would only take longer to join.
+  if (config?.slow) for (const m of set.clients) await cap.exec(m.c, `fua_debug_framestall_us ${SLOW_US}`, { quietMs: 120 });
   const from = new Map(machines.map((m) => [m, readEngineLog(m.inst).length]));
   const logOf = (m) => readEngineLog(m.inst).slice(from.get(m)), log = () => logOf(set.server);
   await cap.exec(sc, frozen ? "puke 1; puke 2" : "puke 1", { quietMs: 100 });
@@ -172,6 +178,7 @@ export async function judgeNetplay(set, label, { config } = {}) {
 const SNAP3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
 export const CONFIGS = [
   { name: "snap3", players: 1, observers: 1, maps: ["MAP01"], serverCvars: SNAP3 },
+  { name: "snap3slow", players: 1, observers: 1, maps: ["MAP01"], slow: true, serverCvars: SNAP3 },
   { name: "snap3freeze", players: 1, observers: 1, maps: ["MAP02"], frozen: FREEZE_TICS, serverCvars: SNAP3 },
   { name: "snap3lag", maps: ["MAP01"], players: 1, observers: 1, lag: "100", lossy: true, serverCvars: SNAP3 },
   { name: "snap3loss5", maps: ["MAP01"], players: 1, observers: 1, lag: "100", loss: "5", lossy: true, serverCvars: SNAP3 },

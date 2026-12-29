@@ -7765,29 +7765,37 @@ static unsigned int ms_SetAtEntry(AActor* pActor, unsigned int id, FState* pStat
 	return aged;
 }
 
+// [Doruk-Aksoy] The default chain's states from p up to a record's and the server tic each was entered on, back from the record's by the durations between them; how many, or -1 where the chain doesn't lead there in SNAP_MS_RING.
+static int ms_ChainBack(const AActor* pActor, FState* p, const FState* pWire, int entryTic,
+	FState** pPath, int* at)
+{
+	int n = 0;
+	for (; (p != NULL) && (p != pWire) && (n < (int)SNAP_MS_RING); p = p->GetNextState())
+		pPath[n++] = p;
+	if (p != pWire)
+		return -1;
+	// [Doruk-Aksoy] features/subtic: dated by exact durations at the actor's speeds, so fractions of a tic between them land on their own tics.
+	int64_t durations[SNAP_MS_RING];
+	for (int k = 0; k < n; ++k)
+		durations[k] = zx::subtic::ActorStateRaw(pActor, pPath[k]);
+	zx::subtic::ComputeEntryTicsBack(durations, n, entryTic, at);
+	return n;
+}
+
 // [Kaori-Chani] A mirror behind a record enters the default chain's states between its own and the
 // record's, each on the server tic the durations after it put it at, owed from there.
-static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int entryTic,
-	unsigned int ageTics)
+// [Doruk-Aksoy] From pFirst, the state after its own, or the first of a loop's pass (ms_RunLoopPath).
+static void ms_RunBetween(MsRing& ring, AActor* pActor, FState* pFirst, const FState* pWire,
+	int entryTic, unsigned int ageTics)
 {
 	FState* pPath[SNAP_MS_RING];
 	int at[SNAP_MS_RING];
-	unsigned int n = 0;
-	FState* p = (pActor->state != NULL) ? pActor->state->GetNextState() : NULL;
-	for (; (p != NULL) && (p != pWire) && (n < SNAP_MS_RING); p = p->GetNextState())
-		pPath[n++] = p;
-	if (p != pWire)
-		return;
-	// [Doruk-Aksoy] features/subtic: dated by exact durations at the actor's speeds, so fractions of a tic between them land on their own tics.
-	int64_t durations[SNAP_MS_RING];
-	for (unsigned int k = 0; k < n; ++k)
-		durations[k] = zx::subtic::ActorStateRaw(pActor, pPath[k]);
-	zx::subtic::ComputeEntryTicsBack(durations, (int)n, entryTic, at);
+	const int n = ms_ChainBack(pActor, pFirst, pWire, entryTic, pPath, at);
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;
 	const unsigned int wasId = g_msDrawId;
 	zx::subtic::PassedList last = {};
-	for (unsigned int k = 0; k < n; ++k)
+	for (int k = 0; k < n; ++k)
 	{
 		// [Kaori-Chani] A zero-tic state's followers ran in its own SetState.
 		// [Doruk-Aksoy] On the sub-tic path, those its SetState reported, as a fraction of a tic is passed or not by its carry.
@@ -7880,6 +7888,40 @@ static bool ms_RunJumpPath(MsRing& ring, AActor* pActor, const FState* pWire, in
 		[pActor](int from, int to) { return ms_TicsApart(pActor, from, to); }, path);
 	ms_RunPath(ring, pActor, path, n, entryTic, ageTics);
 	return n >= 0;
+}
+
+// [Doruk-Aksoy] A loop's pass whose first frames no record showed, as the server left them before the client's next fill: from the label a jump on the mirror's own way names, each runs on its own tic before the record's set; whether there was such a pass.
+static bool ms_RunLoopPath(MsRing& ring, AActor* pActor, const FState* pWire, int entryTic,
+	unsigned int ageTics)
+{
+	const MsWayOps ops = { pActor, ring.id, entryTic };
+	const FState* heads[SNAP_JUMP_TARGETS];
+	const int n = ComputeMsLoopHeads(ring, ops, heads, SNAP_JUMP_TARGETS);
+	for (int k = 0; k < n; ++k)
+	{
+		FState* const pHead = const_cast<FState*>(heads[k]);
+		FState* pPath[SNAP_MS_RING];
+		int at[SNAP_MS_RING];
+		const int count = ms_ChainBack(pActor, pHead, pWire, entryTic, pPath, at);
+		if ((count <= 0) || (ComputeMsLoopBegan(at[0], entryTic) == false))
+			continue;
+		// [Doruk-Aksoy] A random or endless stay between them tells no tic to begin on.
+		bool bDated = true;
+		for (int i = 0; i < count; ++i)
+			bDated = bDated && (pPath[i]->TicRange == 0) && (pPath[i]->Tics >= 0);
+		if (bDated == false)
+			continue;
+		// [Doruk-Aksoy] The pass began there, so its runs are told from the last pass's by that tic (ms_RunSlack).
+		const int passWas = ring.passTic;
+		ring.passTic = MIN(ring.passTic, at[0]);
+		if (ms_RunJumpPath(ring, pActor, pHead, at[0], ageTics + (unsigned int)(entryTic - at[0])))
+		{
+			ms_RunBetween(ring, pActor, pHead, pWire, entryTic, ageTics);
+			return true;
+		}
+		ring.passTic = passWas;
+	}
+	return false;
 }
 
 // [Kaori-Chani] The Deaths a mirror's actor may have entered: the one its explosion told, else
@@ -8338,11 +8380,13 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	g_msSetOwed = bRuns ? (int)ms_Owed(setTic) : -1;
 	const bool bWay = ms_RunWay(*pRing, pActor, verdict == MS_SEED, setTic, setAge);
 	if (verdict == MS_BEHIND)
-		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
+		ms_RunBetween(*pRing, pActor, (pActor->state != NULL) ? pActor->state->GetNextState() : NULL,
+			pState, entryTic, ageTics);
 	// [Kaori-Chani] Up to where the set enters, a Death's last branch or the record's state.
 	const FState* const pLand = (pHead != NULL) ? pHead : pState;
 	const bool bLed = (bWay == false) && ((((verdict == MS_JUMP) || (verdict == MS_UNDECIDED))
-			&& ms_RunJumpPath(*pRing, pActor, pLand, setTic, setAge))
+			&& (ms_RunJumpPath(*pRing, pActor, pLand, setTic, setAge)
+				|| ((pHead == NULL) && ms_RunLoopPath(*pRing, pActor, pState, entryTic, ageTics))))
 		|| ((verdict == MS_JUMP) && ms_RunDeathPath(*pRing, pActor, pLand, setTic, setAge)));
 	// [Kaori-Chani] A jump into a death chain with no such way runs from the entry, so the spawners
 	// of the zero-tic states before the named state run as the server's did.

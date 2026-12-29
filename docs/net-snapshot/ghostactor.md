@@ -494,10 +494,20 @@ where the state is the same one, and these rules make each pass's effects:
   The lap is asked as a 1-tic jump frame puts the rest a tic after the pass began, by the same test
   the record's verdict takes (`ms_AnotherPass`).
 
-Only a frame's newest event is applied, so passes that come together lose all but the last.
+- **A pass's first frames may come unseen.** Where the server left them before the client's next
+  fill, as with two tics read before one, the record names a later frame of the pass and no event
+  tells the first (`GhostHeadEntry` tells a live actor's none). `ms_RunLoopPath` takes the labels
+  the jump frames on the ring's way name (`ComputeMsLoopHeads`), and one whose default chain leads to
+  the record's frame in 1 to `SNAP_MS_CATCHUP` tics (`ComputeMsLoopBegan`), entered as the ring left
+  that jump frame (`ms_RunJumpPath`), began the pass: its frames up to the record's each run on
+  their own tic, dated back by the durations between them (`ms_ChainBack`). A random stay between
+  them dates nothing, so those stay lost.
+
+Only a frame's newest event is applied, so whole passes that come together lose all but the last.
 
 netmirrorloops judges these, a lane for each place in the loop a spawner may stand, by the marks a
-client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. Its
+client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. In its
+snap3slow a client's frame outlasts a tic, so two server tics are read before one fill. Its
 MAP02 stops every loop for 160 tics with a time freezer, past the age a record can tell.
 
 netmirroronce judges a record landing on a spawning state, one landing past

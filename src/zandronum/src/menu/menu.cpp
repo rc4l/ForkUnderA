@@ -1427,6 +1427,25 @@ CCMD (closemenu)
 	M_ClearMenus();
 }
 
+// [rc4l] Ported from qzandronum@6c8ccea20fd0e353e36c42ae1a88ea2b2d18f83d: closes the open menu and goes back to the one it came from.
+static void M_CloseCurrentMenu()
+{
+	if (zx::handoff::QueuedForHandoff ({ [](intptr_t, intptr_t) { M_CloseCurrentMenu (); }, 0, 0 })) return;
+	// [rc4l] One waiting for a key to bind stays, since only that key gives the keyboard back.
+	if (DMenu::CurrentMenu != NULL && menuactive != MENU_WaitKey) DMenu::CurrentMenu->Close();
+}
+
+CCMD (upmenu)
+{
+	M_CloseCurrentMenu();
+}
+
+// [rc4l] Adapted from uzdoom@bd1e484c1e8a56d3f198f1aa3304995d660de761: UZDoom's name for upmenu, whose own version left the game paused after the last menu.
+CCMD (prevmenu)
+{
+	M_CloseCurrentMenu();
+}
+
 //
 //		Toggle messages on/off
 //
