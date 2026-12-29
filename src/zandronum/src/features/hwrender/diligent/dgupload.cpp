@@ -388,10 +388,10 @@ void EnsureDynamicRecords()
 	zx::levelmesh::DynMatrices(matrices);
 	zx::levelmesh::DynTicPieces(ticCount);
 	zx::levelmesh::DynTicVertices(ticVertices);
-	// [Doruk-Aksoy] The frame's pieces and as many moved copies of tic pieces take records; the words hold the tic region, the frame's and those copies, behind a twelve-word step.
+	// [Doruk-Aksoy] The frame's pieces and as many moved copies of tic pieces take records; the words hold the tic region, the frame's and those copies, behind a twelve-word step, then the pieces of sprites a pass cuts, behind another.
 	const unsigned int dynamic = (unsigned int)(count + ticCount);
 	if (dynamic > g_scene.dynPeak) g_scene.dynPeak = dynamic;
-	const unsigned int words = zx::hwrender::ComputeDynWordsBound(dynamic + (unsigned int)ticCount, (unsigned int)(vertices + 2 * ticVertices), (unsigned int)matrices) + 12;
+	const unsigned int words = zx::hwrender::ComputeDynWordsBound(dynamic + (unsigned int)ticCount, (unsigned int)(vertices + 2 * ticVertices), (unsigned int)matrices) + 24 + zx::hwrender::kSpritePiecesMax * zx::hwrender::kSpriteWords;
 	if (words > g_scene.dynWordsPeak) g_scene.dynWordsPeak = words;
 	auto *ctx = GetContext();
 	if (!g_scene.pieceBuf || ctx == NULL) return;
@@ -587,7 +587,10 @@ static bool BuildSceneBuffer(FString &err)
 		// The centroid the translucent pass sorts on. Averaged from the piece's own vertices rather
 		// than taken from MeshPiece::sortX, which only the dynamic path fills in.
 		if (nb.blend != 0)
+		{
 			zx::levelmesh::ComputeCentroid(src, (unsigned)srcCount, p.range.offset, p.range.count, nb.sortX, nb.sortY, nb.sortZ);
+			nb.wall = zx::hwrender::ComputeWallLine(&g_scene.cpuVerts[vbStart], p.range.count);
+		}
 	}
 
 	if (g_scene.cpuVerts.Size() == 0) { err = "no drawable pieces"; return false; }
@@ -852,6 +855,7 @@ static void PlaceInSlot(VBSlot &slot, const zx::levelmesh::MeshPiece &p, const z
 		b.liftSlot = p.liftSlot;
 	}
 	PlaceVertices(slot, src + p.range.offset);
+	if (slot.blended) b.wall = zx::hwrender::ComputeWallLine(&g_scene.cpuVerts[slot.vbStart], slot.count);
 }
 
 static SpareSlotKey SpareKeyOf(const SceneBatch &b, unsigned int count) { return SpareSlotKey{ b.material, b.baseTex, b.blend, count }; }
@@ -1366,6 +1370,7 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 							SceneBatch &b = g_scene.batches[slot.batch];
 							zx::levelmesh::ComputeCentroid(src, (unsigned)srcCount, p->range.offset, slot.count, b.sortX, b.sortY, b.sortZ);
 							b.normX = p->normX; b.normY = p->normY; b.normZ = p->normZ;
+							b.wall = zx::hwrender::ComputeWallLine(&moved[0], slot.count);
 							float mn[3], mx[3];
 							zx::hwrender::ComputeBoxOf(&moved[0], slot.count, mn, mx);
 							b.minX = mn[0]; b.minY = mn[1]; b.minZ = mn[2];

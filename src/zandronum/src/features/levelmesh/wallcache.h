@@ -77,13 +77,14 @@ struct FFFace
 	int light;
 	FDynamicColormap *lightFrom;   // [rc4l] the band's colour, or NULL for the wall's own
 	int lightIndex;
+	bool inner;   // [Doruk-Aksoy] an inward face of the front sector's own slab, rather than one of the back's
 };
 enum { kMaxFFFaces = 16 };
 
 // [rc4l] A face's texture by BuildFFBlock's rule: the sidedef's upper or lower when the slab asks for one, else the master sidedef's middle; false with no master.
 bool FFFaceTexture(const seg_t *seg, const F3DFloor *rover, FTextureID &texid, int &texpos);
 
-// [rc4l] The faces seg's back sector's slabs put on it, top down, at most `max`, `dl` the wall's own light; how many.
+// [rc4l] The faces seg's back sector's slabs put on it, and the front's own inward ones, top down, at most `max`, `dl` the wall's own light; how many.
 int DerivedFFFaces(const seg_t *seg, const zx::surfaces::DerivedWallLight &dl, FFFace *out, int max);
 
 // [rc4l] How a two-sided middle of `line` drawn with `mat` blends, as GL draws it.
