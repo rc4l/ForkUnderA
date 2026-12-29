@@ -225,9 +225,10 @@ TEST(FinaleCompute, APressKillsOnceAndTheDeathPlaysOutToDone)
 
 TEST(FinaleCompute, ANextMapFinalePlaysOnlyOnASinglePlayersNormalExit)
 {
-	EXPECT_TRUE(ComputeNextMapFinalePlays(true, false, true, false));
-	EXPECT_FALSE(ComputeNextMapFinalePlays(false, false, true, false));
-	EXPECT_FALSE(ComputeNextMapFinalePlays(true, true, true, false));
-	EXPECT_FALSE(ComputeNextMapFinalePlays(true, false, false, false));
-	EXPECT_FALSE(ComputeNextMapFinalePlays(true, false, true, true));
+	EXPECT_TRUE(ComputeNextMapFinalePlays(true, false, true, false, false));
+	EXPECT_FALSE(ComputeNextMapFinalePlays(false, false, true, false, false));
+	EXPECT_FALSE(ComputeNextMapFinalePlays(true, true, true, false, false));
+	EXPECT_FALSE(ComputeNextMapFinalePlays(true, false, false, false, false));
+	EXPECT_FALSE(ComputeNextMapFinalePlays(true, false, true, true, false));
+	EXPECT_FALSE(ComputeNextMapFinalePlays(true, false, true, false, true));
 }
