@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] Instant last frames that end in a one-tic frame and the Stop, with a jump among them and without: exit 0 when each client makes their effects once, where and when the server's ran.
-// [Doruk-Aksoy] It fails since phase 6 step 6d (#879): about one jumping actor in twenty loses all its last effects with fua_client_gamethread on, and some do on a lossy link with it off, but none without a jump.
+// [Doruk-Aksoy] It failed from phase 6 step 6d (#879): about one jumping actor in twenty lost all its last effects with fua_client_gamethread on, but none without a jump.
 // [Doruk-Aksoy] Judged as netlastframes.mjs is, whose actors, markers and timing these are.
 //
 // usage:  node scenarios/netrestframes.mjs
@@ -27,7 +27,8 @@ export const judgeNetplay = (set, label, { config = {} } = {}) => judgeFrames(se
 
 const link = (name) => LAST_CONFIGS.find((c) => c.name === name);
 export const CONFIGS = [link("snap3"), { ...link("snap3"), name: "snap3threaded", threaded: true },
-  link("snap3ping100loss")];
+  // [Kaori-Chani] Clients slow enough to often read an actor's last record and its leave at once.
+  { ...link("snap3"), name: "snap3slow", stallUs: 50000 }, link("snap3ping100loss")];
 
 export const buildRestFramesPk3 = () => buildFramesPk3(CASES, framesText);
 

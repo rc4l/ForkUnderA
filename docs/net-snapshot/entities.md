@@ -322,6 +322,9 @@ Ghost lookups:
   mirror runs ([ended.md](ended.md)).
 - `GhostLastOver`: the tic its walk was over on where no record told the stay, by the frames that
   still had it (`ComputeLastOver`).
+- `ReadLeftGhost`: has the lookups a record's set asks (`GhostStateHistory`, `GhostPathAt`,
+  `GhostHeadEntry`, `GhostStateEntry`, `GhostDied`, `GhostEndTurns`) read those of a ghost that
+  left, while its mirror takes a record that came with its leave.
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.

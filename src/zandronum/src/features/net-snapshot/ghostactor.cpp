@@ -7312,15 +7312,12 @@ namespace {
 struct MsLastOps
 {
 	AActor* pActor;
+	mutable LastWay way;
 	// [Doruk-Aksoy] features/subtic: each stay in turn from the mirror's own carry, as the server's SetState timed them.
 	mutable zx::subtic::FrameWalk walk;
 	FState* next(FState* p) const { return p->GetNextState(); }
 	int tics(const FState* p) const { return walk.Rests(p); }
-	bool stops(FState* p) const
-	{
-		FState* named[1];
-		return IsServerDeathState(p) || (StateJumpTargets(p, pActor->GetClass(), named, 1) > 0);
-	}
+	bool passes(FState* p, int at, FState*& pOn) const { return way.Passes(p, pActor, at, pOn); }
 };
 }
 
@@ -7341,6 +7338,32 @@ static int ms_LeavesOn(const AActor* pActor, int clock, int tics)
 	return at;
 }
 
+static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNamed, bool bHard,
+	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, unsigned int toldTics,
+	int route);
+
+// [Kaori-Chani] A leaving mirror takes a record that came since its last frame, which that frame's
+// visit would have taken, with the way it tells, had its leave not come with it.
+static void ms_TakeLeftRecord(unsigned int id, AActor* pActor, MsRing* pRing)
+{
+	SnapGhostPose pose;
+	if ((SampleGhostLeft(id, NowMS(), pose) == false)
+		|| ((pose.stateIdx == g_mirrorSyncedState[id]) && (pose.eventSeq == g_mirrorEventSeq[id])))
+		return;
+	FState* const pWas = ghost_StateFromIndex(pActor, g_mirrorSyncedState[id]);
+	FState* const pWire = ghost_StateFromIndex(pActor, pose.stateIdx);
+	g_mirrorEventSeq[id] = pose.eventSeq;
+	g_mirrorSyncedState[id] = pose.stateIdx;
+	ReadLeftGhost(id);
+	if (RecordEnds(false, pose.misc))
+		ghost_RunEnd(id, pActor, pWire, pose);
+	else if ((pWire != NULL) && (pWire != pActor->state)
+		&& (ghost_HoldsTerminal(pActor, pWas, pWire) == false))
+		ms_RecordSet(pRing, pActor, pWire, true, false, pWire->sprite, pWire->GetFrame(),
+			pose.tics, pose.appearAgeTics, pose.appearToldTics, SNAPPROBE_ROUTE_RECORD);
+	ReadLeftGhost(0);
+}
+
 // [Kaori-Chani] As an actor's plain leave comes, what its mirror's walk had left to its Stop, each
 // frame once on its tic and where the actor was then: the server ran them and no record shows them.
 // Below level 3 its hidden legacy copy runs its own.
@@ -7352,6 +7375,9 @@ static void ms_RunLast(unsigned int id, bool bReplaced)
 		|| (pRing->type != pActor->GetClass()) || (pRing->lastAnim == 0)
 		|| ((g_hidLegacy != NULL) && g_hidLegacy[id]))
 		return;
+	// [Kaori-Chani] Its records are the new actor's once its id is.
+	if (bReplaced == false)
+		ms_TakeLeftRecord(id, pActor, pRing);
 	const unsigned int* const pRan = g_endsRan.CheckKey(id);
 	if (ComputeEndRuns(false, pRan != NULL, (pRan != NULL) ? *pRan : 0, g_mirrorGen[id]) == false)
 		return;
@@ -7372,7 +7398,8 @@ static void ms_RunLast(unsigned int id, bool bReplaced)
 		&& (pRing->e[pRing->head].state == pActor->state))
 		from = ms_LeavesOn(pActor, pRing->e[pRing->head].clock, StateSetsStay(pActor->state));
 	const int newest = GhostLeftTic(id) - 1;
-	const MsLastOps ops = { pActor,
+	// [Kaori-Chani] Its jumps go by the draws of the walk's own tics, a leave found late or not.
+	const MsLastOps ops = { pActor, LastWay(id, from),
 		zx::subtic::FrameWalk(pActor, zx::subtic::FrameWalk::FromCarry) };
 	TArray<FState*> path;
 	TArray<int> at;
@@ -7861,9 +7888,10 @@ static bool ms_RunJumpPath(MsRing& ring, AActor* pActor, const FState* pWire, in
 {
 	const MsWayOps ops = { pActor, ring.id, entryTic };
 	const FState* path[SNAP_MS_WAY];
-	const int n = ComputeMsRingPath(ring,
-		(pActor->tics < 0) ? INT_MAX : ring.clockTic + pActor->tics,
-		entryTic, pWire, ms_HeadOn(pActor, entryTic), ops,
+	// [Kaori-Chani] One stopped before a chain that ends left there on the tic it stopped.
+	const int ends = (pActor->tics >= 0) ? ring.clockTic + pActor->tics
+		: ((ring.stopState == pActor->state) ? ring.stopTic : INT_MAX);
+	const int n = ComputeMsRingPath(ring, ends, entryTic, pWire, ms_HeadOn(pActor, entryTic), ops,
 		[pActor](int from, int to) { return ms_TicsApart(pActor, from, to); }, path);
 	ms_RunPath(ring, pActor, path, n, entryTic, ageTics);
 	return n >= 0;

@@ -1361,6 +1361,19 @@ bool zx::netsnapshot::LeftWithin(unsigned int id, unsigned int withinMS)
 	return (now >= g_leftAtMS[id]) && ((now - g_leftAtMS[id]) <= withinMS);
 }
 
+// [Kaori-Chani] The ghost that left whose records are read as a present one's, 0 for none.
+static unsigned int g_readLeft = 0;
+
+void zx::netsnapshot::ReadLeftGhost(unsigned int id)
+{
+	g_readLeft = id;
+}
+
+static bool clent_Reads(unsigned int id)
+{
+	return g_ghosts[id].present || ((id != 0) && (id == g_readLeft));
+}
+
 int zx::netsnapshot::GhostLeftTic(unsigned int id)
 {
 	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].leftTic : 0;
@@ -1438,7 +1451,7 @@ unsigned int zx::netsnapshot::GhostStateHistory(unsigned int id, WORD* stateIdx,
 	unsigned int max)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return 0;
 
 	const SnapGhost& g = g_ghosts[id];
@@ -1477,7 +1490,7 @@ bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t&
 	bool bLeft)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == bLeft))
+	if ((id >= SNAP_MAXID) || (bLeft ? g_ghosts[id].present : (clent_Reads(id) == false)))
 		return false;
 	SnapSampleGhost sg;
 	memset(&sg, 0, sizeof(sg));
@@ -1512,7 +1525,7 @@ bool zx::netsnapshot::GhostFlightOver(unsigned int id)
 bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return false;
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	if ((s.headQState == SNAP_STATE_UNKNOWN) || RecordEnds(id <= MAXPLAYERS, s.state.misc))
@@ -1526,7 +1539,7 @@ bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entry
 bool zx::netsnapshot::GhostStateEntry(unsigned int id, WORD& stateIdx, int& entryTic)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return false;
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	if (RecordEnds(id <= MAXPLAYERS, s.state.misc))
@@ -1539,7 +1552,7 @@ bool zx::netsnapshot::GhostStateEntry(unsigned int id, WORD& stateIdx, int& entr
 bool zx::netsnapshot::GhostDied(unsigned int id, int tic)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return false;
 	const SnapGhost& g = g_ghosts[id];
 	return ((g.hist[g.head].state.misc & SNAPMISC_CORPSE) != 0)
@@ -1549,7 +1562,7 @@ bool zx::netsnapshot::GhostDied(unsigned int id, int tic)
 bool zx::netsnapshot::GhostEndTurns(unsigned int id, unsigned int& turns)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return false;
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	turns = s.headQState;

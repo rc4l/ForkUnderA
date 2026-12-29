@@ -45,7 +45,6 @@ test("a client makes what each Death's own way does, and no other's", () => {
   const other = (c, k) => (/alike/.test(c.name) ? "A" : went(c, k));
   const faults = clientFaults(rows(MARK, other), server, CASES);
   assert.ok((faults.length > 0) && faults.every((f) => /alike case/.test(f)));
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3", "snap3ping100",
-    "snap3ping100loss",
-    "snap3ping100deathloss"]);
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3", "snap3threaded", "snap3ping100",
+    "snap3ping100loss", "snap3ping100deathloss"]);
 });

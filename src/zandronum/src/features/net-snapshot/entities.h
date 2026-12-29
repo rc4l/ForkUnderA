@@ -252,6 +252,10 @@ bool GhostDebug(unsigned int id, SnapGhostDebug& out);
 // leaving x, y, z alone for one not present.
 bool GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fixed_t& z);
 
+// [Kaori-Chani] Has what reads a present ghost's records read those of `id`, one that left, till
+// told 0, as a mirror takes a record read with its leave.
+void ReadLeftGhost(unsigned int id);
+
 // [Kaori-Chani] A present ghost's last records' states, newest first, each with the game tic it was
 // captured on, up to max, each its record's, not an event's; 0 for a ghost not present (c44d13b).
 unsigned int GhostStateHistory(unsigned int id, WORD* stateIdx, int* gameTic, unsigned int max);

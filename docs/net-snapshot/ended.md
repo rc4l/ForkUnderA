@@ -135,6 +135,15 @@ hold its leave, so one within their deadline says nothing. A stay a constant `A_
 frame sets is known without a record, so the walk takes it from the frame itself (`StateSetsStay`).
 A mirror an end was told of has run it (`ComputeEndRuns`) and runs nothing more.
 
+A record read before the same frame as its leave is taken first, with the way it tells
+(`ms_TakeLeftRecord`), or the walk would stop at the first jump on it. A jump in the last frames
+that a timed frame follows is told by that frame's record, which finds the way from where the mirror
+stopped (`ms_RunJumpPath`), on the tic it stopped.
+
+A jump not taken sends no record, as a mirror draws it itself. So the walk goes on through an
+`A_Jump` by its synced draw for the tic (`LastWay`, `JumpDrawTells`), and only a jump with no such
+draw stops it. The server walks the same way to tell of one removed near its `Stop`, below.
+
 **With a jump in them**, or where a script's branch led into them, the server tells the way they
 went by a last record, as of a Death over in its tic: `NoteStateEntry` keeps the states an actor
 enters from the first of the tic, where `ComputeLastFound` says that they can reach a `Stop`, that
@@ -157,8 +166,9 @@ it is taken only once due.
 
 **Limits.** An item picked up within a lost datagram of its `Stop` makes its last effects. One that
 its own last frame removes before the `Stop`, by a special and not by running out, makes none.
-Instant frames with a jump among them, before a frame that rests a tic and then the `Stop`, are now
-and then lost, more so on a lossy link, whole frames and sub-tic ones alike (netrestframes).
+Instant frames with a jump no client can draw, as an `A_JumpIf`'s, before a frame that rests a tic
+or so and then the `Stop`, make none where a client gets to no frame between the two and the jump
+wasn't taken, as no record tells that, or where the record that tells it was taken is lost.
 
 ## A Death that lasts, whose way isn't told
 
@@ -234,7 +244,8 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
 - `tools/fuactl/scenarios/netgonewalk.mjs`: a player walks through where a barrel stood while its
   record is still held for a slow client.
 - `tools/fuactl/scenarios/netlastframes.mjs`: the instant frames that end a Death or a Spawn that
-  lasted, on five kinds of actor, with and without a jump, and none for one a script removed.
+  lasted, on five kinds of actor, with and without a jump, and none for one a script removed, and
+  those round a frame of one tic, whose record often comes with the leave.
 - `tools/fuactl/scenarios/netlastcull.mjs`: three hundred removed at once near their `Stop`, whose
   effects no client makes, and the snapshot bytes that telling of them takes.
 - `tools/fuactl/scenarios/netfirstframes.mjs`: the effects before a jump in the first tic of a Death
