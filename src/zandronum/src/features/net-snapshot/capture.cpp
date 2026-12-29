@@ -7738,9 +7738,9 @@ bool zx::netsnapshot::BroadcastActorSound(AActor *pActor, int channel, int sound
 		if (pListener == NULL)
 			continue;
 
-		const double dx = (double)(pActor->x - pListener->x) / 65536.0;
-		const double dy = (double)(pActor->y - pListener->y) / 65536.0;
-		const double dz = (double)(pActor->z - pListener->z) / 65536.0;
+		// [Kaori-Chani] By Vec3To, so a linked portal's offset is in it once PosRelative adds one.
+		const fixedvec3 to = pActor->Vec3To(pListener);
+		const double dx = FIXED2DBL(to.x), dy = FIXED2DBL(to.y), dz = FIXED2DBL(to.z);
 		const float dist = (float)sqrt(dx * dx + dy * dy + dz * dz);
 
 		// [Kaori-Chani] A min/max sound is out of earshot past its max distance, where it ends.
