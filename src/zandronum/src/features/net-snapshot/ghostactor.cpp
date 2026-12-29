@@ -724,6 +724,7 @@ struct GhostEarlyCall
 	std::function<void(AActor*)> run;
 	unsigned int key;	// [Kaori-Chani] what a later call drops it by, 0 for none
 	std::function<bool()> ready;	// [Doruk-Aksoy] features/actor-refs: whether its ref arguments' actors are in, empty for none
+	bool joining;		// [Kaori-Chani] made before the first snapshot, which it waits for
 };
 static std::vector<GhostEarlyCall> g_earlyCalls;
 // [Kaori-Chani] The id the last script command's parse found nothing for, which its Execute takes,
@@ -11963,7 +11964,9 @@ void zx::netsnapshot::KeepSoundPitch( const char *commandName, int channel, int 
 bool zx::netsnapshot::DeferUntilMirrorFor( unsigned int netID, const AActor *pFound,
 	const std::function<void(AActor*)> &run, unsigned int key )
 {
-	g_earlyPendingID = ( pFound == NULL ) ? ghost_EarlyPendingFor( netID ) : 0;
+	const bool bJoining = NETWORK_InClientMode( ) && ( g_ghostsOn == false );
+	g_earlyPendingID = ( pFound != NULL ) ? 0
+		: ( bJoining ? netID : ghost_EarlyPendingFor( netID ));
 	return DeferUntilMirror( run, key );
 }
 
@@ -11986,7 +11989,8 @@ bool zx::netsnapshot::DeferUntilReady( const AActor *pActivator, const std::func
 	switch ( ComputeEarlyCallQueue( bUnresolved, (unsigned int)g_earlyCalls.size( )))
 	{
 	case kSnapEarlyWait:
-		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, 0, ready } );
+		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, 0, ready,
+			false } );
 		++g_earlyQueued;
 		return true;
 	case kSnapEarlyRefused:
@@ -12010,7 +12014,8 @@ bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run,
 	switch ( ComputeEarlyCallQueue( netID != 0, (unsigned int)g_earlyCalls.size( )))
 	{
 	case kSnapEarlyWait:
-		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, key, nullptr } );
+		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, key,
+			nullptr, g_ghostsOn == false } );
 		++g_earlyQueued;
 		return true;
 	case kSnapEarlyRefused:
@@ -12044,7 +12049,7 @@ void zx::netsnapshot::RunEarlyCalls( )
 		const bool bLeft = ( call.netID != 0 ) && LeftWithin( call.netID, CLIENT_DEPARTED_SOUND_MS );
 		const bool bFound = (( call.netID == 0 ) || ( pActor != NULL )) && (( call.ready == nullptr ) || call.ready( ));
 		const SnapEarlyCallFate fate = ComputeEarlyCallFate( bFound, bLeft, g_ghostsOn,
-			tics, frames );
+			call.joining, tics, frames );
 		if ( fate == kSnapEarlyKeep )
 		{
 			g_earlyCalls.push_back( std::move( call ));

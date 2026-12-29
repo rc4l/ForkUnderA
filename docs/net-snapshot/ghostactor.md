@@ -1312,8 +1312,9 @@ Lookups:
   camera call still waiting and the last one wins.
 - `DeferUntilMirrorFor`: the same for a hand-written command that looks its actor up itself,
   `client_EarthQuake` and `client_SetCameraToTexture`, deciding from the id what the parse decides
-  for the others (`ghost_EarlyPendingFor`). A camera texture's key is the texture's index with
-  `kSnapEarlyKeyCameraTexture`, so the last command for each texture wins.
+  for the others (`ghost_EarlyPendingFor`), and before the first snapshot for any actor not found,
+  as the full update names them before any mirror. A camera texture's key is the texture's index
+  with `kSnapEarlyKeyCameraTexture`, so the last command for each texture wins.
 - `StopMirrorSounds`: stops every sound on an id's mirror, for `SVC2_STOPALLSOUNDSONTHING`, since
   from level 2 an actor's sounds play on its mirror. A sound still waiting at a point for a mirror
   not yet entered isn't reached.
