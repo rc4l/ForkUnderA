@@ -36,12 +36,12 @@ export const SKYDEFS = {
   },
 };
 
-// [Doruk-Aksoy] What each probed sky shows: the level's, the mapped flat's sector and the transfer line's sector, each layer's texture, raise, scales and wrap, and whether its turn moves.
+// [Doruk-Aksoy] What each probed sky shows: the level's, the mapped flat's sector and the transfer line's sector, each layer's texture, raise and scales, and whether its turn moves.
 export const LOOKS = [
-  { name: "the level's sky", sector: () => -1, first: { tex: "SKY1", y: 20, xs: 0.5, ys: 2, wrap: 0, turns: true }, second: { tex: "-" } },
-  { name: "the mapped flat's sky", sector: (m) => m.mapped, first: { tex: "SKY2", y: 0, xs: 1, ys: 1, wrap: 0, turns: false }, second: { tex: "-" } },
-  { name: "the transfer line's sky", sector: (m) => m.transfer, first: { tex: "SKY3", y: 0, xs: 1, ys: 1, wrap: 0, turns: false },
-    second: { tex: "SKY2", y: -10, xs: 1, ys: 1, wrap: 0, turns: true } },
+  { name: "the level's sky", sector: () => -1, first: { tex: "SKY1", y: 20, xs: 0.5, ys: 2, turns: true }, second: { tex: "-" } },
+  { name: "the mapped flat's sky", sector: (m) => m.mapped, first: { tex: "SKY2", y: 0, xs: 1, ys: 1, turns: false }, second: { tex: "-" } },
+  { name: "the transfer line's sky", sector: (m) => m.transfer, first: { tex: "SKY3", y: 0, xs: 1, ys: 1, turns: false },
+    second: { tex: "SKY2", y: -10, xs: 1, ys: 1, turns: true } },
 ];
 
 // [Doruk-Aksoy] A room walled in SKY2 the player faces from close by, a block whose ceiling is the mapped flat, and a sky block an MBF 271 line gives SKY3.
@@ -60,12 +60,12 @@ export function buildWad(map = buildMap()) {
   return wad([...doomMapLumps("MAP01", map), { name: "SKYDEFS", data: Buffer.from(JSON.stringify(SKYDEFS, null, 2)) }]);
 }
 
-// [Doruk-Aksoy] fua_skylook's line read back: each layer's texture, turn, raise, scales and wrap.
+// [Doruk-Aksoy] fua_skylook's line read back: each layer's texture, turn, raise and scales.
 export function parseSkyLook(text) {
-  const m = /skylook (-?\d+): (\S+) x (-?[\d.]+) y (-?[\d.]+) xs (-?[\d.]+) ys (-?[\d.]+) wrap (\d) \| (\S+) x (-?[\d.]+) y (-?[\d.]+) xs (-?[\d.]+) ys (-?[\d.]+) wrap (\d)/.exec(String(text));
+  const m = /skylook (-?\d+): (\S+) x (-?[\d.]+) y (-?[\d.]+) xs (-?[\d.]+) ys (-?[\d.]+) \| (\S+) x (-?[\d.]+) y (-?[\d.]+) xs (-?[\d.]+) ys (-?[\d.]+)/.exec(String(text));
   if (!m) return null;
-  const layerOf = (i) => ({ tex: m[i], x: Number(m[i + 1]), y: Number(m[i + 2]), xs: Number(m[i + 3]), ys: Number(m[i + 4]), wrap: Number(m[i + 5]) });
-  return { sector: Number(m[1]), first: layerOf(2), second: layerOf(8) };
+  const layerOf = (i) => ({ tex: m[i], x: Number(m[i + 1]), y: Number(m[i + 2]), xs: Number(m[i + 3]), ys: Number(m[i + 4]) });
+  return { sector: Number(m[1]), first: layerOf(2), second: layerOf(7) };
 }
 
 // [Doruk-Aksoy] fua_skyfires' lines read back by texture.
@@ -88,7 +88,7 @@ export function judgeLook(probe, before, after) {
     const faults = [];
     if (a.tex !== want.tex) return [`${probe.name}'s ${k} layer shows ${a.tex}, not ${want.tex}`];
     if (want.tex === "-") return [];
-    for (const f of ["y", "xs", "ys", "wrap"]) if (!near(a[f], want[f])) faults.push(`${probe.name}'s ${k} layer has ${f} ${a[f]}, not ${want[f]}`);
+    for (const f of ["y", "xs", "ys"]) if (!near(a[f], want[f])) faults.push(`${probe.name}'s ${k} layer has ${f} ${a[f]}, not ${want[f]}`);
     if (want.turns === (a.x === b.x)) faults.push(`${probe.name}'s ${k} layer ${want.turns ? "stands still" : "turns"} (${a.x} then ${b.x})`);
     return faults;
   });

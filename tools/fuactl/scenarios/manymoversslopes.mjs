@@ -52,6 +52,9 @@ export const CROSS_SECTOR = GRID * GRID + 3;
 // [Doruk-Aksoy] The moving slab's bottoms at which it stands wholly above the still slab, which it was baked wholly below.
 export const ABOVE_STILL = [72, 80];
 
+// [Doruk-Aksoy] MAP03's floors baked again a frame at most: a face hidden while the slabs overlap, as UZDoom hides it, bakes once as they part, so all four of a mover's in each pit once in the 240 frames counted.
+export const CROSS_REBUILT_CEILING = GRID * GRID * 4 / 240;
+
 // [Doruk-Aksoy] A control sector giving every sector tagged tag a translucent 3D slab of flat from floor to ceiling, in a holder room of its own at x.
 function slabControl(m, x, [floor, ceiling], flat, id, tag) {
   const holder = m.room(x, 3000, x + 256, 3256, { ...ROOM, heightfloor: floor - 16 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
@@ -98,7 +101,7 @@ export async function judgeLaunch(c, inst, label) {
   // [Doruk-Aksoy] The slopes' walls still bake again as they move, so only their floors are counted.
   if (label.startsWith("MAP01")) return judgeMovers(c, label, { vantage: VANTAGE, sector: SLOPE_SECTOR, pauses: PAUSES, prefix: "manymoversslopes-", walls: false });
   // [Doruk-Aksoy] The still slab is cut again wherever the mover passes through it, so its walls rightly bake again and only floors are counted.
-  if (label.startsWith("MAP03")) return judgeMovers(c, label, { vantage: movers3d.VANTAGE, sector: CROSS_SECTOR, pauses: CROSS_PAUSES, prefix: "manymoversslopes-", walls: false });
+  if (label.startsWith("MAP03")) return judgeMovers(c, label, { vantage: movers3d.VANTAGE, sector: CROSS_SECTOR, pauses: CROSS_PAUSES, prefix: "manymoversslopes-", walls: false, rebuiltCeiling: CROSS_REBUILT_CEILING });
   return judgeMovers(c, label, { vantage: movers3d.VANTAGE, sector: movers3d.CONTROL_SECTOR, pauses: movers3d.PAUSES, prefix: "manymoversslopes-" });
 }
 

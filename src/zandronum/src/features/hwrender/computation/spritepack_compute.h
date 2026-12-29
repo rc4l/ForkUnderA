@@ -36,6 +36,9 @@ struct SpriteCorner { float x, y, z, u, v; };
 // [rc4l] The 32-bit words a packed sprite takes, a multiple of four so each starts on a word offset whose low two bits can carry a corner.
 enum { kSpriteWords = 36 };
 
+// [Doruk-Aksoy] The most pieces of sprites cut at translucent walls one pass draws, for which the dynamic words and refs keep room behind the frame's own (ComputeSpritePiece).
+enum { kSpritePiecesMax = 4096, kSpritePieceRefs = 6 };
+
 // [Doruk-Aksoy] A face sprite the shader turns to the view and interpolates, its tic centre and perpendicular (scene x, map y) and the tic's move (x, height, map y), in words 27-34; xy when it is XY-billboarded, face when it faces the camera.
 struct SpriteMotion { float cx, cy, px, py, dx, dh, dy; bool xy, face; };
 
@@ -57,6 +60,15 @@ void ComputeSpriteUnpack(const unsigned in[kSpriteWords], int corner, ScenePiece
 // [rc4l] A vertex of the dynamic stream: a corner of the packed sprite at wordOffset (a multiple of four), else the general vertex at index; the shader tells them apart by the top bit.
 unsigned ComputeSpriteRef(unsigned wordOffset, int corner);
 unsigned ComputeGeneralRef(unsigned index);
+
+// [Doruk-Aksoy] Half the way across the map from an upright quad's left edge to its right, corners as ComputeSpritePack takes them, or 0 and 0 for one that leans.
+void ComputeSpriteLine(const SpriteCorner c[4], float &ex, float &ey);
+
+// [Doruk-Aksoy] The part of a quad from `from` to `to` across it, 0 its left edge and 1 its right, which come back bit for bit.
+void ComputeSpritePart(const SpriteCorner in[4], float from, float to, SpriteCorner out[4]);
+
+// [Doruk-Aksoy] The part of the quad whose first vertex is ref in the dynamic words, a packed sprite as this view draws it or six general vertices: the kSpriteWords words to put at word offset at (a multiple of twelve), and the six refs that draw them.
+void ComputeSpritePiece(const unsigned *words, unsigned ref, const SpriteFrameView &view, float from, float to, unsigned at, unsigned out[kSpriteWords], unsigned refs[kSpritePieceRefs]);
 
 // [Doruk-Aksoy] Whether a pass draws dynamic run `run`: a camera texture's pass leaves out the first `ticRuns`, the player's tic stream, since it draws its own view's sprites.
 bool ComputePassDrawsRun(unsigned run, unsigned ticRuns, bool cameraPass);

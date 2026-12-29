@@ -652,6 +652,9 @@ enum
 	CHANGELEVEL_RESETHEALTH = 32,
 	CHANGELEVEL_PRERAISEWEAPON = 64,
 
+	// [Doruk-Aksoy] This change shows no text screen or ID24 finale unless it ends the game (features/mapinfo-per-level-finale), a high bit since UZDoom adds its own from the low end.
+	CHANGELEVEL_NOFINALE = 1 << 30,
+
 	// [AK] Prevents the next level's name from appearing in the console.
 	// This should only be used for the SetCurrentGameMode ACS function.
 	CHANGELEVEL_HIDENAME = 1 << 31,
