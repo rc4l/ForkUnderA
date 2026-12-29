@@ -64,6 +64,7 @@
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/apply.h"
 #include "features/net-snapshot/ghostactor.h"
+#include "features/net-snapshot/viewpoints.h"	// [Kaori-Chani] GatherViews
 #include "features/net-snapshot/movers.h"
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/anim_compute.h"
@@ -1006,6 +1007,11 @@ CVAR(Bool, fua_csnap_rendercull, true, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 // [Kaori-Chani] Full work within the near radius, and skip-most beyond the far one.
 CVAR(Int, fua_csnap_cull_near, 3000, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 CVAR(Int, fua_csnap_cull_far, 6000, CVAR_ARCHIVE | CVAR_NOSETBYACS)
+// [Kaori-Chani] The most places those two are measured from, the camera one of them: the nearest
+// portals, mirrors, stacks and skyboxes it sees. 1 is the camera alone.
+CVAR(Int, fua_csnap_views, 16, CVAR_ARCHIVE | CVAR_NOSETBYACS)
+EXTERN_CVAR(Bool, r_mirrors)
+EXTERN_CVAR(Int, r_mirror_recursions)
 
 // A hidden legacy actor also leaves the sector lists the renderer walks.
 
@@ -9438,6 +9444,35 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 		zx::telemetry::Add(s_bias, (double)bias * scale);
 }
 
+// [Kaori-Chani] Where this client sees from this frame, for the tiers alone: its camera, and what
+// that sees through portals and in mirrors, skyboxes and stacks (viewpoints.h).
+static SnapViewSet g_camViews;
+
+static void ghost_GatherCamViews(const AActor* pCam)
+{
+	SnapViewLimits limits;
+	limits.cap = (unsigned int)MAX<int>(1, fua_csnap_views);
+	limits.reach = fua_csnap_cull_far + GHOST_CULL_HYST;
+	// [Kaori-Chani] Four until a setting for how deep portals are drawn is there to read.
+	limits.portalDepth = SNAP_VIEW_DEPTH;
+	limits.mirrorDepth = r_mirrors ? (unsigned int)MAX<int>(0, r_mirror_recursions) : 0;
+	limits.stackDepth = SNAP_VIEW_STACKS;
+	GatherViews(pCam, limits, g_camViews);
+}
+
+// [Kaori-Chani] A place's square distance in whole units from the nearest of those.
+static long long ghost_CamDistSq(const AActor* pCam, fixed_t x, fixed_t y)
+{
+	const long long cdx = (long long)(x - pCam->x) >> FRACBITS;
+	const long long cdy = (long long)(y - pCam->y) >> FRACBITS;
+	if (g_camViews.count <= 1)
+		return cdx * cdx + cdy * cdy;
+	long long distSq = 0;
+	ComputeNearestView(g_camViews.view, g_camViews.count, (long long)(x >> FRACBITS),
+		(long long)(y >> FRACBITS), distSq);
+	return distSq;
+}
+
 // [Kaori-Chani] ComputeFarSkipsEarly for a FAR mirror as its hot record has it, the camera's and
 // the body's distances (pSelf NULL with collision off) measured from where it was last drawn.
 static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long farIn,
@@ -9452,9 +9487,7 @@ static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long f
 	f.bFar = true;
 	f.bProbe = fua_csnap_missileprobe;
 	f.bSolid = h.bSolid;
-	const long long cdx = (long long)(h.x - pCam->x) >> FRACBITS;
-	const long long cdy = (long long)(h.y - pCam->y) >> FRACBITS;
-	f.camDistSq = cdx * cdx + cdy * cdy;
+	f.camDistSq = ghost_CamDistSq(pCam, h.x, h.y);
 	f.farIn = farIn;
 	f.selfDistSq = -1;
 	if (pSelf != NULL)
@@ -9918,6 +9951,8 @@ void zx::netsnapshot::GhostFrame()
 			pCam = players[consoleplayer].mo;
 	}
 	const bool cullActive = fua_csnap_rendercull && (pCam != NULL);
+	if (pCam != NULL)
+		ghost_GatherCamViews(pCam);
 
 	// Collision measures from the player's body, not the camera.
 	const AActor* pSelf = ((consoleplayer >= 0) && (consoleplayer < MAXPLAYERS))
@@ -10153,11 +10188,7 @@ void zx::netsnapshot::GhostFrame()
 		// Camera distance for this mirror, for the tier logic.
 		long long camDistSq = -1;
 		if (pCam != NULL)
-		{
-			const long long cdx = (long long)(pose.x - pCam->x) >> FRACBITS;
-			const long long cdy = (long long)(pose.y - pCam->y) >> FRACBITS;
-			camDistSq = cdx * cdx + cdy * cdy;
-		}
+			camDistSq = ghost_CamDistSq(pCam, pose.x, pose.y);
 
 		// Solidity before the tier logic, both directions unlinking first.
 		{

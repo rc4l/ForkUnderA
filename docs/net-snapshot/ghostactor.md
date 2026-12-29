@@ -218,7 +218,9 @@ rather than the previous frame's:
    A non-player's death entry is taken from misc bits 13-14 (`ghost_TakeDeathEntry`), and a
    player's reversed gravity from its legacy pawn (`ghost_TakeReversedGravity`), as no player
    record carries it. `ghost_TakeCarried` takes all eight.
-6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
+6. Picks the work tier by distance from the camera, or the nearest place it is seen from through a
+   portal, in a mirror, a skybox or a stack ([viewpoints.md](viewpoints.md)),
+   with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
 7. Places the mirror. A mirror whose legacy copy is stuck takes its pose from its host's drawn actor
@@ -1734,7 +1736,8 @@ The teleport (`computation/teleport_compute.h`):
 ## Settings
 
 All client only. Archived: `fua_csnap_collide` (on), `fua_csnap_collide_dist` (512 units),
-`fua_csnap_rendercull` (on), `fua_csnap_cull_near` (3000 units), `fua_csnap_cull_far` (6000 units).
+`fua_csnap_rendercull` (on), `fua_csnap_cull_near` (3000 units), `fua_csnap_cull_far` (6000 units),
+`fua_csnap_views` (16: the most places those are measured from, 1 the camera alone).
 Unarchived: `fua_csnap_localanim` (3: the tiers below it animate, 0 none), `fua_csnap_smooth_step` (32 units a
 tic; 0 off), `fua_csnap_smooth_nonballistic` (1 unit, for turning or unproven missiles, bodies being
 held; 0 off), `fua_csnap_smooth_ballistic` (0, for ballistic missiles; the census still counts at
