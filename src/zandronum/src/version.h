@@ -229,8 +229,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4581: a script's tracers save their size and their hits' offsets (features/acs-traces, kTracerSizeSaveVersion).
 // [Doruk-Aksoy] 4582: a script saves what its last spawning call made, for fua_LastSpawned (features/actor-refs, kSpawnListSaveVersion).
 // [Doruk-Aksoy] 4583: sectors save their portal slots and the level its portal tables, in place of skybox pointers and the default skybox (features/portals, kPortalTableSaveVersion).
-// [Doruk-Aksoy] 4584: the level saves what scripts changed of its geometry (features/level-edit, kEditSaveVersion).
-#define SAVEVER 4584
+// [Doruk-Aksoy] 4586: the level saves what scripts changed of its geometry (features/level-edit, kEditSaveVersion).
+#define SAVEVER 4586
 
 
 #define SAVEVERSTRINGIFY2(x) #x

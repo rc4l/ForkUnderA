@@ -42,7 +42,7 @@ reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modd
   (`ComputeGoesOn`), so the ground under a 3D floor doesn't slide with it. A sector whose corners are all home again (`ResetVertex`) gets everything back.
 - **A view on board** steps with the sector, since walls are drawn where they are now, and eases only the rider's own steps (`RideOf`).
 - **A saved game** keeps the splits and added sectors in the order made and every moved vertex, the 3D floors added and removed and what each sector carried along, near the start of the level, and a load makes
-  them again before anything that names a line or a sector (`SAVEVER` 4584).
+  them again before anything that names a line or a sector (`SAVEVER` 4586).
 - **Not in netgames**: nothing sends the changes, so `Allowed` refuses them there and says so once.
 
 ## Hooks

@@ -67,7 +67,7 @@ namespace zx { namespace leveledit {
 
 namespace {
 
-const int kEditSaveVersion = 4584;
+const int kEditSaveVersion = 4586;
 
 struct Edits
 {
