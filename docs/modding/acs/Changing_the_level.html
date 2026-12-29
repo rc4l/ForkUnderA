@@ -122,11 +122,15 @@ the void starts as the sector of the nearest wall but without its special, and i
 <p><code>fua_AddSector</code> refuses to put a sector over another one, so a second rocket beside a crater would do nothing. <code>fua_DigSector</code> is
 for that: the new pit and the ones it touches become one. <code>depth</code> is how far the blast lowers the floor below the ground round it, and <code>most</code> is the
 deepest a pit may get however often it is hit, or 0 for no limit.</p>
-<pre><code class="language-bcs">// Called where a rocket hit the floor: every blast digs 8 deeper, down to 48.
+<pre><code class="language-bcs">#library &quot;fuadig&quot;
+#import &quot;zcommon.bcs&quot;
+
+// Called where a rocket hit the floor: every blast digs 8 deeper, down to 48.
 script &quot;Crater&quot; ( int x, int y ) {
    fua_DigSector( x, y, 48.0, 8, 90, 8.0, FUA_DIG_SUM + FUA_DIG_CLIP, 48.0, random( 0, 1.0 ) );
 }
 </code></pre>
+<!-- example: compile -->
 <p><code>flags</code> is one shape, one depth and any of the others, added together. Left out, the pits merge and the deepest blast wins.</p>
 <table>
 <thead>
