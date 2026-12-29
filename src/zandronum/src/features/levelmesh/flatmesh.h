@@ -102,7 +102,7 @@ const float *SkyHoles(int &count);
 
 // [rc4l] Whether GL's walk this frame went through the line mirror on linedef line, which is what says it can be seen.
 bool MirrorWalkedThisFrame(int line);
-// [rc4l] A line mirror a visibility walk saw this frame, as MirrorWalk takes GL's.
+// [rc4l] A line mirror the player's visibility walk saw this frame.
 void AddWalkedMirror(int line);
 
 // [rc4l] The same from a visibility walk, from the wall's light and colormap as GL's first piece of it holds them.

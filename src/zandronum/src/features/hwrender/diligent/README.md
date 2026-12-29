@@ -103,6 +103,12 @@ rather than of the renderer.
 
 ### Not yet matching GL (2026-10-13)
 
+A planar line mirror gets a picture, and so a render of the world, only where the frame's visibility walk went down
+its chain of mirrors (`MirrorViewOf`, `ComputeNestedMirror`): the frustum alone lets every mirror behind a wall
+through, and each level multiplies them. A mirror past `r_mirror_recursions` paints one shared black picture, one
+between the glass and the reflected eye is left out (`ComputeBehindMirror`), and all pictures share one depth
+buffer. The scenario is `mirrorrooms`.
+
 The world, sprites, models, the 2D layer, wipes, fixed colormaps (invulnerability, light amplification and
 torches, `fixedcolormap` and `lightamp`), mirrors, stacked sectors, skyboxes and horizons are ported, each
 with a GL-against-Vulkan scenario in `tools/fuactl/scenarios`. Still missing or different:

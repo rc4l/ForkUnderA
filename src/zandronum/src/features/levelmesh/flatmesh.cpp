@@ -809,6 +809,7 @@ static int s_mirrorView = -1;
 // [rc4l] This frame's mirror views past the first reflection, by their paths.
 static std::vector<std::vector<int> > g_mirrorPaths;
 // [rc4l] The line mirrors GL's walk went through since the player's walk began this frame.
+// [Doruk-Aksoy] Only those the player's own view shows, as a mirror seen inside a reflection alone is drawn there (MirrorViewOf) and not again as the player's.
 static TArray<int> g_walkedMirrors;
 MirrorWalk::MirrorWalk(int line) : savedView(s_mirrorView)
 {
@@ -816,7 +817,6 @@ MirrorWalk::MirrorWalk(int line) : savedView(s_mirrorView)
 	// [rc4l] Named once here, on the walk's own thread, so the lanes deriving its sprites only read it.
 	const int depth = (int)s_mirrorPath.Size();
 	s_mirrorView = ComputeMirrorViewId(depth, line, depth > 1 ? ComputeAddMirrorPath(g_mirrorPaths, &s_mirrorPath[0], depth) : -1, numlines);
-	AddWalkedMirror(line);
 }
 
 int MirrorViewOf(const int *path, int depth)
