@@ -58,6 +58,7 @@ SnapView zx::netsnapshot::ComputeEyeView(double x, double y, double z, DWORD ang
 	v.bClip = false;
 	v.clip.x1 = v.clip.y1 = v.clip.x2 = v.clip.y2 = 0;
 	v.nearest = 0;
+	v.camCos = -1;
 	v.key = 0;
 	return v;
 }
@@ -81,6 +82,11 @@ double zx::netsnapshot::ComputeBoxDist(const SnapViewBox& box, double x, double 
 
 bool zx::netsnapshot::ComputeViewShows(const SnapView& view, double x, double y)
 {
+	if (view.kind == SNAP_VIEW_CAMERA)
+	{
+		const double dx = x - view.x, dy = y - view.y;
+		return (dx * view.cosA + dy * view.sinA) >= (view.camCos * sqrt(dx * dx + dy * dy));
+	}
 	return (view.bClip == false) || ComputeInFrontOfLine(view.clip, x, y);
 }
 
@@ -252,13 +258,29 @@ static unsigned int viewpt_AddSkies(const SnapView& eye, const SnapViewMap& map,
 	return count;
 }
 
+// [Kaori-Chani] And the cameras in what the rest leave, whether or not a screen of one is in view.
+static unsigned int viewpt_AddCameras(const SnapViewMap& map, unsigned int cap, SnapView* out,
+	unsigned int count)
+{
+	for (unsigned int i = 0; (i < map.cameraCount) && (count < cap); ++i)
+	{
+		const SnapViewCamera& c = map.cameras[i];
+		SnapView v = ComputeEyeView(c.x, c.y, c.z, c.angle);
+		const double half = c.fov * 0.5 + SNAP_VIEW_CAMERAMARGIN;
+		v.kind = SNAP_VIEW_CAMERA;
+		v.camCos = cos(((half < 180) ? half : 180) * (3.14159265358979323846 / 180.0));
+		out[count++] = v;
+	}
+	return count;
+}
+
 unsigned int zx::netsnapshot::ComputeViews(const SnapView& eye, const SnapViewMap& map,
 	const SnapViewLimits& limits, SnapView* out)
 {
 	out[0] = eye;
 	unsigned int count = 1;
 	const unsigned int cap = (limits.cap < SNAP_VIEWS_MAX) ? limits.cap : SNAP_VIEWS_MAX;
-	if ((cap <= 1) || ((map.doorCount | map.stackCount | map.skyCount) == 0))
+	if ((cap <= 1) || ((map.doorCount | map.stackCount | map.skyCount | map.cameraCount) == 0))
 		return count;
 
 	SnapViewNext next[SNAP_VIEW_WAITING];
@@ -278,7 +300,9 @@ unsigned int zx::netsnapshot::ComputeViews(const SnapView& eye, const SnapViewMa
 		out[count++] = v;
 		viewpt_Follow(out, count - 1, map, limits, next, waiting);
 	}
-	return (map.skyCount > 0) ? viewpt_AddSkies(eye, map, cap, out, count) : count;
+	if (map.skyCount > 0)
+		count = viewpt_AddSkies(eye, map, cap, out, count);
+	return viewpt_AddCameras(map, cap, out, count);
 }
 
 // [Kaori-Chani] A place's square distance from one view point, no less than its nearest.

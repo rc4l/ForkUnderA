@@ -17,6 +17,9 @@
 #include "basictypes.h"
 #include "features/portals/computation/portaleye_compute.h"
 
+// [Kaori-Chani] Degrees past each edge of a camera's view that still count as in it.
+#define SNAP_VIEW_CAMERAMARGIN	20
+
 // [Kaori-Chani] The most view points a list holds, the eye among them, whatever the setting says.
 #define SNAP_VIEWS_MAX		32
 // [Kaori-Chani] How deep the server follows portals and mirrors, counted together, as UZDoom does.
@@ -36,6 +39,7 @@ enum SnapViewKind
 	SNAP_VIEW_MIRROR,
 	SNAP_VIEW_STACK,
 	SNAP_VIEW_SKY,
+	SNAP_VIEW_CAMERA,
 };
 
 // [Kaori-Chani] One place seen from, in map units, where only what is in front of `clip` counts.
@@ -51,6 +55,7 @@ struct SnapView
 	bool		bClip;
 	zx::portaltable::PortalLineEnds clip;
 	double		nearest;		// what it sees counts as no nearer than this
+	double		camCos;			// a camera's half-view cosine, its margin in
 	double		key;			// how far the eye is from what shows it, for the cap
 };
 
@@ -87,6 +92,14 @@ struct SnapViewSky
 };
 
 // [Kaori-Chani] Everything on a map that shows somewhere else, as it stands.
+// [Kaori-Chani] A camera a texture shows, and its field of view in degrees.
+struct SnapViewCamera
+{
+	double	x, y, z;
+	DWORD	angle;
+	int		fov;
+};
+
 struct SnapViewMap
 {
 	const SnapViewDoor*	doors;
@@ -95,6 +108,8 @@ struct SnapViewMap
 	unsigned int		stackCount;
 	const SnapViewSky*	skies;
 	unsigned int		skyCount;
+	const SnapViewCamera* cameras;
+	unsigned int		cameraCount;
 };
 
 // [Kaori-Chani] How many view points one side gives an eye, and how far it follows them.

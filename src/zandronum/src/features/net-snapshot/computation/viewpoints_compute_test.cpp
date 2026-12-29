@@ -54,6 +54,7 @@ struct ViewTest
 	std::vector<SnapViewDoor> doors;
 	std::vector<SnapViewStack> stacks;
 	std::vector<SnapViewSky> skies;
+	std::vector<SnapViewCamera> cameras;
 	SnapViewLimits limits = { 16, 4096, SNAP_VIEW_DEPTH, SNAP_VIEW_DEPTH, SNAP_VIEW_STACKS };
 	SnapView views[SNAP_VIEWS_MAX];
 	unsigned int count = 0;
@@ -61,7 +62,8 @@ struct ViewTest
 	unsigned int Run(double x, double y, DWORD angle)
 	{
 		const SnapViewMap map = { doors.data(), (unsigned int)doors.size(), stacks.data(),
-			(unsigned int)stacks.size(), skies.data(), (unsigned int)skies.size() };
+			(unsigned int)stacks.size(), skies.data(), (unsigned int)skies.size(),
+			cameras.data(), (unsigned int)cameras.size() };
 		count = ComputeViews(ComputeEyeView(x, y, 41, angle), map, limits, views);
 		return count;
 	}
@@ -300,6 +302,32 @@ TEST(ViewPointsCompute, SkyboxesShareTheCap)
 	vt_At(t.views[1], 9000, 0, kNorth);
 	t.skies.erase(t.skies.begin());
 	t.doors.push_back(vt_Portal(vt_Facing(kSouth, 0, 100), vt_Facing(kNorth, 30000, 0)));
+	ASSERT_EQ(t.Run(0, 0, kNorth), 2u);
+	EXPECT_EQ(t.views[1].kind, SNAP_VIEW_PORTAL);
+}
+
+// [Kaori-Chani] A camera comes after all else, shows only what is in its own view and a margin past
+// it, follows no portal, and is dropped first at the cap.
+TEST(ViewPointsCompute, ACameraComesLast)
+{
+	ViewTest t;
+	t.cameras.push_back({ 9000, 0, 64, kEast, 90 });
+	t.cameras.push_back({ 20000, 0, 64, kWest, 360 });
+	t.doors.push_back(vt_Portal(vt_Facing(kSouth, 0, 300), vt_Facing(kNorth, 30000, 0)));
+	t.doors.push_back(vt_Mirror(vt_Facing(kWest, 9500, 0)));
+	ASSERT_EQ(t.Run(0, 0, kNorth), 4u);
+	EXPECT_EQ(t.views[1].kind, SNAP_VIEW_PORTAL);
+	EXPECT_EQ(t.views[2].kind, SNAP_VIEW_CAMERA);
+	vt_At(t.views[2], 9000, 0, kEast);
+	EXPECT_TRUE(ComputeViewShows(t.views[2], 9500, 0));
+	EXPECT_TRUE(ComputeViewShows(t.views[2], 9100, 200));
+	EXPECT_FALSE(ComputeViewShows(t.views[2], 9000, 200));
+	EXPECT_FALSE(ComputeViewShows(t.views[2], 8900, 0));
+	EXPECT_TRUE(ComputeViewShows(t.views[3], 20500, 0));
+	t.limits.cap = 3;
+	ASSERT_EQ(t.Run(0, 0, kNorth), 3u);
+	EXPECT_EQ(t.views[2].kind, SNAP_VIEW_CAMERA);
+	t.limits.cap = 2;
 	ASSERT_EQ(t.Run(0, 0, kNorth), 2u);
 	EXPECT_EQ(t.views[1].kind, SNAP_VIEW_PORTAL);
 }

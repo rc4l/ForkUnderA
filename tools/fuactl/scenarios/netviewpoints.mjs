@@ -1,13 +1,14 @@
 // [Kaori-Chani] Monsters past the snapshot's cull, or behind the player, that a portal, a chain of
-// portals, a wall mirror or a skybox shows: exit 0 when the client has each as the server had it a
-// few tics before, with the blood of a fight, and those nothing shows stay on the slow refresh.
+// portals, a wall mirror, a skybox or a camera's screen shows: exit 0 when the client has each as
+// the server had it a few tics before, with the blood of a fight, and those nothing shows stay on
+// the slow refresh.
 // A crowd in plain view, farther than what is shown, wants more than each frame's budget, as only
 // then does anything wait. On two of the maps every mirror must do a near one's work too, as all
 // that is far away is seen from near.
 //
 // usage:  node scenarios/netviewpoints.mjs [--map MAP01] [--config snap3]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { acs0, callSpecial, PCD } from "../src/acs.mjs";
+import { acs0, acsScripts, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { SNAP_SERVER_CVARS, readEngineLog } from "../src/netplay.mjs";
@@ -90,6 +91,8 @@ function player(m, x, y) {
 
 const THING_HATE = 177, HATE_IGNORING_PLAYERS = 5;
 const SIDES = { imps: 10, gunners: 20 };
+const hate = [...callSpecial(THING_HATE, [SIDES.imps, SIDES.gunners, HATE_IGNORING_PLAYERS]),
+  ...callSpecial(THING_HATE, [SIDES.gunners, SIDES.imps, HATE_IGNORING_PLAYERS]), PCD.TERMINATE];
 
 // [Kaori-Chani] Upstream's lineportalfar yard and arena: the yard's north wall shows the arena
 // through its south wall, where imps and gunners set on each other by a script fight.
@@ -101,14 +104,31 @@ function fight(m) {
     m.thing({ x: 9256 + i * 256, y: 1536, angle: 270, type: ED.ZxImp, id: SIDES.imps });
   }
   player(m, 512, 640);
-  return acs0([
-    ...callSpecial(THING_HATE, [SIDES.imps, SIDES.gunners, HATE_IGNORING_PLAYERS]),
-    ...callSpecial(THING_HATE, [SIDES.gunners, SIDES.imps, HATE_IGNORING_PLAYERS]),
-    PCD.TERMINATE]);
+  return acs0(hate);
 }
 
 // [Kaori-Chani] A room's corner: four to a row, as a map ends at 32,768 units.
 const rowX = (i) => (i % 4) * APART, rowY = (i) => -Math.floor(i / 4) * APART;
+
+// [Kaori-Chani] A screen on the player's wall, and the camera it shows far off, its room's sides
+// fighting before it; puked once the clients are in, as one that joins later has no camera.
+const CAMERA_SCRIPT = 2, CAMERA_TID = 5, SCREEN = "ZXCAM", CAMERA_FOV = 90;
+export const ANIMDEFS = `cameratexture ${SCREEN} 256 128 fit 128 64\n`;
+function camera(m) {
+  m.room(0, 0, 512, 512, FLOOR, (e) =>
+    (e === "north" ? { side: { texturemiddle: SCREEN } } : WALL));
+  m.room(9000, -7000, 10024, -5976, FLOOR, () => WALL);
+  m.thing({ x: 9512, y: -6960, height: 48, angle: 90, type: THING.MapSpot, id: CAMERA_TID });
+  for (let i = 0; i < 3; i++) {
+    m.thing({ x: 9384 + i * 128, y: -6600, angle: 90, type: ED.ZxGunner, id: SIDES.gunners });
+    m.thing({ x: 9320 + i * 192, y: -6200, angle: 270, type: ED.ZxImp, id: SIDES.imps });
+  }
+  player(m, 256, 256);
+  return acsScripts([{ number: 1, type: SCRIPT.OPEN, code: hate },
+    { number: CAMERA_SCRIPT, type: SCRIPT.CLOSED, code: [PCD.PUSHNUMBER, CAMERA_TID,
+      PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, CAMERA_FOV, PCD.SETCAMERATOTEXTURE, PCD.TERMINATE] }],
+  [SCREEN]);
+}
 
 // [Kaori-Chani] Six rooms, each one's portal leading into the next, the third entered from
 // its west and left by its east; a line in the first shows a seventh room only from its back.
@@ -197,6 +217,10 @@ export const MAPS = {
   MAP05: { title: "Many portals", build: many,
     groups: [6, 7, 8, 9].map((i) => ({ name: `room ${i} of sixteen`, shown: true,
       at: box(manyX(i), manyY(i), manyX(i) + 512, manyY(i) + 512) })) },
+  MAP06: { title: "On a camera's screen", build: camera, puke: CAMERA_SCRIPT, blood: true,
+    allNear: true,
+    groups: [{ name: "the fight on the screen", shown: true,
+      at: box(9000, -7000, 10024, -5976) }] },
 };
 
 export function buildPk3() {
@@ -208,6 +232,7 @@ export function buildPk3() {
   return pk3([
     ...Object.keys(MAPS).map((map) => ({ name: `maps/${map}.wad`, data: lump(map) })),
     { name: "decorate.txt", data: DECORATE + CROWDER },
+    { name: "animdefs.txt", data: ANIMDEFS },
     { name: "mapinfo.txt", data: Object.entries(MAPS)
       .map(([map, { title }]) => `map ${map} "${title}"\n{\n}\n`).join("") },
   ]);
@@ -310,6 +335,7 @@ async function watchClient(c, seconds) {
 
 export async function judgeNetplay(set, label, { map }) {
   const sc = set.server.c;
+  if (MAPS[map].puke) await cap.exec(sc, `puke ${MAPS[map].puke}`, { quietMs: 100 });
   await cap.waitTics(sc, SETTLE);
   if (MAPS[map].allNear)
     for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 3", { quietMs: 100 });

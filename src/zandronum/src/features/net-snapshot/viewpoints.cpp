@@ -17,6 +17,7 @@
 #include "r_defs.h"
 #include "r_sky.h"
 #include "r_state.h"
+#include "r_utility.h"	// [Kaori-Chani] FCanvasTextureInfo
 #include "tarray.h"
 #include "features/portals/portals.h"
 #include "g_shared/a_sharedglobal.h"
@@ -40,6 +41,7 @@ static unsigned int				g_viewPlanes = 0;	// the portal table's stamp it was read
 static TArray<SnapViewDoor>		g_viewDoors;
 static TArray<SnapViewStack>	g_viewStacks;
 static TArray<SnapViewSky>		g_viewSkies;
+static TArray<SnapViewCamera>	g_viewCameras;
 static int						g_viewTic = -1;
 
 void zx::netsnapshot::ViewMapChanged()
@@ -52,6 +54,7 @@ void zx::netsnapshot::ViewMapChanged()
 	g_viewDoors.Clear();
 	g_viewStacks.Clear();
 	g_viewSkies.Clear();
+	g_viewCameras.Clear();
 }
 
 static PortalLineEnds viewpt_Ends(const line_t& line)
@@ -189,6 +192,16 @@ static void viewpt_ReadTic()
 	g_viewDoors.Clear();
 	g_viewStacks.Clear();
 	g_viewSkies.Clear();
+	g_viewCameras.Clear();
+	for (FCanvasTextureInfo* p = FCanvasTextureInfo::GetList(); p != NULL; p = p->Next)
+	{
+		const AActor* const pCamera = p->Viewpoint;
+		if (pCamera == NULL)
+			continue;
+		const SnapViewCamera camera = { FIXED2DBL(pCamera->x), FIXED2DBL(pCamera->y),
+			FIXED2DBL(pCamera->z), pCamera->angle, p->FOV };
+		g_viewCameras.Push(camera);
+	}
 	for (unsigned int i = 0; i < linePortals.Size(); ++i)
 	{
 		const FLinePortal& p = linePortals[i];
@@ -247,13 +260,15 @@ void zx::netsnapshot::GatherViews(const AActor* pEye, const SnapViewLimits& limi
 	if (limits.cap <= 1)
 		return;
 	viewpt_ReadMap();
-	if ((linePortals.Size() | g_viewMirrors.Size() | g_viewSlots.Size()) == 0)
+	if (((linePortals.Size() | g_viewMirrors.Size() | g_viewSlots.Size()) == 0)
+		&& (FCanvasTextureInfo::GetList() == NULL))
 		return;
 	viewpt_ReadTic();
 	const SnapViewMap map = {
 		(g_viewDoors.Size() > 0) ? &g_viewDoors[0] : NULL, g_viewDoors.Size(),
 		(g_viewStacks.Size() > 0) ? &g_viewStacks[0] : NULL, g_viewStacks.Size(),
-		(g_viewSkies.Size() > 0) ? &g_viewSkies[0] : NULL, g_viewSkies.Size() };
+		(g_viewSkies.Size() > 0) ? &g_viewSkies[0] : NULL, g_viewSkies.Size(),
+		(g_viewCameras.Size() > 0) ? &g_viewCameras[0] : NULL, g_viewCameras.Size() };
 	const SnapView eye = out.view[0];
 	out.count = ComputeViews(eye, map, limits, out.view);
 }

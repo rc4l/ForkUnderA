@@ -21,6 +21,9 @@ The eye is always the first. The others are:
   loads with are taken, as the renderer takes them.
 - **A sector stack**: the eye moved by the stack's offset, and on through others on the same plane.
 - **A skybox**: its viewpoint's place, turned with the eye by its own angle.
+- **A camera a texture shows** (`SetCameraToTexture`): its place and facing, for what is in its field
+  of view or `SNAP_VIEW_CAMERAMARGIN` (20) degrees past an edge of it. Whether the eye can see a
+  screen of it isn't asked, and nothing is followed from it.
 
 Portals and mirrors are followed together, `SNAP_VIEW_DEPTH` (4) deep: one is followed from another's
 view point when that is in front of its line and the line is in front of what it looks through.
@@ -39,11 +42,13 @@ A skybox can be seen from any distance, so every one is added while they fit, an
 are ordered by the nearest sector showing each. A place it shows counts as no nearer than
 `SNAP_VIEW_SKYNEAR` (512), so a skybox's room never ranks with what is beside the player.
 
+Cameras come after all the others, in what the cap leaves.
+
 ## What is read, and when
 
 The mirrors are read once a map, and which sectors and walls show each skybox and stack when a
 plane's or wall's slot changes (`P_PortalPlanesStamp`). The portals themselves, their lines' places
-and the skyboxes' viewpoints are read once a tic, as all can move. A map with none of them gives the
+and the skyboxes' viewpoints and the cameras are read once a tic, as all can move. A map with none of them gives the
 eye alone and reads nothing more.
 
 ## API
@@ -74,5 +79,5 @@ none with `r_mirrors` off. `P_FreeLevelData` (`p_setup.cpp`) lets the map go.
 - `computation/viewpoints_compute_test.cpp`: each kind's place and facing, a chain with a turn, the
   depth, the back of a line, the cap's order, and the nearest and best view points.
 - `tools/fuactl/scenarios/netviewpoints.mjs`: monsters past the cull or behind the player, seen
-  through one portal, through four, in a mirror, in a skybox's room and through the nearest of
-  sixteen portals, against where the server had them.
+  through one portal, through four, in a mirror, in a skybox's room, through the nearest of sixteen
+  portals and on a camera's screen, against where the server had them.
