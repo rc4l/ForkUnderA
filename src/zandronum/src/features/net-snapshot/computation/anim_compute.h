@@ -297,7 +297,12 @@ bool ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics, bool bSpawnL
 // [Kaori-Chani] Whether a record read as seeded is a projectile's hit, a jump: it names a death
 // chain the mirror isn't in yet, entered within SNAP_MS_SLACK tics for a new ring, which may only
 // now see a long dead one, or after a gap within a head's horizon, as the mirror stood alive.
-bool ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics, bool bFresh);
+// [Kaori-Chani] That long too for a new one's that began with the client there (`bHere`), its
+// enter late, as in a burst.
+bool ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics, bool bFresh, bool bHere);
+// [Kaori-Chani] Whether what a new mirror's actor entered on `tic` can't have run here: since the
+// first snapshot, by no earlier mirror of it (`bAgain`), nor by a detour run on `detourTic`.
+bool ComputeMsBeganHere(int tic, int firstTic, bool bAgain, bool bDetour, int detourTic);
 
 // [Kaori-Chani] One state of a death entry's walk to a record's named state: it lands there, passes
 // on as a zero-tic state, or ends the walk as a timed state or past the step limit.

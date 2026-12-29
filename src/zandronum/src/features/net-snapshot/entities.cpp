@@ -213,6 +213,7 @@ static int			g_newestGameTic = 0;
 static unsigned int	g_newestMS = 0;	// [Kaori-Chani] when it came, which fua_csnap_pauselog tells
 static SnapHeard	g_heard = {};	// [Kaori-Chani] which frames came whole, by their datagrams
 static bool			g_haveServerTic = false;
+static int			g_firstGameTic = 0;	// [Kaori-Chani] the stream's first snapshot's
 // Bumped with every g_haveServerTic reset: a new stream, whose frame numbers
 // owe nothing to the last one's.
 static unsigned int	g_streamEpoch = 0;
@@ -1267,6 +1268,11 @@ bool zx::netsnapshot::HaveGameTic()
 bool zx::netsnapshot::HeardGameTic(int tic)
 {
 	return ComputeHeardWhole(g_heard, tic);
+}
+
+int zx::netsnapshot::FirstGameTic()
+{
+	return g_firstGameTic;
 }
 
 int zx::netsnapshot::SettledGameTic(int hold)
@@ -2451,7 +2457,10 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 	if (g_haveServerTic)
 		ComputeHeardTake(g_heard, mark, gameTic);
 	else
+	{
 		ComputeHeardStart(g_heard, mark, gameTic);
+		g_firstGameTic = gameTic;
+	}
 	if ((g_haveServerTic == false) || (serverTic > g_newestServerTic))
 	{
 		g_newestServerTic = serverTic;

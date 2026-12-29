@@ -181,6 +181,9 @@ bool HaveGameTic();
 // [Kaori-Chani] Whether every datagram of that tic's frame came, true for one too old to say
 // (ComputeHeardWhole), and the newest tic with none still on its way in order (ComputeHeardEnd).
 bool HeardGameTic(int tic);
+// [Kaori-Chani] The game tic of this map's first snapshot here, nothing older being this client's
+// to have seen.
+int FirstGameTic();
 // [Kaori-Chani] The newest tic a loss on which is settled after `hold` tics (ComputeHeardSettled).
 int SettledGameTic(int hold);
 int EndedGameTic();

@@ -1435,6 +1435,9 @@ static TMap<unsigned int, GhostFlightAt>	g_flights;		// by id, till they get the
 // [Kaori-Chani] By id, the generation of the occupant whose end a mirror last ran, and the mirror
 // running one now (ended.md).
 static TMap<unsigned int, unsigned int>		g_endsRan;
+// [Kaori-Chani] The generation of each id's last mirror that went, as one made again for the same
+// actor may have its Death run already.
+static TMap<unsigned int, unsigned int>		g_msAgain;
 // [Doruk-Aksoy] The server tic of the last Death each id ran the told way of (ms_RunWay).
 static TMap<unsigned int, int>				g_waysRan;
 // [Doruk-Aksoy] The mirror whose set goes on from a told way, whose jumps the server took none of until it rests.
@@ -2915,6 +2918,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_trails.Clear();
 	g_flights.Clear();
 	g_endsRan.Clear();
+	g_msAgain.Clear();
 	g_waysRan.Clear();
 	g_shown.Clear();
 	g_probes.Clear();
@@ -3146,6 +3150,7 @@ static void ghost_DropMirrors()
 			g_mirror[id]->ObjectFlags &= ~OF_Fixed;
 			g_mirror[id]->Destroy();
 			g_mirror[id] = NULL;
+			g_msAgain[id] = g_mirrorGen[id];
 		}
 	}
 	g_mirrorIds.Clear();
@@ -3169,6 +3174,7 @@ void zx::netsnapshot::GhostClearAll()
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	ghost_DropMirrors();
+	g_msAgain.Clear();
 }
 
 // Each class's Speed in map units a tic, cached by classId (0 unknown).
@@ -8232,6 +8238,15 @@ static bool ms_SeedRuns(const MsRing& ring, const AActor* pActor, const FState* 
 		ms_LandsOn(pActor->SpawnState, pWire, zx::subtic::FrameWalk(pActor, zx::subtic::FrameWalk::FromNone)));
 }
 
+// [Kaori-Chani] Whether what a mirror's actor entered on `tic` can't have run on this client yet.
+static bool ms_BeganHere(unsigned int id, int tic)
+{
+	const unsigned int* const pAgain = g_msAgain.CheckKey(id);
+	const int detour = (g_detourRan != NULL) ? g_detourRan[id] : 0;
+	return ComputeMsBeganHere(tic, FirstGameTic(),
+		(pAgain != NULL) && (*pAgain == g_mirrorGen[id]), detour != 0, detour - 1);
+}
+
 // [Doruk-Aksoy] Keeps the state a record told and its entry tic, a held record keeping the entry its first one told.
 static void ms_NoteTold(MsRing& ring, const FState* pState, int entryTic, bool bHeld)
 {
@@ -8308,7 +8323,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 			|| (ms_DeathChainEntry(pActor, pState) != NULL)
 			|| ms_DeathWays(pRing->id, pActor, pState, entryTic, ways),
 			ms_DeathChainEntry(pActor, pActor->state) != NULL,
-			(int)ageTics + (bTold ? entryTic - diedTic : 0), pRing->bFresh))
+			(int)ageTics + (bTold ? entryTic - diedTic : 0), pRing->bFresh,
+			ms_BeganHere(pRing->id, bTold ? diedTic : entryTic)))
 			verdict = MS_JUMP;
 		if (verdict == MS_SEED)
 			++g_msSeed;
@@ -9301,6 +9317,7 @@ static void ghost_DestroyLeft(unsigned int id, bool bRemake = false)
 		// [Kaori-Chani] And the end it ran, which one remade for its occupant doesn't run again.
 		if ((bRemake == false) && (g_endsRan.CountUsed() > 0))
 			g_endsRan.Remove(id);
+		g_msAgain[id] = g_mirrorGen[id];
 		if ((bRemake == false) && (g_waysRan.CountUsed() > 0))
 			g_waysRan.Remove(id);
 		// [Kaori-Chani] Its detour clock, which would refuse the next occupant's earlier tics.

@@ -320,6 +320,8 @@ Ghost lookups:
   a sound addressed to it.
 - `GhostLeftTic`: the game tic of the snapshot an id last left by, which dates the last frames its
   mirror runs ([ended.md](ended.md)).
+- `FirstGameTic`: the game tic of this client's first snapshot, before which nothing began that it
+  can have seen begin.
 - `GhostLastOver`: the tic its walk was over on where no record told the stay, by the frames that
   still had it (`ComputeLastOver`).
 - `ReadLeftGhost`: has the lookups a record's set asks (`GhostStateHistory`, `GhostPathAt`,

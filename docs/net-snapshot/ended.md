@@ -192,7 +192,9 @@ It is asked in two places:
   datagram. It begins at the Death the explosion told, else any of the class's (`ms_DeathEntries`),
   by a jump only for one told dead (`GhostDied`), which a barrel, never a corpse, isn't. A standing
   one's record reads as seeded, and is its Death told up to 35 tics after it began, or 4 for one the
-  client only now sees (`ComputeMsSeedDies`).
+  client only now sees that may have run before (`ComputeMsSeedDies`): it began before this client's
+  first snapshot (`FirstGameTic`), an earlier mirror was the same actor's, or its detour ran it
+  (`ComputeMsBeganHere`).
 
 **Limits.** Where the first record of the Death to come is of a state past the first timed one, the
 branch runs from its head down its own chain, so frames an `A_JumpIf` passed along it still run.

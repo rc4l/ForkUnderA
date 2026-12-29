@@ -55,8 +55,17 @@ export const deathText = ({ death }) => death.map((w) => {
 export const judgeNetplay = (set, label, { config = {} } = {}) => judgeFrames(set, label, config,
   CASES, `each client made the first effects of ${CASES.length * SPOTS} Deaths once, as each went`);
 
-// [Kaori-Chani] No freeze or map reset, which only the last frames have to do with.
-export const CONFIGS = LAST_CONFIGS.filter((c) => !["snap3freeze", "snap3reset"].includes(c.name));
+// [Kaori-Chani] No freeze or map reset, which only the last frames have to do with, and each
+// client's packets held up to JITTER_MS more, so they come in bursts.
+export const JITTER_MS = 200;
+const level3 = LAST_CONFIGS[0].serverCvars;
+const bursts = { players: 1, observers: 1, jitter: `${JITTER_MS},${JITTER_MS}`,
+  lateJitter: JITTER_MS, serverCvars: level3 };
+export const CONFIGS = [
+  ...LAST_CONFIGS.filter((c) => !["snap3freeze", "snap3reset"].includes(c.name)),
+  { name: "snap3jitter", ...bursts },
+  { name: "snap3jitterthreaded", ...bursts, threaded: true },
+];
 
 export const buildFirstFramesPk3 = () => buildFramesPk3(CASES, deathText);
 
