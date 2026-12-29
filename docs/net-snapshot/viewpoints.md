@@ -47,9 +47,10 @@ Cameras come after all the others, in what the cap leaves.
 ## What is read, and when
 
 The mirrors are read once a map, and which sectors and walls show each skybox and stack when a
-plane's or wall's slot changes (`P_PortalPlanesStamp`). The portals themselves, their lines' places
-and the skyboxes' viewpoints and the cameras are read once a tic, as all can move. A map with none of them gives the
-eye alone and reads nothing more.
+plane's or wall's slot changes (`P_PortalPlanesStamp`). A skybox marked for the sky flat is kept with
+nothing showing it, as a script can open a ceiling to the sky and no slot changes. The portals, their
+lines' places, the skyboxes' viewpoints and the cameras are read once a tic, as all can move. A map
+with none of them gives the eye alone and reads nothing more.
 
 ## API
 

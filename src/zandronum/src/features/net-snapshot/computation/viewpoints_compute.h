@@ -91,7 +91,6 @@ struct SnapViewSky
 	unsigned int count;
 };
 
-// [Kaori-Chani] Everything on a map that shows somewhere else, as it stands.
 // [Kaori-Chani] A camera a texture shows, and its field of view in degrees.
 struct SnapViewCamera
 {
@@ -100,6 +99,7 @@ struct SnapViewCamera
 	int		fov;
 };
 
+// [Kaori-Chani] Everything on a map that shows somewhere else, as it stands.
 struct SnapViewMap
 {
 	const SnapViewDoor*	doors;

@@ -167,8 +167,12 @@ static void viewpt_ReadMap()
 	unsigned int total = 0;
 	for (unsigned int i = 0; i < counts.Size(); ++i)
 	{
-		at.Push((counts[i] > 0) ? (int)g_viewSlots.Size() : -1);
-		if (counts[i] == 0)
+		// [Kaori-Chani] A skybox for the sky flat stays with nothing showing it, as a script can
+		// open a ceiling to the sky and no slot changes.
+		const bool bTake = (counts[i] > 0) || (viewpt_SlotShows(i)
+			&& ((sectorPortals[i].mFlags & kPortsfSkyFlatOnly) != 0));
+		at.Push(bTake ? (int)g_viewSlots.Size() : -1);
+		if (bTake == false)
 			continue;
 		const SnapViewSlot s = { i, total, 0 };
 		g_viewSlots.Push(s);
@@ -232,7 +236,7 @@ static void viewpt_ReadTic()
 		if (viewpt_SlotShows(s.slot) == false)
 			continue;
 		FSectorPortal& p = sectorPortals[s.slot];
-		const SnapViewBox* const boxes = &g_viewBoxes[s.first];
+		const SnapViewBox* const boxes = (s.count > 0) ? &g_viewBoxes[s.first] : NULL;
 		if (p.mType != kPortsSkyViewpoint)
 		{
 			const SnapViewStack stack = { FIXED2DBL(p.mXDisplacement), FIXED2DBL(p.mYDisplacement),
