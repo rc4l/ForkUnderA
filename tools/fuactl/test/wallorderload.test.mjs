@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readWad } from "../src/udmf.mjs";
-import { MAPS, SIZE, SWITCH_SHARE, LEAST_DRAWS, steadyRandom, buildWallOrderLoadWad, judgeLoad, grates } from "../scenarios/wallorderload.mjs";
+import { MAPS, SIZE, SWITCH_SHARE, SWITCHES_MOVED, LEAST_DRAWS, steadyRandom, buildWallOrderLoadWad, judgeLoad, grates } from "../scenarios/wallorderload.mjs";
 
 test("the load wad holds every map", () => {
   const names = readWad(buildWallOrderLoadWad()).map((l) => l.name);
@@ -19,7 +19,7 @@ test("the crowded maps are the same every time and stay in the hall", () => {
 test("a view passes with about as many switches and fails with many more, too few draws or no counters", () => {
   const ok = { off: 300, on: 310, draws: LEAST_DRAWS, ms: 0.1 };
   assert.equal(judgeLoad("x", ok).failed, 0);
-  assert.match(judgeLoad("x", { ...ok, on: 300 * SWITCH_SHARE + 1 }).line, /^FAIL x: .* against 300 by distance alone/);
+  assert.match(judgeLoad("x", { ...ok, on: 300 * SWITCH_SHARE + SWITCHES_MOVED + 1 }).line, /^FAIL x: .* against 300 by distance alone/);
   assert.match(judgeLoad("x", { ...ok, draws: LEAST_DRAWS - 1 }).line, /only 199 draws ordered/);
   for (const gone of ["off", "on", "draws"]) assert.match(judgeLoad("x", { ...ok, [gone]: null }).line, /printed no switches/);
 });

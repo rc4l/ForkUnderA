@@ -73,8 +73,8 @@ struct WallOrderScratch
 	struct Seen { double x1, y1, x2, y2, ax, ay, bx, by, nx, ny, d, dist1, dist2, nearest; };
 	// [Doruk-Aksoy] One later draw that goes before a draw, and the next such.
 	struct Need { unsigned draw; int next; };
-	// [Doruk-Aksoy] A draw waiting for those before it, and how far it has looked for them among walls and others.
-	struct Wait { unsigned draw; size_t wall, other; };
+	// [Doruk-Aksoy] A draw waiting for those before it, how far it has looked for them among the walls and among those behind lists for it, and where its part of behind starts.
+	struct Wait { unsigned draw; size_t wall, other, behind; };
 	std::vector<Draw> draws;
 	std::vector<Seen> seen;
 	std::vector<Need> needs;
@@ -82,7 +82,7 @@ struct WallOrderScratch
 	// [Doruk-Aksoy] One run's draws packed for the search, the walls apart from the rest as they reach far wider, and those of a stretch a wall may cover.
 	struct Spot { float x, y, reach, dist; unsigned at; };
 	std::vector<Spot> others, walls;
-	std::vector<unsigned> covered;
+	std::vector<unsigned> covered, behind;
 };
 
 // [Doruk-Aksoy] Puts order, indices into items already sorted back to front, into wall order: within each run what a wall covers and is beyond it comes before it, and what covers a wall from the eye's side after it.

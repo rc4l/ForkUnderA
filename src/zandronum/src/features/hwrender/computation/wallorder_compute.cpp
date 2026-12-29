@@ -91,18 +91,26 @@ static int Place(const WallOrderScratch &s, unsigned i, unsigned k)
 	return a.wall < 0 ? PlaceDraw(s.seen[b.wall], a) : -PlaceWall(s.seen[a.wall], s.seen[b.wall]);
 }
 
-// [Doruk-Aksoy] Lists in covered the spots of [from, to) that w may cover, a little widely for the floats and without a branch, as most lie to one side.
-static unsigned Weed(const Seen &w, const std::vector<WallOrderScratch::Spot> &spots, size_t from, size_t to, std::vector<unsigned> &covered)
+// [Doruk-Aksoy] Lists in covered the spots of [from, to) that w may cover or be covered by and that are on `side` of its line (-1 beyond, 1 near, 0 for either) or reach past its ends, a little widely for the floats and without a branch, as most are not.
+static unsigned Weed(const Seen &w, float side, const std::vector<WallOrderScratch::Spot> &spots, size_t from, size_t to, unsigned *covered)
 {
 	const float ax = (float)w.ax, ay = (float)w.ay, bx = (float)w.bx, by = (float)w.by;
 	unsigned n = 0;
 	for (size_t k = from; k < to; k++)
 	{
 		const WallOrderScratch::Spot &t = spots[k];
-		covered[n] = t.at;
+		covered[n] = (unsigned)k;
 		n += (unsigned)(ax * t.y - ay * t.x + t.reach >= -0.1f) & (unsigned)(t.x * by - t.y * bx + t.reach >= -0.1f);
 	}
-	return n;
+	const float nx = side * (float)w.nx, ny = side * (float)w.ny, d = side * (float)w.d;
+	unsigned kept = 0;
+	for (unsigned c = 0; c < n; c++)
+	{
+		const WallOrderScratch::Spot &t = spots[covered[c]];
+		covered[kept] = t.at;
+		kept += (unsigned)(nx * t.x + ny * t.y + d >= -0.1f) | (unsigned)(ax * t.y - ay * t.x <= 0.1f) | (unsigned)(t.x * by - t.y * bx <= 0.1f);
+	}
+	return kept;
 }
 
 // [Doruk-Aksoy] Notes for each draw of the run [first, last) the later draws that go before it.
@@ -134,17 +142,17 @@ static void FindMisplaced(WallOrderScratch &s, unsigned first, unsigned last)
 		size_t lo = other, hi = other;
 		while (hi < s.others.size() && s.others[hi].dist >= w.nearest * w.nearest - dip) hi++;
 		while (lo > 0 && s.others[lo - 1].dist <= farthest * farthest + rise) lo--;
-		for (unsigned c = 0, n = Weed(w, s.others, lo, hi, s.covered); c < n; c++)
-		{
-			const unsigned k = s.covered[c];
-			if (Place(s, std::min(at, k), std::max(at, k)) > 0) note(std::min(at, k), std::max(at, k));
-		}
+		// [Doruk-Aksoy] Only a nearer draw beyond the wall or a farther one before it is out of order.
+		for (unsigned c = 0, n = Weed(w, 1.f, s.others, lo, other, s.covered.data()); c < n; c++)
+			if (Place(s, s.covered[c], at) > 0) note(s.covered[c], at);
+		for (unsigned c = 0, n = Weed(w, -1.f, s.others, other, hi, s.covered.data()); c < n; c++)
+			if (Place(s, at, s.covered[c]) > 0) note(at, s.covered[c]);
 		// [Doruk-Aksoy] A wall's centre may be half its length nearer or farther than what of it counts, so two walls are met by the longer one's search, which goes that much wider.
 		const double from = std::max(0.0, w.nearest - reach), to = farthest + reach;
 		lo = hi = p;
 		while (hi < s.walls.size() && s.walls[hi].dist >= from * from - dip) hi++;
 		while (lo > 0 && s.walls[lo - 1].dist <= to * to + rise) lo--;
-		for (unsigned c = 0, n = Weed(w, s.walls, lo, hi, s.covered); c < n; c++)
+		for (unsigned c = 0, n = Weed(w, 0.f, s.walls, lo, hi, s.covered.data()); c < n; c++)
 		{
 			const unsigned k = s.covered[c];
 			if (s.draws[k].reach > reach || (s.draws[k].reach == reach && k <= at)) continue;
@@ -158,36 +166,32 @@ static void PutOut(WallOrderScratch &s, unsigned i, std::vector<unsigned> &order
 {
 	const auto wait = [&](unsigned k) {
 		// [Doruk-Aksoy] One pulled ahead of its place has to look back to where the list has got to, a draw at the walls there and a wall at every draw.
-		size_t wall = s.walls.size(), other = s.others.size();
-		if (k != i)
+		const auto past = [](const std::vector<WallOrderScratch::Spot> &spots, unsigned at) {
+			return (size_t)(std::upper_bound(spots.begin(), spots.end(), at, [](unsigned a, const WallOrderScratch::Spot &t) { return a < t.at; }) - spots.begin());
+		};
+		const size_t behind = s.behind.size();
+		if (k != i && s.draws[k].wall >= 0)
 		{
-			const auto from = [&](const std::vector<WallOrderScratch::Spot> &spots) {
-				return (size_t)(std::upper_bound(spots.begin(), spots.end(), i, [](unsigned at, const WallOrderScratch::Spot &t) { return at < t.at; }) - spots.begin());
-			};
-			wall = from(s.walls);
-			if (s.draws[k].wall >= 0) other = from(s.others);
+			const size_t from = past(s.others, i), to = past(s.others, k);
+			s.behind.resize(behind + to - from + 1);
+			s.behind.resize(behind + Weed(s.seen[s.draws[k].wall], -1.f, s.others, from, to, &s.behind[behind]));
 		}
 		s.draws[k].state = WallOrderScratch::kWaiting;
-		s.stack.push_back({ k, wall, other });
+		s.stack.push_back({ k, k != i ? past(s.walls, i) : s.walls.size(), behind, behind });
 	};
-	// [Doruk-Aksoy] The next of spots, before draw k and still listed, that goes before it, or k when there is none.
-	const auto lookBack = [&](const std::vector<WallOrderScratch::Spot> &spots, size_t &look, unsigned k) {
-		while (look < spots.size() && spots[look].at < k)
-		{
-			const unsigned at = spots[look++].at;
-			if (s.draws[at].state == WallOrderScratch::kListed && Place(s, at, k) < 0) return at;
-		}
-		return k;
-	};
-	s.stack.clear();
+	s.stack.clear(); s.behind.clear();
 	wait(i);
 	while (!s.stack.empty())
 	{
 		// [Doruk-Aksoy] A stack of its own rather than a call per draw, as one can wait on hundreds.
 		WallOrderScratch::Wait &top = s.stack.back();
 		const unsigned k = top.draw;
-		unsigned pull = lookBack(s.walls, top.wall, k);
-		if (pull == k) pull = lookBack(s.others, top.other, k);
+		unsigned pull = k;
+		const auto goesBefore = [&](unsigned at) { return s.draws[at].state == WallOrderScratch::kListed && Place(s, at, k) < 0; };
+		for (; pull == k && top.wall < s.walls.size() && s.walls[top.wall].at < k; top.wall++)
+			if (goesBefore(s.walls[top.wall].at)) pull = s.walls[top.wall].at;
+		for (; pull == k && top.other < s.behind.size(); top.other++)
+			if (goesBefore(s.behind[top.other])) pull = s.behind[top.other];
 		while (pull == k && s.draws[k].need >= 0)
 		{
 			const WallOrderScratch::Need n = s.needs[s.draws[k].need];
@@ -198,6 +202,7 @@ static void PutOut(WallOrderScratch &s, unsigned i, std::vector<unsigned> &order
 		if (pull != k) { wait(pull); continue; }
 		s.draws[k].state = WallOrderScratch::kOut;
 		order.push_back(k);
+		s.behind.resize(top.behind);
 		s.stack.pop_back();
 	}
 }
