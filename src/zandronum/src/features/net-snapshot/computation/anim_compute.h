@@ -1012,6 +1012,42 @@ inline int ComputeMsRingPath(const SnapMsRing<State> & ring, int headEnds, int e
 	return -1;
 }
 
+// [Doruk-Aksoy] The states the jumps a ring's walk came to name, newest first and each once: the frames a loop's pass may have begun at when a record told only a later one; ops as ComputeMsWays', the count returned, at most max.
+template <typename State, typename Ops>
+inline int ComputeMsLoopHeads(const SnapMsRing<State> & ring, const Ops & ops, State * out, int max)
+{
+	int n = 0;
+	for (unsigned int k = 0; k < ring.count; ++k)
+	{
+		const State from = ComputeMsEntryAt(ring, k).state;
+		if (ops.Timed(from) == false)
+			continue;
+		State p = ops.Next(from);
+		for (int steps = 0; (steps < SNAP_MS_WAY) && (p != State()); ++steps, p = ops.Next(p))
+		{
+			State targets[SNAP_MS_WAY_TARGETS];
+			const int named = ops.Targets(p, targets, SNAP_MS_WAY_TARGETS);
+			for (int t = 0; t < named; ++t)
+			{
+				bool bHas = (targets[t] == State());
+				for (int i = 0; (i < n) && (bHas == false); ++i)
+					bHas = (out[i] == targets[t]);
+				if (bHas)
+					continue;
+				if (n >= max)
+					return n;
+				out[n++] = targets[t];
+			}
+			if (ops.Timed(p))
+				break;
+		}
+	}
+	return n;
+}
+
+// [Doruk-Aksoy] Whether a pass begun on headTic may have come to the record's frame on entryTic: a later tic, as one tic's frames are the jump path's, and no longer ago than a record walks a mirror.
+bool ComputeMsLoopBegan(int headTic, int entryTic);
+
 // [Doruk-Aksoy] The slack of ComputeMsRunOnce for a state last run on ranClock: under the tics since where its loop can come round in them (lapped), as that run was another pass's.
 int ComputeMsLappedSlack(int slack, int ranClock, int clock, bool lapped);
 
