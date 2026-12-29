@@ -339,6 +339,8 @@ player_t::player_t()
   backpack(0),
   fragcount(0),
   WeaponState(0),
+  fua_tickReadyBits(0),
+  fua_weaponSets(0),
   ReadyWeapon(0),
   PendingWeapon(0),
   cheats(0),
@@ -462,6 +464,8 @@ player_t &player_t::operator=(const player_t &p)
 	spreecount = p.spreecount;
 	*/
 	WeaponState = p.WeaponState;
+	fua_tickReadyBits = p.fua_tickReadyBits;
+	fua_weaponSets = p.fua_weaponSets;
 	ReadyWeapon = p.ReadyWeapon;
 	PendingWeapon = p.PendingWeapon;
 	cheats = p.cheats;

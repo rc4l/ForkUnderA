@@ -448,8 +448,11 @@ entered it on (`ComputeMsRunOnce`): a resync replays the ring from its entry
 (`ComputeMsReplayFrom`), refusing the runs its entries made, and otherwise a run the ring made of
 the state within `ComputeMsRunSlack` tics, under the state's own stay, is refused, counted as
 `runs made already`. Either way a state is not run again at or before the newest server tic it
-ran on while the ring holds it (`ComputeMsRanClock`), so a stale record setting a loop's mirror
-back a lap leaves the laps it ran.
+ran on while the ring holds it (`ComputeMsRanClock`), a sub-tic entry's place in that tic telling
+two entries of one tic apart (`ComputeMsRanAtOrAfter`), so a stale record setting a loop's mirror
+back a lap leaves the laps it ran. The state a record rests in is entered with no such place
+(`ComputeMsEntryPlace`), as the record tells the entry's tic alone, so its set never runs again a lap
+the mirror made part way into that tic.
 
 A loop may also close by a jump only the server judges, as an `A_JumpIfInventory` back to its own
 label does. A mirror never takes that jump, so each pass reaches it as a record, a branch event
@@ -458,7 +461,8 @@ where the state is the same one, and these rules make each pass's effects:
   (`ms_LapsWithin`, asked only of an entry on another tic than the record's). An entry a record told
   (`toldEntry`) is exact, so its state's shortest stay counts, and one the mirror walked to takes
   the longest, as a random stay may put it off: the second pass of a loop with one may so be lost,
-  where the mirror walked into the first. `ms_Lap` walks the default chain alone, and without this
+  where the mirror walked into the first. Its walk and the jump path's below time each state at the
+  mirror's speeds, a fraction of a tic counting as timed (features/subtic). `ms_Lap` walks the default chain alone, and without this
   each pass within the state's stay and 4 tics of the last read as the last one again and ran
   nothing. Once a record is called an entry of its own, no resync, `ms_RunSlack` keeps the run-once slack under the
   lap too, for runs made before that pass or on its entry's tic alone (`passTic`): on one pass the
@@ -498,8 +502,7 @@ netmirrorloops judges these, a lane for each place in the loop a spawner may sta
 client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. Its
 MAP02 stops every loop for 160 tics with a time freezer, past the age a record can tell.
 
-netmirroronce judges a record landing on a spawning state, one
-landing past
+netmirroronce judges a record landing on a spawning state, one landing past
 a zero-tic one and a resync before one, each a lane whose tics the server sets with `A_SetTics`,
 each round's marker spawning a step further out so a client's line names the rounds it missed or
 doubled. Its loop lane, a 4-tic spawner looping onto itself, is judged by count, and alone
@@ -690,7 +693,23 @@ write, and the told set then checks them by the rule in `uvreapply_compute`: the
 game tic (`ComputeUvLogAdd`, emptied by `ComputeUvLogClear` for a new mirror), the set held until
 the mirror's actions have run through its tic (`ComputeUvHolds`) and put on before an action past
 that tic runs or as an advance starts at or past it, its replay of the runs later than its tic
-(`ComputeUvReplay`), and a setter skipped at or before it (`ComputeUvRuns`). A told marine sprite
+(`ComputeUvReplay`), and a setter skipped at or before it (`ComputeUvRuns`). Told timing values
+(features/subtic) are kept by NetID as their bytes and put on the mirror as its own speeds and
+minimums, which no client refusal holds back, a set without them clearing them; a player's go on
+its pawn too, which has no mirror on its own client, and each held weapon a set names takes its
+own, one a list without MORE leaves out losing them. Per phase (`SetServerTiming`,
+`ComputeTakeTold`): a phase a script set is always taken, one a frame set is taken unless the
+client's own frame set it last, and a phase the set no longer names goes back to neutral only if
+it was told; the player's kept values go on again whenever its pawn or held weapons change
+(`ghost_RetakePlayerTiming`). Whether a chain dead-ends is asked
+by the exact times one `SetState` passes, from the mirror's carry, or from none for a state its
+record rests in (`ghost_StateChainDeadEnds`, `ComputeDeadEnds` in [ended.md](ended.md)), and a mirror's walks time its states at its speeds (`ActorStateRaw`
+in `MsReachOps`, `ms_Lap`, `ms_RunBetween`). A record's told phase and carry
+(`SNAPGRP_SUBTIC`) go on the mirror where a set enters the record's state, before the aging walks on
+from them, and on a mirror that agreed with the record on its state only where its own carry rounds
+off the told one and it is in the record's own pass of a loop (`ms_OnOtherPass`), as tics that come
+together leave it a lap behind for a moment, with the carry of that lap; a record telling none leaves
+no carry. A told marine sprite
 (`SNAP_PROPS4_MARINE`) is kept by NetID and drawn over the spawn sprite each frame, as
 `AScriptedMarine::Tick` does. A told exact alpha is kept by
 NetID too, and drawn while the render word's 63rd is the one it rounds to, the 63rd itself
