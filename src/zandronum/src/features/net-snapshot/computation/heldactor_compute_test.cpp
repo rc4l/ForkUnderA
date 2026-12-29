@@ -45,6 +45,18 @@ TEST(HeldActor, AStateIsOwedOnceAnEdgeHoweverLongAfterOrBefore)
 	EXPECT_EQ(sends, 2);
 }
 
+// [Doruk-Aksoy] The record that tells a release is lost, so the count goes back to the one acknowledged and the state goes out again.
+TEST(HeldActor, AnEdgeWhoseRecordIsLostIsOwedAgain)
+{
+	const unsigned short acked = ComputeHoldEdge(6, true, false, true), released = ComputeHoldEdge(acked, true, true, false);
+	unsigned short told = acked;
+	EXPECT_TRUE(ComputeHoldOwesState(released, told));
+	told = released;
+	EXPECT_FALSE(ComputeHoldOwesState(released, told));
+	told = acked;
+	EXPECT_TRUE(ComputeHoldOwesState(released, told));
+}
+
 TEST(HeldActor, AMirrorToldDeadSinceItsFlagsIsNotHeld)
 {
 	EXPECT_TRUE(ComputeMirrorHeld(true, false, 0, 100));

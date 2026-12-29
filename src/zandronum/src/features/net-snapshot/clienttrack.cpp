@@ -44,6 +44,7 @@ struct SnapSentEntity
 	WORD				id;
 	bool				left;		// this record was a leave tombstone
 	DWORD				sentMask;	// groups actually carried
+	WORD				holdEdge;	// [Doruk-Aksoy] HoldEdgeOf as it went out, for its APPEAR
 	bool				entered;	// an enter: SNAPGRP_ENTER is not in sentMask
 	unsigned int		offset;		// where its record starts in the payload
 	SnapEntityState		state;
@@ -240,6 +241,8 @@ struct SnapClientState
 	WORD* lastAppearFrame;
 	// [Doruk-Aksoy] features/actor-hold: the hold edge (HoldEdgeOf) that APPEAR last went out with.
 	WORD* toldHoldEdge;
+	// [Doruk-Aksoy] And the one of the last APPEAR acknowledged, which toldHoldEdge goes back to as a record is lost.
+	WORD* ackedHoldEdge;
 
 	// Records the previous frame held as cosmetic, sizing the refresh quota.
 	unsigned int lastCosmeticCount;
@@ -281,6 +284,7 @@ static void snapcl_EachZeroedTable(SnapClientState& cl, Visit visit)
 	visit(cl.lastPosFrame, SNAP_MAXID);
 	visit(cl.lastAppearFrame, SNAP_MAXID);
 	visit(cl.toldHoldEdge, SNAP_MAXID);
+	visit(cl.ackedHoldEdge, SNAP_MAXID);
 	visit(cl.enterFrame, SNAP_MAXID);
 	visit(cl.wasHeld, SNAP_MAXID);
 	visit(cl.propsTold, SNAP_MAXID);
@@ -554,6 +558,7 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			{
 				bel.qtics = rec.state.qtics;
 				bel.qstate = rec.state.qstate;
+				cl.ackedHoldEdge[rec.id] = rec.holdEdge;
 			}
 			if ((rec.sentMask & SNAPGRP_RENDER) != 0)
 				bel.renderstate = rec.state.renderstate;
@@ -834,6 +839,8 @@ static void snapcl_RebuildRepaired(SnapClientState& cl, unsigned int firstInFlig
 			if (rec.left || (g_repairMark[rec.id] == 0))
 				continue;
 			MergeGroups(cl.sent[rec.id], ServerMapFrame(), rec.state, rec.sentMask);
+			if ((rec.sentMask & SNAPGRP_APPEAR) != 0)
+				cl.toldHoldEdge[rec.id] = rec.holdEdge;
 		}
 		for (unsigned int r = 0; r < pf.psprRecords.Size(); ++r)
 		{
@@ -1033,6 +1040,7 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 		{
 			const WORD id = pf.records[r].id;
 			cl.sent[id] = cl.believed[id];
+			cl.toldHoldEdge[id] = cl.ackedHoldEdge[id];
 			// [Kaori-Chani] A last record's copies in flight would hide its loss from the diff.
 			if ((pf.records[r].left == false)
 				&& RecordEnds(id <= MAXPLAYERS, pf.records[r].state.misc))
@@ -3483,6 +3491,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				er.sent.left = false;
 				er.sent.entered = ((mask & SNAPGRP_ENTER) != 0);
 				er.sent.sentMask = sentMask;
+				er.sent.holdEdge = HoldEdgeOf(cur.id);
 				if (er.sent.entered && cl.present[cur.id])
 					++g_reentersInFlight;
 				er.sent.offset = 0;		// assigned at layout

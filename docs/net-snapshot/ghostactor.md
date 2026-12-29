@@ -343,8 +343,7 @@ A mirror whose actor is held still (`features/actor-hold`) runs none of this: `g
 the record's state on the tics told, a late joiner's from its first frame, until its flag words or a
 death told after them (`GhostHeld`) say otherwise. Once released it walks on
 from there to the mirror clock, not to the record's tic, running the tics between when its own walk
-would leave the record's state and when the server does (`ComputeReleasedRun`). One told late, as the
-release's first record was lost, enters the record's state first and runs on from its entry. The clock may lead
+would leave the record's state and when the server does (`ComputeReleasedRun`); the clock may lead
 the newest record by a few tics, and a mirror set to the record would trail those never held.
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
