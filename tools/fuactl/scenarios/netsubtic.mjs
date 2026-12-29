@@ -455,12 +455,14 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
     + "entered each spawned actor's last frame on the server's tic, and a late joiner ran each lap of a loop it joined on the server's tic");
 }
 
-// [Doruk-Aksoy] Level 3 on a LAN, at 100 ms, at 100 ms losing 5% of packets each way, and with packets held up to 40 ms more.
+// [Doruk-Aksoy] Level 3 on a LAN, at 100 ms, at 100 ms losing 5% of packets each way, with packets held up to 40 ms more, and
+// from a server that stalls 60 ms once a second, whose late tics reach a client together.
 export const CONFIGS = [
   { name: "snap3", players: 1, observers: 1, serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap3ping100loss5", players: 1, observers: 1, lag: "100,100", loss: "5,5", serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
   { name: "snap3jitter", players: 1, observers: 1, jitter: "40,40", serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
+  { name: "snap3stall", players: 1, observers: 1, lag: "100,100", serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, fua_debug_server_stall_ms: 60 } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netsubtic", wad: buildSubticPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }),

@@ -13,6 +13,7 @@ import { addPlayerStarts, actorRows, who, result, changeMap } from "../src/netac
 import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const ONE = 65536;
+const GIVE_TRIES = 5;
 const SET_ANIM_SPEED = 24120, GET_ANIM_SPEED = 24121;
 // [Doruk-Aksoy] The speeds read: a monster's own frame sets its See, the server's ACS a monster's Melee and a weapon's Fire.
 export const SELF = { actor: "ZxSetSelf", ed: 20601, tid: 61, phase: "See", speed: 2 };
@@ -203,12 +204,16 @@ export async function judgeNetplay(set, label) {
   const clientReads = async (when) => {
     for (const m of set.clients) faults.push(...readFaults(await readOn(m, READ_SCRIPT), when).map((f) => `${who(m)}: ${f}`));
   };
-  // [Doruk-Aksoy] The gun's read on the player's client once `act` has had the server give it and set its speed.
+  // [Doruk-Aksoy] The gun's read on the player's client once `act` has had the server give it and set its speed, `act` again while
+  // the server logs no give, as a dropped packet loses a client's command.
   const give = async (when, act) => {
     const at = heard.text().length;
-    await act();
-    await cap.waitTics(sc, 35);
-    if (lastNumbers(heard.text().slice(at), GIVE_LOG)?.[0] !== 1)
+    const given = () => lastNumbers(heard.text().slice(at), GIVE_LOG);
+    for (let n = 0; n < GIVE_TRIES && !given(); n++) {
+      await act();
+      await cap.waitTics(sc, 35);
+    }
+    if (given()?.[0] !== 1)
       faults.push(`${who(set.server)}: the gun's speed was never set ${when}, so the fixture is invalid`);
     faults.push(...gunFaults(await readOn(player, GUN_SCRIPT), when).map((f) => `${who(player)}: ${f}`));
   };
@@ -224,9 +229,9 @@ export async function judgeNetplay(set, label) {
   await give("given in the tic its speed was set", () => cap.exec(player.c, `puke ${GIVE_SCRIPT}`, { quietMs: 200 }));
 
   // [Doruk-Aksoy] A respawned player's new body gets the gun from the RESPAWN script, its speed set in the body's first tic.
-  await cap.exec(player.c, "kill");
-  await cap.waitTics(sc, 40);
   await give("on a respawned body", async () => {
+    await cap.exec(player.c, "kill");
+    await cap.waitTics(sc, 40);
     await cap.exec(player.c, "+use");
     await cap.waitTics(sc, 5);
     await cap.exec(player.c, "-use");

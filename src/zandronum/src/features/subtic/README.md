@@ -79,7 +79,7 @@ Hooks:
   the checks that predict a set (`ms_RunsAhead`, `ms_DrawReaches`, `ms_DrawLands`, `ms_LandsOn`) walk the frames by real time at
   the actor's speeds (`FrameWalk`, `ComputeWalkStep`), from its carry, from none after a spawn, or as far as one tic can pass where
   the carry is not known; the rest use `IsTimed`; a seed's or hard set's carry starts from none; a run-once check knows an entry's
-  place in its tic (`g_enteredPlace`), and `ms_RunBetween` dates frames by exact durations (`ComputeEntryTicsBack`); a new mirror's
+  place in its tic (`g_enteredPlace`; the state a record rests in has none, `ComputeMsEntryPlace`), and `ms_RunBetween` dates frames by exact durations (`ComputeEntryTicsBack`); a new mirror's
   spawn stay counts 16.16 time at its speeds (`ActorStateRaw`); an actor's last frames to its Stop (`MsLastOps`, and
   `capture.cpp`'s `SnapLastOps`) are met on the tics `FrameWalk::Rests` gives, and a way through a tic stops at a fraction
   (`MsWayOps`). `capture.cpp`: `SnapLastOps::instant` counts any frame a tic can pass at the actor's speeds; `snap_ChainReaches` walks as far as one tic can

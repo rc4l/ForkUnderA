@@ -281,6 +281,17 @@ TEST(SnapshotAnim, ARunOnceTellsTwoEntriesOfOneTicApart)
 	EXPECT_EQ(0x4000, ring.e[ring.head].pos);
 }
 
+// [Doruk-Aksoy] features/subtic: a lap the mirror ran half way into a tic, then the record that tells that lap, whose set enters it at 0.
+TEST(SnapshotAnim, ARecordsSetDoesNotRunTheLapItsMirrorMadeThatTic)
+{
+	SnapMsRing<int> ring = {};
+	SnapMsReplay<int> replay = {};
+	ComputeMsPush(ring, 2, 434, 434, true, 0x8000);
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 2, 434, 0, ComputeMsEntryPlace(true, 0))) << "the lap the record tells";
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 2, 434, 0, ComputeMsEntryPlace(false, 0))) << "a later lap of the tic the mirror walks to";
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 2, 435, 0, ComputeMsEntryPlace(true, 0))) << "the next tic's";
+}
+
 // [Kaori-Chani] 4bc44d9's observer: a loop ran on 939 and 943, a stale record set it back to 939,
 // and neither lap runs again, while the next one and another state's earlier run still do (c44d11).
 TEST(SnapshotAnim, ALoopSetBackALapRunsNoLapItRan)

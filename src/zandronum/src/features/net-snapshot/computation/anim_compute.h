@@ -221,6 +221,9 @@ inline bool ComputeMsRunOnce(const SnapMsRing<State> & ring, SnapMsReplay<State>
 	return (bRanSince == false);
 }
 
+// [Doruk-Aksoy] features/subtic: the place in its tic ComputeMsRunOnce takes for an entry, none for the state a record rests in, as the record tells its tic alone and the place its set enters at is not the server's.
+int ComputeMsEntryPlace(bool recordRests, int entered);
+
 // [Kaori-Chani] ComputeMsRunOnce's slack for a state whose entries stand shortest tics apart:
 // under that and at most the early slack, which a state that never ends takes.
 int ComputeMsRunSlack(int shortest);

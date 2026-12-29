@@ -703,7 +703,9 @@ record rests in (`ghost_StateChainDeadEnds`, `ComputeDeadEnds` in [ended.md](end
 in `MsReachOps`, `ms_Lap`, `ms_RunBetween`). A record's told phase and carry
 (`SNAPGRP_SUBTIC`) go on the mirror where a set enters the record's state, before the aging walks on
 from them, and on a mirror that agreed with the record on its state only where its own carry rounds
-off the told one; a record telling none leaves no carry. A told marine sprite
+off the told one and it is in the record's own pass of a loop (`ms_OnOtherPass`), as tics that come
+together leave it a lap behind for a moment, with the carry of that lap; a record telling none leaves
+no carry. A told marine sprite
 (`SNAP_PROPS4_MARINE`) is kept by NetID and drawn over the spawn sprite each frame, as
 `AScriptedMarine::Tick` does. A told exact alpha is kept by
 NetID too, and drawn while the render word's 63rd is the one it rounds to, the 63rd itself

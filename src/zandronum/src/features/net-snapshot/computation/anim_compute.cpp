@@ -136,6 +136,11 @@ int zx::netsnapshot::ComputeMsBehindTicsLeft(bool bJumps, int ticsLeft)
 	return bJumps ? ticsLeft : 0;
 }
 
+int zx::netsnapshot::ComputeMsEntryPlace(bool recordRests, int entered)
+{
+	return recordRests ? SNAP_MS_NOPOS : entered;
+}
+
 int zx::netsnapshot::ComputeMsRunSlack(int shortest)
 {
 	if (shortest < 0)

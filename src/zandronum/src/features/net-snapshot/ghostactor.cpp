@@ -1454,6 +1454,8 @@ struct GhostToldSubTic
 	const FState*	pState;
 };
 static GhostToldSubTic						g_toldSubTic = { false, false, 0, 0, NULL };
+// [Doruk-Aksoy] features/subtic: ghost_SetStateSafe enters the state the record rests in.
+static bool									g_bToldRests = false;
 
 // [Doruk-Aksoy] features/subtic: the record's told phase and carry onto a mirror on its state, a record telling none leaving no carry; bExact keeps a carry the wire's rounding agrees with.
 static void ghost_TakeToldSubTic(AActor* pActor, bool bExact)
@@ -1609,7 +1611,8 @@ static bool ms_RunsOnce(const FState* pState)
 		return true;
 	// [Doruk-Aksoy] features/subtic: at its place in the tic, so a fraction's second lap of one tic runs too.
 	const bool bRuns = ComputeMsRunOnce(*pRing, pRing->replay, pState, g_msDrawTic,
-		ms_RunSlack(*pRing, g_msSelf, pState), zx::subtic::g_enteredPlace);
+		ms_RunSlack(*pRing, g_msSelf, pState),
+		ComputeMsEntryPlace(g_bToldRests && (pState == g_toldSubTic.pState), zx::subtic::g_enteredPlace));
 	// [Kaori-Chani] The decision's line for fua_snap_debug_jumplog, the state with its draw tic.
 	if (fua_snap_debug_jumplog)
 		Printf("[jumpdraw] mirror id %u gametic %d once state %d clock %d runs %d\n", *pId,
@@ -2206,6 +2209,15 @@ static bool ms_AnotherPass(const MsRing& ring, const AActor* pActor, const FStat
 	return ms_LapsWithin(pActor, pWire,
 		ms_TicsApart(pActor, MIN(at, entryTic), MAX(at, entryTic)),
 		(ring.toldState == pWire) && (ring.toldEntry == at));
+}
+
+// [Doruk-Aksoy] features/subtic: whether a mirror on a record's state is in another pass of it than the one entered on entryTic, as after tics that came together, whose carry is not the record's; false with no entry kept.
+static bool ms_OnOtherPass(const MsRing* pRing, const AActor* pActor, const FState* pWire,
+	int entryTic)
+{
+	return (pRing != NULL) && (pWire != NULL) && (pRing->count > 0)
+		&& (pRing->e[pRing->head].state == pWire)
+		&& ms_AnotherPass(*pRing, pActor, pWire, pRing->e[pRing->head].clock, entryTic);
 }
 
 // The note's order, after the terminal hold its callers apply.
@@ -6886,11 +6898,13 @@ static unsigned int ghost_SetStateSafe(AActor* pActor, FState* pState, WORD want
 		const zx::subtic::PassedReport passed(pActor);
 		if (bRested)
 			zx::subtic::SetActorCarry(pActor, 0);
+		g_bToldRests = bRested;
 		// [Kaori-Chani] A record's state runs its actions where ms_RecordSet owes them.
 		if (g_msSetOwed >= 0)
 			ms_SetStateSpawning(pActor, pState, (unsigned int)g_msSetOwed);
 		else
 			pActor->SetState(pState, true);
+		g_bToldRests = false;
 		g_msWayDone = NULL;
 		// [Doruk-Aksoy] features/subtic: the server's phase and carry on its state, before the aging walks on from them.
 		if (pActor->state == pState)
@@ -11114,8 +11128,9 @@ void zx::netsnapshot::GhostFrame()
 						wantSprite, wantFrame, pose.tics, pose.appearAgeTics,
 						pose.appearToldTics, SNAPPROBE_ROUTE_RECORD);
 				}
-				// [Doruk-Aksoy] features/subtic: a mirror agreeing on the record's state, with no set, keeps its own carry unless the told one is off it.
-				if (pActor->state == pWireState)
+				// [Doruk-Aksoy] features/subtic: a mirror agreeing on the record's state, with no set, keeps its own carry unless the told one is off it, or is another pass's of a loop the mirror is a lap off in.
+				if ((pActor->state == pWireState) && (ms_OnOtherPass(pRing, pActor, pWireState,
+					NewestGameTic() - (int)pose.appearAgeTics - 1) == false))
 					ghost_TakeToldSubTic(pActor, true);
 			}
 
