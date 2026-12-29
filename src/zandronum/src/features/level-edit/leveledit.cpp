@@ -68,8 +68,8 @@ namespace zx { namespace leveledit {
 
 namespace {
 
-const int kEditSaveVersion = 4584;
-const int kDigSaveVersion = 4585;
+const int kEditSaveVersion = 4586;
+const int kDigSaveVersion = 4587;
 const double kFullTurn = 2 * 3.14159265358979323846;
 
 struct Edits
