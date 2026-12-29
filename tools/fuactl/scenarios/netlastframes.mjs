@@ -159,8 +159,11 @@ const lettersOf = (marks) => marks.map(([l]) => l).filter((l) => l !== TIMED).jo
 const timedOf = (marks) => marks.filter(([l]) => l === TIMED);
 
 const invalid = (f) => `${f}, so the fixture is invalid`;
-// [Kaori-Chani] The server's faults: an actor still there, a way none can go or none went, no
-// marker for a timed frame, and a marker only a client makes.
+// [Kaori-Chani] The spots of every case with a case's frames, whose ways are drawn alike.
+const drawnAlike = (at, cases, c) => at.filter((_, i) =>
+  (cases[i].death ?? cases[i].end) === (cases[c].death ?? cases[c].end)).flat();
+// [Kaori-Chani] The server's faults: an actor still there, a way none can go or none of its kinds
+// went, no marker for a timed frame, and a marker only a client makes.
 export function serverFaults(rows, cases = CASES) {
   const { at, off } = marksAt(rows, SAID, cases), faults = [];
   const left = (rows || []).filter((r) => /^ZxLast\d/.test(r.c) && (r.sprite !== "TNT1A")).length;
@@ -170,8 +173,9 @@ export function serverFaults(rows, cases = CASES) {
     const odd = at[c].filter((s) => (timedOf(s).length !== 1) || !ways.includes(lettersOf(s)));
     if (odd.length) faults.push(invalid(`${odd.length} of the ${name} case went by `
       + `"${odd[0].map(([l]) => l).join("")}"`));
-    for (const w of ways.filter((x) => !at[c].some((s) => lettersOf(s) === x)))
-      faults.push(invalid(`no ${name} case went by "${w}"`));
+    for (const w of ways.filter((x) => !drawnAlike(at, cases, c)
+      .some((s) => lettersOf(s) === x)))
+      faults.push(invalid(`no ${name} case went by "${w}", nor any like it`));
   }
   if ((rows || []).some((r) => String(r.c).startsWith(MARK)))
     faults.push(invalid("it made a marker, which only a client makes"));

@@ -21,6 +21,18 @@ test("each Death's first tic ends in a timed frame, every jump to a label it has
   assert.ok(buildFirstFramesPk3().length > 0);
 });
 
+test("a way one kind never drew is a fault only where no kind drew it", () => {
+  const rows = (kinds) => CASES.flatMap((c, i) => Array.from({ length: SPOTS }, (_, k) => {
+    const { x, y } = spotOf(i, k, CASES), one = kinds.includes(c.kind);
+    return ["T", ...c.ways[one ? 0 : k % c.ways.length]]
+      .map((l) => ({ c: SAID + l, x, y, z: 100 }));
+  }).flat());
+  assert.deepEqual(serverFaults(rows(["monster"]), CASES), []);
+  const none = serverFaults(rows(KINDS), CASES), two = CASES.filter((c) => c.ways.length > 1);
+  assert.equal(none.length, two.length);
+  assert.ok(none.every((f) => /case went by "AC", nor any like it/.test(f)));
+});
+
 test("a client makes what each Death's own way does, and no other's", () => {
   const rows = (prefix, way) => CASES.flatMap((c, i) => Array.from({ length: SPOTS }, (_, k) => {
     const { x, y } = spotOf(i, k, CASES);
