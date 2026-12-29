@@ -116,7 +116,8 @@ A range or sight check on the way goes as the server's did, since the state the 
 
 A Death or a Spawn may last, and end in zero-tic states and then `Stop`. The server runs those and
 destroys the actor in one tic, so again no capture holds it in them, and each client's mirror stops
-in the last timed state, as its own `Stop` would destroy it.
+in the last timed state, as its own `Stop` would destroy it (`ComputeDeadEnds`: frames that a speed or
+their fractions fit in what is left of the tic are instant here too).
 
 **With no jump in them** the client needs no telling. `ms_RunLast` in [ghostactor.md](ghostactor.md)
 runs what the mirror's walk had left, as its plain leave comes. Each state runs once, on the tic it
@@ -147,14 +148,17 @@ its frames were due (`ComputeLastRuns`): not yet due, it was removed. But a leav
 after a lost datagram or behind a death's copies, and a stay a script cut short may have been told
 in the datagram lost. So a client also takes one that was due up to 12 tics later
 (`SNAP_LAST_EARLY`) for one that ran out, dated by the leave (`ComputeLastTic`), and the server
-tells of each one removed with 35 tics or fewer to go (`SNAP_LAST_WITHIN`, `ComputeLastLeft`, a fast
-or slow monster's stays by `ComputeStayLeast`), by a last record with nothing to run. It does so
+tells of each one removed with 35 tics or fewer to go (`SNAP_LAST_WITHIN`, `ComputeLastLeft`, each
+stay by `FrameWalk::Rests` as `SetState` would time it: a fast or slow monster's, a fraction of a tic
+and a sped frame's, features/subtic), by a last record with nothing to run. It does so
 only where a client would make something, so one removed earlier, one that would rest or loop, and
 one with no such effect cost nothing. An item is as likely picked up, which is a plain leave too, so
 it is taken only once due.
 
 **Limits.** An item picked up within a lost datagram of its `Stop` makes its last effects. One that
 its own last frame removes before the `Stop`, by a special and not by running out, makes none.
+Instant frames with a jump among them, before a frame that rests a tic and then the `Stop`, are now
+and then lost, more so on a lossy link, whole frames and sub-tic ones alike (netrestframes).
 
 ## A Death that lasts, whose way isn't told
 

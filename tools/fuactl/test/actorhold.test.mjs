@@ -11,6 +11,9 @@ const chase = (t) => `TROO${"ABCD"[Math.floor((walk(t) + 80) / 2) % 4]}`;
 
 const shot = (t) => (t < 25 ? { sprite: "BAL1A" } : t < 40 ? { sprite: `BAL1${"CDE"[Math.floor((t - 25) / 5)]}` } : null);
 
+// [Doruk-Aksoy] A clock of frames of three and a half tics, 25 in as the holds begin.
+const halves = (t) => ({ sprite: `POSS${"ABCD"[Math.floor((((t + 25) % 14 + 14) % 14) / 3.5)]}` });
+
 // [Doruk-Aksoy] Every actor as it should be `t` tics into its hold.
 const IDEAL = {
   ruler: (t) => ({ sprite: clock(t) }),
@@ -35,6 +38,8 @@ const IDEAL = {
   dart: (t) => ({ sprite: `BAL1${"AB"[Math.floor((walk(t) + 40) / 2) % 2]}` }),
   ...Object.fromEntries(Object.entries(SHOTS).flat().map((name) => [name, shot])),
   morph: (t) => ({ sprite: `SPOS${"AB"[Math.floor((t + 40) / 4) % 2]}` }),
+  half: (t) => halves(t > 0 ? Math.max(t - HOLD, 0) : t),
+  freehalf: (t) => halves(t),
 };
 const BALLS = { shooter: (t) => (t > HOLD + 2 ? 1 : 0), posed: (t) => (t > HOLD + 2 ? 1 : 0), state: (t) => (t > HOLD + 8 ? 2 : t >= 10 ? 1 : 0) };
 const faultsWith = (world = {}, balls = {}) => {
@@ -83,6 +88,8 @@ const WRONG = [
   ["a shot that never hits", { dartever: () => ({ sprite: "BAL1A" }) }, /the dartever held as it hit/],
   ["a Death a tic short", { bouncer: (t) => (t === 39 ? null : shot(t)) }, /the bouncer held as it hit/],
   ["a free shot that never hits", { freebolt: () => ({ sprite: "BAL1A" }) }, /freebolt never held .* prove nothing/],
+  ["a half tic hold that animates", { half: (t) => halves(t) }, /held actor of half tics shows/],
+  ["a half tic hold a tic short", { half: (t) => halves(t > 0 ? Math.max(t - HOLD + 1, 0) : t) }, /released actor of half tics shows/],
   ["a morph held too", { morph: () => ({ sprite: "SPOSA" }) }, /not its new class moving/],
 ];
 for (const [what, world, want] of WRONG) test(`${what} is a fault`, () => assert.ok(faultsWith(world).some((f) => want.test(f)), faultsWith(world).join("; ")));

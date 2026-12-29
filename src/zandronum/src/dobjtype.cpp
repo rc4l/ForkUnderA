@@ -40,6 +40,7 @@
 #include "v_text.h"
 #include "features/name-memo/computation/namememo_compute.h"   // [Doruk-Aksoy] class lookups remembered by the name's pointer
 #include "features/decorate-uzdoom/computation/clientside_compute.h"   // [Doruk-Aksoy] ComputeSpawnIsTransient
+#include "features/subtic/subtic.h"   // [Doruk-Aksoy] FreeClass
 
 #include <atomic>
 
@@ -185,6 +186,7 @@ void PClass::StaticFreeData (PClass *type)
 			delete type->ActorInfo->ColorSets;
 			type->ActorInfo->ColorSets = NULL;
 		}
+		zx::subtic::FreeClass(type->ActorInfo);	// [Doruk-Aksoy] features/subtic
 		delete type->ActorInfo;
 		type->ActorInfo = NULL;
 	}

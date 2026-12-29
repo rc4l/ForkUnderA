@@ -538,8 +538,9 @@ ClentAnimatesFn SetAnimatesLookup(ClentAnimatesFn fn);
 // An entity's properties off its class defaults, for the mirror that draws them.
 // [Kaori-Chani] With its user-variable words in place, and the last game tic whose actions they
 // hold, the one before the snapshot's, as a mirror's clock counts.
+// [Doruk-Aksoy] And its timing values' bytes in place (features/subtic).
 typedef void (*ClentPropsFn)(unsigned int id, const SnapProps & props, const SnapUserWords & words,
-	int gameTic);
+	const SnapTimingBytes & timing, int gameTic);
 
 // A remote player's psprite record (state on the event bit) for player_t.
 // [Kaori-Chani] `ageTics` is how far the newest frame is past the one the record came in.
@@ -557,6 +558,8 @@ ClentDetourFn SetDetourSink(ClentDetourFn fn);
 // Property events applied, and ones refused for a body that did not hold what its flags
 // claimed; for the client's census line.
 void PropsEventStats(unsigned int & applied, unsigned int & bad, bool reset);
+// [Doruk-Aksoy] features/subtic: records applied with a phase and carry, and property sets with timing values and their bytes.
+void SubTicWireStats(unsigned int & records, unsigned int & sets, unsigned int & setBytes, bool reset);
 
 }} // namespace zx::netsnapshot
 

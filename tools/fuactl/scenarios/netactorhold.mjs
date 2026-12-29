@@ -15,7 +15,7 @@ const MAX_LEAD_MS = 200, MAX_LAG_MS = 250, LAG_STEP_MS = 5;
 // [Doruk-Aksoy] The samples at the end of a phase that are right even where loss brought a change late.
 const SETTLED = 35;
 export const STARTS = [[256, 256], [128, 128], [384, 128], [128, 384]];
-export const DRAWN = ["ruler", "long", "shorter", "forever", "walker", "shooter", "posed", "pain", "killed", "caco", "demon", "latepain", "nopain", "keeps", "state", "soul", "sleeper", "wound", "reheld"];
+export const DRAWN = ["ruler", "long", "shorter", "forever", "walker", "shooter", "posed", "pain", "killed", "caco", "demon", "latepain", "nopain", "keeps", "state", "soul", "sleeper", "wound", "reheld", "half", "freehalf"];
 export const LATE = ["long", "demon", "walker"];
 // [Doruk-Aksoy] The most tics a held shot's Death may differ from its free twin's on a client, whose far mirrors take turns advancing.
 const MAX_DEATH_OFF = 3;

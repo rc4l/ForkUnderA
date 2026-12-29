@@ -568,6 +568,14 @@ Which classes' user variables travel, which a mirror holds at 0 unless the props
   from the actor again where the set is written; a set past `SNAP_PROPS_USERWORDS_MAX` is counted
   as truncated, and `UserWordCaptureStats` gives the most words a captured actor held since the
   report, for the `[snap] user words` line.
+- `PropTimingBytes`: an actor's features/subtic timing values packed now (`SNAP_PROPS4_SPEEDS`,
+  `SNAP_PROPS4_MINTICS`, a pawn's `SNAP_PROPS4_WEAPONS`), after the words the set sends, with the
+  flags they need, as the sender writes a set; the capture keeps their hashes in the set, so a
+  value moving moves the slot, and an actor with values of its own, or a pawn holding a weapon
+  with some, is off its class's. Every own value goes, a frame's as well as a script's, each
+  block marking the phases a frame set last (`ActorFrameSet`), and the held weapons go the ready
+  and pending ones first (`ComputeHeldWeaponOrder`). A record of an actor keeping sub-tic timing carries its phase
+  and carry (`ActorTimingNow`, `ComputeWirePhase`, `ComputeWireCarry`, `SNAPGRP_SUBTIC`).
 - `IsSetterState`: a frame that sets a user variable, A_SetUserVar's four or a `{ }` block that
   calls one or assigns one. `MirrorRunsSetter`: such a frame on a mirror of a class whose words
   props carry, which the mirror runs (`MirrorSpawnAction`, a block's `CallRunsOn`) and holds under
@@ -610,7 +618,11 @@ tallied only under `fua_snap_classcensus` as the dirty census is, which netfastf
   random duration; or a clean walk that landed elsewhere. Its Fast/Slow reasons are never named
   since Fast and Slow states walk scaled. `fua_snap_unwalkable` lists every class, or those
   whose name holds its argument, and `snap_UnwalkWindowEnd` clears the tallies as the report
-  window resets.
+  window resets. `ComputeUnwalkSubTicReason` names a walk that crossed a sub-tic frame for that
+  instead, a stopped walk keeping its own. `TimedActorByNetID` hands `AppearDerivable` the
+  server's actor of a net id, and a state it plays sped (`zx::subtic::ActorStateSped`: its phase
+  now, or its own label's) stops the walk as a fraction would, the one it starts from included;
+  its other states walk as any actor's do, so speeds on a phase it is not in send no APPEAR.
 
 Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)):
 - `NoteSpawnNetID`: a NetID handed out, counted by what spawned it.

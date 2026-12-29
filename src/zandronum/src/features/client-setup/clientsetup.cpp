@@ -50,7 +50,7 @@ void zx::clientsetup::CacheClass(FActorInfo *pInfo)
 	for (const FState *p = pFirst; (p != NULL) && (count < kMaxFrames); p = p->GetNextState())
 	{
 		SetupFrame &f = frames[count++];
-		f.bTimed = (p->Tics != 0) || (p->TicRange != 0);
+		f.bTimed = p->IsTimed();
 		f.bFlows = (p->GetNextState() != p + 1);
 		f.bOtherLabel = cs_Has(starts, p);
 		f.bInherited = (pInfo->OwnsState(p) == false);

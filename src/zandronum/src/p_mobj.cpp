@@ -35,6 +35,7 @@
 #include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
 #include "features/actor-motion/actormotion.h"	// [Doruk-Aksoy] Forget
+#include "features/subtic/subtic.h"	// [Doruk-Aksoy] EnterActorFrame, ForgetActor
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] NoteState, ActionScope, Forget
 #include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] SkipsClock, Held, Forget, Serialize
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] kHurtMonsters
@@ -834,6 +835,9 @@ void AActor::Serialize (FArchive &arc)
 	// [Doruk-Aksoy] uzdoom@6d00e4a3f3: what A_ChangeModel and the model flag actions changed, from 4577 on.
 	if (SaveVersion >= 4577)
 		zx::changemodel::Serialize(arc, this);
+	// [Doruk-Aksoy] features/subtic: its carry from kSubTicSaveVersion on; an older save's actors start without one.
+	if (SaveVersion >= zx::subtic::kSubTicSaveVersion)
+		zx::subtic::SerializeActor(arc, this);
 	// [Doruk-Aksoy] features/actor-hold: a held actor's tics left, pose and debts.
 	zx::actorhold::Serialize(arc, this);
 
@@ -1039,7 +1043,20 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 			prevsprite = -1;
 		}
 		state = newstate;
-		tics = GetTics(newstate);
+		// [Doruk-Aksoy] features/subtic: a fractional frame, or one entered with a carry, rests by its exact time.
+		int subTicCarry = -1;
+		int carryBefore = 0;
+		if (zx::subtic::ActorNeedsSubTic(this, newstate))
+		{
+			carryBefore = zx::subtic::ActorCarry(this);
+			const zx::subtic::FrameTics ft = zx::subtic::EnterActorFrame(this, newstate, zx::decorateuzdoom::IsClientSide(this) ? newstate->GetClientSideTics() : newstate->GetTics());
+			tics = ft.tics;
+			subTicCarry = ft.carry;
+		}
+		else
+			tics = GetTics(newstate);
+		// [Doruk-Aksoy] features/subtic: the frame and its place in the tic, for a report open on this actor.
+		zx::subtic::NotePassed(this, newstate, carryBefore, subTicCarry >= 0);
 		// [Kaori-Chani] features/net-snapshot: the entry and its tic, which a capture dates by.
 		zx::netsnapshot::NoteStateEntry (this);
 		// [Doruk-Aksoy] features/move-record: entering See, Spawn or Idle ends a move's record.
@@ -1107,6 +1124,9 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		// [Kaori-Chani] features/net-snapshot: a mirror at its actor's end goes the way it went.
 		if (bMirrorRuns && zx::netsnapshot::MirrorTakesTurn (this, newstate))
 			return false;
+		// [Doruk-Aksoy] features/subtic: a code pointer or a mirror's turn that jumped started the next frame where this one started, so only a frame it left keeps its carry.
+		if (subTicCarry >= 0 && state == newstate)
+			zx::subtic::SetActorCarry(this, subTicCarry);
 		newstate = newstate->GetNextState();
 
 		// [BB] Workaround to break client side infinite loops in DECORATE definitions.
@@ -5831,6 +5851,13 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	FState *st = actor->SpawnState;
 	actor->state = st;
 	actor->tics = clientSide ? st->GetClientSideTics() : st->GetTics();
+	// [Doruk-Aksoy] features/subtic: a fractional spawn frame, or a class with speeds, times the spawn frame exactly.
+	if (zx::subtic::ActorNeedsSubTic(actor, st))
+	{
+		const zx::subtic::FrameTics ft = zx::subtic::EnterActorFrame(actor, st, actor->tics);
+		actor->tics = ft.tics;
+		zx::subtic::SetActorCarry(actor, ft.carry);
+	}
 	
 	actor->sprite = st->sprite;
 	actor->frame = st->GetFrame();
@@ -6301,6 +6328,9 @@ void AActor::Destroy ()
 	zx::actormotion::Forget( this );
 	// [Doruk-Aksoy] features/move-record: and its move's record.
 	zx::moverecord::Forget( this );
+
+	// [Doruk-Aksoy] features/subtic: and its carry.
+	zx::subtic::ForgetActor( this );
 
 	// [MGOOOOOO] features/sticky: its stick ends, and its host counts it no more.
 	zx::sticky::Forget( this );
