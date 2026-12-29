@@ -195,6 +195,7 @@ int ChangePlane(const sector_splane_t (&rc)[2], const sector_splane_t (&live)[2]
 	return change;
 }
 template <class R, class L> int ChangeShape(const R &rc, const L &live) { return Same(rc, live) ? 0 : kShape; }
+template <class R, class L> int ChangePlacement(const R &rc, const L &live) { return Same(rc, live) ? 0 : kPlacement; }
 template <class R, class L> int ChangeLook(const R &rc, const L &live) { return Same(rc, live) ? 0 : (kLook | kShape); }
 
 template <class R, class L> void Take(R &rc, const L &live) { rc = live; }

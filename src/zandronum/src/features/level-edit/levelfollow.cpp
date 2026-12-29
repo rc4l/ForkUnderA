@@ -140,7 +140,6 @@ void FollowGroup(const MovedGroup &g, const MapModel &model, FlatCarries &carrie
 			continue;
 		const Motion was = CarryOf(*floor), m = g.home ? ComputeUndone(was) : g.motion;
 		SetCarry(f.sector, f.control, g.home ? Motion{ 0, 0, 0, Point{ 0, 0 } } : ComputeJoined(was, m));
-		sectors[f.sector].NoteChanged();
 		if (!f.sole)
 			continue;
 		// [Doruk-Aksoy] Nothing else shows this slope, so it can go along whole; one shown elsewhere too stays, being the one plane of both.
@@ -191,6 +190,9 @@ void SetCarry(int sector, int control, const Motion &carry)
 		floors[i]->carriedY = carry.dy;
 		floors[i]->carriedAngle = carry.angle;
 	}
+	// [Doruk-Aksoy] features/gamecopy: nothing else about the sector says its 3D floors are to be copied again.
+	sectors[sector].floorCarries++;
+	sectors[sector].NoteChanged();
 }
 
 void PlaceOnFloor(const F3DFloor &floor, const sector_t *model, fixed_t &x, fixed_t &y, angle_t &angle)

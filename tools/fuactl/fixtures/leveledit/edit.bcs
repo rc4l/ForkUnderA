@@ -308,7 +308,7 @@ script 930 ( void ) {
    fua_RotateSector( Tagged( 4 ), 0.25 );
    fua_MoveLine( fua_LineWithId( 22, 0 ), 0.0, -64.0 );
    fua_AddSector( 704.0, 704.0, 64.0, 6, 9 );
-   fua_MoveSector( Tagged( 6 ), 48.0, 32.0 );
+   fua_MoveSector( Tagged( 6 ), 28.0, 20.0 );
    // What goes along: a 3D floor, a slope, the sectors inside, and all of it home again.
    Turn( 30, 192.0, 24.0, -16.0 );
    Turn( 31, 448.0, -16.0, 24.0 );
@@ -342,6 +342,9 @@ script 930 ( void ) {
    Floor_LowerByValue( 17, 2048, 24 );
    fua_RemoveVertex( back );
    fua_RemoveSector( pit );
+   // The rest of the slab's way with nothing else going, so only its picture going along says the sector changed.
+   Delay( 1 );
+   fua_MoveSector( Tagged( 6 ), 20.0, 12.0 );
 }
 
 int g_seed = 7;

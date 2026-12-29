@@ -37,7 +37,7 @@ reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modd
   meets in turn. One with no room ahead goes to the nearest spot that fits it (`ComputePushSpots`).
 - **What goes along** with a moved sector (`levelfollow`): the sectors inside it (`MapModel::SectorsWithin`), the flats' pictures (`ComputeFollowedFlat`), slopes
   (`ComputeFollowedSlope`) and the 3D floors shown in it. A 3D floor takes its picture from its control sector, which stays, so each `F3DFloor` has how far its sector
-  carried it, and the mesh bake and the automap add that (`PlaceOnFloor`). One that goes on in a sector outside, as water does, stays with that (`FloorsFollowing`). A sloped control
+  carried it, and the mesh bake and the automap add that (`PlaceOnFloor`). `sector_t::floorCarries` counts those, for `features/gamecopy` to copy the sector's 3D floors again. One that goes on in a sector outside, as water does, stays with that (`FloorsFollowing`). A sloped control
   sector tilts along when nothing else shows it. A floor or ceiling that only goes on with those of the sectors round the group, alike in all but its light, stays
   (`ComputeGoesOn`), so the ground under a 3D floor doesn't slide with it. A sector whose corners are all home again (`ResetVertex`) gets everything back.
 - **A view on board** steps with the sector, since walls are drawn where they are now, and eases only the rider's own steps (`RideOf`).
