@@ -53,6 +53,39 @@ TEST(FinaleSource, ALevelEndShowsNothingOutsideSinglePlayer)
 	EXPECT_EQ(FinaleSource::None, ComputeFinaleSource(f));
 }
 
+// [Doruk-Aksoy] CHANGELEVEL_NOFINALE turns off every text between levels, forced ones too.
+TEST(FinaleSource, ASuppressedLevelEndShowsNothing)
+{
+	FinaleFacts exitText, enterText, mapText;
+	exitText.thisClusterHasExitText = true;
+	enterText.nextClusterHasEnterText = true;
+	mapText.mapEntryFound = mapText.mapEntryHasText = true;
+	FinaleFacts forced = exitText;
+	forced.sameCluster = forced.forceClusterText = true;
+	for (FinaleFacts f : { exitText, enterText, mapText, forced })
+	{
+		EXPECT_NE(FinaleSource::None, ComputeFinaleSource(f));
+		f.suppressed = true;
+		EXPECT_EQ(FinaleSource::None, ComputeFinaleSource(f));
+	}
+}
+
+// [Doruk-Aksoy] An ending shows the same with CHANGELEVEL_NOFINALE as without it.
+TEST(FinaleSource, AnEndingIgnoresSuppression)
+{
+	for (int bits = 0; bits < 8; bits++)
+	{
+		FinaleFacts f;
+		f.ending = true;
+		f.mapEntryFound = (bits & 1) != 0;
+		f.mapEntryHasText = (bits & 2) != 0;
+		f.noClusterText = (bits & 4) != 0;
+		const FinaleSource without = ComputeFinaleSource(f);
+		f.suppressed = true;
+		EXPECT_EQ(without, ComputeFinaleSource(f)) << "facts " << bits;
+	}
+}
+
 TEST(FinaleSource, AFoundEntryWinsAndAClearedOneShowsNothing)
 {
 	FinaleFacts f;
