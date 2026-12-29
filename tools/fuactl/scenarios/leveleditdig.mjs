@@ -39,7 +39,7 @@ const RULES = { deepest: [48, 48, 48, 48], sum: [96, 96, 96, 96], piecesSum: [32
 const STATE = [...Object.values(RULES).flat().map((depth) => ["depth", depth]), ["pits", 15], ["one", 1], ["apart", 1], ["clipped", 24], ["room", 0], ["byroom", 56], ["fell", -48], ["other", -32]];
 // [Doruk-Aksoy] What each script says, in order.
 export const WANT = {
-  960: [["badflags", -1], ["nodepth", -1], ["wall", -1], ["clip", 1], ["clip", 1], ["again", 1], ...STATE, ["done", 1]],
+  960: [["badflags", -1], ["nodepth", -1], ["wall", -1], ["clip", 1], ["clip", 1], ["again", 1], ["tagged", 1], ...STATE, ["done", 1]],
   961: [...STATE, ["done", 1]],
   962: [["same", 1], ["raised", 8], ["standing", -8], ["filled", 1], ["ground", 0], ["ontop", 0], ["piece", 1], ["clipped", 1], ["byroom", 0], ["beside", 32], ["again", 1], ["depth", 40], ["done", 1]],
 };

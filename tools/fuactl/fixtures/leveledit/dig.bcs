@@ -65,9 +65,11 @@ script 960 ( void ) {
       Delay( 1 );
    }
    Say( "clip", fua_DigSector( 30.0, 1100.0, 64.0, 8, 71, 24.0, FUA_DIG_CLIP ) > 0 );
-   Say( "clip", fua_DigSector( 1000.0, 512.0, 64.0, 8, 72, 24.0, FUA_DIG_CLIP ) > 0 );
-   Say( "again", fua_DigSector( 1000.0, 540.0, 64.0, 8, 72, 40.0, FUA_DIG_CLIP + FUA_DIG_SUM, 56.0 ) == fua_TaggedSector( 72, 0 ) );
+   int pit = fua_DigSector( 1000.0, 512.0, 64.0, 8, 72, 24.0, FUA_DIG_CLIP );
+   Say( "clip", pit > 0 );
+   Say( "again", fua_DigSector( 1000.0, 540.0, 64.0, 8, 72, 40.0, FUA_DIG_CLIP + FUA_DIG_SUM, 56.0 ) == pit );
    Delay( 35 );
+   Say( "tagged", fua_TaggedSector( 72, 0 ) == pit );
    Rows();
    Say( "done", 1 );
 }
