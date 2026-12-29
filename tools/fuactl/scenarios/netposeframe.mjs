@@ -288,6 +288,24 @@ export function readPose(text) {
   return pose;
 }
 
+// [Kaori-Chani] How many of fua_csnap_pauselog's lines a FAIL line carries, the rest counted.
+export const PAUSES_TOLD = 6;
+// [Kaori-Chani] A client's lines of fua_csnap_pauselog as one text, "" for none.
+export function pausesIn(log) {
+  const lines = [...String(log ?? "").matchAll(/pauselog: ([^\r\n]*)/g)].map((m) => m[1]);
+  const left = lines.length - PAUSES_TOLD;
+  return lines.slice(0, PAUSES_TOLD).join("; ") + (left > 0 ? `; and ${left} more` : "");
+}
+// [Kaori-Chani] And its fills a newer snapshot came after before the next, of those taken.
+export function lateFills(log) {
+  let late = 0, fills = 0;
+  for (const m of String(log ?? "").matchAll(/late snapshots: (\d+) of (\d+) fills/g)) {
+    late += Number(m[1]);
+    fills += Number(m[2]);
+  }
+  return `${late} of ${fills} fills had a newer snapshot come before the next`;
+}
+
 // [Kaori-Chani] A kind's figures: drawn still of moving, the gap, the frames held at a reach or a
 // record, the records missed, and the fill's anchors given up and quiet samples failed.
 export function poseCell(kind, k) {
@@ -486,6 +504,7 @@ export async function judgeNetplay(set, label, { config } = {}) {
   for (const m of set.clients) {
     await cap.exec(m.c, "fua_client_gamethread 1", { quietMs: 100 });
     await cap.exec(m.c, "cl_capfps 0", { quietMs: 100 });
+    await cap.exec(m.c, "fua_csnap_pauselog 1", { quietMs: 100 });
     await cap.exec(m.c, `fua_snap_stats ${STATS_S}`, { quietMs: 100 });
   }
   // [Kaori-Chani] One window let pass, as the first report covers frames from before the threads.
@@ -494,11 +513,14 @@ export async function judgeNetplay(set, label, { config } = {}) {
   await cap.sleep(STATS_S * 1000 * WINDOWS);
   const faults = [], figures = [];
   for (const m of set.clients) {
-    const judged = judgePose(readPose(readEngineLog(m.inst).slice(from.get(m))));
+    const log = readEngineLog(m.inst).slice(from.get(m)), pauses = pausesIn(log);
+    const judged = judgePose(readPose(log));
+    figures.push(`${who(m)}: ${lateFills(log)}${pauses && `, paused: ${pauses}`}`);
     faults.push(...judged.faults.map((f) => `${who(m)}: ${f}`));
     figures.push(`${who(m)}: ${judged.figures}`);
     // [Kaori-Chani] Sent, as the stats keep the engine talking past exec's quiet wait.
     await cap.send(m.c, "fua_snap_stats 0");
+    await cap.send(m.c, "fua_csnap_pauselog 0");
     await cap.send(m.c, "fua_client_gamethread 0");
   }
   const res = result(label, faults, "no mirror drawn still on a frame its pose moved");

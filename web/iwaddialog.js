@@ -88,10 +88,11 @@
     return wanted && { ...wanted, versions: lists.versions };
   }
 
-  // [rc4l] The page's start: stuck is whether this browser was told it cannot run the game, and answered what to start on (iwad.js's answer, or null for the page's own arguments) and whether anything popped up on the way.
+  // [rc4l] The page's start: stuck is whether this browser was told it cannot run the game, and answered what to start on (iwad.js's answer, or null for the page's own arguments) and whether anything popped up on the way; soFar is that answer as things stand.
   function begin({ status, box, folder, store, restartArgs, experience, settings, ini, log }) {
     const wanting = lacking(restartArgs, experience).catch((e) => { log('The game asked for could not be looked up: ' + (e.message || e)); return null; });
     const unable = wanting.then((wanted) => wanted && root.FuaIwad.cannotRun(navigator));
+    let soFar = () => null;
     async function answer() {
       const [wanted, cannot] = await Promise.all([wanting, unable, folder.recall()]);
       if (cannot) stuck({ status, box, ...cannot });
@@ -100,12 +101,13 @@
       const touch = root.FuaIwad.touchOnly(navigator, (query) => matchMedia(query).matches);
       if (touch) await message({ status, box, title: 'Phones and tablets aren’t supported yet', text: 'You can still try, but there are no touch controls.', label: 'Continue' });
       const asker = root.FuaIwad.asker({ wanted, versions: wanted.versions, store, folder, touch, takeIni: settings.take });
+      soFar = asker.soFar;
       const kept = await asker.settle();
       return kept ? { answer: kept, popped: touch } : { answer: await ask({ status, box, asker, wanted, touch, settings, ini }), popped: true };
     }
     // [rc4l] Whatever goes wrong while asking, the page starts as it would have without it.
     const answered = answer().catch((e) => { log('The game asked for could not be checked: ' + (e.message || e)); return { answer: null, popped: false }; });
-    return { stuck: unable.then(Boolean), answered };
+    return { stuck: unable.then(Boolean), answered, soFar: () => soFar() };
   }
 
   root.FuaIwadDialog = { begin };

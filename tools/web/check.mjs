@@ -307,6 +307,23 @@ export function iwadKept({ hidden, doom2 }) {
   return doom2 ? '' : 'the engine started without the file';
 }
 
+// [rc4l] The page's downloads kept in window.fuaSaved, as { name, size }, in place of being saved.
+const WATCH_SAVES = `window.fuaSaved = []; HTMLAnchorElement.prototype.click = function () { const { download: name, href } = this; fetch(href).then((r) => r.blob()).then(({ size }) => window.fuaSaved.push({ name, size })); };`;
+
+// [rc4l] A file from a data: address held back until window.fuaLetGo().
+const HOLD_FILE = `{ const real = window.fetch, held = new Promise((go) => { window.fuaLetGo = go; }); window.fetch = async (url, ...more) => { if (String(url).startsWith('data:')) await held; return real(url, ...more); }; }`;
+
+// [rc4l] Why "View WADs" opened while the page loads went wrong, or '': its files, one asked for early not saved on its own, the game starting behind it, or not once it was closed.
+export function wadsRetrieved({ rows, asked, early, begun, saved, off, started }) {
+  if (rows.join() !== 'doom2.wad,link.wad') return `it listed ${rows.join(', ')}`;
+  if (!asked) return 'a file still on its way did not wait for it';
+  if (early.join() !== 'link.wad') return `a file asked for on its way saved ${early.join(', ') || 'nothing'}`;
+  if (begun) return 'the game started behind it';
+  if (saved.map((f) => `${f.name} ${f.size > 0}`).join() !== 'link.wad true,doom2.wad true') return `it saved ${saved.map((f) => `${f.name} (${f.size})`).join(', ')}`;
+  if (!off) return 'its button stayed on with everything saved';
+  return started ? '' : 'the game did not start once it was closed';
+}
+
 // [rc4l] Why a page that lets no Freedoom stand in went wrong, or '': its words, or a button that could be pressed with nothing added.
 export function fileNeeded({ title, button, off }) {
   if (title !== 'This game needs doom2.wad') return `it said "${title}"`;
@@ -667,6 +684,33 @@ export const CHECKS = [
     evaluate: `(async () => { ${POPUP} return started(); })()`,
     until: EVAL,
     expect: iwadKept,
+  },
+  {
+    name: 'a page\'s files can be taken while they arrive, and the game waits',
+    query: '?',
+    init: `${FREEDOOM_COUNTS} ${HOLD_FILE} ${WATCH_SAVES} ${madeFor({ name: 'Test Link', connect: '127.0.0.1:10666', iwad: 'doom2.wad', freedoom: true, files: [{ name: 'link.wad', url: 'data:application/octet-stream;base64,UFdBRAAAAAAMAAAA', size: 12 }] })}`,
+    evaluate: `(async () => {
+      ${POPUP}
+      const wads = document.getElementById('cache'), all = wads.querySelector('.use'), names = () => window.fuaSaved.map((f) => f.name);
+      document.getElementById('cache-link').click();
+      await until(() => !wads.hidden && wads.querySelectorAll('.wad').length === 2);
+      const link = wads.querySelectorAll('.wad')[1];
+      link.click();
+      await until(() => link.querySelector('.mark.asked'));
+      const asked = !!link.querySelector('.mark.asked') && !names().length;
+      window.fuaLetGo();
+      await until(() => names().length);
+      ${pause(3000)}
+      const rows = [...wads.querySelectorAll('.wad strong')].map((e) => e.textContent), early = names(), begun = !!Module.fuaCommand;
+      all.click();
+      await until(() => names().length === 2 && wads.querySelectorAll('.mark.saved').length === 2);
+      const off = all.disabled;
+      wads.querySelector('.close').click();
+      await until(() => Module.fuaCommand);
+      return { rows, asked, early, begun, saved: window.fuaSaved, off, started: !!Module.fuaCommand };
+    })()`,
+    until: EVAL,
+    expect: wadsRetrieved,
   },
   // [rc4l] Nothing answers at its address, and the registry asked to pass the join on lists no such server.
   {

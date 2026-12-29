@@ -51,7 +51,6 @@
 // [BB] New #includes.
 #include "doomerrors.h"
 
-#include "features/iwad-registry/zx_iwadregistry.h" // [rc4l] fua IWAD registration
 #include "features/iwad-startup/computation/iwadstartup_compute.h" // [rc4l] which IWAD starts, and whether to ask
 #include "features/wad-folders/zx_wadfolders.h" // [rc4l] the player's WAD folders
 #include <cstddef>
@@ -444,43 +443,6 @@ int FIWadManager::ScanIWAD (const char *iwad)
 // 
 //==========================================================================
 
-// [rc4l] Register every IWAD in one folder, whatever the engine is doing about finding one.
-//
-// Separate from CheckIWAD because that runs only while the engine still needs an IWAD, and a -iwad
-// that resolves skips the whole directory search (see IdentifyVersion) along with the rest of the
-// player's collection.
-void FIWadManager::RegisterIWADsIn(const char *dir)
-{
-	if ((dir == NULL) || (*dir == '\0'))
-		return;
-
-	const char *slash = (dir[strlen(dir) - 1] != '/') ? "/" : "";
-
-	for (unsigned i = 0; i < mIWadNames.Size(); i++)
-	{
-		if (mIWadNames[i].IsEmpty())
-			continue;
-
-		FString path;
-		path.Format("%s%s%s", dir, slash, mIWadNames[i].GetChars());
-		FixPathSeperator(path);
-
-		// A stat per known name, with only files that exist opened at all.
-		if (!FileExists(path))
-			continue;
-
-		// [Doruk-Aksoy] One stored before and unchanged is not opened again, since every folder is asked at every launch.
-		if (zx::IwadIsRegistered(path.GetChars()))
-			continue;
-
-		// Still has to BE one, the name list being what to look for rather than what a file is.
-		if (ScanIWAD(path) == -1)
-			continue;
-
-		zx::RegisterIwad(path.GetChars());
-	}
-}
-
 #ifndef _WIN32
 // [rc4l] Every entry name in `dir`, for the case-insensitive IWAD lookup below.
 static void ListFolderNames (const char *dir, std::vector<std::string> &out)
@@ -501,20 +463,77 @@ static void ListFolderNames (const char *dir, std::vector<std::string> &out)
 }
 #endif
 
+// [Doruk-Aksoy] One folder a name is looked up in, its listing read only off Windows and only once a name is missing as spelled.
+struct FIwadFolder
+{
+	const char *Dir;
+	bool Listed;
+	std::vector<std::string> Entries;
+
+	explicit FIwadFolder (const char *dir) : Dir(dir), Listed(dir[0] == '\0') {}
+
+	// [Doruk-Aksoy] The path of `name` here, or "" when there is no such file.
+	FString Find (const char *name)
+	{
+		const char *slash = (Dir[0] && Dir[strlen (Dir)-1] != '/') ? "/" : "";
+		FString path;
+		path.Format ("%s%s%s", Dir, slash, name);
+		FixPathSeperator (path);
+#ifndef _WIN32
+		// [rc4l] The folder's names, listed only when a lower-case IWAD name is missing, so a DOOM2.WAD from Steam or GOG is found on a case-sensitive disk.
+		if (!FileExists (path))
+		{
+			if (!Listed)
+			{
+				ListFolderNames (Dir, Entries);
+				Listed = true;
+			}
+			const std::string match = zx::ComputeFindNameIgnoringCase (Entries, name);
+			if (!match.empty())
+			{
+				path.Format ("%s%s%s", Dir, slash, match.c_str());
+				FixPathSeperator (path);
+			}
+		}
+#endif
+		return FileExists (path) ? path : FString();
+	}
+};
+
+bool FIWadManager::ScanIwadInto (const FString &path, WadStuff &found)
+{
+	const int type = ScanIWAD (path);
+	// [rc4l] The type indexes mIWads, so it has to be a live row: scanning parses the
+	// candidate's own IWADINFO and can push new games, and a manager that never parsed
+	// has no rows at all. Reading past the end handed the assignment below a pointer
+	// that was not a string.
+	if (type < 0 || (unsigned)type >= mIWads.Size())
+		return false;
+	found.Path = path;
+	found.Name = mIWads[type].Name;
+	found.Type = type;
+	return true;
+}
+
+bool FIWadManager::FindOneIwad (const std::vector<int> &slots, const std::vector<std::string> &folders, const FString &mustBe, WadStuff &found)
+{
+	return zx::ComputeFirstIwadMatch (slots, folders, [&](int slot, const std::string &folder)
+	{
+		// [Doruk-Aksoy] A copy, since scanning a file can grow the name table.
+		const FString name = mIWadNames[slot];
+		WadStuff candidate;
+		const FString path = FIwadFolder (folder.c_str()).Find (name);
+		if (path.IsEmpty() || !ScanIwadInto (path, candidate) || (mustBe.IsNotEmpty() && mustBe.Compare (candidate.Name)))
+			return false;
+		found = candidate;
+		return true;
+	});
+}
+
 int FIWadManager::CheckIWAD (const char *doomwaddir, WadStuff *wads, unsigned int numwadslots)
 {
-	const char *slash;
-	int numfound;
-
-	numfound = 0;
-
-	slash = (doomwaddir[0] && doomwaddir[strlen (doomwaddir)-1] != '/') ? "/" : "";
-
-#ifndef _WIN32
-	// [rc4l] The folder's names, listed only when a lower-case IWAD name is missing, so a DOOM2.WAD from Steam or GOG is found on a case-sensitive disk.
-	std::vector<std::string> entries;
-	bool listed = (doomwaddir[0] == '\0');
-#endif
+	int numfound = 0;
+	FIwadFolder folder (doomwaddir);
 
 	// Search for a pre-defined IWAD.
 	//
@@ -528,44 +547,47 @@ int FIWadManager::CheckIWAD (const char *doomwaddir, WadStuff *wads, unsigned in
 	{
 		if (mIWadNames[i].IsNotEmpty() && wads[i].Path.IsEmpty())
 		{
-			FString iwad;
-			
-			iwad.Format ("%s%s%s", doomwaddir, slash, mIWadNames[i].GetChars());
-			FixPathSeperator (iwad);
-#ifndef _WIN32
-			if (!FileExists (iwad))
-			{
-				if (!listed)
-				{
-					ListFolderNames (doomwaddir, entries);
-					listed = true;
-				}
-				const std::string match = zx::ComputeFindNameIgnoringCase (entries, mIWadNames[i].GetChars());
-				if (!match.empty())
-				{
-					iwad.Format ("%s%s%s", doomwaddir, slash, match.c_str());
-					FixPathSeperator (iwad);
-				}
-			}
-#endif
-			if (FileExists (iwad))
-			{
-				wads[i].Type = ScanIWAD (iwad);
-				// [rc4l] The type indexes mIWads, so it has to be a live row: scanning parses the
-				// candidate's own IWADINFO and can push new games, and a manager that never parsed
-				// has no rows at all. Reading past the end handed the assignment below a pointer
-				// that was not a string.
-				if (wads[i].Type >= 0 && (unsigned)wads[i].Type < mIWads.Size())
-				{
-					wads[i].Path = iwad;
-					wads[i].Name = mIWads[wads[i].Type].Name;
-					numfound++;
-				}
-			}
+			const FString iwad = folder.Find (mIWadNames[i]);
+			if (iwad.IsNotEmpty() && ScanIwadInto (iwad, wads[i]))
+				numfound++;
 		}
 	}
 
 	return numfound;
+}
+
+// [Doruk-Aksoy] Every folder an IWAD is looked for in, in order.
+static std::vector<std::string> IwadSearchFolders ()
+{
+	std::vector<std::string> folders;
+	if (GameConfig->SetSection ("IWADSearch.Directories"))
+	{
+		const char *key;
+		const char *value;
+
+		while (GameConfig->NextInSection (key, value))
+		{
+			if (stricmp (key, "Path") == 0)
+			{
+				FString nice = NicePath(value);
+				FixPathSeperator(nice);
+				folders.push_back (nice.GetChars());
+			}
+		}
+	}
+	// [rc4l] The top of each of the player's WAD folders too, so an IWAD kept in a WAD dump is offered (features/wad-folders).
+	const std::vector<std::string> wadFolders = zx::wadfolders::SearchRoots();
+	folders.insert (folders.end(), wadFolders.begin(), wadFolders.end());
+	// [rc4l] uzdoom@86372fce3: Steam IWAD detection is no longer Windows-only. The candidate
+	// directories move into each platform's I_GetSteamPath -- the registry on Windows,
+	// Steam's libraryfolders/config VDFs on POSIX (posix/i_steam.cpp) -- so this just walks
+	// whatever it is handed. Before this, macOS and Linux found no Steam IWADs at all.
+	TArray<FString> steam_path = I_GetSteamPath();
+	for (unsigned i = 0; i < steam_path.Size(); ++i)
+	{
+		folders.push_back (steam_path[i].GetChars());
+	}
+	return folders;
 }
 
 //==========================================================================
@@ -598,6 +620,7 @@ int FIWadManager::IdentifyVersion (TArray<FString> &wadfiles, const char *iwad, 
 	int pickwad;
 	size_t i;
 	bool iwadparmfound = false;
+	bool rescanned = false;
 	FString custwad;
 
 	// [rc4l] The IWAD dialog comes back here after adding a WAD folder, since the config cannot be saved for a restart this early.
@@ -615,6 +638,9 @@ rescan:
 		iwadparm = iwad;
 	}
 
+	// [Doruk-Aksoy] The IWAD this launch already knows it runs: the one it names, or the saved pick when the dialog is not to ask.
+	std::vector<int> wanted;
+	std::vector<std::string> folders;
 	if (iwadparm)
 	{
 		custwad = iwadparm;
@@ -628,47 +654,53 @@ rescan:
 			DefaultExtension (custwad, ".wad");
 			iwadparm = custwad;
 			mIWadNames[0] = custwad;
-			CheckIWAD ("", &wads[0], wads.Size());
+			wanted.push_back (0);
+			folders.push_back ("");
 		}
 	}
-
-	if (iwadparm == NULL || wads[0].Path.IsEmpty() || mIWads[wads[0].Type].Required.IsNotEmpty())
+	else if (!queryiwad && !rescanned && !I_IWadPickerKeyHeld ())
 	{
-		if (GameConfig->SetSection ("IWADSearch.Directories"))
-		{
-			const char *key;
-			const char *value;
-
-			while (GameConfig->NextInSection (key, value))
-			{
-				if (stricmp (key, "Path") == 0)
-				{
-					FString nice = NicePath(value);
-					FixPathSeperator(nice);
-					CheckIWAD(nice, &wads[0], wads.Size());
-				}
-			}
-		}
-		// [rc4l] The top of each of the player's WAD folders too, so an IWAD kept in a WAD dump is offered (features/wad-folders).
-		const std::vector<std::string> wadFolders = zx::wadfolders::SearchRoots();
-		for (i = 0; i < wadFolders.size(); ++i)
-		{
-			CheckIWAD(wadFolders[i].c_str(), &wads[0], wads.Size());
-		}
-		// [rc4l] uzdoom@86372fce3: Steam IWAD detection is no longer Windows-only. The candidate
-		// directories move into each platform's I_GetSteamPath -- the registry on Windows,
-		// Steam's libraryfolders/config VDFs on POSIX (posix/i_steam.cpp) -- so this just walks
-		// whatever it is handed. Before this, macOS and Linux found no Steam IWADs at all.
-		TArray<FString> steam_path = I_GetSteamPath();
-		for (i = 0; i < steam_path.Size(); ++i)
-		{
-			CheckIWAD (steam_path[i], &wads[0], wads.Size());
-		}
+		std::vector<std::string> names;
+		for (i = 0; i < mIWadNames.Size(); ++i)
+			names.push_back (mIWadNames[i].GetChars());
+		wanted = zx::ComputeSavedIwadSlots (names, *defaultiwad);
 	}
 
-	if (iwadparm != NULL && !wads[0].Path.IsEmpty())
+	// [Doruk-Aksoy] A path is opened as given, before the search folders are even listed.
+	WadStuff picked, companion;
+	bool pickfound = FindOneIwad (wanted, folders, "", picked);
+	const std::vector<std::string> searched = (pickfound && mIWads[picked.Type].Required.IsEmpty()) ? std::vector<std::string>() : IwadSearchFolders ();
+	if (!pickfound)
+		pickfound = FindOneIwad (wanted, searched, "", picked);
+	if (pickfound && mIWads[picked.Type].Required.IsNotEmpty())
 	{
+		// [Doruk-Aksoy] One that runs on another game's data (Deathkings on Hexen) needs that game too, and no more.
+		std::vector<int> any;
+		for (i = 1; i < mIWadNames.Size(); ++i)
+		{
+			if (mIWadNames[i].IsNotEmpty())
+				any.push_back ((int)i);
+		}
+		folders.insert (folders.end(), searched.begin(), searched.end());
+		const FString required = mIWads[picked.Type].Required;
+		pickfound = FindOneIwad (any, folders, required, companion);
+	}
+
+	if (pickfound)
+	{
+		wads.Clear();
+		wads.Push (picked);
+		if (companion.Path.IsNotEmpty())
+			wads.Push (companion);
 		iwadparmfound = true;
+	}
+	else
+	{
+		if (iwadparm != NULL)
+			CheckIWAD ("", &wads[0], wads.Size());
+		for (i = 0; i < searched.size(); ++i)
+			CheckIWAD (searched[i].c_str(), &wads[0], wads.Size());
+		iwadparmfound = iwadparm != NULL && !wads[0].Path.IsEmpty();
 	}
 
 	// [rc4l] Scanning above can have grown both tables (a candidate file's IWADINFO declaring new
@@ -789,7 +821,11 @@ rescan:
 #endif
 		pickwad = I_PickIWad (&wads[0], (int)numwads, choice.ask, choice.pick);
 		if (pickwad == zx::kIwadPickRescan)
+		{
+			// [Doruk-Aksoy] The player is choosing, so the saved pick must not start by itself now.
+			rescanned = true;
 			goto rescan;
+		}
 		if (pickwad >= 0)
 		{
 			// The newly selected IWAD becomes the new default
@@ -801,6 +837,8 @@ rescan:
 
 	if (pickwad < 0)
 		exit (0);
+
+	mPickedPath = wads[pickwad].Path;
 
 	// zdoom.pk3 must always be the first file loaded and the IWAD second.
 	wadfiles.Clear();
@@ -842,34 +880,6 @@ rescan:
 const FIWADInfo *FIWadManager::FindIWAD(TArray<FString> &wadfiles, const char *iwad, const char *basewad)
 {
 	int iwadType = IdentifyVersion(wadfiles, iwad, basewad);
-
-	// [rc4l] Fua IWAD registration over every folder we know about, rather than only the ones
-	// IdentifyVersion happened to need before it stopped at the first thing it could boot from.
-	//
-	// Run after identification so the definitions are loaded, at the cost of a stat per known name
-	// per folder and a hash per file the first time it is seen.
-	RegisterIWADsIn(progdir);
-
-	static const char *const kSections[] = { "IWADSearch.Directories", "FileSearch.Directories" };
-
-	const std::vector<std::string> wadFolders = zx::wadfolders::SearchRoots();
-	for (size_t f = 0; f < wadFolders.size(); ++f)
-		RegisterIWADsIn(wadFolders[f].c_str());
-
-	for (size_t s = 0; s < sizeof(kSections) / sizeof(kSections[0]); ++s)
-	{
-		if (!GameConfig->SetSection(kSections[s]))
-			continue;
-
-		const char *key;
-		const char *value;
-
-		while (GameConfig->NextInSection(key, value))
-		{
-			if (stricmp(key, "Path") == 0)
-				RegisterIWADsIn(NicePath(value));
-		}
-	}
 
 	//gameiwad = iwadType;
 	const FIWADInfo *iwad_info = &mIWads[iwadType];

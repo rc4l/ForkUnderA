@@ -251,7 +251,7 @@ void zx::netsnapshot::OnSnapshot( BYTESTREAM_s * pByteStream )
 	SetDatagramGapBehind( ComputeAckSettled( static_cast<unsigned int>( seq ), ackLag,
 		missingBack ) == false );
 	const SnapDatagramMark mark = { static_cast<unsigned int>( seq ),
-		( sizeWord & SNAP_SIZE_FIRST ) != 0, ( sizeWord & SNAP_SIZE_LAST ) != 0 };
+		( sizeWord & SNAP_SIZE_FIRST ) != 0, ( sizeWord & SNAP_SIZE_LAST ) != 0, ackLag };
 	SetDatagramMark( mark );
 
 	// The mover sink sorts this payload's records by it.

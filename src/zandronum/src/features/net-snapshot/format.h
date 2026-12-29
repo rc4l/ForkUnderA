@@ -1141,9 +1141,10 @@ inline void ExtrapLaw(const SnapEntityState& s, double vz0, double tics,
 // How long (400 ms) the server may withhold a ballistic missile's position,
 // which must stay below the client's cap, fua_csnap_missile_extrap.
 #define SNAP_BALLISTIC_MAX_TICS	14
-// [Kaori-Chani] The tics a client carries one at the least: three such waits, each sent the tic
-// after, so two lost in a row don't stop it, and five more for the link's spread and the frame's.
-#define SNAP_BALLISTIC_CARRY_TICS	(3 * (SNAP_BALLISTIC_MAX_TICS + 1) + 5)
+// [Kaori-Chani] The tics a client carries one at the least: four such waits, each sent the tic
+// after, and five more for the link's spread and the frame's. Two lost in a row take three, and a
+// cut that starts the beat over up to one more, as it can end just after a send it lost.
+#define SNAP_BALLISTIC_CARRY_TICS	(4 * (SNAP_BALLISTIC_MAX_TICS + 1) + 5)
 
 // Datagrams a missing one may trail the newest before it counts as lost, one
 // window for the server's fold and repair and the client's checksum.

@@ -8,9 +8,9 @@ A level-3 player fires at the others where their screen draws them, some tics be
 hitscan shot is traced there (`UNLAGGED_Reconcile`); a missile is run through those tics as it is
 fired, with each player where they were drawn, and flies on in the present from there.
 
-`sv_unlaggedmissiles` is the most tics that may be, up to 34 (`UNLAGGEDTICS` less one), and 0 for
-none, which it is by default. `ShotRuns` answers for a missile fired now, by the setting and the
-flags below, and `ShotRunsOn` whether past its death.
+`sv_unlaggedmissiles` is the most tics that may be, up to 34 (`UNLAGGEDTICS` less one), which it is
+by default, and 0 for none. `ShotRuns` answers for a missile fired now, by the setting and the flags
+below, and `ShotRunsOn` whether past its death.
 
 ## Which missiles
 
