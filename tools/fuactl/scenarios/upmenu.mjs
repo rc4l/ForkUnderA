@@ -1,4 +1,4 @@
-// [rc4l] The upmenu command: exit 0 when it goes back one menu from an option, a confirmed and a freeform item, a script and the console, leaves a menu waiting for a key alone, and on the last menu closes it so the game goes on.
+// [rc4l] The upmenu command and prevmenu, its UZDoom name: exit 0 when they go back one menu from an option, a confirmed and a freeform item, a script and the console, leave a menu waiting for a key alone, and on the last menu close it so the game goes on.
 //
 // usage:  node scenarios/upmenu.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -17,7 +17,7 @@ const optionMenu = (name, item) => `OptionMenu "${name}"\n{\n\tTitle "${TITLES[n
 export const MENUDEF = [
   optionMenu("FuaUpRoot", 'Submenu "Next", "FuaUpOption"'),
   optionMenu("FuaUpOption", 'Command "Back", "upmenu"'),
-  optionMenu("FuaUpSafe", 'SafeCommand "Back", "upmenu"'),
+  optionMenu("FuaUpSafe", 'SafeCommand "Back", "prevmenu"'),
   optionMenu("FuaUpKeys", 'Control "Probe", "fua-up-probe"'),
   `FreeformMenu "FuaUpFree"\n{\n\tLabel\n\t{\n\t\tText "${TITLES.FuaUpFree}"\n\t\tPos 100, 50\n\t}\n\tCommand\n\t{\n\t\tText "Back"\n\t\tPos 100, 100\n\t\tCommand "upmenu"\n\t}\n}\n`,
 ].join("");
@@ -45,15 +45,17 @@ const escape = async (c) => { for (const evtype of [EV_KEYDOWN, EV_KEYUP]) await
 export const STEPS = [
   ["a submenu item", [run("openmenu FuaUpRoot"), press("down", "enter")], TITLES.FuaUpOption],
   ["an option item's upmenu", [press("down", "enter")], TITLES.FuaUpRoot],
-  ["a confirmed item's upmenu", [run("openmenu FuaUpSafe"), press("down", "enter", "enter")], TITLES.FuaUpRoot],
+  ["a confirmed item's prevmenu", [run("openmenu FuaUpSafe"), press("down", "enter", "enter")], TITLES.FuaUpRoot],
   ["a freeform item's upmenu", [run("openmenu FuaUpFree"), press("down", "enter")], TITLES.FuaUpRoot],
   ["upmenu while waiting for a key", [run("openmenu FuaUpKeys"), press("down", "enter"), run("upmenu"), escape], TITLES.FuaUpKeys],
   ["a controller's back button after that wait", [(c) => padButton(c, 2)], TITLES.FuaUpRoot],
   ["the console's upmenu", [run("openmenu FuaUpKeys", "upmenu")], TITLES.FuaUpRoot],
   ["upmenu on the last menu", [run("upmenu")], "none"],
+  ["the console's prevmenu", [run("openmenu FuaUpRoot", "openmenu FuaUpKeys", "prevmenu")], TITLES.FuaUpRoot],
+  ["prevmenu on the last menu", [run("prevmenu")], "none"],
   ["a script's upmenu", [run("puke 1")], TITLES.FuaUpRoot],
   ["upmenu after the script", [run("upmenu")], "none"],
-  ["upmenu with no menu open", [run("upmenu")], "none"],
+  ["either with no menu open", [run("upmenu", "prevmenu")], "none"],
 ];
 
 // [rc4l] The verdict from the title seen after each step and whether the game ran once no menu was left.

@@ -1440,6 +1440,12 @@ CCMD (upmenu)
 	M_CloseCurrentMenu();
 }
 
+// [rc4l] Adapted from uzdoom@bd1e484c1e8a56d3f198f1aa3304995d660de761: UZDoom's name for upmenu, whose own version left the game paused after the last menu.
+CCMD (prevmenu)
+{
+	M_CloseCurrentMenu();
+}
+
 //
 //		Toggle messages on/off
 //

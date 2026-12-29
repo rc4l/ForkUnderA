@@ -766,7 +766,7 @@ test("the upmenu template ships its menus and the script that goes back, and its
   const lumps = readWad(buildUpMenuWad());
   const menudef = lumps.find((l) => l.name === "MENUDEF").data.toString("latin1");
   for (const [name, title] of Object.entries(TITLES)) assert.match(menudef, new RegExp(`Menu "${name}"[^"]*"${title}"`));
-  assert.match(menudef, /^\tCommand "Back", "upmenu"[\s\S]*SafeCommand "Back", "upmenu"[\s\S]*\t\tCommand "upmenu"/m);
+  assert.match(menudef, /^\tCommand "Back", "upmenu"[\s\S]*SafeCommand "Back", "prevmenu"[\s\S]*\t\tCommand "upmenu"/m);
   assert.match(lumps.find((l) => l.name === "BEHAVIOR").data.toString("latin1"), /openmenu FuaUpRoot\0openmenu FuaUpKeys\0upmenu\0/);
   assert.equal(openMenu([{ text: "UP ROOT" }, { text: "Next" }]), "UP ROOT");
   assert.equal(openMenu([{ text: "text 505 102 270 UP ROOT" }]), "none");
