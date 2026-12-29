@@ -45,6 +45,27 @@ void Rows( void ) {
    Say( "other", Whole( GetActorZ( 72 ) ) );
 }
 
+int Tagged( int tag ) {
+   int count = 0;
+   while ( fua_TaggedSector( tag, count ) >= 0 ) {
+      ++count;
+   }
+   return count;
+}
+
+void Rough( void ) {
+   int deeper = 0, less = 0;
+   for ( int i = 0; i < Tagged( 74 ); ++i ) {
+      int sector = fua_TaggedSector( 74, i );
+      int depth = -Whole( fua_SectorPlaneZ( sector, 0, 700.0, 200.0 ) );
+      deeper += depth > 40;
+      less += depth < 40;
+   }
+   Say( "deeper", deeper > 0 );
+   Say( "less", less > 0 );
+   Say( "alike", Tagged( 74 ) == Tagged( 75 ) );
+}
+
 script 960 ( void ) {
    Say( "badflags", fua_DigSector( 200.0, 128.0, 64.0, 8, 70, 32.0, 3 ) );
    Say( "nodepth", fua_DigSector( 200.0, 128.0, 64.0, 8, 70, 0.0 ) );
@@ -101,7 +122,31 @@ script 962 ( void ) {
    Say( "done", 1 );
 }
 
-// For the pictures: every rule at once over the hall, and a ring whose middle falls in.
+// Uneven ones: what is refused, two alike by their seed, and one by the game's own.
+script 963 ( void ) {
+   Say( "badjagged", fua_DigRough( 700.0, 200.0, 110.0, 12, 74, 40.0, 1.0 ) );
+   Say( "baduneven", fua_DigRough( 700.0, 200.0, 110.0, 12, 74, 40.0, 0.4, 1.5 ) );
+   Say( "badlumps", fua_DigRough( 700.0, 200.0, 110.0, 12, 74, 40.0, 0.4, 0.5, 17 ) );
+   int a = fua_DigRough( 700.0, 200.0, 110.0, 12, 74, 40.0, 0.4, 0.5, 5, 9 );
+   int b = fua_DigRough( 700.0, 480.0, 110.0, 12, 75, 40.0, 0.4, 0.5, 5, 9 );
+   Say( "own", fua_DigRough( 560.0, 1140.0, 80.0, 16, 76, 24.0, 0.7, 0.0, 0, 0, FUA_DIG_SPIKES ) > 0 );
+   Delay( 2 );
+   Say( "shape", fua_SectorInfo( a, SI_VERTEXCOUNT ) == fua_SectorInfo( b, SI_VERTEXCOUNT ) );
+   Rough();
+   Say( "done", 1 );
+}
+
+script 964 ( void ) {
+   Rough();
+   // A blast over it all takes the first blast's depth once, whatever its lumps were.
+   Say( "over", fua_DigSector( 700.0, 200.0, 130.0, 8, 74, 8.0, FUA_DIG_SUM ) == fua_TaggedSector( 74, 0 ) );
+   Delay( 2 );
+   Say( "parts", Tagged( 74 ) );
+   Say( "depth", DepthAt( 700.0, 200.0 ) );
+   Say( "done", 1 );
+}
+
+// For the pictures: every rule at once over the hall, uneven ones, and a ring whose middle falls in.
 script 970 ( void ) {
    Three( 0, FUA_DIG_MERGE );
    Delay( 1 );
@@ -115,6 +160,10 @@ script 970 ( void ) {
       Delay( 1 );
    }
    Three( 4, FUA_DIG_AVERAGE );
+   fua_DigRough( 700.0, 200.0, 120.0, 14, 74, 40.0, 0.4, 0.6, 6, 9 );
+   fua_DigRough( 560.0, 1140.0, 90.0, 16, 76, 24.0, 0.7, 0.0, 0, 3, FUA_DIG_SPIKES );
+   Delay( 1 );
+   fua_DigRough( 820.0, 200.0, 70.0, 12, 74, 32.0, 0.5, 0.5, 3, 4, FUA_DIG_SMOOTH );
    Delay( 1 );
    fua_RemoveSector( fua_PointSector( 200.0, 512.0 ) );
    Delay( 1 );

@@ -75,6 +75,10 @@ meet the walls where they now stand, and a saved game keeps them there.</p>
 <td>digs a pit of that shape, joined with the pits already there, and returns the sector under its middle, or -1; see <a href="#digging">Digging</a></td>
 </tr>
 <tr>
+<td><code>fua_DigRough( x, y, radius, corners, tag, depth, jagged [, uneven, lumps, seed, flags, most, angle] )</code></td>
+<td>the same with a jagged outline and an uneven floor; see <a href="#uneven-holes">Uneven holes</a></td>
+</tr>
+<tr>
 <td><code>fua_RemoveVertex( vertex )</code></td>
 <td>takes away a vertex that <code>fua_SplitLine</code> made: its two lines are one again, the first of them, straight between the ends</td>
 </tr>
@@ -230,6 +234,54 @@ script &quot;Crater&quot; ( int x, int y ) {
 indexes are free again. A blast only joins pits in the same ground, never a sector <code>fua_AddSector</code> made. The depths count from the ground's floor at the time of the blast,
 and a blast ends whatever was moving a pit's floor. <code>fua_RemoveSector</code> fills a pit in. The blast may be turned and shrunk a little so that no wall
 gets shorter than one unit; when that doesn't help, nothing is dug and the result is -1.</p>
+<h3 id="uneven-holes">Uneven holes</h3>
+<p><code>fua_DigRough</code> digs as <code>fua_DigSector</code> does, with the same <code>flags</code>, <code>most</code> and <code>angle</code>, but at random: the outline is jagged and parts of the floor are deeper or less deep than the rest.</p>
+<pre><code class="language-bcs">#library &quot;fuarough&quot;
+#import &quot;zcommon.bcs&quot;
+
+// A different crater for every rocket: up to 40% of the way in at its corners, with five lumps in it.
+script &quot;RoughCrater&quot; ( int x, int y ) {
+   fua_DigRough( x, y, 64.0, 12, 90, 16.0, 0.4, 0.5, 5, 0, FUA_DIG_SUM + FUA_DIG_CLIP, 64.0 );
+}
+</code></pre>
+<!-- example: compile -->
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>jagged</code></td>
+<td>how far a corner of the outline may be drawn in towards the middle, as a part of <code>radius</code>: 0 for an even one, up to 0.9. The hole never reaches beyond <code>radius</code></td>
+</tr>
+<tr>
+<td><code>uneven</code></td>
+<td>how much deeper or less deep than the hole a lump of its floor may be, as a part of the depth: 0 for a flat floor, the default, up to 1</td>
+</tr>
+<tr>
+<td><code>lumps</code></td>
+<td>how many lumps to put in the floor, up to 16. The default is 4. One that finds no room is left out, so there may be fewer</td>
+</tr>
+<tr>
+<td><code>seed</code></td>
+<td>the same seed makes the same hole each time. With 0, the default, each hole is another</td>
+</tr>
+<tr>
+<td><code>+ FUA_DIG_SPIKES</code></td>
+<td>in <code>flags</code>: every other corner reaches out and those between are drawn in, like a burst</td>
+</tr>
+<tr>
+<td><code>+ FUA_DIG_SMOOTH</code></td>
+<td>in <code>flags</code>: corners side by side are drawn in about as far, for a rounder outline</td>
+</tr>
+</tbody>
+</table>
+<p>More <code>corners</code> make a finer outline: 12 to 16 look natural, and 6 give a few big shards. Lumps show best in holes at least 48 wide and 16 deep.</p>
+<p>Each lump is a sector of its own, with the hole's tag and 3D floors, so what is done to the whole hole is done by tag: go through <code>fua_TaggedSector( tag, i )</code>. The function returns the hole's own sector, not a lump's. Lumps are no blasts of their own: one that digs there again joins the ones it touches to the hole and counts the first blast once. <code>most</code> holds for lumps too.</p>
+<p>Lumps take from the 128 sectors a map has room for. A hole that finds room still opens when there is none left for its lumps.</p>
 <h3 id="3d-floors">3D floors</h3>
 <p><code>fua_Add3DFloor</code> does what a line with <code>Sector_Set3DFloor</code> does as a map loads. It takes sectors by their indexes, and either may be the map's
 own or one <code>fua_AddSector</code> made. The control sector's floor and ceiling are the 3D floor's bottom and top, so moving those moves it up and
@@ -480,7 +532,7 @@ pukename Cover => /cover of 6 sides/
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../MBF21.html"><span>Previous</span>MBF21</a><a class="pn next" href="../acs/Level_geometry.html"><span>Next</span>Level geometry in ACS</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Changing_the_level.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#functions">Functions</a></li><li class="l2"><a href="#rules">Rules</a></li><li class="l3"><a href="#digging">Digging</a></li><li class="l3"><a href="#3d-floors">3D floors</a></li><li class="l3"><a href="#don't-move-one-sector-into-another">Don't move one sector into another</a></li><li class="l3"><a href="#following-a-path">Following a path</a></li><li class="l2"><a href="#example">Example</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#functions">Functions</a></li><li class="l2"><a href="#rules">Rules</a></li><li class="l3"><a href="#digging">Digging</a></li><li class="l3"><a href="#uneven-holes">Uneven holes</a></li><li class="l3"><a href="#3d-floors">3D floors</a></li><li class="l3"><a href="#don't-move-one-sector-into-another">Don't move one sector into another</a></li><li class="l3"><a href="#following-a-path">Following a path</a></li><li class="l2"><a href="#example">Example</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

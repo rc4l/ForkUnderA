@@ -35,6 +35,8 @@ int AddSector(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_
 
 // [Doruk-Aksoy] Ground blown out in a polygon as AddSector's, `depth` deep and together never deeper than `most` unless that is 0, joined with what was dug there before by its DigFlags; the sector under its middle after, or -1.
 int DigSector(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_t depth, int flags, int32_t most, int32_t angle);
+// [Doruk-Aksoy] The same uneven, `flags` with the RoughFlags too; one seed makes one hole, and a seed of 0 is the game's own pick.
+int DigRough(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_t depth, int32_t jagged, int32_t uneven, int lumps, int seed, int flags, int32_t most, int32_t angle);
 
 // [Doruk-Aksoy] Takes away a vertex a split put on a line, or a sector scripts added with its walls; false for any other, one whose line wouldn't fit straight and one another sector lies in.
 bool RemoveVertex(int vertex);

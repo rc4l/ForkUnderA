@@ -6,16 +6,15 @@
 #ifndef ZX_DIGDEPTH_COMPUTE_H
 #define ZX_DIGDEPTH_COMPUTE_H
 
+#include <map>
+
 namespace zx { namespace leveledit {
 
-// [Doruk-Aksoy] The digs a pit has had, in map units, kept as sums so any number of them costs the same; `order` counts a level's digs.
+// [Doruk-Aksoy] The digs a pit has had, in map units, each once however many of its parts have it.
 struct DigRecord
 {
-	int count;
-	double deepest, shallowest, sum;
-	double oldest, newest;
-	int oldestOrder, newestOrder;
-	double volume;       // [Doruk-Aksoy] the earth taken out over `area`
+	std::map<int, double> depths;   // [Doruk-Aksoy] each dig's own, by its place in the order of a level's digs
+	double volume;                  // [Doruk-Aksoy] the earth taken out over `area`
 	double area;
 };
 

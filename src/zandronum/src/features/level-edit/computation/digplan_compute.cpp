@@ -114,6 +114,8 @@ public:
 	Digger(const MapModel &model, const Blast &blast, const std::vector<Point> &corners)
 		: m(model), m_blast(blast), m_corners(corners)
 	{
+		for (size_t i = 0; i < corners.size(); i++)
+			m_outline.push_back(Segment{ corners[i], corners[(i + 1) % corners.size()] });
 	}
 
 	// [Doruk-Aksoy] False when this outline comes too near a corner, so another may still do.
@@ -122,7 +124,7 @@ public:
 
 private:
 	bool IsPit(int sector) const;
-	bool IsGround(int sector) const { return sector == m_ground; }
+	bool IsGround(int sector) const { return sector == m_ground && m_blast.only.empty(); }
 	bool MayDig(int sector) const { return IsGround(sector) || IsPit(sector); }
 	const Loop *RoomOf(const Point &at) const;
 	bool Blown(const Point &at) const;
@@ -140,6 +142,7 @@ private:
 	const MapModel &m;
 	const Blast &m_blast;
 	const std::vector<Point> &m_corners;
+	std::vector<Segment> m_outline;
 	int m_ground = -1;
 	std::map<int, Cuts> m_cuts;
 	std::vector<Piece> m_pieces;
@@ -151,6 +154,8 @@ private:
 
 bool Digger::IsPit(int sector) const
 {
+	if (!m_blast.only.empty() && std::find(m_blast.only.begin(), m_blast.only.end(), sector) == m_blast.only.end())
+		return false;
 	const std::map<int, Pit>::const_iterator it = m.pits.find(sector);
 	return it != m.pits.end() && it->second.ground == m_ground && ((m_blast.flags & kDigSameTag) == 0 || m.added[sector - m.LoadedSectors()].tag == m_blast.tag);
 }
@@ -174,7 +179,7 @@ bool Digger::Cut()
 		sectors.insert(m.lines[l].back);
 		for (size_t i = 0; i < m_corners.size(); i++)
 		{
-			const Segment edge = { m_corners[i], m_corners[(i + 1) % m_corners.size()] };
+			const Segment &edge = m_outline[i];
 			if (Near(s.a, edge) || Near(s.b, edge) || Near(edge.a, s))
 				return false;
 			const double part = CrossingOf(s, edge);
@@ -203,7 +208,7 @@ bool Digger::Cut()
 	}
 	for (size_t i = 0; i < m_corners.size(); i++)
 	{
-		const std::vector<Segment> parts = Between(Segment{ m_corners[i], m_corners[(i + 1) % m_corners.size()] }, own[i]);
+		const std::vector<Segment> parts = Between(m_outline[i], own[i]);
 		if (parts.empty())
 			return false;
 		for (const Segment &p : parts)
@@ -231,7 +236,7 @@ const Loop *Digger::RoomOf(const Point &at) const
 
 bool Digger::Blown(const Point &at) const
 {
-	return ComputeInConvex(at, m_corners) && (m_rooms.empty() || RoomOf(at) == RoomOf(m_blast.centre));
+	return levelgeometry::ComputeInsideLoops(m_outline, at) && (m_rooms.empty() || RoomOf(at) == RoomOf(m_blast.centre));
 }
 
 // [Doruk-Aksoy] False when something the blast can't dig is in its way and it isn't to stop there; the walls it stops at part it into rooms.
@@ -249,7 +254,7 @@ bool Digger::Reaches()
 				stopped = true;
 			continue;
 		}
-		if (!ComputeInConvex(Along(p.at, 0.5), m_corners))
+		if (!levelgeometry::ComputeInsideLoops(m_outline, Along(p.at, 0.5)))
 			continue;
 		const bool right = MayDig(p.right), left = MayDig(p.left);
 		if (right != left)
@@ -399,8 +404,8 @@ void Digger::DropIslands()
 double Digger::BlastArea() const
 {
 	double area = 0;
-	for (size_t i = 0; i < m_corners.size(); i++)
-		area += Twice(Segment{ m_corners[i], m_corners[(i + 1) % m_corners.size()] }) / 2;
+	for (const Segment &edge : m_outline)
+		area += Twice(edge) / 2;
 	return area;
 }
 
@@ -517,7 +522,7 @@ DigPlan ComputeDigPlan(const MapModel &model, const Blast &blast)
 	{
 		// [Doruk-Aksoy] Each try turned by another part of a side's angle, and a little smaller.
 		const double turn = i * 0.61803398874989485 - std::floor(i * 0.61803398874989485);
-		const std::vector<Point> corners = ComputePolygon(blast.centre, blast.radius * (1 - i * 0.001), blast.corners, blast.angle + turn * 2 * 3.14159265358979323846 / blast.corners);
+		const std::vector<Point> corners = ComputeRoughPolygon(blast.centre, blast.radius * (1 - i * 0.001), blast.corners, blast.angle + turn * 2 * 3.14159265358979323846 / blast.corners, blast.rough);
 		Digger digger(model, blast, corners);
 		if (digger.Cut())
 			return digger.Plan();
@@ -614,6 +619,8 @@ int MapModel::Dig(const Blast &blast, double depth, double most)
 	if (sectors.empty())
 		return -1;
 	const size_t change = changes.size() - 1;
+	// [Doruk-Aksoy] A lump is no dig of its own: it has had those of the hole it is in, and is only deeper or less deep.
+	const bool lump = !blast.only.empty();
 	const int order = ++digs;
 	std::map<int, Pit> after;
 	for (const DigRegion &r : plan.regions)
@@ -621,19 +628,21 @@ int MapModel::Dig(const Blast &blast, double depth, double most)
 		// [Doruk-Aksoy] All the earth of the blast went out of a pit that joined it, but only its own share out of a piece.
 		const bool whole = (blast.flags & kDigShapes) == kDigMerge;
 		Pit pit = { plan.ground, order, ComputeDigRecord(depth, order, whole ? plan.blown : r.area) };
-		bool first = !r.blast;
+		bool first = !r.blast || lump;
 		for (int joined : r.joined)
 		{
 			const Pit &was = pits.at(joined);
 			const DigRecord part = whole ? was.digs : ComputePartRecord(was.digs, r.area);
 			pit.digs = first ? part : ComputeJoinedRecord(pit.digs, part);
-			pit.order = std::min(pit.order, was.order);
+			pit.order = lump ? order : std::min(pit.order, was.order);
 			first = false;
 		}
 		pit.digs.area = r.area;
-		after[sectors.at(r.label)] = pit;
 		if (r.blast)
-			changes[change].depths.push_back(Change::Depth{ sectors.at(r.label), ComputeDigDepth(pit.digs, blast.flags & kDigDepths, most) });
+			changes[change].depths.push_back(Change::Depth{ sectors.at(r.label), lump ? depth : ComputeDigDepth(pit.digs, blast.flags & kDigDepths, most) });
+		if (r.blast && lump)
+			pit.digs.volume = depth * r.area;
+		after[sectors.at(r.label)] = pit;
 	}
 	for (int gone : plan.gone)
 		pits.erase(gone);
@@ -645,6 +654,34 @@ int MapModel::Dig(const Blast &blast, double depth, double most)
 			CopyFloors(r.like, sectors.at(r.label));
 	}
 	return plan.middle < -1 ? sectors.at(plan.middle) : plan.middle;
+}
+
+int MapModel::DigRough(const Blast &blast, double depth, double most)
+{
+	const size_t from = changes.size();
+	const int middle = Dig(blast, depth, most);
+	// [Doruk-Aksoy] The lumps go in what this blast dug and stop at its edges and at each other.
+	std::map<int, double> dug;
+	std::vector<int> only;
+	for (size_t i = from; i < changes.size(); i++)
+	{
+		for (const Change::Depth &d : changes[i].depths)
+		{
+			dug[d.sector] = d.depth;
+			only.push_back(d.sector);
+		}
+	}
+	for (const Lump &l : middle < 0 ? std::vector<Lump>() : ComputeLumps(blast.centre, blast.radius, blast.rough))
+	{
+		const std::map<int, double>::const_iterator in = dug.find(SectorAt(l.centre));
+		if (in == dug.end())
+			continue;
+		Roughness rough = blast.rough;
+		rough.seed = l.seed;
+		const double deep = std::max(1.0, in->second * l.depth);
+		Dig(Blast{ l.centre, l.radius, l.corners, l.angle, blast.tag, kDigPieces | kDigClip, rough, only }, most > 0 ? std::min(deep, most) : deep, 0);
+	}
+	return middle;
 }
 
 }} // namespace zx::leveledit

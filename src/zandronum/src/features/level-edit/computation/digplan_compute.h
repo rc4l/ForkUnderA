@@ -8,6 +8,7 @@
 
 #include <vector>
 
+#include "features/level-edit/computation/digrough_compute.h"
 #include "features/level-edit/computation/leveledit_compute.h"
 
 namespace zx { namespace leveledit {
@@ -39,7 +40,7 @@ enum DigFlag
 };
 bool ComputeDigFlagsKnown(int flags);
 
-// [Doruk-Aksoy] A regular polygon's worth of ground blown out.
+// [Doruk-Aksoy] A polygon's worth of ground blown out, a regular one unless it is rough.
 struct Blast
 {
 	Point centre;
@@ -48,6 +49,8 @@ struct Blast
 	double angle;
 	int tag;
 	int flags;
+	Roughness rough = Roughness();
+	std::vector<int> only = std::vector<int>();   // [Doruk-Aksoy] for a lump, the pits it may dig and nothing else
 };
 
 // [Doruk-Aksoy] A line cut at these places, in order from its start; its pieces are numbered along it.

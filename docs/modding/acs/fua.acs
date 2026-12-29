@@ -630,6 +630,7 @@ special
 	-24203:fua_Add3DFloor(2,5),
 	-24204:fua_Remove3DFloor(2),
 	-24205:fua_DigSector(6,9),
+	-24206:fua_DigRough(7,13),
 	-24220:fua_ResumeLevelExit(0),
 	-24221:fua_LevelExitInfo(1),
 	-24222:fua_LevelExitMap(0),
@@ -1959,6 +1960,8 @@ special
 #define FUA_DIG_NOISLANDS 256
 #define FUA_DIG_SAMETAG 512
 #define FUA_DIG_CLIP 1024
+#define FUA_DIG_SPIKES 2048
+#define FUA_DIG_SMOOTH 4096
 #define FUA_NEAR_DISTANCE 0
 #define FUA_NEAR_X 1
 #define FUA_NEAR_Y 2

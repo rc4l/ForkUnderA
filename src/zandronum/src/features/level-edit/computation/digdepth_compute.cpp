@@ -5,31 +5,20 @@
 #include "features/level-edit/computation/digplan_compute.h"
 
 #include <algorithm>
+#include <map>
+#include <utility>
 
 namespace zx { namespace leveledit {
 
 DigRecord ComputeDigRecord(double depth, int order, double area)
 {
-	return DigRecord{ 1, depth, depth, depth, depth, depth, order, order, depth * area, area };
+	return DigRecord{ { { order, depth } }, depth * area, area };
 }
 
 DigRecord ComputeJoinedRecord(const DigRecord &a, const DigRecord &b)
 {
 	DigRecord r = a;
-	r.count += b.count;
-	r.deepest = std::max(a.deepest, b.deepest);
-	r.shallowest = std::min(a.shallowest, b.shallowest);
-	r.sum += b.sum;
-	if (b.oldestOrder < a.oldestOrder)
-	{
-		r.oldest = b.oldest;
-		r.oldestOrder = b.oldestOrder;
-	}
-	if (b.newestOrder > a.newestOrder)
-	{
-		r.newest = b.newest;
-		r.newestOrder = b.newestOrder;
-	}
+	r.depths.insert(b.depths.begin(), b.depths.end());
 	r.volume += b.volume;
 	r.area += b.area;
 	return r;
@@ -45,19 +34,26 @@ DigRecord ComputePartRecord(const DigRecord &r, double area)
 
 double ComputeDigDepth(const DigRecord &r, int rule, double most)
 {
-	double depth = r.deepest;
+	double deepest = 0, shallowest = r.depths.begin()->second, sum = 0;
+	for (const std::pair<const int, double> &d : r.depths)
+	{
+		deepest = std::max(deepest, d.second);
+		shallowest = std::min(shallowest, d.second);
+		sum += d.second;
+	}
+	double depth = deepest;
 	if (rule == kDigShallowest)
-		depth = r.shallowest;
+		depth = shallowest;
 	else if (rule == kDigSum)
-		depth = r.sum;
+		depth = sum;
 	else if (rule == kDigAverage)
-		depth = r.sum / r.count;
+		depth = sum / r.depths.size();
 	else if (rule == kDigVolume)
 		depth = r.volume / r.area;
 	else if (rule == kDigNewest)
-		depth = r.newest;
+		depth = r.depths.rbegin()->second;
 	else if (rule == kDigOldest)
-		depth = r.oldest;
+		depth = r.depths.begin()->second;
 	return most > 0 ? std::min(depth, most) : depth;
 }
 

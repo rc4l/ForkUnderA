@@ -37,12 +37,15 @@ export const buildPk3 = () => pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps(
 // [Doruk-Aksoy] Each row's depths in the first blast, where the first two meet, in the second alone and in the third alone.
 const RULES = { deepest: [48, 48, 48, 48], sum: [96, 96, 96, 96], piecesSum: [32, 80, 48, 16], onlyNew: [32, 32, 48, 16], average: [32, 32, 32, 32] };
 const STATE = [...Object.values(RULES).flat().map((depth) => ["depth", depth]), ["pits", 15], ["one", 1], ["apart", 1], ["clipped", 24], ["room", 0], ["byroom", 56], ["fell", -48], ["other", -32]];
+const ROUGH = [["deeper", 1], ["less", 1], ["alike", 1]];
 // [Doruk-Aksoy] What each script says, in order.
 export const WANT = {
   960: [["badflags", -1], ["nodepth", -1], ["wall", -1], ["clip", 1], ["clip", 1], ["again", 1], ["tagged", 1], ...STATE, ["done", 1]],
   961: [...STATE, ["done", 1]],
   962: [["same", 1], ["raised", 8], ["standing", -8], ["filled", 1], ["ground", 0], ["ontop", 0], ["piece", 1], ["clipped", 1], ["byroom", 0], ["beside", 32], ["again", 1], ["depth", 40], ["done", 1]],
+  963: [["badjagged", -1], ["baduneven", -1], ["badlumps", -1], ["own", 1], ["shape", 1], ...ROUGH, ["done", 1]],
+  964: [...ROUGH, ["over", 1], ["parts", 1], ["depth", 48], ["done", 1]],
 };
-export const judgeLaunch = launchJudge([960, "reload", 961, 962], WANT, "three blasts under five rules, two at walls, a barrel that fell and was lifted, a save, pits filled in and dug again");
+export const judgeLaunch = launchJudge([960, "reload", 961, 962, 963, "reload", 964], WANT, "three blasts under five rules, two at walls, a barrel that fell and was lifted, a save, pits filled in and dug again, and uneven ones over a save");
 
 runScenarioIfMain(import.meta.url, () => ({ name: "leveleditdig", wad: buildPk3(), maps: ["MAP01"], sides: [{ name: "vk", launchCvars: { ...MUTE } }], judgeLaunch }), compareEachLaunch);

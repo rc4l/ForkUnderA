@@ -366,6 +366,102 @@ TEST(DigPlan, APitTakenAwayIsGroundAgain)
 	ExpectSound(m);
 }
 
+Blast Rough(Blast b, double jagged, double uneven = 0, int lumps = 0, int seed = 5, int flags = 0)
+{
+	b.rough.jagged = jagged;
+	b.rough.uneven = uneven;
+	b.rough.lumps = lumps;
+	b.rough.seed = seed;
+	b.rough.flags = flags;
+	return b;
+}
+
+TEST(DigPlan, APieceDugAgainCountsItsFirstDigOnce)
+{
+	MapModel m = Hall();
+	const int first = m.Dig(At(300, 300), 32, 0);
+	m.Dig(At(370, 300, kDigPieces | kDigSum), 16, 0);
+	EXPECT_EQ(m.Dig(At(335, 300, kDigSum, 20), 8, 0), first);
+	ExpectSound(m);
+	EXPECT_EQ(DepthOf(m, first), 56);
+}
+
+TEST(DigPlan, AJaggedOutlineIsSmallerAndSound)
+{
+	MapModel m = Hall();
+	const int pit = m.DigRough(Rough(At(300, 300), 0.6), 32, 0);
+	ASSERT_EQ(pit, 2);
+	ExpectSound(m);
+	EXPECT_EQ(m.pits.size(), 1u);
+	EXPECT_LT(AreaOf(m, pit), 0.9 * kOctagon);
+	EXPECT_GT(AreaOf(m, pit), 0.1 * kOctagon);
+	EXPECT_EQ(m.SectorAt(Point{ 300, 300 }), pit);
+}
+
+TEST(DigPlan, LumpsAreDeeperAndLessDeepThanTheirHole)
+{
+	MapModel m = Hall();
+	const int pit = m.DigRough(Rough(At(300, 300, 0, 120), 0.3, 0.5, 6), 40, 0);
+	ASSERT_EQ(pit, 2);
+	ExpectSound(m);
+	ASSERT_GE(m.pits.size(), 3u);
+	int deeper = 0, less = 0;
+	for (const std::pair<const int, Pit> &p : m.pits)
+	{
+		const double depth = DepthOf(m, p.first);
+		EXPECT_EQ(p.second.digs.depths, (std::map<int, double>{ { 1, 40.0 } }));
+		EXPECT_NEAR(p.second.digs.volume, depth * p.second.digs.area, 1);
+		EXPECT_GE(depth, 20);
+		EXPECT_LE(depth, 60);
+		deeper += depth > 40;
+		less += depth < 40;
+	}
+	EXPECT_EQ(DepthOf(m, pit), 40);
+	EXPECT_GE(deeper, 1);
+	EXPECT_GE(less, 1);
+
+	// [Doruk-Aksoy] A blast over all of it makes one floor again, the first blast counted once.
+	EXPECT_EQ(m.DigRough(At(300, 300, kDigSum, 160), 10, 0), pit);
+	ExpectSound(m);
+	EXPECT_EQ(m.pits.size(), 1u);
+	EXPECT_EQ(DepthOf(m, pit), 50);
+}
+
+TEST(DigPlan, LumpsKeepToTheirHoleAndItsLimit)
+{
+	MapModel m = Hall();
+	const int first = m.Dig(At(300, 300), 32, 0);
+	const double area = AreaOf(m, first);
+	ASSERT_GE(m.DigRough(Rough(At(380, 300, kDigOnlyNew, 100), 0, 1, kMostLumps), 48, 48), 0);
+	ExpectSound(m);
+	EXPECT_EQ(AreaOf(m, first), area);
+	EXPECT_EQ(DepthOf(m, first), 32);
+	for (const std::pair<const int, Pit> &p : m.pits)
+		EXPECT_LE(DepthOf(m, p.first), 48);
+
+	// [Doruk-Aksoy] Refused as a whole, with no lump left behind.
+	const size_t changes = m.changes.size();
+	EXPECT_EQ(m.DigRough(Rough(At(20, 600), 0.5, 1, 4), 32, 0), -1);
+	EXPECT_EQ(m.changes.size(), changes);
+}
+
+TEST(DigPlan, OneSeedMakesOneHole)
+{
+	MapModel a = Hall(), b = Hall(), c = Hall();
+	a.DigRough(Rough(At(300, 300), 0.5, 0.5, 4, 9), 32, 0);
+	b.DigRough(Rough(At(300, 300), 0.5, 0.5, 4, 9), 32, 0);
+	c.DigRough(Rough(At(300, 300), 0.5, 0.5, 4, 10), 32, 0);
+	ASSERT_EQ(a.vertices.size(), b.vertices.size());
+	bool other = a.vertices.size() != c.vertices.size();
+	for (size_t i = 0; i < a.vertices.size(); i++)
+	{
+		EXPECT_EQ(a.vertices[i].x, b.vertices[i].x);
+		EXPECT_EQ(a.vertices[i].y, b.vertices[i].y);
+		other = other || a.vertices[i].x != c.vertices[i].x;
+	}
+	EXPECT_TRUE(other);
+}
+
 // [Doruk-Aksoy] Any blast anywhere by any flags leaves a map that holds together.
 TEST(DigPlan, AnyDigsLeaveASoundMap)
 {
@@ -379,7 +475,9 @@ TEST(DigPlan, AnyDigsLeaveASoundMap)
 		{
 			const int flags = upTo(3) | upTo(7) << 2 | (upTo(4) == 0 ? kDigNearest : 0) | upTo(3) << 7 | (seed % 2 != 0 ? kDigClip : 0);
 			const Blast b = { Point{ 40.0 + upTo(944), 40.0 + upTo(944) }, 24.0 + upTo(90), 3 + upTo(10), upTo(628) / 100.0, 1 + upTo(3), flags };
-			(m.Dig(b, 8 + upTo(64), upTo(2) * 96) >= 0 ? dug : refused)++;
+			// [Doruk-Aksoy] Every third map is dug roughly.
+			const Blast rough = Rough(b, upTo(10) / 10.0, upTo(3) / 2.0, upTo(6), upTo(1000), upTo(4) << 11);
+			(m.DigRough(seed % 3 == 2 ? rough : b, 8 + upTo(64), upTo(2) * 96) >= 0 ? dug : refused)++;
 			ExpectSound(m);
 			if (HasFatalFailure())
 				FAIL() << "seed " << seed << " blast " << i << " flags " << flags;

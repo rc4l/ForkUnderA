@@ -14,7 +14,7 @@ TEST(DigDepth, EachRuleReadsTheDigsItsWay)
 	// [Doruk-Aksoy] Joined out of order, as pits that meet late are.
 	DigRecord r = ComputeJoinedRecord(ComputeJoinedRecord(deep, last), first);
 	r.area = 200;
-	EXPECT_EQ(r.count, 3);
+	EXPECT_EQ(r.depths.size(), 3u);
 	EXPECT_EQ(ComputeDigDepth(r, kDigDeepest, 0), 48);
 	EXPECT_EQ(ComputeDigDepth(r, kDigShallowest, 0), 16);
 	EXPECT_EQ(ComputeDigDepth(r, kDigSum, 0), 96);
@@ -24,6 +24,15 @@ TEST(DigDepth, EachRuleReadsTheDigsItsWay)
 	EXPECT_EQ(ComputeDigDepth(r, kDigOldest, 0), 32);
 	EXPECT_EQ(ComputeDigDepth(r, kDigSum, 64), 64);
 	EXPECT_EQ(ComputeDigDepth(r, kDigShallowest, 64), 16);
+}
+
+TEST(DigDepth, PartsThatMeetAgainCountADigOnce)
+{
+	const DigRecord first = ComputeDigRecord(32, 1, 100), part = ComputePartRecord(first, 25), rest = ComputePartRecord(first, 75);
+	const DigRecord r = ComputeJoinedRecord(ComputeJoinedRecord(part, ComputeDigRecord(16, 2, 25)), rest);
+	EXPECT_EQ(ComputeDigDepth(r, kDigSum, 0), 48);
+	EXPECT_EQ(ComputeDigDepth(r, kDigAverage, 0), 24);
+	EXPECT_EQ(r.volume, 3600);
 }
 
 TEST(DigDepth, APartIsAsDeepAsTheWhole)

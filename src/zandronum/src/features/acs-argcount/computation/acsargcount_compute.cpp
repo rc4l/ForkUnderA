@@ -295,6 +295,7 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24203, 2, "fua_Add3DFloor" },
 	{ 24204, 2, "fua_Remove3DFloor" },
 	{ 24205, 6, "fua_DigSector" },
+	{ 24206, 7, "fua_DigRough" },
 	{ 24221, 1, "fua_LevelExitInfo" },
 };
 const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[0]));

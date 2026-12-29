@@ -70,6 +70,8 @@ namespace {
 
 const int kEditSaveVersion = 4586;
 const int kDigSaveVersion = 4587;
+
+FRandom pr_digrough("FuaDigRough");
 const double kFullTurn = 2 * 3.14159265358979323846;
 
 struct Edits
@@ -903,13 +905,15 @@ int AddSector(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_
 	return sector;
 }
 
-int DigSector(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_t depth, int flags, int32_t most, int32_t angle)
+namespace {
+
+// [Doruk-Aksoy] Digs a blast that was looked over, and what its sectors go with follows those they were made of.
+int DigBlast(const Blast &blast, int32_t depth, int32_t most)
 {
-	if (!Allowed() || corners < 3 || corners > 64 || radius <= 0 || depth <= 0 || most < 0 || !ComputeDigFlagsKnown(flags))
+	if (!Allowed() || blast.corners < 3 || blast.corners > 64 || blast.radius <= 0 || depth <= 0 || most < 0 || !ComputeDigFlagsKnown(blast.flags) || !ComputeRoughnessKnown(blast.rough))
 		return -1;
 	const size_t from = g_edits.model.changes.size();
-	const Blast blast = { Point{ Units(x), Units(y) }, Units(radius), corners, Units(angle) * kFullTurn, tag, flags };
-	const int sector = g_edits.model.Dig(blast, Units(depth), Units(most));
+	const int sector = g_edits.model.DigRough(blast, Units(depth), Units(most));
 	if (sector < 0)
 		return -1;
 	NoteChanges(from);
@@ -922,6 +926,24 @@ int DigSector(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_
 			StopGoing(gone);
 	}
 	return sector;
+}
+
+} // namespace
+
+int DigSector(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_t depth, int flags, int32_t most, int32_t angle)
+{
+	return DigBlast(Blast{ Point{ Units(x), Units(y) }, Units(radius), corners, Units(angle) * kFullTurn, tag, flags }, depth, most);
+}
+
+int DigRough(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_t depth, int32_t jagged, int32_t uneven, int lumps, int seed, int flags, int32_t most, int32_t angle)
+{
+	Roughness rough;
+	rough.jagged = Units(jagged);
+	rough.uneven = Units(uneven);
+	rough.lumps = lumps;
+	rough.seed = seed != 0 ? seed : pr_digrough(0x7fffffff);
+	rough.flags = flags & kRoughFlags;
+	return DigBlast(Blast{ Point{ Units(x), Units(y) }, Units(radius), corners, Units(angle) * kFullTurn, tag, flags & ~kRoughFlags, rough }, depth, most);
 }
 
 bool RemoveVertex(int vertex)
@@ -1117,7 +1139,11 @@ void SerializePits(FArchive &arc)
 	SerializeSome(arc, pits, [&](int sector) {
 		Pit &p = m.pits[sector];
 		DigRecord &d = p.digs;
-		arc << p.ground << p.order << d.count << d.deepest << d.shallowest << d.sum << d.oldest << d.newest << d.oldestOrder << d.newestOrder << d.volume << d.area;
+		std::vector<int> orders;
+		for (const std::pair<const int, double> &dig : d.depths)
+			orders.push_back(dig.first);
+		arc << p.ground << p.order << d.volume << d.area;
+		SerializeSome(arc, orders, [&](int order) { arc << d.depths[order]; });
 	});
 	SerializeSome(arc, sided, [&](int line) { arc << m.lines[line].front << m.lines[line].back; });
 }
@@ -1224,7 +1250,7 @@ void ForgetLevel()
 
 void PrepareLevel()
 {
-	if (FBehavior::StaticCallsAny(kMoveVertex, kDigSector))
+	if (FBehavior::StaticCallsAny(kMoveVertex, kDigRough))
 		MakeRoom(OwnVertices{ numvertexes, numvertexes + kSpareLines });
 }
 

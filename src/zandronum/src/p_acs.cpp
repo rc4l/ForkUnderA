@@ -6316,6 +6316,7 @@ enum EACSFunctions
 	ACSF_fua_Add3DFloor,				// (int sector, int control [, int kind, int flags, int alpha])
 	ACSF_fua_Remove3DFloor,				// (int sector, int control)
 	ACSF_fua_DigSector,					// (fixed x, fixed y, fixed radius, int corners, int tag, fixed depth [, int flags, fixed most, fixed angle])
+	ACSF_fua_DigRough,					// (fixed x, fixed y, fixed radius, int corners, int tag, fixed depth, fixed jagged [, fixed uneven, int lumps, int seed, int flags, fixed most, fixed angle])
 	// [Doruk-Aksoy] features/level-exit: the exit an event held, carried out and described.
 	ACSF_fua_ResumeLevelExit = 24220,	// ()
 	ACSF_fua_LevelExitInfo,				// (int prop)
@@ -6327,7 +6328,7 @@ static_assert(ACSF_fua_Vec == zx::acsvec::kVecFunction, "fua_Vec keeps its numbe
 static_assert(ACSF_fua_ActorSector == zx::levelgeometry::kActorSector && ACSF_fua_NearestLine == zx::levelgeometry::kNearestLine
 	&& ACSF_fua_SectorInPlay == zx::levelgeometry::kSectorInPlay && ACSF_fua_LineWithId == zx::levelgeometry::kLineWithId
 	&& ACSF_fua_FindSpot == zx::levelgeometry::kFindSpot && ACSF_fua_FoundLine == zx::levelgeometry::kFoundLine, "the level geometry functions keep their numbers");
-static_assert(ACSF_fua_MoveVertex == zx::leveledit::kMoveVertex && ACSF_fua_SplitLine == zx::leveledit::kSplitLine && ACSF_fua_DigSector == zx::leveledit::kDigSector, "the level edit functions keep their numbers");
+static_assert(ACSF_fua_MoveVertex == zx::leveledit::kMoveVertex && ACSF_fua_SplitLine == zx::leveledit::kSplitLine && ACSF_fua_DigSector == zx::leveledit::kDigSector && ACSF_fua_DigRough == zx::leveledit::kDigRough, "the level edit functions keep their numbers");
 static_assert(ACSF_fua_ResumeLevelExit == zx::levelexit::kResumeLevelExit && ACSF_fua_LevelExitInfo == zx::levelexit::kLevelExitInfo
 	&& ACSF_fua_LevelExitMap == zx::levelexit::kLevelExitMap, "the fua_ level exit functions keep their numbers");
 static_assert(ACSF_fua_ActivatorRef == 24145 && ACSF_fua_IsRef == 24146 && ACSF_fua_LastSpawned == 24147 && ACSF_fua_LastSpawnedCount == 24148
@@ -8271,6 +8272,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 
 		case ACSF_fua_DigSector:
 			return zx::leveledit::DigSector( args[0], args[1], args[2], args[3], args[4], args[5], argCount > 6 ? args[6] : 0, argCount > 7 ? args[7] : 0, argCount > 8 ? args[8] : 0 );
+
+		case ACSF_fua_DigRough:
+			return zx::leveledit::DigRough( args[0], args[1], args[2], args[3], args[4], args[5], args[6], argCount > 7 ? args[7] : 0, argCount > 8 ? args[8] : 4, argCount > 9 ? args[9] : 0, argCount > 10 ? args[10] : 0,
+				argCount > 11 ? args[11] : 0, argCount > 12 ? args[12] : 0 );
 
 		// [Doruk-Aksoy] features/acs-traces: a thick trace's radius and half-height, the height the radius when left out.
 		case ACSF_fua_TracerSize:

@@ -6,7 +6,7 @@ import { buildPk3 } from "./leveleditdig.mjs";
 
 const vantage = (name, x, y, z, angle, pitch) => ({ name, at: { x, y, z, angle, pitch } });
 export const VANTAGES = [vantage("merged", 280, 20, 60, 90, 45), vantage("pieces", 460, 320, 60, 180, 35), vantage("onlynew", 460, 512, 60, 180, 35), vantage("average", 460, 896, 60, 180, 35),
-  vantage("atwall", 240, 1000, 40, 180, 25), vantage("room", 1200, 512, 40, 180, 20), vantage("intoroom", 840, 512, 40, 0, 20), vantage("ring", 500, 800, 80, 0, 30)];
+  vantage("atwall", 240, 1000, 40, 180, 25), vantage("room", 1200, 512, 40, 180, 20), vantage("intoroom", 840, 512, 40, 0, 20), vantage("ring", 500, 800, 80, 0, 30), vantage("rough", 700, 20, 90, 90, 45), vantage("spikes", 560, 1000, 90, 90, 45)];
 
 const launchCvars = { ...MUTE };
 const commands = ["puke 970"];

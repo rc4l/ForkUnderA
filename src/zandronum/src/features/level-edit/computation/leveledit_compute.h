@@ -36,6 +36,7 @@ enum Function
 	kAddFloor,
 	kRemoveFloor,
 	kDigSector,
+	kDigRough,
 };
 
 // [Doruk-Aksoy] How near two lines count as touching, and the shortest a line may get, in map units.
@@ -231,6 +232,8 @@ public:
 
 	// [Doruk-Aksoy] Digs a blast into the ground by its flags, `depth` deep and at most `most` unless that is 0; the sector under its middle after, or -1 when something is in the way.
 	int Dig(const Blast &blast, double depth, double most);
+	// [Doruk-Aksoy] The same with the lumps its roughness names.
+	int DigRough(const Blast &blast, double depth, double most);
 
 	// [Doruk-Aksoy] Takes away a vertex a split made, its two lines becoming one straight one again; false when it is not one or that line wouldn't fit.
 	bool RemoveVertex(int vertex);
