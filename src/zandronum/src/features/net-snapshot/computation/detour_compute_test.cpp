@@ -90,8 +90,8 @@ TEST(SnapshotDetour, ADetourIsDatedATicBeforeItsStamp)
 // [Doruk-Aksoy] A mirror whose clock passed the detour's tic owes the run that many tics, capped, and none when behind it.
 TEST(SnapshotDetour, ALateDetourIsOwedTheTicsTheClockPassedIt)
 {
-	EXPECT_EQ(ComputeDetourOwed(122, 119, 8), 3u);
-	EXPECT_EQ(ComputeDetourOwed(119, 119, 8), 0u);
-	EXPECT_EQ(ComputeDetourOwed(117, 119, 8), 0u) << "a clock behind the detour";
-	EXPECT_EQ(ComputeDetourOwed(200, 119, 8), 8u) << "capped";
+	EXPECT_EQ(ComputeStepOwed(122, 119, 8), 3u);
+	EXPECT_EQ(ComputeStepOwed(119, 119, 8), 0u);
+	EXPECT_EQ(ComputeStepOwed(117, 119, 8), 0u) << "a clock behind the detour";
+	EXPECT_EQ(ComputeStepOwed(200, 119, 8), 8u) << "capped";
 }

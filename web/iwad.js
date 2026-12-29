@@ -180,6 +180,9 @@
       onChange();
     }
 
+    // [rc4l] What the page would start on as things stand, or null while it could not.
+    const soFar = () => (ready() ? answer() : standIn ? { iwad: standIn, files: [] } : null);
+
     // [rc4l] The one button. The browser is first asked about a folder the pop-up shows, and a green button whose folder turns out not to have the file stays on the pop-up.
     async function play() {
       const green = promised();
@@ -188,8 +191,7 @@
         problem = allowed && green ? await lookInFolder() : null;
         if (!allowed) folder.forget();
       }
-      if (ready()) finish(answer());
-      else if (!green && standIn) finish({ iwad: standIn, files: [] });
+      if (ready() || (!green && standIn)) finish(soFar());
       else onChange();
     }
 
@@ -221,7 +223,7 @@
       return { title, text, notice, zone: middle, over, play: green ? 'ready' : standIn ? 'freedoom' : 'wait' };
     }
 
-    return { settle, watch: (f) => { onChange = f; }, take, drop, dragging, chooseFolder, play, view, answered };
+    return { settle, watch: (f) => { onChange = f; }, take, drop, dragging, chooseFolder, play, view, soFar, answered };
   }
 
   const api = { bareName, askedFor, freedoomAllowed, need, problemWith, sha256, startArgs, touchOnly, cannotRun, asker };

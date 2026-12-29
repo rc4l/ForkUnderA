@@ -95,7 +95,7 @@ reference: [`docs/modding/acs/Line_traces.html`](../../../../../docs/modding/acs
   too (`tracecb.bcs`' CLIENTSIDE copies 1030 and 1032), as CLIENTSIDE copies on the player's client, an
   observer and a late joiner, then on the server, each tracing its own copy of the map and its actors
   with its own tracer ids; the callback that removes an imp runs last, on every machine. The server runs
-  the snapshot netcode at `fua_snap_nolegacy 2`.
+  the snapshot netcode at level 3, the default.
 - `fuactl scenarios netacsunlagged`: the first player's client runs `fixtures/acsunlagged/unlagged.bcs`' NET
   script, three traces at where the second player stands now: at 200 ms a strafing target dodges the
   rewound one alone, as the shooter saw it elsewhere, while `TRF_FUA_NOUNLAGGED` and a MapSpot's trace hit

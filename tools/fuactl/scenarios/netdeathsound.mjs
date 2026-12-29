@@ -71,7 +71,7 @@ export async function judgeNetplay(set, label, deps = {}) {
   return result(label, judgeHeard(set.clients, most, heard), `each client played each of ${SHOTS} point-blank rockets' death sound once`);
 }
 
-// [rc4l] Level 2 is what a server runs by default, and where the client's own copy explodes: --config level2.
+// [rc4l] Level 2 is where the client's own copy explodes: --config level2.
 export const CONFIGS = onSnapshots([{ name: "lan", players: 1, observers: 1 }, { name: "ping100", players: 1, observers: 1, lag: "100,100" },
   { name: "level2", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 2 } }]);
 

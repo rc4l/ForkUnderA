@@ -10,7 +10,7 @@ Ported from the `snapshot` branch of Kaori-Chani/ZanZan, from its `snap-ref-prem
 rewritten for `zx::Fixed`, and the shape to watch for is an unsigned value widened into a
 `fixed_t` without saying which sign it carries.
 
-**Every server runs it by default** (`fua_snap 1`, `fua_snap_send 1`, `fua_snap_nolegacy 2`, until the snapshot carries what 3 stops); `fua_snap 0`
+**Every server runs it by default** (`fua_snap 1`, `fua_snap_send 1`, `fua_snap_nolegacy 3`); `fua_snap 0`
 is the legacy netcode.
 
 What is in the engine's build, precisely:

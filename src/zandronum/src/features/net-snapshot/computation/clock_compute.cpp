@@ -281,6 +281,7 @@ void zx::netsnapshot::ComputeHeardStart(SnapHeard& heard, const SnapDatagramMark
 	heard.seq = mark.seq;
 	heard.tic = tic;
 	heard.bLast = mark.bLast || (mark.seq == 0);
+	heard.lag = mark.lag;
 	// [Kaori-Chani] A gap down to number 0 stands for all that went before.
 	const SnapHeardGap before = { 0, mark.seq, tic - kSnapHeardTics,
 		(mark.bFirst || (mark.seq == 0)) ? tic - 1 : tic };
@@ -305,6 +306,7 @@ void zx::netsnapshot::ComputeHeardTake(SnapHeard& heard, const SnapDatagramMark&
 		heard.seq = mark.seq;
 		heard.tic = tic;
 		heard.bLast = mark.bLast;
+		heard.lag = mark.lag;
 	}
 	else
 	{

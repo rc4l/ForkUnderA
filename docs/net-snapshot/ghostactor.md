@@ -185,7 +185,9 @@ rather than the previous frame's:
    `SetDetourSink`)
    and the local player's reserved id every frame.
 2. With snapshot traffic off (`GhostsOn`), clears every mirror and returns.
-3. Resets every ghost's smoothing when the stream epoch moves or a map reset window opens or closes.
+3. Resets every ghost's smoothing when the stream epoch moves or a map reset window opens or closes,
+   and, once the mirrors' clock has moved, runs the detours told since the last frame
+   (`SNAPEV_DETOUR`), each owed the tics that clock stands past it.
 4. For each present ghost: creates its mirror if it has none and a client script has not hidden its
    id (`GhostHiddenByScript`), and resolves the shooter, or a monster's target, as the mirror's
    `target` until one succeeds: its mirror first, but a monster's player as the pawn, which a
@@ -244,7 +246,11 @@ rather than the previous frame's:
    (`ghost_PlaneStop`, once a record), as #628 ends the server's. Lines and planes are looked for
    over the first 18 tics of the carry (`SNAP_SWEEP_FIRST_TICS`), as the next record is due by
    then, and over the rest once, for a mirror about to pass their end with none
-   (`ghost_SweepRest`); the lines no further than the nearest that blocks.
+   (`ghost_SweepRest`); the lines no further than the nearest that blocks. A homing missile that
+   turns is met along its curve: the lines, the planes and the actors are looked for leg by leg
+   (`turn_compute`, [entities.md](entities.md)), up to the first leg it stops on, and its stops are
+   never reused, as each record turns it again. Whether a burrowing one's flight meets a face ahead
+   is still asked of its straight path.
    A record that only carries on
    along the path, its velocity, straight arc, flags, wire missile bits and size unchanged and its
    origin whole tics along within `fua_csnap_wallreuse` units on each axis, reuses the stops moved
@@ -380,6 +386,11 @@ runs the actor's last chain once, the way its server's went (`MirrorTakesTurn`),
 that would destroy the mirror (`MirrorOutlivesEnd`), both asked by `AActor::SetState`, and holds it
 still, hidden once it is drawn there.
 
+A walk stops in the last timed state of a chain that ends in `Stop`, the tic it was due kept on the
+ring. `ms_RunLast` runs the frames after it as the actor's plain leave comes, before a leave is held
+or its id is another actor's, and none in a map reset or below level 3, where the hidden legacy copy
+runs its own ([ended.md](ended.md)). `fua_snap_debug_jumplog` logs each leave it looks at.
+
 ## A time freeze
 
 The server tells which tics a time freezer held its actors on (`SNAPEV_FREEZE`), and everything a
@@ -425,8 +436,11 @@ behind, undecidable or a jump. A resync's entry (`ComputeMsResyncAt`, read by it
 server tic, and under a lap of the state's own loop, the tics its default chain takes to enter
 it again (`ComputeMsSameRun`), as a loop's earlier entry of it is another visit.
 Every verdict but a seed runs the new state's spawners on arrival,
-and those of the states the record's age walks it into, owed the record's age up to 8 tics, with
-the mirror placed where it was then; a mirror behind first enters the default chain's states it
+and those of the states the record's age walks it into, with the mirror placed where it was then.
+What any step spawns is owed the tics the mirrors' clock stands past the step's, up to 8
+(`ComputeStepOwed`), and not the newest snapshot's, whose tic halts and leaps where datagrams are
+lost or late, so an actor's effects would come out some tics older or younger than each other
+(netlastframes at 5% loss); a mirror behind first enters the default chain's states it
 had yet to reach (`ms_RunBetween`). A mirror runs a state's actions once for the server tic it
 entered it on (`ComputeMsRunOnce`): a resync replays the ring from its entry
 (`ComputeMsReplayFrom`), refusing the runs its entries made, and otherwise a run the ring made of
@@ -454,16 +468,18 @@ where the state is the same one, and these rules make each pass's effects:
   out, as its next pass looks the same.
 - **The frames no record shows run.** The server enters the frame naming the jump and leaves it on
   one tic, with the zero-tic frames before it and those leading the label. Before a jump's set,
-  `ms_RunJumpPath` runs those (`ComputeMsJumpPath`) on the record's entry tic, once as any other
-  action (`ComputeMsRunOnce`), their frames' states never set. The way starts at the state the ring
-  left within 4 tics of that entry (`ComputeMsRingPath`), not where the mirror stands: past a
-  zero-tic jump it is in the next long frame already when the event comes. A frame the mirror ran
-  since on its own walk is left out (`ComputeMsRanSince`), as it may reach a 1-tic jump frame a tic
-  early, which no slack stops. A jump from elsewhere,
-  such as a pain's, finds no way and runs none. Every frame on the way runs, a synced `A_Jump`
-  drawing its call, but no jump one takes is followed (`MirrorRunsAlone`), the record's set being
-  where the mirror goes. A jump naming no label, as `A_Chase` into Melee, has no path, so zero-tic
-  frames leading that sequence still run on no mirror.
+  `ms_RunJumpPath` runs those (`ComputeMsWays`) on the record's entry tic, once as any other action
+  (`ComputeMsRunOnce`), their frames' states never set. The way starts at the state the ring left
+  within 4 tics of that entry (`ComputeMsRingPath`), not where the mirror stands: past a zero-tic
+  jump it is in the next long frame already when the event comes. A frame the mirror ran since on
+  its own walk is left out (`ComputeMsRanSince`), as it may reach a 1-tic jump frame a tic early,
+  which no slack stops. A jump from elsewhere, such as a pain's, finds no way and runs none. Every
+  frame on the way runs, a synced `A_Jump` drawing its call, but no jump one takes is followed
+  (`MirrorRunsAlone`), the record's set being where the mirror goes. Where more than one way leads
+  there, the head the record tells picks those that branched to it, then each `A_Jump`'s synced
+  draw, told ahead (`JumpDrawTells`), and only the frames all that are left share are run. A jump
+  naming no label, as `A_Chase` into Melee, has no path, so zero-tic frames leading that sequence
+  still run on no mirror.
 - **Frozen tics don't count.** A record's laps and that way are measured in the tics the actor ran
   (`ms_TicsApart`), or a pass a time freezer stops would read as another, and the way back be lost.
   A mirror still wakes a tic early or late, as its client guesses the freeze until told; late, the
@@ -1092,7 +1108,8 @@ place's distance from its pose, beside the fill's own counts by kind: its visits
 sample failed, and those anchored, of which the blend gave up in a tic's last sixteenth
 (`ComputeAnchorStart`), and the frames it held at a trace's reach or at an untraced record, and the
 records the last fill didn't hold for the measure or the write. The `[snap] frame pose` lines give
-them (`ComputePoseCellText`), after the frames, the mirrors a frame and the time a frame;
+them (`ComputePoseCellText`), after the frames, the mirrors a frame and the time a frame, and a
+`[snap] late snapshots` line the fills a newer snapshot came after before the next;
 `ghost/frame_pose` times it and `ghost/frame_posed` counts the leaves it posed.
 
 ## A standing player's height
@@ -1403,24 +1420,25 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   settings within a recording, not recordings with each other. `ComputeSmoothCellText` gives one
   cell as a `[snap] smoothing by kind` line's text, an empty cell none.
 - `ComputeSmooth`: one frame for one ghost. It folds a target change into the offset only when a
-  record or event arrives, decays the offset at the actor's speed over the newest record's tic gap,
-  retains the part inside the rounding cell for extrapolated ghosts, and snaps above the threshold.
-  It is not the engine's tic interpolation: a record lands at any point in a tic, since packets are
-  read on every pass of the main loop, while `r_TicFrac` assumes the move happened at the tic's
-  start. On a stepped ghost the decay is interpolation between its two newest records, one record
-  gap behind (a tic when records come every tic, 2 to 4 for a walker), where stock slides over one
-  tic. It takes the target after the wall clamp; the floor and ceiling clamps see its result. Angle
-  is not smoothed. An extrapolated ghost takes the missile threshold if it is a ballistic missile,
-  else the body's. At a threshold of 0 an extrapolated ghost is drawn on its target and every
-  correction is still counted, as a snap, so the census compares smoothing off with it on. A ghost
-  still owing an offset when its threshold becomes 0, whether by a change of setting or of kind (a
-  body still settling that becomes ballistic), is drawn on its target and its offset cleared. The
-  clear is counted as a snap in the cell of the kind it now is, sized by the offset dropped, with
-  its back and off-course counts, so the jumps that mixing two thresholds makes are in the census (a
-  stepped ghost's clear, outside it, is not counted, nor is one inside a map reset). A player hung by
-  reversed gravity is smoothed by its feet, its top (`SnapSmoothIn::hungHeight`), as a crouch moves
-  its z under them, and starts over when it turns; the replay, which holds no gravity flag, smooths
-  its z.
+  record or event arrives, decays the offset at the actor's speed over the newest record's tic
+  gap, retains the part inside the rounding cell for extrapolated ghosts, and snaps above the
+  threshold. It is not the engine's tic interpolation: a record lands at any point in a tic, since
+  packets are read on every pass of the main loop, while `r_TicFrac` assumes the move happened at
+  the tic's start. On a stepped ghost the decay is interpolation between its two newest records,
+  one record gap behind (a tic when records come every tic, 2 to 4 for a walker), where stock
+  slides over one tic. It takes the target after the wall clamp; the floor and ceiling clamps see
+  its result. Angle is not smoothed. An extrapolated ghost takes the missile threshold if it is a
+  ballistic missile, else the body's. At a threshold of 0 an extrapolated ghost is drawn on its
+  target and every correction is still counted, as a snap, so the census compares smoothing off
+  with it on. A ghost still owing an offset when its threshold becomes 0, whether by a change of
+  setting or of kind (a body still settling that becomes ballistic), is drawn on its target and
+  its offset cleared. The clear is counted as a snap in the cell of the kind it now is, sized by
+  the offset dropped, with its back and off-course counts, so the jumps that mixing two thresholds
+  makes are in the census (a stepped ghost's clear, outside it, is not counted, nor is one inside
+  a map reset). A player hung by reversed gravity is smoothed by its feet, its top
+  (`SnapSmoothIn::hungHeight`), as a crouch moves its z under them, and starts over when it turns;
+  the replay, which holds no gravity flag, smooths its z. A flight's end lands as the flight would
+  have, not eased back from past what it hit.
 - `ComputeSmoothStepPop`: whether a stepped ghost is smoothed, by `fua_csnap_smooth_entities`.
 - `ComputeAnchorStart`: the start a mid-tic refill sets so the frame draws the fold's own output,
   called by the mirrors here and by the replay's `anchor` mode ([csnap_replay.md](csnap_replay.md)).
@@ -1451,10 +1469,14 @@ state pointer:
   real states (`ComputeMsReaches`); its behind walk counts no tics left in a state that names no
   jump (`StateJumpTargets`, `ComputeMsBehindTicsLeft`), which the server may have cut short by a
   call a mirror skips (`A_SetTics`).
-- `ComputeMsJumpPath`, `ComputeMsLeadTo`: the frames a server ran in one tic from a state to a
-  record's by a jump one of them names: the zero-tic ones up to the jump's own, then those leading
-  its target, or none where the chain itself lands there. `ComputeMsRingPath`: the same from the
-  newest timed state the ring left within `SNAP_MS_SLACK` of the record's entry.
+- `ComputeMsWays`: every way a server can have gone in one tic from a state to a record's, by the
+  chain and the jumps its frames name (`StateJumpTargets`), and the frames all of them ran, in order
+  (`SnapMsWays`): the zero-tic ones, a jump's own frame, and those leading its target
+  (`SnapMsWayWalk`). A way whose last branch isn't the head told, or that a synced draw rules out,
+  is none, but draws that rule out every way are put aside. One of over `SNAP_MS_WAY` (64) frames,
+  or more ways than `SNAP_MS_WAY_STEPS` finds, gives all of them up. `ComputeMsRingPath`: the same
+  for a jump, from the newest timed state the ring left within `SNAP_MS_SLACK` of the record's
+  entry.
 - `ComputeMsLappedSlack`: the run-once slack, under the tics since a loop's last pass.
   `ComputeTerminalReentry`: whether an event lets a mirror go from its rest.
 - `ComputeMsReachesBranching`, `ComputeMsBranchWalk`: the reach that also enters each target of a
@@ -1721,7 +1743,9 @@ over its tic, as stock), `fua_csnap_recmirror` (record one drawn-state change in
 recording; 0 none), `fua_csnap_loopcensus` (off; the loop-hint census's shadow state machines),
 `fua_csnap_missileprobe` (off; the missile probe), `fua_csnap_leavelog` (off; a log line for each
 mirror whose ghost leaves, held or not, and each one dropped, with its newest record and how a hold
-ended), `fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_csnap_wallreuse`
+ended), `fua_csnap_pauselog` (off; a log line for each mirror drawn still on a frame its pose moved,
+once a fill, and for each missile held at its carry's end, with what each was placed by),
+`fua_csnap_noskip` (off; every pass with nothing new run in full), `fua_csnap_wallreuse`
 (1 unit, up to 8, that a record may stray from the path last swept and reuse its stops; 0 sweeps
 every record in full), `fua_csnap_heldcheck` (off; held frames checked against a second sample),
 `fua_csnap_fullpass` (off; every packet pass run in full), `fua_csnap_passcheck` (off; each packet
@@ -1729,7 +1753,8 @@ pass checked against a full one), `fua_csnap_packetanim` (off; animation advance
 `fua_csnap_planelocal` (on; a plane move walks again only the traces whose sweep read planes where
 it moved; off, every trace on any move).
 Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe`,
-`fua_csnap_leavelog`, `fua_csnap_noskip`, `fua_csnap_wallreuse`, `fua_csnap_heldcheck`,
+`fua_csnap_leavelog`, `fua_csnap_pauselog`, `fua_csnap_noskip`, `fua_csnap_wallreuse`,
+`fua_csnap_heldcheck`,
 `fua_csnap_fullpass`, `fua_csnap_passcheck`, `fua_csnap_packetanim` and `fua_csnap_planelocal` are
 dev-mode tools; the rest set how the game looks, which is a player's choice
 on any server. Stock's `nomonsterinterpolation` draws a walking

@@ -26,8 +26,9 @@
 #include "features/net-snapshot/missilelog.h"
 #include "features/net-snapshot/missilerun.h"
 
-// [Kaori-Chani] The most tics a player's missile is run through as it is fired, 0 for none.
-CUSTOM_CVAR(Int, sv_unlaggedmissiles, 0, CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING
+// [Kaori-Chani] The most tics a player's missile is run through as it is fired, 0 for none, and
+// by default all the server keeps places for.
+CUSTOM_CVAR(Int, sv_unlaggedmissiles, UNLAGGEDTICS - 1, CVAR_SERVERINFO | CVAR_GAMEPLAYSETTING
 	| CVAR_NOSETBYACS)
 {
 	if (self < 0)

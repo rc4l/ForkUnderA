@@ -25,20 +25,21 @@
   <div class="scrim"></div>
   <main class="content">
 <article class="doc">
-<p><code>sv_unlaggedmissiles (0 to 34, default 0)</code></p>
+<p><code>sv_unlaggedmissiles (0 to 34, default 34)</code></p>
 <h1 id="unlagged-missiles">Unlagged missiles</h1>
 <h2 id="availability">Availability</h2>
 <blockquote>
 <p><strong>FUA only.</strong> Does not exist in Zandronum 3.2. The idea and the flags' names are
 Q-Zandronum's; some of the flags' values are not.</p>
 <p><strong>Netgames only</strong>, on a server with <code>fua_snap</code> on and
-<code>fua_snap_nolegacy</code> at 3.</p>
+<code>fua_snap_nolegacy</code> at 3, both the default.</p>
 </blockquote>
 <h2 id="usage">Usage</h2>
 <p>With a ping, a player aims at where the others were a moment ago. A hitscan attack is already traced
-there. With <code>sv_unlaggedmissiles</code> above 0 a missile is too: as it is fired, the server runs
-it through the tics the shooter was behind, with each other player where the shooter's screen had them
-on that tic, and it flies on in the present from there. The setting is the most tics it may be run.</p>
+there, and so is a missile: as it is fired, the server runs it through the tics the shooter was
+behind, with each other player where the shooter's screen had them on that tic, and it flies on in
+the present from there. <code>sv_unlaggedmissiles</code> is the most tics it may be run, and 0 turns
+this off, so that every missile starts in the present.</p>
 <p>Every player sees the missile leave the muzzle and catch up over the next few tics. If it hits while
 it is run, they see it fly to the hit, then its death.</p>
 <p>Monsters aren't moved back, and only what a player fires is run: not what a missile, a monster or a
