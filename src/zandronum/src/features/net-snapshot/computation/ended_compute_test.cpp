@@ -3,15 +3,18 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <map>
 #include <set>
 #include <utility>
+#include <vector>
 
 #include "ended_compute.h"
 #include "ack_compute.h"
 #include "clock_compute.h"
 #include "wall_compute.h"
 #include "doomdef.h"	// [Kaori-Chani] TICRATE
+#include "features/subtic/computation/subtic_compute.h"	// [Doruk-Aksoy] fractional stays
 
 using namespace zx::netsnapshot;
 
@@ -183,13 +186,70 @@ TEST(SnapshotEnded, AWalksEndWaitsForALeaveTooSoonToBeOneSentAgain)
 	EXPECT_EQ(190 + again, ComputeLastOver(unknown, 190, 190 + again, 0)) << "none acked yet";
 }
 
-TEST(SnapshotEnded, AFastOrSlowMonstersStayIsItsOwn)
+namespace {
+// [Doruk-Aksoy] features/subtic: LastOps whose tics are quarters under a factor, each timed in turn from the carry the one before left, as the engine's walks are.
+struct QuarterOps : LastOps
 {
-	EXPECT_EQ(7, ComputeStayLeast(7, false, false));
-	EXPECT_EQ(4, ComputeStayLeast(7, true, false));
-	EXPECT_EQ(14, ComputeStayLeast(7, false, true));
-	EXPECT_EQ(-1, ComputeStayLeast(-1, true, true));
-	EXPECT_EQ(0, ComputeStayLeast(0, true, false));
+	int32_t		factor;
+	mutable int	carry;
+	QuarterOps(int32_t f, int c) : factor(f), carry(c) {}
+	int tics(const LastState* p) const
+	{
+		const zx::subtic::FrameTics ft = zx::subtic::ComputeFrameTics(
+			(int64_t)p->tics * (zx::subtic::kOne / 4), factor, carry);
+		carry = ft.carry;
+		return ft.tics;
+	}
+};
+}
+
+// [Doruk-Aksoy] features/subtic: a walk to a Stop meets each frame on the tic the carry of those before it gives, a frame that fits in the carry on the same one.
+TEST(SnapshotEnded, FramesOfPartOfATicAreMetOnTheTicTheirCarryGives)
+{
+	LastState d = { NULL, NULL, 1, true, false };
+	LastState c = { &d, NULL, 1, true, false };
+	LastState b = { &c, NULL, 2, true, false };
+	LastState a = { &b, NULL, 1, false, false };
+	const auto walk = [&](int32_t factor, int carry, int over)
+	{
+		std::vector<int> at;
+		EXPECT_EQ(over, ComputeLastLeft(&a, 3, 35, QuarterOps(factor, carry),
+			[&](LastState*, int tic) { at.push_back(tic); }));
+		return at;
+	};
+	const int one = zx::subtic::kOne;
+	EXPECT_EQ((std::vector<int>{ 3, 4, 4 }), walk(one, 0, 4)) << "a tic in all";
+	EXPECT_EQ((std::vector<int>{ 3, 3, 4 }), walk(one, one / 2, 4)) << "the half left over";
+	EXPECT_EQ((std::vector<int>{ 3, 5, 6 }), walk(one * 4, 0, 7)) << "slowed to whole tics";
+	EXPECT_EQ((std::vector<int>{ 3, 3, 3 }), walk(one / 4, one / 2, 3)) << "sped into one tic";
+}
+
+// [Doruk-Aksoy] features/subtic: a chain dead-ends where the carry lets one tic run all of it to its Stop, and rests where a frame doesn't fit or it loops.
+TEST(SnapshotEnded, AChainDeadEndsWhereOneTicRunsItToItsStop)
+{
+	LastState d = { NULL, NULL, 1, true, false };
+	LastState c = { &d, NULL, 1, true, false };
+	const auto ends = [&](LastState* p, int32_t factor, int carry, int& asked)
+	{
+		const QuarterOps ops(factor, carry);
+		asked = 0;
+		return ComputeDeadEnds(p, 4, [&](LastState* q) { return ops.next(q); },
+			[&](LastState* q) { ++asked; return ops.tics(q) == 0; });
+	};
+	const int one = zx::subtic::kOne;
+	int asked = 0;
+	EXPECT_TRUE(ends(&c, one, one / 2, asked)) << "both fit in the half left over";
+	EXPECT_EQ(2, asked);
+	EXPECT_FALSE(ends(&c, one, one / 4, asked)) << "the second doesn't";
+	EXPECT_EQ(2, asked);
+	EXPECT_FALSE(ends(&c, one, 0, asked)) << "nothing left over, so the first rests";
+	EXPECT_EQ(1, asked);
+	EXPECT_TRUE(ends(&c, one / 4, one / 8, asked)) << "sped into it";
+	EXPECT_TRUE(ends(NULL, one, 0, asked)) << "already at its Stop";
+	LastState loop = { NULL, NULL, 0, false, false };
+	loop.pNext = &loop;
+	EXPECT_FALSE(ends(&loop, one, 0, asked)) << "never comes to one";
+	EXPECT_EQ(5, asked);
 }
 
 TEST(SnapshotEnded, AKeptRecordGoesOnceToldOrTooOld)

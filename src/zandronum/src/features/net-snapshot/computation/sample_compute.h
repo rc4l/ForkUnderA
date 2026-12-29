@@ -52,6 +52,8 @@ struct SnapGhostPose
 	SWORD		sizeR, sizeH;	// [Kaori-Chani] radius and height less the class's (QuantSize)
 	SWORD		floorclip;		// [Kaori-Chani] the server's floorclip (QuantFloorClip)
 	BYTE		tics;			// remaining tics in the wire's state; 255 = unknown
+	BYTE		subPhase;		// [Doruk-Aksoy] features/subtic: the state's phase plus one, 0 for none told
+	BYTE		subCarry;		// [Doruk-Aksoy] and its carry in 1/256 tic
 	WORD		stateIdx;		// index into the class's OwnedStates; 0xFFFF unknown
 	BYTE		eventSeq;		// bumped per branch event; a change forces a resync
 	bool		extrapolated;	// carried past the newest record; the mirror clamps it to the floor

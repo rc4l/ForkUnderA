@@ -1711,6 +1711,7 @@ add_executable( zdoom WIN32
 	features/acs-qzandronum/acsqzandronum.cpp
 	features/acs-intercept/acsintercept.cpp
 	features/actor-motion/actormotion.cpp
+	features/subtic/subtic.cpp
 	features/move-record/moverecord.cpp
 	features/client-setup/clientsetup.cpp
 	features/actor-sync/actorsync.cpp
