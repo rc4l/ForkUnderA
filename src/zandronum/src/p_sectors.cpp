@@ -838,6 +838,7 @@ int sector_t::GetPortalType(int which) const
 void sector_t::SetPortal(int which, unsigned index)
 {
 	Portals[which] = index;
+	portalPlanesStamp++;	// [Kaori-Chani] features/portals
 	NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 }
 

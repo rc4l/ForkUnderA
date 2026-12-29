@@ -130,7 +130,13 @@ frame's `SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelive
 `ComputeEventTerminal`. The interest cull, out of view or past `fua_snap_cull_dist`, exempts a
 missile, a terminal sequence and a record carrying HEALTH or TID, which keep their distance band: a
 wound reaches a client within a tic, as the legacy `SendWoundedHealth` sends it below level 3, and a
-script finds a retagged actor at once.
+script finds a retagged actor at once. `ComputeDistRing` and `ComputeOutOfView` are its ring and its
+cone by themselves, which a view point is chosen by ([viewpoints.md](viewpoints.md)).
+
+A record is ranked from the client's view point that suits it best (`ComputeBestView`), so what a
+portal, a mirror, a skybox or a stack shows ranks by how near it looks there, and an enter from the
+nearest. Branches, detours, teleports and the cosmetic events go by the nearest too. A missile's
+`fua_snap_missile_dist` is from the player's own eye alone, as only there can one hit them.
 
 Two suppressions shrink records rather than move them: appearance suppression withholds APPEAR when
 `AppearDerivable` says the client gets there itself (`fua_snap_appear_predict`, with one id in
@@ -158,8 +164,8 @@ bandwidth](design.md#5-interest-management-and-bandwidth)).
 - `SnapPendingEvent`: one branch event queued for one client. One marked terminal, a death or a
   flight's end, goes out as `SNAPEV_BRANCHDIED`, every copy, so a client that lost the hit's record
   knows the flight is over ([entities.md](entities.md)).
-- `SnapChunk`, `SnapViewpoint`: one datagram's slice of the payload, marked when it carries a
-  death's first copy (`fua_snap_debug_deathloss`), and where the client looks.
+- `SnapChunk`: one datagram's slice of the payload, marked when it carries a death's first copy
+  (`fua_snap_debug_deathloss`). `SnapViewSet` is where the client looks from.
 - `SnapEmitRec`: one staged record or event, before layout; `s_bounds` and `s_cuts` hold the
   estimated starts and the cut.
 - The census structures: `SnapLocalEmitStats`, `SnapWireCensusOut`, `SnapClientHealth`,

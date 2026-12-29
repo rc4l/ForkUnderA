@@ -761,6 +761,21 @@ test("the command-safety template ships a script and both menu kinds trying atex
   assert.match(judgeCommandSafetyFrom("x", { listed: "", refusals: 2, saved: { ...saved, exists: false } }).line, /which is not there/);
 });
 
+test("the upmenu template ships its menus and the script that goes back, and its verdict wants the right menu after every step", async () => {
+  const { buildUpMenuWad, judgeUpMenuFrom, openMenu, STEPS, TITLES } = await import("../scenarios/upmenu.mjs");
+  const lumps = readWad(buildUpMenuWad());
+  const menudef = lumps.find((l) => l.name === "MENUDEF").data.toString("latin1");
+  for (const [name, title] of Object.entries(TITLES)) assert.match(menudef, new RegExp(`Menu "${name}"[^"]*"${title}"`));
+  assert.match(menudef, /^\tCommand "Back", "upmenu"[\s\S]*SafeCommand "Back", "prevmenu"[\s\S]*\t\tCommand "upmenu"/m);
+  assert.match(lumps.find((l) => l.name === "BEHAVIOR").data.toString("latin1"), /openmenu FuaUpRoot\0openmenu FuaUpKeys\0upmenu\0/);
+  assert.equal(openMenu([{ text: "UP ROOT" }, { text: "Next" }]), "UP ROOT");
+  assert.equal(openMenu([{ text: "text 505 102 270 UP ROOT" }]), "none");
+  const right = STEPS.map(([, , want]) => want);
+  assert.equal(judgeUpMenuFrom("x", right, true).failed, 0);
+  assert.match(judgeUpMenuFrom("x", right.with(7, "UP ROOT"), true).line, /upmenu on the last menu left UP ROOT, not none/);
+  assert.match(judgeUpMenuFrom("x", right, false).line, /stayed paused/);
+});
+
 test("the property-constants template writes its integer properties with constants and a flag line after them, and judges by its markers", async () => {
   const { buildPropertyConstantsWad, propertyConstantsDecorate, judgePropertyConstantsFrom, PROPS, PASS, FAIL } = await import("../scenarios/propertyconstants.mjs");
   const lumps = readWad(buildPropertyConstantsWad());
