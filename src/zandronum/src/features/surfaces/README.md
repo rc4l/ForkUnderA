@@ -297,8 +297,12 @@ against the GL-driven picture and the surface kinds only the BSP walk built; wha
   line cuts a block out of the wall behind it, and `GLWall::DoFFloorBlocks` builds those during the
   traversal -- so when the traversal stops they simply vanish. That was the whole of dbab02's 4.0%.
   The walk is nine tests' worth of rules: clip each slab to what the last one left, skip one entirely
-  above the wall, skip inverted ones (they belong to the front sector's pass), stop at the wall's
+  above the wall, skip inverted ones (they belong to the front sector's pass, `ComputeFFInverse`, which
+  draws the inward faces of water around the eye in the gaps left; scenario `waterinside`), stop at the wall's
   bottom.
+- **3D floor planes** (`features/levelmesh/computation/slabfaces_compute`). `ProcessSector` draws a slab's
+  plane only inside its sector and past the last slab's, so water standing on the floor shows no bottom of
+  its own; drawn anyway, the two planes tied and the winner changed from run to run.
 - **The span they are cut from is the opening**, not the middle texture's. Asking
   `BuildDerivedWallSpan` for the middle read tidily and gated the whole thing on the sidedef having a
   midtexture, which most two-sided lines with a slab behind them do not: 32 sectors of 3D floors

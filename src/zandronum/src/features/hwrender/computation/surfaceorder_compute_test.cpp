@@ -506,3 +506,23 @@ TEST(SurfaceOrder, ATieFallsToTheActorsRecordBeforeTheOffset)
 	EXPECT_TRUE(ComputeTranslucentSortKey(early) < ComputeTranslucentSortKey(late));
 	EXPECT_TRUE(ComputeTranslucentSortKey(loose) < ComputeTranslucentSortKey(early));
 }
+
+// [Doruk-Aksoy] Water's surface at 96 and its underside: from above only the first shows, from below only the second, and near its height both are kept.
+TEST(FacesAway, OnlyTheFaceTowardsTheEyeStays)
+{
+	const float up[3] = { 0.f, 1.f, 0.f }, down[3] = { 0.f, -1.f, 0.f };
+	EXPECT_FALSE(ComputeFacesAway(up, 0, 96, 0, 500, 140, -300));
+	EXPECT_TRUE(ComputeFacesAway(down, 0, 96, 0, 500, 140, -300));
+	EXPECT_TRUE(ComputeFacesAway(up, 0, 96, 0, 500, 41, -300));
+	EXPECT_FALSE(ComputeFacesAway(down, 0, 96, 0, 500, 41, -300));
+	EXPECT_FALSE(ComputeFacesAway(up, 0, 96, 0, 0, 90, 0));
+	EXPECT_FALSE(ComputeFacesAway(down, 0, 96, 0, 0, 100, 0));
+}
+
+// [Doruk-Aksoy] A slope is judged by its plane rather than by its middle's height.
+TEST(FacesAway, ASlopeIsJudgedByItsPlane)
+{
+	const float up[3] = { -0.6f, 0.8f, 0.f };
+	EXPECT_TRUE(ComputeFacesAway(up, 0, 0, 0, 100, 50, 0));
+	EXPECT_FALSE(ComputeFacesAway(up, 0, 0, 0, -100, -50, 0));
+}

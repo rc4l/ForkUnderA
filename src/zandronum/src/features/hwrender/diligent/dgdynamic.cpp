@@ -10,6 +10,7 @@
 #include "features/dev-mode/devmode.h"   // [Doruk-Aksoy] fua_dg_ticstats
 #include "features/viewsetup/spriteview.h"   // [Doruk-Aksoy] the view tic sprites turn to
 #include "features/hwrender/computation/pieceorder_compute.h"   // [rc4l] ComputePieceOrderKey
+#include "features/hwrender/computation/wallorder_compute.h"   // [Doruk-Aksoy] ComputeWallOrder
 #include "features/hwrender/computation/pipelineswitch_compute.h"   // [Doruk-Aksoy] fua_dg_blendorder's switch tally
 #include "features/hwrender/computation/spriteatlas_compute.h"   // [rc4l] ComputeAtlasUV, ComputeAtlasPieceEligible
 #include "features/hwrender/computation/dynlayout_compute.h"   // [rc4l] ComputeDynLayout
@@ -56,6 +57,10 @@ EXTERN_CVAR(Bool, fua_dg_premulblend)
 EXTERN_CVAR(Bool, fua_dg_rtsprites)
 // [rc4l] The translucent pass skips what the pass's walk did not reach; 0 sorts every translucent surface, to measure and compare against.
 CVAR(Bool, fua_dg_blendwalk, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] The translucent pass leaves out flats turned away and orders draws by the side of each wall they are on; 0 sorts every one by distance alone, to measure against.
+CVAR(Bool, fua_dg_blendsides, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] A sprite standing across a translucent wall is cut where they meet; 0 leaves it whole on the side its middle is, to measure against.
+CVAR(Bool, fua_dg_blendcuts, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 EXTERN_CVAR(Int, fua_dg_gpuview)
 
 // [Doruk-Aksoy] One of the frame's flat planes: its height, footprint, and the view whose walk captured it.
@@ -372,7 +377,7 @@ static void LayTicRun(const zx::levelmesh::MeshPiece &p, int k, unsigned j, cons
 	r.translation = p.translation; r.depthBias = p.depthBias; r.redAlpha = p.redToAlpha; r.solid = p.solid;
 	r.flatPlane = false; r.hud = p.hud; r.mirrorView = p.mirrorView; r.stackSlot = p.stackSlot; r.skyView = p.skyView; r.onMirror = p.onMirror;
 	r.cx = p.sortX; r.cy = p.sortY; r.cz = p.sortZ;
-	r.lo = r.hi = 0.f; r.minX = r.maxX = r.minZ = r.maxZ = 0.f;
+	r.lo = r.hi = 0.f; r.minX = r.maxX = r.minZ = r.maxZ = 0.f; r.lineX = r.lineY = 0.f;
 	r.atlasPage = atlased != NULL ? atlased->page : -1; r.general = -1;
 	r.userShader = zx::hwshaders::ComputeUserShaderOf((int)(filled.warpStyle + 0.5f));
 	r.ticPiece = k; r.hidden = false; r.eligible = true; r.sortWho = p.sortWho;
@@ -498,6 +503,7 @@ static void ApplyTicFrame(const std::vector<char> &forced)
 			r.minX = std::min(r.minX, out[c].x); r.maxX = std::max(r.maxX, out[c].x);
 			r.minZ = std::min(r.minZ, out[c].z); r.maxZ = std::max(r.maxZ, out[c].z);
 		}
+		zx::hwrender::ComputeSpriteLine(out, r.lineX, r.lineY);
 		r.cx = g_tic.sort[i][0] - m.dx * back; r.cy = g_tic.sort[i][1] - m.dy * back; r.cz = g_tic.sort[i][2] - m.dh * back;
 	} };
 	if (ticRuns > 0) zx::jobs::Pool().ParallelChunks((int)ticRuns, 512, apply);
@@ -862,6 +868,10 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 					r.cx = p.sortX; r.cy = p.sortY; r.cz = p.sortZ;
 					r.lo = 1e30f; r.hi = -1e30f;
 					r.minX = r.minZ = 1e30f; r.maxX = r.maxZ = -1e30f;
+					r.lineX = r.lineY = 0.f;
+					// [Doruk-Aksoy] A decal lies on its wall and a HUD model or a flat surface stands on none, so no wall cuts them.
+					const bool stands = p.quad && slot.count == 6 && !p.depthBias && !p.hud && !p.solid && !r.flatPlane;
+					zx::hwrender::SpriteCorner quad[4] = {};
 					r.ticPiece = -1; r.hidden = false; r.eligible = p.gpuEligible; r.sortWho = p.sortWho;
 					const AtlasEntry *ae = atlased[slot.piece];
 					r.atlasPage = ae != NULL ? ae->page : -1;
@@ -879,11 +889,13 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 							memcpy(&x, &g_dynWords[at + c * 4], sizeof(x));
 							memcpy(&y, &g_dynWords[at + c * 4 + 1], sizeof(y));
 							memcpy(&z, &g_dynWords[at + c * 4 + 2], sizeof(z));
+							quad[c].x = x; quad[c].z = z;
 							if (y < r.lo) r.lo = y;
 							if (y > r.hi) r.hi = y;
 							r.minX = std::min(r.minX, x); r.maxX = std::max(r.maxX, x);
 							r.minZ = std::min(r.minZ, z); r.maxZ = std::max(r.maxZ, z);
 						}
+						if (stands) zx::hwrender::ComputeSpriteLine(quad, r.lineX, r.lineY);
 						continue;
 					}
 					const unsigned int dynPieceIndex = slot.record >= 0 ? base + (unsigned)slot.record : lastRecord;
@@ -920,7 +932,9 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 						if (dv.y > r.hi) r.hi = dv.y;
 						r.minX = std::min(r.minX, dv.x); r.maxX = std::max(r.maxX, dv.x);
 						r.minZ = std::min(r.minZ, dv.z); r.maxZ = std::max(r.maxZ, dv.z);
+						if (p.quad) { quad[srcIndex].x = dv.x; quad[srcIndex].z = dv.z; }
 					}
+					if (stands) zx::hwrender::ComputeSpriteLine(quad, r.lineX, r.lineY);
 				}
 			}
 		};
@@ -932,8 +946,18 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 		GatherTracedSprites((const SceneVertex *)&words[0], generalBase + totals.general);
 		ZX_ZONE("scene/dyn_upload");   // [Doruk-Aksoy] the refs, words and records sent
 		// [Doruk-Aksoy] Only the frame's part goes up again when the tic region already sits in these very buffers.
-		const bool whole = ticRebuild || refs.Size() > g_dynVBCapacity;
-		if (whole) { if (!UploadGrowingVB(ctx, g_dynVB, g_dynVBCapacity, &refs[0], refs.Size(), sizeof(unsigned), 1024, "fua dynamic refs")) return; }
+		// [Doruk-Aksoy] Room kept behind them for the pieces a pass cuts (LaySpritePieces).
+		const unsigned room = refs.Size() + zx::hwrender::kSpritePiecesMax * zx::hwrender::kSpritePieceRefs;
+		const bool whole = ticRebuild || room > g_dynVBCapacity;
+		if (whole)
+		{
+			Diligent::BufferDesc kind;
+			kind.Name = "fua dynamic refs";
+			kind.Usage = Diligent::USAGE_DEFAULT;
+			kind.BindFlags = Diligent::BIND_VERTEX_BUFFER;
+			if (!EnsureGrowingBuffer(g_dynVB, g_dynVBCapacity, room, sizeof(unsigned), 1024, kind)) return;
+			UpdateBufferInPages(ctx, g_dynVB, 0, (size_t)refs.Size() * sizeof(unsigned), &refs[0]);
+		}
 		else if (refs.Size() > refBase) UpdateBufferInPages(ctx, g_dynVB, (unsigned long long)refBase * sizeof(unsigned), (size_t)(refs.Size() - refBase) * sizeof(unsigned), &refs[refBase]);
 		EnsureDynFirstVB(ctx);
 		// [rc4l] The words EnsureDynamicRecords made room for; a frame past them draws no dynamic piece rather than read past the buffer.
@@ -1070,6 +1094,33 @@ void DrawMirrorFaceDecals(Diligent::IDeviceContext *ctx, int line)
 // [rc4l] How many distinct translucent plane heights split the last translucent pass, for fua_dg_blendorder.
 static int g_blendPlaneHeights = 0;
 
+// [Doruk-Aksoy] A piece of a sprite cut at a translucent wall: the sprite's first ref and the part of it from its left edge, 0, to its right, 1.
+struct SpritePiece { unsigned first; float from, to; };
+
+// [Doruk-Aksoy] How many pieces the room behind the frame's words and refs holds.
+static size_t SpritePiecesRoom()
+{
+	const unsigned words = (g_dynWords.Size() + 11) / 12 * 12, refs = g_dynRefs.Size();
+	if (words >= g_scene.dynDataCapacity || refs >= g_dynVBCapacity) return 0;
+	return std::min<size_t>(zx::hwrender::kSpritePiecesMax, std::min((g_scene.dynDataCapacity - words) / zx::hwrender::kSpriteWords, (g_dynVBCapacity - refs) / zx::hwrender::kSpritePieceRefs));
+}
+
+// [Doruk-Aksoy] Writes this pass's pieces behind the frame's words and refs, over the last pass's, and returns the first one's first ref.
+static unsigned LaySpritePieces(Diligent::IDeviceContext *ctx, const std::vector<SpritePiece> &pieces)
+{
+	const unsigned base = (g_dynWords.Size() + 11) / 12 * 12, firstRef = g_dynRefs.Size();
+	static std::vector<unsigned> words, refs;
+	words.resize(pieces.size() * zx::hwrender::kSpriteWords);
+	refs.resize(pieces.size() * zx::hwrender::kSpritePieceRefs);
+	const TicView view = TicViewNow();
+	for (size_t i = 0; i < pieces.size(); i++)
+		zx::hwrender::ComputeSpritePiece(&g_dynWords[0], g_dynRefs[pieces[i].first], view, pieces[i].from, pieces[i].to, base + (unsigned)i * zx::hwrender::kSpriteWords,
+			&words[i * zx::hwrender::kSpriteWords], &refs[i * zx::hwrender::kSpritePieceRefs]);
+	UpdateBufferInPages(ctx, g_scene.dynDataBuf, (unsigned long long)base * sizeof(unsigned), words.size() * sizeof(unsigned), words.data());
+	UpdateBufferInPages(ctx, g_dynVB, (unsigned long long)firstRef * sizeof(unsigned), refs.size() * sizeof(unsigned), refs.data());
+	return firstRef;
+}
+
 void DrawBlended(Diligent::IDeviceContext *ctx)
 {
 	// [rc4l] `pipeline` is its world pipeline's index, chosen once where the draw is made and the key a run of draws merges on.
@@ -1079,10 +1130,14 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 	                   float cx, cy, cz;      // [rc4l] the centre too: distance alone cannot tell two
 	                                          // marks on ONE spot from two marks on two walls
 	                   float lo, hi; int layer; bool plane;   // [rc4l] height span, and its place among the translucent planes
-	                   bool flatPlane; zx::hwrender::FlatFootprint area; };   // [Doruk-Aksoy] a flat plane's flag and footprint, for flat planes' order
+	                   bool flatPlane; zx::hwrender::FlatFootprint area;   // [Doruk-Aksoy] a flat plane's flag and footprint, for flat planes' order
+	                   float lineX, lineY;   // [Doruk-Aksoy] an upright sprite's line (DynRun), which a wall crossing it cuts
+	                   const zx::hwrender::WallLine *wall; };   // [Doruk-Aksoy] an upright level piece's line, for the walls' order, or NULL
 	static TArray<BlendDraw> list;
+	static TArray<BlendDraw> cut;              // [Doruk-Aksoy] the pieces of the sprites translucent walls cut, which sorted points into too
 	static TArray<const BlendDraw *> sorted;   // [Doruk-Aksoy] list's entries in draw order, pointed at rather than copied
 	list.Clear();
+	bool anyWall = false;   // [Doruk-Aksoy] whether a translucent wall is among them
 
 	const float cx = FIXED2FLOAT(viewx), cy = FIXED2FLOAT(viewy), cz = FIXED2FLOAT(viewz);
 
@@ -1091,6 +1146,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 	int visWords = 0;
 	const unsigned int *visBits = passSlot >= 0 ? zx::levelmesh::StackVisibility(visWords) : NULL;
 	const int walkSlots = zx::levelmesh::WalkSlots();
+	const bool cullsBacks = fua_dg_cull == 1 && fua_dg_blendsides;
 	for (unsigned i = 0; i < g_scene.blendBatches.Size(); i++)
 	{
 		SceneBatch &b = g_scene.batches[g_scene.blendBatches[i]];
@@ -1107,6 +1163,13 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		// [Doruk-Aksoy] Sorted and layered where the shader draws it, for a piece its lift entry moved since it was baked.
 		float sortZ = b.sortZ, lo = b.minY, hi = b.maxY;
 		zx::levelmesh::ComputeLiftedSortSpan(zx::levelmesh::LevelLifts(), b.liftSlot, sortZ, lo, hi);
+		// [Doruk-Aksoy] Water's surface seen from below, or its underside from above: the walk marks a wall by the side facing the eye but a flat by its subsector, so both faces come this far.
+		const float normal[3] = { b.normX, b.normY, b.normZ };
+		if (cullsBacks && !b.wall.upright && zx::hwrender::ComputeFacesAway(normal, b.sortX, sortZ, b.sortY, cx, cz, cy))
+		{
+			ZX_COUNT("scene/blends_facing_away", "draws", 1);
+			continue;
+		}
 		const float dx = b.sortX - cx, dy = b.sortY - cy, dz = sortZ - cz;
 		BlendDraw d;
 		d.dyn = false; d.atlas = false; d.first = b.first; d.count = b.count; d.who = -1; d.blend = b.blend;
@@ -1115,6 +1178,9 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		d.cx = b.sortX; d.cy = b.sortY; d.cz = sortZ;
 		d.lo = lo; d.hi = hi;   // [rc4l] SceneVertex y is height
 		d.flatPlane = false; d.area = { b.minX, b.maxX, b.minZ, b.maxZ };
+		d.lineX = d.lineY = 0.f;
+		d.wall = b.wall.upright ? &b.wall : NULL;
+		anyWall = anyWall || d.wall != NULL;
 		d.dist = dx*dx + dy*dy + dz*dz;
 		list.Push(d);
 	}
@@ -1162,6 +1228,8 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 			d.cx = r.cx; d.cy = r.cy; d.cz = r.cz;
 			d.lo = r.lo; d.hi = r.hi;
 			d.flatPlane = r.flatPlane; d.area = { r.minX, r.maxX, r.minZ, r.maxZ };
+			d.lineX = r.lineX; d.lineY = r.lineY;
+			d.wall = NULL;
 			d.dist = dx*dx + dy*dy + dz*dz;
 			list.Push(d);
 			g_stats.dynDraws++;
@@ -1250,6 +1318,50 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		}
 		sorted.Resize(list.Size());
 		for (unsigned i = 0; i < keys.size(); i++) sorted[i] = &list[keys[i].index];
+	}
+
+	// [Doruk-Aksoy] Then what stands beyond a translucent wall goes before it and what stands on the eye's side after it, which a wall's centre cannot say of a corpse behind its foot (wallorder_compute).
+	// [Doruk-Aksoy] Decals are a stage ahead of it all, and a layer of the translucent planes is never crossed.
+	if (anyWall && fua_dg_blendsides)
+	{
+		ZX_ZONE("scene/wall_order");
+		ZX_COUNT("scene/wall_ordered", "draws", sorted.Size());
+		static std::vector<zx::hwrender::WallOrderItem> items;
+		static std::vector<unsigned> order;
+		static std::vector<zx::hwrender::WallPiece> pieces;
+		static zx::hwrender::WallOrderScratch scratch;
+		static TArray<const BlendDraw *> byDistance;
+		items.resize(sorted.Size());
+		byDistance = sorted;
+		for (unsigned i = 0; i < sorted.Size(); i++)
+		{
+			const BlendDraw &d = *sorted[i];
+			// [Doruk-Aksoy] A surface lying down goes by its centre alone, as its width says nothing of which side of a wall it is on.
+			const bool lying = d.flatPlane || (!d.dyn && d.wall == NULL);
+			const float width = lying ? 0.f : d.area.maxX - d.area.minX, depth = lying ? 0.f : d.area.maxY - d.area.minY;
+			// [Doruk-Aksoy] A sprite standing on a line goes by that line's middle, as its actor may stand off it.
+			const bool line = d.lineX != 0.f || d.lineY != 0.f;
+			items[i] = { line ? 0.5f * (d.area.minX + d.area.maxX) : d.cx, line ? 0.5f * (d.area.minY + d.area.maxY) : d.cy, d.wall, d.hud, d.bias ? -1 : d.layer * 2 + (d.plane ? 1 : 0), d.dist,
+				0.5f * sqrtf(width * width + depth * depth), d.lineX, d.lineY };
+		}
+		zx::hwrender::ComputeWallOrder(items, cx, cy, fua_dg_blendcuts ? SpritePiecesRoom() : 0, order, pieces, scratch);
+		cut.Resize((unsigned)pieces.size());
+		if (!pieces.empty())
+		{
+			ZX_ZONE("scene/wall_cuts");
+			ZX_COUNT("scene/wall_pieces", "draws", pieces.size());
+			static std::vector<SpritePiece> laid;
+			laid.clear();
+			for (const zx::hwrender::WallPiece &p : pieces) laid.push_back({ byDistance[p.item]->first, p.from, p.to });
+			const unsigned firstRef = LaySpritePieces(ctx, laid);
+			for (unsigned i = 0; i < cut.Size(); i++)
+			{
+				cut[i] = *byDistance[pieces[i].item];
+				cut[i].first = firstRef + i * zx::hwrender::kSpritePieceRefs;
+			}
+		}
+		sorted.Resize((unsigned)order.size());
+		for (unsigned i = 0; i < sorted.Size(); i++) sorted[i] = order[i] < items.size() ? byDistance[order[i]] : &cut[order[i] - (unsigned)items.size()];
 	}
 
 	if (g_dumpBlendOrder && g_pass.mainView)
