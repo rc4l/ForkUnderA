@@ -1,4 +1,4 @@
-// [rc4l] What the page's pop-ups (iwaddialog.js, inidialog.js) are built from.
+// [rc4l] What the page's pop-ups (iwaddialog.js, inidialog.js, cachedialog.js) are built from.
 'use strict';
 
 (function (root) {
@@ -53,5 +53,31 @@
     return el('div', { class: 'given' + (from ? '' : ' wrong'), role: from ? 'status' : 'alert' }, mark, el('div', {}, el('strong', { title: name }, name), text), iconButton('cross', 18, 'Clear', clear));
   }
 
-  root.FuaElements = { el, icon, iconButton, showIcon, given };
+  // [rc4l] A ring that fills as a file arrives, by fill(0 to 1).
+  function ring() {
+    const box = document.createElement('div'), round = 2 * Math.PI * 12;
+    box.innerHTML = '<svg class="ring" aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" fill="none" stroke-width="2.5"><circle cx="14" cy="14" r="12"/><circle cx="14" cy="14" r="12" transform="rotate(-90 14 14)"/></svg>';
+    const svg = box.firstChild;
+    svg.fill = (part) => svg.lastChild.setAttribute('stroke-dasharray', `${(part * round).toFixed(1)} ${round.toFixed(1)}`);
+    return svg;
+  }
+
+  // [rc4l] A list's rows, one for each item's id, made once and drawn again in place, so the list keeps its scroll and a row its focus; draw gives how many there are.
+  function rowsOf(list, make) {
+    const rows = new Map();
+    return {
+      draw(items, ...more) {
+        for (const [id, { box: gone }] of rows) if (!items.some((r) => r.id === id)) { gone.remove(); rows.delete(id); }
+        items.forEach((r, i) => {
+          if (!rows.has(r.id)) rows.set(r.id, make(r.id));
+          const { box: at, draw } = rows.get(r.id);
+          if (list.children[i] !== at) list.insertBefore(at, list.children[i]);
+          draw(r, ...more);
+        });
+        return rows.size;
+      },
+    };
+  }
+
+  root.FuaElements = { el, icon, iconButton, showIcon, given, ring, rowsOf };
 })(window);
