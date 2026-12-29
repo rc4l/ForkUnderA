@@ -31,11 +31,11 @@ test("a netgame's machines are judged on refusing", () => {
   assert.ok(buildNetPk3().includes("acs/edit.o"));
 });
 
-test("the maps load the scripts, and the built one has the split wall and the added sector", () => {
+test("the maps load the scripts, and the built one has the split wall and the added sectors", () => {
   assert.ok(buildPk3().includes("acs/edit.o"));
   assert.ok(buildPicturePk3(true).includes("acs/edit.o"));
-  assert.equal(buildMap(true).lines.length - buildMap(false).lines.length, 17);
-  assert.equal(buildMap(true).sectors.length - buildMap(false).sectors.length, 3);
+  assert.equal(buildMap(true).lines.length - buildMap(false).lines.length, 23);
+  assert.equal(buildMap(true).sectors.length - buildMap(false).sectors.length, 4);
 });
 
 test("the 3D floor made of nothing is judged by its own values", async () => {
