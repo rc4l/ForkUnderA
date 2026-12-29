@@ -893,7 +893,9 @@ this client doesn't hold up yet runs none of Ready's entry (`ComputePsprEntryRun
 follows runs it. Where that weapon is the one a switch told of (`ghost_PsprPends`), with the last
 still lowering here, the record brings it up first (`ComputePsprBringsUp`), as the server's lowering
 is over: set on the layer alone, its state replaced the lowering, and the next `A_Raise` put the last
-weapon away and raised the new one all over again (netweaponswitch).
+weapon away and raised the new one all over again (netweaponswitch). Only one of the newest records in
+a row with that weapon does (`toldClass`, `classTic`): on a switch away and straight back, an older one
+is from before it was put away, and would raise it early.
 
 The flash layer follows its records and takes its jumps the same way, after the weapon's, whose own
 actions set it. One a record says is over runs on to its end first, where its tics had run out.
@@ -1560,7 +1562,7 @@ A mirror's range checks (`computation/mirrorcheck_compute.h`):
   before a switch. `ComputePsprWaits`: whether a layer waits for its
   record. `ComputePsprEntryRuns`: whether an entry's spawners run
   before the weapon is held. `ComputePsprBringsUp`: whether a record brings up the weapon a switch
-  told of.
+  told of, one from before it was put away left out.
 - `ComputeWalkChain`: `WalkChain`'s walk ([capture.md](capture.md)) over any state key, exactly the
   elapsed tics on, with the skill's Fast and Slow scaling, its flags and `SNAP_WALK_MAX_STEPS`;
   `ComputeWalkTics` gives a state's tics as `AActor::GetTics` scales them, and `ComputeWalkFast`

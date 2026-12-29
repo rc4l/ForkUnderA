@@ -635,10 +635,10 @@ inline bool ComputePsprEntryRuns(bool bReady, bool bHeld)
 	return (bReady == false) || bHeld;
 }
 
-// [Doruk-Aksoy] Whether a record brings up the weapon a switch told of, whose raise it is while the last weapon is still lowering here.
-inline bool ComputePsprBringsUp(bool bHeld, bool bPending)
+// [Doruk-Aksoy] Whether a record brings up the weapon a switch told of while the last one still lowers here: not one from before that weapon was put away, older than the newest records in a row with it.
+inline bool ComputePsprBringsUp(bool bHeld, bool bPending, bool bTold, int tic, int classTic)
 {
-	return (bHeld == false) && bPending;
+	return (bHeld == false) && bPending && bTold && (tic >= classTic);
 }
 
 //*****************************************************************************

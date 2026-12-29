@@ -4735,7 +4735,7 @@ static bool ghost_SettleLayers(unsigned int pl, const GhostPsprRecord& rec)
 
 	// [Doruk-Aksoy] Else its state would replace the lowering that ends in the raise, which A_Raise then starts over.
 	if (ComputePsprBringsUp((player.ReadyWeapon != NULL) && (player.ReadyWeapon->GetClass() == pType),
-		ghost_PsprPends(player, pType)))
+		ghost_PsprPends(player, pType), t.toldClass == st.weaponClass, rec.tic, t.classTic))
 	{
 		t.bSettled = false;
 		P_BringUpWeapon(&player);
