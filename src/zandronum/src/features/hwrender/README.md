@@ -227,9 +227,14 @@ integers rather than walking the rule.
 
 Distance alone cannot place a draw against a long or tall translucent wall, whose centre may be farther than what
 stands behind it: a corpse behind the foot of a waterfall was painted over the water. With a translucent wall in the
-pass, `ComputeWallOrder` then puts what is beyond each wall's line before it and what is on the eye's side after it,
-as `HWDrawList::SortWallIntoWall` and `SortSpriteIntoWall` do, leaving the rest back to front. Nothing is split: a
-wall crossing another's line goes by its centre, and so does a sprite standing across one. Scenario `wallorder`.
+pass, `ComputeWallOrder` then puts what a wall covers before it and what covers the wall after it, by the side of its
+line as `HWDrawList::SortWallIntoWall` and `SortSpriteIntoWall` do. Nothing is split: of two walls crossing like an X one
+goes by its centre, and so does a sprite standing across one. Scenario `wallorder`.
+
+Distance has nearly every such pair right (all but 2 in a hall of a hundred pools and six hundred sprites), so only a
+draw on the wrong side of a wall moves, with what must stay before it. Regrouping the whole list by its walls instead
+gave the same picture with 2.3 times the pipeline switches, as neighbours no longer batched. Scenario `wallorderload`
+holds the switches near the distance sort's in halls crowded with pools, panes, grates and sprites.
 
 Only the faces towards the eye reach that sort. The walk marks a wall by the side it is seen from, so inside water its
 outward faces are never listed, nor its inward ones from outside; a flat is marked by its subsector, so the pass leaves

@@ -10,119 +10,223 @@
 
 namespace zx { namespace hwrender {
 
-// [Doruk-Aksoy] How many walls of a group are tried as the one that divides it.
-static const unsigned kRootsTried = 12;
-
 double ComputeWallSide(const WallLine &w, double x, double y)
 {
 	const double dx = (double)w.x2 - w.x1, dy = (double)w.y2 - w.y1, len = std::sqrt(dx * dx + dy * dy);
 	return len > 0.0 ? ((x - w.x1) * dy - (y - w.y1) * dx) / len : 0.0;
 }
 
-// [Doruk-Aksoy] Where a draw goes in the order a wall divides: ahead of the wall, with it, or after it.
-enum WallPart { kBeyond, kOnWall, kNear };
+typedef WallOrderScratch::Draw Draw;
+typedef WallOrderScratch::Seen Seen;
 
-// [Doruk-Aksoy] A wall as the eye sees it, its line kept as a unit normal towards the eye so placing a draw costs no square root, and no use when the eye sees it edge on.
-struct RootWall
-{
-	bool   divides;
-	double nx, ny, d;
-	double Side(double x, double y) const { return x * nx + y * ny - d; }
-};
-
-static RootWall RootOf(const WallLine &w, float eyeX, float eyeY)
+// [Doruk-Aksoy] A wall as the eye sees it, false for one seen edge on, which covers nothing.
+static bool SeeWall(const WallLine &w, float eyeX, float eyeY, Seen &out)
 {
 	const double eye = ComputeWallSide(w, eyeX, eyeY);
-	if (eye <= kWallOnLine && eye >= -kWallOnLine) return { false, 0.0, 0.0, 0.0 };
-	const double dx = (double)w.x2 - w.x1, dy = (double)w.y2 - w.y1, scale = (eye > 0.0 ? 1.0 : -1.0) / std::sqrt(dx * dx + dy * dy);
-	const double nx = dy * scale, ny = -dx * scale;
-	return { true, nx, ny, w.x1 * nx + w.y1 * ny };
+	if (eye <= kWallOnLine && eye >= -kWallOnLine) return false;
+	double ax = (double)w.x1 - eyeX, ay = (double)w.y1 - eyeY, bx = (double)w.x2 - eyeX, by = (double)w.y2 - eyeY;
+	if (ax * by - ay * bx < 0.0) { std::swap(ax, bx); std::swap(ay, by); }
+	const double dx = bx - ax, dy = by - ay, sq = dx * dx + dy * dy, len = std::sqrt(sq);
+	const double along = std::min(1.0, std::max(0.0, -(ax * dx + ay * dy) / sq));
+	out.x1 = ax; out.y1 = ay; out.x2 = bx; out.y2 = by;
+	// [Doruk-Aksoy] With its ends turned so, the eye is always on the side this normal points to.
+	out.nx = -dy / len; out.ny = dx / len;
+	out.d = std::fabs(eye);
+	out.dist1 = std::sqrt(ax * ax + ay * ay); out.dist2 = std::sqrt(bx * bx + by * by);
+	out.nearest = std::sqrt((ax + dx * along) * (ax + dx * along) + (ay + dy * along) * (ay + dy * along));
+	out.ax = ax / out.dist1; out.ay = ay / out.dist1; out.bx = bx / out.dist2; out.by = by / out.dist2;
+	return true;
 }
 
-// [Doruk-Aksoy] Which part of the root's order an item takes, `split` set when it is a wall reaching past the root's line on both sides.
-static WallPart PartOf(const RootWall &root, const WallOrderItem &it, bool &split)
+// [Doruk-Aksoy] How far a point is inside each edge of what the wall covers.
+static double InsideA(const Seen &w, double x, double y) { return w.ax * y - w.ay * x; }
+static double InsideB(const Seen &w, double x, double y) { return x * w.by - y * w.bx; }
+static double SideOf(const Seen &w, double x, double y) { return x * w.nx + y * w.ny + w.d; }
+
+// [Doruk-Aksoy] Whether a draw that is no wall goes before the wall (-1), after it (1), or either way as neither covers the other (0).
+static int PlaceDraw(const Seen &w, const Draw &d)
 {
-	split = false;
-	if (it.overlay) return kNear;
-	const double centre = root.Side(it.x, it.y);
-	double lo = centre, hi = centre;
-	if (it.wall != NULL)
+	const double a = InsideA(w, d.x, d.y), b = InsideB(w, d.x, d.y);
+	if (a < -d.reach || b < -d.reach) return 0;
+	// [Doruk-Aksoy] Reaching in past an end of the wall, it goes by whether it is nearer than that end, as the wall's line says nothing out there.
+	if (a < 0.0 || b < 0.0)
 	{
-		const double a = root.Side(it.wall->x1, it.wall->y1), b = root.Side(it.wall->x2, it.wall->y2);
-		lo = std::min(a, b); hi = std::max(a, b);
+		const double end = a < b ? w.dist1 : w.dist2;
+		return d.x * d.x + d.y * d.y < end * end ? 1 : -1;
 	}
-	if (lo >= -kWallOnLine && hi <= kWallOnLine) return kOnWall;
-	if (hi <= kWallOnLine) return kBeyond;
-	if (lo >= -kWallOnLine) return kNear;
-	split = true;
-	return centre < 0.0 ? kBeyond : kNear;
+	return SideOf(w, d.x, d.y) < -kWallOnLine ? -1 : 1;
 }
 
-// [Doruk-Aksoy] The wall of `walls` whose line crosses the fewest others, the most evenly dividing of those, or one that divides nothing when the eye sees every one tried edge on.
-static RootWall PickRoot(const std::vector<WallOrderItem> &items, const std::vector<unsigned> &walls, float eyeX, float eyeY)
+// [Doruk-Aksoy] The side of w's line that other is on, -1 beyond and 1 near, 0 along it, or 2 when it reaches past it on both sides.
+static int SideOfLine(const Seen &w, const Seen &other)
 {
-	RootWall best = { false, 0.0, 0.0, 0.0 };
-	long long bestCost = 0;
-	const size_t n = walls.size(), tried = std::min<size_t>(n, kRootsTried);
-	for (size_t k = 0; k < tried; k++)
+	const double a = SideOf(w, other.x1, other.y1), b = SideOf(w, other.x2, other.y2), lo = std::min(a, b), hi = std::max(a, b);
+	if (hi <= kWallOnLine) return lo >= -kWallOnLine ? 0 : -1;
+	return lo >= -kWallOnLine ? 1 : 2;
+}
+
+// [Doruk-Aksoy] Whether `other` lies wholly outside one edge of what w covers.
+static bool Outside(const Seen &w, const Seen &other)
+{
+	return std::max(InsideA(w, other.x1, other.y1), InsideA(w, other.x2, other.y2)) <= kWallOnLine ||
+		std::max(InsideB(w, other.x1, other.y1), InsideB(w, other.x2, other.y2)) <= kWallOnLine;
+}
+
+// [Doruk-Aksoy] PlaceDraw for `other` a wall: by whichever line leaves the other wall whole, or by other's centre when they cross like an X.
+static int PlaceWall(const Seen &w, const Seen &other)
+{
+	if (Outside(w, other) || Outside(other, w)) return 0;
+	const int side = SideOfLine(w, other);
+	if (side != 2) return side;
+	const int back = SideOfLine(other, w);
+	if (back != 2) return -back;
+	return SideOf(w, (other.x1 + other.x2) / 2, (other.y1 + other.y2) / 2) < 0.0 ? -1 : 1;
+}
+
+// [Doruk-Aksoy] Whether draw i goes before draw k (-1), after it (1) or either way (0), i being earlier in the list and one of them a wall.
+static int Place(const WallOrderScratch &s, unsigned i, unsigned k)
+{
+	const Draw &a = s.draws[i], &b = s.draws[k];
+	if (b.wall < 0) return -PlaceDraw(s.seen[a.wall], b);
+	return a.wall < 0 ? PlaceDraw(s.seen[b.wall], a) : -PlaceWall(s.seen[a.wall], s.seen[b.wall]);
+}
+
+// [Doruk-Aksoy] Lists in covered the spots of [from, to) that w may cover, a little widely for the floats and without a branch, as most lie to one side.
+static unsigned Weed(const Seen &w, const std::vector<WallOrderScratch::Spot> &spots, size_t from, size_t to, std::vector<unsigned> &covered)
+{
+	const float ax = (float)w.ax, ay = (float)w.ay, bx = (float)w.bx, by = (float)w.by;
+	unsigned n = 0;
+	for (size_t k = from; k < to; k++)
 	{
-		const RootWall root = RootOf(*items[walls[(2 * k + 1) * n / (2 * tried)]].wall, eyeX, eyeY);
-		if (!root.divides) continue;
-		long long splits = 0, balance = 0;
-		for (unsigned w : walls)
+		const WallOrderScratch::Spot &t = spots[k];
+		covered[n] = t.at;
+		n += (unsigned)(ax * t.y - ay * t.x + t.reach >= -0.1f) & (unsigned)(t.x * by - t.y * bx + t.reach >= -0.1f);
+	}
+	return n;
+}
+
+// [Doruk-Aksoy] Notes for each draw of the run [first, last) the later draws that go before it.
+static void FindMisplaced(WallOrderScratch &s, unsigned first, unsigned last)
+{
+	double rise = 0.0, dip = 0.0;
+	s.others.clear(); s.walls.clear();
+	for (unsigned i = first; i < last; i++)
+	{
+		const Draw &d = s.draws[i];
+		const double height = d.dist - (d.x * d.x + d.y * d.y);
+		rise = std::max(rise, height); dip = std::max(dip, -height);
+		(d.wall < 0 ? s.others : s.walls).push_back({ (float)d.x, (float)d.y, (float)d.reach, (float)d.dist, i });
+	}
+	s.covered.resize(last - first + 1);
+	const auto note = [&](unsigned early, unsigned late) {
+		s.needs.push_back({ late, s.draws[early].need });
+		s.draws[early].need = (int)s.needs.size() - 1;
+	};
+	size_t other = 0;
+	for (size_t p = 0; p < s.walls.size(); p++)
+	{
+		const unsigned at = s.walls[p].at;
+		const double reach = s.draws[at].reach;
+		const Seen &w = s.seen[s.draws[at].wall];
+		// [Doruk-Aksoy] What it covers is no nearer than its nearest point and what covers it no farther than its farthest, so only draws between those can be out of order with it.
+		const double farthest = std::max(w.dist1, w.dist2);
+		while (other < s.others.size() && s.others[other].at < at) other++;
+		size_t lo = other, hi = other;
+		while (hi < s.others.size() && s.others[hi].dist >= w.nearest * w.nearest - dip) hi++;
+		while (lo > 0 && s.others[lo - 1].dist <= farthest * farthest + rise) lo--;
+		for (unsigned c = 0, n = Weed(w, s.others, lo, hi, s.covered); c < n; c++)
 		{
-			bool split;
-			const WallPart part = PartOf(root, items[w], split);
-			splits += split ? 1 : 0;
-			balance += part == kBeyond ? 1 : part == kNear ? -1 : 0;
+			const unsigned k = s.covered[c];
+			if (Place(s, std::min(at, k), std::max(at, k)) > 0) note(std::min(at, k), std::max(at, k));
 		}
-		const long long cost = splits * (long long)(n + 1) + (balance < 0 ? -balance : balance);
-		if (!best.divides || cost < bestCost) { best = root; bestCost = cost; }
+		// [Doruk-Aksoy] A wall's centre may be half its length nearer or farther than what of it counts, so two walls are met by the longer one's search, which goes that much wider.
+		const double from = std::max(0.0, w.nearest - reach), to = farthest + reach;
+		lo = hi = p;
+		while (hi < s.walls.size() && s.walls[hi].dist >= from * from - dip) hi++;
+		while (lo > 0 && s.walls[lo - 1].dist <= to * to + rise) lo--;
+		for (unsigned c = 0, n = Weed(w, s.walls, lo, hi, s.covered); c < n; c++)
+		{
+			const unsigned k = s.covered[c];
+			if (s.draws[k].reach > reach || (s.draws[k].reach == reach && k <= at)) continue;
+			if (Place(s, std::min(at, k), std::max(at, k)) > 0) note(std::min(at, k), std::max(at, k));
+		}
 	}
-	return best;
 }
 
-void ComputeWallOrder(const std::vector<WallOrderItem> &items, float eyeX, float eyeY, std::vector<unsigned> &order, WallOrderScratch &scratch)
+// [Doruk-Aksoy] Draw i put out after everything that goes before it, all listed ahead of it being out already.
+static void PutOut(WallOrderScratch &s, unsigned i, std::vector<unsigned> &order)
+{
+	const auto wait = [&](unsigned k) {
+		// [Doruk-Aksoy] One pulled ahead of its place has to look back to where the list has got to, a draw at the walls there and a wall at every draw.
+		size_t wall = s.walls.size(), other = s.others.size();
+		if (k != i)
+		{
+			const auto from = [&](const std::vector<WallOrderScratch::Spot> &spots) {
+				return (size_t)(std::upper_bound(spots.begin(), spots.end(), i, [](unsigned at, const WallOrderScratch::Spot &t) { return at < t.at; }) - spots.begin());
+			};
+			wall = from(s.walls);
+			if (s.draws[k].wall >= 0) other = from(s.others);
+		}
+		s.draws[k].state = WallOrderScratch::kWaiting;
+		s.stack.push_back({ k, wall, other });
+	};
+	// [Doruk-Aksoy] The next of spots, before draw k and still listed, that goes before it, or k when there is none.
+	const auto lookBack = [&](const std::vector<WallOrderScratch::Spot> &spots, size_t &look, unsigned k) {
+		while (look < spots.size() && spots[look].at < k)
+		{
+			const unsigned at = spots[look++].at;
+			if (s.draws[at].state == WallOrderScratch::kListed && Place(s, at, k) < 0) return at;
+		}
+		return k;
+	};
+	s.stack.clear();
+	wait(i);
+	while (!s.stack.empty())
+	{
+		// [Doruk-Aksoy] A stack of its own rather than a call per draw, as one can wait on hundreds.
+		WallOrderScratch::Wait &top = s.stack.back();
+		const unsigned k = top.draw;
+		unsigned pull = lookBack(s.walls, top.wall, k);
+		if (pull == k) pull = lookBack(s.others, top.other, k);
+		while (pull == k && s.draws[k].need >= 0)
+		{
+			const WallOrderScratch::Need n = s.needs[s.draws[k].need];
+			s.draws[k].need = n.next;
+			// [Doruk-Aksoy] One already waiting closes a ring of draws each before the next, which stays as distance has it.
+			if (s.draws[n.draw].state == WallOrderScratch::kListed) pull = n.draw;
+		}
+		if (pull != k) { wait(pull); continue; }
+		s.draws[k].state = WallOrderScratch::kOut;
+		order.push_back(k);
+		s.stack.pop_back();
+	}
+}
+
+void ComputeWallOrder(const std::vector<WallOrderItem> &items, float eyeX, float eyeY, std::vector<unsigned> &order, WallOrderScratch &s)
 {
 	const unsigned n = (unsigned)items.size();
-	order.resize(n);
-	for (unsigned i = 0; i < n; i++) order[i] = i;
-	std::vector<WallOrderScratch::Span> &spans = scratch.spans;
-	spans.clear();
+	order.clear();
+	s.draws.resize(n);
+	s.seen.clear();
+	s.needs.clear();
+	for (unsigned i = 0; i < n; i++)
+	{
+		const WallOrderItem &it = items[i];
+		s.draws[i] = { (double)it.x - eyeX, (double)it.y - eyeY, it.dist, it.reach, -1, -1, it.overlay ? WallOrderScratch::kOut : WallOrderScratch::kListed };
+		Seen w;
+		if (it.wall == NULL || !SeeWall(*it.wall, eyeX, eyeY, w)) continue;
+		s.draws[i].wall = (int)s.seen.size();
+		s.seen.push_back(w);
+	}
 	for (unsigned i = 0, end; i < n; i = end)
 	{
 		for (end = i + 1; end < n && items[end].run == items[i].run; ) end++;
-		spans.push_back({ i, end - i });
-	}
-	// [Doruk-Aksoy] A stack of its own rather than a call per wall, as a level can show hundreds.
-	while (!spans.empty())
-	{
-		const WallOrderScratch::Span s = spans.back();
-		spans.pop_back();
-		if (s.count < 2) continue;
-		scratch.walls.clear();
-		for (unsigned i = s.first; i < s.first + s.count; i++) if (items[order[i]].wall != NULL) scratch.walls.push_back(order[i]);
-		if (scratch.walls.empty()) continue;
-		const RootWall root = PickRoot(items, scratch.walls, eyeX, eyeY);
-		if (!root.divides) continue;
-		// [Doruk-Aksoy] What is beyond stays in place, and the other two follow it, each still back to front.
-		scratch.on.clear(); scratch.close.clear();
-		unsigned w = s.first;
-		for (unsigned i = s.first; i < s.first + s.count; i++)
-		{
-			bool split;
-			const unsigned it = order[i];
-			const WallPart part = PartOf(root, items[it], split);
-			if (part == kBeyond) order[w++] = it;
-			else (part == kOnWall ? scratch.on : scratch.close).push_back(it);
-		}
-		const unsigned beyond = w - s.first;
-		// [Doruk-Aksoy] The walls on the line before what else stands on it, as UZDoom draws the root and then its equals.
-		for (int pass = 0; pass < 2; pass++)
-			for (unsigned it : scratch.on) if ((items[it].wall != NULL) == (pass == 0)) order[w++] = it;
-		for (unsigned it : scratch.close) order[w++] = it;
-		spans.push_back({ s.first, beyond });
-		spans.push_back({ s.first + s.count - (unsigned)scratch.close.size(), (unsigned)scratch.close.size() });
+		FindMisplaced(s, i, end);
+		for (unsigned k = i; k < end; k++)
+			if (s.draws[k].state == WallOrderScratch::kListed) PutOut(s, k, order);
+		// [Doruk-Aksoy] A weapon last, over every wall.
+		for (unsigned k = i; k < end; k++)
+			if (items[k].overlay) order.push_back(k);
 	}
 }
 

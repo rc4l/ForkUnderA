@@ -4,7 +4,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <random>
 #include <vector>
 
 #include "features/hwrender/computation/wallorder_compute.h"
@@ -23,11 +25,20 @@ WallLine Line(float x1, float y1, float x2, float y2)
 	return w;
 }
 
-WallOrderItem Sprite(float x, float y, int run = 0) { return { x, y, NULL, false, run }; }
-WallOrderItem Wall(const WallLine &w, int run = 0) { return { (w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2, &w, false, run }; }
-
-std::vector<unsigned> Order(const std::vector<WallOrderItem> &items, float eyeX, float eyeY)
+WallOrderItem Sprite(float x, float y, int run = 0, float reach = 0.f) { return { x, y, NULL, false, run, 0.f, reach }; }
+WallOrderItem Wall(const WallLine &w, int run = 0)
 {
+	return { (w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2, &w, false, run, 0.f, 0.5f * std::hypot(w.x2 - w.x1, w.y2 - w.y1) };
+}
+
+// [Doruk-Aksoy] The order of items as listed, each put just high enough over the eye that its distance keeps it there.
+std::vector<unsigned> Order(std::vector<WallOrderItem> items, float eyeX, float eyeY)
+{
+	for (size_t i = items.size(); i-- > 0; )
+	{
+		const float dx = items[i].x - eyeX, dy = items[i].y - eyeY, least = i + 1 < items.size() ? items[i + 1].dist : 0.f;
+		items[i].dist = std::max(least, dx * dx + dy * dy);
+	}
 	std::vector<unsigned> order;
 	WallOrderScratch scratch;
 	ComputeWallOrder(items, eyeX, eyeY, order, scratch);
@@ -74,12 +85,12 @@ TEST(WallOrder, WhatLiesBehindAWallGoesFirstHoweverNear)
 TEST(WallOrder, WhatStandsBeforeAWallGoesLastHoweverFar)
 {
 	const WallLine glass = Line(0, 0, 1000, 0);
-	const std::vector<WallOrderItem> items = { Sprite(980, -20), Wall(glass), Sprite(20, 30) };
+	const std::vector<WallOrderItem> items = { Sprite(900, -2), Wall(glass), Sprite(20, 30) };
 	EXPECT_EQ((Indices{ 2, 1, 0 }), Order(items, 0, -40));
 	// [Doruk-Aksoy] Seen from the other side the two change places, whichever way the line runs.
 	EXPECT_EQ((Indices{ 0, 1, 2 }), Order(items, 0, 40));
 	const WallLine back = Line(1000, 0, 0, 0);
-	EXPECT_EQ((Indices{ 2, 1, 0 }), Order({ Sprite(980, -20), Wall(back), Sprite(20, 30) }, 0, -40));
+	EXPECT_EQ((Indices{ 2, 1, 0 }), Order({ Sprite(900, -2), Wall(back), Sprite(20, 30) }, 0, -40));
 }
 
 TEST(WallOrder, TheRestKeepsItsOrder)
@@ -106,14 +117,20 @@ TEST(WallOrder, AWeaponStaysOverEveryWall)
 	WallOrderItem gun = Sprite(50, 40);
 	gun.overlay = true;
 	EXPECT_EQ((Indices{ 0, 1 }), Order({ Wall(glass), gun }, 50, -90));
+	// [Doruk-Aksoy] Once and last, even listed before a wall it stands beyond.
+	EXPECT_EQ((Indices{ 1, 2, 0 }), Order({ gun, Wall(glass), Sprite(50, -20) }, 50, -90));
 }
 
-// [Doruk-Aksoy] Two walls on one line and a sprite on it keep together, the walls first.
+// [Doruk-Aksoy] A sprite standing in a wall's line goes after the wall covering it, and the wall beside that one stays.
 TEST(WallOrder, WhatIsOnTheLineFollowsItsWalls)
 {
 	const WallLine left = Line(0, 0, 100, 0), right = Line(100, 0, 200, 0);
 	const std::vector<WallOrderItem> items = { Sprite(150, 0), Wall(left), Wall(right), Sprite(150, 60) };
-	EXPECT_EQ((Indices{ 3, 1, 2, 0 }), Order(items, 50, -90));
+	EXPECT_EQ((Indices{ 3, 2, 0, 1 }), Order(items, 50, -90));
+	// [Doruk-Aksoy] Two walls overlapping along one line have no order of their own.
+	const WallLine over = Line(50, 0, 150, 0);
+	EXPECT_EQ((Indices{ 0, 1 }), Order({ Wall(left), Wall(over) }, 50, -90));
+	EXPECT_EQ((Indices{ 0, 1 }), Order({ Wall(over), Wall(left) }, 50, -90));
 }
 
 // [Doruk-Aksoy] A wall seen edge on divides nothing and keeps its place.
@@ -142,6 +159,7 @@ TEST(WallOrder, CrossingWallsGoByTheirCentres)
 	const WallLine a = Line(-100, 0, 100, 0), b = Line(0, -20, 0, 100), c = Line(0, -100, 0, 20);
 	EXPECT_EQ((Indices{ 1, 0 }), Order({ Wall(a), Wall(b) }, 60, -90));
 	EXPECT_EQ((Indices{ 0, 1 }), Order({ Wall(a), Wall(c) }, 60, -90));
+	EXPECT_EQ((Indices{ 0, 1 }), Order({ Wall(c), Wall(a) }, 60, -90));
 }
 
 // [Doruk-Aksoy] Panes one behind another with a sprite between each two come out back to front, more of them than are tried as a root, from a list in any order.
@@ -168,4 +186,93 @@ TEST(WallOrder, ABentPieceIsNotALine)
 	const Vert left[3] = { { 0, 0, 0 }, { 100, 0, 0 }, { 50, 0, 2 } }, right[3] = { { 0, 0, 0 }, { 100, 0, 0 }, { 50, 0, -2 } };
 	EXPECT_FALSE(ComputeWallLine(left, 3).upright);
 	EXPECT_FALSE(ComputeWallLine(right, 3).upright);
+}
+
+// [Doruk-Aksoy] A draw a wall neither covers nor is covered by stays where distance has it, though it is on the far side of the wall's line.
+TEST(WallOrder, WhatAWallDoesNotCoverStays)
+{
+	const WallLine glass = Line(0, 0, 100, 0);
+	EXPECT_EQ((Indices{ 0, 1, 2 }), Order({ Wall(glass), Sprite(900, 40), Sprite(-900, 40) }, 50, -90));
+}
+
+// [Doruk-Aksoy] A sprite reaching in past a wall's end goes by whether it is nearer than that end, not by the wall's line.
+TEST(WallOrder, ASpriteReachingPastAnEndGoesByTheEnd)
+{
+	const WallLine glass = Line(0, 0, 100, 0);
+	for (const float x : { -10.f, 110.f })
+	{
+		EXPECT_EQ((Indices{ 1, 0 }), Order({ Wall(glass), Sprite(x, 40, 0, 40) }, 50, -90)) << x;
+		EXPECT_EQ((Indices{ 1, 0 }), Order({ Sprite(x, -20, 0, 40), Wall(glass) }, 50, -90)) << x;
+	}
+}
+
+// [Doruk-Aksoy] A draw pulled ahead brings what must stay before it: the near sprite needs the front pane, which needs the sprite listed between them and the back pane's far side.
+TEST(WallOrder, APulledDrawBringsWhatGoesBeforeIt)
+{
+	const WallLine front = Line(0, 0, 400, 0), back = Line(0, 100, 400, 100);
+	const std::vector<WallOrderItem> items = { Sprite(370, -10), Sprite(200, 50), Wall(back), Wall(front), Sprite(210, 150) };
+	EXPECT_EQ((Indices{ 4, 2, 1, 3, 0 }), Order(items, 200, -90));
+}
+
+// [Doruk-Aksoy] Four walls round the eye, each past the next one's end, go before one another in a ring, which is broken rather than followed for ever.
+TEST(WallOrder, ARingOfWallsIsBroken)
+{
+	const WallLine a = Line(-100, 50, 60, 50), b = Line(50, 100, 50, -60), c = Line(100, -50, -60, -50), d = Line(-50, -100, -50, 60);
+	Indices order = Order({ Wall(a), Wall(b), Wall(c), Wall(d) }, 0, 0);
+	std::sort(order.begin(), order.end());
+	EXPECT_EQ((Indices{ 0, 1, 2, 3 }), order);
+}
+
+// [Doruk-Aksoy] Pools of four walls with sprites thrown among them, seen from many places: every sprite a wall covers comes before it and every one covering it after, the rest of the list barely stirred.
+TEST(WallOrder, EveryCoveredPairOfAHallOfPoolsIsRight)
+{
+	std::mt19937 random(7);
+	const auto within = [&](float lo, float hi) { return lo + (hi - lo) * (float)(random() % 10000) / 10000.f; };
+	int ringed = 0;
+	for (int round = 0; round < 100; round++)
+	{
+		std::vector<WallLine> lines;
+		for (int i = 0; i < 6; i++)
+			for (int j = 0; j < 6; j++)
+			{
+				const float x = 400.f * i, y = 400.f * j, w = within(40, 300), h = within(40, 300);
+				lines.push_back(Line(x, y, x + w, y)); lines.push_back(Line(x + w, y, x + w, y + h));
+				lines.push_back(Line(x + w, y + h, x, y + h)); lines.push_back(Line(x, y + h, x, y));
+			}
+		const float eyeX = within(-200, 2400), eyeY = within(-200, 2400);
+		std::vector<WallOrderItem> items;
+		for (const WallLine &w : lines) items.push_back(Wall(w));
+		for (int k = 0; k < 300; k++) items.push_back(Sprite(within(-200, 2400), within(-200, 2400), 0, round % 2 ? 20.f : 0.f));
+		for (WallOrderItem &it : items) it.dist = (it.x - eyeX) * (it.x - eyeX) + (it.y - eyeY) * (it.y - eyeY) + within(0, 10000);
+		std::sort(items.begin(), items.end(), [](const WallOrderItem &a, const WallOrderItem &b) { return a.dist > b.dist; });
+		std::vector<unsigned> order;
+		WallOrderScratch scratch;
+		ComputeWallOrder(items, eyeX, eyeY, order, scratch);
+		ASSERT_EQ(items.size(), order.size());
+		std::vector<size_t> at(items.size(), items.size());
+		for (size_t i = 0; i < order.size(); i++) at[order[i]] = i;
+		int wrong = 0;
+		for (size_t w = 0; w < items.size(); w++)
+		{
+			if (items[w].wall == NULL) continue;
+			const WallLine &line = *items[w].wall;
+			const double eye = ComputeWallSide(line, eyeX, eyeY);
+			for (size_t s = 0; s < items.size(); s++)
+			{
+				if (items[s].wall != NULL) continue;
+				// [Doruk-Aksoy] Covered when the sight line to the sprite, drawn out, meets the wall.
+				const WallLine sight = Line(eyeX, eyeY, items[s].x, items[s].y);
+				const double a = ComputeWallSide(sight, line.x1, line.y1), b = ComputeWallSide(sight, line.x2, line.y2);
+				if ((a > 0) == (b > 0) || std::fabs(eye) < 1.0) continue;
+				const double mx = line.x1 + (line.x2 - line.x1) * a / (a - b) - eyeX, my = line.y1 + (line.y2 - line.y1) * a / (a - b) - eyeY;
+				if (mx * (items[s].x - eyeX) + my * (items[s].y - eyeY) <= 0.0) continue;
+				const double side = ComputeWallSide(line, items[s].x, items[s].y);
+				if (std::fabs(side) < 1.0) continue;
+				if (((side > 0) == (eye > 0)) != (at[s] > at[w])) wrong++;
+			}
+		}
+		// [Doruk-Aksoy] Wide sprites reaching past the ends of two walls can close a ring, where one pair has to give.
+		if (round % 2) ringed += wrong; else EXPECT_EQ(0, wrong) << "round " << round;
+	}
+	EXPECT_LE(ringed, 2);
 }

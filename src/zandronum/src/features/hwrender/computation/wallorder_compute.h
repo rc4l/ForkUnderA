@@ -6,6 +6,7 @@
 #ifndef ZX_WALLORDER_COMPUTE_H
 #define ZX_WALLORDER_COMPUTE_H
 
+#include <cstddef>
 #include <vector>
 
 namespace zx { namespace hwrender {
@@ -52,25 +53,41 @@ WallLine ComputeWallLine(const V *v, unsigned n)
 	return w;
 }
 
-// [Doruk-Aksoy] One draw of the pass, already back to front by distance: its centre, its line when it is a translucent wall of the level, whether it is drawn over the whole view (a weapon), and the run it stays inside (its layer among the translucent planes).
+// [Doruk-Aksoy] One draw of the pass, already back to front by distance: its centre, its line when it is a translucent wall of the level, whether it is drawn over the whole view (a weapon), the run it stays inside (its layer among the translucent planes), its squared distance from the eye, height included, and how far it reaches from its centre across the map.
 struct WallOrderItem
 {
 	float           x, y;
 	const WallLine *wall;
 	bool            overlay;
 	int             run;
+	float           dist, reach;
 };
 
 // [Doruk-Aksoy] The buffers ComputeWallOrder reuses between frames.
 struct WallOrderScratch
 {
-	struct Span { unsigned first, count; };
-	std::vector<Span> spans;
-	std::vector<unsigned> walls, on, close;
+	enum State { kListed, kWaiting, kOut };
+	// [Doruk-Aksoy] A draw from the eye: its wall among seen, or -1, and the first of its needs.
+	struct Draw { double x, y, dist, reach; int wall, need; State state; };
+	// [Doruk-Aksoy] A wall from the eye: its ends, the directions to them, its line's normal and distance, and the distances of its ends and nearest point.
+	struct Seen { double x1, y1, x2, y2, ax, ay, bx, by, nx, ny, d, dist1, dist2, nearest; };
+	// [Doruk-Aksoy] One later draw that goes before a draw, and the next such.
+	struct Need { unsigned draw; int next; };
+	// [Doruk-Aksoy] A draw waiting for those before it, and how far it has looked for them among walls and others.
+	struct Wait { unsigned draw; size_t wall, other; };
+	std::vector<Draw> draws;
+	std::vector<Seen> seen;
+	std::vector<Need> needs;
+	std::vector<Wait> stack;
+	// [Doruk-Aksoy] One run's draws packed for the search, the walls apart from the rest as they reach far wider, and those of a stretch a wall may cover.
+	struct Spot { float x, y, reach, dist; unsigned at; };
+	std::vector<Spot> others, walls;
+	std::vector<unsigned> covered;
 };
 
-// [Doruk-Aksoy] Puts order, indices into items already sorted back to front, into wall order: within each run what is beyond a wall from the eye comes before it and what is on the eye's side after it, draws no wall parts keeping their order.
-// [Doruk-Aksoy] A wall crossing another's line is not split as UZDoom splits it but goes by its centre, so the line dividing each group is the one that crosses the fewest.
+// [Doruk-Aksoy] Puts order, indices into items already sorted back to front, into wall order: within each run what a wall covers and is beyond it comes before it, and what covers a wall from the eye's side after it.
+// [Doruk-Aksoy] A draw moves only when distance has it on the wrong side of such a wall, taking along what must stay before it, since distance has most right and every draw moved is one less that joins its neighbour's batch.
+// [Doruk-Aksoy] Two walls go by the line that leaves the other whole, and ones crossing like an X by a centre, where UZDoom would split one; draws that must each go before the next in a ring keep the order distance gave the last pair.
 void ComputeWallOrder(const std::vector<WallOrderItem> &items, float eyeX, float eyeY, std::vector<unsigned> &order, WallOrderScratch &scratch);
 
 } }   // namespace zx::hwrender

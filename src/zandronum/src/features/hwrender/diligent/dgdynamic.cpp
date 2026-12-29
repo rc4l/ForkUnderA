@@ -1283,7 +1283,10 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		for (unsigned i = 0; i < sorted.Size(); i++)
 		{
 			const BlendDraw &d = *sorted[i];
-			items[i] = { d.cx, d.cy, d.wall, d.hud, d.bias ? -1 : d.layer * 2 + (d.plane ? 1 : 0) };
+			// [Doruk-Aksoy] A surface lying down goes by its centre alone, as its width says nothing of which side of a wall it is on.
+			const bool lying = d.flatPlane || (!d.dyn && d.wall == NULL);
+			const float width = lying ? 0.f : d.area.maxX - d.area.minX, depth = lying ? 0.f : d.area.maxY - d.area.minY;
+			items[i] = { d.cx, d.cy, d.wall, d.hud, d.bias ? -1 : d.layer * 2 + (d.plane ? 1 : 0), d.dist, 0.5f * sqrtf(width * width + depth * depth) };
 		}
 		zx::hwrender::ComputeWallOrder(items, cx, cy, order, scratch);
 		for (unsigned i = 0; i < sorted.Size(); i++) sorted[i] = byDistance[order[i]];
