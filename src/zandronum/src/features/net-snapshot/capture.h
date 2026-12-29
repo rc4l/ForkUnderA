@@ -107,6 +107,11 @@ private:
 // [Doruk-Aksoy] Counts the A_Jump calls the server numbers for a frame of its actor's that a mirror ran none of, id's on tic, so the mirror's next draw takes the server's number; a block's under a condition can't be told.
 void SkipJumpDraws( unsigned int id, int tic, const FState *pState );
 
+// [Kaori-Chani] Whether a frame is an A_Jump whose synced draw id's mirror can tell before it runs,
+// with where it goes in pTo, NULL for on; `call` counts the tic's calls so far, -1 once unsure.
+bool JumpDrawTells( const FState *pState, AActor *pActor, unsigned int id, int tic, int &call,
+	FState *&pTo );
+
 // [Kaori-Chani] rng's roll, by the open synced draw's hash in A_Jump's parameters: rng(mod)'s,
 // rng()'s byte, and Random2's difference of two bytes under mask.
 int JumpDrawRoll( FRandom &rng, int mod );
@@ -420,6 +425,8 @@ bool IsClientScriptState(const FState *pState);
 bool IsMirrorCheckState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's action is A_Die, which kills only on the server, so a mirror never walks on past it alive.
 bool IsServerDeathState(const FState *pState);
+// [Kaori-Chani] The stay a frame of A_SetTics with a constant sets, -1 for any other's.
+int StateSetsStay(const FState *pState);
 // [Doruk-Aksoy] Whether running a frame evaluates a line special or script call, in its action's parameters or anywhere in its { } block, found once a state.
 bool StateRunsSpecial(const FState *pState);
 // A spawner state on the class or an ancestor, cached by class index.

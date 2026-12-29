@@ -7,12 +7,12 @@ import { SPEEDS, FAST, MISSILE_RADIUS, NEAR, LONG, ROWS, PASSES, ROW_GAP, SHOOTE
   RUN, LEG, SHOT_GAP, CYCLES, ROOM, CEILING, HEIGHT, ROW_SCRIPT, MARGIN, SLIDE_TICS, MARK, TRAIL,
   SMOKE, DEATH_MARK, DECORATE, SNDINFO, SCRIPTS, CONFIGS, shotDecorate, shotName, soundOf,
   passStates, rowY, rowOf, buildMissileMap, buildMissilePk3, speedOf, placesOf, meeting,
-  strafeFaults, shownFaults, mirrorOf, pathOf, drawnFaults, openIn, rowFaults, rowHitFaults,
-  deathFaults, splitFaults, soundsIn, verdict,
+  strafeFaults, strafeVoid, shownFaults, mirrorOf, pathOf, drawnFaults, openIn, rowFaults,
+  rowHitFaults, deathFaults, splitFaults, soundsIn, verdict,
   cutOf, PACKET, SPIN_SCRIPT, SPINNERS, lostFaults, waitFaults, waitsAt, WAIT_TICS,
-  pastFaults, twiceFaults, listsItem, PAST_SLACK, THREAD_PUFFS, END_PUFFS, STEP_SCRIPT, FLIGHTS,
-  EARSHOT, SLIDE_PUFFS, puffsOf, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
-  SETTLE, AFTER }
+  pastFaults, twiceFaults, listsItem, PAST_SLACK, END_PUFFS, STEP_SCRIPT, FLIGHTS,
+  EARSHOT, SLIDE_PUFFS, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
+  SETTLE, AFTER, STRAFE_SCRIPT }
   from "../scenarios/unlaggedmissile.mjs";
 
 // [Kaori-Chani] A shot east along y 0 from x 0 at `v`, its shooter drawing player 1 `back` behind.
@@ -130,6 +130,47 @@ test("the run gives each speed hits, misses and hits the present would miss", ()
       assert.ok(wants.some(([shown, now]) => (shown === "hit") && (now === "miss")),
         `speed ${v}, ${back} behind: no hit the present would miss`);
     }
+  }
+});
+
+test("the line is shot again only where a speed had nothing to judge", () => {
+  const none = strafeFaults([], () => null, 1).faults;
+  assert.equal(none.length, SPEEDS.length);
+  assert.ok(strafeVoid(none));
+  assert.ok(!strafeVoid([]), "nothing wrong");
+  assert.ok(!strafeVoid([...none, "1 of 2 of speed 20 hit one it had them miss"]));
+});
+
+// [Kaori-Chani] The target's places from the strafing script, `moves` the moves it runs on a tic.
+function strafeRun(tics, moves) {
+  const start = 5, words = SCRIPTS.find((s) => s.number === STRAFE_SCRIPT).code(start);
+  const at = (offset) => ((offset - 8) / 4) - start, stack = [], ys = [];
+  let y = 0, speed = 0, pc = 0;
+  const next = () => words[pc++], pop = () => stack.pop();
+  const ops = {
+    [PCD.PUSHNUMBER]: () => stack.push(next()), [PCD.DROP]: pop,
+    [PCD.SETACTORPOSITION]: () => { const [, , to] = stack.splice(-5); y = to; stack.push(1); },
+    [PCD.CALLFUNC]: () => { speed = stack.splice(-next())[2]; next(); stack.push(1); },
+    [PCD.GETACTORY]: () => { pop(); stack.push(y); },
+    [PCD.GE]: () => { const than = pop(); stack.push(Number(pop() >= than)); },
+    [PCD.LE]: () => { const than = pop(); stack.push(Number(pop() <= than)); },
+    [PCD.IFNOTGOTO]: () => { const to = next(); if (!pop()) pc = at(to); },
+    [PCD.GOTO]: () => { pc = at(words[pc]); },
+    [PCD.DELAYDIRECT]: () => {
+      if (next() === 1) { y += speed * moves(ys.length); ys.push((y / 65536) - LINE_Y); }
+    } };
+  while (ys.length < tics) ops[next()]();
+  return ys;
+}
+
+test("the target runs LEG tics each way, with no drift where a tic runs none or two", () => {
+  const even = strafeRun(4 * LEG, () => 1), half = RUN * LEG / 2;
+  assert.deepEqual([even[LEG - 1], even[(2 * LEG) - 1], even[(3 * LEG) - 1]], [half, -half, half]);
+  assert.equal(Math.max(...even.map(Math.abs)), half);
+  for (const moves of [(k) => Number(k % 29 !== 0), (k) => 1 + Number(k % 31 === 0)]) {
+    const run = strafeRun(100 * LEG, moves).slice(-20 * LEG);
+    assert.ok(run.every((y) => Math.abs(y) <= half + RUN), "no drift");
+    assert.ok((Math.max(...run) > half - RUN) && (Math.min(...run) < RUN - half), "both ends");
   }
 });
 
@@ -272,7 +313,7 @@ test("a viewer's row has its marks, its trail and its sound, on its own line", (
     new Set([soundOf("Near", 20)])), []);
 });
 
-test("a sliding missile's puffs may stand 5.4 tics of flight apart, not eight", () => {
+test("a sliding missile's puffs may stand 6.45 tics of flight apart, not eight", () => {
   const row = { ...ROWS.at(-1), row: 0, y: rowY(0) }, v = row.speed;
   const s = { ...shot(v), end: [114, 14 * v, row.y, 36] };
   const heard = new Set([soundOf(row.kind, v)]);
@@ -281,12 +322,6 @@ test("a sliding missile's puffs may stand 5.4 tics of flight apart, not eight", 
   const puffs = (...at) => [...own, ...at.map((t) => ({ c: SMOKE, x: t * v, y: row.y }))];
   assert.deepEqual(rowFaults(s, row, puffs(3, 3 + SLIDE_PUFFS, 12), heard), []);
   assert.match(rowFaults(s, row, puffs(3, 11), heard)[0], /smoke: it has a gap of 320 units/);
-  const wide = puffs(3, 3 + THREAD_PUFFS, 12);
-  assert.equal(rowFaults(s, row, wide, heard).length, 1, "on the main loop");
-  assert.deepEqual(rowFaults(s, row, wide, heard, 0, THREAD_PUFFS), []);
-  assert.equal(rowFaults(s, row, puffs(3, 11), heard, 0, THREAD_PUFFS).length, 1);
-  assert.deepEqual([{}, { threaded: true }, { lossy: true }].map(puffsOf),
-    [SLIDE_PUFFS, THREAD_PUFFS, THREAD_PUFFS]);
   assert.deepEqual(rowFaults(s, row, puffs(3, 14 - END_PUFFS), heard), [], "a Death's tic's");
   assert.match(rowFaults(s, row, puffs(3, 7.5), heard)[0], /it ends 260 units short of the hit/);
 });

@@ -13,6 +13,7 @@
 //-----------------------------------------------------------------------------
 
 #include "anim_compute.h"
+#include "entryage_compute.h"	// [Kaori-Chani] SNAP_HEAD_HORIZON
 #include <gtest/gtest.h>
 
 #include <string.h>
@@ -989,59 +990,189 @@ TEST(SnapshotAnim, ALoopClosedByAJumpReachesItselfInItsLap)
 	EXPECT_FALSE(ComputeMsReachesBranching(1, none.Tics(1), 1, 40, none)) << "no jump, no lap";
 }
 
-// [Doruk-Aksoy] A jump's path is every frame its server ran that tic: the zero-tic ones before it, its own, and those leading its target.
-TEST(SnapshotAnim, AJumpsPathIsTheFramesItsServerRanThatTic)
+// [Kaori-Chani] AnimLoopOps for the ways: no draw told, and a jump on along its chain no branch.
+namespace {
+struct AnimWayOps : AnimLoopOps
 {
-	int out[8];
-	const AnimLoopOps loop = { 4, 1, 0 };
-	ASSERT_EQ(3, ComputeMsJumpPath(2, 1, loop, out, 8));
-	EXPECT_EQ(2, out[0]);
-	EXPECT_EQ(3, out[1]);
-	EXPECT_EQ(4, out[2]) << "the jump's own frame, which a block may spawn in";
-	const AnimLoopOps led = { 4, 5, 10 };
-	ASSERT_EQ(4, ComputeMsJumpPath(2, 1, led, out, 8)) << "its second target, the first landing elsewhere";
-	EXPECT_EQ(10, out[3]) << "the zero-tic frame leading the target";
-	EXPECT_EQ(-1, ComputeMsJumpPath(1, 1, loop, out, 8)) << "already there";
-	EXPECT_EQ(-1, ComputeMsJumpPath(2, 5, loop, out, 8)) << "a timed jump frame ends the tic";
-	EXPECT_EQ(-1, ComputeMsJumpPath(3, 4, loop, out, 8)) << "the chain itself lands there";
-	EXPECT_EQ(-1, ComputeMsJumpPath(5, 1, loop, out, 8)) << "a timed frame naming no jump";
-	EXPECT_EQ(-1, ComputeMsJumpPath(0, 1, loop, out, 8)) << "no state";
-	EXPECT_EQ(-1, ComputeMsJumpPath(20, 1, loop, out, 8)) << "a zero-tic loop ends at the room";
-	EXPECT_EQ(-1, ComputeMsJumpPath(2, 1, led, out, 3)) << "no room for the leading frame";
-	const AnimLoopOps ends = { 4, 5, 0 };
-	EXPECT_EQ(-1, ComputeMsLeadTo(5, 1, ends, out, 0, 8)) << "a timed frame before it";
-	EXPECT_EQ(-1, ComputeMsLeadTo(0, 1, ends, out, 0, 8)) << "a chain's end before it";
+	int drawAt, drawTo;		// [Kaori-Chani] a frame whose draw is told, and where it goes, 0 for on
+	AnimWayOps(int at, int to, int to2, int draws = -1, int goes = 0)
+	{
+		jumpAt = at;
+		target = to;
+		target2 = to2;
+		drawAt = draws;
+		drawTo = goes;
+	}
+	bool Follows(int s, int t) const
+	{
+		for (int p = Next(s), n = 0; (p != 0) && (n < 8); p = Next(p), ++n)
+		{
+			if (p == t)
+				return true;
+			if (Timed(p))
+				return false;
+		}
+		return false;
+	}
+	bool Draw(int s, int & call, int & to) const
+	{
+		if (s != drawAt)
+			return false;
+		++call;
+		to = drawTo;
+		return true;
+	}
+};
+// [Kaori-Chani] The frames shared by the ways from s to t, -1 for no way.
+int AnimWays(int s, int t, const AnimWayOps & ops, SnapMsWays<int> & out, int told = 0)
+{
+	return ComputeMsWays(&s, 1, t, told, ops, out) ? out.n : -1;
+}
+}
+
+// [Doruk-Aksoy] A jump's path is every frame its server ran that tic: the zero-tic ones before it, its own, and those leading its target.
+TEST(SnapshotAnim, AJumpsWayIsTheFramesItsServerRanThatTic)
+{
+	SnapMsWays<int> w;
+	const AnimWayOps loop(4, 1, 0);
+	ASSERT_EQ(3, AnimWays(2, 1, loop, w));
+	EXPECT_EQ(2, w.shared[0]);
+	EXPECT_EQ(3, w.shared[1]);
+	EXPECT_EQ(4, w.shared[2]) << "the jump's own frame, which a block may spawn in";
+	EXPECT_TRUE(w.bJumps);
+	const AnimWayOps led(4, 5, 10);
+	ASSERT_EQ(4, AnimWays(2, 1, led, w)) << "its second target, the first landing elsewhere";
+	EXPECT_EQ(10, w.shared[3]) << "the zero-tic frame leading the target";
+	EXPECT_EQ(0, AnimWays(1, 1, loop, w)) << "already there";
+	EXPECT_FALSE(w.bJumps);
+	EXPECT_EQ(-1, AnimWays(2, 5, loop, w)) << "a timed jump frame ends the tic";
+	EXPECT_EQ(1, AnimWays(3, 4, loop, w)) << "the chain itself lands there";
+	EXPECT_FALSE(w.bJumps);
+	EXPECT_EQ(-1, AnimWays(5, 1, loop, w)) << "a timed frame naming no jump";
+	EXPECT_EQ(-1, AnimWays(0, 1, loop, w)) << "no state";
+	EXPECT_EQ(-1, AnimWays(20, 1, loop, w)) << "a zero-tic loop";
+	EXPECT_FALSE(w.bLost);
+}
+
+// [Kaori-Chani] A Death's first tic: 1 names 3, else 2 follows; both lead to 4, whose jump lands on
+// 5, timed. 100 up is a zero-tic chain with no end, 60 to 80 one whose frames each name two, and
+// 40 a zero-tic frame that follows itself.
+namespace {
+struct AnimDeathOps
+{
+	int drawn;		// [Kaori-Chani] 1's draw: -1 untold, else where it goes, 0 for on
+	int drawn2;		// [Kaori-Chani] 2's as well
+	int Next(int s) const
+	{
+		if ((s == 2) || (s == 3))
+			return 4;
+		return (s == 1) ? 2 : ((s >= 60) ? s + 1 : ((s == 40) ? s : 0));
+	}
+	bool Timed(int s) const { return (s == 5) || (s == 6); }
+	int Targets(int s, int * out, int) const
+	{
+		if ((s >= 60) && (s < 80))
+		{
+			out[0] = s + 1;
+			out[1] = s + 1;
+			return 2;
+		}
+		out[0] = (s == 1) ? 3 : 5;
+		return ((s == 1) || (s == 4)) ? 1 : 0;
+	}
+	bool Follows(int s, int t) const { return (s == 2) && (t == 4); }
+	bool Draw(int s, int & call, int & to) const
+	{
+		const int is = (s == 1) ? drawn : ((s == 2) ? drawn2 : -1);
+		if (is < 0)
+			return false;
+		++call;
+		to = is;
+		return true;
+	}
+};
+}
+
+// [Kaori-Chani] Two ways to one state share the frames both ran, unless a draw or the head told
+// says which it was; a draw that rules out every way is not believed.
+TEST(SnapshotAnim, WaysThatCantBeToldApartShareTheirFrames)
+{
+	SnapMsWays<int> w;
+	const int from = 1;
+	const AnimDeathOps untold = { -1, -1 };
+	ASSERT_TRUE(ComputeMsWays(&from, 1, 5, 0, untold, w));
+	EXPECT_EQ(2, w.ways);
+	ASSERT_EQ(2, w.n);
+	EXPECT_EQ(1, w.shared[0]);
+	EXPECT_EQ(4, w.shared[1]) << "neither 2 nor 3, which one way each ran";
+	const AnimDeathOps on = { 0, -1 }, jumps = { 3, -1 }, wrong = { 3, 6 }, never = { 6, -1 };
+	ASSERT_TRUE(ComputeMsWays(&from, 1, 5, 0, on, w));
+	ASSERT_EQ(3, w.n);
+	EXPECT_EQ(2, w.shared[1]) << "drawn on";
+	ASSERT_TRUE(ComputeMsWays(&from, 1, 5, 0, jumps, w));
+	EXPECT_EQ(1, w.ways);
+	EXPECT_EQ(3, w.shared[1]) << "drawn to its jump";
+	ASSERT_TRUE(ComputeMsWays(&from, 1, 5, 0, wrong, w));
+	EXPECT_EQ(3, w.shared[1]) << "the draw of a frame it never passed";
+	ASSERT_TRUE(ComputeMsWays(&from, 1, 5, 0, never, w));
+	EXPECT_EQ(2, w.ways) << "a draw that leads nowhere near it";
+	ASSERT_TRUE(ComputeMsWays(&from, 1, 4, 3, untold, w));
+	EXPECT_EQ(1, w.ways) << "the head told is the jump's target";
+	EXPECT_EQ(3, w.shared[1]);
+	ASSERT_TRUE(ComputeMsWays(&from, 1, 4, 1, untold, w));
+	EXPECT_EQ(2, w.shared[1]) << "or still the first state, so no jump was taken";
+	EXPECT_FALSE(ComputeMsWays(&from, 1, 4, 9, untold, w)) << "a head no way has";
+	const int two[2] = { 2, 3 };
+	ASSERT_TRUE(ComputeMsWays(two, 2, 5, 0, untold, w));
+	ASSERT_EQ(1, w.n) << "two entries it may have begun at";
+	EXPECT_EQ(4, w.shared[0]);
+}
+
+// [Kaori-Chani] A way past the room, or more of them than the steps, is given up on, not cut short.
+TEST(SnapshotAnim, WaysTooLongOrTooManyAreNone)
+{
+	SnapMsWays<int> w;
+	const AnimDeathOps ops = { -1, -1 };
+	const int endless = 100, forks = 60, loops = 40;
+	EXPECT_FALSE(ComputeMsWays(&endless, 1, 5, 0, ops, w));
+	EXPECT_TRUE(w.bLost);
+	EXPECT_TRUE(ComputeMsWays(&endless, 1, 100 + SNAP_MS_WAY, 0, ops, w)) << "the longest one";
+	EXPECT_EQ(SNAP_MS_WAY, w.n);
+	EXPECT_FALSE(ComputeMsWays(&forks, 1, 80, 0, ops, w)) << "three ways on at each of 20 frames";
+	EXPECT_TRUE(w.bLost);
+	EXPECT_FALSE(ComputeMsWays(&loops, 1, 5, 0, ops, w));
+	EXPECT_FALSE(w.bLost) << "a loop is no way, not one given up on";
 }
 
 // [Doruk-Aksoy] A jump's path starts at the state the ring left on the record's entry, though the mirror walked on into a long frame since, or stands in it still.
 TEST(SnapshotAnim, ARingsPathStartsAtTheStateItLeftOnTheEntry)
 {
-	int out[8];
-	const AnimLoopOps loop = { 4, 1, 0 };
+	int out[SNAP_MS_WAY];
+	const AnimWayOps loop(4, 1, 0);
 	const auto raw = [](int from, int to) { return to - from; };
 	SnapMsRing<int> ring;
 	ring.head = ring.count = 0;
-	EXPECT_EQ(-1, ComputeMsRingPath(ring, 104, 104, 1, loop, raw, out, 8)) << "an empty ring";
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 104, 104, 1, 0, loop, raw, out)) << "an empty ring";
 	ComputeMsPush(ring, 1, 100, 100, true);
-	ASSERT_EQ(3, ComputeMsRingPath(ring, 104, 104, 1, loop, raw, out, 8)) << "standing in it";
+	ASSERT_EQ(3, ComputeMsRingPath(ring, 104, 104, 1, 0, loop, raw, out)) << "standing in it";
 	EXPECT_EQ(2, out[0]);
-	EXPECT_EQ(3, ComputeMsRingPath(ring, 108, 104, 1, loop, raw, out, 8)) << "its stay the slack long";
-	EXPECT_EQ(-1, ComputeMsRingPath(ring, 109, 104, 1, loop, raw, out, 8)) << "its stay past the slack";
-	EXPECT_EQ(3, ComputeMsRingPath(ring, 100, 104, 1, loop, raw, out, 8)) << "its stay the slack short";
-	EXPECT_EQ(-1, ComputeMsRingPath(ring, 99, 104, 1, loop, raw, out, 8)) << "left long before";
+	EXPECT_EQ(3, ComputeMsRingPath(ring, 108, 104, 1, 0, loop, raw, out)) << "its stay the slack long";
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 109, 104, 1, 0, loop, raw, out)) << "its stay past the slack";
+	EXPECT_EQ(3, ComputeMsRingPath(ring, 100, 104, 1, 0, loop, raw, out)) << "its stay the slack short";
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 99, 104, 1, 0, loop, raw, out)) << "left long before";
 	ComputeMsPush(ring, 2, 104, 104, true);
 	ComputeMsPush(ring, 3, 104, 104, true);
 	ComputeMsPush(ring, 4, 104, 104, true);
 	ComputeMsPush(ring, 5, 105, 105, true);
-	EXPECT_EQ(0, ComputeMsRingPath(ring, 0x7fffffff, 105, 1, loop, raw, out, 8)) << "ran each a tic before the entry, on its own walk";
+	EXPECT_EQ(0, ComputeMsRingPath(ring, 0x7fffffff, 105, 1, 0, loop, raw, out)) << "ran each a tic before the entry, on its own walk";
 	ring.e[(ring.head + SNAP_MS_RING - 2) % SNAP_MS_RING].ran = false;
-	ASSERT_EQ(1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, loop, raw, out, 8)) << "walked on to a rest past one it did not run";
+	ASSERT_EQ(1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, 0, loop, raw, out)) << "walked on to a rest past one it did not run";
 	EXPECT_EQ(3, out[0]);
-	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 112, 1, loop, raw, out, 8)) << "left a lap before";
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 112, 1, 0, loop, raw, out)) << "left a lap before";
 	const auto thawed = [](int from, int to) { return to - from - (((from <= 105) && (to > 105)) ? 160 : 0); };
-	EXPECT_EQ(1, ComputeMsRingPath(ring, 0x7fffffff, 264, 1, loop, thawed, out, 8)) << "left as a freezer stopped it";
-	const AnimLoopOps none = { -1, 0, 0 };
-	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, none, raw, out, 8)) << "no jump on the way";
+	EXPECT_EQ(1, ComputeMsRingPath(ring, 0x7fffffff, 264, 1, 0, loop, thawed, out)) << "left as a freezer stopped it";
+	const AnimWayOps none(-1, 0, 0);
+	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, 0, none, raw, out)) << "no jump on the way";
 }
 
 // [Doruk-Aksoy] A run within the slack is another pass's only where its loop comes round in the tics since.
@@ -1477,12 +1608,14 @@ TEST(SnapshotAnim, ANewMirrorsFirstRecordRunsAStateEnteredLately)
 // [Kaori-Chani] A seed naming a death chain the mirror isn't in, entered lately, is a hit (B.48).
 TEST(SnapshotAnim, ASeedIntoItsDeathChainIsAHit)
 {
-	EXPECT_TRUE(ComputeMsSeedDies(true, false, 0));
-	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK));
-	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK + 1)) << "the impact long past";
-	EXPECT_FALSE(ComputeMsSeedDies(true, false, -1)) << "no age";
-	EXPECT_FALSE(ComputeMsSeedDies(true, true, 0)) << "already dying";
-	EXPECT_FALSE(ComputeMsSeedDies(false, false, 0)) << "no death chain";
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, 0, true));
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK, true));
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK + 1, true)) << "the impact long past";
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON, false)) << "it stood alive here";
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON + 1, false));
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, -1, false)) << "no age";
+	EXPECT_FALSE(ComputeMsSeedDies(true, true, 0, false)) << "already dying";
+	EXPECT_FALSE(ComputeMsSeedDies(false, false, 0, false)) << "no death chain";
 }
 
 // [Kaori-Chani] The early test holds only a step past the tic a record's entry confirms, so a

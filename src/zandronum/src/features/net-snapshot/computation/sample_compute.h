@@ -61,6 +61,10 @@ struct SnapGhostPose
 	fixed_t		ox, oy, oz;
 	double		exAccelZ;
 	unsigned int exCapMS;
+	// [Kaori-Chani] And its path's turn, in radians a tic, 0 for a straight one, and the tics it is
+	// carried along it (turn_compute).
+	double		exTurn;
+	double		exTics;
 	// Since the newest sample's time: its date under fua_csnap_age_servertime,
 	// else its arrival. arrivalAgeMS is always since its arrival.
 	unsigned int ageMS;
@@ -131,6 +135,9 @@ struct SnapSampleGhost
 	int				velZTic;			// the game tic of the velocity the law runs from
 	bool			bOther;				// neither the local player nor a remote one
 	bool			bRidden;			// [Kaori-Chani] something rides it, as a stuck drill
+	bool			bHoming;			// [Kaori-Chani] a missile no gravity pulls, which may turn
+	// [Kaori-Chani] A homing one's turn, in radians a tic (ComputeTurnRate).
+	double			turn;
 	int				spawnTic;			// [Kaori-Chani] the game tic its actor spawned on
 	unsigned int	newestAt;			// the newest record's age origin
 	unsigned int	posAt;				// its position's
@@ -194,7 +201,7 @@ struct SnapSampleOut
 	bool			bCapped;		// a ballistic sample held at the missile cap
 	int				law;			// SNAP_LAW_*
 	double			lawG;			// the law's gravity, under SNAP_LAW_USED
-	bool			bVelCapped;		// the extrapvel exit held at CLENT_VELEXTRAP_MS
+	bool			bVelCapped;		// the extrapvel exit held at its cap
 	bool			bVelCell;		// it kept x/y to their record's rounding cell
 	bool			bVelCellEdge;	// and reached the cell's edge
 };
@@ -204,6 +211,9 @@ namespace zx { namespace netsnapshot {
 // [Kaori-Chani] How long in ms a ballistic missile is carried past its newest record: the setting,
 // at least SNAP_BALLISTIC_CARRY_TICS, or 0 for one that turns it off.
 unsigned int ComputeMissileCapMS(int settingMS);
+// [Kaori-Chani] And one not flagged ballistic: a homing missile as long, on along its turn, and any
+// other, as a monster's charge, CLENT_VELEXTRAP_MS.
+unsigned int ComputeVelocityCapMS(bool bHoming, unsigned int missileCapMS);
 
 // [Kaori-Chani] Whether a ghost's flight is over: a death told on `diedTic`, no older than the
 // tic of the velocity it holds, and that velocity still a missile's.
@@ -258,9 +268,10 @@ fixed_t ComputeHeldVelocity(fixed_t held, fixed_t wire);
 fixed_t ComputePawnVelocity(fixed_t held, fixed_t wire);
 
 // [Kaori-Chani] A ghost's place on its recorded path on record tic `tic`: between the two positions
-// about it, past the newest along its velocity, or there once its flight is over, before the oldest
-// back along that one's (c44d16), and on one side of a teleport told between two. With what was
-// heard, one at rest is at the older one up to the last tic that came whole before the newer.
+// about it, past the newest along its velocity from the last tic a record had it there (a missile's
+// from its place's own), or there once its flight is over, before the oldest back along that one's
+// (c44d16), and on one side of a teleport told between two. With what was heard, one at rest is at
+// the older one up to the last tic that came whole before the newer.
 bool ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHeard* pHeard, int tic, fixed_t& x,
 	fixed_t& y, fixed_t& z);
 

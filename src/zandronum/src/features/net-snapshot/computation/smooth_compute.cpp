@@ -88,7 +88,11 @@ static void smooth_Frame(SnapSmooth & s, const SnapSmoothIn & pose,
 	// its rules until its offset settles.
 	const unsigned int gap = (pose.posGapTics > 4) ? 4u : pose.posGapTics;
 	const bool bStepPop = cfg.bStepPop;
-	const bool bExtrapFam = pose.extrapolated || (s.extrapFam && bOffset);
+	// [Kaori-Chani] A flight's end is judged as the flight was: its record is where it ended, and
+	// the place it was carried on to is past the wall or actor it hit.
+	const bool bFlightEnds = bStepPop && s.valid && s.extrap
+		&& ((pose.serverTic != s.serverTic) || (pose.eventSeq != s.eventSeq));
+	const bool bExtrapFam = pose.extrapolated || (s.extrapFam && bOffset) || bFlightEnds;
 	const int pop = bExtrapFam ? 1 : 0;
 	double limit = 0.0;
 	if (bExtrapFam)
