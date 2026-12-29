@@ -343,6 +343,15 @@ TEST(LevelEdit, AVoidSectorIsLikeTheAddedOneItIsNearest)
 	EXPECT_EQ(m.added[1].like, 0);
 }
 
+TEST(LevelEdit, FindsTheNearestWallWanted)
+{
+	const MapModel m = Room();
+	const Point at = { 20, 20 };
+	EXPECT_EQ(m.NearestLine(at), 0);
+	EXPECT_EQ(m.NearestLine(at, [](int line) { return line > 3; }), 4);
+	EXPECT_EQ(m.NearestLine(at, [](int) { return false; }), -1);
+}
+
 TEST(LevelEdit, Shows3DFloors)
 {
 	MapModel m = Room();

@@ -662,14 +662,14 @@ int MapModel::SectorAt(const Point &at, int *line) const
 	return s.b.y > s.a.y ? lines[found].back : lines[found].front;
 }
 
-// [Doruk-Aksoy] The wall least far from a point, whichever way.
-int MapModel::NearestLine(const Point &at) const
+// [Doruk-Aksoy] The wall least far from a point, whichever way, of those wanted.
+int MapModel::NearestLine(const Point &at, const std::function<bool(int)> &wanted) const
 {
 	int nearest = -1;
 	double least = 0;
 	for (size_t i = 0; i < lines.size(); i++)
 	{
-		if (!Live(int(i)))
+		if (!Live(int(i)) || (wanted && !wanted(int(i))))
 			continue;
 		const double off = Distance(at, levelgeometry::ComputeNearestOnLine(SegmentOf(int(i)), at).at);
 		if (nearest >= 0 && off >= least)

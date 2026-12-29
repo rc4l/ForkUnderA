@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 #include "features/level-edit/computation/linegrid_compute.h"
@@ -187,6 +188,8 @@ public:
 
 	// [Doruk-Aksoy] The sector at a point by the nearest line east of it, -1 in the void, and that line.
 	int SectorAt(const Point &at, int *line = nullptr) const;
+	// [Doruk-Aksoy] The wall least far from a point of those wanted, -1 for none.
+	int NearestLine(const Point &at, const std::function<bool(int)> &wanted = nullptr) const;
 
 	// [Doruk-Aksoy] A new sector with these corners, counterclockwise, inside the one sector round them, whose 3D floors it has too, or in the void; -1 when they meet a line or hold a vertex.
 	int AddSector(const std::vector<Point> &corners, int tag);
@@ -220,7 +223,6 @@ private:
 	void File(int line) const;
 	void Unfile(int line) const;
 	void FileOnce() const;
-	int NearestLine(const Point &at) const;
 	bool HasSector(int sector) const;
 	int FloorAt(int sector, int control) const;
 	void DropFloor(int at);

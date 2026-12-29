@@ -6,7 +6,7 @@ import { runScenarioIfMain, MUTE } from "../src/template.mjs";
 import { library } from "./leveledit.mjs";
 
 const vantage = (name, x, y, angle) => ({ name, at: { x, y, angle, pitch: 5 } });
-export const VANTAGES = [vantage("start", -192, -192, 0), vantage("north", 1088, 392, 90), vantage("east", 1504, 960, 180), vantage("middle", 448, -328, 90), vantage("south", 1664, -1008, 135)];
+export const VANTAGES = [vantage("start", -192, -192, 0), vantage("north", 1088, 392, 90), vantage("east", 1504, 960, 180), vantage("middle", 448, -328, 35), vantage("south", 1664, -1008, 135)];
 
 const launchCvars = { ...MUTE, sv_nomonsters: 1 };
 const commands = ["puke 931"];

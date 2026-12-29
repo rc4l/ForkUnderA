@@ -111,7 +111,7 @@ that moves pushes the monsters, players, corpses and items in its way ahead of i
 left ahead goes to the nearest spot where it fits, and stays in the wall when there is none. Nothing is hurt by it: a script does that.</p>
 <p>A new sector starts as the one round it: the same heights, flats, light and special, but no tag of the parent's. It gets <code>tag</code>, and its lines
 get <code>tag</code> as their ID, so <code>Floor_RaiseByValue( tag, … )</code>, <code>ChangeFloor( tag, … )</code> and <code>SetLineTexture( tag, … )</code> work on it. Its walls take
-the nearest wall's texture. Inside a sector with 3D floors it has those too, so one added in 3D floor water is under the same water. One added in
+the texture of the nearest wall that has one. Inside a sector with 3D floors it has those too, so one added in 3D floor water is under the same water. One added in
 the void starts as the sector of the nearest wall but without its special, and its walls are one-sided. A map has room for 128 new sectors and
 1,024 new lines at a time.</p>
 <h3 id="3d-floors">3D floors</h3>

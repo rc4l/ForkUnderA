@@ -132,9 +132,11 @@ void WriteSegs(const std::vector<int> &changed)
 		s.v2 = vertexes + from.v2;
 		s.linedef = from.line >= 0 ? lines + from.line : NULL;
 		s.sidedef = from.line >= 0 ? s.linedef->sidedef[from.side] : NULL;
-		s.frontsector = s.sidedef != NULL ? s.sidedef->sector : NULL;
 		side_t *const back = s.sidedef != NULL ? s.linedef->sidedef[1 - from.side] : NULL;
-		s.backsector = back != NULL ? back->sector : NULL;
+		// [Doruk-Aksoy] A seg on no wall has its leaf's sector on both sides, as in a loaded map's nodes, so a fill of missing textures goes on past it.
+		sector_t *const within = s.sidedef == NULL && from.leaf >= 0 ? sectors + g_room.tree.leaves[from.leaf].sector : NULL;
+		s.frontsector = s.sidedef != NULL ? s.sidedef->sector : within;
+		s.backsector = back != NULL ? back->sector : within;
 		s.PartnerSeg = from.partner >= 0 ? segs + from.partner : NULL;
 		s.Subsector = subsectors + from.leaf;
 		s.sidefrac = 0;

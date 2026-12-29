@@ -332,7 +332,14 @@ script 930 ( void ) {
    fua_Add3DFloor( slab, control );
    Floor_RaiseByValue( 9, 2048, 48 );
    Floor_RaiseByValue( 13, 2048, 24 );
+   // East of it is a line with no picture for its walls to take.
+   fua_AddSector( 256.0, -2144.0, 48.0, 6, 16 );
+   // A pit with a corner pushed in past its middle, so that it is cut in two, where no wall has a picture: the ground round it is drawn over all of it.
+   fua_AddSector( 1056.0, -2180.0, 120.0, 6, 17 );
    Delay( 1 );
+   Floor_RaiseByValue( 16, 2048, 40 );
+   fua_MoveVertex( fua_SectorVertex( Tagged( 17 ), 0 ), 1030.0, -2180.0 );
+   Floor_LowerByValue( 17, 2048, 24 );
    fua_RemoveVertex( back );
    fua_RemoveSector( pit );
 }

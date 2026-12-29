@@ -77,6 +77,18 @@ function followers(m, built) {
   slab(-500, 33, STAY);
 }
 
+// [Doruk-Aksoy] A sector added where the first line east has no picture, so that its walls look like the nearest one that has, and a yard with no pictures on any wall, where a pit is filled over, so nothing is built for it.
+function bareBeside(m, built) {
+  const court = m.sector(ROOM), nook = m.sector(ROOM);
+  m.wall(512, -2400, 0, -2400, court, side); m.wall(0, -2400, 0, -1888, court, side); m.wall(0, -1888, 512, -1888, court, side);
+  m.wall(512, -1888, 704, -1888, nook, side); m.wall(704, -1888, 704, -2400, nook, side); m.wall(704, -2400, 512, -2400, nook, side);
+  m.opening(512, -1888, 512, -2400, court, nook, {}, {});
+  m.room(800, -2400, 1312, -1888, ROOM, () => ({ side: {} }));
+  if (!built) return;
+  const s = m.sector({ ...ROOM, heightfloor: 40, id: 16 }), corner = hexagon(256, -2144, 48), look = { texturebottom: "STARTAN2", texturetop: "STARTAN2" };
+  for (let i = 0; i < 6; i++) m.opening(...corner(i), ...corner((i + 1) % 6), court, s, look, look);
+}
+
 export function buildMap(built) {
   const m = new UdmfMap();
   const hall = m.sector(ROOM);
@@ -96,6 +108,7 @@ export function buildMap(built) {
     const corner = hexagon(704, 704, 64);
     for (let i = 0; i < 6; i++) m.opening(...corner(i), ...corner((i + 1) % 6), hall, s, { texturebottom: "STARTAN2", texturetop: "STARTAN2" }, { texturebottom: "STARTAN2", texturetop: "STARTAN2" });
   }
+  bareBeside(m, built);
   pool(m, built ? [48, 32] : [0, 0], built);
   followers(m, built);
   m.thing({ x: 200, y: 512, height: 48, angle: 0, type: POINT_LIGHT, arg0: 255, arg1: 64, arg2: 32, arg3: 180 });
@@ -110,7 +123,7 @@ export const buildPk3 = (built) => pk3([{ name: "maps/MAP01.wad", data: wad(mapL
 
 const vantage = (name, x, y, z, angle, pitch) => ({ name, at: { x, y, z, angle, pitch } });
 const VANTAGES = [vantage("west", 480, 512, 0, 180, 5), vantage("moved", 340, 200, 0, 90, 30), vantage("turned", 640, 210, 0, 90, 30), vantage("added", 480, 560, 0, 35, 5), vantage("over", 960, 60, 0, 135, 5), vantage("ferry", 1230, 200, 0, 15, 15), vantage("made", 1230, 330, 0, 14, 5),
-  vantage("slab", 192, -810, 0, 90, 20), vantage("slope", 448, -840, 0, 90, 20), vantage("nested", 704, -840, 0, 90, 20), vantage("home", 896, -800, 0, 90, 20)];
+  vantage("slab", 192, -810, 0, 90, 20), vantage("slope", 448, -840, 0, 90, 20), vantage("nested", 704, -840, 0, 90, 20), vantage("home", 896, -800, 0, 90, 20), vantage("bare", 256, -2340, 0, 90, 10), vantage("filled", 1056, -2340, 0, 90, 40)];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "leveleditpictures", wad: buildPk3(true), maps: ["MAP01"], vantages: VANTAGES, pinTics: true,
   // [Doruk-Aksoy] Below the console's lines, which name each side's own file.
