@@ -36,6 +36,7 @@
 #include "tarray.h"
 #include "r_data/renderstyle.h"
 #include "thingdef/thingdef.h"
+#include "features/subtic/computation/timeline_compute.h"   // [Doruk-Aksoy] the frames a layer passed through this tic
 
 #define WEAPONBOTTOM			128*FRACUNIT
 
@@ -161,6 +162,10 @@ struct pspdef_t
 	double		coordx[4], coordy[4];	// [Doruk-Aksoy] each corner's own shift: top left, bottom left, top right, bottom right
 	int			Translation;	// [Doruk-Aksoy] a TRNSLATE translation the layer is drawn in, 0 for none
 	bool		pawnOwned;		// [Doruk-Aksoy] made by the player's own states (UZDoom's Caller is the pawn): runs them as its owner and outlives weapon changes
+	int			ticCarry;		// [Doruk-Aksoy] features/subtic: how far its last frame ran into the next one's time, in 1/65536 tic
+	BYTE		phase;			// [Doruk-Aksoy] features/subtic: the zx::subtic::Phase of the last known label it entered
+	int			runLength;		// [Doruk-Aksoy] features/subtic: the authored length of the run that label started, in 1/65536 tic
+	zx::subtic::Timeline timeline;	// [Doruk-Aksoy] features/subtic: the frames it entered this tic, for drawing between tics (not saved)
 
 	// [overlay] Defaults matter now that layers are created on demand.
 	// [Doruk-Aksoy] UZDoom's flags for a weapon's layers: following the weapon and bob, fast under a powerup and sv_fastweapons, pivots by share (reserved layers ignore the first four).
@@ -168,7 +173,7 @@ struct pspdef_t
 	: state(NULL), tics(0), sx(0), sy(0), sprite(0), frame(0), processPending(false),
 	  layer(0), Flags(PSPF_ADDWEAPON | PSPF_ADDBOB | PSPF_POWDOUBLE | PSPF_CVARFAST | PSPF_PIVOTPERCENT), alpha(FRACUNIT),
 	  scalex(FRACUNIT), scaley(FRACUNIT), oldx(0), oldy(0), bInterpolate(false),
-	  rotation(0), pivotx(0), pivoty(0), HAlign(PSPA_LEFT), VAlign(PSPA_TOP), Translation(0), pawnOwned(false)
+	  rotation(0), pivotx(0), pivoty(0), HAlign(PSPA_LEFT), VAlign(PSPA_TOP), Translation(0), pawnOwned(false), ticCarry(0), phase(0), runLength(0), timeline()
 	{
 		RenderStyle.AsDWORD = 0;
 		for (int i = 0; i < 4; i++)

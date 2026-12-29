@@ -24,6 +24,18 @@ TEST( SnapshotUnwalkCensus, AStoppedWalkIsNamedOverWhatItCrossed )
 	EXPECT_EQ( SNAPUW_END, ComputeUnwalkWalkReason( false, true, true, false, false ) );
 }
 
+// [Doruk-Aksoy] A walk that crossed a fraction of a tic is sub-tic, unless it stopped, which it names first.
+TEST( SnapshotUnwalkCensus, AFractionalWalkIsSubTicUnlessItStopped )
+{
+	EXPECT_EQ( SNAPUW_SUBTIC, ComputeUnwalkSubTicReason( SNAPUW_NONE, true ) );
+	EXPECT_EQ( SNAPUW_SUBTIC, ComputeUnwalkSubTicReason( SNAPUW_RNG, true ) );
+	EXPECT_EQ( SNAPUW_HELD, ComputeUnwalkSubTicReason( SNAPUW_HELD, true ) );
+	EXPECT_EQ( SNAPUW_CAPPED, ComputeUnwalkSubTicReason( SNAPUW_CAPPED, true ) );
+	EXPECT_EQ( SNAPUW_END, ComputeUnwalkSubTicReason( SNAPUW_END, true ) );
+	EXPECT_EQ( SNAPUW_NONE, ComputeUnwalkSubTicReason( SNAPUW_NONE, false ) );
+	EXPECT_STREQ( "sub-tic", ComputeUnwalkReasonName( SNAPUW_SUBTIC ) );
+}
+
 // [Kaori-Chani] A landed walk is random alone, random and Fast/Slow, Fast/Slow, or clean.
 TEST( SnapshotUnwalkCensus, ALandedWalkIsRandomScaledOrClean )
 {

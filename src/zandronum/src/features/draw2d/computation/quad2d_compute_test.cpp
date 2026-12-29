@@ -270,3 +270,13 @@ TEST(Quad2D, QuadsRecordedAfterTheBuildAreBuiltToo)
 	EXPECT_TRUE(ComputeRebuild2DVertices(7u, 7u, 912, 456));
 	EXPECT_TRUE(ComputeRebuild2DVertices(7u, 7u, 10, 40));
 }
+
+TEST(Quad2D, ListedByPrefixOrByQuarterScreen)
+{
+	EXPECT_TRUE(Compute2DListed(25.f, 100.f, "PISGA0", NULL));
+	EXPECT_FALSE(Compute2DListed(24.f, 100.f, "PISGA0", ""));
+	EXPECT_TRUE(Compute2DListed(1.f, 100.f, "PISGA0", "pisg"));
+	EXPECT_FALSE(Compute2DListed(100.f, 100.f, "PISGA0", "PISGB"));
+	EXPECT_FALSE(Compute2DListed(100.f, 100.f, "PIS", "PISG"));
+	EXPECT_FALSE(Compute2DListed(100.f, 100.f, NULL, "PISG"));
+}

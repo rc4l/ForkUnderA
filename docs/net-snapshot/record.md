@@ -86,6 +86,8 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
 - v35: wire v51 payloads, whose third mask byte may carry synced keys (`SNAPGRP_SYNCKEYS`).
 - v36: wire v52 payloads, whose enters may carry a missile's flight (`SNAPGRP_FLIGHT`).
 - v37: wire v53 payloads, whose chain heads may tell a Death's way (`SNAP_HEAD_WAY`).
+- v38: wire v54 payloads, whose records may carry a phase and carry (`SNAPGRP_SUBTIC`) and whose
+  property sets may carry speeds, minimums and held weapons' (features/subtic).
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).
