@@ -24,6 +24,8 @@ test("the verdict wants floors and walls lifted, next to none baked again and ev
   assert.match(judgeManyMovers("x", ok).line, /paused home \(floor 32, ceiling 112\) as re-baked lifted \(0\.5\) and settled \(0\.2\), mid-travel/);
   assert.match(judgeManyMovers("x", { ...ok, lifted: 0 }).line, /0 floors a frame lifted/);
   assert.match(judgeManyMovers("x", { ...ok, rebuilt: REBUILT_CEILING + 1 }).line, /floors a frame baked again while 64\.0 were lifted/);
+  assert.equal(judgeManyMovers("x", { ...ok, rebuilt: 0.2, rebuiltCeiling: 0.25 }).failed, 0);
+  assert.match(judgeManyMovers("x", { ...ok, rebuilt: 0.3, rebuiltCeiling: 0.25 }).line, /0\.30 floors a frame baked again/);
   assert.match(judgeManyMovers("x", { ...ok, wallsLifted: 0 }).line, /0 walls a frame lifted/);
   assert.match(judgeManyMovers("x", { ...ok, wallsRebuilt: WALL_REBUILT_SHARE * 256 + 1 }).line, /walls a frame baked again while 256\.0 were lifted/);
   // [Doruk-Aksoy] With walls left out, as along slopes, walls baked again or never lifted pass.
