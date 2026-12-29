@@ -107,6 +107,11 @@ private:
 // [Doruk-Aksoy] Counts the A_Jump calls the server numbers for a frame of its actor's that a mirror ran none of, id's on tic, so the mirror's next draw takes the server's number; a block's under a condition can't be told.
 void SkipJumpDraws( unsigned int id, int tic, const FState *pState );
 
+// [Kaori-Chani] Whether a frame is an A_Jump whose synced draw id's mirror can tell before it runs,
+// with where it goes in pTo, NULL for on; `call` counts the tic's calls so far, -1 once unsure.
+bool JumpDrawTells( const FState *pState, AActor *pActor, unsigned int id, int tic, int &call,
+	FState *&pTo );
+
 // [Kaori-Chani] rng's roll, by the open synced draw's hash in A_Jump's parameters: rng(mod)'s,
 // rng()'s byte, and Random2's difference of two bytes under mask.
 int JumpDrawRoll( FRandom &rng, int mod );
@@ -420,6 +425,8 @@ bool IsClientScriptState(const FState *pState);
 bool IsMirrorCheckState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's action is A_Die, which kills only on the server, so a mirror never walks on past it alive.
 bool IsServerDeathState(const FState *pState);
+// [Kaori-Chani] The stay a frame of A_SetTics with a constant sets, -1 for any other's.
+int StateSetsStay(const FState *pState);
 // [Doruk-Aksoy] Whether running a frame evaluates a line special or script call, in its action's parameters or anywhere in its { } block, found once a state.
 bool StateRunsSpecial(const FState *pState);
 // A spawner state on the class or an ancestor, cached by class index.
@@ -489,8 +496,9 @@ const SnapVelFrac* EnterVelFrac(unsigned int id);
 
 namespace zx { namespace netsnapshot {
 
+// [Doruk-Aksoy] pTimed, the server's actor where it has one, flags each state it plays sped as SNAP_WALK_SUBTIC (zx::subtic::ActorStateSped).
 FState * WalkChain(FState * pFrom, int ticsRemaining, int elapsedTics,
-	int * pFlags, const PClass * pType = NULL, DWORD flags5Xor = 0);
+	int * pFlags, const PClass * pType = NULL, DWORD flags5Xor = 0, const AActor * pTimed = NULL);
 
 // [MGOOOOOO] A state's code in a layout against a class, and the state a code names (statecode_compute).
 int CodeForState(const StateCodeLayout & layout, const PClass * pType, const FState * pState);
@@ -517,8 +525,12 @@ namespace zx { namespace netsnapshot {
 
 // [Kaori-Chani] flags5Xor is FLAGS's carried difference in the actor's flags5, as WalkChain's, and
 // pReason, when given, takes why the answer is underivable (SNAPUW_) or SNAPUW_NONE.
+// [Doruk-Aksoy] pTimed: the server's actor, whose sped states the walk's whole tics cannot time (TimedActorByNetID).
 int AppearDerivable(WORD classId, WORD wasQState, BYTE wasQTics,
-	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason = NULL);
+	int elapsedTics, WORD curQState, DWORD flags5Xor, int * pReason = NULL, const AActor * pTimed = NULL);
+
+// [Doruk-Aksoy] The server's actor of a net id, NULL for none.
+const AActor * TimedActorByNetID(unsigned int netID);
 
 // [Kaori-Chani] One appearance decision of a class, with its SNAPUW_ reason, for the unwalkable
 // census.
@@ -534,7 +546,8 @@ void PSpriteEntered(const player_t *player, int position);
 // [Kaori-Chani] That count for a player, a client's made by its copy of the weapon and set to its
 // record's, and the tics a layer stays on a state.
 BYTE & PSpriteEntries(unsigned int player);
-int PSpriteStay(const FState *state, int position);
+// [Doruk-Aksoy] features/subtic: at the speeds of player's layer at position, NULL for none.
+int PSpriteStay(const player_t *player, const FState *state, int position);
 
 // [Kaori-Chani] A jump of a player's weapon or flash that a client can't take itself: its number
 // and both states as a record names them, false where no records go or a state has no name.
@@ -736,6 +749,9 @@ void PropStats(unsigned int & live, unsigned int & changes, unsigned int & overf
 // [Kaori-Chani] An id's user-variable words off its class's, read from the actor now and packed
 // as they travel, valid until the next call; false for an id whose actor has gone.
 bool PropUserWords(WORD netID, struct SnapUserWords & out);
+
+// [Doruk-Aksoy] features/subtic: an entity's timing values packed now, after `words` user-variable words, with the flags they need, for a set being sent; false for an id with no actor.
+bool PropTimingBytes(WORD netID, unsigned int words, struct SnapTimingBytes & out, BYTE & flags4);
 // [Kaori-Chani] The most words off its class's a captured actor held since the last report.
 void UserWordCaptureStats(unsigned int & largest, bool reset);
 

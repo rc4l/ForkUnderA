@@ -30,7 +30,8 @@ enum
 	SNAPUW_HELD		= 8,	// stopped on a state it can never leave
 	SNAPUW_CAPPED	= 9,	// hit the walk's step bound
 	SNAPUW_DIVERGED	= 10,	// walked cleanly and landed elsewhere
-	SNAPUW_REASONS	= 11,
+	SNAPUW_SUBTIC	= 11,	// [Doruk-Aksoy] crossed a fraction of a tic, or the actor's frames are sped, which only its carry times
+	SNAPUW_REASONS	= 12,
 };
 
 // [Kaori-Chani] One class's appearance decisions over a window, and the underivable by reason.
@@ -45,6 +46,9 @@ namespace zx { namespace netsnapshot {
 // [Kaori-Chani] A walk's reason from where it ended and what it crossed: held, capped and a chain
 // end first, as a synced draw fixes none of them, then a random duration, then Fast/Slow.
 int ComputeUnwalkWalkReason( bool bLanded, bool bRng, bool bScaled, bool bHeld, bool bCapped );
+
+// [Doruk-Aksoy] A walk's reason once sub-tic timing is known: a stopped walk keeps its own, any other is sub-tic where it crossed a fraction.
+int ComputeUnwalkSubTicReason( int walkReason, bool bSubTic );
 
 // [Kaori-Chani] A reason's name for fua_snap_unwalkable, or "?" for none.
 const char * ComputeUnwalkReasonName( int reason );

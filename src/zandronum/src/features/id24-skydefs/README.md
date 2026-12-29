@@ -9,7 +9,7 @@ implementation. UZDoom has none of it.
 - **Skies**: a texture's entry applies wherever that texture is a sky: the level's (MAPINFO, UMAPINFO), an MBF transfer line's, or a
   mapped flat's. `mid` raises the layer by its distance from the default 100 texels, `scalex` and `scaley` stretch it (v about the
   dome's horizon, `ComputeSkyHorizonV`), and `scrollx` and `scrolly` scroll it in texels a second by the frame's clock, as MAPINFO's
-  sky speeds do (`ComputeSkyLayerDraw`, `ComputeSkyDefLook`). A sky scrolling up or down wraps.
+  sky speeds do (`ComputeSkyLayerDraw`, `ComputeSkyDefLook`).
 - **Fire skies**: the target texture is replaced by `FFireSkyTexture`, primed with the spec's 64 steps and stepped every `updatetime`
   seconds of the level's clock (`ComputeFireStep`, Woof's PSX spread), so every surface naming the texture burns. The renderer
   writes each changed fire into its texture in place before a frame draws it.
@@ -27,7 +27,7 @@ dev-mode tools. The `id24skydefs` scenario judges all of it, ours only.
 - `textures/texturemanager.cpp`: `Load` at the end of `FTextureManager::Init`, before the animations.
 - `p_setup.cpp`: `ApplyFlatMaps` before `P_SpawnSpecials`.
 - `features/hwrender/diligent/dgsky.cpp`: `LookOfSky` applies the texture's entry and a mapped flat's sky; the dome shader takes a
-  layer's scales, horizon and wrap; `fua_skylook`.
+  layer's scales and horizon; `fua_skylook`.
 - `features/hwrender/diligent/dgscene.cpp`: `StepFires` in `PrepareFrame`; `dgtexture.cpp`: `RefreshTexturePixels`.
 - `features/hwrender/computation/skylook_compute`: the mapped flat's sky, the layers' fields, `ComputeSkyDefLook`,
   `ComputeSkyHorizonV`.

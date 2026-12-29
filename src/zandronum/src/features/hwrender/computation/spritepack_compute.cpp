@@ -198,6 +198,73 @@ unsigned ComputeGeneralRef(unsigned index)
 	return index & 0x7fffffffu;
 }
 
+void ComputeSpriteLine(const SpriteCorner c[4], float &ex, float &ey)
+{
+	const float kLean = 0.01f;
+	const bool upright = std::fabs(c[0].x - c[2].x) <= kLean && std::fabs(c[0].z - c[2].z) <= kLean && std::fabs(c[1].x - c[3].x) <= kLean && std::fabs(c[1].z - c[3].z) <= kLean;
+	ex = upright ? 0.5f * (c[1].x - c[0].x) : 0.f;
+	ey = upright ? 0.5f * (c[1].z - c[0].z) : 0.f;
+}
+
+void ComputeSpritePart(const SpriteCorner in[4], float from, float to, SpriteCorner out[4])
+{
+	for (int k = 0; k < 4; k++)
+	{
+		const SpriteCorner &l = in[k & 2], &r = in[(k & 2) + 1];
+		const float t = k & 1 ? to : from, s = 1.f - t;
+		out[k] = { l.x * s + r.x * t, l.y * s + r.y * t, l.z * s + r.z * t, l.u * s + r.u * t, l.v * s + r.v * t };
+	}
+}
+
+void ComputeSpritePiece(const unsigned *words, unsigned ref, const SpriteFrameView &view, float from, float to, unsigned at, unsigned out[kSpriteWords], unsigned refs[kSpritePieceRefs])
+{
+	static const int kCorner[6] = { 0, 1, 2, 2, 1, 3 };
+	SpriteCorner in[4], part[4];
+	if (ref & 0x80000000u)
+	{
+		const unsigned *w = words + (ref & 0x7ffffffcu);
+		ScenePieceData record;
+		for (int k = 0; k < 4; k++) ComputeSpriteUnpack(w, k, record, in[k]);
+		if (w[27] != 0u)
+		{
+			// [Doruk-Aksoy] Turned and slid here, since a camera-facing one turns about a middle its part no longer has.
+			SpriteCorner moved[4];
+			const SpriteMotion m = { Float(w[28]), Float(w[29]), Float(w[30]), Float(w[31]), Float(w[32]), Float(w[33]), Float(w[34]), (w[27] & 2u) != 0u, (w[27] & 4u) != 0u };
+			ComputeSpriteMotionCorners(in, m, view, moved);
+			std::memcpy(in, moved, sizeof(in));
+		}
+		ComputeSpritePart(in, from, to, part);
+		std::memcpy(out, w, kSpriteWords * sizeof(unsigned));
+		out[27] = 0u;
+		const unsigned sel = w[16] >> 24;
+		for (int k = 0; k < 4; k++)
+		{
+			out[k * 4 + 0] = Bits(part[k].x);
+			out[k * 4 + 1] = Bits(part[k].y);
+			out[k * 4 + 2] = Bits(part[k].z);
+			out[(sel >> (2 * k)) & 1u ? 7 : 3] = Bits(part[k].u);
+			out[(sel >> (2 * k)) & 2u ? 15 : 11] = Bits(part[k].v);
+		}
+		for (int v = 0; v < 6; v++) refs[v] = ComputeSpriteRef(at, kCorner[v]);
+		return;
+	}
+	const unsigned *w = words + ref * 6;
+	static const int kVertex[4] = { 0, 1, 2, 5 };
+	for (int k = 0; k < 4; k++)
+	{
+		const unsigned *v = w + kVertex[k] * 6;
+		in[k] = { Float(v[0]), Float(v[1]), Float(v[2]), Float(v[3]), Float(v[4]) };
+	}
+	ComputeSpritePart(in, from, to, part);
+	for (int v = 0; v < 6; v++)
+	{
+		const SpriteCorner &c = part[kCorner[v]];
+		const unsigned vertex[6] = { Bits(c.x), Bits(c.y), Bits(c.z), Bits(c.u), Bits(c.v), w[v * 6 + 5] };
+		std::memcpy(out + v * 6, vertex, sizeof(vertex));
+		refs[v] = ComputeGeneralRef(at / 6 + (unsigned)v);
+	}
+}
+
 bool ComputePassDrawsRun(unsigned run, unsigned ticRuns, bool cameraPass)
 {
 	return !cameraPass || run >= ticRuns;

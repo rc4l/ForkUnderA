@@ -13,6 +13,7 @@
 //-----------------------------------------------------------------------------
 
 #include "sample_compute.h"
+#include "features/net-snapshot/computation/turn_compute.h"
 #include <gtest/gtest.h>
 
 #include <math.h>
@@ -69,6 +70,8 @@ static SnapSampleGhost sampletest_Ghost(const SnapGhostSample* hist, unsigned in
 	g.velZTic = hist[head].posTic;
 	g.bOther = true;
 	g.bRidden = false;
+	g.bHoming = false;
+	g.turn = 0.0;
 	g.spawnTic = 0;
 	g.newestAt = hist[head].wallMS;
 	g.posAt = hist[head].posMS;
@@ -178,6 +181,8 @@ static void sampletest_Held(SnapGhostSample* h, SnapSampleGhost& g)
 	h[1] = sampletest_Record(104, 1100, 10, 20, 30, 0, 0, 0, 0);
 	h[1].appearTic = 101;
 	h[1].appearToldTic = 102;
+	h[1].state.subPhase = 5;
+	h[1].state.subCarry = 0x80;
 	g = sampletest_Ghost(h, 1, 2);
 	g.enterMS = 1200;
 }
@@ -204,6 +209,8 @@ TEST(SnapshotSample, ABsentBeforeItsEnterButItsAgesAreStamped)
 	EXPECT_EQ(5u, p.eventSeq);
 	EXPECT_EQ(3, p.tics);
 	EXPECT_EQ(12, p.stateIdx);
+	EXPECT_EQ(5, p.subPhase) << "the newest state's phase and carry, as its tics";
+	EXPECT_EQ(0x80, p.subCarry);
 	EXPECT_FALSE(p.dated);
 
 	g.bDated = true;
@@ -421,6 +428,69 @@ TEST(SnapshotSample, TheWireVelocityRunStopsAtItsCap)
 	EXPECT_EQ(0.0, p.exAccelZ);
 }
 
+// [Kaori-Chani] A homing missile goes on straight as far as a ballistic one, its last turn's change
+// of z no fall, and with that turned off stops where any other does.
+TEST(SnapshotSample, AHomingMissileIsCarriedAsFarAsABallisticOne)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Vel(h, g);
+	g.bHoming = true;
+	SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+
+	SnapSampleOut o = ComputeSample(g, c, 1100 + 400, p);
+	double t = 400.0 * TICRATE / 1000.0;
+	EXPECT_EQ(SNAP_SAMPLE_EXTRAPVEL, o.exit);
+	EXPECT_FALSE(o.bVelCapped);
+	EXPECT_FIXED_NEAR((100 + 2.0 * t) * SNAPTEST_FU, p.x);
+	EXPECT_FIXED_NEAR((300 + 1.0 * t) * SNAPTEST_FU, p.z);
+	EXPECT_EQ(0.0, p.exAccelZ);
+	EXPECT_EQ(500u, p.exCapMS);
+
+	o = ComputeSample(g, c, 1100 + 900, p);
+	t = 500.0 * TICRATE / 1000.0;
+	EXPECT_TRUE(o.bVelCapped);
+	EXPECT_FIXED_NEAR((100 + 2.0 * t) * SNAPTEST_FU, p.x);
+
+	EXPECT_EQ(500u, ComputeVelocityCapMS(true, 500));
+	EXPECT_EQ((unsigned int)CLENT_VELEXTRAP_MS, ComputeVelocityCapMS(true, 0)) << "off";
+	EXPECT_EQ((unsigned int)CLENT_VELEXTRAP_MS, ComputeVelocityCapMS(false, 500))
+		<< "a charge";
+}
+
+// [Kaori-Chani] One told turning goes on along its turn, its angle with it, for as long, and tells
+// the wall clamp both; one with x and y of an older record is held to their cell, unturned.
+TEST(SnapshotSample, AHomingMissileThatTurnsIsCarriedAlongItsTurn)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	SnapSampleGhost g;
+	sampletest_Vel(h, g);
+	g.bHoming = true;
+	const SnapSampleContext c = sampletest_Context();
+	SnapGhostPose p;
+	ComputeSample(g, c, 1100 + 400, p);
+	const angle_t told = p.angle;
+	EXPECT_EQ(0.0, p.exTurn);
+
+	g.turn = 0.1;
+	const SnapSampleOut o = ComputeSample(g, c, 1100 + 400, p);
+	EXPECT_FALSE(o.bVelCapped);
+	EXPECT_EQ(500u, p.exCapMS);
+	EXPECT_EQ(0.1, p.exTurn);
+	EXPECT_DOUBLE_EQ(400.0 * TICRATE / 1000.0, p.exTics);
+	EXPECT_EQ(ComputeTurnedAngle(0.1, p.exTics), p.angle - told);
+	double x = 0.0, y = 0.0;
+	ComputeTurnedBy((double)p.vx, (double)p.vy, 0.1, p.exTics, x, y);
+	EXPECT_FIXED_NEAR((double)p.ox + x, p.x);
+	EXPECT_FIXED_NEAR((double)p.oy + y, p.y);
+
+	h[g.head].posMS = h[g.head].wallMS - 1;
+	EXPECT_TRUE(ComputeSample(g, c, 1100 + 400, p).bVelCell);
+	EXPECT_EQ(0.0, p.exTurn);
+	EXPECT_EQ(told, p.angle);
+}
+
 // [Kaori-Chani] x/y older than the record: run on from them over their own clock, within half a
 // unit of their cell either way.
 TEST(SnapshotSample, AnOlderPositionIsKeptInsideItsRoundingCell)
@@ -535,16 +605,17 @@ TEST(SnapshotSample, ABallisticMissileRunsToItsCap)
 }
 
 // [Kaori-Chani] The server sends a missile's place again the tic after its wait, so a client that
-// lost two in a row is carried to the next, whatever an older archived setting says.
+// lost two in a row is carried to the next, however a cut fell on them (a wait before it, 30 tics
+// of it, and a wait after a send it lost last), whatever an older archived setting says.
 TEST(SnapshotSample, AMissileIsCarriedPastTwoLostRefreshes)
 {
 	const unsigned int refresh = SNAP_BALLISTIC_MAX_TICS + 1;
 	const unsigned int least = ComputeMissileCapMS(500);
-	EXPECT_EQ(1429u, least);
-	EXPECT_GT(least * TICRATE, 3 * refresh * 1000);
+	EXPECT_EQ(1858u, least);
+	EXPECT_GT(least * TICRATE, (SNAP_BALLISTIC_MAX_TICS + 2 * refresh + refresh) * 1000);
 	EXPECT_EQ(least, ComputeMissileCapMS(1));
-	EXPECT_EQ(least, ComputeMissileCapMS(1000));
-	EXPECT_EQ(1500u, ComputeMissileCapMS(1500));
+	EXPECT_EQ(least, ComputeMissileCapMS(1429));
+	EXPECT_EQ(1900u, ComputeMissileCapMS(1900));
 	EXPECT_EQ(0u, ComputeMissileCapMS(0)) << "off";
 	EXPECT_EQ(0u, ComputeMissileCapMS(-1));
 }
@@ -974,8 +1045,8 @@ TEST(SnapshotSample, APoseCarriesItsActorsSpawnAge)
 TEST(SnapshotSample, AStepsPlaceIsOnTheRecordedPathForItsTic)
 {
 	SnapGhostSample h[CLENT_GHOST_HISTORY];
-	h[0] = sampletest_Record(4101, 0, 462, 380, 32, -16, 0, 0, 0);
-	h[1] = sampletest_Record(4106, 0, 442, 380, 32, -16, 0, 0, 0);
+	h[0] = sampletest_Record(4101, 0, 462, 380, 32, -16, 0, 0, SNAP_MISC_BALLISTIC);
+	h[1] = sampletest_Record(4106, 0, 442, 380, 32, -16, 0, 0, SNAP_MISC_BALLISTIC);
 	h[2] = h[1];
 	h[2].gameTic = 4108;
 	h[3] = sampletest_Record(4111, 0, 422, 380, 32, 0, 0, 0, 0);
@@ -1076,6 +1147,51 @@ TEST(SnapshotSample, OneThatStoodStillIsThereUntilATicThatMayHaveMovedIt)
 	EXPECT_EQ(DequantPos(0), sampletest_StoodAt(136, 137, 0)) << "the last heard";
 	EXPECT_EQ(DequantPos(32), sampletest_StoodAt(137, 137, 0)) << "over the four not told";
 	EXPECT_EQ(DequantPos(64), sampletest_StoodAt(120, 140, 1)) << "on its way, at 3.2 a tic";
+}
+
+// [Kaori-Chani] One that stood from tic 100 and is pushed on 400, less than the half unit a place
+// takes to change, `misc` its kind; and, for `moved`, stood 128 aside on 403: its x on `tic`.
+static fixed_t sampletest_PushedAt(int tic, WORD misc, bool moved)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	h[0] = sampletest_Record(100, 1000, 0, 0, 0, 0, 0, 0, misc);
+	h[1] = sampletest_Record(400, 9571, 0, 0, 0, 1, 0, 0, misc);
+	h[1].posTic = 100;
+	h[2] = sampletest_Record(403, 9657, 128, 0, 0, 0, 0, 0, misc);
+	const SnapSampleGhost g = sampletest_Ghost(h, moved ? 2 : 1, moved ? 3 : 2);
+	fixed_t x, y, z;
+	EXPECT_TRUE(ComputeGhostPathAt(g, NULL, tic, x, y, z));
+	return x;
+}
+
+// [Kaori-Chani] A speed told with no new place starts from the tic it is told, the place being the
+// same then; but a missile's place is left out where its client works it out from the older one.
+TEST(SnapshotSample, ASpeedToldAloneRunsFromItsOwnTic)
+{
+	EXPECT_EQ(DequantPos(0), sampletest_PushedAt(399, 0, false)) << "74 on by its older place";
+	EXPECT_EQ(DequantPos(0), sampletest_PushedAt(400, 0, false));
+	EXPECT_EQ(DequantVel(1), sampletest_PushedAt(401, 0, false));
+	EXPECT_EQ(DequantPos(0), sampletest_PushedAt(399, 0, true)) << "126 on by the line to 403";
+	EXPECT_EQ(DequantPos(0), sampletest_PushedAt(400, 0, true));
+	EXPECT_EQ(DequantPos(128), sampletest_PushedAt(403, 0, true));
+	EXPECT_EQ(DequantPos(75), sampletest_PushedAt(400, SNAP_MISC_BALLISTIC, false));
+}
+
+// [Kaori-Chani] A late record can bring a place older than the tic the one before it was told on,
+// so that one holds until the tic before.
+TEST(SnapshotSample, AnOlderPlaceBroughtLateLeavesTheOneBeforeItATic)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	h[0] = sampletest_Record(110, 1286, 0, 0, 0, 1, 0, 0, 0);
+	h[0].posTic = 100;
+	h[1] = sampletest_Record(112, 1343, 32, 0, 0, 0, 0, 0, 0);
+	h[1].posTic = 106;
+	const SnapSampleGhost g = sampletest_Ghost(h, 1, 2);
+	fixed_t x, y, z;
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 105, x, y, z));
+	EXPECT_EQ(DequantPos(0), x);
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 106, x, y, z));
+	EXPECT_EQ(DequantPos(32), x);
 }
 
 // [Kaori-Chani] A place between two records a teleport told of splits is the one on its side of it.

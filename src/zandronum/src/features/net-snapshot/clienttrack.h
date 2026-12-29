@@ -357,8 +357,10 @@ void UpdateCullFov(int fovDegrees);
 
 // Queues a branch event for one client during the delta build, bTerminal (a
 // death) sending first on the terminal copies and spacing.
+// [Kaori-Chani] bFar, one past the cull, sends last.
 void QueueEvent(unsigned int client, WORD id, BYTE type,
-	const SnapEntityState& st, unsigned int frame, unsigned int gameTic, bool bTerminal);
+	const SnapEntityState& st, unsigned int frame, unsigned int gameTic, bool bTerminal,
+	bool bFar = false);
 
 // queued/sent/retried are transmissions; the two expiry counts are the ones
 // that matter. expUnsent means the share was too small - the event never got

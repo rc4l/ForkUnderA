@@ -1041,6 +1041,7 @@ DEV_MODE_CCMD(fua_csnap_analyze)
 	// session's restored at the end.
 	const ClentLawGravityFn savedLaw = SetLawGravity(NULL);
 	const ClentRiddenFn savedRidden = SetRiddenLookup(NULL);
+	const ClentHomingFn savedHoming = SetHomingLookup(NULL);
 	const ClentStandFn savedStand = SetStandLookup(NULL);
 	const ClentLeadFn savedLead = SetLeadLookup(NULL);
 	const ClentAnimatesFn savedAnimates = SetAnimatesLookup(replay_Animates);
@@ -1636,6 +1637,7 @@ DEV_MODE_CCMD(fua_csnap_analyze)
 	UseMapFrame(savedFrame);
 	SetLawGravity(savedLaw);
 	SetRiddenLookup(savedRidden);
+	SetHomingLookup(savedHoming);
 	SetStandLookup(savedStand);
 	SetLeadLookup(savedLead);
 	SetAnimatesLookup(savedAnimates);

@@ -10752,7 +10752,7 @@ a516210b18899444fe099c6f765c079fe71d1b68	2018-07-29T19:31:16Z	- always retrieve 
 5b8a016cadd2266a415113c578b67e718c3123b8	2018-07-30T20:01:05Z	- add vid_hdr cvar that enables higher than 8bpc output for monitors that support it	pending		/
 00ada6cf56c5e1f5c723ee31395554bf964839f7	2018-07-30T20:09:40Z	fix: softpoly TEXTURES sprites with scale of 2 are tiled	pending		/
 68bd618aaab5ec7b8cf47d285730b4a2517f83ee	2018-08-01T13:20:35Z	Initial "resolution mode selector" implementation	pending		/
-bd1e484c1e8a56d3f198f1aa3304995d660de761	2018-08-02T11:37:07Z	- redo the menu a bit, add in some C++ support code to make it a little bit more flexible - further tweaks. reduce clutter in custom resolution submenu by moving it to another - add 'prevmenu' ccmd	pending		/
+bd1e484c1e8a56d3f198f1aa3304995d660de761	2018-08-02T11:37:07Z	- redo the menu a bit, add in some C++ support code to make it a little bit more flexible - further tweaks. reduce clutter in custom resolution submenu by moving it to another - add 'prevmenu' ccmd	pending	only the prevmenu command landed, as a second name for Q-Zandronum's upmenu (menu/menu.cpp); left: the custom resolution submenu	/
 29bb32c0391b006e3859c5058b1dd5b2fa7caee9	2018-08-02T13:53:34Z	- export resolution strings to the language file	pending		/
 bc9ba4d306bffb333359ce4097e1af5b4dbd643c	2018-08-02T13:54:55Z	- these should not be here. they are just unused templates I forgot to remove	pending		/
 eeec943cc06c0437e695ccda76de63125803e9e5	2018-08-03T13:27:37Z	- bump version number	pending		/

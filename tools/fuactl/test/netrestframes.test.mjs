@@ -1,0 +1,32 @@
+// [Doruk-Aksoy] Last frames that end in a one-tic frame: each kind with a jump and without, and the links it runs on.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { decorateOf } from "../scenarios/netlastframes.mjs";
+import { CASES, CONFIGS, JUMPS, KINDS, buildRestFramesPk3, framesText }
+  from "../scenarios/netrestframes.mjs";
+
+test("each kind has its jumping lanes and one without a jump", () => {
+  for (const kind of KINDS) {
+    const own = CASES.filter((c) => c.kind === kind);
+    assert.equal(own.filter((c) => c.ways.length === 2).length, JUMPS);
+    assert.deepEqual(own.filter((c) => c.ways.length === 1).map((c) => c.name), [`${kind} plain`]);
+  }
+});
+
+test("a one-tic frame comes before every Stop, and only the jumping lanes jump", () => {
+  for (const c of CASES) {
+    const text = framesText(c), jumps = c.ways.length === 2;
+    assert.equal(text.match(/TNT1 A 1\n    Stop\n/g).length, jumps ? 2 : 1, c.name);
+    assert.equal(text.match(/    Stop\n/g).length, jumps ? 2 : 1, c.name);
+    assert.equal(text.includes("A_Jump(128, \"Go\")"), jumps, c.name);
+    assert.ok(!text.includes("fua_"), "whole tics alone");
+  }
+  assert.ok(decorateOf(CASES, framesText).includes("BAL1 D 14"));
+  assert.ok(buildRestFramesPk3().toString("latin1").includes("decorate.txt"));
+});
+
+test("a clean link with client threading off and on, then a lossy one, all at level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => [c.name, !!c.threaded, c.loss ?? ""]),
+    [["snap3", false, ""], ["snap3threaded", true, ""], ["snap3ping100loss", false, "5"]]);
+  assert.ok(CONFIGS.every((c) => c.serverCvars.fua_snap_nolegacy === 3));
+});

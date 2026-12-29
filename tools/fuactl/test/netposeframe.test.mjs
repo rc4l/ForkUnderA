@@ -9,8 +9,8 @@ import { WALKER_ED, GUNNER_ED, CHARGER_ED, ROOMS, GUNNER_X, GUNNER_YS, LEAVE_SPO
   SCRIPTS, buildPoseFrameMap, buildPoseFramePk3, readPose, judgePose, readLeaves, judgeLeaves,
   CYCLE_TICS, BURST_PING, BURST_MS, TARGET_AT, TARGET_TID, SHOT_SCRIPT, TARGET_STAND, TARGET_PACE,
   TARGET_LEAVE, TARGET_GAP, TARGET_STEP, judgeShotHolds, steadyShots, GUN, GUN_SCRIPT, FIRE_MS,
-  FIRE_WINDOWS, SHOTS_KEPT, MIN_HOLDS, PCD_SETWEAPON, STRINGS }
-  from "../scenarios/netposeframe.mjs";
+  FIRE_WINDOWS, SHOTS_KEPT, MIN_HOLDS, PCD_SETWEAPON, STRINGS,
+  PAUSES_TOLD, pausesIn, lateFills } from "../scenarios/netposeframe.mjs";
 import { SCRIPT } from "../src/acs.mjs";
 
 // [Kaori-Chani] The lines as this commit's engine prints them (ComputePoseCellText).
@@ -269,4 +269,14 @@ test("the fixture is invalid off a one-tic cadence or with too few holds covered
     .faults, ["3 of 3 target holds had a shot inside, under 10, so the shot tested too little"]);
   assert.deepEqual(judgeShotHolds([], [{ client: fire(95, 100), server: [] }]).faults,
     ["no target's leave was held, so the shot tested nothing"]);
+});
+
+test("a client's paused mirrors and late snapshots are told, the first few in full", () => {
+  assert.equal(pausesIn(null), "");
+  assert.equal(pausesIn("x\npauselog: id 9 held\r\nleavelog: id 1\n"), "id 9 held");
+  const many = Array.from({ length: PAUSES_TOLD + 2 }, (_, k) => `pauselog: id ${k}`).join("\n");
+  assert.match(pausesIn(many), /^id 0; id 1; .*id 5; and 2 more$/);
+  assert.equal(lateFills(""), "0 of 0 fills had a newer snapshot come before the next");
+  const told = "[snap] late snapshots: 1 of 70 fills had a newer one before the next\n";
+  assert.match(lateFills(told + told), /^2 of 140 fills/);
 });

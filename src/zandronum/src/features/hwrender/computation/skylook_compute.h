@@ -27,11 +27,9 @@ struct SkyLook
 	bool mirrored;
 	int secondTexture;
 	float secondXOffset;
-	// [Doruk-Aksoy] A SKYDEFS layer's u and v scales and whether v wraps, then the second layer's own raise (from the look's before its layer's), scales and wrap.
+	// [Doruk-Aksoy] A SKYDEFS layer's u and v scales, then the second layer's own raise (from the look's before its layer's) and scales.
 	float xScale = 1.f, yScale = 1.f;
-	bool wrapV = false;
 	float secondYOffset = 0.f, secondXScale = 1.f, secondYScale = 1.f;
-	bool secondWrapV = false;
 };
 
 // [rc4l] What GL reads to pick a sector's sky.
@@ -78,7 +76,7 @@ int ComputeSkyQuadKey(int sectorSky);
 int ComputeSkyFromQuadKey(int key);
 
 // [rc4l] One dome draw: its turn in degrees, mirror, raise in texels, dome v scale and texture height, and whether it is a double sky's second layer.
-// [Doruk-Aksoy] With a SKYDEFS layer's u and v scales, the dome's v at the horizon that v scales about, and whether v wraps.
+// [Doruk-Aksoy] With a SKYDEFS layer's u and v scales and the dome's v at the horizon that v scales about.
 struct SkyDrawIn
 {
 	float xOffset = 0.f;
@@ -87,10 +85,9 @@ struct SkyDrawIn
 	int texh = 0;
 	bool secondLayer = false;
 	float uScale = 1.f, vScale = 1.f, horizonV = 0.f;
-	bool wrapV = false;
 };
 
-// [rc4l] One dome draw's constants as RenderDome's matrices give them: its turn in radians (-180 degrees plus xOffset), u's multiplier (its scale, negated mirrored), v's raise (yOffset texels of a texh-high texture at the dome's v scale), 1 for a double sky's second layer, then v's scale, the horizon's v and 1 to wrap v.
+// [rc4l] One dome draw's constants as RenderDome's matrices give them: its turn in radians (-180 degrees plus xOffset), u's multiplier (its scale, negated mirrored), v's raise (yOffset texels of a texh-high texture at the dome's v scale), 1 for a double sky's second layer, then v's scale and the horizon's v.
 void ComputeSkyDrawConstants(const SkyDrawIn &in, float out[8]);
 
 // [Doruk-Aksoy] The v at eye level of a dome of four rows built with RenderDome's model scale and translate and texture v scale, which a SKYDEFS layer's v scales about.

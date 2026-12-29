@@ -602,7 +602,8 @@ static const char *kMirrorPS =
 	"        float el = asin(clamp(d.y, -1.0, 1.0));\n"
 	"        float su = (atan(d.z, d.x) + uLightParams.y) / 6.28318531;\n"
 	// The dome spans the horizon to 60 degrees over its texture, so map elevation the same way.
-	"        float sv = clamp((1.0472 - el) / 1.0472, 0.0, 1.0);\n"
+	// [Doruk-Aksoy] Below the horizon the dome shows the texture over again, so v runs on to 2.
+	"        float sv = clamp((1.0472 - el) / 1.0472, 0.0, 2.0);\n"
 	"        outColor = vec4(fuaViewFogFar(texture(sampler2D(uSky, uSky_sampler), vec2(su * uScreen.z, sv * uScreen.w))).rgb + glaze, 1.0);\n"
 	"        return;\n"
 	"    }\n"
@@ -813,6 +814,9 @@ bool EnsureMirrorResources()
 		matSamp.AddressV = Diligent::TEXTURE_ADDRESS_WRAP;
 		// [rc4l] What a ray meets is filtered as GL filters it, so a reflected sprite keeps its pixels instead of blurring, and a filter change rebuilds this pipeline with the scene's.
 		FillSamplerFromEngine(matSamp);
+		// [Doruk-Aksoy] The sky repeats as the dome's does.
+		Diligent::SamplerDesc skySamp = samp;
+		skySamp.AddressU = skySamp.AddressV = Diligent::TEXTURE_ADDRESS_WRAP;
 		// [rc4l] The sheen is filtered as GL filters any material (CLAMP_NONE).
 		Diligent::SamplerDesc sheenSamp = matSamp;
 
@@ -821,7 +825,7 @@ bool EnsureMirrorResources()
 			{ Diligent::SHADER_TYPE_PIXEL, "uTex", samp },
 			// [rc4l] The material array's sampler, uMaterials_sampler, is immutable as well, or it is a variable nothing binds.
 			{ Diligent::SHADER_TYPE_PIXEL, "uMaterials", matSamp },
-			{ Diligent::SHADER_TYPE_PIXEL, "uSky", samp },
+			{ Diligent::SHADER_TYPE_PIXEL, "uSky", skySamp },
 		};
 
 		Diligent::GraphicsPipelineStateCreateInfo pci;

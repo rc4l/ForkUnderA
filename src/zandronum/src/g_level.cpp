@@ -1850,6 +1850,7 @@ void G_WorldDone (void)
 	zx::finale::FinaleFacts facts;
 	facts.ending = ending;
 	facts.singlePlayer = zx::net::IsSinglePlayer( );
+	facts.suppressed = ( changeflags & CHANGELEVEL_NOFINALE ) != 0;
 	facts.mapEntryFound = ext != NULL;
 	facts.mapEntryHasText = ext != NULL && ( ext->mDefined & FExitText::DEF_TEXT );
 	// [rc4l] uzdoom@20b6395cf: 'needclustertext' forces the cluster text even within the same cluster; 'noclustertext' suppresses it.
@@ -1860,7 +1861,7 @@ void G_WorldDone (void)
 	facts.thisClusterHasExitText = thiscluster->ExitText.IsNotEmpty();
 	// [Doruk-Aksoy] An ID24 finale with donextmap plays after this exit's text, before the next map (features/id24-finale).
 	const FName nextFinale = zx::id24finale::ComputeNextMapFinalePlays(level.info->NextMapFinale != NAME_None, ending,
-		facts.singlePlayer, ( level.flags3 & LEVEL3_EXITSECRETUSED ) != 0) ? level.info->NextMapFinale : FName(NAME_None);
+		facts.singlePlayer, ( level.flags3 & LEVEL3_EXITSECRETUSED ) != 0, facts.suppressed) ? level.info->NextMapFinale : FName(NAME_None);
 	const FName sequence = ending ? endsequence : nextFinale;
 
 	switch (zx::finale::ComputeFinaleSource (facts))

@@ -62,6 +62,7 @@
 #include "a_pickups.h"
 #include "version.h"
 #include "templates.h"
+#include "features/subtic/computation/subtic_compute.h"
 
 //==========================================================================
 //***
@@ -409,10 +410,33 @@ do_stop:
 				state.Tics = min;
 				state.TicRange = max - min;
 			}
+			else if (sc.CheckString("fua_Seconds"))
+			{
+				// [Doruk-Aksoy] features/subtic: a duration in seconds, as whole tics and a fraction.
+				sc.MustGetStringName("(");
+				sc.MustGetFloat();
+				const zx::subtic::Duration d = zx::subtic::ComputeDurationFromSeconds(sc.Float);
+				if (!d.ok)
+					sc.ScriptError("A duration must be -1 or at least 0, not %s seconds", sc.String);
+				sc.MustGetStringName(")");
+				state.Tics = d.tics;
+				state.TicFrac = d.frac;
+				state.TicRange = 0;
+			}
+			else if (sc.CheckNumber())
+			{
+				state.Tics = clamp<int>(sc.Number, -1, SHRT_MAX);
+				state.TicRange = 0;
+			}
 			else
 			{
-				sc.MustGetNumber();
-				state.Tics = clamp<int>(sc.Number, -1, SHRT_MAX);
+				// [Doruk-Aksoy] features/subtic: a decimal duration in tics.
+				sc.MustGetFloat();
+				const zx::subtic::Duration d = zx::subtic::ComputeDurationFromTics(sc.Float);
+				if (!d.ok)
+					sc.ScriptError("A duration must be -1 or at least 0, not %s", sc.String);
+				state.Tics = d.tics;
+				state.TicFrac = d.frac;
 				state.TicRange = 0;
 			}
 
@@ -431,6 +455,12 @@ do_stop:
 				if (sc.Compare("SLOW")) 
 				{
 					state.Slow = true;
+					continue;
+				}
+				// [Doruk-Aksoy] features/subtic: no speed factor changes this frame's time.
+				if (sc.Compare("FUA_NOSCALE"))
+				{
+					state.NoScale = true;
 					continue;
 				}
 				if (sc.Compare("NODELAY"))

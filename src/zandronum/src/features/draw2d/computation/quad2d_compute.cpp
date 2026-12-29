@@ -5,6 +5,7 @@
 
 #include <math.h>
 #include <string.h>
+#include <ctype.h>
 
 namespace zx { namespace draw2d {
 
@@ -171,6 +172,18 @@ bool ComputeOverlayQuad(const zx::draw2d::Quad2D &base, unsigned colorOverlay, z
 	out.fuzz = 0;
 	out.fixedColormap = 0;
 	memset(&out.tint, 0, sizeof(out.tint));
+	return true;
+}
+
+bool Compute2DListed(float area, float screenArea, const char *name, const char *prefix)
+{
+	if (prefix == NULL || *prefix == 0)
+		return area >= screenArea * 0.25f;
+	if (name == NULL)
+		return false;
+	for (; *prefix; prefix++, name++)
+		if (toupper((unsigned char)*prefix) != toupper((unsigned char)*name))
+			return false;
 	return true;
 }
 

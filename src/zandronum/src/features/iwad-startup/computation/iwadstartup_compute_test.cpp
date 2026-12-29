@@ -161,3 +161,32 @@ TEST(IwadStartupCompute, SeenListMatchesWholeNamesOnly)
 	EXPECT_EQ(1, c.pick);
 	EXPECT_TRUE(c.ask);
 }
+
+TEST(IwadStartupCompute, ASavedPickMeansItsOwnFileNamesOnly)
+{
+	const std::vector<std::string> names = { "", "doom2.wad", "doom.wad", "DOOM2.WAD", "square1.pk3", "doom2" };
+	EXPECT_EQ((std::vector<int>{ 1, 3, 5 }), zx::ComputeSavedIwadSlots(names, "Doom2"));
+	EXPECT_EQ((std::vector<int>{ 4 }), zx::ComputeSavedIwadSlots(names, "square1"));
+	EXPECT_TRUE(zx::ComputeSavedIwadSlots(names, "tnt").empty());
+	EXPECT_TRUE(zx::ComputeSavedIwadSlots(names, "").empty());
+}
+
+TEST(IwadStartupCompute, TheSearchStopsAtTheFirstMatch)
+{
+	std::vector<std::string> asked;
+	const auto accept = [&](int slot, const std::string &folder)
+	{
+		asked.push_back(folder + std::to_string(slot));
+		return folder == "b" && slot == 2;
+	};
+	EXPECT_TRUE(zx::ComputeFirstIwadMatch({ 1, 2, 3 }, { "a", "b", "c" }, accept));
+	EXPECT_EQ((std::vector<std::string>{ "a1", "b1", "c1", "a2", "b2" }), asked);
+}
+
+TEST(IwadStartupCompute, ASearchNothingAnswersFindsNothing)
+{
+	const auto none = [](int, const std::string &) { return false; };
+	EXPECT_FALSE(zx::ComputeFirstIwadMatch({ 1, 2 }, { "a", "b" }, none));
+	EXPECT_FALSE(zx::ComputeFirstIwadMatch({}, { "a" }, none));
+	EXPECT_FALSE(zx::ComputeFirstIwadMatch({ 1 }, {}, none));
+}

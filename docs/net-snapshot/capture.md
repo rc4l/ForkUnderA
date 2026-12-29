@@ -196,8 +196,9 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   deltas are going out; then true for a routed cosmetic at any level, and otherwise only when
   `fua_snap_nolegacy` is at least the class, and never for a player or an actor without a NetID.
 - `KeepEnded`, `NoteDeath`, `EndCount`, `EndGoesTo`, `ForgetEnds`: the last record of an actor
-  destroyed before a capture showed its flight or Death, the Death an actor enters, and which
-  clients are sent which ([ended.md](ended.md)).
+  destroyed before a capture showed its flight, its Death or the way its last frames jumped, or
+  removed near its `Stop`, the Death an actor enters, and which clients are sent which
+  ([ended.md](ended.md)).
 - `ReleaseNetID`: `AActor::Destroy`'s free of a net id, which on the server keeps a dynamic id
   taken, its occupant gone, while a client is owed copies of its death (`DeathCopiesOwed`) or a last
   record is kept for it, and frees it after the pump in which no client still holds it unleft (`HeldUnleft`), or at the map's
@@ -239,8 +240,9 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   (`ComputeNotedSince`).
   A state its last note's chain doesn't reach through zero-tic states is a branch's, noted as
   the actor's chain head and its tic until its next spawn (c44d15). It keeps the states of a Death
-  begun in the same tic too (`NoteDeath`), for its turns ([ended.md](ended.md)),
-  a range or sight check each mirror makes itself among them (`MirrorsOwnJump`).
+  begun in the same tic too (`NoteDeath`), or of zero-tic states that may jump on their way to a
+  `Stop`, for its turns ([ended.md](ended.md)), a range or sight check each mirror makes itself
+  among them (`MirrorsOwnJump`).
 - `NoteRunStarted`, `NoteRunEnded`: a missile run through its shooter's lag
   ([missilerun.md](missilerun.md)) dated as if fired that many tics ago, its muzzle kept for its
   enter's flight (`snap_CaptureFlight`), and the extra tic it died in, its death's entry put on to
@@ -350,8 +352,8 @@ The detour's decisions (`computation/detour_compute.h`):
 - `ComputeDetourApplies`: whether a mirror runs a detour event, not a copy of the last it ran.
 - `ComputeDetourTic`: the server tic a detour ran on, a tic before its 16-bit stamp widened against
   the newest tic, as a snapshot stamped G holds the server's actions through G-1.
-- `ComputeDetourOwed`: the tics a mirror's clock stands past a detour's, which its run is owed,
-  capped at `MS_MAXOWED`.
+- `ComputeStepOwed`: the tics the mirrors' clock stands past a detour's or any step's, which what it
+  spawns is owed, capped at `MS_MAXOWED`.
 - `StraightReset`: clears the straightness tracker.
 - `PSpriteCapture`, `PlayerReservedId`, `LocalCapture`: the psprite capture, a player's reserved id,
   and one client's local block (`SNAPLOCAL_CAP_OK` or the refusal: `SNAPLOCAL_CAP_NOPAWN`,
@@ -436,6 +438,7 @@ Mirror spawns (the client reads these too):
   in a frame of its own (a spawner, a client mark, `A_ClientsideACSExecute`, `A_Jump` or a range
   check);
   `blocks.cpp` skips any other, its result left true as a legacy copy's gated action leaves it.
+- `StateSetsStay`: the stay a frame's constant `A_SetTics` sets, for a mirror's last frames.
 - `IsJumpDrawState`, `JumpDrawStates`, `JumpDrawScope`, `ClassMirrorRuns`: `A_Jump`'s synced
   draw (`ComputeJumpDraw`, `ComputeJumpPick`, `ComputeJumpCall` and `ComputeJumpRoll`, in
   `computation/jumpdraw_compute.h`). On a snapshot server, not under compat_oldrandom and in no
@@ -457,6 +460,9 @@ Mirror spawns (the client reads these too):
   class's mirror a ring. The `A_JumpIf` actions and an inventory or weapon state's `A_Jump`
   (its owner not the actor) still roll. A frame's tests, and whether its parameters run a special,
   are found once a state.
+- `JumpDrawTells`: where a mirror's `A_Jump` will go on a tic, by the server's draw, before it runs:
+  told only of a plain one with a constant chance, and of none after a `{ }` block that may draw, as
+  its calls can't be counted. The ways through a Death's first tic ask it ([ended.md](ended.md)).
 - `SkipJumpDraws`: a frame a mirror refuses takes the call numbers the server gave it
   (`ComputeFrameJumpCalls`, `ComputeSkipJumpCalls`), so the next `A_Jump` of the tic draws by the
   server's number: a plain `A_Jump`'s, a jumping or spawning block's, and each `A_Jump` a block always
@@ -557,6 +563,14 @@ Which classes' user variables travel, which a mirror holds at 0 unless the props
   from the actor again where the set is written; a set past `SNAP_PROPS_USERWORDS_MAX` is counted
   as truncated, and `UserWordCaptureStats` gives the most words a captured actor held since the
   report, for the `[snap] user words` line.
+- `PropTimingBytes`: an actor's features/subtic timing values packed now (`SNAP_PROPS4_SPEEDS`,
+  `SNAP_PROPS4_MINTICS`, a pawn's `SNAP_PROPS4_WEAPONS`), after the words the set sends, with the
+  flags they need, as the sender writes a set; the capture keeps their hashes in the set, so a
+  value moving moves the slot, and an actor with values of its own, or a pawn holding a weapon
+  with some, is off its class's. Every own value goes, a frame's as well as a script's, each
+  block marking the phases a frame set last (`ActorFrameSet`), and the held weapons go the ready
+  and pending ones first (`ComputeHeldWeaponOrder`). A record of an actor keeping sub-tic timing carries its phase
+  and carry (`ActorTimingNow`, `ComputeWirePhase`, `ComputeWireCarry`, `SNAPGRP_SUBTIC`).
 - `IsSetterState`: a frame that sets a user variable, A_SetUserVar's four or a `{ }` block that
   calls one or assigns one. `MirrorRunsSetter`: such a frame on a mirror of a class whose words
   props carry, which the mirror runs (`MirrorSpawnAction`, a block's `CallRunsOn`) and holds under
@@ -599,7 +613,11 @@ tallied only under `fua_snap_classcensus` as the dirty census is, which netfastf
   random duration; or a clean walk that landed elsewhere. Its Fast/Slow reasons are never named
   since Fast and Slow states walk scaled. `fua_snap_unwalkable` lists every class, or those
   whose name holds its argument, and `snap_UnwalkWindowEnd` clears the tallies as the report
-  window resets.
+  window resets. `ComputeUnwalkSubTicReason` names a walk that crossed a sub-tic frame for that
+  instead, a stopped walk keeping its own. `TimedActorByNetID` hands `AppearDerivable` the
+  server's actor of a net id, and a state it plays sped (`zx::subtic::ActorStateSped`: its phase
+  now, or its own label's) stops the walk as a fraction would, the one it starts from included;
+  its other states walk as any actor's do, so speeds on a phase it is not in send no APPEAR.
 
 Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)):
 - `NoteSpawnNetID`: a NetID handed out, counted by what spawned it.
@@ -738,7 +756,7 @@ Mover capture (see [Movers](design.md#71-movers)):
 
 Master switches, server only: `fua_snap` (the capture), `fua_snap_send` (send deltas) and
 `fua_snap_nolegacy` (suppression level 0-3, and 0-2 are retired in Phase 6). Every server runs `fua_snap 1`,
-`fua_snap_send 1` and `fua_snap_nolegacy 2` by default, 2 until the snapshot carries what 3 stops; `fua_snap 0` is the legacy netcode.
+`fua_snap_send 1` and `fua_snap_nolegacy 3` by default; `fua_snap 0` is the legacy netcode.
 The legacy mover gate also needs `fua_snap_movers`. Each level stops what the one below does and
 more, by the class each command in `sv_commands.cpp` tests: 1 motion (the MoveThing commands and
 SetThingAngle), 2 animation (SetThingFrame, SetThingState, deaths and missile explosions), 3
