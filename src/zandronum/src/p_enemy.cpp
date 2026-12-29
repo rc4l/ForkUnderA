@@ -68,6 +68,7 @@
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] LiftOntoStairs
 #include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"
+#include "features/smooth-steps/smoothsteps.h"
 #include "features/slope-walk/slopewalk.h"	// [Doruk-Aksoy] OnSlope
 #include "features/actor-motion/actormotion.h"
 #include "features/mbf21/computation/smartmove_compute.h"
@@ -817,6 +818,9 @@ bool P_Move (AActor *actor)
 	else
 	{
 		actor->flags &= ~MF_INFLOAT;
+		// [Doruk-Aksoy] features/smooth-steps: not over a teleport line or on ice, which leave it elsewhere.
+		if (actor->x == tryx && actor->y == tryy)
+			zx::smoothsteps::Stepped(actor, origx, origy, startZ);
 	}
 	return true;
 }
