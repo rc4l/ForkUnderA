@@ -203,7 +203,8 @@ export function gamePortArgs({ port, extraArgs = [] } = {}) {
 export const DEFAULT_IWAD = "freedoom2.wad";
 
 export function engineArgs(opts = {}, configPath) {
-  const args = ["-iwad", opts.iwad || DEFAULT_IWAD];
+  // [Doruk-Aksoy] `iwad: null` leaves -iwad out, for a launch whose config or mod says which one it runs.
+  const args = opts.iwad === null ? [] : ["-iwad", opts.iwad || DEFAULT_IWAD];
   // Isolated config, per instance. Without -config the engine reads AND writes the user's shared
   // ini, so a bridge run would both inherit whatever cvars the user happens to have archived (not a
   // clean, reproducible baseline) and, on exit, save its own overrides -- e.g. use_mouse 0 -- back
