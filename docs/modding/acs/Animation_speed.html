@@ -90,7 +90,7 @@ from 0.05 to 20; 0 or less is refused.</li>
 <code>fua_MinAnimTics</code> (<a href="../decorate/Frame_timing.html#minimum-runs">Frame timing</a>).
 <code>fua_SetMinAnimTics</code> sets one actor's or held weapon's own minimum in its place, by the same
 <code>id</code> and <code>weapon</code> arguments:</p>
-<pre><code>fua_SetMinAnimTics( "Select", 0.0, 0, 0, "Shotgun" );    // the activator's Shotgun may rise as fast as its speed says
+<pre><code>fua_SetMinAnimTics( "Select", 0.0, 0, "Shotgun" );        // the activator's Shotgun may rise as fast as its speed says
 fua_SetMinAnimTics( "Fire", 4.0, 31 );                    // tid 31's Fire never plays in under 4 tics
 fua_SetMinAnimTics( "*", -1.0, 31 );                      // back to its class's minimums
 </code></pre>

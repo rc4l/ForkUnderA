@@ -34,6 +34,8 @@ line's second vertex, and raised by the floors' or ceilings' difference for a fl
 
 - `P_LinePortalShows (portal)`: whether it shows its far side, a destination and the visible flag.
 - `P_LinePortalMove (portal)`: its `PortalMove` now, the rise read from both lines' planes as they stand.
+- `P_PortalPlanesStamp ()`: counts each change to which slot a plane or wall shows, so a reader that
+  keeps a list of them knows when to read them again.
 - `ComputePortalEye (move, pose)`: the pose on the far side; `ComputeInFrontOfLine` tells the side it is seen from.
 
 The turn comes from the two lines' directions in doubles (exact for parallel and square lines), and is also what

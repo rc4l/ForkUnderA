@@ -33,6 +33,9 @@ static SnapTierIn interesttest_In(SDWORD x, SDWORD y)
 	in.viewY = 0;
 	in.viewCos = 1.0;
 	in.viewSin = 0.0;
+	in.nearest = 0;
+	in.eyeX = 0;
+	in.eyeY = 0;
 	in.age = 0;
 	in.refreshAge = 0;
 	in.bFillMode = false;
@@ -54,6 +57,37 @@ static void interesttest_Check(const InterestCase* c, unsigned int n)
 		SnapTierOut out;
 		EXPECT_EQ(c[i].want, ComputeTier(c[i].in, out)) << c[i].name;
 	}
+}
+
+// [Kaori-Chani] Seen from a view point far from the eye a record ranks by that one, a skybox's from
+// the second ring back, but a missile is a threat only near the eye itself.
+TEST(SnapshotInterest, AViewPointRanksButTheEyeIsThreatened)
+{
+	SnapTierIn in = interesttest_In(9100, 0);
+	in.viewX = 9000;
+	SnapTierOut out;
+	EXPECT_EQ((unsigned int)SNAPCL_TIER_DIST, ComputeTier(in, out));
+	EXPECT_EQ(0u, out.distBucket);
+	in.nearest = 513;
+	EXPECT_EQ((unsigned int)SNAPCL_TIER_DIST + 1, ComputeTier(in, out));
+	in.pri = SNAPPRI_MISSILE;
+	EXPECT_NE((unsigned int)SNAPCL_TIER_MISSILE, ComputeTier(in, out));
+	in.eyeX = 9000;
+	EXPECT_EQ((unsigned int)SNAPCL_TIER_MISSILE, ComputeTier(in, out));
+}
+
+// [Kaori-Chani] The rings and the cone by themselves, as a view point is chosen by them.
+TEST(SnapshotInterest, RingsAndTheConeByThemselves)
+{
+	EXPECT_EQ(ComputeDistRing(0), 0u);
+	EXPECT_EQ(ComputeDistRing(511LL * 511), 0u);
+	EXPECT_EQ(ComputeDistRing(512LL * 512), 1u);
+	EXPECT_EQ(ComputeDistRing(9000LL * 9000), (unsigned int)SNAPCL_DIST_RINGS);
+	const double cone = cos(100.0 * 3.14159265358979 / 180.0);
+	EXPECT_TRUE(ComputeOutOfView(1500LL * 1500, -1500.0, cone));
+	EXPECT_FALSE(ComputeOutOfView(1500LL * 1500, 1500.0, cone));
+	EXPECT_FALSE(ComputeOutOfView(1000LL * 1000, -1000.0, cone));
+	EXPECT_FALSE(ComputeOutOfView(1500LL * 1500, -1500.0, -1.0));
 }
 
 // [Kaori-Chani] Players and deaths outrank everything but the overdue.
