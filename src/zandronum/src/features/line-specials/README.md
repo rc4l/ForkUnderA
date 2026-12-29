@@ -112,7 +112,7 @@ Tier 3, UZDoom's again:
   to 40000 (the server's alone in a netgame: the legacy mover commands' 32-bit heights wrap on clients until movers ride records), a
   floor linked to its own ceiling and `Plat_Stop`'s remove letting a later raise start (a third barrel, `after`).
 - `fuactl scenarios netlinespecials`: the server's logged heights are UZDoom's, and once its crushers stop each client and a late joiner
-  holds the server's sectors. Until movers ride records (`fua_snap_nolegacy` 3), `Ceiling_CrushStop` gives clients a stopped crusher's
+  holds the server's sectors. Below `fua_snap_nolegacy 3`, where movers don't ride records, `Ceiling_CrushStop` gives clients a stopped crusher's
   plane by the legacy command, in whole units, which the slow crusher's case allows.
 - `fuactl scenarios lineautomap`, `netlineautomap`: the automap flags and style on each test line, every client's mapped changes, and a
   turning polyobject's hum on every client before `Polyobj_StopSound` and none after. The build before set nothing and kept the hum.
