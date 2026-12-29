@@ -802,6 +802,18 @@ TEST(SnapshotAnim, PsprEntryRunsReadysOnlyOnAWeaponHeld)
 	EXPECT_FALSE(ComputePsprEntryRuns(true, false));
 }
 
+// [Doruk-Aksoy] A record of the weapon switched to ends the last one's lowering here, as the server's is over.
+TEST(SnapshotAnim, PsprRecordBringsUpOnlyThePendingWeapon)
+{
+	EXPECT_TRUE(ComputePsprBringsUp(false, true, true, 100, 100)) << "its first record";
+	EXPECT_TRUE(ComputePsprBringsUp(false, true, true, 103, 100));
+	EXPECT_FALSE(ComputePsprBringsUp(false, false, true, 100, 100)) << "a weapon no switch told of";
+	EXPECT_FALSE(ComputePsprBringsUp(true, true, true, 100, 100)) << "one already held, brought up over itself";
+	EXPECT_FALSE(ComputePsprBringsUp(true, false, true, 100, 100));
+	EXPECT_FALSE(ComputePsprBringsUp(false, true, false, 100, 90)) << "a record from before a switch away, the newest still of the other weapon";
+	EXPECT_FALSE(ComputePsprBringsUp(false, true, true, 99, 100)) << "one from before a switch away and back";
+}
+
 // [Kaori-Chani] The walk's int states by next, tics, range, Fast and Slow: 1 to 3 loop, 4 ends, 5
 // holds, 6 loops at zero tics, 7 to 9 are random, Fast and Slow, 10 to 12 lead to them, 13 to 5.
 namespace {
@@ -1020,13 +1032,13 @@ TEST(SnapshotAnim, ABranchingReachStopsAtItsDepthAndSteps)
 	EXPECT_EQ(1, wide.Targets(2, out, 1)) << "the targets kept under the room";
 }
 
-// [Doruk-Aksoy] A frozen monster's loop as DECORATE writes it: 1's 4 tics, zero-tic 2 and 3, and 4, whose jump names 1 or falls to 5; 10 is a zero-tic frame leading 1, and 20 loops on itself at zero tics.
+// [Doruk-Aksoy] A frozen monster's loop as DECORATE writes it: 1's 4 tics, zero-tic 2 and 3, and 4, whose jump names 1 or falls to 5; 10 is a zero-tic frame leading 1, and 20 loops on itself at zero tics, after 19's 1 tic.
 namespace {
 struct AnimLoopOps
 {
 	int jumpAt, target, target2;
-	int Next(int s) const { return ((s >= 1) && (s <= 4)) ? s + 1 : ((s == 10) ? 1 : ((s == 20) ? 20 : 0)); }
-	int Tics(int s) const { return (s == 1) ? 4 : (((s == 4) || (s == 5)) ? 1 : 0); }
+	int Next(int s) const { return ((s >= 1) && (s <= 4)) ? s + 1 : ((s == 10) ? 1 : (((s == 19) || (s == 20)) ? 20 : 0)); }
+	int Tics(int s) const { return (s == 1) ? 4 : (((s == 4) || (s == 5) || (s == 19)) ? 1 : 0); }
 	bool Timed(int s) const { return Tics(s) != 0; }
 	int Targets(int s, int *out, int max) const
 	{
@@ -1231,6 +1243,46 @@ TEST(SnapshotAnim, ARingsPathStartsAtTheStateItLeftOnTheEntry)
 	EXPECT_EQ(1, ComputeMsRingPath(ring, 0x7fffffff, 264, 1, 0, loop, thawed, out)) << "left as a freezer stopped it";
 	const AnimWayOps none(-1, 0, 0);
 	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, 0, none, raw, out)) << "no jump on the way";
+}
+
+// [Doruk-Aksoy] A pass whose first frame no record told is looked for at the labels the ring's own jump frames name, whether the mirror stands before the jump frame, in it, or has walked past it.
+TEST(SnapshotAnim, ALoopsHeadsAreWhatItsJumpFramesName)
+{
+	int out[4];
+	const AnimWayOps loop(4, 1, 0), none(-1, 0, 0);
+	SnapMsRing<int> ring;
+	ring.head = ring.count = 0;
+	EXPECT_EQ(0, ComputeMsLoopHeads(ring, loop, out, 4)) << "an empty ring";
+	ComputeMsPush(ring, 1, 100, 100, true);
+	ASSERT_EQ(1, ComputeMsLoopHeads(ring, loop, out, 4)) << "standing before the jump frame";
+	EXPECT_EQ(1, out[0]);
+	EXPECT_EQ(0, ComputeMsLoopHeads(ring, none, out, 4)) << "no jump on the way";
+	EXPECT_EQ(0, ComputeMsLoopHeads(ring, loop, out, 0)) << "no room";
+	ComputeMsPush(ring, 2, 104, 104, true);
+	ComputeMsPush(ring, 3, 104, 104, true);
+	ComputeMsPush(ring, 4, 104, 104, true);
+	ComputeMsPush(ring, 5, 105, 105, true);
+	ComputeMsPush(ring, 1, 108, 108, true);
+	ASSERT_EQ(1, ComputeMsLoopHeads(ring, loop, out, 4)) << "two passes of one loop";
+	EXPECT_EQ(1, out[0]);
+	const AnimWayOps either(4, 1, 3);
+	ASSERT_EQ(2, ComputeMsLoopHeads(ring, either, out, 4)) << "a frame naming two, each once";
+	EXPECT_EQ(1, out[0]);
+	EXPECT_EQ(3, out[1]);
+	EXPECT_EQ(1, ComputeMsLoopHeads(ring, either, out, 1)) << "room for one of the two";
+	const AnimWayOps named(4, 0, 0);
+	EXPECT_EQ(0, ComputeMsLoopHeads(ring, named, out, 4)) << "a jump naming no state here";
+	ComputeMsPush(ring, 19, 112, 112, true);
+	EXPECT_EQ(1, ComputeMsLoopHeads(ring, loop, out, 4)) << "a zero-tic loop is given up on";
+}
+
+// [Doruk-Aksoy] A pass began a tic or more before the frame its record told, and not longer ago than a record walks a mirror.
+TEST(SnapshotAnim, ALoopsPassBeganBeforeItsRecordsTic)
+{
+	EXPECT_TRUE(ComputeMsLoopBegan(103, 104));
+	EXPECT_FALSE(ComputeMsLoopBegan(104, 104)) << "one tic's frames are the jump path's";
+	EXPECT_TRUE(ComputeMsLoopBegan(104 - SNAP_MS_CATCHUP, 104));
+	EXPECT_FALSE(ComputeMsLoopBegan(103 - SNAP_MS_CATCHUP, 104)) << "too long ago";
 }
 
 // [Doruk-Aksoy] A run within the slack is another pass's only where its loop comes round in the tics since.

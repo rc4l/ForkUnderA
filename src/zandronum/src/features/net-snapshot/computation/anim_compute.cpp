@@ -133,6 +133,11 @@ int zx::netsnapshot::ComputeMsLappedSlack(int slack, int ranClock, int clock, bo
 	return (lapped && (ranClock < clock) && (ranClock >= clock - slack)) ? clock - ranClock - 1 : slack;
 }
 
+bool zx::netsnapshot::ComputeMsLoopBegan(int headTic, int entryTic)
+{
+	return (headTic < entryTic) && (entryTic - headTic <= SNAP_MS_CATCHUP);
+}
+
 bool zx::netsnapshot::ComputeTerminalReentry(int restTic, int entryTic, bool lapped)
 {
 	return (entryTic >= restTic) || lapped;

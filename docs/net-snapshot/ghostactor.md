@@ -497,10 +497,20 @@ where the state is the same one, and these rules make each pass's effects:
   The lap is asked as a 1-tic jump frame puts the rest a tic after the pass began, by the same test
   the record's verdict takes (`ms_AnotherPass`).
 
-Only a frame's newest event is applied, so passes that come together lose all but the last.
+- **A pass's first frames may come unseen.** Where the server left them before the client's next
+  fill, as with two tics read before one, the record names a later frame of the pass and no event
+  tells the first (`GhostHeadEntry` tells a live actor's none). `ms_RunLoopPath` takes the labels
+  the jump frames on the ring's way name (`ComputeMsLoopHeads`), and one whose default chain leads to
+  the record's frame in 1 to `SNAP_MS_CATCHUP` tics (`ComputeMsLoopBegan`), entered as the ring left
+  that jump frame (`ms_RunJumpPath`), began the pass: its frames up to the record's each run on
+  their own tic, dated back by the durations between them (`ms_ChainBack`). A random stay between
+  them dates nothing, so those stay lost.
+
+Only a frame's newest event is applied, so whole passes that come together lose all but the last.
 
 netmirrorloops judges these, a lane for each place in the loop a spawner may stand, by the marks a
-client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. Its
+client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. In its
+snap3slow a client's frame outlasts a tic, so two server tics are read before one fill. Its
 MAP02 stops every loop for 160 tics with a time freezer, past the age a record can tell.
 
 netmirroronce judges a record landing on a spawning state, one landing past
@@ -884,7 +894,12 @@ default chain, or one off it, as a jump in Ready's head leaves, that is no shot'
 chain, and whose own chain comes to no `A_Raise`, `A_Lower` (`IsWeaponMoveState`) or Ready: a Select
 that jumps leaves a state like that too, and its raise is still to run Ready. A record of a weapon
 this client doesn't hold up yet runs none of Ready's entry (`ComputePsprEntryRuns`): the raise that
-follows runs it.
+follows runs it. Where that weapon is the one a switch told of (`ghost_PsprPends`), with the last
+still lowering here, the record brings it up first (`ComputePsprBringsUp`), as the server's lowering
+is over: set on the layer alone, its state replaced the lowering, and the next `A_Raise` put the last
+weapon away and raised the new one all over again (netweaponswitch). Only one of the newest records in
+a row with that weapon does (`toldClass`, `classTic`): on a switch away and straight back, an older one
+is from before it was put away, and would raise it early.
 
 The flash layer follows its records and takes its jumps the same way, after the weapon's, whose own
 actions set it. One a record says is over runs on to its end first, where its tics had run out.
@@ -1551,7 +1566,8 @@ A mirror's range checks (`computation/mirrorcheck_compute.h`):
   a raise at its top waits for one that does. `ComputePsprStale`: whether a waiting record is from
   before a switch. `ComputePsprWaits`: whether a layer waits for its
   record. `ComputePsprEntryRuns`: whether an entry's spawners run
-  before the weapon is held.
+  before the weapon is held. `ComputePsprBringsUp`: whether a record brings up the weapon a switch
+  told of, one from before it was put away left out.
 - `ComputeWalkChain`: `WalkChain`'s walk ([capture.md](capture.md)) over any state key, exactly the
   elapsed tics on, with the skill's Fast and Slow scaling, its flags and `SNAP_WALK_MAX_STEPS`;
   `ComputeWalkTics` gives a state's tics as `AActor::GetTics` scales them, and `ComputeWalkFast`
