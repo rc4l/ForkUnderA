@@ -65,6 +65,7 @@
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeBobPosition, ComputeBobStrength
 #include "features/decorate-uzdoom/computation/exactvalue_compute.h"   // [Doruk-Aksoy] ExactValue
 #include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight
+#include "features/fine-chase/computation/steer_compute.h"   // [Doruk-Aksoy] Course
 #include "features/burrow/computation/burrow_compute.h"   // [MGOOOOOO] zx::burrow::BurrowRun
 
 struct subsector_t;
@@ -1534,6 +1535,7 @@ public:
 
 	// [BB] Last xyz-position that was sent to the client.
 	fixed_t lastX, lastY, lastZ;
+	zx::finechase::Course FuaCourse;	// [Doruk-Aksoy] features/fine-chase: where A_fua_Chase has it headed
 
 	FTextureID		picnum;				// Draw this instead of sprite if valid
 

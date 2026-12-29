@@ -5,6 +5,7 @@
 #ifndef ZX_SMARTCHASE_FOLLOW_H
 #define ZX_SMARTCHASE_FOLLOW_H
 
+#include "features/smart-chase/computation/sightlines_compute.h"
 #include "features/smart-chase/maps.h"
 
 #include <cstdint>
@@ -46,8 +47,8 @@ struct Look
 
 // [Doruk-Aksoy] Whether the maps speak for this monster now: moving, on its feet and climbing and dropping as they assume unless it flies, and after a living player's own body.
 bool MapsServe(AActor *actor);
-// [Doruk-Aksoy] Looks the monster up, noting it as a user of its size's maps; false without a way to its target.
-bool LookUp(AActor *actor, Look &look);
+// [Doruk-Aksoy] Looks the monster up, noting it as a user of its size's maps; false without a way to its target. A walker held to no eight directions goes straight by the line itself.
+bool LookUp(AActor *actor, Look &look, bool anyAngle = false);
 
 enum Outcome { kMoved, kByActor, kByWall };
 // [Doruk-Aksoy] One step towards an offset in sixteenths, no longer than it or the walker's speed.
