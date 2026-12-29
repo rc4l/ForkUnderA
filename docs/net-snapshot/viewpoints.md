@@ -81,4 +81,5 @@ none with `r_mirrors` off. `P_FreeLevelData` (`p_setup.cpp`) lets the map go.
   depth, the back of a line, the cap's order, and the nearest and best view points.
 - `tools/fuactl/scenarios/netviewpoints.mjs`: monsters past the cull or behind the player, seen
   through one portal, through four, in a mirror, in a skybox's room, through the nearest of sixteen
-  portals and on a camera's screen, against where the server had them.
+  portals, on a camera's screen and through sector stacks, two deep above and one below, against
+  where the server had them.

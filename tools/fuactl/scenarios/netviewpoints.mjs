@@ -1,7 +1,7 @@
 // [Kaori-Chani] Monsters past the snapshot's cull, or behind the player, that a portal, a chain of
-// portals, a wall mirror, a skybox or a camera's screen shows: exit 0 when the client has each as
-// the server had it a few tics before, with the blood of a fight, and those nothing shows stay on
-// the slow refresh.
+// portals, a wall mirror, a skybox, a camera's screen or a sector stack shows: exit 0 when the
+// client has each as the server had it a few tics before, with the blood of a fight, and those
+// nothing shows stay on the slow refresh.
 // A crowd in plain view, farther than what is shown, wants more than each frame's budget, as only
 // then does anything wait. On two of the maps every mirror must do a near one's work too, as all
 // that is far away is seen from near.
@@ -199,6 +199,24 @@ function many(m) {
   player(m, MANY * STRIP / 2, 96);
 }
 
+// [Kaori-Chani] A room whose ceiling is a stack to one above it and that one's to another, and
+// whose floor is a stack to one below, each APART from the next along x as they are drawn as one.
+const STACK_X = { player: 0, above: APART, top: 2 * APART, below: -APART };
+function stacks(m) {
+  const floors = { below: -256, player: 0, above: 256, top: 512 };
+  for (const [name, x] of Object.entries(STACK_X)) {
+    const z = floors[name];
+    m.room(x, 0, x + 512, 512, { ...FLOOR, heightfloor: z, heightceiling: z + 256 }, () => WALL);
+    if (name !== "player") walkers(m, x, 0);
+  }
+  [["below", "player"], ["player", "above"], ["above", "top"]].forEach(([low, high], i) => {
+    m.thing({ x: STACK_X[low] + 64, y: 64, angle: 0, type: THING.LowerStackLookOnly, id: 7 + i });
+    m.thing({ x: STACK_X[high] + 64, y: 64, angle: 0, type: THING.UpperStackLookOnly, id: 7 + i });
+  });
+  player(m, 256, 64);
+}
+const stackRoom = (name) => box(STACK_X[name], 0, STACK_X[name] + 512, 512);
+
 const room = (i) => box(rowX(i), rowY(i), rowX(i) + 512, rowY(i) + 512);
 // [Kaori-Chani] Each map's groups by where they stand, and whether anything shows them.
 export const MAPS = {
@@ -221,6 +239,10 @@ export const MAPS = {
     allNear: true,
     groups: [{ name: "the fight on the screen", shown: true,
       at: box(9000, -7000, 10024, -5976) }] },
+  MAP07: { title: "Through sector stacks", build: stacks, allNear: true, groups: [
+    { name: "the room above", at: stackRoom("above"), shown: true },
+    { name: "the room above that", at: stackRoom("top"), shown: true },
+    { name: "the room below", at: stackRoom("below"), shown: true }] },
 };
 
 export function buildPk3() {
