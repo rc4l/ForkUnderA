@@ -767,7 +767,9 @@ At 1 and 2 the client keeps a real actor that has stopped moving, a marker of wh
 at 3 the mirror is the only one.
 
 Operating parameters (archived): `fua_snap_maxbytes` (per-frame payload, uncompressed, across
-datagrams), `fua_snap_cull_dist`, `fua_snap_bandreserve` (the share reserved for the bands below
+datagrams), `fua_snap_cull_dist`, `fua_snap_views` (16: the most places a client is taken to see
+from, 1 its eye alone; [viewpoints.md](viewpoints.md)),
+`fua_snap_bandreserve` (the share reserved for the bands below
 d0), `fua_snap_sound_entergrace` (2: the frames an entity is believed before its one-shots go
 attached; belief already includes the round trip), `fua_snap_movers`, `fua_snap_maxcatchuptics`
 (8: the tics one pump may run before the rest are dropped; 0 uncapped).

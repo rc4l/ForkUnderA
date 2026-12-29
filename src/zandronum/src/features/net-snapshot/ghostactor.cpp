@@ -65,6 +65,7 @@
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/apply.h"
 #include "features/net-snapshot/ghostactor.h"
+#include "features/net-snapshot/viewpoints.h"	// [Kaori-Chani] GatherViews
 #include "features/net-snapshot/movers.h"
 #include "features/net-snapshot/polyobj.h"
 #include "features/net-snapshot/computation/anim_compute.h"
@@ -1104,6 +1105,11 @@ CVAR(Bool, fua_csnap_rendercull, true, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 // [Kaori-Chani] Full work within the near radius, and skip-most beyond the far one.
 CVAR(Int, fua_csnap_cull_near, 3000, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 CVAR(Int, fua_csnap_cull_far, 6000, CVAR_ARCHIVE | CVAR_NOSETBYACS)
+// [Kaori-Chani] The most places those two are measured from, the camera one of them: the nearest
+// portals, mirrors, stacks and skyboxes it sees. 1 is the camera alone.
+CVAR(Int, fua_csnap_views, 16, CVAR_ARCHIVE | CVAR_NOSETBYACS)
+EXTERN_CVAR(Bool, r_mirrors)
+EXTERN_CVAR(Int, r_mirror_recursions)
 
 // A hidden legacy actor also leaves the sector lists the renderer walks.
 
@@ -7746,29 +7752,37 @@ static unsigned int ms_SetAtEntry(AActor* pActor, unsigned int id, FState* pStat
 	return aged;
 }
 
+// [Doruk-Aksoy] The default chain's states from p up to a record's and the server tic each was entered on, back from the record's by the durations between them; how many, or -1 where the chain doesn't lead there in SNAP_MS_RING.
+static int ms_ChainBack(const AActor* pActor, FState* p, const FState* pWire, int entryTic,
+	FState** pPath, int* at)
+{
+	int n = 0;
+	for (; (p != NULL) && (p != pWire) && (n < (int)SNAP_MS_RING); p = p->GetNextState())
+		pPath[n++] = p;
+	if (p != pWire)
+		return -1;
+	// [Doruk-Aksoy] features/subtic: dated by exact durations at the actor's speeds, so fractions of a tic between them land on their own tics.
+	int64_t durations[SNAP_MS_RING];
+	for (int k = 0; k < n; ++k)
+		durations[k] = zx::subtic::ActorStateRaw(pActor, pPath[k]);
+	zx::subtic::ComputeEntryTicsBack(durations, n, entryTic, at);
+	return n;
+}
+
 // [Kaori-Chani] A mirror behind a record enters the default chain's states between its own and the
 // record's, each on the server tic the durations after it put it at, owed from there.
-static void ms_RunBetween(MsRing& ring, AActor* pActor, const FState* pWire, int entryTic,
-	unsigned int ageTics)
+// [Doruk-Aksoy] From pFirst, the state after its own, or the first of a loop's pass (ms_RunLoopPath).
+static void ms_RunBetween(MsRing& ring, AActor* pActor, FState* pFirst, const FState* pWire,
+	int entryTic, unsigned int ageTics)
 {
 	FState* pPath[SNAP_MS_RING];
 	int at[SNAP_MS_RING];
-	unsigned int n = 0;
-	FState* p = (pActor->state != NULL) ? pActor->state->GetNextState() : NULL;
-	for (; (p != NULL) && (p != pWire) && (n < SNAP_MS_RING); p = p->GetNextState())
-		pPath[n++] = p;
-	if (p != pWire)
-		return;
-	// [Doruk-Aksoy] features/subtic: dated by exact durations at the actor's speeds, so fractions of a tic between them land on their own tics.
-	int64_t durations[SNAP_MS_RING];
-	for (unsigned int k = 0; k < n; ++k)
-		durations[k] = zx::subtic::ActorStateRaw(pActor, pPath[k]);
-	zx::subtic::ComputeEntryTicsBack(durations, (int)n, entryTic, at);
+	const int n = ms_ChainBack(pActor, pFirst, pWire, entryTic, pPath, at);
 	AActor* const pWas = g_msDrawFor;
 	const int wasTic = g_msDrawTic;
 	const unsigned int wasId = g_msDrawId;
 	zx::subtic::PassedList last = {};
-	for (unsigned int k = 0; k < n; ++k)
+	for (int k = 0; k < n; ++k)
 	{
 		// [Kaori-Chani] A zero-tic state's followers ran in its own SetState.
 		// [Doruk-Aksoy] On the sub-tic path, those its SetState reported, as a fraction of a tic is passed or not by its carry.
@@ -7861,6 +7875,40 @@ static bool ms_RunJumpPath(MsRing& ring, AActor* pActor, const FState* pWire, in
 		[pActor](int from, int to) { return ms_TicsApart(pActor, from, to); }, path);
 	ms_RunPath(ring, pActor, path, n, entryTic, ageTics);
 	return n >= 0;
+}
+
+// [Doruk-Aksoy] A loop's pass whose first frames no record showed, as the server left them before the client's next fill: from the label a jump on the mirror's own way names, each runs on its own tic before the record's set; whether there was such a pass.
+static bool ms_RunLoopPath(MsRing& ring, AActor* pActor, const FState* pWire, int entryTic,
+	unsigned int ageTics)
+{
+	const MsWayOps ops = { pActor, ring.id, entryTic };
+	const FState* heads[SNAP_JUMP_TARGETS];
+	const int n = ComputeMsLoopHeads(ring, ops, heads, SNAP_JUMP_TARGETS);
+	for (int k = 0; k < n; ++k)
+	{
+		FState* const pHead = const_cast<FState*>(heads[k]);
+		FState* pPath[SNAP_MS_RING];
+		int at[SNAP_MS_RING];
+		const int count = ms_ChainBack(pActor, pHead, pWire, entryTic, pPath, at);
+		if ((count <= 0) || (ComputeMsLoopBegan(at[0], entryTic) == false))
+			continue;
+		// [Doruk-Aksoy] A random or endless stay between them tells no tic to begin on.
+		bool bDated = true;
+		for (int i = 0; i < count; ++i)
+			bDated = bDated && (pPath[i]->TicRange == 0) && (pPath[i]->Tics >= 0);
+		if (bDated == false)
+			continue;
+		// [Doruk-Aksoy] The pass began there, so its runs are told from the last pass's by that tic (ms_RunSlack).
+		const int passWas = ring.passTic;
+		ring.passTic = MIN(ring.passTic, at[0]);
+		if (ms_RunJumpPath(ring, pActor, pHead, at[0], ageTics + (unsigned int)(entryTic - at[0])))
+		{
+			ms_RunBetween(ring, pActor, pHead, pWire, entryTic, ageTics);
+			return true;
+		}
+		ring.passTic = passWas;
+	}
+	return false;
 }
 
 // [Kaori-Chani] The Deaths a mirror's actor may have entered: the one its explosion told, else
@@ -8319,11 +8367,13 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	g_msSetOwed = bRuns ? (int)ms_Owed(setTic) : -1;
 	const bool bWay = ms_RunWay(*pRing, pActor, verdict == MS_SEED, setTic, setAge);
 	if (verdict == MS_BEHIND)
-		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
+		ms_RunBetween(*pRing, pActor, (pActor->state != NULL) ? pActor->state->GetNextState() : NULL,
+			pState, entryTic, ageTics);
 	// [Kaori-Chani] Up to where the set enters, a Death's last branch or the record's state.
 	const FState* const pLand = (pHead != NULL) ? pHead : pState;
 	const bool bLed = (bWay == false) && ((((verdict == MS_JUMP) || (verdict == MS_UNDECIDED))
-			&& ms_RunJumpPath(*pRing, pActor, pLand, setTic, setAge))
+			&& (ms_RunJumpPath(*pRing, pActor, pLand, setTic, setAge)
+				|| ((pHead == NULL) && ms_RunLoopPath(*pRing, pActor, pState, entryTic, ageTics))))
 		|| ((verdict == MS_JUMP) && ms_RunDeathPath(*pRing, pActor, pLand, setTic, setAge)));
 	// [Kaori-Chani] A jump into a death chain with no such way runs from the entry, so the spawners
 	// of the zero-tic states before the named state run as the server's did.
@@ -9647,6 +9697,35 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 		zx::telemetry::Add(s_bias, (double)bias * scale);
 }
 
+// [Kaori-Chani] Where this client sees from this frame, for the tiers alone: its camera, and what
+// that sees through portals and in mirrors, skyboxes and stacks (viewpoints.h).
+static SnapViewSet g_camViews;
+
+static void ghost_GatherCamViews(const AActor* pCam)
+{
+	SnapViewLimits limits;
+	limits.cap = (unsigned int)MAX<int>(1, fua_csnap_views);
+	limits.reach = fua_csnap_cull_far + GHOST_CULL_HYST;
+	// [Kaori-Chani] Four until a setting for how deep portals are drawn is there to read.
+	limits.portalDepth = SNAP_VIEW_DEPTH;
+	limits.mirrorDepth = r_mirrors ? (unsigned int)MAX<int>(0, r_mirror_recursions) : 0;
+	limits.stackDepth = SNAP_VIEW_STACKS;
+	GatherViews(pCam, limits, g_camViews);
+}
+
+// [Kaori-Chani] A place's square distance in whole units from the nearest of those.
+static long long ghost_CamDistSq(const AActor* pCam, fixed_t x, fixed_t y)
+{
+	const long long cdx = (long long)(x - pCam->x) >> FRACBITS;
+	const long long cdy = (long long)(y - pCam->y) >> FRACBITS;
+	if (g_camViews.count <= 1)
+		return cdx * cdx + cdy * cdy;
+	long long distSq = 0;
+	ComputeNearestView(g_camViews.view, g_camViews.count, (long long)(x >> FRACBITS),
+		(long long)(y >> FRACBITS), distSq);
+	return distSq;
+}
+
 // [Kaori-Chani] ComputeFarSkipsEarly for a FAR mirror as its hot record has it, the camera's and
 // the body's distances (pSelf NULL with collision off) measured from where it was last drawn.
 static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long farIn,
@@ -9661,9 +9740,7 @@ static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long f
 	f.bFar = true;
 	f.bProbe = fua_csnap_missileprobe;
 	f.bSolid = h.bSolid;
-	const long long cdx = (long long)(h.x - pCam->x) >> FRACBITS;
-	const long long cdy = (long long)(h.y - pCam->y) >> FRACBITS;
-	f.camDistSq = cdx * cdx + cdy * cdy;
+	f.camDistSq = ghost_CamDistSq(pCam, h.x, h.y);
 	f.farIn = farIn;
 	f.selfDistSq = -1;
 	if (pSelf != NULL)
@@ -10127,6 +10204,8 @@ void zx::netsnapshot::GhostFrame()
 			pCam = players[consoleplayer].mo;
 	}
 	const bool cullActive = fua_csnap_rendercull && (pCam != NULL);
+	if (pCam != NULL)
+		ghost_GatherCamViews(pCam);
 
 	// Collision measures from the player's body, not the camera.
 	const AActor* pSelf = ((consoleplayer >= 0) && (consoleplayer < MAXPLAYERS))
@@ -10362,11 +10441,7 @@ void zx::netsnapshot::GhostFrame()
 		// Camera distance for this mirror, for the tier logic.
 		long long camDistSq = -1;
 		if (pCam != NULL)
-		{
-			const long long cdx = (long long)(pose.x - pCam->x) >> FRACBITS;
-			const long long cdy = (long long)(pose.y - pCam->y) >> FRACBITS;
-			camDistSq = cdx * cdx + cdy * cdy;
-		}
+			camDistSq = ghost_CamDistSq(pCam, pose.x, pose.y);
 
 		// Solidity before the tier logic, both directions unlinking first.
 		{

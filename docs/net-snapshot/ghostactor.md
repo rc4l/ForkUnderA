@@ -218,7 +218,9 @@ rather than the previous frame's:
    A non-player's death entry is taken from misc bits 13-14 (`ghost_TakeDeathEntry`), and a
    player's reversed gravity from its legacy pawn (`ghost_TakeReversedGravity`), as no player
    record carries it. `ghost_TakeCarried` takes all eight.
-6. Picks the work tier by distance from the camera, with a 256-unit hysteresis band: near and mid
+6. Picks the work tier by distance from the camera, or the nearest place it is seen from through a
+   portal, in a mirror, a skybox or a stack ([viewpoints.md](viewpoints.md)),
+   with a 256-unit hysteresis band: near and mid
    every frame, far on alternate tics, when the id's low bit matches the tic's. A far mirror off its
    phase keeps its last pose and frame.
 7. Places the mirror. A mirror whose legacy copy is stuck takes its pose from its host's drawn actor
@@ -494,10 +496,20 @@ where the state is the same one, and these rules make each pass's effects:
   The lap is asked as a 1-tic jump frame puts the rest a tic after the pass began, by the same test
   the record's verdict takes (`ms_AnotherPass`).
 
-Only a frame's newest event is applied, so passes that come together lose all but the last.
+- **A pass's first frames may come unseen.** Where the server left them before the client's next
+  fill, as with two tics read before one, the record names a later frame of the pass and no event
+  tells the first (`GhostHeadEntry` tells a live actor's none). `ms_RunLoopPath` takes the labels
+  the jump frames on the ring's way name (`ComputeMsLoopHeads`), and one whose default chain leads to
+  the record's frame in 1 to `SNAP_MS_CATCHUP` tics (`ComputeMsLoopBegan`), entered as the ring left
+  that jump frame (`ms_RunJumpPath`), began the pass: its frames up to the record's each run on
+  their own tic, dated back by the durations between them (`ms_ChainBack`). A random stay between
+  them dates nothing, so those stay lost.
+
+Only a frame's newest event is applied, so whole passes that come together lose all but the last.
 
 netmirrorloops judges these, a lane for each place in the loop a spawner may stand, by the marks a
-client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. Its
+client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. In its
+snap3slow a client's frame outlasts a tic, so two server tics are read before one fill. Its
 MAP02 stops every loop for 160 tics with a time freezer, past the age a record can tell.
 
 netmirroronce judges a record landing on a spawning state, one landing past
@@ -1753,7 +1765,8 @@ The teleport (`computation/teleport_compute.h`):
 ## Settings
 
 All client only. Archived: `fua_csnap_collide` (on), `fua_csnap_collide_dist` (512 units),
-`fua_csnap_rendercull` (on), `fua_csnap_cull_near` (3000 units), `fua_csnap_cull_far` (6000 units).
+`fua_csnap_rendercull` (on), `fua_csnap_cull_near` (3000 units), `fua_csnap_cull_far` (6000 units),
+`fua_csnap_views` (16: the most places those are measured from, 1 the camera alone).
 Unarchived: `fua_csnap_localanim` (3: the tiers below it animate, 0 none), `fua_csnap_smooth_step` (32 units a
 tic; 0 off), `fua_csnap_smooth_nonballistic` (1 unit, for turning or unproven missiles, bodies being
 held; 0 off), `fua_csnap_smooth_ballistic` (0, for ballistic missiles; the census still counts at

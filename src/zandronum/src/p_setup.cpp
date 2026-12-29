@@ -62,6 +62,7 @@
 #include "features/net-replication/mapstate.h"	// [Doruk-Aksoy] BeginLevel after the polyobjects
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] InitHealthGroups
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the mirrors let go at unload
+#include "features/net-snapshot/viewpoints.h"   // [Kaori-Chani] ViewMapChanged
 #include "v_palette.h"
 #include "features/hitboxviz/hitboxviz.h"
 #include "features/levelmesh/projdecals.h"   // [rc4l] projected mesh decals
@@ -3691,6 +3692,7 @@ void P_FreeLevelData ()
 	// [Kaori-Chani] features/net-snapshot: ghosts let go of their mirrors before the thinkers go.
 	zx::netsnapshot::LevelUnloaded( );
 	zx::netsnapshot::MapChanged( );
+	zx::netsnapshot::ViewMapChanged( );
 
 	// [Doruk-Aksoy] Before the nodes go, so no walk starts from a grid of them.
 	zx::bspgrid::ForgetLevel();
