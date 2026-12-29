@@ -43,7 +43,7 @@ test("the sound, the map handed on to and a refused finale are judged by what th
 
 test("the pk3 holds each map, the finales and the patch naming sound 1000", () => {
   const pk3 = buildFinalePk3();
-  for (const name of ["maps/MAP01.wad", "maps/MAP07.wad", "umapinfo.txt", "dehacked.txt", "language.txt", "zxcast.json", "zxbunny.json", "zxart.json", "zxbad.json"])
+  for (const name of ["maps/MAP01.wad", "maps/MAP07.wad", "maps/MAP08.wad", "umapinfo.txt", "dehacked.txt", "language.txt", "zxcast.json", "zxbunny.json", "zxart.json", "zxbad.json"])
     assert.ok(pk3.includes(Buffer.from(name)), name);
   assert.match(UMAPINFO, /map MAP01 \{[^}]*endfinale = "ZXCAST"/);
   assert.equal(CAST.data.castrollcall.castanims.length, 2);
