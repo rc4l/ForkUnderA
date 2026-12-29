@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CELLS, SHOTS } from "../scenarios/actorhold.mjs";
-import { DRAWN, begin, bestLag, deathsOff, drawnFaults, longestRest, offAt, restFaults, samplesOf, sinceHeld } from "../scenarios/netactorhold.mjs";
+import { DRAWN, begin, bestLag, crumbFaults, deathsOff, drawnFaults, longestRest, offAt, restFaults, samplesOf, sinceHeld } from "../scenarios/netactorhold.mjs";
 
 const TIC = 1000 / 35;
 // [Doruk-Aksoy] A machine's samples of a class that changes picture every five tics, held for `held` tics from tic 20.
@@ -106,4 +106,11 @@ test("a hold told late passes where loss allows it, not without, and never one s
   assert.equal(drawnFaults(play(), late, ["ruler", "long"], { slack: 5, jitter: 2 }).faults.length, 1);
   const wrong = play().map((s, i) => (i >= 85 ? { ...s, sprite: { ...s.sprite, ZxHold1: "TNT1A" } } : s));
   assert.equal(drawnFaults(play(), wrong, ["ruler", "long"], lossy).faults.length, 1);
+});
+
+test("an actor removed while held leaves none of its last frame's effects, the others one each", () => {
+  const rows = (...n) => n.flatMap((k, i) => Array.from({ length: k }, () => ({ c: `ZxHoldMark${i}` })));
+  assert.deepEqual(crumbFaults(rows(0, 1, 1)), []);
+  assert.deepEqual(crumbFaults(rows(1, 1, 2)), ["the actor held until it was removed left 1 of its last frame's effects, not 0", "the actor never held left 2 of its last frame's effects, not 1"]);
+  assert.equal(crumbFaults(null).length, 2);
 });

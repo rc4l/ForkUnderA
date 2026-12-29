@@ -116,3 +116,10 @@ TEST(FontGlyph, AFolderWinsOnlyFromALaterFile)
 	EXPECT_EQ(ComputeFontSource(false, -1, false, -1, false, -1), FontSource::None);
 	EXPECT_EQ(ComputeFontSource(false, -1, true, 7, false, -1), FontSource::Picture);
 }
+
+TEST(FontGlyph, APictureWithNoFolderIsTheFontWhateverItsLump)
+{
+	EXPECT_EQ(ComputeFontSource(false, -1, true, -1, false, -1), FontSource::Picture);
+	EXPECT_EQ(ComputeFontSource(false, -1, true, -842150451, false, -1), FontSource::Picture);
+	EXPECT_EQ(ComputeFontSource(false, -1, true, -842150451, true, 2), FontSource::Folder);
+}

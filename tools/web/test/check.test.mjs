@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageTrimmed, splashReady, CHECKS, LIGHT_VANTAGES, LIT_FLOOR, blankGame, browserOptions, lightTableSends, checkUrl, configuredOnce, crashOffered, crosshairCentred, destroyedAsReleased, dynresFollows, everyFormatPlayed, frameLimited, gpuError, gridMatches, heardAtDistance, heldOnce, judge, marked, notIn, playedOnce, reportSent, saveLoads, savePicture, selectChecks, soakHeld, soundStarts, stoppedOffered, storedQuietly, threadedWithSound } from '../check.mjs';
 import { selftestPassed } from '../check.mjs';
-import { fileNeeded, folderUsed, freedoomPlayed, iwadKept, iwadTaken, linkFailed } from '../check.mjs';
+import { fileNeeded, folderUsed, freedoomPlayed, iwadKept, iwadTaken, linkFailed, wadsRetrieved } from '../check.mjs';
 import { encodePNG } from '../../fuactl/src/pngcore.mjs';
 import { BOXES as POINTLIGHT_BOXES } from '../../fuactl/scenarios/pointlight.mjs';
 
@@ -372,6 +372,18 @@ test('a page plays Freedoom only where it lets it stand in', () => {
   assert.equal(freedoomPlayed({ hidden: true, doom2: false }), '');
   assert.equal(freedoomPlayed({ hidden: false, doom2: false }), 'the pop-up was up once the engine had started');
   assert.equal(freedoomPlayed({ hidden: true, doom2: true }), 'the engine had a doom2.wad nobody added');
+});
+
+test("a page's files are saved as they arrive, with the game held until the pop-up closes", () => {
+  const went = { rows: ['doom2.wad', 'link.wad'], asked: true, early: ['link.wad'], begun: false, saved: [{ name: 'link.wad', size: 12 }, { name: 'doom2.wad', size: 9 }], off: true, started: true };
+  assert.equal(wadsRetrieved(went), '');
+  assert.equal(wadsRetrieved({ ...went, rows: ['link.wad'] }), 'it listed link.wad');
+  assert.equal(wadsRetrieved({ ...went, asked: false }), 'a file still on its way did not wait for it');
+  assert.equal(wadsRetrieved({ ...went, early: [] }), 'a file asked for on its way saved nothing');
+  assert.equal(wadsRetrieved({ ...went, begun: true }), 'the game started behind it');
+  assert.equal(wadsRetrieved({ ...went, saved: [{ name: 'link.wad', size: 0 }] }), 'it saved link.wad (0)');
+  assert.equal(wadsRetrieved({ ...went, off: false }), 'its button stayed on with everything saved');
+  assert.equal(wadsRetrieved({ ...went, started: false }), 'the game did not start once it was closed');
 });
 
 test("the player's folder feeds a download and keeps one", () => {

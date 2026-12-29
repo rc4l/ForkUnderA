@@ -37,4 +37,9 @@ int ComputeReleasedRun(int mirrorLeaves, int recordLeaves)
 	return mirrorLeaves < 0 || recordLeaves < 0 || mirrorLeaves < recordLeaves ? -1 : mirrorLeaves - recordLeaves;
 }
 
+int ComputeLappedStay(int mirrorLeaves, int recordLeaves, int clock)
+{
+	return mirrorLeaves < 0 || recordLeaves <= clock || mirrorLeaves >= recordLeaves ? -1 : recordLeaves - clock;
+}
+
 }} // namespace zx::netsnapshot

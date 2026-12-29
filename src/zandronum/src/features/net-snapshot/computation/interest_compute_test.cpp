@@ -345,6 +345,28 @@ TEST(SnapshotInterest, EachGroupHasItsRefreshBand)
 	EXPECT_EQ(SNAPCL_TIER_ANIMREFRESH, ComputeRefreshBand(SNAPGRP_APPEAR));
 }
 
+// [Kaori-Chani] A barrel is killed and leaves no corpse; its death goes as often as a monster's.
+TEST(SnapshotInterest, ADeathsBranchIsACorpsesAProjectilesOrAKilledActors)
+{
+	EXPECT_TRUE(ComputeEventTerminal(true, 0));
+	EXPECT_TRUE(ComputeEventTerminal(false, SNAPPRI_TERMINAL));
+	EXPECT_TRUE(ComputeEventTerminal(false, SNAPPRI_KILLED));
+	EXPECT_FALSE(ComputeEventTerminal(false, 0));
+	EXPECT_FALSE(ComputeEventTerminal(false, SNAPPRI_PLAYER | SNAPPRI_MISSILE | SNAPPRI_HOMING));
+}
+
+// [Kaori-Chani] A death past the cull is told too, after everything nearer.
+TEST(SnapshotInterest, AFarDeathIsToldLastAndAFarBranchNotAtAll)
+{
+	EXPECT_TRUE(ComputeEventSends(4096, 4096, false));
+	EXPECT_FALSE(ComputeEventSends(4097, 4096, false));
+	EXPECT_TRUE(ComputeEventSends(4097, 4096, true));
+	EXPECT_EQ(0u, ComputeEventPass(true, false));
+	EXPECT_EQ(1u, ComputeEventPass(false, false));
+	EXPECT_EQ(2u, ComputeEventPass(true, true));
+	EXPECT_LT(ComputeEventPass(true, true), (unsigned int)SNAPCL_EVENT_PASSES);
+}
+
 TEST(SnapshotInterest, EventDeliveryTakesItsCopiesSpacingAndDeadline)
 {
 	static const struct { bool bTerminal; unsigned int c, s, d; } cases[] =

@@ -83,3 +83,14 @@ TEST(HeldActor, AReleasedMirrorRunsUntilItLeavesTheRecordsStateWithTheServer)
 	EXPECT_EQ(ComputeReleasedRun(-1, 105), -1);
 	EXPECT_EQ(ComputeReleasedRun(105, -1), -1);
 }
+
+// [Doruk-Aksoy] Told 16 tics late of a loop of 20, the mirror has 2 tics left in the state the server entered again and leaves in 6.
+TEST(HeldActor, AMirrorTheServerLappedStaysAsLongAsItDoes)
+{
+	EXPECT_EQ(ComputeLappedStay(102, 106, 100), 6);
+	EXPECT_EQ(ComputeLappedStay(106, 106, 100), -1);
+	EXPECT_EQ(ComputeLappedStay(107, 106, 100), -1);
+	EXPECT_EQ(ComputeLappedStay(-1, 106, 100), -1);
+	EXPECT_EQ(ComputeLappedStay(99, 100, 100), -1);
+	EXPECT_EQ(ComputeLappedStay(102, -1, 100), -1);
+}

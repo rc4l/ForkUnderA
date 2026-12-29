@@ -233,11 +233,6 @@ std::string RegisterIwad( const char *path )
 	return dest;
 }
 
-bool IwadIsRegistered( const char *path )
-{
-	return ( path != NULL ) && !RecordedCopy( IwadRegistryRoot( ), path ).empty( );
-}
-
 } // namespace zx
 
 // [rc4l] Registering a file by hand, which is how somebody points us at a copy they already own

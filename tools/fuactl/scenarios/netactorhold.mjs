@@ -4,7 +4,7 @@
 // usage:  node scenarios/netactorhold.mjs [port]
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { addClient } from "../src/netplay.mjs";
-import { onSnapshots, repliesEachTic, result, who } from "../src/netacs.mjs";
+import { actorRows, onSnapshots, repliesEachTic, result, who } from "../src/netacs.mjs";
 import * as cap from "../src/capture.mjs";
 import { ANSWERS, CELLS, HOLD, SHOTS, buildPk3, readSaid } from "./actorhold.mjs";
 
@@ -125,6 +125,15 @@ export async function begin(client, server, heard, { exec = cap.exec, waitTics =
   return false;
 }
 
+// [Doruk-Aksoy] What script 12's actors leave on a client: none by the one held until it was removed, whose last frames the server never ran, and one by each of the others.
+export const CRUMBS = [["held until it was removed", 0], ["held and let go", 1], ["never held", 1]];
+export function crumbFaults(rows) {
+  return CRUMBS.flatMap(([what, want], i) => {
+    const got = (rows || []).filter((r) => r.c === `ZxHoldMark${i}`).length;
+    return got === want ? [] : [`the actor ${what} left ${got} of its last frame's effects, not ${want}`];
+  });
+}
+
 const record = async (machines, tics) => Promise.all(machines.map(async (m) => samplesOf(await repliesEachTic(m.c, tics, [["world.actors", { limit: 100000, all: true }]]))));
 
 export async function judgeNetplay(set, label, { config }) {
@@ -184,6 +193,15 @@ export async function judgeNetplay(set, label, { config }) {
   const joined = after[everyone.indexOf(joiner)] || after.at(-1);
   if (joined[0].sprite.Demon !== "SARGH") faults.push(`${who(joiner)}: the held demon shows ${joined[0].sprite.Demon}, not its pose SARGH`);
   if (joined.at(-1).sprite.Demon === "SARGH") faults.push(`${who(joiner)}: the released demon still shows SARGH`);
+
+  // [Doruk-Aksoy] The last frames of an actor that leaves, which a client runs by itself.
+  const crumbs = cap.listen(sc);
+  await cap.exec(sc, "puke 12", { quietMs: 60 });
+  await cap.waitTics(sc, 110);
+  crumbs.off();
+  const { said: crumbSaid } = readSaid(crumbs.text());
+  for (const [what, want] of Object.entries({ crumbheld: 1, crumbsleft: 0 })) if (crumbSaid[what]?.[0] !== want) faults.push(`the server: ${what} read ${crumbSaid[what]?.[0]}, not ${want}`);
+  for (const m of everyone.slice(1)) faults.push(...crumbFaults(await actorRows(m.c, { all: true })).map((f) => `${who(m)}: ${f}`));
   const r = result(label, faults, "every client drew each held actor as the server did, through its hold and after, and a player who joined during one saw it held and then let go");
   return { ...r, line: `${r.line} (${lags.join(", ")})` };
 }

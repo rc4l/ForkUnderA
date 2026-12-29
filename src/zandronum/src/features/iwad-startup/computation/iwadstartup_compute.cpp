@@ -51,6 +51,34 @@ int IndexOfBase(const std::vector<IwadStartupCandidate> &found, const std::strin
 
 } // namespace
 
+std::vector<int> ComputeSavedIwadSlots(const std::vector<std::string> &names, const std::string &savedDefault)
+{
+	std::vector<int> slots;
+	if (savedDefault.empty())
+		return slots;
+	const std::string wanted = Lower(savedDefault);
+	for (size_t i = 0; i < names.size(); ++i)
+	{
+		if (Lower(names[i].substr(0, names[i].rfind('.'))) == wanted)
+			slots.push_back(static_cast<int>(i));
+	}
+	return slots;
+}
+
+bool ComputeFirstIwadMatch(const std::vector<int> &slots, const std::vector<std::string> &folders,
+	const std::function<bool(int slot, const std::string &folder)> &accept)
+{
+	for (size_t s = 0; s < slots.size(); ++s)
+	{
+		for (size_t f = 0; f < folders.size(); ++f)
+		{
+			if (accept(slots[s], folders[f]))
+				return true;
+		}
+	}
+	return false;
+}
+
 bool ComputeIsFreedoomIwad(const std::string &autoname)
 {
 	return Lower(autoname).compare(0, 13, "doom.freedoom") == 0;

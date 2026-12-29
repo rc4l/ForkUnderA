@@ -13,6 +13,7 @@ enum {
 #define PLAYER 50
 #define HOLD 70
 #define ITEM 51
+#define CRUMB 52
 
 function int Actor( int cell ) { return 100 + cell; }
 function int Target( int cell ) { return 200 + cell; }
@@ -207,6 +208,21 @@ script 9 ( void ) clientside {
 }
 
 script 10 ( void ) { ACS_ExecuteAlways( 9, 0 ); }
+
+// [Doruk-Aksoy] Three actors whose last frame leads to a Stop: one held until it is removed, one held and let go, and one never held.
+script 12 ( void ) {
+   for ( int i = 0; i < 3; ++i ) {
+      SpawnForced( StrParam( s: "ZxHoldCrumb", d: i ), GetActorX( Actor( i ) ), GetActorY( Actor( i ) ) - 64.0, 32.0, CRUMB + i, 0 );
+   }
+   Delay( 17 );
+   Say( "crumbheld", fua_HoldActor( CRUMB, -1 ) );
+   fua_HoldActor( CRUMB + 1, 30 );
+   Delay( 60 );
+   Thing_Remove( CRUMB );
+   Delay( 1 );
+   Say( "crumbsleft", ThingCount( T_NONE, CRUMB ) + ThingCount( T_NONE, CRUMB + 1 ) + ThingCount( T_NONE, CRUMB + 2 ) );
+   Log( s: "zxcrumbled" );
+}
 
 // [Doruk-Aksoy] An item held for good that the player walks over: taken, it must go from the world.
 script 11 ( void ) {

@@ -2,9 +2,14 @@
 'use strict';
 
 (function (root) {
-  // [rc4l] Every file data/files.json lists, and more ({ name, size, url }), read in pieces so onProgress(name, fraction) can follow the whole download.
-  async function fetchAll({ FS, fetch = (url) => root.fetch(url), onProgress = () => {}, more = [] }) {
-    const list = [...await (await fetch('data/files.json')).json(), ...more];
+  // [rc4l] Every file data/files.json lists, and more ({ name, size, url }), each with how much of it is here (at).
+  async function listed({ fetch = (url) => root.fetch(url), more = [] } = {}) {
+    return [...await (await fetch('data/files.json')).json(), ...more].map((f) => ({ ...f, at: 0 }));
+  }
+
+  // [rc4l] The files of listed(), read in pieces so onProgress(name, fraction) can follow the whole download, and onFile told of each one written.
+  async function fetchAll({ FS, files, fetch = (url) => root.fetch(url), onProgress = () => {}, onFile = () => {} }) {
+    const list = await files;
     const total = list.reduce((n, f) => n + f.size, 0) || 1;
     let done = 0;
     for (const f of list) {
@@ -12,20 +17,20 @@
       if (!res.ok) throw new Error('Could not fetch ' + f.name + ' (' + res.status + ')');
       const reader = res.body.getReader();
       const bytes = new Uint8Array(f.size);
-      let at = 0;
       for (;;) {
         const { done: end, value } = await reader.read();
         if (end) break;
-        bytes.set(value, at);
-        at += value.length;
+        bytes.set(value, f.at);
+        f.at += value.length;
         done += value.length;
         onProgress(f.name, done / total);
       }
-      FS.writeFile('/' + f.name, bytes.subarray(0, at));
+      FS.writeFile('/' + f.name, bytes.subarray(0, f.at));
+      onFile(f.name);
     }
   }
 
-  const api = { fetchAll };
+  const api = { listed, fetchAll };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.FuaData = api;
 })(typeof window !== 'undefined' ? window : globalThis);

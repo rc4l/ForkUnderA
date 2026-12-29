@@ -75,6 +75,29 @@ export const DECORATE = CELLS.filter((c) => c.states).map(actor).join("") + `act
     stop
   }
 }
+${[0, 1, 2].map((i) => `actor ZxHoldCrumb${i}
+{
+  +NOBLOCKMAP
+  +NOGRAVITY
+  states
+  {
+  Spawn:
+    BAL1 A 20
+    TNT1 A 0 A_SpawnItemEx("ZxHoldMark${i}", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION | SXF_CLIENTSIDE)
+    Stop
+  }
+}
+actor ZxHoldMark${i}
+{
+  +CLIENTSIDEONLY
+  +NOINTERACTION
+  states
+  {
+  Spawn:
+    BAL1 B -1
+    Stop
+  }
+}`).join("\n")}
 actor ZxHoldTarget 20790
 {
   Health 100000

@@ -17,7 +17,7 @@ namespace zx { namespace actorhold {
 namespace {
 
 // [Doruk-Aksoy] The first save version whose actors hold these fields.
-const int kSaveVersion = 4584;
+const int kSaveVersion = 4585;
 
 Look LookOf(const AActor *actor)
 {

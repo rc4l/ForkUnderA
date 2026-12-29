@@ -40,6 +40,10 @@ A link can name a game the player has to bring, since a commercial IWAD is never
 
 Every settings file a player has used is kept in their browser, and each page starts on the one it was last on. "Upload an ini" under the game opens the list, where they can switch, rename, download or delete one, or bring one from ForkUnderA, Zandronum, UZDoom or GZDoom (`web/ini.js` decides, `web/inidialog.js` draws, `web/iniformat.js` converts).
 
+### The game's own files
+
+"View WADs" under the game lists the IWAD and files the engine starts on, the player's own copy included, and saves them from the page's memory (`web/cache.js` decides, `web/cachedialog.js` draws). One still downloading is saved once it is here. `web/popup.js` is the window it shares with "Upload an ini", and the game starts once neither is open.
+
 ### A page made for one experience
 
 A site can write an experience into its copy of `index.html`, and the page then starts straight into that server (`web/experience.js`). [forkundera-game-server](https://github.com/rc4l/forkundera-game-server) makes these pages for its `/play/` links:

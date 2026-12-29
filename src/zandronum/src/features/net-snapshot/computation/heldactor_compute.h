@@ -26,6 +26,9 @@ int ComputeUnheldAge(int age, int heldTics, bool held);
 // [Doruk-Aksoy] The tics a released mirror runs at once, by the clock tics it would leave the record's state on and the server does (-1 for unknown); -1 where that says nothing.
 int ComputeReleasedRun(int mirrorLeaves, int recordLeaves);
 
+// [Doruk-Aksoy] The tics a released mirror stays in the record's state, which it stands in, where the server went round a loop back into it and so leaves it later; -1 where it runs on by itself.
+int ComputeLappedStay(int mirrorLeaves, int recordLeaves, int clock);
+
 }} // namespace zx::netsnapshot
 
 #endif // ZX_HELDACTOR_COMPUTE_H
