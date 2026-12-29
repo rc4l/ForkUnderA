@@ -108,6 +108,13 @@ test("a hold told late passes where loss allows it, not without, and never one s
   assert.equal(drawnFaults(play(), wrong, ["ruler", "long"], lossy).faults.length, 1);
 });
 
+test("a change told late passes on a machine that skipped half its samples, and one wrong to the end does not", () => {
+  const lossy = { slack: 5, late: 28, jitter: 2 }, half = (list) => list.filter((_, i) => i % 2 === 0);
+  const wrongFrom = (from, to) => half(play().map((s, i) => (i >= from && i < to ? { ...s, sprite: { ...s.sprite, ZxHold1: "TNT1A" } } : s)));
+  assert.equal(drawnFaults(play(), wrongFrom(42, 62), ["ruler", "long"], lossy).faults.length, 0);
+  assert.equal(drawnFaults(play(), wrongFrom(80, 100), ["ruler", "long"], lossy).faults.length, 1);
+});
+
 test("an actor removed while held leaves none of its last frame's effects, the others one each", () => {
   const rows = (...n) => n.flatMap((k, i) => Array.from({ length: k }, () => ({ c: `ZxHoldMark${i}` })));
   assert.deepEqual(crumbFaults(rows(0, 1, 1)), []);

@@ -12,8 +12,8 @@ import { ANSWERS, CELLS, HOLD, SHOTS, buildPk3, readSaid } from "./actorhold.mjs
 const TIC_MS = 1000 / 35;
 // [Doruk-Aksoy] The most a client's picture may lead the server's, as its mirrors' clock runs up to 4 tics past the newest snapshot, the most it may trail, under half of the clocks' 20 tic round so no other round fits, and how finely that is searched.
 const MAX_LEAD_MS = 200, MAX_LAG_MS = 250, LAG_STEP_MS = 5;
-// [Doruk-Aksoy] The samples at the end of a phase that are right even where loss brought a change late.
-const SETTLED = 35;
+// [Doruk-Aksoy] The end of a phase, by the clock as a busy machine skips samples, that is right even where loss brought a change late.
+const SETTLED_MS = 1000;
 export const STARTS = [[256, 256], [128, 128], [384, 128], [128, 384]];
 export const DRAWN = ["ruler", "long", "shorter", "forever", "walker", "shooter", "posed", "pain", "killed", "caco", "demon", "latepain", "nopain", "keeps", "state", "soul", "sleeper", "wound", "reheld", "half", "freehalf"];
 export const LATE = ["long", "demon", "walker"];
@@ -71,7 +71,7 @@ export function drawnFaults(server, client, names, { slack, late = slack, jitter
   const classes = names.map(classOf);
   const missing = names.filter((n) => !client.some((s) => s.sprite[classOf(n)]));
   if (missing.length) return { lag: null, faults: [`it never drew the ${missing.join(", ")}`] };
-  const { lag } = bestLag(server, client, classes), off = offAt(server, client, classes, lag, jitter), end = offAt(server, client.slice(-SETTLED), classes, lag, jitter);
+  const { lag } = bestLag(server, client, classes), off = offAt(server, client, classes, lag, jitter), end = offAt(server, client.filter((s) => s.ms > client.at(-1).ms - SETTLED_MS), classes, lag, jitter);
   return { lag, faults: names.filter((n) => off[classOf(n)] > late || end[classOf(n)] > slack).map((n) => `it drew the ${n} actor otherwise than the server did for ${off[classOf(n)]} of ${client.length} tics (${firstOff(server, client, classOf(n), lag, jitter)})`) };
 }
 

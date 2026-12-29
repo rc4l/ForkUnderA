@@ -196,6 +196,10 @@ script 8 ( void ) {
    fua_HoldActor( Actor( C_DEMON ), 0 );
    fua_HoldActor( Actor( C_WALKER ), 0 );
    Log( s: "zxgone" );
+   // [Doruk-Aksoy] An actor that glides and stops inside a link cut, for the reference check to find its position owed.
+   SetActorVelocity( Actor( C_SLIDER ), -8.0, 0, 0, false, false );
+   Delay( 6 );
+   SetActorVelocity( Actor( C_SLIDER ), 0, 0, 0, false, false );
 }
 
 // [Doruk-Aksoy] What a client may ask of its server's actors: whether they are held, and no more.
