@@ -33,6 +33,9 @@ static SnapTierIn interesttest_In(SDWORD x, SDWORD y)
 	in.viewY = 0;
 	in.viewCos = 1.0;
 	in.viewSin = 0.0;
+	in.nearest = 0;
+	in.eyeX = 0;
+	in.eyeY = 0;
 	in.age = 0;
 	in.refreshAge = 0;
 	in.bFillMode = false;
@@ -54,6 +57,23 @@ static void interesttest_Check(const InterestCase* c, unsigned int n)
 		SnapTierOut out;
 		EXPECT_EQ(c[i].want, ComputeTier(c[i].in, out)) << c[i].name;
 	}
+}
+
+// [Kaori-Chani] Seen from a view point far from the eye a record ranks by that one, a skybox's from
+// the second ring back, but a missile is a threat only near the eye itself.
+TEST(SnapshotInterest, AViewPointRanksButTheEyeIsThreatened)
+{
+	SnapTierIn in = interesttest_In(9100, 0);
+	in.viewX = 9000;
+	SnapTierOut out;
+	EXPECT_EQ((unsigned int)SNAPCL_TIER_DIST, ComputeTier(in, out));
+	EXPECT_EQ(0u, out.distBucket);
+	in.nearest = 513;
+	EXPECT_EQ((unsigned int)SNAPCL_TIER_DIST + 1, ComputeTier(in, out));
+	in.pri = SNAPPRI_MISSILE;
+	EXPECT_NE((unsigned int)SNAPCL_TIER_MISSILE, ComputeTier(in, out));
+	in.eyeX = 9000;
+	EXPECT_EQ((unsigned int)SNAPCL_TIER_MISSILE, ComputeTier(in, out));
 }
 
 // [Kaori-Chani] The rings and the cone by themselves, as a view point is chosen by them.

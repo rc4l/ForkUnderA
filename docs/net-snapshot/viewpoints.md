@@ -62,6 +62,9 @@ The arithmetic (`computation/viewpoints_compute.h`):
 
 ## Callers
 
+The server's `snap_ClientViews` (`capture.cpp`), once a client a frame: at most `fua_snap_views` (16),
+out to the greater of `fua_snap_cull_dist` and `fua_snap_cosmetic_dist`. `BuildDelta` ranks records
+and culls events by them, and `snap_CosClientPump` blood, puffs and the other effects.
 `P_FreeLevelData` (`p_setup.cpp`) lets the map go.
 
 ## Tests

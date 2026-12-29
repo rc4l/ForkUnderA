@@ -108,8 +108,10 @@ struct SnapTierIn
 	BYTE			pri;			// SNAPPRI_*
 	DWORD			mask;			// the FULL record mask, SNAPGRP_ENTER included
 	bool			bView;			// the client has a viewpoint
-	fixed_t			viewX, viewY;
+	long long		viewX, viewY;	// [Kaori-Chani] the view point that suits it best, whole units
 	double			viewCos, viewSin;
+	double			nearest;		// [Kaori-Chani] it counts as no nearer than this, 0 for any
+	long long		eyeX, eyeY;		// [Kaori-Chani] the client's own eye, for a missile's radius
 	unsigned int	age;			// frames since the record was last sent
 	unsigned int	refreshAge;		// frames since it was last refreshed
 	bool			bFillMode;		// the baseline fill is under way

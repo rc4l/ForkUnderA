@@ -70,11 +70,13 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 	unsigned int distBucketLocal = SNAPCL_DIST_BUCKETS - 1;
 	if (in.bView)
 	{
-		const long long dxv = (long long)PosToUnits(in.qx) - (long long)(in.viewX >> FRACBITS);
-		const long long dyv = (long long)PosToUnits(in.qy) - (long long)(in.viewY >> FRACBITS);
+		const long long dxv = (long long)PosToUnits(in.qx) - in.viewX;
+		const long long dyv = (long long)PosToUnits(in.qy) - in.viewY;
 
 		const long long dsq = dxv * dxv + dyv * dyv;
-		distBucketLocal = ComputeDistRing(dsq);
+		// [Kaori-Chani] A skybox's room never ranks with what is beside the player.
+		const long long least = (long long)(in.nearest * in.nearest);
+		distBucketLocal = ComputeDistRing((dsq < least) ? least : dsq);
 		out.distBucket = distBucketLocal;
 		out.bInFront = ((double)dxv * in.viewCos + (double)dyv * in.viewSin) >= 0.0;
 	}
@@ -127,8 +129,8 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 
 	// The distance bucket from the top, offset into the DIST tiers; beyond the
 	// last ring maps to the last distance band.
-	const long long dx = (long long)PosToUnits(in.qx) - (long long)(in.viewX >> FRACBITS);
-	const long long dy = (long long)PosToUnits(in.qy) - (long long)(in.viewY >> FRACBITS);
+	const long long dx = (long long)PosToUnits(in.qx) - in.viewX;
+	const long long dy = (long long)PosToUnits(in.qy) - in.viewY;
 
 	unsigned int tier = (distBucketLocal < SNAPCL_DIST_RINGS)
 		? (SNAPCL_TIER_DIST + distBucketLocal) : (SNAPCL_TIER_DIST + SNAPCL_DIST_RINGS);
@@ -143,7 +145,10 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 	// Was a missile, not is one, since P_ExplodeMissile clears MF_MISSILE.
 	if (in.pri & (SNAPPRI_MISSILE | SNAPPRI_TERMINAL))
 	{
-		const long long dsqM = dx * dx + dy * dy;
+		// [Kaori-Chani] From the player's own eye, as only there can one hit them.
+		const long long mx = (long long)PosToUnits(in.qx) - in.eyeX;
+		const long long my = (long long)PosToUnits(in.qy) - in.eyeY;
+		const long long dsqM = mx * mx + my * my;
 		// Its own radius, not one derived from fua_snap_cull_dist, so changing
 		// the cull does not move missile priority.
 		const long long threatSq = (long long)in.missileDist * (long long)in.missileDist;

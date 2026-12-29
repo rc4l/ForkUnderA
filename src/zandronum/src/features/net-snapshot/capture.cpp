@@ -204,6 +204,10 @@ CUSTOM_CVAR(Int, fua_snap_cull_fov, 200, CVAR_NOSETBYACS)
 	UpdateCullFov((int)self);
 }
 
+// [Kaori-Chani] The most places a client is taken to see from, its own eye one of them: the nearest
+// portals, mirrors, stacks and skyboxes. 1 is the eye alone.
+CVAR(Int, fua_snap_views, 16, CVAR_ARCHIVE | CVAR_NOSETBYACS)
+
 // The radius inside which a missile goes to the missile band, apart from
 // fua_snap_cull_dist so a tighter cull does not starve cross-map projectiles.
 CVAR(Int, fua_snap_missile_dist, 4096, CVAR_NOSETBYACS)
@@ -6242,25 +6246,19 @@ void zx::netsnapshot::ForgetEnds(unsigned int client)
 		g_ends[k].clients &= ~((QWORD)1 << client);
 }
 
-// [Kaori-Chani] Where a client looks from, so near and in front wins the budget.
-static SnapViewpoint snap_ClientView(unsigned int client)
+// [Kaori-Chani] Where a client looks from, so near and in front wins the budget: its camera, and
+// what that sees through portals, in mirrors, skyboxes and stacks (viewpoints.h).
+static void snap_ClientViews(unsigned int client, SnapViewSet& views)
 {
-	SnapViewpoint view;
-	view.valid = false;
-	view.x = view.y = view.z = 0;
-	view.angle = 0;
 	const AActor* pCamera = players[client].camera;
 	if (pCamera == NULL)
 		pCamera = players[client].mo;
-	if (pCamera != NULL)
-	{
-		view.valid = true;
-		view.x = pCamera->x;
-		view.y = pCamera->y;
-		view.z = pCamera->z;
-		view.angle = pCamera->angle;
-	}
-	return view;
+	SnapViewLimits limits;
+	limits.cap = (unsigned int)MAX<int>(1, fua_snap_views);
+	limits.reach = MAX<int>(fua_snap_cull_dist, fua_snap_cosmetic_dist);
+	limits.portalDepth = limits.mirrorDepth = SNAP_VIEW_DEPTH;
+	limits.stackDepth = SNAP_VIEW_STACKS;
+	GatherViews(pCamera, limits, views);
 }
 
 // [Kaori-Chani] Whether every client a kept record is for has it, and those it is for.
@@ -6692,20 +6690,17 @@ static TArray<BYTE>	g_ceCmd;			// this client's event bodies, ages in
 static unsigned int	g_ceCmdCount = 0;
 static bool			g_ceCmdAppend = false;	// fits in the last chunk's datagram
 
-static double snap_CosDist(const SnapCosEvent& ev, const AActor* pView)
+// [Kaori-Chani] From the nearest place the client sees it from, 0 with none.
+static double snap_CosDist(const SnapCosEvent& ev, const SnapViewSet& views)
 {
-	if (pView == NULL)
-		return 0.0;
-	const double dx = FIXED2FLOAT(ev.x - pView->x);
-	const double dy = FIXED2FLOAT(ev.y - pView->y);
-	const double dz = FIXED2FLOAT(ev.z - pView->z);
-	return sqrt(dx * dx + dy * dy + dz * dz);
+	return ComputeNearestViewDist(views.view, views.count, FIXED2DBL(ev.x), FIXED2DBL(ev.y),
+		FIXED2DBL(ev.z));
 }
 
 // This pump's events for one client, true when a command is ready (mode 2):
 // the cull, the shooter skip, the bank, the datagram cap with last pump's
 // overflow in the pick, and the fit in the last chunk's datagram (-1: none).
-static bool snap_CosClientPump(unsigned int client, int lastChunkLen)
+static bool snap_CosClientPump(unsigned int client, const SnapViewSet& views, int lastChunkLen)
 {
 	if ((snap_CosActive() == false) || (client >= MAXPLAYERS))
 		return false;
@@ -6720,7 +6715,6 @@ static bool snap_CosClientPump(unsigned int client, int lastChunkLen)
 	if ((g_ceEvents.Size() == 0) && (carry.Size() == 0))
 		return false;
 
-	const AActor* pView = (players[client].camera != NULL) ? players[client].camera : players[client].mo;
 	const double range = (double)MAX<int>(0, fua_snap_cosmetic_dist);
 	g_cePicks.Clear();
 	unsigned int wanted = 0, kept = 0;
@@ -6734,7 +6728,7 @@ static bool snap_CosClientPump(unsigned int client, int lastChunkLen)
 			++g_ceShooterSkips;
 			continue;
 		}
-		const double dist = snap_CosDist(ev, pView);
+		const double dist = snap_CosDist(ev, views);
 		if (dist > range)
 		{
 			++g_ceCulled;
@@ -6773,7 +6767,7 @@ static bool snap_CosClientPump(unsigned int client, int lastChunkLen)
 			continue;
 		}
 		SnapCosPick pick;
-		pick.dist = (unsigned int)snap_CosDist(ev, pView);
+		pick.dist = (unsigned int)snap_CosDist(ev, views);
 		pick.index = nNew + c;
 		pick.len = ev.len;
 		pick.carried = 1;
@@ -6988,19 +6982,20 @@ static void snap_SendToClients()
 		if (snap_ClientInMap(i) == false)
 			continue;
 
-		const SnapViewpoint view = snap_ClientView(i);
+		SnapViewSet views;
+		snap_ClientViews(i, views);
 
 		// Sequences are allocated by the builder, one per chunk, and only when a
 		// payload is actually produced.
 		const unsigned int n = BuildDelta(i, pWorld, pPriority,
 			g_capture.Size(), g_snapFrame, (unsigned int)gametic,
 			g_chunks, g_clientDelta, budget,
-			snap_ChunkLimit((int)i), view);
+			snap_ChunkLimit((int)i), views);
 		if (bPresenceDue)
 			PresenceLog(i, g_snapFrame);
 		// Cosmetic events: worked out before a client with no chunk is
 		// skipped, as its events then go alone.
-		const bool bCosEvents = snap_CosClientPump(i, ((n > 0) && (g_chunks.Size() > 0))
+		const bool bCosEvents = snap_CosClientPump(i, views, ((n > 0) && (g_chunks.Size() > 0))
 			? (int)g_chunks[g_chunks.Size() - 1].length : -1);
 		bool bCosSent = false;
 		if ((n == 0) || (g_chunks.Size() == 0))
