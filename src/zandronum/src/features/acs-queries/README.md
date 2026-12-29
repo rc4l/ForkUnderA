@@ -54,6 +54,6 @@ ACS actor queries: actors found in the blockmap or by class, filtered, sorted an
 - `fuactl scenarios netacsqueries`: the blockmap and class queries, the cap and a held query as CLIENTSIDE
   copies on the player's client, an observer and a late joiner, then on the server, each in its own world
   with its own ids; `FQ_PLAYER` finds every player in the game. It runs on the snapshot netcode at
-  `fua_snap_nolegacy 2`, where taking out the `NETFL_MIRROR` skip finds every barrel twice on a client;
+  level 3, the default; at `fua_snap_nolegacy 2` taking out the `NETFL_MIRROR` skip finds every barrel twice on a client;
   with snapshots off, leaving the imp's `SVC_KILLTHING` unsent (`fua_debug_netdrop=55`) fails the
   clients' alive and dead filters.
