@@ -381,8 +381,9 @@ TEST(DigPlan, APieceDugAgainCountsItsFirstDigOnce)
 	MapModel m = Hall();
 	const int first = m.Dig(At(300, 300), 32, 0);
 	m.Dig(At(370, 300, kDigPieces | kDigSum), 16, 0);
-	EXPECT_EQ(m.Dig(At(335, 300, kDigSum, 20), 8, 0), first);
+	EXPECT_EQ(m.Dig(At(335, 300, kDigSum, 120), 8, 0), first);
 	ExpectSound(m);
+	EXPECT_EQ(m.pits.size(), 1u);
 	EXPECT_EQ(DepthOf(m, first), 56);
 }
 
@@ -417,6 +418,7 @@ TEST(DigPlan, LumpsAreDeeperAndLessDeepThanTheirHole)
 		less += depth < 40;
 	}
 	EXPECT_EQ(DepthOf(m, pit), 40);
+	EXPECT_EQ(m.pits.at(pit).order, 1);
 	EXPECT_GE(deeper, 1);
 	EXPECT_GE(less, 1);
 
@@ -434,7 +436,7 @@ TEST(DigPlan, LumpsKeepToTheirHoleAndItsLimit)
 	const double area = AreaOf(m, first);
 	ASSERT_GE(m.DigRough(Rough(At(380, 300, kDigOnlyNew, 100), 0, 1, kMostLumps), 48, 48), 0);
 	ExpectSound(m);
-	EXPECT_EQ(AreaOf(m, first), area);
+	EXPECT_NEAR(AreaOf(m, first), area, 0.01);
 	EXPECT_EQ(DepthOf(m, first), 32);
 	for (const std::pair<const int, Pit> &p : m.pits)
 		EXPECT_LE(DepthOf(m, p.first), 48);

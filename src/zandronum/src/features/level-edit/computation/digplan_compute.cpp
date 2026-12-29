@@ -293,7 +293,8 @@ void Digger::FindTouched()
 			found.insert(p.left);
 	}
 	m_touched.assign(found.begin(), found.end());
-	std::sort(m_touched.begin(), m_touched.end(), [this](int a, int b) { return m.pits.at(a).order < m.pits.at(b).order; });
+	// [Doruk-Aksoy] Pieces of one pit are as old as each other, and stay by sector so that every machine joins the same.
+	std::stable_sort(m_touched.begin(), m_touched.end(), [this](int a, int b) { return m.pits.at(a).order < m.pits.at(b).order; });
 }
 
 double Digger::DistanceTo(int pit) const
@@ -634,7 +635,7 @@ int MapModel::Dig(const Blast &blast, double depth, double most)
 			const Pit &was = pits.at(joined);
 			const DigRecord part = whole ? was.digs : ComputePartRecord(was.digs, r.area);
 			pit.digs = first ? part : ComputeJoinedRecord(pit.digs, part);
-			pit.order = lump ? order : std::min(pit.order, was.order);
+			pit.order = lump && r.sector < 0 ? order : std::min(pit.order, was.order);
 			first = false;
 		}
 		pit.digs.area = r.area;
