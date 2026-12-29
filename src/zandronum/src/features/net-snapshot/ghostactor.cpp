@@ -4701,6 +4701,17 @@ static void ghost_PsprJumps(unsigned int pl, const PClass* pType, int position, 
 	}
 }
 
+// [Doruk-Aksoy] Whether P_BringUpWeapon would raise a weapon of this class: the pending one, or its powered sister.
+static bool ghost_PsprPends(const player_t& player, const PClass* pType)
+{
+	AWeapon* const pPending = player.PendingWeapon;
+	if ((pPending == WP_NOCHANGE) || (pPending == NULL))
+		return false;
+	AWeapon* const pSister = pPending->SisterWeapon;
+	return (pPending->GetClass() == pType) || ((pSister != NULL)
+		&& (pSister->WeaponFlags & WIF_POWERED_UP) && (pSister->GetClass() == pType));
+}
+
 // [Kaori-Chani] Both layers to one record, false where it is older than a step already made.
 static bool ghost_SettleLayers(unsigned int pl, const GhostPsprRecord& rec)
 {
@@ -4726,6 +4737,14 @@ static bool ghost_SettleLayers(unsigned int pl, const GhostPsprRecord& rec)
 		// WADs lack: counted, and the layer left where it was.
 		++g_psprBadClass;
 		return true;
+	}
+
+	// [Doruk-Aksoy] Else its state would replace the lowering that ends in the raise, which A_Raise then starts over.
+	if (ComputePsprBringsUp((player.ReadyWeapon != NULL) && (player.ReadyWeapon->GetClass() == pType),
+		ghost_PsprPends(player, pType), t.toldClass == st.weaponClass, rec.tic, t.classTic))
+	{
+		t.bSettled = false;
+		P_BringUpWeapon(&player);
 	}
 
 	const bool bHolds = (player.ReadyWeapon != NULL) && (player.ReadyWeapon->GetClass() == pType)
@@ -5039,18 +5058,18 @@ void zx::netsnapshot::SettlePsprites(player_t *player)
 		return;
 	GhostPsprTrack& t = g_psprTrack[pl];
 	const int to = ghost_WeaponTic(pl);
-	unsigned int settled = 0;
-	for (; (settled < t.waiting.Size()) && (t.waiting[settled].tic <= to); ++settled)
+	while ((t.waiting.Size() > 0) && (t.waiting[0].tic <= to))
 	{
-		const GhostPsprRecord rec = t.waiting[settled];
+		const GhostPsprRecord rec = t.waiting[0];
 		// [Kaori-Chani] A record that includes a jump still on its way waits for it.
 		if (t.bSettled && (ComputeJumpWithin(rec.st.jumps, t.heard) == false)
 			&& (++t.late < GHOST_PSPR_PATIENCE))
 			break;
 		t.late = 0;
+		// [Doruk-Aksoy] Off the list first, as a raise it starts drops stale records from it (NoteWeaponRaise).
+		t.waiting.Delete(0);
 		ghost_SettlePSprite((unsigned int)pl, rec);
 	}
-	t.waiting.Delete(0, (int)settled);
 	if (t.bSettled && (player->ReadyWeapon != NULL)
 		&& ((t.waiting.Size() == 0) || (t.waiting[0].tic > to)))
 	{

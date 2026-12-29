@@ -518,9 +518,10 @@ the entry once with the jumps it includes. A shot told first runs the entry befo
 the first went from every switch to none, and the second from 40 to 55% of them at 70 to 105 ms of
 jitter to none; `netweaponswitch` judges both. A raise quicker than the record of a jump in Ready's
 head still ran the entry twice for a watched player, in 11% of switches simulated: their weapon now
-goes only up to the tic they are played at, which leaves none to 70 ms of jitter. Still inexact: a
-raise shorter than the link's jitter, whose record can come before the weapon is held here, takes no
-jump of Ready's head till the next record.
+goes only up to the tic they are played at, which leaves none to 70 ms of jitter. A record of the
+raise can come before the last weapon is down here, as after a slow client's lost tics: it now
+raises the new one itself (`ComputePsprBringsUp`), where it used to take the lowering's place and
+have the raise start over. Still inexact: a record that comes before the switch is told here.
 
 **A jump the server told goes in with the record it belongs to.** A client skips an `A_Jump` its
 weapon runs, so the server tells each one, in a reliable command that comes ahead of its tic's
