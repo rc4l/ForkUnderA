@@ -50,9 +50,6 @@ int ComputeLastTic(int tic, int newestTic);
 // [Kaori-Chani] A death's copies may have held the leave to `heldTic`.
 int ComputeLastOver(const SnapHeard& heard, int overTic, int newestTic, int heldTic);
 
-// [Kaori-Chani] A state's shortest stay, as a fast or a slow monster has it.
-int ComputeStayLeast(int tics, bool bFast, bool bSlow);
-
 // [Kaori-Chani] What the instant frames an actor may enter from one, by each jump on them, hold.
 #define SNAPLAST_STOPS	1u
 #define SNAPLAST_MAKES	2u
@@ -113,6 +110,16 @@ int ComputeLastLeft(State* p, int left, int most, const Ops& ops, Visit visit)
 		at += stay;
 	}
 	return (at <= most) ? at : -1;
+}
+
+// [Doruk-Aksoy] Whether one SetState entering `p` runs on to its Stop, which destroys the actor: every state on the way is one it passes (asked once each, in order), a chain past `most` taken as a loop that rests.
+template <typename State, typename Next, typename Passes>
+bool ComputeDeadEnds(State* p, int most, Next next, Passes passes)
+{
+	for (int n = 0; p != NULL; p = next(p))
+		if ((passes(p) == false) || (++n > most))
+			return false;
+	return true;
 }
 
 // [Kaori-Chani] The captures a kept record goes on in once every client has it, for the flight to

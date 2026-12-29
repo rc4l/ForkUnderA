@@ -533,6 +533,18 @@ test("a Direct3D pass skips what its API lacks and judges the rest against Vulka
   assert.deepEqual(o.sides.map((s) => [s.name, s.api]), [["vk", undefined], ["d11_vk", "d3d11"]]);
 });
 
+// [Doruk-Aksoy] A judge of the world alone, such as two builds' traces side by side, has nothing a backend API changes.
+test("a scenario that judges only the world skips every backend API pass", () => {
+  const judge = async () => ({ lines: [], failed: 0 });
+  judge.judgedAlone = true;
+  judge.worldOnly = true;
+  const opts = { sides: [{ name: "reference" }, { name: "ours" }] };
+  for (const api of ["opengl", "d3d11", "d3d12", "webgpu"]) assert.match(apiOptions(api)(opts, judge).skip, /judges only the world/);
+  const pictures = async () => ({ lines: [], failed: 0 });
+  pictures.judgedAlone = true;
+  assert.equal(apiOptions("opengl")(opts, pictures).skip, undefined);
+});
+
 test("a WebGPU run of a scenario judged against itself runs on WebGPU alone with its own limits", () => {
   const w = webgpuOptions({ name: "particles", counter: { command: "c" }, sides: [{ name: "vk", cvars: { s: 1 } }] }, compareCounter);
   assert.deepEqual(w.sides, [{ name: "wgpu", cvars: { s: 1 }, api: "webgpu" }]);

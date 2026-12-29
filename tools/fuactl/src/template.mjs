@@ -97,7 +97,8 @@ export function sideApiArgs(opts = {}) {
 function withEngine({ port, map, iwad, wadPath, side = {}, size, pinned = false }, body) {
   const want = launchMode({ api: side.api });
   // [Doruk-Aksoy] Muted unless the side's own launchCvars say otherwise, so a scenario on the default sides plays nothing aloud.
-  return withLockedInstance({ port, map, iwad, file: wadPath, api: side.api, offline: !!side.offline, windowMessages: !!side.windowMessages, extra: { ...MUTE, ...side.launchCvars }, width: size[0], height: size[1] }, async (c, inst) => {
+  // [Doruk-Aksoy] A side's engine, when it names one, runs it in place of the build under test (a reference build beside ours).
+  return withLockedInstance({ port, map, iwad, file: wadPath, api: side.api, offline: !!side.offline, windowMessages: !!side.windowMessages, extra: { ...MUTE, ...side.launchCvars }, width: size[0], height: size[1], engine: side.engine }, async (c, inst) => {
     await assertLaunchMode(c, side.name, want);
     await cap.exec(c, "r_drawplayersprites 0");
     for (const line of sideCommands(pinned ? { ...side, commands: [] } : side)) await cap.exec(c, line);
@@ -383,6 +384,8 @@ export function apiOptions(api, { uzdoom = true } = {}) {
   return (opts, compare = compareTemplate) => {
     const lacking = (opts.needs || []).find((n) => run.lacks.includes(n));
     if (lacking) return { skip: `it needs ${API_NEEDS[lacking]}, which ${run.label} lacks` };
+    // [Doruk-Aksoy] A judge marked worldOnly reads no picture, so another API changes nothing it measures.
+    if (compare.worldOnly) return { skip: `it judges only the world, which ${run.label} does not change` };
     // [Doruk-Aksoy] A netgame runs again with every client on the API, where the API can play one.
     if (compare.netgame) return run.netgames ? { ...opts, configs: (opts.configs || []).map((c) => ({ ...c, api })) } : { skip: `it judges a netgame of locked Vulkan clients, which --${api} does not change` };
     if (!run.readsBackAtOnce && (opts.needs || []).includes("readback")) return { skip: `it reads each presented frame back at once, which ${run.label} does only later` };

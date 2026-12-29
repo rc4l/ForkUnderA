@@ -148,6 +148,8 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	out.sizeH = newest.sizeH;
 	out.floorclip = newest.floorclip;
 	out.tics = newest.qtics;
+	out.subPhase = newest.subPhase;
+	out.subCarry = newest.subCarry;
 	out.stateIdx = newest.qstate;
 	out.eventSeq = g.eventSeq;
 	out.extrapolated = false;
