@@ -20,6 +20,9 @@ int ReportedServerTic(int held);
 // [rc4l] Stalls a server's tick at tic as fua_debug_server_stall_ms asks.
 void StallServerForTest(int tic);
 
+// [Doruk-Aksoy] Runs the map command fua_debug_map_on_join names, once, as a server takes a snapshot request.
+void ChangeMapForTest();
+
 }} // namespace zx::netprotocol
 
 #endif // ZX_TESTFAULTS_H

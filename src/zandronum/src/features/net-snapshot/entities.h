@@ -264,6 +264,9 @@ bool GhostFlightOver(unsigned int id);
 // [Kaori-Chani] The turns a present ghost's end told in its head's place, false for none.
 bool GhostEndTurns(unsigned int id, unsigned int& turns);
 
+// [Doruk-Aksoy] The turns a lasting Death took from GhostHeadEntry's head to its last branch, false where none are told (ended.md).
+bool GhostWayTurns(unsigned int id, unsigned int& turns);
+
 // [Kaori-Chani] A present ghost's place on its recorded path on record tic `tic`, false for none
 // (ComputeGhostPathAt, c44d16).
 bool GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z);

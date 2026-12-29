@@ -148,6 +148,7 @@ TEST(IwadAllow, TheAllowlistIsTheOneCompiledInFromTheRepoFile)
 	// tests below rather than silently shipping a wider one.
 	EXPECT_TRUE(IsFreeIwadName("freedoom2.wad"));
 	EXPECT_TRUE(IsFreeIwadName("megagame.wad"));
+	EXPECT_TRUE(IsFreeIwadName("SSN_GAME.wad"));
 	EXPECT_FALSE(IsFreeIwadName("doom2.wad"));
 	EXPECT_FALSE(IsFreeIwadName("rekkrsa.wad"));
 }
@@ -212,6 +213,16 @@ TEST(DownloadedFile, AcceptsMegaManEightBitDeathmatch)
 	EXPECT_EQ(DownloadVerdict::Allowed,
 		ClassifyDownloadedFile("megagame.wad", true, kPwadHeader, sizeof kPwadHeader,
 			"ba6eadf3d054107d449a6e1cc6add58cf2ba33d49ca0f0f91fa47a4a403f1ad0"));
+}
+
+// [rc4l] Its owner's own copy, PWAD magic too, and no other file by that name.
+TEST(DownloadedFile, AcceptsSunsetStreetNinja)
+{
+	EXPECT_EQ(DownloadVerdict::Allowed,
+		ClassifyDownloadedFile("ssn_game.wad", true, kPwadHeader, sizeof kPwadHeader,
+			"70cf322fb03ba05f4c915122307011b1f49e3c65490d829301f216d774169c78"));
+	EXPECT_EQ(DownloadVerdict::UnvouchedIwadBuild,
+		ClassifyDownloadedFile("ssn_game.wad", true, kPwadHeader, sizeof kPwadHeader, kNotAnyBuild));
 }
 
 TEST(DownloadedFile, RefusesAnAllowlistedNameWhoseBytesWeHaveNotVouchedFor)

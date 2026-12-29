@@ -2,6 +2,7 @@
 'use strict';
 
 (function (root) {
+  const { database } = typeof require === 'function' ? require('./db.js') : root.FuaDb;
   const DB = 'fua-folder', STORE = 'folder', KEY = 'chosen';
   // [rc4l] How deep and how far a search goes, for a player who gives a folder with everything in it.
   const DEPTH = 5, ENTRIES = 20000;
@@ -48,19 +49,9 @@
   }
 
   // [rc4l] One record kept in IndexedDB, which can hold a folder's handle where localStorage cannot.
-  function record(idb = root.indexedDB) {
-    const run = (mode, body) => new Promise((resolve, reject) => {
-      const req = idb.open(DB, 1);
-      req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-      req.onerror = () => reject(req.error);
-      req.onsuccess = () => {
-        const tx = req.result.transaction(STORE, mode);
-        const asked = body(tx.objectStore(STORE));
-        tx.oncomplete = () => resolve(asked.result);
-        tx.onabort = () => reject(tx.error);
-      };
-    });
-    return { get: () => run('readonly', (s) => s.get(KEY)), put: (value) => run('readwrite', (s) => s.put(value, KEY)) };
+  function record(idb) {
+    const run = database(DB, { [STORE]: undefined }, idb && (() => idb));
+    return { get: () => run(STORE, 'readonly', (s) => s.get(KEY)), put: (value) => run(STORE, 'readwrite', (s) => s.put(value, KEY)) };
   }
 
   // [rc4l] The player's folder, none until choose or recall: ready once the browser lets the page use it, and had the wanted files it held last time.

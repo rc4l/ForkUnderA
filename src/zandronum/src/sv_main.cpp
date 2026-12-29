@@ -1530,6 +1530,18 @@ void SERVER_ConnectNewPlayer( BYTESTREAM_s *pByteStream )
 	ULONG								ulCountdownTicks;
 	AInventory							*pInventory;
 
+	zx::netprotocol::ChangeMapForTest( );
+
+	// [Doruk-Aksoy] The map command starts its new game a tic or two later, and that takes everyone out of the game.
+	if ( zx::netsession::ComputeJoinWaitsForNewMap( g_aClients[g_lCurrentClient].State == CLS_AUTHENTICATED,
+		g_aClients[g_lCurrentClient].State == CLS_AUTHENTICATED_BUT_OUTDATED_MAP,
+		( gameaction == ga_newgame ) || ( gameaction == ga_newgame2 )))
+	{
+		g_aClients[g_lCurrentClient].State = CLS_AUTHENTICATED_BUT_OUTDATED_MAP;
+		g_aClients[g_lCurrentClient].bAwaitsNewMap = true;
+		return;
+	}
+
 	// If the client hasn't authenticated his level, don't accept this connection.
 	if ( g_aClients[g_lCurrentClient].State < CLS_AUTHENTICATED )
 	{
@@ -2301,6 +2313,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 
 	// Client is now connected to the server.
 	g_aClients[lClient].State = CLS_CONNECTED;
+	g_aClients[lClient].bAwaitsNewMap = false;
 
 	// [Kaori-Chani] features/net-snapshot: the slot's state starts afresh, the attempt accepted.
 	zx::netsnapshot::ClientConnected( lClient );
@@ -3554,6 +3567,7 @@ void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, L
 
 	g_aClients[ulClient].Address.Clear( );
 	g_aClients[ulClient].State = CLS_FREE;
+	g_aClients[ulClient].bAwaitsNewMap = false;
 	g_aClients[ulClient].ulLastGameTic = 0;
 	playeringame[ulClient] = false;
 	zx::levelexit::PlayerLeft( int( ulClient ));	// [Doruk-Aksoy] features/level-exit
@@ -4178,6 +4192,13 @@ void SERVER_LoadNewLevel( const char *pszMapName )
 	{
 		if ( SERVER_GetClient( ulIdx )->State == CLS_AUTHENTICATED )
 			SERVER_GetClient( ulIdx )->State = CLS_AUTHENTICATED_BUT_OUTDATED_MAP;
+
+		// [Doruk-Aksoy] A joiner held for this map is asked for it now rather than at its next request, 3 seconds on.
+		if ( SERVER_GetClient( ulIdx )->bAwaitsNewMap )
+		{
+			SERVER_GetClient( ulIdx )->bAwaitsNewMap = false;
+			SERVER_RequestClientToAuthenticate( ulIdx );
+		}
 	}
 }
 

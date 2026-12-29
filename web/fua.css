@@ -49,19 +49,26 @@ canvas { display: block; width: 100%; height: 100%; outline: none; background: #
 #iwad[hidden] { display: none; }
 #iwad h1 { margin: 0; color: #f1f2f4; font-size: 24px; line-height: 1.25; font-weight: 650; text-wrap: balance; }
 #iwad p { margin: 0; text-wrap: pretty; }
-#iwad .words { display: flex; flex-direction: column; gap: 8px; }
-#iwad .notice { padding: 14px 16px; border-radius: 8px; background: #33240f; color: #ffdcab; line-height: 1.45; overflow-wrap: anywhere; }
-#iwad .zone { min-height: 190px; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; border: 2px dashed #596273; border-radius: 8px; background: #101317; text-align: center; overflow-wrap: anywhere; }
+#iwad .words { display: grid; gap: 8px; }
+/* [rc4l] A notice lies over what it stands in for, and the zone has room for the longest one, so nothing around either moves. */
+#iwad .notice { color: #ffdcab; line-height: 1.45; overflow-wrap: anywhere; }
+#iwad .words > :is(p, .notice) { grid-area: 2 / 1; }
+#iwad .words > p:has(+ .notice) { visibility: hidden; }
+#iwad .zone { min-height: 216px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border: 2px dashed #596273; border-radius: 8px; background: #101317; text-align: center; overflow-wrap: anywhere; }
 #iwad .zone.folder { border: 2px solid #434b58; }
 #iwad .zone.done { border: 2px solid #2f7d45; }
 #iwad .zone.over { border: 2px solid #b32bff; background: rgba(154, 34, 230, 0.2); }
+#iwad .zone.wrong { border: 2px solid #a8701c; }
+#iwad .zone > div { max-width: 100%; }
 #iwad .zone strong { display: block; color: #f1f2f4; font-size: 18px; font-weight: 600; }
+#iwad .zone.wrong strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #iwad .zone svg { color: #d6a6ff; }
 #iwad .zone.done svg { color: #4cc46b; }
+#iwad .zone.wrong svg { color: #ffb84d; }
 #iwad .list { display: flex; flex-direction: column; gap: 10px; }
 #iwad .list > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 8px 18px; border-radius: 8px; background: #101317; color: #f1f2f4; font-size: 17px; font-weight: 600; }
 #iwad .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-#iwad button { min-height: 44px; padding: 0 20px; border: 1px solid #434b58; border-radius: 7px; background: #262b33; color: #f1f2f4; font: 600 16px/1.2 system-ui, sans-serif; cursor: pointer; }
+#iwad button:not(.icon) { min-height: 44px; padding: 0 20px; border: 1px solid #434b58; border-radius: 7px; background: #262b33; color: #f1f2f4; font: 600 16px/1.2 system-ui, sans-serif; cursor: pointer; }
 #iwad button.main { border-color: #9a22e6; background: #9a22e6; color: #fff; }
 #iwad button.play { width: 100%; min-height: 52px; font-size: 18px; font-weight: 650; color: #fff; }
 #iwad button.play.ready { border-color: #1a7f37; background: #1a7f37; }
@@ -81,13 +88,97 @@ body.dropping::after { content: ""; position: fixed; inset: 0; border: 4px solid
   #iwad > * { flex: 1 1 100%; }
   #iwad > .touch, #iwad > .touch + .play { flex: 1 1 0; }
 }
+/* [rc4l] Both pop-ups' icon buttons, and the line a file the player gave shows on (elements.js). */
+button.icon { flex: none; width: 42px; height: 44px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 7px; background: none; color: #c3c8d0; cursor: pointer; }
+button.icon:hover { background: #2b313b; color: #fff; }
+button.icon:focus-visible { outline: 3px solid #d6a6ff; outline-offset: -1px; }
+button.icon:disabled { background: none; cursor: default; }
+button.icon .tick { color: #4cc46b; }
+button.icon .trash { color: #ff5f5f; }
+button.icon:disabled .trash { color: #6d7683; }
+.given { flex: none; height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 8px 0 16px; border: 2px solid #4cc46b; border-radius: 8px; background: #101317; color: #f1f2f4; }
+.given > :first-child { flex: none; }
+.given > div { flex: 1; min-width: 0; color: #ffdcab; font-size: 14px; line-height: 1.35; }
+.given strong { display: block; overflow: hidden; color: #f1f2f4; font-size: 16px; line-height: 1.3; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.given.wrong { border-color: #a8701c; }
+.given .warning { color: #ffb84d; }
+@media (min-width: 560px) { .given { height: 72px; } }
+/* [rc4l] The pop-up over the player's settings files (inidialog.js), on the loading screen or over the game. Its sizes come from the room the game leaves: a wide one lines its rows up in columns, a narrow one stacks them and leaves the path out. */
+#ini-link { position: absolute; top: 0; right: 0; padding: 4px 10px 14px; border: 0; background: none; color: #c3c8d0; font: 12px/1.4 system-ui, sans-serif; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+#ini-link:hover { color: #fff; }
+#ini-link:focus-visible { outline: 3px solid #d6a6ff; outline-offset: -3px; }
+#ini { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--bg); color-scheme: dark; container: page / inline-size; }
+#ini.playing { background: rgba(0, 0, 0, 0.62); }
+#ini[hidden], #ini :is(.recent, .or, .naming, .end)[hidden] { display: none; }
+#ini > section { position: relative; flex: 0 1 auto; width: 100%; max-width: clamp(540px, 64cqw, 1040px); max-height: 100%; padding: clamp(18px, 3cqw, 28px); display: flex; flex-direction: column; gap: 16px; overflow-y: auto; background: var(--panel); border: 1px solid #323844; border-radius: 10px; color: #c3c8d0; font-size: 16px; line-height: 1.5; outline: none; }
+#ini .close { position: absolute; top: 14px; right: 14px; width: 44px; }
+#ini .words { flex: none; display: flex; flex-direction: column; gap: 6px; }
+#ini h1 { margin: 0; padding-right: 40px; color: #f1f2f4; font-size: 24px; line-height: 1.25; font-weight: 650; }
+#ini p { margin: 0; text-wrap: pretty; }
+#ini .recent { container: inis / inline-size; flex: none; display: flex; flex-direction: column; gap: 8px; }
+#ini .recent:has(.row:nth-child(3)) { flex: 0 1 auto; min-height: 170px; }
+#ini .columns { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 14px; align-items: center; }
+#ini .recent > .columns { flex: none; overflow: hidden; scrollbar-gutter: stable; padding: 0 97px 0 17px; color: #a3aab4; font-size: 14px; line-height: 1.3; }
+#ini h2 { grid-column: 1 / -1; margin: 0 0 0 -17px; color: #f1f2f4; font-size: 16px; font-weight: 650; }
+#ini .recent > .columns span { display: none; }
+#ini .files { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; border: 1px solid #3d4552; border-radius: 8px; background: #101317; display: flex; flex-direction: column; }
+#ini .files:focus-visible { outline: 3px solid #d6a6ff; outline-offset: -1px; }
+#ini .end { flex: none; height: 1px; }
+#ini .row { position: relative; flex: none; border-bottom: 1px solid #262c35; }
+#ini .row:not(:has(+ .row)) { border: 0; }
+#ini .row.on::after { content: ""; position: absolute; inset: 0 0 -1px; border: 2px solid #4cc46b; border-radius: 7px; pointer-events: none; }
+#ini .row.on:not(:has(+ .row))::after { bottom: 0; }
+#ini .line { display: flex; align-items: center; padding-right: 4px; }
+#ini .line:has(+ .naming:not([hidden])) { visibility: hidden; }
+#ini .line > .columns { flex: 1; min-width: 0; min-height: 56px; padding: 7px 8px 7px 16px; border: 0; background: none; color: #c3c8d0; font: 14px/1.35 system-ui, sans-serif; text-align: left; cursor: pointer; }
+#ini .line > .columns:focus-visible { outline: 3px solid #d6a6ff; outline-offset: -3px; border-radius: 7px; }
+#ini .line > .columns > * { grid-column: 2; min-width: 0; }
+#ini .line > .columns > i { grid-area: 1 / 1 / span 3; width: 18px; height: 18px; margin: 1px; border: 2px solid #6b7483; border-radius: 50%; }
+#ini .on i { border-color: #4cc46b; background: #4cc46b; box-shadow: inset 0 0 0 3px #101317; }
+#ini .line strong { color: #f1f2f4; font-size: 16px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+#ini .path { display: none; color: #98a0ab; overflow-wrap: anywhere; }
+#ini .naming { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 4px 0 10px; }
+#ini .naming > span { flex: none; padding: 0 6px; }
+#ini .naming input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 7px; background: #262c35; color: #f1f2f4; font: 600 16px system-ui, sans-serif; outline: none; }
+#ini .or { flex: none; display: flex; align-items: center; gap: 14px; font-size: 15px; line-height: 1; }
+#ini .or::before, #ini .or::after { content: ""; flex: 1; height: 1px; background: #3d4552; }
+#ini .place { flex: none; }
+#ini .add { height: 52px; display: flex; align-items: center; gap: 14px; border-radius: 8px; }
+#ini .add > :not(.main) { display: none; }
+#ini .add strong { flex: 1; color: #f1f2f4; font-weight: 600; }
+#ini .add svg { flex: none; color: #d6a6ff; }
+#ini :is(.main, .use) { flex: 1; min-height: 44px; padding: 0 20px; border: 1px solid #9a22e6; border-radius: 7px; background: #9a22e6; color: #fff; font: 600 16px/1.2 system-ui, sans-serif; cursor: pointer; }
+#ini .add .main { align-self: stretch; }
+#ini .add.over { padding: 10px 14px 10px 16px; border: 2px solid #b32bff; background: rgba(154, 34, 230, 0.2); }
+#ini .add.over > * { display: block; }
+#ini .use { flex: none; width: 100%; min-height: 52px; border-color: #1a7f37; background: #1a7f37; font-size: 18px; font-weight: 650; }
+#ini .use:disabled { border-color: #2b3038; background: #1b1f25; color: #7d8693; cursor: default; }
+#ini :is(.main, .use):focus-visible { outline: 3px solid #d6a6ff; outline-offset: 2px; }
+/* [rc4l] The headings keep the scroll bar's room too, so they stand over their columns in every browser. */
+#ini :is(section, .files, .recent > .columns)::-webkit-scrollbar { width: 16px; }
+#ini :is(section, .files)::-webkit-scrollbar-track { background: #232933; border-left: 1px solid #3d4552; }
+#ini :is(section, .files)::-webkit-scrollbar-thumb { background: #98a2b3; border: 3px solid #232933; border-radius: 8px; min-height: 44px; }
+#ini :is(section, .files)::-webkit-scrollbar-thumb:hover { background: #c3c8d0; }
+@supports not selector(::-webkit-scrollbar) { #ini :is(section, .files) { scrollbar-color: #98a2b3 #232933; } }
+@container inis (min-width: 600px) {
+  #ini .columns { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.1fr) 148px; }
+  #ini h2 { grid-column: 1 / span 2; }
+  #ini .recent > .columns span, #ini .path { display: block; }
+  #ini .line > .columns > * { grid-column: auto; }
+  #ini .line > .columns > i { grid-area: auto; }
+}
+@container page (min-width: 560px) {
+  #ini .add { height: 72px; padding: 10px 14px 10px 16px; border: 2px dashed #596273; background: #101317; }
+  #ini .add > :not(.main) { display: block; }
+  #ini .add .main { flex: none; align-self: center; }
+}
 #error { position: absolute; inset: 16px; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: auto; background: var(--panel); border-left: 4px solid var(--accent); }
 #error[hidden], #report[hidden] { display: none; }
 #error-text { margin: 0; white-space: pre-wrap; }
 #report { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #report p { flex-basis: 100%; margin: 0; color: var(--muted); }
 #report button { background: #20242b; color: var(--fg); border: 1px solid #2a2f37; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
-footer { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 16px; }
+footer { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 16px; }
 #discord { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 6px; color: var(--fg); text-decoration: none; }
 #discord:hover, #discord:focus-visible { color: #fff; background: #5865f2; }
 #legal { color: var(--muted); font-size: 12px; }

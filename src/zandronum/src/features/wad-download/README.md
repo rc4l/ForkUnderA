@@ -83,7 +83,8 @@ authoritative source yet. They are unaffected as IWADs a player already owns.
 
 The list lives in **`config/iwadallowlist.txt`** — Freedoom (all spellings), Blasphemer,
 Chex Quest 1–3 incl. the Vanilla edition, HacX 1.2 and 2.0, Harmony, Action Doom 2, The Adventures
-of Square, REKKR, and Mega Man 8-bit Deathmatch (`megagame.wad`). Filenames follow the engine's own
+of Square, REKKR, Mega Man 8-bit Deathmatch (`megagame.wad`), and Sunset Street Ninja
+(`ssn_game.wad`). Filenames follow the engine's own
 `wadsrc/static/iwadinfo.txt` "Names" block, so every spelling the loader accepts is covered.
 
 Note what is *not* there and how little it takes: REKKR shipped free as `rekkr.wad`, while "Sunken
@@ -175,8 +176,9 @@ and byte size match the published v1.4 records — and both were opened to confi
 lumps `iwadinfo.txt` identifies them by. `megagame.wad` came from the official cutstuff
 `mm8bdm-v6b-3.2.1-win64` archive; do not be misled by its `ENDOOM`, which is Doom II's sign-off text
 copied into an otherwise empty IWAD skeleton whose real content lives in `mm8bdm-v6b.pk3`.
+`ssn_game.wad` came from the game's owner, who says it is freeware.
 
-**PWAD magic on IWADs.** Chex Quest and MM8BDM both ship their IWADs with `PWAD` magic; the engine
+**PWAD magic on IWADs.** Chex Quest, MM8BDM and Sunset Street Ninja all ship their IWADs with `PWAD` magic; the engine
 loads them as IWADs by lump matching. That is why the hash gate keys off the IWAD *slot* as well as
 the header — a magic-only test skips exactly those files.
 

@@ -164,6 +164,58 @@ TEST(SnapshotEnded, APathAMirrorCantTakeTellsNone)
 	EXPECT_FALSE(ComputeEndTurns(loops, 17, TurnOps(), t)) << "sixteen taken";
 }
 
+// [Doruk-Aksoy] A Death that lasts tells its way only where a client effect stands ahead of its last branch, the state it rests in left out of the turns.
+TEST(SnapshotEnded, ALastingDeathTellsItsWayOnlyForAnEffectAheadOfAJump)
+{
+	TurnState rest = { NULL, { NULL, NULL } }, branch = { &rest, { &rest, NULL } };
+	TurnState other = { NULL, { NULL, NULL } };
+	TurnState jump = { NULL, { &other, &branch } }, head = { &jump, { NULL, NULL } };
+	TurnState* const path[] = { &head, &jump, &branch, &rest };
+	SnapEndTurns t;
+	auto only = [](const TurnState* p) { return [p](const TurnState* q) { return q == p; }; };
+	EXPECT_TRUE(ComputeWayTold(path, 4, TurnOps(), only(&head), t));
+	EXPECT_EQ(2u, t.value);
+	EXPECT_TRUE(ComputeWayTold(path, 4, TurnOps(), only(&jump), t)) << "the jump's own frame";
+	EXPECT_FALSE(ComputeWayTold(path, 4, TurnOps(), only(&branch), t)) << "told by its last branch";
+	EXPECT_FALSE(ComputeWayTold(path, 4, TurnOps(), only(NULL), t));
+	EXPECT_FALSE(ComputeWayTold(path, 2, TurnOps(), only(&head), t)) << "no jump taken yet";
+	EXPECT_FALSE(ComputeWayTold(path, 1, TurnOps(), only(&head), t));
+	TurnState* const odd[] = { &jump, &rest };
+	EXPECT_FALSE(ComputeWayTold(odd, 2, TurnOps(), only(&jump), t)) << "a state it doesn't name";
+}
+
+// [Doruk-Aksoy] A mirror walks a told way back to the states before the last branch and that branch's first, and to none where the walk ends or runs long.
+TEST(SnapshotEnded, AToldWayWalksToItsLastBranch)
+{
+	TurnState rest = { NULL, { NULL, NULL } }, far = { &rest, { &rest, NULL } };
+	TurnState near = { NULL, { &rest, &far } }, jump = { NULL, { &near, NULL } };
+	TurnState head = { &jump, { NULL, NULL } };
+	TurnState* const path[] = { &head, &jump, &near, &far, &rest };
+	SnapEndTurns t;
+	ASSERT_TRUE(ComputeWayTold(path, 5, TurnOps(), [](const TurnState*) { return true; }, t));
+	TurnState* out[8];
+	unsigned int n = 0;
+	EXPECT_EQ(&far, ComputeWayWalk(&head, t.value, TurnOps(), out, 8, n));
+	ASSERT_EQ(3u, n);
+	EXPECT_EQ(&head, out[0]);
+	EXPECT_EQ(&jump, out[1]);
+	EXPECT_EQ(&near, out[2]);
+	EXPECT_EQ(NULL, ComputeWayWalk(&head, t.value, TurnOps(), out, 2, n)) << "past the most";
+	EXPECT_EQ(NULL, ComputeWayWalk(&rest, 1u, TurnOps(), out, 8, n)) << "a chain that ends";
+	EXPECT_EQ(NULL, ComputeWayWalk((TurnState*)NULL, 1u, TurnOps(), out, 8, n));
+	EXPECT_EQ(0u, n);
+}
+
+// [Doruk-Aksoy] A told way runs once a Death, a later Death of the same actor again, and never with a seed.
+TEST(SnapshotEnded, AToldWayRunsOnceADeath)
+{
+	EXPECT_TRUE(ComputeWayRuns(false, false, 0, 100));
+	EXPECT_FALSE(ComputeWayRuns(false, true, 100, 100)) << "a copy";
+	EXPECT_FALSE(ComputeWayRuns(false, true, 100, 90)) << "one from before";
+	EXPECT_TRUE(ComputeWayRuns(false, true, 100, 101)) << "raised and killed again";
+	EXPECT_FALSE(ComputeWayRuns(true, false, 0, 100)) << "an old corpse's";
+}
+
 // [Kaori-Chani] The way a state went, one that names its own next state told as going on to it.
 TEST(SnapshotEnded, ATurnIsTheStateItWentTo)
 {

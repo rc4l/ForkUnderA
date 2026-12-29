@@ -847,20 +847,17 @@ bool ConsumeJoinReady()
 }
 
 // [Doruk-Aksoy] An opaque strip, under the header bar when one is up, so nothing shows through the text and the tabs stay in view.
-// [rc4l] Or along the bottom edge, where the join screen puts its key hint.
-static NoticeStrip PlaceStrip( bool atBottom )
+static NoticeStrip PlaceStrip( )
 {
 	const int virtW = 640;
 	const int virtH = 400;
-	int bandY = 9;
 	int bandH = SkinFont( )->GetHeight( ) + 6;
 	int ignoreX = 0;
+	int ignoreY = 0;
 	int ignoreW = virtW;
-	screen->VirtualToRealCoordsInt( ignoreX, bandY, ignoreW, bandH, virtW, virtH, false, true );
+	screen->VirtualToRealCoordsInt( ignoreX, ignoreY, ignoreW, bandH, virtW, virtH, false, true );
 
-	if ( atBottom )
-		return ComputeFooterStrip( SCREENHEIGHT, bandH );
-	return ComputeNoticeStrip(( g_NoticeTop != NULL ) ? g_NoticeTop( ) : 0, bandY, bandH );
+	return ComputeNoticeStrip(( g_NoticeTop != NULL ) ? g_NoticeTop( ) : 0, bandH );
 }
 
 // [Doruk-Aksoy] The strip's band or its fill, as the style's picture or its gradient.
@@ -949,35 +946,26 @@ void DrawJoinReadyNotice( bool afterMenus )
 	}
 	else
 	{
-		text = progress;
+		// [rc4l] The bar the join screen draws too, green from the left with a sweeping sheen, holding steady.
+		std::string file;
+		long long received = 0, total = -1;
+		DrawDownloadBar( progress, waddownload::Progress( file, received, total ) ? ComputeDownloadFraction( received, total ) : 0.f );
+		return;
 	}
 
-	// Ready pulses hard, because it wants to be noticed and then acted on; progress holds steady.
-	float alpha = 1.0f;
-	if ( bReady )
-	{
-		const double phase = ( gametic % 46 ) / 46.0;
-		alpha = 0.35f + 0.65f * static_cast<float>( fabs( 1.0 - 2.0 * phase ));
-	}
-
-	// [Doruk-Aksoy] Progress fills green from the left with a sweeping sheen; ready fills the strip and pulses gold.
-	std::string file;
-	long long received = 0, total = -1;
-	const float fraction = bReady ? 1.f
-		: ( waddownload::Progress( file, received, total ) ? ComputeDownloadFraction( received, total ) : 0.f );
+	// [Doruk-Aksoy] Ready fills the strip and pulses gold, hard, because it wants to be noticed and then acted on.
+	const double phase = ( gametic % 46 ) / 46.0;
+	const float alpha = 0.35f + 0.65f * static_cast<float>( fabs( 1.0 - 2.0 * phase ));
 
 	// [rc4l] The text is drawn OPAQUE, and the pulse lives in the band behind it and in the colour.
-	EColorRange colour = SkinTextColor( SkinInk::Bright );
-	if ( bReady )
-		colour = SkinTextColor( (( gametic % 46 ) < 23 ) ? SkinInk::Heading : SkinInk::Bright );
+	const EColorRange colour = SkinTextColor( (( gametic % 46 ) < 23 ) ? SkinInk::Heading : SkinInk::Bright );
 
-	DrawStrip( PlaceStrip( false ), text, fraction, bReady ? SkinPart::StripReady : SkinPart::StripFill,
-		alpha, colour );
+	DrawStrip( PlaceStrip( ), text, 1.f, SkinPart::StripReady, alpha, colour );
 }
 
-void DrawStatusStrip( const char *text, float fraction, bool atBottom )
+void DrawDownloadBar( const char *text, float fraction )
 {
-	DrawStrip( PlaceStrip( atBottom ), text, fraction, SkinPart::StripFill, 1.f, SkinTextColor( SkinInk::Bright ) );
+	DrawStrip( PlaceStrip( ), text, fraction, SkinPart::StripFill, 1.f, SkinTextColor( SkinInk::Bright ) );
 }
 
 } // namespace zx

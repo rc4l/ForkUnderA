@@ -35,4 +35,9 @@ LevelAuthVerdict ComputeLevelAuthVerdict(bool identityHolds, const char *askedMa
 	return checksumMatches ? LevelAuthVerdict::Accept : LevelAuthVerdict::RejectLevel;
 }
 
+bool ComputeJoinWaitsForNewMap(bool authenticated, bool authenticatedOldMap, bool newGamePending)
+{
+	return newGamePending && (authenticated || authenticatedOldMap);
+}
+
 }} // namespace zx::netsession
