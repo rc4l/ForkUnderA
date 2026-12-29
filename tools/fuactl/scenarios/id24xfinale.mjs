@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] ID24 finale lumps (UMAPINFO endfinale, features/id24-finale), ours only since UZDoom has none: exit 0 when a cast call walks each member on
 // with its greeting, loops its alive frames, dies on a key with its death sounds and starts over after the last; when a bunny scroller hands on to
 // its overlay pictures and, with donextmap, to the next map; when an art screen follows the exit text and goes on to the next map; when the secret
-// exit skips the finale; and when an unreadable lump says why and falls back to the end picture. On a server and its clients a donextmap finale
+// exit or CHANGELEVEL_NOFINALE skips the finale; and when an unreadable lump says why and falls back to the end picture. On a server and its clients a donextmap finale
 // plays nowhere and the game goes on to the next map. The build before knows no endfinale.
 //
 // usage:  node scenarios/id24xfinale.mjs
@@ -58,11 +58,13 @@ map MAP04 { levelname = "Broken" nointermission = true endpic = "CREDIT" endfina
 map MAP05 { levelname = "After" }
 map MAP06 { levelname = "Secret" }
 map MAP07 { levelname = "Secret Exit" nointermission = true next = "MAP05" nextsecret = "MAP06" endfinale = "ZXART" }
+map MAP08 { levelname = "Script Exit" nointermission = true next = "MAP05" endfinale = "ZXART" }
 `;
 
-export const MAPS = ["MAP01", "MAP02", "MAP03", "MAP04", "MAP05", "MAP06", "MAP07"];
+export const MAPS = ["MAP01", "MAP02", "MAP03", "MAP04", "MAP05", "MAP06", "MAP07", "MAP08"];
+const NOFINALE = 0x40000000;	// CHANGELEVEL_NOFINALE
 
-// [Doruk-Aksoy] Each map a room whose closed script 2 takes its normal exit and 3 its secret one.
+// [Doruk-Aksoy] Each map a room whose closed script 2 takes its normal exit, 3 its secret one, and 4 goes to MAP05 by ChangeLevel with the flags given.
 export function buildFinalePk3() {
   const files = MAPS.map((name) => {
     const m = new UdmfMap();
@@ -72,8 +74,9 @@ export function buildFinalePk3() {
     const scripts = [
       { code: [...callSpecial(SPECIAL.Exit_Normal, [0]), PCD.TERMINATE], type: SCRIPT.CLOSED, number: 2 },
       { code: [...callSpecial(SPECIAL.Exit_Secret, [0]), PCD.TERMINATE], type: SCRIPT.CLOSED, number: 3 },
+      { code: [PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, 0, PCD.PUSHSCRIPTVAR, 0, PCD.PUSHNUMBER, -1, PCD.CHANGELEVEL, PCD.TERMINATE], type: SCRIPT.CLOSED, number: 4, args: 1 },
     ];
-    return { name: `maps/${name}.wad`, data: wad(mapLumps(name, m, { behavior: acsScripts(scripts, []) })) };
+    return { name: `maps/${name}.wad`, data: wad(mapLumps(name, m, { behavior: acsScripts(scripts, ["MAP05"]) })) };
   });
   const json = (o) => JSON.stringify(o, null, 2);
   return pk3([
@@ -131,22 +134,22 @@ export function judgeInMap(r, map, what) {
   return [`${what}: the game is on ${r.map} in state ${r.gamestate} ${r.none ? "with no finale" : `showing ${r.screen}`}, not playing ${map}`];
 }
 
-const report = async (c) => parseFinale(await cap.exec(c, "fua_finale", { quietMs: 250 }));
+export const finaleReport = async (c) => parseFinale(await cap.exec(c, "fua_finale", { quietMs: 250 }));
 const music = (c) => cap.exec(c, "fua_music", { quietMs: 250 });
 
 // [Doruk-Aksoy] A key pressed and let go, as a player's press reaches the finale.
-async function press(c) {
+export async function press(c) {
   await c.rpc("input.event", { evtype: 1, data1: 57 });
   await c.rpc("input.event", { evtype: 2, data1: 57 });
   await cap.waitTics(c, 3);
 }
 
 // [Doruk-Aksoy] Reads every 2 tics until done(read) holds or tics have passed, returning the last read.
-async function readUntil(c, done, tics) {
-  let r = await report(c);
+export async function readUntil(c, done, tics) {
+  let r = await finaleReport(c);
   for (let waited = 0; !done(r) && waited < tics; waited += 2) {
     await cap.waitTics(c, 2);
-    r = await report(c);
+    r = await finaleReport(c);
   }
   return r;
 }
@@ -155,21 +158,21 @@ async function judgeCast(c) {
   await cap.exec(c, "puke 2");
   await cap.waitTics(c, 10);
   const zombie = { name: "ZX_CC_TROOPER", shown: "ZX TROOPER", state: "alive", frames: ["POSSA1", "POSSB1"] };
-  const first = await report(c);
+  const first = await finaleReport(c);
   const faults = judgeMember(first, { ...zombie, what: "the first member" });
   faults.push(...judgeSound(first, 1000, PLACEHOLDER, "the first member's greeting"));
   faults.push(...judgeMusic(await music(c), "D_READ_M"));
   // [Doruk-Aksoy] Each alive frame lasts 7 tics, so 30 tics show both, the second mirrored.
   const seen = new Map();
   for (let i = 0; i < 15; i++) {
-    const r = await report(c);
+    const r = await finaleReport(c);
     if (r.cast) seen.set(r.cast.lump, r.cast.flipped);
     await cap.waitTics(c, 2);
   }
   if (!(seen.has("POSSA1") && seen.has("POSSB1"))) faults.push(`the zombieman's alive frames showed ${[...seen.keys()].join(",")}, not both POSSA1 and POSSB1`);
   else if (seen.get("POSSA1") || !seen.get("POSSB1")) faults.push("the zombieman's POSSB1 is not the one mirrored");
   await press(c);
-  const dying = await report(c);
+  const dying = await finaleReport(c);
   faults.push(...judgeMember(dying, { ...zombie, state: "dying", frames: ["POSSH0", "POSSL0"], what: "after a key" }));
   faults.push(...judgeSound(dying, 1, "weapons/pistol", "the zombieman's death"));
   const second = await readUntil(c, (r) => r.cast?.name === "ZX_NOSUCHNAME", 40);
@@ -183,20 +186,20 @@ async function judgeCast(c) {
 async function judgeBunny(c) {
   await cap.exec(c, "puke 2");
   await cap.waitTics(c, 10);
-  const scroll = await report(c);
+  const scroll = await finaleReport(c);
   const faults = [];
   if (scroll.screen !== "IntermissionScreenScroller" || scroll.background !== "TITLEPIC")
     faults.push(`the bunny opens on ${scroll.screen ?? "no screen"} with "${scroll.background}", not the scroller on TITLEPIC`);
   faults.push(...judgeMusic(await music(c), "D_EVIL"));
   await press(c);
-  const first = await report(c);
+  const first = await finaleReport(c);
   if (first.overlay?.name !== "STTNUM0" || !first.overlay.found || first.background !== "INTERPIC")
     faults.push(`after the scroll the bunny shows ${first.overlay ? `"${first.overlay.name}"` : "no overlay"} on "${first.background}", not STTNUM0 on INTERPIC`);
   const last = await readUntil(c, (r) => r.overlay?.name === "STTNUM2", 80);
   if (last.overlay?.name !== "STTNUM2") faults.push(`the overlays stopped at ${last.overlay ? `"${last.overlay.name}"` : "no overlay"}, not STTNUM2`);
   faults.push(...judgeSound(last, 1, "weapons/pistol", "the overlays"));
   await cap.waitTics(c, 20);
-  const held = await report(c);
+  const held = await finaleReport(c);
   if (held.overlay?.name !== "STTNUM2") faults.push("the last overlay did not wait for a key before the next map");
   await press(c);
   faults.push(...judgeInMap(await readUntil(c, (r) => r.map === "MAP05", 60), "MAP05", "after the bunny"));
@@ -207,13 +210,13 @@ async function judgeArt(c) {
   await cap.exec(c, "puke 2");
   await cap.waitTics(c, 10);
   const faults = [];
-  const text = await report(c);
+  const text = await finaleReport(c);
   if (text.screen !== "IntermissionScreenText") faults.push(`the exit opens on ${text.screen ?? "no screen"}, not the exit text`);
   let art = text;
   for (let i = 0; i < 6 && art.screen !== "IntermissionScreen"; i++) {
     await press(c);
     await cap.waitTics(c, 5);
-    art = await report(c);
+    art = await finaleReport(c);
   }
   if (art.screen !== "IntermissionScreen" || art.background !== "CREDIT") faults.push(`after the text the finale shows ${art.screen ?? "no screen"} with "${art.background}", not the art screen on CREDIT`);
   faults.push(...judgeMusic(await music(c), "D_DM2INT"));
@@ -225,6 +228,18 @@ async function judgeArt(c) {
 async function judgeSecret(c) {
   await cap.exec(c, "puke 3");
   return judgeInMap(await readUntil(c, (r) => r.map === "MAP06", 60), "MAP06", "after the secret exit");
+}
+
+// [Doruk-Aksoy] ChangeLevel plays the finale before MAP05, and with CHANGELEVEL_NOFINALE goes straight there; one shown would wait for a key.
+async function judgeNoFinale(c) {
+  await cap.exec(c, "puke 4 0");
+  const art = await readUntil(c, (r) => r.screen !== null, 60);
+  const faults = art.screen === "IntermissionScreen" && art.background === "CREDIT" ? [] : [`ChangeLevel without the flag shows ${art.screen ?? "no screen"}, not the art screen on CREDIT`];
+  await cap.exec(c, "map MAP08", cap.SLOW_COMMAND);
+  await cap.waitInLevel(c);
+  await cap.waitTics(c, 5);
+  await cap.exec(c, `puke 4 ${NOFINALE}`);
+  return [...faults, ...judgeInMap(await readUntil(c, (r) => r.map === "MAP05", 60), "MAP05", "after ChangeLevel with CHANGELEVEL_NOFINALE")];
 }
 
 // [Doruk-Aksoy] What is wrong after leaving MAP04, whose finale is refused: anything but its end picture, or no reason given.
@@ -245,6 +260,7 @@ const OFFLINE = {
   MAP03: [judgeArt, "the art screen follows the exit text with its music and goes on to MAP05"],
   MAP04: [judgeRefused, "an unreadable finale says why and falls back to the end picture"],
   MAP07: [judgeSecret, "the secret exit skips the finale"],
+  MAP08: [judgeNoFinale, "ChangeLevel plays the finale, and with CHANGELEVEL_NOFINALE goes straight on to MAP05"],
 };
 
 export async function judgeLaunch(c, inst, label) {

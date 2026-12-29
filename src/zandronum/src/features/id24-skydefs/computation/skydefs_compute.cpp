@@ -236,7 +236,6 @@ SkyLayerDraw ComputeSkyLayerDraw(const SkyLayerDef &layer, long ms, int texh)
 	// [Doruk-Aksoy] A scale of zero is one, as Woof reads it.
 	d.uScale = float(layer.scalex != 0 ? 1.0 / layer.scalex : 1.0);
 	d.vScale = float(layer.scaley != 0 ? 1.0 / layer.scaley : 1.0);
-	d.wrapV = layer.scrolly != 0;
 	return d;
 }
 
