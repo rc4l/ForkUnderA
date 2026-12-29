@@ -79,19 +79,21 @@ void GetScreen2D(int &w, int &h)
 }
 
 
-// [rc4l] fua_2d_list -- the last frame's 2D draws that cover at least a quarter of the screen, with their texture and window, for a picture something is drawn over.
+// [rc4l] fua_2d_list [prefix] -- the last frame's 2D draws that cover at least a quarter of the screen, or [Doruk-Aksoy] whose texture starts with prefix, with their texture and window.
 DIAG_ONLY_CCMD(fua_2d_list)
 {
 	const float screenArea = (float)(g_screenW > 0 ? g_screenW : 1) * (g_screenH > 0 ? g_screenH : 1);
+	const char *const prefix = argv.argc() > 1 ? argv[1] : NULL;
 	int shown = 0;
 	for (unsigned i = 0; i < g_quads.Size(); i++)
 	{
 		const Quad2D &q = g_quads[i];
-		if (q.w * q.h < screenArea * 0.25f) continue;
-		Printf("  %u: %.0f,%.0f %.0fx%.0f %s alpha %.2f\n", i, q.x, q.y, q.w, q.h, q.material != NULL ? zx::materials::MaterialName(q.material) : "(fill)", q.a);
+		const char *const name = q.material != NULL ? zx::materials::MaterialName(q.material) : NULL;
+		if (!Compute2DListed(q.w * q.h, screenArea, name, prefix)) continue;
+		Printf("  %u: %.0f,%.0f %.0fx%.0f %s alpha %.2f\n", i, q.x, q.y, q.w, q.h, name != NULL ? name : "(fill)", q.a);
 		shown++;
 	}
-	Printf("%u 2D draws, %d of them a quarter of the screen or more\n", g_quads.Size(), shown);
+	Printf("%u 2D draws, %d of them %s\n", g_quads.Size(), shown, prefix != NULL ? "named so" : "a quarter of the screen or more");
 }
 
 }} // namespace zx::draw2d

@@ -11,6 +11,7 @@
 #include "features/actorresize/actorresize.h"
 #include "features/actorresize/resize.h"
 #include "features/net-replication/actorstate.h"
+#include "features/smooth-steps/smoothsteps.h"
 
 namespace zx { namespace acsposition {
 
@@ -26,6 +27,7 @@ int SetActorOrigin(AActor *actor, int32_t x, int32_t y, int32_t z, int flags)
 		actor->PrevX = actor->x;
 		actor->PrevY = actor->y;
 		actor->PrevZ = actor->z;
+		zx::smoothsteps::Forget(actor);
 		// [Doruk-Aksoy] The view follows its camera without the slide too; from a tic on its own thread the reset waits for the handoff.
 		if (actor == players[consoleplayer].camera)
 			R_ResetViewInterpolation();
