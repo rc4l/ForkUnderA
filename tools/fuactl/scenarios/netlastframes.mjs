@@ -245,6 +245,9 @@ async function logClients(set) {
 export async function judgeFrames(set, label, config, cases, passed) {
   const sc = set.server.c;
   await addClient(set, { role: "latejoin", lag: config.late ?? 0, loss: config.loss ?? 0 });
+  // [Doruk-Aksoy] By console, which reaches a joined client whatever its build starts with.
+  for (const m of config.threaded ? set.clients : [])
+    await cap.exec(m.c, "fua_client_gamethread 1", { quietMs: 100 });
   await cap.waitTics(sc, 35);
   if (config.loss) {
     await serverReport(set);

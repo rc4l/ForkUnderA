@@ -158,7 +158,7 @@ it is taken only once due.
 **Limits.** An item picked up within a lost datagram of its `Stop` makes its last effects. One that
 its own last frame removes before the `Stop`, by a special and not by running out, makes none.
 Instant frames with a jump among them, before a frame that rests a tic and then the `Stop`, are now
-and then lost, more so on a lossy link, whole frames and sub-tic ones alike.
+and then lost, more so on a lossy link, whole frames and sub-tic ones alike (netrestframes).
 
 ## A Death that lasts, whose way isn't told
 
