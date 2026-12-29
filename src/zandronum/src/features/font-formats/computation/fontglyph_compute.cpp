@@ -113,7 +113,7 @@ int ComputeFolderSpaceWidth(int infSpaceWidth, int spaceWidthArg, bool hasN, int
 FontSource ComputeFontSource(bool fonLump, int lumpFile, bool picture, int pictureLump, bool folder, int folderFile)
 {
 	if (fonLump && lumpFile >= folderFile) return FontSource::SingleLump;
-	if (picture && pictureLump >= folderFile) return FontSource::Picture;
+	if (picture && (!folder || pictureLump >= folderFile)) return FontSource::Picture;
 	return folder ? FontSource::Folder : FontSource::None;
 }
 

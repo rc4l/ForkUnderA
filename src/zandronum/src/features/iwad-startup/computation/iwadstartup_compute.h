@@ -6,6 +6,7 @@
 #ifndef ZX_IWADSTARTUP_COMPUTE_H
 #define ZX_IWADSTARTUP_COMPUTE_H
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,13 @@ std::string ComputeIwadSeenList(const std::vector<IwadStartupCandidate> &found);
 
 // [rc4l] The first of a folder's entries spelling `name` in any case (DOOM2.WAD for doom2.wad), or "" when none does.
 std::string ComputeFindNameIgnoringCase(const std::vector<std::string> &entries, const std::string &name);
+
+// [Doruk-Aksoy] Which of the known IWAD file names a saved pick, kept without its extension, can mean, in their order.
+std::vector<int> ComputeSavedIwadSlots(const std::vector<std::string> &names, const std::string &savedDefault);
+
+// [Doruk-Aksoy] Offers each folder in turn for each slot and stops at the first `accept` takes, so nothing past a match is opened; false when it took none.
+bool ComputeFirstIwadMatch(const std::vector<int> &slots, const std::vector<std::string> &folders,
+	const std::function<bool(int slot, const std::string &folder)> &accept);
 
 } // namespace zx
 

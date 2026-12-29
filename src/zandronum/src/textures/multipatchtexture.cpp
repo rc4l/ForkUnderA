@@ -1244,6 +1244,7 @@ FMultiPatchTexture::FMultiPatchTexture (FScanner &sc, int usetype)
 	bool bSilent = false;
 
 	bMultiPatch = true;
+	DefinitionLump = sc.LumpNum;	// [Doruk-Aksoy] The TEXTURES lump, which GetSourceLump's readers compare with others.
 	sc.SetCMode(true);
 	sc.MustGetString();
 	const char* textureName = NULL;

@@ -1,15 +1,15 @@
-// [Doruk-Aksoy] features/iwad-registry across launches: exit 0 when a launch reads and stores a new IWAD once however often its folder is listed, the next launch does not read it again, and a changed one is read and stored beside the old.
+// [Doruk-Aksoy] features/iwad-registry across launches: exit 0 when a launch reads no IWAD into the store by itself, fua_iwadregister reads and stores a new one once however often it is asked, the next launch's does not read it again, and a changed one is read and stored beside the old.
 //
 // usage:  node scenarios/iwadstore.mjs [port]
-// An engine from before the store's list reads every IWAD in every folder at every launch and says nothing of it, so its first launch fails here.
+// An engine that stores every IWAD it finds has read this one before the command asks, so its first launch fails here.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, FREEDOOM2, MUTE } from "../src/template.mjs";
-import { launchInstance, stopInstance } from "../src/launch.mjs";
+import { launchInstance, stopInstance, slashed } from "../src/launch.mjs";
 import { attach } from "../src/session.mjs";
-import { waitInLevel } from "../src/capture.mjs";
+import { waitInLevel, exec } from "../src/capture.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] An IWAD's name on a wad with a MAP01, all the engine asks of Doom II, its room's light telling two builds apart.
@@ -72,7 +72,11 @@ export async function compareIwadStore({ port = 7797 }) {
       try {
         const cl = await attach(inst);
         await waitInLevel(cl, cl.scaled(60000));
-        fault = judgeLaunch(launch, readsIn(fs.readFileSync(inst.log, "latin1"), folder), storedDigests(userDir), wanted);
+        const reads = () => readsIn(fs.readFileSync(inst.log, "latin1"), folder);
+        const unasked = reads();
+        for (let i = 0; i < 2; i++) await exec(cl, `fua_iwadregister "${slashed(path.join(folder, NAME))}"`);
+        fault = unasked ? `${launch.name}: read ${unasked} times before it was asked for`
+          : judgeLaunch(launch, reads(), storedDigests(userDir), wanted);
       } finally {
         await stopInstance(inst);
       }

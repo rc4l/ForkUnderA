@@ -34,7 +34,7 @@ files are downloaded, and at startup for IWADs at their top level.
 ## In-place engine edits
 
 - `d_main.cpp`: `StartIndex(false)` beside `RegisterKnownWadDirectories`.
-- `d_iwad.cpp`: `IdentifyVersion` checks each folder's top for IWADs; `FindIWAD` registers them.
+- `d_iwad.cpp`: `IwadSearchFolders` lists each folder, whose top `IdentifyVersion` checks for IWADs.
 - `features/wad-download/zx_wadsearch.cpp`: `FindAllFilesInEngineSearchPaths` and
   `FindAllIwadsInEngineSearchPaths` add the index's copies after the search paths'.
 - `features/wad-download/zx_waddownload.cpp`: `PlanVerifiedCopy` calls `PrepareLookup` first; `FetchOne` tries the page's
