@@ -12,7 +12,7 @@ import { SPEEDS, FAST, MISSILE_RADIUS, NEAR, LONG, ROWS, PASSES, ROW_GAP, SHOOTE
   cutOf, PACKET, SPIN_SCRIPT, SPINNERS, lostFaults, waitFaults, waitsAt, WAIT_TICS,
   pastFaults, twiceFaults, listsItem, PAST_SLACK, END_PUFFS, STEP_SCRIPT, FLIGHTS,
   EARSHOT, SLIDE_PUFFS, CROSS, CROSS_TICS, SECOND, ASIDE, PLAYER_RADIUS,
-  SETTLE, AFTER }
+  SETTLE, AFTER, STRAFE_SCRIPT }
   from "../scenarios/unlaggedmissile.mjs";
 
 // [Kaori-Chani] A shot east along y 0 from x 0 at `v`, its shooter drawing player 1 `back` behind.
@@ -139,6 +139,39 @@ test("the line is shot again only where a speed had nothing to judge", () => {
   assert.ok(strafeVoid(none));
   assert.ok(!strafeVoid([]), "nothing wrong");
   assert.ok(!strafeVoid([...none, "1 of 2 of speed 20 hit one it had them miss"]));
+});
+
+// [Kaori-Chani] The target's places from the strafing script, `moves` the moves it runs on a tic.
+function strafeRun(tics, moves) {
+  const start = 5, words = SCRIPTS.find((s) => s.number === STRAFE_SCRIPT).code(start);
+  const at = (offset) => ((offset - 8) / 4) - start, stack = [], ys = [];
+  let y = 0, speed = 0, pc = 0;
+  const next = () => words[pc++], pop = () => stack.pop();
+  const ops = {
+    [PCD.PUSHNUMBER]: () => stack.push(next()), [PCD.DROP]: pop,
+    [PCD.SETACTORPOSITION]: () => { const [, , to] = stack.splice(-5); y = to; stack.push(1); },
+    [PCD.CALLFUNC]: () => { speed = stack.splice(-next())[2]; next(); stack.push(1); },
+    [PCD.GETACTORY]: () => { pop(); stack.push(y); },
+    [PCD.GE]: () => { const than = pop(); stack.push(Number(pop() >= than)); },
+    [PCD.LE]: () => { const than = pop(); stack.push(Number(pop() <= than)); },
+    [PCD.IFNOTGOTO]: () => { const to = next(); if (!pop()) pc = at(to); },
+    [PCD.GOTO]: () => { pc = at(words[pc]); },
+    [PCD.DELAYDIRECT]: () => {
+      if (next() === 1) { y += speed * moves(ys.length); ys.push((y / 65536) - LINE_Y); }
+    } };
+  while (ys.length < tics) ops[next()]();
+  return ys;
+}
+
+test("the target runs LEG tics each way, with no drift where a tic runs none or two", () => {
+  const even = strafeRun(4 * LEG, () => 1), half = RUN * LEG / 2;
+  assert.deepEqual([even[LEG - 1], even[(2 * LEG) - 1], even[(3 * LEG) - 1]], [half, -half, half]);
+  assert.equal(Math.max(...even.map(Math.abs)), half);
+  for (const moves of [(k) => Number(k % 29 !== 0), (k) => 1 + Number(k % 31 === 0)]) {
+    const run = strafeRun(100 * LEG, moves).slice(-20 * LEG);
+    assert.ok(run.every((y) => Math.abs(y) <= half + RUN), "no drift");
+    assert.ok((Math.max(...run) > half - RUN) && (Math.min(...run) < RUN - half), "both ends");
+  }
 });
 
 test("a shot meets the target where it stood as many tics on from the one drawn", () => {

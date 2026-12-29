@@ -27,7 +27,7 @@
 //
 // usage:  node scenarios/unlaggedmissile.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
-import { ACSF, acsScripts, callFunc, PCD, SCRIPT } from "../src/acs.mjs";
+import { ACSF, AcsScript, acsScripts, callFunc, PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { parseConsoleJson } from "../src/telemetry.mjs";
@@ -168,10 +168,13 @@ export const SNDINFO = ["$pitchshiftrange 0", ...ROWS.flatMap((r) => [
 
 const put = (tid, x, y, z = 0) => [tid, x * 65536, y * 65536, z * 65536, 0]
   .flatMap((v) => [PCD.PUSHNUMBER, v]).concat(PCD.SETACTORPOSITION, PCD.DROP);
-// [Kaori-Chani] SetActorVelocity(target, 0, north, 0, false, false), then a tic, `tics` times.
-const runFor = (tics, north) => Array.from({ length: tics }, () => [
-  ...callFunc(ACSF.SetActorVelocity, [TARGET, 0, north * 65536, 0, 0, 0]),
-  PCD.DROP, PCD.DELAYDIRECT, 1]).flat();
+// [Kaori-Chani] A leg of the target's run, SetActorVelocity(target, 0, north, 0, false, false)
+// and a tic until it stands at the leg's end, as a tic may run none or two of its moves.
+const runTo = (script, label, y, north) => script.label(label)
+  .emit(...callFunc(ACSF.SetActorVelocity, [TARGET, 0, north * 65536, 0, 0, 0]), PCD.DROP,
+    PCD.DELAYDIRECT, 1, PCD.PUSHNUMBER, TARGET, PCD.GETACTORY, PCD.PUSHNUMBER,
+    (y - (north / 2)) * 65536, north > 0 ? PCD.GE : PCD.LE)
+  .jump(PCD.IFNOTGOTO, label);
 export const rowY = (row) => ROW_Y + (ROW_GAP * row);
 export const rowOf = (row) => ({ ...ROWS[row % ROWS.length], row, y: rowY(row) });
 export const SCRIPTS = [
@@ -180,10 +183,11 @@ export const SCRIPTS = [
     ...callFunc(ACSF.SetActorFlag, [0, STRINGS.indexOf("DONTTHRUST"), 1]), PCD.DROP,
     PCD.TERMINATE] },
   { number: STRAFE_SCRIPT, type: SCRIPT.CLOSED, code: (start) => {
-    const set = [...put(SHOOTER, SHOOTER_X, LINE_Y),
-      ...put(TARGET, SHOOTER_X + FAR, LINE_Y - (RUN * LEG / 2)), PCD.DELAYDIRECT, HANG_TICS];
-    return [...set, ...runFor(LEG, RUN), ...runFor(LEG, -RUN),
-      PCD.GOTO, 8 + 4 * (start + set.length), PCD.TERMINATE];
+    const half = RUN * LEG / 2, script = new AcsScript().emit(...put(SHOOTER, SHOOTER_X, LINE_Y),
+      ...put(TARGET, SHOOTER_X + FAR, LINE_Y - half), PCD.DELAYDIRECT, HANG_TICS);
+    runTo(script, "north", LINE_Y + half, RUN);
+    runTo(script, "south", LINE_Y - half, -RUN);
+    return script.jump(PCD.GOTO, "north").emit(PCD.TERMINATE).words(start);
   } },
   { number: SPIN_SCRIPT, type: SCRIPT.CLOSED, code: [...Array.from({ length: SPINNERS }, (_, k) => [
     ...callFunc(ACSF.SpawnForced, [STRINGS.indexOf(SPINNER), (24 + (16 * (k % 3))) * 65536,
