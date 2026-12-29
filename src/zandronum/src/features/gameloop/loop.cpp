@@ -42,8 +42,8 @@
 
 // [rc4l] Runs each tic's playsim on the game thread while the main thread draws, wherever ComputeThreadedTic allows.
 CVAR(Bool, fua_gamethread, true, CVAR_ARCHIVE)
-// [Doruk-Aksoy] Experiment: a client's tics on the game thread too, as fua_gamethread runs single player's.
-CVAR(Bool, fua_client_gamethread, false, CVAR_FUA_DEV_MODE)
+// [Doruk-Aksoy] A client's tics on the game thread too, as fua_gamethread runs single player's; a server's script may not switch it.
+CVAR(Bool, fua_client_gamethread, true, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 
 // [Doruk-Aksoy] A frame's top waits for a tic about to finish while the game is behind (ComputeTakeBackWaitMs).
 CVAR(Bool, fua_gamethread_wait, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)

@@ -121,7 +121,9 @@ export async function judgeNetplay(set, label) {
 
 // [Kaori-Chani] Level 3 and one player, its frames uncapped so a packet's fill lands apart from its
 // tic's.
-export const CONFIGS = [{ name: "snap3", players: 1, clientCvars: { cl_capfps: 0 },
+// [Doruk-Aksoy] Inline, as a threaded client parses only at a take-back and so has no such fill.
+export const CONFIGS = [{ name: "snap3", players: 1,
+  clientCvars: { cl_capfps: 0, fua_client_gamethread: 0 },
   serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netsplitskip", wad: buildSplitWad(),
