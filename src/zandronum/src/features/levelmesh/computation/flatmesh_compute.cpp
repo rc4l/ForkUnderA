@@ -4,6 +4,7 @@
 #include "features/levelmesh/computation/flatmesh_compute.h"
 
 #include <algorithm>
+#include <cstddef>
 
 #include <math.h>
 
@@ -477,6 +478,22 @@ int ComputeAddMirrorPath(std::vector<std::vector<int> > &paths, const int *path,
 	return (int)paths.size() - 1;
 }
 
+int ComputeSkyboxStep(int record)
+{
+	return kNoMirrorView - 1 - record;
+}
+
+int ComputeSkyboxesUnder(const std::vector<std::vector<int> > &paths, const int *path, int depth, int *out, int max)
+{
+	int n = 0;
+	for (size_t i = 0; i < paths.size() && n < max; i++)
+	{
+		const std::vector<int> &p = paths[i];
+		if ((int)p.size() == depth + 1 && p[depth] < kNoMirrorView && std::equal(path, path + depth, p.begin())) out[n++] = ComputeSkyboxStep(p[depth]);
+	}
+	return n;
+}
+
 void ComputeMirrorSteps(const std::vector<std::vector<int> > &paths, int lineCount, std::vector<int> &out)
 {
 	out.clear();
@@ -484,7 +501,7 @@ void ComputeMirrorSteps(const std::vector<std::vector<int> > &paths, int lineCou
 	{
 		const std::vector<int> &p = paths[i];
 		const int depth = (int)p.size();
-		if (depth < 2) continue;
+		if (depth < 2 || *std::min_element(p.begin(), p.end()) < 0) continue;
 		const int outer = depth == 2 ? -1 : ComputeFindMirrorPath(paths, &p[0], depth - 1);
 		if (depth > 2 && outer < 0) continue;
 		out.push_back(ComputeMirrorViewId(depth - 1, p[0], outer, lineCount));

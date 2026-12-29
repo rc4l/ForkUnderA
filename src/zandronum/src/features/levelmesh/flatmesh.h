@@ -118,6 +118,16 @@ struct MirrorWalk
 	int savedView;
 };
 
+// [Doruk-Aksoy] The same for a skybox's walk (its record), a step of the path to the mirrors standing in it.
+struct SkyboxStep
+{
+	explicit SkyboxStep(int record);
+	~SkyboxStep();
+	int savedView;
+};
+// [Doruk-Aksoy] The skyboxes the mirror view down the path of `depth` steps looks into this frame (ComputeSkyboxesUnder).
+int SkyboxesUnder(const int *path, int depth, int *out, int max);
+
 // [rc4l] A scene entered for as long as it is in scope, as EnterScene and LeaveScene pair.
 struct SceneScope
 {

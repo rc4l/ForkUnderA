@@ -109,6 +109,11 @@ through, and each level multiplies them. A mirror past `r_mirror_recursions` pai
 between the glass and the reflected eye is left out (`ComputeBehindMirror`), and all pictures share one depth
 buffer. The scenario is `mirrorrooms`.
 
+A skybox is a step of such a chain (`SkyboxStep`): a reflection draws the skyboxes its own walk looked into, turned as
+it is, into pictures of its depth (`MirrorSkyScope`), and a skybox's picture shows the mirrors standing in it
+(`RenderSkyboxMirrors`). A skybox seen through a stacked view, and any skybox with `fua_dg_rtmirrors` on, shows no
+mirrors. The scenario is `mirrorskybox`.
+
 The world, sprites, models, the 2D layer, wipes, fixed colormaps (invulnerability, light amplification and
 torches, `fixedcolormap` and `lightamp`), mirrors, stacked sectors, skyboxes and horizons are ported, each
 with a GL-against-Vulkan scenario in `tools/fuactl/scenarios`. Still missing or different:
