@@ -36,6 +36,20 @@ unsigned int zx::netsnapshot::ComputeRefreshBand(DWORD mask)
 	return ((mask & (SNAPGRP_POS | SNAPGRP_POSZ)) != 0) ? SNAPCL_TIER_REFRESH : SNAPCL_TIER_ANIMREFRESH;
 }
 
+unsigned int zx::netsnapshot::ComputeDistRing(long long distSq)
+{
+	unsigned int ring = 0;
+	while ((ring < SNAPCL_DIST_RINGS) && (distSq >= g_tierDistSq[ring]))
+		++ring;
+	return ring;
+}
+
+bool zx::netsnapshot::ComputeOutOfView(long long distSq, double dot, double cullHalfCos)
+{
+	const long long nearSq = (long long)SNAPCL_CONE_NEAR * (long long)SNAPCL_CONE_NEAR;
+	return (distSq > nearSq) && (dot < cullHalfCos * sqrt((double)distSq));
+}
+
 // `in.mask` is the FULL record mask, SNAPGRP_ENTER included: the flag is part
 // of the decision, so the caller must not strip it. distBucket and bInFront
 // are census observations and do not affect the tier: distBucket indexes
@@ -60,14 +74,7 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 		const long long dyv = (long long)PosToUnits(in.qy) - (long long)(in.viewY >> FRACBITS);
 
 		const long long dsq = dxv * dxv + dyv * dyv;
-		for (unsigned int i = 0; i < SNAPCL_DIST_RINGS; ++i)
-		{
-			if (dsq < g_tierDistSq[i])
-			{
-				distBucketLocal = i;
-				break;
-			}
-		}
+		distBucketLocal = ComputeDistRing(dsq);
 		out.distBucket = distBucketLocal;
 		out.bInFront = ((double)dxv * in.viewCos + (double)dyv * in.viewSin) >= 0.0;
 	}
@@ -159,22 +166,8 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 			tier = floorTier;
 	}
 
-	// Out of view for the cull below: dot < cullHalfCos * |d|.
-	bool outOfView = false;
-	{
-		const double dlen = sqrt((double)dx * dx + (double)dy * dy);
-		outOfView = (dot < in.cullHalfCos * dlen);
-
-		// The cone does not apply close in, where a monster behind is one
-		// turn from being in front.
-		if (outOfView)
-		{
-			const long long nearSq = (long long)SNAPCL_CONE_NEAR * (long long)SNAPCL_CONE_NEAR;
-
-			if ((dx * dx + dy * dy) <= nearSq)
-				outOfView = false;
-		}
-	}
+	// Out of view for the cull below.
+	const bool outOfView = ComputeOutOfView(dx * dx + dy * dy, dot, in.cullHalfCos);
 
 	// The interest cull, out of view or past fua_snap_cull_dist, missiles and
 	// terminal sequences exempt (clienttrack.md, The bands).

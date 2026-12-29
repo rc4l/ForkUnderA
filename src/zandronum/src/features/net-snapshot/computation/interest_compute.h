@@ -150,6 +150,13 @@ unsigned int ComputeRefreshBand(DWORD mask);
 // The band a dirty record goes in.
 unsigned int ComputeTier(const SnapTierIn& in, SnapTierOut& out);
 
+// [Kaori-Chani] A square distance's ring, SNAPCL_DIST_RINGS past the last.
+unsigned int ComputeDistRing(long long distSq);
+
+// [Kaori-Chani] Whether a place is outside the view cone, `dot` its distance along the facing; none
+// inside SNAPCL_CONE_NEAR is, as it is one turn from being in front.
+bool ComputeOutOfView(long long distSq, double dot, double cullHalfCos);
+
 // [Kaori-Chani] Whether a branch is of a death: a corpse's, a projectile's or anything else killed.
 bool ComputeEventTerminal(bool bCorpse, unsigned int pri);
 

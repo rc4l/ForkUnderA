@@ -56,6 +56,20 @@ static void interesttest_Check(const InterestCase* c, unsigned int n)
 	}
 }
 
+// [Kaori-Chani] The rings and the cone by themselves, as a view point is chosen by them.
+TEST(SnapshotInterest, RingsAndTheConeByThemselves)
+{
+	EXPECT_EQ(ComputeDistRing(0), 0u);
+	EXPECT_EQ(ComputeDistRing(511LL * 511), 0u);
+	EXPECT_EQ(ComputeDistRing(512LL * 512), 1u);
+	EXPECT_EQ(ComputeDistRing(9000LL * 9000), (unsigned int)SNAPCL_DIST_RINGS);
+	const double cone = cos(100.0 * 3.14159265358979 / 180.0);
+	EXPECT_TRUE(ComputeOutOfView(1500LL * 1500, -1500.0, cone));
+	EXPECT_FALSE(ComputeOutOfView(1500LL * 1500, 1500.0, cone));
+	EXPECT_FALSE(ComputeOutOfView(1000LL * 1000, -1000.0, cone));
+	EXPECT_FALSE(ComputeOutOfView(1500LL * 1500, -1500.0, -1.0));
+}
+
 // [Kaori-Chani] Players and deaths outrank everything but the overdue.
 TEST(SnapshotInterest, PlayersAndDeathsRankAtTheTop)
 {

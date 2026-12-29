@@ -130,7 +130,8 @@ frame's `SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelive
 `ComputeEventTerminal`. The interest cull, out of view or past `fua_snap_cull_dist`, exempts a
 missile, a terminal sequence and a record carrying HEALTH or TID, which keep their distance band: a
 wound reaches a client within a tic, as the legacy `SendWoundedHealth` sends it below level 3, and a
-script finds a retagged actor at once.
+script finds a retagged actor at once. `ComputeDistRing` and `ComputeOutOfView` are its ring and its
+cone by themselves, which a view point is chosen by ([viewpoints.md](viewpoints.md)).
 
 Two suppressions shrink records rather than move them: appearance suppression withholds APPEAR when
 `AppearDerivable` says the client gets there itself (`fua_snap_appear_predict`, with one id in
