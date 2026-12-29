@@ -629,6 +629,7 @@ special
 	-24202:fua_RemoveSector(1),
 	-24203:fua_Add3DFloor(2,5),
 	-24204:fua_Remove3DFloor(2),
+	-24205:fua_DigSector(6,9),
 	-24220:fua_ResumeLevelExit(0),
 	-24221:fua_LevelExitInfo(1),
 	-24222:fua_LevelExitMap(0),
@@ -1941,6 +1942,22 @@ special
 #define FUA_FLOOR_INSIDES 4
 #define FUA_FLOOR_SIGHT 16
 #define FUA_FLOOR_SHOTS 32
+#define FUA_DIG_MERGE 0
+#define FUA_DIG_PIECES 1
+#define FUA_DIG_ONLYNEW 2
+#define FUA_DIG_DEEPEST 0
+#define FUA_DIG_SHALLOWEST 4
+#define FUA_DIG_SUM 8
+#define FUA_DIG_AVERAGE 12
+#define FUA_DIG_VOLUME 16
+#define FUA_DIG_NEWEST 20
+#define FUA_DIG_OLDEST 24
+#define FUA_DIG_NEAREST 32
+#define FUA_DIG_ALONE 64
+#define FUA_DIG_CRUMBLE 128
+#define FUA_DIG_NOISLANDS 256
+#define FUA_DIG_SAMETAG 512
+#define FUA_DIG_CLIP 1024
 #define FUA_NEAR_DISTANCE 0
 #define FUA_NEAR_X 1
 #define FUA_NEAR_Y 2
