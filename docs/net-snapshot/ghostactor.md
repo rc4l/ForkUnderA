@@ -448,7 +448,9 @@ the state within `ComputeMsRunSlack` tics, under the state's own stay, is refuse
 `runs made already`. Either way a state is not run again at or before the newest server tic it
 ran on while the ring holds it (`ComputeMsRanClock`), a sub-tic entry's place in that tic telling
 two entries of one tic apart (`ComputeMsRanAtOrAfter`), so a stale record setting a loop's mirror
-back a lap leaves the laps it ran.
+back a lap leaves the laps it ran. The state a record rests in is entered with no such place
+(`ComputeMsEntryPlace`), as the record tells the entry's tic alone, so its set never runs again a lap
+the mirror made part way into that tic.
 
 A loop may also close by a jump only the server judges, as an `A_JumpIfInventory` back to its own
 label does. A mirror never takes that jump, so each pass reaches it as a record, a branch event
