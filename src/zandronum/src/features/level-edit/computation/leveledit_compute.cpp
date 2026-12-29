@@ -593,6 +593,18 @@ bool MapModel::RemoveSector(int sector)
 	return true;
 }
 
+std::vector<int> ComputeMadeVertices(const std::vector<Change> &changes, size_t from)
+{
+	std::vector<int> made;
+	for (size_t i = from; i < changes.size(); i++)
+	{
+		const Change &c = changes[i];
+		if (c.kind == Change::kSplit || c.kind == Change::kSector)
+			made.insert(made.end(), c.vertices.begin(), c.vertices.end());
+	}
+	return made;
+}
+
 void MapModel::Settle()
 {
 	FileOnce();

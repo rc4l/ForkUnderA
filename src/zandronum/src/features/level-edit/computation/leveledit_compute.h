@@ -125,6 +125,9 @@ struct Change
 	ModelFloor floor;            // [Doruk-Aksoy] the 3D floor that came or went
 };
 
+// [Doruk-Aksoy] The vertices the changes from one on put on the map.
+std::vector<int> ComputeMadeVertices(const std::vector<Change> &changes, size_t from);
+
 // [Doruk-Aksoy] The map as scripts want it: every edit is checked against this and made here first, and the engine takes it over between tics.
 class MapModel
 {

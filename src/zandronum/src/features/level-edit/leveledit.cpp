@@ -169,13 +169,13 @@ bool Allowed()
 	return true;
 }
 
-// [Doruk-Aksoy] The last change made, its new vertices at home and taken over where it put them, so one moved in the same tic pushes what is in its way.
-void NoteChange(bool made)
+// [Doruk-Aksoy] The changes made from one on, their new vertices at home and taken over where they were put, so one moved in the same tic pushes what is in its way.
+void NoteChanges(size_t from)
 {
 	const MapModel &m = g_edits.model;
 	g_edits.home.resize(m.vertices.size());
 	g_edits.taken.resize(m.vertices.size());
-	for (int v : made ? m.changes.back().vertices : std::vector<int>())
+	for (int v : ComputeMadeVertices(m.changes, from))
 		g_edits.home[v] = g_edits.taken[v] = m.vertices[v];
 	g_edits.pending = true;
 }
@@ -805,10 +805,11 @@ int SplitLine(int line, int32_t fraction)
 {
 	if (!Allowed() || !g_edits.model.Live(line))
 		return -1;
+	const size_t from = g_edits.model.changes.size();
 	const int vertex = g_edits.model.Split(line, Units(fraction));
 	if (vertex < 0)
 		return -1;
-	NoteChange(true);
+	NoteChanges(from);
 	return vertex;
 }
 
@@ -817,12 +818,13 @@ int AddSector(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_
 	if (!Allowed() || corners < 3 || corners > 64)
 		return -1;
 	const Point centre = { Units(x), Units(y) };
+	const size_t from = g_edits.model.changes.size();
 	const int sector = g_edits.model.AddSector(ComputePolygon(centre, Units(radius), corners, Units(angle) * 2 * 3.14159265358979323846), tag);
 	if (sector < 0)
 		return -1;
-	NoteChange(true);
+	NoteChanges(from);
 	// [Doruk-Aksoy] It starts as the sector it lies in, so it still has to go where that went this tic.
-	const int in = g_edits.model.changes.back().parent;
+	const int in = g_edits.model.changes[from].parent;
 	for (MovedGroup &g : g_edits.moved)
 	{
 		if (!g.home && std::find(g.sectors.begin(), g.sectors.end(), in) != g.sectors.end())
@@ -835,7 +837,7 @@ bool RemoveVertex(int vertex)
 {
 	if (!Allowed() || vertex < 0 || vertex >= int(g_edits.model.vertices.size()) || !g_edits.model.RemoveVertex(vertex))
 		return false;
-	NoteChange(false);
+	g_edits.pending = true;
 	return true;
 }
 
@@ -848,7 +850,7 @@ bool RemoveSector(int sector)
 	{
 		g.sectors.erase(std::remove(g.sectors.begin(), g.sectors.end(), sector), g.sectors.end());
 	}
-	NoteChange(false);
+	g_edits.pending = true;
 	return true;
 }
 
@@ -859,7 +861,7 @@ bool Add3DFloor(int sector, int control, int kind, int flags, int alpha)
 	const FloorKind made = ComputeFloorKind(kind, flags, alpha);
 	if (!g_edits.model.AddFloor(sector, control, made.flags, made.alpha))
 		return false;
-	NoteChange(true);
+	g_edits.pending = true;
 	return true;
 }
 
@@ -867,7 +869,7 @@ bool Remove3DFloor(int sector, int control)
 {
 	if (!Allowed() || !g_edits.model.RemoveFloor(sector, control))
 		return false;
-	NoteChange(false);
+	g_edits.pending = true;
 	return true;
 }
 

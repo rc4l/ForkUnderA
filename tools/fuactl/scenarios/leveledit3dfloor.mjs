@@ -27,7 +27,7 @@ const STATE = [["slab", 400], ["rider", 4000512], ["riderz", 120], ["under", 1],
 const BARE = [["slab", 400], ["rider", 4000512], ["riderz", 0], ["under", 1], ["in", 1], ["beside", 1], ["shelf", 1], ["inshelf", 0], ["onshelf", 48]];
 // [Doruk-Aksoy] Each script's values in order.
 export const WANT = {
-  940: [["made", 1], ["outside", 1], ["void", -1], ["onesided", -1], ["badkind", 0], ["itself", 0], ["shown", 1], ["again", 0], ["in", 0], ["on", 1], ["held", 80], ["stayed", 3200530], ...STATE, ["done", 1]],
+  940: [["made", 1], ["home", 1], ["outside", 1], ["void", -1], ["onesided", -1], ["badkind", 0], ["itself", 0], ["shown", 1], ["again", 0], ["in", 0], ["on", 1], ["held", 80], ["stayed", 3200530], ...STATE, ["done", 1]],
   941: [...STATE, ["done", 1]],
   942: [["gone", 1], ["again", 0], ["shelfgone", 1], ...BARE, ["back", 1], ["passes", 1], ["removed", 1], ["shows", 0], ["outside", -1], ["done", 1]],
   943: [...BARE, ["outside", -1], ["done", 1]],
