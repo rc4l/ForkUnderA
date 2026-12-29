@@ -71,8 +71,12 @@ public:
 	FrameWalk(const AActor *actor, Start start);
 	// [Doruk-Aksoy] Whether SetState passes state, entered next, without its time running out (a random stay holding unless rangeHolds is false, then its shortest); the walk moves past it.
 	bool Passes(const FState *state, bool rangeHolds = true);
+	// [Doruk-Aksoy] The tics state rests entered next, its shortest stay for a random one and -1 for good; the walk moves past it.
+	int Rests(const FState *state);
 
 private:
+	// [Doruk-Aksoy] The factor state is entered under, the walk's phase and run moving on to it.
+	int32_t Enter(const FState *state);
 	AActor *actor;
 	bool scaled;
 	int carry;

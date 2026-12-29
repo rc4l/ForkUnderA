@@ -24,28 +24,18 @@ TEST(DownloadBar, AnUnknownSizeHasNoFraction)
 TEST(DownloadBar, StripSitsUnderTheHeaderWhenOneShows)
 {
 	// [Doruk-Aksoy] Under the bar rather than over it, so the tabs a click still reaches are never hidden.
-	const NoticeStrip s = ComputeNoticeStrip(48, 10, 20);
+	const NoticeStrip s = ComputeNoticeStrip(48, 20);
 	EXPECT_EQ(48, s.top);
 	EXPECT_EQ(20, s.height);
 }
 
-TEST(DownloadBar, StripIsThePlainBandWithoutAHeader)
+TEST(DownloadBar, StripSitsOnTheTopEdgeWithoutAHeader)
 {
-	const NoticeStrip s = ComputeNoticeStrip(0, 10, 20);
-	EXPECT_EQ(10, s.top);
+	const NoticeStrip s = ComputeNoticeStrip(0, 20);
+	EXPECT_EQ(0, s.top);
 	EXPECT_EQ(20, s.height);
-	EXPECT_EQ(29, s.hairline);
-	EXPECT_EQ(0, ComputeNoticeStrip(0, 10, -3).height);
-}
-
-TEST(DownloadBar, AFooterStripSitsOnTheBottomEdgeLitOnTop)
-{
-	const NoticeStrip s = ComputeFooterStrip(723, 26);
-	EXPECT_EQ(697, s.top);
-	EXPECT_EQ(26, s.height);
-	EXPECT_EQ(697, s.hairline);
-	EXPECT_EQ(0, ComputeFooterStrip(723, -3).height);
-	EXPECT_EQ(723, ComputeFooterStrip(723, -3).top);
+	EXPECT_EQ(19, s.hairline);
+	EXPECT_EQ(0, ComputeNoticeStrip(0, -3).height);
 }
 
 TEST(DownloadBar, AKnownFractionFillsFromTheLeft)

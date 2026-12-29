@@ -139,6 +139,9 @@ void I_OpenURL (const char *url);
 // Pick from multiple IWADs to use
 int I_PickIWad (WadStuff *wads, int numwads, bool queryiwad, int defaultiwad);
 
+// [Doruk-Aksoy] Only Windows has a key that opens that dialog.
+inline bool I_IWadPickerKeyHeld () { return false; }
+
 // The ini could not be saved at exit
 bool I_WriteIniFailed ();
 

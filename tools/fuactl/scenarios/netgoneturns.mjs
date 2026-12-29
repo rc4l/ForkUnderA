@@ -50,6 +50,8 @@ export const MARK = "ZxTurnMark", SAID = "ZxTurnSaid";
 // first half die on their spawn tic, and the rest once their mirrors have stood.
 export const SPOTS = 24, SPOT_X = 80, SPOT_DX = 72, ROW_Y = 1200, ROW_DY = 96, FIRST_TID = 100;
 export const HOLD_TICS = 70, GAP_TICS = 8, SETTLE_TICS = 105;
+// [Doruk-Aksoy] A missile is killed by a drop onto the floor from where it hangs.
+export const DROP_SPEED = 30, HANG_Z = 24;
 export const PCD_SPAWN = 149, SCRIPT_NUMBER = 1;
 export const EYE = "ZxTurnEye", EYE_NUM = 20001, EYE_TID = 90, EYE_SCRIPT = 2, PLAYER_Y = 128;
 export const EYE_AT = { x: 908, y: ROW_Y + CASES.findIndex((c) => c.mine) * ROW_DY };
@@ -59,15 +61,16 @@ export const spotOf = (c, k) => ({ x: SPOT_X + k * SPOT_DX, y: ROW_Y + c * ROW_D
 const spawns = (cls, flags) => `    TNT1 A 0 A_SpawnItemEx("${cls}", 0, 0, 0, 0, 0, 0, 0, `
   + `${flags})\n`;
 // [Kaori-Chani] A Death's lines, in the order given.
-export const deathText = (words) => words.map((w) => {
+// [Doruk-Aksoy] `end` is what a Stop stands for, a rest ahead of it for a Death that lasts.
+export const deathText = (words, end = "    Stop\n") => words.map((w) => {
   if (LETTERS.includes(w)) return spawns(SAID + w, "SXF_NOCHECKPOSITION")
     + spawns(MARK + w, "SXF_NOCHECKPOSITION | SXF_CLIENTSIDE");
   if (w.endsWith(":")) return `  ${w}\n`;
   if (w === "Nothing") return "    TNT1 A 0\n";
-  return w === "Stop" ? "    Stop\n" : `    TNT1 A 0 ${w}\n`;
+  return w === "Stop" ? end : `    TNT1 A 0 ${w}\n`;
 }).join("");
 
-const lasting = (name, client) => `Actor ${name}\n{\n${client ? "  +CLIENTSIDEONLY\n" : ""}`
+export const lasting = (name, client) => `Actor ${name}\n{\n${client ? "  +CLIENTSIDEONLY\n" : ""}`
   + "  +NOINTERACTION\n  States\n  {\n  Spawn:\n    TNT1 A 3000\n    Stop\n  }\n}\n";
 export const DECORATE = CASES.map((c) => `Actor ${className(c)}
 {
@@ -105,23 +108,26 @@ export const eyeCode = (start) => [...callSpecial(SPECIAL.ChangeCamera, [EYE_TID
   PCD.DELAYDIRECT, 5, ...gotoWord(start)];
 
 const STRINGS = CASES.map(className);
-export const spawnAt = (c, k) => {
+export const spawnAt = (c, k, cases = CASES) => {
   const { x, y, tid } = spotOf(c, k);
   return [PCD.PUSHNUMBER, c, PCD.PUSHNUMBER, x * 65536, PCD.PUSHNUMBER, y * 65536,
-    PCD.PUSHNUMBER, 0, PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, 64, PCD_SPAWN, PCD.DROP];
+    PCD.PUSHNUMBER, (cases[c].missile ? HANG_Z : 0) * 65536, PCD.PUSHNUMBER, tid, PCD.PUSHNUMBER, 64, PCD_SPAWN, PCD.DROP];
 };
-export const killAt = (c, k) => callSpecial(SPECIAL.Thing_Destroy, [spotOf(c, k).tid, 0]);
+export const killAt = (c, k, cases = CASES) => (cases[c].missile
+  ? callSpecial(SPECIAL.ThrustThingZ, [spotOf(c, k).tid, DROP_SPEED * 4, 1, 0])
+  : callSpecial(SPECIAL.Thing_Destroy, [spotOf(c, k).tid, 0]));
 const range = (from, to) => Array.from({ length: to - from }, (_, i) => from + i);
 // [Kaori-Chani] The held half spawned, then a column at a time each case's spawn and kill in a
 // tic, then the held ones' kills the same way.
-export function killCode() {
-  const half = SPOTS / 2, cases = CASES.map((_, c) => c);
+export function killCode(all = CASES) {
+  const half = SPOTS / 2, cases = all.map((_, c) => c);
   const wait = (n) => [PCD.DELAYDIRECT, n];
-  return [...cases.flatMap((c) => range(half, SPOTS).flatMap((k) => spawnAt(c, k))),
+  return [...cases.flatMap((c) => range(half, SPOTS).flatMap((k) => spawnAt(c, k, all))),
     ...wait(HOLD_TICS),
-    ...range(0, half).flatMap((k) => [...cases.flatMap((c) => [...spawnAt(c, k), ...killAt(c, k)]),
+    ...range(0, half).flatMap((k) => [...cases.flatMap((c) => [...spawnAt(c, k, all),
+      ...killAt(c, k, all)]),
       ...wait(GAP_TICS)]),
-    ...range(half, SPOTS).flatMap((k) => [...cases.flatMap((c) => killAt(c, k)),
+    ...range(half, SPOTS).flatMap((k) => [...cases.flatMap((c) => killAt(c, k, all)),
       ...wait(GAP_TICS)]),
     PCD.TERMINATE];
 }
@@ -143,8 +149,8 @@ export function buildGoneTurnsPk3() {
 
 // [Kaori-Chani] What stands at each spot, by case: the letters of the classes named `prefix`, in
 // order, one for each there, and how many stand off every spot.
-export function lettersAt(rows, prefix) {
-  const at = CASES.map(() => Array(SPOTS).fill(""));
+export function lettersAt(rows, prefix, cases = CASES) {
+  const at = cases.map(() => Array(SPOTS).fill(""));
   let off = 0;
   for (const r of rows || []) {
     const letter = String(r.c).startsWith(prefix) ? r.c.slice(prefix.length) : null;
@@ -159,11 +165,12 @@ export function lettersAt(rows, prefix) {
 const invalid = (f) => `${f}, so the fixture is invalid`;
 // [Kaori-Chani] The server's faults: an actor left, a way no Death can go, or one needed and not
 // gone, and a marker, which only a client makes.
-export function serverFaults(rows) {
-  const { at } = lettersAt(rows, SAID), faults = [];
-  const left = (rows || []).filter((r) => STRINGS.includes(r.c)).length;
+export function serverFaults(rows, cases = CASES) {
+  const { at } = lettersAt(rows, SAID, cases), faults = [];
+  const names = cases.filter((c) => !c.rests).map(className);
+  const left = (rows || []).filter((r) => names.includes(r.c)).length;
   if (left) faults.push(invalid(`${left} actors are left`));
-  for (const [c, { name, ways, needs }] of CASES.entries()) {
+  for (const [c, { name, ways, needs }] of cases.entries()) {
     const odd = at[c].filter((w) => !ways.includes(w));
     if (odd.length) faults.push(invalid(`the ${name} case went by "${odd[0]}"`));
     if (needs && !at[c].includes(needs)) faults.push(invalid(`no ${name} case went by "${needs}"`));
@@ -175,9 +182,9 @@ export function serverFaults(rows) {
 
 // [Kaori-Chani] A client's faults: a case's spots whose markers aren't the server's way, or its own
 // where its check goes one, by which it was and what they showed.
-export function clientFaults(rows, said) {
-  const { at, off } = lettersAt(rows, MARK), faults = [];
-  for (const [c, { name, mine }] of CASES.entries()) {
+export function clientFaults(rows, said, cases = CASES) {
+  const { at, off } = lettersAt(rows, MARK, cases), faults = [];
+  for (const [c, { name, mine }] of cases.entries()) {
     const wrong = new Map();
     for (const [k, way] of said.at[c].entries()) {
       if (at[c][k] === (mine ?? way)) continue;
@@ -191,7 +198,7 @@ export function clientFaults(rows, said) {
 }
 
 // [Kaori-Chani] How many of each case went each way.
-export const waysText = ({ at }) => CASES.map(({ name, ways }, c) => `${name} ` + ways.map((w) =>
+export const waysText = ({ at }, cases = CASES) => cases.map(({ name, ways }, c) => `${name} ` + ways.map((w) =>
   `${at[c].filter((s) => s === w).length} "${w}"`).join(", ")).join("; ");
 
 export async function judgeNetplay(set, label, { config = {} } = {}) {

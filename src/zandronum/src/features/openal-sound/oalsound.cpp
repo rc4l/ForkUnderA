@@ -121,6 +121,7 @@ static void ZX_ReplayAudioFill(short *out, int frames)
 // [rc4l] Pure format/sizing and playback math live in dependency-free, unit-tested units.
 #include "features/openal-sound/computation/oal_format_compute.h"
 #include "features/openal-sound/computation/oal_playback_compute.h"
+#include "features/openal-sound/streambuffers.h"
 #include "features/openal-sound/computation/oal_voice_compute.h"   // [Doruk-Aksoy] the lowest voice kept through a run of starts
 #include "features/openal-sound/computation/oal_menu_compute.h"
 #include "features/openal-sound/computation/oal_pan_compute.h"
@@ -555,8 +556,9 @@ class OpenALSoundStream : public SoundStream
     ALenum Format;
     ALsizei FrameSize;
 
-    static const int BufferCount = 4;
-    ALuint Buffers[BufferCount];
+    const int BufferCount = StreamBuffers();
+    ALuint Buffers[ZX_STREAM_MOST_BUFFERS];
+    int UsedBuffers;   // [rc4l] how many of them the queue has had, or all once the song has no more
     ALuint Source;
 
     bool Playing;
@@ -687,9 +689,20 @@ class OpenALSoundStream : public SoundStream
         return (getALError() == AL_NO_ERROR);
     }
 
+    // [rc4l] Fills a buffer with the song's next piece and queues it, or returns false at the song's end.
+    bool FillAndQueue(ALuint bufid)
+    {
+        if(!Callback(this, &Data[0], Data.Size(), UserData))
+            return false;
+
+        alBufferData(bufid, Format, &Data[0], Data.Size(), SampleRate);
+        alSourceQueueBuffers(Source, 1, &bufid);
+        return true;
+    }
+
 public:
     OpenALSoundStream(OpenALSoundRenderer *renderer)
-      : Renderer(renderer), Source(0), Playing(false), Looping(false), Volume(1.0f), Reader(NULL), Decoder(NULL)
+      : Renderer(renderer), UsedBuffers(0), Source(0), Playing(false), Looping(false), Volume(1.0f), Reader(NULL), Decoder(NULL)
     {
         Renderer->Streams.Push(this);
         memset(Buffers, 0, sizeof(Buffers));
@@ -731,17 +744,16 @@ public:
 
         /* Clear the buffer queue, then fill and queue each buffer */
         alSourcei(Source, AL_BUFFER, 0);
-        for(int i = 0;i < BufferCount;i++)
+        UsedBuffers = ZX_STREAM_START_BUFFERS;
+        for(int i = 0;i < ZX_STREAM_START_BUFFERS;i++)
         {
-            if(!Callback(this, &Data[0], Data.Size(), UserData))
+            if(!FillAndQueue(Buffers[i]))
             {
                 if(i == 0)
                     return false;
+                UsedBuffers = BufferCount;
                 break;
             }
-
-            alBufferData(Buffers[i], Format, &Data[0], Data.Size(), SampleRate);
-            alSourceQueueBuffers(Source, 1, &Buffers[i]);
         }
         if(getALError() != AL_NO_ERROR)
             return false;
@@ -846,12 +858,11 @@ public:
             alSourceUnqueueBuffers(Source, 1, &bufid);
             processed--;
 
-            if(Callback(this, &Data[0], Data.Size(), UserData))
-            {
-                alBufferData(bufid, Format, &Data[0], Data.Size(), SampleRate);
-                alSourceQueueBuffers(Source, 1, &bufid);
-            }
+            FillAndQueue(bufid);
         }
+
+        if(ComputeStreamGrows(state == AL_PLAYING, UsedBuffers, BufferCount))
+            UsedBuffers = FillAndQueue(Buffers[UsedBuffers]) ? UsedBuffers + 1 : BufferCount;
 
         // If the source is not playing or paused, and there are buffers queued,
         // then there was an underrun. Restart the source.

@@ -17,7 +17,8 @@ Each frame the player's walk also makes:
   displacement over the map sections those subsectors cover, its clipper seeded from the walls as seen
   from the player (`GLPortal::ClearClipper`), giving the view's walk bits, sky surfaces and sprites;
 - the skybox walks: from each skybox viewpoint the player's, the stacked views' and the mirrors' sky
-  walls name, turned as GL turns it, into the skybox walk slot;
+  walls name, turned as GL turns it, into the skybox walk slot, giving that skybox's sprites once a frame
+  (`zx::levelmesh::SkyboxCapture`), which only its picture draws;
 - the line mirrors: each `Line_Mirror` wall reached, its sheen's light (the light band `SplitWall`
   gives its first piece), and a walk from the reflected eye that leaves out what lies behind the
   mirror, giving the reflection's sprites; then each mirror that reflection shows, from its own reflected
@@ -43,7 +44,7 @@ Each frame the player's walk also makes:
 
 `fua_particles` counts the particles handed over.
 
-`fua_vis_walk` (on) runs the walks. The actors a stacked view's or mirror's walk reaches go to `features/sprites`, models included.
+`fua_vis_walk` (on) runs the walks. The actors a stacked view's, mirror's or skybox's walk reaches go to `features/sprites`, models included.
 
 `fua_vis_report` times the player's walks and counts what they reach, since a frame capped by vsync
 hides the walk from frame-time A/Bs. On Sunder MAP10 at the start a walk reaches 7,411 subsectors and

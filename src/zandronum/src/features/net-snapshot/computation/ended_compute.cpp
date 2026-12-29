@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "features/net-snapshot/computation/ended_compute.h"
+#include "features/net-snapshot/computation/ack_compute.h"
 #include "features/net-snapshot/computation/interest_compute.h"
 
 bool zx::netsnapshot::ComputeEndRuns(bool bArrives, bool bRanOne, unsigned int ranGen,
@@ -20,9 +21,39 @@ bool zx::netsnapshot::ComputeEndHides(bool bArrives, unsigned int posAheadMS)
 	return (bArrives == false) && (posAheadMS == 0);
 }
 
-bool zx::netsnapshot::ComputeEndKept(bool bCarried, bool bFlown, bool bDiedNow, bool bRuns)
+bool zx::netsnapshot::ComputeEndKept(bool bCarried, bool bFlown, bool bTells, bool bRuns)
 {
-	return ((bCarried == false) && bFlown) || (bDiedNow && bRuns);
+	return ((bCarried == false) && bFlown) || (bTells && bRuns);
+}
+
+bool zx::netsnapshot::ComputeLastRuns(int overTic, int newestTic, bool bItem)
+{
+	return overTic <= newestTic + (bItem ? 0 : SNAP_LAST_EARLY);
+}
+
+int zx::netsnapshot::ComputeLastOver(const SnapHeard& heard, int overTic, int newestTic,
+	int heldTic)
+{
+	if ((overTic >= newestTic) || (newestTic < heldTic))
+		return overTic;
+	for (int told = std::max(overTic + 1, newestTic - kSnapHeardTics); told <= newestTic; ++told)
+	{
+		if ((ComputeHeardWhole(heard, told) == false)
+			&& ComputeAckSettled(heard.seq, heard.lag, (unsigned int)(newestTic + 1 - told)))
+			return told - 1;
+	}
+	return newestTic;
+}
+
+int zx::netsnapshot::ComputeLastTic(int tic, int newestTic)
+{
+	return std::min(tic, newestTic);
+}
+
+bool zx::netsnapshot::ComputeLastNoted(unsigned int found, bool bBranched)
+{
+	const unsigned int ends = SNAPLAST_STOPS | SNAPLAST_MAKES;
+	return ((found & ends) == ends) && (bBranched || ((found & SNAPLAST_JUMPS) != 0));
 }
 
 bool zx::netsnapshot::ComputeEndDrops(unsigned int captures, unsigned int told)
@@ -51,6 +82,11 @@ unsigned char zx::netsnapshot::ComputeEndSpawnAge(int now, int spawnTic, bool bF
 	if (age <= most)
 		return (unsigned char)age;
 	return bFlown ? (unsigned char)most : (unsigned char)0;
+}
+
+bool zx::netsnapshot::ComputeWayRuns(bool bSeed, bool bRanOne, int ranTic, int tic)
+{
+	return (bSeed == false) && ((bRanOne == false) || (tic > ranTic));
 }
 
 void zx::netsnapshot::ComputeTurnsStart(SnapEndTurns& t)

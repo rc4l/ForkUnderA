@@ -10,7 +10,7 @@ Ported from the `snapshot` branch of Kaori-Chani/ZanZan, from its `snap-ref-prem
 rewritten for `zx::Fixed`, and the shape to watch for is an unsigned value widened into a
 `fixed_t` without saying which sign it carries.
 
-**Every server runs it by default** (`fua_snap 1`, `fua_snap_send 1`, `fua_snap_nolegacy 2`, until the snapshot carries what 3 stops); `fua_snap 0`
+**Every server runs it by default** (`fua_snap 1`, `fua_snap_send 1`, `fua_snap_nolegacy 3`); `fua_snap 0`
 is the legacy netcode.
 
 What is in the engine's build, precisely:
@@ -965,9 +965,14 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - The server routes an actor's sounds from level 2, where `SetThingState` and `KillThing`
     stop and no client copy plays a state sound. What a client still starts itself there,
     and the server now routes too, is suppressed at its own site through
-    `ServerPlaysActorSound( )`: a missile's launch sound in `CLIENT_SpawnMissile`, whether or
-    not its mirror has arrived, and the arch-vile fire's crackle in `A_FireCrackle` -- the two
-    sites a level-2 run of every suppressed sound named. `fua_snap_nolegacy` is serverinfo
+    `ServerPlaysActorSound( )`: a missile's launch sound in `PlayLaunchSound( )`, and the
+    arch-vile fire's crackle in `A_FireCrackle` -- the two sites a level-2 run of every
+    suppressed sound named. A missile spawns before any capture carries it, and until one does
+    the server leaves its sounds to the client copy below level 3 (`ComputeAnimGoesBeforeCarry`),
+    so the client asks by that rule and plays the launch itself: at the launch point, for the
+    mirror to take, since the explosion that must cut it plays there. Both sides once left it to
+    the other, and no missile online was heard to fire (`scenarios/netlaunchsound.mjs`).
+    `fua_snap_nolegacy` is serverinfo
     without `CVAR_MOD`, which the engine syncs to no gameplay client, so the server sends it
     itself, at join beside `SnapJoin` and from its callback when it changes; a client reads
     it through `LegacyLevel( )`.

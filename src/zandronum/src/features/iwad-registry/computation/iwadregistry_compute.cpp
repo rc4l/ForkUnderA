@@ -3,6 +3,9 @@
 
 #include "features/iwad-registry/computation/iwadregistry_compute.h"
 
+#include <algorithm>
+#include <sstream>
+
 namespace
 {
 
@@ -100,6 +103,53 @@ std::string IwadStorePath(const std::string &root, const std::string &sha256Hex,
 		return std::string();
 
 	return dir + "/" + fileName;
+}
+
+std::vector<IwadRecord> ComputeIwadRecords(const std::string &text)
+{
+	std::vector<IwadRecord> out;
+	std::istringstream lines(text);
+	std::string line;
+
+	while (std::getline(lines, line))
+	{
+		std::istringstream fields(line);
+		IwadRecord record;
+		if (!(fields >> record.size >> record.mtime >> record.digest) || (fields.get() != ' '))
+			continue;
+
+		std::getline(fields, record.path);
+		record.digest = NormalizeDigest(record.digest);
+		if (!record.path.empty() && !record.digest.empty())
+			out.push_back(record);
+	}
+
+	return out;
+}
+
+std::string ComputeIwadRecordsText(const std::vector<IwadRecord> &records)
+{
+	std::ostringstream out;
+	for (size_t i = 0; i < records.size(); ++i)
+		out << records[i].size << ' ' << records[i].mtime << ' ' << records[i].digest << ' ' << records[i].path << '\n';
+	return out.str();
+}
+
+std::string ComputeIwadRecordedDigest(const std::vector<IwadRecord> &records, const std::string &path,
+                                      long long size, long long mtime)
+{
+	const std::vector<IwadRecord>::const_iterator at = std::find_if(records.begin(), records.end(),
+		[&](const IwadRecord &r) { return (r.path == path) && (r.size == size) && (r.mtime == mtime); });
+	return (at != records.end()) ? at->digest : std::string();
+}
+
+void ComputeIwadRecordAdd(std::vector<IwadRecord> &records, const IwadRecord &record, size_t cap)
+{
+	records.erase(std::remove_if(records.begin(), records.end(),
+		[&](const IwadRecord &r) { return r.path == record.path; }), records.end());
+	records.push_back(record);
+	if (records.size() > cap)
+		records.erase(records.begin(), records.end() - cap);
 }
 
 } // namespace zx

@@ -80,10 +80,12 @@ Hooks:
   the actor's speeds (`FrameWalk`, `ComputeWalkStep`), from its carry, from none after a spawn, or as far as one tic can pass where
   the carry is not known; the rest use `IsTimed`; a seed's or hard set's carry starts from none; a run-once check knows an entry's
   place in its tic (`g_enteredPlace`), and `ms_RunBetween` dates frames by exact durations (`ComputeEntryTicsBack`); a new mirror's
-  spawn stay counts 16.16 time at its speeds (`ActorStateRaw`). `capture.cpp`: `snap_ChainReaches` walks as far as one tic can
+  spawn stay counts 16.16 time at its speeds (`ActorStateRaw`); an actor's last frames to its Stop (`MsLastOps`, and
+  `capture.cpp`'s `SnapLastOps`) are met on the tics `FrameWalk::Rests` gives, and a way through a tic stops at a fraction
+  (`MsWayOps`). `capture.cpp`: `SnapLastOps::instant` counts any frame a tic can pass at the actor's speeds; `snap_ChainReaches` walks as far as one tic can
   pass; `PSpriteStay` times a layer's frame at its speeds (`LayerStateFactor`, `ComputeScaledStay`) and keeps a fraction's
   first tic (`ComputeTimedStay`). `features/client-setup/clientsetup.cpp`: a walk's frame is timed by `IsTimed`.
-- The snapshot wire (v53, `features/net-snapshot/computation/subticwire_compute`): `capture.cpp`'s `snap_CaptureActor` gives a
+- The snapshot wire (v54, `features/net-snapshot/computation/subticwire_compute`): `capture.cpp`'s `snap_CaptureActor` gives a
   record its actor's phase and carry (`ActorTimingNow`, `SNAPGRP_SUBTIC`), and `snap_PropsOf` its own speeds and minimums and a pawn's held weapons' as a props
   set's timing values, each block marking the phases a frame set (`ActorFrameSet`) and the ready and pending weapons first
   (`snap_TimingOf`, `PropTimingBytes`, which `clienttrack.cpp`'s `snapcl_WriteProps` sends);
@@ -114,6 +116,8 @@ which then grows the stream at most 1.25x with the fields at most 5% of it; it m
 `netsubticsets.mjs` (each client reads a monster's See its own frame set and a Melee the server's ACS set, at the start and back
 in a hub's map, the player's client a gun given in the tic its speed was set and on a respawned body, and each client makes a
 spawned actor's marker from a last frame under a tic as from its whole-tic twin; it fails on a build that sent only a script's
-values, kept no per-phase marks in a save and counted whole tics to a dead end). `netsubticweapon.mjs`'s `rflip` lane is a
+values, kept no per-phase marks in a save and counted whole tics to a dead end), and
+`netsubticlast.mjs` (`netlastframes.mjs`'s judge on last frames that a class speed or their fractions fit in one tic, with a
+jump, without and removed; it fails on a build that counts whole tics to the Stop). `netsubticweapon.mjs`'s `rflip` lane is a
 flipping weapon whose Ready the server's ACS sets, so the server tells its frame-set Fire too. Modder pages:
 `docs/modding/decorate/Frame_timing.html` and `docs/modding/acs/Animation_speed.html`.

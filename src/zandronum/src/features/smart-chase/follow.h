@@ -44,9 +44,7 @@ struct Look
 	}
 };
 
-// [Doruk-Aksoy] Whether the settings and its flags let it follow the maps.
-bool Follows(const AActor *actor);
-// [Doruk-Aksoy] Whether the maps speak for this walker now: on its feet, moving, climbing and dropping as they assume, and after a living player's own body.
+// [Doruk-Aksoy] Whether the maps speak for this monster now: moving, on its feet and climbing and dropping as they assume unless it flies, and after a living player's own body.
 bool MapsServe(AActor *actor);
 // [Doruk-Aksoy] Looks the monster up, noting it as a user of its size's maps; false without a way to its target.
 bool LookUp(AActor *actor, Look &look);

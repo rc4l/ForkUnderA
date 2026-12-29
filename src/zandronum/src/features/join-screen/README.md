@@ -1,6 +1,6 @@
 # join-screen
 
-A loading screen while joining a server, in place of the bare full console. It shows the joined mod's title page (`gameinfo.TitlePage`) with the download strip along the top, which carries the stage and fills as the join goes on, so a join looks like the download before it. The key hint sits in a matching strip along the bottom.
+A loading screen while joining a server, in place of the bare full console. It shows the joined mod's title page (`gameinfo.TitlePage`) with the download strip along the top, which carries the stage and fills as the join goes on, so a join looks like the download before it.
 
 | Stage | Shown while | Says |
 |---|---|---|
@@ -22,5 +22,5 @@ The reload itself cannot be drawn: the restart rebuilds textures and fonts befor
 
 - `d_main.cpp` `D_Display`: the full-console branch draws the join screen instead of the console when it is up. The normal path draws it under the console and menu, which covers the frame a browser join starts in.
 - `c_console.cpp` `C_ToggleConsole`: while the console cannot close mid-connect, the key toggles `JoinScreen_TogglePeek` instead.
-- `features/server-browser/zx_joinserver.{h,cpp}`: `JoiningServerName`, the browser's name for the server being joined, and `DrawStatusStrip`, the download strip with the stage's words in it.
+- `features/server-browser/zx_joinserver.{h,cpp}`: `JoiningServerName`, the browser's name for the server being joined, and `DrawDownloadBar`, the downloader's bar with the stage's words in it.
 - `CMakeLists.txt`: `joinscreen.cpp` in `add_executable` (it defines a CVAR).

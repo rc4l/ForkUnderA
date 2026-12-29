@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 //
-// [rc4l] What a hardware frame buffer keeps of the palette, the screen flash and the gamma ramp, the same for GL's and the backend's.
+// [rc4l] What a hardware frame buffer keeps of the palette, the screen flash and the gamma curve, the same for GL's and the backend's.
 
 #ifndef ZX_DISPLAY_H
 #define ZX_DISPLAY_H
 
 #include "v_palette.h"   // PalEntry
+#include "features/display/computation/display_compute.h"   // [Doruk-Aksoy] GammaCurve
 
 namespace zx { namespace display {
 
@@ -26,8 +27,8 @@ struct ScreenColors
 	void GetFlash(PalEntry &rgb, int &amount) const;
 };
 
-// [rc4l] The hardware gamma ramp Gamma, vid_contrast and vid_brightness ask for.
-void CurrentGammaRamp(unsigned short ramp[768]);
+// [Doruk-Aksoy] The curve Gamma, vid_contrast and vid_brightness ask for, read by each present.
+GammaCurve CurrentGammaCurve();
 
 }} // namespace zx::display
 

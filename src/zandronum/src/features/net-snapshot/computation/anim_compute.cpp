@@ -11,6 +11,7 @@
 
 #include <stdio.h>
 #include "features/net-snapshot/computation/anim_compute.h"
+#include "features/net-snapshot/computation/entryage_compute.h"	// [Kaori-Chani] a horizon
 
 using namespace zx::netsnapshot;
 
@@ -105,9 +106,11 @@ bool zx::netsnapshot::ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageT
 		&& (bSpawnLands == false);
 }
 
-bool zx::netsnapshot::ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics)
+bool zx::netsnapshot::ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics,
+	bool bFresh)
 {
-	return bNamesChain && (bInChain == false) && (ageTics >= 0) && (ageTics <= SNAP_MS_SLACK);
+	return bNamesChain && (bInChain == false) && (ageTics >= 0)
+		&& (ageTics <= (bFresh ? SNAP_MS_SLACK : SNAP_HEAD_HORIZON));
 }
 
 bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest, int lap)

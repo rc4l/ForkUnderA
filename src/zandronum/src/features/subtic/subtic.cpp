@@ -524,17 +524,29 @@ FrameWalk::FrameWalk(const AActor *a, Start start)
 	}
 }
 
+int32_t FrameWalk::Enter(const FState *state)
+{
+	if (!scaled)
+		return kOne;
+	ActorTiming t = { carry, phase, tracked, runLength, speeds, minTics };
+	const int32_t factor = EnterFactor(t, RuntimeOf(actor->GetClass()), state);
+	phase = t.phase;
+	tracked = t.tracked;
+	runLength = t.runLength;
+	return factor;
+}
+
+int FrameWalk::Rests(const FState *state)
+{
+	const int32_t factor = Enter(state);
+	const FrameTics ft = ComputeFrameTics(AuthoredDuration(actor, state, state->Tics), factor, carry);
+	carry = ft.carry;
+	return ft.tics;
+}
+
 bool FrameWalk::Passes(const FState *state, bool rangeHolds)
 {
-	int32_t factor = kOne;
-	if (scaled)
-	{
-		ActorTiming t = { carry, phase, tracked, runLength, speeds, minTics };
-		factor = EnterFactor(t, RuntimeOf(actor->GetClass()), state);
-		phase = t.phase;
-		tracked = t.tracked;
-		runLength = t.runLength;
-	}
+	const int32_t factor = Enter(state);
 	const WalkStep step = ComputeWalkStep(AuthoredDuration(actor, state, state->Tics), factor, carry, rangeHolds && (state->TicRange != 0));
 	carry = step.carry;
 	return step.passes;

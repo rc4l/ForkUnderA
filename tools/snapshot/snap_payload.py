@@ -49,7 +49,7 @@ G_SYNCKEYS = 1 << 21
 # [Kaori-Chani] A missile's flight from its muzzle, the third byte's bit 6, from v52: after an
 # enter's spawn age, only with EXACTVEL.
 G_FLIGHT = 1 << 22
-# [Doruk-Aksoy] An APPEAR's phase and carry, the third byte's bit 7, from v53: two bytes after the head.
+# [Doruk-Aksoy] An APPEAR's phase and carry, the third byte's bit 7, from v54: two bytes after the head.
 G_SUBTIC = 1 << 23
 EXT_KNOWN = (G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE | G_FLOORCLIP | G_EXT2
              | G_TARGET)
@@ -99,17 +99,19 @@ EVBYTES_LOCAL = 31
 EVBYTES_BRANCHAGED = 12
 EVBYTES_BRANCHHEAD = 15
 EVBYTES_BRANCHDIED = 15
+EVBYTES_BRANCHWAY = 17
 EVBYTES_PSPRITEHELD = 9
 EVBYTES_PSPRITEJUMPED = 10
 EVBYTES = {0: EVBYTES_BRANCH, 1: EVBYTES_PSPRITE, 2: EVBYTES_LOCAL, 3: EVBYTES_BRANCHAGED,
            4: EVBYTES_BRANCHHEAD, 5: EVBYTES_PSPRITEHELD, 6: EVBYTES_PSPRITEJUMPED,
-           7: EVBYTES_BRANCHDIED}
+           7: EVBYTES_BRANCHDIED, 8: EVBYTES_BRANCHWAY}
 # The positioned event types, which take a byte more an axis on a wide one; a late branch
 # carries its age after its tic (v43).
 # [Kaori-Chani] One past its chain's head carries the head's qstate and age last (v45).
 # [Kaori-Chani] A death's carries the same, its head age 0 for no head (v52).
-EV_BRANCH, EV_LOCAL, EV_BRANCHAGED, EV_BRANCHHEAD, EV_BRANCHDIED = 0, 2, 3, 4, 7
-EV_BRANCHES = (EV_BRANCH, EV_BRANCHAGED, EV_BRANCHHEAD, EV_BRANCHDIED)
+# [Doruk-Aksoy] And one that tells the Death's way its turns after that (v53).
+EV_BRANCH, EV_LOCAL, EV_BRANCHAGED, EV_BRANCHHEAD, EV_BRANCHDIED, EV_BRANCHWAY = 0, 2, 3, 4, 7, 8
+EV_BRANCHES = (EV_BRANCH, EV_BRANCHAGED, EV_BRANCHHEAD, EV_BRANCHDIED, EV_BRANCHWAY)
 
 # The map's position frame (format.h), whose wide axis adds a byte to each
 # position on it; the tables above are the narrow frame's.
@@ -237,7 +239,7 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 53
+WIRE_VERSION = 54
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
@@ -252,8 +254,10 @@ WIRE_FUAINDEX = 50
 WIRE_SYNCKEYS = 51
 # [Kaori-Chani] The first wire version whose third mask byte may carry G_FLIGHT.
 WIRE_FLIGHT = 52
+# [Doruk-Aksoy] The first wire version whose chain head may tell a Death's way.
+WIRE_WAY = 53
 # [Doruk-Aksoy] The first wire version whose third mask byte may carry G_SUBTIC.
-WIRE_SUBTIC = 53
+WIRE_SUBTIC = 54
 # [Kaori-Chani] The first wire version whose enters and TARGET put a generation after each net id.
 WIRE_GEN = 46
 GEN_BYTES = 1
@@ -277,9 +281,11 @@ GEN_BYTES = 1
 # [Doruk-Aksoy] v51 adds the synced keys, a mask bit no older writer sets.
 # [Kaori-Chani] v52 adds a missile's flight, a mask bit no older writer sets, and a death's own
 # event type.
-# [Doruk-Aksoy] v53 adds an APPEAR's phase and carry, a mask bit no older writer sets, and props' sub-tic values, skipped by the props' length.
+# [Doruk-Aksoy] v53 adds a Death's turns to a chain head, by an age bit and an event type no older
+# writer sets.
+# [Doruk-Aksoy] v54 adds an APPEAR's phase and carry, a mask bit no older writer sets, and props' sub-tic values, skipped by the props' length.
 WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
-                 48, 49, 50, 51, 52, 53)
+                 48, 49, 50, 51, 52, 53, 54)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -287,6 +293,8 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 38:
+        return 54
     if ver >= 37:
         return 53
     if ver >= 36:
@@ -334,7 +342,10 @@ ENTER_SPAWNAGE_BYTES = 1
 ENTER_FLIGHT_BYTES = 7
 # [Kaori-Chani] A record's chain head, a qstate word and an age byte, after an enter's bytes, v45.
 RECORD_HEAD_BYTES = 3
-# [Doruk-Aksoy] An APPEAR's phase and carry, after the head, from v53.
+# [Doruk-Aksoy] The age byte's bit for a Death's way, and the turns' bytes after it, v53.
+HEAD_WAY = 0x80
+RECORD_WAY_BYTES = 2
+# [Doruk-Aksoy] An APPEAR's phase and carry, after the head, from v54.
 RECORD_SUBTIC_BYTES = 2
 
 
@@ -828,7 +839,11 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
             if off + RECORD_HEAD_BYTES > n:
                 err("truncated head for id %d" % eid)
                 return errors + 1
-            off += RECORD_HEAD_BYTES
+            way = (wire >= WIRE_WAY) and (buf[off + 2] & HEAD_WAY)
+            off += RECORD_HEAD_BYTES + (RECORD_WAY_BYTES if way else 0)
+            if off > n:
+                err("truncated way for id %d" % eid)
+                return errors + 1
         if full & G_SUBTIC:
             if off + RECORD_SUBTIC_BYTES > n:
                 err("truncated phase and carry for id %d" % eid)
@@ -950,6 +965,7 @@ def verify_header(path, csnap_read=None):
                      ('SNAP_ENTER_SPAWNAGE_BYTES', ENTER_SPAWNAGE_BYTES),
                      ('SNAP_ENTER_FLIGHT_BYTES', ENTER_FLIGHT_BYTES),
                      ('SNAP_RECORD_HEAD_BYTES', RECORD_HEAD_BYTES),
+                     ('SNAP_RECORD_WAY_BYTES', RECORD_WAY_BYTES),
                      ('SNAP_RECORD_SUBTIC_BYTES', RECORD_SUBTIC_BYTES)):
         got = define(nm)
         if got != want:
@@ -989,6 +1005,7 @@ def verify_header(path, csnap_read=None):
     for nm, want in (('BRANCH', EVBYTES_BRANCH), ('PSPRITE', EVBYTES_PSPRITE),
                      ('LOCAL', EVBYTES_LOCAL), ('BRANCHHEAD', EVBYTES_BRANCHHEAD),
                      ('BRANCHDIED', EVBYTES_BRANCHDIED),
+                     ('BRANCHWAY', EVBYTES_BRANCHWAY),
                      ('PSPRITEHELD', EVBYTES_PSPRITEHELD),
                      ('PSPRITEJUMPED', EVBYTES_PSPRITEJUMPED)):
         m = re.search(r'#define SNAP_EVBYTES_' + nm + r'\s+(\d+)', src)
@@ -1178,6 +1195,11 @@ def verify_header(path, csnap_read=None):
     if (m is None) or (int(m.group(1)) != WIRE_HEAD):
         bad.append('  ZSNAP_VERSION_HEAD: header %s, decoder %d'
                    % (m.group(1) if m else 'missing', WIRE_HEAD))
+
+    m = re.search(r'#define ZSNAP_VERSION_WAY\s+(\d+)', src)
+    if (m is None) or (int(m.group(1)) != WIRE_WAY):
+        bad.append('  ZSNAP_VERSION_WAY: header %s, decoder %d'
+                   % (m.group(1) if m else 'missing', WIRE_WAY))
 
     m = re.search(r'#define ZSNAP_VERSION_FUAINDEX\s+(\d+)', src)
     if (m is None) or (int(m.group(1)) != WIRE_FUAINDEX):

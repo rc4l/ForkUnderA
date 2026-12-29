@@ -48,8 +48,8 @@ bool ComputeDetourApplies(int evTic, bool bRanOne, int lastRanTic);
 // [Doruk-Aksoy] The server tic a detour ran on, a tic before its 16-bit stamp widened against the newest tic, as a snapshot stamped G holds the server's actions through G-1.
 int ComputeDetourTic(int newestGameTic, unsigned short stamp);
 
-// [Doruk-Aksoy] The tics a mirror's clock stands past a detour's, which its run is owed, capped at maxOwed and never below 0.
-unsigned int ComputeDetourOwed(int clockTic, int detourTic, unsigned int maxOwed);
+// [Doruk-Aksoy] The tics the mirrors' clock stands past a step's or a detour's, which what it spawns is owed, capped at maxOwed and never below 0.
+unsigned int ComputeStepOwed(int clockTic, int stepTic, unsigned int maxOwed);
 
 }} // namespace zx::netsnapshot
 

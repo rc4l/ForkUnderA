@@ -155,12 +155,18 @@ void I_ShowNoIWADsScreen( FIWadManager *IWadMan );
 // Pick from multiple IWADs to use
 int I_PickIWad (WadStuff *wads, int numwads, bool queryiwad, int defaultiwad);
 
+// [Doruk-Aksoy] Whether queryiwad_key is held, which opens that dialog even past "don't ask".
+bool I_IWadPickerKeyHeld ();
+
 // The ini could not be saved at exit
 bool I_WriteIniFailed ();
 
 // [RH] Returns millisecond-accurate time
 unsigned int I_MSTime (void);
 unsigned int I_FPSTime();
+
+// [Doruk-Aksoy] Starts counting the CPU's cycles, as early as can be, for CalculateCPUSpeed.
+void I_StartCPUClock();
 
 // [RH] Used by the display code to set the normal window procedure
 void I_SetWndProc();

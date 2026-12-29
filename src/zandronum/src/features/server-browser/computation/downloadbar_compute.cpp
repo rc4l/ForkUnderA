@@ -24,21 +24,12 @@ float ComputeDownloadFraction(long long received, long long total)
 	return static_cast<float>(std::min(1.0, f));
 }
 
-NoticeStrip ComputeNoticeStrip(int headerBottom, int bandTop, int bandHeight)
+NoticeStrip ComputeNoticeStrip(int headerBottom, int bandHeight)
 {
 	NoticeStrip out;
-	out.top = (headerBottom > 0) ? headerBottom : bandTop;
+	out.top = std::max(0, headerBottom);
 	out.height = std::max(0, bandHeight);
 	out.hairline = out.top + out.height - 1;
-	return out;
-}
-
-NoticeStrip ComputeFooterStrip(int screenHeight, int bandHeight)
-{
-	NoticeStrip out;
-	out.height = std::max(0, bandHeight);
-	out.top = screenHeight - out.height;
-	out.hairline = out.top;
 	return out;
 }
 

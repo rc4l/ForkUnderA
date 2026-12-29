@@ -143,10 +143,10 @@ bool ComputeCellRect(const Grid &grid, int64_t minX, int64_t minY, int64_t maxX,
 	return out.i0 <= out.i1 && out.j0 <= out.j1;
 }
 
-int ComputeSizeGroup(int64_t radius, int64_t height)
+int ComputeSizeGroup(int64_t radius, int64_t height, bool flies)
 {
 	for (int g = 0; g < kGroups; g++)
-		if (radius <= (int64_t)kSizeGroups[g].radius << 16 && height <= (int64_t)kSizeGroups[g].height << 16)
+		if (kSizeGroups[g].flies == flies && radius <= (int64_t)kSizeGroups[g].radius << 16 && height <= (int64_t)kSizeGroups[g].height << 16)
 			return g;
 	return -1;
 }
@@ -231,7 +231,19 @@ int64_t ComputeBoxDistance(const Wall &a, const Wall &b)
 	return best;
 }
 
-void ComputeStepPairs(const std::vector<StepLine> &lines, int radius, int32_t step, std::vector<StepPair> &out)
+bool ComputeStep(const LineFacts &line, bool flies, int32_t &low, int32_t &high)
+{
+	low = (int32_t)(std::min(flies ? line.ceilingFront : line.floorFront, flies ? line.ceilingBack : line.floorBack) / (65536 / kUnit));
+	high = (int32_t)(std::max(line.floorFront, line.floorBack) / (65536 / kUnit));
+	return line.floorFront != line.floorBack || (flies && line.ceilingFront != line.ceilingBack);
+}
+
+int32_t ComputeStepSpan(const SizeGroup &size)
+{
+	return (size.flies ? -size.height : 24) * kUnit;
+}
+
+void ComputeStepPairs(const std::vector<StepLine> &lines, int radius, int32_t span, std::vector<StepPair> &out)
 {
 	std::vector<std::pair<int32_t, int>> order;
 	for (size_t k = 0; k < lines.size(); k++)
@@ -244,7 +256,7 @@ void ComputeStepPairs(const std::vector<StepLine> &lines, int radius, int32_t st
 		for (size_t n = m + 1; n < order.size() && order[n].first < right; n++)
 		{
 			const StepLine &b = lines[(size_t)order[n].second];
-			if (std::max(a.high, b.high) - std::min(a.low, b.low) <= step)
+			if (std::max(a.high, b.high) - std::min(a.low, b.low) <= span)
 				continue;
 			const int64_t shared = 2 * radius - ComputeBoxDistance(a.line, b.line);
 			if (shared > 0)
@@ -332,12 +344,10 @@ int ComputeStandingCell(const Grid &grid, const Links &links, int64_t x, int64_t
 		return own;
 	int best = -1;
 	int64_t least = reach;
-	// [Doruk-Aksoy] Straight neighbours first, so they win a tie.
-	for (const int d : { 0, 2, 4, 6, 1, 3, 5, 7 })
-	{
-		const int beside = ComputeCellAt(grid, x + (int64_t)kDirX[d] * kCell, y + (int64_t)kDirY[d] * kCell), cell = first + beside;
+	auto offer = [&](int i, int j) {
+		const int beside = ComputeCellAt(grid, x + (int64_t)i * kCell, y + (int64_t)j * kCell), cell = first + beside;
 		if (beside < 0)
-			continue;
+			return;
 		for (int e = 0; e < 8; e += 2)
 		{
 			if (!(links.dirs[(size_t)cell] >> e & 1))
@@ -351,8 +361,44 @@ int ComputeStandingCell(const Grid &grid, const Links &links, int64_t x, int64_t
 				least = away;
 			}
 		}
+	};
+	// [Doruk-Aksoy] Nothing in a ring is nearer than all the rings inside it are wide; the cells straight across come first, so they win a tie.
+	for (int ring = 1; best < 0 && (int64_t)(ring - 1) * kCell < reach; ring++)
+	{
+		for (int off = 0; off <= ring; off++)
+			for (int d = 0; d < 8; d += 2)
+			{
+				const int i = kDirX[d] * ring, j = kDirY[d] * ring;
+				offer(i + kDirY[d] * off, j + kDirX[d] * off);
+				if (off > 0 && off < ring)
+					offer(i - kDirY[d] * off, j - kDirX[d] * off);
+			}
 	}
 	return best;
+}
+
+bool ComputePenned(const Grid &grid, const Links &links, int cell, int most, Rect &out)
+{
+	std::vector<uint8_t> seen((size_t)grid.PerLayer(), 0);
+	std::vector<int> cells(1, cell);
+	seen[(size_t)cell] = 1;
+	out = Rect{ grid.w, grid.h, -1, -1 };
+	for (size_t at = 0; at < cells.size(); at++)
+	{
+		const int c = cells[at], i = c % grid.w, j = c / grid.w;
+		if ((int)cells.size() >= most || i <= 1 || j <= 1 || i >= grid.w - 2 || j >= grid.h - 2)
+			return false;
+		out = Rect{ std::min(out.i0, i), std::min(out.j0, j), std::max(out.i1, i), std::max(out.j1, j) };
+		for (int d = 0; d < 8; d++)
+		{
+			const int next = c + kDirY[d] * grid.w + kDirX[d];
+			if (!(links.dirs[(size_t)c] >> d & 1) || seen[(size_t)next])
+				continue;
+			seen[(size_t)next] = 1;
+			cells.push_back(next);
+		}
+	}
+	return true;
 }
 
 bool ComputeStepLinked(const Grid &grid, const Links &links, int from, int to)

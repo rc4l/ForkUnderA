@@ -44,3 +44,38 @@ TEST(SnapshotLegacy, NoEventsOffOrWithoutANetID)
 	EXPECT_FALSE(ComputeSoundsGoAsEvents(false, true, true));
 	EXPECT_FALSE(ComputeSoundsGoAsEvents(true, false, true));
 }
+
+// [rc4l] A rocket's launch sound went unheard online: the server left it to the client, as no capture had carried the rocket, and the client left it to the server.
+TEST(SnapshotLegacy, ALaunchSoundTheServerDoesNotSendPlaysAtTheLaunchPoint)
+{
+	const bool serverPlays = ComputeSoundsGoAsEvents(true, true, ComputeAnimGoesBeforeCarry(true, false) == false);
+	const bool serverPlaysLater = ComputeSoundsGoAsEvents(true, true, ComputeAnimGoesBeforeCarry(true, true) == false);
+	EXPECT_EQ(LaunchSound::AtLaunchPoint, ComputeLaunchSound(true, false, serverPlays, serverPlaysLater));
+}
+
+// [rc4l] At level 3 the server sends a missile's first sound too, and a client that played it as well would double it.
+TEST(SnapshotLegacy, ALaunchSoundTheServerSendsIsLeftToIt)
+{
+	EXPECT_EQ(LaunchSound::Leave, ComputeLaunchSound(true, false, true, true));
+	EXPECT_EQ(LaunchSound::Leave, ComputeLaunchSound(true, true, true, true));
+}
+
+// [rc4l] Without snapshots the client's own missile makes every one of its sounds.
+TEST(SnapshotLegacy, ALaunchSoundPlaysOnTheMissileWhenTheServerPlaysNone)
+{
+	EXPECT_EQ(LaunchSound::OnMissile, ComputeLaunchSound(true, false, false, false));
+}
+
+// [rc4l] MF_SPAWNSOUNDSOURCE: a player's sounds are never the server's, so the shooter makes it here whatever plays the missile's.
+TEST(SnapshotLegacy, ALaunchSoundTheShooterMakesPlaysOnTheShooter)
+{
+	EXPECT_EQ(LaunchSound::OnShooter, ComputeLaunchSound(true, true, false, false));
+	EXPECT_EQ(LaunchSound::OnShooter, ComputeLaunchSound(true, true, false, true));
+}
+
+// [rc4l] A missile with no launch sound plays nothing, whoever would.
+TEST(SnapshotLegacy, NoLaunchSoundIsLeft)
+{
+	EXPECT_EQ(LaunchSound::Leave, ComputeLaunchSound(false, false, false, true));
+	EXPECT_EQ(LaunchSound::Leave, ComputeLaunchSound(false, true, false, false));
+}

@@ -21,8 +21,9 @@ std::string IwadRegistryRoot( void );
 // Register `path` if it is not registered already, returning the path of the stored copy or "" for
 // an unreadable file, a hash that failed, or no writable root.
 //
-// Idempotent by construction, the destination being the file's own digest, so it is safe to call on
-// every IWAD the engine touches without keeping a list of what has been done.
+// Idempotent by construction, the destination being the file's own digest.
+//
+// [Doruk-Aksoy] Only fua_iwadregister asks for this, since a launch opens no IWAD but the ones it needs.
 std::string RegisterIwad( const char *path );
 
 } // namespace zx

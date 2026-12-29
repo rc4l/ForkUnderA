@@ -51,6 +51,7 @@ export const SPECIAL = Object.freeze({
   Thing_Activate: 130,
   Thing_Deactivate: 131,
   Thing_Remove: 132,
+  ThrustThingZ: 128,
   Thing_Destroy: 133,
   Sector_SetPlaneReflection: 159,
   NoiseAlert: 173,

@@ -63,13 +63,11 @@ public:
 
 protected:
 	bool CanUpdate();
-	void SetGammaTable(WORD *tbl);
 	void InitializeState();
 	// [rc4l] Close the window, for a frame buffer whose GL context could not be made in it.
 	void DropWindow();
 
 	SDLFB () {}
-	BYTE GammaTable[3][256];
 	bool UpdatePending;
 
 	SDL_Window *Screen;
@@ -77,8 +75,6 @@ protected:
 	void UpdateColors ();
 
 	int m_Lock;
-	Uint16 m_origGamma[3][256];
-	bool m_supportsGamma;
 };
 
 // [rc4l] The window the frame buffer drew into, which the backend takes over.

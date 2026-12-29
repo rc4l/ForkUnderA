@@ -35,7 +35,7 @@ namespace
 			return sec->damage.amount;
 		if ( sec->damage.flags & zx::sectordamage::kOverridesSpecial )
 			return 0;
-		return zx::sectordamage::ComputeTintDamage( zx::sectordamage::ComputeSpecialDamage( sec->special ));
+		return zx::sectordamage::ComputeTintDamage( zx::sectordamage::ComputeSpecialDamage( sec->special, P_UdmfSectorSpecials( )));
 	}
 } // namespace
 

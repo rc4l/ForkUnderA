@@ -1530,6 +1530,18 @@ void SERVER_ConnectNewPlayer( BYTESTREAM_s *pByteStream )
 	ULONG								ulCountdownTicks;
 	AInventory							*pInventory;
 
+	zx::netprotocol::ChangeMapForTest( );
+
+	// [Doruk-Aksoy] The map command starts its new game a tic or two later, and that takes everyone out of the game.
+	if ( zx::netsession::ComputeJoinWaitsForNewMap( g_aClients[g_lCurrentClient].State == CLS_AUTHENTICATED,
+		g_aClients[g_lCurrentClient].State == CLS_AUTHENTICATED_BUT_OUTDATED_MAP,
+		( gameaction == ga_newgame ) || ( gameaction == ga_newgame2 )))
+	{
+		g_aClients[g_lCurrentClient].State = CLS_AUTHENTICATED_BUT_OUTDATED_MAP;
+		g_aClients[g_lCurrentClient].bAwaitsNewMap = true;
+		return;
+	}
+
 	// If the client hasn't authenticated his level, don't accept this connection.
 	if ( g_aClients[g_lCurrentClient].State < CLS_AUTHENTICATED )
 	{
@@ -2301,6 +2313,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 
 	// Client is now connected to the server.
 	g_aClients[lClient].State = CLS_CONNECTED;
+	g_aClients[lClient].bAwaitsNewMap = false;
 
 	// [Kaori-Chani] features/net-snapshot: the slot's state starts afresh, the attempt accepted.
 	zx::netsnapshot::ClientConnected( lClient );
@@ -2340,8 +2353,6 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	g_aClients[lClient].numConsistentMoveCmdArrivals = 0;
 	g_aClients[lClient].skinName = "";
 	g_aClients[lClient].commRules.clear( );
-	g_aClients[lClient].ScreenWidth = 0;
-	g_aClients[lClient].ScreenHeight = 0;
 	g_aClients[lClient].ulClientGameTic = 0;
 	// [CK] Since the client is not up to date at all, the farthest the client
 	// should be able to go back is the gametic they connected with.
@@ -3556,6 +3567,7 @@ void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, L
 
 	g_aClients[ulClient].Address.Clear( );
 	g_aClients[ulClient].State = CLS_FREE;
+	g_aClients[ulClient].bAwaitsNewMap = false;
 	g_aClients[ulClient].ulLastGameTic = 0;
 	playeringame[ulClient] = false;
 	zx::levelexit::PlayerLeft( int( ulClient ));	// [Doruk-Aksoy] features/level-exit
@@ -4180,6 +4192,13 @@ void SERVER_LoadNewLevel( const char *pszMapName )
 	{
 		if ( SERVER_GetClient( ulIdx )->State == CLS_AUTHENTICATED )
 			SERVER_GetClient( ulIdx )->State = CLS_AUTHENTICATED_BUT_OUTDATED_MAP;
+
+		// [Doruk-Aksoy] A joiner held for this map is asked for it now rather than at its next request, 3 seconds on.
+		if ( SERVER_GetClient( ulIdx )->bAwaitsNewMap )
+		{
+			SERVER_GetClient( ulIdx )->bAwaitsNewMap = false;
+			SERVER_RequestClientToAuthenticate( ulIdx );
+		}
 	}
 }
 
@@ -5607,17 +5626,9 @@ bool SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 		return false;
 
 	case CLC_SETVIDEORESOLUTION:
-		// [TP] Client informs us of his video resolution.
-		{
-			// [TP] If the client is flooding the server with commands, the client is
-			// kicked and we don't need to handle the command.
-			if ( server_CheckForClientMinorCommandFlood ( g_lCurrentClient ) == true )
-				return ( true );
-
-			CLIENT_s *client = SERVER_GetClient( SERVER_GetCurrentClient() );
-			client->ScreenWidth = pByteStream->ReadShort();
-			client->ScreenHeight = pByteStream->ReadShort();
-		}
+		// [Doruk-Aksoy] An older client's screen size, read past and never counted as a flood, since it came with every frame of a resize and the server has no use for it.
+		pByteStream->ReadShort();
+		pByteStream->ReadShort();
 		return false;
 
 	// [TP] Client sets a CVar over RCON.

@@ -34,11 +34,11 @@ function givenFolder(handle, { ready = true, had = [], allows = true, picks = nu
 }
 
 // [rc4l] An asker over a store the test can read, or one that refuses to keep anything.
-function asking({ asked = 'doom2.wad', freedoom = true, stored = {}, full = false, folder = { ...givenFolder(null), supported: false, name: '' }, touch = false, lists = LISTS } = {}) {
+function asking({ asked = 'doom2.wad', freedoom = true, stored = {}, full = false, folder = { ...givenFolder(null), supported: false, name: '' }, touch = false, lists = LISTS, takeIni } = {}) {
   const kept = new Map(Object.entries(stored).map(([name, text]) => [name, { name, data: new TextEncoder().encode(text).buffer }]));
   const store = { get: async (n) => kept.get(n), put: async (f) => { if (full) throw new Error('QuotaExceededError'); kept.set(f.name, f); } };
   const wanted = need(asked, lists, CARRIED, freedoom);
-  const asker = FuaIwad.asker({ wanted, versions: lists.versions, store, folder, touch });
+  const asker = FuaIwad.asker({ wanted, versions: lists.versions, store, folder, touch, takeIni });
   let answer = null, changes = 0;
   asker.answered.then((a) => { answer = a; });
   asker.watch(() => { changes++; });
@@ -146,6 +146,7 @@ test('with nothing added the pop-up recommends the file and plays Freedoom', asy
     notice: null, over: false, play: 'freedoom',
     zone: { kind: 'drop', title: 'Drag doom2.wad here', buttons: ['file'] },
   });
+  assert.deepEqual(asker.soFar(), { iwad: 'freedoom2.wad', files: [] });
   await asker.play();
   assert.deepEqual(await answer(), { iwad: 'freedoom2.wad', files: [] });
 });
@@ -154,6 +155,7 @@ test('where Freedoom is not allowed the file is needed and nothing plays without
   const { asker, answer } = asking({ freedoom: false });
   const v = asker.view();
   assert.deepEqual([v.title, v.text, v.play], ['This game needs doom2.wad', 'Add your copy to play.', 'wait']);
+  assert.equal(asker.soFar(), null);
   await asker.play();
   assert.equal(await answer(), null);
 });
@@ -164,6 +166,7 @@ test('the right file turns the button green, plays, and is there on the next vis
   assert.equal(changes(), 1);
   assert.equal(asker.view().play, 'ready');
   assert.deepEqual(asker.view().zone, { kind: 'added', done: true, title: 'DOOM2.WAD added', buttons: ['another-file'] });
+  assert.deepEqual(text(asker.soFar()), [['doom2.wad', GAME]]);
   await asker.play();
   assert.equal((await answer()).iwad, 'doom2.wad');
   assert.deepEqual(text(await answer()), [['doom2.wad', GAME]]);
@@ -195,7 +198,7 @@ test('a browser that keeps nothing says so and still plays', async () => {
   const { asker, answer } = asking({ full: true });
   await asker.take([file('doom2.wad', GAME)]);
   const v = asker.view();
-  assert.deepEqual([v.notice, v.text, v.play], [{ name: '', text: 'This browser wouldn’t save your file, so it’ll ask again next time.' }, '', 'ready']);
+  assert.deepEqual([v.notice, v.text, v.play], [{ name: '', text: 'This browser wouldn’t save your file, so it’ll ask again next time.' }, 'If you don’t have it, or yours is an incompatible version, we’ll use Freedoom.', 'ready']);
   await asker.play();
   assert.equal((await answer()).iwad, 'doom2.wad');
 });
@@ -215,6 +218,15 @@ test('a dropped file that cannot be read is named, and the page is no longer dra
   asker.dragging(true);
   await asker.drop([{ kind: 'file', name: 'doom2.wad', getFile: async () => { throw new Error('NotReadableError'); } }], find);
   assert.deepEqual([asker.view().over, asker.view().notice], [false, { name: 'doom2.wad', text: 'couldn’t be read.' }]);
+});
+
+test('an ini given with the game goes to the settings, and is no wrong file', async () => {
+  const inis = [];
+  const { asker } = asking({ takeIni: async (f) => f.name.endsWith('.ini') && !!inis.push(f.name) });
+  await asker.take([file('zandronum.ini', '[LastRun]')]);
+  assert.deepEqual([asker.view().notice, asker.view().play], [null, 'freedoom']);
+  await asker.drop([file('zandronum.ini', '[LastRun]'), file('doom2.wad', GAME)], find);
+  assert.deepEqual([asker.view().notice, asker.view().play, inis.length], [null, 'ready', 2]);
 });
 
 test('a dropped folder is looked through, past a copy that is another version', async () => {
@@ -245,7 +257,7 @@ test('a folder without it says so and stays for its other WADs, and closing the 
   const { asker, answer } = asking({ folder });
   await asker.chooseFolder();
   const v = asker.view();
-  assert.deepEqual(v.notice, { name: 'My Games', text: 'has no doom2.wad in it.' });
+  assert.deepEqual(v.notice, { name: 'My Games', text: 'has no doom2.wad in it. Your other WADs still work. Downloads go here too.' });
   assert.deepEqual(v.zone, { kind: 'folder', title: 'My Games folder', text: 'Your other WADs still work. Downloads go here too.', buttons: ['file', 'another-folder'] });
   await asker.play();
   assert.equal((await answer()).iwad, 'freedoom2.wad');
@@ -283,7 +295,7 @@ test('a folder that lost the file, or that the browser refuses, leaves the pop-u
   const lost = asking({ folder: givenFolder(dir('My Games'), { ready: false, had: ['doom2.wad'] }) });
   await lost.asker.play();
   assert.equal(await lost.answer(), null);
-  assert.deepEqual([lost.asker.view().notice.text, lost.asker.view().play], ['has no doom2.wad in it.', 'freedoom']);
+  assert.deepEqual([lost.asker.view().notice.text, lost.asker.view().play], ['has no doom2.wad in it. Your other WADs still work. Downloads go here too.', 'freedoom']);
   const refused = asking({ folder: givenFolder(dir('My Games'), { ready: false, had: ['doom2.wad'], allows: false }) });
   await refused.asker.play();
   assert.equal(await refused.answer(), null);
@@ -326,6 +338,6 @@ test('a phone is given buttons and no place to drag', async () => {
   const { asker } = asking({ touch: true });
   assert.deepEqual(asker.view().zone, { kind: 'touch', buttons: ['file'] });
   await asker.take([file('IMG_2041.HEIC', 'ftyp')]);
-  assert.deepEqual([asker.view().text, asker.view().notice.name], ['', 'IMG_2041.HEIC']);
+  assert.deepEqual([asker.view().text, asker.view().notice.name], ['If you don’t have it, or yours is an incompatible version, we’ll use Freedoom.', 'IMG_2041.HEIC']);
   assert.doesNotMatch(asking({ asked: 'hexdd.wad', touch: true }).asker.view().text, /Drag/);
 });

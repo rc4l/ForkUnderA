@@ -335,7 +335,9 @@ int ComputeAddMirrorPath(std::vector<std::vector<int> > &paths, const int *path,
 void ComputeMirrorSteps(const std::vector<std::vector<int> > &paths, int lineCount, std::vector<int> &out);
 
 // [rc4l] Whether a pass draws a sprite, model or decal: only the pass whose walk took it, a line mirror's or a stacked view's (each -1 for the player's view), as GL draws each from its own walk, and a decal on a mirror's face only in the pass over that mirror's surface (-1 for every other).
-bool ComputeDrawsDynamicPiece(int pieceMirrorView, int pieceStackSlot, int pieceOnMirror, int drawingMirrorView, int drawingStackSlot, int drawingMirrorFace);
+// [Doruk-Aksoy] A skybox's picture likewise draws only what its own walk took (its record, -1 for every other pass).
+bool ComputeDrawsDynamicPiece(int pieceMirrorView, int pieceStackSlot, int pieceOnMirror, int drawingMirrorView, int drawingStackSlot, int drawingMirrorFace,
+	int pieceSkyView, int drawingSkyView);
 
 // [rc4l] Whether the backend renders a line mirror's reflection this frame: when the frame's walk went through it, or, with no walk derived this frame, when its quad is on screen.
 bool ComputeRendersMirror(bool walked, bool unwalked, bool onScreen);
@@ -344,7 +346,11 @@ bool ComputeRendersMirror(bool walked, bool unwalked, bool onScreen);
 bool ComputeOwnsFrameCapture(bool mainView, int sceneNesting);
 
 // [Doruk-Aksoy] Whether a sprite, model or decal made now is captured: the player's walk's, a camera texture's view's, or a stacked view's or line mirror's walk's (slot or view from 0).
-bool ComputeCapturesDynamic(bool playerWalk, bool cameraView, int stackSlot, int mirrorView);
+// [Doruk-Aksoy] And a skybox's walk's (its record from 0).
+bool ComputeCapturesDynamic(bool playerWalk, bool cameraView, int stackSlot, int mirrorView, int skyView);
+
+// [Doruk-Aksoy] A piece's mirror view or stacked slot while a skybox's actors are built (skyView from 0): none, since the picture is the skybox's wherever its walk was entered from.
+int ComputeOutsideSkyboxCapture(int skyView, int tag);
 
 // [rc4l] What a stored flat was built from, compared field by field: its plane, placement and texture shape its vertices, the rest only shades the piece, and dynLightIndex stays out because nothing reads it and it changes most frames.
 struct FlatStamp

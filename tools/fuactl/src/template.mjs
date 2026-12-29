@@ -769,6 +769,7 @@ export function holdWaitMs(tics) {
 // [rc4l] One Vulkan launch per map, standing at each vantage with the sim running, then counter.command's number judged by judgeCounter: for a fault no paused frame can show, such as a one-frame flash the engine counts; the launch takes the first side of ours' cvars.
 // [Doruk-Aksoy] `holdTics` is how long it stands at each vantage, longer for something that takes the level a while, such as monsters crossing it.
 // [rc4l] `counter` may be a list, each judged from its own command's answer.
+// [Doruk-Aksoy] It may also be a function giving a map's counter or list, for maps held to different limits.
 export async function compareCounter({ name, wad, maps, vantages, counter, sides = [], iwad = FREEDOOM2, port = 7796, size = [1280, 720], holdTics = 35 }) {
   return eachVulkanLaunch({ name, wad, maps, iwad, port, size, side: sides.find((s) => !s.uzdoom) }, async (c, map) => {
     for (const v of vantages) {
@@ -778,7 +779,7 @@ export async function compareCounter({ name, wad, maps, vantages, counter, sides
       await cap.waitTics(c, holdTics, { timeoutMs: scaled(holdWaitMs(holdTics)) });
     }
     const judged = [];
-    for (const k of [counter].flat()) judged.push(judgeCounter(map, await cap.exec(c, k.command, { quietMs: 400 }), k));
+    for (const k of [typeof counter === "function" ? counter(map) : counter].flat()) judged.push(judgeCounter(map, await cap.exec(c, k.command, { quietMs: 400 }), k));
     return { lines: judged.map((r) => r.line), failed: judged.reduce((n, r) => n + r.failed, 0) };
   });
 }

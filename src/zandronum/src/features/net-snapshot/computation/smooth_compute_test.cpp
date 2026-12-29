@@ -1441,3 +1441,40 @@ TEST(SnapshotSmooth, ALeftMirrorDrawnShortOfItsRecordWaits)
 	const unsigned int cap = SNAP_LEAVE_HOLD_TICS * 1000 / TICRATE;
 	EXPECT_FALSE(ComputeLeaveHolds(true, 0, 0.0, 80.0, cap, 0, TICRATE, 0)) << "at the cap";
 }
+
+// [Kaori-Chani] A missile's end is where its record says, not eased back from where its flight was
+// carried on to, through the wall it hit, whether a record or its death's event tells it; a
+// correction of a unit at most still settles.
+TEST(SnapshotSmooth, AFlightsEndLandsAtOnceWhereAllAreSmoothed)
+{
+	for (int k = 0; k < 3; ++k)
+	{
+		const bool bNear = (k == 1);
+		const SnapSmoothCfg cfg = smoothtest_Cfg(32, 1, 0, true);
+		SnapSmoothStats st;
+		SnapSmooth sm;
+		SnapSmoothIn p;
+		memset(&st, 0, sizeof(st));
+		memset(&sm, 0, sizeof(sm));
+		memset(&p, 0, sizeof(p));
+		p.posGapTics = 4;
+		p.serverTic = 1;
+		p.extrapolated = true;
+		p.kind = SNAP_SMOOTH_BALLISTIC;
+		p.vx = 10 * FRACUNIT;
+		p.x = 2030 * FRACUNIT;
+		smoothtest_DrawX(sm, p, cfg, 1000, st);
+		p.x = 2048 * FRACUNIT;
+		EXPECT_EQ(2048.0, smoothtest_DrawX(sm, p, cfg, 1050, st)) << "through the wall";
+		p.extrapolated = false;
+		p.kind = SNAP_SMOOTH_BODY;
+		p.vx = 0;
+		p.x = bNear ? (2048 * FRACUNIT + FRACUNIT / 2) : (2042 * FRACUNIT);
+		p.serverTic = (k == 2) ? 1 : 2;
+		p.eventSeq = (k == 2) ? 1 : 0;
+		const double at = (double)p.x / U;
+		const double first = smoothtest_DrawX(sm, p, cfg, 1050, st);
+		EXPECT_NEAR(at, first, bNear ? 0.5 : 0.0) << k;
+		EXPECT_EQ(at, smoothtest_DrawX(sm, p, cfg, 1300, st)) << k;
+	}
+}

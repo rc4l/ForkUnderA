@@ -55,7 +55,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   refuses bit 15 in an older stream, which never set it (`ZSNAP_VERSION_TARGET`), bit 19
   before v45 (`ZSNAP_VERSION_HEAD`), bit 20 before v50 (`ZSNAP_VERSION_FUAINDEX`), bit 21
   before v51 (`ZSNAP_VERSION_SYNCKEYS`), bit 22 before v52 (`ZSNAP_VERSION_FLIGHT`), bit 23 before
-  v53 (`ZSNAP_VERSION_SUBTIC`), and reads an older
+  v54 (`ZSNAP_VERSION_SUBTIC`), and reads an older
   stream's bit 14 as `SNAPGRP_EXACTVEL` itself, with no third byte
   (`ZSNAP_VERSION_MASKEXT2`). `SNAPGRP_EXACTVEL` is not a group: like ENTER it marks
   bytes in the enter's header, and it is set only with ENTER and VELMISC.
@@ -97,7 +97,10 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   left on its own tic, a zero-tic death entry the death tic's capture sees past, is told too
   (`HeadAgeTics`); v45's and v46's start at 1. A mirror sets the head on the server's tic from it
   ([ghostactor.md](ghostactor.md)). A reader that meets the bit off an APPEAR stops.
-- A record's phase and carry (within v53, features/subtic) follow the head's bytes: two bytes,
+  From v53 the byte's top bit (`SNAP_HEAD_WAY`, `HeadTellsWay`) says the head is where a Death began,
+  with the turns it took to its last branch in 2 bytes after it ([ended.md](ended.md)). `HeadBytes`
+  gives a head's bytes and `ReadHead` reads one, 0 where it is cut.
+- A record's phase and carry (v54, features/subtic) follow the head's bytes: two bytes,
   the state's phase (0 to 30, or 31 for an actor tracking none yet) and its carry in 1/256 tic,
   sent under `SNAPGRP_SUBTIC` (`CarriesSubTic`), which like HEAD is not a group and is never a
   change by itself, with every APPEAR of an actor keeping sub-tic timing (a carry, speeds or
@@ -197,7 +200,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   weapon's entries modulo `SNAP_PSPR_ENTRIES`, 64), `SNAPEV_PSPRITEJUMPED` (fixed length, v49: that
   byte whatever is held, then the number of the last jump told), `SNAPEV_BRANCHDIED` (fixed length,
   v52: a branch of an actor whose death or flight's end the server saw, in `SNAPEV_BRANCHHEAD`'s
-  bytes, its head age 0 for no head), and the self-describing
+  bytes, its head age 0 for no head), `SNAPEV_BRANCHWAY` (fixed length, v53: a death's branch whose
+  head tells its way, `SNAPEV_BRANCHDIED`'s bytes and the turns last), and the self-describing
   `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR`, `SNAPEV_TELEPORT` and, from v48, `SNAPEV_FREEZE`
   (types 16-31 carry their own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or from v39
   `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`, `SnapLocalState`,
@@ -366,7 +370,10 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     its enter's spawn age (`ZSNAP_VERSION_FLIGHT`), and event type 7 is `SNAPEV_BRANCHDIED`, a
     death's branch. An older reader refuses both, so the version moves; an older stream has
     neither, so the oldest readable version stays.
-  - v53: the third mask byte's bit 7 is `SNAPGRP_SUBTIC`, a record's phase and carry after the
+  - v53: a chain head's age byte takes a top bit, `SNAP_HEAD_WAY`, with a Death's turns after it
+    (`ZSNAP_VERSION_WAY`), and event type 8 is `SNAPEV_BRANCHWAY`. An older reader would misalign, so
+    the version moves; an older stream has neither, so the oldest readable version stays.
+  - v54: the third mask byte's bit 7 is `SNAPGRP_SUBTIC`, a record's phase and carry after the
     head (`ZSNAP_VERSION_SUBTIC`), and a property set's fourth byte carries the timing values. An
     older reader refuses the bit, so the version moves; an older stream has none, and its records
     read as telling none, so the oldest readable version stays.
@@ -481,7 +488,8 @@ Events:
   one's three, 0 where the buffer cuts it, and the body length they give.
 - `WriteEventBody`, `ReadEvent`: a branch event, with the game tic it was observed on, aged
   where its state's `appearAge` is past 0. `EventIsBranch`: any of the branch types. A death's
-  (`SNAPEV_BRANCHDIED`) stays one whatever its age and head, 4 bytes over an on-time branch.
+  (`SNAPEV_BRANCHDIED`) stays one whatever its age and head, 4 bytes over an on-time branch, and one
+  whose head tells a way is `SNAPEV_BRANCHWAY`, 2 more. `EventIsDeath`: either of the two.
   `WriteEventBody` also writes a detour (`SNAPEV_DETOUR`, `SNAP_EVBYTES_DETOUR`): its length byte,
   the tic, and the zero-tic state its `SetState` entered; `ReadDetour` reads the body behind the
   length, false when short. Self-describing, so it moved no version.
@@ -617,9 +625,9 @@ Cosmetic events:
 - **No engine headers.** Engine values the format restates (effect bits, `TRANSLATION_SHIFT`,
   translation table count) are asserted against the engine where they are captured.
 - **Two lost refreshes don't stop a missile.** The server sends a straight flight's place again the
-  tic after `SNAP_BALLISTIC_MAX_TICS`, so a client carries one over three of those waits and five
-  tics more (`SNAP_BALLISTIC_CARRY_TICS`); that its default cap is as long is asserted in
-  `entities.cpp`.
+  tic after `SNAP_BALLISTIC_MAX_TICS`, so a client carries one over four of those waits and five
+  tics more (`SNAP_BALLISTIC_CARRY_TICS`): two lost take three, and a cut can start the beat over;
+  that its default cap is as long is asserted in `entities.cpp`.
 
 ## Engine hooks
 

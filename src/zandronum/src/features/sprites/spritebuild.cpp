@@ -218,9 +218,10 @@ void LastTicWhy(int out[kTicWhyReasons]) { for (int i = 0; i < kWhyCount; i++) o
 static unsigned g_ticBuilds = 0;
 unsigned TakeTicBuilds() { const unsigned n = g_ticBuilds; g_ticBuilds = 0; return n; }
 
-// [Doruk-Aksoy] The mirror view and stacked slot a piece is captured for, the player's own view (-1) for the tic derive, which runs in it and may run beside a walk that enters others.
+// [Doruk-Aksoy] The mirror view, stacked slot and skybox a piece is captured for, the player's own view (-1) for the tic derive, which runs in it and may run beside a walk that enters others.
 static int CaptureMirrorView() { return g_ticDerive ? -1 : zx::levelmesh::MirrorCaptureView(); }
 static int CaptureStackSlot() { return g_ticDerive ? -1 : zx::levelmesh::StackCaptureSlot(); }
+static int CaptureSkyView() { return g_ticDerive ? -1 : zx::levelmesh::SkyboxCaptureView(); }
 
 // [rc4l] Whether this frame's view leaves the actor out, standing at (x, y): a map section the walk missed, a camera icon outside a mirror, too close to the camera, or the view's own missile just fired.
 // [Doruk-Aksoy] One test for the derive and the tic stream's per-frame check, so the two cannot disagree.
@@ -591,7 +592,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 	const bool perFrame = zx::decorateuzdoom::ComputeLooksPerFrame(thing->renderflags, thing->renderflags2);
 	bool eligible = !shadow && (g_ticDerive || fua_dg_gpuview != 0) && type == RF_FACESPRITE && !(thing->renderflags & RF_ROLLSPRITE) && !offset && !perFrame && !thing->isPlayer && !halfTurn &&
 		!(thing->flags2 & MF2_FLOATBOB) && xfloors.ffloors.Size() == 0 && xfloors.lightlist.Size() == 0 && thing->Sector->heightsec == NULL && !SpriteSectorColored(thing->Sector) &&
-		zx::hwshaders::ActorMaterialShader(thing->fua_material - 1) < 0 && CaptureMirrorView() < 0 && CaptureStackSlot() < 0;
+		zx::hwshaders::ActorMaterialShader(thing->fua_material - 1) < 0 && CaptureMirrorView() < 0 && CaptureStackSlot() < 0 && CaptureSkyView() < 0;
 	if (g_ticDerive && !eligible)
 	{
 		NoteTicWhy(type != RF_FACESPRITE || (thing->renderflags & RF_ROLLSPRITE) || offset || perFrame || thing->isPlayer || halfTurn || (thing->flags2 & MF2_FLOATBOB) ? kWhyShape :
@@ -850,6 +851,7 @@ static int DeriveSprite(const ActorRecord *thing, const Subject &s, SpritePiece 
 		if (!shadow) ActorMaterialOf(thing, mp);
 		mp.mirrorView = CaptureMirrorView();
 		mp.stackSlot = CaptureStackSlot();
+		mp.skyView = CaptureSkyView();
 		mp.dynLightIndex = -1;
 		mp.lightLevel = b.light;
 		mp.lightColor = b.cm.LightColor.d;
@@ -1022,6 +1024,7 @@ static bool DeriveParticle(particle_t *particle, const ParticleSector &room, con
 	mp.material = material;
 	mp.mirrorView = zx::levelmesh::MirrorCaptureView();
 	mp.stackSlot = zx::levelmesh::StackCaptureSlot();
+	mp.skyView = zx::levelmesh::SkyboxCaptureView();
 	mp.dynLightIndex = -1;
 	mp.lightLevel = lightlevel;
 	mp.lightColor = cm.LightColor.d;

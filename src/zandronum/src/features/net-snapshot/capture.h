@@ -107,6 +107,11 @@ private:
 // [Doruk-Aksoy] Counts the A_Jump calls the server numbers for a frame of its actor's that a mirror ran none of, id's on tic, so the mirror's next draw takes the server's number; a block's under a condition can't be told.
 void SkipJumpDraws( unsigned int id, int tic, const FState *pState );
 
+// [Kaori-Chani] Whether a frame is an A_Jump whose synced draw id's mirror can tell before it runs,
+// with where it goes in pTo, NULL for on; `call` counts the tic's calls so far, -1 once unsure.
+bool JumpDrawTells( const FState *pState, AActor *pActor, unsigned int id, int tic, int &call,
+	FState *&pTo );
+
 // [Kaori-Chani] rng's roll, by the open synced draw's hash in A_Jump's parameters: rng(mod)'s,
 // rng()'s byte, and Random2's difference of two bytes under mask.
 int JumpDrawRoll( FRandom &rng, int mod );
@@ -330,7 +335,8 @@ bool GhostSoundHandled(AActor *pActor);
 bool MirrorRemovedByScript(AActor *pActor);
 // [Kaori-Chani] Whether the server also plays this actor's sounds, as it does from level 2 in a
 // joined stream: a client path that starts one of its own leaves it to the server then.
-bool ServerPlaysActorSound(const AActor *pActor);
+// [rc4l] bCarried false asks for an actor still in the tic it spawned, by the rule SoundEventsCarry sends by.
+bool ServerPlaysActorSound(const AActor *pActor, bool bCarried = true);
 // A player's stop, which no record can carry: sent whenever the gate is on, since with it
 // off a client runs that player's states and stops the sound itself.
 // [Kaori-Chani] And another actor's, to each client holding it, once its sounds go as events.
@@ -419,6 +425,8 @@ bool IsClientScriptState(const FState *pState);
 bool IsMirrorCheckState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's action is A_Die, which kills only on the server, so a mirror never walks on past it alive.
 bool IsServerDeathState(const FState *pState);
+// [Kaori-Chani] The stay a frame of A_SetTics with a constant sets, -1 for any other's.
+int StateSetsStay(const FState *pState);
 // [Doruk-Aksoy] Whether running a frame evaluates a line special or script call, in its action's parameters or anywhere in its { } block, found once a state.
 bool StateRunsSpecial(const FState *pState);
 // A spawner state on the class or an ancestor, cached by class index.
@@ -452,6 +460,13 @@ void SetFrameCallReader(const FrameCallReader &reader);
 static const int SNAP_JUMP_TARGETS = 16;
 // [Doruk-Aksoy] The states pState's action names in its state-label arguments, as pType finds them, that it may jump to as it runs; fills out (up to maxOut) and returns how many.
 int StateJumpTargets(const FState *pState, const PClass *pType, FState **out, int maxOut);
+// [Kaori-Chani] A class's states as ended_compute.h's turns read them, alike on both ends.
+struct SnapTurnOps
+{
+	const PClass*	pType;
+	FState* next(FState* p) const;
+	int named(FState* p, FState** out, int most) const;
+};
 
 // [Doruk-Aksoy] Drops what is kept by class, frame and action declaration, all of which a restart frees.
 void ForgetClassData();

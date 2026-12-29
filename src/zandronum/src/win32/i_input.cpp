@@ -974,6 +974,22 @@ void I_GetEvent ()
 	}
 }
 
+// [Doruk-Aksoy] The startup window's messages alone, called inside a long loading step: no game input, and a quit is left for the next printed line, where the engine already leaves from.
+void I_PumpStartupWindow ()
+{
+	MSG mess;
+	while (PeekMessage (&mess, NULL, 0, 0, PM_REMOVE))
+	{
+		if (mess.message == WM_QUIT)
+		{
+			PostQuitMessage ((int)mess.wParam);
+			return;
+		}
+		TranslateMessage (&mess);
+		DispatchMessage (&mess);
+	}
+}
+
 //
 // I_StartTic
 //
