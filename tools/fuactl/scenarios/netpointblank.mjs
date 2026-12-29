@@ -115,7 +115,10 @@ export async function judgeNetplay(set, label, { map }) {
 
 export const CONFIGS = [
   { name: "legacy", players: 1, observers: 1, serverCvars: LEGACY_SERVER_CVARS },
-  { name: "snap", players: 1, observers: 1, serverCvars: SNAP_SERVER_CVARS },
+  // [Kaori-Chani] Fired in the present, since the drill is read 14 tics on, while it still sinks
+  // in, and extra tics would have it moving by then.
+  { name: "snap", players: 1, observers: 1,
+    serverCvars: { ...SNAP_SERVER_CVARS, sv_unlaggedmissiles: 0 } },
 ];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netpointblank", wad: buildPk3(), maps: Object.keys(MAPS), configs: CONFIGS, judgeNetplay }), compareNetplay);

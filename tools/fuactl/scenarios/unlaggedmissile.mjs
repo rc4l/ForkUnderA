@@ -719,7 +719,8 @@ const seats = { players: 2, observers: 1 };
 const PING = { lag: "100" }, JITTER_MS = 60, LOSS_PERCENT = "5";
 const JITTER = { jitter: `${JITTER_MS},${JITTER_MS},0` };
 const legacy = LEGACY_SERVER_CVARS;
-export const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, sv_unlaggedmissiles: 34 };
+// [Kaori-Chani] sv_unlaggedmissiles is left at its default, which these judge too.
+export const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
 export const CONFIGS = [
   { name: "legacyping100", ...seats, ...PING, rows: true, serverCvars: legacy, reported: true },
   { name: "snap3ping100", ...seats, ...PING, rows: true, lateJoin: true, serverCvars: level3 },
