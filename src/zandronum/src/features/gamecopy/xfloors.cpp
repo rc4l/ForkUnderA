@@ -168,8 +168,6 @@ bool FillSector(SectorXFloors &x)
 		c.colormap = rover.GetColormap();
 		c.blend = rover.GetBlend();
 		changed |= !SameRover(before, c);
-		// [Doruk-Aksoy] features/level-edit: only its picture went along with the sector.
-		if (before.carriedX != c.carriedX || before.carriedY != c.carriedY || before.carriedAngle != c.carriedAngle) s.rcPlacement++;
 		copy.ffloors[k] = &c;
 	}
 	copy.lightlist.Resize(live.lightlist.Size());

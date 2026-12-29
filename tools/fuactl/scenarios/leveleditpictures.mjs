@@ -33,7 +33,7 @@ function pool(m, [dx, dy], built) {
     control(256, 16, 32, "FLAT20", "METAL", SOLID, 255, { west: MADE_TAG });
   }
   control(0, -112, -24, "FLAT14", "FLAT14", SWIMMABLE, 150, { west: POOL_TAG, east: FERRY_TAG, ...(built ? { north: MADE_TAG } : {}) });
-  control(128, -16, 0, "FLAT20", "METAL", SOLID, 255, { west: FERRY_TAG }, built ? panned({ x: -dx, y: dy, angle: 0 }) : {});
+  control(128, -16, 0, TOP, "METAL", SOLID, 255, { west: FERRY_TAG }, built ? panned({ x: -dx, y: dy, angle: 0 }) : {});
 }
 
 const fixed = (v) => Math.floor(v * 65536 + 0.5) / 65536;
@@ -122,7 +122,8 @@ export function buildMap(built) {
 export const buildPk3 = (built) => pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap(built))) }, ...library()]);
 
 const vantage = (name, x, y, z, angle, pitch) => ({ name, at: { x, y, z, angle, pitch } });
-const VANTAGES = [vantage("west", 480, 512, 0, 180, 5), vantage("moved", 340, 200, 0, 90, 30), vantage("turned", 640, 210, 0, 90, 30), vantage("added", 480, 560, 0, 35, 5), vantage("over", 960, 60, 0, 135, 5), vantage("ferry", 1230, 200, 0, 15, 15), vantage("made", 1230, 330, 0, 14, 5),
+// [Doruk-Aksoy] The ferry first, so that its slab is seen before its last move: a sector first seen counts as changed.
+const VANTAGES = [vantage("ferry", 1230, 200, 0, 15, 15), vantage("west", 480, 512, 0, 180, 5), vantage("moved", 340, 200, 0, 90, 30), vantage("turned", 640, 210, 0, 90, 30), vantage("added", 480, 560, 0, 35, 5), vantage("over", 960, 60, 0, 135, 5), vantage("made", 1230, 330, 0, 14, 5),
   vantage("slab", 192, -810, 0, 90, 20), vantage("slope", 448, -840, 0, 90, 20), vantage("nested", 704, -840, 0, 90, 20), vantage("home", 896, -800, 0, 90, 20), vantage("bare", 256, -2340, 0, 90, 10), vantage("filled", 1056, -2340, 0, 90, 40)];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "leveleditpictures", wad: buildPk3(true), maps: ["MAP01"], vantages: VANTAGES, pinTics: true,
