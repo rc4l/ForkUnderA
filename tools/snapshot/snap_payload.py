@@ -49,10 +49,12 @@ G_SYNCKEYS = 1 << 21
 # [Kaori-Chani] A missile's flight from its muzzle, the third byte's bit 6, from v52: after an
 # enter's spawn age, only with EXACTVEL.
 G_FLIGHT = 1 << 22
+# [Doruk-Aksoy] An APPEAR's phase and carry, the third byte's bit 7, from v54: two bytes after the head.
+G_SUBTIC = 1 << 23
 EXT_KNOWN = (G_ENTER | G_HEALTH | G_TID | G_FLAGS | G_SIZE | G_FLOORCLIP | G_EXT2
              | G_TARGET)
 EXT2_KNOWN = (G_EXACTVEL | G_FADE | G_SPAWNAGE | G_HEAD | G_FUAINDEX | G_SYNCKEYS
-              | G_FLIGHT)
+              | G_FLIGHT | G_SUBTIC)
 GROUPMASK = (G_POS | G_POSZ | G_ANG | G_VELMISC | G_APPEAR | G_RENDER | G_HEALTH | G_TID
              | G_FLAGS | G_SIZE | G_FLOORCLIP | G_TARGET | G_FADE | G_FUAINDEX
              | G_SYNCKEYS)
@@ -237,7 +239,7 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 53
+WIRE_VERSION = 54
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
@@ -254,6 +256,8 @@ WIRE_SYNCKEYS = 51
 WIRE_FLIGHT = 52
 # [Doruk-Aksoy] The first wire version whose chain head may tell a Death's way.
 WIRE_WAY = 53
+# [Doruk-Aksoy] The first wire version whose third mask byte may carry G_SUBTIC.
+WIRE_SUBTIC = 54
 # [Kaori-Chani] The first wire version whose enters and TARGET put a generation after each net id.
 WIRE_GEN = 46
 GEN_BYTES = 1
@@ -279,8 +283,9 @@ GEN_BYTES = 1
 # event type.
 # [Doruk-Aksoy] v53 adds a Death's turns to a chain head, by an age bit and an event type no older
 # writer sets.
+# [Doruk-Aksoy] v54 adds an APPEAR's phase and carry, a mask bit no older writer sets, and props' sub-tic values, skipped by the props' length.
 WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
-                 48, 49, 50, 51, 52, 53)
+                 48, 49, 50, 51, 52, 53, 54)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -288,6 +293,8 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 38:
+        return 54
     if ver >= 37:
         return 53
     if ver >= 36:
@@ -338,6 +345,8 @@ RECORD_HEAD_BYTES = 3
 # [Doruk-Aksoy] The age byte's bit for a Death's way, and the turns' bytes after it, v53.
 HEAD_WAY = 0x80
 RECORD_WAY_BYTES = 2
+# [Doruk-Aksoy] An APPEAR's phase and carry, after the head, from v54.
+RECORD_SUBTIC_BYTES = 2
 
 
 def mover_header(body, frame=NARROW):
@@ -584,6 +593,10 @@ def ext2_known(wire):
         known &= ~G_FUAINDEX
     if wire < WIRE_SYNCKEYS:
         known &= ~G_SYNCKEYS
+    if wire < WIRE_FLIGHT:
+        known &= ~G_FLIGHT
+    if wire < WIRE_SUBTIC:
+        known &= ~G_SUBTIC
     return known
 
 
@@ -780,6 +793,10 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
         if (full & G_HEAD) and not (mask & G_APPEAR):
             err("a head off an APPEAR for id %d" % eid)
             return errors + 1
+        # [Doruk-Aksoy] A phase and carry are their APPEAR's state's too.
+        if (full & G_SUBTIC) and not (mask & G_APPEAR):
+            err("a phase and carry off an APPEAR for id %d" % eid)
+            return errors + 1
         if mask == 0:
             if on_record is not None:
                 on_record(Record(id=eid, mask=0, kind='leave', offset=start,
@@ -827,6 +844,11 @@ def walk(buf, on_record=None, on_error=None, frame=NARROW, wire=WIRE_VERSION):
             if off > n:
                 err("truncated way for id %d" % eid)
                 return errors + 1
+        if full & G_SUBTIC:
+            if off + RECORD_SUBTIC_BYTES > n:
+                err("truncated phase and carry for id %d" % eid)
+                return errors + 1
+            off += RECORD_SUBTIC_BYTES
 
         need = group_bytes(mask, buf, off, n, frame, wire)
         if (need is None) or (off + need > n):
@@ -943,7 +965,8 @@ def verify_header(path, csnap_read=None):
                      ('SNAP_ENTER_SPAWNAGE_BYTES', ENTER_SPAWNAGE_BYTES),
                      ('SNAP_ENTER_FLIGHT_BYTES', ENTER_FLIGHT_BYTES),
                      ('SNAP_RECORD_HEAD_BYTES', RECORD_HEAD_BYTES),
-                     ('SNAP_RECORD_WAY_BYTES', RECORD_WAY_BYTES)):
+                     ('SNAP_RECORD_WAY_BYTES', RECORD_WAY_BYTES),
+                     ('SNAP_RECORD_SUBTIC_BYTES', RECORD_SUBTIC_BYTES)):
         got = define(nm)
         if got != want:
             bad.append('  %s: header %s, decoder %d' % (nm, got, want))
@@ -1018,7 +1041,8 @@ def verify_header(path, csnap_read=None):
                      ('FLOORCLIP', G_FLOORCLIP), ('EXACTVEL', G_EXACTVEL),
                      ('TARGET', G_TARGET), ('EXT2', G_EXT2), ('FADE', G_FADE),
                      ('HEAD', G_HEAD), ('FUAINDEX', G_FUAINDEX),
-                     ('SYNCKEYS', G_SYNCKEYS), ('FLIGHT', G_FLIGHT)):
+                     ('SYNCKEYS', G_SYNCKEYS), ('FLIGHT', G_FLIGHT),
+                     ('SUBTIC', G_SUBTIC)):
         m = re.search(r'SNAPGRP_' + nm + r'\s*=\s*1 << (\d+)', src)
         if m and (1 << int(m.group(1))) != want:
             bad.append('  bit SNAPGRP_%s: header %d, decoder %d'

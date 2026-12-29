@@ -28,7 +28,9 @@
 #include "features/models/models.h"   // [rc4l] gl_FindModelFrame and the models
 #include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FindFrame, a HUD model under A_ChangeModel
 #include "p_pspr.h"                                                // [rc4l] WEAPONTOP
+#include "features/subtic/subtic.h"   // [Doruk-Aksoy] ShownLayer, frames between tics
 #include <cstddef>
+#include <cstdint>
 
 #include "sbar.h"
 #include "r_state.h"
@@ -247,10 +249,12 @@ static void BuildLayers(sector_t *viewsector, int viewArea, fixed_t bobX, fixed_
 	// [rc4l] [overlay] The layers below the targeter in draw order, each fullbright unless its frame's GLDEFS says otherwise.
 	std::vector<const pspdef_t *> layers;
 	std::vector<bool> stateBright;
+	std::vector<pspdef_t> shownCopies;	// [Doruk-Aksoy] features/subtic: layers showing a frame they passed through this tic
+	shownCopies.reserve(player->layers.size());
 	for (size_t i = 0; i < player->layers.size(); i++)
 	{
-		const pspdef_t &pl = player->layers[i];
-		if (pl.layer >= ps_targetcenter || pl.state == NULL) continue;
+		if (player->layers[i].layer >= ps_targetcenter || player->layers[i].state == NULL) continue;
+		const pspdef_t &pl = zx::subtic::ShownLayer(player->layers[i], (int32_t)r_TicFrac.Raw(), shownCopies);
 		layers.push_back(&pl);
 		bool bright = false;
 		if (player->fixedcolormap == NOFIXEDCOLORMAP)

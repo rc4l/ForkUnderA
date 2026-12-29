@@ -42,6 +42,7 @@
 #include "thingdef/thingdef.h"
 #include "d_dehacked.h"	// [Doruk-Aksoy] DEH_FrameNumber, for DSDHacked frames no class owns
 #include "features/mbf21/computation/dehframes_compute.h"
+#include "features/subtic/subtic.h"	// [Doruk-Aksoy] FreePhases
 #include "features/client-setup/clientsetup.h"	// [Doruk-Aksoy] the ClientSetup walk, cached per class
 
 // Each state is owned by an actor. Actors can own any number of
@@ -543,6 +544,7 @@ void FStateDefinitions::InstallStates(FActorInfo *info, AActor *defaults)
 		M_Free(info->StateList);
 	}
 	info->StateList = CreateStateLabelList(StateLabels);
+	zx::subtic::FreePhases(info);	// [Doruk-Aksoy] features/subtic: the labels changed, so the phase table is made again.
 
 	// Cache these states as member veriables.
 	defaults->SpawnState = info->FindState(NAME_Spawn);

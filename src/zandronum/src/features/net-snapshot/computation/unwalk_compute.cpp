@@ -25,11 +25,18 @@ int zx::netsnapshot::ComputeUnwalkWalkReason( bool bLanded, bool bRng, bool bSca
 	return bScaled ? SNAPUW_SCALED : SNAPUW_NONE;
 }
 
+int zx::netsnapshot::ComputeUnwalkSubTicReason( int walkReason, bool bSubTic )
+{
+	if ( ( bSubTic == false ) || ( walkReason == SNAPUW_HELD ) || ( walkReason == SNAPUW_CAPPED ) || ( walkReason == SNAPUW_END ) )
+		return walkReason;
+	return SNAPUW_SUBTIC;
+}
+
 const char * zx::netsnapshot::ComputeUnwalkReasonName( int reason )
 {
 	static const char * const s_names[SNAPUW_REASONS] = { "unknown state", "phase 255",
 		"no base", "past the limit", "chain end", "random", "random+Fast/Slow", "Fast/Slow",
-		"held", "step cap", "diverged" };
+		"held", "step cap", "diverged", "sub-tic" };
 	return ( ( reason < 0 ) || ( reason >= SNAPUW_REASONS ) ) ? "?" : s_names[reason];
 }
 

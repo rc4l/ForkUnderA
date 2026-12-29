@@ -135,6 +135,7 @@
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
 #include "features/acs-intercept/acsintercept.h"   // [Doruk-Aksoy] leading a moving target, 24013-24014
 #include "features/actor-motion/actormotion.h"   // [Doruk-Aksoy] fua_GetActorMotion, 24015
+#include "features/subtic/subtic.h"   // [Doruk-Aksoy] fua_SetAnimSpeed and fua_GetAnimSpeed, 24120
 #include "features/move-record/moverecord.h"   // [Doruk-Aksoy] fua_GetActorMove, fua_GetActorMoveTic, fua_InterruptActorMove, 24142-24144
 #include "features/acs-funcrefs/acsfuncrefs.h"   // [Doruk-Aksoy] PushFunctionRef, ResolveFunctionRef
 #include "features/decorate-uzdoom/uservars.h"
@@ -6225,6 +6226,11 @@ enum EACSFunctions
 	ACSF_TagActive,						// (int tag)
 	ACSF_InCampaign,					// ()
 	ACSF_VelIntercept,					// (int tid, int targettid, fixed speed [, bool useptr])
+	// [Doruk-Aksoy] features/subtic: an actor's own speed and minimum run for a phase of its frames, by tid or actor reference.
+	ACSF_fua_SetAnimSpeed = 24120,		// (str phase, fixed speed [, int id [, str weapon]])
+	ACSF_fua_GetAnimSpeed,				// (str phase [, int id [, str weapon]])
+	ACSF_fua_SetMinAnimTics,			// (str phase, fixed tics [, int id [, str weapon]])
+	ACSF_fua_GetMinAnimTics,			// (str phase [, int id [, str weapon]])
 	// [Doruk-Aksoy] features/acs-keyinput: CLIENTSIDE scripts reading this machine's keys, and keeping them from the bindings.
 	ACSF_fua_KeyEventCount = 24130,		// ()
 	ACSF_fua_KeyEvent,					// (int index, int field)
@@ -6281,6 +6287,8 @@ static_assert(ACSF_fua_NamedExecuteRefs == zx::actorrefs::kNamedExecuteRefs && A
 static_assert(ACSF_fua_SetViewFog == zx::viewfog::kSetViewFog && ACSF_fua_ClearViewFog == zx::viewfog::kClearViewFog, "the fua_ view fog functions keep their numbers");
 static_assert(ACSF_fua_InterceptTime == zx::acsintercept::kInterceptTime && ACSF_fua_SpawnIntercept == zx::acsintercept::kSpawnIntercept, "the fua_ intercept functions keep their numbers");
 static_assert(ACSF_fua_GetActorMotion == zx::actormotion::kGetActorMotion, "fua_GetActorMotion keeps its number");
+static_assert(ACSF_fua_SetAnimSpeed == zx::subtic::kSetAnimSpeed && ACSF_fua_GetAnimSpeed == zx::subtic::kGetAnimSpeed, "the fua_ animation speed functions keep their numbers");
+static_assert(ACSF_fua_SetMinAnimTics == zx::subtic::kSetMinAnimTics && ACSF_fua_GetMinAnimTics == zx::subtic::kGetMinAnimTics, "the fua_ minimum run functions keep their numbers");
 static_assert(ACSF_fua_GetActorMove == zx::moverecord::kGetActorMove && ACSF_fua_GetActorMoveTic == zx::moverecord::kGetActorMoveTic
 	&& ACSF_fua_InterruptActorMove == zx::moverecord::kInterruptActorMove, "the fua_ move functions keep their numbers");
 static_assert(ACSF_fua_GetActorHandle == zx::acshandles::kGetActorHandle && ACSF_fua_SetActivatorHandle == zx::acshandles::kSetActivatorHandle, "the fua_ handle functions keep their numbers");
@@ -7780,6 +7788,38 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			return zx::acsvec::CallVecFunction( activeBehavior, args, argCount );
 
 		// [Doruk-Aksoy] features/actor-motion: tid 0 is the activator, and no channel writes nothing.
+		case ACSF_fua_SetAnimSpeed:
+		case ACSF_fua_GetAnimSpeed:
+		case ACSF_fua_SetMinAnimTics:
+		case ACSF_fua_GetMinAnimTics:
+		{
+			// [Doruk-Aksoy] features/subtic: the actor by tid or actor reference, 0 the activator.
+			const bool set = funcIndex == ACSF_fua_SetAnimSpeed || funcIndex == ACSF_fua_SetMinAnimTics;
+			const bool minimum = funcIndex == ACSF_fua_SetMinAnimTics || funcIndex == ACSF_fua_GetMinAnimTics;
+			const zx::subtic::AnimTarget at = zx::subtic::ComputeAnimTarget( args, argCount, set ? 2 : 1 );
+			AActor *target = SingleActorFromTID( at.id, activator );
+			const char *phase = FBehavior::StaticLookupString( args[0] );
+			if ( at.hasWeapon )
+			{
+				// [Doruk-Aksoy] A weapon class names that weapon in the actor's inventory; a class that is no weapon names nothing.
+				const char *weaponName = FBehavior::StaticLookupString( at.weapon );
+				const PClass *weapon = weaponName != NULL && weaponName[0] != 0 ? PClass::FindClass( weaponName ) : NULL;
+				if ( weaponName != NULL && weaponName[0] != 0 && weapon == NULL )
+					target = NULL;
+				else
+					target = zx::subtic::AnimSpeedTarget( target, weapon );
+			}
+			// [Doruk-Aksoy] No actor: false, a speed of 0, or a minimum of -1, which no actor has.
+			if ( target == NULL )
+				return minimum && !set ? zx::subtic::kNoOwnMinTics : 0;
+			// [Doruk-Aksoy] A client's script sets only its own actors, so its world keeps the server's speeds.
+			if ( set && zx::subtic::ScriptSetRefused( target ) )
+				return 0;
+			if ( minimum )
+				return set ? zx::subtic::SetActorMinTics( target, phase, args[1], true ) : zx::subtic::ActorMinTicsFixed( target, phase );
+			return set ? zx::subtic::SetActorSpeed( target, phase, FIXED2DBL( args[1] ), true ) : zx::subtic::ActorSpeedFixed( target, phase );
+		}
+
 		case ACSF_fua_GetActorMotion:
 			return zx::actormotion::CallGetActorMotion( activeBehavior, SingleActorFromTID( args[0], activator ), argCount > 1 ? args[1] : -1 );
 

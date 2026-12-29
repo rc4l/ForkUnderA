@@ -48,6 +48,7 @@
 #include "m_random.h"
 #include "features/decorate-uzdoom/actioncontext.h"
 #include "features/actor-layout/classfields.h"   // [Doruk-Aksoy] ZxClassFields, the class values its actors read through Cls
+#include "features/subtic/computation/subtic_compute.h"   // [Doruk-Aksoy] ComputeFrameTimed, FState::IsTimed's test
 
 struct Baggage;
 class FScanner;
@@ -83,6 +84,8 @@ struct FState
 	BYTE		CanRaise:1;		// Allows a monster to be resurrected without waiting for an infinate frame
 	BYTE		Slow:1;			// Inverse of fast
 	BYTE		FuaClientSetup:1;	// [Doruk-Aksoy] features/client-setup: a frame a ClientSetup walk owns, whose action SetState never runs
+	BYTE		NoScale:1;		// [Doruk-Aksoy] features/subtic: fua_NoScale, no speed factor changes the frame's time
+	WORD		TicFrac;		// [Doruk-Aksoy] features/subtic: the fraction of a tic past Tics, in 1/65536
 	int			ParameterIndex;
 
 	inline int GetFrame() const
@@ -96,6 +99,16 @@ struct FState
 	inline int GetFullbright() const
 	{
 		return Fullbright ? 0x10 /*RF_FULLBRIGHT*/ : 0;
+	}
+	// [Doruk-Aksoy] features/subtic: whether the frame lasts any time, a fraction of a tic counting.
+	inline bool IsTimed() const
+	{
+		return zx::subtic::ComputeFrameTimed(Tics, TicRange, TicFrac);
+	}
+	// [Doruk-Aksoy] features/subtic: whether SetState never passes the frame, its whole tics saying so; a fraction alone may be passed by the carry.
+	inline bool IsTimedWhole() const
+	{
+		return zx::subtic::ComputeFrameTimed(Tics, TicRange, 0);
 	}
 	inline int GetTics() const
 	{
@@ -305,6 +318,8 @@ struct FActorInfo
 	TArray<const PClass *> ForbiddenToPlayerClass;
 	void *FuaLightAssociations = nullptr;	// [Doruk-Aksoy] features/gldefs: the class's GLDEFS frame lights, once kept in every actor
 	void *FuaEffect = nullptr;	// [Doruk-Aksoy] features/effects: the class's FUA_EFFECT verdict and stand-in, made at its first effect
+	void *FuaPhases = nullptr;	// [Doruk-Aksoy] features/subtic: the frames its known labels point at and the phase each sets, made at first use
+	void *FuaAnimLines = nullptr;	// [Doruk-Aksoy] features/subtic: its fua_AnimSpeed, fua_MinAnimTics and fua_AnimPhase lines
 	void *FuaMoveSpans = nullptr;	// [Doruk-Aksoy] features/move-record: the class's See, Spawn and Idle sequences, found at its first move
 	FState *FuaClientSetup = nullptr;	// [Doruk-Aksoy] features/client-setup: the class's ClientSetup label, found as its states are installed
 	int FuaClientSetupFrames = 0;		// [Doruk-Aksoy] features/client-setup: how many frames from it the walk runs
