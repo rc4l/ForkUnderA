@@ -718,6 +718,12 @@ elseif( WIN32 )
 else()
 	set( FUA_AUDIOSINK_SOURCES features/openal-sound/fua_audiosink_sdl.cpp )
 endif()
+# [rc4l] How much music a stream keeps queued: one file per platform behind streambuffers.h.
+if( EMSCRIPTEN )
+	set( FUA_STREAMBUFFERS_SOURCES features/openal-sound/streambuffers_web.cpp )
+else()
+	set( FUA_STREAMBUFFERS_SOURCES features/openal-sound/streambuffers_desktop.cpp )
+endif()
 
 set( PLAT_POSIX_SOURCES
 	posix/i_movie.cpp
@@ -1525,6 +1531,7 @@ add_executable( zdoom WIN32
 	# PClass::StaticInit (see features/README.md).
 	features/openal-sound/oalsound.cpp
 	${FUA_AUDIOSINK_SOURCES}
+	${FUA_STREAMBUFFERS_SOURCES}
 	features/openal-sound/sndfile_decoder.cpp
 	features/openal-sound/mpg123_decoder.cpp
 	features/sound-decoders/builtindecoder.cpp
@@ -2044,8 +2051,9 @@ if( EMSCRIPTEN )
 		"SHELL: -s EXPORTED_FUNCTIONS=_main,_fua_command,_fua_write_config"
 		"SHELL: -lidbfs.js"
 		"SHELL:--post-js \"${CMAKE_CURRENT_SOURCE_DIR}/features/net-webrtc/heapviews.js\""   # [rc4l] fresh heap views for datachannel-wasm
+		"SHELL:--post-js \"${CMAKE_CURRENT_SOURCE_DIR}/features/openal-sound/webqueue.js\""   # [rc4l] Emscripten's OpenAL, corrected
 		"-Wl,--wrap=exit" )
-	set_property( TARGET zdoom APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/features/net-webrtc/heapviews.js" )
+	set_property( TARGET zdoom APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/features/net-webrtc/heapviews.js" "${CMAKE_CURRENT_SOURCE_DIR}/features/openal-sound/webqueue.js" )
 endif()
 if( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang" )
 	# Need to enable intrinsics for this file.
