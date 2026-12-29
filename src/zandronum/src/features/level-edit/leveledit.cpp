@@ -536,6 +536,16 @@ void CommitWhole(bool structural, std::vector<AActor *> &actors)
 		P_RemakeBlockMap();
 		g_blocks = BlockLump();
 		P_RegroupLines();
+		// [Doruk-Aksoy] Segs on no wall, as WriteSegs gives them.
+		for (int i = 0; i < numsubsectors; i++)
+		{
+			for (DWORD k = 0; k < subsectors[i].numlines; k++)
+			{
+				seg_t &s = subsectors[i].firstline[k];
+				if (s.linedef == NULL)
+					s.frontsector = s.backsector = subsectors[i].sector;
+			}
+		}
 		for (int i = 0; i < numsectors; i++)
 			P_Recalculate3DFloors(&sectors[i]);
 		P_SetRenderSector();

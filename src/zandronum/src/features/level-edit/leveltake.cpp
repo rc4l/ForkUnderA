@@ -220,14 +220,29 @@ void TakeSplit(const Change &c)
 	}
 }
 
-void TakeSector(const Change &c)
+// [Doruk-Aksoy] What a line shows to a sector, or on its other side when it shows that one nothing.
+const side_t *PictureSide(const line_t &l, const sector_t *to)
+{
+	const int first = l.frontsector == to || l.sidedef[1] == NULL ? 0 : 1;
+	return FirstTexture(l.sidedef[first]).isValid() ? l.sidedef[first] : l.sidedef[1 - first];
+}
+
+// [Doruk-Aksoy] The side new walls look like: the wall found, or the nearest round the same ground with a picture when that one has none.
+const side_t *LookOf(const MapModel &model, int line, const sector_t *ground, const Point &at)
+{
+	const auto shows = [ground](int i) {
+		return i < numlines && (lines[i].frontsector == ground || lines[i].backsector == ground) && FirstTexture(PictureSide(lines[i], ground)).isValid();
+	};
+	const int near = shows(line) ? line : model.NearestLine(at, shows);
+	return PictureSide(lines[near < 0 ? line : near], ground);
+}
+
+void TakeSector(const MapModel &model, const Change &c)
 {
 	const line_t &near = lines[c.line];
 	const bool outside = c.parent < 0;
 	sector_t *const parent = outside ? near.frontsector : &sectors[c.parent], *const s = MakeSector(c.sector, *parent, c.tag, outside);
-	const side_t *look = near.frontsector == parent ? near.sidedef[0] : near.sidedef[1];
-	if (!FirstTexture(look).isValid())
-		look = near.sidedef[0];
+	const side_t *const look = LookOf(model, c.line, parent, model.SegmentOf(c.lines[0]).a);
 	for (int line : c.lines)
 		MakeWall(line, outside ? s : parent, outside ? NULL : s, look, c.tag);
 }
@@ -332,8 +347,7 @@ void TakeDig(const MapModel &model, const Change &c)
 {
 	for (const Change::Made &m : c.made)
 		MakeSector(m.sector, sectors[m.look], m.tag, false);
-	const line_t &near = lines[c.line];
-	const side_t *const look = near.sidedef[1] != NULL && FirstTexture(near.sidedef[1]).isValid() ? near.sidedef[1] : near.sidedef[0];
+	const side_t *const look = LookOf(model, c.line, &sectors[c.parent], model.SegmentOf(c.lines.empty() ? c.line : c.lines.back()).a);
 	const FTextureID picture = FirstTexture(look);
 	for (const Change::Sides &s : c.sides)
 	{
@@ -434,7 +448,7 @@ void TakeChanges(const MapModel &model)
 		if (c.kind == Change::kSplit)
 			TakeSplit(c);
 		else if (c.kind == Change::kSector)
-			TakeSector(c);
+			TakeSector(model, c);
 		else if (c.kind == Change::kJoin)
 			TakeJoin(c);
 		else if (c.kind == Change::kDig)
