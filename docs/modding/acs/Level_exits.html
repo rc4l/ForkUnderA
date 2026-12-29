@@ -194,6 +194,23 @@ mod that has every player use the exit can count these floors like lines while t
 <li><strong>An exit from the event itself or from an <code>unloading</code> script</strong> is carried out at once, with no
 second event.</li>
 </ul>
+<h2 id="nofinale">Leaving without the story text</h2>
+<p>A map that belongs to an episode shows that episode's closing text when the player leaves for a map outside it. A mod that sends
+players to a side map, such as a dungeon or a shop, turns that off with <code>ChangeLevel</code>'s flag
+<code>CHANGELEVEL_NOFINALE</code> (<code>0x40000000</code>):</p>
+<pre><code>ChangeLevel( "DND01", 0, CHANGELEVEL_NOINTERMISSION | CHANGELEVEL_NOFINALE, -1 );
+</code></pre>
+<ul>
+<li><strong>It skips every text screen before the next map:</strong> the clusters' texts, with <code>needclustertext</code> too, the
+map's own <a href="../lumps/MAPINFO.html"><code>exittext</code></a>, and an ID24 finale that leads on to the next map.</li>
+<li><strong>The stats screen is separate.</strong> <code>CHANGELEVEL_NOINTERMISSION</code> skips that one and leaves the text. Use both
+flags to go straight to the map.</li>
+<li><strong>It lasts for that one map change.</strong> The next exit shows its text as usual.</li>
+<li><strong>The end of the game ignores it,</strong> so the ending always shows.</li>
+<li><strong>A held exit keeps it</strong> until it is resumed, and <code>LEI_FLAGS</code> reports it.</li>
+</ul>
+<p>Texts between maps show in single player only, so online the flag changes nothing. An engine without it ignores it and shows the
+text.</p>
 <h2 id="online">Online</h2>
 <p>The server decides. On a client the functions report no exit and <code>fua_ResumeLevelExit</code> does nothing. Nobody is told
 that a player exited the level until it really ends.</p>
@@ -393,7 +410,7 @@ answer <code>LEVELEXIT_ALLOW</code>.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Random_streams.html"><span>Previous</span>Named random streams in ACS</a><a class="pn next" href="../acs/HudMessage_layers.html"><span>Next</span>HudMessage layers</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Level_exits.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#first-script">Your first exit script</a></li><li class="l2"><a href="#order">What happens, in order</a></li><li class="l2"><a href="#kinds">What the event tells you</a></li><li class="l3"><a href="#answers">The script's answer</a></li><li class="l3"><a href="#resuming">Resuming</a></li><li class="l3"><a href="#properties">Facts about the exit</a></li><li class="l2"><a href="#floor-exits">Damage floors and death exits</a></li><li class="l2"><a href="#never">Exits that never fire it</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#example-scoreboard">A scoreboard before every exit</a></li><li class="l3"><a href="#example-vote">Everyone has to use the exit</a></li><li class="l3"><a href="#example-kills">No exit before half the monsters are dead</a></li><li class="l3"><a href="#example-own">Changing where an exit goes, or how</a></li><li class="l2"><a href="#testing">Testing your mod</a></li><li class="l2"><a href="#troubleshooting">When it does not work</a></li><li class="l2"><a href="#best-practices">Best practices</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#first-script">Your first exit script</a></li><li class="l2"><a href="#order">What happens, in order</a></li><li class="l2"><a href="#kinds">What the event tells you</a></li><li class="l3"><a href="#answers">The script's answer</a></li><li class="l3"><a href="#resuming">Resuming</a></li><li class="l3"><a href="#properties">Facts about the exit</a></li><li class="l2"><a href="#floor-exits">Damage floors and death exits</a></li><li class="l2"><a href="#never">Exits that never fire it</a></li><li class="l2"><a href="#nofinale">Leaving without the story text</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l3"><a href="#example-scoreboard">A scoreboard before every exit</a></li><li class="l3"><a href="#example-vote">Everyone has to use the exit</a></li><li class="l3"><a href="#example-kills">No exit before half the monsters are dead</a></li><li class="l3"><a href="#example-own">Changing where an exit goes, or how</a></li><li class="l2"><a href="#testing">Testing your mod</a></li><li class="l2"><a href="#troubleshooting">When it does not work</a></li><li class="l2"><a href="#best-practices">Best practices</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

@@ -87,8 +87,8 @@ CastSounds ComputeCastTick(const CastMember &member, CastState &state);
 // [Doruk-Aksoy] The player's press: an alive member starts dying, a dying one is left alone.
 CastSounds ComputeCastKill(const CastMember &member, CastState &state);
 
-// [Doruk-Aksoy] Whether a level's donextmap finale plays: on its normal exit in a single-player game, Woof! skipping it on the secret exit.
-bool ComputeNextMapFinalePlays(bool hasFinale, bool ending, bool singlePlayer, bool secretExit);
+// [Doruk-Aksoy] Whether a level's donextmap finale plays: on its normal exit in a single-player game, Woof! skipping it on the secret exit, unless CHANGELEVEL_NOFINALE suppresses it.
+bool ComputeNextMapFinalePlays(bool hasFinale, bool ending, bool singlePlayer, bool secretExit, bool suppressed);
 
 }} // namespace zx::id24finale
 

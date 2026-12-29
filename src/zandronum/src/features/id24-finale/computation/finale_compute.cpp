@@ -203,9 +203,9 @@ CastSounds ComputeCastKill(const CastMember &member, CastState &state)
 	return Enter(member.death[0], state, CastSounds());
 }
 
-bool ComputeNextMapFinalePlays(bool hasFinale, bool ending, bool singlePlayer, bool secretExit)
+bool ComputeNextMapFinalePlays(bool hasFinale, bool ending, bool singlePlayer, bool secretExit, bool suppressed)
 {
-	return hasFinale && !ending && singlePlayer && !secretExit;
+	return hasFinale && !ending && singlePlayer && !secretExit && !suppressed;
 }
 
 }} // namespace zx::id24finale

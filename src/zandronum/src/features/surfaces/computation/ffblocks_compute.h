@@ -28,6 +28,8 @@ struct FFRover
 	bool  invertSides;
 	// [rc4l] GL's FF_SWIMMABLE|FF_TRANSLUCENT bits: a non-zero kind is clipped by the near side's slabs of the same kind, 0 (solid) never is.
 	int   kind;
+	// [Doruk-Aksoy] FF_ALLSIDES: its sides are drawn facing inward too, as water's are for an eye inside it.
+	bool  allSides = false;
 };
 
 // One block of wall, cut out by one slab.
@@ -35,6 +37,7 @@ struct FFBlock
 {
 	float top[2], bottom[2];
 	int   rover;   // which entry of the list produced it
+	bool  inner = false;   // [Doruk-Aksoy] whether that list is nearRovers, an inward face of the near side's own slab
 };
 
 // [rc4l] Walk the slabs top down and cut the wall into blocks.
@@ -48,6 +51,7 @@ struct FFBlock
 // the wall's bottom, because everything below that is the wall's own lower part.
 //
 // [rc4l] nearRovers are the FRONT sector's slabs, top down, which clip the translucent and swimmable blocks (ComputeFFClip).
+// [Doruk-Aksoy] They also put their inward faces in every gap the back sector's slabs leave (ComputeFFInverse).
 int ComputeFFBlocks(const float *wallTop, const float *wallBottom,
 	const FFRover *rovers, int nRovers, FFBlock *out, int maxOut,
 	const FFRover *nearRovers = 0, int nNear = 0);
@@ -55,6 +59,9 @@ int ComputeFFBlocks(const float *wallTop, const float *wallBottom,
 // [rc4l] GLWall::ClipFFloors: one block of a slab of this kind, less what the near side's slabs of the same kind already cover, as the blocks left top down.
 int ComputeFFClip(const float *top, const float *bottom, int kind, const FFRover *nearRovers, int nNear,
 	int rover, FFBlock *out, int maxOut);
+
+// [Doruk-Aksoy] uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWWall::InverseFloors: the inward faces the near side's own slabs put in the gap top..bottom, top down, each marked inner.
+int ComputeFFInverse(const float *top, const float *bottom, const FFRover *nearRovers, int nNear, FFBlock *out, int maxOut);
 
 }} // namespace zx::surfaces
 
