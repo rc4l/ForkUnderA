@@ -738,7 +738,7 @@ Mover capture (see [Movers](design.md#71-movers)):
 
 Master switches, server only: `fua_snap` (the capture), `fua_snap_send` (send deltas) and
 `fua_snap_nolegacy` (suppression level 0-3, and 0-2 are retired in Phase 6). Every server runs `fua_snap 1`,
-`fua_snap_send 1` and `fua_snap_nolegacy 2` by default, 2 until the snapshot carries what 3 stops; `fua_snap 0` is the legacy netcode.
+`fua_snap_send 1` and `fua_snap_nolegacy 3` by default; `fua_snap 0` is the legacy netcode.
 The legacy mover gate also needs `fua_snap_movers`. Each level stops what the one below does and
 more, by the class each command in `sv_commands.cpp` tests: 1 motion (the MoveThing commands and
 SetThingAngle), 2 animation (SetThingFrame, SetThingState, deaths and missile explosions), 3

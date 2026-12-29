@@ -52,8 +52,8 @@ HUD recorded for the frames drawn beside it. It sits above `features/gamecopy`, 
 
 ## The client game thread: not for players yet
 
-`fua_client_gamethread` stays a dev-mode switch, off by default, until snapshot level 3 (`fua_snap_nolegacy 3`) is
-the default; only then should it be offered to players, in a PR of its own. Like every dev-mode setting, a client
+`fua_client_gamethread` stays a dev-mode switch, off by default. Snapshot level 3 (`fua_snap_nolegacy 3`), which it
+waited for, is now the default; offering it to players is still to come, in a PR of its own. Like every dev-mode setting, a client
 takes it only from a server with `sv_cheats` on.
 
 To visit for smoothness first: with it on, snapshot mirrors (monsters, lost souls, missiles) move unevenly.
