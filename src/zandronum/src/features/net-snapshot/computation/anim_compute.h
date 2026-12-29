@@ -259,8 +259,9 @@ bool ComputeMsReplayPlaced(bool bMissile, bool bMoving);
 bool ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics, bool bSpawnLands);
 
 // [Kaori-Chani] Whether a record read as seeded is a projectile's hit, a jump: it names a death
-// chain the mirror isn't in yet, entered within SNAP_MS_SLACK tics, on a new ring's tic or a gap's.
-bool ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics);
+// chain the mirror isn't in yet, entered within SNAP_MS_SLACK tics for a new ring, which may only
+// now see a long dead one, or after a gap within a head's horizon, as the mirror stood alive.
+bool ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics, bool bFresh);
 
 // [Kaori-Chani] One state of a death entry's walk to a record's named state: it lands there, passes
 // on as a zero-tic state, or ends the walk as a timed state or past the step limit.
@@ -825,41 +826,108 @@ inline bool ComputeMsReachesBranching(State from, int ticsLeft, State to, int bu
 	return ComputeMsBranchWalk(ops.Next(from), ticsLeft, to, budget, ops, SNAP_MS_BRANCH_DEPTH, steps);
 }
 
-// [Doruk-Aksoy] Adds p's zero-tic chain up to `to` to out from place n on, returning the places used, or -1 where a timed state, an end or the room comes first.
-template <typename State, typename Ops>
-inline int ComputeMsLeadTo(State p, State to, const Ops & ops, State * out, int n, int room)
-{
-	for (; p != State(); p = ops.Next(p))
-	{
-		if (p == to)
-			return n;
-		if (ops.Timed(p) || (n >= room))
-			return -1;
-		out[n++] = p;
-	}
-	return -1;
-}
+// [Kaori-Chani] The frames one way through a tic can pass, the states a frame on it can name, and
+// the frames looked at before the ways are given up on.
+static const int SNAP_MS_WAY = 64;
+static const int SNAP_MS_WAY_TARGETS = 16;
+static const int SNAP_MS_WAY_STEPS = 1024;
 
-// [Doruk-Aksoy] The frames a server ran in one tic from p to `to` by a jump one of them names (ops.Targets): p's zero-tic chain with the jump's own frame, then the zero-tic frames leading the jump's target; -1 where no jump of the chain lands there or the chain itself does.
-template <typename State, typename Ops>
-inline int ComputeMsJumpPath(State p, State to, const Ops & ops, State * out, int room)
+// [Kaori-Chani] The ways a server can have gone in one tic: how many, whether any took a jump, and
+// the frames every one of them ran, in their order.
+template <typename State>
+struct SnapMsWays
 {
-	int n = 0;
-	for (; (p != State()) && (p != to) && (n < room); p = ops.Next(p))
+	State	shared[SNAP_MS_WAY];
+	int		n;
+	int		ways;
+	bool	bJumps;
+	bool	bLost;		// [Kaori-Chani] given up on, too long or too many
+};
+
+// [Kaori-Chani] ComputeMsWays' walk of every way on from a state, `way` the frames it has passed.
+template <typename State, typename Ops>
+struct SnapMsWayWalk
+{
+	const Ops&			ops;
+	const State			to;
+	const State			told;
+	const bool			bDraws;
+	int					steps;
+	State				way[SNAP_MS_WAY];
+	SnapMsWays<State>&	out;
+
+	bool Has(const State* frames, int n, State p) const
 	{
-		out[n++] = p;
-		State targets[SNAP_MS_BRANCH_TARGETS];
-		const int named = ops.Targets(p, targets, SNAP_MS_BRANCH_TARGETS);
-		for (int k = 0; k < named; ++k)
-		{
-			const int led = ComputeMsLeadTo(targets[k], to, ops, out, n, room);
-			if (led >= 0)
-				return led;
-		}
-		if (ops.Timed(p))
-			return -1;
+		for (int k = 0; k < n; ++k)
+			if (frames[k] == p)
+				return true;
+		return false;
 	}
-	return -1;
+
+	// [Kaori-Chani] A way that got there: the first one's frames, then only those each other has.
+	void Take(int n, bool bJumped)
+	{
+		out.bJumps = out.bJumps || bJumped;
+		const int had = (out.ways++ == 0) ? n : out.n;
+		const State* const from = (out.ways == 1) ? way : out.shared;
+		out.n = 0;
+		for (int k = 0; k < had; ++k)
+			if (Has(way, n, from[k]))
+				out.shared[out.n++] = from[k];
+	}
+
+	void Walk(State p, State head, int n, bool bJumped, int call)
+	{
+		for (; p != State(); p = ops.Next(p))
+		{
+			if (p == to)
+			{
+				if ((told == State()) || (head == told))
+					Take(n, bJumped);
+				return;
+			}
+			// [Kaori-Chani] A frame met again is a loop in the tic, which SetState never leaves.
+			if (Has(way, n, p))
+				return;
+			if ((n >= SNAP_MS_WAY) || (--steps < 0))
+			{
+				out.bLost = true;
+				return;
+			}
+			way[n++] = p;
+			State targets[SNAP_MS_WAY_TARGETS];
+			targets[0] = State();
+			const bool bDrawn = bDraws && ops.Draw(p, call, targets[0]);
+			const int named = bDrawn ? 1 : ops.Targets(p, targets, SNAP_MS_WAY_TARGETS);
+			for (int k = 0; k < named; ++k)
+				if (targets[k] != State())
+					Walk(targets[k], ops.Follows(p, targets[k]) ? head : targets[k], n, true, call);
+			if ((bDrawn && (targets[0] != State())) || ops.Timed(p))
+				return;
+		}
+	}
+};
+
+// [Kaori-Chani] The ways from any of `froms` to `to` within a tic, by the chain and the jumps its
+// frames name (ops.Targets), less those a synced draw rules out (ops.Draw) unless it rules out all,
+// and those whose last branch isn't `told`, State() for none told; false where none is found.
+template <typename State, typename Ops>
+inline bool ComputeMsWays(const State* froms, int count, State to, State told, const Ops& ops,
+	SnapMsWays<State>& out)
+{
+	for (int pass = 0; pass < 2; ++pass)
+	{
+		out.n = out.ways = 0;
+		out.bJumps = out.bLost = false;
+		SnapMsWayWalk<State, Ops> walk = { ops, to, told, pass == 0, SNAP_MS_WAY_STEPS, {}, out };
+		for (int k = 0; k < count; ++k)
+			walk.Walk(froms[k], froms[k], 0, false, 0);
+		if (out.bLost)
+			return false;
+		if (out.ways > 0)
+			return true;
+	}
+	return false;
 }
 
 // [Doruk-Aksoy] Whether the ring ran state in any of its `newest` newest entries.
@@ -876,10 +944,11 @@ inline bool ComputeMsRanSince(const SnapMsRing<State> & ring, unsigned int newes
 	return false;
 }
 
-// [Doruk-Aksoy] ComputeMsJumpPath from the newest timed state the ring left within SNAP_MS_SLACK of entryTic, wherever the mirror walked since, less the frames it ran since on that walk; headEnds is the tic the newest entry's stay ends, apart(from, to) the tics between two less any the actor was frozen, and -1 is no path.
+// [Doruk-Aksoy] The frames a jump's ways share (ComputeMsWays) from the newest timed state the ring left within SNAP_MS_SLACK of entryTic, wherever the mirror walked since, less the frames it ran since on that walk; headEnds is the tic the newest entry's stay ends, apart(from, to) the tics between two less any the actor was frozen, out holds SNAP_MS_WAY, and -1 is no such way.
 template <typename State, typename Ops, typename Apart>
 inline int ComputeMsRingPath(const SnapMsRing<State> & ring, int headEnds, int entryTic,
-	typename SnapMsRing<State>::Key to, const Ops & ops, const Apart & apart, State * out, int room)
+	typename SnapMsRing<State>::Key to, typename SnapMsRing<State>::Key told, const Ops & ops,
+	const Apart & apart, State * out)
 {
 	int leaves = headEnds;
 	for (unsigned int k = 0; (k < ring.count) && (apart(leaves, entryTic) <= SNAP_MS_SLACK); ++k)
@@ -887,13 +956,14 @@ inline int ComputeMsRingPath(const SnapMsRing<State> & ring, int headEnds, int e
 		const SnapMsEntry<State>& e = ComputeMsEntryAt(ring, k);
 		if ((leaves <= entryTic + SNAP_MS_SLACK) && ops.Timed(e.state))
 		{
-			const int n = ComputeMsJumpPath<State>(ops.Next(e.state), to, ops, out, room);
-			if (n > 0)
+			SnapMsWays<State> ways;
+			const State from = ops.Next(e.state);
+			if (ComputeMsWays<State>(&from, 1, to, told, ops, ways) && ways.bJumps)
 			{
 				int kept = 0;
-				for (int i = 0; i < n; ++i)
-					if (ComputeMsRanSince(ring, k, out[i]) == false)
-						out[kept++] = out[i];
+				for (int i = 0; i < ways.n; ++i)
+					if (ComputeMsRanSince(ring, k, ways.shared[i]) == false)
+						out[kept++] = ways.shared[i];
 				return kept;
 			}
 		}

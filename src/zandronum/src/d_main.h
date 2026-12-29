@@ -30,6 +30,8 @@
 
 #include "doomtype.h"
 #include "gametype.h"
+#include <string>
+#include <vector>
 
 struct event_t;
 
@@ -163,8 +165,12 @@ class FIWadManager
 	// [rc4l] Let a file declare what it is, rather than being recognised by its lumps.
 	int CheckIWADInfo(const char *fn);
 
-	// [rc4l] Register every IWAD in one folder, whether or not the engine still needs to find one.
-	void RegisterIWADsIn(const char *dir);
+	FString mPickedPath;
+
+	// [Doruk-Aksoy] Reads which game a file is into `found`, false when it is none.
+	bool ScanIwadInto(const FString &path, WadStuff &found);
+	// [Doruk-Aksoy] The first of these names in these folders that is an IWAD, or that is the game `mustBe` when it names one.
+	bool FindOneIwad(const std::vector<int> &slots, const std::vector<std::string> &folders, const FString &mustBe, WadStuff &found);
 	void ClearChecks();
 	void CheckLumpName(const char *name);
 	int GetIWadInfo();
@@ -178,6 +184,8 @@ class FIWadManager
 public:
 	void ParseIWadInfos(const char *fn);
 	const FIWADInfo *FindIWAD(TArray<FString> &wadfiles, const char *iwad, const char *basewad);
+	// [Doruk-Aksoy] The file FindIWAD settled on, which a restart naming none runs again.
+	const FString &PickedPath() const { return mPickedPath; }
 
 	// [RC] Checks if a directory contains IWADs. Used by "no IWAD" setup screen in I_system.cpp.
 	bool DoesDirectoryHaveIWADs( const char *pszPath );

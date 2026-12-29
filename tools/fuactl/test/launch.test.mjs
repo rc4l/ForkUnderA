@@ -178,6 +178,7 @@ test("a launch naming no IWAD runs freedoom2.wad", () => {
   assert.deepEqual(engineArgs({}, "x.ini").slice(0, 2), ["-iwad", DEFAULT_IWAD]);
   assert.equal(DEFAULT_IWAD, "freedoom2.wad");
   assert.deepEqual(engineArgs({ iwad: "doom2.wad" }, "x.ini").slice(0, 2), ["-iwad", "doom2.wad"]);
+  assert.ok(!engineArgs({ iwad: null }, "x.ini").includes("-iwad"));
 });
 
 // [Doruk-Aksoy] The layer has to be on when the device is made, so it rides the command line rather than a cvar set once the level is up.

@@ -926,8 +926,9 @@ dropping a burst is correct. The ack history proves a frame lost only once it is
 inside a 14-17 tic death, the next after the leave. At 33-37% loss 9 of 102 rockets never showed
 their explosion - the death record and its event share a frame, and the one repair was lost too.
 
-**A death gets spaced copies.** Terminal events - `SNAPPRI_TERMINAL` or the corpse bit, the
-scheduler's definition, since the corpse bit alone missed every missile - go first, with
+**A death gets spaced copies.** Terminal events - the corpse bit, `SNAPPRI_TERMINAL` for a missile
+or `SNAPPRI_KILLED` for a barrel and whatever else dies and leaves no corpse
+(`ComputeEventTerminal`) - go first, with
 `SNAPCL_EVENT_TERMINAL_COPIES` (3) spaced `SNAPCL_EVENT_TERMINAL_SPACING` (3) frames apart under a
 deadline of 4 + (copies - 1) x spacing, the last copy at +6. Spaced, because burst loss takes
 consecutive frames together; blind, because they need neither the return path nor a short round trip.
@@ -935,6 +936,10 @@ Of rocket deaths whose first frame was lost, never recovered: 28% with one copy,
 three - each as independent loss predicts at 31-42% - so 2.3% of rockets against 8.8%, for ~15 bytes
 a copy on deaths only. Without loss every copy is caught as a duplicate. An event whose entity's
 leave is going out is dropped: the client walks leaves ahead of events, so it would be an orphan.
+A death goes at any distance, where other branches stop at `fua_snap_cull_dist`
+(`ComputeEventSends`): told by its record alone it ran none of its first frame's effects, and under
+loss could miss its last. Those past the cull go after everything else in the queue
+(`ComputeEventPass`), so a crowd dying far off delays no nearer event.
 **A copy must be dropped as a duplicate**: no event sequence is on the wire, and a second application
 bumps the resync counter, lifting the hold on a death that has played out. An event matching the
 last one the ghost applied (tic and state) is skipped and counted; matching the ghost's newest record
@@ -1255,7 +1260,10 @@ a player whose commands come in bursts stands and then jumps, and a place betwee
 them on a line they never stood on. Where the hit's own frame is lost, the frames about it still say
 where the target stood: one that came whole with no new place for one at rest says it hadn't moved
 (`ComputeGhostPathAt`), so the line to its next place starts at the last such tic; one with a
-velocity stays on the line, as its record may only have waited its turn. A record alone
+velocity stays on the line, as its record may only have waited its turn, from the last record that
+had it there. A hit that pushes its target under half a unit tells a speed and no new place, and
+that speed counted from the place's own tic put a target that had stood 300 tics 75 units away, so
+the missile that hit it flew on to its Death's next copy (`netdeathloss`). A record alone
 can be long ago, and the line from it had a target that stood 40 tics and then jumped 128 units
 drawn 122 of them aside two tics before. An actor out of view or past `fua_snap_cull_dist` is told
 of its moves about every two seconds only, so there the older place can be that late. So a step is
@@ -2971,8 +2979,10 @@ so no version moved); the mirror goes through the same `SetState` with its spawn
 that lands somewhere new also goes out as a branch, which names only the landed state. The detour is
 dated as a props set is, a tic before its stamp (`ComputeDetourTic`): the mirror runs it on that tic,
 its spawners once each for it (`ms_RunsOnce`), where its recorded path had it then or stepped back by
-the tics its clock has passed (`ComputeDetourOwed`), and pushes its chain into the ring on that tic,
-so a late copy runs nothing twice and the branch's record reads the landed state as a resync.
+the tics its clock has passed (`ComputeStepOwed`), and pushes its chain into the ring on that tic,
+so a late copy runs nothing twice and the branch's record reads the landed state as a resync. It
+runs as the frame takes the mirrors, not as its packet is read: the frame's own tics come between,
+and would age what it spawned past the server's by as many (netlastframes).
 
 ### 9.3 Open
 
@@ -3319,7 +3329,7 @@ radius, the terminal promotion cap and gate, the death-event copies, the animref
 measurement), the two nolegacy player gates, the client's mover apply and non-block, the sampler's
 velocity exit (100 ms), the animation resync (1000 ms), the hide-legacy and player-mirror switches,
 and `snap_extrap` 0 with the ms extrapolation path it selected. `SNAP_BALLISTIC_CARRY_TICS`,
-three of the server's waits and a little more, is bound to `CLENT_MISSILE_EXTRAP_MAX_MS` at compile
+four of the server's waits and a little more, is bound to `CLENT_MISSILE_EXTRAP_MAX_MS` at compile
 time, and an archived `fua_csnap_missile_extrap` below it is raised on read. The three tunes tested
 off their defaults now default to the tested value.
 
@@ -3755,11 +3765,15 @@ what would reopen it.
 
 - **What:** a projectile flying straight or under gravity pauses in mid-air on a client that hears
   nothing for more than about a second, until its next place comes. Legacy flies on.
-- **Why it stands:** a client carries one for 50 tics past its last place
-  (`SNAP_BALLISTIC_CARRY_TICS`), so it flies on through two lost updates in a row. The server sends
-  a place every 15 tics, so a cut of about 1 to 1.4 seconds uses that up, depending on when the last
-  one came. Kaori accepted this as fair for an interruption that long.
-- **Measured:** none held over cuts of 30 tics at 100 ms (`netmissilecarry`).
+- **Why it stands:** a client carries one for 65 tics past its last place
+  (`SNAP_BALLISTIC_CARRY_TICS`), so it flies on through two lost updates in a row, however a cut
+  fell on them. The server sends a place every 15 tics, so a cut of about 1 to 1.8 seconds uses that
+  up, depending on when the last one came. Kaori accepted this as fair for one that long. A homing
+  one is carried as long along its turn (`ComputeTurnRate`), so after a cut it jumps by what its
+  target made it turn otherwise meanwhile, which no client can know (`nethomingcut`).
+- **Measured:** at 50 tics, cuts of 30 at 100 ms held four missiles a frame each in most runs
+  (`netmissilecarry`), their places 49 tics old with every snapshot after the cut in: a send lost
+  near a cut's end starts the 15 tics over. At 65 not measured yet.
 - **Reopens it:** players reporting pauses on shorter interruptions.
 
 ## Appendix C — key existing assets and their fates

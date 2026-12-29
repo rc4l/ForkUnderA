@@ -155,6 +155,9 @@ void I_ShowNoIWADsScreen( FIWadManager *IWadMan );
 // Pick from multiple IWADs to use
 int I_PickIWad (WadStuff *wads, int numwads, bool queryiwad, int defaultiwad);
 
+// [Doruk-Aksoy] Whether queryiwad_key is held, which opens that dialog even past "don't ask".
+bool I_IWadPickerKeyHeld ();
+
 // The ini could not be saved at exit
 bool I_WriteIniFailed ();
 

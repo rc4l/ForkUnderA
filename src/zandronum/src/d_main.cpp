@@ -3428,7 +3428,7 @@ void D_DoomMain (void)
 		gameinfo.gametype = iwad_info->gametype;
 		gameinfo.flags = iwad_info->flags;
 		gameinfo.ConfigName = iwad_info->Configname;
-		lastIWAD = iwad;
+		lastIWAD = iwad_man->PickedPath();	// [Doruk-Aksoy] The dialog's pick too, so a restart neither searches nor asks again.
 
 		if ((gameinfo.flags & GI_SHAREWARE) && pwads.Size() > 0)
 		{

@@ -1484,10 +1484,15 @@ void I_ShowNoIWADsScreen( FIWadManager *IWadMan )
 	DialogBox( g_hInst, MAKEINTRESOURCE(IDD_NOIWADS), NULL, (DLGPROC)NoIWADBoxCallback );
 }
 
+bool I_IWadPickerKeyHeld ()
+{
+	const int vkey = I_GetWelcomeScreenKeyCode();
+	return vkey != 0 && GetAsyncKeyState(vkey);
+}
+
 int I_PickIWad (WadStuff *wads, int numwads, bool showwin, int defaultiwad)
 {
-	int vkey = I_GetWelcomeScreenKeyCode();
-	if (showwin || (vkey != 0 && GetAsyncKeyState(vkey)))
+	if (showwin || I_IWadPickerKeyHeld ())
 	{
 		WadList = wads;
 		NumWads = numwads;
