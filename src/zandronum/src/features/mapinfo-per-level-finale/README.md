@@ -27,6 +27,10 @@ the next map's name. An entry it finds decides alone: its text plays, or, when i
 still plays its end sequence when its texts are turned off. Text screens between levels play in single player
 only, as the clusters' do.
 
+A `ChangeLevel` with `CHANGELEVEL_NOFINALE` (`1 << 30`, ours) shows none of these texts, forced ones included, nor the ID24
+finale of the map being left. The check comes after the ending's, which ignores the flag, and before the map entry's.
+The `nofinale` scenario covers it, and `id24xfinale` the ID24 finale.
+
 Before 2026-12-01 these keywords took the text alone (`exittext = "text"`) and applied to any exit; UZDoom's
 keyed form replaced that.
 
@@ -37,7 +41,7 @@ keyed form replaced that.
 - `src/zandronum/src/g_mapinfo.cpp`: `level_info_t::Reset()` clears the texts; `ParseExitText`, `ParseExitMusic`,
   `ParseExitBackdrop` and the four `DEFINE_MAP_OPTION` handlers.
 - `src/zandronum/src/g_level.cpp`: `G_ExitLevel` / `G_SecretExitLevel` mark the exit taken; `G_FindExitText`
-  and `G_WorldDone` choose the screen.
+  and `G_WorldDone` choose the screen, `G_WorldDone` reading `CHANGELEVEL_NOFINALE` from the exit's change flags.
 
 ## Computation
 

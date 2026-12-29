@@ -17,6 +17,7 @@ struct FinaleFacts
 {
 	bool ending = false;
 	bool singlePlayer = true;
+	bool suppressed = false;	// [Doruk-Aksoy] CHANGELEVEL_NOFINALE, which an ending ignores
 	bool mapEntryFound = false;
 	bool mapEntryHasText = false;
 	bool noClusterText = false;

@@ -30,7 +30,7 @@ a dev-mode tool. The `id24xfinale` scenario judges all of it, ours only.
 
 - `features/umapinfo`: the `endfinale` key, `finaleNextMap`, `ComputeUMapExit`, and `LoadFinale` and `SetEnding` in `umapinfo.cpp`.
 - `g_level.h`, `g_mapinfo.cpp`: `level_info_t::NextMapFinale` and its reset.
-- `g_level.cpp`: `G_WorldDone` passes a donextmap finale (`ComputeNextMapFinalePlays`) as the sequence after the exit's text.
+- `g_level.cpp`: `G_WorldDone` passes a donextmap finale (`ComputeNextMapFinalePlays`) as the sequence after the exit's text, unless `CHANGELEVEL_NOFINALE` is set.
 - `intermission/intermission_parse.cpp`: `ReplaceIntermission` exported, and `F_StartFinale` links and starts a sequence that does not
   end the game.
 - `intermission/intermission.h`: `ReplaceIntermission`, and `DIntermissionController::GetScreen` for `fua_finale`.
