@@ -44,4 +44,25 @@ StepGlide ComputeStepGlide(const StepGlide &last, const int64_t ticStart[3], con
 	return StepGlide{ (int32_t)off[0], (int32_t)off[1], (int32_t)off[2], tic, (uint8_t)tics };
 }
 
+bool ComputeTurnOffsets(const TurnGlide &glide, int tic, int32_t &begin, int32_t &end)
+{
+	const int gone = tic - glide.start;
+	if (gone < 0 || gone >= glide.tics)
+		return false;
+	const int64_t left = glide.tics - gone;
+	begin = (int32_t)(glide.off * left / glide.tics);
+	end = (int32_t)(glide.off * (left - 1) / glide.tics);
+	return true;
+}
+
+TurnGlide ComputeTurnGlide(const TurnGlide &last, uint32_t ticStart, uint32_t from, uint32_t to, int tic, int tics)
+{
+	int32_t begin = 0, end = 0;
+	// [Doruk-Aksoy] A second turn in one tic starts where the first did, and any other where the tic before left the monster drawn.
+	const bool again = last.start == tic && ComputeTurnOffsets(last, tic, begin, end);
+	if (!again && !ComputeTurnOffsets(last, tic - 1, end, begin))
+		begin = 0;
+	return TurnGlide{ (int32_t)((again ? from : ticStart) + (uint32_t)begin - to), tic, (uint8_t)std::min(std::max(tics, 1), kMostTurnTics) };
+}
+
 }} // namespace zx::smoothsteps

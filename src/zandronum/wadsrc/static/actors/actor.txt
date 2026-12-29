@@ -339,7 +339,7 @@ ACTOR Actor native //: Thinker
 	action native A_fua_Stick(int ptr = AAPTR_TRACER, int flags = 0, float x = 0, float y = 0, float z = 0);
 	action native A_fua_Unstick();
 	// [Doruk-Aksoy] A_Chase with walking at any angle, turning at most turnspeed degrees a tic (features/fine-chase).
-	action native A_fua_Chase(state melee = "*", state missile = "*", int flags = 0, float turnspeed = 12);
+	action native A_fua_Chase(state melee = "*", state missile = "*", int flags = 0, float turnspeed = 12, float speed = 0, float aimspeed = 24, float keepdistance = 0);
 	// [Doruk-Aksoy] Sets an actor's own speed for a phase or "*", 1 to clear it, or that of a weapon it holds (features/subtic).
 	action native A_fua_SetAnimSpeed(string phase, float speed, int ptr = AAPTR_DEFAULT, class<Inventory> weapon = "None");
 	action native A_fua_SetMinAnimTics(string phase, float tics, int ptr = AAPTR_DEFAULT, class<Inventory> weapon = "None");

@@ -7,20 +7,38 @@
 
 #include <cstdint>
 
+#include "m_fixed.h"
+
 class AActor;
+struct FState;
 
 namespace zx { namespace finechase {
 
 struct Gait
 {
-	uint32_t turn;	// most it turns in a tic, as an angle_t
-	bool sways;
+	uint32_t turn, aim;	// most it turns in a tic walking and lining a shot up, as angle_t, 0 for no limit
+	fixed_t speed;		// map units a call, 0 for the monster's own Speed
+	fixed_t keep;		// it backs away from a target nearer than this, 0 for never
+	bool sways, aims, sidesteps;
 };
 
 // [Doruk-Aksoy] One chase call's movement in place of A_Chase's.
 void Walk(AActor *actor, const Gait &gait);
+// [Doruk-Aksoy] One that may not walk turns after its target.
+void Watch(AActor *actor, const Gait &gait);
 // [Doruk-Aksoy] It must not go on as it is headed, so it swings well aside for a while.
 void TurnAside(AActor *actor);
+
+// [Doruk-Aksoy] Whether it stands lining a missile attack up.
+bool Aiming(const AActor *actor);
+enum Aim { kFire, kTurning, kLost };
+// [Doruk-Aksoy] A missile attack is due: fire now, stand and turn on, or give it up and walk.
+Aim TakeAim(AActor *actor, const Gait &gait);
+
+// [Doruk-Aksoy] Once each time it wakes, sends it on to a random later frame of the walk it starts, so a group does not walk in step; true if it went.
+bool StartsElsewhere(AActor *actor, FState *calling, bool staggers);
+// [Doruk-Aksoy] After a chase call: one left without a target wakes anew.
+void NoteAwake(AActor *actor);
 
 }} // namespace zx::finechase
 

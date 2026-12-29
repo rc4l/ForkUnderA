@@ -1541,6 +1541,7 @@ public:
 	fixed_t lastX, lastY, lastZ;
 	zx::finechase::Course FuaCourse;	// [Doruk-Aksoy] features/fine-chase: where A_fua_Chase has it headed
 	zx::smoothsteps::StepGlide FuaStep;	// [Doruk-Aksoy] features/smooth-steps: the step it is drawn along
+	zx::smoothsteps::TurnGlide FuaTurn;	// [Doruk-Aksoy] features/smooth-steps: the turn it is drawn along
 
 	FTextureID		picnum;				// Draw this instead of sprite if valid
 

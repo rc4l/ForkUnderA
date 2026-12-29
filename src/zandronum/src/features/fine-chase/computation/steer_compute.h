@@ -43,6 +43,11 @@ struct Course
 	int8_t side;		// it goes round by, 0 for none yet
 	uint8_t stuck;		// calls in a row that every heading was refused
 	bool direct, tight;
+	bool awake;			// it chased already, so its first frame is picked
+	bool backing;		// away from a target nearer than it keeps
+	int8_t legSide;		// it sidesteps to, 0 for none
+	uint8_t aim;		// calls left to line its shot up, 0 while it does not
+	int32_t legUntil, backUntil;	// level times
 };
 
 }} // namespace zx::finechase

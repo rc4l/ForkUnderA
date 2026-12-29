@@ -16,11 +16,15 @@
 #include "m_random.h"
 #include "p_enemy.h"
 #include "p_local.h"
+#include "sv_commands.h"
 #include "tables.h"
 #include "features/chase-trim/chasetrim.h"
+#include "features/fine-chase/computation/stance_compute.h"
 #include "features/fine-chase/computation/steer_compute.h"
 #include "features/net-replication/actorstate.h"
+#include "features/net-session/netrole.h"
 #include "features/smart-chase/follow.h"
+#include "features/smooth-steps/smoothsteps.h"
 
 static FRandom pr_finechase("FuaFineChase");
 
@@ -38,17 +42,36 @@ const int32_t kSwayMost = 14 * kDegree;
 // [Doruk-Aksoy] Within this many sixteenths of its point a walker sways less.
 const int64_t kSwayReach = 256 * kUnit;
 
-// [Doruk-Aksoy] The tics until the next step, past states that last none.
-int TicsAhead(const AActor *actor)
+// [Doruk-Aksoy] It sidesteps round a target within this many sixteenths.
+const int64_t kStrafeReach = 1024 * kUnit;
+// [Doruk-Aksoy] The shortest and the longest it goes on backing away, and the longest stretch of sidestepping.
+const int kBackTics = 30, kBackMore = 31, kLegMost = 90;
+// [Doruk-Aksoy] Frames of its walk looked along for one to start on.
+const int kWalkFrames = 32;
+
+// [Doruk-Aksoy] While it lives the monster walks at another speed.
+class SpeedAs
 {
-	int tics = actor->tics;
-	const FState *state = actor->state;
-	for (int k = 0; tics == 0 && state != NULL && k < 8; k++)
+public:
+	SpeedAs(AActor *actor, fixed_t speed) : actor(actor), own(actor->Speed), other(speed)
 	{
-		state = state->GetNextState();
-		tics = state != NULL ? state->GetTics() : 0;
+		if (speed > 0)
+			actor->Speed = speed;
 	}
-	return std::max(tics, 1);
+	~SpeedAs()
+	{
+		// [Doruk-Aksoy] What a line it crossed set stands.
+		if (other > 0 && actor->Speed == other)
+			actor->Speed = own;
+	}
+private:
+	AActor *const actor;
+	const fixed_t own, other;
+};
+
+uint32_t TurnMost(const AActor *actor, uint32_t rate)
+{
+	return ComputeTurnMost(rate, std::max(smoothsteps::TicsAhead(actor), 1) * chasetrim::StepScale());
 }
 
 bool Flees(AActor *actor)
@@ -135,6 +158,61 @@ int SideFor(const AActor *actor, angle_t wanted)
 	return to - wanted < ANG180 ? -1 : 1;
 }
 
+// [Doruk-Aksoy] Backs away from or sidesteps round a target in plain view, facing it; false to walk as ever.
+bool Dance(AActor *actor, const Gait &gait, angle_t to, int64_t distance, int64_t stride, uint32_t most)
+{
+	Course &course = actor->FuaCourse;
+	const int64_t keep = Sixteenths(gait.keep);
+	const int now = level.maptime;
+	if ((!gait.sidesteps && keep <= 0) || (distance >= kStrafeReach && distance >= keep * 3 / 2) || !P_CheckSight(actor, actor->target, SF_SEEPASTBLOCKEVERYTHING))
+	{
+		course.backing = false;
+		course.legSide = 0;
+		return false;
+	}
+	const bool backs = ComputeBacks(course.backing, ComputeTimeOver(course.backUntil, now, kBackTics + kBackMore), distance, keep);
+	if (backs && !course.backing)
+		course.backUntil = now + kBackTics + (pr_finechase() & kBackMore);
+	course.backing = backs;
+	if (gait.sidesteps && ComputeTimeOver(course.legUntil, now, kLegMost))
+	{
+		const Leg leg = ComputeLeg(pr_finechase(), course.legSide);
+		course.legSide = (int8_t)leg.side;
+		course.legUntil = now + leg.tics;
+	}
+	if (!backs && course.legSide == 0)
+		return false;
+	const int tries = backs ? kBackTries : 2;
+	for (int k = 0; k < tries; k++)
+	{
+		const int side = k == 0 || backs ? course.legSide : -course.legSide;
+		const angle_t heading = to + (angle_t)(backs ? ComputeBackTry(side, k) : ComputeStrafe(side, distance, keep, kStrafeReach));
+		const Outcome outcome = StepAt(actor, heading, backs ? stride * 3 / 4 : stride);
+		// [Doruk-Aksoy] P_SmartMove drops the direction where it leads onto a hurting floor, and P_Move at a door it used.
+		if (outcome != kMoved && actor->movedir != DI_NODIR)
+			continue;
+		if (k > 0 || actor->movedir == DI_NODIR)
+		{
+			course.legSide = (int8_t)-course.legSide;
+			course.legUntil = std::max(course.legUntil, now + kBackTics);
+		}
+		actor->angle = ComputeTurned(actor->angle, to, most);
+		course.detour = 0;
+		course.stuck = 0;
+		return true;
+	}
+	if (!backs)
+	{
+		// [Doruk-Aksoy] No room on either side: straight on for a while.
+		course.legSide = 0;
+		course.legUntil = now + kBackTics;
+		return false;
+	}
+	// [Doruk-Aksoy] With its back to a wall it stands and faces the target.
+	actor->angle = ComputeTurned(actor->angle, to, most);
+	return true;
+}
+
 void Steer(AActor *actor, const Gait &gait)
 {
 	// [Doruk-Aksoy] Its attacks come round at the pace A_Chase's turns give them.
@@ -173,6 +251,9 @@ void Steer(AActor *actor, const Gait &gait)
 	const int64_t dx = (course.direct ? Sixteenths(aim->x) : course.x) - hx, dy = (course.direct ? Sixteenths(aim->y) : course.y) - hy;
 	const int64_t distance = P_AproxDistance(FromSixteenths(dx), FromSixteenths(dy)).Raw() >> 12;
 	const angle_t to = R_PointToAngle2(0, 0, FromSixteenths(dx), FromSixteenths(dy)) + (flees ? ANG180 : 0);
+	const uint32_t most = TurnMost(actor, gait.turn);
+	if (course.direct && !toGoal && !flees && Dance(actor, gait, to, distance, stride, most))
+		return;
 	if (course.hold > 0)
 		course.hold--;
 	else
@@ -185,7 +266,6 @@ void Steer(AActor *actor, const Gait &gait)
 			wanted += (angle_t)ComputeSway((uint32_t)(actor->SpawnPoint[0].Raw() ^ actor->SpawnPoint[1].Raw() * 31) + (uint32_t)actor->tid, level.maptime,
 				ComputeSwayMost(kSwayMost, distance, kSwayReach));
 	}
-	const uint32_t most = (uint32_t)std::min<uint64_t>((uint64_t)gait.turn * TicsAhead(actor) * chasetrim::StepScale(), ANG180);
 	actor->angle = ComputeTurned(actor->angle, wanted, most);
 	const uint32_t apart = ComputeApart(actor->angle, wanted);
 	const int share = flees || course.direct ? ComputeStride(apart) : ComputeStrideNear(apart, most, distance, stride);
@@ -236,9 +316,77 @@ void Steer(AActor *actor, const Gait &gait)
 void Walk(AActor *actor, const Gait &gait)
 {
 	const int before = actor->movedir;
-	Steer(actor, gait);
+	{
+		const SpeedAs speed(actor, gait.speed);
+		Steer(actor, gait);
+	}
 	if (actor->movedir != before)
 		zx::netreplication::SendWalkerTurned(actor);
+}
+
+void Watch(AActor *actor, const Gait &gait)
+{
+	if (actor->target != NULL)
+		actor->angle = ComputeTurned(actor->angle, actor->AngleTo(actor->target), TurnMost(actor, gait.turn));
+}
+
+bool Aiming(const AActor *actor)
+{
+	return actor->FuaCourse.aim != 0;
+}
+
+Aim TakeAim(AActor *actor, const Gait &gait)
+{
+	uint8_t &left = actor->FuaCourse.aim;
+	if (!gait.aims)
+		return kFire;
+	const angle_t to = actor->AngleTo(actor->target);
+	const uint32_t turn = TurnMost(actor, gait.aim), apart = ComputeApart(actor->angle, to);
+	const bool begins = left == 0, sees = begins || (P_CheckSight(actor, actor->target, SF_SEEPASTBLOCKEVERYTHING) && !actor->IsFriend(actor->target));
+	if (sees && apart <= turn)
+	{
+		left = 0;
+		actor->angle = to;
+		return kFire;
+	}
+	if (begins)
+		left = ComputeAimCalls(apart, turn);
+	if (!sees || --left == 0)
+	{
+		// [Doruk-Aksoy] It walks a while before it thinks of attacking again.
+		left = 0;
+		actor->movecount = pr_finechase() & 15;
+		return kLost;
+	}
+	actor->angle = ComputeTurned(actor->angle, to, turn);
+	return kTurning;
+}
+
+bool StartsElsewhere(AActor *actor, FState *calling, bool staggers)
+{
+	Course &course = actor->FuaCourse;
+	if (actor->target == NULL || course.awake || zx::net::InClientMode())
+		return false;
+	course.awake = true;
+	if (!staggers || calling != actor->state)
+		return false;
+	// [Doruk-Aksoy] Only along frames of the same picture that all call this function, so nothing else a See state does is passed.
+	FState *frames[kWalkFrames];
+	int count = 0;
+	for (FState *at = calling; count < kWalkFrames && at != NULL && at->ActionFunc == calling->ActionFunc && at->sprite == calling->sprite && (count == 0 || at != calling); at = at->GetNextState())
+		frames[count++] = at;
+	const int pick = pr_finechase(count);
+	if (pick == 0)
+		return false;
+	if (zx::net::IsServer())
+		SERVERCOMMANDS_SetThingFrame(actor, frames[pick]);
+	actor->SetState(frames[pick]);
+	return true;
+}
+
+void NoteAwake(AActor *actor)
+{
+	actor->FuaCourse.awake = actor->FuaCourse.awake && actor->target != NULL;
 }
 
 void TurnAside(AActor *actor)

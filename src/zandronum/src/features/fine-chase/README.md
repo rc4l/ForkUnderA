@@ -1,8 +1,9 @@
 # fine-chase
 
-`A_fua_Chase(melee, missile, flags, turnspeed)` looks for targets and attacks as `A_Chase` does, and walks at any
-angle in place of the eight directions. The monster's facing is its heading, and turns by at most `turnspeed`
-degrees a tic (12 by default). `melee` and `missile` left out are the monster's own states.
+`A_fua_Chase(melee, missile, flags, turnspeed, speed, aimspeed, keepdistance)` looks for targets and attacks as `A_Chase`
+does, and walks at any angle in place of the eight directions. The monster's facing is its heading, and turns by at most
+`turnspeed` degrees a tic (12 by default). `melee` and `missile` left out are the monster's own states. For modders:
+`docs/modding/decorate/A_fua_Chase.html`.
 
 ## How it walks
 
@@ -17,6 +18,15 @@ degrees a tic (12 by default). `melee` and `missile` left out are the monster's 
 - **Blocked:** it tries wider and wider headings on one side, then the other, and keeps to the side that worked for
   a few steps before easing back.
 - **Attacks:** its move count runs as in `A_Chase`, so missile attacks are considered as often.
+- **Lining up:** once a missile attack is due it stands and turns by up to `aimspeed` a tic, and fires when the rest of the
+  turn fits in one step (`TakeAim`). It gives up when it loses sight of its target or a still one would long be faced
+  (`ComputeAimCalls`). `CHF_FUA_NOAIMTURN` fires at once.
+- **`speed`:** what it walks in this call in place of its `Speed`, which is back once the step is taken.
+- **In plain view** (`Dance`): `CHF_FUA_SIDESTEP` walks off the line to the target for a stretch at a time (`ComputeLeg`),
+  and `keepdistance` backs away from one too near for at least 30 tics (`ComputeBacks`). It faces the target in both.
+- **Starting:** once each time it wakes it goes on to a random later frame of its walk (`StartsElsewhere`), past nothing but
+  frames that call this same function. `CHF_FUA_NOSTAGGER` turns that off.
+- **Drawing:** its steps and turns are drawn evenly without a flag (`features/smooth-steps`).
 
 `actor->movedir` stays the nearest of the eight directions, for saves, the wire and code that reads it. Where the
 monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked out again on the next call.
@@ -25,5 +35,8 @@ monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked 
 
 - `p_enemy.cpp`: `A_DoChase`'s `gait`, and `A_fua_Chase`.
 - `actor.h`: `FuaCourse`.
-- `wadsrc/static/actors/actor.txt`, `constants.txt`: the function and `CHF_FUA_NOSWAY`.
+- `wadsrc/static/actors/actor.txt`, `constants.txt`: the function and its `CHF_FUA_` flags.
 - `features/smart-chase/follow.h`: `LookUp`'s `anyAngle`, `WalkTo`.
+- `features/decorate-blocks`: `A_fua_Chase` takes states and returns none.
+
+`tools/fuactl/scenarios/finechase.mjs` judges each of these promises tic by tic.
