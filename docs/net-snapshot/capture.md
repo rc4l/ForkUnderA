@@ -705,7 +705,9 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   drops it and hides its id ([ghostactor.md](ghostactor.md#the-mirror)).
 - `ServerPlaysActorSound`: whether the server also plays an actor's sounds -- from level 2, in a
   joined stream, for a non-player with a net id -- which a client path that starts one of its own
-  then leaves to it: `CLIENT_SpawnMissile`'s launch sound and `A_FireCrackle`.
+  then leaves to it: `PlayLaunchSound` ([apply.md](apply.md)) and `A_FireCrackle`. An actor no
+  capture has carried yet is asked for with `bCarried` false, through the same
+  `ComputeAnimGoesBeforeCarry` the server decides by, so its sounds are the client's below level 3.
 - `LegacyLevel`, `SendLegacyLevel`: the level, read through one helper -- a server's own, and on a
   client the server's, which a serverinfo cvar without `CVAR_MOD` would never reach on its own --
   and its send to one client at join; the cvar's callback sends a change to all.

@@ -34,21 +34,23 @@ test('the home is mounted on IndexedDB and read in, a failure logged', async () 
   assert.deepEqual(logged, ['Saved data could not be read: quota']);
 });
 
-test('the keeper stores every few seconds, and with the config when the page is hidden or left', async () => {
+// [rc4l] A page closed in one go never hides first, and lost every setting changed since it loaded.
+test('the keeper stores the config every few seconds, and when the page is hidden or left', async () => {
   const fs = fakeFS(), page = fakePage();
   let configs = 0, seen = null;
   const save = FuaHome.keeper({ FS: fs, log: page.log, writeConfig: () => configs++, onSaving: (p) => { seen = p; }, doc: page.doc, win: page.win, every: page.every });
   assert.equal(page.ms, FuaHome.EVERY_MS);
   page.tick();
   assert.equal(await seen, true);
-  assert.equal(configs, 0);
+  assert.equal(configs, 1);
   page.doc.dispatchEvent(new Event('visibilitychange'));
-  assert.equal(configs, 0);
+  assert.equal(configs, 1);
   page.doc.visibilityState = 'hidden';
   page.doc.dispatchEvent(new Event('visibilitychange'));
   page.win.dispatchEvent(new Event('pagehide'));
-  assert.equal(configs, 2);
+  assert.equal(configs, 3);
   assert.equal(await save(false), true);
+  assert.equal(configs, 3);
   assert.deepEqual(fs.syncs, [false, false, false, false]);
 });
 
@@ -60,6 +62,14 @@ test('a store waits for the one before it, and the timer skips while one waits',
   assert.deepEqual(fs.syncs, []);
   await first;
   assert.deepEqual(fs.syncs, [false]);
+});
+
+test('a store is done once the config is stored too', async () => {
+  const page = fakePage();
+  let stored = false;
+  const save = FuaHome.keeper({ FS: fakeFS(), log: page.log, writeConfig: async () => { await new Promise((r) => setTimeout(r, 5)); stored = true; }, doc: page.doc, win: page.win, every: page.every });
+  assert.equal(await save(true), true);
+  assert.equal(stored, true);
 });
 
 test('a store that fails is logged and answers false', async () => {

@@ -14,6 +14,8 @@ refuses comes back here as an OpenAL stream.
 - `computation/pcmdecode_compute.{h,cpp}`: `zx::PcmStream` and `ComputePcmFormat`, `ComputePcmOpen`,
   `ComputePcmRead`, `ComputePcmSeek` and `ComputePcmClose`, which decode a file's bytes from memory to
   16-bit mono or stereo PCM. Each format is one `PcmCodec` table of open, read, seek and close.
+  `ComputeWavMp3Span` finds an MP3 inside a WAV, as Skulltag's `d_ttftw` is, which is then decoded as
+  the MP3 alone.
 - `computation/pcmdecode_compute_test.cpp`: their tests. `pcmdecode_test_fixtures.h` holds a tenth of a
   second of FLAC, Ogg Vorbis and MP3 that ffmpeg made, and the tests write their own WAVs.
 - `builtindecoder.{h,cpp}`: `BuiltinDecoder`, the `FSoundDecoder` over a `PcmStream`.

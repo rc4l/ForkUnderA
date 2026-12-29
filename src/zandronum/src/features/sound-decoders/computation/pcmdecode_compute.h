@@ -29,7 +29,6 @@ struct PcmStream
 	std::vector<unsigned char> bytes;
 	unsigned int rate = 0;
 	unsigned int channels = 0;
-	// [rc4l] 0 where the format cannot say without decoding all of it, as MP3 cannot.
 	uint64_t frames = 0;
 	uint64_t position = 0;
 
@@ -40,6 +39,14 @@ struct PcmStream
 };
 
 PcmFormat ComputePcmFormat(const unsigned char *data, size_t size);
+
+// [rc4l] Where a file's MP3 frames are: a WAV's data chunk when its format says MP3 (0x55), none when size is 0.
+struct PcmSpan
+{
+	size_t start = 0;
+	size_t size = 0;
+};
+PcmSpan ComputeWavMp3Span(const unsigned char *data, size_t size);
 
 // [rc4l] Opens WAV, FLAC, Ogg Vorbis or MP3 bytes, keeping only mono or stereo, as the engine plays nothing else.
 bool ComputePcmOpen(PcmStream &stream, std::vector<unsigned char> bytes);

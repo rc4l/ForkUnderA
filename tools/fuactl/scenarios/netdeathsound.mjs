@@ -41,31 +41,38 @@ export function judgeHeard(members, most, heard, shots = SHOTS) {
   return faults;
 }
 
-export async function judgeNetplay(set, label, deps = {}) {
-  const { exec = cap.exec, waitTics = cap.waitTics } = deps;
+// [rc4l] What each client plays through each of `shots` rockets: polls[client][shot] is one { kind: channels playing it } a poll, `kinds` naming each kind's sounds.
+export async function pollShots(set, kinds, { exec = cap.exec, waitTics = cap.waitTics, shots = SHOTS, polls = POLLS } = {}) {
   const player = set.clients.find((m) => m.role === "player");
   for (const cmd of ["god", "give RocketLauncher", "give ammo", "use RocketLauncher"]) await exec(player.c, cmd);
   await waitTics(player.c, 50);
-  const most = set.clients.map(() => 0), heard = set.clients.map(() => 0);
-  for (let shot = 0; shot < SHOTS; shot++) {
+  const heard = set.clients.map(() => []);
+  for (let shot = 0; shot < shots; shot++) {
+    heard.forEach((h) => h.push([]));
     await exec(player.c, "+attack");
     await waitTics(player.c, 2);
     await exec(player.c, "-attack");
-    const heardThis = set.clients.map(() => false);
-    for (let p = 0; p < POLLS; p++) {
+    for (let p = 0; p < polls; p++) {
       for (let i = 0; i < set.clients.length; i++) {
-        const n = deathSoundsPlaying(await exec(set.clients[i].c, "listsoundchannels", { quietMs: 60 }));
-        most[i] = Math.max(most[i], n);
-        heardThis[i] ||= n > 0;
+        const text = await exec(set.clients[i].c, "listsoundchannels", { quietMs: 60 });
+        heard[i][shot].push(Object.fromEntries(Object.entries(kinds).map(([kind, names]) => [kind, deathSoundsPlaying(text, names)])));
       }
       await waitTics(player.c, 1);
     }
-    heardThis.forEach((h, i) => { if (h) heard[i]++; });
     await waitTics(player.c, 50);
   }
+  return heard;
+}
+
+export async function judgeNetplay(set, label, deps = {}) {
+  const polls = await pollShots(set, { death: DEATH_SOUNDS }, deps);
+  const most = polls.map((shots) => Math.max(...shots.flat().map((p) => p.death)));
+  const heard = polls.map((shots) => shots.filter((s) => s.some((p) => p.death > 0)).length);
   return result(label, judgeHeard(set.clients, most, heard), `each client played each of ${SHOTS} point-blank rockets' death sound once`);
 }
 
-export const CONFIGS = onSnapshots([{ name: "lan", players: 1, observers: 1 }, { name: "ping100", players: 1, observers: 1, lag: "100,100" }]);
+// [rc4l] Level 2 is what a server runs by default, and where the client's own copy explodes: --config level2.
+export const CONFIGS = onSnapshots([{ name: "lan", players: 1, observers: 1 }, { name: "ping100", players: 1, observers: 1, lag: "100,100" },
+  { name: "level2", players: 1, observers: 1, serverCvars: { fua_snap_nolegacy: 2 } }]);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netdeathsound", wad: buildWallWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

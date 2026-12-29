@@ -96,10 +96,9 @@ bool JoinScreen_Draw( )
 	g_LastMs = now;
 	g_Shown = ComputeJoinProgressStep( g_Shown, ComputeJoinStageProgress( stage ), elapsed );
 
-	// [rc4l] The download strip carries the stage, so a join and the download before it read as one thing.
+	// [rc4l] The downloader's bar carries the stage, so a join and the download before it read as one thing.
 	DrawBackground( );
-	DrawStatusStrip( ComputeJoinStatus( stage, ServerName( )).c_str( ), g_Shown, false );
-	DrawStatusStrip( "Esc opens the menu, the console key shows the console", 0.f, true );
+	DrawDownloadBar( ComputeJoinStatus( stage, ServerName( )).c_str( ), g_Shown );
 	return true;
 }
 

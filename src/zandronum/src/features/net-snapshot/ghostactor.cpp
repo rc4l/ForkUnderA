@@ -96,6 +96,7 @@
 #include "features/net-snapshot/computation/entryage_compute.h"	// [Kaori-Chani] a head's second
 #include "features/net-snapshot/computation/watchplay_compute.h"	// [Kaori-Chani] who is watched
 #include "features/net-snapshot/computation/shownlog_compute.h"	// [Kaori-Chani] frames shown
+#include "features/net-snapshot/computation/legacy_compute.h"	// [rc4l] who plays a new actor's sounds
 #include "features/net-snapshot/computation/lead_compute.h"	// [Kaori-Chani] players a tic on
 #include "features/net-snapshot/lead.h"
 #include "features/net-snapshot/missilelog.h"
@@ -2471,11 +2472,12 @@ bool zx::netsnapshot::GhostSoundHandled(AActor* pActor)
 	return true;
 }
 
-bool zx::netsnapshot::ServerPlaysActorSound(const AActor* pActor)
+bool zx::netsnapshot::ServerPlaysActorSound(const AActor* pActor, bool bCarried)
 {
 	BYTE stamp = 0;
 	return NETWORK_InClientMode() && (pActor != NULL) && (pActor->NetID != 0)
-		&& (pActor->player == NULL) && JoinedStamp(stamp) && (LegacyLevel() >= SNAPLEGACY_ANIM);
+		&& (pActor->player == NULL) && JoinedStamp(stamp) && (LegacyLevel() >= SNAPLEGACY_ANIM)
+		&& (ComputeAnimGoesBeforeCarry(LegacyLevel() < SNAPLEGACY_EXISTENCE, bCarried) == false);
 }
 
 bool zx::netsnapshot::CatchUpHoldsSound(AActor* pActor, int channel, int soundId)

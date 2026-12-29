@@ -31,6 +31,7 @@
 #include "features/net-snapshot/computation/ack_compute.h"
 #include "features/net-snapshot/computation/clock_compute.h"	// [Kaori-Chani] SnapDatagramMark
 #include "features/net-snapshot/computation/sound_compute.h"
+#include "features/net-snapshot/computation/legacy_compute.h"	// [rc4l] ComputeLaunchSound
 #include "network/servercommands.h"	// ServerCommands::SoundActor and SoundPoint, below
 #include "features/net-snapshot/apply.h"
 #include "features/net-client/netclient.h"   // [Doruk-Aksoy] ParseClockMS, the datagram's arrival
@@ -368,6 +369,52 @@ void zx::netsnapshot::OnSoundTable( BYTESTREAM_s *pByteStream )
 }
 
 //*****************************************************************************
+// [rc4l] An actor's sound at a point, moved onto its mirror when that appears; volume and atten are the wire's.
+static void snap_PlayPointSound( unsigned int netID, fixed_t x, fixed_t y, fixed_t z,
+	int channel, int soundId, int volume, int atten, int pitch )
+{
+	ServerCommands::SoundPoint command;
+	command.SetX( x );
+	command.SetY( y );
+	command.SetZ( z );
+	command.SetChannel( channel );
+	command.SetSound( S_sfx[soundId].name );
+	command.SetVolume( volume );
+	command.SetAttenuation( atten );
+	command.SetPitch( pitch );
+	const unsigned int starts = S_SoundStarts( );
+	command.Execute( );
+	// Moved onto the mirror when it appears, if this one started.
+	PointSoundPending( netID, x, y, z, channel, soundId, S_SoundStarts( ) != starts );
+}
+
+void zx::netsnapshot::PlayLaunchSound( AActor *pMissile )
+{
+	const FSoundID sound = pMissile->Ext( ).SeeSound;
+	AActor *pShooter = ( pMissile->flags & MF_SPAWNSOUNDSOURCE ) ? static_cast<AActor *>( pMissile->target ) : NULL;
+	const bool bAtShooter = ( pShooter != NULL );
+	// [rc4l] The shooter was in earlier snapshots, and the missile spawned this tic is in none.
+	const bool bServerPlays = bAtShooter ? ServerPlaysActorSound( pShooter ) : ServerPlaysActorSound( pMissile, false );
+	switch ( ComputeLaunchSound( sound != 0, bAtShooter, bServerPlays, ServerPlaysActorSound( pMissile )))
+	{
+	case LaunchSound::Leave:
+		break;
+	case LaunchSound::OnShooter:
+		S_Sound( pShooter, CHAN_WEAPON, sound, 1, ATTN_NORM );
+		break;
+	case LaunchSound::OnMissile:
+		S_Sound( pMissile, CHAN_VOICE, sound, 1, ATTN_NORM );
+		break;
+	case LaunchSound::AtLaunchPoint:
+		// [rc4l] A silent sector mutes an actor's sounds but not a point's.
+		if (( pMissile->Sector->Flags & SECF_SILENT ) == 0 )
+			snap_PlayPointSound( pMissile->NetID, pMissile->x, pMissile->y, pMissile->z, CHAN_VOICE, sound,
+				SNAP_SOUND_VOLUME_NORM, SNAP_SOUND_ATTEN_NORM, -1 );
+		break;
+	}
+}
+
+//*****************************************************************************
 // A SoundActor or a SoundPoint by table index, played through those commands.
 // The index means nothing unless this client matched the map's sound table.
 void zx::netsnapshot::OnSnapSound( BYTESTREAM_s *pByteStream )
@@ -427,20 +474,8 @@ void zx::netsnapshot::OnSnapSound( BYTESTREAM_s *pByteStream )
 			return;
 		}
 
-		ServerCommands::SoundPoint command;
-		command.SetX( snd.x );
-		command.SetY( snd.y );
-		command.SetZ( snd.z );
-		command.SetChannel( channel );
-		command.SetSound( S_sfx[id].name );
-		command.SetVolume( snd.volume );
-		command.SetAttenuation( snd.atten );
-		command.SetPitch( snd.pitch );
-		const unsigned int starts = S_SoundStarts( );
-		command.Execute( );
-		// Moved onto the mirror when it appears, if this one started.
-		PointSoundPending( snd.netID, snd.x, snd.y, snd.z, channel,
-			static_cast<int>( id ), S_SoundStarts( ) != starts );
+		snap_PlayPointSound( snd.netID, snd.x, snd.y, snd.z, channel, static_cast<int>( id ),
+			snd.volume, snd.atten, snd.pitch );
 		return;
 	}
 

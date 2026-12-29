@@ -335,7 +335,8 @@ bool GhostSoundHandled(AActor *pActor);
 bool MirrorRemovedByScript(AActor *pActor);
 // [Kaori-Chani] Whether the server also plays this actor's sounds, as it does from level 2 in a
 // joined stream: a client path that starts one of its own leaves it to the server then.
-bool ServerPlaysActorSound(const AActor *pActor);
+// [rc4l] bCarried false asks for an actor still in the tic it spawned, by the rule SoundEventsCarry sends by.
+bool ServerPlaysActorSound(const AActor *pActor, bool bCarried = true);
 // A player's stop, which no record can carry: sent whenever the gate is on, since with it
 // off a client runs that player's states and stops the sound itself.
 // [Kaori-Chani] And another actor's, to each client holding it, once its sounds go as events.
