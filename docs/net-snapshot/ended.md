@@ -116,7 +116,8 @@ A range or sight check on the way goes as the server's did, since the state the 
 
 A Death or a Spawn may last, and end in zero-tic states and then `Stop`. The server runs those and
 destroys the actor in one tic, so again no capture holds it in them, and each client's mirror stops
-in the last timed state, as its own `Stop` would destroy it.
+in the last timed state, as its own `Stop` would destroy it (`ComputeDeadEnds`: frames that a speed or
+their fractions fit in what is left of the tic are instant here too).
 
 **With no jump in them** the client needs no telling. `ms_RunLast` in [ghostactor.md](ghostactor.md)
 runs what the mirror's walk had left, as its plain leave comes. Each state runs once, on the tic it
@@ -156,6 +157,8 @@ it is taken only once due.
 
 **Limits.** An item picked up within a lost datagram of its `Stop` makes its last effects. One that
 its own last frame removes before the `Stop`, by a special and not by running out, makes none.
+Instant frames with a jump among them, before a frame that rests a tic and then the `Stop`, are now
+and then lost, more so on a lossy link, whole frames and sub-tic ones alike.
 
 ## A Death that lasts, whose way isn't told
 

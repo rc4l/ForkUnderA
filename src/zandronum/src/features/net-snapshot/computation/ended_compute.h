@@ -112,6 +112,16 @@ int ComputeLastLeft(State* p, int left, int most, const Ops& ops, Visit visit)
 	return (at <= most) ? at : -1;
 }
 
+// [Doruk-Aksoy] Whether one SetState entering `p` runs on to its Stop, which destroys the actor: every state on the way is one it passes (asked once each, in order), a chain past `most` taken as a loop that rests.
+template <typename State, typename Next, typename Passes>
+bool ComputeDeadEnds(State* p, int most, Next next, Passes passes)
+{
+	for (int n = 0; p != NULL; p = next(p))
+		if ((passes(p) == false) || (++n > most))
+			return false;
+	return true;
+}
+
 // [Kaori-Chani] The captures a kept record goes on in once every client has it, for the flight to
 // be drawn to its hit before the leave, and the most it is held for one that hasn't, through a cut
 // of over a second.

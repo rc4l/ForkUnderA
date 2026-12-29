@@ -5086,20 +5086,16 @@ static FState* ghost_FindState(const AActor* pActor, WORD wantSprite, BYTE wantF
 
 // Whether a state's zero-duration chain dead-ends, where SetState would destroy
 // the mirror, which instead holds its sprite and frame.
-static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState)
+// [Doruk-Aksoy] features/subtic: SetState's walk by its exact times, from the mirror's carry or, for a state a record rests in, from none.
+static bool ghost_StateChainDeadEnds(AActor* pActor, FState* pState,
+	zx::subtic::FrameWalk::Start start = zx::subtic::FrameWalk::FromCarry)
 {
-	// SetState's walk, with its scaled AActor::GetTics.
-	int guard = 0;
-	while (pState != NULL)
+	zx::subtic::FrameWalk walk(pActor, start);
+	return ComputeDeadEnds(pState, 64, [](FState* p) { return p->GetNextState(); }, [&](FState* p)
 	{
-		// [Doruk-Aksoy] features/subtic: a frame under a tic is timed too, which SetState enters and runs.
-		if ((pActor->GetTics(pState) != 0) || (pState->TicFrac != 0))
-			return false;					// lands on a real, timed state
-		if (++guard > 64)
-			return false;					// pathological loop; treat as safe
-		pState = pState->GetNextState();
-	}
-	return true;						// reached NULL - SetState would destroy
+		// [Doruk-Aksoy] A random stay may still roll none.
+		return walk.Passes(p) || ((p->TicFrac == 0) && (pActor->GetTics(p) == 0));
+	});
 }
 
 // [Doruk-Aksoy] pState entered on server tic `tic`, defined with the advance below.
@@ -6881,11 +6877,14 @@ static unsigned int ghost_SetStateSafe(AActor* pActor, FState* pState, WORD want
 	BYTE wantFrame, BYTE wireTics = 255, unsigned int ageTics = 0, MsRing* pAgeRing = NULL,
 	int pushTic = 0)
 {
-	if ((pState != NULL) && (ghost_StateChainDeadEnds(pActor, pState) == false))
+	// [Doruk-Aksoy] features/subtic: the record's state entered from no carry, as the server rests in it, a walk's carry passing it through; the told one follows.
+	const bool bRested = g_toldSubTic.bOn && (g_toldSubTic.bTaken == false)
+		&& (pState == g_toldSubTic.pState);
+	if ((pState != NULL) && (ghost_StateChainDeadEnds(pActor, pState,
+		bRested ? zx::subtic::FrameWalk::FromNone : zx::subtic::FrameWalk::FromCarry) == false))
 	{
 		const zx::subtic::PassedReport passed(pActor);
-		// [Doruk-Aksoy] features/subtic: the record's state entered from no carry, as the server rests in it, a walk's carry passing it through; the told one follows.
-		if (g_toldSubTic.bOn && (g_toldSubTic.bTaken == false) && (pState == g_toldSubTic.pState))
+		if (bRested)
 			zx::subtic::SetActorCarry(pActor, 0);
 		// [Kaori-Chani] A record's state runs its actions where ms_RecordSet owes them.
 		if (g_msSetOwed >= 0)

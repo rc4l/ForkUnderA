@@ -29,8 +29,9 @@ test("a case's frames carry their times, and only a sped class its speed", () =>
   const removed = framesText(named("trail fraction removed"));
   assert.ok(removed.includes("fua_NoScale ACS_ExecuteAlways(2, 0)\n"));
   assert.ok(removed.includes("TNT1 A 0.25 A_SpawnItemEx"));
-  const speeds = decorateOf(CASES, framesText).match(/fua_AnimSpeed "\*", 20/g);
+  const speeds = decorateOf(CASES, framesText).match(/fua_AnimSpeed "(Death|Spawn)", 20/g);
   assert.equal(speeds.length, CASES.length / 2);
+  assert.equal(speeds.filter((s) => s.includes("Spawn")).length, speeds.length / 4);
   assert.ok(buildSubTicLastPk3().toString("latin1").includes("decorate.txt"));
   assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3", "snap3ping100", "snap3ping100loss"]);
 });

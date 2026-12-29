@@ -697,8 +697,9 @@ own, one a list without MORE leaves out losing them. Per phase (`SetServerTiming
 `ComputeTakeTold`): a phase a script set is always taken, one a frame set is taken unless the
 client's own frame set it last, and a phase the set no longer names goes back to neutral only if
 it was told; the player's kept values go on again whenever its pawn or held weapons change
-(`ghost_RetakePlayerTiming`). A frame under a tic counts as timed where a chain could dead-end
-(`ghost_StateChainDeadEnds`), and a mirror's walks time its states at its speeds (`ActorStateRaw`
+(`ghost_RetakePlayerTiming`). Whether a chain dead-ends is asked
+by the exact times one `SetState` passes, from the mirror's carry, or from none for a state its
+record rests in (`ghost_StateChainDeadEnds`, `ComputeDeadEnds` in [ended.md](ended.md)), and a mirror's walks time its states at its speeds (`ActorStateRaw`
 in `MsReachOps`, `ms_Lap`, `ms_RunBetween`). A record's told phase and carry
 (`SNAPGRP_SUBTIC`) go on the mirror where a set enters the record's state, before the aging walks on
 from them, and on a mirror that agreed with the record on its state only where its own carry rounds

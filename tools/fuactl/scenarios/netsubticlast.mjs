@@ -8,17 +8,22 @@ import { CONFIGS as LAST_CONFIGS, CUT_AT, LETTERS, SPOTS, STAY, TIMED, buildFram
 
 // [Doruk-Aksoy] The first frame's tics and the others' as written, 0.05 and 0.25 of a tic either way: all four run in the tic the first one takes.
 export const SPEED = 20;
-export const SPED = { first: 1, stay: 5, props: `\n  fua_AnimSpeed "*", ${SPEED}` };
+// [Doruk-Aksoy] Only the phase it ends in is sped, as a sped flight leaves part of a tic over, which moves the Stop a tic past the first frame.
+const spedProps = (kind) => `\n  fua_AnimSpeed "${kind === "trail" ? "Spawn" : "Death"}", ${SPEED}`;
+export const SPED = { first: 1, stay: 5, propsOf: spedProps };
 export const FRACTION = { first: 0.05, stay: 0.25 };
 // [Doruk-Aksoy] "Hold" is a frame that makes nothing, so whole tics put the Stop past the 12 a leave may come early.
 const PLAIN = ["A", "B", "C", "Hold", "Stop"];
 const JUMP = ["A", "A_Jump(128, \"Go\")", "B", "Hold", "Stop", "Go:", "C", "Hold", "Stop"];
 const KINDS = ["monster", "barrel", "shot", "trail"];
-const casesOf = (timing, word) => KINDS.flatMap((kind) => [
-  { ...timing, kind, name: `${kind} ${word}`, end: PLAIN, ways: ["ABC"] },
-  { ...timing, kind, name: `${kind} ${word} jump`, end: JUMP, ways: ["AB", "AC"] },
-  { ...timing, kind, name: `${kind} ${word} removed`, end: PLAIN, ways: [""], removed: true },
-]);
+const casesOf = ({ propsOf, ...times }, word) => KINDS.flatMap((kind) => {
+  const timing = { ...times, props: propsOf?.(kind) ?? "" };
+  return [
+    { ...timing, kind, name: `${kind} ${word}`, end: PLAIN, ways: ["ABC"] },
+    { ...timing, kind, name: `${kind} ${word} jump`, end: JUMP, ways: ["AB", "AC"] },
+    { ...timing, kind, name: `${kind} ${word} removed`, end: PLAIN, ways: [""], removed: true },
+  ];
+});
 export const CASES = [...casesOf(SPED, "sped"), ...casesOf(FRACTION, "fraction")];
 
 const wordText = ({ first, stay }) => (w) => {

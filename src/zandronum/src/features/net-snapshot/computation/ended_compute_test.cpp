@@ -224,6 +224,34 @@ TEST(SnapshotEnded, FramesOfPartOfATicAreMetOnTheTicTheirCarryGives)
 	EXPECT_EQ((std::vector<int>{ 3, 3, 3 }), walk(one / 4, one / 2, 3)) << "sped into one tic";
 }
 
+// [Doruk-Aksoy] features/subtic: a chain dead-ends where the carry lets one tic run all of it to its Stop, and rests where a frame doesn't fit or it loops.
+TEST(SnapshotEnded, AChainDeadEndsWhereOneTicRunsItToItsStop)
+{
+	LastState d = { NULL, NULL, 1, true, false };
+	LastState c = { &d, NULL, 1, true, false };
+	const auto ends = [&](LastState* p, int32_t factor, int carry, int& asked)
+	{
+		const QuarterOps ops(factor, carry);
+		asked = 0;
+		return ComputeDeadEnds(p, 4, [&](LastState* q) { return ops.next(q); },
+			[&](LastState* q) { ++asked; return ops.tics(q) == 0; });
+	};
+	const int one = zx::subtic::kOne;
+	int asked = 0;
+	EXPECT_TRUE(ends(&c, one, one / 2, asked)) << "both fit in the half left over";
+	EXPECT_EQ(2, asked);
+	EXPECT_FALSE(ends(&c, one, one / 4, asked)) << "the second doesn't";
+	EXPECT_EQ(2, asked);
+	EXPECT_FALSE(ends(&c, one, 0, asked)) << "nothing left over, so the first rests";
+	EXPECT_EQ(1, asked);
+	EXPECT_TRUE(ends(&c, one / 4, one / 8, asked)) << "sped into it";
+	EXPECT_TRUE(ends(NULL, one, 0, asked)) << "already at its Stop";
+	LastState loop = { NULL, NULL, 0, false, false };
+	loop.pNext = &loop;
+	EXPECT_FALSE(ends(&loop, one, 0, asked)) << "never comes to one";
+	EXPECT_EQ(5, asked);
+}
+
 TEST(SnapshotEnded, AKeptRecordGoesOnceToldOrTooOld)
 {
 	EXPECT_FALSE(ComputeEndDrops(0, 0));
