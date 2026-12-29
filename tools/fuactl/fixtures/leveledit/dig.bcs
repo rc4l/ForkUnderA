@@ -1,0 +1,120 @@
+// fuactl scenarios leveleditdig, leveleditdigpictures: craters that meet, by fua_DigSector, on the scenarios' template maps.
+// Build: zt-bcc -target fua -i <zt-bcc>/lib dig.bcs dig.o
+#library "dig"
+#import "zcommon.bcs"
+
+void Say( str what, int value ) {
+   Log( s: "GEO ", s: what, s: " ", d: value );
+}
+
+int Whole( fixed value ) {
+   return ( value + 0.5 ) >> 16;
+}
+
+// How far under the hall's floor the ground is at a point.
+int DepthAt( fixed x, fixed y ) {
+   return -Whole( fua_SectorPlaneZ( fua_PointSector( x, y ), 0, x, y ) );
+}
+
+int Dig( fixed x, fixed y, fixed depth, int flags, fixed most = 0.0 ) {
+   return fua_DigSector( x, y, 64.0, 8, 70, depth, flags, most, 0.06 );
+}
+
+// The same three blasts in a row under one rule, 32, 48 and 16 deep: how deep the first's own part is, where the first two meet, and the last's own.
+void Three( int row, int flags ) {
+   fixed y = 128.0 + row * 192.0;
+   Dig( 200.0, y, 32.0, flags );
+   Dig( 280.0, y, 48.0, flags );
+   Dig( 360.0, y, 16.0, flags );
+}
+
+void Rows( void ) {
+   static int first[ 4 ] = { 200, 240, 280, 360 };
+   for ( int row = 0; row < 5; ++row ) {
+      for ( int i = 0; i < 4; ++i ) {
+         Say( "depth", DepthAt( first[ i ] << 16, 128.0 + row * 192.0 ) );
+      }
+   }
+   Say( "pits", fua_LevelCount( FUA_COUNT_SECTORS ) );
+   Say( "one", fua_PointSector( 200.0, 128.0 ) == fua_PointSector( 360.0, 128.0 ) );
+   Say( "apart", fua_PointSector( 200.0, 512.0 ) != fua_PointSector( 360.0, 512.0 ) );
+   Say( "clipped", DepthAt( 4.0, 1100.0 ) );
+   Say( "room", DepthAt( 1040.0, 512.0 ) );
+   Say( "byroom", DepthAt( 1020.0, 512.0 ) );
+   Say( "fell", Whole( GetActorZ( 71 ) ) );
+   Say( "other", Whole( GetActorZ( 72 ) ) );
+}
+
+script 960 ( void ) {
+   Say( "badflags", fua_DigSector( 200.0, 128.0, 64.0, 8, 70, 32.0, 3 ) );
+   Say( "nodepth", fua_DigSector( 200.0, 128.0, 64.0, 8, 70, 0.0 ) );
+   Say( "wall", fua_DigSector( 20.0, 128.0, 64.0, 8, 70, 32.0 ) );
+   // All of a row in one tic, then the others a blast a tic.
+   Three( 0, FUA_DIG_MERGE );
+   Delay( 1 );
+   Three( 1, FUA_DIG_SUM );
+   Delay( 1 );
+   int flags[ 3 ] = { FUA_DIG_PIECES + FUA_DIG_SUM, FUA_DIG_ONLYNEW, FUA_DIG_AVERAGE };
+   for ( int i = 0; i < 3; ++i ) {
+      fixed y = 512.0 + i * 192.0;
+      Dig( 200.0, y, 32.0, flags[ i ] );
+      Delay( 1 );
+      Dig( 280.0, y, 48.0, flags[ i ] );
+      Delay( 1 );
+      Dig( 360.0, y, 16.0, flags[ i ] );
+      Delay( 1 );
+   }
+   Say( "clip", fua_DigSector( 30.0, 1100.0, 64.0, 8, 71, 24.0, FUA_DIG_CLIP ) > 0 );
+   Say( "clip", fua_DigSector( 1000.0, 512.0, 64.0, 8, 72, 24.0, FUA_DIG_CLIP ) > 0 );
+   Say( "again", fua_DigSector( 1000.0, 540.0, 64.0, 8, 72, 40.0, FUA_DIG_CLIP + FUA_DIG_SUM, 56.0 ) == fua_TaggedSector( 72, 0 ) );
+   Delay( 35 );
+   Rows();
+   Say( "done", 1 );
+}
+
+script 961 ( void ) {
+   Rows();
+   Say( "done", 1 );
+}
+
+// Raised by a shallower rule, filled in, and dug again in its place.
+script 962 ( void ) {
+   int pit = fua_PointSector( 200.0, 128.0 );
+   Say( "same", Dig( 200.0, 128.0, 8.0, FUA_DIG_SHALLOWEST ) == pit );
+   Delay( 2 );
+   Say( "raised", DepthAt( 200.0, 128.0 ) );
+   Say( "standing", Whole( GetActorZ( 71 ) ) );
+   Say( "filled", fua_RemoveSector( pit ) );
+   Delay( 2 );
+   Say( "ground", fua_PointSector( 200.0, 128.0 ) );
+   Say( "ontop", Whole( GetActorZ( 71 ) ) );
+   Say( "piece", fua_RemoveSector( fua_PointSector( 280.0, 512.0 ) ) );
+   Say( "clipped", fua_RemoveSector( fua_TaggedSector( 72, 0 ) ) );
+   Delay( 1 );
+   Say( "byroom", DepthAt( 1020.0, 512.0 ) );
+   Say( "beside", DepthAt( 200.0, 512.0 ) );
+   Say( "again", Dig( 200.0, 128.0, 40.0, FUA_DIG_MERGE ) > 0 );
+   Delay( 1 );
+   Say( "depth", DepthAt( 200.0, 128.0 ) );
+   Say( "done", 1 );
+}
+
+// For the pictures: every rule at once over the hall, and a ring whose middle falls in.
+script 970 ( void ) {
+   Three( 0, FUA_DIG_MERGE );
+   Delay( 1 );
+   Three( 1, FUA_DIG_PIECES + FUA_DIG_SUM );
+   Delay( 1 );
+   Three( 2, FUA_DIG_ONLYNEW );
+   fua_DigSector( 30.0, 1000.0, 80.0, 8, 71, 24.0, FUA_DIG_CLIP );
+   fua_DigSector( 1000.0, 512.0, 80.0, 8, 72, 24.0, FUA_DIG_CLIP );
+   for ( int i = 0; i < 8; ++i ) {
+      fua_DigSector( 700.0 + FixedMul( cos( i << 13 ), 110.0 ), 800.0 + FixedMul( sin( i << 13 ), 110.0 ), 64.0, 8, 73, 40.0, FUA_DIG_CRUMBLE );
+      Delay( 1 );
+   }
+   Three( 4, FUA_DIG_AVERAGE );
+   Delay( 1 );
+   fua_RemoveSector( fua_PointSector( 200.0, 512.0 ) );
+   Delay( 1 );
+   Say( "done", 1 );
+}

@@ -71,6 +71,10 @@ meet the walls where they now stand, and a saved game keeps them there.</p>
 <td>makes a new sector with 3 to 64 equal sides, inside another or in the void outside the map, and returns it, or -1</td>
 </tr>
 <tr>
+<td><code>fua_DigSector( x, y, radius, corners, tag, depth [, flags, most, angle] )</code></td>
+<td>digs a pit of that shape, joined with the pits already there, and returns the sector under its middle, or -1; see <a href="#digging">Digging</a></td>
+</tr>
+<tr>
 <td><code>fua_RemoveVertex( vertex )</code></td>
 <td>takes away a vertex that <code>fua_SplitLine</code> made: its two lines are one again, the first of them, straight between the ends</td>
 </tr>
@@ -114,6 +118,114 @@ get <code>tag</code> as their ID, so <code>Floor_RaiseByValue( tag, … )</code>
 the nearest wall's texture. Inside a sector with 3D floors it has those too, so one added in 3D floor water is under the same water. One added in
 the void starts as the sector of the nearest wall but without its special, and its walls are one-sided. A map has room for 128 new sectors and
 1,024 new lines at a time.</p>
+<h3 id="digging">Digging</h3>
+<p><code>fua_AddSector</code> refuses to put a sector over another one, so a second rocket beside a crater would do nothing. <code>fua_DigSector</code> is
+for that: the new pit and the ones it touches become one. <code>depth</code> is how far the blast lowers the floor below the ground round it, and <code>most</code> is the
+deepest a pit may get however often it is hit, or 0 for no limit.</p>
+<pre><code class="language-bcs">// Called where a rocket hit the floor: every blast digs 8 deeper, down to 48.
+script &quot;Crater&quot; ( int x, int y ) {
+   fua_DigSector( x, y, 48.0, 8, 90, 8.0, FUA_DIG_SUM + FUA_DIG_CLIP, 48.0, random( 0, 1.0 ) );
+}
+</code></pre>
+<p><code>flags</code> is one shape, one depth and any of the others, added together. Left out, the pits merge and the deepest blast wins.</p>
+<table>
+<thead>
+<tr>
+<th>Shape</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_DIG_MERGE</code></td>
+<td>the blast and every pit it touches become one sector, as deep all over. The default</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_PIECES</code></td>
+<td>where the blast overlaps a pit is a sector of its own, so each part has a depth of its own</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_ONLYNEW</code></td>
+<td>only ground that no blast has reached is dug, and the pits there stay as they are</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Depth</th>
+<th>Where several blasts meet, the floor is lowered by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_DIG_DEEPEST</code></td>
+<td>the deepest of them. The default</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_SHALLOWEST</code></td>
+<td>the shallowest of them</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_SUM</code></td>
+<td>all of them together</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_AVERAGE</code></td>
+<td>their average</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_VOLUME</code></td>
+<td>what makes the pit hold the earth of all the blasts, so a wider pit is a shallower one</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_NEWEST</code></td>
+<td>the last of them</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_OLDEST</code></td>
+<td>the first of them</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Other</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_DIG_NEAREST</code></td>
+<td>when the blast touches several pits, only the nearest joins, and the blast leaves the rest alone</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_ALONE</code></td>
+<td>nothing is dug when the blast would join two pits or more</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_CRUMBLE</code></td>
+<td>ground left standing in the middle of a pit falls in when it is no larger than the blast</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_NOISLANDS</code></td>
+<td>ground left standing in the middle of a pit always falls in</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_SAMETAG</code></td>
+<td>only pits with the same <code>tag</code> join; the blast is refused when it meets another</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_CLIP</code></td>
+<td>the pit stops at the walls in its way, instead of the blast being refused</td>
+</tr>
+</tbody>
+</table>
+<p>A pit starts as the ground it is dug in, as a sector of <code>fua_AddSector</code> does, and a merged one keeps the index and the tag of the pit that was there first; the others are gone, and their
+indexes are free again. A blast only joins pits in the same ground, never a sector <code>fua_AddSector</code> made. The depths count from the ground's floor at the time of the blast,
+and a blast ends whatever was moving a pit's floor. <code>fua_RemoveSector</code> fills a pit in. The blast may be turned and shrunk a little so that no wall
+gets shorter than one unit; when that doesn't help, nothing is dug and the result is -1.</p>
 <h3 id="3d-floors">3D floors</h3>
 <p><code>fua_Add3DFloor</code> does what a line with <code>Sector_Set3DFloor</code> does as a map loads. It takes sectors by their indexes, and either may be the map's
 own or one <code>fua_AddSector</code> made. The control sector's floor and ceiling are the 3D floor's bottom and top, so moving those moves it up and

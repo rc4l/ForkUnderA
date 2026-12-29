@@ -1,6 +1,6 @@
 # features/level-edit
 
-The map's geometry changed by ACS: vertices, lines and sectors moved, lines split, sectors and 3D floors added, and what was added removed again (`fua_` functions 24193-24204). Modder
+The map's geometry changed by ACS: vertices, lines and sectors moved, lines split, sectors and 3D floors added, pits dug, and what was added removed again (`fua_` functions 24193-24205). Modder
 reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modding/acs/Changing_the_level.html).
 
 - **Two steps.** A call checks its change against `MapModel`, a copy of the map's vertices and lines, and makes it there at once. `Commit`
@@ -12,6 +12,10 @@ reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modd
 - **3D floors** (`ModelFloor`): the model lists each by its sector, control sector and engine flags, the map's own from its start. `Add3DFloor` and `Remove3DFloor`
   change the list, `AddSector` copies those of the sector it is in, and `leveltake` hands each change to `P_Attach3DFloor` and `P_Detach3DFloor`.
   `ComputeFloorKind` makes the flags for these and for `Sector_Set3DFloor`.
+- **Pits** (`MapModel::Dig`): `ComputeDigPlan` cuts the blast's outline and the walls there where they meet, says what is on each side of every piece after, and
+  leaves out the walls between pieces of one pit, so pits that meet are one sector or several by the `FUA_DIG_` flags (`DigFlag`). An outline too near a corner is tried again a little
+  turned and smaller. `DigRecord` keeps each pit's digs as sums, and `ComputeDigDepth` reads its depth from them by the rule. One `Change::kDig` tells the tree and `leveltake` which lines have
+  other sectors on their sides. Only clipping (`kDigClip`) puts a pit beside the map's own walls, which then stay when it is filled in (`MapModel::Fill`).
 - **What is refused** (`MapModel::Fits`): a line that would newly cross or touch another, jump over one that stays, or get shorter than a
   unit. So a sector never leaves the one round it, and the node builder never gets lines that cross.
 - **Commit** makes again only what the changed lines touch (`CommitPatch`), so its cost follows the change and not the map:
@@ -42,7 +46,7 @@ reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modd
   (`ComputeGoesOn`), so the ground under a 3D floor doesn't slide with it. A sector whose corners are all home again (`ResetVertex`) gets everything back.
 - **A view on board** steps with the sector, since walls are drawn where they are now, and eases only the rider's own steps (`RideOf`).
 - **A saved game** keeps the splits and added sectors in the order made and every moved vertex, the 3D floors added and removed and what each sector carried along, near the start of the level, and a load makes
-  them again before anything that names a line or a sector (`SAVEVER` 4584).
+  them again before anything that names a line or a sector (`SAVEVER` 4584). Pits are saved with their digs and the map's walls they reach (4585).
 - **Not in netgames**: nothing sends the changes, so `Allowed` refuses them there and says so once.
 
 ## Hooks
@@ -71,6 +75,8 @@ reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modd
 - `fuactl scenarios leveledit`: every function and refusal on a template map, a barrel stopped by an added sector, one carried and one pushed,
   what was added taken away again, and all of it again after a save and a load (scripts in `tools/fuactl/fixtures/leveledit`).
 - `fuactl scenarios leveledit3dfloor`: a 3D floor whose sector and control sector a script made carries a barrel, over two saves, and goes again.
+- `fuactl scenarios leveleditdig`: three blasts in a row under five rules, clipped ones, a barrel that falls in and is lifted, a save, and pits filled in and dug again.
+- `fuactl scenarios leveleditdigpictures`: the same patched against made again whole, on every renderer.
 - `fuactl scenarios netleveledit`: a netgame's server and clients refuse every edit.
 - `fuactl scenarios leveleditpictures`: a changed map against one built in that shape, picture by picture, on every renderer.
 - `fuactl scenarios leveledittrain`: three cars of 14 sectors each go round a loop of map spots by the compiler's `lib/fua_path.bcs`, stopping exactly at each station, with the

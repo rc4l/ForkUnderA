@@ -459,10 +459,24 @@ void SettleActors(const std::vector<int> &changed)
 		}
 	}
 	for (AActor *a : actors)
-	{
 		P_FindFloorCeiling(a);
-		// [Doruk-Aksoy] A pit can end up less deep than it was.
-		if (a->z < a->floorz && a->Sector != NULL && g_edits.model.pits.count(IndexOf(a->Sector)) != 0)
+}
+
+// [Doruk-Aksoy] What stands in a pit that was filled in, wholly or in part, is lifted by it.
+void LiftActors(const std::vector<int> &dug, const std::vector<AActor *> &near)
+{
+	std::vector<AActor *> actors = near;
+	for (int i : dug)
+	{
+		for (AActor *a = sectors[i].thinglist; a != NULL; a = a->snext)
+			actors.push_back(a);
+	}
+	for (AActor *a : actors)
+	{
+		if ((a->flags & MF_NOBLOCKMAP) && !(a->flags5 & MF5_MOVEWITHSECTOR))
+			continue;
+		P_FindFloorCeiling(a);
+		if (a->z < a->floorz)
 			a->z = a->floorz;
 	}
 }
@@ -1006,6 +1020,7 @@ void CommitNow(bool whole)
 		CommitWhole(structural, actors);
 	}
 	const std::vector<int> dug = DugSectors(model);
+	const bool blasted = std::any_of(model.changes.begin(), model.changes.end(), [](const Change &c) { return c.kind == Change::kDig; });
 
 	for (int v : g_edits.touched)
 		g_edits.taken[v] = model.vertices[v];
@@ -1018,6 +1033,8 @@ void CommitNow(bool whole)
 	ZX_ZONE("leveledit/settle");
 	SettleActors(patch.floorSectors);
 	SettleActors(dug);
+	if (blasted)
+		LiftActors(dug, actors);
 	Carry(riders, g_edits.moved);
 	PushClear(actors, walls, riders, g_edits.moved);
 	g_edits.moved.clear();
