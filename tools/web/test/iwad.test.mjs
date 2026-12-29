@@ -146,6 +146,7 @@ test('with nothing added the pop-up recommends the file and plays Freedoom', asy
     notice: null, over: false, play: 'freedoom',
     zone: { kind: 'drop', title: 'Drag doom2.wad here', buttons: ['file'] },
   });
+  assert.deepEqual(asker.soFar(), { iwad: 'freedoom2.wad', files: [] });
   await asker.play();
   assert.deepEqual(await answer(), { iwad: 'freedoom2.wad', files: [] });
 });
@@ -154,6 +155,7 @@ test('where Freedoom is not allowed the file is needed and nothing plays without
   const { asker, answer } = asking({ freedoom: false });
   const v = asker.view();
   assert.deepEqual([v.title, v.text, v.play], ['This game needs doom2.wad', 'Add your copy to play.', 'wait']);
+  assert.equal(asker.soFar(), null);
   await asker.play();
   assert.equal(await answer(), null);
 });
@@ -164,6 +166,7 @@ test('the right file turns the button green, plays, and is there on the next vis
   assert.equal(changes(), 1);
   assert.equal(asker.view().play, 'ready');
   assert.deepEqual(asker.view().zone, { kind: 'added', done: true, title: 'DOOM2.WAD added', buttons: ['another-file'] });
+  assert.deepEqual(text(asker.soFar()), [['doom2.wad', GAME]]);
   await asker.play();
   assert.equal((await answer()).iwad, 'doom2.wad');
   assert.deepEqual(text(await answer()), [['doom2.wad', GAME]]);

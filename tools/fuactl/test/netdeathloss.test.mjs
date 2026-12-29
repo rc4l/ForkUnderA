@@ -9,9 +9,10 @@ import { GUNNER, GUNNER_ED, GUNNER_TID, BALL, HEAD, TAIL, HEADS, GUNNER_X, LANE_
   GAP_TICS, TERMINAL_SPACING, DEATH_TICS, ACK_DELAY, READ_TICS, DECORATE, SCRIPTS, CONFIGS,
   buildLossMap, buildLossPk3, inLane, lossCounts, serverFaults, clientFaults, lossReportOf,
   reportFaults, ROCKETEER, ROCKETEER_ED, ROCKET, TARGET, TARGET_ED, PUFF, SPENT, ROCKET_SPEED,
-  RUN_Y,
-  TARGET_X, TARGET_RADIUS, STAY_TICS, ASIDE_TICS, ASIDE, MOVE_SCRIPT, RUN_DEATH, PUFF_TICS, HIT_X,
-  runCounts, runFaults, PAST_SLACK, WAIT_NEAR, endsText } from "../scenarios/netdeathloss.mjs";
+  RUN_Y, TARGET_X, TARGET_RADIUS, STAY_TICS, ASIDE_TICS, ASIDE, MOVE_SCRIPT, RUN_DAMAGE,
+  TARGET_MASS, STOOD_TICS, RUN_DEATH, PUFF_TICS, HIT_X, runCounts, runFaults, PAST_SLACK,
+  WAIT_NEAR, endsText }
+  from "../scenarios/netdeathloss.mjs";
 
 const section = (from, to) => DECORATE.slice(DECORATE.indexOf(`Actor ${from}`),
   to ? DECORATE.indexOf(`Actor ${to}`) : undefined);
@@ -90,6 +91,17 @@ test("the second lane's rockets meet a target that steps aside and is back for t
   assert.ok(STAY_TICS + ASIDE_TICS < GAP_TICS, "back before the next rocket");
   assert.ok(STAY_TICS + PUFF_TICS < RUN_DEATH, "a puff due in the Death with the target gone");
   assert.ok((TARGET_X - GUNNER_X) / ROCKET_SPEED < 70, "within the read");
+});
+
+test("a hit tells the target's speed on the frame after, and no new place", () => {
+  assert.ok(section(ROCKET, TARGET).includes(`Damage (${RUN_DAMAGE})`));
+  // [Kaori-Chani] Stock's push at a kickback of 100, a tic's move and its friction.
+  assert.ok(section(TARGET, PUFF).includes(`Mass ${TARGET_MASS}`));
+  const push = (RUN_DAMAGE / 8) * (100 / TARGET_MASS);
+  assert.equal(Math.round(push), 0, "the whole unit it is told at");
+  const told = [push, push * 0.90625].map((v) => Math.round(v * 4) / 4);
+  assert.deepEqual(told, [0.5, 0.25], "a change, so the frame after the lost one tells it");
+  assert.ok(told[1] * STOOD_TICS > 4 * ROCKET_SPEED, "past where a rocket gets to in the wait");
 });
 
 test("a client fails on smoke past the hit, a Death short, or no smoke to read", () => {

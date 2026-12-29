@@ -41,6 +41,157 @@ TEST(SnapshotEnded, ARecordIsKeptOnlyForWhatWouldBeMissed)
 	EXPECT_FALSE(ComputeEndKept(true, false, false, true)) << "a Death that captures saw";
 }
 
+namespace {
+// [Kaori-Chani] A state of a small chain: its next, a state it names, its tics, and what it is.
+struct LastState
+{
+	LastState*	pNext;
+	LastState*	pNamed;
+	int			tics;
+	bool		bMakes;
+	bool		bStops;
+};
+struct LastOps
+{
+	LastState* next(LastState* p) const { return p->pNext; }
+	int named(LastState* p, LastState** out, int) const
+	{
+		out[0] = p->pNamed;
+		return (p->pNamed != NULL) ? 1 : 0;
+	}
+	bool instant(const LastState* p) const { return p->tics == 0; }
+	bool makes(const LastState* p) const { return p->bMakes; }
+	bool stops(const LastState* p) const { return p->bStops || (p->pNamed != NULL); }
+	int tics(const LastState* p) const { return p->tics; }
+};
+int Left(LastState* p, int left, int most, int* pVisited = NULL, int* pLastAt = NULL)
+{
+	int visited = 0, at = -1;
+	const int over = ComputeLastLeft(p, left, most, LastOps(),
+		[&](LastState*, int tic) { ++visited; at = tic; });
+	if (pVisited != NULL)
+		*pVisited = visited;
+	if (pLastAt != NULL)
+		*pLastAt = at;
+	return over;
+}
+}
+
+TEST(SnapshotEnded, LastFramesAreLookedAtByEveryJumpInThem)
+{
+	LastState timed = { NULL, NULL, 5, true, false };
+	LastState b = { NULL, NULL, 0, true, false };
+	LastState a = { &timed, &b, 0, false, false };
+	EXPECT_EQ(SNAPLAST_STOPS | SNAPLAST_MAKES | SNAPLAST_JUMPS, ComputeLastFound(&a, LastOps()));
+	a.pNamed = NULL;
+	EXPECT_EQ(0u, ComputeLastFound(&a, LastOps())) << "on to a timed state, whose effect is told";
+	a.pNamed = &timed;
+	EXPECT_EQ(SNAPLAST_JUMPS, ComputeLastFound(&a, LastOps())) << "a jump to one";
+	LastState loop = { &a, &loop, 0, false, false };
+	a.pNext = &loop;
+	EXPECT_EQ(SNAPLAST_JUMPS, ComputeLastFound(&a, LastOps())) << "instant states in a ring end";
+	EXPECT_EQ(0u, ComputeLastFound(&timed, LastOps())) << "not one of them itself";
+}
+
+TEST(SnapshotEnded, AWayIsNotedOnlyWhereAClientCantTellIt)
+{
+	const unsigned int ends = SNAPLAST_STOPS | SNAPLAST_MAKES;
+	EXPECT_FALSE(ComputeLastNoted(ends, false)) << "it runs them itself";
+	EXPECT_TRUE(ComputeLastNoted(ends | SNAPLAST_JUMPS, false));
+	EXPECT_TRUE(ComputeLastNoted(ends, true)) << "a script sent it there";
+	EXPECT_FALSE(ComputeLastNoted(SNAPLAST_STOPS | SNAPLAST_JUMPS, true)) << "nothing to make";
+	EXPECT_FALSE(ComputeLastNoted(SNAPLAST_MAKES | SNAPLAST_JUMPS, true)) << "it never ends";
+}
+
+TEST(SnapshotEnded, TheTicsToAStopAreEveryStatesOnTheWay)
+{
+	LastState b = { NULL, NULL, 0, true, false };
+	LastState d = { &b, NULL, 6, false, false };
+	LastState c = { &d, NULL, 9, false, false };
+	int visited = 0, at = 0;
+	EXPECT_EQ(9, Left(&c, 3, 35, &visited, &at));
+	EXPECT_EQ(2, visited);
+	EXPECT_EQ(9, at) << "the last frame's tic";
+	EXPECT_EQ(2, Left(&d, 2, 35, &visited));
+	EXPECT_EQ(1, visited);
+	EXPECT_EQ(0, Left(&b, 0, 35)) << "at its Stop";
+	EXPECT_EQ(8, Left(&c, 2, 8));
+	EXPECT_EQ(-1, Left(&c, 3, 8)) << "further off than asked";
+	EXPECT_EQ(-1, Left(&b, 9, 8));
+	EXPECT_EQ(-1, Left(&c, -1, 35)) << "at rest";
+	d.tics = -1;
+	EXPECT_EQ(-1, Left(&c, 3, 35)) << "a rest on the way";
+	d.tics = 6;
+	d.bStops = true;
+	EXPECT_EQ(-1, Left(&c, 3, 35)) << "a state only a server runs";
+	EXPECT_EQ(6, Left(&d, 6, 35)) << "but not the one it is in";
+	d.bStops = false;
+	b.pNext = &b;
+	EXPECT_EQ(-1, Left(&c, 3, 35)) << "an instant loop";
+}
+
+TEST(SnapshotEnded, ALeaveIsAnEndWhenItsFramesWereDue)
+{
+	EXPECT_TRUE(ComputeLastRuns(100, 100, false));
+	EXPECT_TRUE(ComputeLastRuns(60, 100, false)) << "heard late";
+	EXPECT_TRUE(ComputeLastRuns(100 + SNAP_LAST_EARLY, 100, false)) << "its stay cut short";
+	EXPECT_FALSE(ComputeLastRuns(101 + SNAP_LAST_EARLY, 100, false)) << "removed";
+	EXPECT_TRUE(ComputeLastRuns(100, 100, true));
+	EXPECT_FALSE(ComputeLastRuns(101, 100, true)) << "an item picked up";
+	EXPECT_EQ(60, ComputeLastTic(60, 100));
+	EXPECT_EQ(100, ComputeLastTic(109, 100));
+	// [Kaori-Chani] One removed untold can't pass for an end till its leave is this late.
+	EXPECT_GT(SNAP_LAST_WITHIN - SNAP_LAST_EARLY, 20);
+}
+
+// [Kaori-Chani] A script may stretch the last stay, told as a client's walk would be past it, and
+// that record be lost; a leave lost on that tic comes again, but only once the server knows it.
+TEST(SnapshotEnded, AWalksEndWaitsForALeaveTooSoonToBeOneSentAgain)
+{
+	const unsigned int lag = 5;
+	const auto stream = [lag](int to, const std::set<int>& lost)
+	{
+		SnapHeard heard = {};
+		for (int tic = 1; tic <= to; ++tic)
+		{
+			const SnapDatagramMark mark = { (unsigned int)tic, true, true, lag };
+			if (tic == 1)
+				ComputeHeardStart(heard, mark, tic);
+			else if (lost.count(tic) == 0)
+				ComputeHeardTake(heard, mark, tic);
+		}
+		return heard;
+	};
+	const SnapHeard clean = stream(200, {});
+	EXPECT_EQ(199, ComputeLastOver(clean, 190, 199, 0)) << "there till the leave";
+	EXPECT_EQ(199, ComputeLastOver(clean, 199, 199, 0)) << "due as it left";
+	EXPECT_EQ(205, ComputeLastOver(clean, 205, 199, 0)) << "due later: removed, or cut short";
+	EXPECT_EQ(199, ComputeLastOver(clean, 20, 199, 0)) << "past the tics kept";
+	EXPECT_EQ(190, ComputeLastOver(clean, 190, 199, 200)) << "a death's copies held the leave";
+	EXPECT_EQ(199, ComputeLastOver(clean, 190, 199, 199));
+	const int again = (int)lag + SNAP_REORDER_WINDOW;
+	EXPECT_EQ(199, ComputeLastOver(stream(200, { 191 }), 190, 199, 0))
+		<< "too soon for a leave sent again";
+	EXPECT_EQ(189 + again, ComputeLastOver(stream(190 + again, { 191 }), 190, 189 + again, 0));
+	EXPECT_EQ(190, ComputeLastOver(stream(191 + again, { 191 }), 190, 190 + again, 0))
+		<< "the leave was lost";
+	EXPECT_EQ(190 + again, ComputeLastOver(stream(191 + again, { 192 }), 190, 190 + again, 0));
+	EXPECT_EQ(191, ComputeLastOver(stream(192 + again, { 192 }), 190, 191 + again, 0))
+		<< "a walk a tic early";
+	SnapHeard unknown = stream(191 + again, { 191 });
+	unknown.lag = SNAP_ACK_LAG_NONE;
+	EXPECT_EQ(190 + again, ComputeLastOver(unknown, 190, 190 + again, 0)) << "none acked yet";
+}
+
+TEST(SnapshotEnded, AFastOrSlowMonstersStayIsItsOwn)
+{
+	EXPECT_EQ(7, ComputeStayLeast(7, false, false));
+	EXPECT_EQ(4, ComputeStayLeast(7, true, false));
+	EXPECT_EQ(14, ComputeStayLeast(7, false, true));
+	EXPECT_EQ(-1, ComputeStayLeast(-1, true, true));
+	EXPECT_EQ(0, ComputeStayLeast(0, true, false));
+}
+
 TEST(SnapshotEnded, AKeptRecordGoesOnceToldOrTooOld)
 {
 	EXPECT_FALSE(ComputeEndDrops(0, 0));

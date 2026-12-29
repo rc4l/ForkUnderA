@@ -5,15 +5,15 @@
   // [rc4l] A path as only its file's name, in lower case, since the engine holds a file by the path it found.
   const bare = (path) => path.split('/').pop().toLowerCase();
 
-  // [rc4l] The bare names after every option of that name, up to the next option or command.
+  // [rc4l] What follows every option of that name, up to the next option or command.
   function given(args, option) {
-    const names = [];
+    const values = [];
     let on = false;
     for (const a of args) {
       if (/^[-+]/.test(a)) on = a.toLowerCase() === option;
-      else if (on) names.push(bare(a));
+      else if (on) values.push(a);
     }
-    return names;
+    return values;
   }
 
   // [rc4l] What the page was made for ({ name, connect, iwad, freedoom, files: [{ name, url, size }], ini: { id, text } }), or null for the ordinary page. Its IWAD is one of the files when the link brings that too, and ini is the settings it starts on, if it has its own.
@@ -32,8 +32,9 @@
   // [rc4l] Whether the page still plays what it was made for: a restart can be onto another server's game or files.
   function stays(experience, restartArgs) {
     if (!experience || !restartArgs) return !!experience;
-    const held = given(restartArgs, '-file'), own = given(argsFor(experience), '-file');
-    return given(restartArgs, '-iwad').includes(bare(experience.iwad)) && held.length === own.length && own.every((name) => held.includes(name));
+    const named = (args, option) => given(args, option).map(bare);
+    const held = named(restartArgs, '-file'), own = named(argsFor(experience), '-file');
+    return named(restartArgs, '-iwad').includes(bare(experience.iwad)) && held.length === own.length && own.every((name) => held.includes(name));
   }
 
   // [rc4l] The engine's arguments, its files in the order the server loads them, since the two lists have to match.
@@ -42,7 +43,7 @@
     return ['-iwad', iwad, ...(mods.length ? ['-file', ...mods.map((f) => '/' + f.name)] : []), '-connect', connect, '-joinlink', name];
   }
 
-  const api = { read, filesFor, stays, argsFor };
+  const api = { bare, given, read, filesFor, stays, argsFor };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.FuaExperience = api;
 })(typeof window !== 'undefined' ? window : globalThis);

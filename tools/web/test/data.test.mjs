@@ -18,9 +18,12 @@ function fakeFetch(files) {
 test('every listed file is written at the root, with the whole download followed', async () => {
   const written = {}, progress = [];
   const FS = { writeFile: (p, bytes) => { written[p] = [...bytes]; } };
-  await FuaData.fetchAll({ FS, fetch: fakeFetch({ 'a.pk3': [[1, 2], [3]], 'b.wad': [[4]] }), onProgress: (n, f) => progress.push([n, f]) });
+  const fetch = fakeFetch({ 'a.pk3': [[1, 2], [3]], 'b.wad': [[4]] }), files = await FuaData.listed({ fetch }), here = [];
+  assert.deepEqual(files, [{ name: 'a.pk3', size: 3, at: 0 }, { name: 'b.wad', size: 1, at: 0 }]);
+  await FuaData.fetchAll({ FS, files, fetch, onProgress: (n, f) => { progress.push([n, f]); here.push(files.map((x) => x.at)); }, onFile: (n) => here.push(n) });
   assert.deepEqual(written, { '/a.pk3': [1, 2, 3], '/b.wad': [4] });
   assert.deepEqual(progress, [['a.pk3', 0.5], ['a.pk3', 0.75], ['b.wad', 1]]);
+  assert.deepEqual(here, [[2, 0], [3, 0], 'a.pk3', [3, 1], 'b.wad']);
 });
 
 test('files from elsewhere follow the page\'s own, from their own addresses, in the same download', async () => {
@@ -28,8 +31,8 @@ test('files from elsewhere follow the page\'s own, from their own addresses, in 
   const page = fakeFetch({ 'a.pk3': [[1, 2]] }), elsewhere = fakeFetch({ 'map.wad': [[3, 4]] });
   await FuaData.fetchAll({
     FS: { writeFile: (p, bytes) => { written[p] = [...bytes]; } },
+    files: FuaData.listed({ fetch: page, more: [{ name: 'map.wad', url: '/wads/map.wad', size: 2 }] }),
     fetch: (url) => (url === '/wads/map.wad' ? elsewhere('data/map.wad') : page(url)),
-    more: [{ name: 'map.wad', url: '/wads/map.wad', size: 2 }],
     onProgress: (n, f) => progress.push([n, f]),
   });
   assert.deepEqual(written, { '/a.pk3': [1, 2], '/map.wad': [3, 4] });
@@ -39,5 +42,5 @@ test('files from elsewhere follow the page\'s own, from their own addresses, in 
 test('a file the server lacks stops the load and names it', async () => {
   const fetch = fakeFetch({ 'a.pk3': [[1]] });
   const missing = async (url) => (url === 'data/files.json' ? { json: async () => [{ name: 'gone.wad', size: 1 }] } : fetch(url));
-  await assert.rejects(FuaData.fetchAll({ FS: { writeFile() {} }, fetch: missing }), /Could not fetch gone.wad \(404\)/);
+  await assert.rejects(FuaData.fetchAll({ FS: { writeFile() {} }, files: FuaData.listed({ fetch: missing }), fetch: missing }), /Could not fetch gone.wad \(404\)/);
 });
