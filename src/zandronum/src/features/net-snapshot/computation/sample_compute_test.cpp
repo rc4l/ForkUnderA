@@ -1040,6 +1040,23 @@ TEST(SnapshotSample, APoseCarriesItsActorsSpawnAge)
 	EXPECT_EQ(0u, p.spawnAgeTics) << "no server tic";
 }
 
+// [Kaori-Chani] A shot whose Death began on 4110, the record with its place captured on 4111.
+TEST(SnapshotSample, ADeadMissileIsAtItsDeathsPlaceFromItsStart)
+{
+	const SnapEntityState dead = sampletest_Record(4111, 0, 422, 380, 32, 0, 0, 0, 0).state;
+	EXPECT_EQ(4111, ComputeDeadPlaceTic(true, dead, 4110, 4111, 4110)) << "its first tic";
+	EXPECT_EQ(4109, ComputeDeadPlaceTic(true, dead, 4110, 4111, 4109)) << "still flying";
+	EXPECT_EQ(4113, ComputeDeadPlaceTic(true, dead, 4110, 4111, 4113)) << "past its place's";
+	EXPECT_EQ(4110, ComputeDeadPlaceTic(false, dead, 4110, 4111, 4110)) << "never a missile";
+	const SnapEntityState moves[] = {
+		sampletest_Record(4111, 0, 422, 380, 32, -16, 0, 0, 0).state,
+		sampletest_Record(4111, 0, 422, 380, 32, 0, -16, 0, 0).state,
+		sampletest_Record(4111, 0, 422, 380, 32, 0, 0, -16, 0).state,
+		sampletest_Record(4111, 0, 422, 380, 32, 0, 0, 0, SNAP_MISC_BALLISTIC).state };
+	for (int k = 0; k < 4; ++k)
+		EXPECT_EQ(4110, ComputeDeadPlaceTic(true, moves[k], 4110, 4111, 4110)) << "moves " << k;
+}
+
 // [Kaori-Chani] Part K's ball B at x 462, 442 and its death's 422: a step sits on the line between,
 // past the newest along its velocity, before the oldest back along that one's (c44d16).
 TEST(SnapshotSample, AStepsPlaceIsOnTheRecordedPathForItsTic)

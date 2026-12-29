@@ -65,6 +65,9 @@ export const CONFIGS = [
   ...LAST_CONFIGS.filter((c) => !["snap3freeze", "snap3reset"].includes(c.name)),
   { name: "snap3jitter", ...bursts },
   { name: "snap3jitterthreaded", ...bursts, threaded: true },
+  // [Kaori-Chani] Acks so late that a shot's enter goes again after its hit, dated later than it.
+  { name: "snap3lateacks", players: 1, observers: 1,
+    serverCvars: { ...level3, fua_snap_debug_ackdelay: 24 } },
 ];
 
 export const buildFirstFramesPk3 = () => buildFramesPk3(CASES, deathText);

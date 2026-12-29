@@ -1509,7 +1509,10 @@ bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t&
 	// [Kaori-Chani] Past its newest position it stood still on the tics a freezer held it.
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	const int held = clent_FrozenTics(id, s.state.classId, s.posTic - 1, tic - 1);
-	return ComputeGhostPathAt(sg, &g_heard, tic - held, x, y, z);
+	// [Kaori-Chani] A missile's Death is where it stopped, from its head's tic or else its state's.
+	const int dead = (s.headQState != SNAP_STATE_UNKNOWN) ? s.headTic : s.appearTic;
+	return ComputeGhostPathAt(sg, &g_heard, ComputeDeadPlaceTic(g_ghosts[id].everMissile, s.state,
+		dead, s.posTic, tic - held), x, y, z);
 }
 
 bool zx::netsnapshot::GhostPathTic(unsigned int id, int& tic)
