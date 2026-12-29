@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
 //
-// [Doruk-Aksoy] Sub-tic frame durations on the snapshot wire: a record's phase and carry, and a props set's own speeds, minimums and held weapons', packed and taken back.
+// Description: Sub-tic frame durations on the snapshot wire: a record's phase
+// and carry, and a props set's own speeds, minimums and held weapons', packed
+// and taken back. Pure.
+//
 
 #ifndef ZX_NETSNAPSHOT_SUBTICWIRE_COMPUTE_H
 #define ZX_NETSNAPSHOT_SUBTICWIRE_COMPUTE_H

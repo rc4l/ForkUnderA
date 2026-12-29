@@ -612,11 +612,13 @@ static void ghost_RetakePlayerTiming()
 	for (int pl = 0; pl < MAXPLAYERS; ++pl)
 	{
 		AActor* const pPawn = playeringame[pl] ? (AActor*)players[pl].mo : NULL;
-		if ((pPawn == NULL) || ((pPawn == g_timedPawn[pl]) && (ghost_HeldSignature(pPawn) == g_timedHeld[pl])))
+		if (pPawn == NULL)
 			continue;
+		// [Doruk-Aksoy] First whether any was told, as this runs on every snapshot and the held signature walks the inventory.
 		const unsigned int id = (unsigned int)IDList<AActor>::reservedIDForPlayer(pl);
 		const TArray<BYTE>* const pBytes = g_ghostTiming.CheckKey(id);
-		if ((pBytes == NULL) || (pBytes->Size() == 0))
+		if ((pBytes == NULL) || (pBytes->Size() == 0)
+			|| ((pPawn == g_timedPawn[pl]) && (ghost_HeldSignature(pPawn) == g_timedHeld[pl])))
 			continue;
 		ghost_TakeTiming(NULL, id);
 	}
