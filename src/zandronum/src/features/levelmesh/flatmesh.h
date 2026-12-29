@@ -128,6 +128,12 @@ struct SkyboxStep
 // [Doruk-Aksoy] The skyboxes the mirror view down the path of `depth` steps looks into this frame (ComputeSkyboxesUnder).
 int SkyboxesUnder(const int *path, int depth, int *out, int max);
 
+// [Doruk-Aksoy] The vertices sky list `list` holds, taken before a mirror's or skybox's walk, and from there on named the sky of the view whose scope (MirrorWalk, SkyboxStep) stands.
+int SkyVerticesHeld(int list);
+void NameViewSky(int list, int first);
+// [Doruk-Aksoy] The sky walls `view`'s walk saw (a mirror view's id, or the player's own skybox's step), or the player's for a view that named none.
+const MeshVertex *ViewSkyVertices(int &count, int view);
+
 // [rc4l] A scene entered for as long as it is in scope, as EnterScene and LeaveScene pair.
 struct SceneScope
 {

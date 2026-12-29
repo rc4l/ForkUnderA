@@ -684,6 +684,31 @@ TEST(FlatMeshCompute, ASkyboxIsAStepOfAMirrorViewsPath)
 	for (int i = 0; i < 3; i++) EXPECT_EQ(want[i], steps[i]) << i;
 }
 
+// [Doruk-Aksoy] SSNX MAP16: a reflection hid buildings behind the player's sky walls, not its own.
+TEST(FlatMeshCompute, EachMirrorViewKeepsTheSkyWallsItsWalkSaw)
+{
+	std::vector<SkyViewRange> ranges;
+	EXPECT_EQ(-1, ComputeSkyViewRange(ranges, 10));
+	const SkyViewRange mirror = { 10, kSkyCaptureMirror, 0, 12 }, skybox = { ComputeSkyboxStep(0), kSkyCaptureSkybox, 0, 6 };
+	ranges.push_back(mirror);
+	ranges.push_back(skybox);
+	EXPECT_EQ(0, ComputeSkyViewRange(ranges, 10));
+	EXPECT_EQ(1, ComputeSkyViewRange(ranges, ComputeSkyboxStep(0)));
+	EXPECT_EQ(-1, ComputeSkyViewRange(ranges, kNoMirrorView));
+	EXPECT_FALSE(ComputeTakesSkyViewpoint(kSkyCaptureSkybox, false));
+}
+
+// [Doruk-Aksoy] A skybox turns nothing over, so only the mirrors of a path count.
+TEST(FlatMeshCompute, APathIsMirroredByAnOddNumberOfMirrors)
+{
+	const int path[4] = { 10, ComputeSkyboxStep(3), 0, 20 };
+	EXPECT_FALSE(ComputePathMirrored(path, 0));
+	EXPECT_TRUE(ComputePathMirrored(path, 1));
+	EXPECT_TRUE(ComputePathMirrored(path, 2));
+	EXPECT_FALSE(ComputePathMirrored(path, 3));
+	EXPECT_TRUE(ComputePathMirrored(path, 4));
+}
+
 // [rc4l] WDI01: the stacked view drew rooftops GL's walk through the stack never reached, as roof slabs over the courtyard's walls.
 TEST(FlatMeshCompute, AStackedViewMarksEachSubsectorItsWalkReached)
 {

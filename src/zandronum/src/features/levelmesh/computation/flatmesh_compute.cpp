@@ -183,6 +183,17 @@ bool ComputeStackPaintedInPass(int parent, bool mainView, int passSlot)
 	return mainView ? parent < 0 : passSlot >= 0 && parent == passSlot;
 }
 
+int ComputeSkyViewRange(const std::vector<SkyViewRange> &ranges, int view)
+{
+	for (std::size_t i = 0; i < ranges.size(); i++) if (ranges[i].view == view) return (int)i;
+	return -1;
+}
+
+bool ComputePathMirrored(const int *path, int depth)
+{
+	return std::count_if(path, path + depth, [](int step) { return step >= 0; }) % 2 != 0;
+}
+
 int ComputeSkyCaptureLists(int stackViews)
 {
 	return kSkyCaptureStack + (stackViews > 0 ? stackViews : 0);

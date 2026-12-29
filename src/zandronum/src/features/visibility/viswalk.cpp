@@ -564,6 +564,15 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 // [rc4l] GLMirrorPortal::ClipSeg and ClipSubsector: in a mirror's walk, whatever lies wholly behind the mirror.
 bool BehindMirror(const vertex_t *v) { return BehindLine(v->rc.x, v->rc.y, g_spec.mirror); }
 
+// [Doruk-Aksoy] And a line crossing the mirror's plane between the reflected eye and the glass, which would shut off the walk (SSNX MAP16's window frames).
+bool MirrorSkipsLine(const line_t *l)
+{
+	const line_t *const m = g_spec.mirror;
+	const zx::visibility::MirrorLine line = { l->v1->rc.x.Raw(), l->v1->rc.y.Raw(), l->v2->rc.x.Raw(), l->v2->rc.y.Raw() };
+	const zx::visibility::MirrorLine mirror = { m->v1->rc.x.Raw(), m->v1->rc.y.Raw(), m->v2->rc.x.Raw(), m->v2->rc.y.Raw() };
+	return zx::visibility::ComputeMirrorSkipsLine(line, mirror, viewx.Raw(), viewy.Raw());
+}
+
 bool SubsectorBehindMirror(subsector_t *sub)
 {
 	for (DWORD i = 0; i < sub->numlines; i++)
@@ -720,7 +729,8 @@ void NoteLineSeg(int line, unsigned long long key, bool direct)
 // [rc4l] AddLine: whether the slice sees the seg, what a seen one hides, and what seeing it marks; `polyPass` is the polyobjects' own BSP, the level's segs leaving a polyobject's sides to it as GL's DoSubsector does.
 void ClipSeg(ClipWalk &w, seg_t *seg, bool polyPass, subsector_t *sub, sector_t *front, int rank, int pos, bool &drawn)
 {
-	if (g_spec.mirror != NULL && BehindMirror(seg->v1) && BehindMirror(seg->v2)) return;
+	// [Doruk-Aksoy] A miniseg has no line to test, so it goes by its own ends.
+	if (g_spec.mirror != NULL && (seg->linedef != NULL ? MirrorSkipsLine(seg->linedef) : BehindMirror(seg->v1) && BehindMirror(seg->v2))) return;
 	const unsigned startAngle = ClipAngle(w, seg->v2);
 	const unsigned endAngle = ClipAngle(w, seg->v1);
 	Slice &slice = *w.slice;
@@ -1536,8 +1546,10 @@ void WalkSkybox(const PortalView &p, const WalkHooks *hooks, long long seenX, lo
 		MarkMapSectionBit(R_PointInSubsector(viewx, viewy)->mapsection);
 		std::vector<PortalView> seen;
 		WalkSpec spec = { zx::levelmesh::kSkyboxWalkSlot, zx::levelmesh::kSkyCaptureNone, false, p.skybox, NULL, NULL, NULL };
+		const int skyBefore = zx::levelmesh::SkyVerticesHeld(zx::levelmesh::kSkyCaptureSkybox);
 		if (depth > 0)
 		{
+			spec.skyList = zx::levelmesh::kSkyCaptureSkybox;
 			spec.portals = &seen;
 			spec.skyboxMirrors = true;
 		}
@@ -1555,6 +1567,7 @@ void WalkSkybox(const PortalView &p, const WalkHooks *hooks, long long seenX, lo
 		{
 			const zx::levelmesh::SceneScope scene;
 			const zx::levelmesh::SkyboxStep step(p.skybox);
+			zx::levelmesh::NameViewSky(zx::levelmesh::kSkyCaptureSkybox, skyBefore);
 			const long long ex = viewx.Raw(), ey = viewy.Raw();
 			zx::viewsetup::TurnView(viewangle);
 			// [Doruk-Aksoy] Seen in a reflection its actors are built again, turned to that view and kept for its picture.
@@ -1653,11 +1666,13 @@ void WalkMirror(const PortalView &p, const WalkHooks *hooks, long long eyeX, lon
 	// [rc4l] The skyboxes and the mirrors this reflection looks into.
 	std::vector<PortalView> seen;
 	WalkSpec spec = { -1, zx::levelmesh::kSkyCaptureMirror, false, -1, &seen, NULL, NULL, line };
+	const int skyBefore = zx::levelmesh::SkyVerticesHeld(zx::levelmesh::kSkyCaptureMirror);
 	Walk(spec);
 	const long long ex = viewx.Raw(), ey = viewy.Raw();
 	{
 		const zx::levelmesh::SceneScope scene;
 		const zx::levelmesh::MirrorWalk walk(int(line - lines));
+		zx::levelmesh::NameViewSky(zx::levelmesh::kSkyCaptureMirror, skyBefore);
 		if (hooks != NULL)
 		{
 			// [rc4l] Billboarded to the reflected view, as GL's SetupView turns its view vector for the mirror.

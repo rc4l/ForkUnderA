@@ -1366,6 +1366,9 @@ void DrawLineMirrorSurfaces(Diligent::IDeviceContext *ctx)
 	// [Doruk-Aksoy] Or a skybox's in its picture's pass, which is no mirror's.
 	if (g_mirrorPass < 0 ? (!g_pass.mainView || g_pass.lineMirror >= 0) :
 		g_pass.lineMirror != (g_mirrorNodes[g_mirrorPass].mirror == kSkyboxNode ? -1 : g_mirrorNodes[g_mirrorPass].step)) return;
+	std::vector<int> path;
+	NodePath(g_mirrorPass, path);
+	const bool mirrored = zx::levelmesh::ComputePathMirrored(path.data(), (int)path.size());
 	for (unsigned n = 0; n < g_mirrorNodes.Size(); n++)
 	{
 		const MirrorNode &node = g_mirrorNodes[n];
@@ -1373,6 +1376,7 @@ void DrawLineMirrorSurfaces(Diligent::IDeviceContext *ctx)
 		// [rc4l] The sheen is reflected in the view of the eye that sees the mirror, as RenderMirrorSurface works it out.
 		float view[16];
 		WithEye(node.viewer, [&view] { zx::hwrender::ComputeBackendView(CurrentCamera(), view); });
+		if (mirrored) zx::hwrender::ComputeMirroredView(view);
 		DrawMirrorSurface(ctx, node.mirror, view, node.srb);
 		if (g_mirrorPass < 0) DrawMirrorFaceDecals(ctx, g_mirrors[node.mirror].line);
 	}

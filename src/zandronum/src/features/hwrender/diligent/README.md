@@ -111,7 +111,8 @@ buffer. The scenario is `mirrorrooms`.
 
 A skybox is a step of such a chain (`SkyboxStep`): a reflection draws the skyboxes its own walk looked into, turned as
 it is, into pictures of its depth (`MirrorSkyScope`), and a skybox's picture shows the mirrors standing in it
-(`RenderSkyboxMirrors`). A skybox seen through a stacked view, and any skybox with `fua_dg_rtmirrors` on, shows no
+(`RenderSkyboxMirrors`). Each such view hides what stands behind the sky walls its own walk saw
+(`ViewSkyVertices`). A skybox seen through a stacked view, and any skybox with `fua_dg_rtmirrors` on, shows no
 mirrors. The scenario is `mirrorskybox`.
 
 The world, sprites, models, the 2D layer, wipes, fixed colormaps (invulnerability, light amplification and

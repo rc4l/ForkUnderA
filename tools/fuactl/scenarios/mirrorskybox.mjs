@@ -9,23 +9,37 @@ const TECH_PILLAR = 48;
 // [Doruk-Aksoy] A wall of its own on each side of the skybox, so a sky painted from the wrong way round shows another one.
 export const SKY_WALLS = { north: "BRICK1", south: "COMPBLUE", east: "WOOD1", west: "SP_HOT1" };
 
-// [Doruk-Aksoy] A sky yard with a mirror for its north wall when yardMirror, and a skybox room with one for its skyMirror wall, if any, and a pillar an actor's turn shows by.
-export function buildMirrorSkyboxMap({ yardMirror = false, skyMirror = null }) {
+// [Doruk-Aksoy] The yard going around behind its mirror, the wall there out past the glass by too little for the node builder to split it.
+export const AROUND = [[-200, 0], [-200, 1700], [1064, 1700], [1064, 1576], [-40, 1023.95], [0, 1024], [1024, 1024], [1024, 0]];
+
+// [Doruk-Aksoy] A sky yard with a mirror for its north wall when yardMirror, and a skybox room with one for its skyMirror wall, if any, and a pillar an actor's turn shows by; a tower no walk reaches behind the yard's south wall (yardTower) or the skybox's north one (skyTower), whose sky wall hides it; no skybox viewpoint when plain; when crossing, the yard goes around behind its mirror, its wall there crossing the glass's plane between the glass and the reflected eye.
+export function buildMirrorSkyboxMap({ yardMirror = false, skyMirror = null, yardTower = false, skyTower = false, plain = false, crossing = false }) {
   const m = new UdmfMap();
   const mirror = { special: SPECIAL.Line_Mirror };
-  m.room(0, 0, 1024, 1024, { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "F_SKY1", lightlevel: 192 },
-    (edge) => ({ side: { texturemiddle: "STARTAN2" }, line: yardMirror && edge === "north" ? mirror : {} }));
-  m.room(4000, 0, 4512, 512, { heightfloor: 0, heightceiling: 384, texturefloor: "FLOOR0_1", textureceiling: "CEIL5_1", lightlevel: 255 },
+  const yard = m.sector({ heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "F_SKY1", lightlevel: 192 });
+  const outline = crossing ? AROUND : [[0, 0], [0, 1024], [1024, 1024], [1024, 0]];
+  outline.forEach(([x, y], i) => {
+    const [x2, y2] = outline[(i + 1) % outline.length];
+    m.wall(x, y, x2, y2, yard, { texturemiddle: "STARTAN2" }, yardMirror && y === 1024 && y2 === 1024 ? mirror : {});
+  });
+  m.room(4000, 0, 4512, 512, { heightfloor: 0, heightceiling: 384, texturefloor: "FLOOR0_1", textureceiling: skyTower ? "F_SKY1" : "CEIL5_1", lightlevel: 255 },
     (edge) => ({ side: { texturemiddle: SKY_WALLS[edge] }, line: edge === skyMirror ? mirror : {} }));
+  const tower = { heightfloor: 0, heightceiling: 1024, texturefloor: "FLOOR0_1", textureceiling: "CEIL5_1", lightlevel: 255 };
+  if (yardTower) m.room(0, -1000, 1024, -200, tower, () => ({ side: { texturemiddle: "SP_HOT1" } }));
+  if (skyTower) m.room(4000, 600, 4512, 900, tower, () => ({ side: { texturemiddle: "SP_HOT1" } }));
   // [Doruk-Aksoy] Off the room's middle, so a reflection from the wrong place is off too.
-  m.thing({ x: 4200, y: 300, height: 128, angle: 0, type: THING.SkyViewpoint });
+  if (!plain) m.thing({ x: 4200, y: 300, height: 128, angle: 0, type: THING.SkyViewpoint });
   m.thing({ x: 4330, y: 130, angle: 90, type: TECH_PILLAR });
   m.thing({ x: 512, y: 512, angle: 90, type: 1 });
   return m;
 }
 
-// [Doruk-Aksoy] The yard's mirror showing the skybox, the skybox's own mirror, and the one in the other: the yard's shows the skybox's south side.
-export const CASES = { MAP01: { yardMirror: true }, MAP02: { skyMirror: "north" }, MAP03: { yardMirror: true, skyMirror: "south" } };
+// [Doruk-Aksoy] The yard's mirror showing the skybox, the skybox's own mirror, and the one in the other: the yard's shows the skybox's south side; then the hidden tower in a mirror under a skybox and under a plain sky, and in the skybox itself; and in a mirror with a wall crossing its plane.
+export const CASES = {
+  MAP01: { yardMirror: true }, MAP02: { skyMirror: "north" }, MAP03: { yardMirror: true, skyMirror: "south" },
+  MAP04: { yardMirror: true, yardTower: true }, MAP05: { yardMirror: true, yardTower: true, plain: true }, MAP06: { skyTower: true },
+  MAP07: { yardMirror: true, yardTower: true, crossing: true },
+};
 
 export function buildMirrorSkyboxWad() {
   return pk3(Object.entries(CASES).map(([map, c]) => ({ name: `maps/${map}.wad`, data: wad(mapLumps(map, buildMirrorSkyboxMap(c))) })));

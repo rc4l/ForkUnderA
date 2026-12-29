@@ -524,8 +524,10 @@ void DrawScreenSurfaceRun(Diligent::IDeviceContext *ctx, Diligent::IShaderResour
 static void GatherSkySurfaces(TArray<SceneVertex> &sv, int *meshVerts = NULL)
 {
 	int nverts = 0, nhorizon = 0;
-	const zx::levelmesh::MeshVertex *src = zx::levelmesh::SkyQuadVertices(nverts,
-		zx::levelmesh::ComputeSkyDrawList(g_pass.inCameraPass, g_pass.stackSlot));
+	// [Doruk-Aksoy] A mirror's or skybox's pass takes those its own walk saw, or what stands behind one would show.
+	const int view = g_pass.skyView >= 0 ? zx::levelmesh::ComputeSkyboxStep(g_pass.skyView) : g_pass.mirrorView;
+	const zx::levelmesh::MeshVertex *src = view != -1 ? zx::levelmesh::ViewSkyVertices(nverts, view) :
+		zx::levelmesh::SkyQuadVertices(nverts, zx::levelmesh::ComputeSkyDrawList(g_pass.inCameraPass, g_pass.stackSlot));
 	// [rc4l] A horizon line is built for the player's eye, so a stacked view, which stands somewhere else, takes none; the sky starts at this pass's eye, where the horizon pass stops the floor half.
 	float eye[3];
 	const zx::levelmesh::MeshVertex *hsrc = (g_pass.stackSlot < 0 && zx::horizon::ComputeEyeFromViewProjection(g_mvp, eye))
