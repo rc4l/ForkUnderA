@@ -230,7 +230,8 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4582: a script saves what its last spawning call made, for fua_LastSpawned (features/actor-refs, kSpawnListSaveVersion).
 // [Doruk-Aksoy] 4583: sectors save their portal slots and the level its portal tables, in place of skybox pointers and the default skybox (features/portals, kPortalTableSaveVersion).
 // [Doruk-Aksoy] 4584: the level saves what scripts changed of its geometry (features/level-edit, kEditSaveVersion).
-#define SAVEVER 4584
+// [Doruk-Aksoy] 4585: and the pits scripts dug, with the map's own walls they reach (features/level-edit, kDigSaveVersion).
+#define SAVEVER 4585
 
 
 #define SAVEVERSTRINGIFY2(x) #x

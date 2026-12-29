@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Doruk-Aksoy
 
 #include "features/level-edit/computation/localtree_compute.h"
+#include "features/level-edit/computation/digplan_compute.h"
 
 #include <algorithm>
 #include <cmath>
@@ -155,7 +156,7 @@ struct Edited
 		taken.resize(map.vertices.size());
 		for (const Change &c : map.changes)
 		{
-			for (int v : c.kind == Change::kSplit || c.kind == Change::kSector ? c.vertices : std::vector<int>())
+			for (int v : c.kind != Change::kJoin && c.kind != Change::kRemove ? c.vertices : std::vector<int>())
 				taken[v] = map.vertices[v];
 		}
 		const bool made = tree.Rebuild(map, ComputeTreeMoves(map, taken, takenLines, touched), change, groups);
@@ -184,6 +185,7 @@ struct Edited
 	bool Split(int line, double part) { return map.Split(line, part) < 0 || Take({}); }
 	bool Add(const Point &centre, double radius, int corners) { return map.AddSector(ComputePolygon(centre, radius, corners, 0.3), 0) < 0 || Take({}); }
 	bool Join(int vertex) { return !map.RemoveVertex(vertex) || Take({}); }
+	bool Dig(const Blast &blast) { return map.Dig(blast, 16, 0) < 0 || Take({}); }
 	bool Remove(int sector) { return !map.RemoveSector(sector) || Take({}); }
 };
 
@@ -445,6 +447,75 @@ TEST(LocalTree, AnAddedSectorComesAndGoes)
 	}
 	EXPECT_EQ(e.map.sectorCount, sector + 1);
 	EXPECT_NEAR(e.tree.SpareSegs(), spare, 60);
+}
+
+// [Doruk-Aksoy] A hall with a pillar and a room beside it through a long opening.
+MapModel DigHall()
+{
+	MapModel m;
+	m.vertices = { { 0, 0 }, { 0, 1024 }, { 1024, 1024 }, { 1024, 0 }, { 1500, 0 }, { 1500, 1024 }, { 700, 700 }, { 764, 700 }, { 764, 764 }, { 700, 764 } };
+	m.lines = { { 0, 1, 0, -1, false }, { 1, 2, 0, -1, false }, { 2, 3, 0, 1, false }, { 3, 0, 0, -1, false }, { 2, 5, 1, -1, false }, { 5, 4, 1, -1, false }, { 4, 3, 1, -1, false },
+		{ 6, 7, 0, -1, false }, { 7, 8, 0, -1, false }, { 8, 9, 0, -1, false }, { 9, 6, 0, -1, false } };
+	m.sectorCount = 2;
+	m.Loaded();
+	return m;
+}
+
+TEST(LocalTree, PitsMeetMergeAndAreFilled)
+{
+	Edited e(DigHall());
+	const auto at = [](double x, double y, int flags) { return Blast{ Point{ x, y }, 64, 8, 0.2, 1, flags }; };
+	EXPECT_TRUE(e.Dig(at(200, 200, 0)));
+	EXPECT_TRUE(e.Dig(at(380, 200, 0)));
+	ASSERT_EQ(e.map.pits.size(), 2u);
+	const int second = e.map.pits.rbegin()->first;
+	// [Doruk-Aksoy] One joins both, so the walls of the second are the first's though the blast never met most of them.
+	const std::vector<int> walls = e.map.LinesOfSector(second);
+	EXPECT_TRUE(e.Dig(at(290, 200, 0)));
+	ASSERT_EQ(e.map.pits.size(), 1u);
+	for (size_t s = 0; s < e.tree.segs.size(); s++)
+	{
+		if (std::count(walls.begin(), walls.end(), e.tree.segs[s].line) != 0 && e.tree.leaves[e.tree.segs[s].leaf].count > 0)
+		{
+			EXPECT_EQ(std::count(e.change.segs.begin(), e.change.segs.end(), int(s)), 1) << s;
+		}
+	}
+	EXPECT_TRUE(e.Dig(at(1000, 500, kDigClip | kDigPieces)));
+	EXPECT_TRUE(e.Dig(at(960, 560, kDigClip | kDigPieces)));
+	EXPECT_EQ(e.map.pits.size(), 4u);
+	while (!e.map.pits.empty())
+		ASSERT_TRUE(e.Remove(e.map.pits.begin()->first));
+	EXPECT_EQ(e.map.lines[2].front, 0);
+	EXPECT_EQ(e.map.SectorAt(Point{ 290, 200 }), 0);
+
+	// [Doruk-Aksoy] Several in one tic, one over another.
+	for (int i = 0; i < 5; i++)
+		EXPECT_GE(e.map.Dig(at(300 + 40.0 * i, 400, i == 4 ? int(kDigNoIslands) : 0), 16, 0), 0);
+	EXPECT_GE(e.map.Dig(Blast{ Point{ 300, 400 }, 100, 9, 0, 1, 0 }, 16, 0), 0);
+	EXPECT_TRUE(e.Take({}));
+}
+
+TEST(LocalTree, StaysWholeThroughAnyDigs)
+{
+	int dug = 0;
+	for (int seed = 0; seed < 8; seed++)
+	{
+		std::mt19937 random(seed);
+		const auto upTo = [&random](int most) { return int(random() % unsigned(most)); };
+		Edited e(DigHall());
+		for (int tic = 0; tic < 30; tic++)
+		{
+			for (int i = upTo(3); i >= 0; i--)
+			{
+				const Blast b = { Point{ 40.0 + upTo(1400), 40.0 + upTo(944) }, 24.0 + upTo(90), 3 + upTo(10), upTo(628) / 100.0, 1, upTo(3) | upTo(3) << 7 | (seed % 2 != 0 ? kDigClip : 0) };
+				dug += e.map.Dig(b, 16, 0) >= 0;
+			}
+			if (upTo(4) == 0 && !e.map.pits.empty())
+				e.map.RemoveSector(std::next(e.map.pits.begin(), upTo(int(e.map.pits.size())))->first);
+			ASSERT_TRUE(e.Take({})) << "seed " << seed << " tic " << tic << " sound " << e.change.Sound();
+		}
+	}
+	EXPECT_GT(dug, 200);
 }
 
 TEST(LocalTree, SectorsComeAndGoInTheVoid)

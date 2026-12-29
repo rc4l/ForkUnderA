@@ -33,6 +33,9 @@ int SplitLine(int line, int32_t fraction);
 // [Doruk-Aksoy] A regular polygon of `corners` sides made a sector of its own, as the sector it is in with the 3D floors there, or in the void as the nearest wall's; or -1.
 int AddSector(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_t angle);
 
+// [Doruk-Aksoy] Ground blown out in a polygon as AddSector's, `depth` deep and together never deeper than `most` unless that is 0, joined with what was dug there before by its DigFlags; the sector under its middle after, or -1.
+int DigSector(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_t depth, int flags, int32_t most, int32_t angle);
+
 // [Doruk-Aksoy] Takes away a vertex a split put on a line, or a sector scripts added with its walls; false for any other, one whose line wouldn't fit straight and one another sector lies in.
 bool RemoveVertex(int vertex);
 bool RemoveSector(int sector);

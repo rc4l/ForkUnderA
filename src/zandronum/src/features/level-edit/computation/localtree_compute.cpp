@@ -1113,8 +1113,15 @@ void LocalTree::FindShapes(const std::vector<TreeMove> &moves, const std::vector
 	const auto changes = [this, &moves](const std::vector<int> &sectors) {
 		return std::any_of(moves.begin(), moves.end(), [this, &sectors](const TreeMove &m) {
 			const ModelLine &l = m_model->lines[m.line];
-			return (m.made || m.gone) && (std::binary_search(sectors.begin(), sectors.end(), l.front) || std::binary_search(sectors.begin(), sectors.end(), l.back)); });
+			const auto has = [&sectors](int s) { return std::binary_search(sectors.begin(), sectors.end(), s); };
+			return m_sided[m.line] && (has(l.front) || has(l.back) || has(m.front) || has(m.back)); });
 	};
+	m_sided.assign(m_model->lines.size(), 0);
+	for (const TreeMove &m : moves)
+	{
+		const ModelLine &l = m_model->lines[m.line];
+		m_sided[m.line] = m.made || m.gone || l.front != m.front || l.back != m.back;
+	}
 	std::vector<Shape> had;
 	had.swap(m_shapes);
 	for (Shape &still : m_still)
@@ -1640,11 +1647,16 @@ void LocalTree::CountLines(const std::vector<TreeMove> &moves)
 	{
 		const ModelLine &l = m_model->lines[m.line];
 		const Segment now = m_model->SegmentOf(m.line);
-		const double grew = (m.gone ? 0 : Swept(now.a, now.b)) - (m.made ? 0 : Swept(m.was.a, m.was.b));
-		if (l.front >= 0)
-			m_balance[l.front].off -= grew;
-		if (l.back >= 0)
-			m_balance[l.back].off += grew;
+		const auto count = [this](int front, int back, double area) {
+			if (front >= 0)
+				m_balance[front].off -= area;
+			if (back >= 0)
+				m_balance[back].off += area;
+		};
+		if (!m.gone)
+			count(l.front, l.back, Swept(now.a, now.b));
+		if (!m.made)
+			count(m.front, m.back, -Swept(m.was.a, m.was.b));
 	}
 }
 
@@ -1719,9 +1731,9 @@ void LocalTree::Emit()
 	{
 		TreeLeaf &leaf = leaves[work.leaf];
 		const int count = int(work.edges.size());
-		// [Doruk-Aksoy] One that stays and has the edges it had keeps its segs, whatever is across from them.
-		same.push_back(!work.made && count == leaf.count && std::equal(work.edges.begin(), work.edges.end(), segs.begin() + leaf.first, [](const Edge &e, const TreeSeg &s) {
-			return e.a == s.v1 && e.b == s.v2 && e.line == s.line && e.side == s.side; }));
+		// [Doruk-Aksoy] One that stays and has the edges it had keeps its segs, whatever is across from them, unless a line of theirs has other sectors.
+		same.push_back(!work.made && count == leaf.count && std::equal(work.edges.begin(), work.edges.end(), segs.begin() + leaf.first, [this](const Edge &e, const TreeSeg &s) {
+			return e.a == s.v1 && e.b == s.v2 && e.line == s.line && e.side == s.side && (e.line < 0 || !m_sided[e.line]); }) && leaf.sector == work.sector);
 		if (same.back())
 		{
 			firsts.push_back(leaf.first);
@@ -2141,7 +2153,7 @@ std::vector<TakenLine> ComputeTakenLines(const MapModel &model)
 {
 	std::vector<TakenLine> taken;
 	for (size_t i = 0; i < model.lines.size(); i++)
-		taken.push_back(TakenLine{ model.lines[i].v1, model.lines[i].v2, model.Live(int(i)) });
+		taken.push_back(TakenLine{ model.lines[i].v1, model.lines[i].v2, model.Live(int(i)), model.lines[i].front, model.lines[i].back });
 	return taken;
 }
 
@@ -2166,9 +2178,25 @@ std::vector<TreeMove> ComputeTreeMoves(const MapModel &model, const std::vector<
 				corner.push_back(model.vertices[c.vertices[0]]);
 			else if (c.kind == Change::kRemove && had(c.lines[i]))
 				corner.push_back(taken[takenLines[c.lines[i]].v1]);
+			else if (c.kind == Change::kDig)
+				corner.push_back(model.SegmentOf(c.lines[i]).a);
+			else if (c.kind == Change::kSplit)
+				corner = found[c.line];
 		}
 		for (int line : c.lines)
 			found[line].insert(found[line].end(), corner.begin(), corner.end());
+		// [Doruk-Aksoy] What a wall that came and went in between was to cover is left to one beside it.
+		const auto moves = [&](int line) { return model.Live(line) || had(line); };
+		const std::vector<int>::const_iterator heir = c.kind == Change::kJoin ? c.lines.begin() : std::find_if(c.lines.begin(), c.lines.end(), moves);
+		for (int line : heir != c.lines.end() ? c.lines : std::vector<int>())
+		{
+			if (moves(line))
+				continue;
+			const Segment s = model.SegmentOf(line);
+			std::vector<Point> &over = found[c.kind == Change::kJoin ? c.line : *heir];
+			over.insert(over.end(), { s.a, s.b });
+			over.insert(over.end(), found[line].begin(), found[line].end());
+		}
 	}
 	std::vector<TreeMove> moves;
 	for (const auto &f : found)
@@ -2178,7 +2206,7 @@ std::vector<TreeMove> ComputeTreeMoves(const MapModel &model, const std::vector<
 		if (live && !had(line))
 			moves.push_back(TreeMove{ line, model.SegmentOf(line), true, false, f.second });
 		else if (had(line))
-			moves.push_back(TreeMove{ line, Segment{ taken[takenLines[line].v1], taken[takenLines[line].v2] }, false, !live, f.second });
+			moves.push_back(TreeMove{ line, Segment{ taken[takenLines[line].v1], taken[takenLines[line].v2] }, false, !live, f.second, takenLines[line].front, takenLines[line].back });
 	}
 	return moves;
 }

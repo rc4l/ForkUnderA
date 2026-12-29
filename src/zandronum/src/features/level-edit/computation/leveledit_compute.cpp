@@ -203,6 +203,12 @@ const std::vector<int> &MapModel::LinesOfSector(int sector) const
 	return sector >= 0 && size_t(sector) < m_sectorLines.size() ? m_sectorLines[sector] : none;
 }
 
+std::vector<int> MapModel::LinesNear(const Box &box) const
+{
+	FileOnce();
+	return m_grid.Near(box);
+}
+
 bool MapModel::Movable(int vertex) const
 {
 	return !LinesAtVertex(vertex).empty();
@@ -561,22 +567,61 @@ bool MapModel::RemoveVertex(int vertex)
 	return true;
 }
 
+void MapModel::DropFloors(int sector)
+{
+	for (int i = int(floors.size()); i-- > 0;)
+	{
+		if (!floors[i].gone && (floors[i].sector == sector || floors[i].control == sector))
+			DropFloor(i);
+	}
+}
+
+// [Doruk-Aksoy] Makes the ground a pit was dug into whole again, its walls against anything else the ground's.
+void MapModel::Fill(int pit, const std::vector<int> &walls)
+{
+	Change c = {};
+	c.kind = Change::kDig;
+	c.line = walls[0];
+	c.sector = -1;
+	c.parent = pits.at(pit).ground;
+	c.lines = walls;
+	c.dropped.push_back(pit);
+	for (int line : walls)
+	{
+		ModelLine &l = lines[line];
+		Unfile(line);
+		l.front = l.front == pit ? c.parent : l.front;
+		l.back = l.back == pit ? c.parent : l.back;
+		// [Doruk-Aksoy] One of the map's own stays, whatever is beside it.
+		l.gone = l.front == l.back && line >= m_loadedLines && l.like < 0;
+		File(line);
+		c.sides.push_back(Change::Sides{ line, l.front, l.back, false, l.gone });
+	}
+	added[pit - m_loadedSectors].gone = true;
+	pits.erase(pit);
+	changes.push_back(c);
+}
+
 bool MapModel::RemoveSector(int sector)
 {
 	const std::vector<int> walls = LinesOfSector(sector);
 	if (sector < m_loadedSectors || walls.empty())
 		return false;
+	if (pits.count(sector) != 0)
+	{
+		if (std::any_of(walls.begin(), walls.end(), [&](int line) { return lines[line].front == sector && lines[line].back >= m_loadedSectors && pits.count(lines[line].back) == 0; }))
+			return false;
+		DropFloors(sector);
+		Fill(sector, walls);
+		return true;
+	}
 	const bool outside = added[sector - m_loadedSectors].outside;
 	for (int line : walls)
 	{
 		if ((outside ? lines[line].front : lines[line].back) != sector || (outside && lines[line].back >= 0))
 			return false;
 	}
-	for (int i = int(floors.size()); i-- > 0;)
-	{
-		if (!floors[i].gone && (floors[i].sector == sector || floors[i].control == sector))
-			DropFloor(i);
-	}
+	DropFloors(sector);
 	Change c = {};
 	c.kind = Change::kRemove;
 	c.sector = sector;
@@ -591,6 +636,18 @@ bool MapModel::RemoveSector(int sector)
 	added[sector - m_loadedSectors].gone = true;
 	changes.push_back(c);
 	return true;
+}
+
+std::vector<int> ComputeMadeVertices(const std::vector<Change> &changes, size_t from)
+{
+	std::vector<int> made;
+	for (size_t i = from; i < changes.size(); i++)
+	{
+		const Change &c = changes[i];
+		if (c.kind == Change::kSplit || c.kind == Change::kSector || c.kind == Change::kDig)
+			made.insert(made.end(), c.vertices.begin(), c.vertices.end());
+	}
+	return made;
 }
 
 void MapModel::Settle()
@@ -707,17 +764,7 @@ int MapModel::AddSector(const std::vector<Point> &corners, int tag)
 	c.line = line;
 	c.parent = parent;
 	c.tag = tag;
-	if (m_freeSectors.empty())
-	{
-		c.sector = sectorCount++;
-		added.push_back(made);
-	}
-	else
-	{
-		c.sector = m_freeSectors.back();
-		m_freeSectors.pop_back();
-		added[c.sector - m_loadedSectors] = made;
-	}
+	c.sector = TakeSector(made);
 	for (const Point &corner : corners)
 		c.vertices.push_back(TakeVertex(corner));
 	// [Doruk-Aksoy] Walked counterclockwise, the sector round it is on each line's right, its front; in the void the walls run the other way and the new one is in front.
@@ -727,12 +774,32 @@ int MapModel::AddSector(const std::vector<Point> &corners, int tag)
 		c.lines.push_back(TakeLine(parent < 0 ? ModelLine{ to, from, c.sector, -1, false } : ModelLine{ from, to, parent, c.sector, false }));
 	}
 	changes.push_back(c);
-	for (size_t i = 0, had = floors.size(); i < had && parent >= 0; i++)
+	if (parent >= 0)
+		CopyFloors(parent, c.sector);
+	return c.sector;
+}
+
+int MapModel::TakeSector(const ModelSector &sector)
+{
+	if (m_freeSectors.empty())
 	{
-		if (floors[i].sector != parent || floors[i].gone)
+		added.push_back(sector);
+		return sectorCount++;
+	}
+	const int at = m_freeSectors.back();
+	m_freeSectors.pop_back();
+	added[at - m_loadedSectors] = sector;
+	return at;
+}
+
+void MapModel::CopyFloors(int from, int to)
+{
+	for (size_t i = 0, had = floors.size(); i < had; i++)
+	{
+		if (floors[i].sector != from || floors[i].gone)
 			continue;
 		ModelFloor same = floors[i];
-		same.sector = c.sector;
+		same.sector = to;
 		same.loaded = false;
 		floors.push_back(same);
 		Change shown = {};
@@ -740,7 +807,6 @@ int MapModel::AddSector(const std::vector<Point> &corners, int tag)
 		shown.floor = same;
 		changes.push_back(shown);
 	}
-	return c.sector;
 }
 
 bool MapModel::HasSector(int sector) const

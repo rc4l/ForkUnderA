@@ -260,6 +260,54 @@ void DropLine(int line)
 	tagManager.RemoveLineIDs(line);
 }
 
+// [Doruk-Aksoy] The number a wall scripts made goes by: that of the added sector on it.
+int WallTag(const MapModel &model, int front, int back)
+{
+	const int of = std::max(back >= model.LoadedSectors() ? back : front, model.LoadedSectors());
+	return of < model.sectorCount ? model.added[of - model.LoadedSectors()].tag : 0;
+}
+
+// [Doruk-Aksoy] A line there already with other sectors on its sides, showing `look` below where a pit's side has nothing of its own.
+void SetSides(const MapModel &model, int line, int front, int back, FTextureID look)
+{
+	line_t &l = lines[line];
+	const int of[2] = { front, back };
+	l.frontsector = &sectors[front];
+	l.backsector = back >= 0 ? &sectors[back] : NULL;
+	for (int i = 0; i < 2; i++)
+	{
+		side_t *const s = l.sidedef[i];
+		if (s == NULL || of[i] < 0)
+			continue;
+		s->sector = &sectors[of[i]];
+		if (back >= 0 && model.pits.count(of[i]) != 0 && !s->GetTexture(side_t::bottom).isValid())
+			s->SetTexture(side_t::bottom, look);
+		s->NoteChanged();
+	}
+	l.NoteChanged();
+	if (line >= model.LoadedLines() && model.lines[line].like < 0)
+	{
+		tagManager.RemoveLineIDs(line);
+		const int tag = WallTag(model, front, back);
+		if (tag != 0)
+			tagManager.AddLineID(line, tag);
+	}
+}
+
+// [Doruk-Aksoy] A pit's floor is its ground's, lowered; nothing moves it on from there.
+void SetDepth(int sector, const sector_t &ground, double depth)
+{
+	sector_t *const s = &sectors[sector];
+	if (s->floordata != NULL)
+		s->floordata->Destroy();
+	SN_StopSequence(s, CHAN_FLOOR);
+	s->StopInterpolation(sector_t::FloorMove);
+	s->floorplane = ground.floorplane;
+	s->floorplane.ChangeHeight(-Fixed(depth));
+	s->SetPlaneTexZ(sector_t::floor, ground.GetPlaneTexZ(sector_t::floor) - Fixed(depth), true);
+	s->bFloorHeightChange = true;
+}
+
 // [Doruk-Aksoy] The two parts of a line whole again: the back's pictures start where the rest's did.
 void TakeJoin(const Change &c)
 {
@@ -276,6 +324,33 @@ void TakeJoin(const Change &c)
 			Unchain(rest->sidedef[i], i == 0);
 	}
 	DropLine(c.lines[0]);
+}
+
+void DropSector(int sector);
+
+void TakeDig(const MapModel &model, const Change &c)
+{
+	for (const Change::Made &m : c.made)
+		MakeSector(m.sector, sectors[m.look], m.tag, false);
+	const line_t &near = lines[c.line];
+	const side_t *const look = near.sidedef[1] != NULL && FirstTexture(near.sidedef[1]).isValid() ? near.sidedef[1] : near.sidedef[0];
+	const FTextureID picture = FirstTexture(look);
+	for (const Change::Sides &s : c.sides)
+	{
+		if (s.made)
+			MakeWall(s.line, &sectors[s.front], s.back >= 0 ? &sectors[s.back] : NULL, look, WallTag(model, s.front, s.back));
+		else
+			SetSides(model, s.line, s.front, s.back, picture);
+	}
+	for (const Change::Sides &s : c.sides)
+	{
+		if (s.gone)
+			DropLine(s.line);
+	}
+	for (int sector : c.dropped)
+		DropSector(sector);
+	for (const Change::Depth &d : c.depths)
+		SetDepth(d.sector, sectors[c.parent], d.depth);
 }
 
 template <class Entry, class IsGone>
@@ -362,6 +437,8 @@ void TakeChanges(const MapModel &model)
 			TakeSector(c);
 		else if (c.kind == Change::kJoin)
 			TakeJoin(c);
+		else if (c.kind == Change::kDig)
+			TakeDig(model, c);
 		else if (c.kind == Change::kFloor)
 			TakeFloor(model, c.floor);
 		else if (c.kind == Change::kDropFloor)
@@ -391,12 +468,17 @@ void TakeSaved(const MapModel &model)
 		if (l.like >= 0)
 			CopyLine(i, l.like);
 		else
-		{
-			const int of = l.back < 0 ? l.front : l.back;
-			MakeWall(i, &sectors[l.front], l.back < 0 ? NULL : &sectors[l.back], NULL, model.added[of - model.LoadedSectors()].tag);
-		}
+			MakeWall(i, &sectors[l.front], l.back < 0 ? NULL : &sectors[l.back], NULL, WallTag(model, l.front, l.back));
 		if (l.gone)
 			DropLine(i);
+	}
+	// [Doruk-Aksoy] The map's own walls that a pit is beside.
+	for (int i = 0; i < int(model.lines.size()); i++)
+	{
+		const ModelLine &l = model.lines[i];
+		const sector_t *const back = l.back < 0 ? NULL : &sectors[l.back];
+		if (model.Live(i) && l.front >= 0 && (lines[i].frontsector != &sectors[l.front] || lines[i].backsector != back))
+			SetSides(model, i, l.front, l.back, FNullTextureID());
 	}
 	for (const ModelFloor &f : model.floors)
 	{

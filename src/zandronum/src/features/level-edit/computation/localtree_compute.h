@@ -67,13 +67,15 @@ struct TreeMove
 	bool made = false;           // [Doruk-Aksoy] whether it is new, so it enclosed nothing before
 	bool gone = false;           // [Doruk-Aksoy] whether it was removed, so it encloses nothing now
 	std::vector<Point> over = {};     // [Doruk-Aksoy] what else changed its sector beside it, such as a corner of a new one the line is a wall of
+	int front = -1, back = -1;   // [Doruk-Aksoy] the sectors it bounded before
 };
 
-// [Doruk-Aksoy] A line's vertices as the map last took it over, `live` when it bounded sectors then.
+// [Doruk-Aksoy] A line's vertices and sectors as the map last took it over, `live` when it bounded sectors then.
 struct TakenLine
 {
 	int v1, v2;
 	bool live;
+	int front, back;
 };
 std::vector<TakenLine> ComputeTakenLines(const MapModel &model);
 
@@ -257,6 +259,7 @@ private:
 	std::vector<Point> m_home;
 	int m_serial = 0;
 	std::vector<char> m_moving;                       // [Doruk-Aksoy] by line, 1 for one that moves and 2 for one of a shape
+	std::vector<char> m_sided;   // [Doruk-Aksoy] which lines are new, gone or have another sector on a side
 	std::vector<Segment> m_movedFrom;                 // [Doruk-Aksoy] where those were
 	std::vector<int> m_movedUnder;                    // [Doruk-Aksoy] by node, how many segs of theirs are under it
 	struct Balance { double off = 0, walls = 0; };

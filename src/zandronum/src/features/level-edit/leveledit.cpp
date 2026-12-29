@@ -37,6 +37,7 @@
 #include "features/dynlights/dynlight.h"
 #include "features/effects/effects.h"
 #include "features/level-edit/computation/blockcells_compute.h"
+#include "features/level-edit/computation/digplan_compute.h"
 #include "features/level-edit/computation/floorkind_compute.h"
 #include "features/level-edit/computation/leveledit_compute.h"
 #include "features/level-edit/levelfollow.h"
@@ -68,6 +69,8 @@ namespace zx { namespace leveledit {
 namespace {
 
 const int kEditSaveVersion = 4584;
+const int kDigSaveVersion = 4585;
+const double kFullTurn = 2 * 3.14159265358979323846;
 
 struct Edits
 {
@@ -76,6 +79,7 @@ struct Edits
 	bool told = false;          // [Doruk-Aksoy] whether the netgame refusal was printed
 	MapModel model;
 	std::vector<Point> home;    // [Doruk-Aksoy] each vertex where the map or its change put it
+	std::vector<std::pair<int, int>> sides; // [Doruk-Aksoy] the sectors each of the map's own lines came with
 	std::vector<bool> loose;    // [Doruk-Aksoy] each vertex of a polyobject, which the polyobject moves
 	std::vector<Point> taken;   // [Doruk-Aksoy] each vertex as the map last took it over
 	std::vector<TakenLine> takenLines;
@@ -150,6 +154,8 @@ void Start()
 	m.Loaded();
 	BeginTaking();
 	g_edits.home = g_edits.taken = m.vertices;
+	for (const ModelLine &l : m.lines)
+		g_edits.sides.push_back(std::make_pair(l.front, l.back));
 	g_edits.takenLines = ComputeTakenLines(m);
 }
 
@@ -169,13 +175,13 @@ bool Allowed()
 	return true;
 }
 
-// [Doruk-Aksoy] The last change made, its new vertices at home and taken over where it put them, so one moved in the same tic pushes what is in its way.
-void NoteChange(bool made)
+// [Doruk-Aksoy] The changes made from one on, their new vertices at home and taken over where they were put, so one moved in the same tic pushes what is in its way.
+void NoteChanges(size_t from)
 {
 	const MapModel &m = g_edits.model;
 	g_edits.home.resize(m.vertices.size());
 	g_edits.taken.resize(m.vertices.size());
-	for (int v : made ? m.changes.back().vertices : std::vector<int>())
+	for (int v : ComputeMadeVertices(m.changes, from))
 		g_edits.home[v] = g_edits.taken[v] = m.vertices[v];
 	g_edits.pending = true;
 }
@@ -188,6 +194,23 @@ bool Move(const std::vector<Placed> &moves)
 		g_edits.touched.push_back(p.vertex);
 	g_edits.pending = true;
 	return true;
+}
+
+// [Doruk-Aksoy] A new sector starts as the one it lies in, so it still has to go where that went this tic.
+void GoWith(int sector, int in)
+{
+	for (MovedGroup &g : g_edits.moved)
+	{
+		if (!g.home && std::find(g.sectors.begin(), g.sectors.end(), in) != g.sectors.end())
+			g.sectors.push_back(sector);
+	}
+}
+
+void StopGoing(int sector)
+{
+	g_edits.carried.erase(sector);
+	for (MovedGroup &g : g_edits.moved)
+		g.sectors.erase(std::remove(g.sectors.begin(), g.sectors.end(), sector), g.sectors.end());
 }
 
 bool MoveSectorBy(int sector, const Motion &motion)
@@ -380,10 +403,31 @@ std::vector<int> MadeSectors(const MapModel &model)
 	for (const Change &c : model.changes)
 	{
 		made.erase(std::remove(made.begin(), made.end(), c.sector), made.end());
+		for (int gone : c.dropped)
+			made.erase(std::remove(made.begin(), made.end(), gone), made.end());
 		if (c.kind == Change::kSector)
 			made.push_back(c.sector);
+		for (const Change::Made &m : c.made)
+			made.push_back(m.sector);
 	}
 	return made;
+}
+
+// [Doruk-Aksoy] The pits a blast put elsewhere, those that are gone again left out.
+std::vector<int> DugSectors(const MapModel &model)
+{
+	std::vector<int> dug;
+	for (const Change &c : model.changes)
+	{
+		for (const Change::Depth &d : c.depths)
+		{
+			if (model.pits.count(d.sector) != 0)
+				dug.push_back(d.sector);
+		}
+	}
+	std::sort(dug.begin(), dug.end());
+	dug.erase(std::unique(dug.begin(), dug.end()), dug.end());
+	return dug;
 }
 
 // [Doruk-Aksoy] The sectors 3D floors came to or went from, those that were removed since left out.
@@ -415,7 +459,12 @@ void SettleActors(const std::vector<int> &changed)
 		}
 	}
 	for (AActor *a : actors)
+	{
 		P_FindFloorCeiling(a);
+		// [Doruk-Aksoy] A pit can end up less deep than it was.
+		if (a->z < a->floorz && a->Sector != NULL && g_edits.model.pits.count(IndexOf(a->Sector)) != 0)
+			a->z = a->floorz;
+	}
 }
 
 void GiveLooks(const std::vector<DoorLook> &looks, const std::vector<int> &made)
@@ -678,6 +727,9 @@ void CommitPatch(const std::vector<TreeMove> &moves, bool structural, const std:
 	{
 		if (c.kind == Change::kSector || c.kind == Change::kRemove)
 			patch.sectors.push_back(c.sector);
+		patch.sectors.insert(patch.sectors.end(), c.dropped.begin(), c.dropped.end());
+		for (const Change::Depth &d : c.depths)
+			patch.sectors.push_back(d.sector);
 	}
 	patch.madeSectors = MadeSectors(model);
 	patch.floorSectors = FloorSectors(model);
@@ -782,7 +834,7 @@ bool RotateSector(int sector, int32_t angle, bool hasCentre, int32_t x, int32_t 
 		}
 		centre = Point{ (left + right) / 2, (low + high) / 2 };
 	}
-	return MoveSectorBy(sector, Motion{ Units(dx), Units(dy), Units(angle) * 2 * 3.14159265358979323846, centre });
+	return MoveSectorBy(sector, Motion{ Units(dx), Units(dy), Units(angle) * kFullTurn, centre });
 }
 
 bool ResetVertex(int vertex)
@@ -805,10 +857,11 @@ int SplitLine(int line, int32_t fraction)
 {
 	if (!Allowed() || !g_edits.model.Live(line))
 		return -1;
+	const size_t from = g_edits.model.changes.size();
 	const int vertex = g_edits.model.Split(line, Units(fraction));
 	if (vertex < 0)
 		return -1;
-	NoteChange(true);
+	NoteChanges(from);
 	return vertex;
 }
 
@@ -817,16 +870,32 @@ int AddSector(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_
 	if (!Allowed() || corners < 3 || corners > 64)
 		return -1;
 	const Point centre = { Units(x), Units(y) };
-	const int sector = g_edits.model.AddSector(ComputePolygon(centre, Units(radius), corners, Units(angle) * 2 * 3.14159265358979323846), tag);
+	const size_t from = g_edits.model.changes.size();
+	const int sector = g_edits.model.AddSector(ComputePolygon(centre, Units(radius), corners, Units(angle) * kFullTurn), tag);
 	if (sector < 0)
 		return -1;
-	NoteChange(true);
-	// [Doruk-Aksoy] It starts as the sector it lies in, so it still has to go where that went this tic.
-	const int in = g_edits.model.changes.back().parent;
-	for (MovedGroup &g : g_edits.moved)
+	NoteChanges(from);
+	GoWith(sector, g_edits.model.changes[from].parent);
+	return sector;
+}
+
+int DigSector(int32_t x, int32_t y, int32_t radius, int corners, int tag, int32_t depth, int flags, int32_t most, int32_t angle)
+{
+	if (!Allowed() || corners < 3 || corners > 64 || radius <= 0 || depth <= 0 || most < 0 || !ComputeDigFlagsKnown(flags))
+		return -1;
+	const size_t from = g_edits.model.changes.size();
+	const Blast blast = { Point{ Units(x), Units(y) }, Units(radius), corners, Units(angle) * kFullTurn, tag, flags };
+	const int sector = g_edits.model.Dig(blast, Units(depth), Units(most));
+	if (sector < 0)
+		return -1;
+	NoteChanges(from);
+	for (size_t i = from; i < g_edits.model.changes.size(); i++)
 	{
-		if (!g.home && std::find(g.sectors.begin(), g.sectors.end(), in) != g.sectors.end())
-			g.sectors.push_back(sector);
+		const Change &c = g_edits.model.changes[i];
+		for (const Change::Made &m : c.made)
+			GoWith(m.sector, c.parent);
+		for (int gone : c.dropped)
+			StopGoing(gone);
 	}
 	return sector;
 }
@@ -835,7 +904,7 @@ bool RemoveVertex(int vertex)
 {
 	if (!Allowed() || vertex < 0 || vertex >= int(g_edits.model.vertices.size()) || !g_edits.model.RemoveVertex(vertex))
 		return false;
-	NoteChange(false);
+	g_edits.pending = true;
 	return true;
 }
 
@@ -843,12 +912,8 @@ bool RemoveSector(int sector)
 {
 	if (!Allowed() || sector < 0 || sector >= g_edits.model.sectorCount || !g_edits.model.RemoveSector(sector))
 		return false;
-	g_edits.carried.erase(sector);
-	for (MovedGroup &g : g_edits.moved)
-	{
-		g.sectors.erase(std::remove(g.sectors.begin(), g.sectors.end(), sector), g.sectors.end());
-	}
-	NoteChange(false);
+	StopGoing(sector);
+	g_edits.pending = true;
 	return true;
 }
 
@@ -859,7 +924,7 @@ bool Add3DFloor(int sector, int control, int kind, int flags, int alpha)
 	const FloorKind made = ComputeFloorKind(kind, flags, alpha);
 	if (!g_edits.model.AddFloor(sector, control, made.flags, made.alpha))
 		return false;
-	NoteChange(true);
+	g_edits.pending = true;
 	return true;
 }
 
@@ -867,7 +932,7 @@ bool Remove3DFloor(int sector, int control)
 {
 	if (!Allowed() || !g_edits.model.RemoveFloor(sector, control))
 		return false;
-	NoteChange(false);
+	g_edits.pending = true;
 	return true;
 }
 
@@ -940,6 +1005,7 @@ void CommitNow(bool whole)
 		patch.floorSectors = FloorSectors(model);
 		CommitWhole(structural, actors);
 	}
+	const std::vector<int> dug = DugSectors(model);
 
 	for (int v : g_edits.touched)
 		g_edits.taken[v] = model.vertices[v];
@@ -951,6 +1017,7 @@ void CommitNow(bool whole)
 	}
 	ZX_ZONE("leveledit/settle");
 	SettleActors(patch.floorSectors);
+	SettleActors(dug);
 	Carry(riders, g_edits.moved);
 	PushClear(actors, walls, riders, g_edits.moved);
 	g_edits.moved.clear();
@@ -1006,6 +1073,26 @@ void SerializeSome(FArchive &arc, std::vector<int> picked, Each each)
 		arc << i;
 		each(i);
 	}
+}
+
+void SerializePits(FArchive &arc)
+{
+	MapModel &m = g_edits.model;
+	std::vector<int> pits, sided;
+	for (const std::pair<const int, Pit> &p : m.pits)
+		pits.push_back(p.first);
+	for (int i = 0; arc.IsStoring() && i < m.LoadedLines(); i++)
+	{
+		if (g_edits.sides[i] != std::make_pair(m.lines[i].front, m.lines[i].back))
+			sided.push_back(i);
+	}
+	arc << m.digs;
+	SerializeSome(arc, pits, [&](int sector) {
+		Pit &p = m.pits[sector];
+		DigRecord &d = p.digs;
+		arc << p.ground << p.order << d.count << d.deepest << d.shallowest << d.sum << d.oldest << d.newest << d.oldestOrder << d.newestOrder << d.volume << d.area;
+	});
+	SerializeSome(arc, sided, [&](int line) { arc << m.lines[line].front << m.lines[line].back; });
 }
 
 } // namespace
@@ -1085,6 +1172,8 @@ void Serialize(FArchive &arc)
 	}
 	SerializeSome(arc, split, [&](int line) { arc << m.lines[line].v2; });
 	SerializeSome(arc, moved, [&](int vertex) { SerializePoint(arc, m.vertices[vertex]); });
+	if (arc.IsStoring() || SaveVersion >= kDigSaveVersion)
+		SerializePits(arc);
 	if (arc.IsStoring())
 		return;
 	m.sectorCount = m.LoadedSectors() + int(m.added.size());
@@ -1108,7 +1197,7 @@ void ForgetLevel()
 
 void PrepareLevel()
 {
-	if (FBehavior::StaticCallsAny(kMoveVertex, kRemoveFloor))
+	if (FBehavior::StaticCallsAny(kMoveVertex, kDigSector))
 		MakeRoom(OwnVertices{ numvertexes, numvertexes + kSpareLines });
 }
 

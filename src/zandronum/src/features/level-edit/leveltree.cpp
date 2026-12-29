@@ -209,7 +209,7 @@ void WriteLeaves(LevelPatch &patch)
 			patch.sectors.push_back(int(ss.render_sector - sectors));
 			patch.sections.push_back(PatchSection{ int(ss.sector - sectors), ss.mapsection });
 		}
-		if (gone[i] || ss.numlines == 0)
+		if (gone[i] || ss.numlines == 0 || ss.sector != sectors + from.sector)
 		{
 			delete ss.BSP;
 			for (FPortalCoverage &covered : ss.portalcoverage)

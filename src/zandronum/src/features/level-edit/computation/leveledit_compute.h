@@ -7,8 +7,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <vector>
 
+#include "features/level-edit/computation/digdepth_compute.h"
 #include "features/level-edit/computation/linegrid_compute.h"
 #include "features/level-geometry/computation/geometry_compute.h"
 
@@ -32,6 +34,7 @@ enum Function
 	kRemoveSector,
 	kAddFloor,
 	kRemoveFloor,
+	kDigSector,
 };
 
 // [Doruk-Aksoy] How near two lines count as touching, and the shortest a line may get, in map units.
@@ -110,10 +113,17 @@ bool ComputeInConvex(const Point &at, const std::vector<Point> &outline);
 // [Doruk-Aksoy] Whether a point lies in what a line swept on its way, its two places left out.
 bool ComputeSwept(const Point &at, const Segment &was, const Segment &now);
 
+// [Doruk-Aksoy] A sector that was dug: the one whose ground it went into, its place in the order pits were begun, and its digs.
+struct Pit
+{
+	int ground, order;
+	DigRecord digs;
+};
+
 // [Doruk-Aksoy] One change to the map's structure, for the engine's own arrays to take over.
 struct Change
 {
-	enum Kind { kSplit, kSector, kJoin, kRemove, kFloor, kDropFloor };
+	enum Kind { kSplit, kSector, kJoin, kRemove, kFloor, kDropFloor, kDig };
 	int kind;
 	int line;                    // [Doruk-Aksoy] the line split or whole again, or the parent sector's line whose textures the new walls take
 	int parent;                  // [Doruk-Aksoy] the sector a new one lies in, -1 for the void
@@ -123,7 +133,33 @@ struct Change
 	std::vector<int> lines;      // [Doruk-Aksoy] the lines that came or went
 	std::vector<int> vertices;   // [Doruk-Aksoy] and the vertices
 	ModelFloor floor;            // [Doruk-Aksoy] the 3D floor that came or went
+
+	// [Doruk-Aksoy] A dig's: what each of `lines` has on its sides now, whether it is new, and whether it went; the sectors made as another is, those that went, and how far under `parent` the floor of each is.
+	struct Sides
+	{
+		int line, front, back;
+		bool made, gone;
+	};
+	struct Made
+	{
+		int sector, look, tag;
+	};
+	struct Depth
+	{
+		int sector;
+		double depth;
+	};
+	std::vector<Sides> sides;
+	std::vector<Made> made;
+	std::vector<int> dropped;
+	std::vector<Depth> depths;
 };
+
+// [Doruk-Aksoy] The vertices the changes from one on put on the map.
+std::vector<int> ComputeMadeVertices(const std::vector<Change> &changes, size_t from);
+
+struct Blast;
+struct DigPlan;
 
 // [Doruk-Aksoy] The map as scripts want it: every edit is checked against this and made here first, and the engine takes it over between tics.
 class MapModel
@@ -134,6 +170,8 @@ public:
 	int sectorCount = 0;
 	std::vector<ModelSector> added;   // [Doruk-Aksoy] the sectors past the map's own
 	std::vector<ModelFloor> floors;   // [Doruk-Aksoy] the map's own first, in no order the engine keeps
+	std::map<int, Pit> pits;          // [Doruk-Aksoy] the sectors that were dug, by their index
+	int digs = 0;                     // [Doruk-Aksoy] how many digs there were, each pit's place in their order
 	std::vector<Change> changes;      // [Doruk-Aksoy] those since the last Settle, in the order made
 
 	// [Doruk-Aksoy] Everything there is now is the map's own.
@@ -188,6 +226,9 @@ public:
 	// [Doruk-Aksoy] A new sector with these corners, counterclockwise, inside the one sector round them, whose 3D floors it has too, or in the void; -1 when they meet a line or hold a vertex.
 	int AddSector(const std::vector<Point> &corners, int tag);
 
+	// [Doruk-Aksoy] Digs a blast into the ground by its flags, `depth` deep and at most `most` unless that is 0; the sector under its middle after, or -1 when something is in the way.
+	int Dig(const Blast &blast, double depth, double most);
+
 	// [Doruk-Aksoy] Takes away a vertex a split made, its two lines becoming one straight one again; false when it is not one or that line wouldn't fit.
 	bool RemoveVertex(int vertex);
 
@@ -204,6 +245,9 @@ public:
 	// [Doruk-Aksoy] Every line of a vertex or a sector, polyobjects' left out.
 	const std::vector<int> &LinesAtVertex(int vertex) const;
 	const std::vector<int> &LinesOfSector(int sector) const;
+
+	// [Doruk-Aksoy] Every line bounding a sector that may meet a box.
+	std::vector<int> LinesNear(const Box &box) const;
 
 	// [Doruk-Aksoy] Files every line anew, for whoever wrote the arrays itself; the first question after they grew does it too.
 	void Refile() const;
@@ -223,6 +267,11 @@ private:
 	void DropFloor(int at);
 	int TakeVertex(const Point &at);
 	int TakeLine(const ModelLine &line);
+	int TakeSector(const ModelSector &sector);
+	void CopyFloors(int from, int to);
+	void DropFloors(int sector);
+	void Fill(int pit, const std::vector<int> &walls);
+	std::map<int, int> Reshape(const DigPlan &plan, int tag);
 
 	mutable LineGrid m_grid;
 	mutable std::vector<std::vector<int>> m_vertexLines, m_sectorLines;
