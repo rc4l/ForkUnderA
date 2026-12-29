@@ -607,6 +607,22 @@ TEST(LevelEdit, AWholeMoveKeepsItsShapeAndStopsAtWalls)
 	EXPECT_NEAR(m.vertices[one].x, home[one].x + 3, 1.01 / 65536);
 }
 
+TEST(LevelEdit, NamesTheVerticesChangesMade)
+{
+	MapModel m = Room();
+	const int control = m.AddSector(ComputePolygon(Point{ -512, 0 }, 32, 4, 0), 0);
+	ASSERT_TRUE(m.AddFloor(0, control, 1, 255));
+	const size_t from = m.changes.size();
+	// [Doruk-Aksoy] The 3D floor of the sector round it comes after the sector itself.
+	const int sector = m.AddSector(ComputePolygon(Point{ 210, 50 }, 16, 4, 0), 0);
+	ASSERT_EQ(m.changes.back().kind, int(Change::kFloor));
+	EXPECT_EQ(ComputeMadeVertices(m.changes, from).size(), 4u);
+	EXPECT_EQ(ComputeMadeVertices(m.changes, 0).size(), 8u);
+	const size_t gone = m.changes.size();
+	ASSERT_TRUE(m.RemoveSector(sector));
+	EXPECT_TRUE(ComputeMadeVertices(m.changes, gone).empty());
+}
+
 TEST(LevelEdit, PushSpotsStartAlongThePush)
 {
 	const std::vector<Point> spots = ComputePushSpots(Point{ 0, 0 }, Point{ 8, 0 }, 16);

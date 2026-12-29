@@ -239,6 +239,7 @@ script 940 ( void ) {
    int control = fua_AddSector( -512.0, 512.0, 64.0, 4, 50 ), slab = fua_AddSector( 300.0, 512.0, 64.0, 4, 51, 0.125 ), inner = fua_AddSector( 704.0, 704.0, 24.0, 4, 52 );
    Say( "made", control > 0 && slab > 0 && inner > 0 );
    Delay( 1 );
+   Say( "home", fua_ResetVertex( fua_SectorVertex( inner, 0 ) ) );
    Say( "outside", fua_PointSector( -512.0, 512.0 ) == control );
    Say( "void", fua_PointSector( -400.0, 512.0 ) );
    Say( "onesided", fua_LineInfo( fua_SectorLine( control, 0 ), LI_BACKSECTOR ) );
