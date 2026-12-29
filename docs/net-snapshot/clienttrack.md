@@ -34,11 +34,11 @@ one is out of the reckoning as its datagram is resolved.
 
 With `fua_snap_debug_refcheck` on (off by default, costing nothing then), every ack also checks each
 client's references apart: every id with a record in flight against `believed` with those records
-merged over, every present id with none against `believed`, both with the frame and the hold count
-their APPEAR went out with, and every psprite against its newest record in flight or `psprBelieved`. `[snap] reference check` counts those that differ. It checks the
-invariant optimistic referencing rests on directly, where the client's checksum loses most of its
-coverage under heavy loss by design, since a record settles only once every loss behind it is
-repaired.
+merged over, every present id with none against `believed`, both with the frames their position and
+APPEAR went out with and the APPEAR's hold count, and every psprite against its newest record in
+flight or `psprBelieved`. `[snap] reference check` counts those that differ. It checks the invariant
+optimistic referencing rests on directly, where the client's checksum loses most of its coverage
+under heavy loss by design, since a record settles only once every loss behind it is repaired.
 
 The reading is `ack_compute`, a pure unit: `ComputeAckRead` says whether an ack is stale, ahead of
 what was sent (naming a datagram not yet sent, from another stream or a bad client, which would
@@ -152,6 +152,9 @@ acknowledged (`ackedHoldEdge`), or the resend would tell a release without the s
 the records in flight. Left at the lost record's frame, the walk from the older state is too short, and
 where it lands on the server's state by chance the client is told nothing for up to
 `SNAP_APPEAR_MAX_TICS`.
+`lastPosFrame`, the frame a missile's extrapolation starts from, goes back and forward the same way
+(`ackedPosFrame`), as one that slowed or stopped in the lost record could be taken to match its old
+path a few tics late.
 
 ## Data structures
 
