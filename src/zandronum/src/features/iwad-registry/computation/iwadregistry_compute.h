@@ -18,7 +18,9 @@
 #ifndef ZX_IWADREGISTRY_COMPUTE_H
 #define ZX_IWADREGISTRY_COMPUTE_H
 
+#include <cstddef>
 #include <string>
+#include <vector>
 
 namespace zx
 {
@@ -44,6 +46,28 @@ std::string IwadStorePath(const std::string &root, const std::string &sha256Hex,
 // Whether `fileName` is safe to use as the leaf of a store path, a name carrying a separator or a
 // parent reference being the one way a content-addressed store can be made to overwrite something.
 bool IsSafeStoreName(const std::string &fileName);
+
+// [Doruk-Aksoy] An IWAD already stored, with the size and modified time it had then, so a launch knows it without reading it again.
+struct IwadRecord
+{
+	std::string path;
+	long long size;
+	long long mtime;
+	std::string digest;
+};
+
+// [Doruk-Aksoy] The records a saved list holds, dropping every line that is not whole, since a dropped record only costs one more hash.
+std::vector<IwadRecord> ComputeIwadRecords(const std::string &text);
+
+// [Doruk-Aksoy] The list as it is saved, one "size mtime digest path" line each.
+std::string ComputeIwadRecordsText(const std::vector<IwadRecord> &records);
+
+// [Doruk-Aksoy] The digest recorded for this file, or "" when it was never stored or has changed since.
+std::string ComputeIwadRecordedDigest(const std::vector<IwadRecord> &records, const std::string &path,
+                                      long long size, long long mtime);
+
+// [Doruk-Aksoy] Puts the record last in place of the path's older one, dropping the oldest records beyond `cap`.
+void ComputeIwadRecordAdd(std::vector<IwadRecord> &records, const IwadRecord &record, size_t cap);
 
 } // namespace zx
 

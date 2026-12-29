@@ -46,6 +46,7 @@
 #include "features/decorate-uzdoom/computation/uservar_compute.h"
 #include "features/decorate-uzdoom/decorateexpr.h"	// [Doruk-Aksoy] CreateJumpOffset
 #include "features/dupconst/computation/dup_const_compute.h"
+#include "features/startup/zx_startup.h"   // [Doruk-Aksoy] Beat
 #include "features/property-constants/computation/propertyconstants_compute.h" // [Doruk-Aksoy] ComputePropertyConstantProblem
 #include "a_morph.h"
 #include "cmdlib.h"
@@ -1489,6 +1490,7 @@ void ParseDecorate (FScanner &sc)
 			break;
 
 		case TK_Identifier:
+			zx::startup::Beat("Loading actors", PClass::m_RuntimeActors.Size());
 			// 'ACTOR' cannot be a keyword because it is also needed as a class identifier
 			// so let's do a special case for this.
 			if (sc.Compare("ACTOR"))

@@ -395,6 +395,9 @@ struct CLIENT_s
 	// [Doruk-Aksoy] The map this client was last asked to authenticate, so an answer about an older one is asked again.
 	FString			authenticatingMap;
 
+	// [Doruk-Aksoy] Its snapshot request came while a new game was pending, so it is asked for the new map once that loads.
+	bool			bAwaitsNewMap;
+
 	// The buffer in which this client's commands are written.
 	NETBUFFER_s		PacketBuffer;
 
@@ -544,9 +547,6 @@ struct CLIENT_s
 	// [Kaori-Chani] The tics that command waited in the server's buffer.
 	int				lCommandWaited;
 
-	// [TP] The size of this client's screen, for ACS.
-	WORD			ScreenWidth;
-	WORD			ScreenHeight;
 
 	FString GetAccountName( void ) const;
 	void UpdateCommRules( void );

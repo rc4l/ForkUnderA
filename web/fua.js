@@ -1,4 +1,4 @@
-// [rc4l] The page's half of the browser build, wired together: the WebGPU device (gpu.js), the data (data.js), the player's home (home.js), WADs (wads.js) and folder (folder.js), the pop-up for a game the page lacks (iwad.js), crashes (crashreport.js), an experience's own page (experience.js), and main run once the device and the data are ready.
+// [rc4l] The page's half of the browser build, wired together: the WebGPU device (gpu.js), the data (data.js), the player's home (home.js), settings files (ini.js), WADs (wads.js) and folder (folder.js), the pop-ups for a game the page lacks (iwad.js) and for those settings, crashes (crashreport.js), an experience's own page (experience.js), and main run once the device and the data are ready.
 'use strict';
 
 (function () {
@@ -99,7 +99,7 @@
   // [rc4l] The engine quit, having written its config: everything is stored and the page offers to start again, unless an error is showing.
   function ended() {
     running = false;
-    saveHome(false).finally(() => {
+    saveHome(true).finally(() => {
       if (!errorEl.hidden) return;
       keepSplash();
       setStatus('You quit the game.');
@@ -135,6 +135,10 @@
     document.getElementById('experience-name').textContent = experience.name;
   }
 
+  // [rc4l] The settings file this page plays on, and the pop-up to change it (ini.js, inidialog.js): a file chosen while the game runs is taken up by starting it again as the page did.
+  const settings = FuaIni.settings({ link: FuaIni.linkOf(made, FuaExperience.stays(made, restartArgs), location.pathname), log });
+  const ini = FuaIniDialog.begin({ box: document.getElementById('ini'), link: document.getElementById('ini-link'), canvas, settings, saveFile: download, restart: () => restart(restartArgs ? JSON.stringify(restartArgs) : undefined) });
+
   let deviceReady, runtimeReady;
   const device = new Promise((r) => (deviceReady = r));
   const runtime = new Promise((r) => (runtimeReady = r));
@@ -164,7 +168,12 @@
       const FS = Module.FS;
       Module.addRunDependency('fua-data');
       const loading = FuaData.fetchAll({ FS, more: linked, onProgress: (name, fraction) => setStatus((linked.some((f) => f.name === name) ? 'Downloading ' : 'Loading ') + name, fraction) });
-      Promise.all([loading, FuaHome.mount(FS, Module.IDBFS || FS.filesystems.IDBFS, log), FuaWads.load(FS).then((a) => { wadArgs = a; })])
+      // [rc4l] The settings an earlier build kept in the home, for the first visit since.
+      const home = FuaHome.mount(FS, Module.IDBFS || FS.filesystems.IDBFS, log).then(() => {
+        const old = FuaHome.find(FS, 'forkundera.ini');
+        return settings.prepare(old ? FuaIniFormat.fromBytes(FS.readFile(old)) : '');
+      });
+      Promise.all([loading, home, FuaWads.load(FS).then((a) => { wadArgs = a; })])
         .then(() => Module.removeRunDependency('fua-data'))
         .catch((e) => fail(String(e.message || e)));
     }],
@@ -176,7 +185,7 @@
 
   // [rc4l] The game this page asks for when it does not carry it, the player asked for their copy (iwaddialog.js), and the folder they may have given the page.
   const folder = FuaFolder.folder();
-  const iwad = FuaIwadDialog.begin({ status: statusEl, box: document.getElementById('iwad'), folder, store: FuaWads, restartArgs, experience, log });
+  const iwad = FuaIwadDialog.begin({ status: statusEl, box: document.getElementById('iwad'), folder, store: FuaWads, restartArgs, experience, settings, ini, log });
 
   FuaGpu.makeDevice(navigator.gpu).then(({ device: d, adapter }) => {
     crashes.setAdapter(adapter);
@@ -192,14 +201,16 @@
   const splash = iwad.answered.then(({ popped }) => FuaSplash.played(FuaSplash.holdMs(performance.now(), splashLength, popped || matchMedia('(prefers-reduced-motion: reduce)').matches)));
 
   let answer = null;
-  Promise.all([iwad.answered, device, runtime, splash]).then(([given]) => {
+  // [rc4l] The start waits for the settings pop-up to be out of the way, the last time just before the engine takes the page.
+  Promise.all([iwad.answered, device, runtime, splash]).then(async ([given]) => {
+    await ini.closed();
     answer = given.answer;
     for (const f of answer ? answer.files : []) Module.FS.writeFile('/' + f.name, new Uint8Array(f.data));
     if (folder.ready) Module.fuaFolder = FuaFolder.forEngine(folder, Module.FS, log);
     setStatus('Launching FUA...', 1);
     statusEl.classList.add('launching');
     return FuaSplash.painted();
-  }).then(() => {
+  }).then(ini.closed).then(() => settings.begin(Module.FS)).then(() => {
     // [rc4l] A console command, for the page's controls and for tests driving the engine; one that quits ends the engine rather than failing.
     Module.fuaCommand = (text) => {
       try { Module.ccall('fua_command', null, ['string'], [text]); }
@@ -209,10 +220,14 @@
     // [rc4l] Module.fuaSaving is the store in progress, or the last one, for tests to wait on.
     // [rc4l] The config written quietly, false when the engine could not write it.
     Module.fuaWriteConfig = () => Module.ccall('fua_write_config', 'number', [], []) !== 0;
-    saveHome = FuaHome.keeper({ FS: Module.FS, log, writeConfig: () => { if (running && !Module.fuaWriteConfig()) log('The config could not be written.'); }, onSaving: (p) => { Module.fuaSaving = p; } });
+    const writeConfig = () => {
+      if (running && !Module.fuaWriteConfig()) log('The config could not be written.');
+      return settings.keep(Module.FS);
+    };
+    saveHome = FuaHome.keeper({ FS: Module.FS, log, writeConfig, onSaving: (p) => { Module.fuaSaving = p; } });
     canvas.focus();
     running = true;
-    Module.callMain(FuaIwad.startArgs(restartArgs || (experience ? FuaExperience.argsFor(experience) : wadArgs), answer));
+    Module.callMain(FuaIni.startArgs(FuaIwad.startArgs(restartArgs || (experience ? FuaExperience.argsFor(experience) : wadArgs), answer)));
   });
 
   document.getElementById('page-tools').hidden = !FuaSplash.toolsShown(location.search);

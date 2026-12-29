@@ -198,6 +198,14 @@ static unsigned int dump_FloatBits(float v)
 	return bits;
 }
 
+// [Doruk-Aksoy] A chain head as sent, and the turns of a Death's way where its age tells one (v53).
+static void dump_Head(const SnapEntityState& e)
+{
+	fprintf(g_out, " head=%u headage=%u", (unsigned int)e.headQState, (unsigned int)e.headAge);
+	if (HeadTellsWay(e.headAge))
+		fprintf(g_out, " way=%u", (unsigned int)e.wayTurns);
+}
+
 static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 	unsigned int n, unsigned int version)
 {
@@ -207,6 +215,7 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 	case SNAPEV_BRANCHAGED:
 	case SNAPEV_BRANCHHEAD:
 	case SNAPEV_BRANCHDIED:
+	case SNAPEV_BRANCHWAY:
 	{
 		SnapEntityState e;
 		memset(&e, 0, sizeof(e));
@@ -218,9 +227,8 @@ static void dump_Event(const SnapFrame& f, BYTE type, const BYTE* p,
 		if (type != SNAPEV_BRANCH)
 			fprintf(g_out, " age=%u", (unsigned int)e.appearAge);
 		// [Kaori-Chani] And one past its chain's head, its qstate and age byte as sent (v45).
-		if ((type == SNAPEV_BRANCHHEAD) || (type == SNAPEV_BRANCHDIED))
-			fprintf(g_out, " head=%u headage=%u", (unsigned int)e.headQState,
-				(unsigned int)e.headAge);
+		if ((type == SNAPEV_BRANCHHEAD) || EventIsDeath(type))
+			dump_Head(e);
 		break;
 	}
 	case SNAPEV_PROPS:
@@ -493,14 +501,15 @@ static void dump_Walk(const SnapFrame& fIn, const BYTE* pData, unsigned int size
 		// [Kaori-Chani] A dying actor's chain head, its qstate and age byte as sent (v45).
 		if ((fullMask & SNAPGRP_HEAD) != 0)
 		{
-			if (off + SNAP_RECORD_HEAD_BYTES > size)
+			SnapEntityState headed;
+			const unsigned int headBytes = ReadHead(pData + off, size - off, version, headed);
+			if (headBytes == 0)
 			{
 				fprintf(g_out, "\n");
 				return dump_Error("head", off);
 			}
-			fprintf(g_out, " head=%u headage=%u", (unsigned int)Read16(pData + off),
-				(unsigned int)pData[off + 2]);
-			off += SNAP_RECORD_HEAD_BYTES;
+			dump_Head(headed);
+			off += headBytes;
 		}
 
 		unsigned int need = 0;

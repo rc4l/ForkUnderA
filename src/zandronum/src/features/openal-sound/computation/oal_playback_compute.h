@@ -46,6 +46,13 @@ bool ComputeShouldSetLoopPoints(unsigned int start, unsigned int end, bool softL
 // [rc4l] How many sources to make: the device's mono and stereo counts summed, or `channels` when it reports none, at most `channels`; a count past int's range (Emscripten's OpenAL reports INT_MAX for each) is just large, never negative.
 int ComputeSourceCount(int numMono, int numStereo, int channels);
 
+// [rc4l] The buffers a music stream starts with, and the most any platform has it grow to (streambuffers.h).
+constexpr int ZX_STREAM_START_BUFFERS = 4;
+constexpr int ZX_STREAM_MOST_BUFFERS = 8;
+
+// [rc4l] Whether a stream's update adds one more buffer, one an update so that a song's start costs no more than it did.
+bool ComputeStreamGrows(bool playing, int buffers, int most);
+
 // [rc4l] A source's play position as the channels read it: 0 once it has stopped, as OpenAL Soft reports, since a browser's OpenAL reports a finished sound's whole length, often a sample short, and the sound counted as cut off and played again.
 unsigned int ComputeSourcePosition(bool stopped, int sampleOffset);
 

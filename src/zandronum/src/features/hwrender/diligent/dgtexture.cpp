@@ -26,6 +26,7 @@
 #include "TextureView.h"
 #include "RefCntAutoPtr.hpp"
 #include "features/hwrender/diligent/dgdevice.h"   // [rc4l] CreateDeviceTexture
+#include "features/handoff/effects.h"   // [Doruk-Aksoy] RunOrQueueFor
 #include "features/hwrender/diligent/dgreport.h"   // [Doruk-Aksoy] DgReport
 #include "features/hwrender/diligent/dgplatform.h"   // [Doruk-Aksoy] Fua_KeepWindowResponsive
 
@@ -771,14 +772,14 @@ DIAG_ONLY_CCMD(fua_dg_sprite_crops)
 	Printf("sprite crops: %d materials (%d brightmaps), framed %.1f MB, cropped %.1f MB\n", count, brightmaps, framed / (1024.0 * 1024.0), cropped / (1024.0 * 1024.0));
 }
 
-DIAG_ONLY_CCMD(fua_dg_texalpha)
+// [Doruk-Aksoy] How much of a texture is clear, thin and solid, read from its pixels.
+static void ReportTextureAlpha(const char *name)
 {
-	if (argv.argc() < 2) { Printf("usage: fua_dg_texalpha [texture name]\n"); return; }
-	const void *mat = zx::materials::MaterialForName(argv[1]);
-	if (mat == NULL) { Printf("no material called %s\n", argv[1]); return; }
+	const void *mat = zx::materials::MaterialForName(name);
+	if (mat == NULL) { Printf("no material called %s\n", name); return; }
 	int w = 0, h = 0;
 	unsigned char *buf = zx::materials::MaterialPixels(mat, 0, w, h);
-	if (buf == NULL) { Printf("%s produced no buffer\n", argv[1]); return; }
+	if (buf == NULL) { Printf("%s produced no buffer\n", name); return; }
 	int zero = 0, low = 0, full = 0;
 	const int n = w * h;
 	for (int i = 0; i < n; i++)
@@ -789,10 +790,18 @@ DIAG_ONLY_CCMD(fua_dg_texalpha)
 		else if (a == 255) full++;
 	}
 	Printf("%s: %dx%d, alpha 0 in %.1f%%, under half in %.1f%%, fully opaque in %.1f%%\n",
-		argv[1], w, h, 100.0 * zero / n, 100.0 * low / n, 100.0 * full / n);
+		name, w, h, 100.0 * zero / n, 100.0 * low / n, 100.0 * full / n);
 	Printf("  isMasked %s, mIsTransparent %d\n",
 		zx::materials::MaterialIsMasked(mat) ? "yes" : "no", zx::materials::MaterialTransparency(mat));
 	delete[] buf;
+}
+
+DIAG_ONLY_CCMD(fua_dg_texalpha)
+{
+	if (argv.argc() < 2) { Printf("usage: fua_dg_texalpha [texture name]\n"); return; }
+	// [Doruk-Aksoy] In the handoff from a tic on its own thread, since it reads the texture's lumps, which only the main thread may.
+	const FString name = argv[1];
+	zx::handoff::RunOrQueueFor([name] { ReportTextureAlpha(name); });
 }
 
 #endif // FUA_DILIGENT

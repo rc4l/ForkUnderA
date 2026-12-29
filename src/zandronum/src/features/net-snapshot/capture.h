@@ -334,7 +334,8 @@ bool GhostSoundHandled(AActor *pActor);
 bool MirrorRemovedByScript(AActor *pActor);
 // [Kaori-Chani] Whether the server also plays this actor's sounds, as it does from level 2 in a
 // joined stream: a client path that starts one of its own leaves it to the server then.
-bool ServerPlaysActorSound(const AActor *pActor);
+// [rc4l] bCarried false asks for an actor still in the tic it spawned, by the rule SoundEventsCarry sends by.
+bool ServerPlaysActorSound(const AActor *pActor, bool bCarried = true);
 // A player's stop, which no record can carry: sent whenever the gate is on, since with it
 // off a client runs that player's states and stops the sound itself.
 // [Kaori-Chani] And another actor's, to each client holding it, once its sounds go as events.
@@ -456,6 +457,13 @@ void SetFrameCallReader(const FrameCallReader &reader);
 static const int SNAP_JUMP_TARGETS = 16;
 // [Doruk-Aksoy] The states pState's action names in its state-label arguments, as pType finds them, that it may jump to as it runs; fills out (up to maxOut) and returns how many.
 int StateJumpTargets(const FState *pState, const PClass *pType, FState **out, int maxOut);
+// [Kaori-Chani] A class's states as ended_compute.h's turns read them, alike on both ends.
+struct SnapTurnOps
+{
+	const PClass*	pType;
+	FState* next(FState* p) const;
+	int named(FState* p, FState** out, int most) const;
+};
 
 // [Doruk-Aksoy] Drops what is kept by class, frame and action declaration, all of which a restart frees.
 void ForgetClassData();

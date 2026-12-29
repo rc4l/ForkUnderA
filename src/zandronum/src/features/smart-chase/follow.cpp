@@ -128,16 +128,18 @@ void FindWay(AActor *actor, Group &group, int player, Look &look)
 
 bool Follows(const AActor *actor)
 {
-	return ComputeFollows(sv_fua_smartchase, (actor->fua_flags & FUAF_SMARTCHASE) != 0, (actor->fua_flags & FUAF_NOSMARTCHASE) != 0);
+	return ComputeFollows(Setting(), (actor->fua_flags & FUAF_SMARTCHASE) != 0, (actor->fua_flags & FUAF_NOSMARTCHASE) != 0);
 }
 
-// [Doruk-Aksoy] Whether the maps speak for this walker now: on its feet, moving, climbing and dropping as they assume, and after a living player's own body.
 bool MapsServe(AActor *actor)
 {
 	AActor *target = actor->target;
-	return (actor->flags3 & MF3_ISMONSTER) && target != NULL && target->player != NULL && target->player->mo == target && target->health > 0 &&
-		!(actor->flags & (MF_FLOAT | MF_NOGRAVITY)) && !(actor->flags2 & MF2_CANTLEAVEFLOORPIC) && actor->Speed != 0 &&
-		actor->MaxStepHeight >= 24 * FRACUNIT && actor->MaxDropOffHeight >= 24 * FRACUNIT &&
+	if (!(actor->flags3 & MF3_ISMONSTER) || target == NULL || target->player == NULL || target->player->mo != target || target->health <= 0 ||
+		(actor->flags & MF_SKULLFLY) || (actor->flags2 & MF2_CANTLEAVEFLOORPIC) || actor->Speed == 0)
+		return false;
+	if (actor->flags & (MF_FLOAT | MF_NOGRAVITY))
+		return Flies(actor);
+	return actor->MaxStepHeight >= 24 * FRACUNIT && actor->MaxDropOffHeight >= 24 * FRACUNIT &&
 		(actor->z <= actor->floorz || (actor->flags2 & MF2_ONMOBJ) || zx::slopewalk::OnSlope(actor));
 }
 
@@ -154,7 +156,13 @@ bool LookUp(AActor *actor, Look &look)
 	}
 	Group &group = g_groups[g];
 	look.group = &group;
-	look.apart = false;
+	const Served served = Serve(actor, g);
+	look.apart = served == kPenned;
+	if (served != kServed)
+	{
+		(look.apart ? g_stats.penned : g_stats.unread)++;
+		return false;
+	}
 	const Target &aim = TargetOf(group, actor->target);
 	const Cells &target = aim.cells;
 	// [Doruk-Aksoy] A player stands nowhere the maps know for a moment at most, so nobody takes it for being apart.

@@ -6066,13 +6066,14 @@ void AActor::HandleSpawnFlags ()
 	}
 	if (SpawnFlags & MTF_FRIENDLY)
 	{
-		flags |= MF_FRIENDLY;
-		// Friendlies don't count as kills!
-		if (flags & MF_COUNTKILL)
+		// [Doruk-Aksoy] uzdoom@cd6bf3eb96: asked before the thing turns friendly, since a +FRIENDLY class was never counted.
+		if (CountsAsKill())
 		{
-			flags &= ~MF_COUNTKILL;
 			level.total_monsters--;
 		}
+		flags |= MF_FRIENDLY;
+		// Friendlies don't count as kills!
+		flags &= ~MF_COUNTKILL;
 	}
 	// [Doruk-Aksoy] features/udmf-keys: UZDoom's nocount takes the thing out of the kill and item counts.
 	if (SpawnFlags & MTF_NOCOUNT)

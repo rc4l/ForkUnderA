@@ -78,6 +78,17 @@ Game data:
                                use in software projects; the full text ships beside
                                it as soundfonts/GeneralUser-GS-LICENSE.txt.
 
+Pictures in the browser build's page (web/), each program's icon, resized, beside a
+settings file that came from it:
+
+  ini-uzdoom.png               UZDoom's icon, © 2025 The UZDoom Team, CC BY-SA 4.0
+                               https://creativecommons.org/licenses/by-sa/4.0/
+                               https://github.com/UZDoom/UZDoom
+  ini-gzdoom.png               GZDoom's icon, from its GPL-3.0 source
+                               https://github.com/ZDoom/gzdoom
+  ini-zandronum.png            Zandronum's icon, from its source
+                               https://foss.heptapod.net/zandronum/zandronum-stable
+
 Bundled shared libraries. macOS and Windows downloads ship these next to the
 executable; the Linux tarball links the distribution's own copies instead and
 bundles none of them.

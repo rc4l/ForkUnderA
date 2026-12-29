@@ -162,6 +162,9 @@ bool I_WriteIniFailed ();
 unsigned int I_MSTime (void);
 unsigned int I_FPSTime();
 
+// [Doruk-Aksoy] Starts counting the CPU's cycles, as early as can be, for CalculateCPUSpeed.
+void I_StartCPUClock();
+
 // [RH] Used by the display code to set the normal window procedure
 void I_SetWndProc();
 

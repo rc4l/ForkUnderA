@@ -116,6 +116,8 @@ void *OpenMp3(PcmStream &stream)
 	}
 	stream.rate = mp3->sampleRate;
 	stream.channels = mp3->channels;
+	// [rc4l] Counted from the frame headers when no tag says, since a song of no known length loops on its first buffer.
+	stream.frames = drmp3_get_pcm_frame_count(mp3);
 	return mp3;
 }
 
@@ -159,6 +161,16 @@ bool StartsWith(const unsigned char *data, size_t size, const char *magic, size_
 	return size >= at + length && memcmp(data + at, magic, length) == 0;
 }
 
+bool IsWav(const unsigned char *data, size_t size)
+{
+	return StartsWith(data, size, "RIFF") && StartsWith(data, size, "WAVE", 8);
+}
+
+uint32_t Little32(const unsigned char *data)
+{
+	return data[0] | data[1] << 8 | data[2] << 16 | static_cast<uint32_t>(data[3]) << 24;
+}
+
 // [rc4l] An MPEG audio frame header: the sync bits, then a version, layer, bitrate and sample rate that are none of the reserved values.
 bool IsMpegFrame(const unsigned char *data, size_t size)
 {
@@ -177,9 +189,25 @@ PcmStream::~PcmStream()
 	ComputePcmClose(*this);
 }
 
+PcmSpan ComputeWavMp3Span(const unsigned char *data, size_t size)
+{
+	if (!IsWav(data, size)) return {};
+	bool mp3 = false;
+	// [rc4l] Each chunk is a name, a length and that many bytes, padded to an even count.
+	for (size_t at = 12; size - at >= 8;)
+	{
+		const size_t body = at + 8;
+		const size_t length = std::min<size_t>(Little32(data + at + 4), size - body);
+		if (StartsWith(data, size, "fmt ", at)) mp3 = length >= 2 && data[body] == 0x55 && data[body + 1] == 0;
+		else if (StartsWith(data, size, "data", at)) return mp3 ? PcmSpan{ body, length } : PcmSpan{};
+		at = std::min(body + length + (length & 1), size);
+	}
+	return {};
+}
+
 PcmFormat ComputePcmFormat(const unsigned char *data, size_t size)
 {
-	if (StartsWith(data, size, "RIFF") && StartsWith(data, size, "WAVE", 8)) return PcmFormat::Wav;
+	if (IsWav(data, size)) return ComputeWavMp3Span(data, size).size > 0 ? PcmFormat::Mp3 : PcmFormat::Wav;
 	if (StartsWith(data, size, "fLaC")) return PcmFormat::Flac;
 	if (StartsWith(data, size, "OggS")) return PcmFormat::Vorbis;
 	if (StartsWith(data, size, "ID3") || IsMpegFrame(data, size)) return PcmFormat::Mp3;
@@ -192,6 +220,9 @@ bool ComputePcmOpen(PcmStream &stream, std::vector<unsigned char> bytes)
 	const PcmFormat format = ComputePcmFormat(bytes.data(), bytes.size());
 	const PcmCodec *codec = CodecFor(format);
 	if (codec == nullptr) return false;
+	// [rc4l] An MP3 in a WAV is decoded as the MP3 alone.
+	const PcmSpan mp3 = ComputeWavMp3Span(bytes.data(), bytes.size());
+	if (mp3.size > 0) bytes = std::vector<unsigned char>(bytes.begin() + mp3.start, bytes.begin() + mp3.start + mp3.size);
 	// [rc4l] The decoders read the stream's own copy, which stays put since a stream is never copied or moved.
 	stream.bytes = std::move(bytes);
 	stream.format = format;

@@ -1003,7 +1003,7 @@ The writers that bump the stamp:
 - `GhostClearAll`: the mirrors cleared, which the next full run makes again.
 
 The inputs whose effect waits at most for the next run, about a frame in a split tic:
-- `OnSnapSound`: a sound played at its mirror at once, or a point sound kept for
+- `OnSnapSound`, `PlayLaunchSound`: a sound played at its mirror at once, or a point sound kept for
   `ghost_AttachPointSounds`, which a skipped run runs too.
 - `OnDoorSound`, `OnFloorSound`, `OnMoverSound`, `OnSoundTable`: sector sounds and the sound
   table, none of which `GhostFrame` reads.
@@ -1026,7 +1026,7 @@ The inputs whose effect waits at most for the next run, about a frame in a split
   (`ghost_PlanesMoved`), and the map reset the smoothing restarts at.
 - `ActorForNetID`, `CensusScope`, `LocalPredArrival`, `LocalPredError`, `LocalPredInstall`,
   `LocalPredLegacyWrote`, `LocalPredReset`, `LocalPredSample`, `LocalPredStamp`, `LocalPredVisit`,
-  `NoteServerPuff`, `RespawnBehindMirror`, `StopMirrorSounds`, `ServerPlaysActorSound`: a lookup,
+  `NoteServerPuff`, `RespawnBehindMirror`, `StopMirrorSounds`: a lookup,
   timing, prediction, puffs, sounds and fog, none of whose state `GhostFrame` reads.
 - `GhostsFromNetwork`: the mirrors turned on wait as a setting does; turned off, they are cleared
   through `GhostClearAll`.

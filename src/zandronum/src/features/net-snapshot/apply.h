@@ -26,6 +26,8 @@ void OnFloorSound( BYTESTREAM_s *pByteStream );
 void OnMoverSound( BYTESTREAM_s *pByteStream );
 void OnSoundTable( BYTESTREAM_s *pByteStream );
 void OnSnapSound( BYTESTREAM_s *pByteStream );
+// [rc4l] From CLIENT_SpawnMissile: the sound pMissile makes as it spawns, where the server sends none.
+void PlayLaunchSound( AActor *pMissile );
 
 // Datagrams refused as too late to count (ComputeAckTooLate), since the last
 // reset; for the frame order line.

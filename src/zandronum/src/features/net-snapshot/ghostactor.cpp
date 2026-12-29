@@ -95,6 +95,7 @@
 #include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] an actor's end
 #include "features/net-snapshot/computation/watchplay_compute.h"	// [Kaori-Chani] who is watched
 #include "features/net-snapshot/computation/shownlog_compute.h"	// [Kaori-Chani] frames shown
+#include "features/net-snapshot/computation/legacy_compute.h"	// [rc4l] who plays a new actor's sounds
 #include "features/net-snapshot/computation/lead_compute.h"	// [Kaori-Chani] players a tic on
 #include "features/net-snapshot/lead.h"
 #include "features/net-snapshot/missilelog.h"
@@ -1298,6 +1299,10 @@ static TMap<unsigned int, GhostFlightAt>	g_flights;		// by id, till they get the
 // [Kaori-Chani] By id, the generation of the occupant whose end a mirror last ran, and the mirror
 // running one now (ended.md).
 static TMap<unsigned int, unsigned int>		g_endsRan;
+// [Doruk-Aksoy] The server tic of the last Death each id ran the told way of (ms_RunWay).
+static TMap<unsigned int, int>				g_waysRan;
+// [Doruk-Aksoy] The mirror whose set goes on from a told way, whose jumps the server took none of until it rests.
+static const AActor*						g_msWayDone = NULL;
 static const AActor*						g_msEnding = NULL;
 // [Kaori-Chani] Its turns still to take, whether its record told any, and whether it met its Stop.
 static unsigned int							g_msTurns = 0;
@@ -2435,11 +2440,12 @@ bool zx::netsnapshot::GhostSoundHandled(AActor* pActor)
 	return true;
 }
 
-bool zx::netsnapshot::ServerPlaysActorSound(const AActor* pActor)
+bool zx::netsnapshot::ServerPlaysActorSound(const AActor* pActor, bool bCarried)
 {
 	BYTE stamp = 0;
 	return NETWORK_InClientMode() && (pActor != NULL) && (pActor->NetID != 0)
-		&& (pActor->player == NULL) && JoinedStamp(stamp) && (LegacyLevel() >= SNAPLEGACY_ANIM);
+		&& (pActor->player == NULL) && JoinedStamp(stamp) && (LegacyLevel() >= SNAPLEGACY_ANIM)
+		&& (ComputeAnimGoesBeforeCarry(LegacyLevel() < SNAPLEGACY_EXISTENCE, bCarried) == false);
 }
 
 bool zx::netsnapshot::CatchUpHoldsSound(AActor* pActor, int channel, int soundId)
@@ -2702,6 +2708,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_trails.Clear();
 	g_flights.Clear();
 	g_endsRan.Clear();
+	g_waysRan.Clear();
 	g_shown.Clear();
 	g_probes.Clear();
 	g_msAimPoint = NULL;
@@ -2913,6 +2920,7 @@ static void ghost_DropMirrors()
 	g_trails.Clear();
 	g_flights.Clear();
 	g_endsRan.Clear();
+	g_waysRan.Clear();
 	g_shown.Clear();
 	g_probes.Clear();
 	if (g_mirror == NULL)
@@ -4944,6 +4952,8 @@ static void ghost_CheckTurn(const AActor* pActor, FState* pState, FState* pTo)
 bool zx::netsnapshot::MirrorTakesJump(AActor* pActor, FState* pJump)
 {
 	const bool bMirror = (pActor != NULL) && ((pActor->NetworkFlags & NETFL_MIRROR) != 0);
+	if (bMirror && (g_msWayDone == pActor))
+		return false;
 	if (bMirror && (g_msEnding == pActor))
 	{
 		FState* named[SNAP_JUMP_TARGETS];
@@ -6583,6 +6593,7 @@ static unsigned int ghost_SetStateSafe(AActor* pActor, FState* pState, WORD want
 			ms_SetStateSpawning(pActor, pState, (unsigned int)g_msSetOwed);
 		else
 			pActor->SetState(pState, true);
+		g_msWayDone = NULL;
 		if (pAgeRing != NULL)
 			ms_PushChain(*pAgeRing, pState, pActor->state, pushTic, pAgeRing->clockTic, true);
 
@@ -7127,6 +7138,45 @@ static FState* ms_ToldEntry(AActor* pActor)
 
 static FState* ms_WireHead(const AActor* pActor, int& entryTic);
 
+// [Doruk-Aksoy] The states a dying mirror's Death passed before its last branch as the wire told them, into `out`, and that branch's first; NULL and none where no way is told.
+static FState* ms_WirePath(const AActor* pActor, FState** out, unsigned int& n, int& entryTic)
+{
+	n = 0;
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	WORD idx = SNAP_STATE_UNKNOWN;
+	unsigned int turns = 0;
+	if ((pId == NULL) || (GhostWayTurns(*pId, turns) == false)
+		|| (GhostHeadEntry(*pId, idx, entryTic) == false))
+		return NULL;
+	SnapTurnOps ops;
+	ops.pType = pActor->GetClass();
+	FState* const pLast = ComputeWayWalk(ghost_StateFromIndex(pActor, idx), turns, ops, out,
+		SNAP_DEATH_WALK, n);
+	n = (pLast != NULL) ? n : 0;
+	return pLast;
+}
+
+// [Doruk-Aksoy] The told way run ahead of its last branch's set, each frame's action alone on the tic the Death began, once; whether one is told.
+static bool ms_RunWay(MsRing& ring, AActor* pActor, bool bSeed, int tic, unsigned int ageTics)
+{
+	FState* path[SNAP_DEATH_WALK];
+	unsigned int n = 0;
+	int entryTic = 0;
+	if (ms_WirePath(pActor, path, n, entryTic) == NULL)
+		return false;
+	const int* const pRan = g_waysRan.CheckKey(ring.id);
+	const bool bRuns = ComputeWayRuns(bSeed, pRan != NULL, (pRan != NULL) ? *pRan : 0, entryTic);
+	g_waysRan[ring.id] = entryTic;
+	for (unsigned int k = 0; bRuns && (k < n); ++k)
+	{
+		if (ms_SpawnAt(pActor, ring.id, path[k], tic, MIN<unsigned int>(ageTics, MS_MAXOWED),
+			true) == false)
+			break;
+		ComputeMsPush(ring, (const FState*)path[k], gametic - (int)ageTics, tic, true);
+	}
+	return true;
+}
+
 // [Kaori-Chani] Where a dying mirror's death chain that lands on pState begins: the head the wire
 // told where its chain lands there, as a death can be any of its entries (B.50), and NULL none.
 // [Kaori-Chani] A projectile's without that head is the entry the server's explosion took where
@@ -7168,7 +7218,11 @@ static FState* ms_WireHead(const AActor* pActor, int& entryTic)
 	WORD idx = SNAP_STATE_UNKNOWN;
 	if ((pId == NULL) || (GhostHeadEntry(*pId, idx, entryTic) == false))
 		return NULL;
-	return ghost_StateFromIndex(pActor, idx);
+	// [Doruk-Aksoy] A told way's head is where its last branch began, on the same tic.
+	FState* path[SNAP_DEATH_WALK];
+	unsigned int n = 0;
+	FState* const pLast = ms_WirePath(pActor, path, n, entryTic);
+	return (pLast != NULL) ? pLast : ghost_StateFromIndex(pActor, idx);
 }
 
 // [Kaori-Chani] The death entry, the wire's head (c44d15), the told one or Death, Death.Extreme or
@@ -7182,7 +7236,11 @@ static FState* ms_ChainHead(AActor* pActor, FState* pState, int& chainTics)
 	FState* const pHeads[5] = { ms_WireHead(pActor, toldTic), ms_ToldEntry(pActor),
 		pActor->FindState(NAME_Death), pActor->FindState(NAME_Death, NAME_Extreme),
 		pActor->FindState(NAME_Crash) };
-	for (int k = 0; k < 5; ++k)
+	// [Doruk-Aksoy] A told way's last branch is the one the server took, so no entry's default chain stands in for it.
+	const unsigned int* const pId = g_mirrorIdOf.CheckKey(pActor);
+	unsigned int turns = 0;
+	const int heads = ((pId != NULL) && GhostWayTurns(*pId, turns)) ? 1 : 5;
+	for (int k = 0; k < heads; ++k)
 	{
 		const int tics = (pHeads[k] != NULL)
 			? ComputeMsChainTics(pHeads[k], pState, pActor->state, MsWalkOps()) : -1;
@@ -7683,12 +7741,16 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		: ((verdict == MS_JUMP) ? ms_DeathEntry(pActor, pState) : pState);
 	if (fua_snap_debug_jumplog)
 		ms_UvRecordLog(pActor, pFrom, verdict, bNamedSet);
+	const bool bWay = ms_RunWay(*pRing, pActor, verdict == MS_SEED, setTic, setAge);
 	if (verdict == MS_BEHIND)
 		ms_RunBetween(*pRing, pActor, pState, entryTic, ageTics);
-	else if (((verdict == MS_JUMP) || (verdict == MS_UNDECIDED)) && (pHead == NULL))
+	else if (((verdict == MS_JUMP) || (verdict == MS_UNDECIDED)) && (pHead == NULL)
+		&& (bWay == false))
 		ms_RunJumpPath(*pRing, pActor, pState, entryTic, ageTics);
 	ms_NoteTold(*pRing, pState, entryTic, bHeld);
 	pRing->clockTic = setTic;
+	// [Doruk-Aksoy] The branch the way ends in rests with no more jumps taken, whatever the mirror would draw.
+	g_msWayDone = (bWay && bRuns) ? pActor : NULL;
 	unsigned int aged = ms_SetAtEntry(pActor, pRing->id, pFrom, wantSprite, wantFrame,
 		(pHead != NULL) ? (BYTE)255 : wireTics, setAge, setTic, bRuns ? pRing : NULL,
 		recTic - chainTics + cut);
@@ -7701,6 +7763,7 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		aged = setAge;
 	}
 	g_msSetOwed = -1;
+	g_msWayDone = NULL;
 	pRing->bSeed = false;
 	// [Kaori-Chani] The clock stands at the entry tic plus the tics the set aged the state by.
 	pRing->clockTic = setTic + (int)aged;
@@ -8653,6 +8716,8 @@ static void ghost_DestroyLeft(unsigned int id, bool bRemake = false)
 		// [Kaori-Chani] And the end it ran, which one remade for its occupant doesn't run again.
 		if ((bRemake == false) && (g_endsRan.CountUsed() > 0))
 			g_endsRan.Remove(id);
+		if ((bRemake == false) && (g_waysRan.CountUsed() > 0))
+			g_waysRan.Remove(id);
 		// [Kaori-Chani] Its detour clock, which would refuse the next occupant's earlier tics.
 		if (g_detourRan != NULL)
 			g_detourRan[id] = 0;

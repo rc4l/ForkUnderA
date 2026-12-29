@@ -10,6 +10,8 @@ What a server writes for its clients, seen and, for tests, held back.
   makes a client report a server tic N behind the one it holds: faults a netgame scenario switches on to
   prove it fails (`ComputeNetDropMatches`, `ComputeReportedServerTic`). `fua_debug_server_stall_ms N` stalls a
   server's tick N ms once a second (`ComputeServerStallMs`, hooked after `G_Ticker` in `SERVER_Tick`).
+  `fua_debug_map_on_join <map>` has a server run `map <map>` once, as the next snapshot request arrives, so the
+  request lands before the new game starts (`ChangeMapForTest`, hooked in `SERVER_ConnectNewPlayer`).
 
 ## Owns
 
@@ -26,7 +28,7 @@ whole), `commandcapture.h` and `testfaults.h`.
 
 - `computation/commandcapture_compute.{h,cpp}` and `computation/testfaults_compute.{h,cpp}`, each with its
   `_test.cpp`.
-- `commandcapture.{h,cpp}` (the capture and its commands) and `testfaults.{h,cpp}` (the two cvars).
+- `commandcapture.{h,cpp}` (the capture and its commands) and `testfaults.{h,cpp}` (the test cvars).
 
 ## In-engine hooks
 

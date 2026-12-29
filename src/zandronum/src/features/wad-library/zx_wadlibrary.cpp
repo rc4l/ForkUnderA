@@ -6,9 +6,6 @@
 #include "features/wad-library/zx_wadlibrary.h"
 #include "features/wad-folders/zx_wadfolders.h"
 
-#include <sys/types.h>
-#include <sys/stat.h>
-
 #include <algorithm>
 #include <atomic>
 #include <mutex>
@@ -24,6 +21,7 @@
 #include "m_misc.h"
 #include "v_text.h"
 
+#include "features/fileio/computation/diskfile_compute.h"
 #include "features/wad-download/zx_filehash.h"
 #include "features/wad-download/zx_waddownload.h"
 
@@ -67,17 +65,6 @@ bool g_started = false;
 std::vector<std::pair<std::string, std::string> > g_hashes;
 
 // ---------------------------------------------------------------- the walk
-
-bool StatFile(const std::string &path, long long &size, long long &mtime)
-{
-	struct stat st;
-	if (stat(path.c_str(), &st) != 0)
-		return false;
-
-	size = static_cast<long long>(st.st_size);
-	mtime = static_cast<long long>(st.st_mtime);
-	return true;
-}
 
 // The last component of a directory path, which is what the list shows to tell copies apart.
 std::string LeafOf(const std::string &dir)
@@ -157,7 +144,7 @@ void WalkDirectory(const std::string &dir, int depth, std::vector<LibraryFile> &
 		// first precisely so a folder of screenshots costs nothing. Windows already has the size in
 		// the find data, but there is no portable accessor for it, and this is the cheap side of the
 		// scan either way.
-		if (!StatFile(path, file.size, file.mtime))
+		if (!ComputeFileStamp(path, file.size, file.mtime))
 			continue;
 
 		out.push_back(file);

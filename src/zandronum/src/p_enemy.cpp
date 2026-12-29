@@ -523,7 +523,7 @@ static int P_IsUnderDamage (AActor *actor)
 			h.ceilingDirection = ceiling->GetDirection ();
 		}
 		const bool specialHurts = !(sec->damage.flags & zx::sectordamage::kOverridesSpecial)
-			&& zx::sectordamage::ComputeSpecialDamage (sec->special).amount > 0;
+			&& zx::sectordamage::ComputeSpecialDamage (sec->special, P_UdmfSectorSpecials ()).amount > 0;
 		h.damaging = !(actor->flags9 & MF9_NOSECTORDAMAGE) && (sec->damage.amount > 0 || specialHurts);
 		h.reachesActor = (sec->damage.flags & zx::sectordamage::kHarmInAir) || actor->waterlevel
 			|| actor->z == sec->floorplane.ZatPoint (actor->x, actor->y);

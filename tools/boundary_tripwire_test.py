@@ -134,7 +134,7 @@ class BoundaryTripwire(unittest.TestCase):
         files = {'features/gamecopy/fields.h': TABLE, 'a.cpp': 'ZX_SEAM("copy/fill", Handoff);',
                  'r_sky.cpp': 'if (zx::handoff::QueuedForHandoff ({ f, 0, 0 })) return; // zx::handoff::AskMain (f, 0);',
                  'v_font.cpp': 'zx::handoff::AskMainFor ([&] { g(); }); zx::handoff::QueuedForHandoff ({ h, 0, 0 });',
-                 'features/handoff/effects.cpp': 'zx::handoff::QueueUI (e);', 'x_test.cpp': 'zx::handoff::RunOrQueue (e);'}
+                 'features/handoff/effects.cpp': 'zx::handoff::QueueUI (e);', 'x_test.cpp': 'zx::handoff::RunOrQueue (e);', 'g.cpp': 'zx::handoff::RunOrQueueFor( [n] { h( n ); } );'}
         text = doc(files, [rule, RENDER])
         self.assertIn('- sector: `floorplane`', text)
         self.assertIn('- actor: `angle`, `sprite`', text)
@@ -150,7 +150,8 @@ class BoundaryTripwire(unittest.TestCase):
         self.assertIn('- `QueuedForHandoff`: `r_sky.cpp`, `v_font.cpp`', text)
         self.assertNotIn('`AskMain`:', text)
         self.assertNotIn('QueueUI', text)
-        self.assertNotIn('RunOrQueue', text)
+        self.assertIn('- `RunOrQueueFor`: `g.cpp`', text)
+        self.assertNotIn('`RunOrQueue`', text)
 
     def test_a_readme_with_markers_is_stale_until_rewritten(self):
         self.assertIsNone(with_doc('no markers', 'x'))
