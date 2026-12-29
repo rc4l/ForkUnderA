@@ -635,6 +635,12 @@ inline bool ComputePsprEntryRuns(bool bReady, bool bHeld)
 	return (bReady == false) || bHeld;
 }
 
+// [Doruk-Aksoy] Whether a record brings up the weapon a switch told of, whose raise it is while the last weapon is still lowering here.
+inline bool ComputePsprBringsUp(bool bHeld, bool bPending)
+{
+	return (bHeld == false) && bPending;
+}
+
 //*****************************************************************************
 //	THE APPEARANCE WALK
 

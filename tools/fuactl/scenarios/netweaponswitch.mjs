@@ -18,9 +18,10 @@ export const BRANCH = "ZxBranchRaise", HEAD = "ZxHeadRaise", START = "Pistol";
 export const STEP = 48, WAIT_TICS = 20;
 // [Kaori-Chani] A gun's switches, each as many tics as lower the start weapon and raise the gun,
 // with the link's delay, and those that bring the start weapon back.
+// [Doruk-Aksoy] Twelve of each, as about one raise in nine was missed on a lagged or jittered link.
 export const LOWER_TICS = 16, MARGIN_TICS = 25;
 export const LANES = [
-  { name: "raise", gun: BRANCH, switches: 2, tics: LOWER_TICS + 2 * (WAIT_TICS + 1) + MARGIN_TICS },
+  { name: "raise", gun: BRANCH, switches: 12, tics: LOWER_TICS + 2 * (WAIT_TICS + 1) + MARGIN_TICS },
   { name: "head", gun: HEAD, switches: 12, tics: 2 * LOWER_TICS + MARGIN_TICS, chance: true },
 ];
 export const BACK_TICS = 2 * LOWER_TICS + MARGIN_TICS;

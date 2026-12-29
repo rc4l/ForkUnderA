@@ -10,10 +10,10 @@ import { BRANCH, HEAD, STEP, WAIT_TICS, LOWER_TICS, LANES, DECORATE, JITTER_MS, 
 const [raise, head] = LANES;
 
 test("the observer runs a gun's Ready entry once a switch", () => {
-  assert.deepEqual(switchFaults(raise, [0, 2], [0, 2]), []);
+  assert.deepEqual(switchFaults(raise, [0, 12], [0, 12]), []);
   assert.deepEqual(switchFaults(head, [2, 14], [3, 15]), [], "an earlier lane's fault, once");
-  assert.deepEqual(switchFaults(raise, [0, 2], [0, 4]),
-    [`the observer ran ${BRANCH}'s Ready entry 4 times in 2 switches`]);
+  assert.deepEqual(switchFaults(raise, [0, 12], [0, 24]),
+    [`the observer ran ${BRANCH}'s Ready entry 24 times in 12 switches`]);
   assert.deepEqual(switchFaults(head, [2, 14], [2, 13]),
     [`the observer ran ${HEAD}'s Ready entry 11 times in 12 switches`]);
   assert.match(switchFaults(head, [2, 13], [2, 13]).join(), /11 times in 12 .* fixture is invalid/);
@@ -44,4 +44,5 @@ test("legacy is the control, level 3 judged on a LAN, at 100 ms and jittered", (
     [["legacy", false, "", ""], ["snap3", true, "", ""], ["snap3ping100", true, "100,100", ""],
       ["snap3jitter", true, "", `0,${JITTER_MS}`]]);
   assert.ok(head.switches >= 10, "about half of the switches fail, so every run does");
+  assert.ok(raise.switches >= 12, "about one in nine fails, so most runs do");
 });
