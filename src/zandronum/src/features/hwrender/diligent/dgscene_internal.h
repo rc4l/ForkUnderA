@@ -50,6 +50,7 @@
 #include "features/hwrender/computation/materialslots_compute.h"    // [rc4l] the material array's size and the shader defines that carry it
 #include "features/hwrender/computation/planemirror_compute.h"   // [rc4l] reflective floors and ceilings   // [rc4l] a batch's pipeline, and when a resize rebuilds the targets
 #include "features/hwrender/computation/growbuffer_compute.h"   // [rc4l] the per-frame vertex streams
+#include "features/hwrender/computation/wallorder_compute.h"   // [Doruk-Aksoy] WallLine
 #include "features/hwrender/computation/texfilter_compute.h"   // [rc4l] the engine's filter modes
 #include "features/hwrender/computation/slotremap_compute.h"   // [rc4l] ANIMDEFS frames in the material array
 #include "features/hwrender/computation/lighttouch_compute.h"   // [rc4l] GL's light links
@@ -230,6 +231,7 @@ struct SceneBatch
 	int          walkId;   // [rc4l] a blended batch's one piece's PieceStackId, which the walk marks it reached by, or -1
 	int          liftSlot = -1;   // [Doruk-Aksoy] a blended batch's one piece's lift table entry, which moves where it sorts, or -1
 	int          userShader;   // [Doruk-Aksoy] the GLDEFS shader its pieces draw with (ScenePSO), or -1
+	zx::hwrender::WallLine wall;   // [Doruk-Aksoy] a blended batch's one piece's line on the map when it stands upright, which the translucent pass orders the rest by
 };
 
 // [rc4l] One dynamic draw: a contiguous span of this frame's sprite stream sharing a material, a

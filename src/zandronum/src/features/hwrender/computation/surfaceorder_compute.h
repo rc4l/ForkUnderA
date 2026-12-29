@@ -77,6 +77,15 @@ struct TranslucentHalf
 // [Doruk-Aksoy] Sorts by key, equal keys kept in their order, with halves and scratch as the radix sort's two buffers and moved as keys' second.
 void ComputeSortTranslucentOrder(std::vector<TranslucentOrder> &keys, std::vector<TranslucentHalf> &halves, std::vector<TranslucentHalf> &scratch, std::vector<TranslucentOrder> &moved);
 
+// [Doruk-Aksoy] How far behind a floor or ceiling the eye must be, in map units, before the pass leaves it out, so neither eye of a stereo view loses a sloped one.
+constexpr float kFacesAwayBy = 8.f;
+
+// [Doruk-Aksoy] Whether a floor or ceiling through (x, y, z) with unit normal n, in mesh space with y up, shows the eye its back, which the rasterizer would cull after it was sorted and sent.
+inline bool ComputeFacesAway(const float n[3], float x, float y, float z, float eyeX, float eyeY, float eyeZ)
+{
+	return n[0] * (eyeX - x) + n[1] * (eyeY - y) + n[2] * (eyeZ - z) < -kFacesAwayBy;
+}
+
 // [rc4l] A translucent draw's height span, and whether it is a piece of the level (a sprite never splits the order).
 struct BlendSpan
 {

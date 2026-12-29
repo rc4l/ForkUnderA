@@ -10,6 +10,7 @@
 #include "features/dev-mode/devmode.h"   // [Doruk-Aksoy] fua_dg_ticstats
 #include "features/viewsetup/spriteview.h"   // [Doruk-Aksoy] the view tic sprites turn to
 #include "features/hwrender/computation/pieceorder_compute.h"   // [rc4l] ComputePieceOrderKey
+#include "features/hwrender/computation/wallorder_compute.h"   // [Doruk-Aksoy] ComputeWallOrder
 #include "features/hwrender/computation/pipelineswitch_compute.h"   // [Doruk-Aksoy] fua_dg_blendorder's switch tally
 #include "features/hwrender/computation/spriteatlas_compute.h"   // [rc4l] ComputeAtlasUV, ComputeAtlasPieceEligible
 #include "features/hwrender/computation/dynlayout_compute.h"   // [rc4l] ComputeDynLayout
@@ -56,6 +57,8 @@ EXTERN_CVAR(Bool, fua_dg_premulblend)
 EXTERN_CVAR(Bool, fua_dg_rtsprites)
 // [rc4l] The translucent pass skips what the pass's walk did not reach; 0 sorts every translucent surface, to measure and compare against.
 CVAR(Bool, fua_dg_blendwalk, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] The translucent pass leaves out flats turned away and orders draws by the side of each wall they are on; 0 sorts every one by distance alone, to measure against.
+CVAR(Bool, fua_dg_blendsides, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 EXTERN_CVAR(Int, fua_dg_gpuview)
 
 // [Doruk-Aksoy] One of the frame's flat planes: its height, footprint, and the view whose walk captured it.
@@ -1079,10 +1082,12 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 	                   float cx, cy, cz;      // [rc4l] the centre too: distance alone cannot tell two
 	                                          // marks on ONE spot from two marks on two walls
 	                   float lo, hi; int layer; bool plane;   // [rc4l] height span, and its place among the translucent planes
-	                   bool flatPlane; zx::hwrender::FlatFootprint area; };   // [Doruk-Aksoy] a flat plane's flag and footprint, for flat planes' order
+	                   bool flatPlane; zx::hwrender::FlatFootprint area;   // [Doruk-Aksoy] a flat plane's flag and footprint, for flat planes' order
+	                   const zx::hwrender::WallLine *wall; };   // [Doruk-Aksoy] an upright level piece's line, for the walls' order, or NULL
 	static TArray<BlendDraw> list;
 	static TArray<const BlendDraw *> sorted;   // [Doruk-Aksoy] list's entries in draw order, pointed at rather than copied
 	list.Clear();
+	bool anyWall = false;   // [Doruk-Aksoy] whether a translucent wall is among them
 
 	const float cx = FIXED2FLOAT(viewx), cy = FIXED2FLOAT(viewy), cz = FIXED2FLOAT(viewz);
 
@@ -1091,6 +1096,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 	int visWords = 0;
 	const unsigned int *visBits = passSlot >= 0 ? zx::levelmesh::StackVisibility(visWords) : NULL;
 	const int walkSlots = zx::levelmesh::WalkSlots();
+	const bool cullsBacks = fua_dg_cull == 1 && fua_dg_blendsides;
 	for (unsigned i = 0; i < g_scene.blendBatches.Size(); i++)
 	{
 		SceneBatch &b = g_scene.batches[g_scene.blendBatches[i]];
@@ -1107,6 +1113,13 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		// [Doruk-Aksoy] Sorted and layered where the shader draws it, for a piece its lift entry moved since it was baked.
 		float sortZ = b.sortZ, lo = b.minY, hi = b.maxY;
 		zx::levelmesh::ComputeLiftedSortSpan(zx::levelmesh::LevelLifts(), b.liftSlot, sortZ, lo, hi);
+		// [Doruk-Aksoy] Water's surface seen from below, or its underside from above: the walk marks a wall by the side facing the eye but a flat by its subsector, so both faces come this far.
+		const float normal[3] = { b.normX, b.normY, b.normZ };
+		if (cullsBacks && !b.wall.upright && zx::hwrender::ComputeFacesAway(normal, b.sortX, sortZ, b.sortY, cx, cz, cy))
+		{
+			ZX_COUNT("scene/blends_facing_away", "draws", 1);
+			continue;
+		}
 		const float dx = b.sortX - cx, dy = b.sortY - cy, dz = sortZ - cz;
 		BlendDraw d;
 		d.dyn = false; d.atlas = false; d.first = b.first; d.count = b.count; d.who = -1; d.blend = b.blend;
@@ -1115,6 +1128,8 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		d.cx = b.sortX; d.cy = b.sortY; d.cz = sortZ;
 		d.lo = lo; d.hi = hi;   // [rc4l] SceneVertex y is height
 		d.flatPlane = false; d.area = { b.minX, b.maxX, b.minZ, b.maxZ };
+		d.wall = b.wall.upright ? &b.wall : NULL;
+		anyWall = anyWall || d.wall != NULL;
 		d.dist = dx*dx + dy*dy + dz*dz;
 		list.Push(d);
 	}
@@ -1162,6 +1177,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 			d.cx = r.cx; d.cy = r.cy; d.cz = r.cz;
 			d.lo = r.lo; d.hi = r.hi;
 			d.flatPlane = r.flatPlane; d.area = { r.minX, r.maxX, r.minZ, r.maxZ };
+			d.wall = NULL;
 			d.dist = dx*dx + dy*dy + dz*dz;
 			list.Push(d);
 			g_stats.dynDraws++;
@@ -1250,6 +1266,27 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		}
 		sorted.Resize(list.Size());
 		for (unsigned i = 0; i < keys.size(); i++) sorted[i] = &list[keys[i].index];
+	}
+
+	// [Doruk-Aksoy] Then what stands beyond a translucent wall goes before it and what stands on the eye's side after it, which a wall's centre cannot say of a corpse behind its foot (wallorder_compute).
+	// [Doruk-Aksoy] Decals are a stage ahead of it all, and a layer of the translucent planes is never crossed.
+	if (anyWall && fua_dg_blendsides)
+	{
+		ZX_ZONE("scene/wall_order");
+		ZX_COUNT("scene/wall_ordered", "draws", sorted.Size());
+		static std::vector<zx::hwrender::WallOrderItem> items;
+		static std::vector<unsigned> order;
+		static zx::hwrender::WallOrderScratch scratch;
+		static TArray<const BlendDraw *> byDistance;
+		items.resize(sorted.Size());
+		byDistance = sorted;
+		for (unsigned i = 0; i < sorted.Size(); i++)
+		{
+			const BlendDraw &d = *sorted[i];
+			items[i] = { d.cx, d.cy, d.wall, d.hud, d.bias ? -1 : d.layer * 2 + (d.plane ? 1 : 0) };
+		}
+		zx::hwrender::ComputeWallOrder(items, cx, cy, order, scratch);
+		for (unsigned i = 0; i < sorted.Size(); i++) sorted[i] = byDistance[order[i]];
 	}
 
 	if (g_dumpBlendOrder && g_pass.mainView)

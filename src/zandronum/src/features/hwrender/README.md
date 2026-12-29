@@ -225,6 +225,16 @@ The translucent pass sorts by `ComputeTranslucentSortKey`, the order `ComputeDra
 one 128-bit number per draw (tested to agree with the rule on every pair of 576 draws), so the sort compares
 integers rather than walking the rule.
 
+Distance alone cannot place a draw against a long or tall translucent wall, whose centre may be farther than what
+stands behind it: a corpse behind the foot of a waterfall was painted over the water. With a translucent wall in the
+pass, `ComputeWallOrder` then puts what is beyond each wall's line before it and what is on the eye's side after it,
+as `HWDrawList::SortWallIntoWall` and `SortSpriteIntoWall` do, leaving the rest back to front. Nothing is split: a
+wall crossing another's line goes by its centre, and so does a sprite standing across one. Scenario `wallorder`.
+
+Only the faces towards the eye reach that sort. The walk marks a wall by the side it is seen from, so inside water its
+outward faces are never listed, nor its inward ones from outside; a flat is marked by its subsector, so the pass leaves
+out a surface seen from behind itself (`ComputeFacesAway`). `fua_dg_blendsides 0` turns both off, to measure against.
+
 Sprites in that pass write no depth, so a flat translucent model surface (a ground disc, a ring) sorted by its
 centre painted over the feet of every monster standing on it beyond that centre. The translucent pass
 orders a model FUAMODEL names a `FlatSurface` (features/models) as a floor or ceiling over its own
