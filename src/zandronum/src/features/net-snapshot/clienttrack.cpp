@@ -238,6 +238,8 @@ struct SnapClientState
 	// Same clock for APPEAR: once a group can be withheld, every consumer of
 	// "how stale is this" needs the group's own clock.
 	WORD* lastAppearFrame;
+	// [Doruk-Aksoy] features/actor-hold: the hold edge (HoldEdgeOf) that APPEAR last went out with.
+	WORD* toldHoldEdge;
 
 	// Records the previous frame held as cosmetic, sizing the refresh quota.
 	unsigned int lastCosmeticCount;
@@ -278,6 +280,7 @@ static void snapcl_EachZeroedTable(SnapClientState& cl, Visit visit)
 	visit(cl.lastRefreshFrame, SNAP_MAXID);
 	visit(cl.lastPosFrame, SNAP_MAXID);
 	visit(cl.lastAppearFrame, SNAP_MAXID);
+	visit(cl.toldHoldEdge, SNAP_MAXID);
 	visit(cl.enterFrame, SNAP_MAXID);
 	visit(cl.wasHeld, SNAP_MAXID);
 	visit(cl.propsTold, SNAP_MAXID);
@@ -3055,7 +3058,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			// [Doruk-Aksoy] features/actor-hold: a client runs a state on by itself, so it is told the state as a hold begins and ends, and every change while one lasts.
 			const SnapFlagWords * const pHeldWords = CapturedFlagWords(cur.id);
 			const bool bHeld = (pHeldWords != NULL) && ((pHeldWords->w[SNAPFW_FUAFLAGS] & FUAF_HELD) != 0);
-			const bool bHoldOwed = ComputeHoldOwesState(HoldEdgeOf(cur.id), cl.lastAppearFrame[cur.id]);
+			const bool bHoldOwed = ComputeHoldOwesState(HoldEdgeOf(cur.id), cl.toldHoldEdge[cur.id]);
 			if (bHoldOwed)
 				mask |= SNAPGRP_APPEAR;
 
@@ -3521,7 +3524,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				if (sentMask & SNAPGRP_POS)
 					cl.lastPosFrame[cur.id] = (WORD)frame;
 				if (sentMask & SNAPGRP_APPEAR)
+				{
 					cl.lastAppearFrame[cur.id] = (WORD)frame;
+					cl.toldHoldEdge[cur.id] = HoldEdgeOf(cur.id);
+				}
 
 				++emitted;
 				if (pass == 0)

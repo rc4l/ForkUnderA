@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ANSWERS, CELLS, DECORATE, FACES, HOLD, SIDES, buildMap, buildPk3, cornerOf, historyFaults, readHistory, readSaid, saidFaults } from "../scenarios/actorhold.mjs";
+import { ANSWERS, CELLS, DECORATE, FACES, HOLD, SHOTS, SIDES, buildMap, buildPk3, cornerOf, historyFaults, readHistory, readSaid, saidFaults } from "../scenarios/actorhold.mjs";
 
 const LAST = HOLD + 70;
 const clock = (t) => `POSS${"ABCD"[Math.floor((t + 20) / 5) % 4]}`;
@@ -8,6 +8,8 @@ const heldClock = (n) => (t) => ({ sprite: clock(t <= 0 ? t : Math.max(t - n, 0)
 const attack = (t) => { const own = Math.max(t - HOLD, 0) + 1; return own < 4 ? "TROOF" : own < 8 ? "TROOG" : "POSSA"; };
 const walk = (t) => (t <= 0 ? t : Math.max(t - HOLD, 0));
 const chase = (t) => `TROO${"ABCD"[Math.floor((walk(t) + 80) / 2) % 4]}`;
+
+const shot = (t) => (t < 25 ? { sprite: "BAL1A" } : t < 40 ? { sprite: `BAL1${"CDE"[Math.floor((t - 25) / 5)]}` } : null);
 
 // [Doruk-Aksoy] Every actor as it should be `t` tics into its hold.
 const IDEAL = {
@@ -31,13 +33,21 @@ const IDEAL = {
   reheld: (t) => ({ sprite: t < 10 ? "POSSG" : clock(0) }),
   soul: (t) => ({ sprite: t <= HOLD ? "SKULD" : "SKULA", y: Math.min(t, 0) }),
   dart: (t) => ({ sprite: `BAL1${"AB"[Math.floor((walk(t) + 40) / 2) % 2]}` }),
+  ...Object.fromEntries(Object.entries(SHOTS).flat().map((name) => [name, shot])),
   morph: (t) => ({ sprite: `SPOS${"AB"[Math.floor((t + 40) / 4) % 2]}` }),
 };
 const BALLS = { shooter: (t) => (t > HOLD + 2 ? 1 : 0), posed: (t) => (t > HOLD + 2 ? 1 : 0), state: (t) => (t > HOLD + 8 ? 2 : t >= 10 ? 1 : 0) };
 const faultsWith = (world = {}, balls = {}) => {
   const all = { ...IDEAL, ...world }, shots = { ...BALLS, ...balls };
-  return historyFaults((name, t) => ({ x: 0, y: 0, z: 0, angle: 0, health: 1000, vx: 0, ...all[name](t) }), (name, t) => shots[name](t), LAST);
+  return historyFaults((name, t) => all[name](t) && { x: 0, y: 0, z: 0, angle: 0, health: 1000, vx: 0, ...all[name](t) }, (name, t) => shots[name](t), LAST);
 };
+
+test("every cell is where a server tells its actor's death at once", () => {
+  for (const { k, name } of CELLS) {
+    const [x, y] = cornerOf(k), far = Math.max(...[y, y + 512].map((edge) => Math.hypot(x + 192 - 128, edge - 256)));
+    assert.ok(far < 4096, `${name} is ${far} units away`);
+  }
+});
 
 test("a world where every hold is as it should be has no fault", () => assert.deepEqual(faultsWith(), []));
 
@@ -68,6 +78,11 @@ const WRONG = [
   ["a charge that loops after", { soul: (t) => ({ sprite: "SKULD", y: Math.min(t, 0) }) }, /not its See state/],
   ["a dart that animates", { dart: (t) => ({ sprite: `BAL1${"AB"[(t + 40) % 2]}` }) }, /held fast projectile shows/],
   ["a dart that never animates", { dart: () => ({ sprite: "BAL1A" }) }, /does not animate/],
+  ["a shot that stands on its Death", { boltever: (t) => (t < 25 ? shot(t) : { sprite: "BAL1C" }) }, /the boltever held as it hit/],
+  ["a shot that plays its Death once let go", { bolt: (t) => (t < 25 || t > HOLD + 20 ? shot(t) : { sprite: "BAL1C" }) }, /the bolt held as it hit/],
+  ["a shot that never hits", { dartever: () => ({ sprite: "BAL1A" }) }, /the dartever held as it hit/],
+  ["a Death a tic short", { bouncer: (t) => (t === 39 ? null : shot(t)) }, /the bouncer held as it hit/],
+  ["a free shot that never hits", { freebolt: () => ({ sprite: "BAL1A" }) }, /freebolt never held .* prove nothing/],
   ["a morph held too", { morph: () => ({ sprite: "SPOSA" }) }, /not its new class moving/],
 ];
 for (const [what, world, want] of WRONG) test(`${what} is a fault`, () => assert.ok(faultsWith(world).some((f) => want.test(f)), faultsWith(world).join("; ")));

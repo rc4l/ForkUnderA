@@ -1,18 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DRAWN, bestLag, drawnFaults, longestRest, offAt, samplesOf, sinceHeld } from "../scenarios/netactorhold.mjs";
+import { CELLS, SHOTS } from "../scenarios/actorhold.mjs";
+import { DRAWN, begin, bestLag, deathsOff, drawnFaults, longestRest, offAt, restFaults, samplesOf, sinceHeld } from "../scenarios/netactorhold.mjs";
 
 const TIC = 1000 / 35;
 // [Doruk-Aksoy] A machine's samples of a class that changes picture every five tics, held for `held` tics from tic 20.
 const play = ({ ms = 0, held = 30, cls = "ZxHold1", tics = 100, extra = {} } = {}) => Array.from({ length: tics }, (_, t) => {
   const own = t < 20 ? t : Math.max(20, t - held);
-  return { ms: ms + t * TIC, sprite: { ZxHold0: `POSS${"ABCD"[Math.floor(t / 5) % 4]}`, [cls]: `POSS${"ABCD"[Math.floor(own / 5) % 4]}`, ...extra }, at: { [cls]: [own, 0] }, balls: 0 };
+  return { tic: t, ms: ms + t * TIC, sprite: { ZxHold0: `POSS${"ABCD"[Math.floor(t / 5) % 4]}`, [cls]: `POSS${"ABCD"[Math.floor(own / 5) % 4]}`, ...extra }, at: { [cls]: [own, 0] }, balls: 0 };
 });
 
 test("samplesOf keeps each class's picture and spot and counts the shots", () => {
-  const [s] = samplesOf([{ ms: 5, replies: [{ actors: [{ c: "ZxHold1", sprite: "POSSA", x: 1, y: 2 }, { c: "ZxHoldBall", sprite: "BAL1A", x: 0, y: 0 }] }] }]);
-  assert.deepEqual(s, { ms: 5, sprite: { ZxHold1: "POSSA", ZxHoldBall: "BAL1A" }, at: { ZxHold1: [1, 2], ZxHoldBall: [0, 0] }, balls: 1 });
-  assert.equal(samplesOf([{ ms: 1, replies: [null] }])[0].balls, 0);
+  const [s] = samplesOf([{ tic: 7, ms: 5, replies: [{ actors: [{ c: "ZxHold1", sprite: "POSSA", x: 1, y: 2 }, { c: "ZxHoldBall", sprite: "BAL1A", x: 0, y: 0 }] }] }]);
+  assert.deepEqual(s, { tic: 7, ms: 5, sprite: { ZxHold1: "POSSA", ZxHoldBall: "BAL1A" }, at: { ZxHold1: [1, 2], ZxHoldBall: [0, 0] }, balls: 1 });
+  assert.equal(samplesOf([{ tic: 7, ms: 1, replies: [null] }])[0].balls, 0);
 });
 
 test("a client that trails the server by one lag is found at it with nothing off", () => {
@@ -37,8 +38,41 @@ test("an actor a client never drew is named", () => {
 });
 
 test("the longest rest is the hold and what was left of its frame", () => {
-  assert.equal(longestRest(play({ held: 30 }), "ZxHold1"), 31);
-  assert.equal(longestRest([], "ZxHold1"), 0);
+  const { tics, ms } = longestRest(play({ held: 30 }), "ZxHold1");
+  assert.deepEqual([tics, Math.round(ms / TIC)], [30, 30]);
+  assert.equal(longestRest(play({ held: 30 }).filter((s) => s.tic % 3 === 0 || s.tic === 20), "ZxHold1").tics >= 28, true);
+  assert.deepEqual(longestRest([], "ZxHold1"), { tics: 0, ms: 0 });
+});
+
+test("a held shot whose Death stands is off its free twin's", () => {
+  const cls = (name) => `ZxHold${CELLS.find((c) => c.name === name).k}`;
+  const world = (over = {}) => Array.from({ length: 30 }, (_, t) => {
+    const look = (from) => (t < 10 ? "BAL1A" : t < from + 15 ? `BAL1${"CDE"[Math.max(Math.floor((t - from) / 5), 0)]}` : undefined);
+    return { sprite: Object.fromEntries(Object.entries(SHOTS).flat().map((n) => [cls(n), look(over[n] ?? 10)])) };
+  });
+  assert.deepEqual(deathsOff(world()), { bolt: 0, boltever: 0, dartever: 0, bouncer: 0 });
+  assert.equal(deathsOff(world({ freebouncer: 99 })).bouncer, 15);
+  assert.equal(deathsOff(world().slice(0, 9)).bolt, 9);
+  assert.deepEqual(deathsOff(world({ bolt: 14 })), { bolt: 12, boltever: 0, dartever: 0, bouncer: 0 });
+});
+
+test("a request a lossy link took is made again, and one never heard gives up", async () => {
+  const run = async (heardAt) => {
+    let asked = 0, tics = 0;
+    const ok = await begin({}, {}, { text: () => (asked >= heardAt ? "zxbegan" : "") }, { exec: async () => { asked++; }, waitTics: async (_, n) => { tics += n; }, asks: 3, patience: 10 });
+    return [ok, asked, tics];
+  };
+  assert.deepEqual(await run(1), [true, 1, 0]);
+  assert.deepEqual(await run(2), [true, 2, 10]);
+  assert.deepEqual(await run(9), [false, 3, 30]);
+});
+
+test("a server's rest is judged by its own tics and a client's by the server's clock", () => {
+  const rest = (tics, clock = tics) => ({ tics, ms: clock * TIC }), names = ["the server", "the player"];
+  assert.deepEqual(restFaults([rest(70), rest(72)], names, 5), []);
+  assert.deepEqual(restFaults([rest(70, 63), rest(66, 63)], names, 5), []);
+  assert.match(restFaults([rest(63), rest(63)], names, 5).join(), /^the server: the walker rested 63 tics, not 70$/);
+  assert.match(restFaults([rest(70), rest(50)], names, 5).join(), /^the player: the walker rested 50 tics by the clock, not the server's 70$/);
 });
 
 test("every actor judged is one the map has", () => assert.equal(new Set(DRAWN).size, DRAWN.length));

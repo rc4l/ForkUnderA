@@ -6,7 +6,7 @@ import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { addClient } from "../src/netplay.mjs";
 import { onSnapshots, repliesEachTic, result, who } from "../src/netacs.mjs";
 import * as cap from "../src/capture.mjs";
-import { ANSWERS, CELLS, HOLD, buildPk3, readSaid } from "./actorhold.mjs";
+import { ANSWERS, CELLS, HOLD, SHOTS, buildPk3, readSaid } from "./actorhold.mjs";
 
 const TIC_MS = 1000 / 35;
 // [Doruk-Aksoy] The most a client's picture may lead the server's, as its mirrors' clock runs up to 4 tics past the newest snapshot, the most it may trail, under half of the clocks' 20 tic round so no other round fits, and how finely that is searched.
@@ -16,14 +16,16 @@ const SETTLED = 35;
 export const STARTS = [[256, 256], [128, 128], [384, 128], [128, 384]];
 export const DRAWN = ["ruler", "long", "shorter", "forever", "walker", "shooter", "posed", "pain", "killed", "caco", "demon", "latepain", "nopain", "keeps", "state", "soul", "sleeper", "wound", "reheld"];
 export const LATE = ["long", "demon", "walker"];
+// [Doruk-Aksoy] The most tics a held shot's Death may differ from its free twin's on a client, whose far mirrors take turns advancing.
+const MAX_DEATH_OFF = 3;
 const classOf = (name) => { const c = CELLS.find((x) => x.name === name); return name === "demon" ? "Demon" : c.cls; };
 const BALL = "ZxHoldBall";
 
-// [Doruk-Aksoy] A machine's samples as { ms, sprites by class, spots by class, balls }.
+// [Doruk-Aksoy] A machine's samples as { tic, ms, sprites by class, spots by class, balls }.
 export function samplesOf(replies) {
-  return replies.map(({ ms, replies: [world] }) => {
+  return replies.map(({ tic, ms, replies: [world] }) => {
     const rows = world?.actors || [];
-    return { ms, sprite: Object.fromEntries(rows.map((r) => [r.c, r.sprite])), at: Object.fromEntries(rows.map((r) => [r.c, [r.x, r.y]])), balls: rows.filter((r) => r.c === BALL).length };
+    return { tic, ms, sprite: Object.fromEntries(rows.map((r) => [r.c, r.sprite])), at: Object.fromEntries(rows.map((r) => [r.c, [r.x, r.y]])), balls: rows.filter((r) => r.c === BALL).length };
   });
 }
 
@@ -78,16 +80,49 @@ export function sinceHeld(server, samples) {
   return began ? samples.filter((s) => s.ms >= began.ms) : samples;
 }
 
-// [Doruk-Aksoy] The longest run of samples a class kept one sprite and one spot for.
+// [Doruk-Aksoy] The longest a class kept one sprite and one spot for, in its machine's own tics and by the clock, as a machine that hitches skips samples and then runs tics faster.
 export function longestRest(samples, cls) {
-  let best = 0, run = 0, was = null;
+  const best = { tics: 0, ms: 0 };
+  let since = null, was = null;
   for (const s of samples) {
     const now = `${s.sprite[cls]} ${s.at[cls]}`;
-    run = now === was ? run + 1 : 1;
+    if (now !== was) since = s;
     was = now;
-    best = Math.max(best, run);
+    best.tics = Math.max(best.tics, s.tic - since.tic);
+    best.ms = Math.max(best.ms, s.ms - since.ms);
   }
   return best;
+}
+
+// [Doruk-Aksoy] Whether the server's held walker rested its hold to `most` tics, and each client's as long by the clock as the server's; one line per machine it isn't so on.
+export function restFaults(rests, names, most) {
+  const tics = (r) => Math.round(r.ms / TIC_MS), [server, ...clients] = rests, faults = [];
+  if (Math.abs(server.tics - HOLD) > 2) faults.push(`${names[0]}: the walker rested ${server.tics} tics, not ${HOLD}`);
+  clients.forEach((r, i) => { if (Math.abs(tics(r) - tics(server)) > most) faults.push(`${names[i + 1]}: the walker rested ${tics(r)} tics by the clock, not the server's ${tics(server)}`); });
+  return faults;
+}
+
+// [Doruk-Aksoy] How many samples a client draws each held shot's Death otherwise than that of the shot never held, which hits on the same tic and whose news is lost with it.
+export function deathsOff(samples) {
+  const dying = (sprite) => /^BAL1[CDE]$/.test(sprite || "");
+  return Object.fromEntries(Object.entries(SHOTS).map(([name, free]) => {
+    const pairs = samples.map((s) => [s.sprite[classOf(name)], s.sprite[classOf(free)]]);
+    // [Doruk-Aksoy] A free shot not seen dying leaves nothing to judge by, which counts as wholly off.
+    if (!pairs.some(([, never]) => dying(never))) return [name, samples.length];
+    return [name, pairs.filter(([held, never]) => held !== never && (dying(held) || dying(never))).length];
+  }));
+}
+
+// [Doruk-Aksoy] Runs script 1 from a client, asking again where a lossy link took the request.
+export async function begin(client, server, heard, { exec = cap.exec, waitTics = cap.waitTics, asks = 6, patience = 45 } = {}) {
+  for (let ask = 0; ask < asks; ask++) {
+    await exec(client, "puke 1", { quietMs: 5 });
+    for (let t = 0; t < patience; t += 2) {
+      if (/zxbegan/.test(heard.text())) return true;
+      await waitTics(server, 2);
+    }
+  }
+  return false;
 }
 
 const record = async (machines, tics) => Promise.all(machines.map(async (m) => samplesOf(await repliesEachTic(m.c, tics, [["world.actors", { limit: 100000, all: true }]]))));
@@ -105,17 +140,21 @@ export async function judgeNetplay(set, label, { config }) {
 
   // [Doruk-Aksoy] Script 1's holds, watched from before them to a second past their end.
   const machines = [set.server, ...set.clients], heard = cap.listen(sc);
-  // [Doruk-Aksoy] The player's client runs it, so the pawn it names is a player's.
-  const watched = record(machines, 25 + HOLD + 70 + 40);
-  await cap.exec(set.clients[0].c, "puke 1", { quietMs: 60 });
-  const all = await watched;
+  // [Doruk-Aksoy] The player's client runs it, so the pawn it names is a player's, and it holds 25 tics after it began.
+  if (!await begin(set.clients[0].c, sc, heard)) return result(label, ["the server never ran the holds a client asked for"], "");
+  const all = await record(machines, 25 + HOLD + 70 + 30);
   heard.off();
   const { said } = readSaid(heard.text());
   for (const [what, want] of Object.entries(ANSWERS)) if (said[what]?.[0] !== want) faults.push(`the server: ${what} read ${said[what]?.[0]}, not ${want}`);
   judge(machines, all, DRAWN);
+  faults.push(...restFaults(all.map((s) => longestRest(s, classOf("walker"))), machines.map(who), late));
+  // [Doruk-Aksoy] Random loss may take one shot's news and leave the other's.
+  if (!config.loss) machines.slice(1).forEach((m, i) => {
+    const off = deathsOff(all[i + 1]);
+    lags.push(`${who(m)}'s held shots died ${Object.values(off).join(", ")} tics off`);
+    faults.push(...Object.entries(off).filter(([, n]) => n > MAX_DEATH_OFF).map(([name, n]) => `${who(m)}: it drew the ${name}'s Death otherwise than the shot's never held for ${n} tics`));
+  });
   machines.forEach((m, i) => {
-    const rest = longestRest(all[i], classOf("walker"));
-    if (rest < HOLD - late || rest > HOLD + 2 * late) faults.push(`${who(m)}: the walker rested ${rest} tics, not ${HOLD}`);
     const balls = all[i].at(-1).balls;
     if (balls !== 4) faults.push(`${who(m)}: it holds ${balls} shots, not one of each attack held and two of the actor sent on`);
   });
@@ -137,6 +176,8 @@ export async function judgeNetplay(set, label, { config }) {
   }
   const releasing = record(everyone, 110);
   await cap.waitTics(sc, 35);
+  // [Doruk-Aksoy] A link cut as the release goes out has it told late, by a record sent again.
+  if (config.cut) await cap.exec(sc, `fua_snap_debug_cutfrom ${Number((await sc.rpc("sim.tic", {})).leveltime)}; fua_snap_debug_cut ${config.cut}`, { quietMs: 5 });
   await cap.exec(sc, "puke 8", { quietMs: 60 });
   const after = await releasing;
   judge(everyone, after, ["ruler", ...LATE]);
@@ -149,9 +190,12 @@ export async function judgeNetplay(set, label, { config }) {
 
 const NET = { fua_snap_nolegacy: 3, sv_nomonsters: 0 };
 export const CONFIGS = onSnapshots([
-  { name: "snap3", players: 1, observers: 1, serverCvars: NET, slack: 4, jitter: 1 },
+  { name: "snap3", players: 1, observers: 1, serverCvars: NET, slack: 5, jitter: 1 },
   { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: NET, slack: 5, jitter: 2 },
   { name: "snap3loss5", players: 1, observers: 1, lag: "100,100", loss: "5,5", serverCvars: NET, slack: 5, late: 28, jitter: 2 },
+  { name: "snap3cut", players: 1, observers: 1, lag: "100,100", serverCvars: NET, cut: 12, slack: 5, late: 34, jitter: 1 },
+  // [Doruk-Aksoy] The datagram a death first goes out in is lost, so its event comes ahead of the record that ends the hold.
+  { name: "snap3deathloss", players: 1, observers: 1, lag: "200,200", serverCvars: { ...NET, fua_snap_debug_deathloss: 1 }, slack: 5, late: 9, jitter: 2 },
 ]);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netactorhold", wad: buildPk3(STARTS), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

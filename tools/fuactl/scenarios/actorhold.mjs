@@ -1,5 +1,5 @@
 // [Doruk-Aksoy] fua_HoldActor, fua_GetActorHold, fua_GetStateSprite and fua_GetStateFrame (features/actor-hold) in single player, judged tic by tic: exit 0 when a held actor keeps its frame, spot and angle for exactly its tics and
-// [Doruk-Aksoy] goes on where it was, still falls, slides, is hurt, dies, morphs and is raised, feels no pain, fires a held attack once, wears the pose a state gives it, and keeps its hold over a time freeze and a savegame.
+// [Doruk-Aksoy] goes on where it was, still falls, slides, is hurt, dies, morphs and is raised, explodes where it hits something, is picked up, feels no pain, fires a held attack once, wears the pose a state gives it, and keeps its hold over a time freeze and a savegame.
 //
 // usage:  node scenarios/actorhold.mjs [port]
 import fs from "node:fs";
@@ -21,6 +21,7 @@ const CLOCK = "  Spawn:\n    POSS A 5\n    POSS B 5\n    POSS C 5\n    POSS D 5\
 const STAND = "  Spawn:\n    POSS A -1\n    Stop\n";
 const PAIN = "  Pain:\n    POSS G 3\n    POSS G 3 A_Pain\n    Goto See\n";
 const WALK = "  See:\n    TROO AABBCCDD 1 A_Chase\n    Loop\n";
+const FLY = (death) => `  Spawn:\n    BAL1 AB 4\n    Loop\n  Death:\n    BAL1 C ${death}\n    BAL1 DE ${death}\n    Stop\n`;
 const ATTACK = `  Missile:\n    TROO E 4\n    TROO F 4\n    TROO G 4 A_SpawnItemEx("${BALL}", 0, 0, 32)\n    Goto Spawn\n`;
 // [Doruk-Aksoy] Each cell's actor in the fixture's order, one class each, its number its place; a cell with none leaves its spawn to the script.
 export const CELLS = [
@@ -53,10 +54,17 @@ export const CELLS = [
   { name: "frozen", ...monster("", CLOCK) },
   { name: "saved", ...monster("", CLOCK + PAIN) },
   { name: "reheld", ...monster("", CLOCK + PAIN) },
+  { name: "bolt", projectile: "bolt", ...monster("", FLY(5)) },
+  { name: "boltever", projectile: "bolt", ...monster("", FLY(5)) },
+  { name: "dartever", projectile: true, ...monster("", FLY(5)) },
+  { name: "bouncer", projectile: "bolt", ...monster("BounceType Heretic", FLY(5)) },
+  { name: "freebolt", projectile: "bolt", ...monster("", FLY(5)) },
+  { name: "freedart", projectile: true, ...monster("", FLY(5)) },
+  { name: "freebouncer", projectile: "bolt", ...monster("BounceType Heretic", FLY(5)) },
 ].map((cell, k) => ({ ...cell, k, tid: 100 + k, cls: cell.spawned || `ZxHold${k}`, ed: cell.ed || 20700 + k }));
 const cellOf = (name) => CELLS.find((c) => c.name === name);
 
-const actor = (c) => `actor ${c.cls}${c.projectile ? " : FastProjectile" : ""} ${c.spawned ? "" : c.ed}\n{\n  Radius ${c.projectile ? 8 : 20}\n  Height ${c.projectile ? 8 : 56}\n  ${c.projectile ? "Speed 2" : "Health 1000\n  Speed 4\n  Mass 100\n  Monster\n  -COUNTKILL"}\n  ${c.flags}\n  states\n  {\n${c.states}  }\n}\n`;
+const actor = (c) => `actor ${c.cls}${c.projectile === true ? " : FastProjectile" : ""} ${c.spawned ? "" : c.ed}\n{\n  Radius ${c.projectile ? 8 : 20}\n  Height ${c.projectile ? 8 : 56}\n  ${c.projectile ? `Speed 2${c.projectile === "bolt" ? "\n  Projectile" : ""}` : "Health 1000\n  Speed 4\n  Mass 100\n  Monster\n  -COUNTKILL"}\n  ${c.flags}\n  states\n  {\n${c.states}  }\n}\n`;
 export const DECORATE = CELLS.filter((c) => c.states).map(actor).join("") + `actor ${BALL}
 {
   +NOINTERACTION
@@ -93,14 +101,32 @@ actor ZxHoldMorph : MorphedMonster
     loop
   }
 }
+actor ZxHoldToken : Inventory
+{
+  Inventory.MaxAmount 1
+}
+actor ZxHoldItem : CustomInventory
+{
+  Radius 20
+  Height 16
+  states
+  {
+  Spawn:
+    BON1 A -1
+    stop
+  Pickup:
+    TNT1 A 0 A_GiveInventory("ZxHoldToken", 1)
+    stop
+  }
+}
 actor ZxHoldFreezer : PowerTimeFreezer
 {
   Powerup.Duration 0x7FFFFFF
 }
 `;
 
-// [Doruk-Aksoy] A cell's south-west corner.
-export const cornerOf = (k) => [1024 + PITCH[0] * (k % PER_ROW), PITCH[1] * Math.floor(k / PER_ROW)];
+// [Doruk-Aksoy] A cell's south-west corner, all of them within the 4096 units of the players' room that a server tells deaths ahead of their records in.
+export const cornerOf = (k) => [576 + PITCH[0] * (k % PER_ROW), PITCH[1] * (Math.floor(k / PER_ROW) - 2)];
 
 export function buildMap(starts = [[256, 256]]) {
   const m = new UdmfMap();
@@ -158,6 +184,8 @@ export function saidFaults({ said, faces, held, left }) {
   return faults;
 }
 
+// [Doruk-Aksoy] Each held shot and the one never held that flies beside it.
+export const SHOTS = { bolt: "freebolt", boltever: "freebolt", dartever: "freedart", bouncer: "freebouncer" };
 const looks = (r) => (r ? r.sprite : "nothing");
 const spot = (r) => (r ? [r.x, r.y, r.z, r.angle].join() : "nothing");
 
@@ -218,6 +246,15 @@ export function historyFaults(at, balls, last) {
   every(HOLD + 1, last, (t) => looks(at("soul", t)) !== "SKULA" && `the released charger shows ${looks(at("soul", t))}, not its See state`);
   every(1, HOLD, (t) => looks(at("dart", t)) !== looks(at("dart", 0)) && `the held fast projectile shows ${looks(at("dart", t))}, not ${looks(at("dart", 0))}`);
   say(looks(at("dart", HOLD + 2)) !== looks(at("dart", 0)) || looks(at("dart", HOLD + 1)) !== looks(at("dart", 0)), "the released fast projectile does not animate");
+  // [Doruk-Aksoy] Each held shot hits its cell's wall or floor and plays its whole Death on the tics the shot never held does.
+  const death = (name) => {
+    const seen = Array.from({ length: last }, (_, i) => looks(at(name, i + 1)));
+    return `Death from tic ${seen.indexOf("BAL1C") + 1} for ${["BAL1C", "BAL1D", "BAL1E"].map((look) => seen.filter((s) => s === look).length).join(", ")} tics, then ${seen.at(-1)}`;
+  };
+  for (const [name, free] of Object.entries(SHOTS)) {
+    say(/ from tic ([1-9]|[1-4]\d) for [45], 5, 5 tics, then nothing$/.test(death(free)), `the ${free} never held showed its ${death(free)}, so the held ones prove nothing`);
+    say(death(name) === death(free), `the ${name} held as it hit showed its ${death(name)}, not its ${death(free)}`);
+  }
   let morphs = new Set();
   for (let t = 12; t <= 40; t++) morphs.add(looks(at("morph", t)));
   say(morphs.has("SPOSA") && morphs.has("SPOSB"), `the actor morphed while held shows ${[...morphs]}, not its new class moving`);
@@ -225,6 +262,7 @@ export function historyFaults(at, balls, last) {
 }
 
 export const MOVES = { movekind: 2, movetic: 0, moveafter: 2, moveend: 0 };
+export const TAKES = { itemheld: 1, itemtaken: 1, itemleft: 0 };
 export const FREEZES = { frozenspent: 0, frozenend: 0 };
 const named = (said, wants) => Object.entries(wants).flatMap(([k, v]) => (said[k]?.[0] === v ? [] : [`${k} read ${said[k]?.[0]}, not ${v}`]));
 
@@ -296,12 +334,12 @@ async function judgeSave(c) {
   return faults;
 }
 
-const PASSED = "held actors kept their frame, spot and angle for exactly their tics and went on where they were; they fell, slid, were hurt, killed, raised and morphed as ever, felt no pain, fired a held attack once, wore their poses, and kept their tics over a time freeze and a savegame";
+const PASSED = "held actors kept their frame, spot and angle for exactly their tics and went on where they were; they fell, slid, were hurt, killed, raised, morphed, exploded and picked up as ever, felt no pain, fired a held attack once, wore their poses, and kept their tics over a time freeze and a savegame";
 
 export async function judgeLaunch(c, inst, label) {
   await cap.waitTics(c, 5);
   const faults = await judgeHistory(c);
-  faults.push(...await judgeScript(c, 3, 120, MOVES), ...await judgeScript(c, 4, 90, FREEZES), ...await judgeSave(c));
+  faults.push(...await judgeScript(c, 3, 120, MOVES), ...await judgeScript(c, 4, 90, FREEZES), ...await judgeScript(c, 11, 60, TAKES), ...await judgeSave(c));
   return result(label, faults, PASSED);
 }
 

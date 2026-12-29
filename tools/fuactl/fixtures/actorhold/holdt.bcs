@@ -6,10 +6,13 @@
 enum {
    C_RULER = 0, C_LONG = 1, C_SHORTER = 2, C_FOREVER = 3, C_WALKER = 4, C_SHOOTER = 5, C_POSED = 6, C_FALLER = 7, C_SLIDER = 8, C_RISER = 9,
    C_PAIN = 10, C_KILLED = 11, C_CACO = 12, C_CORPSE = 13, C_DEMON = 14, C_LATEPAIN = 15, C_NOPAIN = 16, C_PAINLESS = 17, C_KEEPS = 18, C_STATE = 19,
-   C_SOUL = 20, C_MOVE = 21, C_SLEEPER = 22, C_DART = 23, C_WOUND = 24, C_MORPH = 25, C_FROZEN = 26, C_SAVED = 27, C_REHELD = 28, CELLS = 29
+   C_SOUL = 20, C_MOVE = 21, C_SLEEPER = 22, C_DART = 23, C_WOUND = 24, C_MORPH = 25, C_FROZEN = 26, C_SAVED = 27, C_REHELD = 28,
+   C_BOLT = 29, C_BOLTEVER = 30, C_DARTEVER = 31, C_BOUNCER = 32,
+   C_FREEBOLT = 33, C_FREEDART = 34, C_FREEBOUNCER = 35, CELLS = 36
 };
 #define PLAYER 50
 #define HOLD 70
+#define ITEM 51
 
 function int Actor( int cell ) { return 100 + cell; }
 function int Target( int cell ) { return 200 + cell; }
@@ -28,6 +31,7 @@ function void Hurt( int cell, int damage ) {
 }
 
 script 1 ( void ) net {
+   Log( s: "zxbegan" );
    Thing_ChangeTID( 0, PLAYER );
    for ( int i = 0; i < CELLS; ++i ) {
       // [Doruk-Aksoy] Puts every clock in step, as an actor of the map starts at a random tic of its first frame.
@@ -66,6 +70,10 @@ script 1 ( void ) net {
    }
    fua_HoldActor( Actor( C_POSED ), HOLD, "Pain" );
    fua_HoldActor( Actor( C_REHELD ), HOLD, "Pain" );
+   fua_HoldActor( Actor( C_BOLT ), HOLD );
+   for ( int flying = C_BOLTEVER; flying <= C_BOUNCER; ++flying ) {
+      fua_HoldActor( Actor( flying ), -1 );
+   }
    Face( "demon", Actor( C_DEMON ), "Pain" );
    Face( "demonsee", Actor( C_DEMON ), "See" );
    Face( "latepain", Actor( C_LATEPAIN ), "Pain" );
@@ -89,6 +97,13 @@ script 1 ( void ) net {
    Delay( 1 );
    SetActorVelocity( Actor( C_SLIDER ), 8.0, 0, 0, false, false );
    SetActorVelocity( Actor( C_RISER ), 0, 0, 10.0, false, false );
+   for ( int shot = C_BOLT; shot < C_BOUNCER; ++shot ) {
+      SetActorVelocity( Actor( shot ), 0, 16.0, 0, false, false );
+   }
+   SetActorVelocity( Actor( C_FREEBOLT ), 0, 16.0, 0, false, false );
+   SetActorVelocity( Actor( C_FREEDART ), 0, 16.0, 0, false, false );
+   SetActorVelocity( Actor( C_BOUNCER ), 0, 0, -8.0, false, false );
+   SetActorVelocity( Actor( C_FREEBOUNCER ), 0, 0, -8.0, false, false );
    Delay( 4 );
    Say( "shorter", fua_HoldActor( Actor( C_SHORTER ), 10 ) );
    Hurt( C_PAIN, 5 );
@@ -192,3 +207,15 @@ script 9 ( void ) clientside {
 }
 
 script 10 ( void ) { ACS_ExecuteAlways( 9, 0 ); }
+
+// [Doruk-Aksoy] An item held for good that the player walks over: taken, it must go from the world.
+script 11 ( void ) {
+   SpawnForced( "ZxHoldItem", GetActorX( 0 ), GetActorY( 0 ) + 64.0, 0, ITEM, 0 );
+   Say( "itemheld", fua_HoldActor( ITEM, -1 ) );
+   Delay( 5 );
+   SetActorVelocity( 0, 0, 12.0, 0, false, false );
+   Delay( 35 );
+   Say( "itemtaken", CheckInventory( "ZxHoldToken" ) );
+   Say( "itemleft", ThingCountName( "ZxHoldItem", 0 ) );
+   Log( s: "zxtaken" );
+}

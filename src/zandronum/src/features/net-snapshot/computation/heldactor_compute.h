@@ -11,11 +11,14 @@ namespace zx { namespace netsnapshot {
 // [Doruk-Aksoy] A held mirror's tics left: the record's, at least 1, and -1 for a state without end.
 int ComputeMirrorHoldTics(int recordTics, int stateTics);
 
-// [Doruk-Aksoy] Whether a client still owes the state it holds since a hold began or ended on `edge`, by frames that wrap at 16 bits, 0 for none.
-bool ComputeHoldOwesState(unsigned short edge, unsigned short toldAt);
+// [Doruk-Aksoy] An id's count of holds begun and ended, one more where its actor's last capture found it the other way.
+unsigned short ComputeHoldEdge(unsigned short edge, bool sameActor, bool wasHeld, bool held);
 
-// [Doruk-Aksoy] The capture frame that finds a hold begun or ended, as its low word, never 0.
-unsigned short ComputeHoldEdge(unsigned int frame);
+// [Doruk-Aksoy] Whether a client is owed the state again, `told` being the count its last told state went out with.
+bool ComputeHoldOwesState(unsigned short edge, unsigned short told);
+
+// [Doruk-Aksoy] Whether a mirror flagged held stands still, which one told dead since its flags came doesn't.
+bool ComputeMirrorHeld(bool flagged, bool died, int diedTic, int flagsTic);
 
 // [Doruk-Aksoy] A state's age without the tics it was held in it, 0 while held, as those left are then told as they stand.
 int ComputeUnheldAge(int age, int heldTics, bool held);

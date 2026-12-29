@@ -2060,6 +2060,7 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 	if (zx::sticky::TryBegin (mo, line, target))
 		return;
 	zx::netsnapshot::NoteMissileEnded (mo, target);
+	zx::actorhold::Forget (mo);	// [Doruk-Aksoy] features/actor-hold: its hold ends before its death states
 	// [rc4l] features/decals: how it was moving, for an angled mark, before the velocity is thrown away.
 	const fixed_t fuaVelX = mo->velx, fuaVelY = mo->vely, fuaVelZ = mo->velz;
 
@@ -2276,6 +2277,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 		if (!(BounceFlags & BOUNCE_MBF)) // Heretic projectiles die, MBF projectiles don't.
 		{
 			flags |= MF_INBOUNCE;
+			zx::actorhold::Forget (this);	// [Doruk-Aksoy] features/actor-hold: its hold ends before its death states
 			SetState (FindState(NAME_Death));
 			flags &= ~MF_INBOUNCE;
 			return false;

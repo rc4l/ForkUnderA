@@ -139,7 +139,9 @@ bandwidth](design.md#5-interest-management-and-bandwidth)).
 
 Neither withholds APPEAR for an actor held still (`features/actor-hold`, `FUAF_HELD` in its FLAGS words):
 the client's walk would run on from the state it holds, so it is told every state change during a
-hold, and the state again as one begins and ends (`HoldEdgeOf`, `ComputeHoldOwesState`).
+hold, and the state again as one begins and ends: `toldHoldEdge` keeps the count of the actor's holds
+begun and ended (`HoldEdgeOf`) that its last APPEAR went out with, and any other count owes it
+(`ComputeHoldOwesState`).
 
 ## Data structures
 

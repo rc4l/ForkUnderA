@@ -100,7 +100,7 @@ on an actor with 60 tics left leaves 10, and shows its own frame again.</li>
 </tbody>
 </table>
 <ul>
-<li><strong>Death ends a hold</strong> and the actor dies as ever. So does a morph. A raised monster is free.</li>
+<li><strong>Death ends a hold</strong> and the actor dies as ever. So does a morph, a projectile hitting something, or an item being picked up. A raised monster is free.</li>
 <li><strong><code>SetActorState</code></strong> on a held actor puts it in the new state, runs that frame's action, and
 holds it there for the rest of its time.</li>
 <li><strong>A charge ends</strong>: a Lost Soul held in flight stops where it is and hunts again after.</li>
@@ -120,6 +120,8 @@ state isn't entered, so no action runs and no sound plays, and the actor's own f
 <code>"Pain.Fire"</code> falls back to <code>"Pain"</code>.</p>
 <p><code>fua_GetStateSprite</code> and <code>fua_GetStateFrame</code> give the same frame without holding anything.</p>
 <h2 id="online">Online</h2>
+<p>Online, holds need the snapshot netcode at level 3 (<code>fua_snap_nolegacy 3</code> on the server). At lower levels
+the server still holds the actor, but clients draw it animating.</p>
 <p>The server decides, and every client draws the same frame for the whole hold, players who join during it included.
 On a client <code>fua_GetActorHold</code> reads -1 for any actor the server holds.</p>
 <h2 id="examples">Examples</h2>

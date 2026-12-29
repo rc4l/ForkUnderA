@@ -12,17 +12,19 @@ int ComputeMirrorHoldTics(int recordTics, int stateTics)
 	return recordTics > 0 ? recordTics : 1;
 }
 
-bool ComputeHoldOwesState(unsigned short edge, unsigned short toldAt)
+unsigned short ComputeHoldEdge(unsigned short edge, bool sameActor, bool wasHeld, bool held)
 {
-	if (edge == 0)
-		return false;
-	return toldAt == 0 || (short)(unsigned short)(edge - toldAt) > 0;
+	return sameActor && wasHeld != held ? (unsigned short)(edge + 1) : edge;
 }
 
-unsigned short ComputeHoldEdge(unsigned int frame)
+bool ComputeHoldOwesState(unsigned short edge, unsigned short told)
 {
-	const unsigned short low = (unsigned short)(frame & 0xFFFF);
-	return low != 0 ? low : 1;
+	return edge != told;
+}
+
+bool ComputeMirrorHeld(bool flagged, bool died, int diedTic, int flagsTic)
+{
+	return flagged && !(died && diedTic > flagsTic);
 }
 
 int ComputeUnheldAge(int age, int heldTics, bool held)

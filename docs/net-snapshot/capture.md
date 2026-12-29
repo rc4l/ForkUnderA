@@ -266,8 +266,9 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   The capture sets a non-player's `SNAPMISC_RIDDEN` from its `StuckCount`.
 - `NoteHeldTic`, `HoldEdgeOf`: an actor `fua_HoldActor` holds still (`features/actor-hold`). Each tic its
   hold skips its state clock is noted beside its entry's note, and left out of the state's age, which
-  is 0 while it is held (`ComputeUnheldAge`). `snap_StampAges` keeps the capture that found a hold begun
-  or ended (`ComputeHoldEdge`), from which each client owes the state again ([clienttrack.md](clienttrack.md)).
+  is 0 while it is held (`ComputeUnheldAge`). `snap_StampAges` counts the holds begun and ended
+  (`ComputeHoldEdge`), and each client is owed the state again as the count moves
+  ([clienttrack.md](clienttrack.md)).
 - `SuppressesLegacySprite`: `SERVERCOMMANDS_SetThingSpriteFrame`'s test, the same answer; a send
   to everyone marks a non-player's id at any level, since a level-2 mirror draws from its state too.
   The next capture keeps the sprite and frame with the qstate while they differ from that state's,

@@ -14,23 +14,44 @@ TEST(HeldActor, AHeldMirrorStandsOnTheRecordsTics)
 	EXPECT_EQ(ComputeMirrorHoldTics(255, -1), -1);
 }
 
-TEST(HeldActor, AClientOwesTheStateUntilToldSinceTheEdge)
+TEST(HeldActor, AnEdgeCountsAnActorsHoldsBegunAndEnded)
 {
-	EXPECT_FALSE(ComputeHoldOwesState(0, 0));
-	EXPECT_FALSE(ComputeHoldOwesState(0, 9));
-	EXPECT_TRUE(ComputeHoldOwesState(9, 0));
-	EXPECT_TRUE(ComputeHoldOwesState(9, 8));
-	EXPECT_FALSE(ComputeHoldOwesState(9, 9));
-	EXPECT_FALSE(ComputeHoldOwesState(9, 10));
-	EXPECT_TRUE(ComputeHoldOwesState(3, 65530));
-	EXPECT_FALSE(ComputeHoldOwesState(65530, 3));
+	EXPECT_EQ(ComputeHoldEdge(4, true, false, true), 5);
+	EXPECT_EQ(ComputeHoldEdge(4, true, true, false), 5);
+	EXPECT_EQ(ComputeHoldEdge(4, true, true, true), 4);
+	EXPECT_EQ(ComputeHoldEdge(4, true, false, false), 4);
+	EXPECT_EQ(ComputeHoldEdge(4, false, false, true), 4);
+	EXPECT_EQ(ComputeHoldEdge(65535, true, false, true), 0);
 }
 
-TEST(HeldActor, AnEdgeIsItsFramesLowWordAndNeverNone)
+// [Doruk-Aksoy] Captures at 35 a second for an hour, past the 16 bits a frame number once wrapped at.
+TEST(HeldActor, AStateIsOwedOnceAnEdgeHoweverLongAfterOrBefore)
 {
-	EXPECT_EQ(ComputeHoldEdge(7), 7);
-	EXPECT_EQ(ComputeHoldEdge(0x10007), 7);
-	EXPECT_EQ(ComputeHoldEdge(0x20000), 1);
+	unsigned short edge = 0, told = 0;
+	int sends = 0;
+	bool was = false;
+	for (int capture = 0; capture < 126000; ++capture)
+	{
+		const bool held = capture >= 40000 && capture < 40070;
+		edge = ComputeHoldEdge(edge, true, was, held);
+		was = held;
+		if (ComputeHoldOwesState(edge, told))
+		{
+			++sends;
+			told = edge;
+			EXPECT_TRUE(capture == 40000 || capture == 40070) << capture;
+		}
+	}
+	EXPECT_EQ(sends, 2);
+}
+
+TEST(HeldActor, AMirrorToldDeadSinceItsFlagsIsNotHeld)
+{
+	EXPECT_TRUE(ComputeMirrorHeld(true, false, 0, 100));
+	EXPECT_FALSE(ComputeMirrorHeld(true, true, 110, 100));
+	EXPECT_TRUE(ComputeMirrorHeld(true, true, 90, 100));
+	EXPECT_FALSE(ComputeMirrorHeld(false, false, 0, 100));
+	EXPECT_FALSE(ComputeMirrorHeld(false, true, 110, 100));
 }
 
 TEST(HeldActor, AStatesAgeLeavesOutItsHeldTics)

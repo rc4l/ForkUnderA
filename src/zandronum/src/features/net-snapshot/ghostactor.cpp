@@ -7778,11 +7778,14 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		ComputeMsPush(*pRing, pActor->state, gametic, pRing->clockTic, bRuns);
 }
 
+// [Doruk-Aksoy] A walk's tics with no limit but its steps.
+static const unsigned int SNAP_HOLD_ANYWALK = 0xFFFF;
+
 // [Doruk-Aksoy] features/actor-hold: a held mirror stands in the record's state on its tics left, and one just released walks on from there to the mirrors' clock; true while it stands, animTics being this frame's to run once released.
 static bool ghost_HoldStep(unsigned int id, AActor* pActor, FState* pWireState, const SnapGhostPose& pose,
 	MsRing* pRing, WORD wantSprite, BYTE wantFrame, int& animTics)
 {
-	const bool bHeld = (pActor->fua_flags & FUAF_HELD) != 0;
+	const bool bHeld = GhostHeld(id, (pActor->fua_flags & FUAF_HELD) != 0);
 	if ((bHeld == false) && (g_wasHeld[id] == 0))
 		return false;
 	g_wasHeld[id] = bHeld ? 1 : 0;
@@ -7803,9 +7806,15 @@ static bool ghost_HoldStep(unsigned int id, AActor* pActor, FState* pWireState, 
 	{
 		const int leaves = ghost_FrozenLeaves(id, pActor, pose.appearToldTics,
 			ComputeRecordLeaves(NewestGameTic() - (int)pose.appearAgeTics - 1, pose.tics, -1));
-		const int walked = ms_MirrorLeaves(pActor, pWireState, pose.appearAgeTics);
-		const int run = ComputeReleasedRun(walked, leaves);
-		// [Doruk-Aksoy] One whose walk doesn't lead to the record's state is set by the record, as any mirror.
+		int run = ComputeReleasedRun(ms_MirrorLeaves(pActor, pWireState, pose.appearAgeTics), leaves);
+		// [Doruk-Aksoy] A release told late, its first record lost, finds the server further along the same walk, so the mirror enters the record's state and runs on from its entry.
+		if ((run < 0) && (leaves >= 0) && (ms_MirrorLeaves(pActor, pWireState, SNAP_HOLD_ANYWALK) >= 0))
+		{
+			ms_RecordSet(pRing, pActor, pWireState, true, false, wantSprite, wantFrame, pose.tics, 0, 0,
+				SNAPPROBE_ROUTE_RECORD);
+			run = ComputeReleasedRun(ms_MirrorLeaves(pActor, pWireState, pose.appearAgeTics), leaves);
+		}
+		// [Doruk-Aksoy] One whose walk doesn't lead to the record's state, a Death's, is set by the record, as any mirror.
 		if (run < 0)
 			return false;
 		animTics = run;

@@ -488,8 +488,6 @@ static WORD snap_MonsterTarget(AActor * pActor)
 // [Kaori-Chani] Each id's pulse or stealth fade track, the anchor its word and FADE group carry.
 static SnapFadeTrack g_fadeTrack[SNAP_MAXID];
 
-static unsigned int	g_snapFrame = 0;
-
 // [Kaori-Chani] Each id's actor, its state and that state's entry, and the tic it spawned on, for
 // APPEAR's and an enter's ages (v42).
 struct SnapAgeTrack
@@ -498,7 +496,7 @@ struct SnapAgeTrack
 	WORD			qstate;
 	SnapEntryTrack	entry;
 	int				spawnTic;
-	// [Doruk-Aksoy] features/actor-hold: whether the last capture found it held, and the one that found that changed.
+	// [Doruk-Aksoy] features/actor-hold: whether the last capture found it held, and how often that changed.
 	bool			held;
 	WORD			holdEdge;
 };
@@ -731,10 +729,7 @@ static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 	const bool bNewState = (t.pActor != pActor) || (t.qstate != out.qstate);
 	// [Doruk-Aksoy] features/actor-hold: each client owes the state again once a hold begins or ends (ComputeHoldOwesState).
 	const bool bHeld = (pActor->fua_flags & FUAF_HELD) != 0;
-	if (t.pActor != pActor)
-		t.holdEdge = 0;
-	else if (t.held != bHeld)
-		t.holdEdge = ComputeHoldEdge(g_snapFrame + 1);
+	t.holdEdge = ComputeHoldEdge(t.holdEdge, t.pActor == pActor, t.held, bHeld);
 	t.held = bHeld;
 	if (t.pActor != pActor)
 	{
@@ -994,6 +989,7 @@ static void snap_CaptureActor(AActor* pActor, SnapEntityState& out)
 
 static bool				g_snapInitialized = false;
 static SnapEntityState* g_prevState = NULL;		// indexed by NetID
+static unsigned int	g_snapFrame = 0;
 // Map loads on this server, on every SVC2_SNAPSHOT and SnapJoin, compared
 // serially; a client accepts only its joined map's stamp.
 namespace zx { namespace netsnapshot {
