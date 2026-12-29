@@ -3,9 +3,10 @@
 //
 // usage:  node scenarios/netactorhold.mjs [port]
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { addClient } from "../src/netplay.mjs";
+import { addClient, readEngineLog } from "../src/netplay.mjs";
 import { actorRows, onSnapshots, repliesEachTic, result, who } from "../src/netacs.mjs";
 import * as cap from "../src/capture.mjs";
+import { serverReport } from "./netdeathloss.mjs";
 import { ANSWERS, CELLS, HOLD, SHOTS, buildPk3, readSaid } from "./actorhold.mjs";
 
 const TIC_MS = 1000 / 35;
@@ -134,6 +135,14 @@ export function crumbFaults(rows) {
   });
 }
 
+// [Doruk-Aksoy] What a server's log says its reference check found wrong after its acks, where what it takes a client to hold, and since when, isn't what that client was told.
+export function referenceFaults(log) {
+  const lines = [...String(log ?? "").matchAll(/reference check: (\d+) in flight, (\d+) DIFFER \| (\d+) at rest, (\d+) DIFFER/g)].map((m) => m.slice(1).map(Number));
+  const [flying, flyingOff, resting, restingOff] = [0, 1, 2, 3].map((i) => lines.reduce((sum, l) => sum + l[i], 0));
+  if (!flying || !resting) return ["its reference check never ran"];
+  return flyingOff + restingOff ? [`it took a client to hold otherwise than told for ${flyingOff} of ${flying} records in flight and ${restingOff} of ${resting} at rest`] : [];
+}
+
 const record = async (machines, tics) => Promise.all(machines.map(async (m) => samplesOf(await repliesEachTic(m.c, tics, [["world.actors", { limit: 100000, all: true }]]))));
 
 export async function judgeNetplay(set, label, { config }) {
@@ -202,16 +211,24 @@ export async function judgeNetplay(set, label, { config }) {
   const { said: crumbSaid } = readSaid(crumbs.text());
   for (const [what, want] of Object.entries({ crumbheld: 1, crumbsleft: 0 })) if (crumbSaid[what]?.[0] !== want) faults.push(`the server: ${what} read ${crumbSaid[what]?.[0]}, not ${want}`);
   for (const m of everyone.slice(1)) faults.push(...crumbFaults(await actorRows(m.c, { all: true })).map((f) => `${who(m)}: ${f}`));
+  if (config.serverCvars.fua_snap_debug_refcheck) {
+    await serverReport(set);
+    // [Doruk-Aksoy] The report's later lines, the check's among them, follow the one waited for.
+    await cap.waitTics(sc, 5);
+    faults.push(...referenceFaults(readEngineLog(set.server.inst)).map((f) => `the server: ${f}`));
+  }
   const r = result(label, faults, "every client drew each held actor as the server did, through its hold and after, and a player who joined during one saw it held and then let go");
   return { ...r, line: `${r.line} (${lags.join(", ")})` };
 }
 
 const NET = { fua_snap_nolegacy: 3, sv_nomonsters: 0 };
+// [Doruk-Aksoy] Lost records are what the server's reference check is for.
+const LOSSY = { ...NET, fua_snap_debug_refcheck: 1 };
 export const CONFIGS = onSnapshots([
   { name: "snap3", players: 1, observers: 1, serverCvars: NET, slack: 5, jitter: 1 },
   { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: NET, slack: 5, jitter: 2 },
-  { name: "snap3loss5", players: 1, observers: 1, lag: "100,100", loss: "5,5", serverCvars: NET, slack: 5, late: 28, jitter: 2 },
-  { name: "snap3cut", players: 1, observers: 1, lag: "100,100", serverCvars: NET, cut: 12, slack: 5, late: 34, jitter: 1 },
+  { name: "snap3loss5", players: 1, observers: 1, lag: "100,100", loss: "5,5", serverCvars: LOSSY, slack: 5, late: 28, jitter: 2 },
+  { name: "snap3cut", players: 1, observers: 1, lag: "100,100", serverCvars: LOSSY, cut: 12, slack: 5, late: 34, jitter: 1 },
   // [Doruk-Aksoy] The datagram a death first goes out in is lost, so its event comes ahead of the record that ends the hold.
   { name: "snap3deathloss", players: 1, observers: 1, lag: "200,200", serverCvars: { ...NET, fua_snap_debug_deathloss: 1 }, slack: 5, late: 9, jitter: 2 },
 ]);

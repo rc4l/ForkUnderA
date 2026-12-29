@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
-
-// [Doruk-Aksoy] A held actor (features/actor-hold) on a snapshot server: when a client owes its state again, the age sent, and how its mirror stands and goes on.
+//
+// Description: A held actor (features/actor-hold) on a snapshot server: when a client is owed its
+// state again, the age sent, and how its mirror stands and goes on. Pure: capture.cpp,
+// clienttrack.cpp and ghostactor.cpp ask it.
+//
 
 #ifndef ZX_HELDACTOR_COMPUTE_H
 #define ZX_HELDACTOR_COMPUTE_H

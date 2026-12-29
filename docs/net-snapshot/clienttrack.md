@@ -34,8 +34,8 @@ one is out of the reckoning as its datagram is resolved.
 
 With `fua_snap_debug_refcheck` on (off by default, costing nothing then), every ack also checks each
 client's references apart: every id with a record in flight against `believed` with those records
-merged over, every present id with none against `believed`, and every psprite against its newest
-record in flight or `psprBelieved`. `[snap] reference check` counts those that differ. It checks the
+merged over, every present id with none against `believed`, both with the frame and the hold count
+their APPEAR went out with, and every psprite against its newest record in flight or `psprBelieved`. `[snap] reference check` counts those that differ. It checks the
 invariant optimistic referencing rests on directly, where the client's checksum loses most of its
 coverage under heavy loss by design, since a record settles only once every loss behind it is
 repaired.
@@ -146,6 +146,12 @@ hold, and the state again as one begins and ends: `toldHoldEdge` keeps the count
 begun and ended (`HoldEdgeOf`) that its last APPEAR went out with, and any other count owes it
 (`ComputeHoldOwesState`). As a record is lost it goes back, with `sent`, to the count last
 acknowledged (`ackedHoldEdge`), or the resend would tell a release without the state it runs on from.
+
+`lastAppearFrame`, the frame APPEAR last went out, is where that walk starts, so it goes back with
+`sent` too, to the frame of the last APPEAR acknowledged (`ackedAppearFrame`), and forward again over
+the records in flight. Left at the lost record's frame, the walk from the older state is too short, and
+where it lands on the server's state by chance the client is told nothing for up to
+`SNAP_APPEAR_MAX_TICS`.
 
 ## Data structures
 

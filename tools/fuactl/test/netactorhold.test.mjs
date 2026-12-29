@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CELLS, SHOTS } from "../scenarios/actorhold.mjs";
-import { DRAWN, begin, bestLag, crumbFaults, deathsOff, drawnFaults, longestRest, offAt, restFaults, samplesOf, sinceHeld } from "../scenarios/netactorhold.mjs";
+import { DRAWN, begin, bestLag, crumbFaults, deathsOff, drawnFaults, longestRest, offAt, referenceFaults, restFaults, samplesOf, sinceHeld } from "../scenarios/netactorhold.mjs";
 
 const TIC = 1000 / 35;
 // [Doruk-Aksoy] A machine's samples of a class that changes picture every five tics, held for `held` tics from tic 20.
@@ -113,4 +113,11 @@ test("an actor removed while held leaves none of its last frame's effects, the o
   assert.deepEqual(crumbFaults(rows(0, 1, 1)), []);
   assert.deepEqual(crumbFaults(rows(1, 1, 2)), ["the actor held until it was removed left 1 of its last frame's effects, not 0", "the actor never held left 2 of its last frame's effects, not 1"]);
   assert.equal(crumbFaults(null).length, 2);
+});
+
+test("a server that takes a client to hold what it was never told is named, over every report, and one that never checked is too", () => {
+  const line = (a, b, c, d) => `[snap] reference check: ${a} in flight, ${b} DIFFER | ${c} at rest, ${d} DIFFER | 64 psprites, 0 DIFFER\n`;
+  assert.deepEqual(referenceFaults(line(9, 0, 40, 0) + line(5, 0, 20, 0)), []);
+  assert.deepEqual(referenceFaults(line(9, 0, 40, 3) + line(5, 2, 20, 0)), ["it took a client to hold otherwise than told for 2 of 14 records in flight and 3 of 60 at rest"]);
+  for (const log of [undefined, "", line(0, 0, 0, 0)]) assert.deepEqual(referenceFaults(log), ["its reference check never ran"]);
 });

@@ -240,6 +240,8 @@ struct SnapClientState
 	// Same clock for APPEAR: once a group can be withheld, every consumer of
 	// "how stale is this" needs the group's own clock.
 	WORD* lastAppearFrame;
+	// [Doruk-Aksoy] The frame of the last APPEAR acknowledged, which lastAppearFrame goes back to as a record is lost.
+	WORD* ackedAppearFrame;
 	// [Doruk-Aksoy] features/actor-hold: the hold edge (HoldEdgeOf) that APPEAR last went out with.
 	WORD* toldHoldEdge;
 	// [Doruk-Aksoy] And the one of the last APPEAR acknowledged, which toldHoldEdge goes back to as a record is lost.
@@ -284,6 +286,7 @@ static void snapcl_EachZeroedTable(SnapClientState& cl, Visit visit)
 	visit(cl.lastRefreshFrame, SNAP_MAXID);
 	visit(cl.lastPosFrame, SNAP_MAXID);
 	visit(cl.lastAppearFrame, SNAP_MAXID);
+	visit(cl.ackedAppearFrame, SNAP_MAXID);
 	visit(cl.toldHoldEdge, SNAP_MAXID);
 	visit(cl.ackedHoldEdge, SNAP_MAXID);
 	visit(cl.enterFrame, SNAP_MAXID);
@@ -559,6 +562,7 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			{
 				bel.qtics = rec.state.qtics;
 				bel.qstate = rec.state.qstate;
+				cl.ackedAppearFrame[rec.id] = (WORD)pf.frame;
 				cl.ackedHoldEdge[rec.id] = rec.holdEdge;
 			}
 			if ((rec.sentMask & SNAPGRP_RENDER) != 0)
@@ -841,7 +845,10 @@ static void snapcl_RebuildRepaired(SnapClientState& cl, unsigned int firstInFlig
 				continue;
 			MergeGroups(cl.sent[rec.id], ServerMapFrame(), rec.state, rec.sentMask);
 			if ((rec.sentMask & SNAPGRP_APPEAR) != 0)
+			{
+				cl.lastAppearFrame[rec.id] = (WORD)pf.frame;
 				cl.toldHoldEdge[rec.id] = rec.holdEdge;
+			}
 		}
 		for (unsigned int r = 0; r < pf.psprRecords.Size(); ++r)
 		{
@@ -864,7 +871,16 @@ static unsigned int g_refInFlight = 0, g_refInFlightDiffer = 0;
 static unsigned int g_refAtRest = 0, g_refAtRestDiffer = 0;
 static unsigned int g_refPsprites = 0, g_refPspritesDiffer = 0;
 static WORD g_refSlot[SNAP_MAXID];			// 1 + index into g_refExpect, 0 none
-static TArray<SnapEntityState> g_refExpect;
+// [Doruk-Aksoy] What `sent` should read for an id, with the frame and hold count its APPEAR went out with.
+namespace {
+struct SnapReference
+{
+	SnapEntityState	state;
+	WORD			appearFrame;
+	WORD			holdEdge;
+};
+}
+static TArray<SnapReference> g_refExpect;
 static TArray<WORD> g_refIds;
 
 void zx::netsnapshot::ReferenceCheckStats(unsigned int& inFlight, unsigned int& inFlightDiffer,
@@ -896,6 +912,17 @@ static bool snapcl_SameHeld(const SnapEntityState& a, const SnapEntityState& b)
 		&& ((a.misc & SNAP_MISC_CHECKED) == (b.misc & SNAP_MISC_CHECKED));
 }
 
+static SnapReference snapcl_BelievedReference(const SnapClientState& cl, WORD id)
+{
+	return { cl.believed[id], cl.ackedAppearFrame[id], cl.ackedHoldEdge[id] };
+}
+
+static bool snapcl_SameReference(const SnapClientState& cl, WORD id, const SnapReference& want)
+{
+	return snapcl_SameHeld(cl.sent[id], want.state) && (cl.lastAppearFrame[id] == want.appearFrame)
+		&& (cl.toldHoldEdge[id] == want.holdEdge);
+}
+
 static void snapcl_CheckReferences(const SnapClientState& cl)
 {
 	// In flight: `believed` with every pending record merged over in order,
@@ -910,18 +937,23 @@ static void snapcl_CheckReferences(const SnapClientState& cl)
 				continue;
 			if (g_refSlot[rec.id] == 0)
 			{
-				g_refExpect.Push(cl.believed[rec.id]);
+				g_refExpect.Push(snapcl_BelievedReference(cl, rec.id));
 				g_refIds.Push(rec.id);
 				g_refSlot[rec.id] = (WORD)g_refExpect.Size();
 			}
-			MergeGroups(g_refExpect[g_refSlot[rec.id] - 1], ServerMapFrame(), rec.state,
-				rec.sentMask);
+			SnapReference& want = g_refExpect[g_refSlot[rec.id] - 1];
+			MergeGroups(want.state, ServerMapFrame(), rec.state, rec.sentMask);
+			if ((rec.sentMask & SNAPGRP_APPEAR) != 0)
+			{
+				want.appearFrame = (WORD)pf.frame;
+				want.holdEdge = rec.holdEdge;
+			}
 		}
 	}
 	for (unsigned int i = 0; i < g_refIds.Size(); ++i)
 	{
 		++g_refInFlight;
-		if (snapcl_SameHeld(cl.sent[g_refIds[i]], g_refExpect[i]) == false)
+		if (snapcl_SameReference(cl, g_refIds[i], g_refExpect[i]) == false)
 			++g_refInFlightDiffer;
 	}
 
@@ -932,7 +964,7 @@ static void snapcl_CheckReferences(const SnapClientState& cl)
 		if ((cl.present[id] == 0) || (g_refSlot[id] != 0))
 			continue;
 		++g_refAtRest;
-		if (snapcl_SameHeld(cl.sent[id], cl.believed[id]) == false)
+		if (snapcl_SameReference(cl, id, snapcl_BelievedReference(cl, id)) == false)
 			++g_refAtRestDiffer;
 	}
 
@@ -1041,6 +1073,7 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 		{
 			const WORD id = pf.records[r].id;
 			cl.sent[id] = cl.believed[id];
+			cl.lastAppearFrame[id] = cl.ackedAppearFrame[id];
 			cl.toldHoldEdge[id] = cl.ackedHoldEdge[id];
 			// [Kaori-Chani] A last record's copies in flight would hide its loss from the diff.
 			if ((pf.records[r].left == false)
