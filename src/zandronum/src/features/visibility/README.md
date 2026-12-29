@@ -92,7 +92,8 @@ included, and GL's walk on all of them.
   particles, actors and decals they reach and `walked`, called when the player's walk is done and before its
   decals are handed; for a camera texture's view, `WalkCameraView`, its sky surfaces, particles and decals
   over its own map section, as GL's walk of `RenderViewpoint` captures them. A mirror's walk fills the
-  mirrors' sky list (`kSkyCaptureMirror`), which every mirror pass paints other skies from.
+  mirrors' sky list (`kSkyCaptureMirror`), which every mirror pass paints other skies from. A skybox's fills
+  `kSkyCaptureSkybox`; each view then hides what stands behind the walls it added itself (`NameViewSky`).
 - `features/frame/levelrenderer.cpp` `FLevelRenderer::CleanLevelData`: `ForgetWalk`.
 - `skyfog.cpp` `SetSkyFog`: the sky's fog the walk finds, which the backend's sky pass (`GetSkyFog`) lays over
   its dome.
