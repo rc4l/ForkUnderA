@@ -802,6 +802,18 @@ TEST(SnapshotAnim, PsprEntryRunsReadysOnlyOnAWeaponHeld)
 	EXPECT_FALSE(ComputePsprEntryRuns(true, false));
 }
 
+// [Doruk-Aksoy] A record of the weapon switched to ends the last one's lowering here, as the server's is over.
+TEST(SnapshotAnim, PsprRecordBringsUpOnlyThePendingWeapon)
+{
+	EXPECT_TRUE(ComputePsprBringsUp(false, true, true, 100, 100)) << "its first record";
+	EXPECT_TRUE(ComputePsprBringsUp(false, true, true, 103, 100));
+	EXPECT_FALSE(ComputePsprBringsUp(false, false, true, 100, 100)) << "a weapon no switch told of";
+	EXPECT_FALSE(ComputePsprBringsUp(true, true, true, 100, 100)) << "one already held, brought up over itself";
+	EXPECT_FALSE(ComputePsprBringsUp(true, false, true, 100, 100));
+	EXPECT_FALSE(ComputePsprBringsUp(false, true, false, 100, 90)) << "a record from before a switch away, the newest still of the other weapon";
+	EXPECT_FALSE(ComputePsprBringsUp(false, true, true, 99, 100)) << "one from before a switch away and back";
+}
+
 // [Kaori-Chani] The walk's int states by next, tics, range, Fast and Slow: 1 to 3 loop, 4 ends, 5
 // holds, 6 loops at zero tics, 7 to 9 are random, Fast and Slow, 10 to 12 lead to them, 13 to 5.
 namespace {
