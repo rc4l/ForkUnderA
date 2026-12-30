@@ -1014,7 +1014,7 @@ bool AnyReflectorNow()
 	static bool any = false;
 	if (askedFrame == g_seenFrame) return any;
 	askedFrame = g_seenFrame;
-	any = std::any_of(sectors, sectors + numsectors, Reflects);
+	any = std::any_of(sectors, sectors + numsectors, [](const sector_t &s) { return Reflects(&s); });
 	return any;
 }
 
