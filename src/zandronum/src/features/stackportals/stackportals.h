@@ -20,7 +20,5 @@ void gl_BuildPortalCoverage(FPortalCoverage *coverage, subsector_t *subsector, F
 
 // [rc4l] The portals some sector's floor or ceiling looks through, which is how many stacked views the level can show at once; gl_InitPortals also makes ones no sector takes.
 int StackPortalsInUse();
-// [Doruk-Aksoy] As many stacked views as the level has portals and mirrors to show them in, so a view never waits for a slot (SetStackViewCapacity).
-void SizeStackViews();
 
 #endif // ZX_STACKPORTALS_H

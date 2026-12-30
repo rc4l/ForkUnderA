@@ -110,7 +110,7 @@ is counted in `levelmesh/dyn_dropped`, and `dumprenderer` prints it as `dyn_vert
 - `features/frame/levelrenderer.cpp` `FLevelRenderer::PreprocessLevel` and `CleanLevelData`: `AllocForLevel`,
   `MeshInitForLevel`, `FreeLevel` and `MeshFreeLevel`, the mesh and bake state for each level.
 - `features/levelprep/levelprep.cpp` `PrepareLevel` and `features/frame/levelrenderer.cpp` `EndSerialize`:
-  `SetStackViewCapacity`, one stacked view per portal the level has. The walk slots follow it (the player's walk
+  `SizeStackViews`, as many stacked views as the level's portals and mirrors can show at once. The walk slots follow it (the player's walk
   0, the skybox walk 1, the views from 2; `ComputeWalkSlots`), and so do the sky lists and the backend's pool of
   stacked-view targets, all made at level start so no view waits on a slot or a target mid-game.
 - `pointlight.h`/`.cpp`: the dynamic light on a point or an actor as GL's `gl_SetDynSpriteLight` sums it

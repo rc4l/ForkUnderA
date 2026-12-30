@@ -29,6 +29,7 @@
 #include "features/materials/materials.h"
 #include "tarray.h"
 #include "p_3dfloors.h"   // F3DFloor
+#include "p_lnspec.h"   // [Doruk-Aksoy] Line_Mirror
 #include "features/gamecopy/actors.h"   // [Doruk-Aksoy] where a voted skybox stands, for fua_sky_quads
 #include "features/gamecopy/xfloors.h"   // [rc4l] the copied 3D floors and light lists
 #include "r_sky.h"   // skyflatnum
@@ -804,7 +805,7 @@ static int g_stackCapacity = 0;
 static int g_stackPortalCount = 0, g_stackMirrorViews = 0, g_stackMirrorUsed = 0;
 static int g_walkSlots = kFirstStackWalkSlot;
 
-void SetStackViewCapacity(int portals, int mirrors)
+static void SetStackViewCapacity(int portals, int mirrors)
 {
 	g_stackCapacity = ComputeStackViewCapacity(portals, mirrors);
 	g_stackPortalCount = portals;
@@ -832,6 +833,13 @@ void SetStackViewCapacity(int portals, int mirrors)
 }
 // [rc4l] A level with no stacked views until the first load says otherwise.
 static const bool s_capacitySet = (SetStackViewCapacity(0, 0), true);
+
+void SizeStackViews()
+{
+	int mirrors = 0;
+	for (int i = 0; i < numlines; i++) if (lines[i].special == Line_Mirror && lines[i].sidedef[1] == NULL) mirrors++;
+	SetStackViewCapacity(StackPortalsInUse(), mirrors);
+}
 
 int StackViewCapacity() { return g_stackCapacity; }
 int StackViewPortals() { return g_stackPortalCount; }

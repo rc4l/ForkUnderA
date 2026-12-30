@@ -20,7 +20,7 @@
 #include "features/levelprep/levelprep.h"
 #include "features/gldefs/gldefs.h"
 #include "features/stackportals/stackportals.h"   // [rc4l] gl_InitPortals
-#include "features/levelmesh/flatmesh.h"   // [rc4l] SetStackViewCapacity
+#include "features/levelmesh/flatmesh.h"   // [rc4l] SizeStackViews
 #include "features/fakeflat/fakeflat.h"   // [rc4l] gl_FakeFlat
 #include "features/rendersettings/rendersettings.h"   // [rc4l] gl_SetFogParams
 #include "features/materials/materials.h"
@@ -52,7 +52,7 @@ void FLevelRenderer::EndSerialize(FArchive &arc)
 	if (arc.IsLoading())
 	{
 		gl_InitPortals();
-		SizeStackViews();
+		zx::levelmesh::SizeStackViews();
 	}
 }
 

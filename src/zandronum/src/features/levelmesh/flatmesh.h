@@ -82,8 +82,8 @@ bool PortalViewsDerived();
 // [rc4l] A line mirror's sheen light, kept with its linedef.
 struct MirrorSheenShade { int line; MeshPiece shade; };
 // [rc4l] At level load: how many stacked views the level can show at once, which sizes the walk bits, the sky lists and the views' slots.
-// [Doruk-Aksoy] Given its sector-stack portals, each with a view on every nesting level, and its line mirrors, which show them again (ComputeStackViewCapacity).
-void SetStackViewCapacity(int portals, int mirrors);
+// [Doruk-Aksoy] From its sector-stack portals, each with a view on every nesting level, and its line mirrors, which show them again (ComputeStackViewCapacity).
+void SizeStackViews();
 int StackViewCapacity();
 // [Doruk-Aksoy] The portals it was given, a picture for each made ahead.
 int StackViewPortals();

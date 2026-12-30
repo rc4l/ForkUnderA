@@ -54,7 +54,6 @@
 
 #include "features/stackportals/stackportals.h"
 #include "features/portals/portals.h"
-#include "features/levelmesh/flatmesh.h"   // [Doruk-Aksoy] SetStackViewCapacity
 
 struct FPortalID
 {
@@ -426,13 +425,6 @@ int StackPortalsInUse()
 			if (p != NULL && used.Find(p) == used.Size()) used.Push(p);
 		}
 	return (int)used.Size();
-}
-
-void SizeStackViews()
-{
-	int mirrors = 0;
-	for (int i = 0; i < numlines; i++) if (lines[i].special == Line_Mirror && lines[i].sidedef[1] == NULL) mirrors++;
-	zx::levelmesh::SetStackViewCapacity(StackPortalsInUse(), mirrors);
 }
 
 DIAG_ONLY_CCMD(dumpportals)
