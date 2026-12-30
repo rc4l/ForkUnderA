@@ -94,17 +94,18 @@ unsigned int ComputeLastFound(State* pFrom, const Ops& ops)
 }
 
 // [Kaori-Chani] The tics from now to the Stop an actor in `p` for `left` more runs to, each state
-// on the way visited with the tics to it; -1 past `most`, where it rests, or where a state on it is
-// one a client can't pass (ops.stops), a jump or a server's own.
+// on the way visited with the tics to it; -1 past `most`, where it rests, or where a client can't
+// tell the way on from a state (ops.passes), as after a jump of no synced draw or a server's own.
 template <typename State, typename Ops, typename Visit>
 int ComputeLastLeft(State* p, int left, int most, const Ops& ops, Visit visit)
 {
 	int at = left;
 	int walked = 0;
-	for (State* q = ops.next(p); (at >= 0) && (q != NULL); q = ops.next(q))
+	State* pOn = NULL;
+	for (State* q = ops.next(p); (at >= 0) && (q != NULL); q = pOn)
 	{
 		const int stay = ops.tics(q);
-		if ((++walked > 64) || (at > most) || (stay < 0) || ops.stops(q))
+		if ((++walked > 64) || (at > most) || (stay < 0) || (ops.passes(q, at, pOn) == false))
 			return -1;
 		visit(q, at);
 		at += stay;

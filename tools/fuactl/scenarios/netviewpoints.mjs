@@ -111,7 +111,7 @@ function fight(m) {
 const rowX = (i) => (i % 4) * APART, rowY = (i) => -Math.floor(i / 4) * APART;
 
 // [Kaori-Chani] A screen on the player's wall, and the camera it shows far off, its room's sides
-// fighting before it; puked once the clients are in, as one that joins later has no camera.
+// fighting before it.
 const CAMERA_SCRIPT = 2, CAMERA_TID = 5, SCREEN = "ZXCAM", CAMERA_FOV = 90;
 export const ANIMDEFS = `cameratexture ${SCREEN} 256 128 fit 128 64\n`;
 function camera(m) {

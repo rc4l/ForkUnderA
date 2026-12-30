@@ -64,7 +64,12 @@ struct LastOps
 	}
 	bool instant(const LastState* p) const { return p->tics == 0; }
 	bool makes(const LastState* p) const { return p->bMakes; }
-	bool stops(const LastState* p) const { return p->bStops || (p->pNamed != NULL); }
+	// [Kaori-Chani] A named state is jumped to on an even tic, as a synced draw goes by the tic.
+	bool passes(const LastState* p, int tic, LastState*& pOn) const
+	{
+		pOn = ((p->pNamed != NULL) && ((tic % 2) == 0)) ? p->pNamed : p->pNext;
+		return p->bStops == false;
+	}
 	int tics(const LastState* p) const { return p->tics; }
 };
 int Left(LastState* p, int left, int most, int* pVisited = NULL, int* pLastAt = NULL)
@@ -129,6 +134,14 @@ TEST(SnapshotEnded, TheTicsToAStopAreEveryStatesOnTheWay)
 	EXPECT_EQ(-1, Left(&c, 3, 35)) << "a state only a server runs";
 	EXPECT_EQ(6, Left(&d, 6, 35)) << "but not the one it is in";
 	d.bStops = false;
+	LastState e = { NULL, NULL, 4, true, false };
+	b.pNamed = &e;
+	EXPECT_EQ(14, Left(&c, 4, 35, &visited, &at)) << "a jump taken on its tic";
+	EXPECT_EQ(3, visited);
+	EXPECT_EQ(10, at);
+	EXPECT_EQ(9, Left(&c, 3, 35, &visited)) << "and not on another";
+	EXPECT_EQ(2, visited);
+	b.pNamed = NULL;
 	b.pNext = &b;
 	EXPECT_EQ(-1, Left(&c, 3, 35)) << "an instant loop";
 }

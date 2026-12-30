@@ -462,7 +462,8 @@ Mirror spawns (the client reads these too):
   are found once a state.
 - `JumpDrawTells`: where a mirror's `A_Jump` will go on a tic, by the server's draw, before it runs:
   told only of a plain one with a constant chance, and of none after a `{ }` block that may draw, as
-  its calls can't be counted. The ways through a Death's first tic ask it ([ended.md](ended.md)).
+  its calls can't be counted. The ways through a Death's first tic ask it, and those of an actor's
+  last frames, by `LastWay` ([ended.md](ended.md)).
 - `SkipJumpDraws`: a frame a mirror refuses takes the call numbers the server gave it
   (`ComputeFrameJumpCalls`, `ComputeSkipJumpCalls`), so the next `A_Jump` of the tic draws by the
   server's number: a plain `A_Jump`'s, a jumping or spawning block's, and each `A_Jump` a block always
