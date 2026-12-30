@@ -258,6 +258,31 @@ TEST(SnapshotAnim, ARunOnceRefusesARunWithinTheSlack)
 	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 5, 104, 2));
 }
 
+// [Kaori-Chani] A ring that starts over, or goes with its mirror, leaves what it ran and no more.
+TEST(SnapshotAnim, KeptRunsAreRefusedAsTheRingsOwnWere)
+{
+	SnapMsRing<int> ring = {}, kept = {};
+	ComputeMsPush(ring, 1, 0, 100, true);
+	ComputeMsPush(ring, 2, 0, 100, false);
+	ComputeMsPush(ring, 3, 0, 101, true);
+	ComputeMsKeepRuns(ring, kept);
+	EXPECT_EQ(2u, kept.count);
+	SnapMsReplay<int> none = {};
+	EXPECT_FALSE(ComputeMsRunOnce(kept, none, 1, 100, 0));
+	EXPECT_TRUE(ComputeMsRunOnce(kept, none, 2, 100, 0)) << "entered, never run";
+	EXPECT_FALSE(ComputeMsRunOnce(kept, none, 3, 101, 0));
+	EXPECT_TRUE(ComputeMsRunOnce(kept, none, 3, 102, 0)) << "a later pass";
+	// [Kaori-Chani] A second gap adds its own, the newest staying.
+	ring.count = 0;
+	for (int k = 0; k < (int)SNAP_MS_RING - 1; ++k)
+		ComputeMsPush(ring, 10 + k, 0, 110 + k, true);
+	ComputeMsKeepRuns(ring, kept);
+	EXPECT_EQ(SNAP_MS_RING, kept.count);
+	EXPECT_TRUE(ComputeMsRunOnce(kept, none, 1, 100, 0)) << "pushed out";
+	EXPECT_FALSE(ComputeMsRunOnce(kept, none, 3, 101, 0));
+	EXPECT_FALSE(ComputeMsRunOnce(kept, none, 24, 124, 0));
+}
+
 // [Doruk-Aksoy] A quarter-tic loop enters its state twice in one server tic, each at its own place (its carry before entry), and both run once.
 TEST(SnapshotAnim, ARunOnceTellsTwoEntriesOfOneTicApart)
 {

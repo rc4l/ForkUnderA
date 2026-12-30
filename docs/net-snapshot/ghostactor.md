@@ -453,7 +453,10 @@ ran on while the ring holds it (`ComputeMsRanClock`), a sub-tic entry's place in
 two entries of one tic apart (`ComputeMsRanAtOrAfter`), so a stale record setting a loop's mirror
 back a lap leaves the laps it ran. The state a record rests in is entered with no such place
 (`ComputeMsEntryPlace`), as the record tells the entry's tic alone, so its set never runs again a lap
-the mirror made part way into that tic.
+the mirror made part way into that tic. A ring starts over when its mirror goes unanimated for over
+16 tics, as in a freeze, and goes with its mirror; what it ran is kept (`ComputeMsKeepRuns`)
+and refused as the ring's own is. A Death a detour runs leaves the walk's clock on its tic, or the
+same frame would walk it on by all the tics since and make its last effects early, then again.
 
 A loop may also close by a jump only the server judges, as an `A_JumpIfInventory` back to its own
 label does. A mirror never takes that jump, so each pass reaches it as a record, a branch event
@@ -1271,7 +1274,8 @@ The frame and the lifecycle:
 - `fua_csnap_remake` (dev mode, refused from a script): destroys every mirror once and keeps the
   property sets, user words and alpha and sprite this client was told, so the next frame makes each
   again from them, as a new copy. A mirror whose ghost already left (a held leave) is not made again,
-  so its told state is forgotten (`ghost_ForgetTold`), as when it leaves.
+  so its told state is forgotten (`ghost_ForgetTold`), as when it leaves. A copy remembers what the
+  last one ran, for 5 seconds and the same actor (`ms_LeaveRuns`), and whether it ran its end.
 - `LevelUnloaded`: forgets every mirror reference without touching an actor, resets the recording,
   every per-id table and the ghost table (`ForgetWorld`). Every level teardown must call it, or a
   mirror pointer outlives its actor.

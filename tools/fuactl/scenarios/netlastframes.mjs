@@ -249,7 +249,7 @@ async function logClients(set) {
 
 export const lossyOf = ({ loss, serverCvars }) =>
   Boolean(loss || serverCvars?.fua_snap_debug_deathloss);
-export async function judgeFrames(set, label, config, cases, passed) {
+export async function judgeFrames(set, label, config, cases, passed, faultsOf = clientFaults) {
   const sc = set.server.c;
   await addClient(set, { role: "latejoin", lag: config.late ?? 0, loss: config.loss ?? 0,
     jitter: config.lateJitter ?? 0 });
@@ -266,14 +266,17 @@ export async function judgeFrames(set, label, config, cases, passed) {
     await serverReport(set);
     await cap.exec(sc, "fua_snap_stats 600", { quietMs: 100 });
   }
-  const files = await logClients(set);
+  const files = await logClients(set), faults = [];
   await cap.exec(sc, `puke ${config.freeze ? 4 : 1}`, { quietMs: 100 });
+  // [Kaori-Chani] What a config does to the clients as the actors end (netremakeframes.mjs).
+  if (config.meanwhile) faults.push(...await config.meanwhile(set));
   await cap.waitTics(sc, READ_TICS);
   const rows = await actorRows(sc, { all: true }), server = marksAt(rows, SAID, cases);
-  const times = [], faults = serverFaults(rows, cases).map((f) => `${who(set.server)}: ${f}`);
+  const times = [];
+  faults.push(...serverFaults(rows, cases).map((f) => `${who(set.server)}: ${f}`));
   for (const m of set.clients) {
     const own = await actorRows(m.c, { all: true });
-    faults.push(...clientFaults(own, server, cases, lossyOf(config))
+    faults.push(...faultsOf(own, server, cases, lossyOf(config))
       .map((f) => `${who(m)}: ${f}`));
     times.push(`${who(m)} ${lateText(own, server, cases)}`);
   }

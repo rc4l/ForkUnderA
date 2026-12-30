@@ -221,6 +221,19 @@ inline bool ComputeMsRunOnce(const SnapMsRing<State> & ring, SnapMsReplay<State>
 	return (bRanSince == false);
 }
 
+// [Kaori-Chani] Takes a ring's runs into `kept`, oldest first, as the ring starts over or its
+// mirror goes, which holds the newest SNAP_MS_RING of them.
+template <typename State>
+inline void ComputeMsKeepRuns(const SnapMsRing<State> & ring, SnapMsRing<State> & kept)
+{
+	for (unsigned int k = ring.count; k > 0; --k)
+	{
+		const SnapMsEntry<State>& e = ComputeMsEntryAt(ring, k - 1);
+		if (e.ranClock != SNAP_MS_NORUN)
+			ComputeMsPush(kept, e.state, e.tic, e.ranClock, true, e.ranPos);
+	}
+}
+
 // [Doruk-Aksoy] features/subtic: the place in its tic ComputeMsRunOnce takes for an entry, none for the state a record rests in, as the record tells its tic alone and the place its set enters at is not the server's.
 int ComputeMsEntryPlace(bool recordRests, int entered);
 
