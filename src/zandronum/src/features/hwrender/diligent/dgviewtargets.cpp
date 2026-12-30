@@ -271,7 +271,10 @@ void DrawPlaneMirrorSurfaces(Diligent::IDeviceContext *ctx)
 
 // [rc4l] Stacked sectors as GL's GLSectorStackPortal draws them: each view the player's walk saw is the world from the eye moved by its portal, clipped at its planes, and the planes are painted from that picture.
 // [rc4l] One target per stacked view the level can show (StackViewCapacity), all made before any comes into view.
+// [Doruk-Aksoy] Taken as views need them (g_stackPictureOf, by slot) and given back past g_stackPicturesHeld, so reflections share a few rather than hold one each.
 static TArray<ViewTarget> g_stack;
+static TArray<int> g_stackPictureOf;
+static int g_stackPicturesHeld = 0;
 static int g_stackDrawn = 0;   // [rc4l] Views rendered this frame.
 
 // [Doruk-Aksoy] The level's stacked view targets and their bindings, the pipeline kept for the next level.
@@ -305,60 +308,72 @@ void UploadWalkVisibility(Diligent::IDeviceContext *ctx)
 		UpdateBufferInPages(ctx, g_scene.skyHoleBuf, 0, (size_t)g_scene.skyHoleCount * zx::levelmesh::kSkyHoleFloats * sizeof(float), hole);
 }
 
+// [Doruk-Aksoy] At least `used` pictures ready, and one a portal whatever is in sight.
+static bool FitStackPictures(int used)
+{
+	const int wanted = zx::levelmesh::ComputeStackPicturesWanted(zx::levelmesh::StackViewPortals(), used, (int)g_stack.Size());
+	return FitViewPool(g_stack, (unsigned)wanted, g_stackSurfPSO, "uSky", "fua stacked view");
+}
+
 void BeginStackFrame()
 {
-	g_stackDrawn = 0;
+	g_stackDrawn = g_stackPicturesHeld = 0;
 	const int capacity = zx::levelmesh::StackViewCapacity();
 	if (!fua_dg_stackportals || capacity <= 0 || !g_scene.vb || !g_cb) return;
 	if (!g_stackSurfPSO)
 		g_stackSurfPSO = CreateScreenSurfacePSO("fua stack surface", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE);
 	if (!g_stackSurfPSO) return;
 	const int n = zx::levelmesh::StackViewCount() < capacity ? zx::levelmesh::StackViewCount() : capacity;
-	const int held = (int)g_stack.Size() < capacity ? (int)g_stack.Size() : capacity;
-	if (!FitViewPool(g_stack, (unsigned)zx::levelmesh::ComputeStackPicturesWanted(capacity, n, held), g_stackSurfPSO, "uSky", "fua stacked view")) return;
-	if (n > 0) g_stackDrawn = n;
+	if (!FitStackPictures(0) || n <= 0) return;
+	g_stackDrawn = n;
+	g_stackPictureOf.Resize(n);
+	for (int k = 0; k < n; k++) g_stackPictureOf[k] = -1;
 }
 
-// [Doruk-Aksoy] The stacked views standing in `skybox` (its record, -1 for the player's), each from the eye now in viewx/viewy moved by its portal.
-static void RenderStackViews(Diligent::IDeviceContext *ctx, int skybox)
+StackPictureScope::StackPictureScope() : outer(g_stackPicturesHeld) {}
+StackPictureScope::~StackPictureScope() { g_stackPicturesHeld = outer; }
+
+// [rc4l] Before the frame and after the sky's picture, which each view paints behind its own world.
+void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox)
 {
+	if (view == zx::levelmesh::kNoMirrorView) return;
 	const fixed_t sx = viewx, sy = viewy;
 	float savedMVP[16];
 	for (int k = 0; k < 16; k++) savedMVP[k] = g_mvp[k];
 	// [Doruk-Aksoy] The view fog's centre moved through each portal as the eye is.
 	const FogCentreKeep keepFog;
 	// [Doruk-Aksoy] Last first, since a view seen through another takes a later slot and its picture is painted in that one's pass.
-	g_pass.stackSkybox = skybox;
+	g_pass.stackView = view;
+	g_pass.stackInSkybox = inSkybox;
 	for (int k = g_stackDrawn; k-- > 0; )
 	{
 		const zx::levelmesh::StackViewInfo v = zx::levelmesh::StackView(k);
-		if (v.skybox != skybox) continue;
+		if (v.view != view || !FitStackPictures(g_stackPicturesHeld + 1)) continue;
+		const int picture = g_stackPictureOf[k] = g_stackPicturesHeld++;
 		// [rc4l] No clip plane: GL's stacked walk clips nothing, and the cull already keeps to what it drew.
 		viewx = sx + FLOAT2FIXED(v.dx);
 		viewy = sy + FLOAT2FIXED(v.dy);
 		g_pass.fogCentre[0] = keepFog.was[0] + v.dx;
 		g_pass.fogCentre[1] = keepFog.was[1] + v.dy;
 		g_pass.stackSlot = k;
-		RenderWorldInto(ctx, g_stack[k]);
+		RenderWorldInto(ctx, g_stack[picture]);
 		// [Doruk-Aksoy] Readable before the pass of the view it is seen through, its target unbound first.
 		ctx->SetRenderTargets(0, NULL, NULL, Diligent::RESOURCE_STATE_TRANSITION_MODE_NONE);
-		HandOverViewTarget(ctx, g_stack[k]);
+		HandOverViewTarget(ctx, g_stack[picture]);
 	}
 	g_pass.stackSlot = -1;
-	g_pass.stackSkybox = -1;
+	g_pass.stackView = zx::levelmesh::kNoMirrorView;
+	g_pass.stackInSkybox = false;
 	viewx = sx; viewy = sy;
 	for (int k = 0; k < 16; k++) g_mvp[k] = savedMVP[k];
 }
 
-// [rc4l] Before the frame and after the sky's picture, which each view paints behind its own world.
-void RenderStackPortals(Diligent::IDeviceContext *ctx) { RenderStackViews(ctx, -1); }
-void RenderSkyboxStacks(Diligent::IDeviceContext *ctx, int record) { RenderStackViews(ctx, record); }
-
 // [rc4l] In the player's view, with the sky: each stacked plane painted from its view's picture, and depth-written so nothing behind it shows through.
-// [Doruk-Aksoy] And in a stacked view's pass, the stacked planes seen through it, and in a skybox's, those standing in it.
+// [Doruk-Aksoy] And in a stacked view's pass, the stacked planes seen through it, and in a mirror's or a skybox's, those standing in it.
 void DrawStackSurfaces(Diligent::IDeviceContext *ctx)
 {
-	if ((!g_pass.mainView && g_pass.stackSlot < 0 && g_pass.stackSkybox < 0) || g_stackDrawn == 0 || !g_stackSurfPSO) return;
+	const int passView = g_pass.mainView ? -1 : g_pass.stackView;
+	if (passView == zx::levelmesh::kNoMirrorView || g_stackDrawn == 0 || !g_stackSurfPSO) return;
 	static TArray<SceneVertex> sv;
 	static TArray<unsigned int> first, count;
 	first.Resize(g_stackDrawn);
@@ -369,15 +384,15 @@ void DrawStackSurfaces(Diligent::IDeviceContext *ctx)
 		int n = 0;
 		first[k] = sv.Size();
 		count[k] = 0;
-		if (!zx::levelmesh::ComputeStackPaintedInPass(zx::levelmesh::StackView(k).parent, g_pass.mainView, g_pass.stackSlot, g_pass.stackSkybox)) continue;
+		const zx::levelmesh::StackViewInfo v = zx::levelmesh::StackView(k);
+		if (g_stackPictureOf[k] < 0 || !zx::levelmesh::ComputeStackPaintedInPass(v.view, v.parent, passView, g_pass.stackSlot)) continue;
 		const zx::levelmesh::MeshVertex *src = zx::levelmesh::StackViewVertices(k, n);
 		for (int i = 0; i < n; i++) sv.Push(ToSceneVertex(src[i], 0));
 		// [rc4l] And the cap GL closes the stack's stencil with, so every unblocked ray past the plane sees the view, not only those through it.
-		const bool ceiling = zx::levelmesh::StackView(k).ceiling;
 		for (int c = 0; c < 6; c++)
 		{
 			float x, y, z;
-			zx::levelmesh::ComputeStackCapCorner(ceiling, c, x, y, z);
+			zx::levelmesh::ComputeStackCapCorner(v.ceiling, c, x, y, z);
 			zx::levelmesh::MeshVertex fv;
 			fv.Set(x, z, y, 0.f, 0.f);
 			sv.Push(ToSceneVertex(fv, 0));
@@ -386,7 +401,7 @@ void DrawStackSurfaces(Diligent::IDeviceContext *ctx)
 	}
 	if (sv.Size() == 0 || !BindScreenSurfaces(ctx, g_stackSurfVB, g_stackSurfVBCapacity, sv, g_stackSurfPSO, "fua stack surface VB")) return;
 	for (int k = 0; k < g_stackDrawn; k++)
-		if (count[k] != 0 && g_stack[k].srb) DrawScreenSurfaceRun(ctx, g_stack[k].srb, first[k], count[k]);
+		if (count[k] != 0 && g_stack[g_stackPictureOf[k]].srb) DrawScreenSurfaceRun(ctx, g_stack[g_stackPictureOf[k]].srb, first[k], count[k]);
 }
 
 }} // namespace zx::hwrender

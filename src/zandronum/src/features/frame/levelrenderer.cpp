@@ -52,7 +52,7 @@ void FLevelRenderer::EndSerialize(FArchive &arc)
 	if (arc.IsLoading())
 	{
 		gl_InitPortals();
-		zx::levelmesh::SetStackViewCapacity(StackPortalsInUse());
+		SizeStackViews();
 	}
 }
 

@@ -19,8 +19,9 @@ horizon (`features/horizon`): a horizon portal's where they stand, a plane porta
 or below the eye, and a sky plane of the origin's as sky. A wall copying one shows it the same way. A stacked view
 shows the stacks on its own plane that it looks into, up to `kStackNestLevels` (4) views deep, each a slot of its own
 painted in its parent's pass; a stack on the other plane inside one is not drawn, as UZDoom's `screen->instack` skips it. A skybox's picture shows
-the stacks standing in it the same way, on both planes, from the skybox's eye; a mirror's reflection of a skybox
-does not, nor a sky drawn smaller than the frame (`fua_dg_skyportal_scale`). Plane flags change
+the stacks standing in it the same way, on both planes, from the skybox's eye, and a line mirror's reflection those
+it looks into and those in the skyboxes it reflects; a sky drawn smaller than the frame
+(`fua_dg_skyportal_scale`) shows none, nor does a ray-traced mirror (`fua_dg_rtmirrors`). Plane flags change
 nothing drawn yet, since UZDoom heeds them on linked portals alone. Linked stacks and line portals
 are kept but neither drawn nor crossed. Every line portal is capped at visual
 (`kLinePortalTypeSupported`), so later steps raise the cap as they make each type work.

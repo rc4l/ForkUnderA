@@ -359,11 +359,11 @@ static void RenderSkyPortalView(Diligent::IDeviceContext *ctx, int record, SkyPo
 	// [Doruk-Aksoy] Its own stacked views and mirrors first, at this eye, into pictures only a sky drawn at their size can show.
 	int node = -1;
 	const bool showsPictures = g_skyPortalW == FrameWidth() && g_skyPortalH == FrameHeight();
-	// [Doruk-Aksoy] A reflection's picture of it shows no stacked view, no walk having looked for one from there.
-	const bool showsStacks = showsPictures && parent < 0;
-	if (showsStacks) RenderSkyboxStacks(ctx, record);
+	const int view = parent >= 0 ? ReflectedSkyboxView(record, parent) : zx::levelmesh::ComputeSkyboxStep(record);
+	const StackPictureScope stackPictures;
 	if (showsPictures)
 	{
+		RenderStackViews(ctx, view, true);
 		const MirrorEye eye = { viewx, viewy, viewz, viewangle };
 		node = RenderSkyboxMirrors(ctx, record, eye, level, parent);
 	}
@@ -387,11 +387,11 @@ static void RenderSkyPortalView(Diligent::IDeviceContext *ctx, int record, SkyPo
 	g_pass.inSkyPortal = true;
 	// [Doruk-Aksoy] The actors this skybox's walk built, or with no skybox walked the frame's, as before the walk drew any.
 	// [Doruk-Aksoy] In a reflection, those built for that view of it.
-	if (parent >= 0) g_pass.mirrorView = ReflectedSkyboxView(record, parent);
+	if (parent >= 0) g_pass.mirrorView = view;
 	else g_pass.skyView = zx::levelmesh::SkyboxWalked() ? record : -1;
-	if (showsStacks) g_pass.stackSkybox = record;
+	if (showsPictures) g_pass.stackView = view;
 	DrawWorld(ctx);
-	g_pass.stackSkybox = -1;
+	g_pass.stackView = zx::levelmesh::kNoMirrorView;
 	g_pass.skyView = -1;
 	g_pass.mirrorView = -1;
 	g_pass.inSkyPortal = false;

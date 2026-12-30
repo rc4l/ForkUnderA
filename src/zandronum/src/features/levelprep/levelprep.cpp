@@ -728,8 +728,7 @@ void PrepareLevel()
 	delete[] checkmap;
 
 	gl_InitPortals();
-	// [rc4l] As many stacked views as the level has portals, so a view never waits for a slot.
-	zx::levelmesh::SetStackViewCapacity(StackPortalsInUse());
+	SizeStackViews();
 
 	InitGLRMapinfoData();
 }

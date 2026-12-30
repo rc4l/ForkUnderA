@@ -1015,7 +1015,7 @@ void WriteSceneConstants(float *cb, const float *clip, float targetW, float targ
 	float viewFog[zx::viewfog::kFogConstantFloats];
 	const double eyeD[3] = { eye[0], eye[1], eye[2] };
 	zx::viewfog::ComputeFogConstants(g_viewFog.on && !g_pass.inCameraPass ? &g_viewFog.slot : nullptr, g_viewFog.look,
-		g_viewFog.fromEye ? eyeD : g_pass.fogCentre, g_viewFog.seconds, viewFog, g_pass.inSkyPortal || g_pass.stackSkybox >= 0);
+		g_viewFog.fromEye ? eyeD : g_pass.fogCentre, g_viewFog.seconds, viewFog, g_pass.inSkyPortal || g_pass.stackInSkybox);
 	in.viewFog = viewFog;
 	zx::hwrender::ComputeSceneConstants(in, cb);
 	WriteTextureUniforms(cb + zx::hwrender::kSceneConstantFloats);
@@ -1235,12 +1235,20 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	// [rc4l] The view this reflection is, by its mirrors from the player outward, whose walk's sprites, models and decals it draws.
 	std::vector<int> path;
 	NodePath(node, path);
+	const int view = zx::levelmesh::MirrorViewOf(path.data(), (int)path.size());
 	RenderMirrorsSeen(ctx, node, &m, path);
 	// [Doruk-Aksoy] The skyboxes this reflection looks into, turned as it is, before its own pass.
 	int records[kMaxSkyPortalViews];
 	const int skyboxes = zx::levelmesh::SkyboxesUnder(path.data(), (int)path.size(), records, ComputeSkyPortalViewCap(fua_dg_skyportal_views));
 	std::unique_ptr<MirrorSkyScope> sky;
-	WithEye(reflected, [&] { sky.reset(new MirrorSkyScope(ctx, records, skyboxes, level, node)); BuildMVP(g_mvp); });
+	// [Doruk-Aksoy] Then the stacked rooms it shows, under those skies, into pictures only a reflection drawn at their size can show.
+	const bool showsStacks = g_mirrorW == FrameWidth() && g_mirrorH == FrameHeight();
+	const StackPictureScope stackPictures;
+	WithEye(reflected, [&] {
+		sky.reset(new MirrorSkyScope(ctx, records, skyboxes, level, node));
+		if (showsStacks) RenderStackViews(ctx, view);
+		BuildMVP(g_mvp);
+	});
 	RenderViewSkyLooks(ctx, false, -1, true, g_mirrorW, g_mirrorH);
 	// Clip to the mirror's own plane, in MESH space: x and z there are the map's x and y.
 	g_pass.clipPlane[0] = m.nx; g_pass.clipPlane[1] = 0.f; g_pass.clipPlane[2] = m.ny;
@@ -1250,9 +1258,11 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	BeginPassTargets(ctx, ViewPassTargets(pic->color, g_mirrorDepth, FrameViewNormal(), true), clear);
 	const MirrorPassScope pass(node);
 	g_pass.lineMirror = m.line;
-	g_pass.mirrorView = zx::levelmesh::MirrorViewOf(path.data(), (int)path.size());
+	g_pass.mirrorView = view;
+	if (showsStacks) g_pass.stackView = view;
 	WithViewEye(FIXED2FLOAT(reflected.x), FIXED2FLOAT(reflected.y), FIXED2FLOAT(reflected.z), [ctx] { DrawWorld(ctx); });
 	ForgetViewSkyLooks();
+	g_pass.stackView = zx::levelmesh::kNoMirrorView;
 	g_pass.mirrorView = -1;
 	g_pass.lineMirror = -1;
 	g_pass.clipPlane[0] = g_pass.clipPlane[1] = g_pass.clipPlane[2] = g_pass.clipPlane[3] = 0.f;

@@ -105,24 +105,22 @@ struct WalkSpec
 	const PortalView *stack;          // [Doruk-Aksoy] a stacked view's walk that looks for the stacks it shows, or NULL
 	int stackDepth;                   // [Doruk-Aksoy] and how many stacked views deep that view is
 	bool skyboxMirrors;               // [Doruk-Aksoy] a skybox's walk that looks for the line mirrors standing in it
-	int skybox = -1;                  // [Doruk-Aksoy] the skybox (its record) whose picture this walk, its own or a stacked view's in it, finds stacks for, or -1
+	bool showsStacks = false;         // [Doruk-Aksoy] a mirror's or a skybox's walk that looks for the stacks its picture shows
+	bool stackInSkybox = false;       // [Doruk-Aksoy] a stacked view's walk inside a skybox
 };
 
 WalkSpec g_spec;
 
-// [Doruk-Aksoy] Whether the walk is a skybox's own, looking for the stacks standing in it.
-bool FindsSkyboxStacks() { return g_spec.skybox >= 0 && g_spec.slot == zx::levelmesh::kSkyboxWalkSlot; }
-
-// [Doruk-Aksoy] Whether the walk looks for stacked planes, as the player's does, a skybox's and a stacked view's that can nest another.
-bool FindsStacks() { return g_spec.player || g_spec.stack != NULL || FindsSkyboxStacks(); }
+// [Doruk-Aksoy] Whether the walk looks for stacked planes, as the player's does, a mirror's, a skybox's and a stacked view's that can nest another.
+bool FindsStacks() { return g_spec.player || g_spec.stack != NULL || g_spec.showsStacks; }
 
 // [Doruk-Aksoy] Whether the walk looks for line mirrors: the player's, a mirror's and a skybox's, whose mirrors GL's portals recurse into.
 bool FindsMirrors() { return g_spec.player || g_spec.mirror != NULL || g_spec.skyboxMirrors; }
 
-// [Doruk-Aksoy] Whether the walk makes a view of a stack on portal's plane: the player's and a skybox's always, a stacked view's by ComputeStackNests.
+// [Doruk-Aksoy] Whether the walk makes a view of a stack on portal's plane: the player's, a mirror's and a skybox's always, a stacked view's by ComputeStackNests.
 bool MakesStackView(const FPortal *portal)
 {
-	return g_spec.player || FindsSkyboxStacks() || (g_spec.stack != NULL && zx::levelmesh::ComputeStackNests(g_spec.stack->stack->plane, portal->plane, g_spec.stackDepth));
+	return g_spec.player || g_spec.showsStacks || (g_spec.stack != NULL && zx::levelmesh::ComputeStackNests(g_spec.stack->stack->plane, portal->plane, g_spec.stackDepth));
 }
 // [rc4l] P_PointOnLineSide against the copy's vertices, which a polyobject moves.
 bool BehindLine(fixed_t x, fixed_t y, const line_t *line)
@@ -319,8 +317,7 @@ void PushSkyWall(sector_t *sector, int skybox, float x1, float y1, float x2, flo
 {
 	// [rc4l] Never one being walked already, which GL marks with MF_JUSTHIT on the live actor.
 	// [Doruk-Aksoy] And a stacked view inside a skybox, which is drawn before any skybox's picture is there to paint.
-	const bool stackInSkybox = g_spec.skybox >= 0 && !FindsSkyboxStacks();
-	if (r_noskyboxes || skybox < 0 || stackInSkybox || g_spec.viewRecord == skybox || WalkingSkybox(skybox)) skybox = -1;
+	if (r_noskyboxes || skybox < 0 || g_spec.stackInSkybox || g_spec.viewRecord == skybox || WalkingSkybox(skybox)) skybox = -1;
 	SkyEvent &e = PushSkyEvent(out, SkyEvent::kSkyWall, x1, y1, x2, y2, zb, zt);
 	e.skybox = skybox;
 	e.special = special;
@@ -371,7 +368,7 @@ void ApplySkyEvent(const SkyEvent &e)
 	case SkyEvent::kStackWall:
 	{
 		PortalView &p = PortalFor(e.portal, -1);
-		const int slot = zx::levelmesh::AddStackWall(e.portal, zx::levelmesh::ComputeStackSeenFrom(g_spec.stack != NULL ? g_spec.stack->slot : -1, g_spec.skybox), e.x1, e.y1, e.x2, e.y2, e.zb, e.zt);
+		const int slot = zx::levelmesh::AddStackWall(e.portal, g_spec.stack != NULL ? g_spec.stack->slot : -1, e.x1, e.y1, e.x2, e.y2, e.zb, e.zt);
 		if (slot >= 0) p.slot = slot;
 		AddPortalLine(p, e.x1, e.y1, e.x2, e.y2);
 		break;
@@ -1489,6 +1486,15 @@ void ProcessSectorStacks()
 	}
 }
 
+// [Doruk-Aksoy] A mirror's or a skybox's walk, with the stacks its picture shows found when the level has any.
+void WalkShowingStacks(WalkSpec &spec)
+{
+	spec.showsStacks = zx::levelmesh::StackViewCapacity() > 0;
+	if (spec.showsStacks) BeginFlatsPass();
+	Walk(spec);
+	if (spec.showsStacks) ProcessSectorStacks();
+}
+
 // [rc4l] The sprite view inside a derived portal view, standing in for GL's mCurrentPortal and mViewActor there: no actor of its own, and in a mirror the mirror's clip; the rest is the outer view's.
 const zx::viewsetup::SpriteViewProvider *g_outerView = NULL;
 line_t *g_viewMirror = NULL;
@@ -1528,17 +1534,19 @@ void PortalSprites(void (*sprite)(const zx::gamecopy::ActorRecord &thing), line_
 	g_viewMirror = NULL;
 }
 
-// [Doruk-Aksoy] The skyboxes whose actors this frame's walks have built, each once however many views look into it, since its picture is one.
+// [Doruk-Aksoy] The skyboxes whose actors this frame's walks have built, by the view each is (PortalViewName), once however many views look into it, since its picture is one.
 std::vector<int> g_skyboxActorsBuilt;
 
-// [Doruk-Aksoy] The stacks standing in a skybox (its record), as every walk of it whose picture is the player's saw them.
+// [Doruk-Aksoy] The stacks standing in a skybox (its record), as every walk of it into one picture saw them.
 struct SkyboxStacks { int record; std::vector<PortalView> stacks; };
+// [Doruk-Aksoy] Those of the player's skyboxes, then those of each reflection being walked, whose own start at g_skyboxStacksFrom.
 std::vector<SkyboxStacks> g_skyboxStacks;
+size_t g_skyboxStacksFrom = 0;
 
-// [Doruk-Aksoy] What one walk of skybox `record` saw of its stacks, added to what the frame's others did, since all look from one eye into one picture.
+// [Doruk-Aksoy] What one walk of skybox `record` saw of its stacks, added to what the view's others did, since all look from one eye into one picture.
 void KeepSkyboxStacks(int record, const std::vector<PortalView> &seen)
 {
-	size_t at = 0;
+	size_t at = g_skyboxStacksFrom;
 	while (at < g_skyboxStacks.size() && g_skyboxStacks[at].record != record) at++;
 	if (at == g_skyboxStacks.size()) g_skyboxStacks.push_back(SkyboxStacks{ record, {} });
 	std::vector<PortalView> &stacks = g_skyboxStacks[at].stacks;
@@ -1588,7 +1596,7 @@ struct SkyboxEye
 
 // [rc4l] GLSkyboxPortal::DrawContents's walk: from the skybox's eye (SkyboxEye), the clipper opened only where its sky walls were seen from (seenX, seenY), into the skybox walk slot.
 // [Doruk-Aksoy] Then its actors to `sprite` from the viewpoint, inside its own map section, for its picture alone, as GL's DrawContents processes its walk's sprites.
-// [Doruk-Aksoy] Then each line mirror standing in it, `depth` being how many portals deep the skybox is; 0 for one seen through a stacked view, whose mirrors no pass draws.
+// [Doruk-Aksoy] Then each line mirror standing in it, `depth` being how many portals deep the skybox is; 0 for one the player sees through a stacked view, whose mirrors no pass draws.
 void WalkMirror(const PortalView &p, const WalkHooks *hooks, long long eyeX, long long eyeY, int depth);
 void WalkSkybox(const PortalView &p, const WalkHooks *hooks, long long seenX, long long seenY, int depth)
 {
@@ -1603,29 +1611,22 @@ void WalkSkybox(const PortalView &p, const WalkHooks *hooks, long long seenX, lo
 		std::vector<PortalView> seen;
 		WalkSpec spec = { zx::levelmesh::kSkyboxWalkSlot, zx::levelmesh::kSkyCaptureNone, false, p.skybox, NULL, NULL, NULL };
 		const int skyBefore = zx::levelmesh::SkyVerticesHeld(zx::levelmesh::kSkyCaptureSkybox);
+		// [Doruk-Aksoy] The view it is, which its stacks and its mirrors stand in.
+		const zx::levelmesh::SkyboxStep step(p.skybox);
 		if (depth > 0)
 		{
 			spec.skyList = zx::levelmesh::kSkyCaptureSkybox;
 			spec.portals = &seen;
 			spec.skyboxMirrors = true;
 		}
-		// [Doruk-Aksoy] The stacks standing in it too, for the picture the player's view and its stacked views share; a reflection's of it shows none.
-		const bool findStacks = depth <= 1 && zx::levelmesh::StackViewCapacity() > 0;
-		if (findStacks)
+		spec.portals = &seen;
+		WalkShowingStacks(spec);
+		if (spec.showsStacks) KeepSkyboxStacks(p.skybox, seen);
+		const int view = zx::levelmesh::PortalViewName();
+		const bool builds = hooks != NULL && hooks->sprite != NULL && std::find(g_skyboxActorsBuilt.begin(), g_skyboxActorsBuilt.end(), view) == g_skyboxActorsBuilt.end();
+		if (builds) g_skyboxActorsBuilt.push_back(view);
+		if (depth <= 1 && builds)
 		{
-			spec.portals = &seen;
-			spec.skybox = p.skybox;
-			BeginFlatsPass();
-		}
-		Walk(spec);
-		if (findStacks)
-		{
-			ProcessSectorStacks();
-			KeepSkyboxStacks(p.skybox, seen);
-		}
-		if (depth <= 1 && hooks != NULL && hooks->sprite != NULL && std::find(g_skyboxActorsBuilt.begin(), g_skyboxActorsBuilt.end(), p.skybox) == g_skyboxActorsBuilt.end())
-		{
-			g_skyboxActorsBuilt.push_back(p.skybox);
 			const zx::levelmesh::SkyboxCapture capture(p.skybox);
 			// [Doruk-Aksoy] Billboarded to the viewpoint's turned view, as the sky picture is drawn.
 			zx::viewsetup::TurnView(viewangle);
@@ -1635,12 +1636,11 @@ void WalkSkybox(const PortalView &p, const WalkHooks *hooks, long long seenX, lo
 		if (depth > 0)
 		{
 			const zx::levelmesh::SceneScope scene;
-			const zx::levelmesh::SkyboxStep step(p.skybox);
 			zx::levelmesh::NameViewSky(zx::levelmesh::kSkyCaptureSkybox, skyBefore);
 			const long long ex = viewx.Raw(), ey = viewy.Raw();
 			zx::viewsetup::TurnView(viewangle);
 			// [Doruk-Aksoy] Seen in a reflection its actors are built again, turned to that view and kept for its picture.
-			if (depth > 1 && hooks != NULL && hooks->sprite != NULL) PortalSprites(hooks->sprite, NULL);
+			if (depth > 1 && builds) PortalSprites(hooks->sprite, NULL);
 			for (size_t i = seen.size(); i-- > 0; )
 				if (!seen[i].lines.empty() && seen[i].mirror != NULL && zx::hwrender::ComputeMirrorLevelDrawn(depth + 1, r_mirror_recursions))
 					WalkMirror(seen[i], hooks, ex, ey, depth + 1);
@@ -1650,8 +1650,8 @@ void WalkSkybox(const PortalView &p, const WalkHooks *hooks, long long seenX, lo
 }
 
 // [rc4l] GLSectorStackPortal::DrawContents's walk: from the eye moved by the portal's displacement, over the map sections its subsectors cover, the clipper opened only where its walls were seen from; then its actors to `sprite` from inside the view, and the skyboxes it looks into.
-// [Doruk-Aksoy] Seen from (seenX, seenY), `depth` stacked views deep, then each stacked view it shows walked in turn, as GL's portal inside a portal; `skybox` is the skybox (its record) it stands in, or -1.
-void WalkStack(const PortalView &p, const WalkHooks *hooks, long long seenX, long long seenY, int depth, int skybox = -1)
+// [Doruk-Aksoy] Seen from (seenX, seenY), `depth` stacked views deep, then each stacked view it shows walked in turn, as GL's portal inside a portal; `mirrors` is how many portals deep the reflection it stands in is, 0 for the player's view, and inSkybox says it stands in a skybox.
+void WalkStack(const PortalView &p, const WalkHooks *hooks, long long seenX, long long seenY, int depth, int mirrors = 0, bool inSkybox = false)
 {
 	FPortal *origin = p.stack;
 	const int plane = origin->plane;
@@ -1684,7 +1684,7 @@ void WalkStack(const PortalView &p, const WalkHooks *hooks, long long seenX, lon
 	if (list != zx::levelmesh::kSkyCaptureNone) zx::levelmesh::BeginViewSky(list);
 	std::vector<PortalView> skyboxes;
 	const WalkSpec spec = { zx::levelmesh::ComputeStackWalkSlot(p.slot), list, false, -1, &skyboxes, numsubsectors > 0 ? &g_covered[0] : NULL,
-		numnodes > 0 ? &g_nodeCovered[0] : NULL, NULL, NULL, nests ? &p : NULL, depth, false, skybox };
+		numnodes > 0 ? &g_nodeCovered[0] : NULL, NULL, NULL, nests ? &p : NULL, depth, false, false, inSkybox };
 	Walk(spec);
 	if (nests) ProcessSectorStacks();
 
@@ -1698,25 +1698,36 @@ void WalkStack(const PortalView &p, const WalkHooks *hooks, long long seenX, lon
 	}
 	const long long ex = viewx.Raw(), ey = viewy.Raw();
 	for (size_t i = skyboxes.size(); i-- > 0; )
-		if (!skyboxes[i].lines.empty() && skyboxes[i].stack == NULL) WalkSkybox(skyboxes[i], hooks, ex, ey, 0);
+		if (!skyboxes[i].lines.empty() && skyboxes[i].stack == NULL) WalkSkybox(skyboxes[i], hooks, ex, ey, mirrors > 0 ? mirrors + 1 : 0);
 	for (size_t i = skyboxes.size(); i-- > 0; )
-		if (!skyboxes[i].lines.empty() && skyboxes[i].stack != NULL && skyboxes[i].slot >= 0) WalkStack(skyboxes[i], hooks, ex, ey, depth + 1, skybox);
+		if (!skyboxes[i].lines.empty() && skyboxes[i].stack != NULL && skyboxes[i].slot >= 0) WalkStack(skyboxes[i], hooks, ex, ey, depth + 1, mirrors, inSkybox);
 	viewx = sx;
 	viewy = sy;
 }
 
-// [Doruk-Aksoy] The stacks standing in a skybox walked from its eye, once a frame after every walk of the skybox, their actors billboarded to its turned view.
-void WalkSkyboxStacks(const SkyboxStacks &s, const WalkHooks *hooks)
+// [Doruk-Aksoy] The stacks among `seen` walked from the eye now in viewx/viewy, last made first, their actors billboarded to its view.
+void WalkStacksSeen(const std::vector<PortalView> &seen, const WalkHooks *hooks, int mirrors, bool inSkybox)
 {
-	const zx::gamecopy::ActorRecord *const origin = zx::gamecopy::Record(s.record);
-	if (origin == NULL) return;
+	zx::viewsetup::TurnView(viewangle);
+	const long long ex = viewx.Raw(), ey = viewy.Raw();
+	for (size_t i = seen.size(); i-- > 0; )
+		if (!seen[i].lines.empty() && seen[i].stack != NULL && seen[i].slot >= 0) WalkStack(seen[i], hooks, ex, ey, 1, mirrors, inSkybox);
+}
+
+// [Doruk-Aksoy] The stacks standing in the skyboxes of the view being walked, `mirrors` portals deep, each from its skybox's eye once every walk of it is done.
+void WalkSkyboxStacks(const WalkHooks *hooks, int mirrors)
+{
+	for (size_t k = g_skyboxStacksFrom; k < g_skyboxStacks.size(); k++)
 	{
-		const SkyboxEye eye(*origin, s.record);
-		zx::viewsetup::TurnView(viewangle);
-		const long long ex = viewx.Raw(), ey = viewy.Raw();
-		for (size_t i = s.stacks.size(); i-- > 0; )
-			if (!s.stacks[i].lines.empty() && s.stacks[i].slot >= 0) WalkStack(s.stacks[i], hooks, ex, ey, 1, s.record);
+		const zx::gamecopy::ActorRecord *const origin = zx::gamecopy::Record(g_skyboxStacks[k].record);
+		if (origin == NULL) continue;
+		const std::vector<PortalView> stacks(g_skyboxStacks[k].stacks);
+		const SkyboxEye eye(*origin, g_skyboxStacks[k].record);
+		const zx::levelmesh::SceneScope scene;
+		const zx::levelmesh::SkyboxStep step(g_skyboxStacks[k].record);
+		WalkStacksSeen(stacks, hooks, mirrors, true);
 	}
+	g_skyboxStacks.resize(g_skyboxStacksFrom);
 	zx::viewsetup::TurnView(viewangle);
 }
 
@@ -1740,11 +1751,14 @@ void WalkMirror(const PortalView &p, const WalkHooks *hooks, long long eyeX, lon
 	std::vector<PortalView> seen;
 	WalkSpec spec = { -1, zx::levelmesh::kSkyCaptureMirror, false, -1, &seen, NULL, NULL, line };
 	const int skyBefore = zx::levelmesh::SkyVerticesHeld(zx::levelmesh::kSkyCaptureMirror);
-	Walk(spec);
+	const size_t outerStacksFrom = g_skyboxStacksFrom;
+	g_skyboxStacksFrom = g_skyboxStacks.size();
 	const long long ex = viewx.Raw(), ey = viewy.Raw();
 	{
-		const zx::levelmesh::SceneScope scene;
+		// [Doruk-Aksoy] Named before its walk, whose stacks stand in it.
 		const zx::levelmesh::MirrorWalk walk(int(line - lines));
+		WalkShowingStacks(spec);
+		const zx::levelmesh::SceneScope scene;
 		zx::levelmesh::NameViewSky(zx::levelmesh::kSkyCaptureMirror, skyBefore);
 		if (hooks != NULL)
 		{
@@ -1761,8 +1775,13 @@ void WalkMirror(const PortalView &p, const WalkHooks *hooks, long long eyeX, lon
 		// [Doruk-Aksoy] The skybox with the most walls first, whose picture the reflection starts from, as GL's RenderFirstSkyPortal picks.
 		std::stable_sort(seen.begin(), seen.end(), [](const PortalView &a, const PortalView &b) { return a.lines.size() > b.lines.size(); });
 		for (size_t i = 0; i < seen.size(); i++)
-			if (!seen[i].lines.empty() && seen[i].mirror == NULL) WalkSkybox(seen[i], hooks, ex, ey, depth + 1);
+			if (!seen[i].lines.empty() && seen[i].mirror == NULL && seen[i].stack == NULL) WalkSkybox(seen[i], hooks, ex, ey, depth + 1);
+		// [Doruk-Aksoy] Then the stacks it shows, and those its skyboxes do.
+		WalkStacksSeen(seen, hooks, depth, false);
+		WalkSkyboxStacks(hooks, depth);
+		zx::viewsetup::TurnView(sa);
 	}
+	g_skyboxStacksFrom = outerStacksFrom;
 	viewx = sx;
 	viewy = sy;
 	viewangle = sa;
@@ -1871,6 +1890,7 @@ void WalkPortalViews(const WalkHooks *hooks)
 	const std::vector<PortalView> portals(g_playerPortals);
 	g_skyboxActorsBuilt.clear();
 	g_skyboxStacks.clear();
+	g_skyboxStacksFrom = 0;
 	for (size_t i = portals.size(); i-- > 0; )
 	{
 		if (portals[i].lines.empty()) continue;
@@ -1882,7 +1902,7 @@ void WalkPortalViews(const WalkHooks *hooks)
 		}
 		else WalkSkybox(portals[i], hooks, g_playerX, g_playerY, 1);
 	}
-	for (const SkyboxStacks &s : g_skyboxStacks) WalkSkyboxStacks(s, hooks);
+	WalkSkyboxStacks(hooks, 0);
 	clock.Unclock();
 	g_portalWalkMs += clock.TimeMS();
 }

@@ -18,9 +18,9 @@ const STAND = { heightfloor: 256, texturefloor: "FLOOR4_8", lightlevel: 192 };
 const PLAIN = { texturemiddle: "STARTAN2" };
 
 // [Doruk-Aksoy] A stack from the room at lowX up to the one at highX.
-function stack(m, tid, lowX, highX) {
-  m.thing({ x: lowX, y: 64, angle: 0, type: THING.LowerStackLookOnly, id: tid });
-  m.thing({ x: highX, y: 64, angle: 0, type: THING.UpperStackLookOnly, id: tid });
+export function stack(m, tid, lowX, highX, y = 64) {
+  m.thing({ x: lowX, y, angle: 0, type: THING.LowerStackLookOnly, id: tid });
+  m.thing({ x: highX, y, angle: 0, type: THING.UpperStackLookOnly, id: tid });
 }
 
 // [Doruk-Aksoy] A ledge over a sunken strip with a low sky, so the sky is seen well below the eye.
@@ -53,10 +53,8 @@ function underAttic(m, openEast) {
   if (!openEast) stack(m, 2, mid + 64, mid + 64 - DX);
 }
 
-// [Doruk-Aksoy] `levels` rooms in the skybox, each opening onto the next below it, or above it when up; its viewpoint turned by `turn`; the player under an attic when `attic`, half of it open when "half".
-export function buildSkyboxStackMap({ levels = 2, up = false, turn = 0, attic = false }) {
-  const m = new UdmfMap();
-  if (attic) underAttic(m, attic === "half"); else ledge(m);
+// [Doruk-Aksoy] `levels` rooms of a skybox, each opening onto the next below it, or above it when up; its viewpoint turned by `turn`.
+export function skyboxRooms(m, { levels = 2, up = false, turn = 0 }) {
   LEVELS.slice(0, levels).forEach(({ wall, ...look }, i) => {
     const x = SKY_X + i * DX, heightfloor = up ? i * LEVEL_HEIGHT : 0 - i * LEVEL_HEIGHT;
     m.room(x, 0, x + SIZE, SIZE, { ...look, heightfloor, heightceiling: heightfloor + LEVEL_HEIGHT }, () => ({ side: { texturemiddle: wall } }));
@@ -65,6 +63,13 @@ export function buildSkyboxStackMap({ levels = 2, up = false, turn = 0, attic = 
   // [Doruk-Aksoy] Off the room's middle, so a view from the wrong place or turned the wrong way is off too.
   m.thing({ x: SKY_X + 400, y: 420, height: 128, angle: turn, type: THING.SkyViewpoint });
   m.thing({ x: SKY_X + DX + 480, y: 700, angle: 90, type: TECH_PILLAR });
+}
+
+// [Doruk-Aksoy] A skybox of skyboxRooms over the player, who stands on a ledge or under an attic when `attic`, half of it open when "half".
+export function buildSkyboxStackMap({ levels = 2, up = false, turn = 0, attic = false }) {
+  const m = new UdmfMap();
+  if (attic) underAttic(m, attic === "half"); else ledge(m);
+  skyboxRooms(m, { levels, up, turn });
   m.thing({ x: 440, y: 256, angle: 90, type: 1 });
   return m;
 }
