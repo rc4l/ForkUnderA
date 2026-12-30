@@ -199,19 +199,21 @@ const latenessAt = (at, said, c, k, cases) => lateness(at[c][k], said[c][k],
 
 // [Kaori-Chani] A client's faults: each case's spots whose markers aren't the server's, by which
 // it was and what they showed, those without one for the timed frame, and those made early or late.
-// [Kaori-Chani] On a lossy link not those of a `clean` case (netrestframes.mjs), whose jump no
-// client can draw, as the one record that tells it may be what is lost.
+// [Kaori-Chani] On a lossy link a `blind` case's client may make its first way's too, as it can't
+// draw the jump (netrestframes.mjs) and goes on past it where the record of it is lost.
+const madeRight = (made, ran, also) => (new Set(made).size === made.length)
+  && ([...made].filter((l) => ran.includes(l) || !also.includes(l)).join("") === ran);
 export function clientFaults(rows, server, cases = CASES, lossy = false) {
   const { at, off } = marksAt(rows, MARK, cases), faults = [];
-  for (const [c, { name, shown, clean }] of cases.entries()) {
-    if (clean && lossy) continue;
+  for (const [c, { name, shown, blind, ways }] of cases.entries()) {
     const wrong = new Map();
     for (const [k, saids] of server.at[c].entries()) {
       const add = (key) => wrong.set(key, [...(wrong.get(key) ?? []), k]);
       const made = lettersOf(at[c][k]), ran = shown ?? lettersOf(saids);
       const n = timedOf(at[c][k]).length;
       if (n !== 1) add(`${n} for the timed frame`);
-      if (made !== ran) add(`"${made}" where the server ran "${ran}"`);
+      if (!madeRight(made, ran, (blind && lossy) ? ways[0] : ""))
+        add(`"${made}" where the server ran "${ran}"`);
       const worst = Math.max(0, ...latenessAt(at, server.at, c, k, cases).map(Math.abs));
       if (worst > WHEN) add(`one over ${WHEN} tics early or late`);
     }

@@ -435,3 +435,31 @@ TEST(SnapshotAck, ALinkIsCutForItsTics)
 	EXPECT_FALSE(ComputeLinkCut(215, 100, 10, 105));
 	EXPECT_FALSE(ComputeLinkCut(100, 100, 0, 0)) << "off";
 }
+
+// [Kaori-Chani] A set keeps the newest tic and the 63 before it, whichever order they come in.
+TEST(SnapshotAck, ATicSetHoldsTheLastSixtyFour)
+{
+	SnapTicSet set = { 0, 0 };
+	EXPECT_FALSE(ComputeTicHas(set, 0));
+	ComputeTicAdd(set, 1000);
+	ComputeTicAdd(set, 1003);
+	ComputeTicAdd(set, 1001);
+	EXPECT_TRUE(ComputeTicHas(set, 1000));
+	EXPECT_TRUE(ComputeTicHas(set, 1001));
+	EXPECT_FALSE(ComputeTicHas(set, 1002));
+	EXPECT_TRUE(ComputeTicHas(set, 1003));
+	EXPECT_FALSE(ComputeTicHas(set, 1004)) << "past the newest";
+	ComputeTicAdd(set, 900);
+	EXPECT_FALSE(ComputeTicHas(set, 900)) << "too far back to keep";
+	ComputeTicAdd(set, 1064);
+	EXPECT_FALSE(ComputeTicHas(set, 1000)) << "sixty-four back";
+	EXPECT_TRUE(ComputeTicHas(set, 1001));
+	ComputeTicAdd(set, 2000);
+	EXPECT_FALSE(ComputeTicHas(set, 1064));
+	SnapTicSet other = { 1998, 5 };
+	ComputeTicsJoin(set, other);
+	EXPECT_TRUE(ComputeTicHas(set, 2000));
+	EXPECT_FALSE(ComputeTicHas(set, 1999));
+	EXPECT_TRUE(ComputeTicHas(set, 1998));
+	EXPECT_TRUE(ComputeTicHas(set, 1996));
+}

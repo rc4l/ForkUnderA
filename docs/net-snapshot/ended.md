@@ -147,10 +147,34 @@ draw stops it. The server walks the same way to tell of one removed near its `St
 **With a jump in them**, or where a script's branch led into them, the server tells the way they
 went by a last record, as of a Death over in its tic: `NoteStateEntry` keeps the states an actor
 enters from the first of the tic, where `ComputeLastFound` says that they can reach a `Stop`, that
-a client makes something of them, and that there is such a jump (`ComputeLastNoted`). What it finds
-is kept by class and state, so an actor in any other state costs a lookup at most. A mirror that
-stood in the state before runs them as old as they are, where a Death it only now sees begin is as
-new as the run.
+a client makes something of them, and that there is such a jump (`ComputeLastNoted`), a timed
+frame's own among them, as it is taken on entry. What it finds is kept by class and state, so an
+actor in any other state costs a lookup at most, a timed state being asked only where it names
+another. A mirror that stood in the state before runs them as old as they are, where a Death it only
+now sees begin is as new as the run.
+
+**With a timed frame after the jump** and then the `Stop`, the actor lasts past the tic, and the way
+is told by its records, but only where the jump was taken: one not taken sends none, as a mirror
+goes on past it by itself. A client that got to no frame between the jump and the leave has no way
+to know, unless it can draw the jump (above). So where one it can't draw, an `A_JumpIf`'s or a `{ }`
+block's, may lead to a `Stop` within 35 tics (`ComputeWayEnds`), `NoteStateEntry` begins a way there
+(`ComputeWayNoted`, `SnapWay`) that takes each state the actor enters from then on
+(`ComputeWayEnter`). An actor that runs out tells the whole way in a last record:
+- **From how far back** (`ComputeWayKept`): from any tic in the last 35 (`SNAP_WAY_MOST`) that some
+  client may not have heard of, its datagram in flight or lost (`TicsInDoubt`, asked once a tic),
+  and from any in the last 4 (`SNAP_WAY_LEAST`) whatever was acknowledged, as an ack says a datagram
+  came and not that the mirror was visited on its tic. From the first such tic whose way can be told
+  (`ComputeWayFrom`): with turns, each stay as long as the state's own tics, so a mirror dates it
+  alike, no check a mirror makes for itself, and no state further back than the 16 a mirror
+  remembers, unless it came again (`ComputeWayDated`).
+- **On a mirror** `ghost_RunEnd` goes the way, each frame dated by the stays before it, and asks of
+  each whether it ran it on that tic (`ms_RunsOnce`). So one that was there runs only what it lacks,
+  and one that went on past a jump that was taken still makes the right branch's effects, beside the
+  wrong one's. One that drew the jump itself, as in a block, keeps the frames it ran past it too
+  (`ms_PushChain`).
+- **A branch event** of the jump may come after the last record, sent again or late, and changes
+  nothing of it, or the mirror would go on from the branch.
+- **It costs** a last record for each actor that ends so soon after such a jump, and nothing else.
 
 **A removed actor** leaves the same way as one that ran out. A client tells the two apart by the tic
 its frames were due (`ComputeLastRuns`): not yet due, it was removed. But a leave can come late,
@@ -166,9 +190,9 @@ it is taken only once due.
 
 **Limits.** An item picked up within a lost datagram of its `Stop` makes its last effects. One that
 its own last frame removes before the `Stop`, by a special and not by running out, makes none.
-Instant frames with a jump no client can draw, as an `A_JumpIf`'s, before a frame that rests a tic
-or so and then the `Stop`, make none where a client gets to no frame between the two and the jump
-wasn't taken, as no record tells that, or where the record that tells it was taken is lost.
+Past a jump no client can draw, a client that got to no frame before the leave makes none of the
+last effects of an actor that a script removed, that rested a random time or one a script or
+`A_SetTics` changed, or that made a range or sight check on the way.
 
 ## A Death that lasts, whose way isn't told
 
@@ -226,7 +250,8 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
 
 ## Tests
 
-- `computation/ended_compute_test.cpp`: which last frames are noted, how far off a `Stop` is and
+- `computation/ended_compute_test.cpp`: which last frames are noted, which ways past a jump no
+  client can draw, for how long, and from where one is told; how far off a `Stop` is and
   which leaves run them; a Death run once an occupant and not in flight, and when its
   mirror is hidden; what is kept, for how long, on which captures it goes out again, what its place
   is dated, and a flight's spawn age; a cut link's record come in time, by the ack and heard-tic
@@ -248,7 +273,8 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
 - `tools/fuactl/scenarios/netlastframes.mjs`: the instant frames that end a Death or a Spawn that
   lasted, on five kinds of actor, with and without a jump, and none for one a script removed.
 - `tools/fuactl/scenarios/netrestframes.mjs`: those before and round a frame of one tic, whose
-  record often comes with the leave.
+  record often comes with the leave, by a jump a client can draw and by one it can't, in a block
+  and on a timed frame too.
 - `tools/fuactl/scenarios/netlastcull.mjs`: three hundred removed at once near their `Stop`, whose
   effects no client makes, and the snapshot bytes that telling of them takes.
 - `tools/fuactl/scenarios/netfirstframes.mjs`: the effects before a jump in the first tic of a Death
