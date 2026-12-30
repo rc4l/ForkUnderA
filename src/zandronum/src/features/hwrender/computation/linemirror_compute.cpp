@@ -4,6 +4,9 @@
 #include "features/hwrender/computation/linemirror_compute.h"
 
 #include <math.h>
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
 
 namespace zx { namespace hwrender {
 
@@ -38,6 +41,63 @@ NestedMirror ComputeNestedMirror(bool levelDrawn, bool viewsWalked, bool chainWa
 {
 	if (levelDrawn && viewsWalked) return chainWalked ? NestedMirror::kPicture : NestedMirror::kNone;
 	return onScreen ? NestedMirror::kBlack : NestedMirror::kNone;
+}
+
+MirrorPictureRect ComputeMirrorPictureRect(const float mvp[16], const float corners[4][3], int width, int height, const MirrorPictureRect &shown)
+{
+	// [Doruk-Aksoy] How far in front of the eye the face is cut off, since dividing by depth folds what is behind it to the wrong side.
+	const float nearest = 0.01f;
+	float clip[4][4];
+	for (int k = 0; k < 4; k++)
+		for (int r = 0; r < 4; r++) clip[k][r] = mvp[r] * corners[k][0] + mvp[4 + r] * corners[k][1] + mvp[8 + r] * corners[k][2] + mvp[12 + r];
+	float minX = 1.f, maxX = -1.f, minY = 1.f, maxY = -1.f;
+	const auto reach = [&](float cx, float cy, float w)
+	{
+		const float x = std::min(std::max(cx / w, -1.f), 1.f), y = std::min(std::max(cy / w, -1.f), 1.f);
+		minX = std::min(minX, x); maxX = std::max(maxX, x);
+		minY = std::min(minY, y); maxY = std::max(maxY, y);
+	};
+	for (int k = 0; k < 4; k++)
+	{
+		const float *a = clip[k], *b = clip[(k + 1) & 3];
+		if (a[3] >= nearest) reach(a[0], a[1], a[3]);
+		if ((a[3] >= nearest) == (b[3] >= nearest)) continue;
+		const float t = (nearest - a[3]) / (b[3] - a[3]);
+		reach(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, nearest);
+	}
+	if (minX >= maxX || minY >= maxY) return { 0, 0, 0, 0 };
+	// [Doruk-Aksoy] A texel to spare on every side, for the filter the face reads through and its edge's rounding.
+	const int spare = 2;
+	const int left = std::max((int)std::floor((minX + 1.f) * 0.5f * width) - spare, shown.x0);
+	const int right = std::min((int)std::ceil((maxX + 1.f) * 0.5f * width) + spare, shown.x1);
+	const int top = std::max((int)std::floor((1.f - maxY) * 0.5f * height) - spare, shown.y0);
+	const int bottom = std::min((int)std::ceil((1.f - minY) * 0.5f * height) + spare, shown.y1);
+	return { width - right, top, width - left, bottom };
+}
+
+MirrorPicturePlace ComputeMirrorPicturePlace(std::vector<std::vector<MirrorPictureRect> > &taken, const MirrorPictureRect &rect, int width, int height)
+{
+	const int w = rect.x1 - rect.x0, h = rect.y1 - rect.y0;
+	for (size_t at = 0; at < taken.size(); at++)
+	{
+		std::vector<MirrorPictureRect> &held = taken[at];
+		const auto fits = [&](int x, int y)
+		{
+			return x + w <= width && y + h <= height && std::none_of(held.begin(), held.end(),
+				[&](const MirrorPictureRect &t) { return t.x0 < x + w && x < t.x1 && t.y0 < y + h && y < t.y1; });
+		};
+		// [Doruk-Aksoy] Beside a taken rect at its top, or under it at its left.
+		for (size_t k = 0; k < held.size() * 2; k++)
+		{
+			const MirrorPictureRect t = held[k / 2];
+			const int x = k % 2 == 0 ? t.x1 : t.x0, y = k % 2 == 0 ? t.y0 : t.y1;
+			if (!fits(x, y)) continue;
+			held.push_back({ x, y, x + w, y + h });
+			return { (int)at, x, y };
+		}
+	}
+	taken.push_back({ { 0, 0, w, h } });
+	return { (int)taken.size() - 1, 0, 0 };
 }
 
 void ComputeMirrorPlaneRecords(const float *faceVerts, unsigned mirrors, const int *lines, float *out)
