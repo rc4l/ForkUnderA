@@ -1444,6 +1444,7 @@ void DrawSceneOnce(bool present, bool pump)
 		SetStereoEye(stereo.shift[eye]);
 		BuildMVP(g_mvp);
 		BeginMirrorFrame();
+		BeginStackFrame();
 		RenderSkyPortal(ctx);
 		RenderSkyLooks(ctx);
 		RenderStackPortals(ctx);

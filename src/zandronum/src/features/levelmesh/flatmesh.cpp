@@ -1022,6 +1022,7 @@ static int StackSlotFor(const FPortal *portal, int parent)
 		v.ceiling = portal->plane == sector_t::ceiling;
 		v.parent = parent;
 		v.depth = parent >= 0 ? outer.depth + 1 : 1;
+		v.skybox = parent >= 0 ? outer.skybox : ComputeStackSkybox(parent);
 	}
 	return slot;
 }
@@ -1454,8 +1455,8 @@ DIAG_ONLY_CCMD(fua_sky_quads)
 		zx::levelmesh::SkyQuadVertices(heldStack, zx::levelmesh::kSkyCaptureStack + i);
 		zx::levelmesh::StackViewVertices(i, wallVerts);
 		const zx::levelmesh::StackViewInfo v = zx::levelmesh::StackView(i);
-		Printf("  stacked view %d: %s, moved %.0f,%.0f, %d stack walls, sky holds %d\n", i,
-			v.ceiling ? "ceiling" : "floor", v.dx, v.dy, wallVerts / 6, heldStack / 6);
+		Printf("  stacked view %d: %s, moved %.0f,%.0f, %d stack walls, sky holds %d, in skybox %d\n", i,
+			v.ceiling ? "ceiling" : "floor", v.dx, v.dy, wallVerts / 6, heldStack / 6, v.skybox);
 	}
 	zx::levelmesh::PrintViewSkies(argv.argc() > 1);
 	lastMain = walksMain;

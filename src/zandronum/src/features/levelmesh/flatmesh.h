@@ -67,12 +67,13 @@ struct StackViewInfo
 {
 	float dx = 0.f, dy = 0.f;
 	bool ceiling = false;
-	int parent = -1;   // [Doruk-Aksoy] the slot of the stacked view it is seen through, -1 for the player's view
+	int parent = -1;   // [Doruk-Aksoy] what it is seen through (ComputeStackSeenFrom)
 	int depth = 1;     // [Doruk-Aksoy] how many stacked views deep it is
+	int skybox = -1;   // [Doruk-Aksoy] the skybox (its record) it stands in, whose eye it moves, -1 for the player's
 };
 
 // [rc4l] The same wall from a visibility walk (features/visibility); returns the portal's slot, or -1 once every slot is taken.
-// [Doruk-Aksoy] Seen through stacked view `parent`, or -1 from the player's view.
+// [Doruk-Aksoy] Seen through `parent` (ComputeStackSeenFrom).
 int AddStackWall(const FPortal *portal, int parent, float x1, float y1, float x2, float y2, const float *zb, const float *zt);
 // [rc4l] Start the frame's stacked views, their sky surfaces, the stacked views' and skyboxes' walk bits and the line mirrors walked afresh, for walks outside GL.
 void BeginPortalViews();

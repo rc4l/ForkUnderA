@@ -146,6 +146,7 @@ struct PassContext
 	int   lineMirror = -1;           // [rc4l] the line mirror whose reflection is being drawn, the one pass that shows its viewer, or -1
 	int   mirrorView = -1;           // [rc4l] the mirror view (MirrorViewOf) whose walk's sprites, models and decals this pass draws, or -1
 	int   stackSlot = -1;            // [rc4l] the stacked view being rendered, or -1
+	int   stackSkybox = -1;          // [Doruk-Aksoy] the skybox (its record) whose stacked views this pass paints or is one of, or -1
 	int   skyView = -1;              // [Doruk-Aksoy] the skybox record whose walk's sprites, models and decals this pass draws, or -1
 	float skyCamX = 0.f, skyCamY = 0.f, skyCamZ = 0.f;   // [rc4l] where the skybox camera stood, for the reach test in the world draw
 	bool  hasViewEye = false;        // [Doruk-Aksoy] a mirror or camera pass drawn from viewEye rather than the player's eye
@@ -616,7 +617,11 @@ struct MirrorPassScope
 };
 void DrawLineMirrorSurfaces(Diligent::IDeviceContext *ctx);
 void RenderPlaneMirrors(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] Readies the pictures of the frame's stacked views, before the first view that can show one.
+void BeginStackFrame();
 void RenderStackPortals(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] The stacked views standing in skybox `record` drawn into their pictures from the skybox's eye, now in viewx/viewy/viewz/viewangle.
+void RenderSkyboxStacks(Diligent::IDeviceContext *ctx, int record);
 void UploadWalkVisibility(Diligent::IDeviceContext *ctx);
 void WriteSceneConstants(float *cb, const float *clip, float targetW, float targetH, float materialSlots);
 // [Doruk-Aksoy] The texture shaders' fua_Uniform values into the vec4s after a constant block's own, when any are declared.

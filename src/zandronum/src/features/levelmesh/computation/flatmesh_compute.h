@@ -170,7 +170,7 @@ int ComputeStackViewCapacity(int portals);
 // [Doruk-Aksoy] How many stacked-view pictures to hold: one per portal made ahead so no view in sight waits on one, more as nested views use them (`used` of `capacity`), never fewer than `held`.
 int ComputeStackPicturesWanted(int capacity, int used, int held);
 
-// [Doruk-Aksoy] A stacked view's slot key: its portal, and the slot of the stacked view it is seen through, -1 for the player's view.
+// [Doruk-Aksoy] A stacked view's slot key: its portal, and what it is seen through (ComputeStackSeenFrom).
 struct StackViewKey
 {
 	const void *portal;
@@ -181,8 +181,13 @@ struct StackViewKey
 // [Doruk-Aksoy] Whether a walk through a stacked view of plane walkPlane (-1 for none) `depth` levels deep makes a view of a stack on `plane`, as HWWall::SkyPlane skips the other plane's inside a stack (screen->instack).
 bool ComputeStackNests(int walkPlane, int plane, int depth);
 
-// [Doruk-Aksoy] Whether a pass paints a stacked view seen through `parent` (-1 for the player's view): the player's pass its own, a stacked view's pass (passSlot) those seen through it.
-bool ComputeStackPaintedInPass(int parent, bool mainView, int passSlot);
+// [Doruk-Aksoy] What a stacked view is seen through: the stacked view in stackSlot, else the skybox of record `skybox` as its step (ComputeSkyboxStep), else the player's view as -1.
+int ComputeStackSeenFrom(int stackSlot, int skybox);
+// [Doruk-Aksoy] The skybox record a `parent` of ComputeStackSeenFrom's names, -1 for a stacked view or the player's.
+int ComputeStackSkybox(int parent);
+
+// [Doruk-Aksoy] Whether a pass paints a stacked view seen through `parent` (ComputeStackSeenFrom): the player's pass its own, a stacked view's pass (passSlot) those seen through it, a skybox's (passSkybox) those standing in it.
+bool ComputeStackPaintedInPass(int parent, bool mainView, int passSlot, int passSkybox);
 
 // [rc4l] The sky-surface lists a GL scene walk can fill: the player's view, a camera texture's, every mirror walk's together, every skybox walk's together, one per stacked view from kSkyCaptureStack, or none.
 enum { kSkyCaptureNone = -1, kSkyCaptureMain = 0, kSkyCaptureCamera = 1, kSkyCaptureMirror = 2, kSkyCaptureSkybox = 3, kSkyCaptureStack = 4 };

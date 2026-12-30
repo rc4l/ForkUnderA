@@ -1320,12 +1320,39 @@ TEST(FlatMeshCompute, AStackedViewIsKeyedByItsPortalAndItsParent)
 // [Doruk-Aksoy] The player's pass paints the views it sees, and a stacked view's pass the views seen through it alone.
 TEST(FlatMeshCompute, APassPaintsOnlyTheStackedViewsSeenThroughIt)
 {
-	EXPECT_TRUE(ComputeStackPaintedInPass(-1, true, -1));
-	EXPECT_FALSE(ComputeStackPaintedInPass(0, true, -1));
-	EXPECT_TRUE(ComputeStackPaintedInPass(2, false, 2));
-	EXPECT_FALSE(ComputeStackPaintedInPass(1, false, 2));
-	EXPECT_FALSE(ComputeStackPaintedInPass(-1, false, 2));
-	EXPECT_FALSE(ComputeStackPaintedInPass(-1, false, -1));
+	EXPECT_TRUE(ComputeStackPaintedInPass(-1, true, -1, -1));
+	EXPECT_FALSE(ComputeStackPaintedInPass(0, true, -1, -1));
+	EXPECT_TRUE(ComputeStackPaintedInPass(2, false, 2, -1));
+	EXPECT_FALSE(ComputeStackPaintedInPass(1, false, 2, -1));
+	EXPECT_FALSE(ComputeStackPaintedInPass(-1, false, 2, -1));
+	EXPECT_FALSE(ComputeStackPaintedInPass(-1, false, -1, -1));
+}
+
+// [Doruk-Aksoy] SSNX MAP10's skybox city floated over plain sky, the ground its stacked floors open onto painted in no pass.
+TEST(FlatMeshCompute, ASkyboxsPassPaintsTheStackedViewsStandingInIt)
+{
+	const int inSky = ComputeStackSeenFrom(-1, 0), inOther = ComputeStackSeenFrom(-1, 5);
+	EXPECT_TRUE(ComputeStackPaintedInPass(inSky, false, -1, 0));
+	EXPECT_TRUE(ComputeStackPaintedInPass(inOther, false, -1, 5));
+	EXPECT_FALSE(ComputeStackPaintedInPass(inOther, false, -1, 0));
+	EXPECT_FALSE(ComputeStackPaintedInPass(-1, false, -1, 0));    // [Doruk-Aksoy] the player's own
+	EXPECT_FALSE(ComputeStackPaintedInPass(3, false, -1, 0));     // [Doruk-Aksoy] one a stacked view shows
+	EXPECT_FALSE(ComputeStackPaintedInPass(inSky, true, -1, -1));
+	EXPECT_TRUE(ComputeStackPaintedInPass(3, false, 3, 0));       // [Doruk-Aksoy] nested below a stack in the skybox
+	EXPECT_FALSE(ComputeStackPaintedInPass(inSky, false, 3, 0));
+}
+
+// [Doruk-Aksoy] A skybox's stacked views are told from the player's and from nested ones, and lead back to the skybox whose eye draws them.
+TEST(FlatMeshCompute, AStackedViewNamesTheSkyboxItStandsIn)
+{
+	EXPECT_EQ(-1, ComputeStackSeenFrom(-1, -1));
+	EXPECT_EQ(4, ComputeStackSeenFrom(4, -1));
+	EXPECT_EQ(4, ComputeStackSeenFrom(4, 7));
+	EXPECT_EQ(0, ComputeStackSkybox(ComputeStackSeenFrom(-1, 0)));
+	EXPECT_EQ(7, ComputeStackSkybox(ComputeStackSeenFrom(-1, 7)));
+	EXPECT_EQ(-1, ComputeStackSkybox(-1));
+	EXPECT_EQ(-1, ComputeStackSkybox(0));
+	EXPECT_EQ(-1, ComputeStackSkybox(4));
 }
 
 // [Doruk-Aksoy] Four times the pictures up front would cost a full screen each, so only the first level's are made ahead.

@@ -1015,7 +1015,7 @@ void WriteSceneConstants(float *cb, const float *clip, float targetW, float targ
 	float viewFog[zx::viewfog::kFogConstantFloats];
 	const double eyeD[3] = { eye[0], eye[1], eye[2] };
 	zx::viewfog::ComputeFogConstants(g_viewFog.on && !g_pass.inCameraPass ? &g_viewFog.slot : nullptr, g_viewFog.look,
-		g_viewFog.fromEye ? eyeD : g_pass.fogCentre, g_viewFog.seconds, viewFog, g_pass.inSkyPortal);
+		g_viewFog.fromEye ? eyeD : g_pass.fogCentre, g_viewFog.seconds, viewFog, g_pass.inSkyPortal || g_pass.stackSkybox >= 0);
 	in.viewFog = viewFog;
 	zx::hwrender::ComputeSceneConstants(in, cb);
 	WriteTextureUniforms(cb + zx::hwrender::kSceneConstantFloats);

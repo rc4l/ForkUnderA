@@ -178,9 +178,19 @@ bool ComputeStackNests(int walkPlane, int plane, int depth)
 	return walkPlane >= 0 && plane == walkPlane && depth < kStackNestLevels;
 }
 
-bool ComputeStackPaintedInPass(int parent, bool mainView, int passSlot)
+int ComputeStackSeenFrom(int stackSlot, int skybox)
 {
-	return mainView ? parent < 0 : passSlot >= 0 && parent == passSlot;
+	return stackSlot >= 0 ? stackSlot : skybox >= 0 ? ComputeSkyboxStep(skybox) : -1;
+}
+
+int ComputeStackSkybox(int parent)
+{
+	return parent < kNoMirrorView ? ComputeSkyboxStep(parent) : -1;
+}
+
+bool ComputeStackPaintedInPass(int parent, bool mainView, int passSlot, int passSkybox)
+{
+	return (mainView || passSlot >= 0 || passSkybox >= 0) && parent == ComputeStackSeenFrom(passSlot, passSkybox);
 }
 
 int ComputeSkyViewRange(const std::vector<SkyViewRange> &ranges, int view)
