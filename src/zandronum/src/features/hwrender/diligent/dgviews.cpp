@@ -14,7 +14,6 @@
 #include "r_state.h"     // [Doruk-Aksoy] viewwidth
 #include "v_video.h"     // [Doruk-Aksoy] screen and the aspect helpers ComputeGlobVis takes
 #include "features/hwrender/computation/globvis_compute.h"
-#include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeApiRows
 #include "features/hwrender/computation/linemirror_compute.h"   // [rc4l] the reflected eye and how deep mirrors nest
 #include "features/hwrender/computation/growbuffer_compute.h"   // [rc4l] ComputeGrownCapacity
 #include "features/hwrender/computation/skyportal_compute.h"   // [Doruk-Aksoy] how many skyboxes a view draws
@@ -1204,16 +1203,15 @@ typedef std::vector<std::vector<MirrorPictureRect> > MirrorSharing;
 
 static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int level, MirrorSharing &sharing, const MirrorEye &viewer, int parent);
 
-// [Doruk-Aksoy] Texels `rect` of the reflection just drawn into g_mirrorWork copied to `place` in `picture`, outside any render pass.
+// [Doruk-Aksoy] Texels `rect` of the reflection just drawn into g_mirrorWork copied to `place` in `picture`, outside any render pass, its rows the same way up on every device as CopyPicture's are.
 static void KeepReflection(Diligent::IDeviceContext *ctx, const MirrorPictureRect &rect, const MirrorPicturePlace &place, Diligent::ITexture *picture)
 {
 	ctx->SetRenderTargets(0, nullptr, nullptr, Diligent::RESOURCE_STATE_TRANSITION_MODE_NONE);
-	const RowSpan rows = ComputeApiRows(rect.y0, rect.y1, g_mirrorH, DeviceTraits().rowsFromBottom);
-	const Diligent::Box box((Diligent::Uint32)rect.x0, (Diligent::Uint32)rect.x1, (Diligent::Uint32)rows.top, (Diligent::Uint32)rows.bottom);
+	const Diligent::Box box((Diligent::Uint32)rect.x0, (Diligent::Uint32)rect.x1, (Diligent::Uint32)rect.y0, (Diligent::Uint32)rect.y1);
 	Diligent::CopyTextureAttribs copy(g_mirrorWork, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION, picture, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 	copy.pSrcBox = &box;
 	copy.DstX = (Diligent::Uint32)place.x;
-	copy.DstY = (Diligent::Uint32)ComputeApiRows(place.y, place.y + rect.y1 - rect.y0, g_mirrorH, DeviceTraits().rowsFromBottom).top;
+	copy.DstY = (Diligent::Uint32)place.y;
 	ctx->CopyTexture(copy);
 	ReadyMirrorPicture(ctx, picture);
 }
@@ -1266,7 +1264,7 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	const FogCentreKeep keepFog;
 	zx::viewfog::ComputeMirrorPoint(m.nx, m.ny, m.d, keepFog.was, g_pass.fogCentre);
 	const int node = (int)g_mirrorNodes.Size();
-	const MirrorNode n = { i, parent, level, viewer, reflected, PoolPicture(level, slot)->srb, m.line, rect, { (float)(place.x - rect.x0), (float)(DeviceTraits().rowsFromBottom ? rect.y0 - place.y : place.y - rect.y0) } };
+	const MirrorNode n = { i, parent, level, viewer, reflected, PoolPicture(level, slot)->srb, m.line, rect, { (float)(place.x - rect.x0), (float)(place.y - rect.y0) } };
 	g_mirrorNodes.Push(n);
 	// [rc4l] The view this reflection is, by its mirrors from the player outward, whose walk's sprites, models and decals it draws.
 	std::vector<int> path;
