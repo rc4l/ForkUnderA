@@ -117,6 +117,8 @@ and round what it bumps into.</li>
 it stands and faces the target.</li>
 <li>The random start passes only over frames of the same sprite that call <code>A_fua_Chase</code>. A call inside a <code>{ }</code> block
 always starts on the first frame.</li>
+<li><code>A_Hoof</code>, <code>A_Metal</code> and <code>A_BabyMetal</code> each run a whole <code>A_Chase</code> with their sound, attacks
+included. In a See state that walks by <code>A_fua_Chase</code>, play the sound with <code>A_StartSound</code> instead.</li>
 <li>In a netgame the server walks the monster, and its even drawing is up to each client's settings.</li>
 </ul>
 <h2 id="examples">Examples</h2>
