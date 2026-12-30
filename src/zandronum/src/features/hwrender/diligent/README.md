@@ -124,6 +124,10 @@ pictures every mirror shares. Only planes its walk reached (`ViewReachesReflecto
 A pass without a walk leaves out the translucent surfaces and reflective planes whose box it cannot show
 (`PassReach`); `fua_dg_passcull 0` keeps them for a comparison. The scenario is `planemirror` MAP06.
 
+Each reflective plane is painted solid ahead of the translucent pass (`DrawPlaneMirrorSurfaces`): its reflection, then
+its own surface over it with `kWpTransSolid`, which writes its depth, so it hides a sprite's foot sunk in it. No depth
+pass of its own comes first, since two shaders agree on a depth to the last bit on some drivers only.
+
 A skybox is a step of such a chain (`SkyboxStep`): a reflection draws the skyboxes its own walk looked into, turned as
 it is, into pictures of its depth (`MirrorSkyScope`), and a skybox's picture shows the mirrors standing in it
 (`RenderSkyboxMirrors`). Each such view hides what stands behind the sky walls its own walk saw
