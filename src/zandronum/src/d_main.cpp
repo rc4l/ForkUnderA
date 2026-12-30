@@ -1067,6 +1067,7 @@ void D_DisplayBesideTic ()
 {
 	s_displayPrepared = true;
 	s_inputTaken = true;
+	zx::frame::DebugFrameStall ();   // [Doruk-Aksoy] fua_debug_framestall_us, burned beside the tic as a slow frame's drawing is
 	zx::gameloop::FrameBegins ();
 	{
 		const zx::framephase::Scope displayPhase( zx::framephase::kPhaseDisplay );

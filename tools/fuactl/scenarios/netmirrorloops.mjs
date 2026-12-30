@@ -15,7 +15,7 @@ export const HURT = 100, PASSES = 20, LEAD_TICS = 105, SETTLE_TICS = 35, MORE = 
 // [Doruk-Aksoy] MAP02's time freezer, given to the players when every loop is under way and taken again over 4 seconds later, past the 127 tics a record's age can tell, before it would blink.
 export const FREEZER = "NmlFreezer", FREEZE_AT = 30, FREEZE_TICS = 160;
 export const LANE_X = 256, ROOM = [1024, 2432];
-// [Doruk-Aksoy] Each frame of a slow client burned this long in microseconds, so it reads two server tics before one fill and a pass's first frame of one tic is over by then.
+// [Doruk-Aksoy] Each frame of a slow client burned this long in microseconds, so an inline one reads two server tics before one fill and a pass's first frame of one tic is over by then.
 export const SLOW_US = 50000;
 const FX = `A_SpawnItemEx("${MARK}", 0, 0, 0, 0, 0, 0, 0, SXF_NOCHECKPOSITION | SXF_CLIENTSIDE)`;
 // [Doruk-Aksoy] The tests a mirror can't make: an inventory's and an expression's.
@@ -178,7 +178,8 @@ export async function judgeNetplay(set, label, { config } = {}) {
 const SNAP3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
 export const CONFIGS = [
   { name: "snap3", players: 1, observers: 1, maps: ["MAP01"], serverCvars: SNAP3 },
-  { name: "snap3slow", players: 1, observers: 1, maps: ["MAP01"], slow: true, serverCvars: SNAP3 },
+  { name: "snap3slow", players: 1, observers: 1, maps: ["MAP01"], slow: true, serverCvars: SNAP3, clientCvars: { fua_client_gamethread: 0 } },
+  { name: "snap3slowthreaded", players: 1, observers: 1, maps: ["MAP01"], slow: true, serverCvars: SNAP3, clientCvars: { fua_client_gamethread: 1 } },
   { name: "snap3freeze", players: 1, observers: 1, maps: ["MAP02"], frozen: FREEZE_TICS, serverCvars: SNAP3 },
   { name: "snap3lag", maps: ["MAP01"], players: 1, observers: 1, lag: "100", lossy: true, serverCvars: SNAP3 },
   { name: "snap3loss5", maps: ["MAP01"], players: 1, observers: 1, lag: "100", loss: "5", lossy: true, serverCvars: SNAP3 },

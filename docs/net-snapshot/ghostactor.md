@@ -510,7 +510,8 @@ Only a frame's newest event is applied, so whole passes that come together lose 
 
 netmirrorloops judges these, a lane for each place in the loop a spawner may stand, by the marks a
 client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. In its
-snap3slow a client's frame outlasts a tic, so two server tics are read before one fill. Its
+snap3slow an inline client's frame outlasts a tic, so two server tics are read before one fill, and
+snap3slowthreaded slows a threaded one the same way. Its
 MAP02 stops every loop for 160 tics with a time freezer, past the age a record can tell.
 
 netmirroronce judges a record landing on a spawning state, one landing past
