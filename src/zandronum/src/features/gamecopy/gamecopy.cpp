@@ -7,6 +7,7 @@
 #include "features/gamecopy/xfloors.h"
 #include "features/gamecopy/lights.h"
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the lines TakeActor reads, fetched ahead
+#include "features/smooth-steps/smoothsteps.h"
 #include "features/sticky/sticky.h"   // [MGOOOOOO] ViewerAlpha, for one stuck to the view's body
 #include "features/decorate-uzdoom/spritelook.h"   // [Kaori-Chani] ShownStartsOf
 #include "features/gamecopy/level.h"
@@ -1316,6 +1317,7 @@ void TakeActor(AActor &live, ActorRecord &out)
 #include "features/gamecopy/fields.h"
 #undef ZX_ACTOR_FIELD
 	out.who = &live;
+	zx::smoothsteps::Place(live, out.x, out.y, out.z, out.PrevX, out.PrevY, out.PrevZ);
 	out.viewHider = zx::sprites::ComputeViewHider(&live, live.master, (live.flags8 & MF8_MASTERNOSEE) != 0);
 	if (live.rcSerial == kNoId) live.rcSerial = g_lastSerial = ComputeNextSerial(g_lastSerial);
 	out.id = live.rcSerial;
@@ -2210,4 +2212,19 @@ DIAG_ONLY_CCMD(fua_copy_report)
 	Printf("copy blends: %d compared, %d differed\n%s", g_after.checked, g_after.differed, g_after.firsts.c_str());
 	zx::frame::ComputeOracleReset(g_before);
 	zx::frame::ComputeOracleReset(g_after);
+}
+
+// [Doruk-Aksoy] Prints where each living monster stands and between which places the last copied tic draws it.
+DIAG_ONLY_CCMD(fua_copy_monsters)
+{
+	Printf("copied tic %d\n", level.maptime);
+	TThinkerIterator<AActor> it;
+	while (const AActor *actor = it.Next())
+	{
+		const zx::gamecopy::ActorRecord *r = (actor->flags3 & MF3_ISMONSTER) && actor->health > 0 ? zx::gamecopy::RecordOf(actor) : NULL;
+		if (r != NULL)
+			Printf("copied %u %s at %.3f %.3f %.3f from %.3f %.3f %.3f to %.3f %.3f %.3f\n", r->id, actor->GetClass()->TypeName.GetChars(),
+				FIXED2DBL(actor->x), FIXED2DBL(actor->y), FIXED2DBL(actor->z), FIXED2DBL(r->PrevX), FIXED2DBL(r->PrevY), FIXED2DBL(r->PrevZ),
+				FIXED2DBL(r->x), FIXED2DBL(r->y), FIXED2DBL(r->z));
+	}
 }

@@ -9,6 +9,7 @@
 #include "p_local.h"
 #include "sv_commands.h"
 #include "features/net-replication/actorstate.h"
+#include "features/smooth-steps/smoothsteps.h"
 #include "features/warp/computation/warp_compute.h"
 
 namespace zx { namespace warp {
@@ -104,6 +105,7 @@ bool ThingWarp(AActor *caller, AActor *reference, fixed_t xofs, fixed_t yofs, fi
 		caller->z += reference->GetBobOffset();
 	P_TryMove(caller, caller->x, caller->y, false);
 
+	smoothsteps::Follow(caller, reference);
 	netreplication::SendMovedThing(caller, before);
 	return true;
 }
