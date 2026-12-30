@@ -68,6 +68,7 @@
 #include "features/fine-chase/computation/steer_compute.h"   // [Doruk-Aksoy] Course
 #include "features/smooth-steps/computation/stepglide_compute.h"   // [Doruk-Aksoy] StepGlide
 #include "features/burrow/computation/burrow_compute.h"   // [MGOOOOOO] zx::burrow::BurrowRun
+#include "features/actor-hold/computation/hold_compute.h"   // [Doruk-Aksoy] HoldRun
 
 struct subsector_t;
 //
@@ -731,7 +732,7 @@ enum
 	FUAF_REVERSEGRAVITYKEEPSPRITE = 0x01000000,	// reversed, its sprite is drawn as it is, for frames already drawn upside down
 	FUAF_SMARTCHASE		= 0x02000000,	// [Doruk-Aksoy] FUA_SMARTCHASE: finds its way to players round walls, with features/smart-chase's maps
 	FUAF_NOSMARTCHASE	= 0x04000000,	// [Doruk-Aksoy] FUA_NOSMARTCHASE: keeps the plain chase even where sv_fua_smartchase 2 gives every monster the maps
-	// [Doruk-Aksoy] 0x08000000 is features/actor-hold's.
+	FUAF_HELD			= 0x08000000,	// [Doruk-Aksoy] features/actor-hold: its state clock stands still, set by fua_HoldActor alone and by no flag name
 	FUAF_SMOOTHSTEPS	= 0x10000000,	// [Doruk-Aksoy] FUA_SMOOTHSTEPS: its steps are drawn as one even motion, with features/smooth-steps
 	FUAF_NOSMOOTHSTEPS	= 0x20000000,	// [Doruk-Aksoy] FUA_NOSMOOTHSTEPS: drawn step by step even where cl_fua_smoothsteps 2 smooths every monster
 };
@@ -1119,6 +1120,7 @@ struct ZxActorExt
 	// [rc4l] uzdoom@30acb7200: per-actor teleport fog, NULL spawning nothing.
 	const PClass *TeleFogSourceType = nullptr;
 	const PClass *TeleFogDestType = nullptr;
+	zx::actorhold::HoldRun FuaHold;	// [Doruk-Aksoy] features/actor-hold: a held actor's tics left and what it owes once released.
 
 	ZxActorExt() { PoisonDamageType = NAME_None; PoisonDamageTypeReceived = NAME_None; fua_MaterialName = NAME_None; BurrowEntryTexture.SetNull(); BurrowExitTexture.SetNull(); }
 

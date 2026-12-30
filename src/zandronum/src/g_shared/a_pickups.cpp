@@ -36,6 +36,7 @@
 #include "a_keys.h"
 #include "d_dehacked.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
+#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] Forget
 #include "features/mbf21/computation/dehthing_compute.h"	// [Doruk-Aksoy] ComputeHealthBonusMax
 #include "features/net-replication/playerstate.h"	// [Doruk-Aksoy] SendPlayerArmor
 #include "features/acs-parity/computation/acsolder_compute.h"	// [Doruk-Aksoy] ComputeDepletes
@@ -798,6 +799,10 @@ bool AInventory::HandlePickup (AInventory *item)
 
 bool AInventory::GoAway ()
 {
+	// [Doruk-Aksoy] features/actor-hold: an item taken from the world is held no more, or it would never respawn or go.
+	if ((flags & MF_DROPPED) || !ShouldStay ())
+		zx::actorhold::Forget (this);
+
 	// Dropped items never stick around
 	if (flags & MF_DROPPED)
 	{

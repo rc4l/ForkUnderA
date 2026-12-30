@@ -267,6 +267,11 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   (`ComputeHeadAge`, v45, v47); one whose first tic took a jump past a client effect tells where its
   Death began and the turns from there instead (v53, [ended.md](ended.md)).
   The capture sets a non-player's `SNAPMISC_RIDDEN` from its `StuckCount`.
+- `NoteHeldTic`, `HoldEdgeOf`: an actor `fua_HoldActor` holds still (`features/actor-hold`). Each tic its
+  hold skips its state clock is noted beside its entry's note, and left out of the state's age, which
+  is 0 while it is held (`ComputeUnheldAge`). `snap_StampAges` counts the holds begun and ended
+  (`ComputeHoldEdge`), and each client is owed the state again as the count moves
+  ([clienttrack.md](clienttrack.md)).
 - `SuppressesLegacySprite`: `SERVERCOMMANDS_SetThingSpriteFrame`'s test, the same answer; a send
   to everyone marks a non-player's id at any level, since a level-2 mirror draws from its state too.
   The next capture keeps the sprite and frame with the qstate while they differ from that state's,
@@ -918,6 +923,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
   `NoteDetour` at the top of
   `AActor::SetState` while `g_bSnapDetourWatch` is up.
 - `p_interaction.cpp`: `NoteDeath` before `AActor::Die` enters the Death it chose.
+- `features/actor-hold/actorhold.cpp`: `NoteHeldTic` on each state clock step a hold skips, and
+  `StateKeeps` for the picture a pose takes from a state and for what the actor shows after it.
 - `d_main.cpp`: `ForgetClassData` before a restart frees the class data.
 - `features/effects/effects.cpp`: `AnyReachableState` for a `FUA_EFFECT` class's verdict.
 - `dthinker.cpp`: the first-tick hooks around a thinker's first `Tick`, and `NoteFreezeTic` before

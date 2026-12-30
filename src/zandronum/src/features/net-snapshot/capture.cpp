@@ -51,6 +51,7 @@
 #include <cstdint>	// [Doruk-Aksoy] uintptr_t, the action declaration cache's key
 #include <map>	// [Kaori-Chani] the instant frames looked at, by class and state
 #include "p_effect.h"
+#include "features/net-snapshot/computation/heldactor_compute.h"	// [Doruk-Aksoy] held actors
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/computation/ack_compute.h"	// [Kaori-Chani] a cut link
 #include "features/net-snapshot/computation/law_compute.h"
@@ -505,6 +506,9 @@ struct SnapAgeTrack
 	WORD			qstate;
 	SnapEntryTrack	entry;
 	int				spawnTic;
+	// [Doruk-Aksoy] features/actor-hold: whether the last capture found it held, and how often that changed.
+	bool			held;
+	WORD			holdEdge;
 };
 static SnapAgeTrack g_ageTrack[SNAP_MAXID];
 
@@ -524,6 +528,8 @@ struct SnapEntryNote
 	int				deathTic;
 	// [Kaori-Chani] Where g_deathPaths holds the states of that Death, -1 for none.
 	int				path;
+	// [Doruk-Aksoy] The tics it was held in the state (NoteHeldTic).
+	int				held;
 	// [Kaori-Chani] Where g_ways holds its way since a jump no client can draw, -1 for none.
 	int				way;
 	// [Doruk-Aksoy] Where that Death began and its turns from there, NULL where its last branch tells all a client makes (snap_SettleDeathPaths).
@@ -676,6 +682,7 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 	}
 	n.pState = pActor->state;
 	n.tic = now;
+	n.held = 0;
 	// [Kaori-Chani] Its first state of the tic, or one a script set, and no Death's of this tic.
 	const bool bAtHead = (bNew == false) && (n.pHead == pActor->state) && (n.headTic == now);
 	const SnapDeathPath* const pWas = snap_DeathPath(n);
@@ -701,6 +708,17 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 		pPath->first = pPath->count;
 	else
 		pPath->bLeft = pPath->bLeft || bBranched;
+}
+
+void zx::netsnapshot::NoteHeldTic( const AActor *pActor )
+{
+	if (g_bNoteEntries && (pActor->NetID < SNAP_MAXID) && (g_entryNotes[pActor->NetID].pActor == pActor))
+		++g_entryNotes[pActor->NetID].held;
+}
+
+WORD zx::netsnapshot::HoldEdgeOf( unsigned int id )
+{
+	return (id < SNAP_MAXID) ? g_ageTrack[id].holdEdge : (WORD)0;
 }
 
 void zx::netsnapshot::NoteDeath( AActor *pActor, FState *pDeath )
@@ -807,6 +825,10 @@ static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 	SnapAgeTrack& t = g_ageTrack[out.id];
 	const SnapEntryNote& n = g_entryNotes[out.id];
 	const bool bNewState = (t.pActor != pActor) || (t.qstate != out.qstate);
+	// [Doruk-Aksoy] features/actor-hold: each client owes the state again once a hold begins or ends (ComputeHoldOwesState).
+	const bool bHeld = (pActor->fua_flags & FUAF_HELD) != 0;
+	t.holdEdge = ComputeHoldEdge(t.holdEdge, t.pActor == pActor, t.held, bHeld);
+	t.held = bHeld;
 	if (t.pActor != pActor)
 	{
 		t.pActor = pActor;
@@ -815,8 +837,9 @@ static void snap_StampAges(const AActor* pActor, SnapEntityState& out)
 	}
 	t.qstate = out.qstate;
 	ComputeEntryStep(t.entry, bNewState, pActor->tics, gametic);
-	out.appearAge = AppearAgeSent(gametic, gametic - ComputeStampedAge(snap_Noted(pActor), n.tic,
-		t.entry, pActor->tics, gametic), out.qtics);
+	const int age = ComputeUnheldAge(ComputeStampedAge(snap_Noted(pActor), n.tic,
+		t.entry, pActor->tics, gametic), (n.pActor == pActor) ? n.held : 0, bHeld);
+	out.appearAge = AppearAgeSent(gametic, gametic - age, out.qtics);
 	out.spawnAge = SpawnAgeSent(gametic, t.spawnTic);
 	// [Kaori-Chani] A dying actor's chain head once left, a missile's death or a corpse's (c44d15).
 	const bool bDying = ((pActor->flags & MF_CORPSE) != 0)

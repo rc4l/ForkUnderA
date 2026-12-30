@@ -26,6 +26,7 @@ enum : uint32_t
 {
 	kMF_JUSTHIT = 0x00000040, kMF_JUSTATTACKED = 0x00000080, kMF_INCHASE = 0x00002000, kMF_INFLOAT = 0x00200000,
 	kMF4_INCOMBAT = 0x00008000,
+	kFUAF_HELD = 0x08000000,	// [Doruk-Aksoy] features/actor-hold's, which an interrupt leaves alone
 };
 
 // [Doruk-Aksoy] One changed field: the bits the move changed, their value before it, and the value it left them at.

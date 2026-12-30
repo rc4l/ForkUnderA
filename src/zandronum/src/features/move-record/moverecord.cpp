@@ -20,7 +20,7 @@
 namespace zx { namespace moverecord {
 
 static_assert(kMF_JUSTHIT == MF_JUSTHIT && kMF_JUSTATTACKED == MF_JUSTATTACKED && kMF_INCHASE == MF_INCHASE
-	&& kMF_INFLOAT == MF_INFLOAT && kMF4_INCOMBAT == MF4_INCOMBAT, "the log's bookkeeping bits are actor.h's");
+	&& kMF_INFLOAT == MF_INFLOAT && kMF4_INCOMBAT == MF4_INCOMBAT && kFUAF_HELD == FUAF_HELD, "the log's bookkeeping bits are actor.h's");
 
 // [Doruk-Aksoy] ComputeFlagWordSet's numbers are network.h's FlagSet, entry for entry and in full.
 static_assert(kSetFlags == FLAGSET_FLAGS && kSetFlags2 == FLAGSET_FLAGS2 && kSetFlags3 == FLAGSET_FLAGS3 && kSetFlags4 == FLAGSET_FLAGS4

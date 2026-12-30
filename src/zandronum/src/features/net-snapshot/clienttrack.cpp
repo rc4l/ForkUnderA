@@ -17,6 +17,7 @@
 
 #include "doomdef.h"
 #include "doomstat.h"
+#include "features/net-snapshot/computation/heldactor_compute.h"	// [Doruk-Aksoy] held actors
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/capture.h"		// BranchedThisTic / BranchCensus
 #include "features/net-snapshot/computation/ack_compute.h"
@@ -43,6 +44,7 @@ struct SnapSentEntity
 	WORD				id;
 	bool				left;		// this record was a leave tombstone
 	DWORD				sentMask;	// groups actually carried
+	WORD				holdEdge;	// [Doruk-Aksoy] HoldEdgeOf as it went out, for its APPEAR
 	bool				entered;	// an enter: SNAPGRP_ENTER is not in sentMask
 	unsigned int		offset;		// where its record starts in the payload
 	SnapEntityState		state;
@@ -238,9 +240,17 @@ struct SnapClientState
 	// The frame position last went out, which missile suppression ages its
 	// prediction by.
 	WORD* lastPosFrame;
+	// [Doruk-Aksoy] The frame of the last position acknowledged, which lastPosFrame goes back to as a record is lost.
+	WORD* ackedPosFrame;
 	// Same clock for APPEAR: once a group can be withheld, every consumer of
 	// "how stale is this" needs the group's own clock.
 	WORD* lastAppearFrame;
+	// [Doruk-Aksoy] The frame of the last APPEAR acknowledged, which lastAppearFrame goes back to as a record is lost.
+	WORD* ackedAppearFrame;
+	// [Doruk-Aksoy] features/actor-hold: the hold edge (HoldEdgeOf) that APPEAR last went out with.
+	WORD* toldHoldEdge;
+	// [Doruk-Aksoy] And the one of the last APPEAR acknowledged, which toldHoldEdge goes back to as a record is lost.
+	WORD* ackedHoldEdge;
 
 	// Records the previous frame held as cosmetic, sizing the refresh quota.
 	unsigned int lastCosmeticCount;
@@ -280,7 +290,11 @@ static void snapcl_EachZeroedTable(SnapClientState& cl, Visit visit)
 	visit(cl.lastSentFrame, SNAP_MAXID);
 	visit(cl.lastRefreshFrame, SNAP_MAXID);
 	visit(cl.lastPosFrame, SNAP_MAXID);
+	visit(cl.ackedPosFrame, SNAP_MAXID);
 	visit(cl.lastAppearFrame, SNAP_MAXID);
+	visit(cl.ackedAppearFrame, SNAP_MAXID);
+	visit(cl.toldHoldEdge, SNAP_MAXID);
+	visit(cl.ackedHoldEdge, SNAP_MAXID);
 	visit(cl.enterFrame, SNAP_MAXID);
 	visit(cl.wasHeld, SNAP_MAXID);
 	visit(cl.propsTold, SNAP_MAXID);
@@ -535,6 +549,7 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			{
 				bel.qx = rec.state.qx;
 				bel.qy = rec.state.qy;
+				cl.ackedPosFrame[rec.id] = (WORD)pf.frame;
 			}
 			if ((rec.sentMask & SNAPGRP_POSZ) != 0)
 				bel.qz = rec.state.qz;
@@ -555,6 +570,8 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			{
 				bel.qtics = rec.state.qtics;
 				bel.qstate = rec.state.qstate;
+				cl.ackedAppearFrame[rec.id] = (WORD)pf.frame;
+				cl.ackedHoldEdge[rec.id] = rec.holdEdge;
 			}
 			if ((rec.sentMask & SNAPGRP_RENDER) != 0)
 				bel.renderstate = rec.state.renderstate;
@@ -835,6 +852,13 @@ static void snapcl_RebuildRepaired(SnapClientState& cl, unsigned int firstInFlig
 			if (rec.left || (g_repairMark[rec.id] == 0))
 				continue;
 			MergeGroups(cl.sent[rec.id], ServerMapFrame(), rec.state, rec.sentMask);
+			if ((rec.sentMask & SNAPGRP_POS) != 0)
+				cl.lastPosFrame[rec.id] = (WORD)pf.frame;
+			if ((rec.sentMask & SNAPGRP_APPEAR) != 0)
+			{
+				cl.lastAppearFrame[rec.id] = (WORD)pf.frame;
+				cl.toldHoldEdge[rec.id] = rec.holdEdge;
+			}
 		}
 		for (unsigned int r = 0; r < pf.psprRecords.Size(); ++r)
 		{
@@ -857,7 +881,17 @@ static unsigned int g_refInFlight = 0, g_refInFlightDiffer = 0;
 static unsigned int g_refAtRest = 0, g_refAtRestDiffer = 0;
 static unsigned int g_refPsprites = 0, g_refPspritesDiffer = 0;
 static WORD g_refSlot[SNAP_MAXID];			// 1 + index into g_refExpect, 0 none
-static TArray<SnapEntityState> g_refExpect;
+// [Doruk-Aksoy] What `sent` should read for an id, with the frames its position and APPEAR went out with and the APPEAR's hold count.
+namespace {
+struct SnapReference
+{
+	SnapEntityState	state;
+	WORD			posFrame;
+	WORD			appearFrame;
+	WORD			holdEdge;
+};
+}
+static TArray<SnapReference> g_refExpect;
 static TArray<WORD> g_refIds;
 
 void zx::netsnapshot::ReferenceCheckStats(unsigned int& inFlight, unsigned int& inFlightDiffer,
@@ -889,6 +923,17 @@ static bool snapcl_SameHeld(const SnapEntityState& a, const SnapEntityState& b)
 		&& ((a.misc & SNAP_MISC_CHECKED) == (b.misc & SNAP_MISC_CHECKED));
 }
 
+static SnapReference snapcl_BelievedReference(const SnapClientState& cl, WORD id)
+{
+	return { cl.believed[id], cl.ackedPosFrame[id], cl.ackedAppearFrame[id], cl.ackedHoldEdge[id] };
+}
+
+static bool snapcl_SameReference(const SnapClientState& cl, WORD id, const SnapReference& want)
+{
+	return snapcl_SameHeld(cl.sent[id], want.state) && (cl.lastPosFrame[id] == want.posFrame)
+		&& (cl.lastAppearFrame[id] == want.appearFrame) && (cl.toldHoldEdge[id] == want.holdEdge);
+}
+
 static void snapcl_CheckReferences(const SnapClientState& cl)
 {
 	// In flight: `believed` with every pending record merged over in order,
@@ -903,18 +948,25 @@ static void snapcl_CheckReferences(const SnapClientState& cl)
 				continue;
 			if (g_refSlot[rec.id] == 0)
 			{
-				g_refExpect.Push(cl.believed[rec.id]);
+				g_refExpect.Push(snapcl_BelievedReference(cl, rec.id));
 				g_refIds.Push(rec.id);
 				g_refSlot[rec.id] = (WORD)g_refExpect.Size();
 			}
-			MergeGroups(g_refExpect[g_refSlot[rec.id] - 1], ServerMapFrame(), rec.state,
-				rec.sentMask);
+			SnapReference& want = g_refExpect[g_refSlot[rec.id] - 1];
+			MergeGroups(want.state, ServerMapFrame(), rec.state, rec.sentMask);
+			if ((rec.sentMask & SNAPGRP_POS) != 0)
+				want.posFrame = (WORD)pf.frame;
+			if ((rec.sentMask & SNAPGRP_APPEAR) != 0)
+			{
+				want.appearFrame = (WORD)pf.frame;
+				want.holdEdge = rec.holdEdge;
+			}
 		}
 	}
 	for (unsigned int i = 0; i < g_refIds.Size(); ++i)
 	{
 		++g_refInFlight;
-		if (snapcl_SameHeld(cl.sent[g_refIds[i]], g_refExpect[i]) == false)
+		if (snapcl_SameReference(cl, g_refIds[i], g_refExpect[i]) == false)
 			++g_refInFlightDiffer;
 	}
 
@@ -925,7 +977,7 @@ static void snapcl_CheckReferences(const SnapClientState& cl)
 		if ((cl.present[id] == 0) || (g_refSlot[id] != 0))
 			continue;
 		++g_refAtRest;
-		if (snapcl_SameHeld(cl.sent[id], cl.believed[id]) == false)
+		if (snapcl_SameReference(cl, id, snapcl_BelievedReference(cl, id)) == false)
 			++g_refAtRestDiffer;
 	}
 
@@ -1035,6 +1087,9 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 		{
 			const WORD id = pf.records[r].id;
 			cl.sent[id] = cl.believed[id];
+			cl.lastPosFrame[id] = cl.ackedPosFrame[id];
+			cl.lastAppearFrame[id] = cl.ackedAppearFrame[id];
+			cl.toldHoldEdge[id] = cl.ackedHoldEdge[id];
 			// [Kaori-Chani] A last record's copies in flight would hide its loss from the diff.
 			if ((pf.records[r].left == false)
 				&& RecordEnds(id <= MAXPLAYERS, pf.records[r].state.misc))
@@ -3085,10 +3140,17 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				}
 			}
 
+			// [Doruk-Aksoy] features/actor-hold: a client runs a state on by itself, so it is told the state as a hold begins and ends, and every change while one lasts.
+			const SnapFlagWords * const pHeldWords = CapturedFlagWords(cur.id);
+			const bool bHeld = (pHeldWords != NULL) && ((pHeldWords->w[SNAPFW_FUAFLAGS] & FUAF_HELD) != 0);
+			const bool bHoldOwed = ComputeHoldOwesState(HoldEdgeOf(cur.id), cl.toldHoldEdge[cur.id]);
+			if (bHoldOwed)
+				mask |= SNAPGRP_APPEAR;
+
 			// Appearance suppression: APPEAR withheld while the walk from what
 			// the client holds reaches the server's state.
 			// [Kaori-Chani] Never an end's, whose state is one to run and not to be in (ended.md).
-			if (fua_snap_appear_predict && ((mask & SNAPGRP_APPEAR) != 0)
+			if (fua_snap_appear_predict && ((mask & SNAPGRP_APPEAR) != 0) && (bHeld == false) && (bHoldOwed == false)
 				&& (RecordEnds(cur.id <= MAXPLAYERS, cur.misc) == false)
 				&& !(fua_snap_appear_exempt && AppearExempt((WORD)cur.id)))
 			{
@@ -3507,6 +3569,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				er.sent.left = false;
 				er.sent.entered = ((mask & SNAPGRP_ENTER) != 0);
 				er.sent.sentMask = sentMask;
+				er.sent.holdEdge = HoldEdgeOf(cur.id);
 				if (er.sent.entered && cl.present[cur.id])
 					++g_reentersInFlight;
 				er.sent.offset = 0;		// assigned at layout
@@ -3548,7 +3611,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				if (sentMask & SNAPGRP_POS)
 					cl.lastPosFrame[cur.id] = (WORD)frame;
 				if (sentMask & SNAPGRP_APPEAR)
+				{
 					cl.lastAppearFrame[cur.id] = (WORD)frame;
+					cl.toldHoldEdge[cur.id] = HoldEdgeOf(cur.id);
+				}
 
 				++emitted;
 				if (pass == 0)
