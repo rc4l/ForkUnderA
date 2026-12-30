@@ -236,6 +236,11 @@ inline bool ComputeMsRunOnce(const SnapMsRing<State> & ring, SnapMsReplay<State>
 	return (bRanSince == false);
 }
 
+// [Kaori-Chani] Whether a ring starts over: a new one, a mirror not animated till now, or a gap of
+// over SNAP_MS_CATCHUP tics, but for one all in this frame, `frameTics`, as the whole client stood
+// still, with the server up to SNAP_HEAD_HORIZON tics on, `behind`.
+bool ComputeMsRingRestarts(bool made, bool animated, int gap, int frameTics, int behind);
+
 // [Kaori-Chani] Takes a ring's runs into `kept`, oldest first, as the ring starts over or its
 // mirror goes, which holds the newest SNAP_MS_RING of them.
 template <typename State>

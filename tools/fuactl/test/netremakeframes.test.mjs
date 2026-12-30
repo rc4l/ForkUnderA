@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SPOTS, spotOf } from "../scenarios/netlastframes.mjs";
 import { CASES, CONFIGS, EVERY, FREEZE_MS, KINDS, REST, SHAPES, buildRemakeFramesPk3, framesText,
-  twiceFaults } from "../scenarios/netremakeframes.mjs";
+  missedFaults, twiceFaults } from "../scenarios/netremakeframes.mjs";
 
 test("each kind of actor has each shape, a rest before every Stop", () => {
   assert.equal(CASES.length, KINDS.length * SHAPES.length);
@@ -21,6 +21,21 @@ test("a remake falls in the rest, and a freeze outlasts a ring's 16 tics", () =>
   assert.ok(FREEZE_MS * 35 / 1000 > 16);
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.lag ?? "", typeof c.meanwhile]),
     [["snap3remake", "200", "function"], ["snap3freeze", "", "function"]]);
+  assert.deepEqual(CONFIGS.map((c) => c.keeps ?? false), [false, true]);
+});
+
+test("an effect missed after the actor's earlier one is a fault, one missed with it is not", () => {
+  const cases = CASES.slice(0, 1), row = (l, k) => ({ c: `ZxLastMark${l}`, z: 0,
+    ...spotOf(0, k, cases) });
+  const server = { at: [Array.from({ length: SPOTS }, () => [["A", 0], ["B", 0], ["T", 0]])] };
+  const made = (skip) => Array.from({ length: SPOTS }, (_, k) => ["T", "A", "B"]
+    .filter((l) => !skip.includes(l + k)).map((l) => row(l, k))).flat();
+  const fault = (l, on) => `the ${cases[0].name} case missed ${l} after an earlier effect at `
+    + `${on.length} of ${SPOTS} (spot ${on.join(", ")})`;
+  assert.deepEqual(missedFaults(made([]), server, cases), []);
+  assert.deepEqual(missedFaults(made(["T2", "T3", "A3", "T4", "A4", "B4"]), server, cases), []);
+  assert.deepEqual(missedFaults(made(["B1", "A5", "B5", "A6"]), server, cases),
+    [fault("A", [5, 6]), fault("B", [1, 5])]);
 });
 
 test("an effect made twice is a fault, one made once or not at all is not", () => {

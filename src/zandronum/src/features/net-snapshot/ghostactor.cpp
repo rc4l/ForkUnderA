@@ -1073,6 +1073,9 @@ static SnapFreezeHist g_walkFreeze = { false, 0, 0, { 0 } };
 static int g_walkOwedFrom = 0;
 // [Kaori-Chani] The client's tics in the frame the clock was last taken on (ComputeAnimCatchUp).
 static int g_mirrorFrameTics = 0;
+// [Kaori-Chani] How far the server was past the mirrors' clock as the frame came, in its tics, as
+// the net layer runs no more than 34 of the client's after a freeze of any length.
+static int g_mirrorFrameBehind = 0;
 // [Kaori-Chani] The TID each mirror last took from the wire, SNAP_TID_UNTAKEN for one not yet
 // given any, so a client script's own change holds until the server's next one.
 static SDWORD* g_mirrorWireTid = NULL;
@@ -3065,6 +3068,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_mirrorClock = 0;
 	g_mirrorClockGametic = 0;
 	g_mirrorFrameTics = 0;
+	g_mirrorFrameBehind = 0;
 	ComputeFreezeReset(g_walkFreeze);
 	if (g_mirrorBurrowing != NULL)
 		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
@@ -10603,6 +10607,7 @@ void zx::netsnapshot::GhostFrame()
 			g_movedGens[g_planeMoves % SNAP_MOVED_GENS] = moved;
 		}
 	}
+	g_mirrorFrameBehind = NewestGameTic() - 1 - g_mirrorClock;
 	// [Kaori-Chani] The mirrors' clock, which a server dilating its game time holds to its rate.
 	g_mirrorClock = ComputeMirrorClock(g_mirrorClock, gametic - g_mirrorClockGametic,
 		NewestGameTic());
@@ -11321,7 +11326,8 @@ void zx::netsnapshot::GhostFrame()
 			if (pRing != NULL)
 			{
 				++nRing;
-				if ((pRing->lastAnim == 0) || (gametic - pRing->lastAnim > 16) || (bWasAnimating == false))
+				if (ComputeMsRingRestarts(pRing->lastAnim == 0, bWasAnimating,
+					gametic - pRing->lastAnim, g_mirrorFrameTics, g_mirrorFrameBehind))
 				{
 					// [Kaori-Chani] Only a gap's re-seed is a loss, not a new ring's first.
 					pRing->bFresh = pRing->bFresh && (pRing->lastAnim == 0);

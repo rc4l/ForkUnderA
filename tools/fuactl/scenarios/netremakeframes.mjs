@@ -1,8 +1,8 @@
 // [Kaori-Chani] Actors that make an effect, rest and end, on clients whose mirrors are dropped and
 // made again, or that freeze for longer than a mirror's ring lasts, in between: exit 0 when no
-// client makes an effect twice.
-// [Kaori-Chani] The actors, markers and spots are netlastframes.mjs's. Effects lost or late are
-// only counted, as a client dropped or frozen on their tic can miss them.
+// client makes an effect twice, nor, frozen, misses one of an actor whose earlier one it made.
+// [Kaori-Chani] The actors, markers and spots are netlastframes.mjs's. Other effects lost or late
+// are only counted, as a client dropped or frozen on their tic can miss them.
 //
 // usage:  node scenarios/netremakeframes.mjs
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
@@ -59,10 +59,23 @@ export function twiceFaults(rows, server, cases = CASES, lost = { n: 0 }) {
       + `(spot ${on.join(", ")})`] : [];
   }));
 }
+// [Kaori-Chani] The server's effects a client missed after it made an earlier one of the same
+// actor, whose mirror it so had, by case and letter.
+export function missedFaults(rows, server, cases = CASES) {
+  const { at } = marksAt(rows, MARK, cases), order = [TIMED, ...LETTERS];
+  return cases.flatMap(({ name }, c) => order.flatMap((letter, i) => {
+    const on = at[c].flatMap((s, k) => (server.at[c][k].some(([l]) => l === letter)
+      && !s.some(([l]) => l === letter) && s.some(([l]) => order.indexOf(l) < i) ? [k] : []));
+    return on.length ? [`the ${name} case missed ${letter} after an earlier effect at ${on.length} `
+      + `of ${SPOTS} (spot ${on.join(", ")})`] : [];
+  }));
+}
 export async function judgeNetplay(set, label, { config = {} } = {}) {
   const lost = { n: 0 };
   const r = await judgeFrames(set, label, config, CASES, `no client made an effect of ${SPOTS
-    * CASES.length} actors twice`, (own, server, cases) => twiceFaults(own, server, cases, lost));
+    * CASES.length} actors twice${config.keeps ? " or missed one after an earlier" : ""}`,
+  (own, server, cases) => [...twiceFaults(own, server, cases, lost),
+    ...(config.keeps ? missedFaults(own, server, cases) : [])]);
   return { ...r, line: `${r.line}; ${lost.n} of the server's effects lost in all` };
 }
 
@@ -71,7 +84,8 @@ export const CONFIGS = [
   // [Kaori-Chani] Lagged, so the server hasn't heard of an effect's tic as the actor ends, and
   // tells of it again.
   { ...link, name: "snap3remake", lag: "200", late: 200, meanwhile: meanwhile("remake") },
-  { ...link, name: "snap3freeze", meanwhile: meanwhile("freeze") },
+  // [Kaori-Chani] A freeze leaves the mirrors standing, so what they were at goes on after it.
+  { ...link, name: "snap3freeze", keeps: true, meanwhile: meanwhile("freeze") },
 ];
 export const buildRemakeFramesPk3 = () => buildFramesPk3(CASES, framesText);
 

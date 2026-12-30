@@ -88,6 +88,14 @@ int zx::netsnapshot::ComputeMsToldFloor(int floorTic, bool bTold, int toldTic)
 	return bTold ? toldTic : floorTic;
 }
 
+bool zx::netsnapshot::ComputeMsRingRestarts(bool made, bool animated, int gap, int frameTics,
+	int behind)
+{
+	if (made || (animated == false))
+		return true;
+	return (gap > SNAP_MS_CATCHUP) && ((gap > frameTics) || (behind > SNAP_HEAD_HORIZON));
+}
+
 int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics, int most)
 {
 	const int replay = spawnAgeTics - frameTics;
