@@ -549,10 +549,12 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			{
 				bel.qx = rec.state.qx;
 				bel.qy = rec.state.qy;
-				cl.ackedPosFrame[rec.id] = (WORD)pf.frame;
 			}
 			if ((rec.sentMask & SNAPGRP_POSZ) != 0)
 				bel.qz = rec.state.qz;
+			// [Kaori-Chani] A height alone dates a place too, here as where it is sent.
+			if (CarriesPlace(rec.sentMask))
+				cl.ackedPosFrame[rec.id] = (WORD)pf.frame;
 			if ((rec.sentMask & SNAPGRP_ANG) != 0)
 			{
 				bel.qangle = rec.state.qangle;
@@ -852,7 +854,7 @@ static void snapcl_RebuildRepaired(SnapClientState& cl, unsigned int firstInFlig
 			if (rec.left || (g_repairMark[rec.id] == 0))
 				continue;
 			MergeGroups(cl.sent[rec.id], ServerMapFrame(), rec.state, rec.sentMask);
-			if ((rec.sentMask & SNAPGRP_POS) != 0)
+			if (CarriesPlace(rec.sentMask))
 				cl.lastPosFrame[rec.id] = (WORD)pf.frame;
 			if ((rec.sentMask & SNAPGRP_APPEAR) != 0)
 			{
@@ -954,7 +956,7 @@ static void snapcl_CheckReferences(const SnapClientState& cl)
 			}
 			SnapReference& want = g_refExpect[g_refSlot[rec.id] - 1];
 			MergeGroups(want.state, ServerMapFrame(), rec.state, rec.sentMask);
-			if ((rec.sentMask & SNAPGRP_POS) != 0)
+			if (CarriesPlace(rec.sentMask))
 				want.posFrame = (WORD)pf.frame;
 			if ((rec.sentMask & SNAPGRP_APPEAR) != 0)
 			{
