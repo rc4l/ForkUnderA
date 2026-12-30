@@ -130,6 +130,14 @@ test("movingDiff holds all of a client's actors against the server at one tic, u
   assert.equal(run(0, 0, 91), null);
 });
 
+// [Doruk-Aksoy] A client whose facings are a tic behind its places would else be held against the tic of its facings, every place a step off.
+test("movingDiff can pick the tic by places alone and tell the facings at it", () => {
+  const history = Array.from({ length: 10 }, (_, k) => ({ tic: 91 + k, actors: [actor(1, { x: 8 * k, angle: 10 * k })] }));
+  const reading = { net: { serverTic: 100, consoleplayer: 1 }, actors: [actor(1, { x: 64, angle: 70 })], still: true };
+  assert.deepEqual(movingDiff(history, reading, { tolerance: { ...DEFAULT_TOLERANCE, pos: 0 } }).map((d) => d.apart), [8]);
+  assert.deepEqual(movingDiff(history, reading, { fit: { ...DEFAULT_TOLERANCE, angle: 360 } }).map((d) => d.what), ["DoomImp 1 facing 80 on the server, 70 on the client"]);
+});
+
 test("watchMoving reads every client until the time is up and keeps the readings that can be judged", async () => {
   let clock = 0;
   const history = Array.from({ length: 10 }, (_, k) => ({ tic: 91 + k, actors: [actor(1, { x: 8 * k })] }));

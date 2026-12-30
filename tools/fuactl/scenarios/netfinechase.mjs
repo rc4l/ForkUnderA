@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] netsmartchase.mjs's walk by A_fua_Chase, whose walkers face any angle: every client must have each where the server holds it, facing within one step's turn of the same way (features/fine-chase sends nothing of its own).
+// [Doruk-Aksoy] netsmartchase.mjs's walk by A_fua_Chase, whose walkers face any angle: every client must have each where the server holds it, facing within one step's turn of the same way, as a client's facing may be a tic from its place (features/fine-chase sends nothing of its own).
 //
 // usage:  node scenarios/netfinechase.mjs
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";

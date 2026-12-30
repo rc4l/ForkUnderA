@@ -44,14 +44,14 @@ async function wake(sc, player) {
   return false;
 }
 
-// [Doruk-Aksoy] A judge of the walk by the given verdicts, each on one client's rounds of differences, turned within angle degrees counting as alike.
+// [Doruk-Aksoy] A judge of the walk by the given verdicts, each on one client's rounds of differences, turned within angle degrees counting as alike, at the tic their places fit best.
 export const judgeWalk = (verdicts, angle = SEE_EVERY_OFFSET.angle) => async (set, label, { config }) => {
   const sc = set.server.c, lines = [];
   let failed = 0;
   for (const c of set.clients) await cap.exec(c.c, "god", { quietMs: 120 });
   if (!await wake(sc, set.clients.find((c) => c.role === "player").c)) return { lines: [`FAIL ${label}: the player's noise never woke the walkers`], failed: 1 };
   for (const c of set.clients) await c.c.rpc("net.bandwidth", { op: "reset" });
-  const rounds = await watchMoving(sc, set.clients.map((c) => c.c), { tolerance: { ...SEE_EVERY_OFFSET, angle }, seconds: WATCH_SECONDS });
+  const rounds = await watchMoving(sc, set.clients.map((c) => c.c), { tolerance: { ...SEE_EVERY_OFFSET, angle }, fit: SEE_EVERY_OFFSET, seconds: WATCH_SECONDS });
   for (const [k, c] of set.clients.entries()) {
     const seen = verdicts.map((verdict) => verdict(`${label} ${c.role} player ${c.player}`, rounds[k]));
     const got = await c.c.rpc("net.bandwidth", { top: 1 });
