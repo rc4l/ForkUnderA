@@ -18,7 +18,7 @@ const BALL = "ZxHoldBall";
 
 const monster = (flags, states) => ({ flags, states });
 const CLOCK = "  Spawn:\n    POSS A 5\n    POSS B 5\n    POSS C 5\n    POSS D 5\n    Loop\n";
-// [Doruk-Aksoy] Frames of three and a half tics, whose round of 14 fits a hold five times.
+// [Doruk-Aksoy] Frames of three and a half tics, whose round of 14 fits a hold five times, on actors that start alike, as a set state keeps the half tic a random start left.
 const HALVES = CLOCK.replace(/ 5\n/g, " 3.5\n");
 const STAND = "  Spawn:\n    POSS A -1\n    Stop\n";
 const PAIN = "  Pain:\n    POSS G 3\n    POSS G 3 A_Pain\n    Goto See\n";
@@ -63,8 +63,8 @@ export const CELLS = [
   { name: "freebolt", projectile: "bolt", ...monster("", FLY(5)) },
   { name: "freedart", projectile: true, ...monster("", FLY(5)) },
   { name: "freebouncer", projectile: "bolt", ...monster("BounceType Heretic", FLY(5)) },
-  { name: "half", ...monster("", HALVES) },
-  { name: "freehalf", ...monster("", HALVES) },
+  { name: "half", ...monster("+SYNCHRONIZED", HALVES) },
+  { name: "freehalf", ...monster("+SYNCHRONIZED", HALVES) },
 ].map((cell, k) => ({ ...cell, k, tid: 100 + k, cls: cell.spawned || `ZxHold${k}`, ed: cell.ed || 20700 + k }));
 const cellOf = (name) => CELLS.find((c) => c.name === name);
 
