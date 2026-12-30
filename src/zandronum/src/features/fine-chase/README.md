@@ -35,6 +35,12 @@ does, and walks at any angle in place of the eight directions. The monster's fac
 `actor->movedir` stays the nearest of the eight directions, for saves, the wire and code that reads it. Where the
 monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked out again on the next call.
 
+## Cost
+
+832 awake monsters in a hall of pillars took 0.85 ms of game time a tic, against 0.60 ms by `A_Chase` and 0.67 ms by
+`A_Chase` with smart chase: about 0.3 microseconds more a monster. It sends nothing of its own; in
+`tools/fuactl/scenarios/netfinechase.mjs` 72 walkers cost a client 9.6 kB/s against 8.4 kB/s.
+
 ## Hooks
 
 - `p_enemy.cpp`: `A_DoChase`'s `gait`, and `A_fua_Chase`.
@@ -43,4 +49,4 @@ monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked 
 - `features/smart-chase/follow.h`: `LookUp`'s `anyAngle`, `WalkTo`.
 - `features/decorate-blocks`: `A_fua_Chase` takes states and returns none.
 
-`tools/fuactl/scenarios/finechase.mjs` judges each of these promises tic by tic.
+`tools/fuactl/scenarios/finechase.mjs` judges each of these promises tic by tic, and `netfinechase.mjs` the walk on clients.
