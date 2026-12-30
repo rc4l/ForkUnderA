@@ -27,8 +27,9 @@ struct SnapViewNext
 	double			key;
 	unsigned int	from;
 	unsigned int	index;
-	bool			bStack;
+	BYTE			shownBy;		// VIEWPT_*
 };
+enum { VIEWPT_DOOR = 0, VIEWPT_STACK, VIEWPT_SKY };
 
 static void viewpt_Turn(SnapView& v, DWORD angle)
 {
@@ -55,6 +56,7 @@ SnapView zx::netsnapshot::ComputeEyeView(double x, double y, double z, DWORD ang
 	v.kind = SNAP_VIEW_EYE;
 	v.level = 0;
 	v.plane = -1;
+	v.sky = -1;
 	v.bClip = false;
 	v.clip.x1 = v.clip.y1 = v.clip.x2 = v.clip.y2 = 0;
 	v.nearest = 0;
@@ -118,16 +120,17 @@ static void viewpt_Note(SnapViewNext* next, unsigned int& count, unsigned int ro
 	next[at] = n;
 }
 
-// [Kaori-Chani] What a view point shows in its turn: portals and mirrors, but none in a stack, and
-// stacks from the eye or another on its plane, as the renderer walks them.
+// [Kaori-Chani] What a view point shows in its turn: portals and mirrors, but none in a stack and
+// only mirrors in a skybox, and stacks from the eye or another on its plane, as the renderer walks.
 static void viewpt_Follow(const SnapView* views, unsigned int from, const SnapViewMap& map,
 	const SnapViewLimits& limits, SnapViewNext* next, unsigned int& count)
 {
 	const SnapView& v = views[from];
 	SnapViewNext n;
 	n.from = from;
-	n.bStack = false;
-	const bool bPortals = (v.kind != SNAP_VIEW_STACK) && (v.level < limits.portalDepth);
+	n.shownBy = VIEWPT_DOOR;
+	const bool bPortals = (v.kind != SNAP_VIEW_STACK) && (v.sky < 0)
+		&& (v.level < limits.portalDepth);
 	const bool bMirrors = (v.kind != SNAP_VIEW_STACK) && (v.level < limits.mirrorDepth);
 	for (unsigned int i = 0; (bPortals || bMirrors) && (i < map.doorCount); ++i)
 	{
@@ -146,7 +149,7 @@ static void viewpt_Follow(const SnapView* views, unsigned int from, const SnapVi
 
 	const bool bStacks = ((v.kind == SNAP_VIEW_EYE) || (v.kind == SNAP_VIEW_STACK))
 		&& (v.level < limits.stackDepth);
-	n.bStack = true;
+	n.shownBy = VIEWPT_STACK;
 	for (unsigned int i = 0; bStacks && (i < map.stackCount); ++i)
 	{
 		const SnapViewStack& s = map.stacks[i];
@@ -161,12 +164,44 @@ static void viewpt_Follow(const SnapView* views, unsigned int from, const SnapVi
 	}
 }
 
+// [Kaori-Chani] The skyboxes a portal's or a mirror's view shows, but the one it is in, turned with
+// it and not with the eye.
+static void viewpt_FollowSkies(const SnapView* views, unsigned int from, const SnapViewMap& map,
+	SnapViewNext* next, unsigned int& count)
+{
+	const SnapView& v = views[from];
+	if ((v.kind != SNAP_VIEW_PORTAL) && (v.kind != SNAP_VIEW_MIRROR))
+		return;
+	for (unsigned int i = 0; i < map.skyCount; ++i)
+	{
+		const SnapViewNext n = { v.key, from, i, VIEWPT_SKY };
+		if ((int)i != v.sky)
+			viewpt_Note(next, count, SNAP_VIEW_WAITING, n);
+	}
+}
+
+// [Kaori-Chani] A skybox as `from` sees it: its viewpoint's place, turned with that view.
+static SnapView viewpt_Sky(const SnapView& from, const SnapViewMap& map, const SnapViewNext& n)
+{
+	const SnapViewSky& s = map.skies[n.index];
+	SnapView v = ComputeEyeView(s.x, s.y, s.z, from.angle + s.angle);
+	v.kind = SNAP_VIEW_SKY;
+	v.level = from.level + 1;
+	v.sky = (int)n.index;
+	v.nearest = SNAP_VIEW_SKYNEAR;
+	v.key = n.key;
+	return v;
+}
+
 static SnapView viewpt_Make(const SnapView& from, const SnapViewMap& map, const SnapViewNext& n)
 {
+	if (n.shownBy == VIEWPT_SKY)
+		return viewpt_Sky(from, map, n);
+
 	SnapView v = from;
 	v.key = n.key;
 	++v.level;
-	if (n.bStack)
+	if (n.shownBy == VIEWPT_STACK)
 	{
 		const SnapViewStack& s = map.stacks[n.index];
 		viewpt_Place(v, from.x + s.dx, from.y + s.dy, from.z);
@@ -235,7 +270,7 @@ static unsigned int viewpt_AddSkies(const SnapView& eye, const SnapViewMap& map,
 		n.key = bFit ? 0 : viewpt_BoxesDist(s.boxes, s.count, eye.x, eye.y);
 		n.from = 0;
 		n.index = i;
-		n.bStack = false;
+		n.shownBy = VIEWPT_SKY;
 		viewpt_Note(next, skies, cap - 1, n);
 	}
 	// [Kaori-Chani] The farthest goes first, a view point's own followers being farther than it.
@@ -247,14 +282,7 @@ static unsigned int viewpt_AddSkies(const SnapView& eye, const SnapViewMap& map,
 			--skies;
 	}
 	for (unsigned int k = 0; k < skies; ++k)
-	{
-		const SnapViewSky& s = map.skies[next[k].index];
-		SnapView v = ComputeEyeView(s.x, s.y, s.z, eye.angle + s.angle);
-		v.kind = SNAP_VIEW_SKY;
-		v.nearest = SNAP_VIEW_SKYNEAR;
-		v.key = next[k].key;
-		out[count++] = v;
-	}
+		out[count++] = viewpt_Sky(eye, map, next[k]);
 	return count;
 }
 
@@ -274,18 +302,11 @@ static unsigned int viewpt_AddCameras(const SnapViewMap& map, unsigned int cap, 
 	return count;
 }
 
-unsigned int zx::netsnapshot::ComputeViews(const SnapView& eye, const SnapViewMap& map,
-	const SnapViewLimits& limits, SnapView* out)
+// [Kaori-Chani] Makes what waits, nearest first, and what each shows in its turn, up to the cap;
+// `bSkies` follows skyboxes too.
+static unsigned int viewpt_Grow(const SnapViewMap& map, const SnapViewLimits& limits, bool bSkies,
+	unsigned int cap, SnapViewNext* next, unsigned int waiting, SnapView* out, unsigned int count)
 {
-	out[0] = eye;
-	unsigned int count = 1;
-	const unsigned int cap = (limits.cap < SNAP_VIEWS_MAX) ? limits.cap : SNAP_VIEWS_MAX;
-	if ((cap <= 1) || ((map.doorCount | map.stackCount | map.skyCount | map.cameraCount) == 0))
-		return count;
-
-	SnapViewNext next[SNAP_VIEW_WAITING];
-	unsigned int waiting = 0;
-	viewpt_Follow(out, 0, map, limits, next, waiting);
 	while ((waiting > 0) && (count < cap))
 	{
 		const SnapView v = viewpt_Make(out[next[0].from], map, next[0]);
@@ -299,10 +320,46 @@ unsigned int zx::netsnapshot::ComputeViews(const SnapView& eye, const SnapViewMa
 			continue;
 		out[count++] = v;
 		viewpt_Follow(out, count - 1, map, limits, next, waiting);
+		if (bSkies)
+			viewpt_FollowSkies(out, count - 1, map, next, waiting);
 	}
+	return count;
+}
+
+// [Kaori-Chani] Last, in the room all else leaves: the skyboxes the portals and mirrors show, and
+// the mirrors standing in the skyboxes.
+static unsigned int viewpt_AddThroughSkies(const SnapViewMap& map, const SnapViewLimits& limits,
+	unsigned int cap, SnapView* out, unsigned int count)
+{
+	if ((map.doorCount == 0) || (map.skyCount == 0) || (count >= cap))
+		return count;
+	SnapViewNext next[SNAP_VIEW_WAITING];
+	unsigned int waiting = 0;
+	for (unsigned int i = 1; i < count; ++i)
+	{
+		viewpt_FollowSkies(out, i, map, next, waiting);
+		if (out[i].kind == SNAP_VIEW_SKY)
+			viewpt_Follow(out, i, map, limits, next, waiting);
+	}
+	return viewpt_Grow(map, limits, true, cap, next, waiting, out, count);
+}
+
+unsigned int zx::netsnapshot::ComputeViews(const SnapView& eye, const SnapViewMap& map,
+	const SnapViewLimits& limits, SnapView* out)
+{
+	out[0] = eye;
+	const unsigned int cap = (limits.cap < SNAP_VIEWS_MAX) ? limits.cap : SNAP_VIEWS_MAX;
+	if ((cap <= 1) || ((map.doorCount | map.stackCount | map.skyCount | map.cameraCount) == 0))
+		return 1;
+
+	SnapViewNext next[SNAP_VIEW_WAITING];
+	unsigned int waiting = 0;
+	viewpt_Follow(out, 0, map, limits, next, waiting);
+	unsigned int count = viewpt_Grow(map, limits, false, cap, next, waiting, out, 1);
 	if (map.skyCount > 0)
 		count = viewpt_AddSkies(eye, map, cap, out, count);
-	return viewpt_AddCameras(map, cap, out, count);
+	count = viewpt_AddCameras(map, cap, out, count);
+	return viewpt_AddThroughSkies(map, limits, cap, out, count);
 }
 
 // [Kaori-Chani] A place's square distance from one view point, no less than its nearest.

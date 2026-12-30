@@ -58,11 +58,13 @@ never reads what that tic is changing.
   leaves the frames' pool to them. Each chunk gathers into a part of its own and the parts are joined in order
   (`features/jobs/computation/joinparts_compute`, `ComputeOrderChunks`), so every list is the
   one a single thread makes; the few actors with no id get theirs after the join, in thinker order.
-  The actor records are taken across the job pool. A netgame client makes no scan (`ComputePrescanWanted`): its fill
-  never trusts one, and its tics run inline, so a scan there only held its frames back. A client whose tics run on
-  the game thread (`fua_client_gamethread`) scans and trusts the map half (`ComputeMapScanUntrusted`), not the
-  actors' while ghost mirrors are relinked at each fill (`ComputeActorScanUntrusted`); a server write it parses
-  after the scan (`features/net-client` `NoteMapWrite`, the stamp's `mapWrites`) voids that fill's trust, and any server
+  The actor records are taken across the job pool. A netgame client whose tics run inline makes no scan
+  (`ComputePrescanWanted`): its fill never trusts one, so a scan there only held its frames back. A client whose tics
+  run on the game thread (`fua_client_gamethread`, the default) scans and trusts the map half
+  (`ComputeMapScanUntrusted`), not the actors' while ghost mirrors are relinked at each fill
+  (`ComputeActorScanUntrusted`); a server write it parses after the scan (`features/net-client` `NoteMapWrite`, the
+  stamp's `mapWrites`) voids that fill's trust, as does any change noted since (the stamp's `notes`), which an actor the
+  parse spawns may make (scenario netskyboxwall) and a map reset does (`NoteMapLoaded`, scenario netresettotals), and any server
   packet it parses after the scan (`CopyPackets`, the stamp's `packets`) voids the actors' half and its pre-taken
   records, since a legacy command sets an actor's state or moves it. Its fill lists the changed
   sectors, sides and lines and the sides holding decals from their logs itself, as a tic's end does

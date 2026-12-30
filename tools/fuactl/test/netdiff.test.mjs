@@ -150,6 +150,20 @@ test("watchMoving reads every client until the time is up and keeps the readings
   assert.deepEqual(none[0].map((d) => d.what), ["DoomImp 1 only on the server"]);
 });
 
+// [Doruk-Aksoy] A client whose tics run on the game thread answers only between two of them, so calls sent one after another are each answered a tic apart.
+test("watchMoving judges a client that answers one batch of calls a tic", async () => {
+  let clock = 0, tic = 100, batch = null;
+  const history = Array.from({ length: 200 }, (_, k) => ({ tic: 90 + k, actors: [actor(1, { x: 8 })] }));
+  const rpc = async (method) => {
+    batch ??= new Promise((done) => setImmediate(() => { batch = null; done(++tic); }));
+    const serverTic = await batch;
+    return method === "net.state" ? { serverTic, consoleplayer: 1 } : { actors: [actor(1, { x: 8 })] };
+  };
+  const deps = { record: async () => history, sleep: async (ms) => { clock += ms; }, now: () => clock };
+  const [rounds] = await watchMoving({}, [{ rpc }], { seconds: 1, deps });
+  assert.deepEqual(rounds, [[], [], [], []]);
+});
+
 test("netdiff sets the client's actors against the server at its heard tic and leaves its own pawn out", async () => {
   const history = [{ tic: 100, actors: [actor(1, { x: 0 }), actor(5, { c: "DoomPlayer", player: 1 })] }, { tic: 101, actors: [actor(1, { x: 8 }), actor(5, { c: "DoomPlayer", player: 1 })] }];
   const server = { tic: 102, net: { role: "server" }, actors: [actor(1, { x: 16 })], sectors: [sector(0)], sides: [] };

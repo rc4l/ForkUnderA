@@ -309,7 +309,9 @@ test("unlaggedhit's fast target passes the old limit, between the shooter and th
   const shots = (speed) => [1, 1.5, 2].map((back) => ({ back, present: back * speed }));
   assert.deepEqual(fastFaults([...shots(FAST), { back: 0, present: 0 }]), []);
   assert.match(fastFaults(shots(16.7))[0], /ran at 16.7 units a tic, not past 32, so their slide/);
-  assert.match(fastFaults([])[0], /ran at NaN units/);
+  assert.match(fastFaults([])[0], /ran at 0.0 units/);
+  // [Doruk-Aksoy] A rewind of half a leg spans a turn as often as not, which hides how fast the target ran.
+  assert.deepEqual(fastFaults([165, 88, 88, 0, 88].map((present) => ({ back: 4.13, present }))), []);
   assert.ok(HIT_CONFIGS.filter((c) => c.fast).every((c) => Number(c.lag) > 0));
 });
 

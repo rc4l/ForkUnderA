@@ -2772,6 +2772,18 @@ TEST(SnapshotFormat, DiffMaskNamesTheGroupEachFieldBelongsTo)
 	EXPECT_EQ(SNAPGRP_ANG, DiffMask(a, b)) << "a pitch across a wire step is";
 }
 
+// [Kaori-Chani] A change of height alone tells an actor's place on its tic, as one of x or y does.
+TEST(SnapshotFormat, AnyPartOfAPlaceDatesIt)
+{
+	SnapEntityState a, b;
+	memset(&a, 0, sizeof(a));
+	b = a; b.qx = 1;		EXPECT_TRUE(CarriesPlace(DiffMask(a, b)));
+	b = a; b.qy = 1;		EXPECT_TRUE(CarriesPlace(DiffMask(a, b)));
+	b = a; b.qz = 1;		EXPECT_TRUE(CarriesPlace(DiffMask(a, b)));
+	b = a; b.qangle = 1;	EXPECT_FALSE(CarriesPlace(DiffMask(a, b)));
+	EXPECT_FALSE(CarriesPlace(0));
+}
+
 // [Kaori-Chani] Overlaid through the codec, so only the groups named move, and VELMISC's round
 // trip leaves nothing in misc but the checked bit a captured state never holds.
 TEST(SnapshotFormat, MergeGroupsOverlaysOnlyTheGroupsNamed)

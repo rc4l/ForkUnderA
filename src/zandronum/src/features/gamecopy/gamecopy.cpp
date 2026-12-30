@@ -429,6 +429,7 @@ struct NotedKind
 	int untracked = 0;   // [Doruk-Aksoy] the items the last listing's slice found changed with no note
 };
 NotedKind g_sectorsNoted, g_sidesNoted, g_linesNoted;
+unsigned g_notes = 0;   // [Doruk-Aksoy] how many changes were noted, an item noted twice counted twice
 // [Doruk-Aksoy] Items of each kind compared whole at each listing besides those noted, so a write nobody noted is still taken within a few seconds and counted.
 const int kVerifySlice = 1024;
 
@@ -1775,10 +1776,11 @@ void CheckPreTakenMarks()
 }
 
 // [rc4l] When a scan is found or a fill is taken: this fill of this level after this many effects, over the map as it is.
+// [Doruk-Aksoy] A client's notes count too, since an actor its take-back parse spawns may change the map as a SkyCamCompat does.
 PrescanStamp StampNow(bool found)
 {
 	const PrescanStamp s = { found, g_fills, g_level, zx::handoff::EffectsRun(), g_actorLists, numsectors, numsides, numlines, zx::netclient::MapWrites(),
-		zx::netclient::CopyPackets() };
+		zx::netclient::CopyPackets(), zx::net::InClientMode() ? g_notes : 0u };
 	return s;
 }
 
@@ -1798,11 +1800,14 @@ void NoteThinkerRemoved(DThinker *thinker)
 void NoteSectorChanged(const sector_t *sector)
 {
 	const int i = ComputeIndexIn((uintptr_t)sector, (uintptr_t)sectors, sizeof(sector_t), numsectors);
-	if (i >= 0) ComputeLogNote(g_sectorsNoted.log, i);
+	if (i < 0) return;
+	g_notes++;
+	ComputeLogNote(g_sectorsNoted.log, i);
 }
 
 void NoteSideChanged(const side_t *side)
 {
+	g_notes++;
 	ComputeLogNote(g_sidesNoted.log, ComputeIndexIn((uintptr_t)side, (uintptr_t)sides, sizeof(side_t), numsides));
 }
 
@@ -1810,11 +1815,15 @@ void NoteSideChanged(const side_t *side)
 void NoteLineChanged(const line_t *line)
 {
 	const int i = ComputeIndexIn((uintptr_t)line, (uintptr_t)lines, sizeof(line_t), numlines);
-	if (i >= 0) ComputeLogNote(g_linesNoted.log, i);
+	if (i < 0) return;
+	g_notes++;
+	ComputeLogNote(g_linesNoted.log, i);
 }
 
+// [Doruk-Aksoy] Counted as a note, so a map reset a threaded client parses at its take-back voids the tic's end scan.
 void NoteMapLoaded()
 {
+	g_notes++;
 	g_sectorsNoted.log.whole = g_sidesNoted.log.whole = g_linesNoted.log.whole = true;
 	NoteSubsectorsLoaded();
 	ResetDecalSides();

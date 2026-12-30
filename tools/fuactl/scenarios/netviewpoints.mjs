@@ -1,7 +1,7 @@
 // [Kaori-Chani] Monsters past the snapshot's cull, or behind the player, that a portal, a chain of
-// portals, a wall mirror, a skybox, a camera's screen or a sector stack shows: exit 0 when the
-// client has each as the server had it a few tics before, with the blood of a fight, and those
-// nothing shows stay on the slow refresh.
+// portals, a wall mirror, a skybox, a skybox in a mirror or a mirror in a skybox, a camera's screen
+// or a sector stack shows: exit 0 when the client has each as the server had it a few tics before,
+// with the blood of a fight, and those nothing shows stay on the slow refresh.
 // A crowd in plain view, farther than what is shown, wants more than each frame's budget, as only
 // then does anything wait. On two of the maps every mirror must do a near one's work too, as all
 // that is far away is seen from near.
@@ -171,6 +171,22 @@ function skybox(m) {
   player(m, 512, 512);
 }
 
+// [Kaori-Chani] A yard under the open sky and the skybox's own hall far off, its walkers behind the
+// view of it a player facing north has, past the 1,024 units the cone lets by: only a mirror shows
+// them, the yard's north wall or the hall's.
+export const HALL = { x: 9000, length: 1800, view: 1700, pen: 640 };
+const MIRROR = { ...WALL, line: { special: SPECIAL.Line_Mirror } };
+function skyHall(m, mirrorIn) {
+  const north = (name) => (e) => (e === "north" && name === mirrorIn ? MIRROR : WALL);
+  m.room(0, 0, 1024, 1024, { ...FLOOR, textureceiling: "F_SKY1" }, north("yard"));
+  m.room(HALL.x, 0, HALL.x + 768, HALL.length, FLOOR, north("hall"));
+  m.block(HALL.x + 8, HALL.pen, HALL.x + 760, HALL.pen + 8, FLOOR, 0, () => ({}), () => ({}),
+    () => ({ blockmonsters: true }));
+  m.thing({ x: HALL.x + 384, y: HALL.view, height: 64, angle: 0, type: THING.SkyViewpoint });
+  walkers(m, HALL.x + 128, 0);
+  player(m, 512, 512);
+}
+
 // [Kaori-Chani] A hall whose far wall is sixteen portals, each to a room whose own far wall is four
 // more into others, so far more could be seen than the cap lets by and the nearest must win.
 export const MANY = 16, STRIP = 128, ONWARD = 4;
@@ -218,6 +234,7 @@ function stacks(m) {
 const stackRoom = (name) => box(STACK_X[name], 0, STACK_X[name] + 512, 512);
 
 const room = (i) => box(rowX(i), rowY(i), rowX(i) + 512, rowY(i) + 512);
+const hallPen = box(HALL.x, 0, HALL.x + 768, HALL.pen + 8);
 // [Kaori-Chani] Each map's groups by where they stand, and whether anything shows them.
 export const MAPS = {
   MAP01: { title: "A fight through a portal", build: fight, blood: true, allNear: true,
@@ -243,6 +260,10 @@ export const MAPS = {
     { name: "the room above", at: stackRoom("above"), shown: true },
     { name: "the room above that", at: stackRoom("top"), shown: true },
     { name: "the room below", at: stackRoom("below"), shown: true }] },
+  MAP08: { title: "A skybox in a mirror", build: (m) => skyHall(m, "yard"),
+    groups: [{ name: "the skybox's hall behind", at: hallPen, shown: true }] },
+  MAP09: { title: "A mirror in a skybox", build: (m) => skyHall(m, "hall"),
+    groups: [{ name: "the hall behind the skybox's view", at: hallPen, shown: true }] },
 };
 
 export function buildPk3() {

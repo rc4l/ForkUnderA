@@ -220,7 +220,9 @@
     await FuaPopup.closed();
     answer = given.answer;
     for (const f of answer ? answer.files : []) Module.FS.writeFile('/' + f.name, new Uint8Array(f.data));
-    if (folder.ready) Module.fuaFolder = FuaFolder.forEngine(folder, Module.FS, log);
+    Module.fuaCopies = FuaCopies.copies();
+    Module.fuaSite = FuaSite.site({ copies: Module.fuaCopies, FS: Module.FS, log });
+    if (folder.ready) Module.fuaFolder = FuaFolder.forEngine(folder, Module.fuaCopies, Module.FS, log);
     setStatus('Launching FUA...', 1);
     statusEl.classList.add('launching');
     return FuaSplash.painted();

@@ -821,7 +821,7 @@ else()
 endif()
 # [rc4l] The folder a player gives the browser page, which a desktop build has none of.
 if( EMSCRIPTEN )
-	set( FUA_PAGEFOLDER_SOURCES features/wad-folders/zx_pagefolder_web.cpp )
+	set( FUA_PAGEFOLDER_SOURCES features/wad-folders/zx_pagefolder_web.cpp features/net/zx_pagecopy_web.cpp )
 else()
 	set( FUA_PAGEFOLDER_SOURCES features/wad-folders/zx_pagefolder_none.cpp )
 endif()

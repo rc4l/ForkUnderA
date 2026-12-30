@@ -306,6 +306,89 @@ TEST(ViewPointsCompute, SkyboxesShareTheCap)
 	EXPECT_EQ(t.views[1].kind, SNAP_VIEW_PORTAL);
 }
 
+// [Kaori-Chani] A mirror shows a skybox turned as its reflection is, beside the eye's own view of
+// it, and one a portal turns likewise; one turned as the eye already sees it adds none.
+TEST(ViewPointsCompute, ASkyboxSeenThroughADoorTurnsWithIt)
+{
+	ViewTest t;
+	t.skies.push_back({ 20000, 500, 128, kNorth, NULL, 0 });
+	t.doors.push_back(vt_Mirror(vt_Facing(kSouth, 0, 200)));
+	ASSERT_EQ(t.Run(0, 0, kNorth), 4u);
+	vt_At(t.views[2], 20000, 500, kWest);
+	EXPECT_EQ(t.views[2].level, 1);
+	vt_At(t.views[3], 20000, 500, kEast);
+	EXPECT_EQ(t.views[3].kind, SNAP_VIEW_SKY);
+	EXPECT_EQ(t.views[3].level, 2);
+	EXPECT_EQ(t.views[3].sky, 0);
+	EXPECT_DOUBLE_EQ(t.views[3].nearest, SNAP_VIEW_SKYNEAR);
+	EXPECT_EQ(t.Run(0, 0, kEast), 3u);
+	t.doors[0] = vt_Portal(vt_Facing(kSouth, 0, 300), vt_Facing(kEast, 9000, 0));
+	ASSERT_EQ(t.Run(0, 0, kNorth), 4u);
+	vt_At(t.views[3], 20000, 500, kNorth);
+	t.doors[0] = vt_Portal(vt_Facing(kSouth, 0, 300), vt_Facing(kNorth, 9000, 0));
+	EXPECT_EQ(t.Run(0, 0, kNorth), 3u);
+}
+
+// [Kaori-Chani] A mirror standing in a skybox reflects its view, near for nothing more than the
+// skybox is, and shows neither that skybox again nor a portal, as the renderer draws none there.
+TEST(ViewPointsCompute, AMirrorInASkyboxIsFollowed)
+{
+	ViewTest t;
+	t.skies.push_back({ 20000, 0, 128, 0, NULL, 0 });
+	t.doors.push_back(vt_Mirror(vt_Facing(kSouth, 20000, 200)));
+	t.doors.push_back(vt_Portal(vt_Facing(kSouth, 20000, 100), vt_Facing(kNorth, 40000, 0)));
+	ASSERT_EQ(t.Run(0, 0, kNorth), 3u);
+	vt_At(t.views[2], 20000, 400, kSouth);
+	EXPECT_EQ(t.views[2].kind, SNAP_VIEW_MIRROR);
+	EXPECT_EQ(t.views[2].level, 2);
+	EXPECT_DOUBLE_EQ(t.views[2].nearest, SNAP_VIEW_SKYNEAR);
+	EXPECT_DOUBLE_EQ(t.views[2].key, 200);
+	EXPECT_TRUE(ComputeViewShows(t.views[2], 20000, -1500));
+	EXPECT_FALSE(ComputeViewShows(t.views[2], 20000, 300));
+	// [Kaori-Chani] The skybox is a step of the depth, so one mirror deep reaches none in it.
+	t.limits.mirrorDepth = 1;
+	EXPECT_EQ(t.Run(0, 0, kNorth), 2u);
+	// [Kaori-Chani] A second skybox shows in the first's mirror, as that isn't the one it is in.
+	t.limits.mirrorDepth = 2;
+	t.skies.push_back({ 60000, 0, 128, 0, NULL, 0 });
+	ASSERT_EQ(t.Run(0, 0, kNorth), 5u);
+	vt_At(t.views[4], 60000, 0, kSouth);
+	EXPECT_EQ(t.views[4].level, 3);
+}
+
+// [Kaori-Chani] Two mirrors facing each other in a skybox stop at the depth, the skybox one step.
+TEST(ViewPointsCompute, MirrorsInASkyboxStopAtTheDepth)
+{
+	ViewTest t;
+	t.skies.push_back({ 20000, 0, 128, 0, NULL, 0 });
+	t.doors.push_back(vt_Mirror(vt_Facing(kSouth, 20000, 100)));
+	t.doors.push_back(vt_Mirror(vt_Facing(kNorth, 20000, -100)));
+	EXPECT_EQ(t.Run(0, 0, kNorth), 2u + 2 * (SNAP_VIEW_DEPTH - 1));
+	for (unsigned int i = 2; i < t.count; ++i)
+		EXPECT_LE(t.views[i].level, SNAP_VIEW_DEPTH);
+}
+
+// [Kaori-Chani] They take only what all else leaves, so none that was in the list is pushed out.
+TEST(ViewPointsCompute, WhatSkyboxesLeadToTakesTheRoomLeft)
+{
+	ViewTest t;
+	t.skies.push_back({ 20000, 0, 128, 0, NULL, 0 });
+	t.cameras.push_back({ 50000, 0, 64, kEast, 90 });
+	t.doors.push_back(vt_Mirror(vt_Facing(kSouth, 0, 200)));
+	t.doors.push_back(vt_Mirror(vt_Facing(kSouth, 20000, 200)));
+	const BYTE kinds[4] = { SNAP_VIEW_EYE, SNAP_VIEW_MIRROR, SNAP_VIEW_SKY, SNAP_VIEW_CAMERA };
+	for (unsigned int cap = 2; cap <= 6; ++cap)
+	{
+		t.limits.cap = cap;
+		ASSERT_EQ(t.Run(0, 0, kNorth), cap);
+		for (unsigned int i = 0; (i < cap) && (i < 4); ++i)
+			EXPECT_EQ(t.views[i].kind, kinds[i]) << "of " << cap << " at " << i;
+	}
+	// [Kaori-Chani] The mirror in the skybox stands before both views of it.
+	t.limits.cap = 16;
+	EXPECT_EQ(t.Run(0, 0, kNorth), 7u);
+}
+
 // [Kaori-Chani] A camera comes after all else, shows only what is in its own view and a margin past
 // it, follows no portal, and is dropped first at the cap.
 TEST(ViewPointsCompute, ACameraComesLast)

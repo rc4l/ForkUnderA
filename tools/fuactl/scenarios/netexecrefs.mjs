@@ -224,6 +224,6 @@ export async function judgeNetplay(set, label, _opts = {}, deps = {}) {
 }
 
 export const CONFIGS = onSnapshots([{ name: "snap3", players: 1, serverCvars: { fua_snap_nolegacy: 3 } },
-  { name: "snap3threaded", players: 1, serverCvars: { fua_snap_nolegacy: 3 }, clientCvars: { fua_client_gamethread: 1 } }]);
+  { name: "snap3inline", players: 1, serverCvars: { fua_snap_nolegacy: 3 }, clientCvars: { fua_client_gamethread: 0 } }]);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netexecrefs", wad: buildNetExecRefsPk3(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

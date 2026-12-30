@@ -76,7 +76,7 @@ const looks = ({ kind }) => (DIES[kind] ? `  Radius 16\n  Height 32\n  Health 10
   : (kind === "shot") ? "  Projectile\n  Radius 6\n  Height 8\n  Speed 10\n  Damage 0"
     : "  +NOBLOCKMAP\n  +NOGRAVITY");
 // [Kaori-Chani] A puff and a trail end in their Spawn, the others in their Death.
-const starts = ({ kind }) => (DIES[kind] ? "    BAL1 A -1\n    Stop\n  Death:\n"
+const starts = ({ kind, start }) => start ?? (DIES[kind] ? "    BAL1 A -1\n    Stop\n  Death:\n"
   : (kind === "shot") ? "    BAL1 AB 4\n    Loop\n  Death:\n" : "    BAL1 A 2\n");
 const lasting = (name, flag) => `Actor ${name}\n{\n  +${flag}\n  +NOINTERACTION\n`
   + "  +NOTIMEFREEZE\n  States\n  {\n  Spawn:\n    TNT1 A 3000\n    Stop\n  }\n}\n";
@@ -120,7 +120,8 @@ const removal = (after) => [PCD.DELAYDIRECT, after, ...callSpecial(SPECIAL.Thing
 export const scriptsOf = (cases) => [columns(cases, false), removal(CUT_AT), removal(CUT_LATE),
   columns(cases, true)].map((code, i) => ({ number: i + 1, type: SCRIPT.CLOSED, code }));
 
-export function buildFramesPk3(cases = CASES, text = lastText) {
+// [Kaori-Chani] `more` is any other actor a case needs (netlapframes.mjs).
+export function buildFramesPk3(cases = CASES, text = lastText, more = "") {
   const m = new UdmfMap();
   m.room(0, 0, 1280, FAR_Y + ROW_Y + cases.length * ROW_DY, { heightfloor: 0,
     heightceiling: CEILING, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 },
@@ -137,7 +138,7 @@ export function buildFramesPk3(cases = CASES, text = lastText) {
   const strings = [...cases.map((_, i) => NAME + i), FREEZE];
   const behavior = acsScripts(scriptsOf(cases), strings);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior })) },
-    { name: "decorate.txt", data: decorateOf(cases, text) }]);
+    { name: "decorate.txt", data: decorateOf(cases, text) + more }]);
 }
 
 // [Kaori-Chani] The markers of the classes named `prefix` at each case's spots, as [letter, z]
@@ -186,8 +187,10 @@ export function serverFaults(rows, cases = CASES) {
 // the T of `by` and `bySaids`, its own unless told.
 export const lateness = (marks, saids, by = marks, bySaids = saids) => {
   const t = timedOf(by)[0], ts = timedOf(bySaids)[0];
-  return marks.filter(([l]) => l !== TIMED).flatMap(([l, z]) => {
-    const own = saids.find(([s]) => s === l);
+  // [Kaori-Chani] A letter made again is told from the server's own next one (netlapframes.mjs).
+  return marks.filter(([l]) => l !== TIMED).flatMap(([l, z], i, all) => {
+    const owns = saids.filter(([s]) => s === l);
+    const own = owns[all.slice(0, i).filter(([m]) => m === l).length] ?? owns[0];
     return (own && t && ts) ? [(t[1] - z) - (ts[1] - own[1])] : [];
   });
 };
@@ -249,7 +252,7 @@ async function logClients(set) {
 
 export const lossyOf = ({ loss, serverCvars }) =>
   Boolean(loss || serverCvars?.fua_snap_debug_deathloss);
-export async function judgeFrames(set, label, config, cases, passed) {
+export async function judgeFrames(set, label, config, cases, passed, faultsOf = clientFaults) {
   const sc = set.server.c;
   await addClient(set, { role: "latejoin", lag: config.late ?? 0, loss: config.loss ?? 0,
     jitter: config.lateJitter ?? 0 });
@@ -266,14 +269,17 @@ export async function judgeFrames(set, label, config, cases, passed) {
     await serverReport(set);
     await cap.exec(sc, "fua_snap_stats 600", { quietMs: 100 });
   }
-  const files = await logClients(set);
+  const files = await logClients(set), faults = [];
   await cap.exec(sc, `puke ${config.freeze ? 4 : 1}`, { quietMs: 100 });
+  // [Kaori-Chani] What a config does to the clients as the actors end (netremakeframes.mjs).
+  if (config.meanwhile) faults.push(...await config.meanwhile(set));
   await cap.waitTics(sc, READ_TICS);
   const rows = await actorRows(sc, { all: true }), server = marksAt(rows, SAID, cases);
-  const times = [], faults = serverFaults(rows, cases).map((f) => `${who(set.server)}: ${f}`);
+  const times = [];
+  faults.push(...serverFaults(rows, cases).map((f) => `${who(set.server)}: ${f}`));
   for (const m of set.clients) {
     const own = await actorRows(m.c, { all: true });
-    faults.push(...clientFaults(own, server, cases, lossyOf(config))
+    faults.push(...faultsOf(own, server, cases, lossyOf(config))
       .map((f) => `${who(m)}: ${f}`));
     times.push(`${who(m)} ${lateText(own, server, cases)}`);
   }
