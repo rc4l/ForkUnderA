@@ -120,7 +120,8 @@ const removal = (after) => [PCD.DELAYDIRECT, after, ...callSpecial(SPECIAL.Thing
 export const scriptsOf = (cases) => [columns(cases, false), removal(CUT_AT), removal(CUT_LATE),
   columns(cases, true)].map((code, i) => ({ number: i + 1, type: SCRIPT.CLOSED, code }));
 
-export function buildFramesPk3(cases = CASES, text = lastText) {
+// [Kaori-Chani] `more` is any other actor a case needs (netlapframes.mjs).
+export function buildFramesPk3(cases = CASES, text = lastText, more = "") {
   const m = new UdmfMap();
   m.room(0, 0, 1280, FAR_Y + ROW_Y + cases.length * ROW_DY, { heightfloor: 0,
     heightceiling: CEILING, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 },
@@ -137,7 +138,7 @@ export function buildFramesPk3(cases = CASES, text = lastText) {
   const strings = [...cases.map((_, i) => NAME + i), FREEZE];
   const behavior = acsScripts(scriptsOf(cases), strings);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior })) },
-    { name: "decorate.txt", data: decorateOf(cases, text) }]);
+    { name: "decorate.txt", data: decorateOf(cases, text) + more }]);
 }
 
 // [Kaori-Chani] The markers of the classes named `prefix` at each case's spots, as [letter, z]
@@ -186,8 +187,10 @@ export function serverFaults(rows, cases = CASES) {
 // the T of `by` and `bySaids`, its own unless told.
 export const lateness = (marks, saids, by = marks, bySaids = saids) => {
   const t = timedOf(by)[0], ts = timedOf(bySaids)[0];
-  return marks.filter(([l]) => l !== TIMED).flatMap(([l, z]) => {
-    const own = saids.find(([s]) => s === l);
+  // [Kaori-Chani] A letter made again is told from the server's own next one (netlapframes.mjs).
+  return marks.filter(([l]) => l !== TIMED).flatMap(([l, z], i, all) => {
+    const owns = saids.filter(([s]) => s === l);
+    const own = owns[all.slice(0, i).filter(([m]) => m === l).length] ?? owns[0];
     return (own && t && ts) ? [(t[1] - z) - (ts[1] - own[1])] : [];
   });
 };

@@ -137,6 +137,21 @@ inline int ComputeMsResyncAt(const SnapMsRing<State> & ring,
 	return -1;
 }
 
+// [Kaori-Chani] The ring's entry of wire on the very tic a record tells, -1 for none: the same lap
+// of its loop, whatever laps the mirror went since.
+template <typename State>
+inline int ComputeMsEntryOn(const SnapMsRing<State> & ring, typename SnapMsRing<State>::Key wire,
+	int entryTic)
+{
+	for (unsigned int k = 0; k < ring.count; ++k)
+	{
+		const SnapMsEntry<State>& e = ring.e[(ring.head + SNAP_MS_RING - k) % SNAP_MS_RING];
+		if ((e.state == wire) && (e.clock == entryTic))
+			return (int)k;
+	}
+	return -1;
+}
+
 // [Kaori-Chani] Whether the ring holds a resync's entry (ComputeMsResyncAt).
 template <typename State>
 inline bool ComputeMsResync(const SnapMsRing<State> & ring,
@@ -1074,6 +1089,92 @@ inline int ComputeMsLoopHeads(const SnapMsRing<State> & ring, const Ops & ops, S
 	return n;
 }
 
+// [Kaori-Chani] A timed state a loop went through, and the tic it was entered on.
+template <typename State>
+struct SnapMsStop
+{
+	State	state;
+	int		tic;
+};
+
+// [Kaori-Chani] ComputeMsLaps' walk of every timed way on, `way` the stops it has made.
+template <typename State, typename Ops>
+struct SnapMsLapWalk
+{
+	const State			to;
+	const int			entryTic;
+	int					steps;
+	int					found;		// [Kaori-Chani] the ways there, 2 for any more
+	int					n;
+	SnapMsStop<State>	way[SNAP_MS_RING];
+	SnapMsStop<State>*	out;
+
+	// [Kaori-Chani] A way that got there, the same stops by other zero-tic frames being one.
+	void Take(int made)
+	{
+		bool bSame = (found == 1) && (made == n);
+		for (int k = 0; (k < made) && bSame; ++k)
+			bSame = (way[k].state == out[k].state) && (way[k].tic == out[k].tic);
+		if (bSame)
+			return;
+		found = (found == 0) ? 1 : 2;
+		n = made;
+		for (int k = 0; k < made; ++k)
+			out[k] = way[k];
+	}
+
+	// [Kaori-Chani] From p on `tic`, past zero-tic frames and the jumps they name.
+	void Walk(State p, Ops ops, int tic, int made, int call)
+	{
+		ops.tic = tic;
+		for (; (p != State()) && (found < 2); p = ops.Next(p))
+		{
+			if (--steps < 0)
+			{
+				found = 2;
+				return;
+			}
+			if ((p == to) && (tic == entryTic))
+			{
+				Take(made);
+				return;
+			}
+			State targets[SNAP_MS_WAY_TARGETS];
+			targets[0] = State();
+			const bool bDrawn = ops.Draw(p, call, targets[0]);
+			const int named = bDrawn ? 1 : ops.Targets(p, targets, SNAP_MS_WAY_TARGETS);
+			for (int k = 0; k < named; ++k)
+				if (targets[k] != State())
+					Walk(targets[k], ops, tic, made, call);
+			if (bDrawn && (targets[0] != State()))
+				return;
+			if (ops.Timed(p) == false)
+				continue;
+			const int stay = ops.Stay(p);
+			if ((stay <= 0) || (tic + stay > entryTic) || (made >= (int)SNAP_MS_RING))
+				return;
+			way[made].state = p;
+			way[made++].tic = tic;
+			tic += stay;
+			ops.tic = tic;
+			call = 0;
+		}
+	}
+};
+
+// [Kaori-Chani] The timed states a loop went through since a mirror's own, `next` after it and left
+// on `leaves`, before the record's `to` on entryTic; -1 where no way or several fit those tics.
+template <typename State, typename Ops>
+inline int ComputeMsLaps(State next, int leaves, State to, int entryTic, const Ops & ops,
+	SnapMsStop<State> * out)
+{
+	if ((leaves >= entryTic) || (entryTic - leaves > SNAP_MS_CATCHUP))
+		return -1;
+	SnapMsLapWalk<State, Ops> walk = { to, entryTic, SNAP_MS_WAY_STEPS, 0, 0, {}, out };
+	walk.Walk(next, ops, leaves, 0, 0);
+	return (walk.found == 1) ? walk.n : -1;
+}
+
 // [Doruk-Aksoy] Whether a pass begun on headTic may have come to the record's frame on entryTic: a later tic, as one tic's frames are the jump path's, and no longer ago than a record walks a mirror.
 bool ComputeMsLoopBegan(int headTic, int entryTic);
 
@@ -1109,7 +1210,7 @@ inline int ComputeMirrorLeaves(State from, int ticsLeft, State to, int clock, in
 }
 
 // [Kaori-Chani] The tics from entering `from` to entering `to` down its chain, each state's own,
-// or -1 past `avoid`, a random or endless stay, an end or the steps (c44d7).
+// or -1 at or past `avoid`, a random or endless stay, an end or the steps (c44d7).
 template <typename State, typename Ops>
 inline int ComputeMsChainTics(State from, State to, State avoid, const Ops & ops)
 {
@@ -1117,9 +1218,11 @@ inline int ComputeMsChainTics(State from, State to, State avoid, const Ops & ops
 	State p = from;
 	for (int steps = 0; (steps < SNAP_WALK_MAX_STEPS) && (p != State()); ++steps)
 	{
+		if (p == avoid)
+			return -1;
 		if (p == to)
 			return tics;
-		if ((p == avoid) || (ops.Range(p) != 0) || (ops.Tics(p) < 0))
+		if ((ops.Range(p) != 0) || (ops.Tics(p) < 0))
 			return -1;
 		tics += ops.Tics(p);
 		p = ops.Next(p);

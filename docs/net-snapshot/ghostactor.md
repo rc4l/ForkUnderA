@@ -509,7 +509,15 @@ where the state is the same one, and these rules make each pass's effects:
   their own tic, dated back by the durations between them (`ms_ChainBack`). A random stay between
   them dates nothing, so those stay lost.
 
-Only a frame's newest event is applied, so whole passes that come together lose all but the last.
+- **Laps that come together all run.** Only a frame's newest event is applied, so a record can name
+  a frame laps after the mirror's own. `ms_RunLaps` looks from the newest state the ring left, as
+  the mirror may have walked on past the loop, for the timed states that lead to the record's on
+  its tic, by the chain and the jumps their frames name (`ComputeMsLaps`, up to `SNAP_MS_CATCHUP`
+  tics), and runs each lap's frames on their own tics. Where more than one way fits those tics, or
+  a stay is random, it runs none, and all but the last lap are lost. A mirror in the frame a
+  Death's record names isn't set back to that Death's head (`ComputeMsChainTics`), which made the
+  effects before the loop again each lap. A record of a lap the ring holds, by its tic
+  (`ComputeMsEntryOn`), runs nothing.
 
 netmirrorloops judges these, a lane for each place in the loop a spawner may stand, by the marks a
 client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. In its
@@ -1524,6 +1532,9 @@ state pointer:
   or more ways than `SNAP_MS_WAY_STEPS` finds, gives all of them up. `ComputeMsRingPath`: the same
   for a jump, from the newest timed state the ring left within `SNAP_MS_SLACK` of the record's
   entry.
+- `ComputeMsLaps`: the timed states a loop went through between a mirror's own and a record's, and
+  their tics (`SnapMsStop`, `SnapMsLapWalk`). `ComputeMsEntryOn`: the ring's entry of a state on a
+  tic.
 - `ComputeMsLappedSlack`: the run-once slack, under the tics since a loop's last pass.
   `ComputeTerminalReentry`: whether an event lets a mirror go from its rest.
 - `ComputeMsReachesBranching`, `ComputeMsBranchWalk`: the reach that also enters each target of a
@@ -1982,6 +1993,9 @@ tic, in windows the shot log holds, through a target a script steps once and rem
 the smoothing still owing, and no shot inside the target's hold may hit it.
 The lane `tools/fuactl/scenarios/netclimbframes.mjs` has actors make effects as they go straight
 up, each at the height the server's was at on its tic.
+The lane `tools/fuactl/scenarios/netlapframes.mjs` has trails, barrels and monsters go round a loop
+an `A_Jump(256)` closes, laps of 1 and 3 tics: each lap's two effects once and within a tic of the
+server's.
 The lane `tools/fuactl/scenarios/netplayerheight.mjs` has a player stand between two whole units, on
 a bridge half a unit high and on a slope, climb and go down one, ride a slow, a fast and a sinking
 lift and step off a ledge: an observer must draw them on the floor it has, its steps on a floor and

@@ -188,6 +188,21 @@ TEST(SnapshotAnim, AResyncFindsItsNewestEntrysPlace)
 	EXPECT_EQ(-1, ComputeMsResyncAt(ring, 22, 3, 40));
 }
 
+// [Kaori-Chani] A record of a lap the mirror has gone past is that lap's entry, by its tic alone.
+TEST(SnapshotAnim, ARecordsOwnLapIsTheEntryOnItsTic)
+{
+	SnapMsRing<int> ring;
+	memset(&ring, 0, sizeof(ring));
+	EXPECT_EQ(-1, ComputeMsEntryOn(ring, 1, 100)) << "an empty ring";
+	ComputeMsPush(ring, 1, 10, 100, true);
+	ComputeMsPush(ring, 2, 11, 101, true);
+	ComputeMsPush(ring, 1, 12, 102, true);
+	EXPECT_EQ(0, ComputeMsEntryOn(ring, 1, 102));
+	EXPECT_EQ(2, ComputeMsEntryOn(ring, 1, 100)) << "a lap before the newest";
+	EXPECT_EQ(-1, ComputeMsEntryOn(ring, 1, 101)) << "another state's tic";
+	EXPECT_EQ(-1, ComputeMsEntryOn(ring, 1, 103)) << "a later lap";
+}
+
 // [Kaori-Chani] States 1, 2 and 3 entered on server tics 100, 102 and 104, the second unrun.
 static void animtest_Runs(SnapMsRing<int>& ring)
 {
@@ -1270,6 +1285,86 @@ TEST(SnapshotAnim, ARingsPathStartsAtTheStateItLeftOnTheEntry)
 	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, 0, none, raw, out)) << "no jump on the way";
 }
 
+// [Kaori-Chani] A loop of 1, timed, with zero-tic 2 and 3, whose jumps close it or leave for 5; 10
+// leads to 11, which names itself.
+namespace {
+struct AnimLapOps
+{
+	int tic;
+	int stay1;		// [Kaori-Chani] 1's tics, 0 for none to be told
+	int drawTic;	// [Kaori-Chani] the tic 3's draw is told on, -1 for never
+	int drawTo;
+	int Next(int s) const { return ((s == 1) || (s == 10)) ? s + 1 : ((s == 2) ? 3 : 0); }
+	bool Timed(int s) const { return (s == 1) || (s == 5) || (s == 6); }
+	int Stay(int s) const { return (s == 1) ? stay1 : 2; }
+	int Targets(int s, int * out, int) const
+	{
+		if (s == 3)
+		{
+			out[0] = 1;
+			out[1] = 5;
+			return 2;
+		}
+		out[0] = 11;
+		return (s == 11) ? 1 : 0;
+	}
+	bool Draw(int s, int &, int & to) const
+	{
+		if ((s != 3) || (tic != drawTic))
+			return false;
+		to = drawTo;
+		return true;
+	}
+};
+// [Kaori-Chani] 2 leads to 5 or names `named`: 3, which comes to 5 as well, or the timed 7; both
+// go on to 6.
+struct AnimForkOps
+{
+	int tic;
+	int named;
+	int Next(int s) const { return (s < 5) ? 5 : ((s != 6) ? 6 : 0); }
+	bool Timed(int s) const { return s >= 5; }
+	int Stay(int) const { return 2; }
+	int Targets(int s, int * out, int) const
+	{
+		out[0] = named;
+		return (s == 2) ? 1 : 0;
+	}
+	bool Draw(int, int &, int &) const { return false; }
+};
+}
+
+// [Kaori-Chani] A record laps on names each lap between and its tic, or none where the tics don't
+// fit, more ways than one do, or a stay can't be told.
+TEST(SnapshotAnim, ALaterLapsRecordTellsTheLapsBetween)
+{
+	SnapMsStop<int> out[SNAP_MS_RING];
+	const AnimLapOps ops = { 0, 2, -1, 0 };
+	ASSERT_EQ(2, ComputeMsLaps(2, 100, 1, 104, ops, out));
+	EXPECT_EQ(1, out[0].state);
+	EXPECT_EQ(100, out[0].tic);
+	EXPECT_EQ(1, out[1].state);
+	EXPECT_EQ(102, out[1].tic);
+	EXPECT_EQ(2, ComputeMsLaps(2, 100, 5, 104, ops, out)) << "out of the loop after two";
+	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 100, ops, out)) << "the jump's own tic";
+	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 98, ops, out)) << "an earlier lap";
+	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 103, ops, out)) << "no whole laps";
+	EXPECT_EQ(8, ComputeMsLaps(2, 100, 1, 100 + SNAP_MS_CATCHUP, ops, out));
+	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 102 + SNAP_MS_CATCHUP, ops, out)) << "too long ago";
+	const AnimLapOps quick = { 0, 1, -1, 0 }, untold = { 0, 0, -1, 0 };
+	EXPECT_EQ(SNAP_MS_CATCHUP, ComputeMsLaps(2, 100, 1, 100 + SNAP_MS_CATCHUP, quick, out));
+	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 104, untold, out)) << "a random stay";
+	const AnimLapOps leaves = { 0, 2, 100, 5 }, stays = { 0, 2, 100, 1 }, falls = { 0, 2, 100, 0 };
+	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 104, leaves, out)) << "a draw that left the loop";
+	EXPECT_EQ(2, ComputeMsLaps(2, 100, 1, 104, stays, out)) << "one told that went round";
+	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 104, falls, out)) << "one told that fell through";
+	EXPECT_EQ(-1, ComputeMsLaps(10, 100, 1, 104, ops, out)) << "frames that never end";
+	const AnimForkOps fork = { 0, 3 }, apart = { 0, 7 };
+	ASSERT_EQ(1, ComputeMsLaps(2, 100, 6, 102, fork, out)) << "two ways past the same stop";
+	EXPECT_EQ(5, out[0].state);
+	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 6, 102, apart, out)) << "by either of two stops";
+}
+
 // [Doruk-Aksoy] A pass whose first frame no record told is looked for at the labels the ring's own jump frames name, whether the mirror stands before the jump frame, in it, or has walked past it.
 TEST(SnapshotAnim, ALoopsHeadsAreWhatItsJumpFramesName)
 {
@@ -1796,6 +1891,7 @@ TEST(SnapshotAnim, AChainsTicsRunFromItsHeadToTheState)
 	EXPECT_EQ(0, ComputeMsChainTics(1, 1, 0, AnimWalkOps())) << "the head itself";
 	EXPECT_EQ(1, ComputeMsChainTics(13, 5, 0, AnimWalkOps())) << "into a hold";
 	EXPECT_EQ(-1, ComputeMsChainTics(1, 3, 2, AnimWalkOps())) << "past the mirror's state";
+	EXPECT_EQ(-1, ComputeMsChainTics(1, 3, 3, AnimWalkOps())) << "in it already, a loop's lap";
 	EXPECT_EQ(-1, ComputeMsChainTics(10, 4, 0, AnimWalkOps())) << "a random state";
 	EXPECT_EQ(-1, ComputeMsChainTics(5, 1, 0, AnimWalkOps())) << "an endless stay";
 	EXPECT_EQ(-1, ComputeMsChainTics(4, 1, 0, AnimWalkOps())) << "the chain ends";

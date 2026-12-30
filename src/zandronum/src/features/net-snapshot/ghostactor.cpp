@@ -2287,7 +2287,10 @@ static int ms_Classify(const MsRing& ring, const AActor* pActor, const FState* p
 	if ((matched >= 0) && ComputeMsSameRun(at, entryTic, longest, ms_Lap(pActor, pWire))
 		&& (ms_AnotherPass(ring, pActor, pWire, at, entryTic) == false))
 		return MS_RESYNC;
-	matched = -1;
+	// [Kaori-Chani] And the lap the record names, where the mirror has gone on to a later one.
+	matched = ComputeMsEntryOn(ring, pWire, entryTic);
+	if (matched >= 0)
+		return MS_RESYNC;
 	if (ms_Reaches(pActor->state, ms_BehindTicsLeft(pActor), pWire, age + SNAP_MS_BEHIND, pActor))
 		return MS_BEHIND;
 	// [Kaori-Chani] A fresh ring left empty has entered only the state the behind test walked from.
@@ -8033,6 +8036,11 @@ struct MsWayOps
 		return ms_LandsOn(p->GetNextState(), pTo,
 			zx::subtic::FrameWalk(pActor, zx::subtic::FrameWalk::MostATic));
 	}
+	// [Kaori-Chani] A state's tics for ComputeMsLaps, 0 for one no tic can be told from.
+	int Stay(const FState* p) const
+	{
+		return ((p->TicRange == 0) && (p->TicFrac == 0)) ? MAX(ms_SpedTics(pActor, p), 0) : 0;
+	}
 };
 }
 
@@ -8059,16 +8067,61 @@ static bool ms_RunPath(MsRing& ring, AActor* pActor, const FState* const* path, 
 	return true;
 }
 
+// [Kaori-Chani] The tic a mirror's state ends. One stopped before a chain that ends left there on
+// the tic it stopped.
+static int ms_HeadEnds(const MsRing& ring, const AActor* pActor)
+{
+	return (pActor->tics >= 0) ? ring.clockTic + pActor->tics
+		: ((ring.stopState == pActor->state) ? ring.stopTic : INT_MAX);
+}
+
+// [Kaori-Chani] A record laps on in a loop only a jump closes: the laps between, which none told
+// in time, are run on their own tics, then the last one's way to the record; whether it was one.
+// [Kaori-Chani] From the newest state the ring left that leads there, as ComputeMsRingPath does.
+static bool ms_RunLaps(MsRing& ring, AActor* pActor, const FState* pWire, int entryTic,
+	unsigned int ageTics)
+{
+	SnapMsStop<const FState*> stops[SNAP_MS_RING];
+	const FState* from = NULL;
+	int leaves = ms_HeadEnds(ring, pActor);
+	int n = -1;
+	for (unsigned int k = 0; (k < ring.count) && (n <= 0); ++k)
+	{
+		const SnapMsEntry<const FState*>& e = ComputeMsEntryAt(ring, k);
+		const MsWayOps ops = { pActor, ring.id, leaves };
+		from = e.state->GetNextState();
+		if (ops.Timed(e.state) && (leaves < entryTic)
+			&& (ms_TicsApart(pActor, leaves, entryTic) == entryTic - leaves))
+			n = ComputeMsLaps(from, leaves, pWire, entryTic, ops, stops);
+		leaves = e.clock;
+	}
+	for (int k = 0; (n > 0) && (k <= n); ++k)
+	{
+		const FState* const pTo = (k < n) ? stops[k].state : pWire;
+		const int tic = (k < n) ? stops[k].tic : entryTic;
+		const unsigned int owed = ageTics + (unsigned int)(entryTic - tic);
+		const MsWayOps leg = { pActor, ring.id, tic };
+		// [Kaori-Chani] Its runs are told from the lap's before by that tic (ms_RunSlack).
+		ring.passTic = tic;
+		SnapMsWays<const FState*> ways;
+		if (ComputeMsWays<const FState*>(&from, 1, pTo, NULL, leg, ways) == false)
+			ways.n = 0;
+		if ((ms_RunPath(ring, pActor, ways.shared, ways.n, tic, owed) == false)
+			|| ((k < n) && (ms_RunPath(ring, pActor, &pTo, 1, tic, owed) == false)))
+			return true;
+		from = pTo->GetNextState();
+	}
+	return n > 0;
+}
+
 // [Doruk-Aksoy] A record's jump a frame on the mirror's own way names, such as an A_JumpIfInventory closing a loop: the zero-tic frames the server passed to it that tic, which no record shows, run on that tic before the set; whether there is such a way.
 static bool ms_RunJumpPath(MsRing& ring, AActor* pActor, const FState* pWire, int entryTic,
 	unsigned int ageTics)
 {
 	const MsWayOps ops = { pActor, ring.id, entryTic };
 	const FState* path[SNAP_MS_WAY];
-	// [Kaori-Chani] One stopped before a chain that ends left there on the tic it stopped.
-	const int ends = (pActor->tics >= 0) ? ring.clockTic + pActor->tics
-		: ((ring.stopState == pActor->state) ? ring.stopTic : INT_MAX);
-	const int n = ComputeMsRingPath(ring, ends, entryTic, pWire, ms_HeadOn(pActor, entryTic), ops,
+	const int n = ComputeMsRingPath(ring, ms_HeadEnds(ring, pActor), entryTic, pWire,
+		ms_HeadOn(pActor, entryTic), ops,
 		[pActor](int from, int to) { return ms_TicsApart(pActor, from, to); }, path);
 	ms_RunPath(ring, pActor, path, n, entryTic, ageTics);
 	return n >= 0;
@@ -8579,7 +8632,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	// [Kaori-Chani] Up to where the set enters, a Death's last branch or the record's state.
 	const FState* const pLand = (pHead != NULL) ? pHead : pState;
 	const bool bLed = (bWay == false) && ((((verdict == MS_JUMP) || (verdict == MS_UNDECIDED))
-			&& (ms_RunJumpPath(*pRing, pActor, pLand, setTic, setAge)
+			&& (((pHead == NULL) && ms_RunLaps(*pRing, pActor, pState, entryTic, ageTics))
+				|| ms_RunJumpPath(*pRing, pActor, pLand, setTic, setAge)
 				|| ((pHead == NULL) && ms_RunLoopPath(*pRing, pActor, pState, entryTic, ageTics))))
 		|| ((verdict == MS_JUMP) && ms_RunDeathPath(*pRing, pActor, pLand, setTic, setAge)));
 	// [Kaori-Chani] A jump into a death chain with no such way runs from the entry, so the spawners
