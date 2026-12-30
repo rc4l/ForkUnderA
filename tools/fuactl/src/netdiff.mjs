@@ -114,18 +114,17 @@ export async function recordServerHistory(sc, { seconds = 2, sleep = cap.sleep, 
 // [Doruk-Aksoy] Tics a client may be behind the last one it heard of, since it applies what reached it late over the tics after: 3 at most in 3759 readings at 100 ms ping.
 export const MOST_BEHIND = 5;
 
-// [Doruk-Aksoy] One reading of a client's moving actors against the server's, all of them at the one tic that fits them best; null where the client heard of another tic while it was read or the server was not recorded at one of those it may be at; fit is the tolerance the tic is chosen by, where that is another.
-export function movingDiff(history, { net, actors, still }, { tolerance = DEFAULT_TOLERANCE, fit = tolerance } = {}) {
+// [Doruk-Aksoy] One reading of a client's moving actors against the server's, all of them at the one tic that fits them best; null where the client heard of another tic while it was read or the server was not recorded at one of those it may be at.
+export function movingDiff(history, { net, actors, still }, { tolerance = DEFAULT_TOLERANCE } = {}) {
   const at = Array.from({ length: MOST_BEHIND + 1 }, (_, back) => history.find((s) => s.tic === net.serverTic - back));
   if (!still || at.includes(undefined)) return null;
   const skip = new Set(actors.filter((a) => a.player === net.consoleplayer).map((a) => a.netid));
   const worst = (diffs) => Math.max(0, ...diffs.map((d) => d.apart ?? Infinity));
-  const [best] = at.map((s) => [s, worst(diffActors(s.actors, actors, { tolerance: fit, skip }))]).reduce((a, b) => (b[1] < a[1] ? b : a));
-  return diffActors(best.actors, actors, { tolerance, skip });
+  return at.map((s) => diffActors(s.actors, actors, { tolerance, skip })).reduce((best, d) => (worst(d) < worst(best) ? d : best));
 }
 
-// [Doruk-Aksoy] Every client's readings that could be judged by movingDiff, the clients read over and over while the server is recorded.
-export async function watchMoving(sc, clients, { tolerance = DEFAULT_TOLERANCE, fit = tolerance, seconds = 40, deps = {} } = {}) {
+// [Doruk-Aksoy] The clients read over and over while the server is recorded: a function from movingDiff's options to every client's readings that could be judged, so one watch answers several questions.
+export async function recordMoving(sc, clients, { seconds = 40, deps = {} } = {}) {
   const { record = recordServerHistory, sleep = cap.sleep, now = () => Date.now() } = deps;
   const until = now() + seconds * 1000;
   const readings = async (cc) => {
@@ -139,8 +138,11 @@ export async function watchMoving(sc, clients, { tolerance = DEFAULT_TOLERANCE, 
     return out;
   };
   const [history, ...read] = await Promise.all([record(sc, { seconds: seconds + 1 }), ...clients.map(readings)]);
-  return read.map((list) => list.map((r) => movingDiff(history, r, { tolerance, fit })).filter(Boolean));
+  return (options) => read.map((list) => list.map((r) => movingDiff(history, r, options)).filter(Boolean));
 }
+
+// [Doruk-Aksoy] Every client's readings that could be judged by movingDiff over one watch.
+export const watchMoving = async (sc, clients, { tolerance = DEFAULT_TOLERANCE, ...watch } = {}) => (await recordMoving(sc, clients, watch))({ tolerance });
 
 // [rc4l] A netdiff verdict as lines: agreed, or each difference.
 export function diffLines(label, diffs, compared) {

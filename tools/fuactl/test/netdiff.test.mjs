@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, movingDiff, watchMoving, MOST_BEHIND, clientAgreement, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
+import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, movingDiff, recordMoving, watchMoving, MOST_BEHIND, clientAgreement, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
 
 const actor = (netid, extra = {}) => ({ netid, c: "DoomImp", x: 0, y: 0, z: 0, angle: 90, health: 60, player: -1, ...extra });
 const sector = (i, extra = {}) => ({ i, floor: 0, ceiling: 128, light: 160, color: 16777215, fade: 0, desat: 0, floorTex: "F", ceilingTex: "C", ...extra });
@@ -130,12 +130,14 @@ test("movingDiff holds all of a client's actors against the server at one tic, u
   assert.equal(run(0, 0, 91), null);
 });
 
-// [Doruk-Aksoy] A client whose facings are a tic behind its places would else be held against the tic of its facings, every place a step off.
-test("movingDiff can pick the tic by places alone and tell the facings at it", () => {
+// [Doruk-Aksoy] A client whose facings are a tic from its places agrees on either alone and on no tic for both.
+test("recordMoving's one watch can be asked about places and about facings, each at the tic that fits it", async () => {
+  let clock = 0;
   const history = Array.from({ length: 10 }, (_, k) => ({ tic: 91 + k, actors: [actor(1, { x: 8 * k, angle: 10 * k })] }));
-  const reading = { net: { serverTic: 100, consoleplayer: 1 }, actors: [actor(1, { x: 64, angle: 70 })], still: true };
-  assert.deepEqual(movingDiff(history, reading, { tolerance: { ...DEFAULT_TOLERANCE, pos: 0 } }).map((d) => d.apart), [8]);
-  assert.deepEqual(movingDiff(history, reading, { fit: { ...DEFAULT_TOLERANCE, angle: 360 } }).map((d) => d.what), ["DoomImp 1 facing 80 on the server, 70 on the client"]);
+  const client = { rpc: async (method) => (method === "net.state" ? { serverTic: 100, consoleplayer: 1 } : { actors: [actor(1, { x: 64, angle: 70 })] }) };
+  const ask = await recordMoving({}, [client], { seconds: 0.2, deps: { record: async () => history, sleep: async (ms) => { clock += ms; }, now: () => clock } });
+  const told = (tolerance) => ask({ tolerance: { ...DEFAULT_TOLERANCE, ...tolerance } })[0].flat().length;
+  assert.deepEqual([told({ pos: 0, angle: 360 }), told({ pos: Infinity }), told({ pos: 0 })], [0, 0, 1]);
 });
 
 test("watchMoving reads every client until the time is up and keeps the readings that can be judged", async () => {
