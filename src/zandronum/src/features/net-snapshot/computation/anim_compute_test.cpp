@@ -222,6 +222,16 @@ TEST(SnapshotAnim, ARingOutlastsItsClientsFreezeButNotASkippedMirror)
 	EXPECT_TRUE(ComputeMsRingRestarts(false, false, 1, 1, 1)) << "not animated till now";
 }
 
+// [Kaori-Chani] A barrel that stood through a gap follows the server on, where one that moved, or
+// that was told something new, has frames behind it no record shows.
+TEST(SnapshotAnim, ARestartedRingSeedsUnlessItsMirrorRestsAsTold)
+{
+	EXPECT_FALSE(ComputeMsRestartSeeds(false, true, true));
+	EXPECT_TRUE(ComputeMsRestartSeeds(false, false, true)) << "in a timed state";
+	EXPECT_TRUE(ComputeMsRestartSeeds(false, true, false)) << "a record came";
+	EXPECT_TRUE(ComputeMsRestartSeeds(true, true, true)) << "a new ring";
+}
+
 // [Kaori-Chani] States 1, 2 and 3 entered on server tics 100, 102 and 104, the second unrun.
 static void animtest_Runs(SnapMsRing<int>& ring)
 {

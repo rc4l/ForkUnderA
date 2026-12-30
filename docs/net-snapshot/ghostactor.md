@@ -473,6 +473,11 @@ up to a second, as late as a Death is still run after a gap (`SNAP_HEAD_HORIZON`
 the server got past the mirrors' clock, as the net layer runs at most 34 of the client's tics after
 a freeze of any length.
 
+A ring that started over takes its next record as a seed, which runs nothing it passed, as its
+mirror may have missed anything before it. One that rests on the state its record still names missed
+nothing (`ComputeMsRestartSeeds`): no record would come to end that till it died, and a barrel that
+died in a freeze long after the join's own made none of its Death's later effects.
+
 A Death a detour runs leaves the walk's clock on its tic, or the same frame would walk it on by all
 the tics since and make its last effects early, then again.
 

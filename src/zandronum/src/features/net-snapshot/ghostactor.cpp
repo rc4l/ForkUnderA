@@ -11336,7 +11336,9 @@ void zx::netsnapshot::GhostFrame()
 					pRing->count = 0;
 					// [Kaori-Chani] With nothing left to replay.
 					ComputeMsReplayFrom(*pRing, -1, pRing->replay);
-					pRing->bSeed = true;
+					// [Kaori-Chani] A resting actor gets no record to end the mark till it dies.
+					pRing->bSeed = ComputeMsRestartSeeds(pRing->lastAnim == 0, pActor->tics < 0,
+						(pActor->state == pWireState) && (g_mirrorEventSeq[id] == pose.eventSeq));
 					pRing->seedTic = gametic;
 					// [Kaori-Chani] A new ring's clock, until a record sets it: the newest
 					// tic less this frame's advance; a gap's keeps counting, as its animation.

@@ -96,6 +96,11 @@ bool zx::netsnapshot::ComputeMsRingRestarts(bool made, bool animated, int gap, i
 	return (gap > SNAP_MS_CATCHUP) && ((gap > frameTics) || (behind > SNAP_HEAD_HORIZON));
 }
 
+bool zx::netsnapshot::ComputeMsRestartSeeds(bool made, bool rests, bool told)
+{
+	return made || (rests == false) || (told == false);
+}
+
 int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics, int most)
 {
 	const int replay = spawnAgeTics - frameTics;
