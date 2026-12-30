@@ -320,8 +320,13 @@ Ghost lookups:
   a sound addressed to it.
 - `GhostLeftTic`: the game tic of the snapshot an id last left by, which dates the last frames its
   mirror runs ([ended.md](ended.md)).
+- `FirstGameTic`: the game tic of this client's first snapshot, before which nothing began that it
+  can have seen begin.
 - `GhostLastOver`: the tic its walk was over on where no record told the stay, by the frames that
   still had it (`ComputeLastOver`).
+- `ReadLeftGhost`: has the lookups a record's set asks (`GhostStateHistory`, `GhostPathAt`,
+  `GhostHeadEntry`, `GhostStateEntry`, `GhostDied`, `GhostEndTurns`) read those of a ghost that
+  left, while its mirror takes a record that came with its leave.
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.
@@ -346,7 +351,7 @@ Ghost lookups:
 - `GhostPathTic`: the record tic that ghost's extrapolated path is counted from.
 - `GhostPathAt`: a present ghost's place on its recorded path on a record tic, where a mirror's
   step runs its actions ([ghostactor.md](ghostactor.md), c44d16), or one's that left, for its last
-  frames.
+  frames. A missile's is its death's place from the tic its Death began on (`ComputeDeadPlaceTic`).
 - `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,
   else the shooter NetID the enter carried, kept after the leave, or the one a property set told
   since, which stands until a set leaves it out or another occupant enters (`ComputeGhostShooter`).
@@ -479,6 +484,9 @@ The sampler (`computation/sample_compute.h`):
   that one's. A record with no place in it says its actor was still at the older one, to the whole
   unit, so a velocity it brings runs from its own tic; a missile's runs from its place's, as its
   place is left out where its client works it out (`fua_snap_missile_predict`).
+- `ComputeDeadPlaceTic`: the tic that path is read on for a missile that stopped. The record with a
+  Death's place can be captured tics after the Death began, and the line to it would have the first
+  effects short of it, so from the Death's own tic it is read on the place's.
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
   keeps its exact one, from the legacy spawn command or at level 3 the enter's remainders, while
   that rounds to the record's quarter-unit step, and otherwise takes the step's.
@@ -541,7 +549,7 @@ low one), the property event, the occupant generations (a remake and a leave, ea
 earlier occupant's late datagram, refused whole, the new occupant's events taken, a re-sent enter
 keeping the date, the remake's own datagram's event taken, and references by generation), an
 event's move (a branch event moving a present ghost, its id among those the fold takes, and listed
-once beside a record of it), and
+once beside a record of it, and one after an actor's last record, which it leaves as it was), and
 **the decode check**: a payload fixed in the source, wide on every
 axis at a nonzero origin, through `ApplyDelta`, hashed over the poses it leaves and held to
 `SNAP_DECODE_HASH`, the figure every platform reads, the browser build included. The ghost-table

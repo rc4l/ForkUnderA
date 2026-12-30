@@ -389,9 +389,10 @@ that would destroy the mirror (`MirrorOutlivesEnd`), both asked by `AActor::SetS
 still, hidden once it is drawn there.
 
 A walk stops in the last timed state of a chain that ends in `Stop`, the tic it was due kept on the
-ring. `ms_RunLast` runs the frames after it as the actor's plain leave comes, before a leave is held
-or its id is another actor's, and none in a map reset or below level 3, where the hidden legacy copy
-runs its own ([ended.md](ended.md)). `fua_snap_debug_jumplog` logs each leave it looks at.
+ring. `ms_RunLast` runs the frames after it as the actor's plain leave comes, after a record that
+came with it (`ms_TakeLeftRecord`) and before a leave is held or its id is another actor's, and none
+in a map reset or below level 3, where the hidden legacy copy runs its own ([ended.md](ended.md)).
+`fua_snap_debug_jumplog` logs each leave it looks at.
 
 ## A time freeze
 
@@ -584,7 +585,8 @@ the early test's hold stops there too. With no head found, `ms_RunBetween` enter
 chain's states as before. A new mirror's first record runs its state where the server entered it
 within 4 tics, not where the spawn's zero-tic chain lands (`ComputeMsSeedRuns`), as a tracer
 seen first in its second frame takes that frame's gate. A record read as seeded that names its
-death chain, which the mirror isn't in yet, entered within those 4 tics, is a jump
+death chain, which the mirror isn't in yet, entered within those 4 tics, or 35 for a mirror not new
+or a Death that can't have run here yet (`ComputeMsBeganHere`), is a jump
 (`ComputeMsSeedDies`, `ms_DeathChainEntry`): a rocket that dies on its first tic, or reaches a ring
 re-seeded by a gap, runs its Death from the entry through the ring, as a hit seen later does
 (netdeathspawn's spawnhit lane). A monster's seed into its death enters at the head the wire told
@@ -601,10 +603,11 @@ on its entry (`ComputeMsSpawnStay`, c44d14).
 Every step a mirror runs, a spawn replay's, a walk's or a catch-up's, out of its own frame or in
 it, runs its actions where its recorded path had it on that tic (`GhostPathAt`, c44d16): between
 the records about the tic, past the newest along its velocity, and before the oldest, a new
-mirror's seed, back along that one's.
+mirror's seed, back along that one's; a missile's from its Death on where that has it.
 Placed there, it isn't also moved back by its owed tics, which a record's set and `ms_RunBetween`
 still do, as they place nothing; both moves put a spawn replay's early smoke behind its spawn spot
-(c44h). A mirror whose
+(c44h). But a missile that stopped has theirs made where its Death was too (`MsDeadPlace`), as after
+a burst it can be drawn tics short of its hit when the record of its Death is set. A mirror whose
 places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`),
 as every step would spawn at one spot (c44d12).
 
@@ -1326,8 +1329,9 @@ Lookups:
   camera call still waiting and the last one wins.
 - `DeferUntilMirrorFor`: the same for a hand-written command that looks its actor up itself,
   `client_EarthQuake` and `client_SetCameraToTexture`, deciding from the id what the parse decides
-  for the others (`ghost_EarlyPendingFor`). A camera texture's key is the texture's index with
-  `kSnapEarlyKeyCameraTexture`, so the last command for each texture wins.
+  for the others (`ghost_EarlyPendingFor`), and before the first snapshot for any actor not found,
+  as the full update names them before any mirror. A camera texture's key is the texture's index
+  with `kSnapEarlyKeyCameraTexture`, so the last command for each texture wins.
 - `StopMirrorSounds`: stops every sound on an id's mirror, for `SVC2_STOPALLSOUNDSONTHING`, since
   from level 2 an actor's sounds play on its mirror. A sound still waiting at a point for a mirror
   not yet entered isn't reached.

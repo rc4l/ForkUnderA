@@ -1006,6 +1006,8 @@ struct SkyCapture
 };
 static TArray<SkyCapture> g_skyLists;
 static int g_skyList = kSkyCaptureNone;
+// [Doruk-Aksoy] Which part of the mirrors' and skyboxes' lists each view's walk filled this frame.
+static std::vector<SkyViewRange> g_skyViewRanges;
 // [rc4l] The player's walk's sky holes this frame, kSkyHoleFloats each, for the scene shader.
 static TArray<float> g_skyHoles;
 
@@ -1061,6 +1063,14 @@ int WalkSlots() { return g_walkSlots; }
 // [rc4l] Whether a sky list is one this level has.
 static bool HasSkyList(int list) { return list >= 0 && list < (int)g_skyLists.Size(); }
 
+// [Doruk-Aksoy] What the last frame's mirrors and skyboxes saw of the sky, let go.
+static void ForgetSharedSkies()
+{
+	g_skyLists[kSkyCaptureMirror].Clear();
+	g_skyLists[kSkyCaptureSkybox].Clear();
+	g_skyViewRanges.clear();
+}
+
 StackWalk::StackWalk(int slot) : saved(s_stackWalk) { s_stackWalk = slot; }
 
 static bool s_skyboxWalk = false;
@@ -1080,6 +1090,7 @@ static int s_mirrorView = -1;
 // [rc4l] This frame's mirror views past the first reflection, by their paths.
 static std::vector<std::vector<int> > g_mirrorPaths;
 // [rc4l] The line mirrors GL's walk went through since the player's walk began this frame.
+// [Doruk-Aksoy] Only those the player's own view shows, as a mirror seen inside a reflection alone is drawn there (MirrorViewOf) and not again as the player's.
 static TArray<int> g_walkedMirrors;
 MirrorWalk::MirrorWalk(int line) : savedView(s_mirrorView)
 {
@@ -1087,7 +1098,38 @@ MirrorWalk::MirrorWalk(int line) : savedView(s_mirrorView)
 	// [rc4l] Named once here, on the walk's own thread, so the lanes deriving its sprites only read it.
 	const int depth = (int)s_mirrorPath.Size();
 	s_mirrorView = ComputeMirrorViewId(depth, line, depth > 1 ? ComputeAddMirrorPath(g_mirrorPaths, &s_mirrorPath[0], depth) : -1, numlines);
-	AddWalkedMirror(line);
+}
+
+// [Doruk-Aksoy] The player's own skybox is no mirror's view, its actors going by its record (SkyboxCapture).
+SkyboxStep::SkyboxStep(int record) : savedView(s_mirrorView)
+{
+	s_mirrorPath.Push(ComputeSkyboxStep(record));
+	const int depth = (int)s_mirrorPath.Size();
+	s_mirrorView = depth > 1 ? ComputeMirrorViewId(depth, s_mirrorPath[0], ComputeAddMirrorPath(g_mirrorPaths, &s_mirrorPath[0], depth), numlines) : -1;
+}
+SkyboxStep::~SkyboxStep()
+{
+	s_mirrorView = savedView;
+	s_mirrorPath.Resize(s_mirrorPath.Size() - 1);
+}
+int SkyVerticesHeld(int list) { return HasSkyList(list) ? (int)g_skyLists[list].quads.Size() : 0; }
+void NameViewSky(int list, int first)
+{
+	const SkyViewRange r = { s_mirrorView >= 0 ? s_mirrorView : s_mirrorPath[0], list, first, SkyVerticesHeld(list) - first };
+	g_skyViewRanges.push_back(r);
+}
+const MeshVertex *ViewSkyVertices(int &count, int view)
+{
+	const int at = ComputeSkyViewRange(g_skyViewRanges, view);
+	if (at < 0) return SkyQuadVertices(count, kSkyCaptureMain);
+	const SkyViewRange &r = g_skyViewRanges[at];
+	count = r.count;
+	return count > 0 ? &g_skyLists[r.list].quads[r.first] : NULL;
+}
+
+int SkyboxesUnder(const int *path, int depth, int *out, int max)
+{
+	return ComputeSkyboxesUnder(g_mirrorPaths, path, depth, out, max);
 }
 
 int MirrorViewOf(const int *path, int depth)
@@ -1243,7 +1285,7 @@ static void ForgetFrameWalks()
 	g_walkedMirrors.Clear();
 	g_mirrorSheens.Clear();
 	for (int i = 0; i < g_stackCapacity; i++) { g_stackVerts[i].Clear(); g_skyLists[kSkyCaptureStack + i].Clear(); }
-	g_skyLists[kSkyCaptureMirror].Clear();
+	ForgetSharedSkies();
 	g_mirrorPaths.clear();
 	g_stackVis.Resize((unsigned)ComputeStackVisWords(numsubsectors + numsides, g_walkSlots));
 	if (g_stackVis.Size() > 0) memset(&g_stackVis[0], 0, g_stackVis.Size() * sizeof(unsigned int));
@@ -1325,7 +1367,7 @@ void BeginPortalViews()
 		BeginSlotVisibility(ComputeStackWalkSlot(i));
 	}
 	BeginSlotVisibility(kSkyboxWalkSlot);
-	g_skyLists[kSkyCaptureMirror].Clear();
+	ForgetSharedSkies();
 	g_mirrorPaths.clear();
 	g_skyboxWalked = false;
 	g_walkedMirrors.Clear();
@@ -1353,6 +1395,21 @@ void PrintSkyWalkNotes()
 		const zx::gamecopy::ActorRecord *r = zx::gamecopy::Record(g_skyVotes.viewpoint[i]);
 		Printf("  skybox vote: record %d at %.0f,%.0f, tier %d, %.0f units of sky wall\n", g_skyVotes.viewpoint[i],
 			r != NULL ? FIXED2FLOAT(r->x) : 0.f, r != NULL ? FIXED2FLOAT(r->y) : 0.f, g_skyVotes.tier[i], g_skyVotes.length[i]);
+	}
+}
+
+// [Doruk-Aksoy] How many sky walls each mirror and skybox view saw, and with `walls` where each stands.
+static void PrintViewSkies(bool walls)
+{
+	for (size_t i = 0; i < g_skyViewRanges.size(); i++)
+	{
+		const SkyViewRange &r = g_skyViewRanges[i];
+		Printf("  %s view %d: sky holds %d\n", r.list == kSkyCaptureMirror ? "mirror" : "skybox", r.view, r.count / 6);
+		for (int q = 0; walls && q < r.count; q += 6)
+		{
+			const MeshVertex *v = &g_skyLists[r.list].quads[r.first + q];
+			Printf("    %.0f,%.0f to %.0f,%.0f from %.0f to %.0f\n", v[0].x, v[0].y, v[2].x, v[2].y, v[0].z, v[2].z);
+		}
 	}
 }
 
@@ -1629,6 +1686,7 @@ DIAG_ONLY_CCMD(fua_sky_quads)
 		Printf("  stacked view %d: %s, moved %.0f,%.0f, %d stack walls, sky holds %d\n", i,
 			v.ceiling ? "ceiling" : "floor", v.dx, v.dy, wallVerts / 6, heldStack / 6);
 	}
+	zx::levelmesh::PrintViewSkies(argv.argc() > 1);
 	lastMain = walksMain;
 	lastCamera = walksCamera;
 	zx::levelmesh::PrintSkyWalkNotes();

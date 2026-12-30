@@ -1715,17 +1715,34 @@ TEST(SnapshotAnim, ANewMirrorsFirstRecordRunsAStateEnteredLately)
 	EXPECT_FALSE(ComputeMsSeedRuns(true, false, 0, false)) << "seeded on an earlier tic";
 }
 
+// [Kaori-Chani] A Death that began on 200 for a client whose first snapshot was of 100.
+TEST(SnapshotAnim, WhatBeganHereCantHaveRunYet)
+{
+	EXPECT_TRUE(ComputeMsBeganHere(200, 100, false, false, -1));
+	EXPECT_TRUE(ComputeMsBeganHere(100, 100, false, false, -1)) << "on the first";
+	EXPECT_FALSE(ComputeMsBeganHere(99, 100, false, false, -1)) << "it joined later";
+	EXPECT_FALSE(ComputeMsBeganHere(200, 100, true, false, -1)) << "a mirror made again";
+	EXPECT_FALSE(ComputeMsBeganHere(200, 100, false, true, 200)) << "its detour ran it";
+	EXPECT_FALSE(ComputeMsBeganHere(214, 100, false, true, 200)) << "and its next frame";
+	EXPECT_TRUE(ComputeMsBeganHere(200, 100, false, true, 199 - SNAP_HEAD_HORIZON))
+		<< "a detour long before, as a pain's";
+}
+
 // [Kaori-Chani] A seed naming a death chain the mirror isn't in, entered lately, is a hit (B.48).
 TEST(SnapshotAnim, ASeedIntoItsDeathChainIsAHit)
 {
-	EXPECT_TRUE(ComputeMsSeedDies(true, false, 0, true));
-	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK, true));
-	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK + 1, true)) << "the impact long past";
-	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON, false)) << "it stood alive here";
-	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON + 1, false));
-	EXPECT_FALSE(ComputeMsSeedDies(true, false, -1, false)) << "no age";
-	EXPECT_FALSE(ComputeMsSeedDies(true, true, 0, false)) << "already dying";
-	EXPECT_FALSE(ComputeMsSeedDies(false, false, 0, false)) << "no death chain";
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, 0, true, false));
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK, true, false));
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK + 1, true, false))
+		<< "the impact long past";
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON, false, false))
+		<< "it stood alive here";
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON + 1, false, false));
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON, true, true)) << "a late enter";
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON + 1, true, true));
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, -1, false, false)) << "no age";
+	EXPECT_FALSE(ComputeMsSeedDies(true, true, 0, false, false)) << "already dying";
+	EXPECT_FALSE(ComputeMsSeedDies(false, false, 0, false, false)) << "no death chain";
 }
 
 // [Kaori-Chani] The early test holds only a step past the tic a record's entry confirms, so a

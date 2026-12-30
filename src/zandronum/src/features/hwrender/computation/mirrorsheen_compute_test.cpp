@@ -45,6 +45,22 @@ TEST(MirrorSheenCompute, TheSphereMapIsTheReflectedRaysProjection)
 	EXPECT_NEAR(0.5f + 0.7071068f / (2.f * std::sqrt(0.5f + 0.0857864f)), s, 1e-4f);
 }
 
+// [Doruk-Aksoy] A mirror seen in a reflection had its sheen on the wrong side, since UZDoom turns that view left to right.
+TEST(MirrorSheenCompute, AMirroredViewPutsTheSheenOnTheOtherSide)
+{
+	float view[16];
+	for (int i = 0; i < 16; i++) view[i] = (float)(i + 1);
+	ComputeMirroredView(view);
+	for (int i = 0; i < 16; i++) EXPECT_FLOAT_EQ(i % 4 == 0 ? -(float)(i + 1) : (float)(i + 1), view[i]) << i;
+
+	const float pos[3] = { 0.3f, 0.2f, -1.f }, normal[3] = { 0.5f, 0.f, 1.f }, turnedPos[3] = { -0.3f, 0.2f, -1.f }, turnedNormal[3] = { -0.5f, 0.f, 1.f };
+	float s, t, turnedS, turnedT;
+	ComputeSphereMapUV(pos, normal, s, t);
+	ComputeSphereMapUV(turnedPos, turnedNormal, turnedS, turnedT);
+	EXPECT_NEAR(1.f - s, turnedS, 1e-5f);
+	EXPECT_NEAR(t, turnedT, 1e-5f);
+}
+
 // [rc4l] WDI08's ward mirror: GL added the sheen at a tenth of the wall's light, and the backend drew the reflection bare.
 TEST(MirrorSheenCompute, TheBlockCarriesTheViewTheEyeNormalAndATenthOfTheLight)
 {
