@@ -3608,7 +3608,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 				// Stamped from sentMask, so a withheld group cannot claim to have
 				// travelled.
-				if (sentMask & SNAPGRP_POS)
+				if (CarriesPlace(sentMask))
 					cl.lastPosFrame[cur.id] = (WORD)frame;
 				if (sentMask & SNAPGRP_APPEAR)
 				{

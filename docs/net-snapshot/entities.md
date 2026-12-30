@@ -245,7 +245,8 @@ configuration line (`ReportCvars`) for the next payload.
   stamps, the acceleration measurement, the last event, the shooter NetID and the last rendered
   pose.
 - `SnapGhostSample`: one sample with its arrival time, frame and game tic, and separate clocks for
-  when position (`posTic`, `posMS`) and appearance (`appearTic`) were last carried, the
+  when position (`posTic`, `posMS`, by any part of it, a height alone too: `CarriesPlace`, as the
+  server dates it) and appearance (`appearTic`) were last carried, the
   appearance's back-dated by its record's age (v42) or a late branch event's (v43), whose
   position stays at its tic, and `appearToldTic` the capture's own; `SnapGhost`'s `spawnTic` is
   its enter's game tic less the spawn age.

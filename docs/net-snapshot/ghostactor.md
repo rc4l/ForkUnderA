@@ -464,7 +464,10 @@ ran on while the ring holds it (`ComputeMsRanClock`), a sub-tic entry's place in
 two entries of one tic apart (`ComputeMsRanAtOrAfter`), so a stale record setting a loop's mirror
 back a lap leaves the laps it ran. The state a record rests in is entered with no such place
 (`ComputeMsEntryPlace`), as the record tells the entry's tic alone, so its set never runs again a lap
-the mirror made part way into that tic.
+the mirror made part way into that tic. A ring starts over when its mirror goes unanimated for over
+16 tics, as in a freeze, and goes with its mirror; what it ran is kept (`ComputeMsKeepRuns`)
+and refused as the ring's own is. A Death a detour runs leaves the walk's clock on its tic, or the
+same frame would walk it on by all the tics since and make its last effects early, then again.
 
 A loop may also close by a jump only the server judges, as an `A_JumpIfInventory` back to its own
 label does. A mirror never takes that jump, so each pass reaches it as a record, a branch event
@@ -488,16 +491,18 @@ where the state is the same one, and these rules make each pass's effects:
   one tic, with the zero-tic frames before it and those leading the label. Before a jump's set,
   `ms_RunJumpPath` runs those (`ComputeMsWays`) on the record's entry tic, once as any other action
   (`ComputeMsRunOnce`), their frames' states never set. The way starts at the state the ring left
-  within 4 tics of that entry (`ComputeMsRingPath`), not where the mirror stands: past a zero-tic
-  jump it is in the next long frame already when the event comes. A frame the mirror ran since on
-  its own walk is left out (`ComputeMsRanSince`), as it may reach a 1-tic jump frame a tic early,
-  which no slack stops. A jump from elsewhere, such as a pain's, finds no way and runs none. Every
-  frame on the way runs, a synced `A_Jump` drawing its call, but no jump one takes is followed
-  (`MirrorRunsAlone`), the record's set being where the mirror goes. Where more than one way leads
-  there, the head the record tells picks those that branched to it, then each `A_Jump`'s synced
-  draw, told ahead (`JumpDrawTells`), and only the frames all that are left share are run. A jump
-  naming no label, as `A_Chase` into Melee, has no path, so zero-tic frames leading that sequence
-  still run on no mirror.
+  on that entry's tic (`ComputeMsRingPath`), not where the mirror stands: past a zero-tic jump it is
+  in the next long frame already when the event comes. Where it left none then, as a client's clock
+  can be a tic off, the one it left within 4 tics does, and where several did, as with two jumps to
+  one label a tic apart (nettwojumpframes), only the frames all of them have are run. A frame the
+  mirror ran since on its own walk is left out (`ComputeMsRanSince`), as it may reach a 1-tic jump
+  frame a tic early, which no slack stops. A jump from elsewhere, such as a pain's, finds no way
+  and runs none. Every frame on the way runs, a synced `A_Jump` drawing its call, but no jump one
+  takes is followed (`MirrorRunsAlone`), the record's set being where the mirror goes. Where more
+  than one way leads there, the head the record tells picks those that branched to it, then each
+  `A_Jump`'s synced draw, told ahead (`JumpDrawTells`), and only the frames all that are left share
+  are run. A jump naming no label, as `A_Chase` into Melee, has no path, so zero-tic frames leading
+  that sequence still run on no mirror.
 - **Frozen tics don't count.** A record's laps and that way are measured in the tics the actor ran
   (`ms_TicsApart`), or a pass a time freezer stops would read as another, and the way back be lost.
   A mirror still wakes a tic early or late, as its client guesses the freeze until told; late, the
@@ -517,7 +522,16 @@ where the state is the same one, and these rules make each pass's effects:
   their own tic, dated back by the durations between them (`ms_ChainBack`). A random stay between
   them dates nothing, so those stay lost.
 
-Only a frame's newest event is applied, so whole passes that come together lose all but the last.
+- **Laps that come together all run.** Only a frame's newest event is applied, so a record can name
+  a frame laps after the mirror's own. `ms_RunLaps` looks from the newest state the ring left, as
+  the mirror may have walked on past the loop, for the timed states that lead to the record's on its
+  tic, by the chain and the jumps their frames name (`ComputeMsLaps`, up to `SNAP_MS_CATCHUP` tics),
+  and runs each lap's frames on their own tics. Where more than one way fits those tics, or a stay
+  is random, it runs none, and all but the last lap are lost. All a record's walks share
+  `SNAP_MS_WAY_STEPS`, as every jump looks for laps and a mod's frames can branch much. A mirror in
+  the frame a Death's record names isn't set back to that Death's head (`ComputeMsChainTics`), which
+  made the effects before the loop again each lap. A record of a lap the ring holds, by its tic
+  (`ComputeMsEntryOn`), runs nothing.
 
 netmirrorloops judges these, a lane for each place in the loop a spawner may stand, by the marks a
 client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. In its
@@ -615,12 +629,16 @@ Every step a mirror runs, a spawn replay's, a walk's or a catch-up's, out of its
 it, runs its actions where its recorded path had it on that tic (`GhostPathAt`, c44d16): between
 the records about the tic, past the newest along its velocity, and before the oldest, a new
 mirror's seed, back along that one's; a missile's from its Death on where that has it.
-Placed there, it isn't also moved back by its owed tics, which a record's set and `ms_RunBetween`
-still do, as they place nothing; both moves put a spawn replay's early smoke behind its spawn spot
-(c44h). But a missile that stopped has theirs made where its Death was too (`MsDeadPlace`), as after
-a burst it can be drawn tics short of its hit when the record of its Death is set. A mirror whose
+Placed there, it isn't also moved back by its owed tics; both moves put a spawn replay's early smoke
+behind its spawn spot (c44h). A record's set and `ms_RunBetween` place it there too (`MsSetPlace`),
+all but a missile in flight (`ComputeMsSetOnPath`), which they still move back along its speed: a
+missile after a burst can be drawn tics short of its hit when the record of its Death is set, and
+a climbing actor moved back by its owed tics had its first effect a tic too low. A mirror whose
 places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`),
-as every step would spawn at one spot (c44d12).
+as every step would spawn at one spot (c44d12). One whose first record is still its spawn state's
+walks from when that was told instead, up to 16 tics (`ComputeMsFirstLate`, logged `first late`),
+each step on its tic and in its place: nothing else sets it, and the server tells none of the states
+that follow, so it would draw its jumps late to its end.
 
 A fast projectile's trail comes from its native `Tick`, not a state, so a mirror, which never
 ticks, runs its class's own `Effect` instead, along each tic's drawn advance (`ghost_DeriveTrail`,
@@ -1282,7 +1300,8 @@ The frame and the lifecycle:
 - `fua_csnap_remake` (dev mode, refused from a script): destroys every mirror once and keeps the
   property sets, user words and alpha and sprite this client was told, so the next frame makes each
   again from them, as a new copy. A mirror whose ghost already left (a held leave) is not made again,
-  so its told state is forgotten (`ghost_ForgetTold`), as when it leaves.
+  so its told state is forgotten (`ghost_ForgetTold`), as when it leaves. A copy remembers what the
+  last one ran, for 5 seconds and the same actor (`ms_LeaveRuns`), and whether it ran its end.
 - `LevelUnloaded`: forgets every mirror reference without touching an actor, resets the recording,
   every per-id table and the ghost table (`ForgetWorld`). Every level teardown must call it, or a
   mirror pointer outlives its actor.
@@ -1526,8 +1545,11 @@ state pointer:
   (`SnapMsWayWalk`). A way whose last branch isn't the head told, or that a synced draw rules out,
   is none, but draws that rule out every way are put aside. One of over `SNAP_MS_WAY` (64) frames,
   or more ways than `SNAP_MS_WAY_STEPS` finds, gives all of them up. `ComputeMsRingPath`: the same
-  for a jump, from the newest timed state the ring left within `SNAP_MS_SLACK` of the record's
-  entry.
+  for a jump, from the timed state the ring left on the record's entry, else what those it left
+  within `SNAP_MS_SLACK` of it share.
+- `ComputeMsLaps`: the timed states a loop went through between a mirror's own and a record's, and
+  their tics (`SnapMsStop`, `SnapMsLapWalk`). `ComputeMsEntryOn`: the ring's entry of a state on a
+  tic. `ComputeMsSetOnPath`: whether a record's frames run on the recorded path.
 - `ComputeMsLappedSlack`: the run-once slack, under the tics since a loop's last pass.
   `ComputeTerminalReentry`: whether an event lets a mirror go from its rest.
 - `ComputeMsReachesBranching`, `ComputeMsBranchWalk`: the reach that also enters each target of a
@@ -1984,6 +2006,11 @@ packets past a leaver's cycle and releases them at once, and every leave after i
 record; its shot configs, inline and on the game thread, have the player fire a lane gun a shot a
 tic, in windows the shot log holds, through a target a script steps once and removes a tic later,
 the smoothing still owing, and no shot inside the target's hold may hit it.
+The lane `tools/fuactl/scenarios/netclimbframes.mjs` has actors make effects as they go straight
+up, each at the height the server's was at on its tic, one as soon as its climb begins.
+The lane `tools/fuactl/scenarios/netlapframes.mjs` has trails, barrels and monsters go round a loop
+an `A_Jump(256)` closes, laps of 1 and 3 tics: each lap's two effects once and within a tic of the
+server's. `tools/fuactl/scenarios/nettwojumpframes.mjs` has two jumps to one label a tic apart.
 The lane `tools/fuactl/scenarios/netplayerheight.mjs` has a player stand between two whole units, on
 a bridge half a unit high and on a slope, climb and go down one, ride a slow, a fast and a sinking
 lift and step off a ledge: an observer must draw them on the floor it has, its steps on a floor and
