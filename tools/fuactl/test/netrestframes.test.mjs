@@ -53,6 +53,7 @@ test("a one-tic frame comes before every Stop, and only the jumping lanes jump",
 test("a clean link, threaded clients, slow ones and a lossy link, all at level 3", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, !!c.threaded, c.stallUs ?? 0, c.loss ?? ""]),
     [["snap3", false, 0, ""], ["snap3threaded", true, 0, ""], ["snap3slow", false, 50000, ""],
+      ["snap3slowthreaded", true, 50000, ""],
       ["snap3ping100loss", false, 0, "5"]]);
   assert.ok(CONFIGS.every((c) => c.serverCvars.fua_snap_nolegacy === 3));
 });
