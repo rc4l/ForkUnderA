@@ -130,8 +130,9 @@ export async function watchMoving(sc, clients, { tolerance = DEFAULT_TOLERANCE, 
   const readings = async (cc) => {
     const out = [];
     while (now() < until) {
-      const net = await cc.rpc("net.state", {}), actors = (await cc.rpc("world.actors", { limit: 100000 }))?.actors || [], after = await cc.rpc("net.state", {});
-      out.push({ net, actors, still: net.serverTic === after.serverTic });
+      // [Doruk-Aksoy] Sent together, as a client whose tics run on the game thread answers one batch of calls a tic.
+      const [net, seen, after] = await Promise.all([["net.state", {}], ["world.actors", { limit: 100000 }], ["net.state", {}]].map(([method, args]) => cc.rpc(method, args)));
+      out.push({ net, actors: seen?.actors || [], still: net.serverTic === after.serverTic });
       await sleep(250);
     }
     return out;

@@ -101,6 +101,9 @@ export const shareFaults = (want, got, limit) => [...LETTERS]
 // [Doruk-Aksoy] The weapon layer's frame on each tic read, null where it shows none.
 export const framesOf = (reads) => reads.map(({ replies: [reply] }) => reply?.layers?.find((l) => l.layer === PS_WEAPON)?.frame ?? null);
 
+// [Doruk-Aksoy] Whether a player.layers reply shows the player holding a weapon of this class.
+export const holds = (reply, cls) => reply?.layers?.find((l) => l.layer === PS_WEAPON)?.owner === cls;
+
 // [Doruk-Aksoy] One weapon's faults: the server's own shares against the shot's, then each client's against the server's.
 export function weaponFaults(w, server, clients) {
   const own = shareFaults(shares(ticEndFrames(w, server.length)), shares(server), MAX_SERVER_OFF);
@@ -121,7 +124,7 @@ export const SCRIPTS = setWeapons.map((w) => ({ number: scriptOf(w), type: SCRIP
   code: [PCD.BEGINPRINT, PCD.PUSHNUMBER, STRINGS.indexOf(SPEED_LOG), PCD.PRINTSTRING, PCD.PUSHNUMBER, STRINGS.indexOf(" "),
     PCD.PRINTSTRING, ...callFunc(24120, [STRINGS.indexOf(w.set.phase), Math.round(w.set.speed * 65536), 0, STRINGS.indexOf(w.cls)]),
     PCD.PRINTNUMBER, PCD.ENDLOG, PCD.TERMINATE] }));
-export const SPEED_TRIES = 3;
+export const SEND_TRIES = 5;
 
 export function buildSubticWeaponPk3() {
   const m = new UdmfMap();
@@ -141,13 +144,19 @@ export async function judgeNetplay(set, label) {
   const faults = [];
   const lines = [];
   for (const w of WEAPONS) {
-    await cap.exec(player.c, `give ${w.cls}`);
-    await cap.exec(player.c, `use ${w.cls}`);
-    await cap.waitTics(sc, SWITCH_TICS);
+    // [Doruk-Aksoy] A client's give can be lost with its packet, so it is sent again until the client holds the weapon; a lost switch the server makes as the client fires.
+    let held = false;
+    for (let i = 0; i < SEND_TRIES && !held; i += 1) {
+      await cap.exec(player.c, `give ${w.cls}`);
+      await cap.exec(player.c, `use ${w.cls}`);
+      await cap.waitTics(sc, SWITCH_TICS);
+      held = holds(await player.c.rpc("player.layers", {}), w.cls);
+    }
+    if (!held) faults.push(`the player's client never held the ${w.name} weapon, so the fixture is invalid`);
     if (w.set) {
       // [Doruk-Aksoy] A client's puke can be lost with its packet, so it is sent again until the server logs the set.
       const heard = cap.listen(sc);
-      for (let i = 0; i < SPEED_TRIES && !heard.text().includes(`${SPEED_LOG} 1`); i += 1) {
+      for (let i = 0; i < SEND_TRIES && !heard.text().includes(`${SPEED_LOG} 1`); i += 1) {
         await cap.exec(player.c, `puke ${scriptOf(w)}`);
         await cap.waitTics(sc, 35);
       }

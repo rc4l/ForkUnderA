@@ -12,7 +12,7 @@ import { SNAP_SERVER_CVARS, readEngineLog } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 import { who, result } from "../src/netacs.mjs";
 import { parseConsoleJson } from "../src/telemetry.mjs";
-import { threadedOf, machineFaults } from "./unlaggedhit.mjs";
+import { setThreaded, threadedOf, machineFaults } from "./unlaggedhit.mjs";
 
 export const WALKER = "ZxPoseWalker", WALKER_ED = 20681, LEAVER = "ZxPoseLeaver";
 export const GUNNER = "ZxPoseGunner", GUNNER_ED = 20682, BALL = "ZxPoseBall";
@@ -418,7 +418,6 @@ export async function judgeBurst(set, label) {
     faults.push(...judged[i].faults.map((f) => `${who(m)}: ${f}`));
     figures.push(`${who(m)}: ${judged[i].figures}`);
     await cap.send(m.c, "fua_csnap_leavelog 0");
-    await cap.send(m.c, "fua_client_gamethread 0");
   }
   const res = result(label, faults, "every leave after the burst went at its record");
   return { ...res, line: `${res.line} | ${figures.join(" || ")}` };
@@ -485,12 +484,9 @@ const report = async (c) => {
 // windows while the script cycles it, each window's shots read before the log drops them.
 export async function judgeShot(set, label, config = {}) {
   const sc = set.server.c, shooter = set.clients[0];
+  await setThreaded(shooter.c, config.threaded);
+  await cap.waitTics(sc, 35);
   const threadedWas = await threadedOf(shooter.c);
-  // [Kaori-Chani] After the join, as a client takes a dev-mode setting only from a cheats server.
-  if (config.threaded) {
-    await cap.exec(shooter.c, "fua_client_gamethread 1", { quietMs: 100 });
-    await cap.waitTics(sc, 35);
-  }
   const from = readEngineLog(shooter.inst).length;
   await cap.send(shooter.c, "fua_csnap_leavelog 1");
   await cap.exec(sc, `puke ${SHOT_SCRIPT}`, { quietMs: 120 });
@@ -511,7 +507,7 @@ export async function judgeShot(set, label, config = {}) {
   const threadedNow = await threadedOf(shooter.c);
   const ran = (threadedNow === null) ? null : threadedNow - (threadedWas ?? 0);
   judged.faults.push(...machineFaults(config, ran, 0));
-  if (config.threaded) await cap.exec(shooter.c, "fua_client_gamethread 0", { quietMs: 100 });
+  await setThreaded(shooter.c, true);
   const res = result(label, judged.faults.map((f) => `${who(shooter)}: ${f}`),
     "no shot inside a target's hold hit it");
   return { ...res, line: `${res.line} | ${who(shooter)}: ${judged.figures}` };
