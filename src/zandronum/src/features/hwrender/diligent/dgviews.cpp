@@ -992,17 +992,13 @@ void WriteSceneConstants(float *cb, const float *clip, float targetW, float targ
 	in.skyHoles = g_scene.skyHoleCount;
 	// [rc4l] AlphaFunc(GL_GEQUAL, t) keeps a texel only above t - 0.001, as FRenderState stores it.
 	in.spriteAlphaCut = r_mask_sprite_threshold - 0.001f;
-	// [Doruk-Aksoy] The main view's actor fraction and perpendicular, which a moving sprite is turned and slid by.
-	if (g_pass.mainView)
-	{
-		float dirX = 0.f, dirY = 0.f;
-		zx::viewsetup::SpriteView().ViewVector(dirX, dirY);
-		in.spriteFrac = FIXED2FLOAT(r_ActorFrac);
-		in.spritePerpX = -dirY;
-		in.spritePerpY = dirX;
-		float yaw = 0.f;
-		zx::viewsetup::SpriteView().ViewAngles(yaw, in.spritePitch);
-	}
+	// [Doruk-Aksoy] The player's view's actor fraction and perpendicular, which the shader slides and turns a tic stream sprite by, in a reflective floor's pass too, which draws the same sprites.
+	float dirX = 0.f, dirY = 0.f, yaw = 0.f;
+	zx::viewsetup::SpriteView().ViewVector(dirX, dirY);
+	zx::viewsetup::SpriteView().ViewAngles(yaw, in.spritePitch);
+	in.spriteFrac = FIXED2FLOAT(r_ActorFrac);
+	in.spritePerpX = -dirY;
+	in.spritePerpY = dirX;
 	in.spriteStretch = glset.pixelstretch;
 	// [rc4l] GL draws a camera texture with no fixed colormap (RenderTextureView), and every other view under the player's.
 	in.fixedColormap = zx::viewsetup::FixedColormapShadeFor(g_pass.inCameraPass ? CM_DEFAULT : (int)gl_fixedcolormap);

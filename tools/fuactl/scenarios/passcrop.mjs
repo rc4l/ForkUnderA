@@ -16,10 +16,10 @@ import { buildRoom, FLOOR_REFLECT, VANTAGES as FLOOR } from "./planemirror.mjs";
 
 // [Doruk-Aksoy] A row of mirrors, stacked rooms in a mirror, mirrors facing each other, a stacked skybox in a mirror and a reflective floor, each with the passes it takes at least and the most screens they may cover, the player's own included.
 export const CASES = {
-  MAP01: { map: () => buildMirrorRowMap({}), at: ROW[0].at, passes: 17, screens: 2 },
-  MAP02: { map: () => buildMirrorStackMap({}), at: STACK[1].at, passes: 3, screens: 2.6 },
-  MAP03: { map: () => buildMirrorStackMap({ facing: true }), at: STACK[0].at, passes: 4, screens: 3.5 },
-  MAP04: { map: () => buildMirrorStackMap({ sky: true }), at: STACK[1].at, passes: 4, screens: 3.6 },
+  MAP01: { map: () => buildMirrorRowMap({}), at: ROW[0].at, passes: 17, screens: 1.4 },
+  MAP02: { map: () => buildMirrorStackMap({}), at: STACK[1].at, passes: 4, screens: 3.6 },
+  MAP03: { map: () => buildMirrorStackMap({ facing: true }), at: STACK[0].at, passes: 10, screens: 3.4 },
+  MAP04: { map: () => buildMirrorStackMap({ sky: true }), at: STACK[1].at, passes: 6, screens: 5.4 },
   MAP05: { map: () => buildRoom({ floor_reflect: FLOOR_REFLECT }), at: FLOOR[0].at, passes: 2, screens: 1.9 },
 };
 

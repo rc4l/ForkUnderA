@@ -1,4 +1,4 @@
-// [rc4l] A reflective floor in front of a raised block, UZDoom against ours: exit 0 when Vulkan paints the block's reflection where UZDoom does, set by Sector_SetPlaneReflection (MAP01) and by the UDMF floor_reflect key (MAP02).
+// [rc4l] A reflective floor in front of a raised block, UZDoom against ours: exit 0 when Vulkan paints the block's reflection where UZDoom does, set by Sector_SetPlaneReflection (MAP01) and by the UDMF floor_reflect key (MAP02), and things standing on it show there too (MAP03), as a thing among mirrors faces the view (MAP04).
 //
 // usage:  node scenarios/planemirror.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -23,18 +23,41 @@ export function buildRoom(floorKeys = {}) {
   return m;
 }
 
+// [Doruk-Aksoy] Still things on the mirror before the block, a candelabra, a green column and a techno pillar, whose sprites the shader turns.
+export const STANDING = [{ x: 430, y: 480, type: 35 }, { x: 512, y: 520, type: 30 }, { x: 594, y: 480, type: 48 }];
+
+export function buildThingsRoom() {
+  const m = buildRoom({ floor_reflect: FLOOR_REFLECT });
+  for (const t of STANDING) m.thing({ angle: 270, ...t });
+  return m;
+}
+
+// [Doruk-Aksoy] The report's room, four mirror walls round a thing on a faintly reflective floor, where the thing seen directly once took a mirror's turn and stood edge-on.
+export function buildMirrorBox() {
+  const m = new UdmfMap();
+  m.room(384, 236, 640, 492, { heightfloor: 0, heightceiling: 128, texturefloor: "FLAT1", textureceiling: "CEIL3_5", lightlevel: 200, floor_reflect: 0.07 },
+    () => ({ line: { special: SPECIAL.Line_Mirror }, side: { texturemiddle: "STARTAN2" } }));
+  m.thing({ x: 512, y: 300, angle: 60, type: 1 });
+  m.thing({ x: 567, y: 395, angle: 270, type: 30 });
+  return m;
+}
+
 export function buildPlaneMirrorWad() {
   const script = acs0([...callSpecial(SPECIAL.Sector_SetPlaneReflection, [FLOOR_TAG, 160, 0]), PCD.TERMINATE]);
   return wad([...mapLumps("MAP01", buildRoom(), { behavior: script }),
-    ...mapLumps("MAP02", buildRoom({ floor_reflect: FLOOR_REFLECT }))]);
+    ...mapLumps("MAP02", buildRoom({ floor_reflect: FLOOR_REFLECT })), ...mapLumps("MAP03", buildThingsRoom()),
+    ...mapLumps("MAP04", buildMirrorBox())]);
 }
 
 // [rc4l] From the south, looking down at the floor in front of the block.
-export const VANTAGES = [{ name: "front", at: { x: 512, y: 300, z: 0, angle: 90, pitch: 20 } }];
+// [Doruk-Aksoy] And aslant to the mirror room's walls, whose reflections then face other ways than the view does.
+export const VANTAGES = [{ name: "front", at: { x: 512, y: 300, z: 0, angle: 90, pitch: 20 } }, { name: "aslant", at: { x: 512, y: 300, z: 0, angle: 60, pitch: 0 } }];
 
 // [rc4l] The floor between the eye and the block, where the block's reflection is.
-const MIRROR = { mirror: { box: [0.3, 0.55, 0.7, 0.85], ceiling: 4 } };
-export const BOXES = { MAP01: MIRROR, MAP02: MIRROR };
+const MIRROR = { mirror: { box: [0.3, 0.55, 0.7, 0.85], ceiling: 4, vantage: "front" } };
+// [Doruk-Aksoy] The thing the view is centred on, its whole width.
+const THING = { thing: { box: [0.4, 0.35, 0.6, 0.65], ceiling: 4, vantage: "aslant" } };
+export const BOXES = { MAP01: MIRROR, MAP02: MIRROR, MAP03: MIRROR, MAP04: THING };
 
-runScenarioIfMain(import.meta.url, () => ({ name: "planemirror", wad: buildPlaneMirrorWad(), maps: ["MAP01", "MAP02"],
+runScenarioIfMain(import.meta.url, () => ({ name: "planemirror", wad: buildPlaneMirrorWad(), maps: ["MAP01", "MAP02", "MAP03", "MAP04"],
   vantages: VANTAGES, boxes: BOXES }));
