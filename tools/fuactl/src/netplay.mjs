@@ -168,11 +168,11 @@ export async function addClient(set, spec = {}, deps = {}) {
 }
 
 // [Kaori-Chani] A client of the set that types connect `tries` times and is refused each time: how many refusals its log gave, each a line holding `refusal`, stopping at the first that never came.
-export async function connectRefused(set, refusal, { tries = 1, cvars = set.clientCvars || {} } = {}, deps = {}) {
+export async function connectRefused(set, refusal, { tries = 1, cvars = set.clientCvars || {}, files = set.files } = {}, deps = {}) {
   const { launch = launchInstance, connect = attach, exec = cap.exec, sleep = cap.sleep, readLog = readEngineLog, timeoutMs = scaled(30000) } = deps;
   const client = { inst: null, c: null, role: "refused", player: -1 };
   set.clients.push(client);
-  client.inst = await launch(clientLaunch(set, set.clients.length - 1, { via: "console", cvars }));
+  client.inst = await launch(clientLaunch(set, set.clients.length - 1, { via: "console", cvars, files }));
   client.c = await connect(client.inst);
   const refusals = () => readLog(client.inst).split(refusal).length - 1;
   for (let i = 1; i <= tries; i++) {
