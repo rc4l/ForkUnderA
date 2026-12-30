@@ -21,6 +21,10 @@ bool ComputeFakeDrop(unsigned &state, float lossPercent);
 // [rc4l] The extra ms the next packet waits, 0 to jitterMs, from the deterministic generator in state; 0 for no jitter, leaving state alone.
 int ComputeFakeJitterMs(unsigned &state, int jitterMs);
 
+// [Kaori-Chani] A condition's value: the player's own, held, while their client joins, else the
+// live one, as the dev-mode gate holds each at its default until the server allows cheats.
+double ComputeConditionValue(const char *held, bool joining, double live);
+
 // [rc4l] One packet held back: when it may go, the bytes as they travel and the address they travel to or came from.
 struct HeldPacket
 {

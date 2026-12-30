@@ -125,8 +125,8 @@ struct SnapViewLimits
 SnapView ComputeEyeView(double x, double y, double z, DWORD angle);
 
 // [Kaori-Chani] The eye's view points into `out`, which holds SNAP_VIEWS_MAX, nearest first after
-// the eye at 0, and in the room left the skyboxes its portals and mirrors show and the mirrors in
-// skyboxes; returns how many.
+// the eye at 0, and in the room left the skyboxes its portals and mirrors show and the mirrors and
+// stacks in skyboxes; returns how many.
 unsigned int ComputeViews(const SnapView& eye, const SnapViewMap& map, const SnapViewLimits& limits,
 	SnapView* out);
 

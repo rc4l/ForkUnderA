@@ -1,10 +1,10 @@
 // [Kaori-Chani] Monsters past the snapshot's cull, or behind the player, that a portal, a chain of
-// portals, a wall mirror, a skybox, a skybox in a mirror or a mirror in a skybox, a camera's screen
-// or a sector stack shows: exit 0 when the client has each as the server had it a few tics before,
-// with the blood of a fight, and those nothing shows stay on the slow refresh.
-// A crowd in plain view, farther than what is shown, wants more than each frame's budget, as only
-// then does anything wait. On two of the maps every mirror must do a near one's work too, as all
-// that is far away is seen from near.
+// portals, a wall mirror, a skybox, a skybox in a mirror or a mirror in a skybox, a camera's
+// screen or a sector stack, the player's own or one in a skybox or a mirror, shows: exit 0 when
+// the client has each as the server had it a few tics before, with the blood of a fight, and those
+// nothing shows stay on the slow refresh. A crowd in plain view, farther than what is shown, wants
+// more than each frame's budget, as only then does anything wait. On some of the maps every mirror
+// must do a near one's work too, as all that is far away is seen from near.
 //
 // usage:  node scenarios/netviewpoints.mjs [--map MAP01] [--config snap3]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -233,6 +233,38 @@ function stacks(m) {
 }
 const stackRoom = (name) => box(STACK_X[name], 0, STACK_X[name] + 512, 512);
 
+// [Kaori-Chani] The things that join a low room's ceiling to the floor of the one above it.
+function stackPair(m, lowX, highX, id) {
+  m.thing({ x: lowX + 64, y: 64, angle: 0, type: THING.LowerStackLookOnly, id });
+  m.thing({ x: highX + 64, y: 64, angle: 0, type: THING.UpperStackLookOnly, id });
+}
+const UPSTAIRS = { ...FLOOR, heightfloor: 256, heightceiling: 512 };
+
+// [Kaori-Chani] A skybox's own room whose ceiling is a stack to one above it, the walkers in that.
+export const SKY_STACK = { low: 9000, high: 9000 + APART };
+function skyStack(m) {
+  m.room(0, 0, 1024, 1024, { ...FLOOR, textureceiling: "F_SKY1" }, () => WALL);
+  m.room(SKY_STACK.low, 0, SKY_STACK.low + 512, 512, FLOOR, () => WALL);
+  m.room(SKY_STACK.high, 0, SKY_STACK.high + 512, 512, UPSTAIRS, () => WALL);
+  stackPair(m, SKY_STACK.low, SKY_STACK.high, 7);
+  m.thing({ x: SKY_STACK.low + 256, y: 64, height: 64, angle: 0, type: THING.SkyViewpoint });
+  walkers(m, SKY_STACK.high, 0);
+  player(m, 512, 512);
+}
+
+// [Kaori-Chani] The mirror's hall with a stack for a ceiling, the walkers upstairs at its far end,
+// behind the player and past the cone, so of the player's two views up there only the mirror's
+// faces them.
+function mirrorStack(m) {
+  m.room(0, 0, 768, 1700, FLOOR, (e) => (e === "north" ? MIRROR : WALL));
+  m.room(APART, 0, APART + 768, 1700, UPSTAIRS, () => WALL);
+  m.block(APART + 8, 640, APART + 760, 648, UPSTAIRS, 0, () => ({}), () => ({}),
+    () => ({ blockmonsters: true }));
+  stackPair(m, 0, APART, 7);
+  walkers(m, APART + 128, 0);
+  player(m, 384, 1600);
+}
+
 const room = (i) => box(rowX(i), rowY(i), rowX(i) + 512, rowY(i) + 512);
 const hallPen = box(HALL.x, 0, HALL.x + 768, HALL.pen + 8);
 // [Kaori-Chani] Each map's groups by where they stand, and whether anything shows them.
@@ -264,6 +296,11 @@ export const MAPS = {
     groups: [{ name: "the skybox's hall behind", at: hallPen, shown: true }] },
   MAP09: { title: "A mirror in a skybox", build: (m) => skyHall(m, "hall"),
     groups: [{ name: "the hall behind the skybox's view", at: hallPen, shown: true }] },
+  MAP10: { title: "A stack in a skybox", build: skyStack, allNear: true,
+    groups: [{ name: "the room above the skybox's", shown: true,
+      at: box(SKY_STACK.high, 0, SKY_STACK.high + 512, 512) }] },
+  MAP11: { title: "A stack in a mirror", build: mirrorStack,
+    groups: [{ name: "upstairs behind", at: box(APART, 0, APART + 768, 648), shown: true }] },
 };
 
 export function buildPk3() {
