@@ -4,6 +4,7 @@
 #include "features/fine-chase/computation/steer_compute.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 
@@ -13,6 +14,11 @@ uint32_t ComputeApart(uint32_t a, uint32_t b)
 {
 	const uint32_t d = a - b;
 	return d > 0x80000000u ? 0u - d : d;
+}
+
+int64_t ComputeAway(int64_t dx, int64_t dy)
+{
+	return (int64_t)std::sqrt((double)dx * (double)dx + (double)dy * (double)dy);
 }
 
 uint32_t ComputeTurned(uint32_t facing, uint32_t wanted, uint32_t most)

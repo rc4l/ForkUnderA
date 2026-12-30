@@ -157,11 +157,12 @@ int SideFor(const AActor *actor, angle_t wanted)
 	return to - wanted < ANG180 ? -1 : 1;
 }
 
-// [Doruk-Aksoy] Backs away from or sidesteps round a target in plain view, facing it; false to walk as ever.
-bool Dance(AActor *actor, const Gait &gait, angle_t to, int64_t distance, int64_t stride, uint32_t most)
+// [Doruk-Aksoy] Backs away from a target in plain view, or sidesteps round one it can walk straight to, facing it; false to walk as ever.
+bool Dance(AActor *actor, const Gait &gait, int64_t stride, uint32_t most)
 {
 	Course &course = actor->FuaCourse;
 	const int64_t keep = Sixteenths(gait.keep);
+	const int64_t distance = ComputeAway(Sixteenths(actor->target->x) - Sixteenths(actor->x), Sixteenths(actor->target->y) - Sixteenths(actor->y));
 	const int now = level.maptime;
 	if ((!gait.sidesteps && keep <= 0) || (distance >= kStrafeReach && distance >= keep * 3 / 2) || !P_CheckSight(actor, actor->target, SF_SEEPASTBLOCKEVERYTHING))
 	{
@@ -169,11 +170,15 @@ bool Dance(AActor *actor, const Gait &gait, angle_t to, int64_t distance, int64_
 		course.legSide = 0;
 		return false;
 	}
+	const angle_t to = actor->AngleTo(actor->target);
+	const bool sidesteps = gait.sidesteps && course.direct;
+	if (!sidesteps)
+		course.legSide = 0;
 	const bool backs = ComputeBacks(course.backing, ComputeTimeOver(course.backUntil, now, kBackTics + kBackMore), distance, keep);
 	if (backs && !course.backing)
 		course.backUntil = now + kBackTics + (pr_finechase() & kBackMore);
 	course.backing = backs;
-	if (gait.sidesteps && ComputeTimeOver(course.legUntil, now, kLegMost))
+	if (sidesteps && ComputeTimeOver(course.legUntil, now, kLegMost))
 	{
 		const Leg leg = ComputeLeg(pr_finechase(), course.legSide);
 		course.legSide = (int8_t)leg.side;
@@ -248,10 +253,10 @@ void Steer(AActor *actor, const Gait &gait)
 	}
 
 	const int64_t dx = (course.direct ? Sixteenths(aim->x) : course.x) - hx, dy = (course.direct ? Sixteenths(aim->y) : course.y) - hy;
-	const int64_t distance = P_AproxDistance(FromSixteenths(dx), FromSixteenths(dy)).Raw() >> 12;
+	const int64_t distance = ComputeAway(dx, dy);
 	const angle_t to = R_PointToAngle2(0, 0, FromSixteenths(dx), FromSixteenths(dy)) + (flees ? ANG180 : 0);
 	const uint32_t most = TurnMost(actor, gait.turn);
-	if (course.direct && !toGoal && !flees && Dance(actor, gait, to, distance, stride, most))
+	if (!toGoal && !flees && Dance(actor, gait, stride, most))
 		return;
 	if (course.hold > 0)
 		course.hold--;

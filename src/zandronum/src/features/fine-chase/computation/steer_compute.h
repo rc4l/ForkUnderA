@@ -16,6 +16,8 @@ const uint32_t kDegree = 11930465;
 uint32_t ComputeTurned(uint32_t facing, uint32_t wanted, uint32_t most);
 // [Doruk-Aksoy] How far apart two facings are.
 uint32_t ComputeApart(uint32_t a, uint32_t b);
+// [Doruk-Aksoy] How far off a point is, where P_AproxDistance is up to an eighth over and so would keep a walker nearer than asked.
+int64_t ComputeAway(int64_t dx, int64_t dy);
 
 // [Doruk-Aksoy] How much of its speed a walker still this far from facing its way strides with, 256 for all of it: all within an eighth of a turn and none past a third, where it turns on the spot.
 int ComputeStride(uint32_t apart);

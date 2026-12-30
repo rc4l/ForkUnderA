@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apart, buildMap, buildWad, inStep, judgeLaunch, judgeTics, JUDGES, KEEP, KINDS, LANE, PLAYER, rowsOf, STEP_TICS, TICS, tracksOf, WAKE_TIC } from "../scenarios/finechase.mjs";
+import { apart, buildMap, buildWad, inStep, judgeLaunch, judgeTics, JUDGES, KEEP, KINDS, LANE, PLAYER, rowsOf, STEP_TICS, TICS, tracksOf, WATCH_TIC } from "../scenarios/finechase.mjs";
 import { parseUdmf } from "../src/udmf.mjs";
 
 const toPlayer = (x, y) => (Math.atan2(PLAYER[1] - y, PLAYER[0] - x) * 180) / Math.PI;
@@ -72,14 +72,14 @@ test("a group in step, a march out of step and a walker not listed are faults", 
   assert.equal(inStep(tracksOf(goodTics(), "FzMarch")), 1);
 });
 
-test("a launch steps to the tic the walkers wake and judges from there", async () => {
+test("a launch steps to just before the walkers wake and judges from there", async () => {
   const tics = goodTics(), line = (k, r) => { const [name, id] = k.split("#"); return `copied ${id} ${name} at ${r.x} ${r.y} 0 from 0 0 0 to 0 0 0 facing ${r.facing} from ${r.from} to ${r.to} frame ${r.frame}`; };
   const launch = (start, skip = 0) => {
     let now = start;
     return judgeLaunch({ rpc: async () => ({}) }, null, "vk", {}, { settle: async () => {}, step: async (_, n) => { now += n; },
-      exec: async (_, cmd) => (cmd === "fua_copy_monsters" ? [`copied tic ${now}`, ...Object.entries(tics[now - WAKE_TIC - 1 + skip] ?? {}).map(([k, r]) => line(k, r))].join("\n") : "") });
+      exec: async (_, cmd) => (cmd === "fua_copy_monsters" ? [`copied tic ${now}`, ...Object.entries(tics[now - WATCH_TIC - 1 + skip] ?? {}).map(([k, r]) => line(k, r))].join("\n") : "") });
   };
   assert.deepEqual(await launch(40), { line: `PASS vk: ${KINDS.length} kinds of walker over ${TICS} tics`, failed: 0 });
   assert.match((await launch(40, 1)).line, /FAIL vk/);
-  assert.match((await launch(WAKE_TIC + 5)).line, /after the walkers woke/);
+  assert.match((await launch(WATCH_TIC)).line, /too late to watch/);
 });

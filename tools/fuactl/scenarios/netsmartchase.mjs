@@ -44,24 +44,26 @@ async function wake(sc, player) {
   return false;
 }
 
-export async function judgeNetplay(set, label, { config }) {
+// [Doruk-Aksoy] A judge of the walk by the given verdicts, each on one client's rounds of differences, turned within angle degrees counting as alike.
+export const judgeWalk = (verdicts, angle = SEE_EVERY_OFFSET.angle) => async (set, label, { config }) => {
   const sc = set.server.c, lines = [];
   let failed = 0;
   for (const c of set.clients) await cap.exec(c.c, "god", { quietMs: 120 });
   if (!await wake(sc, set.clients.find((c) => c.role === "player").c)) return { lines: [`FAIL ${label}: the player's noise never woke the walkers`], failed: 1 };
   for (const c of set.clients) await c.c.rpc("net.bandwidth", { op: "reset" });
-  const rounds = await watchMoving(sc, set.clients.map((c) => c.c), { tolerance: SEE_EVERY_OFFSET, seconds: WATCH_SECONDS });
+  const rounds = await watchMoving(sc, set.clients.map((c) => c.c), { tolerance: { ...SEE_EVERY_OFFSET, angle }, seconds: WATCH_SECONDS });
   for (const [k, c] of set.clients.entries()) {
-    const v = walkVerdict(`${label} ${c.role} player ${c.player}`, rounds[k]);
+    const seen = verdicts.map((verdict) => verdict(`${label} ${c.role} player ${c.player}`, rounds[k]));
     const got = await c.c.rpc("net.bandwidth", { top: 1 });
-    lines.push(v.line, `     ${label} ${c.role} received ${(got.bytes_per_s / 1024).toFixed(1)} kB/s`);
-    failed += v.failed;
+    lines.push(...seen.map((v) => v.line), `     ${label} ${c.role} received ${(got.bytes_per_s / 1024).toFixed(1)} kB/s`);
+    failed += seen.reduce((n, v) => n + v.failed, 0);
   }
   const arrived = inRoom((await sc.rpc("world.actors", { limit: 100000 }))?.actors || []);
   const smart = config?.serverCvars?.sv_fua_smartchase !== 0, wrong = smart && arrived < MOST_PLAIN;
   lines.push(`${wrong ? "FAIL" : "PASS"} ${label}: ${arrived} walkers in the room on the server`);
   return { lines, failed: failed + (wrong ? 1 : 0) };
-}
+};
+export const judgeNetplay = judgeWalk([walkVerdict]);
 
 const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, sv_nomonsters: 0 };
 export const CONFIGS = [

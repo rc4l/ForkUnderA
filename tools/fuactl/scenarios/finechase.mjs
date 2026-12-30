@@ -7,16 +7,16 @@ import { stepPausedTics } from "../src/shot.mjs";
 import * as cap from "../src/capture.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
-export const LANE = 384, LENGTH = 2400, TICS = 340, WAKE_TIC = 140, PLAYER_X = LENGTH - 64;
+export const LANE = 384, LENGTH = 2400, TICS = 340, WAKE_TIC = 140, WATCH_TIC = WAKE_TIC - 6, PLAYER_X = LENGTH - 64;
 
 // [Doruk-Aksoy] Each kind's chase, its Speed, and where in its lane it starts, facing away from the player; its missile state never turns it.
 export const KINDS = [
   { name: "FzTurn", num: 20370, speed: 8, at: [[1500, 0]], chase: 'A_fua_Chase("", "", CHF_FUA_NOSWAY)' },
   { name: "FzSpeed", num: 20371, speed: 12, at: [[1500, 0]], chase: 'A_fua_Chase("", "", CHF_FUA_NOSWAY, 12, 3)' },
   { name: "FzAim", num: 20372, speed: 8, at: [[1500, 0]], fires: true, chase: 'A_fua_Chase("", "Missile", CHF_DONTMOVE, 1)' },
-  { name: "FzSnap", num: 20373, speed: 8, at: [[1500, 0]], fires: true, chase: 'A_fua_Chase("", "Missile", CHF_DONTMOVE | CHF_FUA_NOAIMTURN, 1)' },
-  { name: "FzKeep", num: 20374, speed: 8, at: [[2000, 0]], chase: 'A_fua_Chase("", "", 0, 12, 0, 24, 600)' },
   { name: "FzSide", num: 20375, speed: 8, at: [[1400, 0]], chase: 'A_fua_Chase("", "", CHF_FUA_SIDESTEP)' },
+  { name: "FzKeep", num: 20374, speed: 8, at: [[2000, 0]], chase: 'A_fua_Chase("", "", 0, 12, 0, 24, 600)' },
+  { name: "FzSnap", num: 20373, speed: 8, at: [[1500, 0]], fires: true, chase: 'A_fua_Chase("", "Missile", CHF_DONTMOVE | CHF_FUA_NOAIMTURN, 1)' },
   { name: "FzGroup", num: 20376, speed: 4, at: [-140, -84, -28, 28, 84, 140].map((y) => [1200, y]), chase: 'A_fua_Chase("", "")' },
   { name: "FzMarch", num: 20377, speed: 4, at: [-140, -84, -28, 28, 84, 140].map((y) => [1200, y]), chase: 'A_fua_Chase("", "", CHF_FUA_NOSTAGGER)' },
 ];
@@ -50,8 +50,9 @@ ${fires ? "	+MISSILEMORE\n	+MISSILEEVENMORE\n	MinMissileChance 0\n" : ""}	States
 `).join("");
 
 export const laneY = (k) => LANE * k + LANE / 2;
+export const PLAYER = [PLAYER_X, laneY(KINDS.findIndex((k) => k.name === "FzSide"))];
 
-// [Doruk-Aksoy] One hall with the player at its end, whose lanes only monsters are kept in.
+// [Doruk-Aksoy] One hall with the player at the end of the sidestepper's lane, which so has room on both sides, and lanes only monsters are kept in.
 export function buildMap() {
   const m = new UdmfMap(), W = LANE * KINDS.length, tex = { texturemiddle: "STARTAN2" }, s = m.sector(ROOM);
   m.wall(0, W, LENGTH, W, s, tex);
@@ -60,10 +61,9 @@ export function buildMap() {
   m.wall(0, 0, 0, W, s, tex);
   for (let k = 1; k < KINDS.length; k++) m.opening(32, LANE * k, LENGTH - 160, LANE * k, s, s, {}, {}, { blockmonsters: true });
   KINDS.forEach(({ num, at }, k) => at.forEach(([x, dy]) => m.thing({ x, y: laneY(k) + dy, angle: 180, type: num })));
-  m.thing({ x: PLAYER_X, y: W / 2, angle: 180, type: 1 });
+  m.thing({ x: PLAYER[0], y: PLAYER[1], angle: 180, type: 1 });
   return m;
 }
-export const PLAYER = [PLAYER_X, (LANE * KINDS.length) / 2];
 
 export const buildWad = () => wad([...mapLumps("MAP01", buildMap()), { name: "DECORATE", data: DECORATE }]);
 
@@ -146,8 +146,8 @@ export async function judgeLaunch(c, inst, label, files = {}, deps = {}) {
   await settle(c);
   await c.rpc("sim.pause", {});
   const first = Number(/copied tic (\d+)/.exec(await exec(c, "fua_copy_monsters"))?.[1] ?? NaN);
-  if (!(first < WAKE_TIC)) return { line: `FAIL ${label}: paused at tic ${first}, after the walkers woke at ${WAKE_TIC}`, failed: 1 };
-  await step(c, WAKE_TIC - first);
+  if (!(first < WATCH_TIC)) return { line: `FAIL ${label}: paused at tic ${first}, too late to watch the walkers wake at ${WAKE_TIC}`, failed: 1 };
+  await step(c, WATCH_TIC - first);
   const tics = [];
   for (let i = 0; i < TICS; i++) {
     await step(c, 1);

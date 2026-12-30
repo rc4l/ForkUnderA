@@ -26,6 +26,14 @@ TEST(FineChaseSteer, ApartIsTheShortWayRound)
 	EXPECT_EQ(ComputeApart(0, 0x80000000u), 0x80000000u);
 }
 
+TEST(FineChaseSteer, AwayIsTheTrueDistanceEveryWay)
+{
+	EXPECT_EQ(ComputeAway(0, 0), 0);
+	EXPECT_EQ(ComputeAway(-9600, 0), 9600);
+	EXPECT_EQ(ComputeAway(3 * 1600, -4 * 1600), 5 * 1600);
+	EXPECT_EQ(ComputeAway(INT64_C(3) << 30, INT64_C(4) << 30), INT64_C(5) << 30);
+}
+
 TEST(FineChaseSteer, TurnsAtMostSoMuchTheShortWay)
 {
 	EXPECT_EQ(ComputeTurned(Deg(0), Deg(90), Deg(20)), Deg(20));

@@ -23,7 +23,8 @@ does, and walks at any angle in place of the eight directions. The monster's fac
   (`ComputeAimCalls`). `CHF_FUA_NOAIMTURN` fires at once.
 - **`speed`:** what it walks in this call in place of its `Speed`, which is back once the step is taken.
 - **In plain view** (`Dance`): `CHF_FUA_SIDESTEP` walks off the line to the target for a stretch at a time (`ComputeLeg`),
-  and `keepdistance` backs away from one too near for at least 30 tics (`ComputeBacks`). It faces the target in both.
+  and `keepdistance` backs away from one it sees too near for at least 30 tics (`ComputeBacks`), whether or not it could walk
+  straight to it. It faces the target in both.
 - **Starting:** once each time it wakes it goes on to a random later frame of its walk (`StartsElsewhere`), past nothing but
   frames that call this same function. `CHF_FUA_NOSTAGGER` turns that off.
 - **Drawing:** its steps and turns are drawn evenly without a flag (`features/smooth-steps`).
