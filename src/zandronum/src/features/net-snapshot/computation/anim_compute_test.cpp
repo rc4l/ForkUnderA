@@ -1285,6 +1285,52 @@ TEST(SnapshotAnim, ARingsPathStartsAtTheStateItLeftOnTheEntry)
 	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, 0, none, raw, out)) << "no jump on the way";
 }
 
+// [Kaori-Chani] Two jumps to one label, 1's by 2 and 3 and 4's by 5 and 3, a tic apart; 3 names 9.
+namespace {
+struct AnimTwoJumpOps : AnimWayOps
+{
+	AnimTwoJumpOps() : AnimWayOps(3, 9, 0) {}
+	int Next(int s) const
+	{
+		if ((s == 2) || (s == 5))
+			return 3;
+		return ((s == 1) || (s == 4)) ? s + 1 : 0;
+	}
+	bool Timed(int s) const { return (s == 1) || (s == 4) || (s == 9); }
+};
+}
+
+// [Kaori-Chani] The state left on the record's own tic is where the jump began; with none, only the
+// frames every one that fits has are run, and one alone gives its own as before.
+TEST(SnapshotAnim, ARingsPathPrefersTheStateLeftOnTheRecordsOwnTic)
+{
+	int out[SNAP_MS_WAY];
+	const AnimTwoJumpOps two;
+	const auto raw = [](int from, int to) { return to - from; };
+	SnapMsRing<int> ring;
+	ring.head = ring.count = 0;
+	ComputeMsPush(ring, 1, 90, 90, true);
+	ComputeMsPush(ring, 4, 104, 104, false);
+	ASSERT_EQ(2, ComputeMsRingPath(ring, 105, 104, 9, 0, two, raw, out)) << "the first jump's tic";
+	EXPECT_EQ(2, out[0]) << "not 5, which the newer state leads to";
+	EXPECT_EQ(3, out[1]);
+	ASSERT_EQ(2, ComputeMsRingPath(ring, 105, 105, 9, 0, two, raw, out)) << "the second jump's";
+	EXPECT_EQ(5, out[0]);
+	ASSERT_EQ(1, ComputeMsRingPath(ring, 105, 106, 9, 0, two, raw, out)) << "neither's";
+	EXPECT_EQ(3, out[0]) << "the frame both have";
+	ASSERT_EQ(2, ComputeMsRingPath(ring, 105, 109, 9, 0, two, raw, out)) << "one in the slack";
+	EXPECT_EQ(5, out[0]);
+	ComputeMsPush(ring, 3, 105, 105, true);
+	EXPECT_EQ(1, ComputeMsRingPath(ring, 0x7fffffff, 105, 9, 0, two, raw, out)) << "3 ran since";
+	EXPECT_EQ(0, ComputeMsRingPath(ring, 0x7fffffff, 106, 9, 0, two, raw, out)) << "it ran";
+	const AnimWayOps loop(4, 1, 0);
+	ring.head = ring.count = 0;
+	ComputeMsPush(ring, 1, 100, 100, true);
+	ComputeMsPush(ring, 2, 101, 101, true);
+	ComputeMsPush(ring, 1, 102, 102, true);
+	EXPECT_EQ(3, ComputeMsRingPath(ring, 103, 104, 1, 0, loop, raw, out)) << "one state, not two";
+}
+
 // [Kaori-Chani] A loop of 1, timed, with zero-tic 2 and 3, whose jumps close it or leave for 5; 10
 // leads to 11, which names itself.
 namespace {

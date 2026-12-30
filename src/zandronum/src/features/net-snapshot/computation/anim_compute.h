@@ -1028,32 +1028,53 @@ inline bool ComputeMsRanSince(const SnapMsRing<State> & ring, unsigned int newes
 	return false;
 }
 
-// [Doruk-Aksoy] The frames a jump's ways share (ComputeMsWays) from the newest timed state the ring left within SNAP_MS_SLACK of entryTic, wherever the mirror walked since, less the frames it ran since on that walk; headEnds is the tic the newest entry's stay ends, apart(from, to) the tics between two less any the actor was frozen, out holds SNAP_MS_WAY, and -1 is no such way.
+// [Doruk-Aksoy] The frames a jump's ways share (ComputeMsWays) from the timed state the ring left on entryTic, else those every one it left within SNAP_MS_SLACK has, wherever the mirror walked since, less the frames it ran since on that walk; headEnds is the tic the newest entry's stay ends, apart(from, to) the tics between two less any the actor was frozen, out holds SNAP_MS_WAY, and -1 is no such way.
 template <typename State, typename Ops, typename Apart>
 inline int ComputeMsRingPath(const SnapMsRing<State> & ring, int headEnds, int entryTic,
 	typename SnapMsRing<State>::Key to, typename SnapMsRing<State>::Key told, const Ops & ops,
 	const Apart & apart, State * out)
 {
+	State fits[SNAP_MS_RING];
+	int fit = 0;
+	int kept = -1;
 	int leaves = headEnds;
 	for (unsigned int k = 0; (k < ring.count) && (apart(leaves, entryTic) <= SNAP_MS_SLACK); ++k)
 	{
 		const SnapMsEntry<State>& e = ComputeMsEntryAt(ring, k);
-		if ((leaves <= entryTic + SNAP_MS_SLACK) && ops.Timed(e.state))
-		{
-			SnapMsWays<State> ways;
-			const State from = ops.Next(e.state);
-			if (ComputeMsWays<State>(&from, 1, to, told, ops, ways) && ways.bJumps)
-			{
-				int kept = 0;
-				for (int i = 0; i < ways.n; ++i)
-					if (ComputeMsRanSince(ring, k, ways.shared[i]) == false)
-						out[kept++] = ways.shared[i];
-				return kept;
-			}
-		}
+		const bool bExact = apart(leaves, entryTic) == 0;
+		// [Kaori-Chani] A loop's state again, a lap before, is no second one.
+		bool bNear = (leaves <= entryTic + SNAP_MS_SLACK) && ops.Timed(e.state);
+		for (int i = 0; (i < fit) && bNear && (bExact == false); ++i)
+			bNear = (fits[i] != e.state);
 		leaves = e.clock;
+		SnapMsWays<State> ways;
+		const State from = ops.Next(e.state);
+		if ((bNear == false) || (ComputeMsWays<State>(&from, 1, to, told, ops, ways) == false)
+			|| (ways.bJumps == false))
+			continue;
+		State own[SNAP_MS_WAY];
+		int n = 0;
+		for (int i = 0; i < ways.n; ++i)
+			if (ComputeMsRanSince(ring, k, ways.shared[i]) == false)
+				own[n++] = ways.shared[i];
+		// [Kaori-Chani] The first that fits gives its frames, another leaves those it has too.
+		const bool bAll = bExact || (fit == 0);
+		const int had = bAll ? n : kept;
+		kept = 0;
+		for (int i = 0; i < had; ++i)
+		{
+			const State p = bAll ? own[i] : out[i];
+			bool bHas = bAll;
+			for (int j = 0; (j < n) && (bHas == false); ++j)
+				bHas = (own[j] == p);
+			if (bHas)
+				out[kept++] = p;
+		}
+		if (bExact)
+			return kept;
+		fits[fit++] = e.state;
 	}
-	return -1;
+	return kept;
 }
 
 // [Doruk-Aksoy] The states the jumps a ring's walk came to name, newest first and each once: the frames a loop's pass may have begun at when a record told only a later one; ops as ComputeMsWays', the count returned, at most max.
