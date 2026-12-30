@@ -92,3 +92,66 @@ TEST(LineMirror, AMirrorPastTheLastLevelOrWithNoWalkIsBlack)
 	EXPECT_EQ(NestedMirror::kBlack, ComputeNestedMirror(true, false, false, true));
 	EXPECT_EQ(NestedMirror::kNone, ComputeNestedMirror(true, false, false, false));
 }
+
+// [Doruk-Aksoy] A camera at the origin looking down +z, a map unit at depth 1 half the screen: clip x and y are the mesh's, w its depth.
+static const float kLookDownZ[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 1,  0, 0, 0, 0 };
+static void Face(float (&c)[4][3], float x0, float x1, float y0, float y1, float z)
+{
+	const float at[4][3] = { { x0, y0, z }, { x0, y1, z }, { x1, y1, z }, { x1, y0, z } };
+	for (int k = 0; k < 4; k++) for (int i = 0; i < 3; i++) c[k][i] = at[k][i];
+}
+
+// [Doruk-Aksoy] The face reads its picture flipped, so a mirror on the screen's right keeps the picture's left, or it would show texels never copied.
+TEST(LineMirror, AMirrorKeepsTheFlippedTexelsItsFaceReads)
+{
+	float face[4][3];
+	Face(face, 1.f, 1.5f, 0.f, 1.f, 2.f);
+	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800);
+	EXPECT_EQ(123, r.x0);
+	EXPECT_EQ(252, r.x1);
+	EXPECT_EQ(198, r.y0);
+	EXPECT_EQ(402, r.y1);
+	EXPECT_FALSE(r.Empty());
+}
+
+TEST(LineMirror, AMirrorPastTheScreensEdgeKeepsOnlyWhatIsOnIt)
+{
+	float face[4][3];
+	Face(face, -9.f, 9.f, -9.f, 9.f, 2.f);
+	const MirrorPictureRect all = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800);
+	EXPECT_EQ(0, all.x0); EXPECT_EQ(1000, all.x1); EXPECT_EQ(0, all.y0); EXPECT_EQ(800, all.y1);
+	Face(face, 5.f, 6.f, 0.f, 1.f, 2.f);
+	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800).Empty());
+	Face(face, 0.f, 1.f, 5.f, 6.f, 2.f);
+	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800).Empty());
+}
+
+// [Doruk-Aksoy] Standing against a mirror puts one end behind the eye, where dividing by depth would fold it to the wrong side.
+TEST(LineMirror, AMirrorReachingBehindTheEyeKeepsTheWholePicture)
+{
+	float face[4][3];
+	Face(face, 0.f, 1.f, 0.f, 1.f, 2.f);
+	face[2][2] = face[3][2] = -1.f;
+	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800);
+	EXPECT_EQ(0, r.x0); EXPECT_EQ(1000, r.x1); EXPECT_EQ(0, r.y0); EXPECT_EQ(800, r.y1);
+}
+
+// [Doruk-Aksoy] SSNX MAP16 held 37 full-screen pictures, 591 MB at 1920x1080, for mirrors a few texels wide standing side by side.
+TEST(LineMirror, MirrorsApartOnScreenShareAPicture)
+{
+	std::vector<std::vector<MirrorPictureRect> > taken;
+	for (int i = 0; i < 37; i++) EXPECT_EQ(0, ComputeSharedMirrorPicture(taken, { i * 20, 0, i * 20 + 20, 50 }));
+	EXPECT_EQ(0, ComputeSharedMirrorPicture(taken, { 0, 50, 740, 90 }));
+	EXPECT_EQ(1u, taken.size());
+}
+
+// [Doruk-Aksoy] A mirror partly behind another would overwrite what the nearer one shows.
+TEST(LineMirror, MirrorsThatMeetOnScreenTakeTheirOwnPictures)
+{
+	std::vector<std::vector<MirrorPictureRect> > taken;
+	EXPECT_EQ(0, ComputeSharedMirrorPicture(taken, { 0, 0, 100, 100 }));
+	EXPECT_EQ(1, ComputeSharedMirrorPicture(taken, { 99, 99, 200, 200 }));
+	EXPECT_EQ(2, ComputeSharedMirrorPicture(taken, { 50, 50, 150, 150 }));
+	EXPECT_EQ(0, ComputeSharedMirrorPicture(taken, { 100, 0, 200, 99 }));
+	EXPECT_EQ(1, ComputeSharedMirrorPicture(taken, { 0, 0, 99, 100 }));
+}
