@@ -159,3 +159,35 @@ TEST(PlaneMirror, ABoxOutsideTheShownPartOfAPassIsSkipped)
 	const NdcWindow whole = ComputeShownWindow({ 0, 0, 1000, 800 }, 1000, 800);
 	EXPECT_FLOAT_EQ(1.f, whole.sx); EXPECT_FLOAT_EQ(1.f, whole.sy); EXPECT_FLOAT_EQ(0.f, whole.ox); EXPECT_FLOAT_EQ(0.f, whole.oy);
 }
+
+// [Doruk-Aksoy] The plane test must leave out just the boxes the corner test does, or a surface would go missing from a reflection.
+TEST(PlaneMirror, ThePlaneTestAgreesWithTheCornerTest)
+{
+	float m[16];
+	Perspective(m);
+	const float open[4] = { 0.f, 0.f, 0.f, 0.f };
+	const PassPlanes planes = ComputePassPlanes(m, open, open);
+	int shown = 0, hidden = 0;
+	for (int x = -30; x <= 30; x += 3)
+		for (int y = -30; y <= 30; y += 6)
+			for (int z = -130; z <= 20; z += 7)
+			{
+				const float mn[3] = { (float)x, (float)y, (float)z }, mx[3] = { x + 5.f, y + 4.f, z + 6.f };
+				const bool shows = ComputeBoxMayShow(planes, mn, mx);
+				EXPECT_EQ(ComputeBoxMayBeVisible(m, mn, mx), shows);
+				(shows ? shown : hidden)++;
+			}
+	EXPECT_GT(shown, 100);
+	EXPECT_GT(hidden, 100);
+}
+
+TEST(PlaneMirror, ABoxBehindTheGlassOrTheFloorDoesNotShow)
+{
+	float m[16];
+	Perspective(m);
+	const float open[4] = { 0.f, 0.f, 0.f, 0.f }, glass[4] = { 0.f, 0.f, -1.f, -12.f }, floor[4] = { 0.f, 1.f, 0.f, -2.f };
+	const float mn[3] = { -1.f, -1.f, -10.f }, mx[3] = { 1.f, 1.f, -5.f };
+	EXPECT_TRUE(ComputeBoxMayShow(ComputePassPlanes(m, open, open), mn, mx));
+	EXPECT_FALSE(ComputeBoxMayShow(ComputePassPlanes(m, glass, open), mn, mx));
+	EXPECT_FALSE(ComputeBoxMayShow(ComputePassPlanes(m, open, floor), mn, mx));
+}

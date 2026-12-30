@@ -630,7 +630,7 @@ int MirrorPassNode();
 // [Doruk-Aksoy] Whether a box can show in the pass being drawn: on its screen, in the texels of it that are read, and on the kept side of its clip planes.
 struct PassReach
 {
-	float mvp[16];
+	zx::hwrender::PassPlanes planes;
 	PassReach();
 	bool Shows(const float mn[3], const float mx[3]) const;
 };

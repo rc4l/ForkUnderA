@@ -80,6 +80,24 @@ bool ComputeBoxBehindPlane(const float plane[4], const float mn[3], const float 
 	return most < 0.f;
 }
 
+PassPlanes ComputePassPlanes(const float mvp[16], const float clip[4], const float level[4])
+{
+	PassPlanes out;
+	for (int i = 0; i < 4; i++)
+	{
+		const float x = mvp[i * 4], y = mvp[i * 4 + 1], z = mvp[i * 4 + 2], w = mvp[i * 4 + 3];
+		const float at[8] = { clip[i], level[i], w + x, w - x, w + y, w - y, z, w - z };
+		for (int p = 0; p < 8; p++) out.plane[p][i] = at[p];
+	}
+	return out;
+}
+
+bool ComputeBoxMayShow(const PassPlanes &planes, const float mn[3], const float mx[3])
+{
+	for (const auto &plane : planes.plane) if (ComputeBoxBehindPlane(plane, mn, mx)) return false;
+	return true;
+}
+
 NdcWindow ComputeShownWindow(const MirrorPictureRect &shown, int width, int height)
 {
 	if (shown.Empty() || width <= 0 || height <= 0) return { 1.f, 1.f, 0.f, 0.f };

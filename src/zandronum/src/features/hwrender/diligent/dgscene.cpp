@@ -1321,15 +1321,16 @@ CVAR(Bool, fua_dg_passcull, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 PassReach::PassReach()
 {
+	float mvp[16];
 	for (int i = 0; i < 16; i++) mvp[i] = g_mvp[i];
+	const float level[4] = { 0.f, g_pass.clipLevel[0], 0.f, g_pass.clipLevel[1] };
 	if (fua_dg_passcrop) ComputeApplyNdcWindow(ComputeShownWindow(g_pass.targets.shown, g_pass.targets.w, g_pass.targets.h), mvp);
+	planes = ComputePassPlanes(mvp, g_pass.clipPlane, level);
 }
 
 bool PassReach::Shows(const float mn[3], const float mx[3]) const
 {
-	if (!fua_dg_passcull) return true;
-	const float level[4] = { 0.f, g_pass.clipLevel[0], 0.f, g_pass.clipLevel[1] };
-	return !ComputeBoxBehindPlane(g_pass.clipPlane, mn, mx) && !ComputeBoxBehindPlane(level, mn, mx) && ComputeBoxMayBeVisible(mvp, mn, mx);
+	return !fua_dg_passcull || ComputeBoxMayShow(planes, mn, mx);
 }
 
 void ApplyPassViewport(Diligent::IDeviceContext *ctx)

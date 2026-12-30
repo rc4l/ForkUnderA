@@ -1150,28 +1150,26 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 	// [Doruk-Aksoy] A reflection has no walk of its own to go by, so what it cannot show is left out by its box, or each sorted every translucent surface of the level.
 	const PassReach reach;
 	const bool byBox = passSlot < 0;
+	int leftOut = 0;
 	for (unsigned i = 0; i < g_scene.blendBatches.Size(); i++)
 	{
 		SceneBatch &b = g_scene.batches[g_scene.blendBatches[i]];
 		if (!zx::levelmesh::ComputePassDraws(visBits, visWords, b.walkId, passSlot, walkSlots)) continue;
-		// [Doruk-Aksoy] Past the sky portal's reach as the opaque world is, or an unwalked portal pass sorted every translucent batch of the level.
-		if (SkyPortalLeavesOut(b.minX, b.maxX, b.minZ, b.maxZ)) continue;
-		// [rc4l] A blended batch with no binding is skipped whether or not bindless is on.
-		//
-		// Relaxing this looked harmless -- with the array carrying materials a batch needs no binding
-		// of its own -- and it is how translucent geometry that the old path deliberately dropped got
-		// drawn again, over the whole world, in whatever the array had at its slot.
-		// [rc4l] Re-resolved first, as the opaque pass does, or a minimise dropped every translucent surface until the next upload.
-		if (b.count == 0 || BatchSRB(b) == NULL) continue;
+		if (b.count == 0) continue;
 		// [Doruk-Aksoy] Sorted and layered where the shader draws it, for a piece its lift entry moved since it was baked.
 		float sortZ = b.sortZ, lo = b.minY, hi = b.maxY;
 		zx::levelmesh::ComputeLiftedSortSpan(zx::levelmesh::LevelLifts(), b.liftSlot, sortZ, lo, hi);
 		const float mn[3] = { b.minX, lo, b.minZ }, mx[3] = { b.maxX, hi, b.maxZ };
 		if (byBox && !reach.Shows(mn, mx))
 		{
-			ZX_COUNT("scene/blends_out_of_pass", "draws", 1);
+			leftOut++;
 			continue;
 		}
+		// [Doruk-Aksoy] Past the sky portal's reach as the opaque world is, or an unwalked portal pass sorted every translucent batch of the level.
+		if (SkyPortalLeavesOut(b.minX, b.maxX, b.minZ, b.maxZ)) continue;
+		// [rc4l] A blended batch with no binding is skipped whether or not bindless is on, or translucent geometry the old path dropped on purpose is drawn over the whole world.
+		// [rc4l] Re-resolved first, as the opaque pass does, or a minimise dropped every translucent surface until the next upload.
+		if (BatchSRB(b) == NULL) continue;
 		// [Doruk-Aksoy] Water's surface seen from below, or its underside from above: the walk marks a wall by the side facing the eye but a flat by its subsector, so both faces come this far.
 		const float normal[3] = { b.normX, b.normY, b.normZ };
 		if (cullsBacks && !b.wall.upright && zx::hwrender::ComputeFacesAway(normal, b.sortX, sortZ, b.sortY, cx, cz, cy))
@@ -1193,6 +1191,8 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		d.dist = dx*dx + dy*dy + dz*dz;
 		list.Push(d);
 	}
+
+	ZX_COUNT("scene/blends_out_of_pass", "draws", leftOut);
 
 	if (g_scene.dynReady)
 	{
