@@ -3150,7 +3150,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 	else if (dontmove)
 	{
 		if (actor->movecount > 0) actor->movecount--;
-		if (gait != NULL && !NETWORK_InClientMode()) zx::finechase::Watch (actor, *gait);
+		if (gait != NULL && !zx::net::InClientMode()) zx::finechase::Watch (actor, *gait);
 	}
 	
 	// make active sound

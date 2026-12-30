@@ -16,7 +16,6 @@
 #include "m_random.h"
 #include "p_enemy.h"
 #include "p_local.h"
-#include "sv_commands.h"
 #include "tables.h"
 #include "features/chase-trim/chasetrim.h"
 #include "features/fine-chase/computation/stance_compute.h"
@@ -378,8 +377,7 @@ bool StartsElsewhere(AActor *actor, FState *calling, bool staggers)
 	const int pick = pr_finechase(count);
 	if (pick == 0)
 		return false;
-	if (zx::net::IsServer())
-		SERVERCOMMANDS_SetThingFrame(actor, frames[pick]);
+	zx::netreplication::SendThingFrame(actor, frames[pick]);
 	actor->SetState(frames[pick]);
 	return true;
 }
