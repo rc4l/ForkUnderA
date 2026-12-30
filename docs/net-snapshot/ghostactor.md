@@ -606,7 +606,8 @@ the records about the tic, past the newest along its velocity, and before the ol
 mirror's seed, back along that one's; a missile's from its Death on where that has it.
 Placed there, it isn't also moved back by its owed tics, which a record's set and `ms_RunBetween`
 still do, as they place nothing; both moves put a spawn replay's early smoke behind its spawn spot
-(c44h). A mirror whose
+(c44h). But a missile that stopped has theirs made where its Death was too (`MsDeadPlace`), as after
+a burst it can be drawn tics short of its hit when the record of its Death is set. A mirror whose
 places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`),
 as every step would spawn at one spot (c44d12).
 

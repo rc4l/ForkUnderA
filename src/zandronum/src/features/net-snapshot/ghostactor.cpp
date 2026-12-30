@@ -7380,6 +7380,9 @@ static void ms_TakeLeftRecord(unsigned int id, AActor* pActor, MsRing* pRing)
 	FState* const pWire = ghost_StateFromIndex(pActor, pose.stateIdx);
 	g_mirrorEventSeq[id] = pose.eventSeq;
 	g_mirrorSyncedState[id] = pose.stateIdx;
+	pActor->velx = ComputeHeldVelocity(pActor->velx, pose.vx);
+	pActor->vely = ComputeHeldVelocity(pActor->vely, pose.vy);
+	pActor->velz = ComputeHeldVelocity(pActor->velz, pose.vz);
 	ReadLeftGhost(id);
 	if (RecordEnds(false, pose.misc))
 		ghost_RunEnd(id, pActor, pWire, pose);
@@ -7784,6 +7787,32 @@ static int ms_DepartureCut(const AActor* pActor, const FState* pHead, const FSta
 		ms_Shortest(pHead));
 }
 
+namespace {
+// [Kaori-Chani] Stands a missile that stopped where its Death was on the draw's tic while a
+// record's frames run there, as its steps' do (ms_SpawnAt), as it may be drawn short of that yet.
+struct MsDeadPlace
+{
+	AActor* const pActor;
+	const fixed_t here[3];
+	bool bPlaced;
+	MsDeadPlace(AActor* p, const FState* pState) : pActor(p), here{ p->x, p->y, p->z }
+	{
+		fixed_t at[3];
+		bPlaced = ((p->GetDefault()->flags & MF_MISSILE) != 0)
+			&& (p->velx == 0) && (p->vely == 0) && (p->velz == 0)
+			&& ms_RunsAhead(pState, p) && ms_PathAt(p, g_msDrawTic, at)
+			&& ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
+		if (bPlaced)
+			ms_PlaceAt(p, at[0], at[1], at[2]);
+	}
+	~MsDeadPlace()
+	{
+		if (bPlaced && ((pActor->ObjectFlags & OF_EuthanizeMe) == 0))
+			ms_PlaceAt(pActor, here[0], here[1], here[2]);
+	}
+};
+}
+
 // [Kaori-Chani] A record's set, its state's action run on the server tic it was entered, as an
 // advance step's runs on the step's (MirrorDrawTic), for the mirror at id (0: looked up); returns
 // the tics it aged the state by.
@@ -7797,6 +7826,7 @@ static unsigned int ms_SetAtEntry(AActor* pActor, unsigned int id, FState* pStat
 	g_msDrawFor = pActor;
 	g_msDrawTic = entryTic;
 	g_msDrawId = id;
+	const MsDeadPlace place(pActor, pState);
 	const unsigned int aged = ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics,
 		ageTics, pAgeRing, pushTic);
 	g_msDrawFor = pWas;
@@ -7846,6 +7876,7 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, FState* pFirst, const FS
 		g_msDrawFor = pActor;
 		g_msDrawTic = at[k];
 		g_msDrawId = ring.id;
+		const MsDeadPlace place(pActor, pPath[k]);
 		const bool bAlive = ms_SetStateSpawning(pActor, pPath[k], ms_Owed(at[k]));
 		g_msDrawFor = pWas;
 		g_msDrawTic = wasTic;
