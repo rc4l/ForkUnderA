@@ -17,6 +17,7 @@
 // Per-client snapshot state: each client is delta'd against `sent`, and its
 // acks fold into `believed` (clienttrack.md, The model).
 
+#include "features/net-snapshot/computation/ack_compute.h"	// [Kaori-Chani] SnapTicSet
 #include "features/net-snapshot/format.h"
 #include "features/net-snapshot/viewpoints.h"	// [Kaori-Chani] SnapViewSet
 #include "features/net-snapshot/computation/interest_compute.h"	// bands, priority hints, constants
@@ -387,6 +388,10 @@ bool HeldUnleft(unsigned int id);
 // [Kaori-Chani] Whether a client has acknowledged all of an entity's record as captured, or is no
 // client to wait for (ended.md).
 bool RecordTold(unsigned int client, const SnapEntityState& cur);
+
+// [Kaori-Chani] Joins to `tics` the game tics whose datagrams a client has not acknowledged, those
+// still in flight and those lost (ended.md).
+void TicsInDoubt(unsigned int client, SnapTicSet& tics);
 
 // [Kaori-Chani] Those deaths split by whether the state they named shows a sprite or TNT1, each
 // [never sent, cut short], with both kinds by class id, NULL before the first (B.23).
