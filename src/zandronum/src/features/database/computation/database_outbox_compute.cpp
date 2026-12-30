@@ -224,6 +224,26 @@ void ComputeDatabaseOutboxClose(DatabaseOutbox &outbox)
 	outbox.server.clear();
 }
 
+DatabaseReplay ComputeDatabaseOutboxApplyLeftover(DatabaseStatements &shared, DatabaseOutbox &orphan, const std::vector<DatabaseBatch> &leftover, uint64_t nextSeq, std::string &error)
+{
+	DatabaseReplay replay;
+	uint64_t done = 0;
+	for (const DatabaseBatch &batch : leftover)
+	{
+		const DatabaseApplyResult result = ComputeDatabaseApplyBatch(shared, orphan.server, batch, error);
+		if (result != DatabaseApplyResult::Applied && result != DatabaseApplyResult::AlreadyApplied)
+		{
+			replay.all = false;
+			break;
+		}
+		replay.applied += result == DatabaseApplyResult::Applied ? 1 : 0;
+		done = batch.seq;
+	}
+	if (done > 0)
+		ComputeDatabaseOutboxAppend(orphan, {}, nextSeq, done);
+	return replay;
+}
+
 int ComputeDatabaseOutboxReplayOrphans(DatabaseStatements &shared, const std::string &databasePath, int slots, int ownSlot, std::string &error, std::vector<std::string> *unreadable)
 {
 	int replayed = 0;
@@ -240,17 +260,7 @@ int ComputeDatabaseOutboxReplayOrphans(DatabaseStatements &shared, const std::st
 			unreadable->push_back(path);
 		if (opened != DatabaseOutboxOpen::Opened)
 			continue;
-		uint64_t done = 0;
-		for (const DatabaseBatch &batch : leftover)
-		{
-			const DatabaseApplyResult result = ComputeDatabaseApplyBatch(shared, orphan.server, batch, error);
-			if (result != DatabaseApplyResult::Applied && result != DatabaseApplyResult::AlreadyApplied)
-				break;
-			replayed += result == DatabaseApplyResult::Applied ? 1 : 0;
-			done = batch.seq;
-		}
-		if (done > 0)
-			ComputeDatabaseOutboxAppend(orphan, {}, nextSeq, done);
+		replayed += ComputeDatabaseOutboxApplyLeftover(shared, orphan, leftover, nextSeq, error).applied;
 	}
 	return replayed;
 }

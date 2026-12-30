@@ -139,6 +139,26 @@ void watchStall(DatabaseStore &store)
 	}
 }
 
+// [Doruk-Aksoy] Gives up the accounts that left, behind the last batch the file has yet to take; an open mod transaction may hold their saves, so it is waited for.
+void releaseLeaving(DatabaseStore &store)
+{
+	if (store.leaving.empty() || store.queue.batcher.modOpen)
+		return;
+	const uint64_t after = store.queue.pending.empty() ? 0 : store.queue.pending.back().seq;
+	for (const std::string &account : store.leaving)
+		ComputeDatabaseSessionRelease(store.sessions, account, after);
+	store.leaving.clear();
+	ComputeDatabaseWriterNudge(store.writer);
+}
+
+std::string joined(const std::vector<std::string> &names)
+{
+	std::string all;
+	for (const std::string &name : names)
+		all += (all.empty() ? "" : ", ") + name;
+	return all.empty() ? "none" : all;
+}
+
 // [Doruk-Aksoy] The file's page use as megabytes, to one decimal.
 std::string megabytes(int64_t pages, int64_t pageSize)
 {
@@ -168,7 +188,7 @@ void watchFull(DatabaseStore &store)
 
 }
 
-bool ComputeDatabaseStoreOpen(DatabaseStore &store, const std::string &databasePath, const std::string &outboxStem, const std::vector<std::string> &writerPragmas, DatabaseStatements &reader, double wallSeconds)
+bool ComputeDatabaseStoreOpen(DatabaseStore &store, const std::string &databasePath, const std::string &outboxStem, const std::vector<std::string> &writerPragmas, DatabaseStatements &reader, double wallSeconds, bool accountsRecorded)
 {
 	std::lock_guard<std::mutex> lock(store.mutex);
 	std::vector<DatabaseBatch> leftover;
@@ -211,6 +231,16 @@ bool ComputeDatabaseStoreOpen(DatabaseStore &store, const std::string &databaseP
 			say(store, "Applied " + std::to_string(replayed) + " database batch(es) a stopped server left in its outbox.");
 		ComputeDatabasePruneMarkers(shared, nowSeconds() - kDatabaseMarkerHorizonSeconds);
 	};
+	store.accountsRecorded = accountsRecorded;
+	store.leaving.clear();
+	ComputeDatabaseSessionsReset(store.sessions, { store.outbox.server, slot }, outboxStem, leftover.empty() ? 0 : leftover.back().seq);
+	store.writer.errands = [&store](DatabaseStatements &shared, uint64_t applied) {
+		std::string error;
+		const int wait = ComputeDatabaseSessionsWork(store.sessions, shared, applied, error);
+		if (!error.empty())
+			say(store, "The database file could not record which server an account is on (" + error + "); until it can, one account may play on two servers at once.");
+		return wait;
+	};
 	if (!ComputeDatabaseWriterStart(store.writer, databasePath.c_str(), store.outbox.server, writerPragmas, 100))
 	{
 		ComputeDatabaseOutboxClose(store.outbox);
@@ -224,6 +254,7 @@ bool ComputeDatabaseStoreOpen(DatabaseStore &store, const std::string &databaseP
 	store.stallSince = std::chrono::steady_clock::now();
 	store.stallApplied = 0;
 	store.stallWarned = false;
+	++store.openings;
 	store.open = true;
 	return true;
 }
@@ -258,6 +289,7 @@ void ComputeDatabaseStoreTicEnd(DatabaseStore &store, double wallSeconds)
 	if (!store.open)
 		return;
 	flushTic(store, wallSeconds);
+	releaseLeaving(store);
 	watchStall(store);
 	watchFull(store);
 	const std::string error = ComputeDatabaseWriterLastError(store.writer);
@@ -304,6 +336,29 @@ bool ComputeDatabaseStoreRank(DatabaseStore &store, DatabaseStatements &reader, 
 	return snapshot.ok && ComputeDatabaseMergedRank(reader, store.queue.overlay, snapshot.applied, ns, key, descending, rank);
 }
 
+void ComputeDatabaseStoreAskAccount(DatabaseStore &store, const std::string &account)
+{
+	std::lock_guard<std::mutex> lock(store.mutex);
+	if (!store.open || !store.accountsRecorded)
+		return;
+	store.leaving.erase(account);
+	ComputeDatabaseSessionAsk(store.sessions, account);
+	ComputeDatabaseWriterNudge(store.writer);
+}
+
+DatabaseSessionState ComputeDatabaseStoreAccount(DatabaseStore &store, const std::string &account)
+{
+	std::lock_guard<std::mutex> lock(store.mutex);
+	return store.open && store.accountsRecorded ? ComputeDatabaseSessionStateOf(store.sessions, account) : DatabaseSessionState::None;
+}
+
+void ComputeDatabaseStoreReleaseAccount(DatabaseStore &store, const std::string &account)
+{
+	std::lock_guard<std::mutex> lock(store.mutex);
+	if (store.open && store.accountsRecorded)
+		store.leaving.insert(account);
+}
+
 void ComputeDatabaseStoreClose(DatabaseStore &store, double wallSeconds, int drainMs)
 {
 	std::lock_guard<std::mutex> lock(store.mutex);
@@ -319,6 +374,7 @@ void ComputeDatabaseStoreClose(DatabaseStore &store, double wallSeconds, int dra
 	store.queue = DatabaseQueue();
 	store.unsaved.clear();
 	store.writer.maintenance = nullptr;
+	store.writer.errands = nullptr;
 	store.slot = -1;
 	store.open = false;
 }
@@ -336,9 +392,14 @@ std::vector<std::string> ComputeDatabaseStoreStatus(DatabaseStore &store)
 	std::lock_guard<std::mutex> lock(store.mutex);
 	if (!store.open)
 		return { "Database writes: direct (no queue)." };
+	const auto accountsIn = [&store](DatabaseSessionState state) { return joined(ComputeDatabaseSessionsIn(store.sessions, state)); };
 	std::vector<std::string> status = {
 		"Database writes: queued through outbox slot " + std::to_string(store.slot) + " (" + store.outbox.path + ")",
 		"Server id: " + store.outbox.server,
+		store.accountsRecorded ? "Accounts on this server: " + accountsIn(DatabaseSessionState::Held)
+			: std::string("Accounts are not kept to one server at a time (fua_db_sessions 0)."),
+		"Accounts still on another server: " + accountsIn(DatabaseSessionState::Elsewhere),
+		"Accounts leaving, their saves on the way to the file: " + accountsIn(DatabaseSessionState::Releasing),
 		"Batches waiting for the shared file: " + std::to_string(store.queue.pending.size()) + " (writer holds " + std::to_string(ComputeDatabaseWriterQueued(store.writer)) +
 			", not yet in the outbox " + std::to_string(store.unsaved.size()) + ")",
 		"Last applied batch: " + std::to_string(store.writer.applied.load()) + ", next: " + std::to_string(store.queue.nextSeq),

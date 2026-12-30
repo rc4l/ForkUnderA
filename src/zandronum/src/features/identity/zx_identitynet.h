@@ -31,8 +31,16 @@ bool SERVER_FuaAuthReadHello( ULONG ulClient, BYTESTREAM_s *pByteStream );
 // Server: append this slot's stored challenge to the message already being written.
 void SERVER_FuaAuthWriteChallenge( ULONG ulClient, BYTESTREAM_s *pByteStream );
 
-// Server: read and judge the proof, establishing the account when it checks out.
-bool SERVER_FuaAuthReadProof( ULONG ulClient, BYTESTREAM_s *pByteStream );
+// [Doruk-Aksoy] What a client's proof came to: its account waits for features/account-sessions to let it in, or was let in before.
+enum class FuaProof
+{
+	Rejected,
+	Waiting,
+	Established,
+};
+
+// Server: read and judge the proof, naming the account when it checks out.
+FuaProof SERVER_FuaAuthReadProof( ULONG ulClient, BYTESTREAM_s *pByteStream );
 
 // Server: forget a slot's challenge, so the next occupant is issued its own.
 void SERVER_FuaAuthClearChallenge( ULONG ulClient );

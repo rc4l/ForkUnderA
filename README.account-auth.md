@@ -51,8 +51,12 @@ One folder per user, shared by every copy of the engine on the machine, includin
 | Linux | `~/.config/ForkUnderA/identity/` |
 
 `client-account-auth.key` is the player. `server-account-auth.key` is the identity their server presents when they
-host. Numbered files like `client-auth.2.key` belong to a second copy of the engine running at the
+host. Numbered files like `client-account-auth.2.key` belong to a second copy of the engine running at the
 same time, so two windows are two players.
+
+Older builds also moved on to a numbered key whenever the engine restarted itself, as it does when a join needs
+other files. If your progress on a server seems gone after updating, it is on one of those. Close the game, keep a
+copy of the whole folder, and give the numbered file the name `client-account-auth.key` in place of the first one.
 
 ## Transferring an account
 
