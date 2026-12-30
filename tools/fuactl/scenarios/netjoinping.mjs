@@ -11,7 +11,7 @@ import { buildWadDownloadWad } from "./waddownload.mjs";
 // [Kaori-Chani] Under the 3 seconds after which a client asks again, so each stage is asked once.
 export const PING = 1500;
 // [Kaori-Chani] The connect, the authentication and the snapshot's request take a round trip each,
-// where one alone was slowed.
+// where none was slowed.
 export const MIN_TRIPS = 2.5;
 
 // [Kaori-Chani] The fault from how long each joiner took from its connect to the level, in ms.
