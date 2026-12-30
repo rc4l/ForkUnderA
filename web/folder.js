@@ -3,12 +3,11 @@
 
 (function (root) {
   const { database } = typeof require === 'function' ? require('./db.js') : root.FuaDb;
+  const { COPY } = typeof require === 'function' ? require('./copies.js') : root.FuaCopies;
   const DB = 'fua-folder', STORE = 'folder', KEY = 'chosen';
   // [rc4l] How deep and how far a search goes, for a player who gives a folder with everything in it.
   const DEPTH = 5, ENTRIES = 20000;
   const ACCESS = { mode: 'readwrite' };
-  // [rc4l] A copy's states, as zx_pagefolder_web.cpp reads them.
-  const COPY = { running: 0, copied: 1, notThere: 2 };
 
   // [rc4l] Every file called name (in lower case) under dir, the nearest first; a folder that cannot be read is passed over.
   async function find(dir, name, { depth = DEPTH, entries = ENTRIES } = {}) {
@@ -101,33 +100,20 @@
     };
   }
 
-  // [rc4l] The folder as the engine's downloads use it (Module.fuaFolder, zx_pagefolder_web.cpp): copy starts one into the engine's file system and state follows it, drop ends one early, and save keeps a finished download.
-  function forEngine(given, FS, log) {
-    const copies = new Map();
-    let last = 0;
-    async function read(id, name, dest) {
-      const [file] = await given.find(name.toLowerCase());
-      const data = file && new Uint8Array(await file.arrayBuffer());
-      if (!copies.has(id)) return;
-      if (data) FS.writeFile(dest, data);
-      copies.set(id, data ? COPY.copied : COPY.notThere);
-    }
+  // [rc4l] The folder as the engine's downloads use it (Module.fuaFolder, zx_pagefolder_web.cpp): copy starts one into the engine's file system and gives its number, and save keeps a finished download.
+  function forEngine(given, copies, FS, log) {
     return {
-      copy(name, dest) {
-        const id = ++last;
-        copies.set(id, COPY.running);
-        read(id, name, dest).catch((e) => {
+      copy: (name, dest) => copies.start(async (copy) => {
+        try {
+          const [file] = await given.find(name.toLowerCase());
+          const data = file && new Uint8Array(await file.arrayBuffer());
+          if (data && !copy.dropped) FS.writeFile(dest, data);
+          return data ? COPY.copied : COPY.notThere;
+        } catch (e) {
           log(`${name} could not be read from your folder: ${e.message || e}`);
-          if (copies.has(id)) copies.set(id, COPY.notThere);
-        });
-        return id;
-      },
-      state(id) {
-        const state = copies.get(id) ?? COPY.notThere;
-        if (state !== COPY.running) copies.delete(id);
-        return state;
-      },
-      drop(id) { copies.delete(id); },
+          return COPY.notThere;
+        }
+      }),
       save(path) {
         const name = path.split('/').pop();
         return given.add(name, FS.readFile(path)).then(
@@ -137,7 +123,7 @@
     };
   }
 
-  const api = { COPY, find, fromEntry, record, folder, forEngine };
+  const api = { find, fromEntry, record, folder, forEngine };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.FuaFolder = api;
 })(typeof window !== 'undefined' ? window : globalThis);

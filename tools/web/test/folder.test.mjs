@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const { COPY, find, folder, forEngine, fromEntry, record } = createRequire(import.meta.url)('../../../web/folder.js');
+const require = createRequire(import.meta.url);
+const { COPY, copies } = require('../../../web/copies.js');
+const { find, folder, forEngine, fromEntry, record } = require('../../../web/folder.js');
 
 // [rc4l] A folder as Chrome's picker gives it, its files kept in memory and its permission answered by the test.
 function disk(name, contents = {}, { state = 'granted', allows = 'granted' } = {}) {
@@ -105,30 +107,29 @@ async function engine(contents) {
   const f = folder({ kept: remembered(), picker: async () => disk('Games', contents) });
   await f.choose();
   const FS = { writeFile: (p, d) => { written[p] = [...d]; }, readFile: () => Uint8Array.of(7) };
-  return { f, written, said, module: forEngine(f, FS, (l) => said.push(l)) };
+  const all = copies();
+  return { f, written, said, all, module: forEngine(f, all, FS, (l) => said.push(l)) };
 }
 
 test('the engine copies a file out of the folder and is told once it is there', async () => {
-  const { module, written } = await engine({ 'Brutal.WAD': [1, 2] });
+  const { module, all, written } = await engine({ 'Brutal.WAD': [1, 2] });
   const id = module.copy('brutal.wad', '/pwads/brutal.wad.part');
-  assert.equal(module.state(id), COPY.running);
+  assert.equal(all.state(id), COPY.running);
   await settled();
-  assert.equal(module.state(id), COPY.copied);
+  assert.equal(all.state(id), COPY.copied);
   assert.deepEqual(written, { '/pwads/brutal.wad.part': [1, 2] });
   const none = module.copy('other.wad', '/x');
   await settled();
-  assert.equal(module.state(none), COPY.notThere);
-  assert.equal(module.state(99), COPY.notThere);
+  assert.equal(all.state(none), COPY.notThere);
 });
 
 test('a copy dropped early writes nothing, and one that cannot be read counts as not there', async () => {
-  const { module, written, said } = await engine({ 'a.wad': [1], 'bad.wad': { kind: 'file', name: 'bad.wad', getFile: async () => ({ arrayBuffer: async () => { throw new Error('NotReadableError'); } }) } });
-  module.drop(module.copy('a.wad', '/a'));
+  const { module, all, written, said } = await engine({ 'a.wad': [1], 'bad.wad': { kind: 'file', name: 'bad.wad', getFile: async () => ({ arrayBuffer: async () => { throw new Error('NotReadableError'); } }) } });
+  all.drop(module.copy('a.wad', '/a'));
   const bad = module.copy('bad.wad', '/b');
-  module.drop(module.copy('bad.wad', '/c'));
   await settled();
   assert.deepEqual(written, {});
-  assert.equal(module.state(bad), COPY.notThere);
+  assert.equal(all.state(bad), COPY.notThere);
   assert.match(said[0], /bad\.wad could not be read from your folder: NotReadableError/);
 });
 

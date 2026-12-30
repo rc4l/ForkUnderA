@@ -16,7 +16,7 @@ registry's WebSocket.
   unless a download or a rejoin still uses it.
 - **A server** (`zx_webrtcserver.cpp`, libdatachannel) answers an offer the registry passes on
   (`SERVERREGISTRY_WEBRTCOFFER`) with one on UDP game port + 10000 (`ComputeWebRtcPort`), sent back as
-  `SERVER_SERVERREGISTRY_WEBRTCANSWER`. ICE asks the registry's STUN for its public address. A browser is
+  `SERVER_SERVERREGISTRY_WEBRTCANSWER`. ICE asks the registry's STUN, by the registry's name, for its public IPv4 and IPv6 addresses. A browser is
   known by its real address once its `game` channel opens, and its packets are capped at 1200 bytes
   (`ComputeClientPacketSize`), under what a data channel carries whole; `sv_maxpacketsize` is unchanged.
   A connection whose game channel has not opened in 20 seconds, or that has gone 60 seconds with neither a
@@ -28,7 +28,8 @@ registry's WebSocket.
   and the server pipes the channel to wad-serve over a loopback socket (`ServeAdopted`, on the pump's own
   thread), counted against the browser's own address. A browser may have two wad channels open, and each
   passes at most a request's 8 KB to wad-serve. `BROWSER_GetDirectDownloadURL` gives the server's game address in a browser build,
-  and `HttpGetToFile` (`features/net/zx_netweb.cpp`) hands the fetch to `FetchUrl`, which fetches over that server's connection.
+  and `HttpGetToFile` (`features/net/zx_netweb.cpp`) hands a fetch the page's own site cannot give to `FetchUrl`, which
+  fetches over that server's connection.
 - **The registry** (`server-registry/browserrelay.cpp`) answers STUN on its UDP port and takes browsers'
   WebSockets on the same TCP port. A browser may only ask it for the list and ask listed servers for their
   launcher details (`ComputeBrowserRoute`), within per-browser and per-server rate windows; each browser has a
@@ -59,8 +60,8 @@ registry's WebSocket.
 - `features/net-transport/recvthread.cpp`: `QueueDatagram`.
 - `features/server-browser/browser.cpp`: `BROWSER_GetServerRegistryHost`, and the download address above,
   which a browser build turns on (`BROWSER_SetFetchesByGameAddress`).
-- `features/net/zx_netweb.cpp`: a browser build's `HttpGetToFile` hands each fetch to this feature
-  (`SetBrowserFetcher`).
+- `features/net/zx_netweb.cpp`: a browser build's `HttpGetToFile` hands this feature each fetch that is not from
+  the page's own site (`SetBrowserFetcher`).
 - The registry, the server browser and `features/net` sit below this feature, so it reaches them directly
   and they reach it only through what it installs (`tools/layering_tripwire.py`).
 - `features/wad-serve/zx_wadserve.cpp`: `ServeAdopted`.
