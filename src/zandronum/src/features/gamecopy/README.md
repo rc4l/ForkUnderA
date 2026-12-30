@@ -64,7 +64,7 @@ never reads what that tic is changing.
   (`ComputeMapScanUntrusted`), not the actors' while ghost mirrors are relinked at each fill
   (`ComputeActorScanUntrusted`); a server write it parses after the scan (`features/net-client` `NoteMapWrite`, the
   stamp's `mapWrites`) voids that fill's trust, as does any change noted since (the stamp's `notes`), which an actor the
-  parse spawns may make (scenario netskyboxwall), and any server
+  parse spawns may make (scenario netskyboxwall) and a map reset does (`NoteMapLoaded`, scenario netresettotals), and any server
   packet it parses after the scan (`CopyPackets`, the stamp's `packets`) voids the actors' half and its pre-taken
   records, since a legacy command sets an actor's state or moves it. Its fill lists the changed
   sectors, sides and lines and the sides holding decals from their logs itself, as a tic's end does

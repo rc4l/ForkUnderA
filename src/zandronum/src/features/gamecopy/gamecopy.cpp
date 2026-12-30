@@ -1819,8 +1819,10 @@ void NoteLineChanged(const line_t *line)
 	ComputeLogNote(g_linesNoted.log, i);
 }
 
+// [Doruk-Aksoy] Counted as a note, so a map reset a threaded client parses at its take-back voids the tic's end scan.
 void NoteMapLoaded()
 {
+	g_notes++;
 	g_sectorsNoted.log.whole = g_sidesNoted.log.whole = g_linesNoted.log.whole = true;
 	NoteSubsectorsLoaded();
 	ResetDecalSides();
