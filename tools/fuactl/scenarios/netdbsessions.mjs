@@ -12,7 +12,7 @@ import { launchInstance, stopInstance, enginePid } from "../src/launch.mjs";
 import { attach } from "../src/session.mjs";
 import { clientLaunch, clientPlaying, gamePortFor, joinGame, readEngineLog, serverArgs, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { setSuspended } from "../src/suspend.mjs";
-import { runScenarioIfMain, runPool, FREEDOOM2 } from "../src/template.mjs";
+import { assertLaunchMode, runScenarioIfMain, runPool, FREEDOOM2 } from "../src/template.mjs";
 import { scaled } from "../src/timeouts.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 import * as cap from "../src/capture.mjs";
@@ -58,8 +58,8 @@ export function savedIn(file, account) {
 
 // [Doruk-Aksoy] One config's engines, all stopped at its end, a held one let go first.
 class Machine {
-  constructor(pk3Path, port, dir) {
-    Object.assign(this, { pk3Path, port, dir, file: path.join(dir, "shared.db").replace(/\\/g, "/"), all: [] });
+  constructor(pk3Path, port, dir, api = "vulkan") {
+    Object.assign(this, { pk3Path, port, dir, api, file: path.join(dir, "shared.db").replace(/\\/g, "/"), all: [] });
     this.serverDir = writeProfile(path.join(dir, "host"), "server");
   }
 
@@ -79,11 +79,12 @@ class Machine {
   async client(number, seed = null, { folder = number, extras = false } = {}) {
     const userDir = path.join(this.dir, `client${folder}`);
     if (seed) writeProfile(userDir, "client", seed);
-    const set = { iwad: FREEDOOM2, files: [this.pk3Path], basePort: this.port, gamePort: 0 };
+    const set = { iwad: FREEDOOM2, files: [this.pk3Path], basePort: this.port, gamePort: 0, api: this.api };
     const inst = await launchInstance(clientLaunch(set, number, { via: "console", userDir, startCvars: { autoloadlights: extras, autoloadbrightmaps: extras } }));
     const cl = { inst, player: -1 };
     this.all.push(cl);
     cl.c = await attach(inst);
+    await assertLaunchMode(cl.c, `client ${number}`, this.api, "client");
     return cl;
   }
 
@@ -249,16 +250,16 @@ export async function compareNetDbSessions({ configs = CONFIGS, port }) {
   const dir = tempDir("fua-netdbsessions-");
   const pk3Path = path.join(dir, "dbsess.pk3");
   fs.writeFileSync(pk3Path, buildDbSessPk3());
-  // [Doruk-Aksoy] Two configs at a time, each on ports and a file of its own.
-  const results = await runPool(configs, 2, async ({ name }, worker) => {
+  // [Doruk-Aksoy] Two configs at a time, the longest first, each on ports and a file of its own.
+  const results = await runPool(configs, 2, async ({ name, api }, worker) => {
     const lines = [];
     const check = (what, ok, detail = "") => lines.push(`${ok ? "PASS" : "FAIL"}  ${name}: ${what}${detail ? `  (${detail})` : ""}`);
     const own = path.join(dir, name);
     fs.mkdirSync(own);
-    const m = new Machine(pk3Path, port + PORTS_PER_CONFIG * worker, own);
+    const m = new Machine(pk3Path, port + PORTS_PER_CONFIG * worker, own, api);
     try { await CASES[name](m, check); } catch (e) { check("ran to its end", false, e.message); } finally { await m.close(); }
     return lines;
-  });
+  }, { cost: ({ name }) => (name === "handover" ? 1 : 0) });
   const lines = results.flat();
   return { lines, failed: lines.filter((l) => l.startsWith("FAIL")).length };
 }
