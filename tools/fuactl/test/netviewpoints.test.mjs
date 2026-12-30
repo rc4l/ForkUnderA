@@ -1,8 +1,8 @@
 // [Kaori-Chani] netviewpoints' judging: how old a client's place for a monster is, and the faults.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ageOf, bloodSeen, BACK, buildPk3, FEWEST, FRESH, groupFaults, groupStats, inBox, MAPS,
-  lastTiers, quantile, SLOW, tierFaults } from "../scenarios/netviewpoints.mjs";
+import { ageOf, bloodSeen, BACK, buildPk3, CULL, FEWEST, FRESH, groupFaults, groupStats, HALL,
+  inBox, MAPS, lastTiers, quantile, SLOW, tierFaults } from "../scenarios/netviewpoints.mjs";
 
 // [Kaori-Chani] A walker going 4 units a tic, its frame changing every 8.
 const at = (tic) => ({ c: "ZxWalker", netid: 7, x: 9000 + tic * 4, y: 100,
@@ -62,6 +62,12 @@ test("quantiles, and none of nothing", () => {
   assert.equal(quantile([3, 1, 2], 0.5), 2);
   assert.equal(quantile([3, 1, 2], 1), 3);
   assert.ok(Number.isNaN(quantile([], 0.5)));
+});
+
+test("the skybox's hall is behind its view, past its near ring and in a mirror's cull", () => {
+  assert.ok(HALL.view - HALL.pen > 1024);
+  assert.ok(HALL.length + (HALL.length - HALL.view) < CULL);
+  assert.ok(HALL.x - 1024 > CULL);
 });
 
 test("every map builds, its groups apart", () => {
