@@ -31,8 +31,8 @@
 <p><strong>FUA only</strong> among Zandronum versions, except where a row says it is Zandronum's. Most keywords come from UZDoom
 under UZDoom's names, so a UZDoom <code>MAPINFO</code> or <code>ZMAPINFO</code> that uses them loads as written.</p>
 <p><strong>Works in netgames.</strong> Every machine reads the same lumps. What changes gameplay is decided by the server; what
-changes the picture or the sound is applied by each machine. A server refuses a client whose <code>MAPINFO</code> or
-<code>ZMAPINFO</code> lumps are not the same as its own, unless <code>sv_pure</code> is off.</p>
+changes the picture or the sound is applied by each machine. A server refuses a client whose <code>MAPINFO</code>,
+<code>ZMAPINFO</code> or <code>UMAPINFO</code> lumps, or the lumps they include, are not the same as its own, unless <code>sv_pure</code> is off.</p>
 </blockquote>
 <h2 id="usage">Usage</h2>
 <p>This page lists what ForkUnderA adds to <code>MAPINFO</code> and <code>ZMAPINFO</code> on top of Zandronum. Everything Zandronum
