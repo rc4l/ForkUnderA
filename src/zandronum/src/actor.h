@@ -65,6 +65,7 @@
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeBobPosition, ComputeBobStrength
 #include "features/decorate-uzdoom/computation/exactvalue_compute.h"   // [Doruk-Aksoy] ExactValue
 #include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight
+#include "features/smooth-steps/computation/stepglide_compute.h"   // [Doruk-Aksoy] StepGlide
 #include "features/burrow/computation/burrow_compute.h"   // [MGOOOOOO] zx::burrow::BurrowRun
 #include "features/actor-hold/computation/hold_compute.h"   // [Doruk-Aksoy] HoldRun
 
@@ -731,6 +732,8 @@ enum
 	FUAF_SMARTCHASE		= 0x02000000,	// [Doruk-Aksoy] FUA_SMARTCHASE: finds its way to players round walls, with features/smart-chase's maps
 	FUAF_NOSMARTCHASE	= 0x04000000,	// [Doruk-Aksoy] FUA_NOSMARTCHASE: keeps the plain chase even where sv_fua_smartchase 2 gives every monster the maps
 	FUAF_HELD			= 0x08000000,	// [Doruk-Aksoy] features/actor-hold: its state clock stands still, set by fua_HoldActor alone and by no flag name
+	FUAF_SMOOTHSTEPS	= 0x10000000,	// [Doruk-Aksoy] FUA_SMOOTHSTEPS: its steps are drawn as one even motion, with features/smooth-steps
+	FUAF_NOSMOOTHSTEPS	= 0x20000000,	// [Doruk-Aksoy] FUA_NOSMOOTHSTEPS: drawn step by step even where cl_fua_smoothsteps 2 smooths every monster
 };
 
 // [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: the movement-model flag
@@ -1537,6 +1540,7 @@ public:
 
 	// [BB] Last xyz-position that was sent to the client.
 	fixed_t lastX, lastY, lastZ;
+	zx::smoothsteps::StepGlide FuaStep;	// [Doruk-Aksoy] features/smooth-steps: the step it is drawn along
 
 	FTextureID		picnum;				// Draw this instead of sprite if valid
 

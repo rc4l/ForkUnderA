@@ -29,6 +29,7 @@
 
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
 #include "features/smart-chase/smartchase.h"
+#include "features/smooth-steps/smoothsteps.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include "features/effects/effects.h"	// [Doruk-Aksoy] SectorMoved
 #include <stdlib.h>
@@ -614,6 +615,7 @@ bool P_TeleportMove(AActor *thing, fixed_t x, fixed_t y, fixed_t z, bool telefra
 	// the move is ok, so link the thing into its new position
 	thing->SetOrigin(x, y, z);
 	thing->FuaRoute = 0;	// [Doruk-Aksoy] features/smart-chase: it looks at the map afresh from here
+	zx::smoothsteps::Forget(thing);
 	thing->floorz = tmf.floorz;
 	thing->ceilingz = tmf.ceilingz;
 	thing->floorsector = tmf.floorsector;
