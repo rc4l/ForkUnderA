@@ -5,6 +5,9 @@
 
 #include "c_cvars.h"
 #include "c_dispatch.h"
+#include "cl_main.h"
+#include "features/dev-mode/devmode.h"
+#include "features/net-session/netrole.h"
 #include <chrono>
 #include "features/telemetry/telemetry.h"
 #include <limits.h>
@@ -30,9 +33,21 @@ long long ClockMs()
 	return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+// [Kaori-Chani] A condition's value now, a client's own from its connect until it is in the level,
+// so the whole join runs at it.
+double Value(const FBaseCVar &var, double live)
+{
+	const bool joining = zx::net::IsClient() && CLIENT_GetConnectionState() != CTS_ACTIVE;
+	return joining ? ComputeConditionValue(zx::devmode::HeldValue(var), true, live) : live;
+}
+
+int Ping() { return (int)Value(fua_net_fakeping, fua_net_fakeping); }
+float Loss() { return (float)Value(fua_net_fakeloss, fua_net_fakeloss); }
+int Jitter() { return (int)Value(fua_net_fakejitter, fua_net_fakejitter); }
+
 bool Simulating()
 {
-	return fua_net_fakeping > 0 || fua_net_fakeloss > 0.f || fua_net_fakejitter > 0;
+	return Ping() > 0 || Loss() > 0.f || Jitter() > 0;
 }
 
 // [rc4l] The clock packets are held against, or the end of time once the conditions are off so everything held goes.
@@ -43,13 +58,15 @@ long long Now()
 
 bool Hold(HeldPackets &held, bool outbound, const unsigned char *bytes, int length, const void *address, int addressLength)
 {
-	if (ComputeFakeDrop(g_dropState, fua_net_fakeloss))
+	if (ComputeFakeDrop(g_dropState, Loss()))
 	{
 		ZX_COUNT("net/fake_dropped", "packets", 1);
 		return true;
 	}
 	ZX_COUNT("net/held", "packets", 1);
-	ComputeHoldPacket(held, ClockMs(), ComputeFakeDelayMs(fua_net_fakeping, outbound) + ComputeFakeJitterMs(g_jitterState, fua_net_fakejitter), bytes, length,
+	const int delay = ComputeFakeDelayMs(Ping(), outbound)
+		+ ComputeFakeJitterMs(g_jitterState, Jitter());
+	ComputeHoldPacket(held, ClockMs(), delay, bytes, length,
 		static_cast<const unsigned char *>(address), addressLength);
 	return true;
 }

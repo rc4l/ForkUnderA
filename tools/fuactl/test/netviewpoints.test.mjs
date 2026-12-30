@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ageOf, bloodSeen, BACK, buildPk3, CULL, FEWEST, FRESH, groupFaults, groupStats, HALL,
-  inBox, MAPS, lastTiers, quantile, SLOW, tierFaults } from "../scenarios/netviewpoints.mjs";
+  inBox, MAPS, lastTiers, quantile, SKY_STACK, SLOW, tierFaults,
+} from "../scenarios/netviewpoints.mjs";
 
 // [Kaori-Chani] A walker going 4 units a tic, its frame changing every 8.
 const at = (tic) => ({ c: "ZxWalker", netid: 7, x: 9000 + tic * 4, y: 100,
@@ -68,6 +69,11 @@ test("the skybox's hall is behind its view, past its near ring and in a mirror's
   assert.ok(HALL.view - HALL.pen > 1024);
   assert.ok(HALL.length + (HALL.length - HALL.view) < CULL);
   assert.ok(HALL.x - 1024 > CULL);
+});
+
+test("the room above a skybox's is past the cull from it and from the player", () => {
+  assert.ok(SKY_STACK.high - SKY_STACK.low - 512 > CULL);
+  assert.ok(SKY_STACK.high - 1024 > CULL);
 });
 
 test("every map builds, its groups apart", () => {
