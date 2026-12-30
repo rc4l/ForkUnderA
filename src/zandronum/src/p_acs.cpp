@@ -137,6 +137,7 @@
 #include "features/actor-motion/actormotion.h"   // [Doruk-Aksoy] fua_GetActorMotion, 24015
 #include "features/subtic/subtic.h"   // [Doruk-Aksoy] fua_SetAnimSpeed and fua_GetAnimSpeed, 24120
 #include "features/move-record/moverecord.h"   // [Doruk-Aksoy] fua_GetActorMove, fua_GetActorMoveTic, fua_InterruptActorMove, 24142-24144
+#include "features/actor-hold/actorhold.h"   // [Doruk-Aksoy] fua_HoldActor, fua_GetActorHold, fua_GetStateSprite, fua_GetStateFrame, 24223-24226
 #include "features/acs-funcrefs/acsfuncrefs.h"   // [Doruk-Aksoy] PushFunctionRef, ResolveFunctionRef
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/acs-parity/acsparity.h"   // [Doruk-Aksoy] UZDoom's ACS functions at UZDoom's numbers
@@ -6327,6 +6328,11 @@ enum EACSFunctions
 	ACSF_fua_ResumeLevelExit = 24220,	// ()
 	ACSF_fua_LevelExitInfo,				// (int prop)
 	ACSF_fua_LevelExitMap,				// ()
+	// [Doruk-Aksoy] features/actor-hold: an actor held on its frame, or in the picture of another state.
+	ACSF_fua_HoldActor = 24223,			// (int ref, int tics [, str pose])
+	ACSF_fua_GetActorHold,				// (int ref)
+	ACSF_fua_GetStateSprite,			// (int ref, str state)
+	ACSF_fua_GetStateFrame,				// (int ref, str state)
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
@@ -6348,6 +6354,8 @@ static_assert(ACSF_fua_SetAnimSpeed == zx::subtic::kSetAnimSpeed && ACSF_fua_Get
 static_assert(ACSF_fua_SetMinAnimTics == zx::subtic::kSetMinAnimTics && ACSF_fua_GetMinAnimTics == zx::subtic::kGetMinAnimTics, "the fua_ minimum run functions keep their numbers");
 static_assert(ACSF_fua_GetActorMove == zx::moverecord::kGetActorMove && ACSF_fua_GetActorMoveTic == zx::moverecord::kGetActorMoveTic
 	&& ACSF_fua_InterruptActorMove == zx::moverecord::kInterruptActorMove, "the fua_ move functions keep their numbers");
+static_assert(ACSF_fua_HoldActor == zx::actorhold::kHoldActor && ACSF_fua_GetActorHold == zx::actorhold::kGetActorHold
+	&& ACSF_fua_GetStateSprite == zx::actorhold::kGetStateSprite && ACSF_fua_GetStateFrame == zx::actorhold::kGetStateFrame, "the fua_ hold functions keep their numbers");
 static_assert(ACSF_fua_GetActorHandle == zx::acshandles::kGetActorHandle && ACSF_fua_SetActivatorHandle == zx::acshandles::kSetActivatorHandle, "the fua_ handle functions keep their numbers");
 static_assert(ACSF_fua_GetField == zx::acsfields::kGetField && ACSF_fua_SetField == zx::acsfields::kSetField, "the fua_ field functions keep their numbers");
 static_assert(ACSF_fua_HandlePlayer == zx::playerfields::kHandlePlayer && ACSF_fua_HandleMatches == zx::acsqueries::kHandleMatches, "the handle checks keep their numbers");
@@ -7934,6 +7942,21 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			for ( AActor *actor = iterator.Next( ); actor != NULL; actor = iterator.Next( ))
 				count += InterruptActorMove( actor, statename );
 			return count;
+		}
+
+		case ACSF_fua_HoldActor:
+			return zx::actorhold::Hold( SingleActorFromTID( args[0], activator ), args[1], argCount > 2 ? FBehavior::StaticLookupString( args[2] ) : NULL );
+
+		case ACSF_fua_GetActorHold:
+			return zx::actorhold::LeftOf( SingleActorFromTID( args[0], activator ) );
+
+		case ACSF_fua_GetStateSprite:
+			return GlobalACSStrings.AddString( zx::actorhold::SpriteOf( SingleActorFromTID( args[0], activator ), FBehavior::StaticLookupString( args[1] ) ) );
+
+		case ACSF_fua_GetStateFrame:
+		{
+			const char letter[2] = { zx::actorhold::FrameOf( SingleActorFromTID( args[0], activator ), FBehavior::StaticLookupString( args[1] ) ), 0 };
+			return GlobalACSStrings.AddString( letter );
 		}
 
 		// [Doruk-Aksoy] features/acs-intercept: shooter tid 0 is the activator, target tid 0 the shooter's target.

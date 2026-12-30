@@ -34,11 +34,11 @@ one is out of the reckoning as its datagram is resolved.
 
 With `fua_snap_debug_refcheck` on (off by default, costing nothing then), every ack also checks each
 client's references apart: every id with a record in flight against `believed` with those records
-merged over, every present id with none against `believed`, and every psprite against its newest
-record in flight or `psprBelieved`. `[snap] reference check` counts those that differ. It checks the
-invariant optimistic referencing rests on directly, where the client's checksum loses most of its
-coverage under heavy loss by design, since a record settles only once every loss behind it is
-repaired.
+merged over, every present id with none against `believed`, both with the frames their position and
+APPEAR went out with and the APPEAR's hold count, and every psprite against its newest record in
+flight or `psprBelieved`. `[snap] reference check` counts those that differ. It checks the invariant
+optimistic referencing rests on directly, where the client's checksum loses most of its coverage
+under heavy loss by design, since a record settles only once every loss behind it is repaired.
 
 The reading is `ack_compute`, a pure unit: `ComputeAckRead` says whether an ack is stale, ahead of
 what was sent (naming a datagram not yet sent, from another stream or a bad client, which would
@@ -145,6 +145,22 @@ prediction withholds position while the client's own extrapolation stays within
 `fua_snap_missile_predict` units, bridging at most `SNAP_BALLISTIC_MAX_TICS`. The gravity class is
 bridged by the law ([Interest management and
 bandwidth](design.md#5-interest-management-and-bandwidth)).
+
+Neither withholds APPEAR for an actor held still (`features/actor-hold`, `FUAF_HELD` in its FLAGS words):
+the client's walk would run on from the state it holds, so it is told every state change during a
+hold, and the state again as one begins and ends: `toldHoldEdge` keeps the count of the actor's holds
+begun and ended (`HoldEdgeOf`) that its last APPEAR went out with, and any other count owes it
+(`ComputeHoldOwesState`). As a record is lost it goes back, with `sent`, to the count last
+acknowledged (`ackedHoldEdge`), or the resend would tell a release without the state it runs on from.
+
+`lastAppearFrame`, the frame APPEAR last went out, is where that walk starts, so it goes back with
+`sent` too, to the frame of the last APPEAR acknowledged (`ackedAppearFrame`), and forward again over
+the records in flight. Left at the lost record's frame, the walk from the older state is too short, and
+where it lands on the server's state by chance the client is told nothing for up to
+`SNAP_APPEAR_MAX_TICS`.
+`lastPosFrame`, the frame a missile's extrapolation starts from, goes back and forward the same way
+(`ackedPosFrame`), as one that slowed or stopped in the lost record could be taken to match its old
+path a few tics late.
 
 ## Data structures
 

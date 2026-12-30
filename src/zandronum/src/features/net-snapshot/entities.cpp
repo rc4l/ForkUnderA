@@ -23,6 +23,7 @@
 #include "c_dispatch.h"
 #include "c_console.h"
 #include "features/net-snapshot/format.h"
+#include "features/net-snapshot/computation/heldactor_compute.h"	// [Doruk-Aksoy] held actors
 #include "features/net-snapshot/computation/clock_compute.h"
 #include "features/net-snapshot/computation/join_compute.h"
 #include "features/net-snapshot/computation/turn_compute.h"
@@ -102,6 +103,8 @@ struct SnapGhost
 	// enter (clent_FlightOver).
 	int				diedTic;
 	bool			haveDied;
+	// [Doruk-Aksoy] features/actor-hold: the game tic of the flag words it holds, which a death may come ahead of (GhostHeld).
+	int				flagsTic;
 
 	// The last pose rendered and its position clock, for the jumps.
 	fixed_t			lastRX, lastRY, lastRZ;
@@ -1531,6 +1534,12 @@ bool zx::netsnapshot::GhostFlightOver(unsigned int id)
 	return (id < SNAP_MAXID) && g_ghosts[id].present && clent_FlightOver(g_ghosts[id]);
 }
 
+bool zx::netsnapshot::GhostHeld(unsigned int id, bool flagged)
+{
+	clent_Init();
+	return (id < SNAP_MAXID) && ComputeMirrorHeld(flagged, g_ghosts[id].haveDied, g_ghosts[id].diedTic, g_ghosts[id].flagsTic);
+}
+
 bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic)
 {
 	clent_Init();
@@ -2931,7 +2940,10 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 					clent_TakeShooter(g);
 				}
 				if (taken & SNAPGRP_FLAGS)
+				{
 					g_flagWords[id] = fw;
+					g.flagsTic = gameTic;
+				}
 				if (taken & SNAPGRP_SYNCKEYS)
 					clent_TakeSyncKeys(id, st, sv);
 
@@ -2985,7 +2997,10 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		if (entering)
 			memset(&g_flagWords[id], 0, sizeof(SnapFlagWords));
 		if (mask & SNAPGRP_FLAGS)
+		{
 			g_flagWords[id] = fw;
+			g.flagsTic = gameTic;
+		}
 		// [Doruk-Aksoy] And the synced keys, on the same terms.
 		if (mask & SNAPGRP_SYNCKEYS)
 			clent_TakeSyncKeys(id, st, sv);
