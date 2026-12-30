@@ -30,14 +30,14 @@ export function buildMirrorRoomsWad() {
 
 export const EYE_Y = (HIDDEN_ROOMS / 2) * (H + GAP) + 100;
 
-// [Doruk-Aksoy] Facing one mirror of two, each reflection shows one more, so a frame has RECURSIONS of them and no picture beyond, in the 8 bytes a pixel of the scene's colour at most.
-export function judgeMirrorRooms(label, { passes, pictureBytes }, [w, h] = SIZE) {
+// [Doruk-Aksoy] Facing one mirror of two, each reflection shows one more, so a frame has RECURSIONS of them and no picture beyond, in the 8 bytes a pixel of the scene's colour at most; another map says what its own `want`s.
+export function judgeMirrorRooms(label, { passes, pictureBytes }, [w, h] = SIZE, want = { passes: RECURSIONS, pictures: RECURSIONS }) {
   if (passes === null || pictureBytes === null) return { line: `FAIL ${label}: the engine reported no passes or no mirror pictures`, failed: 1 };
-  const most = RECURSIONS * w * h * 8;
+  const most = want.pictures * w * h * 8;
   const got = `${passes} mirror passes a frame, ${(pictureBytes / 1048576).toFixed(1)} MB of pictures`;
-  if (passes < RECURSIONS) return { line: `FAIL ${label}: ${got}, fewer than the ${RECURSIONS} reflections in sight`, failed: 1 };
-  if (passes > RECURSIONS || pictureBytes > most)
-    return { line: `FAIL ${label}: ${got}, more than the ${RECURSIONS} reflections in sight (${(most / 1048576).toFixed(1)} MB) need`, failed: 1 };
+  if (passes < want.passes) return { line: `FAIL ${label}: ${got}, fewer than the ${want.passes} reflections in sight`, failed: 1 };
+  if (passes > want.passes || pictureBytes > most)
+    return { line: `FAIL ${label}: ${got}, more than the ${want.passes} reflections in sight (${(most / 1048576).toFixed(1)} MB) need`, failed: 1 };
   return { line: `PASS ${label}: ${got}`, failed: 0 };
 }
 
@@ -47,12 +47,17 @@ export function mirrorPictureBytes(text) {
   return rows.length ? rows.reduce((sum, r) => sum + r.last, 0) : null;
 }
 
-export async function judgeLaunch(c, inst, label) {
-  await c.rpc("player.setpos", { x: W / 2, y: EYE_Y, z: 0, angle: 90, pitch: 0 });
+// [Doruk-Aksoy] What a frame drawn from `at` draws and holds, as judgeMirrorRooms takes it.
+export async function readMirrorCosts(c, at) {
+  await c.rpc("player.setpos", at);
   await cap.sleep(1200);
   const list = parseDynStats(await execSlow(c, "fua_dg_dynstats")).passList;
   const passes = list.length ? list.filter((p) => p.name === "mirror").length : null;
-  return judgeMirrorRooms(label, { passes, pictureBytes: mirrorPictureBytes(await execSlow(c, "fua_stats json gpu/mem/tag/")) });
+  return { passes, pictureBytes: mirrorPictureBytes(await execSlow(c, "fua_stats json gpu/mem/tag/")) };
+}
+
+export async function judgeLaunch(c, inst, label) {
+  return judgeMirrorRooms(label, await readMirrorCosts(c, { x: W / 2, y: EYE_Y, z: 0, angle: 90, pitch: 0 }));
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "mirrorrooms", wad: buildMirrorRoomsWad(), maps: ["MAP01"], size: SIZE,

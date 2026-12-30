@@ -14,6 +14,7 @@
 #include "r_state.h"     // [Doruk-Aksoy] viewwidth
 #include "v_video.h"     // [Doruk-Aksoy] screen and the aspect helpers ComputeGlobVis takes
 #include "features/hwrender/computation/globvis_compute.h"
+#include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeApiRows
 #include "features/hwrender/computation/linemirror_compute.h"   // [rc4l] the reflected eye and how deep mirrors nest
 #include "features/hwrender/computation/growbuffer_compute.h"   // [rc4l] ComputeGrownCapacity
 #include "features/hwrender/computation/skyportal_compute.h"   // [Doruk-Aksoy] how many skyboxes a view draws
@@ -358,6 +359,8 @@ static Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> g_mirrorSRB;
 static void ReleaseMirrorLevels();
 void ReleaseLineMirrorPipeline() { ReleaseMirrorLevels(); g_mirrorSRB.Release(); g_mirrorPSO.Release(); }
 static Diligent::RefCntAutoPtr<Diligent::ITexture> g_mirrorColor, g_mirrorDepth;
+// [Doruk-Aksoy] Where every planar reflection is drawn, what its mirror shows of it then copied into a picture it shares (PoolPicture).
+static Diligent::RefCntAutoPtr<Diligent::ITexture> g_mirrorWork;
 static int g_mirrorW = 0, g_mirrorH = 0;
 // [Doruk-Aksoy] Whether g_mirrorColor has been cleared to the black every mirror past r_mirror_recursions shows.
 static bool g_mirrorBlackReady = false;
@@ -764,7 +767,7 @@ bool EnsureMirrorResources()
 
 	if (!g_mirrorColor || g_mirrorW != w || g_mirrorH != h)
 	{
-		g_mirrorColor.Release(); g_mirrorDepth.Release(); g_mirrorSRB.Release();
+		ReleaseMirrorLevels(); g_mirrorColor.Release(); g_mirrorDepth.Release(); g_mirrorSRB.Release();
 		if (!CreateViewTextures(w, h, "fua mirror", g_mirrorColor, g_mirrorDepth)) return false;
 		g_mirrorW = w; g_mirrorH = h;
 		g_mirrorBlackReady = false;
@@ -1097,6 +1100,7 @@ static bool ReflectedEye(const MirrorSurface &m, const MirrorEye &eye, MirrorEye
 }
 
 // [rc4l] The pictures planar reflections are drawn into, by level and then by slot among one pass's mirrors, made the first time a mirror is seen that deep.
+// [Doruk-Aksoy] Mirrors apart on screen share a slot (ComputeSharedMirrorPicture), each reading only its own texels.
 // [Doruk-Aksoy] All drawn with g_mirrorDepth, one after another, since a picture's colour is all that outlives its pass.
 struct MirrorPicture
 {
@@ -1109,6 +1113,7 @@ static TArray<MirrorPicture> g_mirrorPool[kMirrorLevels];
 static void ReleaseMirrorLevels()
 {
 	for (int i = 0; i < kMirrorLevels; i++) g_mirrorPool[i].Clear();
+	g_mirrorWork.Release();
 }
 
 // [rc4l] Picture `slot` of level `level` at the window's size, or NULL past the deepest level.
@@ -1184,7 +1189,24 @@ static void AddBlackMirror(unsigned mirror, int parent, int level, const MirrorE
 	g_mirrorNodes.Push(n);
 }
 
-static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int level, int slot, const MirrorEye &viewer, int parent);
+// [Doruk-Aksoy] The pictures one pass's mirrors share, by the texels each has taken.
+typedef std::vector<std::vector<MirrorPictureRect> > MirrorSharing;
+
+static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int level, MirrorSharing &sharing, const MirrorEye &viewer, int parent);
+
+// [Doruk-Aksoy] Texels `rect` of the reflection just drawn into g_mirrorWork copied to the same place in `picture`, outside any render pass.
+static void KeepReflection(Diligent::IDeviceContext *ctx, const MirrorPictureRect &rect, Diligent::ITexture *picture)
+{
+	ctx->SetRenderTargets(0, nullptr, nullptr, Diligent::RESOURCE_STATE_TRANSITION_MODE_NONE);
+	const RowSpan rows = ComputeApiRows(rect.y0, rect.y1, g_mirrorH, DeviceTraits().rowsFromBottom);
+	const Diligent::Box box((Diligent::Uint32)rect.x0, (Diligent::Uint32)rect.x1, (Diligent::Uint32)rows.top, (Diligent::Uint32)rows.bottom);
+	Diligent::CopyTextureAttribs copy(g_mirrorWork, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION, picture, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	copy.pSrcBox = &box;
+	copy.DstX = box.MinX;
+	copy.DstY = box.MinY;
+	ctx->CopyTexture(copy);
+	ReadyMirrorPicture(ctx, picture);
+}
 
 // [Doruk-Aksoy] The mirrors node `node`'s view shows, drawn a level deeper before its own pass: seen in `through`'s reflection, or in a skybox for NULL; `path` is the node's own.
 static void RenderMirrorsSeen(Diligent::IDeviceContext *ctx, int node, const MirrorSurface *through, std::vector<int> &path)
@@ -1193,7 +1215,7 @@ static void RenderMirrorsSeen(Diligent::IDeviceContext *ctx, int node, const Mir
 	const int level = g_mirrorNodes[node].level;
 	const bool deeper = zx::hwrender::ComputeMirrorLevelDrawn(level + 1, r_mirror_recursions), viewsWalked = zx::levelmesh::PortalViewsDerived();
 	WithEye(eye, [] { BuildMVP(g_mvp); });
-	int childSlot = 0;
+	MirrorSharing sharing;
 	for (unsigned k = 0; k < g_mirrors.Size(); k++)
 	{
 		MirrorEye seen;
@@ -1208,13 +1230,13 @@ static void RenderMirrorsSeen(Diligent::IDeviceContext *ctx, int node, const Mir
 			zx::horizon::ComputeQuadMayBeVisible(g_mvp, face));
 		if (shown == NestedMirror::kBlack) AddBlackMirror(k, node, level + 1, eye, seen);
 		if (shown != NestedMirror::kPicture) continue;
-		RenderMirrorNode(ctx, k, level + 1, childSlot++, eye, node);
+		RenderMirrorNode(ctx, k, level + 1, sharing, eye, node);
 		WithEye(eye, [] { BuildMVP(g_mvp); });
 	}
 }
 
-// [rc4l] Mirror i's reflection of `viewer` into picture `slot` of level `level`, the mirrors it shows drawn a level deeper first, so its pass paints them before its sprites as GL draws a mirror portal before the translucent pass; a mirror past r_mirror_recursions is GLPortal::ClearScreen's black.
-static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int level, int slot, const MirrorEye &viewer, int parent)
+// [rc4l] Mirror i's reflection of `viewer`, through whose g_mvp it is seen, into a picture of level `level`, the mirrors it shows drawn a level deeper first, so its pass paints them before its sprites as GL draws a mirror portal before the translucent pass; a mirror past r_mirror_recursions is GLPortal::ClearScreen's black.
+static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int level, MirrorSharing &sharing, const MirrorEye &viewer, int parent)
 {
 	const MirrorSurface &m = g_mirrors[i];
 	MirrorEye reflected;
@@ -1224,13 +1246,16 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 		AddBlackMirror(i, parent, level, viewer, reflected);
 		return;
 	}
-	MirrorPicture *pic = PoolPicture(level, slot);
-	if (pic == NULL) return;
+	const MirrorPictureRect rect = ComputeMirrorPictureRect(g_mvp, m.corners, SceneWidth(), SceneHeight());
+	if (rect.Empty()) return;
+	if (!g_mirrorWork && !CreateColorTarget(g_mirrorW, g_mirrorH, "fua mirror work", g_mirrorWork, SceneColorFormat())) return;
+	const int slot = ComputeSharedMirrorPicture(sharing, rect);
+	if (PoolPicture(level, slot) == NULL) return;
 	// [Doruk-Aksoy] The view fog's centre reflected as the eye is, so the reflection is fogged by the path's length, its own mirrors' passes reflecting it again.
 	const FogCentreKeep keepFog;
 	zx::viewfog::ComputeMirrorPoint(m.nx, m.ny, m.d, keepFog.was, g_pass.fogCentre);
 	const int node = (int)g_mirrorNodes.Size();
-	const MirrorNode n = { i, parent, level, viewer, reflected, pic->srb, m.line };
+	const MirrorNode n = { i, parent, level, viewer, reflected, PoolPicture(level, slot)->srb, m.line };
 	g_mirrorNodes.Push(n);
 	// [rc4l] The view this reflection is, by its mirrors from the player outward, whose walk's sprites, models and decals it draws.
 	std::vector<int> path;
@@ -1255,7 +1280,7 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	g_pass.clipPlane[3] = -m.d;
 	if (g_pass.clipPlane[3] == 0.f) g_pass.clipPlane[3] = 0.0001f;   // w == 0 means "off"
 	const float clear[4] = { 0.05f, 0.06f, 0.09f, 1.0f };
-	BeginPassTargets(ctx, ViewPassTargets(pic->color, g_mirrorDepth, FrameViewNormal(), true), clear);
+	BeginPassTargets(ctx, ViewPassTargets(g_mirrorWork, g_mirrorDepth, FrameViewNormal(), true), clear);
 	const MirrorPassScope pass(node);
 	g_pass.lineMirror = m.line;
 	g_pass.mirrorView = view;
@@ -1266,7 +1291,7 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	g_pass.mirrorView = -1;
 	g_pass.lineMirror = -1;
 	g_pass.clipPlane[0] = g_pass.clipPlane[1] = g_pass.clipPlane[2] = g_pass.clipPlane[3] = 0.f;
-	ReadyMirrorPicture(ctx, pic->color);
+	KeepReflection(ctx, rect, PoolPicture(level, slot)->color);
 }
 
 int ReflectedSkyboxView(int record, int parent)
@@ -1338,7 +1363,7 @@ void RenderMirrors(Diligent::IDeviceContext *ctx)
 	float savedMVP[16];
 	for (int i = 0; i < 16; i++) savedMVP[i] = g_mvp[i];
 	const MirrorEye player = { viewx, viewy, viewz, viewangle };
-	int slot = 0;
+	MirrorSharing sharing;
 	for (unsigned i = 0; i < g_mirrors.Size(); i++)
 	{
 		const MirrorSurface &m = g_mirrors[i];
@@ -1364,7 +1389,7 @@ void RenderMirrors(Diligent::IDeviceContext *ctx)
 				zx::hwrender::StandaloneActive() && !zx::levelmesh::PortalViewsDerived(),
 				zx::horizon::ComputeQuadMayBeVisible(savedMVP, m.corners)))
 			continue;
-		RenderMirrorNode(ctx, i, 1, slot++, player, -1);
+		RenderMirrorNode(ctx, i, 1, sharing, player, -1);
 		for (int k = 0; k < 16; k++) g_mvp[k] = savedMVP[k];
 	}
 	for (int i = 0; i < 16; i++) g_mvp[i] = savedMVP[i];
