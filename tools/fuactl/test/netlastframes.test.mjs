@@ -78,6 +78,15 @@ test("a client must make each actor's own markers once, there and then, and no o
   assert.ok(!none.some((f) => /removed/.test(f)));
   assert.ok(clientFaults(rowsOf(MARK, (c, k) => wayOf(c, k) || "AB"), server).every((f) =>
     /removed.* case left "AB" where the server ran ""/.test(f)));
+  // [Kaori-Chani] A blind case's first way beside its own, on a lossy link alone.
+  const blinds = CASES.map((c) => ({ ...c, blind: c.name === "shot jump" }));
+  const jumps = (own) => rowsOf(MARK, (c, k) => ((c.name === "shot jump") && (wayOf(c, k) === "B")
+    ? own : wayOf(c, k)));
+  assert.equal(clientFaults(jumps("AB"), server, blinds).length, 1);
+  assert.deepEqual(clientFaults(jumps("AB"), server, blinds, true), []);
+  for (const own of ["", "A", "AAB", "BB", "BC"])
+    assert.equal(clientFaults(jumps(own), server, blinds, true).length, 1, own);
+  assert.equal(clientFaults(jumps("AB"), server, CASES, true).length, 1, "no other case's");
   const twice = rowsOf(MARK, (c, k) => (c.name === "trail" ? "AABB" : wayOf(c, k)));
   assert.deepEqual(clientFaults(twice, server),
     [`the trail case left "AABB" where the server ran "AB" at 10 of ${SPOTS}`]);
@@ -103,11 +112,12 @@ test("a marker is as late as it is further from T than the server's own", () => 
   assert.equal(lateText([], server), "none timed");
 });
 
-test("the configs: level 3 clean, frozen, with a map that resets, over a link", () => {
+test("the configs: level 3 clean, threaded, frozen, with a map that resets, over a link", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.lag, c.loss]), [["snap3", undefined, undefined],
-    ["snap3freeze", undefined, undefined],
+    ["snap3threaded", undefined, undefined], ["snap3freeze", undefined, undefined],
     ["snap3reset", undefined, undefined], ["snap3ping100", "100", undefined],
     ["snap3ping100loss", "100", "5"], ["snap3ping100deathloss", "100", undefined]]);
   assert.equal(CONFIGS.at(-1).serverCvars.fua_snap_debug_deathloss, 1);
   for (const c of CONFIGS) assert.equal(c.serverCvars.fua_snap_nolegacy, 3);
+  assert.deepEqual(CONFIGS.filter((c) => c.threaded).map((c) => c.name), ["snap3threaded"]);
 });

@@ -297,7 +297,12 @@ bool ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics, bool bSpawnL
 // [Kaori-Chani] Whether a record read as seeded is a projectile's hit, a jump: it names a death
 // chain the mirror isn't in yet, entered within SNAP_MS_SLACK tics for a new ring, which may only
 // now see a long dead one, or after a gap within a head's horizon, as the mirror stood alive.
-bool ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics, bool bFresh);
+// [Kaori-Chani] That long too for a new one's that began with the client there (`bHere`), its
+// enter late, as in a burst.
+bool ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics, bool bFresh, bool bHere);
+// [Kaori-Chani] Whether what a new mirror's actor entered on `tic` can't have run here: since the
+// first snapshot, by no earlier mirror of it (`bAgain`), nor by a detour run on `detourTic`.
+bool ComputeMsBeganHere(int tic, int firstTic, bool bAgain, bool bDetour, int detourTic);
 
 // [Kaori-Chani] One state of a death entry's walk to a record's named state: it lands there, passes
 // on as a zero-tic state, or ends the walk as a timed state or past the step limit.
@@ -633,6 +638,12 @@ inline bool ComputePsprWaits(bool bLoops, bool bRaising, bool bSettled)
 inline bool ComputePsprEntryRuns(bool bReady, bool bHeld)
 {
 	return (bReady == false) || bHeld;
+}
+
+// [Doruk-Aksoy] Whether a record brings up the weapon a switch told of while the last one still lowers here: not one from before that weapon was put away, older than the newest records in a row with it.
+inline bool ComputePsprBringsUp(bool bHeld, bool bPending, bool bTold, int tic, int classTic)
+{
+	return (bHeld == false) && bPending && bTold && (tic >= classTic);
 }
 
 //*****************************************************************************
@@ -1011,6 +1022,42 @@ inline int ComputeMsRingPath(const SnapMsRing<State> & ring, int headEnds, int e
 	}
 	return -1;
 }
+
+// [Doruk-Aksoy] The states the jumps a ring's walk came to name, newest first and each once: the frames a loop's pass may have begun at when a record told only a later one; ops as ComputeMsWays', the count returned, at most max.
+template <typename State, typename Ops>
+inline int ComputeMsLoopHeads(const SnapMsRing<State> & ring, const Ops & ops, State * out, int max)
+{
+	int n = 0;
+	for (unsigned int k = 0; k < ring.count; ++k)
+	{
+		const State from = ComputeMsEntryAt(ring, k).state;
+		if (ops.Timed(from) == false)
+			continue;
+		State p = ops.Next(from);
+		for (int steps = 0; (steps < SNAP_MS_WAY) && (p != State()); ++steps, p = ops.Next(p))
+		{
+			State targets[SNAP_MS_WAY_TARGETS];
+			const int named = ops.Targets(p, targets, SNAP_MS_WAY_TARGETS);
+			for (int t = 0; t < named; ++t)
+			{
+				bool bHas = (targets[t] == State());
+				for (int i = 0; (i < n) && (bHas == false); ++i)
+					bHas = (out[i] == targets[t]);
+				if (bHas)
+					continue;
+				if (n >= max)
+					return n;
+				out[n++] = targets[t];
+			}
+			if (ops.Timed(p))
+				break;
+		}
+	}
+	return n;
+}
+
+// [Doruk-Aksoy] Whether a pass begun on headTic may have come to the record's frame on entryTic: a later tic, as one tic's frames are the jump path's, and no longer ago than a record walks a mirror.
+bool ComputeMsLoopBegan(int headTic, int entryTic);
 
 // [Doruk-Aksoy] The slack of ComputeMsRunOnce for a state last run on ranClock: under the tics since where its loop can come round in them (lapped), as that run was another pass's.
 int ComputeMsLappedSlack(int slack, int ranClock, int clock, bool lapped);

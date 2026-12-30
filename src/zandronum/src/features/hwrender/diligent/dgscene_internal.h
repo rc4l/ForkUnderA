@@ -599,6 +599,21 @@ void ReleaseStackPortals();
 void ReleaseStackPortalTargets();
 // [rc4l] Every line mirror the player sees, and the mirrors in their reflections to r_mirror_recursions, drawn into pictures before the frame; DrawLineMirrorSurfaces paints each pass's own before its translucent pass.
 void RenderMirrors(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] Forgets the last frame's mirrors, before the frame's first view.
+void BeginMirrorFrame();
+// [Doruk-Aksoy] An eye a mirror or skybox pass looks from.
+struct MirrorEye { fixed_t x, y, z; angle_t angle; };
+// [Doruk-Aksoy] The line mirrors standing in skybox `record` drawn into pictures of their own as `eye` sees them, `level` portals deep inside the view of node `parent` (-1 the player's); returns the node its pass draws them by, or -1 for none.
+int RenderSkyboxMirrors(Diligent::IDeviceContext *ctx, int record, const MirrorEye &eye, int level, int parent);
+// [Doruk-Aksoy] The mirror view (MirrorViewOf) of skybox `record` as node `parent`'s reflection sees it, whose actors its picture draws.
+int ReflectedSkyboxView(int record, int parent);
+// [Doruk-Aksoy] While it stands, the pass being drawn paints the mirrors node `node` shows.
+struct MirrorPassScope
+{
+	explicit MirrorPassScope(int node);
+	~MirrorPassScope();
+	int outer;
+};
 void DrawLineMirrorSurfaces(Diligent::IDeviceContext *ctx);
 void RenderPlaneMirrors(Diligent::IDeviceContext *ctx);
 void RenderStackPortals(Diligent::IDeviceContext *ctx);
@@ -658,8 +673,14 @@ void RenderSkyLooks(Diligent::IDeviceContext *ctx);
 // [rc4l] The same for another view about to be drawn at w by h from the eye in g_mvp (a camera texture, a stacked view by slot, a mirror), before its target is bound; ForgetViewSkyLooks once it is drawn.
 void RenderViewSkyLooks(Diligent::IDeviceContext *ctx, bool cameraPass, int stackSlot, bool mirrorPass, int w, int h);
 void ForgetViewSkyLooks();
-int EnsureSkyPortalResources(int views);
 bool RenderSkyPortal(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] The skyboxes (records, the main one first) that node `parent`'s view sees, drawn from the eye the engine's view is set to into the pictures of `level`, which the next passes take their sky from until MirrorSkyScope ends.
+struct MirrorSkyScope
+{
+	MirrorSkyScope(Diligent::IDeviceContext *ctx, const int *records, int count, int level, int parent);
+	~MirrorSkyScope();
+	int outer;
+};
 void DrawSkyBackground(Diligent::IDeviceContext *ctx);
 void DrawSkySurfaces(Diligent::IDeviceContext *ctx);
 void ReleaseSkyPipelines();

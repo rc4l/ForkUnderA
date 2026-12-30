@@ -16,6 +16,15 @@ bool ComputeMirrorEye(float nx, float ny, float d, float px, float py, unsigned 
 // [rc4l] Whether GL draws a mirror `level` deep (1 for the one the player sees) under r_mirror_recursions, rather than clearing it black.
 bool ComputeMirrorLevelDrawn(int level, int recursions);
 
+// [Doruk-Aksoy] Whether a wall from (x1, y1) to (x2, y2) lies wholly on or behind mirror plane nx * x + ny * y = d, between the glass and the reflected eye, which HWMirrorPortal::ClipSeg leaves out of the reflection.
+bool ComputeBehindMirror(float nx, float ny, float d, float x1, float y1, float x2, float y2);
+
+// [Doruk-Aksoy] What a mirror seen inside a reflection shows: nothing, GLPortal::ClearScreen's black, or a picture of its own, each of which costs a render of the world.
+enum class NestedMirror { kNone, kBlack, kPicture };
+
+// [Doruk-Aksoy] By whether its level is drawn (ComputeMirrorLevelDrawn), whether the frame's portal views were walked, whether a walk went down its chain of mirrors, and whether the reflection's frustum holds it, which walls hide nothing from and so never earns a picture.
+NestedMirror ComputeNestedMirror(bool levelDrawn, bool viewsWalked, bool chainWalked, bool onScreen);
+
 // [rc4l] The floats a mirror face takes in the traced structure's vertices (six vertices of position and normal) and in its plane records (normal and line).
 enum { kMirrorFaceFloats = 36, kMirrorPlaneFloats = 4 };
 
