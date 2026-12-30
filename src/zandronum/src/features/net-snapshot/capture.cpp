@@ -551,62 +551,61 @@ static int g_deathPathsTic = -1;
 static bool g_bDeathPathsDue = false;
 
 // [Kaori-Chani] The way of each actor that may end within SNAP_WAY_MOST tics of a jump no client
-// can draw, which no record tells of where it isn't taken (ended.md).
-struct SnapActorWay
+// can draw, which no record tells of where it isn't taken (ended.md), NULL for a free slot.
+struct SnapWayHead
 {
 	const AActor*	pActor;
 	int				lastTic;	// its newest start
 	WORD			id;
-	SnapWay<FState>	way;
 };
-static TArray<SnapActorWay> g_ways;
+// [Kaori-Chani] Apart from the ways themselves, as every capture reads each head and a way is 2 KB.
+static TArray<SnapWayHead> g_wayHeads;
+static TArray<SnapWay<FState> > g_ways;
+static TArray<int> g_waysFree;
 
-static SnapActorWay* snap_WayOf(const SnapEntryNote& n)
+static SnapWay<FState>* snap_WayOf(const SnapEntryNote& n)
 {
-	return ((n.way >= 0) && ((unsigned int)n.way < g_ways.Size())
-		&& (g_ways[n.way].pActor == n.pActor)) ? &g_ways[n.way] : NULL;
+	return ((n.way >= 0) && ((unsigned int)n.way < g_wayHeads.Size()) && (n.pActor != NULL)
+		&& (g_wayHeads[n.way].pActor == n.pActor)) ? &g_ways[n.way] : NULL;
 }
 
 // [Kaori-Chani] An actor's state entered on its tic `now` joins its way, begun by a `bStart` one.
 static void snap_WayEntered(SnapEntryNote& n, const AActor* pActor, int now, bool bStart)
 {
-	SnapActorWay* pWay = snap_WayOf(n);
+	SnapWay<FState>* pWay = snap_WayOf(n);
 	if ((pWay == NULL) && (bStart == false))
 		return;
 	if (pWay == NULL)
 	{
-		n.way = (int)g_ways.Reserve(1);
+		if (g_waysFree.Pop(n.way) == false)
+		{
+			n.way = (int)g_ways.Reserve(1);
+			g_wayHeads.Reserve(1);
+		}
 		pWay = &g_ways[n.way];
-		pWay->pActor = pActor;
-		pWay->id = (WORD)pActor->NetID;
-		pWay->way.count = 0;
+		pWay->count = 0;
+		g_wayHeads[n.way].pActor = pActor;
+		g_wayHeads[n.way].id = (WORD)pActor->NetID;
 	}
-	pWay->lastTic = bStart ? now : pWay->lastTic;
-	ComputeWayEnter(pWay->way, pActor->state, now,
+	if (bStart)
+		g_wayHeads[n.way].lastTic = now;
+	ComputeWayEnter(*pWay, pActor->state, now,
 		(pActor->state->TicRange != 0) ? -1 : (int)pActor->tics, bStart);
 }
 
-// [Kaori-Chani] The ways too old to tell go, and those of an actor gone or whose Death began.
+// [Kaori-Chani] The ways too old to tell go, and so in time does that of an actor that has gone.
 static void snap_SweepWays()
 {
-	for (unsigned int k = 0; k < g_ways.Size(); )
+	for (unsigned int k = 0; k < g_wayHeads.Size(); ++k)
 	{
-		const SnapActorWay& w = g_ways[k];
-		SnapEntryNote& n = g_entryNotes[w.id];
-		const bool bIts = (n.pActor == w.pActor) && (n.way == (int)k);
-		if (bIts && ComputeWayKept(w.lastTic, gametic, true))
-		{
-			++k;
+		SnapWayHead& head = g_wayHeads[k];
+		if ((head.pActor == NULL) || ComputeWayKept(head.lastTic, gametic, true))
 			continue;
-		}
-		n.way = bIts ? -1 : n.way;
-		const unsigned int last = g_ways.Size() - 1;
-		SnapEntryNote& moved = g_entryNotes[g_ways[last].id];
-		if ((k < last) && (moved.pActor == g_ways[last].pActor) && (moved.way == (int)last))
-			moved.way = (int)k;
-		if (k < last)
-			g_ways[k] = g_ways[last];
-		g_ways.Pop();
+		SnapEntryNote& n = g_entryNotes[head.id];
+		if ((n.pActor == head.pActor) && (n.way == (int)k))
+			n.way = -1;
+		head.pActor = NULL;
+		g_waysFree.Push((int)k);
 	}
 }
 
@@ -5919,6 +5918,8 @@ void zx::netsnapshot::PropForget()
 	memset(g_ageTrack, 0, sizeof(g_ageTrack));
 	memset(g_entryNotes, 0, sizeof(g_entryNotes));
 	g_ways.Clear();
+	g_wayHeads.Clear();
+	g_waysFree.Clear();
 	memset(g_flightAt, 0, sizeof(g_flightAt));
 	g_propMemberValues.Clear();
 	g_propMarkedIds.Clear();
@@ -6439,22 +6440,22 @@ static bool snap_WayRun(const AActor* pActor, const SnapEntryNote& n, int now, S
 	{
 		bool own(FState* p) const { return MirrorsOwnJump(p); }
 	};
-	const SnapActorWay* const pWay = snap_WayOf(n);
+	const SnapWay<FState>* const pWay = snap_WayOf(n);
 	if (pWay == NULL)
 		return false;
 	Ops ops;
 	ops.pType = pActor->GetClass();
 	// [Kaori-Chani] A tic's states go out in the next one's datagram.
-	const int from = ComputeWayFrom(pWay->way, SNAP_MS_RING, [now](int tic)
+	const int from = ComputeWayFrom(*pWay, SNAP_MS_RING, [now](int tic)
 		{ return ComputeWayKept(tic, now, ComputeTicHas(snap_TicsInDoubt(), tic + 1)); }, ops,
 		run.turns);
 	if (from < 0)
 		return false;
-	run.pHead = pWay->way.states[from];
-	run.tic = pWay->way.tics[from];
+	run.pHead = pWay->states[from];
+	run.tic = pWay->tics[from];
 	run.bMakes = false;
-	for (unsigned int k = (unsigned int)from; k < pWay->way.count; ++k)
-		run.bMakes = run.bMakes || snap_ClientMakes(pActor, pWay->way.states[k]);
+	for (unsigned int k = (unsigned int)from; k < pWay->count; ++k)
+		run.bMakes = run.bMakes || snap_ClientMakes(pActor, pWay->states[k]);
 	return run.bMakes;
 }
 
