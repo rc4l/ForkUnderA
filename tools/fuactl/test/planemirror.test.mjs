@@ -7,7 +7,7 @@ import { readWad, parseUdmf } from "../src/udmf.mjs";
 test("MAP01 sets the mirror by script and MAP02 by the floor_reflect key", () => {
   const lumps = readWad(buildPlaneMirrorWad()).map((l) => l.name);
   assert.deepEqual(lumps, ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP", "MAP02", "TEXTMAP", "ENDMAP",
-    "MAP03", "TEXTMAP", "ENDMAP", "MAP04", "TEXTMAP", "ENDMAP"]);
+    "MAP03", "TEXTMAP", "ENDMAP", "MAP04", "TEXTMAP", "ENDMAP", "MAP05", "TEXTMAP", "ENDMAP"]);
   const maps = readWad(buildPlaneMirrorWad()).filter((l) => l.name === "TEXTMAP").map((l) => parseUdmf(l.data.toString("latin1")));
   assert.equal(maps[0].sector[0].floor_reflect, undefined);
   assert.ok(Math.abs(maps[1].sector[0].floor_reflect - FLOOR_REFLECT) < 1e-9);
@@ -30,4 +30,11 @@ test("MAP04 looks aslant at a thing between four mirrors", () => {
   assert.ok(Math.abs(Math.atan2(thing.y - y, thing.x - x) * 180 / Math.PI - angle) < 1);
   assert.notEqual(angle % 90, 0);
   assert.equal(BOXES.MAP04.thing.vantage, "aslant");
+});
+
+// [Doruk-Aksoy] MAP05's floor passes behind every vantage's eye, where a depth bias once grew without bound.
+test("MAP05's reflective floor reaches far behind the eye", () => {
+  const m = inTextmap(4), ys = m.vertex.map((v) => v.y);
+  assert.ok(m.sector[0].floor_reflect > 0);
+  for (const { at } of VANTAGES) assert.ok(at.y - Math.min(...ys) > 4000 && Math.max(...ys) - at.y > 3000);
 });
