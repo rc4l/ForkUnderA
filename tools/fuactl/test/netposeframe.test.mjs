@@ -7,6 +7,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { WALKER_ED, GUNNER_ED, CHARGER_ED, ROOMS, GUNNER_X, GUNNER_YS, LEAVE_SPOTS, LEAVE_TID,
   STEPS, STEP, EVERY, LEAVE_AFTER, LEAVE_GAP, KINDS, REPORTED, STATS_S, TICRATE, CONFIGS, DECORATE,
   SCRIPTS, buildPoseFrameMap, buildPoseFramePk3, readPose, judgePose, readLeaves, judgeLeaves,
+  burstTillCaught, BURST_TRIES,
   CYCLE_TICS, BURST_PING, BURST_MS, TARGET_AT, TARGET_TID, SHOT_SCRIPT, TARGET_STAND, TARGET_PACE,
   TARGET_LEAVE, TARGET_GAP, TARGET_STEP, judgeShotHolds, steadyShots, GUN, GUN_SCRIPT, FIRE_MS,
   FIRE_WINDOWS, SHOTS_KEPT, MIN_HOLDS, PCD_SETWEAPON, STRINGS,
@@ -178,6 +179,20 @@ test("a client passes when every leave goes at its record, the burst's ones held
   const none = judgeLeaves(readLeaves(leaveLine(148, "1656.00", "1656.00", "never held")));
   assert.deepEqual(none.faults,
     ["no leave was drawn half a step short, so the burst missed every leave"]);
+});
+
+test("it bursts till each client caught a leave, and fails if none did by the limit", async () => {
+  const bursts = async (catches) => {
+    let n = 0;
+    const { made, judged } = await burstTillCaught(async () => { n++; },
+      () => catches.map((at) => judgeLeaves(readLeaves(
+        leaveLine(147, "1432.00", (n >= at) ? "1352.00" : "1432.00", "held")))));
+    assert.equal(made, n);
+    return [made, judged.map((j) => j.faults.length)];
+  };
+  assert.deepEqual(await bursts([1, 1]), [1, [0, 0]]);
+  assert.deepEqual(await bursts([1, 3]), [3, [0, 0]]);
+  assert.deepEqual(await bursts([1, BURST_TRIES + 1]), [BURST_TRIES, [0, 1]]);
 });
 
 test("the target stands on the player's line of fire, solid and shootable, never thrust", () => {

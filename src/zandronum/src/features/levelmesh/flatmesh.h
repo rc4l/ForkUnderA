@@ -104,7 +104,7 @@ const float *SkyHoles(int &count);
 
 // [rc4l] Whether GL's walk this frame went through the line mirror on linedef line, which is what says it can be seen.
 bool MirrorWalkedThisFrame(int line);
-// [rc4l] A line mirror a visibility walk saw this frame, as MirrorWalk takes GL's.
+// [rc4l] A line mirror the player's visibility walk saw this frame.
 void AddWalkedMirror(int line);
 
 // [rc4l] The same from a visibility walk, from the wall's light and colormap as GL's first piece of it holds them.
@@ -119,6 +119,22 @@ struct MirrorWalk
 	~MirrorWalk();
 	int savedView;
 };
+
+// [Doruk-Aksoy] The same for a skybox's walk (its record), a step of the path to the mirrors standing in it.
+struct SkyboxStep
+{
+	explicit SkyboxStep(int record);
+	~SkyboxStep();
+	int savedView;
+};
+// [Doruk-Aksoy] The skyboxes the mirror view down the path of `depth` steps looks into this frame (ComputeSkyboxesUnder).
+int SkyboxesUnder(const int *path, int depth, int *out, int max);
+
+// [Doruk-Aksoy] The vertices sky list `list` holds, taken before a mirror's or skybox's walk, and from there on named the sky of the view whose scope (MirrorWalk, SkyboxStep) stands.
+int SkyVerticesHeld(int list);
+void NameViewSky(int list, int first);
+// [Doruk-Aksoy] The sky walls `view`'s walk saw (a mirror view's id, or the player's own skybox's step), or the player's for a view that named none.
+const MeshVertex *ViewSkyVertices(int &count, int view);
 
 // [rc4l] A scene entered for as long as it is in scope, as EnterScene and LeaveScene pair.
 struct SceneScope

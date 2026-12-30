@@ -242,7 +242,7 @@ static void BuildSkyDome(SkyDome &d, int texw, int texh)
 		modelScaleY = 1.2f * 1.17f;
 		vscale = (texh > 0) ? 240.f / texh : 1.f;
 	}
-	const float xscale = texw > 0 ? 1024.f / texw : 1.f;
+	const float xscale = zx::hwrender::ComputeSkyWraps(texw);
 	d.xscale = xscale; d.vscale = vscale;
 	d.horizonV = zx::hwrender::ComputeSkyHorizonV(modelScaleY, modelTransY, vscale);
 

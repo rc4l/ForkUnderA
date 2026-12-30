@@ -112,6 +112,19 @@ void SkipJumpDraws( unsigned int id, int tic, const FState *pState );
 bool JumpDrawTells( const FState *pState, AActor *pActor, unsigned int id, int tic, int &call,
 	FState *&pTo );
 
+// [Kaori-Chani] The way on through an actor's last frames, for ComputeLastLeft, a jump's by its
+// synced draw: `from` is the tic the walk is counted from.
+struct LastWay
+{
+	unsigned int	id;
+	int				from;
+	int				tic;	// the last state's
+	int				call;	// the A_Jump calls on it so far, as JumpDrawTells numbers them
+	LastWay( unsigned int netId, int start ) : id( netId ), from( start ), tic( -1 ), call( 0 ) { }
+	// [Kaori-Chani] False where a client can't tell it, a server's own Death or an unsynced jump.
+	bool Passes( FState *p, AActor *pActor, int at, FState *&pOn );
+};
+
 // [Kaori-Chani] rng's roll, by the open synced draw's hash in A_Jump's parameters: rng(mod)'s,
 // rng()'s byte, and Random2's difference of two bytes under mask.
 int JumpDrawRoll( FRandom &rng, int mod );

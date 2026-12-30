@@ -510,6 +510,14 @@ static int sample_StoodTo(const SnapHeard* pHeard, const SnapGhostPose& was, int
 	return tic;
 }
 
+int zx::netsnapshot::ComputeDeadPlaceTic(bool bWasMissile, const SnapEntityState& now, int deadTic,
+	int posTic, int tic)
+{
+	const bool bStopped = bWasMissile && (MissileFlagged(now.misc) == false) && (now.qvx == 0)
+		&& (now.qvy == 0) && (now.qvz == 0);
+	return (bStopped && (tic >= deadTic) && (tic < posTic)) ? posTic : tic;
+}
+
 bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHeard* pHeard,
 	int tic, fixed_t& x, fixed_t& y, fixed_t& z)
 {

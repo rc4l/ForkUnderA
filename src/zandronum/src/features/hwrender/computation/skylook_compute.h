@@ -93,6 +93,9 @@ void ComputeSkyDrawConstants(const SkyDrawIn &in, float out[8]);
 // [Doruk-Aksoy] The v at eye level of a dome of four rows built with RenderDome's model scale and translate and texture v scale, which a SKYDEFS layer's v scales about.
 float ComputeSkyHorizonV(float modelScaleY, float modelTransY, float vscale);
 
+// [Doruk-Aksoy] How many times a sky `texw` wide goes around the dome, a whole number so that it meets itself, as UZDoom's SetupMatrices counts it.
+float ComputeSkyWraps(int texw);
+
 }} // namespace zx::hwrender
 
 #endif // ZX_SKYLOOK_COMPUTE_H

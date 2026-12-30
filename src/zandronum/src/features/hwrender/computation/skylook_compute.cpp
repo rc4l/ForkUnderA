@@ -113,6 +113,11 @@ void ComputeSkyDrawConstants(const SkyDrawIn &in, float out[8])
 	out[7] = 0.f;
 }
 
+float ComputeSkyWraps(int texw)
+{
+	return texw > 0 && texw < 1024 ? (float)(1024 / texw) : 1.f;
+}
+
 float ComputeSkyHorizonV(float modelScaleY, float modelTransY, float vscale)
 {
 	// [Doruk-Aksoy] SkyVertexAt's upper hemisphere: row r sits (rows - r) quarters of 60 degrees up, 300 units higher but for the last row, then scaled and translated.

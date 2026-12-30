@@ -724,6 +724,7 @@ struct GhostEarlyCall
 	std::function<void(AActor*)> run;
 	unsigned int key;	// [Kaori-Chani] what a later call drops it by, 0 for none
 	std::function<bool()> ready;	// [Doruk-Aksoy] features/actor-refs: whether its ref arguments' actors are in, empty for none
+	bool joining;		// [Kaori-Chani] made before the first snapshot, which it waits for
 };
 static std::vector<GhostEarlyCall> g_earlyCalls;
 // [Kaori-Chani] The id the last script command's parse found nothing for, which its Execute takes,
@@ -1434,6 +1435,9 @@ static TMap<unsigned int, GhostFlightAt>	g_flights;		// by id, till they get the
 // [Kaori-Chani] By id, the generation of the occupant whose end a mirror last ran, and the mirror
 // running one now (ended.md).
 static TMap<unsigned int, unsigned int>		g_endsRan;
+// [Kaori-Chani] The generation of each id's last mirror that went, as one made again for the same
+// actor may have its Death run already.
+static TMap<unsigned int, unsigned int>		g_msAgain;
 // [Doruk-Aksoy] The server tic of the last Death each id ran the told way of (ms_RunWay).
 static TMap<unsigned int, int>				g_waysRan;
 // [Doruk-Aksoy] The mirror whose set goes on from a told way, whose jumps the server took none of until it rests.
@@ -1960,9 +1964,14 @@ static void ms_PushChain(MsRing& ring, const FState* pState, const FState* pLand
 			break;
 		pState = pState->GetNextState();
 	}
-	// [Kaori-Chani] A synced A_Jump's jump lands off the chain, where the record will name it.
-	if ((pLand != NULL) && (pState != pLand))
-		ComputeMsPush(ring, pLand, tic, clock, ran);
+	// [Kaori-Chani] A synced A_Jump's jump lands off the chain, where the record will name it, and
+	// what ran on the way there is kept too, or a way its last record tells would run it again.
+	if ((pLand == NULL) || (pState == pLand))
+		return;
+	for (int k = 0; ran && (pPassed != NULL) && (k < pPassed->count); ++k)
+		if (ComputeMsRanClock(ring, (const FState*)pPassed->states[k]) < clock)
+			ComputeMsPush(ring, (const FState*)pPassed->states[k], tic, clock, true);
+	ComputeMsPush(ring, pLand, tic, clock, ran);
 }
 
 // [Kaori-Chani] The jump targets one early test has read, by state, as its walks cross the same
@@ -2914,6 +2923,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_trails.Clear();
 	g_flights.Clear();
 	g_endsRan.Clear();
+	g_msAgain.Clear();
 	g_waysRan.Clear();
 	g_shown.Clear();
 	g_probes.Clear();
@@ -3145,6 +3155,7 @@ static void ghost_DropMirrors()
 			g_mirror[id]->ObjectFlags &= ~OF_Fixed;
 			g_mirror[id]->Destroy();
 			g_mirror[id] = NULL;
+			g_msAgain[id] = g_mirrorGen[id];
 		}
 	}
 	g_mirrorIds.Clear();
@@ -3168,6 +3179,7 @@ void zx::netsnapshot::GhostClearAll()
 	memset(g_ghostSprite, 0, sizeof(g_ghostSprite));
 	g_pointSounds.Clear();
 	ghost_DropMirrors();
+	g_msAgain.Clear();
 }
 
 // Each class's Speed in map units a tic, cached by classId (0 unknown).
@@ -7181,15 +7193,25 @@ static void ghost_RunEnd(unsigned int id, AActor* pActor, FState* pHead, const S
 	g_msEnding = pActor;
 	g_msEndOver = false;
 	g_msTurnsTold = GhostEndTurns(id, g_msTurns);
-	// [Kaori-Chani] A mirror that stood in the state before runs its last frames as old as they
-	// are; a Death it only now sees begin is as new as the run.
-	const bool bLasted = (pWas != NULL) && (pWas->GetNextState() == pHead);
-	const unsigned int owed = bLasted ? ms_Owed(g_msDrawTic) : 0;
-	// [Kaori-Chani] A chain that rests goes on from there, as the server's did in its time, as does
+	// [Kaori-Chani] A mirror that stood in the state before, or was in this one on its tic, runs
+	// its last frames as old as they are; a Death it only now sees begin is as new as the run.
+	const MsRing* const pRing = ms_RingOf(id);
+	const bool bWent = (pRing != NULL) && (pRing->type == pActor->GetClass())
+		&& (ComputeMsRanClock(*pRing, pHead) >= g_msDrawTic);
+	const bool bLasted = bWent || ((pWas != NULL) && (pWas->GetNextState() == pHead));
+	// [Kaori-Chani] And where it was then, but for a missile, which stopped where it died.
+	const bool bPlaced = bLasted && ((pActor->GetDefault()->flags & MF_MISSILE) == 0);
+	// [Kaori-Chani] A chain that rests goes on from there on the tic it did on the server, as does
 	// one held where the mirror's own jump was left to its turn.
 	FState* p = pHead;
 	for (int step = 0; (step < SNAP_DETOUR_WALK) && (p != NULL); ++step)
-		p = ms_SetStateSpawning(pActor, p, owed, true) ? pActor->state->GetNextState() : NULL;
+	{
+		if (bPlaced && ms_PathAt(pActor, g_msDrawTic, at))
+			ms_PlaceAt(pActor, at[0], at[1], at[2]);
+		p = ms_SetStateSpawning(pActor, p, bLasted ? ms_Owed(g_msDrawTic) : 0, true)
+			? pActor->state->GetNextState() : NULL;
+		g_msDrawTic += (p != NULL) ? MAX<int>(pActor->tics, 0) : 0;
+	}
 	g_msEnding = NULL;
 	g_msDrawFor = pDrawWas;
 	g_msDrawTic = drawTicWas;
@@ -7331,15 +7353,12 @@ namespace {
 struct MsLastOps
 {
 	AActor* pActor;
+	mutable LastWay way;
 	// [Doruk-Aksoy] features/subtic: each stay in turn from the mirror's own carry, as the server's SetState timed them.
 	mutable zx::subtic::FrameWalk walk;
 	FState* next(FState* p) const { return p->GetNextState(); }
 	int tics(const FState* p) const { return walk.Rests(p); }
-	bool stops(FState* p) const
-	{
-		FState* named[1];
-		return IsServerDeathState(p) || (StateJumpTargets(p, pActor->GetClass(), named, 1) > 0);
-	}
+	bool passes(FState* p, int at, FState*& pOn) const { return way.Passes(p, pActor, at, pOn); }
 };
 }
 
@@ -7360,6 +7379,35 @@ static int ms_LeavesOn(const AActor* pActor, int clock, int tics)
 	return at;
 }
 
+static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNamed, bool bHard,
+	WORD wantSprite, BYTE wantFrame, BYTE wireTics, unsigned int ageTics, unsigned int toldTics,
+	int route);
+
+// [Kaori-Chani] A leaving mirror takes a record that came since its last frame, which that frame's
+// visit would have taken, with the way it tells, had its leave not come with it.
+static void ms_TakeLeftRecord(unsigned int id, AActor* pActor, MsRing* pRing)
+{
+	SnapGhostPose pose;
+	if ((SampleGhostLeft(id, NowMS(), pose) == false)
+		|| ((pose.stateIdx == g_mirrorSyncedState[id]) && (pose.eventSeq == g_mirrorEventSeq[id])))
+		return;
+	FState* const pWas = ghost_StateFromIndex(pActor, g_mirrorSyncedState[id]);
+	FState* const pWire = ghost_StateFromIndex(pActor, pose.stateIdx);
+	g_mirrorEventSeq[id] = pose.eventSeq;
+	g_mirrorSyncedState[id] = pose.stateIdx;
+	pActor->velx = ComputeHeldVelocity(pActor->velx, pose.vx);
+	pActor->vely = ComputeHeldVelocity(pActor->vely, pose.vy);
+	pActor->velz = ComputeHeldVelocity(pActor->velz, pose.vz);
+	ReadLeftGhost(id);
+	if (RecordEnds(false, pose.misc))
+		ghost_RunEnd(id, pActor, pWire, pose);
+	else if ((pWire != NULL) && (pWire != pActor->state)
+		&& (ghost_HoldsTerminal(pActor, pWas, pWire) == false))
+		ms_RecordSet(pRing, pActor, pWire, true, false, pWire->sprite, pWire->GetFrame(),
+			pose.tics, pose.appearAgeTics, pose.appearToldTics, SNAPPROBE_ROUTE_RECORD);
+	ReadLeftGhost(0);
+}
+
 // [Kaori-Chani] As an actor's plain leave comes, what its mirror's walk had left to its Stop, each
 // frame once on its tic and where the actor was then: the server ran them and no record shows them.
 // Below level 3 its hidden legacy copy runs its own.
@@ -7371,6 +7419,9 @@ static void ms_RunLast(unsigned int id, bool bReplaced)
 		|| (pRing->type != pActor->GetClass()) || (pRing->lastAnim == 0)
 		|| ((g_hidLegacy != NULL) && g_hidLegacy[id]))
 		return;
+	// [Kaori-Chani] Its records are the new actor's once its id is.
+	if (bReplaced == false)
+		ms_TakeLeftRecord(id, pActor, pRing);
 	const unsigned int* const pRan = g_endsRan.CheckKey(id);
 	if (ComputeEndRuns(false, pRan != NULL, (pRan != NULL) ? *pRan : 0, g_mirrorGen[id]) == false)
 		return;
@@ -7391,7 +7442,8 @@ static void ms_RunLast(unsigned int id, bool bReplaced)
 		&& (pRing->e[pRing->head].state == pActor->state))
 		from = ms_LeavesOn(pActor, pRing->e[pRing->head].clock, StateSetsStay(pActor->state));
 	const int newest = GhostLeftTic(id) - 1;
-	const MsLastOps ops = { pActor,
+	// [Kaori-Chani] Its jumps go by the draws of the walk's own tics, a leave found late or not.
+	const MsLastOps ops = { pActor, LastWay(id, from),
 		zx::subtic::FrameWalk(pActor, zx::subtic::FrameWalk::FromCarry) };
 	TArray<FState*> path;
 	TArray<int> at;
@@ -7750,6 +7802,32 @@ static int ms_DepartureCut(const AActor* pActor, const FState* pHead, const FSta
 		ms_Shortest(pHead));
 }
 
+namespace {
+// [Kaori-Chani] Stands a missile that stopped where its Death was on the draw's tic while a
+// record's frames run there, as its steps' do (ms_SpawnAt), as it may be drawn short of that yet.
+struct MsDeadPlace
+{
+	AActor* const pActor;
+	const fixed_t here[3];
+	bool bPlaced;
+	MsDeadPlace(AActor* p, const FState* pState) : pActor(p), here{ p->x, p->y, p->z }
+	{
+		fixed_t at[3];
+		bPlaced = ((p->GetDefault()->flags & MF_MISSILE) != 0)
+			&& (p->velx == 0) && (p->vely == 0) && (p->velz == 0)
+			&& ms_RunsAhead(pState, p) && ms_PathAt(p, g_msDrawTic, at)
+			&& ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
+		if (bPlaced)
+			ms_PlaceAt(p, at[0], at[1], at[2]);
+	}
+	~MsDeadPlace()
+	{
+		if (bPlaced && ((pActor->ObjectFlags & OF_EuthanizeMe) == 0))
+			ms_PlaceAt(pActor, here[0], here[1], here[2]);
+	}
+};
+}
+
 // [Kaori-Chani] A record's set, its state's action run on the server tic it was entered, as an
 // advance step's runs on the step's (MirrorDrawTic), for the mirror at id (0: looked up); returns
 // the tics it aged the state by.
@@ -7763,6 +7841,7 @@ static unsigned int ms_SetAtEntry(AActor* pActor, unsigned int id, FState* pStat
 	g_msDrawFor = pActor;
 	g_msDrawTic = entryTic;
 	g_msDrawId = id;
+	const MsDeadPlace place(pActor, pState);
 	const unsigned int aged = ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics,
 		ageTics, pAgeRing, pushTic);
 	g_msDrawFor = pWas;
@@ -7812,6 +7891,7 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, FState* pFirst, const FS
 		g_msDrawFor = pActor;
 		g_msDrawTic = at[k];
 		g_msDrawId = ring.id;
+		const MsDeadPlace place(pActor, pPath[k]);
 		const bool bAlive = ms_SetStateSpawning(pActor, pPath[k], ms_Owed(at[k]));
 		g_msDrawFor = pWas;
 		g_msDrawTic = wasTic;
@@ -7888,9 +7968,10 @@ static bool ms_RunJumpPath(MsRing& ring, AActor* pActor, const FState* pWire, in
 {
 	const MsWayOps ops = { pActor, ring.id, entryTic };
 	const FState* path[SNAP_MS_WAY];
-	const int n = ComputeMsRingPath(ring,
-		(pActor->tics < 0) ? INT_MAX : ring.clockTic + pActor->tics,
-		entryTic, pWire, ms_HeadOn(pActor, entryTic), ops,
+	// [Kaori-Chani] One stopped before a chain that ends left there on the tic it stopped.
+	const int ends = (pActor->tics >= 0) ? ring.clockTic + pActor->tics
+		: ((ring.stopState == pActor->state) ? ring.stopTic : INT_MAX);
+	const int n = ComputeMsRingPath(ring, ends, entryTic, pWire, ms_HeadOn(pActor, entryTic), ops,
 		[pActor](int from, int to) { return ms_TicsApart(pActor, from, to); }, path);
 	ms_RunPath(ring, pActor, path, n, entryTic, ageTics);
 	return n >= 0;
@@ -8264,6 +8345,15 @@ static bool ms_SeedRuns(const MsRing& ring, const AActor* pActor, const FState* 
 		ms_LandsOn(pActor->SpawnState, pWire, zx::subtic::FrameWalk(pActor, zx::subtic::FrameWalk::FromNone)));
 }
 
+// [Kaori-Chani] Whether what a mirror's actor entered on `tic` can't have run on this client yet.
+static bool ms_BeganHere(unsigned int id, int tic)
+{
+	const unsigned int* const pAgain = g_msAgain.CheckKey(id);
+	const int detour = (g_detourRan != NULL) ? g_detourRan[id] : 0;
+	return ComputeMsBeganHere(tic, FirstGameTic(),
+		(pAgain != NULL) && (*pAgain == g_mirrorGen[id]), detour != 0, detour - 1);
+}
+
 // [Doruk-Aksoy] Keeps the state a record told and its entry tic, a held record keeping the entry its first one told.
 static void ms_NoteTold(MsRing& ring, const FState* pState, int entryTic, bool bHeld)
 {
@@ -8340,7 +8430,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 			|| (ms_DeathChainEntry(pActor, pState) != NULL)
 			|| ms_DeathWays(pRing->id, pActor, pState, entryTic, ways),
 			ms_DeathChainEntry(pActor, pActor->state) != NULL,
-			(int)ageTics + (bTold ? entryTic - diedTic : 0), pRing->bFresh))
+			(int)ageTics + (bTold ? entryTic - diedTic : 0), pRing->bFresh,
+			ms_BeganHere(pRing->id, bTold ? diedTic : entryTic)))
 			verdict = MS_JUMP;
 		if (verdict == MS_SEED)
 			++g_msSeed;
@@ -9335,6 +9426,7 @@ static void ghost_DestroyLeft(unsigned int id, bool bRemake = false)
 		// [Kaori-Chani] And the end it ran, which one remade for its occupant doesn't run again.
 		if ((bRemake == false) && (g_endsRan.CountUsed() > 0))
 			g_endsRan.Remove(id);
+		g_msAgain[id] = g_mirrorGen[id];
 		if ((bRemake == false) && (g_waysRan.CountUsed() > 0))
 			g_waysRan.Remove(id);
 		// [Kaori-Chani] Its detour clock, which would refuse the next occupant's earlier tics.
@@ -11998,7 +12090,9 @@ void zx::netsnapshot::KeepSoundPitch( const char *commandName, int channel, int 
 bool zx::netsnapshot::DeferUntilMirrorFor( unsigned int netID, const AActor *pFound,
 	const std::function<void(AActor*)> &run, unsigned int key )
 {
-	g_earlyPendingID = ( pFound == NULL ) ? ghost_EarlyPendingFor( netID ) : 0;
+	const bool bJoining = NETWORK_InClientMode( ) && ( g_ghostsOn == false );
+	g_earlyPendingID = ( pFound != NULL ) ? 0
+		: ( bJoining ? netID : ghost_EarlyPendingFor( netID ));
 	return DeferUntilMirror( run, key );
 }
 
@@ -12021,7 +12115,8 @@ bool zx::netsnapshot::DeferUntilReady( const AActor *pActivator, const std::func
 	switch ( ComputeEarlyCallQueue( bUnresolved, (unsigned int)g_earlyCalls.size( )))
 	{
 	case kSnapEarlyWait:
-		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, 0, ready } );
+		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, 0, ready,
+			false } );
 		++g_earlyQueued;
 		return true;
 	case kSnapEarlyRefused:
@@ -12045,7 +12140,8 @@ bool zx::netsnapshot::DeferUntilMirror( const std::function<void(AActor*)> &run,
 	switch ( ComputeEarlyCallQueue( netID != 0, (unsigned int)g_earlyCalls.size( )))
 	{
 	case kSnapEarlyWait:
-		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, key, nullptr } );
+		g_earlyCalls.push_back( GhostEarlyCall{ netID, gametic, g_payloadsApplied, run, key,
+			nullptr, g_ghostsOn == false } );
 		++g_earlyQueued;
 		return true;
 	case kSnapEarlyRefused:
@@ -12079,7 +12175,7 @@ void zx::netsnapshot::RunEarlyCalls( )
 		const bool bLeft = ( call.netID != 0 ) && LeftWithin( call.netID, CLIENT_DEPARTED_SOUND_MS );
 		const bool bFound = (( call.netID == 0 ) || ( pActor != NULL )) && (( call.ready == nullptr ) || call.ready( ));
 		const SnapEarlyCallFate fate = ComputeEarlyCallFate( bFound, bLeft, g_ghostsOn,
-			tics, frames );
+			call.joining, tics, frames );
 		if ( fate == kSnapEarlyKeep )
 		{
 			g_earlyCalls.push_back( std::move( call ));

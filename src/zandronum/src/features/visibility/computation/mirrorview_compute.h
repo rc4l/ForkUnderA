@@ -12,6 +12,12 @@ namespace zx { namespace visibility {
 void ComputeMirrorEye(long long v1x, long long v1y, long long v2x, long long v2y, long long eyeX, long long eyeY, int depth,
 	long long &outX, long long &outY);
 
+// [Doruk-Aksoy] A line's ends, raw 16.16.
+struct MirrorLine { long long x1, y1, x2, y2; };
+
+// [Doruk-Aksoy] UZDoom's P_ClipLineToPortal (portal.cpp): whether a mirror's walk from its reflected eye skips `line`, which lies behind the glass or crosses its plane between that eye and the glass.
+bool ComputeMirrorSkipsLine(const MirrorLine &line, const MirrorLine &mirror, long long eyeX, long long eyeY);
+
 // [rc4l] A light-list boundary as GLWall::SplitWall reads it: secplane_t's raw a, b, d and ic, and whether it slopes.
 struct SheenPlane { double a, b, d, ic; bool sloped; };
 

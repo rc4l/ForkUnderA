@@ -269,6 +269,11 @@ fixed_t ComputeHeldVelocity(fixed_t held, fixed_t wire);
 // a client watches ticks, and what it held on to would move it.
 fixed_t ComputePawnVelocity(fixed_t held, fixed_t wire);
 
+// [Kaori-Chani] The record tic to read a missile's path on for `tic`: its place's own from the tic
+// `deadTic` its Death began on, as it stopped there and a record can bring the place tics later.
+int ComputeDeadPlaceTic(bool bWasMissile, const SnapEntityState& now, int deadTic, int posTic,
+	int tic);
+
 // [Kaori-Chani] A ghost's place on its recorded path on record tic `tic`: between the two positions
 // about it, past the newest along its velocity from the last tic a record had it there (a missile's
 // from its place's own), or there once its flight is over, before the oldest back along that one's

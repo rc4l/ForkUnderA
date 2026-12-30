@@ -66,3 +66,29 @@ TEST(LineMirror, MirrorsAreDrawnToTheirRecursionDepth)
 	EXPECT_FALSE(ComputeMirrorLevelDrawn(5, 4));
 	EXPECT_FALSE(ComputeMirrorLevelDrawn(1, 0));
 }
+
+// [Doruk-Aksoy] SSNX MAP16: 67 mirrors in walled-off rooms, all inside the frustum, each drew the world again at every level until memory ran out.
+TEST(LineMirror, AMirrorBehindAWallTakesNoPicture)
+{
+	EXPECT_EQ(NestedMirror::kNone, ComputeNestedMirror(true, true, false, true));
+	EXPECT_EQ(NestedMirror::kPicture, ComputeNestedMirror(true, true, true, true));
+	EXPECT_EQ(NestedMirror::kPicture, ComputeNestedMirror(true, true, true, false));   // [Doruk-Aksoy] the walk is the authority once it ran
+}
+
+// [Doruk-Aksoy] SSNX MAP16's tower: its east mirror at x = 8760 reflects an eye west of its west mirror at x = 8376, which stood black before the whole reflection.
+TEST(LineMirror, AWallBetweenTheGlassAndTheReflectedEyeIsLeftOut)
+{
+	EXPECT_TRUE(ComputeBehindMirror(1.f, 0.f, 8760.f, 8376.f, -3584.f, 8376.f, -3840.f));
+	EXPECT_TRUE(ComputeBehindMirror(1.f, 0.f, 8760.f, 8760.f, 0.f, 8376.f, 0.f));   // [Doruk-Aksoy] touching the glass from behind
+	EXPECT_FALSE(ComputeBehindMirror(1.f, 0.f, 8760.f, 9856.f, -3328.f, 9856.f, -3413.f));
+	EXPECT_FALSE(ComputeBehindMirror(1.f, 0.f, 8760.f, 8376.f, 0.f, 9856.f, 0.f));   // [Doruk-Aksoy] crossing the plane
+	EXPECT_FALSE(ComputeBehindMirror(1.f, 0.f, 8760.f, 9856.f, 0.f, 8376.f, 0.f));
+}
+
+TEST(LineMirror, AMirrorPastTheLastLevelOrWithNoWalkIsBlack)
+{
+	EXPECT_EQ(NestedMirror::kBlack, ComputeNestedMirror(false, true, false, true));
+	EXPECT_EQ(NestedMirror::kNone, ComputeNestedMirror(false, true, false, false));
+	EXPECT_EQ(NestedMirror::kBlack, ComputeNestedMirror(true, false, false, true));
+	EXPECT_EQ(NestedMirror::kNone, ComputeNestedMirror(true, false, false, false));
+}
