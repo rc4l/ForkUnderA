@@ -97,6 +97,7 @@ struct SnapPendingFrame
 {
 	unsigned int			seq;
 	unsigned int			frame;
+	int						gameTic;	// [Kaori-Chani] its header's
 	// An ack has seen its bit clear while it was inside SNAP_REORDER_WINDOW:
 	// if it is proven delivered later, it arrived late rather than not at all.
 	bool					sawUnknown;
@@ -141,6 +142,8 @@ struct SnapClientState
 	unsigned int			lastAckedSeq;
 	// The datagrams declared lost within 32 of lastAckedSeq (ComputeLostMaskMark).
 	unsigned int			lostMask;
+	// [Kaori-Chani] The game tics of those, however far back (TicsInDoubt).
+	SnapTicSet				lostTics;
 
 	// The sequence the next datagram to this client carries, per client, from 1
 	// (sv_main.cpp ignores an ack of 0), never rewound.
@@ -336,6 +339,7 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 	cl.believedIds.Clear();
 	cl.staleIds = 0;
 	cl.pending.Clear();
+	cl.lostTics = SnapTicSet();
 	cl.haveAck = false;
 }
 
@@ -1012,6 +1016,7 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 			pf.lost = true;
 			pf.lostUnproven = (verdict == SNAP_ACK_LOST_UNPROVEN);
 			cl.lostMask = ComputeLostMaskMark(cl.lostMask, seq, pf.seq);
+			ComputeTicAdd(cl.lostTics, pf.gameTic);
 			++g_ackFramesSeen;
 			++g_ackFramesLost;
 		}
@@ -1271,7 +1276,7 @@ static unsigned int g_bandPos[SNAPCL_TIERS_REPORT] = { 0 };
 // One record's band from interest_compute, with the settings in force,
 // and the terminal counts it returns.
 static unsigned int snapcl_Tier(const SnapEntityState& e, BYTE pri, DWORD mask,
-	const SnapViewpoint& view, double viewCos, double viewSin, unsigned int age,
+	const SnapViewSet& views, unsigned int age,
 	unsigned int refreshAge, bool& forced, bool& cosmetic, bool& culled,
 	unsigned int& distBucket, bool& inFront, bool fillMode, bool transition)
 {
@@ -1280,11 +1285,24 @@ static unsigned int snapcl_Tier(const SnapEntityState& e, BYTE pri, DWORD mask,
 	in.qy = e.qy;
 	in.pri = pri;
 	in.mask = mask;
-	in.bView = view.valid;
-	in.viewX = view.x;
-	in.viewY = view.y;
-	in.viewCos = viewCos;
-	in.viewSin = viewSin;
+	in.bView = (views.count > 0);
+	// [Kaori-Chani] Ranked from the view point that suits it best, and an enter, which no facing
+	// or cull holds back, from the nearest.
+	const long long x = PosToUnits(e.qx), y = PosToUnits(e.qy);
+	unsigned int best = 0;
+	long long distSq = 0;
+	if (views.count > 1)
+		best = ((mask & SNAPGRP_ENTER) != 0)
+			? ComputeNearestView(views.view, views.count, x, y, distSq)
+			: ComputeBestView(views.view, views.count, x, y, fua_snap_cull_dist, g_cullHalfCos);
+	const SnapView& view = views.view[best];
+	in.viewX = view.ux;
+	in.viewY = view.uy;
+	in.viewCos = view.cosA;
+	in.viewSin = view.sinA;
+	in.nearest = view.nearest;
+	in.eyeX = views.view[0].ux;
+	in.eyeY = views.view[0].uy;
 	in.age = age;
 	in.refreshAge = refreshAge;
 	in.bFillMode = fillMode;
@@ -1808,8 +1826,15 @@ static unsigned int snapcl_WriteProps(WORD netID, SnapProps & props, unsigned in
 	if ((props.flags4 & SNAP_PROPS4_USERWORDS) && (PropUserWords(netID, w) == false))
 		return 0;
 	words = (props.flags4 & SNAP_PROPS4_USERWORDS) ? w.count : 0u;
-	s_propBuf.Resize(SNAP_MAX_EVENT_BYTES + 6 * w.count);
-	return WritePropsBody(&s_propBuf[0], props, &w);
+	// [Doruk-Aksoy] features/subtic: and its timing values, packed after the words that go.
+	SnapTimingBytes t = { NULL, 0 };
+	BYTE timing = 0;
+	if ((props.flags4 & SNAP_PROPS4_TIMING) && (PropTimingBytes(netID, words, t, timing) == false))
+		return 0;
+	// [Doruk-Aksoy] Flagged as the bytes are now, a change since the capture going with the next set.
+	props.flags4 = (BYTE)((props.flags4 & ~SNAP_PROPS4_TIMING) | timing);
+	s_propBuf.Resize(SNAP_MAX_EVENT_BYTES + 6 * w.count + t.count);
+	return WritePropsBody(&s_propBuf[0], props, &w, &t);
 }
 
 // [Kaori-Chani] Whether a set of `n` bytes waits for the next frame: past what this one has left,
@@ -2137,11 +2162,12 @@ void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
 }
 
 // [Doruk-Aksoy] An entity's distance from the client's view in whole units, which the event cull reads.
-static int snapcl_ViewDist(const SnapViewpoint& view, const SnapEntityState& cur)
+// [Kaori-Chani] From the nearest place it is seen from, through a portal or in a mirror.
+static int snapcl_ViewDist(const SnapViewSet& views, const SnapEntityState& cur)
 {
-	const double dx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
-	const double dy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
-	return (int)sqrt(dx * dx + dy * dy);
+	long long distSq = 0;
+	ComputeNearestView(views.view, views.count, PosToUnits(cur.qx), PosToUnits(cur.qy), distSq);
+	return (int)sqrt((double)distSq);
 }
 
 // Copies, spacing and deadline from interest_compute.
@@ -2225,6 +2251,16 @@ bool zx::netsnapshot::RecordTold(unsigned int client, const SnapEntityState& cur
 	const SnapClientState & cl = g_clients[client];
 	return (cl.present[cur.id] != 0) && (cl.leaving[cur.id] == 0)
 		&& (DiffMask(cl.believed[cur.id], cur) == 0);
+}
+
+void zx::netsnapshot::TicsInDoubt(unsigned int client, SnapTicSet& tics)
+{
+	if ((client >= MAXPLAYERS) || (g_clients[client].active == false))
+		return;
+	const SnapClientState & cl = g_clients[client];
+	ComputeTicsJoin(tics, cl.lostTics);
+	for (unsigned int i = 0; i < cl.pending.Size(); ++i)
+		ComputeTicAdd(tics, cl.pending[i].gameTic);
 }
 
 // Stages pending events up to the share, before the priority passes, and
@@ -2359,7 +2395,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	const BYTE* priority, unsigned int worldCount, unsigned int frame,
 	unsigned int gameTic,
 	TArray<SnapChunk>& chunks, TArray<BYTE>& out, unsigned int budgetBytes,
-	unsigned int chunkBytes, const SnapViewpoint& view)
+	unsigned int chunkBytes, const SnapViewSet& views)
 {
 	out.Clear();
 	chunks.Clear();
@@ -2884,14 +2920,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	if (s_changed.Size() < worldCount)
 		s_changed.Resize(worldCount);
 
-	double viewCos = 1.0, viewSin = 0.0;
-	if (view.valid)
-	{
-		// One trig pair per client per frame, not per entity.
-		const double ang = (double)view.angle * (2.0 * 3.14159265358979 / 4294967296.0);
-		viewCos = cos(ang);
-		viewSin = sin(ang);
-	}
+	const bool bView = (views.count > 0);
 
 	if (worldCount > 0)
 		cl.scanStart %= worldCount;
@@ -2909,9 +2938,9 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 		// Branches first, ahead of the `mask == 0` exit, which would drop one
 		// on an entity with nothing else to send.
-		if (view.valid && BranchedThisTic(cur.id))
+		if (bView && BranchedThisTic(cur.id))
 		{
-			const int dist = snapcl_ViewDist(view, cur);
+			const int dist = snapcl_ViewDist(views, cur);
 			const int stale = (int)(WORD)((WORD)frame - cl.lastSentFrame[cur.id]);
 
 			// Map units per tic, not fixed_t: the census buckets at 8 units.
@@ -2939,9 +2968,9 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 		// [Doruk-Aksoy] A zero-tic detour, such as Thing_Activate's through Active, named by the state it entered, which a branch to where it landed never names.
 		WORD detourQ = SNAP_STATE_UNKNOWN;
-		if (view.valid && DetouredThisTic(cur.id, detourQ)
+		if (bView && DetouredThisTic(cur.id, detourQ)
 			&& ComputeDetourSends(true, cl.present[cur.id] != 0,
-				snapcl_ViewDist(view, cur) <= (int)fua_snap_cull_dist))
+				snapcl_ViewDist(views, cur) <= (int)fua_snap_cull_dist))
 		{
 			SnapEntityState detour = cur;
 			detour.qstate = detourQ;
@@ -2949,11 +2978,9 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		}
 
 		// [Kaori-Chani] A teleport, to a client that already believes in the entity, as a branch.
-		if (view.valid && TeleportedThisTic(cur.id) && (cl.present[cur.id] != 0))
+		if (bView && TeleportedThisTic(cur.id) && (cl.present[cur.id] != 0))
 		{
-			const double tdx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
-			const double tdy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
-			if (ComputeTeleportGoesTo(cur.id <= MAXPLAYERS, sqrt(tdx * tdx + tdy * tdy),
+			if (ComputeTeleportGoesTo(cur.id <= MAXPLAYERS, snapcl_ViewDist(views, cur),
 				(int)fua_snap_cull_dist))
 				QueueEvent(client, (WORD)cur.id, SNAPEV_TELEPORT, cur, frame, gameTic, false);
 		}
@@ -3071,9 +3098,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				int why = SNAPUW_NONE;
 				// [Kaori-Chani] The actor's own ALWAYSFAST and NEVERFAST, as FLAGS carries them.
 				const SnapFlagWords * const pWords = CapturedFlagWords(cur.id);
+				// [Doruk-Aksoy] features/subtic: the states the actor plays sped, which the walk's whole tics cannot time.
 				const int r = AppearDerivable(cur.classId, was.qstate,
 					was.qtics, dt, cur.qstate, (pWords != NULL) ? pWords->w[SNAPFW_FLAGS5] : 0,
-					&why);
+					&why, TimedActorByNetID(cur.id));
 				const unsigned int apop = snapcl_AppearPop(cur.id);
 				if (r == SNAP_APPEAR_DERIVABLE)
 				{
@@ -3170,7 +3198,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		unsigned int distBucket = 0;
 		bool inFront = true;
 		unsigned int tier = snapcl_Tier(cur, pri, mask,
-			view, viewCos, viewSin, age, refreshAge, forced, cosmetic, culled,
+			views, age, refreshAge, forced, cosmetic, culled,
 			distBucket, inFront, fillMode, transition);
 
 		if (tier < SNAPCL_TIERS_REPORT)
@@ -3197,7 +3225,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		}
 
 		// The contested set by ring and in front, withheld ones left out.
-		if (view.valid && (cosmetic == false))
+		if (bView && (cosmetic == false))
 		{
 			if (distBucket < (unsigned int)SNAPCL_DIST_BUCKETS)
 			{
@@ -3650,6 +3678,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		SnapPendingFrame pf;
 		pf.seq = cl.nextSeq++;
 		pf.frame = frame;
+		pf.gameTic = (int)gameTic;
 		pf.sawUnknown = false;
 		pf.lost = false;
 		pf.lostUnproven = false;

@@ -232,7 +232,6 @@ TEST(SkyDefsLayer, TheDefaultLayerDrawsAsTheLevelsSky)
 	EXPECT_FLOAT_EQ(0.f, d.yRaise);
 	EXPECT_FLOAT_EQ(1.f, d.uScale);
 	EXPECT_FLOAT_EQ(1.f, d.vScale);
-	EXPECT_FALSE(d.wrapV);
 }
 
 TEST(SkyDefsLayer, MidScaleAndScrollMoveTheLayer)
@@ -244,7 +243,6 @@ TEST(SkyDefsLayer, MidScaleAndScrollMoveTheLayer)
 	EXPECT_FLOAT_EQ(30.f, d.yRaise);    // [Doruk-Aksoy] 20 for the mid and 10 scrolled
 	EXPECT_FLOAT_EQ(0.5f, d.uScale);
 	EXPECT_FLOAT_EQ(2.f, d.vScale);
-	EXPECT_TRUE(d.wrapV);
 	EXPECT_FLOAT_EQ(20.f + 72.f, ComputeSkyLayerDraw(l, 20000, 128).yRaise);   // [Doruk-Aksoy] 200 texels scrolled wrap to 72
 }
 

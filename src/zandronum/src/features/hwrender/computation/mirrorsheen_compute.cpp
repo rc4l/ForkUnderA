@@ -45,6 +45,11 @@ void ComputeSphereMapUV(const float eyePos[3], const float eyeNormal[3], float &
 	t = r[1] / m + 0.5f;
 }
 
+void ComputeMirroredView(float view[16])
+{
+	for (int column = 0; column < 4; column++) view[column * 4] = -view[column * 4];
+}
+
 void ComputeMirrorSheenConstants(const float view[16], float normX, float normZ, const float rgb[3], float softLight,
 	float fogMode, float fogDensity, bool drawn, int recursions, int traceView, float out[kMirrorSheenFloats])
 {

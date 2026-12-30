@@ -107,10 +107,17 @@ bool zx::netsnapshot::ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageT
 }
 
 bool zx::netsnapshot::ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics,
-	bool bFresh)
+	bool bFresh, bool bHere)
 {
 	return bNamesChain && (bInChain == false) && (ageTics >= 0)
-		&& (ageTics <= (bFresh ? SNAP_MS_SLACK : SNAP_HEAD_HORIZON));
+		&& (ageTics <= ((bFresh && (bHere == false)) ? SNAP_MS_SLACK : SNAP_HEAD_HORIZON));
+}
+
+bool zx::netsnapshot::ComputeMsBeganHere(int tic, int firstTic, bool bAgain, bool bDetour,
+	int detourTic)
+{
+	return (tic >= firstTic) && (bAgain == false)
+		&& ((bDetour == false) || (detourTic < tic - SNAP_HEAD_HORIZON));
 }
 
 bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest, int lap)
@@ -126,6 +133,11 @@ int zx::netsnapshot::ComputeMsLappedSlack(int slack, int ranClock, int clock, bo
 	return (lapped && (ranClock < clock) && (ranClock >= clock - slack)) ? clock - ranClock - 1 : slack;
 }
 
+bool zx::netsnapshot::ComputeMsLoopBegan(int headTic, int entryTic)
+{
+	return (headTic < entryTic) && (entryTic - headTic <= SNAP_MS_CATCHUP);
+}
+
 bool zx::netsnapshot::ComputeTerminalReentry(int restTic, int entryTic, bool lapped)
 {
 	return (entryTic >= restTic) || lapped;
@@ -136,6 +148,11 @@ int zx::netsnapshot::ComputeMsBehindTicsLeft(bool bJumps, int ticsLeft)
 	return bJumps ? ticsLeft : 0;
 }
 
+int zx::netsnapshot::ComputeMsEntryPlace(bool recordRests, int entered)
+{
+	return recordRests ? SNAP_MS_NOPOS : entered;
+}
+
 int zx::netsnapshot::ComputeMsRunSlack(int shortest)
 {
 	if (shortest < 0)
@@ -144,11 +161,11 @@ int zx::netsnapshot::ComputeMsRunSlack(int shortest)
 	return (under < SNAP_MS_SLACK) ? under : SNAP_MS_SLACK;
 }
 
-SnapMsEntryStep zx::netsnapshot::ComputeMsEntryStep(bool named, int tics, int ticRange, int step)
+SnapMsEntryStep zx::netsnapshot::ComputeMsEntryStep(bool named, bool timed, int step)
 {
 	if (named)
 		return SNAP_MS_STEP_LANDS;
-	return ((tics != 0) || (ticRange != 0) || (step >= SNAP_MS_ENTRY_STEPS)) ? SNAP_MS_STEP_OFF
+	return (timed || (step >= SNAP_MS_ENTRY_STEPS)) ? SNAP_MS_STEP_OFF
 		: SNAP_MS_STEP_PASSES;
 }
 

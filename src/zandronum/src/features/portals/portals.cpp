@@ -27,6 +27,15 @@ using namespace zx::portaltable;
 
 TArray<FSectorPortal> sectorPortals;
 TArray<FLinePortal> linePortals;
+unsigned portalPlanesStamp = 0;
+
+// [Kaori-Chani] A wall showing `slot` from now on.
+static void portals_SetWall(line_t &line, unsigned slot)
+{
+	line.portaltransferred = slot;
+	line.NoteChanged();
+	portalPlanesStamp++;
+}
 
 void FSectorPortal::Clear()
 {
@@ -83,6 +92,7 @@ unsigned P_GetSkyboxPortal(ASkyViewpoint *box)
 	sectorPortals[i].mFlags = ComputeSkyboxPortalFlags(box->IsKindOf(PClass::FindClass("SkyCamCompat")));
 	sectorPortals[i].mSkybox = box;
 	sectorPortals[i].mDestination = box->Sector;
+	portalPlanesStamp++;
 	return i;
 }
 
@@ -123,6 +133,7 @@ ASkyViewpoint *P_GetDefaultSkybox()
 void P_SetDefaultSkybox(ASkyViewpoint *box)
 {
 	if (sectorPortals.Size() == 0) P_ClearPortals();
+	portalPlanesStamp++;
 	sectorPortals[kDefaultSkyboxSlot].mSkybox = box;
 	sectorPortals[kDefaultSkyboxSlot].mDestination = box != NULL ? box->Sector : NULL;
 }
@@ -142,7 +153,8 @@ void P_ForgetSkybox(ASkyViewpoint *box)
 	for (int i = 0; i < numlines; i++)
 	{
 		const unsigned slot = lines[i].portaltransferred;
-		if (slot < sectorPortals.Size() && sectorPortals[slot].mSkybox == box) { lines[i].portaltransferred = kPlainSkySlot; lines[i].NoteChanged(); }
+		if (slot < sectorPortals.Size() && sectorPortals[slot].mSkybox == box)
+			portals_SetWall(lines[i], kPlainSkySlot);
 	}
 	for (unsigned i = 0; i < sectorPortals.Size(); i++)
 	{
@@ -214,6 +226,7 @@ void P_TakeLegacySkyboxes(sector_t *sec, ASkyViewpoint *floorBox, ASkyViewpoint 
 		const bool noSkybox = (sec->MoreFlags & (SECF_NOFLOORSKYBOX << plane)) != 0;
 		const int slot = ComputeLegacySkyboxSlot(kind, noSkybox, sec->Portals[plane]);
 		sec->Portals[plane] = slot >= 0 ? (unsigned)slot : P_GetSkyboxPortal(box);
+		portalPlanesStamp++;
 	}
 	sec->MoreFlags &= ~(SECF_NOFLOORSKYBOX | SECF_NOCEILINGSKYBOX);
 }
@@ -384,12 +397,12 @@ void P_CopyPortal(int sectortag, int plane, unsigned pnum, fixed_t alpha, bool t
 		if (tolines && ComputeCopiesPortalToLine(line.special, line.args, sectortag))
 		{
 			// [Doruk-Aksoy] Noted, since a SkyCamCompat a script spawns copies to walls mid-level.
-			if (line.args[0] == 0) { line.portaltransferred = pnum; line.NoteChanged(); }
+			if (line.args[0] == 0) portals_SetWall(line, pnum);
 			else
 			{
 				FLineIdIterator itr(line.args[0]);
 				int l;
-				while ((l = itr.Next()) >= 0) { lines[l].portaltransferred = pnum; lines[l].NoteChanged(); }
+				while ((l = itr.Next()) >= 0) portals_SetWall(lines[l], pnum);
 			}
 		}
 	}

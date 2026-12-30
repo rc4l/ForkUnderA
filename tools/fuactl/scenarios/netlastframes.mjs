@@ -85,7 +85,7 @@ export const lastText = (c) => `${said(TIMED)}    BAL1 C ${STAY} ${mark(TIMED)}
 ${endText(c.end)}`;
 export const decorateOf = (cases, text) => cases.map((c, i) => `Actor ${NAME}${i} ${ED_NUM + i}
 {
-${looks(c)}
+${looks(c)}${c.props ?? ""}
   States
   {
   Spawn:
@@ -199,16 +199,21 @@ const latenessAt = (at, said, c, k, cases) => lateness(at[c][k], said[c][k],
 
 // [Kaori-Chani] A client's faults: each case's spots whose markers aren't the server's, by which
 // it was and what they showed, those without one for the timed frame, and those made early or late.
-export function clientFaults(rows, server, cases = CASES) {
+// [Kaori-Chani] On a lossy link a `blind` case's client may make its first way's too, as it can't
+// draw the jump (netrestframes.mjs) and goes on past it where the record of it is lost.
+const madeRight = (made, ran, also) => (new Set(made).size === made.length)
+  && ([...made].filter((l) => ran.includes(l) || !also.includes(l)).join("") === ran);
+export function clientFaults(rows, server, cases = CASES, lossy = false) {
   const { at, off } = marksAt(rows, MARK, cases), faults = [];
-  for (const [c, { name, shown }] of cases.entries()) {
+  for (const [c, { name, shown, blind, ways }] of cases.entries()) {
     const wrong = new Map();
     for (const [k, saids] of server.at[c].entries()) {
       const add = (key) => wrong.set(key, [...(wrong.get(key) ?? []), k]);
       const made = lettersOf(at[c][k]), ran = shown ?? lettersOf(saids);
       const n = timedOf(at[c][k]).length;
       if (n !== 1) add(`${n} for the timed frame`);
-      if (made !== ran) add(`"${made}" where the server ran "${ran}"`);
+      if (!madeRight(made, ran, (blind && lossy) ? ways[0] : ""))
+        add(`"${made}" where the server ran "${ran}"`);
       const worst = Math.max(0, ...latenessAt(at, server.at, c, k, cases).map(Math.abs));
       if (worst > WHEN) add(`one over ${WHEN} tics early or late`);
     }
@@ -242,9 +247,20 @@ async function logClients(set) {
   return files;
 }
 
+export const lossyOf = ({ loss, serverCvars }) =>
+  Boolean(loss || serverCvars?.fua_snap_debug_deathloss);
 export async function judgeFrames(set, label, config, cases, passed) {
   const sc = set.server.c;
-  await addClient(set, { role: "latejoin", lag: config.late ?? 0, loss: config.loss ?? 0 });
+  await addClient(set, { role: "latejoin", lag: config.late ?? 0, loss: config.loss ?? 0,
+    jitter: config.lateJitter ?? 0 });
+  // [Doruk-Aksoy] By console, which reaches a joined client whatever its build starts with.
+  // [Kaori-Chani] And off where the config isn't threaded, whatever the engine's default.
+  for (const m of set.clients)
+    await cap.exec(m.c, `fua_client_gamethread ${config.threaded ? 1 : 0}`, { quietMs: 100 });
+  // [Kaori-Chani] Each frame made slow, so a client often reads two server tics before one fill,
+  // which does nothing on a threaded client.
+  for (const m of config.stallUs ? set.clients : [])
+    await cap.exec(m.c, `fua_debug_framestall_us ${config.stallUs}`, { quietMs: 100 });
   await cap.waitTics(sc, 35);
   if (config.loss) {
     await serverReport(set);
@@ -257,7 +273,8 @@ export async function judgeFrames(set, label, config, cases, passed) {
   const times = [], faults = serverFaults(rows, cases).map((f) => `${who(set.server)}: ${f}`);
   for (const m of set.clients) {
     const own = await actorRows(m.c, { all: true });
-    faults.push(...clientFaults(own, server, cases).map((f) => `${who(m)}: ${f}`));
+    faults.push(...clientFaults(own, server, cases, lossyOf(config))
+      .map((f) => `${who(m)}: ${f}`));
     times.push(`${who(m)} ${lateText(own, server, cases)}`);
   }
   for (const m of files.length ? set.clients : [])
@@ -275,6 +292,8 @@ export const judgeNetplay = (set, label, { config = {} } = {}) => judgeFrames(se
 const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 }, both = { players: 1, observers: 1 };
 export const CONFIGS = [
   { name: "snap3", ...both, serverCvars: level3 },
+  // [Kaori-Chani] The tics on the game thread, so a frame may read two records of an actor at once.
+  { name: "snap3threaded", ...both, threaded: true, serverCvars: level3 },
   { name: "snap3freeze", ...both, freeze: true, serverCvars: level3 },
   { name: "snap3reset", ...both,
     serverCvars: { ...level3, survival: 1, sv_survivalcountdowntime: 600 } },

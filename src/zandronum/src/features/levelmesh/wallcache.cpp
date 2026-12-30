@@ -441,8 +441,28 @@ static void ToFFRover(F3DFloor *rover, float x0, float y0, float x1, float y1, z
 	PlaneAt(rover->bottom, x0, y0, x1, y1, r.bottom);
 	r.renderSides = (rover->flags & FF_RENDERSIDES) != 0;
 	r.invertSides = (rover->flags & FF_INVERTSIDES) != 0;
+	r.allSides = (rover->flags & FF_ALLSIDES) != 0;
 	r.kind = rover->flags & (FF_SWIMMABLE | FF_TRANSLUCENT);
 }
+
+// [Doruk-Aksoy] A sector's slabs that exist, as the block walk sees them along a span, with each one's engine slab in roverOf; how many, at most `max`.
+static int CollectFFRovers(const sector_t *sec, float x0, float y0, float x1, float y1, int max, zx::surfaces::FFRover *out, F3DFloor **roverOf)
+{
+	int n = 0;
+	if (sec->e == NULL) return 0;
+	const TArray<F3DFloor *> &ff = sec->e->rcXFloor.ffloors;
+	for (unsigned k = 0; k < ff.Size() && n < max; k++)
+	{
+		F3DFloor *rover = ff[k];
+		if (rover == NULL || !(rover->flags & FF_EXISTS)) continue;
+		ToFFRover(rover, x0, y0, x1, y1, out[n]);
+		roverOf[n++] = rover;
+	}
+	return n;
+}
+
+// [Doruk-Aksoy] Whether a sector has any 3D floor.
+static bool HasFFloors(const sector_t *sec) { return sec->e != NULL && sec->e->rcXFloor.ffloors.Size() != 0; }
 
 bool FFFaceTexture(const seg_t *seg, const F3DFloor *rover, FTextureID &texid, int &texpos)
 {
@@ -456,11 +476,12 @@ bool FFFaceTexture(const seg_t *seg, const F3DFloor *rover, FTextureID &texid, i
 
 int DerivedFFFaces(const seg_t *seg, const zx::surfaces::DerivedWallLight &dl, FFFace *out, int max)
 {
-	if (seg->backsector == NULL || seg->backsector->e == NULL || seg->frontsector == NULL) return 0;
+	if (seg->backsector == NULL || seg->frontsector == NULL) return 0;
 	// [Doruk-Aksoy] A polyobject's two-sided wall stands between its host and itself, which has no slab faces.
 	if (seg->sidedef->rc.Flags & WALLF_POLYOBJ) return 0;
-	const TArray<F3DFloor *> &ff = seg->backsector->e->rcXFloor.ffloors;
-	if (ff.Size() == 0) return 0;
+	if (!HasFFloors(seg->backsector) && !HasFFloors(seg->frontsector)) return 0;
+	// [Doruk-Aksoy] UZDoom draws a line not marked two-sided as a plain wall, which no slab puts a face on.
+	if (!(seg->linedef->rc.flags & (ML_TWOSIDED | ML_3DMIDTEX))) return 0;
 	if (max > kMaxFFFaces) max = kMaxFFFaces;
 
 	// [rc4l] The span to cut is the OPENING, not the middle texture's.
@@ -501,25 +522,13 @@ int DerivedFFFaces(const seg_t *seg, const zx::surfaces::DerivedWallLight &dl, F
 	// translucent panel of the light's fade colour, which on dbab04 is a blue water band.
 	zx::surfaces::FFRover rovers[kMaxFFFaces];
 	F3DFloor *roverOf[kMaxFFFaces];
-	int nr = 0;
-	for (unsigned k = 0; k < ff.Size() && nr < max; k++)
-	{
-		F3DFloor *rover = ff[k];
-		if (rover == NULL || !(rover->flags & FF_EXISTS)) continue;
-		ToFFRover(rover, mid.x1, mid.y1, mid.x2, mid.y2, rovers[nr]);
-		roverOf[nr] = rover;
-		nr++;
-	}
+	const int nr = CollectFFRovers(bs, mid.x1, mid.y1, mid.x2, mid.y2, max, rovers, roverOf);
 
 	// [rc4l] This side's own slabs, which take away the water a neighbour's water would wall off, as GL's ClipFFloors does.
+	// [Doruk-Aksoy] And which draw their inward faces where nothing of the neighbour's stands, as its InverseFloors does.
 	zx::surfaces::FFRover nearRovers[kMaxFFFaces];
-	int nn = 0;
-	for (unsigned k = 0; fs->e != NULL && k < fs->e->rcXFloor.ffloors.Size() && nn < max; k++)
-	{
-		F3DFloor *rover = fs->e->rcXFloor.ffloors[k];
-		if (rover != NULL && (rover->flags & FF_EXISTS))
-			ToFFRover(rover, mid.x1, mid.y1, mid.x2, mid.y2, nearRovers[nn++]);
-	}
+	F3DFloor *nearRoverOf[kMaxFFFaces];
+	const int nn = CollectFFRovers(fs, mid.x1, mid.y1, mid.x2, mid.y2, max, nearRovers, nearRoverOf);
 
 	zx::surfaces::FFBlock blocks[kMaxFFFaces];
 	const int nb = zx::surfaces::ComputeFFBlocks(mid.ztop, mid.zbottom, rovers, nr, blocks, max, nearRovers, nn);
@@ -529,7 +538,8 @@ int DerivedFFFaces(const seg_t *seg, const zx::surfaces::DerivedWallLight &dl, F
 		FFFace &f = out[bi];
 		f.x1 = mid.x1; f.y1 = mid.y1; f.x2 = mid.x2; f.y2 = mid.y2;
 		for (int e = 0; e < 2; e++) { f.top[e] = blk.top[e]; f.bottom[e] = blk.bottom[e]; }
-		f.rover = roverOf[blk.rover];
+		f.rover = blk.inner ? nearRoverOf[blk.rover] : roverOf[blk.rover];
+		f.inner = blk.inner;
 		// A slab's own planes are usually the light boundaries, so the block lands inside
 		// one band -- and where it straddles, its first piece takes the band SplitWall
 		// would have given it.
@@ -917,6 +927,7 @@ struct PieceLift
 	int slot = -1;
 	int source = kPieceUnused;
 	int rover = -1;      // [Doruk-Aksoy] a face's 3D floor, by its index in the back sector's list
+	bool inner = false;  // [Doruk-Aksoy] ...or in the front's, for an inward face
 	float toV = 0.f;     // [Doruk-Aksoy] a face's row offsets, which its slab's texture height adds to
 	WallPartLift lift;
 };
@@ -1229,6 +1240,7 @@ int BakeSegFromMap(int segIndex)
 	// The slabs come from the BACK sector, because a slab is drawn on the wall you see it against.
 	// The walk itself -- clip each to what the last one left, stop at the wall's bottom -- is in
 	// ffblocks_compute, where it is tested against the cases GL's loop encodes.
+	// [Doruk-Aksoy] The front sector's own slabs add the faces an eye inside them sees, as water's sides.
 	// [rc4l] The faces themselves come from DerivedFFFaces, which the decals hang on too.
 	{
 		// [Doruk-Aksoy] Lit by the upper's light, as UZDoom lights DoFFloorBlocks.
@@ -1361,7 +1373,8 @@ int BakeSegFromMap(int segIndex)
 				PieceLift &pl = wl->piece[kFFSlot0 + bi];
 				pl.toV = toV;
 				pl.rover = -1;
-				const TArray<F3DFloor *> &ff = seg->backsector->e->rcXFloor.ffloors;
+				pl.inner = f.inner;
+				const TArray<F3DFloor *> &ff = (f.inner ? seg->frontsector : seg->backsector)->e->rcXFloor.ffloors;
 				for (unsigned k = 0; k < ff.Size(); k++) if (ff[k] == rover) pl.rover = (int)k;
 				if (pl.rover < 0) wl->valid = false;
 				NoteBoundPlanes(*wl, mp);
@@ -1550,7 +1563,7 @@ static bool LiftSeg(int idx)
 		if (pl.source == kPieceUnused) continue;
 		float top = 0.f;
 		if (pl.source == kPieceFace)
-			top = pl.toV + FIXED2FLOAT(*seg->backsector->e->rcXFloor.ffloors[pl.rover]->top.texheight);
+			top = pl.toV + FIXED2FLOAT(*(pl.inner ? seg->frontsector : seg->backsector)->e->rcXFloor.ffloors[pl.rover]->top.texheight);
 		else if (pl.source < kWallParts)
 		{
 			const int p = pl.source;

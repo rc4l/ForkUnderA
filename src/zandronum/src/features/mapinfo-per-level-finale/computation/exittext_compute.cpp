@@ -26,7 +26,7 @@ FinaleSource ComputeFinaleSource(const FinaleFacts &facts)
 		if (facts.mapEntryFound && facts.mapEntryHasText) return FinaleSource::MapText;
 		return facts.noClusterText ? FinaleSource::None : FinaleSource::ClusterExit;
 	}
-	if (!facts.singlePlayer) return FinaleSource::None;
+	if (!facts.singlePlayer || facts.suppressed) return FinaleSource::None;
 	if (facts.mapEntryFound) return facts.mapEntryHasText ? FinaleSource::MapText : FinaleSource::None;
 	if ((facts.sameCluster && !facts.forceClusterText) || facts.noClusterText) return FinaleSource::None;
 	if (facts.nextClusterHasEnterText) return FinaleSource::ClusterEnter;

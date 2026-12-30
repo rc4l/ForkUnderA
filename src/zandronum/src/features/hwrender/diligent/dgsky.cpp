@@ -105,7 +105,7 @@ static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_skyBoxPSO;
 static int g_skyDraws = 0;
 
 // [rc4l] The dome draw's constants: its turn in radians, u's sign, v's raise and the layer (ComputeSkyDrawConstants).
-// [Doruk-Aksoy] Then a SKYDEFS layer's v scale, the horizon's v it scales about and whether v wraps.
+// [Doruk-Aksoy] Then a SKYDEFS layer's v scale and the horizon's v it scales about.
 #define FUA_SKYDRAW_GLSL "layout(binding = 4) uniform SkyDraw { vec4 uSkyDraw; vec4 uSkyDraw2; };\n"
 
 static const char *kSkyVS =
@@ -155,17 +155,15 @@ static const char *kSkyPS =
 	//   0  flat colour, opaque -- the caps
 	//  <0  flat colour, alpha = -a -- the sky fade layer GL draws over the whole sky
 	"    float sel = max(vSkyColor.a, 0.0);\n"
-	// [Doruk-Aksoy] A SKYDEFS layer scrolling up or down wraps, which the clamped sampler would smear.
-	"    vec2 uv = vec2(vUV.x, uSkyDraw2.z > 0.5 ? fract(vUV.y) : vUV.y);\n"
 	// [rc4l] A double sky's second layer (SKYMODE_SECONDLAYER): no caps, and the texture's own alpha over the first, below 0.05 dropped.
 	"    if (uSkyDraw.w > 0.5) {\n"
-	"        vec4 t = texture(sampler2D(uTex, uTex_sampler), uv);\n"
+	"        vec4 t = texture(sampler2D(uTex, uTex_sampler), vUV);\n"
 	"        if (sel < 0.5 || t.a < 0.05) discard;\n"
 	"        outColor = fuaViewFogFar(vec4(uFixedColormap.w > 0.5 ? fuaFixedColormap(t.rgb) : t.rgb, t.a * vSkyAlpha));\n"
 	"        return;\n"
 	"    }\n"
 	"    float al = vSkyColor.a < 0.0 ? -vSkyColor.a : 1.0;\n"
-	"    vec3 c = mix(vSkyColor.rgb, texture(sampler2D(uTex, uTex_sampler), uv).rgb, sel);\n"
+	"    vec3 c = mix(vSkyColor.rgb, texture(sampler2D(uTex, uTex_sampler), vUV).rgb, sel);\n"
 	// [rc4l] GL draws the dome and its caps through main.fp, so a fixed colormap recolours the sky too.
 	"    if (uFixedColormap.w > 0.5) c = fuaFixedColormap(c);\n"
 	// [Doruk-Aksoy] The sky is infinitely far, so a view fog covers it whole.
@@ -244,7 +242,7 @@ static void BuildSkyDome(SkyDome &d, int texw, int texh)
 		modelScaleY = 1.2f * 1.17f;
 		vscale = (texh > 0) ? 240.f / texh : 1.f;
 	}
-	const float xscale = texw > 0 ? 1024.f / texw : 1.f;
+	const float xscale = zx::hwrender::ComputeSkyWraps(texw);
 	d.xscale = xscale; d.vscale = vscale;
 	d.horizonV = zx::hwrender::ComputeSkyHorizonV(modelScaleY, modelTransY, vscale);
 
@@ -319,10 +317,10 @@ static void BuildSkyDome(SkyDome &d, int texw, int texh)
 	CreateDeviceBuffer(bd, &bdata, &d.vb);
 }
 
-// [rc4l] One creator, two pipelines. The dome WRAPS horizontally -- a cylinder has to, the texture
+// [rc4l] One creator, two pipelines. The dome WRAPS -- a cylinder has to, the texture
 // meets itself -- and a box face must CLAMP both ways or its edge pixels bleed across the seam,
 // which is what GL asks for with CLAMP_XY. Everything else about the two is identical.
-static bool CreateSkyPipeline(Diligent::TEXTURE_ADDRESS_MODE addrU, const char *name,
+static bool CreateSkyPipeline(Diligent::TEXTURE_ADDRESS_MODE addr, const char *name,
 	Diligent::RefCntAutoPtr<Diligent::IPipelineState> &outPSO)
 {
 	if (outPSO) return true;
@@ -349,8 +347,8 @@ static bool CreateSkyPipeline(Diligent::TEXTURE_ADDRESS_MODE addrU, const char *
 	Diligent::SamplerDesc samp;
 	// [rc4l] The engine's filter, as GL binds a sky texture with, where a fixed linear one smoothed every sky GL draws crisp.
 	FillSamplerFromEngine(samp);
-	samp.AddressU = addrU;
-	samp.AddressV = Diligent::TEXTURE_ADDRESS_CLAMP;   // no wrap top-to-bottom
+	samp.AddressU = addr;
+	samp.AddressV = addr;   // [Doruk-Aksoy] the dome's lower half runs v from 1 to 2, the texture over again, as UZDoom binds it (CLAMP_NONE)
 	const Diligent::ImmutableSamplerDesc samplers[] = {
 		{ Diligent::SHADER_TYPE_PIXEL, "uTex", samp },
 		{ Diligent::SHADER_TYPE_PIXEL, "uBrightmap", samp },
@@ -521,7 +519,7 @@ SkyDome *DomeFor(int texture)
 }
 
 // [rc4l] One layer of a sky: RenderDome with its scroll, mirror and raise, the second layer of a double sky without its caps.
-// [Doruk-Aksoy] With a SKYDEFS layer's scales and wrap; the dome gives its v scale, height and horizon.
+// [Doruk-Aksoy] With a SKYDEFS layer's scales; the dome gives its v scale, height and horizon.
 static void DrawDome(Diligent::IDeviceContext *ctx, const SkyDome &d, zx::hwrender::SkyDrawIn in)
 {
 	if (!d.valid || !d.vb || !d.srb) return;
@@ -657,12 +655,12 @@ void DrawLook(Diligent::IDeviceContext *ctx, const zx::hwrender::SkyLook &look)
 	{
 		zx::hwrender::SkyDrawIn in;
 		in.xOffset = look.xOffset; in.mirrored = look.mirrored; in.yOffset = look.yOffset;
-		in.uScale = look.xScale; in.vScale = look.yScale; in.wrapV = look.wrapV;
+		in.uScale = look.xScale; in.vScale = look.yScale;
 		if (const SkyDome *main = DomeFor(look.texture)) DrawDome(ctx, *main, in);
 		// [Doruk-Aksoy] The second layer at its own raise, which only a SKYDEFS foreground gives.
 		in = zx::hwrender::SkyDrawIn();
 		in.xOffset = look.secondXOffset; in.yOffset = look.secondYOffset; in.secondLayer = true;
-		in.uScale = look.secondXScale; in.vScale = look.secondYScale; in.wrapV = look.secondWrapV;
+		in.uScale = look.secondXScale; in.vScale = look.secondYScale;
 		if (const SkyDome *second = DomeFor(look.secondTexture)) DrawDome(ctx, *second, in);
 	}
 	// [rc4l] UZDoom fades a box as it fades a dome (Eviternity II's fogged maps have box skies).
@@ -893,12 +891,12 @@ static const char *SkyTextureName(int texture)
 	return tex != NULL ? tex->Name.GetChars() : "-";
 }
 
-// [Doruk-Aksoy] The sky sector n shows (the level's when n is none) as the frame draws it, each layer's texture, turn, raise, scales and wrap, which the id24skydefs scenario reads.
+// [Doruk-Aksoy] The sky sector n shows (the level's when n is none) as the frame draws it, each layer's texture, turn, raise and scales, which the id24skydefs scenario reads.
 DIAG_ONLY_CCMD(fua_skylook)
 {
 	const int n = argv.argc() > 1 ? atoi(argv[1]) : -1;
 	const zx::hwrender::SkyLook l = zx::hwrender::LookOfSky(n >= 0 && n < numsectors ? sectors[n].sky : 0);
-	Printf("skylook %d: %s x %.2f y %.2f xs %.3f ys %.3f wrap %d | %s x %.2f y %.2f xs %.3f ys %.3f wrap %d\n", n,
-		SkyTextureName(l.texture), l.xOffset, l.yOffset, l.xScale, l.yScale, l.wrapV ? 1 : 0,
-		SkyTextureName(l.secondTexture), l.secondXOffset, l.secondYOffset, l.secondXScale, l.secondYScale, l.secondWrapV ? 1 : 0);
+	Printf("skylook %d: %s x %.2f y %.2f xs %.3f ys %.3f | %s x %.2f y %.2f xs %.3f ys %.3f\n", n,
+		SkyTextureName(l.texture), l.xOffset, l.yOffset, l.xScale, l.yScale,
+		SkyTextureName(l.secondTexture), l.secondXOffset, l.secondYOffset, l.secondXScale, l.secondYScale);
 }

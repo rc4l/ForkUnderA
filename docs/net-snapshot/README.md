@@ -70,6 +70,8 @@ The server:
   build.
 
 Both:
+- [viewpoints.md](viewpoints.md): the places an eye sees from, through portals, mirrors, stacks and
+  skyboxes, for judging how near an actor or event is.
 - [lead.md](lead.md): a player guessed a tic on from their newest record, for the screen and for a
   shot's rewind.
 - [missilerun.md](missilerun.md): a player's missile run through the tics its shooter was behind.

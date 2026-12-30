@@ -225,6 +225,27 @@ The translucent pass sorts by `ComputeTranslucentSortKey`, the order `ComputeDra
 one 128-bit number per draw (tested to agree with the rule on every pair of 576 draws), so the sort compares
 integers rather than walking the rule.
 
+Distance alone cannot place a draw against a long or tall translucent wall, whose centre may be farther than what
+stands behind it: a corpse behind the foot of a waterfall was painted over the water. With a translucent wall in the
+pass, `ComputeWallOrder` then puts what a wall covers before it and what covers the wall after it, by the side of its
+line as `HWDrawList::SortWallIntoWall` and `SortSpriteIntoWall` do. Of two walls crossing like an X one goes by its
+centre, where UZDoom would split it. Scenario `wallorder`.
+
+A sprite standing across such a wall is cut where the wall meets it, the part beyond drawn before the wall and the near
+part after. `ComputeSpritePiece` makes each piece a copy of the sprite's own 36 words with its edges and texture
+coordinates moved, written behind the frame's words for that pass, so it batches as the sprite would. Any upright sprite
+is cut, camera-facing ones too, which UZDoom leaves whole; one that leans (an XY billboard, a rolled or flat sprite) goes
+by its centre in both. `fua_dg_blendcuts 0` cuts none, to measure against. Scenario `spritecuts`.
+
+Distance has nearly every such pair right (all but 2 in a hall of a hundred pools and six hundred sprites), so only a
+draw on the wrong side of a wall moves, with what must stay before it. Regrouping the whole list by its walls instead
+gave the same picture with 2.3 times the pipeline switches, as neighbours no longer batched. Scenario `wallorderload`
+holds the switches near the distance sort's in halls crowded with pools, panes, grates and sprites.
+
+Only the faces towards the eye reach that sort. The walk marks a wall by the side it is seen from, so inside water its
+outward faces are never listed, nor its inward ones from outside; a flat is marked by its subsector, so the pass leaves
+out a surface seen from behind itself (`ComputeFacesAway`). `fua_dg_blendsides 0` turns both off, to measure against.
+
 Sprites in that pass write no depth, so a flat translucent model surface (a ground disc, a ring) sorted by its
 centre painted over the feet of every monster standing on it beyond that centre. The translucent pass
 orders a model FUAMODEL names a `FlatSurface` (features/models) as a floor or ceiling over its own
@@ -246,7 +267,9 @@ The sky is three files: the level's dome or box and the fade (`diligent/dgsky.cp
 the surfaces painted from it by screen position (`dgskyportal.cpp`), and other skies' pictures
 (`dgskylooks.cpp`), sharing `dgsky_internal.h`. A level's set-up makes every sky its sectors can show
 (`PrepareSkyLooks`, `ComputeLevelSkyKeys`) with the player's view's pictures of them (`ComputeSkyLookPicturesAhead`),
-so a transfer line's sky first seen in play costs no pipeline, texture or target. Line mirrors are `dgviews.cpp`; reflective planes and
+so a transfer line's sky first seen in play costs no pipeline, texture or target. The dome's lower half shows the
+texture over again, so it repeats both ways where a box's faces clamp, as UZDoom binds them, and a traced mirror's
+sky does too (scenarios `skybelow`, `rtskybelow`). Line mirrors are `dgviews.cpp`; reflective planes and
 stacked views, drawn into pooled targets, are `dgviewtargets.cpp`.
 
 Every pass `DrawWorld` draws binds its own targets through `BeginPassTargets` (`dgscene.cpp`): its colour,

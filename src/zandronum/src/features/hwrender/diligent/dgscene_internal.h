@@ -50,6 +50,7 @@
 #include "features/hwrender/computation/materialslots_compute.h"    // [rc4l] the material array's size and the shader defines that carry it
 #include "features/hwrender/computation/planemirror_compute.h"   // [rc4l] reflective floors and ceilings   // [rc4l] a batch's pipeline, and when a resize rebuilds the targets
 #include "features/hwrender/computation/growbuffer_compute.h"   // [rc4l] the per-frame vertex streams
+#include "features/hwrender/computation/wallorder_compute.h"   // [Doruk-Aksoy] WallLine
 #include "features/hwrender/computation/texfilter_compute.h"   // [rc4l] the engine's filter modes
 #include "features/hwrender/computation/slotremap_compute.h"   // [rc4l] ANIMDEFS frames in the material array
 #include "features/hwrender/computation/lighttouch_compute.h"   // [rc4l] GL's light links
@@ -230,6 +231,7 @@ struct SceneBatch
 	int          walkId;   // [rc4l] a blended batch's one piece's PieceStackId, which the walk marks it reached by, or -1
 	int          liftSlot = -1;   // [Doruk-Aksoy] a blended batch's one piece's lift table entry, which moves where it sorts, or -1
 	int          userShader;   // [Doruk-Aksoy] the GLDEFS shader its pieces draw with (ScenePSO), or -1
+	zx::hwrender::WallLine wall;   // [Doruk-Aksoy] a blended batch's one piece's line on the map when it stands upright, which the translucent pass orders the rest by
 };
 
 // [rc4l] One dynamic draw: a contiguous span of this frame's sprite stream sharing a material, a
@@ -259,6 +261,7 @@ struct DynRun
 	float        cx, cy, cz;   // centroid, for the merged sort
 	float        lo, hi;       // [rc4l] its height span, which sides of a translucent plane it is on
 	float        minX, maxX, minZ, maxZ;   // [Doruk-Aksoy] its footprint on the map (SceneVertex x and z), which flat planes are ordered over
+	float        lineX, lineY; // [Doruk-Aksoy] half the way from its left edge to its right when it stands upright (ComputeSpriteLine), which a translucent wall can cut, or 0
 	int          sortWho;      // [Doruk-Aksoy] its piece's actor, whose record order breaks a tie at one distance, or -1
 	int          ticPiece;     // [Doruk-Aksoy] the tic stream's piece it draws, or -1 for the frame's
 	bool         hidden;       // [Doruk-Aksoy] left out this frame (its tic piece hidden, or fua_dg_gpuview)
@@ -596,6 +599,21 @@ void ReleaseStackPortals();
 void ReleaseStackPortalTargets();
 // [rc4l] Every line mirror the player sees, and the mirrors in their reflections to r_mirror_recursions, drawn into pictures before the frame; DrawLineMirrorSurfaces paints each pass's own before its translucent pass.
 void RenderMirrors(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] Forgets the last frame's mirrors, before the frame's first view.
+void BeginMirrorFrame();
+// [Doruk-Aksoy] An eye a mirror or skybox pass looks from.
+struct MirrorEye { fixed_t x, y, z; angle_t angle; };
+// [Doruk-Aksoy] The line mirrors standing in skybox `record` drawn into pictures of their own as `eye` sees them, `level` portals deep inside the view of node `parent` (-1 the player's); returns the node its pass draws them by, or -1 for none.
+int RenderSkyboxMirrors(Diligent::IDeviceContext *ctx, int record, const MirrorEye &eye, int level, int parent);
+// [Doruk-Aksoy] The mirror view (MirrorViewOf) of skybox `record` as node `parent`'s reflection sees it, whose actors its picture draws.
+int ReflectedSkyboxView(int record, int parent);
+// [Doruk-Aksoy] While it stands, the pass being drawn paints the mirrors node `node` shows.
+struct MirrorPassScope
+{
+	explicit MirrorPassScope(int node);
+	~MirrorPassScope();
+	int outer;
+};
 void DrawLineMirrorSurfaces(Diligent::IDeviceContext *ctx);
 void RenderPlaneMirrors(Diligent::IDeviceContext *ctx);
 void RenderStackPortals(Diligent::IDeviceContext *ctx);
@@ -655,8 +673,14 @@ void RenderSkyLooks(Diligent::IDeviceContext *ctx);
 // [rc4l] The same for another view about to be drawn at w by h from the eye in g_mvp (a camera texture, a stacked view by slot, a mirror), before its target is bound; ForgetViewSkyLooks once it is drawn.
 void RenderViewSkyLooks(Diligent::IDeviceContext *ctx, bool cameraPass, int stackSlot, bool mirrorPass, int w, int h);
 void ForgetViewSkyLooks();
-int EnsureSkyPortalResources(int views);
 bool RenderSkyPortal(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] The skyboxes (records, the main one first) that node `parent`'s view sees, drawn from the eye the engine's view is set to into the pictures of `level`, which the next passes take their sky from until MirrorSkyScope ends.
+struct MirrorSkyScope
+{
+	MirrorSkyScope(Diligent::IDeviceContext *ctx, const int *records, int count, int level, int parent);
+	~MirrorSkyScope();
+	int outer;
+};
 void DrawSkyBackground(Diligent::IDeviceContext *ctx);
 void DrawSkySurfaces(Diligent::IDeviceContext *ctx);
 void ReleaseSkyPipelines();

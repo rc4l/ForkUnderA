@@ -213,6 +213,7 @@ static int			g_newestGameTic = 0;
 static unsigned int	g_newestMS = 0;	// [Kaori-Chani] when it came, which fua_csnap_pauselog tells
 static SnapHeard	g_heard = {};	// [Kaori-Chani] which frames came whole, by their datagrams
 static bool			g_haveServerTic = false;
+static int			g_firstGameTic = 0;	// [Kaori-Chani] the stream's first snapshot's
 // Bumped with every g_haveServerTic reset: a new stream, whose frame numbers
 // owe nothing to the last one's.
 static unsigned int	g_streamEpoch = 0;
@@ -1269,6 +1270,11 @@ bool zx::netsnapshot::HeardGameTic(int tic)
 	return ComputeHeardWhole(g_heard, tic);
 }
 
+int zx::netsnapshot::FirstGameTic()
+{
+	return g_firstGameTic;
+}
+
 int zx::netsnapshot::SettledGameTic(int hold)
 {
 	return ComputeHeardSettled(g_heard, g_newestGameTic, hold);
@@ -1361,6 +1367,19 @@ bool zx::netsnapshot::LeftWithin(unsigned int id, unsigned int withinMS)
 	return (now >= g_leftAtMS[id]) && ((now - g_leftAtMS[id]) <= withinMS);
 }
 
+// [Kaori-Chani] The ghost that left whose records are read as a present one's, 0 for none.
+static unsigned int g_readLeft = 0;
+
+void zx::netsnapshot::ReadLeftGhost(unsigned int id)
+{
+	g_readLeft = id;
+}
+
+static bool clent_Reads(unsigned int id)
+{
+	return g_ghosts[id].present || ((id != 0) && (id == g_readLeft));
+}
+
 int zx::netsnapshot::GhostLeftTic(unsigned int id)
 {
 	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].leftTic : 0;
@@ -1438,7 +1457,7 @@ unsigned int zx::netsnapshot::GhostStateHistory(unsigned int id, WORD* stateIdx,
 	unsigned int max)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return 0;
 
 	const SnapGhost& g = g_ghosts[id];
@@ -1477,7 +1496,7 @@ bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t&
 	bool bLeft)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == bLeft))
+	if ((id >= SNAP_MAXID) || (bLeft ? g_ghosts[id].present : (clent_Reads(id) == false)))
 		return false;
 	SnapSampleGhost sg;
 	memset(&sg, 0, sizeof(sg));
@@ -1490,7 +1509,10 @@ bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t&
 	// [Kaori-Chani] Past its newest position it stood still on the tics a freezer held it.
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	const int held = clent_FrozenTics(id, s.state.classId, s.posTic - 1, tic - 1);
-	return ComputeGhostPathAt(sg, &g_heard, tic - held, x, y, z);
+	// [Kaori-Chani] A missile's Death is where it stopped, from its head's tic or else its state's.
+	const int dead = (s.headQState != SNAP_STATE_UNKNOWN) ? s.headTic : s.appearTic;
+	return ComputeGhostPathAt(sg, &g_heard, ComputeDeadPlaceTic(g_ghosts[id].everMissile, s.state,
+		dead, s.posTic, tic - held), x, y, z);
 }
 
 bool zx::netsnapshot::GhostPathTic(unsigned int id, int& tic)
@@ -1512,7 +1534,7 @@ bool zx::netsnapshot::GhostFlightOver(unsigned int id)
 bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return false;
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	if ((s.headQState == SNAP_STATE_UNKNOWN) || RecordEnds(id <= MAXPLAYERS, s.state.misc))
@@ -1526,7 +1548,7 @@ bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entry
 bool zx::netsnapshot::GhostStateEntry(unsigned int id, WORD& stateIdx, int& entryTic)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return false;
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	if (RecordEnds(id <= MAXPLAYERS, s.state.misc))
@@ -1539,7 +1561,7 @@ bool zx::netsnapshot::GhostStateEntry(unsigned int id, WORD& stateIdx, int& entr
 bool zx::netsnapshot::GhostDied(unsigned int id, int tic)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return false;
 	const SnapGhost& g = g_ghosts[id];
 	return ((g.hist[g.head].state.misc & SNAPMISC_CORPSE) != 0)
@@ -1549,7 +1571,7 @@ bool zx::netsnapshot::GhostDied(unsigned int id, int tic)
 bool zx::netsnapshot::GhostEndTurns(unsigned int id, unsigned int& turns)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return false;
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	turns = s.headQState;
@@ -1832,6 +1854,7 @@ static bool g_viewValid = false;
 static ClentPSpriteFn g_psprSink = NULL;
 static ClentPropsFn g_propsSink = NULL;
 static unsigned int g_propsApplied = 0, g_propsBad = 0;
+static unsigned int g_subTicRecords = 0, g_subTicSets = 0, g_subTicSetBytes = 0;
 static ClentDetourFn g_detourSink = NULL;
 
 ClentDetourFn zx::netsnapshot::SetDetourSink(ClentDetourFn fn)
@@ -1854,6 +1877,15 @@ void zx::netsnapshot::PropsEventStats(unsigned int & applied, unsigned int & bad
 	bad = g_propsBad;
 	if (reset)
 		g_propsApplied = g_propsBad = 0;
+}
+
+void zx::netsnapshot::SubTicWireStats(unsigned int & records, unsigned int & sets, unsigned int & setBytes, bool reset)
+{
+	records = g_subTicRecords;
+	sets = g_subTicSets;
+	setBytes = g_subTicSetBytes;
+	if (reset)
+		g_subTicRecords = g_subTicSets = g_subTicSetBytes = 0;
 }
 
 ClentPSpriteFn zx::netsnapshot::SetPSpriteSink(ClentPSpriteFn fn)
@@ -2188,7 +2220,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		// The length byte is behind the caller, so `bytes` is the body alone.
 		SnapProps props;
 		SnapUserWords words;
-		if (ReadProps(pPayload, payloadBytes, props, &words) == false)
+		SnapTimingBytes timing = { NULL, 0 };
+		if (ReadProps(pPayload, payloadBytes, props, &words, &timing) == false)
 		{
 			++g_propsBad;
 			return;
@@ -2204,8 +2237,10 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		// [Kaori-Chani] Dated at the last tic its words hold, as the server reads them after its
 		// tic's increment, so a step on the snapshot's own tic is still the mirror's to run.
 		if (g_propsSink != NULL)
-			g_propsSink(id, props, words, g_applyingGameTic - 1);
+			g_propsSink(id, props, words, timing, g_applyingGameTic - 1);
 		++g_propsApplied;
+		g_subTicSets += (timing.count != 0) ? 1u : 0u;
+		g_subTicSetBytes += timing.count;
 		return;
 	}
 
@@ -2277,8 +2312,11 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		++g_evDuplicate;
 		return;
 	}
-	const bool bPosFresh = (evAt >= g.hist[g.head].posTic);
-	const bool bStateFresh = (stateAt >= g.hist[g.head].appearTic);
+	// [Kaori-Chani] Nor does one change an actor's last record, which tells what came after it too
+	// (ended.md).
+	const bool bEnded = RecordEnds(id <= MAXPLAYERS, g.hist[g.head].state.misc);
+	const bool bPosFresh = (evAt >= g.hist[g.head].posTic) && (bEnded == false);
+	const bool bStateFresh = (stateAt >= g.hist[g.head].appearTic) && (bEnded == false);
 	if ((bPosFresh == false) && (bStateFresh == false))
 	{
 		++g_evStale;
@@ -2425,7 +2463,10 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 	if (g_haveServerTic)
 		ComputeHeardTake(g_heard, mark, gameTic);
 	else
+	{
 		ComputeHeardStart(g_heard, mark, gameTic);
+		g_firstGameTic = gameTic;
+	}
 	if ((g_haveServerTic == false) || (serverTic > g_newestServerTic))
 	{
 		g_newestServerTic = serverTic;
@@ -2565,6 +2606,13 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			++errors;
 			return errors;
 		}
+		// [Doruk-Aksoy] features/subtic: a phase and carry are their APPEAR's state's, so on another record the writer erred.
+		if (((fullMask & SNAPGRP_SUBTIC) != 0) && ((mask & SNAPGRP_APPEAR) == 0))
+		{
+			clent_SetError(pszError, errorLen, errors, "a phase and carry off an APPEAR for id %u", id, 0);
+			++errors;
+			return errors;
+		}
 
 		// The wire id indexes g_ghosts directly, which snap_assert_id_space
 		// guarantees, this net acting only on a shrunk table.
@@ -2690,6 +2738,17 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 					}
 					off += headBytes;
 				}
+				if (fullMask & SNAPGRP_SUBTIC)
+				{
+					if (off + SNAP_RECORD_SUBTIC_BYTES > size)
+					{
+						clent_SetError(pszError, errorLen, errors, "truncated phase and carry for id %u", id,
+							0);
+						++errors;
+						return errors;
+					}
+					off += SNAP_RECORD_SUBTIC_BYTES;
+				}
 				unsigned int skip = 0;
 				if (!GroupBytesRead(g_mapFrame, mask, pData + off, size - off, skip))
 				{
@@ -2808,6 +2867,24 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				return errors;
 			}
 			off += headBytes;
+		}
+		// [Doruk-Aksoy] features/subtic: an APPEAR's phase and carry are its own, none where it carries none.
+		if (mask & SNAPGRP_APPEAR)
+		{
+			st.subPhase = 0;
+			st.subCarry = 0;
+		}
+		if (fullMask & SNAPGRP_SUBTIC)
+		{
+			if (off + SNAP_RECORD_SUBTIC_BYTES > size)
+			{
+				clent_SetError(pszError, errorLen, errors, "truncated phase and carry for id %u", id, 0);
+				++errors;
+				return errors;
+			}
+			ReadRecordSubTic(pData + off, st);
+			off += SNAP_RECORD_SUBTIC_BYTES;
+			++g_subTicRecords;
 		}
 
 		// The length comes from the bytes in hand, not the mask alone.
@@ -4623,6 +4700,28 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			{
 				Printf("selftest: an event and a record listed their id %u times, not once\n",
 					listed);
+				++failures;
+			}
+			// [Kaori-Chani] And one after an actor's last record leaves its state and turns.
+			const WORD endId = MAXPLAYERS + 40;
+			st.qstate = 5;
+			st.misc = EndMisc(0, true);
+			st.headAge = 1;
+			st.headQState = 3;
+			IdCursorReset(one);
+			n = WriteRecord(payload, g_mapFrame, endId, one,
+				(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			ApplyDelta(payload, n, 14, 14, 1300, NULL, 0, NULL);
+			st.qstate = 78;
+			IdCursorReset(one);
+			n = WriteRecordId(payload, endId, one);
+			n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_BRANCH, st, 15);
+			ApplyDelta(payload, n, 15, 15, 1400, NULL, 0, NULL);
+			unsigned int turns = 0;
+			if ((GhostEndTurns(endId, turns) == false) || (turns != 3)
+				|| (g_ghosts[endId].hist[g_ghosts[endId].head].state.qstate != 5))
+			{
+				Printf("selftest: a branch event changed an actor's last record\n");
 				++failures;
 			}
 		}

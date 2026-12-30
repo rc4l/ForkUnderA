@@ -3,15 +3,18 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <map>
 #include <set>
 #include <utility>
+#include <vector>
 
 #include "ended_compute.h"
 #include "ack_compute.h"
 #include "clock_compute.h"
 #include "wall_compute.h"
 #include "doomdef.h"	// [Kaori-Chani] TICRATE
+#include "features/subtic/computation/subtic_compute.h"	// [Doruk-Aksoy] fractional stays
 
 using namespace zx::netsnapshot;
 
@@ -50,6 +53,7 @@ struct LastState
 	int			tics;
 	bool		bMakes;
 	bool		bStops;
+	bool		bBlind;		// [Kaori-Chani] a jump no client can draw
 };
 struct LastOps
 {
@@ -61,7 +65,15 @@ struct LastOps
 	}
 	bool instant(const LastState* p) const { return p->tics == 0; }
 	bool makes(const LastState* p) const { return p->bMakes; }
-	bool stops(const LastState* p) const { return p->bStops || (p->pNamed != NULL); }
+	bool blind(const LastState* p) const { return p->bBlind; }
+	int stay(const LastState* p) const { return p->tics; }
+	bool own(const LastState* p) const { return p->bStops; }
+	// [Kaori-Chani] A named state is jumped to on an even tic, as a synced draw goes by the tic.
+	bool passes(const LastState* p, int tic, LastState*& pOn) const
+	{
+		pOn = ((p->pNamed != NULL) && ((tic % 2) == 0)) ? p->pNamed : p->pNext;
+		return p->bStops == false;
+	}
 	int tics(const LastState* p) const { return p->tics; }
 };
 int Left(LastState* p, int left, int most, int* pVisited = NULL, int* pLastAt = NULL)
@@ -82,15 +94,178 @@ TEST(SnapshotEnded, LastFramesAreLookedAtByEveryJumpInThem)
 	LastState timed = { NULL, NULL, 5, true, false };
 	LastState b = { NULL, NULL, 0, true, false };
 	LastState a = { &timed, &b, 0, false, false };
-	EXPECT_EQ(SNAPLAST_STOPS | SNAPLAST_MAKES | SNAPLAST_JUMPS, ComputeLastFound(&a, LastOps()));
+	EXPECT_EQ(SNAPLAST_STOPS | SNAPLAST_MAKES | SNAPLAST_JUMPS | SNAPLAST_NEAR,
+		ComputeLastFound(&a, LastOps()));
 	a.pNamed = NULL;
 	EXPECT_EQ(0u, ComputeLastFound(&a, LastOps())) << "on to a timed state, whose effect is told";
 	a.pNamed = &timed;
-	EXPECT_EQ(SNAPLAST_JUMPS, ComputeLastFound(&a, LastOps())) << "a jump to one";
+	EXPECT_EQ(SNAPLAST_JUMPS | SNAPLAST_NEAR, ComputeLastFound(&a, LastOps())) << "a jump to one";
 	LastState loop = { &a, &loop, 0, false, false };
 	a.pNext = &loop;
-	EXPECT_EQ(SNAPLAST_JUMPS, ComputeLastFound(&a, LastOps())) << "instant states in a ring end";
+	EXPECT_EQ(SNAPLAST_JUMPS | SNAPLAST_NEAR, ComputeLastFound(&a, LastOps()))
+		<< "instant states in a ring end";
 	EXPECT_EQ(0u, ComputeLastFound(&timed, LastOps())) << "not one of them itself";
+	timed.pNamed = &b;
+	timed.bBlind = true;
+	const unsigned int all = SNAPLAST_STOPS | SNAPLAST_MAKES | SNAPLAST_JUMPS | SNAPLAST_NEAR;
+	EXPECT_EQ(all | SNAPLAST_BLIND, ComputeLastFound(&timed, LastOps()))
+		<< "but for its own jump, to one that ends in the same tic";
+	EXPECT_EQ(all | SNAPLAST_BLIND, ComputeLastFound(&a, LastOps())) << "and from ahead of it";
+	timed.bBlind = false;
+	EXPECT_EQ(all, ComputeLastFound(&a, LastOps()));
+	a.bBlind = true;
+	EXPECT_EQ(all | SNAPLAST_BLIND, ComputeLastFound(&a, LastOps()));
+	b.pNext = &loop;
+	loop.pNext = &loop;
+	loop.pNamed = NULL;
+	b.bMakes = timed.bMakes = false;
+	timed.pNext = &loop;
+	EXPECT_EQ(SNAPLAST_JUMPS | SNAPLAST_BLIND, ComputeLastFound(&a, LastOps())) << "no Stop near";
+}
+
+// [Kaori-Chani] A Stop is as near as the shortest way to it, by a jump or on through a stay.
+TEST(SnapshotEnded, AWayEndsWhereSomeWayOnMakesSomethingAndStops)
+{
+	LastState rest = { NULL, NULL, 1, false, false, false };
+	LastState far = { NULL, NULL, 40, false, false, false };
+	LastState a = { &rest, &far, 0, true, false, true };
+	EXPECT_TRUE(ComputeWayEnds(&a, 35, LastOps()));
+	EXPECT_FALSE(ComputeWayEnds(&a, 0, LastOps())) << "a tic too far";
+	a.pNext = &far;
+	EXPECT_FALSE(ComputeWayEnds(&a, 35, LastOps()));
+	a.pNamed = &rest;
+	EXPECT_TRUE(ComputeWayEnds(&a, 35, LastOps())) << "by its jump";
+	a.bMakes = false;
+	EXPECT_FALSE(ComputeWayEnds(&a, 35, LastOps())) << "nothing made on the way";
+	rest.bMakes = true;
+	EXPECT_TRUE(ComputeWayEnds(&a, 35, LastOps()));
+	rest.tics = -1;
+	EXPECT_FALSE(ComputeWayEnds(&a, 35, LastOps())) << "at rest for good";
+	rest.tics = 5;
+	LastState slow = { &rest, &rest, 34, true, false, false };
+	a.pNext = &slow;
+	a.pNamed = NULL;
+	EXPECT_TRUE(ComputeWayEnds(&a, 5, LastOps())) << "a jump leaves a stay as it begins";
+	slow.pNamed = NULL;
+	EXPECT_FALSE(ComputeWayEnds(&a, 35, LastOps()));
+	EXPECT_TRUE(ComputeWayEnds(&a, 39, LastOps()));
+	// [Kaori-Chani] Met first by a long way on, the rest is still as near as the short one has it.
+	LastState hop = { &rest, NULL, 1, false, false, false };
+	LastState start = { &slow, &hop, 0, false, false, true };
+	EXPECT_TRUE(ComputeWayEnds(&start, 6, LastOps()));
+	std::vector<LastState> chain(80, LastState());
+	for (size_t k = 0; k < chain.size(); ++k)
+		chain[k].pNext = (k + 1 < chain.size()) ? &chain[k + 1] : NULL;
+	chain[0].bMakes = true;
+	EXPECT_FALSE(ComputeWayEnds(&chain[0], 35, LastOps())) << "more states than it looks at";
+	EXPECT_TRUE(ComputeWayEnds(&chain[20], 35, LastOps()) == false) << "nothing made";
+}
+
+TEST(SnapshotEnded, AWayIsNotedPastAJumpNoClientDraws)
+{
+	EXPECT_TRUE(ComputeWayNoted(SNAPLAST_JUMPS | SNAPLAST_BLIND | SNAPLAST_NEAR, true));
+	EXPECT_FALSE(ComputeWayNoted(SNAPLAST_JUMPS | SNAPLAST_NEAR, true)) << "a client draws it";
+	EXPECT_TRUE(ComputeWayNoted(SNAPLAST_JUMPS | SNAPLAST_NEAR, false)) << "where none is drawn";
+	EXPECT_FALSE(ComputeWayNoted(SNAPLAST_JUMPS | SNAPLAST_BLIND, true)) << "no Stop near";
+	EXPECT_FALSE(ComputeWayNoted(SNAPLAST_BLIND | SNAPLAST_NEAR, true)) << "a block, and no jump";
+}
+
+TEST(SnapshotEnded, AWayIsKeptTillEveryClientHasHeardOfIt)
+{
+	EXPECT_TRUE(ComputeWayKept(100, 100, false));
+	EXPECT_TRUE(ComputeWayKept(100, 104, false)) << "heard, and its mirror maybe not visited";
+	EXPECT_FALSE(ComputeWayKept(100, 105, false));
+	EXPECT_TRUE(ComputeWayKept(100, 105, true));
+	EXPECT_TRUE(ComputeWayKept(100, 135, true));
+	EXPECT_FALSE(ComputeWayKept(100, 136, true)) << "and no longer";
+	EXPECT_FALSE(ComputeWayKept(101, 100, true));
+}
+
+namespace {
+void Enter(SnapWay<LastState>& way, LastState& p, int tic, bool bStart = false)
+{
+	ComputeWayEnter(way, &p, tic, p.tics, bStart);
+}
+int From(const SnapWay<LastState>& way, int oldest, SnapEndTurns& t, unsigned int most = 16)
+{
+	return ComputeWayFrom(way, most, [oldest](int tic) { return tic >= oldest; }, LastOps(), t);
+}
+}
+
+TEST(SnapshotEnded, AWayIsToldFromItsFirstStartAMirrorCanGo)
+{
+	LastState c = { NULL, NULL, 0, true, false, false };
+	LastState rest = { &c, NULL, 2, false, false, false };
+	LastState b = { &rest, NULL, 0, true, false, false };
+	LastState jump = { &c, &b, 0, false, false, true };
+	LastState a = { &jump, NULL, 0, true, false, false };
+	SnapWay<LastState> way;
+	way.count = 0;
+	SnapEndTurns t;
+	Enter(way, a, 99);
+	EXPECT_EQ(0u, way.count) << "none begun";
+	Enter(way, a, 100, true);
+	Enter(way, jump, 100);
+	Enter(way, b, 100);
+	Enter(way, rest, 100);
+	Enter(way, c, 102);
+	EXPECT_EQ(0, From(way, 100, t));
+	EXPECT_EQ(1u, t.value) << "the jump taken";
+	EXPECT_EQ(-1, From(way, 101, t)) << "too long ago";
+	way.tics[4] = 103;
+	EXPECT_EQ(-1, From(way, 100, t)) << "a rest a mirror would date a tic short";
+	way.starts[4] = true;
+	EXPECT_EQ(4, From(way, 100, t)) << "the next start does";
+	EXPECT_EQ(0u, t.value);
+	way.tics[4] = 102;
+	rest.bStops = true;
+	EXPECT_EQ(4, From(way, 100, t)) << "a check a mirror makes itself";
+	rest.bStops = false;
+	way.states[2] = &a;
+	EXPECT_EQ(4, From(way, 100, t)) << "a state the jump doesn't name";
+	way.states[2] = &b;
+	EXPECT_EQ(0, From(way, 100, t, 5));
+	EXPECT_EQ(4, From(way, 100, t, 4)) << "its first further back than a mirror remembers";
+	way.states[4] = &a;
+	a.pNext = NULL;
+	EXPECT_EQ(4, From(way, 100, t, 4)) << "no way back to it by the rest";
+	rest.pNext = &a;
+	way.starts[4] = false;
+	EXPECT_EQ(-1, From(way, 100, t, 4)) << "and none on from it";
+}
+
+// [Kaori-Chani] A loop's states come again, so a way longer than a mirror remembers is still told.
+TEST(SnapshotEnded, ALoopsWayIsToldWholeAndTheOldestPassesGo)
+{
+	LastState jump = { NULL, NULL, 0, false, false, true };
+	LastState out = { NULL, NULL, 0, true, false, false };
+	LastState show = { &jump, NULL, 1, false, false, false };
+	jump.pNext = &show;
+	jump.pNamed = &out;
+	SnapWay<LastState> way;
+	way.count = 0;
+	SnapEndTurns t;
+	for (int tic = 100; tic < 110; ++tic)
+	{
+		Enter(way, jump, tic, true);
+		Enter(way, show, tic);
+	}
+	Enter(way, jump, 110, true);
+	Enter(way, out, 110);
+	EXPECT_EQ(0, From(way, 0, t, 16));
+	EXPECT_EQ(1024u, t.value) << "the eleventh jump taken";
+	EXPECT_EQ(8, From(way, 104, t, 16));
+	for (int tic = 111; way.tics[0] == 100; ++tic)
+		Enter(way, jump, tic, true);
+	EXPECT_EQ((unsigned int)SNAP_WAY_STATES - 1, way.count) << "one pass went for the new state";
+	EXPECT_EQ(101, way.tics[0]);
+	way.count = SNAP_WAY_STATES;
+	for (unsigned int k = 0; k < way.count; ++k)
+		way.starts[k] = false;
+	Enter(way, show, 300);
+	EXPECT_EQ(0u, way.count) << "no start left in it";
+	Enter(way, jump, 300, true);
+	EXPECT_EQ(1u, way.count);
 }
 
 TEST(SnapshotEnded, AWayIsNotedOnlyWhereAClientCantTellIt)
@@ -126,6 +301,14 @@ TEST(SnapshotEnded, TheTicsToAStopAreEveryStatesOnTheWay)
 	EXPECT_EQ(-1, Left(&c, 3, 35)) << "a state only a server runs";
 	EXPECT_EQ(6, Left(&d, 6, 35)) << "but not the one it is in";
 	d.bStops = false;
+	LastState e = { NULL, NULL, 4, true, false };
+	b.pNamed = &e;
+	EXPECT_EQ(14, Left(&c, 4, 35, &visited, &at)) << "a jump taken on its tic";
+	EXPECT_EQ(3, visited);
+	EXPECT_EQ(10, at);
+	EXPECT_EQ(9, Left(&c, 3, 35, &visited)) << "and not on another";
+	EXPECT_EQ(2, visited);
+	b.pNamed = NULL;
 	b.pNext = &b;
 	EXPECT_EQ(-1, Left(&c, 3, 35)) << "an instant loop";
 }
@@ -183,13 +366,70 @@ TEST(SnapshotEnded, AWalksEndWaitsForALeaveTooSoonToBeOneSentAgain)
 	EXPECT_EQ(190 + again, ComputeLastOver(unknown, 190, 190 + again, 0)) << "none acked yet";
 }
 
-TEST(SnapshotEnded, AFastOrSlowMonstersStayIsItsOwn)
+namespace {
+// [Doruk-Aksoy] features/subtic: LastOps whose tics are quarters under a factor, each timed in turn from the carry the one before left, as the engine's walks are.
+struct QuarterOps : LastOps
 {
-	EXPECT_EQ(7, ComputeStayLeast(7, false, false));
-	EXPECT_EQ(4, ComputeStayLeast(7, true, false));
-	EXPECT_EQ(14, ComputeStayLeast(7, false, true));
-	EXPECT_EQ(-1, ComputeStayLeast(-1, true, true));
-	EXPECT_EQ(0, ComputeStayLeast(0, true, false));
+	int32_t		factor;
+	mutable int	carry;
+	QuarterOps(int32_t f, int c) : factor(f), carry(c) {}
+	int tics(const LastState* p) const
+	{
+		const zx::subtic::FrameTics ft = zx::subtic::ComputeFrameTics(
+			(int64_t)p->tics * (zx::subtic::kOne / 4), factor, carry);
+		carry = ft.carry;
+		return ft.tics;
+	}
+};
+}
+
+// [Doruk-Aksoy] features/subtic: a walk to a Stop meets each frame on the tic the carry of those before it gives, a frame that fits in the carry on the same one.
+TEST(SnapshotEnded, FramesOfPartOfATicAreMetOnTheTicTheirCarryGives)
+{
+	LastState d = { NULL, NULL, 1, true, false };
+	LastState c = { &d, NULL, 1, true, false };
+	LastState b = { &c, NULL, 2, true, false };
+	LastState a = { &b, NULL, 1, false, false };
+	const auto walk = [&](int32_t factor, int carry, int over)
+	{
+		std::vector<int> at;
+		EXPECT_EQ(over, ComputeLastLeft(&a, 3, 35, QuarterOps(factor, carry),
+			[&](LastState*, int tic) { at.push_back(tic); }));
+		return at;
+	};
+	const int one = zx::subtic::kOne;
+	EXPECT_EQ((std::vector<int>{ 3, 4, 4 }), walk(one, 0, 4)) << "a tic in all";
+	EXPECT_EQ((std::vector<int>{ 3, 3, 4 }), walk(one, one / 2, 4)) << "the half left over";
+	EXPECT_EQ((std::vector<int>{ 3, 5, 6 }), walk(one * 4, 0, 7)) << "slowed to whole tics";
+	EXPECT_EQ((std::vector<int>{ 3, 3, 3 }), walk(one / 4, one / 2, 3)) << "sped into one tic";
+}
+
+// [Doruk-Aksoy] features/subtic: a chain dead-ends where the carry lets one tic run all of it to its Stop, and rests where a frame doesn't fit or it loops.
+TEST(SnapshotEnded, AChainDeadEndsWhereOneTicRunsItToItsStop)
+{
+	LastState d = { NULL, NULL, 1, true, false };
+	LastState c = { &d, NULL, 1, true, false };
+	const auto ends = [&](LastState* p, int32_t factor, int carry, int& asked)
+	{
+		const QuarterOps ops(factor, carry);
+		asked = 0;
+		return ComputeDeadEnds(p, 4, [&](LastState* q) { return ops.next(q); },
+			[&](LastState* q) { ++asked; return ops.tics(q) == 0; });
+	};
+	const int one = zx::subtic::kOne;
+	int asked = 0;
+	EXPECT_TRUE(ends(&c, one, one / 2, asked)) << "both fit in the half left over";
+	EXPECT_EQ(2, asked);
+	EXPECT_FALSE(ends(&c, one, one / 4, asked)) << "the second doesn't";
+	EXPECT_EQ(2, asked);
+	EXPECT_FALSE(ends(&c, one, 0, asked)) << "nothing left over, so the first rests";
+	EXPECT_EQ(1, asked);
+	EXPECT_TRUE(ends(&c, one / 4, one / 8, asked)) << "sped into it";
+	EXPECT_TRUE(ends(NULL, one, 0, asked)) << "already at its Stop";
+	LastState loop = { NULL, NULL, 0, false, false };
+	loop.pNext = &loop;
+	EXPECT_FALSE(ends(&loop, one, 0, asked)) << "never comes to one";
+	EXPECT_EQ(5, asked);
 }
 
 TEST(SnapshotEnded, AKeptRecordGoesOnceToldOrTooOld)

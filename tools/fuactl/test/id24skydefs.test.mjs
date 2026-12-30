@@ -12,9 +12,9 @@ test("the id24skydefs wad carries its map and a SKYDEFS lump that reads back", (
 });
 
 test("fua_skylook and fua_skyfires lines read back", () => {
-  const look = parseSkyLook("skylook 3: SKY3 x 180.00 y 0.00 xs 1.000 ys 1.000 wrap 0 | SKY2 x 11.25 y -10.00 xs 1.000 ys 1.000 wrap 1\n");
-  assert.deepEqual(look.first, { tex: "SKY3", x: 180, y: 0, xs: 1, ys: 1, wrap: 0 });
-  assert.deepEqual(look.second, { tex: "SKY2", x: 11.25, y: -10, xs: 1, ys: 1, wrap: 1 });
+  const look = parseSkyLook("skylook 3: SKY3 x 180.00 y 0.00 xs 1.000 ys 1.000 | SKY2 x 11.25 y -10.00 xs 1.000 ys 1.000\n");
+  assert.deepEqual(look.first, { tex: "SKY3", x: 180, y: 0, xs: 1, ys: 1 });
+  assert.deepEqual(look.second, { tex: "SKY2", x: 11.25, y: -10, xs: 1, ys: 1 });
   assert.equal(parseSkyLook("Unknown command \"fua_skylook\""), null);
   const fires = parseSkyFires("skyfire SKY2: 256x128 steps 81 hash 0a1b2c3d stray 0\nskyfires: 1 at tic 140\n");
   assert.deepEqual(fires.SKY2, { w: 256, h: 128, steps: 81, hash: "0a1b2c3d", stray: 0 });
@@ -24,7 +24,7 @@ test("fua_skylook and fua_skyfires lines read back", () => {
 
 // [Doruk-Aksoy] A read of a probe as the build draws it, each turning layer at turn x.
 function lookOf(probe, x, fault = {}) {
-  const layer = (w) => ({ tex: w.tex, x: w.turns ? x : 0, y: w.y ?? 0, xs: w.xs ?? 1, ys: w.ys ?? 1, wrap: w.wrap ?? 0 });
+  const layer = (w) => ({ tex: w.tex, x: w.turns ? x : 0, y: w.y ?? 0, xs: w.xs ?? 1, ys: w.ys ?? 1 });
   return { first: { ...layer(probe.first), ...fault }, second: layer(probe.second) };
 }
 

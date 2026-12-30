@@ -181,6 +181,8 @@ static void sampletest_Held(SnapGhostSample* h, SnapSampleGhost& g)
 	h[1] = sampletest_Record(104, 1100, 10, 20, 30, 0, 0, 0, 0);
 	h[1].appearTic = 101;
 	h[1].appearToldTic = 102;
+	h[1].state.subPhase = 5;
+	h[1].state.subCarry = 0x80;
 	g = sampletest_Ghost(h, 1, 2);
 	g.enterMS = 1200;
 }
@@ -207,6 +209,8 @@ TEST(SnapshotSample, ABsentBeforeItsEnterButItsAgesAreStamped)
 	EXPECT_EQ(5u, p.eventSeq);
 	EXPECT_EQ(3, p.tics);
 	EXPECT_EQ(12, p.stateIdx);
+	EXPECT_EQ(5, p.subPhase) << "the newest state's phase and carry, as its tics";
+	EXPECT_EQ(0x80, p.subCarry);
 	EXPECT_FALSE(p.dated);
 
 	g.bDated = true;
@@ -1034,6 +1038,23 @@ TEST(SnapshotSample, APoseCarriesItsActorsSpawnAge)
 	c.bHaveServerTic = false;
 	ComputeSample(g, c, 1150, p);
 	EXPECT_EQ(0u, p.spawnAgeTics) << "no server tic";
+}
+
+// [Kaori-Chani] A shot whose Death began on 4110, the record with its place captured on 4111.
+TEST(SnapshotSample, ADeadMissileIsAtItsDeathsPlaceFromItsStart)
+{
+	const SnapEntityState dead = sampletest_Record(4111, 0, 422, 380, 32, 0, 0, 0, 0).state;
+	EXPECT_EQ(4111, ComputeDeadPlaceTic(true, dead, 4110, 4111, 4110)) << "its first tic";
+	EXPECT_EQ(4109, ComputeDeadPlaceTic(true, dead, 4110, 4111, 4109)) << "still flying";
+	EXPECT_EQ(4113, ComputeDeadPlaceTic(true, dead, 4110, 4111, 4113)) << "past its place's";
+	EXPECT_EQ(4110, ComputeDeadPlaceTic(false, dead, 4110, 4111, 4110)) << "never a missile";
+	const SnapEntityState moves[] = {
+		sampletest_Record(4111, 0, 422, 380, 32, -16, 0, 0, 0).state,
+		sampletest_Record(4111, 0, 422, 380, 32, 0, -16, 0, 0).state,
+		sampletest_Record(4111, 0, 422, 380, 32, 0, 0, -16, 0).state,
+		sampletest_Record(4111, 0, 422, 380, 32, 0, 0, 0, SNAP_MISC_BALLISTIC).state };
+	for (int k = 0; k < 4; ++k)
+		EXPECT_EQ(4110, ComputeDeadPlaceTic(true, moves[k], 4110, 4111, 4110)) << "moves " << k;
 }
 
 // [Kaori-Chani] Part K's ball B at x 462, 442 and its death's 422: a step sits on the line between,

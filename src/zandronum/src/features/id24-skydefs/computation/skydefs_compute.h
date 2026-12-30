@@ -69,11 +69,10 @@ int ComputeFireStepsDue(int now, int &next, int updateTics, int cap);
 // [Doruk-Aksoy] The fire's pixels as palette indices, column by column as a texture holds them.
 void ComputeFirePixels(const FireState &fire, const std::vector<int> &palette, uint8_t *columns);
 
-// [Doruk-Aksoy] How a layer draws ms into the level: turned xOffset degrees, raised yRaise texels of a texh-high texture, u and v multiplied by uScale and vScale, v wrapping while it scrolls.
+// [Doruk-Aksoy] How a layer draws ms into the level: turned xOffset degrees, raised yRaise texels of a texh-high texture, u and v multiplied by uScale and vScale.
 struct SkyLayerDraw
 {
 	float xOffset, yRaise, uScale, vScale;
-	bool wrapV;
 };
 SkyLayerDraw ComputeSkyLayerDraw(const SkyLayerDef &layer, long ms, int texh);
 

@@ -148,6 +148,8 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	out.sizeH = newest.sizeH;
 	out.floorclip = newest.floorclip;
 	out.tics = newest.qtics;
+	out.subPhase = newest.subPhase;
+	out.subCarry = newest.subCarry;
 	out.stateIdx = newest.qstate;
 	out.eventSeq = g.eventSeq;
 	out.extrapolated = false;
@@ -506,6 +508,14 @@ static int sample_StoodTo(const SnapHeard* pHeard, const SnapGhostPose& was, int
 	while ((tic > from) && (ComputeHeardWhole(*pHeard, tic) == false))
 		--tic;
 	return tic;
+}
+
+int zx::netsnapshot::ComputeDeadPlaceTic(bool bWasMissile, const SnapEntityState& now, int deadTic,
+	int posTic, int tic)
+{
+	const bool bStopped = bWasMissile && (MissileFlagged(now.misc) == false) && (now.qvx == 0)
+		&& (now.qvy == 0) && (now.qvz == 0);
+	return (bStopped && (tic >= deadTic) && (tic < posTic)) ? posTic : tic;
 }
 
 bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHeard* pHeard,

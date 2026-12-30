@@ -20,6 +20,8 @@
 #ifndef __SNAP_ANIM_COMPUTE_H__
 #define __SNAP_ANIM_COMPUTE_H__
 
+#include <cstdint>
+
 //*****************************************************************************
 //	MIRROR SPAWN RING
 
@@ -45,6 +47,9 @@ template <typename State> struct SnapMsEntry
 	bool			ran;
 	// [Kaori-Chani] The newest server tic its actions ran on, kept through re-entries (c44d11).
 	int				ranClock;
+	// [Doruk-Aksoy] Its place in its server tic (the carry before entry, higher earlier), and its newest run's.
+	int				pos;
+	int				ranPos;
 };
 template <typename State> struct SnapMsRing
 {
@@ -63,20 +68,38 @@ template <typename State> struct SnapMsReplay
 
 namespace zx { namespace netsnapshot {
 
+// [Doruk-Aksoy] A place in the tic no caller knows: a push keeps the entry's own, a run-once check judges by whole tics.
+static const int SNAP_MS_NOPOS = -1;
+
+// [Doruk-Aksoy] Whether a run at ranClock and ranPos stands at or after an entry at clock and pos, a higher place being earlier in its tic.
+inline bool ComputeMsRanAtOrAfter(int ranClock, int ranPos, int clock, int pos)
+{
+	if (pos == SNAP_MS_NOPOS)
+		return ranClock >= clock;
+	return (ranClock > clock) || ((ranClock == clock) && (ranPos <= pos));
+}
+
 // A state entered again keeps one entry, with the latest tic.
 // [Kaori-Chani] And the latest server tic, keeping the entry's run only for the same server tic.
+// [Doruk-Aksoy] And the same place in it, where pos is known.
 template <typename State>
 inline void ComputeMsPush(SnapMsRing<State> & ring,
-	typename SnapMsRing<State>::Key state, int tic, int clock = 0, bool ran = false)
+	typename SnapMsRing<State>::Key state, int tic, int clock = 0, bool ran = false,
+	int pos = SNAP_MS_NOPOS)
 {
 	if ((ring.count > 0) && (ring.e[ring.head].state == state))
 	{
 		SnapMsEntry<State>& head = ring.e[ring.head];
-		head.ran = (head.clock == clock) ? (head.ran || ran) : ran;
+		const int at = (pos == SNAP_MS_NOPOS) ? head.pos : pos;
+		head.ran = ((head.clock == clock) && (head.pos == at)) ? (head.ran || ran) : ran;
 		head.tic = tic;
 		head.clock = clock;
-		if (ran && (clock > head.ranClock))
+		head.pos = at;
+		if (ran && !ComputeMsRanAtOrAfter(head.ranClock, head.ranPos, clock, at))
+		{
 			head.ranClock = clock;
+			head.ranPos = at;
+		}
 		return;
 	}
 	ring.head = (ring.count == 0) ? 0 : (ring.head + 1) % SNAP_MS_RING;
@@ -85,6 +108,8 @@ inline void ComputeMsPush(SnapMsRing<State> & ring,
 	ring.e[ring.head].clock = clock;
 	ring.e[ring.head].ran = ran;
 	ring.e[ring.head].ranClock = ran ? clock : SNAP_MS_NORUN;
+	ring.e[ring.head].pos = (pos == SNAP_MS_NOPOS) ? 0 : pos;
+	ring.e[ring.head].ranPos = ring.e[ring.head].pos;
 	if (ring.count < SNAP_MS_RING)
 		++ring.count;
 }
@@ -165,13 +190,20 @@ inline int ComputeMsRanClock(const SnapMsRing<State> & ring, typename SnapMsRing
 
 // [Kaori-Chani] Whether a mirror runs state's actions on server tic clock: not at or before a tic
 // its ring ran it on, nor where its replay holds it next as run or its ring ran it within slack.
+// [Doruk-Aksoy] With pos, the entry's place in its tic tells two entries of one tic apart, as a fraction of a tic laps a loop more than once a tic.
 template <typename State>
 inline bool ComputeMsRunOnce(const SnapMsRing<State> & ring, SnapMsReplay<State> & replay,
-	typename SnapMsRing<State>::Key state, int clock, int slack)
+	typename SnapMsRing<State>::Key state, int clock, int slack, int pos = SNAP_MS_NOPOS)
 {
 	// [Kaori-Chani] A state's runs go forward in server tics, a lap a stale record sets it back by
 	// included, so one at or before its newest run is that run again (c44d11).
-	const bool bRanSince = (ComputeMsRanClock(ring, state) >= clock);
+	bool bRanSince = false;
+	for (unsigned int k = 0; (k < ring.count) && (bRanSince == false); ++k)
+	{
+		const SnapMsEntry<State>& e = ring.e[(ring.head + SNAP_MS_RING - k) % SNAP_MS_RING];
+		bRanSince = (e.state == state) && (e.ranClock != SNAP_MS_NORUN)
+			&& ComputeMsRanAtOrAfter(e.ranClock, e.ranPos, clock, pos);
+	}
 	if (replay.next < replay.count)
 	{
 		if (replay.state[replay.next] == state)
@@ -182,11 +214,15 @@ inline bool ComputeMsRunOnce(const SnapMsRing<State> & ring, SnapMsReplay<State>
 	for (unsigned int k = 0; k < ring.count; ++k)
 	{
 		const SnapMsEntry<State>& e = ring.e[(ring.head + SNAP_MS_RING - k) % SNAP_MS_RING];
-		if ((e.state == state) && e.ran && (e.clock >= clock - slack) && (e.clock <= clock + slack))
+		if ((e.state == state) && e.ran && (e.clock >= clock - slack) && (e.clock <= clock + slack)
+			&& ((pos == SNAP_MS_NOPOS) || (slack > 0) || (e.pos == pos)))
 			return false;
 	}
 	return (bRanSince == false);
 }
+
+// [Doruk-Aksoy] features/subtic: the place in its tic ComputeMsRunOnce takes for an entry, none for the state a record rests in, as the record tells its tic alone and the place its set enters at is not the server's.
+int ComputeMsEntryPlace(bool recordRests, int entered);
 
 // [Kaori-Chani] ComputeMsRunOnce's slack for a state whose entries stand shortest tics apart:
 // under that and at most the early slack, which a state that never ends takes.
@@ -261,7 +297,12 @@ bool ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics, bool bSpawnL
 // [Kaori-Chani] Whether a record read as seeded is a projectile's hit, a jump: it names a death
 // chain the mirror isn't in yet, entered within SNAP_MS_SLACK tics for a new ring, which may only
 // now see a long dead one, or after a gap within a head's horizon, as the mirror stood alive.
-bool ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics, bool bFresh);
+// [Kaori-Chani] That long too for a new one's that began with the client there (`bHere`), its
+// enter late, as in a burst.
+bool ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics, bool bFresh, bool bHere);
+// [Kaori-Chani] Whether what a new mirror's actor entered on `tic` can't have run here: since the
+// first snapshot, by no earlier mirror of it (`bAgain`), nor by a detour run on `detourTic`.
+bool ComputeMsBeganHere(int tic, int firstTic, bool bAgain, bool bDetour, int detourTic);
 
 // [Kaori-Chani] One state of a death entry's walk to a record's named state: it lands there, passes
 // on as a zero-tic state, or ends the walk as a timed state or past the step limit.
@@ -271,7 +312,8 @@ enum SnapMsEntryStep { SNAP_MS_STEP_LANDS, SNAP_MS_STEP_PASSES, SNAP_MS_STEP_OFF
 static const int SNAP_MS_ENTRY_STEPS = 64;
 
 // [Kaori-Chani] The walk's verdict on its step-th state, the named one or not, by its duration.
-SnapMsEntryStep ComputeMsEntryStep(bool named, int tics, int ticRange, int step);
+// [Doruk-Aksoy] timed is FState::IsTimed, a fraction of a tic counting as a stay.
+SnapMsEntryStep ComputeMsEntryStep(bool named, bool timed, int step);
 
 // [Kaori-Chani] Which death entry a jump to its named state runs from: the first listed whose walk
 // lands there, or -1 for none.
@@ -598,11 +640,18 @@ inline bool ComputePsprEntryRuns(bool bReady, bool bHeld)
 	return (bReady == false) || bHeld;
 }
 
+// [Doruk-Aksoy] Whether a record brings up the weapon a switch told of while the last one still lowers here: not one from before that weapon was put away, older than the newest records in a row with it.
+inline bool ComputePsprBringsUp(bool bHeld, bool bPending, bool bTold, int tic, int classTic)
+{
+	return (bHeld == false) && bPending && bTold && (tic >= classTic);
+}
+
 //*****************************************************************************
 //	THE APPEARANCE WALK
 
 // [Kaori-Chani] What a walk crossed or stopped on, and its step bound.
 #define SNAP_WALK_RNG		1	// crossed a state whose duration is random
+#define SNAP_WALK_SUBTIC	2	// [Doruk-Aksoy] crossed a state with a fraction of a tic (ops.Frac), which only the carry times
 #define SNAP_WALK_HELD		4	// stopped on a state it can never leave
 #define SNAP_WALK_CAPPED	8	// hit the step bound; the result is not a landing
 static const int SNAP_WALK_MAX_STEPS = 64;	// chains are cyclic; zero-tic states free-run
@@ -733,6 +782,8 @@ inline State ComputeWalkChain(State from, int ticsRemaining, int elapsedTics, bo
 				break;
 			if (ops.Range(from) != 0)
 				flags |= SNAP_WALK_RNG;
+			if (ops.Frac(from) != 0)
+				flags |= SNAP_WALK_SUBTIC;
 			const int tics = ComputeWalkTics(ops.Tics(from), ops.Fast(from), ops.Slow(from),
 				bFast, bSlow);
 			remaining = (tics < 0) ? -1 : tics;
@@ -972,6 +1023,42 @@ inline int ComputeMsRingPath(const SnapMsRing<State> & ring, int headEnds, int e
 	return -1;
 }
 
+// [Doruk-Aksoy] The states the jumps a ring's walk came to name, newest first and each once: the frames a loop's pass may have begun at when a record told only a later one; ops as ComputeMsWays', the count returned, at most max.
+template <typename State, typename Ops>
+inline int ComputeMsLoopHeads(const SnapMsRing<State> & ring, const Ops & ops, State * out, int max)
+{
+	int n = 0;
+	for (unsigned int k = 0; k < ring.count; ++k)
+	{
+		const State from = ComputeMsEntryAt(ring, k).state;
+		if (ops.Timed(from) == false)
+			continue;
+		State p = ops.Next(from);
+		for (int steps = 0; (steps < SNAP_MS_WAY) && (p != State()); ++steps, p = ops.Next(p))
+		{
+			State targets[SNAP_MS_WAY_TARGETS];
+			const int named = ops.Targets(p, targets, SNAP_MS_WAY_TARGETS);
+			for (int t = 0; t < named; ++t)
+			{
+				bool bHas = (targets[t] == State());
+				for (int i = 0; (i < n) && (bHas == false); ++i)
+					bHas = (out[i] == targets[t]);
+				if (bHas)
+					continue;
+				if (n >= max)
+					return n;
+				out[n++] = targets[t];
+			}
+			if (ops.Timed(p))
+				break;
+		}
+	}
+	return n;
+}
+
+// [Doruk-Aksoy] Whether a pass begun on headTic may have come to the record's frame on entryTic: a later tic, as one tic's frames are the jump path's, and no longer ago than a record walks a mirror.
+bool ComputeMsLoopBegan(int headTic, int entryTic);
+
 // [Doruk-Aksoy] The slack of ComputeMsRunOnce for a state last run on ranClock: under the tics since where its loop can come round in them (lapped), as that run was another pass's.
 int ComputeMsLappedSlack(int slack, int ranClock, int clock, bool lapped);
 
@@ -1024,13 +1111,20 @@ inline int ComputeMsChainTics(State from, State to, State avoid, const Ops & ops
 
 // [Kaori-Chani] The longest stay of spawn's, from tics down by at most cut and to no less than 1,
 // whose walk enters `to` enterTics after the spawn's first step, else tics (c44d14).
+// [Doruk-Aksoy] features/subtic: by each state's 16.16 time (ops.Raw), a state entered on the first tic its start reaches.
 template <typename State, typename Ops>
 inline int ComputeMsSpawnStay(State spawn, int tics, int cut, State to, int enterTics,
 	const Ops & ops)
 {
+	const int64_t one = 65536;
+	// [Doruk-Aksoy] The spawn ends on its whole stay, less what its own fraction left over; a rolled stay's time is its tics.
+	const int64_t spawnRaw = ops.Raw(spawn);
+	const int64_t leftOver = (int64_t)tics * one - spawnRaw;
+	const int64_t spawnCarry = ((leftOver > 0) && (leftOver < one)) ? leftOver : 0;
 	for (int k = tics; (k >= 1) && (k >= tics - cut); --k)
 	{
-		int at = k - 1;
+		int64_t start = (int64_t)k * one - spawnCarry;
+		int at = (int)((start + one - 1) >> 16) - 1;
 		State p = ops.Next(spawn);
 		for (int steps = 0; (steps < SNAP_WALK_MAX_STEPS) && (p != State()) && (at <= enterTics);
 			++steps)
@@ -1039,7 +1133,8 @@ inline int ComputeMsSpawnStay(State spawn, int tics, int cut, State to, int ente
 				return k;
 			if ((ops.Range(p) != 0) || (ops.Tics(p) < 0))
 				break;
-			at += ops.Tics(p);
+			start += ops.Raw(p);
+			at = (int)((start + one - 1) >> 16) - 1;
 			p = ops.Next(p);
 		}
 	}

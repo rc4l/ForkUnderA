@@ -109,8 +109,13 @@ void ComputeSkyDrawConstants(const SkyDrawIn &in, float out[8])
 	out[3] = in.secondLayer ? 1.f : 0.f;
 	out[4] = in.vScale;
 	out[5] = in.horizonV;
-	out[6] = in.wrapV ? 1.f : 0.f;
+	out[6] = 0.f;
 	out[7] = 0.f;
+}
+
+float ComputeSkyWraps(int texw)
+{
+	return texw > 0 && texw < 1024 ? (float)(1024 / texw) : 1.f;
 }
 
 float ComputeSkyHorizonV(float modelScaleY, float modelTransY, float vscale)
@@ -143,7 +148,6 @@ SkyLook ComputeSkyDefLook(const SkyLook &look, const skydefs::SkyLayerDraw *bg, 
 		s.yOffset += bg->yRaise;
 		s.xScale = bg->uScale;
 		s.yScale = bg->vScale;
-		s.wrapV = bg->wrapV;
 	}
 	if (fgTexture >= 0 && fg != nullptr)
 	{
@@ -152,7 +156,6 @@ SkyLook ComputeSkyDefLook(const SkyLook &look, const skydefs::SkyLayerDraw *bg, 
 		s.secondYOffset = look.yOffset + fg->yRaise;
 		s.secondXScale = fg->uScale;
 		s.secondYScale = fg->vScale;
-		s.secondWrapV = fg->wrapV;
 	}
 	return s;
 }
@@ -160,9 +163,9 @@ SkyLook ComputeSkyDefLook(const SkyLook &look, const skydefs::SkyLayerDraw *bg, 
 bool ComputeSameSkyLook(const SkyLook &a, const SkyLook &b)
 {
 	return a.texture == b.texture && a.xOffset == b.xOffset && a.yOffset == b.yOffset && a.mirrored == b.mirrored &&
-		a.xScale == b.xScale && a.yScale == b.yScale && a.wrapV == b.wrapV &&
+		a.xScale == b.xScale && a.yScale == b.yScale &&
 		a.secondTexture == b.secondTexture && (a.secondTexture < 0 || (a.secondXOffset == b.secondXOffset &&
-		a.secondYOffset == b.secondYOffset && a.secondXScale == b.secondXScale && a.secondYScale == b.secondYScale && a.secondWrapV == b.secondWrapV));
+		a.secondYOffset == b.secondYOffset && a.secondXScale == b.secondXScale && a.secondYScale == b.secondYScale));
 }
 
 SkyLook ComputeSkyBoxLook(const SkyLook &look)
@@ -174,10 +177,8 @@ SkyLook ComputeSkyBoxLook(const SkyLook &look)
 	s.secondTexture = -1;
 	s.secondXOffset = 0.f;
 	s.xScale = s.yScale = 1.f;
-	s.wrapV = false;
 	s.secondYOffset = 0.f;
 	s.secondXScale = s.secondYScale = 1.f;
-	s.secondWrapV = false;
 	return s;
 }
 

@@ -50,15 +50,22 @@ int zx::netsnapshot::ComputeLastTic(int tic, int newestTic)
 	return std::min(tic, newestTic);
 }
 
-int zx::netsnapshot::ComputeStayLeast(int tics, bool bFast, bool bSlow)
-{
-	return (tics <= 0) ? tics : bFast ? tics - (tics >> 1) : bSlow ? tics << 1 : tics;
-}
-
 bool zx::netsnapshot::ComputeLastNoted(unsigned int found, bool bBranched)
 {
 	const unsigned int ends = SNAPLAST_STOPS | SNAPLAST_MAKES;
 	return ((found & ends) == ends) && (bBranched || ((found & SNAPLAST_JUMPS) != 0));
+}
+
+bool zx::netsnapshot::ComputeWayNoted(unsigned int found, bool bDrawn)
+{
+	const unsigned int ends = SNAPLAST_JUMPS | SNAPLAST_NEAR;
+	return ((found & ends) == ends) && ((bDrawn == false) || ((found & SNAPLAST_BLIND) != 0));
+}
+
+bool zx::netsnapshot::ComputeWayKept(int notedTic, int now, bool bDoubt)
+{
+	const int since = now - notedTic;
+	return (since >= 0) && (since <= (bDoubt ? SNAP_WAY_MOST : SNAP_WAY_LEAST));
 }
 
 bool zx::netsnapshot::ComputeEndDrops(unsigned int captures, unsigned int told)

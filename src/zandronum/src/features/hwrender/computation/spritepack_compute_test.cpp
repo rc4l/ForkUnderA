@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <vector>
 
 #include "features/hwrender/computation/spritepack_compute.h"
 
@@ -314,4 +315,119 @@ TEST(SpritePack, ClosedPlacesSkipThoseThatDidNotPack)
 	const int want[] = { 0, -1, 1, 2, -1 };
 	for (int k = 0; k < 5; k++) EXPECT_EQ(want[k], place[k]);
 	EXPECT_EQ(0, ComputeClosedPlaces(packed, 0, place));
+}
+
+// [Doruk-Aksoy] An upright quad's line runs from its left edge to its right, and one that leans to either side or back has none.
+TEST(SpriteLine, AnUprightQuadStandsOnOne)
+{
+	SpriteCorner c[4];
+	TicQuad(c);
+	float ex = -1.f, ey = -1.f;
+	ComputeSpriteLine(c, ex, ey);
+	EXPECT_FLOAT_EQ(0.5f * (c[1].x - c[0].x), ex);
+	EXPECT_FLOAT_EQ(0.5f * (c[1].z - c[0].z), ey);
+	EXPECT_NE(0.f, ex);
+	for (int k = 0; k < 4; k++)
+	{
+		SpriteCorner lean[4] = { c[0], c[1], c[2], c[3] };
+		(k & 1 ? lean[k / 2 + 2].x : lean[k / 2 + 2].z) += 3.f;
+		ComputeSpriteLine(lean, ex, ey);
+		EXPECT_EQ(0.f, ex);
+		EXPECT_EQ(0.f, ey);
+	}
+}
+
+// [Doruk-Aksoy] A quad cut in two keeps its outer edges bit for bit and shares the cut's.
+TEST(SpritePart, TwoPartsMakeTheWhole)
+{
+	SpriteCorner c[4], left[4], right[4];
+	Quad(c);
+	ComputeSpritePart(c, 0.f, 0.3f, left);
+	ComputeSpritePart(c, 0.3f, 1.f, right);
+	EXPECT_EQ(0, std::memcmp(&c[0], &left[0], sizeof(c[0])));
+	EXPECT_EQ(0, std::memcmp(&c[2], &left[2], sizeof(c[0])));
+	EXPECT_EQ(0, std::memcmp(&c[1], &right[1], sizeof(c[0])));
+	EXPECT_EQ(0, std::memcmp(&c[3], &right[3], sizeof(c[0])));
+	EXPECT_EQ(0, std::memcmp(&left[1], &right[0], sizeof(c[0])));
+	EXPECT_EQ(0, std::memcmp(&left[3], &right[2], sizeof(c[0])));
+	EXPECT_NEAR(0.7f * c[0].x + 0.3f * c[1].x, left[1].x, 1e-3f);
+	EXPECT_NEAR(0.7f, left[1].u, 1e-6f);
+}
+
+// [Doruk-Aksoy] A packed sprite's piece is a packed sprite holding the same record, drawn where the whole one is.
+TEST(SpritePiece, APackedSpritesPieceHoldsItsRecord)
+{
+	SpriteCorner c[4], part[4], held;
+	Quad(c);
+	std::vector<unsigned> words(2 * kSpriteWords, 0u);
+	ASSERT_TRUE(ComputeSpritePack(Monster(), c, &words[kSpriteWords]));
+	unsigned out[kSpriteWords], refs[6];
+	const SpriteFrameView view = ComputeSpriteFrameView(0.5f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.f);
+	ComputeSpritePiece(words.data(), ComputeSpriteRef(kSpriteWords, 0), view, 0.25f, 0.75f, 720u, out, refs);
+	ComputeSpritePart(c, 0.25f, 0.75f, part);
+	for (int k = 0; k < 4; k++)
+	{
+		ScenePieceData back;
+		const ScenePieceData whole = Monster();
+		ComputeSpriteUnpack(out, k, back, held);
+		EXPECT_EQ(0, std::memcmp(&back, &whole, sizeof(whole)));
+		EXPECT_EQ(0, std::memcmp(&held, &part[k], sizeof(held))) << "corner " << k;
+	}
+	const int corners[6] = { 0, 1, 2, 2, 1, 3 };
+	for (int v = 0; v < 6; v++) EXPECT_EQ(ComputeSpriteRef(720u, corners[v]), refs[v]);
+}
+
+// [Doruk-Aksoy] A moving sprite's piece stands still where this view draws that part of it, however it turns.
+TEST(SpritePiece, AMovingSpritesPieceIsCutWhereItIsDrawn)
+{
+	for (const bool xy : { false, true })
+		for (const bool face : { false, true })
+		{
+			SpriteCorner c[4], drawn[4], part[4], held;
+			TicQuad(c);
+			const SpriteMotion m = Moving(xy, face);
+			unsigned words[kSpriteWords], out[kSpriteWords], refs[6];
+			ASSERT_TRUE(ComputeSpritePack(Monster(), c, words, &m));
+			const SpriteFrameView view = ComputeSpriteFrameView(0.5f, 0.6f, 0.8f, 20.f, 1.2f, -100.f, 400.f);
+			ComputeSpritePiece(words, ComputeSpriteRef(0u, 0), view, 0.f, 0.4f, 0u, out, refs);
+			EXPECT_EQ(0u, out[27]);
+			ComputeSpriteMotionCorners(c, m, view, drawn);
+			ComputeSpritePart(drawn, 0.f, 0.4f, part);
+			for (int k = 0; k < 4; k++)
+			{
+				ScenePieceData back;
+				ComputeSpriteUnpack(out, k, back, held);
+				EXPECT_EQ(0, std::memcmp(&held, &part[k], sizeof(held))) << "corner " << k;
+			}
+		}
+}
+
+// [Doruk-Aksoy] A quad kept as six vertices gives a piece of six, naming the same record.
+TEST(SpritePiece, AGeneralQuadsPieceIsSixVertices)
+{
+	SpriteCorner c[4], part[4];
+	Quad(c);
+	const int corners[6] = { 0, 1, 2, 2, 1, 3 };
+	std::vector<float> verts(12 * 6, 0.f);
+	for (int v = 0; v < 6; v++)
+	{
+		const SpriteCorner &k = c[corners[v]];
+		const float vertex[6] = { k.x, k.y, k.z, k.u, k.v, 77.f };
+		std::memcpy(&verts[(6 + v) * 6], vertex, sizeof(vertex));
+	}
+	std::vector<unsigned> words(verts.size());
+	std::memcpy(words.data(), verts.data(), verts.size() * sizeof(float));
+	unsigned out[kSpriteWords], refs[6];
+	const SpriteFrameView view = ComputeSpriteFrameView(1.f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.f);
+	ComputeSpritePiece(words.data(), ComputeGeneralRef(6u), view, 0.5f, 1.f, 720u, out, refs);
+	ComputeSpritePart(c, 0.5f, 1.f, part);
+	float made[kSpriteWords];
+	std::memcpy(made, out, sizeof(made));
+	for (int v = 0; v < 6; v++)
+	{
+		const SpriteCorner &k = part[corners[v]];
+		EXPECT_EQ(k.x, made[v * 6]); EXPECT_EQ(k.y, made[v * 6 + 1]); EXPECT_EQ(k.z, made[v * 6 + 2]);
+		EXPECT_EQ(k.u, made[v * 6 + 3]); EXPECT_EQ(k.v, made[v * 6 + 4]); EXPECT_EQ(77.f, made[v * 6 + 5]);
+		EXPECT_EQ(ComputeGeneralRef(120u + v), refs[v]);
+	}
 }

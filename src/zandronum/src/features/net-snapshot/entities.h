@@ -181,6 +181,9 @@ bool HaveGameTic();
 // [Kaori-Chani] Whether every datagram of that tic's frame came, true for one too old to say
 // (ComputeHeardWhole), and the newest tic with none still on its way in order (ComputeHeardEnd).
 bool HeardGameTic(int tic);
+// [Kaori-Chani] The game tic of this map's first snapshot here, nothing older being this client's
+// to have seen.
+int FirstGameTic();
 // [Kaori-Chani] The newest tic a loss on which is settled after `hold` tics (ComputeHeardSettled).
 int SettledGameTic(int hold);
 int EndedGameTic();
@@ -251,6 +254,10 @@ bool GhostDebug(unsigned int id, SnapGhostDebug& out);
 // The newest record's position of a present ghost, not a branch event's,
 // leaving x, y, z alone for one not present.
 bool GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fixed_t& z);
+
+// [Kaori-Chani] Has what reads a present ghost's records read those of `id`, one that left, till
+// told 0, as a mirror takes a record read with its leave.
+void ReadLeftGhost(unsigned int id);
 
 // [Kaori-Chani] A present ghost's last records' states, newest first, each with the game tic it was
 // captured on, up to max, each its record's, not an event's; 0 for a ghost not present (c44d13b).
@@ -535,8 +542,9 @@ ClentAnimatesFn SetAnimatesLookup(ClentAnimatesFn fn);
 // An entity's properties off its class defaults, for the mirror that draws them.
 // [Kaori-Chani] With its user-variable words in place, and the last game tic whose actions they
 // hold, the one before the snapshot's, as a mirror's clock counts.
+// [Doruk-Aksoy] And its timing values' bytes in place (features/subtic).
 typedef void (*ClentPropsFn)(unsigned int id, const SnapProps & props, const SnapUserWords & words,
-	int gameTic);
+	const SnapTimingBytes & timing, int gameTic);
 
 // A remote player's psprite record (state on the event bit) for player_t.
 // [Kaori-Chani] `ageTics` is how far the newest frame is past the one the record came in.
@@ -554,6 +562,8 @@ ClentDetourFn SetDetourSink(ClentDetourFn fn);
 // Property events applied, and ones refused for a body that did not hold what its flags
 // claimed; for the client's census line.
 void PropsEventStats(unsigned int & applied, unsigned int & bad, bool reset);
+// [Doruk-Aksoy] features/subtic: records applied with a phase and carry, and property sets with timing values and their bytes.
+void SubTicWireStats(unsigned int & records, unsigned int & sets, unsigned int & setBytes, bool reset);
 
 }} // namespace zx::netsnapshot
 

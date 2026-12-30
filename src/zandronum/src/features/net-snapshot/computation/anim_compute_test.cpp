@@ -258,6 +258,40 @@ TEST(SnapshotAnim, ARunOnceRefusesARunWithinTheSlack)
 	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 5, 104, 2));
 }
 
+// [Doruk-Aksoy] A quarter-tic loop enters its state twice in one server tic, each at its own place (its carry before entry), and both run once.
+TEST(SnapshotAnim, ARunOnceTellsTwoEntriesOfOneTicApart)
+{
+	SnapMsRing<int> ring;
+	memset(&ring, 0, sizeof(ring));
+	SnapMsReplay<int> replay;
+	ComputeMsReplayFrom(ring, -1, replay);
+	ComputeMsPush(ring, 3, 400, 500, true, 0xC000);
+	ComputeMsPush(ring, 4, 400, 500, true, 0x8000);
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 3, 500, 0, 0x4000)) << "later in the tic";
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 500, 0, 0xC000)) << "the run it made";
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 500, 0, 0xE000)) << "earlier in the tic than its run";
+	ComputeMsPush(ring, 3, 400, 500, true, 0x4000);
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 500, 0, 0x4000)) << "the second run, made";
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 3, 501, 1, 0x8000)) << "a run within the slack, wherever in its tic";
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 3, 501, 0, 0xC000)) << "the next tic";
+	// [Doruk-Aksoy] A call that knows no place is judged by whole tics, as before, and a push without one keeps the entry's.
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 4, 500, 0)) << "its tic ran it";
+	ComputeMsPush(ring, 3, 401, 500, false);
+	EXPECT_TRUE(ring.e[ring.head].ran) << "the same entry, its run kept";
+	EXPECT_EQ(0x4000, ring.e[ring.head].pos);
+}
+
+// [Doruk-Aksoy] features/subtic: a lap the mirror ran half way into a tic, then the record that tells that lap, whose set enters it at 0.
+TEST(SnapshotAnim, ARecordsSetDoesNotRunTheLapItsMirrorMadeThatTic)
+{
+	SnapMsRing<int> ring = {};
+	SnapMsReplay<int> replay = {};
+	ComputeMsPush(ring, 2, 434, 434, true, 0x8000);
+	EXPECT_FALSE(ComputeMsRunOnce(ring, replay, 2, 434, 0, ComputeMsEntryPlace(true, 0))) << "the lap the record tells";
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 2, 434, 0, ComputeMsEntryPlace(false, 0))) << "a later lap of the tic the mirror walks to";
+	EXPECT_TRUE(ComputeMsRunOnce(ring, replay, 2, 435, 0, ComputeMsEntryPlace(true, 0))) << "the next tic's";
+}
+
 // [Kaori-Chani] 4bc44d9's observer: a loop ran on 939 and 943, a stale record set it back to 939,
 // and neither lap runs again, while the next one and another state's earlier run still do (c44d11).
 TEST(SnapshotAnim, ALoopSetBackALapRunsNoLapItRan)
@@ -489,14 +523,12 @@ TEST(SnapshotAnim, ARecordReadsAFreshRingAsSeededOnlyOnItsSeedTic)
 // a timed, held or random-duration state or past its limit.
 TEST(SnapshotAnim, ADeathEntrysWalkLandsPassesOrEnds)
 {
-	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, 350, 0, 0)) << "the entry itself";
-	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, 0, 0, 2));
-	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, 0, 0, 0));
-	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, 0, 0, SNAP_MS_ENTRY_STEPS - 1));
-	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 0, 0, SNAP_MS_ENTRY_STEPS));
-	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 8, 0, 1)) << "a timed state first";
-	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, -1, 0, 1)) << "a held state first";
-	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, 0, 2, 1)) << "zero tics by chance";
+	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, true, 0)) << "the entry itself";
+	EXPECT_EQ(SNAP_MS_STEP_LANDS, ComputeMsEntryStep(true, false, 2));
+	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, false, 0));
+	EXPECT_EQ(SNAP_MS_STEP_PASSES, ComputeMsEntryStep(false, false, SNAP_MS_ENTRY_STEPS - 1));
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, false, SNAP_MS_ENTRY_STEPS));
+	EXPECT_EQ(SNAP_MS_STEP_OFF, ComputeMsEntryStep(false, true, 1)) << "a timed state first: 8 tics, -1, a range or a fraction of a tic";
 }
 
 // [Kaori-Chani] A jump runs from the first listed entry whose walk lands, and from none without.
@@ -770,16 +802,28 @@ TEST(SnapshotAnim, PsprEntryRunsReadysOnlyOnAWeaponHeld)
 	EXPECT_FALSE(ComputePsprEntryRuns(true, false));
 }
 
+// [Doruk-Aksoy] A record of the weapon switched to ends the last one's lowering here, as the server's is over.
+TEST(SnapshotAnim, PsprRecordBringsUpOnlyThePendingWeapon)
+{
+	EXPECT_TRUE(ComputePsprBringsUp(false, true, true, 100, 100)) << "its first record";
+	EXPECT_TRUE(ComputePsprBringsUp(false, true, true, 103, 100));
+	EXPECT_FALSE(ComputePsprBringsUp(false, false, true, 100, 100)) << "a weapon no switch told of";
+	EXPECT_FALSE(ComputePsprBringsUp(true, true, true, 100, 100)) << "one already held, brought up over itself";
+	EXPECT_FALSE(ComputePsprBringsUp(true, false, true, 100, 100));
+	EXPECT_FALSE(ComputePsprBringsUp(false, true, false, 100, 90)) << "a record from before a switch away, the newest still of the other weapon";
+	EXPECT_FALSE(ComputePsprBringsUp(false, true, true, 99, 100)) << "one from before a switch away and back";
+}
+
 // [Kaori-Chani] The walk's int states by next, tics, range, Fast and Slow: 1 to 3 loop, 4 ends, 5
 // holds, 6 loops at zero tics, 7 to 9 are random, Fast and Slow, 10 to 12 lead to them, 13 to 5.
 namespace {
-struct AnimWalkInfo { int next, tics, range; bool fast, slow; };
+struct AnimWalkInfo { int next, tics, range; bool fast, slow; int frac; };
 static const AnimWalkInfo animtest_Walks[] = { { 0, 0, 0, false, false },
 	{ 2, 4, 0, false, false }, { 3, 3, 0, false, false }, { 1, 5, 0, false, false },
 	{ 0, 2, 0, false, false }, { 5, -1, 0, false, false }, { 6, 0, 0, false, false },
 	{ 4, 2, 3, false, false }, { 4, 2, 0, true, false }, { 4, 2, 0, false, true },
 	{ 7, 1, 0, false, false }, { 8, 1, 0, false, false }, { 9, 1, 0, false, false },
-	{ 5, 1, 0, false, false } };
+	{ 5, 1, 0, false, false }, { 15, 2, 0, false, false }, { 14, 3, 0, false, false, 0x8000 } };
 struct AnimWalkOps
 {
 	int Next(int s) const { return animtest_Walks[s].next; }
@@ -787,6 +831,18 @@ struct AnimWalkOps
 	int Range(int s) const { return animtest_Walks[s].range; }
 	bool Fast(int s) const { return animtest_Walks[s].fast; }
 	bool Slow(int s) const { return animtest_Walks[s].slow; }
+	int Frac(int s) const { return animtest_Walks[s].frac; }
+	int64_t Raw(int s) const { return (int64_t)animtest_Walks[s].tics * 65536; }
+};
+// [Doruk-Aksoy] The walk's states played at speed 2, each lasting half its tics.
+struct AnimHalfWalkOps : AnimWalkOps
+{
+	int64_t Raw(int s) const { return (int64_t)animtest_Walks[s].tics * 32768; }
+};
+// [Doruk-Aksoy] The walk with state 1 lasting 6.33 tics and state 2 half a tic.
+struct AnimSlowSpawnOps : AnimWalkOps
+{
+	int64_t Raw(int s) const { return (s == 1) ? 414843 : (s == 2) ? 32768 : AnimWalkOps::Raw(s); }
 };
 // [Kaori-Chani] The same states for the reach, `lands` the one a synced draw takes to any state.
 struct AnimReachOps
@@ -814,6 +870,10 @@ TEST(SnapshotAnim, ASpawnsStayFitsItsSeedRecordsEntry)
 	EXPECT_EQ(2, ComputeMsSpawnStay(4, 2, 3, 1, 5, AnimWalkOps())) << "past the chain's end";
 	EXPECT_EQ(4, ComputeMsSpawnStay(1, 4, 0, 5, 1000, AnimWalkOps())) << "a loop past its steps";
 	EXPECT_EQ(0, ComputeMsSpawnStay(6, 0, 3, 6, 0, AnimWalkOps())) << "a zero-tic spawn";
+	// [Doruk-Aksoy] At speed 2 the spawn's 4 tics last 2 and state 2's 3 last 1.5, so 3 is entered 3 tics on uncut, not 4.
+	EXPECT_EQ(2, ComputeMsSpawnStay(1, 2, 1, 3, 3, AnimHalfWalkOps())) << "by time at speed";
+	// [Doruk-Aksoy] A 6.33-tic spawn (7 whole) hands its half-tic follower 0.67 of a tic, so 3 is entered 6 tics on at the full stay; by whole tics only a cut one fits.
+	EXPECT_EQ(7, ComputeMsSpawnStay(1, 7, 1, 3, 6, AnimSlowSpawnOps())) << "a fraction's carry";
 }
 
 // [Kaori-Chani] A walk lands inside the state its tics reach, round a loop, or stays put.
@@ -826,6 +886,16 @@ TEST(SnapshotAnim, AWalkLandsWhereItsTicsReach)
 	EXPECT_EQ(3, ComputeWalkChain(1, 2, 5, false, false, flags, AnimWalkOps()));
 	EXPECT_EQ(1, ComputeWalkChain(1, 2, 10, false, false, flags, AnimWalkOps()));
 	EXPECT_EQ(1, ComputeWalkChain(1, 2, -3, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(0, flags);
+}
+
+// [Doruk-Aksoy] A walk that enters a fractional state says so, as whole tics cannot time it; one that stays short of it does not.
+TEST(SnapshotAnim, AWalkCrossingAFractionSaysSo)
+{
+	int flags = -1;
+	EXPECT_EQ(15, ComputeWalkChain(14, 2, 2, false, false, flags, AnimWalkOps()));
+	EXPECT_EQ(SNAP_WALK_SUBTIC, flags);
+	EXPECT_EQ(14, ComputeWalkChain(14, 2, 1, false, false, flags, AnimWalkOps()));
 	EXPECT_EQ(0, flags);
 }
 
@@ -962,13 +1032,13 @@ TEST(SnapshotAnim, ABranchingReachStopsAtItsDepthAndSteps)
 	EXPECT_EQ(1, wide.Targets(2, out, 1)) << "the targets kept under the room";
 }
 
-// [Doruk-Aksoy] A frozen monster's loop as DECORATE writes it: 1's 4 tics, zero-tic 2 and 3, and 4, whose jump names 1 or falls to 5; 10 is a zero-tic frame leading 1, and 20 loops on itself at zero tics.
+// [Doruk-Aksoy] A frozen monster's loop as DECORATE writes it: 1's 4 tics, zero-tic 2 and 3, and 4, whose jump names 1 or falls to 5; 10 is a zero-tic frame leading 1, and 20 loops on itself at zero tics, after 19's 1 tic.
 namespace {
 struct AnimLoopOps
 {
 	int jumpAt, target, target2;
-	int Next(int s) const { return ((s >= 1) && (s <= 4)) ? s + 1 : ((s == 10) ? 1 : ((s == 20) ? 20 : 0)); }
-	int Tics(int s) const { return (s == 1) ? 4 : (((s == 4) || (s == 5)) ? 1 : 0); }
+	int Next(int s) const { return ((s >= 1) && (s <= 4)) ? s + 1 : ((s == 10) ? 1 : (((s == 19) || (s == 20)) ? 20 : 0)); }
+	int Tics(int s) const { return (s == 1) ? 4 : (((s == 4) || (s == 5) || (s == 19)) ? 1 : 0); }
 	bool Timed(int s) const { return Tics(s) != 0; }
 	int Targets(int s, int *out, int max) const
 	{
@@ -1173,6 +1243,46 @@ TEST(SnapshotAnim, ARingsPathStartsAtTheStateItLeftOnTheEntry)
 	EXPECT_EQ(1, ComputeMsRingPath(ring, 0x7fffffff, 264, 1, 0, loop, thawed, out)) << "left as a freezer stopped it";
 	const AnimWayOps none(-1, 0, 0);
 	EXPECT_EQ(-1, ComputeMsRingPath(ring, 0x7fffffff, 104, 1, 0, none, raw, out)) << "no jump on the way";
+}
+
+// [Doruk-Aksoy] A pass whose first frame no record told is looked for at the labels the ring's own jump frames name, whether the mirror stands before the jump frame, in it, or has walked past it.
+TEST(SnapshotAnim, ALoopsHeadsAreWhatItsJumpFramesName)
+{
+	int out[4];
+	const AnimWayOps loop(4, 1, 0), none(-1, 0, 0);
+	SnapMsRing<int> ring;
+	ring.head = ring.count = 0;
+	EXPECT_EQ(0, ComputeMsLoopHeads(ring, loop, out, 4)) << "an empty ring";
+	ComputeMsPush(ring, 1, 100, 100, true);
+	ASSERT_EQ(1, ComputeMsLoopHeads(ring, loop, out, 4)) << "standing before the jump frame";
+	EXPECT_EQ(1, out[0]);
+	EXPECT_EQ(0, ComputeMsLoopHeads(ring, none, out, 4)) << "no jump on the way";
+	EXPECT_EQ(0, ComputeMsLoopHeads(ring, loop, out, 0)) << "no room";
+	ComputeMsPush(ring, 2, 104, 104, true);
+	ComputeMsPush(ring, 3, 104, 104, true);
+	ComputeMsPush(ring, 4, 104, 104, true);
+	ComputeMsPush(ring, 5, 105, 105, true);
+	ComputeMsPush(ring, 1, 108, 108, true);
+	ASSERT_EQ(1, ComputeMsLoopHeads(ring, loop, out, 4)) << "two passes of one loop";
+	EXPECT_EQ(1, out[0]);
+	const AnimWayOps either(4, 1, 3);
+	ASSERT_EQ(2, ComputeMsLoopHeads(ring, either, out, 4)) << "a frame naming two, each once";
+	EXPECT_EQ(1, out[0]);
+	EXPECT_EQ(3, out[1]);
+	EXPECT_EQ(1, ComputeMsLoopHeads(ring, either, out, 1)) << "room for one of the two";
+	const AnimWayOps named(4, 0, 0);
+	EXPECT_EQ(0, ComputeMsLoopHeads(ring, named, out, 4)) << "a jump naming no state here";
+	ComputeMsPush(ring, 19, 112, 112, true);
+	EXPECT_EQ(1, ComputeMsLoopHeads(ring, loop, out, 4)) << "a zero-tic loop is given up on";
+}
+
+// [Doruk-Aksoy] A pass began a tic or more before the frame its record told, and not longer ago than a record walks a mirror.
+TEST(SnapshotAnim, ALoopsPassBeganBeforeItsRecordsTic)
+{
+	EXPECT_TRUE(ComputeMsLoopBegan(103, 104));
+	EXPECT_FALSE(ComputeMsLoopBegan(104, 104)) << "one tic's frames are the jump path's";
+	EXPECT_TRUE(ComputeMsLoopBegan(104 - SNAP_MS_CATCHUP, 104));
+	EXPECT_FALSE(ComputeMsLoopBegan(103 - SNAP_MS_CATCHUP, 104)) << "too long ago";
 }
 
 // [Doruk-Aksoy] A run within the slack is another pass's only where its loop comes round in the tics since.
@@ -1605,17 +1715,34 @@ TEST(SnapshotAnim, ANewMirrorsFirstRecordRunsAStateEnteredLately)
 	EXPECT_FALSE(ComputeMsSeedRuns(true, false, 0, false)) << "seeded on an earlier tic";
 }
 
+// [Kaori-Chani] A Death that began on 200 for a client whose first snapshot was of 100.
+TEST(SnapshotAnim, WhatBeganHereCantHaveRunYet)
+{
+	EXPECT_TRUE(ComputeMsBeganHere(200, 100, false, false, -1));
+	EXPECT_TRUE(ComputeMsBeganHere(100, 100, false, false, -1)) << "on the first";
+	EXPECT_FALSE(ComputeMsBeganHere(99, 100, false, false, -1)) << "it joined later";
+	EXPECT_FALSE(ComputeMsBeganHere(200, 100, true, false, -1)) << "a mirror made again";
+	EXPECT_FALSE(ComputeMsBeganHere(200, 100, false, true, 200)) << "its detour ran it";
+	EXPECT_FALSE(ComputeMsBeganHere(214, 100, false, true, 200)) << "and its next frame";
+	EXPECT_TRUE(ComputeMsBeganHere(200, 100, false, true, 199 - SNAP_HEAD_HORIZON))
+		<< "a detour long before, as a pain's";
+}
+
 // [Kaori-Chani] A seed naming a death chain the mirror isn't in, entered lately, is a hit (B.48).
 TEST(SnapshotAnim, ASeedIntoItsDeathChainIsAHit)
 {
-	EXPECT_TRUE(ComputeMsSeedDies(true, false, 0, true));
-	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK, true));
-	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK + 1, true)) << "the impact long past";
-	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON, false)) << "it stood alive here";
-	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON + 1, false));
-	EXPECT_FALSE(ComputeMsSeedDies(true, false, -1, false)) << "no age";
-	EXPECT_FALSE(ComputeMsSeedDies(true, true, 0, false)) << "already dying";
-	EXPECT_FALSE(ComputeMsSeedDies(false, false, 0, false)) << "no death chain";
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, 0, true, false));
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK, true, false));
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_MS_SLACK + 1, true, false))
+		<< "the impact long past";
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON, false, false))
+		<< "it stood alive here";
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON + 1, false, false));
+	EXPECT_TRUE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON, true, true)) << "a late enter";
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, SNAP_HEAD_HORIZON + 1, true, true));
+	EXPECT_FALSE(ComputeMsSeedDies(true, false, -1, false, false)) << "no age";
+	EXPECT_FALSE(ComputeMsSeedDies(true, true, 0, false, false)) << "already dying";
+	EXPECT_FALSE(ComputeMsSeedDies(false, false, 0, false, false)) << "no death chain";
 }
 
 // [Kaori-Chani] The early test holds only a step past the tic a record's entry confirms, so a

@@ -1705,6 +1705,7 @@ add_executable( zdoom WIN32
 	features/acs-qzandronum/acsqzandronum.cpp
 	features/acs-intercept/acsintercept.cpp
 	features/actor-motion/actormotion.cpp
+	features/subtic/subtic.cpp
 	features/move-record/moverecord.cpp
 	features/client-setup/clientsetup.cpp
 	features/actor-sync/actorsync.cpp
@@ -2288,6 +2289,7 @@ add_library( netsnapshot_layers OBJECT
 	features/net-snapshot/capture.cpp
 	features/net-snapshot/report.cpp
 	features/net-snapshot/clienttrack.cpp
+	features/net-snapshot/viewpoints.cpp
 	features/net-snapshot/apply.cpp
 	features/net-snapshot/entities.cpp
 	features/net-snapshot/ghostactor.cpp

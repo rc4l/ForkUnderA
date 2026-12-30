@@ -157,3 +157,28 @@ bool zx::netsnapshot::ComputeLinkCut(int tic, int from, int length, int every)
 	const int since = tic - from;
 	return (since >= 0) && (((every > 0) ? (since % every) : since) < length);
 }
+
+void zx::netsnapshot::ComputeTicAdd(SnapTicSet& set, int tic)
+{
+	const int on = tic - set.newest;
+	if (on > 0)
+	{
+		set.bits = (on < 64) ? (set.bits << on) : 0;
+		set.newest = tic;
+	}
+	const int back = set.newest - tic;
+	set.bits |= (back < 64) ? (1ull << back) : 0;
+}
+
+void zx::netsnapshot::ComputeTicsJoin(SnapTicSet& set, const SnapTicSet& other)
+{
+	for (int back = 0; back < 64; ++back)
+		if ((other.bits >> back) & 1)
+			ComputeTicAdd(set, other.newest - back);
+}
+
+bool zx::netsnapshot::ComputeTicHas(const SnapTicSet& set, int tic)
+{
+	const int back = set.newest - tic;
+	return (back >= 0) && (back < 64) && (((set.bits >> back) & 1) != 0);
+}

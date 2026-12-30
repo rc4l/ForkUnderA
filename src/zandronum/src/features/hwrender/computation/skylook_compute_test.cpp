@@ -119,17 +119,17 @@ TEST(SkyLook, TheDomeDrawsAtItsScrollMirrorAndRaise)
 	EXPECT_EQ(0.f, c[3]);
 }
 
-// [Doruk-Aksoy] A SKYDEFS layer's u scale rides with the mirror's sign, and its v scale, horizon and wrap come after the layer.
-TEST(SkyLook, ASkyDefsLayerScalesAboutTheHorizonAndMayWrap)
+// [Doruk-Aksoy] A SKYDEFS layer's u scale rides with the mirror's sign, and its v scale and horizon come after the layer.
+TEST(SkyLook, ASkyDefsLayerScalesAboutTheHorizon)
 {
 	float c[8];
 	SkyDrawIn in;
-	in.mirrored = true; in.uScale = 0.5f; in.vScale = 2.f; in.horizonV = 0.8f; in.wrapV = true;
+	in.mirrored = true; in.uScale = 0.5f; in.vScale = 2.f; in.horizonV = 0.8f;
 	ComputeSkyDrawConstants(in, c);
 	EXPECT_FLOAT_EQ(-0.5f, c[1]);
 	EXPECT_FLOAT_EQ(2.f, c[4]);
 	EXPECT_FLOAT_EQ(0.8f, c[5]);
-	EXPECT_EQ(1.f, c[6]);
+	EXPECT_EQ(0.f, c[6]);
 	EXPECT_EQ(0.f, c[7]);
 }
 
@@ -142,24 +142,33 @@ TEST(SkyLook, TheDomesHorizonSitsWhereItsRowsCrossEyeLevel)
 	EXPECT_FLOAT_EQ(0.f, ComputeSkyHorizonV(1.f, -100000.f, 1.f));
 }
 
-// [Doruk-Aksoy] A texture's SKYDEFS layer moves, scales and wraps the look, and a foreground sky puts its own layer on top.
+// [Doruk-Aksoy] SSNX MAP16's 329-wide sky went around 3.11 times, turned from UZDoom's and with a seam, and a 2048-wide one half a time.
+TEST(SkyLook, ASkyGoesAroundTheDomeAWholeNumberOfTimes)
+{
+	EXPECT_FLOAT_EQ(4.f, ComputeSkyWraps(256));
+	EXPECT_FLOAT_EQ(3.f, ComputeSkyWraps(329));
+	EXPECT_FLOAT_EQ(1.f, ComputeSkyWraps(1000));
+	EXPECT_FLOAT_EQ(1.f, ComputeSkyWraps(1024));
+	EXPECT_FLOAT_EQ(1.f, ComputeSkyWraps(2048));
+	EXPECT_FLOAT_EQ(1.f, ComputeSkyWraps(0));
+}
+
+// [Doruk-Aksoy] A texture's SKYDEFS layer moves and scales the look, and a foreground sky puts its own layer on top.
 TEST(SkyLook, ASkyDefsSkyAddsItsLayersToTheLook)
 {
 	const SkyLook level = { 10, 30.f, 4.f, false, -1, 0.f };
 	EXPECT_TRUE(ComputeSameSkyLook(level, ComputeSkyDefLook(level, nullptr, -1, nullptr)));
-	const zx::skydefs::SkyLayerDraw bg = { 90.f, 20.f, 0.5f, 2.f, true }, fg = { 45.f, -10.f, 1.f, 0.25f, false };
+	const zx::skydefs::SkyLayerDraw bg = { 90.f, 20.f, 0.5f, 2.f }, fg = { 45.f, -10.f, 1.f, 0.25f };
 	const SkyLook s = ComputeSkyDefLook(level, &bg, 12, &fg);
 	EXPECT_FLOAT_EQ(120.f, s.xOffset);
 	EXPECT_FLOAT_EQ(24.f, s.yOffset);
 	EXPECT_FLOAT_EQ(0.5f, s.xScale);
 	EXPECT_FLOAT_EQ(2.f, s.yScale);
-	EXPECT_TRUE(s.wrapV);
 	EXPECT_EQ(12, s.secondTexture);
 	EXPECT_FLOAT_EQ(45.f, s.secondXOffset);
 	EXPECT_FLOAT_EQ(-6.f, s.secondYOffset);   // [Doruk-Aksoy] the look's own raise of 4, not its background's 24
 	EXPECT_FLOAT_EQ(1.f, s.secondXScale);
 	EXPECT_FLOAT_EQ(0.25f, s.secondYScale);
-	EXPECT_FALSE(s.secondWrapV);
 	// [Doruk-Aksoy] A foreground with no texture found leaves the look's own second layer.
 	EXPECT_EQ(-1, ComputeSkyDefLook(level, &bg, -1, &fg).secondTexture);
 	EXPECT_EQ(-1, ComputeSkyDefLook(level, &bg, 12, nullptr).secondTexture);
@@ -215,15 +224,13 @@ TEST(SkyLook, TwoSkiesAreTheSameOnlyWhenEverythingDrawnMatches)
 	EXPECT_FALSE(ComputeSameSkyLook(c, e));
 	e.secondXOffset = 1.f;
 	EXPECT_TRUE(ComputeSameSkyLook(c, e));
-	// [Doruk-Aksoy] A SKYDEFS layer's scales and wrap count, the second layer's only when it has one.
+	// [Doruk-Aksoy] A SKYDEFS layer's scales count, the second layer's only when it has one.
 	b = a; b.xScale = 2.f; EXPECT_FALSE(ComputeSameSkyLook(a, b));
 	b = a; b.yScale = 2.f; EXPECT_FALSE(ComputeSameSkyLook(a, b));
-	b = a; b.wrapV = true; EXPECT_FALSE(ComputeSameSkyLook(a, b));
 	b = a; b.secondYScale = 2.f; EXPECT_TRUE(ComputeSameSkyLook(a, b));
 	e = c; e.secondYOffset = 1.f; EXPECT_FALSE(ComputeSameSkyLook(c, e));
 	e = c; e.secondXScale = 2.f; EXPECT_FALSE(ComputeSameSkyLook(c, e));
 	e = c; e.secondYScale = 2.f; EXPECT_FALSE(ComputeSameSkyLook(c, e));
-	e = c; e.secondWrapV = true; EXPECT_FALSE(ComputeSameSkyLook(c, e));
 }
 
 TEST(SkyLook, ABoxKeepsOnlyItsTextureAndTurnSoATransferOfTheLevelsBoxSharesItsPicture)
@@ -237,13 +244,12 @@ TEST(SkyLook, ABoxKeepsOnlyItsTextureAndTurnSoATransferOfTheLevelsBoxSharesItsPi
 	EXPECT_EQ(10, box.texture);
 	EXPECT_EQ(-1, box.secondTexture);
 	EXPECT_FLOAT_EQ(0.f, box.secondXOffset);
-	// [Doruk-Aksoy] Nor does it draw a SKYDEFS layer's scales, wrap or second raise.
+	// [Doruk-Aksoy] Nor does it draw a SKYDEFS layer's scales or second raise.
 	SkyLook scaled = line;
-	scaled.xScale = 2.f; scaled.yScale = 3.f; scaled.wrapV = true;
-	scaled.secondYOffset = 5.f; scaled.secondXScale = 2.f; scaled.secondYScale = 2.f; scaled.secondWrapV = true;
+	scaled.xScale = 2.f; scaled.yScale = 3.f;
+	scaled.secondYOffset = 5.f; scaled.secondXScale = 2.f; scaled.secondYScale = 2.f;
 	EXPECT_TRUE(ComputeSameSkyLook(box, ComputeSkyBoxLook(scaled)));
 	EXPECT_FLOAT_EQ(1.f, ComputeSkyBoxLook(scaled).secondXScale);
-	EXPECT_FALSE(ComputeSkyBoxLook(scaled).secondWrapV);
 	SkyLook turned = line; turned.xOffset = 90.f;
 	EXPECT_FALSE(ComputeSameSkyLook(box, ComputeSkyBoxLook(turned)));
 }

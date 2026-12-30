@@ -40,6 +40,8 @@ export const REPORTED = ["walker", ...KINDS, "other"];
 // once, then the time the leaves after it get to end, and how near a leave must end to its record.
 export const CYCLE_TICS = STEPS * EVERY + LEAVE_AFTER + LEAVE_GAP;
 export const BURST_PING = 20000, BURST_MS = 2200, SETTLE_MS = 3500, LEAVE_TOL = 0.07;
+// [Kaori-Chani] The most bursts made, as one catches a client's leaver mid-step or not by chance.
+export const BURST_TRIES = 6;
 // [Kaori-Chani] The shot: the target's spot on the player's line of fire, its TID and script, the
 // tics it stands, takes between its two steps north, leaves after them and waits gone (a cycle of
 // 37, odd), and the gun; a script's first move is drawn as a teleport, at once, and one within four
@@ -381,7 +383,18 @@ export function judgeLeaves(leaves) {
   const burst = leaves.filter((l) => off(l, l.drawn) > STEP / 2).length;
   if (!burst) faults.push("no leave was drawn half a step short, so the burst missed every leave");
   const held = leaves.filter((l) => l.held).length;
-  return { faults, figures: `${leaves.length} leaves, ${burst} in the burst, ${held} held` };
+  return { faults, figures: `${leaves.length} leaves, ${burst} in the burst, ${held} held`,
+    caught: burst > 0 };
+}
+
+// [Kaori-Chani] Bursts till each client has caught a leave, BURST_TRIES at most, and gives the
+// bursts made with the last judging of all a client's leaves since the first.
+export async function burstTillCaught(burst, judge, tries = BURST_TRIES) {
+  for (let made = 1; ; made++) {
+    await burst();
+    const judged = judge();
+    if ((made >= tries) || judged.every((j) => j.caught)) return { made, judged };
+  }
 }
 
 // [Kaori-Chani] The burst config: every client's packets held past a cycle and released at once,
@@ -393,15 +406,17 @@ export async function judgeBurst(set, label) {
   }
   await cap.sleep(1000);
   const from = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
-  await Promise.all(set.clients.map((m) => cap.send(m.c, `fua_net_fakeping ${BURST_PING}`)));
-  await cap.sleep(BURST_MS);
-  await Promise.all(set.clients.map((m) => cap.send(m.c, "fua_net_fakeping 0")));
-  await cap.sleep(SETTLE_MS);
-  const faults = [], figures = [];
-  for (const m of set.clients) {
-    const judged = judgeLeaves(readLeaves(readEngineLog(m.inst).slice(from.get(m))));
-    faults.push(...judged.faults.map((f) => `${who(m)}: ${f}`));
-    figures.push(`${who(m)}: ${judged.figures}`);
+  const { made, judged } = await burstTillCaught(async () => {
+    await Promise.all(set.clients.map((m) => cap.send(m.c, `fua_net_fakeping ${BURST_PING}`)));
+    await cap.sleep(BURST_MS);
+    await Promise.all(set.clients.map((m) => cap.send(m.c, "fua_net_fakeping 0")));
+    await cap.sleep(SETTLE_MS);
+  }, () => set.clients.map((m) =>
+    judgeLeaves(readLeaves(readEngineLog(m.inst).slice(from.get(m))))));
+  const faults = [], figures = [`${made} of ${BURST_TRIES} bursts`];
+  for (const [i, m] of set.clients.entries()) {
+    faults.push(...judged[i].faults.map((f) => `${who(m)}: ${f}`));
+    figures.push(`${who(m)}: ${judged[i].figures}`);
     await cap.send(m.c, "fua_csnap_leavelog 0");
   }
   const res = result(label, faults, "every leave after the burst went at its record");
