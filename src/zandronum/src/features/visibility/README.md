@@ -18,7 +18,8 @@ Each frame the player's walk also makes:
   from the player (`GLPortal::ClearClipper`), giving the view's walk bits, sky surfaces and sprites;
 - the skybox walks: from each skybox viewpoint the player's, the stacked views' and the mirrors' sky
   walls name, turned as GL turns it, into the skybox walk slot, giving that skybox's sprites once a frame
-  (`zx::levelmesh::SkyboxCapture`), which only its picture draws;
+  (`zx::levelmesh::SkyboxCapture`), which only its picture draws, then once a frame the stacked views standing in it,
+  as all its walks for the player's picture together saw them (`WalkSkyboxStacks`);
 - the line mirrors: each `Line_Mirror` wall reached, its sheen's light (the light band `SplitWall`
   gives its first piece), and a walk from the reflected eye that leaves out what lies behind the
   mirror, giving the reflection's sprites; then each mirror that reflection shows, from its own reflected

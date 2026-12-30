@@ -18,7 +18,10 @@ types 3 and 4) hides its flat, as UZDoom's zero alpha does, and shows its origin
 horizon (`features/horizon`): a horizon portal's where they stand, a plane portal's each its height's distance above
 or below the eye, and a sky plane of the origin's as sky. A wall copying one shows it the same way. A stacked view
 shows the stacks on its own plane that it looks into, up to `kStackNestLevels` (4) views deep, each a slot of its own
-painted in its parent's pass; a stack on the other plane inside one is not drawn, as UZDoom's `screen->instack` skips it. Plane flags change
+painted in its parent's pass; a stack on the other plane inside one is not drawn, as UZDoom's `screen->instack` skips it. A skybox's picture shows
+the stacks standing in it the same way, on both planes, from the skybox's eye, and a line mirror's reflection those
+it looks into and those in the skyboxes it reflects; a sky drawn smaller than the frame
+(`fua_dg_skyportal_scale`) shows none, nor does a ray-traced mirror (`fua_dg_rtmirrors`). Plane flags change
 nothing drawn yet, since UZDoom heeds them on linked portals alone. Linked stacks and line portals
 are kept but neither drawn nor crossed. Every line portal is capped at visual
 (`kLinePortalTypeSupported`), so later steps raise the cap as they make each type work.
@@ -120,6 +123,8 @@ linked portals handle those in their own step.
   ceiling (MAP02) on a yard's planes and copied to its wall, judged by colour, since UZDoom draws them black.
 - `tools/fuactl/scenarios/stacknest.mjs`: three rooms stacked in a column, the top one seen through the middle
   one's ceiling from the bottom one, against UZDoom.
+- `tools/fuactl/scenarios/skyboxstack.mjs`: a skybox whose floor or ceiling opens onto stacked rooms, turned, nested,
+  and seen through the player's own stacked ceiling, against UZDoom.
 - `tools/fuactl/scenarios/portalflags.mjs`: a disabled stack and a norender skybox still drawn, as UZDoom draws them.
 - The sky and stack scenarios on every renderer, and netskybox, netskyspin, netstackpoints and copykept at
   level 3.

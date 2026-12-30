@@ -161,16 +161,25 @@ int ComputeStackWalkSlot(int stackSlot)
 	return stackSlot >= 0 ? kFirstStackWalkSlot + stackSlot : -1;
 }
 
-int ComputeStackViewCapacity(int portals)
+int ComputeStackMirrorViews(int portals, int mirrors)
 {
-	return portals > 0 ? portals * kStackNestLevels : 0;
+	if (portals <= 0 || mirrors <= 0) return 0;
+	return std::min(portals * std::min<int>(mirrors, kStackMirrorsCounted) * kStackMirrorChain, (int)kStackMirrorViewsMost);
 }
 
-int ComputeStackPicturesWanted(int capacity, int used, int held)
+int ComputeStackViewCapacity(int portals, int mirrors)
 {
-	int want = capacity / kStackNestLevels;
-	if (used > want) want = used < capacity ? used : capacity;
-	return held > want ? held : want;
+	return portals > 0 ? portals * kStackNestLevels + ComputeStackMirrorViews(portals, mirrors) : 0;
+}
+
+int ComputeStackSlotsOpen(int view, int mirrorUsed, int mirrorViews, int used, int capacity)
+{
+	return view >= 0 && mirrorUsed >= mirrorViews ? used : capacity;
+}
+
+int ComputeStackPicturesWanted(int portals, int used, int held)
+{
+	return std::max(std::max(portals, used), held);
 }
 
 bool ComputeStackNests(int walkPlane, int plane, int depth)
@@ -178,9 +187,9 @@ bool ComputeStackNests(int walkPlane, int plane, int depth)
 	return walkPlane >= 0 && plane == walkPlane && depth < kStackNestLevels;
 }
 
-bool ComputeStackPaintedInPass(int parent, bool mainView, int passSlot)
+bool ComputeStackPaintedInPass(int view, int parent, int passView, int passSlot)
 {
-	return mainView ? parent < 0 : passSlot >= 0 && parent == passSlot;
+	return passView != kNoMirrorView && view == passView && parent == passSlot;
 }
 
 int ComputeSkyViewRange(const std::vector<SkyViewRange> &ranges, int view)
