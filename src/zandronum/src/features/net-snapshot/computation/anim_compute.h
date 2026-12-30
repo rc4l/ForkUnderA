@@ -1188,15 +1188,17 @@ struct SnapMsLapWalk
 };
 
 // [Kaori-Chani] The timed states a loop went through since a mirror's own, `next` after it and left
-// on `leaves`, before the record's `to` on entryTic; -1 where no way or several fit those tics.
+// on `leaves`, before the record's `to` on entryTic; -1 where no way or several fit those tics, or
+// `steps`, which one record's walks share, ran out.
 template <typename State, typename Ops>
 inline int ComputeMsLaps(State next, int leaves, State to, int entryTic, const Ops & ops,
-	SnapMsStop<State> * out)
+	int & steps, SnapMsStop<State> * out)
 {
 	if ((leaves >= entryTic) || (entryTic - leaves > SNAP_MS_CATCHUP))
 		return -1;
-	SnapMsLapWalk<State, Ops> walk = { to, entryTic, SNAP_MS_WAY_STEPS, 0, 0, {}, out };
+	SnapMsLapWalk<State, Ops> walk = { to, entryTic, steps, 0, 0, {}, out };
 	walk.Walk(next, ops, leaves, 0, 0);
+	steps = walk.steps;
 	return (walk.found == 1) ? walk.n : -1;
 }
 

@@ -8089,15 +8089,16 @@ static bool ms_RunLaps(MsRing& ring, AActor* pActor, const FState* pWire, int en
 	SnapMsStop<const FState*> stops[SNAP_MS_RING];
 	const FState* from = NULL;
 	int leaves = ms_HeadEnds(ring, pActor);
+	int steps = SNAP_MS_WAY_STEPS;
 	int n = -1;
-	for (unsigned int k = 0; (k < ring.count) && (n <= 0); ++k)
+	for (unsigned int k = 0; (k < ring.count) && (n <= 0) && (steps > 0); ++k)
 	{
 		const SnapMsEntry<const FState*>& e = ComputeMsEntryAt(ring, k);
 		const MsWayOps ops = { pActor, ring.id, leaves };
 		from = e.state->GetNextState();
 		if (ops.Timed(e.state) && (leaves < entryTic)
 			&& (ms_TicsApart(pActor, leaves, entryTic) == entryTic - leaves))
-			n = ComputeMsLaps(from, leaves, pWire, entryTic, ops, stops);
+			n = ComputeMsLaps(from, leaves, pWire, entryTic, ops, steps, stops);
 		leaves = e.clock;
 	}
 	for (int k = 0; (n > 0) && (k <= n); ++k)

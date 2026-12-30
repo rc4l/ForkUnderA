@@ -1380,35 +1380,60 @@ struct AnimForkOps
 };
 }
 
+// [Kaori-Chani] ComputeMsLaps with the steps of a record's first walk.
+template <typename Ops>
+static int anim_Laps(int next, int leaves, int to, int entryTic, const Ops & ops,
+	SnapMsStop<int> * out)
+{
+	int steps = SNAP_MS_WAY_STEPS;
+	return ComputeMsLaps(next, leaves, to, entryTic, ops, steps, out);
+}
+
 // [Kaori-Chani] A record laps on names each lap between and its tic, or none where the tics don't
 // fit, more ways than one do, or a stay can't be told.
 TEST(SnapshotAnim, ALaterLapsRecordTellsTheLapsBetween)
 {
 	SnapMsStop<int> out[SNAP_MS_RING];
 	const AnimLapOps ops = { 0, 2, -1, 0 };
-	ASSERT_EQ(2, ComputeMsLaps(2, 100, 1, 104, ops, out));
+	ASSERT_EQ(2, anim_Laps(2, 100, 1, 104, ops, out));
 	EXPECT_EQ(1, out[0].state);
 	EXPECT_EQ(100, out[0].tic);
 	EXPECT_EQ(1, out[1].state);
 	EXPECT_EQ(102, out[1].tic);
-	EXPECT_EQ(2, ComputeMsLaps(2, 100, 5, 104, ops, out)) << "out of the loop after two";
-	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 100, ops, out)) << "the jump's own tic";
-	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 98, ops, out)) << "an earlier lap";
-	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 103, ops, out)) << "no whole laps";
-	EXPECT_EQ(8, ComputeMsLaps(2, 100, 1, 100 + SNAP_MS_CATCHUP, ops, out));
-	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 102 + SNAP_MS_CATCHUP, ops, out)) << "too long ago";
+	EXPECT_EQ(2, anim_Laps(2, 100, 5, 104, ops, out)) << "out of the loop after two";
+	EXPECT_EQ(-1, anim_Laps(2, 100, 1, 100, ops, out)) << "the jump's own tic";
+	EXPECT_EQ(-1, anim_Laps(2, 100, 1, 98, ops, out)) << "an earlier lap";
+	EXPECT_EQ(-1, anim_Laps(2, 100, 1, 103, ops, out)) << "no whole laps";
+	EXPECT_EQ(8, anim_Laps(2, 100, 1, 100 + SNAP_MS_CATCHUP, ops, out));
+	EXPECT_EQ(-1, anim_Laps(2, 100, 1, 102 + SNAP_MS_CATCHUP, ops, out)) << "too long ago";
 	const AnimLapOps quick = { 0, 1, -1, 0 }, untold = { 0, 0, -1, 0 };
-	EXPECT_EQ(SNAP_MS_CATCHUP, ComputeMsLaps(2, 100, 1, 100 + SNAP_MS_CATCHUP, quick, out));
-	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 104, untold, out)) << "a random stay";
+	EXPECT_EQ(SNAP_MS_CATCHUP, anim_Laps(2, 100, 1, 100 + SNAP_MS_CATCHUP, quick, out));
+	EXPECT_EQ(-1, anim_Laps(2, 100, 1, 104, untold, out)) << "a random stay";
 	const AnimLapOps leaves = { 0, 2, 100, 5 }, stays = { 0, 2, 100, 1 }, falls = { 0, 2, 100, 0 };
-	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 104, leaves, out)) << "a draw that left the loop";
-	EXPECT_EQ(2, ComputeMsLaps(2, 100, 1, 104, stays, out)) << "one told that went round";
-	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 104, falls, out)) << "one told that fell through";
-	EXPECT_EQ(-1, ComputeMsLaps(10, 100, 1, 104, ops, out)) << "frames that never end";
+	EXPECT_EQ(-1, anim_Laps(2, 100, 1, 104, leaves, out)) << "a draw that left the loop";
+	EXPECT_EQ(2, anim_Laps(2, 100, 1, 104, stays, out)) << "one told that went round";
+	EXPECT_EQ(-1, anim_Laps(2, 100, 1, 104, falls, out)) << "one told that fell through";
+	EXPECT_EQ(-1, anim_Laps(10, 100, 1, 104, ops, out)) << "frames that never end";
 	const AnimForkOps fork = { 0, 3 }, apart = { 0, 7 };
-	ASSERT_EQ(1, ComputeMsLaps(2, 100, 6, 102, fork, out)) << "two ways past the same stop";
+	ASSERT_EQ(1, anim_Laps(2, 100, 6, 102, fork, out)) << "two ways past the same stop";
 	EXPECT_EQ(5, out[0].state);
-	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 6, 102, apart, out)) << "by either of two stops";
+	EXPECT_EQ(-1, anim_Laps(2, 100, 6, 102, apart, out)) << "by either of two stops";
+}
+
+// [Kaori-Chani] One record's walks share their steps, so no frame that branches much costs more.
+TEST(SnapshotAnim, ARecordsLapWalksShareTheirSteps)
+{
+	SnapMsStop<int> out[SNAP_MS_RING];
+	const AnimLapOps ops = { 0, 2, -1, 0 };
+	int steps = SNAP_MS_WAY_STEPS;
+	ASSERT_EQ(2, ComputeMsLaps(2, 100, 1, 104, ops, steps, out));
+	const int cost = SNAP_MS_WAY_STEPS - steps;
+	EXPECT_GT(cost, 0);
+	steps = 2 * cost;
+	EXPECT_EQ(2, ComputeMsLaps(2, 100, 1, 104, ops, steps, out));
+	EXPECT_EQ(2, ComputeMsLaps(2, 100, 1, 104, ops, steps, out));
+	EXPECT_EQ(0, steps);
+	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 1, 104, ops, steps, out));
 }
 
 // [Kaori-Chani] A flying missile's frames alone aren't run on its path.

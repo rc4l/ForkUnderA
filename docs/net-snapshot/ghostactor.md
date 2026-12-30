@@ -513,12 +513,13 @@ where the state is the same one, and these rules make each pass's effects:
 
 - **Laps that come together all run.** Only a frame's newest event is applied, so a record can name
   a frame laps after the mirror's own. `ms_RunLaps` looks from the newest state the ring left, as
-  the mirror may have walked on past the loop, for the timed states that lead to the record's on
-  its tic, by the chain and the jumps their frames name (`ComputeMsLaps`, up to `SNAP_MS_CATCHUP`
-  tics), and runs each lap's frames on their own tics. Where more than one way fits those tics, or
-  a stay is random, it runs none, and all but the last lap are lost. A mirror in the frame a
-  Death's record names isn't set back to that Death's head (`ComputeMsChainTics`), which made the
-  effects before the loop again each lap. A record of a lap the ring holds, by its tic
+  the mirror may have walked on past the loop, for the timed states that lead to the record's on its
+  tic, by the chain and the jumps their frames name (`ComputeMsLaps`, up to `SNAP_MS_CATCHUP` tics),
+  and runs each lap's frames on their own tics. Where more than one way fits those tics, or a stay
+  is random, it runs none, and all but the last lap are lost. All a record's walks share
+  `SNAP_MS_WAY_STEPS`, as every jump looks for laps and a mod's frames can branch much. A mirror in
+  the frame a Death's record names isn't set back to that Death's head (`ComputeMsChainTics`), which
+  made the effects before the loop again each lap. A record of a lap the ring holds, by its tic
   (`ComputeMsEntryOn`), runs nothing.
 
 netmirrorloops judges these, a lane for each place in the loop a spawner may stand, by the marks a
