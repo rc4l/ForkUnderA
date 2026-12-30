@@ -75,7 +75,10 @@ TEST(SceneConstants, EveryFieldLandsWhereTheShaderReadsIt)
 	float fog[16];
 	for (int i = 0; i < 16; i++) fog[i] = (float)(500 + i);
 	off.viewFog = fog;
+	const float level[2] = { -1.f, 64.f };
+	off.clipLevel = level;
 	ComputeSceneConstants(off, out);
+	EXPECT_EQ(40.f, out[64]); EXPECT_EQ(-1.f, out[65]); EXPECT_EQ(64.f, out[66]); EXPECT_EQ(0.f, out[67]);
 	EXPECT_EQ(0.f, out[48]);
 	for (int i = 0; i < 16; i++) EXPECT_EQ(500.f + i, out[68 + i]);
 }

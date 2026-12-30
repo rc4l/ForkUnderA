@@ -84,8 +84,10 @@
 	"}\n"
 
 // [rc4l] A line mirror's pass drops every fragment at world position p behind the glass; uClipPlane.w of 0 means no mirror.
+// [Doruk-Aksoy] And one behind the level plane of uShadeVis.yz, which a reflective floor's pass inside a mirror has besides, both 0 for none.
 #define FUA_MIRROR_CLIP_GLSL(p) \
-	"    if (uClipPlane.w != 0.0 && dot(" p ", uClipPlane.xyz) + uClipPlane.w < 0.0) discard;\n"
+	"    if (uClipPlane.w != 0.0 && dot(" p ", uClipPlane.xyz) + uClipPlane.w < 0.0) discard;\n" \
+	"    if (dot(" p ", vec3(0.0, uShadeVis.y, 0.0)) + uShadeVis.z < 0.0) discard;\n"
 
 // [rc4l] One piece's record as every shader reads it, declared once so its stride cannot drift from ScenePieceData's.
 #define FUA_PIECEDATA_GLSL \

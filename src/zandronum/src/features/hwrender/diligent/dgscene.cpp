@@ -1316,6 +1316,22 @@ bool CreateNormalTarget(int w, int h, const char *name, Diligent::RefCntAutoPtr<
 // [Doruk-Aksoy] 0 draws the whole of every reflection's passes rather than the part its mirror shows, to compare the pictures and their cost.
 CVAR(Bool, fua_dg_passcrop, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
+// [Doruk-Aksoy] Leaves out of a reflection's pass what cannot show in it, the pictures the same either way.
+CVAR(Bool, fua_dg_passcull, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+
+PassReach::PassReach()
+{
+	for (int i = 0; i < 16; i++) mvp[i] = g_mvp[i];
+	if (fua_dg_passcrop) ComputeApplyNdcWindow(ComputeShownWindow(g_pass.targets.shown, g_pass.targets.w, g_pass.targets.h), mvp);
+}
+
+bool PassReach::Shows(const float mn[3], const float mx[3]) const
+{
+	if (!fua_dg_passcull) return true;
+	const float level[4] = { 0.f, g_pass.clipLevel[0], 0.f, g_pass.clipLevel[1] };
+	return !ComputeBoxBehindPlane(g_pass.clipPlane, mn, mx) && !ComputeBoxBehindPlane(level, mn, mx) && ComputeBoxMayBeVisible(mvp, mn, mx);
+}
+
 void ApplyPassViewport(Diligent::IDeviceContext *ctx)
 {
 	if (g_pass.targets.color == nullptr || g_pass.targets.w <= 0 || g_pass.targets.h <= 0) return;

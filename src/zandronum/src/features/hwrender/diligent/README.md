@@ -118,6 +118,12 @@ reflection's own, the skyboxes and stacked views drawn for it, and a reflective 
 `BindTargets`, which opens it to the whole target again. `fua_dg_passcrop 0` draws those passes whole for a
 comparison, and `fua_dg_dynstats` says how many screens a frame's passes cover. The scenario is `passcrop`.
 
+A mirror's pass draws the reflective floors and ceilings it shows first (`RenderMirroredPlanes`), each from the
+mirror's own eye turned over once more, clipped by the glass and by the plane (`PassContext::clipLevel`), into
+pictures every mirror shares. Only planes its walk reached (`ViewReachesReflector`) and its rect shows get one.
+A pass without a walk leaves out the translucent surfaces and reflective planes whose box it cannot show
+(`PassReach`); `fua_dg_passcull 0` keeps them for a comparison. The scenario is `planemirror` MAP06.
+
 A skybox is a step of such a chain (`SkyboxStep`): a reflection draws the skyboxes its own walk looked into, turned as
 it is, into pictures of its depth (`MirrorSkyScope`), and a skybox's picture shows the mirrors standing in it
 (`RenderSkyboxMirrors`). Each such view hides what stands behind the sky walls its own walk saw

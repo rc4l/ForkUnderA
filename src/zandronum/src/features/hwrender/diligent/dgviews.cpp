@@ -983,6 +983,7 @@ void WriteSceneConstants(float *cb, const float *clip, float targetW, float targ
 	GetSkyConstants(in.skyAngle, in.skyXScale, in.skyVScale, in.skyCapR, in.skyCapG, in.skyCapB);
 	in.clusters = ClusterCells() > 0;
 	in.clip = clip;
+	in.clipLevel = g_pass.clipLevel;
 	in.targetW = targetW; in.targetH = targetH;
 	in.materialSlots = materialSlots;
 	// [rc4l] The frame's own clock, which GL's shaders read too, so a warp or a fuzz is at the same moment in both.
@@ -1164,6 +1165,7 @@ static void NodePath(int node, std::vector<int> &path)
 }
 // [rc4l] The node whose reflection is being drawn, -1 for the player's view.
 static int g_mirrorPass = -1;
+int MirrorPassNode() { return g_mirrorPass; }
 
 MirrorPassScope::MirrorPassScope(int node) : outer(g_mirrorPass) { g_mirrorPass = node; }
 MirrorPassScope::~MirrorPassScope() { g_mirrorPass = outer; }
@@ -1273,16 +1275,19 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	// [Doruk-Aksoy] Then the stacked rooms it shows, under those skies, into pictures only a reflection drawn at their size can show.
 	const bool showsStacks = g_mirrorW == FrameWidth() && g_mirrorH == FrameHeight();
 	const StackPictureScope stackPictures;
+	// [Doruk-Aksoy] In MESH space: x and z there are the map's x and y.
+	float glass[4] = { m.nx, 0.f, m.ny, -m.d };
+	if (glass[3] == 0.f) glass[3] = 0.0001f;   // w == 0 means "off"
+	// [Doruk-Aksoy] And the reflective floors and ceilings it shows, a level deeper as GL's portals count them.
+	const bool showsPlanes = showsStacks && zx::hwrender::ComputeMirrorLevelDrawn(level + 1, r_mirror_recursions);
 	WithEye(reflected, [&] {
 		sky.reset(new MirrorSkyScope(ctx, records, skyboxes, level, node));
 		if (showsStacks) RenderStackViews(ctx, view, false, rect);
+		if (showsPlanes) RenderMirroredPlanes(ctx, node, m.line, view, glass, rect);
 		BuildMVP(g_mvp);
 	});
 	RenderViewSkyLooks(ctx, false, -1, true, g_mirrorW, g_mirrorH);
-	// Clip to the mirror's own plane, in MESH space: x and z there are the map's x and y.
-	g_pass.clipPlane[0] = m.nx; g_pass.clipPlane[1] = 0.f; g_pass.clipPlane[2] = m.ny;
-	g_pass.clipPlane[3] = -m.d;
-	if (g_pass.clipPlane[3] == 0.f) g_pass.clipPlane[3] = 0.0001f;   // w == 0 means "off"
+	for (int k = 0; k < 4; k++) g_pass.clipPlane[k] = glass[k];
 	const float clear[4] = { 0.05f, 0.06f, 0.09f, 1.0f };
 	PassTargets targets = ViewPassTargets(g_mirrorWork, g_mirrorDepth, FrameViewNormal(), true);
 	targets.shown = rect;

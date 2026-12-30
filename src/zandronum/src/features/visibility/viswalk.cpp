@@ -394,9 +394,8 @@ void ApplySkyEvent(const SkyEvent &e)
 	}
 	default:
 		AddPortalLine(PortalFor(NULL, -1, e.mirror), e.x1, e.y1, e.x2, e.y2);
-		// [rc4l] GL takes a sheen's light from the player's walk alone.
-		// [Doruk-Aksoy] And a skybox's, whose mirrors the player's walk never reaches.
-		if (e.sheen && (g_spec.player || g_spec.skyboxMirrors)) zx::levelmesh::AddMirrorSheen(int(e.mirror - lines), e.light, e.cm);
+		// [Doruk-Aksoy] uzdoom@62afe5f0 hw_walls.cpp PutPortal: in every view that finds one, as a mirror behind the player is seen in another alone.
+		if (e.sheen) zx::levelmesh::AddMirrorSheen(int(e.mirror - lines), e.light, e.cm);
 		break;
 	}
 }
@@ -1003,10 +1002,40 @@ void TakeRankCandidates(int rank, int count)
 	}
 }
 
+// [Doruk-Aksoy] Whether the walk in progress notes the reflective planes it reaches (AddViewReflector), as a mirror's does when the level has any.
+bool g_noteReflectors = false;
+
+bool Reflects(const sector_t *s) { return s->rc.GetReflect(sector_t::floor) > 0 || s->rc.GetReflect(sector_t::ceiling) > 0; }
+
+// [Doruk-Aksoy] Whether any sector reflects this frame, which a script can change, asked once a frame.
+bool AnyReflectorNow()
+{
+	static unsigned askedFrame = 0;
+	static bool any = false;
+	if (askedFrame == g_seenFrame) return any;
+	askedFrame = g_seenFrame;
+	any = std::any_of(sectors, sectors + numsectors, Reflects);
+	return any;
+}
+
+// [Doruk-Aksoy] The reflective sectors whose planes subsector si can show: its own, its height transfer's and those filling its holes.
+void NoteReflectors(int si)
+{
+	const auto note = [](const sector_t *s) { if (s != NULL && Reflects(s)) zx::levelmesh::AddViewReflector(int(s - sectors)); };
+	const subsector_t &sub = subsectors[si];
+	note(sub.sector);
+	note(sub.render_sector);
+	if (sub.render_sector != NULL) note(sub.render_sector->heightsec);
+	int fills = 0;
+	const zx::levelmesh::FakePlane *fill = zx::levelmesh::FakePlanesFor(si, fills);
+	for (int k = 0; k < fills; k++) note(&sectors[fill[k].model]);
+}
+
 // [rc4l] What only walk order decides, for a subsector reached at `rank` by `count` slices: the order sectors were first reached in, the particles, the sky and stacked walls of the lines first seen here, and the flats pass that feeds the stacked views.
 void ReplayRank(int rank, int count)
 {
 	const int si = g_rankSub.Load(rank);
+	if (g_noteReflectors) NoteReflectors(si);
 	const int sec = g_subSector[si];
 	g_walkSubs++;
 	if (g_sectorWalked[sec] != g_walkStamp)
@@ -1357,6 +1386,7 @@ void Walk(const WalkSpec &spec, int count = 1, const unsigned *bounds = NULL)
 	g_spec = spec;
 	g_deriving = spec.player || spec.skyList != zx::levelmesh::kSkyCaptureNone || spec.portals != NULL;
 	g_sectorOrder.clear();
+	g_noteReflectors = spec.mirror != NULL && AnyReflectorNow();
 	g_viewx = viewx.Raw();
 	g_viewy = viewy.Raw();
 	EnsureLevelArrays();

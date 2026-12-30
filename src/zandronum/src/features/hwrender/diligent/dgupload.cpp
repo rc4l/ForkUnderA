@@ -507,7 +507,6 @@ static bool BuildSceneBuffer(FString &err)
 			b.srb = NULL;   // filled once the batch list is final
 			b.mirrorSector = p.mirrorSector;
 			b.mirrorCeiling = p.mirrorCeiling;
-			b.mirrorSlot = -1;
 			b.baseTex = p.baseTex;
 			b.resolved = p.material;
 			b.blend = zx::hwrender::ComputeBatchBlend(p.blendMode);
@@ -788,7 +787,6 @@ static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::Mesh
 	b.blend = blend;
 	b.mirrorSector = blend != 0 ? p.mirrorSector : -1;
 	b.mirrorCeiling = blend != 0 && p.mirrorCeiling;
-	b.mirrorSlot = -1;
 	b.sortX = b.sortY = b.sortZ = 0.f;
 	if (blend != 0) zx::levelmesh::ComputeCentroid(src, p.range.offset + p.range.count, p.range.offset, p.range.count, b.sortX, b.sortY, b.sortZ);
 	b.normX = p.normX; b.normY = p.normY; b.normZ = p.normZ;

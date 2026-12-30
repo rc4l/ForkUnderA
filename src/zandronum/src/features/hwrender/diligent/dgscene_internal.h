@@ -154,6 +154,7 @@ struct PassContext
 	bool  hasViewEye = false;        // [Doruk-Aksoy] a mirror or camera pass drawn from viewEye rather than the player's eye
 	float viewEye[3] = { 0.f, 0.f, 0.f };   // [Doruk-Aksoy] that eye in map units, which its fog and light are measured from
 	float clipPlane[4] = { 0.f, 0.f, 0.f, 0.f };   // [rc4l] a mirror's clip plane in mesh space (nx, ny, nz, d), all zero for none
+	float clipLevel[2] = { 0.f, 0.f };   // [Doruk-Aksoy] and the reflective floor's or ceiling's a pass inside a mirror has besides, its side and offset (ComputePlaneMirrorClip's [1] and [3]), both zero for none
 	bool  gbufBound = false;         // [rc4l] drawing into the G-buffer, which a pipeline with one colour target cannot do
 	double fogCentre[3] = { 0, 0, 0 };   // [Doruk-Aksoy] the view fog's centre in map units when it is not each pass's eye, moved as the pass moves its eye
 };
@@ -227,10 +228,9 @@ struct SceneBatch
 	// behind the player. The GPU never minded (0.18 ms for the whole world); the CPU did.
 	float        minX, minY, minZ;
 	float        maxX, maxY, maxZ;
-	// [rc4l] A reflective plane's sector (-1 for none) and side, and the reflection slot it drew from this frame.
+	// [rc4l] A reflective plane's sector (-1 for none) and side.
 	int          mirrorSector;
 	bool         mirrorCeiling;
-	int          mirrorSlot;
 	int          walkId;   // [rc4l] a blended batch's one piece's PieceStackId, which the walk marks it reached by, or -1
 	int          liftSlot = -1;   // [Doruk-Aksoy] a blended batch's one piece's lift table entry, which moves where it sorts, or -1
 	int          userShader;   // [Doruk-Aksoy] the GLDEFS shader its pieces draw with (ScenePSO), or -1
@@ -623,6 +623,17 @@ struct MirrorPassScope
 };
 void DrawLineMirrorSurfaces(Diligent::IDeviceContext *ctx);
 void RenderPlaneMirrors(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] The reflections of the reflective planes that mirror node `node`'s pass shows, from the eye now in viewx, viewy and viewz, in the texels `rect` of it; the walk of its view `view` says which it reaches.
+void RenderMirroredPlanes(Diligent::IDeviceContext *ctx, int node, int line, int view, const float clip[4], const MirrorPictureRect &rect);
+// [Doruk-Aksoy] The mirror node whose reflection is being drawn, -1 for the player's view.
+int MirrorPassNode();
+// [Doruk-Aksoy] Whether a box can show in the pass being drawn: on its screen, in the texels of it that are read, and on the kept side of its clip planes.
+struct PassReach
+{
+	float mvp[16];
+	PassReach();
+	bool Shows(const float mn[3], const float mx[3]) const;
+};
 // [Doruk-Aksoy] Readies the pictures of the frame's stacked views, before the first view that can show one.
 void BeginStackFrame();
 // [Doruk-Aksoy] The stacked views standing in `view` (StackViewKey) drawn into their pictures from its eye, now in viewx/viewy/viewz/viewangle; none for kNoMirrorView.

@@ -7,7 +7,7 @@ import { readWad, parseUdmf } from "../src/udmf.mjs";
 test("MAP01 sets the mirror by script and MAP02 by the floor_reflect key", () => {
   const lumps = readWad(buildPlaneMirrorWad()).map((l) => l.name);
   assert.deepEqual(lumps, ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP", "MAP02", "TEXTMAP", "ENDMAP",
-    "MAP03", "TEXTMAP", "ENDMAP", "MAP04", "TEXTMAP", "ENDMAP", "MAP05", "TEXTMAP", "ENDMAP"]);
+    "MAP03", "TEXTMAP", "ENDMAP", "MAP04", "TEXTMAP", "ENDMAP", "MAP05", "TEXTMAP", "ENDMAP", "MAP06", "TEXTMAP", "ENDMAP"]);
   const maps = readWad(buildPlaneMirrorWad()).filter((l) => l.name === "TEXTMAP").map((l) => parseUdmf(l.data.toString("latin1")));
   assert.equal(maps[0].sector[0].floor_reflect, undefined);
   assert.ok(Math.abs(maps[1].sector[0].floor_reflect - FLOOR_REFLECT) < 1e-9);
@@ -37,4 +37,13 @@ test("MAP05's reflective floor reaches far behind the eye", () => {
   const m = inTextmap(4), ys = m.vertex.map((v) => v.y);
   assert.ok(m.sector[0].floor_reflect > 0);
   for (const { at } of VANTAGES) assert.ok(at.y - Math.min(...ys) > 4000 && Math.max(...ys) - at.y > 3000);
+});
+
+// [Doruk-Aksoy] MAP06's mirror stands ahead of the front view and its things behind it, so only the mirror shows them.
+test("MAP06 shows a reflective floor in a wall mirror", () => {
+  const m = inTextmap(5), { y } = VANTAGES.find((v) => v.name === "front").at, mirrors = m.linedef.filter((l) => l.special === 182);
+  assert.ok(m.sector[0].floor_reflect > 0);
+  assert.equal(mirrors.length, 1);
+  for (const v of [mirrors[0].v1, mirrors[0].v2]) assert.ok(m.vertex[v].y > y);
+  for (const t of m.thing.filter((t) => t.type !== 1)) assert.ok(t.y < y);
 });

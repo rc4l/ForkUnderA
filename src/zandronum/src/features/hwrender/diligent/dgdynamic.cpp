@@ -1147,6 +1147,9 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 	const unsigned int *visBits = passSlot >= 0 ? zx::levelmesh::StackVisibility(visWords) : NULL;
 	const int walkSlots = zx::levelmesh::WalkSlots();
 	const bool cullsBacks = fua_dg_cull == 1 && fua_dg_blendsides;
+	// [Doruk-Aksoy] A reflection has no walk of its own to go by, so what it cannot show is left out by its box, or each sorted every translucent surface of the level.
+	const PassReach reach;
+	const bool byBox = passSlot < 0;
 	for (unsigned i = 0; i < g_scene.blendBatches.Size(); i++)
 	{
 		SceneBatch &b = g_scene.batches[g_scene.blendBatches[i]];
@@ -1163,6 +1166,12 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		// [Doruk-Aksoy] Sorted and layered where the shader draws it, for a piece its lift entry moved since it was baked.
 		float sortZ = b.sortZ, lo = b.minY, hi = b.maxY;
 		zx::levelmesh::ComputeLiftedSortSpan(zx::levelmesh::LevelLifts(), b.liftSlot, sortZ, lo, hi);
+		const float mn[3] = { b.minX, lo, b.minZ }, mx[3] = { b.maxX, hi, b.maxZ };
+		if (byBox && !reach.Shows(mn, mx))
+		{
+			ZX_COUNT("scene/blends_out_of_pass", "draws", 1);
+			continue;
+		}
 		// [Doruk-Aksoy] Water's surface seen from below, or its underside from above: the walk marks a wall by the side facing the eye but a flat by its subsector, so both faces come this far.
 		const float normal[3] = { b.normX, b.normY, b.normZ };
 		if (cullsBacks && !b.wall.upright && zx::hwrender::ComputeFacesAway(normal, b.sortX, sortZ, b.sortY, cx, cz, cy))

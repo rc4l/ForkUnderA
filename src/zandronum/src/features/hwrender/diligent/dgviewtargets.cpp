@@ -98,21 +98,30 @@ static void HandOverViewTarget(Diligent::IDeviceContext *ctx, ViewTarget &t)
 
 // [rc4l] Reflective floors and ceilings as GL's GLPlaneMirrorPortal draws them: each visible plane gets the world rendered from the mirrored eye into a slot before the frame, and the world pass paints its pieces from that picture, flipped, under the translucent floor (decisions in planemirror_compute).
 // [rc4l] One target per distinct reflective plane the level has now, as GL has no limit, all made before any comes into view.
-static TArray<ViewTarget> g_pm;
+// [Doruk-Aksoy] The reflective planes one pass shows: a slot for each, the picture of it, and the slot each reflective batch (g_pmBatches) paints from, or -1.
+struct PlaneViews
+{
+	int node = -1;   // [Doruk-Aksoy] the mirror node whose pass shows them, -1 for the player's view
+	std::vector<zx::hwrender::MirrorPlane> planes;
+	std::vector<MirrorPictureRect> shown;
+	std::vector<int> slotOf;
+	TArray<ViewTarget> pictures;
+	void Forget() { planes.clear(); shown.clear(); slotOf.clear(); }
+};
+static PlaneViews g_pm;
+// [Doruk-Aksoy] One set for every mirror, whose pass paints from it before the next one's are drawn, made as many as the most one mirror has shown.
+static PlaneViews g_pmMirrored;
+// [Doruk-Aksoy] The level's reflective pieces among its batches, found again whenever those change (ReflectiveBatches).
+static std::vector<unsigned> g_pmBatches;
 static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_pmPSO;
 // [Doruk-Aksoy] The planes in depth only (DrawPlaneMirrorDepth).
 static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_pmDepthPSO;
 static Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> g_pmDepthSRB;
-// [rc4l] Reflections rendered this frame.
-static int g_pmUsed = 0;
-
-// [Doruk-Aksoy] The level's reflection targets and their bindings, the pipeline kept for the next level.
 void ReleasePlaneMirrorTargets()
 {
-	g_pm.Clear();
+	for (PlaneViews *v : { &g_pm, &g_pmMirrored }) { v->Forget(); v->pictures.Clear(); }
 	g_viewDepth.Release();
 	g_viewNormal.Release();
-	g_pmUsed = 0;
 }
 
 void ReleasePlaneMirrors()
@@ -123,8 +132,8 @@ void ReleasePlaneMirrors()
 	g_pmDepthPSO.Release();
 }
 
-// [rc4l] The plane-mirror pipeline, and a target for each of the level's `planes` reflective planes.
-static bool EnsurePlaneMirrorResources(int planes)
+// [rc4l] The plane-mirror pipeline, and a target for each of `planes` reflective planes.
+static bool EnsurePlaneMirrorResources(PlaneViews &views, int planes)
 {
 	auto *dev = GetDevice();
 	auto *swap = GetSwapChain();
@@ -138,13 +147,17 @@ static bool EnsurePlaneMirrorResources(int planes)
 			"layout(location = 1) in vec2 aUV;\n"
 			"layout(location = 2) in float aPiece;\n"
 			FUA_CONSTANTS_GLSL
-			"void main() { gl_Position = uMVP * vec4(aPos, 1.0); }\n";
+			"layout(location = 0) out vec3 vWorld;\n"
+			"void main() { vWorld = aPos; gl_Position = uMVP * vec4(aPos, 1.0); }\n";
 		// [rc4l] The mirrored eye sees the reflection upright, so the plane samples it upside down at its own screen position.
 		static const char *kPlaneMirrorPS =
 			"#version 450\n"
+			FUA_CONSTANTS_GLSL
+			"layout(location = 0) in vec3 vWorld;\n"
 			"layout(binding = 1) uniform texture2D uReflection; uniform sampler uReflection_sampler;\n"
 			"layout(location = 0) out vec4 outColor;\n"
 			"void main() {\n"
+			FUA_MIRROR_CLIP_GLSL("vWorld")   // [Doruk-Aksoy] a floor behind the glass is no part of a mirror's picture
 			"    ivec2 size = textureSize(sampler2D(uReflection, uReflection_sampler), 0);\n"
 			"    ivec2 p = ivec2(gl_FragCoord.xy);\n"
 			"    outColor = vec4(texelFetch(sampler2D(uReflection, uReflection_sampler), ivec2(p.x, size.y - 1 - p.y), 0).rgb, 1.0);\n"
@@ -156,6 +169,7 @@ static bool EnsurePlaneMirrorResources(int planes)
 		static Diligent::ShaderResourceVariableDesc vars[] = {
 			{ Diligent::SHADER_TYPE_VERTEX, "Constants", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC },
 			{ Diligent::SHADER_TYPE_PIXEL, "uReflection", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE },
+			{ Diligent::SHADER_TYPE_PIXEL, "Constants", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC },
 		};
 		Diligent::LayoutElement elems[] = {
 			Diligent::LayoutElement{0, 0, 3, Diligent::VT_FLOAT32, false},
@@ -178,7 +192,7 @@ static bool EnsurePlaneMirrorResources(int planes)
 		pci.GraphicsPipeline.InputLayout.LayoutElements = elems;
 		pci.GraphicsPipeline.InputLayout.NumElements = 3;
 		pci.PSODesc.ResourceLayout.Variables = vars;
-		pci.PSODesc.ResourceLayout.NumVariables = 2;
+		pci.PSODesc.ResourceLayout.NumVariables = 3;
 		// [rc4l] A combined image sampler needs a sampler in its descriptor even though texelFetch never uses it; without one the driver faults writing the binding.
 		Diligent::SamplerDesc samp;
 		samp.MinFilter = samp.MagFilter = Diligent::FILTER_TYPE_POINT;
@@ -198,87 +212,154 @@ static bool EnsurePlaneMirrorResources(int planes)
 		g_pmDepthPSO = CreateScreenSurfacePSO("fua plane mirror depth", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC, true, 1, true);
 		if (g_pmDepthPSO) g_pmDepthPSO->CreateShaderResourceBinding(&g_pmDepthSRB, true);
 	}
-	return FitViewPool(g_pm, (unsigned)planes, g_pmPSO, "uReflection", "fua plane mirror");
+	return FitViewPool(views.pictures, (unsigned)planes, g_pmPSO, "uReflection", "fua plane mirror");
 }
 
-// [rc4l] Before the frame: pick the reflective planes the eye faces and can see, and render each one's reflection.
-void RenderPlaneMirrors(Diligent::IDeviceContext *ctx)
+// [Doruk-Aksoy] g_pmBatches as the batches are now, none with reflective planes off.
+static const std::vector<unsigned> &ReflectiveBatches()
 {
-	g_pmUsed = 0;
-	for (unsigned i = 0; i < g_scene.blendBatches.Size(); i++) g_scene.batches[g_scene.blendBatches[i]].mirrorSlot = -1;
-	if (!fua_dg_planemirrors || sectors == NULL || !g_scene.vb) return;
+	static unsigned madeFor = ~0u;
+	static bool madeOn = false;
+	if (madeFor == (unsigned)g_scene.batchesGen && madeOn == fua_dg_planemirrors) return g_pmBatches;
+	madeFor = (unsigned)g_scene.batchesGen;
+	madeOn = fua_dg_planemirrors;
+	g_pmBatches.clear();
+	for (unsigned i = 0; madeOn && i < g_scene.blendBatches.Size(); i++)
+	{
+		const SceneBatch &b = g_scene.batches[g_scene.blendBatches[i]];
+		if (b.mirrorSector >= 0 && b.mirrorSector < numsectors) g_pmBatches.push_back(g_scene.blendBatches[i]);
+	}
+	return g_pmBatches;
+}
 
+// [Doruk-Aksoy] A reflective batch's plane, at its height under the eye now in viewx and viewy.
+static zx::hwrender::MirrorPlane PlaneOf(const SceneBatch &b)
+{
+	const sector_t &s = sectors[b.mirrorSector];
+	return { b.mirrorCeiling, FIXED2FLOAT((b.mirrorCeiling ? s.rc.ceilingplane : s.rc.floorplane).ZatPoint(viewx, viewy)) };
+}
+
+// [rc4l] The reflective planes the eye faces and can see, each a slot of `views`, and how many the level has.
+// [Doruk-Aksoy] From the eye now in viewx, viewy and viewz, in the texels `within` of the pass showing them, on the kept side of `clip` and, for a mirror's `view`, only what its walk reached.
+static int PickPlaneViews(PlaneViews &views, const MirrorPictureRect &within, const float clip[4], int view)
+{
+	views.Forget();
+	views.slotOf.assign(g_pmBatches.size(), -1);
+	static std::vector<zx::hwrender::MirrorPlane> all;
+	all.resize(g_pmBatches.size());
+	views.planes.resize(g_pmBatches.size());
+	views.shown.assign(g_pmBatches.size(), { 0, 0, 0, 0 });
+	const bool walked = view >= 0 && zx::levelmesh::PortalViewsDerived();
+	const int most = (int)g_pmBatches.size();
 	float mvp[16];
 	BuildMVP(mvp);
-	const float vz = FIXED2FLOAT(viewz);
-	// [rc4l] Every reflective plane the level has now, and of those the ones the eye faces and can see, each the slot it is rendered into.
-	static TArray<zx::hwrender::MirrorPlane> planes, slots;
-	planes.Resize(g_scene.blendBatches.Size());
-	slots.Resize(g_scene.blendBatches.Size());
-	// [Doruk-Aksoy] And the texels of each slot's picture its pieces read.
-	static std::vector<MirrorPictureRect> shown;
-	shown.assign(g_scene.blendBatches.Size(), { 0, 0, 0, 0 });
-	int planeCount = 0;
-	const int maxSlots = (int)planes.Size();
-	for (unsigned i = 0; i < g_scene.blendBatches.Size(); i++)
+	int level = 0, used = 0;
+	for (int i = 0; i < most; i++)
 	{
-		SceneBatch &b = g_scene.batches[g_scene.blendBatches[i]];
-		if (b.mirrorSector < 0 || b.mirrorSector >= numsectors || b.count == 0) continue;
-		const sector_t &s = sectors[b.mirrorSector];
-		zx::hwrender::MirrorPlane p;
-		p.ceiling = b.mirrorCeiling;
-		p.z = FIXED2FLOAT((b.mirrorCeiling ? s.rc.ceilingplane : s.rc.floorplane).ZatPoint(viewx, viewy));
-		zx::hwrender::ComputePlaneMirrorSlot(&planes[0], planeCount, maxSlots, p);
-		if (!zx::hwrender::ComputePlaneMirrorFaces(b.mirrorCeiling, p.z, vz)) continue;
+		const SceneBatch &b = g_scene.batches[g_pmBatches[i]];
+		if (b.count == 0) continue;
+		const zx::hwrender::MirrorPlane p = PlaneOf(b);
+		zx::hwrender::ComputePlaneMirrorSlot(&all[0], level, most, p);
+		if (!zx::hwrender::ComputePlaneMirrorFaces(p.ceiling, p.z, FIXED2FLOAT(viewz))) continue;
+		if (walked && !zx::levelmesh::ViewReachesReflector(view, b.mirrorSector)) continue;
 		const float mn[3] = { b.minX, b.minY, b.minZ }, mx[3] = { b.maxX, b.maxY, b.maxZ };
-		if (!zx::hwrender::ComputeBoxMayBeVisible(mvp, mn, mx)) continue;
-		b.mirrorSlot = zx::hwrender::ComputePlaneMirrorSlot(&slots[0], g_pmUsed, maxSlots, p);
-		if (b.mirrorSlot >= 0) shown[b.mirrorSlot] = ComputePlaneMirrorRect(mvp, mn, mx, SceneWidth(), SceneHeight(), FrameWidth(), FrameHeight(), shown[b.mirrorSlot]);
+		if (zx::hwrender::ComputeBoxBehindPlane(clip, mn, mx) || !zx::hwrender::ComputeBoxMayBeVisible(mvp, mn, mx)) continue;
+		const MirrorPictureRect none = { 0, 0, 0, 0 };
+		if (ComputePlaneMirrorRect(mvp, mn, mx, SceneWidth(), SceneHeight(), FrameWidth(), FrameHeight(), within, none).Empty()) continue;
+		const int slot = zx::hwrender::ComputePlaneMirrorSlot(&views.planes[0], used, most, p);
+		views.slotOf[i] = slot;
+		views.shown[slot] = ComputePlaneMirrorRect(mvp, mn, mx, SceneWidth(), SceneHeight(), FrameWidth(), FrameHeight(), within, views.shown[slot]);
 	}
-	if (planeCount == 0) return;
-	if (!EnsurePlaneMirrorResources(planeCount)) { g_pmUsed = 0; return; }
-	if (g_pmUsed == 0) return;
+	views.planes.resize(used);
+	return level;
+}
 
+// [rc4l] Each picked plane's reflection, the world from the eye mirrored in it, into its picture.
+// [Doruk-Aksoy] Clipped at `clip` too, the glass of the mirror showing them, which leaves the plane the level clip; all zero for the player's view.
+static void RenderPlaneViews(Diligent::IDeviceContext *ctx, PlaneViews &views, const float clip[4])
+{
 	const fixed_t sz = viewz;
 	const int sp = viewpitch;
+	const float vz = FIXED2FLOAT(sz);
 	float savedMVP[16];
 	for (int k = 0; k < 16; k++) savedMVP[k] = g_mvp[k];
 	// [Doruk-Aksoy] The view fog's centre mirrored in each plane as the eye is.
 	const FogCentreKeep keepFog;
-	for (int k = 0; k < g_pmUsed; k++)
+	for (size_t k = 0; k < views.planes.size(); k++)
 	{
-		g_pass.fogCentre[2] = zx::hwrender::ComputePlaneMirrorEyeZ(slots[k].z, (float)keepFog.was[2]);
-		viewz = FLOAT2FIXED(zx::hwrender::ComputePlaneMirrorEyeZ(slots[k].z, vz));
+		const zx::hwrender::MirrorPlane &p = views.planes[k];
+		g_pass.fogCentre[2] = zx::hwrender::ComputePlaneMirrorEyeZ(p.z, (float)keepFog.was[2]);
+		viewz = FLOAT2FIXED(zx::hwrender::ComputePlaneMirrorEyeZ(p.z, vz));
 		viewpitch = -sp;
-		zx::hwrender::ComputePlaneMirrorClip(slots[k].ceiling, slots[k].z, g_pass.clipPlane);
-		RenderWorldInto(ctx, g_pm[k], shown[k]);
+		zx::hwrender::ComputePlaneMirrorClip(p.ceiling, p.z, g_pass.clipPlane);
+		if (clip[3] != 0.f)
+		{
+			g_pass.clipLevel[0] = g_pass.clipPlane[1];
+			g_pass.clipLevel[1] = g_pass.clipPlane[3];
+			for (int i = 0; i < 4; i++) g_pass.clipPlane[i] = clip[i];
+		}
+		RenderWorldInto(ctx, views.pictures[(unsigned)k], views.shown[k]);
 	}
 	viewz = sz;
 	viewpitch = sp;
 	for (int k = 0; k < 16; k++) g_mvp[k] = savedMVP[k];
-	g_pass.clipPlane[0] = g_pass.clipPlane[1] = g_pass.clipPlane[2] = g_pass.clipPlane[3] = 0.f;
-	for (int k = 0; k < g_pmUsed; k++) HandOverViewTarget(ctx, g_pm[k]);
+	for (float &c : g_pass.clipPlane) c = 0.f;
+	for (float &c : g_pass.clipLevel) c = 0.f;
+	for (size_t k = 0; k < views.planes.size(); k++) HandOverViewTarget(ctx, views.pictures[(unsigned)k]);
 }
 
-// [rc4l] In the player's view, before the translucent pass: each reflective piece painted from its plane's reflection.
+// [rc4l] Before the frame: the reflections the player's view shows.
+void RenderPlaneMirrors(Diligent::IDeviceContext *ctx)
+{
+	g_pm.Forget();
+	g_pmMirrored.Forget();
+	if (sectors == NULL || !g_scene.vb || ReflectiveBatches().empty()) return;
+	const float open[4] = { 0.f, 0.f, 0.f, 0.f };
+	const int level = PickPlaneViews(g_pm, MirrorPassShown(-1), open, -1);
+	if (!EnsurePlaneMirrorResources(g_pm, level)) g_pm.Forget();
+	else RenderPlaneViews(ctx, g_pm, open);
+}
+
+void RenderMirroredPlanes(Diligent::IDeviceContext *ctx, int node, int line, int view, const float clip[4], const MirrorPictureRect &rect)
+{
+	g_pmMirrored.Forget();
+	if (ReflectiveBatches().empty()) return;
+	PickPlaneViews(g_pmMirrored, rect, clip, view);
+	if (g_pmMirrored.planes.empty()) return;
+	if (!EnsurePlaneMirrorResources(g_pmMirrored, std::max((int)g_pmMirrored.planes.size(), (int)g_pmMirrored.pictures.Size()))) { g_pmMirrored.Forget(); return; }
+	g_pmMirrored.node = node;
+	// [Doruk-Aksoy] The mirror's own actors, the viewer among them.
+	g_pass.lineMirror = line;
+	g_pass.mirrorView = view;
+	RenderPlaneViews(ctx, g_pmMirrored, clip);
+	g_pass.mirrorView = -1;
+	g_pass.lineMirror = -1;
+}
+
+// [rc4l] Before the translucent pass: each reflective piece painted from its plane's reflection.
+// [Doruk-Aksoy] In the player's view, and in a mirror's from its own.
 void DrawPlaneMirrorSurfaces(Diligent::IDeviceContext *ctx)
 {
-	if (!g_pass.mainView || g_pmUsed == 0 || !g_pmPSO || !g_scene.vb) return;
+	const bool mirrored = g_pass.lineMirror >= 0 && g_pass.clipLevel[0] == 0.f && g_pmMirrored.node == MirrorPassNode();
+	if (!g_pass.mainView && !mirrored) return;
+	const PlaneViews &views = g_pass.mainView ? g_pm : g_pmMirrored;
+	if (views.planes.empty() || !g_pmPSO || !g_scene.vb) return;
 	Diligent::IBuffer *vbs[] = { g_scene.vb };
 	const Diligent::Uint64 offsets[] = { 0 };
 	ctx->SetVertexBuffers(0, 1, vbs, offsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION,
 		Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
 	ctx->SetPipelineState(g_pmPSO);
 	int bound = -1;
-	for (unsigned i = 0; i < g_scene.blendBatches.Size(); i++)
+	for (size_t i = 0; i < views.slotOf.size(); i++)
 	{
-		const SceneBatch &b = g_scene.batches[g_scene.blendBatches[i]];
-		if (b.mirrorSlot < 0 || b.mirrorSlot >= g_pmUsed || b.mirrorSlot >= (int)g_pm.Size() || !g_pm[b.mirrorSlot].srb) continue;
-		if (b.mirrorSlot != bound)
+		const int slot = views.slotOf[i];
+		if (slot < 0 || !views.pictures[slot].srb) continue;
+		if (slot != bound)
 		{
-			ctx->CommitShaderResources(g_pm[b.mirrorSlot].srb, Diligent::RESOURCE_STATE_TRANSITION_MODE_VERIFY);
-			bound = b.mirrorSlot;
+			ctx->CommitShaderResources(views.pictures[slot].srb, Diligent::RESOURCE_STATE_TRANSITION_MODE_VERIFY);
+			bound = slot;
 		}
+		const SceneBatch &b = g_scene.batches[g_pmBatches[i]];
 		Diligent::DrawAttribs d;
 		d.NumVertices = b.count;
 		d.StartVertexLocation = b.first;
@@ -289,15 +370,17 @@ void DrawPlaneMirrorSurfaces(Diligent::IDeviceContext *ctx)
 // [Doruk-Aksoy] uzdoom@62afe5f0 hw_portal.cpp RemoveStencil: a reflective plane's depth is there before anything translucent, so it hides a sprite's foot sunk in it, in a reflection's pass too; a stacked view, which leaves pieces out, takes none.
 void DrawPlaneMirrorDepth(Diligent::IDeviceContext *ctx)
 {
-	if (!fua_dg_planemirrors || g_pass.stackSlot >= 0 || !g_pmDepthSRB || !g_scene.vb) return;
+	if (g_pass.stackSlot >= 0 || !g_pmDepthSRB || !g_scene.vb || ReflectiveBatches().empty()) return;
+	const PassReach reach;
 	const float vz = FIXED2FLOAT(viewz);
 	bool bound = false;
-	for (unsigned i = 0; i < g_scene.blendBatches.Size(); i++)
+	for (const unsigned at : g_pmBatches)
 	{
-		const SceneBatch &b = g_scene.batches[g_scene.blendBatches[i]];
-		if (b.mirrorSector < 0 || b.mirrorSector >= numsectors || b.count == 0) continue;
-		const sector_t &s = sectors[b.mirrorSector];
-		if (!zx::hwrender::ComputePlaneMirrorFaces(b.mirrorCeiling, FIXED2FLOAT((b.mirrorCeiling ? s.rc.ceilingplane : s.rc.floorplane).ZatPoint(viewx, viewy)), vz)) continue;
+		const SceneBatch &b = g_scene.batches[at];
+		if (b.count == 0) continue;
+		const zx::hwrender::MirrorPlane p = PlaneOf(b);
+		const float mn[3] = { b.minX, b.minY, b.minZ }, mx[3] = { b.maxX, b.maxY, b.maxZ };
+		if (!zx::hwrender::ComputePlaneMirrorFaces(p.ceiling, p.z, vz) || !reach.Shows(mn, mx)) continue;
 		if (!bound)
 		{
 			Diligent::IBuffer *vbs[] = { g_scene.vb };

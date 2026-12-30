@@ -99,11 +99,11 @@ TEST(PlaneMirror, AReflectionIsDrawnOnlyWhereItsFloorReadsIt)
 	Perspective(m);
 	const MirrorPictureRect none = { 0, 0, 0, 0 };
 	const float mn[3] = { -1.f, -2.f, -8.f }, mx[3] = { 1.f, -2.f, -4.f };
-	ExpectRect(373, 198, 627, 302, ComputePlaneMirrorRect(m, mn, mx, 1000, 800, 1000, 800, none));
+	ExpectRect(373, 198, 627, 302, ComputePlaneMirrorRect(m, mn, mx, 1000, 800, 1000, 800, { 0, 0, 1000, 800 }, none));
 	// [Doruk-Aksoy] Drawn at half size in the picture's top left (features/dynres), it still turns over about the whole picture.
-	ExpectRect(185, 498, 315, 552, ComputePlaneMirrorRect(m, mn, mx, 500, 400, 1000, 800, none));
+	ExpectRect(185, 498, 315, 552, ComputePlaneMirrorRect(m, mn, mx, 500, 400, 1000, 800, { 0, 0, 500, 400 }, none));
 	// [Doruk-Aksoy] A second piece of the same plane adds what it reads.
-	ExpectRect(0, 0, 627, 302, ComputePlaneMirrorRect(m, mn, mx, 1000, 800, 1000, 800, { 0, 0, 10, 10 }));
+	ExpectRect(0, 0, 627, 302, ComputePlaneMirrorRect(m, mn, mx, 1000, 800, 1000, 800, { 0, 0, 1000, 800 }, { 0, 0, 10, 10 }));
 }
 
 TEST(PlaneMirror, AFloorUnderTheEyeReadsUpToItsHorizonAndOneBehindReadsNothingMore)
@@ -112,7 +112,50 @@ TEST(PlaneMirror, AFloorUnderTheEyeReadsUpToItsHorizonAndOneBehindReadsNothingMo
 	Perspective(m);
 	const MirrorPictureRect none = { 0, 0, 0, 0 }, some = { 1, 2, 3, 4 };
 	const float spanMin[3] = { -60.f, -2.f, -60.f }, spanMax[3] = { 60.f, -2.f, 60.f };
-	ExpectRect(0, 0, 1000, 389, ComputePlaneMirrorRect(m, spanMin, spanMax, 1000, 800, 1000, 800, none));
+	ExpectRect(0, 0, 1000, 389, ComputePlaneMirrorRect(m, spanMin, spanMax, 1000, 800, 1000, 800, { 0, 0, 1000, 800 }, none));
 	const float behindMin[3] = { -1.f, -2.f, 4.f }, behindMax[3] = { 1.f, -2.f, 8.f };
-	ExpectRect(1, 2, 3, 4, ComputePlaneMirrorRect(m, behindMin, behindMax, 1000, 800, 1000, 800, some));
+	ExpectRect(1, 2, 3, 4, ComputePlaneMirrorRect(m, behindMin, behindMax, 1000, 800, 1000, 800, { 0, 0, 1000, 800 }, some));
+}
+
+// [Doruk-Aksoy] A floor seen in a mirror is read only where that mirror's face shows it, and one it shows none of needs no picture.
+TEST(PlaneMirror, AReflectionInsideAMirrorKeepsToWhatTheMirrorShows)
+{
+	float m[16];
+	Perspective(m);
+	const float mn[3] = { -1.f, -2.f, -8.f }, mx[3] = { 1.f, -2.f, -4.f };
+	ExpectRect(400, 200, 500, 302, ComputePlaneMirrorRect(m, mn, mx, 1000, 800, 1000, 800, { 400, 0, 500, 600 }, { 0, 0, 0, 0 }));
+	EXPECT_TRUE(ComputePlaneMirrorRect(m, mn, mx, 1000, 800, 1000, 800, { 0, 0, 1000, 400 }, { 0, 0, 0, 0 }).Empty());
+}
+
+// [Doruk-Aksoy] What stands behind the glass is never in the reflection, and what the glass cuts is.
+TEST(PlaneMirror, OnlyABoxWhollyBehindAPlaneIsDropped)
+{
+	const float mn[3] = { 0.f, 0.f, 0.f }, mx[3] = { 10.f, 20.f, 30.f };
+	const float beyond[4] = { 1.f, 0.f, 0.f, -11.f }, across[4] = { 1.f, 0.f, 0.f, -9.f };
+	EXPECT_TRUE(ComputeBoxBehindPlane(beyond, mn, mx));
+	EXPECT_FALSE(ComputeBoxBehindPlane(across, mn, mx));
+	const float under[4] = { 0.f, -1.f, 0.f, -1.f }, below[4] = { 0.f, -1.f, 0.f, 5.f };
+	EXPECT_TRUE(ComputeBoxBehindPlane(under, mn, mx));
+	EXPECT_FALSE(ComputeBoxBehindPlane(below, mn, mx));
+	const float none[4] = { 0.f, 0.f, 0.f, 0.f };
+	EXPECT_FALSE(ComputeBoxBehindPlane(none, mn, mx));
+}
+
+// [Doruk-Aksoy] A box on the pass's right is off a window over its left half, and one low on it off a window over its top.
+TEST(PlaneMirror, ABoxOutsideTheShownPartOfAPassIsSkipped)
+{
+	const auto seen = [](const MirrorPictureRect &shown, const float mn[3], const float mx[3])
+	{
+		float m[16];
+		Perspective(m);
+		ComputeApplyNdcWindow(ComputeShownWindow(shown, 1000, 800), m);
+		return ComputeBoxMayBeVisible(m, mn, mx);
+	};
+	const float rightMin[3] = { 2.f, 2.f, -8.f }, rightMax[3] = { 3.f, 3.f, -8.f };
+	EXPECT_TRUE(seen({ 0, 0, 0, 0 }, rightMin, rightMax));
+	EXPECT_TRUE(seen({ 500, 0, 1000, 400 }, rightMin, rightMax));
+	EXPECT_FALSE(seen({ 0, 0, 500, 800 }, rightMin, rightMax));
+	EXPECT_FALSE(seen({ 0, 400, 1000, 800 }, rightMin, rightMax));
+	const NdcWindow whole = ComputeShownWindow({ 0, 0, 1000, 800 }, 1000, 800);
+	EXPECT_FLOAT_EQ(1.f, whole.sx); EXPECT_FLOAT_EQ(1.f, whole.sy); EXPECT_FLOAT_EQ(0.f, whole.ox); EXPECT_FLOAT_EQ(0.f, whole.oy);
 }
