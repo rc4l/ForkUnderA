@@ -9,6 +9,7 @@
 #include "features/swept-missiles/sweptmove.h" // [Doruk-Aksoy] quiet steps skipped
 #include "features/burrow/burrow.h" // [MGOOOOOO] burrowing missiles
 #include "features/sticky/sticky.h" // [MGOOOOOO] sticky missiles
+#include "features/actor-hold/actorhold.h" // [Doruk-Aksoy] a held one's state clock
 #include "features/net-snapshot/capture.h" // [Kaori-Chani] the trail, left to clients
 #include "features/plane-impact/planeimpact.h" // [MGOOOOOO] floor and ceiling impacts where the missile first touched
 
@@ -210,6 +211,10 @@ void AFastProjectile::Tick ()
 	// resets tm.LastRipped each sub-step and can therefore rip several times in one tic; the
 	// state is still entered only once, and the explode paths above have all returned already.
 	if (P_EnterRipState(this, tm))
+		return;
+
+	// [Doruk-Aksoy] features/actor-hold: a held one flies on, its states standing still.
+	if (zx::actorhold::Held(this) && zx::actorhold::SkipsClock(this))
 		return;
 
 	// Advance the state

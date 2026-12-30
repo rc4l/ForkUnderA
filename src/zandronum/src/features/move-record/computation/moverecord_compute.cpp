@@ -13,6 +13,8 @@ uint32_t ChaseBits(int word)
 		return kMF_JUSTHIT | kMF_JUSTATTACKED | kMF_INCHASE | kMF_INFLOAT;
 	if (word == netsnapshot::SNAPFW_FLAGS4)
 		return kMF4_INCOMBAT;
+	if (word == netsnapshot::SNAPFW_FUAFLAGS)
+		return kFUAF_HELD;
 	return 0;
 }
 

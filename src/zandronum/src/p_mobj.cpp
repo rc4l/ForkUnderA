@@ -37,6 +37,7 @@
 #include "features/actor-motion/actormotion.h"	// [Doruk-Aksoy] Forget
 #include "features/subtic/subtic.h"	// [Doruk-Aksoy] EnterActorFrame, ForgetActor
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] NoteState, ActionScope, Forget
+#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] SkipsClock, Held, Forget, Serialize
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] kHurtMonsters
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
@@ -837,6 +838,8 @@ void AActor::Serialize (FArchive &arc)
 	// [Doruk-Aksoy] features/subtic: its carry from kSubTicSaveVersion on; an older save's actors start without one.
 	if (SaveVersion >= zx::subtic::kSubTicSaveVersion)
 		zx::subtic::SerializeActor(arc, this);
+	// [Doruk-Aksoy] features/actor-hold: a held actor's tics left, pose and debts.
+	zx::actorhold::Serialize(arc, this);
 
 	{
 		FString tagstr;
@@ -1014,6 +1017,7 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 				return false;
 			state = NULL;
 			zx::moverecord::Forget (this);	// [Doruk-Aksoy] features/move-record: a hidden actor's move ends too
+			zx::actorhold::Forget (this);	// [Doruk-Aksoy] features/actor-hold: and its hold
 
 			// [BC] If we're playing a game mode in which the map resets, and this is something
 			// that is level spawned, don't destroy it. Instead, put it in a temporary invisibile
@@ -2076,6 +2080,7 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 	if (zx::sticky::TryBegin (mo, line, target))
 		return;
 	zx::netsnapshot::NoteMissileEnded (mo, target);
+	zx::actorhold::Forget (mo);	// [Doruk-Aksoy] features/actor-hold: its hold ends before its death states
 	// [rc4l] features/decals: how it was moving, for an angled mark, before the velocity is thrown away.
 	const fixed_t fuaVelX = mo->velx, fuaVelY = mo->vely, fuaVelZ = mo->velz;
 
@@ -2292,6 +2297,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 		if (!(BounceFlags & BOUNCE_MBF)) // Heretic projectiles die, MBF projectiles don't.
 		{
 			flags |= MF_INBOUNCE;
+			zx::actorhold::Forget (this);	// [Doruk-Aksoy] features/actor-hold: its hold ends before its death states
 			SetState (FindState(NAME_Death));
 			flags &= ~MF_INBOUNCE;
 			return false;
@@ -3711,7 +3717,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz, fixed_t oldceilingz)
 	if ((mo->flags & MF_FLOAT) && !(mo->flags2 & MF2_DORMANT) && mo->target &&
 		( NETWORK_InClientMode() == false ))
 	{	// float down towards target if too close
-		if (!(mo->flags & (MF_SKULLFLY | MF_INFLOAT)))
+		// [Doruk-Aksoy] features/actor-hold: nor while held.
+		if (!(mo->flags & (MF_SKULLFLY | MF_INFLOAT)) && !zx::actorhold::Held(mo))
 		{
 			dist = mo->AproxDistance(mo->target);
 			delta = (mo->target->z + (mo->height>>1)) - mo->z;
@@ -5407,6 +5414,13 @@ void AActor::Tick ()
 	if (state == NULL)
 	{
 		Destroy();
+		return;
+	}
+	// [Doruk-Aksoy] features/actor-hold: a held actor's state clock stands still, its movement above having run.
+	if ((fua_flags & FUAF_HELD) && zx::actorhold::SkipsClock(this))
+	{
+		if (measureTraffic)
+			NETTRAFFIC_AddActorTraffic(this, NETWORK_StopTrafficMeasurement());
 		return;
 	}
 	if ((flags7 & MF7_HANDLENODELAY) && !(flags2 & MF2_DORMANT))
