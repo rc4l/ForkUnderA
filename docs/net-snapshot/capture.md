@@ -196,8 +196,9 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   deltas are going out; then true for a routed cosmetic at any level, and otherwise only when
   `fua_snap_nolegacy` is at least the class, and never for a player or an actor without a NetID.
 - `KeepEnded`, `NoteDeath`, `EndCount`, `EndGoesTo`, `ForgetEnds`: the last record of an actor
-  destroyed before a capture showed its flight, its Death or the way its last frames jumped, or
-  removed near its `Stop`, the Death an actor enters, and which clients are sent which
+  destroyed before a capture showed its flight, its Death or the way its last frames jumped, soon
+  after a jump no client can draw, or removed near its `Stop`, the Death an actor enters, and which
+  clients are sent which
   ([ended.md](ended.md)).
 - `ReleaseNetID`: `AActor::Destroy`'s free of a net id, which on the server keeps a dynamic id
   taken, its occupant gone, while a client is owed copies of its death (`DeathCopiesOwed`) or a last

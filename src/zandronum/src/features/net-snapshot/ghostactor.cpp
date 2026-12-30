@@ -1964,9 +1964,14 @@ static void ms_PushChain(MsRing& ring, const FState* pState, const FState* pLand
 			break;
 		pState = pState->GetNextState();
 	}
-	// [Kaori-Chani] A synced A_Jump's jump lands off the chain, where the record will name it.
-	if ((pLand != NULL) && (pState != pLand))
-		ComputeMsPush(ring, pLand, tic, clock, ran);
+	// [Kaori-Chani] A synced A_Jump's jump lands off the chain, where the record will name it, and
+	// what ran on the way there is kept too, or a way its last record tells would run it again.
+	if ((pLand == NULL) || (pState == pLand))
+		return;
+	for (int k = 0; ran && (pPassed != NULL) && (k < pPassed->count); ++k)
+		if (ComputeMsRanClock(ring, (const FState*)pPassed->states[k]) < clock)
+			ComputeMsPush(ring, (const FState*)pPassed->states[k], tic, clock, true);
+	ComputeMsPush(ring, pLand, tic, clock, ran);
 }
 
 // [Kaori-Chani] The jump targets one early test has read, by state, as its walks cross the same
@@ -7188,15 +7193,25 @@ static void ghost_RunEnd(unsigned int id, AActor* pActor, FState* pHead, const S
 	g_msEnding = pActor;
 	g_msEndOver = false;
 	g_msTurnsTold = GhostEndTurns(id, g_msTurns);
-	// [Kaori-Chani] A mirror that stood in the state before runs its last frames as old as they
-	// are; a Death it only now sees begin is as new as the run.
-	const bool bLasted = (pWas != NULL) && (pWas->GetNextState() == pHead);
-	const unsigned int owed = bLasted ? ms_Owed(g_msDrawTic) : 0;
-	// [Kaori-Chani] A chain that rests goes on from there, as the server's did in its time, as does
+	// [Kaori-Chani] A mirror that stood in the state before, or was in this one on its tic, runs
+	// its last frames as old as they are; a Death it only now sees begin is as new as the run.
+	const MsRing* const pRing = ms_RingOf(id);
+	const bool bWent = (pRing != NULL) && (pRing->type == pActor->GetClass())
+		&& (ComputeMsRanClock(*pRing, pHead) >= g_msDrawTic);
+	const bool bLasted = bWent || ((pWas != NULL) && (pWas->GetNextState() == pHead));
+	// [Kaori-Chani] And where it was then, but for a missile, which stopped where it died.
+	const bool bPlaced = bLasted && ((pActor->GetDefault()->flags & MF_MISSILE) == 0);
+	// [Kaori-Chani] A chain that rests goes on from there on the tic it did on the server, as does
 	// one held where the mirror's own jump was left to its turn.
 	FState* p = pHead;
 	for (int step = 0; (step < SNAP_DETOUR_WALK) && (p != NULL); ++step)
-		p = ms_SetStateSpawning(pActor, p, owed, true) ? pActor->state->GetNextState() : NULL;
+	{
+		if (bPlaced && ms_PathAt(pActor, g_msDrawTic, at))
+			ms_PlaceAt(pActor, at[0], at[1], at[2]);
+		p = ms_SetStateSpawning(pActor, p, bLasted ? ms_Owed(g_msDrawTic) : 0, true)
+			? pActor->state->GetNextState() : NULL;
+		g_msDrawTic += (p != NULL) ? MAX<int>(pActor->tics, 0) : 0;
+	}
 	g_msEnding = NULL;
 	g_msDrawFor = pDrawWas;
 	g_msDrawTic = drawTicWas;

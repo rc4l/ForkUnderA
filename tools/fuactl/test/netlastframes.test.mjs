@@ -78,10 +78,15 @@ test("a client must make each actor's own markers once, there and then, and no o
   assert.ok(!none.some((f) => /removed/.test(f)));
   assert.ok(clientFaults(rowsOf(MARK, (c, k) => wayOf(c, k) || "AB"), server).every((f) =>
     /removed.* case left "AB" where the server ran ""/.test(f)));
-  const cleans = CASES.map((c) => ({ ...c, clean: c.name === "barrel" }));
-  const lost = rowsOf(MARK, (c, k) => (c.name === "barrel" ? "" : wayOf(c, k)));
-  assert.equal(clientFaults(lost, server, cleans).length, 1);
-  assert.deepEqual(clientFaults(lost, server, cleans, true), [], "not on a lossy link");
+  // [Kaori-Chani] A blind case's first way beside its own, on a lossy link alone.
+  const blinds = CASES.map((c) => ({ ...c, blind: c.name === "shot jump" }));
+  const jumps = (own) => rowsOf(MARK, (c, k) => ((c.name === "shot jump") && (wayOf(c, k) === "B")
+    ? own : wayOf(c, k)));
+  assert.equal(clientFaults(jumps("AB"), server, blinds).length, 1);
+  assert.deepEqual(clientFaults(jumps("AB"), server, blinds, true), []);
+  for (const own of ["", "A", "AAB", "BB", "BC"])
+    assert.equal(clientFaults(jumps(own), server, blinds, true).length, 1, own);
+  assert.equal(clientFaults(jumps("AB"), server, CASES, true).length, 1, "no other case's");
   const twice = rowsOf(MARK, (c, k) => (c.name === "trail" ? "AABB" : wayOf(c, k)));
   assert.deepEqual(clientFaults(twice, server),
     [`the trail case left "AABB" where the server ran "AB" at 10 of ${SPOTS}`]);

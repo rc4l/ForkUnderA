@@ -524,6 +524,8 @@ struct SnapEntryNote
 	int				deathTic;
 	// [Kaori-Chani] Where g_deathPaths holds the states of that Death, -1 for none.
 	int				path;
+	// [Kaori-Chani] Where g_ways holds its way since a jump no client can draw, -1 for none.
+	int				way;
 	// [Doruk-Aksoy] Where that Death began and its turns from there, NULL where its last branch tells all a client makes (snap_SettleDeathPaths).
 	FState*			pWay;
 	WORD			wayTurns;
@@ -548,6 +550,65 @@ static int g_deathPathsTic = -1;
 // [Doruk-Aksoy] Whether any of them is still to be settled.
 static bool g_bDeathPathsDue = false;
 
+// [Kaori-Chani] The way of each actor that may end within SNAP_WAY_MOST tics of a jump no client
+// can draw, which no record tells of where it isn't taken (ended.md), NULL for a free slot.
+struct SnapWayHead
+{
+	const AActor*	pActor;
+	int				lastTic;	// its newest start
+	WORD			id;
+};
+// [Kaori-Chani] Apart from the ways themselves, as every capture reads each head and a way is 2 KB.
+static TArray<SnapWayHead> g_wayHeads;
+static TArray<SnapWay<FState> > g_ways;
+static TArray<int> g_waysFree;
+
+static SnapWay<FState>* snap_WayOf(const SnapEntryNote& n)
+{
+	return ((n.way >= 0) && ((unsigned int)n.way < g_wayHeads.Size()) && (n.pActor != NULL)
+		&& (g_wayHeads[n.way].pActor == n.pActor)) ? &g_ways[n.way] : NULL;
+}
+
+// [Kaori-Chani] An actor's state entered on its tic `now` joins its way, begun by a `bStart` one.
+static void snap_WayEntered(SnapEntryNote& n, const AActor* pActor, int now, bool bStart)
+{
+	SnapWay<FState>* pWay = snap_WayOf(n);
+	if ((pWay == NULL) && (bStart == false))
+		return;
+	if (pWay == NULL)
+	{
+		if (g_waysFree.Pop(n.way) == false)
+		{
+			n.way = (int)g_ways.Reserve(1);
+			g_wayHeads.Reserve(1);
+		}
+		pWay = &g_ways[n.way];
+		pWay->count = 0;
+		g_wayHeads[n.way].pActor = pActor;
+		g_wayHeads[n.way].id = (WORD)pActor->NetID;
+	}
+	if (bStart)
+		g_wayHeads[n.way].lastTic = now;
+	ComputeWayEnter(*pWay, pActor->state, now,
+		(pActor->state->TicRange != 0) ? -1 : (int)pActor->tics, bStart);
+}
+
+// [Kaori-Chani] The ways too old to tell go, and so in time does that of an actor that has gone.
+static void snap_SweepWays()
+{
+	for (unsigned int k = 0; k < g_wayHeads.Size(); ++k)
+	{
+		SnapWayHead& head = g_wayHeads[k];
+		if ((head.pActor == NULL) || ComputeWayKept(head.lastTic, gametic, true))
+			continue;
+		SnapEntryNote& n = g_entryNotes[head.id];
+		if ((n.pActor == head.pActor) && (n.way == (int)k))
+			n.way = -1;
+		head.pActor = NULL;
+		g_waysFree.Push((int)k);
+	}
+}
+
 static SnapDeathPath* snap_DeathPath(const SnapEntryNote& n)
 {
 	return ((n.path >= 0) && (g_deathPathsTic == gametic)
@@ -559,7 +620,9 @@ static SnapDeathPath* snap_DeathPath(const SnapEntryNote& n)
 static bool g_bNoteEntries = false;
 
 static bool snap_ChainReaches(const AActor* pActor, FState* pFrom, FState* pTo);
-static bool snap_LastNoted(const AActor* pActor, bool bBranched);
+static unsigned int snap_LastFound(const AActor* pActor);
+static bool snap_NamesStates(const AActor* pActor);
+static bool snap_JumpDrawOn();
 static void snap_SettleDeathPaths();
 
 // [Kaori-Chani] A path of its own for an actor's note, empty, begun on its tic `tic`.
@@ -598,6 +661,7 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 		n.pHead = NULL;
 		n.deathTic = -1;
 		n.path = -1;
+		n.way = -1;
 		n.pWay = NULL;
 		g_flightAt[pActor->NetID].pActor = NULL;
 	}
@@ -615,9 +679,13 @@ void zx::netsnapshot::NoteStateEntry( const AActor *pActor, bool bSpawn )
 	// [Kaori-Chani] Its first state of the tic, or one a script set, and no Death's of this tic.
 	const bool bAtHead = (bNew == false) && (n.pHead == pActor->state) && (n.headTic == now);
 	const SnapDeathPath* const pWas = snap_DeathPath(n);
-	if ((pActor->tics == 0) && (bFirst || bAtHead) && ((pWas == NULL) || (pWas->tic != now))
-		&& snap_LastNoted(pActor, bAtHead))
+	const unsigned int found = ((bFirst || bAtHead) && ((pActor->tics == 0)
+		|| snap_NamesStates(pActor))) ? snap_LastFound(pActor) : 0;
+	if (((pWas == NULL) || (pWas->tic != now)) && ComputeLastNoted(found, bAtHead))
 		snap_NewPath(n, pActor, now);
+	// [Kaori-Chani] A Death's first tic is told by its records.
+	snap_WayEntered(n, pActor, now,
+		(n.deathTic != now) && ComputeWayNoted(found, snap_JumpDrawOn()));
 	if (n.path < 0)
 		return;
 	SnapDeathPath* const pPath = snap_DeathPath(n);
@@ -646,7 +714,7 @@ void zx::netsnapshot::NoteDeath( AActor *pActor, FState *pDeath )
 	n.pHead = pDeath;
 	n.headTic = ActorTic(pActor);
 	n.deathTic = (pDeath != NULL) ? n.headTic : -1;
-	n.path = -1;
+	n.path = n.way = -1;
 	n.pWay = NULL;
 	if (pDeath == NULL)
 		return;
@@ -1293,10 +1361,12 @@ static bool snap_JumpDrawFrame(const FState* pState)
 }
 
 // [Kaori-Chani] By state, what its frame tests found, once: JD_KNOWN, JD_FRAME where a mirror may
-// draw A_Jump, JD_SPAWNS, JD_SPECIAL where it runs a special, JD_METHOD for a method call.
-enum { JD_KNOWN = 1, JD_FRAME = 2, JD_SPAWNS = 4, JD_SPECIAL = 8, JD_METHOD = 16 };
+// draw A_Jump, JD_SPAWNS, JD_SPECIAL where it runs a special, JD_METHOD for a method call, and
+// JD_NAMES where it names a state it may go to.
+enum { JD_KNOWN = 1, JD_FRAME = 2, JD_SPAWNS = 4, JD_SPECIAL = 8, JD_METHOD = 16, JD_NAMES = 32 };
 static TMap<const FState*, BYTE> g_jdStates;
 static bool snap_StateCallsMethod(const FState* pState);
+static bool snap_FrameNamesStates(const FState* pState);
 
 static BYTE snap_JumpDrawBits(const FState* pState)
 {
@@ -1312,8 +1382,18 @@ static BYTE snap_JumpDrawBits(const FState* pState)
 		bits |= JD_SPECIAL;
 	if ((bits & (JD_FRAME | JD_SPAWNS)) && snap_StateCallsMethod(pState))
 		bits |= JD_METHOD;
+	if (snap_FrameNamesStates(pState))
+		bits |= JD_NAMES;
 	g_jdStates[pState] = bits;
 	return bits;
+}
+
+// [Kaori-Chani] Whether an actor's state names one it may go to, where a client makes any of it.
+static bool snap_NamesStates(const AActor* pActor)
+{
+	return (pActor->state->ActionFunc != NULL)
+		&& zx::netsnapshot::ClassSpawns(pActor->GetClass())
+		&& ((snap_JumpDrawBits(pActor->state) & JD_NAMES) != 0);
 }
 
 // [Kaori-Chani] snap_JumpDrawFrame, a plain frame by its action and a block's from the cache.
@@ -1681,6 +1761,35 @@ int zx::netsnapshot::StateJumpTargets(const FState* pState, const PClass* pType,
 			out[n++] = pTarget;
 	}
 	return n;
+}
+
+// [Kaori-Chani] StateJumpTargets' states, of any class: whether a frame's calls name one at all.
+static bool snap_FrameNamesStates(const FState* pState)
+{
+	for (int i = 0; i < snap_FrameCalls(pState); ++i)
+	{
+		const FState call = g_frameCalls.call(pState, i);
+		if (snap_FrameNamesStates(&call))
+			return true;
+	}
+	const PSymbolActionFunction* const pDecl = ((snap_FrameCalls(pState) > 0)
+		|| (pState->ActionFunc == NULL)) ? NULL : snap_ActionDecl(pState->ActionFunc);
+	if ((pDecl == NULL) || (pState->ParameterIndex <= 0))
+		return false;
+	const char* const letters = pDecl->Arguments.GetChars();
+	int slots[SNAP_JUMP_TARGETS];
+	const int count = ComputeStateArgSlots(letters, snap_GivenArgs(pState, letters), slots,
+		SNAP_JUMP_TARGETS);
+	for (int k = 0; k < count; ++k)
+	{
+		FxExpression* const pLabel = StateParams.Get(pState->ParameterIndex - 1 + slots[k]);
+		const bool bNamed = (pLabel != NULL) && (pLabel->AsMultiNameState() != NULL);
+		const FState* const pTo = bNamed ? pState : ((pLabel != NULL) && pLabel->isConstant())
+			? pLabel->EvalExpression(NULL).GetState() : NULL;
+		if ((pTo != NULL) && (pTo != (const FState*)(intptr_t)-1))
+			return true;
+	}
+	return false;
 }
 
 static BYTE snap_ClassifyCosmetic(const PClass* pType);
@@ -4374,6 +4483,25 @@ void zx::netsnapshot::SkipJumpDraws(unsigned int id, int tic, const FState* pSta
 	ComputeSkipJumpCalls(g_jdTic[id], g_jdCalls[id], tic, calls);
 }
 
+// [Kaori-Chani] Whether a frame is an A_Jump alone whose draw its parameters tell, both constant.
+static bool snap_JumpTold(const FState* pState)
+{
+	snap_CosFindFuncs();
+	return (g_cosJump != NULL) && (pState->ActionFunc == g_cosJump)
+		&& (snap_FrameCalls(pState) == 0)
+		&& ((snap_JumpDrawBits(pState) & (JD_SPECIAL | JD_METHOD)) == 0)
+		&& (snap_CosConstParam(pState, 0) != NULL) && (snap_CosConstParam(pState, 1) != NULL);
+}
+
+// [Kaori-Chani] Whether no client can tell where a frame's jump goes, or can number the A_Jump
+// calls after it in its tic (JumpDrawTells).
+static bool snap_JumpBlind(const FState* pState)
+{
+	if (snap_FrameCalls(pState) > 0)
+		return (snap_JumpDrawBits(pState) & (JD_FRAME | JD_SPAWNS | JD_NAMES)) != 0;
+	return (snap_JumpDrawBits(pState) & JD_NAMES) && (snap_JumpTold(pState) == false);
+}
+
 bool zx::netsnapshot::JumpDrawTells(const FState* pState, AActor* pActor, unsigned int id, int tic,
 	int& call, FState*& pTo)
 {
@@ -4392,13 +4520,11 @@ bool zx::netsnapshot::JumpDrawTells(const FState* pState, AActor* pActor, unsign
 		return false;
 	const unsigned int made = ((g_jdTic != NULL) && (g_jdTic[id] == tic)) ? g_jdCalls[id] : 0;
 	const unsigned int at = made + (unsigned int)call++;
-	FxExpression* const pCount = snap_CosConstParam(pState, 0);
-	FxExpression* const pChance = snap_CosConstParam(pState, 1);
-	if ((IsJumpDrawState(pState) == false) || (snap_JumpDrawBits(pState) & JD_SPECIAL)
-		|| (pCount == NULL) || (pChance == NULL))
+	if (snap_JumpTold(pState) == false)
 		return false;
-	const int pick = ComputeJumpPick(pCount->EvalExpression(NULL).GetInt(),
-		pChance->EvalExpression(NULL).GetInt(), ComputeJumpDraw(id, tic, at, 0),
+	const int pick = ComputeJumpPick(snap_CosConstParam(pState, 0)->EvalExpression(NULL).GetInt(),
+		snap_CosConstParam(pState, 1)->EvalExpression(NULL).GetInt(),
+		ComputeJumpDraw(id, tic, at, 0),
 		ComputeJumpDraw(id, tic, at, 1));
 	if (pick >= 2)
 		pTo = EvalExpressionState(pState->ParameterIndex - 1 + pick, pActor);
@@ -5791,6 +5917,9 @@ void zx::netsnapshot::PropForget()
 	memset(g_fadeTrack, 0, sizeof(g_fadeTrack));
 	memset(g_ageTrack, 0, sizeof(g_ageTrack));
 	memset(g_entryNotes, 0, sizeof(g_entryNotes));
+	g_ways.Clear();
+	g_wayHeads.Clear();
+	g_waysFree.Clear();
 	memset(g_flightAt, 0, sizeof(g_flightAt));
 	g_propMemberValues.Clear();
 	g_propMarkedIds.Clear();
@@ -6086,6 +6215,7 @@ struct SnapEndRecord
 {
 	SnapEntityState	state;
 	int				entryTic;
+	int				behind;		// from there to its actor's end, less to keep it for
 	int				spawnTic;
 	bool			bFlown;
 	bool			bReused;	// the last capture had another actor on its id
@@ -6235,7 +6365,14 @@ struct SnapLastOps : SnapTurnOps
 		return zx::subtic::FrameWalk(pActor, zx::subtic::FrameWalk::MostATic).Passes(p);
 	}
 	bool makes(const FState* p) const { return snap_ClientMakes(pActor, p); }
+	bool blind(const FState* p) const { return snap_JumpBlind(p); }
 	int tics(const FState* p) const { return walk.Rests(p); }
+	// [Kaori-Chani] A state's own tics, no other's carried on to it.
+	int stay(const FState* p) const
+	{
+		return instant(p) ? 0
+			: zx::subtic::FrameWalk(pActor, zx::subtic::FrameWalk::FromNone).Rests(p);
+	}
 };
 // [Kaori-Chani] And the way through them of one removed, as its client's would go.
 struct SnapCutOps : SnapLastOps
@@ -6246,22 +6383,19 @@ struct SnapCutOps : SnapLastOps
 };
 }
 
-// [Kaori-Chani] Whether the way an actor goes from the instant frame it is in is to be noted.
-static bool snap_LastNoted(const AActor* pActor, bool bBranched)
+// [Kaori-Chani] What the frames an actor may go through from the one it is in hold (SNAPLAST_*).
+static unsigned int snap_LastFound(const AActor* pActor)
 {
 	const PClass* const pType = pActor->GetClass();
 	if (ClassSpawns(pType) == false)
-		return false;
+		return 0;
 	// [Doruk-Aksoy] features/subtic: an actor's own speeds change what a tic passes, so the class's answer isn't its.
 	if (zx::subtic::ActorSendsTiming(pActor))
-		return ComputeLastNoted(ComputeLastFound(pActor->state,
-			SnapLastOps(const_cast<AActor*>(pActor))), bBranched);
+		return ComputeLastFound(pActor->state, SnapLastOps(const_cast<AActor*>(pActor)));
 	const auto key = std::make_pair(pType, (const FState*)pActor->state);
 	const auto at = g_lastFound.find(key);
-	const unsigned int found = (at != g_lastFound.end()) ? at->second
-		: (g_lastFound[key] = ComputeLastFound(pActor->state,
-			SnapLastOps(const_cast<AActor*>(pActor))));
-	return ComputeLastNoted(found, bBranched);
+	return (at != g_lastFound.end()) ? at->second : (g_lastFound[key] = ComputeLastFound(
+		pActor->state, SnapLastOps(const_cast<AActor*>(pActor))));
 }
 
 // [Kaori-Chani] Whether one removed in a state is so near its Stop that a client may take its leave
@@ -6281,6 +6415,48 @@ static bool snap_CutNearStop(AActor* pActor)
 			return true;
 	}
 	return false;
+}
+
+// [Kaori-Chani] The game tics whose datagram some client may not have, worked out once a tic.
+static const SnapTicSet& snap_TicsInDoubt()
+{
+	static SnapTicSet s_tics;
+	static int s_tic = -1;
+	if (s_tic == gametic)
+		return s_tics;
+	s_tic = gametic;
+	s_tics = SnapTicSet();
+	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
+		if (snap_ClientInMap(i))
+			TicsInDoubt(i, s_tics);
+	return s_tics;
+}
+
+// [Kaori-Chani] The way of an actor that ran out since a jump no client can draw, false where there
+// is none to tell or a client makes nothing of it.
+static bool snap_WayRun(const AActor* pActor, const SnapEntryNote& n, int now, SnapEndRun& run)
+{
+	struct Ops : SnapTurnOps
+	{
+		bool own(FState* p) const { return MirrorsOwnJump(p); }
+	};
+	const SnapWay<FState>* const pWay = snap_WayOf(n);
+	if (pWay == NULL)
+		return false;
+	Ops ops;
+	ops.pType = pActor->GetClass();
+	// [Kaori-Chani] A tic's states go out in the next one's datagram.
+	const int from = ComputeWayFrom(*pWay, SNAP_MS_RING, [now](int tic)
+		{ return ComputeWayKept(tic, now, ComputeTicHas(snap_TicsInDoubt(), tic + 1)); }, ops,
+		run.turns);
+	if (from < 0)
+		return false;
+	run.pHead = pWay->states[from];
+	run.tic = pWay->tics[from];
+	run.bMakes = false;
+	for (unsigned int k = (unsigned int)from; k < pWay->count; ++k)
+		run.bMakes = run.bMakes || snap_ClientMakes(pActor, pWay->states[k]);
+	return run.bMakes;
 }
 
 static void snap_EndRun(const AActor* pActor, const SnapEntryNote& n, SnapEndRun& run)
@@ -6351,8 +6527,11 @@ void zx::netsnapshot::KeepEnded(AActor* pActor)
 	// [Kaori-Chani] One a client has whose last frames jumped tells their way, and one removed near
 	// its Stop that it has nothing to run.
 	const SnapDeathPath* const pPath = snap_DeathPath(n);
-	const bool bLast = bCarried && (pActor->state == NULL) && (bDiedNow == false)
-		&& (pPath != NULL) && (pPath->count > 0) && (pPath->tic == now);
+	const bool bRanOut = bCarried && (pActor->state == NULL) && (bDiedNow == false);
+	SnapEndRun run;
+	const bool bWay = bRanOut && snap_WayRun(pActor, n, now, run);
+	const bool bLast = bWay || (bRanOut
+		&& (pPath != NULL) && (pPath->count > 0) && (pPath->tic == now));
 	const bool bCut = bCarried && (pActor->state != NULL) && snap_CutNearStop(pActor);
 	if ((bDiedNow == false) && (bFlown == false) && (bLast == false) && (bCut == false))
 		return;
@@ -6360,14 +6539,15 @@ void zx::netsnapshot::KeepEnded(AActor* pActor)
 	if ((SuppressesLegacy(pActor, SNAPLEGACY_EXISTENCE) == false)
 		|| (snap_Absence(pActor) != SNAPCENSUS_PRESENT))
 		return;
-	SnapEndRun run;
-	snap_EndRun(pActor, n, run);
+	if (bWay == false)
+		snap_EndRun(pActor, n, run);
 	if (ComputeEndKept(bCarried, bFlown, bDiedNow || bLast || bCut, bCut || run.bMakes) == false)
 		return;
 
 	SnapEndRecord r;
 	r.bReused = snap_TakeOccupant((WORD)id, g_ActorNetIDList.generation((unsigned short)id));
 	r.entryTic = bRan ? run.tic : now;
+	r.behind = now - r.entryTic;
 	r.bFlown = bFlown;
 	r.captures = r.told = 0;
 	r.clients = 0;
@@ -6463,7 +6643,7 @@ static void snap_CaptureEnds()
 			r.clients = snap_EndClients();
 		const bool bTold = snap_EndTold(r);
 		r.told = bTold ? r.told + 1 : 0;
-		if ((r.clients == 0) || ComputeEndDrops(r.captures, r.told))
+		if ((r.clients == 0) || ComputeEndDrops(r.captures + r.behind, r.told))
 		{
 			g_endsUntold += bTold ? 0 : 1;
 			snap_DropEnd(k);
@@ -6547,6 +6727,7 @@ static void snap_CaptureAndMeasure()
 	g_ownedSkipped = 0;
 	g_capEffectsActors = 0;
 	snap_SettleDeathPaths();
+	snap_SweepWays();
 	{
 		TThinkerIterator<AActor> iterator;
 		// [Kaori-Chani] The step moves into the header because the body's continues would

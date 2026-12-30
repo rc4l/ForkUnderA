@@ -2312,8 +2312,11 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		++g_evDuplicate;
 		return;
 	}
-	const bool bPosFresh = (evAt >= g.hist[g.head].posTic);
-	const bool bStateFresh = (stateAt >= g.hist[g.head].appearTic);
+	// [Kaori-Chani] Nor does one change an actor's last record, which tells what came after it too
+	// (ended.md).
+	const bool bEnded = RecordEnds(id <= MAXPLAYERS, g.hist[g.head].state.misc);
+	const bool bPosFresh = (evAt >= g.hist[g.head].posTic) && (bEnded == false);
+	const bool bStateFresh = (stateAt >= g.hist[g.head].appearTic) && (bEnded == false);
 	if ((bPosFresh == false) && (bStateFresh == false))
 	{
 		++g_evStale;
@@ -4697,6 +4700,28 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 			{
 				Printf("selftest: an event and a record listed their id %u times, not once\n",
 					listed);
+				++failures;
+			}
+			// [Kaori-Chani] And one after an actor's last record leaves its state and turns.
+			const WORD endId = MAXPLAYERS + 40;
+			st.qstate = 5;
+			st.misc = EndMisc(0, true);
+			st.headAge = 1;
+			st.headQState = 3;
+			IdCursorReset(one);
+			n = WriteRecord(payload, g_mapFrame, endId, one,
+				(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			ApplyDelta(payload, n, 14, 14, 1300, NULL, 0, NULL);
+			st.qstate = 78;
+			IdCursorReset(one);
+			n = WriteRecordId(payload, endId, one);
+			n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_BRANCH, st, 15);
+			ApplyDelta(payload, n, 15, 15, 1400, NULL, 0, NULL);
+			unsigned int turns = 0;
+			if ((GhostEndTurns(endId, turns) == false) || (turns != 3)
+				|| (g_ghosts[endId].hist[g_ghosts[endId].head].state.qstate != 5))
+			{
+				Printf("selftest: a branch event changed an actor's last record\n");
 				++failures;
 			}
 		}

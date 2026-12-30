@@ -549,7 +549,7 @@ low one), the property event, the occupant generations (a remake and a leave, ea
 earlier occupant's late datagram, refused whole, the new occupant's events taken, a re-sent enter
 keeping the date, the remake's own datagram's event taken, and references by generation), an
 event's move (a branch event moving a present ghost, its id among those the fold takes, and listed
-once beside a record of it), and
+once beside a record of it, and one after an actor's last record, which it leaves as it was), and
 **the decode check**: a payload fixed in the source, wide on every
 axis at a nonzero origin, through `ApplyDelta`, hashed over the poses it leaves and held to
 `SNAP_DECODE_HASH`, the figure every platform reads, the browser build included. The ghost-table
