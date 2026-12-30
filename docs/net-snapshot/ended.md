@@ -246,8 +246,9 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
 - `tools/fuactl/scenarios/netgonewalk.mjs`: a player walks through where a barrel stood while its
   record is still held for a slow client.
 - `tools/fuactl/scenarios/netlastframes.mjs`: the instant frames that end a Death or a Spawn that
-  lasted, on five kinds of actor, with and without a jump, and none for one a script removed, and
-  those round a frame of one tic, whose record often comes with the leave.
+  lasted, on five kinds of actor, with and without a jump, and none for one a script removed.
+- `tools/fuactl/scenarios/netrestframes.mjs`: those before and round a frame of one tic, whose
+  record often comes with the leave.
 - `tools/fuactl/scenarios/netlastcull.mjs`: three hundred removed at once near their `Stop`, whose
   effects no client makes, and the snapshot bytes that telling of them takes.
 - `tools/fuactl/scenarios/netfirstframes.mjs`: the effects before a jump in the first tic of a Death

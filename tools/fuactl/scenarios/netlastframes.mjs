@@ -2,8 +2,7 @@
 // those and destroys the actor in one tic, which no record shows: exit 0 when each client makes
 // their effects once, where and when the server's ran, and none for an actor a script removed.
 // [Kaori-Chani] A monster, a barrel, a missile, a puff and a trail, with and without a jump in the
-// last frames, with a one-tic frame after such a jump, whose record and leave a client may read at
-// once, and with the last timed frame cut, stretched or random. Beside each marker only a
+// last frames, and with the last timed frame cut, stretched or random. Beside each marker only a
 // client makes, one only the server has says what ran; both rise a unit a tic, so their heights
 // give when each was made, against one made in the timed frame before.
 //
@@ -25,8 +24,6 @@ export const STAY = 14, CUT_AT = 6, CUT_LATE = 13, SLOW = 270;
 const PLAIN = ["A", "B", "Stop"];
 const JUMP = ["A_Jump(128, \"Go\")", "A", "Stop", "Go:", "B", "Stop"];
 const IF = ["A", "A_JumpIf(health <= 0, \"Go\")", "B", "Stop", "Go:", "C", "Stop"];
-// [Kaori-Chani] Instant frames with a jump, then a frame of one tic and the Stop.
-const QUICK = (jump) => ["A", jump, "Stop", "Go:", "B", "Quick", "C", "Stop"];
 const remove = (after) => `BAL1 D ${STAY} ACS_ExecuteAlways(${after === CUT_AT ? 2 : 3}, 0)`;
 export const KINDS = ["monster", "barrel", "shot", "puff", "trail"];
 // [Kaori-Chani] Each case: its actor, its last timed frame, what follows, and the ways it can go.
@@ -43,9 +40,6 @@ export const CASES = [
     ways: ["AB"] },
   { name: "trail random", kind: "trail", last: "BAL1 D random(3, 12)", end: PLAIN, ways: ["AB"] },
   { name: "barrel slow", kind: "barrel", last: `BAL1 D ${SLOW}`, end: PLAIN, ways: ["AB"] },
-  ...KINDS.filter((kind) => kind !== "puff").map((kind) => ({ name: `${kind} quick`, kind,
-    end: QUICK(kind === "barrel" ? "A_JumpIf(health <= 0, \"Go\")" : "A_Jump(256, \"Go\")"),
-    ways: ["ABC"], clean: kind === "barrel" })),
   ...["monster", "barrel", "shot"].map((kind) => ({ name: `${kind} far`, kind, end: PLAIN,
     ways: ["AB"], far: true })),
 ];
@@ -73,7 +67,6 @@ export const mark = (l) => spawns(MARK + l, "SXF_NOCHECKPOSITION | SXF_CLIENTSID
 export const endText = (words) => words.map((w) => {
   if (LETTERS.includes(w)) return `${said(w)}    TNT1 A 0 ${mark(w)}\n`;
   if (w.endsWith(":")) return `  ${w}\n`;
-  if (w === "Quick") return "    BAL1 E 1\n";
   return w === "Stop" ? "    Stop\n" : `    TNT1 A 0 ${w}\n`;
 }).join("");
 
@@ -206,8 +199,8 @@ const latenessAt = (at, said, c, k, cases) => lateness(at[c][k], said[c][k],
 
 // [Kaori-Chani] A client's faults: each case's spots whose markers aren't the server's, by which
 // it was and what they showed, those without one for the timed frame, and those made early or late.
-// [Kaori-Chani] On a lossy link not those of a quick case whose jump no client can draw, as the one
-// record that tells it may be what is lost.
+// [Kaori-Chani] On a lossy link not those of a `clean` case (netrestframes.mjs), whose jump no
+// client can draw, as the one record that tells it may be what is lost.
 export function clientFaults(rows, server, cases = CASES, lossy = false) {
   const { at, off } = marksAt(rows, MARK, cases), faults = [];
   for (const [c, { name, shown, clean }] of cases.entries()) {
@@ -291,8 +284,8 @@ export async function judgeFrames(set, label, config, cases, passed) {
     + `${files.map((f) => `; ${f}`).join("")}` };
 }
 export const judgeNetplay = (set, label, { config = {} } = {}) => judgeFrames(set, label, config,
-  CASES, `each client made the last effects of ${SPOTS * CASES.filter((c) =>
-    !(c.clean && lossyOf(config))).length} actors once, and none of a removed one's`);
+  CASES, `each client made the last effects of ${CASES.length * SPOTS} actors once, and none of a `
+    + "removed one's");
 
 const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 }, both = { players: 1, observers: 1 };
 export const CONFIGS = [
