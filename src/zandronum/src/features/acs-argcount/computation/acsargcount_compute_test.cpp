@@ -167,6 +167,10 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24142), 1);   // [Doruk-Aksoy] fua_GetActorMove
 	EXPECT_EQ(Needed(24143), 1);   // [Doruk-Aksoy] fua_GetActorMoveTic
 	EXPECT_EQ(Needed(24144), 1);   // [Doruk-Aksoy] fua_InterruptActorMove, its state optional
+	EXPECT_EQ(Needed(24223), 2);   // [Doruk-Aksoy] fua_HoldActor, its pose optional
+	EXPECT_EQ(Needed(24224), 1);   // [Doruk-Aksoy] fua_GetActorHold
+	EXPECT_EQ(Needed(24225), 2);   // [Doruk-Aksoy] fua_GetStateSprite
+	EXPECT_EQ(Needed(24226), 2);   // [Doruk-Aksoy] fua_GetStateFrame
 	EXPECT_EQ(Needed(24145), 0);   // [Doruk-Aksoy] fua_ActivatorRef reads none
 	EXPECT_EQ(Needed(24146), 1);   // [Doruk-Aksoy] fua_IsRef
 	EXPECT_EQ(Needed(24013), 3);   // [Doruk-Aksoy] fua_InterceptTime

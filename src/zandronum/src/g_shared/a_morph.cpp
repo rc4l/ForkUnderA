@@ -21,6 +21,7 @@
 #include "thingdef/thingdef.h"	// [Doruk-Aksoy] A_Morph
 #include "features/decorate-uzdoom/computation/morphflags_compute.h"
 #include "features/net-replication/actorstate.h"
+#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] Forget
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] reversed gravity
 
 static_assert(MORPH_WHENINVULNERABLE == zx::decorateuzdoom::kMorphWhenInvulnerable, "MORPH_WHENINVULNERABLE mismatch");
@@ -506,6 +507,7 @@ bool P_MorphMonster (AActor *actor, const PClass *spawntype, int duration, int s
 		return false;
 	}
 
+	zx::actorhold::Forget (actor);	// [Doruk-Aksoy] features/actor-hold: neither shape is held after
 	morphed = static_cast<AMorphedMonster *>(Spawn (spawntype, actor->x, actor->y, actor->z, NO_REPLACE));
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_DestroyThing( actor );

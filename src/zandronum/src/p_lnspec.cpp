@@ -82,6 +82,7 @@
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, TidMatch
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] a client script's own looks
 #include "features/level-exit/levelexit.h"
+#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] Held
 #include "features/net-snapshot/computation/toldrender_compute.h"	// [Kaori-Chani] SNAP_OWN_*
 
 #define FUNC(a) static int a (line_t *ln, AActor *it, bool backSide, \
@@ -942,6 +943,8 @@ FUNC(LS_Teleport_ZombieChanger)
 	if (it != NULL)
 	{
 		EV_Teleport (arg0, arg1, ln, backSide, it, false, false, false);
+		if (zx::actorhold::Held(it))
+			return true;	// [Doruk-Aksoy] features/actor-hold: moved, and no pain while held
 
 		// [BC] If we're the server, tell clients to put this thing in its pain state.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )

@@ -346,6 +346,9 @@ Ghost lookups:
   after, which a record's jump into a Death asks ([ended.md](ended.md)).
 - `GhostWayTurns`: the turns a lasting Death took from that head to its last branch, false where none
   are told ([ended.md](ended.md)).
+- `GhostHeld`: whether a mirror whose flag words say held (`features/actor-hold`) stands still: not
+  once a death was told on a tic after those words' (`ComputeMirrorHeld`), as a death's event may
+  come ahead of the record that ends the hold.
 - `GhostFlightOver`: whether a death's event ended a present ghost's flight before a record did,
   which the mirror's trail asks, as its flag words are still a missile's.
 - `GhostPathTic`: the record tic that ghost's extrapolated path is counted from.
