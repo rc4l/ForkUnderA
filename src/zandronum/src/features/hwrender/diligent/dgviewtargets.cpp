@@ -100,6 +100,9 @@ static void HandOverViewTarget(Diligent::IDeviceContext *ctx, ViewTarget &t)
 // [rc4l] One target per distinct reflective plane the level has now, as GL has no limit, all made before any comes into view.
 static TArray<ViewTarget> g_pm;
 static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_pmPSO;
+// [Doruk-Aksoy] The planes in depth only (DrawPlaneMirrorDepth).
+static Diligent::RefCntAutoPtr<Diligent::IPipelineState> g_pmDepthPSO;
+static Diligent::RefCntAutoPtr<Diligent::IShaderResourceBinding> g_pmDepthSRB;
 // [rc4l] Reflections rendered this frame.
 static int g_pmUsed = 0;
 
@@ -116,6 +119,8 @@ void ReleasePlaneMirrors()
 {
 	ReleasePlaneMirrorTargets();
 	g_pmPSO.Release();
+	g_pmDepthSRB.Release();
+	g_pmDepthPSO.Release();
 }
 
 // [rc4l] The plane-mirror pipeline, and a target for each of the level's `planes` reflective planes.
@@ -187,6 +192,11 @@ static bool EnsurePlaneMirrorResources(int planes)
 		CreatePipeline(pci, &g_pmPSO);
 		if (!g_pmPSO) return false;
 		BindSceneConstants(g_pmPSO);
+	}
+	if (!g_pmDepthPSO)
+	{
+		g_pmDepthPSO = CreateScreenSurfacePSO("fua plane mirror depth", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC, true, 1, 16);
+		if (g_pmDepthPSO) g_pmDepthPSO->CreateShaderResourceBinding(&g_pmDepthSRB, true);
 	}
 	return FitViewPool(g_pm, (unsigned)planes, g_pmPSO, "uReflection", "fua plane mirror");
 }
@@ -273,6 +283,30 @@ void DrawPlaneMirrorSurfaces(Diligent::IDeviceContext *ctx)
 		d.NumVertices = b.count;
 		d.StartVertexLocation = b.first;
 		ctx->Draw(d);
+	}
+}
+
+// [Doruk-Aksoy] uzdoom@62afe5f0 hw_portal.cpp RemoveStencil: a reflective plane's depth is there before anything translucent, so it hides a sprite's foot sunk in it, in a reflection's pass too; a stacked view, which leaves pieces out, takes none.
+void DrawPlaneMirrorDepth(Diligent::IDeviceContext *ctx)
+{
+	if (!fua_dg_planemirrors || g_pass.stackSlot >= 0 || !g_pmDepthSRB || !g_scene.vb) return;
+	const float vz = FIXED2FLOAT(viewz);
+	bool bound = false;
+	for (unsigned i = 0; i < g_scene.blendBatches.Size(); i++)
+	{
+		const SceneBatch &b = g_scene.batches[g_scene.blendBatches[i]];
+		if (b.mirrorSector < 0 || b.mirrorSector >= numsectors || b.count == 0) continue;
+		const sector_t &s = sectors[b.mirrorSector];
+		if (!zx::hwrender::ComputePlaneMirrorFaces(b.mirrorCeiling, FIXED2FLOAT((b.mirrorCeiling ? s.rc.ceilingplane : s.rc.floorplane).ZatPoint(viewx, viewy)), vz)) continue;
+		if (!bound)
+		{
+			Diligent::IBuffer *vbs[] = { g_scene.vb };
+			const Diligent::Uint64 offsets[] = { 0 };
+			ctx->SetVertexBuffers(0, 1, vbs, offsets, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION, Diligent::SET_VERTEX_BUFFERS_FLAG_RESET);
+			ctx->SetPipelineState(g_pmDepthPSO);
+			bound = true;
+		}
+		DrawScreenSurfaceRun(ctx, g_pmDepthSRB, b.first, b.count);
 	}
 }
 

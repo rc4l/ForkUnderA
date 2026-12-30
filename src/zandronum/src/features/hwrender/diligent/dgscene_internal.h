@@ -589,6 +589,7 @@ bool SceneUpload(FString &report);
 // [rc4l] Mirrors (dgviews.cpp), and reflective planes and stacked views (dgviewtargets.cpp).
 void CollectMirrors();
 void DrawPlaneMirrorSurfaces(Diligent::IDeviceContext *ctx);
+void DrawPlaneMirrorDepth(Diligent::IDeviceContext *ctx);
 void DrawStackSurfaces(Diligent::IDeviceContext *ctx);
 bool EnsureAccelerationStructure();
 bool EnsureMirrorResources();
@@ -725,9 +726,9 @@ const char *PictureVS();
 bool CreatePicturesPSO(const char *name, const char *ps, Diligent::FILTER_TYPE filter, Diligent::TEXTURE_FORMAT dsvFormat,
 	const char *const *pictures, int count, Diligent::RefCntAutoPtr<Diligent::IPipelineState> &pso,
 	Diligent::TEXTURE_FORMAT rtvFormat = Diligent::TEX_FORMAT_UNKNOWN);
-// [Doruk-Aksoy] pictureDiv is how many times smaller than the frame the pictures it paints with are.
+// [Doruk-Aksoy] pictureDiv is how many times smaller than the frame the pictures it paints with are, depthBias how many depth steps farther than the surface it writes.
 Diligent::RefCntAutoPtr<Diligent::IPipelineState> CreateScreenSurfacePSO(const char *name,
-	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly = false, int pictureDiv = 1);
+	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly = false, int pictureDiv = 1, int depthBias = 0);
 bool BindScreenSurfaces(Diligent::IDeviceContext *ctx, Diligent::RefCntAutoPtr<Diligent::IBuffer> &vb,
 	unsigned int &capacity, const TArray<SceneVertex> &sv, Diligent::IPipelineState *pso, const char *name);
 void DrawScreenSurfaceRun(Diligent::IDeviceContext *ctx, Diligent::IShaderResourceBinding *srb, unsigned int first, unsigned int count);

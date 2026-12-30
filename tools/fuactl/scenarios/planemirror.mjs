@@ -57,8 +57,9 @@ export const VANTAGES = [{ name: "front", at: { x: 512, y: 300, z: 0, angle: 90,
 const MIRROR = { mirror: { box: [0.3, 0.55, 0.7, 0.85], ceiling: 4, vantage: "front" } };
 // [Doruk-Aksoy] Where the candelabra's and the techno pillar's reflections stand on the floor, tight, since a box of mostly bare floor passes without them.
 const REFLECTED = { candelabra: { box: [0.325, 0.5, 0.385, 0.61], ceiling: 2, vantage: "front" }, pillar: { box: [0.615, 0.56, 0.66, 0.79], ceiling: 2, vantage: "front" } };
-// [Doruk-Aksoy] The thing the view is centred on, above its foot, which UZDoom hides in a reflective floor.
-const THING = { thing: { box: [0.445, 0.43, 0.555, 0.65], ceiling: 4, vantage: "aslant" } };
+// [Doruk-Aksoy] The thing the view is centred on, its foot, which is sunk a little and hidden by the reflective floor, and the foot of its reflection in a wall.
+const THING = { thing: { box: [0.445, 0.43, 0.555, 0.65], ceiling: 4, vantage: "aslant" }, foot: { box: [0.44, 0.73, 0.56, 0.82], ceiling: 4, vantage: "aslant" },
+  mirroredFoot: { box: [0.345, 0.6, 0.395, 0.63], ceiling: 4, vantage: "aslant" } };
 export const BOXES = { MAP01: MIRROR, MAP02: MIRROR, MAP03: { ...MIRROR, ...REFLECTED }, MAP04: THING };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "planemirror", wad: buildPlaneMirrorWad(), maps: ["MAP01", "MAP02", "MAP03", "MAP04"],

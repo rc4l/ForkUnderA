@@ -175,7 +175,7 @@ static const char *kScreenSurfDepthPS =
 
 // [rc4l] The pipeline for such surfaces: texType says whether uSky is one fixed picture (the sky) or one per binding (each stacked view).
 Diligent::RefCntAutoPtr<Diligent::IPipelineState> CreateScreenSurfacePSO(const char *name,
-	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly, int pictureDiv)
+	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly, int pictureDiv, int depthBias)
 {
 	Diligent::RefCntAutoPtr<Diligent::IPipelineState> pso;
 	auto *dev = GetDevice();
@@ -222,6 +222,9 @@ Diligent::RefCntAutoPtr<Diligent::IPipelineState> CreateScreenSurfacePSO(const c
 	// [rc4l] LESS_EQUAL as GL's GL_LEQUAL, since a sky surface is coplanar with the wall it replaces and fails LESS every time while looking correct from outside.
 	pci.GraphicsPipeline.DepthStencilDesc.DepthFunc = Diligent::COMPARISON_FUNC_LESS_EQUAL;
 	// [rc4l] No depth bias, since a surface coplanar with the wall it replaces would lose every such contest, and GL's own quads need none.
+	// [Doruk-Aksoy] But one the caller asks for, which leaves the plane's own surface to pass LESS over what it wrote.
+	pci.GraphicsPipeline.RasterizerDesc.DepthBias = depthBias;
+	pci.GraphicsPipeline.RasterizerDesc.SlopeScaledDepthBias = depthBias != 0 ? 1.f : 0.f;
 	pci.GraphicsPipeline.InputLayout.LayoutElements = selems;
 	pci.GraphicsPipeline.InputLayout.NumElements = 3;
 	pci.PSODesc.ResourceLayout.Variables = surfVars;
