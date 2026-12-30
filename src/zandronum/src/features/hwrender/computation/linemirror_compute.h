@@ -32,11 +32,17 @@ struct MirrorPictureRect
 	bool Empty() const { return x0 >= x1 || y0 >= y1; }
 };
 
-// [Doruk-Aksoy] Those of a face with these corners seen through mvp in a pass of width by height texels, rows counted from the top, flipped left to right as the face reads its picture; the whole pass when a corner is behind the eye.
-MirrorPictureRect ComputeMirrorPictureRect(const float mvp[16], const float corners[4][3], int width, int height);
+// [Doruk-Aksoy] Those of a face with these corners, in order round it, seen through mvp in a pass of width by height texels of which only `shown` is ever seen, rows counted from the top, flipped left to right as the face reads its picture.
+MirrorPictureRect ComputeMirrorPictureRect(const float mvp[16], const float corners[4][3], int width, int height, const MirrorPictureRect &shown);
 
-// [Doruk-Aksoy] The first picture whose taken texels `rect` stays clear of, a new one when none has room, taking them there: mirrors apart on screen share one, where each holding its own filled the GPU's memory.
-int ComputeSharedMirrorPicture(std::vector<std::vector<MirrorPictureRect> > &taken, const MirrorPictureRect &rect);
+// [Doruk-Aksoy] Where a reflection's texels are kept: which of the shared pictures, and the column and row there of their top left.
+struct MirrorPicturePlace
+{
+	int picture, x, y;
+};
+
+// [Doruk-Aksoy] The first room for `rect`'s texels among pictures of width by height with these already taken, against their edges or a taken rect's, a new picture when none has it, taking them there: each mirror holding a picture of its own filled the GPU's memory.
+MirrorPicturePlace ComputeMirrorPicturePlace(std::vector<std::vector<MirrorPictureRect> > &taken, const MirrorPictureRect &rect, int width, int height);
 
 // [rc4l] The floats a mirror face takes in the traced structure's vertices (six vertices of position and normal) and in its plane records (normal and line).
 enum { kMirrorFaceFloats = 36, kMirrorPlaneFloats = 4 };

@@ -19,9 +19,9 @@ test("every map is judged from inside its room, in front of the pillars", () => 
   for (const { at } of VANTAGES) assert.ok(at.x > 0 && at.x < SIZE && at.y > 0 && at.y < 700);
 });
 
-test("a picture a mirror fails and two between them pass", () => {
+test("a picture a mirror fails and one between them passes", () => {
   const size = [1280, 720], picture = 1280 * 720 * 8;
-  assert.equal(judgeMirrorRooms("vk", { passes: PANELS, pictureBytes: 2 * picture }, size, WANT).failed, 0);
+  assert.equal(judgeMirrorRooms("vk", { passes: PANELS, pictureBytes: picture }, size, WANT).failed, 0);
   assert.match(judgeMirrorRooms("vk", { passes: PANELS, pictureBytes: PANELS * picture }, size, WANT).line, /^FAIL vk: 16 mirror passes.*more than/);
-  assert.equal(judgeMirrorRooms("vk", { passes: PANELS - 1, pictureBytes: 2 * picture }, size, WANT).failed, 1);
+  assert.equal(judgeMirrorRooms("vk", { passes: PANELS - 1, pictureBytes: picture }, size, WANT).failed, 1);
 });

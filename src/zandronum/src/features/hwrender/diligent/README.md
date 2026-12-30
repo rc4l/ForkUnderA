@@ -108,8 +108,9 @@ its chain of mirrors (`MirrorViewOf`, `ComputeNestedMirror`): the frustum alone 
 through, and each level multiplies them. A mirror past `r_mirror_recursions` paints one shared black picture, one
 between the glass and the reflected eye is left out (`ComputeBehindMirror`), and all pictures share one depth
 buffer. Each reflection is drawn into one work target, and only the texels its mirror shows are copied into a
-picture (`ComputeMirrorPictureRect`), so mirrors apart on screen share one (`ComputeSharedMirrorPicture`). The
-scenarios are `mirrorrooms`, `mirrorsharing` and `mirrorrow`.
+picture (`ComputeMirrorPictureRect`), wherever one has room (`ComputeMirrorPicturePlace`). A mirror in a reflection
+keeps only what the reflecting mirror shows of it, and with nothing left is not drawn. The scenarios are
+`mirrorrooms`, `mirrorsharing` and `mirrorrow`.
 
 A skybox is a step of such a chain (`SkyboxStep`): a reflection draws the skyboxes its own walk looked into, turned as
 it is, into pictures of its depth (`MirrorSkyScope`), and a skybox's picture shows the mirrors standing in it

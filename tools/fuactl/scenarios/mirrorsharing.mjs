@@ -5,8 +5,8 @@ import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
 import { buildMirrorRowWad, PANELS, VANTAGES } from "./mirrorrow.mjs";
 import { judgeMirrorRooms, readMirrorCosts, SIZE } from "./mirrorrooms.mjs";
 
-// [Doruk-Aksoy] Every panel in sight reflected once, neighbours in two pictures by turns since the texels kept to spare round each overlap.
-export const WANT = { passes: PANELS, pictures: 2 };
+// [Doruk-Aksoy] Every panel in sight reflected once, all in one picture as together they show less than a screen.
+export const WANT = { passes: PANELS, pictures: 1 };
 
 export async function judgeLaunch(c, inst, label) {
   return judgeMirrorRooms(label, await readMirrorCosts(c, VANTAGES[0].at), SIZE, WANT);

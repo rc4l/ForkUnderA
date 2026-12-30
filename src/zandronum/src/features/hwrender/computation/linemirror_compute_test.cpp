@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 
+#include <cstddef>
+
 #include <gtest/gtest.h>
 
 #include "features/hwrender/computation/linemirror_compute.h"
@@ -95,6 +97,7 @@ TEST(LineMirror, AMirrorPastTheLastLevelOrWithNoWalkIsBlack)
 
 // [Doruk-Aksoy] A camera at the origin looking down +z, a map unit at depth 1 half the screen: clip x and y are the mesh's, w its depth.
 static const float kLookDownZ[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 1,  0, 0, 0, 0 };
+static const MirrorPictureRect kWholePass = { 0, 0, 1000, 800 };
 static void Face(float (&c)[4][3], float x0, float x1, float y0, float y1, float z)
 {
 	const float at[4][3] = { { x0, y0, z }, { x0, y1, z }, { x1, y1, z }, { x1, y0, z } };
@@ -106,7 +109,7 @@ TEST(LineMirror, AMirrorKeepsTheFlippedTexelsItsFaceReads)
 {
 	float face[4][3];
 	Face(face, 1.f, 1.5f, 0.f, 1.f, 2.f);
-	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800);
+	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass);
 	EXPECT_EQ(123, r.x0);
 	EXPECT_EQ(252, r.x1);
 	EXPECT_EQ(198, r.y0);
@@ -118,40 +121,67 @@ TEST(LineMirror, AMirrorPastTheScreensEdgeKeepsOnlyWhatIsOnIt)
 {
 	float face[4][3];
 	Face(face, -9.f, 9.f, -9.f, 9.f, 2.f);
-	const MirrorPictureRect all = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800);
+	const MirrorPictureRect all = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass);
 	EXPECT_EQ(0, all.x0); EXPECT_EQ(1000, all.x1); EXPECT_EQ(0, all.y0); EXPECT_EQ(800, all.y1);
 	Face(face, 5.f, 6.f, 0.f, 1.f, 2.f);
-	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800).Empty());
+	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass).Empty());
 	Face(face, 0.f, 1.f, 5.f, 6.f, 2.f);
-	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800).Empty());
+	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass).Empty());
 }
 
 // [Doruk-Aksoy] Standing against a mirror puts one end behind the eye, where dividing by depth would fold it to the wrong side.
-TEST(LineMirror, AMirrorReachingBehindTheEyeKeepsTheWholePicture)
+TEST(LineMirror, AMirrorReachingBehindTheEyeKeepsWhatIsInFrontOfIt)
 {
 	float face[4][3];
-	Face(face, 0.f, 1.f, 0.f, 1.f, 2.f);
+	Face(face, 0.5f, 0.5f, -1.f, 1.f, 1.f);
 	face[2][2] = face[3][2] = -1.f;
-	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800);
-	EXPECT_EQ(0, r.x0); EXPECT_EQ(1000, r.x1); EXPECT_EQ(0, r.y0); EXPECT_EQ(800, r.y1);
+	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass);
+	EXPECT_EQ(0, r.x0); EXPECT_EQ(252, r.x1); EXPECT_EQ(0, r.y0); EXPECT_EQ(800, r.y1);
+	for (int k = 0; k < 4; k++) face[k][2] = -1.f;
+	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass).Empty());
+}
+
+// [Doruk-Aksoy] A mirror in a reflection shows only where the reflecting mirror does, and one wholly outside it needs no picture.
+TEST(LineMirror, AMirrorInAReflectionKeepsOnlyWhatThatReflectionShows)
+{
+	float face[4][3];
+	Face(face, -9.f, 9.f, -9.f, 9.f, 2.f);
+	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, { 100, 50, 300, 200 });
+	EXPECT_EQ(700, r.x0); EXPECT_EQ(900, r.x1); EXPECT_EQ(50, r.y0); EXPECT_EQ(200, r.y1);
+	Face(face, 1.f, 1.5f, 0.f, 1.f, 2.f);
+	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, { 0, 0, 500, 800 }).Empty());
 }
 
 // [Doruk-Aksoy] SSNX MAP16 held 37 full-screen pictures, 591 MB at 1920x1080, for mirrors a few texels wide standing side by side.
-TEST(LineMirror, MirrorsApartOnScreenShareAPicture)
+TEST(LineMirror, SmallMirrorsShareAPictureThoughTheyMeetOnScreen)
 {
 	std::vector<std::vector<MirrorPictureRect> > taken;
-	for (int i = 0; i < 37; i++) EXPECT_EQ(0, ComputeSharedMirrorPicture(taken, { i * 20, 0, i * 20 + 20, 50 }));
-	EXPECT_EQ(0, ComputeSharedMirrorPicture(taken, { 0, 50, 740, 90 }));
-	EXPECT_EQ(1u, taken.size());
+	for (int i = 0; i < 37; i++) EXPECT_EQ(0, ComputeMirrorPicturePlace(taken, { 300 + i, 100, 400 + i, 200 }, 1000, 800).picture);
+	ASSERT_EQ(1u, taken.size());
+	ASSERT_EQ(37u, taken[0].size());
+	// [Doruk-Aksoy] One over another would show in its neighbour's glass, and one past the edge could not be copied.
+	for (size_t i = 0; i < taken[0].size(); i++)
+	{
+		const MirrorPictureRect a = taken[0][i];
+		EXPECT_EQ(100, a.x1 - a.x0); EXPECT_EQ(100, a.y1 - a.y0);
+		EXPECT_TRUE(a.x0 >= 0 && a.y0 >= 0 && a.x1 <= 1000 && a.y1 <= 800);
+		for (size_t k = 0; k < i; k++)
+		{
+			const MirrorPictureRect b = taken[0][k];
+			EXPECT_FALSE(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1);
+		}
+	}
 }
 
-// [Doruk-Aksoy] A mirror partly behind another would overwrite what the nearer one shows.
-TEST(LineMirror, MirrorsThatMeetOnScreenTakeTheirOwnPictures)
+TEST(LineMirror, AMirrorWithNoRoomLeftTakesANewPicture)
 {
 	std::vector<std::vector<MirrorPictureRect> > taken;
-	EXPECT_EQ(0, ComputeSharedMirrorPicture(taken, { 0, 0, 100, 100 }));
-	EXPECT_EQ(1, ComputeSharedMirrorPicture(taken, { 99, 99, 200, 200 }));
-	EXPECT_EQ(2, ComputeSharedMirrorPicture(taken, { 50, 50, 150, 150 }));
-	EXPECT_EQ(0, ComputeSharedMirrorPicture(taken, { 100, 0, 200, 99 }));
-	EXPECT_EQ(1, ComputeSharedMirrorPicture(taken, { 0, 0, 99, 100 }));
+	const MirrorPicturePlace first = ComputeMirrorPicturePlace(taken, { 200, 100, 800, 800 }, 1000, 800);
+	EXPECT_EQ(0, first.picture); EXPECT_EQ(0, first.x); EXPECT_EQ(0, first.y);
+	const MirrorPicturePlace second = ComputeMirrorPicturePlace(taken, { 200, 100, 800, 800 }, 1000, 800);
+	EXPECT_EQ(1, second.picture); EXPECT_EQ(0, second.x); EXPECT_EQ(0, second.y);
+	const MirrorPicturePlace beside = ComputeMirrorPicturePlace(taken, { 0, 0, 400, 100 }, 1000, 800);
+	EXPECT_EQ(0, beside.picture); EXPECT_EQ(600, beside.x); EXPECT_EQ(0, beside.y);
+	const MirrorPicturePlace under = ComputeMirrorPicturePlace(taken, { 0, 0, 1000, 100 }, 1000, 800);
+	EXPECT_EQ(0, under.picture); EXPECT_EQ(0, under.x); EXPECT_EQ(700, under.y);
 }
