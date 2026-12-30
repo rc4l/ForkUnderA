@@ -1824,6 +1824,20 @@ TEST(SnapshotAnim, ANewMirrorReplaysFromItsActorsSpawn)
 	EXPECT_EQ(0, ComputeMsSpawnReplay(false, 5, 2)) << "not fresh";
 }
 
+// [Kaori-Chani] A trail's mirror made 4 tics past its spawn state's record starts from there.
+TEST(SnapshotAnim, AMirrorMadeLateStartsWithItsFirstRecord)
+{
+	EXPECT_EQ(4, ComputeMsFirstLate(true, 1203, 1199));
+	EXPECT_EQ(1, ComputeMsFirstLate(true, 1200, 1199));
+	EXPECT_EQ(0, ComputeMsFirstLate(true, 1199, 1199)) << "made as it was told";
+	EXPECT_EQ(0, ComputeMsFirstLate(true, 1198, 1199)) << "a shorter stay of its own";
+	EXPECT_EQ(0, ComputeMsFirstLate(false, 1203, 1199)) << "a ring that ran before";
+	EXPECT_EQ(0, ComputeMsFirstLate(true, -1, 1199)) << "a state it never leaves";
+	EXPECT_EQ(0, ComputeMsFirstLate(true, 1203, -1)) << "nor the server's actor";
+	EXPECT_EQ(9, ComputeMsFirstLate(true, 1209, 1200, 9));
+	EXPECT_EQ(0, ComputeMsFirstLate(true, 1210, 1200, 9)) << "too long ago";
+}
+
 // [Kaori-Chani] Only a moving missile's replay is placed, back along its velocity (c44d12).
 TEST(SnapshotAnim, OnlyAMovingMissilesReplayIsPlaced)
 {

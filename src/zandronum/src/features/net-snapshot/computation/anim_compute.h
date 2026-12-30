@@ -299,6 +299,11 @@ int ComputeMsToldFloor(int floorTic, bool bTold, int toldTic);
 int ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics,
 	int most = SNAP_MS_CATCHUP);
 
+// [Kaori-Chani] The tics a new mirror's walk stands behind its first record, its spawn state's: how
+// much later than told it would leave that, none past `most` or unless fresh.
+int ComputeMsFirstLate(bool fresh, int mirrorLeaves, int toldLeaves,
+	int most = SNAP_MS_CATCHUP);
+
 // [Kaori-Chani] Whether a spawn replay's steps can be placed where the mirror was on their tics: a
 // missile still moving, back along its velocity, as no other's places are known (c44d12).
 bool ComputeMsReplayPlaced(bool bMissile, bool bMoving);

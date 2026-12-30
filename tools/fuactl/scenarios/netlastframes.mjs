@@ -76,7 +76,7 @@ const looks = ({ kind }) => (DIES[kind] ? `  Radius 16\n  Height 32\n  Health 10
   : (kind === "shot") ? "  Projectile\n  Radius 6\n  Height 8\n  Speed 10\n  Damage 0"
     : "  +NOBLOCKMAP\n  +NOGRAVITY");
 // [Kaori-Chani] A puff and a trail end in their Spawn, the others in their Death.
-const starts = ({ kind }) => (DIES[kind] ? "    BAL1 A -1\n    Stop\n  Death:\n"
+const starts = ({ kind, start }) => start ?? (DIES[kind] ? "    BAL1 A -1\n    Stop\n  Death:\n"
   : (kind === "shot") ? "    BAL1 AB 4\n    Loop\n  Death:\n" : "    BAL1 A 2\n");
 const lasting = (name, flag) => `Actor ${name}\n{\n  +${flag}\n  +NOINTERACTION\n`
   + "  +NOTIMEFREEZE\n  States\n  {\n  Spawn:\n    TNT1 A 3000\n    Stop\n  }\n}\n";

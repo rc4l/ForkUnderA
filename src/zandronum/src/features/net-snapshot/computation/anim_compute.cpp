@@ -94,6 +94,13 @@ int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int fram
 	return (fresh && (replay > 0) && (replay <= most)) ? replay : 0;
 }
 
+int zx::netsnapshot::ComputeMsFirstLate(bool fresh, int mirrorLeaves, int toldLeaves, int most)
+{
+	const int late = mirrorLeaves - toldLeaves;
+	return (fresh && (mirrorLeaves >= 0) && (toldLeaves >= 0) && (late > 0) && (late <= most))
+		? late : 0;
+}
+
 bool zx::netsnapshot::ComputeMsReplayPlaced(bool bMissile, bool bMoving)
 {
 	return bMissile && bMoving;

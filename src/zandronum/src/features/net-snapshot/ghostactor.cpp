@@ -11239,6 +11239,22 @@ void zx::netsnapshot::GhostFrame()
 				ghost_AdvanceAnim(pActor, replay, pRing, false, NewestGameTic()
 					- (bEnds ? (int)pose.appearAgeTics + 2 : 1 + animTics));
 			}
+			// [Kaori-Chani] One whose first record is its spawn state's, which nothing below sets,
+			// walks from when that was told, as its later frames may never be (ghostactor.md).
+			else if (bCreated && (pRing != NULL) && (pFlight == NULL) && (bEnds == false)
+				&& (bArrives == false) && (pose.stateIdx == g_mirrorSyncedState[id]))
+			{
+				const int late = ComputeMsFirstLate(pRing->bFresh && (pRing->seedTic == gametic),
+					ms_LeavesOn(pActor, pRing->clockTic, pActor->tics),
+					ghost_FrozenLeaves(id, pActor, pose.appearToldTics, ComputeRecordLeaves(
+						NewestGameTic() - (int)pose.appearAgeTics - 1, pose.tics, pActor->tics)));
+				if (late > 0)
+				{
+					pRing->clockTic -= late;
+					ms_JumpLog(id, "first late", late);
+					ghost_AdvanceAnim(pActor, late, pRing, false, NewestGameTic() - 1 - animTics);
+				}
+			}
 			int earlyCase = SNAPPROBE_EARLY_UNTESTED;
 			// [Kaori-Chani] A record naming a state the mirror's run can't explain, a hit's Death,
 			// holds back the owed tics' spawners, which the server ran none of.

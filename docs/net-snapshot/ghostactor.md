@@ -612,7 +612,10 @@ still do, as they place nothing; both moves put a spawn replay's early smoke beh
 (c44h). But a missile that stopped has theirs made where its Death was too (`MsDeadPlace`), as after
 a burst it can be drawn tics short of its hit when the record of its Death is set. A mirror whose
 places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`),
-as every step would spawn at one spot (c44d12).
+as every step would spawn at one spot (c44d12). One whose first record is still its spawn state's
+walks from when that was told instead, up to 16 tics (`ComputeMsFirstLate`, logged `first late`),
+each step on its tic and in its place: nothing else sets it, and the server tells none of the states
+that follow, so it would draw its jumps late to its end.
 
 A fast projectile's trail comes from its native `Tick`, not a state, so a mirror, which never
 ticks, runs its class's own `Effect` instead, along each tic's drawn advance (`ghost_DeriveTrail`,
