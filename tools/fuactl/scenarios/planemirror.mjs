@@ -81,7 +81,7 @@ const THING = { thing: { box: [0.445, 0.43, 0.555, 0.65], ceiling: 4, vantage: "
   mirroredFoot: { box: [0.345, 0.6, 0.395, 0.63], ceiling: 4, vantage: "aslant" } };
 const WIDE = { ahead: { box: [0.05, 0.4, 0.95, 0.98], ceiling: 2, vantage: "front" }, level: { box: [0.05, 0.52, 0.95, 0.98], ceiling: 2, vantage: "aslant" } };
 // [Doruk-Aksoy] The floor inside the wall mirror, where the column's, the player's and the pillar's reflections hang.
-const NESTED = { floorInMirror: { box: [0.25, 0.34, 0.75, 0.5], ceiling: 3, vantage: "front" } };
+const NESTED = { floorInMirror: { box: [0.25, 0.34, 0.75, 0.5], ceiling: 1.5, vantage: "front" } };
 export const BOXES = { MAP01: MIRROR, MAP02: MIRROR, MAP03: { ...MIRROR, ...REFLECTED }, MAP04: THING, MAP05: WIDE, MAP06: NESTED };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "planemirror", wad: buildPlaneMirrorWad(), maps: ["MAP01", "MAP02", "MAP03", "MAP04", "MAP05", "MAP06"],
