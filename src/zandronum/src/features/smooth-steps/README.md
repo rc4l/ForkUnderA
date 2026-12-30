@@ -13,6 +13,9 @@ tic and then standing still. Here a step is drawn over all the tics to the next 
   drawn), `ComputeGlideOffsets` (how far from the monster it is drawn as a tic begins and ends) and `ComputeGlideTics`.
 - A step lasts as many tics as the state it was taken in, times the steps it stands for (`features/chase-trim`'s double
   steps of far monsters), 16 at most.
+- A turn made in a chase call or by `A_Face` is drawn over its state's tics too, 8 at most (`TurnWatch`, `ComputeTurnGlide`),
+  so `A_FaceTarget(25)` in an attack swings round instead of jumping. The record is marked `RF_INTERPOLATEANGLES` meanwhile.
+- A walker of `A_fua_Chase` (`features/fine-chase`) needs no flag at 1.
 - `nomonsterinterpolation` wins over it, and a server keeps nothing.
 - A netgame's monsters are mirrors, which take no steps of their own: there `fua_csnap_smooth_entities 2` does the same.
 
@@ -22,9 +25,10 @@ tic and then standing still. Here a step is drawn over all the tics to the next 
 ## In-engine hooks
 
 - `actor.h` `FUAF_SMOOTHSTEPS`, `FUAF_NOSMOOTHSTEPS`; `thingdef/thingdef_data.cpp`: their DECORATE names.
-- `actor.h` `AActor::FuaStep`: the glide, unsaved.
+- `actor.h` `AActor::FuaStep`, `FuaTurn`: the glides, unsaved.
+- `p_enemy.cpp` `A_DoChase`, `A_Face`: `TurnWatch`.
 - `p_enemy.cpp` `P_Move`: `Stepped`, once a step is taken where it was tried (not over a teleport line or on ice).
 - `p_map.cpp` `P_TeleportMove`, `p_things.cpp` `P_MoveThing`, `features/acs-position` `SetActorOrigin` (when it snaps):
   `Forget`.
 - `features/warp/warp.cpp`: `Follow`, so what is warped to a monster is drawn beside it.
-- `features/gamecopy/gamecopy.cpp` `TakeActor`: `Place`, once a tic, so frames do no more work than before.
+- `features/gamecopy/gamecopy.cpp` `TakeActor`: `Place` and `PlaceTurn`, once a tic, so frames do no more work than before.

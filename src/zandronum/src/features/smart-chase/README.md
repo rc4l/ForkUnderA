@@ -195,6 +195,7 @@ All are dev-mode tools left out of public builds.
 - `p_spec.cpp`, `P_ActivateLine`: `PlayerCrossed`.
 - `p_spec.h`: `DPlat::GetType`.
 - `p_lnspec.cpp` and `p_acs.cpp`, where a line's blocking changes: `LinesChanged`.
+- `features/fine-chase`: `A_fua_Chase` plans by these maps and settles its jams by `Step` and `P_NewChaseDir`; `Follows` counts its walkers without the flag.
 - `p_enemy.cpp`: `Turn` in `P_NewChaseDir`, `Holds` and `Step` for `P_SmartMove` in `A_DoChase`, `Bend` in `P_Move`, and `NoteWalk`.
 - `p_map.cpp`, `P_TeleportMove`: clears `FuaRoute`.
 - `p_mobj.cpp`, `AActor::Destroy`: `Forget`.

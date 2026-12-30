@@ -65,6 +65,7 @@
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeBobPosition, ComputeBobStrength
 #include "features/decorate-uzdoom/computation/exactvalue_compute.h"   // [Doruk-Aksoy] ExactValue
 #include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight
+#include "features/fine-chase/computation/steer_compute.h"   // [Doruk-Aksoy] Course
 #include "features/smooth-steps/computation/stepglide_compute.h"   // [Doruk-Aksoy] StepGlide
 #include "features/burrow/computation/burrow_compute.h"   // [MGOOOOOO] zx::burrow::BurrowRun
 #include "features/actor-hold/computation/hold_compute.h"   // [Doruk-Aksoy] HoldRun
@@ -1540,7 +1541,9 @@ public:
 
 	// [BB] Last xyz-position that was sent to the client.
 	fixed_t lastX, lastY, lastZ;
+	zx::finechase::Course FuaCourse;	// [Doruk-Aksoy] features/fine-chase: where A_fua_Chase has it headed
 	zx::smoothsteps::StepGlide FuaStep;	// [Doruk-Aksoy] features/smooth-steps: the step it is drawn along
+	zx::smoothsteps::TurnGlide FuaTurn;	// [Doruk-Aksoy] features/smooth-steps: the turn it is drawn along
 
 	FTextureID		picnum;				// Draw this instead of sprite if valid
 

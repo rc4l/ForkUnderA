@@ -2,12 +2,12 @@
 //
 // usage:  node scenarios/netsmartchase.mjs
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { watchMoving } from "../src/netdiff.mjs";
+import { recordMoving } from "../src/netdiff.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 import { buildLanesWad, ROOM, RUN_SCRIPT } from "./smartchase.mjs";
 
-const SEE_EVERY_OFFSET = { pos: 0, angle: 360, health: 0, height: 0.5 };
+export const SEE_EVERY_OFFSET = { pos: 0, angle: 360, health: 0, height: 0.5 };
 // [Doruk-Aksoy] Units a walker may be off where both sides were read at one tic, less than one step, the fewest such readings that judge a client, and how long they are watched.
 export const MAX_APART = 8, FEWEST_ROUNDS = 10, WATCH_SECONDS = 40;
 // [Doruk-Aksoy] Walkers that must have reached the room for the walk to count as smart: 58 to 62 do, and 33 or 34 by the plain chase.
@@ -44,24 +44,28 @@ async function wake(sc, player) {
   return false;
 }
 
-export async function judgeNetplay(set, label, { config }) {
+// [Doruk-Aksoy] A judge of the walk by the given verdicts, each with the tolerance its rounds of a client's differences are told by.
+export const judgeWalk = (verdicts) => async (set, label, { config }) => {
   const sc = set.server.c, lines = [];
   let failed = 0;
   for (const c of set.clients) await cap.exec(c.c, "god", { quietMs: 120 });
   if (!await wake(sc, set.clients.find((c) => c.role === "player").c)) return { lines: [`FAIL ${label}: the player's noise never woke the walkers`], failed: 1 };
   for (const c of set.clients) await c.c.rpc("net.bandwidth", { op: "reset" });
-  const rounds = await watchMoving(sc, set.clients.map((c) => c.c), { tolerance: SEE_EVERY_OFFSET, seconds: WATCH_SECONDS });
+  const ask = await recordMoving(sc, set.clients.map((c) => c.c), { seconds: WATCH_SECONDS });
+  const rounds = verdicts.map(({ tolerance }) => ask({ tolerance }));
   for (const [k, c] of set.clients.entries()) {
-    const v = walkVerdict(`${label} ${c.role} player ${c.player}`, rounds[k]);
+    const seen = verdicts.map(({ verdict }, v) => verdict(`${label} ${c.role} player ${c.player}`, rounds[v][k]));
     const got = await c.c.rpc("net.bandwidth", { top: 1 });
-    lines.push(v.line, `     ${label} ${c.role} received ${(got.bytes_per_s / 1024).toFixed(1)} kB/s`);
-    failed += v.failed;
+    lines.push(...seen.map((v) => v.line), `     ${label} ${c.role} received ${(got.bytes_per_s / 1024).toFixed(1)} kB/s`);
+    failed += seen.reduce((n, v) => n + v.failed, 0);
   }
   const arrived = inRoom((await sc.rpc("world.actors", { limit: 100000 }))?.actors || []);
   const smart = config?.serverCvars?.sv_fua_smartchase !== 0, wrong = smart && arrived < MOST_PLAIN;
   lines.push(`${wrong ? "FAIL" : "PASS"} ${label}: ${arrived} walkers in the room on the server`);
   return { lines, failed: failed + (wrong ? 1 : 0) };
-}
+};
+export const PLACES = { verdict: walkVerdict, tolerance: SEE_EVERY_OFFSET };
+export const judgeNetplay = judgeWalk([PLACES]);
 
 const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, sv_nomonsters: 0 };
 export const CONFIGS = [
