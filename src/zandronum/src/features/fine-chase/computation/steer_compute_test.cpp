@@ -114,3 +114,53 @@ TEST(FineChaseSteer, DetourEasesToNone)
 	EXPECT_EQ(ComputeEased(9 * (int32_t)kDegree), 0);
 	EXPECT_EQ(ComputeEased(0), 0);
 }
+
+TEST(FineChaseSteer, OneStuckForLongStillLooksRoundWhateverItsBeat)
+{
+	for (int stuck = 0; stuck <= 2; stuck++)
+		for (int roll = 0; roll < 4; roll++)
+			EXPECT_TRUE(ComputeLooksRound(stuck, roll));
+	int looks = 0;
+	for (int roll = 0; roll < 256; roll++)
+		looks += ComputeLooksRound(255, roll);
+	EXPECT_EQ(looks, 64);
+}
+
+TEST(FineChaseSteer, AmongOthersItSeldomStepsBack)
+{
+	EXPECT_TRUE(ComputeTries(ComputeDetour(1, 7), false, 1));
+	EXPECT_TRUE(ComputeTries(ComputeDetour(1, 7), true, 8));
+	EXPECT_FALSE(ComputeTries(ComputeDetour(1, 7), true, 1));
+	EXPECT_FALSE(ComputeTries(ComputeDetour(-1, 7), true, 1));
+	EXPECT_TRUE(ComputeTries(ComputeDetour(-1, 2), true, 1));
+}
+
+TEST(FineChaseSteer, KeepsItsSideUntilItWalkedFreely)
+{
+	EXPECT_TRUE(ComputePicksSide(0, 0));
+	EXPECT_FALSE(ComputePicksSide(-1, 7));
+	EXPECT_TRUE(ComputePicksSide(-1, 8));
+}
+
+TEST(FineChaseSteer, AJamAmongOthersIsSettledOnceItLasts)
+{
+	EXPECT_EQ(ComputeJamCalls(2, true, 5), 0);
+	EXPECT_EQ(ComputeJamCalls(255, false, 5), 0);
+	EXPECT_EQ(ComputeJamCalls(3, true, 0), 16);
+	EXPECT_EQ(ComputeJamCalls(3, true, 255), 31);
+}
+
+TEST(FineChaseSteer, SlidesAlongTheLongerAxisFirstAndNeverPastItsPoint)
+{
+	const Slides both = ComputeSlides(-43 * 16, -20 * 16, 8 * 16);
+	ASSERT_EQ(both.count, 2);
+	EXPECT_EQ(both.x[0], -8 * 16);
+	EXPECT_EQ(both.y[0], 0);
+	EXPECT_EQ(both.x[1], 0);
+	EXPECT_EQ(both.y[1], -8 * 16);
+	const Slides last = ComputeSlides(15, 4 * 16, 8 * 16);
+	ASSERT_EQ(last.count, 1);
+	EXPECT_EQ(last.x[0], 0);
+	EXPECT_EQ(last.y[0], 4 * 16);
+	EXPECT_EQ(ComputeSlides(3, -3, 128).count, 0);
+}

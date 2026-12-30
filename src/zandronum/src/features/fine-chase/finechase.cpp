@@ -23,6 +23,7 @@
 #include "features/net-replication/actorstate.h"
 #include "features/net-session/netrole.h"
 #include "features/smart-chase/follow.h"
+#include "features/smart-chase/smartchase.h"
 #include "features/smooth-steps/smoothsteps.h"
 
 static FRandom pr_finechase("FuaFineChase");
@@ -220,7 +221,8 @@ bool Dance(AActor *actor, const Gait &gait, int64_t stride, uint32_t most)
 void Steer(AActor *actor, const Gait &gait)
 {
 	// [Doruk-Aksoy] Its attacks come round at the pace A_Chase's turns give them.
-	if (--actor->movecount < 0)
+	const bool comesRound = --actor->movecount < 0;
+	if (comesRound)
 		actor->movecount = pr_finechase() & 15;
 	// [Doruk-Aksoy] Hanging over a tall ledge it backs off as every monster does.
 	if (actor->floorz - actor->dropoffz > actor->MaxDropOffHeight && actor->z <= actor->floorz && !(actor->flags & (MF_DROPOFF | MF_FLOAT)) &&
@@ -258,6 +260,16 @@ void Steer(AActor *actor, const Gait &gait)
 	const uint32_t most = TurnMost(actor, gait.turn);
 	if (!toGoal && !flees && Dance(actor, gait, stride, most))
 		return;
+	if (course.jam > 0)
+	{
+		// [Doruk-Aksoy] It gives and takes way as a smart chaser among the others, its body kept towards where it is going.
+		course.jam = toGoal || flees || !UsesMaps(actor) ? 0 : course.jam - 1;
+		if (comesRound || !smartchase::Step(actor))
+			P_NewChaseDir(actor);
+		actor->angle = ComputeTurned(actor->angle, to, most);
+		course.calls = 0;
+		return;
+	}
 	if (course.hold > 0)
 		course.hold--;
 	else
@@ -279,6 +291,7 @@ void Steer(AActor *actor, const Gait &gait)
 	if (StepAt(actor, course.tight ? to : actor->angle, length) == kMoved)
 	{
 		course.stuck = 0;
+		course.free += course.detour == 0 && course.free < 255;
 		// [Doruk-Aksoy] P_SmartMove drops the direction where it leads onto a hurting floor or off a shared lift.
 		if (actor->movedir == DI_NODIR)
 			TurnAside(actor);
@@ -286,33 +299,55 @@ void Steer(AActor *actor, const Gait &gait)
 	}
 	course.calls = 0;
 	// [Doruk-Aksoy] A door or another special line stands in the way and was used.
-	if (actor->movedir == DI_NODIR)
+	const bool usedLine = actor->movedir == DI_NODIR;
+	if (actor->BlockingMobj == NULL)
+	{
+		const Slides slides = ComputeSlides(dx, dy, stride);
+		for (int k = 0; k < slides.count && !flees; k++)
+		{
+			if (WalkTo(actor, slides.x[k], slides.y[k]) != kMoved)
+				continue;
+			course.detour = 0;
+			course.stuck = 0;
+			return;
+		}
+	}
+	if (usedLine)
 		return;
 	// [Doruk-Aksoy] One that found every heading refused lately asks less and less often.
-	if (course.stuck > 2 && ((level.maptime + actor->tid) & 3) != 0)
+	if (!ComputeLooksRound(course.stuck, pr_finechase()))
+		return;
+	const bool amongOthers = actor->BlockingMobj != NULL;
+	const int roll = pr_finechase();
+	if (ComputePicksSide(course.side, course.free))
+		course.side = (int8_t)SideFor(actor, to);
+	course.free = 0;
+	// [Doruk-Aksoy] Its own way may be open while it still turns there, and it side-steps along while its body comes round.
+	if (!course.tight && ComputeApart(actor->angle, to) > 5 * kDegree && StepAt(actor, to, std::min(stride, flees ? stride : distance)) == kMoved)
 	{
-		course.stuck -= course.stuck > 200;
+		course.detour = 0;
+		course.stuck = 0;
 		return;
 	}
-	if (course.side == 0 || course.detour == 0)
-		course.side = (int8_t)SideFor(actor, to);
 	for (int k = 0; k < kDetours; k++)
 	{
 		const int32_t detour = ComputeDetour(course.side, k);
 		const angle_t heading = to + (angle_t)detour;
-		if (StepAt(actor, heading, stride) != kMoved)
+		if (!ComputeTries(detour, amongOthers, roll) || StepAt(actor, heading, stride) != kMoved)
 			continue;
 		course.side = detour < 0 ? -1 : 1;
 		course.detour = detour;
 		course.hold = (uint8_t)(2 + (pr_finechase() & 3));
 		course.stuck = 0;
-		// [Doruk-Aksoy] It side-steps while its body comes round.
 		actor->angle = ComputeTurned(actor->angle, heading, most);
 		return;
 	}
-	course.side = (int8_t)-course.side;
 	course.detour = 0;
 	course.stuck += course.stuck < 255;
+	if (!toGoal && !flees && UsesMaps(actor))
+		course.jam = (uint8_t)ComputeJamCalls(course.stuck, amongOthers, roll >> 3);
+	if (course.jam > 0)
+		course.stuck = 0;
 }
 
 } // namespace

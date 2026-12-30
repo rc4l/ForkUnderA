@@ -139,7 +139,8 @@ void FindWay(AActor *actor, Group &group, int player, Look &look)
 
 bool Follows(const AActor *actor)
 {
-	return ComputeFollows(Setting(), (actor->fua_flags & FUAF_SMARTCHASE) != 0, (actor->fua_flags & FUAF_NOSMARTCHASE) != 0);
+	// [Doruk-Aksoy] Choosing A_fua_Chase stands for the flag (features/fine-chase), so its jams are settled by the same rules.
+	return ComputeFollows(Setting(), (actor->fua_flags & FUAF_SMARTCHASE) != 0 || actor->FuaCourse.awake, (actor->fua_flags & FUAF_NOSMARTCHASE) != 0);
 }
 
 bool MapsServe(AActor *actor)

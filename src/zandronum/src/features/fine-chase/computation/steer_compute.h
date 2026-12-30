@@ -32,6 +32,21 @@ int32_t ComputeSwayMost(int32_t most, int64_t distance, int64_t reach);
 // [Doruk-Aksoy] The headings to try in turn round something, as offsets from the wanted one: wider and wider on the side it goes round by, then the other side.
 const int kDetours = 8;
 int32_t ComputeDetour(int side, int k);
+// [Doruk-Aksoy] The two steps along one axis alone that take a walker along a wall towards an offset, the longer first and none longer than the stride; one under a map unit is no step.
+struct Slides
+{
+	int64_t x[2], y[2];
+	int count;
+};
+Slides ComputeSlides(int64_t dx, int64_t dy, int64_t stride);
+// [Doruk-Aksoy] Whether a walker refused every heading this many calls in a row looks round again: at first always, then one call in four by the roll, since by the clock one whose steps keep to a beat could miss its turn for good.
+bool ComputeLooksRound(int stuck, int roll);
+// [Doruk-Aksoy] Whether it tries this detour: among others in its way it steps back from where it wants to go once in eight rolls, and else waits.
+bool ComputeTries(int32_t detour, bool amongOthers, int roll);
+// [Doruk-Aksoy] How many calls a walker refused every heading this many calls in a row gives to settling the jam, 0 while it still waits for the others to walk on.
+int ComputeJamCalls(int stuck, bool amongOthers, int roll);
+// [Doruk-Aksoy] Whether it picks a side anew, having none or having walked freely for so many calls since the last thing in its way.
+bool ComputePicksSide(int side, int freeCalls);
 // [Doruk-Aksoy] The offset it keeps once a detour has served its time, straighter by half each step and none once small.
 int32_t ComputeEased(int32_t detour);
 
@@ -44,6 +59,8 @@ struct Course
 	uint8_t hold;		// left before the detour eases
 	int8_t side;		// it goes round by, 0 for none yet
 	uint8_t stuck;		// calls in a row that every heading was refused
+	uint8_t free;		// calls in a row it walked where it wanted
+	uint8_t jam;		// calls left that it settles a jam by the smart chase's right of way
 	bool direct, tight;
 	bool awake;			// it chased already, so its first frame is picked
 	bool backing;		// away from a target nearer than it keeps

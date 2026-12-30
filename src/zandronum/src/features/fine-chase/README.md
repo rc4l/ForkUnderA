@@ -15,8 +15,11 @@ does, and walks at any angle in place of the eight directions. The monster's fac
   Near a point it cannot turn to in time it slows down, so it does not circle it.
 - **Wandering:** two slow waves of the monster's own sway its heading by up to 14 degrees, less within 256 units of
   where it goes and not at all in narrow gaps. `CHF_FUA_NOSWAY` turns that off.
-- **Blocked:** it tries wider and wider headings on one side, then the other, and keeps to the side that worked for
-  a few steps before easing back.
+- **Blocked:** by a wall it slides along it, one axis at a time (`ComputeSlides`), which also lines it up with a
+  doorway. By anything else it tries wider and wider headings on one side, then the other. It keeps its side until it
+  has walked freely for a while (`ComputePicksSide`), and among other monsters it seldom steps back (`ComputeTries`).
+- **Jammed:** one refused every heading three times among other monsters follows the smart chase's right of way for 16
+  to 31 calls (`ComputeJamCalls`), its body kept towards where it is going. A crowd at a corner would else stand for good.
 - **Attacks:** its move count runs as in `A_Chase`, so missile attacks are considered as often.
 - **Lining up:** once a missile attack is due it stands and turns by up to `aimspeed` a tic, and fires when the rest of the
   turn fits in one step (`TakeAim`). It gives up when it loses sight of its target or a still one would long be faced

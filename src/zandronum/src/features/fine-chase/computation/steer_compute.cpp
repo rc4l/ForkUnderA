@@ -76,6 +76,42 @@ int32_t ComputeDetour(int side, int k)
 	return (side < 0 ? -1 : 1) * kOffsets[k] * (int32_t)kDegree;
 }
 
+Slides ComputeSlides(int64_t dx, int64_t dy, int64_t stride)
+{
+	Slides slides = {};
+	const bool xFirst = std::abs(dx) >= std::abs(dy);
+	for (int k = 0; k < 2; k++)
+	{
+		const bool alongX = (k == 0) == xFirst;
+		const int64_t step = std::min(std::max(alongX ? dx : dy, -stride), stride);
+		if (std::abs(step) < 16)
+			continue;
+		slides.x[slides.count] = alongX ? step : 0;
+		slides.y[slides.count++] = alongX ? 0 : step;
+	}
+	return slides;
+}
+
+bool ComputeLooksRound(int stuck, int roll)
+{
+	return stuck <= 2 || (roll & 3) == 0;
+}
+
+bool ComputeTries(int32_t detour, bool amongOthers, int roll)
+{
+	return !amongOthers || std::abs((int64_t)detour) <= 90 * (int64_t)kDegree || (roll & 7) == 0;
+}
+
+int ComputeJamCalls(int stuck, bool amongOthers, int roll)
+{
+	return amongOthers && stuck >= 3 ? 16 + (roll & 15) : 0;
+}
+
+bool ComputePicksSide(int side, int freeCalls)
+{
+	return side == 0 || freeCalls >= 8;
+}
+
 int32_t ComputeEased(int32_t detour)
 {
 	return std::abs((int64_t)detour) < 10 * (int64_t)kDegree ? 0 : detour / 2;
