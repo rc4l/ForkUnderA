@@ -4405,6 +4405,20 @@ bool zx::netsnapshot::JumpDrawTells(const FState* pState, AActor* pActor, unsign
 	return true;
 }
 
+bool zx::netsnapshot::LastWay::Passes(FState* p, AActor* pActor, int at, FState*& pOn)
+{
+	pOn = p->GetNextState();
+	if (IsServerDeathState(p))
+		return false;
+	call = (from + at == tic) ? call : 0;
+	tic = from + at;
+	FState* pTo = NULL;
+	FState* named[1];
+	const bool bTold = JumpDrawTells(p, pActor, id, tic, call, pTo);
+	pOn = (pTo != NULL) ? pTo : pOn;
+	return bTold || (StateJumpTargets(p, pActor->GetClass(), named, 1) == 0);
+}
+
 zx::netsnapshot::JumpDrawScope::JumpDrawScope(const AActor* pSelf, const AActor* pOwner)
 	: pOuter(g_jdOpen), id(0), tic(0), call(0), rolls(0), bOpen(false), bClosed(false),
 	bMethods((pOuter != NULL) && pOuter->bMethods)
@@ -6222,11 +6236,13 @@ struct SnapLastOps : SnapTurnOps
 	}
 	bool makes(const FState* p) const { return snap_ClientMakes(pActor, p); }
 	int tics(const FState* p) const { return walk.Rests(p); }
-	bool stops(FState* p) const
-	{
-		FState* named[1];
-		return IsServerDeathState(p) || (StateJumpTargets(p, pType, named, 1) > 0);
-	}
+};
+// [Kaori-Chani] And the way through them of one removed, as its client's would go.
+struct SnapCutOps : SnapLastOps
+{
+	mutable LastWay way;
+	SnapCutOps(AActor* p, int from) : SnapLastOps(p), way(p->NetID, from) {}
+	bool passes(FState* p, int at, FState*& pOn) const { return way.Passes(p, pActor, at, pOn); }
 };
 }
 
@@ -6254,11 +6270,17 @@ static bool snap_CutNearStop(AActor* pActor)
 {
 	if (ClassSpawns(pActor->GetClass()) == false)
 		return false;
-	const SnapLastOps ops(pActor);
-	bool bMakes = false;
-	const int left = ComputeLastLeft(pActor->state, (int)pActor->tics, SNAP_LAST_WITHIN, ops,
-		[&](FState* p, int) { bMakes = bMakes || ops.makes(p); });
-	return (left >= 0) && bMakes;
+	// [Kaori-Chani] By this tic's draws and the next's, as it may have had its turn or not.
+	for (int turn = 0; turn < 2; ++turn)
+	{
+		const SnapCutOps ops(pActor, gametic + turn);
+		bool bMakes = false;
+		const int left = ComputeLastLeft(pActor->state, (int)pActor->tics, SNAP_LAST_WITHIN, ops,
+			[&](FState* p, int) { bMakes = bMakes || ops.makes(p); });
+		if ((left >= 0) && bMakes)
+			return true;
+	}
+	return false;
 }
 
 static void snap_EndRun(const AActor* pActor, const SnapEntryNote& n, SnapEndRun& run)

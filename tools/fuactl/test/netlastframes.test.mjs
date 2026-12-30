@@ -78,6 +78,10 @@ test("a client must make each actor's own markers once, there and then, and no o
   assert.ok(!none.some((f) => /removed/.test(f)));
   assert.ok(clientFaults(rowsOf(MARK, (c, k) => wayOf(c, k) || "AB"), server).every((f) =>
     /removed.* case left "AB" where the server ran ""/.test(f)));
+  const cleans = CASES.map((c) => ({ ...c, clean: c.name === "barrel" }));
+  const lost = rowsOf(MARK, (c, k) => (c.name === "barrel" ? "" : wayOf(c, k)));
+  assert.equal(clientFaults(lost, server, cleans).length, 1);
+  assert.deepEqual(clientFaults(lost, server, cleans, true), [], "not on a lossy link");
   const twice = rowsOf(MARK, (c, k) => (c.name === "trail" ? "AABB" : wayOf(c, k)));
   assert.deepEqual(clientFaults(twice, server),
     [`the trail case left "AABB" where the server ran "AB" at 10 of ${SPOTS}`]);
@@ -103,11 +107,12 @@ test("a marker is as late as it is further from T than the server's own", () => 
   assert.equal(lateText([], server), "none timed");
 });
 
-test("the configs: level 3 clean, frozen, with a map that resets, over a link", () => {
+test("the configs: level 3 clean, threaded, frozen, with a map that resets, over a link", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.lag, c.loss]), [["snap3", undefined, undefined],
-    ["snap3freeze", undefined, undefined],
+    ["snap3threaded", undefined, undefined], ["snap3freeze", undefined, undefined],
     ["snap3reset", undefined, undefined], ["snap3ping100", "100", undefined],
     ["snap3ping100loss", "100", "5"], ["snap3ping100deathloss", "100", undefined]]);
   assert.equal(CONFIGS.at(-1).serverCvars.fua_snap_debug_deathloss, 1);
   for (const c of CONFIGS) assert.equal(c.serverCvars.fua_snap_nolegacy, 3);
+  assert.deepEqual(CONFIGS.filter((c) => c.threaded).map((c) => c.name), ["snap3threaded"]);
 });

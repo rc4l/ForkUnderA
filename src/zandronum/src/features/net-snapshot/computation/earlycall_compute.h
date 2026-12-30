@@ -23,6 +23,8 @@ namespace zx { namespace netsnapshot {
 constexpr unsigned int kSnapEarlyCallMax = 64;
 constexpr unsigned int kSnapEarlyCallTics = 35;
 constexpr unsigned int kSnapEarlyCallFrames = 35;
+// [Kaori-Chani] The client tics a call made before the first snapshot waits for that one.
+constexpr unsigned int kSnapEarlyJoinTics = 1050;
 
 // [Kaori-Chani] A call runs now as it would have, waits, or runs now because the queue is full.
 enum SnapEarlyCallQueue { kSnapEarlyRunNow = 0, kSnapEarlyWait, kSnapEarlyRefused };
@@ -42,8 +44,9 @@ enum SnapEarlyCallFate { kSnapEarlyKeep = 0, kSnapEarlyFound, kSnapEarlyLeft, kS
 // [Kaori-Chani] The fate of a call that has waited `tics` client tics and `frames` applied stream
 // frames: an actor found wins, then a departure, then traffic stopping (`streaming` false), when
 // no mirror can enter and no frame can count, then the bounds.
-SnapEarlyCallFate ComputeEarlyCallFate(bool found, bool left, bool streaming, unsigned int tics,
-	unsigned int frames);
+// [Kaori-Chani] One made before traffic began (`joining`) waits for it, up to kSnapEarlyJoinTics.
+SnapEarlyCallFate ComputeEarlyCallFate(bool found, bool left, bool streaming, bool joining,
+	unsigned int tics, unsigned int frames);
 
 }} // namespace zx::netsnapshot
 

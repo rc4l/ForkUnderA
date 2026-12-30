@@ -718,6 +718,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     `snap3`, `netcameratex`). The last command for a texture wins, its key the texture's index
     with `kSnapEarlyKeyCameraTexture`. A quake that waited starts when the mirror enters, a tic
     or two after the server's.
+    - **A client that joins** reads the full update, camera textures included, before its first
+      snapshot, so `GhostsOn` is still off. `DeferUntilMirrorFor`'s calls wait for that snapshot
+      too, with their `joining` mark, and from it on as any other.
     - **Where the waiting calls run:** `RunEarlyCalls`, at the start of the client's tic in
       `P_Ticker`, before `DThinker::RunThinkers`. A mirror made at a fill is there by the next
       tic, and a script started before the thinkers starts in that tic, as one taken in the
@@ -728,7 +731,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
       before, once its id left (`LeftWithin`), once snapshot traffic stops (`GhostsOn`
       off, when no mirror can enter and no frame counts), or once 35 client tics **and** 35
       applied stream frames have passed, both, so neither a stalled renderer nor a burst of tics
-      expires it.
+      expires it. One made before the first snapshot waits up to 30 seconds for that
+      (`kSnapEarlyJoinTics`).
       Past 64 a call runs at once with none. A map change drops what waits (`LevelUnloaded`).
     - **Order:** a call that waited can run after a later one whose actor was there; holding
       every script behind the oldest wait would delay scripts that name nothing.
