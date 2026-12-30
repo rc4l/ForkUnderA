@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace zx { namespace leveledit {
@@ -859,6 +861,30 @@ bool MapModel::RemoveFloor(int sector, int control)
 	if (at >= 0)
 		DropFloor(at);
 	return at >= 0;
+}
+
+bool ComputeIndexes(int index, int count)
+{
+	return index >= 0 && index < count;
+}
+
+bool ComputeSavedSound(const MapModel &m)
+{
+	const int vertices = int(m.vertices.size()), lines = int(m.lines.size());
+	const auto maybe = [](int index, int count) { return index == -1 || ComputeIndexes(index, count); };
+	const auto sector = [&m](const ModelSector &s) { return ComputeIndexes(s.like, m.LoadedSectors()); };
+	const auto line = [&](const ModelLine &l) {
+		return ComputeIndexes(l.v1, vertices) && ComputeIndexes(l.v2, vertices) && maybe(l.front, m.sectorCount) && maybe(l.back, m.sectorCount) && maybe(l.like, m.LoadedLines());
+	};
+	// [Doruk-Aksoy] A wall copied from none is made anew.
+	const auto wall = [](const ModelLine &l) { return l.like >= 0 || l.front >= 0; };
+	const auto pit = [&m](const std::pair<const int, Pit> &p) { return p.first >= m.LoadedSectors() && p.first < m.sectorCount && ComputeIndexes(p.second.ground, m.sectorCount); };
+	const auto floor = [&](const ModelFloor &f) {
+		return f.loaded || (ComputeIndexes(f.sector, m.sectorCount) && ComputeIndexes(f.control, m.sectorCount) && ComputeIndexes(f.master, lines));
+	};
+	return std::all_of(m.added.begin(), m.added.end(), sector) && std::all_of(m.lines.begin(), m.lines.end(), line)
+		&& std::all_of(m.lines.begin() + m.LoadedLines(), m.lines.end(), wall) && std::all_of(m.floors.begin(), m.floors.end(), floor)
+		&& std::all_of(m.pits.begin(), m.pits.end(), pit);
 }
 
 std::vector<Point> ComputePolygon(const Point &centre, double radius, int corners, double angle)

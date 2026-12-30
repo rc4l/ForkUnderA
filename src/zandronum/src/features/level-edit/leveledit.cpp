@@ -4,6 +4,7 @@
 #include "features/level-edit/leveledit.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -20,6 +21,7 @@
 #include "farchive.h"
 #include "m_bbox.h"
 #include "g_level.h"
+#include "i_system.h"
 #include "nodebuild.h"
 #include "p_effect.h"
 #include "p_lnspec.h"
@@ -46,6 +48,7 @@
 #include "features/level-edit/leveltree.h"
 #include "features/level-edit/levelunits.h"
 #include "features/level-geometry/levelgeometry.h"
+#include "features/level-patch/spareslots.h"
 #include "features/net-session/netrole.h"
 #include "features/smart-chase/smartchase.h"
 #include "features/telemetry/telemetry.h"
@@ -70,6 +73,7 @@ namespace {
 
 const int kEditSaveVersion = 4586;
 const int kDigSaveVersion = 4587;
+const int kMostSaved = 1 << 20;   // [Doruk-Aksoy] more of anything than a save lists, so a damaged count is not made room for
 
 FRandom pr_digrough("FuaDigRough");
 const double kFullTurn = 2 * 3.14159265358979323846;
@@ -161,12 +165,18 @@ void Start()
 	g_edits.takenLines = ComputeTakenLines(m);
 }
 
+// [Doruk-Aksoy] Whether this game's scripts may change maps at all, the same all through a level.
+bool GameAllows()
+{
+	return net::IsSinglePlayer() || net::IsLocalMultiplayer();
+}
+
 // [Doruk-Aksoy] Whether scripts may change this map now; nothing sends the changes to clients yet.
 bool Allowed()
 {
 	if (gamestate != GS_LEVEL)
 		return false;
-	if (!net::IsSinglePlayer() && !net::IsLocalMultiplayer())
+	if (!GameAllows())
 	{
 		if (!g_edits.told)
 			Printf(TEXTCOLOR_ORANGE "A script tried to change the map's geometry, which netgames don't have yet.\n");
@@ -1101,25 +1111,37 @@ std::vector<FloorCarry> FloorCarries()
 	return found;
 }
 
-// [Doruk-Aksoy] How many entries a list has past the map's own, making as many on a load.
+// [Doruk-Aksoy] Stops a load whose save names something the map doesn't have, before anything is made from it.
+void Require(const FArchive &arc, bool sound)
+{
+	if (sound || arc.IsStoring())
+		return;
+	g_edits = Edits();
+	I_Error("The saved game is damaged: the changes to the map's geometry don't fit the map.");
+}
+
+// [Doruk-Aksoy] How many entries a list has past the map's own, making as many on a load, up to `most`.
 template <class List>
-void SerializeCount(FArchive &arc, List &list, int loaded)
+void SerializeCount(FArchive &arc, List &list, int loaded, int most)
 {
 	DWORD count = DWORD(int(list.size()) - loaded);
 	arc << count;
+	Require(arc, count <= DWORD(most));
 	list.resize(size_t(loaded) + count);
 }
 
-// [Doruk-Aksoy] Each number of a list the save picks, with what goes with it.
+// [Doruk-Aksoy] Each number of a list the save picks, all below `end`, with what goes with it.
 template <class Each>
-void SerializeSome(FArchive &arc, std::vector<int> picked, Each each)
+void SerializeSome(FArchive &arc, std::vector<int> picked, int end, Each each)
 {
 	DWORD count = DWORD(picked.size());
 	arc << count;
+	Require(arc, count <= DWORD(std::min(end, kMostSaved)));
 	picked.resize(count);
 	for (int &i : picked)
 	{
 		arc << i;
+		Require(arc, ComputeIndexes(i, end));
 		each(i);
 	}
 }
@@ -1136,16 +1158,16 @@ void SerializePits(FArchive &arc)
 			sided.push_back(i);
 	}
 	arc << m.digs;
-	SerializeSome(arc, pits, [&](int sector) {
+	SerializeSome(arc, pits, m.sectorCount, [&](int sector) {
 		Pit &p = m.pits[sector];
 		DigRecord &d = p.digs;
 		std::vector<int> orders;
 		for (const std::pair<const int, double> &dig : d.depths)
 			orders.push_back(dig.first);
 		arc << p.ground << p.order << d.volume << d.area;
-		SerializeSome(arc, orders, [&](int order) { arc << d.depths[order]; });
+		SerializeSome(arc, orders, INT_MAX, [&](int order) { arc << d.depths[order]; });
 	});
-	SerializeSome(arc, sided, [&](int line) { arc << m.lines[line].front << m.lines[line].back; });
+	SerializeSome(arc, sided, m.LoadedLines(), [&](int line) { arc << m.lines[line].front << m.lines[line].back; });
 }
 
 } // namespace
@@ -1170,17 +1192,18 @@ void Serialize(FArchive &arc)
 	if (arc.IsLoading())
 		Start();
 	MapModel &m = g_edits.model;
-	SerializeCount(arc, m.added, 0);
+	SerializeCount(arc, m.added, 0, kSpareSectors);
+	m.sectorCount = m.LoadedSectors() + int(m.added.size());
 	for (ModelSector &s : m.added)
 		arc << s.like << s.tag << s.gone << s.outside;
-	SerializeCount(arc, m.vertices, m.LoadedVertices());
+	SerializeCount(arc, m.vertices, m.LoadedVertices(), kSpareLines);
 	g_edits.home.resize(m.vertices.size());
 	for (size_t v = m.LoadedVertices(); v < m.vertices.size(); v++)
 	{
 		SerializePoint(arc, m.vertices[v]);
 		SerializePoint(arc, g_edits.home[v]);
 	}
-	SerializeCount(arc, m.lines, m.LoadedLines());
+	SerializeCount(arc, m.lines, m.LoadedLines(), kSpareLines);
 	for (size_t i = m.LoadedLines(); i < m.lines.size(); i++)
 	{
 		ModelLine &l = m.lines[i];
@@ -1203,7 +1226,7 @@ void Serialize(FArchive &arc)
 		if (m.floors[i].gone || !m.floors[i].loaded)
 			floors.push_back(m.floors[i]);
 	}
-	SerializeCount(arc, floors, 0);
+	SerializeCount(arc, floors, 0, kMostSaved);
 	for (ModelFloor &f : floors)
 	{
 		arc << f.sector << f.control << f.flags << f.alpha << f.master << f.gone;
@@ -1215,21 +1238,22 @@ void Serialize(FArchive &arc)
 	std::vector<int> carried;
 	for (const auto &c : g_edits.carried)
 		carried.push_back(c.first);
-	SerializeSome(arc, carried, [&](int sector) { for (Motion &m : g_edits.carried[sector]) SerializeMotion(arc, m); });
+	SerializeSome(arc, carried, m.sectorCount, [&](int sector) { for (Motion &m : g_edits.carried[sector]) SerializeMotion(arc, m); });
 	std::vector<FloorCarry> floorCarries = arc.IsStoring() ? FloorCarries() : std::vector<FloorCarry>();
-	SerializeCount(arc, floorCarries, 0);
+	SerializeCount(arc, floorCarries, 0, kMostSaved);
 	for (FloorCarry &c : floorCarries)
 	{
 		arc << c.sector << c.control;
+		Require(arc, ComputeIndexes(c.sector, m.sectorCount) && ComputeIndexes(c.control, m.sectorCount));
 		SerializeMotion(arc, c.carry);
 	}
-	SerializeSome(arc, split, [&](int line) { arc << m.lines[line].v2; });
-	SerializeSome(arc, moved, [&](int vertex) { SerializePoint(arc, m.vertices[vertex]); });
+	SerializeSome(arc, split, m.LoadedLines(), [&](int line) { arc << m.lines[line].v2; });
+	SerializeSome(arc, moved, m.LoadedVertices(), [&](int vertex) { SerializePoint(arc, m.vertices[vertex]); });
 	if (arc.IsStoring() || SaveVersion >= kDigSaveVersion)
 		SerializePits(arc);
 	if (arc.IsStoring())
 		return;
-	m.sectorCount = m.LoadedSectors() + int(m.added.size());
+	Require(arc, ComputeSavedSound(m));
 	m.Refile();
 	m.Settle();
 	TakeSaved(m);
@@ -1250,7 +1274,7 @@ void ForgetLevel()
 
 void PrepareLevel()
 {
-	if (FBehavior::StaticCallsAny(kMoveVertex, kDigRough))
+	if (GameAllows() && FBehavior::StaticCallsAny(kMoveVertex, kDigRough))
 		MakeRoom(OwnVertices{ numvertexes, numvertexes + kSpareLines });
 }
 
@@ -1273,6 +1297,7 @@ DIAG_ONLY_CCMD( fua_leveledit_moves )
 
 DIAG_ONLY_CCMD( fua_leveledit_check )
 {
+	Printf("LEVELEDIT ROOM %d\n", HasRoom());
 	if (!g_edits.started)
 	{
 		Printf("LEVELEDIT CHECK nothing changed\n");

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { WANT, judge, judgeLaunch, buildPk3 } from "../scenarios/leveledit.mjs";
-import { buildNetPk3, judgeLogs } from "../scenarios/netleveledit.mjs";
+import { buildNetPk3, judgeLogs, judgeNetplay } from "../scenarios/netleveledit.mjs";
 import { buildMap, buildPk3 as buildPicturePk3 } from "../scenarios/leveleditpictures.mjs";
 import * as made from "../scenarios/leveledit3dfloor.mjs";
 import { SIDES, BOXES, VANTAGES } from "../scenarios/leveleditwhole.mjs";
@@ -29,6 +29,17 @@ test("a netgame's machines are judged on refusing", () => {
   assert.deepEqual(judgeLogs({ net: said(923) }), []);
   assert.match(judgeLogs({ net: said(923).replace("split -1", "split 9") }).join(), /923 split is split 9, not -1/);
   assert.ok(buildNetPk3().includes("acs/edit.o"));
+});
+
+test("a netgame's machines are judged on making no spare room", async () => {
+  const set = { server: { role: "server", c: "0" }, clients: [{ role: "player", c: "0" }, { role: "latejoin", c: "0" }] };
+  const refused = async () => ({ line: "PASS", failed: 0 });
+  const exec = async (c) => `LEVELEDIT ROOM ${c}`;
+  assert.equal((await judgeNetplay(set, "MAP01", { refused, exec })).failed, 0);
+  set.clients[0].c = "1";
+  set.clients[1].c = "";
+  assert.match((await judgeNetplay(set, "MAP01", { refused, exec })).line, /FAIL MAP01: the player's client made spare room; the late joiner didn't say/);
+  assert.equal((await judgeNetplay(set, "MAP01", { refused: async () => ({ line: "FAIL first", failed: 1 }), exec })).line, "FAIL first");
 });
 
 test("the maps load the scripts, and the built one has the split wall and the added sectors", () => {

@@ -49,7 +49,9 @@ reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modd
 - **A view on board** steps with the sector, since walls are drawn where they are now, and eases only the rider's own steps (`RideOf`).
 - **A saved game** keeps the splits and added sectors in the order made and every moved vertex, the 3D floors added and removed and what each sector carried along, near the start of the level, and a load makes
   them again before anything that names a line or a sector (`SAVEVER` 4586). Pits are saved with their digs and the map's walls they reach (4587).
-- **Not in netgames**: nothing sends the changes, so `Allowed` refuses them there and says so once.
+- **A damaged save** is refused before anything is made from it: `ComputeSavedSound` and the counts' limits keep every number inside the map's arrays and their spare slots.
+- **Not in netgames**: nothing sends the changes, so `Allowed` refuses them there and says so once. `PrepareLevel` makes no spare room there either: a server without GL nodes
+  couldn't, and a client that did would make its own blockmap while the server uses the map's.
 
 ## Hooks
 
@@ -79,7 +81,7 @@ reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modd
 - `fuactl scenarios leveledit3dfloor`: a 3D floor whose sector and control sector a script made carries a barrel, over two saves, and goes again.
 - `fuactl scenarios leveleditdig`: three blasts in a row under five rules, clipped ones, a barrel that falls in and is lifted, a save, pits filled in and dug again, and uneven ones over a save.
 - `fuactl scenarios leveleditdigpictures`: the same patched against made again whole, on every renderer.
-- `fuactl scenarios netleveledit`: a netgame's server and clients refuse every edit.
+- `fuactl scenarios netleveledit`: a netgame's server and clients refuse every edit, and none makes spare room.
 - `fuactl scenarios leveleditpictures`: a changed map against one built in that shape, picture by picture, on every renderer.
 - `fuactl scenarios leveledittrain`: three cars of 14 sectors each go round a loop of map spots by the compiler's `lib/fua_path.bcs`, stopping exactly at each station, with the
   player and passengers aboard, over a save.

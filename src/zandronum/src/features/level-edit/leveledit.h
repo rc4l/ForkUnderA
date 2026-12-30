@@ -52,7 +52,7 @@ int VertexLine(int vertex, int i);
 // [Doruk-Aksoy] Between tics: the map takes over what the last one's scripts changed.
 void Commit();
 
-// [Doruk-Aksoy] Spare nodes for a level whose scripts may change its geometry, once its nodes are final, and what a change starts from read once it has loaded.
+// [Doruk-Aksoy] Spare nodes for a level whose scripts may change its geometry, outside netgames, where a server and its clients must read the map alike, once its nodes are final, and what a change starts from read once it has loaded.
 void PrepareLevel();
 void LevelLoaded();
 
