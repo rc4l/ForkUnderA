@@ -86,3 +86,33 @@ TEST(PlaneMirror, ABoxOffScreenIsSkippedAndOneOnScreenIsNot)
 	const float spanMin[3] = { -60.f, -2.f, -60.f }, spanMax[3] = { 60.f, -2.f, 60.f };
 	EXPECT_TRUE(ComputeBoxMayBeVisible(m, spanMin, spanMax));
 }
+
+static void ExpectRect(int x0, int y0, int x1, int y1, const MirrorPictureRect &r)
+{
+	EXPECT_EQ(x0, r.x0); EXPECT_EQ(y0, r.y0); EXPECT_EQ(x1, r.x1); EXPECT_EQ(y1, r.y1);
+}
+
+// [Doruk-Aksoy] The floor reads its picture upside down, so the rows it covers low on the screen are the picture's high ones; drawing the others alone would leave it black.
+TEST(PlaneMirror, AReflectionIsDrawnOnlyWhereItsFloorReadsIt)
+{
+	float m[16];
+	Perspective(m);
+	const MirrorPictureRect none = { 0, 0, 0, 0 };
+	const float mn[3] = { -1.f, -2.f, -8.f }, mx[3] = { 1.f, -2.f, -4.f };
+	ExpectRect(373, 198, 627, 302, ComputePlaneMirrorRect(m, mn, mx, 1000, 800, 1000, 800, none));
+	// [Doruk-Aksoy] Drawn at half size in the picture's top left (features/dynres), it still turns over about the whole picture.
+	ExpectRect(185, 498, 315, 552, ComputePlaneMirrorRect(m, mn, mx, 500, 400, 1000, 800, none));
+	// [Doruk-Aksoy] A second piece of the same plane adds what it reads.
+	ExpectRect(0, 0, 627, 302, ComputePlaneMirrorRect(m, mn, mx, 1000, 800, 1000, 800, { 0, 0, 10, 10 }));
+}
+
+TEST(PlaneMirror, AFloorUnderTheEyeReadsUpToItsHorizonAndOneBehindReadsNothingMore)
+{
+	float m[16];
+	Perspective(m);
+	const MirrorPictureRect none = { 0, 0, 0, 0 }, some = { 1, 2, 3, 4 };
+	const float spanMin[3] = { -60.f, -2.f, -60.f }, spanMax[3] = { 60.f, -2.f, 60.f };
+	ExpectRect(0, 0, 1000, 389, ComputePlaneMirrorRect(m, spanMin, spanMax, 1000, 800, 1000, 800, none));
+	const float behindMin[3] = { -1.f, -2.f, 4.f }, behindMax[3] = { 1.f, -2.f, 8.f };
+	ExpectRect(1, 2, 3, 4, ComputePlaneMirrorRect(m, behindMin, behindMax, 1000, 800, 1000, 800, some));
+}

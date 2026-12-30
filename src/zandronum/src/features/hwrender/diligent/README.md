@@ -112,6 +112,12 @@ picture (`ComputeMirrorPictureRect`), wherever one has room (`ComputeMirrorPictu
 keeps only what the reflecting mirror shows of it, and with nothing left is not drawn. The scenarios are
 `mirrorrooms`, `mirrorsharing` and `mirrorrow`.
 
+A pass seen only in part is drawn only there (`PassTargets::shown`, a scissor set by `ApplyPassViewport`): a
+reflection's own, the skyboxes and stacked views drawn for it, and a reflective floor's or ceiling's
+(`ComputePlaneMirrorRect`). Every pipeline keeps to the scissor, so whatever draws binds its targets with
+`BindTargets`, which opens it to the whole target again. `fua_dg_passcrop 0` draws those passes whole for a
+comparison, and `fua_dg_dynstats` says how many screens a frame's passes cover. The scenario is `passcrop`.
+
 A skybox is a step of such a chain (`SkyboxStep`): a reflection draws the skyboxes its own walk looked into, turned as
 it is, into pictures of its depth (`MirrorSkyScope`), and a skybox's picture shows the mirrors standing in it
 (`RenderSkyboxMirrors`). Each such view hides what stands behind the sky walls its own walk saw

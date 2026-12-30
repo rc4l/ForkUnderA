@@ -51,7 +51,7 @@ static void CopyCameraFlipped(Diligent::IDeviceContext *ctx, CameraTarget &cam)
 		Diligent::RESOURCE_STATE_SHADER_RESOURCE, Diligent::STATE_TRANSITION_FLAG_UPDATE_STATE);
 	ctx->TransitionResourceStates(1, &barrier);
 	Diligent::ITextureView *rtv = cam.rtv;
-	ctx->SetRenderTargets(1, &rtv, nullptr, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &rtv, nullptr);
 	ctx->SetPipelineState(g_cameraFlipPSO);
 	ctx->CommitShaderResources(cam.flipSRB, Diligent::RESOURCE_STATE_TRANSITION_MODE_VERIFY);
 	Diligent::DrawAttribs dr;
@@ -183,7 +183,7 @@ void RenderCameraTexture(const void *material, int w, int h, float aspect,
 	// here would hand the screen a depth buffer nothing has written to.
 	Diligent::ITextureView *bdsv = EnsureSceneDepth();
 	if (!bdsv) bdsv = FrameDSV();
-	ctx->SetRenderTargets(1, &brtv, bdsv, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &brtv, bdsv);
 	ctx->SetViewports(1, nullptr, 0, 0);
 	BuildMVP(g_mvp);
 }

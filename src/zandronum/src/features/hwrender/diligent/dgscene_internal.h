@@ -134,6 +134,7 @@ struct PassTargets
 {
 	Diligent::ITextureView *color = nullptr, *depth = nullptr, *normal = nullptr, *depthRead = nullptr, *normalRead = nullptr;
 	int w = 0, h = 0;
+	MirrorPictureRect shown = { 0, 0, 0, 0 };   // [Doruk-Aksoy] the texels of it that are ever read, the only ones drawn, or none for all of them
 };
 
 // [rc4l] What the pass being drawn is, and the state that follows from which: one record every pass sets and every draw reads, in place of eight globals.
@@ -371,6 +372,7 @@ struct SceneStats
 	// [rc4l] World passes in the last presented frame, their CPU time and kinds, and its phase times: geometry, lights, clusters, constants, animation, draw.
 	int     lastFramePasses = 0;
 	double  lastFrameWorldMs = 0.0;
+	double  lastFrameScreens = 0.0;   // [Doruk-Aksoy] the shares of a screen those passes drew, together
 	FString lastFramePassList;
 	double  lastFramePhase[6] = {};
 	int     dynDraws = 0, dynTris = 0;              // [rc4l] the sorted list's entries, not what was submitted
@@ -609,6 +611,8 @@ struct MirrorEye { fixed_t x, y, z; angle_t angle; };
 int RenderSkyboxMirrors(Diligent::IDeviceContext *ctx, int record, const MirrorEye &eye, int level, int parent);
 // [Doruk-Aksoy] The mirror view (MirrorViewOf) of skybox `record` as node `parent`'s reflection sees it, whose actors its picture draws.
 int ReflectedSkyboxView(int record, int parent);
+// [Doruk-Aksoy] The texels of node `node`'s pass that are ever read, all of the player's own (-1).
+MirrorPictureRect MirrorPassShown(int node);
 // [Doruk-Aksoy] While it stands, the pass being drawn paints the mirrors node `node` shows.
 struct MirrorPassScope
 {
@@ -621,7 +625,8 @@ void RenderPlaneMirrors(Diligent::IDeviceContext *ctx);
 // [Doruk-Aksoy] Readies the pictures of the frame's stacked views, before the first view that can show one.
 void BeginStackFrame();
 // [Doruk-Aksoy] The stacked views standing in `view` (StackViewKey) drawn into their pictures from its eye, now in viewx/viewy/viewz/viewangle; none for kNoMirrorView.
-void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox = false);
+// [Doruk-Aksoy] For a reflection's pass, only the texels it shows (MirrorPassShown).
+void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox, const MirrorPictureRect &shown);
 // [Doruk-Aksoy] Lets the stacked views' pictures made in its scope go to the next view, once the pass showing them is drawn.
 struct StackPictureScope
 {

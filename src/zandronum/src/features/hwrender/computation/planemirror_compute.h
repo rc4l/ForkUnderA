@@ -6,6 +6,8 @@
 #ifndef ZX_PLANEMIRROR_COMPUTE_H
 #define ZX_PLANEMIRROR_COMPUTE_H
 
+#include "features/hwrender/computation/linemirror_compute.h"   // [Doruk-Aksoy] MirrorPictureRect
+
 namespace zx { namespace hwrender {
 
 // [rc4l] One mirror plane: a floor or a ceiling, at a height.
@@ -30,6 +32,9 @@ int ComputePlaneMirrorSlot(MirrorPlane *slots, int &used, int maxSlots, MirrorPl
 
 // [rc4l] Whether any part of a box can be on screen through a column-major view-projection with Vulkan depth (0..w): false only when all eight corners are outside one clip plane.
 bool ComputeBoxMayBeVisible(const float *mvp, const float mn[3], const float mx[3]);
+
+// [Doruk-Aksoy] The texels of a reflection's picture of width by height that reflective pieces inside a box read, turned upside down as they read it, joined with those `already` read; the pass that draws it covers the picture's top left sceneW by sceneH.
+MirrorPictureRect ComputePlaneMirrorRect(const float mvp[16], const float mn[3], const float mx[3], int sceneW, int sceneH, int width, int height, const MirrorPictureRect &already);
 
 }} // namespace zx::hwrender
 

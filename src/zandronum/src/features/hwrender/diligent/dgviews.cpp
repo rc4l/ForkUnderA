@@ -1155,10 +1155,9 @@ struct MirrorNode
 static const unsigned kSkyboxNode = ~0u;
 static TArray<MirrorNode> g_mirrorNodes;
 
-// [Doruk-Aksoy] The texels of node `parent`'s pass that are ever read, all of the player's own (-1).
-static MirrorPictureRect ShownOf(int parent)
+MirrorPictureRect MirrorPassShown(int node)
 {
-	return parent >= 0 ? g_mirrorNodes[parent].shown : MirrorPictureRect{ 0, 0, SceneWidth(), SceneHeight() };
+	return node >= 0 ? g_mirrorNodes[node].shown : MirrorPictureRect{ 0, 0, SceneWidth(), SceneHeight() };
 }
 
 // [Doruk-Aksoy] The steps from the player's view down to `node`, as the walk names its view (MirrorViewOf).
@@ -1184,7 +1183,7 @@ static void ReadyBlackMirror(Diligent::IDeviceContext *ctx)
 {
 	if (g_mirrorBlackReady) return;
 	auto *rtv = g_mirrorColor->GetDefaultView(Diligent::TEXTURE_VIEW_RENDER_TARGET);
-	ctx->SetRenderTargets(1, &rtv, nullptr, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &rtv, nullptr);
 	const float black[4] = { 0.f, 0.f, 0.f, 1.f };
 	ctx->ClearRenderTarget(rtv, black, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 	ReadyMirrorPicture(ctx, g_mirrorColor);
@@ -1254,7 +1253,7 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 		AddBlackMirror(i, parent, level, viewer, reflected);
 		return;
 	}
-	const MirrorPictureRect rect = ComputeMirrorPictureRect(g_mvp, m.corners, SceneWidth(), SceneHeight(), ShownOf(parent));
+	const MirrorPictureRect rect = ComputeMirrorPictureRect(g_mvp, m.corners, SceneWidth(), SceneHeight(), MirrorPassShown(parent));
 	if (rect.Empty()) return;
 	if (!g_mirrorWork && !CreateColorTarget(g_mirrorW, g_mirrorH, "fua mirror work", g_mirrorWork, SceneColorFormat())) return;
 	const MirrorPicturePlace place = ComputeMirrorPicturePlace(sharing, rect, g_mirrorW, g_mirrorH);
@@ -1280,7 +1279,7 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	const StackPictureScope stackPictures;
 	WithEye(reflected, [&] {
 		sky.reset(new MirrorSkyScope(ctx, records, skyboxes, level, node));
-		if (showsStacks) RenderStackViews(ctx, view);
+		if (showsStacks) RenderStackViews(ctx, view, false, rect);
 		BuildMVP(g_mvp);
 	});
 	RenderViewSkyLooks(ctx, false, -1, true, g_mirrorW, g_mirrorH);
@@ -1289,7 +1288,9 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	g_pass.clipPlane[3] = -m.d;
 	if (g_pass.clipPlane[3] == 0.f) g_pass.clipPlane[3] = 0.0001f;   // w == 0 means "off"
 	const float clear[4] = { 0.05f, 0.06f, 0.09f, 1.0f };
-	BeginPassTargets(ctx, ViewPassTargets(g_mirrorWork, g_mirrorDepth, FrameViewNormal(), true), clear);
+	PassTargets targets = ViewPassTargets(g_mirrorWork, g_mirrorDepth, FrameViewNormal(), true);
+	targets.shown = rect;
+	BeginPassTargets(ctx, targets, clear);
 	const MirrorPassScope pass(node);
 	g_pass.lineMirror = m.line;
 	g_pass.mirrorView = view;
@@ -1319,7 +1320,7 @@ int RenderSkyboxMirrors(Diligent::IDeviceContext *ctx, int record, const MirrorE
 	if (g_mirrorTraced) return -1;
 	ReadyBlackMirror(ctx);
 	const int node = (int)g_mirrorNodes.Size();
-	const MirrorNode n = { kSkyboxNode, parent, level, eye, eye, NULL, zx::levelmesh::ComputeSkyboxStep(record), ShownOf(parent) };
+	const MirrorNode n = { kSkyboxNode, parent, level, eye, eye, NULL, zx::levelmesh::ComputeSkyboxStep(record), MirrorPassShown(parent) };
 	g_mirrorNodes.Push(n);
 	std::vector<int> path;
 	NodePath(node, path);

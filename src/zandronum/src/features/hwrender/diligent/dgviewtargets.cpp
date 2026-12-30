@@ -72,7 +72,8 @@ static Diligent::ITexture *ViewDepth(const ViewTarget &t)
 }
 
 // [rc4l] The world into a target, from the eye now in viewx/viewy/viewz/viewpitch and through g_pass.clipPlane.
-static void RenderWorldInto(Diligent::IDeviceContext *ctx, ViewTarget &t)
+// [Doruk-Aksoy] Only the texels `shown`, or all of them when that is none.
+static void RenderWorldInto(Diligent::IDeviceContext *ctx, ViewTarget &t, const MirrorPictureRect &shown)
 {
 	Diligent::ITexture *depth = ViewDepth(t);
 	if (depth == NULL) return;
@@ -80,7 +81,9 @@ static void RenderWorldInto(Diligent::IDeviceContext *ctx, ViewTarget &t)
 	// [rc4l] A stacked view's other skies from its own walk's, a plane mirror's from the player's and the mirrors'.
 	RenderViewSkyLooks(ctx, false, g_pass.stackSlot, g_pass.stackSlot < 0, t.w, t.h);
 	const float clear[4] = { 0.05f, 0.06f, 0.09f, 1.0f };
-	BeginPassTargets(ctx, ViewPassTargets(t.color, depth, FrameViewNormal(), true), clear);
+	PassTargets targets = ViewPassTargets(t.color, depth, FrameViewNormal(), true);
+	targets.shown = shown;
+	BeginPassTargets(ctx, targets, clear);
 	DrawWorld(ctx);
 	ForgetViewSkyLooks();
 }
@@ -202,6 +205,9 @@ void RenderPlaneMirrors(Diligent::IDeviceContext *ctx)
 	static TArray<zx::hwrender::MirrorPlane> planes, slots;
 	planes.Resize(g_scene.blendBatches.Size());
 	slots.Resize(g_scene.blendBatches.Size());
+	// [Doruk-Aksoy] And the texels of each slot's picture its pieces read.
+	static std::vector<MirrorPictureRect> shown;
+	shown.assign(g_scene.blendBatches.Size(), { 0, 0, 0, 0 });
 	int planeCount = 0;
 	const int maxSlots = (int)planes.Size();
 	for (unsigned i = 0; i < g_scene.blendBatches.Size(); i++)
@@ -217,6 +223,7 @@ void RenderPlaneMirrors(Diligent::IDeviceContext *ctx)
 		const float mn[3] = { b.minX, b.minY, b.minZ }, mx[3] = { b.maxX, b.maxY, b.maxZ };
 		if (!zx::hwrender::ComputeBoxMayBeVisible(mvp, mn, mx)) continue;
 		b.mirrorSlot = zx::hwrender::ComputePlaneMirrorSlot(&slots[0], g_pmUsed, maxSlots, p);
+		if (b.mirrorSlot >= 0) shown[b.mirrorSlot] = ComputePlaneMirrorRect(mvp, mn, mx, SceneWidth(), SceneHeight(), FrameWidth(), FrameHeight(), shown[b.mirrorSlot]);
 	}
 	if (planeCount == 0) return;
 	if (!EnsurePlaneMirrorResources(planeCount)) { g_pmUsed = 0; return; }
@@ -234,7 +241,7 @@ void RenderPlaneMirrors(Diligent::IDeviceContext *ctx)
 		viewz = FLOAT2FIXED(zx::hwrender::ComputePlaneMirrorEyeZ(slots[k].z, vz));
 		viewpitch = -sp;
 		zx::hwrender::ComputePlaneMirrorClip(slots[k].ceiling, slots[k].z, g_pass.clipPlane);
-		RenderWorldInto(ctx, g_pm[k]);
+		RenderWorldInto(ctx, g_pm[k], shown[k]);
 	}
 	viewz = sz;
 	viewpitch = sp;
@@ -334,7 +341,7 @@ StackPictureScope::StackPictureScope() : outer(g_stackPicturesHeld) {}
 StackPictureScope::~StackPictureScope() { g_stackPicturesHeld = outer; }
 
 // [rc4l] Before the frame and after the sky's picture, which each view paints behind its own world.
-void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox)
+void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox, const MirrorPictureRect &shown)
 {
 	if (view == zx::levelmesh::kNoMirrorView) return;
 	const fixed_t sx = viewx, sy = viewy;
@@ -356,7 +363,7 @@ void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox)
 		g_pass.fogCentre[0] = keepFog.was[0] + v.dx;
 		g_pass.fogCentre[1] = keepFog.was[1] + v.dy;
 		g_pass.stackSlot = k;
-		RenderWorldInto(ctx, g_stack[picture]);
+		RenderWorldInto(ctx, g_stack[picture], shown);
 		// [Doruk-Aksoy] Readable before the pass of the view it is seen through, its target unbound first.
 		ctx->SetRenderTargets(0, NULL, NULL, Diligent::RESOURCE_STATE_TRANSITION_MODE_NONE);
 		HandOverViewTarget(ctx, g_stack[picture]);

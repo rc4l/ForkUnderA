@@ -229,6 +229,7 @@ SceneStats     g_stats;
 // [rc4l] World passes in the frame being drawn and the last presented one, with their CPU time, since a frame draws the world once per mirror, stacked view, sky portal and camera texture.
 static int g_framePasses = 0;
 static double g_frameWorldMs = 0.0;
+static double g_frameScreens = 0.0;   // [Doruk-Aksoy] the shares of a screen its passes drew (ComputePassShare), together
 // [rc4l] Each pass of the frame by kind and CPU time, e.g. "sky 3.10 main 1.02".
 static FString g_framePassList;
 // [rc4l] The frame's phase times summed over its passes: geometry, lights, clusters, constants, animation, draw.
@@ -979,6 +980,8 @@ void CreatePipeline(const Diligent::GraphicsPipelineStateCreateInfo &pci, Dilige
 	// [Doruk-Aksoy] GL's vertex stage flips y (dgglsl.cpp), turning every triangle's winding over, so every pipeline's front face, and gl_FrontFacing with it, is turned back.
 	flagged.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise =
 		zx::hwrender::ComputeApiFrontCounterClockwise(pci.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise, DeviceTraits().rowsFromBottom);
+	// [Doruk-Aksoy] Every pipeline keeps to the scissor, whole unless a pass is seen only in part (PassTargets::shown).
+	flagged.GraphicsPipeline.RasterizerDesc.ScissorEnable = true;
 	ZX_ZONE("gpu/make_pipeline");   // [rc4l] a pipeline made, which the driver may compile then
 	GetDevice()->CreateGraphicsPipelineState(flagged, pso);
 	s_pipelinesMade += 1.0;
@@ -1310,6 +1313,9 @@ bool CreateNormalTarget(int w, int h, const char *name, Diligent::RefCntAutoPtr<
 	return normal.RawPtr() != nullptr;
 }
 
+// [Doruk-Aksoy] 0 draws the whole of every reflection's passes rather than the part its mirror shows, to compare the pictures and their cost.
+CVAR(Bool, fua_dg_passcrop, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+
 void ApplyPassViewport(Diligent::IDeviceContext *ctx)
 {
 	if (g_pass.targets.color == nullptr || g_pass.targets.w <= 0 || g_pass.targets.h <= 0) return;
@@ -1319,6 +1325,8 @@ void ApplyPassViewport(Diligent::IDeviceContext *ctx)
 	vp.Width = (float)g_pass.targets.w; vp.Height = (float)g_pass.targets.h;
 	vp.MinDepth = 0.f; vp.MaxDepth = 1.f;
 	SetViewport(ctx, vp, td.Width, td.Height);
+	const MirrorPictureRect &s = g_pass.targets.shown;
+	if (!s.Empty() && fua_dg_passcrop) SetScissor(ctx, Diligent::Rect(s.x0, s.y0, s.x1, s.y1), td.Width, td.Height);
 }
 
 void BeginPassTargets(Diligent::IDeviceContext *ctx, const PassTargets &targets, const float clear[4])
@@ -1326,7 +1334,7 @@ void BeginPassTargets(Diligent::IDeviceContext *ctx, const PassTargets &targets,
 	g_pass.targets = targets;
 	g_pass.gbufBound = targets.normal != nullptr;
 	Diligent::ITextureView *bound[2] = { targets.color, targets.normal };
-	ctx->SetRenderTargets(g_pass.gbufBound ? 2 : 1, bound, targets.depth, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, g_pass.gbufBound ? 2 : 1, bound, targets.depth);
 	ApplyPassViewport(ctx);
 	ctx->ClearRenderTarget(targets.color, clear, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 	if (g_pass.gbufBound)
@@ -1447,7 +1455,7 @@ void DrawSceneOnce(bool present, bool pump)
 		BeginStackFrame();
 		RenderSkyPortal(ctx);
 		RenderSkyLooks(ctx);
-		RenderStackViews(ctx, -1);
+		RenderStackViews(ctx, -1, false, MirrorPassShown(-1));
 		RenderPlaneMirrors(ctx);
 		RenderMirrors(ctx);
 
@@ -1569,10 +1577,10 @@ void PresentFrame(Diligent::IDeviceContext *ctx, Diligent::ISwapChain *swap, boo
 	(void)ctx;
 #endif
 	if (zx::wipe::TraceWanted()) TraceWipeFrame();
-	g_stats.lastFramePasses = g_framePasses; g_stats.lastFrameWorldMs = g_frameWorldMs;
+	g_stats.lastFramePasses = g_framePasses; g_stats.lastFrameWorldMs = g_frameWorldMs; g_stats.lastFrameScreens = g_frameScreens;
 	g_stats.lastFramePassList = g_framePassList;
 	for (int k = 0; k < 6; k++) { g_stats.lastFramePhase[k] = g_framePhase[k]; g_framePhase[k] = 0.0; }
-	g_framePasses = 0; g_frameWorldMs = 0.0;
+	g_framePasses = 0; g_frameWorldMs = g_frameScreens = 0.0;
 	g_framePassList = "";
 	FinishFrame(ctx);
 	SignalFrame(ctx);
@@ -1725,7 +1733,7 @@ static void PrepareFrame(Diligent::IDeviceContext *ctx)
 static void BindWorldTargets(Diligent::IDeviceContext *ctx, bool normal)
 {
 	Diligent::ITextureView *targets[2] = { g_pass.targets.color, g_pass.targets.normal };
-	ctx->SetRenderTargets(normal && g_pass.targets.normal ? 2 : 1, targets, g_pass.targets.depth, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, normal && g_pass.targets.normal ? 2 : 1, targets, g_pass.targets.depth);
 	ApplyPassViewport(ctx);
 }
 
@@ -1742,6 +1750,7 @@ void DrawWorld(Diligent::IDeviceContext *ctx)
 		{
 			c.Unclock();
 			g_framePasses++; g_frameWorldMs += c.TimeMS();
+			g_frameScreens += fua_dg_passcrop ? ComputePassShare(g_pass.targets.shown, g_pass.targets.w, g_pass.targets.h) : 1.0;
 			const double ph[6] = { g_phase.geometry.TimeMS(), g_phase.lights.TimeMS(), g_phase.clusters.TimeMS(),
 				g_phase.constants.TimeMS(), g_phase.animation.TimeMS(), g_phase.draw.TimeMS() };
 			for (int k = 0; k < 6; k++) g_framePhase[k] += ph[k];

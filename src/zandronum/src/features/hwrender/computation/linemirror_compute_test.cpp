@@ -152,6 +152,18 @@ TEST(LineMirror, AMirrorInAReflectionKeepsOnlyWhatThatReflectionShows)
 	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, { 0, 0, 500, 800 }).Empty());
 }
 
+// [Doruk-Aksoy] An edge counts both its ends whichever way it runs, or a shape whose edges are no loop would lose the corner none starts at.
+TEST(LineMirror, AnEdgeReachesBothItsEndsWhicheverWayItRuns)
+{
+	const float ends[2][3] = { { 0.f, 0.f, 4.f }, { 1.f, 1.f, 2.f } };
+	const int ways[2][1][2] = { { { 0, 1 } }, { { 1, 0 } } };
+	for (int k = 0; k < 2; k++)
+	{
+		const MirrorPictureRect r = ComputeEdgesOnScreen(kLookDownZ, ends, ways[k], 1, 1000, 800);
+		EXPECT_EQ(498, r.x0); EXPECT_EQ(752, r.x1); EXPECT_EQ(198, r.y0); EXPECT_EQ(402, r.y1);
+	}
+}
+
 // [Doruk-Aksoy] SSNX MAP16 held 37 full-screen pictures, 591 MB at 1920x1080, for mirrors a few texels wide standing side by side.
 TEST(LineMirror, SmallMirrorsShareAPictureThoughTheyMeetOnScreen)
 {
@@ -184,4 +196,13 @@ TEST(LineMirror, AMirrorWithNoRoomLeftTakesANewPicture)
 	EXPECT_EQ(0, beside.picture); EXPECT_EQ(600, beside.x); EXPECT_EQ(0, beside.y);
 	const MirrorPicturePlace under = ComputeMirrorPicturePlace(taken, { 0, 0, 1000, 100 }, 1000, 800);
 	EXPECT_EQ(0, under.picture); EXPECT_EQ(0, under.x); EXPECT_EQ(700, under.y);
+}
+
+// [Doruk-Aksoy] fua_dg_dynstats adds these up, so a reflection drawn whole for a sliver of glass shows as a screen of its own.
+TEST(LineMirror, APassCountsForTheShareOfItThatIsDrawn)
+{
+	EXPECT_FLOAT_EQ(0.25f, ComputePassShare({ 500, 400, 1000, 800 }, 1000, 800));
+	EXPECT_FLOAT_EQ(1.f, ComputePassShare({ 0, 0, 0, 0 }, 1000, 800));
+	EXPECT_FLOAT_EQ(1.f, ComputePassShare({ 0, 0, 10, 10 }, 0, 800));
+	EXPECT_FLOAT_EQ(1.f, ComputePassShare({ 0, 0, 10, 10 }, 1000, 0));
 }

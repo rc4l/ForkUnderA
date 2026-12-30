@@ -4,6 +4,8 @@
 #include "features/hwrender/computation/planemirror_compute.h"
 #include "features/hwrender/computation/slot_compute.h"
 
+#include <algorithm>
+
 namespace zx { namespace hwrender {
 
 bool ComputePlaneMirrorFaces(bool ceiling, float planeZ, float viewZ)
@@ -49,6 +51,25 @@ bool ComputeBoxMayBeVisible(const float *mvp, const float mn[3], const float mx[
 		allOutside &= out;
 	}
 	return allOutside == 0;
+}
+
+MirrorPictureRect ComputePlaneMirrorRect(const float mvp[16], const float mn[3], const float mx[3], int sceneW, int sceneH, int width, int height, const MirrorPictureRect &already)
+{
+	float corners[8][3];
+	int edges[12][2], count = 0;
+	for (int c = 0; c < 8; c++)
+		for (int axis = 0; axis < 3; axis++)
+		{
+			corners[c][axis] = (c >> axis) & 1 ? mx[axis] : mn[axis];
+			if ((c >> axis) & 1) continue;
+			edges[count][0] = c;
+			edges[count++][1] = c | (1 << axis);
+		}
+	const MirrorPictureRect seen = ComputeEdgesOnScreen(mvp, corners, edges, count, sceneW, sceneH);
+	const MirrorPictureRect read = { std::max(seen.x0, 0), std::max(height - seen.y1, 0), std::min(seen.x1, width), std::min(height - seen.y0, height) };
+	if (seen.Empty() || read.Empty()) return already;
+	if (already.Empty()) return read;
+	return { std::min(read.x0, already.x0), std::min(read.y0, already.y0), std::max(read.x1, already.x1), std::max(read.y1, already.y1) };
 }
 
 }} // namespace zx::hwrender

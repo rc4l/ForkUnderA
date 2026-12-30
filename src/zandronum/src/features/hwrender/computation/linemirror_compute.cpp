@@ -43,13 +43,16 @@ NestedMirror ComputeNestedMirror(bool levelDrawn, bool viewsWalked, bool chainWa
 	return onScreen ? NestedMirror::kBlack : NestedMirror::kNone;
 }
 
-MirrorPictureRect ComputeMirrorPictureRect(const float mvp[16], const float corners[4][3], int width, int height, const MirrorPictureRect &shown)
+float ComputePassShare(const MirrorPictureRect &shown, int width, int height)
 {
-	// [Doruk-Aksoy] How far in front of the eye the face is cut off, since dividing by depth folds what is behind it to the wrong side.
+	if (shown.Empty() || width <= 0 || height <= 0) return 1.f;
+	return (float)(shown.x1 - shown.x0) * (float)(shown.y1 - shown.y0) / ((float)width * (float)height);
+}
+
+MirrorPictureRect ComputeEdgesOnScreen(const float mvp[16], const float (*corners)[3], const int (*edges)[2], int count, int width, int height)
+{
+	// [Doruk-Aksoy] How far in front of the eye an edge is cut off, since dividing by depth folds what is behind it to the wrong side.
 	const float nearest = 0.01f;
-	float clip[4][4];
-	for (int k = 0; k < 4; k++)
-		for (int r = 0; r < 4; r++) clip[k][r] = mvp[r] * corners[k][0] + mvp[4 + r] * corners[k][1] + mvp[8 + r] * corners[k][2] + mvp[12 + r];
 	float minX = 1.f, maxX = -1.f, minY = 1.f, maxY = -1.f;
 	const auto reach = [&](float cx, float cy, float w)
 	{
@@ -57,10 +60,17 @@ MirrorPictureRect ComputeMirrorPictureRect(const float mvp[16], const float corn
 		minX = std::min(minX, x); maxX = std::max(maxX, x);
 		minY = std::min(minY, y); maxY = std::max(maxY, y);
 	};
-	for (int k = 0; k < 4; k++)
+	for (int k = 0; k < count; k++)
 	{
-		const float *a = clip[k], *b = clip[(k + 1) & 3];
+		float a[4], b[4];
+		for (int r = 0; r < 4; r++)
+		{
+			const float *p = corners[edges[k][0]], *q = corners[edges[k][1]];
+			a[r] = mvp[r] * p[0] + mvp[4 + r] * p[1] + mvp[8 + r] * p[2] + mvp[12 + r];
+			b[r] = mvp[r] * q[0] + mvp[4 + r] * q[1] + mvp[8 + r] * q[2] + mvp[12 + r];
+		}
 		if (a[3] >= nearest) reach(a[0], a[1], a[3]);
+		if (b[3] >= nearest) reach(b[0], b[1], b[3]);
 		if ((a[3] >= nearest) == (b[3] >= nearest)) continue;
 		const float t = (nearest - a[3]) / (b[3] - a[3]);
 		reach(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, nearest);
@@ -68,11 +78,16 @@ MirrorPictureRect ComputeMirrorPictureRect(const float mvp[16], const float corn
 	if (minX >= maxX || minY >= maxY) return { 0, 0, 0, 0 };
 	// [Doruk-Aksoy] A texel to spare on every side, for the filter the face reads through and its edge's rounding.
 	const int spare = 2;
-	const int left = std::max((int)std::floor((minX + 1.f) * 0.5f * width) - spare, shown.x0);
-	const int right = std::min((int)std::ceil((maxX + 1.f) * 0.5f * width) + spare, shown.x1);
-	const int top = std::max((int)std::floor((1.f - maxY) * 0.5f * height) - spare, shown.y0);
-	const int bottom = std::min((int)std::ceil((1.f - minY) * 0.5f * height) + spare, shown.y1);
-	return { width - right, top, width - left, bottom };
+	return { (int)std::floor((minX + 1.f) * 0.5f * width) - spare, (int)std::floor((1.f - maxY) * 0.5f * height) - spare,
+		(int)std::ceil((maxX + 1.f) * 0.5f * width) + spare, (int)std::ceil((1.f - minY) * 0.5f * height) + spare };
+}
+
+MirrorPictureRect ComputeMirrorPictureRect(const float mvp[16], const float corners[4][3], int width, int height, const MirrorPictureRect &shown)
+{
+	static const int kRound[4][2] = { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 } };
+	const MirrorPictureRect seen = ComputeEdgesOnScreen(mvp, corners, kRound, 4, width, height);
+	const int left = std::max(seen.x0, shown.x0), right = std::min(seen.x1, shown.x1);
+	return { width - right, std::max(seen.y0, shown.y0), width - left, std::min(seen.y1, shown.y1) };
 }
 
 MirrorPicturePlace ComputeMirrorPicturePlace(std::vector<std::vector<MirrorPictureRect> > &taken, const MirrorPictureRect &rect, int width, int height)

@@ -12,7 +12,7 @@ const FLOOR_TAG = 7;
 export const FLOOR_REFLECT = 160 / 255;
 
 // [Doruk-Aksoy] The room with its mirror floor; floorKeys are the floor sector's extra keys.
-function buildRoom(floorKeys = {}) {
+export function buildRoom(floorKeys = {}) {
   const m = new UdmfMap();
   const room = m.room(0, 0, 1024, 1024, { heightfloor: 0, heightceiling: 256, texturefloor: "FLAT1", textureceiling: "CEIL3_5",
     lightlevel: 200, id: FLOOR_TAG, ...floorKeys }, () => ({ side: { texturemiddle: "STARTAN2" } }));
