@@ -37,6 +37,11 @@ struct FSectorPortal
 	void Clear();
 };
 
+// [Kaori-Chani] Counts each change to which slot a plane or a wall shows, for whoever keeps a list
+// of them (features/net-snapshot's view points).
+extern unsigned portalPlanesStamp;
+inline unsigned P_PortalPlanesStamp() { return portalPlanesStamp; }
+
 // [Doruk-Aksoy] One line portal: the line it is on and the line it leads to.
 struct FLinePortal
 {

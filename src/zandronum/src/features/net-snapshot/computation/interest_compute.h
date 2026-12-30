@@ -108,8 +108,10 @@ struct SnapTierIn
 	BYTE			pri;			// SNAPPRI_*
 	DWORD			mask;			// the FULL record mask, SNAPGRP_ENTER included
 	bool			bView;			// the client has a viewpoint
-	fixed_t			viewX, viewY;
+	long long		viewX, viewY;	// [Kaori-Chani] the view point that suits it best, whole units
 	double			viewCos, viewSin;
+	double			nearest;		// [Kaori-Chani] it counts as no nearer than this, 0 for any
+	long long		eyeX, eyeY;		// [Kaori-Chani] the client's own eye, for a missile's radius
 	unsigned int	age;			// frames since the record was last sent
 	unsigned int	refreshAge;		// frames since it was last refreshed
 	bool			bFillMode;		// the baseline fill is under way
@@ -149,6 +151,13 @@ unsigned int ComputeRefreshBand(DWORD mask);
 
 // The band a dirty record goes in.
 unsigned int ComputeTier(const SnapTierIn& in, SnapTierOut& out);
+
+// [Kaori-Chani] A square distance's ring, SNAPCL_DIST_RINGS past the last.
+unsigned int ComputeDistRing(long long distSq);
+
+// [Kaori-Chani] Whether a place is outside the view cone, `dot` its distance along the facing; none
+// inside SNAPCL_CONE_NEAR is, as it is one turn from being in front.
+bool ComputeOutOfView(long long distSq, double dot, double cullHalfCos);
 
 // [Kaori-Chani] Whether a branch is of a death: a corpse's, a projectile's or anything else killed.
 bool ComputeEventTerminal(bool bCorpse, unsigned int pri);

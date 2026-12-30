@@ -99,6 +99,19 @@ unsigned int ComputeSetAfterLost(unsigned int mask, unsigned int history);
 // each `every` tics after, or once for an `every` of 0.
 bool ComputeLinkCut(int tic, int from, int length, int every);
 
+// [Kaori-Chani] Some server tics: a bit for the newest, the lowest, and for each of the 63 before.
+struct SnapTicSet
+{
+	int					newest;
+	unsigned long long	bits;
+};
+// [Kaori-Chani] One tic more in the set, what falls past its 64 dropped.
+void ComputeTicAdd(SnapTicSet& set, int tic);
+// [Kaori-Chani] Every tic of another set in this one too.
+void ComputeTicsJoin(SnapTicSet& set, const SnapTicSet& other);
+// [Kaori-Chani] Whether a tic is in the set.
+bool ComputeTicHas(const SnapTicSet& set, int tic);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_ACK_COMPUTE_H__

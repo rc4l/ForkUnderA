@@ -29,6 +29,17 @@ bool ComputeMirrorLevelDrawn(int level, int recursions)
 	return level <= recursions;
 }
 
+bool ComputeBehindMirror(float nx, float ny, float d, float x1, float y1, float x2, float y2)
+{
+	return nx * x1 + ny * y1 <= d && nx * x2 + ny * y2 <= d;
+}
+
+NestedMirror ComputeNestedMirror(bool levelDrawn, bool viewsWalked, bool chainWalked, bool onScreen)
+{
+	if (levelDrawn && viewsWalked) return chainWalked ? NestedMirror::kPicture : NestedMirror::kNone;
+	return onScreen ? NestedMirror::kBlack : NestedMirror::kNone;
+}
+
 void ComputeMirrorPlaneRecords(const float *faceVerts, unsigned mirrors, const int *lines, float *out)
 {
 	for (unsigned i = 0; i < mirrors; i++)
