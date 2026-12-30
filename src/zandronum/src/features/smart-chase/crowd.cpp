@@ -22,6 +22,7 @@
 #include "features/smart-chase/computation/crowd_compute.h"
 #include "features/smart-chase/follow.h"
 #include "features/smart-chase/maps.h"
+#include "features/actor-hold/actorhold.h"
 
 static FRandom pr_smartcrowd("FuaSmartCrowd");
 
@@ -118,10 +119,10 @@ Jam *JamFor(AActor *actor)
 	return &jam;
 }
 
-// [Doruk-Aksoy] Another walker on a route of its own, which can be expected to move on.
+// [Doruk-Aksoy] Another walker on a route of its own, which can be expected to move on, as a held one is not.
 bool OnRoute(AActor *actor)
 {
-	return actor != NULL && actor->health > 0 && Follows(actor) && MapsServe(actor) && GroupOf(actor) >= 0;
+	return actor != NULL && actor->health > 0 && !zx::actorhold::Held(actor) && Follows(actor) && MapsServe(actor) && GroupOf(actor) >= 0;
 }
 
 Sight SightOf(AActor *actor, const Jam &jam, unsigned dirs)

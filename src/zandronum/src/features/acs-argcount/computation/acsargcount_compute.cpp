@@ -267,6 +267,10 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24146, 1, "fua_IsRef" },
 	{ 24160, 3, "fua_SetPointer" },
 	{ 24221, 1, "fua_LevelExitInfo" },
+	{ 24223, 2, "fua_HoldActor" },
+	{ 24224, 1, "fua_GetActorHold" },
+	{ 24225, 2, "fua_GetStateSprite" },
+	{ 24226, 2, "fua_GetStateFrame" },
 };
 const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[0]));
 

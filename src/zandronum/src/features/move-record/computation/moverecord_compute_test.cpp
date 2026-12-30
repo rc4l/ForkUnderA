@@ -81,6 +81,7 @@ TEST(MoveRecordFields, BookkeepingBitsAreNeverLogged)
 	EXPECT_EQ(flags & (kMF_JUSTHIT | kMF_JUSTATTACKED | kMF_INCHASE | kMF_INFLOAT), 0u);
 	EXPECT_NE(flags & kGhost, 0u);
 	EXPECT_EQ(ComputeFieldLoggable(SNAPFW_FLAGS4) & kMF4_INCOMBAT, 0u);
+	EXPECT_EQ(ComputeFieldLoggable(SNAPFW_FUAFLAGS) & kFUAF_HELD, 0u);
 	EXPECT_EQ(ComputeFieldLoggable(SNAPFW_FLAGS2) & zx::netsnapshot::ComputeFlagInternal(SNAPFW_FLAGS2), 0u);
 	EXPECT_EQ(ComputeFieldLoggable(SNAPFW_FLAGS3), 0xFFFFFFFFull);
 	EXPECT_EQ(ComputeFieldLoggable(kFieldAlpha), ~0ull);

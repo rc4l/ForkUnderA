@@ -1,0 +1,242 @@
+// [Doruk-Aksoy] What scenarios/actorhold.mjs and netactorhold.mjs run; an actor's tid is 100 and its cell's number, its target's 200 more than the number, its attacker's 300 more.
+// [Doruk-Aksoy] Compile with zt-bcc after a change: zt-bcc -target fua holdt.bcs holdt.o
+#library "holdt"
+#import "zcommon.bcs"
+
+enum {
+   C_RULER = 0, C_LONG = 1, C_SHORTER = 2, C_FOREVER = 3, C_WALKER = 4, C_SHOOTER = 5, C_POSED = 6, C_FALLER = 7, C_SLIDER = 8, C_RISER = 9,
+   C_PAIN = 10, C_KILLED = 11, C_CACO = 12, C_CORPSE = 13, C_DEMON = 14, C_LATEPAIN = 15, C_NOPAIN = 16, C_PAINLESS = 17, C_KEEPS = 18, C_STATE = 19,
+   C_SOUL = 20, C_MOVE = 21, C_SLEEPER = 22, C_DART = 23, C_WOUND = 24, C_MORPH = 25, C_FROZEN = 26, C_SAVED = 27, C_REHELD = 28,
+   C_BOLT = 29, C_BOLTEVER = 30, C_DARTEVER = 31, C_BOUNCER = 32,
+   C_FREEBOLT = 33, C_FREEDART = 34, C_FREEBOUNCER = 35, C_HALF = 36, CELLS = 38
+};
+#define PLAYER 50
+#define HOLD 70
+#define ITEM 51
+#define CRUMB 52
+
+function int Actor( int cell ) { return 100 + cell; }
+function int Target( int cell ) { return 200 + cell; }
+function int Attacker( int cell ) { return 300 + cell; }
+
+function void Say( str what, int value ) {
+   Log( s: "zxsaid ", s: what, s: " ", d: value );
+}
+
+function void Face( str what, int tid, str state ) {
+   Log( s: "zxface ", s: what, s: " ", s: fua_GetStateSprite( tid, state ), s: " ", s: fua_GetStateFrame( tid, state ) );
+}
+
+function void Hurt( int cell, int damage ) {
+   DamageActor( Actor( cell ), 0, Attacker( cell ), 0, damage, "Normal" );
+}
+
+script 1 ( void ) net {
+   Log( s: "zxbegan" );
+   Thing_ChangeTID( 0, PLAYER );
+   for ( int i = 0; i < CELLS; ++i ) {
+      // [Doruk-Aksoy] Puts every clock in step, as an actor of the map starts at a random tic of its first frame.
+      SetActorState( Actor( i ), "Spawn" );
+      if ( i != C_SLEEPER && ThingCount( T_NONE, Target( i ) ) ) {
+         fua_SetPointer( Actor( i ), AAPTR_TARGET, Target( i ) );
+      }
+   }
+   SetActorState( Actor( C_WALKER ), "See" );
+   SetActorState( Actor( C_SOUL ), "Charge" );
+   Thing_Destroy( Actor( C_CORPSE ) );
+   Delay( 20 );
+   SetActorState( Actor( C_SHOOTER ), "Missile" );
+   SetActorState( Actor( C_POSED ), "Missile" );
+   Delay( 5 );
+   SpawnForced( "ZxHoldFaller", GetActorX( Target( C_FALLER ) ), GetActorY( Target( C_FALLER ) ) - 96.0, 180.0, Actor( C_FALLER ), 0 );
+   Log( s: "zxheld ", d: Timer() );
+   ACS_ExecuteAlways( 2, 0 );
+   Say( "long", fua_HoldActor( Actor( C_LONG ), HOLD ) );
+   Say( "longleft", fua_GetActorHold( Actor( C_LONG ) ) );
+   Say( "rulerleft", fua_GetActorHold( Actor( C_RULER ) ) );
+   fua_HoldActor( Actor( C_SHORTER ), 30 );
+   fua_HoldActor( Actor( C_FOREVER ), -1 );
+   for ( int cell = C_WALKER; cell < C_CORPSE; ++cell ) {
+      if ( cell != C_POSED ) {
+         fua_HoldActor( Actor( cell ), HOLD );
+      }
+   }
+   fua_HoldActor( Actor( C_SOUL ), HOLD );
+   fua_HoldActor( Actor( C_SLEEPER ), HOLD );
+   fua_HoldActor( Actor( C_DART ), HOLD );
+   fua_HoldActor( Actor( C_WOUND ), HOLD );
+   fua_HoldActor( Actor( C_MORPH ), HOLD );
+   fua_HoldActor( Actor( C_HALF ), HOLD );
+   for ( int posed = C_DEMON; posed <= C_STATE; ++posed ) {
+      Say( "posed", fua_HoldActor( Actor( posed ), HOLD, "Pain" ) );
+   }
+   fua_HoldActor( Actor( C_POSED ), HOLD, "Pain" );
+   fua_HoldActor( Actor( C_REHELD ), HOLD, "Pain" );
+   fua_HoldActor( Actor( C_BOLT ), HOLD );
+   for ( int flying = C_BOLTEVER; flying <= C_BOUNCER; ++flying ) {
+      fua_HoldActor( Actor( flying ), -1 );
+   }
+   Face( "demon", Actor( C_DEMON ), "Pain" );
+   Face( "demonsee", Actor( C_DEMON ), "See" );
+   Face( "latepain", Actor( C_LATEPAIN ), "Pain" );
+   Face( "firepain", Actor( C_LATEPAIN ), "Pain.Fire" );
+   Face( "nopain", Actor( C_NOPAIN ), "Pain" );
+   Face( "nopainsee", Actor( C_NOPAIN ), "See" );
+   Face( "painless", Actor( C_PAINLESS ), "Pain" );
+   Face( "keeps", Actor( C_KEEPS ), "Pain" );
+   Face( "nostate", Actor( C_DEMON ), "Nowhere" );
+   Face( "empty", Actor( C_DEMON ), "" );
+   Face( "noactor", 999, "Pain" );
+   Say( "player", fua_HoldActor( PLAYER, HOLD ) );
+   Say( "activator", fua_HoldActor( 0, HOLD ) );
+   Say( "playerleft", fua_GetActorHold( PLAYER ) );
+   Say( "corpse", fua_HoldActor( Actor( C_CORPSE ), HOLD ) );
+   Say( "corpseleft", fua_GetActorHold( Actor( C_CORPSE ) ) );
+   Say( "noactor", fua_HoldActor( 999, HOLD ) );
+   Say( "noactorleft", fua_GetActorHold( 999 ) );
+   Say( "negative", fua_HoldActor( Actor( C_RULER ), -2 ) );
+   Say( "free", fua_HoldActor( Actor( C_RULER ), 0 ) );
+   Delay( 1 );
+   SetActorVelocity( Actor( C_SLIDER ), 8.0, 0, 0, false, false );
+   SetActorVelocity( Actor( C_RISER ), 0, 0, 10.0, false, false );
+   for ( int shot = C_BOLT; shot < C_BOUNCER; ++shot ) {
+      SetActorVelocity( Actor( shot ), 0, 16.0, 0, false, false );
+   }
+   SetActorVelocity( Actor( C_FREEBOLT ), 0, 16.0, 0, false, false );
+   SetActorVelocity( Actor( C_FREEDART ), 0, 16.0, 0, false, false );
+   SetActorVelocity( Actor( C_BOUNCER ), 0, 0, -8.0, false, false );
+   SetActorVelocity( Actor( C_FREEBOUNCER ), 0, 0, -8.0, false, false );
+   Delay( 4 );
+   Say( "shorter", fua_HoldActor( Actor( C_SHORTER ), 10 ) );
+   Hurt( C_PAIN, 5 );
+   Hurt( C_KILLED, 5000 );
+   Hurt( C_SLEEPER, 5 );
+   Hurt( C_WOUND, 60 );
+   Say( "killedleft", fua_GetActorHold( Actor( C_KILLED ) ) );
+   MorphActor( Actor( C_MORPH ), "", "ZxHoldMorph", 0, 350 );
+   Delay( 5 );
+   Say( "morphleft", fua_GetActorHold( Actor( C_MORPH ) ) );
+   Say( "state", SetActorState( Actor( C_STATE ), "Special" ) );
+   fua_HoldActor( Actor( C_REHELD ), HOLD );
+   Delay( 30 );
+   Say( "forever", fua_GetActorHold( Actor( C_FOREVER ) ) );
+   Say( "released", fua_HoldActor( Actor( C_FOREVER ), 0 ) );
+   Say( "releasedleft", fua_GetActorHold( Actor( C_FOREVER ) ) );
+   Thing_Raise( Actor( C_KILLED ) );
+   fua_SetPointer( Actor( C_KILLED ), AAPTR_TARGET, Target( C_KILLED ) );
+   Delay( 60 );
+   Say( "paintarget", GetActorProperty( Actor( C_PAIN ), APROP_TARGETTID ) );
+   Hurt( C_PAIN, 5 );
+   Log( s: "zxdone" );
+}
+
+// [Doruk-Aksoy] The tics left of three holds each tic, after the actors ran.
+script 2 ( void ) {
+   for ( int i = 0; i < 80; ++i ) {
+      Log( s: "zxleft ", d: Timer(), s: " ", d: fua_GetActorHold( Actor( C_LONG ) ), s: " ", d: fua_GetActorHold( Actor( C_SHORTER ) ), s: " ", d: fua_GetActorHold( Actor( C_FOREVER ) ) );
+      Delay( 1 );
+   }
+}
+
+// [Doruk-Aksoy] A move held midway, by a monster whose own chase starts it: held 20 tics it stays open, and ends by itself after.
+script 3 ( void ) {
+   int tid = Actor( C_MOVE );
+   fua_SetPointer( tid, AAPTR_TARGET, Target( C_MOVE ) );
+   SetActorState( tid, "See" );
+   for ( int i = 0; i < 700 && !fua_GetActorMove( tid ); ++i ) {
+      Delay( 1 );
+   }
+   int tic = fua_GetActorMoveTic( tid );
+   Delay( 5 );
+   fua_HoldActor( tid, 20 );
+   Delay( 20 );
+   Say( "movekind", fua_GetActorMove( tid ) );
+   Say( "movetic", fua_GetActorMoveTic( tid ) - tic );
+   Delay( 2 );
+   Say( "moveafter", fua_GetActorMove( tid ) );
+   for ( int more = 0; more < 70 && fua_GetActorMove( tid ); ++more ) {
+      Delay( 1 );
+   }
+   Say( "moveend", fua_GetActorMove( tid ) );
+   fua_HoldActor( tid, 0 );
+   Log( s: "zxmoved" );
+}
+
+// [Doruk-Aksoy] A time freezer over a held clock: its tics left stay while the level stands.
+script 4 ( void ) {
+   fua_HoldActor( Actor( C_FROZEN ), 30 );
+   Delay( 5 );
+   GiveInventory( "ZxHoldFreezer", 1 );
+   Delay( 4 );
+   int before = fua_GetActorHold( Actor( C_FROZEN ) );
+   Delay( 20 );
+   int after = fua_GetActorHold( Actor( C_FROZEN ) );
+   TakeInventory( "ZxHoldFreezer", 1 );
+   Say( "frozenbefore", before );
+   Say( "frozenspent", before - after );
+   Delay( 40 );
+   Say( "frozenend", fua_GetActorHold( Actor( C_FROZEN ) ) );
+   Log( s: "zxthawed" );
+}
+
+script 5 ( void ) { Say( "savehold", fua_HoldActor( Actor( C_SAVED ), 40, "Pain" ) ); }
+
+script 6 ( void ) { Log( s: "zxsaved ", d: fua_GetActorHold( Actor( C_SAVED ) ) ); }
+
+// [Doruk-Aksoy] Holds for a player who joins during them, one in a pose, until script 8 lets go.
+script 7 ( void ) {
+   fua_HoldActor( Actor( C_LONG ), -1 );
+   fua_HoldActor( Actor( C_DEMON ), -1, "Pain" );
+   fua_HoldActor( Actor( C_WALKER ), -1 );
+   Log( s: "zxrested" );
+}
+
+script 8 ( void ) {
+   fua_HoldActor( Actor( C_LONG ), 0 );
+   fua_HoldActor( Actor( C_DEMON ), 0 );
+   fua_HoldActor( Actor( C_WALKER ), 0 );
+   Log( s: "zxgone" );
+   // [Doruk-Aksoy] An actor that glides and stops inside a link cut, for the reference check to find its position owed.
+   SetActorVelocity( Actor( C_SLIDER ), -8.0, 0, 0, false, false );
+   Delay( 6 );
+   SetActorVelocity( Actor( C_SLIDER ), 0, 0, 0, false, false );
+}
+
+// [Doruk-Aksoy] What a client may ask of its server's actors: whether they are held, and no more.
+script 9 ( void ) clientside {
+   Say( "clientleft", fua_GetActorHold( Actor( C_LONG ) ) );
+   Say( "clientfree", fua_GetActorHold( Actor( C_RULER ) ) );
+   Say( "clienthold", fua_HoldActor( Actor( C_RULER ), HOLD ) );
+   Say( "clientrelease", fua_HoldActor( Actor( C_LONG ), 0 ) );
+   Say( "clientstill", fua_GetActorHold( Actor( C_LONG ) ) );
+   Face( "clientface", Actor( C_DEMON ), "Pain" );
+}
+
+script 10 ( void ) { ACS_ExecuteAlways( 9, 0 ); }
+
+// [Doruk-Aksoy] Three actors whose last frame leads to a Stop: one held until it is removed, one held and let go, and one never held.
+script 12 ( void ) {
+   for ( int i = 0; i < 3; ++i ) {
+      SpawnForced( StrParam( s: "ZxHoldCrumb", d: i ), GetActorX( Actor( i ) ), GetActorY( Actor( i ) ) - 64.0, 32.0, CRUMB + i, 0 );
+   }
+   Delay( 17 );
+   Say( "crumbheld", fua_HoldActor( CRUMB, -1 ) );
+   fua_HoldActor( CRUMB + 1, 30 );
+   Delay( 60 );
+   Thing_Remove( CRUMB );
+   Delay( 1 );
+   Say( "crumbsleft", ThingCount( T_NONE, CRUMB ) + ThingCount( T_NONE, CRUMB + 1 ) + ThingCount( T_NONE, CRUMB + 2 ) );
+   Log( s: "zxcrumbled" );
+}
+
+// [Doruk-Aksoy] An item held for good that the player walks over: taken, it must go from the world.
+script 11 ( void ) {
+   SpawnForced( "ZxHoldItem", GetActorX( 0 ), GetActorY( 0 ) + 64.0, 0, ITEM, 0 );
+   Say( "itemheld", fua_HoldActor( ITEM, -1 ) );
+   Delay( 5 );
+   SetActorVelocity( 0, 0, 12.0, 0, false, false );
+   Delay( 35 );
+   Say( "itemtaken", CheckInventory( "ZxHoldToken" ) );
+   Say( "itemleft", ThingCountName( "ZxHoldItem", 0 ) );
+   Log( s: "zxtaken" );
+}
