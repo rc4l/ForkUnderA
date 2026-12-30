@@ -5,6 +5,10 @@
 
 #include "features/hwrender/diligent/dgscene_internal.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <vector>
+
 namespace zx { namespace hwrender {
 
 // [rc4l] The pipeline that paints a stacked plane from its view.
