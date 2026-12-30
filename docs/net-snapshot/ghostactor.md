@@ -1980,6 +1980,8 @@ packets past a leaver's cycle and releases them at once, and every leave after i
 record; its shot configs, inline and on the game thread, have the player fire a lane gun a shot a
 tic, in windows the shot log holds, through a target a script steps once and removes a tic later,
 the smoothing still owing, and no shot inside the target's hold may hit it.
+The lane `tools/fuactl/scenarios/netclimbframes.mjs` has actors make effects as they go straight
+up, each at the height the server's was at on its tic.
 The lane `tools/fuactl/scenarios/netplayerheight.mjs` has a player stand between two whole units, on
 a bridge half a unit high and on a slope, climb and go down one, ride a slow, a fast and a sinking
 lift and step off a ledge: an observer must draw them on the floor it has, its steps on a floor and

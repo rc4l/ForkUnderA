@@ -3621,6 +3621,13 @@ inline int ReadRecordMask(BYTE first, const BYTE* p, unsigned int avail, unsigne
 	return 2;
 }
 
+// [Kaori-Chani] Whether a record tells where its actor is on its tic: its height alone does, as x
+// and y go with any change of theirs, so they are where they were told.
+inline bool CarriesPlace(DWORD mask)
+{
+	return (mask & (SNAPGRP_POS | SNAPGRP_POSZ)) != 0;
+}
+
 // [Kaori-Chani] Whether a record carries velocity remainders: given, on an enter with VELMISC,
 // whose steps they complete, which is the one rule the writer and every reader keep.
 inline bool CarriesVelFrac(DWORD mask, const SnapVelFrac* pFrac)

@@ -39,7 +39,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   Death being 0, and bit 15 (`SNAPMISC_RIDDEN`, within v42) whether something rides it, a
   sticky host's `StuckCount`, which a client's own count misses for a stick that came before
   its mirror.
-- The mask byte: `SNAPGRP_POS`, `SNAPGRP_POSZ`, `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
+- The mask byte: `SNAPGRP_POS` (x and y), `SNAPGRP_POSZ`, either of which dates the actor's place
+  (`CarriesPlace`), `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
   `SNAPGRP_RENDER`, plus `SNAPGRP_EXT` (a second mask byte follows) and `SNAPGRP_EVENT` (the low
   five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every
   per-group report. The second byte's bits are the record mask's 8 to 15, and the third's its 16

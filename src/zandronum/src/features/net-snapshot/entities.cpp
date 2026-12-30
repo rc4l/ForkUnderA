@@ -2952,7 +2952,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 					g.velZTic = gameTic;
 					g.haveVelZ = true;
 				}
-				if (shown & SNAPGRP_POS)
+				if (CarriesPlace(shown))
 				{
 					h.posMS = wallMS;
 					h.posTic = gameTic;
@@ -3128,7 +3128,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 
 			// Would-be blind flight, on a record carrying position, against
 			// the replaced state's posTic in game tics.
-			if ((mask & SNAPGRP_POS) != 0)
+			if (CarriesPlace(mask))
 			{
 				const SnapGhostSample & was = g.hist[g.head];
 				const int dt = gameTic - was.posTic;
@@ -3203,9 +3203,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.hist[g.head].serverTic = serverTic;
 			g.hist[g.head].gameTic = gameTic;
 			// Carried forward unless this record brought position.
-			g.hist[g.head].posMS = (mask & SNAPGRP_POS)
+			g.hist[g.head].posMS = CarriesPlace(mask)
 				? wallMS : g.hist[prevHead].posMS;
-			g.hist[g.head].posTic = (mask & SNAPGRP_POS)
+			g.hist[g.head].posTic = CarriesPlace(mask)
 				? gameTic : g.hist[prevHead].posTic;
 			g.hist[g.head].appearTic = (mask & SNAPGRP_APPEAR)
 				? gameTic - (int)st.appearAge : g.hist[prevHead].appearTic;
@@ -3222,7 +3222,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				? gameTic - HeadAgeTics(st.headAge, g_streamVersion) : g.hist[prevHead].headTic;
 			g.hist[g.head].wayTurns = (mask & SNAPGRP_APPEAR) ? st.wayTurns
 				: g.hist[prevHead].wayTurns;
-			if ((mask & SNAPGRP_POS) && RecordEnds(id <= MAXPLAYERS, st.misc))
+			if (CarriesPlace(mask) && RecordEnds(id <= MAXPLAYERS, st.misc))
 				clent_DateEnd(g.hist[g.head], g.hist[prevHead].posTic);
 
 			// A group not carried keeps the previous sample's, event overlay
