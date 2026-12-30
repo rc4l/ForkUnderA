@@ -238,6 +238,11 @@ private:
 	mutable std::vector<int> m_slot;   // [Doruk-Aksoy] each vertex's place among the moves being checked, -1 between checks
 };
 
+// [Doruk-Aksoy] Whether an index is one of `count` things.
+bool ComputeIndexes(int index, int count);
+// [Doruk-Aksoy] Whether every number in a model read from a save names something it has, so nothing made from it writes outside the map's arrays.
+bool ComputeSavedSound(const MapModel &m);
+
 // [Doruk-Aksoy] The corners of a regular polygon, counterclockwise from `angle` radians.
 std::vector<Point> ComputePolygon(const Point &centre, double radius, int corners, double angle);
 

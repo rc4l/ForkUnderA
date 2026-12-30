@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -630,6 +631,58 @@ TEST(LevelEdit, NamesTheVerticesChangesMade)
 	const size_t gone = m.changes.size();
 	ASSERT_TRUE(m.RemoveSector(sector));
 	EXPECT_TRUE(ComputeMadeVertices(m.changes, gone).empty());
+}
+
+TEST(LevelEdit, IndexesOnlyWhatIsThere)
+{
+	EXPECT_TRUE(ComputeIndexes(0, 1));
+	EXPECT_FALSE(ComputeIndexes(-1, 1));
+	EXPECT_FALSE(ComputeIndexes(1, 1));
+}
+
+TEST(LevelEdit, ASavedModelNamesOnlyWhatItHas)
+{
+	MapModel sound = Room();
+	const int inside = sound.AddSector(ComputePolygon(Point{ 40, 40 }, 16, 4, 0), 5), outside = sound.AddSector(ComputePolygon(Point{ 512, 128 }, 32, 4, 0), 6);
+	ASSERT_EQ(inside, 2);
+	ASSERT_EQ(outside, 3);
+	ASSERT_GE(sound.Split(0, 0.5), 0);
+	ASSERT_GE(sound.Split(9, 0.5), 0);
+	ASSERT_TRUE(sound.AddFloor(0, inside, 0, 255));
+	EXPECT_TRUE(ComputeSavedSound(sound));
+	const int added = sound.LoadedLines(), vertices = int(sound.vertices.size()), lines = int(sound.lines.size()), copied = lines - 2;
+	ASSERT_EQ(sound.lines[copied].like, 0);
+
+	const auto refuses = [&sound](const std::function<void(MapModel &)> &damage) {
+		MapModel m = sound;
+		damage(m);
+		return !ComputeSavedSound(m);
+	};
+	for (int bad : { -1, 2, 1 << 30 })
+		EXPECT_TRUE(refuses([bad](MapModel &m) { m.added[0].like = bad; })) << bad;
+	for (int bad : { -2, vertices, -1 })
+	{
+		EXPECT_TRUE(refuses([=](MapModel &m) { m.lines[added].v1 = bad; })) << bad;
+		EXPECT_TRUE(refuses([=](MapModel &m) { m.lines[0].v2 = bad; })) << bad;
+	}
+	for (int bad : { -2, sound.sectorCount })
+	{
+		EXPECT_TRUE(refuses([=](MapModel &m) { m.lines[copied].front = bad; })) << bad;
+		EXPECT_TRUE(refuses([=](MapModel &m) { m.lines[copied].back = bad; })) << bad;
+	}
+	for (int bad : { -2, added })
+		EXPECT_TRUE(refuses([=](MapModel &m) { m.lines[copied].like = bad; })) << bad;
+	EXPECT_TRUE(refuses([=](MapModel &m) { m.lines[added].front = -1; }));
+	EXPECT_TRUE(refuses([=](MapModel &m) { m.lines[added].back = 0; }));
+	EXPECT_TRUE(refuses([=](MapModel &m) { m.lines[added].back = -1; }));
+	for (int bad : { -1, sound.sectorCount })
+	{
+		EXPECT_TRUE(refuses([=](MapModel &m) { m.floors[0].sector = bad; })) << bad;
+		EXPECT_TRUE(refuses([=](MapModel &m) { m.floors[0].control = bad; })) << bad;
+	}
+	for (int bad : { -1, lines })
+		EXPECT_TRUE(refuses([=](MapModel &m) { m.floors[0].master = bad; })) << bad;
+	EXPECT_FALSE(refuses([](MapModel &m) { m.floors[0].master = -1; m.floors[0].loaded = true; }));
 }
 
 TEST(LevelEdit, PushSpotsStartAlongThePush)
