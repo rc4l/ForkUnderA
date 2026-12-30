@@ -107,10 +107,17 @@ bool zx::netsnapshot::ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageT
 }
 
 bool zx::netsnapshot::ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics,
-	bool bFresh)
+	bool bFresh, bool bHere)
 {
 	return bNamesChain && (bInChain == false) && (ageTics >= 0)
-		&& (ageTics <= (bFresh ? SNAP_MS_SLACK : SNAP_HEAD_HORIZON));
+		&& (ageTics <= ((bFresh && (bHere == false)) ? SNAP_MS_SLACK : SNAP_HEAD_HORIZON));
+}
+
+bool zx::netsnapshot::ComputeMsBeganHere(int tic, int firstTic, bool bAgain, bool bDetour,
+	int detourTic)
+{
+	return (tic >= firstTic) && (bAgain == false)
+		&& ((bDetour == false) || (detourTic < tic - SNAP_HEAD_HORIZON));
 }
 
 bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest, int lap)
@@ -124,6 +131,11 @@ bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest, int
 int zx::netsnapshot::ComputeMsLappedSlack(int slack, int ranClock, int clock, bool lapped)
 {
 	return (lapped && (ranClock < clock) && (ranClock >= clock - slack)) ? clock - ranClock - 1 : slack;
+}
+
+bool zx::netsnapshot::ComputeMsLoopBegan(int headTic, int entryTic)
+{
+	return (headTic < entryTic) && (entryTic - headTic <= SNAP_MS_CATCHUP);
 }
 
 bool zx::netsnapshot::ComputeTerminalReentry(int restTic, int entryTic, bool lapped)

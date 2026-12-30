@@ -9,6 +9,30 @@
 
 namespace zx { namespace visibility {
 
+// [Doruk-Aksoy] P_GetLineSide: 1 behind the line, -1 in front of it, 0 on it.
+static int LineSide(long long x, long long y, const MirrorLine &l)
+{
+	const double v = double(y - l.y1) * double(l.x2 - l.x1) + double(l.x1 - x) * double(l.y2 - l.y1), onLine = 65536.0;
+	return v < -onLine ? -1 : v > onLine ? 1 : 0;
+}
+
+// [Doruk-Aksoy] An end on the other line's own straight goes by the other end.
+static void SettleSides(int &a, int &b)
+{
+	if (a == 0) a = b;
+	else if (b == 0) b = a;
+}
+
+bool ComputeMirrorSkipsLine(const MirrorLine &line, const MirrorLine &mirror, long long eyeX, long long eyeY)
+{
+	int side1 = LineSide(line.x1, line.y1, mirror), side2 = LineSide(line.x2, line.y2, mirror);
+	SettleSides(side1, side2);
+	if (side1 == side2) return side1 >= 0;
+	int glass1 = LineSide(mirror.x1, mirror.y1, line), glass2 = LineSide(mirror.x2, mirror.y2, line);
+	SettleSides(glass1, glass2);
+	return glass1 == glass2 && LineSide(eyeX, eyeY, line) != glass1;
+}
+
 // [rc4l] FLOAT2FIXED, a 32-bit xs_Fix<16> widened to the engine's 64-bit fixed point.
 static long long ToFix16(double v) { return ComputeXsFix(v, 16); }
 

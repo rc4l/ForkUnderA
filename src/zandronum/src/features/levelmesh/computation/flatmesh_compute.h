@@ -184,8 +184,13 @@ bool ComputeStackNests(int walkPlane, int plane, int depth);
 // [Doruk-Aksoy] Whether a pass paints a stacked view seen through `parent` (-1 for the player's view): the player's pass its own, a stacked view's pass (passSlot) those seen through it.
 bool ComputeStackPaintedInPass(int parent, bool mainView, int passSlot);
 
-// [rc4l] The sky-surface lists a GL scene walk can fill: the player's view, a camera texture's, every mirror walk's together, one per stacked view from kSkyCaptureStack, or none.
-enum { kSkyCaptureNone = -1, kSkyCaptureMain = 0, kSkyCaptureCamera = 1, kSkyCaptureMirror = 2, kSkyCaptureStack = 3 };
+// [rc4l] The sky-surface lists a GL scene walk can fill: the player's view, a camera texture's, every mirror walk's together, every skybox walk's together, one per stacked view from kSkyCaptureStack, or none.
+enum { kSkyCaptureNone = -1, kSkyCaptureMain = 0, kSkyCaptureCamera = 1, kSkyCaptureMirror = 2, kSkyCaptureSkybox = 3, kSkyCaptureStack = 4 };
+
+// [Doruk-Aksoy] The vertices of a shared sky list one view's walk added, the view being a mirror view's id or the player's own skybox's step (ComputeSkyboxStep).
+struct SkyViewRange { int view, list, first, count; };
+// [Doruk-Aksoy] Where `view`'s range stands in ranges, or -1 for a view that noted none.
+int ComputeSkyViewRange(const std::vector<SkyViewRange> &ranges, int view);
 
 // [rc4l] The sky lists a level with `stackViews` stacked views has.
 int ComputeSkyCaptureLists(int stackViews);
@@ -331,6 +336,16 @@ int ComputeFindMirrorPath(const std::vector<std::vector<int> > &paths, const int
 // [rc4l] The same, the path added when it is new.
 int ComputeAddMirrorPath(std::vector<std::vector<int> > &paths, const int *path, int depth);
 
+// [Doruk-Aksoy] A skybox's step in a path of line mirrors, by its record: below every line and kNoMirrorView, so never either.
+int ComputeSkyboxStep(int record);
+
+// [Doruk-Aksoy] The skyboxes the view down the path of `depth` steps looks into, those of the paths one step longer, in the order they were added: their records into out, at most max; returns how many.
+int ComputeSkyboxesUnder(const std::vector<std::vector<int> > &paths, const int *path, int depth, int *out, int max);
+
+// [Doruk-Aksoy] Whether the view down the path of `depth` steps is seen left to right, an odd number of mirrors deep.
+bool ComputePathMirrored(const int *path, int depth);
+
+// [Doruk-Aksoy] A path through a skybox takes no ray, whose sky is the frame's picture of it.
 // [rc4l] How a traced ray goes from one mirror view to the next, three ints a step: the view it is in, the line mirror it bounces off, and the view it is in after, for each deeper view whose outer view is among the paths.
 void ComputeMirrorSteps(const std::vector<std::vector<int> > &paths, int lineCount, std::vector<int> &out);
 

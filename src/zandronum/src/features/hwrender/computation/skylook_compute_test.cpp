@@ -142,6 +142,17 @@ TEST(SkyLook, TheDomesHorizonSitsWhereItsRowsCrossEyeLevel)
 	EXPECT_FLOAT_EQ(0.f, ComputeSkyHorizonV(1.f, -100000.f, 1.f));
 }
 
+// [Doruk-Aksoy] SSNX MAP16's 329-wide sky went around 3.11 times, turned from UZDoom's and with a seam, and a 2048-wide one half a time.
+TEST(SkyLook, ASkyGoesAroundTheDomeAWholeNumberOfTimes)
+{
+	EXPECT_FLOAT_EQ(4.f, ComputeSkyWraps(256));
+	EXPECT_FLOAT_EQ(3.f, ComputeSkyWraps(329));
+	EXPECT_FLOAT_EQ(1.f, ComputeSkyWraps(1000));
+	EXPECT_FLOAT_EQ(1.f, ComputeSkyWraps(1024));
+	EXPECT_FLOAT_EQ(1.f, ComputeSkyWraps(2048));
+	EXPECT_FLOAT_EQ(1.f, ComputeSkyWraps(0));
+}
+
 // [Doruk-Aksoy] A texture's SKYDEFS layer moves and scales the look, and a foreground sky puts its own layer on top.
 TEST(SkyLook, ASkyDefsSkyAddsItsLayersToTheLook)
 {

@@ -114,6 +114,7 @@ bool DeferUntilMirror(const std::function<void(AActor*)> &run, unsigned int key 
 constexpr unsigned int kSnapEarlyKeyCameraTexture = 0x80000000u;
 // [Kaori-Chani] DeferUntilMirror for a hand-written command that looks its actor up itself: true
 // when `pFound` is NULL and `netID` may still enter as a mirror, so `run` waits for it.
+// [Kaori-Chani] Before the first snapshot any may, as the full update's come ahead of it.
 bool DeferUntilMirrorFor(unsigned int netID, const AActor *pFound,
 	const std::function<void(AActor*)> &run, unsigned int key = 0);
 // [Doruk-Aksoy] features/actor-refs: DeferUntilMirror for fua_NamedExecuteRefs, which also waits until `ready` says its ref arguments' actors are in.
