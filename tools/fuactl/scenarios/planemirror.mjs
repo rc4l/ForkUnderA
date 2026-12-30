@@ -42,7 +42,7 @@ export function buildMirrorBox(floorKeys = { floor_reflect: 0.07 }) {
   return m;
 }
 
-// [Doruk-Aksoy] A floor reaching far before and behind the eye, whose own depth is written just behind it and must never win against it.
+// [Doruk-Aksoy] A floor reaching far before and behind the eye, whose own depth is written before it and must never hide it.
 export function buildWideRoom() {
   const m = new UdmfMap();
   m.room(-4096, -4096, 4096, 4096, { heightfloor: 0, heightceiling: 256, texturefloor: "FLAT1", textureceiling: "CEIL3_5", lightlevel: 200, floor_reflect: 0.07 },

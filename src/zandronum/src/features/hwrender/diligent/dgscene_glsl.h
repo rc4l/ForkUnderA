@@ -61,6 +61,8 @@ static const char *kSceneVSCommon =
 	"layout(location = 28) flat out uvec4 vLayers1;\n"
 	// [Doruk-Aksoy] The drawn actor's fua_Material uniform row plus one, 0 for none (ScenePieceData::actorRow).
 	"layout(location = 29) flat out float vActorRow;\n"
+	// [Doruk-Aksoy] So the depth a reflective plane wrote for itself is equal to its surface's (kScreenSurfVS).
+	"invariant gl_Position;\n"
 	// [Doruk-Aksoy] Over a texture shader, the base's first FUA_ACTOR_LAYER_SHIFT Texture slots then the material's (ComputeOverlayActorLayers, entry for entry).
 	"#ifdef FUA_ACTOR_LAYER_SHIFT\n"
 	"uint fuaRowEntry(uvec4 v, int i) { uint w = v[i >> 1]; return (i & 1) == 0 ? (w & 65535u) : (w >> 16); }\n"

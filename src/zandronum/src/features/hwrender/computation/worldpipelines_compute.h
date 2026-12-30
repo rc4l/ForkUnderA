@@ -46,6 +46,9 @@ struct WorldPipelineDesc
 // [rc4l] What `pipeline` (a WorldPipeline) is built with.
 WorldPipelineDesc ComputeWorldPipelineDesc(int pipeline);
 
+// [Doruk-Aksoy] uzdoom@62afe5f0 hw_drawinfo.cpp RenderScene (DF_LEqual): whether `pipeline` also draws over a depth equal to its own, as the level's translucent surfaces do, a reflective plane having written its depth before it is drawn.
+bool ComputeWorldPipelineDrawsAtEqual(int pipeline);
+
 // [Doruk-Aksoy] Whether `pipeline` draws a GLDEFS shader's pieces with that shader's own program: every one but the red-alpha decals', whose stage never samples through fuaSurfaceTexel.
 bool ComputeWorldPipelineTakesUserShader(int pipeline);
 

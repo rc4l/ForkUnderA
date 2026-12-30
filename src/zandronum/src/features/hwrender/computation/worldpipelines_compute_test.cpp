@@ -38,6 +38,13 @@ TEST(WorldPipelines, EachPipelineIsBuiltForWhatItDraws)
 	EXPECT_STREQ(ComputeWorldPipelineDesc(kWpOpaque).name, ComputeWorldPipelineDesc(kWorldPipelines).name);
 }
 
+// [Doruk-Aksoy] A reflective floor vanishing behind the depth written for it: the level's translucent surfaces pass at an equal depth, and nothing else does.
+TEST(WorldPipelines, OnlyTheLevelsTranslucentSurfacesDrawAtAnEqualDepth)
+{
+	for (int p = -1; p <= kWorldPipelines; p++)
+		EXPECT_EQ(p == kWpTrans || p == kWpAdd, ComputeWorldPipelineDrawsAtEqual(p)) << p;
+}
+
 // [Doruk-Aksoy] Every pipeline but the red-alpha decals' runs a hardware shader's own program, and nothing outside the table does.
 TEST(WorldPipelines, AllButRedAlphaTakeAUserShader)
 {

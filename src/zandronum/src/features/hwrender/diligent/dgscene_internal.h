@@ -737,9 +737,9 @@ const char *PictureVS();
 bool CreatePicturesPSO(const char *name, const char *ps, Diligent::FILTER_TYPE filter, Diligent::TEXTURE_FORMAT dsvFormat,
 	const char *const *pictures, int count, Diligent::RefCntAutoPtr<Diligent::IPipelineState> &pso,
 	Diligent::TEXTURE_FORMAT rtvFormat = Diligent::TEX_FORMAT_UNKNOWN);
-// [Doruk-Aksoy] pictureDiv is how many times smaller than the frame the pictures it paints with are, and farther puts it just behind its place, so the plane's own surface passes LESS over it.
+// [Doruk-Aksoy] pictureDiv is how many times smaller than the frame the pictures it paints with are.
 Diligent::RefCntAutoPtr<Diligent::IPipelineState> CreateScreenSurfacePSO(const char *name,
-	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly = false, int pictureDiv = 1, bool farther = false);
+	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly = false, int pictureDiv = 1);
 bool BindScreenSurfaces(Diligent::IDeviceContext *ctx, Diligent::RefCntAutoPtr<Diligent::IBuffer> &vb,
 	unsigned int &capacity, const TArray<SceneVertex> &sv, Diligent::IPipelineState *pso, const char *name);
 void DrawScreenSurfaceRun(Diligent::IDeviceContext *ctx, Diligent::IShaderResourceBinding *srb, unsigned int first, unsigned int count);

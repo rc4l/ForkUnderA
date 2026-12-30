@@ -137,21 +137,19 @@ bool CreatePicturesPSO(const char *name, const char *ps, Diligent::FILTER_TYPE f
 }
 
 // [rc4l] A surface painted from a picture of the world by its own screen position -- the sky's from the skybox's view, a stacked plane from its view -- and depth-written like any wall.
-#define FUA_SCREEN_SURF_VS(offset) \
-	"#version 450\n" \
-	"layout(location = 0) in vec3 aPos;\n" \
-	"layout(location = 1) in vec2 aUV;\n" \
-	"layout(location = 2) in float aPiece;\n" \
-	FUA_CONSTANTS_GLSL \
-	"layout(location = 0) out vec3 vWorld;\n" \
-	"void main() {\n" \
-	"    vWorld = aPos;\n" \
-	"    gl_Position = uMVP * vec4(aPos, 1.0);\n" \
-	offset \
-	"}\n"
-static const char *kScreenSurfVS = FUA_SCREEN_SURF_VS("");
-// [Doruk-Aksoy] Here and not by a depth bias, whose step grows with a triangle's deepest corner and is huge for one reaching behind the eye.
-static const char *kScreenSurfFartherVS = FUA_SCREEN_SURF_VS("    gl_Position.z += 1e-6 * gl_Position.w;\n");
+static const char *kScreenSurfVS =
+	"#version 450\n"
+	"layout(location = 0) in vec3 aPos;\n"
+	"layout(location = 1) in vec2 aUV;\n"
+	"layout(location = 2) in float aPiece;\n"
+	FUA_CONSTANTS_GLSL
+	"layout(location = 0) out vec3 vWorld;\n"
+	// [Doruk-Aksoy] To the last bit where the world's own shader puts it, so a level surface drawn over its own depth passes LESS_EQUAL.
+	"invariant gl_Position;\n"
+	"void main() {\n"
+	"    vWorld = aPos;\n"
+	"    gl_Position = uMVP * vec4(aPos, 1.0);\n"
+	"}\n";
 // [rc4l] No cut at the horizon: GL fills a sky wall through its stencil over the whole visible wall, below eye level too, which is what hides what stands behind it.
 // [rc4l] A mirror's pass draws these from the main walk, so one beyond the glass, between the reflected eye and the mirror, would paint over the reflection; the clip drops it as it drops the world there.
 static const char *kScreenSurfPS =
@@ -179,7 +177,7 @@ static const char *kScreenSurfDepthPS =
 
 // [rc4l] The pipeline for such surfaces: texType says whether uSky is one fixed picture (the sky) or one per binding (each stacked view).
 Diligent::RefCntAutoPtr<Diligent::IPipelineState> CreateScreenSurfacePSO(const char *name,
-	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly, int pictureDiv, bool farther)
+	Diligent::SHADER_RESOURCE_VARIABLE_TYPE texType, bool depthOnly, int pictureDiv)
 {
 	Diligent::RefCntAutoPtr<Diligent::IPipelineState> pso;
 	auto *dev = GetDevice();
@@ -188,7 +186,7 @@ Diligent::RefCntAutoPtr<Diligent::IPipelineState> CreateScreenSurfacePSO(const c
 	const auto &sd = swap->GetDesc();
 	const std::string ps = ComputePictureDivShader(depthOnly ? kScreenSurfDepthPS : kScreenSurfPS, pictureDiv);
 	Diligent::RefCntAutoPtr<Diligent::IShader> svs, sps;
-	svs = CompileShader(Diligent::SHADER_TYPE_VERTEX, name, farther ? kScreenSurfFartherVS : kScreenSurfVS);
+	svs = CompileShader(Diligent::SHADER_TYPE_VERTEX, name, kScreenSurfVS);
 	sps = CompileShader(Diligent::SHADER_TYPE_PIXEL, name, ps.c_str());
 	if (!svs || !sps) return pso;
 

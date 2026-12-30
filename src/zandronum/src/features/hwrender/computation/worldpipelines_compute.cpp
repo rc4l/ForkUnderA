@@ -44,6 +44,12 @@ WorldPipelineDesc ComputeWorldPipelineDesc(int pipeline)
 	return kDescs[(pipeline >= 0 && pipeline < kWorldPipelines) ? pipeline : kWpOpaque];
 }
 
+bool ComputeWorldPipelineDrawsAtEqual(int pipeline)
+{
+	const WorldPipelineDesc d = ComputeWorldPipelineDesc(pipeline);
+	return d.level && d.blend != kWpBlendNone;
+}
+
 bool ComputeWorldPipelineTakesUserShader(int pipeline)
 {
 	return pipeline >= 0 && pipeline < kWorldPipelines && ComputeWorldPipelineDesc(pipeline).stage != kWpStageRedAlpha;

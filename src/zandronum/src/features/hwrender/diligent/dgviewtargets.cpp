@@ -209,7 +209,7 @@ static bool EnsurePlaneMirrorResources(PlaneViews &views, int planes)
 	}
 	if (!g_pmDepthPSO)
 	{
-		g_pmDepthPSO = CreateScreenSurfacePSO("fua plane mirror depth", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC, true, 1, true);
+		g_pmDepthPSO = CreateScreenSurfacePSO("fua plane mirror depth", Diligent::SHADER_RESOURCE_VARIABLE_TYPE_STATIC, true);
 		if (g_pmDepthPSO) g_pmDepthPSO->CreateShaderResourceBinding(&g_pmDepthSRB, true);
 	}
 	return FitViewPool(views.pictures, (unsigned)planes, g_pmPSO, "uReflection", "fua plane mirror");
