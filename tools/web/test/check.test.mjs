@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageTrimmed, splashReady, CHECKS, LIGHT_VANTAGES, LIT_FLOOR, blankGame, browserOptions, lightTableSends, checkUrl, configuredOnce, crashOffered, crosshairCentred, destroyedAsReleased, dynresFollows, everyFormatPlayed, frameLimited, gpuError, gridMatches, heardAtDistance, heldOnce, judge, marked, notIn, playedOnce, reportSent, saveLoads, savePicture, selectChecks, soakHeld, soundStarts, stoppedOffered, storedQuietly, threadedWithSound } from '../check.mjs';
 import { selftestPassed } from '../check.mjs';
-import { fileNeeded, folderUsed, freedoomPlayed, iwadKept, iwadTaken, linkFailed, wadsRetrieved } from '../check.mjs';
+import { fileNeeded, folderUsed, freedoomPlayed, iwadKept, iwadTaken, linkFailed, siteUsed, wadsRetrieved } from '../check.mjs';
 import { encodePNG } from '../../fuactl/src/pngcore.mjs';
 import { BOXES as POINTLIGHT_BOXES } from '../../fuactl/scenarios/pointlight.mjs';
 
@@ -392,6 +392,14 @@ test("the player's folder feeds a download and keeps one", () => {
   assert.equal(folderUsed({ said, files: ['mymod.wad'] }), 'the folder held mymod.wad after a download');
   assert.equal(folderUsed({ said: 'Downloaded mymod.wad.', files: [] }), 'the download did not look in the folder first');
   assert.equal(folderUsed({ said: said.split('\n')[0], files: [] }), 'the mod in the folder did not reach the engine');
+});
+
+test("a mod on the page's own site is downloaded from it", () => {
+  const got = { said: 'Downloaded sitemod.wad.', asked: ['http://127.0.0.1/wads/sitemod.wad'], size: 12 };
+  assert.equal(siteUsed(got), '');
+  assert.equal(siteUsed({ ...got, asked: [] }), "the page's site was not asked for the mod");
+  assert.equal(siteUsed({ ...got, said: '' }), "the mod on the page's site did not reach the engine");
+  assert.equal(siteUsed({ ...got, size: 0 }), 'the engine was given 0 of its 12 bytes');
 });
 
 test('a link to a server that is not there names its experience, loads its file and says why it failed', () => {
