@@ -167,6 +167,7 @@ TEST(BlockCallReturnsState, OnlyUZDoomsStateReturningActions)
 	EXPECT_FALSE(ComputeCallReturnsState("a_checkforresurrection", true)) << "names ignore case";
 	EXPECT_FALSE(ComputeCallReturnsState("MBF21_JumpIfHealthBelow", true)) << "UZDoom's SetState in a void action";
 	EXPECT_FALSE(ComputeCallReturnsState("A_Chase", true));
+	EXPECT_FALSE(ComputeCallReturnsState("A_fua_Chase", true));
 	EXPECT_FALSE(ComputeCallReturnsState("A_SpawnItemEx", false)) << "no state, no state back";
 }
 

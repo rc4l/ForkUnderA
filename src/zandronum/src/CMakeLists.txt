@@ -1883,6 +1883,7 @@ add_executable( zdoom WIN32
 	features/smart-chase/tools.cpp
 	features/smart-chase/ways.cpp
 	features/smart-chase/world.cpp
+	features/fine-chase/finechase.cpp
 	features/smooth-steps/smoothsteps.cpp
 	features/swept-missiles/sweptmove.cpp
 	features/blockmap-filter/cellarrays.cpp

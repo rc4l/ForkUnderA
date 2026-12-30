@@ -26,7 +26,14 @@ namespace {
 // [Doruk-Aksoy] The tic the last glide was made in: once it is over the copy reads no actor's FuaStep, a cold field.
 int g_lastGlide = -1000;
 
-// [Doruk-Aksoy] The tics until a monster's next state, past states that last none.
+// [Doruk-Aksoy] Who is drawn so goes by the rule sv_fua_smartchase has for who follows maps, and a walker of A_fua_Chase needs no flag.
+bool Glides(const AActor *actor)
+{
+	return zx::smartchase::ComputeFollows(cl_fua_smoothsteps, (actor->fua_flags & FUAF_SMOOTHSTEPS) != 0 || actor->FuaCourse.awake, (actor->fua_flags & FUAF_NOSMOOTHSTEPS) != 0);
+}
+
+} // namespace
+
 int TicsAhead(const AActor *actor)
 {
 	int tics = actor->tics;
@@ -39,13 +46,17 @@ int TicsAhead(const AActor *actor)
 	return tics;
 }
 
-// [Doruk-Aksoy] Who is drawn so goes by the rule sv_fua_smartchase has for who follows maps.
-bool Glides(const AActor *actor)
+TurnWatch::TurnWatch(AActor *actor) : actor(actor), from(actor->angle)
 {
-	return zx::smartchase::ComputeFollows(cl_fua_smoothsteps, (actor->fua_flags & FUAF_SMOOTHSTEPS) != 0, (actor->fua_flags & FUAF_NOSMOOTHSTEPS) != 0);
 }
 
-} // namespace
+TurnWatch::~TurnWatch()
+{
+	if (actor->angle == from || !(actor->flags3 & MF3_ISMONSTER) || nomonsterinterpolation || zx::net::IsServer() || !Glides(actor))
+		return;
+	actor->FuaTurn = ComputeTurnGlide(actor->FuaTurn, actor->PrevAngle, from, actor->angle, level.maptime, TicsAhead(actor));
+	g_lastGlide = level.maptime;
+}
 
 void Stepped(AActor *actor, fixed_t fromX, fixed_t fromY, fixed_t fromZ)
 {
@@ -66,6 +77,7 @@ void Follow(AActor *actor, const AActor *reference)
 void Forget(AActor *actor)
 {
 	actor->FuaStep.tics = 0;
+	actor->FuaTurn.tics = 0;
 }
 
 void Place(const AActor &live, fixed_t &x, fixed_t &y, fixed_t &z, fixed_t &prevX, fixed_t &prevY, fixed_t &prevZ)
@@ -84,6 +96,17 @@ void Place(const AActor &live, fixed_t &x, fixed_t &y, fixed_t &z, fixed_t &prev
 	x += fixed_t::FromRaw(end.x);
 	y += fixed_t::FromRaw(end.y);
 	z += fixed_t::FromRaw(end.z);
+}
+
+bool PlaceTurn(const AActor &live, uint32_t &angle, uint32_t &prevAngle)
+{
+	const int tic = level.maptime - 1;
+	int32_t begin, end;
+	if (uint32_t(tic - g_lastGlide) >= uint32_t(kMostGlideTics) || cl_fua_smoothsteps <= 0 || live.FuaTurn.tics == 0 || !ComputeTurnOffsets(live.FuaTurn, tic, begin, end))
+		return false;
+	prevAngle = (tic == live.FuaTurn.start ? live.angle : live.PrevAngle) + (uint32_t)begin;
+	angle += (uint32_t)end;
+	return true;
 }
 
 }} // namespace zx::smoothsteps

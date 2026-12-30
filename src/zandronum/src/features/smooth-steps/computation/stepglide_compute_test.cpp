@@ -105,3 +105,63 @@ TEST(SmoothSteps, AJumpTooLongToKeepIsNotDrawnOut)
 	EXPECT_EQ(0, StepX(StepGlide(), 0, 40000 * U, 5, 3).tics);
 	EXPECT_EQ(0, StepX(StepGlide(), 40000 * U, 0, 5, 3).tics);
 }
+
+namespace {
+
+const uint32_t DEG = 11930465;
+
+// [Doruk-Aksoy] The facing a monster turned to is drawn at as a tic begins and ends.
+void DrawnTurn(const TurnGlide &glide, uint32_t facing, int tic, uint32_t &begin, uint32_t &end)
+{
+	int32_t b = 0, e = 0;
+	if (!ComputeTurnOffsets(glide, tic, b, e))
+		b = e = 0;
+	begin = facing + (uint32_t)b;
+	end = facing + (uint32_t)e;
+}
+
+} // namespace
+
+TEST(SmoothSteps, ATurnIsDrawnEvenlyOverItsTics)
+{
+	const TurnGlide glide = ComputeTurnGlide(TurnGlide(), 10 * DEG, 10 * DEG, 50 * DEG, 100, 4);
+	uint32_t begin, end;
+	for (int k = 0; k < 4; k++)
+	{
+		DrawnTurn(glide, 50 * DEG, 100 + k, begin, end);
+		EXPECT_EQ((10 + 10 * k) * DEG, begin);
+		EXPECT_EQ((20 + 10 * k) * DEG, end);
+	}
+	int32_t b, e;
+	EXPECT_FALSE(ComputeTurnOffsets(glide, 104, b, e));
+	EXPECT_FALSE(ComputeTurnOffsets(glide, 99, b, e));
+}
+
+TEST(SmoothSteps, ATurnGoesTheShortWayAndForSoManyTicsAtMost)
+{
+	const TurnGlide glide = ComputeTurnGlide(TurnGlide(), 0u - 10 * DEG, 0u - 10 * DEG, 10 * DEG, 5, 40);
+	EXPECT_EQ(-20 * (int32_t)DEG, glide.off);
+	EXPECT_EQ(kMostTurnTics, glide.tics);
+	EXPECT_EQ(1, ComputeTurnGlide(TurnGlide(), 0, 0, DEG, 5, -1).tics);
+}
+
+TEST(SmoothSteps, ATurnCutShortGoesOnFromWhereItIsDrawn)
+{
+	const TurnGlide first = ComputeTurnGlide(TurnGlide(), 0, 0, 40 * DEG, 100, 4);
+	// [Doruk-Aksoy] Two tics in it is drawn at 20 degrees, where the next turn takes over.
+	const TurnGlide next = ComputeTurnGlide(first, 40 * DEG, 40 * DEG, 60 * DEG, 102, 4);
+	uint32_t begin, end;
+	DrawnTurn(next, 60 * DEG, 102, begin, end);
+	EXPECT_EQ(20 * DEG, begin);
+	EXPECT_EQ(30 * DEG, end);
+}
+
+TEST(SmoothSteps, ASecondTurnInATicStartsWhereTheFirstDid)
+{
+	const TurnGlide first = ComputeTurnGlide(TurnGlide(), 0, 0, 20 * DEG, 100, 4);
+	const TurnGlide both = ComputeTurnGlide(first, 0, 20 * DEG, 40 * DEG, 100, 4);
+	uint32_t begin, end;
+	DrawnTurn(both, 40 * DEG, 100, begin, end);
+	EXPECT_EQ(0u, begin);
+	EXPECT_EQ(10 * DEG, end);
+}
