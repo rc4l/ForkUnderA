@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SPOTS, spotOf } from "../scenarios/netlastframes.mjs";
 import { CASES, CONFIGS, EVERY, FREEZE_MS, KINDS, REST, SHAPES, buildRemakeFramesPk3, framesText,
-  missedFaults, twiceFaults } from "../scenarios/netremakeframes.mjs";
+  gapTo, missedFaults, twiceFaults } from "../scenarios/netremakeframes.mjs";
 
 test("each kind of actor has each shape, a rest before every Stop", () => {
   assert.equal(CASES.length, KINDS.length * SHAPES.length);
@@ -17,7 +17,10 @@ test("each kind of actor has each shape, a rest before every Stop", () => {
 });
 
 test("a remake falls in the rest, and a freeze outlasts a ring's 16 tics", () => {
-  assert.ok(EVERY.remake < REST);
+  const gaps = Array.from({ length: 7 }, (_, n) => gapTo("remake", n));
+  assert.deepEqual([...gaps].sort((a, b) => a - b), [5, 6, 7, 8, 9, 10, 11]);
+  assert.ok(Math.max(...gaps) < REST);
+  assert.equal(gapTo("freeze", 3), EVERY.freeze);
   assert.ok(FREEZE_MS * 35 / 1000 > 16);
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.lag ?? "", typeof c.meanwhile]),
     [["snap3remake", "200", "function"], ["snap3freeze", "", "function"],

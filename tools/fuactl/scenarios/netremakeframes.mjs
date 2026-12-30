@@ -29,7 +29,10 @@ ${c.end.map((w) => (w === "Rest" ? `    TNT1 A ${REST}\n` : endText([w]))).join(
 
 // [Kaori-Chani] Till the last column's actors ended: each client's mirrors dropped again and again,
 // or each client held for a frame longer than the 16 tics a ring lasts, a few times over.
-export const FREEZE_MS = 700, EVERY = { remake: 8, freeze: 30 };
+export const FREEZE_MS = 700, EVERY = { remake: 5, freeze: 30 };
+// [Kaori-Chani] The tics to the next one, 5 to 11 for a remake, as an even beat fell on the same
+// moment of every column's actors and lost none or most of them by the run's luck.
+export const gapTo = (what, n) => EVERY[what] + ((what === "remake") ? (n * 3) % 7 : 0);
 const TICS = SPOTS * GAP + 2 * STAY + REST + 26;
 const whatHappens = { remake: async (m) => (/mirrors dropped/.test(String(await cap.exec(m.c,
   "fua_csnap_remake", { quietMs: 60 }))) ? 1 : 0), freeze: async (m) => {
@@ -40,9 +43,9 @@ const whatHappens = { remake: async (m) => (/mirrors dropped/.test(String(await 
 export const meanwhile = (what) => async (set) => {
   const done = set.clients.map(() => 0), sc = set.server.c;
   const tic = async () => Number((await sc.rpc("sim.tic")).leveltime), from = await tic();
-  while ((await tic()) - from < TICS) {
+  for (let n = 0; (await tic()) - from < TICS; ++n) {
     await Promise.all(set.clients.map(async (m, i) => { done[i] += await whatHappens[what](m); }));
-    await cap.waitTics(sc, EVERY[what]);
+    await cap.waitTics(sc, gapTo(what, n));
   }
   return set.clients.flatMap((m, i) => (done[i] ? [] : [`${who(m)}: no ${what} took hold`]));
 };
