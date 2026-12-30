@@ -1277,7 +1277,7 @@ static void RenderMirrorNode(Diligent::IDeviceContext *ctx, unsigned i, int leve
 	const StackPictureScope stackPictures;
 	// [Doruk-Aksoy] In MESH space: x and z there are the map's x and y.
 	float glass[4] = { m.nx, 0.f, m.ny, -m.d };
-	if (glass[3] == 0.f) glass[3] = 0.0001f;   // w == 0 means "off"
+	if (glass[3] == 0.f) glass[3] = 0.0001f;   // [Doruk-Aksoy] w == 0 means "off".
 	// [Doruk-Aksoy] And the reflective floors and ceilings it shows, a level deeper as GL's portals count them.
 	const bool showsPlanes = showsStacks && zx::hwrender::ComputeMirrorLevelDrawn(level + 1, r_mirror_recursions);
 	WithEye(reflected, [&] {

@@ -144,8 +144,6 @@ static const char *kScreenSurfVS =
 	"layout(location = 2) in float aPiece;\n"
 	FUA_CONSTANTS_GLSL
 	"layout(location = 0) out vec3 vWorld;\n"
-	// [Doruk-Aksoy] To the last bit where the world's own shader puts it, so a level surface drawn over its own depth passes LESS_EQUAL.
-	"invariant gl_Position;\n"
 	"void main() {\n"
 	"    vWorld = aPos;\n"
 	"    gl_Position = uMVP * vec4(aPos, 1.0);\n"

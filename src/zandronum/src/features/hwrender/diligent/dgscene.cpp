@@ -1935,7 +1935,6 @@ void DrawWorld(Diligent::IDeviceContext *ctx)
 	DrawStackSurfaces(ctx);
 
 	DrawPlaneMirrorSurfaces(ctx);
-	DrawPlaneMirrorDepth(ctx);
 	DrawLineMirrorSurfaces(ctx);
 
 	// [rc4l] Then everything that blends -- translucent 3D floors, translucent middle textures and

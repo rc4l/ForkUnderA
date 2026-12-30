@@ -21,6 +21,7 @@ enum WorldPipeline
 	kWpTransHud, kWpAddHud, kWpFuzzHud, kWpRevSubHud, kWpSubHud,   // [rc4l] a blended HUD model, writing depth as GL's HUD step does so it hides its own far side
 	kWpMultiplyNoCull, kWpInvMultiplyNoCull, kWpColorBlendNoCull, kWpSourceNoCull, kWpColorAddNoCull,   // [Doruk-Aksoy] sprites and models in UZDoom's colour styles
 	kWpMultiplyHud, kWpInvMultiplyHud, kWpColorBlendHud, kWpSourceHud, kWpColorAddHud,                  // [Doruk-Aksoy] and HUD models in them
+	kWpTransSolid,                                   // [Doruk-Aksoy] a reflective plane's translucent surface over its reflection, writing depth as the two together hide what is behind them
 	kWorldPipelines
 };
 
@@ -40,14 +41,17 @@ struct WorldPipelineDesc
 	int  blend;       // [rc4l] a kWpBlend* value; anything blended writes no depth unless depthWrite says so
 	bool level;       // [rc4l] draws the level's own surfaces, which take fua_dg_cull's culling; the others draw the dynamic stream
 	bool depthBias;   // [rc4l] a decal's
-	bool depthWrite;  // [rc4l] blended and still writing depth, a HUD model's
+	bool depthWrite;  // [rc4l] blended and still writing depth, a HUD model's or a reflective plane's
 };
 
 // [rc4l] What `pipeline` (a WorldPipeline) is built with.
 WorldPipelineDesc ComputeWorldPipelineDesc(int pipeline);
 
-// [Doruk-Aksoy] uzdoom@62afe5f0 hw_drawinfo.cpp RenderScene (DF_LEqual): whether `pipeline` also draws over a depth equal to its own, as the level's translucent surfaces do, a reflective plane having written its depth before it is drawn.
+// [Doruk-Aksoy] uzdoom@62afe5f0 hw_drawinfo.cpp RenderScene (DF_LEqual): whether `pipeline` also draws over a depth equal to its own, as the level's translucent surfaces do, such as a second layer on a reflective plane, whose depth is written.
 bool ComputeWorldPipelineDrawsAtEqual(int pipeline);
+
+// [Doruk-Aksoy] Whether a surface in blend mode `blendMode` is painted over its reflection with kWpTransSolid ahead of the translucent pass: a reflective plane's translucent one, an additive one staying in that pass.
+bool ComputePaintsSolid(bool reflective, int blendMode);
 
 // [Doruk-Aksoy] Whether `pipeline` draws a GLDEFS shader's pieces with that shader's own program: every one but the red-alpha decals', whose stage never samples through fuaSurfaceTexel.
 bool ComputeWorldPipelineTakesUserShader(int pipeline);

@@ -18,13 +18,13 @@ TEST(WorldPipelines, EachPipelineIsBuiltForWhatItDraws)
 	{
 		const WorldPipelineDesc d = ComputeWorldPipelineDesc(p);
 		names.insert(d.name);
-		EXPECT_EQ(p <= kWpAdd || p == kWpMaskedGBuffer, d.level) << d.name;
+		EXPECT_EQ(p <= kWpAdd || p == kWpMaskedGBuffer || p == kWpTransSolid, d.level) << d.name;
 		EXPECT_EQ((p >= kWpMaskedDecal && p <= kWpAddRedAlpha) || p == kWpFuzzDecal, d.depthBias) << d.name;
 		EXPECT_EQ(p == kWpFuzzNoCull || p == kWpFuzzDecal || p == kWpFuzzHud, d.blend == kWpBlendFuzz) << d.name;
 		EXPECT_EQ((p >= kWpTransHud && p <= kWpSubHud) || p >= kWpMultiplyHud, d.depthWrite) << d.name;
 		EXPECT_EQ(p == kWpRevSubNoCull || p == kWpSubNoCull || p == kWpRevSubHud || p == kWpSubHud,
 			d.blend == kWpBlendRevSub || d.blend == kWpBlendSub) << d.name;
-		EXPECT_EQ(p >= kWpMultiplyNoCull, d.blend >= kWpBlendMultiply) << d.name;
+		EXPECT_EQ(p >= kWpMultiplyNoCull && p != kWpTransSolid, d.blend >= kWpBlendMultiply) << d.name;
 	}
 	EXPECT_EQ((size_t)kWorldPipelines, names.size());
 	EXPECT_EQ(kWpStageOpaque, ComputeWorldPipelineDesc(kWpOpaque).stage);
@@ -38,11 +38,25 @@ TEST(WorldPipelines, EachPipelineIsBuiltForWhatItDraws)
 	EXPECT_STREQ(ComputeWorldPipelineDesc(kWpOpaque).name, ComputeWorldPipelineDesc(kWorldPipelines).name);
 }
 
-// [Doruk-Aksoy] A reflective floor vanishing behind the depth written for it: the level's translucent surfaces pass at an equal depth, and nothing else does.
+// [Doruk-Aksoy] A second layer vanishing on a reflective floor, which writes its depth: the level's translucent surfaces pass at an equal depth, and nothing else does.
 TEST(WorldPipelines, OnlyTheLevelsTranslucentSurfacesDrawAtAnEqualDepth)
 {
 	for (int p = -1; p <= kWorldPipelines; p++)
-		EXPECT_EQ(p == kWpTrans || p == kWpAdd, ComputeWorldPipelineDrawsAtEqual(p)) << p;
+		EXPECT_EQ(p == kWpTrans || p == kWpAdd || p == kWpTransSolid, ComputeWorldPipelineDrawsAtEqual(p)) << p;
+}
+
+// [Doruk-Aksoy] A sprite's foot showing through a reflective floor: its translucent surface hides what is behind it, one that adds, an opaque one and one that reflects nothing do not.
+TEST(WorldPipelines, AReflectivePlanesTranslucentSurfaceIsPaintedSolid)
+{
+	EXPECT_TRUE(ComputePaintsSolid(true, 1));
+	EXPECT_FALSE(ComputePaintsSolid(true, 0));
+	EXPECT_FALSE(ComputePaintsSolid(true, 2));
+	EXPECT_FALSE(ComputePaintsSolid(false, 1));
+	const WorldPipelineDesc plain = ComputeWorldPipelineDesc(kWpTrans), solid = ComputeWorldPipelineDesc(kWpTransSolid);
+	EXPECT_EQ(plain.stage, solid.stage);
+	EXPECT_EQ(plain.blend, solid.blend);
+	EXPECT_FALSE(plain.depthWrite);
+	EXPECT_TRUE(solid.depthWrite);
 }
 
 // [Doruk-Aksoy] Every pipeline but the red-alpha decals' runs a hardware shader's own program, and nothing outside the table does.

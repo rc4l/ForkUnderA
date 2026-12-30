@@ -1155,7 +1155,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 	{
 		SceneBatch &b = g_scene.batches[g_scene.blendBatches[i]];
 		if (!zx::levelmesh::ComputePassDraws(visBits, visWords, b.walkId, passSlot, walkSlots)) continue;
-		if (b.count == 0) continue;
+		if (b.count == 0 || PaintedAsMirror(b)) continue;
 		// [Doruk-Aksoy] Sorted and layered where the shader draws it, for a piece its lift entry moved since it was baked.
 		float sortZ = b.sortZ, lo = b.minY, hi = b.maxY;
 		zx::levelmesh::ComputeLiftedSortSpan(zx::levelmesh::LevelLifts(), b.liftSlot, sortZ, lo, hi);

@@ -235,6 +235,7 @@ struct SceneBatch
 	int          liftSlot = -1;   // [Doruk-Aksoy] a blended batch's one piece's lift table entry, which moves where it sorts, or -1
 	int          userShader;   // [Doruk-Aksoy] the GLDEFS shader its pieces draw with (ScenePSO), or -1
 	zx::hwrender::WallLine wall;   // [Doruk-Aksoy] a blended batch's one piece's line on the map when it stands upright, which the translucent pass orders the rest by
+	unsigned int paintedIn = 0;   // [Doruk-Aksoy] the last pass that painted this reflective plane solid (PaintedAsMirror)
 };
 
 // [rc4l] One dynamic draw: a contiguous span of this frame's sprite stream sharing a material, a
@@ -589,7 +590,8 @@ bool SceneUpload(FString &report);
 // [rc4l] Mirrors (dgviews.cpp), and reflective planes and stacked views (dgviewtargets.cpp).
 void CollectMirrors();
 void DrawPlaneMirrorSurfaces(Diligent::IDeviceContext *ctx);
-void DrawPlaneMirrorDepth(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] Whether the pass being drawn has painted this batch solid already, which its translucent pass leaves out then.
+bool PaintedAsMirror(const SceneBatch &b);
 void DrawStackSurfaces(Diligent::IDeviceContext *ctx);
 bool EnsureAccelerationStructure();
 bool EnsureMirrorResources();

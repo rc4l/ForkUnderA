@@ -2020,7 +2020,12 @@ void PrewarmUserPipelines()
 	{
 		const SceneBatch &b = g_scene.batches[i];
 		if (b.userShader < 0) continue;
-		if (b.blend != 0) { ask(ComputeBatchPipeline(b.blend), b.userShader); continue; }
+		if (b.blend != 0)
+		{
+			ask(ComputeBatchPipeline(b.blend), b.userShader);
+			if (ComputePaintsSolid(b.mirrorSector >= 0, b.blend)) ask(kWpTransSolid, b.userShader);
+			continue;
+		}
 		ask(kWpMasked, b.userShader);
 		ask(kWpMaskedGBuffer, b.userShader);
 	}
