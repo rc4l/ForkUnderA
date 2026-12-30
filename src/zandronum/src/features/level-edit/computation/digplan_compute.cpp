@@ -311,7 +311,8 @@ void Digger::ChooseJoined()
 {
 	if ((m_blast.flags & kDigNearest) == 0 || m_touched.empty())
 		return;
-	m_touched.assign(1, *std::min_element(m_touched.begin(), m_touched.end(), [this](int a, int b) { return DistanceTo(a) < DistanceTo(b); }));
+	const int nearest = *std::min_element(m_touched.begin(), m_touched.end(), [this](int a, int b) { return DistanceTo(a) < DistanceTo(b); });
+	m_touched.assign(1, nearest);
 }
 
 int Digger::NewLabel(int like, bool blast)
