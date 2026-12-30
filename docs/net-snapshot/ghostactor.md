@@ -617,10 +617,11 @@ Every step a mirror runs, a spawn replay's, a walk's or a catch-up's, out of its
 it, runs its actions where its recorded path had it on that tic (`GhostPathAt`, c44d16): between
 the records about the tic, past the newest along its velocity, and before the oldest, a new
 mirror's seed, back along that one's; a missile's from its Death on where that has it.
-Placed there, it isn't also moved back by its owed tics, which a record's set and `ms_RunBetween`
-still do, as they place nothing; both moves put a spawn replay's early smoke behind its spawn spot
-(c44h). But a missile that stopped has theirs made where its Death was too (`MsDeadPlace`), as after
-a burst it can be drawn tics short of its hit when the record of its Death is set. A mirror whose
+Placed there, it isn't also moved back by its owed tics; both moves put a spawn replay's early smoke
+behind its spawn spot (c44h). A record's set and `ms_RunBetween` place it there too (`MsSetPlace`),
+all but a missile in flight (`ComputeMsSetOnPath`), which they still move back along its speed: a
+missile after a burst can be drawn tics short of its hit when the record of its Death is set, and
+a climbing actor moved back by its owed tics had its first effect a tic too low. A mirror whose
 places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`),
 as every step would spawn at one spot (c44d12). One whose first record is still its spawn state's
 walks from when that was told instead, up to 16 tics (`ComputeMsFirstLate`, logged `first late`),
@@ -1536,7 +1537,7 @@ state pointer:
   within `SNAP_MS_SLACK` of it share.
 - `ComputeMsLaps`: the timed states a loop went through between a mirror's own and a record's, and
   their tics (`SnapMsStop`, `SnapMsLapWalk`). `ComputeMsEntryOn`: the ring's entry of a state on a
-  tic.
+  tic. `ComputeMsSetOnPath`: whether a record's frames run on the recorded path.
 - `ComputeMsLappedSlack`: the run-once slack, under the tics since a loop's last pass.
   `ComputeTerminalReentry`: whether an event lets a mirror go from its rest.
 - `ComputeMsReachesBranching`, `ComputeMsBranchWalk`: the reach that also enters each target of a
@@ -1994,7 +1995,7 @@ record; its shot configs, inline and on the game thread, have the player fire a 
 tic, in windows the shot log holds, through a target a script steps once and removes a tic later,
 the smoothing still owing, and no shot inside the target's hold may hit it.
 The lane `tools/fuactl/scenarios/netclimbframes.mjs` has actors make effects as they go straight
-up, each at the height the server's was at on its tic.
+up, each at the height the server's was at on its tic, one as soon as its climb begins.
 The lane `tools/fuactl/scenarios/netlapframes.mjs` has trails, barrels and monsters go round a loop
 an `A_Jump(256)` closes, laps of 1 and 3 tics: each lap's two effects once and within a tic of the
 server's. `tools/fuactl/scenarios/nettwojumpframes.mjs` has two jumps to one label a tic apart.

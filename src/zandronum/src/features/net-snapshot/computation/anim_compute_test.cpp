@@ -1411,6 +1411,15 @@ TEST(SnapshotAnim, ALaterLapsRecordTellsTheLapsBetween)
 	EXPECT_EQ(-1, ComputeMsLaps(2, 100, 6, 102, apart, out)) << "by either of two stops";
 }
 
+// [Kaori-Chani] A flying missile's frames alone aren't run on its path.
+TEST(SnapshotAnim, ARecordsFramesRunOnThePathButAFlyingMissiles)
+{
+	EXPECT_TRUE(ComputeMsSetOnPath(false, false)) << "one climbing";
+	EXPECT_TRUE(ComputeMsSetOnPath(false, true));
+	EXPECT_TRUE(ComputeMsSetOnPath(true, true)) << "a missile's Death";
+	EXPECT_FALSE(ComputeMsSetOnPath(true, false));
+}
+
 // [Doruk-Aksoy] A pass whose first frame no record told is looked for at the labels the ring's own jump frames name, whether the mirror stands before the jump frame, in it, or has walked past it.
 TEST(SnapshotAnim, ALoopsHeadsAreWhatItsJumpFramesName)
 {

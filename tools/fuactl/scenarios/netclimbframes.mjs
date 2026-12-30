@@ -1,5 +1,6 @@
 // [Kaori-Chani] Actors that make an effect every few tics as they go straight up, a missile and one
-// that isn't, beside a missile that goes sideways as well: exit 0 when each client makes every
+// that isn't, one whose first effect comes a tic into its climb, and a missile that goes sideways
+// as well: exit 0 when each client makes every
 // effect once, at the height the server's actor was at on that tic.
 // [Kaori-Chani] Judged as netlastframes.mjs is, whose markers these are: they rise a unit a tic, so
 // one made at the wrong height reads as early or late.
@@ -16,12 +17,12 @@ const BODY = "\n  Radius 4\n  Height 4";
 export const CASES = [
   { name: "missile up", props: `${BODY}\n  +MISSILE`, x: 0 },
   { name: "floater up", props: BODY, x: 0 },
+  { name: "floater at once", props: BODY, x: 0, atOnce: true },
   { name: "missile aslant", props: `${BODY}\n  +MISSILE`, x: 1 },
 ].map((c) => ({ ...c, kind: "trail", ways: ["ABC"], end: ["A", "Step", "B", "Step", "C", "Step",
   "Stop"] }));
 export const framesText = (c) => `    BAL1 B 1 A_ChangeVelocity(${c.x / 16}, 0, ${CLIMBS})
-    BAL1 B ${STEP}
-${said(TIMED)}    BAL1 C ${STEP} ${mark(TIMED)}
+${c.atOnce ? "" : `    BAL1 B ${STEP}\n`}${said(TIMED)}    BAL1 C ${STEP} ${mark(TIMED)}
 ${c.end.map((w) => (w === "Step" ? `    BAL1 D ${STEP}\n` : endText([w]))).join("")}`;
 
 export const judgeNetplay = (set, label, { config = {} } = {}) => judgeFrames(set, label, config,

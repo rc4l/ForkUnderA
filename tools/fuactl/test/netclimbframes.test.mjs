@@ -12,12 +12,13 @@ test("a tic's climb is more than a marker may be off, below the ceiling and by i
   assert.ok(Math.max(...CASES.map((c) => c.x)) / 16 * tics < WHERE);
 });
 
-test("a missile and another actor go straight up, and one missile aslant", () => {
-  assert.deepEqual(CASES.map((c) => [/MISSILE/.test(c.props), c.x]),
-    [[true, 0], [false, 0], [true, 1]]);
+test("a missile and two others go straight up, one marked at once, and one missile aslant", () => {
+  assert.deepEqual(CASES.map((c) => [/MISSILE/.test(c.props), c.x, Boolean(c.atOnce)]),
+    [[true, 0, false], [false, 0, false], [false, 0, true], [true, 1, false]]);
   for (const c of CASES) {
     const text = framesText(c);
     assert.ok(text.startsWith(`    BAL1 B 1 A_ChangeVelocity(${c.x / 16}, 0, ${CLIMBS})\n`));
+    assert.equal(text.includes(`${CLIMBS})\n    TNT1 A 0`), Boolean(c.atOnce), c.name);
     assert.equal(text.match(new RegExp(`BAL1 D ${STEP}\\n`, "g")).length, 3, c.name);
   }
   assert.ok(buildClimbFramesPk3().toString("latin1").includes("decorate.txt"));

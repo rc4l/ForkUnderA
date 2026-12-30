@@ -1110,6 +1110,10 @@ inline int ComputeMsLoopHeads(const SnapMsRing<State> & ring, const Ops & ops, S
 	return n;
 }
 
+// [Kaori-Chani] Whether a record's frames run where the path was on their tic: a missile's only
+// once it stopped, as a flying one's are run back along its speed.
+bool ComputeMsSetOnPath(bool missile, bool stopped);
+
 // [Kaori-Chani] A timed state a loop went through, and the tic it was entered on.
 template <typename State>
 struct SnapMsStop

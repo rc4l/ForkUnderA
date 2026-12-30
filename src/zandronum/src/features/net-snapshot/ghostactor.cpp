@@ -1473,6 +1473,7 @@ static GhostFlightAt* ghost_FlightOf(unsigned int id, const AActor* pMirror)
 }
 static TMap<const PClass*, unsigned int>	g_msByClass;	// spawned this window
 static int									g_msSetOwed = -1;	// ghost_SetStateSafe spawns, owed this
+static bool									g_msSetOnPath = false;	// [Kaori-Chani] by MsSetPlace
 // [Doruk-Aksoy] features/subtic: the phase and carry of the record being handled (subPhase 0 for none told), whether a set took them, and the state its set enters.
 struct GhostToldSubTic
 {
@@ -7040,7 +7041,7 @@ static unsigned int ghost_SetStateSafe(AActor* pActor, FState* pState, WORD want
 		g_bToldRests = bRested;
 		// [Kaori-Chani] A record's state runs its actions where ms_RecordSet owes them.
 		if (g_msSetOwed >= 0)
-			ms_SetStateSpawning(pActor, pState, (unsigned int)g_msSetOwed);
+			ms_SetStateSpawning(pActor, pState, (unsigned int)g_msSetOwed, g_msSetOnPath);
 		else
 			pActor->SetState(pState, true);
 		g_bToldRests = false;
@@ -7903,24 +7904,25 @@ static int ms_DepartureCut(const AActor* pActor, const FState* pHead, const FSta
 }
 
 namespace {
-// [Kaori-Chani] Stands a missile that stopped where its Death was on the draw's tic while a
-// record's frames run there, as its steps' do (ms_SpawnAt), as it may be drawn short of that yet.
-struct MsDeadPlace
+// [Kaori-Chani] Stands one where its path was on the draw's tic while a record's frames run there,
+// as its steps' do (ms_SpawnAt), as it may be drawn off that; not a missile in flight.
+struct MsSetPlace
 {
 	AActor* const pActor;
 	const fixed_t here[3];
+	bool bOnPath;
 	bool bPlaced;
-	MsDeadPlace(AActor* p, const FState* pState) : pActor(p), here{ p->x, p->y, p->z }
+	MsSetPlace(AActor* p, const FState* pState) : pActor(p), here{ p->x, p->y, p->z }
 	{
 		fixed_t at[3];
-		bPlaced = ((p->GetDefault()->flags & MF_MISSILE) != 0)
-			&& (p->velx == 0) && (p->vely == 0) && (p->velz == 0)
-			&& ms_RunsAhead(pState, p) && ms_PathAt(p, g_msDrawTic, at)
-			&& ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
+		bOnPath = ComputeMsSetOnPath((p->GetDefault()->flags & MF_MISSILE) != 0,
+				(p->velx == 0) && (p->vely == 0) && (p->velz == 0))
+			&& ms_RunsAhead(pState, p) && ms_PathAt(p, g_msDrawTic, at);
+		bPlaced = bOnPath && ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
 		if (bPlaced)
 			ms_PlaceAt(p, at[0], at[1], at[2]);
 	}
-	~MsDeadPlace()
+	~MsSetPlace()
 	{
 		if (bPlaced && ((pActor->ObjectFlags & OF_EuthanizeMe) == 0))
 			ms_PlaceAt(pActor, here[0], here[1], here[2]);
@@ -7941,9 +7943,12 @@ static unsigned int ms_SetAtEntry(AActor* pActor, unsigned int id, FState* pStat
 	g_msDrawFor = pActor;
 	g_msDrawTic = entryTic;
 	g_msDrawId = id;
-	const MsDeadPlace place(pActor, pState);
+	const MsSetPlace place(pActor, pState);
+	const bool bWasOnPath = g_msSetOnPath;
+	g_msSetOnPath = place.bOnPath;
 	const unsigned int aged = ghost_SetStateSafe(pActor, pState, wantSprite, wantFrame, wireTics,
 		ageTics, pAgeRing, pushTic);
+	g_msSetOnPath = bWasOnPath;
 	g_msDrawFor = pWas;
 	g_msDrawTic = wasTic;
 	g_msDrawId = wasId;
@@ -7991,8 +7996,8 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, FState* pFirst, const FS
 		g_msDrawFor = pActor;
 		g_msDrawTic = at[k];
 		g_msDrawId = ring.id;
-		const MsDeadPlace place(pActor, pPath[k]);
-		const bool bAlive = ms_SetStateSpawning(pActor, pPath[k], ms_Owed(at[k]));
+		const MsSetPlace place(pActor, pPath[k]);
+		const bool bAlive = ms_SetStateSpawning(pActor, pPath[k], ms_Owed(at[k]), place.bOnPath);
 		g_msDrawFor = pWas;
 		g_msDrawTic = wasTic;
 		g_msDrawId = wasId;
