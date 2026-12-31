@@ -38,6 +38,13 @@ void ComputeAtlasUV(int x, int y, int w, int h, int pageW, int pageH, float &u, 
 	v = (y + v * h) / (float)pageH;
 }
 
+void ComputeAtlasSpan(int y, int h, int pageH, float &top, float &bottom)
+{
+	float u = 0.f;
+	ComputeAtlasUV(0, y, 0, h, 1, pageH, u, top);
+	ComputeAtlasUV(0, y, 0, h, 1, pageH, u, bottom);
+}
+
 AtlasMiss ComputeAtlasMissReason(const AtlasPieceFacts &f)
 {
 	// [Doruk-Aksoy] A model surface is never a quad and always solid, so those two ask nothing of it; a non-quad's UVs must stay inside, as a quad's sprite UVs do.

@@ -445,6 +445,8 @@ static void ToFFRover(F3DFloor *rover, float x0, float y0, float x1, float y1, z
 	r.kind = rover->flags & (FF_SWIMMABLE | FF_TRANSLUCENT);
 }
 
+side_t *FFControlSide(const F3DFloor *rover) { return rover->master != NULL ? rover->master->sidedef[0] : NULL; }
+
 // [Doruk-Aksoy] A sector's slabs that exist, as the block walk sees them along a span, with each one's engine slab in roverOf; how many, at most `max`.
 static int CollectFFRovers(const sector_t *sec, float x0, float y0, float x1, float y1, int max, zx::surfaces::FFRover *out, F3DFloor **roverOf)
 {
@@ -466,7 +468,7 @@ static bool HasFFloors(const sector_t *sec) { return sec->e != NULL && sec->e->r
 
 bool FFFaceTexture(const seg_t *seg, const F3DFloor *rover, FTextureID &texid, int &texpos)
 {
-	const side_t *mastersd = (rover->master != NULL) ? rover->master->sidedef[0] : NULL;
+	const side_t *mastersd = FFControlSide(rover);
 	if (rover->flags & FF_UPPERTEXTURE)      { texid = seg->sidedef->rc.GetTexture(side_t::top);    texpos = side_t::top; }
 	else if (rover->flags & FF_LOWERTEXTURE) { texid = seg->sidedef->rc.GetTexture(side_t::bottom); texpos = side_t::bottom; }
 	else if (mastersd != NULL)               { texid = mastersd->rc.GetTexture(side_t::mid);        texpos = side_t::mid; }
@@ -643,6 +645,8 @@ static zx::levelmesh::SectorLightRef WallLightGuess(const seg_t *seg, int which,
 	return r;
 }
 
+static bool SegFogBoundary(const seg_t *seg);
+
 static int ReshadeSegFromMap(int segIndex)
 {
 	if (!g_enabled) return -1;
@@ -654,6 +658,7 @@ static int ReshadeSegFromMap(int segIndex)
 
 	SegCache &sc = g_cache[segIndex];
 	if (sc.hasOwnLitPiece) { g_reshadeFF++; return -1; }   // [rc4l] its light is not in bandLight
+	if (SegFogBoundary(seg)) return -1;   // [MGOOOOOO] a fade given since the bake owes it a sheet no piece of it holds
 
 	zx::surfaces::DerivedWallLight lights3[kSideParts];
 	FColormap cmFrom;
@@ -1299,7 +1304,7 @@ int BakeSegFromMap(int segIndex)
 				continue;
 			}
 
-			side_t *mastersd = (rover->master != NULL) ? rover->master->sidedef[0] : NULL;
+			side_t *mastersd = FFControlSide(rover);
 			FTextureID texid;
 			int texpos;
 			if (!FFFaceTexture(seg, rover, texid, texpos)) continue;
@@ -1478,6 +1483,8 @@ static int g_segsReshaded = 0;
 // THIS frame spent rather than what the level has spent since it loaded.
 static double g_invalMsLast = 0.0; static int g_sectorsLast = 0;   // segs that took the light-only path instead of a full re-derive
 static TArray<SectorLook> g_lastLook;
+static TArray<SectorLook> g_lastControl;   // [MGOOOOOO] and of the sector a height transfer draws it from
+static TArray<int> g_sectorFaces;          // [MGOOOOOO] FaceChanges as of the last sweep
 static int g_dirtyNoChange = 0;   // dirty, but nothing that shows on a wall actually differed
 
 double InvalidationMsLastFrame() { return g_invalMsLast; }
@@ -1667,29 +1674,85 @@ static SectorLook LookOf(const sector_t &s)
 	l.ceilPic = s.rc.GetTexture(sector_t::ceiling).GetIndex();
 	l.colormap = s.rc.ColorMap;
 	l.fogDensity = s.rc.FogDensity;
+	for (int p = sector_t::floor; p <= sector_t::ceiling; p++)
+	{
+		PlaneLook &to = l.eachPlane[p];
+		to.light = s.rc.planes[p].Light;
+		to.flags = s.rc.planes[p].Flags;
+		to.alpha = s.rc.planes[p].alpha.Raw();
+		to.reflection = s.rc.reflect[p];
+		to.glowColor = s.rc.planes[p].GlowColor;
+		to.glowHeight = s.rc.planes[p].GlowHeight;
+	}
 	return l;
+}
+
+// [MGOOOOOO] The sector a height transfer in force draws s's planes and light from, or NULL.
+static const sector_t *TransferControl(const sector_t &s) { return zx::fakeflat::ViewDependent(&s) ? s.heightsec : NULL; }
+
+static SectorLook ControlLookOf(const sector_t &s)
+{
+	const sector_t *control = TransferControl(s);
+	return control != NULL ? LookOf(*control) : SectorLook();
+}
+
+// [MGOOOOOO] A sector's changes and those of the sector it is drawn from as one count, which only grows, so a sector out of view owes its bake until a walk reaches it.
+static int ShapeChanges(const sector_t &s)
+{
+	const sector_t *control = TransferControl(s);
+	return s.rcShape + (control != NULL ? control->rcShape : 0);
+}
+
+static int PlacementChanges(const sector_t &s)
+{
+	const sector_t *control = TransferControl(s);
+	return s.rcPlacement + (control != NULL ? control->rcPlacement : 0);
+}
+
+// [MGOOOOOO] The changes of the control lines that texture the sides of a sector's 3D floors as one count, since no walk reaches those lines.
+static int FaceChanges(const sector_t &s)
+{
+	int n = 0;
+	if (s.e == NULL) return n;
+	const TArray<F3DFloor *> &ff = s.e->rcXFloor.ffloors;
+	for (unsigned k = 0; k < ff.Size(); k++)
+		if (const side_t *side = FFControlSide(ff[k])) n += side->rcShape;
+	return n;
 }
 
 // [Doruk-Aksoy] The looks the map bake just drew every sector from, the copy's own, which a later change is measured against.
 static void KeepBakedLooks()
 {
 	g_lastLook.Resize((unsigned)numsectors);
-	for (int i = 0; i < numsectors; i++) g_lastLook[i] = LookOf(sectors[i]);
+	g_lastControl.Resize((unsigned)numsectors);
+	g_sectorFaces.Resize((unsigned)numsectors);
+	for (int i = 0; i < numsectors; i++)
+	{
+		g_lastLook[i] = LookOf(sectors[i]);
+		g_lastControl[i] = ControlLookOf(sectors[i]);
+		g_sectorFaces[i] = FaceChanges(sectors[i]);
+	}
 }
 
-static void ForgetBakedLooks() { g_lastLook.Clear(); }
+static void ForgetBakedLooks()
+{
+	g_lastLook.Clear();
+	g_lastControl.Clear();
+	g_sectorFaces.Clear();
+}
 
 // [rc4l] A sector's change since the last look, re-baking its walls and flats and those of any sector it is a 3D floor in.
 static void InvalidateSector(int s, TArray<int> &fillMoved)
 {
 	if (s < 0 || s >= numsectors || (unsigned)s >= g_sectorDirty.Size()) return;
-	if (!ComputeTakeChange(g_sectorDirty[s], sectors[s].rcShape)) return;
+	if (!ComputeTakeChange(g_sectorDirty[s], ShapeChanges(sectors[s]))) return;
 	g_movedThisFrame++;
 	// [rc4l] fua_dirty says only that a setter ran (SetLightLevel, ChangeLightLevel, SetTexture, SetPlaneTexZ, ChangePlaneTexZ, SetColor, SetFade), and a strobe re-asserts its held level every tic, so a sector whose look did not change is skipped.
-	const SectorLook now = LookOf(sectors[s]);
-	const int change = ComputeSectorRebake(g_lastLook[s], now);
+	const SectorLook now = LookOf(sectors[s]), control = ControlLookOf(sectors[s]);
+	const int change = ::MAX(ComputeSectorRebake(g_lastLook[s], now), ComputeSectorRebake(g_lastControl[s], control));
 	const bool onlyMoved = ComputeSectorOnlyMoved(g_lastLook[s], now);
 	g_lastLook[s] = now;
+	g_lastControl[s] = control;
 	if (change == kSectorSame) { g_dirtyNoChange++; return; }
 	if (change == kSectorMoved) g_dirtyGeometry++; else g_dirtyLightOnly++;
 	// A texture change alters UVs, so only a pure relight may take the reshade path.
@@ -1716,11 +1779,21 @@ static void InvalidateSide(int i, TArray<int> &fillSides)
 	for (int k = 0; k < sides[i].numsegs; k++) RebakeChangedSeg(int(sides[i].segs[k] - segs), true);
 }
 
+// [MGOOOOOO] A sector whose 3D floors' control lines changed: the walls their sides are drawn on, those facing the sector.
+static void InvalidateFaces(int s)
+{
+	if (s < 0 || s >= numsectors || (unsigned)s >= g_sectorFaces.Size()) return;
+	if (!ComputeTakeChange(g_sectorFaces[s], FaceChanges(sectors[s]))) return;
+	const TArray<int> &segList = g_sectorSegs[s];
+	for (unsigned k = 0; k < segList.Size(); k++)
+		if (segs[segList[k]].backsector == &sectors[s]) RebakeChangedSeg(segList[k], true);
+}
+
 // [rc4l] A sector whose floor or ceiling texture a scroller, its interpolation or a script placed: its flats and those of any sector it is a 3D floor in, since no wall is drawn from it.
 static void ReplaceSectorFlats(int s)
 {
 	if (s < 0 || s >= numsectors || (unsigned)s >= g_sectorPlacement.Size()) return;
-	if (ComputeTakeChange(g_sectorPlacement[s], sectors[s].rcPlacement)) ForSectorAndTargets(s, RebakeSectorFlats);
+	if (ComputeTakeChange(g_sectorPlacement[s], PlacementChanges(sectors[s]))) ForSectorAndTargets(s, RebakeSectorFlats);
 }
 
 // [rc4l] Re-bakes from the map every seg and flat of a sector whose look changed, visible or not, so a moved far face never keeps its old quad.
@@ -1748,6 +1821,7 @@ void InvalidateMovedSectors(const WalkedThisFrame *walked)
 	g_bakePass = ++g_bakePassSerial;
 	{ ZX_ZONE("mesh/inval_sectors"); for (int k = 0; k < sectorCount; k++) InvalidateSector(walked != NULL ? walked->sectors[k] : k, fillMoved); }
 	{ ZX_ZONE("mesh/inval_sides"); for (int k = 0; k < sideCount; k++) InvalidateSide(walked != NULL ? walked->sides[k] : k, fillSides); }
+	{ ZX_ZONE("mesh/inval_faces"); for (int k = 0; k < sectorCount; k++) InvalidateFaces(walked != NULL ? walked->sectors[k] : k); }
 	{ ZX_ZONE("mesh/replace_flats"); for (int k = 0; k < sectorCount; k++) ReplaceSectorFlats(walked != NULL ? walked->sectors[k] : k); }
 	if (fillMoved.Size() > 0 || fillSides.Size() > 0) { ZX_ZONE("mesh/fake_planes"); zx::levelmesh::RefreshFakePlanes(fillMoved, fillSides); }
 	{ ZX_ZONE("mesh/settle_walls"); SettleLiftedWalls(); }
