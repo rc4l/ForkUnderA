@@ -56,7 +56,8 @@ to the side it has less far to go. It thinks of dodging at most once in 18 tics,
 ## Flying (`fly.cpp`)
 
 A floating monster of `A_fua_Chase` is moved up and down by `Soar` in place of the engine's floating: it gathers speed
-and slows down over several tics.
+and slows down over several tics, and climbs no faster than it has to for its height to be right when it gets there
+(`ComputeClimbMost`): at least at three quarters of its `FloatSpeed`, at most at one and a half times, three times that in a dive.
 
 - **Edges:** it looks 288 units ahead, by the straight line it flies or along its mapped way (`LookAlong`), and is over a
   floor before it is there.

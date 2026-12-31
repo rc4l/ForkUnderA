@@ -13,7 +13,7 @@ export const DODGERS = [["SnNever", 20390, 0], ["SnHalf", 20391, 50], ["SnAlways
 export const FLYERS = [{ name: "SnSoar", num: 20393, x: 560, props: "fua_BankAngle 30" }, { name: "SnDive", num: 20394, x: 1700, props: "fua_CruiseHeight 160" }];
 export const KINDS = [...DODGERS, ...FLYERS], laneY = (k) => LANE * k + LANE / 2;
 export const PLAYER = [LENGTH - 64, laneY(1)];
-export const CRUISE = 160, PLAYER_TOP = 56, EDGE = 256;
+export const CRUISE = 160, PLAYER_TOP = 56, EDGE = 256, MOST_RISE = 4, MOST_SINK = 9;
 
 const monster = (name, num, speed, props, chase) => `actor ${name} ${num}
 {
@@ -130,6 +130,11 @@ export function judgeFlight(tics) {
     const nearest = Math.min(...t.map(off)), high = Math.max(...t.filter((r) => r.x > LEDGE_X[1] + 200).map((r) => r.z)), low = Math.min(...t.filter((r) => off(r) < 160).map((r) => r.z));
     told.push(`${name} jerk ${jerk.toFixed(2)}, stood ${longest}, ${high.toFixed(0)} down to ${low.toFixed(0)}`);
     if (jerk > 2.5) faults.push(`${name}: its climb changed by ${jerk.toFixed(1)} units in a tic`);
+    // [Doruk-Aksoy] With no ledge before it, it goes up in no hurry and down in a slope.
+    const free = climbs.filter((_, i) => name === "SnDive" && !over(t[i]) && !over(t[i + 1])), rise = Math.max(0, ...free), sink = Math.max(0, ...free.map((c) => -c));
+    if (name === "SnDive") told.push(`rose ${rise.toFixed(1)} and sank ${sink.toFixed(1)} a tic`);
+    if (rise > MOST_RISE) faults.push(`${name}: rose by ${rise.toFixed(1)} units a tic`);
+    if (sink > MOST_SINK) faults.push(`${name}: dropped by ${sink.toFixed(1)} units a tic`);
     if (longest > 7) faults.push(`${name}: stood ${longest} tics at the ledge`);
     if (nearest > 120) faults.push(`${name}: came no nearer than ${nearest.toFixed(0)} units`);
     if (name === "SnDive" && !(high > CRUISE - 20)) faults.push(`${name}: flew ${high.toFixed(0)} units high, not about ${CRUISE + PLAYER_TOP}`);

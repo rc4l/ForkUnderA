@@ -16,6 +16,16 @@ int64_t ComputeClimb(int64_t climb, int64_t gap, int64_t most)
 	return climb + std::min(std::max(wanted - climb, -step), step);
 }
 
+int64_t ComputeClimbMost(int64_t gap, int tics, int64_t least, int64_t most)
+{
+	return std::min(std::max((gap < 0 ? -gap : gap) / std::max(tics, 1), least), most);
+}
+
+int ComputeClimbTics(int64_t ahead, int64_t pace)
+{
+	return (int)std::min<int64_t>(std::max<int64_t>(ahead / std::max<int64_t>(pace, 1) - 12, 0), kMostClimbTics);
+}
+
 int64_t ComputeFlyHeight(int64_t wanted, int64_t floor, int64_t ceiling, int64_t height, int64_t margin)
 {
 	return std::max(std::min(wanted, ceiling - height - margin), std::min(floor + margin, std::max(ceiling - height, floor)));

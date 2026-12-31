@@ -4,13 +4,13 @@ import { apart, buildMap, buildWad, DAMAGE, DODGERS, EDGE, FLYERS, HEALTH, judge
 import { parseUdmf } from "../src/udmf.mjs";
 
 // [Doruk-Aksoy] A flight along its lane: up to this height by the ledge, on at another, down before the player, with a lean while it turns.
-function flight(name, cruise, { step = 5, lean = 0, low = 28, back = name === "SnDive" } = {}) {
+function flight(name, cruise, { step = 5, lean = 0, low = 28, back = name === "SnDive", fast = back ? 3 : 6 } = {}) {
   let { x } = FLYERS.find((k) => k.name === name), z = 28, climb = 0, turned = false;
   return Array.from({ length: TICS }, (_, i) => {
     turned ||= back && x >= PLAYER[0] - 60 && z < low + 2;
     x = Math.min(x + (turned ? -step : step), PLAYER[0] - 60);
     const wanted = turned ? cruise : x < LEDGE_X[1] + 30 ? EDGE + 8 : x < PLAYER[0] - 700 ? cruise : low;
-    climb += Math.max(-1, Math.min(1, Math.max(-6, Math.min(6, (wanted - z) / 8)) - climb));
+    climb += Math.max(-1, Math.min(1, Math.max(-fast, Math.min(fast, (wanted - z) / 8)) - climb));
     z += climb;
     return { x, y: PLAYER[1], z, facing: 0, from: 0, to: i < 80 ? 3 : 0, roll: i < 80 ? (-lean * (40 - Math.abs(i - 40))) / 40 : 0 };
   });
@@ -41,6 +41,8 @@ test("a good flight passes, and each fault is named", () => {
   assert.match(faults({ SnSoar: { lean: -25 } }), /leaned out of its turns/);
   assert.match(faults({ SnSoar: { lean: 45 } }), /leaned by 45 degrees/);
   assert.match(faults({ SnDive: { low: 150 } }), /dived to 1\d\d units only/);
+  assert.match(faults({ SnDive: { fast: 6 } }), /^SnDive: rose by [56]\.\d units a tic$/);
+  assert.match(faults({ SnDive: { fast: 18 } }), /dropped by 1\d\.\d units a tic/);
   assert.match(faults({ SnDive: { back: false } }), /did not fly off after its dive/);
   assert.match(faults({ rows: { SnDive: () => flight("SnDive", 28) } }), /SnDive: flew \d+ units high/);
   assert.match(faults({ rows: { SnSoar: (t) => t.map((r, i) => (i === 200 ? { ...r, z: r.z + 24 } : r)) } }), /climb changed by/);

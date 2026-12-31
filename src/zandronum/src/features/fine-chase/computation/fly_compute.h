@@ -12,6 +12,12 @@ namespace zx { namespace finechase {
 // [Doruk-Aksoy] Its climb a tic after one that brings it nearer to a height this far up, never faster than most: it gathers speed over some tics and slows before it is there, all raw 16.16.
 int64_t ComputeClimb(int64_t climb, int64_t gap, int64_t most);
 
+// [Doruk-Aksoy] The fastest it rises or sinks for a height this far off to be reached in so many tics, between a least and a most.
+int64_t ComputeClimbMost(int64_t gap, int tics, int64_t least, int64_t most);
+// [Doruk-Aksoy] The tics it has to reach its height when what asks for it is so far ahead at this pace a tic, some of them kept in hand to slow down in.
+const int kMostClimbTics = 1050;
+int ComputeClimbTics(int64_t ahead, int64_t pace);
+
 // [Doruk-Aksoy] The height to fly at for one it wants, with the highest floor and the lowest ceiling on its way: over the floor first where not both fit.
 int64_t ComputeFlyHeight(int64_t wanted, int64_t floor, int64_t ceiling, int64_t height, int64_t margin);
 

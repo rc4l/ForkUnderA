@@ -76,6 +76,13 @@ int64_t RoomAlong(AActor *actor, angle_t way, int most)
 	return Trace(actor->x, actor->y, actor->z + actor->height / 2, actor->Sector, finecosine[fine], finesine[fine], 0, most * FRACUNIT, 0, ML_BLOCKING | ML_BLOCKMONSTERS | ML_BLOCKEVERYTHING, actor, hit) ? Sixteenths(hit.Distance) : most * kUnit;
 }
 
+// [Doruk-Aksoy] Whether it is up near the height it last picked, as a dive starts from there.
+bool IsUp(const AActor *actor, int64_t cruise)
+{
+	const Course &course = actor->FuaCourse;
+	return level.maptime < course.heightUntil && Sixteenths(actor->z) > course.height - cruise / 4;
+}
+
 } // namespace
 
 void LookAlong(AActor *actor, const int *cells, int count)
@@ -102,9 +109,12 @@ bool PickHeight(AActor *actor, angle_t heading, int64_t distance)
 		return false;
 	Course &course = actor->FuaCourse;
 	const int now = level.maptime;
+	// [Doruk-Aksoy] Its way forward in a tic.
+	const int64_t pace = Sixteenths(actor->Speed) * chasetrim::StepScale() / std::max(smoothsteps::TicsAhead(actor), 1);
 	const int64_t cruise = (int64_t)actor->GetClass()->Meta.GetMetaInt(AMETA_FuaCruiseHeight) * kUnit;
 	int64_t wanted = Sixteenths(target->z + actor->height / 2);
 	bool dives = false;
+	int due = ComputeClimbTics(distance, pace);
 	if (cruise > 0)
 	{
 		const int64_t off = ComputeAway(Sixteenths(target->x - actor->x), Sixteenths(target->y - actor->y)), touch = Sixteenths(actor->radius + target->radius) + 24 * kUnit;
@@ -115,14 +125,15 @@ bool PickHeight(AActor *actor, angle_t heading, int64_t distance)
 		}
 		// [Doruk-Aksoy] A time further ahead than any it sets is left from another level's clock.
 		else if (!course.diving && (now >= course.diveUntil || now < course.diveUntil - kClimbTics - kClimbMore) &&
-			ComputeDives(off, cruise, P_CheckSight(actor, actor->target, SF_SEEPASTBLOCKEVERYTHING)))
+			ComputeDives(off, cruise, IsUp(actor, cruise) && P_CheckSight(actor, actor->target, SF_SEEPASTBLOCKEVERYTHING)))
 		{
 			course.diving = true;
-			course.diveUntil = now + ComputeDiveTics(off, Sixteenths(actor->Speed) * 3 / 2 * chasetrim::StepScale() / std::max(smoothsteps::TicsAhead(actor), 1));
+			course.diveUntil = now + ComputeDiveTics(off, pace * 3 / 2);
 		}
 		dives = course.diving;
 		if (!dives)
 			wanted = Sixteenths(target->z + target->height) + cruise;
+		due = dives ? ComputeClimbTics(course.diveUntil - now, 1) : kMostClimbTics;
 	}
 	int64_t floor = Sixteenths(actor->floorz), ceiling = Sixteenths(actor->ceilingz);
 	if (!course.direct && course.aheadCeiling != course.aheadFloor)
@@ -130,17 +141,27 @@ bool PickHeight(AActor *actor, angle_t heading, int64_t distance)
 		floor = std::max<int64_t>(floor, course.aheadFloor);
 		ceiling = std::min<int64_t>(ceiling, course.aheadCeiling);
 	}
+	const int64_t tall = Sixteenths(actor->height);
+	// [Doruk-Aksoy] How far ahead the first edge is that it has to go over or under, below 0 without one.
+	int edge = ComputeFlyHeight(wanted, floor, ceiling, tall, kMargin) != wanted ? 0 : -1;
 	const unsigned fine = heading >> ANGLETOFINESHIFT;
 	const int most = (int)std::min<int64_t>((distance + Sixteenths(actor->radius)) / kUnit, kLookAhead);
 	// [Doruk-Aksoy] By its middle and by both its sides.
 	for (int ahead = kLookEvery; ahead <= most; ahead += kLookEvery)
+	{
 		for (int side = -1; side <= 1; side++)
 			RoomAt(actor, actor->x + ahead * finecosine[fine] - side * FixedMul(actor->radius, finesine[fine]), actor->y + ahead * finesine[fine] + side * FixedMul(actor->radius, finecosine[fine]), floor, ceiling);
+		if (edge < 0 && ComputeFlyHeight(wanted, floor, ceiling, tall, kMargin) != wanted)
+			edge = ahead;
+	}
+	if (edge >= 0)
+		due = std::min(due, ComputeClimbTics((edge - kLookEvery) * kUnit - Sixteenths(actor->radius), pace));
 	// [Doruk-Aksoy] Off the ground first, as nothing lifts a flyer that rests on it.
 	if (actor->z <= actor->floorz && wanted > Sixteenths(actor->z) && actor->z + actor->height + FRACUNIT <= actor->ceilingz)
 		actor->z += FRACUNIT;
-	course.height = (int32_t)ComputeFlyHeight(wanted, floor, ceiling, Sixteenths(actor->height), kMargin);
+	course.height = (int32_t)ComputeFlyHeight(wanted, floor, ceiling, tall, kMargin);
 	course.heightUntil = now + kHolds;
+	course.due = now + due;
 	return dives;
 }
 
@@ -173,9 +194,10 @@ bool Soar(AActor *actor)
 	if (!course.awake || !(actor->flags3 & MF3_ISMONSTER))
 		return false;
 	const int left = course.heightUntil - level.maptime;
-	const int64_t wanted = FromSixteenths(left > 0 && left <= kHolds ? course.height : Sixteenths(actor->target->z + actor->height / 2)).Raw();
-	const int64_t most = (int64_t)actor->FloatSpeed.Raw() * (course.diving ? 3 : 1) * 3 / 2;
-	course.climb = (int32_t)ComputeClimb(course.climb, wanted - actor->z.Raw(), most);
+	const bool holds = left > 0 && left <= kHolds;
+	const int64_t wanted = FromSixteenths(holds ? course.height : Sixteenths(actor->target->z + actor->height / 2)).Raw();
+	const int64_t gap = wanted - actor->z.Raw(), quick = (int64_t)actor->FloatSpeed.Raw() * 3 / 2;
+	course.climb = (int32_t)ComputeClimb(course.climb, gap, ComputeClimbMost(gap, holds ? course.due - level.maptime : kMostClimbTics, quick / 2, course.diving ? quick * 3 : quick));
 	// [Doruk-Aksoy] Within a unit of its height it hangs still, and sends nothing.
 	if (std::abs(course.climb) < kRawUnit / 16 && std::abs(wanted - (int64_t)actor->z.Raw()) < kRawUnit)
 	{

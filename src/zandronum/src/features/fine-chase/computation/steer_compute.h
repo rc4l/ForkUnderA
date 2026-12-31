@@ -76,6 +76,7 @@ struct Course
 	uint32_t peel = 0;
 	bool peels = false;
 	int32_t climb;		// a tic, raw 16.16
+	int32_t due;		// the level time it should be at its height
 	int32_t diveUntil;	// the level time its dive ends, or the next may begin
 };
 

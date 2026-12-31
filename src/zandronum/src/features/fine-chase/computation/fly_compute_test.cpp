@@ -38,6 +38,40 @@ TEST(FineChaseFly, ClimbsInOneSmoothCurve)
 	EXPECT_EQ(ComputeClimb(0, 0, 0), 0);
 }
 
+TEST(FineChaseFly, ClimbsNoFasterThanItHasTo)
+{
+	EXPECT_EQ(ComputeClimbMost(300, 60, 3, 18), 5);
+	EXPECT_EQ(ComputeClimbMost(-300, 60, 3, 18), 5);
+	EXPECT_EQ(ComputeClimbMost(300, 600, 3, 18), 3);
+	EXPECT_EQ(ComputeClimbMost(300, 0, 3, 18), 18);
+	EXPECT_EQ(ComputeClimbMost(300, -5, 3, 18), 18);
+	EXPECT_EQ(ComputeClimbTics(400, 4), 88);
+	EXPECT_EQ(ComputeClimbTics(8, 4), 0);
+	EXPECT_EQ(ComputeClimbTics(40, 0), 28);
+	EXPECT_EQ(ComputeClimbTics(1000000, 4), kMostClimbTics);
+}
+
+TEST(FineChaseFly, DivesDownASlopeAndIsThereInTime)
+{
+	const int64_t slowest = 3 * kUnits, fastest = 18 * kUnits, height = 216 * kUnits;
+	for (const int tics : { 47, 80, 130 })
+	{
+		int64_t z = height, climb = 0;
+		const int due = ComputeClimbTics(tics, 1);
+		for (int tic = 0; tic < tics; tic++)
+		{
+			climb = ComputeClimb(climb, -z, ComputeClimbMost(z, due - tic, slowest, fastest));
+			z += climb;
+			// [Doruk-Aksoy] Not down at once and level from there on.
+			if (tic == tics / 3)
+			{
+				EXPECT_GT(z, height * 2 / 5) << tics;
+			}
+		}
+		EXPECT_LT(std::abs(z), 16 * kUnits) << tics;
+	}
+}
+
 TEST(FineChaseFly, KeepsBetweenFloorAndCeiling)
 {
 	EXPECT_EQ(ComputeFlyHeight(100, 0, 1000, 50, 8), 100);
