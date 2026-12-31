@@ -4,13 +4,15 @@ Covers: src/zandronum/src/features/net-snapshot/lead.h, src/zandronum/src/featur
 
 ## Responsibility
 
-Where a player stands a tic after their newest record, guessed from that record. A level-3 client
+Where a player stands a tic after their newest record, guessed from that record. From level 2 a client
 draws every remote player there ([The players' played
 tic](ghostactor.md#the-players-played-tic)), as legacy's pawn moves on by the velocity its command
 set within the tic the command is played, and the server rewinds a shot's targets there, so a hit
-counts where a player was drawn ([design.md](design.md), A18). Below level 3 a client draws the one
-player it watches so, and the server guesses nobody, as no rewind reads it. Each record gives a
-second place, two tics on from it, for a client to draw them at while the next record is late.
+counts where a player was drawn ([design.md](design.md), A18). Below level 2 a client draws the one
+player it watches so, and the server guesses nobody, as no rewind reads it. Below level 3 the guess also
+places every other player's hidden copy, on the share of the next step their mirror will be drawn
+to by the tic's end (`ComputeLeadShare`). Each record gives a second place, two tics on from it, for
+a client to draw them at while the next record is late.
 
 Both sides run `LeadPlayer` and note its place in their history under the tic after the record's
 (`ComputePastNote`): the server as it captures the tic (`snap_NotePast`), a client as it applies the
@@ -50,7 +52,7 @@ snapshot (`SetLeadLookup`). They come to one place because nothing goes into it 
 - **A moving door or lift.** A client's movers run a tic or two ahead of the record, so where one
   opens or shuts the way, or carries the player, the two sides can guess apart while it moves.
 - A script that changes a line's flags reaches a client a tic or so after the server has it.
-- With `cl_buffercommands` off, level 3 draws players by the smoothing instead, so the tic a command
+- With `cl_buffercommands` off, a client draws players by the smoothing instead, so the tic a command
   tells is the nearest along the guesses to where they were drawn.
 - A player held by another body, not a wall, is guessed into it for two tics at most.
 - One sliding to a stop is drawn back by half a unit at most, some four times, as the wire rounds
@@ -83,6 +85,8 @@ The arithmetic (`computation/lead_compute.h`), over a `SnapLeadTold`, the record
   one the other way up.
 - `ComputeLeadOnSlope`, `ComputeLeadLands`: whether the floor at the guess is the slope the record
   stood on, and the height come to there.
+- `ComputeLeadShare`: how much of the next step a smoothed player is drawn on by a tic's end, by when
+  their last step's fold lands (`ComputeSmoothLands`): none before it has, all a tic after.
 
 ## Callers
 
@@ -96,7 +100,8 @@ alone.
   one lost; the velocity alone; the second tic and who has none; the crouch and the corpse; the
   way's steps, which end at the velocity exactly, a wall met partway, slid along, and a corner;
   openings too low, too high and stepped up to, and reversed; and the height off a ledge, onto a
-  floor, under a ceiling and down a slope, and hung from a ceiling; and a crouch's step.
+  floor, under a ceiling and down a slope, and hung from a ceiling; a crouch's step; and the next
+  step's share.
 - `tools/fuactl/scenarios/unlaggedhit.mjs`: every shot's target within 2 units of where the
   shooter's screen had them, its wall config's run into a wall and back, its turns config's stopping
   and turning square, on a jittered link too, where some are drawn by the second tic. Its hung
@@ -104,5 +109,7 @@ alone.
 - `tools/fuactl/scenarios/netfastplayer.mjs`: nobody drawn in a wall they run at.
 - `tools/fuactl/scenarios/netpawnfollow.mjs`: how far behind the newest snapshot a run is drawn, and
   where a script reads them.
+- `tools/fuactl/scenarios/nethungon.mjs`: a thing a client's script hangs on a runner, a walker and
+  a missile stays on what is drawn, at every level.
 - `tools/fuactl/scenarios/netleavehold.mjs`: its running config, a leave
   ending where they were told.

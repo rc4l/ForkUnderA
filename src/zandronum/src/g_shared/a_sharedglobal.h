@@ -232,6 +232,8 @@ class AMapMarker : public AActor
 {
 	DECLARE_CLASS(AMapMarker, AActor)
 public:
+	// [MGOOOOOO] The automap finds it by its own stat, which a mirror hasn't.
+	bool ActsOnClient () const override { return true; }
 	void BeginPlay ();
 	void Activate (AActor *activator);
 	void Deactivate (AActor *activator);
@@ -311,6 +313,8 @@ public:
 	virtual void Tick ();
 
 	void SetTracer (AActor *pTracer);
+	// [MGOOOOOO] Puts the icon directly past a body's head, which hangs under it when its gravity is reversed (features/reverse-gravity).
+	void StandOver (const AActor *body);
 
 	LONG lTick;
 	bool bTeamItemFloatyIcon;

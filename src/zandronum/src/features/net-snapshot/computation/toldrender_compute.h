@@ -63,6 +63,28 @@ struct SnapLooksTold
 unsigned int ComputeOwnLooksLeft(unsigned int own, const SnapLooksTold& was,
 	const SnapLooksTold& now);
 
+// [MGOOOOOO] What a client's own script, or its A_FaceConsolePlayer, gave of a thing's place and heading, a bit each, x, y and z in a row.
+enum
+{
+	SNAP_OWN_X		= 1,
+	SNAP_OWN_Y		= 2,
+	SNAP_OWN_Z		= 4,
+	SNAP_OWN_ANGLE	= 8,
+	SNAP_OWN_PITCH	= 16,
+	SNAP_OWN_PLACE	= SNAP_OWN_X | SNAP_OWN_Y | SNAP_OWN_Z,
+};
+
+// [MGOOOOOO] The server's word on them, as sampled and before any smoothing.
+struct SnapPoseTold
+{
+	fixed_t	at[3];
+	DWORD	angle;
+	fixed_t	pitch;
+};
+
+// [MGOOOOOO] The parts of `own` a client keeps, each until the server moves or turns the thing that way.
+unsigned int ComputeOwnPoseLeft(unsigned int own, const SnapPoseTold& was, const SnapPoseTold& now);
+
 // [Kaori-Chani] The looks a blend-flagged mirror's ring keeps, a bit each (netinterplooks).
 enum
 {

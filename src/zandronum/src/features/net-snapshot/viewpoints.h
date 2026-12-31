@@ -31,6 +31,8 @@ void ViewMapChanged();
 
 // [Kaori-Chani] Every view point `pEye` has now, itself alone on a map with nothing to see through.
 void GatherViews(const AActor* pEye, const SnapViewLimits& limits, SnapViewSet& out);
+// [MGOOOOOO] And those of an eye told by its place, which no actor here stands at.
+void GatherViews(const SnapView& eye, const SnapViewLimits& limits, SnapViewSet& out);
 
 }} // namespace zx::netsnapshot
 

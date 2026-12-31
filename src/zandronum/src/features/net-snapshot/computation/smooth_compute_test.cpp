@@ -1128,6 +1128,82 @@ TEST(SnapshotSmooth, AStepPastTheLimitSnapsInsteadOfSliding)
 	EXPECT_EQ(pose[0], prev[0]) << "but one who landed doesn't";
 }
 
+// [MGOOOOOO] A dash of 40 units a tic, past the threshold's 32, folds from its first step to the one it stops on, a lost record's double step too; a step its speed can't have made snaps.
+// [MGOOOOOO] A step folded over its tic of 25 ms lands a tic after its record came, however far on the last visit had it; a jump, and a ghost no fold has moved yet, have no landing.
+TEST(SnapshotSmooth, AFoldTellsWhenItLands)
+{
+	SnapSmooth s;
+	memset(&s, 0, sizeof(s));
+	unsigned int lands = 7;
+	EXPECT_FALSE(ComputeSmoothLands(s, lands));
+	EXPECT_EQ(7u, lands);
+
+	SnapSmoothCfg cfg;
+	memset(&cfg, 0, sizeof(cfg));
+	cfg.stepLimit = 32;
+	cfg.bStepPop = true;
+	cfg.ticRate = 40;
+	SnapSmoothStats st;
+	memset(&st, 0, sizeof(st));
+	SnapSmoothIn in;
+	memset(&in, 0, sizeof(in));
+	in.posGapTics = 1;
+	in.serverTic = 1;
+	fixed_t x, y, z;
+	ComputeSmooth(s, in, cfg, 1000, st, x, y, z);
+	EXPECT_FALSE(ComputeSmoothLands(s, lands)) << "on its first record";
+
+	in.serverTic = 2;
+	in.x = 16 * FRACUNIT;
+	ComputeSmooth(s, in, cfg, 1010, st, x, y, z);
+	EXPECT_TRUE(ComputeSmoothLands(s, lands));
+	EXPECT_EQ(1035u, lands);
+	ComputeSmooth(s, in, cfg, 1020, st, x, y, z);
+	EXPECT_TRUE(ComputeSmoothLands(s, lands));
+	EXPECT_EQ(1035u, lands) << "part of the way";
+	ComputeSmooth(s, in, cfg, 1050, st, x, y, z);
+	EXPECT_TRUE(ComputeSmoothLands(s, lands));
+	EXPECT_EQ(1050u, lands) << "landed by this visit";
+
+	in.serverTic = 3;
+	in.x = 1016 * FRACUNIT;
+	ComputeSmooth(s, in, cfg, 1060, st, x, y, z);
+	EXPECT_FALSE(ComputeSmoothLands(s, lands)) << "a jump lands at once";
+}
+
+TEST(SnapshotSmooth, AStepOfABodysOwnSpeedFoldsPastTheThreshold)
+{
+	const SnapSmoothCfg cfg = smoothtest_Cfg(32, 1, 1, true);
+	static const struct { double x, v; unsigned int gap; bool bFolds; } steps[] =
+	{
+		{ 40.0, 36.25, 1, true }, { 80.0, 36.25, 1, true }, { 160.0, 36.25, 2, true },
+		{ 200.0, 0.0, 1, true }, { 233.0, 0.0, 1, false }, { 265.0, 0.0, 1, true },
+		{ 369.0, 36.25, 1, true }, { 474.0, 36.25, 1, false },
+	};
+	SnapSmoothStats st;
+	memset(&st, 0, sizeof(st));
+	SnapSmooth sm;
+	memset(&sm, 0, sizeof(sm));
+	SnapSmoothIn p;
+	memset(&p, 0, sizeof(p));
+	p.posGapTics = 1; p.serverTic = 1;
+	unsigned int ms = 1000;
+	double last = smoothtest_DrawX(sm, p, cfg, ms, st);
+	EXPECT_NEAR(0.0, last, 0.01);
+	for (unsigned int i = 0; i < sizeof(steps) / sizeof(steps[0]); ++i)
+	{
+		// [MGOOOOOO] Long enough on for the step before to have landed.
+		ms += 200;
+		last = smoothtest_DrawX(sm, p, cfg, ms, st);
+		p.x = (fixed_t)(steps[i].x * U);
+		p.vx = (fixed_t)(steps[i].v * U);
+		p.posGapTics = steps[i].gap;
+		p.serverTic += (int)steps[i].gap;
+		EXPECT_NEAR(steps[i].bFolds ? last : steps[i].x, smoothtest_DrawX(sm, p, cfg, ms, st), 0.01)
+			<< "the step to " << steps[i].x;
+	}
+}
+
 // [Kaori-Chani] Four frames a tic, records mid-tic: 8 u every tic moves 2 u a frame, and 10 u
 // every 2 tics slides one tic and holds the next.
 TEST(SnapshotSmooth, AWalkerDrawsAnEvenSlideWhateverItsRecordRate)

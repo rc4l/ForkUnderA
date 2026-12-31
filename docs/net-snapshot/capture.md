@@ -98,21 +98,24 @@ lengths.
 - `g_snapFrame`: the frame number, one per pump. It orders delivery and deadlines; elapsed time is
   measured in game tics, which ride beside it on the wire.
 - `SnapMoverSlot`, `g_moverSlots`: the mover capture table, `SNAPMV_MAXSLOTS` slots keyed on the
-  thinker (or the `FPolyObj`), each with its class, body, generation and a `seq` that only grows.
+  thinker (or the `FPolyObj`), each with its class, body, generation and a `seq` that only grows. A
+  mover the table has no room for goes by the old plane commands (`snap_MoverTellPlanes`).
 - `SnapPropSlot`, `g_propSlots`: the property table, `SNAPPROP_MAXSLOTS` slots keyed on NetID, each
   with the set a script left on that actor and the generation it last changed at. Marked by the
-  capture pass and swept at its end, so a slot is freed the pump its actor leaves the world.
+  capture pass and swept at its end, so a slot is freed the pump its actor leaves the world. A change
+  that finds no slot free is told as a first set is, to every client that holds the actor
+  (`PropsTellAgain`), so past 256 changed actors none keeps an old look (the netmanylooks scenario).
 - `SnapCosMark`, `g_cosMarks`: per cosmetic copy, its row, its flags (flushed, held, a server
   script's activator) and when its hold began. `SnapCosEvent` is one event, made this pump
   (`g_ceEvents`) or carried one pump for a client (`g_ceCarry`).
-- `g_branchedTic`, `g_straightRun`: per id, whether it branched this tic and how many tics it has
-  held a heading.
+- `g_branchedTic`, `g_runTrack`: per id, whether it branched this tic, and its straight and gravity
+  runs (`SnapRunTrack`).
 - `SnapStats` and the window counters behind the report; `g_reportQueue`, the report waiting to
   print.
 - `SnapCosPick`: one client's candidate event in a pump, its distance, length and whether it was
   carried; a capped pump's picks past the fit each get `SNAP_COSO_CARRY`, `SNAP_COSO_CARRIED_AGAIN`
   or `SNAP_COSO_NO_ROOM`.
-- `SnapRunTrack`: one id's runs as the previous tic left them, the heading, velz and its change;
+- `SnapRunTrack`: one id's runs as the previous tic left them, the heading, the velocity and velz's change;
   `SnapRunStep`: what a tic's step found, whether it moved, compared, held, and the run a turn
   ended.
 - `SnapDelayedAck`, `SnapOwnMissile`: the ack delay injector, and the ring of player-fired missiles
@@ -169,6 +172,8 @@ The pump and the client lifecycle:
 - `ComputeFlagCapture`, `ComputeFlagApply` (`computation/flags_compute.h`): an actor's words as
   their carried difference from the class's, and a mirror's word with that difference applied, its
   forced bits kept.
+- `ComputeFlagFollowed` (`computation/flags_compute.h`): the bits of a word a mirror takes from its hidden
+  copy below level 3, where the flag commands and a client's scripts reach that copy (netdrawnlooks).
 - `ComputeFlagServerWord`, `ComputeStopWord` (`computation/flags_compute.h`): the server's word as a
   client knows it, the class's with the carried difference, and the word a mirror's wall, actor and
   plane stops read, its own carried bits and the server's word for the forced and internal ones.
@@ -226,7 +231,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   any level, since a level-2 mirror reads its members too. The next capture takes each marked member
   as it is and holds it in the props (`SNAP_PROPS4_MEMBERS`) until another mark or the id's leave,
   as a legacy client held what its command last said: `A_Chase`'s count-down of a reaction time
-  sends nothing, as it sent no command.
+  sends nothing, as it sent no command. At level 3 a special's send to one client marks it too: that
+  is how a joiner is told a sector action's, which clients predict, and nothing else tells it there.
 - `NoteMemberCleared`: `P_ActivateThingSpecial`'s clear of a special, on a death or under
   `THINGSPEC_ClearSpecial`, which no legacy command sends: marked as a send to everyone is where
   the props already hold the special, so a mirror's follows to 0, and left alone where they don't,
@@ -244,10 +250,16 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   begun in the same tic too (`NoteDeath`), or of zero-tic states that may jump on their way to a
   `Stop`, for its turns ([ended.md](ended.md)), a range or sight check each mirror makes itself
   among them (`MirrorsOwnJump`).
+- `MoveEntryNote`: an actor's note goes with it to its new id, from `P_TakeReservedNetID`, so a
+  body that gives its id to its player's next one isn't told as in a Death it just entered.
+  `NoteBodyMoved`: a client told of that move marks the new id, so the mirror it makes there takes a
+  Death over 4 tics old for one it has seen (`ms_BeganHere`), however soon the player respawns.
 - `NoteRunStarted`, `NoteRunEnded`: a missile run through its shooter's lag
   ([missilerun.md](missilerun.md)) dated as if fired that many tics ago, its muzzle kept for its
   enter's flight (`snap_CaptureFlight`), and the extra tic it died in, its death's entry put on to
   the present. `ActorTic` dates what it enters within those tics.
+- `NoteMissileCut`: what a `+RANDOMIZE` start took off a missile's first stay, for its enter to tell a
+  mirror that runs its spawners.
 - `NoteDeathEntry`: on the server, the death entry `P_ExplodeMissile` takes for a missile
   (`ComputeDeathEntry`: Death, Death.Extreme, Crash or the burrow's dead end), kept by id with the
   actor, so a later occupant reads none; the capture puts it in a non-player's misc bits 13-14.
@@ -265,7 +277,9 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   A dying actor's head, a missile's death or a corpse's, it stamps once the actor has left it,
   on the head's own tic too, as the head's qstate and age plus one, within a second
   (`ComputeHeadAge`, v45, v47); one whose first tic took a jump past a client effect tells where its
-  Death began and the turns from there instead (v53, [ended.md](ended.md)).
+  Death began and the turns from there instead (v53, [ended.md](ended.md)). A state an actor was
+  given on the tic it spawned tells its head too (`ComputeTellsHead`), as a script does to what it
+  spawns, or a mirror would miss that state's zero-tic spawners.
   The client reads a state told again with a later entry as a new one (`ComputeStateToldAgain`), but
   not at rest, held or with its age at the cap, where the date moves by itself.
   The capture sets a non-player's `SNAPMISC_RIDDEN` from its `StuckCount`.
@@ -273,7 +287,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   hold skips its state clock is noted beside its entry's note, and left out of the state's age, which
   is 0 while it is held (`ComputeUnheldAge`). `snap_StampAges` counts the holds begun and ended
   (`ComputeHoldEdge`), and each client is owed the state again as the count moves
-  ([clienttrack.md](clienttrack.md)).
+  ([clienttrack.md](clienttrack.md)). A told picture that changes moves it too, as a client that is not
+  told a state its own walk reaches would wear the picture by an older one.
 - `SuppressesLegacySprite`: `SERVERCOMMANDS_SetThingSpriteFrame`'s test, the same answer; a send
   to everyone marks a non-player's id at any level, since a level-2 mirror draws from its state too.
   The next capture keeps the sprite and frame with the qstate while they differ from that state's,
@@ -305,7 +320,17 @@ Capture helpers the per-client pass and the client use:
   `ComputeStateCodeForChain` and `ComputeStateCodeOwner`: past the deepest depth a code names, its
   offsets run on into the parents' frames.
 - `StateKeeps`: which of an actor's sprite and frame a state leaves as they were (`ComputeLookKeeps`),
-  which the capture notes a player's kept look by and the mirror draws it by.
+  which the capture notes a player's kept look by and the mirror draws it by. Another actor's marked look
+  is noted so too where it is what its state goes on showing (`ComputeLookKept`), and exactly in another
+  frame than the state's, a copy's or a held actor's pose, which follows what the actor shows in that state. An
+  exact look whose actor goes on into a state that keeps its sprite or its frame becomes a kept one. It is told on past states with their own picture, as
+  `SNAP_STATE_KEPT_BARE` once it is no more worn over the class's spawn sprite. One that has rested a second in a picture an earlier state left it, or that was copied onto it
+  before the level was last loaded, is told of too (`ComputeKeptRest`), as a client that joins has no way to
+  find it, until a state shows its own picture; so is one of a kept frame alone. A body a player left
+  is noted under its new id, since what was kept went with the old one.
+- `SkinKept`: whether an actor keeps the sprite it was given in a state of its class's spawn sprite
+  (`ComputeSkinKept`), as `AActor::SetState` leaves a skin on. A copied sprite is kept there as in a state
+  that names none, until a state shows another.
 - `WalkChain`: walks a state chain forward by exactly n tics and returns where it lands, with
   `SNAP_WALK_RNG`, `SNAP_WALK_HELD` and `SNAP_WALK_CAPPED` saying what it crossed. The one walker
   for everything that reproduces the server's animation advance; its walk is `ComputeWalkChain`
@@ -322,13 +347,18 @@ Capture helpers the per-client pass and the client use:
   note dates it, to the capture that found it, on the report's `branch lag` line (B.24).
 - `SpriteFrameEmpty`: whether a captured sprite and frame are TNT1's, which the census of deaths
   cut at their entity's leave splits by (B.23).
-- `NoteDetour`, `DetouredThisTic`: a zero-tic detour no record shows. At level 3 no legacy command
-  tells a client of a `SetState`, so while `g_bSnapDetourWatch` is up `AActor::SetState` notes one
+- `NoteDetour`, `DetouredThisTic`: a zero-tic detour no record shows. From level 2 no legacy command
+  runs a `SetState` on what a client draws, so while `g_bSnapDetourWatch` is up `AActor::SetState` notes one
   from outside the actor's own tick (`g_pSnapTickSelf`) into a zero-tic chain that runs a mirror's
   actions before it rests, the first since the last capture standing: `Thing_Activate` through a
   switchable's Active back to its loop, or ACS SetActorState into a state that does the same. The
   capture takes it by id, and the per-client pass sends it as a `SNAPEV_DETOUR` event, beside a
   branch event too, which names only the timed state the chain landed in (the netdetour scenario).
+- `NoteSpawnerRun`, `TellEnded`: what an actor spawned in the tic it went, which no record shows. While
+  the detour watch is up `AActor::SetState` notes each state whose action clients show something of, and
+  past the tic's thinkers the noted states of the actors gone since go to every client
+  (`SVC2_FUATHINGENDED`, `TakeEnded` in [ghostactor.md](ghostactor.md); netclientspawns). An actor a client
+  has goes the same way when its last frames turn it or a script sent it there ([ended.md](ended.md)).
 - `NoteTeleport`, `NoteWarp`, `TeleportedThisTic`: a move the server made in a tic, a teleport's or
   a spawn's always and a script's (`P_MoveThing`, `fua_SetActorOrigin` asked not to slide, or a warp
   that clears the interpolation) unless it continues a series (`ComputeTeleportSends`), and the
@@ -387,7 +417,7 @@ The property slots:
 - `NowMS`: the module's milliseconds, one clock for every figure it prints, stamps or
   records: the engine's `I_MSTime`, which `GhostFrame`'s tic end from `I_GetTimeFrac` is on,
   so it pauses while the engine freezes time (a wipe, a save).
-- `PropStats`: live slots, changes seen, sets refused for want of a slot, material names cut
+- `PropStats`: live slots, changes seen, sets told again for want of a slot, material names cut
   to `SNAP_PROPS_MATNAME_MAX`, and the pass's own size and sweep time, for the report.
   The truncated count also takes a species left out for its length, and an attached light left
   out past `SNAP_PROPS_LIGHTS_MAX`, for a name past `SNAP_PROPS_LIGHTNAME_MAX`, or for a type or
@@ -433,14 +463,24 @@ Mirror spawns (the client reads these too):
   `A_SpawnItemEx`, `A_CustomMissile`, `A_SpawnDebris`, `A_SpawnProjectile`, `A_SpawnObject`, and
   three that spawn a fixed class a client makes for itself: `A_Tracer`'s smoke and
   `A_BrainScream`'s and `A_BrainExplode`'s rockets) and the client marks a mirror runs as it runs
-  them (a decal, particles, sprite and view offsets), a class with a spawner state it owns, inherits
+  them (a decal, particles, sprite and view offsets, a turn to the console player, a log line, a script's
+  stop, the debris and smoke of Hexen's and Heretic's actors), a class with a spawner state it owns, inherits
   or can reach (`AnyReachableState`, cached by class index), and a frame whose own parameters, or
   anything in its `{ }` block, run a special or a script, which a mirror refuses while it runs the
   class's other frames (cached by state).
+- `IsTurnState`, `RunTurnsAfterSpawn`, `TurnAsRun`: a frame that is one `A_SetAngle` or `A_SetPitch` of the
+  actor itself whose angle runs no special or script, whether the frames one `SetState` runs turn their
+  actor after one of their spawners and name no jump, and those turns alone, false where one draws,
+  follows a user variable's setter or goes by what a client isn't told: a method, a clock, another actor's
+  value or a user variable no effect of the class reads. A
+  zero-tic chain so sends each spawn its own way while the wire has only the angle it ended at, so a mirror
+  runs it from the angle that leads there (netclientspawns).
+- `IsWeaponReadyState`: a frame that runs `A_WeaponReady`, which puts the weapon back at its resting
+  place, so a layer put straight into it stands there.
 - `IsWeaponMoveState`: a frame that runs `A_Raise` or `A_Lower`, by which a psprite record is told
   from one past the raise ([ghostactor.md](ghostactor.md)).
 - `IsClientScriptState`: a frame whose action is `A_ClientsideACSExecute`, which a mirror runs even
-  where its parameters run a special, working its name and arguments out as a
+  where its own parameters run a special, working its name and arguments out as a
   legacy client's copy did.
 - `MirrorRunsCall`: one call of a `{ }` block a mirror runs, made there only when a mirror runs it
   in a frame of its own (a spawner, a client mark, `A_ClientsideACSExecute`, `A_Jump` or a range
@@ -460,7 +500,8 @@ Mirror spawns (the client reads these too):
   calls draws through the hash in run order on both ends. A mirror of any class runs a frame of
   `A_Jump` alone, or a `{ }` block whose calls are `A_Jump` and calls a mirror runs, its jump
   returned, unless `BlockMirrorRefuses` (a gated line special, or a returned state no call gave)
-  or its expressions call an Actor method or read a pointer field, `gametic` or `consoleplayer`
+  or its expressions call an Actor method or a query its class alone can't answer (`CountInv`), or read
+  a pointer field, `gametic` or `consoleplayer`
   (`JD_METHOD`, from
   `StateParams.CallsMethod`, which thingdef sets as it sets `callsSpecial`; A10); its step's tic
   comes from `MirrorDrawTic`, and it draws the same branch. A spawning block of that kind still
@@ -500,7 +541,9 @@ Mirror spawns (the client reads these too):
 - `AnyReachableState`: whether a test passes any frame a class owns or can reach by its labels, next
   frames and `StateJumpTargets`, since a DeHackEd patch's frames are in no class's own list.
 - `ForgetClassData`: drops what is cached by class, frame, parameter owner and action declaration,
-  which a `wad_reload` frees, and the mirrors' own (`ForgetMirrorClassData`).
+  which a `wad_reload` frees, as joining a server with other files does, and the mirrors' own
+  (`ForgetMirrorClassData`). One kept answered for whatever class came to lie at its address
+  (nethopwads).
 - `HealthBase`: the health HEALTH is a difference from, `SpawnHealth`'s unfriendly branch from the
   class and the skill alone, so the client's mirror, whose flags and start health may differ from
   the server's actor, computes the same one.
@@ -551,9 +594,14 @@ The motion laws (`computation/law_compute.h`):
 - `ComputeGravityAccel`: `AActor::GetGravity`'s arithmetic over the level's, sector's and class's
   gravity, truncated as `GetGravity` returns it.
 - `ComputeRunStep`: one tic of an id's runs: the straight run grows while the heading holds within
-  `SNAP_STRAIGHT_TOL` and velz within `SNAP_STRAIGHT_ZTOL`, the gravity run while velz's second
+  `SNAP_STRAIGHT_TOL`, the plan velocity within `SNAP_STRAIGHT_VTOL` and velz within
+  `SNAP_STRAIGHT_ZTOL`, the gravity run while velz's second
   difference stays within `SNAP_GRAV_ZTOL`; a run of `SNAP_STRAIGHT_MIN` is trusted. The first
   moving tic starts the straight run and leaves the gravity run and the velz change as they were.
+- `ComputeStepOffCourse`: whether the body's own step this tic (its place less `PrevX`, `PrevY`,
+  `PrevZ`) left the way its velocity goes by more than `SNAP_STRAIGHT_STEP`, which ends both runs:
+  `A_Weave` moves a missile beside its velocity, which never changes, so its place was withheld
+  until it lay 16 units off (netweave).
 
 Which classes' user variables travel, which a mirror holds at 0 unless the props carry them:
 - `snap_ClassUserVarReads`: where a class's state parameters read a user variable
@@ -662,8 +710,8 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
   projectile's `Effect` runs through the module, and on a server with the snapshot on, a spawn
   inside a networked projectile's `Effect`, its trail, takes neither a NetID nor an event at any
   events setting, as its client copy or mirror makes it. The server still spawns it, as play code
-  may find it. The unit's `ComputeTrailStep`, `ComputeTrailCorrection` and `ComputeTrailPoints`
-  are the mirror's, which makes the trail itself (ghostactor.md, Mirror spawns).
+  may find it. The unit's `ComputeTrailStep`, `ComputeTrailCorrection`, `ComputeTrailStraightOn` and
+  `ComputeTrailPoints` are the mirror's, which makes the trail itself (ghostactor.md, Mirror spawns).
 - `NoteCosmeticSpawn`'s speed-trail rule: on a server with the snapshot on, a `PlayerSpeedTrail`,
   which `APowerSpeed::DoEffect` spawns, takes no NetID, as legacy never sent it. Its mirror drew
   TNT1A, an invisible frame, so a level-3 client saw no other player's trail, and the player's own
@@ -685,6 +733,20 @@ Cosmetic classes and events (see [Cosmetic actors](design.md#63-cosmetic-actors)
 - `AcsSpawnScope`, `NoteAcsSpawn`, `NoteMapThing`: ACS spawns and map things.
 - `NoteBloodSpawn`, `NoteRipperBlood`, `NoteBloodEvent`, `NotePuff`: blood, splatter and puffs;
   `NoteBloodEvent` is true when the event replaces stock's command.
+- `NoteCrushBlood`: a crusher's blood, sent as a ripper's is to every client but a crushed player's
+  own, whose mover sprays its own. Stock left it to each client's copy of the crushed thing, which a
+  mirror is not (netclientown).
+- `NoteOwnMade`, `OwnMade`: what a player's own body made, a popped skull or a frozen body's pieces,
+  by net id and generation. That player's client is never told of it, its own copy of the body
+  having made its own, where both once showed (netclientown). Every other client gets the server's,
+  so a watched player's copy, whose states run there too, makes none (`ServerPlaysPlayerStates`).
+- `TagOffClass`: whether an actor's name tag is off its class's, one a script took away among them, for
+  the props and for what a joiner on the old netcode is told (netthrutag).
+- `SendHead`: what a player looks from once their body let go of them, a popped skull or a frozen
+  body's head, by its net id (`SVC2_FUAPLAYERHEAD`), to every other client then and to each that
+  joins later, so whoever turns to watch that player looks from it (netskullwatch).
+- `NoteUntoldTurn`: `A_FaceConsolePlayer`'s turn on the server, which stock sent nobody. The capture
+  goes on giving the angle from before it until something else turns the actor.
 - `CosmeticRouted`, `CosmeticMutesSound`: at mode 2, no legacy command may describe a routed copy,
   and its own action sounds are its client copy's to play.
 - `ForgetCosmetic`: the copy is destroyed.
@@ -719,16 +781,23 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
   arrive second and play nothing, is left unsent.
 - `SoundUnplayable`: a sound no client can play (no sound, or no volume), counted and skipped.
 - `GhostSoundHandled`, `SendActorStopSound`: whether a mirror's own copy has taken a sound, and a
-  channel stop for the gated client, a player's or that of an actor whose sounds go as events;
+  channel stop for the gated client, a player's or that of an actor whose sounds go as events, to
+  each client that holds it or has been sent it and hasn't answered yet;
   `S_StopSound` takes the slot out of the looping registry itself, at every level.
 - `MirrorRemovedByScript`: `P_RemoveThing`'s guard, true for any mirror, which it never removes
   itself; a client script's removal of a standing one, or of the legacy copy in front of one,
   drops it and hides its id ([ghostactor.md](ghostactor.md#the-mirror)).
+- `ServerPlaysPlayerStates`: whether this client leaves the sounds of another player's own states to the
+  server, their hidden copy here running none from level 2 (netplayercries).
 - `ServerPlaysActorSound`: whether the server also plays an actor's sounds -- from level 2, in a
   joined stream, for a non-player with a net id -- which a client path that starts one of its own
   then leaves to it: `PlayLaunchSound` ([apply.md](apply.md)) and `A_FireCrackle`. An actor no
   capture has carried yet is asked for with `bCarried` false, through the same
   `ComputeAnimGoesBeforeCarry` the server decides by, so its sounds are the client's below level 3.
+- `PlaysPlayers`: whether every other player is shown on the tic a client plays, which its commands tell and
+  a shot is rewound to, from level 2 (netshotdrawn).
+- `ClientView`: where a client looks from while that isn't its own living body (`CLC_VIEWPOINT`), by which
+  its sounds and records go to it as to one standing there (netspectatorhears).
 - `LegacyLevel`, `SendLegacyLevel`: the level, read through one helper -- a server's own, and on a
   client the server's, which a serverinfo cvar without `CVAR_MOD` would never reach on its own --
   and its send to one client at join; the cvar's callback sends a change to all.
@@ -770,10 +839,12 @@ The legacy mover gate also needs `fua_snap_movers`. Each level stops what the on
 more, by the class each command in `sv_commands.cpp` tests: 1 motion (the MoveThing commands and
 SetThingAngle), 2 animation (SetThingFrame, SetThingState, deaths and missile explosions), 3
 existence and the other per-actor commands (spawns, DestroyThing, the SetThing property commands,
-ThingActivate, ThingDeactivate and the whole exact move). PlayBounceSound stops wherever the
+ThingActivate, ThingDeactivate and the whole exact move), but for a thing whose own start or
+switching acts on each client, which no mirror runs: a map marker, a spark, a sound sequence, a sound
+environment and a music changer (`AActor::ActsOnClient`, netlevel3things). PlayBounceSound stops wherever the
 bounce's own sound goes as a sound event (`SoundEventsCarry`), so from level 2.
 At 1 and 2 the client keeps a real actor that has stopped moving, a marker of where the entity was;
-at 3 the mirror is the only one.
+at 3 the mirror is the only one, but for those things, which go on as at 2.
 
 Operating parameters (archived): `fua_snap_maxbytes` (per-frame payload, uncompressed, across
 datagrams), `fua_snap_cull_dist`, `fua_snap_views` (16: the most places a client is taken to see
@@ -913,6 +984,11 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
   `DestroyAllSectorMovers` and `SnapJoin`.
 - `features/net-replication/actorstate.cpp`: `SendDeathHealth` sends a dead non-player's health when
   `SuppressesLegacy` stops the `KillThing` that carried it.
+- `features/net-replication/statechange.cpp`: `ReadFlagWords` before and after an actor's own state action, and
+  `SuppressesLegacy` for whether clients still run it; `statesounds.cpp`: `ServerPlaysPlayerStates`;
+  `stateprints.cpp`: `SuppressesLegacyAnim` (`[MGOOOOOO]` lines).
+- `s_advsound.cpp`: `SuppressesLegacy` in `AAmbientSound::Tick`, so a server plays what no client's copy will;
+  `g_shared/a_debris.cpp`: `SuppressesLegacyAnim`, by which the server sends the dirt a client's copy made.
 - `features/actor-refs/netrefs.cpp`: `SuppressesLegacy`'s existence class picks the actors whose net
   refs `SendExecuteRefs` sends each client by what it holds.
 - `features/decorate-blocks/blocks.cpp`: installs `SetFrameCallReader`, with a `[Doruk-Aksoy]` line,
@@ -962,6 +1038,11 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
   before `A_PlaySound`'s, `A_PlaySoundEx`'s and `A_StartSound`'s own loop `SoundActor`, and
   `MirrorWritesUserVar` and `NoteMirrorUserWrite` in A_SetUserVar's four,
   and `JumpDrawScope` in `A_Jump`.
+- `p_map.cpp`'s `P_DoCrunch`: `NoteCrushBlood`. `p_user.cpp`'s `A_SkullPop`, `g_shared/a_action.cpp`'s
+  `A_FreezeDeathChunks` and `thingdef_codeptr.cpp`'s `A_Burst`: `NoteOwnMade` and
+  `ServerPlaysPlayerStates`, the first two and `sv_main.cpp`'s full update `SendHead`, and the
+  second `PutAwayBody` (`[MGOOOOOO]` lines). `cl_main.cpp`'s `SetThingNetID` calls `TakeBackBody` for
+  such a body the server gives a new id.
 - `netcommand.cpp`, `packetarchive.cpp`: legacy command and resend accounting.
 
 ## Tests
@@ -969,8 +1050,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
 The eleven units are GoogleTest files under the 100% line gate, and each takes all of its unit's
 lines and branches. `computation/law_compute_test.cpp` takes the gravity law at `GetGravity`'s
 values, truncation included, and the run step through a stop, a first moving tic, held headings,
-turns either way, velz changing, constant acceleration, each ended run's bucket, the caps, the wrap
-at west and due west. `computation/budget_compute_test.cpp` takes the packet room, the frame budget
+turns either way, velz changing, constant acceleration, a step off the course and a change of speed,
+each ended run's bucket, the caps, the wrap at west and due west. `computation/budget_compute_test.cpp` takes the packet room, the frame budget
 and the chunk limit at their floors, the bank's refill, the pick order and the fit, a capped pump's
 overflow, and the chunk cut over fixed and random frames with the events command's append.
 `computation/catchup_compute_test.cpp` takes the clamp inside the cap, past it and uncapped, the

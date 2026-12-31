@@ -38,6 +38,7 @@
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverResetBegin
 #include "features/net-snapshot/polyobj.h"   // [Kaori-Chani] PolyCapture
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] ResetEnd
+#include "features/net-snapshot/ghostactor.h"   // [MGOOOOOO] SeenFrom, PlayerSeenFrom
 #include "features/handoff/effects.h"   // [Doruk-Aksoy] QueueUI, the timed demo's quit
 #include "features/timedemo/computation/timedemo_compute.h"   // [Doruk-Aksoy] ComputeTimedemoLine
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] ResetLevelShaders
@@ -1171,7 +1172,9 @@ static void ChangeSpy (int changespy)
 	}
 
 	// If not viewing through a player, return your eyes to your own head.
-	if (!players[consoleplayer].camera || players[consoleplayer].camera->player == NULL)
+	// [MGOOOOOO] features/net-snapshot: a dead player's head stands for that player.
+	const int seen = zx::netsnapshot::PlayerSeenFrom(players[consoleplayer].camera);
+	if (seen < 0)
 	{
 		// When watching demos, you will just have to wait until your player
 		// has done this for you, since it could desync otherwise.
@@ -1206,9 +1209,8 @@ static void ChangeSpy (int changespy)
 	int pnum = consoleplayer;
 	if (changespy != SPY_CANCEL) 
 	{
-		player_t *player = players[consoleplayer].camera->player;
-		// only use the camera as starting index if it's a valid player.
-		if (player != NULL) pnum = int(players[consoleplayer].camera->player - players);
+		player_t *player = &players[seen];
+		pnum = seen;
 
 		// [AK] Also cycle to the next player if we're using SPY_CARRIER, and get the original player
 		// we're spying on when we use this CCMD.
@@ -1299,7 +1301,7 @@ void G_FinishChangeSpy (const int pnum, const bool fromLineSpecial)
 			}
 		}
 
-		localPlayer->camera = players[pnum].mo;
+		localPlayer->camera = zx::netsnapshot::SeenFrom(pnum);	// [MGOOOOOO] their head where their body let go of them
 
 		// [AK] Spying on another player without the line special disables this bit.
 		localPlayer->cheats &= ~CF_REVERTPLEASE;
@@ -3721,9 +3723,9 @@ void GAME_ResetMap( bool bRunEnterScripts )
 			continue;
 
 		// [BB] Is this object being moved?
-		if ( pPoly->specialdata != NULL )
+		// [MGOOOOOO] By any mover, as one that overrides another leaves that one on its way beneath it.
+		while ( DPolyAction *pPolyAction = GAME_NextPolyAction( pPoly ))
 		{
-			DPolyAction *pPolyAction = pPoly->specialdata;
 			// [WS] We have a poly object door, lets destroy it.
 			if ( pPolyAction->IsKindOf ( RUNTIME_CLASS( DPolyDoor ) ) )
 			{
@@ -3745,6 +3747,8 @@ void GAME_ResetMap( bool bRunEnterScripts )
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 					SERVERCOMMANDS_DestroyRotatePoly( pPolyAction->GetPolyObj() );
 			}
+			// [MGOOOOOO] A move to a place ends on each client as the sliding door it was told as, and where the reset puts the polyobject follows below.
+			zx::netsnapshot::PolySendSlideEnd( pPolyAction );
 
 			// [BB] Tell clients to destroy the door and stop its sound.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -3784,6 +3788,9 @@ void GAME_ResetMap( bool bRunEnterScripts )
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetPolyobjRotation( pPoly->tag );
 		}
+
+		// [MGOOOOOO] The record that ends a move cut short above says where the reset put the polyobject, or it would take each client's back to where it was cut.
+		zx::netsnapshot::PolyCapture( pPoly, false );
 	}
 
 	for ( ulIdx = 0; ulIdx < (ULONG)numlines; ulIdx++ )

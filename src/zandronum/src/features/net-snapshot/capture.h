@@ -122,6 +122,7 @@ struct LastWay
 	int				call;	// the A_Jump calls on it so far, as JumpDrawTells numbers them
 	LastWay( unsigned int netId, int start ) : id( netId ), from( start ), tic( -1 ), call( 0 ) { }
 	// [Kaori-Chani] False where a client can't tell it, a server's own Death or an unsynced jump.
+	// [MGOOOOOO] pOn is where a jump takes it, NULL where it goes on by itself.
 	bool Passes( FState *p, AActor *pActor, int at, FState *&pOn );
 };
 
@@ -173,10 +174,14 @@ bool MirrorsOwnJump( FState *pState );
 // [Kaori-Chani] On a snapshot server, the state an actor entered and the tic, from SetState and its
 // spawn (bSpawn), which a capture once per SERVER_Tick dates its ages from (c44d10).
 void NoteStateEntry( const AActor *pActor, bool bSpawn = false );
+// [MGOOOOOO] From P_TakeReservedNetID: what is noted of an actor whose id was `from` goes with it to its new one, or its records would tell its state as entered anew.
+void MoveEntryNote( const AActor *pActor, unsigned int from );
 
 // [Kaori-Chani] A player's missile about to run `tics` extra tics from `muzzle`, as if fired that
 // long ago, and the extra tic it died in, its death put `later` tics on (missilerun.h).
 void NoteRunStarted( const AActor *pMissile, const fixed_t muzzle[3], int tics );
+// [MGOOOOOO] P_CheckMissileSpawn: a random start cut the missile's first stay, for the enter to tell a mirror that runs it; asked again where compat_fua_oldnodelay gives that stay back.
+void NoteMissileCut( const AActor *pMissile );
 void NoteRunEnded( const AActor *pMissile, int step, int later );
 
 // [Kaori-Chani] A fade's alpha, sent every tic and held by the render word's 63rds, unmarked.
@@ -284,6 +289,8 @@ bool NoteCosmeticSpawn(AActor *pActor);
 // [Kaori-Chani] Runs a fast projectile's Effect; with the snapshot on, a server leaves the trail
 // it spawns to each client's copy or mirror.
 void FastProjectileEffect(AFastProjectile *pProjectile);
+// [MGOOOOOO] Whether an actor's name tag is off its class's, one taken away among them.
+bool TagOffClass(const AActor *pActor);
 // [Kaori-Chani] Whether this machine makes rocket and grenade smoke in AActor::Tick: a server never
 // does, as each client makes its own, a mirror's included.
 bool MakesSmokeTrails();
@@ -298,6 +305,7 @@ void NoteScriptChange(AActor *pActor);
 // [Doruk-Aksoy] features/actor-hold: a tic an actor's hold kept its state clock from running, no part of the state's age.
 void NoteHeldTic(const AActor *pActor);
 // [Doruk-Aksoy] How many times a hold of an id's actor has begun or ended, wrapping, 0 for none since it came.
+// [MGOOOOOO] And how many times the picture told for it apart from its state's changed.
 WORD HoldEdgeOf(unsigned int id);
 void ForgetCosmetic(AActor *pActor);     // AActor::Destroy
 void ForgetCarried(const AActor *pActor);	// [Doruk-Aksoy] AActor::Destroy: its id's carried mark goes with it
@@ -323,6 +331,15 @@ void NoteSpawnRef(AActor *pActor);
 void TakeRefNetID(AActor *pActor);
 void NoteBloodSpawn(AActor *pBlood);     // P_SpawnBlood, P_BloodSplatter(2)
 void NoteRipperBlood(AActor *pBlood);    // P_RipperBlood
+// [MGOOOOOO] P_DoCrunch's, to every client but a crushed player's own, whose mover sprays its own, as no other client's copy is there to crush.
+void NoteCrushBlood(AActor *pBlood, const AActor *pCrushed);
+// [MGOOOOOO] An actor a player's own body made (a popped skull, a frozen body's pieces), which that player's client is never told of, its own copy of the body making its own.
+void NoteOwnMade(const AActor *pMade, const player_t *pPlayer);
+bool OwnMade(unsigned int client, WORD id);
+// [MGOOOOOO] What a player whose body let go of them (a popped skull, a frozen body's head) looks from from here on, told to every other client, or to the one given as it joins.
+void SendHead(const player_t *pPlayer, int client = -1);
+// [MGOOOOOO] A turn from `before` that stock told to nobody, so clients go on being told that angle until something else turns the actor.
+void NoteUntoldTurn(const AActor *pActor, angle_t before);
 // Where P_SpawnBlood (which 0) or a splatter (1, 2) tells the clients, true
 // when the event replaces stock's command (mode 2).
 bool NoteBloodEvent(fixed_t x, fixed_t y, fixed_t z, unsigned int dir, int damage,
@@ -354,6 +371,14 @@ bool MirrorRemovedByScript(AActor *pActor);
 // joined stream: a client path that starts one of its own leaves it to the server then.
 // [rc4l] bCarried false asks for an actor still in the tic it spawned, by the rule SoundEventsCarry sends by.
 bool ServerPlaysActorSound(const AActor *pActor, bool bCarried = true);
+// [MGOOOOOO] Whether this client leaves the sounds of a player's own states to the server: another player's, whose hidden copy runs none, once the server sends at level 2 or above.
+bool ServerPlaysPlayerStates(const AActor *pActor);
+// [MGOOOOOO] Takes the copy of another player's body that broke out of a client's world, as the server has it no more.
+void PutAwayBody(AActor *pCopy);
+// [MGOOOOOO] The body put away under a player's id, in the world again for the id the server renames it to, NULL for none.
+AActor *TakeBackBody(unsigned int id);
+// [MGOOOOOO] From a client's SetThingNetID: a body has this id now, so the mirror it gets under it doesn't run its Death again.
+void NoteBodyMoved(unsigned int id);
 // A player's stop, which no record can carry: sent whenever the gate is on, since with it
 // off a client runs that player's states and stops the sound itself.
 // [Kaori-Chani] And another actor's, to each client holding it, once its sounds go as events.
@@ -371,16 +396,24 @@ void TakeSoundTable();
 void SendSoundTable(unsigned int client);
 // The level: a server's own, and on a client the server's, which SendLegacyLevel sends it at join.
 int LegacyLevel();
+// [MGOOOOOO] Whether every other player is shown on the tic a client plays, which its commands tell and a shot is rewound to: from level 2, where their mirrors are what is drawn.
+bool PlaysPlayers();
 void SendLegacyLevel(unsigned int client);
 // The client's answer from CLC_SNAPSHOTACK (SNAP_SOUNDIDS_* bits).
 void ClientSoundIds(unsigned int client, BYTE answer);
+// [MGOOOOOO] CLC_VIEWPOINT: where a client looks from, in whole units, while that isn't its own living body, or not `bAway` when it is again.
+void ClientView(unsigned int client, bool bAway, int x, int y, int z, angle_t angle);
 
 // Whether this actor left its animation chain this tic, which the per-client
 // pass sends as a SNAPEV_BRANCH event.
 bool BranchedThisTic(unsigned int id);
 
-// [Doruk-Aksoy] AActor::SetState on a server at level 3: notes a SetState from outside the actor's tick into a zero-tic chain that runs a mirror's actions (computation/detour_compute.h).
+// [Doruk-Aksoy] AActor::SetState on a server from level 2: notes a SetState from outside the actor's tick into a zero-tic chain that runs a mirror's actions (computation/detour_compute.h).
 void NoteDetour(AActor *pActor, FState *pState);
+// [MGOOOOOO] A state's action about to run on a server while the detour watch is up, kept till TellEnded if clients show something of it.
+void NoteSpawnerRun(AActor *pActor, const FState *pState);
+// [MGOOOOOO] Once a server tic, past its thinkers: tells every client the noted states of the actors gone since (FuaThingEnded), as no record will show those tics.
+void TellEnded();
 // [Doruk-Aksoy] Whether the capture took a detour for this id, and its qstate, which the per-client pass sends as a SNAPEV_DETOUR event.
 bool DetouredThisTic(unsigned int id, WORD &qstate);
 // [Kaori-Chani] Whether this actor teleported this tic, which the per-client pass sends as a
@@ -436,6 +469,8 @@ unsigned int CatchUpTics(unsigned int deltaTics, unsigned int nowMS);
 bool IsSpawnerState(const FState *pState, bool bScripts = true);
 // [Kaori-Chani] Whether a weapon's frame runs A_Raise or A_Lower, alone or in a { } block.
 bool IsWeaponMoveState(const FState *pState);
+// [MGOOOOOO] Whether it runs A_WeaponReady, which puts the weapon back at its resting place.
+bool IsWeaponReadyState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's one action is A_ClientsideACSExecute, whose arguments a legacy client's copy evaluated too, a special or CallACS among them.
 bool IsClientScriptState(const FState *pState);
 // [Doruk-Aksoy] Whether the frame's one action is A_CheckSightOrRange or A_CheckRange, which a 3.3 client ran on its own copy.
@@ -453,6 +488,12 @@ bool ClassMirrorRuns(const PClass *pType);
 // [Kaori-Chani] A frame of A_Jump while draws are synced, alone or in a { } block of calls a mirror
 // runs, which a mirror runs, and the states it may jump to, up to max, their count returned.
 bool IsJumpDrawState(const FState *pState);
+// [MGOOOOOO] A frame that is one A_SetAngle or A_SetPitch of the actor itself, by which a chain of zero-tic frames sends each of its spawns its own way.
+bool IsTurnState(const FState *pState);
+// [MGOOOOOO] Whether the frames one SetState to pState runs turn their actor after one of their spawners, so not every spawn went out by the angle it ends at, and name no jump, which may have led the server's another way.
+bool RunTurnsAfterSpawn(const PClass *pType, const FState *pState);
+// [MGOOOOOO] The turns of `count` frames and of those a SetState to pState runs, alone and from the angle pActor has; false where the server's may have been others: one that draws, or follows a user variable's setter.
+bool TurnAsRun(AActor *pActor, const FState *const *pPath, unsigned int count, FState *pState);
 int JumpDrawStates(const FState *pState, AActor *pActor, FState **pOut, int max);
 // [Kaori-Chani] Whether a mirror makes one call of a { } block it runs: a spawner's, a client
 // mark's, A_ClientsideACSExecute or A_Jump, as in a frame of its own.
@@ -759,6 +800,8 @@ void PropForget();
 bool PropsToTell(WORD netID, struct SnapProps & out);
 // The ids with a set to tell, which the per-client walk reads rather than every id.
 const WORD * PropsMarkedIds(unsigned int & count);
+// [MGOOOOOO] Has every client told netID's set again, for a change that finds the table full.
+void PropsTellAgain(WORD netID);
 // [Kaori-Chani] The ids the last capture found a new occupant on, which each client enters again.
 const WORD * ReusedIds(unsigned int & count);
 void PropStats(unsigned int & live, unsigned int & changes, unsigned int & overflow,
@@ -793,6 +836,8 @@ void BranchCensus(int distUnits, int staleTics, int velUnitsPerTic, bool bDeath)
 bool SpriteFrameEmpty(WORD spriteframe);
 // [MGOOOOOO] Which parts of the picture an actor shows a state leaves as they were, none for no state.
 LookKeeps StateKeeps(const FState *pState);
+// [MGOOOOOO] And whether pActor keeps a sprite it was given in a state of its class's spawn sprite (ComputeSkinKept), coming from another such or one that keeps what it finds.
+bool SkinKept(const AActor *pActor, const FState *pState);
 void BranchReset();
 void StraightReset();
 

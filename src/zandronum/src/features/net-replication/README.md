@@ -68,6 +68,23 @@ A corpse the server pushes off a ledge (`features/corpse-slide`, `sv_fua_corpses
 with each push and once it comes to rest (`SendCorpseSlide`): clients never push a corpse themselves, so each copy only
 follows what the server sends.
 
+Below snapshot level 3 a client's copy of a non-player, hidden behind the mirror it draws, is what its own movement meets,
+and from level 2 that copy runs no states, so a flag or a size an actor's own state changed never reached it: a gate
+`A_UnsetSolid` had opened held every player's view back five tics in six, and one `A_SetSolid` had closed let it 60 units in
+(`netsolidity`). `StateChangeScope` around each action compares the 14 flag words and the two sizes before and after it, and
+`SendStateChanges` tells what changed at the tic's end, a player's own body's to the others alone, as their client runs its
+states itself, but for the engine's and a chasing monster's own marks, what the
+action told itself, and what a corpse lets go of, which the copy drops as it dies (`ComputeStateChangeTold`).
+Around `SetActorProperty` and `fua_SetPointer` it does the same for a script's change, such as a monster's side.
+
+The same copy stands for every other player, so nobody heard another's pain or death cry (`netplayercries`): each client had
+played them from its own run of the player's states. `StateSoundScope` around a player's own action tells the other clients
+what it played and did not send itself (`ComputeStateSoundOwed`), by the name before the skin, and a client leaves another
+player's to that word, so a cry in the first state it is put into isn't played twice. `PlayPlayerCry` does the same for the
+cries of `APlayerPawn`'s own movement, diving, surfacing and gasping, which a client's replayed tics leave to its live one.
+The cry of `A_PlayerScream` goes by its name too, and each client plays it at the `$volume` of the sound the name stands for
+there (`CHAN_SKINVOLUME`), as the player's own always has been, while every other player sound takes the name's own.
+
 ## Players
 
 A server script's `SetUserCVar` that changes a player's mod user cvar sends it to every client at once
@@ -108,6 +125,11 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
   `_test.cpp`.
 - `mapstate.{h,cpp}` (the snapshots, the touched rows, the audit, the joiner, `fua_net_replication`).
 - `computation/actorstate_compute.{h,cpp}` with its `_test.cpp`, and `actorstate.{h,cpp}` (`NoteDamaged`, `SendWoundedHealth`, `SendChangedTotals`, `SendFloorClip`, `SendThingAngle`, `SendThingProperty`, `SendThingGravity`, `SendFadedAlpha`, `SendThingTranslation`, `SendThingFrame`, `SendDestroyedThing`, `SendThingTid`, `SendThingStringProperty`, `SendSpawnedThing`, `SendSpawnedMovingThing`, `SendSpawnedMissile`, `SendPuff`, `SendModelData`).
+- `computation/statechange_compute.{h,cpp}` with its `_test.cpp`, and `statechange.{h,cpp}` (`StateChangeScope`, `SendStateChanges`).
+- `computation/statesounds_compute.{h,cpp}` with its `_test.cpp`, and `statesounds.{h,cpp}` (`StateSoundScope`, `PlayPlayerCry`).
+- `stateprints.{h,cpp}` (`TellStateBold`, `TellStatePrint`): what an actor's own state prints for everybody, told where snapshots have no client run that state.
+- `mapstate.{h,cpp}`'s `SendDarkenedFloor`, for Strife's crystal, whose death sets its sector's light and floor at once (`netstrifeacts`).
+- `actorstate.{h,cpp}`'s `SendHiddenFrom` (`FuaSetThingMaster`), for whose view a `+MASTERNOSEE` thing is left out of, and `effects.{h,cpp}`'s `SendTakenLook`, for the picture, alpha, style and roll `A_SpawnItemEx` had a thing take over: both for the old netcode, the snapshots carrying them otherwise (`netspawnlooks`).
 - `playerstate.{h,cpp}` (`SendUserCVar`, `SendSelectedInventory`, `SendPlayerSoundClass`, `SendWeaponAmmo`, `SendPlayerArmor`, `SendInventoryAmount`, `SendTakenInventory`, `SendGivenInventory`).
 - `rotation.{h,cpp}` (`SendMapUsedStatus`).
 - `translations.{h,cpp}` (`SendTranslationRange`, `SendTranslationEnd`) and `effects.{h,cpp}` (`SendParticle`, `PlayLocalSound`, `SendSoundVolume`, `SendSoundPitch`, `SendSoundAt`, `SendCopiedLook`, `SendSpriteOffset`, `SendViewAngles`).
@@ -116,6 +138,15 @@ code are counted by `net-sends-through-replication` (`tools/boundary-rules.json`
 
 - `p_spec.cpp` `P_SpawnSpecials`: `BeginLevel` beside the `Saved*` baselines.
 - `p_interaction.cpp` `P_DamageMobj`: `NoteDamaged` once the target has survived the damage.
+- `p_acs.cpp` `DoSetActorProperty` and `features/actor-refs` `SetPointer`: `StateChangeScope` around a script's change.
+- `p_mobj.cpp` `AActor::SetState` and `AActor::Tick`'s NoDelay call: `StateChangeScope` around the actor's own action; `sv_commands.cpp`
+  `SERVERCOMMANDS_SetThingFlags` and `SetThingSize` report what they told every client to it.
+- The same two places: `StateSoundScope`; `s_sound.cpp` `S_Sound` asks it whether a client stays silent and hands it what a server played unsent;
+  `sv_commands.cpp` `SERVERCOMMANDS_SoundActor`, `FuaSoundActorAt` and `WeaponSound` report their sends to it.
+- `p_user.cpp` `A_PlayerScream`: `CHAN_SKINVOLUME`, which `s_sound.cpp` `S_StartSound` reads where a player sound's name
+  becomes the sound itself.
+- `p_user.cpp` `UpdateWaterLevel` and `ResetAirSupply`: `PlayPlayerCry`.
+- `thingdef/thingdef_codeptr.cpp` `A_PrintBold`: `TellStateBold` (`netclientown`).
 - `p_interaction.cpp` `AActor::Die`: `SendDeathHealth` beside the `KillThing` the snapshot may suppress.
 - `p_acs.cpp` `SetUserCVar`: `SendUserCVar` when a server script changed the cvar's value.
 - `p_acs.cpp` `SetMapUsedStatus`: `SendMapUsedStatus` when a script changed an entry's used status.

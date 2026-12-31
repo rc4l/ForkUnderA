@@ -119,5 +119,6 @@ void	CLIENTCOMMANDS_VoIPAudioPacket( const unsigned int frame, const unsigned ch
 void	CLIENTCOMMANDS_SetVoIPChannelVolume( const unsigned int player, const float volume );
 void	CLIENTCOMMANDS_ConversationReply( int selection );
 void	CLIENTCOMMANDS_ConversationClose( );
+void	CLIENTCOMMANDS_Viewpoint( const AActor *eyes );
 
 #endif	// __CL_COMMANDS_H__

@@ -10,7 +10,7 @@ import { THING } from "../src/doomnums.mjs";
 import { acsScripts, AcsScript, PCD } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { runUzdoomIn, uzdoomEntered } from "../src/uzdoom.mjs";
-import { onSnapshots, addPlayerStarts } from "../src/netacs.mjs";
+import { onSnapshots, addPlayerStarts, drawnRows } from "../src/netacs.mjs";
 import * as cap from "../src/capture.mjs";
 
 // [Doruk-Aksoy] Each viewpoint's room corner, its tid and its name: inside fua_snap_cull_dist (4096), past it, and past fua_csnap_cull_far (6000) by twice.
@@ -27,6 +27,8 @@ export const PARTS = ["angle", "x"];
 export const SAMPLE_TICS = 105, SETTLE_TICS = 35;
 // [Doruk-Aksoy] A machine passes with at least MIN_SHARE of UZDoom's changing tics and no pose held past MAX_STALL_TICS, the gap snapshot smoothing bridges.
 export const MIN_SHARE = 0.5, MAX_STALL_TICS = 4;
+// [MGOOOOOO] The tics a slide takes to cross a whole unit, which is how often a wire that carries no less can move it.
+export const UNIT_TICS = 65536 / SLIDE_STEP;
 // [Doruk-Aksoy] The sky room's SkyPicker names the far viewpoint, so the sky the player sees is the one farthest away.
 export const PICKED = 13;
 // [Doruk-Aksoy] The p-code acs.mjs does not name.
@@ -134,9 +136,11 @@ export const partFaults = (name, stats, reference) => PARTS.flatMap((p) => stats
 export function statsFaults(name, stats, reference) {
   const faults = [];
   if (stats.steps < SAMPLE_TICS / 2) faults.push(`${name}: only ${stats.steps} tic-to-tic steps sampled`);
-  if (reference && stats.share < MIN_SHARE * reference.share)
-    faults.push(`${name}: changed on ${pct(stats.share)} of tics, under ${pct(MIN_SHARE)} of UZDoom's ${pct(reference.share)}`);
-  if (stats.stall > MAX_STALL_TICS) faults.push(`${name}: held one pose ${stats.stall} tics, over ${MAX_STALL_TICS}`);
+  const coarse = !!reference && stats.share < MIN_SHARE * reference.share;
+  if (coarse) faults.push(`${name}: changed on ${pct(stats.share)} of tics, under ${pct(MIN_SHARE)} of UZDoom's ${pct(reference.share)}`);
+  // [MGOOOOOO] One that fails its share already moves in whole units, so only a hold beyond such a step says that it stands still.
+  const limit = MAX_STALL_TICS + (coarse ? UNIT_TICS : 0);
+  if (stats.stall > limit) faults.push(`${name}: held one pose ${stats.stall} tics, over ${limit}`);
   return faults;
 }
 
@@ -181,7 +185,7 @@ export async function sampleMachine(c) {
     if (first === null) first = res.tic;
     if (res.tic !== last) {
       last = res.tic;
-      const { keys, counts } = keysOf(res.actors);
+      const { keys, counts } = keysOf(drawnRows(res.actors));
       for (const [tid, pose] of keys) byTid.get(tid).push({ tic: res.tic, ...pose });
       for (const [tid, n] of counts) if (n > 1) extra.set(tid, n);
     }
@@ -192,17 +196,18 @@ export async function sampleMachine(c) {
 }
 
 // [Doruk-Aksoy] Each machine's numbers per viewpoint against UZDoom's.
+// [MGOOOOOO] A line for each fault, since the known-failure list goes by how a line starts and would take a new fault that shares one for the known one.
 export function judgeMachine(name, { byTid, extra }, reference) {
-  const parts = [], faults = [];
+  const parts = [], lines = [];
   for (const v of VIEWPOINTS) {
     const samples = byTid.get(v.tid);
-    if (!samples.length) { faults.push(`${v.name}: no SkyViewpoint row`); continue; }
-    const s = partStats(samples);
-    parts.push(describe(v.name, s));
-    faults.push(...partFaults(v.name, s, reference && reference.get(v.tid)));
-    if (extra.has(v.tid)) faults.push(`${v.name}: ${extra.get(v.tid)} rows`);
+    if (!samples.length) { lines.push(`FAIL ${name}: ${v.name}: no SkyViewpoint row`); continue; }
+    const s = partStats(samples), numbers = describe(v.name, s);
+    parts.push(numbers);
+    lines.push(...partFaults(v.name, s, reference && reference.get(v.tid)).map((f) => `FAIL ${name}: ${f} [${numbers}]`));
+    if (extra.has(v.tid)) lines.push(`FAIL ${name}: ${v.name}: ${extra.get(v.tid)} rows`);
   }
-  return faults.length ? { line: `FAIL ${name}: ${faults.join("; ")} [${parts.join("; ")}]`, failed: 1 } : { line: `PASS ${name}: ${parts.join("; ")}`, failed: 0 };
+  return lines.length ? { lines, failed: 1 } : { lines: [`PASS ${name}: ${parts.join("; ")}`], failed: 0 };
 }
 
 export async function judgeNetplay(set, label, reference) {
@@ -211,7 +216,7 @@ export async function judgeNetplay(set, label, reference) {
   await cap.waitTics(set.server.c, SETTLE_TICS);
   for (const inst of [{ c: set.server.c, role: "server", player: -1 }, ...set.clients]) {
     const r = judgeMachine(`${label} ${inst.role}${inst.player >= 0 ? ` player ${inst.player}` : ""}`, await sampleMachine(inst.c), reference);
-    lines.push(r.line);
+    lines.push(...r.lines);
     failed += r.failed;
   }
   return { lines, failed };

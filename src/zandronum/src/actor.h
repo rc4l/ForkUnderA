@@ -1183,6 +1183,8 @@ public:
 	virtual void Deactivate (AActor *activator);
 	// [BC]
 	virtual bool IsActive( void ) const;
+	// [MGOOOOOO] features/net-snapshot: whether what this thing does, it does on each client by its own start or switching, so a client keeps its copy at every level.
+	virtual bool ActsOnClient( ) const { return false; }
 
 	virtual void Tick ();
 

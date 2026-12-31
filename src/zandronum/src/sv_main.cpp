@@ -91,9 +91,11 @@
 #include "features/net-session/syncedcvars.h"
 #include "features/handoff/seam.h"   // [rc4l] ZX_SEAM, where the netcode runs
 #include "features/net-replication/mapstate.h"   // [rc4l] the map state sent from one place
+#include "features/net-replication/actorstate.h"   // [MGOOOOOO] whose view an actor is hidden from, for a joiner
 #include "features/net-replication/computation/actorstate_compute.h"   // [Doruk-Aksoy] what a joiner is sent of an actor
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the snapshot path's server side
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] the link census and the write order
+#include "features/net-snapshot/polyobj.h"   // [MGOOOOOO] a joiner is told of every polyobject action
 #include "i_tictime.h"   // [Kaori-Chani] the counter the legacy send's own cost is timed on
 #include "features/net-transport/recvthread.h"   // [rc4l] the receive thread the tick waits on
 #include "features/net-protocol/testfaults.h"   // [rc4l] fua_debug_server_stall_ms
@@ -810,6 +812,8 @@ void SERVER_Tick( void )
 
 		// [rc4l] The map state this tic changed, sent from one place (features/net-replication).
 		zx::netreplication::SendChanges( );
+		// [MGOOOOOO] features/net-snapshot: and what the actors gone this tic spawned in it.
+		zx::netsnapshot::TellEnded( );
 
 		// [rc4l] fua_debug_server_stall_ms, a slow tick for scenario netstall.
 		zx::netprotocol::StallServerForTest( gametic );
@@ -2805,6 +2809,10 @@ static void server_SendSetLookTo( AActor *pActor, ULONG ulClient )
 		SERVERCOMMANDS_SetThingSpriteOrientation( pActor, SPRITEORIENT_VISIBLEROTATION, ulClient, SVCF_ONLYTHISCLIENT );
 	if ( ext.ViewYaw != 0 || ext.ViewPitch != 0 || ext.ViewRoll != 0 )
 		SERVERCOMMANDS_SetThingViewAngles( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+	// [MGOOOOOO] A picture its state only keeps, as an afterimage's is, and whose view it is left out of.
+	if ( pActor->state != NULL && zx::netsnapshot::StateKeeps( pActor->state ).sprite )
+		SERVERCOMMANDS_SetThingSpriteFrame( pActor, ulClient, SVCF_ONLYTHISCLIENT );
+	zx::netreplication::SendHiddenFrom( pActor, ulClient );
 	// [Doruk-Aksoy] And the lights its DECORATE attached by id (features/attach-light).
 	zx::attachlight::SendTo( pActor, ulClient );
 	// [Doruk-Aksoy] And the models its DECORATE changed (features/change-model).
@@ -2821,6 +2829,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 	AInventory					*pInventory;
 	TThinkerIterator<AActor>	Iterator;
 
+	g_aClients[ulClient].toldItemsOf = 0;	// [MGOOOOOO]
+
 	// Send active players to the client.
 	for ( ulIdx = 0; ulIdx < MAXPLAYERS; ulIdx++ )
 	{
@@ -2835,6 +2845,8 @@ void SERVER_SendFullUpdate( ULONG ulClient )
 		SERVERCOMMANDS_SetAllPlayerUserInfo( ulIdx, ulClient, SVCF_ONLYTHISCLIENT );
 		// [BB] Make sure that morphed players are spawned as morphed.
 		SERVERCOMMANDS_SpawnPlayer( ulIdx, PST_REBORNNOINVENTORY, ulClient, SVCF_ONLYTHISCLIENT, !!( pPlayer->morphTics ) );
+		// [MGOOOOOO] features/net-snapshot: and what one whose body let go of them looks from.
+		zx::netsnapshot::SendHead( pPlayer, static_cast<int>( ulClient ));
 		// [AK] After spawning this player, re-send their skin back to the client. This ensures that the
 		// player has the correct skin on the client's end after spawning, in case there's multiple
 		// player classes with their own set of skins (i.e. sending their userinfo before spawning them
@@ -3383,9 +3395,10 @@ void SERVER_WriteCommands( void )
 		//
 		// [Kaori-Chani] features/net-snapshot: skipped for a client whose remote players the
 		// snapshot carries instead.
-		if (( gamestate == GS_LEVEL )
-			&& ( zx::netsnapshot::SuppressesLegacyPlayer( ulIdx ) == false ))
+		// [MGOOOOOO] But for one the client may not see, whose body only this command hides.
+		if ( gamestate == GS_LEVEL )
 		{
+			const bool bCarried = zx::netsnapshot::SuppressesLegacyPlayer( ulIdx );
 			for ( ULONG ulPlayer = 0; ulPlayer < MAXPLAYERS; ulPlayer++ )
 			{
 				if ( ( playeringame[ulPlayer] == false ) || players[ulPlayer].bSpectating )
@@ -3393,6 +3406,9 @@ void SERVER_WriteCommands( void )
 
 				// [BB] The consoleplayer on a client has to be moved differently.
 				if ( ulPlayer == ulIdx )
+					continue;
+
+				if ( bCarried && SERVER_IsPlayerVisible( ulIdx, ulPlayer ))
 					continue;
 
 				SERVERCOMMANDS_MovePlayer( ulPlayer, ulIdx, SVCF_ONLYTHISCLIENT );
@@ -3874,8 +3890,7 @@ void SERVER_UpdateSectors( ULONG ulClient )
 
 	// [WS] Because poly objects can potentially have more than one thinker,
 	// we need to iterate through every thinker and tell the client about it.
-	while (( pPolyAction = PolyActionIterator.Next( )) != NULL )
-		pPolyAction->UpdateToClient( ulClient );
+	zx::netsnapshot::PolyTellClient( ulClient );
 
 	// Check for various sector light effects. If we find any, tell the client about them.
 	while (( pFireFlicker = FireFlickerIterator.Next( )) != NULL )
@@ -3996,16 +4011,7 @@ ULONG SERVER_UpdateMovers( ULONG ulClient )
 //
 ULONG SERVER_ResendTrackedMovers( ULONG ulClient )
 {
-	ULONG							ulSent = SERVER_UpdateMovers( ulClient );
-	DPolyAction						*pPolyAction;
-	TThinkerIterator<DPolyAction>	PolyActionIterator;
-
-	while (( pPolyAction = PolyActionIterator.Next( )) != NULL )
-	{
-		pPolyAction->UpdateToClient( ulClient );
-		++ulSent;
-	}
-	return ulSent;
+	return SERVER_UpdateMovers( ulClient ) + zx::netsnapshot::PolyTellClient( ulClient );
 }
 
 //*****************************************************************************
@@ -4113,7 +4119,8 @@ void SERVER_UpdateActorProperties( AActor *pActor, ULONG ulClient )
 		SERVERCOMMANDS_SetThingStringProperty( pActor, APROP_Species, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [AK] Update the actor's name tag if it's changed.
-	if (( pActor->Ext().Tag != NULL ) && (( pActor->GetDefault()->Ext().Tag == NULL ) || ( pActor->Ext().Tag->Compare( *pActor->GetDefault()->Ext().Tag ) != 0 )))
+	// [MGOOOOOO] Or was taken away, which leaves a joiner's copy its class's.
+	if ( zx::netsnapshot::TagOffClass( pActor ))
 		SERVERCOMMANDS_SetThingStringProperty( pActor, APROP_NameTag, ulClient, SVCF_ONLYTHISCLIENT );
 
 	// [BB] Update the actor's gravity if it's changed.
@@ -4800,6 +4807,13 @@ bool SERVER_IsChannelLooping( AActor *pActor, int channel, int soundid )
 
 //*****************************************************************************
 //
+bool SERVER_ActorLoops( const AActor *pActor, int channel, int soundid )
+{
+	return ComputeActorLoops( g_LoopingSounds, pActor, channel, soundid );
+}
+
+//*****************************************************************************
+//
 void SERVER_SetLoopingVolume( AActor *pActor, int channel, float fVolume )
 {
 	ComputeLoopingSoundVolume( g_LoopingSounds, pActor, ComputeStopSlot( channel ), fVolume );
@@ -5338,6 +5352,8 @@ bool SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 	case CLC_AUTHENTICATELEVEL:
 	// [Doruk-Aksoy] A client acknowledges snapshots by itself, so an idle one is still idle.
 	case CLC_SNAPSHOTACK:
+	// [MGOOOOOO] features/net-snapshot: this goes on its own too, whatever the player does.
+	case CLC_VIEWPOINT:
 		break;
 	default:
 		g_aClients[g_lCurrentClient].lLastActionTic = gametic;
@@ -5465,6 +5481,18 @@ bool SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 				zx::netsnapshot::ClientAcknowledged( g_lCurrentClient,
 					static_cast<unsigned int>( seq ), history );
 			zx::netsnapshot::ClientSoundIds( g_lCurrentClient, soundIds );
+		}
+		return ( false );
+	case CLC_VIEWPOINT:
+
+		// [MGOOOOOO] features/net-snapshot: where the client looks from while that isn't its own living body.
+		{
+			const bool bAway = ( pByteStream->ReadByte( ) == 1 );
+			const int x = bAway ? pByteStream->ReadLong( ) : 0;
+			const int y = bAway ? pByteStream->ReadLong( ) : 0;
+			const int z = bAway ? pByteStream->ReadLong( ) : 0;
+			const angle_t angle = bAway ? ( pByteStream->ReadShort( ) << FRACBITS ) : 0;
+			zx::netsnapshot::ClientView( g_lCurrentClient, bAway, x, y, z, angle );
 		}
 		return ( false );
 	case CLC_SUICIDE:
@@ -7324,6 +7352,42 @@ static bool server_SummonCheat( BYTESTREAM_s *pByteStream, LONG lType )
 
 //*****************************************************************************
 //
+// [MGOOOOOO] Whether an item is of the plain kind SERVER_SendFullUpdate leaves out, as a mod's tokens are, and does nothing as a client takes it.
+static bool server_IsPlainItem( AInventory *pItem )
+{
+	for ( const PClass *pTold : { RUNTIME_CLASS( APowerup ), RUNTIME_CLASS( APowerupGiver ), RUNTIME_CLASS( AAmmo ), RUNTIME_CLASS( AWeapon ), RUNTIME_CLASS( ABackpackItem ),
+		RUNTIME_CLASS( AKey ), RUNTIME_CLASS( AWeaponHolder ), RUNTIME_CLASS( AArmor ), RUNTIME_CLASS( ATeamItem ) })
+	{
+		if ( pItem->IsKindOf( pTold ))
+			return ( false );
+	}
+
+	return (( pItem->ItemFlags & IF_AUTOACTIVATE ) == 0 ) && ( pItem->FindState( NAME_Pickup ) == NULL );
+}
+
+//*****************************************************************************
+//
+// [MGOOOOOO] The plain items a player carries, for one who starts to watch them: their weapon's states and a status bar may go by those, and one who joined later never heard of them.
+static void server_TellPlainItems( ULONG ulPlayer, ULONG ulClient )
+{
+	TArray<AInventory *> items;
+	for ( AInventory *pItem = players[ulPlayer].mo ? players[ulPlayer].mo->Inventory : NULL; pItem != NULL; pItem = pItem->Inventory )
+	{
+		if ( server_IsPlainItem( pItem ))
+			items.Push( pItem );
+	}
+
+	// [MGOOOOOO] Last first, as a client puts each at the head of its list.
+	while ( items.Size( ))
+	{
+		AInventory *pItem = NULL;
+		items.Pop( pItem );
+		SERVERCOMMANDS_GiveInventory( ulPlayer, pItem, ulClient, SVCF_ONLYTHISCLIENT );
+	}
+}
+
+//*****************************************************************************
+//
 static bool server_ChangeDisplayPlayer( BYTESTREAM_s *pByteStream )
 {
 	ULONG		ulDisplayPlayer;
@@ -7331,7 +7395,17 @@ static bool server_ChangeDisplayPlayer( BYTESTREAM_s *pByteStream )
 	// Read in their display player.
 	ulDisplayPlayer = pByteStream->ReadByte();
 	if (( ulDisplayPlayer < MAXPLAYERS ) && playeringame[ulDisplayPlayer] )
-		g_aClients[g_lCurrentClient].ulDisplayPlayer = ulDisplayPlayer;
+	{
+		CLIENT_s &client = g_aClients[g_lCurrentClient];
+		client.ulDisplayPlayer = ulDisplayPlayer;
+		// [MGOOOOOO] Once for each player, as whatever changes later goes to everyone.
+		const QWORD bit = UCONST64( 1 ) << ulDisplayPlayer;
+		if (( ulDisplayPlayer != static_cast<ULONG>( g_lCurrentClient )) && (( client.toldItemsOf & bit ) == 0 ))
+		{
+			client.toldItemsOf |= bit;
+			server_TellPlainItems( ulDisplayPlayer, g_lCurrentClient );
+		}
+	}
 
 	return ( false );
 }

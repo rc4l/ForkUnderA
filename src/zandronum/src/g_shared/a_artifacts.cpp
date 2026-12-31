@@ -2311,22 +2311,19 @@ void APowerRespawnInvulnerable::DoEffect ()
 
 	// [BC] Flicker this objects visibility... ala starman in SMB.
 	if ((Owner != nullptr) && (Owner->effects & FX_VISIBILITYFLICKER))
-	{
-		switch (M_Random() % 3)
-		{
-			case 0:
-				Owner->alpha = TRANSLUC25;
-				break;
+		Owner->alpha = FlickerAlpha ();
+}
 
-			case 1:
-				Owner->alpha = TRANSLUC50;
-				break;
+//===========================================================================
+//
+// APowerRespawnInvulnerable :: FlickerAlpha
+//
+//===========================================================================
 
-			case 2:
-				Owner->alpha = TRANSLUC75;
-				break;
-		}
-	}
+fixed_t APowerRespawnInvulnerable::FlickerAlpha ()
+{
+	static const fixed_t looks[3] = { TRANSLUC25, TRANSLUC50, TRANSLUC75 };
+	return looks[M_Random() % 3];
 }
 
 //===========================================================================

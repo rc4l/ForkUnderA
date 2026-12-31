@@ -42,6 +42,18 @@ unsigned int zx::netsnapshot::ComputeOwnLooksLeft(unsigned int own, const SnapLo
 	return own & ~moved;
 }
 
+unsigned int zx::netsnapshot::ComputeOwnPoseLeft(unsigned int own, const SnapPoseTold& was, const SnapPoseTold& now)
+{
+	for (int k = 0; k < 3; ++k)
+	{
+		if (was.at[k] != now.at[k])
+			own &= ~(SNAP_OWN_X << k);
+	}
+	if (was.angle != now.angle)
+		own &= ~SNAP_OWN_ANGLE;
+	return (was.pitch != now.pitch) ? (own & ~SNAP_OWN_PITCH) : own;
+}
+
 bool zx::netsnapshot::ComputeToldAlphaPaid(bool bOwed, bool bBlend, bool bTicHoldsTold)
 {
 	if (bOwed == false)

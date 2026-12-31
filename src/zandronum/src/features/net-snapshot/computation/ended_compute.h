@@ -10,6 +10,8 @@
 
 #include <stddef.h>		// NULL
 
+#include "basictypes.h"		// [MGOOOOOO] fixed_t
+
 #include "features/net-snapshot/computation/clock_compute.h"
 
 // [Doruk-Aksoy] The most states of a Death's first tic that are kept and told, as a mod's explosion of many effects takes over 80.
@@ -68,6 +70,13 @@ int ComputeLastOver(const SnapHeard& heard, int overTic, int newestTic, int held
 // [Kaori-Chani] Whether a server notes the way through them, as a client can't work it out: with a
 // jump on it, or a branch that led there.
 bool ComputeLastNoted(unsigned int found, bool bBranched);
+
+// [MGOOOOOO] Whether a server tells the last frames of one that ran out one by one, as a mirror would make them at its last record's place and angle, go on down a way the actor left unnoted, or not get through them (bPasses).
+bool ComputeLastTold(bool bMoved, bool bBranched, bool bNoted, bool bPasses);
+
+// [MGOOOOOO] Whether an actor stands further than SNAPLAST_REACH from where its place and velocity a tic ago lead, on any axis, so a wall or something else put it there.
+#define SNAPLAST_REACH		8
+bool ComputeLastMoved(const fixed_t* was, const fixed_t* vel, const fixed_t* at);
 
 // [Kaori-Chani] Whether it notes the way on through later tics too, from a jump no client can draw,
 // `bDrawn` whether clients draw any.
@@ -164,30 +173,74 @@ unsigned int ComputeLastFound(State* pFrom, const Ops& ops)
 // [Kaori-Chani] The tics from now to the Stop an actor in `p` for `left` more runs to, each state
 // on the way visited with the tics to it; -1 past `most`, where it rests, or where a client can't
 // tell the way on from a state (ops.passes), as after a jump of no synced draw or a server's own.
+// [MGOOOOOO] ops.passes gives the state a jump takes it to, NULL where it goes on by itself, as a frame whose jump is taken is left at once, whatever its stay.
 template <typename State, typename Ops, typename Visit>
 int ComputeLastLeft(State* p, int left, int most, const Ops& ops, Visit visit)
 {
 	int at = left;
 	int walked = 0;
-	State* pOn = NULL;
-	for (State* q = ops.next(p); (at >= 0) && (q != NULL); q = pOn)
+	for (State* q = ops.next(p); (at >= 0) && (q != NULL); )
 	{
-		const int stay = ops.tics(q);
-		if ((++walked > 64) || (at > most) || (stay < 0) || (ops.passes(q, at, pOn) == false))
+		State* pTo = NULL;
+		if ((++walked > 64) || (at > most) || (ops.passes(q, at, pTo) == false))
+			return -1;
+		const int stay = (pTo != NULL) ? 0 : ops.tics(q);
+		if (stay < 0)
 			return -1;
 		visit(q, at);
 		at += stay;
+		q = (pTo != NULL) ? pTo : ops.next(q);
 	}
 	return (at <= most) ? at : -1;
 }
 
-// [Doruk-Aksoy] Whether one SetState entering `p` runs on to its Stop, which destroys the actor: every state on the way is one it passes (asked once each, in order), a chain past `most` taken as a loop that rests.
-template <typename State, typename Next, typename Passes>
-bool ComputeDeadEnds(State* p, int most, Next next, Passes passes)
+// [MGOOOOOO] The tics a record ages its state by where its actor has been gone for `gone` of them.
+int ComputeLeftAge(int age, int gone);
+
+// [MGOOOOOO] The states an actor leaving `p` enters before it enters `to` on exactly the tic `tic` from then, by ComputeLastLeft's ops, with the tics to each and whether its jump left it at once: how many, or -1 where it comes there on none or another, a client can't tell the way, or they are more than max.
+template <typename State, typename Ops>
+int ComputeWayOn(State* p, const State* to, int tic, const Ops& ops, const State** pOut, bool* pJumped, int* pAt, int max)
 {
-	for (int n = 0; p != NULL; p = next(p))
-		if ((passes(p) == false) || (++n > most))
+	int n = 0;
+	int at = 0;
+	for (State* q = ops.next(p); q != NULL; )
+	{
+		if ((q == to) && (at == tic))
+			return n;
+		State* pTo = NULL;
+		if ((n >= max) || (at > tic) || (ops.passes(q, at, pTo) == false))
+			return -1;
+		pOut[n] = q;
+		pJumped[n] = (pTo != NULL);
+		pAt[n++] = at;
+		const int stay = (pTo != NULL) ? 0 : ops.tics(q);
+		if (stay < 0)
+			return -1;
+		at += stay;
+		q = (pTo != NULL) ? pTo : ops.next(q);
+	}
+	return -1;
+}
+
+// [Doruk-Aksoy] Whether one SetState entering `p` runs on to its Stop, which destroys the actor: every state on the way is one it passes (asked once each, in order).
+// [MGOOOOOO] However many they are, but for a loop of them, which only a jump leaves.
+template <typename State, typename Next, typename Passes>
+bool ComputeDeadEnds(State* p, Next next, Passes passes)
+{
+	State* pMark = p;
+	for (unsigned int step = 1, lap = 64; p != NULL; ++step)
+	{
+		if (passes(p) == false)
 			return false;
+		p = next(p);
+		if ((p != NULL) && (p == pMark))
+			return false;
+		if (step == lap)
+		{
+			pMark = p;
+			lap *= 2;
+		}
+	}
 	return true;
 }
 
@@ -379,6 +432,39 @@ State* ComputeWayWalk(State* head, unsigned int turns, const Ops& ops, State** o
 
 // [Doruk-Aksoy] Whether a mirror runs a told way with a record's set: once for the tic its Death began, and never for a seed, whose Death is over or old.
 bool ComputeWayRuns(bool bSeed, bool bRanOne, int ranTic, int tic);
+
+// [MGOOOOOO] The states an end's mirrors run, each as often as they do, to pOut, `most` of them at most: the path it tells, or, where it tells none, the chain from its head; returns how many.
+template <typename State, typename Next>
+unsigned int ComputeEndStates(State* const* path, unsigned int count, State* pHead, unsigned int most, const Next& next, State** pOut)
+{
+	unsigned int n = 0;
+	for (; (n < count) && (n < most); ++n)
+		pOut[n] = path[n];
+	for (State* p = (count == 0) ? pHead : NULL; (p != NULL) && (n < most); p = next(p))
+		pOut[n++] = p;
+	return n;
+}
+
+// [MGOOOOOO] What a last record of a way (bWay) that began in an earlier tic, `wayTic`, tells beside its turns, in wayTurns: the tics on to its actor's last, SNAP_END_APART where the server tells that one's frames by themselves (bTold), and SNAP_END_DIED for one that ended dead, a missile no longer in flight; 0 for any other.
+#define SNAP_END_APART		0x8000u
+#define SNAP_END_DIED		0x4000u
+unsigned int ComputeEndSpan(bool bWay, bool bTold, bool bDied, int wayTic, int now);
+
+// [MGOOOOOO] Those tics.
+int ComputeSpanTics(unsigned int span);
+
+// [MGOOOOOO] Takes one pState off those `n` states, false where none is left.
+template <typename State>
+bool ComputeEndTakes(State** states, unsigned int& n, const State* pState)
+{
+	unsigned int k = 0;
+	while ((k < n) && (states[k] != pState))
+		++k;
+	if (k == n)
+		return false;
+	states[k] = states[--n];
+	return true;
+}
 
 }} // namespace zx::netsnapshot
 

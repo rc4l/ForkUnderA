@@ -126,13 +126,14 @@ bool MoverClientDerivesReversal( BYTE cls, bool bSeen );
 
 // Whether this client leaves a door's or plat's countdown to the server: it runs its own
 // only where records own the class and one has reached this mover.
-bool MoverClientSkipsWait( BYTE cls, bool bSeen );
+// [MGOOOOOO] A plat passes the count left, as its record can't tell a very long one.
+bool MoverClientSkipsWait( BYTE cls, bool bSeen, int count = 0 );
 void MoverCountDoorWait( bool bExpired );
 void MoverCountDoorWaitEnded( int left );
 bool MoverOwnsPlane( sector_t *sec, bool bCeiling );
 // Before a legacy waggle takes `plane` (sector_t::floor or ceiling).
 void MoverEvictForWaggle( sector_t * pSec, int plane );
-// Moves a corrected plane's 3D midtextures and linked sectors; `move` as
+// Moves what stands on or hangs from a corrected plane, its 3D midtextures and linked sectors; `move` as
 // DMover::MoveAttached takes it.
 void MoverMoveAttached( sector_t * pSec, fixed_t move, bool bCeiling, const char * who );
 // A veto this client overrode, counted: a true predicate and an absent veto

@@ -848,6 +848,21 @@ void CLIENTCOMMANDS_SnapshotAck ( int seq, unsigned int history, BYTE soundIds )
 
 //*****************************************************************************
 //
+// [MGOOOOOO] features/net-snapshot: the eyes this client looks through, in whole units, or NULL for its own body's again.
+void CLIENTCOMMANDS_Viewpoint( const AActor *eyes )
+{
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( CLC_VIEWPOINT );
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( eyes != NULL );
+	if ( eyes == NULL )
+		return;
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( static_cast<int>( eyes->x >> FRACBITS ));
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( static_cast<int>( eyes->y >> FRACBITS ));
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( static_cast<int>( eyes->z >> FRACBITS ));
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteShort( eyes->angle >> FRACBITS );
+}
+
+//*****************************************************************************
+//
 void CLIENTCOMMANDS_FullUpdateReceived ( void )
 {
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( CLC_FULLUPDATE );

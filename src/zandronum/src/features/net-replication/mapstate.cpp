@@ -15,6 +15,7 @@
 
 #include "features/net-protocol/lineflags.h"
 #include "features/net-replication/actorstate.h"
+#include "features/net-replication/statechange.h"   // [MGOOOOOO] SendStateChanges
 #include "features/net-replication/computation/mapstate_compute.h"
 #include "features/net-session/netrole.h"
 #include "features/telemetry/telemetry.h"
@@ -248,12 +249,20 @@ void SendChanges()
 {
 	if (!zx::net::IsServer()) return;
 	SendWoundedHealth();
+	SendStateChanges();
 	SendChangedTotals();
 	EachKind([](auto &rows) {
 		if (!rows.Ready()) rows.Begin();
 		rows.SendTouched();
 		rows.Audit();
 	});
+}
+
+void SendDarkenedFloor(int index)
+{
+	if (!zx::net::IsServer()) return;
+	SERVERCOMMANDS_SetSectorLightLevel(index);
+	SERVERCOMMANDS_SetSectorFloorPlane(index);
 }
 
 void SendToJoiner(unsigned client)
