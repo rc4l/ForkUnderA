@@ -124,6 +124,7 @@ const int CHF_STOPIFBLOCKED = 256;
 const int CHF_DONTIDLE = 512;
 const int CHF_DONTLOOKALLAROUND = 1024;
 // [Doruk-Aksoy] A_fua_Chase only
+const int CHF_FUA_CUTCORNERS = 0x04000000;
 const int CHF_FUA_NOSTAGGER = 0x08000000;
 const int CHF_FUA_NOSWAY = 0x10000000;
 const int CHF_FUA_NOAIMTURN = 0x20000000;

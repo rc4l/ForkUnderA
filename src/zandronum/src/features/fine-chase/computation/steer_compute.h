@@ -19,10 +19,11 @@ uint32_t ComputeApart(uint32_t a, uint32_t b);
 // [Doruk-Aksoy] How far off a point is, where P_AproxDistance is up to an eighth over and so would keep a walker nearer than asked.
 int64_t ComputeAway(int64_t dx, int64_t dy);
 
-// [Doruk-Aksoy] How much of its speed a walker still this far from facing its way strides with, 256 for all of it: all within an eighth of a turn and none past a third, where it turns on the spot.
-int ComputeStride(uint32_t apart);
+// [Doruk-Aksoy] How much of its speed a walker still this far from facing its way strides with, 256 for all of it: all within an eighth of a turn and none past a third, where it turns on the spot, unless it keeps at least so much of it, as one that banks does (kBankStride).
+const int kBankStride = 160;
+int ComputeStride(uint32_t apart, int least = 0);
 // [Doruk-Aksoy] The same near its point, so one that turns too slowly for its speed does not circle it: distance and stride in the same units, turn what it turns in a step.
-int ComputeStrideNear(uint32_t apart, uint32_t turn, int64_t distance, int64_t stride);
+int ComputeStrideNear(uint32_t apart, uint32_t turn, int64_t distance, int64_t stride, int least = 0);
 
 // [Doruk-Aksoy] A smooth sway of a heading, two slow waves of the walker's own length and start added, never past most either way.
 int32_t ComputeSway(uint32_t seed, int tic, int32_t most);
@@ -62,11 +63,24 @@ struct Course
 	uint8_t free;		// calls in a row it walked where it wanted
 	uint8_t jam;		// calls left that it settles a jam by the smart chase's right of way
 	bool direct, tight;
+	int8_t gap;			// the direction of the narrow gap its point leads through, 8 for none
 	bool awake;			// it chased already, so its first frame is picked
 	bool backing;		// away from a target nearer than it keeps
 	int8_t legSide;		// it sidesteps to, 0 for none
 	uint8_t aim;		// calls left to line its shot up, 0 while it does not
 	int32_t legUntil, backUntil;	// level times
+	uint16_t roam, dodger;	// its places among those that roam (roam.h) and dodge (dodge.h), 0 for none
+	bool leans;			// off the straight line to its target there is room to its own side
+	bool diving;		// a flyer comes down on its target
+	int32_t height, heightUntil;	// it flies at, in sixteenths, and the level time that holds until
+	int32_t aheadFloor, aheadCeiling;	// the highest and the lowest on the mapped way it follows, both 0 without one
+	// [Doruk-Aksoy] The way a diver flies off by after its dive, while it does.
+	uint32_t peel = 0;
+	bool peels = false;
+	int32_t climb;		// a tic, raw 16.16
+	int32_t due;		// the level time it should be at its height
+	int32_t spin, spinTic;	// how fast one that banks turns a tic, and the level time of that turn
+	int32_t diveUntil;	// the level time its dive ends, or the next may begin
 };
 
 }} // namespace zx::finechase

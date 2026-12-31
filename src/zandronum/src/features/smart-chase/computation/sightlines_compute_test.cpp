@@ -92,6 +92,24 @@ TEST(SmartChaseSightlines, FarthestAlongAWay)
 	EXPECT_EQ(ComputeCellAt(level.grid, x, y), level.Cell(328, 200));
 }
 
+TEST(SmartChaseSightlines, OfWaysOfTheSameLengthTheOneThatGetsFarthest)
+{
+	// [Doruk-Aksoy] To go round the wall's lower end it may go slantwise first, up to the wall, or down first.
+	const Level level(1024, 1024, { Units(640, 400, 640, 1024) }, 20);
+	const int corner = level.Cell(612, 330);
+	const auto dirs = [&level, corner](int cell) {
+		const int dx = corner % level.grid.w - cell % level.grid.w, dy = cell / level.grid.w - corner / level.grid.w;
+		return (dx > 0 && dy > 0 ? 1u << 7 : 0u) | (dy > dx && dy > 0 ? 1u << 6 : 0u) | (dx > dy && dx > 0 ? 1u : 0u);
+	};
+	const int from = level.Cell(410, 800);
+	int64_t x = 0, y = 0, bx = 0, by = 0;
+	const int first = ComputeFarthest(level.grid, level.links, from, 410 * kUnit, 800 * kUnit, 20, 7, dirs, x, y);
+	const int best = ComputeFarthestOfAll(level.grid, level.links, from, 410 * kUnit, 800 * kUnit, 20, 7, dirs, bx, by);
+	EXPECT_GT(best, first + 20);
+	EXPECT_LT(by, y);
+	EXPECT_EQ(ComputeFarthestOfAll(level.grid, level.links, corner, 612 * kUnit, 330 * kUnit, 20, 7, dirs, bx, by), 0);
+}
+
 TEST(SmartChaseSightlines, FarthestStopsWhereTheLineDoes)
 {
 	const Level level(1024, 1024, { Units(512, 0, 512, 1024) }, 20);

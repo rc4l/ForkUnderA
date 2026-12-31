@@ -76,6 +76,9 @@ void SendSpawnedMovingThing(AActor *actor);
 // [Doruk-Aksoy] A missile a codepointer spawned unsent and then aimed, on a server: sent to every client where it is and as it moves.
 void SendSpawnedMissile(AActor *missile);
 
+// [Doruk-Aksoy] features/fine-chase: a flyer rose or sank this tic, on a server.
+void SendSoared(AActor *actor);
+
 // [Doruk-Aksoy] A mover P_XYMovement stopped dead against a block, on a server: its place and velocity exactly to every client when it was moving (ComputeSendsBlockedStop).
 void SendBlockedStop(AActor *actor, bool wasMoving);
 

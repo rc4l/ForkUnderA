@@ -867,6 +867,65 @@ DEFINE_PROPERTY(renderradius, F, Actor)
 }
 
 //==========================================================================
+// [Doruk-Aksoy] A property of one number from 0 to limit, or the two ends of a range (features/fine-chase).
+//==========================================================================
+static void SetRange(FActorInfo *info, Baggage &bag, const char *name, int limit, int least, int most, unsigned metaLeast, unsigned metaMost)
+{
+	if (least < 0 || most < least || most > limit)
+		bag.ScriptPosition.Message(MSG_ERROR, "%s needs a number from 0 to %d, or two with the lower first, not %d, %d", name, limit, least, most);
+	info->Class->Meta.SetMetaInt(metaLeast, least);
+	info->Class->Meta.SetMetaInt(metaMost, most);
+}
+
+//==========================================================================
+// [Doruk-Aksoy] fua_TrackingError 20, 60: how badly A_fua_Chase finds a target out of sight.
+//==========================================================================
+DEFINE_PROPERTY(fua_trackingerror, Ii, Actor)
+{
+	PROP_INT_PARM(least, 0);
+	PROP_INT_PARM(most, 1);
+	SetRange(info, bag, "fua_TrackingError", 100, least, PROP_PARM_COUNT < 2 ? least : most, AMETA_FuaTrackingError, AMETA_FuaTrackingErrorMost);
+}
+
+//==========================================================================
+// [Doruk-Aksoy] fua_LookAroundTics 20, 40: how long one with a tracking error stands and looks round, 0 for never.
+//==========================================================================
+DEFINE_PROPERTY(fua_lookaroundtics, Ii, Actor)
+{
+	PROP_INT_PARM(least, 0);
+	PROP_INT_PARM(most, 1);
+	SetRange(info, bag, "fua_LookAroundTics", 35 * 60, least, PROP_PARM_COUNT < 2 ? least : most, AMETA_FuaLookAroundTics, AMETA_FuaLookAroundTicsMost);
+}
+
+//==========================================================================
+// [Doruk-Aksoy] fua_DodgeChance 30, 70: how often A_fua_Chase steps out of a missile's way.
+//==========================================================================
+DEFINE_PROPERTY(fua_dodgechance, Ii, Actor)
+{
+	PROP_INT_PARM(least, 0);
+	PROP_INT_PARM(most, 1);
+	SetRange(info, bag, "fua_DodgeChance", 100, least, PROP_PARM_COUNT < 2 ? least : most, AMETA_FuaDodgeChance, AMETA_FuaDodgeChanceMost);
+}
+
+//==========================================================================
+// [Doruk-Aksoy] fua_CruiseHeight 128: how high over its target a flyer of A_fua_Chase keeps until it dives, 0 for level with it (features/fine-chase).
+//==========================================================================
+DEFINE_PROPERTY(fua_cruiseheight, I, Actor)
+{
+	PROP_INT_PARM(height, 0);
+	info->Class->Meta.SetMetaInt(AMETA_FuaCruiseHeight, clamp(height, 0, 4096));
+}
+
+//==========================================================================
+// [Doruk-Aksoy] fua_BankAngle 30: how far, in degrees, a flyer is drawn leaning into its turns (features/fine-chase).
+//==========================================================================
+DEFINE_PROPERTY(fua_bankangle, I, Actor)
+{
+	PROP_INT_PARM(most, 0);
+	info->Fields.FuaBankAngle = clamp(most, 0, 90);
+}
+
+//==========================================================================
 // [Doruk-Aksoy] fua_MinAnimTics "Fire", 2: the shortest a speed factor may make a run of that phase ("*" for every phase), one tic unless set (features/subtic).
 //==========================================================================
 DEFINE_PROPERTY(fua_minanimtics, SF, Actor)
