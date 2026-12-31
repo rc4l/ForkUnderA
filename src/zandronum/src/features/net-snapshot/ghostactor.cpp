@@ -2334,12 +2334,21 @@ static bool ms_RunFrameAlone(AActor* pActor, FState* pState)
 	return (pActor->ObjectFlags & OF_EuthanizeMe) == 0;
 }
 
+// [Kaori-Chani] Whether a sampled mirror's animation can start the time it runs what its states do
+// (ghost/seg_anim_run), the start, true where it did, and the end; defined with the loop's parts.
+static bool ghost_RunTimeOpen();
+static bool ghost_RunTimeStart();
+static void ghost_RunTimeEnd(bool bStarted);
+
 // [Kaori-Chani] SetState with the mirror's spawners run, owed tics ago: the mirror stands where it
 // was then, unless a step's path placed it there, and its spawns run forward by the rest (c44h).
 // [Doruk-Aksoy] With bAlone, the frame's action alone (ms_RunFrameAlone).
 static bool ms_SetStateSpawning(AActor* pActor, FState* pState, unsigned int owed,
 	bool bOnPath = false, bool bAlone = false)
 {
+	// [Kaori-Chani] A record's set and the states between two, as a step's time has begun already.
+	const bool bTimed = ghost_RunTimeOpen() && ms_RunsAhead(pState, pActor)
+		&& ghost_RunTimeStart();
 	const fixed_t x = pActor->x, y = pActor->y, z = pActor->z;
 	const int back = bOnPath ? 0 : (int)owed;
 	pActor->x -= pActor->velx * back;
@@ -2356,6 +2365,7 @@ static bool ms_SetStateSpawning(AActor* pActor, FState* pState, unsigned int owe
 	pActor->x = x;
 	pActor->y = y;
 	pActor->z = z;
+	ghost_RunTimeEnd(bTimed);
 	return bAlive;
 }
 
@@ -7249,11 +7259,6 @@ static bool ms_PathAt(const AActor* pActor, int stepTic, fixed_t* pAt)
 	return GhostPathAt(*pId, stepTic + 1, pAt[0], pAt[1], pAt[2], bLast);
 }
 
-// [Kaori-Chani] Start and end the time a sampled mirror's animation runs what its states do, for
-// ghost/seg_anim_run, the start true where it began one; defined with the loop's parts below.
-static bool ghost_RunTimeStart();
-static void ghost_RunTimeEnd(bool bStarted);
-
 static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic, unsigned int owed,
 	bool bAlone)
 {
@@ -10002,9 +10007,14 @@ struct GhostSegClock
 // [Kaori-Chani] The run's clock, which a step deep in a mirror's animation marks too.
 static GhostSegClock g_segs;
 
+static bool ghost_RunTimeOpen()
+{
+	return g_segs.on && g_segs.bAnim && (g_segs.bRun == false);
+}
+
 static bool ghost_RunTimeStart()
 {
-	if ((g_segs.on == false) || (g_segs.bAnim == false) || g_segs.bRun)
+	if (ghost_RunTimeOpen() == false)
 		return false;
 	g_segs.Mark(kSegAnimWalk);
 	g_segs.bRun = true;

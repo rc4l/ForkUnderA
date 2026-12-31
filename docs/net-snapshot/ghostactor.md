@@ -1041,8 +1041,9 @@ part's time 16 times over:
   start and a higher feature's pose) and `ghost/seg_place_relink`;
 - `ghost/seg_looks`: the tic's looks, angles and velocity;
 - `ghost/seg_anim`: the frame, the catch-up and local animation, the sum of two counters:
-  `ghost/seg_anim_run`, the steps that run what their states do (`ms_SpawnAt`, where the chain
-  holds an action a mirror runs), placed on the path and back, with an end's last frames and a new
+  `ghost/seg_anim_run`, the steps and the records' sets that run what their states do
+  (`ms_SpawnAt` and `ms_SetStateSpawning`, where the chain holds an action a mirror runs), a step
+  placed on the path and back with it, with an end's last frames and a new
   mirror's scripts, and `ghost/seg_anim_walk`, all the rest, a step that runs nothing with it;
 - `ghost/seg_show`: the told sprite and looks, the legacy hide, effects, misc bits and crouch.
 
