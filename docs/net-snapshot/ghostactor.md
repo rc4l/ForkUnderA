@@ -1024,8 +1024,9 @@ In a diagnostics build with `fua_telemetry` on, each of `GhostFrame`'s passes is
 `ghost/players` (the remote players' and hidden legacy copies' follow, once a tic),
 `ghost/forget_loops`, `ghost/destroy`, `ghost/keep_shown`, `ghost/had_mirror`, `ghost/posed`,
 `ghost/sounds` and `ghost/report`. A zone per mirror would cost as much as the loop's lighter
-parts, so the loop times one mirror in 16, rotating with the run, through its parts, and adds each
-part's time 16 times over:
+parts, so the loop times one mirror in 16, rotating with the run and once more each 16 runs, as the
+far skip's every other tic would else keep in step with it (`ComputeSegSampled`), through its parts,
+and adds each part's time 16 times over:
 - `ghost/seg_farcheck`: the earlier far skip's check;
 - `ghost/seg_sample`: the sample and the excluded-player test;
 - `ghost/seg_create`: a class change and a new mirror;

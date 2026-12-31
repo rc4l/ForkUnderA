@@ -34,3 +34,8 @@ zx::netsnapshot::SnapVisitTime zx::netsnapshot::ComputeVisitTime(bool bAnimated,
 		return SNAP_VTIME_PACKET;
 	return bIdle ? SNAP_VTIME_REST : SNAP_VTIME_MOVE;
 }
+
+bool zx::netsnapshot::ComputeSegSampled(unsigned int id, unsigned int run)
+{
+	return ((id + run + run / SNAP_SEG_SAMPLE) % SNAP_SEG_SAMPLE) == 0;
+}

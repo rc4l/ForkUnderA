@@ -35,6 +35,13 @@ enum SnapVisitTime
 };
 SnapVisitTime ComputeVisitTime(bool bAnimated, bool bSameTic, bool bIdle);
 
+// [Kaori-Chani] The one mirror in so many whose main-loop parts a run times.
+#define SNAP_SEG_SAMPLE		16
+
+// [Kaori-Chani] Whether a run times this mirror, its turn moved on once more each 16 runs, so it
+// can't stay in step with the far skip's every other tic.
+bool ComputeSegSampled(unsigned int id, unsigned int run);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_SEGTIME_COMPUTE_H__

@@ -9943,9 +9943,6 @@ static void ghost_RemakeChanged()
 	}
 }
 
-// [Kaori-Chani] The one mirror in so many whose main-loop parts a run times.
-static const unsigned int GHOST_SEG_SAMPLE = 16;
-
 // [Kaori-Chani] The main loop's parts, in its order, each with a ghost/seg_ counter, the place's
 // (kSegTier to kSegRelink) summed into ghost/seg_place, the wall's four into seg_place_wall, and
 // the animation's two into seg_anim.
@@ -10063,7 +10060,7 @@ static void ghost_SpanEnd(zx::telemetry::Counter counter, int64_t start)
 }
 
 // [Kaori-Chani] A run's sampled part times into their counters less their marks' cost, then
-// GHOST_SEG_SAMPLE times over for the mirrors it didn't sample, ghost/seg_bias what came off.
+// SNAP_SEG_SAMPLE times over for the mirrors it didn't sample, ghost/seg_bias what came off.
 static void ghost_SegFlush(const GhostSegClock & segs)
 {
 	static const zx::telemetry::Counter s_seg[kSegCount] = {
@@ -10086,7 +10083,7 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 	static const zx::telemetry::Counter s_wall = ghost_TimeCounter("ghost/seg_place_wall");
 	static const zx::telemetry::Counter s_anim = ghost_TimeCounter("ghost/seg_anim");
 	static const zx::telemetry::Counter s_bias = ghost_TimeCounter("ghost/seg_bias");
-	const double scale = (double)GHOST_SEG_SAMPLE / 1e6;
+	const double scale = (double)SNAP_SEG_SAMPLE / 1e6;
 	long long place = 0, wall = 0, anim = 0, bias = 0;
 	bool bPlaced = false, bWalled = false, bAnimated = false;
 	for (int k = 0; k < kSegCount; ++k)
@@ -10118,7 +10115,7 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 			zx::telemetry::Add(s_visit[k], (double)ComputeSegNs(segs.visitNs[k],
 				segs.visitMarks[k], segs.markNs) * scale);
 	}
-	ZX_COUNT("ghost/anim_runs", "runs", segs.marks[kSegAnimRun] * GHOST_SEG_SAMPLE);
+	ZX_COUNT("ghost/anim_runs", "runs", segs.marks[kSegAnimRun] * SNAP_SEG_SAMPLE);
 	if (bPlaced)
 		zx::telemetry::Add(s_place, (double)place * scale);
 	if (bWalled)
@@ -10759,7 +10756,7 @@ void zx::netsnapshot::GhostFrame()
 		if (bCheck && (i == nPartial))
 			ghost_CheckTake();
 		const unsigned int id = (i < nPartial) ? g_visitIds[i] : pIds[i - nPartial];
-		segs.Start(((id + g_ghostFrames) % GHOST_SEG_SAMPLE) == 0);
+		segs.Start(ComputeSegSampled(id, g_ghostFrames));
 
 		// [Kaori-Chani] A FAR mirror the rotor skips, which the sample's passes would leave as it
 		// is, is skipped before its sample (ghostactor.md, Appearance and local animation).
