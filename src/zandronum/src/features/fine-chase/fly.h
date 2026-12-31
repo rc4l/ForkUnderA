@@ -17,6 +17,8 @@ namespace zx { namespace finechase {
 void LookAlong(AActor *actor, const int *cells, int count);
 // [Doruk-Aksoy] A chase call: picks the height it flies at along this heading, distance in sixteenths to where it goes; true while it dives.
 bool PickHeight(AActor *actor, angle_t heading, int64_t distance);
+// [Doruk-Aksoy] Whether one that dives flies off now, to come round for the next dive, by its course's peel.
+bool PeelsOff(AActor *actor);
 // [Doruk-Aksoy] The engine's floating, for a tic: true for a flyer of A_fua_Chase, whose height it moved in the engine's place.
 bool Soar(AActor *actor);
 // [Doruk-Aksoy] Leans the drawn flyer into the turn it is drawn making this tic; may run on any thread, one at a time for an actor.

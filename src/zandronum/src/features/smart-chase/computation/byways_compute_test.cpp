@@ -134,6 +134,42 @@ TEST(SmartChaseByways, RoundTheOtherSideOfABlock)
 	EXPECT_EQ(ComputeRejoins(stops, level.Dist(from), level.Dist(along.back()), 10, dist), 0);
 }
 
+TEST(SmartChaseByways, AnOpenHallBehindDoesNotUseUpTheStops)
+{
+	Level level(2400, 1200, { Units(1200, 300, 2000, 300), Units(1200, 800, 2000, 800), Units(1200, 300, 1200, 800), Units(2000, 300, 2000, 800) });
+	const int from = level.Cell(1000, 400);
+	level.Target(level.Cell(2200, 200));
+	const auto dist = [&level](int cell) { return level.Dist(cell); };
+	const std::vector<int> ahead = level.Ahead(from, 34);
+	const int here = level.Dist(from), goal = level.Dist(ahead.back()), more = 130;
+	const std::vector<Stop> all = ComputeByways(level.grid, level.links, from, ahead, 9, 8, here - goal + more, 800);
+	EXPECT_EQ(ComputeRejoins(all, here, goal, more, dist), 0);
+	const std::vector<Stop> stops = ComputeByways(level.grid, level.links, from, ahead, 9, 8, here - goal + more, 800, dist, here + more);
+	for (const Stop &stop : stops)
+		EXPECT_LE(stop.cost + level.Dist(stop.cell), here + more);
+	const int stop = ComputeRejoins(stops, here, goal, more, dist);
+	ASSERT_NE(stop, 0);
+	EXPECT_TRUE(level.Walks(ComputePath(stops, stop)));
+}
+
+TEST(SmartChaseByways, SetsOutFromBesideABendOfTheShortestWay)
+{
+	Level level(3200, 1600, { Units(1100, 380, 2100, 380), Units(2100, 380, 2100, 1160), Units(2100, 1160, 1100, 1160), Units(1100, 1160, 1100, 380) });
+	level.Target(level.Cell(2950, 760));
+	const auto dist = [&level](int cell) { return level.Dist(cell); };
+	for (int x = 700; x <= 1020; x += 32)
+		for (int y = 500; y <= 660; y += 32)
+		{
+			const int from = level.Cell(x, y);
+			const std::vector<int> ahead = level.Ahead(from, 40);
+			const int here = level.Dist(from), goal = level.Dist(ahead.back()), more = 85;
+			const std::vector<Stop> stops = ComputeByways(level.grid, level.links, from, ahead, 9, 8, here - goal + more, 1500, dist, here + more);
+			const int stop = ComputeRejoins(stops, here, goal, more, dist);
+			ASSERT_NE(stop, 0) << x << ", " << y << " among " << stops.size();
+			EXPECT_TRUE(level.Walks(ComputePath(stops, stop)));
+		}
+}
+
 TEST(SmartChaseByways, NoStopTwiceAndNoneTooMany)
 {
 	Level level = Halls();

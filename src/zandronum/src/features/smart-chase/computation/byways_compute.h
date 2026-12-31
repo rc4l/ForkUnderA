@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace zx { namespace smartchase {
@@ -34,8 +35,8 @@ template <class D> std::vector<int> ComputeAhead(const Grid &grid, int cell, int
 // [Doruk-Aksoy] One cell walked to without the shortest way, from which other one, and what the walk to it costs.
 struct Stop { int cell, from, cost; };
 
-// [Doruk-Aksoy] Every cell of the layer that can be walked to round the way ahead for at most this cost, nearest first, the start itself the first: off that way by more than so many cells to each side, but as near its start or its end; never setting out within an eighth of a turn of behind, 8 for no such way.
-std::vector<Stop> ComputeByways(const Grid &grid, const Links &links, int cell, const std::vector<int> &ahead, int off, int behind, int mostCost, size_t mostStops);
+// [Doruk-Aksoy] Every cell of the layer that can be walked to round the way ahead for at most this cost, nearest first, the start itself the first: off that way by more than so many cells to each side, but as near its start or its end; never setting out within an eighth of a turn of behind, 8 for no such way; with rest, a cell's distance left, only cells that a walk of at most mostTotal in all can lead over.
+std::vector<Stop> ComputeByways(const Grid &grid, const Links &links, int cell, const std::vector<int> &ahead, int off, int behind, int mostCost, size_t mostStops, const std::function<int(int)> &rest = nullptr, int mostTotal = 0);
 // [Doruk-Aksoy] The cells from the start to a stop, both among them.
 std::vector<int> ComputePath(const std::vector<Stop> &stops, int stop);
 

@@ -45,7 +45,7 @@ sight does it make mistakes; one that sees its target walks as any other.
 
 `+FUA_FLANKS` sends half of a group by another way of similar length that joins the shortest one further on
 (`ComputeByways`, `ComputeRejoins`), and lets each come in from its own side once it walks straight at the target
-(`ComputeLean`). One monster looks for a detour a tic, among at most 1500 cells.
+(`ComputeLean`). One search goes over at most 1500 cells, and after 3000 in a tic the others wait for another.
 
 ## Dodging (`dodge.cpp`)
 

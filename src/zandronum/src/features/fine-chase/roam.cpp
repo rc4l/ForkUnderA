@@ -36,6 +36,8 @@ using namespace zx::smartchase;
 // [Doruk-Aksoy] Cells of the shortest way a detour keeps off, those of a detour looked along for its farthest point in a straight line, and the most cells one is looked for among.
 const int kWayCells = 40, kPathCells = 14;
 const size_t kMostStops = 1500;
+// [Doruk-Aksoy] Once those that looked for detours in a tic went over so many cells, the others wait for another.
+const size_t kMostLooked = 3000;
 // [Doruk-Aksoy] How many cells a wrong turn leaves the shortest way by, and one of a group: beside it in a wide hall, or by another way altogether.
 const int kAstrayOff = 2, kFlankOff[4] = { 2, 5, 9, 9 };
 // [Doruk-Aksoy] Nearer than this it goes for its target.
@@ -60,7 +62,8 @@ struct Roam
 	uint32_t faced = 0;
 };
 Pool<Roam, &Course::roam> g_roams;
-int g_thought = -1;					// the last tic one of them looked for a detour, which only one does in a tic
+int g_thought = -1;					// the last tic one of them looked for a detour
+size_t g_looked = 0;				// and the cells looked at in it
 
 int ErrorOf(const AActor *actor) { return OwnShare(actor, AMETA_FuaTrackingError, AMETA_FuaTrackingErrorMost); }
 
@@ -134,6 +137,7 @@ void Think(AActor *actor, const Look &look, Roam &roam)
 		{
 			const AstrayCost cost = ComputeAstrayCost(error);
 			const std::vector<Stop> stops = ComputeByways(g_grid, links, cell, ahead, kAstrayOff, (facing + 4) & 7, cost.most, kMostStops);
+			g_looked += stops.size();
 			const int stop = ComputeAstray(stops, here, cost.least, cost.most, (uint32_t)pr_roam.GenRand32(), [&](int at) { return Been(roam, at) ? 0 : dist(at); });
 			if (stop > 0)
 			{
@@ -148,6 +152,7 @@ void Think(AActor *actor, const Look &look, Roam &roam)
 		if (reach >= 2 * kStraight && here <= 3 * reach)
 		{
 			const std::vector<Stop> stops = ComputeByways(g_grid, links, cell, {}, 0, 8, here + reach, kMostStops);
+			g_looked += stops.size();
 			const int stop = ComputeRough(stops, reach, (uint32_t)pr_roam.GenRand32(), dist);
 			if (stop > 0)
 			{
@@ -166,7 +171,8 @@ void Think(AActor *actor, const Look &look, Roam &roam)
 	if (!(actor->fua_flags & FUAF_FLANKS) || (int)ahead.size() <= 3 * off + 2 || (pr_roam() & 1))
 		return;
 	const int goal = dist(ahead.back()), more = ComputeFlankMore(here);
-	const std::vector<Stop> stops = ComputeByways(g_grid, links, cell, ahead, off, 8, here - goal + more, kMostStops);
+	const std::vector<Stop> stops = ComputeByways(g_grid, links, cell, ahead, off, 8, here - goal + more, kMostStops, dist, here + more);
+	g_looked += stops.size();
 	const int stop = ComputeRejoins(stops, here, goal, more, dist);
 	if (stop > 0)
 		SetOut(actor, roam, kFlank, stops, stop);
@@ -241,9 +247,11 @@ bool Lead(AActor *actor, const Look &look, Led &led)
 	}
 	if (roam->detour == kNoDetour)
 	{
-		if (level.maptime < roam->next || g_thought == gametic)
-			return false;
+		if (g_thought != gametic)
+			g_looked = 0;
 		g_thought = gametic;
+		if (level.maptime < roam->next || g_looked >= kMostLooked)
+			return false;
 		roam->next = level.maptime + 35 + pr_roam() / 2;
 		Think(actor, look, *roam);
 		if (roam->detour == kNoDetour)
@@ -280,6 +288,7 @@ void ForgetRoams()
 {
 	g_roams.Clear();
 	g_thought = -1;
+	g_looked = 0;
 }
 
 }} // namespace zx::finechase

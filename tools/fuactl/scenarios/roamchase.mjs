@@ -12,14 +12,15 @@ const W = 3200, H = 1600, WAKE_TIC = 140;
 // [Doruk-Aksoy] The block between them, nearer the south wall than the north, as the walkers start, so the way by the south is a little shorter.
 export const BLOCK = { x0: 1100, x1: 2100, y0: 380, y1: 1160 }, PLAYER = [2950, 760];
 // [Doruk-Aksoy] All of them nearer the south way, which is up to a fifth shorter.
-export const STARTS = [500, 550, 600, 650].flatMap((y) => [[720, y], [800, y], [880, y]]);
+export const STARTS = [500, 550, 600, 650].flatMap((y) => [[480, y], [560, y], [640, y]]);
 export const EVERY = 10, TICS = 2400, NEAR = 100;
 
 export const KINDS = [
   { name: "RmGood", num: 20380, props: "" },
+  // [Doruk-Aksoy] Before those that go astray, whose searches take up the tics before the block.
+  { name: "RmFlank", num: 20383, props: "+FUA_FLANKS" },
   { name: "RmBad", num: 20381, props: "fua_TrackingError 100" },
   { name: "RmMixed", num: 20382, props: "fua_TrackingError 10, 60" },
-  { name: "RmFlank", num: 20383, props: "+FUA_FLANKS" },
 ];
 export const DECORATE = KINDS.map(({ name, num, props }) => `actor ${name} ${num}
 {

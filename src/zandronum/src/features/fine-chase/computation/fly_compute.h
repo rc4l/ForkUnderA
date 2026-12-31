@@ -17,6 +17,13 @@ int64_t ComputeFlyHeight(int64_t wanted, int64_t floor, int64_t ceiling, int64_t
 
 // [Doruk-Aksoy] Whether one that cruises this high over its target starts its dive, from so far off and seeing it: not from too near to come down in time.
 bool ComputeDives(int64_t distance, int64_t cruise, bool sees);
+// [Doruk-Aksoy] Whether one that is not diving flies off from its target, as it could not dive from so near: further while it still climbs back from a dive.
+bool ComputePeels(int64_t distance, int64_t cruise, bool climbsBack);
+const int kPeelWays = 8;
+// [Doruk-Aksoy] Its ways to fly off by, straight on first and then further and further to both sides, as angle_t.
+uint32_t ComputePeelWay(int way);
+// [Doruk-Aksoy] The first of them with enough room, else the one with the most.
+int ComputePeelPick(const int64_t (&room)[kPeelWays], int64_t enough);
 const int kMostDiveTics = 140;
 // [Doruk-Aksoy] How long a dive takes to come to a target so far off at this pace a tic.
 int ComputeDiveTics(int64_t distance, int64_t pace);
@@ -27,7 +34,7 @@ struct Bank
 	int32_t rate = 0, lean = 0, before = 0;
 	int tic = -1;
 };
-// [Doruk-Aksoy] The lean after a tic in which it turned this much, into the turn and never past most: all of it at six degrees a tic.
+// [Doruk-Aksoy] The lean after a tic in which it turned this much, into the turn and never past most: all of it at six degrees a tic, and changed by a tenth of it a tic at most.
 Bank ComputeBank(Bank bank, int32_t turned, int32_t most, int tic);
 
 }} // namespace zx::finechase

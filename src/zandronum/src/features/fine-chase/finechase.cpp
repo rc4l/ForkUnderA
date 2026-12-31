@@ -334,9 +334,11 @@ void Steer(AActor *actor, const Gait &gait)
 
 	const int64_t dx = (course.direct ? Sixteenths(aim->x) : course.x) - hx, dy = (course.direct ? Sixteenths(aim->y) : course.y) - hy;
 	const int64_t distance = ComputeAway(dx, dy);
-	const angle_t to = R_PointToAngle2(0, 0, FromSixteenths(dx), FromSixteenths(dy)) + (flees ? ANG180 : 0);
-	const bool dives = !toGoal && !flees && PickHeight(actor, course.direct ? to : actor->angle, distance);
-	if (!toGoal && !flees && !dives && Dance(actor, gait, stride, most))
+	const bool offWay = !toGoal && !flees && course.direct && PeelsOff(actor);
+	const angle_t to = offWay ? course.peel : R_PointToAngle2(0, 0, FromSixteenths(dx), FromSixteenths(dy)) + (flees ? ANG180 : 0);
+	const bool dives = !toGoal && !flees && PickHeight(actor, course.direct && !offWay ? to : actor->angle, distance);
+	const int64_t reach = flees || offWay ? stride : distance;
+	if (!toGoal && !flees && !dives && !offWay && Dance(actor, gait, stride, most))
 		return;
 	if (course.jam > 0)
 	{
@@ -353,19 +355,19 @@ void Steer(AActor *actor, const Gait &gait)
 	else
 		course.detour = ComputeEased(course.detour);
 	angle_t wanted = to;
-	if (course.direct && course.leans && !dives)
+	if (course.direct && course.leans && !dives && !offWay)
 		wanted += LeanOf(actor, distance);
 	if (!course.tight)
 	{
 		wanted += (angle_t)course.detour;
-		if (gait.sways && !dives)
+		if (gait.sways && !dives && !offWay)
 			wanted += (angle_t)ComputeSway(SeedOf(actor), level.maptime,
 				ComputeSwayMost(kSwayMost, distance, kSwayReach));
 	}
 	actor->angle = ComputeTurned(actor->angle, wanted, most);
 	const uint32_t apart = ComputeApart(actor->angle, wanted);
 	const int share = flees || course.direct ? ComputeStride(apart) : ComputeStrideNear(apart, most, distance, stride);
-	const int64_t length = std::min((dives ? stride * 3 / 2 : stride) * share / 256, flees ? stride : distance);
+	const int64_t length = std::min((dives ? stride * 3 / 2 : stride) * share / 256, reach);
 	if (length <= 0)
 		return;
 	if (StepAt(actor, course.tight ? to : actor->angle, length, dives) == kMoved)
@@ -403,7 +405,7 @@ void Steer(AActor *actor, const Gait &gait)
 		course.side = (int8_t)SideFor(actor, to);
 	course.free = 0;
 	// [Doruk-Aksoy] Its own way may be open while it still turns there, and it side-steps along while its body comes round.
-	if (!course.tight && ComputeApart(actor->angle, to) > 5 * kDegree && StepAt(actor, to, std::min(stride, flees ? stride : distance)) == kMoved)
+	if (!course.tight && ComputeApart(actor->angle, to) > 5 * kDegree && StepAt(actor, to, std::min(stride, reach)) == kMoved)
 	{
 		course.detour = 0;
 		course.stuck = 0;

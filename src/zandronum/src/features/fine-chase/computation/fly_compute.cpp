@@ -26,6 +26,30 @@ bool ComputeDives(int64_t distance, int64_t cruise, bool sees)
 	return sees && cruise > 0 && distance > cruise && distance < cruise * 4;
 }
 
+bool ComputePeels(int64_t distance, int64_t cruise, bool climbsBack)
+{
+	return distance < (climbsBack ? cruise * 2 : cruise * 5 / 4);
+}
+
+uint32_t ComputePeelWay(int way)
+{
+	const uint32_t turn = (uint32_t)((way + 1) / 2) << 29;
+	return (way & 1) ? turn : 0u - turn;
+}
+
+int ComputePeelPick(const int64_t (&room)[kPeelWays], int64_t enough)
+{
+	int best = 0;
+	for (int way = 0; way < kPeelWays; way++)
+	{
+		if (room[way] >= enough)
+			return way;
+		if (room[way] > room[best])
+			best = way;
+	}
+	return best;
+}
+
 int ComputeDiveTics(int64_t distance, int64_t pace)
 {
 	return (int)std::min<int64_t>(distance / std::max<int64_t>(pace, 1) + 10, kMostDiveTics);
@@ -40,7 +64,7 @@ Bank ComputeBank(Bank bank, int32_t turned, int32_t most, int tic)
 	bank.before = bank.lean;
 	bank.rate += (turned - bank.rate) / 8;
 	const int64_t wanted = std::min(std::max((int64_t)bank.rate * most / (6 * (int32_t)kDegree), -(int64_t)most), (int64_t)most);
-	bank.lean += (int32_t)((wanted - bank.lean) / 8);
+	bank.lean += (int32_t)std::min(std::max((wanted - bank.lean) / 8, -(int64_t)most / 10), (int64_t)most / 10);
 	return bank;
 }
 

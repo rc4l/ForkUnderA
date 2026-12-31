@@ -72,6 +72,9 @@ struct Course
 	bool diving;		// a flyer comes down on its target
 	int32_t height, heightUntil;	// it flies at, in sixteenths, and the level time that holds until
 	int32_t aheadFloor, aheadCeiling;	// the highest and the lowest on the mapped way it follows, both 0 without one
+	// [Doruk-Aksoy] The way a diver flies off by after its dive, while it does.
+	uint32_t peel = 0;
+	bool peels = false;
 	int32_t climb;		// a tic, raw 16.16
 	int32_t diveUntil;	// the level time its dive ends, or the next may begin
 };

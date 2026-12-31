@@ -8,9 +8,9 @@ import * as cap from "../src/capture.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 640, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const LEDGE = { ...ROOM, heightfloor: 256, texturefloor: "FLAT5_4" };
-export const LANE = 448, LENGTH = 2600, WAKE_TIC = 140, TICS = 660, SHOT_EVERY = 30, HEALTH = 100000, DAMAGE = 100, LEDGE_X = [1000, 1300], FLY_X = 560;
+export const LANE = 448, LENGTH = 2600, WAKE_TIC = 140, TICS = 660, SHOT_EVERY = 30, HEALTH = 100000, DAMAGE = 100, LEDGE_X = [1000, 1300];
 export const DODGERS = [["SnNever", 20390, 0], ["SnHalf", 20391, 50], ["SnAlways", 20392, 100]].map(([name, num, chance]) => ({ name, num, chance }));
-export const FLYERS = [{ name: "SnSoar", num: 20393, props: "fua_BankAngle 30" }, { name: "SnDive", num: 20394, props: "fua_CruiseHeight 160" }];
+export const FLYERS = [{ name: "SnSoar", num: 20393, x: 560, props: "fua_BankAngle 30" }, { name: "SnDive", num: 20394, x: 1700, props: "fua_CruiseHeight 160" }];
 export const KINDS = [...DODGERS, ...FLYERS], laneY = (k) => LANE * k + LANE / 2;
 export const PLAYER = [LENGTH - 64, laneY(1)];
 export const CRUISE = 160, PLAYER_TOP = 56, EDGE = 256;
@@ -97,7 +97,7 @@ export function buildMap() {
   for (let k = 1; k < KINDS.length; k++)
     m.opening(32, LANE * k, k >= DODGERS.length ? LEDGE_X[0] - (k > DODGERS.length ? 32 : 0) : LENGTH - 160, LANE * k, s, s, {}, {}, block);
   m.opening(LEDGE_X[1], F, LENGTH - 700, F, s, s, {}, {}, block);
-  KINDS.forEach(({ num }, k) => m.thing({ x: k < DODGERS.length ? 700 : FLY_X, y: laneY(k), angle: k < DODGERS.length ? 0 : 180, type: num }));
+  KINDS.forEach(({ num, x = 700 }, k) => m.thing({ x, y: laneY(k), angle: k < DODGERS.length ? 0 : 180, type: num }));
   m.thing({ x: PLAYER[0], y: PLAYER[1], angle: 180, type: 1 });
   return m;
 }
@@ -115,13 +115,15 @@ export function rowsOf(text) {
 }
 export const apart = (a, b) => ((a - b + 540) % 360) - 180;
 const off = (r) => Math.hypot(PLAYER[0] - r.x, PLAYER[1] - r.y);
+// [Doruk-Aksoy] Whether it touches the player, over whose head the engine lifts it at once.
+const over = (r) => Math.max(Math.abs(PLAYER[0] - r.x), Math.abs(PLAYER[1] - r.y)) < 48;
 
 export function judgeFlight(tics) {
   const faults = [], told = [];
   for (const { name } of FLYERS) {
     const t = tics.map((row) => row[name]).filter(Boolean);
     if (t.length !== tics.length) { faults.push(`${name}: listed on ${t.length} of ${tics.length} tics`); continue; }
-    const climbs = t.slice(1).map((r, i) => r.z - t[i].z), jerk = Math.max(...climbs.slice(1).map((c, i) => Math.abs(c - climbs[i])));
+    const climbs = t.slice(1).map((r, i) => r.z - t[i].z), jerk = Math.max(...climbs.slice(1).map((c, i) => (over(t[i]) || over(t[i + 1]) || over(t[i + 2]) ? 0 : Math.abs(c - climbs[i]))));
     // [Doruk-Aksoy] The longest it stood before the ledge or over it, in tics.
     let still = 0, longest = 0;
     t.slice(1).forEach((r, i) => { const near = r.x > LEDGE_X[0] - 200 && r.x < LEDGE_X[1] + 60; still = near && Math.hypot(r.x - t[i].x, r.y - t[i].y) < 0.5 ? still + 1 : 0; longest = Math.max(longest, still); });
@@ -131,6 +133,9 @@ export function judgeFlight(tics) {
     if (longest > 7) faults.push(`${name}: stood ${longest} tics at the ledge`);
     if (nearest > 120) faults.push(`${name}: came no nearer than ${nearest.toFixed(0)} units`);
     if (name === "SnDive" && !(high > CRUISE - 20)) faults.push(`${name}: flew ${high.toFixed(0)} units high, not about ${CRUISE + PLAYER_TOP}`);
+    // [Doruk-Aksoy] After its dive it climbs back and comes round, not hanging over the player.
+    const rest = t.slice(t.findIndex((r) => off(r) < 160 && r.z < PLAYER_TOP + 30));
+    if (name === "SnDive" && !(Math.max(...rest.map((r) => r.z)) > CRUISE && Math.max(...rest.map(off)) > CRUISE * 1.2)) faults.push(`${name}: did not fly off after its dive`);
     if (name === "SnDive" && !(low < PLAYER_TOP + 30)) faults.push(`${name}: dived to ${low.toFixed(0)} units only`);
   }
   const t = tics.map((row) => row.SnSoar).filter(Boolean), lean = Math.max(0, ...t.map((r) => Math.abs(apart(r.roll, 0))));
@@ -167,7 +172,8 @@ export async function judgeLaunch(c, inst, label, files = {}, deps = {}) {
   let now = rowsOf(await exec(c, "fua_copy_monsters"));
   for (let i = 0; i < TICS; i++) {
     const at = now[DODGERS[Math.floor(i / turn) % DODGERS.length].name];
-    if (i % turn === 0 && at) {
+    // [Doruk-Aksoy] Not while a flyer is over the player, whom each aiming places anew, onto it.
+    if (i % turn === 0 && at && !FLYERS.some(({ name }) => now[name] && over(now[name]))) {
       await aim((Math.atan2(at.y - PLAYER[1], at.x - PLAYER[0]) * 180) / Math.PI);
       await exec(c, "+attack");
     } else if (i % turn === 2) await exec(c, "-attack");

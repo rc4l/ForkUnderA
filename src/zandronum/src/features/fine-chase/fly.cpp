@@ -14,6 +14,7 @@
 #include "m_random.h"
 #include "p_3dfloors.h"
 #include "p_local.h"
+#include "p_trace.h"
 #include "features/chase-trim/chasetrim.h"
 #include "features/fine-chase/computation/fly_compute.h"
 #include "features/fine-chase/computation/steer_compute.h"
@@ -43,6 +44,8 @@ const int64_t kRawUnit = 65536;
 const int kClimbTics = 70, kClimbMore = 127;
 // [Doruk-Aksoy] Tics a height it picked holds without a chase call, as in its attacks.
 const int kHolds = 35;
+// [Doruk-Aksoy] Refused on every side for so many calls while it flies off, it picks another way.
+const int kPeelStuck = 3;
 
 // [Doruk-Aksoy] The floor and the ceiling at a point round an actor's middle, 3D floors among them.
 void RoomAt(const AActor *actor, fixed_t x, fixed_t y, int64_t &floor, int64_t &ceiling)
@@ -63,6 +66,14 @@ void RoomAt(const AActor *actor, fixed_t x, fixed_t y, int64_t &floor, int64_t &
 	}
 	floor = std::max(floor, low);
 	ceiling = std::min(ceiling, high);
+}
+
+// [Doruk-Aksoy] How far a way is free of walls, up to this many map units, and at least a unit.
+int64_t RoomAlong(AActor *actor, angle_t way, int most)
+{
+	const unsigned fine = way >> ANGLETOFINESHIFT;
+	FTraceResults hit;
+	return Trace(actor->x, actor->y, actor->z + actor->height / 2, actor->Sector, finecosine[fine], finesine[fine], 0, most * FRACUNIT, 0, ML_BLOCKING | ML_BLOCKMONSTERS | ML_BLOCKEVERYTHING, actor, hit) ? Sixteenths(hit.Distance) : most * kUnit;
 }
 
 } // namespace
@@ -131,6 +142,29 @@ bool PickHeight(AActor *actor, angle_t heading, int64_t distance)
 	course.height = (int32_t)ComputeFlyHeight(wanted, floor, ceiling, Sixteenths(actor->height), kMargin);
 	course.heightUntil = now + kHolds;
 	return dives;
+}
+
+bool PeelsOff(AActor *actor)
+{
+	Course &course = actor->FuaCourse;
+	const int64_t cruise = (int64_t)actor->GetClass()->Meta.GetMetaInt(AMETA_FuaCruiseHeight) * kUnit;
+	const bool peeled = course.peels && course.stuck < kPeelStuck;
+	course.peels = false;
+	if (!(actor->flags & MF_FLOAT) || course.diving || actor->target == NULL)
+		return false;
+	const int left = course.diveUntil - level.maptime;
+	const AActor *target = actor->target;
+	if (!ComputePeels(ComputeAway(Sixteenths(target->x - actor->x), Sixteenths(target->y - actor->y)), cruise, left > 0 && left <= kClimbTics + kClimbMore))
+		return false;
+	if (!peeled)
+	{
+		const int64_t enough = cruise * 2 + Sixteenths(actor->radius);
+		int64_t room[kPeelWays];
+		for (int way = 0; way < kPeelWays; way++)
+			room[way] = RoomAlong(actor, actor->angle + ComputePeelWay(way), (int)(enough / kUnit));
+		course.peel = actor->angle + ComputePeelWay(ComputePeelPick(room, enough));
+	}
+	return course.peels = true;
 }
 
 bool Soar(AActor *actor)

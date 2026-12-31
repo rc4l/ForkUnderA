@@ -65,6 +65,33 @@ TEST(FineChaseFly, DivesUntilItIsThere)
 	EXPECT_EQ(ComputeDiveTics(50, 0), 60);
 }
 
+TEST(FineChaseFly, PeelsOffUntilItCanDiveAgain)
+{
+	const int64_t cruise = 160 * 16;
+	EXPECT_FALSE(ComputePeels(0, 0, false));
+	EXPECT_FALSE(ComputePeels(0, 0, true));
+	EXPECT_TRUE(ComputePeels(cruise, cruise, false));
+	EXPECT_FALSE(ComputePeels(cruise * 3 / 2, cruise, false));
+	EXPECT_TRUE(ComputePeels(cruise * 3 / 2, cruise, true));
+	EXPECT_FALSE(ComputePeels(cruise * 2, cruise, true));
+	// [Doruk-Aksoy] Wherever it no longer flies off it can dive.
+	for (int64_t distance = 0; distance < cruise * 4; distance += 16)
+		EXPECT_TRUE(ComputePeels(distance, cruise, false) || ComputeDives(distance, cruise, true));
+}
+
+TEST(FineChaseFly, FliesOffWhereThereIsRoom)
+{
+	const uint32_t eighth = 1u << 29;
+	EXPECT_EQ(ComputePeelWay(0), 0u);
+	EXPECT_EQ(ComputePeelWay(1), eighth);
+	EXPECT_EQ(ComputePeelWay(2), 0u - eighth);
+	EXPECT_EQ(ComputePeelWay(6), 0u - 3 * eighth);
+	EXPECT_EQ(ComputePeelWay(7), 4 * eighth);
+	EXPECT_EQ(ComputePeelPick({ 500, 900, 900, 900, 900, 900, 900, 900 }, 400), 0);
+	EXPECT_EQ(ComputePeelPick({ 50, 90, 500, 900, 900, 900, 900, 900 }, 400), 2);
+	EXPECT_EQ(ComputePeelPick({ 50, 90, 80, 300, 20, 300, 10, 100 }, 400), 3);
+}
+
 TEST(FineChaseFly, LeansIntoATurnAndLevelsOut)
 {
 	const int32_t most = 30 * (int32_t)kDegree;
@@ -87,6 +114,13 @@ TEST(FineChaseFly, LeansIntoATurnAndLevelsOut)
 	for (int tic = 170; tic < 200; tic++)
 		bank = ComputeBank(bank, -20 * (int32_t)kDegree, most, tic);
 	EXPECT_LT(bank.lean, -most / 2);
+	// [Doruk-Aksoy] Turned round the other way at once, it still swings over evenly.
+	for (int tic = 200; tic < 240; tic++)
+	{
+		bank = ComputeBank(bank, 60 * (int32_t)kDegree, most, tic);
+		EXPECT_LE(bank.lean - bank.before, most / 10);
+	}
+	EXPECT_GT(bank.lean, most * 2 / 3);
 	// [Doruk-Aksoy] Unseen for a while it starts level.
 	EXPECT_EQ(ComputeBank(bank, 0, most, 500).lean, 0);
 }
