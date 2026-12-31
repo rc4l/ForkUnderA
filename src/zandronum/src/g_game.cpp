@@ -3568,6 +3568,18 @@ static void GAME_FinishResetSpawn(AActor *actor)
 
 void DECAL_ClearDecals( void );
 FPolyObj *GetPolyobjByIndex( ULONG ulPoly );
+
+// [MGOOOOOO] The mover a map reset ends next, doors first, as a client told of a move's end takes the first move it finds and a door is one.
+static DPolyAction *GAME_NextPolyAction( const FPolyObj *pPoly )
+{
+	for ( DPolyAction *pAction = pPoly->snapActions; pAction != NULL; pAction = pAction->m_SnapNext )
+	{
+		if ( pAction->IsKindOf( RUNTIME_CLASS( DPolyDoor )))
+			return pAction;
+	}
+	return ( pPoly->specialdata != NULL ) ? pPoly->specialdata : pPoly->snapActions;
+}
+
 void GAME_ResetMap( bool bRunEnterScripts )
 {
 	ULONG							ulIdx;
@@ -4051,7 +4063,26 @@ void GAME_ResetMap( bool bRunEnterScripts )
 				zx::netreplication::TouchSector( ulIdx );
 		}
 
+		// [MGOOOOOO] A script's SetFogDensity and SetSectorGlow give back the map's own.
+		if ( sectors[ulIdx].SavedFogDensity != sectors[ulIdx].FogDensity )
+		{
+			sectors[ulIdx].FogDensity = sectors[ulIdx].SavedFogDensity;
+			zx::netreplication::TouchSector( ulIdx );
+		}
+
+		for ( int pos = sector_t::floor; pos <= sector_t::ceiling; pos++ )
+		{
+			sector_t::splane &plane = sectors[ulIdx].planes[pos];
+			if (( sectors[ulIdx].SavedGlowColor[pos] != plane.GlowColor ) || ( sectors[ulIdx].SavedGlowHeight[pos] != plane.GlowHeight ))
+			{
+				plane.GlowColor = sectors[ulIdx].SavedGlowColor[pos];
+				plane.GlowHeight = sectors[ulIdx].SavedGlowHeight[pos];
+				zx::netreplication::TouchSector( ulIdx );
+			}
+		}
+
 		// [Dusk] Reset 3d midtextures
+		// [MGOOOOOO] The loop over the lines has their offsets back already, and a client, which moves them with each plane written above, is told them after it.
 		if ( sectors[ulIdx].e ) {
 			const extsector_t::midtex::plane* planes[2] = {
 				&(sectors[ulIdx].e->Midtex.Floor),
@@ -4059,13 +4090,15 @@ void GAME_ResetMap( bool bRunEnterScripts )
 			};
 
 			for ( int i = 0; i <= 1; i++ ) {
-				const fixed_t move3d = ( planes[i] != NULL ) ? planes[i]->MoveDistance : 0;
-				if ( !move3d )
+				if ( !planes[i]->MoveDistance )
 					continue;
 
-				P_Scroll3dMidtex( &sectors[ulIdx], 0, -move3d, !!i );
-				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-					SERVERCOMMANDS_Scroll3dMidtexture( &sectors[ulIdx], -move3d, !!i );
+				P_Settle3dMidtex( &sectors[ulIdx], !!i );
+				if ( NETWORK_GetState( ) != NETSTATE_SERVER )
+					continue;
+				for ( unsigned int k = 0; k < planes[i]->AttachedLines.Size( ); k++ )
+					for ( int side = 0; side <= 1; side++ )
+						SERVERCOMMANDS_SetLineTextureOffset( ULONG( planes[i]->AttachedLines[k] - lines ), side, side_t::mid );
 			}
 		}
 	}
@@ -4561,7 +4594,16 @@ void GAME_ResetMap( bool bRunEnterScripts )
 	// [Kaori-Chani] features/net-snapshot: through the module, which counts the reset and
 	// sends that same command, with its count beside it while the gate is on.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+	{
 		zx::netsnapshot::ResetEnd( );
+
+		// [MGOOOOOO] That command takes a client's own timed doors too, so the ones built again above are told after it.
+		TThinkerIterator<DDoor> Doors;
+		while ( DDoor *pDoor = Doors.Next( ))
+			for ( ULONG ulClient = 0; ulClient < MAXPLAYERS; ulClient++ )
+				if ( SERVER_IsValidClient( ulClient ))
+					pDoor->UpdateToClient( ulClient );
+	}
 
 	// [BB] Reset all ACS scripts.
 	GAME_ResetScripts ( );

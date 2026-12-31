@@ -9374,8 +9374,11 @@ static void client_DoDoor( BYTESTREAM_s *pByteStream )
 		return;
 	}
 
+	// [MGOOOOOO] Without its opening sound when it only waits, as the timed doors a map reset builds again do.
+	const bool bSilent = ( g_ConnectionState != CTS_ACTIVE ) || ( lDirection == 0 ) || ( lDirection == 2 );
+
 	// Create the new door.
-	if ( (pDoor = new DDoor( pSector, (DDoor::EVlDoor)type, lSpeed, 0, lLightTag, g_ConnectionState != CTS_ACTIVE )) )
+	if ( (pDoor = new DDoor( pSector, (DDoor::EVlDoor)type, lSpeed, 0, lLightTag, bSilent )) )
 	{
 		pDoor->SetID( lDoorID );
 		// [Kaori-Chani] features/net-snapshot: legacy-made, so a mover gate-on drops it.
