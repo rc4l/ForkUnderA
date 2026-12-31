@@ -74,7 +74,8 @@ counted by `net-roles-through-the-session` (`tools/boundary-rules.json`) and may
   `SERVER_SERVERREGISTRY_SendServerInfo` the seam `net/launcher_reply`, both owned by the main thread.
 - `sv_main.cpp` `SERVER_ConnectNewPlayer` sends the joiner every `SyncedCVar` after `sv_hostname`.
 - `sv_main.cpp` `SERVER_SetupNewConnection` compares the whole revision a client sends with its own
-  (`cl_main.cpp` `CLIENT_AttemptConnection` writes it), so a different build is refused every time.
+  (`cl_main.cpp` `CLIENT_AttemptConnection` writes it), so a different build is refused every time, before it takes a
+  slot (`features/join-admission`).
 - `sv_main.cpp` `SERVER_RequestClientToAuthenticate` records the map it names in `CLIENT_s::authenticatingMap`,
   and `SERVER_AuthenticateClientLevel` judges the answer with `ComputeLevelAuthVerdict`: a map changed since
   asking (an empty server holds a puked `map` until the first connection wakes its playsim, as DnD's

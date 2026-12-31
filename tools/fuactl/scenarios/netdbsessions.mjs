@@ -58,15 +58,15 @@ export function savedIn(file, account) {
 
 // [Doruk-Aksoy] One config's engines, all stopped at its end, a held one let go first.
 class Machine {
-  constructor(pk3Path, port, dir, api = "vulkan") {
-    Object.assign(this, { pk3Path, port, dir, api, file: path.join(dir, "shared.db").replace(/\\/g, "/"), all: [] });
+  constructor(pk3Path, port, dir, api = "vulkan", limit = 0) {
+    Object.assign(this, { pk3Path, port, dir, api, limit, file: path.join(dir, "shared.db").replace(/\\/g, "/"), all: [] });
     this.serverDir = writeProfile(path.join(dir, "host"), "server");
   }
 
   async server(name, cvars = {}) {
     const port = this.port + (name === "B" ? 1 : 0), gamePort = gamePortFor(port);
     const inst = await launchInstance({ port, iwad: FREEDOOM2, map: "MAP01", userDir: this.serverDir, extraArgs: serverArgs({ files: [this.pk3Path], gamePort }),
-      cvars: { ...SNAP_SERVER_CVARS, sv_nomonsters: 1, ...cvars, databasefile: this.file } });
+      cvars: { ...SNAP_SERVER_CVARS, sv_nomonsters: 1, sv_maxclientsperip: this.limit, ...cvars, databasefile: this.file } });
     const s = { name, inst, gamePort, held: false };
     this.all.push(s);
     s.c = await attach(inst);
@@ -244,19 +244,20 @@ export const CASES = {
   },
 };
 
-export const CONFIGS = Object.keys(CASES).map((name) => ({ name }));
+// [Doruk-Aksoy] Two run with one client per address, as DnD's servers do, which must change nothing here; netjoinadmission has the crashes at that limit.
+export const CONFIGS = Object.keys(CASES).map((name) => ({ name, limit: name === "handover" || name === "restart" ? 1 : 0 }));
 
 export async function compareNetDbSessions({ configs = CONFIGS, port }) {
   const dir = tempDir("fua-netdbsessions-");
   const pk3Path = path.join(dir, "dbsess.pk3");
   fs.writeFileSync(pk3Path, buildDbSessPk3());
   // [Doruk-Aksoy] Two configs at a time, the longest first, each on ports and a file of its own.
-  const results = await runPool(configs, 2, async ({ name, api }, worker) => {
+  const results = await runPool(configs, 2, async ({ name, api, limit }, worker) => {
     const lines = [];
     const check = (what, ok, detail = "") => lines.push(`${ok ? "PASS" : "FAIL"}  ${name}: ${what}${detail ? `  (${detail})` : ""}`);
     const own = path.join(dir, name);
     fs.mkdirSync(own);
-    const m = new Machine(pk3Path, port + PORTS_PER_CONFIG * worker, own, api);
+    const m = new Machine(pk3Path, port + PORTS_PER_CONFIG * worker, own, api, limit);
     try { await CASES[name](m, check); } catch (e) { check("ran to its end", false, e.message); } finally { await m.close(); }
     return lines;
   }, { cost: ({ name }) => (name === "handover" ? 1 : 0) });
