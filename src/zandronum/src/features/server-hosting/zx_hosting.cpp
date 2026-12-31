@@ -665,7 +665,8 @@ void WriteUpThePipe( const char *text, bool bMustArrive )
 		ssize_t written = write( STDOUT_FILENO, text + done, len - done );
 		if (( written < 0 ) && ( errno != EAGAIN ) && ( errno != EINTR ))
 			return;
-		written = MAX<ssize_t>( written, 0 );
+		if ( written < 0 )
+			written = 0;
 #endif
 		done += written;
 

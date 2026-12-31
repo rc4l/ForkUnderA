@@ -134,7 +134,7 @@ template <typename State>
 inline void ComputeMsMarkTold(SnapMsRing<State> & ring, typename SnapMsRing<State>::Key state)
 {
 	unsigned int k = 0;
-	while ((k < ring.count) && (ComputeMsEntryAt(ring, k).state != state))
+	while ((k < ring.count) && (ring.e[(ring.head + SNAP_MS_RING - k) % SNAP_MS_RING].state != state))
 		++k;
 	if (k < ring.count)
 		ring.e[(ring.head + SNAP_MS_RING - k) % SNAP_MS_RING].told = true;

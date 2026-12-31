@@ -93,6 +93,7 @@ static SnapSampleGhost sampletest_Ghost(const SnapGhostSample* hist, unsigned in
 	g.posAt = hist[head].posMS;
 	g.bDated = false;
 	g.haveTeleport = false;
+	g.haveLead = false;
 	g.teleportTic = 0;
 	g.bFlightOver = false;
 	return g;
