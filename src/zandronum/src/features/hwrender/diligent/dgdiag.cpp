@@ -169,6 +169,7 @@ void DynStats(FString &report)
 	report += phases;
 	report.AppendFormat(" | world passes last frame: %d, %.2f ms CPU:%s", g_stats.lastFramePasses, g_stats.lastFrameWorldMs,
 		g_stats.lastFramePassList.GetChars());
+	report.AppendFormat(" | world passes cover: %.2f screens", g_stats.lastFrameScreens);
 	report.AppendFormat(" | frame phases (ms): geometry %.2f, lights %.2f, clusters %.2f, constants %.2f, animation %.2f, draw %.2f",
 		g_stats.lastFramePhase[0], g_stats.lastFramePhase[1], g_stats.lastFramePhase[2], g_stats.lastFramePhase[3], g_stats.lastFramePhase[4], g_stats.lastFramePhase[5]);
 	int added = 0, resized = 0, rebatched = 0;

@@ -158,7 +158,7 @@ void DrawHitboxes(Diligent::IDeviceContext *ctx)
 	Diligent::ITextureView *dsv = EnsureSceneDepth();
 	if (!dsv) dsv = FrameDSV();
 	if (!rtv) return;
-	ctx->SetRenderTargets(1, &rtv, dsv, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &rtv, dsv);
 	{
 		Diligent::Viewport vp;
 		vp.Width = (float)SceneWidth(); vp.Height = (float)SceneHeight();
