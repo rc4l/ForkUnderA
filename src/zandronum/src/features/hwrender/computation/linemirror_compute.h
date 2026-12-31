@@ -32,6 +32,12 @@ struct MirrorPictureRect
 	bool Empty() const { return x0 >= x1 || y0 >= y1; }
 };
 
+// [Doruk-Aksoy] The share of a pass of width by height texels that is drawn when only `shown` of it is ever read, all of it when that is none.
+float ComputePassShare(const MirrorPictureRect &shown, int width, int height);
+
+// [Doruk-Aksoy] The texels, rows from the top and not kept to the pass's, that `edges` between `corners` reach through mvp in a pass of width by height, with a few to spare; none when every corner is behind the eye.
+MirrorPictureRect ComputeEdgesOnScreen(const float mvp[16], const float (*corners)[3], const int (*edges)[2], int count, int width, int height);
+
 // [Doruk-Aksoy] Those of a face with these corners, in order round it, seen through mvp in a pass of width by height texels of which only `shown` is ever seen, rows counted from the top, flipped left to right as the face reads its picture.
 MirrorPictureRect ComputeMirrorPictureRect(const float mvp[16], const float corners[4][3], int width, int height, const MirrorPictureRect &shown);
 

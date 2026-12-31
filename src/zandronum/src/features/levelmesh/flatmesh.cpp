@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <vector>
+#include <unordered_set>
 #include <cmath>   // [Doruk-Aksoy] std::sqrt, a sky quad's length
 #include "features/fakeflat/fakeflat.h"   // [rc4l] TransferSector, ViewDependent
 #include "features/surfaces/planeuv.h"   // [rc4l] PlaneUVFor
@@ -935,13 +936,18 @@ bool MirrorWalkedThisFrame(int line)
 	for (unsigned i = 0; i < g_walkedMirrors.Size(); i++) if (g_walkedMirrors[i] == line) return true;
 	return false;
 }
+// [Doruk-Aksoy] Each as its view and sector in one key, a view once walked never adding to another's.
+static std::unordered_set<unsigned long long> g_viewReflectors;
+static unsigned long long ViewReflectorKey(int view, int sector) { return (unsigned long long)(unsigned)view << 32 | (unsigned)sector; }
+void AddViewReflector(int sector) { g_viewReflectors.insert(ViewReflectorKey(s_mirrorView, sector)); }
+bool ViewReachesReflector(int view, int sector) { return g_viewReflectors.count(ViewReflectorKey(view, sector)) != 0; }
 MirrorWalk::~MirrorWalk()
 {
 	s_mirrorView = savedView;
 	s_mirrorPath.Resize(s_mirrorPath.Size() - 1);
 }
 
-// [rc4l] The light GLWall::RenderMirrorSurface draws each line mirror's sheen in, from the player's walk this frame.
+// [rc4l] The light GLWall::RenderMirrorSurface draws each line mirror's sheen in, from the first walk to reach it this frame.
 static TArray<MirrorSheenShade> g_mirrorSheens;
 const MeshPiece *MirrorSheen(int line)
 {
@@ -1077,6 +1083,7 @@ static void ForgetFrameWalks()
 	for (int i = 0; i < g_stackCapacity; i++) { g_stackVerts[i].Clear(); g_skyLists[kSkyCaptureStack + i].Clear(); }
 	ForgetSharedSkies();
 	g_mirrorPaths.clear();
+	g_viewReflectors.clear();
 	g_stackVis.Resize((unsigned)ComputeStackVisWords(numsubsectors + numsides, g_walkSlots));
 	if (g_stackVis.Size() > 0) memset(&g_stackVis[0], 0, g_stackVis.Size() * sizeof(unsigned int));
 }
@@ -1159,6 +1166,7 @@ void BeginPortalViews()
 	BeginSlotVisibility(kSkyboxWalkSlot);
 	ForgetSharedSkies();
 	g_mirrorPaths.clear();
+	g_viewReflectors.clear();
 	g_skyboxWalked = false;
 	g_walkedMirrors.Clear();
 	g_mirrorSheens.Clear();

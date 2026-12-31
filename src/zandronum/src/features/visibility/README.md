@@ -22,7 +22,7 @@ Each frame the player's walk also makes:
   as all its walks for the player's picture together saw them (`WalkSkyboxStacks`);
 - the line mirrors: each `Line_Mirror` wall reached, its sheen's light (the light band `SplitWall`
   gives its first piece), and a walk from the reflected eye that leaves out what lies behind the
-  mirror, giving the reflection's sprites; then each mirror that reflection shows, from its own reflected
+  mirror, giving the reflection's sprites and the reflective planes it reached (`AddViewReflector`); then each mirror that reflection shows, from its own reflected
   eye, to `r_mirror_recursions` as GL's portals recurse, every reflection its own view
   (`zx::levelmesh::MirrorWalk`, named by its mirrors from the player outward) with its own sprites;
 - the particles in each subsector reached, handed to `features/sprites` as GL's walk hands them over;
