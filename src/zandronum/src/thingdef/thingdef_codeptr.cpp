@@ -6528,6 +6528,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPainThreshold)
 // No gating here: P_RemoveThing already broadcasts SERVERCOMMANDS_DestroyThing when we are
 // the server (p_things.cpp:511).
 //
+// [MGOOOOOO] The three actions Zandronum 3.2.1 has default to RMVF_EVERYTHING (actor.txt), as called without flags they removed any actor there, and each target is removed once.
+//
 //===========================================================================
 enum RMVF_flags
 {
@@ -6552,15 +6554,15 @@ static void DoRemove(AActor *removetarget, int flags, const PClass *filter, FNam
 	{
 		P_RemoveThing(removetarget);
 	}
-	if ((flags & RMVF_MISC) && !((removetarget->flags3 & MF3_ISMONSTER) && (removetarget->flags & MF_MISSILE)))
+	else if ((flags & RMVF_MISC) && !((removetarget->flags3 & MF3_ISMONSTER) && (removetarget->flags & MF_MISSILE)))
 	{
 		P_RemoveThing(removetarget);
 	}
-	if ((removetarget->flags3 & MF3_ISMONSTER) && !(flags & RMVF_NOMONSTERS))
+	else if ((removetarget->flags3 & MF3_ISMONSTER) && !(flags & RMVF_NOMONSTERS))
 	{
 		P_RemoveThing(removetarget);
 	}
-	if ((removetarget->flags & MF_MISSILE) && (flags & RMVF_MISSILES))
+	else if ((removetarget->flags & MF_MISSILE) && (flags & RMVF_MISSILES))
 	{
 		P_RemoveThing(removetarget);
 	}

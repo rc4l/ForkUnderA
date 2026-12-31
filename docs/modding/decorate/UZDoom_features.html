@@ -2866,6 +2866,8 @@ player's sprite across the whole picture.</li>
 <li><code>A_ChangeFlag</code> leaves <code>CLIENTSIDE</code> as the class set it; UZDoom's turns it on a live actor.</li>
 <li>A client-side actor's <code>A_RemoveChildren</code>, <code>A_KillSiblings</code>, <code>A_GiveToChildren</code> and the like reach its client-side
 children and siblings; UZDoom's look only among the world's actors, so they reach none.</li>
+<li><code>A_RemoveMaster</code>, <code>A_RemoveChildren</code> and <code>A_RemoveSiblings</code> without flags remove any actor, as in Zandronum;
+UZDoom's then remove only monsters. With flags they remove what the flags name, as UZDoom's do.</li>
 <li>Not here yet: the render flags not on <a href="Render_flags.html">their page</a>, and the player-movement flags.</li>
 <li>A weapon sprite or <code>A_Overlay</code> layer in a colour style is drawn <code>Translucent</code>, or <code>Add</code> for <code>ColorAdd</code>, as one in
 <code>Subtract</code> is; UZDoom draws it in its style.</li>
