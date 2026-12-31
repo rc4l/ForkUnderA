@@ -1521,6 +1521,8 @@ static AActor*								g_msSelf = NULL;	// the mirror ms_SetStateSpawning runs
 // and the mirror's id, 0 where the step's caller had none to give.
 static AActor*								g_msDrawFor = NULL;
 static int									g_msDrawTic = 0;
+// [Kaori-Chani] The server tic the last set of a mirror with no ring left its walk at, or INT_MIN.
+static int									g_msSetClock = INT_MIN;
 // [Kaori-Chani] The tic of the capture behind the record ms_RecordSet sets, whose tics left in the
 // state count the frozen ones to it.
 static int									g_msToldTic = 0;
@@ -3477,7 +3479,9 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	if (g_hot != NULL)
 	{
 		g_hot[id].tier = GTIER_NEAR;
-		g_hot[id].animTic = (WORD)g_mirrorClock;
+		// [Kaori-Chani] It is made as at the newest tic, which the clock may still be behind.
+		const int madeTic = NewestGameTic() - 1;
+		g_hot[id].animTic = (WORD)((madeTic > g_mirrorClock) ? madeTic : g_mirrorClock);
 		g_hot[id].animFrame = g_ghostFrames;
 	}
 	// [Kaori-Chani] A new mirror takes the wire's TID at its first sample, whatever it was before.
@@ -5306,8 +5310,8 @@ static void ghost_RunDetour(const GhostDetour& detour)
 	// mirror stood before it, or a client that froze runs what follows before the server did.
 	pRing->clockTic = detour.tic;
 	if (g_hot != NULL)
-		g_hot[id].animTic = (WORD)(g_mirrorClock - ComputeSetOwed((int)(WORD)((WORD)g_mirrorClock
-			- g_hot[id].animTic), g_mirrorClock, pRing->clockTic));
+		g_hot[id].animTic = (WORD)(g_mirrorClock - ComputeSetOwed(ComputeWalkSince(g_mirrorClock,
+			g_hot[id].animTic), g_mirrorClock, pRing->clockTic));
 }
 
 // [Kaori-Chani] The detours told since the last frame, in the order they came.
@@ -8542,7 +8546,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		// [Kaori-Chani] With no ring there is no verdict, only the route.
 		if (fua_csnap_missileprobe)
 			probe_DeathSet(pActor, pState, route, SNAPPROBE_V_NONE);
-		ms_SetAtEntry(pActor, 0, pState, wantSprite, wantFrame, wireTics, ageTics, entryTic);
+		g_msSetClock = entryTic + (int)ms_SetAtEntry(pActor, 0, pState, wantSprite, wantFrame,
+			wireTics, ageTics, entryTic);
 		return;
 	}
 	const int recTic = gametic - (int)ageTics;
@@ -8753,6 +8758,9 @@ static bool ghost_HoldStep(unsigned int id, AActor* pActor, FState* pWireState, 
 	g_toldSubTic.bOn = false;
 	g_mirrorEventSeq[id] = pose.eventSeq;
 	g_mirrorSyncedState[id] = pose.stateIdx;
+	// [Kaori-Chani] What it did above counts from the mirrors' clock, whatever a set before left.
+	if (g_hot != NULL)
+		g_hot[id].animTic = (WORD)g_mirrorClock;
 	return bHeld;
 }
 
@@ -10889,7 +10897,7 @@ void zx::netsnapshot::GhostFrame()
 			// A FAR ghost is refreshed only on its rotor phase, its id.
 			// [Kaori-Chani] Or at 2 tics and 2 frames since its last, as two-tic frames hold it.
 			const int farTics = (g_hot != NULL)
-				? (int)(WORD)((WORD)g_mirrorClock - g_hot[id].animTic) : 0;
+				? ComputeWalkSince(g_mirrorClock, g_hot[id].animTic) : 0;
 			const int farSince = (g_hot != NULL)
 				? (int)(WORD)(g_ghostFrames - g_hot[id].animFrame) : 0;
 			if ((tier == GTIER_FAR) && (bPlayed == false)
@@ -11304,10 +11312,12 @@ void zx::netsnapshot::GhostFrame()
 		nAnimHeld += bAnimDue ? 0u : 1u;
 		if ((g_hot != NULL) && bAnimDue)
 		{
-			const int since = (int)(WORD)((WORD)g_mirrorClock - g_hot[id].animTic);
+			// [Kaori-Chani] A walk set past the clock keeps its tic till the clock is there.
+			const int since = ComputeWalkSince(g_mirrorClock, g_hot[id].animTic);
 			const int frames = (int)(WORD)(g_ghostFrames - g_hot[id].animFrame);
-			animTics = ComputeAnimCatchUp(since, frames, g_mirrorFrameTics);
-			g_hot[id].animTic = (WORD)g_mirrorClock;
+			animTics = (since > 0) ? ComputeAnimCatchUp(since, frames, g_mirrorFrameTics) : 0;
+			if (since > 0)
+				g_hot[id].animTic = (WORD)g_mirrorClock;
 			g_hot[id].animFrame = g_ghostFrames;
 		}
 		// [Kaori-Chani] A tic fill's visit to a resting mirror, which only ghost/tic_idle counts.
@@ -11346,8 +11356,6 @@ void zx::netsnapshot::GhostFrame()
 						pRing->clockTic = NewestGameTic() - 1 - animTics;
 				}
 				pRing->lastAnim = gametic;
-				// [Kaori-Chani] A walk a record set past the clock waits for it to catch up.
-				animTics = ComputeWalkOwed(animTics, g_mirrorClock, pRing->clockTic);
 			}
 			// [Doruk-Aksoy] A new mirror owes the client scripts its server copy ran on its first tic, or entering a missile's death, before the mirror came.
 			if (bCreated && (bEnds == false))
@@ -11435,6 +11443,7 @@ void zx::netsnapshot::GhostFrame()
 				ghost_NoteHeld(id, held);
 			// [Kaori-Chani] Where the walk stands, which a record set below moves to its told tic.
 			const int walkWas = (pRing != NULL) ? pRing->clockTic : 0;
+			g_msSetClock = INT_MIN;
 
 			// A resync only on a server animation change or an event.
 			const bool bEvent = (g_mirrorEventSeq[id] != pose.eventSeq);
@@ -11603,13 +11612,16 @@ void zx::netsnapshot::GhostFrame()
 			g_toldSubTic.bOn = false;
 			// [Kaori-Chani] A set aged the state to its told tic, so it owes only the clock's tics
 			// past the walk, the fade's tic and the held list with it, the ring's clock unmoved.
-			if ((pRing != NULL) && (pRing->clockTic != walkWas) && (g_hot != NULL))
+			// [Kaori-Chani] One set past the clock, with a ring or none, waits for it instead.
+			const int walkNow = (pRing != NULL) ? pRing->clockTic : g_msSetClock;
+			if ((g_hot != NULL) && ((pRing != NULL) ? (walkNow != walkWas)
+				: (walkNow > g_mirrorClock)))
 			{
-				const int owed = ComputeSetOwed((int)(WORD)((WORD)g_mirrorClock
-					- g_hot[id].animTic), g_mirrorClock, pRing->clockTic);
+				const int owed = ComputeSetOwed(ComputeWalkSince(g_mirrorClock,
+					g_hot[id].animTic), g_mirrorClock, walkNow);
 				g_hot[id].animTic = (WORD)(g_mirrorClock - owed);
 				if (bAnimDue)
-					ghost_NoteHeld(id, owed);
+					ghost_NoteHeld(id, (owed > 0) ? owed : 0);
 			}
 			// [MGOOOOOO] The mirror's own state keeps its picture too: the told one, only while the record's state does, as a mirror ahead of it set its own.
 			if (bKeptLook && (wireKeeps.sprite || wireKeeps.frame))

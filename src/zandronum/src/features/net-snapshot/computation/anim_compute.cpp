@@ -338,17 +338,17 @@ int zx::netsnapshot::ComputeSetOwed(int owedBefore, int clock, int walkClock)
 {
 	const int past = clock - walkClock;
 	if (past <= 0)
-		return 0;
-	return (past < owedBefore) ? past : owedBefore;
+		return past;
+	const int most = (owedBefore > 0) ? owedBefore : 0;
+	return (past < most) ? past : most;
 }
 
-int zx::netsnapshot::ComputeWalkOwed(int animTics, int clock, int walkClock)
+int zx::netsnapshot::ComputeWalkSince(int clock, unsigned int walkTic)
 {
-	const int past = walkClock - (clock - animTics);
-	// [Kaori-Chani] The clock jumps from any further behind, so a walk that far past isn't its own.
-	if ((past <= 0) || (walkClock - clock > SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES))
-		return animTics;
-	return (past < animTics) ? animTics - past : 0;
+	const int since = (int)(short)(unsigned short)((unsigned int)clock - walkTic);
+	// [Kaori-Chani] Further past than that is another stream's tic, which the catch-up soon mends.
+	const bool bPast = (since < 0) && (since >= -SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES);
+	return bPast ? since : (int)(unsigned short)since;
 }
 
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)

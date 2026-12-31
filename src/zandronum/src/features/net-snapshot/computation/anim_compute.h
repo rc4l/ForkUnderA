@@ -774,12 +774,12 @@ bool ComputeCheckHeldPaid(unsigned int parts, unsigned int heldTics, unsigned in
 	unsigned int paidTics, int clockPast, bool bRecord);
 
 // [Kaori-Chani] What a mirror owes after a record set moved its walk's clock: the mirror clock's
-// tics past the walk's, none behind it, and no more than it owed before the set.
+// tics past the walk's and no more than it owed before the set, negative where the walk is past.
 int ComputeSetOwed(int owedBefore, int clock, int walkClock);
 
-// [Kaori-Chani] The tics a mirror runs of the animTics due this frame, less those its walk's clock
-// is already past, as a record sets it at the newest tic while the clock still catches up.
-int ComputeWalkOwed(int animTics, int clock, int walkClock);
+// [Kaori-Chani] The tics from a mirror's walk, kept as a tic's low 16 bits, to the mirrors' clock,
+// negative for one a record set past it, by no more than the clock ever catches up.
+int ComputeWalkSince(int clock, unsigned int walkTic);
 
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
 // past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
