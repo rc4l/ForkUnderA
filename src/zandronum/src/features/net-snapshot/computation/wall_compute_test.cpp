@@ -834,6 +834,27 @@ TEST(SnapshotWall, AnActorTooFarOffForItsDriftIsNotNear)
 	EXPECT_TRUE(ComputeThingNear(p, 39.0 + far, 0.0, 16.0, 20.0, 40.0, 64.0));
 }
 
+// [Kaori-Chani] An actor whose places lie in a box may meet the stretch from any of them, so each
+// place that is near makes the box near, and a box wholly out of its reach isn't.
+TEST(SnapshotWall, ABoxOfPlacesIsNearWhereAnyOfThemIs)
+{
+	const SnapWallPath p = walltest_Path();
+	const double reach = 26.0 * 1.41421357;
+	EXPECT_TRUE(ComputeBoxNear(p, 30.0, 0.0, 30.0, 0.0, 16.0, 20.0, 40.0));
+	EXPECT_TRUE(ComputeBoxNear(p, 30.0, reach - 1.0, 50.0, 300.0, 16.0, 20.0, 40.0));
+	EXPECT_FALSE(ComputeBoxNear(p, 30.0, reach + 1.0, 30.0, reach + 1.0, 16.0, 20.0, 40.0));
+	EXPECT_FALSE(ComputeBoxNear(p, 300.0, 300.0, 340.0, 340.0, 16.0, 20.0, 40.0));
+	for (int k = 0; k < 400; ++k)
+	{
+		const double x = -120.0 + 17.0 * (k % 20), y = -170.0 + 17.0 * (k / 20);
+		if (ComputeThingNear(p, x, y, 16.0, 20.0, 40.0, 0.0))
+		{
+			EXPECT_TRUE(ComputeBoxNear(p, x, y, x + 90.0, y + 40.0, 16.0, 20.0, 40.0)) << k;
+			EXPECT_TRUE(ComputeBoxNear(p, x - 90.0, y - 40.0, x, y, 16.0, 20.0, 40.0)) << k;
+		}
+	}
+}
+
 // [Kaori-Chani] A tic's stretch, from where the last ended to its own end: the 16-radius actor at
 // x = 60, entered at 34 and left at 86, stops one inside it and none past it or short of it.
 TEST(SnapshotWall, AnActorAlreadyPassedStopsNothing)

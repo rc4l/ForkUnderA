@@ -286,7 +286,12 @@ rather than the previous frame's:
    projectile `ghost_ThingScan` walks the box's actors over the tic steps of the path no earlier walk
    settled (`ComputeThingWalks`, `ComputeThingSteps`), each step against the actor's place on its
    tic (`GhostPathTic`, `GhostPathAt`), but for a tic whose whole frame came with no hit
-   (`HeardGameTic`): `ghost_ThingStop` reads their hit shapes into
+   (`HeardGameTic`). The box's blocks are read from the arrays the blockmap keeps
+   (`ghost_ThingBlocks`, `zx::cells::Things`), which hold each actor's place and radii, so one too
+   far off (`ComputeThingNear`) is passed without reading it. This client's own player is passed by
+   the box around its records' places (`ghost_OwnNear`, `ComputeBoxNear`), and a block the step
+   before looked in isn't looked in again. `ghost_ThingStop` reads the hit shapes of the rest, their
+   heights only once met across the map (`ghost_ThingClip`), into
    `ComputeThingContact` and, only for one the path meets nearer than the best so far,
    `ghost_ThingStops` their flags and its own into `ComputeThingStops`, with its shooter's allies
    (`ghost_Allies`, `ComputeAlliesPass`), sticky's one body (`SetOneBody`) and an override
@@ -1066,8 +1071,9 @@ Counts sit beside them: `ghost/far_skips` (`ghost/early_far_skips` of them befor
 again), `ghost/wall_traced` (mirrors the wall clamp traced), `ghost/wall_sweeps` and
 `ghost/wall_reuses` (records whose stops were swept or reused), `ghost/wall_rests` (the sweeps that
 went on for a late record),
-`ghost/wall_things_seen` and `ghost/wall_things_met` (the actors a projectile's scans found in
-their boxes, and those of them its path meets, which alone have their flags read),
+`ghost/wall_things_seen` and `ghost/wall_things_met` (the blockmap entries a projectile's scans
+looked at, one for each block an actor stands in, and the actors its path meets, which alone have
+their flags read),
 `ghost/touched_ids` (the distinct ids touched since the last run, `TakePassTouched`),
 `ghost/touched_records`, `ghost/touched_events`, `ghost/touched_enters`, `ghost/touched_leaves`
 and `ghost/touched_commands` (those of them each kind touched), `ghost/partial_visits` (a packet
@@ -1674,7 +1680,8 @@ The wall clamp (`computation/wall_compute.h`):
   `ComputeStepOf`: the tic step a place along a path is in. `ComputeThingSteps`: the steps a walk
   looks at, from the first not settled to one past the tic's end. `ComputeThingWalked`: what a walk
   settles, the steps on told tics short of its stop. `ComputeThingNear`: whether an actor, from where
-  it is drawn, may meet those steps on any of their tics.
+  it is drawn, may meet those steps on any of their tics. `ComputeBoxNear`: the same of one whose
+  places on them all lie in a box.
 - `ComputePathAlong`: how far along a path a place lies.
 - `ComputeSweepCapMS`: the cap a sweep looks to, the reuse's lead past the pose's.
   `ComputeCorridorTouches`: whether a path's box, widened, touches a line along it.

@@ -230,6 +230,10 @@ void ComputeThingWalked(SnapThingWalk& w, int baseTic, int newestTic, int gameTi
 bool ComputeThingNear(const SnapWallPath& p, double tx, double ty, double hitRadius, double from,
 	double to, double drift);
 
+// [Kaori-Chani] Whether an actor whose places on the path's tics all lie in a box may meet it.
+bool ComputeBoxNear(const SnapWallPath& p, double left, double bottom, double right, double top,
+	double hitRadius, double from, double to);
+
 // [Kaori-Chani] The cap a full sweep looks to: the pose's, and aheadTics more where stops may be
 // reused.
 unsigned int ComputeSweepCapMS(unsigned int capMS, int aheadTics);

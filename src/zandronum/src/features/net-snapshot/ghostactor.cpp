@@ -88,6 +88,7 @@
 #include "features/net-snapshot/computation/smooth_compute.h"
 #include "features/net-snapshot/computation/replay_compute.h"	// [Kaori-Chani] ComputeCensusAdd
 #include "features/net-snapshot/computation/wall_compute.h"
+#include "features/blockmap-filter/cellarrays.h"
 #include "features/net-snapshot/computation/turn_compute.h"
 #include "features/net-snapshot/computation/boxplane_compute.h"	// [Kaori-Chani] the box's planes
 #include "features/net-snapshot/computation/segtime_compute.h"	// [Kaori-Chani] the parts' times
@@ -5700,6 +5701,8 @@ struct GhostThingWalk
 	unsigned int	selfId;
 	int				baseTic;
 	int				first, last;
+	// [Kaori-Chani] The first step whose tic wasn't heard whole, which alone can hold a hit.
+	int				open;
 	double			best;
 	int				hitStep;
 	unsigned int	hitId;
@@ -5721,6 +5724,21 @@ static unsigned int ghost_ThingGhost(const AActor * th)
 	return (unsigned int)th->NetID;
 }
 
+// [Kaori-Chani] The height a server's missile clips an actor to, the lower of compat_missileclip's
+// two, unsure being no stop, and the z it is counted from.
+static void ghost_ThingClip(const AActor * th, fixed_t & clip, fixed_t & clipZ)
+{
+	const long long pass = th->projectilepassheight.Raw();
+	const long long attack = (pass > 0) ? th->GetAttackHeight().Raw() : 0;
+	const long long clipOn = zx::testmobjz::ComputeProjectileClipHeight(pass, attack,
+		th->height.Raw(), true);
+	const long long clipOff = zx::testmobjz::ComputeProjectileClipHeight(pass, attack,
+		th->height.Raw(), false);
+	clip = fixed_t::FromRaw((clipOn < clipOff) ? clipOn : clipOff);
+	// [MGOOOOOO] features/reverse-gravity: counted from its feet, a reversed player's top.
+	clipZ = zx::reversegravity::HitZ(th, clip);
+}
+
 // [Kaori-Chani] A walk against one actor, each tic's stretch of the path against its place then:
 // `best` moves to where it enters one the server's missile would stop at; true where it meets it.
 static bool ghost_ThingStop(GhostThingWalk & walk, const AActor * pMirror, const AActor * th,
@@ -5736,18 +5754,11 @@ static bool ghost_ThingStop(GhostThingWalk & walk, const AActor * pMirror, const
 		(double)hitRadius / F, speed * (walk.first - 1), speed * walk.last, GHOST_THING_DRIFT)
 		== false))
 		return false;
-	const long long pass = th->projectilepassheight.Raw();
-	const long long attack = (pass > 0) ? th->GetAttackHeight().Raw() : 0;
-	// [Kaori-Chani] The lower of compat_missileclip's two heights, unsure being no stop.
-	const long long clipOn = zx::testmobjz::ComputeProjectileClipHeight(pass, attack,
-		th->height.Raw(), true);
-	const long long clipOff = zx::testmobjz::ComputeProjectileClipHeight(pass, attack,
-		th->height.Raw(), false);
-	const fixed_t clip = fixed_t::FromRaw((clipOn < clipOff) ? clipOn : clipOff);
-	// [MGOOOOOO] features/reverse-gravity: counted from its feet, a reversed player's top.
-	const fixed_t clipZ = zx::reversegravity::HitZ(th, clip);
+	// [Kaori-Chani] Its heights, read once it is met across the map (ghost_ThingClip).
+	bool bClip = false;
+	fixed_t clip = 0, clipZ = 0;
 	const unsigned int ghostId = ghost_ThingGhost(th);
-	for (int k = walk.first; k <= walk.last; ++k)
+	for (int k = walk.open; k <= walk.last; ++k)
 	{
 		// [Kaori-Chani] A hit comes in its own tic's frame, so one here whole told of a miss.
 		if ((walk.baseTic + k <= NewestGameTic()) && HeardGameTic(walk.baseTic + k))
@@ -5756,6 +5767,18 @@ static bool ghost_ThingStop(GhostThingWalk & walk, const AActor * pMirror, const
 		// [Kaori-Chani] One no record tells of stands where it is, so its whole way is one stretch.
 		const bool bTold = GhostPathAt(ghostId, walk.baseTic + k, at[0], at[1], at[2]);
 		const double from = speed * (k - 1), to = speed * (bTold ? k : walk.last);
+		if (ComputeThingNear(walk.path, (double)at[0] / F, (double)at[1] / F,
+			(double)hitRadius / F, from, to, 0.0) == false)
+		{
+			if (bTold == false)
+				break;
+			continue;
+		}
+		if (bClip == false)
+		{
+			ghost_ThingClip(th, clip, clipZ);
+			bClip = true;
+		}
 		const double z = (double)clipZ + ((double)at[2] - (double)th->z);
 		// [Kaori-Chani] One a turning path starts inside is passed on every leg, as the contact
 		// passes a straight one's.
@@ -6151,6 +6174,107 @@ static int ghost_ThingHold()
 	return ComputeThingHold((unsigned int)players[consoleplayer].ulPing);
 }
 
+// [Kaori-Chani] Where this client's own player's records have it on a tic, read once a run.
+struct GhostOwnPlace
+{
+	unsigned int	run;
+	int				tic;
+	double			x, y;
+};
+static GhostOwnPlace g_ownPlaces[64];
+
+// [Kaori-Chani] Whether a walk may meet this client's own player, by the box around its places on
+// the walk's tics (ComputeBoxNear).
+static bool ghost_OwnNear(const GhostThingWalk & walk, const AActor * pOwn)
+{
+	double left = 1e30, bottom = 1e30, right = -1e30, top = -1e30;
+	for (int k = walk.open; k <= walk.last; ++k)
+	{
+		const int tic = walk.baseTic + k;
+		GhostOwnPlace & p = g_ownPlaces[(unsigned int)tic % countof(g_ownPlaces)];
+		if ((p.run != g_ghostFrames) || (p.tic != tic))
+		{
+			fixed_t at[3] = { pOwn->x, pOwn->y, pOwn->z };
+			GhostPathAt(ghost_ThingGhost(pOwn), tic, at[0], at[1], at[2]);
+			p.run = g_ghostFrames;
+			p.tic = tic;
+			p.x = (double)at[0] / 65536.0;
+			p.y = (double)at[1] / 65536.0;
+		}
+		left = MIN(left, p.x);
+		bottom = MIN(bottom, p.y);
+		right = MAX(right, p.x);
+		top = MAX(top, p.y);
+	}
+	const fixed_t radius = MAX<fixed_t>(pOwn->radius, pOwn->GetAttackRadius());
+	return ComputeBoxNear(walk.path, left, bottom, right, top, (double)radius / 65536.0,
+		walk.path.speed * (walk.open - 1), walk.path.speed * walk.last);
+}
+
+// [Kaori-Chani] What a walk's steps have looked at, the last one's blocks and the first actors met
+// that stand in several, so none is looked at again.
+struct GhostBlocksSeen
+{
+	int				minx, miny, maxx, maxy;
+	unsigned int	count;
+	const void *	multi[16];
+};
+
+// [Kaori-Chani] Whether an actor in several blocks was looked at before, noting it while there is
+// room; one past that is looked at again, which changes nothing.
+static bool ghost_SeenBefore(GhostBlocksSeen & seen, const void * th)
+{
+	for (unsigned int k = 0; k < seen.count; ++k)
+	{
+		if (seen.multi[k] == th)
+			return true;
+	}
+	if (seen.count < countof(seen.multi))
+		seen.multi[seen.count++] = th;
+	return false;
+}
+
+// [Kaori-Chani] A walk against the actors linked in a box's blocks, in FBlockThingsIterator's
+// order, those far off passed by the places the blocks keep (features/blockmap-filter).
+static void ghost_ThingBlocks(GhostThingWalk & walk, const AActor * pActor,
+	const SnapGhostPose & pose, const FBoundingBox & box, const AActor * pOwn,
+	const AActor * pMet, GhostBlocksSeen & seen)
+{
+	const double F = 65536.0;
+	const double from = walk.path.speed * (walk.first - 1), to = walk.path.speed * walk.last;
+	const int minx = MAX(GetSafeBlockX(box.Left() - bmaporgx), 0);
+	const int maxx = MIN(GetSafeBlockX(box.Right() - bmaporgx), bmapwidth - 1);
+	const int miny = MAX(GetSafeBlockY(box.Bottom() - bmaporgy), 0);
+	const int maxy = MIN(GetSafeBlockY(box.Top() - bmaporgy), bmapheight - 1);
+	for (int y = miny; y <= maxy; ++y)
+	{
+		for (int x = minx; x <= maxx; ++x)
+		{
+			if ((x >= seen.minx) && (x <= seen.maxx) && (y >= seen.miny) && (y <= seen.maxy))
+				continue;
+			const std::vector<zx::cells::ThingEntry> & cell = zx::cells::Things(y * bmapwidth + x);
+			g_thingsSeen += (unsigned int)cell.size();
+			for (size_t n = cell.size(); n-- > 0; )
+			{
+				const zx::cells::ThingEntry & e = cell[n];
+				const double radius = (double)MAX(e.radius, e.attackRadius) / F;
+				if (ComputeThingNear(walk.path, (double)e.x / F, (double)e.y / F, radius, from, to,
+					GHOST_THING_DRIFT) == false)
+					continue;
+				if (e.multi && ghost_SeenBefore(seen, e.actor))
+					continue;
+				const AActor * const th = static_cast<const AActor *>(e.actor);
+				if ((th != pOwn) && (th != pMet) && ghost_ThingStop(walk, pActor, th, pose, false))
+					++g_thingsMet;
+			}
+		}
+	}
+	seen.minx = minx;
+	seen.miny = miny;
+	seen.maxx = maxx;
+	seen.maxy = maxy;
+}
+
 // [Kaori-Chani] How far a projectile mirror goes before it stops at an actor, over the steps its
 // walks haven't settled, `along` of its path drawn at the tic's end; negative for none.
 static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose, double along,
@@ -6187,9 +6311,13 @@ static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose, 
 		walk.path = ComputeLegBack(leg);
 		walk.first = MAX(first, leg.fromTic + 1);
 		walk.last = MIN(last, leg.toTic);
-		if (walk.first > walk.last)
+		walk.open = walk.first;
+		while ((walk.open <= walk.last) && (walk.baseTic + walk.open <= newest)
+			&& HeardGameTic(walk.baseTic + walk.open))
+			++walk.open;
+		if (walk.open > walk.last)
 			continue;
-		if (pOwn != NULL)
+		if ((pOwn != NULL) && ghost_OwnNear(walk, pOwn))
 			g_thingsMet += ghost_ThingStop(walk, pActor, pOwn, pose, true) ? 1u : 0u;
 		if ((pMet != NULL) && (pMet != pOwn))
 			g_thingsMet += ghost_ThingStop(walk, pActor, pMet, pose, true) ? 1u : 0u;
@@ -6198,19 +6326,13 @@ static float ghost_ThingScan(const AActor * pActor, const SnapGhostPose & pose, 
 		SnapWallPath wide = walk.path;
 		wide.r += GHOST_THING_DRIFT;
 		const double end = speed * walk.last;
+		GhostBlocksSeen seen;
+		seen.minx = seen.miny = seen.count = 0;
+		seen.maxx = seen.maxy = -1;
 		for (double from = speed * (walk.first - 1); (from < end) && (from < walk.path.traceLen);
 			from += (double)MAPBLOCKUNITS)
-		{
-			FBlockThingsIterator it(ghost_SweptBox(wide, from,
-				MIN(end - from, (double)MAPBLOCKUNITS)));
-			AActor * th;
-			while ((th = it.Next()) != NULL)
-			{
-				++g_thingsSeen;
-				if ((th != pOwn) && (th != pMet) && ghost_ThingStop(walk, pActor, th, pose, false))
-					++g_thingsMet;
-			}
-		}
+			ghost_ThingBlocks(walk, pActor, pose, ghost_SweptBox(wide, from,
+				MIN(end - from, (double)MAPBLOCKUNITS)), pOwn, pMet, seen);
 	}
 	ComputeThingWalked(things, walk.baseTic, newest, gametic, along, speed, walk.hitStep);
 	things.hitId = walk.hitId;
