@@ -527,9 +527,12 @@ void DATABASE_CreateTable ( )
 	if ( DATABASE_IsAvailable ( "DATABASE_CreateTable" ) == false )
 		return;
 
-	database_ExecuteCommand ( "CREATE TABLE if not exists " TABLENAME "(Namespace text, KeyName text, Value text, Timestamp text, PRIMARY KEY (Namespace, KeyName))" );
-	for ( const std::string &command : zx::ComputeDatabaseSchemaSql ( ))
-		database_ExecuteCommand ( command.c_str() );
+	std::vector<std::string> commands = zx::ComputeDatabaseSchemaSql ( );
+	commands.insert ( commands.begin(), "CREATE TABLE if not exists " TABLENAME "(Namespace text, KeyName text, Value text, Timestamp text, PRIMARY KEY (Namespace, KeyName))" );
+	// [Doruk-Aksoy] Servers started together make the same new file's tables, and one that did not wait for the other went on without them.
+	std::string error;
+	if ( zx::ComputeDatabaseMakeTables ( g_db, commands, 5000, error ) == false )
+		Printf ( "Error: could not make the database's tables: %s\n", error.c_str() );
 }
 
 //*****************************************************************************

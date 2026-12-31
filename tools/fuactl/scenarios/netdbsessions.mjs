@@ -8,7 +8,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { pk3 } from "../src/udmf.mjs";
-import { launchInstance, stopInstance, enginePid } from "../src/launch.mjs";
+import { killInstance, launchInstance, stopInstance, enginePid } from "../src/launch.mjs";
 import { attach } from "../src/session.mjs";
 import { clientLaunch, clientPlaying, gamePortFor, joinGame, readEngineLog, serverArgs, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { setSuspended } from "../src/suspend.mjs";
@@ -39,6 +39,11 @@ export function writeProfile(dir, who, seed = newSeed()) {
 // [Doruk-Aksoy] Every "SES enter" of a server's log: who came in and what they found saved.
 export function entersIn(log) {
   return [...String(log).matchAll(/SES enter player=(\d+) account=(\S*) saved=(-?\d+)/g)].map((m) => ({ player: Number(m[1]), account: m[2], saved: Number(m[3]) }));
+}
+
+// [Doruk-Aksoy] The errors a server's log holds from opening its database file, such as a table another server's lock kept it from making.
+export function openFaultsIn(log) {
+  return String(log).split(/\r?\n/).filter((line) => /^Error: .*(database is locked|no such table)/.test(line));
 }
 
 // [Doruk-Aksoy] What a client's log says of a join it did not get as asked: refused for playing elsewhere, moved to a spare account, or null.
@@ -90,7 +95,7 @@ class Machine {
 
   async kill(m) {
     m.c.close();
-    await stopInstance(m.inst, 4000, { signal: "SIGKILL" });
+    await killInstance(m.inst);
     this.all = this.all.filter((x) => x !== m);
   }
 
@@ -195,6 +200,8 @@ export const CASES = {
   async race(m, check) {
     const seed = newSeed();
     const [a, b, one, two] = await Promise.all([m.server("A"), m.server("B"), m.client(1, seed), m.client(2, seed)]);
+    const faults = [a, b].flatMap((s) => openFaultsIn(readEngineLog(s.inst)).map((line) => `${s.name}: ${line}`));
+    check("two servers started together on a new file open it without an error", !faults.length, faults.join("; "));
     const both = await Promise.all([join(one, a), join(two, b)]);
     check("of two servers asked at once exactly one takes the player", both.map((r) => r.how).sort().join() === "elsewhere,joined", both.map(told).join("; "));
     const won = both[0].how === "joined" ? { server: a, cl: one } : { server: b, cl: two };
