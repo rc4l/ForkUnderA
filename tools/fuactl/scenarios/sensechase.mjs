@@ -7,7 +7,7 @@ import { stepPausedTics } from "../src/shot.mjs";
 import * as cap from "../src/capture.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 640, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
-const LEDGE = { ...ROOM, heightfloor: 256, texturefloor: "FLAT5_4" };
+export const LEDGE = { ...ROOM, heightfloor: 256, texturefloor: "FLAT5_4" };
 export const LANE = 448, LENGTH = 2600, WAKE_TIC = 140, TICS = 660, SHOT_EVERY = 30, HEALTH = 100000, DAMAGE = 100, LEDGE_X = [1000, 1300];
 export const DODGERS = [["SnNever", 20390, 0], ["SnHalf", 20391, 50], ["SnAlways", 20392, 100]].map(([name, num, chance]) => ({ name, num, chance }));
 export const FLYERS = [{ name: "SnSoar", num: 20393, x: 560, props: "fua_BankAngle 30" }, { name: "SnDive", num: 20394, x: 1700, props: "fua_CruiseHeight 160" }];
@@ -102,7 +102,7 @@ export function buildMap() {
   return m;
 }
 
-export const buildWad = () => wad([...mapLumps("MAP01", buildMap()), { name: "DECORATE", data: DECORATE }]);
+export const buildWad = (map = buildMap()) => wad([...mapLumps("MAP01", map), { name: "DECORATE", data: DECORATE }]);
 
 // [Doruk-Aksoy] fua_copy_monsters' lines by class: where it stands, how it is drawn turning and leaning.
 export function rowsOf(text) {

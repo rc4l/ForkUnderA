@@ -122,6 +122,9 @@ test("movingDiff holds all of a client's actors against the server at one tic, u
   for (let back = 0; back <= MOST_BEHIND; back++) assert.deepEqual(run(72 - 8 * back, 72 - 8 * back), []);
   const past = 72 - 8 * (MOST_BEHIND + 1);
   assert.deepEqual(run(past, past).map((d) => d.apart), [8, 8]);
+  // [Doruk-Aksoy] Left out, an actor neither differs nor chooses the tic.
+  const some = { net: { serverTic: 100, consoleplayer: 1 }, actors: [actor(1, { x: 64 }), actor(2, { y: 900 })], still: true };
+  assert.deepEqual(movingDiff(history, some, { among: (a) => a.netid === 1 }), []);
   // [Doruk-Aksoy] One actor a tic behind the other is no agreement, whichever tic it is held against.
   assert.deepEqual(run(72, 64).map((d) => d.apart), [8]);
   assert.deepEqual(run(88, 72).map((d) => d.apart), [16]);

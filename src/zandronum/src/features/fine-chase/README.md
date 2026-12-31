@@ -92,4 +92,4 @@ monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked 
 - `features/smart-chase/follow.h`: `LookUp`'s `anyAngle`, `WalkTo`.
 - `features/decorate-blocks`: `A_fua_Chase` takes states and returns none.
 
-`tools/fuactl/scenarios/finechase.mjs` judges each promise of the walk tic by tic, `roamchase.mjs` tracking and groups, `sensechase.mjs` dodging and flying, `leanview.mjs` that a lean keeps the side a sprite shows, and `netfinechase.mjs` the walk on clients.
+`tools/fuactl/scenarios/finechase.mjs` judges each promise of the walk tic by tic, `roamchase.mjs` tracking and groups, `sensechase.mjs` dodging and flying, `leanview.mjs` that a lean keeps the side a sprite shows, `netfinechase.mjs` the walk on clients, and `netsensechase.mjs` flyers and dodgers there.
