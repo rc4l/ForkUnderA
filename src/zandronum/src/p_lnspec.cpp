@@ -75,6 +75,7 @@
 #include "gamemode.h"
 #include "features/acs-parity/computation/acsparity_compute.h"   // [Doruk-Aksoy] the means-of-death table
 #include "features/line-specials/computation/movers_compute.h"   // [Doruk-Aksoy] crush modes and stair flags
+#include "features/portals/portals.h"                           // [Doruk-Aksoy] Line_SetPortalTarget
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] Line_SetHealth, Sector_SetHealth
 #include "features/line-specials/computation/automap_compute.h"   // [Doruk-Aksoy] automap flags and styles
 #include "features/sector-glow/sectorglow.h"	// [Doruk-Aksoy] the glow specials
@@ -2881,6 +2882,13 @@ FUNC(LS_Line_SetTextureScale)
 	return true;
 }
 
+// [Doruk-Aksoy] features/portals: uzdoom's LS_Line_SetPortalTarget, which points line thisid's portal (or the activating line's) at line destid.
+FUNC(LS_Line_SetPortalTarget)
+// Line_SetPortalTarget (thisid, destid)
+{
+	return P_ChangePortal (ln, arg0, arg1, zx::netreplication::TouchRetargetedLine);
+}
+
 FUNC(LS_Line_SetBlocking)
 // Line_SetBlocking (id, setflags, clearflags)
 {
@@ -3992,7 +4000,7 @@ lnSpecFunc LineSpecials[] =
 	/* 104 */ LS_Ceiling_CrushAndRaiseSilentDist,
 	/* 105 */ LS_Door_WaitRaise,
 	/* 106 */ LS_Door_WaitClose,
-	/* 107 */ LS_NOP,		// Line_SetPortalTarget, [Doruk-Aksoy] features/portals
+	/* 107 */ LS_Line_SetPortalTarget,
 	/* 108 */ LS_NOP,
 	/* 109 */ LS_Light_ForceLightning,
 	/* 110 */ LS_Light_RaiseByValue,

@@ -349,8 +349,8 @@ int ComputeSkyboxStep(int record);
 // [Doruk-Aksoy] The skyboxes the view down the path of `depth` steps looks into, those of the paths one step longer, in the order they were added: their records into out, at most max; returns how many.
 int ComputeSkyboxesUnder(const std::vector<std::vector<int> > &paths, const int *path, int depth, int *out, int max);
 
-// [Doruk-Aksoy] Whether the view down the path of `depth` steps is seen left to right, an odd number of mirrors deep.
-bool ComputePathMirrored(const int *path, int depth);
+// [Doruk-Aksoy] Whether the view down the path of `depth` steps is seen left to right, an odd number of mirrors deep, a line for which `portal` holds being a line portal, which turns nothing over.
+bool ComputePathMirrored(const int *path, int depth, bool (*portal)(int line));
 
 // [Doruk-Aksoy] A path through a skybox takes no ray, whose sky is the frame's picture of it.
 // [rc4l] How a traced ray goes from one mirror view to the next, three ints a step: the view it is in, the line mirror it bounces off, and the view it is in after, for each deeper view whose outer view is among the paths.

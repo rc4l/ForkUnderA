@@ -87,9 +87,34 @@ static TArray<int>          g_sideDirty;
 static TArray<int>          g_sectorPlacement;
 static TArray<TArray<int> > g_sectorSegs;
 static bool SegOwnsItsSide(int segIndex);
-// [Doruk-Aksoy] The segs of polyobject walls baked so far, and the sector each was last drawn from, which g_sectorSegs (by the line's control sector) does not know.
-static TArray<int>          g_polySegs;
-static TArray<int>          g_polyHost;
+// [Doruk-Aksoy] Walls baked so far that are drawn from a sector g_sectorSegs does not file them under, and which one each was last drawn from.
+struct WallsDrawnFrom
+{
+	TArray<int> segList, from;
+
+	void Reset(int segCount)
+	{
+		segList.Clear();
+		from.Clear();
+		from.Resize(segCount);
+		for (int i = 0; i < segCount; i++) from[i] = -1;
+	}
+	void Note(int seg, const sector_t *s)
+	{
+		if (s == NULL || (unsigned)seg >= from.Size()) return;
+		if (from[seg] < 0) segList.Push(seg);
+		from[seg] = int(s - sectors);
+	}
+	template <typename Fn> void ForEach(int s, Fn fn) const
+	{
+		for (unsigned k = 0; k < segList.Size(); k++)
+			if (from[segList[k]] == s) fn(segList[k]);
+	}
+};
+// [Doruk-Aksoy] Polyobject walls by the sector they stand in, their line's own being the control sector.
+static WallsDrawnFrom g_polyWalls;
+// [Doruk-Aksoy] One-sided line portal windows by the far sector their wall is cut to.
+static WallsDrawnFrom g_windowWalls;
 // [Doruk-Aksoy] Each sector's look as the map bake drew it (below, with g_lastLook), and its forgetting when a level is set up.
 static void KeepBakedLooks();
 static void ForgetBakedLooks();
@@ -128,10 +153,8 @@ void AllocForLevel(int numsegs)
 	g_sectorDirty.Clear();
 	g_sectorPlacement.Clear();
 	g_sectorSegs.Clear();
-	g_polySegs.Clear();
-	g_polyHost.Clear();
-	g_polyHost.Resize(numsegs);
-	for (int i = 0; i < numsegs; i++) g_polyHost[i] = -1;
+	g_polyWalls.Reset(numsegs);
+	g_windowWalls.Reset(numsegs);
 	g_sideDirty.Clear();
 	if (numsides > 0)
 	{
@@ -335,7 +358,8 @@ bool LineDrawsNoWall(const seg_t *seg)
 	// [Doruk-Aksoy] Nor a wall copying a sector portal, which the walk draws as a sky wall instead.
 	const line_t *l = seg->linedef;
 	const bool oneSided = seg->backsector == NULL || !(l->rc.flags & (ML_TWOSIDED | ML_3DMIDTEX));
-	return zx::horizon::ComputeIsHorizonLine(l->rc.special) || LineIsMirror(seg) || zx::portaltable::ComputeWallShowsPortal(oneSided, l->rc.special, l->rc.portaltransferred);
+	return zx::horizon::ComputeIsHorizonLine(l->rc.special) || LineIsMirror(seg) ||
+		(!zx::surfaces::IsPortalWindow(seg) && zx::portaltable::ComputeWallShowsPortal(oneSided, l->rc.special, l->rc.portaltransferred));
 }
 
 static bool SegOwnsItsSide(int segIndex)
@@ -479,6 +503,8 @@ int DerivedFFFaces(const seg_t *seg, const zx::surfaces::DerivedWallLight &dl, F
 	if (seg->backsector == NULL || seg->frontsector == NULL) return 0;
 	// [Doruk-Aksoy] A polyobject's two-sided wall stands between its host and itself, which has no slab faces.
 	if (seg->sidedef->rc.Flags & WALLF_POLYOBJ) return 0;
+	// [Doruk-Aksoy] Nor has a line portal's window, for which HWWall::Process skips DoFFloorBlocks.
+	if (zx::surfaces::IsPortalWindow(seg)) return 0;
 	if (!HasFFloors(seg->backsector) && !HasFFloors(seg->frontsector)) return 0;
 	// [Doruk-Aksoy] UZDoom draws a line not marked two-sided as a plain wall, which no slab puts a face on.
 	if (!(seg->linedef->rc.flags & (ML_TWOSIDED | ML_3DMIDTEX))) return 0;
@@ -847,7 +873,7 @@ static bool PartMissing(const side_t *side, int part)
 static bool SegFogBoundary(const seg_t *seg)
 {
 	const sector_t *front = seg->frontsector, *back = seg->backsector;
-	if (back == NULL || (seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return false;
+	if (back == NULL || (seg->sidedef->rc.Flags & WALLF_POLYOBJ) || zx::surfaces::IsPortalWindow(seg)) return false;
 	const zx::levelmesh::FogRules rules = { outsidefogdensity, outsidefogcolor.d, fogdensity, (glset.lightmode & 4) != 0 };
 	const zx::levelmesh::FogSide fs = { front->rc.ColorMap->Fade.d & 0xffffff, front->rc.lightlevel };
 	const zx::levelmesh::FogSide bs = { back->rc.ColorMap->Fade.d & 0xffffff, back->rc.lightlevel };
@@ -900,21 +926,12 @@ static bool BakeFogSheet(const seg_t *seg, MeshRange &range, const zx::surfaces:
 	return true;
 }
 
-// [Doruk-Aksoy] A polyobject wall's host as this bake draws it from, so its host's move bakes it again.
-static void NotePolyHost(int segIndex, const seg_t *seg)
-{
-	const sector_t *host = zx::surfaces::PolyWallHost(seg);
-	if (host == NULL || (unsigned)segIndex >= g_polyHost.Size()) return;
-	if (g_polyHost[segIndex] < 0) g_polySegs.Push(segIndex);
-	g_polyHost[segIndex] = int(host - sectors);
-}
-
-// [Doruk-Aksoy] Each polyobject wall last drawn from sector s.
+// [Doruk-Aksoy] Each wall last drawn from sector s that is not filed under it.
 template <typename Fn>
-static void ForPolySegsHostedIn(int s, Fn fn)
+static void ForWallsDrawnFrom(int s, Fn fn)
 {
-	for (unsigned k = 0; k < g_polySegs.Size(); k++)
-		if (g_polyHost[g_polySegs[k]] == s) fn(g_polySegs[k]);
+	g_polyWalls.ForEach(s, fn);
+	g_windowWalls.ForEach(s, fn);
 }
 
 // [rc4l] Bake a seg from the map with no GLWall, each part and band in a fixed slot so a re-bake reuses the same mesh range.
@@ -969,7 +986,8 @@ static void ForgetLifts()
 // [Doruk-Aksoy] Whether seg's walls could lift at all: level planes on both sides, no height transfer or fog boundary, and no polyobject.
 static bool SegMayLift(const seg_t *seg)
 {
-	if (!fua_mesh_liftwalls || (seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return false;
+	// [Doruk-Aksoy] Nor a wall cut to its portal's far sector, whose moves bake it again.
+	if (!fua_mesh_liftwalls || (seg->sidedef->rc.Flags & WALLF_POLYOBJ) || zx::surfaces::PortalFarSector(seg) != NULL) return false;
 	const sector_t *const both[2] = { seg->frontsector, seg->backsector };
 	for (int i = 0; i < 2; i++)
 	{
@@ -1090,7 +1108,8 @@ int BakeSegFromMap(int segIndex)
 	// crossing one is drawn as two pieces with two lights. Computed per part because the span being
 	// cut is the part's -- see wallbands_compute for the rule, which is GLWall::SplitWall's.
 	sc.hasOwnLitPiece = false;   // [rc4l] set below; a fog boundary or a flood is a piece a reshade cannot redo
-	NotePolyHost(segIndex, seg);
+	g_polyWalls.Note(segIndex, zx::surfaces::PolyWallHost(seg));
+	g_windowWalls.Note(segIndex, zx::surfaces::PortalFarSector(seg));
 
 	int made = 0;
 	for (int part = 0; part < kWallParts; part++)
@@ -1635,7 +1654,7 @@ void RebakeTransferSegs()
 	{
 		if (!zx::fakeflat::ViewDependent(&sectors[s])) continue;
 		for (unsigned k = 0; k < g_sectorSegs[s].Size(); k++) RebakeChangedSeg(g_sectorSegs[s][k], true);
-		ForPolySegsHostedIn(s, [](int seg) { RebakeChangedSeg(seg, true); });
+		ForWallsDrawnFrom(s, [](int seg) { RebakeChangedSeg(seg, true); });
 	}
 }
 
@@ -1701,7 +1720,7 @@ static void InvalidateSector(int s, TArray<int> &fillMoved)
 		const TArray<int> &segList = g_sectorSegs[t];
 		// [rc4l] Planes that held still cannot have moved the walls, so those segs only re-light (ReshadeSegFromMap) and anything else takes the full bake.
 		{ ZX_ZONE("mesh/sector_segs"); for (unsigned k = 0; k < segList.Size(); k++) RebakeChangedSeg(segList[k], sectorMoved, onlyMoved); }
-		ForPolySegsHostedIn(t, [sectorMoved](int seg) { RebakeChangedSeg(seg, sectorMoved); });
+		ForWallsDrawnFrom(t, [sectorMoved](int seg) { RebakeChangedSeg(seg, sectorMoved); });
 		{ ZX_ZONE("mesh/sector_flats"); RebakeSectorFlats(t); }
 	});
 }

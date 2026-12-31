@@ -458,6 +458,7 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_FUAPLAYERWEAPONJUMP ),	// [Kaori-Chani] a weapon jump (net-snapshot)
 	ENUM_ELEMENT ( SVC2_FUAACSSCRIPTEXECUTEREFS ),	// [Doruk-Aksoy] ACS fua_NamedExecuteRefs: a client script whose ref arguments travel as net refs (features/actor-refs)
 	ENUM_ELEMENT ( SVC2_FUAPLAYERBODY ),	// [Doruk-Aksoy] a player's body count, the generation its net refs carry (features/actor-refs)
+	ENUM_ELEMENT ( SVC2_FUASETLINEPORTALTARGET ),	// [Doruk-Aksoy] Line_SetPortalTarget, where a line's portal leads now (features/portals)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }

@@ -83,6 +83,20 @@ TEST(ComputeLineChanges, AlphaFlagsAndEachTexture)
 	EXPECT_EQ(0u, ComputeLineTextureParts(kLineAutomapStyle));
 }
 
+// [Doruk-Aksoy] features/portals: a retargeted portal is a family of its own, nowhere (-1) included.
+TEST(ComputeLineChanges, APortalsTargetIsAFamilyOfItsOwn)
+{
+	const LineLook was;
+	EXPECT_EQ(-1, was.portalDestination);
+	LineLook now = was;
+	now.portalDestination = 12;
+	EXPECT_EQ(kLinePortalTarget, ComputeLineChanges(was, now));
+	EXPECT_EQ(12, ComputeTakeFamilies(was, now, kLinePortalTarget).portalDestination);
+	EXPECT_EQ(-1, ComputeTakeFamilies(was, now, kLineHealth).portalDestination);
+	EXPECT_EQ(0u, ComputeLineTextureParts(kLinePortalTarget));
+	EXPECT_EQ(kLinePortalTarget, ComputeLineChanges(now, was));
+}
+
 TEST(ComputeLineTextureParts, OnlyTheTextureBits)
 {
 	EXPECT_EQ(0u, ComputeLineTextureParts(kLineAlpha | kLineFlags));

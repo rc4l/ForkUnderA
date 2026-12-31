@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 
+#include <climits>
 #include <cstddef>
 #include <vector>
 #include <unordered_set>
@@ -837,9 +838,10 @@ static const bool s_capacitySet = (SetStackViewCapacity(0, 0), true);
 
 void SizeStackViews()
 {
-	int mirrors = 0;
-	for (int i = 0; i < numlines; i++) if (lines[i].special == Line_Mirror && lines[i].sidedef[1] == NULL) mirrors++;
-	SetStackViewCapacity(StackPortalsInUse(), mirrors);
+	// [Doruk-Aksoy] Line portals too, whatever each shows now, since one can be given a destination later.
+	int views = 0;
+	for (int i = 0; i < numlines; i++) if ((lines[i].special == Line_Mirror && lines[i].sidedef[1] == NULL) || lines[i].portalindex != UINT_MAX) views++;
+	SetStackViewCapacity(StackPortalsInUse(), views);
 }
 
 int StackViewCapacity() { return g_stackCapacity; }
@@ -878,8 +880,10 @@ static std::vector<std::vector<int> > g_mirrorPaths;
 // [rc4l] The line mirrors GL's walk went through since the player's walk began this frame.
 // [Doruk-Aksoy] Only those the player's own view shows, as a mirror seen inside a reflection alone is drawn there (MirrorViewOf) and not again as the player's.
 static TArray<int> g_walkedMirrors;
-MirrorWalk::MirrorWalk(int line) : savedView(s_mirrorView)
+static bool s_mirrorIsMirror = false;
+MirrorWalk::MirrorWalk(int line, bool mirror) : savedView(s_mirrorView), savedMirror(s_mirrorIsMirror)
 {
+	s_mirrorIsMirror = mirror;
 	s_mirrorPath.Push(line);
 	// [rc4l] Named once here, on the walk's own thread, so the lanes deriving its sprites only read it.
 	const int depth = (int)s_mirrorPath.Size();
@@ -936,6 +940,8 @@ bool MirrorWalkedThisFrame(int line)
 	for (unsigned i = 0; i < g_walkedMirrors.Size(); i++) if (g_walkedMirrors[i] == line) return true;
 	return false;
 }
+bool MirrorWalkIsMirror() { return s_mirrorIsMirror; }
+
 // [Doruk-Aksoy] Each as its view and sector in one key, a view once walked never adding to another's.
 static std::unordered_set<unsigned long long> g_viewReflectors;
 static unsigned long long ViewReflectorKey(int view, int sector) { return (unsigned long long)(unsigned)view << 32 | (unsigned)sector; }
@@ -943,6 +949,7 @@ void AddViewReflector(int sector) { g_viewReflectors.insert(ViewReflectorKey(s_m
 bool ViewReachesReflector(int view, int sector) { return g_viewReflectors.count(ViewReflectorKey(view, sector)) != 0; }
 MirrorWalk::~MirrorWalk()
 {
+	s_mirrorIsMirror = savedMirror;
 	s_mirrorView = savedView;
 	s_mirrorPath.Resize(s_mirrorPath.Size() - 1);
 }

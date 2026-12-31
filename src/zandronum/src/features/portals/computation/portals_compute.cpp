@@ -91,6 +91,17 @@ LinePortalState ComputeSupportedLinePortal(const LinePortalState &in, int suppor
 	return s;
 }
 
+LinePortalRetarget ComputeLinePortalRetarget(int type, int defFlags, bool hasDestination, bool destinationLeadsBackInteractive)
+{
+	LinePortalRetarget r = { false, 0, false };
+	if (type == kPorttLinked) return r;
+	r.changed = true;
+	if (!hasDestination) return r;
+	r.pairInteractive = type == kPorttInteractive && destinationLeadsBackInteractive;
+	r.flags = r.pairInteractive ? defFlags | kPortfInteractive : defFlags;
+	return r;
+}
+
 SectorSetPortalAction ComputeSectorSetPortalAction(int type, int anchorOrReference)
 {
 	if ((type == 0 || type == 6) && anchorOrReference == 0) return type == 0 ? SectorSetPortalAction::kStack : SectorSetPortalAction::kLinkedStack;
@@ -232,6 +243,16 @@ std::string ComputeLinePortalsJson(int index, unsigned portal, unsigned transfer
 bool ComputeWallShowsPortal(bool oneSided, int special, unsigned transferred)
 {
 	return oneSided && special != kLineHorizon && transferred != kNoPortalSlot;
+}
+
+bool ComputeWallShowsLinePortal(int special, bool frontSide, int portalDestination)
+{
+	return special != kLineHorizon && frontSide && portalDestination >= 0;
+}
+
+bool ComputeWindowTakesFarSector(bool twoSided, bool frontSloped, bool farSloped)
+{
+	return !twoSided && !frontSloped && !farSloped;
 }
 
 int ComputeCopiedWallSkybox(int slotType, int skyboxRecord)

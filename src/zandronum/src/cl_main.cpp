@@ -204,6 +204,7 @@
 #include "features/actor-refs/computation/netrefs_compute.h"	// [Doruk-Aksoy] ComputeNetRefsFromWire, ComputeLineFromWire
 #include "computation/psprite_overlay_compute.h"   // [Doruk-Aksoy] whose state line an overlay command takes
 #include "features/wadreload/zx_wadreload.h"   // [Doruk-Aksoy] a typed connect restarts to leave the stock extras behind
+#include "features/portals/portals.h"   // [Doruk-Aksoy] P_SetLinePortalDestination
 
 // [rc4l] fov-interp: the player's chosen FOV, restored on respawn.
 EXTERN_CVAR (Float, fov)
@@ -7986,6 +7987,13 @@ void ServerCommands::SetSectorHealth::Execute()
 void ServerCommands::SetLineHealth::Execute()
 {
 	zx::destructible::ApplyLineHealth( line, health );
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/portals: the line a line's portal leads to now, from the server's Line_SetPortalTarget.
+void ServerCommands::FuaSetLinePortalTarget::Execute()
+{
+	P_SetLinePortalDestination( line, destination );
 }
 
 //*****************************************************************************
