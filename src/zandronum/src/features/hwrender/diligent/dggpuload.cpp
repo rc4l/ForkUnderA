@@ -68,7 +68,7 @@ void DrawGpuLoad(Diligent::IDeviceContext *ctx)
 		cb[2] = cb[3] = 0.f;
 	}
 	Diligent::ITextureView *rtv = SceneRTV();
-	ctx->SetRenderTargets(1, &rtv, NULL, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &rtv, NULL);
 	Diligent::Viewport vp;
 	vp.Width = (float)SceneWidth(); vp.Height = (float)SceneHeight();
 	vp.MinDepth = 0.f; vp.MaxDepth = 1.f;

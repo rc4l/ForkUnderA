@@ -358,7 +358,7 @@ static void DrawOverlay(bool present)
 	const auto &sd = swap->GetDesc();
 	if (sd.Width == 0 || sd.Height == 0) return;
 	Diligent::ITextureView *rtv = FrameRTV();
-	ctx->SetRenderTargets(1, &rtv, NULL, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &rtv, NULL);
 	// [rc4l] A wipe under way is the picture under the console and menus, and an overlay with nothing to draw keeps the last picture, since the intermission draws nothing once Use is pressed and clearing it presented black frames the next map then melted in from.
 	int quads = 0;
 	zx::draw2d::Quads2D(quads);

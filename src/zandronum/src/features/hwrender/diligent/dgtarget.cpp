@@ -181,7 +181,7 @@ static bool DrawPresentPass(Diligent::IDeviceContext *ctx, Diligent::ITextureVie
 		cb[2] = curve.offset;
 		cb[3] = curve.brightness;
 	}
-	ctx->SetRenderTargets(1, &rtv, NULL, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &rtv, NULL);
 	ctx->SetViewports(1, NULL, sd.Width, sd.Height);
 	ctx->SetPipelineState(g_blitPSO);
 	ctx->CommitShaderResources(g_blitSRB, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
@@ -292,7 +292,7 @@ void UpscaleScene(Diligent::IDeviceContext *ctx)
 		cb[2] = cb[3] = 0.f;
 	}
 	Diligent::ITextureView *rtv = FrameRTV();
-	ctx->SetRenderTargets(1, &rtv, NULL, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &rtv, NULL);
 	ctx->SetViewports(1, NULL, (Diligent::Uint32)g_frameW, (Diligent::Uint32)g_frameH);
 	ctx->SetPipelineState(g_upscalePSO[linear]);
 	ctx->CommitShaderResources(g_upscaleSRB[linear], Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
@@ -319,7 +319,7 @@ Diligent::ITexture *FrameAs8Bit(Diligent::IDeviceContext *ctx)
 	if (!g_frame8PSO && !CreatePicturePSO("fua frame 8-bit", kBlitPS, Diligent::FILTER_TYPE_POINT, Diligent::TEX_FORMAT_UNKNOWN, g_frame8PSO, Diligent::TEX_FORMAT_RGBA8_UNORM)) return NULL;
 	if (!g_frame8SRB && !CreatePictureBinding(g_frame8PSO, "uTex", frame, g_frame8SRB)) return NULL;
 	Diligent::ITextureView *rtv = g_frame8->GetDefaultView(Diligent::TEXTURE_VIEW_RENDER_TARGET);
-	ctx->SetRenderTargets(1, &rtv, NULL, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &rtv, NULL);
 	ctx->SetViewports(1, NULL, fd.Width, fd.Height);
 	ctx->SetPipelineState(g_frame8PSO);
 	ctx->CommitShaderResources(g_frame8SRB, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);

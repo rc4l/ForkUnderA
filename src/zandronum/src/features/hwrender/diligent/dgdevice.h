@@ -91,6 +91,8 @@ ApiTraits DeviceTraits();
 // [Doruk-Aksoy] A viewport or scissor set on the context with its rows mirrored where they count from the bottom (ComputeApiRows), so it covers the rows Vulkan's would; a whole target's needs neither.
 void SetViewport(Diligent::IDeviceContext *ctx, const Diligent::Viewport &vp, Diligent::Uint32 targetW, Diligent::Uint32 targetH);
 void SetScissor(Diligent::IDeviceContext *ctx, const Diligent::Rect &rect, Diligent::Uint32 targetW, Diligent::Uint32 targetH);
+// [Doruk-Aksoy] Targets bound to be drawn into, whole, as every pipeline keeps to a scissor (CreatePipeline) and the last pass's would stay.
+void BindTargets(Diligent::IDeviceContext *ctx, Diligent::Uint32 count, Diligent::ITextureView **colors, Diligent::ITextureView *depth);
 
 // [rc4l] A texture or buffer made on the device and kept by its API (DeviceApi::keep); NULL in out when it could not be made.
 // [rc4l] madeName names it in fua_dg_made where desc.Name is a tag many share, as every material's is.

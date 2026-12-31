@@ -108,6 +108,10 @@ bool MirrorWalkedThisFrame(int line);
 // [rc4l] A line mirror the player's visibility walk saw this frame.
 void AddWalkedMirror(int line);
 
+// [Doruk-Aksoy] A sector with a reflective plane, by its index, that the mirror view being walked reached; and whether `view` (MirrorViewOf) reached it this frame.
+void AddViewReflector(int sector);
+bool ViewReachesReflector(int view, int sector);
+
 // [rc4l] The same from a visibility walk, from the wall's light and colormap as GL's first piece of it holds them.
 void AddMirrorSheen(int line, int lightlevel, const FColormap &cm);
 // [rc4l] That light for linedef line this frame, or NULL when GL drew no sheen on it.

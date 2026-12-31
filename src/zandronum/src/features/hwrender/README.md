@@ -86,7 +86,7 @@ draws on it.
   - `gl_FragCoord`, texture rows, readbacks, screenshots and the instant replay therefore all match
     Vulkan pixel for pixel.
   - Diligent's GL device counts viewport and scissor rows from the bottom, so `SetViewport` and
-    `SetScissor` mirror each rect first (`ComputeApiRows`).
+    `SetScissor` mirror each rect first (`ComputeApiRows`). A whole target's scissor needs none (`BindTargets`).
   - A GL window shows its row 0 at the bottom, so only the frame's blit onto the window (`kPresentPS`)
     reads the frame upside down.
   - The vertex flip turns every triangle's winding over, so `CreatePipeline` turns every pipeline's
