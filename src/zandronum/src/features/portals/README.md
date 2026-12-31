@@ -132,7 +132,7 @@ linked portals handle those in their own step.
 - `features/visibility/viswalk.cpp` `DeriveSkyWalls`: a line portal's window, and `WalkLinePortal` its view's walk
   (`LinePortalMove`, the eye from the render copy). `features/levelmesh/flatmesh.cpp` `MirrorWalk`: a portal's view
   filed by its origin line, not a mirror (`MirrorWalkIsMirror`), so `features/sprites` shows what hides in mirrors.
-  `features/hwrender/diligent/dgviews.cpp`: `CollectLinePortals`, `RenderPortalNode`, `DrawPortalSurface`.
+  `features/hwrender/diligent/dgviews.cpp`: `CollectLinePortals`, `RenderLineView`, `DrawPortalSurface`.
 - `features/visibility/viswalk.cpp` `DeriveSkyWalls`: a copied wall as one sky wall, and an EE plane or horizon
   portal's walls, as `SkyPlane` and `SkyTop`/`SkyBottom` raise them, into `features/horizon`'s `AddPortalWall`.
   `levelmesh/flatmesh.cpp` `BakeSectorPlane`: such a plane takes its own alpha, as a stack's does. `levelmesh/wallcache.cpp`
