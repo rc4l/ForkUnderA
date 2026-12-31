@@ -141,6 +141,12 @@ bool P_ChangePortal(line_t *line, int thisid, int destid, LinePortalRetargeted r
 // [Doruk-Aksoy] Whether a line portal shows its far side now: a destination and the visible flag.
 bool P_LinePortalShows(const FLinePortal &p);
 
+// [Doruk-Aksoy] Whether things cross a line: it holds a portal with a destination and the passable flag.
+bool P_LinePortalPassable(const line_t *line);
+
+// [Doruk-Aksoy] A line's ends as the portal math takes them.
+zx::portaltable::PortalLineEnds P_LineEnds(const line_t *line);
+
 // [Doruk-Aksoy] What a line portal does to an eye or point now (ComputePortalEye applies it), its rise read from both lines' planes as they stand, as P_TranslatePortalZ reads them each time.
 zx::portaltable::PortalMove P_LinePortalMove(const FLinePortal &p);
 

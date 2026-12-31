@@ -16,6 +16,7 @@
 #include "features/smart-chase/smartchase.h"	// [Doruk-Aksoy]
 #include "doomdef.h"
 #include "p_local.h"
+#include "features/portals/portals.h"	// [Doruk-Aksoy] P_LinePortalPassable
 #include "features/fixed64/computation/fixed64_scale_compute.h"
 #include "i_system.h"
 #include "w_wad.h"
@@ -1726,6 +1727,11 @@ bool FPolyObj::CheckMobjBlocking (side_t *sd)
 							continue;
 						}
 						if (box.BoxOnLineSide(ld) != -1)
+						{
+							continue;
+						}
+						// [Doruk-Aksoy] uzdoom: a moving portal line passes over what fits on both its sides.
+						if (P_LinePortalPassable(ld) && P_TestMobjLocation(mobj))
 						{
 							continue;
 						}

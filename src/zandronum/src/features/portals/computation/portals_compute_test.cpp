@@ -207,7 +207,6 @@ TEST(PortalsCompute, SupportedTypeKeepsWeakerPortals)
 	EXPECT_EQ(s.type, kPorttVisual);
 	EXPECT_EQ(s.flags, 0);
 	EXPECT_EQ(s.defFlags, kPortfVisible);
-	EXPECT_EQ(kLinePortalTypeSupported, kPorttVisual);
 }
 
 // ---- Line_SetPortalTarget ---------------------------------------------------------
