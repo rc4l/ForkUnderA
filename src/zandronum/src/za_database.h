@@ -47,7 +47,9 @@
 
 #include "c_cvars.h"
 #include "c_dispatch.h"
+#include <string>
 #include <utility>
+#include "features/database/computation/database_session_compute.h"
 
 //*****************************************************************************
 //	PROTOTYPES
@@ -57,6 +59,12 @@ void	DATABASE_Destruct ( void );
 void	DATABASE_Init ( void );
 void	DATABASE_EndTic ( void );
 void	DATABASE_LevelScriptsEnding ( void );
+// [Doruk-Aksoy] Which server an account is on, kept in a shared database file (features/account-sessions).
+bool	DATABASE_RecordsAccounts ( void );
+int		DATABASE_Openings ( void );
+void	DATABASE_AskAccount ( const std::string &Account );
+zx::DatabaseSessionState	DATABASE_AccountState ( const std::string &Account );
+void	DATABASE_ReleaseAccount ( const std::string &Account );
 bool	DATABASE_IsAvailable ( const char *CallingFunction = NULL );
 void	DATABASE_SetMaxPageCount ( const unsigned int MaxPageCount );
 void	DATABASE_BeginTransaction ( void );

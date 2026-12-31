@@ -30,8 +30,6 @@ bool FOBJModel::Load(const char * path, int lumpnum, const char * buffer, int le
 		Printf(TEXTCOLOR_ORANGE "OBJ '%s': no face to draw, so no model\n", name);
 		return false;
 	}
-	if (mData.surfaces.size() > MD3_MAX_SURFACES)
-		Printf(TEXTCOLOR_ORANGE "OBJ '%s': only the first %d of its %d materials are drawn\n", name, MD3_MAX_SURFACES, (int)mData.surfaces.size());
 	mSkins.Clear();
 	for (size_t i = 0; i < mData.surfaces.size(); i++)
 	{
@@ -77,20 +75,19 @@ void FOBJModel::BuildGeometry()
 	mGeometry.built = true;
 }
 
-// [Doruk-Aksoy] Ported from uzdoom@62afe5f0a914610bd70ea9302da992ede38a36ad: FOBJModel::RenderFrame, each surface with MODELDEF's Skin, its SurfaceSkin or its own, one with none left out; no more than MD3_MAX_SURFACES, the most a caller holds.
-int FOBJModel::FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, FModelSurface * out)
+// [Doruk-Aksoy] Ported from uzdoom@62afe5f0a914610bd70ea9302da992ede38a36ad: FOBJModel::RenderFrame, each surface with MODELDEF's Skin, its SurfaceSkin or its own, one with none left out.
+void FOBJModel::FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, std::vector<FModelSurface> &out)
 {
-	if (frame < 0 || frame2 < 0 || !mGeometry.built) return 0;
-	int n = 0;
-	for (unsigned i = 0; i < mSurfaceFirst.Size() && i < mSkins.Size() && i < MD3_MAX_SURFACES; i++)
+	if (frame < 0 || frame2 < 0 || !mGeometry.built) return;
+	for (unsigned i = 0; i < mSurfaceFirst.Size() && i < mSkins.Size(); i++)
 	{
-		FTexture *surfaceSkin = zx::models::ComputeModelSurfaceSkin(skin, smf->surfaceskins[slot][i], mSkins[i]);
+		FTexture *surfaceSkin = zx::models::ComputeModelSurfaceSkin(skin, zx::models::ComputeSurfaceSkinOverride(smf->surfaceskins[slot], i), mSkins[i]);
 		if (surfaceSkin == NULL) continue;
-		out[n].skin = surfaceSkin;
-		out[n].base1 = out[n].base2 = mSurfaceFirst[i];
-		out[n].firstIndex = 0;
-		out[n].count = mSurfaceCount[i];
-		n++;
+		FModelSurface drawn;
+		drawn.skin = surfaceSkin;
+		drawn.base1 = drawn.base2 = mSurfaceFirst[i];
+		drawn.firstIndex = 0;
+		drawn.count = mSurfaceCount[i];
+		out.push_back(drawn);
 	}
-	return n;
 }

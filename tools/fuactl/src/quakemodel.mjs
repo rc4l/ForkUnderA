@@ -6,39 +6,48 @@ function name(buf, at, text, width) {
   buf.write(text.slice(0, width - 1), at, "latin1");
 }
 
-// [Doruk-Aksoy] One MD3 surface over keyframes `frames` (each [[x, y, z], ...], z up, in model units at 1/64 precision), triangles `tris` ([[a, b, c], ...]) and texture coordinates `uvs` ([[s, t], ...]), as FMD3Model::Load reads it.
-export function md3({ frames, tris, uvs, label = "zx", shader = "" }) {
-  const nverts = uvs.length, nframes = frames.length;
-  if (!nframes || frames.some((f) => f.length !== nverts)) throw new Error("md3: every frame needs one position per texture coordinate");
-  const surfHeader = 108, shaderSize = 68;
-  const ofsShaders = surfHeader, ofsTris = ofsShaders + shaderSize, ofsST = ofsTris + tris.length * 12, ofsXyz = ofsST + nverts * 8;
-  const surfEnd = ofsXyz + nverts * nframes * 8;
+// [Doruk-Aksoy] An MD3 as FMD3Model::Load reads it, its `surfaces` each { frames, tris, uvs, shader }: keyframes [[x, y, z], ...] (z up, in model units at 1/64 precision, as many of them in every surface), triangles [[a, b, c], ...] and texture coordinates [[s, t], ...]; one surface may be given bare.
+export function md3({ frames, tris, uvs, shader = "", surfaces = [{ frames, tris, uvs, shader }], label = "zx" }) {
+  const nframes = surfaces[0]?.frames.length ?? 0;
+  if (!nframes || surfaces.some((s) => s.frames.length !== nframes)) throw new Error("md3: every surface needs the same keyframes, one at least");
+  if (surfaces.some((s) => s.frames.some((f) => f.length !== s.uvs.length))) throw new Error("md3: every frame needs one position per texture coordinate");
+  const parts = surfaces.map((s, i) => md3Surface(s, surfaces.length > 1 ? `${label}${i}` : label));
   const header = 108, frameSize = 56;
-  const ofsFrames = header, ofsSurfaces = ofsFrames + nframes * frameSize, ofsEnd = ofsSurfaces + surfEnd;
-  const b = Buffer.alloc(ofsEnd);
+  const ofsFrames = header, ofsSurfaces = ofsFrames + nframes * frameSize;
+  const ofsEnd = ofsSurfaces + parts.reduce((n, p) => n + p.length, 0);
+  const b = Buffer.alloc(ofsSurfaces);
   b.write("IDP3", 0, "latin1");
   b.writeInt32LE(15, 4);
   name(b, 8, label, 64);
-  const ints = [0, nframes, 0, 1, 0, ofsFrames, ofsSurfaces, ofsSurfaces, ofsEnd];
+  const ints = [0, nframes, 0, surfaces.length, 0, ofsFrames, ofsSurfaces, ofsSurfaces, ofsEnd];
   ints.forEach((v, i) => b.writeInt32LE(v, 72 + i * 4));
-  frames.forEach((f, k) => {
-    const at = ofsFrames + k * frameSize;
+  for (let k = 0; k < nframes; k++) {
+    const f = surfaces.flatMap((s) => s.frames[k]), at = ofsFrames + k * frameSize;
     for (let c = 0; c < 3; c++) {
       b.writeFloatLE(Math.min(...f.map((p) => p[c])), at + c * 4);
       b.writeFloatLE(Math.max(...f.map((p) => p[c])), at + 12 + c * 4);
     }
     b.writeFloatLE(Math.max(...f.map((p) => Math.hypot(...p))), at + 36);
     name(b, at + 40, `frame${k}`, 16);
-  });
-  const s = ofsSurfaces;
-  b.write("IDP3", s, "latin1");
-  name(b, s + 4, label, 64);
-  [0, nframes, 1, nverts, tris.length, ofsTris, ofsShaders, ofsST, ofsXyz, surfEnd].forEach((v, i) => b.writeInt32LE(v, s + 68 + i * 4));
-  name(b, s + ofsShaders, shader, 64);
-  tris.forEach((t, i) => t.forEach((v, c) => b.writeInt32LE(v, s + ofsTris + i * 12 + c * 4)));
-  uvs.forEach(([u, v], i) => { b.writeFloatLE(u, s + ofsST + i * 8); b.writeFloatLE(v, s + ofsST + i * 8 + 4); });
+  }
+  return Buffer.concat([b, ...parts]);
+}
+
+// [Doruk-Aksoy] One of an MD3's surfaces, its offsets from its own start.
+function md3Surface({ frames, tris, uvs, shader = "" }, label) {
+  const nverts = uvs.length, nframes = frames.length;
+  const surfHeader = 108, shaderSize = 68;
+  const ofsShaders = surfHeader, ofsTris = ofsShaders + shaderSize, ofsST = ofsTris + tris.length * 12, ofsXyz = ofsST + nverts * 8;
+  const surfEnd = ofsXyz + nverts * nframes * 8;
+  const b = Buffer.alloc(surfEnd);
+  b.write("IDP3", 0, "latin1");
+  name(b, 4, label, 64);
+  [0, nframes, 1, nverts, tris.length, ofsTris, ofsShaders, ofsST, ofsXyz, surfEnd].forEach((v, i) => b.writeInt32LE(v, 68 + i * 4));
+  name(b, ofsShaders, shader, 64);
+  tris.forEach((t, i) => t.forEach((v, c) => b.writeInt32LE(v, ofsTris + i * 12 + c * 4)));
+  uvs.forEach(([u, v], i) => { b.writeFloatLE(u, ofsST + i * 8); b.writeFloatLE(v, ofsST + i * 8 + 4); });
   frames.forEach((f, k) => f.forEach((p, i) => {
-    const at = s + ofsXyz + (k * nverts + i) * 8;
+    const at = ofsXyz + (k * nverts + i) * 8;
     p.forEach((c, j) => b.writeInt16LE(Math.round(c * 64), at + j * 2));
   }));
   return b;

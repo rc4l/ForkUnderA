@@ -94,6 +94,13 @@ CUSTOM_CVAR( Bool, fua_db_queue, true, CVAR_ARCHIVE|CVAR_NOSETBYACS )
 		DATABASE_Init ( );
 }
 
+// [Doruk-Aksoy] Servers sharing a queued database file let an account play on one of them at a time; off for servers that share a file and nothing else.
+CUSTOM_CVAR( Bool, fua_db_sessions, true, CVAR_ARCHIVE|CVAR_NOSETBYACS )
+{
+	if ( g_dbStore.open && ( self != g_dbStore.accountsRecorded ))
+		DATABASE_Init ( );
+}
+
 // [Doruk-Aksoy] A database file uses WAL when on, so a commit is one log write, and the rollback journal when off; db_enable_wal and db_disable_wal set it.
 CUSTOM_CVAR( Bool, fua_db_wal, true, CVAR_ARCHIVE|CVAR_NOSETBYACS )
 {
@@ -323,7 +330,7 @@ static void database_StartQueue ( const char *FileName )
 		return;
 
 	g_dbWriterPragmas = database_WriterPragmas ( );
-	if ( zx::ComputeDatabaseStoreOpen ( g_dbStore, FileName, database_OutboxStem ( FileName ), g_dbWriterPragmas, g_dbStatements, database_Now() ))
+	if ( zx::ComputeDatabaseStoreOpen ( g_dbStore, FileName, database_OutboxStem ( FileName ), g_dbWriterPragmas, g_dbStatements, database_Now(), fua_db_sessions ))
 		Printf ( "Database writes are queued through %s.\n", g_dbStore.outbox.path.c_str() );
 	database_PrintMessages ( );
 }
@@ -419,6 +426,41 @@ void DATABASE_EndTic ( void )
 
 	zx::ComputeDatabaseStoreTicEnd ( g_dbStore, database_Now() );
 	database_PrintMessages ( );
+}
+
+//*****************************************************************************
+//
+bool DATABASE_RecordsAccounts ( void )
+{
+	return g_dbStore.open && g_dbStore.accountsRecorded;
+}
+
+//*****************************************************************************
+//
+int DATABASE_Openings ( void )
+{
+	return g_dbStore.openings;
+}
+
+//*****************************************************************************
+//
+void DATABASE_AskAccount ( const std::string &Account )
+{
+	zx::ComputeDatabaseStoreAskAccount ( g_dbStore, Account );
+}
+
+//*****************************************************************************
+//
+zx::DatabaseSessionState DATABASE_AccountState ( const std::string &Account )
+{
+	return zx::ComputeDatabaseStoreAccount ( g_dbStore, Account );
+}
+
+//*****************************************************************************
+//
+void DATABASE_ReleaseAccount ( const std::string &Account )
+{
+	zx::ComputeDatabaseStoreReleaseAccount ( g_dbStore, Account );
 }
 
 //*****************************************************************************

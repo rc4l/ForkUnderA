@@ -2139,6 +2139,11 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 
 				szErrorString = "A different Zstandard dictionary is being used by the server.";
 				break;
+			// [Doruk-Aksoy] features/account-sessions: refused rather than sent to a spare account, where the player would find none of their characters.
+			case NETWORK_ERRORCODE_ACCOUNTELSEWHERE:
+
+				szErrorString = "Your account is still playing on another server that shares its saves with this one.\nLeave there first, or try again in a minute.";
+				break;
 			default:
 
 				szErrorString.Format( "Unknown error code: %d!\n\nYour version may be different. Get a matching " FUA_NAME " build: " FUA_RELEASES_URL, static_cast<unsigned int> (ulErrorCode) );

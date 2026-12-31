@@ -100,6 +100,7 @@ void ReleaseLevelResources()
 
 void ForgetBackendTextures()
 {
+	ForgetQueuedMaterials();
 	if (GetDevice() != nullptr) { ReleaseLevelResources(); ResetAtlas(); }
 }
 

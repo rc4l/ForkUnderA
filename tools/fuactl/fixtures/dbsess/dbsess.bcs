@@ -1,0 +1,38 @@
+#library "dbsess"
+#include "zcommon.h.bcs"
+
+// [Doruk-Aksoy] A mod that saves a player as they leave, for scenarios/netdbsessions.mjs, each script logging "SES <name> <result>".
+// [Doruk-Aksoy] dbsess.o beside it is this file built with BCC: bcc -i <bcc>/lib dbsess.bcs dbsess.o
+
+str accounts[64];
+
+// [Doruk-Aksoy] What a player finds of theirs as they come in.
+script "SES enter" ENTER
+{
+	int player = PlayerNumber();
+	accounts[player] = GetPlayerAccountName(player);
+	Log(s:"SES enter player=", d:player, s:" account=", s:accounts[player], s:" saved=", d:GetDBEntry("ses", accounts[player]));
+}
+
+// [Doruk-Aksoy] Adds 10 to everybody playing, written at once, as a mod's save in the middle of a map.
+script 961 (void) NET
+{
+	for (int i = 0; i < 64; i++)
+	{
+		if (StrCmp(accounts[i], "") != 0)
+			SetDBEntry("ses", accounts[i], GetDBEntry("ses", accounts[i]) + 10);
+	}
+	Log(s:"SES commit");
+}
+
+// [Doruk-Aksoy] Adds 1 two tics after the player left, as a mod that lets its other scripts finish first does.
+script "SES leave" (int player) DISCONNECT
+{
+	if (StrCmp(accounts[player], "") == 0)
+		terminate;
+	str account = accounts[player];
+	accounts[player] = "";
+	Delay(2);
+	SetDBEntry("ses", account, GetDBEntry("ses", account) + 1);
+	Log(s:"SES leave account=", s:account, s:" saved=", d:GetDBEntry("ses", account));
+}
