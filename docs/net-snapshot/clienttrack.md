@@ -181,7 +181,7 @@ path a few tics late.
   (`SNAPPROP_MAXSLOTS`, a kilobyte a client); the per-band cursors; and `lastAckedSeq` and
   `nextSeq`, which starts at 1 and is never rewound.
 - `SnapGroupMarks` (`computation/groupmarks_compute.h`): field groups by id with the marked ids listed
-  beside them, so an ack clears what was marked rather than a word for each of the 65,536 ids.
+  beside them, once each however often one is marked, so an ack clears what was marked rather than a word for each of the 65,536 ids.
 - `SnapPendingFrame`: one datagram in flight, with its `seq`, its frame and the rows it carried
   (`SnapSentEntity`, `SnapSentPSprite`, `SnapSentMover`, `SnapSentProps`, `SnapToldFreeze`).
 - `SnapPendingEvent`: one branch event queued for one client. One marked terminal, a death or a

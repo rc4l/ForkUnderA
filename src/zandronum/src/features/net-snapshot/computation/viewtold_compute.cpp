@@ -23,4 +23,13 @@ bool ComputeViewKept(bool valid, int ticsSince)
 	return valid && (ticsSince >= 0) && (ticsSince <= kSnapViewKeepTics);
 }
 
+SnapEyes ComputeEyes(bool toldAway, bool spectating, bool dead, bool mayWatch)
+{
+	if (toldAway == false)
+		return SNAPEYES_OWN;
+	if (spectating || dead)
+		return SNAPEYES_TOLD;
+	return mayWatch ? SNAPEYES_WATCHED : SNAPEYES_OWN;
+}
+
 }} // namespace zx::netsnapshot

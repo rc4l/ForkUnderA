@@ -98,11 +98,13 @@
 #include "features/actormaterials/actormaterials.h"	// MaterialName, for a props slot
 #include "features/sound-amplify/computation/sound_amplify_compute.h"
 #include "features/net-snapshot/clienttrack.h"
+#include "gamemode.h"	// [MGOOOOOO] GAMEMODE_GetCurrentFlags, for whom a player may watch
 #include "sv_main.h"
 #include "sv_commands.h"
 #include "network/servercommands.h"
 #include "s_sndseq.h"	// [Kaori-Chani] SN_CheckSequence, for the probe below
 #include "network/netcommand.h"
+#include "features/net-session/netrole.h"	// [MGOOOOOO] IsServer
 #include "features/net-snapshot/capture.h"
 #include "features/net-snapshot/computation/missilerun_compute.h"	// [Kaori-Chani] a flight's tics
 #include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] an actor's end
@@ -7097,17 +7099,39 @@ void zx::netsnapshot::ClientView(unsigned int client, bool bAway, int x, int y, 
 	told.tic = gametic;
 }
 
-// [MGOOOOOO] Where a client last said it looks from, as a spectator's body and the player it watches are its own choice, NULL where its camera or body here is right.
-static const SnapView* snap_ToldView(unsigned int client)
-{
-	const SnapToldView& told = g_toldViews[client];
-	return ComputeViewKept(told.bAway, gametic - told.tic) ? &told.view : NULL;
-}
-
 // [Kaori-Chani] A client's camera here, else its body.
 static AActor* snap_CameraOf(unsigned int client)
 {
 	return (players[client].camera != NULL) ? players[client].camera : players[client].mo;
+}
+
+// [MGOOOOOO] Whether a living client may watch this player, by the rules ChangeSpy keeps on its machine.
+static bool snap_MayWatch(unsigned int client, unsigned int watched)
+{
+	return (watched != client) && PLAYER_IsValidPlayer(watched) && (players[watched].bSpectating == false)
+		&& (players[watched].mo != NULL) && (players[client].mo != NULL)
+		&& ((dmflags2 & DF2_DISALLOW_SPYING) == 0)
+		&& (sv_cheats || (GAMEMODE_GetCurrentFlags() & (GMF_COOPERATIVE | GMF_PLAYERSONTEAMS)))
+		&& players[watched].mo->IsTeammate(players[client].mo);
+}
+
+// [MGOOOOOO] Where a client looks from: the place it told where it may look from any, and else an actor here.
+struct SnapEyesAt
+{
+	SnapEyes		whose;
+	const SnapView*	pTold;
+	AActor*			pActor;
+};
+
+static SnapEyesAt snap_EyesOf(unsigned int client)
+{
+	const SnapToldView& told = g_toldViews[client];
+	const unsigned int watched = SERVER_GetClient(client)->ulDisplayPlayer;
+	const SnapEyes whose = ComputeEyes(ComputeViewKept(told.bAway, gametic - told.tic), players[client].bSpectating,
+		players[client].playerstate == PST_DEAD, snap_MayWatch(client, watched));
+	const SnapEyesAt eyes = { whose, (whose == SNAPEYES_TOLD) ? &told.view : NULL,
+		snap_CameraOf((whose == SNAPEYES_WATCHED) ? watched : client) };
+	return eyes;
 }
 
 // [Kaori-Chani] Where a client looks from, so near and in front wins the budget: its camera, and
@@ -7119,20 +7143,20 @@ static void snap_ClientViews(unsigned int client, SnapViewSet& views)
 	limits.reach = MAX<int>(fua_snap_cull_dist, fua_snap_cosmetic_dist);
 	limits.portalDepth = limits.mirrorDepth = SNAP_VIEW_DEPTH;
 	limits.stackDepth = SNAP_VIEW_STACKS;
-	const SnapView* const pTold = snap_ToldView(client);
-	if (pTold != NULL)
-		GatherViews(*pTold, limits, views);
+	const SnapEyesAt eyes = snap_EyesOf(client);
+	if (eyes.pTold != NULL)
+		GatherViews(*eyes.pTold, limits, views);
 	else
-		GatherViews(snap_CameraOf(client), limits, views);
+		GatherViews(eyes.pActor, limits, views);
 }
 
 // [MGOOOOOO] How far pActor is from where a client listens, or -1 where it does from nowhere.
 static double snap_EarsDist(unsigned int client, AActor* pActor)
 {
-	const SnapView* const pTold = snap_ToldView(client);
-	if (pTold != NULL)
-		return ComputeNearestViewDist(pTold, 1, FIXED2DBL(pActor->x), FIXED2DBL(pActor->y), FIXED2DBL(pActor->z));
-	AActor* const pListener = snap_CameraOf(client);
+	const SnapEyesAt eyes = snap_EyesOf(client);
+	if (eyes.pTold != NULL)
+		return ComputeNearestViewDist(eyes.pTold, 1, FIXED2DBL(pActor->x), FIXED2DBL(pActor->y), FIXED2DBL(pActor->z));
+	AActor* const pListener = eyes.pActor;
 	if (pListener == NULL)
 		return -1.0;
 	// [Kaori-Chani] By Vec3To, so a linked portal's offset is in it once PosRelative adds one.
@@ -9418,6 +9442,25 @@ DEV_MODE_CCMD(fua_snap_planedump)
 				p->SnapDump();
 	}
 	Printf("fua_snap_planedump: %u sectors shown\n", shown);
+}
+
+//*****************************************************************************
+//
+// [MGOOOOOO] A server's word on whose eyes it culls by for each client, and where they are (netspectatorhears).
+DEV_MODE_CCMD(fua_snap_eyes)
+{
+	static const char* const names[] = { "own", "watched", "told" };
+	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
+	{
+		if ((zx::net::IsServer() == false) || (snap_ClientInMap(i) == false))
+			continue;
+		const SnapEyesAt eyes = snap_EyesOf(i);
+		if ((eyes.pTold == NULL) && (eyes.pActor == NULL))
+			continue;
+		const double x = (eyes.pTold != NULL) ? eyes.pTold->x : FIXED2DBL(eyes.pActor->x);
+		const double y = (eyes.pTold != NULL) ? eyes.pTold->y : FIXED2DBL(eyes.pActor->y);
+		Printf("eyes of %u: %s at %.0f %.0f\n", i, names[eyes.whose], x, y);
+	}
 }
 
 //*****************************************************************************

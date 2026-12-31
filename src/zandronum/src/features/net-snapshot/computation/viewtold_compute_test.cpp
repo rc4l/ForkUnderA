@@ -46,3 +46,27 @@ TEST(SnapshotViewTold, AViewIsKeptPastTwoLostResends)
 	EXPECT_FALSE(ComputeViewKept(true, -1));
 	EXPECT_FALSE(ComputeViewKept(false, 0));
 }
+
+// [MGOOOOOO] A living player's word for where it looks from never counts, only whom the server lets it watch.
+TEST(SnapshotViewTold, ALivingPlayerCannotNameAPlace)
+{
+	EXPECT_EQ(SNAPEYES_OWN, ComputeEyes(true, false, false, false));
+	EXPECT_EQ(SNAPEYES_WATCHED, ComputeEyes(true, false, false, true));
+}
+
+// [MGOOOOOO] A spectator's does and a dead player's does, whomever they watch.
+TEST(SnapshotViewTold, ASpectatorAndTheDeadLookFromWhereTheySay)
+{
+	for (bool mayWatch : { false, true })
+	{
+		EXPECT_EQ(SNAPEYES_TOLD, ComputeEyes(true, true, false, mayWatch));
+		EXPECT_EQ(SNAPEYES_TOLD, ComputeEyes(true, false, true, mayWatch));
+	}
+}
+
+// [MGOOOOOO] One who told nothing, or that it is back in its own body, looks from its own camera.
+TEST(SnapshotViewTold, NothingToldIsTheOwnCamera)
+{
+	EXPECT_EQ(SNAPEYES_OWN, ComputeEyes(false, true, true, true));
+	EXPECT_EQ(SNAPEYES_OWN, ComputeEyes(false, false, false, true));
+}

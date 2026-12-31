@@ -1,4 +1,4 @@
-// [MGOOOOOO] What a client hears where it looks from and not where its own body stands: a spectator who flew 3,000 units off, and a player who watches a teammate that far away, each hear a thing that beeps there once a second.
+// [MGOOOOOO] What a client hears where it looks from and not where its own body stands: a spectator who flew 3,000 units off, and a player who watches a teammate that far away, each hear a thing that beeps there once a second. A player who only says it looks from there is told nothing of it (fua_csnap_debug_viewpoint, a client that lies).
 //
 // usage:  node scenarios/netspectatorhears.mjs [port] [--config level2|legacy|snap3]
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -28,6 +28,12 @@ async function beeps(c, tics) {
   return heard(reads, "zx/beep").starts;
 }
 
+// [MGOOOOOO] Whose eyes a server's fua_snap_eyes says it goes by for a player, and how far along the hall they are; null where it names none.
+export function eyesIn(text, player) {
+  const m = new RegExp(`eyes of ${player}: (own|watched|told) at (-?\\d+) `).exec(text);
+  return m && { whose: m[1], x: Number(m[2]) };
+}
+
 export async function judgeNetplay(set, label) {
   const sc = set.server.c, eye = set.clients.find((c) => c.role === "observer"), [home, away] = set.clients.filter((c) => c.role === "player"), lines = [];
   const line = (ok, what, says) => lines.push(`${ok ? "PASS" : "FAIL"} ${label} ${what}: ${says}`);
@@ -45,8 +51,20 @@ export async function judgeNetplay(set, label) {
   const flown = await beeps(eye.c, TICS);
   const left = (await sc.rpc("world.actors", { limit: 100000, all: true })).actors.find((a) => a.player === eye.player);
   line(at.x > FAR - 400 && flown >= 3 && flown <= 5, "a spectator who flew there", `at x ${Math.round(at.x)}, its body at the server at ${left ? Math.round(left.x) : "none"}, heard ${flown} of 4 beeps`);
+  // [MGOOOOOO] A server without snapshots goes by no eyes.
+  const eyes = async (client, whose, x, what) => {
+    if (/legacy/.test(label)) return;
+    const e = eyesIn(await cap.exec(sc, "fua_snap_eyes", { quietMs: 60 }), client.player);
+    line(e?.whose === whose && Math.abs(e.x - x) < 200, what, e ? `the server goes by ${e.whose} eyes at x ${e.x}` : "the server names no eyes");
+  };
+  await eyes(eye, "told", at.x, "the spectator's own word counts");
+  await cap.exec(home.c, `fua_csnap_debug_viewpoint "${FAR} 128 32"`, { quietMs: 60 });
+  await cap.waitTics(sc, 35);
+  await eyes(home, "own", 128, "a player who says it looks from there");
   await cap.exec(home.c, "spynext", { quietMs: 60 });
   await cap.waitTics(sc, 35);
+  await eyes(home, "watched", FAR, "the same one, watching the teammate there");
+  await cap.exec(home.c, 'fua_csnap_debug_viewpoint ""', { quietMs: 60 });
   const spied = await beeps(home.c, TICS);
   line(spied >= 3 && spied <= 5, "a player watching that one", `heard ${spied} of 4 beeps`);
   return { lines, failed: lines.filter((l) => l.startsWith("FAIL")).length };

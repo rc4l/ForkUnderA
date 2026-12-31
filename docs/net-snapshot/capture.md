@@ -797,7 +797,10 @@ contract](design.md#61-sounds-and-the-derivation-contract)):
 - `PlaysPlayers`: whether every other player is shown on the tic a client plays, which its commands tell and
   a shot is rewound to, from level 2 (netshotdrawn).
 - `ClientView`: where a client looks from while that isn't its own living body (`CLC_VIEWPOINT`), by which
-  its sounds and records go to it as to one standing there (netspectatorhears).
+  its sounds and records go to it as to one standing there (netspectatorhears). The place counts for a
+  spectator and a dead player alone (`ComputeEyes`): a living player gets the eyes of the player it
+  watches, where the rules let it watch that one (`snap_MayWatch`, as `ChangeSpy`), and else its own
+  camera here, whatever its client says.
 - `LegacyLevel`, `SendLegacyLevel`: the level, read through one helper -- a server's own, and on a
   client the server's, which a serverinfo cvar without `CVAR_MOD` would never reach on its own --
   and its send to one client at join; the cvar's callback sends a change to all.
@@ -866,7 +869,8 @@ alone, the console saying once where it goes, or that no log file is open or `ms
 a client's own to its console), `fua_snap_cosmetics` with an optional filter (the classified
 cosmetic set), `fua_snap_record` with a file name and `fua_snap_stoprecord` (the `.zsnap` recorder,
 server only, both `UNSAFE_CCMD`, so typed or bound but never run by a script), `fua_snap_planedump`
-(no argument, all, or a sector index), `fua_snap_sectorcheck` with a tag, `fua_snap_soundcount`, `fua_snap_polycheck`, `fua_csnap_planetrace` (client only; a
+(no argument, all, or a sector index), `fua_snap_sectorcheck` with a tag, `fua_snap_soundcount`, `fua_snap_eyes` (server only; whose eyes each
+client is culled by, and where they are), `fua_snap_polycheck`, `fua_csnap_planetrace` (client only; a
 sector index, -1 for every write) and `fua_snap_linkcensus` (the link graph at each join).
 `fua_snap_planedump` walks `sectors[]` by index, since a linked lift is driven from a control sector
 that is not the one on screen; run it on the server and each client at the same moment and diff the

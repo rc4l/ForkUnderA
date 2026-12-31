@@ -848,17 +848,17 @@ void CLIENTCOMMANDS_SnapshotAck ( int seq, unsigned int history, BYTE soundIds )
 
 //*****************************************************************************
 //
-// [MGOOOOOO] features/net-snapshot: the eyes this client looks through, in whole units, or NULL for its own body's again.
-void CLIENTCOMMANDS_Viewpoint( const AActor *eyes )
+// [MGOOOOOO] features/net-snapshot: where this client looks from, in whole units, or not away for its own body's eyes again.
+void CLIENTCOMMANDS_Viewpoint( bool away, int x, int y, int z, angle_t angle )
 {
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( CLC_VIEWPOINT );
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( eyes != NULL );
-	if ( eyes == NULL )
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( away );
+	if ( away == false )
 		return;
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( static_cast<int>( eyes->x >> FRACBITS ));
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( static_cast<int>( eyes->y >> FRACBITS ));
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( static_cast<int>( eyes->z >> FRACBITS ));
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteShort( eyes->angle >> FRACBITS );
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( x );
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( y );
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( z );
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteShort( angle >> FRACBITS );
 }
 
 //*****************************************************************************

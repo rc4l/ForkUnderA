@@ -6,9 +6,10 @@
 // Filename: viewtold_compute.h
 //
 // Description: When a client that looks from anywhere but its own living body,
-// a spectator or one watching another player, tells the server where, and how
-// long the server goes by what it was told. Pure: apply.cpp asks the first
-// each tic and capture.cpp the second before it culls a sound or an effect.
+// a spectator or one watching another player, tells the server where, how long
+// the server goes by what it was told, and whose eyes it takes for it. Pure:
+// apply.cpp asks the first each tic and capture.cpp the others before it culls
+// a sound or an effect.
 //
 //-----------------------------------------------------------------------------
 
@@ -31,6 +32,17 @@ bool ComputeViewTold(bool told, int ticsSince, double movedSquared, unsigned int
 
 // [MGOOOOOO] Whether the server still goes by a view told `ticsSince` tics ago.
 bool ComputeViewKept(bool valid, int ticsSince);
+
+// [MGOOOOOO] Whose eyes the server culls by: the client's own camera here, the player it watches, or the place it told.
+enum SnapEyes
+{
+	SNAPEYES_OWN,
+	SNAPEYES_WATCHED,
+	SNAPEYES_TOLD,
+};
+
+// [MGOOOOOO] A place told counts only for one who may look from anywhere, a spectator or a dead player; a living one gets the eyes of the player it watches, where the server lets it, and else its own.
+SnapEyes ComputeEyes(bool toldAway, bool spectating, bool dead, bool mayWatch);
 
 }} // namespace zx::netsnapshot
 

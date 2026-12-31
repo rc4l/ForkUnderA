@@ -49,6 +49,9 @@ CVAR( Bool, fua_csnap_debug_applylate, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MOD
 // tools/snapshot/presence_diff.py (0 off).
 CVAR( Int, fua_csnap_debug_presencelog, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE )
 
+// [MGOOOOOO] A place "x y z" this client says it looks from whatever it does, as a cheat would, to prove a server takes it from nobody who may not (netspectatorhears).
+CVAR( String, fua_csnap_debug_viewpoint, "", CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE )
+
 // [MGOOOOOO] The tic of the newest snapshot, by which TellView knows one still comes.
 static int g_lastSnapshotTic = INT_MIN / 2;
 
@@ -302,6 +305,13 @@ void zx::netsnapshot::TellView( )
 	static fixed_t s_toldAt[3];
 	static angle_t s_toldAngle = 0;
 
+	int lie[3];
+	if ( sscanf( *fua_csnap_debug_viewpoint, "%d %d %d", &lie[0], &lie[1], &lie[2] ) == 3 )
+	{
+		CLIENTCOMMANDS_Viewpoint( true, lie[0], lie[1], lie[2], 0 );
+		return;
+	}
+
 	player_t &self = players[consoleplayer];
 	const AActor *const pEyes = self.camera;
 	const bool bAway = ( pEyes != NULL ) && ( self.bSpectating || ( pEyes != self.mo ));
@@ -309,7 +319,7 @@ void zx::netsnapshot::TellView( )
 	if (( bAway == false ) || ( gametic - g_lastSnapshotTic > 2 * TICRATE ))
 	{
 		if ( s_bTold )
-			CLIENTCOMMANDS_Viewpoint( NULL );
+			CLIENTCOMMANDS_Viewpoint( false );
 		s_bTold = false;
 		return;
 	}
@@ -319,7 +329,8 @@ void zx::netsnapshot::TellView( )
 	if ( ComputeViewTold( s_bTold, gametic - s_toldTic, dx * dx + dy * dy + dz * dz,
 		pEyes->angle, s_toldAngle ) == false )
 		return;
-	CLIENTCOMMANDS_Viewpoint( pEyes );
+	CLIENTCOMMANDS_Viewpoint( true, static_cast<int>( pEyes->x >> FRACBITS ), static_cast<int>( pEyes->y >> FRACBITS ),
+		static_cast<int>( pEyes->z >> FRACBITS ), pEyes->angle );
 	s_bTold = true;
 	s_toldTic = gametic;
 	s_toldAt[0] = pEyes->x;

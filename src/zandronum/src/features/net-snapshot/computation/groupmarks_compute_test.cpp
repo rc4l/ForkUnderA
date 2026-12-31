@@ -42,6 +42,28 @@ TEST(SnapshotGroupMarks, ClearLeavesNothing)
 	EXPECT_EQ(0u, marks.Of(5));
 }
 
+// [MGOOOOOO] On a line that keeps losing datagrams something is always marked, and the ids listed stay as many as were ever marked at all.
+TEST(SnapshotGroupMarks, MarksThatComeAndGoListAnIdOnce)
+{
+	SnapGroupMarks marks(8);
+	marks.Mark(7, 0x1);
+	for (int i = 0; i < 1000; ++i)
+	{
+		marks.Mark(1 + i % 3, 0x3);
+		marks.Unmark(1 + i % 3, 0x3);
+	}
+	EXPECT_TRUE(marks.Any());
+	EXPECT_EQ(4u, marks.Listed());
+	marks.Unmark(7, 0x1);
+	EXPECT_FALSE(marks.Any());
+	EXPECT_EQ(0u, marks.Listed());
+	marks.Mark(2, 0x4);
+	EXPECT_EQ(1u, marks.Listed());
+	marks.Clear();
+	EXPECT_EQ(0u, marks.Of(2));
+	EXPECT_EQ(0u, marks.Listed());
+}
+
 // [MGOOOOOO] Only the groups named go, and an id with none left is marked no more.
 TEST(SnapshotGroupMarks, UnmarkTakesTheGroupsNamed)
 {
