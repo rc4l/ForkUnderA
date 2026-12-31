@@ -127,6 +127,9 @@ struct WallPinch
 
 void ComputeWallPinch(const float *ztopIn, const float *zbottomIn, WallPinch &out);
 
+// [Doruk-Aksoy] The opening a line portal's window fills, from a wall's heights at its two ends: the back's planes as HWWall::Process puts PORTALTYPE_LINETOLINE, or the front's where those are nearer at both ends; false when it is shut at both.
+bool ComputePortalWindow(const WallHeights &a, const WallHeights &b, float top[2], float bottom[2]);
+
 }} // namespace zx::surfaces
 
 #endif // ZX_WALLGEOM_COMPUTE_H

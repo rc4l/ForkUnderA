@@ -62,6 +62,7 @@ test("sectors and sidedefs differ field by field", () => {
   assert.deepEqual(diffMap(more, changed).map((x) => x.what), ["sector 0: gravity 1/0.5, special 0/1024, reflect 0,0/0.25,0, scale 1,1,1,1/2,1,1,1, rotation 0,0/90,0 (server/client)",
     "side 0: flags 0/4 (server/client)", "line 0: alpha 1/0.5, flags 0/2 (server/client)"]);
   assert.deepEqual(diffMap(more, { ...changed, lines: undefined, sides: [], sectors: more.sectors }), []);
+  assert.deepEqual(diffMap({ sectors: [], sides: [], lines: [{ i: 3, alpha: 1, flags: 0, portal: 7 }] }, { sectors: [], sides: [], lines: [{ i: 3, alpha: 1, flags: 0, portal: 5 }] }).map((x) => x.what), ["line 3: portal 7/5 (server/client)"]);
 });
 
 test("a side's texture scales differ part by part, and a row from an older engine has none to differ", () => {

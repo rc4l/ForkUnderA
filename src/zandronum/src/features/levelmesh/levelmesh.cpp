@@ -5,6 +5,7 @@
 // geometry is built and nothing renders from this yet -- see features/levelmesh/README.md.
 
 #include "features/levelmesh/levelmesh.h"
+#include <climits>
 #include "features/gamecopy/xfloors.h"   // [rc4l] the copied light lists
 #include "features/levelmesh/computation/flatmesh_compute.h"
 #include "features/levelmesh/computation/linequery_compute.h"   // [rc4l] fua_find_lines' key=value and texture-prefix matching
@@ -91,7 +92,8 @@ void CollectSideBudgets(Collected &out)
 			SideVertices(side, v1, v2);
 			if (v1) in.leftVertexSectors = v1->numsectors;
 			if (v2) in.rightVertexSectors = v2->numsectors;
-			in.twoSided = (side->linedef->backsector != NULL);
+			// [Doruk-Aksoy] A line portal's wall can have an upper and a lower around its window, as a two-sided one's.
+			in.twoSided = (side->linedef->backsector != NULL || side->linedef->portalindex != UINT_MAX);
 			in.ffloorBlocks = FFloorBlocksForSide(side);
 			// [Doruk-Aksoy] A nonzero numsegs, filled only by PrepareSegs, proves the level was prepared, which a dedicated server skips.
 			if (side->numsegs > 0) out.preprocessed = true;

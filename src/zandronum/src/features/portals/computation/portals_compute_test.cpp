@@ -210,6 +210,41 @@ TEST(PortalsCompute, SupportedTypeKeepsWeakerPortals)
 	EXPECT_EQ(kLinePortalTypeSupported, kPorttVisual);
 }
 
+// ---- Line_SetPortalTarget ---------------------------------------------------------
+
+TEST(PortalsCompute, ARetargetedPortalTakesItsDefaultFlags)
+{
+	const LinePortalRetarget r = ComputeLinePortalRetarget(kPorttVisual, kPortfVisible, true, false);
+	EXPECT_TRUE(r.changed);
+	EXPECT_EQ(r.flags, kPortfVisible);
+	EXPECT_FALSE(r.pairInteractive);
+	// [Doruk-Aksoy] Leading back only matters to an interactive portal.
+	EXPECT_FALSE(ComputeLinePortalRetarget(kPorttTeleport, kPortfTypeTeleport, true, true).pairInteractive);
+}
+
+TEST(PortalsCompute, ARetargetToNothingShowsNothing)
+{
+	const LinePortalRetarget r = ComputeLinePortalRetarget(kPorttVisual, kPortfVisible, false, false);
+	EXPECT_TRUE(r.changed);
+	EXPECT_EQ(r.flags, 0);
+}
+
+TEST(PortalsCompute, ALinkedPortalCannotBeRetargeted)
+{
+	EXPECT_FALSE(ComputeLinePortalRetarget(kPorttLinked, kPortfTypeInteractive, true, true).changed);
+}
+
+TEST(PortalsCompute, AnInteractivePairLeadingBackIsInteractiveBothWays)
+{
+	const int def = kPortfTypeInteractive & ~kPortfInteractive;
+	LinePortalRetarget r = ComputeLinePortalRetarget(kPorttInteractive, def, true, true);
+	EXPECT_TRUE(r.pairInteractive);
+	EXPECT_EQ(r.flags, def | kPortfInteractive);
+	r = ComputeLinePortalRetarget(kPorttInteractive, def, true, false);
+	EXPECT_FALSE(r.pairInteractive);
+	EXPECT_EQ(r.flags, def);
+}
+
 // ---- Sector_SetPortal -------------------------------------------------------------
 
 TEST(PortalsCompute, SectorSetPortalActions)
@@ -443,6 +478,23 @@ TEST(PortalsCompute, OnlyAOneSidedWallWithACopyShowsThePortal)
 	EXPECT_FALSE(ComputeWallShowsPortal(false, 0, 3));
 	EXPECT_FALSE(ComputeWallShowsPortal(true, 0, kNoPortalSlot));
 	EXPECT_FALSE(ComputeWallShowsPortal(true, kLineHorizon, 3));
+}
+
+TEST(PortalsCompute, OnlyALinePortalsFrontShowsItsFarSideAndNeverAHorizon)
+{
+	EXPECT_TRUE(ComputeWallShowsLinePortal(0, true, 0));
+	EXPECT_TRUE(ComputeWallShowsLinePortal(156, true, 12));
+	EXPECT_FALSE(ComputeWallShowsLinePortal(156, true, -1));
+	EXPECT_FALSE(ComputeWallShowsLinePortal(156, false, 12));
+	EXPECT_FALSE(ComputeWallShowsLinePortal(kLineHorizon, true, 12));
+}
+
+TEST(PortalsCompute, OnlyALevelOneSidedWindowTakesTheFarSectorAsItsBack)
+{
+	EXPECT_TRUE(ComputeWindowTakesFarSector(false, false, false));
+	EXPECT_FALSE(ComputeWindowTakesFarSector(true, false, false));
+	EXPECT_FALSE(ComputeWindowTakesFarSector(false, true, false));
+	EXPECT_FALSE(ComputeWindowTakesFarSector(false, false, true));
 }
 
 TEST(PortalsCompute, ACopiedWallShowsAViewpointsSkyboxElseThePlainSky)

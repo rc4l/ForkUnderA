@@ -641,3 +641,10 @@ Command FuaPlayerBody
 	Byte player
 	Byte generation
 EndCommand
+
+# [Doruk-Aksoy] features/portals: Line_SetPortalTarget, the line a line's portal leads to now (none for nowhere), from the change set; appended last so no existing id moves.
+Command FuaSetLinePortalTarget
+	ExtendedCommand
+	Line line
+	Line destination with NullAllowed
+EndCommand

@@ -16,8 +16,8 @@ using zx::nettest::Wire;
 
 TEST(ConnectCookieWire, IsAppendedAndMovesNoCommandAnOlderClientReads)
 {
-	EXPECT_EQ(122, SVC2_FUAPLAYERBODY);
-	EXPECT_EQ(123, SVC2_FUACONNECTCOOKIE);
+	EXPECT_EQ(123, SVC2_FUASETLINEPORTALTARGET);
+	EXPECT_EQ(124, SVC2_FUACONNECTCOOKIE);
 	EXPECT_LT(SVC2_FUACONNECTCOOKIE, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 	// [Doruk-Aksoy] An older client finds its "wrong version" refusal by the connection commands' ids, which end at SVC_HEADER.
@@ -34,7 +34,7 @@ TEST(ConnectCookieWire, GoldenAnswer)
 	for (int i = 0; i < 16; i++)
 		wire.w.WriteByte(0xF0 + i);
 	const BYTE expected[] = {
-		4, 232, 123,	// SVC_UNRELIABLEPACKET, SVC_EXTENDEDCOMMAND, SVC2_FUACONNECTCOOKIE
+		4, 232, 124,	// SVC_UNRELIABLEPACKET, SVC_EXTENDEDCOMMAND, SVC2_FUACONNECTCOOKIE
 		0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7,
 		0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF,
 	};

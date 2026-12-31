@@ -82,7 +82,7 @@ bool PortalViewsDerived();
 // [rc4l] A line mirror's sheen light, kept with its linedef.
 struct MirrorSheenShade { int line; MeshPiece shade; };
 // [rc4l] At level load: how many stacked views the level can show at once, which sizes the walk bits, the sky lists and the views' slots.
-// [Doruk-Aksoy] From its sector-stack portals, each with a view on every nesting level, and its line mirrors, which show them again (ComputeStackViewCapacity).
+// [Doruk-Aksoy] From its sector-stack portals, each with a view on every nesting level, and its line mirrors and line portals, which show them again (ComputeStackViewCapacity).
 void SizeStackViews();
 int StackViewCapacity();
 // [Doruk-Aksoy] The portals it was given, a picture for each made ahead.
@@ -118,12 +118,17 @@ void AddMirrorSheen(int line, int lightlevel, const FColormap &cm);
 const MeshPiece *MirrorSheen(int line);
 
 // [rc4l] Marks GL's walk through a line mirror (GLMirrorPortal::DrawContents) by its linedef, so the sprites, models and decals it draws reach that mirror's pass in the backend.
+// [Doruk-Aksoy] A visual line portal's walk (HWLineToLinePortal) is one too, by its origin line, `mirror` false.
 struct MirrorWalk
 {
-	explicit MirrorWalk(int line);
+	explicit MirrorWalk(int line, bool mirror = true);
 	~MirrorWalk();
 	int savedView;
+	bool savedMirror;
 };
+
+// [Doruk-Aksoy] Whether the innermost line view being walked is a mirror rather than a line portal, as UZDoom asks its current portal IsMirror.
+bool MirrorWalkIsMirror();
 
 // [Doruk-Aksoy] The same for a skybox's walk (its record), a step of the path to the mirrors standing in it.
 struct SkyboxStep

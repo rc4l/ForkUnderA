@@ -32,6 +32,11 @@ bool ComputeMirrorLevelDrawn(int level, int recursions)
 	return level <= recursions;
 }
 
+bool ComputeLineViewDrawn(bool portal, int level, int mirrorRecursions, int portalRecursions)
+{
+	return ComputeMirrorLevelDrawn(level, portal ? portalRecursions : mirrorRecursions);
+}
+
 bool ComputeBehindMirror(float nx, float ny, float d, float x1, float y1, float x2, float y2)
 {
 	return nx * x1 + ny * y1 <= d && nx * x2 + ny * y2 <= d;
@@ -82,12 +87,14 @@ MirrorPictureRect ComputeEdgesOnScreen(const float mvp[16], const float (*corner
 		(int)std::ceil((maxX + 1.f) * 0.5f * width) + spare, (int)std::ceil((1.f - minY) * 0.5f * height) + spare };
 }
 
-MirrorPictureRect ComputeMirrorPictureRect(const float mvp[16], const float corners[4][3], int width, int height, const MirrorPictureRect &shown)
+MirrorPictureRect ComputeMirrorPictureRect(const float mvp[16], const float corners[4][3], int width, int height, const MirrorPictureRect &shown, bool flipped)
 {
 	static const int kRound[4][2] = { { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 } };
 	const MirrorPictureRect seen = ComputeEdgesOnScreen(mvp, corners, kRound, 4, width, height);
 	const int left = std::max(seen.x0, shown.x0), right = std::min(seen.x1, shown.x1);
-	return { width - right, std::max(seen.y0, shown.y0), width - left, std::min(seen.y1, shown.y1) };
+	const int top = std::max(seen.y0, shown.y0), bottom = std::min(seen.y1, shown.y1);
+	if (!flipped) return { left, top, right, bottom };
+	return { width - right, top, width - left, bottom };
 }
 
 MirrorPicturePlace ComputeMirrorPicturePlace(std::vector<std::vector<MirrorPictureRect> > &taken, const MirrorPictureRect &rect, int width, int height)

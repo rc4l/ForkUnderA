@@ -322,6 +322,7 @@ void	SERVERCOMMANDS_SetSectorGlow( ULONG ulSector, ULONG ulPlayerExtra = MAXPLAY
 void	SERVERCOMMANDS_SetSectorFogDensity( ULONG ulSector, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_SetSectorHealth( ULONG ulSector, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_SetLineHealth( ULONG ulLine, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
+void	SERVERCOMMANDS_SetLinePortalTarget( ULONG ulLine, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_SetLineAutomapStyle( ULONG ulLine, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_SetLineMapped( ULONG ulLine, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );
 void	SERVERCOMMANDS_SpawnParticle( const zx::acsparity::ParticleSpawn &particle, ULONG ulPlayerExtra = MAXPLAYERS, ServerCommandFlags flags = 0 );

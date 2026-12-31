@@ -1316,6 +1316,8 @@ struct LineState
 	fixed_t		Alpha;
 	int			args[5];
 	unsigned	portaltransferred;	// [Doruk-Aksoy] features/portals: the sector portal its wall shows
+	int			portaldest;		// [Doruk-Aksoy] the line its portal shows, -1 none
+	int			portalalign;	// [Doruk-Aksoy] how that portal lines its far side up in z
 };
 
 struct line_t
@@ -1339,6 +1341,8 @@ struct line_t
 	BYTE		automapstyle;	// [Doruk-Aksoy] features/line-specials: UZDoom's AutomapLineStyle, 0 its kind's colour
 	unsigned	portalindex;		// [Doruk-Aksoy] features/portals: its slot in linePortals, UINT_MAX none
 	unsigned	portaltransferred;	// [Doruk-Aksoy] the sector portal Sector_SetPortal type 5 copied to it, UINT_MAX none
+	int			portaldest;		// [Doruk-Aksoy] the line its portal shows now, -1 none, which features/portals keeps for the render copy
+	int			portalalign;	// [Doruk-Aksoy] its portal's PortalAlign, for the render copy
 	int			health;		// [Doruk-Aksoy] features/destructible: UZDoom's, 0 not destructible
 	int			healthgroup;	// [Doruk-Aksoy] the health group it shares, 0 none
 	// [BC] Have any of this line's textures been changed during the course of the level?

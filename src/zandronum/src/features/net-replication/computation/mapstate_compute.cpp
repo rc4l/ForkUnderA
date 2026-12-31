@@ -73,6 +73,7 @@ LineLook ComputeTakeFamilies(const LineLook &sent, const LineLook &now, unsigned
 		if (families & (kLineTexture << i)) out.textures[i] = now.textures[i];
 	if (families & kLineAutomapStyle) out.automapStyle = now.automapStyle;
 	if (families & kLineHealth) out.health = now.health;
+	if (families & kLinePortalTarget) out.portalDestination = now.portalDestination;
 	return out;
 }
 
@@ -85,6 +86,7 @@ unsigned ComputeLineChanges(const LineLook &was, const LineLook &now)
 		if (was.textures[i] != now.textures[i]) bits |= kLineTexture << i;
 	if (was.automapStyle != now.automapStyle) bits |= kLineAutomapStyle;
 	if (was.health != now.health) bits |= kLineHealth;
+	if (was.portalDestination != now.portalDestination) bits |= kLinePortalTarget;
 	return bits;
 }
 

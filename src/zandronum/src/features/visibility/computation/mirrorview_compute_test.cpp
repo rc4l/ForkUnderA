@@ -47,6 +47,23 @@ TEST(MirrorView, AMirrorsWalkSkipsLinesBetweenItsEyeAndTheGlass)
 	EXPECT_FALSE(skips(100, 90, 100, 150));
 }
 
+// [Doruk-Aksoy] Through a line portal the same of its destination, here along y = 0 facing south, whose near side a two-sided one shows the eye north of it.
+TEST(MirrorView, APortalsWalkSkipsWhatLiesOnOrBehindItsDestination)
+{
+	const auto hides = [](int x1, int y1, int x2, int y2, int eyeX)
+	{
+		const MirrorLine l = { x1 * kUnit, y1 * kUnit, x2 * kUnit, y2 * kUnit }, destination = { 0, 0, 128 * kUnit, 0 };
+		return ComputeMirrorSkipsLine(l, destination, eyeX * kUnit, 100 * kUnit);
+	};
+	EXPECT_TRUE(hides(0, 0, 128, 0, 64));
+	EXPECT_TRUE(hides(0, 0, 64, 40, 64));      // [Doruk-Aksoy] a wall meeting it from the eye's side, which would block the view
+	EXPECT_TRUE(hides(64, 40, 128, 0, 64));
+	EXPECT_FALSE(hides(0, 0, 0, -128, 64));
+	EXPECT_FALSE(hides(128, -128, 128, 0, 64));
+	EXPECT_TRUE(hides(128, 50, 128, -50, 300));   // [Doruk-Aksoy] across its end, by where the eye stands
+	EXPECT_FALSE(hides(128, 50, 128, -50, 64));
+}
+
 TEST(MirrorView, AStraightMirrorReflectsTheEyeHalfAUnitBeyondIt)
 {
 	long long x, y;

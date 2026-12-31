@@ -172,6 +172,7 @@ struct LineStateRow
 	int automapStyle = 0;	// [Doruk-Aksoy] Line_SetAutomapStyle's
 	bool mapped = false;	// [Doruk-Aksoy] this instance's own ML_MAPPED, which no other machine shares
 	int health = 0;	// [Doruk-Aksoy] features/destructible
+	int portalDestination = -1;	// [Doruk-Aksoy] features/portals: the line its portal leads to, -1 none
 };
 
 std::string ComputeLineStateJson(const LineStateRow &row);

@@ -71,6 +71,7 @@
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] what the snapshot carries instead
 #include "features/net-snapshot/computation/modeltext_compute.h"   // [Kaori-Chani] model text
 #include "features/net-protocol/lineflags.h"
+#include "features/portals/portals.h"   // [Doruk-Aksoy] P_LinePortalDestination
 #include "features/skywire/computation/sky_wire_compute.h"
 #include "features/hitboxviz/hitboxviz.h"
 #include "features/quake-movement/quakemove.h"
@@ -4163,6 +4164,20 @@ void SERVERCOMMANDS_SetLineHealth( ULONG ulLine, ULONG ulPlayerExtra, ServerComm
 	ServerCommands::SetLineHealth command;
 	command.SetLine( &lines[ulLine] );
 	command.SetHealth( lines[ulLine].health );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/portals: the line a line's portal leads to now, NULL for nowhere.
+void SERVERCOMMANDS_SetLinePortalTarget( ULONG ulLine, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulLine >= (ULONG)numlines )
+		return;
+
+	const int destination = P_LinePortalDestination( &lines[ulLine] );
+	ServerCommands::FuaSetLinePortalTarget command;
+	command.SetLine( &lines[ulLine] );
+	command.SetDestination( destination >= 0 ? &lines[destination] : NULL );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
