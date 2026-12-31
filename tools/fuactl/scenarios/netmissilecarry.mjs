@@ -24,7 +24,7 @@ export const LEAD = 40, CUT_FROM = 90, CUT = 30, CUT_EVERY = 80, CUTS = 3;
 // [Kaori-Chani] The tics after the last cut a client's report is still waited for.
 export const AFTER = 45;
 
-// [Kaori-Chani] Two frames, as a client's report of its missiles waits for some animation to count.
+// [Kaori-Chani] Two frames, so a missile in flight has some animation to run.
 export const DECORATE = `
 Actor ${MISSILE}
 {

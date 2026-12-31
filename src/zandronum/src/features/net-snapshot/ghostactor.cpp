@@ -12514,6 +12514,124 @@ static void ghost_PhaseRates(char * pszSim, char * pszDisplay, size_t size)
 #endif
 }
 
+// [Kaori-Chani] A window's events and missiles, whether or not any animation was told in it, as a
+// client that works out each state for itself is told of none.
+static void ghost_ReportEvents()
+{
+	// Set here too, so an unwritten out-param reads 0.
+	unsigned int evA = 0, evO = 0, evU = 0, evS = 0, evN = 0;
+	unsigned int evSP = 0, evD = 0;
+	ClientEventStats(evA, evO, evU, evS, evN, evSP, evD);
+	if ((evA > 0) || (evO > 0) || (evU > 0) || (evS > 0) || (evN > 0) || (evD > 0))
+		ghost_Print("[snap] events: %u applied | %u not animating (mirror"
+			" cannot"
+			" animate out) | %u STALE | %u stale POSITION only"
+			" | %u ORPHAN | %u payloads ABANDONED on an unknown"
+			" event type | %u duplicate copies\n",
+			evA, evN, evS, evSP, evO, evU, evD);
+
+	unsigned int evC = 0, evCP = 0, evCS = 0;
+	EventCarryStats(evC, evCP, evCS);
+	if ((evA > 0) || (evC > 0))
+	{
+		ghost_Print("[snap] event carry: %u pushes kept an event's"
+			" values the model lacks (pos %u, state %u)\n",
+			evC, evCP, evCS);
+	}
+
+	unsigned int remakes = 0, evBefore = 0;
+	OccupantStats(remakes, evBefore);
+	if ((remakes > 0) || (evBefore > 0))
+	{
+		ghost_Print("[snap] new occupants: %u ghosts remade | %u events"
+			" refused as an earlier occupant's\n", remakes, evBefore);
+	}
+
+	unsigned int evAge[5], evDur[4], evExp = 0;
+	EventAgeStats(evAge, evDur, evExp);
+	if (evA > 0)
+		ghost_Print("[snap] event age (tics): <2 %u | <4 %u | <7 %u | <12 %u"
+			" | 12+ %u || state left: <3 %u <7 %u <15 %u 15+ %u"
+			" || EXPIRED on arrival %u (%.0f%%)\n",
+			evAge[0], evAge[1], evAge[2], evAge[3], evAge[4],
+			evDur[0], evDur[1], evDur[2], evDur[3],
+			evExp, 100.0 * (double)evExp / (double)evA);
+
+	unsigned int mNo, mEx, mCap, mAge, mMinB, mMinN, mSB;
+	MissileStats(mNo, mEx, mCap, mAge, mMinB, mMinN, mSB);
+	char szMinB[16], szMinN[16];
+	if (mMinB == 0xFFFFFFFF)	strcpy(szMinB, "none");
+	else	mysnprintf(szMinB, 16, "%u", mMinB);
+	if (mMinN == 0xFFFFFFFF)	strcpy(szMinN, "none");
+	else	mysnprintf(szMinN, 16, "%u", mMinN);
+	if ((mNo > 0) || (mEx > 0) || (mCap > 0))
+		ghost_Print("[snap] missiles: %u stepped (no bit), %u extrap, "
+			"%u FROZEN at cap %dms | age worst %u, min-bit %s, min-nobit %s"
+			" | sampler: %u ballistic\n",
+			mNo, mEx, mCap, (int)MissileCapMS(), mAge, szMinB, szMinN,
+			mSB);
+
+	// Fetched always, so no window carries into the next.
+	SnapMissileCensus mc;
+	MissileCensus(mc, true);
+	if ((mc.ageBucket[0] | mc.ageBucket[1] | mc.ageBucket[2]
+		| mc.ageBucket[3] | mc.ageBucket[4]) != 0)
+	{
+		// cappedFar is a scheduling result - outside the server's
+		// missile band.
+		char szAhead[128];
+		szAhead[0] = '\0';
+		if ((mc.aheadInterp | mc.aheadFirst | mc.aheadJump) != 0)
+			mysnprintf(szAhead, sizeof(szAhead), " || dated ahead: %u between"
+				" records, held %u with none earlier, %u at a jump",
+				mc.aheadInterp, mc.aheadFirst, mc.aheadJump);
+		ghost_Print("[snap] missile age (ballistic): <100 %u | <250 %u | "
+			"<500 %u | <1000 %u | 1000+ %u || capped near %u far %u%s\n",
+			mc.ageBucket[0], mc.ageBucket[1], mc.ageBucket[2],
+			mc.ageBucket[3], mc.ageBucket[4],
+			mc.cappedNear, mc.cappedFar, szAhead);
+	}
+
+	// Sized off the previous record, so it does not move
+	// with the cap.
+	{
+		SnapBlindPredict bp;
+		BlindPredict(bp, true);
+		unsigned int bpTot = 0;
+		for (int q = 0; q < CLENT_BLIND_BUCKETS; ++q)
+			bpTot += bp.samples[q] + bp.turned[q];
+		if (bpTot > 0)
+		{
+			double bpAvg[CLENT_BLIND_BUCKETS];
+			double bpBad[CLENT_BLIND_BUCKETS];
+			for (int q = 0; q < CLENT_BLIND_BUCKETS; ++q)
+			{
+				bpAvg[q] = (bp.samples[q] > 0)
+					? (bp.errSum[q] / (double)bp.samples[q]) : 0.0;
+				bpBad[q] = (bp.samples[q] > 0)
+					? (100.0 * (double)bp.over64[q] / (double)bp.samples[q]) : 0.0;
+			}
+			ghost_Print("[snap] blind predict: <4t %u@%.0fu | 4-8t %u@%.0fu"
+				" | 9-17t %u@%.0fu | 18-35t %u@%.0fu | 36t+ %u@%.0fu"
+				"  (samples @ mean error, flying unaided from the"
+				" previous record)\n",
+				bp.samples[0], bpAvg[0], bp.samples[1], bpAvg[1],
+				bp.samples[2], bpAvg[2], bp.samples[3], bpAvg[3],
+				bp.samples[4], bpAvg[4]);
+			ghost_Print("[snap] blind predict past 64u: <4t %.0f%% | 4-8t"
+				" %.0f%%"
+				" | 9-17t %.0f%% | 18-35t %.0f%% | 36t+ %.0f%%"
+				" || bit cleared mid-gap: %u %u %u %u %u\n",
+				bpBad[0], bpBad[1], bpBad[2], bpBad[3], bpBad[4],
+				bp.turned[0], bp.turned[1], bp.turned[2],
+				bp.turned[3], bp.turned[4]);
+		}
+	}
+
+	MissileStatsReset();
+	ClientEventStatsReset();
+}
+
 // The [snap] report, which clears the counts behind each line it prints.
 static void ghost_Report()
 {
@@ -12719,6 +12837,7 @@ static void ghost_Report()
 					psNoSink, g_psprBadClass, g_psprBadState);
 			g_psprApply = g_psprBadClass = g_psprBadState = 0;
 		}
+		ghost_ReportEvents();
 		{
 			const unsigned int tot = g_animPredictOk + g_animPredictMiss;
 			if (tot > 0)
@@ -12765,121 +12884,6 @@ static void ghost_Report()
 				ghost_PrintTierSplit("localanim", g_animTierOk, g_animTierMiss);
 				if (g_stateRecs > 0)
 				{
-					{
-						// Set here too, so an unwritten out-param reads 0.
-						unsigned int evA = 0, evO = 0, evU = 0, evS = 0, evN = 0;
-						unsigned int evSP = 0, evD = 0;
-						ClientEventStats(evA, evO, evU, evS, evN, evSP, evD);
-						if ((evA > 0) || (evO > 0) || (evU > 0) || (evS > 0) || (evN > 0) || (evD > 0))
-							ghost_Print("[snap] events: %u applied | %u not animating (mirror"
-								" cannot"
-								" animate out) | %u STALE | %u stale POSITION only"
-								" | %u ORPHAN | %u payloads ABANDONED on an unknown"
-								" event type | %u duplicate copies\n",
-								evA, evN, evS, evSP, evO, evU, evD);
-
-						unsigned int evC = 0, evCP = 0, evCS = 0;
-						EventCarryStats(evC, evCP, evCS);
-						if ((evA > 0) || (evC > 0))
-						{
-							ghost_Print("[snap] event carry: %u pushes kept an event's"
-								" values the model lacks (pos %u, state %u)\n",
-								evC, evCP, evCS);
-						}
-
-						unsigned int remakes = 0, evBefore = 0;
-						OccupantStats(remakes, evBefore);
-						if ((remakes > 0) || (evBefore > 0))
-						{
-							ghost_Print("[snap] new occupants: %u ghosts remade | %u events"
-								" refused as an earlier occupant's\n", remakes, evBefore);
-						}
-
-						unsigned int evAge[5], evDur[4], evExp = 0;
-						EventAgeStats(evAge, evDur, evExp);
-						if (evA > 0)
-							ghost_Print("[snap] event age (tics): <2 %u | <4 %u | <7 %u | <12 %u"
-								" | 12+ %u || state left: <3 %u <7 %u <15 %u 15+ %u"
-								" || EXPIRED on arrival %u (%.0f%%)\n",
-								evAge[0], evAge[1], evAge[2], evAge[3], evAge[4],
-								evDur[0], evDur[1], evDur[2], evDur[3],
-								evExp, 100.0 * (double)evExp / (double)evA);
-
-						unsigned int mNo, mEx, mCap, mAge, mMinB, mMinN, mSB;
-						MissileStats(mNo, mEx, mCap, mAge, mMinB, mMinN, mSB);
-						char szMinB[16], szMinN[16];
-						if (mMinB == 0xFFFFFFFF)	strcpy(szMinB, "none");
-						else	mysnprintf(szMinB, 16, "%u", mMinB);
-						if (mMinN == 0xFFFFFFFF)	strcpy(szMinN, "none");
-						else	mysnprintf(szMinN, 16, "%u", mMinN);
-						if ((mNo > 0) || (mEx > 0) || (mCap > 0))
-							ghost_Print("[snap] missiles: %u stepped (no bit), %u extrap, "
-								"%u FROZEN at cap %dms | age worst %u, min-bit %s, min-nobit %s"
-								" | sampler: %u ballistic\n",
-								mNo, mEx, mCap, (int)MissileCapMS(), mAge, szMinB, szMinN,
-								mSB);
-
-						// Fetched always, so no window carries into the next.
-						SnapMissileCensus mc;
-						MissileCensus(mc, true);
-						if ((mc.ageBucket[0] | mc.ageBucket[1] | mc.ageBucket[2]
-							| mc.ageBucket[3] | mc.ageBucket[4]) != 0)
-						{
-							// cappedFar is a scheduling result - outside the server's
-							// missile band.
-							char szAhead[128];
-							szAhead[0] = '\0';
-							if ((mc.aheadInterp | mc.aheadFirst | mc.aheadJump) != 0)
-								mysnprintf(szAhead, sizeof(szAhead), " || dated ahead: %u between"
-									" records, held %u with none earlier, %u at a jump",
-									mc.aheadInterp, mc.aheadFirst, mc.aheadJump);
-							ghost_Print("[snap] missile age (ballistic): <100 %u | <250 %u | "
-								"<500 %u | <1000 %u | 1000+ %u || capped near %u far %u%s\n",
-								mc.ageBucket[0], mc.ageBucket[1], mc.ageBucket[2],
-								mc.ageBucket[3], mc.ageBucket[4],
-								mc.cappedNear, mc.cappedFar, szAhead);
-						}
-
-						// Sized off the previous record, so it does not move
-						// with the cap.
-						{
-							SnapBlindPredict bp;
-							BlindPredict(bp, true);
-							unsigned int bpTot = 0;
-							for (int q = 0; q < CLENT_BLIND_BUCKETS; ++q)
-								bpTot += bp.samples[q] + bp.turned[q];
-							if (bpTot > 0)
-							{
-								double bpAvg[CLENT_BLIND_BUCKETS];
-								double bpBad[CLENT_BLIND_BUCKETS];
-								for (int q = 0; q < CLENT_BLIND_BUCKETS; ++q)
-								{
-									bpAvg[q] = (bp.samples[q] > 0)
-										? (bp.errSum[q] / (double)bp.samples[q]) : 0.0;
-									bpBad[q] = (bp.samples[q] > 0)
-										? (100.0 * (double)bp.over64[q] / (double)bp.samples[q]) : 0.0;
-								}
-								ghost_Print("[snap] blind predict: <4t %u@%.0fu | 4-8t %u@%.0fu"
-									" | 9-17t %u@%.0fu | 18-35t %u@%.0fu | 36t+ %u@%.0fu"
-									"  (samples @ mean error, flying unaided from the"
-									" previous record)\n",
-									bp.samples[0], bpAvg[0], bp.samples[1], bpAvg[1],
-									bp.samples[2], bpAvg[2], bp.samples[3], bpAvg[3],
-									bp.samples[4], bpAvg[4]);
-								ghost_Print("[snap] blind predict past 64u: <4t %.0f%% | 4-8t"
-									" %.0f%%"
-									" | 9-17t %.0f%% | 18-35t %.0f%% | 36t+ %.0f%%"
-									" || bit cleared mid-gap: %u %u %u %u %u\n",
-									bpBad[0], bpBad[1], bpBad[2], bpBad[3], bpBad[4],
-									bp.turned[0], bp.turned[1], bp.turned[2],
-									bp.turned[3], bp.turned[4]);
-							}
-						}
-
-						MissileStatsReset();
-						ClientEventStatsReset();
-					}
-
 					const unsigned int stTot = g_stAgree + g_stBehind[0] + g_stBehind[1]
 						+ g_stBehind[2] + g_stBehind[3] + g_stAhead + g_stOffChain;
 					if (stTot > 0)
