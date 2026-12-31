@@ -23,20 +23,21 @@ const round = (start, y, via = [], end = PLAYER) => walk([start, ...via, [BLOCK.
 const GOOD = {
   RmGood: (s) => round(s, SOUTH),
   RmCorner: (s) => round(s, SOUTH),
+  RmWall: (s) => round(s, SOUTH, [[BLOCK.x0 - 30, 560]]),
   RmBad: (s, k) => round(s, SOUTH, [[200, 200], [200, k % 2 ? 1400 : 900]]),
   RmMixed: (s, k) => round(s, SOUTH, k % 2 ? [[300, 300]] : []),
   RmFlank: (s, k) => round(s, k % 2 ? SOUTH : NORTH),
 };
 function samples(change = {}) {
-  const tracks = Object.fromEntries(KINDS.flatMap(({ name }) => STARTS.map((s, k) => [`${name}#${k + 1}`, (change[name] ?? GOOD[name])(s, k)])));
+  const tracks = Object.fromEntries(KINDS.flatMap(({ name, starts = STARTS }) => starts.map((s, k) => [`${name}#${k + 1}`, (change[name] ?? GOOD[name])(s, k)])));
   return Array.from({ length: COUNT }, (_, i) => Object.fromEntries(Object.entries(tracks).map(([k, t]) => [k, t[i]])));
 }
 const faults = (change) => judgeSamples(samples(change)).faults.join("; ");
 
 test("every kind starts at every place before the block", () => {
   const u = parseUdmf(buildMap().textmap());
-  for (const { name, num, props } of KINDS) {
-    assert.deepEqual(u.thing.filter((t) => t.type === num).map((t) => [t.x, t.y]), STARTS);
+  for (const { name, num, props, starts = STARTS } of KINDS) {
+    assert.deepEqual(u.thing.filter((t) => t.type === num).map((t) => [t.x, t.y]), starts);
     assert.ok(buildWad().toString("latin1").includes(`actor ${name} ${num}`) && buildWad().toString("latin1").includes(props));
   }
 });
@@ -65,8 +66,9 @@ test("walks as promised pass", () => assert.equal(faults(), ""));
 test("each promise broken is a fault", () => {
   assert.match(faults({ RmGood: GOOD.RmFlank }), /RmGood: 6 took the longer side/);
   assert.match(faults({ RmGood: GOOD.RmMixed }), /RmGood: walked/);
-  assert.match(faults({ RmCorner: GOOD.RmFlank }), /RmCorner: 6 took the longer side/);
-  assert.match(faults({ RmCorner: (s) => round(s, SOUTH, [[BLOCK.x0 - 30, 640]]) }), /RmCorner: walked \d+ units on average, more than.*RmCorner: walked along the block at [1-9]/);
+  assert.match(faults({ RmCorner: GOOD.RmFlank }), /RmCorner: 2 took the longer side/);
+  assert.match(faults({ RmCorner: GOOD.RmWall }), /^RmCorner: walked along the block at [2-9]\.\d samples/);
+  assert.match(faults({ RmCorner: (s) => round(s, SOUTH, [[600, 700]]) }), /RmCorner: walked \d+ units on average, more than/);
   assert.match(faults({ RmBad: GOOD.RmGood }), /RmBad: walked .* hardly more.*RmMixed: walked .* not between/);
   assert.match(faults({ RmBad: () => walk([[200, 200]]) }), /RmBad: 12 of 12 never arrived/);
   assert.match(faults({ RmBad: (s) => round(s, SOUTH, [[200, 200], [200, 1400]], [2300, 200]).map((r) => r) }), /never arrived/);

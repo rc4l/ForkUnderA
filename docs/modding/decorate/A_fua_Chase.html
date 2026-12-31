@@ -53,7 +53,8 @@ does, without needing the flag, and cuts corners.</li>
 </thead>
 <tbody>
 <tr><td><code>melee</code>, <code>missile</code></td><td><code>"*"</code></td><td>The states to attack with, as in <code>A_Chase</code>. <code>"*"</code>
-is the monster's own <code>Melee</code> and <code>Missile</code>, and <code>""</code> is none.</td></tr>
+is the monster's own <code>Melee</code> and <code>Missile</code>, and <code>""</code> is none. <code>"*"</code> is only the default and cannot be
+written out: to give the parameters after it, name the states.</td></tr>
 <tr><td><code>flags</code></td><td><code>0</code></td><td>See below.</td></tr>
 <tr><td><code>turnspeed</code></td><td><code>12</code></td><td>The most it turns while walking, in degrees a tic. <code>0</code> is no limit.</td></tr>
 <tr><td><code>speed</code></td><td><code>0</code></td><td>Map units it walks in this call. <code>0</code> is the monster's own <code>Speed</code>.
@@ -142,14 +143,14 @@ included. In a See state that walks by <code>A_fua_Chase</code>, play the sound 
     States
     {
     See:
-        BOSS A 4 A_fua_Chase("*", "*", 0, 6, 3)
-        BOSS A 4 A_fua_Chase("*", "*", 0, 6, 10)
-        BOSS B 4 A_fua_Chase("*", "*", 0, 6, 10)
-        BOSS B 4 A_fua_Chase("*", "*", 0, 6, 3)
-        BOSS C 4 A_fua_Chase("*", "*", 0, 6, 3)
-        BOSS C 4 A_fua_Chase("*", "*", 0, 6, 10)
-        BOSS D 4 A_fua_Chase("*", "*", 0, 6, 10)
-        BOSS D 4 A_fua_Chase("*", "*", 0, 6, 3)
+        BOSS A 4 A_fua_Chase("Melee", "Missile", 0, 6, 3)
+        BOSS A 4 A_fua_Chase("Melee", "Missile", 0, 6, 10)
+        BOSS B 4 A_fua_Chase("Melee", "Missile", 0, 6, 10)
+        BOSS B 4 A_fua_Chase("Melee", "Missile", 0, 6, 3)
+        BOSS C 4 A_fua_Chase("Melee", "Missile", 0, 6, 3)
+        BOSS C 4 A_fua_Chase("Melee", "Missile", 0, 6, 10)
+        BOSS D 4 A_fua_Chase("Melee", "Missile", 0, 6, 10)
+        BOSS D 4 A_fua_Chase("Melee", "Missile", 0, 6, 3)
         Loop
     }
 }
@@ -160,7 +161,7 @@ included. In a See state that walks by <code>A_fua_Chase</code>, play the sound 
     States
     {
     See:
-        CPOS AABBCCDD 3 A_fua_Chase("*", "*", CHF_FUA_SIDESTEP, 15, 0, 30, 400)
+        CPOS AABBCCDD 3 A_fua_Chase("", "Missile", CHF_FUA_SIDESTEP, 15, 0, 30, 400)
         Loop
     }
 }

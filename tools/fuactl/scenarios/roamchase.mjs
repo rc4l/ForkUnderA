@@ -13,11 +13,14 @@ const W = 3200, H = 1600, WAKE_TIC = 140;
 export const BLOCK = { x0: 1100, x1: 2100, y0: 380, y1: 1160 }, PLAYER = [2950, 760];
 // [Doruk-Aksoy] All of them nearer the south way, which is up to a fifth shorter.
 export const STARTS = [500, 550, 600, 650].flatMap((y) => [[480, y], [560, y], [640, y]]);
+// [Doruk-Aksoy] Nearer to the block than to the height of its corner, so the slant way there meets the block first.
+export const NEAR_STARTS = [[860, 700], [880, 720], [900, 740], [880, 740]];
 export const EVERY = 10, TICS = 2400, NEAR = 100;
 
 export const KINDS = [
   { name: "RmGood", num: 20380, props: "" },
-  { name: "RmCorner", num: 20384, props: "", flags: "CHF_FUA_CUTCORNERS" },
+  { name: "RmWall", num: 20385, props: "", starts: NEAR_STARTS },
+  { name: "RmCorner", num: 20384, props: "", flags: "CHF_FUA_CUTCORNERS", starts: NEAR_STARTS },
   // [Doruk-Aksoy] Before those that go astray, whose searches take up the tics before the block.
   { name: "RmFlank", num: 20383, props: "+FUA_FLANKS" },
   { name: "RmBad", num: 20381, props: "fua_TrackingError 100" },
@@ -58,7 +61,7 @@ export function buildMap() {
   m.wall(x1, y0, x1, y1, s, tex);
   m.wall(x1, y1, x0, y1, s, tex);
   m.wall(x0, y1, x0, y0, s, tex);
-  for (const { num } of KINDS) for (const [x, y] of STARTS) m.thing({ x, y, angle: 0, type: num });
+  for (const { num, starts = STARTS } of KINDS) for (const [x, y] of starts) m.thing({ x, y, angle: 0, type: num });
   m.thing({ x: PLAYER[0], y: PLAYER[1], angle: 180, type: 1 });
   return m;
 }
@@ -99,20 +102,20 @@ const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 
 export function judgeSamples(samples) {
   const faults = [], of = {};
-  for (const { name } of KINDS) {
+  for (const { name, starts = STARTS } of KINDS) {
     const tracks = tracksOf(samples, name), late = tracks.filter((t) => arrival(t) < 0).length;
-    if (tracks.length !== STARTS.length || tracks.some((t) => t.length !== samples.length)) { faults.push(`${name}: ${tracks.length} of ${STARTS.length} were listed every time`); continue; }
+    if (tracks.length !== starts.length || tracks.some((t) => t.length !== samples.length)) { faults.push(`${name}: ${tracks.length} of ${starts.length} were listed every time`); continue; }
     if (late) faults.push(`${name}: ${late} of ${tracks.length} never arrived`);
     const ways = tracks.map((t) => walked(t.slice(0, arrival(t) < 0 ? t.length : arrival(t) + 1)));
     of[name] = { ways, over: Math.max(...tracks.map((t, k) => ways[k] / shortest(t[0]))), mean: mean(ways), north: tracks.filter((t) => side(t) === "north").length, spread: spread(tracks, 500), stray: Math.max(...tracks.map(strayAfterSight)), scraped: mean(tracks.map(scraped)) };
   }
   if (Object.keys(of).length < KINDS.length) return { faults, of };
-  const { RmGood: good, RmBad: bad, RmMixed: mixed, RmFlank: flank, RmCorner: corner } = of;
+  const { RmGood: good, RmBad: bad, RmMixed: mixed, RmFlank: flank, RmCorner: corner, RmWall: wall } = of;
   if (good.north) faults.push(`RmGood: ${good.north} took the longer side`);
   if (good.over > 1.15) faults.push(`RmGood: walked ${good.over.toFixed(2)} times the shortest way`);
   if (corner.north) faults.push(`RmCorner: ${corner.north} took the longer side`);
-  if (corner.mean > good.mean * 1.01) faults.push(`RmCorner: walked ${corner.mean.toFixed(0)} units on average, more than the ${good.mean.toFixed(0)} without its flag`);
-  if (corner.scraped > good.scraped / 2) faults.push(`RmCorner: walked along the block at ${corner.scraped.toFixed(1)} samples on average, ${good.scraped.toFixed(1)} without its flag`);
+  if (corner.mean > wall.mean * 1.01) faults.push(`RmCorner: walked ${corner.mean.toFixed(0)} units on average, more than the ${wall.mean.toFixed(0)} without its flag`);
+  if (corner.scraped > 1) faults.push(`RmCorner: walked along the block at ${corner.scraped.toFixed(1)} samples on average, ${wall.scraped.toFixed(1)} without its flag`);
   if (bad.mean < 1.25 * good.mean) faults.push(`RmBad: walked ${bad.mean.toFixed(0)} units on average, hardly more than the ${good.mean.toFixed(0)} of good trackers`);
   if (mixed.mean > bad.mean || mixed.mean < good.mean) faults.push(`RmMixed: walked ${mixed.mean.toFixed(0)} units on average, not between ${good.mean.toFixed(0)} and ${bad.mean.toFixed(0)}`);
   for (const [name, { stray }] of Object.entries({ RmBad: bad, RmMixed: mixed })) if (stray > 1.3) faults.push(`${name}: one still strayed with the player in sight, ${stray.toFixed(2)} times the straight way`);
