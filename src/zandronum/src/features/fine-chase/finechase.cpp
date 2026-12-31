@@ -132,6 +132,7 @@ void Set(Course &course, int64_t x, int64_t y, bool tight)
 	course.y = (int32_t)y;
 	course.direct = false;
 	course.tight = tight;
+	course.gap = 8;
 }
 
 // [Doruk-Aksoy] How far off the straight line to its target a flanker walks.
@@ -163,6 +164,7 @@ void SetThrough(Course &course, const Look &look, int dir)
 		y = look.y + kDirY[dir] * kCell / 2;
 	}
 	Set(course, x, y, true);
+	course.gap = (int8_t)dir;
 }
 
 // [Doruk-Aksoy] Asks the map where to walk straight to now, by all ways of the same length for one that heads for corners.
@@ -406,9 +408,11 @@ void Steer(AActor *actor, const Gait &gait)
 			wanted += (angle_t)ComputeSway(SeedOf(actor), level.maptime,
 				ComputeSwayMost(kSwayMost, distance, kSwayReach));
 	}
+	const bool banks = Banks(actor);
+	if (banks && course.tight)
+		wanted = ComputeFlyFacing(course.gap, wanted);
 	TurnTo(actor, wanted, most);
 	const uint32_t apart = ComputeApart(actor->angle, wanted);
-	const bool banks = Banks(actor);
 	const int least = banks ? kBankStride : 0;
 	const int share = flees || course.direct ? ComputeStride(apart, least) : ComputeStrideNear(apart, banks ? most / 2 : most, distance, stride, least);
 	const int64_t length = std::min((dives ? stride * 3 / 2 : stride) * share / 256, reach);

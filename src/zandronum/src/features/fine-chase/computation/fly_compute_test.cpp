@@ -159,6 +159,13 @@ TEST(FineChaseFly, GathersATurnLeansWithItAndEasesOut)
 	EXPECT_EQ(ComputeSpin(0, 0, most, tics), 0);
 }
 
+TEST(FineChaseFly, FacesAlongANarrowGapNotAtThePointBesideIt)
+{
+	EXPECT_EQ(ComputeFlyFacing(2, 180 * kDegree), 1u << 30);
+	EXPECT_EQ(ComputeFlyFacing(0, 180 * kDegree), 0u);
+	EXPECT_EQ(ComputeFlyFacing(8, 180 * kDegree), 180 * kDegree);
+}
+
 TEST(FineChaseFly, LeansIntoATurnAndLevelsOut)
 {
 	const int32_t most = 30 * (int32_t)kDegree;

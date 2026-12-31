@@ -76,6 +76,11 @@ int32_t ComputeSpin(int32_t spin, int32_t apart, int32_t most, int tics)
 	return (next < 0) == (apart < 0) && std::abs((double)next) * tics > off ? (int32_t)(apart / tics) : next;
 }
 
+uint32_t ComputeFlyFacing(int gap, uint32_t to)
+{
+	return gap < 8 ? (uint32_t)gap << 29 : to;
+}
+
 Bank ComputeBank(Bank bank, int32_t turned, int32_t most, int tic)
 {
 	// [Doruk-Aksoy] One not seen on the tic before starts level.

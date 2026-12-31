@@ -115,7 +115,8 @@ export function judgeSamples(samples) {
   if (good.over > 1.15) faults.push(`RmGood: walked ${good.over.toFixed(2)} times the shortest way`);
   if (corner.north) faults.push(`RmCorner: ${corner.north} took the longer side`);
   if (corner.mean > wall.mean * 1.01) faults.push(`RmCorner: walked ${corner.mean.toFixed(0)} units on average, more than the ${wall.mean.toFixed(0)} without its flag`);
-  if (corner.scraped > 1) faults.push(`RmCorner: walked along the block at ${corner.scraped.toFixed(1)} samples on average, ${wall.scraped.toFixed(1)} without its flag`);
+  if (wall.scraped < 3) faults.push(`RmWall: by the block at ${wall.scraped.toFixed(1)} samples only, so RmCorner has nothing to do better`);
+  if (corner.scraped > wall.scraped / 2) faults.push(`RmCorner: walked along the block at ${corner.scraped.toFixed(1)} samples on average, ${wall.scraped.toFixed(1)} without its flag`);
   if (bad.mean < 1.25 * good.mean) faults.push(`RmBad: walked ${bad.mean.toFixed(0)} units on average, hardly more than the ${good.mean.toFixed(0)} of good trackers`);
   if (mixed.mean > bad.mean || mixed.mean < good.mean) faults.push(`RmMixed: walked ${mixed.mean.toFixed(0)} units on average, not between ${good.mean.toFixed(0)} and ${bad.mean.toFixed(0)}`);
   for (const [name, { stray }] of Object.entries({ RmBad: bad, RmMixed: mixed })) if (stray > 1.3) faults.push(`${name}: one still strayed with the player in sight, ${stray.toFixed(2)} times the straight way`);

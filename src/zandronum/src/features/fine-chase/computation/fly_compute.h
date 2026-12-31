@@ -37,6 +37,9 @@ int ComputeDiveTics(int64_t distance, int64_t pace);
 // [Doruk-Aksoy] How fast a banking flyer turns a tic in a step of so many, angle_t's units: it gathers its turn over sixteen tics up to most, and eases out of it as it comes round.
 int32_t ComputeSpin(int32_t spin, int32_t apart, int32_t most, int tics);
 
+// [Doruk-Aksoy] Which way a banking flyer turns to: along the narrow gap it goes through (8 for none), as the point that lines it up there may lie to its side, else to its point.
+uint32_t ComputeFlyFacing(int gap, uint32_t to);
+
 // [Doruk-Aksoy] A lean kept from tic to tic: how fast it has turned of late and how far it leans, angle_t's units.
 struct Bank
 {

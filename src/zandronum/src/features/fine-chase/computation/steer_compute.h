@@ -63,6 +63,7 @@ struct Course
 	uint8_t free;		// calls in a row it walked where it wanted
 	uint8_t jam;		// calls left that it settles a jam by the smart chase's right of way
 	bool direct, tight;
+	int8_t gap;			// the direction of the narrow gap its point leads through, 8 for none
 	bool awake;			// it chased already, so its first frame is picked
 	bool backing;		// away from a target nearer than it keeps
 	int8_t legSide;		// it sidesteps to, 0 for none
