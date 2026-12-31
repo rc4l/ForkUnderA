@@ -3793,6 +3793,9 @@ void GAME_ResetMap( bool bRunEnterScripts )
 		zx::netsnapshot::PolyCapture( pPoly, false );
 	}
 
+	// [Doruk-Aksoy] features/portals: retargeted line portals lead where the map set them up again.
+	P_ResetLinePortals( zx::netreplication::TouchRetargetedLine );
+
 	for ( ulIdx = 0; ulIdx < (ULONG)numlines; ulIdx++ )
 	{
 		// Reset the line's special.

@@ -29,6 +29,7 @@
 #include "features/levelmesh/computation/wallcache_compute.h"   // [rc4l] ComputeIsMirrorWall
 #include "features/surfaces/computation/polywallhost_compute.h"
 #include "features/portals/computation/portals_compute.h"   // [Doruk-Aksoy] ComputeWallShowsPortal
+#include "features/portals/computation/portaleye_compute.h"   // [Doruk-Aksoy] ComputePortalZShift
 #include "r_utility.h"   // [Doruk-Aksoy] R_PointInSubsector
 
 // [rc4l] GL's CheckTexturePosition in the derivation, a switch so it stays a measurement: it took dbab04's clamping faults from 75 to 0.
@@ -43,6 +44,16 @@ int g_derived = 0, g_fellBack = 0;
 // [rc4l] WHY a piece fell back, because "1073 fell back" does not say what to build next.
 int g_fbMiddle = 0, g_fbSpecial = 0, g_fbNoTexture = 0, g_fbNoSpan = 0;
 
+// [Doruk-Aksoy] What a floor- or ceiling-aligned one-sided window raises its far sector's heights by to meet its own, 0 for any other wall.
+float FarSectorRise(const seg_t *seg)
+{
+	const sector_t *back = PortalFarSector(seg);
+	if (back == NULL) return 0.f;
+	const sector_t *front = WallFront(seg);
+	return -float(zx::portaltable::ComputePortalZShift(seg->linedef->rc.portalalign, FIXED2DBL(-front->rc.floorplane.d), FIXED2DBL(front->rc.ceilingplane.d),
+		FIXED2DBL(-back->rc.floorplane.d), FIXED2DBL(back->rc.ceilingplane.d)));
+}
+
 // [rc4l] The sector heights AT A POINT, not at the seg's midpoint.
 //
 // The scorer reads them at the midpoint because it compares one number per piece and a slope has no
@@ -54,7 +65,7 @@ void HeightsAt(const seg_t *seg, fixed_t x, fixed_t y, WallHeights &out)
 	// [rc4l] Both sides as GL's Process takes them, a height transfer's by its view area (gl_FakeFlat), while the texture keeps the real sectors' pegging.
 	sector_t fs, bs;
 	const sector_t *front = zx::fakeflat::TransferSector(WallFront(seg), &fs, false);
-	const sector_t *back = seg->backsector != NULL ? zx::fakeflat::TransferSector(WallBack(seg), &bs, true) : NULL;
+	const sector_t *back = zx::fakeflat::TransferSector(WallBack(seg), &bs, true);
 	out.frontFloor   = FIXED2FLOAT(front->rc.floorplane.ZatPoint(x, y));
 	out.frontCeiling = FIXED2FLOAT(front->rc.ceilingplane.ZatPoint(x, y));
 	out.twoSided = (back != NULL);
@@ -63,8 +74,9 @@ void HeightsAt(const seg_t *seg, fixed_t x, fixed_t y, WallHeights &out)
 	out.frontFloorSky   = front->rc.GetTexture(sector_t::floor)   == skyflatnum;
 	if (back != NULL)
 	{
-		out.backFloor   = FIXED2FLOAT(back->rc.floorplane.ZatPoint(x, y));
-		out.backCeiling = FIXED2FLOAT(back->rc.ceilingplane.ZatPoint(x, y));
+		const float rise = FarSectorRise(seg);
+		out.backFloor   = FIXED2FLOAT(back->rc.floorplane.ZatPoint(x, y)) + rise;
+		out.backCeiling = FIXED2FLOAT(back->rc.ceilingplane.ZatPoint(x, y)) + rise;
 		out.backCeilingSky = back->rc.GetTexture(sector_t::ceiling) == skyflatnum;
 		out.backFloorSky   = back->rc.GetTexture(sector_t::floor)   == skyflatnum;
 	}
@@ -156,9 +168,55 @@ sector_t *WallFront(const seg_t *seg)
 
 sector_t *WallBack(const seg_t *seg)
 {
-	if (seg->backsector == NULL) return NULL;
+	if (seg->backsector == NULL) return PortalFarSector(seg);
 	sector_t *host = PolyWallHost(seg);
 	return host != NULL ? host : seg->backsector;
+}
+
+bool IsPortalWindow(const seg_t *seg)
+{
+	const line_t *l = seg->linedef;
+	return zx::portaltable::ComputeWallShowsLinePortal(l->rc.special, seg->sidedef == l->sidedef[0], l->rc.portaldest);
+}
+
+static bool Sloped(const sector_t *s)
+{
+	return (s->rc.floorplane.a | s->rc.floorplane.b | s->rc.ceilingplane.a | s->rc.ceilingplane.b) != 0;
+}
+
+sector_t *PortalFarSector(const seg_t *seg)
+{
+	if (!IsPortalWindow(seg)) return NULL;
+	sector_t *back = lines[seg->linedef->rc.portaldest].frontsector;
+	return zx::portaltable::ComputeWindowTakesFarSector(seg->backsector != NULL, Sloped(WallFront(seg)), Sloped(back)) ? back : NULL;
+}
+
+bool BuildPortalWindow(const seg_t *seg, float corners[4][3])
+{
+	if (!IsPortalWindow(seg)) return false;
+	const vertex_t *ends[2] = { seg->linedef->v1, seg->linedef->v2 };
+	WallHeights h[2];
+	for (int e = 0; e < 2; e++) HeightsAt(seg, ends[e]->rc.x, ends[e]->rc.y, h[e]);
+	float top[2], bottom[2];
+	if (!ComputePortalWindow(h[0], h[1], top, bottom)) return false;
+	WallPinch pinch;
+	ComputeWallPinch(top, bottom, pinch);
+	const float x1 = FIXED2FLOAT(ends[0]->rc.x), y1 = FIXED2FLOAT(ends[0]->rc.y);
+	const float dx = FIXED2FLOAT(ends[1]->rc.x) - x1, dy = FIXED2FLOAT(ends[1]->rc.y) - y1;
+	const float frac[2] = { pinch.fracLeft, pinch.fracRight };
+	for (int k = 0; k < 4; k++)
+	{
+		const int e = k / 2;
+		corners[k][0] = x1 + frac[e] * dx;
+		corners[k][1] = (k == 0 || k == 3) ? pinch.zbottom[e] : pinch.ztop[e];
+		corners[k][2] = y1 + frac[e] * dy;
+	}
+	return true;
+}
+
+bool SideHasTexture(const side_t *side)
+{
+	return NonNullTexture(side->rc.GetTexture(side_t::top)) || NonNullTexture(side->rc.GetTexture(side_t::mid)) || NonNullTexture(side->rc.GetTexture(side_t::bottom));
 }
 
 // [Doruk-Aksoy] uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWWall::Process realfront/realback: the sectors a side's textures are pegged to, a two-sided polyobject line's own at any height it stands over, which its 3D middle is solid at.
@@ -227,13 +285,13 @@ bool WallTextureTopNow(const seg_t *seg, int renderType, float th, float rowOfs,
 		if (rb == NULL) return false;
 		pegged = (lineFlags & ML_DONTPEGTOP) == 0;
 		refCeil = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::ceiling));
-		refFloor = FIXED2FLOAT(rb->rc.GetPlaneTexZ(sector_t::ceiling));
+		refFloor = FIXED2FLOAT(rb->rc.GetPlaneTexZ(sector_t::ceiling)) + FarSectorRise(seg);
 	}
 	else if (renderType == RENDERWALL_BOTTOM)
 	{
 		if (rb == NULL) return false;
 		pegged = (lineFlags & ML_DONTPEGBOTTOM) != 0;
-		refCeil = FIXED2FLOAT(rb->rc.GetPlaneTexZ(sector_t::floor));
+		refCeil = FIXED2FLOAT(rb->rc.GetPlaneTexZ(sector_t::floor)) + FarSectorRise(seg);
 		refFloor = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::floor));
 		// [rc4l] The lower texture's extra term, which no other part has: a pegged lower continues
 		// the picture down from the wall above it, so its reference reaches to the front sector's
@@ -241,7 +299,7 @@ bool WallTextureTopNow(const seg_t *seg, int renderType, float th, float rowOfs,
 		const bool bothSky = rf->rc.GetTexture(sector_t::ceiling) == skyflatnum &&
 			rb->rc.GetTexture(sector_t::ceiling) == skyflatnum;
 		vOffset = FIXED2FLOAT(rf->rc.GetPlaneTexZ(sector_t::floor) -
-			(bothSky ? rb->rc.GetPlaneTexZ(sector_t::ceiling) : rf->rc.GetPlaneTexZ(sector_t::ceiling)));
+			(bothSky ? rb->rc.GetPlaneTexZ(sector_t::ceiling) : rf->rc.GetPlaneTexZ(sector_t::ceiling))) - (bothSky ? FarSectorRise(seg) : 0.f);
 	}
 	else if (twoSidedMid)
 	{
@@ -293,6 +351,8 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 	if (!mirrorFace && renderType == RENDERWALL_M1S && zx::levelmesh::ComputeIsMirrorWall(seg->linedef->rc.special, true, r_mirrors)) return false;
 	// [Doruk-Aksoy] Nor has a wall copying a sector portal, which HWWall::Process hands to SkyLine.
 	if (renderType == RENDERWALL_M1S && zx::portaltable::ComputeWallShowsPortal(true, seg->linedef->rc.special, seg->linedef->rc.portaltransferred)) return false;
+	// [Doruk-Aksoy] Nor has a line portal's window, which the portal pass draws.
+	if (renderType == RENDERWALL_M1S && IsPortalWindow(seg)) return false;
 
 	int texpos = side_t::mid;
 	if (!PartOf(renderType, texpos)) { g_fbSpecial++; g_fellBack++; return false; }

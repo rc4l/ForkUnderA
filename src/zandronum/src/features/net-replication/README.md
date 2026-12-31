@@ -7,7 +7,7 @@ when it changes, and the `SERVERCOMMANDS_*` calls game code still makes for ever
 
 The families are the ones clients never compute for themselves: a sector's flats, colour, fade, gravity,
 friction, reflection, scale, rotation, special, each plane's own terrain (ACS `SetSectorTerrain`) and its own damage (features/sector-damage); a line's alpha, the flags clients move and draw by
-(`features/net-protocol/lineflags.h`), its six textures and its automap style (`Line_SetAutomapStyle`, features/line-specials); a side's flags. Movers, lights, scrollers and
+(`features/net-protocol/lineflags.h`), its six textures, its automap style (`Line_SetAutomapStyle`, features/line-specials) and where its portal leads (`Line_SetPortalTarget`, features/portals); a side's flags. Movers, lights, scrollers and
 polyobjects run on clients too and keep their own sends.
 
 - Game code marks the row it changed (`TouchSector`, `TouchLine`, `TouchSide`) where it used to send a

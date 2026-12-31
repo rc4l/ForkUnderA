@@ -63,7 +63,7 @@ SentEnded Sample() { return { 0x0102, 0x0304, 0x0506, { -65536, 131072, 196608 }
 TEST(FuaThingEndedWire, IsAppendedAfterTheLastExistingCommand)
 {
 	EXPECT_EQ(122, SVC2_FUAPLAYERBODY);
-	EXPECT_EQ(123, SVC2_FUATHINGENDED);
+	EXPECT_EQ(125, SVC2_FUATHINGENDED);
 	EXPECT_LT(SVC2_FUATHINGENDED, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
@@ -73,7 +73,7 @@ TEST(FuaThingEndedWire, GoldenAStillThingsTwoStates)
 	Wire wire;
 	WriteEnded(wire, Sample());
 	const BYTE bytes[] = {
-		232, 123,				// SVC_EXTENDEDCOMMAND, SVC2_FUATHINGENDED
+		232, 125,				// SVC_EXTENDEDCOMMAND, SVC2_FUATHINGENDED
 		0x02, 0x01,				// the id it had
 		0x04, 0x03,				// its class
 		0x06, 0x05,				// the tic, as that tic's snapshot is stamped

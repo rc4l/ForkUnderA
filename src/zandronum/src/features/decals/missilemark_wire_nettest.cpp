@@ -59,8 +59,8 @@ const SentMark kCeiling = { 0x0102, 5, { 65536, 0, -65536 }, true, true, false, 
 
 TEST(FuaMissileMarkWire, IsAppendedAfterTheLastExistingCommand)
 {
-	EXPECT_EQ(123, SVC2_FUATHINGENDED);
-	EXPECT_EQ(124, SVC2_FUAMISSILEMARK);
+	EXPECT_EQ(125, SVC2_FUATHINGENDED);
+	EXPECT_EQ(126, SVC2_FUAMISSILEMARK);
 	EXPECT_LT(SVC2_FUAMISSILEMARK, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
@@ -70,7 +70,7 @@ TEST(FuaMissileMarkWire, GoldenAWallsMark)
 	Wire wire;
 	WriteMark(wire, kWall);
 	const BYTE bytes[] = {
-		232, 124,				// SVC_EXTENDEDCOMMAND, SVC2_FUAMISSILEMARK
+		232, 126,				// SVC_EXTENDEDCOMMAND, SVC2_FUAMISSILEMARK
 		0x02, 0x01,				// the missile's class
 		0x70, 0x11, 0x01, 0x00,	// the side it struck
 		0x00, 0x00, 0xFF, 0xFF,	// where
@@ -87,7 +87,7 @@ TEST(FuaMissileMarkWire, GoldenACeilingsMark)
 	Wire wire;
 	WriteMark(wire, kCeiling);
 	const BYTE bytes[] = {
-		232, 124,
+		232, 126,
 		0x02, 0x01,
 		0x05, 0x00, 0x00, 0x00,	// the sector
 		0x00, 0x00, 0x01, 0x00,	// where, the height over the plane that holds it

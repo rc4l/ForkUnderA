@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <iterator>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <stdarg.h>
 #include <time.h>
@@ -164,6 +165,7 @@
 #include "features/change-model/changemodel.h"   // [Doruk-Aksoy] SendTo, the models A_ChangeModel changed
 #include "features/net-webrtc/zx_webrtc.h"   // [rc4l] HandleOffer and IsPeer, for browser players
 #include "features/account-sessions/accountsessions.h"
+#include "features/join-admission/joinadmission.h"
 #include "features/level-exit/levelexit.h"
 #include "features/player-leaving/playerleaving.h"
 #include "features/net-webrtc/computation/webrtcpolicy_compute.h"   // [rc4l] ComputeClientPacketSize
@@ -491,6 +493,12 @@ void SERVER_Construct( void )
 		const std::string root = zx::Identity_ConfigRoot( );
 		if ( !zx::Identity_InitServer( root.c_str( )))
 			Printf( TEXTCOLOR_RED "No server identity, so nobody will be able to authenticate.\n" );
+
+		// [Doruk-Aksoy] features/join-admission: what this run's cookies are made with.
+		zx::Bytes secret;
+		if ( !zx::Identity_RandomBytes( zx::joinadmission::kSecretBytes, secret ))
+			secret.clear( );
+		zx::joinadmission::SetSecret( secret );
 	}
 
 	const char	*pszPort;
@@ -1212,6 +1220,13 @@ void SERVER_CheckTimeouts( void )
 
 	for ( ulIdx = 0; ulIdx < MAXPLAYERS; ulIdx++ )
 	{
+		// [Doruk-Aksoy] features/join-admission: one let past its address's limit has a short while to prove its account.
+		if ( zx::joinadmission::ExtraExpired( ulIdx ))
+		{
+			SERVER_ClientError( ulIdx, NETWORK_ERRORCODE_TOOMANYCONNECTIONSFROMIP, false );
+			continue;
+		}
+
 		if ( SERVER_IsValidClient( ulIdx ) == false )
 		{
 			if ( !sv_noplayertimeout && ( g_aClients[ulIdx].State != CLS_FREE )
@@ -1954,10 +1969,9 @@ static void server_AnswerLauncherQuery( BYTESTREAM_s *pByteStream )
 	static_assert( zx::kLauncherQueryExtendedInfo == SQF_EXTENDED_INFO,
 		"launcherquery_compute.h mirrors SQF_EXTENDED_INFO" );
 
-	// If either this IP is in our flood protection queue, or the queue is full (DOS), ignore the
-	// request.
-	if ( g_floodProtectionIPQueue.isFull( )
-		|| g_floodProtectionIPQueue.addressInQueue( NETWORK_GetFromAddress( )))
+	// If this IP is in our flood protection queue, ignore the request.
+	// [Doruk-Aksoy] A full queue takes no more addresses, and shuts nobody else out (features/join-admission).
+	if ( g_floodProtectionIPQueue.addressInQueue( NETWORK_GetFromAddress( )))
 		return;
 
 	const ptrdiff_t left = pByteStream->pbStreamEnd - pByteStream->pbStream;
@@ -2001,6 +2015,44 @@ void SERVER_SendWebRtcAnswer( unsigned int requestId, const char *sdp, const NET
 
 //*****************************************************************************
 //
+// [Doruk-Aksoy] Whether the console may show another line about an address nobody checked, ten each ten seconds, since forged ones cost nothing to send.
+static bool server_MayPrintUnchecked( void )
+{
+	static zx::webrtc::RelayWindow window;
+	return sv_printconnectionmessages && zx::webrtc::ComputeTakeRelayToken( window, I_MSTime( ), 10, 10000 );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/join-admission: tells an address nobody checked why it cannot join, keeping nothing of it and never sending more than it sent.
+static void server_RefuseUnchecked( const NETADDRESS_s &Address, const char *pszMessage, ULONG ulErrorCode, const char *pszDetail = NULL )
+{
+	// [Doruk-Aksoy] The header, its sequence, the command and the code, as SERVER_ConnectionError writes them.
+	const size_t answerBytes = 7 + ( pszDetail ? strlen( pszDetail ) + 1 : 0 );
+	if ( zx::joinadmission::ComputeAnswerFits( answerBytes, NETWORK_GetReceivedWireSize( )))
+		SERVER_ConnectionError( Address, server_MayPrintUnchecked( ) ? pszMessage : NULL, ulErrorCode, pszDetail );
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] features/join-admission: asks an unchecked address to ask again with this cookie; unreliable, since a sequenced packet would take the number of the connection's first one.
+static void server_SendCookie( const NETADDRESS_s &Address, const zx::joinadmission::CookieBytes &cookie )
+{
+	NETBUFFER_s	TempBuffer;
+	TempBuffer.Init( MAX_UDP_PACKET, BUFFERTYPE_WRITE );
+	TempBuffer.ByteStream.WriteByte( SVC_UNRELIABLEPACKET );
+	TempBuffer.ByteStream.WriteByte( SVC_EXTENDEDCOMMAND );
+	TempBuffer.ByteStream.WriteByte( SVC2_FUACONNECTCOOKIE );
+	for ( const unsigned char byte : cookie )
+		TempBuffer.ByteStream.WriteByte( byte );
+
+	if (( cookie.empty( ) == false ) && zx::joinadmission::ComputeAnswerFits( TempBuffer.CalcSize( ), NETWORK_GetReceivedWireSize( )))
+		NETWORK_LaunchPacket( &TempBuffer, Address, false );
+	TempBuffer.Free( );
+}
+
+//*****************************************************************************
+//
 void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 {
 	LONG	lCommand;
@@ -2009,8 +2061,9 @@ void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 	if ( zx::nettransport::ComputeFromOwnSocket( server_SocketAddressOf( NETWORK_GetFromAddress( )), server_SocketAddressOf( NETWORK_GetCachedLocalAddress( ))))
 		return;
 
-	// If either this IP is in our flood protection queue, or the queue is full (DOS), ignore the request.
-	if ( g_floodProtectionIPQueue.isFull( ) || g_floodProtectionIPQueue.addressInQueue( NETWORK_GetFromAddress( )))
+	// If this IP is in our flood protection queue, ignore the request.
+	// [Doruk-Aksoy] A full queue takes no more addresses, and shuts nobody else out (features/join-admission).
+	if ( g_floodProtectionIPQueue.addressInQueue( NETWORK_GetFromAddress( )))
 		return;
 
 	lCommand = pByteStream->ReadByte();
@@ -2035,7 +2088,8 @@ void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 	if ( lCommand != CLCC_ATTEMPTCONNECTION )
 	{
 		// If the client sends a game command now, he's probably thinking he's still in a game, but isn't. Ignore those.
-		if (( lCommand >= CLC_USERINFO ) && ( lCommand < NUM_CLIENT_COMMANDS ))
+		// [Doruk-Aksoy] Or still in the middle of joining, when his slot was given away.
+		if (( lCommand >= CLCC_ATTEMPTAUTHENTICATION ) && ( lCommand < NUM_CLIENT_COMMANDS ))
 			return;
 
 		switch ( lCommand )
@@ -2109,10 +2163,9 @@ void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 		default:
 
 			// [SB]
-			if ( sv_printconnectionmessages )
-				Printf( "Unknown challenge (%d) from %s. Ignoring IP for 10 seconds.\n", static_cast<int> (lCommand), NETWORK_GetFromAddress().ToString() );
-			// [BB] Block all further challenges of this IP for ten seconds to prevent log flooding.
-			SERVER_IgnoreIP( NETWORK_GetFromAddress( ));
+			// [Doruk-Aksoy] The lines are limited instead of the IP being ignored, since a forged packet would have a real player ignored.
+			if ( server_MayPrintUnchecked( ))
+				Printf( "Unknown challenge (%d) from %s.\n", static_cast<int> (lCommand), NETWORK_GetFromAddress().ToString() );
 
 #ifdef CREATE_PACKET_LOG
 			server_LogPacket(pByteStream,  NETWORK_GetFromAddress( ), "Unknown connection challenge.");
@@ -2133,37 +2186,70 @@ void SERVER_DetermineConnectionType( BYTESTREAM_s *pByteStream )
 //
 void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 {
-	LONG			lClient;
-	FString			clientVersion;
-	FString			clientPassword;
+	LONG			lClient = bNewPlayer ? -1 : g_lCurrentClient;
 	char			szServerPassword[MAX_NETWORK_STRING];
-	int				clientNetworkGameVersion;
 	IPStringArray	szAddress;
-	ULONG			ulIdx;
-	NETADDRESS_s	AddressFrom;
-	bool			bAdminClientConnecting;
 
 	// Grab the IP address of the packet we've just received.
-	AddressFrom = NETWORK_GetFromAddress( );
+	const NETADDRESS_s AddressFrom = NETWORK_GetFromAddress( );
 
-	// [RC] Prevent the fakeplayers exploit. 
+	// [Doruk-Aksoy] features/join-admission: all of the request is read before any of it is judged, and nothing after it is.
+	const zx::joinadmission::ConnectRequest request = zx::joinadmission::ReadRequest( pByteStream );
+	pByteStream->pbStream = pByteStream->pbStreamEnd;
+
+	// [BB] Hijack the player name cleaning system to get rid of inappropriate chars in the version string.
+	// Tampered clients can put in anything here!
+	// [AK] V_CleanPlayerName also truncates the string if it's longer than MAXPLAYERNAMEBUFFER, but under
+	// normal circumstances, the version string should never be this long anyways.
+	FString clientVersion = request.version;
+	V_CleanPlayerName ( clientVersion, false );
+	// [BB] Version strings also will never be incredibly long.
+	clientVersion = clientVersion.Left ( 32 );
+
+	// Make sure the version matches.
+	// [Doruk-Aksoy] Before the cookie, which another version could not read, and with no slot touched, the sender being unchecked.
+	if ( stricmp( clientVersion.GetChars(), DOTVERSIONSTR ) != 0 )
 	{
-		// [RC] Count how many other clients are using this IP.
-		ULONG ulOtherClientsFromIP = 0;
-		for ( ulIdx = 0; ulIdx < MAXPLAYERS; ulIdx++ )
-		{
-			if ( AddressFrom.CompareNoPort( g_aClients[ulIdx].Address ))
-				ulOtherClientsFromIP++;
-		}
-
-		// [RC] Kick if necessary.
-		if ( sv_maxclientsperip > 0 && (static_cast<LONG>(ulOtherClientsFromIP) >= sv_maxclientsperip) )
-		{
-			// Printf( "Connection from %s refused: too many connections from that IP. (sv_maxclientsperip is %d.)", AddressFrom.ToString(), *sv_maxclientsperip );
-			SERVER_ConnectionError( AddressFrom, "Too many connections from this IP.", NETWORK_ERRORCODE_TOOMANYCONNECTIONSFROMIP );
-			return;
-		}
+		server_RefuseUnchecked( AddressFrom, "Incorrect version.", NETWORK_ERRORCODE_WRONGVERSION, DOTVERSIONSTR );
+#ifdef CREATE_PACKET_LOG
+		server_LogPacket(pByteStream,  NETWORK_GetFromAddress( ), "Wrong version.");
+#endif
+		return;
 	}
+
+	// Make sure the network game version matches.
+	// [rc4l] The whole revision the client sent, since a byte of it matched one mismatched build in 256.
+	if ( GetRevisionNumber( ) != request.revision )
+	{
+		server_RefuseUnchecked( AddressFrom, "Incorrect protocol version.", NETWORK_ERRORCODE_WRONGPROTOCOLVERSION, GetVersionStringRev( ));
+#ifdef CREATE_PACKET_LOG
+		server_LogPacket(pByteStream,  NETWORK_GetFromAddress( ), "Wrong netcode version.");
+#endif
+		return;
+	}
+
+	// [Doruk-Aksoy] A client that could not make its half of the challenge leaves it out.
+	if ( request.whole == false )
+	{
+		server_RefuseUnchecked( AddressFrom, "Incomplete connection request.", NETWORK_ERRORCODE_IDENTITYREJECTED );
+		return;
+	}
+
+	// [Doruk-Aksoy] features/join-admission: an address that never answered gets no slot and no signature, and does nothing to the client already there.
+	if ( zx::joinadmission::CookieValid( AddressFrom, request ) == false )
+	{
+		server_SendCookie( AddressFrom, zx::joinadmission::CookieFor( AddressFrom, request ));
+		return;
+	}
+
+	// [RC] Prevent the fakeplayers exploit.
+	const zx::joinadmission::Admission admission = zx::joinadmission::Decide( AddressFrom, lClient );
+	if ( admission == zx::joinadmission::Admission::Refuse )
+	{
+		SERVER_ConnectionError( AddressFrom, "Too many connections from this IP.", NETWORK_ERRORCODE_TOOMANYCONNECTIONSFROMIP );
+		return;
+	}
+	const bool bExtra = ( admission != zx::joinadmission::Admission::Normal );
 
 	if ( bNewPlayer )
 	{
@@ -2172,68 +2258,51 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 		// localhost, i.e. 127.0.0.1. If it does, we allow a connect even in case of
 		// SERVER_CountPlayers( true ) >= sv_maxclients as long as SERVER_FindFreeClientSlot( )
 		// finds a free slot.
-		bAdminClientConnecting = false;
-		if ( g_AdminIPList.isIPInList ( AddressFrom ) )
-			bAdminClientConnecting = true;
+		const bool bAdminClientConnecting = g_AdminIPList.isIPInList ( AddressFrom );
+		const ULONG ulNumPlayers = SERVER_CountPlayers( true );
+		const bool bFull = ( ulNumPlayers >= static_cast<unsigned> (sv_maxclients) ) && !bAdminClientConnecting;
 
 		// Try to find a player slot for the connecting client.
 		lClient = SERVER_FindFreeClientSlot( );
 
+		// [Doruk-Aksoy] features/join-admission: where only the slots ran out, a connection that never proved its account gives way.
+		if (( lClient == -1 ) && !bFull && ( ulNumPlayers <= static_cast<unsigned> (sv_maxclients) ))
+		{
+			const int yielding = zx::joinadmission::WhoYields( bExtra );
+			if ( yielding >= 0 )
+			{
+				SERVER_ClientError( yielding, NETWORK_ERRORCODE_SERVERISFULL, false );
+				lClient = SERVER_FindFreeClientSlot( );
+			}
+		}
+
 		// If the server is full, send him a packet saying that it is.
-		if (( lClient == -1 ) || ( SERVER_CountPlayers( true ) >= static_cast<unsigned> (sv_maxclients) && !bAdminClientConnecting ))
+		if (( lClient == -1 ) || bFull )
 		{
 			// Tell the client a packet saying the server is full.
 			SERVER_ConnectionError( AddressFrom, "Server is full.", NETWORK_ERRORCODE_SERVERISFULL );
-
-			// [rc4l] The version, the password, the connect flags and the revision, as CLIENT_AttemptConnection writes them; it read three bytes where two were sent.
-			pByteStream->ReadString();
-			pByteStream->ReadString();
-			pByteStream->ReadByte();
-			pByteStream->ReadLong();
-			// [BB] Lump authentication string.
-			pByteStream->ReadString();
-			// [Kaori-Chani] The dictionary id the client writes between the two.
-			pByteStream->ReadLong();
-			// [rc4l] And the identity fields, so this drain still matches what a client sends.
-			for ( size_t i = 0; i < zx::kNonceBytes + zx::kKeyBytes; ++i )
-				pByteStream->ReadByte();
 			return;
 		}
 	}
-	else
-		lClient = g_lCurrentClient;
+
+	// [Doruk-Aksoy] Whether this starts a connection, where a repeated request only goes on with one that is pending.
+	const bool bFresh = bNewPlayer || ( g_aClients[lClient].State >= CLS_AUTHENTICATED_BUT_OUTDATED_MAP );
 
 	if ( g_aClients[lClient].State >= CLS_SPAWNED_BUT_NEEDS_AUTHENTICATION )
 		SERVER_DisconnectClient( lClient, false, true, LEAVEREASON_RECONNECT );
 
-	// Read in the client version info.
-	clientVersion = pByteStream->ReadString();
-	// [BB] Hijack the player name cleaning system to get rid of inappropriate chars in the version string.
-	// Tampered clients can put in anything here!
-	// [AK] V_CleanPlayerName also truncates the string if it's longer than MAXPLAYERNAMEBUFFER, but under
-	// normal circumstances, the version string should never be this long anyways.
-	V_CleanPlayerName ( clientVersion, false );
-	// [BB] Version strings also will never be incredibly long.
-	clientVersion = clientVersion.Left ( 32 );
-
 	// Read in the client's password.
-	clientPassword = pByteStream->ReadString();
+	FString clientPassword = request.password;
 	clientPassword.ToUpper();
 
-	// [BB] Read in the client connection flags.
-	const int connectFlags = pByteStream->ReadByte();
+	// Read in whether or not the client wants to start as a spectator.
+	g_aClients[lClient].bWantStartAsSpectator = !!( request.connectFlags & CCF_STARTASSPECTATOR );
 
 	// Read in whether or not the client wants to start as a spectator.
-	g_aClients[lClient].bWantStartAsSpectator = !!( connectFlags & CCF_STARTASSPECTATOR );
-
-	// Read in whether or not the client wants to start as a spectator.
-	g_aClients[lClient].bWantNoRestoreFrags = !!( connectFlags & CCF_DONTRESTOREFRAGS );
+	g_aClients[lClient].bWantNoRestoreFrags = !!( request.connectFlags & CCF_DONTRESTOREFRAGS );
 
 	// [BB] Save whether the clients wants his country to be hidden.
-	g_aClients[lClient].bWantHideCountry = !!( connectFlags & CCF_HIDECOUNTRY );
-
-	// Read in the client's network game version.
-	clientNetworkGameVersion = pByteStream->ReadLong();
+	g_aClients[lClient].bWantHideCountry = !!( request.connectFlags & CCF_HIDECOUNTRY );
 
 	g_aClients[lClient].SavedPackets.Clear();
 	g_aClients[lClient].PacketBuffer.Clear();
@@ -2243,42 +2312,20 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// [SB] Only print if sv_printconnectionmessages is enabled.
 	// We still see the player's IP when the "<player> has connected" message is printed once they're in the game.
 	if ( sv_printconnectionmessages )
-		Printf( "Connect (v%s): %s\n", clientVersion.GetChars(), NETWORK_GetFromAddress().ToString() );
+		Printf( "Connect (v%s): %s\n", clientVersion.GetChars(), AddressFrom.ToString() );
 
 	// Setup the client.
 	g_aClients[lClient].State = CLS_CHALLENGE;
 	g_aClients[lClient].Address = AddressFrom;
+	zx::joinadmission::Accepted( lClient, bFresh, admission );
 	// [rc4l] features/net-webrtc: a browser's packets are capped, so its data channel carries each in one chunk.
 	g_aClients[lClient].ulMaxPacketSize = zx::webrtc::ComputeClientPacketSize( g_ulMaxPacketSize, zx::webrtc::IsPeer( AddressFrom ));
-
-	{
-		// Make sure the version matches.
-		if ( stricmp( clientVersion.GetChars(), DOTVERSIONSTR ) != 0 )
-		{
-			SERVER_ClientError( lClient, NETWORK_ERRORCODE_WRONGVERSION );
-#ifdef CREATE_PACKET_LOG
-			server_LogPacket(pByteStream,  NETWORK_GetFromAddress( ), "Wrong version.");
-#endif
-			return;
-		}
-	}
-
-	// Make sure the network game version matches.
-	// [rc4l] The whole revision the client sent, since a byte of it matched one mismatched build in 256.
-	if ( GetRevisionNumber( ) != clientNetworkGameVersion )
-	{
-		SERVER_ClientError( lClient, NETWORK_ERRORCODE_WRONGPROTOCOLVERSION );
-#ifdef CREATE_PACKET_LOG
-		server_LogPacket(pByteStream,  NETWORK_GetFromAddress( ), "Wrong netcode version.");
-#endif
-
-		return;
-	}
 
 	// Client is now in the loop, prevent from a early timeout
 	// [BB] Only do this if this is actually a new player connecting. Otherwise it
 	// could be abused to keep non-finished connections alive.
-	if ( bNewPlayer )
+	// [Doruk-Aksoy] Or one that starts over, whose silence belonged to the game that crashed.
+	if ( bFresh )
 		g_aClients[lClient].ulLastCommandTic = g_aClients[lClient].ulLastGameTic = gametic;
 
 	// Check if we require a password to join this server.
@@ -2305,11 +2352,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 		return;
 	}
 
-	// [rc4l] Read before it is judged, rather than inside the condition where sv_pure being off
-	// would short-circuit it away and leave everything after it reading from the wrong offset.
-	const FString clientLumpChecksum = pByteStream->ReadString();
-
-	if ( sv_pure && !NETWORK_IsAcceptedLumpChecksum( clientLumpChecksum.GetChars() ))
+	if ( sv_pure && !NETWORK_IsAcceptedLumpChecksum( request.lumpChecksum.GetChars() ))
 	{
 		// Client fails the lump authentication.
 		SERVER_ClientError( lClient, NETWORK_ERRORCODE_PROTECTED_LUMP_AUTHENTICATIONFAILED );
@@ -2317,17 +2360,15 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	}
 
 	// [KI] Ported from zandronum@65c18dca9d3cd2a2f9624dc90daa56991ecac303 with zandronum@1caada743db48a07d712817cef9e5439bc099512: both ends must compress against the same zstddict, so a mismatch is refused before the client counts as connected.
-	const auto zstdDictId = static_cast<unsigned>( pByteStream->ReadLong() );
-
 	// [SB] A matching Zstandard dictionary is required.
-	if ( zstdDictId != NETWORK_GetZstdDictId() )
+	if ( request.zstdDictId != NETWORK_GetZstdDictId() )
 	{
 		SERVER_ClientError( lClient, NETWORK_ERRORCODE_WRONGZSTDDICTIONARY );
 		return;
 	}
 
 	// [rc4l] Anonymous accounts: mint this slot's challenge, or replay the one it already has.
-	if ( SERVER_FuaAuthReadHello( lClient, pByteStream ) == false )
+	if ( SERVER_FuaAuthTakeHello( lClient, request.nonce, request.ephemeral ) == false )
 	{
 		SERVER_ClientError( lClient, NETWORK_ERRORCODE_IDENTITYREJECTED );
 		return;
@@ -2671,14 +2712,17 @@ bool SERVER_GetUserInfo( BYTESTREAM_s *byteStream, bool allowKick, bool enforceR
 
 //*****************************************************************************
 //
-void SERVER_ConnectionError( NETADDRESS_s Address, const char *pszMessage, ULONG ulErrorCode )
+void SERVER_ConnectionError( NETADDRESS_s Address, const char *pszMessage, ULONG ulErrorCode, const char *pszDetail )
 {
+	// [Doruk-Aksoy] A client of any version reads its refusal by these numbers, so they never move.
+	static_assert(( SVC_HEADER == 3 ) && ( SVCC_ERROR == 2 ), "older clients read a refusal by these" );
+
 	NETBUFFER_s	TempBuffer;
 
 	TempBuffer.Init( MAX_UDP_PACKET, BUFFERTYPE_WRITE );
 
 	// Display error message locally in the console.
-	if ( sv_printconnectionmessages )
+	if ( pszMessage && sv_printconnectionmessages )
 		Printf( "Denied connection for %s: %s\n", Address.ToString(), pszMessage );
 
 	// Make sure the packet has a packet header. The client is expecting this!
@@ -2687,6 +2731,8 @@ void SERVER_ConnectionError( NETADDRESS_s Address, const char *pszMessage, ULONG
 
 	TempBuffer.ByteStream.WriteByte( SVCC_ERROR );
 	TempBuffer.ByteStream.WriteByte( ulErrorCode );
+	if ( pszDetail )
+		TempBuffer.ByteStream.WriteString( pszDetail );
 
 	// [AK] For the sake of reverse-compatibility with clients running older
 	// versions that don't support ZStd compression, always use Huffman encoding
@@ -2698,7 +2744,7 @@ void SERVER_ConnectionError( NETADDRESS_s Address, const char *pszMessage, ULONG
 
 //*****************************************************************************
 //
-void SERVER_ClientError( ULONG ulClient, ULONG ulErrorCode )
+void SERVER_ClientError( ULONG ulClient, ULONG ulErrorCode, bool bIgnoreAddress )
 {
 	g_aClients[ulClient].PacketBuffer.ByteStream.WriteByte( SVCC_ERROR );
 	g_aClients[ulClient].PacketBuffer.ByteStream.WriteByte( ulErrorCode );
@@ -2711,20 +2757,6 @@ void SERVER_ClientError( ULONG ulClient, ULONG ulErrorCode )
 	case NETWORK_ERRORCODE_WRONGPASSWORD:
 
 		printMessage.Format( "Incorrect password.\n" );
-		break;
-	case NETWORK_ERRORCODE_WRONGVERSION:
-
-		printMessage.Format( "Incorrect version.\n" );
-
-		// Tell the client what version this server using.
-		g_aClients[ulClient].PacketBuffer.ByteStream.WriteString( DOTVERSIONSTR );
-		break;
-	case NETWORK_ERRORCODE_WRONGPROTOCOLVERSION:
-
-		printMessage.Format( "Incorrect protocol version.\n" );
-
-		// Tell the client what version this server using.
-		g_aClients[ulClient].PacketBuffer.ByteStream.WriteString( GetVersionStringRev() );
 		break;
 	case NETWORK_ERRORCODE_BANNED:
 		{
@@ -2775,6 +2807,15 @@ void SERVER_ClientError( ULONG ulClient, ULONG ulErrorCode )
 
 		printMessage.Format( "The account is still on another server that shares this database, or the database stayed locked.\n" );
 		break;
+	// [Doruk-Aksoy] features/join-admission: the two a pending connection can be dropped for.
+	case NETWORK_ERRORCODE_TOOMANYCONNECTIONSFROMIP:
+
+		printMessage.Format( "Too many connections from this IP.\n" );
+		break;
+	case NETWORK_ERRORCODE_SERVERISFULL:
+
+		printMessage.Format( "Its account was not proven in time, and another client needed the slot.\n" );
+		break;
 	}
 
 	// Send the packet off.
@@ -2784,11 +2825,13 @@ void SERVER_ClientError( ULONG ulClient, ULONG ulErrorCode )
 	if ( sv_printconnectionmessages || g_aClients[ulClient].State >= CLS_SPAWNED_BUT_NEEDS_AUTHENTICATION )
 	{
 		Printf( "%s", printMessage.GetChars() );
-		Printf( "%s disconnected. Ignoring IP for 10 seconds.\n", g_aClients[ulClient].Address.ToString() );
+		Printf( "%s disconnected.%s\n", g_aClients[ulClient].Address.ToString(), bIgnoreAddress ? " Ignoring IP for 10 seconds." : "" );
 	}
 
 	// [BB] Block this IP for ten seconds to prevent log flooding.
-	SERVER_IgnoreIP( g_aClients[ulClient].Address );
+	// [Doruk-Aksoy] But not one dropped for its time or for another client, whose player may well try again.
+	if ( bIgnoreAddress )
+		SERVER_IgnoreIP( g_aClients[ulClient].Address );
 
 	// [BB] Be sure to properly disconnect the client.
 	SERVER_DisconnectClient( ulClient, false, false, LEAVEREASON_ERROR );
@@ -3617,6 +3660,7 @@ void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, L
 	playeringame[ulClient] = false;
 	zx::levelexit::PlayerLeft( int( ulClient ));	// [Doruk-Aksoy] features/level-exit
 	zx::accounts::Left( ulClient, OldState >= CLS_SPAWNED_BUT_NEEDS_AUTHENTICATION );	// [Doruk-Aksoy] features/account-sessions
+	zx::joinadmission::Left( ulClient );	// [Doruk-Aksoy] features/join-admission
 
 	// Run the disconnect scripts now that the player is leaving.
 	if ( bLeavesGame )
@@ -4960,7 +5004,9 @@ void SERVER_SyncServerModCVars ( const int PlayerToSync )
 //
 void SERVER_IgnoreIP( NETADDRESS_s Address )
 {
-	g_floodProtectionIPQueue.addAddress( Address, g_GameTime / 1000 );
+	// [Doruk-Aksoy] A full queue keeps the addresses it has rather than let new ones push them out.
+	if ( g_floodProtectionIPQueue.isFull( ) == false )
+		g_floodProtectionIPQueue.addAddress( Address, g_GameTime / 1000 );
 }
 
 //*****************************************************************************

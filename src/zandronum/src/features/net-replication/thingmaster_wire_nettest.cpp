@@ -28,7 +28,7 @@ void WriteMaster(Wire &wire, int actor, int master)
 
 TEST(FuaSetThingMasterWire, IsAppendedAfterTheLastExistingCommand)
 {
-	EXPECT_EQ(125, SVC2_FUASETTHINGMASTER);
+	EXPECT_EQ(127, SVC2_FUASETTHINGMASTER);
 	EXPECT_LT(SVC2_FUASETTHINGMASTER, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
@@ -37,7 +37,7 @@ TEST(FuaSetThingMasterWire, GoldenAHatAndItsWearer)
 {
 	Wire wire;
 	WriteMaster(wire, 0x0203, 1);
-	const BYTE bytes[] = { 232, 125, 0x03, 0x02, 0x01, 0x00 };
+	const BYTE bytes[] = { 232, 127, 0x03, 0x02, 0x01, 0x00 };
 	ASSERT_EQ(sizeof(bytes), wire.written());
 	EXPECT_EQ(0, std::memcmp(wire.buf.data(), bytes, sizeof(bytes)));
 }

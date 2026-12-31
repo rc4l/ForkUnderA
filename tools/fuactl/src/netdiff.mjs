@@ -92,7 +92,8 @@ export function diffMap(server, client, { tolerance = DEFAULT_TOLERANCE } = {}) 
   const sl = server.lines || [], cl = client.lines || [];
   for (let i = 0; i < Math.min(sl.length, cl.length); i++) {
     const a = sl[i], b = cl[i];
-    const fields = ["alpha", "flags"].filter((f) => a[f] !== b[f]).map((f) => `${f} ${a[f]}/${b[f]}`);
+    // [Doruk-Aksoy] And where its portal leads, none from an engine older than it.
+    const fields = ["alpha", "flags", "portal"].filter((f) => a[f] !== b[f]).map((f) => `${f} ${a[f]}/${b[f]}`);
     if (fields.length) out.push({ kind: "line", i: a.i, what: `line ${a.i}: ${fields.join(", ")} (server/client)` });
   }
   return out;
@@ -114,13 +115,14 @@ export async function recordServerHistory(sc, { seconds = 2, sleep = cap.sleep, 
 // [Doruk-Aksoy] Tics a client may be behind the last one it heard of, since it applies what reached it late over the tics after: 3 at most in 3759 readings at 100 ms ping.
 export const MOST_BEHIND = 5;
 
-// [Doruk-Aksoy] One reading of a client's moving actors against the server's, all of them at the one tic that fits them best; null where the client heard of another tic while it was read or the server was not recorded at one of those it may be at.
-export function movingDiff(history, { net, actors, still }, { tolerance = DEFAULT_TOLERANCE } = {}) {
+// [Doruk-Aksoy] One reading of a client's moving actors against the server's, all of them at the one tic that fits them best; null where the client heard of another tic while it was read or the server was not recorded at one of those it may be at. `among` takes the actors that count.
+export function movingDiff(history, { net, actors, still }, { tolerance = DEFAULT_TOLERANCE, among = () => true } = {}) {
   const at = Array.from({ length: MOST_BEHIND + 1 }, (_, back) => history.find((s) => s.tic === net.serverTic - back));
   if (!still || at.includes(undefined)) return null;
   const skip = new Set(actors.filter((a) => a.player === net.consoleplayer).map((a) => a.netid));
   const worst = (diffs) => Math.max(0, ...diffs.map((d) => d.apart ?? Infinity));
-  return at.map((s) => diffActors(s.actors, actors, { tolerance, skip })).reduce((best, d) => (worst(d) < worst(best) ? d : best));
+  const seen = actors.filter(among);
+  return at.map((s) => diffActors(s.actors.filter(among), seen, { tolerance, skip })).reduce((best, d) => (worst(d) < worst(best) ? d : best));
 }
 
 // [Doruk-Aksoy] The clients read over and over while the server is recorded: a function from movingDiff's options to every client's readings that could be judged, so one watch answers several questions.

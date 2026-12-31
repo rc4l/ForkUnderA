@@ -28,17 +28,17 @@ uint32_t ComputeTurned(uint32_t facing, uint32_t wanted, uint32_t most)
 	return wanted - facing < 0x80000000u ? facing + most : facing - most;
 }
 
-int ComputeStride(uint32_t apart)
+int ComputeStride(uint32_t apart, int least)
 {
 	const uint32_t all = 45 * kDegree, none = 120 * kDegree;
 	if (apart <= all)
 		return 256;
-	return apart >= none ? 0 : (int)((uint64_t)(none - apart) * 256 / (none - all));
+	return apart >= none ? least : std::max(least, (int)((uint64_t)(none - apart) * 256 / (none - all)));
 }
 
-int ComputeStrideNear(uint32_t apart, uint32_t turn, int64_t distance, int64_t stride)
+int ComputeStrideNear(uint32_t apart, uint32_t turn, int64_t distance, int64_t stride, int least)
 {
-	const int whole = ComputeStride(apart);
+	const int whole = ComputeStride(apart, least);
 	// [Doruk-Aksoy] Steps left to the point against steps the turn still takes.
 	if (apart <= turn || turn == 0 || distance >= stride * (int64_t)(apart / turn + 1))
 		return whole;

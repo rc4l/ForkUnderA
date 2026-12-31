@@ -698,15 +698,17 @@ TEST(FlatMeshCompute, EachMirrorViewKeepsTheSkyWallsItsWalkSaw)
 	EXPECT_FALSE(ComputeTakesSkyViewpoint(kSkyCaptureSkybox, false));
 }
 
-// [Doruk-Aksoy] A skybox turns nothing over, so only the mirrors of a path count.
+// [Doruk-Aksoy] A skybox turns nothing over, nor does a line portal, so only the mirrors of a path count.
 TEST(FlatMeshCompute, APathIsMirroredByAnOddNumberOfMirrors)
 {
-	const int path[4] = { 10, ComputeSkyboxStep(3), 0, 20 };
-	EXPECT_FALSE(ComputePathMirrored(path, 0));
-	EXPECT_TRUE(ComputePathMirrored(path, 1));
-	EXPECT_TRUE(ComputePathMirrored(path, 2));
-	EXPECT_FALSE(ComputePathMirrored(path, 3));
-	EXPECT_TRUE(ComputePathMirrored(path, 4));
+	const auto portal = [](int line) { return line == 30; };
+	const int path[5] = { 10, ComputeSkyboxStep(3), 0, 30, 20 };
+	EXPECT_FALSE(ComputePathMirrored(path, 0, portal));
+	EXPECT_TRUE(ComputePathMirrored(path, 1, portal));
+	EXPECT_TRUE(ComputePathMirrored(path, 2, portal));
+	EXPECT_FALSE(ComputePathMirrored(path, 3, portal));
+	EXPECT_FALSE(ComputePathMirrored(path, 4, portal));
+	EXPECT_TRUE(ComputePathMirrored(path, 5, portal));
 }
 
 // [rc4l] WDI01: the stacked view drew rooftops GL's walk through the stack never reached, as roof slabs over the courtyard's walls.

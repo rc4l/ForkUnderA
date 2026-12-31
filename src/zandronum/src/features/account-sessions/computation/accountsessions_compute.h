@@ -28,6 +28,10 @@ struct JoinFacts
 	int otherSilentTics = -1;
 	// [Doruk-Aksoy] Whether the account's leave scripts here may still be saving.
 	bool leaving = false;
+	// [Doruk-Aksoy] Whether it was let past its address's limit (features/join-admission) and nothing of its account's makes room for it.
+	bool overLimit = false;
+	// [Doruk-Aksoy] Whether that was for a connection which only may be gone, so that one heard again refuses it as the limit does.
+	bool early = false;
 	// [Doruk-Aksoy] Whether the shared file records which server an account is on, and how asking for this one went.
 	bool recorded = false;
 	DatabaseSessionState session = DatabaseSessionState::None;
@@ -42,6 +46,7 @@ enum class JoinStep
 	RefuseInUse,
 	Ask,
 	RefuseElsewhere,
+	RefuseTooMany,
 };
 
 JoinStep ComputeJoinStep(const JoinFacts &facts);

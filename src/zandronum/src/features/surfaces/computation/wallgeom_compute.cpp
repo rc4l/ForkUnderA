@@ -173,4 +173,15 @@ void ComputeWallPinch(const float *ztopIn, const float *zbottomIn, WallPinch &ou
 	}
 }
 
+bool ComputePortalWindow(const WallHeights &a, const WallHeights &b, float top[2], float bottom[2])
+{
+	const bool frontTop = !a.twoSided || (a.frontCeiling < a.backCeiling && b.frontCeiling < b.backCeiling);
+	const bool frontBottom = !a.twoSided || (a.frontFloor > a.backFloor && b.frontFloor > b.backFloor);
+	top[0] = frontTop ? a.frontCeiling : a.backCeiling;
+	top[1] = frontTop ? b.frontCeiling : b.backCeiling;
+	bottom[0] = frontBottom ? a.frontFloor : a.backFloor;
+	bottom[1] = frontBottom ? b.frontFloor : b.backFloor;
+	return top[0] > bottom[0] || top[1] > bottom[1];
+}
+
 }} // namespace zx::surfaces

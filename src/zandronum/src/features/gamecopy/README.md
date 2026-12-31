@@ -154,7 +154,7 @@ never reads what that tic is changing.
   `v_blend.cpp` `V_PlayerBlendLayers` (the screen blends one by one, added again by `AddScreenBlend`), and
   `g_shared/a_quake.cpp` `FQuakeState` with `StaticGetQuakes` and `StaticQuakeIntensities`, so a frame sums
   the quakes at its own point through the tic.
-- `fua_copy_monsters` prints where each living monster stands and between which places the last copied tic draws it.
+- `fua_copy_monsters` prints where each living monster, a client's mirrors too, stands and between which places the last copied tic draws it.
 - `fua_copy_check` ignores the seen bits the walks set on the live map (`ML_MAPPED`, `SECF_DRAWN`); `fua_seen_count`
   counts them, which `fuactl fixture seencheck` holds above zero on Vulkan alone. While it is on, a view GL does not
   draw moves the live game too (`CopyCheckOn`), so the blends are still held to the interpolations.
@@ -200,12 +200,12 @@ Generated from the field tables and the `ZX_SEAM` declarations; do not edit by h
 Copied by `features/gamecopy/fields.h`:
 
 - actor: `x`, `y`, `z`, `PrevX`, `PrevY`, `PrevZ`, `velx`, `vely`, `velz`, `angle`, `PrevAngle`, `pitch`, `roll`, `PrevRoll`, `sprite`, `frame`, `scaleX`, `scaleY`, `RenderStyle`, `renderflags`, `renderflags2`, `alpha`, `Translation`, `flags`, `flags2`, `flags3`, `flags5`, `state`, `tics`, `radius`, `renderradius`, `height`, `floorclip`, `floorz`, `ceilingz`, `Speed`, `Sector`, `fua_material`, `fua_materialSlot`, `subsector`, `reactiontime`, `health`
-- actor, worked out by the fill: `who`, `viewHider`, `id`, `type`, `target`, `nextInSector`, `shownSprite`, `shownScaleX`, `shownScaleY`, `visible`, `isPlayer`, `playerIndex`, `inventory`, `cameraIcon`, `bobPosition`, `bobStrength`, `fillcolor`, `attackRadius`, `attackHeight`, `attackRise`, `attackSides`, `playerBody`, `tintActive`, `tintTexture`, `modelFootprint`, `modelReach`, `spriteOffsetX`, `spriteOffsetY`, `viewYaw`, `viewPitch`, `viewRoll`, `absViewAngles`, `spriteAngleLock`, `spriteAngle`, `spriteRotation`, `halfTurned`, `reversed`, `prevPitch`, `prevScaleX`, `prevScaleY`, `prevAlpha`, `lightLevel`, `addLightLevel`, `visibleStartAngle`, `visibleEndAngle`, `visibleStartPitch`, `visibleEndPitch`, `angledRollOffset`, `changedModels`
+- actor, worked out by the fill: `who`, `viewHider`, `id`, `type`, `target`, `nextInSector`, `shownSprite`, `shownScaleX`, `shownScaleY`, `visible`, `isPlayer`, `playerIndex`, `inventory`, `cameraIcon`, `bobPosition`, `bobStrength`, `fillcolor`, `attackRadius`, `attackHeight`, `attackRise`, `attackSides`, `playerBody`, `tintActive`, `tintTexture`, `modelFootprint`, `modelReach`, `spriteOffsetX`, `spriteOffsetY`, `viewYaw`, `viewPitch`, `viewRoll`, `absViewAngles`, `leans`, `spriteAngleLock`, `spriteAngle`, `spriteRotation`, `halfTurned`, `reversed`, `prevPitch`, `prevScaleX`, `prevScaleY`, `prevAlpha`, `lightLevel`, `addLightLevel`, `visibleStartAngle`, `visibleEndAngle`, `visibleStartPitch`, `visibleEndPitch`, `angledRollOffset`, `changedModels`
 - decal: `LeftDistance`, `Z`, `ScaleX`, `ScaleY`, `Alpha`, `AlphaColor`, `Translation`, `PicNum`, `RenderFlags`, `RenderStyle`, `Sector`
 - flatdecal: `ContactX`, `ContactY`, `ContactZ`, `Normal`, `Travel`, `AnchorSector`, `AnchorPlane`, `AnchorOffset`
 - level: `time`, `maptime`, `flags`, `flags2`, `skyspeed1`, `skyspeed2`, `fadeto`, `outsidefog`
 - level, worked out by the fill: `sky1`, `sky2`, `endLevelDelay`, `freeSpectate`
-- line: `flags`, `special`, `Alpha`, `args`, `portaltransferred`
+- line: `flags`, `special`, `Alpha`, `args`, `portaltransferred`, `portaldest`, `portalalign`
 - player: `viewz`, `playerstate`, `cheats`, `bSpectating`, `extralight`, `fixedcolormap`, `fixedlightlevel`, `DesiredFOV`, `FOV`, `centering`, `MinPitch`, `MaxPitch`, `timefreezer`, `BlendR`, `BlendG`, `BlendB`, `BlendA`
 - player, worked out by the fill: `who`, `number`, `mo`, `camera`, `lightPower`, `hasWeapon`, `weaponFOVScale`, `weaponType`, `weaponYAdjust`, `weaponModels`, `hudModel`, `bobIn`, `layers`, `screenBlend`
 - sector: `planes`, `floorplane`, `ceilingplane`, `ColorMap`, `FogDensity`, `special`, `lightlevel`, `MoreFlags`, `Flags`, `reflect`

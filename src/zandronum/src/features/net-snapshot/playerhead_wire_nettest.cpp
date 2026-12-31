@@ -27,7 +27,7 @@ void WriteHead(Wire &wire, int player, int netID)
 
 TEST(FuaPlayerHeadWire, IsAppendedAfterTheLastExistingCommand)
 {
-	EXPECT_EQ(126, SVC2_FUAPLAYERHEAD);
+	EXPECT_EQ(128, SVC2_FUAPLAYERHEAD);
 	EXPECT_LT(SVC2_FUAPLAYERHEAD, NUM_SVC2_COMMANDS);
 	EXPECT_LE(NUM_SVC2_COMMANDS, 0x100);
 }
@@ -36,7 +36,7 @@ TEST(FuaPlayerHeadWire, GoldenASkullOfTheSecondPlayer)
 {
 	Wire wire;
 	WriteHead(wire, 1, 0x0203);
-	const BYTE bytes[] = { 232, 126, 0x01, 0x03, 0x02 };
+	const BYTE bytes[] = { 232, 128, 0x01, 0x03, 0x02 };
 	ASSERT_EQ(sizeof(bytes), wire.written());
 	EXPECT_EQ(0, std::memcmp(wire.buf.data(), bytes, sizeof(bytes)));
 }

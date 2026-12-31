@@ -64,6 +64,7 @@ struct LineLook
 	int textures[6] = {0, 0, 0, 0, 0, 0};
 	int automapStyle = 0;	// [Doruk-Aksoy] features/line-specials: Line_SetAutomapStyle's
 	int health = 0;	// [Doruk-Aksoy] features/destructible
+	int portalDestination = -1;	// [Doruk-Aksoy] features/portals: the line its portal leads to, -1 none
 };
 
 // [rc4l] A line's families: alpha, flags, and one bit per texture from kLineTexture up, in LineLook::textures' order (TEXCHANGE_*'s order too).
@@ -74,6 +75,7 @@ enum LineFamily : unsigned
 	kLineTexture = 1 << 2,
 	kLineAutomapStyle = kLineTexture << 6,	// [Doruk-Aksoy] past the six texture bits
 	kLineHealth = kLineAutomapStyle << 1,	// [Doruk-Aksoy] features/destructible
+	kLinePortalTarget = kLineHealth << 1,	// [Doruk-Aksoy] features/portals: Line_SetPortalTarget's
 };
 
 unsigned ComputeLineChanges(const LineLook &was, const LineLook &now);

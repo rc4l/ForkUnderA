@@ -36,6 +36,15 @@ TEST(LineMirror, ANegativeTurnWrapsAndAnEyeBehindSeesNothing)
 	EXPECT_FALSE(ComputeMirrorEye(1.f, 0.f, 0.f, 0.f, 0.f, 0u, rx, ry, a));
 }
 
+// [Doruk-Aksoy] Each kind stops at its own limit, whatever the other's is.
+TEST(LineMirror, APortalAndAMirrorEachStopAtTheirOwnLimit)
+{
+	EXPECT_TRUE(ComputeLineViewDrawn(true, 2, 0, 2));
+	EXPECT_FALSE(ComputeLineViewDrawn(true, 3, 10, 2));
+	EXPECT_TRUE(ComputeLineViewDrawn(false, 3, 3, 0));
+	EXPECT_FALSE(ComputeLineViewDrawn(false, 4, 3, 16));
+}
+
 // [rc4l] GL draws mirrors to r_mirror_recursions deep and clears the next; with 0 even the first is cleared.
 TEST(LineMirror, EachFaceRecordsItsNormalAndItsLine)
 {
@@ -109,7 +118,7 @@ TEST(LineMirror, AMirrorKeepsTheFlippedTexelsItsFaceReads)
 {
 	float face[4][3];
 	Face(face, 1.f, 1.5f, 0.f, 1.f, 2.f);
-	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass);
+	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass, true);
 	EXPECT_EQ(123, r.x0);
 	EXPECT_EQ(252, r.x1);
 	EXPECT_EQ(198, r.y0);
@@ -121,12 +130,12 @@ TEST(LineMirror, AMirrorPastTheScreensEdgeKeepsOnlyWhatIsOnIt)
 {
 	float face[4][3];
 	Face(face, -9.f, 9.f, -9.f, 9.f, 2.f);
-	const MirrorPictureRect all = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass);
+	const MirrorPictureRect all = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass, true);
 	EXPECT_EQ(0, all.x0); EXPECT_EQ(1000, all.x1); EXPECT_EQ(0, all.y0); EXPECT_EQ(800, all.y1);
 	Face(face, 5.f, 6.f, 0.f, 1.f, 2.f);
-	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass).Empty());
+	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass, true).Empty());
 	Face(face, 0.f, 1.f, 5.f, 6.f, 2.f);
-	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass).Empty());
+	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass, true).Empty());
 }
 
 // [Doruk-Aksoy] Standing against a mirror puts one end behind the eye, where dividing by depth would fold it to the wrong side.
@@ -135,10 +144,10 @@ TEST(LineMirror, AMirrorReachingBehindTheEyeKeepsWhatIsInFrontOfIt)
 	float face[4][3];
 	Face(face, 0.5f, 0.5f, -1.f, 1.f, 1.f);
 	face[2][2] = face[3][2] = -1.f;
-	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass);
+	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass, true);
 	EXPECT_EQ(0, r.x0); EXPECT_EQ(252, r.x1); EXPECT_EQ(0, r.y0); EXPECT_EQ(800, r.y1);
 	for (int k = 0; k < 4; k++) face[k][2] = -1.f;
-	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass).Empty());
+	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass, true).Empty());
 }
 
 // [Doruk-Aksoy] A mirror in a reflection shows only where the reflecting mirror does, and one wholly outside it needs no picture.
@@ -146,10 +155,21 @@ TEST(LineMirror, AMirrorInAReflectionKeepsOnlyWhatThatReflectionShows)
 {
 	float face[4][3];
 	Face(face, -9.f, 9.f, -9.f, 9.f, 2.f);
-	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, { 100, 50, 300, 200 });
+	const MirrorPictureRect r = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, { 100, 50, 300, 200 }, true);
 	EXPECT_EQ(700, r.x0); EXPECT_EQ(900, r.x1); EXPECT_EQ(50, r.y0); EXPECT_EQ(200, r.y1);
 	Face(face, 1.f, 1.5f, 0.f, 1.f, 2.f);
-	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, { 0, 0, 500, 800 }).Empty());
+	EXPECT_TRUE(ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, { 0, 0, 500, 800 }, true).Empty());
+}
+
+// [Doruk-Aksoy] A line portal's face reads its picture where it stands on screen, a mirror's across it.
+TEST(LineMirror, APortalsPictureLiesWhereItsFaceDoes)
+{
+	float face[4][3];
+	Face(face, 1.f, 1.5f, 0.f, 1.f, 2.f);
+	const MirrorPictureRect mirror = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass, true);
+	const MirrorPictureRect portal = ComputeMirrorPictureRect(kLookDownZ, face, 1000, 800, kWholePass, false);
+	EXPECT_EQ(1000 - mirror.x1, portal.x0); EXPECT_EQ(1000 - mirror.x0, portal.x1);
+	EXPECT_EQ(mirror.y0, portal.y0); EXPECT_EQ(mirror.y1, portal.y1);
 }
 
 // [Doruk-Aksoy] An edge counts both its ends whichever way it runs, or a shape whose edges are no loop would lose the corner none starts at.

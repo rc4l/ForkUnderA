@@ -1047,6 +1047,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.automapStyle = lines[i].automapstyle;
 				r.mapped = ( lines[i].flags & ML_MAPPED ) != 0;
 				r.health = lines[i].health;
+				r.portalDestination = P_LinePortalDestination( &lines[i] );
 				body += zx::mcp::ComputeLineStateJson( r );
 			}
 			else

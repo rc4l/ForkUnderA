@@ -61,6 +61,8 @@ ZX_COPY_FIELD(line, special, Shape)
 ZX_COPY_FIELD(line, Alpha, Shape)
 ZX_COPY_FIELD(line, args, Shape)
 ZX_COPY_FIELD(line, portaltransferred, Shape)
+ZX_COPY_FIELD(line, portaldest, Shape)
+ZX_COPY_FIELD(line, portalalign, Shape)
 ZX_COPY_FIELD(vertex, x, Shape)
 ZX_COPY_FIELD(vertex, y, Shape)
 
@@ -138,6 +140,7 @@ ZX_ACTOR_DERIVED(int, viewYaw)               // [Doruk-Aksoy] its view angles (u
 ZX_ACTOR_DERIVED(int, viewPitch)
 ZX_ACTOR_DERIVED(int, viewRoll)
 ZX_ACTOR_DERIVED(bool, absViewAngles)        // [Doruk-Aksoy] +ABSVIEWANGLES, its view angles its view's own
+ZX_ACTOR_DERIVED(bool, leans)                // [Doruk-Aksoy] rolled by features/fine-chase's lean alone, never far enough to be seen from behind
 ZX_ACTOR_DERIVED(bool, spriteAngleLock)      // [Doruk-Aksoy] +SPRITEANGLE (uzdoom@dfed6ac1fb), its rotation drawn at its SpriteAngle
 ZX_ACTOR_DERIVED(unsigned int, spriteAngle)  // [Doruk-Aksoy] its SpriteAngle and SpriteRotation as BAM, from the cold fields
 ZX_ACTOR_DERIVED(unsigned int, spriteRotation)

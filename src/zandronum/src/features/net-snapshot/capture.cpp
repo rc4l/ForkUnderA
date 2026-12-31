@@ -1607,13 +1607,23 @@ bool zx::netsnapshot::IsJumpDrawState(const FState* pState)
 		&& ((snap_JumpDrawBits(pState) & JD_METHOD) == 0);
 }
 
+// [Kaori-Chani] The state a parameter names on the actor, for a look at a jump that isn't run: NULL
+// where its class has none, without the "not found" print a run makes.
+static FState* snap_NamedState(int param, AActor* pActor)
+{
+	FxExpression* const pLabel = StateParams.Get(param);
+	FxMultiNameState* const pNamed = (pLabel != NULL) ? pLabel->AsMultiNameState() : NULL;
+	return (pNamed != NULL) ? pNamed->FindIn(pActor->GetClass())
+		: EvalExpressionState(param, pActor);
+}
+
 // [Kaori-Chani] An A_Jump frame's states, from its parameters: how many follow, the chance, then
 // the states, written to pOut from n up to max; returns the new count.
 static int snap_JumpTargets(const FState* pJump, AActor* pActor, FState** pOut, int n, int max)
 {
 	const int count = EvalExpressionI(pJump->ParameterIndex - 1, pActor);
 	for (int k = 0; (k + 2 <= count) && (n < max); ++k)
-		pOut[n++] = EvalExpressionState(pJump->ParameterIndex + 1 + k, pActor);
+		pOut[n++] = snap_NamedState(pJump->ParameterIndex + 1 + k, pActor);
 	return n;
 }
 
@@ -4778,7 +4788,7 @@ bool zx::netsnapshot::JumpDrawTells(const FState* pState, AActor* pActor, unsign
 		ComputeJumpDraw(id, tic, at, 0),
 		ComputeJumpDraw(id, tic, at, 1));
 	if (pick >= 2)
-		pTo = EvalExpressionState(pState->ParameterIndex - 1 + pick, pActor);
+		pTo = snap_NamedState(pState->ParameterIndex - 1 + pick, pActor);
 	return true;
 }
 

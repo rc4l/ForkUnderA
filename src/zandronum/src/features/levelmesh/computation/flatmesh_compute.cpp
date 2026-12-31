@@ -198,9 +198,9 @@ int ComputeSkyViewRange(const std::vector<SkyViewRange> &ranges, int view)
 	return -1;
 }
 
-bool ComputePathMirrored(const int *path, int depth)
+bool ComputePathMirrored(const int *path, int depth, bool (*portal)(int line))
 {
-	return std::count_if(path, path + depth, [](int step) { return step >= 0; }) % 2 != 0;
+	return std::count_if(path, path + depth, [portal](int step) { return step >= 0 && !portal(step); }) % 2 != 0;
 }
 
 int ComputeSkyCaptureLists(int stackViews)

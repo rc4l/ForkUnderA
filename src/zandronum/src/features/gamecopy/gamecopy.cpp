@@ -7,6 +7,7 @@
 #include "features/gamecopy/xfloors.h"
 #include "features/gamecopy/lights.h"
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the lines TakeActor reads, fetched ahead
+#include "features/fine-chase/fly.h"   // [Doruk-Aksoy] LeanDrawn
 #include "features/smooth-steps/smoothsteps.h"
 #include "features/sticky/sticky.h"   // [MGOOOOOO] ViewerAlpha, for one stuck to the view's body
 #include "features/decorate-uzdoom/spritelook.h"   // [Kaori-Chani] ShownStartsOf
@@ -1321,6 +1322,16 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.who = &live;
 	zx::smoothsteps::Place(live, out.x, out.y, out.z, out.PrevX, out.PrevY, out.PrevZ);
 	if (zx::smoothsteps::PlaceTurn(live, out.angle, out.PrevAngle)) out.renderflags |= RF_INTERPOLATEANGLES;	// [Doruk-Aksoy] a sprite is drawn turning only under it
+	// [Doruk-Aksoy] A sprite leans about the way it faces, so it is right from every side.
+	const bool leans = (live.flags & MF_FLOAT) && zx::finechase::LeanDrawn(live, out.angle, out.roll, out.PrevRoll);
+	out.leans = leans && !(live.renderflags2 & RF2_ANGLEDROLL);
+	if (leans)
+	{
+		// [Doruk-Aksoy] Its lean must not turn its pixels square, which a sprite that rolls anyway chose for itself.
+		if (!(live.renderflags & RF_ROLLSPRITE)) out.renderflags2 |= RF2_STRETCHPIXELS;
+		out.renderflags |= RF_ROLLSPRITE | RF_ROLLCENTER;
+		out.renderflags2 |= RF2_ANGLEDROLL;
+	}
 	// [MGOOOOOO] features/net-snapshot: the hidden actor a mirror stands for, which a view, a script and the flag commands reach.
 	const bool mirror = (live.NetworkFlags & NETFL_MIRROR) != 0;
 	const AActor *const behind = mirror ? zx::netsnapshot::ActorBehindMirror(&live) : NULL;
@@ -2237,13 +2248,14 @@ DIAG_ONLY_CCMD(fua_copy_report)
 DIAG_ONLY_CCMD(fua_copy_monsters)
 {
 	Printf("copied tic %d\n", level.maptime);
-	TThinkerIterator<AActor> it;
-	while (const AActor *actor = it.Next())
+	// [Doruk-Aksoy] A client's mirrors stand in STAT_INFO, which the walk of every list passes by.
+	for (const int list : { MAX_STATNUM + 1, (int)STAT_INFO })
+	for (TThinkerIterator<AActor> it(list); const AActor *actor = it.Next(); )
 	{
 		const zx::gamecopy::ActorRecord *r = (actor->flags3 & MF3_ISMONSTER) && actor->health > 0 ? zx::gamecopy::RecordOf(actor) : NULL;
 		if (r != NULL)
-			Printf("copied %u %s at %.3f %.3f %.3f from %.3f %.3f %.3f to %.3f %.3f %.3f facing %.2f from %.2f to %.2f frame %d\n", r->id, actor->GetClass()->TypeName.GetChars(),
+			Printf("copied %u %s at %.3f %.3f %.3f from %.3f %.3f %.3f to %.3f %.3f %.3f facing %.2f from %.2f to %.2f frame %d rolled %.2f\n", r->id, actor->GetClass()->TypeName.GetChars(),
 				FIXED2DBL(actor->x), FIXED2DBL(actor->y), FIXED2DBL(actor->z), FIXED2DBL(r->PrevX), FIXED2DBL(r->PrevY), FIXED2DBL(r->PrevZ),
-				FIXED2DBL(r->x), FIXED2DBL(r->y), FIXED2DBL(r->z), ANGLE2DBL(actor->angle), ANGLE2DBL(r->PrevAngle), ANGLE2DBL(r->angle), actor->frame);
+				FIXED2DBL(r->x), FIXED2DBL(r->y), FIXED2DBL(r->z), ANGLE2DBL(actor->angle), ANGLE2DBL(r->PrevAngle), ANGLE2DBL(r->angle), actor->frame, ANGLE2DBL(r->roll));
 	}
 }

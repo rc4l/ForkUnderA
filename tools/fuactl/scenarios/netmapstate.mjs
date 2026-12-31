@@ -1,4 +1,4 @@
-// [rc4l] A hosted map whose server script changes everything only a server writes of a sector and a line (gravity, colour, fade, friction, rotation, scale, reflection, floor, blocking, translucency, texture) and of a wall (offset, scale, flags, each on a wall of its own): exit 0 when the player, an observer and a late joiner hold all of it as the server does, at 100 ms of ping and with the observer losing a tenth of its packets, the server sent every change the tic it happened, and each client's render copy took every change.
+// [rc4l] A hosted map whose server script changes everything only a server writes of a sector and a line (gravity, colour, fade, friction, rotation, scale, reflection, floor, blocking, translucency, texture, a portal's target) and of a wall (offset, scale, flags, each on a wall of its own): exit 0 when the player, an observer and a late joiner hold all of it as the server does, at 100 ms of ping and with the observer losing a tenth of its packets, the server sent every change the tic it happened, and each client's render copy took every change.
 //
 // usage:  node scenarios/netmapstate.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -10,6 +10,10 @@ import { clientAgreement, readWorld } from "../src/netdiff.mjs";
 import * as cap from "../src/capture.mjs";
 
 const LOOK_TAG = 40, LINE_ID = 41, OFFSET_ID = 42, SCALE_ID = 43, FLAGS_ID = 44;
+// [Doruk-Aksoy] The room's north wall is a visual portal onto its east wall, which script 2 retargets to its west wall.
+const PORTAL_ID = 45, FIRST_TARGET_ID = 46, RETARGET_ID = 47;
+const ROOM_WALLS = { north: { special: SPECIAL.Line_SetPortal, id: PORTAL_ID, arg0: FIRST_TARGET_ID, arg1: 0, arg2: 0, arg3: 0 },
+  east: { id: FIRST_TARGET_ID }, west: { id: RETARGET_ID } };
 const flats = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5" };
 // [Doruk-Aksoy] Each wall the script changes, by the block's edge; a late joiner gets the offset, scale and flags walls by the commands that write a side past its setters.
 const EDGE_IDS = { south: LINE_ID, east: OFFSET_ID, west: SCALE_ID, north: FLAGS_ID };
@@ -21,9 +25,9 @@ export const AFTER = { gravity: 0.5, color: 0x20a0ff, fade: 0x101030, rotation: 
   lineFlags: 0x00000002 | 0x01000000 | 0x08000000 };
 
 // [rc4l] One room: three starts and a block whose sector script 2 changes and whose two-sided walls it changes too.
-export function buildNetMapStateWad() {
+export function buildNetMapStateMap() {
   const m = new UdmfMap();
-  const room = m.room(0, 0, 1024, 768, { ...flats, lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
+  const room = m.room(0, 0, 1024, 768, { ...flats, lightlevel: 192 }, (edge) => ({ side: { texturemiddle: "STARTAN2" }, line: ROOM_WALLS[edge] || {} }));
   m.block(500, 400, 760, 640, { ...flats, lightlevel: 160, id: LOOK_TAG }, room, () => ({}), () => ({ texturemiddle: "STARTAN2" }),
     (edge) => ({ id: EDGE_IDS[edge] }));
   for (const [i, y] of [[1, 384], [2, 256], [3, 512]]) m.thing({ x: 128, y, angle: 0, type: i });
@@ -46,9 +50,18 @@ export function buildNetMapStateWad() {
     PCD.DELAYDIRECT, 2,
     ...callSpecial(SPECIAL.Scroll_Wall, [FLAGS_ID, 0, 0, 0, ALL_PARTS]),
     ...callSpecial(SPECIAL.Line_SetTextureOffset, [FLAGS_ID, 0, 0, 0, ALL_PARTS]),
+    ...callSpecial(SPECIAL.Line_SetPortalTarget, [PORTAL_ID, RETARGET_ID]),
     PCD.TERMINATE];
-  return wad(mapLumps("MAP01", m, { behavior: acsScripts([{ code: change, open: false, number: 2 }], [AFTER.floorTex, AFTER.wallTex]) }));
+  return { map: m, behavior: acsScripts([{ code: change, open: false, number: 2 }], [AFTER.floorTex, AFTER.wallTex]) };
 }
+
+export function buildNetMapStateWad() {
+  const { map, behavior } = buildNetMapStateMap();
+  return wad(mapLumps("MAP01", map, { behavior }));
+}
+
+// [Doruk-Aksoy] The west wall's line index, where script 2 leaves the portal leading.
+export const RETARGETED = buildNetMapStateMap().map.lines.findIndex((l) => l.id === RETARGET_ID);
 
 // [rc4l] What is wrong with the server's own world after the script, so agreement is about a world that changed.
 export function serverChanged({ sectors, sides, lines }) {
@@ -66,6 +79,7 @@ export function serverChanged({ sectors, sides, lines }) {
   if (!sides.some((s) => s.mid === AFTER.wallTex)) faults.push("the wall texture never changed");
   if (!sides.some((s) => s.flags & WALLF_NOAUTODECALS)) faults.push("the wall's flags never changed");
   if (!lines.some((l) => (l.flags & AFTER.lineFlags) === AFTER.lineFlags && l.alpha < 0.75)) faults.push("the line's blocking or translucency never changed");
+  if (!lines.some((l) => l.portal === RETARGETED)) faults.push(`no portal leads to line ${RETARGETED}`);
   return faults;
 }
 

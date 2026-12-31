@@ -643,6 +643,13 @@ Command FuaPlayerBody
 	Byte generation
 EndCommand
 
+# [Doruk-Aksoy] features/portals: Line_SetPortalTarget, the line a line's portal leads to now (none for nowhere), from the change set; appended last so no existing id moves.
+Command FuaSetLinePortalTarget
+	ExtendedCommand
+	Line line
+	Line destination with NullAllowed
+EndCommand
+
 # [MGOOOOOO] features/net-snapshot: a spawning state an actor ran, as a snapshot numbers it for its class, and the angle it ran it at.
 Struct EndedState
 	UShort state
