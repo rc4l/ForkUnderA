@@ -48,6 +48,10 @@ TEST(FineChaseSteer, StridesLessTheMoreItMustTurn)
 	EXPECT_EQ(ComputeStride(Deg(45)), 256);
 	EXPECT_EQ(ComputeStride(Deg(120)), 0);
 	EXPECT_EQ(ComputeStride(Deg(170)), 0);
+	EXPECT_EQ(ComputeStride(Deg(45), kBankStride), 256);
+	EXPECT_EQ(ComputeStride(Deg(110), kBankStride), kBankStride);
+	EXPECT_EQ(ComputeStride(Deg(170), kBankStride), kBankStride);
+	EXPECT_EQ(ComputeStrideNear(Deg(170), Deg(10), 100000, 100, kBankStride), kBankStride);
 	const int half = ComputeStride(Deg(82));
 	EXPECT_GT(half, 100);
 	EXPECT_LT(half, 156);

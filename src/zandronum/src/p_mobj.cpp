@@ -32,6 +32,9 @@
 // The reason should be investigated.
 #include <cstdint>
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
+#include "features/fine-chase/dodge.h"
+#include "features/fine-chase/fly.h"
+#include "features/fine-chase/roam.h"
 #include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
 #include "features/actor-motion/actormotion.h"	// [Doruk-Aksoy] Forget
@@ -3718,7 +3721,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz, fixed_t oldceilingz)
 		( NETWORK_InClientMode() == false ))
 	{	// float down towards target if too close
 		// [Doruk-Aksoy] features/actor-hold: nor while held.
-		if (!(mo->flags & (MF_SKULLFLY | MF_INFLOAT)) && !zx::actorhold::Held(mo))
+		// [Doruk-Aksoy] features/fine-chase: its flyers rise and sink in curves of their own.
+		if (!(mo->flags & (MF_SKULLFLY | MF_INFLOAT)) && !zx::actorhold::Held(mo) && !zx::finechase::Soar(mo))
 		{
 			dist = mo->AproxDistance(mo->target);
 			delta = (mo->target->z + (mo->height>>1)) - mo->z;
@@ -6323,6 +6327,9 @@ void AActor::Destroy ()
 	zx::chasetrim::ForgetMemo( this );
 	// [Doruk-Aksoy] features/smart-chase: and what it knew of a jam.
 	zx::smartchase::Forget( this );
+	// [Doruk-Aksoy] features/fine-chase: and its detour and its watch for shots.
+	zx::finechase::ForgetRoam( this );
+	zx::finechase::ForgetDodger( this );
 
 	// [Doruk-Aksoy] features/actor-motion: and its last walking step.
 	zx::actormotion::Forget( this );
@@ -8367,6 +8374,7 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 			return false;
 		}
 	}
+	zx::finechase::ShotFired (th);
 	return true;
 }
 

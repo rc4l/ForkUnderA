@@ -19,7 +19,7 @@ struct Gait
 	uint32_t turn, aim;	// most it turns in a tic walking and lining a shot up, as angle_t, 0 for no limit
 	fixed_t speed;		// map units a call, 0 for the monster's own Speed
 	fixed_t keep;		// it backs away from a target nearer than this, 0 for never
-	bool sways, aims, sidesteps;
+	bool sways, aims, sidesteps, corners;
 };
 
 // [Doruk-Aksoy] One chase call's movement in place of A_Chase's.
@@ -39,6 +39,8 @@ Aim TakeAim(AActor *actor, const Gait &gait);
 bool StartsElsewhere(AActor *actor, FState *calling, bool staggers);
 // [Doruk-Aksoy] After a chase call: one left without a target wakes anew.
 void NoteAwake(AActor *actor);
+// [Doruk-Aksoy] A level is gone, and with it what its monsters remembered.
+void ForgetLevel();
 
 }} // namespace zx::finechase
 
