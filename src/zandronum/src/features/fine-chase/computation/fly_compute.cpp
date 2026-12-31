@@ -6,6 +6,7 @@
 #include "features/fine-chase/computation/steer_compute.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace zx { namespace finechase {
@@ -65,6 +66,16 @@ int ComputeDiveTics(int64_t distance, int64_t pace)
 	return (int)std::min<int64_t>(distance / std::max<int64_t>(pace, 1) + 10, kMostDiveTics);
 }
 
+int32_t ComputeSpin(int32_t spin, int32_t apart, int32_t most, int tics)
+{
+	const double off = std::abs((double)apart), gather = most / 16.0;
+	const int32_t wanted = (int32_t)std::min({ (double)most, std::sqrt(gather * off), off / tics });
+	const int32_t step = (int32_t)(gather * tics);
+	const int32_t next = std::min(std::max(apart < 0 ? -wanted : wanted, spin - step), spin + step);
+	// [Doruk-Aksoy] Never past where it turns to.
+	return (next < 0) == (apart < 0) && std::abs((double)next) * tics > off ? (int32_t)(apart / tics) : next;
+}
+
 Bank ComputeBank(Bank bank, int32_t turned, int32_t most, int tic)
 {
 	// [Doruk-Aksoy] One not seen on the tic before starts level.
@@ -72,9 +83,9 @@ Bank ComputeBank(Bank bank, int32_t turned, int32_t most, int tic)
 		bank = Bank();
 	bank.tic = tic;
 	bank.before = bank.lean;
-	bank.rate += (turned - bank.rate) / 8;
+	bank.rate += (turned - bank.rate) / 4;
 	const int64_t wanted = std::min(std::max((int64_t)bank.rate * most / (6 * (int32_t)kDegree), -(int64_t)most), (int64_t)most);
-	bank.lean += (int32_t)std::min(std::max((wanted - bank.lean) / 8, -(int64_t)most / 10), (int64_t)most / 10);
+	bank.lean += (int32_t)std::min(std::max((wanted - bank.lean) / 4, -(int64_t)most / 10), (int64_t)most / 10);
 	return bank;
 }
 

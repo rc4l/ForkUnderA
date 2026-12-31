@@ -48,6 +48,7 @@ test("a good flight passes, and each fault is named", () => {
   assert.match(faults({ rows: { SnSoar: (t) => t.map((r, i) => (i === 200 ? { ...r, z: r.z + 24 } : r)) } }), /climb changed by/);
   assert.match(faults({ rows: { SnSoar: (t) => t.map((r, i) => (i > 130 && i < 160 ? { ...r, x: t[130].x } : r)) } }), /stood 2\d tics at the ledge/);
   assert.match(faults({ rows: { SnSoar: (t) => t.map((r, i) => (i === 300 ? { ...r, roll: 12 } : r)) } }), /in one tic/);
+  assert.match(faults({ rows: { SnSoar: (t) => t.map((r, i) => (i >= 300 && i < 308 ? { ...r, to: 12 } : r)) } }), /its turn changed by 12\.0 degrees in one tic/);
   assert.match(faults({ rows: { SnSoar: (t) => t.slice(0, 100) } }), /listed on 100 of/);
 });
 

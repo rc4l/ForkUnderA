@@ -126,6 +126,39 @@ TEST(FineChaseFly, FliesOffWhereThereIsRoom)
 	EXPECT_EQ(ComputePeelPick({ 50, 90, 80, 300, 20, 300, 10, 100 }, 400), 3);
 }
 
+TEST(FineChaseFly, GathersATurnLeansWithItAndEasesOut)
+{
+	const int tics = 4;
+	const int32_t degree = (int32_t)kDegree, most = 12 * degree, lean = 45 * degree;
+	for (const int corner : { 30, -90, 170 })
+	{
+		int32_t apart = corner * degree, spin = 0;
+		Bank bank;
+		double leaning = 0;
+		int tic = 0;
+		for (; apart != 0 && tic < 200; )
+		{
+			const int32_t next = ComputeSpin(spin, apart, most, tics);
+			EXPECT_LE(std::abs(next - spin), 3 * degree + 1) << "no jerk into or out of the turn of " << corner;
+			spin = next;
+			for (int k = 0; k < tics; k++)
+			{
+				bank = ComputeBank(bank, spin, lean, tic++);
+				if (std::abs(bank.lean) > std::abs(corner) * degree / 12 && (bank.lean < 0) == (corner < 0))
+					leaning += std::abs((double)spin);
+			}
+			apart = std::abs(apart - spin * tics) < tics ? 0 : apart - spin * tics;
+			EXPECT_TRUE(apart == 0 || (apart < 0) == (corner < 0)) << "never past it";
+		}
+		EXPECT_LT(tic, 48) << corner;
+		EXPECT_GT(leaning, 0.7 * std::abs(corner) * degree) << "it leans while it turns, not after, by " << corner;
+	}
+	// [Doruk-Aksoy] Turning the wrong way it slows down first.
+	EXPECT_EQ(ComputeSpin(-6 * degree, 90 * degree, most, tics), -3 * degree);
+	EXPECT_EQ(ComputeSpin(9 * degree, 8 * degree, most, tics), 2 * degree);
+	EXPECT_EQ(ComputeSpin(0, 0, most, tics), 0);
+}
+
 TEST(FineChaseFly, LeansIntoATurnAndLevelsOut)
 {
 	const int32_t most = 30 * (int32_t)kDegree;
@@ -136,12 +169,12 @@ TEST(FineChaseFly, LeansIntoATurnAndLevelsOut)
 	{
 		bank = ComputeBank(bank, tic % 4 == 0 ? 48 * (int32_t)kDegree : 0, most, tic);
 		biggest = std::max(biggest, std::abs(bank.lean - last));
+		EXPECT_EQ(bank.before, last);
 		last = bank.lean;
 		EXPECT_LE(bank.lean, most);
 	}
 	EXPECT_GT(bank.lean, most * 2 / 3);
 	EXPECT_LT(biggest, 4 * (int32_t)kDegree);
-	EXPECT_NE(bank.before, bank.lean);
 	for (int tic = 70; tic < 170; tic++)
 		bank = ComputeBank(bank, 0, most, tic);
 	EXPECT_LT(std::abs(bank.lean), (int32_t)kDegree);

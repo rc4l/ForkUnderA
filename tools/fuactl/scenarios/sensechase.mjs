@@ -13,7 +13,7 @@ export const DODGERS = [["SnNever", 20390, 0], ["SnHalf", 20391, 50], ["SnAlways
 export const FLYERS = [{ name: "SnSoar", num: 20393, x: 560, props: "fua_BankAngle 30" }, { name: "SnDive", num: 20394, x: 1700, props: "fua_CruiseHeight 160" }];
 export const KINDS = [...DODGERS, ...FLYERS], laneY = (k) => LANE * k + LANE / 2;
 export const PLAYER = [LENGTH - 64, laneY(1)];
-export const CRUISE = 160, PLAYER_TOP = 56, EDGE = 256, MOST_RISE = 4, MOST_SINK = 9;
+export const CRUISE = 160, PLAYER_TOP = 56, EDGE = 256, MOST_RISE = 4, MOST_SINK = 9, MOST_SNAP = 5;
 
 const monster = (name, num, speed, props, chase) => `actor ${name} ${num}
 {
@@ -148,6 +148,10 @@ export function judgeFlight(tics) {
   // [Doruk-Aksoy] A roll above zero lowers its right side, so in a turn to the left, by which it faces a growing angle, it is below zero.
   const into = t.reduce((sum, r) => sum - apart(r.to, r.from) * apart(r.roll, 0), 0);
   told.push(`leaned ${lean.toFixed(0)} degrees, ${jump.toFixed(1)} a tic`);
+  // [Doruk-Aksoy] It gathers its turns, where one that starts at once is round before it leans.
+  const turns = t.map((r) => apart(r.to, r.from)), snap = Math.max(0, ...turns.slice(1).map((d, i) => (over(t[i]) || over(t[i + 1]) ? 0 : Math.abs(d - turns[i]))));
+  told.push(`its turn changed by ${snap.toFixed(1)} degrees a tic`);
+  if (snap > MOST_SNAP) faults.push(`SnSoar: its turn changed by ${snap.toFixed(1)} degrees in one tic`);
   if (lean < 10 || lean > 30.1) faults.push(`SnSoar: leaned by ${lean.toFixed(0)} degrees, not up to 30`);
   if (!(into > 0)) faults.push("SnSoar: leaned out of its turns");
   if (jump > 4) faults.push(`SnSoar: leaned by ${jump.toFixed(1)} degrees in one tic`);

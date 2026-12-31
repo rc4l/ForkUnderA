@@ -19,6 +19,7 @@
 #include "p_local.h"
 #include "tables.h"
 #include "features/chase-trim/chasetrim.h"
+#include "features/fine-chase/computation/fly_compute.h"
 #include "features/fine-chase/computation/roam_compute.h"
 #include "features/fine-chase/computation/stance_compute.h"
 #include "features/fine-chase/computation/steer_compute.h"
@@ -81,6 +82,30 @@ private:
 uint32_t TurnMost(const AActor *actor, uint32_t rate)
 {
 	return ComputeTurnMost(rate, std::max(smoothsteps::TicsAhead(actor), 1) * chasetrim::StepScale());
+}
+
+bool Banks(const AActor *actor)
+{
+	return (actor->flags & MF_FLOAT) && actor->GetClass()->ActorInfo->Fields.FuaBankAngle != 0;
+}
+
+// [Doruk-Aksoy] Turns it by at most this much, one that banks as a flyer does.
+void TurnTo(AActor *actor, angle_t to, uint32_t most)
+{
+	if (!Banks(actor))
+	{
+		actor->angle = ComputeTurned(actor->angle, to, most);
+		return;
+	}
+	Course &course = actor->FuaCourse;
+	const int tics = std::max(smoothsteps::TicsAhead(actor), 1), since = level.maptime - course.spinTic;
+	// [Doruk-Aksoy] Once a step, even where it is refused one way and takes another.
+	if (since == 0 && course.spin != 0)
+		return;
+	const int32_t before = since >= 0 && since <= 2 * tics ? course.spin : 0;
+	course.spin = ComputeSpin(before, (int32_t)(to - actor->angle), (int32_t)std::min<uint32_t>(most / tics, ANG45), tics);
+	course.spinTic = level.maptime;
+	actor->angle += (angle_t)(course.spin * tics);
 }
 
 bool Flees(AActor *actor)
@@ -257,7 +282,7 @@ bool Dance(AActor *actor, const Gait &gait, int64_t stride, uint32_t most)
 			course.legSide = (int8_t)-course.legSide;
 			course.legUntil = std::max(course.legUntil, now + kBackTics);
 		}
-		actor->angle = ComputeTurned(actor->angle, to, most);
+		TurnTo(actor, to, most);
 		course.detour = 0;
 		course.stuck = 0;
 		return true;
@@ -270,7 +295,7 @@ bool Dance(AActor *actor, const Gait &gait, int64_t stride, uint32_t most)
 		return false;
 	}
 	// [Doruk-Aksoy] With its back to a wall it stands and faces the target.
-	actor->angle = ComputeTurned(actor->angle, to, most);
+	TurnTo(actor, to, most);
 	return true;
 }
 
@@ -283,7 +308,7 @@ bool Dodges(AActor *actor, int64_t stride, uint32_t most)
 		const Outcome outcome = StepAt(actor, heading, stride * 3 / 2, true);
 		if (outcome == kMoved || actor->movedir == DI_NODIR)
 		{
-			actor->angle = ComputeTurned(actor->angle, actor->AngleTo(actor->target), most);
+			TurnTo(actor, actor->AngleTo(actor->target), most);
 			actor->FuaCourse.detour = 0;
 			actor->FuaCourse.stuck = actor->FuaCourse.calls = 0;
 			return true;
@@ -346,7 +371,7 @@ void Steer(AActor *actor, const Gait &gait)
 		course.jam = toGoal || flees || !UsesMaps(actor) ? 0 : course.jam - 1;
 		if (comesRound || !smartchase::Step(actor))
 			P_NewChaseDir(actor);
-		actor->angle = ComputeTurned(actor->angle, to, most);
+		TurnTo(actor, to, most);
 		course.calls = 0;
 		return;
 	}
@@ -364,9 +389,11 @@ void Steer(AActor *actor, const Gait &gait)
 			wanted += (angle_t)ComputeSway(SeedOf(actor), level.maptime,
 				ComputeSwayMost(kSwayMost, distance, kSwayReach));
 	}
-	actor->angle = ComputeTurned(actor->angle, wanted, most);
+	TurnTo(actor, wanted, most);
 	const uint32_t apart = ComputeApart(actor->angle, wanted);
-	const int share = flees || course.direct ? ComputeStride(apart) : ComputeStrideNear(apart, most, distance, stride);
+	const bool banks = Banks(actor);
+	const int least = banks ? kBankStride : 0;
+	const int share = flees || course.direct ? ComputeStride(apart, least) : ComputeStrideNear(apart, banks ? most / 2 : most, distance, stride, least);
 	const int64_t length = std::min((dives ? stride * 3 / 2 : stride) * share / 256, reach);
 	if (length <= 0)
 		return;
@@ -421,7 +448,7 @@ void Steer(AActor *actor, const Gait &gait)
 		course.detour = detour;
 		course.hold = (uint8_t)(2 + (pr_finechase() & 3));
 		course.stuck = 0;
-		actor->angle = ComputeTurned(actor->angle, heading, most);
+		TurnTo(actor, heading, most);
 		return;
 	}
 	course.detour = 0;
@@ -448,7 +475,7 @@ void Walk(AActor *actor, const Gait &gait)
 void Watch(AActor *actor, const Gait &gait)
 {
 	if (actor->target != NULL)
-		actor->angle = ComputeTurned(actor->angle, actor->AngleTo(actor->target), TurnMost(actor, gait.turn));
+		TurnTo(actor, actor->AngleTo(actor->target), TurnMost(actor, gait.turn));
 }
 
 bool Aiming(const AActor *actor)

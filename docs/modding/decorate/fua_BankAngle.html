@@ -36,7 +36,9 @@
 <p>How far, in degrees, a flying actor is drawn leaning into its turns, up to <code>90</code>. It leans all of it in a turn of
 6 degrees a tic and less in a slower one, and levels out as it flies straight. <code>0</code> is the default: it does not
 lean.</p>
-<p>Only the picture changes: the actor's <code>Roll</code> stays as it is, and nothing is sent in a netgame.</p>
+<p>Only the picture leans: the actor's <code>Roll</code> stays as it is, and nothing is sent in a netgame.</p>
+<p>Under <a href="A_fua_Chase.html"><code>A_fua_Chase</code></a> it also turns like a flyer: it gathers its turn over some tics up to the
+function's <code>turnspeed</code>, keeps flying through it, and eases out of it.</p>
 <p>Notes:</p>
 <ul>
 <li>It is for actors with <code>+FLOAT</code>, whichever function moves them. It looks best with

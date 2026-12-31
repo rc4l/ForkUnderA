@@ -34,6 +34,9 @@ const int kMostDiveTics = 140;
 // [Doruk-Aksoy] How long a dive takes to come to a target so far off at this pace a tic.
 int ComputeDiveTics(int64_t distance, int64_t pace);
 
+// [Doruk-Aksoy] How fast a banking flyer turns a tic in a step of so many, angle_t's units: it gathers its turn over sixteen tics up to most, and eases out of it as it comes round.
+int32_t ComputeSpin(int32_t spin, int32_t apart, int32_t most, int tics);
+
 // [Doruk-Aksoy] A lean kept from tic to tic: how fast it has turned of late and how far it leans, angle_t's units.
 struct Bank
 {
