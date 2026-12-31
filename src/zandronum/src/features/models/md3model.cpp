@@ -322,28 +322,27 @@ int FMD3Model::FindFrame(const char * name)
 
 // [rc4l] upstream 03916d75d merged RenderFrame and RenderFrameInterpolated into one
 // function; the [BB] per-surface MODELDEF skin fallback is preserved.
-int FMD3Model::FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frameno, int frameno2, FModelSurface * out)
+void FMD3Model::FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frameno, int frameno2, std::vector<FModelSurface> &out)
 {
-	if (frameno>=numFrames || frameno2>=numFrames) return 0;
+	if (frameno>=numFrames || frameno2>=numFrames) return;
 
-	int n = 0;
-	for(int i=0;i<numSurfaces && i<MD3_MAX_SURFACES;i++)
+	for(int i=0;i<numSurfaces;i++)
 	{
 		MD3Surface * surf = &surfaces[i];
 
 		// [BB] In case no skin is specified via MODELDEF, check if the MD3 has a skin for the current surface.
 		// Note: Each surface may have a different skin.
-		FTexture *surfaceSkin = zx::models::ComputeModelSurfaceSkin(skin, smf->surfaceskins[slot][i], surf->numSkins > 0 ? surf->skins[0] : NULL);
+		FTexture *surfaceSkin = zx::models::ComputeModelSurfaceSkin(skin, zx::models::ComputeSurfaceSkinOverride(smf->surfaceskins[slot], i), surf->numSkins > 0 ? surf->skins[0] : NULL);
 		// [rc4l] A surface without a skin ends the frame there, as the draw loop returned on it.
 		if (!surfaceSkin) break;
-		out[n].skin = surfaceSkin;
-		out[n].base1 = surf->vindex + frameno * surf->numVertices;
-		out[n].base2 = surf->vindex + frameno2 * surf->numVertices;
-		out[n].firstIndex = surf->iindex;
-		out[n].count = surf->numTriangles * 3;
-		n++;
+		FModelSurface drawn;
+		drawn.skin = surfaceSkin;
+		drawn.base1 = surf->vindex + frameno * surf->numVertices;
+		drawn.base2 = surf->vindex + frameno2 * surf->numVertices;
+		drawn.firstIndex = surf->iindex;
+		drawn.count = surf->numTriangles * 3;
+		out.push_back(drawn);
 	}
-	return n;
 }
 
 

@@ -383,19 +383,20 @@ int FDMDModel::FindFrame(const char * name)
 //
 //===========================================================================
 
-int FDMDModel::FrameSurfaces(const FSpriteModelFrame *, int, FTexture * skin, int frameno, int frameno2, FModelSurface * out)
+void FDMDModel::FrameSurfaces(const FSpriteModelFrame *, int, FTexture * skin, int frameno, int frameno2, std::vector<FModelSurface> &out)
 {
-	if (frameno >= info.numFrames || frameno2 >= info.numFrames) return 0;
+	if (frameno >= info.numFrames || frameno2 >= info.numFrames) return;
 
 	skin = zx::models::ComputeModelSurfaceSkin(skin, NULL, info.numSkins > 0 ? skins[0] : NULL);
-	if (skin == NULL) return 0;
+	if (skin == NULL) return;
 	// [rc4l] Consecutive vertices rather than indexed, so firstIndex is 0 and count the vertices.
-	out->skin = skin;
-	out->base1 = frames[frameno].vindex;
-	out->base2 = frames[frameno2].vindex;
-	out->firstIndex = 0;
-	out->count = cornersPerFrame;
-	return 1;
+	FModelSurface drawn;
+	drawn.skin = skin;
+	drawn.base1 = frames[frameno].vindex;
+	drawn.base2 = frames[frameno2].vindex;
+	drawn.firstIndex = 0;
+	drawn.count = cornersPerFrame;
+	out.push_back(drawn);
 }
 
 

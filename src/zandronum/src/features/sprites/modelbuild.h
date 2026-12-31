@@ -37,8 +37,8 @@ void ModelPoseFor(const zx::gamecopy::ActorRecord &actor, const FSpriteModelFram
 // [Doruk-Aksoy] models is what A_ChangeModel changed of the actor's (features/change-model), NULL for none.
 const FSpriteModelFrame *NextModelFrame(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, const zx::changemodel::ModelOverride *models, double &inter);
 
-// [rc4l] Model slot `i` of frame `smf` as GL draws it: its surfaces toward `smfNext` where their frames differ, how many, and in `blend` how far between.
-int ModelSlotSurfaces(const FSpriteModelFrame *smf, int i, const FSpriteModelFrame *smfNext, double inter, FModelSurface *surfs, float &blend);
+// [rc4l] Model slot `i` of frame `smf` as GL draws it: its surfaces toward `smfNext` where their frames differ, in place of what `surfs` held, and in `blend` how far between.
+void ModelSlotSurfaces(const FSpriteModelFrame *smf, int i, const FSpriteModelFrame *smfNext, double inter, std::vector<FModelSurface> &surfs, float &blend);
 
 // [rc4l] Every surface of a model's frame into the model capture already begun, blended toward the next frame: gl_RenderFrameModels without GL.
 void CaptureModelFrames(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, const zx::changemodel::ModelOverride *models, int translation);
