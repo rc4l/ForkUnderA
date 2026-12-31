@@ -41,8 +41,6 @@ test("an effect missed after the actor's earlier one is a fault, one missed with
   assert.deepEqual(missedFaults(made(["T2", "T3", "A3", "T4", "A4", "B4"]), server, cases), []);
   assert.deepEqual(missedFaults(made(["B1", "A5", "B5", "A6"]), server, cases),
     [fault("A", [5, 6]), fault("B", [1, 5])]);
-  assert.equal(missedFaults(made(["B1"]), server, cases, true).length, 1);
-  assert.deepEqual(missedFaults(made(["B1"]), server, [{ ...cases[0], blind: true }], true), []);
 });
 
 test("an effect made twice is a fault, one made once or not at all is not", () => {

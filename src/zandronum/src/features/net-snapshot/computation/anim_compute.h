@@ -782,8 +782,13 @@ int ComputeSetOwed(int owedBefore, int clock, int walkClock);
 int ComputeWalkSince(int clock, unsigned int walkTic);
 
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
-// past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
+// past the newest server tic told, caught up at once from SNAP_HEAD_HORIZON behind or less, as from
+// more than 64, and 8 a frame between.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);
+
+// [Kaori-Chani] The tics a mirror keeping up is owed whole this frame: the client's own, or those
+// the mirrors' clock went since the last tic's run where more, but not past 64 behind (A13).
+int ComputeMirrorFrameTics(int frameTics, int clockStep);
 
 // [Kaori-Chani] A new mirror's tics in the state the wire names: the wire's remaining less their
 // age, at least 1, as +RANDOMIZE cuts a missile's first state on the server; else the class's.

@@ -3522,7 +3522,8 @@ record, as A10's do (4b, Kaori, 2026-12-14).
 ### A13. A mirror more than 64 tics behind jumps
 
 A mirror is owed every tic its clock runs: 8 for each frame since its last advance, to 8 frames,
-or the client's own tics this frame where more (`ComputeAnimCatchUp`), so one keeping up at any
+or the tics the client or that clock made this frame where more (`ComputeAnimCatchUp`,
+`ComputeMirrorFrameTics`), so one keeping up at any
 frame rate loses none, and the rotor skips a FAR mirror off its phase only while it is under 2
 tics or 2 frames since (`ComputeFarSkips`). A clock more than 64 tics behind the newest server
 tic, after a stall or a hitch, is set there at once (`ComputeMirrorClock`), and its mirrors lose

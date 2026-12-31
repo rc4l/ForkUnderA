@@ -1839,6 +1839,21 @@ TEST(SnapshotAnim, AFarMirrorOffItsPhaseIsAdvancedTheFrameAfterASkip)
 	EXPECT_EQ(80, owed) << "every tic owed";
 }
 
+// [Kaori-Chani] A threaded client's 31-tic stall, whose records it reads at once and whose tics it
+// runs 4 and then 27 of, walks its mirrors to all it read in the first fill, as an inline one does.
+TEST(SnapshotAnim, AStallsTicsSpreadOverFillsAreWalkedInTheFirst)
+{
+	int clock = ComputeMirrorClock(2022, 4, 2054);
+	EXPECT_EQ(2053, clock);
+	EXPECT_EQ(31, ComputeAnimCatchUp(31, 1, ComputeMirrorFrameTics(4, 31)));
+	EXPECT_EQ(8, ComputeAnimCatchUp(31, 1, 4)) << "by its own tics alone, 23 short";
+	clock = ComputeMirrorClock(clock, 27, 2064);
+	EXPECT_EQ(2067, clock) << "the rest of its tics go no further than ever";
+	EXPECT_EQ(27, ComputeMirrorFrameTics(27, 14)) << "its own where more";
+	EXPECT_EQ(64, ComputeMirrorFrameTics(8, 64));
+	EXPECT_EQ(8, ComputeMirrorFrameTics(8, 65)) << "a clock set on from past 64 loses them";
+}
+
 // [Kaori-Chani] The mirror clock runs on the client's tics within the newest server tic told, so
 // against a server at three tics in four it keeps the server's rate, not the client's.
 TEST(SnapshotAnim, TheMirrorClockKeepsTheServersRate)
@@ -1847,8 +1862,10 @@ TEST(SnapshotAnim, TheMirrorClockKeepsTheServersRate)
 	EXPECT_EQ(105, ComputeMirrorClock(104, 3, 102)) << "held 4 past the newest less one";
 	EXPECT_EQ(104, ComputeMirrorClock(104, 0, 100)) << "never set back";
 	EXPECT_EQ(100, ComputeMirrorClock(100, -5, 100)) << "no tics back";
-	EXPECT_EQ(108, ComputeMirrorClock(100, 1, 120)) << "behind: 8 more a frame";
-	EXPECT_EQ(115, ComputeMirrorClock(100, 15, 120)) << "the client's tics where more";
+	EXPECT_EQ(119, ComputeMirrorClock(100, 1, 120)) << "behind: caught up at once";
+	EXPECT_EQ(135, ComputeMirrorClock(100, 1, 136)) << "up to a second";
+	EXPECT_EQ(108, ComputeMirrorClock(100, 1, 137)) << "further behind: 8 more a frame";
+	EXPECT_EQ(115, ComputeMirrorClock(100, 15, 160)) << "the client's tics where more";
 	EXPECT_EQ(105, ComputeMirrorClock(100, 2, 106)) << "up to the newest less one";
 	EXPECT_EQ(4999, ComputeMirrorClock(0, 400, 5000)) << "more than 64 behind: at once";
 	int clock = 99, newest = 100;

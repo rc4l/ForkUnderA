@@ -1066,6 +1066,8 @@ static TArray<GhostDetour> g_detours;
 static WORD g_ghostFrames = 0;
 // [Kaori-Chani] The tic mirrors advance to (ComputeMirrorClock), and the gametic it was taken on.
 static int g_mirrorClock = 0, g_mirrorClockGametic = 0;
+// [Kaori-Chani] That clock as the last tic's run left it, which a run within a tic can move on.
+static int g_mirrorClockTic = 0;
 // [Kaori-Chani] The tics to that clock the mirrors skipped for a freezer, each settled once, as the
 // clock first passes it (ComputeFreezeWalk), so they all skip the same ones.
 static SnapFreezeHist g_walkFreeze = { false, 0, 0, { 0 } };
@@ -3069,6 +3071,7 @@ void zx::netsnapshot::LevelUnloaded()
 	// [Kaori-Chani] The mirror clock starts again at the next map's newest server tic.
 	g_mirrorClock = 0;
 	g_mirrorClockGametic = 0;
+	g_mirrorClockTic = 0;
 	g_mirrorFrameTics = 0;
 	g_mirrorFrameBehind = 0;
 	ComputeFreezeReset(g_walkFreeze);
@@ -10622,6 +10625,12 @@ void zx::netsnapshot::GhostFrame()
 	// [Kaori-Chani] The client's own tics this frame, which a mirror keeping up is owed whole.
 	g_mirrorFrameTics = gametic - g_mirrorClockGametic;
 	g_mirrorClockGametic = gametic;
+	// [Kaori-Chani] And what the clock made up, as a threaded client reads all a stall held at
+	// once and may run its tics over several fills (A13).
+	const int owedTics = ComputeMirrorFrameTics(g_mirrorFrameTics,
+		g_mirrorClock - g_mirrorClockTic);
+	if (bSameTic == false)
+		g_mirrorClockTic = g_mirrorClock;
 	ghost_TakeFreeze();
 	ghost_RunDetours();
 
@@ -11315,7 +11324,7 @@ void zx::netsnapshot::GhostFrame()
 			// [Kaori-Chani] A walk set past the clock keeps its tic till the clock is there.
 			const int since = ComputeWalkSince(g_mirrorClock, g_hot[id].animTic);
 			const int frames = (int)(WORD)(g_ghostFrames - g_hot[id].animFrame);
-			animTics = (since > 0) ? ComputeAnimCatchUp(since, frames, g_mirrorFrameTics) : 0;
+			animTics = (since > 0) ? ComputeAnimCatchUp(since, frames, owedTics) : 0;
 			if (since > 0)
 				g_hot[id].animTic = (WORD)g_mirrorClock;
 			g_hot[id].animFrame = g_ghostFrames;

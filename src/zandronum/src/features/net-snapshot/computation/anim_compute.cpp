@@ -359,12 +359,19 @@ int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 		return lo;
 	if (next < lo)
 	{
-		const int toward = (lo < clock + SNAP_ANIM_CAP_TICS) ? lo : clock + SNAP_ANIM_CAP_TICS;
-		return (next > toward) ? next : toward;
+		if (lo - clock <= SNAP_HEAD_HORIZON)
+			return lo;
+		return (next > clock + SNAP_ANIM_CAP_TICS) ? next : clock + SNAP_ANIM_CAP_TICS;
 	}
 	if (next > hi)
 		return (hi > clock) ? hi : clock;
 	return next;
+}
+
+int zx::netsnapshot::ComputeMirrorFrameTics(int frameTics, int clockStep)
+{
+	return ((clockStep > frameTics) && (clockStep <= SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES))
+		? clockStep : frameTics;
 }
 
 int zx::netsnapshot::ComputeNewMirrorTics(int classTics, int wireTics, int ageTics)
