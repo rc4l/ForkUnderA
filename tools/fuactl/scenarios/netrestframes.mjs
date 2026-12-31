@@ -51,7 +51,9 @@ export const judgeNetplay = (set, label, { config = {} } = {}) => judgeFrames(se
 const link = (name) => LAST_CONFIGS.find((c) => c.name === name);
 export const CONFIGS = [link("snap3"), { ...link("snap3"), name: "snap3threaded", threaded: true },
   // [Kaori-Chani] Clients slow enough to often read an actor's last record and its leave at once.
-  { ...link("snap3"), name: "snap3slow", stallUs: 50000 }, link("snap3ping100loss")];
+  { ...link("snap3"), name: "snap3slow", stallUs: 50000 },
+  { ...link("snap3"), name: "snap3slowthreaded", threaded: true, stallUs: 50000 },
+  link("snap3ping100loss")];
 
 export const buildRestFramesPk3 = () => buildFramesPk3(CASES, framesText);
 
