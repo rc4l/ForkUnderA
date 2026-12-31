@@ -17,6 +17,7 @@
 #include "features/levelmesh/computation/modellight_compute.h"   // [Doruk-Aksoy] ComputeActorLightWords
 #include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] DrainTakenSectors, the sectors whose light table entries are read again
 #include "features/hwrender/diligent/dgscene_internal.h"
+#include "features/handoff/seam.h"   // [Doruk-Aksoy] ZX_SEAM_UNTIMED
 #include "features/decals/decals.h"   // [rc4l] SurfaceRefusesMarks, the G-buffer's no-marks bit
 #include "r_state.h"   // [rc4l] sides, numsides, numsubsectors
 #include "features/hwrender/computation/texflags_compute.h"   // [rc4l] kTexFlagSectorLit
@@ -381,10 +382,10 @@ void EnsureDynamicRecords()
 	zx::levelmesh::DynMatrices(matrices);
 	zx::levelmesh::DynTicPieces(ticCount);
 	zx::levelmesh::DynTicVertices(ticVertices);
-	// [Doruk-Aksoy] The frame's pieces and as many moved copies of tic pieces take records; the words hold the tic region, the frame's and those copies, behind a twelve-word step.
+	// [Doruk-Aksoy] The frame's pieces and as many moved copies of tic pieces take records; the words hold the tic region, the frame's and those copies, behind a twelve-word step, then the pieces of sprites a pass cuts, behind another.
 	const unsigned int dynamic = (unsigned int)(count + ticCount);
 	if (dynamic > g_scene.dynPeak) g_scene.dynPeak = dynamic;
-	const unsigned int words = zx::hwrender::ComputeDynWordsBound(dynamic + (unsigned int)ticCount, (unsigned int)(vertices + 2 * ticVertices), (unsigned int)matrices) + 12;
+	const unsigned int words = zx::hwrender::ComputeDynWordsBound(dynamic + (unsigned int)ticCount, (unsigned int)(vertices + 2 * ticVertices), (unsigned int)matrices) + 24 + zx::hwrender::kSpritePiecesMax * zx::hwrender::kSpriteWords;
 	if (words > g_scene.dynWordsPeak) g_scene.dynWordsPeak = words;
 	auto *ctx = GetContext();
 	if (!g_scene.pieceBuf || ctx == NULL) return;
@@ -506,7 +507,6 @@ static bool BuildSceneBuffer(FString &err)
 			b.srb = NULL;   // filled once the batch list is final
 			b.mirrorSector = p.mirrorSector;
 			b.mirrorCeiling = p.mirrorCeiling;
-			b.mirrorSlot = -1;
 			b.baseTex = p.baseTex;
 			b.resolved = p.material;
 			b.blend = zx::hwrender::ComputeBatchBlend(p.blendMode);
@@ -572,7 +572,10 @@ static bool BuildSceneBuffer(FString &err)
 		// The centroid the translucent pass sorts on. Averaged from the piece's own vertices rather
 		// than taken from MeshPiece::sortX, which only the dynamic path fills in.
 		if (nb.blend != 0)
+		{
 			zx::levelmesh::ComputeCentroid(src, (unsigned)srcCount, p.range.offset, p.range.count, nb.sortX, nb.sortY, nb.sortZ);
+			nb.wall = zx::hwrender::ComputeWallLine(&g_scene.cpuVerts[vbStart], p.range.count);
+		}
 	}
 
 	if (g_scene.cpuVerts.Size() == 0) { err = "no drawable pieces"; return false; }
@@ -685,6 +688,7 @@ void ForgetBatchSRBs()
 
 bool SceneUpload(FString &report)
 {
+	ZX_SEAM_UNTIMED("render/upload", Main);   // [Doruk-Aksoy] features/handoff: the level's buffers go up on the main thread's context
 	FString err;
 	// [rc4l] Size the backend's client area to the engine's screen BEFORE the window exists, so the
 	// 2D layer maps 1:1 and a GL/Vulkan screenshot pair is directly comparable. A 624x361 client area
@@ -783,7 +787,6 @@ static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::Mesh
 	b.blend = blend;
 	b.mirrorSector = blend != 0 ? p.mirrorSector : -1;
 	b.mirrorCeiling = blend != 0 && p.mirrorCeiling;
-	b.mirrorSlot = -1;
 	b.sortX = b.sortY = b.sortZ = 0.f;
 	if (blend != 0) zx::levelmesh::ComputeCentroid(src, p.range.offset + p.range.count, p.range.offset, p.range.count, b.sortX, b.sortY, b.sortZ);
 	b.normX = p.normX; b.normY = p.normY; b.normZ = p.normZ;
@@ -833,6 +836,7 @@ static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::Mesh
 		if (dv.z > nb.maxZ) nb.maxZ = dv.z;
 		g_scene.cpuVerts.Push(dv);
 	}
+	if (blend != 0) g_scene.batches[slot.batch].wall = zx::hwrender::ComputeWallLine(&g_scene.cpuVerts[slot.vbStart], slot.count);
 	SendToBuffer(ctx, g_scene.vb, (Diligent::Uint64)slot.vbStart * sizeof(SceneVertex),
 		(Diligent::Uint64)slot.count * sizeof(SceneVertex), &g_scene.cpuVerts[slot.vbStart]);
 
@@ -1213,6 +1217,7 @@ void RefreshMovedGeometry(Diligent::IDeviceContext *ctx)
 							SceneBatch &b = g_scene.batches[slot.batch];
 							zx::levelmesh::ComputeCentroid(src, (unsigned)srcCount, p->range.offset, slot.count, b.sortX, b.sortY, b.sortZ);
 							b.normX = p->normX; b.normY = p->normY; b.normZ = p->normZ;
+							b.wall = zx::hwrender::ComputeWallLine(&moved[0], slot.count);
 							float mn[3], mx[3];
 							zx::hwrender::ComputeBoxOf(&moved[0], slot.count, mn, mx);
 							b.minX = mn[0]; b.minY = mn[1]; b.minZ = mn[2];

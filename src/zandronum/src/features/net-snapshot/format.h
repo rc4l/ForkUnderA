@@ -445,6 +445,9 @@ enum
 	// the spawn age, set only with EXACTVEL (v52).
 	SNAPGRP_FLIGHT = 1 << 22,
 
+	// [Doruk-Aksoy] features/subtic: APPEAR's state's phase and carry, the third byte's bit 7, two bytes after the head, set only with APPEAR for an actor whose timing the server holds (v54).
+	SNAPGRP_SUBTIC = 1 << 23,
+
 	// [Kaori-Chani] The second byte's bits this reader knows, any other leaving the record's length
 	// unknown.
 	SNAPGRP_EXTKNOWN = SNAPGRP_ENTER | SNAPGRP_HEALTH | SNAPGRP_TID | SNAPGRP_FLAGS
@@ -452,7 +455,7 @@ enum
 
 	// [Kaori-Chani] And the third byte's.
 	SNAPGRP_EXT2KNOWN = SNAPGRP_EXACTVEL | SNAPGRP_FADE | SNAPGRP_SPAWNAGE | SNAPGRP_HEAD
-		| SNAPGRP_FUAINDEX | SNAPGRP_SYNCKEYS | SNAPGRP_FLIGHT,
+		| SNAPGRP_FUAINDEX | SNAPGRP_SYNCKEYS | SNAPGRP_FLIGHT | SNAPGRP_SUBTIC,
 
 };
 
@@ -524,6 +527,9 @@ enum
 	// ends the flight a client draws: BRANCHHEAD's bytes, its head age 0 for no head (v52).
 	SNAPEV_BRANCHDIED = 7,
 
+	// [Doruk-Aksoy] A death's branch whose head is where the Death began: BRANCHDIED's bytes, then the turns it took to its last branch (v53).
+	SNAPEV_BRANCHWAY = 8,
+
 	// Types 0-15 have a fixed length, an unknown one stopping the parse, and
 	// 16-31 carry a length byte, so a reader skips one it does not know.
 	SNAPEV_SELFDESC = 0x10,
@@ -560,7 +566,7 @@ typedef char snap_assert_selfdesc_range[
 	&& (SNAPEV_BRANCH < SNAPEV_SELFDESC) && (SNAPEV_PSPRITE < SNAPEV_SELFDESC)
 	&& (SNAPEV_LOCAL < SNAPEV_SELFDESC) && (SNAPEV_BRANCHAGED < SNAPEV_SELFDESC)
 	&& (SNAPEV_BRANCHHEAD < SNAPEV_SELFDESC) && (SNAPEV_BRANCHDIED < SNAPEV_SELFDESC)
-	&& (SNAPEV_PSPRITEHELD < SNAPEV_SELFDESC)
+	&& (SNAPEV_BRANCHWAY < SNAPEV_SELFDESC) && (SNAPEV_PSPRITEHELD < SNAPEV_SELFDESC)
 	&& (SNAPEV_PSPRITEJUMPED < SNAPEV_SELFDESC)) ? 1 : -1];
 
 // An event's header is its variable-width id plus the mask byte, so only the
@@ -574,6 +580,7 @@ typedef char snap_assert_selfdesc_range[
 #define SNAP_EVBYTES_BRANCHAGED	12	// [Kaori-Chani] And the age, after the tic (v43).
 #define SNAP_EVBYTES_BRANCHHEAD	15	// [Kaori-Chani] And the head's qstate and age, last (v45).
 #define SNAP_EVBYTES_BRANCHDIED	15	// [Kaori-Chani] The same bytes, whatever they hold (v52).
+#define SNAP_EVBYTES_BRANCHWAY	17	// [Doruk-Aksoy] And the way's turns, last (v53).
 #define SNAP_EVBYTES_PSPRITE	8	// weapon class 2 + 2 x (qstate 2 + qtics 1)
 #define SNAP_EVBYTES_PSPRITEHELD	9	// [Kaori-Chani] And the buttons and entries, last (v49).
 #define SNAP_EVBYTES_PSPRITEJUMPED	10	// [Kaori-Chani] And the last jump's number (v49).
@@ -632,6 +639,9 @@ typedef char snap_assert_props_length_wide[
 #define SNAP_PROPS_USERWORDS_MAX	1200
 typedef char snap_assert_props_userwords[(SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS
 	+ 6 * SNAP_PROPS_USERWORDS_MAX <= 8192) ? 1 : -1];
+// [Doruk-Aksoy] features/subtic: and with an actor's own speeds and minimums at their widest, two masks and 4 a phase each, and the weapon count, so only held weapons ever wait on the room (TimingWeaponRoom).
+typedef char snap_assert_props_timing[(SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS
+	+ 6 * SNAP_PROPS_USERWORDS_MAX + 2 * (8 + 4 * 31) + 1 <= 8192) ? 1 : -1];
 
 // The largest payload any type carries, which sizes every event buffer; a
 // larger new type goes here as well as in EventBytes.
@@ -644,6 +654,7 @@ typedef char snap_assert_props_userwords[(SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_P
 typedef char snap_assert_evbytes_max[
 	((SNAP_EVBYTES_BRANCHHEAD + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_BRANCHDIED == SNAP_EVBYTES_BRANCHHEAD)
+	&& (SNAP_EVBYTES_BRANCHWAY + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_PSPRITEHELD <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_PSPRITEJUMPED <= SNAP_EVBYTES_MAX)
 	&& (SNAP_EVBYTES_LOCAL + SNAP_EVBYTES_WIDE_EXTRA <= SNAP_EVBYTES_MAX)
@@ -693,6 +704,13 @@ inline unsigned int EventLengthOf(const BYTE* p, unsigned int lead)
 	return (lead == 3) ? ((unsigned int)p[1] | ((unsigned int)p[2] << 8)) : (unsigned int)p[0];
 }
 
+// [Doruk-Aksoy] Whether an event's type is a death's branch, its way told (v53) or not.
+inline bool EventIsDeath(BYTE type)
+{
+	return ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED)
+		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHWAY);
+}
+
 // [Kaori-Chani] Whether an event's type is a branch: on time, aged, past its head (v45), or a
 // death's (v52).
 inline bool EventIsBranch(BYTE type)
@@ -700,7 +718,7 @@ inline bool EventIsBranch(BYTE type)
 	return ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCH)
 		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED)
 		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD)
-		|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED);
+		|| EventIsDeath(type);
 }
 
 // [Kaori-Chani] Whether an event's type is a psprite record, with a button down, a jump or neither.
@@ -723,6 +741,7 @@ inline unsigned int EventBytes(const SnapFrame& f, BYTE type)
 	case SNAPEV_BRANCHAGED:	return SNAP_EVBYTES_BRANCHAGED + extra;
 	case SNAPEV_BRANCHHEAD:	return SNAP_EVBYTES_BRANCHHEAD + extra;
 	case SNAPEV_BRANCHDIED:	return SNAP_EVBYTES_BRANCHDIED + extra;
+	case SNAPEV_BRANCHWAY:	return SNAP_EVBYTES_BRANCHWAY + extra;
 	case SNAPEV_PSPRITE:	return SNAP_EVBYTES_PSPRITE;
 	case SNAPEV_PSPRITEHELD:	return SNAP_EVBYTES_PSPRITEHELD;
 	case SNAPEV_PSPRITEJUMPED:	return SNAP_EVBYTES_PSPRITEJUMPED;
@@ -902,11 +921,15 @@ struct SnapEntityState
 	// (QuantPosIn); the origin applies only on the wire.
 	SDWORD	qx, qy, qz;
 	SWORD	qvx, qvy, qvz;
+	// [Doruk-Aksoy] The turns a lasting Death took from its head, read only with SNAP_HEAD_WAY in headAge, in padding (v53).
+	WORD	wayTurns;
 	DWORD	renderstate;	// RENDER STATE PACKING, above
 
 	// Tics remaining in the current state (255: unknown or infinite), the phase
 	// a resync needs so the mirror does not run late for good.
 	BYTE	qtics;
+	// [Doruk-Aksoy] features/subtic: APPEAR's state's phase plus one, 0 where the record carries none, in what was padding; neither hashed nor a change (v54).
+	BYTE	subPhase;
 
 	// The current state packed as above, or SNAP_STATE_UNKNOWN, sent since a
 	// sprite frame is ambiguous exactly at a branch.
@@ -915,6 +938,8 @@ struct SnapEntityState
 
 	// AActor::effects packed, riding with misc since both are rarely dirty.
 	BYTE	effects;
+	// [Doruk-Aksoy] features/subtic: and its carry in 1/256 tic, in padding too (v54).
+	BYTE	subCarry;
 
 	// [Kaori-Chani] Health less the class base (QuantHealth), 0 for an actor whose record carries
 	// none, a player's above all.
@@ -968,7 +993,7 @@ struct SnapEntityState
 	WORD		fuaIndexLow;
 };
 
-// [Doruk-Aksoy] Neither the index nor the synced keys add a byte to the state, which every per-id table holds.
+// [Doruk-Aksoy] Neither the index, the synced keys nor the sub-tic timing add a byte to the state, which every per-id table holds.
 typedef char snap_assert_state_size[(sizeof(SnapEntityState) == 88) ? 1 : -1];
 
 namespace zx { namespace netsnapshot {
@@ -1126,9 +1151,10 @@ inline void ExtrapLaw(const SnapEntityState& s, double vz0, double tics,
 // How long (400 ms) the server may withhold a ballistic missile's position,
 // which must stay below the client's cap, fua_csnap_missile_extrap.
 #define SNAP_BALLISTIC_MAX_TICS	14
-// [Kaori-Chani] The tics a client carries one at the least: three such waits, each sent the tic
-// after, so two lost in a row don't stop it, and five more for the link's spread and the frame's.
-#define SNAP_BALLISTIC_CARRY_TICS	(3 * (SNAP_BALLISTIC_MAX_TICS + 1) + 5)
+// [Kaori-Chani] The tics a client carries one at the least: four such waits, each sent the tic
+// after, and five more for the link's spread and the frame's. Two lost in a row take three, and a
+// cut that starts the beat over up to one more, as it can end just after a send it lost.
+#define SNAP_BALLISTIC_CARRY_TICS	(4 * (SNAP_BALLISTIC_MAX_TICS + 1) + 5)
 
 // Datagrams a missing one may trail the newest before it counts as lost, one
 // window for the server's fold and repair and the client's checksum.
@@ -1327,12 +1353,12 @@ inline void StartEnter(SnapEntityState& held, WORD id, WORD classId)
 // the server's capture pass, the client's decoder and the offline drivers.
 
 // The worst narrow-frame record: id 3, mask 3 (an enter's third byte), classId 2 and its
-// generation 1, target 3, the velocity remainders 6, the spawn age 1, the flight 7, the head 3, and
-// 148 for the groups (POS 4, POSZ 2, ANG 3, VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4,
-// FLAGS 58, SIZE 4, FLOORCLIP 2, TARGET 3, FADE 9, FUAINDEX 4, SYNCKEYS 34).
-#define SNAP_MAX_RECORD_BYTES_NARROW	177
+// generation 1, target 3, the velocity remainders 6, the spawn age 1, the flight 7, the head 5
+// with a Death's way, the sub-tic timing 2, and 148 for the groups (POS 4, POSZ 2, ANG 3,
+// VELMISC 9, APPEAR 4, RENDER 4, HEALTH 4, TID 4, FLAGS 58, SIZE 4, FLOORCLIP 2, TARGET 3, FADE 9, FUAINDEX 4, SYNCKEYS 34).
+#define SNAP_MAX_RECORD_BYTES_NARROW	181
 typedef char snap_assert_max_record[
-	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 3 + 3 + 3 + 6 + 1 + 7 + 3 + 148)) ? 1
+	(SNAP_MAX_RECORD_BYTES_NARROW == (SNAP_IDGAP_MAXBYTES + 3 + 3 + 3 + 6 + 1 + 7 + 5 + 2 + 148)) ? 1
 	: -1];
 typedef char snap_assert_max_flags[((SNAP_GRPB_FLAGS == 58) && (SNAP_GRPB_SIZE == 4)
 	&& (SNAP_GRPB_FLOORCLIP == 2) && (SNAP_GRPB_TARGET == 2) && (SNAP_GRPB_FADE == 9)
@@ -1388,6 +1414,14 @@ struct SnapVelFrac
 #define SNAP_ENTER_FLIGHT_BYTES	7
 // [Kaori-Chani] A record's chain head, qstate 2 and age 1, after an enter's bytes (v45).
 #define SNAP_RECORD_HEAD_BYTES	3
+// [Doruk-Aksoy] The head age's top bit, for a head where a Death began, and the turns after it to its last branch (v53).
+#define SNAP_HEAD_WAY	0x80
+#define SNAP_RECORD_WAY_BYTES	2
+namespace zx { namespace netsnapshot {
+inline bool HeadTellsWay(BYTE headAge) { return (headAge & SNAP_HEAD_WAY) != 0; }
+}} // namespace zx::netsnapshot
+// [Doruk-Aksoy] features/subtic: a record's phase 1 and carry 1, after the head (v54).
+#define SNAP_RECORD_SUBTIC_BYTES	2
 
 // The widest thing one emit descriptor holds: the per-client emitter keeps
 // entity records and events in one list, and an event can be the longer.
@@ -2114,13 +2148,15 @@ inline void MergeGroups(SnapEntityState& dst, const SnapFrame& f,
 // [Kaori-Chani] A branch whose state's appearAge is past 0 goes as SNAPEV_BRANCHAGED (v43), and
 // one with a head as SNAPEV_BRANCHHEAD, its age byte whatever it holds (v45). A death's stays
 // SNAPEV_BRANCHDIED (v52).
+// [Doruk-Aksoy] And one whose head tells a Death's way as SNAPEV_BRANCHWAY (v53).
 inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 	const SnapEntityState& e, unsigned int tic)
 {
-	const bool died = (type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED;
+	const bool way = EventIsBranch(type) && HeadTellsWay(e.headAge);
+	const bool died = way || EventIsDeath(type);
 	const bool headed = EventIsBranch(type) && (died || (e.headAge != 0));
 	const bool aged = EventIsBranch(type) && ((e.appearAge != 0) || headed);
-	p[0] = (BYTE)(SNAPGRP_EVENT | (died ? SNAPEV_BRANCHDIED : (headed ? SNAPEV_BRANCHHEAD
+	p[0] = (BYTE)(SNAPGRP_EVENT | (way ? SNAPEV_BRANCHWAY : died ? SNAPEV_BRANCHDIED : (headed ? SNAPEV_BRANCHHEAD
 		: (aged ? SNAPEV_BRANCHAGED : (type & SNAPEV_TYPEMASK)))));
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	if (EventIsBranch(type))
@@ -2137,6 +2173,10 @@ inline unsigned int WriteEventBody(BYTE* p, const SnapFrame& f, BYTE type,
 		{
 			Put16(p + n, (e.headAge != 0) ? e.headQState : (WORD)SNAP_STATE_UNKNOWN);	n += 2;
 			p[n++] = e.headAge;
+		}
+		if (way)
+		{
+			Put16(p + n, e.wayTurns);	n += 2;
 		}
 	}
 	else if ((type & SNAPEV_TYPEMASK) == SNAPEV_DETOUR)
@@ -2320,8 +2360,16 @@ inline void ReadPSprite(BYTE type, const BYTE* p, SnapPSpriteState& s)
 #define SNAP_PROPS4_MARINE	0x04
 // [Kaori-Chani] And the user variables a mirror reads, each word off the class's, after the rest.
 #define SNAP_PROPS4_USERWORDS	0x08
+// [Doruk-Aksoy] features/subtic: the actor's own speeds, a mask of the phases set, then each set phase's 16.16 factor (v54).
+#define SNAP_PROPS4_SPEEDS	0x10
+// [Doruk-Aksoy] And its own minimums, the same shape, each in 16.16 tics, a cleared one absent (v54).
+#define SNAP_PROPS4_MINTICS	0x20
+// [Doruk-Aksoy] And a pawn's held weapons' own speeds and minimums, a count, then each weapon's class, which of the two, and those (v54).
+#define SNAP_PROPS4_WEAPONS	0x40
+// [Doruk-Aksoy] The three, whose bytes travel apart from the set, after the user-variable words, as those do.
+#define SNAP_PROPS4_TIMING	(SNAP_PROPS4_SPEEDS | SNAP_PROPS4_MINTICS | SNAP_PROPS4_WEAPONS)
 // [Kaori-Chani] The fourth byte's flags this build writes.
-#define SNAP_PROPS4_KNOWN	0x0D
+#define SNAP_PROPS4_KNOWN	0x7D
 
 // [Kaori-Chani] The members' mask bits in their order on the wire, each four signed bytes: a
 // fixed_t as its raw, special and reactiontime as they are.
@@ -2397,6 +2445,9 @@ struct SnapProps
 	WORD	uvCount;			// [Kaori-Chani] the user-variable words told, which travel apart
 	DWORD	uvHash;				// [Kaori-Chani] UserWordsHash's over them, indexes and values
 	WORD	marineSprite;		// [Kaori-Chani] the sprite index, never 0 under the flag
+	// [Doruk-Aksoy] features/subtic: the timing values' bytes, which travel apart, and each of the three blocks' hash (PropsBytesHash), 0 for one not set.
+	WORD	timingBytes;
+	DWORD	timingHash[3];
 };
 
 // [Kaori-Chani] A set's user-variable words as they travel, each a two-byte index and four bytes,
@@ -2405,6 +2456,51 @@ struct SnapUserWords
 {
 	const BYTE*		p;
 	unsigned int	count;
+};
+
+// [Doruk-Aksoy] features/subtic: a set's timing values' bytes as they travel, packed from the actor where a set is written (WriteTiming) and in place where one is read.
+struct SnapTimingBytes
+{
+	const BYTE*		p;
+	unsigned int	count;
+};
+
+// [Doruk-Aksoy] The phases a timing block's mask covers, zx::subtic's PHASE_Count, the mask's bit saying a mask of the phases a frame set follows, and the widest block.
+#define SNAP_PROPS_PHASES			31
+#define SNAP_PROPS_PHASEMASK		0x7FFFFFFFu
+#define SNAP_PROPS_PHASES_FRAME		0x80000000u
+#define SNAP_PROPS_PHASEVALUES_MAX	(8 + 4 * SNAP_PROPS_PHASES)
+// [Doruk-Aksoy] The held weapons a set tells at most, one's widest entry, and the count byte's bit saying the pawn holds more than were told.
+#define SNAP_PROPS_WEAPONS_MAX		8
+#define SNAP_PROPS_WEAPON_MAX		(3 + 2 * SNAP_PROPS_PHASEVALUES_MAX)
+#define SNAP_PROPS_WEAPONS_MORE		0x80
+// [Doruk-Aksoy] What a client takes in one payload, which a set with its words and timing values stays inside.
+#define SNAP_PROPS_PAYLOAD_MAX		8192
+
+// [Doruk-Aksoy] One block of per-phase values: which phases are set, those of them a frame set rather than a script, and each set phase's value.
+struct SnapPhaseValues
+{
+	DWORD	set;
+	DWORD	frame;
+	SDWORD	v[SNAP_PROPS_PHASES];
+};
+
+// [Doruk-Aksoy] One held weapon's own values: its class's net index, which blocks it carries (SNAP_PROPS4_SPEEDS, SNAP_PROPS4_MINTICS), and those.
+struct SnapWeaponTiming
+{
+	WORD			classId;
+	BYTE			which;
+	SnapPhaseValues	speeds, minTics;
+};
+
+// [Doruk-Aksoy] A set's timing values decoded: its own two blocks, then its held weapons', `more` where the pawn holds more than were told.
+struct SnapTiming
+{
+	BYTE				which;
+	SnapPhaseValues		speeds, minTics;
+	BYTE				weaponCount;
+	bool				more;
+	SnapWeaponTiming	weapons[SNAP_PROPS_WEAPONS_MAX];
 };
 
 namespace zx { namespace netsnapshot {
@@ -2513,6 +2609,168 @@ inline DWORD UserWordsHash(const BYTE* p, unsigned int count)
 	return h;
 }
 
+// [Doruk-Aksoy] features/subtic: FNV-1a over a run of bytes, 0 for none, as UserWordsHash's over its words.
+inline DWORD PropsBytesHash(const BYTE* p, unsigned int n)
+{
+	if (n == 0)
+		return 0;
+	DWORD h = 2166136261u;
+	for (unsigned int b = 0; b < n; ++b)
+		h = (h ^ p[b]) * 16777619u;
+	return h;
+}
+
+// [Doruk-Aksoy] The bytes a block of per-phase values takes with these phases set and those of them a frame set, a phase past the range left out.
+inline unsigned int PhaseValuesBytes(DWORD set, DWORD frame = 0)
+{
+	unsigned int n = ((frame & set & SNAP_PROPS_PHASEMASK) != 0) ? 8 : 4;
+	for (unsigned int k = 0; k < SNAP_PROPS_PHASES; ++k)
+		if ((set & (1u << k)) != 0)
+			n += 4;
+	return n;
+}
+
+// [Doruk-Aksoy] Writes a block of per-phase values, its mask, the frame-set phases' mask where any, then each set phase's four bytes, returning its bytes.
+inline unsigned int WritePhaseValues(BYTE* p, const SnapPhaseValues& v)
+{
+	const DWORD set = v.set & SNAP_PROPS_PHASEMASK;
+	const DWORD frame = v.frame & set;
+	Put32(p, set | ((frame != 0) ? SNAP_PROPS_PHASES_FRAME : 0u));
+	unsigned int n = 4;
+	if (frame != 0)
+	{
+		Put32(p + n, frame);	n += 4;
+	}
+	for (unsigned int k = 0; k < SNAP_PROPS_PHASES; ++k)
+	{
+		if ((set & (1u << k)) != 0)
+		{
+			Put32(p + n, (DWORD)v.v[k]);	n += 4;
+		}
+	}
+	return n;
+}
+
+// [Doruk-Aksoy] A block at n, moving n past it, an unset phase reading as 0; false for one cut short, or whose frame-set phases are none or not among its set ones.
+inline bool ReadPhaseValues(const BYTE* p, unsigned int len, unsigned int& n, SnapPhaseValues& v)
+{
+	if ((n + 4) > len)
+		return false;
+	const DWORD mask = Read32(p + n);
+	v.set = mask & SNAP_PROPS_PHASEMASK;
+	v.frame = 0;
+	n += 4;
+	if (mask & SNAP_PROPS_PHASES_FRAME)
+	{
+		if ((n + 4) > len)
+			return false;
+		v.frame = Read32(p + n);
+		n += 4;
+		if ((v.frame == 0) || ((v.frame & ~v.set) != 0))
+			return false;
+	}
+	for (unsigned int k = 0; k < SNAP_PROPS_PHASES; ++k)
+	{
+		v.v[k] = 0;
+		if ((v.set & (1u << k)) == 0)
+			continue;
+		if ((n + 4) > len)
+			return false;
+		v.v[k] = (SDWORD)Read32(p + n);	n += 4;
+	}
+	return true;
+}
+
+// [Doruk-Aksoy] Writes a set's timing values, the blocks `flags4` names in their order, returning their bytes.
+inline unsigned int WriteTiming(BYTE* p, BYTE flags4, const SnapTiming& t)
+{
+	unsigned int n = 0;
+	if (flags4 & SNAP_PROPS4_SPEEDS)
+		n += WritePhaseValues(p + n, t.speeds);
+	if (flags4 & SNAP_PROPS4_MINTICS)
+		n += WritePhaseValues(p + n, t.minTics);
+	if (flags4 & SNAP_PROPS4_WEAPONS)
+	{
+		const unsigned int count = (t.weaponCount <= SNAP_PROPS_WEAPONS_MAX)
+			? t.weaponCount : (unsigned int)SNAP_PROPS_WEAPONS_MAX;
+		p[n++] = (BYTE)(count | (t.more ? SNAP_PROPS_WEAPONS_MORE : 0));
+		for (unsigned int w = 0; w < count; ++w)
+		{
+			const SnapWeaponTiming& wt = t.weapons[w];
+			const BYTE which = (BYTE)(wt.which & (SNAP_PROPS4_SPEEDS | SNAP_PROPS4_MINTICS));
+			Put16(p + n, wt.classId);	n += 2;
+			p[n++] = which;
+			if (which & SNAP_PROPS4_SPEEDS)
+				n += WritePhaseValues(p + n, wt.speeds);
+			if (which & SNAP_PROPS4_MINTICS)
+				n += WritePhaseValues(p + n, wt.minTics);
+		}
+	}
+	return n;
+}
+
+// [Doruk-Aksoy] A set's timing values from their bytes, moving n past them, with where each of the three blocks ends where `pEnds` is given; false for bytes that do not hold what `flags4` claims.
+inline bool ReadTiming(const BYTE* p, unsigned int len, BYTE flags4, unsigned int& n, SnapTiming& t,
+	unsigned int* pEnds = NULL)
+{
+	memset(&t, 0, sizeof(t));
+	t.which = (BYTE)(flags4 & (SNAP_PROPS4_SPEEDS | SNAP_PROPS4_MINTICS));
+	if ((flags4 & SNAP_PROPS4_SPEEDS) && (ReadPhaseValues(p, len, n, t.speeds) == false))
+		return false;
+	if (pEnds != NULL)
+		pEnds[0] = n;
+	if ((flags4 & SNAP_PROPS4_MINTICS) && (ReadPhaseValues(p, len, n, t.minTics) == false))
+		return false;
+	if (pEnds != NULL)
+		pEnds[1] = n;
+	if (flags4 & SNAP_PROPS4_WEAPONS)
+	{
+		if ((n + 1) > len)
+			return false;
+		const unsigned int count = p[n] & (BYTE)~SNAP_PROPS_WEAPONS_MORE;
+		t.more = (p[n++] & SNAP_PROPS_WEAPONS_MORE) != 0;
+		if (count > SNAP_PROPS_WEAPONS_MAX)
+			return false;
+		t.weaponCount = (BYTE)count;
+		for (unsigned int w = 0; w < count; ++w)
+		{
+			SnapWeaponTiming& wt = t.weapons[w];
+			if ((n + 3) > len)
+				return false;
+			wt.classId = Read16(p + n);	n += 2;
+			wt.which = p[n++];
+			if ((wt.which & ~(SNAP_PROPS4_SPEEDS | SNAP_PROPS4_MINTICS)) != 0)
+				return false;
+			if ((wt.which & SNAP_PROPS4_SPEEDS) && (ReadPhaseValues(p, len, n, wt.speeds) == false))
+				return false;
+			if ((wt.which & SNAP_PROPS4_MINTICS) && (ReadPhaseValues(p, len, n, wt.minTics) == false))
+				return false;
+		}
+	}
+	if (pEnds != NULL)
+		pEnds[2] = n;
+	return true;
+}
+
+// [Doruk-Aksoy] Each of the three timing blocks' hash from bytes ReadTiming measured, 0 for one `flags4` leaves out.
+inline void TimingHashes(const BYTE* p, const unsigned int ends[3], BYTE flags4, DWORD hash[3])
+{
+	static const BYTE bits[3] = { SNAP_PROPS4_SPEEDS, SNAP_PROPS4_MINTICS, SNAP_PROPS4_WEAPONS };
+	unsigned int start = 0;
+	for (unsigned int b = 0; b < 3; ++b)
+	{
+		hash[b] = (flags4 & bits[b]) ? PropsBytesHash(p + start, ends[b] - start) : 0;
+		start = ends[b];
+	}
+}
+
+// [Doruk-Aksoy] The bytes a set's held weapons may take past its own blocks and `words` user-variable words, so the widest set stays inside a payload.
+inline unsigned int TimingWeaponRoom(unsigned int words, unsigned int ownBytes)
+{
+	const unsigned int used = SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PROPS + 6 * words + ownBytes + 1;
+	return (used < SNAP_PROPS_PAYLOAD_MAX) ? SNAP_PROPS_PAYLOAD_MAX - used : 0u;
+}
+
 // [Kaori-Chani] Which fields two sets differ in, each flags byte's a byte up from the one before:
 // a field moves when its flag or any value differs.
 inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
@@ -2580,6 +2838,11 @@ inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 		m |= (DWORD)SNAP_PROPS4_USERWORDS << 24;
 	if (a.marineSprite != b.marineSprite)
 		m |= (DWORD)SNAP_PROPS4_MARINE << 24;
+	// [Doruk-Aksoy] features/subtic: each timing block by its hash, as the words by theirs.
+	static const BYTE timingBits[3] = { SNAP_PROPS4_SPEEDS, SNAP_PROPS4_MINTICS, SNAP_PROPS4_WEAPONS };
+	for (unsigned int t = 0; t < 3; ++t)
+		if (a.timingHash[t] != b.timingHash[t])
+			m |= (DWORD)timingBits[t] << 24;
 	return m;
 }
 
@@ -2608,13 +2871,17 @@ inline unsigned int WritePropsLight(BYTE* p, const SnapPropsLight& l)
 
 // Body only; see WriteEventBody. The length byte counts everything after it.
 // [Kaori-Chani] `pWords` gives the user-variable words, none where it is NULL, and `p` holds them.
-inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s, const SnapUserWords* pWords = NULL)
+// [Doruk-Aksoy] `pTiming` gives the timing values' bytes the same way.
+inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s, const SnapUserWords* pWords = NULL,
+	const SnapTimingBytes* pTiming = NULL)
 {
 	p[0] = (BYTE)(SNAPGRP_EVENT | SNAPEV_PROPS);
 	unsigned int n = SNAP_EVENT_MASK_BYTES;
 	const unsigned int lenAt = n++;
 	// [Kaori-Chani] Each MORE is the writer's own: set exactly when a later byte's flag is.
-	const BYTE flags4 = (BYTE)(s.flags4 & SNAP_PROPS4_KNOWN);
+	// [Doruk-Aksoy] Timing flags with no bytes to back them are dropped, as a block is never empty.
+	const BYTE flags4 = (BYTE)(s.flags4 & SNAP_PROPS4_KNOWN
+		& (((pTiming != NULL) && (pTiming->count != 0)) ? 0xFF : (BYTE)~SNAP_PROPS4_TIMING));
 	const BYTE flags3 = (BYTE)((s.flags3 & SNAP_PROPS3_KNOWN)
 		| (((s.flags3 & SNAP_PROPS3_SHOOTER) != 0) ? SNAP_PROPS3_SHOOTERGEN : 0)
 		| ((flags4 != 0) ? SNAP_PROPS3_MORE : 0));
@@ -2785,6 +3052,12 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s, const SnapUserWo
 				memcpy(p + n, pWords->p, 6 * count);
 			n += 6 * count;
 		}
+		// [Doruk-Aksoy] features/subtic: the timing values' bytes as packed, after the words.
+		if (flags4 & SNAP_PROPS4_TIMING)
+		{
+			memcpy(p + n, pTiming->p, pTiming->count);
+			n += pTiming->count;
+		}
 	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
 	const unsigned int body = n - lenAt - 1;
@@ -2844,13 +3117,20 @@ inline void ReadPropsWords(const BYTE* p, unsigned int count, SnapProps& s, Snap
 // Payload only, past the length byte, `len` being what that byte said. False
 // for a body that does not hold what its flags claim, which the caller counts.
 // [Kaori-Chani] `pWords`, where given, points at the user-variable words in place.
-inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s, SnapUserWords* pWords = NULL)
+// [Doruk-Aksoy] And `pTiming` at the timing values' bytes, the set taking their length and hashes.
+inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s, SnapUserWords* pWords = NULL,
+	SnapTimingBytes* pTiming = NULL)
 {
 	memset(&s, 0, sizeof(s));
 	if (pWords != NULL)
 	{
 		pWords->p = NULL;
 		pWords->count = 0;
+	}
+	if (pTiming != NULL)
+	{
+		pTiming->p = NULL;
+		pTiming->count = 0;
 	}
 	bool bOldWords = false;
 	if (len < 1)
@@ -3108,6 +3388,23 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s, SnapUserWor
 			ReadPropsWords(p + n, count, s, pWords);
 			n += 6 * count;
 		}
+		// [Doruk-Aksoy] features/subtic: the timing values, measured and hashed in place.
+		if (s.flags4 & SNAP_PROPS4_TIMING)
+		{
+			SnapTiming t;
+			unsigned int ends[3];
+			unsigned int m = 0;
+			if (ReadTiming(p + n, len - n, s.flags4, m, t, ends) == false)
+				return false;
+			s.timingBytes = (WORD)m;
+			TimingHashes(p + n, ends, s.flags4, s.timingHash);
+			if (pTiming != NULL)
+			{
+				pTiming->p = p + n;
+				pTiming->count = m;
+			}
+			n += m;
+		}
 		// [Kaori-Chani] An older writer's words read as this build's own, which both mean.
 		if (bOldWords)
 			s.flags4 = (BYTE)((s.flags4 & ~SNAP_PROPS4_USERVARS) | SNAP_PROPS4_USERWORDS);
@@ -3186,7 +3483,7 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 		tic = Read16(p);		p += 2;
 		// [Kaori-Chani] The tics its state was entered before `tic`, 0 on time (v43).
 		const bool headed = ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHHEAD)
-			|| ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED);
+			|| EventIsDeath(type);
 		e.appearAge = (headed || ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHAGED)) ? *p++ : (BYTE)0;
 		e.qstate = Read16(p);	p += 2;
 		e.qtics = p[0];				p += 1;
@@ -3196,6 +3493,10 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 		// [Kaori-Chani] Its chain's head, none for an event that carries none (v45).
 		e.headQState = headed ? Read16(p) : (WORD)SNAP_STATE_UNKNOWN;
 		e.headAge = headed ? p[2] : (BYTE)0;
+		// [Doruk-Aksoy] The bit is the type's to say, so a head and its turns come together or not at all (v53).
+		const bool way = ((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHWAY);
+		e.headAge = (BYTE)((e.headAge & ~SNAP_HEAD_WAY) | (way ? SNAP_HEAD_WAY : 0));
+		e.wayTurns = way ? Read16(p + SNAP_RECORD_HEAD_BYTES) : (WORD)0;
 	}
 	return tic;
 }
@@ -3227,6 +3528,10 @@ inline WORD ReadEvent(const BYTE * p, const SnapFrame& f, BYTE type,
 #define ZSNAP_VERSION_SYNCKEYS	51
 // [Kaori-Chani] The stream version whose third mask byte may carry SNAPGRP_FLIGHT.
 #define ZSNAP_VERSION_FLIGHT	52
+// [Doruk-Aksoy] The stream version whose head may tell a Death's way (SNAP_HEAD_WAY).
+#define ZSNAP_VERSION_WAY	53
+// [Doruk-Aksoy] The stream version whose third mask byte may carry SNAPGRP_SUBTIC and whose props' fourth byte carries the sub-tic values.
+#define ZSNAP_VERSION_SUBTIC	54
 // [Kaori-Chani] What ReadRecordMask returns for a mask it cannot take, which ends the payload.
 #define SNAPMASK_TRUNCATED	(-1)
 #define SNAPMASK_UNKNOWN	(-2)
@@ -3243,7 +3548,8 @@ inline void FrameTakeVersion(SnapFrame& f, unsigned int version)
 // the byte less one from v47, so 1 is its own tic, and 0 for none.
 inline int HeadAgeTics(BYTE wire, unsigned int version)
 {
-	return ((version >= ZSNAP_VERSION_HEADTIC) && (wire != 0)) ? (int)wire - 1 : (int)wire;
+	const int age = (version >= ZSNAP_VERSION_WAY) ? (int)(wire & ~SNAP_HEAD_WAY) : (int)wire;
+	return ((version >= ZSNAP_VERSION_HEADTIC) && (age != 0)) ? age - 1 : age;
 }
 
 // [Kaori-Chani] A record's mask bytes, the second for a bit past the first and the third for a bit
@@ -3302,15 +3608,24 @@ inline int ReadRecordMask(BYTE first, const BYTE* p, unsigned int avail, unsigne
 	// [Kaori-Chani] HEAD is unknown to a stream before v45, as no older writer set it.
 	// [Doruk-Aksoy] And FUAINDEX before v50, SYNCKEYS before v51.
 	// [Kaori-Chani] And FLIGHT before v52.
+	// [Doruk-Aksoy] And SUBTIC before v54.
 	const DWORD known2 = (DWORD)SNAPGRP_EXT2KNOWN
 		& ((version >= ZSNAP_VERSION_HEAD) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_HEAD)
 		& ((version >= ZSNAP_VERSION_FUAINDEX) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_FUAINDEX)
 		& ((version >= ZSNAP_VERSION_SYNCKEYS) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_SYNCKEYS)
-		& ((version >= ZSNAP_VERSION_FLIGHT) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_FLIGHT);
+		& ((version >= ZSNAP_VERSION_FLIGHT) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_FLIGHT)
+		& ((version >= ZSNAP_VERSION_SUBTIC) ? ~(DWORD)0 : ~(DWORD)SNAPGRP_SUBTIC);
 	if ((p[1] & ~(known2 >> 16)) != 0)
 		return SNAPMASK_UNKNOWN;
 	mask |= (DWORD)p[1] << 16;
 	return 2;
+}
+
+// [Kaori-Chani] Whether a record tells where its actor is on its tic: its height alone does, as x
+// and y go with any change of theirs, so they are where they were told.
+inline bool CarriesPlace(DWORD mask)
+{
+	return (mask & (SNAPGRP_POS | SNAPGRP_POSZ)) != 0;
 }
 
 // [Kaori-Chani] Whether a record carries velocity remainders: given, on an enter with VELMISC,
@@ -3341,6 +3656,39 @@ inline bool CarriesHead(DWORD mask, const SnapEntityState& e)
 	return ((mask & SNAPGRP_APPEAR) != 0) && (e.headAge != 0);
 }
 
+// [Doruk-Aksoy] features/subtic: whether a record carries its state's phase and carry: with APPEAR, for an actor the capture gave them, which is the one rule the writer and every reader keep (v54).
+inline bool CarriesSubTic(DWORD mask, const SnapEntityState& e)
+{
+	return ((mask & SNAPGRP_APPEAR) != 0) && (e.subPhase != 0);
+}
+
+// [Doruk-Aksoy] A record's phase and carry from their two bytes, the phase held plus one.
+inline void ReadRecordSubTic(const BYTE* p, SnapEntityState& st)
+{
+	st.subPhase = (BYTE)(p[0] + 1);
+	st.subCarry = p[1];
+}
+
+// [Doruk-Aksoy] The bytes a record's head takes by its age byte, its way's turns among them (v53).
+inline unsigned int HeadBytes(BYTE headAge)
+{
+	return SNAP_RECORD_HEAD_BYTES + (HeadTellsWay(headAge) ? SNAP_RECORD_WAY_BYTES : 0u);
+}
+
+// [Doruk-Aksoy] Reads a record's head from a stream of `version` and returns its bytes, 0 when fewer are left.
+inline unsigned int ReadHead(const BYTE* p, unsigned int avail, unsigned int version, SnapEntityState& e)
+{
+	if (avail < SNAP_RECORD_HEAD_BYTES)
+		return 0;
+	const unsigned int n = (version >= ZSNAP_VERSION_WAY) ? HeadBytes(p[2]) : (unsigned int)SNAP_RECORD_HEAD_BYTES;
+	if (avail < n)
+		return 0;
+	e.headQState = Read16(p);
+	e.headAge = p[2];
+	e.wayTurns = (n > SNAP_RECORD_HEAD_BYTES) ? Read16(p + SNAP_RECORD_HEAD_BYTES) : (WORD)0;
+	return n;
+}
+
 // Writes a record body, mask, classId on an enter, then the groups: SNAPGRP_ALL
 // with the classId enters, mask 0 is a leave, and a nonzero `targetId` on an
 // enter follows the class.
@@ -3358,6 +3706,8 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 	mask = flown ? (mask | SNAPGRP_FLIGHT) : (mask & ~(DWORD)SNAPGRP_FLIGHT);
 	const bool headed = CarriesHead(mask, e);
 	mask = headed ? (mask | SNAPGRP_HEAD) : (mask & ~(DWORD)SNAPGRP_HEAD);
+	const bool timed = CarriesSubTic(mask, e);
+	mask = timed ? (mask | SNAPGRP_SUBTIC) : (mask & ~(DWORD)SNAPGRP_SUBTIC);
 	unsigned int n = WriteRecordMask(p, mask);
 	if ((mask & SNAPGRP_GROUPMASK) == 0)
 		return n;					// leave tombstone
@@ -3390,6 +3740,15 @@ inline unsigned int WriteRecordBody(BYTE* p, const SnapFrame& f, DWORD mask,
 	{
 		Put16(p + n, e.headQState); n += 2;
 		p[n++] = e.headAge;
+		if (HeadTellsWay(e.headAge))
+		{
+			Put16(p + n, e.wayTurns); n += 2;
+		}
+	}
+	if (timed)
+	{
+		p[n++] = (BYTE)(e.subPhase - 1);
+		p[n++] = e.subCarry;
 	}
 	n += WriteGroups(p + n, f, e, mask, pHeld, pFlags, pSync);
 	return n;
@@ -3421,6 +3780,8 @@ inline unsigned int RecordBodyBytes(const SnapFrame& f, DWORD mask, const SnapEn
 	mask = flown ? (mask | SNAPGRP_FLIGHT) : (mask & ~(DWORD)SNAPGRP_FLIGHT);
 	const bool headed = CarriesHead(mask, e);
 	mask = headed ? (mask | SNAPGRP_HEAD) : (mask & ~(DWORD)SNAPGRP_HEAD);
+	const bool timed = CarriesSubTic(mask, e);
+	mask = timed ? (mask | SNAPGRP_SUBTIC) : (mask & ~(DWORD)SNAPGRP_SUBTIC);
 	unsigned int n = RecordMaskBytes(mask);
 	if ((mask & SNAPGRP_GROUPMASK) == 0)
 		return n;
@@ -3430,7 +3791,9 @@ inline unsigned int RecordBodyBytes(const SnapFrame& f, DWORD mask, const SnapEn
 			+ (aged ? (unsigned int)SNAP_ENTER_SPAWNAGE_BYTES : 0u)
 			+ (flown ? (unsigned int)SNAP_ENTER_FLIGHT_BYTES : 0u);
 	if (headed)
-		n += SNAP_RECORD_HEAD_BYTES;
+		n += HeadBytes(e.headAge);
+	if (timed)
+		n += SNAP_RECORD_SUBTIC_BYTES;
 	return n + GroupBytesFor(f, mask, e);
 }
 
@@ -4207,7 +4570,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		52
+#define ZSNAP_VERSION		54
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

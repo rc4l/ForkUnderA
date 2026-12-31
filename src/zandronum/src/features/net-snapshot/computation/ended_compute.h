@@ -10,6 +10,11 @@
 
 #include <stddef.h>		// NULL
 
+#include "features/net-snapshot/computation/clock_compute.h"
+
+// [Doruk-Aksoy] The most states of a Death's first tic that are kept and told, as a mod's explosion of many effects takes over 80.
+#define SNAP_DEATH_WALK	256
+
 namespace zx { namespace netsnapshot {
 
 // [Kaori-Chani] Whether a mirror runs its actor's last chain on this visit: not while it is still
@@ -22,7 +27,169 @@ bool ComputeEndHides(bool bArrives, unsigned int posAheadMS);
 
 // [Kaori-Chani] Whether a server keeps a last record of an actor it destroys: where a flight no
 // capture carried would go untold, or a Death begun this tic and over, that its mirrors would run.
-bool ComputeEndKept(bool bCarried, bool bFlown, bool bDiedNow, bool bRuns);
+// [Kaori-Chani] Or where a client left to itself would miss the last frames or make ones that never
+// ran, `bTells` for those and for that Death alike.
+bool ComputeEndKept(bool bCarried, bool bFlown, bool bTells, bool bRuns);
+
+// [Kaori-Chani] A client runs an actor's last frames, the instant ones up to its Stop, as its plain
+// leave comes; a server tells of one removed with this many tics or fewer to go, a leave's longest
+// wait, and a client takes one that left this many tics early for one whose stay was cut short.
+#define SNAP_LAST_WITHIN	35
+#define SNAP_LAST_EARLY		12
+
+// [Kaori-Chani] Whether a leave heard with the newest tic at `newestTic` is of an actor that ran
+// out on `overTic`: an item is as likely picked up, so it must have been due.
+bool ComputeLastRuns(int overTic, int newestTic, bool bItem);
+
+// [Kaori-Chani] The tic a last frame due on `tic` is dated: not one past the leave's.
+int ComputeLastTic(int tic, int newestTic);
+
+// [Kaori-Chani] The tic an actor's walk was over on, where the walk alone says `overTic` and its
+// plain leave came the tic after `newestTic`: the first frame in doubt since whose loss the server
+// knew of by then may have had that leave, and without one the actor stayed on until this.
+// [Kaori-Chani] A death's copies may have held the leave to `heldTic`.
+int ComputeLastOver(const SnapHeard& heard, int overTic, int newestTic, int heldTic);
+
+// [Kaori-Chani] What the instant frames an actor may enter from one, by each jump on them, hold.
+#define SNAPLAST_STOPS	1u
+#define SNAPLAST_MAKES	2u
+#define SNAPLAST_JUMPS	4u
+// [Kaori-Chani] And whether a jump on them is one no client can draw, with something it makes and a
+// Stop within SNAP_WAY_MOST tics, timed frames between them or not.
+#define SNAPLAST_BLIND	8u
+#define SNAPLAST_NEAR	16u
+
+// [Kaori-Chani] The tics back a server tells an actor's way from, past a jump no client can draw:
+// as long as a client may not have heard of the tic, but no fewer than the least, as an ack doesn't
+// say its mirror was visited on it, and no more than the most.
+#define SNAP_WAY_LEAST	4
+#define SNAP_WAY_MOST	35
+
+// [Kaori-Chani] Whether a server notes the way through them, as a client can't work it out: with a
+// jump on it, or a branch that led there.
+bool ComputeLastNoted(unsigned int found, bool bBranched);
+
+// [Kaori-Chani] Whether it notes the way on through later tics too, from a jump no client can draw,
+// `bDrawn` whether clients draw any.
+bool ComputeWayNoted(unsigned int found, bool bDrawn);
+
+// [Kaori-Chani] Whether the way noted on a tic is still told of an actor that ends on `now`,
+// `bDoubt` for a client that may not have heard of that tic.
+bool ComputeWayKept(int notedTic, int now, bool bDoubt);
+
+// [Kaori-Chani] Whether the frames from `pFrom`, by any jump on them, make something on a client
+// and reach a Stop within `most` tics, `ops.stay` the tics a state rests, -1 for good.
+template <typename State, typename Ops>
+bool ComputeWayEnds(State* pFrom, int most, const Ops& ops)
+{
+	const int room = 64, targets = 16;
+	State* seen[room] = { pFrom };
+	State* named[targets];
+	int at[room] = { 0 };
+	int count = 1;
+	bool bMakes = false, bStops = false, bAgain = true;
+	const auto enter = [&](State* p, int tic)
+	{
+		int k = 0;
+		while ((k < count) && (seen[k] != p))
+			++k;
+		if ((tic > most) || (k == room) || ((k < count) && (at[k] <= tic)))
+			return;
+		bAgain = true;
+		count = (k == count) ? k + 1 : count;
+		seen[k] = p;
+		at[k] = tic;
+	};
+	while (bAgain)
+	{
+		bAgain = false;
+		for (int i = 0; i < count; ++i)
+		{
+			const int stay = ops.stay(seen[i]);
+			State* const pNext = ops.next(seen[i]);
+			bMakes = bMakes || ops.makes(seen[i]);
+			// [Kaori-Chani] A jump leaves its state as it is entered.
+			for (int n = ops.named(seen[i], named, targets), k = 0; k < n; ++k)
+				enter(named[k], at[i]);
+			if ((stay >= 0) && (pNext != NULL))
+				enter(pNext, at[i] + stay);
+			bStops = bStops || ((stay >= 0) && (pNext == NULL) && (at[i] + stay <= most));
+		}
+	}
+	return bMakes && bStops;
+}
+
+// [Kaori-Chani] SNAPLAST_* of the frames an actor may enter in one tic from `pFrom`, the instant
+// ones and, as it is taken on entry, a jump of the timed one after them: ops give a state's next,
+// those it names, whether it is instant, whether a client makes something of it, and whether it
+// can't draw a jump of it.
+template <typename State, typename Ops>
+unsigned int ComputeLastFound(State* pFrom, const Ops& ops)
+{
+	const int most = 64, targets = 16;
+	State* seen[most];
+	State* named[targets];
+	int count = 0;
+	unsigned int found = 0;
+	const auto add = [&](State* p)
+	{
+		int k = 0;
+		while ((k < count) && (seen[k] != p))
+			++k;
+		if ((k == count) && (count < most))
+			seen[count++] = p;
+	};
+	add(pFrom);
+	for (int i = 0; i < count; ++i)
+	{
+		State* const pNext = ops.next(seen[i]);
+		const int n = ops.named(seen[i], named, targets);
+		const bool bInstant = ops.instant(seen[i]);
+		// [Kaori-Chani] A timed one that names none rests, and its record tells it.
+		if ((bInstant == false) && (n == 0))
+			continue;
+		found |= (ops.makes(seen[i]) ? SNAPLAST_MAKES : 0u) | ((n > 0) ? SNAPLAST_JUMPS : 0u)
+			| ((bInstant && (pNext == NULL)) ? SNAPLAST_STOPS : 0u)
+			| (ops.blind(seen[i]) ? SNAPLAST_BLIND : 0u);
+		if (bInstant && (pNext != NULL))
+			add(pNext);
+		for (int k = 0; k < n; ++k)
+			if (named[k] != NULL)
+				add(named[k]);
+	}
+	return found | (((found & SNAPLAST_JUMPS) && ComputeWayEnds(pFrom, SNAP_WAY_MOST, ops))
+		? SNAPLAST_NEAR : 0u);
+}
+
+// [Kaori-Chani] The tics from now to the Stop an actor in `p` for `left` more runs to, each state
+// on the way visited with the tics to it; -1 past `most`, where it rests, or where a client can't
+// tell the way on from a state (ops.passes), as after a jump of no synced draw or a server's own.
+template <typename State, typename Ops, typename Visit>
+int ComputeLastLeft(State* p, int left, int most, const Ops& ops, Visit visit)
+{
+	int at = left;
+	int walked = 0;
+	State* pOn = NULL;
+	for (State* q = ops.next(p); (at >= 0) && (q != NULL); q = pOn)
+	{
+		const int stay = ops.tics(q);
+		if ((++walked > 64) || (at > most) || (stay < 0) || (ops.passes(q, at, pOn) == false))
+			return -1;
+		visit(q, at);
+		at += stay;
+	}
+	return (at <= most) ? at : -1;
+}
+
+// [Doruk-Aksoy] Whether one SetState entering `p` runs on to its Stop, which destroys the actor: every state on the way is one it passes (asked once each, in order), a chain past `most` taken as a loop that rests.
+template <typename State, typename Next, typename Passes>
+bool ComputeDeadEnds(State* p, int most, Next next, Passes passes)
+{
+	for (int n = 0; p != NULL; p = next(p))
+		if ((passes(p) == false) || (++n > most))
+			return false;
+	return true;
+}
 
 // [Kaori-Chani] The captures a kept record goes on in once every client has it, for the flight to
 // be drawn to its hit before the leave, and the most it is held for one that hasn't, through a cut
@@ -72,14 +239,15 @@ unsigned int ComputeTurnTo(const State* pTo, const State* pNext, State* const* n
 	return (pTo == pNext) ? 0 : (unsigned int)k + 1;
 }
 
-// [Kaori-Chani] A Death's `count` states told as its turns, false where a mirror couldn't go the
-// same way: ops give a state's next and the states it names.
+// [Doruk-Aksoy] How each of a path's first `steps` states was left, told as turns, `last` the index past the last jump taken (0 for none), false where a mirror couldn't go the same way.
 template <typename State, typename Ops>
-bool ComputeEndTurns(State* const* path, unsigned int count, const Ops& ops, SnapEndTurns& t)
+bool ComputePathTurns(State* const* path, unsigned int steps, unsigned int count, const Ops& ops,
+	SnapEndTurns& t, unsigned int& last)
 {
 	const int most = 16;
 	ComputeTurnsStart(t);
-	for (unsigned int i = 0; i < count; ++i)
+	last = 0;
+	for (unsigned int i = 0; i < steps; ++i)
 	{
 		State* const pTo = (i + 1 < count) ? path[i + 1] : NULL;
 		State* named[most];
@@ -89,9 +257,128 @@ bool ComputeEndTurns(State* const* path, unsigned int count, const Ops& ops, Sna
 			return false;
 		if ((n > 0) && (ComputeTurnsAdd(t, taken, (unsigned int)n) == false))
 			return false;
+		last = (taken > 0) ? i + 1 : last;
 	}
-	return count > 0;
+	return true;
 }
+
+// [Kaori-Chani] A Death's `count` states told as its turns, false where a mirror couldn't go the
+// same way: ops give a state's next and the states it names.
+template <typename State, typename Ops>
+bool ComputeEndTurns(State* const* path, unsigned int count, const Ops& ops, SnapEndTurns& t)
+{
+	unsigned int last = 0;
+	return ComputePathTurns(path, count, count, ops, t, last) && (count > 0);
+}
+
+// [Kaori-Chani] The states an actor went through since a jump no client can draw, oldest first:
+// each with the tic it was entered on, the tics it was then to rest, -1 for a random stay, and
+// whether a way may be told from it.
+#define SNAP_WAY_STATES	128
+template <typename State> struct SnapWay
+{
+	State*			states[SNAP_WAY_STATES];
+	int				tics[SNAP_WAY_STATES];
+	int				stays[SNAP_WAY_STATES];
+	bool			starts[SNAP_WAY_STATES];
+	unsigned int	count;
+};
+
+// [Kaori-Chani] One more state, the ones before the next start dropped where there is no room.
+template <typename State>
+void ComputeWayEnter(SnapWay<State>& way, State* p, int tic, int stay, bool bStart)
+{
+	if (way.count == SNAP_WAY_STATES)
+	{
+		unsigned int from = 1;
+		while ((from < way.count) && (way.starts[from] == false))
+			++from;
+		way.count -= from;
+		for (unsigned int k = 0; k < way.count; ++k)
+		{
+			way.states[k] = way.states[k + from];
+			way.tics[k] = way.tics[k + from];
+			way.stays[k] = way.stays[k + from];
+			way.starts[k] = way.starts[k + from];
+		}
+	}
+	if ((way.count == 0) && (bStart == false))
+		return;
+	way.states[way.count] = p;
+	way.tics[way.count] = tic;
+	way.stays[way.count] = stay;
+	way.starts[way.count++] = bStart;
+}
+
+// [Kaori-Chani] Whether a mirror told the way from a state dates each as the server did, by the
+// tics the one before rests, and knows which it has run: none it checks a jump of itself (ops.own),
+// and none further back than the `most` it keeps count of, unless entered again since.
+template <typename State, typename Ops>
+bool ComputeWayDated(const SnapWay<State>& way, unsigned int from, unsigned int most,
+	const Ops& ops)
+{
+	for (unsigned int k = from; k < way.count; ++k)
+	{
+		const int on = (k + 1 < way.count) ? way.tics[k + 1] - way.tics[k] : 0;
+		if (ops.own(way.states[k]) || ((on > 0) && (way.stays[k] != on)))
+			return false;
+		const bool bFar = (k + most < way.count);
+		unsigned int again = k + 1;
+		while (bFar && (again < way.count) && (way.states[again] != way.states[k]))
+			++again;
+		if (bFar && (again == way.count))
+			return false;
+	}
+	return true;
+}
+
+// [Kaori-Chani] Where the way an ended actor's record tells begins, with its turns: the first start
+// on a tic `keeps` takes whose way a mirror can go, -1 for none.
+template <typename State, typename Keeps, typename Ops>
+int ComputeWayFrom(const SnapWay<State>& way, unsigned int most, Keeps keeps, const Ops& ops,
+	SnapEndTurns& t)
+{
+	for (unsigned int i = 0; i < way.count; ++i)
+		if (way.starts[i] && keeps(way.tics[i]) && ComputeWayDated(way, i, most, ops)
+			&& ComputeEndTurns(way.states + i, way.count - i, ops, t))
+			return (int)i;
+	return -1;
+}
+
+// [Doruk-Aksoy] Whether a Death that rests in the last of its first tic's `count` states tells its way there: `makes` finds a client effect ahead of its last branch, which its records name alone.
+template <typename State, typename Ops, typename Makes>
+bool ComputeWayTold(State* const* path, unsigned int count, const Ops& ops, Makes makes,
+	SnapEndTurns& t)
+{
+	unsigned int last = 0;
+	if ((count < 2) || (ComputePathTurns(path, count - 1, count, ops, t, last) == false))
+		return false;
+	bool bMakes = false;
+	for (unsigned int i = 0; (i < last) && (bMakes == false); ++i)
+		bMakes = makes(path[i]);
+	return bMakes;
+}
+
+// [Doruk-Aksoy] The states a told way passes from `head` before its last branch, into `out`, and that branch's first, NULL where `most` states don't reach it.
+template <typename State, typename Ops>
+State* ComputeWayWalk(State* head, unsigned int turns, const Ops& ops, State** out,
+	unsigned int most, unsigned int& n)
+{
+	const int widest = 16;
+	State* p = head;
+	for (n = 0; (turns != 0) && (p != NULL) && (n < most); )
+	{
+		State* named[widest];
+		const int k = ops.named(p, named, widest);
+		const unsigned int taken = (k > 0) ? ComputeTurnsTake(turns, (unsigned int)k) : 0;
+		out[n++] = p;
+		p = (taken > 0) ? named[taken - 1] : ops.next(p);
+	}
+	return (turns == 0) ? p : NULL;
+}
+
+// [Doruk-Aksoy] Whether a mirror runs a told way with a record's set: once for the tic its Death began, and never for a seed, whose Death is over or old.
+bool ComputeWayRuns(bool bSeed, bool bRanOne, int ranTic, int tic);
 
 }} // namespace zx::netsnapshot
 

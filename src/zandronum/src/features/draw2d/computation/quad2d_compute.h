@@ -128,6 +128,9 @@ bool ComputeRebuild2DVertices(unsigned generation, unsigned builtGeneration, int
 // [rc4l] The pass GL draws over a texture quad for a colour overlay (a greyed menu row's, say): the glyph's coverage in the overlay's colour and alpha, untinted; false for no overlay.
 bool ComputeOverlayQuad(const zx::draw2d::Quad2D &base, unsigned colorOverlay, zx::draw2d::Quad2D &out);
 
+// [Doruk-Aksoy] Whether fua_2d_list names a quad: one whose texture starts with prefix, any case, or with no prefix one covering a quarter of the screen.
+bool Compute2DListed(float area, float screenArea, const char *name, const char *prefix);
+
 }} // namespace zx::draw2d
 
 #endif // ZX_QUAD2D_COMPUTE_H

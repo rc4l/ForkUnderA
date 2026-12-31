@@ -564,6 +564,10 @@ special
 	-24114:TagActive(1),
 	-24115:InCampaign(0),
 	-24116:VelIntercept(3,4),
+	-24120:fua_SetAnimSpeed(2,4),
+	-24121:fua_GetAnimSpeed(1,3),
+	-24122:fua_SetMinAnimTics(2,4),
+	-24123:fua_GetMinAnimTics(1,3),
 	-24130:fua_KeyEventCount(0),
 	-24131:fua_KeyEvent(2),
 	-24132:fua_KeyHeld(1),
@@ -597,6 +601,10 @@ special
 	-24220:fua_ResumeLevelExit(0),
 	-24221:fua_LevelExitInfo(1),
 	-24222:fua_LevelExitMap(0),
+	-24223:fua_HoldActor(2,3),
+	-24224:fua_GetActorHold(1),
+	-24225:fua_GetStateSprite(2),
+	-24226:fua_GetStateFrame(2),
 	-100000:__EndOfList__(1),
 	-24012:fua_Vec(1,8),
 	-207:Floor(1),
@@ -789,6 +797,7 @@ special
 #define FUA_UI_KEYS 1
 #define FUA_UI_MOUSE 2
 #define FUA_UI_MODKEYS 4
+#define FUA_UI_POINTER 8
 #define FUA_MOD_SHIFT 1
 #define FUA_MOD_CTRL 2
 #define FUA_MOD_ALT 4
@@ -1452,6 +1461,7 @@ special
 #define CHANGELEVEL_RESETHEALTH 0x20
 #define CHANGELEVEL_PRERAISEWEAPON 0x40
 #define CHANGELEVEL_NOAUTOSAVE 0x80
+#define CHANGELEVEL_NOFINALE 0x40000000
 #define NO_CHANGE 32767.0
 #define SECF_SILENT 0x1
 #define SECF_NOFALLINGDAMAGE 0x2
@@ -1638,6 +1648,7 @@ special
 #define GAMEEVENT_DOMINATION_CONTEST 19
 #define GAMEEVENT_PLAYERJOINS 20
 #define GAMEEVENT_FUA_LEVELEXIT 1000
+#define GAMEEVENT_FUA_PLAYERLEAVING 1001
 #define LEVELEXIT_NORMAL 0
 #define LEVELEXIT_SECRET 1
 #define LEVELEXIT_MAP 2
@@ -1650,6 +1661,8 @@ special
 #define LEVELEXIT_DENY -1
 #define LEVELEXIT_HOLD 0
 #define LEVELEXIT_ALLOW 1
+#define PLAYERLEAVING_DISCONNECT 0
+#define PLAYERLEAVING_SPECTATE 1
 #define LEI_HELD 0
 #define LEI_KIND 1
 #define LEI_SOURCE 2

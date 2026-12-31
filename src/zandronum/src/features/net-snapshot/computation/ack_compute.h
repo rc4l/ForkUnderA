@@ -99,6 +99,36 @@ unsigned int ComputeSetAfterLost(unsigned int mask, unsigned int history);
 // each `every` tics after, or once for an `every` of 0.
 bool ComputeLinkCut(int tic, int from, int length, int every);
 
+// [Kaori-Chani] Some server tics: a bit for the newest, the lowest, and for each of the 63 before.
+struct SnapTicSet
+{
+	int					newest;
+	unsigned long long	bits;
+};
+// [Kaori-Chani] One tic more in the set, what falls past its 64 dropped.
+void ComputeTicAdd(SnapTicSet& set, int tic);
+// [Kaori-Chani] A datagram's tic and each before it back to the last sent, `after`, whose states it
+// holds where the server ran them and sent nothing.
+void ComputeTicSpanAdd(SnapTicSet& set, int after, int tic);
+// [Kaori-Chani] Every tic of another set in this one too.
+void ComputeTicsJoin(SnapTicSet& set, const SnapTicSet& other);
+// [Kaori-Chani] Whether a tic is in the set.
+bool ComputeTicHas(const SnapTicSet& set, int tic);
+
+// [Kaori-Chani] What a client's acks say it heard: the server tic the newest came on, the newest
+// game tic heard before that, and the newest now.
+struct SnapAckTics
+{
+	int					at;
+	int					before;
+	int					newest;
+};
+// [Kaori-Chani] A game tic a client says it heard, in an ack that came on server tic `now`.
+void ComputeAckTicAdd(SnapAckTics& acked, int now, int tic);
+// [Kaori-Chani] The tics it heard and may not have walked, into a set: those its newest acks
+// brought, sent as its tic starts, before its mirrors run, and the `least` tics up to those.
+void ComputeAckUnwalked(SnapTicSet& set, const SnapAckTics& acked, int least);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_ACK_COMPUTE_H__

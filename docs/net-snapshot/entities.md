@@ -1,6 +1,6 @@
 # entities: the ghost table, sampler and clock model
 
-Covers: src/zandronum/src/features/net-snapshot/entities.h, src/zandronum/src/features/net-snapshot/entities.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute.h, src/zandronum/src/features/net-snapshot/computation/clock_compute.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute.h, src/zandronum/src/features/net-snapshot/computation/sample_compute.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute.h, src/zandronum/src/features/net-snapshot/computation/join_compute.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.h, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/generation_compute.h, src/zandronum/src/features/net-snapshot/computation/generation_compute.cpp, src/zandronum/src/features/net-snapshot/computation/generation_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/entities.h, src/zandronum/src/features/net-snapshot/entities.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute.h, src/zandronum/src/features/net-snapshot/computation/clock_compute.cpp, src/zandronum/src/features/net-snapshot/computation/clock_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute.h, src/zandronum/src/features/net-snapshot/computation/sample_compute.cpp, src/zandronum/src/features/net-snapshot/computation/sample_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/turn_compute.h, src/zandronum/src/features/net-snapshot/computation/turn_compute.cpp, src/zandronum/src/features/net-snapshot/computation/turn_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute.h, src/zandronum/src/features/net-snapshot/computation/join_compute.cpp, src/zandronum/src/features/net-snapshot/computation/join_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.h, src/zandronum/src/features/net-snapshot/computation/ownfire_compute.cpp, src/zandronum/src/features/net-snapshot/computation/ownfire_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/generation_compute.h, src/zandronum/src/features/net-snapshot/computation/generation_compute.cpp, src/zandronum/src/features/net-snapshot/computation/generation_compute_test.cpp
 
 ## Responsibility
 
@@ -100,13 +100,16 @@ The event applier handles the five types:
 - **Branch**: dropped when the mirror does not animate (the animates hook) or when it repeats the
   last event applied. Otherwise its state and position are written into the drawn sample, each only
   where it is newer on the game clock than what the sample holds, and `eventSeq` is bumped so the
-  mirror resyncs.
+  mirror resyncs. A record telling the state last told, entered anew, bumps it too
+  (`clent_NoteToldAgain`), as a mirror goes by the state's index: a client that lost a whole hold is
+  told the state after it, which may be the one it had.
 
 Each sink and lookup is an installer hook that returns the one it replaces:
 - `SetMoverSink`: installed by `movers.cpp` (`MoverInstallSinks`).
 - `SetLocalSink`: installed by `localpred.cpp`.
 - `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`, `SetAnimatesLookup`, `SetLawGravity` (the
   server's gravity law, `LawAt`), `SetRiddenLookup` (whether something rides a net id's actor),
+  `SetHomingLookup` (whether a class is a missile no gravity pulls),
   `SetFreezeExemptLookup` (whether that actor moves through a time freeze), `SetStandLookup` (the
   height a player's record is drawn at, and how tall they hang) and `SetLeadLookup` (where it has
   them a tic and two on, [lead.md](lead.md)), both for `ClientPlayerPast`:
@@ -132,9 +135,12 @@ its enter arrived. The exits, in order:
    gravity law when the hook answers and by the measured acceleration otherwise (`ExtrapLaw`,
    `ExtrapBallistic`, the same code the server's suppression predicts with).
 3. **extrapvel**: a non-player ghost with a missile bit and a wire velocity (a missile not yet
-   proven, or a monster's charge) is carried for at most `CLENT_VELEXTRAP_MS`; when the newest
-   record lacks x and y, they run on from the record that carried them, clamped to its rounding
-   cell. A body (no missile bit) falls through.
+   proven or one that turns, or a monster's charge) is carried for at most `CLENT_VELEXTRAP_MS`, but
+   a missile no gravity pulls (`SetHomingLookup`), as a homing one, as long as a ballistic one
+   (`ComputeVelocityCapMS`), along its turn: the rate its heading turned over the last
+   `SNAP_TURN_TICS` tics (`ComputeTurnRate`), 0 for fewer than two turns one way in them. When the
+   newest record lacks x and y, they run on from the record that carried them, clamped to its
+   rounding cell. A body (no missile bit) falls through.
 4. **carried**: a non-player ghost with a wire velocity whose last three positions lie within a
    quantum of one line at one speed (`ComputeSteadyRate`), such as a thing a conveyor pushes, runs
    on at that rate for at most `CLENT_VELEXTRAP_MS`, so it does not stall and jump with each record.
@@ -147,8 +153,9 @@ its enter arrived. The exits, in order:
 
 **A death's event ends a missile's flight.** An event sets a state, a place and a tic, and leaves
 the missile bits and the velocity to records, so a ghost whose hit's record was lost flew on from
-the hit until the group was sent again, after most Deaths are over. `SNAPEV_BRANCHDIED` is marked on
-the ghost beside its state, which stays the server's for the checksum, and `clent_FlightOver` asks
+the hit until the group was sent again, after most Deaths are over. `SNAPEV_BRANCHDIED`, or
+`SNAPEV_BRANCHWAY` where its head tells a way ([ended.md](ended.md)), is marked on the ghost beside
+its state, which stays the server's for the checksum, and `clent_FlightOver` asks
 `ComputeFlightOver`: until a velocity newer than the death, or an enter, the sampler and
 `GhostPathAt` have it at the event's place, no missile, still and with no smoke of its own
 (`ComputeFlightEnds`). A charging monster that slams ends the same way.
@@ -171,6 +178,21 @@ fields, its dated ages and the frame's shared inputs (`SnapSampleGhost`, `SnapSa
 `ComputeSample`, and counts what it returns (`SnapSampleOut`): the exit, how a dated-ahead attempt
 ended, whether the missile cap held it, whether the gravity law ran, and the extrapvel exit's cap
 and cell. The exit's name, the missile, gravity and held censuses and `SampleExit` stay here.
+
+A homing missile's turn is `turn_compute`, a pure unit. Every velocity told goes into the ghost's
+log (`SnapTurnLog`, `ComputeTurnTake`), where one over 45 degrees off the last, a bounce, starts it
+over, and `clent_Turn` takes the rate at the newest record, without the tics a freezer held it. The
+8 tics are two of a Revenant's tracer's turns, which come one tic in four. The path is short
+straight legs ending at tics 1, 2, 4, 8, 12 and on by fours (`ComputeTurnLeg`), each on its tics'
+mean heading, at the told speed and with z straight on (`ComputeTurnedBy`); the pose tells the turn
+and the tics gone (`exTurn`, `exTics`), and its angle turns too (`ComputeTurnedAngle`). The mirrors'
+stops walk the same legs ([ghostactor.md](ghostactor.md)):
+- `ComputeLegsOf` (`SnapLegWalk`), `ComputeNextLeg` (`SnapPathLeg`): a path's legs, each a path of
+  its own; a path that doesn't turn is its only one.
+- `ComputeLegBack`: a leg begun as far back as the whole path, so an actor's walk counts places
+  along the whole. `ComputeStartsInside`: an actor the path starts in, which it passes.
+- `ComputeTurnedAlong`: how far along the curve the place nearest a point lies.
+  `ComputeTurnedClamp`: a place past its stop held there on the curve.
 
 ## The clock model
 
@@ -225,7 +247,8 @@ configuration line (`ReportCvars`) for the next payload.
   stamps, the acceleration measurement, the last event, the shooter NetID and the last rendered
   pose.
 - `SnapGhostSample`: one sample with its arrival time, frame and game tic, and separate clocks for
-  when position (`posTic`, `posMS`) and appearance (`appearTic`) were last carried, the
+  when position (`posTic`, `posMS`, by any part of it, a height alone too: `CarriesPlace`, as the
+  server dates it) and appearance (`appearTic`) were last carried, the
   appearance's back-dated by its record's age (v42) or a late branch event's (v43), whose
   position stays at its tic, and `appearToldTic` the capture's own; `SnapGhost`'s `spawnTic` is
   its enter's game tic less the spawn age.
@@ -298,6 +321,15 @@ Ghost lookups:
   `MirrorIsDead` reads for the searches.
 - `LeftWithin`, `DepartedOrigin`: whether an id left recently by arrival time, and where it was, for
   a sound addressed to it.
+- `GhostLeftTic`: the game tic of the snapshot an id last left by, which dates the last frames its
+  mirror runs ([ended.md](ended.md)).
+- `FirstGameTic`: the game tic of this client's first snapshot, before which nothing began that it
+  can have seen begin.
+- `GhostLastOver`: the tic its walk was over on where no record told the stay, by the frames that
+  still had it (`ComputeLastOver`).
+- `ReadLeftGhost`: has the lookups a record's set asks (`GhostStateHistory`, `GhostPathAt`,
+  `GhostHeadEntry`, `GhostStateEntry`, `GhostDied`, `GhostEndTurns`) read those of a ghost that
+  left, while its mirror takes a record that came with its leave.
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.
@@ -311,11 +343,21 @@ Ghost lookups:
   server tic it was entered on, as an entry's is the tic before its appearTic (v45), a v47 age
   byte read less one (`HeadAgeTics`); none for an actor's end, whose turns are there instead
   (`GhostEndTurns`, [ended.md](ended.md)).
+- `GhostStateEntry`: the state its newest record or branch event told, and the server tic it was
+  entered on, dated as the head is; none for an actor's end.
+- `GhostDied`: whether it is told dead, as a corpse or by a death event of a tic or the second
+  after, which a record's jump into a Death asks ([ended.md](ended.md)).
+- `GhostWayTurns`: the turns a lasting Death took from that head to its last branch, false where none
+  are told ([ended.md](ended.md)).
+- `GhostHeld`: whether a mirror whose flag words say held (`features/actor-hold`) stands still: not
+  once a death was told on a tic after those words' (`ComputeMirrorHeld`), as a death's event may
+  come ahead of the record that ends the hold.
 - `GhostFlightOver`: whether a death's event ended a present ghost's flight before a record did,
   which the mirror's trail asks, as its flag words are still a missile's.
 - `GhostPathTic`: the record tic that ghost's extrapolated path is counted from.
 - `GhostPathAt`: a present ghost's place on its recorded path on a record tic, where a mirror's
-  step runs its actions ([ghostactor.md](ghostactor.md), c44d16).
+  step runs its actions ([ghostactor.md](ghostactor.md), c44d16), or one's that left, for its last
+  frames. A missile's is its death's place from the tic its Death began on (`ComputeDeadPlaceTic`).
 - `GhostTarget`, `GhostTargetResolved`: a monster's target as its TARGET group last carried it,
   else the shooter NetID the enter carried, kept after the leave, or the one a property set told
   since, which stands until a set leaves it out or another occupant enters (`ComputeGhostShooter`).
@@ -356,8 +398,8 @@ Sampling and the clock:
   the trusted model's tic with its arrivals' spread for the looks tic.
 
 Installer hooks: `SetMoverSink`, `SetLocalSink`, `SetPSpriteSink`, `SetPropsSink`, `SetDetourSink`,
-`SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, `SetFreezeExemptLookup`, `SetStandLookup`,
-`SetLeadLookup`, above.
+`SetAnimatesLookup`, `SetLawGravity`, `SetRiddenLookup`, `SetHomingLookup`,
+`SetFreezeExemptLookup`, `SetStandLookup`, `SetLeadLookup`, above.
 
 Report readings (each feeds a `[snap]` line or the replay's):
 - `ClientEventStats`, `EventAgeStats`, `EventCarryStats`, `ClientEventStatsReset`: events applied,
@@ -377,6 +419,8 @@ Report readings (each feeds a `[snap]` line or the replay's):
 - `MapStampStale`, `MapStampAhead`, `BeforeJoin`, `SoundIdStats`.
 - `ClientMoverStats`, `ClientLocalStats`, `ClientPSpriteStats`, `PropsEventStats`: records routed to
   each sink, and those with none installed.
+- `SubTicWireStats`: records applied with a phase and carry and property sets with timing values,
+  their bytes, for the client's `[snap] sub-tic wire` line, printed at zero too.
 - `NoteLocalFire`, `NoteLocalTic`, `LocalFireStats`: the player's own shot, from the tic that
   served its missile to its first sight, for the `[snap] own fire` line. A shot is stamped at
   the tic the live pass predicts its fire, and a missile entering near the player carries the
@@ -443,7 +487,12 @@ The sampler (`computation/sample_compute.h`):
   own side of a teleport told of between them; one at rest at the older up to the last tic heard
   whole, as a frame with no new place says it hadn't moved, where a mover's may have waited), past
   the newest along its velocity, or there once its flight is over, and before the oldest back along
-  that one's.
+  that one's. A record with no place in it says its actor was still at the older one, to the whole
+  unit, so a velocity it brings runs from its own tic; a missile's runs from its place's, as its
+  place is left out where its client works it out (`fua_snap_missile_predict`).
+- `ComputeDeadPlaceTic`: the tic that path is read on for a missile that stopped. The record with a
+  Death's place can be captured tics after the Death began, and the line to it would have the first
+  effects short of it, so from the Death's own tic it is read on the place's.
 - `ComputeHeldVelocity`: the velocity a mirror or its hidden legacy copy keeps for one axis. It
   keeps its exact one, from the legacy spawn command or at level 3 the enter's remainders, while
   that rounds to the record's quarter-unit step, and otherwise takes the step's.
@@ -458,8 +507,8 @@ Which map a stream belongs to (`computation/join_compute.h`):
 
 ## Settings
 
-Client only, all archived: `fua_csnap_missile_extrap` (1429 ms; 0 off; a lower value is raised to
-the 50 tics of `SNAP_BALLISTIC_CARRY_TICS`, so an archived 1000 is too), `fua_csnap_age_servertime`
+Client only, all archived: `fua_csnap_missile_extrap` (1858 ms; 0 off; a lower value is raised to
+the 65 tics of `SNAP_BALLISTIC_CARRY_TICS`, so an archived 1429 is too), `fua_csnap_age_servertime`
 (on), `fua_csnap_age_maxjitter` (50 ms; 0 never falls back to arrival).
 
 ## Rules that must hold
@@ -506,7 +555,7 @@ low one), the property event, the occupant generations (a remake and a leave, ea
 earlier occupant's late datagram, refused whole, the new occupant's events taken, a re-sent enter
 keeping the date, the remake's own datagram's event taken, and references by generation), an
 event's move (a branch event moving a present ghost, its id among those the fold takes, and listed
-once beside a record of it), and
+once beside a record of it, and one after an actor's last record, which it leaves as it was), and
 **the decode check**: a payload fixed in the source, wide on every
 axis at a nonzero origin, through `ApplyDelta`, hashed over the poses it leaves and held to
 `SNAP_DECODE_HASH`, the figure every platform reads, the browser build included. The ghost-table
@@ -524,8 +573,11 @@ The computation units are GoogleTest files under the 100% line gate:
 - `computation/sample_compute_test.cpp`: dated ahead (the fraction, the curve, the jump test and the
   tic buckets), held (ages, tics, the gap and the dating stamped on every sample, the held exits,
   and only a held one serving another moment from its enter), extrapvel (an unproven missile's cap
-  and rounding cell, and a body held), ballistic (the missile cap and the gravity law) and ahead
-  (between two records, a jump, nothing dated before now).
+  and rounding cell, a homing one's cap and turn, and a body held), ballistic (the missile cap and
+  the gravity law) and ahead (between two records, a jump, nothing dated before now).
+- `computation/turn_compute_test.cpp`: the turn's rate (a tracer's, a seeker's either way, and none
+  for one turn, a bounce, a wobble or a stand), the legs against a server's own moves and against
+  the drawn curve, a wall met on the curve and one ahead missed, an actor passed, and the clamp.
 - `computation/join_compute_test.cpp`: the map stamp (the joined map, behind and ahead, the wrap and
   the halves' edges) and the map extent (whole units, fractions either side of 0, the `fixed_t`
   limits, and only widening).

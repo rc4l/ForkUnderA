@@ -61,6 +61,8 @@
 #include "features/monster-stairs/monsterstairs.h"	// [Doruk-Aksoy] ResetGameInfo
 #include "computation/musicspec_compute.h"	// [rc4l] ComputeMusicSpec
 #include "features/acs-handles/acshandles.h"	// [Doruk-Aksoy] ReleaseParked
+#include "network.h"	// [Doruk-Aksoy] NETWORK_AddLumpForAuthentication
+#include "features/mapinfo-auth/computation/mapinfoauth_compute.h"	// [Doruk-Aksoy] ComputeIncludeCompared
 #include "features/umapinfo/umapinfo.h"	// [rc4l] ParseUMapInfo, CommitUMapInfo
 #include "features/umapinfo/computation/umapinfo_compute.h"	// [rc4l] ComputeUMapLumpUsed
 #include "features/mapinfo-id24-interlevel/computation/interlevel_compute.h"	// [Doruk-Aksoy] ComputeId24LevelNum
@@ -314,6 +316,7 @@ void level_info_t::Reset()
 	RedirectCVAR = 0;
 	RedirectCVARMap = "";
 	fua_monsterStairs = zx::monsterstairs::Setting::Unset;	// [Doruk-Aksoy] features/monster-stairs
+	fua_smartChase = zx::smartchase::Who::Unset;	// [Doruk-Aksoy] features/smart-chase
 	EnterPic = "";
 	ExitPic = "";
 	EnterAnim = "";	// [Doruk-Aksoy]
@@ -1467,6 +1470,15 @@ DEFINE_MAP_OPTION(fua_nomonsterstairs, false)
 	info->fua_monsterStairs = zx::monsterstairs::Setting::Off;
 }
 
+// [Doruk-Aksoy] Who follows the flow maps on this map, whatever GAMEINFO and sv_fua_smartchase say (features/smart-chase).
+DEFINE_MAP_OPTION(fua_smartchase, true)
+{
+	parse.ParseAssign();
+	parse.sc.MustGetNumber();
+	if (!zx::smartchase::ComputeWhoFromKey(parse.sc.Number, info->fua_smartChase))
+		parse.sc.ScriptError("fua_smartchase is 0, 1 or 2, not %d", parse.sc.Number);
+}
+
 DEFINE_MAP_OPTION(sndseq, true)
 {
 	parse.ParseAssign();
@@ -2410,6 +2422,9 @@ void FMapInfoParser::ParseMapInfo (int lump, level_info_t &gamedefaults, level_i
 						Wads.GetWadFullName(Wads.GetLumpFile(inclump)), sc.String);
 				}
 			}
+			// [Doruk-Aksoy] features/mapinfo-auth -- compared at a join, as DECORATE's includes are.
+			if (zx::mapinfoauth::ComputeIncludeCompared(Wads.GetLumpFile(inclump)))
+				NETWORK_AddLumpForAuthentication(inclump);
 			FScanner saved_sc = sc;
 			ParseMapInfo(inclump, gamedefaults, defaultinfo);
 			sc = saved_sc;
@@ -2664,6 +2679,7 @@ void G_ParseMapInfo (FString basemapinfo)
 	ClearMapinfo();
 	atterm(ClearMapinfo);
 	zx::monsterstairs::ResetGameInfo();	// [Doruk-Aksoy] GAMEINFO's choice is read again below, never inherited from the last wad set
+	gameinfo.fua_smartChase = zx::smartchase::Who::Unset;	// [Doruk-Aksoy] likewise read again below
 	gameinfo.fua_duplicateClasses = zx::decorateuzdoom::kDuplicateFirstWins;	// [Doruk-Aksoy] likewise read again below
 	gameinfo.fua_partialTranslations = false;	// [Doruk-Aksoy] likewise read again below
 	gameinfo.fua_translationPalette = "";	// [Doruk-Aksoy] likewise read again below

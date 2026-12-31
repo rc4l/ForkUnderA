@@ -51,4 +51,11 @@ int ComputeHeadAge(bool bDying, bool bNoted, bool bOnHead, int headTic, int now)
 	return (bDying && bNoted && (bOnHead == false) && (age <= SNAP_HEAD_HORIZON)) ? age + 1 : 0;
 }
 
+bool ComputeStateToldAgain(bool bSame, int wasEntry, int entry, bool bRests, bool bHeld,
+	bool bAgeCapped)
+{
+	return bSame && (entry - wasEntry > 1) && (bRests == false) && (bHeld == false)
+		&& (bAgeCapped == false);
+}
+
 }} // namespace zx::netsnapshot

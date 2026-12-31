@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] The mirror loops scenario: each lane's loop and its end, and the judge of each client's marks.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LANES, MARK, PASSES, FREEZE_AT, FREEZE_TICS, ROOM, LANE_X, LOOPING, STRINGS, scriptsOf, CONFIGS, DECORATE, decorateOf, delayOf, wantOf, endLog, ended, marksOf, serverFaults,
+import { LANES, MARK, PASSES, FREEZE_AT, FREEZE_TICS, SLOW_US, ROOM, LANE_X, LOOPING, STRINGS, scriptsOf, CONFIGS, DECORATE, decorateOf, delayOf, wantOf, endLog, ended, marksOf, serverFaults,
   clientFaults, loopDrawFaults, lostText, buildLoopsPk3 } from "../scenarios/netmirrorloops.mjs";
 
 const lane = (name) => LANES.find((l) => l.name === name);
@@ -35,6 +35,10 @@ test("every loop but the chain's goes back by a jump naming its label, and ends 
   assert.ok(DECORATE.includes("actor NmlFrozen"));
   assert.ok(buildLoopsPk3().toString("latin1").includes("decorate.txt"));
   assert.ok(CONFIGS.every((c) => c.serverCvars.fua_snap_nolegacy === 3));
+  // [Doruk-Aksoy] A slow client's frame takes over one tic and under two, and is held to every mark, on two lanes whose passes begin with a frame of one tic.
+  assert.ok(SLOW_US > 1e6 / 35 && SLOW_US < 2e6 / 35);
+  assert.deepEqual(CONFIGS.filter((c) => c.slow).map((c) => [c.name, c.lossy, c.clientCvars.fua_client_gamethread]), [["snap3slow", undefined, 0], ["snap3slowthreaded", undefined, 1]]);
+  for (const name of ["ticks", "looks"]) assert.match(lane(name).loop[0], /^BAL1 A+ 1 /);
 });
 
 test("a client's draws are judged where nothing moves its walk, a missed count picking unlike the server", () => {

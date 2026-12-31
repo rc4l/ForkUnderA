@@ -769,6 +769,8 @@ public:
 	
 	int			fragcount;				// [RH] Cumulative frags for this player
 	WORD		WeaponState;			// [Doruk-Aksoy] uzdoom@b09a81126f: 16 bits, for WF_USER1OK-WF_USER4OK
+	WORD		fua_tickReadyBits;		// [Doruk-Aksoy] features/subtic: ready flags of weapon frames passed through this tic, for this tic's checks only
+	unsigned	fua_weaponSets;			// [Doruk-Aksoy] features/subtic: weapon-layer frame changes so far, to tell when a check entered a new frame
 
 	AWeapon	   *ReadyWeapon;
 	AWeapon	   *PendingWeapon;			// WP_NOCHANGE if not changing

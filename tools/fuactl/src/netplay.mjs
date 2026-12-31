@@ -11,7 +11,7 @@ import { crashedError, apiArgs } from "./play.mjs";
 
 export const NETPLAY_BRIDGE_PORT = 7820;
 export const NETPLAY_GAME_PORT = 10820;
-// [Doruk-Aksoy] The server cvars every netgame runs under unless its own say otherwise: snapshot level 3, where the engine's default is still 2.
+// [Doruk-Aksoy] The server cvars every netgame runs under unless its own say otherwise: snapshot level 3, the engine's own defaults.
 export const SNAP_SERVER_CVARS = { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 3 };
 // [Doruk-Aksoy] The server cvars that run the legacy commands alone, the snapshot netcode off.
 export const LEGACY_SERVER_CVARS = { fua_snap: 0, fua_snap_send: 0, fua_snap_nolegacy: 0 };
@@ -168,11 +168,11 @@ export async function addClient(set, spec = {}, deps = {}) {
 }
 
 // [Kaori-Chani] A client of the set that types connect `tries` times and is refused each time: how many refusals its log gave, each a line holding `refusal`, stopping at the first that never came.
-export async function connectRefused(set, refusal, { tries = 1, cvars = set.clientCvars || {} } = {}, deps = {}) {
+export async function connectRefused(set, refusal, { tries = 1, cvars = set.clientCvars || {}, files = set.files } = {}, deps = {}) {
   const { launch = launchInstance, connect = attach, exec = cap.exec, sleep = cap.sleep, readLog = readEngineLog, timeoutMs = scaled(30000) } = deps;
   const client = { inst: null, c: null, role: "refused", player: -1 };
   set.clients.push(client);
-  client.inst = await launch(clientLaunch(set, set.clients.length - 1, { via: "console", cvars }));
+  client.inst = await launch(clientLaunch(set, set.clients.length - 1, { via: "console", cvars, files }));
   client.c = await connect(client.inst);
   const refusals = () => readLog(client.inst).split(refusal).length - 1;
   for (let i = 1; i <= tries; i++) {

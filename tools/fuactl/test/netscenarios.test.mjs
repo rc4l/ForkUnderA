@@ -309,7 +309,9 @@ test("unlaggedhit's fast target passes the old limit, between the shooter and th
   const shots = (speed) => [1, 1.5, 2].map((back) => ({ back, present: back * speed }));
   assert.deepEqual(fastFaults([...shots(FAST), { back: 0, present: 0 }]), []);
   assert.match(fastFaults(shots(16.7))[0], /ran at 16.7 units a tic, not past 32, so their slide/);
-  assert.match(fastFaults([])[0], /ran at NaN units/);
+  assert.match(fastFaults([])[0], /ran at 0.0 units/);
+  // [Doruk-Aksoy] A rewind of half a leg spans a turn as often as not, which hides how fast the target ran.
+  assert.deepEqual(fastFaults([165, 88, 88, 0, 88].map((present) => ({ back: 4.13, present }))), []);
   assert.ok(HIT_CONFIGS.filter((c) => c.fast).every((c) => Number(c.lag) > 0));
 });
 
@@ -518,6 +520,7 @@ test("netjoinmapchange puts the change in MAP01's closed script and fails a join
   assert.equal(behavior.readInt32LE(behavior.readInt32LE(4) + 4), SCRIPT, "a closed script only puke runs");
   assert.ok(behavior.toString("latin1").includes("map MAP02"));
   assert.ok(CONFIGS.every((c) => c.players === 0 && c.observers === 0) && CONFIGS.some((c) => c.lag));
+  assert.deepEqual(CONFIGS.filter((c) => c.gap).map((c) => c.serverCvars), [{ fua_debug_map_on_join: "MAP02" }]);
   const good = { heldMap: "MAP01", serverMap: "MAP02", clientMap: "MAP02", playing: true, trouble: null };
   assert.deepEqual(judgeJoin(good), []);
   assert.deepEqual(judgeJoin({ ...good, trouble: "Level authentication failed.", clientMap: "MAP01", playing: false }),

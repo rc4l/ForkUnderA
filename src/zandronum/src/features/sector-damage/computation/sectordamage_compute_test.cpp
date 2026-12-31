@@ -9,14 +9,21 @@ using namespace zx::sectordamage;
 
 namespace {
 
-void ExpectDamage(int special, int amount, int interval, int leak, int type, unsigned flags = 0)
+void ExpectDamageOn(bool udmf, int special, int amount, int interval, int leak, int type, unsigned flags = 0)
 {
-	const SectorDamage d = ComputeSpecialDamage(special);
+	const SectorDamage d = ComputeSpecialDamage(special, udmf);
 	EXPECT_EQ(amount, d.amount) << special;
 	EXPECT_EQ(interval, d.interval) << special;
 	EXPECT_EQ(leak, d.leak) << special;
 	EXPECT_EQ(type, d.type) << special;
 	EXPECT_EQ(flags, d.flags) << special;
+}
+
+// [Doruk-Aksoy] What a special does on UDMF maps and binary ones alike.
+void ExpectDamage(int special, int amount, int interval, int leak, int type, unsigned flags = 0)
+{
+	ExpectDamageOn(true, special, amount, interval, leak, type, flags);
+	ExpectDamageOn(false, special, amount, interval, leak, type, flags);
 }
 
 } // namespace
@@ -55,6 +62,34 @@ TEST(SectorDamage, BoomAndMbf21BitsKeepTheirOldDamage)
 	ExpectDamage(kDeathMask | 0x100, kTelefragDamage, 1, 256, kTypeInstantDeath);
 	ExpectDamage(kDeathMask | 0x200, 0, 0, 0, kTypeNone, kExitNormal);
 	ExpectDamage(kDeathMask | 0x300, 0, 0, 0, kTypeNone, kExitSecret);
+}
+
+// [Doruk-Aksoy] Void Jumps: 0x84b, friction's bit over dDamage_End, on every sector of a Hexen-format map, whose level ended on the first tic.
+TEST(SectorDamage, ABinaryMapsGeneralizedSpecialNamesNoDamage)
+{
+	ExpectDamageOn(false, 0x84b, 0, 0, 0, kTypeNone);
+	ExpectDamageOn(false, 0x1000 | kSuperHellslime, 0, 0, 0, kTypeNone);
+	// [Doruk-Aksoy] Boom's silent bit makes nukage a generalized special too, as Zandronum's xlat kept it.
+	ExpectDamageOn(false, 0x2000 | kNukage, 0, 0, 0, kTypeNone);
+	ExpectDamageOn(false, 0x300 | kHellslime, 20, 32, 5, kTypeSlime);
+	ExpectDamageOn(false, 0x100 | kEnd, 5, 32, 0, kTypeFire);
+	ExpectDamageOn(false, kDeathMask | 0x200 | kEnd, 0, 0, 0, kTypeNone, kExitNormal);
+	// [Doruk-Aksoy] A binary special from 0x8000 up is read signed.
+	ExpectDamageOn(false, int(short(0x8000 | kEnd)), kTelefragDamage - 1, 1, 0, kTypeInstantDeath);
+}
+
+TEST(SectorDamage, AUdmfMapsLowByteWinsOverTheBitsBesideIt)
+{
+	ExpectDamageOn(true, 0x84b, 20, 32, 256, kTypeNone, kEndGodMode | kEndLevel);
+}
+
+TEST(SectorDamage, TheNamedSpecialFollowsTheMapsFormat)
+{
+	EXPECT_EQ(kEnd, ComputeNamedSpecial(kEnd, false));
+	EXPECT_EQ(kEnd, ComputeNamedSpecial(kEnd | kSecretMask, false));
+	EXPECT_EQ(0, ComputeNamedSpecial(0x84b, false));
+	EXPECT_EQ(0, ComputeNamedSpecial(-1, false));
+	EXPECT_EQ(kEnd, ComputeNamedSpecial(0x84b, true));
 }
 
 TEST(SectorDamage, SetDamageWithoutAnIntervalTakesTheOldBuckets)
@@ -101,15 +136,15 @@ TEST(SectorDamage, ASuitStopsDamageUnlessItLeaks)
 // [Doruk-Aksoy] Golden: the damage tint's old table, read from the model.
 TEST(SectorDamage, TheTintReadsWhatTheOldTableDid)
 {
-	EXPECT_EQ(5, ComputeTintDamage(ComputeSpecialDamage(kNukage)));
-	EXPECT_EQ(20, ComputeTintDamage(ComputeSpecialDamage(kEnd)));
-	EXPECT_EQ(2, ComputeTintDamage(ComputeSpecialDamage(kStrifeHellslime)));
-	EXPECT_EQ(8, ComputeTintDamage(ComputeSpecialDamage(kLavaHefty)));
-	EXPECT_EQ(999, ComputeTintDamage(ComputeSpecialDamage(kInstantDeath)));
-	EXPECT_EQ(999, ComputeTintDamage(ComputeSpecialDamage(kDeathMask)));
-	EXPECT_EQ(999, ComputeTintDamage(ComputeSpecialDamage(kDeathMask | 0x200)));
-	EXPECT_EQ(0, ComputeTintDamage(ComputeSpecialDamage(kHeal)));
-	EXPECT_EQ(0, ComputeTintDamage(ComputeSpecialDamage(0)));
+	EXPECT_EQ(5, ComputeTintDamage(ComputeSpecialDamage(kNukage, false)));
+	EXPECT_EQ(20, ComputeTintDamage(ComputeSpecialDamage(kEnd, false)));
+	EXPECT_EQ(2, ComputeTintDamage(ComputeSpecialDamage(kStrifeHellslime, false)));
+	EXPECT_EQ(8, ComputeTintDamage(ComputeSpecialDamage(kLavaHefty, false)));
+	EXPECT_EQ(999, ComputeTintDamage(ComputeSpecialDamage(kInstantDeath, false)));
+	EXPECT_EQ(999, ComputeTintDamage(ComputeSpecialDamage(kDeathMask, false)));
+	EXPECT_EQ(999, ComputeTintDamage(ComputeSpecialDamage(kDeathMask | 0x200, false)));
+	EXPECT_EQ(0, ComputeTintDamage(ComputeSpecialDamage(kHeal, false)));
+	EXPECT_EQ(0, ComputeTintDamage(ComputeSpecialDamage(0, false)));
 }
 
 TEST(SectorDamage, WhoASectorDamages)
@@ -137,13 +172,13 @@ TEST(SectorDamage, OldSavesKeepWhatTheirSpecialsDid)
 	EXPECT_EQ(kDeathMask | 5, ComputeSavedSectorSpecial(int(short(0xa005))));
 }
 
-TEST(SectorDamage, NamedDamageReadsTheLowByteAsUZDoomDoes)
+TEST(SectorDamage, NamedDamageOnAUdmfMapReadsTheLowByteAsUZDoomDoes)
 {
 	// [Doruk-Aksoy] Nukage keeps its damage beside Boom's silent bit (0x2000 now that it survives the xlat) or friction.
-	ExpectDamage(kNukage | 0x2000, 5, 32, 0, kTypeSlime);
-	ExpectDamage(kNukage | 0x0800, 5, 32, 0, kTypeSlime);
+	ExpectDamageOn(true, kNukage | 0x2000, 5, 32, 0, kTypeSlime);
+	ExpectDamageOn(true, kNukage | 0x0800, 5, 32, 0, kTypeSlime);
 	// [Doruk-Aksoy] A named damage wins over Boom's damage bits, as UZDoom sets it last.
-	ExpectDamage(kNukage | 0x0300, 5, 32, 0, kTypeSlime);
+	ExpectDamageOn(true, kNukage | 0x0300, 5, 32, 0, kTypeSlime);
 	// [Doruk-Aksoy] A light special beside Boom's damage bits takes the bits' damage.
 	ExpectDamage(kFirstNamed | 0x0300, 20, 32, 5, kTypeSlime);
 	ExpectDamage(kFirstNamed, 0, 0, 0, kTypeNone);

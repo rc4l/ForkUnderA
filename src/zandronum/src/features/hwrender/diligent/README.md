@@ -103,6 +103,37 @@ rather than of the renderer.
 
 ### Not yet matching GL (2026-10-13)
 
+A planar line mirror gets a picture, and so a render of the world, only where the frame's visibility walk went down
+its chain of mirrors (`MirrorViewOf`, `ComputeNestedMirror`): the frustum alone lets every mirror behind a wall
+through, and each level multiplies them. A mirror past `r_mirror_recursions` paints one shared black picture, one
+between the glass and the reflected eye is left out (`ComputeBehindMirror`), and all pictures share one depth
+buffer. Each reflection is drawn into one work target, and only the texels its mirror shows are copied into a
+picture (`ComputeMirrorPictureRect`), wherever one has room (`ComputeMirrorPicturePlace`). A mirror in a reflection
+keeps only what the reflecting mirror shows of it, and with nothing left is not drawn. The scenarios are
+`mirrorrooms`, `mirrorsharing` and `mirrorrow`.
+
+A pass seen only in part is drawn only there (`PassTargets::shown`, a scissor set by `ApplyPassViewport`): a
+reflection's own, the skyboxes and stacked views drawn for it, and a reflective floor's or ceiling's
+(`ComputePlaneMirrorRect`). Every pipeline keeps to the scissor, so whatever draws binds its targets with
+`BindTargets`, which opens it to the whole target again. `fua_dg_passcrop 0` draws those passes whole for a
+comparison, and `fua_dg_dynstats` says how many screens a frame's passes cover. The scenario is `passcrop`.
+
+A mirror's pass draws the reflective floors and ceilings it shows first (`RenderMirroredPlanes`), each from the
+mirror's own eye turned over once more, clipped by the glass and by the plane (`PassContext::clipLevel`), into
+pictures every mirror shares. Only planes its walk reached (`ViewReachesReflector`) and its rect shows get one.
+A pass without a walk leaves out the translucent surfaces and reflective planes whose box it cannot show
+(`PassReach`); `fua_dg_passcull 0` keeps them for a comparison. The scenario is `planemirror` MAP06.
+
+Each reflective plane is painted solid ahead of the translucent pass (`DrawPlaneMirrorSurfaces`): its reflection, then
+its own surface over it with `kWpTransSolid`, which writes its depth, so it hides a sprite's foot sunk in it. No depth
+pass of its own comes first, since two shaders agree on a depth to the last bit on some drivers only.
+
+A skybox is a step of such a chain (`SkyboxStep`): a reflection draws the skyboxes its own walk looked into, turned as
+it is, into pictures of its depth (`MirrorSkyScope`), and a skybox's picture shows the mirrors standing in it
+(`RenderSkyboxMirrors`). Each such view hides what stands behind the sky walls its own walk saw
+(`ViewSkyVertices`). A skybox seen through a stacked view, and any skybox with `fua_dg_rtmirrors` on, shows no
+mirrors. The scenario is `mirrorskybox`.
+
 The world, sprites, models, the 2D layer, wipes, fixed colormaps (invulnerability, light amplification and
 torches, `fixedcolormap` and `lightamp`), mirrors, stacked sectors, skyboxes and horizons are ported, each
 with a GL-against-Vulkan scenario in `tools/fuactl/scenarios`. Still missing or different:
@@ -216,6 +247,9 @@ Driven in one step by **`fuactl diligent --port P [--frames N] [--shot FILE]`**,
 mesh, uploads, screenshots and runs the benchmark in the order they actually require.
 
 Requires a level the backend has drawn, which bakes the mesh (`zx::levelmesh::Enable`), so it has geometry to hand over.
+
+After a `wait` these run inside a tic, on the game thread in single player, so they queue themselves for the handoff
+(`RunReported` in `dgdiag.cpp`): the device context is the main thread's; scenario `waitedshot`.
 
 Outside a level, after `endgame` or a demo's end, the bench, `fua_diligent_scale` and the shot refuse
 (`computation/scenedraw_compute`), since the game copy still points into the freed level; scenario `scenenolevel`.

@@ -35,6 +35,26 @@ void Put16(std::vector<unsigned char> &out, unsigned int v)
 	out.push_back(static_cast<unsigned char>(v >> 8));
 }
 
+// [rc4l] The MP3 fixture in a WAV that names this format, after a chunk of `extra` bytes the reader passes over.
+std::vector<unsigned char> WrapMp3(unsigned int format, unsigned int extra)
+{
+	std::vector<unsigned char> out = Bytes(std::string("RIFF\0\0\0\0WAVEfmt ", 16));
+	Put32(out, 16);
+	Put16(out, format);
+	Put16(out, 1);
+	Put32(out, 11025);
+	Put32(out, 0);
+	Put16(out, 1);
+	Put16(out, 0);
+	for (char c : std::string("fact")) out.push_back(static_cast<unsigned char>(c));
+	Put32(out, extra);
+	out.insert(out.end(), extra + (extra & 1), 0);
+	for (char c : std::string("data")) out.push_back(static_cast<unsigned char>(c));
+	Put32(out, sizeof(kMp3Mono));
+	out.insert(out.end(), kMp3Mono, kMp3Mono + sizeof(kMp3Mono));
+	return out;
+}
+
 // [rc4l] A PCM WAV whose sample n of every channel is n * step, as unsigned 8-bit or signed 16-bit.
 std::vector<unsigned char> MakeWav(unsigned int channels, unsigned int bits, unsigned int frames, int step)
 {
@@ -204,12 +224,49 @@ TEST(PcmDecode, ReadsMp3WithAndWithoutATag)
 		EXPECT_EQ(stream.format, PcmFormat::Mp3);
 		EXPECT_EQ(stream.rate, 11025u);
 		EXPECT_EQ(stream.channels, 1u);
-		EXPECT_EQ(stream.frames, 0u);
 		const size_t first = ReadAll(stream).size();
 		EXPECT_GT(first, 1000u);
+		EXPECT_EQ(stream.frames, first);
 		ASSERT_TRUE(zx::ComputePcmSeek(stream, 0, true));
 		EXPECT_EQ(ReadAll(stream).size(), first);
 	}
+}
+
+// [rc4l] Skulltag's d_ttftw is an MP3 in a WAV, which dr_wav refuses, so the browser build played nothing.
+TEST(PcmDecode, ReadsAnMp3InsideAWav)
+{
+	PcmStream plain, wrapped;
+	ASSERT_TRUE(zx::ComputePcmOpen(plain, Bytes(kMp3Mono, sizeof(kMp3Mono))));
+	ASSERT_TRUE(zx::ComputePcmOpen(wrapped, WrapMp3(0x55, 12)));
+	EXPECT_EQ(wrapped.format, PcmFormat::Mp3);
+	EXPECT_EQ(wrapped.rate, plain.rate);
+	EXPECT_EQ(wrapped.frames, plain.frames);
+	EXPECT_EQ(ReadAll(wrapped), ReadAll(plain));
+}
+
+TEST(PcmDecode, FindsTheMp3InAWavOnlyWhereItsFormatSaysSo)
+{
+	const auto span = [](const std::vector<unsigned char> &bytes) { return zx::ComputeWavMp3Span(bytes.data(), bytes.size()); };
+	const std::vector<unsigned char> even = WrapMp3(0x55, 12), odd = WrapMp3(0x55, 5);
+	EXPECT_EQ(span(even).size, sizeof(kMp3Mono));
+	EXPECT_EQ(even[span(even).start], kMp3Mono[0]);
+	// [rc4l] An odd chunk is padded, and the next starts after the pad.
+	EXPECT_EQ(span(odd).size, sizeof(kMp3Mono));
+	EXPECT_EQ(odd[span(odd).start], kMp3Mono[0]);
+	EXPECT_EQ(span(WrapMp3(0x01, 12)).size, 0u);
+	EXPECT_EQ(span(WrapMp3(0x155, 12)).size, 0u);
+	EXPECT_EQ(span(Bytes(kMp3Mono, sizeof(kMp3Mono))).size, 0u);
+}
+
+TEST(PcmDecode, ACutOrEmptyWavHoldsNoMp3PastItsEnd)
+{
+	std::vector<unsigned char> cut = WrapMp3(0x55, 12);
+	cut.resize(cut.size() - 10);
+	EXPECT_EQ(zx::ComputeWavMp3Span(cut.data(), cut.size()).size, sizeof(kMp3Mono) - 10);
+	const std::vector<unsigned char> header = Bytes(std::string("RIFF\0\0\0\0WAVE", 12));
+	EXPECT_EQ(zx::ComputeWavMp3Span(header.data(), header.size()).size, 0u);
+	const std::vector<unsigned char> shortFormat = Bytes(std::string("RIFF\0\0\0\0WAVEfmt \1\0\0\0\x55", 21));
+	EXPECT_EQ(zx::ComputeWavMp3Span(shortFormat.data(), shortFormat.size()).size, 0u);
 }
 
 TEST(PcmDecode, RefusesEachFormatsSignatureOverGarbage)

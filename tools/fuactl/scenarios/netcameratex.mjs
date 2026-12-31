@@ -1,6 +1,7 @@
 // [Kaori-Chani] SetCameraToTexture in a netgame: exit 0 when every client's camera textures name
 // the server's cameras, a map barrel's and one's Thing_Spawn made in the same tic, where a level-3
-// client, holding each only as a mirror, left both textures with no camera.
+// client, holding each only as a mirror, left both textures with no camera, and one's that joined
+// after they were set too, told of them before its first snapshot.
 //
 // usage:  node scenarios/netcameratex.mjs
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -8,7 +9,7 @@ import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { who, result, addPlayerStarts } from "../src/netacs.mjs";
-import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { addClient, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const STRINGS = ["ZXCAMA", "ZXCAMB"];
 export const ANIMDEFS = STRINGS.map((t) => `cameratexture ${t} 64 64\n`).join("");
@@ -67,7 +68,8 @@ export async function judgeNetplay(set, label) {
   await cap.waitTics(sc, 35);
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.exec(sc, "puke 2", { quietMs: 100 });
-  await cap.waitTics(sc, 35);
+  await addClient(set, { role: "latejoin" });
+  await cap.waitTics(sc, 70);
   const server = await rows(set.server);
   const faults = [];
   for (const m of set.clients)

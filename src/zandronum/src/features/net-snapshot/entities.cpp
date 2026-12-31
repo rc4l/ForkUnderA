@@ -23,8 +23,10 @@
 #include "c_dispatch.h"
 #include "c_console.h"
 #include "features/net-snapshot/format.h"
+#include "features/net-snapshot/computation/heldactor_compute.h"	// [Doruk-Aksoy] held actors
 #include "features/net-snapshot/computation/clock_compute.h"
 #include "features/net-snapshot/computation/join_compute.h"
+#include "features/net-snapshot/computation/turn_compute.h"
 #include "features/net-snapshot/computation/ownfire_compute.h"
 #include "features/net-snapshot/computation/follow_compute.h"	// [Kaori-Chani] ComputeMirrorHidden
 #include "features/net-snapshot/computation/census_compute.h"
@@ -36,6 +38,10 @@
 #include "features/net-snapshot/computation/teleport_compute.h"	// [Kaori-Chani] a place landed at
 #include "features/net-snapshot/computation/missilerun_compute.h"	// [Kaori-Chani] flights
 #include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] an actor's end
+#include "features/net-snapshot/computation/entryage_compute.h"	// [Kaori-Chani] a head's second
+#include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] SNAPFW_*
+#include "features/net-snapshot/computation/interest_compute.h"	// ComputeEventDelivery
+#include "features/move-record/computation/moverecord_compute.h"	// [Kaori-Chani] kFUAF_HELD
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -79,6 +85,8 @@ struct SnapGhost
 	SWORD			velZSample;		// quantised velz when it was last applied
 	int				velZTic;		// its GAME tic: the law runs from it
 	bool			haveVelZ;
+	// [Kaori-Chani] Its heading's last turns, which a homing missile is carried along.
+	SnapTurnLog		turns;
 	SnapGhostSample	hist[CLENT_GHOST_HISTORY];
 	unsigned int	head;		// index of the newest sample
 	unsigned int	count;		// valid samples, up to CLENT_GHOST_HISTORY
@@ -97,6 +105,8 @@ struct SnapGhost
 	// enter (clent_FlightOver).
 	int				diedTic;
 	bool			haveDied;
+	// [Doruk-Aksoy] features/actor-hold: the game tic of the flag words it holds, which a death may come ahead of (GhostHeld).
+	int				flagsTic;
 
 	// The last pose rendered and its position clock, for the jumps.
 	fixed_t			lastRX, lastRY, lastRZ;
@@ -152,6 +162,7 @@ struct SnapGhost
 	BYTE			generation;
 	int				occupantTic;
 	WORD			occupancy;
+	int				leftTic;		// [Kaori-Chani] the game tic of the snapshot it last left by
 	// [Kaori-Chani] The generation each reference above was sent with, and the chosen one's.
 	BYTE			enterTargetGen, toldShooterGen, stateTargetGen, targetGen;
 };
@@ -204,8 +215,10 @@ static unsigned int clent_GroupCount(DWORD mask)
 static int			g_newestServerTic = 0;
 // The newest game tic beside the newest frame, for elapsed world time.
 static int			g_newestGameTic = 0;
+static unsigned int	g_newestMS = 0;	// [Kaori-Chani] when it came, which fua_csnap_pauselog tells
 static SnapHeard	g_heard = {};	// [Kaori-Chani] which frames came whole, by their datagrams
 static bool			g_haveServerTic = false;
+static int			g_firstGameTic = 0;	// [Kaori-Chani] the stream's first snapshot's
 // Bumped with every g_haveServerTic reset: a new stream, whose frame numbers
 // owe nothing to the last one's.
 static unsigned int	g_streamEpoch = 0;
@@ -531,6 +544,16 @@ ClentRiddenFn zx::netsnapshot::SetRiddenLookup(ClentRiddenFn fn)
 {
 	const ClentRiddenFn was = g_ridden;
 	g_ridden = fn;
+	return was;
+}
+
+// [Kaori-Chani] As above.
+static ClentHomingFn g_homing = NULL;
+
+ClentHomingFn zx::netsnapshot::SetHomingLookup(ClentHomingFn fn)
+{
+	const ClentHomingFn was = g_homing;
+	g_homing = fn;
 	return was;
 }
 
@@ -1252,6 +1275,11 @@ bool zx::netsnapshot::HeardGameTic(int tic)
 	return ComputeHeardWhole(g_heard, tic);
 }
 
+int zx::netsnapshot::FirstGameTic()
+{
+	return g_firstGameTic;
+}
+
 int zx::netsnapshot::SettledGameTic(int hold)
 {
 	return ComputeHeardSettled(g_heard, g_newestGameTic, hold);
@@ -1344,6 +1372,35 @@ bool zx::netsnapshot::LeftWithin(unsigned int id, unsigned int withinMS)
 	return (now >= g_leftAtMS[id]) && ((now - g_leftAtMS[id]) <= withinMS);
 }
 
+// [Kaori-Chani] The ghost that left whose records are read as a present one's, 0 for none.
+static unsigned int g_readLeft = 0;
+
+void zx::netsnapshot::ReadLeftGhost(unsigned int id)
+{
+	g_readLeft = id;
+}
+
+static bool clent_Reads(unsigned int id)
+{
+	return g_ghosts[id].present || ((id != 0) && (id == g_readLeft));
+}
+
+int zx::netsnapshot::GhostLeftTic(unsigned int id)
+{
+	return ((g_ghosts != NULL) && (id < SNAP_MAXID)) ? g_ghosts[id].leftTic : 0;
+}
+
+int zx::netsnapshot::GhostLastOver(unsigned int id, int overTic)
+{
+	if ((g_ghosts == NULL) || (id >= SNAP_MAXID))
+		return overTic;
+	const SnapGhost& g = g_ghosts[id];
+	unsigned int copies, spacing, deadline;
+	ComputeEventDelivery(true, copies, spacing, deadline);
+	return ComputeLastOver(g_heard, overTic, g.leftTic - 1,
+		g.haveDied ? (g.diedTic + (int)deadline) : 0);
+}
+
 // The last position of an id that left within `withinMS` of arrival time, not
 // gated on `present`, which is the question.
 bool zx::netsnapshot::DepartedOrigin(unsigned int id, unsigned int withinMS,
@@ -1405,7 +1462,7 @@ unsigned int zx::netsnapshot::GhostStateHistory(unsigned int id, WORD* stateIdx,
 	unsigned int max)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return 0;
 
 	const SnapGhost& g = g_ghosts[id];
@@ -1440,10 +1497,11 @@ unsigned int zx::netsnapshot::GhostLooksHistory(unsigned int id, SnapGhostPose* 
 	return n;
 }
 
-bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z)
+bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z,
+	bool bLeft)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (bLeft ? g_ghosts[id].present : (clent_Reads(id) == false)))
 		return false;
 	SnapSampleGhost sg;
 	memset(&sg, 0, sizeof(sg));
@@ -1456,7 +1514,10 @@ bool zx::netsnapshot::GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t&
 	// [Kaori-Chani] Past its newest position it stood still on the tics a freezer held it.
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	const int held = clent_FrozenTics(id, s.state.classId, s.posTic - 1, tic - 1);
-	return ComputeGhostPathAt(sg, &g_heard, tic - held, x, y, z);
+	// [Kaori-Chani] A missile's Death is where it stopped, from its head's tic or else its state's.
+	const int dead = (s.headQState != SNAP_STATE_UNKNOWN) ? s.headTic : s.appearTic;
+	return ComputeGhostPathAt(sg, &g_heard, ComputeDeadPlaceTic(g_ghosts[id].everMissile, s.state,
+		dead, s.posTic, tic - held), x, y, z);
 }
 
 bool zx::netsnapshot::GhostPathTic(unsigned int id, int& tic)
@@ -1475,10 +1536,16 @@ bool zx::netsnapshot::GhostFlightOver(unsigned int id)
 	return (id < SNAP_MAXID) && g_ghosts[id].present && clent_FlightOver(g_ghosts[id]);
 }
 
+bool zx::netsnapshot::GhostHeld(unsigned int id, bool flagged)
+{
+	clent_Init();
+	return (id < SNAP_MAXID) && ComputeMirrorHeld(flagged, g_ghosts[id].haveDied, g_ghosts[id].diedTic, g_ghosts[id].flagsTic);
+}
+
 bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return false;
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	if ((s.headQState == SNAP_STATE_UNKNOWN) || RecordEnds(id <= MAXPLAYERS, s.state.misc))
@@ -1489,14 +1556,47 @@ bool zx::netsnapshot::GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entry
 	return true;
 }
 
+bool zx::netsnapshot::GhostStateEntry(unsigned int id, WORD& stateIdx, int& entryTic)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
+		return false;
+	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
+	if (RecordEnds(id <= MAXPLAYERS, s.state.misc))
+		return false;
+	stateIdx = s.state.qstate;
+	entryTic = s.appearTic - 1;
+	return true;
+}
+
+bool zx::netsnapshot::GhostDied(unsigned int id, int tic)
+{
+	clent_Init();
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
+		return false;
+	const SnapGhost& g = g_ghosts[id];
+	return ((g.hist[g.head].state.misc & SNAPMISC_CORPSE) != 0)
+		|| (g.haveDied && (g.diedTic > tic) && (g.diedTic <= tic + SNAP_HEAD_HORIZON));
+}
+
 bool zx::netsnapshot::GhostEndTurns(unsigned int id, unsigned int& turns)
 {
 	clent_Init();
-	if ((id >= SNAP_MAXID) || (g_ghosts[id].present == false))
+	if ((id >= SNAP_MAXID) || (clent_Reads(id) == false))
 		return false;
 	const SnapGhostSample& s = g_ghosts[id].hist[g_ghosts[id].head];
 	turns = s.headQState;
 	return (s.headQState != SNAP_STATE_UNKNOWN) && RecordEnds(id <= MAXPLAYERS, s.state.misc);
+}
+
+bool zx::netsnapshot::GhostWayTurns(unsigned int id, unsigned int& turns)
+{
+	WORD head = SNAP_STATE_UNKNOWN;
+	int tic = 0;
+	if (GhostHeadEntry(id, head, tic) == false)
+		return false;
+	turns = g_ghosts[id].hist[g_ghosts[id].head].wayTurns;
+	return turns != 0;
 }
 
 bool zx::netsnapshot::GhostDebug(unsigned int id, SnapGhostDebug& out)
@@ -1670,6 +1770,19 @@ static void clent_DateEnd(SnapGhostSample& h, int heldTic)
 	h.posMS -= (backMS < h.posMS) ? backMS : h.posMS;
 }
 
+// [Kaori-Chani] A record telling the state its ghost was last told, entered anew, counts as an
+// event does, or its mirror would take it for the entry it had and stay where its walk is.
+static void clent_NoteToldAgain(SnapGhost& g, unsigned int id, const SnapGhostSample& last,
+	const SnapEntityState& st, int gameTic)
+{
+	const DWORD flags = g_flagWords[id].w[SNAPFW_FUAFLAGS];
+	const bool bHeld = GhostHeld(id, (flags & zx::moverecord::kFUAF_HELD) != 0);
+	if (ComputeStateToldAgain((st.qstate == last.state.qstate) && (st.qstate != SNAP_STATE_UNKNOWN),
+		last.appearTic, gameTic - (int)st.appearAge, st.qtics == 255, bHeld,
+		ComputeAppearAgeHeld((int)st.appearAge, st.qtics, 0)))
+		++g.eventSeq;
+}
+
 // [Kaori-Chani] A ghost's target, a monster's from its record or else the shooter from its enter's
 // and a told one, a change dropping the old target.
 static void clent_TakeShooter(SnapGhost& g)
@@ -1765,6 +1878,7 @@ static bool g_viewValid = false;
 static ClentPSpriteFn g_psprSink = NULL;
 static ClentPropsFn g_propsSink = NULL;
 static unsigned int g_propsApplied = 0, g_propsBad = 0;
+static unsigned int g_subTicRecords = 0, g_subTicSets = 0, g_subTicSetBytes = 0;
 static ClentDetourFn g_detourSink = NULL;
 
 ClentDetourFn zx::netsnapshot::SetDetourSink(ClentDetourFn fn)
@@ -1787,6 +1901,15 @@ void zx::netsnapshot::PropsEventStats(unsigned int & applied, unsigned int & bad
 	bad = g_propsBad;
 	if (reset)
 		g_propsApplied = g_propsBad = 0;
+}
+
+void zx::netsnapshot::SubTicWireStats(unsigned int & records, unsigned int & sets, unsigned int & setBytes, bool reset)
+{
+	records = g_subTicRecords;
+	sets = g_subTicSets;
+	setBytes = g_subTicSetBytes;
+	if (reset)
+		g_subTicRecords = g_subTicSets = g_subTicSetBytes = 0;
 }
 
 ClentPSpriteFn zx::netsnapshot::SetPSpriteSink(ClentPSpriteFn fn)
@@ -2121,7 +2244,8 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		// The length byte is behind the caller, so `bytes` is the body alone.
 		SnapProps props;
 		SnapUserWords words;
-		if (ReadProps(pPayload, payloadBytes, props, &words) == false)
+		SnapTimingBytes timing = { NULL, 0 };
+		if (ReadProps(pPayload, payloadBytes, props, &words, &timing) == false)
 		{
 			++g_propsBad;
 			return;
@@ -2137,8 +2261,10 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		// [Kaori-Chani] Dated at the last tic its words hold, as the server reads them after its
 		// tic's increment, so a step on the snapshot's own tic is still the mirror's to run.
 		if (g_propsSink != NULL)
-			g_propsSink(id, props, words, g_applyingGameTic - 1);
+			g_propsSink(id, props, words, timing, g_applyingGameTic - 1);
 		++g_propsApplied;
+		g_subTicSets += (timing.count != 0) ? 1u : 0u;
+		g_subTicSetBytes += timing.count;
 		return;
 	}
 
@@ -2196,7 +2322,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 	// [Kaori-Chani] Its state's entry, the age a late one carries before its tic (v43).
 	const int stateAt = evAt - (int)probe.appearAge;
 	// [Kaori-Chani] A death ends its flight there, whatever of its state a newer record has told.
-	if (((type & SNAPEV_TYPEMASK) == SNAPEV_BRANCHDIED)
+	if (EventIsDeath(type)
 		&& ((g.haveDied == false) || (evAt > g.diedTic)))
 	{
 		g.diedTic = evAt;
@@ -2210,8 +2336,11 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		++g_evDuplicate;
 		return;
 	}
-	const bool bPosFresh = (evAt >= g.hist[g.head].posTic);
-	const bool bStateFresh = (stateAt >= g.hist[g.head].appearTic);
+	// [Kaori-Chani] Nor does one change an actor's last record, which tells what came after it too
+	// (ended.md).
+	const bool bEnded = RecordEnds(id <= MAXPLAYERS, g.hist[g.head].state.misc);
+	const bool bPosFresh = (evAt >= g.hist[g.head].posTic) && (bEnded == false);
+	const bool bStateFresh = (stateAt >= g.hist[g.head].appearTic) && (bEnded == false);
 	if ((bPosFresh == false) && (bStateFresh == false))
 	{
 		++g_evStale;
@@ -2273,6 +2402,7 @@ static void clent_ApplyEvent(WORD id, BYTE type, const BYTE * pPayload,
 		g.hist[g.head].headQState = (probe.headAge != 0) ? probe.headQState
 			: (WORD)SNAP_STATE_UNKNOWN;
 		g.hist[g.head].headTic = evAt - HeadAgeTics(probe.headAge, g_streamVersion);
+		g.hist[g.head].wayTurns = probe.wayTurns;
 	}
 	++g.eventSeq;
 	g.lastEventTic = evAt;
@@ -2293,6 +2423,7 @@ static void clent_Leave(SnapGhost& g, unsigned int id, int serverTic, unsigned i
 	clent_StampGroups(g, SNAPGRP_ALL, serverTic);
 	g.hiddenByScript = ComputeMirrorHidden(g.hiddenByScript, SNAPHIDE_LEFT, true);
 	g.present = false;
+	g.leftTic = g_newestGameTic;
 	// Ids recycle, and the next occupant inherits none.
 	g.accelZ = 0.0;
 	g.accelPending = 0.0;
@@ -2356,11 +2487,15 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 	if (g_haveServerTic)
 		ComputeHeardTake(g_heard, mark, gameTic);
 	else
+	{
 		ComputeHeardStart(g_heard, mark, gameTic);
+		g_firstGameTic = gameTic;
+	}
 	if ((g_haveServerTic == false) || (serverTic > g_newestServerTic))
 	{
 		g_newestServerTic = serverTic;
 		g_newestGameTic = gameTic;
+		g_newestMS = wallMS;
 		g_haveServerTic = true;
 	}
 	clent_ClockFeed(gameTic, wallMS);
@@ -2495,6 +2630,13 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			++errors;
 			return errors;
 		}
+		// [Doruk-Aksoy] features/subtic: a phase and carry are their APPEAR's state's, so on another record the writer erred.
+		if (((fullMask & SNAPGRP_SUBTIC) != 0) && ((mask & SNAPGRP_APPEAR) == 0))
+		{
+			clent_SetError(pszError, errorLen, errors, "a phase and carry off an APPEAR for id %u", id, 0);
+			++errors;
+			return errors;
+		}
 
 		// The wire id indexes g_ghosts directly, which snap_assert_id_space
 		// guarantees, this net acting only on a shrunk table.
@@ -2609,14 +2751,27 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				}
 				if (fullMask & SNAPGRP_HEAD)
 				{
-					if (off + SNAP_RECORD_HEAD_BYTES > size)
+					SnapEntityState skipped;
+					const unsigned int headBytes = ReadHead(pData + off, size - off, g_streamVersion, skipped);
+					if (headBytes == 0)
 					{
 						clent_SetError(pszError, errorLen, errors, "truncated head for id %u", id,
 							0);
 						++errors;
 						return errors;
 					}
-					off += SNAP_RECORD_HEAD_BYTES;
+					off += headBytes;
+				}
+				if (fullMask & SNAPGRP_SUBTIC)
+				{
+					if (off + SNAP_RECORD_SUBTIC_BYTES > size)
+					{
+						clent_SetError(pszError, errorLen, errors, "truncated phase and carry for id %u", id,
+							0);
+						++errors;
+						return errors;
+					}
+					off += SNAP_RECORD_SUBTIC_BYTES;
 				}
 				unsigned int skip = 0;
 				if (!GroupBytesRead(g_mapFrame, mask, pData + off, size - off, skip))
@@ -2725,17 +2880,35 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		// [Kaori-Chani] A head is this record's own, none where it carries none (v45).
 		st.headQState = SNAP_STATE_UNKNOWN;
 		st.headAge = 0;
+		st.wayTurns = 0;
 		if (fullMask & SNAPGRP_HEAD)
 		{
-			if (off + SNAP_RECORD_HEAD_BYTES > size)
+			const unsigned int headBytes = ReadHead(pData + off, size - off, g_streamVersion, st);
+			if (headBytes == 0)
 			{
 				clent_SetError(pszError, errorLen, errors, "truncated head for id %u", id, 0);
 				++errors;
 				return errors;
 			}
-			st.headQState = Read16(pData + off);
-			st.headAge = pData[off + 2];
-			off += SNAP_RECORD_HEAD_BYTES;
+			off += headBytes;
+		}
+		// [Doruk-Aksoy] features/subtic: an APPEAR's phase and carry are its own, none where it carries none.
+		if (mask & SNAPGRP_APPEAR)
+		{
+			st.subPhase = 0;
+			st.subCarry = 0;
+		}
+		if (fullMask & SNAPGRP_SUBTIC)
+		{
+			if (off + SNAP_RECORD_SUBTIC_BYTES > size)
+			{
+				clent_SetError(pszError, errorLen, errors, "truncated phase and carry for id %u", id, 0);
+				++errors;
+				return errors;
+			}
+			ReadRecordSubTic(pData + off, st);
+			off += SNAP_RECORD_SUBTIC_BYTES;
+			++g_subTicRecords;
 		}
 
 		// The length comes from the bytes in hand, not the mask alone.
@@ -2782,7 +2955,10 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 					clent_TakeShooter(g);
 				}
 				if (taken & SNAPGRP_FLAGS)
+				{
 					g_flagWords[id] = fw;
+					g.flagsTic = gameTic;
+				}
 				if (taken & SNAPGRP_SYNCKEYS)
 					clent_TakeSyncKeys(id, st, sv);
 
@@ -2793,16 +2969,19 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				if (gameTic - (int)st.appearAge < h.appearTic)
 					shown &= ~(DWORD)SNAPGRP_APPEAR;
 				g_stampHeldBack += clent_GroupCount(taken & ~shown);
+				if (shown & SNAPGRP_APPEAR)
+					clent_NoteToldAgain(g, id, h, st, gameTic);
 				if (shown != 0)
 					MergeGroups(h.state, g_mapFrame, st, shown);
 				// Applied, so the law and the measurement run from it.
 				if ((shown & SNAPGRP_VELMISC) && (gameTic > g.velZTic))
 				{
+					ComputeTurnTake(g.turns, h.state.qvx, h.state.qvy, gameTic);
 					g.velZSample = h.state.qvz;
 					g.velZTic = gameTic;
 					g.haveVelZ = true;
 				}
-				if (shown & SNAPGRP_POS)
+				if (CarriesPlace(shown))
 				{
 					h.posMS = wallMS;
 					h.posTic = gameTic;
@@ -2835,7 +3014,10 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 		if (entering)
 			memset(&g_flagWords[id], 0, sizeof(SnapFlagWords));
 		if (mask & SNAPGRP_FLAGS)
+		{
 			g_flagWords[id] = fw;
+			g.flagsTic = gameTic;
+		}
 		// [Doruk-Aksoy] And the synced keys, on the same terms.
 		if (mask & SNAPGRP_SYNCKEYS)
 			clent_TakeSyncKeys(id, st, sv);
@@ -2905,6 +3087,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.hist[0].recordQState = st.qstate;
 			g.hist[0].headQState = (st.headAge != 0) ? st.headQState : (WORD)SNAP_STATE_UNKNOWN;
 			g.hist[0].headTic = gameTic - HeadAgeTics(st.headAge, g_streamVersion);
+			g.hist[0].wayTurns = st.wayTurns;
 			if (RecordEnds(id <= MAXPLAYERS, st.misc))
 				clent_DateEnd(g.hist[0], g.hist[0].appearTic);
 			// A fresh entity: nothing to difference against yet, and the
@@ -2912,6 +3095,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.accelZ = 0.0;
 			g.accelPending = 0.0;
 			g.haveAccel = false;
+			memset(&g.turns, 0, sizeof(g.turns));
+			ComputeTurnTake(g.turns, g.hist[0].state.qvx, g.hist[0].state.qvy, gameTic);
 			g.velZSample = g.hist[0].state.qvz;
 			g.velZTic = gameTic;
 			g.haveVelZ = true;
@@ -2975,7 +3160,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 
 			// Would-be blind flight, on a record carrying position, against
 			// the replaced state's posTic in game tics.
-			if ((mask & SNAPGRP_POS) != 0)
+			if (CarriesPlace(mask))
 			{
 				const SnapGhostSample & was = g.hist[g.head];
 				const int dt = gameTic - was.posTic;
@@ -3042,6 +3227,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			}
 
 			const unsigned int prevHead = g.head;
+			if (mask & SNAPGRP_APPEAR)
+				clent_NoteToldAgain(g, id, g.hist[prevHead], st, gameTic);
 			g.head = (g.head + 1) & CLENT_GHOST_HISTORY_MASK;
 			if (MissileFlagged(st.misc))
 				g.everMissile = true;
@@ -3050,9 +3237,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.hist[g.head].serverTic = serverTic;
 			g.hist[g.head].gameTic = gameTic;
 			// Carried forward unless this record brought position.
-			g.hist[g.head].posMS = (mask & SNAPGRP_POS)
+			g.hist[g.head].posMS = CarriesPlace(mask)
 				? wallMS : g.hist[prevHead].posMS;
-			g.hist[g.head].posTic = (mask & SNAPGRP_POS)
+			g.hist[g.head].posTic = CarriesPlace(mask)
 				? gameTic : g.hist[prevHead].posTic;
 			g.hist[g.head].appearTic = (mask & SNAPGRP_APPEAR)
 				? gameTic - (int)st.appearAge : g.hist[prevHead].appearTic;
@@ -3067,7 +3254,9 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				: g.hist[prevHead].headQState;
 			g.hist[g.head].headTic = (mask & SNAPGRP_APPEAR)
 				? gameTic - HeadAgeTics(st.headAge, g_streamVersion) : g.hist[prevHead].headTic;
-			if ((mask & SNAPGRP_POS) && RecordEnds(id <= MAXPLAYERS, st.misc))
+			g.hist[g.head].wayTurns = (mask & SNAPGRP_APPEAR) ? st.wayTurns
+				: g.hist[prevHead].wayTurns;
+			if (CarriesPlace(mask) && RecordEnds(id <= MAXPLAYERS, st.misc))
 				clent_DateEnd(g.hist[g.head], g.hist[prevHead].posTic);
 
 			// A group not carried keeps the previous sample's, event overlay
@@ -3145,6 +3334,7 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 						if (bGravPop) ++g_gravUnconfirmed;
 					}
 				}
+				ComputeTurnTake(g.turns, vs.qvx, vs.qvy, gameTic);
 				g.velZSample = vs.qvz;
 				g.velZTic = gameTic;
 				g.haveVelZ = true;
@@ -3232,6 +3422,8 @@ CVAR(Bool, fua_csnap_age_servertime, true, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 // in the replays. 0 never falls back.
 CVAR(Int, fua_csnap_age_maxjitter, 50, CVAR_ARCHIVE | CVAR_NOSETBYACS)
 
+EXTERN_CVAR(Bool, fua_csnap_pauselog)
+
 // The extrapvel exit's horizon, about 3.5 tics, past the usual record gap.
 
 // [Kaori-Chani] The default carries a missile as far as the least does, to which a lower archived
@@ -3292,6 +3484,17 @@ static bool clent_PosedLaw(unsigned int classId, fixed_t x, fixed_t y, double& g
 	return true;
 }
 
+// [Kaori-Chani] A homing ghost's turn a tic as its newest record leaves it, the tics a freezer held
+// it on since its last turn left out.
+static double clent_Turn(const SnapGhost& g, unsigned int id)
+{
+	const SnapGhostSample& s = g.hist[g.head];
+	if (g.turns.count == 0)
+		return 0.0;
+	return ComputeTurnRate(g.turns, s.gameTic - clent_FrozenTics(id, s.state.classId,
+		g.turns.tic[g.turns.head] - 1, s.gameTic - 1));
+}
+
 static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostPose& out,
 	int* pExit = NULL, const SnapPosedIn* pPosed = NULL)
 {
@@ -3312,6 +3515,8 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 	sg.bFlightOver = clent_FlightOver(g);
 	sg.bOther = (clent_Population(id) == CLENT_POP_OTHER);
 	sg.bRidden = (pPosed == NULL) && (g_ridden != NULL) && g_ridden(id);
+	sg.bHoming = IsSteering(newest.misc) && (g_homing != NULL) && g_homing(newest.classId);
+	sg.turn = sg.bHoming ? clent_Turn(g, id) : 0.0;
 	sg.newestAt = g.hist[g.head].wallMS;
 	sg.posAt = g.hist[g.head].posMS;
 	sg.bDated = clent_DateAges(g.hist[g.head].gameTic, g.hist[g.head].posTic, renderMS,
@@ -3377,6 +3582,18 @@ static bool clent_SampleInner(unsigned int id, unsigned int renderMS, SnapGhostP
 		if (o.bCapped)
 		{
 			samp_Tally(g_misExtrapCapped);	// frozen at the cap: this is a visible halt
+			// [Kaori-Chani] What its age is made of: its place's tic against the newest heard, the
+			// date it is counted from, and when its place really came.
+			if (fua_csnap_pauselog && (g_sampleQuiet == false))
+			{
+				const SnapGhostSample& s = g.hist[g.head];
+				Printf("pauselog: id %u held at its carry's end: place from tic %d, record %d,"
+					" newest %d, age %d ms %s, place came %d ms ago, newest snapshot %d ms ago,"
+					" cap %u ms\n",
+					id, s.posTic, s.gameTic, g_newestGameTic, (int)(renderMS - sg.posAt),
+					sg.bDated ? "by the clock" : "by arrival", (int)(renderMS - s.posMS),
+					(int)(renderMS - g_newestMS), c.missileCapMS);
+			}
 
 			if (g_viewValid)
 			{
@@ -4519,6 +4736,28 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 					listed);
 				++failures;
 			}
+			// [Kaori-Chani] And one after an actor's last record leaves its state and turns.
+			const WORD endId = MAXPLAYERS + 40;
+			st.qstate = 5;
+			st.misc = EndMisc(0, true);
+			st.headAge = 1;
+			st.headQState = 3;
+			IdCursorReset(one);
+			n = WriteRecord(payload, g_mapFrame, endId, one,
+				(DWORD)(SNAPGRP_ALL | SNAPGRP_ENTER), 1, st);
+			ApplyDelta(payload, n, 14, 14, 1300, NULL, 0, NULL);
+			st.qstate = 78;
+			IdCursorReset(one);
+			n = WriteRecordId(payload, endId, one);
+			n += WriteEventBody(payload + n, g_mapFrame, SNAPEV_BRANCH, st, 15);
+			ApplyDelta(payload, n, 15, 15, 1400, NULL, 0, NULL);
+			unsigned int turns = 0;
+			if ((GhostEndTurns(endId, turns) == false) || (turns != 3)
+				|| (g_ghosts[endId].hist[g_ghosts[endId].head].state.qstate != 5))
+			{
+				Printf("selftest: a branch event changed an actor's last record\n");
+				++failures;
+			}
 		}
 
 		SelfTestBlock("ghost table");
@@ -4767,10 +5006,13 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 				{ Printf("selftest: event position age\n"); ++failures; }
 
 			// A newer appearance record, then the event's copy, dropped.
+			// [Kaori-Chani] Its age dates it to the event's entry, as a server's does.
 			const BYTE seqBefore = pose.eventSeq;
 			st.qtics = 3;
+			st.appearAge = 3;
 			IdCursorReset(one);
 			n = WriteRecord(payload, g_mapFrame, mid, one, SNAPGRP_APPEAR, 0, st);
+			st.appearAge = 0;
 			if (ApplyDelta(payload, n, 516, 516, 1450, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture appearance rejected (event copy)\n"); ++failures; }
 			st.qtics = 5;
@@ -4781,6 +5023,13 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 				{ Printf("selftest: fixture copy rejected (event copy)\n"); ++failures; }
 			if (!SampleGhost(mid, 1510, pose) || (pose.eventSeq != seqBefore))
 				{ Printf("selftest: duplicate event copy applied\n"); ++failures; }
+			// [Kaori-Chani] The same state told as entered again on 518 is one more to take.
+			IdCursorReset(one);
+			n = WriteRecord(payload, g_mapFrame, mid, one, SNAPGRP_APPEAR, 0, st);
+			if (ApplyDelta(payload, n, 518, 518, 1520, NULL, 0, NULL) != 0)
+				{ Printf("selftest: fixture state rejected (told again)\n"); ++failures; }
+			if (!SampleGhost(mid, 1530, pose) || (pose.eventSeq != (BYTE)(seqBefore + 1)))
+				{ Printf("selftest: a state entered again not taken\n"); ++failures; }
 
 			// [Kaori-Chani] A death's event holds it where that says, its stored state still the
 			// server's, and a newer velocity flies it again.

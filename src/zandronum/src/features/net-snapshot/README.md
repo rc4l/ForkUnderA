@@ -10,7 +10,7 @@ Ported from the `snapshot` branch of Kaori-Chani/ZanZan, from its `snap-ref-prem
 rewritten for `zx::Fixed`, and the shape to watch for is an unsigned value widened into a
 `fixed_t` without saying which sign it carries.
 
-**Every server runs it by default** (`fua_snap 1`, `fua_snap_send 1`, `fua_snap_nolegacy 2`, until the snapshot carries what 3 stops); `fua_snap 0`
+**Every server runs it by default** (`fua_snap 1`, `fua_snap_send 1`, `fua_snap_nolegacy 3`); `fua_snap 0`
 is the legacy netcode.
 
 What is in the engine's build, precisely:
@@ -718,6 +718,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     `snap3`, `netcameratex`). The last command for a texture wins, its key the texture's index
     with `kSnapEarlyKeyCameraTexture`. A quake that waited starts when the mirror enters, a tic
     or two after the server's.
+    - **A client that joins** reads the full update, camera textures included, before its first
+      snapshot, so `GhostsOn` is still off. `DeferUntilMirrorFor`'s calls wait for that snapshot
+      too, with their `joining` mark, and from it on as any other.
     - **Where the waiting calls run:** `RunEarlyCalls`, at the start of the client's tic in
       `P_Ticker`, before `DThinker::RunThinkers`. A mirror made at a fill is there by the next
       tic, and a script started before the thinkers starts in that tic, as one taken in the
@@ -728,7 +731,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
       before, once its id left (`LeftWithin`), once snapshot traffic stops (`GhostsOn`
       off, when no mirror can enter and no frame counts), or once 35 client tics **and** 35
       applied stream frames have passed, both, so neither a stalled renderer nor a burst of tics
-      expires it.
+      expires it. One made before the first snapshot waits up to 30 seconds for that
+      (`kSnapEarlyJoinTics`).
       Past 64 a call runs at once with none. A map change drops what waits (`LevelUnloaded`).
     - **Order:** a call that waited can run after a later one whose actor was there; holding
       every script behind the oldest wait would delay scripts that name nothing.
@@ -965,9 +969,14 @@ Each hook is one call from a stock file into the module, listed here as it lands
   - The server routes an actor's sounds from level 2, where `SetThingState` and `KillThing`
     stop and no client copy plays a state sound. What a client still starts itself there,
     and the server now routes too, is suppressed at its own site through
-    `ServerPlaysActorSound( )`: a missile's launch sound in `CLIENT_SpawnMissile`, whether or
-    not its mirror has arrived, and the arch-vile fire's crackle in `A_FireCrackle` -- the two
-    sites a level-2 run of every suppressed sound named. `fua_snap_nolegacy` is serverinfo
+    `ServerPlaysActorSound( )`: a missile's launch sound in `PlayLaunchSound( )`, and the
+    arch-vile fire's crackle in `A_FireCrackle` -- the two sites a level-2 run of every
+    suppressed sound named. A missile spawns before any capture carries it, and until one does
+    the server leaves its sounds to the client copy below level 3 (`ComputeAnimGoesBeforeCarry`),
+    so the client asks by that rule and plays the launch itself: at the launch point, for the
+    mirror to take, since the explosion that must cut it plays there. Both sides once left it to
+    the other, and no missile online was heard to fire (`scenarios/netlaunchsound.mjs`).
+    `fua_snap_nolegacy` is serverinfo
     without `CVAR_MOD`, which the engine syncs to no gameplay client, so the server sends it
     itself, at join beside `SnapJoin` and from its callback when it changes; a client reads
     it through `LegacyLevel( )`.

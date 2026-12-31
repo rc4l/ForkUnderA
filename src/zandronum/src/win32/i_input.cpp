@@ -111,6 +111,7 @@
 #include <cstdint>   // [Doruk-Aksoy] intptr_t
 #include "features/frame/viewtrace.h" // [rc4l] NoteAppActive
 #include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
+#include "features/acs-keyinput/uipointer.h"   // [Doruk-Aksoy] ScaleUiPointer, PumpUiPointer
 #include "features/mouse-capture/computation/pointermove_compute.h"   // [Doruk-Aksoy] ComputePointerMoved
 
 // Prototypes and declarations.
@@ -225,6 +226,20 @@ void I_SetMouseCapture()
 void I_ReleaseMouseCapture()
 {
 	ReleaseCapture();
+}
+
+// [Doruk-Aksoy] Window pixels to the render pixels GUI events carry: scaled first, or every hit test at any scale but Native is off by the ratio between the window and the buffer, then less the letterbox, which is in render pixels already.
+void I_UiPointerToRender(int *x, int *y)
+{
+	if (screen == NULL)
+	{
+		return;
+	}
+	const int shift = screen->GetPixelDoubling();
+	*x >>= shift;
+	*y >>= shift;
+	screen->ScaleCoordsFromWindow(*x, *y);
+	*y -= (screen->GetTrueHeight() - screen->GetHeight()) / 2;
 }
 
 bool GUIWndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT *result)
@@ -352,6 +367,11 @@ bool GUIWndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESU
 	case WM_XBUTTONDOWN:
 	case WM_XBUTTONUP:
 	case WM_MOUSEMOVE:
+	{
+		// [Doruk-Aksoy] Where the pointer is once the player's fua_uicursor_speed has moved it on, in a script's UI mode.
+		int px = (short)LOWORD(lParam), py = (short)HIWORD(lParam);
+		bool still = false;
+		zx::keyinput::ScaleUiPointer(&px, &py, &still);
 		if (message >= WM_LBUTTONDOWN && message <= WM_LBUTTONDBLCLK)
 		{
 			ev.subtype = message - WM_LBUTTONDOWN + EV_GUI_LButtonDown;
@@ -381,33 +401,13 @@ bool GUIWndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESU
 			ev.subtype = EV_GUI_MouseMove;
 			// [Doruk-Aksoy] A move in place is Windows repeating one as a window changed, which reselected the menu row under a still mouse and undid the arrow keys.
 			static zx::PointerSeen pointerSeen;
-			if (!zx::ComputePointerMoved(pointerSeen, (short)LOWORD(lParam), (short)HIWORD(lParam))) return true;
+			if (!zx::ComputePointerMoved(pointerSeen, px, py)) return true;
 			if (BlockMouseMove > 0) return true;
 		}
 
-		{
-			int shift = screen? screen->GetPixelDoubling() : 0;
-			ev.data1 = LOWORD(lParam) >> shift;
-			ev.data2 = HIWORD(lParam) >> shift;
-
-			// [rc4l] Window pixels to render pixels, the step upstream added as
-			// ScaleCoordsFromWindow, without which every hit test at any scale but Native is off by
-			// the ratio between the window and the buffer.
-			//
-			// BEFORE the letterbox adjustment below, because that one is already in render pixels.
-			//
-			// Through locals because the event carries SWORDs, which a scaled render coordinate
-			// always fits back into.
-			if (screen)
-			{
-				int mx = ev.data1, my = ev.data2;
-				screen->ScaleCoordsFromWindow(mx, my);
-				ev.data1 = (SWORD)mx;
-				ev.data2 = (SWORD)my;
-			}
-
-			if (screen) ev.data2 -= (screen->GetTrueHeight() - screen->GetHeight())/2;
-		}
+		I_UiPointerToRender(&px, &py);
+		ev.data1 = (SWORD)px;
+		ev.data2 = (SWORD)py;
 
 		if (wParam & MK_SHIFT)				ev.data3 |= GKM_SHIFT;
 		if (wParam & MK_CONTROL)			ev.data3 |= GKM_CTRL;
@@ -415,6 +415,7 @@ bool GUIWndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESU
 
 		if (use_mouse) D_PostEvent(&ev);
 		return true;
+	}
 
 	// Note: If the mouse is grabbed, it sends the mouse wheel events itself.
 	case WM_MOUSEWHEEL:
@@ -956,6 +957,7 @@ void I_GetEvent ()
 			DispatchMessage (&mess);
 		}
 	}
+	zx::keyinput::PumpUiPointer();
 
 	// [rc4l] The raw/DirectInput devices are the OTHER way OS input reaches the sim, and they do not
 	// go through GUIWndProcHook at all -- so a hands-off instance has to skip them here too, or the
@@ -971,6 +973,23 @@ void I_GetEvent ()
 	if (Mouse != NULL)
 	{
 		Mouse->ProcessInput();
+		Mouse->EndPump();
+	}
+}
+
+// [Doruk-Aksoy] The startup window's messages alone, called inside a long loading step: no game input, and a quit is left for the next printed line, where the engine already leaves from.
+void I_PumpStartupWindow ()
+{
+	MSG mess;
+	while (PeekMessage (&mess, NULL, 0, 0, PM_REMOVE))
+	{
+		if (mess.message == WM_QUIT)
+		{
+			PostQuitMessage ((int)mess.wParam);
+			return;
+		}
+		TranslateMessage (&mess);
+		DispatchMessage (&mess);
 	}
 }
 

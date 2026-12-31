@@ -131,6 +131,7 @@
 #include "features/mapinfo-per-level-finale/computation/exittext_compute.h"   // [rc4l] ComputeExitTextKeys, ComputeFinaleSource
 #include "features/savegame-snapshots/computation/snapnames_compute.h"   // [Doruk-Aksoy] ComputeSnapshotNamesAreStrings
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] NewLevel
+#include "features/account-sessions/accountsessions.h"
 #include "features/level-exit/levelexit.h"
 #include "features/portals/portals.h"
 
@@ -1204,6 +1205,7 @@ void G_DoLoadLevel (int position, bool autosave)
 {
 	ZX_ZONE("load/level");   // [rc4l] a level load, whole
 	zx::levelexit::Clear();	// [Doruk-Aksoy] features/level-exit
+	zx::accounts::LevelChanged();	// [Doruk-Aksoy] features/account-sessions
 	static int lastposition = 0;
 	gamestate_t oldgs = gamestate;
 	unsigned int i;
@@ -1850,6 +1852,7 @@ void G_WorldDone (void)
 	zx::finale::FinaleFacts facts;
 	facts.ending = ending;
 	facts.singlePlayer = zx::net::IsSinglePlayer( );
+	facts.suppressed = ( changeflags & CHANGELEVEL_NOFINALE ) != 0;
 	facts.mapEntryFound = ext != NULL;
 	facts.mapEntryHasText = ext != NULL && ( ext->mDefined & FExitText::DEF_TEXT );
 	// [rc4l] uzdoom@20b6395cf: 'needclustertext' forces the cluster text even within the same cluster; 'noclustertext' suppresses it.
@@ -1860,7 +1863,7 @@ void G_WorldDone (void)
 	facts.thisClusterHasExitText = thiscluster->ExitText.IsNotEmpty();
 	// [Doruk-Aksoy] An ID24 finale with donextmap plays after this exit's text, before the next map (features/id24-finale).
 	const FName nextFinale = zx::id24finale::ComputeNextMapFinalePlays(level.info->NextMapFinale != NAME_None, ending,
-		facts.singlePlayer, ( level.flags3 & LEVEL3_EXITSECRETUSED ) != 0) ? level.info->NextMapFinale : FName(NAME_None);
+		facts.singlePlayer, ( level.flags3 & LEVEL3_EXITSECRETUSED ) != 0, facts.suppressed) ? level.info->NextMapFinale : FName(NAME_None);
 	const FName sequence = ending ? endsequence : nextFinale;
 
 	switch (zx::finale::ComputeFinaleSource (facts))

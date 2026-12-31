@@ -17,9 +17,11 @@
 
 #include "doomdef.h"
 #include "doomstat.h"
+#include "features/net-snapshot/computation/heldactor_compute.h"	// [Doruk-Aksoy] held actors
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/capture.h"		// BranchedThisTic / BranchCensus
 #include "features/net-snapshot/computation/ack_compute.h"
+#include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] SNAP_WAY_LEAST
 #include "features/net-snapshot/computation/inflight_compute.h"	// [Doruk-Aksoy] EnterInFlight
 #include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] SNAPFW_FLAGS5
 #include "features/net-snapshot/computation/budget_compute.h"
@@ -43,6 +45,7 @@ struct SnapSentEntity
 	WORD				id;
 	bool				left;		// this record was a leave tombstone
 	DWORD				sentMask;	// groups actually carried
+	WORD				holdEdge;	// [Doruk-Aksoy] HoldEdgeOf as it went out, for its APPEAR
 	bool				entered;	// an enter: SNAPGRP_ENTER is not in sentMask
 	unsigned int		offset;		// where its record starts in the payload
 	SnapEntityState		state;
@@ -97,6 +100,8 @@ struct SnapPendingFrame
 {
 	unsigned int			seq;
 	unsigned int			frame;
+	int						gameTic;	// [Kaori-Chani] its header's
+	int						afterTic;	// [Kaori-Chani] the last sent before its frame's
 	// An ack has seen its bit clear while it was inside SNAP_REORDER_WINDOW:
 	// if it is proven delivered later, it arrived late rather than not at all.
 	bool					sawUnknown;
@@ -126,9 +131,10 @@ struct SnapPendingEvent
 	// The game tic it was observed on, which goes on the wire (9.2).
 	unsigned int	queuedGameTic;
 	unsigned int	sentFrame;		// frame the last copy went out on
-	// A death (SNAPPRI_TERMINAL or the corpse bit), emitted first on the
-	// terminal copies and spacing.
+	// A death (ComputeEventTerminal), emitted first on the terminal copies and
+	// spacing.
 	bool			bTerminal;
+	bool			bFar;		// [Kaori-Chani] past the cull, so on the last pass
 	bool			bLeaveHeld;	// [Kaori-Chani] it has held its id's leave, counted once
 };
 
@@ -140,6 +146,12 @@ struct SnapClientState
 	unsigned int			lastAckedSeq;
 	// The datagrams declared lost within 32 of lastAckedSeq (ComputeLostMaskMark).
 	unsigned int			lostMask;
+	// [Kaori-Chani] The game tics of those, however far back (TicsInDoubt).
+	SnapTicSet				lostTics;
+	// [Kaori-Chani] And what its acks say it heard, which its mirrors may not have walked yet.
+	SnapAckTics				ackTics;
+	// [Kaori-Chani] The last frame's game tic, as a server running late sends one for several.
+	int						sentTic;
 
 	// The sequence the next datagram to this client carries, per client, from 1
 	// (sv_main.cpp ignores an ack of 0), never rewound.
@@ -234,9 +246,17 @@ struct SnapClientState
 	// The frame position last went out, which missile suppression ages its
 	// prediction by.
 	WORD* lastPosFrame;
+	// [Doruk-Aksoy] The frame of the last position acknowledged, which lastPosFrame goes back to as a record is lost.
+	WORD* ackedPosFrame;
 	// Same clock for APPEAR: once a group can be withheld, every consumer of
 	// "how stale is this" needs the group's own clock.
 	WORD* lastAppearFrame;
+	// [Doruk-Aksoy] The frame of the last APPEAR acknowledged, which lastAppearFrame goes back to as a record is lost.
+	WORD* ackedAppearFrame;
+	// [Doruk-Aksoy] features/actor-hold: the hold edge (HoldEdgeOf) that APPEAR last went out with.
+	WORD* toldHoldEdge;
+	// [Doruk-Aksoy] And the one of the last APPEAR acknowledged, which toldHoldEdge goes back to as a record is lost.
+	WORD* ackedHoldEdge;
 
 	// Records the previous frame held as cosmetic, sizing the refresh quota.
 	unsigned int lastCosmeticCount;
@@ -276,7 +296,11 @@ static void snapcl_EachZeroedTable(SnapClientState& cl, Visit visit)
 	visit(cl.lastSentFrame, SNAP_MAXID);
 	visit(cl.lastRefreshFrame, SNAP_MAXID);
 	visit(cl.lastPosFrame, SNAP_MAXID);
+	visit(cl.ackedPosFrame, SNAP_MAXID);
 	visit(cl.lastAppearFrame, SNAP_MAXID);
+	visit(cl.ackedAppearFrame, SNAP_MAXID);
+	visit(cl.toldHoldEdge, SNAP_MAXID);
+	visit(cl.ackedHoldEdge, SNAP_MAXID);
 	visit(cl.enterFrame, SNAP_MAXID);
 	visit(cl.wasHeld, SNAP_MAXID);
 	visit(cl.propsTold, SNAP_MAXID);
@@ -335,6 +359,9 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 	cl.believedIds.Clear();
 	cl.staleIds = 0;
 	cl.pending.Clear();
+	cl.lostTics = SnapTicSet();
+	cl.ackTics = SnapAckTics();
+	cl.sentTic = 0;
 	cl.haveAck = false;
 }
 
@@ -533,6 +560,9 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			}
 			if ((rec.sentMask & SNAPGRP_POSZ) != 0)
 				bel.qz = rec.state.qz;
+			// [Kaori-Chani] A height alone dates a place too, here as where it is sent.
+			if (CarriesPlace(rec.sentMask))
+				cl.ackedPosFrame[rec.id] = (WORD)pf.frame;
 			if ((rec.sentMask & SNAPGRP_ANG) != 0)
 			{
 				bel.qangle = rec.state.qangle;
@@ -550,6 +580,8 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 			{
 				bel.qtics = rec.state.qtics;
 				bel.qstate = rec.state.qstate;
+				cl.ackedAppearFrame[rec.id] = (WORD)pf.frame;
+				cl.ackedHoldEdge[rec.id] = rec.holdEdge;
 			}
 			if ((rec.sentMask & SNAPGRP_RENDER) != 0)
 				bel.renderstate = rec.state.renderstate;
@@ -830,6 +862,13 @@ static void snapcl_RebuildRepaired(SnapClientState& cl, unsigned int firstInFlig
 			if (rec.left || (g_repairMark[rec.id] == 0))
 				continue;
 			MergeGroups(cl.sent[rec.id], ServerMapFrame(), rec.state, rec.sentMask);
+			if (CarriesPlace(rec.sentMask))
+				cl.lastPosFrame[rec.id] = (WORD)pf.frame;
+			if ((rec.sentMask & SNAPGRP_APPEAR) != 0)
+			{
+				cl.lastAppearFrame[rec.id] = (WORD)pf.frame;
+				cl.toldHoldEdge[rec.id] = rec.holdEdge;
+			}
 		}
 		for (unsigned int r = 0; r < pf.psprRecords.Size(); ++r)
 		{
@@ -852,7 +891,17 @@ static unsigned int g_refInFlight = 0, g_refInFlightDiffer = 0;
 static unsigned int g_refAtRest = 0, g_refAtRestDiffer = 0;
 static unsigned int g_refPsprites = 0, g_refPspritesDiffer = 0;
 static WORD g_refSlot[SNAP_MAXID];			// 1 + index into g_refExpect, 0 none
-static TArray<SnapEntityState> g_refExpect;
+// [Doruk-Aksoy] What `sent` should read for an id, with the frames its position and APPEAR went out with and the APPEAR's hold count.
+namespace {
+struct SnapReference
+{
+	SnapEntityState	state;
+	WORD			posFrame;
+	WORD			appearFrame;
+	WORD			holdEdge;
+};
+}
+static TArray<SnapReference> g_refExpect;
 static TArray<WORD> g_refIds;
 
 void zx::netsnapshot::ReferenceCheckStats(unsigned int& inFlight, unsigned int& inFlightDiffer,
@@ -884,6 +933,17 @@ static bool snapcl_SameHeld(const SnapEntityState& a, const SnapEntityState& b)
 		&& ((a.misc & SNAP_MISC_CHECKED) == (b.misc & SNAP_MISC_CHECKED));
 }
 
+static SnapReference snapcl_BelievedReference(const SnapClientState& cl, WORD id)
+{
+	return { cl.believed[id], cl.ackedPosFrame[id], cl.ackedAppearFrame[id], cl.ackedHoldEdge[id] };
+}
+
+static bool snapcl_SameReference(const SnapClientState& cl, WORD id, const SnapReference& want)
+{
+	return snapcl_SameHeld(cl.sent[id], want.state) && (cl.lastPosFrame[id] == want.posFrame)
+		&& (cl.lastAppearFrame[id] == want.appearFrame) && (cl.toldHoldEdge[id] == want.holdEdge);
+}
+
 static void snapcl_CheckReferences(const SnapClientState& cl)
 {
 	// In flight: `believed` with every pending record merged over in order,
@@ -898,18 +958,25 @@ static void snapcl_CheckReferences(const SnapClientState& cl)
 				continue;
 			if (g_refSlot[rec.id] == 0)
 			{
-				g_refExpect.Push(cl.believed[rec.id]);
+				g_refExpect.Push(snapcl_BelievedReference(cl, rec.id));
 				g_refIds.Push(rec.id);
 				g_refSlot[rec.id] = (WORD)g_refExpect.Size();
 			}
-			MergeGroups(g_refExpect[g_refSlot[rec.id] - 1], ServerMapFrame(), rec.state,
-				rec.sentMask);
+			SnapReference& want = g_refExpect[g_refSlot[rec.id] - 1];
+			MergeGroups(want.state, ServerMapFrame(), rec.state, rec.sentMask);
+			if (CarriesPlace(rec.sentMask))
+				want.posFrame = (WORD)pf.frame;
+			if ((rec.sentMask & SNAPGRP_APPEAR) != 0)
+			{
+				want.appearFrame = (WORD)pf.frame;
+				want.holdEdge = rec.holdEdge;
+			}
 		}
 	}
 	for (unsigned int i = 0; i < g_refIds.Size(); ++i)
 	{
 		++g_refInFlight;
-		if (snapcl_SameHeld(cl.sent[g_refIds[i]], g_refExpect[i]) == false)
+		if (snapcl_SameReference(cl, g_refIds[i], g_refExpect[i]) == false)
 			++g_refInFlightDiffer;
 	}
 
@@ -920,7 +987,7 @@ static void snapcl_CheckReferences(const SnapClientState& cl)
 		if ((cl.present[id] == 0) || (g_refSlot[id] != 0))
 			continue;
 		++g_refAtRest;
-		if (snapcl_SameHeld(cl.sent[id], cl.believed[id]) == false)
+		if (snapcl_SameReference(cl, id, snapcl_BelievedReference(cl, id)) == false)
 			++g_refAtRestDiffer;
 	}
 
@@ -993,6 +1060,7 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 		if (verdict == SNAP_ACK_DELIVERED)
 		{
 			snapcl_ApplyFrame(cl, pf);
+			ComputeAckTicAdd(cl.ackTics, gametic, pf.gameTic);
 			++g_ackFramesSeen;
 			if (pf.seq != seq)
 				++g_ackFoldedExtra;
@@ -1011,6 +1079,7 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 			pf.lost = true;
 			pf.lostUnproven = (verdict == SNAP_ACK_LOST_UNPROVEN);
 			cl.lostMask = ComputeLostMaskMark(cl.lostMask, seq, pf.seq);
+			ComputeTicSpanAdd(cl.lostTics, pf.afterTic, pf.gameTic);
 			++g_ackFramesSeen;
 			++g_ackFramesLost;
 		}
@@ -1029,6 +1098,9 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 		{
 			const WORD id = pf.records[r].id;
 			cl.sent[id] = cl.believed[id];
+			cl.lastPosFrame[id] = cl.ackedPosFrame[id];
+			cl.lastAppearFrame[id] = cl.ackedAppearFrame[id];
+			cl.toldHoldEdge[id] = cl.ackedHoldEdge[id];
 			// [Kaori-Chani] A last record's copies in flight would hide its loss from the diff.
 			if ((pf.records[r].left == false)
 				&& RecordEnds(id <= MAXPLAYERS, pf.records[r].state.misc))
@@ -1270,7 +1342,7 @@ static unsigned int g_bandPos[SNAPCL_TIERS_REPORT] = { 0 };
 // One record's band from interest_compute, with the settings in force,
 // and the terminal counts it returns.
 static unsigned int snapcl_Tier(const SnapEntityState& e, BYTE pri, DWORD mask,
-	const SnapViewpoint& view, double viewCos, double viewSin, unsigned int age,
+	const SnapViewSet& views, unsigned int age,
 	unsigned int refreshAge, bool& forced, bool& cosmetic, bool& culled,
 	unsigned int& distBucket, bool& inFront, bool fillMode, bool transition)
 {
@@ -1279,11 +1351,24 @@ static unsigned int snapcl_Tier(const SnapEntityState& e, BYTE pri, DWORD mask,
 	in.qy = e.qy;
 	in.pri = pri;
 	in.mask = mask;
-	in.bView = view.valid;
-	in.viewX = view.x;
-	in.viewY = view.y;
-	in.viewCos = viewCos;
-	in.viewSin = viewSin;
+	in.bView = (views.count > 0);
+	// [Kaori-Chani] Ranked from the view point that suits it best, and an enter, which no facing
+	// or cull holds back, from the nearest.
+	const long long x = PosToUnits(e.qx), y = PosToUnits(e.qy);
+	unsigned int best = 0;
+	long long distSq = 0;
+	if (views.count > 1)
+		best = ((mask & SNAPGRP_ENTER) != 0)
+			? ComputeNearestView(views.view, views.count, x, y, distSq)
+			: ComputeBestView(views.view, views.count, x, y, fua_snap_cull_dist, g_cullHalfCos);
+	const SnapView& view = views.view[best];
+	in.viewX = view.ux;
+	in.viewY = view.uy;
+	in.viewCos = view.cosA;
+	in.viewSin = view.sinA;
+	in.nearest = view.nearest;
+	in.eyeX = views.view[0].ux;
+	in.eyeY = views.view[0].uy;
 	in.age = age;
 	in.refreshAge = refreshAge;
 	in.bFillMode = fillMode;
@@ -1807,8 +1892,15 @@ static unsigned int snapcl_WriteProps(WORD netID, SnapProps & props, unsigned in
 	if ((props.flags4 & SNAP_PROPS4_USERWORDS) && (PropUserWords(netID, w) == false))
 		return 0;
 	words = (props.flags4 & SNAP_PROPS4_USERWORDS) ? w.count : 0u;
-	s_propBuf.Resize(SNAP_MAX_EVENT_BYTES + 6 * w.count);
-	return WritePropsBody(&s_propBuf[0], props, &w);
+	// [Doruk-Aksoy] features/subtic: and its timing values, packed after the words that go.
+	SnapTimingBytes t = { NULL, 0 };
+	BYTE timing = 0;
+	if ((props.flags4 & SNAP_PROPS4_TIMING) && (PropTimingBytes(netID, words, t, timing) == false))
+		return 0;
+	// [Doruk-Aksoy] Flagged as the bytes are now, a change since the capture going with the next set.
+	props.flags4 = (BYTE)((props.flags4 & ~SNAP_PROPS4_TIMING) | timing);
+	s_propBuf.Resize(SNAP_MAX_EVENT_BYTES + 6 * w.count + t.count);
+	return WritePropsBody(&s_propBuf[0], props, &w, &t);
 }
 
 // [Kaori-Chani] Whether a set of `n` bytes waits for the next frame: past what this one has left,
@@ -2085,7 +2177,8 @@ void zx::netsnapshot::ServerLocalStats(SnapLocalEmitStats & out, bool reset)
 
 // Queues a branch for one client, the caller having culled by distance.
 void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
-	const SnapEntityState& st, unsigned int frame, unsigned int gameTic, bool bTerminal)
+	const SnapEntityState& st, unsigned int frame, unsigned int gameTic, bool bTerminal,
+	bool bFar)
 {
 	if (client >= MAXPLAYERS)
 		return;
@@ -2108,6 +2201,7 @@ void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
 			cl.events[i].queuedGameTic = gameTic;
 			cl.events[i].sends = 0;
 			cl.events[i].bTerminal = bTerminal;
+			cl.events[i].bFar = bFar;
 			cl.events[i].bLeaveHeld = false;
 			return;
 		}
@@ -2127,17 +2221,19 @@ void zx::netsnapshot::QueueEvent(unsigned int client, WORD id, BYTE type,
 	ev.queuedGameTic = gameTic;
 	ev.sentFrame = 0;
 	ev.bTerminal = bTerminal;
+	ev.bFar = bFar;
 	ev.bLeaveHeld = false;
 	cl.events.Push(ev);
 	++g_evQueued;
 }
 
 // [Doruk-Aksoy] An entity's distance from the client's view in whole units, which the event cull reads.
-static int snapcl_ViewDist(const SnapViewpoint& view, const SnapEntityState& cur)
+// [Kaori-Chani] From the nearest place it is seen from, through a portal or in a mirror.
+static int snapcl_ViewDist(const SnapViewSet& views, const SnapEntityState& cur)
 {
-	const double dx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
-	const double dy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
-	return (int)sqrt(dx * dx + dy * dy);
+	long long distSq = 0;
+	ComputeNearestView(views.view, views.count, PosToUnits(cur.qx), PosToUnits(cur.qy), distSq);
+	return (int)sqrt((double)distSq);
 }
 
 // Copies, spacing and deadline from interest_compute.
@@ -2223,6 +2319,17 @@ bool zx::netsnapshot::RecordTold(unsigned int client, const SnapEntityState& cur
 		&& (DiffMask(cl.believed[cur.id], cur) == 0);
 }
 
+void zx::netsnapshot::TicsInDoubt(unsigned int client, SnapTicSet& tics)
+{
+	if ((client >= MAXPLAYERS) || (g_clients[client].active == false))
+		return;
+	const SnapClientState & cl = g_clients[client];
+	ComputeTicsJoin(tics, cl.lostTics);
+	ComputeAckUnwalked(tics, cl.ackTics, SNAP_WAY_LEAST);
+	for (unsigned int i = 0; i < cl.pending.Size(); ++i)
+		ComputeTicSpanAdd(tics, cl.pending[i].afterTic, cl.pending[i].gameTic);
+}
+
 // Stages pending events up to the share, before the priority passes, and
 // returns the bytes used.
 static unsigned int snapcl_WriteEvents(SnapClientState& cl,
@@ -2266,15 +2373,16 @@ static unsigned int snapcl_WriteEvents(SnapClientState& cl,
 		g_evQueueMax = cl.events.Size();
 	BYTE rec[SNAP_MAX_EVENT_BYTES];
 
-	// Two passes, deaths first, since in a burst the share stops the loop and
-	// the queue's order is scrambled (9.2).
+	// Deaths first, since in a burst the share stops the loop and the queue's
+	// order is scrambled (9.2).
+	// [Kaori-Chani] And far ones last (ComputeEventPass).
 	bool bShareStopped = false;
-	for (int pass = 0; (pass < 2) && (bShareStopped == false); ++pass)
+	for (unsigned int pass = 0; (pass < SNAPCL_EVENT_PASSES) && (bShareStopped == false); ++pass)
 	for (unsigned int i = 0; i < cl.events.Size(); ++i)
 	{
 		SnapPendingEvent& ev = cl.events[i];
 		const bool bTerminal = ev.bTerminal;
-		if (bTerminal != (pass == 0))
+		if (ComputeEventPass(bTerminal, ev.bFar) != pass)
 			continue;			// counted on the pass that owns it, not twice
 		++g_evVisits;
 		unsigned int copies, spacing, deadline;
@@ -2296,7 +2404,7 @@ static unsigned int snapcl_WriteEvents(SnapClientState& cl,
 
 		if ((spent + n) > share)
 		{
-			// The eligible remainder over the whole array, which two passes
+			// The eligible remainder over the whole array, which the passes
 			// leave scattered.
 			for (unsigned int k = 0; k < cl.events.Size(); ++k)
 			{
@@ -2354,7 +2462,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	const BYTE* priority, unsigned int worldCount, unsigned int frame,
 	unsigned int gameTic,
 	TArray<SnapChunk>& chunks, TArray<BYTE>& out, unsigned int budgetBytes,
-	unsigned int chunkBytes, const SnapViewpoint& view)
+	unsigned int chunkBytes, const SnapViewSet& views)
 {
 	out.Clear();
 	chunks.Clear();
@@ -2879,14 +2987,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	if (s_changed.Size() < worldCount)
 		s_changed.Resize(worldCount);
 
-	double viewCos = 1.0, viewSin = 0.0;
-	if (view.valid)
-	{
-		// One trig pair per client per frame, not per entity.
-		const double ang = (double)view.angle * (2.0 * 3.14159265358979 / 4294967296.0);
-		viewCos = cos(ang);
-		viewSin = sin(ang);
-	}
+	const bool bView = (views.count > 0);
 
 	if (worldCount > 0)
 		cl.scanStart %= worldCount;
@@ -2904,9 +3005,9 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 		// Branches first, ahead of the `mask == 0` exit, which would drop one
 		// on an entity with nothing else to send.
-		if (view.valid && BranchedThisTic(cur.id))
+		if (bView && BranchedThisTic(cur.id))
 		{
-			const int dist = snapcl_ViewDist(view, cur);
+			const int dist = snapcl_ViewDist(views, cur);
 			const int stale = (int)(WORD)((WORD)frame - cl.lastSentFrame[cur.id]);
 
 			// Map units per tic, not fixed_t: the census buckets at 8 units.
@@ -2915,26 +3016,28 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			int vel = (int)(DequantVel(cur.qvx) >> FRACBITS); if (vel < 0) vel = -vel;
 			int vy = (int)(DequantVel(cur.qvy) >> FRACBITS); if (vy < 0) vy = -vy;
 
-			// One definition of terminal, the scheduler's: the corpse bit alone
-			// misses every exploding missile.
-			const bool bTerminal = ((cur.misc & SNAPMISC_CORPSE) != 0)
-				|| ((priority != NULL) && (priority[i] & SNAPPRI_TERMINAL));
+			// The corpse bit alone misses every exploding missile.
+			// [Kaori-Chani] And every barrel.
+			const bool bTerminal = ComputeEventTerminal((cur.misc & SNAPMISC_CORPSE) != 0,
+				(priority != NULL) ? priority[i] : 0);
 			BranchCensus(dist, stale, vel + vy, bTerminal);
 
 			// Queued on entity state's radius for an entity the client already
 			// believes in, since it could not apply one otherwise.
-			if ((cl.present[cur.id] != 0) && (dist <= (int)fua_snap_cull_dist))
+			// [Kaori-Chani] A death at any distance (ComputeEventSends).
+			if ((cl.present[cur.id] != 0)
+				&& ComputeEventSends(dist, (int)fua_snap_cull_dist, bTerminal))
 			{
 				QueueEvent(client, (WORD)cur.id, SNAPEV_BRANCH, cur,
-					frame, gameTic, bTerminal);
+					frame, gameTic, bTerminal, dist > (int)fua_snap_cull_dist);
 			}
 		}
 
 		// [Doruk-Aksoy] A zero-tic detour, such as Thing_Activate's through Active, named by the state it entered, which a branch to where it landed never names.
 		WORD detourQ = SNAP_STATE_UNKNOWN;
-		if (view.valid && DetouredThisTic(cur.id, detourQ)
+		if (bView && DetouredThisTic(cur.id, detourQ)
 			&& ComputeDetourSends(true, cl.present[cur.id] != 0,
-				snapcl_ViewDist(view, cur) <= (int)fua_snap_cull_dist))
+				snapcl_ViewDist(views, cur) <= (int)fua_snap_cull_dist))
 		{
 			SnapEntityState detour = cur;
 			detour.qstate = detourQ;
@@ -2942,11 +3045,9 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		}
 
 		// [Kaori-Chani] A teleport, to a client that already believes in the entity, as a branch.
-		if (view.valid && TeleportedThisTic(cur.id) && (cl.present[cur.id] != 0))
+		if (bView && TeleportedThisTic(cur.id) && (cl.present[cur.id] != 0))
 		{
-			const double tdx = (double)PosToUnits(cur.qx) - (double)(view.x >> FRACBITS);
-			const double tdy = (double)PosToUnits(cur.qy) - (double)(view.y >> FRACBITS);
-			if (ComputeTeleportGoesTo(cur.id <= MAXPLAYERS, sqrt(tdx * tdx + tdy * tdy),
+			if (ComputeTeleportGoesTo(cur.id <= MAXPLAYERS, snapcl_ViewDist(views, cur),
 				(int)fua_snap_cull_dist))
 				QueueEvent(client, (WORD)cur.id, SNAPEV_TELEPORT, cur, frame, gameTic, false);
 		}
@@ -3051,10 +3152,17 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				}
 			}
 
+			// [Doruk-Aksoy] features/actor-hold: a client runs a state on by itself, so it is told the state as a hold begins and ends, and every change while one lasts.
+			const SnapFlagWords * const pHeldWords = CapturedFlagWords(cur.id);
+			const bool bHeld = (pHeldWords != NULL) && ((pHeldWords->w[SNAPFW_FUAFLAGS] & FUAF_HELD) != 0);
+			const bool bHoldOwed = ComputeHoldOwesState(HoldEdgeOf(cur.id), cl.toldHoldEdge[cur.id]);
+			if (bHoldOwed)
+				mask |= SNAPGRP_APPEAR;
+
 			// Appearance suppression: APPEAR withheld while the walk from what
 			// the client holds reaches the server's state.
 			// [Kaori-Chani] Never an end's, whose state is one to run and not to be in (ended.md).
-			if (fua_snap_appear_predict && ((mask & SNAPGRP_APPEAR) != 0)
+			if (fua_snap_appear_predict && ((mask & SNAPGRP_APPEAR) != 0) && (bHeld == false) && (bHoldOwed == false)
 				&& (RecordEnds(cur.id <= MAXPLAYERS, cur.misc) == false)
 				&& !(fua_snap_appear_exempt && AppearExempt((WORD)cur.id)))
 			{
@@ -3064,9 +3172,10 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				int why = SNAPUW_NONE;
 				// [Kaori-Chani] The actor's own ALWAYSFAST and NEVERFAST, as FLAGS carries them.
 				const SnapFlagWords * const pWords = CapturedFlagWords(cur.id);
+				// [Doruk-Aksoy] features/subtic: the states the actor plays sped, which the walk's whole tics cannot time.
 				const int r = AppearDerivable(cur.classId, was.qstate,
 					was.qtics, dt, cur.qstate, (pWords != NULL) ? pWords->w[SNAPFW_FLAGS5] : 0,
-					&why);
+					&why, TimedActorByNetID(cur.id));
 				const unsigned int apop = snapcl_AppearPop(cur.id);
 				if (r == SNAP_APPEAR_DERIVABLE)
 				{
@@ -3163,7 +3272,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		unsigned int distBucket = 0;
 		bool inFront = true;
 		unsigned int tier = snapcl_Tier(cur, pri, mask,
-			view, viewCos, viewSin, age, refreshAge, forced, cosmetic, culled,
+			views, age, refreshAge, forced, cosmetic, culled,
 			distBucket, inFront, fillMode, transition);
 
 		if (tier < SNAPCL_TIERS_REPORT)
@@ -3190,7 +3299,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		}
 
 		// The contested set by ring and in front, withheld ones left out.
-		if (view.valid && (cosmetic == false))
+		if (bView && (cosmetic == false))
 		{
 			if (distBucket < (unsigned int)SNAPCL_DIST_BUCKETS)
 			{
@@ -3472,6 +3581,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				er.sent.left = false;
 				er.sent.entered = ((mask & SNAPGRP_ENTER) != 0);
 				er.sent.sentMask = sentMask;
+				er.sent.holdEdge = HoldEdgeOf(cur.id);
 				if (er.sent.entered && cl.present[cur.id])
 					++g_reentersInFlight;
 				er.sent.offset = 0;		// assigned at layout
@@ -3510,10 +3620,13 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 
 				// Stamped from sentMask, so a withheld group cannot claim to have
 				// travelled.
-				if (sentMask & SNAPGRP_POS)
+				if (CarriesPlace(sentMask))
 					cl.lastPosFrame[cur.id] = (WORD)frame;
 				if (sentMask & SNAPGRP_APPEAR)
+				{
 					cl.lastAppearFrame[cur.id] = (WORD)frame;
+					cl.toldHoldEdge[cur.id] = HoldEdgeOf(cur.id);
+				}
 
 				++emitted;
 				if (pass == 0)
@@ -3634,6 +3747,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	//
 	// Each pending row goes to the chunk being written, whose range is taken
 	// from the bytes written.
+	const int afterTic = cl.sentTic;
+	cl.sentTic = (int)gameTic;
 	for (unsigned int c = 0; c < s_cuts.Size(); ++c)
 	{
 		const unsigned int firstRec = s_cuts[c];
@@ -3643,6 +3758,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		SnapPendingFrame pf;
 		pf.seq = cl.nextSeq++;
 		pf.frame = frame;
+		pf.gameTic = (int)gameTic;
+		pf.afterTic = afterTic;
 		pf.sawUnknown = false;
 		pf.lost = false;
 		pf.lostUnproven = false;

@@ -34,11 +34,11 @@ one is out of the reckoning as its datagram is resolved.
 
 With `fua_snap_debug_refcheck` on (off by default, costing nothing then), every ack also checks each
 client's references apart: every id with a record in flight against `believed` with those records
-merged over, every present id with none against `believed`, and every psprite against its newest
-record in flight or `psprBelieved`. `[snap] reference check` counts those that differ. It checks the
-invariant optimistic referencing rests on directly, where the client's checksum loses most of its
-coverage under heavy loss by design, since a record settles only once every loss behind it is
-repaired.
+merged over, every present id with none against `believed`, both with the frames their position and
+APPEAR went out with and the APPEAR's hold count, and every psprite against its newest record in
+flight or `psprBelieved`. `[snap] reference check` counts those that differ. It checks the invariant
+optimistic referencing rests on directly, where the client's checksum loses most of its coverage
+under heavy loss by design, since a record settles only once every loss behind it is repaired.
 
 The reading is `ack_compute`, a pure unit: `ComputeAckRead` says whether an ack is stale, ahead of
 what was sent (naming a datagram not yet sent, from another stream or a bad client, which would
@@ -93,7 +93,9 @@ that never arrived.
    `SNAPCL_EVENT_TERMINAL_SPACING` frames apart. Not retried on loss, since the ack history proves
    a loss only after `SNAP_REORDER_WINDOW`, when a death's sequence has ended, and not reliable,
    whose backlog grows without bound for a stalled client: a stale flinch is worth nothing, and the
-   entity's next record supersedes it. Deaths go in a pass of their own first.
+   entity's next record supersedes it. Deaths go in a pass of their own first, and those past
+   `fua_snap_cull_dist`, which no other branch goes beyond, in one of their own last
+   (`ComputeEventSends`, `ComputeEventPass`).
 9. **Entity updates**: each dirty entity is placed in a band, then the bands are drained until
    `fua_snap_maxbytes` is spent, in four passes: the refresh bands on their own quotas; overdue
    through missile in strict order, with overdue, top and enter capped together at half the budget,
@@ -120,14 +122,21 @@ report.
 The classifier is `interest_compute`, a pure unit, with the bands, the age bounds
 (`SNAPCL_AGE_PROMOTE`, `SNAPCL_AGE_FORCE`, `SNAPCL_AGE_COSMETIC`), the distance rings
 (`SNAPCL_DIST_RINGS`, `SNAPCL_DIST_BUCKETS`), the priority hints the capture sets (`SNAPPRI_PLAYER`,
-`SNAPPRI_MISSILE`, `SNAPPRI_HOMING`, `SNAPPRI_TERMINAL`, `SNAPPRI_ENDCOPY`) and the settled
-scheduler constants. `snapcl_Tier` fills `SnapTierIn` from the record, the view and the settings
-(`fua_snap_entergrade`, `fua_snap_missile_dist`, `fua_snap_cull_dist`, the cone), calls
+`SNAPPRI_MISSILE`, `SNAPPRI_HOMING`, `SNAPPRI_TERMINAL`, `SNAPPRI_ENDCOPY`, `SNAPPRI_KILLED`) and
+the settled scheduler constants. `snapcl_Tier` fills `SnapTierIn` from the record, the view and the
+settings (`fua_snap_entergrade`, `fua_snap_missile_dist`, `fua_snap_cull_dist`, the cone), calls
 `ComputeTier`, and counts the terminal sequence it reports (`SnapTierOut`: seen, promoted inside the
-frame's `SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelivery`. The interest
-cull, out of view or past `fua_snap_cull_dist`, exempts a missile, a terminal sequence and a record
-carrying HEALTH or TID, which keep their distance band: a wound reaches a client within a tic, as
-the legacy `SendWoundedHealth` sends it below level 3, and a script finds a retagged actor at once.
+frame's `SNAPCL_TERMINAL_MAX`, or capped). Event delivery is `ComputeEventDelivery`, a death told by
+`ComputeEventTerminal`. The interest cull, out of view or past `fua_snap_cull_dist`, exempts a
+missile, a terminal sequence and a record carrying HEALTH or TID, which keep their distance band: a
+wound reaches a client within a tic, as the legacy `SendWoundedHealth` sends it below level 3, and a
+script finds a retagged actor at once. `ComputeDistRing` and `ComputeOutOfView` are its ring and its
+cone by themselves, which a view point is chosen by ([viewpoints.md](viewpoints.md)).
+
+A record is ranked from the client's view point that suits it best (`ComputeBestView`), so what a
+portal, a mirror, a skybox or a stack shows ranks by how near it looks there, and an enter from the
+nearest. Branches, detours, teleports and the cosmetic events go by the nearest too. A missile's
+`fua_snap_missile_dist` is from the player's own eye alone, as only there can one hit them.
 
 Two suppressions shrink records rather than move them: appearance suppression withholds APPEAR when
 `AppearDerivable` says the client gets there itself (`fua_snap_appear_predict`, with one id in
@@ -136,6 +145,22 @@ prediction withholds position while the client's own extrapolation stays within
 `fua_snap_missile_predict` units, bridging at most `SNAP_BALLISTIC_MAX_TICS`. The gravity class is
 bridged by the law ([Interest management and
 bandwidth](design.md#5-interest-management-and-bandwidth)).
+
+Neither withholds APPEAR for an actor held still (`features/actor-hold`, `FUAF_HELD` in its FLAGS words):
+the client's walk would run on from the state it holds, so it is told every state change during a
+hold, and the state again as one begins and ends: `toldHoldEdge` keeps the count of the actor's holds
+begun and ended (`HoldEdgeOf`) that its last APPEAR went out with, and any other count owes it
+(`ComputeHoldOwesState`). As a record is lost it goes back, with `sent`, to the count last
+acknowledged (`ackedHoldEdge`), or the resend would tell a release without the state it runs on from.
+
+`lastAppearFrame`, the frame APPEAR last went out, is where that walk starts, so it goes back with
+`sent` too, to the frame of the last APPEAR acknowledged (`ackedAppearFrame`), and forward again over
+the records in flight. Left at the lost record's frame, the walk from the older state is too short, and
+where it lands on the server's state by chance the client is told nothing for up to
+`SNAP_APPEAR_MAX_TICS`.
+`lastPosFrame`, the frame a missile's extrapolation starts from, goes back and forward the same way
+(`ackedPosFrame`), as one that slowed or stopped in the lost record could be taken to match its old
+path a few tics late.
 
 ## Data structures
 
@@ -155,8 +180,8 @@ bandwidth](design.md#5-interest-management-and-bandwidth)).
 - `SnapPendingEvent`: one branch event queued for one client. One marked terminal, a death or a
   flight's end, goes out as `SNAPEV_BRANCHDIED`, every copy, so a client that lost the hit's record
   knows the flight is over ([entities.md](entities.md)).
-- `SnapChunk`, `SnapViewpoint`: one datagram's slice of the payload, marked when it carries a
-  death's first copy (`fua_snap_debug_deathloss`), and where the client looks.
+- `SnapChunk`: one datagram's slice of the payload, marked when it carries a death's first copy
+  (`fua_snap_debug_deathloss`). `SnapViewSet` is where the client looks from.
 - `SnapEmitRec`: one staged record or event, before layout; `s_bounds` and `s_cuts` hold the
   estimated starts and the cut.
 - The census structures: `SnapLocalEmitStats`, `SnapWireCensusOut`, `SnapClientHealth`,
@@ -202,6 +227,10 @@ The scoring (`computation/interest_compute.h`):
   band a dirty record goes in, and the census observations beside it.
 - `ComputeRefreshBand`: `SNAPCL_TIER_REFRESH` for a held record owing position,
   `SNAPCL_TIER_ANIMREFRESH` for one owing only appearance.
+- `ComputeEventTerminal`: whether a branch is of a death, a corpse's, a projectile's or anything
+  else killed, as a barrel is.
+- `ComputeEventSends`, `ComputeEventPass`: whether a branch goes to a client by its distance, and
+  the pass over the queue it goes on (`SNAPCL_EVENT_PASSES`).
 - `ComputeEventDelivery`: a branch event's copies, spacing and deadline (`SNAPCL_EVENT_DEADLINE`,
   `SNAPCL_EVENT_COPIES`, `SNAPCL_EVENT_TERMINAL_COPIES`, `SNAPCL_EVENT_TERMINAL_SPACING`).
 - `ComputeLeaveHeld`: whether a queued event holds its id's leave, a death with copies still to go
@@ -244,6 +273,11 @@ Report readings, per frame or per window (each feeds a `[snap]` line):
   free the id in `ReleaseNetID`.
 - `RecordTold`: whether a client has acknowledged all of a record, which a kept last record asks
   ([ended.md](ended.md)).
+- `TicsInDoubt`: the game tics whose datagrams a client has not acknowledged, in flight or lost
+  (`SnapTicSet`, by `ComputeTicAdd`, `ComputeTicsJoin` and `ComputeTicHas`), or acknowledged too
+  lately to have walked (`SnapAckTics`, by `ComputeAckTicAdd` and `ComputeAckUnwalked`), by which
+  the way an actor went is kept to tell ([ended.md](ended.md)). A server catching up runs several
+  tics and sends one datagram, which stands for each of them (`ComputeTicSpanAdd`).
 - `AcksAhead`: acks ignored for naming a datagram not yet sent, on the datagram delivery line.
 - `RepairStats`, `AckLossStats`, `MaybeStats`, `PresenceStats`: what repair reverted -- frames,
   entities, movers and property slots -- frames resolved and lost, unconfirmed enters, and enters

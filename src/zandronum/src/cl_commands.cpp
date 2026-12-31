@@ -905,15 +905,6 @@ void CLIENTCOMMANDS_SetWantHideInfo( const int info, const bool value )
 
 //*****************************************************************************
 // [TP]
-void CLIENTCOMMANDS_SetVideoResolution()
-{
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( CLC_SETVIDEORESOLUTION );
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteShort( SCREENWIDTH );
-	CLIENT_GetLocalBuffer( )->ByteStream.WriteShort( SCREENHEIGHT );
-}
-
-//*****************************************************************************
-// [TP]
 void CLIENTCOMMANDS_RCONSetCVar( const char *cvarName, const char *cvarValue )
 {
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( CLC_RCONSETCVAR );

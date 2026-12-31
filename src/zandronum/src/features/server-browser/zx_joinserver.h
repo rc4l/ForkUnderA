@@ -113,8 +113,8 @@ bool IsServerBrowserOpen();
 // two different points in the frame, so the function is offered both and takes the one that applies.
 void DrawJoinReadyNotice( bool afterMenus );
 
-// [rc4l] The same strip with other words, along the top filled green to `fraction`, or along the bottom with `atBottom`, which the join screen draws.
-void DrawStatusStrip( const char *text, float fraction, bool atBottom );
+// [rc4l] The downloader's bar, filled green to `fraction`, which the join screen carries on with.
+void DrawDownloadBar( const char *text, float fraction );
 
 // Whether a finished download is waiting to be acted on, clearing the flag. Called when the player
 // opens the menu, so they land in the browser rather than the main menu.

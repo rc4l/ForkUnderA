@@ -46,6 +46,7 @@
 #include "features/actormaterials/computation/actormaterial_compute.h"   // [Doruk-Aksoy] InstanceTable
 #include "features/view-fog/computation/viewfog_compute.h"   // [Doruk-Aksoy] FogTable
 #include "features/monster-stairs/computation/monsterstairs_compute.h"   // [Doruk-Aksoy] level_info_t::fua_monsterStairs
+#include "features/smart-chase/computation/setting_compute.h"   // [Doruk-Aksoy] level_info_t::fua_smartChase
 
 struct level_info_t;
 struct cluster_info_t;
@@ -407,6 +408,8 @@ struct level_info_t
 
 	// [Doruk-Aksoy] fua_monsterstairs / fua_nomonsterstairs, Unset when the map says neither (features/monster-stairs).
 	zx::monsterstairs::Setting fua_monsterStairs;
+	// [Doruk-Aksoy] fua_smartchase, Unset when the map does not say (features/smart-chase).
+	zx::smartchase::Who fua_smartChase;
 
 	FString		EnterPic;
 	FString		ExitPic;
@@ -648,6 +651,9 @@ enum
 	CHANGELEVEL_NOINTERMISSION = 16,
 	CHANGELEVEL_RESETHEALTH = 32,
 	CHANGELEVEL_PRERAISEWEAPON = 64,
+
+	// [Doruk-Aksoy] This change shows no text screen or ID24 finale unless it ends the game (features/mapinfo-per-level-finale), a high bit since UZDoom adds its own from the low end.
+	CHANGELEVEL_NOFINALE = 1 << 30,
 
 	// [AK] Prevents the next level's name from appearing in the console.
 	// This should only be used for the SetCurrentGameMode ACS function.

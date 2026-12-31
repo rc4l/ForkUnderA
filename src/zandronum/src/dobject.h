@@ -230,7 +230,15 @@ enum EObjectFlags
 	OF_Transient		= 1 << 12,		// [Doruk-Aksoy] uzdoom@58ec0e4594: never written to a save, and pointers to it are saved as NULL (UZDoom's bit 11 is ours above)
 	OF_ClientSide		= 1 << 13,		// [Doruk-Aksoy] uzdoom@f7e62a8cd6: a client-side actor, which the world never holds (features/decorate-uzdoom/clientside.h)
 	OF_FuaMoveRecord	= 1 << 14,		// [Doruk-Aksoy] a monster in a melee or missile move whose record features/move-record holds
+	OF_FuaSubTicCarry	= 1 << 15,		// [Doruk-Aksoy] features/subtic: an actor holding a carry in the feature's table
 };
+
+// [Doruk-Aksoy] Every object flag has a bit of its own: two flags merged onto one bit add up to more than their union.
+static_assert(OF_White0 + OF_White1 + OF_Black + OF_Fixed + OF_Rooted + OF_EuthanizeMe + OF_Cleanup + OF_YesReallyDelete
+	+ OF_JustSpawned + OF_SerialSuccess + OF_Sentinel + OF_FuaSoundChannel + OF_Transient + OF_ClientSide + OF_FuaMoveRecord + OF_FuaSubTicCarry
+	== (OF_White0 | OF_White1 | OF_Black | OF_Fixed | OF_Rooted | OF_EuthanizeMe | OF_Cleanup | OF_YesReallyDelete
+	| OF_JustSpawned | OF_SerialSuccess | OF_Sentinel | OF_FuaSoundChannel | OF_Transient | OF_ClientSide | OF_FuaMoveRecord | OF_FuaSubTicCarry),
+	"two object flags share a bit");
 
 template<class T> class TObjPtr;
 

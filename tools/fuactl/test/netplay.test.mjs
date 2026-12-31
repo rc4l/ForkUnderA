@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import dgram from "node:dgram";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS, serverArgs, clientArgs, clientLaunch, clientCvars, envClientCvars, perClient, clientRoles, clientPlaying, clientSeesItselfPlaying, launchNetplay, addClient, joinThroughBrowser, joinFromConsole, connectRefused, seamViolations, fillMisses, replicationMisses, fireUntilDead, joinGame, closeNetplay, netplaySession, netplayOptionsFromFlags, NETPLAY_BRIDGE_PORT, NETPLAY_GAME_PORT, writeNetplaySession, readNetplaySession, connectionTrouble, withTrouble, setCrash, memberName, gamePortFor, assertGamePort, readEngineLog, udpPortFree, portFreeWithin } from "../src/netplay.mjs";
 
@@ -137,6 +138,16 @@ test("a server runs snapshot level 3 unless its own cvars say otherwise, and a c
   const legacy = fakes();
   await launchNetplay({ players: 1, basePort: 7900, gamePort: 10950, cvars: { ...LEGACY_SERVER_CVARS, sv_cheats: 0 } }, legacy.deps);
   assert.deepEqual(legacy.launched[0].opts.cvars, { ...LEGACY_SERVER_CVARS, sv_cheats: 0 });
+});
+
+// [Doruk-Aksoy] A netgame anyone hosts must run what the scenarios judge.
+test("the engine's own snapshot defaults are the cvars every netgame is tested under", () => {
+  const src = readFileSync(new URL("../../../src/zandronum/src/features/net-snapshot/capture.cpp", import.meta.url), "utf8");
+  const defaults = Object.fromEntries(Object.keys(SNAP_SERVER_CVARS).map((name) => {
+    const value = new RegExp(`CVAR\\((?:Bool|Int), ${name}, (\\w+),`).exec(src)?.[1];
+    return [name, value === "true" ? 1 : Number(value)];
+  }));
+  assert.deepEqual(defaults, SNAP_SERVER_CVARS);
 });
 
 test("a set boots its first client beside the server in the map, then each later client once the one before joined, each with its own ping", async () => {
@@ -413,4 +424,8 @@ test("connectRefused counts a client's refusals and stops at the first that neve
   assert.equal(await connectRefused(set, "Incorrect password.", { tries: 3 }, deps), 1);
   assert.equal(launched[1].port, 7842);
   assert.equal(launched[1].cvars.a, 1);
+  assert.ok(!launched[1].extraArgs.includes("-file"), "without files of its own it loads the set's, here none");
+  typed.length = 0; log = "";
+  assert.equal(await connectRefused(set, "Incorrect password.", { files: ["other.wad"] }, deps), 1);
+  assert.deepEqual(launched[2].extraArgs.slice(0, 2), ["-file", "other.wad"]);
 });

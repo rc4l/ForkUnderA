@@ -46,32 +46,6 @@ bool ComputeInFrontOfLine(const PortalLineEnds &line, double x, double y)
 	return (x - line.x1) * (line.y2 - line.y1) - (y - line.y1) * (line.x2 - line.x1) > 0;
 }
 
-// [Doruk-Aksoy] P_GetLineSide: 1 behind a line, -1 in front of it, 0 on it within UZDoom's EQUAL_EPSILON.
-static int portaleye_SideOf(const PortalLineEnds &line, double x, double y)
-{
-	const double v = (y - line.y1) * (line.x2 - line.x1) + (line.x1 - x) * (line.y2 - line.y1);
-	const double epsilon = 1 / 65536.;
-	return v < -epsilon ? -1 : v > epsilon ? 1 : 0;
-}
-
-// [Doruk-Aksoy] Both ends' sides of a line, an end on it taking the other's.
-static void portaleye_SidesOf(const PortalLineEnds &line, const PortalLineEnds &ends, int &a, int &b)
-{
-	a = portaleye_SideOf(line, ends.x1, ends.y1);
-	b = portaleye_SideOf(line, ends.x2, ends.y2);
-	if (a == 0) a = b;
-	else if (b == 0) b = a;
-}
-
-bool ComputePortalHidesLine(const PortalLineEnds &line, const PortalLineEnds &destination, double viewX, double viewY)
-{
-	int a, b;
-	portaleye_SidesOf(destination, line, a, b);
-	if (a == b) return a >= 0;
-	portaleye_SidesOf(line, destination, a, b);
-	return a == b && portaleye_SideOf(line, viewX, viewY) != a;
-}
-
 bool ComputeLinePortalShows(int flags, bool hasDestination)
 {
 	return hasDestination && (flags & kPortfVisible) != 0;

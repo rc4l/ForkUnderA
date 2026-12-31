@@ -6,6 +6,7 @@
 #include "features/net-webrtc/zx_webrtc.h"
 #include "features/net-webrtc/computation/webrtcpolicy_compute.h"
 #include "features/net-transport/recvthread.h"
+#include "features/net/computation/hostliteral_compute.h"
 #include "features/wad-serve/zx_wadserve.h"
 
 #include "c_console.h"
@@ -397,13 +398,10 @@ void HandleOffer(uint32_t requestId, const char *sdp, const NETADDRESS_s &regist
 	}
 
 	rtc::Configuration config;
-	// [rc4l] The registry answers STUN on its own port, which is how this server learns the public address it puts in the answer.
-	try { config.iceServers.emplace_back("stun:" + Describe(registry)); }
-	catch (const std::exception &e)
-	{
-		Note("WebRTC: the registry at " + Describe(registry) + " cannot be asked for STUN (" + e.what() + ").\n");
-		return;
-	}
+	// [rc4l] The registry answers STUN on its own port, and asked by name rather than at the one address this offer came from, it tells this server both its public IPv4 and IPv6 addresses.
+	char registryHost[256];
+	ClassifyHost(fua_serverregistry_host, registryHost, sizeof registryHost);
+	config.iceServers.emplace_back(registryHost, ntohs(registry.usPort));
 	config.portRangeBegin = config.portRangeEnd = static_cast<uint16_t>(port);
 	// [rc4l] A browser sends datagrams and one HTTP request, all far below a wad chunk, so nothing larger is taken from it.
 	config.maxMessageSize = kWadChunk;

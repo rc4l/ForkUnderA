@@ -67,12 +67,13 @@ struct StackViewInfo
 {
 	float dx = 0.f, dy = 0.f;
 	bool ceiling = false;
-	int parent = -1;   // [Doruk-Aksoy] the slot of the stacked view it is seen through, -1 for the player's view
+	int view = -1;     // [Doruk-Aksoy] the view it stands in (PortalViewName), whose eye it moves
+	int parent = -1;   // [Doruk-Aksoy] the stacked view it is seen through there, or -1
 	int depth = 1;     // [Doruk-Aksoy] how many stacked views deep it is
 };
 
 // [rc4l] The same wall from a visibility walk (features/visibility); returns the portal's slot, or -1 once every slot is taken.
-// [Doruk-Aksoy] Seen through stacked view `parent`, or -1 from the player's view.
+// [Doruk-Aksoy] In the view whose scope (MirrorWalk, SkyboxStep) stands, through stacked view `parent` or -1.
 int AddStackWall(const FPortal *portal, int parent, float x1, float y1, float x2, float y2, const float *zb, const float *zt);
 // [rc4l] Start the frame's stacked views, their sky surfaces, the stacked views' and skyboxes' walk bits and the line mirrors walked afresh, for walks outside GL.
 void BeginPortalViews();
@@ -81,9 +82,11 @@ bool PortalViewsDerived();
 // [rc4l] A line mirror's sheen light, kept with its linedef.
 struct MirrorSheenShade { int line; MeshPiece shade; };
 // [rc4l] At level load: how many stacked views the level can show at once, which sizes the walk bits, the sky lists and the views' slots.
-// [Doruk-Aksoy] Given its sector-stack portals, each with a view on every nesting level (ComputeStackViewCapacity).
-void SetStackViewCapacity(int portals);
+// [Doruk-Aksoy] From its sector-stack portals, each with a view on every nesting level, and its line mirrors and line portals, which show them again (ComputeStackViewCapacity).
+void SizeStackViews();
 int StackViewCapacity();
+// [Doruk-Aksoy] The portals it was given, a picture for each made ahead.
+int StackViewPortals();
 // [rc4l] The walk slots each id has this level (ComputeWalkSlots), the stride the walk bits are read by.
 int WalkSlots();
 int StackViewCount();
@@ -102,8 +105,12 @@ const float *SkyHoles(int &count);
 
 // [rc4l] Whether GL's walk this frame went through the line mirror on linedef line, which is what says it can be seen.
 bool MirrorWalkedThisFrame(int line);
-// [rc4l] A line mirror a visibility walk saw this frame, as MirrorWalk takes GL's.
+// [rc4l] A line mirror the player's visibility walk saw this frame.
 void AddWalkedMirror(int line);
+
+// [Doruk-Aksoy] A sector with a reflective plane, by its index, that the mirror view being walked reached; and whether `view` (MirrorViewOf) reached it this frame.
+void AddViewReflector(int sector);
+bool ViewReachesReflector(int view, int sector);
 
 // [rc4l] The same from a visibility walk, from the wall's light and colormap as GL's first piece of it holds them.
 void AddMirrorSheen(int line, int lightlevel, const FColormap &cm);
@@ -122,6 +129,24 @@ struct MirrorWalk
 
 // [Doruk-Aksoy] Whether the innermost line view being walked is a mirror rather than a line portal, as UZDoom asks its current portal IsMirror.
 bool MirrorWalkIsMirror();
+
+// [Doruk-Aksoy] The same for a skybox's walk (its record), a step of the path to the mirrors standing in it.
+struct SkyboxStep
+{
+	explicit SkyboxStep(int record);
+	~SkyboxStep();
+	int savedView;
+};
+// [Doruk-Aksoy] The view whose scope (MirrorWalk, SkyboxStep) stands: a mirror view's id, the player's own skybox's step (ComputeSkyboxStep), or -1 in none, the player's.
+int PortalViewName();
+// [Doruk-Aksoy] The skyboxes the mirror view down the path of `depth` steps looks into this frame (ComputeSkyboxesUnder).
+int SkyboxesUnder(const int *path, int depth, int *out, int max);
+
+// [Doruk-Aksoy] The vertices sky list `list` holds, taken before a mirror's or skybox's walk, and from there on named the sky of the view whose scope (MirrorWalk, SkyboxStep) stands.
+int SkyVerticesHeld(int list);
+void NameViewSky(int list, int first);
+// [Doruk-Aksoy] The sky walls `view`'s walk saw (a mirror view's id, or the player's own skybox's step), or the player's for a view that named none.
+const MeshVertex *ViewSkyVertices(int &count, int view);
 
 // [rc4l] A scene entered for as long as it is in scope, as EnterScene and LeaveScene pair.
 struct SceneScope

@@ -1,8 +1,9 @@
 // [Kaori-Chani] A missile flies on through two lost place updates in a row: exit 0 when, at level 3
 // and 100 ms, no client held one in mid-air for want of a newer place over cuts of 30 tics.
 // [Kaori-Chani] The server sends a straight missile's place every 15 tics, so a cut of 30 loses two
-// of each one's. The missiles leave 4 tics apart, all still flying after the last cut, and a client
-// counts the frames it holds one at the end of its carry ("FROZEN at cap").
+// of each one's, and a send lost near its end puts the next off by up to 14 more. The missiles
+// leave 4 tics apart, all still flying after the last cut, and a client counts the frames it holds
+// one at the end of its carry ("FROZEN at cap").
 //
 // usage:  node scenarios/netmissilecarry.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -12,6 +13,7 @@ import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, who } from "../src/netacs.mjs";
 import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { serverReport } from "./netdeathloss.mjs";
+import { pausesIn } from "./netposeframe.mjs";
 import { droppedIn } from "./netlinkcut.mjs";
 
 export const MISSILE = "ZxCarryShot", SPOT_TID = 31, MAP_SPOT = 9001;
@@ -22,7 +24,7 @@ export const LEAD = 40, CUT_FROM = 90, CUT = 30, CUT_EVERY = 80, CUTS = 3;
 // [Kaori-Chani] The tics after the last cut a client's report is still waited for.
 export const AFTER = 45;
 
-// [Kaori-Chani] Two frames, as a client's report of its missiles waits for some animation to count.
+// [Kaori-Chani] Two frames, so a missile in flight has some animation to run.
 export const DECORATE = `
 Actor ${MISSILE}
 {
@@ -92,7 +94,10 @@ export async function judgeNetplay(set, label) {
   const sc = set.server.c, faults = [], figures = [];
   await serverReport(set);
   await cap.exec(sc, "fua_snap_stats 600", { quietMs: 60 });
-  for (const m of set.clients) await cap.exec(m.c, "fua_snap_stats 1", { quietMs: 60 });
+  for (const m of set.clients) {
+    await cap.exec(m.c, "fua_csnap_pauselog 1", { quietMs: 60 });
+    await cap.exec(m.c, "fua_snap_stats 1", { quietMs: 60 });
+  }
   const from = set.clients.map((m) => readEngineLog(m.inst).length);
   const at = Number((await sc.rpc("sim.tic")).leveltime) + LEAD;
   await cap.exec(sc, `fua_snap_debug_cutevery ${CUT_EVERY}`, { quietMs: 40 });
@@ -111,7 +116,9 @@ export async function judgeNetplay(set, label) {
   set.clients.forEach((m, k) => {
     const c = carriedIn(logs[k]);
     faults.push(...carryFaults(c).map((f) => `${who(m)}: ${f}`));
-    figures.push(`${who(m)} ${c.frozen} of ${c.extrap} frames held, carried ${c.ms} ms`);
+    const pauses = pausesIn(logs[k]);
+    figures.push(`${who(m)} ${c.frozen} of ${c.extrap} frames held, carried ${c.ms} ms`
+      + (pauses && `, paused: ${pauses}`));
   });
   const told = `${dropped} datagrams lost in cuts of ${CUT} tics; ${figures.join("; ")}`;
   return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")} (${told})`, failed: 1 }

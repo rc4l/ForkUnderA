@@ -985,6 +985,7 @@ void RefreshBindless()
 // See the CCMD: drop everything keyed on an FMaterial address and let it all be made again.
 void FlushTextureCache()
 {
+	ZX_SEAM_UNTIMED("render/flush_textures", Main);   // [Doruk-Aksoy] features/handoff: a frame may be drawing with what this frees
 	// [rc4l] The engine's pixels changed (hqresize, hires), so the atlas's copies of them go too.
 	ResetAtlas();
 	ReleaseBatchSRBs();
@@ -1510,6 +1511,7 @@ static void MakeWorldPipeline(int pass, Diligent::IShader *vs, Diligent::IShader
 		(fua_dg_cull == 1) ? Diligent::CULL_MODE_BACK :
 		(fua_dg_cull == 2) ? Diligent::CULL_MODE_FRONT : Diligent::CULL_MODE_NONE;	pci.GraphicsPipeline.DepthStencilDesc.DepthEnable = true;
 	pci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = !blended || d.depthWrite;
+	if (ComputeWorldPipelineDrawsAtEqual(pass)) pci.GraphicsPipeline.DepthStencilDesc.DepthFunc = Diligent::COMPARISON_FUNC_LESS_EQUAL;
 	ClampDepthLikeGL(pci.GraphicsPipeline);
 	if (d.depthBias)
 	{
@@ -2018,7 +2020,12 @@ void PrewarmUserPipelines()
 	{
 		const SceneBatch &b = g_scene.batches[i];
 		if (b.userShader < 0) continue;
-		if (b.blend != 0) { ask(ComputeBatchPipeline(b.blend), b.userShader); continue; }
+		if (b.blend != 0)
+		{
+			ask(ComputeBatchPipeline(b.blend), b.userShader);
+			if (ComputePaintsSolid(b.mirrorSector >= 0, b.blend)) ask(kWpTransSolid, b.userShader);
+			continue;
+		}
 		ask(kWpMasked, b.userShader);
 		ask(kWpMaskedGBuffer, b.userShader);
 	}
@@ -2337,6 +2344,7 @@ bool EnsureScenePipeline(FString &err)
 // [rc4l] What the last dynamic pass actually drew, split by blend mode.
 void SlotReport(int n, FString &out)
 {
+	ZX_SEAM_UNTIMED("render/slot_report", Main);   // [Doruk-Aksoy] features/handoff: it makes the texture of a slot that has none yet
 	out.Format("slots %u, batches %u" "\n", g_matSlotTable.Size(), g_scene.batches.Size());
 	for (int i = 0; i < n && (unsigned)i < g_scene.batches.Size(); i++)
 	{

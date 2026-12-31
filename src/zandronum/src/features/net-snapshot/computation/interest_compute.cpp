@@ -36,6 +36,20 @@ unsigned int zx::netsnapshot::ComputeRefreshBand(DWORD mask)
 	return ((mask & (SNAPGRP_POS | SNAPGRP_POSZ)) != 0) ? SNAPCL_TIER_REFRESH : SNAPCL_TIER_ANIMREFRESH;
 }
 
+unsigned int zx::netsnapshot::ComputeDistRing(long long distSq)
+{
+	unsigned int ring = 0;
+	while ((ring < SNAPCL_DIST_RINGS) && (distSq >= g_tierDistSq[ring]))
+		++ring;
+	return ring;
+}
+
+bool zx::netsnapshot::ComputeOutOfView(long long distSq, double dot, double cullHalfCos)
+{
+	const long long nearSq = (long long)SNAPCL_CONE_NEAR * (long long)SNAPCL_CONE_NEAR;
+	return (distSq > nearSq) && (dot < cullHalfCos * sqrt((double)distSq));
+}
+
 // `in.mask` is the FULL record mask, SNAPGRP_ENTER included: the flag is part
 // of the decision, so the caller must not strip it. distBucket and bInFront
 // are census observations and do not affect the tier: distBucket indexes
@@ -56,18 +70,13 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 	unsigned int distBucketLocal = SNAPCL_DIST_BUCKETS - 1;
 	if (in.bView)
 	{
-		const long long dxv = (long long)PosToUnits(in.qx) - (long long)(in.viewX >> FRACBITS);
-		const long long dyv = (long long)PosToUnits(in.qy) - (long long)(in.viewY >> FRACBITS);
+		const long long dxv = (long long)PosToUnits(in.qx) - in.viewX;
+		const long long dyv = (long long)PosToUnits(in.qy) - in.viewY;
 
 		const long long dsq = dxv * dxv + dyv * dyv;
-		for (unsigned int i = 0; i < SNAPCL_DIST_RINGS; ++i)
-		{
-			if (dsq < g_tierDistSq[i])
-			{
-				distBucketLocal = i;
-				break;
-			}
-		}
+		// [Kaori-Chani] A skybox's room never ranks with what is beside the player.
+		const long long least = (long long)(in.nearest * in.nearest);
+		distBucketLocal = ComputeDistRing((dsq < least) ? least : dsq);
 		out.distBucket = distBucketLocal;
 		out.bInFront = ((double)dxv * in.viewCos + (double)dyv * in.viewSin) >= 0.0;
 	}
@@ -120,8 +129,8 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 
 	// The distance bucket from the top, offset into the DIST tiers; beyond the
 	// last ring maps to the last distance band.
-	const long long dx = (long long)PosToUnits(in.qx) - (long long)(in.viewX >> FRACBITS);
-	const long long dy = (long long)PosToUnits(in.qy) - (long long)(in.viewY >> FRACBITS);
+	const long long dx = (long long)PosToUnits(in.qx) - in.viewX;
+	const long long dy = (long long)PosToUnits(in.qy) - in.viewY;
 
 	unsigned int tier = (distBucketLocal < SNAPCL_DIST_RINGS)
 		? (SNAPCL_TIER_DIST + distBucketLocal) : (SNAPCL_TIER_DIST + SNAPCL_DIST_RINGS);
@@ -136,7 +145,10 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 	// Was a missile, not is one, since P_ExplodeMissile clears MF_MISSILE.
 	if (in.pri & (SNAPPRI_MISSILE | SNAPPRI_TERMINAL))
 	{
-		const long long dsqM = dx * dx + dy * dy;
+		// [Kaori-Chani] From the player's own eye, as only there can one hit them.
+		const long long mx = (long long)PosToUnits(in.qx) - in.eyeX;
+		const long long my = (long long)PosToUnits(in.qy) - in.eyeY;
+		const long long dsqM = mx * mx + my * my;
 		// Its own radius, not one derived from fua_snap_cull_dist, so changing
 		// the cull does not move missile priority.
 		const long long threatSq = (long long)in.missileDist * (long long)in.missileDist;
@@ -159,22 +171,8 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 			tier = floorTier;
 	}
 
-	// Out of view for the cull below: dot < cullHalfCos * |d|.
-	bool outOfView = false;
-	{
-		const double dlen = sqrt((double)dx * dx + (double)dy * dy);
-		outOfView = (dot < in.cullHalfCos * dlen);
-
-		// The cone does not apply close in, where a monster behind is one
-		// turn from being in front.
-		if (outOfView)
-		{
-			const long long nearSq = (long long)SNAPCL_CONE_NEAR * (long long)SNAPCL_CONE_NEAR;
-
-			if ((dx * dx + dy * dy) <= nearSq)
-				outOfView = false;
-		}
-	}
+	// Out of view for the cull below.
+	const bool outOfView = ComputeOutOfView(dx * dx + dy * dy, dot, in.cullHalfCos);
 
 	// The interest cull, out of view or past fua_snap_cull_dist, missiles and
 	// terminal sequences exempt (clienttrack.md, The bands).
@@ -251,6 +249,21 @@ unsigned int zx::netsnapshot::ComputeTier(const SnapTierIn& in, SnapTierOut& out
 
 	// Cosmetic band is reserved; ordinary records never fall into it.
 	return (tier > SNAPCL_TIER_DISTLAST) ? SNAPCL_TIER_DISTLAST : tier;
+}
+
+bool zx::netsnapshot::ComputeEventTerminal(bool bCorpse, unsigned int pri)
+{
+	return bCorpse || ((pri & (SNAPPRI_TERMINAL | SNAPPRI_KILLED)) != 0);
+}
+
+bool zx::netsnapshot::ComputeEventSends(int dist, int cullDist, bool bTerminal)
+{
+	return bTerminal || (dist <= cullDist);
+}
+
+unsigned int zx::netsnapshot::ComputeEventPass(bool bTerminal, bool bFar)
+{
+	return bFar ? (SNAPCL_EVENT_PASSES - 1) : (bTerminal ? 0 : 1);
 }
 
 void zx::netsnapshot::ComputeEventDelivery(bool bTerminal, unsigned int& copies,

@@ -78,8 +78,12 @@ counted by `net-roles-through-the-session` (`tools/boundary-rules.json`) and may
 - `sv_main.cpp` `SERVER_RequestClientToAuthenticate` records the map it names in `CLIENT_s::authenticatingMap`,
   and `SERVER_AuthenticateClientLevel` judges the answer with `ComputeLevelAuthVerdict`: a map changed since
   asking (an empty server holds a puked `map` until the first connection wakes its playsim, as DnD's
-  `setsoftcore` does) asks the client again instead of refusing it for level authentication
+  `setsoftcore` does) asks the client again instead of refusing it for level authentication; the verdict is acted on
+  in `SERVER_FinishLevelAuthentication`, once `features/account-sessions` has the client's account
   (`tools/fuactl/scenarios/netjoinmapchange.mjs`).
+- `sv_main.cpp` `SERVER_ConnectNewPlayer`: `ComputeJoinWaitsForNewMap` holds a joiner whose snapshot request comes
+  between a `map` command and its new game, which clears `playeringame` and would leave the client in a state the
+  server sends nothing to; `SERVER_LoadNewLevel` then asks it for the new map (the scenario's `gap` config).
 - `p_map.cpp` `P_LineAttack`: `NoteClientShot` before a client returns, `NoteServerShot` and `NoteClientTrace` after
   `Trace` and before `UNLAGGED_Restore`. `NoteClientTrace` takes the hit's id as
   `features/net-snapshot`'s `ClientShotHit` resolves it, a mirror's snapshot id, so the shooter's

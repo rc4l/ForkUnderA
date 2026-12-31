@@ -27,6 +27,7 @@
 
 #include <string.h>
 #include <errno.h>
+#include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] ComputeNamedSpecial
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] ResetHealth
 #include "features/gamecopy/level.h"   // [rc4l] the level as the copy holds it
 #include "features/gamecopy/players.h"   // [rc4l] the console player as the copy holds it
@@ -162,6 +163,7 @@
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] LookScale
 #include "features/gameinfo-movespeed/computation/movespeed_compute.h"   // [Doruk-Aksoy] ComputeTierMove, ComputeTurboThreshold
 #include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] zx::keyinput::OfferEvent
+#include "features/account-sessions/accountsessions.h"
 #include "features/level-exit/levelexit.h"
 #include "features/portals/portals.h"
 
@@ -2085,7 +2087,8 @@ G_TickerPart G_TickerBegin ()
 		// [BB] Don't call P_Ticker on the server if there are no players.
 		// This significantly reduces CPU usage on maps with many monsters
 		// (of course only as long as there are no connected clients).
-		part.playsim = ( NETWORK_GetState( ) != NETSTATE_SERVER ) || ( SERVER_CalcNumConnectedClients() > 0 );
+		// [Doruk-Aksoy] Except for a moment after the last one leaves, for the leave scripts (features/account-sessions).
+		part.playsim = ( NETWORK_GetState( ) != NETSTATE_SERVER ) || zx::accounts::PlaysimRuns( SERVER_CalcNumConnectedClients() > 0 );
 		break;
 
 	case GS_TITLELEVEL:
@@ -4503,7 +4506,7 @@ void GAME_ResetMap( bool bRunEnterScripts )
 		{
 			if (mo->flags & MF_COUNTKILL)
 			{
-				if ((mo->Sector->special & 0xff) == 75) // 75 = dDamage_End, [Doruk-Aksoy] beside any Boom or MBF21 bits
+				if (zx::sectordamage::ComputeNamedSpecial (mo->Sector->special, P_UdmfSectorSpecials ()) == zx::sectordamage::kEnd)
 				{
 					mo->ClearCounters();
 				}

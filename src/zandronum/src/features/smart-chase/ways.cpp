@@ -41,7 +41,9 @@ const int64_t kBehind = 8 * kUnit;
 struct Body { int wide, tall; };
 const Body kBodies[] = { { 31, 64 }, { 31, 56 }, { 24, 64 }, { 20, 56 } };
 const int kBodyCount = (int)(sizeof(kBodies) / sizeof(kBodies[0]));
-Body BodyOf(int g, int nth) { return g == 0 ? kBodies[nth] : Body{ kSizeGroups[g].radius, 64 }; }
+Body BodyOf(int g, int nth) { return g == 0 ? kBodies[nth] : Body{ kSizeGroups[g].radius, kSizeGroups[g].height }; }
+// [Doruk-Aksoy] Only walkers whose maps are read learn ways.
+bool Learns(int g) { return g_groups[g].reading == kRead && !kSizeGroups[g].flies; }
 
 // [Doruk-Aksoy] A walk a player took, tried by tried part.
 struct Found
@@ -301,6 +303,8 @@ void WatchTrails()
 			continue;
 		for (int g = 0; g < kGroups; g++)
 		{
+			if (!Learns(g))
+				continue;
 			const Group &group = g_groups[g];
 			Trail::Since &since = trail.since[g];
 			const Cells cells = CellsOf(group, mo);
@@ -335,6 +339,8 @@ void PlayerCrossed(const line_t *line, const AActor *actor)
 		const WayPoint last = trail.Last();
 		for (int g = 0; g < kGroups; g++)
 		{
+			if (!Learns(g))
+				continue;
 			const std::pair<WayPoint, WayPoint> sides = CrossingFrom(g, (int)(line - lines), last);
 			Found found;
 			found.from = KnownAt(g, sides.first);
@@ -408,6 +414,8 @@ void TryLines(AActor *walker)
 		lineCount++;
 		for (int g = 0; g < kGroups; g++)
 		{
+			if (!Learns(g))
+				continue;
 			const WayPoint middle = { Sixteenths(lines[i].v1->x + lines[i].dx / 2), Sixteenths(lines[i].v1->y + lines[i].dy / 2), 0 };
 			std::pair<WayPoint, WayPoint> sides = CrossingFrom(g, i, middle);
 			sides.first.z = Sixteenths(P_PointInSector(FromSixteenths(sides.first.x), FromSixteenths(sides.first.y))->floorplane.ZatPoint(FromSixteenths(sides.first.x), FromSixteenths(sides.first.y)));
@@ -442,7 +450,10 @@ void TryLines(AActor *walker)
 			}
 		}
 	}
-	Printf("lines players and monsters teleport by: %d; by size, before no known place %d %d %d, tried and fitting %d %d %d, %d of the smallest only for narrower or lower ones\n", lineCount, unknown[0], unknown[1], unknown[2], fits[0], fits[1], fits[2], low);
+	Printf("lines players and monsters teleport by: %d, %d fitting the smallest size only narrower or lower\n", lineCount, low);
+	for (int g = 0; g < kGroups; g++)
+		if (Learns(g))
+			Printf("  radius %d height %d: before no known place %d, tried and fitting %d\n", kSizeGroups[g].radius, kSizeGroups[g].height, unknown[g], fits[g]);
 }
 #endif
 
@@ -485,6 +496,13 @@ void ForgetWays()
 		learner = Learner();
 	for (Trail &trail : g_trails)
 		trail = Trail();
+}
+
+void ForgetWays(int g)
+{
+	g_learners[g] = Learner();
+	for (Trail &trail : g_trails)
+		trail.since[g] = Trail::Since();
 }
 
 }} // namespace zx::smartchase

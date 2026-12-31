@@ -159,11 +159,19 @@ TEST(AcsArgCount, HandleFunctionsNeedTheirArguments)
 	EXPECT_EQ(Needed(24142), 1);   // [Doruk-Aksoy] fua_GetActorMove
 	EXPECT_EQ(Needed(24143), 1);   // [Doruk-Aksoy] fua_GetActorMoveTic
 	EXPECT_EQ(Needed(24144), 1);   // [Doruk-Aksoy] fua_InterruptActorMove, its state optional
+	EXPECT_EQ(Needed(24223), 2);   // [Doruk-Aksoy] fua_HoldActor, its pose optional
+	EXPECT_EQ(Needed(24224), 1);   // [Doruk-Aksoy] fua_GetActorHold
+	EXPECT_EQ(Needed(24225), 2);   // [Doruk-Aksoy] fua_GetStateSprite
+	EXPECT_EQ(Needed(24226), 2);   // [Doruk-Aksoy] fua_GetStateFrame
 	EXPECT_EQ(Needed(24145), 0);   // [Doruk-Aksoy] fua_ActivatorRef reads none
 	EXPECT_EQ(Needed(24146), 1);   // [Doruk-Aksoy] fua_IsRef
 	EXPECT_EQ(Needed(24013), 3);   // [Doruk-Aksoy] fua_InterceptTime
 	EXPECT_EQ(Needed(24014), 4);   // [Doruk-Aksoy] fua_SpawnIntercept
 	EXPECT_EQ(Needed(24015), 1);   // [Doruk-Aksoy] fua_GetActorMotion, its channel optional
+	EXPECT_EQ(Needed(24120), 2);   // [Doruk-Aksoy] fua_SetAnimSpeed, its id and flags optional
+	EXPECT_EQ(Needed(24121), 1);   // [Doruk-Aksoy] fua_GetAnimSpeed
+	EXPECT_EQ(Needed(24122), 2);   // [Doruk-Aksoy] fua_SetMinAnimTics
+	EXPECT_EQ(Needed(24123), 1);   // [Doruk-Aksoy] fua_GetMinAnimTics
 }
 
 TEST(AcsArgCount, ZDaemonsGetTeamScoreIsFoundPastTheDirectRange)

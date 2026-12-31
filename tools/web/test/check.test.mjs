@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageTrimmed, splashReady, CHECKS, LIGHT_VANTAGES, LIT_FLOOR, blankGame, browserOptions, lightTableSends, checkUrl, configuredOnce, crashOffered, crosshairCentred, destroyedAsReleased, dynresFollows, everyFormatPlayed, frameLimited, gpuError, gridMatches, heardAtDistance, heldOnce, judge, marked, notIn, playedOnce, reportSent, saveLoads, savePicture, selectChecks, soakHeld, soundStarts, stoppedOffered, storedQuietly, threadedWithSound } from '../check.mjs';
 import { selftestPassed } from '../check.mjs';
-import { fileNeeded, folderUsed, freedoomPlayed, iwadKept, iwadTaken, linkFailed } from '../check.mjs';
+import { fileNeeded, folderUsed, freedoomPlayed, iwadKept, iwadTaken, linkFailed, siteUsed, wadsRetrieved } from '../check.mjs';
 import { encodePNG } from '../../fuactl/src/pngcore.mjs';
 import { BOXES as POINTLIGHT_BOXES } from '../../fuactl/scenarios/pointlight.mjs';
 
@@ -374,12 +374,32 @@ test('a page plays Freedoom only where it lets it stand in', () => {
   assert.equal(freedoomPlayed({ hidden: true, doom2: true }), 'the engine had a doom2.wad nobody added');
 });
 
+test("a page's files are saved as they arrive, with the game held until the pop-up closes", () => {
+  const went = { rows: ['doom2.wad', 'link.wad'], asked: true, early: ['link.wad'], begun: false, saved: [{ name: 'link.wad', size: 12 }, { name: 'doom2.wad', size: 9 }], off: true, started: true };
+  assert.equal(wadsRetrieved(went), '');
+  assert.equal(wadsRetrieved({ ...went, rows: ['link.wad'] }), 'it listed link.wad');
+  assert.equal(wadsRetrieved({ ...went, asked: false }), 'a file still on its way did not wait for it');
+  assert.equal(wadsRetrieved({ ...went, early: [] }), 'a file asked for on its way saved nothing');
+  assert.equal(wadsRetrieved({ ...went, begun: true }), 'the game started behind it');
+  assert.equal(wadsRetrieved({ ...went, saved: [{ name: 'link.wad', size: 0 }] }), 'it saved link.wad (0)');
+  assert.equal(wadsRetrieved({ ...went, off: false }), 'its button stayed on with everything saved');
+  assert.equal(wadsRetrieved({ ...went, started: false }), 'the game did not start once it was closed');
+});
+
 test("the player's folder feeds a download and keeps one", () => {
   const said = 'Downloading mymod.wad from your folder (source 1 of 9)\nDownloaded mymod.wad.\n';
   assert.equal(folderUsed({ said, files: ['mymod.wad', 'fetched.pk3'] }), '');
   assert.equal(folderUsed({ said, files: ['mymod.wad'] }), 'the folder held mymod.wad after a download');
   assert.equal(folderUsed({ said: 'Downloaded mymod.wad.', files: [] }), 'the download did not look in the folder first');
   assert.equal(folderUsed({ said: said.split('\n')[0], files: [] }), 'the mod in the folder did not reach the engine');
+});
+
+test("a mod on the page's own site is downloaded from it", () => {
+  const got = { said: 'Downloaded sitemod.wad.', asked: ['http://127.0.0.1/wads/sitemod.wad'], size: 12 };
+  assert.equal(siteUsed(got), '');
+  assert.equal(siteUsed({ ...got, asked: [] }), "the page's site was not asked for the mod");
+  assert.equal(siteUsed({ ...got, said: '' }), "the mod on the page's site did not reach the engine");
+  assert.equal(siteUsed({ ...got, size: 0 }), 'the engine was given 0 of its 12 bytes');
 });
 
 test('a link to a server that is not there names its experience, loads its file and says why it failed', () => {

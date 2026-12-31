@@ -40,8 +40,20 @@ WorldPipelineDesc ComputeWorldPipelineDesc(int pipeline)
 		{ "fua HUD model PSO colour blend",     kWpStageTrans,    kWpBlendColorBlend,  false, false, true },
 		{ "fua HUD model PSO source",           kWpStageTrans,    kWpBlendSource,      false, false, true },
 		{ "fua HUD model PSO colour add",       kWpStageTrans,    kWpBlendColorAdd,    false, false, true },
+		{ "fua scene PSO translucent solid",    kWpStageTrans,    kWpBlendAlpha,       true,  false, true },
 	};
 	return kDescs[(pipeline >= 0 && pipeline < kWorldPipelines) ? pipeline : kWpOpaque];
+}
+
+bool ComputeWorldPipelineDrawsAtEqual(int pipeline)
+{
+	const WorldPipelineDesc d = ComputeWorldPipelineDesc(pipeline);
+	return d.level && d.blend != kWpBlendNone;
+}
+
+bool ComputePaintsSolid(bool reflective, int blendMode)
+{
+	return reflective && blendMode != 0 && ComputeBatchPipeline(blendMode) == kWpTrans;
 }
 
 bool ComputeWorldPipelineTakesUserShader(int pipeline)

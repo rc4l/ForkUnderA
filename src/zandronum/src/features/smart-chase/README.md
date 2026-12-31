@@ -1,6 +1,6 @@
 # smart-chase
 
-Flow maps that lead walking monsters to the players round walls, through doors and narrow gaps, in place of a
+Flow maps that lead monsters to the players round walls, through doors and narrow gaps, in place of a
 chase that only ever tries the way straight at its target.
 
 | `sv_fua_smartchase` | Who follows the maps |
@@ -8,6 +8,12 @@ chase that only ever tries the way straight at its target.
 | 0 | nobody |
 | 1 (default) | monsters with `+FUA_SMARTCHASE` |
 | 2 | every monster but those with `+FUA_NOSMARTCHASE` |
+
+A map or a mod can choose for itself, and the first of these that says something decides (`ComputeSetting`):
+
+1. The map's MAPINFO: `fua_smartchase = 0`, `1` or `2`. A `defaultmap` block gives it to every map after it.
+2. MAPINFO's `gameinfo` block, with the same key, for every map of the mod that does not choose.
+3. The server cvar, for maps and mods that say nothing.
 
 Without a follower no map is made. Nothing is sent to clients: the maps live on the server, and a monster reaches
 clients by its position as before.
@@ -17,7 +23,7 @@ clients by its position as before.
 `Turn` runs where the plain chase would pick a direction, and `Step` on each chase call's movement.
 
 - **When the plain chase stays:** the target is no living player, the monster flees, strafes or walks to a goal,
-  flies, stands still (`Speed` 0 at that moment) or climbs less than 24 units, no size group fits it, no route
+  stands still (`Speed` 0 at that moment), climbs less than 24 units, no size group fits it, no route
   leads to the target, or the plain walk is open all the way there (`ComputeStraightClear`).
 - **Direction:** those that get closer, the plain chase's own picks first where the map agrees, then the others from
   a random one on, turning right round last (`ComputeDirOrder`). One re-plan in eight goes the plain way instead, for
@@ -79,8 +85,12 @@ Standing still saved no time either: with Complex Doom it cost 0.8 ms a tic more
 - **Steep stairs:** Doom refuses a walker a place where its box spans more than 24 units of floor, so two
   steps too close together for its width are a wall where it would cover both (`ComputeStepPairs`), unless
   `features/monster-stairs` is on.
-- **Three sizes:** radius 31, 48 and 64, all 64 tall (`kSizeGroups`). A bigger or taller monster has no
-  map. Only sizes some monster asked about lately are built.
+- **Sizes** (`kSizeGroups`): walkers of radius 31, 48 and 64, all 64 tall, those of 47 and 128, both 110 tall, for bosses,
+  and flyers of 31 by 64. A monster too large for all has no map. See "Sizes on demand".
+- **Flyers:** a line stops one only where there is less than its height between floor and ceiling, or where it blocks monsters
+  or flyers, and two lines together where one's floor and the other's ceiling leave less. Steps, drops and slopes count for
+  nothing, and the engine floats it up or down to an opening's height itself.
+  Over 3D floors a flyer goes by the walkers' layers, so a way that leads only through the air between two stories is not known.
 - **Pockets:** each 2 by 2 block is split into the parts of it that connect inside, which is the level's
   coarse map. It never joins two places a wall parts.
 - **Close calls:** no way that fits is ever missed, but a pinch inside a single cell can pass for one when it is up to some 8
@@ -94,6 +104,19 @@ Standing still saved no time either: with Complex Doom it cost 0.8 ms a tic more
   one of the whole level over pockets. The two wider ones are built only while some monster is on none of the closer ones.
 
 `Tick` spreads a refresh over tics by a budget of cells, and a finished map replaces the old one.
+
+## Sizes on demand
+
+A size costs its reading of the level, and another round everything that moves, so only sizes in use are read (`Reading`).
+
+- **As the level starts:** the smallest, which learns the players' ways from the first tic on, and those of the monsters
+  that are there, awake or not.
+- **Later:** a size a monster asks for is read a part a tic (`ReadOn`), and the plain chase leads until it is done.
+- **Penned bosses:** mappers put bosses on pedestals and behind lines that block monsters. The two boss sizes are read only once
+  a boss has room to walk about: 33 by 33 cells round it are read, and one that fits nowhere there, or gets to fewer than 150 cells
+  and not to the edge, is penned (`ComputePenned`). It is not asked about again until something near the pen moves or some line's
+  blocking changes (`OpenPens`).
+- **Let go:** a size nobody asked for in a minute is dropped, unless a monster of it still lives (`LetSizesGo`).
 
 ## What keeps it cheap
 
@@ -115,6 +138,7 @@ bridges made of actors, and teleport lines that send monsters too.
 - **Noticing:** the server keeps where each player walked, a place every 12 units (`Trail`). A walk from one place the maps
   know to another is news when the player stood on something they do not show in between, or when they do not link the two.
   A teleport line is news when a player crossed it, it still works and monsters may use it (`PlayerCrossed`).
+- **Who learns:** walkers, of every size that is read. A flyer has no such ways.
 - **Trying it:** a follower's own body, as wide as its size group and touching nobody, is tried along the walk with the
   engine's position check, 48 places a tic, up to 24 units to a side of the player's (`TryWays`). Only the places it
   could stand at, 24 units up or down at the most from one to the next, become a way, and a refused walk is left alone for 30 seconds. A
@@ -171,9 +195,11 @@ All are dev-mode tools left out of public builds.
 - `p_spec.cpp`, `P_ActivateLine`: `PlayerCrossed`.
 - `p_spec.h`: `DPlat::GetType`.
 - `p_lnspec.cpp` and `p_acs.cpp`, where a line's blocking changes: `LinesChanged`.
+- `features/fine-chase`: `A_fua_Chase` plans by these maps and settles its jams by `Step` and `P_NewChaseDir`; `Follows` counts its walkers without the flag.
 - `p_enemy.cpp`: `Turn` in `P_NewChaseDir`, `Holds` and `Step` for `P_SmartMove` in `A_DoChase`, `Bend` in `P_Move`, and `NoteWalk`.
 - `p_map.cpp`, `P_TeleportMove`: clears `FuaRoute`.
 - `p_mobj.cpp`, `AActor::Destroy`: `Forget`.
+- `g_level.h` / `g_mapinfo.cpp`: `level_info_t::fua_smartChase` and its map option; `gi.h` / `gi.cpp`: `gameinfo_t::fua_smartChase` and its key.
 - `actor.h`: `FUAF_SMARTCHASE`, `FUAF_NOSMARTCHASE`, `FuaRoute` and `FuaJam` (beside the chase counters, the memo index of `features/chase-trim`
   cut to 16 bits for it).
 

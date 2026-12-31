@@ -360,8 +360,9 @@ export function machineFaults({ threaded = false, secondMoves = false }, tics, m
 
 // [Kaori-Chani] What a fast config's target didn't do: pass FAR_STEP units a tic, by how far each
 // shot was rewound over how many tics.
+// [Doruk-Aksoy] The fastest shot's, since a rewind that spans the target's turn reads slower than it ran.
 export function fastFaults(offsets) {
-  const speed = median(offsets.filter((o) => o.back >= 0.5).map((o) => o.present / o.back));
+  const speed = Math.max(...offsets.filter((o) => o.back >= 1).map((o) => o.present / o.back), 0);
   return (speed > FAR_STEP) ? [] : [`the target ran at ${speed.toFixed(1)} units a tic, not past `
     + `${FAR_STEP}, so their slide tested nothing`];
 }
@@ -408,6 +409,10 @@ export function drawnLine(text) {
 export const threadedOf = async (c) =>
   threadedTics(await cap.exec(c, "fua_gamethread_report", { maxMs: 6000 }));
 
+// [Doruk-Aksoy] Has a client run its tics on its game thread, the default, or inline.
+export const setThreaded = (c, on) =>
+  cap.exec(c, `fua_client_gamethread ${on ? 1 : 0}`, { quietMs: 100 });
+
 // [Kaori-Chani] One aim's fire and what both sides make of it, `aimed` and `other` the movers'
 // seats.
 async function fireAt({ who, yaw, way },
@@ -431,12 +436,9 @@ async function fireAt({ who, yaw, way },
 export async function judgeNetplay(set, label, { config = {} } = {}) {
   const sc = set.server.c;
   const [shooter, target, second, observer] = set.clients;
+  await setThreaded(shooter.c, config.threaded);
+  await cap.waitTics(sc, 35);
   const threadedWas = await threadedOf(shooter.c);
-  // [Kaori-Chani] After the join, as a client takes a dev-mode setting only from a cheats server.
-  if (config.threaded) {
-    await cap.exec(shooter.c, "fua_client_gamethread 1", { quietMs: 100 });
-    await cap.waitTics(sc, 35);
-  }
   const level3 = atLevel3(config);
   // [Kaori-Chani] A strafing shooter has the second player rest; one a script jumps, all but it.
   const sides = (way) => [{ c: shooter.c, at: (q) => sidesAt(q, way).shooter },
@@ -491,7 +493,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   if (second.player !== SECOND_PLAYER) {
     extra.push(`the second player is number ${second.player}, whom the script doesn't step`);
   }
-  if (config.threaded) await cap.exec(shooter.c, "fua_client_gamethread 0", { quietMs: 100 });
+  await setThreaded(shooter.c, true);
   if (config.body) {
     return judgeBody(label, { ...aims[0], target: target.player, hops: !!config.hops, extra });
   }

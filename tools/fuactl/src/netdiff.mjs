@@ -124,22 +124,26 @@ export function movingDiff(history, { net, actors, still }, { tolerance = DEFAUL
   return at.map((s) => diffActors(s.actors, actors, { tolerance, skip })).reduce((best, d) => (worst(d) < worst(best) ? d : best));
 }
 
-// [Doruk-Aksoy] Every client's readings that could be judged by movingDiff, the clients read over and over while the server is recorded.
-export async function watchMoving(sc, clients, { tolerance = DEFAULT_TOLERANCE, seconds = 40, deps = {} } = {}) {
+// [Doruk-Aksoy] The clients read over and over while the server is recorded: a function from movingDiff's options to every client's readings that could be judged, so one watch answers several questions.
+export async function recordMoving(sc, clients, { seconds = 40, deps = {} } = {}) {
   const { record = recordServerHistory, sleep = cap.sleep, now = () => Date.now() } = deps;
   const until = now() + seconds * 1000;
   const readings = async (cc) => {
     const out = [];
     while (now() < until) {
-      const net = await cc.rpc("net.state", {}), actors = (await cc.rpc("world.actors", { limit: 100000 }))?.actors || [], after = await cc.rpc("net.state", {});
-      out.push({ net, actors, still: net.serverTic === after.serverTic });
+      // [Doruk-Aksoy] Sent together, as a client whose tics run on the game thread answers one batch of calls a tic.
+      const [net, seen, after] = await Promise.all([["net.state", {}], ["world.actors", { limit: 100000 }], ["net.state", {}]].map(([method, args]) => cc.rpc(method, args)));
+      out.push({ net, actors: seen?.actors || [], still: net.serverTic === after.serverTic });
       await sleep(250);
     }
     return out;
   };
   const [history, ...read] = await Promise.all([record(sc, { seconds: seconds + 1 }), ...clients.map(readings)]);
-  return read.map((list) => list.map((r) => movingDiff(history, r, { tolerance })).filter(Boolean));
+  return (options) => read.map((list) => list.map((r) => movingDiff(history, r, options)).filter(Boolean));
 }
+
+// [Doruk-Aksoy] Every client's readings that could be judged by movingDiff over one watch.
+export const watchMoving = async (sc, clients, { tolerance = DEFAULT_TOLERANCE, ...watch } = {}) => (await recordMoving(sc, clients, watch))({ tolerance });
 
 // [rc4l] A netdiff verdict as lines: agreed, or each difference.
 export function diffLines(label, diffs, compared) {

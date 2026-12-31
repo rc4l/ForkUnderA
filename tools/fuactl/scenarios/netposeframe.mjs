@@ -12,7 +12,7 @@ import { SNAP_SERVER_CVARS, readEngineLog } from "../src/netplay.mjs";
 import * as cap from "../src/capture.mjs";
 import { who, result } from "../src/netacs.mjs";
 import { parseConsoleJson } from "../src/telemetry.mjs";
-import { threadedOf, machineFaults } from "./unlaggedhit.mjs";
+import { setThreaded, threadedOf, machineFaults } from "./unlaggedhit.mjs";
 
 export const WALKER = "ZxPoseWalker", WALKER_ED = 20681, LEAVER = "ZxPoseLeaver";
 export const GUNNER = "ZxPoseGunner", GUNNER_ED = 20682, BALL = "ZxPoseBall";
@@ -40,6 +40,8 @@ export const REPORTED = ["walker", ...KINDS, "other"];
 // once, then the time the leaves after it get to end, and how near a leave must end to its record.
 export const CYCLE_TICS = STEPS * EVERY + LEAVE_AFTER + LEAVE_GAP;
 export const BURST_PING = 20000, BURST_MS = 2200, SETTLE_MS = 3500, LEAVE_TOL = 0.07;
+// [Kaori-Chani] The most bursts made, as one catches a client's leaver mid-step or not by chance.
+export const BURST_TRIES = 6;
 // [Kaori-Chani] The shot: the target's spot on the player's line of fire, its TID and script, the
 // tics it stands, takes between its two steps north, leaves after them and waits gone (a cycle of
 // 37, odd), and the gun; a script's first move is drawn as a teleport, at once, and one within four
@@ -288,6 +290,24 @@ export function readPose(text) {
   return pose;
 }
 
+// [Kaori-Chani] How many of fua_csnap_pauselog's lines a FAIL line carries, the rest counted.
+export const PAUSES_TOLD = 6;
+// [Kaori-Chani] A client's lines of fua_csnap_pauselog as one text, "" for none.
+export function pausesIn(log) {
+  const lines = [...String(log ?? "").matchAll(/pauselog: ([^\r\n]*)/g)].map((m) => m[1]);
+  const left = lines.length - PAUSES_TOLD;
+  return lines.slice(0, PAUSES_TOLD).join("; ") + (left > 0 ? `; and ${left} more` : "");
+}
+// [Kaori-Chani] And its fills a newer snapshot came after before the next, of those taken.
+export function lateFills(log) {
+  let late = 0, fills = 0;
+  for (const m of String(log ?? "").matchAll(/late snapshots: (\d+) of (\d+) fills/g)) {
+    late += Number(m[1]);
+    fills += Number(m[2]);
+  }
+  return `${late} of ${fills} fills had a newer snapshot come before the next`;
+}
+
 // [Kaori-Chani] A kind's figures: drawn still of moving, the gap, the frames held at a reach or a
 // record, the records missed, and the fill's anchors given up and quiet samples failed.
 export function poseCell(kind, k) {
@@ -363,7 +383,18 @@ export function judgeLeaves(leaves) {
   const burst = leaves.filter((l) => off(l, l.drawn) > STEP / 2).length;
   if (!burst) faults.push("no leave was drawn half a step short, so the burst missed every leave");
   const held = leaves.filter((l) => l.held).length;
-  return { faults, figures: `${leaves.length} leaves, ${burst} in the burst, ${held} held` };
+  return { faults, figures: `${leaves.length} leaves, ${burst} in the burst, ${held} held`,
+    caught: burst > 0 };
+}
+
+// [Kaori-Chani] Bursts till each client has caught a leave, BURST_TRIES at most, and gives the
+// bursts made with the last judging of all a client's leaves since the first.
+export async function burstTillCaught(burst, judge, tries = BURST_TRIES) {
+  for (let made = 1; ; made++) {
+    await burst();
+    const judged = judge();
+    if ((made >= tries) || judged.every((j) => j.caught)) return { made, judged };
+  }
 }
 
 // [Kaori-Chani] The burst config: every client's packets held past a cycle and released at once,
@@ -375,17 +406,18 @@ export async function judgeBurst(set, label) {
   }
   await cap.sleep(1000);
   const from = new Map(set.clients.map((m) => [m, readEngineLog(m.inst).length]));
-  await Promise.all(set.clients.map((m) => cap.send(m.c, `fua_net_fakeping ${BURST_PING}`)));
-  await cap.sleep(BURST_MS);
-  await Promise.all(set.clients.map((m) => cap.send(m.c, "fua_net_fakeping 0")));
-  await cap.sleep(SETTLE_MS);
-  const faults = [], figures = [];
-  for (const m of set.clients) {
-    const judged = judgeLeaves(readLeaves(readEngineLog(m.inst).slice(from.get(m))));
-    faults.push(...judged.faults.map((f) => `${who(m)}: ${f}`));
-    figures.push(`${who(m)}: ${judged.figures}`);
+  const { made, judged } = await burstTillCaught(async () => {
+    await Promise.all(set.clients.map((m) => cap.send(m.c, `fua_net_fakeping ${BURST_PING}`)));
+    await cap.sleep(BURST_MS);
+    await Promise.all(set.clients.map((m) => cap.send(m.c, "fua_net_fakeping 0")));
+    await cap.sleep(SETTLE_MS);
+  }, () => set.clients.map((m) =>
+    judgeLeaves(readLeaves(readEngineLog(m.inst).slice(from.get(m))))));
+  const faults = [], figures = [`${made} of ${BURST_TRIES} bursts`];
+  for (const [i, m] of set.clients.entries()) {
+    faults.push(...judged[i].faults.map((f) => `${who(m)}: ${f}`));
+    figures.push(`${who(m)}: ${judged[i].figures}`);
     await cap.send(m.c, "fua_csnap_leavelog 0");
-    await cap.send(m.c, "fua_client_gamethread 0");
   }
   const res = result(label, faults, "every leave after the burst went at its record");
   return { ...res, line: `${res.line} | ${figures.join(" || ")}` };
@@ -452,12 +484,9 @@ const report = async (c) => {
 // windows while the script cycles it, each window's shots read before the log drops them.
 export async function judgeShot(set, label, config = {}) {
   const sc = set.server.c, shooter = set.clients[0];
+  await setThreaded(shooter.c, config.threaded);
+  await cap.waitTics(sc, 35);
   const threadedWas = await threadedOf(shooter.c);
-  // [Kaori-Chani] After the join, as a client takes a dev-mode setting only from a cheats server.
-  if (config.threaded) {
-    await cap.exec(shooter.c, "fua_client_gamethread 1", { quietMs: 100 });
-    await cap.waitTics(sc, 35);
-  }
   const from = readEngineLog(shooter.inst).length;
   await cap.send(shooter.c, "fua_csnap_leavelog 1");
   await cap.exec(sc, `puke ${SHOT_SCRIPT}`, { quietMs: 120 });
@@ -478,7 +507,7 @@ export async function judgeShot(set, label, config = {}) {
   const threadedNow = await threadedOf(shooter.c);
   const ran = (threadedNow === null) ? null : threadedNow - (threadedWas ?? 0);
   judged.faults.push(...machineFaults(config, ran, 0));
-  if (config.threaded) await cap.exec(shooter.c, "fua_client_gamethread 0", { quietMs: 100 });
+  await setThreaded(shooter.c, true);
   const res = result(label, judged.faults.map((f) => `${who(shooter)}: ${f}`),
     "no shot inside a target's hold hit it");
   return { ...res, line: `${res.line} | ${who(shooter)}: ${judged.figures}` };
@@ -490,6 +519,7 @@ export async function judgeNetplay(set, label, { config } = {}) {
   for (const m of set.clients) {
     await cap.exec(m.c, "fua_client_gamethread 1", { quietMs: 100 });
     await cap.exec(m.c, "cl_capfps 0", { quietMs: 100 });
+    await cap.exec(m.c, "fua_csnap_pauselog 1", { quietMs: 100 });
     await cap.exec(m.c, `fua_snap_stats ${STATS_S}`, { quietMs: 100 });
   }
   // [Kaori-Chani] One window let pass, as the first report covers frames from before the threads.
@@ -498,11 +528,14 @@ export async function judgeNetplay(set, label, { config } = {}) {
   await cap.sleep(STATS_S * 1000 * WINDOWS);
   const faults = [], figures = [];
   for (const m of set.clients) {
-    const judged = judgePose(readPose(readEngineLog(m.inst).slice(from.get(m))));
+    const log = readEngineLog(m.inst).slice(from.get(m)), pauses = pausesIn(log);
+    const judged = judgePose(readPose(log));
+    figures.push(`${who(m)}: ${lateFills(log)}${pauses && `, paused: ${pauses}`}`);
     faults.push(...judged.faults.map((f) => `${who(m)}: ${f}`));
     figures.push(`${who(m)}: ${judged.figures}`);
     // [Kaori-Chani] Sent, as the stats keep the engine talking past exec's quiet wait.
     await cap.send(m.c, "fua_snap_stats 0");
+    await cap.send(m.c, "fua_csnap_pauselog 0");
     await cap.send(m.c, "fua_client_gamethread 0");
   }
   const res = result(label, faults, "no mirror drawn still on a frame its pose moved");

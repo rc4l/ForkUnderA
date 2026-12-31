@@ -718,6 +718,12 @@ elseif( WIN32 )
 else()
 	set( FUA_AUDIOSINK_SOURCES features/openal-sound/fua_audiosink_sdl.cpp )
 endif()
+# [rc4l] How much music a stream keeps queued: one file per platform behind streambuffers.h.
+if( EMSCRIPTEN )
+	set( FUA_STREAMBUFFERS_SOURCES features/openal-sound/streambuffers_web.cpp )
+else()
+	set( FUA_STREAMBUFFERS_SOURCES features/openal-sound/streambuffers_desktop.cpp )
+endif()
 
 set( PLAT_POSIX_SOURCES
 	posix/i_movie.cpp
@@ -815,7 +821,7 @@ else()
 endif()
 # [rc4l] The folder a player gives the browser page, which a desktop build has none of.
 if( EMSCRIPTEN )
-	set( FUA_PAGEFOLDER_SOURCES features/wad-folders/zx_pagefolder_web.cpp )
+	set( FUA_PAGEFOLDER_SOURCES features/wad-folders/zx_pagefolder_web.cpp features/net/zx_pagecopy_web.cpp )
 else()
 	set( FUA_PAGEFOLDER_SOURCES features/wad-folders/zx_pagefolder_none.cpp )
 endif()
@@ -1525,6 +1531,7 @@ add_executable( zdoom WIN32
 	# PClass::StaticInit (see features/README.md).
 	features/openal-sound/oalsound.cpp
 	${FUA_AUDIOSINK_SOURCES}
+	${FUA_STREAMBUFFERS_SOURCES}
 	features/openal-sound/sndfile_decoder.cpp
 	features/openal-sound/mpg123_decoder.cpp
 	features/sound-decoders/builtindecoder.cpp
@@ -1553,6 +1560,7 @@ add_executable( zdoom WIN32
 	features/zmusic/music_config.cpp
 	features/zmusic/soundfonts.cpp
 	features/iwad-registry/zx_iwadregistry.cpp
+	features/startup/zx_startup.cpp
 	${ONLINE_SOURCES}
 	features/net/zx_offline.cpp
 	# [rc4l] Wad hashing and the search of the player's own folders, which an offline build needs too.
@@ -1698,12 +1706,15 @@ add_executable( zdoom WIN32
 	features/acs-qzandronum/acsqzandronum.cpp
 	features/acs-intercept/acsintercept.cpp
 	features/actor-motion/actormotion.cpp
+	features/subtic/subtic.cpp
 	features/move-record/moverecord.cpp
+	features/actor-hold/actorhold.cpp
 	features/client-setup/clientsetup.cpp
 	features/actor-sync/actorsync.cpp
 	features/hud-hidden/hudhidden.cpp
 	features/acs-keyinput/keyinput.cpp
 	features/acs-keyinput/uicursor.cpp
+	features/acs-keyinput/uipointer.cpp
 	features/sprites/spritebuild.cpp
 	features/sprites/modelbuild.cpp
 	features/sprites/pspritebuild.cpp
@@ -1863,6 +1874,8 @@ add_executable( zdoom WIN32
 	features/crosshair/crosshair.cpp
 	features/corpse-slide/corpseslide.cpp
 	features/level-exit/levelexit.cpp
+	features/account-sessions/accountsessions.cpp
+	features/player-leaving/playerleaving.cpp
 	features/tic-pain/ticpain.cpp
 	features/event-scripts/eventscripts.cpp
 	features/slope-walk/slopewalk.cpp
@@ -1874,6 +1887,8 @@ add_executable( zdoom WIN32
 	features/smart-chase/tools.cpp
 	features/smart-chase/ways.cpp
 	features/smart-chase/world.cpp
+	features/fine-chase/finechase.cpp
+	features/smooth-steps/smoothsteps.cpp
 	features/swept-missiles/sweptmove.cpp
 	features/blockmap-filter/cellarrays.cpp
 	features/actor-layout/actorprefetch.cpp
@@ -2044,8 +2059,9 @@ if( EMSCRIPTEN )
 		"SHELL: -s EXPORTED_FUNCTIONS=_main,_fua_command,_fua_write_config"
 		"SHELL: -lidbfs.js"
 		"SHELL:--post-js \"${CMAKE_CURRENT_SOURCE_DIR}/features/net-webrtc/heapviews.js\""   # [rc4l] fresh heap views for datachannel-wasm
+		"SHELL:--post-js \"${CMAKE_CURRENT_SOURCE_DIR}/features/openal-sound/webqueue.js\""   # [rc4l] Emscripten's OpenAL, corrected
 		"-Wl,--wrap=exit" )
-	set_property( TARGET zdoom APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/features/net-webrtc/heapviews.js" )
+	set_property( TARGET zdoom APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/features/net-webrtc/heapviews.js" "${CMAKE_CURRENT_SOURCE_DIR}/features/openal-sound/webqueue.js" )
 endif()
 if( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang" )
 	# Need to enable intrinsics for this file.
@@ -2280,6 +2296,7 @@ add_library( netsnapshot_layers OBJECT
 	features/net-snapshot/capture.cpp
 	features/net-snapshot/report.cpp
 	features/net-snapshot/clienttrack.cpp
+	features/net-snapshot/viewpoints.cpp
 	features/net-snapshot/apply.cpp
 	features/net-snapshot/entities.cpp
 	features/net-snapshot/ghostactor.cpp

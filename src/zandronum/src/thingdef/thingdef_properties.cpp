@@ -71,6 +71,7 @@
 #include "teaminfo.h"
 #include "v_video.h"
 #include "r_data/colormaps.h"
+#include "features/subtic/subtic.h"	// [Doruk-Aksoy] AddMinAnimTics
 #include <cstdint>
 #include <climits>
 
@@ -863,6 +864,37 @@ DEFINE_PROPERTY(renderradius, F, Actor)
 {
 	PROP_FLOAT_PARM(r, 0);
 	defaults->renderradius = r;
+}
+
+//==========================================================================
+// [Doruk-Aksoy] fua_MinAnimTics "Fire", 2: the shortest a speed factor may make a run of that phase ("*" for every phase), one tic unless set (features/subtic).
+//==========================================================================
+DEFINE_PROPERTY(fua_minanimtics, SF, Actor)
+{
+	PROP_STRING_PARM(phase, 0);
+	if (!zx::subtic::AddMinAnimTics(info, phase, params[2].f))
+		bag.ScriptPosition.Message(MSG_ERROR, "fua_MinAnimTics needs a known phase or \"*\", and a time of at least 0, not \"%s\", %g", phase, params[2].f);
+}
+
+//==========================================================================
+// [Doruk-Aksoy] fua_AnimSpeed "Missile", 2: plays that phase's frames at that speed ("*" for every phase), inherited, a weapon's on its layers (features/subtic).
+//==========================================================================
+DEFINE_PROPERTY(fua_animspeed, SF, Actor)
+{
+	PROP_STRING_PARM(phase, 0);
+	if (!zx::subtic::AddAnimSpeed(info, phase, params[2].f))
+		bag.ScriptPosition.Message(MSG_ERROR, "fua_AnimSpeed needs a known phase or \"*\", and a speed above 0, not \"%s\", %g", phase, params[2].f);
+}
+
+//==========================================================================
+// [Doruk-Aksoy] fua_AnimPhase "Charge", "Missile": a label of the class's own that sets a phase, inherited (features/subtic).
+//==========================================================================
+DEFINE_PROPERTY(fua_animphase, SS, Actor)
+{
+	PROP_STRING_PARM(label, 0);
+	PROP_STRING_PARM(phase, 1);
+	if (!zx::subtic::AddAnimPhase(info, label, phase))
+		bag.ScriptPosition.Message(MSG_ERROR, "fua_AnimPhase needs a label and a known phase, not \"%s\", \"%s\"", label, phase);
 }
 
 //==========================================================================

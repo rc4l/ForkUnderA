@@ -39,7 +39,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   Death being 0, and bit 15 (`SNAPMISC_RIDDEN`, within v42) whether something rides it, a
   sticky host's `StuckCount`, which a client's own count misses for a stick that came before
   its mirror.
-- The mask byte: `SNAPGRP_POS`, `SNAPGRP_POSZ`, `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
+- The mask byte: `SNAPGRP_POS` (x and y), `SNAPGRP_POSZ`, either of which dates the actor's place
+  (`CarriesPlace`), `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
   `SNAPGRP_RENDER`, plus `SNAPGRP_EXT` (a second mask byte follows) and `SNAPGRP_EVENT` (the low
   five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every
   per-group report. The second byte's bits are the record mask's 8 to 15, and the third's its 16
@@ -48,13 +49,14 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   bit 13, `SNAPGRP_EXT2` bit 14 (within v41, a third mask byte follows) and `SNAPGRP_TARGET` bit
   15 (within v40), all eight (`SNAPGRP_EXTKNOWN`). The third byte holds `SNAPGRP_EXACTVEL` at bit
   16, `SNAPGRP_FADE` at bit 17, `SNAPGRP_SPAWNAGE` at bit 18, `SNAPGRP_HEAD` at bit 19 and
-  `SNAPGRP_FUAINDEX` at bit 20, `SNAPGRP_SYNCKEYS` at bit 21 and `SNAPGRP_FLIGHT` at bit 22
-  (`SNAPGRP_EXT2KNOWN`). Each
+  `SNAPGRP_FUAINDEX` at bit 20, `SNAPGRP_SYNCKEYS` at bit 21, `SNAPGRP_FLIGHT` at bit 22 and
+  `SNAPGRP_SUBTIC` at bit 23 (`SNAPGRP_EXT2KNOWN`). Each
   byte past the first is written only for a bit in it or past it, so only an enter or a
   health, TID, flags, floorclip, size, target, fade, index or synced key change, or a head, pays one. A reader
   refuses bit 15 in an older stream, which never set it (`ZSNAP_VERSION_TARGET`), bit 19
   before v45 (`ZSNAP_VERSION_HEAD`), bit 20 before v50 (`ZSNAP_VERSION_FUAINDEX`), bit 21
-  before v51 (`ZSNAP_VERSION_SYNCKEYS`), bit 22 before v52 (`ZSNAP_VERSION_FLIGHT`), and reads an older
+  before v51 (`ZSNAP_VERSION_SYNCKEYS`), bit 22 before v52 (`ZSNAP_VERSION_FLIGHT`), bit 23 before
+  v54 (`ZSNAP_VERSION_SUBTIC`), and reads an older
   stream's bit 14 as `SNAPGRP_EXACTVEL` itself, with no third byte
   (`ZSNAP_VERSION_MASKEXT2`). `SNAPGRP_EXACTVEL` is not a group: like ENTER it marks
   bytes in the enter's header, and it is set only with ENTER and VELMISC.
@@ -96,6 +98,18 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   left on its own tic, a zero-tic death entry the death tic's capture sees past, is told too
   (`HeadAgeTics`); v45's and v46's start at 1. A mirror sets the head on the server's tic from it
   ([ghostactor.md](ghostactor.md)). A reader that meets the bit off an APPEAR stops.
+  From v53 the byte's top bit (`SNAP_HEAD_WAY`, `HeadTellsWay`) says the head is where a Death began,
+  with the turns it took to its last branch in 2 bytes after it ([ended.md](ended.md)). `HeadBytes`
+  gives a head's bytes and `ReadHead` reads one, 0 where it is cut.
+- A record's phase and carry (v54, features/subtic) follow the head's bytes: two bytes,
+  the state's phase (0 to 30, or 31 for an actor tracking none yet) and its carry in 1/256 tic,
+  sent under `SNAPGRP_SUBTIC` (`CarriesSubTic`), which like HEAD is not a group and is never a
+  change by itself, with every APPEAR of an actor keeping sub-tic timing (a carry, speeds or
+  minimums of its own, or a class with speed factors), so any other actor pays nothing. The state
+  holds the phase plus one, 0 for none told (`ReadRecordSubTic`), and a reader clears both on an
+  APPEAR without them. A mirror takes them on the state the record sets it to, so its frames after
+  run on the server's time ([ghostactor.md](ghostactor.md)). A reader that meets the bit off an
+  APPEAR stops.
 - HEALTH, after RENDER, is the actor's health less its class base (`HealthBase`, the class's
   spawn health at the skill), clamped into 31 bits by `QuantHealth`. **A reader tells 2 bytes
   from 4 by the low bit of HEALTH's first byte** (`SNAP_HEALTH_WIDE_FLAG`): clear, it is a
@@ -187,7 +201,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   weapon's entries modulo `SNAP_PSPR_ENTRIES`, 64), `SNAPEV_PSPRITEJUMPED` (fixed length, v49: that
   byte whatever is held, then the number of the last jump told), `SNAPEV_BRANCHDIED` (fixed length,
   v52: a branch of an actor whose death or flight's end the server saw, in `SNAPEV_BRANCHHEAD`'s
-  bytes, its head age 0 for no head), and the self-describing
+  bytes, its head age 0 for no head), `SNAPEV_BRANCHWAY` (fixed length, v53: a death's branch whose
+  head tells its way, `SNAPEV_BRANCHDIED`'s bytes and the turns last), and the self-describing
   `SNAPEV_MOVER`, `SNAPEV_PROPS`, `SNAPEV_DETOUR`, `SNAPEV_TELEPORT` and, from v48, `SNAPEV_FREEZE`
   (types 16-31 carry their own length: a byte of 1-254 (`SNAP_EVLEN_MAX`), or from v39
   `SNAP_EVLEN_WIDE` and two little-endian bytes). Payloads are `SnapPSpriteState`, `SnapLocalState`,
@@ -231,7 +246,21 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   size in two bytes and its four bytes, a double being two words, as `SnapUserWords` packs them.
   The set itself keeps only their count and `UserWordsHash` over them, so a value moving moves
   the set; the writer is given the words, and `ReadProps` points at them in place
-  (`ReadPropsWords`). An older writer's `SNAP_PROPS4_USERVARS`, a one-byte count of 8 at most
+  (`ReadPropsWords`). After the words, features/subtic's timing values travel the same way
+  (`SnapTimingBytes`): `SNAP_PROPS4_SPEEDS` the actor's own speed factors and
+  `SNAP_PROPS4_MINTICS` its own minimums, each a block of a four-byte phase mask (bits 0 to 30),
+  whose bit 31 (`SNAP_PROPS_PHASES_FRAME`) says a second four-byte mask follows naming the set
+  phases a frame set rather than a script (refused when none or not among the set ones), then
+  four bytes for each set phase, 16.16 (`WritePhaseValues`, `ReadPhaseValues`,
+  `PhaseValuesBytes`); then `SNAP_PROPS4_WEAPONS`, a pawn's held weapons with values of their own,
+  a count byte whose `SNAP_PROPS_WEAPONS_MORE` says the pawn holds more than were told, the ready
+  and pending weapons first, then for
+  each its class's network index in two bytes, a byte naming its blocks and those blocks
+  (`WriteTiming`, `ReadTiming`). At most `SNAP_PROPS_WEAPONS_MAX` (8) are told, and only as many
+  as `TimingWeaponRoom` leaves past the words and the actor's own blocks, so the widest set still
+  fits one payload. A list without MORE is the pawn's whole: a weapon it leaves out has no values.
+  The set keeps each block's `PropsBytesHash` (`TimingHashes`), so a value moving moves the set's
+  bit for that block, and the writer drops a timing flag no bytes back. An older writer's `SNAP_PROPS4_USERVARS`, a one-byte count of 8 at most
   before the marine's sprite, still reads, as this build's flag. A reader older than a third- or
   fourth-byte flag skips its field with the bytes after it, so none takes a version. The writer sets
   each MORE from the byte after it alone and the reader strips it; `SNAP_PROPS2_KNOWN`,
@@ -342,6 +371,13 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     its enter's spawn age (`ZSNAP_VERSION_FLIGHT`), and event type 7 is `SNAPEV_BRANCHDIED`, a
     death's branch. An older reader refuses both, so the version moves; an older stream has
     neither, so the oldest readable version stays.
+  - v53: a chain head's age byte takes a top bit, `SNAP_HEAD_WAY`, with a Death's turns after it
+    (`ZSNAP_VERSION_WAY`), and event type 8 is `SNAPEV_BRANCHWAY`. An older reader would misalign, so
+    the version moves; an older stream has neither, so the oldest readable version stays.
+  - v54: the third mask byte's bit 7 is `SNAPGRP_SUBTIC`, a record's phase and carry after the
+    head (`ZSNAP_VERSION_SUBTIC`), and a property set's fourth byte carries the timing values. An
+    older reader refuses the bit, so the version moves; an older stream has none, and its records
+    read as telling none, so the oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -453,7 +489,8 @@ Events:
   one's three, 0 where the buffer cuts it, and the body length they give.
 - `WriteEventBody`, `ReadEvent`: a branch event, with the game tic it was observed on, aged
   where its state's `appearAge` is past 0. `EventIsBranch`: any of the branch types. A death's
-  (`SNAPEV_BRANCHDIED`) stays one whatever its age and head, 4 bytes over an on-time branch.
+  (`SNAPEV_BRANCHDIED`) stays one whatever its age and head, 4 bytes over an on-time branch, and one
+  whose head tells a way is `SNAPEV_BRANCHWAY`, 2 more. `EventIsDeath`: either of the two.
   `WriteEventBody` also writes a detour (`SNAPEV_DETOUR`, `SNAP_EVBYTES_DETOUR`): its length byte,
   the tic, and the zero-tic state its `SetState` entered; `ReadDetour` reads the body behind the
   length, false when short. Self-describing, so it moved no version.
@@ -469,6 +506,13 @@ Events:
   the entry count (`counted`), and the jump's number. `PSpriteMoved` is whether two records differ
   in what sends one: the weapon, a layer's state, a button, the count of the weapon's state entries
   or the jump's number, and never a state's tics.
+- `CarriesSubTic`, `ReadRecordSubTic`: whether a record carries its phase and carry, the one
+  rule its writer and every reader keep, and the two bytes into the state.
+- `PropsBytesHash`, `PhaseValuesBytes`, `WritePhaseValues`, `ReadPhaseValues`, `WriteTiming`,
+  `ReadTiming`, `TimingHashes`, `TimingWeaponRoom`: a set's timing values, a block's hash, size,
+  write and read, all of them written and read with where each block ends, their hashes from
+  that, and the room the held weapons may take. `computation/subticwire_compute.cpp` turns an
+  actor's phase, carry and values into these bytes and back (`ComputeWirePhase`, `ComputeToldCarry`).
 - `WritePropsBody`, `ReadProps`: the property payload, by set flag, the writer moving a body past
   254 bytes up two for the wide length. `PropsCarry` is whether a set names anything in any flags
   byte, an exact alpha alone included, and `PropsMoved` which fields two sets differ in, the second
@@ -582,9 +626,9 @@ Cosmetic events:
 - **No engine headers.** Engine values the format restates (effect bits, `TRANSLATION_SHIFT`,
   translation table count) are asserted against the engine where they are captured.
 - **Two lost refreshes don't stop a missile.** The server sends a straight flight's place again the
-  tic after `SNAP_BALLISTIC_MAX_TICS`, so a client carries one over three of those waits and five
-  tics more (`SNAP_BALLISTIC_CARRY_TICS`); that its default cap is as long is asserted in
-  `entities.cpp`.
+  tic after `SNAP_BALLISTIC_MAX_TICS`, so a client carries one over four of those waits and five
+  tics more (`SNAP_BALLISTIC_CARRY_TICS`): two lost take three, and a cut can start the beat over;
+  that its default cap is as long is asserted in `entities.cpp`.
 
 ## Engine hooks
 

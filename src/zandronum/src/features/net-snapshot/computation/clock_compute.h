@@ -142,6 +142,7 @@ struct SnapDatagramMark
 {
 	unsigned int	seq;
 	bool			bFirst, bLast;
+	unsigned int	lag;		// how far behind it the server's newest ack was, 0 for none
 };
 
 // [Kaori-Chani] Numbers missing between two that came, and the first and last tic they may be of.
@@ -161,6 +162,7 @@ struct SnapHeard
 	unsigned int		gapCount;
 	SnapHeardGap		gaps[kSnapHeardGaps];
 	unsigned long long	whole;
+	unsigned int		lag;		// the newest datagram's (SnapDatagramMark)
 };
 
 // [Kaori-Chani] A stream from its first datagram on, whose earlier tics aren't told.

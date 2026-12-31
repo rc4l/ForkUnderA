@@ -29,6 +29,7 @@
 
 #include "features/destructible/destructible.h"	// [Doruk-Aksoy] geometry damage
 #include "features/smart-chase/smartchase.h"
+#include "features/smooth-steps/smoothsteps.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] WorldChanged
 #include "features/effects/effects.h"	// [Doruk-Aksoy] SectorMoved
 #include <stdlib.h>
@@ -104,6 +105,7 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/thru-bits/thrubits.h"	// [Doruk-Aksoy] UZDoom's ThruBits
 #include "features/decorate-uzdoom/shadowaim.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] the cells' arrays the position check walks
+#include "features/actor-hold/actorhold.h"   // [Doruk-Aksoy] Forget
 #include "features/bounce/computation/bounce_compute.h"   // [Doruk-Aksoy] how bounces end, and what a client leaves to the server
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] walkers on narrow stairs
 #include "features/monster-stairs/computation/monsterstairs_compute.h"
@@ -613,6 +615,7 @@ bool P_TeleportMove(AActor *thing, fixed_t x, fixed_t y, fixed_t z, bool telefra
 	// the move is ok, so link the thing into its new position
 	thing->SetOrigin(x, y, z);
 	thing->FuaRoute = 0;	// [Doruk-Aksoy] features/smart-chase: it looks at the map afresh from here
+	zx::smoothsteps::Forget(thing);
 	thing->floorz = tmf.floorz;
 	thing->ceilingz = tmf.ceilingz;
 	thing->floorsector = tmf.floorsector;
@@ -4289,6 +4292,7 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 				if (!(mo->BounceFlags & BOUNCE_MBF)) // Heretic projectiles die, MBF projectiles don't.
 				{
 					mo->flags |= MF_INBOUNCE;
+					zx::actorhold::Forget(mo);	// [Doruk-Aksoy] features/actor-hold: its hold ends before its death states
 					mo->SetState(mo->FindState(NAME_Death));
 					mo->flags &= ~MF_INBOUNCE;
 					// [Doruk-Aksoy] features/bounce: it is dying already, so its caller must not explode it a second time.

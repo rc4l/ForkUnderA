@@ -23,16 +23,18 @@ bool SameMapName(const char *a, const char *b)
 
 } // namespace
 
-LevelAuthVerdict ComputeLevelAuthVerdict(bool identityHolds, const char *askedMap, const char *currentMap, bool checksumMatches)
+LevelAuthVerdict ComputeLevelAuthVerdict(const char *askedMap, const char *currentMap, bool checksumMatches)
 {
-	if (!identityHolds)
-		return LevelAuthVerdict::RejectIdentity;
-
 	// [Doruk-Aksoy] Its checksum is of the map it was asked for, so a map changed since then says nothing about its files.
 	if (askedMap != nullptr && askedMap[0] != '\0' && !SameMapName(askedMap, currentMap))
 		return LevelAuthVerdict::AskAgain;
 
 	return checksumMatches ? LevelAuthVerdict::Accept : LevelAuthVerdict::RejectLevel;
+}
+
+bool ComputeJoinWaitsForNewMap(bool authenticated, bool authenticatedOldMap, bool newGamePending)
+{
+	return newGamePending && (authenticated || authenticatedOldMap);
 }
 
 }} // namespace zx::netsession

@@ -49,7 +49,7 @@ bool CLIENT_FuaAuthReadChallenge( BYTESTREAM_s *, bool ) { return false; }
 void CLIENT_FuaAuthWriteProof( BYTESTREAM_s * ) {}
 bool SERVER_FuaAuthReadHello( ULONG, BYTESTREAM_s * ) { return false; }
 void SERVER_FuaAuthWriteChallenge( ULONG, BYTESTREAM_s * ) {}
-bool SERVER_FuaAuthReadProof( ULONG, BYTESTREAM_s * ) { return false; }
+FuaProof SERVER_FuaAuthReadProof( ULONG, BYTESTREAM_s * ) { return FuaProof::Rejected; }
 void SERVER_FuaAuthClearChallenge( ULONG ) {}
 
 namespace zx {

@@ -66,6 +66,10 @@ command in that dispatch, are read in `ghostactor.cpp` ([ghostactor.md](ghostact
   through the shared codec and dropped when its map stamp is not the current one -- that map's table
   named the id and its mirrors are gone, so there is nothing the sound could mean
   ([entities.md](entities.md)).
+- `PlayLaunchSound`: from `CLIENT_SpawnMissile`, the sound a missile makes as it spawns, where
+  `ComputeLaunchSound` says: on its shooter, on the missile, or from level 2 at the launch point, as
+  the server sends the missile's later sounds to its mirror and the explosion must cut this one
+  there. Left to the server where that sends it, at level 3.
 - `CLIENT_NoteReliableSequence`: declared here, defined in `cl_main.cpp` beside the packet sequence
   state it reads. A snapshot's newest reliable sequence, decoded against the highest received, so a
   reliable tail lost while the reliable stream is quiet is requested. One at or below the highest

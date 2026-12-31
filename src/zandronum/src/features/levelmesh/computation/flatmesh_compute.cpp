@@ -4,6 +4,7 @@
 #include "features/levelmesh/computation/flatmesh_compute.h"
 
 #include <algorithm>
+#include <cstddef>
 
 #include <math.h>
 
@@ -160,16 +161,25 @@ int ComputeStackWalkSlot(int stackSlot)
 	return stackSlot >= 0 ? kFirstStackWalkSlot + stackSlot : -1;
 }
 
-int ComputeStackViewCapacity(int portals)
+int ComputeStackMirrorViews(int portals, int mirrors)
 {
-	return portals > 0 ? portals * kStackNestLevels : 0;
+	if (portals <= 0 || mirrors <= 0) return 0;
+	return std::min(portals * std::min<int>(mirrors, kStackMirrorsCounted) * kStackMirrorChain, (int)kStackMirrorViewsMost);
 }
 
-int ComputeStackPicturesWanted(int capacity, int used, int held)
+int ComputeStackViewCapacity(int portals, int mirrors)
 {
-	int want = capacity / kStackNestLevels;
-	if (used > want) want = used < capacity ? used : capacity;
-	return held > want ? held : want;
+	return portals > 0 ? portals * kStackNestLevels + ComputeStackMirrorViews(portals, mirrors) : 0;
+}
+
+int ComputeStackSlotsOpen(int view, int mirrorUsed, int mirrorViews, int used, int capacity)
+{
+	return view >= 0 && mirrorUsed >= mirrorViews ? used : capacity;
+}
+
+int ComputeStackPicturesWanted(int portals, int used, int held)
+{
+	return std::max(std::max(portals, used), held);
 }
 
 bool ComputeStackNests(int walkPlane, int plane, int depth)
@@ -177,9 +187,20 @@ bool ComputeStackNests(int walkPlane, int plane, int depth)
 	return walkPlane >= 0 && plane == walkPlane && depth < kStackNestLevels;
 }
 
-bool ComputeStackPaintedInPass(int parent, bool mainView, int passSlot)
+bool ComputeStackPaintedInPass(int view, int parent, int passView, int passSlot)
 {
-	return mainView ? parent < 0 : passSlot >= 0 && parent == passSlot;
+	return passView != kNoMirrorView && view == passView && parent == passSlot;
+}
+
+int ComputeSkyViewRange(const std::vector<SkyViewRange> &ranges, int view)
+{
+	for (std::size_t i = 0; i < ranges.size(); i++) if (ranges[i].view == view) return (int)i;
+	return -1;
+}
+
+bool ComputePathMirrored(const int *path, int depth, bool (*portal)(int line))
+{
+	return std::count_if(path, path + depth, [portal](int step) { return step >= 0 && !portal(step); }) % 2 != 0;
 }
 
 int ComputeSkyCaptureLists(int stackViews)
@@ -477,6 +498,22 @@ int ComputeAddMirrorPath(std::vector<std::vector<int> > &paths, const int *path,
 	return (int)paths.size() - 1;
 }
 
+int ComputeSkyboxStep(int record)
+{
+	return kNoMirrorView - 1 - record;
+}
+
+int ComputeSkyboxesUnder(const std::vector<std::vector<int> > &paths, const int *path, int depth, int *out, int max)
+{
+	int n = 0;
+	for (size_t i = 0; i < paths.size() && n < max; i++)
+	{
+		const std::vector<int> &p = paths[i];
+		if ((int)p.size() == depth + 1 && p[depth] < kNoMirrorView && std::equal(path, path + depth, p.begin())) out[n++] = ComputeSkyboxStep(p[depth]);
+	}
+	return n;
+}
+
 void ComputeMirrorSteps(const std::vector<std::vector<int> > &paths, int lineCount, std::vector<int> &out)
 {
 	out.clear();
@@ -484,7 +521,7 @@ void ComputeMirrorSteps(const std::vector<std::vector<int> > &paths, int lineCou
 	{
 		const std::vector<int> &p = paths[i];
 		const int depth = (int)p.size();
-		if (depth < 2) continue;
+		if (depth < 2 || *std::min_element(p.begin(), p.end()) < 0) continue;
 		const int outer = depth == 2 ? -1 : ComputeFindMirrorPath(paths, &p[0], depth - 1);
 		if (depth > 2 && outer < 0) continue;
 		out.push_back(ComputeMirrorViewId(depth - 1, p[0], outer, lineCount));

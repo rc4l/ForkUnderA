@@ -15,6 +15,7 @@
 #endif
 
 #include "features/addon-catalogue/computation/addonfile_compute.h"
+#include "features/fileio/computation/diskfile_compute.h"
 #include "features/fileio/computation/readfile_compute.h"   // [rc4l] ComputeFileText
 #include "features/wad-download/zx_waddownload.h"
 #include "i_system.h"
@@ -39,18 +40,6 @@ namespace
 // different lists and only one of them is the CUSTOM tab.
 const char *const kLastFolder = ".last";
 
-
-bool WriteWholeFile(const std::string &path, const std::string &text)
-{
-	FILE *const fp = fopen(path.c_str(), "wb");
-	if (fp == NULL)
-		return false;
-
-	const bool bOk = text.empty() || (fwrite(text.data(), 1, text.size(), fp) == text.size());
-
-	fclose(fp);
-	return bOk;
-}
 
 // A preset's own folder, with a trailing separator. Empty for a name this refuses.
 std::string FolderFor(const std::string &name)
@@ -219,10 +208,10 @@ bool CustomSave(const CustomEntry &entry)
 
 	CreatePath(folder.c_str());
 
-	if (!WriteWholeFile(folder + "addon.json", CustomAddonJson(entry)))
+	if (!ComputeWriteWholeFile(folder + "addon.json", CustomAddonJson(entry)))
 		return false;
 
-	return WriteWholeFile(folder + "server.cfg", CustomServerCfg(entry));
+	return ComputeWriteWholeFile(folder + "server.cfg", CustomServerCfg(entry));
 }
 
 bool CustomDelete(const std::string &name)
@@ -260,10 +249,10 @@ bool CustomSaveLast(const CustomEntry &entry)
 	if (named.name.empty())
 		named.name = "Last played";
 
-	if (!WriteWholeFile(folder + "addon.json", CustomAddonJson(named)))
+	if (!ComputeWriteWholeFile(folder + "addon.json", CustomAddonJson(named)))
 		return false;
 
-	return WriteWholeFile(folder + "server.cfg", CustomServerCfg(named));
+	return ComputeWriteWholeFile(folder + "server.cfg", CustomServerCfg(named));
 }
 
 CustomEntry CustomLoadLast()

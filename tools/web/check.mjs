@@ -307,6 +307,23 @@ export function iwadKept({ hidden, doom2 }) {
   return doom2 ? '' : 'the engine started without the file';
 }
 
+// [rc4l] The page's downloads kept in window.fuaSaved, as { name, size }, in place of being saved.
+const WATCH_SAVES = `window.fuaSaved = []; HTMLAnchorElement.prototype.click = function () { const { download: name, href } = this; fetch(href).then((r) => r.blob()).then(({ size }) => window.fuaSaved.push({ name, size })); };`;
+
+// [rc4l] A file from a data: address held back until window.fuaLetGo().
+const HOLD_FILE = `{ const real = window.fetch, held = new Promise((go) => { window.fuaLetGo = go; }); window.fetch = async (url, ...more) => { if (String(url).startsWith('data:')) await held; return real(url, ...more); }; }`;
+
+// [rc4l] Why "View WADs" opened while the page loads went wrong, or '': its files, one asked for early not saved on its own, the game starting behind it, or not once it was closed.
+export function wadsRetrieved({ rows, asked, early, begun, saved, off, started }) {
+  if (rows.join() !== 'doom2.wad,link.wad') return `it listed ${rows.join(', ')}`;
+  if (!asked) return 'a file still on its way did not wait for it';
+  if (early.join() !== 'link.wad') return `a file asked for on its way saved ${early.join(', ') || 'nothing'}`;
+  if (begun) return 'the game started behind it';
+  if (saved.map((f) => `${f.name} ${f.size > 0}`).join() !== 'link.wad true,doom2.wad true') return `it saved ${saved.map((f) => `${f.name} (${f.size})`).join(', ')}`;
+  if (!off) return 'its button stayed on with everything saved';
+  return started ? '' : 'the game did not start once it was closed';
+}
+
 // [rc4l] Why a page that lets no Freedoom stand in went wrong, or '': its words, or a button that could be pressed with nothing added.
 export function fileNeeded({ title, button, off }) {
   if (title !== 'This game needs doom2.wad') return `it said "${title}"`;
@@ -338,6 +355,13 @@ export function folderUsed({ said, files }) {
   if (!/Downloading mymod\.wad from your folder/.test(said)) return 'the download did not look in the folder first';
   if (!/Downloaded mymod\.wad/.test(said)) return 'the mod in the folder did not reach the engine';
   return files.includes('fetched.pk3') ? '' : `the folder held ${files.join(', ')} after a download`;
+}
+
+// [rc4l] Why a WAD on the page's own site did not come from it, or '': the site not asked, or its copy not all there.
+export function siteUsed({ said, asked, size }) {
+  if (!asked.some((url) => url.endsWith('/wads/sitemod.wad'))) return 'the page\'s site was not asked for the mod';
+  if (!/Downloaded sitemod\.wad/.test(said)) return 'the mod on the page\'s site did not reach the engine';
+  return size === 12 ? '' : `the engine was given ${size} of its 12 bytes`;
 }
 
 export const CHECKS = [
@@ -668,6 +692,33 @@ export const CHECKS = [
     until: EVAL,
     expect: iwadKept,
   },
+  {
+    name: 'a page\'s files can be taken while they arrive, and the game waits',
+    query: '?',
+    init: `${FREEDOOM_COUNTS} ${HOLD_FILE} ${WATCH_SAVES} ${madeFor({ name: 'Test Link', connect: '127.0.0.1:10666', iwad: 'doom2.wad', freedoom: true, files: [{ name: 'link.wad', url: 'data:application/octet-stream;base64,UFdBRAAAAAAMAAAA', size: 12 }] })}`,
+    evaluate: `(async () => {
+      ${POPUP}
+      const wads = document.getElementById('cache'), all = wads.querySelector('.use'), names = () => window.fuaSaved.map((f) => f.name);
+      document.getElementById('cache-link').click();
+      await until(() => !wads.hidden && wads.querySelectorAll('.wad').length === 2);
+      const link = wads.querySelectorAll('.wad')[1];
+      link.click();
+      await until(() => link.querySelector('.mark.asked'));
+      const asked = !!link.querySelector('.mark.asked') && !names().length;
+      window.fuaLetGo();
+      await until(() => names().length);
+      ${pause(3000)}
+      const rows = [...wads.querySelectorAll('.wad strong')].map((e) => e.textContent), early = names(), begun = !!Module.fuaCommand;
+      all.click();
+      await until(() => names().length === 2 && wads.querySelectorAll('.mark.saved').length === 2);
+      const off = all.disabled;
+      wads.querySelector('.close').click();
+      await until(() => Module.fuaCommand);
+      return { rows, asked, early, begun, saved: window.fuaSaved, off, started: !!Module.fuaCommand };
+    })()`,
+    until: EVAL,
+    expect: wadsRetrieved,
+  },
   // [rc4l] Nothing answers at its address, and the registry asked to pass the join on lists no such server.
   {
     name: 'a page made for an experience loads its files and says why its server could not be joined',
@@ -707,6 +758,23 @@ export const CHECKS = [
     })()`,
     until: EVAL,
     expect: folderUsed,
+  },
+  {
+    name: 'a WAD on the page\'s own site is downloaded from it',
+    evaluate: inPage(`
+      ${CONSOLE_AFTER}
+      const real = window.fetch, asked = [];
+      window.fetch = async (url, options) => {
+        if (!String(url).includes('/wads/')) return real(url, options);
+        asked.push(String(url));
+        return new Response(new TextEncoder().encode('PWAD\\0\\0\\0\\0\\x0c\\0\\0\\0'));
+      };
+      Module.fuaCommand('cl_fua_downloadsites ' + location.origin + '/wads/');
+      const said = await consoleAfter('fua_download sitemod.wad', 3000);
+      const file = FuaHome.find(Module.FS, 'sitemod.wad');
+      return { said, asked, size: file ? Module.FS.stat(file).size : 0 };`),
+    until: EVAL,
+    expect: siteUsed,
   },
   // [rc4l] A browser's OpenAL reports a finished sound's whole length, often a sample short, so the channel took it for cut off and played it again: Doom 2's rocket blast after every BFG ball, its doors, the shotgun's cock; Freedoom's brain cube is one such sound.
   {
@@ -937,6 +1005,63 @@ export const CHECKS = [
     expect: storedQuietly,
   },
   { name: 'a reload keeps what was set before leaving', evaluate: inPage(`Module.fuaCommand('screenblocks');`), until: '"screenblocks" is "9"' },
+  // [rc4l] A page closed in one go never says it is leaving, and lost every setting changed since it loaded.
+  {
+    name: 'a setting is stored within seconds, with no word of leaving',
+    evaluate: inPage(`
+      Module.fuaCommand('screenblocks 8');
+      const kept = async () => { const s = FuaIni.shelf(), [used] = (await s.list()).filter((r) => r.name === 'forkundera.ini'); return used && await s.text(used.id); };
+      for (let i = 0; i < 100 && !/^screenblocks=8$/m.test(await kept()); i++) ${pause(100)}
+      return /^screenblocks=8$/m.test(await kept());`),
+    until: EVAL,
+    expect: (kept) => (kept ? '' : 'ten seconds on it was not in the stored settings'),
+  },
+  // [rc4l] The game takes every key pressed on the page, so without a guard a name typed in the pop-up went to the player's binds and never to its box.
+  {
+    name: 'keys pressed in the settings pop-up stay out of the game',
+    evaluate: inPage(`
+      ${HEAR_CONSOLE}
+      const pressed = async () => { const from = said.length; console.log('check: press ArrowUp'); ${pause(1000)} return said.slice(from).some((l) => l.includes('heard in the game')); };
+      Module.fuaCommand('bind uparrow "echo heard in the game"');
+      ${pause(500)}
+      document.getElementById('ini-link').click();
+      ${pause(1000)}
+      const open = await pressed();
+      document.querySelector('#ini .close').click();
+      const closed = await pressed();
+      Module.fuaCommand('bind uparrow +forward');
+      unhear();
+      return { open, closed };`),
+    until: EVAL,
+    expect: ({ open, closed }) => (open ? 'the game heard a key pressed in the pop-up' : closed ? '' : 'the game heard no key once it was closed'),
+  },
+  {
+    name: 'a UZDoom ini chosen in the game starts it again',
+    init: `addEventListener('load', () => { if (performance.getEntriesByType('navigation')[0].type === 'reload') console.log('the page started again'); });`,
+    evaluate: inPage(`
+      ${pause(1000)}
+      document.getElementById('ini-link').click();
+      ${pause(500)}
+      const held = new DataTransfer(), input = document.querySelector('#ini input[type=file]');
+      held.items.add(new File(['# This file was generated by UZDoom 5.0.1\\n[GlobalSettings]\\nm_sensitivity_x=3\\n[Doom.Player]\\nname=Checker\\n[Doom.Bindings]\\nw=+forward\\nf12=screenshot\\n'], 'player.ini'));
+      input.files = held.files;
+      input.dispatchEvent(new Event('change'));
+      ${pause(500)}
+      document.querySelector('#ini .use').click();`),
+    until: '^\\[log\\] the page started again',
+  },
+  {
+    name: 'the next visit is on that ini too, and the one before it is still there',
+    evaluate: inPage(`
+      ${HEAR_CONSOLE}
+      const name = (await ask('name')).join(' '), binds = (await ask('bind')).join(' ');
+      unhear();
+      const files = (await FuaIni.shelf().list()).sort((a, b) => b.when - a.when).map((r) => r.name);
+      return { name, key: /f12 .?screenshot/i.test(binds), files };`),
+    until: EVAL,
+    expect: ({ name, key, files }) => (!name.includes('Checker') ? `the name was ${name}` : !key ? 'its key was not bound'
+      : files.join() === 'player.ini,forkundera.ini' ? '' : `the files kept were ${files.join(', ')}`),
+  },
   {
     name: 'a recoverable error goes to the console and the loop goes on',
     evaluate: inPage(`${COUNT_FRAMES} Module.fuaCommand('error checking'); frames = 0; ${pause(1000)} return { frames, shown: !document.getElementById('error').hidden };`),

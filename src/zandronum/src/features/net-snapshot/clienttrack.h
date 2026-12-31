@@ -17,7 +17,9 @@
 // Per-client snapshot state: each client is delta'd against `sent`, and its
 // acks fold into `believed` (clienttrack.md, The model).
 
+#include "features/net-snapshot/computation/ack_compute.h"	// [Kaori-Chani] SnapTicSet
 #include "features/net-snapshot/format.h"
+#include "features/net-snapshot/viewpoints.h"	// [Kaori-Chani] SnapViewSet
 #include "features/net-snapshot/computation/interest_compute.h"	// bands, priority hints, constants
 #include "tarray.h"
 
@@ -201,14 +203,6 @@ void TargetStats(unsigned int& enters, bool reset);
 
 
 
-// Where this client looks, one without a view falling back to pure aging.
-struct SnapViewpoint
-{
-	bool		valid;
-	fixed_t		x, y, z;
-	angle_t		angle;
-};
-
 // One datagram's slice of a payload, cut on records so it decodes alone.
 struct SnapChunk
 {
@@ -231,11 +225,12 @@ void ServerLawStats(unsigned int& held, unsigned int& sentPos, unsigned int& sen
 // baseline. `budgetBytes` caps the payload, `frame` is the scheduling clock,
 // `chunks` receives each datagram's slice and sequence (none if nothing was
 // built), and `chunkBytes` caps a datagram (0 or past the budget: one chunk).
+// [Kaori-Chani] `views` is where the client sees from, one with none falling back to pure aging.
 unsigned int BuildDelta(unsigned int client, const SnapEntityState* world,
 	const BYTE* priority, unsigned int worldCount, unsigned int frame,
 	unsigned int gameTic,
 	TArray<SnapChunk>& chunks, TArray<BYTE>& out, unsigned int budgetBytes,
-	unsigned int chunkBytes, const SnapViewpoint& view);
+	unsigned int chunkBytes, const SnapViewSet& views);
 
 // Diagnostics for the priority pass: how many records went out in each tier
 // last frame, and how many dirty entities the budget could not carry.
@@ -357,8 +352,10 @@ void UpdateCullFov(int fovDegrees);
 
 // Queues a branch event for one client during the delta build, bTerminal (a
 // death) sending first on the terminal copies and spacing.
+// [Kaori-Chani] bFar, one past the cull, sends last.
 void QueueEvent(unsigned int client, WORD id, BYTE type,
-	const SnapEntityState& st, unsigned int frame, unsigned int gameTic, bool bTerminal);
+	const SnapEntityState& st, unsigned int frame, unsigned int gameTic, bool bTerminal,
+	bool bFar = false);
 
 // queued/sent/retried are transmissions; the two expiry counts are the ones
 // that matter. expUnsent means the share was too small - the event never got
@@ -391,6 +388,10 @@ bool HeldUnleft(unsigned int id);
 // [Kaori-Chani] Whether a client has acknowledged all of an entity's record as captured, or is no
 // client to wait for (ended.md).
 bool RecordTold(unsigned int client, const SnapEntityState& cur);
+
+// [Kaori-Chani] Joins to `tics` the game tics whose datagrams a client has not acknowledged, in
+// flight or lost, or acknowledged too lately to have walked (ended.md).
+void TicsInDoubt(unsigned int client, SnapTicSet& tics);
 
 // [Kaori-Chani] Those deaths split by whether the state they named shows a sprite or TNT1, each
 // [never sent, cut short], with both kinds by class id, NULL before the first (B.23).

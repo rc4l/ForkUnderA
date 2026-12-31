@@ -35,7 +35,9 @@
 #include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"	// [Doruk-Aksoy] ForgetMemo, MarkMemo
 #include "features/actor-motion/actormotion.h"	// [Doruk-Aksoy] Forget
+#include "features/subtic/subtic.h"	// [Doruk-Aksoy] EnterActorFrame, ForgetActor
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] NoteState, ActionScope, Forget
+#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] SkipsClock, Held, Forget, Serialize
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] kHurtMonsters
 #include "features/decorate-uzdoom/classprops.h"
 #include "features/decorate-uzdoom/computation/decorateprops_compute.h"
@@ -833,6 +835,11 @@ void AActor::Serialize (FArchive &arc)
 	// [Doruk-Aksoy] uzdoom@6d00e4a3f3: what A_ChangeModel and the model flag actions changed, from 4577 on.
 	if (SaveVersion >= 4577)
 		zx::changemodel::Serialize(arc, this);
+	// [Doruk-Aksoy] features/subtic: its carry from kSubTicSaveVersion on; an older save's actors start without one.
+	if (SaveVersion >= zx::subtic::kSubTicSaveVersion)
+		zx::subtic::SerializeActor(arc, this);
+	// [Doruk-Aksoy] features/actor-hold: a held actor's tics left, pose and debts.
+	zx::actorhold::Serialize(arc, this);
 
 	{
 		FString tagstr;
@@ -1010,6 +1017,7 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 				return false;
 			state = NULL;
 			zx::moverecord::Forget (this);	// [Doruk-Aksoy] features/move-record: a hidden actor's move ends too
+			zx::actorhold::Forget (this);	// [Doruk-Aksoy] features/actor-hold: and its hold
 
 			// [BC] If we're playing a game mode in which the map resets, and this is something
 			// that is level spawned, don't destroy it. Instead, put it in a temporary invisibile
@@ -1035,7 +1043,20 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 			prevsprite = -1;
 		}
 		state = newstate;
-		tics = GetTics(newstate);
+		// [Doruk-Aksoy] features/subtic: a fractional frame, or one entered with a carry, rests by its exact time.
+		int subTicCarry = -1;
+		int carryBefore = 0;
+		if (zx::subtic::ActorNeedsSubTic(this, newstate))
+		{
+			carryBefore = zx::subtic::ActorCarry(this);
+			const zx::subtic::FrameTics ft = zx::subtic::EnterActorFrame(this, newstate, zx::decorateuzdoom::IsClientSide(this) ? newstate->GetClientSideTics() : newstate->GetTics());
+			tics = ft.tics;
+			subTicCarry = ft.carry;
+		}
+		else
+			tics = GetTics(newstate);
+		// [Doruk-Aksoy] features/subtic: the frame and its place in the tic, for a report open on this actor.
+		zx::subtic::NotePassed(this, newstate, carryBefore, subTicCarry >= 0);
 		// [Kaori-Chani] features/net-snapshot: the entry and its tic, which a capture dates by.
 		zx::netsnapshot::NoteStateEntry (this);
 		// [Doruk-Aksoy] features/move-record: entering See, Spawn or Idle ends a move's record.
@@ -1103,6 +1124,9 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		// [Kaori-Chani] features/net-snapshot: a mirror at its actor's end goes the way it went.
 		if (bMirrorRuns && zx::netsnapshot::MirrorTakesTurn (this, newstate))
 			return false;
+		// [Doruk-Aksoy] features/subtic: a code pointer or a mirror's turn that jumped started the next frame where this one started, so only a frame it left keeps its carry.
+		if (subTicCarry >= 0 && state == newstate)
+			zx::subtic::SetActorCarry(this, subTicCarry);
 		newstate = newstate->GetNextState();
 
 		// [BB] Workaround to break client side infinite loops in DECORATE definitions.
@@ -2056,6 +2080,7 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 	if (zx::sticky::TryBegin (mo, line, target))
 		return;
 	zx::netsnapshot::NoteMissileEnded (mo, target);
+	zx::actorhold::Forget (mo);	// [Doruk-Aksoy] features/actor-hold: its hold ends before its death states
 	// [rc4l] features/decals: how it was moving, for an angled mark, before the velocity is thrown away.
 	const fixed_t fuaVelX = mo->velx, fuaVelY = mo->vely, fuaVelZ = mo->velz;
 
@@ -2272,6 +2297,7 @@ bool AActor::FloorBounceMissile (secplane_t &plane)
 		if (!(BounceFlags & BOUNCE_MBF)) // Heretic projectiles die, MBF projectiles don't.
 		{
 			flags |= MF_INBOUNCE;
+			zx::actorhold::Forget (this);	// [Doruk-Aksoy] features/actor-hold: its hold ends before its death states
 			SetState (FindState(NAME_Death));
 			flags &= ~MF_INBOUNCE;
 			return false;
@@ -3691,7 +3717,8 @@ void P_ZMovement (AActor *mo, fixed_t oldfloorz, fixed_t oldceilingz)
 	if ((mo->flags & MF_FLOAT) && !(mo->flags2 & MF2_DORMANT) && mo->target &&
 		( NETWORK_InClientMode() == false ))
 	{	// float down towards target if too close
-		if (!(mo->flags & (MF_SKULLFLY | MF_INFLOAT)))
+		// [Doruk-Aksoy] features/actor-hold: nor while held.
+		if (!(mo->flags & (MF_SKULLFLY | MF_INFLOAT)) && !zx::actorhold::Held(mo))
 		{
 			dist = mo->AproxDistance(mo->target);
 			delta = (mo->target->z + (mo->height>>1)) - mo->z;
@@ -5389,6 +5416,13 @@ void AActor::Tick ()
 		Destroy();
 		return;
 	}
+	// [Doruk-Aksoy] features/actor-hold: a held actor's state clock stands still, its movement above having run.
+	if ((fua_flags & FUAF_HELD) && zx::actorhold::SkipsClock(this))
+	{
+		if (measureTraffic)
+			NETTRAFFIC_AddActorTraffic(this, NETWORK_StopTrafficMeasurement());
+		return;
+	}
 	if ((flags7 & MF7_HANDLENODELAY) && !(flags2 & MF2_DORMANT))
 	{
 		flags7 &= ~MF7_HANDLENODELAY;
@@ -5817,6 +5851,13 @@ AActor *AActor::StaticSpawn (const PClass *type, fixed_t ix, fixed_t iy, fixed_t
 	FState *st = actor->SpawnState;
 	actor->state = st;
 	actor->tics = clientSide ? st->GetClientSideTics() : st->GetTics();
+	// [Doruk-Aksoy] features/subtic: a fractional spawn frame, or a class with speeds, times the spawn frame exactly.
+	if (zx::subtic::ActorNeedsSubTic(actor, st))
+	{
+		const zx::subtic::FrameTics ft = zx::subtic::EnterActorFrame(actor, st, actor->tics);
+		actor->tics = ft.tics;
+		zx::subtic::SetActorCarry(actor, ft.carry);
+	}
 	
 	actor->sprite = st->sprite;
 	actor->frame = st->GetFrame();
@@ -6054,13 +6095,14 @@ void AActor::HandleSpawnFlags ()
 	}
 	if (SpawnFlags & MTF_FRIENDLY)
 	{
-		flags |= MF_FRIENDLY;
-		// Friendlies don't count as kills!
-		if (flags & MF_COUNTKILL)
+		// [Doruk-Aksoy] uzdoom@cd6bf3eb96: asked before the thing turns friendly, since a +FRIENDLY class was never counted.
+		if (CountsAsKill())
 		{
-			flags &= ~MF_COUNTKILL;
 			level.total_monsters--;
 		}
+		flags |= MF_FRIENDLY;
+		// Friendlies don't count as kills!
+		flags &= ~MF_COUNTKILL;
 	}
 	// [Doruk-Aksoy] features/udmf-keys: UZDoom's nocount takes the thing out of the kill and item counts.
 	if (SpawnFlags & MTF_NOCOUNT)
@@ -6286,6 +6328,9 @@ void AActor::Destroy ()
 	zx::actormotion::Forget( this );
 	// [Doruk-Aksoy] features/move-record: and its move's record.
 	zx::moverecord::Forget( this );
+
+	// [Doruk-Aksoy] features/subtic: and its carry.
+	zx::subtic::ForgetActor( this );
 
 	// [MGOOOOOO] features/sticky: its stick ends, and its host counts it no more.
 	zx::sticky::Forget( this );

@@ -246,6 +246,10 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24112, 1, "UnlaggedReconcile" },
 	{ 24114, 1, "TagActive" },
 	{ 24116, 3, "VelIntercept" },
+	{ 24120, 2, "fua_SetAnimSpeed" },
+	{ 24121, 1, "fua_GetAnimSpeed" },
+	{ 24122, 2, "fua_SetMinAnimTics" },
+	{ 24123, 1, "fua_GetMinAnimTics" },
 	{ 24131, 2, "fua_KeyEvent" },
 	{ 24132, 1, "fua_KeyHeld" },
 	{ 24133, 1, "fua_CaptureKeys" },
@@ -263,6 +267,10 @@ const FunctionArgs kFunctionArgs[] = {
 	{ 24146, 1, "fua_IsRef" },
 	{ 24160, 3, "fua_SetPointer" },
 	{ 24221, 1, "fua_LevelExitInfo" },
+	{ 24223, 2, "fua_HoldActor" },
+	{ 24224, 1, "fua_GetActorHold" },
+	{ 24225, 2, "fua_GetStateSprite" },
+	{ 24226, 2, "fua_GetStateFrame" },
 };
 const int kFunctionArgsCount = int(sizeof(kFunctionArgs) / sizeof(kFunctionArgs[0]));
 

@@ -265,6 +265,14 @@ void SetScissor(Diligent::IDeviceContext *ctx, const Diligent::Rect &rect, Dilig
 	ctx->SetScissorRects(1, &api, targetW, targetH);
 }
 
+void BindTargets(Diligent::IDeviceContext *ctx, Diligent::Uint32 count, Diligent::ITextureView **colors, Diligent::ITextureView *depth)
+{
+	ctx->SetRenderTargets(count, colors, depth, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	// [Doruk-Aksoy] Past any target's size.
+	const Diligent::Rect whole(0, 0, 32767, 32767);
+	ctx->SetScissorRects(1, &whole, 0, 0);
+}
+
 void CreateDeviceTexture(const Diligent::TextureDesc &desc, const Diligent::TextureData *data, Diligent::ITexture **out, const char *madeName)
 {
 	ZX_ZONE("gpu/make_texture");   // [rc4l] a texture made, and its pixels uploaded when it has them

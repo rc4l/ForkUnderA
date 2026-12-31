@@ -58,11 +58,13 @@ never reads what that tic is changing.
   leaves the frames' pool to them. Each chunk gathers into a part of its own and the parts are joined in order
   (`features/jobs/computation/joinparts_compute`, `ComputeOrderChunks`), so every list is the
   one a single thread makes; the few actors with no id get theirs after the join, in thinker order.
-  The actor records are taken across the job pool. A netgame client makes no scan (`ComputePrescanWanted`): its fill
-  never trusts one, and its tics run inline, so a scan there only held its frames back. A client whose tics run on
-  the game thread (`fua_client_gamethread`) scans and trusts the map half (`ComputeMapScanUntrusted`), not the
-  actors' while ghost mirrors are relinked at each fill (`ComputeActorScanUntrusted`); a server write it parses
-  after the scan (`features/net-client` `NoteMapWrite`, the stamp's `mapWrites`) voids that fill's trust, and any server
+  The actor records are taken across the job pool. A netgame client whose tics run inline makes no scan
+  (`ComputePrescanWanted`): its fill never trusts one, so a scan there only held its frames back. A client whose tics
+  run on the game thread (`fua_client_gamethread`, the default) scans and trusts the map half
+  (`ComputeMapScanUntrusted`), not the actors' while ghost mirrors are relinked at each fill
+  (`ComputeActorScanUntrusted`); a server write it parses after the scan (`features/net-client` `NoteMapWrite`, the
+  stamp's `mapWrites`) voids that fill's trust, as does any change noted since (the stamp's `notes`), which an actor the
+  parse spawns may make (scenario netskyboxwall) and a map reset does (`NoteMapLoaded`, scenario netresettotals), and any server
   packet it parses after the scan (`CopyPackets`, the stamp's `packets`) voids the actors' half and its pre-taken
   records, since a legacy command sets an actor's state or moves it. Its fill lists the changed
   sectors, sides and lines and the sides holding decals from their logs itself, as a tic's end does
@@ -152,6 +154,7 @@ never reads what that tic is changing.
   `v_blend.cpp` `V_PlayerBlendLayers` (the screen blends one by one, added again by `AddScreenBlend`), and
   `g_shared/a_quake.cpp` `FQuakeState` with `StaticGetQuakes` and `StaticQuakeIntensities`, so a frame sums
   the quakes at its own point through the tic.
+- `fua_copy_monsters` prints where each living monster stands and between which places the last copied tic draws it.
 - `fua_copy_check` ignores the seen bits the walks set on the live map (`ML_MAPPED`, `SECF_DRAWN`); `fua_seen_count`
   counts them, which `fuactl fixture seencheck` holds above zero on Vulkan alone. While it is on, a view GL does not
   draw moves the live game too (`CopyCheckOn`), so the blends are still held to the interpolations.
@@ -230,7 +233,11 @@ Seams:
 - `net/receive` (Main), `network.cpp`
 - `net/send` (Main), `network.cpp`
 - `net/server_tick` (Main), `sv_main.cpp`
+- `render/flush_textures` (Main), `features/hwrender/diligent/dgpipelines.cpp`
 - `render/pairasks` (Main), `features/hwrender/diligent/dgpipelines.cpp`
+- `render/scene` (Main), `features/hwrender/diligent/dgscene.cpp`
+- `render/slot_report` (Main), `features/hwrender/diligent/dgpipelines.cpp`
+- `render/upload` (Main), `features/hwrender/diligent/dgupload.cpp`
 - `sky/map` (Main), `r_sky.cpp`
 - `sound/channels` (GameData), `s_sound.cpp`
 - `sound/deferred` (Handoff), `s_sound.cpp`
@@ -252,4 +259,5 @@ Handed to the handoff, by helper:
 - `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `features/view-fog/viewfog.cpp`, `s_sound.cpp`
 - `QueuedForHandoff`: `am_map.cpp`, `c_console.cpp`, `features/music-cache/musiccache.cpp`, `menu/menu.cpp`, `r_data/r_translate.cpp`, `r_sky.cpp`, `r_utility.cpp`, `s_sound.cpp`
 - `RunOrQueue`: `features/actormaterials/actormaterials.cpp`, `features/wad-folders/zx_wadfolders.cpp`, `p_conversation.cpp`, `p_user.cpp`
+- `RunOrQueueFor`: `c_cmds.cpp`, `features/hwrender/diligent/dgdiag.cpp`, `features/hwrender/diligent/dgtexture.cpp`
 <!-- boundary:end -->

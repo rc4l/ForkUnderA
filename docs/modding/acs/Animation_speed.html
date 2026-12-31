@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation speed in ACS · FUA modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../acs/View_fog.html">View fog in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Intercept.html">Leading a moving target in ACS</a></li><li><a href="../acs/Actor_motion.html">Actor motion in ACS</a></li><li><a href="../acs/Monster_moves.html">Monster moves in ACS</a></li><li><a href="../acs/Holding_actors.html">Holding actors still in ACS</a></li><li><a href="../acs/Naming_actors.html">Naming actors: references, indices, TIDs and net IDs</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/Level_exits.html">Level exits in ACS</a></li><li><a href="../acs/Leaving_players.html">Leaving players in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Key_input.html">Key input in ACS</a></li><li><a href="../acs/User_cvars.html">User cvars read by actors</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — reverse gravity</h2><ul><li><a href="../decorate/REVERSEGRAVITY.html">REVERSEGRAVITY</a></li><li><a href="../decorate/REVERSEGRAVITYKEEPSPRITE.html">REVERSEGRAVITYKEEPSPRITE</a></li></ul></div><div class="nav-group"><h2>DECORATE — effects</h2><ul><li><a href="../decorate/FUA_EFFECT.html">FUA_EFFECT</a></li><li><a href="../decorate/A_ClientsideACSExecute.html">A_ClientsideACSExecute</a></li><li><a href="../decorate/ClientSetup.html">ClientSetup</a></li></ul></div><div class="nav-group"><h2>DECORATE — monster moves</h2><ul><li><a href="../decorate/FUA_RECORDSTATEBITS.html">FUA_RECORDSTATEBITS</a></li><li><a href="../decorate/FUA_SMARTCHASE.html">FUA_SMARTCHASE</a></li><li><a href="../decorate/FUA_SMOOTHSTEPS.html">FUA_SMOOTHSTEPS</a></li><li><a href="../decorate/A_fua_Chase.html">A_fua_Chase</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li><li><a href="../decorate/PainThreshold.html">PainThreshold</a></li><li><a href="../decorate/Property_constants.html">Constants in integer properties</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — missiles</h2><ul><li><a href="../decorate/Unlagged_missiles.html">Unlagged missiles</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor data</h2><ul><li><a href="../decorate/Actor_data.html">Actor data in DECORATE</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/FUABROWS.html">FUABROWS</a></li><li><a href="../lumps/Online_menu_samples.html">Sample looks for the online menu</a></li><li><a href="../lumps/FUAHEADR.html">FUAHEADR</a></li><li><a href="../lumps/FUASYNC.html">FUASYNC</a></li><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div><div class="nav-group"><h2>Other</h2><ul><li><a href="../acs/Animation_speed.html" class="active" aria-current="page">Animation speed in ACS</a></li><li><a href="../decorate/Frame_timing.html">Frame timing</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="animation-speed-in-acs">Animation speed in ACS</h1>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>ZandroX behaviour.</strong> These functions exist only on ZandroX; elsewhere they return 0.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Number</th>
+<th>Function</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24120</td>
+<td><code>fua_SetAnimSpeed(str phase, fixed speed [, int id [, str weapon]])</code></td>
+<td>whether the speed was set</td>
+</tr>
+<tr>
+<td>24121</td>
+<td><code>fua_GetAnimSpeed(str phase [, int id [, str weapon]])</code></td>
+<td>the actor's own speed for the phase, 1.0 when it has none</td>
+</tr>
+<tr>
+<td>24122</td>
+<td><code>fua_SetMinAnimTics(str phase, fixed tics [, int id [, str weapon]])</code></td>
+<td>whether the minimum was set</td>
+</tr>
+<tr>
+<td>24123</td>
+<td><code>fua_GetMinAnimTics(str phase [, int id [, str weapon]])</code></td>
+<td>the minimum run the phase is held to, its own or its class's</td>
+</tr>
+</tbody>
+</table>
+<h2 id="usage">Usage</h2>
+<p>They are DECORATE's <code>A_fua_SetAnimSpeed</code> for scripts: an actor's own speed for a phase of its
+frames, such as <code>"See"</code>, <code>"Missile"</code> or a weapon's <code>"Fire"</code> (<a href="../decorate/Frame_timing.html">Frame
+timing</a> lists the phases):</p>
+<pre><code>fua_SetAnimSpeed( "Missile", 2.0, 31 );                   // the actor with tid 31 attacks twice as fast
+fua_SetAnimSpeed( "*", 0.5, ref );                        // everything it does at half speed, by actor reference
+fixed s = fua_GetAnimSpeed( "Missile" );                  // the activator's own Missile speed
+fua_SetAnimSpeed( "Fire", 2.0, 0, "Shotgun" );            // the activator's Shotgun fires twice as fast, its other weapons not
+</code></pre>
+<ul>
+<li><strong>The actor</strong>: <code>id</code> is a tid or an <a href="Actor_handles.html">actor reference</a>,
+0 or left out for the activator. A tid names its first actor.
+No actor: <code>fua_SetAnimSpeed</code> returns false and <code>fua_GetAnimSpeed</code> 0.</li>
+<li><strong>The weapon</strong>: a weapon class names that weapon in the actor's inventory, and the speed is the
+weapon's own, so it reaches only that weapon's layers and stays with it when the player switches away and back.
+A class that is not a weapon, or one the actor does not hold, is no actor.</li>
+<li><strong>The speed</strong> divides each frame's time: 2.0 twice as fast, 0.5 half speed, 1.0 clears it. It runs
+from 0.05 to 20; 0 or less is refused.</li>
+<li><strong>The phase</strong> is a phase name or <code>"*"</code> for every phase; an unknown name is refused.
+<code>fua_GetAnimSpeed</code> reads one phase, so <code>"*"</code> reads 1.0.</li>
+<li><strong>It multiplies</strong> with the speed the actor's class sets with <code>fua_AnimSpeed</code>, which
+<code>fua_GetAnimSpeed</code> does not include. A player's speeds reach the weapon it holds.</li>
+<li>Savegames keep it.</li>
+</ul>
+<h2 id="minimum-runs">Minimum runs</h2>
+<p>A speed never makes a phase's run shorter than its minimum: 1 tic, or what the class sets with
+<code>fua_MinAnimTics</code> (<a href="../decorate/Frame_timing.html#minimum-runs">Frame timing</a>).
+<code>fua_SetMinAnimTics</code> sets one actor's or held weapon's own minimum in its place, by the same
+<code>id</code> and <code>weapon</code> arguments:</p>
+<pre><code>fua_SetMinAnimTics( "Select", 0.0, 0, "Shotgun" );        // the activator's Shotgun may rise as fast as its speed says
+fua_SetMinAnimTics( "Fire", 4.0, 31 );                    // tid 31's Fire never plays in under 4 tics
+fua_SetMinAnimTics( "*", -1.0, 31 );                      // back to its class's minimums
+</code></pre>
+<ul>
+<li>A negative value clears it, so the class's minimum holds again. <code>"*"</code> sets every phase.</li>
+<li><code>fua_GetMinAnimTics</code> reads the minimum the phase is held to: the actor's own, else its class's;
+-1.0 for no actor, <code>"*"</code> or an unknown phase.</li>
+<li>A weapon's layers take the weapon's own minimum, then the player's, then the class's.</li>
+<li>A minimum only holds a speed back: with no speed above 1 it changes nothing.</li>
+</ul>
+<p class="callout"><span class="callout-tag">Caution</span>Lowering a minimum is the one setting here that can break a
+weapon or monster. Under 1 tic a speed may run a phase's frames, and every code pointer in them, several times in one
+tic: a weapon fires that many shots a tic, sounds pile up, and refire, ammo and ready checks see it fire faster than
+its author ever tested. 0 removes the limit outright. Lower it only for phases whose frames are safe to run that fast,
+such as a Select or Deselect that only moves the weapon, and pair it with a speed you have tried in a game.</p>
+
+<p>ACC users include <a href="fua.acs"><code>fua.acs</code></a> in place of <code>zcommon.acs</code> for the names
+(<a href="../index.html#compiling-acs-zt-bcc-or-acc">Compiling ACS</a>).</p>
+<h2 id="online">Online</h2>
+<ul>
+<li><strong>Server scripts</strong> set the speed or minimum on the server, and every client gets it with the actor:
+monsters and other actors, a player, and the weapons a player holds (8 held weapons with values of their own at most,
+the weapon in hand and the one being raised first; a ninth reaches clients only once one of those is back to normal).
+A speed an actor's own frame sets with <code>A_fua_SetAnimSpeed</code> on the server is sent the same way, and both
+survive a savegame and a return to a hub's map.</li>
+<li><strong>Clientside scripts</strong> set it only on actors that client spawned itself, on that client alone. A set on
+anything the server sends, the client's own player and the weapons it holds included, is refused: the function
+returns false and the console says so once.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>Each example is a whole library: compile it with zt-bcc, add it to <code>LOADACS</code> and run its scripts with
+<code>pukename</code>.</p>
+<p>An imp set walking twice as fast by tid, and its speed read back by actor reference:</p>
+<pre><code class="language-bcs">#library &quot;fuaanim&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;FastImp&quot; ( void ) {
+   fua_SetAnimSpeed( &quot;See&quot;, 2.0, 31 );
+   int ref = fua_GetActorHandle( 31 );
+   Log( s: &quot;imp walks at &quot;, f: fua_GetAnimSpeed( &quot;See&quot;, ref ) );
+}
+</code></pre>
+<!-- example
+pukename FastImp => /imp walks at 2\b/
+-->
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../decorate/Frame_timing.html">Frame timing</a></li>
+<li><a href="Actor_handles.html">Actor handles in ACS</a></li>
+</ul>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../MBF21.html"><span>Previous</span>MBF21</a><a class="pn next" href="../decorate/Frame_timing.html"><span>Next</span>Frame timing</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Animation_speed.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l2"><a href="#minimum-runs">Minimum runs</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#see-also">See also</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

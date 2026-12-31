@@ -99,7 +99,9 @@
 #include "computation/playerskin_compute.h"
 #include "computation/inventoryselect_compute.h"	// [rc4l] ComputeSelectsInventory, ComputeInventoryBarTics
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Forget
+#include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] Held, Forget, WakesLater
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] Hates
+#include "features/player-leaving/playerleaving.h"
 #include "features/tic-pain/ticpain.h"	// [Doruk-Aksoy] Waits, NoteHit
 
 // [BC] Ugh.
@@ -439,6 +441,7 @@ void AActor::Die (AActor *source, AActor *inflictor, int dmgflags)
 {
 	MCP_SimTrace_Kill (this, source); // [ForkUnderA] sim tracer anchor (no-op unless FUA_MCP_BRIDGE)
 	zx::moverecord::Forget (this);	// [Doruk-Aksoy] features/move-record: a dead monster's move ends unrestored
+	zx::actorhold::Forget (this);	// [Doruk-Aksoy] features/actor-hold: and its hold ends, before its death states
 	// [BB] Potentially get rid of some corpses. This isn't necessarily client-only.
 	//CLIENT_RemoveMonsterCorpses();
 
@@ -1241,7 +1244,8 @@ bool P_TriggerPainChance (AActor *target, FName mod, bool forcedPain, bool sends
 	if (felt != NULL)
 		*felt = true;
 	FState *painstate = target->FindState(NAME_Pain, (mod == NAME_Electric || stateType == NAME_None) ? mod : stateType);
-	if (painstate != NULL)
+	// [Doruk-Aksoy] features/actor-hold: a held actor feels it and shows nothing.
+	if (painstate != NULL && !zx::actorhold::Held(target))
 	{
 		flinched = true;
 		if (sends)
@@ -1251,6 +1255,17 @@ bool P_TriggerPainChance (AActor *target, FName mod, bool forcedPain, bool sends
 	if (mod == NAME_PoisonCloud && (target->flags3 & MF3_ISMONSTER) && pr_poison() < 128)
 		target->Howl();
 	return flinched;
+}
+
+// [Doruk-Aksoy] A hit wakes a monster asleep in its Spawn state, a held one (features/actor-hold) once it is released.
+static void WakeByHit (AActor *target)
+{
+	if (target->state != target->SpawnState || target->Cls().SeeState == NULL || zx::actorhold::WakesLater(target))
+		return;
+	// [BB] If we are the server, tell clients about the state change.
+	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+		SERVERCOMMANDS_SetThingState( target, STATE_SEE );
+	target->SetState (target->Cls().SeeState);
 }
 
 // [MGOOOOOO] The hit itself, which P_DamageMobj wraps so the sim trace's journal sees what each hit did.
@@ -2018,7 +2033,8 @@ thrust:
 
 	woundstate = target->FindState(NAME_Wound, mod);
 	// [BB] The server takes care of this.
-	if ( (woundstate != NULL) && ( NETWORK_InClientMode() == false ) )
+	// [Doruk-Aksoy] features/actor-hold: nor does a held one go to its wound state.
+	if ( (woundstate != NULL) && ( NETWORK_InClientMode() == false ) && !zx::actorhold::Held(target) )
 	{
 		int woundhealth = RUNTIME_TYPE(target)->Meta.GetMetaInt (AMETA_WoundHealth, 6);
 
@@ -2066,7 +2082,7 @@ dopain:
 				{
 					justhit = true;
 					FState *painstate = target->FindState(NAME_Pain, mod);
-					if (painstate != NULL)
+					if (painstate != NULL && !zx::actorhold::Held(target))	// [Doruk-Aksoy] features/actor-hold
 					{
 						// If we are the server, tell clients about the state change.
 						if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -2088,7 +2104,7 @@ dopain:
 			{
 				justhit = true;
 				FState *painstate = target->FindState(NAME_Pain, PainStateType(inflictor, mod));
-				if (painstate != NULL)
+				if (painstate != NULL && !zx::actorhold::Held(target))	// [Doruk-Aksoy] features/actor-hold
 				{
 					// If we are the server, tell clients about the state change.
 					if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -2117,14 +2133,7 @@ dopain:
 		if (source == target->target)
 		{
 			target->threshold = target->Ext().DefThreshold;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
-			if (target->state == target->SpawnState && target->Cls().SeeState != NULL)
-			{
-				// [BB] If we are the server, tell clients about the state change.
-				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-					SERVERCOMMANDS_SetThingState( target, STATE_SEE );
-
-				target->SetState (target->Cls().SeeState);
-			}
+			WakeByHit(target);
 		}
 		else if (source != target->target && target->OkayToSwitchTarget (source))
 		{
@@ -2142,14 +2151,7 @@ dopain:
 			}
 			target->target = source;
 			target->threshold = target->Ext().DefThreshold;	// [Doruk-Aksoy] uzdoom@62afe5f0a9
-			if (target->state == target->SpawnState && target->Cls().SeeState != NULL)
-			{
-				// If we are the server, tell clients about the state change.
-				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-					SERVERCOMMANDS_SetThingState( target, STATE_SEE );
-
-				target->SetState (target->Cls().SeeState);
-			}
+			WakeByHit(target);
 		}
 	}
 
@@ -2748,6 +2750,17 @@ void PLAYER_SetTeam( player_t *pPlayer, ULONG ulTeam, bool bNoBroadcast )
 void PLAYER_SetSpectator( player_t *pPlayer, bool bBroadcast, bool bDeadSpectator )
 {
 	AActor	*pOldBody;
+
+	// [Doruk-Aksoy] features/player-leaving: an event script that makes the leaving player spectate changes nothing.
+	if ( zx::playerleaving::IsLeaving( pPlayer - players ))
+		return;
+
+	// [Doruk-Aksoy] Before a skull's old body comes back, since the skull has the inventory.
+	if ( bDeadSpectator == false )
+	{
+		zx::playerleaving::BeforeLeaving( pPlayer - players, zx::playerleaving::ComputeLeavesGame( pPlayer->bSpectating, pPlayer->bDeadSpectator ),
+			zx::playerleaving::WHY_SPECTATE );
+	}
 
 	// Already a spectator. Check if their spectating state is changing.
 	if ( pPlayer->bSpectating == true )

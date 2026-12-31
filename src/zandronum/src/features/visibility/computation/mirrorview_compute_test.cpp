@@ -25,6 +25,45 @@ SheenWall Wall(float x1, float x2, float bottom, float top)
 
 } // namespace
 
+// [Doruk-Aksoy] SSNX MAP16: a window frame's edge, a unit out past the glass, shut off the whole view of the mirror beside it.
+TEST(MirrorView, AMirrorsWalkSkipsLinesBetweenItsEyeAndTheGlass)
+{
+	const MirrorLine glass = { 0, 100 * kUnit, 100 * kUnit, 100 * kUnit };   // [Doruk-Aksoy] y = 100, its front below
+	const long long eyeX = 50 * kUnit, eyeY = 200 * kUnit;
+	const auto skips = [&](int x1, int y1, int x2, int y2)
+	{
+		const MirrorLine l = { x1 * kUnit, y1 * kUnit, x2 * kUnit, y2 * kUnit };
+		return ComputeMirrorSkipsLine(l, glass, eyeX, eyeY);
+	};
+	EXPECT_TRUE(skips(0, 100, 100, 100));      // [Doruk-Aksoy] the glass itself, or a line along it
+	EXPECT_TRUE(skips(0, 150, 100, 160));
+	EXPECT_FALSE(skips(0, 50, 100, 40));
+	EXPECT_TRUE(skips(0, 100, 0, 150));        // [Doruk-Aksoy] from the glass's end, by its other end
+	EXPECT_FALSE(skips(100, 50, 100, 100));
+	EXPECT_TRUE(skips(-10, 95, 110, 215));     // [Doruk-Aksoy] across the plane, between the eye and the glass
+	EXPECT_FALSE(skips(-10, 50, -20, 150));    // [Doruk-Aksoy] across it off to a side, the eye and the glass on one side of it
+	EXPECT_FALSE(skips(50, 50, 50, 150));      // [Doruk-Aksoy] through the glass
+	EXPECT_FALSE(skips(0, 90, 0, 150));        // [Doruk-Aksoy] past either end of the glass, by its other end
+	EXPECT_FALSE(skips(100, 90, 100, 150));
+}
+
+// [Doruk-Aksoy] Through a line portal the same of its destination, here along y = 0 facing south, whose near side a two-sided one shows the eye north of it.
+TEST(MirrorView, APortalsWalkSkipsWhatLiesOnOrBehindItsDestination)
+{
+	const auto hides = [](int x1, int y1, int x2, int y2, int eyeX)
+	{
+		const MirrorLine l = { x1 * kUnit, y1 * kUnit, x2 * kUnit, y2 * kUnit }, destination = { 0, 0, 128 * kUnit, 0 };
+		return ComputeMirrorSkipsLine(l, destination, eyeX * kUnit, 100 * kUnit);
+	};
+	EXPECT_TRUE(hides(0, 0, 128, 0, 64));
+	EXPECT_TRUE(hides(0, 0, 64, 40, 64));      // [Doruk-Aksoy] a wall meeting it from the eye's side, which would block the view
+	EXPECT_TRUE(hides(64, 40, 128, 0, 64));
+	EXPECT_FALSE(hides(0, 0, 0, -128, 64));
+	EXPECT_FALSE(hides(128, -128, 128, 0, 64));
+	EXPECT_TRUE(hides(128, 50, 128, -50, 300));   // [Doruk-Aksoy] across its end, by where the eye stands
+	EXPECT_FALSE(hides(128, 50, 128, -50, 64));
+}
+
 TEST(MirrorView, AStraightMirrorReflectsTheEyeHalfAUnitBeyondIt)
 {
 	long long x, y;

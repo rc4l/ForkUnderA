@@ -204,6 +204,8 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			FuzzFill(r, &sv, sizeof(sv));
 			if (FuzzRand(r) & 1)
 				e.syncSet = 0;
+			// [Doruk-Aksoy] A phase and carry on about half, a phase in range as a writer makes it (v54).
+			e.subPhase = (FuzzRand(r) & 1) ? (BYTE)(1 + FuzzRand(r) % 31) : (BYTE)0;
 			const DWORD groups = (FuzzRand(r) & SNAPGRP_GROUPMASK) | SNAPGRP_POS;
 			const bool bEnter = (kind <= 1);
 			const WORD target = (bEnter && (kind == 0)) ? (WORD)(1 + FuzzRand(r) % 4000) : 0;
@@ -228,7 +230,8 @@ static SNAP_FUZZ_NOINLINE SnapFuzzSeed FuzzSeedPayload(SnapFuzzRng& r,
 			const unsigned int vf = (CarriesVelFrac(mask, pFrac) ? SNAP_ENTER_VELFRAC_BYTES : 0)
 				+ (CarriesSpawnAge(mask, e) ? SNAP_ENTER_SPAWNAGE_BYTES : 0)
 				+ (CarriesFlight(mask, pFrac) ? SNAP_ENTER_FLIGHT_BYTES : 0)
-				+ (CarriesHead(mask, e) ? SNAP_RECORD_HEAD_BYTES : 0);
+				+ (CarriesHead(mask, e) ? HeadBytes(e.headAge) : 0)
+				+ (CarriesSubTic(mask, e) ? SNAP_RECORD_SUBTIC_BYTES : 0);
 			// [Kaori-Chani] The mask's bytes, an enter's second and third among them, then the
 			// classId's target bit and APPEAR's wide flag past them.
 			const unsigned int mb = RecordMaskBytes(mask);

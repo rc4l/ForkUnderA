@@ -36,6 +36,14 @@ A link can name a game the player has to bring, since a commercial IWAD is never
 
 `stage.mjs` writes those three lists into `data/iwads.json`.
 
+### The player's settings
+
+Every settings file a player has used is kept in their browser, and each page starts on the one it was last on. "Upload an ini" under the game opens the list, where they can switch, rename, download or delete one, or bring one from ForkUnderA, Zandronum, UZDoom or GZDoom (`web/ini.js` decides, `web/inidialog.js` draws, `web/iniformat.js` converts).
+
+### The game's own files
+
+"View WADs" under the game lists the IWAD and files the engine starts on, the player's own copy included, and saves them from the page's memory (`web/cache.js` decides, `web/cachedialog.js` draws). One still downloading is saved once it is here. `web/popup.js` is the window it shares with "Upload an ini", and the game starts once neither is open.
+
 ### A page made for one experience
 
 A site can write an experience into its copy of `index.html`, and the page then starts straight into that server (`web/experience.js`). [forkundera-game-server](https://github.com/rc4l/forkundera-game-server) makes these pages for its `/play/` links:
@@ -48,7 +56,8 @@ A site can write an experience into its copy of `index.html`, and the page then 
 ```
 
 - `files` are in the order the server loads them, and are served from the page's own origin.
-- `iwad` is asked for as above, with `freedoom` in place of `&freedoom=0`.
+- `iwad` is asked for as above, with `freedoom` in place of `&freedoom=0`. A free one can be among `files` instead, and is then loaded as the game.
+- `"ini": { "id": "gvh/player.ini", "text": "..." }` gives a player settings to start on, over their own, the first time. Pages with the same `id` share the file from then on, and all others share another.
 - The engine is started with `-connect` and `-joinlink <name>`. A link's player arrives spectating and asks to join at once, so a game that can't take them yet puts them in line. A join that fails opens the server browser on the reason.
 - The page's own files can sit in another folder, named by a `<base href>`.
 

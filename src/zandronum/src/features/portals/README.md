@@ -18,16 +18,21 @@ types 3 and 4) hides its flat, as UZDoom's zero alpha does, and shows its origin
 horizon (`features/horizon`): a horizon portal's where they stand, a plane portal's each its height's distance above
 or below the eye, and a sky plane of the origin's as sky. A wall copying one shows it the same way. A stacked view
 shows the stacks on its own plane that it looks into, up to `kStackNestLevels` (4) views deep, each a slot of its own
-painted in its parent's pass; a stack on the other plane inside one is not drawn, as UZDoom's `screen->instack` skips it. Plane flags change
+painted in its parent's pass; a stack on the other plane inside one is not drawn, as UZDoom's `screen->instack` skips it. A skybox's picture shows
+the stacks standing in it the same way, on both planes, from the skybox's eye, and a line mirror's reflection or a line
+portal's view those it looks into and those in the skyboxes it shows; a sky drawn smaller than the frame
+(`fua_dg_skyportal_scale`) shows none, nor does a ray-traced mirror (`fua_dg_rtmirrors`). Plane flags change
 nothing drawn yet, since UZDoom heeds them on linked portals alone. Linked stacks are kept but neither drawn nor crossed.
 
 A visual line portal (Line_SetPortal type 0, Line_QuickPortal) shows its far side from its line's front, as
 UZDoom's HWLineToLinePortal does: the walk moves the eye through it (`WalkLinePortal`) and the
-backend renders that eye's view into a picture, clipped to the destination line, which the line's window samples at
-the same screen position (`RenderPortalNode`). Portals nest to `r_portal_recursions` (default 4, at most 16) and
+backend renders that eye's view as it renders a mirror's reflection (`RenderLineView`), clipped to the destination line,
+into the part of a shared picture its window shows. So what a mirror shows, a portal does: skyboxes, stacks, reflective
+floors, and the mirrors and portals beyond it. Portals nest to `r_portal_recursions` (default 4, at most 16) and
 mirrors to `r_mirror_recursions`, counted together, where UZDoom's one `r_portal_recursions` limits both; past its limit a
-window is black. The view fog's centre moves through it with the eye. The player's view and those through mirrors and
-other line portals show it; a stacked view, a skybox and a camera texture do not. Nothing crosses it: every
+window is black. The view fog's centre moves through it with the eye. The player's view, a skybox and those through
+mirrors and other line portals show it; a stacked view and a camera texture do not, and with ray-traced mirrors a
+portal's view shows no mirrors. Nothing crosses it: every
 line portal is capped at visual (`kLinePortalTypeSupported`), so later steps raise the cap as they make each type
 work. Line_SetPortalTarget points one at another line, or at none, when its wall shows again. A server sends each
 retarget as its own line family (`kLinePortalTarget`, `SVC2_FUASETLINEPORTALTARGET`), a late joiner included, and the
@@ -43,8 +48,8 @@ between its line's two sides, the wall above and below it drawn as on any two-si
   wall's upper and lower textures, and that sector's move bakes the wall again (`g_windowWalls`). With a slope on either
   side the window is the whole wall. A floor- or ceiling-aligned portal raises the far heights to meet its own, where
   UZDoom returns early and draws nothing.
-- Through a portal to a two-sided line, what lies on or behind the destination line is left out as UZDoom's
-  `P_ClipLineToPortal` does (`ComputePortalHidesLine`), so its near side never blocks the view.
+- Through a portal to a two-sided line, what lies on or behind the destination line is left out by the rule a mirror's
+  walk uses (`ComputeMirrorSkipsLine`, UZDoom's `P_ClipLineToPortal`), so its near side never blocks the view.
 
 Portal lines that continue each other are a view each, as UZDoom draws visual ones: it groups only linked portals
 (`GroupLinePortals`), whose destinations can't change.
@@ -60,6 +65,8 @@ line's second vertex, and raised by the floors' or ceilings' difference for a fl
 
 - `P_LinePortalShows (portal)`: whether it shows its far side, a destination and the visible flag.
 - `P_LinePortalMove (portal)`: its `PortalMove` now, the rise read from both lines' planes as they stand.
+- `P_PortalPlanesStamp ()`: counts each change to which slot a plane or wall shows, so a reader that
+  keeps a list of them knows when to read them again.
 - `ComputePortalEye (move, pose)`: the pose on the far side; `ComputeInFrontOfLine` tells the side it is seen from.
 
 The turn comes from the two lines' directions in doubles (exact for parallel and square lines), and is also what
@@ -154,6 +161,8 @@ linked portals handle those in their own step.
   ceiling (MAP02) on a yard's planes and copied to its wall, judged by colour, since UZDoom draws them black.
 - `tools/fuactl/scenarios/stacknest.mjs`: three rooms stacked in a column, the top one seen through the middle
   one's ceiling from the bottom one, against UZDoom.
+- `tools/fuactl/scenarios/skyboxstack.mjs`: a skybox whose floor or ceiling opens onto stacked rooms, turned, nested,
+  and seen through the player's own stacked ceiling, against UZDoom.
 - `tools/fuactl/scenarios/portalflags.mjs`: a disabled stack and a norender skybox still drawn, as UZDoom draws them.
 - The sky and stack scenarios on every renderer, and netskybox, netskyspin, netstackpoints and copykept at
   level 3.

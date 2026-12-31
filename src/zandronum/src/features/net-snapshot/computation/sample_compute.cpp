@@ -12,6 +12,7 @@
 #include <math.h>
 
 #include "features/net-snapshot/computation/sample_compute.h"
+#include "features/net-snapshot/computation/turn_compute.h"
 #include "features/net-snapshot/computation/teleport_compute.h"
 
 using namespace zx::netsnapshot;
@@ -109,6 +110,11 @@ unsigned int zx::netsnapshot::ComputeMissileCapMS(int settingMS)
 	return (unsigned int)((settingMS < leastMS) ? leastMS : settingMS);
 }
 
+unsigned int zx::netsnapshot::ComputeVelocityCapMS(bool bHoming, unsigned int missileCapMS)
+{
+	return (bHoming && (missileCapMS > CLENT_VELEXTRAP_MS)) ? missileCapMS : CLENT_VELEXTRAP_MS;
+}
+
 SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const SnapSampleContext& c,
 	unsigned int renderMS, SnapGhostPose& out)
 {
@@ -142,11 +148,14 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 	out.sizeH = newest.sizeH;
 	out.floorclip = newest.floorclip;
 	out.tics = newest.qtics;
+	out.subPhase = newest.subPhase;
+	out.subCarry = newest.subCarry;
 	out.stateIdx = newest.qstate;
 	out.eventSeq = g.eventSeq;
 	out.extrapolated = false;
 	out.dated = bDated;
 	out.exCapMS = 0;
+	out.exTurn = out.exTics = 0.0;
 
 	// How stale this ghost is, which local animation is judged by.
 	out.ageMS = (renderMS > newestAt) ? (renderMS - newestAt) : 0;
@@ -298,12 +307,12 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 		return o;
 	}
 
-	// A ghost with a missile bit and a wire velocity is carried along it for at
-	// most CLENT_VELEXTRAP_MS from its newest record, and a body is held.
+	// A ghost with a missile bit and a wire velocity is carried along it from its
+	// newest record up to its cap (ComputeVelocityCapMS), and a body is held.
 	if (g.bOther && ((newest.qvx | newest.qvy | newest.qvz) != 0)
 		&& MissileFlagged(newest.misc))
 	{
-		const unsigned int capMS = CLENT_VELEXTRAP_MS;
+		const unsigned int capMS = ComputeVelocityCapMS(g.bHoming, c.missileCapMS);
 		unsigned int dtMS = ageMS;
 		if (dtMS > capMS)
 		{
@@ -314,7 +323,8 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 
 		// The measured acceleration, only while moving in Z, so a ghost
 		// sliding on a floor is not pulled into it.
-		const double useAccel = (newest.qvz != 0) ? g.accelZ : 0.0;
+		// [Kaori-Chani] A homing one's is its last turn, not a fall, so its z goes straight on.
+		const double useAccel = ((newest.qvz != 0) && (g.bHoming == false)) ? g.accelZ : 0.0;
 		double ex, ey, ez;
 		ExtrapBallistic(newest, tics, ex, ey, ez, useAccel);
 		ComputePoseFromState(newest, out);
@@ -328,6 +338,18 @@ SnapSampleOut zx::netsnapshot::ComputeSample(const SnapSampleGhost& g, const Sna
 			out.oz = DequantPos(newest.qz);
 			out.exAccelZ = useAccel;
 			out.exCapMS = capMS;
+			// [Kaori-Chani] A turning one's along its turn, its heading with it.
+			if (g.turn != 0.0)
+			{
+				double tx = 0.0, ty = 0.0;
+				ComputeTurnedBy((double)DequantVel(newest.qvx), (double)DequantVel(newest.qvy),
+					g.turn, tics, tx, ty);
+				out.x = out.ox + (fixed_t)tx;
+				out.y = out.oy + (fixed_t)ty;
+				out.angle += ComputeTurnedAngle(g.turn, tics);
+				out.exTurn = g.turn;
+				out.exTics = tics;
+			}
 		}
 		else
 		{
@@ -469,6 +491,13 @@ static fixed_t sample_Between(fixed_t a, fixed_t b, long long f, long long span)
 	return (fixed_t)((long long)a + (((long long)b - (long long)a) * f) / span);
 }
 
+// [Kaori-Chani] The last tic a record says its actor was at its place: its own, as it would bring a
+// changed place, but for a missile, whose client works a place left out of it out for itself.
+static int sample_PlaceTic(const SnapGhostSample& s)
+{
+	return (MissileFlagged(s.state.misc) || (s.gameTic < s.posTic)) ? s.posTic : s.gameTic;
+}
+
 // [Kaori-Chani] The last tic from `from` to before `to` on which one at rest surely hadn't moved,
 // as its whole frame told no new place; a mover's can wait its turn, or be left to the client.
 static int sample_StoodTo(const SnapHeard* pHeard, const SnapGhostPose& was, int from, int to)
@@ -479,6 +508,14 @@ static int sample_StoodTo(const SnapHeard* pHeard, const SnapGhostPose& was, int
 	while ((tic > from) && (ComputeHeardWhole(*pHeard, tic) == false))
 		--tic;
 	return tic;
+}
+
+int zx::netsnapshot::ComputeDeadPlaceTic(bool bWasMissile, const SnapEntityState& now, int deadTic,
+	int posTic, int tic)
+{
+	const bool bStopped = bWasMissile && (MissileFlagged(now.misc) == false) && (now.qvx == 0)
+		&& (now.qvy == 0) && (now.qvz == 0);
+	return (bStopped && (tic >= deadTic) && (tic < posTic)) ? posTic : tic;
 }
 
 bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHeard* pHeard,
@@ -507,7 +544,9 @@ bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHea
 				z = side.z;
 				return true;
 			}
-			const int stood = sample_StoodTo(pHeard, was, s.posTic, pNew->posTic);
+			const int told = sample_PlaceTic(s);
+			const int stood = sample_StoodTo(pHeard, was,
+				(told < pNew->posTic) ? told : pNew->posTic - 1, pNew->posTic);
 			const long long span = pNew->posTic - stood, f = (tic > stood) ? tic - stood : 0;
 			x = sample_Between(was.x, at.x, f, span);
 			y = sample_Between(was.y, at.y, f, span);
@@ -518,8 +557,11 @@ bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHea
 		at = was;
 	}
 	long long d = (long long)tic - pNew->posTic;
-	if (g.bFlightOver && (d > 0))
-		d = 0;
+	if (d > 0)
+	{
+		const int told = sample_PlaceTic(*pNew);
+		d = (g.bFlightOver || (tic < told)) ? 0 : (long long)tic - told;
+	}
 	x = (fixed_t)((long long)at.x + (long long)at.vx * d);
 	y = (fixed_t)((long long)at.y + (long long)at.vy * d);
 	z = (fixed_t)((long long)at.z + (long long)at.vz * d);

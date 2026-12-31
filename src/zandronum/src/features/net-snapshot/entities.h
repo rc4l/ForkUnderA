@@ -181,6 +181,9 @@ bool HaveGameTic();
 // [Kaori-Chani] Whether every datagram of that tic's frame came, true for one too old to say
 // (ComputeHeardWhole), and the newest tic with none still on its way in order (ComputeHeardEnd).
 bool HeardGameTic(int tic);
+// [Kaori-Chani] The game tic of this map's first snapshot here, nothing older being this client's
+// to have seen.
+int FirstGameTic();
 // [Kaori-Chani] The newest tic a loss on which is settled after `hold` tics (ComputeHeardSettled).
 int SettledGameTic(int hold);
 int EndedGameTic();
@@ -208,6 +211,13 @@ bool GhostCorpse(unsigned int id);
 // Whether this id left within the last `withinMS` of arrival time, telling a
 // dropped entity from one never held.
 bool LeftWithin(unsigned int id, unsigned int withinMS);
+
+// [Kaori-Chani] The game tic of the snapshot an id last left by.
+int GhostLeftTic(unsigned int id);
+
+// [Kaori-Chani] The tic an id's walk was over on, where the walk alone says `overTic`, by the
+// frames heard before it left (ComputeLastOver).
+int GhostLastOver(unsigned int id, int overTic);
 
 // Where a recently departed id last was, for the positional fallback that
 // keeps a late sound audible instead of dropping it.
@@ -245,6 +255,10 @@ bool GhostDebug(unsigned int id, SnapGhostDebug& out);
 // leaving x, y, z alone for one not present.
 bool GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fixed_t& z);
 
+// [Kaori-Chani] Has what reads a present ghost's records read those of `id`, one that left, till
+// told 0, as a mirror takes a record read with its leave.
+void ReadLeftGhost(unsigned int id);
+
 // [Kaori-Chani] A present ghost's last records' states, newest first, each with the game tic it was
 // captured on, up to max, each its record's, not an event's; 0 for a ghost not present (c44d13b).
 unsigned int GhostStateHistory(unsigned int id, WORD* stateIdx, int* gameTic, unsigned int max);
@@ -258,15 +272,30 @@ unsigned int GhostLooksHistory(unsigned int id, SnapGhostPose* poses, int* gameT
 // tic it was entered on; false for none (c44d15).
 bool GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic);
 
+// [Kaori-Chani] The state a present ghost's newest record or branch event told, and the server tic
+// it was entered on; false for none, or an actor's end.
+bool GhostStateEntry(unsigned int id, WORD& stateIdx, int& entryTic);
+
+// [Kaori-Chani] Whether a present ghost's actor is told dead: a corpse, or one whose death event is
+// of server tic `tic` or within a second after it.
+bool GhostDied(unsigned int id, int tic);
+
 // [Kaori-Chani] Whether a death event ended a present ghost's flight before a record did.
 bool GhostFlightOver(unsigned int id);
 
 // [Kaori-Chani] The turns a present ghost's end told in its head's place, false for none.
 bool GhostEndTurns(unsigned int id, unsigned int& turns);
 
+// [Doruk-Aksoy] features/actor-hold: whether a mirror whose flags say held stands still, false once a death was told after them.
+bool GhostHeld(unsigned int id, bool flagged);
+
+// [Doruk-Aksoy] The turns a lasting Death took from GhostHeadEntry's head to its last branch, false where none are told (ended.md).
+bool GhostWayTurns(unsigned int id, unsigned int& turns);
+
 // [Kaori-Chani] A present ghost's place on its recorded path on record tic `tic`, false for none
-// (ComputeGhostPathAt, c44d16).
-bool GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z);
+// (ComputeGhostPathAt, c44d16). And with bLeft one that left, till its id is another's.
+bool GhostPathAt(unsigned int id, int tic, fixed_t& x, fixed_t& y, fixed_t& z,
+	bool bLeft = false);
 
 // [Kaori-Chani] The record tic a present ghost's extrapolated path is counted from, its newest
 // position's moved on by the tics a freezer has held it since, false for none.
@@ -474,6 +503,9 @@ ClentLawGravityFn SetLawGravity(ClentLawGravityFn fn);
 // [Kaori-Chani] Whether something rides the actor at a net id, so its sample isn't carried on.
 typedef bool (*ClentRiddenFn)(unsigned int id);
 ClentRiddenFn SetRiddenLookup(ClentRiddenFn fn);
+// [Kaori-Chani] Whether a class is a missile no gravity pulls, carried on past a turn's record.
+typedef bool (*ClentHomingFn)(unsigned int classId);
+ClentHomingFn SetHomingLookup(ClentHomingFn fn);
 // [Kaori-Chani] Whether the actor at a net id moves through a freeze, asked where one is told.
 typedef bool (*ClentFreezeExemptFn)(unsigned int id, unsigned int classId);
 ClentFreezeExemptFn SetFreezeExemptLookup(ClentFreezeExemptFn fn);
@@ -513,8 +545,9 @@ ClentAnimatesFn SetAnimatesLookup(ClentAnimatesFn fn);
 // An entity's properties off its class defaults, for the mirror that draws them.
 // [Kaori-Chani] With its user-variable words in place, and the last game tic whose actions they
 // hold, the one before the snapshot's, as a mirror's clock counts.
+// [Doruk-Aksoy] And its timing values' bytes in place (features/subtic).
 typedef void (*ClentPropsFn)(unsigned int id, const SnapProps & props, const SnapUserWords & words,
-	int gameTic);
+	const SnapTimingBytes & timing, int gameTic);
 
 // A remote player's psprite record (state on the event bit) for player_t.
 // [Kaori-Chani] `ageTics` is how far the newest frame is past the one the record came in.
@@ -532,6 +565,8 @@ ClentDetourFn SetDetourSink(ClentDetourFn fn);
 // Property events applied, and ones refused for a body that did not hold what its flags
 // claimed; for the client's census line.
 void PropsEventStats(unsigned int & applied, unsigned int & bad, bool reset);
+// [Doruk-Aksoy] features/subtic: records applied with a phase and carry, and property sets with timing values and their bytes.
+void SubTicWireStats(unsigned int & records, unsigned int & sets, unsigned int & setBytes, bool reset);
 
 }} // namespace zx::netsnapshot
 
@@ -698,7 +733,7 @@ unsigned int BeforeJoin(bool reset);
 
 // fua_csnap_missile_extrap's default: how far past its newest sample a
 // ballistic ghost is carried before it freezes.
-#define CLENT_MISSILE_EXTRAP_MAX_MS	1429
+#define CLENT_MISSILE_EXTRAP_MAX_MS	1858
 
 namespace zx { namespace netsnapshot {
 

@@ -52,6 +52,9 @@ struct DatabaseWriter
 	int maintenanceMs = 60000;
 	// [Doruk-Aksoy] Run on the writer's connection at start and then every maintenanceMs, as the store's orphan replay and marker pruning.
 	std::function<void(DatabaseStatements &)> maintenance;
+	// [Doruk-Aksoy] Run on the writer's connection before each batch and whenever nudged, given the last applied batch; returns how many ms until it is due again, or -1.
+	std::function<int(DatabaseStatements &, uint64_t)> errands;
+	bool nudged = false;
 	std::atomic<uint64_t> applied{0};
 	std::atomic<int> busyRetries{0};
 	std::atomic<int> failures{0};
@@ -73,6 +76,9 @@ struct DatabaseWriter
 bool ComputeDatabaseWriterStart(DatabaseWriter &writer, const char *path, const std::string &server, const std::vector<std::string> &pragmas, int busyTimeoutMs);
 
 void ComputeDatabaseWriterPush(DatabaseWriter &writer, const std::vector<DatabaseBatch> &batches);
+
+// [Doruk-Aksoy] Has the errands run now rather than when they are next due.
+void ComputeDatabaseWriterNudge(DatabaseWriter &writer);
 
 size_t ComputeDatabaseWriterQueued(DatabaseWriter &writer);
 

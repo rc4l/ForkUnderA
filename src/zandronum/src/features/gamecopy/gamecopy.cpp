@@ -7,6 +7,7 @@
 #include "features/gamecopy/xfloors.h"
 #include "features/gamecopy/lights.h"
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the lines TakeActor reads, fetched ahead
+#include "features/smooth-steps/smoothsteps.h"
 #include "features/sticky/sticky.h"   // [MGOOOOOO] ViewerAlpha, for one stuck to the view's body
 #include "features/decorate-uzdoom/spritelook.h"   // [Kaori-Chani] ShownStartsOf
 #include "features/gamecopy/level.h"
@@ -428,6 +429,7 @@ struct NotedKind
 	int untracked = 0;   // [Doruk-Aksoy] the items the last listing's slice found changed with no note
 };
 NotedKind g_sectorsNoted, g_sidesNoted, g_linesNoted;
+unsigned g_notes = 0;   // [Doruk-Aksoy] how many changes were noted, an item noted twice counted twice
 // [Doruk-Aksoy] Items of each kind compared whole at each listing besides those noted, so a write nobody noted is still taken within a few seconds and counted.
 const int kVerifySlice = 1024;
 
@@ -1316,6 +1318,8 @@ void TakeActor(AActor &live, ActorRecord &out)
 #include "features/gamecopy/fields.h"
 #undef ZX_ACTOR_FIELD
 	out.who = &live;
+	zx::smoothsteps::Place(live, out.x, out.y, out.z, out.PrevX, out.PrevY, out.PrevZ);
+	if (zx::smoothsteps::PlaceTurn(live, out.angle, out.PrevAngle)) out.renderflags |= RF_INTERPOLATEANGLES;	// [Doruk-Aksoy] a sprite is drawn turning only under it
 	out.viewHider = zx::sprites::ComputeViewHider(&live, live.master, (live.flags8 & MF8_MASTERNOSEE) != 0);
 	if (live.rcSerial == kNoId) live.rcSerial = g_lastSerial = ComputeNextSerial(g_lastSerial);
 	out.id = live.rcSerial;
@@ -1772,10 +1776,11 @@ void CheckPreTakenMarks()
 }
 
 // [rc4l] When a scan is found or a fill is taken: this fill of this level after this many effects, over the map as it is.
+// [Doruk-Aksoy] A client's notes count too, since an actor its take-back parse spawns may change the map as a SkyCamCompat does.
 PrescanStamp StampNow(bool found)
 {
 	const PrescanStamp s = { found, g_fills, g_level, zx::handoff::EffectsRun(), g_actorLists, numsectors, numsides, numlines, zx::netclient::MapWrites(),
-		zx::netclient::CopyPackets() };
+		zx::netclient::CopyPackets(), zx::net::InClientMode() ? g_notes : 0u };
 	return s;
 }
 
@@ -1795,11 +1800,14 @@ void NoteThinkerRemoved(DThinker *thinker)
 void NoteSectorChanged(const sector_t *sector)
 {
 	const int i = ComputeIndexIn((uintptr_t)sector, (uintptr_t)sectors, sizeof(sector_t), numsectors);
-	if (i >= 0) ComputeLogNote(g_sectorsNoted.log, i);
+	if (i < 0) return;
+	g_notes++;
+	ComputeLogNote(g_sectorsNoted.log, i);
 }
 
 void NoteSideChanged(const side_t *side)
 {
+	g_notes++;
 	ComputeLogNote(g_sidesNoted.log, ComputeIndexIn((uintptr_t)side, (uintptr_t)sides, sizeof(side_t), numsides));
 }
 
@@ -1807,11 +1815,15 @@ void NoteSideChanged(const side_t *side)
 void NoteLineChanged(const line_t *line)
 {
 	const int i = ComputeIndexIn((uintptr_t)line, (uintptr_t)lines, sizeof(line_t), numlines);
-	if (i >= 0) ComputeLogNote(g_linesNoted.log, i);
+	if (i < 0) return;
+	g_notes++;
+	ComputeLogNote(g_linesNoted.log, i);
 }
 
+// [Doruk-Aksoy] Counted as a note, so a map reset a threaded client parses at its take-back voids the tic's end scan.
 void NoteMapLoaded()
 {
+	g_notes++;
 	g_sectorsNoted.log.whole = g_sidesNoted.log.whole = g_linesNoted.log.whole = true;
 	NoteSubsectorsLoaded();
 	ResetDecalSides();
@@ -2210,4 +2222,19 @@ DIAG_ONLY_CCMD(fua_copy_report)
 	Printf("copy blends: %d compared, %d differed\n%s", g_after.checked, g_after.differed, g_after.firsts.c_str());
 	zx::frame::ComputeOracleReset(g_before);
 	zx::frame::ComputeOracleReset(g_after);
+}
+
+// [Doruk-Aksoy] Prints where each living monster stands and between which places the last copied tic draws it.
+DIAG_ONLY_CCMD(fua_copy_monsters)
+{
+	Printf("copied tic %d\n", level.maptime);
+	TThinkerIterator<AActor> it;
+	while (const AActor *actor = it.Next())
+	{
+		const zx::gamecopy::ActorRecord *r = (actor->flags3 & MF3_ISMONSTER) && actor->health > 0 ? zx::gamecopy::RecordOf(actor) : NULL;
+		if (r != NULL)
+			Printf("copied %u %s at %.3f %.3f %.3f from %.3f %.3f %.3f to %.3f %.3f %.3f facing %.2f from %.2f to %.2f frame %d\n", r->id, actor->GetClass()->TypeName.GetChars(),
+				FIXED2DBL(actor->x), FIXED2DBL(actor->y), FIXED2DBL(actor->z), FIXED2DBL(r->PrevX), FIXED2DBL(r->PrevY), FIXED2DBL(r->PrevZ),
+				FIXED2DBL(r->x), FIXED2DBL(r->y), FIXED2DBL(r->z), ANGLE2DBL(actor->angle), ANGLE2DBL(r->PrevAngle), ANGLE2DBL(r->angle), actor->frame);
+	}
 }

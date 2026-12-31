@@ -6,8 +6,11 @@
 #ifndef ZX_HANDOFF_EFFECTS_H
 #define ZX_HANDOFF_EFFECTS_H
 
+#include "features/handoff/computation/uieffect_compute.h"
+
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace zx { namespace handoff {
@@ -21,12 +24,7 @@ bool BesideTic();
 // [rc4l] A print of a tic on its own thread, put on the console in the handoff.
 void QueuePrint(int printlevel, const char *text);
 
-// [rc4l] A UI effect: run(a, b) in the handoff.
-struct UIEffect
-{
-	void (*run)(intptr_t a, intptr_t b);
-	intptr_t a, b;
-};
+// [rc4l] A UI effect, run in the handoff.
 void QueueUI(const UIEffect &effect);
 
 // [rc4l] Queues effect for the handoff when the caller is a tic on its own thread, true so the caller stops there, false when it may act at once.
@@ -35,6 +33,12 @@ bool QueuedForHandoff(const UIEffect &effect);
 bool QueuedBesideTic(const UIEffect &effect);
 // [rc4l] Runs effect at once, or from a tic on its own thread in the handoff.
 void RunOrQueue(const UIEffect &effect);
+// [Doruk-Aksoy] RunOrQueue with a lambda, which must hold by value whatever it needs, since the caller is gone when the handoff runs it.
+template <typename F> void RunOrQueueFor(F &&call)
+{
+	if (!Deferring()) { call(); return; }
+	QueueUI(ComputeOwnedEffect(std::forward<F>(call)));
+}
 
 // [rc4l] Every queued print and UI effect, in order; the handoff's, after each tic.
 void DrainEffects();

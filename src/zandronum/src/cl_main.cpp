@@ -1267,9 +1267,6 @@ void CLIENT_RequestSnapshot( void )
 	g_LocalBuffer.ByteStream.WriteByte( CLCC_REQUESTSNAPSHOT );
 	CLIENTCOMMANDS_SendAllUserInfo();
 
-	// [TP] Send video resolution for ACS scripting support.
-	CLIENTCOMMANDS_SetVideoResolution();
-
 	// Make sure all players are gone from the level.
 	CLIENT_ClearAllPlayers();
 
@@ -2142,6 +2139,11 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 			case NETWORK_ERRORCODE_WRONGZSTDDICTIONARY:
 
 				szErrorString = "A different Zstandard dictionary is being used by the server.";
+				break;
+			// [Doruk-Aksoy] features/account-sessions: refused rather than sent to a spare account, where the player would find none of their characters.
+			case NETWORK_ERRORCODE_ACCOUNTELSEWHERE:
+
+				szErrorString = "Your account is still playing on another server that shares its saves with this one.\nLeave there first, or try again in a minute.";
 				break;
 			default:
 
@@ -3434,19 +3436,8 @@ void CLIENT_SpawnMissile( const PClass *pType, fixed_t X, fixed_t Y, fixed_t Z, 
 	// [RK] Moved this up since we need the target before we play the sound.
 	pActor->target = CLIENT_FindThingByNetID( targetNetID );
 
-	// Play the seesound if this missile has one.
-	// [RK] Play the sound at the target if the missile has MF_SPAWNSOUNDSOURCE.
-	// [Kaori-Chani] features/net-snapshot: not when the server plays it too, which the mirror
-	// guard caught only once the missile's first record had beaten this command.
-	const bool bAtSource = ( pActor->flags & MF_SPAWNSOUNDSOURCE ) && pActor->target;
-	AActor *pSoundOn = bAtSource ? static_cast<AActor *>( pActor->target ) : pActor;
-	if ( pActor->Ext().SeeSound && ( zx::netsnapshot::ServerPlaysActorSound( pSoundOn ) == false ))
-	{
-		if ( bAtSource )
-			S_Sound( pActor->target, CHAN_WEAPON, pActor->Ext().SeeSound, 1, ATTN_NORM );
-		else
-			S_Sound( pActor, CHAN_VOICE, pActor->Ext().SeeSound, 1, ATTN_NORM );
-	}
+	// [rc4l] features/net-snapshot: the missile's launch sound, or its shooter's under MF_SPAWNSOUNDSOURCE, unless the server sends it.
+	zx::netsnapshot::PlayLaunchSound( pActor );
 }
 
 //*****************************************************************************

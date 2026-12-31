@@ -75,8 +75,8 @@
     return { title: `Update to ${system} to play`, text: `Every browser on this ${device} needs it to run the game. Or open the page on a computer.` };
   }
 
-  // [rc4l] The pop-up's state for what is wanted (need's answer): files taken are checked against versions, kept in store for the next visit, or found in folder (folder.js); view() says what to show, and watch is told of every change to it.
-  function asker({ wanted, versions, store, folder, touch = false }) {
+  // [rc4l] The pop-up's state for what is wanted (need's answer): files taken are checked against versions, kept in store for the next visit, or found in folder (folder.js), and takeIni says whether one was the player's settings instead (ini.js); view() says what to show, and watch is told of every change to it.
+  function asker({ wanted, versions, store, folder, touch = false, takeIni = async () => false }) {
     const { names, standIn, why, iwad } = wanted;
     const got = new Map();
     let over = false, saved = true, problem = null;
@@ -142,21 +142,27 @@
       return ready() ? answer() : null;
     }
 
+    async function withoutInis(files) {
+      const rest = [];
+      for (const f of files) if (!(await takeIni(f))) rest.push(f);
+      return rest;
+    }
+
     async function take(files) {
-      problem = await consider(files, 'file');
+      problem = await consider(await withoutInis(files), 'file');
       onChange();
     }
 
     // [rc4l] What was dropped, files and folders alike (folder.js's entries): a folder is only looked through, not kept.
     async function drop(entries, find) {
       over = false;
-      const files = [];
+      const given = [];
       let wrong = null;
       for (const e of entries) {
-        if (e.kind === 'file') await e.getFile().then((f) => files.push(f), () => { wrong = { name: e.name, text: UNREADABLE }; });
+        if (e.kind === 'file') await e.getFile().then((f) => given.push(f), () => { wrong = { name: e.name, text: UNREADABLE }; });
         else wrong = (await search((n) => find(e, n), e.name, 'file')) || wrong;
       }
-      const bad = files.length ? await consider(files, 'file') : null;
+      const bad = await consider(await withoutInis(given), 'file');
       problem = ready() ? null : bad || wrong;
       onChange();
     }
@@ -174,6 +180,9 @@
       onChange();
     }
 
+    // [rc4l] What the page would start on as things stand, or null while it could not.
+    const soFar = () => (ready() ? answer() : standIn ? { iwad: standIn, files: [] } : null);
+
     // [rc4l] The one button. The browser is first asked about a folder the pop-up shows, and a green button whose folder turns out not to have the file stays on the pop-up.
     async function play() {
       const green = promised();
@@ -182,8 +191,7 @@
         problem = allowed && green ? await lookInFolder() : null;
         if (!allowed) folder.forget();
       }
-      if (ready()) finish(answer());
-      else if (!green && standIn) finish({ iwad: standIn, files: [] });
+      if (ready() || (!green && standIn)) finish(soFar());
       else onChange();
     }
 
@@ -207,13 +215,15 @@
       const unsaved = !saved && ready();
       const title = names.length > 1 ? 'This game needs two files' : standIn ? `This game recommends ${name}` : `This game needs ${name}`;
       const text = names.length > 1 ? why + together
-        : unsaved || promised() || (touch && problem) ? ''
+        : promised() ? ''
           : standIn ? 'If you don’t have it, or yours is an incompatible version, we’ll use Freedoom.' : 'Add your copy to play.';
-      const notice = problem || (unsaved ? { name: '', text: 'This browser wouldn’t save your file, so it’ll ask again next time.' } : null);
-      return { title, text, notice, zone: zone(), over, play: green ? 'ready' : standIn ? 'freedoom' : 'wait' };
+      const middle = zone();
+      let notice = problem || (unsaved ? { name: '', text: 'This browser wouldn’t save your file, so it’ll ask again next time.' } : null);
+      if (problem && middle.kind === 'folder' && problem.name === folder.name) notice = { ...problem, text: `${problem.text} ${middle.text}` };
+      return { title, text, notice, zone: middle, over, play: green ? 'ready' : standIn ? 'freedoom' : 'wait' };
     }
 
-    return { settle, watch: (f) => { onChange = f; }, take, drop, dragging, chooseFolder, play, view, answered };
+    return { settle, watch: (f) => { onChange = f; }, take, drop, dragging, chooseFolder, play, view, soFar, answered };
   }
 
   const api = { bareName, askedFor, freedoomAllowed, need, problemWith, sha256, startArgs, touchOnly, cannotRun, asker };

@@ -135,7 +135,9 @@
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
 #include "features/acs-intercept/acsintercept.h"   // [Doruk-Aksoy] leading a moving target, 24013-24014
 #include "features/actor-motion/actormotion.h"   // [Doruk-Aksoy] fua_GetActorMotion, 24015
+#include "features/subtic/subtic.h"   // [Doruk-Aksoy] fua_SetAnimSpeed and fua_GetAnimSpeed, 24120
 #include "features/move-record/moverecord.h"   // [Doruk-Aksoy] fua_GetActorMove, fua_GetActorMoveTic, fua_InterruptActorMove, 24142-24144
+#include "features/actor-hold/actorhold.h"   // [Doruk-Aksoy] fua_HoldActor, fua_GetActorHold, fua_GetStateSprite, fua_GetStateFrame, 24223-24226
 #include "features/acs-funcrefs/acsfuncrefs.h"   // [Doruk-Aksoy] PushFunctionRef, ResolveFunctionRef
 #include "features/decorate-uzdoom/uservars.h"
 #include "features/acs-parity/acsparity.h"   // [Doruk-Aksoy] UZDoom's ACS functions at UZDoom's numbers
@@ -163,6 +165,7 @@
 #include "features/effects/effects.h"   // [Doruk-Aksoy] IsStandIn, whose scripts run at once
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef
 #include "features/level-exit/levelexit.h"
+#include "features/player-leaving/playerleaving.h"
 #include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] fua_NamedExecuteRefs, fua_RefNetID, fua_NetIDRef
 #include "features/actor-refs/computation/netrefs_compute.h"	// [Doruk-Aksoy] their numbers
 #include <cstddef>
@@ -6225,6 +6228,11 @@ enum EACSFunctions
 	ACSF_TagActive,						// (int tag)
 	ACSF_InCampaign,					// ()
 	ACSF_VelIntercept,					// (int tid, int targettid, fixed speed [, bool useptr])
+	// [Doruk-Aksoy] features/subtic: an actor's own speed and minimum run for a phase of its frames, by tid or actor reference.
+	ACSF_fua_SetAnimSpeed = 24120,		// (str phase, fixed speed [, int id [, str weapon]])
+	ACSF_fua_GetAnimSpeed,				// (str phase [, int id [, str weapon]])
+	ACSF_fua_SetMinAnimTics,			// (str phase, fixed tics [, int id [, str weapon]])
+	ACSF_fua_GetMinAnimTics,			// (str phase [, int id [, str weapon]])
 	// [Doruk-Aksoy] features/acs-keyinput: CLIENTSIDE scripts reading this machine's keys, and keeping them from the bindings.
 	ACSF_fua_KeyEventCount = 24130,		// ()
 	ACSF_fua_KeyEvent,					// (int index, int field)
@@ -6268,6 +6276,11 @@ enum EACSFunctions
 	ACSF_fua_ResumeLevelExit = 24220,	// ()
 	ACSF_fua_LevelExitInfo,				// (int prop)
 	ACSF_fua_LevelExitMap,				// ()
+	// [Doruk-Aksoy] features/actor-hold: an actor held on its frame, or in the picture of another state.
+	ACSF_fua_HoldActor = 24223,			// (int ref, int tics [, str pose])
+	ACSF_fua_GetActorHold,				// (int ref)
+	ACSF_fua_GetStateSprite,			// (int ref, str state)
+	ACSF_fua_GetStateFrame,				// (int ref, str state)
 };
 
 static_assert(ACSF_fua_SetShaderEnabled == zx::acsshaders::kSetShaderEnabled && ACSF_fua_SetShaderUniform1i == zx::acsshaders::kSetShaderUniform1i, "the fua_ shader functions keep their numbers");
@@ -6281,8 +6294,12 @@ static_assert(ACSF_fua_NamedExecuteRefs == zx::actorrefs::kNamedExecuteRefs && A
 static_assert(ACSF_fua_SetViewFog == zx::viewfog::kSetViewFog && ACSF_fua_ClearViewFog == zx::viewfog::kClearViewFog, "the fua_ view fog functions keep their numbers");
 static_assert(ACSF_fua_InterceptTime == zx::acsintercept::kInterceptTime && ACSF_fua_SpawnIntercept == zx::acsintercept::kSpawnIntercept, "the fua_ intercept functions keep their numbers");
 static_assert(ACSF_fua_GetActorMotion == zx::actormotion::kGetActorMotion, "fua_GetActorMotion keeps its number");
+static_assert(ACSF_fua_SetAnimSpeed == zx::subtic::kSetAnimSpeed && ACSF_fua_GetAnimSpeed == zx::subtic::kGetAnimSpeed, "the fua_ animation speed functions keep their numbers");
+static_assert(ACSF_fua_SetMinAnimTics == zx::subtic::kSetMinAnimTics && ACSF_fua_GetMinAnimTics == zx::subtic::kGetMinAnimTics, "the fua_ minimum run functions keep their numbers");
 static_assert(ACSF_fua_GetActorMove == zx::moverecord::kGetActorMove && ACSF_fua_GetActorMoveTic == zx::moverecord::kGetActorMoveTic
 	&& ACSF_fua_InterruptActorMove == zx::moverecord::kInterruptActorMove, "the fua_ move functions keep their numbers");
+static_assert(ACSF_fua_HoldActor == zx::actorhold::kHoldActor && ACSF_fua_GetActorHold == zx::actorhold::kGetActorHold
+	&& ACSF_fua_GetStateSprite == zx::actorhold::kGetStateSprite && ACSF_fua_GetStateFrame == zx::actorhold::kGetStateFrame, "the fua_ hold functions keep their numbers");
 static_assert(ACSF_fua_GetActorHandle == zx::acshandles::kGetActorHandle && ACSF_fua_SetActivatorHandle == zx::acshandles::kSetActivatorHandle, "the fua_ handle functions keep their numbers");
 static_assert(ACSF_fua_GetField == zx::acsfields::kGetField && ACSF_fua_SetField == zx::acsfields::kSetField, "the fua_ field functions keep their numbers");
 static_assert(ACSF_fua_HandlePlayer == zx::playerfields::kHandlePlayer && ACSF_fua_HandleMatches == zx::acsqueries::kHandleMatches, "the handle checks keep their numbers");
@@ -7780,6 +7797,38 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			return zx::acsvec::CallVecFunction( activeBehavior, args, argCount );
 
 		// [Doruk-Aksoy] features/actor-motion: tid 0 is the activator, and no channel writes nothing.
+		case ACSF_fua_SetAnimSpeed:
+		case ACSF_fua_GetAnimSpeed:
+		case ACSF_fua_SetMinAnimTics:
+		case ACSF_fua_GetMinAnimTics:
+		{
+			// [Doruk-Aksoy] features/subtic: the actor by tid or actor reference, 0 the activator.
+			const bool set = funcIndex == ACSF_fua_SetAnimSpeed || funcIndex == ACSF_fua_SetMinAnimTics;
+			const bool minimum = funcIndex == ACSF_fua_SetMinAnimTics || funcIndex == ACSF_fua_GetMinAnimTics;
+			const zx::subtic::AnimTarget at = zx::subtic::ComputeAnimTarget( args, argCount, set ? 2 : 1 );
+			AActor *target = SingleActorFromTID( at.id, activator );
+			const char *phase = FBehavior::StaticLookupString( args[0] );
+			if ( at.hasWeapon )
+			{
+				// [Doruk-Aksoy] A weapon class names that weapon in the actor's inventory; a class that is no weapon names nothing.
+				const char *weaponName = FBehavior::StaticLookupString( at.weapon );
+				const PClass *weapon = weaponName != NULL && weaponName[0] != 0 ? PClass::FindClass( weaponName ) : NULL;
+				if ( weaponName != NULL && weaponName[0] != 0 && weapon == NULL )
+					target = NULL;
+				else
+					target = zx::subtic::AnimSpeedTarget( target, weapon );
+			}
+			// [Doruk-Aksoy] No actor: false, a speed of 0, or a minimum of -1, which no actor has.
+			if ( target == NULL )
+				return minimum && !set ? zx::subtic::kNoOwnMinTics : 0;
+			// [Doruk-Aksoy] A client's script sets only its own actors, so its world keeps the server's speeds.
+			if ( set && zx::subtic::ScriptSetRefused( target ) )
+				return 0;
+			if ( minimum )
+				return set ? zx::subtic::SetActorMinTics( target, phase, args[1], true ) : zx::subtic::ActorMinTicsFixed( target, phase );
+			return set ? zx::subtic::SetActorSpeed( target, phase, FIXED2DBL( args[1] ), true ) : zx::subtic::ActorSpeedFixed( target, phase );
+		}
+
 		case ACSF_fua_GetActorMotion:
 			return zx::actormotion::CallGetActorMotion( activeBehavior, SingleActorFromTID( args[0], activator ), argCount > 1 ? args[1] : -1 );
 
@@ -7837,6 +7886,21 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			for ( AActor *actor = iterator.Next( ); actor != NULL; actor = iterator.Next( ))
 				count += InterruptActorMove( actor, statename );
 			return count;
+		}
+
+		case ACSF_fua_HoldActor:
+			return zx::actorhold::Hold( SingleActorFromTID( args[0], activator ), args[1], argCount > 2 ? FBehavior::StaticLookupString( args[2] ) : NULL );
+
+		case ACSF_fua_GetActorHold:
+			return zx::actorhold::LeftOf( SingleActorFromTID( args[0], activator ) );
+
+		case ACSF_fua_GetStateSprite:
+			return GlobalACSStrings.AddString( zx::actorhold::SpriteOf( SingleActorFromTID( args[0], activator ), FBehavior::StaticLookupString( args[1] ) ) );
+
+		case ACSF_fua_GetStateFrame:
+		{
+			const char letter[2] = { zx::actorhold::FrameOf( SingleActorFromTID( args[0], activator ), FBehavior::StaticLookupString( args[1] ) ), 0 };
+			return GlobalACSStrings.AddString( letter );
 		}
 
 		// [Doruk-Aksoy] features/acs-intercept: shooter tid 0 is the activator, target tid 0 the shooter's target.
@@ -8219,7 +8283,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_ForceToSpectate:
 			{
 				const ULONG ulPlayer = static_cast<ULONG> ( args[0] );
-				if ( ( NETWORK_InClientMode() == false ) && PLAYER_IsValidPlayer ( ulPlayer ) && ( PLAYER_IsTrueSpectator ( &players[ulPlayer] ) == false ) )
+				// [Doruk-Aksoy] features/player-leaving: a player whose leaving event runs is on the way out already.
+				if ( ( NETWORK_InClientMode() == false ) && PLAYER_IsValidPlayer ( ulPlayer ) && ( PLAYER_IsTrueSpectator ( &players[ulPlayer] ) == false )
+					&& ( zx::playerleaving::IsLeaving ( ulPlayer ) == false ) )
 				{
 					SERVER_ForceToSpectate ( ulPlayer, FBehavior::StaticLookupString ( args[1] ) );
 					return 1;
@@ -8460,6 +8526,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 					return 0;
 
 				if ( PLAYER_IsValidPlayer ( ulPlayer ) == false )
+					return 0;
+
+				// [Doruk-Aksoy] features/player-leaving: a player whose leaving event runs is neither killed nor revived by this.
+				if ( zx::playerleaving::IsLeaving ( ulPlayer ))
 					return 0;
 
 				// [BB] Mods are not allowed to force spectators to join the game.
@@ -13647,18 +13717,9 @@ scriptwait:
 
 		case PCD_GETSCREENWIDTH:
 			// [BC] The server doesn't have a screen.
-			// [TP] But the server knows the clients' resolutions and can use that instead.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			{
-				if ( activator && activator->player )
-				{
-					CLIENT_s *client = SERVER_GetClient( activator->player - players );
-					PushToStack( client ? client->ScreenWidth : 0 );
-				}
-				else
-				{
-					PushToStack( 0 );
-				}
+				PushToStack( 0 );
 			}
 			else
 			{
@@ -13668,18 +13729,9 @@ scriptwait:
 
 		case PCD_GETSCREENHEIGHT:
 			// [BC] The server doesn't have a screen.
-			// [TP] But the server knows the clients' resolutions and can use that instead.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			{
-				if ( activator && activator->player )
-				{
-					CLIENT_s *client = SERVER_GetClient( activator->player - players );
-					PushToStack( client ? client->ScreenHeight : 0 );
-				}
-				else
-				{
-					PushToStack( 0 );
-				}
+				PushToStack( 0 );
 			}
 			else
 			{

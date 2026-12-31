@@ -93,6 +93,7 @@
 #include "scoreboard.h"
 #include "features/handoff/gamethread.h"
 #include "features/level-exit/levelexit.h"
+#include "features/player-leaving/playerleaving.h"
 
 //*****************************************************************************
 //	VARIABLES
@@ -584,10 +585,16 @@ void BOTS_RemoveBot( ULONG ulPlayerIdx, bool bExitMsg )
 	ULONG	ulIdx;
 
 	if (( ulPlayerIdx >= MAXPLAYERS ) ||
-		( players[ulPlayerIdx].pSkullBot == NULL ))
+		( players[ulPlayerIdx].pSkullBot == NULL ) ||
+		zx::playerleaving::IsLeaving( ulPlayerIdx ))	// [Doruk-Aksoy] features/player-leaving
 	{
 		return;
 	}
+
+	// [BB] Morphed bots need to be unmorphed before disconnecting.
+	// [Doruk-Aksoy] And the event scripts see the bot before anything of theirs is reset or dropped.
+	const bool bLeavesGame = zx::playerleaving::ComputeLeavesGame( players[ulPlayerIdx].bSpectating, players[ulPlayerIdx].bDeadSpectator );
+	zx::playerleaving::BeforeLeaving( ulPlayerIdx, bLeavesGame, zx::playerleaving::WHY_DISCONNECT );
 
 	// [AK] Clear all the saved chat messages this bot said.
 	CHAT_ClearChatMessages( ulPlayerIdx );
@@ -595,13 +602,10 @@ void BOTS_RemoveBot( ULONG ulPlayerIdx, bool bExitMsg )
 	// [AK] Reset this player's custom values to their default values.
 	PLAYER_ResetCustomValues( ulPlayerIdx );
 
-	// [BB] Morphed bots need to be unmorphed before disconnecting.
-	// [AK] Using MORPH_UNDOBYTIMEOUT ensures this succeeds when they're invulnerable.
-	if ( players[ulPlayerIdx].morphTics )
-		P_UndoPlayerMorphWithoutFlash( &players[ulPlayerIdx], &players[ulPlayerIdx], MORPH_UNDOBYTIMEOUT, true );
-
 	// [RK] Stop the runing scripts for the bot.
-	FBehavior::StaticStopMyScripts (players[ulPlayerIdx].mo);
+	// [Doruk-Aksoy] Without a body this would stop every script that has no activator.
+	if ( players[ulPlayerIdx].mo )
+		FBehavior::StaticStopMyScripts (players[ulPlayerIdx].mo);
 
 	// If they're disconnecting while carrying an important item like a flag, etc.,
 	// make sure they drop it before leaving.
@@ -628,8 +632,7 @@ void BOTS_RemoveBot( ULONG ulPlayerIdx, bool bExitMsg )
 	zx::levelexit::PlayerLeft( int( ulPlayerIdx ));	// [Doruk-Aksoy] features/level-exit
 	
 	// [BB] Run the disconnect scripts now that the bot is leaving the game.
-	if (( players[ulPlayerIdx].bSpectating == false ) ||
-		( players[ulPlayerIdx].bDeadSpectator ))
+	if ( bLeavesGame )
 	{
 		PLAYER_LeavesGame( ulPlayerIdx );
 	}
