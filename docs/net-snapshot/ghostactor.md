@@ -465,9 +465,21 @@ two entries of one tic apart (`ComputeMsRanAtOrAfter`), so a stale record settin
 back a lap leaves the laps it ran. The state a record rests in is entered with no such place
 (`ComputeMsEntryPlace`), as the record tells the entry's tic alone, so its set never runs again a lap
 the mirror made part way into that tic. A ring starts over when its mirror goes unanimated for over
-16 tics, as in a freeze, and goes with its mirror; what it ran is kept (`ComputeMsKeepRuns`)
-and refused as the ring's own is. A Death a detour runs leaves the walk's clock on its tic, or the
-same frame would walk it on by all the tics since and make its last effects early, then again.
+16 tics, and goes with its mirror; what it ran is kept (`ComputeMsKeepRuns`) and refused as the
+ring's own is. But a client that itself stood still for them, no frame drawn between, keeps its
+rings (`ComputeMsRingRestarts`), as its mirrors walk the whole gap in that frame: started over, one
+took the frame's record as its first, and never made the effects it named a state past. That is for
+up to a second, as late as a Death is still run after a gap (`SNAP_HEAD_HORIZON`), told by how far
+the server got past the mirrors' clock, as the net layer runs at most 34 of the client's tics after
+a freeze of any length.
+
+A ring that started over takes its next record as a seed, which runs nothing it passed, as its
+mirror may have missed anything before it. One that rests on the state its record still names missed
+nothing (`ComputeMsRestartSeeds`): no record would come to end that till it died, and a barrel that
+died in a freeze long after the join's own made none of its Death's later effects.
+
+A Death a detour runs leaves the walk's clock on its tic, or the same frame would walk it on by all
+the tics since and make its last effects early, then again.
 
 A loop may also close by a jump only the server judges, as an `A_JumpIfInventory` back to its own
 label does. A mirror never takes that jump, so each pass reaches it as a record, a branch event

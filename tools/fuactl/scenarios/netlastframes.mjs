@@ -260,8 +260,7 @@ export async function judgeFrames(set, label, config, cases, passed, faultsOf = 
   // [Kaori-Chani] And off where the config isn't threaded, whatever the engine's default.
   for (const m of set.clients)
     await cap.exec(m.c, `fua_client_gamethread ${config.threaded ? 1 : 0}`, { quietMs: 100 });
-  // [Kaori-Chani] Each frame made slow, so a client often reads two server tics before one fill,
-  // which does nothing on a threaded client.
+  // [Kaori-Chani] Each frame made slow, so a client often reads two server tics before one fill.
   for (const m of config.stallUs ? set.clients : [])
     await cap.exec(m.c, `fua_debug_framestall_us ${config.stallUs}`, { quietMs: 100 });
   await cap.waitTics(sc, 35);

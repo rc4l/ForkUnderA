@@ -276,7 +276,8 @@ the 64 tics a client keeps account of (`kSnapHeardTics`).
   record often comes with the leave, by a jump a client can draw and by one it can't, in a block
   and on a timed frame too.
 - `tools/fuactl/scenarios/netremakeframes.mjs`: those before a rest and a `Stop`, on clients whose
-  mirrors are dropped and made again meanwhile or that freeze for 700 ms, none made twice.
+  mirrors are dropped and made again meanwhile or that freeze for 700 ms, none made twice, nor
+  missed after a freeze by a client that made the actor's earlier one.
 - `tools/fuactl/scenarios/netfirstrecordframes.mjs`: trails whose mirrors are made again long after
   their only record, each by the server's branch and on its tic.
 - `tools/fuactl/scenarios/netlastcull.mjs`: three hundred removed at once near their `Stop`, whose
