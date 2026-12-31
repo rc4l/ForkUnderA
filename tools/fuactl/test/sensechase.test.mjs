@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apart, buildMap, buildWad, DAMAGE, DODGERS, EDGE, FLYERS, HEALTH, judgeFlight, judgeHits, judgeLaunch, KINDS, laneY, LEDGE_X, PLAYER, rowsOf, TICS, WAKE_TIC } from "../scenarios/sensechase.mjs";
+import { apart, buildMap, buildWad, DAMAGE, DODGERS, EDGE, FLY_X, FLYERS, HEALTH, judgeFlight, judgeHits, judgeLaunch, KINDS, laneY, LEDGE_X, PLAYER, rowsOf, TICS, WAKE_TIC } from "../scenarios/sensechase.mjs";
 import { parseUdmf } from "../src/udmf.mjs";
 
 // [Doruk-Aksoy] A flight along its lane: up to this height by the ledge, on at another, down before the player, with a lean while it turns.
 function flight(name, cruise, { step = 5, lean = 0, low = 28 } = {}) {
-  let x = 300, z = 28, climb = 0;
+  let x = FLY_X, z = 28, climb = 0;
   return Array.from({ length: TICS }, (_, i) => {
     x = Math.min(x + step, PLAYER[0] - 60);
     const wanted = x < LEDGE_X[1] + 30 ? EDGE + 8 : x < PLAYER[0] - 700 ? cruise : low;
@@ -35,7 +35,7 @@ test("every kind has its own lane, and only the flyers' are crossed by the ledge
 
 test("a good flight passes, and each fault is named", () => {
   assert.equal(faults(), "");
-  assert.match(faults({ SnSoar: { step: 3 } }), /SnSoar: came no nearer/);
+  assert.match(faults({ SnSoar: { step: 2 } }), /SnSoar: came no nearer/);
   assert.match(faults({ SnSoar: { lean: 5 } }), /leaned by 5 degrees/);
   assert.match(faults({ SnSoar: { lean: 45 } }), /leaned by 45 degrees/);
   assert.match(faults({ SnDive: { low: 150 } }), /dived to 1\d\d units only/);

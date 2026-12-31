@@ -9,9 +9,10 @@ import * as cap from "../src/capture.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const W = 3200, H = 1600, WAKE_TIC = 140;
-// [Doruk-Aksoy] The block between them, nearer the south wall than the north, so the way by the south is a little shorter.
+// [Doruk-Aksoy] The block between them, nearer the south wall than the north, as the walkers start, so the way by the south is a little shorter.
 export const BLOCK = { x0: 1100, x1: 2100, y0: 380, y1: 1160 }, PLAYER = [2950, 760];
-export const STARTS = [560, 640, 720, 800, 880, 960].flatMap((y) => [[780, y], [880, y]]);
+// [Doruk-Aksoy] All of them nearer the south way, which is up to a fifth shorter.
+export const STARTS = [500, 550, 600, 650].flatMap((y) => [[720, y], [800, y], [880, y]]);
 export const EVERY = 10, TICS = 2400, NEAR = 100;
 
 export const KINDS = [

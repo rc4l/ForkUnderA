@@ -8,7 +8,7 @@ import * as cap from "../src/capture.mjs";
 
 const ROOM = { heightfloor: 0, heightceiling: 640, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const LEDGE = { ...ROOM, heightfloor: 256, texturefloor: "FLAT5_4" };
-export const LANE = 448, LENGTH = 2600, WAKE_TIC = 140, TICS = 640, SHOT_EVERY = 30, HEALTH = 100000, DAMAGE = 100, LEDGE_X = [1000, 1300];
+export const LANE = 448, LENGTH = 2600, WAKE_TIC = 140, TICS = 660, SHOT_EVERY = 30, HEALTH = 100000, DAMAGE = 100, LEDGE_X = [1000, 1300], FLY_X = 560;
 export const DODGERS = [["SnNever", 20390, 0], ["SnHalf", 20391, 50], ["SnAlways", 20392, 100]].map(([name, num, chance]) => ({ name, num, chance }));
 export const FLYERS = [{ name: "SnSoar", num: 20393, props: "fua_BankAngle 30" }, { name: "SnDive", num: 20394, props: "fua_CruiseHeight 160" }];
 export const KINDS = [...DODGERS, ...FLYERS], laneY = (k) => LANE * k + LANE / 2;
@@ -97,7 +97,7 @@ export function buildMap() {
   for (let k = 1; k < KINDS.length; k++)
     m.opening(32, LANE * k, k >= DODGERS.length ? LEDGE_X[0] - (k > DODGERS.length ? 32 : 0) : LENGTH - 160, LANE * k, s, s, {}, {}, block);
   m.opening(LEDGE_X[1], F, LENGTH - 700, F, s, s, {}, {}, block);
-  KINDS.forEach(({ num }, k) => m.thing({ x: k < DODGERS.length ? 700 : 300, y: laneY(k), angle: k < DODGERS.length ? 0 : 180, type: num }));
+  KINDS.forEach(({ num }, k) => m.thing({ x: k < DODGERS.length ? 700 : FLY_X, y: laneY(k), angle: k < DODGERS.length ? 0 : 180, type: num }));
   m.thing({ x: PLAYER[0], y: PLAYER[1], angle: 180, type: 1 });
   return m;
 }
