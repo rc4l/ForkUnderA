@@ -81,16 +81,27 @@ uint32_t ComputeFlyFacing(int gap, uint32_t to)
 	return gap < 8 ? (uint32_t)gap << 29 : to;
 }
 
-Bank ComputeBank(Bank bank, int32_t turned, int32_t most, int tic)
+Bank ComputeBank(Bank bank, uint32_t facing, int32_t most, int tic)
 {
-	// [Doruk-Aksoy] One not seen on the tic before starts level.
-	if (bank.tic != tic - 1)
+	const int64_t gone = (int64_t)tic - bank.tic;
+	// [Doruk-Aksoy] One not drawn before, or not of late, starts level.
+	if (bank.tic < 0 || gone < 1 || gone > kMostUndrawnTics)
+	{
 		bank = Bank();
+		bank.facing = facing;
+		bank.tic = tic;
+		return bank;
+	}
+	const int32_t turned = (int32_t)(facing - bank.facing) / (int32_t)gone;
+	bank.facing = facing;
 	bank.tic = tic;
-	bank.before = bank.lean;
-	bank.rate += (turned - bank.rate) / 4;
-	const int64_t wanted = std::min(std::max((int64_t)bank.rate * most / (6 * (int32_t)kDegree), -(int64_t)most), (int64_t)most);
-	bank.lean += (int32_t)std::min(std::max((wanted - bank.lean) / 4, -(int64_t)most / 10), (int64_t)most / 10);
+	for (int64_t k = 0; k < gone; k++)
+	{
+		bank.before = bank.lean;
+		bank.rate += (turned - bank.rate) / 4;
+		const int64_t wanted = std::min(std::max((int64_t)bank.rate * most / (6 * (int32_t)kDegree), -(int64_t)most), (int64_t)most);
+		bank.lean += (int32_t)std::min(std::max((wanted - bank.lean) / 4, -(int64_t)most / 10), (int64_t)most / 10);
+	}
 	return bank;
 }
 

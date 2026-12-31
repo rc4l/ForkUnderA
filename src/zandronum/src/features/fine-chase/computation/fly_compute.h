@@ -40,14 +40,17 @@ int32_t ComputeSpin(int32_t spin, int32_t apart, int32_t most, int tics);
 // [Doruk-Aksoy] Which way a banking flyer turns to: along the narrow gap it goes through (8 for none), as the point that lines it up there may lie to its side, else to its point.
 uint32_t ComputeFlyFacing(int gap, uint32_t to);
 
-// [Doruk-Aksoy] A lean kept from tic to tic: how fast it has turned of late and how far it leans, angle_t's units.
+// [Doruk-Aksoy] A lean kept from tic to tic: which way it was last drawn facing, how fast it has turned of late and how far it leans, angle_t's units.
 struct Bank
 {
+	uint32_t facing = 0;
 	int32_t rate = 0, lean = 0, before = 0;
 	int tic = -1;
 };
-// [Doruk-Aksoy] The lean after a tic in which it turned this much, into the turn and never past most: all of it at six degrees a tic, and changed by a tenth of it a tic at most.
-Bank ComputeBank(Bank bank, int32_t turned, int32_t most, int tic);
+// [Doruk-Aksoy] The most tics it may go undrawn and lean on, its turn meanwhile taken as an even one.
+const int kMostUndrawnTics = 8;
+// [Doruk-Aksoy] The lean on a tic it is drawn facing this way, into its turn since it was last drawn and never past most: all of it at six degrees a tic, and changed by a tenth of it a tic at most.
+Bank ComputeBank(Bank bank, uint32_t facing, int32_t most, int tic);
 
 }} // namespace zx::finechase
 

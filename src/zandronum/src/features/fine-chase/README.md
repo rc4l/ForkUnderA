@@ -68,7 +68,8 @@ and slows down over several tics, and climbs no faster than it has to for its he
   leaning into it, fully at six degrees a tic. It always flies as by `CHF_FUA_CUTCORNERS`, and goes on
   with the rest of its step past a point it reaches (`FlyOn`). Only the copy that is drawn leans
   (`LeanDrawn`), a sprite as by `+ANGLEDROLL` but keeping its height and never taken
-  for one seen from behind; the actor's own roll stays as it is.
+  for one seen from behind; the actor's own roll stays as it is. The turn is measured from the way it was last drawn
+  facing (`FuaBank`), as `PrevAngle` equals `angle` on a client's mirror.
 
 `actor->movedir` stays the nearest of the eight directions, for saves, the wire and code that reads it. Where the
 monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked out again on the next call.

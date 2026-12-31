@@ -134,6 +134,7 @@ TEST(FineChaseFly, GathersATurnLeansWithItAndEasesOut)
 	{
 		int32_t apart = corner * degree, spin = 0;
 		Bank bank;
+		uint32_t facing = 0;
 		double leaning = 0;
 		int tic = 0;
 		for (; apart != 0 && tic < 200; )
@@ -143,7 +144,7 @@ TEST(FineChaseFly, GathersATurnLeansWithItAndEasesOut)
 			spin = next;
 			for (int k = 0; k < tics; k++)
 			{
-				bank = ComputeBank(bank, spin, lean, tic++);
+				bank = ComputeBank(bank, facing += (uint32_t)spin, lean, tic++);
 				if (std::abs(bank.lean) > std::abs(corner) * degree / 12 && (bank.lean < 0) == (corner < 0))
 					leaning += std::abs((double)spin);
 			}
@@ -170,11 +171,12 @@ TEST(FineChaseFly, LeansIntoATurnAndLevelsOut)
 {
 	const int32_t most = 30 * (int32_t)kDegree;
 	Bank bank;
+	uint32_t facing = 0;
 	int32_t last = 0, biggest = 0;
 	// [Doruk-Aksoy] Turned in steps of four tics, as an undrawn glide has it.
 	for (int tic = 0; tic < 70; tic++)
 	{
-		bank = ComputeBank(bank, tic % 4 == 0 ? 48 * (int32_t)kDegree : 0, most, tic);
+		bank = ComputeBank(bank, facing += tic % 4 == 0 ? 48 * kDegree : 0, most, tic);
 		biggest = std::max(biggest, std::abs(bank.lean - last));
 		EXPECT_EQ(bank.before, last);
 		last = bank.lean;
@@ -183,18 +185,39 @@ TEST(FineChaseFly, LeansIntoATurnAndLevelsOut)
 	EXPECT_GT(bank.lean, most * 2 / 3);
 	EXPECT_LT(biggest, 4 * (int32_t)kDegree);
 	for (int tic = 70; tic < 170; tic++)
-		bank = ComputeBank(bank, 0, most, tic);
+		bank = ComputeBank(bank, facing, most, tic);
 	EXPECT_LT(std::abs(bank.lean), (int32_t)kDegree);
 	for (int tic = 170; tic < 200; tic++)
-		bank = ComputeBank(bank, -20 * (int32_t)kDegree, most, tic);
+		bank = ComputeBank(bank, facing -= 20 * kDegree, most, tic);
 	EXPECT_LT(bank.lean, -most / 2);
 	// [Doruk-Aksoy] Turned round the other way at once, it still swings over evenly.
 	for (int tic = 200; tic < 240; tic++)
 	{
-		bank = ComputeBank(bank, 60 * (int32_t)kDegree, most, tic);
+		bank = ComputeBank(bank, facing += 60 * kDegree, most, tic);
 		EXPECT_LE(bank.lean - bank.before, most / 10);
 	}
 	EXPECT_GT(bank.lean, most * 2 / 3);
 	// [Doruk-Aksoy] Unseen for a while it starts level.
-	EXPECT_EQ(ComputeBank(bank, 0, most, 500).lean, 0);
+	EXPECT_EQ(ComputeBank(bank, facing, most, 239 + kMostUndrawnTics + 1).lean, 0);
+	EXPECT_EQ(ComputeBank(bank, facing, most, 200).lean, 0) << "a map begun again";
+	EXPECT_NE(ComputeBank(bank, facing, most, 239 + kMostUndrawnTics).lean, 0);
+}
+
+TEST(FineChaseFly, LeansTheSameWhereTicsGoUndrawn)
+{
+	const int32_t most = 30 * (int32_t)kDegree;
+	Bank every, some;
+	for (int tic = 0; tic <= 60; tic++)
+	{
+		// [Doruk-Aksoy] Through north, where its angle starts over.
+		const uint32_t facing = 300 * kDegree + (uint32_t)tic * 4 * kDegree;
+		every = ComputeBank(every, facing, most, tic);
+		if (tic % 3 == 0)
+		{
+			some = ComputeBank(some, facing, most, tic);
+			EXPECT_EQ(some.lean, every.lean) << tic;
+			EXPECT_EQ(some.before, every.before) << tic;
+		}
+	}
+	EXPECT_GT(some.lean, most / 2);
 }

@@ -1322,7 +1322,7 @@ void TakeActor(AActor &live, ActorRecord &out)
 	zx::smoothsteps::Place(live, out.x, out.y, out.z, out.PrevX, out.PrevY, out.PrevZ);
 	if (zx::smoothsteps::PlaceTurn(live, out.angle, out.PrevAngle)) out.renderflags |= RF_INTERPOLATEANGLES;	// [Doruk-Aksoy] a sprite is drawn turning only under it
 	// [Doruk-Aksoy] A sprite leans about the way it faces, so it is right from every side.
-	const bool leans = (live.flags & MF_FLOAT) && zx::finechase::LeanDrawn(live, (int32_t)(out.angle - out.PrevAngle), out.roll, out.PrevRoll);
+	const bool leans = (live.flags & MF_FLOAT) && zx::finechase::LeanDrawn(live, out.angle, out.roll, out.PrevRoll);
 	out.leans = leans && !(live.renderflags2 & RF2_ANGLEDROLL);
 	if (leans)
 	{
@@ -2239,8 +2239,9 @@ DIAG_ONLY_CCMD(fua_copy_report)
 DIAG_ONLY_CCMD(fua_copy_monsters)
 {
 	Printf("copied tic %d\n", level.maptime);
-	TThinkerIterator<AActor> it;
-	while (const AActor *actor = it.Next())
+	// [Doruk-Aksoy] A client's mirrors stand in STAT_INFO, which the walk of every list passes by.
+	for (const int list : { MAX_STATNUM + 1, (int)STAT_INFO })
+	for (TThinkerIterator<AActor> it(list); const AActor *actor = it.Next(); )
 	{
 		const zx::gamecopy::ActorRecord *r = (actor->flags3 & MF3_ISMONSTER) && actor->health > 0 ? zx::gamecopy::RecordOf(actor) : NULL;
 		if (r != NULL)

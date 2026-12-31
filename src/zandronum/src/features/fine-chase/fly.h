@@ -22,7 +22,7 @@ bool PeelsOff(AActor *actor);
 // [Doruk-Aksoy] The engine's floating, for a tic: true for a flyer of A_fua_Chase, whose height it moved in the engine's place.
 bool Soar(AActor *actor);
 // [Doruk-Aksoy] Leans the drawn flyer into the turn it is drawn making this tic, true while it leans; may run on any thread, one at a time for an actor.
-bool LeanDrawn(AActor &live, int32_t turned, angle_t &roll, angle_t &prevRoll);
+bool LeanDrawn(AActor &live, angle_t facing, angle_t &roll, angle_t &prevRoll);
 
 }} // namespace zx::finechase
 

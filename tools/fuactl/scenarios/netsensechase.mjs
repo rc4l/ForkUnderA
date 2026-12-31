@@ -1,11 +1,11 @@
-// [Doruk-Aksoy] sensechase.mjs's flyers and dodgers on a server, a player firing down the middle lane and an observer watching: every client must have each where the server holds it, height included, while the diver dives and climbs back and the one shot at steps aside (features/fine-chase sends no command of its own).
+// [Doruk-Aksoy] sensechase.mjs's flyers and dodgers on a server, a player firing down the middle lane and an observer watching: every client must have each where the server holds it, height included, while the diver dives and climbs back and the one shot at steps aside, and must draw the banking flyer leaning into its turns (features/fine-chase sends no command of its own).
 //
 // usage:  node scenarios/netsensechase.mjs
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { recordMoving } from "../src/netdiff.mjs";
 import * as cap from "../src/capture.mjs";
-import { buildMap, buildWad, CRUISE, DODGERS, FLYERS, LEDGE, LEDGE_X, KINDS, laneY, PLAYER, PLAYER_TOP } from "./sensechase.mjs";
-import { CONFIGS as SMART_CONFIGS, SEE_EVERY_OFFSET, walkVerdict } from "./netsmartchase.mjs";
+import { apart, buildMap, buildWad, CRUISE, DODGERS, FLYERS, LEDGE, LEDGE_X, KINDS, laneY, PLAYER, PLAYER_TOP, rowsOf } from "./sensechase.mjs";
+import { CONFIGS as SMART_CONFIGS, FEWEST_ROUNDS, SEE_EVERY_OFFSET, walkVerdict } from "./netsmartchase.mjs";
 
 // [Doruk-Aksoy] How long they are watched, which takes the flyer over the ledge and the diver through a dive, and how far aside a shot must send the one it is fired at.
 export const WATCH_SECONDS = 30, ASIDE = 24, LIMIT = 8;
@@ -33,6 +33,16 @@ export function judgeDone(label, seen) {
   return { line: `${faults.length ? "FAIL" : "PASS"} ${label}: ${faults.join("; ") || "on the server a flyer crossed the ledge, one dived and climbed back, and one stepped aside"}`, failed: faults.length ? 1 : 0 };
 }
 
+// [Doruk-Aksoy] How far a client must draw the banking flyer leaning, and the most its fua_BankAngle allows.
+export const LEAN = [10, 30.1];
+// [Doruk-Aksoy] A client's readings of the banking flyer: a roll above zero lowers its right side, so in a turn to the left, by which it faces a growing angle, it is below zero.
+export function judgeLean(label, rows) {
+  const lean = Math.max(0, ...rows.map((r) => Math.abs(apart(r.roll, 0))));
+  const into = rows.slice(1).reduce((sum, r, i) => sum - apart(r.facing, rows[i].facing) * apart(r.roll, 0), 0);
+  const failed = rows.length < FEWEST_ROUNDS || lean < LEAN[0] || lean > LEAN[1] || !(into > 0) ? 1 : 0;
+  return { line: `${failed ? "FAIL" : "PASS"} ${label}: drew ${FLYERS[0].name} leaning up to ${lean.toFixed(1)} degrees, ${into > 0 ? "into" : "not into"} its turns, in ${rows.length} readings`, failed };
+}
+
 export async function judgeNetplay(set, label) {
   const sc = set.server.c, player = set.clients.find((c) => c.role === "player").c, seen = [];
   // [Doruk-Aksoy] The gun must have arrived before it is taken up, and be up before it fires.
@@ -41,6 +51,13 @@ export async function judgeNetplay(set, label) {
     await cap.waitTics(sc, 35);
   }
   let watching = true;
+  const drawn = set.clients.map(() => []);
+  const leans = set.clients.map(async ({ c }, k) => {
+    for (; watching; await cap.sleep(100)) {
+      const row = rowsOf(await cap.exec(c, "fua_copy_monsters", { quietMs: 60 }))[FLYERS[0].name];
+      if (row) drawn[k].push(row);
+    }
+  });
   const watch = (async () => {
     for (; watching; await cap.sleep(200)) {
       const { actors } = await sc.rpc("world.actors", { limit: 1000 });
@@ -49,11 +66,11 @@ export async function judgeNetplay(set, label) {
   })();
   const ask = await recordMoving(sc, set.clients.map((c) => c.c), { seconds: WATCH_SECONDS });
   watching = false;
-  await watch;
+  await Promise.all([watch, ...leans]);
   await cap.exec(player, "-attack");
   // [Doruk-Aksoy] The shots are a client's own to draw, so only the monsters are compared.
   const rounds = ask({ tolerance: TOLERANCE, among: (a) => NAMES.includes(a.c) });
-  const verdicts = [...set.clients.map((c, k) => walkVerdict(`${label} ${c.role} player ${c.player}`, rounds[k], LIMIT, "Sn")), judgeDone(label, seen)];
+  const verdicts = [...set.clients.map((c, k) => walkVerdict(`${label} ${c.role} player ${c.player}`, rounds[k], LIMIT, "Sn")), ...set.clients.map((c, k) => judgeLean(`${label} ${c.role} player ${c.player}`, drawn[k])), judgeDone(label, seen)];
   return { lines: verdicts.map((v) => v.line), failed: verdicts.reduce((n, v) => n + v.failed, 0) };
 }
 

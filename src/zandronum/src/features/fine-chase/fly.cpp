@@ -209,14 +209,14 @@ bool Soar(AActor *actor)
 	return true;
 }
 
-bool LeanDrawn(AActor &live, int32_t turned, angle_t &roll, angle_t &prevRoll)
+bool LeanDrawn(AActor &live, angle_t facing, angle_t &roll, angle_t &prevRoll)
 {
 	const int most = live.GetClass()->ActorInfo->Fields.FuaBankAngle;
 	if (most == 0 || live.health <= 0)
 		return false;
 	// [Doruk-Aksoy] The copy may take an actor more than once a tic.
 	if (live.FuaBank.tic != level.maptime)
-		live.FuaBank = ComputeBank(live.FuaBank, turned, most * (int32_t)kDegree, level.maptime);
+		live.FuaBank = ComputeBank(live.FuaBank, facing, most * (int32_t)kDegree, level.maptime);
 	// [Doruk-Aksoy] A roll above zero lowers its right side, a turn above zero is to its left.
 	prevRoll -= (angle_t)live.FuaBank.before;
 	roll -= (angle_t)live.FuaBank.lean;

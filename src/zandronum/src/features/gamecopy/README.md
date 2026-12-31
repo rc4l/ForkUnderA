@@ -154,7 +154,7 @@ never reads what that tic is changing.
   `v_blend.cpp` `V_PlayerBlendLayers` (the screen blends one by one, added again by `AddScreenBlend`), and
   `g_shared/a_quake.cpp` `FQuakeState` with `StaticGetQuakes` and `StaticQuakeIntensities`, so a frame sums
   the quakes at its own point through the tic.
-- `fua_copy_monsters` prints where each living monster stands and between which places the last copied tic draws it.
+- `fua_copy_monsters` prints where each living monster, a client's mirrors too, stands and between which places the last copied tic draws it.
 - `fua_copy_check` ignores the seen bits the walks set on the live map (`ML_MAPPED`, `SECF_DRAWN`); `fua_seen_count`
   counts them, which `fuactl fixture seencheck` holds above zero on Vulkan alone. While it is on, a view GL does not
   draw moves the live game too (`CopyCheckOn`), so the blends are still held to the interpolations.
