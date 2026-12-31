@@ -712,7 +712,8 @@ static const int SNAP_ANIM_CAP_TICS = 8, SNAP_ANIM_CAP_FRAMES = 8;
 int ComputeAnimCatchUp(int sinceTics, int framesSince, int frameTics);
 
 // [Kaori-Chani] Whether the rotor skips a FAR mirror this frame: off its phase, while it is under 2
-// tics or under 2 frames since its last advance, the whole off tic at high rates.
+// tics or under 2 frames since its last advance, the whole off tic at high rates. Not one owed more
+// than a frame's 8 tics, which only the frame its clock made them up in runs whole.
 bool ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince);
 
 // [Kaori-Chani] What the rotor's earlier test reads of a mirror as last drawn, its distances from

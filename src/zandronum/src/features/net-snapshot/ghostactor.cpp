@@ -10100,7 +10100,7 @@ static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long f
 	}
 	f.collideOut = collideOut;
 	f.bOffPhase = ((id & 1) != g_cullRotor);
-	f.sinceTics = (int)(WORD)((WORD)g_mirrorClock - h.animTic);
+	f.sinceTics = ComputeWalkSince(g_mirrorClock, h.animTic);
 	f.framesSince = (int)(WORD)(g_ghostFrames - h.animFrame);
 	return ComputeFarSkipsEarly(f);
 }

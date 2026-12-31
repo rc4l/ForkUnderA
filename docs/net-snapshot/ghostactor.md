@@ -340,10 +340,11 @@ skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_R
 setter of told user variables among them) on a tic past the newest snapshot's, or past a new
 record's entry, and owes the tics it held (A14). A record set in the same visit ages the state to
 its told tic and moves the walk's clock there, so the mirror then owes only the clock's tics past
-it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it. After a silent link the
-clock catches up over several frames, and a record that comes meanwhile sets its mirror ahead of it.
-Such a mirror, with a ring or none, keeps the tic it was set at and waits for the clock to reach it
-(`ComputeWalkSince`), or it would end as far past the server as the clock had left to go.
+it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it. After a silence of
+over a second the clock catches up over several frames, and a record that comes meanwhile sets its
+mirror ahead of it. Such a mirror, with a ring or none, keeps the tic it was set at and waits for the
+clock to reach it (`ComputeWalkSince`), or it would end as far past the server as the clock had left
+to go.
 Within a tic a visited mirror advances only for a record, an enter or an event since the last run,
 as a new mirror, or for tics its last advance held (A14), which the next frame pays as it did when
 every frame's pass was full (`ComputeAnimDue`, `PassTouchedRecord`); the rest keep their clock,
@@ -364,6 +365,8 @@ the newest record by a few tics, and a mirror set to the record would trail thos
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
+One owed more than 8 tics is never skipped, as only the frame its clock made them up in runs them
+all.
 A standing FAR mirror it would skip is skipped at the loop's top, before its sample, while the
 camera is still past the far band's inner edge from where the mirror was last drawn
 (`ComputeFarSkipsEarly`), all of it read from the mirror's hot record (`GhostHot`), never from the

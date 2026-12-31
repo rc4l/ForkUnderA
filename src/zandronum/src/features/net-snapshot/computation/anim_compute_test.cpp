@@ -1743,11 +1743,11 @@ TEST(SnapshotAnim, ACheckCountsHeldTicsPaidAFrameEarlyWhenPaidAndStillHeldMakeTh
 	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 2, 3, 2, true)) << "a record set";
 }
 
-// [Kaori-Chani] A link silent for 48 tics leaves the clock to catch up 8 a frame. A record sets a
+// [Kaori-Chani] A link silent for 64 tics leaves the clock to catch up 8 a frame. A record sets a
 // mirror at the newest tic before it has, and the mirror waits there instead of running on past.
 TEST(SnapshotAnim, AMirrorSetWhileTheClockCatchesUpDoesNotRunPastTheServer)
 {
-	int newest = 148, clock = 103, walkTic = 103, walk = 103, old = 103;
+	int newest = 164, clock = 103, walkTic = 103, walk = 103, old = 103;
 	for (int frame = 1; frame <= 12; ++frame, ++newest)
 	{
 		const int was = clock;
@@ -1767,7 +1767,7 @@ TEST(SnapshotAnim, AMirrorSetWhileTheClockCatchesUpDoesNotRunPastTheServer)
 		EXPECT_LE(walk, newest - 1 + SNAP_MS_SLACK) << "never past what the clock may be";
 	}
 	EXPECT_EQ(clock, walk) << "in step once the clock is there";
-	EXPECT_EQ(clock + 15, old) << "as it was: the rest of the catch-up run on top";
+	EXPECT_EQ(clock + 31, old) << "as it was: the rest of the catch-up run on top";
 }
 
 // [Kaori-Chani] A walk behind the clock counts the tics since across the low word's wrap. One a
@@ -1837,6 +1837,18 @@ TEST(SnapshotAnim, AFarMirrorOffItsPhaseIsAdvancedTheFrameAfterASkip)
 	EXPECT_EQ(2, most);
 	EXPECT_EQ(80, lastTic) << "advanced to the last frame";
 	EXPECT_EQ(80, owed) << "every tic owed";
+}
+
+// [Kaori-Chani] A FAR mirror off its phase as the clock makes up a 33-tic gap is advanced on that
+// tic, as the next frame would run 16 of them and lose the rest.
+TEST(SnapshotAnim, AFarMirrorIsNotSkippedOnTheTicAGapIsMadeUp)
+{
+	EXPECT_FALSE(ComputeFarSkips(true, 32, 1));
+	EXPECT_EQ(32, ComputeAnimCatchUp(32, 1, ComputeMirrorFrameTics(1, 32)));
+	EXPECT_EQ(16, ComputeAnimCatchUp(33, 2, ComputeMirrorFrameTics(1, 1))) << "a tic later";
+	EXPECT_FALSE(ComputeFarSkips(true, 9, 1));
+	EXPECT_TRUE(ComputeFarSkips(true, 8, 1)) << "what two frames run anyway";
+	EXPECT_TRUE(ComputeFarSkips(true, -3, 5)) << "one set past the clock waits";
 }
 
 // [Kaori-Chani] A threaded client's 31-tic stall, whose records it reads at once and whose tics it

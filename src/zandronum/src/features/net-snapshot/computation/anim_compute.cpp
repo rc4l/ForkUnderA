@@ -244,7 +244,7 @@ int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics, int framesSince, int fram
 
 bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince)
 {
-	return bOffPhase && ((sinceTics < 2) || (framesSince < 2));
+	return bOffPhase && ((sinceTics < 2) || (framesSince < 2)) && (sinceTics <= SNAP_ANIM_CAP_TICS);
 }
 
 bool zx::netsnapshot::ComputeFarSkipsEarly(const SnapFarEarly& f)
