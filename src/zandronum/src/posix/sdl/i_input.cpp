@@ -1,3 +1,4 @@
+#include <cstdint>
 #include <SDL.h>
 #include <ctype.h>
 #include "doomtype.h"
@@ -22,6 +23,8 @@
 #include "features/mouse-capture/computation/mousecapture_compute.h"
 #include "sdlhost.h"   // [rc4l] MouseHeld
 #include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
+#include "features/acs-keyinput/uipointer.h"   // [Doruk-Aksoy] its pointer
+#include "features/acs-keyinput/computation/uipointer_compute.h"   // [Doruk-Aksoy] ComputeSdlPlacesPointer
 
 static void I_CheckGUICapture ();
 static void I_CheckNativeMouse ();
@@ -254,6 +257,70 @@ static bool inGame()
 	}
 }
 
+// [Doruk-Aksoy] The pointer over a script's UI mode, for features/acs-keyinput, in the window's own points: the desktop is asked where it is, since SDL's own idea of it waits for the events a move posts.
+bool I_CanPlaceUiPointer ()
+{
+	return zx::keyinput::ComputeSdlPlacesPointer (SDL_GetCurrentVideoDriver ());
+}
+
+bool I_GetUiPointer (int *x, int *y)
+{
+	SDL_Window *window = I_EngineWindow ();
+	if (window == NULL)
+		return false;
+	int left = 0, top = 0;
+	SDL_GetWindowPosition (window, &left, &top);
+	SDL_GetGlobalMouseState (x, y);
+	*x -= left;
+	*y -= top;
+	return true;
+}
+
+bool I_PlaceUiPointer (int x, int y)
+{
+	SDL_Window *window = I_EngineWindow ();
+	if (window == NULL)
+		return false;
+	int left = 0, top = 0;
+	SDL_GetWindowPosition (window, &left, &top);
+	return SDL_WarpMouseGlobal (left + x, top + y) == 0;
+}
+
+void I_GetUiPointerArea (int *width, int *height)
+{
+	SDL_Window *window = I_EngineWindow ();
+	*width = *height = 0;
+	if (window != NULL)
+		SDL_GetWindowSize (window, width, height);
+}
+
+// [rc4l] SDL reports the mouse in window-CLIENT points, but the GUI/menu code works in render (framebuffer) space (GetWidth() x GetHeight()), and the backend stretches the render over the entire client with no letterbox, so the inverse is a plain per-axis fill ratio, which also folds in any HiDPI point->pixel factor.
+void I_UiPointerToRender (int *x, int *y)
+{
+	int ww = 0, wh = 0;
+	I_GetUiPointerArea (&ww, &wh);
+	if (screen != NULL && ww > 0 && wh > 0)
+	{
+		*x = int((int64_t)*x * screen->GetWidth () / ww);
+		*y = int((int64_t)*y * screen->GetHeight () / wh);
+	}
+}
+
+// [Doruk-Aksoy] I_CheckNativeMouse frees and shows the pointer itself, buttons coming as SDL events either way, so only the window's hold on it is left to drop.
+void I_HoldUiPointer (bool on)
+{
+	SDL_Window *window = I_EngineWindow ();
+	if (!on && window != NULL)
+		SDL_SetWindowGrab (window, SDL_FALSE);
+}
+
+void I_ConfineUiPointer ()
+{
+	SDL_Window *window = I_EngineWindow ();
+	if (window != NULL && !SDL_GetWindowGrab (window))
+		SDL_SetWindowGrab (window, SDL_TRUE);
+}
+
 static void I_CheckNativeMouse ()
 {
 	SDL_Window *window = I_EngineWindow ();
@@ -263,6 +330,12 @@ static void I_CheckNativeMouse ()
 
 	// [Doruk-Aksoy] A script's UI mode holds the mouse unless it asked for the cursor.
 	bool wantNative = !focus || (!use_mouse || zx::keyinput::NativeMouseGui(GUICapture) || paused || demoplayback || !inGame());
+	// [Doruk-Aksoy] FUA_UI_POINTER frees the pointer over a game that would hold the mouse, and gives it back before the mouse is held again.
+	int session = 0;
+	const bool point = !wantNative && zx::keyinput::WantsPointer (&session);
+	if (!point)
+		zx::keyinput::HoldUiPointer (false);
+	wantNative = wantNative || point;
 
 	if (wantNative != NativeMouse)
 	{
@@ -283,6 +356,8 @@ static void I_CheckNativeMouse ()
 	if (now.showCursor != MouseNow.showCursor)
 		SDL_ShowCursor (now.showCursor ? cursorSurface == NULL : 0);
 	MouseNow = now;
+	if (point)
+		zx::keyinput::HoldUiPointer (true);
 }
 
 void MessagePump (const SDL_Event &sev)
@@ -365,6 +440,7 @@ void MessagePump (const SDL_Event &sev)
 				}
 				if (event.data1 != 0)
 				{
+					zx::keyinput::PumpUiPointer ();   // [Doruk-Aksoy] so a click knows where it was
 					D_PostEvent(&event);
 				}
 			}
@@ -374,24 +450,12 @@ void MessagePump (const SDL_Event &sev)
 			int x, y;
 			SDL_GetMouseState (&x, &y);
 
-			// [rc4l] SDL reports the mouse in window-CLIENT points, but the GUI/menu code works in
-			// render (framebuffer) space (GetWidth() x GetHeight()). The render is blitted to fill the
-			// whole window (the backend stretches GetWidth()xGetHeight() over the
-			// entire client, no letterbox), so the inverse is a plain per-axis fill ratio. Without this,
-			// a raw client coordinate lands the menu cursor off-target whenever the window size differs
-			// from the internal render size (which on macOS it always does). Using the window size (not
-			// the drawable) also folds in any HiDPI point->pixel factor.
-			if (screen != NULL)
-			{
-				SDL_Window *win = I_EngineWindow ();
-				int ww = 0, wh = 0;
-				if (win != NULL) SDL_GetWindowSize (win, &ww, &wh);
-				if (ww > 0 && wh > 0)
-				{
-					x = int((int64_t)x * screen->GetWidth () / ww);
-					y = int((int64_t)y * screen->GetHeight () / wh);
-				}
-			}
+			// [Doruk-Aksoy] Where the pointer is once the player's fua_uicursor_speed has moved it on, in a script's UI mode; the move that posts is no move.
+			bool still = false;
+			zx::keyinput::ScaleUiPointer (&x, &y, &still);
+			if (still && sev.type == SDL_MOUSEMOTION)
+				break;
+			I_UiPointerToRender (&x, &y);
 
 			cursorBlit.x = event.data1 = x;
 			cursorBlit.y = event.data2 = y;
@@ -543,6 +607,7 @@ void I_GetEvent ()
 	{
 		MouseRead ();
 	}
+	zx::keyinput::PumpUiPointer ();
 }
 
 void I_StartTic ()
