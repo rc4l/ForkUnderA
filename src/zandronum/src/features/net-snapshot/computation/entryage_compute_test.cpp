@@ -125,6 +125,20 @@ TEST(SnapshotEntryAge, ANoteSinceTheLastCaptureIsAReEntry)
 	EXPECT_EQ(358, ComputeNotedSpawnTic(false, 350, 358));
 }
 
+// [Kaori-Chani] A clock told A at tic 0 is told A again after a hold it lost whole, entered on 54;
+// the same entry sent again, or one at rest, held or at its age's cap, is no new one.
+TEST(SnapshotEntryAge, AStateToldAgainIsANewEntryOnlyWhereItsDateSaysSo)
+{
+	EXPECT_TRUE(ComputeStateToldAgain(true, 0, 54, false, false, false));
+	EXPECT_FALSE(ComputeStateToldAgain(false, 0, 54, false, false, false)) << "another state";
+	EXPECT_FALSE(ComputeStateToldAgain(true, 54, 54, false, false, false)) << "sent again";
+	EXPECT_FALSE(ComputeStateToldAgain(true, 53, 54, false, false, false)) << "dated a tic off";
+	EXPECT_FALSE(ComputeStateToldAgain(true, 54, 0, false, false, false)) << "an older one";
+	EXPECT_FALSE(ComputeStateToldAgain(true, 0, 54, true, false, false)) << "at rest";
+	EXPECT_FALSE(ComputeStateToldAgain(true, 0, 54, false, true, false)) << "held";
+	EXPECT_FALSE(ComputeStateToldAgain(true, 0, 54, false, false, true)) << "its age at the cap";
+}
+
 // [Kaori-Chani] 4bc44d11's id 100, its Death entered on 641 and left for state 3 by the capture on
 // 647: age 5, sent as 6; none on the head itself, alive, unnoted or past a second, 1 on its tic.
 TEST(SnapshotEntryAge, ADyingActorsHeadIsSentOnlyOnceLeft)

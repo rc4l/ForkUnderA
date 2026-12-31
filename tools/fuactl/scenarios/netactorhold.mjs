@@ -19,6 +19,10 @@ export const DRAWN = ["ruler", "long", "shorter", "forever", "walker", "shooter"
 export const LATE = ["long", "demon", "walker"];
 // [Doruk-Aksoy] The most tics a held shot's Death may differ from its free twin's on a client, whose far mirrors take turns advancing.
 const MAX_DEATH_OFF = 3;
+// [Kaori-Chani] The tics of the shortest hold, the shorter actor's.
+const SHORTEST = 15;
+// [Kaori-Chani] The lengths of the link cuts laid over it, in tics.
+export const CUT_HOLDS = [32, 36, 40, 44, 48];
 const classOf = (name) => { const c = CELLS.find((x) => x.name === name); return name === "demon" ? "Demon" : c.cls; };
 const BALL = "ZxHoldBall";
 
@@ -143,6 +147,27 @@ export function referenceFaults(log) {
   return flyingOff + restingOff ? [`it took a client to hold otherwise than told for ${flyingOff} of ${flying} records in flight and ${restingOff} of ${resting} at rest`] : [];
 }
 
+// [Kaori-Chani] Loses the server's snapshots and acks for `tics`, `after` tics from now, and returns
+// the first tic lost on the clock the samples are read by.
+async function cutLink(sc, tics, after) {
+  const now = await sc.rpc("sim.tic", {});
+  await cap.exec(sc, `fua_snap_debug_cutfrom ${Number(now.leveltime) + after}; fua_snap_debug_cut ${tics}`,
+    { quietMs: 5 });
+  return cap.ticOf(now) + after;
+}
+
+// [Kaori-Chani] The picture the server's shorter actor showed on the first tic past a cut.
+export function shownPast(server, end) {
+  return server.find((s) => s.tic >= end)?.sprite[classOf("shorter")] ?? "nothing";
+}
+
+// [Kaori-Chani] The fault of a cut that let some of the shortest hold through, which then tested nothing.
+export function cutMissed(server, from, tics) {
+  const began = server.find((s) => s.sprite.ZxHoldFaller)?.tic;
+  return began >= from && began + SHORTEST < from + tics ? []
+    : [`the link cut, tics ${from} to ${from + tics}, missed the hold begun at ${began}: run it again`];
+}
+
 const record = async (machines, tics) => Promise.all(machines.map(async (m) => samplesOf(await repliesEachTic(m.c, tics, [["world.actors", { limit: 100000, all: true }]]))));
 
 export async function judgeNetplay(set, label, { config }) {
@@ -160,14 +185,22 @@ export async function judgeNetplay(set, label, { config }) {
   const machines = [set.server, ...set.clients], heard = cap.listen(sc);
   // [Doruk-Aksoy] The player's client runs it, so the pawn it names is a player's, and it holds 25 tics after it began.
   if (!await begin(set.clients[0].c, sc, heard)) return result(label, ["the server never ran the holds a client asked for"], "");
-  const all = await record(machines, 25 + HOLD + 70 + 30);
+  const recording = record(machines, 25 + HOLD + 70 + 30);
+  // [Kaori-Chani] A link cut over the whole of the shortest hold, which begins at the script's 25th tic,
+  // so a client hears of neither its beginning nor its end but after both.
+  const cutFrom = config.cutHolds ? await cutLink(sc, config.cutHolds, 14) : null;
+  const all = await recording;
+  if (config.cutHolds) {
+    faults.push(...cutMissed(all[0], cutFrom, config.cutHolds));
+    lags.push(`the shorter actor showed ${shownPast(all[0], cutFrom + config.cutHolds)} as the cut ended`);
+  }
   heard.off();
   const { said } = readSaid(heard.text());
   for (const [what, want] of Object.entries(ANSWERS)) if (said[what]?.[0] !== want) faults.push(`the server: ${what} read ${said[what]?.[0]}, not ${want}`);
   judge(machines, all, DRAWN);
   faults.push(...restFaults(all.map((s) => longestRest(s, classOf("walker"))), machines.map(who), late));
   // [Doruk-Aksoy] Random loss may take one shot's news and leave the other's.
-  if (!config.loss) machines.slice(1).forEach((m, i) => {
+  if (!config.loss && !config.cutHolds) machines.slice(1).forEach((m, i) => {
     const off = deathsOff(all[i + 1]);
     lags.push(`${who(m)}'s held shots died ${Object.values(off).join(", ")} tics off`);
     faults.push(...Object.entries(off).filter(([, n]) => n > MAX_DEATH_OFF).map(([name, n]) => `${who(m)}: it drew the ${name}'s Death otherwise than the shot's never held for ${n} tics`));
@@ -229,6 +262,10 @@ export const CONFIGS = onSnapshots([
   { name: "snap3ping100", players: 1, observers: 1, lag: "100,100", serverCvars: NET, slack: 5, jitter: 2 },
   { name: "snap3loss5", players: 1, observers: 1, lag: "100,100", loss: "5,5", serverCvars: LOSSY, slack: 5, late: 28, jitter: 2 },
   { name: "snap3cut", players: 1, observers: 1, lag: "100,100", serverCvars: LOSSY, cut: 12, slack: 5, late: 34, jitter: 1 },
+  // [Kaori-Chani] A client told of a hold only once it is over, in the state it was last told or another. The
+  // cuts end 4 tics apart, so over the clock's 20-tic round one ends in each of its four 5-tic states.
+  ...CUT_HOLDS.map((cutHolds) => ({ name: `snap3cutholds${cutHolds}`, players: 1, observers: 1, lag: "100,100",
+    serverCvars: LOSSY, cutHolds, slack: 5, late: 60, jitter: 2 })),
   // [Doruk-Aksoy] The datagram a death first goes out in is lost, so its event comes ahead of the record that ends the hold.
   { name: "snap3deathloss", players: 1, observers: 1, lag: "200,200", serverCvars: { ...NET, fua_snap_debug_deathloss: 1 }, slack: 5, late: 9, jitter: 2 },
 ]);

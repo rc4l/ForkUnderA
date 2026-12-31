@@ -63,11 +63,10 @@ export function twiceFaults(rows, server, cases = CASES, lost = { n: 0 }) {
   }));
 }
 // [Kaori-Chani] The server's effects a client missed after it made an earlier one of the same
-// actor, whose mirror it so had, by case and letter; with `drawn`, of those whose jumps it draws.
-export function missedFaults(rows, server, cases = CASES, drawn = false) {
+// actor, whose mirror it so had, by case and letter.
+export function missedFaults(rows, server, cases = CASES) {
   const { at } = marksAt(rows, MARK, cases), order = [TIMED, ...LETTERS];
-  return cases.flatMap(({ name, blind }, c) => ((drawn && blind) ? [] : order).flatMap((letter) => {
-    const i = order.indexOf(letter);
+  return cases.flatMap(({ name }, c) => order.flatMap((letter, i) => {
     const on = at[c].flatMap((s, k) => (server.at[c][k].some(([l]) => l === letter)
       && !s.some(([l]) => l === letter) && s.some(([l]) => order.indexOf(l) < i) ? [k] : []));
     return on.length ? [`the ${name} case missed ${letter} after an earlier effect at ${on.length} `
@@ -79,7 +78,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   const r = await judgeFrames(set, label, config, CASES, `no client made an effect of ${SPOTS
     * CASES.length} actors twice${config.keeps ? " or missed one after an earlier" : ""}`,
   (own, server, cases) => [...twiceFaults(own, server, cases, lost),
-    ...(config.keeps ? missedFaults(own, server, cases, config.threaded) : [])]);
+    ...(config.keeps ? missedFaults(own, server, cases) : [])]);
   return { ...r, line: `${r.line}; ${lost.n} of the server's effects lost in all` };
 }
 
@@ -90,8 +89,8 @@ export const CONFIGS = [
   { ...link, name: "snap3remake", lag: "200", late: 200, meanwhile: meanwhile("remake") },
   // [Kaori-Chani] A freeze leaves the mirrors standing, so what they were at goes on after it.
   { ...link, name: "snap3freeze", keeps: true, meanwhile: meanwhile("freeze") },
-  // [Kaori-Chani] The same on the game thread, whose client may read an A_JumpIf's record and its
-  // leave at once and runs neither, so those are only counted there.
+  // [Kaori-Chani] The same on the game thread, whose client may run the tics it is owed after a
+  // freeze over several fills, having read all the server told in the first.
   { ...link, name: "snap3freezethreaded", threaded: true, keeps: true,
     meanwhile: meanwhile("freeze") },
 ];

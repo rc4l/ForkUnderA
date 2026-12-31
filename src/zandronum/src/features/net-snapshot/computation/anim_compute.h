@@ -712,7 +712,8 @@ static const int SNAP_ANIM_CAP_TICS = 8, SNAP_ANIM_CAP_FRAMES = 8;
 int ComputeAnimCatchUp(int sinceTics, int framesSince, int frameTics);
 
 // [Kaori-Chani] Whether the rotor skips a FAR mirror this frame: off its phase, while it is under 2
-// tics or under 2 frames since its last advance, the whole off tic at high rates.
+// tics or under 2 frames since its last advance, the whole off tic at high rates. Not one owed more
+// than a frame's 8 tics, which only the frame its clock made them up in runs whole.
 bool ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince);
 
 // [Kaori-Chani] What the rotor's earlier test reads of a mirror as last drawn, its distances from
@@ -774,12 +775,21 @@ bool ComputeCheckHeldPaid(unsigned int parts, unsigned int heldTics, unsigned in
 	unsigned int paidTics, int clockPast, bool bRecord);
 
 // [Kaori-Chani] What a mirror owes after a record set moved its walk's clock: the mirror clock's
-// tics past the walk's, none behind it, and no more than it owed before the set.
+// tics past the walk's and no more than it owed before the set, negative where the walk is past.
 int ComputeSetOwed(int owedBefore, int clock, int walkClock);
 
+// [Kaori-Chani] The tics from a mirror's walk, kept as a tic's low 16 bits, to the mirrors' clock,
+// negative for one a record set past it, by no more than the clock ever catches up.
+int ComputeWalkSince(int clock, unsigned int walkTic);
+
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
-// past the newest server tic told, caught up 8 a frame, or at once from more than 64 behind.
+// past the newest server tic told, caught up at once from SNAP_HEAD_HORIZON behind or less, as from
+// more than 64, and 8 a frame between.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);
+
+// [Kaori-Chani] The tics a mirror keeping up is owed whole this frame: the client's own, or those
+// the mirrors' clock went since the last tic's run where more, but not past 64 behind (A13).
+int ComputeMirrorFrameTics(int frameTics, int clockStep);
 
 // [Kaori-Chani] A new mirror's tics in the state the wire names: the wire's remaining less their
 // age, at least 1, as +RANDOMIZE cuts a missile's first state on the server; else the class's.
