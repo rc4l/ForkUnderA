@@ -34,21 +34,20 @@
 </blockquote>
 <h2 id="usage">Usage</h2>
 <p>How far, in degrees, a flying actor is drawn leaning into its turns, up to <code>90</code>. It leans all of it in a turn of
-12 degrees a tic and less in a slower one, and levels out as it flies straight. <code>0</code> is the default: it does not
+6 degrees a tic and less in a slower one, and levels out as it flies straight. <code>0</code> is the default: it does not
 lean.</p>
 <p>Only the picture changes: the actor's <code>Roll</code> stays as it is, and nothing is sent in a netgame.</p>
 <p>Notes:</p>
 <ul>
 <li>It is for actors with <code>+FLOAT</code>, whichever function moves them. It looks best with
 <a href="A_fua_Chase.html"><code>A_fua_Chase</code></a>, which turns in curves.</li>
-<li>A sprite needs <code>+ROLLSPRITE</code> to lean, and leans round its middle with <code>+ROLLCENTER</code>.</li>
+<li>A sprite needs no flag for it. It leans round its middle, about the way it faces, as with <code>+ANGLEDROLL</code>, so the lean
+is right from the front, from behind and from the side.</li>
 <li>A 3D model needs <code>UseActorRoll</code> in its <code>MODELDEF</code>.</li>
 </ul>
 <h2 id="examples">Examples</h2>
 <pre><code>ACTOR LeaningCaco : Cacodemon
 {
-    +ROLLSPRITE
-    +ROLLCENTER
     fua_BankAngle 25
     States
     {

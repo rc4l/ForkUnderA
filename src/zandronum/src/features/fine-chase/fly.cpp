@@ -187,16 +187,18 @@ bool Soar(AActor *actor)
 	return true;
 }
 
-void LeanDrawn(AActor &live, int32_t turned, angle_t &roll, angle_t &prevRoll)
+bool LeanDrawn(AActor &live, int32_t turned, angle_t &roll, angle_t &prevRoll)
 {
 	const int most = live.GetClass()->ActorInfo->Fields.FuaBankAngle;
 	if (most == 0 || live.health <= 0)
-		return;
+		return false;
 	// [Doruk-Aksoy] The copy may take an actor more than once a tic.
 	if (live.FuaBank.tic != level.maptime)
 		live.FuaBank = ComputeBank(live.FuaBank, turned, most * (int32_t)kDegree, level.maptime);
-	prevRoll += (angle_t)live.FuaBank.before;
-	roll += (angle_t)live.FuaBank.lean;
+	// [Doruk-Aksoy] A roll above zero lowers its right side, a turn above zero is to its left.
+	prevRoll -= (angle_t)live.FuaBank.before;
+	roll -= (angle_t)live.FuaBank.lean;
+	return live.FuaBank.before != 0 || live.FuaBank.lean != 0;
 }
 
 }} // namespace zx::finechase

@@ -140,8 +140,11 @@ export function judgeFlight(tics) {
   }
   const t = tics.map((row) => row.SnSoar).filter(Boolean), lean = Math.max(0, ...t.map((r) => Math.abs(apart(r.roll, 0))));
   const jump = Math.max(0, ...t.slice(1).map((r, i) => Math.abs(apart(r.roll, t[i].roll))));
+  // [Doruk-Aksoy] A roll above zero lowers its right side, so in a turn to the left, by which it faces a growing angle, it is below zero.
+  const into = t.reduce((sum, r) => sum - apart(r.to, r.from) * apart(r.roll, 0), 0);
   told.push(`leaned ${lean.toFixed(0)} degrees, ${jump.toFixed(1)} a tic`);
   if (lean < 10 || lean > 30.1) faults.push(`SnSoar: leaned by ${lean.toFixed(0)} degrees, not up to 30`);
+  if (!(into > 0)) faults.push("SnSoar: leaned out of its turns");
   if (jump > 4) faults.push(`SnSoar: leaned by ${jump.toFixed(1)} degrees in one tic`);
   return { faults, told };
 }

@@ -12,7 +12,7 @@ function flight(name, cruise, { step = 5, lean = 0, low = 28, back = name === "S
     const wanted = turned ? cruise : x < LEDGE_X[1] + 30 ? EDGE + 8 : x < PLAYER[0] - 700 ? cruise : low;
     climb += Math.max(-1, Math.min(1, Math.max(-6, Math.min(6, (wanted - z) / 8)) - climb));
     z += climb;
-    return { x, y: PLAYER[1], z, facing: 0, from: 0, to: 0, roll: i < 80 ? (lean * (40 - Math.abs(i - 40))) / 40 : 0 };
+    return { x, y: PLAYER[1], z, facing: 0, from: 0, to: i < 80 ? 3 : 0, roll: i < 80 ? (-lean * (40 - Math.abs(i - 40))) / 40 : 0 };
   });
 }
 function tics(change = {}) {
@@ -38,6 +38,7 @@ test("a good flight passes, and each fault is named", () => {
   assert.equal(faults(), "");
   assert.match(faults({ SnSoar: { step: 2 } }), /SnSoar: came no nearer/);
   assert.match(faults({ SnSoar: { lean: 5 } }), /leaned by 5 degrees/);
+  assert.match(faults({ SnSoar: { lean: -25 } }), /leaned out of its turns/);
   assert.match(faults({ SnSoar: { lean: 45 } }), /leaned by 45 degrees/);
   assert.match(faults({ SnDive: { low: 150 } }), /dived to 1\d\d units only/);
   assert.match(faults({ SnDive: { back: false } }), /did not fly off after its dive/);
@@ -66,7 +67,7 @@ test("a launch aims at each dodger in turn and judges what it saw", async () => 
   const launch = (start) => {
     let now = start;
     const c = { rpc: async (cmd, args) => { if (cmd === "player.setpos") aims.push(args.angle); return cmd === "world.actors" ? { actors: Object.entries(health(18, 9, 2)).map(([k, h]) => ({ c: k, health: h })) } : {}; } };
-    const row = (id, name, r) => `copied ${id} ${name} at ${r.x} ${r.y} ${r.z} from 0 0 0 to 0 0 0 facing 0 from 0 to 0 frame 0 rolled ${r.roll}`;
+    const row = (id, name, r) => `copied ${id} ${name} at ${r.x} ${r.y} ${r.z} from 0 0 0 to 0 0 0 facing 0 from 0 to ${r.to ?? 0} frame 0 rolled ${r.roll}`;
     return judgeLaunch(c, null, "vk", {}, { settle: async () => {}, step: async (_, n) => { now += n; }, exec: async (_, cmd) => cmd !== "fua_copy_monsters" ? "" :
       [`copied tic ${now}`, ...DODGERS.map(({ name }, k) => row(k, name, { x: 1300, y: laneY(k), z: 0, roll: 0 })), ...Object.entries(all[Math.max(0, now - WAKE_TIC - 1)] ?? {}).map(([k, r], i) => row(9 + i, k, r))].join("\n") });
   };

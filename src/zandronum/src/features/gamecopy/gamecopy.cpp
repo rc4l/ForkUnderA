@@ -1321,7 +1321,12 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.who = &live;
 	zx::smoothsteps::Place(live, out.x, out.y, out.z, out.PrevX, out.PrevY, out.PrevZ);
 	if (zx::smoothsteps::PlaceTurn(live, out.angle, out.PrevAngle)) out.renderflags |= RF_INTERPOLATEANGLES;	// [Doruk-Aksoy] a sprite is drawn turning only under it
-	if (live.flags & MF_FLOAT) zx::finechase::LeanDrawn(live, (int32_t)(out.angle - out.PrevAngle), out.roll, out.PrevRoll);
+	// [Doruk-Aksoy] A sprite leans about the way it faces, so it is right from every side.
+	if ((live.flags & MF_FLOAT) && zx::finechase::LeanDrawn(live, (int32_t)(out.angle - out.PrevAngle), out.roll, out.PrevRoll))
+	{
+		out.renderflags |= RF_ROLLSPRITE | RF_ROLLCENTER;
+		out.renderflags2 |= RF2_ANGLEDROLL;
+	}
 	out.viewHider = zx::sprites::ComputeViewHider(&live, live.master, (live.flags8 & MF8_MASTERNOSEE) != 0);
 	if (live.rcSerial == kNoId) live.rcSerial = g_lastSerial = ComputeNextSerial(g_lastSerial);
 	out.id = live.rcSerial;

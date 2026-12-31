@@ -60,9 +60,10 @@ and slows down over several tics.
 
 - **Edges:** it looks 288 units ahead, by the straight line it flies or along its mapped way (`LookAlong`), and is over a
   floor before it is there.
-- **`fua_CruiseHeight`:** it flies that far over its target and dives at it from mid range, then climbs back.
+- **`fua_CruiseHeight`:** it flies that far over its target and dives at it from mid range, then climbs back and flies
+  off by the first open way (`PeelsOff`) until it is far enough for the next dive.
 - **`fua_BankAngle`:** it is drawn leaning into its turns, fully at six degrees a tic. Only the copy that is drawn leans
-  (`LeanDrawn`); the actor's own roll stays as it is.
+  (`LeanDrawn`), a sprite as by `+ANGLEDROLL`; the actor's own roll stays as it is.
 
 `actor->movedir` stays the nearest of the eight directions, for saves, the wire and code that reads it. Where the
 monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked out again on the next call.
