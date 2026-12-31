@@ -50,6 +50,7 @@
 #include "v_palette.h" // [Doruk-Aksoy] GPalette, for world.translation
 #include "features/trnslate/trnslate.h" // [Doruk-Aksoy] R_FindCustomTranslation, for world.translation
 #include "p_effect.h" // [Doruk-Aksoy] Particles, for world.particles
+#include "sound/i_soundinternal.h" // [MGOOOOOO] ReverbContainer, for world.sectorstate
 #include "g_shared/a_sharedglobal.h" // [Doruk-Aksoy] DEarthquake, for world.quakes
 #include "statnums.h" // [Doruk-Aksoy] STAT_EARTHQUAKE
 #include "g_shared/a_pickups.h" // [rc4l] AInventory, which world.actors leaves out when carried
@@ -1015,6 +1016,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				r.glowCeilingColor = s.planes[sector_t::ceiling].GlowColor;
 				r.glowCeilingHeight = s.planes[sector_t::ceiling].GlowHeight;
 				r.fogDensity = s.FogDensity;
+				r.reverb = ( s.ZoneNumber < numzones && zones[s.ZoneNumber].Environment != NULL ) ? zones[s.ZoneNumber].Environment->ID : 0;
 				r.healthFloor = s.healthfloor;
 				r.healthCeiling = s.healthceiling;
 				r.health3d = s.health3d;
