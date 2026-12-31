@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CELLS, SHOTS } from "../scenarios/actorhold.mjs";
-import { DRAWN, begin, bestLag, crumbFaults, cutMissed, deathsOff, drawnFaults, longestRest, offAt, referenceFaults, restFaults, samplesOf, sinceHeld } from "../scenarios/netactorhold.mjs";
+import { CUT_HOLDS, DRAWN, begin, bestLag, crumbFaults, cutMissed, deathsOff, drawnFaults, longestRest, offAt, referenceFaults, restFaults, samplesOf, shownPast, sinceHeld } from "../scenarios/netactorhold.mjs";
 
 const TIC = 1000 / 35;
 // [Doruk-Aksoy] A machine's samples of a class that changes picture every five tics, held for `held` tics from tic 20.
@@ -99,6 +99,20 @@ test("a link cut that doesn't cover the whole shortest hold is a fault", () => {
   assert.deepEqual(cutMissed(server, 20, 16), []);
   for (const [from, tics] of [[21, 32], [10, 25]]) assert.match(cutMissed(server, from, tics)[0], /missed the hold begun at 20/);
   assert.equal(cutMissed(play(), 10, 32).length, 1);
+});
+
+test("wherever in the clock's round the cuts begin to end, one ends in each of its states", () => {
+  for (let at = 0; at < 20; at++) {
+    const states = CUT_HOLDS.map((tics) => Math.floor(((at + tics) % 20) / 5));
+    assert.equal(new Set(states).size, 4, `from ${at}`);
+  }
+});
+
+test("the shorter actor's picture is read on the first tic past the cut", () => {
+  const server = play({ cls: "ZxHold2", held: 15 });
+  assert.equal(shownPast(server, 38), server[38].sprite.ZxHold2);
+  assert.equal(shownPast(server.filter((s) => s.tic !== 38), 38), server[39].sprite.ZxHold2);
+  assert.equal(shownPast(server, 1000), "nothing");
 });
 
 test("samples count from the tic the holds began on", () => {
