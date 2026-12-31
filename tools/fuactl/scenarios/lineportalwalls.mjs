@@ -92,7 +92,8 @@ export function buildLinePortalWallsWad() {
 }
 
 export const VANTAGES = [
-  { name: "front", at: { x: 512, y: 128, z: 0, angle: 90, pitch: 0 } },
+  // [Doruk-Aksoy] Off y 128, where rows of the wall below the window land on a texel edge that Linux OpenGL rounds the other way, portal or not.
+  { name: "front", at: { x: 512, y: 133, z: 0, angle: 90, pitch: 0 } },
   { name: "side", at: { x: 300, y: 200, z: 0, angle: 75, pitch: 0 } },
 ];
 // [Doruk-Aksoy] From the front: the wall above a short far room's window, the window, and the wall below it.
