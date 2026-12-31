@@ -242,7 +242,6 @@ void ResetEnd();
 void SendDefaultSkybox();
 // For DestroyAllSectorMovers and SnapJoin.
 BYTE MapStamp();
-BYTE MapResetCount();
 BYTE MapResetCountSent();
 
 // Legacy traffic by command (SVC, or SVC2 when extended), raw bytes summed over

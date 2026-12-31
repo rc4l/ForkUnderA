@@ -80,14 +80,11 @@ questions its own state used to answer, one call a site:
 - `MoverClientDerivesReversal`: whether the client turns a ceiling around itself rather than waiting
   to be told, which takes the class for the same reason.
 - `MoverSkipsPlaneWrite`, `MoverSkipsMidtexY`: whether a legacy plane or midtexture write must stand
-  aside for what a record owns, counted apart (`MoverCountPlaneSuppressed`,
-  `MoverCountLinkSuppressed`, `MoverCountMidtexSuppressed`). A plane write the owner refused is
-  held for its GONE (`ComputeHoldWrite`), which writes it in place of its own plane in
+  aside for what a record owns, counted apart. A plane write the owner refused is held for its GONE (`ComputeHoldWrite`), which writes it in place of its own plane in
   `MoverApplyGonePlane` (`ComputeTakeHeldWrite`), counted on the `[snap] movers` line; a new owner,
   a map reset, a gate flip and a new stream drop it.
-- `MoverDiscardsSectorVeto`, `MoverDiscardsAttachedVeto`, `MoverCountNoBlock`,
-  `MoverCountAttachedVeto`: the vetoes a client overrides, since its movers must not stall on actors
-  it does not own, and the counts that say how often it did.
+- `MoverDiscardsSectorVeto`, `MoverDiscardsAttachedVeto`: the vetoes a client overrides, since its
+  movers must not stall on actors it does not own, counted as it does.
 - `MoverLegacyStandsAside`, `MoverMadeByLegacy`: whether this class's legacy handlers defer to
   records, and the mark a legacy-made mover carries so a gate flip knows which to drop.
 
@@ -152,7 +149,7 @@ Scrollers and pushers:
   DoPusher carried.
 
 Counters and names:
-- `MoverCount*` (16): the client's counts, each at the point where its event happens (a crush,
+- `MoverCount*` (11): the client's counts, each at the point where its event happens (a crush,
   a held tic, a wait, a vetoed block, a suppressed legacy write, a record's outcome).
 - `MoverClientStats`, `MoverStaleRecords`.
 

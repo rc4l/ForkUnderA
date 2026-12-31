@@ -8828,11 +8828,6 @@ BYTE zx::netsnapshot::MapStamp()
 	return g_snapMapStamp;
 }
 
-BYTE zx::netsnapshot::MapResetCount()
-{
-	return g_snapResetCount;
-}
-
 BYTE zx::netsnapshot::MapResetCountSent()
 {
 	return g_snapResetCountSent;

@@ -1407,19 +1407,6 @@ static void browser_MirrorAnswerOntoOurOtherRows( LONG lAnswered )
 
 //*****************************************************************************
 //
-void BROWSER_DeactivateAllServers( void )
-{
-	ULONG	ulIdx;
-
-	for ( ulIdx = 0; ulIdx < MAX_BROWSER_SERVERS; ulIdx++ )
-	{
-		if ( g_BrowserServerList[ulIdx].ulActiveState == AS_ACTIVE )
-			g_BrowserServerList[ulIdx].ulActiveState = AS_INACTIVE;
-	}
-}
-
-//*****************************************************************************
-//
 LONG BROWSER_GetListIDByAddress( const NETADDRESS_s &Address )
 {
 	return browser_GetListIDByAddress( Address );

@@ -87,9 +87,6 @@ struct SnapMoverGateStats
 namespace zx { namespace netsnapshot {
 
 void ClientMoverGateStats( SnapMoverGateStats & st, bool bReset );
-void MoverCountPlaneSuppressed();
-void MoverCountLinkSuppressed();
-void MoverCountMidtexSuppressed();
 // One call per write site, folding the reference's test and its count: a plane a record owns,
 // or one linked to it, must not take an absolute write; the owner's GONE writes `height`.
 bool MoverSkipsPlaneWrite( sector_t *sec, bool bCeiling, fixed_t height );
@@ -136,14 +133,10 @@ void MoverEvictForWaggle( sector_t * pSec, int plane );
 // Moves what stands on or hangs from a corrected plane, its 3D midtextures and linked sectors; `move` as
 // DMover::MoveAttached takes it.
 void MoverMoveAttached( sector_t * pSec, fixed_t move, bool bCeiling, const char * who );
-// A veto this client overrode, counted: a true predicate and an absent veto
-// read the same from a log otherwise.
-void MoverCountNoBlock();
 // True on a client under the mover gate, counting the veto it discards: the server decides
 // a block and sends SNAPMVF_BLOCKED. With the gate off a client keeps stock's veto.
 bool MoverDiscardsSectorVeto();
 bool MoverDiscardsAttachedVeto();
-void MoverCountAttachedVeto();
 
 }} // namespace zx::netsnapshot
 

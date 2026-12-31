@@ -561,16 +561,6 @@ void zx::netsnapshot::MoverCountStallPlane( unsigned int off )
 		g_moverStallWorst = off;
 }
 
-void zx::netsnapshot::MoverCountPlaneSuppressed()
-{
-	++g_moverPlaneSuppressed;
-}
-
-void zx::netsnapshot::MoverCountLinkSuppressed()
-{
-	++g_moverLinkSuppressed;
-}
-
 bool zx::netsnapshot::MoverSkipsPlaneWrite( sector_t *sec, bool bCeiling, fixed_t height )
 {
 	if ( MoverOwnsPlane( sec, bCeiling ))
@@ -643,11 +633,6 @@ void zx::netsnapshot::MoverCountDoorWaitEnded( int left )
 	++g_moverDoorWaitEarly;
 	if ( (unsigned int)left > g_moverDoorWaitEarlyWorst )
 		g_moverDoorWaitEarlyWorst = (unsigned int)left;
-}
-
-void zx::netsnapshot::MoverCountMidtexSuppressed()
-{
-	++g_moverMidtexSuppressed;
 }
 
 // As MoverFloorOwnsPlane, for a plat: its pastdest, stop and reactivate
@@ -728,16 +713,6 @@ void zx::netsnapshot::MoverCountRestPlane( BYTE cls, unsigned int off )
 	++g_moverRestPlane[cls];
 	if ( off > g_moverRestWorst[cls] )
 		g_moverRestWorst[cls] = off;
-}
-
-void zx::netsnapshot::MoverCountNoBlock()
-{
-	++g_moverNoBlock;
-}
-
-void zx::netsnapshot::MoverCountAttachedVeto()
-{
-	++g_moverAttached;
 }
 
 // Only while records drive the movers: a gate-off client keeps stock's veto, its legacy

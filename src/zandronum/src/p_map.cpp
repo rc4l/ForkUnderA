@@ -47,7 +47,7 @@
 #include "p_local.h"
 #include "features/decals/decals.h"   // [rc4l] every mark, made and judged in one place
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the cosmetic events route
-#include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverCountNoBlock
+#include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverDiscardsSectorVeto
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] ClientShotHit
 #include "features/net-replication/actorstate.h"   // [rc4l] SendPuff, a rail's puff once it survived the sky
 #include "features/net-session/netrole.h"

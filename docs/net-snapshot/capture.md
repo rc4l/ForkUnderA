@@ -136,7 +136,7 @@ The pump and the client lifecycle:
   the old map's ids to the new map's actors.
 - `SendDefaultSkybox`: `SERVERCOMMANDS_SetDefaultSkybox` to every client, for a map reset that
   moved the default skybox to a new actor, since a level-3 client's mirror never takes it.
-- `ResetEnd`, `MapStamp`, `MapResetCount*` (2): the map reset's count and stamp, sent with
+- `ResetEnd`, `MapStamp`, `MapResetCountSent`: the map reset's count and stamp, sent with
   `DestroyAllSectorMovers` and `SnapJoin`. `ResetEnd` also sets the sector skybox table due two
   tics on, once the reset's new pickers (`ASkyPicker`) have run, and `ServerTick` sends it to
   every client.
