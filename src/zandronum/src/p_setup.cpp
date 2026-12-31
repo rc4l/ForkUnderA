@@ -110,6 +110,7 @@
 #include "features/dynlights/dynlight.h"
 #include "features/telemetry/telemetry.h"
 #include "features/music-cache/musiccache.h"   // [Doruk-Aksoy] the level's songs, inflated at its load
+#include "features/fine-chase/finechase.h"
 #include "features/smart-chase/smartchase.h"
 #include "features/bspgrid/bspgrid.h"   // [Doruk-Aksoy] where a subsector walk starts
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] the cells' arrays beside the blockmap's lists
@@ -3742,6 +3743,7 @@ void P_FreeLevelData ()
 
 	// [Doruk-Aksoy] Before the nodes go, so no walk starts from a grid of them.
 	zx::bspgrid::ForgetLevel();
+	zx::finechase::ForgetLevel();	// [Doruk-Aksoy] features/fine-chase
 	zx::smartchase::ForgetLevel();	// [Doruk-Aksoy] features/smart-chase
 	// [Doruk-Aksoy] Adapted from uzdoom@d347415aee: interpolations no thinker holds outlive their thinkers until a tic retires them, so they go before the sides and sectors they write to.
 	interpolator.ClearInterpolations();	// [RH] Nothing to interpolate on a fresh level.

@@ -39,6 +39,8 @@ Aim TakeAim(AActor *actor, const Gait &gait);
 bool StartsElsewhere(AActor *actor, FState *calling, bool staggers);
 // [Doruk-Aksoy] After a chase call: one left without a target wakes anew.
 void NoteAwake(AActor *actor);
+// [Doruk-Aksoy] A level is gone, and with it what its monsters remembered.
+void ForgetLevel();
 
 }} // namespace zx::finechase
 

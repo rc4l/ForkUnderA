@@ -84,7 +84,7 @@ monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked 
 - `actor.h`: `FuaCourse`, `FuaBank`, `FUAF_FLANKS` and the `AMETA_Fua` numbers of the properties; `features/actor-layout/classfields.h`: `FuaBankAngle`.
 - `thingdef/thingdef_properties.cpp`, `thingdef_data.cpp`: the properties and the flag.
 - `p_mobj.cpp`: `ShotFired` at the end of `P_CheckMissileSpawn`, `Soar` before the engine's floating in `P_ZMovement`, and the
-  memories of a destroyed actor dropped. `features/smart-chase/smartchase.cpp` drops all of them with the level.
+  memories of a destroyed actor dropped. `p_setup.cpp`: `ForgetLevel` drops all of them with the level.
 - `features/gamecopy`: `LeanDrawn`.
 - `features/net-replication`: `SendSoared`.
 - `wadsrc/static/actors/actor.txt`, `constants.txt`: the function and its `CHF_FUA_` flags.

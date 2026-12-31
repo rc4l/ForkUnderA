@@ -556,6 +556,12 @@ void NoteAwake(AActor *actor)
 	actor->FuaCourse.awake = actor->FuaCourse.awake && actor->target != NULL;
 }
 
+void ForgetLevel()
+{
+	ForgetRoams();
+	ForgetDodgers();
+}
+
 void TurnAside(AActor *actor)
 {
 	Course &course = actor->FuaCourse;
