@@ -3381,7 +3381,8 @@ enum ChaseFlags
 	CHF_FUA_NOAIMTURN = 0x20000000,	// it fires whichever way it faces
 	CHF_FUA_SIDESTEP = 0x40000000,	// it sidesteps while it sees its target
 	CHF_FUA_NOSTAGGER = 0x08000000,	// it starts chasing on the frame its See state starts with
-	CHF_FUA_ALL = CHF_FUA_NOSWAY | CHF_FUA_NOAIMTURN | CHF_FUA_SIDESTEP | CHF_FUA_NOSTAGGER,
+	CHF_FUA_CUTCORNERS = 0x04000000,	// it heads straight for a corner where another way of the same length meets a wall first
+	CHF_FUA_ALL = CHF_FUA_NOSWAY | CHF_FUA_NOAIMTURN | CHF_FUA_SIDESTEP | CHF_FUA_NOSTAGGER | CHF_FUA_CUTCORNERS,
 };
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Chase)
@@ -3420,7 +3421,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_fua_Chase)
 		return;
 	if ((flags & CHF_RESURRECT) && P_CheckForResurrection(self, false))
 		return;
-	const zx::finechase::Gait gait = { turnspeed, aimspeed, speed, keepdistance, !(flags & CHF_FUA_NOSWAY), !(flags & CHF_FUA_NOAIMTURN), !!(flags & CHF_FUA_SIDESTEP) };
+	const zx::finechase::Gait gait = { turnspeed, aimspeed, speed, keepdistance, !(flags & CHF_FUA_NOSWAY), !(flags & CHF_FUA_NOAIMTURN), !!(flags & CHF_FUA_SIDESTEP), !!(flags & CHF_FUA_CUTCORNERS) };
 	A_DoChase(self, !!(flags & CHF_FASTCHASE), melee != (FState *)-1 ? melee : self->GetDefault()->MeleeState, missile != (FState *)-1 ? missile : self->GetDefault()->MissileState,
 		!(flags & CHF_NOPLAYACTIVE), !!(flags & CHF_NIGHTMAREFAST) || gameinfo.nightmarefast, !!(flags & CHF_DONTMOVE), flags & ~CHF_FUA_ALL, &gait);
 	zx::finechase::NoteAwake(self);

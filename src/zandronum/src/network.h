@@ -484,6 +484,8 @@ float			NETWORK_AttenuationIntToFloat ( const int iAttenuation );
 // [Kaori-Chani] features/net-snapshot: what the last launched packet cost on the wire, and
 // whether zstd carried it, which a snapshot payload's built size is reported against.
 unsigned		NETWORK_GetLastLaunchWireSize( void );
+// [Doruk-Aksoy] features/join-admission: the size on the wire of the packet NETWORK_GetPackets gave last.
+unsigned		NETWORK_GetReceivedWireSize( void );
 bool			NETWORK_GetLastLaunchUsedZstd( void );
 
 // Access functions.

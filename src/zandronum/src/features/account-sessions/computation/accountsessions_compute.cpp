@@ -8,10 +8,12 @@ namespace zx { namespace accounts {
 
 JoinStep ComputeJoinStep(const JoinFacts &facts)
 {
+	if (facts.overLimit)
+		return JoinStep::RefuseTooMany;
 	if (facts.otherSilentTics >= kGoneTics)
 		return JoinStep::ReplaceOther;
 	if (facts.otherSilentTics >= 0)
-		return facts.otherSilentTics >= kMaybeGoneTics ? JoinStep::Wait : JoinStep::RefuseInUse;
+		return facts.otherSilentTics >= kMaybeGoneTics ? JoinStep::Wait : facts.early ? JoinStep::RefuseTooMany : JoinStep::RefuseInUse;
 	if (facts.leaving)
 		return JoinStep::Wait;
 	if (!facts.recorded || facts.session == DatabaseSessionState::Held || facts.session == DatabaseSessionState::Unrecorded)

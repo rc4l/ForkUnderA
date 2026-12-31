@@ -103,6 +103,7 @@
 #include "cl_main.h"
 #include "unlagged.h"	// [Kaori-Chani] UNLAGGED_ForgetOwnPast
 #include "features/identity/zx_identitynet.h"
+#include "features/join-admission/joinadmission.h"
 #include "p_effect.h"
 #include "p_terrain.h"
 #include "p_lnspec.h"
@@ -680,6 +681,9 @@ static void client_ResetValuesOnConnection( void )
 {
 	UCVarValue Val;
 
+	// [Doruk-Aksoy] features/join-admission: the last server's cookie is none of this one's.
+	zx::joinadmission::ClientForgetCookie( );
+
 	// [AK] Reset the map rotation before we connect to the server.
 	MAPROTATION_Construct( );
 
@@ -1213,6 +1217,9 @@ void CLIENT_AttemptConnection( void )
 	g_LocalBuffer.ByteStream.WriteString( g_lumpsAuthenticationChecksum.GetChars() );
 	// [KI] Ported from zandronum@65c18dca9d3cd2a2f9624dc90daa56991ecac303: the dictionary id the server must match, one long grown onto the connect packet, which the version refusal gates for older peers.
 	g_LocalBuffer.ByteStream.WriteLong( static_cast<int>( NETWORK_GetZstdDictId() ) );
+
+	// [Doruk-Aksoy] features/join-admission: the cookie the server gave this address, empty until it has.
+	zx::joinadmission::ClientWriteCookie( &g_LocalBuffer.ByteStream );
 
 	// [rc4l] Anonymous accounts: the same nonce on every retry, so the answer we get back is one
 	// we can still check.
@@ -2478,6 +2485,13 @@ void CLIENT_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 
 			switch ( lExtCommand )
 			{
+			// [Doruk-Aksoy] features/join-admission: the server wants its cookie back before it takes this client in, so it is asked again at the next tic.
+			case SVC2_FUACONNECTCOOKIE:
+
+				if ( zx::joinadmission::ClientReadCookie( pByteStream, ( CLIENT_GetConnectionState( ) == CTS_ATTEMPTINGCONNECTION ) && !CLIENTDEMO_IsPlaying( )))
+					g_ulRetryTicks = 0;
+				break;
+
 			// [Kaori-Chani] features/net-snapshot: the seven the module reads, each
 			// gated in its own handler -- by the map stamp, or by the suppression it serves.
 			case SVC2_SNAPSHOT:

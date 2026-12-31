@@ -1878,6 +1878,7 @@ add_executable( zdoom WIN32
 	features/corpse-slide/corpseslide.cpp
 	features/level-exit/levelexit.cpp
 	features/account-sessions/accountsessions.cpp
+	features/join-admission/joinadmission.cpp
 	features/player-leaving/playerleaving.cpp
 	features/tic-pain/ticpain.cpp
 	features/event-scripts/eventscripts.cpp
@@ -1891,6 +1892,9 @@ add_executable( zdoom WIN32
 	features/smart-chase/ways.cpp
 	features/smart-chase/world.cpp
 	features/fine-chase/finechase.cpp
+	features/fine-chase/dodge.cpp
+	features/fine-chase/fly.cpp
+	features/fine-chase/roam.cpp
 	features/smooth-steps/smoothsteps.cpp
 	features/swept-missiles/sweptmove.cpp
 	features/blockmap-filter/cellarrays.cpp

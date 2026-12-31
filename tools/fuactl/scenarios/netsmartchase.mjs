@@ -15,9 +15,9 @@ export const MOST_PLAIN = 48;
 
 export const inRoom = (actors) => actors.filter((a) => a.c.startsWith("ZxWalk") && a.x < ROOM - 20).length;
 
-// [Doruk-Aksoy] One client's rounds of differences on walkers: any but an offset fails, and so does the worst offset over the limit.
-export function walkVerdict(label, rounds, limit = MAX_APART) {
-  const all = rounds.flat().filter((d) => d.what.startsWith("ZxWalk"));
+// [Doruk-Aksoy] One client's rounds of differences on the classes that begin with who: any but an offset fails, and so does the worst offset over the limit.
+export function walkVerdict(label, rounds, limit = MAX_APART, who = "ZxWalk") {
+  const all = rounds.flat().filter((d) => d.what.startsWith(who));
   const bad = all.filter((d) => d.apart === undefined && !/ facing /.test(d.what));
   const worst = Math.max(0, ...all.map((d) => d.apart ?? 0));
   if (rounds.length < FEWEST_ROUNDS) return { line: `FAIL ${label}: compared at one tic ${rounds.length} times, under ${FEWEST_ROUNDS}`, failed: 1 };
