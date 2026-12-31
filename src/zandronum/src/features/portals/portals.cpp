@@ -22,7 +22,7 @@
 #include "r_utility.h"
 #include "v_text.h"
 #include "actor.h"
-#include "network.h"
+#include "features/net-session/netrole.h"
 #include "features/portals/portalcross.h"
 #include "features/portals/computation/portalcross_compute.h"
 
@@ -385,7 +385,7 @@ void P_FinalizePortals()
 		p.mFlags = u.state.flags;
 		p.mDefFlags = u.state.defFlags;
 	}
-	const int supported = ComputeLinePortalTypeSupported(NETWORK_GetState() == NETSTATE_SERVER || NETWORK_InClientMode());
+	const int supported = ComputeLinePortalTypeSupported(zx::net::IsServer() || zx::net::InClientMode());
 	for (unsigned i = 0; i < linePortals.Size(); i++)
 	{
 		FLinePortal &p = linePortals[i];
