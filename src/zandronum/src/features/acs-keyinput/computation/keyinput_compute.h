@@ -31,8 +31,8 @@ enum : int
 enum : int { kKeyDown = 1, kKeyUp = 2, kKeyRepeat = 3, kKeyChar = 4, kMouseMove = 5 };
 // [Doruk-Aksoy] The fields fua_KeyEvent reads, FUA_KEV_*.
 enum : int { kFieldType = 0, kFieldKey = 1, kFieldX = 2, kFieldY = 3, kFieldMods = 4 };
-// [Doruk-Aksoy] What fua_SetUiMode turns on, FUA_UI_*: the keys as typing, the cursor with them, and Shift, Ctrl and Alt on their own.
-enum : int { kUiOff = 0, kUiKeys = 1, kUiMouse = 2, kUiModKeys = 4 };
+// [Doruk-Aksoy] What fua_SetUiMode turns on, FUA_UI_*: the keys as typing, the cursor with them, Shift, Ctrl and Alt on their own, and alone the pointer without the keys.
+enum : int { kUiOff = 0, kUiKeys = 1, kUiMouse = 2, kUiModKeys = 4, kUiPointer = 8 };
 // [Doruk-Aksoy] The modifier keys' codes (DIK), left and right apart, as `bind` names them shift, rshift, ctrl, rctrl, alt and ralt.
 enum : int { kLShift = 0x2A, kRShift = 0x36, kLCtrl = 0x1D, kRCtrl = 0x9D, kLAlt = 0x38, kRAlt = 0xB8 };
 // [Doruk-Aksoy] A GUI key event's code for a key a script's UI mode takes by its own code: this plus the key's code, inside event_t's 16-bit data1 and past every GK_ code and character.
@@ -111,8 +111,8 @@ int ComputeGuiKey(int code);
 // [Doruk-Aksoy] Reads an EV_GUI_Event's subtype and data1 as a script's event.
 UiEvent ComputeUiEvent(int subtype, int data1);
 
-// [Doruk-Aksoy] A UI mode a script asked for: unknown bits dropped, the cursor bringing the keys with it.
-int ComputeUiMode(int requested);
+// [Doruk-Aksoy] A UI mode a script asked for: unknown bits dropped, the cursor bringing the keys with it, and the pointer without the keys only alone, where the platform has one (`pointer`).
+int ComputeUiMode(int requested, bool pointer);
 
 // [Doruk-Aksoy] A cursor coordinate as a fraction of the screen's `size`, 0 to kCursorOne; the middle when the size is unknown.
 int ComputeCursorFraction(int pos, int size);
@@ -168,6 +168,12 @@ public:
 	// [Doruk-Aksoy] Whether the platform should send GUI events (and with the cursor) for the script: in a level the game holds the keys of.
 	bool WantsGui(bool inLevel, bool gameHasKeys) const;
 	bool WantsCursor(bool inLevel, bool gameHasKeys) const;
+	// [Doruk-Aksoy] Whether FUA_UI_POINTER holds the pointer for the script, the keys staying the player's.
+	bool WantsPointer(bool inLevel, bool gameHasKeys) const;
+	// [Doruk-Aksoy] Which of the FUA_UI_POINTER modes turned on so far this is, so each starts its pointer in the middle.
+	int PointerSession() const { return pointerSession_; }
+	// [Doruk-Aksoy] Whether this platform can hold a pointer apart from the keys; without it fua_SetUiMode drops the flag.
+	void SetPointerAllowed(bool allowed) { pointerAllowed_ = allowed; }
 	// [Doruk-Aksoy] Whether the platform should send Shift, Ctrl and Alt on their own as GUI keys.
 	bool WantsModKeys(bool inLevel, bool gameHasKeys) const;
 	// [Doruk-Aksoy] The cursor as this tic saw it, 0 for x and 1 for y.
@@ -177,6 +183,7 @@ public:
 private:
 	void Push(int type, int key, int mods = 0);
 	void ReleaseHeld(bool modifiersOnly = false);
+	int HeldModifiers() const;
 
 	std::bitset<kNumKeys> held_, ticHeld_, downCaptured_, listed_;
 	std::array<KeyEvent, kMaxEvents> pending_ {};
@@ -187,6 +194,8 @@ private:
 	int mode_ = kCapturePass;
 	int ui_ = kUiOff;
 	bool active_ = true;
+	bool pointerAllowed_ = true;
+	int pointerSession_ = 0;
 	int cursorX_ = kCursorOne / 2, cursorY_ = kCursorOne / 2;
 	int ticCursorX_ = kCursorOne / 2, ticCursorY_ = kCursorOne / 2;
 };

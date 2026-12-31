@@ -75,7 +75,17 @@ public:
 	// [Doruk-Aksoy] Public so GUI capture can let go of held buttons, whose ups it would otherwise swallow.
 	void ClearButtonState();
 
+	// [Doruk-Aksoy] FUA_UI_POINTER over a mouse the game goes on holding: the pointer shows and moves by itself, buttons and the wheel still come as keys, and no movement reaches the view.
+	void HoldPointer(bool on);
+	// [Doruk-Aksoy] Once a pump's messages are read, movement made before HoldPointer(false) is all gone.
+	void EndPump() { SkipMotion = false; }
+
 protected:
+	// [Doruk-Aksoy] What a device does for its pointer to move by itself, and to steer the view again.
+	virtual void FreePointer(bool on);
+
+	bool Pointing;
+	bool SkipMotion;
 	void PostMouseMove(int x, int y);
 	void WheelMoved(int axis, int wheelmove);
 	void PostButtonEvent(int button, bool down);

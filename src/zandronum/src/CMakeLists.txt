@@ -1713,6 +1713,7 @@ add_executable( zdoom WIN32
 	features/hud-hidden/hudhidden.cpp
 	features/acs-keyinput/keyinput.cpp
 	features/acs-keyinput/uicursor.cpp
+	features/acs-keyinput/uipointer.cpp
 	features/sprites/spritebuild.cpp
 	features/sprites/modelbuild.cpp
 	features/sprites/pspritebuild.cpp

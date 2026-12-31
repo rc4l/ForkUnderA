@@ -843,6 +843,7 @@ OptionMenu "MouseOptions"
 		Option "Mouse input type",		"in_mouse", "InputType"
 	}
 	Slider "Overall sensitivity",		"mouse_sensitivity", 0.5, 2.5, 0.1
+	Slider "Pointer speed in mod menus",	"fua_uicursor_speed", 0.25, 4.0, 0.25, 2 // [Doruk-Aksoy] features/acs-keyinput
 	Option "Prescale mouse movement",	"m_noprescale", "NoYes"
 	Option "Smooth mouse movement",		"smooth_mouse", "YesNo"
 	Option "Old ST mouse smoothing",	"cl_useskulltagmouse", "YesNo" // [AK]

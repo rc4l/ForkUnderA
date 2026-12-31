@@ -19,6 +19,7 @@
 #include "menu/menu.h"
 #include "v_video.h"
 #include "features/acs-keyinput/uicursor.h"
+#include "features/acs-keyinput/uipointer.h"
 #include "features/handoff/gamethread.h"
 #include "features/net-session/netrole.h"
 
@@ -84,11 +85,7 @@ bool OfferEvent(const event_t *ev)
 	if (ev->type == EV_GUI_Event)
 		return OfferGuiEvent(ev);
 	if (ev->type == EV_Mouse)
-	{
-		// [Doruk-Aksoy] A UI mode stops the view turning, as it stops the player moving.
-		std::lock_guard<std::mutex> lock(g_lock);
-		return g_state.WantsGui(gamestate == GS_LEVEL, true);
-	}
+		return HoldsView();
 	if (ev->type != EV_KeyDown && ev->type != EV_KeyUp)
 		return false;
 	const int key = ev->data1;
@@ -109,6 +106,26 @@ bool WantsCursor()
 	const bool has = GameHasKeys();
 	std::lock_guard<std::mutex> lock(g_lock);
 	return g_state.WantsCursor(gamestate == GS_LEVEL, has);
+}
+
+bool WantsPointer(int *session)
+{
+	const bool has = GameHasKeys();
+	std::lock_guard<std::mutex> lock(g_lock);
+	*session = g_state.PointerSession();
+	return g_state.WantsPointer(gamestate == GS_LEVEL, has);
+}
+
+bool HoldsView()
+{
+	std::lock_guard<std::mutex> lock(g_lock);
+	return g_state.WantsGui(gamestate == GS_LEVEL, true) || g_state.WantsPointer(gamestate == GS_LEVEL, true);
+}
+
+void SetPointerAllowed(bool allowed)
+{
+	std::lock_guard<std::mutex> lock(g_lock);
+	g_state.SetPointerAllowed(allowed);
 }
 
 bool NativeMouseGui(bool guiCapture)
@@ -153,6 +170,7 @@ void NoteGameHasKeys()
 	}
 	// [Doruk-Aksoy] Each tic, so the script's pointer animates and follows the menu and console over its mode.
 	UpdateUiCursor();
+	CheckUiPointer();
 }
 
 void TakeForTic()
@@ -204,12 +222,12 @@ bool ReadUiCursor(int known, UiCursorState *out, bool *changed)
 {
 	const bool has = GameHasKeys();
 	std::lock_guard<std::mutex> lock(g_lock);
-	if (!(g_state.UiMode() & kUiMouse))
+	if (!(g_state.UiMode() & (kUiMouse | kUiPointer)))
 		g_cursor.Clear();
 	*changed = g_cursor.Generation() != known;
 	if (*changed)
 		*out = g_cursor;
-	return g_state.WantsCursor(gamestate == GS_LEVEL, has);
+	return g_state.WantsCursor(gamestate == GS_LEVEL, has) || g_state.WantsPointer(gamestate == GS_LEVEL, has);
 }
 
 std::string KeyName(int key)

@@ -407,7 +407,9 @@ void D_PostEvent (const event_t *ev)
 	}
 	events[eventhead] = *ev;
 	// [rc4l] A mouse move turns the view unless the game is paused or a menu or the console is up.
-	const bool mouseTurnsView = !paused && menuactive == MENU_Off && ConsoleState != c_down && ConsoleState != c_falling;
+	// [Doruk-Aksoy] Nor while a CLIENTSIDE script's UI mode holds the mouse.
+	const bool mouseTurnsView = !paused && menuactive == MENU_Off && ConsoleState != c_down && ConsoleState != c_falling
+		&& (ev->type != EV_Mouse || !zx::keyinput::HoldsView());
 	if (ev->type == EV_Mouse)
 		zx::frame::NoteMouseEvent(mouseTurnsView);   // [rc4l] fua_viewtrace
 	if (ev->type == EV_Mouse && mouseTurnsView)
