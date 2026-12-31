@@ -6,7 +6,8 @@
 // The exchange is three of the messages a join already sends, so a client that cannot prove who it
 // is never reaches a player slot and never costs a snapshot:
 //
-//     CLCC_ATTEMPTCONNECTION      + client nonce + client ephemeral
+//     SVC2_FUACONNECTCOOKIE       the answer to an address not seen before (features/join-admission)
+//     CLCC_ATTEMPTCONNECTION      + that cookie + client nonce + client ephemeral
 //     SVCC_AUTHENTICATE           + server key + server ephemeral + signature over the nonce
 //     CLCC_ATTEMPTAUTHENTICATION  + account key + signature over the session
 //
@@ -25,8 +26,8 @@
 struct BYTESTREAM_s;
 #include "features/identity/zx_identity.h"
 
-// Server: read the client's nonce off a connection attempt and mint or replay its challenge.
-bool SERVER_FuaAuthReadHello( ULONG ulClient, BYTESTREAM_s *pByteStream );
+// [Doruk-Aksoy] Server: mint or replay a slot's challenge for the nonce and key of a connection attempt.
+bool SERVER_FuaAuthTakeHello( ULONG ulClient, const zx::Bytes &nonce, const zx::Bytes &clientEphemeral );
 
 // Server: append this slot's stored challenge to the message already being written.
 void SERVER_FuaAuthWriteChallenge( ULONG ulClient, BYTESTREAM_s *pByteStream );

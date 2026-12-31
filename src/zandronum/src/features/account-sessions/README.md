@@ -14,7 +14,8 @@ A player's account is in one place at a time, and what their leave scripts save 
 - **A crashed player.** A joiner who proves an account whose connection here has been silent for 5 seconds replaces
   it: the old connection leaves as on a timeout, its leave scripts run, then the joiner is let in. A connection that
   is still sending keeps its account, and the joiner is refused as before. One silent for 2 to 5 seconds has the
-  joiner wait, since it may be either.
+  joiner wait, since it may be either. `features/join-admission` lets such a joiner past `sv_maxclientsperip` as far
+  as this decision, and one with another account is refused while their address is over the limit.
 
 ## How a join goes
 
@@ -42,6 +43,7 @@ account, `DATABASE_ReleaseAccount` gives it up once every write queued by then i
   `SERVER_SetupNewConnection` call `Left`; `SERVER_Tick` calls `Tick` after `G_Ticker`.
 - `g_game.cpp` `G_TickerBegin`: `PlaysimRuns`. `g_level.cpp` `G_DoLoadLevel`: `LevelChanged`.
 - `cl_main.cpp` `CLIENT_ProcessCommand`: the refusal's message.
+- `accountsessions.cpp` calls `features/join-admission`: `Proven`, `LetIn`, `OverLimit` and `IsEarlyExtra`.
 
 ## Limits
 
