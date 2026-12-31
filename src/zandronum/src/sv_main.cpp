@@ -163,6 +163,7 @@
 #include "features/net-webrtc/zx_webrtc.h"   // [rc4l] HandleOffer and IsPeer, for browser players
 #include "features/account-sessions/accountsessions.h"
 #include "features/level-exit/levelexit.h"
+#include "features/player-leaving/playerleaving.h"
 #include "features/net-webrtc/computation/webrtcpolicy_compute.h"   // [rc4l] ComputeClientPacketSize
 
 //*****************************************************************************
@@ -3493,7 +3494,18 @@ void SERVER_AdjustPlayersReactiontime( const ULONG ulPlayer )
 //
 void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, LEAVEREASON_e reason )
 {
+	// [Doruk-Aksoy] features/player-leaving: an event script that makes the leaving player leave changes nothing.
+	if ( zx::playerleaving::IsLeaving( ulClient ))
+		return;
+
 	const CLIENTSTATE_e OldState = g_aClients[ulClient].State;
+
+	// [AK] Only run the disconnect scripts if the client is already spawned.
+	const bool bLeavesGame = ( OldState >= CLS_SPAWNED_BUT_NEEDS_AUTHENTICATION ) && zx::playerleaving::ComputeLeavesGame( players[ulClient].bSpectating, players[ulClient].bDeadSpectator );
+
+	// [BB] Morphed players need to be unmorphed before disconnecting.
+	// [Doruk-Aksoy] And the event scripts see the player before anything of theirs is reset or dropped.
+	zx::playerleaving::BeforeLeaving( ulClient, bLeavesGame, zx::playerleaving::WHY_DISCONNECT );
 
 	// [rc4l] Anonymous accounts: drop this slot's challenge, so the next occupant is issued its own
 	// and no ephemeral private key outlives the connection it was made for.
@@ -3511,11 +3523,6 @@ void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, L
 
 	// [AK] Reset this player's custom values to their default values.
 	PLAYER_ResetCustomValues( ulClient );
-
-	// [BB] Morphed players need to be unmorphed before disconnecting.
-	// [AK] Using MORPH_UNDOBYTIMEOUT ensures this succeeds when they're invulnerable.
-	if ( players[ulClient].morphTics )
-		P_UndoPlayerMorphWithoutFlash( &players[ulClient], &players[ulClient], MORPH_UNDOBYTIMEOUT, true );
 
 	// If they're disconnecting while carrying an important item like a flag, etc.,
 	// make sure they drop it before leaving.
@@ -3596,8 +3603,7 @@ void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, L
 	zx::accounts::Left( ulClient, OldState >= CLS_SPAWNED_BUT_NEEDS_AUTHENTICATION );	// [Doruk-Aksoy] features/account-sessions
 
 	// Run the disconnect scripts now that the player is leaving.
-	// [AK] Only do this if the client is already spawned.
-	if (( OldState >= CLS_SPAWNED_BUT_NEEDS_AUTHENTICATION ) && (( players[ulClient].bSpectating == false ) || ( players[ulClient].bDeadSpectator )))
+	if ( bLeavesGame )
 		PLAYER_LeavesGame( ulClient );
 
 	// [SB] Fire event scripts indicating this client disconnected.
@@ -5330,6 +5336,8 @@ bool SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 	case CLC_SPECTATEINFO:
 	case CLC_CHANGEDISPLAYPLAYER:
 	case CLC_AUTHENTICATELEVEL:
+	// [Doruk-Aksoy] A client acknowledges snapshots by itself, so an idle one is still idle.
+	case CLC_SNAPSHOTACK:
 		break;
 	default:
 		g_aClients[g_lCurrentClient].lLastActionTic = gametic;
