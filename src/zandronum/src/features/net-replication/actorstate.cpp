@@ -256,6 +256,13 @@ void SendWalkerTurned(AActor *actor)
 		SERVERCOMMANDS_MoveThing(actor, CM_X | CM_Y | CM_Z | CM_MOVEDIR);
 }
 
+void SendSoared(AActor *actor)
+{
+	// [Doruk-Aksoy] As the engine's own floating sends it.
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_MoveThingExact(actor, CM_Z | CM_VELZ);
+}
+
 void SendCorpseSlide(AActor *actor)
 {
 	// [Doruk-Aksoy] Whole, as the client's copy never took the push that moved it.

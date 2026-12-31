@@ -32,6 +32,38 @@ does, and walks at any angle in place of the eight directions. The monster's fac
   frames that call this same function. `CHF_FUA_NOSTAGGER` turns that off.
 - **Drawing:** its steps and turns are drawn evenly without a flag (`features/smooth-steps`).
 
+## Imperfect tracking and groups (`roam.cpp`)
+
+`fua_TrackingError least[, most]` gives each monster a share of its own, kept for life. Only while its target is out of
+sight does it make mistakes; one that sees its target walks as any other.
+
+- **A wrong turn** (`ComputeAstray`): it sets out for a cell off the shortest way, walks there, looks round and goes on
+  from where it is. A wrong turn starts only nearer to the target than the last one did, by at least what that one cost, and
+  never near a place it took one to before, so it always arrives.
+- **A vague aim** (`ComputeRough`): it heads for a place near the target instead of the target, nearer the closer it is.
+- **A look round** (`Pauses`): it stands and turns to both sides, for `fua_LookAroundTics` or by its error.
+
+`+FUA_FLANKS` sends half of a group by another way of similar length that joins the shortest one further on
+(`ComputeByways`, `ComputeRejoins`), and lets each come in from its own side once it walks straight at the target
+(`ComputeLean`). One monster looks for a detour a tic, among at most 1500 cells.
+
+## Dodging (`dodge.cpp`)
+
+`fua_DodgeChance least[, most]`: a missile of a player or of its target that is about to pass within 12 units of it is
+rolled for once, when it is fired. One it means to dodge it steps aside from in time at one and a half times its Speed,
+to the side it has less far to go. It thinks of dodging at most once in 18 tics, and never dodges hitscan.
+
+## Flying (`fly.cpp`)
+
+A floating monster of `A_fua_Chase` is moved up and down by `Soar` in place of the engine's floating: it gathers speed
+and slows down over several tics.
+
+- **Edges:** it looks 288 units ahead, by the straight line it flies or along its mapped way (`LookAlong`), and is over a
+  floor before it is there.
+- **`fua_CruiseHeight`:** it flies that far over its target and dives at it from mid range, then climbs back.
+- **`fua_BankAngle`:** it is drawn leaning into its turns, fully at six degrees a tic. Only the copy that is drawn leans
+  (`LeanDrawn`); the actor's own roll stays as it is.
+
 `actor->movedir` stays the nearest of the eight directions, for saves, the wire and code that reads it. Where the
 monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked out again on the next call.
 
@@ -44,9 +76,14 @@ monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked 
 ## Hooks
 
 - `p_enemy.cpp`: `A_DoChase`'s `gait`, and `A_fua_Chase`.
-- `actor.h`: `FuaCourse`.
+- `actor.h`: `FuaCourse`, `FuaBank`, `FUAF_FLANKS` and the `AMETA_Fua` numbers of the properties; `features/actor-layout/classfields.h`: `FuaBankAngle`.
+- `thingdef/thingdef_properties.cpp`, `thingdef_data.cpp`: the properties and the flag.
+- `p_mobj.cpp`: `ShotFired` at the end of `P_CheckMissileSpawn`, `Soar` before the engine's floating in `P_ZMovement`, and the
+  memories of a destroyed actor dropped. `features/smart-chase/smartchase.cpp` drops all of them with the level.
+- `features/gamecopy`: `LeanDrawn`.
+- `features/net-replication`: `SendSoared`.
 - `wadsrc/static/actors/actor.txt`, `constants.txt`: the function and its `CHF_FUA_` flags.
 - `features/smart-chase/follow.h`: `LookUp`'s `anyAngle`, `WalkTo`.
 - `features/decorate-blocks`: `A_fua_Chase` takes states and returns none.
 
-`tools/fuactl/scenarios/finechase.mjs` judges each of these promises tic by tic, and `netfinechase.mjs` the walk on clients.
+`tools/fuactl/scenarios/finechase.mjs` judges each promise of the walk tic by tic, `roamchase.mjs` tracking and groups, `sensechase.mjs` dodging and flying, and `netfinechase.mjs` the walk on clients.

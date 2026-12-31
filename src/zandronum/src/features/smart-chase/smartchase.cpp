@@ -23,6 +23,8 @@
 #include "r_state.h"
 #include "features/monster-stairs/monsterstairs.h"
 #include "features/net-session/netrole.h"
+#include "features/fine-chase/dodge.h"
+#include "features/fine-chase/roam.h"
 #include "features/smart-chase/maps.h"
 #include "features/telemetry/telemetry.h"
 
@@ -961,6 +963,8 @@ void ForgetLevel()
 		group = Group();
 	ForgetWorld();
 	ForgetCrowd();
+	zx::finechase::ForgetRoams();
+	zx::finechase::ForgetDodgers();
 	ForgetWays();
 	g_moved.clear();
 	g_pens.clear();

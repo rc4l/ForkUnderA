@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <vector>
 
 #include "actor.h"
 #include "d_player.h"
@@ -18,10 +19,16 @@
 #include "p_local.h"
 #include "tables.h"
 #include "features/chase-trim/chasetrim.h"
+#include "features/fine-chase/computation/roam_compute.h"
 #include "features/fine-chase/computation/stance_compute.h"
 #include "features/fine-chase/computation/steer_compute.h"
+#include "features/fine-chase/dodge.h"
+#include "features/fine-chase/fly.h"
+#include "features/fine-chase/pool.h"
+#include "features/fine-chase/roam.h"
 #include "features/net-replication/actorstate.h"
 #include "features/net-session/netrole.h"
+#include "features/smart-chase/computation/byways_compute.h"
 #include "features/smart-chase/follow.h"
 #include "features/smart-chase/smartchase.h"
 #include "features/smooth-steps/smoothsteps.h"
@@ -48,6 +55,8 @@ const int64_t kStrafeReach = 1024 * kUnit;
 const int kBackTics = 30, kBackMore = 31, kLegMost = 90;
 // [Doruk-Aksoy] Frames of its walk looked along for one to start on.
 const int kWalkFrames = 32;
+// [Doruk-Aksoy] How far ahead, in sixteenths, a flanker looks for room on its own side.
+const int64_t kLeanAhead = 192 * kUnit;
 
 // [Doruk-Aksoy] While it lives the monster walks at another speed.
 class SpeedAs
@@ -100,15 +109,53 @@ void Set(Course &course, int64_t x, int64_t y, bool tight)
 	course.tight = tight;
 }
 
+// [Doruk-Aksoy] How far off the straight line to its target a flanker walks.
+angle_t LeanOf(const AActor *actor, int64_t distance)
+{
+	return actor->fua_flags & FUAF_FLANKS ? (angle_t)ComputeLean(SeedOf(actor), distance / kUnit) : 0;
+}
+
+// [Doruk-Aksoy] Whether a straight walk to the target can start off to a flanker's own side.
+bool Leans(AActor *actor, const Look &look)
+{
+	const int64_t dx = Sixteenths(actor->target->x) - look.x, dy = Sixteenths(actor->target->y) - look.y;
+	const angle_t lean = LeanOf(actor, ComputeAway(dx, dy));
+	if (lean == 0)
+		return false;
+	const unsigned fine = (R_PointToAngle2(0, 0, FromSixteenths(dx), FromSixteenths(dy)) + lean) >> ANGLETOFINESHIFT;
+	return ComputeLineOpen(g_grid, look.group->links, g_grid.LayerOf(look.cells.at[0]), look.x, look.y,
+		look.x + ((kLeanAhead * finecosine[fine].Raw()) >> 16), look.y + ((kLeanAhead * finesine[fine].Raw()) >> 16), kAheadCells);
+}
+
+// [Doruk-Aksoy] Through a narrow gap by the middle of what is free, then on out of it.
+void SetThrough(Course &course, const Look &look, int dir)
+{
+	int64_t x, y;
+	ComputeExitPoint(g_grid, look.group->links, look.cells.at[0], dir, look.x, look.y, x, y);
+	if (std::abs(x - look.x) <= kLinedUp && std::abs(y - look.y) <= kLinedUp)
+	{
+		x = look.x + kDirX[dir] * kCell / 2;
+		y = look.y + kDirY[dir] * kCell / 2;
+	}
+	Set(course, x, y, true);
+}
+
 // [Doruk-Aksoy] Asks the map where to walk straight to now.
 void Plan(AActor *actor, Course &course)
 {
 	course.direct = true;
-	course.tight = false;
+	course.tight = course.leans = false;
+	LookAlong(actor, NULL, 0);
 	Look look;
 	TryWays(actor, GroupOf(actor));
-	if (!LookUp(actor, look, true) || look.straight)
+	if (!LookUp(actor, look, true))
 		return;
+	if (look.straight)
+	{
+		course.leans = Leans(actor, look);
+		EndDetour(actor);
+		return;
+	}
 	if (look.way != NULL)
 	{
 		const Way &way = *look.way;
@@ -118,32 +165,41 @@ void Plan(AActor *actor, Course &course)
 		Set(course, to.x, to.y, true);
 		return;
 	}
-	const Links &links = look.group->links;
+	Led led;
+	if (Lead(actor, look, led))
+	{
+		LookAlong(actor, led.ahead, led.count);
+		if (led.dir < 8)
+			SetThrough(course, look, led.dir);
+		else
+			Set(course, led.x, led.y, false);
+		return;
+	}
 	const int facing = (int)((actor->angle + ANG45 / 2) >> 29), cell = look.cells.at[0];
 	int64_t x, y;
-	if (ComputeFarthest(g_grid, links, cell, look.x, look.y, kAheadCells, facing, [&look](int at) { return look.field.Dirs(at, 0); }, x, y))
+	if (actor->flags & MF_FLOAT)
+	{
+		const std::vector<int> ahead = ComputeAhead(g_grid, cell, kAheadCells, facing, [&look](int at) { return look.field.Dirs(at, 0); });
+		LookAlong(actor, ahead.data(), (int)ahead.size());
+	}
+	if (ComputeFarthest(g_grid, look.group->links, cell, look.x, look.y, kAheadCells, facing, [&look](int at) { return look.field.Dirs(at, 0); }, x, y))
 	{
 		Set(course, x, y, false);
 		return;
 	}
-	// [Doruk-Aksoy] Through a narrow gap by the middle of what is free, then on out of it.
 	const unsigned ways = look.field.Dirs(cell, 0);
 	if (ways == 0)
 		return;
 	int dir = 0;
 	while (!(ways >> dir & 1))
 		dir++;
-	ComputeExitPoint(g_grid, links, cell, dir, look.x, look.y, x, y);
-	if (std::abs(x - look.x) <= kLinedUp && std::abs(y - look.y) <= kLinedUp)
-	{
-		x = look.x + kDirX[dir] * kCell / 2;
-		y = look.y + kDirY[dir] * kCell / 2;
-	}
-	Set(course, x, y, true);
+	SetThrough(course, look, dir);
 }
 
-Outcome StepAt(AActor *actor, angle_t heading, int64_t length)
+// [Doruk-Aksoy] A quick step is up to half as long again as its Speed allows.
+Outcome StepAt(AActor *actor, angle_t heading, int64_t length, bool quick = false)
 {
+	const SpeedAs speed(actor, quick ? fixed_t(actor->Speed * 3 / 2) : fixed_t(0));
 	const unsigned fine = heading >> ANGLETOFINESHIFT;
 	return WalkTo(actor, (length * finecosine[fine].Raw()) >> 16, (length * finesine[fine].Raw()) >> 16);
 }
@@ -218,6 +274,25 @@ bool Dance(AActor *actor, const Gait &gait, int64_t stride, uint32_t most)
 	return true;
 }
 
+// [Doruk-Aksoy] Steps out of a shot's way, facing its target.
+bool Dodges(AActor *actor, int64_t stride, uint32_t most)
+{
+	angle_t heading;
+	for (int k = 0; k < 2 && Dodging(actor, heading); k++)
+	{
+		const Outcome outcome = StepAt(actor, heading, stride * 3 / 2, true);
+		if (outcome == kMoved || actor->movedir == DI_NODIR)
+		{
+			actor->angle = ComputeTurned(actor->angle, actor->AngleTo(actor->target), most);
+			actor->FuaCourse.detour = 0;
+			actor->FuaCourse.stuck = actor->FuaCourse.calls = 0;
+			return true;
+		}
+		DodgeOtherWay(actor);
+	}
+	return false;
+}
+
 void Steer(AActor *actor, const Gait &gait)
 {
 	// [Doruk-Aksoy] Its attacks come round at the pace A_Chase's turns give them.
@@ -239,10 +314,13 @@ void Steer(AActor *actor, const Gait &gait)
 	const bool flees = !toGoal && Flees(actor);
 	const int64_t stride = Sixteenths(actor->Speed) * chasetrim::StepScale();
 	const int64_t hx = Sixteenths(actor->x), hy = Sixteenths(actor->y);
+	const uint32_t most = TurnMost(actor, gait.turn);
+	if (!toGoal && !flees && (Dodges(actor, stride, most) || Pauses(actor, most)))
+		return;
 	if (toGoal || flees || !UsesMaps(actor))
 	{
 		course.direct = true;
-		course.tight = false;
+		course.tight = course.leans = false;
 		course.calls = 0;
 	}
 	else if (course.calls > 0 && (course.direct || std::max(std::abs(course.x - hx), std::abs(course.y - hy)) > stride))
@@ -257,8 +335,8 @@ void Steer(AActor *actor, const Gait &gait)
 	const int64_t dx = (course.direct ? Sixteenths(aim->x) : course.x) - hx, dy = (course.direct ? Sixteenths(aim->y) : course.y) - hy;
 	const int64_t distance = ComputeAway(dx, dy);
 	const angle_t to = R_PointToAngle2(0, 0, FromSixteenths(dx), FromSixteenths(dy)) + (flees ? ANG180 : 0);
-	const uint32_t most = TurnMost(actor, gait.turn);
-	if (!toGoal && !flees && Dance(actor, gait, stride, most))
+	const bool dives = !toGoal && !flees && PickHeight(actor, course.direct ? to : actor->angle, distance);
+	if (!toGoal && !flees && !dives && Dance(actor, gait, stride, most))
 		return;
 	if (course.jam > 0)
 	{
@@ -275,20 +353,22 @@ void Steer(AActor *actor, const Gait &gait)
 	else
 		course.detour = ComputeEased(course.detour);
 	angle_t wanted = to;
+	if (course.direct && course.leans && !dives)
+		wanted += LeanOf(actor, distance);
 	if (!course.tight)
 	{
 		wanted += (angle_t)course.detour;
-		if (gait.sways)
-			wanted += (angle_t)ComputeSway((uint32_t)(actor->SpawnPoint[0].Raw() ^ actor->SpawnPoint[1].Raw() * 31) + (uint32_t)actor->tid, level.maptime,
+		if (gait.sways && !dives)
+			wanted += (angle_t)ComputeSway(SeedOf(actor), level.maptime,
 				ComputeSwayMost(kSwayMost, distance, kSwayReach));
 	}
 	actor->angle = ComputeTurned(actor->angle, wanted, most);
 	const uint32_t apart = ComputeApart(actor->angle, wanted);
 	const int share = flees || course.direct ? ComputeStride(apart) : ComputeStrideNear(apart, most, distance, stride);
-	const int64_t length = std::min(stride * share / 256, flees ? stride : distance);
+	const int64_t length = std::min((dives ? stride * 3 / 2 : stride) * share / 256, flees ? stride : distance);
 	if (length <= 0)
 		return;
-	if (StepAt(actor, course.tight ? to : actor->angle, length) == kMoved)
+	if (StepAt(actor, course.tight ? to : actor->angle, length, dives) == kMoved)
 	{
 		course.stuck = 0;
 		course.free += course.detour == 0 && course.free < 255;
@@ -407,6 +487,7 @@ bool StartsElsewhere(AActor *actor, FState *calling, bool staggers)
 	if (actor->target == NULL || course.awake || zx::net::InClientMode())
 		return false;
 	course.awake = true;
+	WatchForShots(actor);
 	if (!staggers || calling != actor->state)
 		return false;
 	// [Doruk-Aksoy] Only along frames of the same picture that all call this function, so nothing else a See state does is passed.
@@ -434,6 +515,7 @@ void TurnAside(AActor *actor)
 	course.detour = ComputeDetour(course.side, 5 + (pr_finechase() & 1) * 2);
 	course.hold = (uint8_t)(4 + (pr_finechase() & 3));
 	course.calls = 0;
+	EndDetour(actor);
 }
 
 }} // namespace zx::finechase

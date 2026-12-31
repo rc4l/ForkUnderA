@@ -67,6 +67,13 @@ struct Course
 	int8_t legSide;		// it sidesteps to, 0 for none
 	uint8_t aim;		// calls left to line its shot up, 0 while it does not
 	int32_t legUntil, backUntil;	// level times
+	uint16_t roam, dodger;	// its places among those that roam (roam.h) and dodge (dodge.h), 0 for none
+	bool leans;			// off the straight line to its target there is room to its own side
+	bool diving;		// a flyer comes down on its target
+	int32_t height, heightUntil;	// it flies at, in sixteenths, and the level time that holds until
+	int32_t aheadFloor, aheadCeiling;	// the highest and the lowest on the mapped way it follows, both 0 without one
+	int32_t climb;		// a tic, raw 16.16
+	int32_t diveUntil;	// the level time its dive ends, or the next may begin
 };
 
 }} // namespace zx::finechase

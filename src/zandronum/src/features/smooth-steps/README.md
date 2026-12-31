@@ -17,7 +17,8 @@ tic and then standing still. Here a step is drawn over all the tics to the next 
   so `A_FaceTarget(25)` in an attack swings round instead of jumping. The record is marked `RF_INTERPOLATEANGLES` meanwhile.
 - A walker of `A_fua_Chase` (`features/fine-chase`) needs no flag at 1.
 - `nomonsterinterpolation` wins over it, and a server keeps nothing.
-- A netgame's monsters are mirrors, which take no steps of their own: there `fua_csnap_smooth_entities 2` does the same.
+- A netgame's monsters are mirrors, which take no steps of their own: there `fua_csnap_smooth_entities 2`
+  draws steps so, but no turns, as a mirror's angle is smoothed at no setting.
 
 - `fua_copy_monsters` (`features/gamecopy`, diagnostic builds) prints where each monster stands and where the copied tic
   draws it; `tools/fuactl/scenarios/smoothsteps.mjs` judges by it.

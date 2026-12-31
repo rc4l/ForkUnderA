@@ -362,6 +362,7 @@ static FFlagDef ActorFlagDefs[]=
 	DEFINE_FLAG2(FUAF_NOSMARTCHASE, FUA_NOSMARTCHASE, AActor, fua_flags),
 	DEFINE_FLAG2(FUAF_SMOOTHSTEPS, FUA_SMOOTHSTEPS, AActor, fua_flags),	// [Doruk-Aksoy] features/smooth-steps
 	DEFINE_FLAG2(FUAF_NOSMOOTHSTEPS, FUA_NOSMOOTHSTEPS, AActor, fua_flags),
+	DEFINE_FLAG2(FUAF_FLANKS, FUA_FLANKS, AActor, fua_flags),	// [Doruk-Aksoy] features/fine-chase
 
 	// [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: movement-model flags.
 	// Inert unless the pawn sets Player.MvType 1 -- see features/quake-movement/README.md.

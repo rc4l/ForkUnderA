@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Doruk-Aksoy
+
+#include "features/fine-chase/fly.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdlib>
+
+#include "actor.h"
+#include "d_player.h"
+#include "g_level.h"
+#include "info.h"
+#include "m_random.h"
+#include "p_3dfloors.h"
+#include "p_local.h"
+#include "features/chase-trim/chasetrim.h"
+#include "features/fine-chase/computation/fly_compute.h"
+#include "features/fine-chase/computation/steer_compute.h"
+#include "features/net-replication/actorstate.h"
+#include "features/net-session/netrole.h"
+#include "features/smart-chase/computation/sightlines_compute.h"
+#include "features/smart-chase/maps.h"
+#include "features/smooth-steps/smoothsteps.h"
+
+static FRandom pr_dive("FuaDive");
+
+namespace zx { namespace finechase {
+
+namespace {
+
+using smartchase::Sixteenths;
+using smartchase::FromSixteenths;
+using smartchase::kUnit;
+
+// [Doruk-Aksoy] How far ahead, in map units, a flyer looks for edges, and at every how many.
+const int kLookAhead = 288, kLookEvery = 32;
+// [Doruk-Aksoy] Cells of a mapped way it looks along, the same and what it flies until it looks again.
+const int kAheadCells = 13;
+const int64_t kMargin = 8 * kUnit;
+const int64_t kRawUnit = 65536;
+// [Doruk-Aksoy] How long at least it climbs back before the next dive.
+const int kClimbTics = 70, kClimbMore = 127;
+// [Doruk-Aksoy] Tics a height it picked holds without a chase call, as in its attacks.
+const int kHolds = 35;
+
+// [Doruk-Aksoy] The floor and the ceiling at a point round an actor's middle, 3D floors among them.
+void RoomAt(const AActor *actor, fixed_t x, fixed_t y, int64_t &floor, int64_t &ceiling)
+{
+	const sector_t *sector = P_PointInSector(x, y);
+	const int64_t middle = Sixteenths(actor->z + actor->height / 2);
+	int64_t low = Sixteenths(sector->floorplane.ZatPoint(x, y)), high = Sixteenths(sector->ceilingplane.ZatPoint(x, y));
+	for (unsigned k = 0; k < sector->e->XFloor.ffloors.Size(); k++)
+	{
+		const F3DFloor *slab = sector->e->XFloor.ffloors[k];
+		if ((slab->flags & (FF_SOLID | FF_EXISTS)) != (FF_SOLID | FF_EXISTS))
+			continue;
+		const int64_t top = Sixteenths(slab->top.plane->ZatPoint(x, y)), bottom = Sixteenths(slab->bottom.plane->ZatPoint(x, y));
+		if ((top + bottom) / 2 <= middle)
+			low = std::max(low, top);
+		else
+			high = std::min(high, bottom);
+	}
+	floor = std::max(floor, low);
+	ceiling = std::min(ceiling, high);
+}
+
+} // namespace
+
+void LookAlong(AActor *actor, const int *cells, int count)
+{
+	Course &course = actor->FuaCourse;
+	course.aheadFloor = course.aheadCeiling = 0;
+	if (!(actor->flags & MF_FLOAT) || count <= 0)
+		return;
+	int64_t floor = Sixteenths(actor->floorz), ceiling = Sixteenths(actor->ceilingz);
+	for (int k = 0; k < std::min(count, kAheadCells); k++)
+	{
+		int64_t x, y;
+		smartchase::ComputeCellMiddle(smartchase::g_grid, cells[k], x, y);
+		RoomAt(actor, FromSixteenths(x), FromSixteenths(y), floor, ceiling);
+	}
+	course.aheadFloor = (int32_t)floor;
+	course.aheadCeiling = (int32_t)ceiling;
+}
+
+bool PickHeight(AActor *actor, angle_t heading, int64_t distance)
+{
+	const AActor *target = actor->target;
+	if (!(actor->flags & MF_FLOAT) || target == NULL)
+		return false;
+	Course &course = actor->FuaCourse;
+	const int now = level.maptime;
+	const int64_t cruise = (int64_t)actor->GetClass()->Meta.GetMetaInt(AMETA_FuaCruiseHeight) * kUnit;
+	int64_t wanted = Sixteenths(target->z + actor->height / 2);
+	bool dives = false;
+	if (cruise > 0)
+	{
+		const int64_t off = ComputeAway(Sixteenths(target->x - actor->x), Sixteenths(target->y - actor->y)), touch = Sixteenths(actor->radius + target->radius) + 24 * kUnit;
+		if (course.diving && (now >= course.diveUntil || now < course.diveUntil - kMostDiveTics || off <= touch))
+		{
+			course.diving = false;
+			course.diveUntil = now + kClimbTics + (pr_dive() & kClimbMore);
+		}
+		// [Doruk-Aksoy] A time further ahead than any it sets is left from another level's clock.
+		else if (!course.diving && (now >= course.diveUntil || now < course.diveUntil - kClimbTics - kClimbMore) &&
+			ComputeDives(off, cruise, P_CheckSight(actor, actor->target, SF_SEEPASTBLOCKEVERYTHING)))
+		{
+			course.diving = true;
+			course.diveUntil = now + ComputeDiveTics(off, Sixteenths(actor->Speed) * 3 / 2 * chasetrim::StepScale() / std::max(smoothsteps::TicsAhead(actor), 1));
+		}
+		dives = course.diving;
+		if (!dives)
+			wanted = Sixteenths(target->z + target->height) + cruise;
+	}
+	int64_t floor = Sixteenths(actor->floorz), ceiling = Sixteenths(actor->ceilingz);
+	if (!course.direct && course.aheadCeiling != course.aheadFloor)
+	{
+		floor = std::max<int64_t>(floor, course.aheadFloor);
+		ceiling = std::min<int64_t>(ceiling, course.aheadCeiling);
+	}
+	const unsigned fine = heading >> ANGLETOFINESHIFT;
+	const int most = (int)std::min<int64_t>((distance + Sixteenths(actor->radius)) / kUnit, kLookAhead);
+	// [Doruk-Aksoy] By its middle and by both its sides.
+	for (int ahead = kLookEvery; ahead <= most; ahead += kLookEvery)
+		for (int side = -1; side <= 1; side++)
+			RoomAt(actor, actor->x + ahead * finecosine[fine] - side * FixedMul(actor->radius, finesine[fine]), actor->y + ahead * finesine[fine] + side * FixedMul(actor->radius, finecosine[fine]), floor, ceiling);
+	// [Doruk-Aksoy] Off the ground first, as nothing lifts a flyer that rests on it.
+	if (actor->z <= actor->floorz && wanted > Sixteenths(actor->z) && actor->z + actor->height + FRACUNIT <= actor->ceilingz)
+		actor->z += FRACUNIT;
+	course.height = (int32_t)ComputeFlyHeight(wanted, floor, ceiling, Sixteenths(actor->height), kMargin);
+	course.heightUntil = now + kHolds;
+	return dives;
+}
+
+bool Soar(AActor *actor)
+{
+	Course &course = actor->FuaCourse;
+	if (!course.awake || !(actor->flags3 & MF3_ISMONSTER))
+		return false;
+	const int left = course.heightUntil - level.maptime;
+	const int64_t wanted = FromSixteenths(left > 0 && left <= kHolds ? course.height : Sixteenths(actor->target->z + actor->height / 2)).Raw();
+	const int64_t most = (int64_t)actor->FloatSpeed.Raw() * (course.diving ? 3 : 1) * 3 / 2;
+	course.climb = (int32_t)ComputeClimb(course.climb, wanted - actor->z.Raw(), most);
+	// [Doruk-Aksoy] Within a unit of its height it hangs still, and sends nothing.
+	if (std::abs(course.climb) < kRawUnit / 16 && std::abs(wanted - (int64_t)actor->z.Raw()) < kRawUnit)
+	{
+		course.climb = 0;
+		return true;
+	}
+	actor->z += fixed_t::FromRaw(course.climb);
+	zx::netreplication::SendSoared(actor);
+	return true;
+}
+
+void LeanDrawn(AActor &live, int32_t turned, angle_t &roll, angle_t &prevRoll)
+{
+	const int most = live.GetClass()->ActorInfo->Fields.FuaBankAngle;
+	if (most == 0 || live.health <= 0)
+		return;
+	// [Doruk-Aksoy] The copy may take an actor more than once a tic.
+	if (live.FuaBank.tic != level.maptime)
+		live.FuaBank = ComputeBank(live.FuaBank, turned, most * (int32_t)kDegree, level.maptime);
+	prevRoll += (angle_t)live.FuaBank.before;
+	roll += (angle_t)live.FuaBank.lean;
+}
+
+}} // namespace zx::finechase
