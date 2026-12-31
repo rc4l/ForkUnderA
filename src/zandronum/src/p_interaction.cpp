@@ -101,6 +101,7 @@
 #include "features/move-record/moverecord.h"	// [Doruk-Aksoy] Forget
 #include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] Held, Forget, WakesLater
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] Hates
+#include "features/player-leaving/playerleaving.h"
 #include "features/tic-pain/ticpain.h"	// [Doruk-Aksoy] Waits, NoteHit
 
 // [BC] Ugh.
@@ -2749,6 +2750,17 @@ void PLAYER_SetTeam( player_t *pPlayer, ULONG ulTeam, bool bNoBroadcast )
 void PLAYER_SetSpectator( player_t *pPlayer, bool bBroadcast, bool bDeadSpectator )
 {
 	AActor	*pOldBody;
+
+	// [Doruk-Aksoy] features/player-leaving: an event script that makes the leaving player spectate changes nothing.
+	if ( zx::playerleaving::IsLeaving( pPlayer - players ))
+		return;
+
+	// [Doruk-Aksoy] Before a skull's old body comes back, since the skull has the inventory.
+	if ( bDeadSpectator == false )
+	{
+		zx::playerleaving::BeforeLeaving( pPlayer - players, zx::playerleaving::ComputeLeavesGame( pPlayer->bSpectating, pPlayer->bDeadSpectator ),
+			zx::playerleaving::WHY_SPECTATE );
+	}
 
 	// Already a spectator. Check if their spectating state is changing.
 	if ( pPlayer->bSpectating == true )
